@@ -138,7 +138,7 @@ def ve(luong):
                         st.rerun()
         _tien_do()
     elif status['running'] and vt is not None:
-        st.warning(f'Đang chạy {status["label"]} — xem hoặc dừng ở trang {_ten_trang(vt[0])}.')
+        st.warning(f'Đang chạy {status["label"]} — xem/dừng ở trang {_ten_trang(vt[0])}.')
 
     # ==================================================================================================================
     # 3. Thân trang: trái = tham số + Chạy; phải = sẵn sàng + mô tả bước

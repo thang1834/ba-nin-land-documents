@@ -100,6 +100,35 @@ def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
         assert any(da_co in c.value for c in at.caption)
 
 
+def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
+    """Một việc một lúc cho cả ứng dụng: bước của luồng kia đang chạy → trang này chỉ cảnh báo (link sang trang kia), nút Chạy khóa;
+    xong rồi → khung kết quả + "Tiếp theo" chỉ ở trang của luồng đó, trang kia nhắc một dòng. Nhận diện việc từ argv (commands.viec_thuoc)."""
+    from core.runner import get_runner
+    r = get_runner()
+    monkeypatch.setattr(r, 'tail', lambda n=400: '✅ xong\n--- kết thúc, mã thoát 0 ---')
+    monkeypatch.setattr(r, 'is_running', lambda: True)
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--dot', 'b1'],
+                                              'elapsed': '0 phút 5 giây', 'returncode': None, 'log_file': ''})
+    at = _run('1_luong_excel.py')
+    assert any(w.value.startswith('Đang chạy Bước 4') and '[Chạy bước OCR](luong_ocr)' in w.value for w in at.warning)
+    assert all(b.disabled for b in at.button if b.label == '▶ Chạy') and not at.status
+    at = _run('2_luong_ocr.py')
+    assert any(s.label.startswith('Đang chạy Bước 4') for s in at.status) and not any(w.value.startswith('Đang chạy') for w in at.warning)
+    monkeypatch.setattr(r, 'is_running', lambda: False)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 2 — Sổ theo dõi', 'argv': ['2_gcn_tracker.py', '--input', 'x'],
+                                              'elapsed': '0 phút 9 giây', 'returncode': 0, 'log_file': ''})
+    at = _run('1_luong_excel.py')
+    assert any(s.value.startswith('Bước 2 — Sổ theo dõi — xong') for s in at.success)
+    assert any('[Sổ theo dõi](so_theo_doi)' in m.value and 'Bước 3' in m.value for m in at.markdown)
+    at = _run('2_luong_ocr.py')
+    assert not at.success and any('Việc gần nhất là "Bước 2 — Sổ theo dõi"' in c.value and 'Chạy bước Excel' in c.value for c in at.caption)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--dot', 'b1', '--chi-tao-ra-soat'],
+                                              'elapsed': '0 phút 2 giây', 'returncode': 0, 'log_file': ''})
+    at = _run('2_luong_ocr.py')                       # chỉ tạo lại bảng rà soát: không gợi Rà soát OCR, trỏ sang Bước 5
+    assert not any('Rà soát OCR' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
+    assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
+
+
 def test_review_page_with_fake_batch(dia_ban_tam):
     """Trang Rà soát OCR với đợt giả (cấu trúc dot/<mã>/ho_so/<Mã>/): dựng không lỗi, có khung ảnh; ▶ đổi dòng nhớ theo _id."""
     import json
