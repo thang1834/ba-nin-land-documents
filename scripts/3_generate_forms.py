@@ -1,0 +1,347 @@
+"""
+Bước 3: Tạo đơn đăng ký (Word) cho hồ sơ đã xác minh chủ và xác minh CHƯA cấp GCN.
+
+Đọc bảng theo dõi Bước 2 (THEO_DOI_GCN.xlsx). Chỉ tạo mẫu khi:
+- Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không;
+- đủ dữ liệu: chủ sử dụng, số CCCD, địa chỉ thường trú, số tờ, số thửa, diện tích, địa chỉ thửa
+  (nông nghiệp: thêm mã loại đất).
+Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx.
+
+Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồn gốc, thời hạn chỉ lấy từ bảng theo dõi.
+
+Cách chạy:
+  python scripts/3_generate_forms.py --tracker data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx
+"""
+
+import argparse
+import re
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pandas as pd
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt, RGBColor
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
+
+PLACEHOLDER_RE = re.compile(r'\{\{[A-Z_]+\}\}')
+
+
+def text(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return ''
+    s = str(v).strip()
+    return s[:-2] if s.endswith('.0') and s[:-2].isdigit() else s
+
+
+def safe_filename(s):
+    return re.sub(r'[\\/:*?"<>|]+', '_', s).strip().replace(' ', '_')
+
+
+# ----------------------------------------------------------------------------
+# Thay placeholder (xử lý cả placeholder bị Word chia thành nhiều run)
+# ----------------------------------------------------------------------------
+def _replace_in_paragraph(paragraph, data):
+    if not any(key in paragraph.text for key in data):
+        return
+    # Thử thay trong từng run trước để giữ định dạng từng đoạn
+    for run in paragraph.runs:
+        for key, value in data.items():
+            if key in run.text:
+                run.text = run.text.replace(key, str(value))
+    if not any(key in paragraph.text for key in data):
+        return
+    # Placeholder bị chia nhiều run: gom text về run đầu (giữ định dạng run đầu)
+    full = paragraph.text
+    for key, value in data.items():
+        full = full.replace(key, str(value))
+    runs = paragraph.runs
+    runs[0].text = full
+    for run in runs[1:]:
+        run.text = ''
+
+
+def replace_placeholders(doc, data):
+    """Replace placeholders trong document"""
+    for paragraph in doc.paragraphs:
+        if '{{TABLE_DANH_SACH}}' in paragraph.text:
+            continue
+        _replace_in_paragraph(paragraph, data)
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    _replace_in_paragraph(paragraph, data)
+
+
+def remaining_placeholders(doc):
+    found = set()
+    for p in doc.paragraphs:
+        found |= set(PLACEHOLDER_RE.findall(p.text))
+    for t in doc.tables:
+        for row in t.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    found |= set(PLACEHOLDER_RE.findall(p.text))
+    return found
+
+
+def create_land_table(doc, land_list, ngay, thang, nam):
+    """Tạo bảng danh sách thửa đất cho template nhiều thửa"""
+    table_placeholder = None
+    for para in doc.paragraphs:
+        if '{{TABLE_DANH_SACH}}' in para.text:
+            table_placeholder = para
+            break
+    if not table_placeholder:
+        return
+
+    table_placeholder.clear()
+
+    total_rows = 2 + len(land_list) + 1
+    table = doc.add_table(rows=total_rows, cols=8)
+    table.style = 'Table Grid'
+
+    cells = table.rows[0].cells
+    cells[0].text = 'Số\nthứ\ntự'
+    cells[1].text = 'Thửa\nđất số\n(nếu có)'
+    cells[2].text = 'Tờ bản\nđồ số\n(nếu có)'
+    cells[3].text = 'Địa chỉ thửa đất'
+    cells[4].text = 'Diện tích\n(m²)'
+    cells[5].text = 'Sử\ndụng\nvào\nmục\ndích'
+    cells[6].text = 'Thời hạn\nđề nghị được sử\ndụng đất'
+    cells[7].text = 'Nguồn gốc sử\ndụng đất'
+    for cell in cells:
+        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for run in cell.paragraphs[0].runs:
+            run.bold = True
+            run.font.size = Pt(11)
+
+    cells = table.rows[1].cells
+    for i in range(8):
+        cells[i].text = f'({i+1})'
+        cells[i].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        for run in cells[i].paragraphs[0].runs:
+            run.italic = True
+            run.font.size = Pt(10)
+
+    for idx, land in enumerate(land_list):
+        cells = table.rows[2 + idx].cells
+        cells[0].text = str(idx + 1)
+        cells[0].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cells[1].text = str(land['so_thua'])
+        cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cells[2].text = str(land['so_to'])
+        cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        # Địa chỉ - màu đỏ
+        p = cells[3].paragraphs[0]
+        p.clear()
+        run = p.add_run(str(land['dia_chi']))
+        run.font.color.rgb = RGBColor(255, 0, 0)
+        cells[4].text = str(land['dien_tich'])
+        cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cells[5].text = str(land['loai_dat'])
+        cells[5].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cells[6].text = land.get('thoi_han', '')
+        cells[6].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cells[7].text = land.get('nguon_goc', '')
+
+    footer_row = table.rows[-1]
+    merged_cell = footer_row.cells[0].merge(footer_row.cells[-1])
+    p = merged_cell.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p.add_run(config.DIA_DANH_KY).italic = True
+    p.add_run(', ngày ')
+    p.add_run(str(ngay)).bold = True
+    p.add_run(' tháng ')
+    p.add_run(str(thang)).bold = True
+    p.add_run(' năm ')
+    p.add_run(str(nam)).bold = True
+    p.add_run('\n')
+    run = p.add_run('Người kê khai')
+    run.bold = True
+    p.add_run('\n')
+    p.add_run('(Người sử dụng đất/Người quản lý đất)').italic = True
+    p.add_run('\n')
+    p.add_run('(Ký và ghi rõ họ tên)').italic = True
+
+
+# ----------------------------------------------------------------------------
+# Dữ liệu từ bảng theo dõi
+# ----------------------------------------------------------------------------
+def person_data(row, now):
+    return {
+        '{{HO_TEN}}': text(row['Chủ sử dụng xác minh']).upper(),
+        '{{SO_CCCD}}': text(row['Số CCCD']),
+        '{{DIA_CHI_CHU}}': text(row['Địa chỉ thường trú']),
+        '{{DIEN_THOAI}}': text(row.get('Số điện thoại')),
+        '{{EMAIL}}': '',
+        '{{DIA_DANH}}': config.DIA_DANH_KY,
+        '{{NGAY}}': str(now.day),
+        '{{THANG}}': str(now.month),
+        '{{NAM}}': str(now.year),
+    }
+
+
+def parcel_data(row):
+    return {
+        '{{SO_THUA}}': text(row['Số thứ tự thửa đất']),
+        '{{SO_TO}}': text(row['Số tờ bản đồ']),
+        '{{DIA_CHI_THUA}}': text(row['Địa chỉ thửa đất chi tiết']),
+        '{{DIEN_TICH}}': text(row['Diện tích']),
+        '{{LOAI_DAT}}': text(row['Mã loại đất']),
+        # Không có căn cứ thì để trống, không điền giả định
+        '{{THOI_DIEM}}': text(row.get('Thời điểm bắt đầu sử dụng')),
+        '{{THOI_HAN}}': text(row.get('Thời hạn đề nghị')),
+        '{{NGUON_GOC}}': text(row.get('Nguồn gốc sử dụng')),
+    }
+
+
+def eligibility(row):
+    """Trả về '' nếu đủ điều kiện tạo đơn, ngược lại trả lý do."""
+    reasons = []
+    if text(row['Xác minh chủ']) != 'Đã xác minh':
+        reasons.append('Chưa xác minh chủ')
+    gcn = text(row['Tình trạng cấp GCN'])
+    if gcn != 'Chưa cấp':
+        reasons.append('Đã cấp GCN (rà soát thủ tục riêng nếu báo mất/hư hỏng)' if gcn == 'Đã cấp'
+                       else 'Chưa xác minh tình trạng cấp GCN')
+    if text(row['Đồng sử dụng']) != 'Không':
+        reasons.append(f'Đồng sử dụng = {text(row["Đồng sử dụng"]) or "trống"}: phải rà soát, không tạo tự động')
+    required = ['Chủ sử dụng xác minh', 'Số CCCD', 'Địa chỉ thường trú', 'Số tờ bản đồ', 'Số thứ tự thửa đất',
+                'Diện tích', 'Địa chỉ thửa đất chi tiết', 'Mã loại đất']
+    missing = [c for c in required if not text(row.get(c))]
+    if missing:
+        reasons.append('Thiếu: ' + ', '.join(missing))
+    ma = text(row.get('Mã loại đất')).upper()
+    if text(row['Loại đất']) == 'Đất ở' and ma and ma not in ('ONT', 'ODT'):
+        reasons.append(f'Mã loại đất "{ma}" không phải ONT/ODT (mã ghép phải tách rõ trước khi tạo đơn đất ở)')
+    if text(row['Loại đất']) not in ('Đất ở', 'Đất nông nghiệp'):
+        reasons.append(f'Loại đất "{text(row["Loại đất"])}" ngoài phạm vi ba mẫu')
+    return '; '.join(reasons)
+
+
+def generate(template_path, data, out_path, land_list=None, now=None):
+    if not template_path.exists():
+        raise SystemExit(f'✗ Thiếu mẫu: {template_path}')
+    doc = Document(template_path)
+    replace_placeholders(doc, data)
+    if land_list is not None:
+        create_land_table(doc, land_list, now.day, now.month, now.year)
+    left = remaining_placeholders(doc)
+    if left:
+        raise RuntimeError(f'Còn placeholder chưa thay: {sorted(left)}')
+    doc.save(out_path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Bước 3: tạo đơn đăng ký Word')
+    parser.add_argument('--tracker', default=None, help='Sổ theo dõi (mặc định theo_doi/THEO_DOI_GCN.xlsx của địa bàn)')
+    parser.add_argument('--dot', '--phien', '--run-id', dest='run_id', default=datetime.now().strftime('%Y%m%d_%H%M%S'),
+                        help='Mã phiên; đơn Word vào data/<dia_ban>/dot/<mã phiên>/bieu_mau/')
+    parser.add_argument('--out-dir', default=None, help='Thư mục đơn (mặc định dot/<mã phiên>/bieu_mau/)')
+    config.them_tham_so_dia_ban(parser)
+    args = parser.parse_args()
+    if not (args.tracker and args.out_dir):
+        config.ap_dung_dia_ban(args)
+    args.tracker = args.tracker or str(config.THEO_DOI_PATH)
+    args.out_dir = args.out_dir or str(config.thu_muc_dot(args.run_id)['BIEU_MAU'])
+
+    print('=' * 80)
+    print('BƯỚC 3: TẠO ĐƠN ĐĂNG KÝ ĐẤT ĐAI')
+    print('=' * 80)
+    tracker = Path(args.tracker)
+    if not tracker.exists():
+        raise SystemExit(f'✗ Không thấy bảng theo dõi {tracker}')
+    df = pd.read_excel(tracker, sheet_name='THEO DÕI', dtype=str).dropna(how='all')
+    print(f'\n📂 {tracker}: {len(df)} thửa')
+
+    out_dir = Path(args.out_dir)
+    dirs = {
+        'dat_o': out_dir / 'dat_o',
+        'nn1': out_dir / 'nong_nghiep_1chu1thua',
+        'nnN': out_dir / 'nong_nghiep_1chunhieuthua',
+    }
+    for d in dirs.values():
+        d.mkdir(parents=True, exist_ok=True)
+    now = datetime.now()
+
+    skipped = []
+    eligible = []
+    for _, row in df.iterrows():
+        why = eligibility(row)
+        if why:
+            skipped.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Loại đất': text(row['Loại đất']),
+                            'Chủ sử dụng xác minh': text(row['Chủ sử dụng xác minh']), 'Lý do chưa tạo': why})
+        else:
+            eligible.append(row)
+    print(f'   Đủ điều kiện: {len(eligible)}; chưa tạo: {len(skipped)}')
+
+    created = {'dat_o': 0, 'nn1': 0, 'nnN': 0}
+    errors = []
+
+    # Đất ở: mỗi thửa một mẫu
+    dat_o = [r for r in eligible if text(r['Loại đất']) == 'Đất ở']
+    for row in dat_o:
+        data = {**person_data(row, now), **parcel_data(row)}
+        name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
+        try:
+            generate(config.WORD_DAT_O, data, dirs['dat_o'] / name)
+            created['dat_o'] += 1
+        except Exception as e:  # noqa: BLE001
+            errors.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Lỗi': str(e)})
+
+    # Nông nghiệp: định danh chủ theo số CCCD (không gộp chỉ vì trùng tên)
+    nn = [r for r in eligible if text(r['Loại đất']) == 'Đất nông nghiệp']
+    groups = {}
+    for row in nn:
+        groups.setdefault(text(row['Số CCCD']), []).append(row)
+    for cccd, rows in groups.items():
+        names = {text(r['Chủ sử dụng xác minh']).upper() for r in rows}
+        if len(names) > 1:
+            for r in rows:
+                skipped.append({'Mã tờ-thửa': text(r['Mã tờ-thửa']), 'Loại đất': 'Đất nông nghiệp',
+                                'Chủ sử dụng xác minh': text(r['Chủ sử dụng xác minh']),
+                                'Lý do chưa tạo': f'Cùng CCCD {cccd} nhưng khác tên {sorted(names)}: rà soát'})
+            continue
+        first = rows[0]
+        try:
+            if len(rows) == 1:
+                data = {**person_data(first, now), **parcel_data(first)}
+                name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
+                generate(config.WORD_NN_1_THUA, data, dirs['nn1'] / name)
+                created['nn1'] += 1
+            else:
+                land_list = [{
+                    'so_thua': text(r['Số thứ tự thửa đất']), 'so_to': text(r['Số tờ bản đồ']),
+                    'dia_chi': text(r['Địa chỉ thửa đất chi tiết']), 'dien_tich': text(r['Diện tích']),
+                    'loai_dat': text(r['Mã loại đất']), 'thoi_han': text(r.get('Thời hạn đề nghị')),
+                    'nguon_goc': text(r.get('Nguồn gốc sử dụng')),
+                } for r in rows]
+                data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
+                name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
+                generate(config.WORD_NN_NHIEU_THUA, data, dirs['nnN'] / name, land_list=land_list, now=now)
+                created['nnN'] += 1
+        except Exception as e:  # noqa: BLE001
+            errors.append({'Mã tờ-thửa': ', '.join(text(r['Mã tờ-thửa']) for r in rows), 'Lỗi': str(e)})
+
+    report = out_dir / f'LY_DO_CHUA_TAO_{args.run_id}.xlsx'
+    with pd.ExcelWriter(report, engine='openpyxl') as writer:
+        pd.DataFrame(skipped, columns=['Mã tờ-thửa', 'Loại đất', 'Chủ sử dụng xác minh', 'Lý do chưa tạo']) \
+            .to_excel(writer, sheet_name='Chưa tạo', index=False)
+        pd.DataFrame(errors, columns=['Mã tờ-thửa', 'Lỗi']).to_excel(writer, sheet_name='Lỗi', index=False)
+
+    print('\n' + '=' * 80)
+    print('✅ HOÀN THÀNH')
+    print(f'📁 Đất ở: {dirs["dat_o"]} ({created["dat_o"]} đơn)')
+    print(f'📁 NN 1 chủ 1 thửa: {dirs["nn1"]} ({created["nn1"]} đơn)')
+    print(f'📁 NN 1 chủ nhiều thửa: {dirs["nnN"]} ({created["nnN"]} đơn)')
+    print(f'📄 Lý do chưa tạo / lỗi: {report} ({len(skipped)} chưa tạo, {len(errors)} lỗi)')
+    print('=' * 80)
+
+
+if __name__ == '__main__':
+    main()

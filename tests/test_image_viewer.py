@@ -1,0 +1,43 @@
+"""ui/core/image_viewer.py: danh sách trang GCN rồi GT và HTML khung xem ảnh tự chứa."""
+
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from core import image_viewer, images  # noqa: E402
+
+
+def _png(p, size=(60, 40)):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    Image.new('RGB', size, 'white').save(p)
+    return p
+
+
+def test_danh_sach_trang_thu_tu_gcn_roi_gt(tmp_path):
+    for name in ('A 1-GCN_p1.png', 'A 1-GCN_p2.png', 'A 1-GT_p1.png', 'A 1-GCN thửa 2_p1.png'):
+        _png(tmp_path / 'pages' / name)
+    row = {'_file_gcn': 'A 1-GCN.pdf, A 1-GCN thửa 2.pdf', '_file_gt': 'A 1-GT.pdf'}
+    pages = image_viewer.danh_sach_trang(tmp_path, row)
+    assert [p['label'] for p in pages] == ['GCN 1/3', 'GCN 2/3', 'GCN 3/3', 'GT 1/1']
+    assert [p['kind'] for p in pages] == ['gcn', 'gcn', 'gcn', 'gt']
+    assert pages[0]['k'] == 'A 1-GCN.pdf#1' and pages[2]['file'] == 'A 1-GCN thửa 2.pdf' and pages[3]['page'] == 1
+    assert image_viewer.danh_sach_trang(tmp_path, {'_file_gcn': '', '_file_gt': ''}) == []
+
+
+def test_render_html(tmp_path):
+    p = _png(tmp_path / 'a.png')
+    jpeg = images.thumb_bytes(p, max_side=30)
+    pages = [{'label': 'GCN 1/1', 'kind': 'gcn', 'k': 'a#1', 'jpeg': jpeg, 'text': 'Nội dung </script><b>x</b>', 'text_focus': 'Ngày 1/2/2003'},
+             {'label': 'GT 1/1', 'kind': 'gt', 'k': 'b#1', 'jpeg': jpeg, 'text': '', 'text_focus': None}]
+    html = image_viewer.render(pages, 'dot1/ra_soat.xlsx', 'A 1#1')
+    assert html.count('data:image/jpeg;base64,') == 2 and '"w": 30, "h": 20' in html.replace('"w":30,"h":20', '"w": 30, "h": 20')
+    assert '</script><b>' not in html.split('const PAGES=')[1]          # text OCR đã escape '<'
+    assert '\\u003c/script>' in html and 'Ngày 1/2/2003' in html
+    assert 'requestFullscreen' in html and 'sessionStorage' in html and '"gtdd_viewer:dot1/ra_soat.xlsx"' in html
+    assert 'ROW="A 1#1"' in html and 'data-a="prev"' in html and 'data-a="fs"' in html
+    assert 'id="kinds"' in html and 'GT (thẻ)' in html and '<img' not in html      # nút GCN/GT; ảnh nền, không dùng <img>
+    assert 'Không có ảnh trang' in image_viewer.render([], 'k', 'r')

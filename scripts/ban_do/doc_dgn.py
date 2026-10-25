@@ -1,0 +1,342 @@
+"""
+Đọc một file DGN (V7/V8) bằng MicroStation V8i qua COM (pywin32) — file duy nhất trong gói chạm MicroStation.
+
+Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'level', 'lines', 'x', 'y'}]}:
+- 'dxf' (mặc định, 23/10/2026): ra key-in `export dxf <tạm>` để MicroStation tự ghi DXF rồi đọc bằng ezdxf. Nhanh hơn
+  ~50 lần (DC81: 3 giây thay vì 30; file tổng 12 MB vài phút thay vì hàng giờ) vì không hỏi từng phần tử qua COM.
+  Level → layer cùng tên, cell → block (ezdxf tự đặt về đúng vị trí), text node → MTEXT, chữ TCVN3 giữ nguyên (codepage 1252).
+- 'com': quét từng phần tử qua COM (cách cũ), dự phòng khi export DXF không chạy.
+MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation.pid để nút Hủy trên giao
+diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình con). Đường dẫn phải tuyệt đối, dạng 8.3.
+"""
+
+import os
+import re
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+CELL, LINE, LINESTRING, SHAPE, TEXTNODE, COMPLEXSTRING, COMPLEXSHAPE, TEXT = 2, 3, 4, 6, 7, 12, 14, 17
+PID_FILE = 'microstation.pid'
+
+
+class LoiMicroStation(RuntimeError):
+    pass
+
+
+def duong_dan_ansi(path):
+    """MicroStation V8i không nhận đường dẫn có ký tự ngoài ANSI (thư mục có dấu) hay tương đối → tuyệt đối + tên ngắn 8.3."""
+    s = str(Path(path).resolve())
+    if all(ord(c) < 128 for c in s):
+        return s
+    try:
+        import win32api
+        return win32api.GetShortPathName(s)
+    except Exception:
+        return s
+
+
+# ---------------------------------------------------------------- tiến trình MicroStation
+def _pid_ustation():
+    try:
+        out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq ustation.exe', '/FO', 'CSV', '/NH'],
+                             capture_output=True, text=True, errors='replace').stdout
+    except OSError:
+        return set()
+    pids = set()
+    for ln in out.splitlines():
+        parts = [p.strip('"') for p in ln.split('","')]
+        if len(parts) >= 2 and parts[0].lower() == 'ustation.exe' and parts[1].isdigit():
+            pids.add(int(parts[1]))
+    return pids
+
+
+def tat_microstation_da_ghi(pid_dir):
+    """Giao diện gọi khi Hủy: tắt mọi PID trong file pid rồi xóa file. Trả về số tiến trình đã tắt."""
+    f = Path(pid_dir) / PID_FILE
+    if not f.exists():
+        return 0
+    n = 0
+    for ln in f.read_text(encoding='utf-8').split():
+        if ln.isdigit():
+            subprocess.run(['taskkill', '/PID', ln, '/F'], capture_output=True)
+            n += 1
+    f.unlink(missing_ok=True)
+    return n
+
+
+class PhienMicroStation:
+    """
+    Một MicroStation ngầm dùng cho cả đợt: khởi động một lần (một lần nhấp nháy cửa sổ), `mo(path)` đổi file chỉ đọc bên trong,
+    thoát khi `with` kết thúc (kể cả lỗi). Trước 23/10 tối mỗi file khởi động một MicroStation riêng → 112 file = 112 lần
+    cửa sổ hiện lên, người dùng thấy "chạy lại liên tục".
+    """
+
+    def __init__(self, pid_dir=None, log=print):
+        self.pid_dir, self.log = pid_dir, log
+        self.app = self.dgn = None
+        self.pid = None
+        self.moi = False          # True = DispatchEx đã sinh tiến trình ustation.exe riêng; False = bám vào MicroStation đang chạy (COM đơn thể hiện)
+
+    def mo(self, path):
+        """Mở file chỉ đọc (đóng file đang mở nếu có)."""
+        self.dong_file()
+        try:
+            self.dgn = self.app.OpenDesignFile(duong_dan_ansi(path), True)
+        except Exception as e:
+            raise LoiMicroStation(f'MicroStation không mở được {path}: {e}') from e
+        return self.dgn
+
+    def dong_file(self):
+        try:
+            if self.dgn is not None:
+                self.dgn.Close()
+        except Exception:
+            pass
+        self.dgn = None
+
+    def __enter__(self):
+        try:
+            import win32com.client
+        except ImportError as e:
+            raise LoiMicroStation('Thiếu pywin32 (pip install pywin32)') from e
+        truoc = _pid_ustation()
+        self.log('  khởi động MicroStation (ngầm)…')
+        try:
+            self.app = win32com.client.DispatchEx('MicroStationDGN.Application')
+        except Exception as e:
+            raise LoiMicroStation(f'Không khởi động được MicroStation (chưa cài hoặc chưa đăng ký COM): {e}') from e
+        moi = _pid_ustation() - truoc
+        self.moi = bool(moi)
+        if moi and self.pid_dir:
+            self.pid = max(moi)
+            Path(self.pid_dir).mkdir(parents=True, exist_ok=True)
+            with open(Path(self.pid_dir) / PID_FILE, 'a', encoding='utf-8') as f:
+                f.write(f'{self.pid}\n')
+        try:
+            self.app.Visible = False
+        except Exception:
+            pass
+        return self
+
+    def __exit__(self, *exc):
+        self.dong_file()
+        try:
+            self.app.Quit()
+        except Exception:
+            pass
+        if self.pid_dir and self.pid:
+            f = Path(self.pid_dir) / PID_FILE
+            if f.exists():
+                con = [ln for ln in f.read_text(encoding='utf-8').split() if ln != str(self.pid)]
+                if con:
+                    f.write_text('\n'.join(con) + '\n', encoding='utf-8')
+                else:
+                    f.unlink(missing_ok=True)
+        return False
+
+
+# ---------------------------------------------------------------- cách 1: export DXF + ezdxf
+from contextlib import contextmanager
+
+
+@contextmanager
+def _phien(ms, pid_dir, log):
+    """Dùng phiên MicroStation có sẵn (không thoát khi xong) hoặc mở phiên tạm cho một file."""
+    if ms is not None:
+        yield ms
+    else:
+        with PhienMicroStation(pid_dir, log) as tam:
+            yield tam
+
+
+def ten_dxf_tam(path, pid=None):
+    """Tên file DXF tạm CHỈ ASCII: tên .dgn có dấu ("dc117 (đông ).dgn") qua key-in MicroStation bị đổi ("dông") nên Python
+    chờ mãi không thấy file (lỗi 24/10/2026: mỗi file như vậy treo tới hết 30 phút chờ)."""
+    stem = re.sub(r'[^A-Za-z0-9_-]+', '_', Path(path).stem).strip('_') or 'dgn'
+    return f'gtdd_{stem}_{pid if pid is not None else os.getpid()}.dxf'
+
+
+def xuat_dxf(path, pid_dir=None, log=print, cho_toi_da=1800, ms=None):
+    """MicroStation ghi DXF ra thư mục tạm; chờ tới khi file kết thúc bằng 'EOF'. Trả về đường dẫn DXF. ms: phiên dùng chung."""
+    tmp = Path(tempfile.gettempdir()) / ten_dxf_tam(path)
+    if tmp.exists():
+        tmp.unlink()
+    with _phien(ms, pid_dir, log) as ms:
+        ms.mo(path)
+        log('  MicroStation đã mở file, đang xuất DXF…')
+        ms.app.CadInputQueue.SendKeyin(f'export dxf {duong_dan_ansi(tmp.parent)}\\{tmp.name}')
+        t0 = time.time()
+        kich_truoc, lan_in = -1, 0
+        while time.time() - t0 < cho_toi_da:
+            time.sleep(1)
+            if tmp.exists():
+                kich = tmp.stat().st_size
+                if kich > 0 and kich == kich_truoc:
+                    with open(tmp, 'rb') as f:
+                        f.seek(max(0, kich - 64))
+                        if b'EOF' in f.read():
+                            break
+                kich_truoc = kich
+                if int(time.time() - t0) // 10 > lan_in:
+                    lan_in = int(time.time() - t0) // 10
+                    log(f'  …đang ghi DXF: {kich / 1e6:.1f} MB')
+        else:
+            raise LoiMicroStation(f'MicroStation không xuất xong DXF sau {cho_toi_da} giây')
+    log(f'  DXF {tmp.stat().st_size / 1e6:.1f} MB sau {time.time() - t0:.0f} giây')
+    return tmp
+
+
+def _diem_text(e):
+    """Điểm gốc chữ: TEXT căn khác trái-dưới dùng align_point."""
+    try:
+        if e.dxftype() == 'TEXT' and (e.dxf.halign or e.dxf.valign) and e.dxf.hasattr('align_point'):
+            p = e.dxf.align_point
+        else:
+            p = e.dxf.insert
+    except Exception:
+        p = e.dxf.insert
+    return float(p[0]), float(p[1])
+
+
+def doc_dxf(dxf_path, log=print):
+    """Đọc DXF do MicroStation xuất → cùng cấu trúc với doc_com. Block (cell) được trải về tọa độ thật."""
+    try:
+        import ezdxf
+    except ImportError as e:
+        raise LoiMicroStation('Thiếu ezdxf (pip install ezdxf)') from e
+    doc = ezdxf.readfile(str(dxf_path))
+    doan, texts = [], []
+    loi = [0]
+
+    def xet(e, sau=0):
+        t = e.dxftype()
+        lv = e.dxf.layer
+        try:
+            if t == 'INSERT':
+                if sau < 3:
+                    for s in e.virtual_entities():
+                        xet(s, sau + 1)
+            elif t == 'LINE':
+                doan.append({'level': lv, 'kind': 'line',
+                             'pts': [(float(e.dxf.start[0]), float(e.dxf.start[1])), (float(e.dxf.end[0]), float(e.dxf.end[1]))]})
+            elif t == 'LWPOLYLINE':
+                pts = [(float(p[0]), float(p[1])) for p in e.get_points()]
+                if len(pts) >= 2:
+                    doan.append({'level': lv, 'kind': 'shape' if e.closed else 'line', 'pts': pts})
+            elif t == 'POLYLINE':
+                pts = [(float(v.dxf.location[0]), float(v.dxf.location[1])) for v in e.vertices]
+                if len(pts) >= 2:
+                    doan.append({'level': lv, 'kind': 'shape' if e.is_closed else 'line', 'pts': pts})
+            elif t == 'TEXT':
+                x, y = _diem_text(e)
+                texts.append({'level': lv, 'lines': [e.plain_text()], 'x': x, 'y': y})
+            elif t == 'MTEXT':
+                x, y = _diem_text(e)
+                texts.append({'level': lv, 'lines': e.plain_text(split=True), 'x': x, 'y': y})
+        except Exception as ex:
+            loi[0] += 1
+            if loi[0] <= 5:
+                log(f'  ! bỏ qua phần tử lỗi: {ex}')
+
+    for e in doc.modelspace():
+        xet(e)
+    log(f'  đọc {len(doan)} đoạn/đa giác, {len(texts)} nhãn' + (f', bỏ qua {loi[0]} phần tử lỗi' if loi[0] else ''))
+    return {'doan': doan, 'texts': texts}
+
+
+# ---------------------------------------------------------------- cách 2: quét từng phần tử qua COM (dự phòng)
+def _cast(el, name):
+    """Phần tử trả về qua COM đôi khi đã là kiểu cụ thể (không có AsXxxElement) → dùng trực tiếp."""
+    try:
+        return getattr(el, name)()
+    except Exception:
+        return el
+
+
+def _dinh(el, name):
+    return [(p.X, p.Y) for p in _cast(el, name).GetVertices()]
+
+
+def _phuc_hop(el, name):
+    pts = []
+    sub = _cast(el, name).GetSubElements()
+    while sub.MoveNext():
+        s = sub.Current
+        if s.IsLineElement:
+            pts += _dinh(s, 'AsLineElement')
+        elif s.IsArcElement:
+            a = _cast(s, 'AsArcElement')
+            pts += [(a.StartPoint.X, a.StartPoint.Y), (a.EndPoint.X, a.EndPoint.Y)]   # cung tròn: chỉ lấy 2 đầu
+    return pts
+
+
+def doc_com(path, pid_dir=None, log=print, ms=None):
+    with _phien(ms, pid_dir, log) as ms:
+        ms.mo(path)
+        app, dgn = ms.app, ms.dgn
+        model = dgn.DefaultModelReference
+        esc = app.CreateObjectInMicroStation('MicroStationDGN.ElementScanCriteria')
+        esc.ExcludeAllTypes()
+        for t in (CELL, LINE, LINESTRING, SHAPE, TEXTNODE, COMPLEXSTRING, COMPLEXSHAPE, TEXT):
+            esc.IncludeType(t)
+        log('  MicroStation đã mở file, đang quét phần tử…')
+        ee = model.Scan(esc)
+        doan, texts = [], []
+        dem, loi_pt = [0], [0]
+
+        def xet(el, sau=0):
+            dem[0] += 1
+            if dem[0] % 2000 == 0:
+                log(f'  …đã quét {dem[0]} phần tử ({len(doan)} đoạn, {len(texts)} nhãn)')
+            try:
+                _xet(el, sau)
+            except Exception as e:                      # "Bad element" (phần tử hỏng trong file) → bỏ qua, không dừng cả tờ
+                loi_pt[0] += 1
+                if loi_pt[0] <= 5:
+                    log(f'  ! bỏ qua phần tử lỗi: {e}')
+
+        def _xet(el, sau):
+            try:
+                lv = el.Level.Name
+            except Exception:
+                lv = ''
+            if el.IsCellElement and sau < 3:
+                sub = _cast(el, 'AsCellElement').GetSubElements()
+                while sub.MoveNext():
+                    xet(sub.Current, sau + 1)
+            elif el.IsTextElement:
+                t = _cast(el, 'AsTextElement')
+                texts.append({'level': lv, 'lines': [t.Text], 'x': t.Origin.X, 'y': t.Origin.Y})
+            elif el.IsTextNodeElement:
+                tn = _cast(el, 'AsTextNodeElement')
+                texts.append({'level': lv, 'lines': [tn.TextLine(i + 1) for i in range(tn.TextLinesCount)],
+                              'x': tn.Origin.X, 'y': tn.Origin.Y})
+            elif el.IsLineElement:
+                doan.append({'level': lv, 'kind': 'line', 'pts': _dinh(el, 'AsLineElement')})
+            elif el.IsShapeElement:
+                doan.append({'level': lv, 'kind': 'shape', 'pts': _dinh(el, 'AsShapeElement')})
+            elif el.IsComplexShapeElement:
+                doan.append({'level': lv, 'kind': 'shape', 'pts': _phuc_hop(el, 'AsComplexShapeElement')})
+            elif el.IsComplexStringElement:
+                doan.append({'level': lv, 'kind': 'line', 'pts': _phuc_hop(el, 'AsComplexStringElement')})
+
+        while ee.MoveNext():
+            xet(ee.Current)
+        log(f'  đọc {len(doan)} đoạn/đa giác, {len(texts)} nhãn' + (f', bỏ qua {loi_pt[0]} phần tử lỗi' if loi_pt[0] else ''))
+        return {'doan': doan, 'texts': texts}
+
+
+def doc(path, log=print, cach='dxf', pid_dir=None, ms=None):
+    """→ {'doan', 'texts'}; ném LoiMicroStation nếu không đọc được. cach: 'dxf' (nhanh) hoặc 'com'. ms: PhienMicroStation dùng chung."""
+    if cach == 'com':
+        return doc_com(path, pid_dir, log, ms)
+    dxf = xuat_dxf(path, pid_dir, log, ms=ms)
+    try:
+        return doc_dxf(dxf, log)
+    finally:
+        try:
+            dxf.unlink()
+        except OSError:
+            pass

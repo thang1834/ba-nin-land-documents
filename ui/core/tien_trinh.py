@@ -1,0 +1,146 @@
+"""
+Tiến độ và trạng thái cho trang Chạy bước — thuần Python, test bằng pytest:
+- trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○).
+- doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done).
+- tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy.
+- lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log.
+- uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
+"""
+
+import re
+from datetime import datetime
+from pathlib import Path
+
+from core import paths
+
+RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4: hồ sơ thứ i / N xong
+RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
+RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
+RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
+GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
+TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
+
+TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 3: 'Đơn Word', 4: 'OCR', 5: 'Báo cáo'}
+SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2, '3_generate_forms': 3,
+               '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None}
+
+
+def trang_thai_dot(ma_dot):
+    """{bước: 'xong' | 'dang' | 'chua' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
+    Bước 2 là sổ theo dõi dùng chung của địa bàn."""
+    cfg = paths.config
+    out = {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
+    if not cfg.DIA_BAN or not ma_dot:
+        return out
+    td = cfg.thu_muc_dot(ma_dot)
+    if (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
+        out[1] = 'xong'
+    if cfg.THEO_DOI_PATH and cfg.THEO_DOI_PATH.exists():
+        out[2] = 'xong'
+    bm = td['BIEU_MAU']
+    if bm.exists() and (any(bm.glob('*/*.docx')) or any(bm.glob('LY_DO_CHUA_TAO*.xlsx'))):
+        out[3] = 'xong'
+    if td['TONG_KET'].exists():
+        out[4] = 'xong'
+    elif td['MANIFEST'].exists() or td['HO_SO'].exists():
+        out[4] = 'dang'
+    if td['BAO_CAO'].exists() and any(td['BAO_CAO'].glob('*.xlsx')):
+        out[5] = 'xong'
+    return out
+
+
+def bieu_tuong(trang_thai):
+    return {'xong': '✓', 'dang': '●', 'chua': '○'}.get(trang_thai, '·')
+
+
+def dinh_dang_giay(s):
+    s = int(max(0, round(s)))
+    if s < 60:
+        return f'{s} giây'
+    if s < 3600:
+        return f'{s // 60} phút' + (f' {s % 60} giây' if s % 60 and s < 600 else '')
+    return f'{s // 3600} giờ {(s % 3600) // 60} phút'
+
+
+def doc_tien_do(lines, giay_troi=None):
+    """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'xong', 'eta_giay', 'thong_diep'}.
+    i/n từ dòng "• [i/N]" cuối cùng (Bước 4); pha từ dòng "[k] …" cuối; xong khi gặp "--- kết thúc" hoặc "✅".
+    eta_giay = giay_troi / i × (n − i) khi biết giay_troi và i > 0."""
+    if isinstance(lines, str):
+        lines = lines.split('\n')
+    i = n = None
+    pha = ''
+    xong = False
+    for ln in lines:
+        m = RE_DONE.search(ln)
+        if m:
+            i, n = int(m.group(1)), int(m.group(2))
+        m = RE_PHA.match(ln)
+        if m:
+            pha = m.group(2).strip().rstrip('.')
+        if RE_KET_THUC.search(ln) or ln.strip().startswith('✅'):
+            xong = True
+    eta = None
+    if giay_troi is not None and i and n and i < n:
+        eta = giay_troi / i * (n - i)
+    if i is not None and n:
+        msg = f'{i}/{n} hồ sơ'
+        if eta is not None:
+            msg += f' — còn khoảng {dinh_dang_giay(eta)}'
+    else:
+        msg = pha or 'đang chạy'
+    return {'i': i, 'n': n, 'pha': pha, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
+
+
+def tom_tat_log(lines, so_loi=3):
+    """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}."""
+    if isinstance(lines, str):
+        lines = lines.split('\n')
+    loi = [ln.strip() for ln in lines if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error')]
+    ket_qua, ma_thoat = [], None
+    for k, ln in enumerate(lines):
+        s = ln.strip()
+        if s.startswith('✅'):
+            ket_qua = [s] + [x.strip() for x in lines[k + 1:k + 4] if x.strip() and not x.strip().startswith(('=', '-'))]
+        m = RE_KET_THUC.search(ln)
+        if m:
+            ma_thoat = int(m.group(1))
+    return {'loi': loi[-so_loi:], 'ket_qua': ket_qua[:4], 'ma_thoat': ma_thoat}
+
+
+def lich_su_log(thu_muc, n=20):
+    """Các lần chạy gần nhất (mới trước): [{'file', 'luc', 'script', 'buoc', 'ma_thoat', 'dong_cuoi'}]."""
+    d = Path(thu_muc)
+    if not d.exists():
+        return []
+    out = []
+    for f in sorted(d.glob('*.log'), key=lambda p: p.name, reverse=True)[:n]:
+        m = RE_TEN_LOG.match(f.name)
+        luc, script = (datetime.strptime(m.group(1), '%Y%m%d_%H%M%S'), m.group(2)) if m else (datetime.fromtimestamp(f.stat().st_mtime), f.stem)
+        try:
+            duoi = f.read_text(encoding='utf-8', errors='replace').rstrip().split('\n')[-3:]
+        except OSError:
+            duoi = []
+        ma_thoat = None
+        for ln in duoi:
+            mm = RE_KET_THUC.search(ln)
+            if mm:
+                ma_thoat = int(mm.group(1))
+        out.append({'file': f, 'luc': luc, 'script': script, 'buoc': SCRIPT_BUOC.get(script), 'ma_thoat': ma_thoat,
+                    'dong_cuoi': duoi[-1].strip() if duoi else ''})
+    return out
+
+
+def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=GIAY_MOI_TRANG, trang_song_song=TRANG_SONG_SONG):
+    """Giây OCR ước tính cho so_trang trang với `workers` hồ sơ song song (mỗi hồ sơ gửi trang_song_song trang cùng lúc)."""
+    if not so_trang:
+        return 0
+    return so_trang * giay_moi_trang / max(1, workers * trang_song_song)
+
+
+def dem_pdf(thu_muc):
+    """Số PDF trong một nguồn (thư mục đệ quy) — để ước thời gian trước khi chạy Bước 4."""
+    p = Path(thu_muc)
+    if p.is_dir():
+        return sum(1 for _ in p.rglob('*.pdf'))
+    return 0

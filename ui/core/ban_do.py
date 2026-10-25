@@ -1,0 +1,631 @@
+"""
+Trang Bản đồ: đọc tờ đã đọc từ DGN (data/<địa bàn>/ban_do/<bộ>/<tờ>.json; nhiều BỘ bản đồ: trước/sau quy hoạch, bộ chính là bộ
+gắn Bước 1 + cập nhật), ghép với KẾT QUẢ BƯỚC 1 (PHAN_LOAI_DAT.xlsx của một đợt)
+theo "Mã tờ-thửa", phủ thêm CẬP NHẬT nhập từ bản đồ (ban_do/CAP_NHAT_THUA.xlsx — file riêng, không bị Bước 1 chạy lại ghi đè),
+gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu bản đồ ↔ Bước 1. Python thuần, có test.
+Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
+"""
+
+import json
+import os
+import re
+import shutil
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+import openpyxl
+import pandas as pd
+from openpyxl.styles import Font, PatternFill
+from openpyxl.worksheet.datavalidation import DataValidation
+
+from core import paths
+from ban_do import hinh_hoc  # scripts/ đã trong sys.path qua core.paths
+
+S1 = paths.load_script('1_process_land_data.py')
+T = paths.load_script('2_gcn_tracker.py')          # chỉ mượn text() và DROPDOWNS để giá trị khớp sổ theo dõi nếu sau này có
+
+# Trạng thái → màu (thứ tự ưu tiên khi xét: đã xác minh trên bản đồ trước, rồi theo sheet Bước 1)
+TRANG_THAI = {
+    'Đã xác minh': '#2962ff',
+    'Có chủ': '#00c853',
+    'Chưa có chủ': '#ff9100',
+    'Đất UBND': '#aa00ff',
+    'Cần rà soát': '#e91e63',
+    'Khác': '#8d6e63',
+    'Không có trong Bước 1': '#9e9e9e',
+    'TDP khác': '#cfd8dc',          # thửa có trong Bước 1 của TỔ DÂN PHỐ khác với TDP đang chọn ở thanh bên (ngoài phạm vi làm việc)
+}
+LECH_DIEN_TICH_M2 = 1.0
+LECH_DIEN_TICH_TY_LE = 0.01
+
+# Sheet Bước 1 đọc vào bản đồ (header hai dòng → header=1); "Cần rà soát" chỉ lấy cột Lý do gắn thêm
+GD1_SHEETS = ['Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có chủ', 'NN - Chưa có chủ', 'Đất UBND', 'Đất khác']
+GD1_RA_SOAT_SHEET = 'Cần rà soát'
+GD1_COT = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
+           'Diện tích', 'Mã loại đất', 'Tên loại đất']
+
+# File cập nhật từ bản đồ
+CAP_NHAT_SHEET = 'CAP NHAT'
+CAP_NHAT_KHOA = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất']
+CAP_NHAT_SUA = ['Chủ sử dụng xác minh', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Số điện thoại', 'Ghi chú']
+CAP_NHAT_COT = CAP_NHAT_KHOA + CAP_NHAT_SUA + ['Cập nhật lúc']
+DROPDOWNS = {c: T.DROPDOWNS[c] for c in ('Xác minh chủ', 'Tình trạng cấp GCN')}
+
+
+# ---------------------------------------------------------------- bộ bản đồ (trước / sau quy hoạch…)
+def cac_bo():
+    """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.doc_bo_ban_do)."""
+    return paths.bo_ban_do()
+
+
+def bo_chinh():
+    return cac_bo()['chinh']
+
+
+def _tm(ma_bo=None):
+    return paths.config.thu_muc_bo_ban_do(ma_bo or bo_chinh() or paths.config.BAN_DO_BO_MAC_DINH)
+
+
+def ma_bo_tu_ten(ten, da_co=()):
+    """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Sau Quy Hoạch" → "sau_quy_hoach", "Đất ở" → "dat_o");
+    trùng mã đã có thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
+    ma = paths.config.chuan_hoa_ten(ten or '')[:40].strip('_')
+    if not ma:
+        raise ValueError('Tên bộ phải có ít nhất một chữ hoặc số')
+    goc, i = ma, 2
+    while ma in da_co:
+        ma, i = f'{goc}_{i}', i + 1
+    return ma
+
+
+def tao_bo(ten, mau=None):
+    """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
+    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới)."""
+    ten = (ten or '').strip()
+    cfg = cac_bo()
+    if any(b['ten'].casefold() == ten.casefold() for b in cfg['bo'].values()):
+        raise ValueError(f'Đã có bộ tên "{ten}"')
+    ma = ma_bo_tu_ten(ten, cfg['bo'])
+    tm = _tm(ma)
+    tm['DGN'].mkdir(parents=True, exist_ok=True)
+    tm['JSON'].mkdir(parents=True, exist_ok=True)
+    cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
+    if not cfg['chinh'] or ma == 'sau_quy_hoach':      # bản sau quy hoạch là bản chính theo nghiệp vụ (đổi được trên trang)
+        cfg['chinh'] = ma
+    paths.config.ghi_bo_ban_do(cfg)
+    return ma, cfg
+
+
+def doi_bo(ma, ten=None, mau=None):
+    cfg = cac_bo()
+    if ma not in cfg['bo']:
+        raise KeyError(ma)
+    if ten is not None and ten.strip():
+        cfg['bo'][ma]['ten'] = ten.strip()
+    if mau:
+        cfg['bo'][ma]['mau'] = mau
+    paths.config.ghi_bo_ban_do(cfg)
+    return cfg
+
+
+def dat_bo_chinh(ma):
+    cfg = cac_bo()
+    if ma not in cfg['bo']:
+        raise KeyError(ma)
+    cfg['chinh'] = ma
+    paths.config.ghi_bo_ban_do(cfg)
+    return cfg
+
+
+def xoa_bo(ma):
+    """Xóa cả thư mục .dgn và JSON của bộ. Không xóa bộ chính khi còn bộ khác (đổi bộ chính trước). → cấu hình mới."""
+    cfg = cac_bo()
+    if ma not in cfg['bo']:
+        raise KeyError(ma)
+    if ma == cfg['chinh'] and len(cfg['bo']) > 1:
+        raise ValueError('Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa')
+    tm = _tm(ma)
+    for d in (tm['DGN'], tm['JSON']):
+        if d.exists():
+            shutil.rmtree(d)
+    cfg['bo'].pop(ma)
+    if cfg['chinh'] == ma:
+        cfg['chinh'] = next(iter(cfg['bo']), None)
+    paths.config.ghi_bo_ban_do(cfg)
+    return cfg
+
+
+def nap_to(so_to, ma_bo=None, thu_muc=None):
+    p = (Path(thu_muc) if thu_muc else _tm(ma_bo)['JSON']) / f'{so_to}.json'
+    return json.loads(p.read_text(encoding='utf-8'))
+
+
+def ma_to_thua(so_to, so_thua):
+    return S1.make_key(so_to, so_thua) if so_thua is not None else ''
+
+
+# ---------------------------------------------------------------- Bước 1
+def nap_gd1(path):
+    """PHAN_LOAI_DAT.xlsx → {Mã tờ-thửa: dict chuỗi theo GD1_COT + 'Sheet nguồn' + 'Lý do rà soát'}. Khóa lặp giữa sheet giữ dòng đầu."""
+    out = {}
+    xl = pd.ExcelFile(path)
+    for sheet in GD1_SHEETS:
+        if sheet not in xl.sheet_names:
+            continue
+        df = xl.parse(sheet, header=1).dropna(how='all')
+        for _, r in df.iterrows():
+            khoa = T.text(r.get('Mã tờ-thửa'))
+            if not khoa or khoa in out:
+                continue
+            rec = {c: T.text(r.get(c)) for c in GD1_COT}
+            rec['Sheet nguồn'] = sheet
+            rec['Lý do rà soát'] = ''
+            out[khoa] = rec
+    if GD1_RA_SOAT_SHEET in xl.sheet_names:
+        df = xl.parse(GD1_RA_SOAT_SHEET, header=1).dropna(how='all')
+        for _, r in df.iterrows():
+            khoa = T.text(r.get('Mã tờ-thửa'))
+            if khoa in out:
+                out[khoa]['Lý do rà soát'] = T.text(r.get('Lý do'))
+    xl.close()
+    return out
+
+
+def duong_dan_gd1(ma_dot):
+    return paths.thu_muc_dot(ma_dot)['PHAN_LOAI'] / paths.config.PHAN_LOAI_FILE
+
+
+def nap_gd1_theo_tdp(cac, tdp_chon=''):
+    """Gộp Bước 1 của nhiều đợt — mỗi TDP một đợt: cac = [(tdp, đường dẫn PHAN_LOAI_DAT), …] (tdp '' = đợt chưa gắn TDP).
+    Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
+    out, trung = {}, {}
+    for tdp, path in cac:
+        for khoa, rec in nap_gd1(path).items():
+            rec = dict(rec, TDP=tdp)
+            if khoa in out:
+                trung.setdefault(khoa, [out[khoa]['TDP']]).append(tdp)
+                if tdp_chon and tdp == tdp_chon and out[khoa]['TDP'] != tdp_chon:
+                    out[khoa] = rec
+                continue
+            out[khoa] = rec
+    for khoa, ds in trung.items():
+        out[khoa]['Trùng TDP'] = ', '.join(dict.fromkeys(d or '(chưa gắn TDP)' for d in ds if d != out[khoa]['TDP']))
+    return out
+
+
+def ngoai_pham_vi(rec, tdp_chon=''):
+    """Thửa Bước 1 thuộc TDP khác TDP đang chọn (đợt chưa gắn TDP coi như trong phạm vi)."""
+    cfg = paths.config
+    return bool(tdp_chon and rec and rec.get('TDP') and cfg.chuan_tdp(rec['TDP']) != cfg.chuan_tdp(tdp_chon))
+
+
+# ---------------------------------------------------------------- cập nhật từ bản đồ
+def nap_cap_nhat(path):
+    """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    ws = wb[CAP_NHAT_SHEET]
+    rows = list(ws.iter_rows(values_only=True))
+    wb.close()
+    out = {}
+    if rows:
+        hdr = [T.text(h) for h in rows[0]]
+        for r in rows[1:]:
+            d = dict(zip(hdr, r))
+            khoa = T.text(d.get('Mã tờ-thửa'))
+            if khoa:
+                out[khoa] = {c: T.text(d.get(c)) for c in CAP_NHAT_COT}
+    return out
+
+
+def kiem_cap_nhat(gia_tri):
+    """→ danh sách lỗi (rỗng = hợp lệ): chỉ cột trong CAP_NHAT_SUA, giá trị dropdown đúng danh mục."""
+    loi = []
+    for c, v in gia_tri.items():
+        if c not in CAP_NHAT_SUA:
+            loi.append(f'cột "{c}" không sửa được từ bản đồ')
+        elif c in DROPDOWNS and v and v not in DROPDOWNS[c]:
+            loi.append(f'"{c}" phải là một trong {DROPDOWNS[c]}')
+    if T.text(gia_tri.get('Xác minh chủ')) == 'Đã xác minh' and not T.text(gia_tri.get('Chủ sử dụng xác minh')):
+        loi.append('Đã xác minh nhưng trống chủ sử dụng')
+    return loi
+
+
+def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
+    """Ghi/ghi đè một thửa vào file cập nhật (ghi lại cả file — nhỏ). Sao lưu trước; ném ValueError khi giá trị sai,
+    PermissionError khi file đang mở. Trả về bản ghi vừa lưu."""
+    loi = kiem_cap_nhat(gia_tri)
+    if so_thua in (None, '', 'None'):
+        loi.append('thửa không có số (chưa vẽ trên bản đồ) — không có khóa để cập nhật')
+    if loi:
+        raise ValueError('; '.join(loi))
+    path = Path(path)
+    tat_ca = nap_cap_nhat(path)
+    rec = {'Mã tờ-thửa': khoa, 'Số tờ bản đồ': str(so_to), 'Số thứ tự thửa đất': str(so_thua),
+           **{c: T.text(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+    tat_ca[khoa] = rec
+    if path.exists():
+        backup_dir = Path(backup_dir) if backup_dir else paths.config.BAN_DO_BACKUP
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
+    _ghi_cap_nhat(path, tat_ca)
+    return rec
+
+
+def _ghi_cap_nhat(path, tat_ca):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = CAP_NHAT_SHEET
+    ws.append(CAP_NHAT_COT)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+        c.fill = PatternFill('solid', fgColor='FFF2CC' if c.value in CAP_NHAT_SUA else 'DDEBF7')
+    for khoa in sorted(tat_ca, key=_khoa_sap):
+        ws.append([tat_ca[khoa].get(c, '') or None for c in CAP_NHAT_COT])
+        for c in ws[ws.max_row]:
+            if isinstance(c.value, str) and c.value.startswith('='):
+                c.data_type = 's'              # ghi chú "=> ..." là chữ, không phải công thức (đọc lại data_only sẽ mất)
+    n = max(len(tat_ca) + 1, 2)
+    for c, opts in DROPDOWNS.items():
+        col = CAP_NHAT_COT.index(c) + 1
+        dv = DataValidation(type='list', formula1='"' + ','.join(opts) + '"', allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add(f'{openpyxl.utils.get_column_letter(col)}2:{openpyxl.utils.get_column_letter(col)}{n + 500}')
+    for i, c in enumerate(CAP_NHAT_COT, 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = {'Chủ sử dụng xác minh': 28, 'Ghi chú': 40, 'Cập nhật lúc': 20}.get(c, 16)
+    ws.freeze_panes = 'B2'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.stem + '.tmp.xlsx')
+    wb.save(tmp)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- ghép
+def trang_thai(rec, cn=None, tdp_chon=''):
+    """rec: dòng Bước 1 (dict) hoặc None; cn: dòng cập nhật từ bản đồ (dict) hoặc None; tdp_chon: TDP đang làm ('' = cả xã)."""
+    if ngoai_pham_vi(rec, tdp_chon):
+        return 'TDP khác'
+    if cn and T.text(cn.get('Xác minh chủ')) == 'Đã xác minh':
+        return 'Đã xác minh'
+    if rec is None:
+        return 'Không có trong Bước 1'
+    if rec.get('Lý do rà soát'):
+        return 'Cần rà soát'
+    nguon = rec.get('Sheet nguồn') or ''
+    if 'Chưa có chủ' in nguon:
+        return 'Chưa có chủ'
+    if 'Có chủ' in nguon:
+        return 'Có chủ'
+    if 'UBND' in nguon:
+        return 'Đất UBND'
+    return 'Khác'
+
+
+def ghep(to_json, gd1, cap_nhat=None, tdp_chon=''):
+    """to_json: dict tờ đã xuất; gd1: {khóa: dòng Bước 1}; cap_nhat: {khóa: dòng cập nhật}; tdp_chon: TDP đang làm → danh sách thửa đã ghép."""
+    so_to = to_json['to']
+    cap_nhat = cap_nhat or {}
+    out = []
+    for t in to_json['thua']:
+        khoa = ma_to_thua(so_to, t['so_thua'])
+        rec = gd1.get(khoa) if khoa else None
+        cn = cap_nhat.get(khoa) if khoa else None
+        tt = trang_thai(rec, cn, tdp_chon)
+        r, c = rec or {}, cn or {}
+        out.append({
+            **t, 'to': so_to, 'ma_to_thua': khoa, 'trang_thai': tt, 'mau': TRANG_THAI[tt],
+            'tdp': r.get('TDP', ''), 'trung_tdp': r.get('Trùng TDP', ''),
+            'sheet_nguon': r.get('Sheet nguồn', ''), 'ly_do_ra_soat': r.get('Lý do rà soát', ''),
+            'chu_gd1': r.get('Tên chủ', '') or r.get('Thông tin chủ', ''),
+            'loai_dat_gd1': r.get('Mã loại đất', ''), 'ten_loai_dat_gd1': r.get('Tên loại đất', ''),
+            'dien_tich_gd1': r.get('Diện tích', ''), 'dia_chi_gd1': r.get('Địa chỉ thửa đất chi tiết', ''),
+            'da_cap_nhat': bool(cn),
+            'chu_xac_minh': c.get('Chủ sử dụng xác minh', ''), 'xac_minh': c.get('Xác minh chủ', ''),
+            'tinh_trang_gcn': c.get('Tình trạng cấp GCN', ''), 'dien_thoai': c.get('Số điện thoại', ''),
+            'ghi_chu_cap_nhat': c.get('Ghi chú', ''), 'cap_nhat_luc': c.get('Cập nhật lúc', ''),
+        })
+    return out
+
+
+QUY_CHU_SHEETS = ('Đất ở - Chưa có chủ', 'NN - Chưa có chủ', 'Đất khác')
+
+
+def _khoa_sap(k):
+    a, _, b = str(k).partition('_')
+    return (int(a) if a.isdigit() else 10**9, a, int(b) if b.isdigit() else 10**9, b)
+
+
+def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon=''):
+    """Thửa Bước 1 cần quy chủ ở thực địa: sheet "Đất ở / NN - Chưa có chủ", và "Đất khác" không có Tên chủ lẫn Thông tin chủ;
+    chỉ thửa trong phạm vi tdp_chon. → danh sách dict phẳng theo tờ, thửa; 'Đã quy chủ' = đã có "Chủ sử dụng xác minh" trong CAP_NHAT_THUA.xlsx."""
+    cap_nhat = cap_nhat or {}
+    out = []
+    for khoa, r in gd1.items():
+        sheet = r.get('Sheet nguồn') or ''
+        if sheet not in QUY_CHU_SHEETS or (sheet == 'Đất khác' and (r.get('Tên chủ') or r.get('Thông tin chủ'))) or ngoai_pham_vi(r, tdp_chon):
+            continue
+        cn = cap_nhat.get(khoa) or {}
+        chu = cn.get('Chủ sử dụng xác minh') or ''
+        out.append({'Mã tờ-thửa': khoa, 'Tờ': r.get('Số tờ bản đồ', ''), 'Thửa': r.get('Số thứ tự thửa đất', ''), 'TDP': r.get('TDP', ''),
+                    'Loại đất': r.get('Mã loại đất', ''), 'Diện tích': r.get('Diện tích', ''), 'Sheet': sheet,
+                    'Chủ xác minh': chu, 'Xác minh': cn.get('Xác minh chủ') or '', 'Cập nhật lúc': cn.get('Cập nhật lúc') or '',
+                    'Đã quy chủ': bool(chu)})
+    return sorted(out, key=lambda r: _khoa_sap(r['Mã tờ-thửa']))
+
+
+def dem_trang_thai(thua):
+    return Counter(t['trang_thai'] for t in thua)
+
+
+def _so(v):
+    try:
+        return float(str(v).replace(',', '.'))
+    except (TypeError, ValueError):
+        return None
+
+
+def doi_chieu(thua, gd1, so_to, tdp_chon=''):
+    """
+    → {'khong_co_trong_gd1': [...], 'khong_co_tren_ban_do': [...], 'lech': [...], 'trung_tdp': [...]} — mỗi phần tử là dict phẳng để hiện bảng.
+    lech: khác mã loại đất, hoặc diện tích Bước 1 lệch diện tích nhãn bản đồ (hay diện tích tính nếu không có nhãn) > 1 m² và > 1 %.
+    Chỉ xét thửa trong phạm vi tdp_chon; trung_tdp: thửa của tờ có trong Bước 1 của nhiều TDP.
+    """
+    thua = [t for t in thua if t['trang_thai'] != 'TDP khác']
+    tren_ban_do = {t['ma_to_thua'] for t in thua if t['ma_to_thua']}
+    khong_co_trong_gd1 = [
+        {'Số thửa': t['so_thua'], 'Loại đất (bản đồ)': t['ma_loai_dat'], 'Diện tích (bản đồ)': t['dien_tich'] or t['dien_tich_tinh'],
+         'Chủ (bản đồ)': t['chu'], 'Đã cập nhật': 'Có' if t['da_cap_nhat'] else '', 'Cảnh báo': t['canh_bao']}
+        for t in thua if t['so_thua'] is not None and t['ma_to_thua'] not in gd1]
+    tien_to = S1.make_key(so_to, 0).rsplit('0', 1)[0]
+    khong_co_tren_ban_do = [
+        {'Mã tờ-thửa': k, 'Số thửa': r.get('Số thứ tự thửa đất'), 'Loại đất (Bước 1)': r.get('Mã loại đất'),
+         'Diện tích (Bước 1)': r.get('Diện tích'), 'Tên chủ (Bước 1)': r.get('Tên chủ') or r.get('Thông tin chủ'), 'Sheet nguồn': r.get('Sheet nguồn')}
+        for k, r in gd1.items() if k.startswith(tien_to) and k not in tren_ban_do and not ngoai_pham_vi(r, tdp_chon)
+    ]
+    trung_tdp = [{'Mã tờ-thửa': k, 'TDP (giữ)': r.get('TDP', ''), 'Có cả ở TDP': r['Trùng TDP'], 'Sheet nguồn': r.get('Sheet nguồn'),
+                  'Tên chủ (Bước 1)': r.get('Tên chủ') or r.get('Thông tin chủ')}
+                 for k, r in gd1.items() if k.startswith(tien_to) and r.get('Trùng TDP')]
+    lech = []
+    for t in thua:
+        if not t['ma_to_thua'] or t['ma_to_thua'] not in gd1:
+            continue
+        ly_do = []
+        ld_g, ld_bd = (t['loai_dat_gd1'] or '').strip(), (t['ma_loai_dat'] or '').strip()
+        if ld_g and ld_bd and ld_g != ld_bd:
+            ly_do.append(f'loại đất Bước 1 {ld_g} ≠ bản đồ {ld_bd}')
+        dt_g = _so(t['dien_tich_gd1'])
+        dt_bd = t['dien_tich'] if t['dien_tich'] is not None else t['dien_tich_tinh']
+        if dt_g is not None and dt_bd is not None:
+            d = abs(dt_g - dt_bd)
+            if d > LECH_DIEN_TICH_M2 and d > LECH_DIEN_TICH_TY_LE * max(dt_g, dt_bd):
+                ly_do.append(f'diện tích Bước 1 {dt_g:g} ≠ bản đồ {dt_bd:g}')
+        if ly_do:
+            lech.append({'Mã tờ-thửa': t['ma_to_thua'], 'Số thửa': t['so_thua'], 'Loại đất (Bước 1)': ld_g, 'Loại đất (bản đồ)': ld_bd,
+                         'Diện tích (Bước 1)': dt_g, 'Diện tích (bản đồ)': dt_bd, 'Tên chủ (Bước 1)': t['chu_gd1'], 'Chủ (bản đồ)': t['chu'],
+                         'Đã cập nhật': 'Có' if t['da_cap_nhat'] else '', 'Lý do': '; '.join(ly_do)})
+    return {'khong_co_trong_gd1': khong_co_trong_gd1, 'khong_co_tren_ban_do': khong_co_tren_ban_do, 'lech': lech, 'trung_tdp': trung_tdp}
+
+
+# ---------------------------------------------------------------- hai bộ bản đồ: ghép thửa, so sánh
+DICH_TAM_M = 0.5          # m: tâm thửa dịch quá mức này coi là ranh khác
+
+
+def _khac_nhau(a, b):
+    """Lý do thửa a (bộ chính) khác thửa b (bộ phụ): loại đất, chủ, diện tích, ranh."""
+    ly_do = []
+    if (a.get('ma_loai_dat') or '') != (b.get('ma_loai_dat') or ''):
+        ly_do.append(f'loại đất {b.get("ma_loai_dat") or "—"} → {a.get("ma_loai_dat") or "—"}')
+    if (a.get('chu') or '').strip() != (b.get('chu') or '').strip():
+        ly_do.append(f'chủ "{b.get("chu") or "—"}" → "{a.get("chu") or "—"}"')
+    da, db_ = a.get('dien_tich_tinh'), b.get('dien_tich_tinh')
+    lech_dt = da is not None and db_ is not None and abs(da - db_) > LECH_DIEN_TICH_M2 and abs(da - db_) > LECH_DIEN_TICH_TY_LE * max(da, db_)
+    if lech_dt:
+        ly_do.append(f'diện tích {db_:g} → {da:g} m²')
+    if a.get('vn2000') and b.get('vn2000'):
+        (x1, y1), (x2, y2) = hinh_hoc.tam(a['vn2000']), hinh_hoc.tam(b['vn2000'])
+        if ((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5 > DICH_TAM_M and not lech_dt:
+            ly_do.append('ranh khác (tâm dịch)')
+    return ly_do
+
+
+def ghep_hai_bo(thua_chinh, thua_phu):
+    """
+    Ghép thửa bộ chính với bộ phụ trên cùng một tờ: cùng số thửa trước; còn lại theo vị trí (tâm thửa này nằm trong đa giác thửa kia).
+    Gắn vào mỗi thửa chính 'doi_ung' = {'so_thua', 'cach': 'so'|'vi_tri', 'khac': [...], 'chu', 'ma_loai_dat', 'dien_tich',
+    'dien_tich_tinh', 'so_khac', 'canh_bao'} hoặc None. → danh sách thửa phụ không ghép được (chỉ có ở bộ phụ).
+    """
+    theo_so = {}
+    for u in thua_phu:
+        if u.get('so_thua') is not None:
+            theo_so.setdefault(u['so_thua'], u)
+    con = {id(u): u for u in thua_phu}
+    for t in thua_chinh:
+        m, cach = None, None
+        if t.get('so_thua') is not None and t['so_thua'] in theo_so:
+            m, cach = theo_so[t['so_thua']], 'so'
+        elif t.get('vn2000'):
+            tam = hinh_hoc.tam(t['vn2000'])
+            for u in con.values():
+                if u.get('vn2000') and (hinh_hoc.diem_trong_da_giac(tam, u['vn2000']) or hinh_hoc.diem_trong_da_giac(hinh_hoc.tam(u['vn2000']), t['vn2000'])):
+                    m, cach = u, 'vi_tri'
+                    break
+        if m is None:
+            t['doi_ung'] = None
+            continue
+        con.pop(id(m), None)
+        khac = _khac_nhau(t, m)
+        t['doi_ung'] = {'so_thua': m.get('so_thua'), 'cach': cach, 'khac': khac, 'chu': m.get('chu') or '',
+                        'ma_loai_dat': m.get('ma_loai_dat') or '', 'dien_tich': m.get('dien_tich'), 'dien_tich_tinh': m.get('dien_tich_tinh'),
+                        'so_khac': ', '.join(str(x) for x in m.get('so_khac', [])), 'canh_bao': m.get('canh_bao') or ''}
+        m['doi_ung'] = {'so_thua': t.get('so_thua'), 'cach': cach, 'khac': khac}       # chiều ngược, để lớp bản phụ lọc "chỉ thửa khác nhau"
+    for u in con.values():
+        u['doi_ung'] = None
+    return list(con.values())
+
+
+def so_sanh_bo(thua_chinh, chi_o_phu, ten_chinh='Bộ chính', ten_phu='Bộ phụ'):
+    """Sau ghep_hai_bo → {'chi_o_chinh': [...], 'chi_o_phu': [...], 'khac': [...]} dạng dòng phẳng để hiện bảng / Excel."""
+    def dong(t):
+        return {'Số thửa': t.get('so_thua'), 'Loại đất': t.get('ma_loai_dat'), 'Diện tích nhãn': t.get('dien_tich'),
+                'Diện tích tính': t.get('dien_tich_tinh'), 'Chủ (bản đồ)': t.get('chu'), 'Cảnh báo': t.get('canh_bao')}
+    chi_o_chinh = [dong(t) for t in thua_chinh if t.get('doi_ung') is None]
+    chi_o_phu_ = [dong(t) for t in chi_o_phu]
+    khac = []
+    for t in thua_chinh:
+        d = t.get('doi_ung')
+        if d and d['khac']:
+            khac.append({f'Số thửa ({ten_chinh})': t.get('so_thua'), f'Số thửa ({ten_phu})': d['so_thua'],
+                         'Ghép theo': 'số thửa' if d['cach'] == 'so' else 'vị trí',
+                         f'Loại đất ({ten_phu})': d['ma_loai_dat'], f'Loại đất ({ten_chinh})': t.get('ma_loai_dat'),
+                         f'Diện tích ({ten_phu})': d['dien_tich_tinh'], f'Diện tích ({ten_chinh})': t.get('dien_tich_tinh'),
+                         f'Chủ ({ten_phu})': d['chu'], f'Chủ ({ten_chinh})': t.get('chu'), 'Khác nhau': '; '.join(d['khac'])})
+    return {'chi_o_chinh': chi_o_chinh, 'chi_o_phu': chi_o_phu_, 'khac': khac}
+
+
+def geojson(thua, bo=''):
+    """Thửa đã ghép → FeatureCollection (tọa độ WGS84 [lon, lat]) với thuộc tính để tô màu / tooltip / thẻ thửa.
+    bo: mã bộ bản đồ ghi vào thuộc tính; 'doi_ung' là thửa tương ứng ở bộ kia (ghep_hai_bo) hoặc None."""
+    feats = []
+    for t in thua:
+        if not t.get('wgs84'):
+            continue
+        ring = [list(p) for p in t['wgs84']] + [list(t['wgs84'][0])]
+        feats.append({
+            'type': 'Feature',
+            'geometry': {'type': 'Polygon', 'coordinates': [ring]},
+            'properties': {
+                'bo': bo, 'doi_ung': t.get('doi_ung'), 'khac': '; '.join((t.get('doi_ung') or {}).get('khac') or []),
+                'to': t['to'], 'so_thua': t['so_thua'] if t['so_thua'] is not None else '',
+                'ma_to_thua': t['ma_to_thua'], 'trang_thai': t['trang_thai'], 'mau': t['mau'], 'tdp': t.get('tdp', ''), 'trung_tdp': t.get('trung_tdp', ''),
+                'chu': t['chu_xac_minh'] or t['chu_gd1'] or t['chu'] or '', 'chu_ban_do': t['chu'] or '', 'chu_gd1': t['chu_gd1'] or '',
+                'sheet_nguon': t['sheet_nguon'], 'ly_do_ra_soat': t['ly_do_ra_soat'],
+                'loai_dat': t['ma_loai_dat'] or '', 'loai_dat_gd1': t['loai_dat_gd1'] or '', 'ten_loai_dat_gd1': t['ten_loai_dat_gd1'] or '',
+                'dien_tich': t['dien_tich'] if t['dien_tich'] is not None else '', 'dien_tich_tinh': t['dien_tich_tinh'],
+                'dien_tich_gd1': t['dien_tich_gd1'] or '', 'dia_chi': t['dia_chi_gd1'] or t['dia_chi'] or '',
+                'so_khac': ', '.join(str(x) for x in t.get('so_khac', [])), 'ghi_chu': t.get('ghi_chu', ''),
+                'canh_bao': t['canh_bao'] or '', 'tam_lon': t['tam'][0], 'tam_lat': t['tam'][1],
+                'da_cap_nhat': t['da_cap_nhat'], 'chu_xac_minh': t['chu_xac_minh'], 'xac_minh': t['xac_minh'],
+                'tinh_trang_gcn': t['tinh_trang_gcn'], 'dien_thoai': t['dien_thoai'], 'ghi_chu_cap_nhat': t['ghi_chu_cap_nhat'],
+                'cap_nhat_luc': t['cap_nhat_luc'],
+            },
+        })
+    return {'type': 'FeatureCollection', 'features': feats}
+
+
+def khung_bao_wgs84(thua):
+    """→ [[lat_min, lon_min], [lat_max, lon_max]] cho folium fit_bounds; None nếu không có thửa."""
+    pts = [p for t in thua for p in t.get('wgs84', [])]
+    if not pts:
+        return None
+    lons = [p[0] for p in pts]
+    lats = [p[1] for p in pts]
+    return [[min(lats), min(lons)], [max(lats), max(lons)]]
+
+
+# ---------------------------------------------------------------- file DGN của địa bàn: liệt kê, trạng thái, xóa, tiến độ đọc
+def _xb():
+    return paths.load_script('xuat_ban_do.py')
+
+
+def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
+    """
+    Một bộ bản đồ (ma_bo, mặc định bộ chính; hoặc hai thư mục truyền thẳng cho test).
+    → (danh sách file .dgn, danh sách tờ không rõ nguồn). Mỗi file: ten, kich_thuoc (byte), sua_luc (datetime), to (tờ đọc từ file,
+    theo trường 'nguon' trong JSON tờ), trang_thai: 'Đã đọc' | 'Chưa đọc' | 'Cần đọc lại' (file .dgn mới hơn lần đọc) | 'Lỗi',
+    doc_luc (chuỗi ISO lần đọc mới nhất), loi (danh sách thông báo lỗi của các tờ). Tờ không rõ nguồn: JSON tờ mà file nguồn không còn.
+    """
+    if input_dir is None or ban_do_dir is None:
+        tm = _tm(ma_bo)
+        input_dir, ban_do_dir = input_dir or tm['DGN'], ban_do_dir or tm['JSON']
+    input_dir, ban_do_dir = Path(input_dir), Path(ban_do_dir)
+    theo_nguon = {}
+    if ban_do_dir.exists():
+        for pj in ban_do_dir.glob('*.json'):
+            try:
+                tj = json.loads(pj.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            theo_nguon.setdefault(tj.get('nguon') or '', []).append(
+                {'to': pj.stem, 'xuat_luc': tj.get('xuat_luc') or '', 'loi': tj.get('loi') or '', 'so_thua': (tj.get('thong_ke') or {}).get('so_da_giac', 0)})
+    files = sorted(input_dir.glob('*.dgn'), key=lambda p: p.name.lower()) if input_dir.exists() else []
+    out = []
+    for f in files:
+        st_ = f.stat()
+        cac_to = sorted(theo_nguon.pop(f.name, []), key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
+        doc_luc = max((t['xuat_luc'] for t in cac_to), default='')
+        loi = [f'tờ {t["to"]}: {t["loi"]}' for t in cac_to if t['loi']]
+        if not cac_to:
+            tt = 'Chưa đọc'
+        elif loi and len(loi) == len(cac_to):
+            tt = 'Lỗi'
+        elif doc_luc and datetime.fromtimestamp(st_.st_mtime) > datetime.fromisoformat(doc_luc):
+            tt = 'Cần đọc lại'
+        else:
+            tt = 'Đã đọc'
+        out.append({'ten': f.name, 'kich_thuoc': st_.st_size, 'sua_luc': datetime.fromtimestamp(st_.st_mtime),
+                    'to': [t['to'] for t in cac_to], 'so_thua': sum(t['so_thua'] for t in cac_to), 'trang_thai': tt, 'doc_luc': doc_luc, 'loi': loi})
+    khong_ro = sorted(({**t, 'nguon': ng} for ng, ds in theo_nguon.items() for t in ds),
+                      key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
+    return out, khong_ro
+
+
+def xoa_to(so_to, ban_do_dir=None, ma_bo=None):
+    """Xóa JSON và raw của một tờ trong một bộ. → số file đã xóa."""
+    ban_do_dir = Path(ban_do_dir) if ban_do_dir else _tm(ma_bo)['JSON']
+    n = 0
+    for p in (ban_do_dir / f'{so_to}.json', ban_do_dir / 'raw' / f'{so_to}.raw.json'):
+        if p.exists():
+            p.unlink()
+            n += 1
+    return n
+
+
+def xoa_dgn(ten, input_dir=None, ban_do_dir=None, ma_bo=None):
+    """Xóa file .dgn cùng mọi tờ đọc từ nó (JSON + raw, kể cả raw đặt theo số đoán từ tên file) trong một bộ. → danh sách tờ đã xóa."""
+    if input_dir is None or ban_do_dir is None:
+        tm = _tm(ma_bo)
+        input_dir, ban_do_dir = input_dir or tm['DGN'], ban_do_dir or tm['JSON']
+    input_dir, ban_do_dir = Path(input_dir), Path(ban_do_dir)
+    ds, _ = danh_sach_dgn(input_dir, ban_do_dir)
+    cac_to = next((f['to'] for f in ds if f['ten'] == ten), [])
+    for to in cac_to:
+        xoa_to(to, ban_do_dir)
+    uv = _xb().so_to_tu_ten(ten)
+    if uv:
+        raw = ban_do_dir / 'raw' / f'{uv[0]}.raw.json'
+        if raw.exists():
+            raw.unlink()
+    f = input_dir / ten
+    if f.exists():
+        f.unlink()
+    return cac_to
+
+
+def tien_do_doc(log):
+    """
+    Đọc log của xuat_ban_do.py → {'giai_doan': 1|2|0, 'xong': i, 'tong': n, 'dong': dòng mô tả hiện tại, 'to_xong': [tờ đã dựng xong]}.
+    Giai đoạn 1 đọc từng file qua MicroStation ("[i/n] [file] tờ X"), giai đoạn 2 dựng thửa ("  [i/n] tờ X (file): …").
+    """
+    gd, xong, tong, dong, to_xong = 0, 0, 0, '', []
+    for ln in (log or '').splitlines():
+        s = ln.strip()
+        if s.startswith('GIAI ĐOẠN 1'):
+            gd, xong, tong = 1, 0, 0
+        elif s.startswith('GIAI ĐOẠN 2'):
+            gd, xong, tong = 2, 0, 0
+        elif s.startswith('[') and ']' in s:
+            a, _, b = s[1:s.index(']')].partition('/')
+            if a.isdigit() and b.isdigit():
+                xong, tong, dong = int(a), int(b), s
+                if gd == 2 and '✗' not in s:
+                    phan = s[s.index(']') + 1:].strip()
+                    if phan.startswith('tờ '):
+                        to_xong.append(phan[3:].split(' ', 1)[0])
+        elif s.startswith('XONG'):
+            dong = s
+    if gd == 1 and xong and ' — phiên ' not in dong:
+        xong -= 1                       # tuần tự: dòng "[i/n]" in ra lúc bắt đầu file i → mới xong i-1; song song in khi xong (có "— phiên k")
+    return {'giai_doan': gd, 'xong': xong, 'tong': tong, 'dong': dong, 'to_xong': to_xong}

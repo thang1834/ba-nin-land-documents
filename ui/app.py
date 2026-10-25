@@ -1,0 +1,132 @@
+"""
+Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
+
+Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
+Năm trang: Chạy bước · Rà soát OCR · Sổ theo dõi · Bản đồ · Hướng dẫn — tất cả làm việc trên ĐỊA BÀN đang chọn ở thanh bên
+(data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
+Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
+Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
+"""
+
+import streamlit as st
+
+from core import nap_lai                      # TRƯỚC mọi import core/scripts khác: file đổi → gỡ module cũ, import bên dưới lấy bản mới
+_code_doi = nap_lai.kiem_tra()
+
+from core import paths  # noqa: E402
+from core.runner import get_runner  # noqa: E402
+
+config = paths.config
+CA_XA = '(cả xã)'
+
+# Thanh bên mặc định thu gọn (chưa có địa bàn thì mở để chọn/tạo); thu gọn thì còn dải biểu tượng trang (CSS bên dưới)
+st.set_page_config(page_title=f'GTDD — {config.DIA_BAN}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
+                   initial_sidebar_state='collapsed' if config.DIA_BAN else 'expanded')
+# Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px chỉ có biểu tượng trang,
+# rê chuột hiện tên trang; nằm dưới header (z 999990) để nút » mở thanh bên ở góc trên-trái vẫn bấm được.
+st.html("""<style>
+section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
+    max-width: 60px !important; z-index: 999989; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] { overflow: visible; padding: 60px 8px 0; }
+section[data-testid="stSidebar"][data-collapsed="true"] :is([data-testid="stSidebarHeader"], [data-testid="stSidebarNavSeparator"],
+    [data-testid="stSidebarUserContent"]) { display: none; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNav"] { padding: 0; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] { position: relative; justify-content: center; padding: 8px 0; gap: 0; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] > span:first-child { width: auto; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] [data-testid="stIconEmoji"] { font-size: 20px; width: auto; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] > span:last-child { display: none; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"]:hover > span:last-child {
+    display: block; position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 4px 10px;
+    border-radius: 6px; background: #1f2937; white-space: nowrap; pointer-events: none; z-index: 1; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"]:hover > span:last-child p { color: #fff; }
+</style>""")
+if _code_doi:
+    st.cache_data.clear()                     # kết quả cache tính bằng code cũ
+    st.toast('Đã nạp lại code: ' + ', '.join(_code_doi), icon='♻️')
+
+pages = [
+    st.Page('views/1_chay_buoc.py', title='Chạy bước', icon='▶️', default=True),
+    st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
+    st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon='📒'),
+    st.Page('views/5_ban_do.py', title='Bản đồ', icon='🗺️'),
+    st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖'),
+]
+nav = st.navigation(pages)
+
+runner = get_runner()
+
+
+def _trang_thai_chay():
+    status = runner.status()
+    if status['running']:
+        st.warning(f'Đang chạy: {status["label"]} ({status["elapsed"]})')
+    elif status['label']:
+        st.caption(f'Việc gần nhất: {status["label"]} — mã thoát {status["returncode"]}')
+
+
+# Đang chạy việc thì khối trạng thái tự làm mới 3 giây/lần (fragment); rảnh thì vẽ một lần như thường
+_trang_thai_tu_cap_nhat = st.fragment(run_every='3s')(_trang_thai_chay)
+
+
+def _chon_tdp():
+    """Ô Tổ dân phố (profile): phạm vi làm việc cho Bản đồ / Sổ theo dõi — thửa của đợt Bước 1 thuộc TDP đó; '' = cả xã.
+    Lưu theo địa bàn trong data/cau_hinh.json."""
+    tdp_ds = list(paths.list_tdp())
+    hien = paths.tdp_hien()
+    ds = [CA_XA] + tdp_ds + ([hien] if hien and hien not in tdp_ds else [])
+    chon = st.selectbox('Tổ dân phố', ds, index=ds.index(hien) if hien in ds else 0, key='tdp_chon', disabled=runner.is_running(),
+                        help='Phạm vi làm việc: bản đồ, danh sách Cần quy chủ và đối chiếu chỉ tính thửa của TDP này '
+                             '(theo phiên Bước 1 chạy gần nhất đã gắn TDP); Bước 2 chỉ xét dòng cùng TDP. "(cả xã)" = gộp mọi TDP. Gắn TDP cho phiên ở Bước 1.')
+    moi = '' if chon == CA_XA else chon
+    if moi != hien:
+        config.luu_tdp(config.DIA_BAN, moi)
+        st.cache_data.clear()
+        st.rerun()
+
+
+def _chon_dia_ban():
+    """Ô chọn địa bàn ở thanh bên: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc."""
+    ds = config.liet_ke_dia_ban()
+    hien = config.DIA_BAN
+    if hien and hien not in ds:
+        ds = [hien] + ds
+    if ds:
+        chon = st.selectbox('Địa bàn', ds, index=ds.index(hien) if hien in ds else 0, key='dia_ban_chon',
+                            disabled=runner.is_running(), help='data/<tinh>/<phuong>/ — mọi trang và mọi bước làm việc trên địa bàn này')
+        if chon != hien:
+            config.dat_dia_ban(chon, luu=True)
+            st.cache_data.clear()
+            st.rerun()
+    else:
+        st.error('Chưa có địa bàn nào')
+    with st.expander('Thêm địa bàn', expanded=not ds):
+        tinh = st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh')
+        phuong = st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong')
+        if tinh and phuong:
+            st.caption(f'Thư mục sẽ tạo: data/{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}/dau_vao/')
+        if st.button('Tạo địa bàn', disabled=not (tinh and phuong) or runner.is_running()):
+            moi = config.tao_dia_ban(tinh, phuong)
+            config.dat_dia_ban(moi, luu=True)
+            st.cache_data.clear()
+            st.rerun()
+
+
+with st.sidebar:
+    st.markdown('**GTDD** — giao diện cục bộ')
+    _chon_dia_ban()
+    if config.DIA_BAN:
+        _chon_tdp()
+    if runner.is_running():
+        _trang_thai_tu_cap_nhat()
+    else:
+        _trang_thai_chay()
+
+if not config.DIA_BAN and nav.title != 'Hướng dẫn':
+    st.info('Chọn hoặc tạo địa bàn ở thanh bên để bắt đầu. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+            '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
+    st.stop()
+
+try:
+    nav.run()
+finally:
+    nap_lai.chup()                            # module trang vừa import có ảnh chụp ngay → sửa file rồi F5 là được nạp lại

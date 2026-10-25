@@ -1,0 +1,1347 @@
+"""
+Đọc PDF và trích trường từ GT (CCCD/CMND) và GCN.
+
+Luồng một trang: render ảnh (pypdfium2, ~300 dpi) → lấy text layer nếu PDF có chữ, nếu không thì OCR:
+  - engine 'llm'  : Gemini/OpenAI qua ocr.llm_ocr chép nguyên văn (mặc định từ 22/10/2026, ảnh rời máy);
+  - engine 'tesseract' hoặc khi LLM lỗi: Tesseract cục bộ, GCN đọc hai lượt ('vie' chữ có dấu + 'vie+eng'
+    bù trường số ở pr.alt), CCCD đọc 'vie+eng' rồi đọc lại dòng tên bằng 'vie'.
+Sau đó parse_gt_page / parse_gcn_pages dùng regex trên text đã bỏ dấu (fold giữ nguyên độ dài để truy ngược).
+
+Mọi trường trả về dạng {'raw': nguyên văn, 'value': giá trị chuẩn hóa, 'src': {file, page, bbox, conf}, 'status'}
+để người rà soát truy ngược được; bbox chỉ có khi OCR bằng Tesseract (LLM không trả tọa độ).
+Không đọc chắc thì value để trống, raw giữ phần đọc được; không suy diễn dấu, quan hệ hay ngày tháng.
+"""
+
+import os
+import re
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+import pypdfium2 as pdfium
+from PIL import Image, ImageOps
+from pypdf import PdfReader
+
+import config
+
+RENDER_SCALE = 300 / 72          # ~300 dpi
+MAX_RENDER_SIDE = 3600           # px: PDF CamScanner có trang khổ rất lớn (130 Mpx ở 300 dpi) → chặn cạnh dài, A4 vẫn ≥ 300 dpi
+MIN_CONF_OK = 70                 # Dưới ngưỡng: đánh dấu "mờ" để người kiểm
+GOOD_WORDS_ENOUGH = 40           # Số "từ thật" đủ để không thử xoay/phóng to thêm
+
+
+# ----------------------------------------------------------------------------
+# Cấu trúc dữ liệu
+# ----------------------------------------------------------------------------
+@dataclass
+class Word:
+    text: str
+    conf: float
+    x: int
+    y: int
+    w: int
+    h: int
+    line: int
+
+
+@dataclass
+class PageRead:
+    file: str
+    page: int                     # 1-based
+    image: str = ''
+    width: int = 0
+    height: int = 0
+    rotation: int = 0             # Góc đã xoay để OCR
+    engine: str = ''              # text-layer / tesseract / none
+    status: str = ''              # ok / loi / thieu_engine
+    error: str = ''
+    text: str = ''
+    words: list = field(default_factory=list)
+    offsets: list = field(default_factory=list)   # (start, end, word_idx) trong text
+    mean_conf: float = 0.0
+    alt: object = None            # PageRead đọc bằng ngôn ngữ phụ (vie+eng) cùng góc xoay, dùng bù trường số
+    text_focus: str = ''          # LLM: lượt đọc lại chỉ dòng ngày ký + số vào sổ (chữ viết tay), xem _apply_focus
+
+
+# ----------------------------------------------------------------------------
+# Render + OCR
+# ----------------------------------------------------------------------------
+def tesseract_available():
+    exe = config.find_tesseract()
+    return bool(exe and (config.TESSDATA_DIR / 'vie.traineddata').exists())
+
+
+def _pytesseract():
+    import pytesseract
+    exe = config.find_tesseract()
+    if exe:
+        pytesseract.pytesseract.tesseract_cmd = str(exe)
+    return pytesseract
+
+
+def _tessdata_path():
+    """Tesseract trên Windows không nhận đường dẫn có dấu tiếng Việt: dùng tên ngắn 8.3 nếu có."""
+    p = str(config.TESSDATA_DIR)
+    try:
+        if p.isascii():
+            return p
+        import ctypes
+        buf = ctypes.create_unicode_buffer(512)
+        if ctypes.windll.kernel32.GetShortPathNameW(p, buf, 512):
+            return buf.value
+    except Exception:  # noqa: BLE001
+        pass
+    return p
+
+
+def _tessdata_arg():
+    """Đặt TESSDATA_PREFIX (pytesseract trên Windows giữ nguyên dấu nháy trong config, nên không dùng --tessdata-dir có nháy)."""
+    p = _tessdata_path()
+    os.environ['TESSDATA_PREFIX'] = p
+    return '' if ' ' in p else f'--tessdata-dir {p}'
+
+
+def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE):
+    """Render mọi trang thành PNG; trả danh sách (trang, đường dẫn ảnh, w, h). Không sửa PDF nguồn."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    doc = pdfium.PdfDocument(str(pdf_path))
+    pages = []
+    stem = Path(pdf_path).stem
+    for i in range(len(doc)):
+        page = doc[i]
+        w_pt, h_pt = page.get_size()
+        sc = min(scale, MAX_RENDER_SIDE / max(w_pt, h_pt, 1.0))
+        img = page.render(scale=sc).to_pil()
+        p = out_dir / f'{stem}_p{i + 1}.png'
+        img.save(p)
+        pages.append((i + 1, str(p), img.width, img.height))
+    return pages
+
+
+def text_layer(pdf_path):
+    try:
+        reader = PdfReader(str(pdf_path))
+        return [(p.extract_text() or '').strip() for p in reader.pages]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _fill_words(pr, data):
+    """Đổ kết quả image_to_data vào PageRead: từ + tọa độ + độ tin cậy, text ghép theo dòng, offset để truy ngược."""
+    words, lines = [], {}
+    for i in range(len(data['text'])):
+        t = (data['text'][i] or '').strip()
+        if not t:
+            continue
+        try:
+            conf = float(data['conf'][i])
+        except (TypeError, ValueError):
+            conf = -1
+        key = (data['block_num'][i], data['par_num'][i], data['line_num'][i])
+        line = lines.setdefault(key, len(lines))
+        words.append(Word(t, conf, data['left'][i], data['top'][i], data['width'][i], data['height'][i], line))
+    pr.words = words
+    parts, offsets, pos, last_line = [], [], 0, None
+    for idx, w in enumerate(words):
+        sep = '' if last_line is None else ('\n' if w.line != last_line else ' ')
+        parts.append(sep)
+        pos += len(sep)
+        parts.append(w.text)
+        offsets.append((pos, pos + len(w.text), idx))
+        pos += len(w.text)
+        last_line = w.line
+    pr.text = ''.join(parts)
+    pr.offsets = offsets
+    confs = [w.conf for w in words if w.conf >= 0]
+    pr.mean_conf = round(sum(confs) / len(confs), 1) if confs else 0.0
+    pr.engine = 'tesseract'
+    pr.status = 'ok'
+
+
+def ocr_image(image_path, file_name, page_no, lang=None, alt_lang=None):
+    """OCR một trang: thử góc xoay/phóng to khi cần, trả PageRead có từ + tọa độ + độ tin cậy.
+    alt_lang: đọc thêm một lượt bằng ngôn ngữ phụ trên cùng ảnh đã xoay (pr.alt) — GCN dùng 'vie' cho chữ có dấu
+    nhưng 'vie+eng' đọc số (tờ bản đồ, số phát hành) ổn hơn; parser lấy số từ pr.alt khi bản chính thiếu."""
+    lang = lang or config.TESSERACT_LANG
+    pr = PageRead(file=file_name, page=page_no, image=str(image_path))
+    img = Image.open(image_path)
+    pr.width, pr.height = img.size
+    if not tesseract_available():
+        pr.status, pr.engine, pr.error = 'thieu_engine', 'none', 'Chưa cài Tesseract hoặc thiếu vie.traineddata'
+        return pr
+    pt = _pytesseract()
+    try:
+        base = ImageOps.autocontrast(ImageOps.exif_transpose(img).convert('L'))
+        cfg = f'{_tessdata_arg()} --psm 6'.strip()
+
+        def run(im):
+            d = pt.image_to_data(im, lang=lang, config=cfg, output_type=pt.Output.DICT)
+            # Điểm = số "từ thật" (độ tin cậy cao, ≥3 ký tự chữ/số); trang xoay sai sinh rác có ít từ như vậy
+            score = sum(1 for c, t in zip(d['conf'], d['text'])
+                        if float(c) >= 75 and len(re.sub(r'[^\w]', '', str(t))) >= 3)
+            return d, score
+
+        # Thử góc 0; nếu ít từ thật thử 180/90/270 và phóng to 1.5x, giữ kết quả tốt nhất (không tin OSD mù)
+        best = (run(base), 0, 1.0)
+        if best[0][1] < GOOD_WORDS_ENOUGH:
+            for rot in (180, 90, 270):
+                cand = (run(base.rotate(rot, expand=True)), rot, 1.0)
+                if cand[0][1] > best[0][1] * 1.3:
+                    best = cand
+        if best[0][1] < GOOD_WORDS_ENOUGH:
+            turned = base.rotate(best[1], expand=True) if best[1] else base
+            for sc in (1.5, 0.5):      # ảnh chụp mờ: phóng to hoặc thu nhỏ đôi khi đọc tốt hơn
+                resized = turned.resize((int(turned.width * sc), int(turned.height * sc)), Image.LANCZOS)
+                cand = (run(resized), best[1], sc)
+                if cand[0][1] > best[0][1]:
+                    best = cand
+        (data, _), pr.rotation, scale = best
+        if scale != 1.0:
+            for k in ('left', 'top', 'width', 'height'):
+                data[k] = [int(v / scale) for v in data[k]]
+        data_alt = None
+        if alt_lang and alt_lang != lang:
+            im_alt = base.rotate(pr.rotation, expand=True) if pr.rotation else base
+            if scale != 1.0:
+                im_alt = im_alt.resize((int(im_alt.width * scale), int(im_alt.height * scale)), Image.LANCZOS)
+            data_alt = pt.image_to_data(im_alt, lang=alt_lang, config=cfg, output_type=pt.Output.DICT)
+            if scale != 1.0:
+                for k in ('left', 'top', 'width', 'height'):
+                    data_alt[k] = [int(v / scale) for v in data_alt[k]]
+    except Exception as e:  # noqa: BLE001
+        pr.status, pr.engine, pr.error = 'loi', 'tesseract', f'{type(e).__name__}: {e}'
+        return pr
+    _fill_words(pr, data)
+    if data_alt is not None:
+        pr.alt = PageRead(file=file_name, page=page_no, image=str(image_path), width=pr.width, height=pr.height,
+                          rotation=pr.rotation)
+        _fill_words(pr.alt, data_alt)
+    return pr
+
+
+ROT_ANSWER_RE = re.compile(r'(?<!\d)(0|90|180|270)(?!\d)')
+
+
+def _detect_rotation_tesseract(image_path, max_side=1100):
+    """Tesseract đếm từ "chắc" (độ tin cậy ≥ 60) ở 4 hướng trên ảnh thu nhỏ; xoay khi hướng tốt nhất ≥ 15 từ và gấp đôi hướng gốc.
+    Chỉ dùng khi config.ROTATE_DETECT = 'tesseract' và TESSERACT_ENABLED."""
+    try:
+        pt = _pytesseract()
+        cfg = f'{_tessdata_arg()} --psm 6'.strip()
+        with Image.open(image_path) as im0:
+            im = im0.convert('L')
+            im.thumbnail((max_side, max_side))
+
+        def sure_words(img):
+            d = pt.image_to_data(img, lang=config.TESSERACT_LANG_GCN or 'vie', config=cfg, output_type=pt.Output.DICT)
+            return sum(1 for c, t in zip(d['conf'], d['text']) if t and len(t.strip()) >= 2 and float(c) >= 60)
+
+        n = {r: sure_words(im.rotate(r, expand=True) if r else im) for r in (0, 90, 180, 270)}
+        best = max(n, key=n.get)
+        if best and n[best] >= 15 and n[best] >= 2 * max(n[0], 1):
+            return best
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
+def _detect_rotation_llm(image_path, ask=None):
+    """Hỏi model (ảnh nhỏ 600 px, câu PROMPT_GOC) chữ đang nằm hướng nào → góc PIL để dựng thẳng; không trả lời được → 0.
+    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s."""
+    try:
+        if ask is None:
+            from ocr import llm_ocr
+
+            def ask(pth):
+                return llm_ocr.transcribe(pth, prompt=llm_ocr.PROMPT_GOC, max_side=600)[0]
+        m = ROT_ANSWER_RE.search((ask(image_path) or '').strip())
+        return int(m.group(1)) % 360 if m else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def detect_rotation(image_path, ask=None):
+    """Góc PIL (ngược chiều kim đồng hồ) cần xoay để trang đứng thẳng, theo config.ROTATE_DETECT: 'llm' (mặc định, không cần
+    Tesseract), 'tesseract' (chỉ khi TESSERACT_ENABLED), 'off' → 0. Lý do: trang quét xoay ngang là chỗ LLM bịa tên, ngày, số
+    nhiều nhất (đợt 22/10/2026) nên phải dựng thẳng trước khi gửi."""
+    mode = getattr(config, 'ROTATE_DETECT', 'llm')
+    if mode == 'tesseract' and getattr(config, 'TESSERACT_ENABLED', False):
+        return _detect_rotation_tesseract(image_path)
+    if mode == 'llm':
+        return _detect_rotation_llm(image_path, ask)
+    return 0
+
+
+NGAY_KY_LABEL_F = re.compile(r'ng[a-z]y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{1,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]m')
+
+
+def _co_dong_viet_tay(text):
+    """Trang GCN có dòng ngày ký / số vào sổ (chữ viết tay) → đáng gọi thêm lượt đọc lại tập trung."""
+    ft = fold(text or '')
+    return bool(NGAY_KY_LABEL_F.search(ft)) or 'vao so' in ft
+
+
+def llm_page(image_path, file_name, page_no, transcribe=None):
+    """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
+    None nếu mọi nhà cung cấp lỗi."""
+    from ocr import llm_ocr   # import muộn: module này không cần khi chỉ dùng Tesseract
+    t0 = time.time()
+    rot = 0
+    if getattr(config, 'LLM_AUTO_ROTATE', True):
+        # transcribe giả (test) không hỏi hướng được → coi như 0
+        rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None))
+    fn = transcribe or llm_ocr.transcribe
+    text, how = fn(image_path, rotation=rot) if rot else fn(image_path)
+    if text is None:
+        return None, how
+    with Image.open(image_path) as im:
+        w, h = im.size
+    pr = PageRead(file=file_name, page=page_no, image=str(image_path), width=w, height=h, engine=how, status='ok',
+                  text=text.replace('\r', ''), mean_conf=0.0, rotation=rot)
+    pr.offsets = []
+    # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
+    if transcribe is None and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
+        t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY)
+        pr.text_focus = (t2 or '').replace('\r', '')
+    print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (f', xoay {rot}°' if rot else '')
+          + (' + đọc lại dòng viết tay' if pr.text_focus else ''), flush=True)
+    return pr, ''
+
+
+def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None):
+    """Đọc toàn bộ trang: text layer nếu có chữ, còn lại OCR (engine 'llm' → Gemini/OpenAI, lỗi thì Tesseract;
+    'tesseract' → Tesseract). Trả danh sách PageRead theo trang."""
+    engine = engine or config.OCR_ENGINE
+    name = Path(pdf_path).name
+    pages = []
+    rendered = render_pdf(pdf_path, image_dir)
+    layers = text_layer(pdf_path)
+
+    def _layer(page_no):
+        return layers[page_no - 1] if page_no - 1 < len(layers) else ''
+
+    llm_results = {}
+    need = [(page_no, image_path) for page_no, image_path, _, _ in rendered if len(_layer(page_no)) < 40]
+    if engine == 'llm' and need:
+        # Gọi LLM chủ yếu là chờ mạng → các trang của một file gửi cùng lúc (config.LLM_PAGE_WORKERS luồng),
+        # kết quả vẫn ghép theo đúng thứ tự trang
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 1)))) as ex:
+            llm_results = dict(zip([p for p, _ in need],
+                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe), need)))
+    for page_no, image_path, w, h in rendered:
+        layer = _layer(page_no)
+        if len(layer) >= 40:
+            pages.append(PageRead(file=name, page=page_no, image=image_path, width=w, height=h,
+                                  engine='text-layer', status='ok', text=layer, mean_conf=100.0))
+            continue
+        if engine == 'llm':
+            pr, why = llm_results[page_no]
+            if pr is not None:
+                pages.append(pr)
+                continue
+            if getattr(config, 'TESSERACT_ENABLED', False):
+                pr = ocr_image(image_path, name, page_no, lang, alt_lang)
+                pr.engine = 'tesseract (dự phòng)'
+                pr.error = f'LLM không đọc được, dùng Tesseract: {why}'
+            else:                                      # Tesseract tắt: trang ghi "chưa OCR", người vận hành chạy lại
+                pr = PageRead(file=name, page=page_no, image=image_path, width=w, height=h, engine='none', status='loi',
+                              error=f'LLM không đọc được: {why}')
+            pages.append(pr)
+            continue
+        if not getattr(config, 'TESSERACT_ENABLED', False):
+            pages.append(PageRead(file=name, page=page_no, image=image_path, width=w, height=h, engine='none',
+                                  status='thieu_engine', error='Tesseract đang tắt (config.TESSERACT_ENABLED)'))
+            continue
+        pages.append(ocr_image(image_path, name, page_no, lang, alt_lang))
+    return pages
+
+
+# ----------------------------------------------------------------------------
+# Tiện ích truy ngược và chuẩn hóa
+# ----------------------------------------------------------------------------
+def span_source(pr, start, end):
+    """Nguồn (file/trang/bbox/độ tin cậy) của một đoạn text [start, end)."""
+    idxs = [i for s, e, i in pr.offsets if s < end and e > start]
+    if not idxs:
+        return {'file': pr.file, 'page': pr.page, 'bbox': None, 'conf': None}
+    ws = [pr.words[i] for i in idxs]
+    x0, y0 = min(w.x for w in ws), min(w.y for w in ws)
+    x1, y1 = max(w.x + w.w for w in ws), max(w.y + w.h for w in ws)
+    confs = [w.conf for w in ws if w.conf >= 0]
+    conf = round(sum(confs) / len(confs), 1) if confs else None
+    return {'file': pr.file, 'page': pr.page, 'bbox': [x0, y0, x1, y1], 'conf': conf}
+
+
+def field_span(pr, start, end, value=None):
+    """Trường lấy theo khoảng [start, end) trên text gốc (tìm trên text đã bỏ dấu vẫn truy được nguyên văn)."""
+    raw = pr.text[start:end].strip()
+    src = span_source(pr, start, end)
+    if not raw:
+        status = 'trong'
+    elif src.get('conf') is not None and src['conf'] < MIN_CONF_OK:
+        status = 'mo'
+    else:
+        status = 'doc_duoc'
+    return {'raw': raw, 'value': value if value is not None else raw, 'src': src, 'status': status}
+
+
+def empty_field(pr=None, note=''):
+    src = {'file': pr.file, 'page': pr.page, 'bbox': None, 'conf': None} if pr else None
+    return {'raw': '', 'value': '', 'src': src, 'status': 'trong', 'note': note}
+
+
+def strip_accents(s):
+    s = unicodedata.normalize('NFD', s)
+    s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
+    return s.replace('Đ', 'D').replace('đ', 'd')
+
+
+def fold(s):
+    """Bỏ dấu + chữ thường, GIỮ NGUYÊN độ dài ký tự để offset khớp text gốc (nhãn OCR hay mất dấu)."""
+    out = []
+    for ch in s:
+        base = strip_accents(ch)
+        out.append((base if len(base) == 1 else ch).lower())
+    return ''.join(out)
+
+
+def norm_name(s):
+    return re.sub(r'\s+', ' ', strip_accents(s or '')).strip().upper()
+
+
+def parse_date(raw):
+    """'02/11/1974' → date; chỉ năm hoặc tháng/năm → None (ghi raw, không đoán)."""
+    m = re.fullmatch(r'\s*(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})\s*', raw or '')
+    if not m:
+        return None
+    d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    try:
+        return date(y, mo, d)
+    except ValueError:
+        return None
+
+
+def parse_area(raw):
+    """'86,3' / '86.3' / '1.751,1' → float; không đoán khi mơ hồ (nhiều dấu)."""
+    s = (raw or '').strip().replace(' ', '')
+    if not s:
+        return None
+    if s.count(',') == 1 and s.count('.') == 0:
+        s = s.replace(',', '.')
+    elif s.count(',') == 1 and s.count('.') >= 1:
+        s = s.replace('.', '').replace(',', '.')
+    elif s.count(',') > 1 or s.count('.') > 1:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _refine_name_vi(pr, field):
+    """Thẻ đọc bằng 'vie+eng' cho số/nhãn đúng nhưng tên HOA mất dấu; đọc lại riêng dòng tên bằng 'vie'
+    và chỉ nhận khi bỏ dấu thì trùng bản gốc (không đổi chữ, chỉ thêm dấu). Người kiểm vẫn đối chiếu ảnh."""
+    bbox = (field.get('src') or {}).get('bbox')
+    if not bbox or not field.get('value') or not pr.image or not tesseract_available():
+        return
+    try:
+        img = ImageOps.autocontrast(ImageOps.exif_transpose(Image.open(pr.image)).convert('L'))
+        if pr.rotation:
+            img = img.rotate(pr.rotation, expand=True)
+        x0, y0, x1, y1 = bbox
+        pad = max(4, (y1 - y0) // 3)
+        crop = img.crop((max(0, x0 - pad), max(0, y0 - pad), min(img.width, x1 + pad), min(img.height, y1 + pad)))
+        txt = _pytesseract().image_to_string(crop, lang=config.TESSERACT_LANG_GCN, config=f'{_tessdata_arg()} --psm 7'.strip())
+    except Exception:  # noqa: BLE001 — chỉ là bước làm đẹp, lỗi thì giữ bản gốc
+        return
+    cand = clean_upper_name(txt)
+    same = lambda s: strip_accents(s).upper().replace(' ', '')  # noqa: E731
+    if cand and cand != field['value'] and same(cand) == same(field['value']):
+        field['raw_khong_dau'] = field['value']
+        field['value'] = cand
+        field['note'] = 'Dấu lấy từ lần đọc lại dòng tên bằng vie; đối chiếu ảnh'
+
+
+def _clean_addr(s):
+    """Dọn địa chỉ thẻ: bỏ hạn dùng "30/05/2029" và nhãn tiếng Anh lọt vào, bỏ mảnh nhiễu 1 ký tự (`, ~, x)."""
+    s = re.sub(r'\d{1,2}\s?/\s?\d{1,2}\s?/\s?\d{4}', ' ', s or '')
+    s = re.sub(r'(?i)/?\s*place\s*of\s*residence\s*[:.]*', ' ', s)
+    toks = [t for t in s.split() if re.search(r'[A-Za-zÀ-ỹĐđ0-9]', t)]     # bỏ mảnh toàn ký hiệu: ` ~ . x- :
+    # Nhiễu nền thẻ lọt vào đầu ("S 24, x Ss 1108 Hh1b"): bỏ các mảnh đầu ≤2 ký tự chữ/số không dấu ("S", "24", "x", "Ss")
+    while toks and len(re.sub(r'[^A-Za-z0-9]', '', toks[0])) <= 2 and not re.search(r'[À-ỹĐđ]', toks[0]):
+        toks.pop(0)
+    s = re.sub(r'\s*,\s*', ', ', ' '.join(toks))
+    s = re.sub(r'(,\s*)+', ', ', s)
+    return s.strip(' ,.:;-')
+
+
+def clean_upper_name(s):
+    """Giữ các mảnh chữ HOA ≥2 ký tự có nguyên âm (bỏ nhiễu 'Ã', 'S', 'Boe')."""
+    s = re.sub(r'[^A-Za-zĐđÀ-ỹ\s]', ' ', s or '')
+    toks = [t for t in s.split()
+            if len(t) >= 2 and t == t.upper() and re.search(r'[AEIOUYÀ-Ỹ]', t.upper())]
+    return ' '.join(toks)
+
+
+# ----------------------------------------------------------------------------
+# GT: căn cước công dân / chứng minh nhân dân
+# ----------------------------------------------------------------------------
+CARD_HEAD_F = re.compile(r'(can\s*cuoc|citizen\s*identity|chung\s*minh\s*nhan\s*dan|identity\s*card)')
+BACK_F = re.compile(r'(idvnm|dac\s*diem\s*nhan\s*dang|personal\s*identification|date,?\s*month,?\s*year|cuc\s*truong)')
+DATE_RE = re.compile(r'(\d{1,2}\s?[/.\-]\s?\d{1,2}\s?[/.\-]\s?\d{4})')
+
+
+def _segments(pr):
+    """Cắt text trang thành các đoạn theo tiêu đề thẻ (nhiều thẻ trên một trang)."""
+    ft = fold(pr.text)
+    heads = [m.start() for m in CARD_HEAD_F.finditer(ft)]
+    starts = []
+    for h in heads:
+        if not starts or h - starts[-1] > 250:
+            starts.append(h)
+    if not starts:
+        return [(0, len(pr.text))]
+    segs = []
+    for i, s in enumerate(starts):
+        b = 0 if i == 0 else s          # phần trước tiêu đề đầu (quốc hiệu, nhiễu) gộp vào thẻ đầu
+        e = starts[i + 1] if i + 1 < len(starts) else len(pr.text)
+        segs.append((b, e))
+    return segs
+
+
+def _mrz(seg):
+    """Đọc MRZ mặt sau: số định danh 12 số (12 số cuối sau IDVNM), ngày sinh YYMMDD, giới tính, tên không dấu."""
+    out = {}
+    m = re.search(r'IDVNM([^<\n]{15,40})', seg)
+    if m:
+        digits = re.sub(r'[OoUDQ]', '0', m.group(1))
+        digits = re.sub(r'\D', '', digits)
+        if len(digits) >= 12:
+            out['so'] = digits[-12:]
+            # MRZ TD1: số giấy 9 số + 1 số kiểm (trọng số 7,3,1) + số định danh 12 số; số giấy = 9 số cuối của định danh
+            if len(digits) >= 22:
+                doc, chk = digits[-22:-13], digits[-13]
+                s = sum(int(d) * w for d, w in zip(doc, [7, 3, 1] * 3))
+                out['so_kiem_hop_le'] = (str(s % 10) == chk) and out['so'].endswith(doc)
+    m = re.search(r'(?<!\d)(\d{6})\d?\s?([MF])\s?(\d{6})', seg)
+    if m:
+        yy, mm, dd = int(m.group(1)[:2]), int(m.group(1)[2:4]), int(m.group(1)[4:])
+        year = 1900 + yy if yy > (date.today().year % 100) else 2000 + yy
+        try:
+            out['ngay_sinh'] = date(year, mm, dd)
+        except ValueError:
+            pass
+        out['gioi_tinh'] = 'Nam' if m.group(2) == 'M' else 'Nữ'
+    m = re.search(r'\n([A-Z]{2,}<<[A-Z<]{2,})', seg)
+    if m:
+        out['ten_khong_dau'] = re.sub(r'<+', ' ', m.group(1)).strip()
+    return out
+
+
+def parse_gt_page(pr):
+    """→ danh sách thẻ (mặt trước/mặt sau) đọc được trên trang."""
+    cards = []
+    if pr.status != 'ok':
+        return cards
+    for s, e in _segments(pr):
+        seg = pr.text[s:e]
+        fs = fold(seg)
+        has_front_labels = bool(re.search(r'(ho\s*va\s*ten|full\s*name|ngay\s*sinh|date\s*of\s*bi)', fs))
+        is_back = bool(BACK_F.search(fs)) and not has_front_labels
+        card = {'mat': 'sau' if is_back else 'truoc', 'page': pr.page, 'file': pr.file, 'span': [s, e]}
+
+        def mk(m, group=1, value=None):
+            if not m:
+                return empty_field(pr)
+            return field_span(pr, s + m.start(group), s + m.end(group), value)
+
+        if is_back:
+            mrz = _mrz(seg)
+            card['mrz'] = mrz
+            card['so_dinh_danh'] = {'raw': mrz.get('so', ''), 'value': mrz.get('so', ''),
+                                    'src': {'file': pr.file, 'page': pr.page, 'bbox': None, 'conf': None},
+                                    'status': 'mo' if mrz.get('so') else 'trong'}
+            card['loai_giay'] = 'Căn cước công dân' if mrz.get('so') else ''
+            for k in ('ho_ten', 'ngay_sinh', 'gioi_tinh', 'thuong_tru', 'han_su_dung'):
+                card[k] = empty_field(pr)
+            # Căn cước mẫu 2024: "Nơi cư trú / Place of residence" in ở mặt sau (trước mục nơi đăng ký khai sinh)
+            mres = re.search(r'noi\s*cu\s*tru\s*[:.]*\s*(?:/?\s*place\s*of\s*residence\s*[:.]*\s*)?'
+                             r'(.+?)(?=\s*(?:noi\s*dang\s*ky|place\s*of\s*birth|ngay,?\s*thang|date\s*of\s*issue|$))', fs, re.DOTALL)
+            if mres:
+                card['thuong_tru'] = mk(mres, 1, _clean_addr(re.sub(r'\s*\n\s*', ', ', seg[mres.start(1):mres.end(1)].strip()).strip(' ,')))
+            cards.append(card)
+            continue
+
+        # Số định danh: sau nhãn No/Số (chấp nhận 9–12 số, thiếu số sẽ bị cảnh báo), sau đó 12 số bất kỳ
+        m = (re.search(r'(?:no|so|s6)\s*[:/.]*\s*(\d{9,12})', fs)
+             or re.search(r'(?<!\d)(\d{12})(?!\d)', fs))
+        card['so_dinh_danh'] = mk(m)
+        if m and len(m.group(1)) == 12:
+            card['loai_giay'] = 'Căn cước công dân'
+        elif m and len(m.group(1)) == 9:
+            card['loai_giay'] = 'Chứng minh nhân dân'
+        else:
+            card['loai_giay'] = ''
+        # Họ tên: dòng sau nhãn; nếu không có nhãn thì dòng chữ hoa giữa số định danh và ngày sinh
+        m = re.search(r'(?:full\s*name|ho\s*va\s*ten|ho\s*ten)[^\n]*\n\s*([^\n]+)', fs)
+        if not m and card['so_dinh_danh']['raw']:
+            start = fs.find(card['so_dinh_danh']['raw'])
+            stop = re.search(r'(ngay\s*sinh|date\s*of\s*bi)', fs[start:])
+            window = fs[start:start + (stop.start() if stop else 200)]
+            mm = None
+            for lm in re.finditer(r'\n\s*([^\n]+)', window):
+                if clean_upper_name(seg[start + lm.start(1):start + lm.end(1)]).count(' ') >= 1:
+                    mm = lm
+                    break
+            if mm:
+                m = _Shift(mm, start)
+        name_val = clean_upper_name(seg[m.start(1):m.end(1)]) if m else ''
+        card['ho_ten'] = mk(m, 1, name_val)
+        _refine_name_vi(pr, card['ho_ten'])
+        # Ngày sinh
+        # mẫu 2024 in "Ngày, tháng, năm sinh / Date of birth:  Giới tính / Sex:" rồi giá trị ở dòng dưới → cho phép qua dòng
+        m = re.search(r'(?:bi[rt]th|sinh)[^\d]{0,40}?' + DATE_RE.pattern, fs)
+        card['ngay_sinh'] = mk(m, 1, parse_date(m.group(1)) if m else '')
+        # Giới tính (mẫu 2024: "Sex:\n05/09/1987 Nam")
+        m = (re.search(r'(?:sex|gioi\s*tinh|gi[oó]i\s*t[ií]nh)x?\s*[:.]*\s*(nam|nu)\b', fs)
+             or re.search(r'(?:sex|gioi\s*tinh)\s*[:.]*\s*\n[^\n]*?\d{1,2}/\d{1,2}/\d{4}\s+(nam|nu)\b', fs))
+        card['gioi_tinh'] = mk(m, 1, ('Nam' if m.group(1) == 'nam' else 'Nữ') if m else '')
+        # Nơi thường trú: sau nhãn đến "Có giá trị"/"Date of expiry"/hết đoạn (bỏ dòng CamScanner); LLM có thể chép nhãn
+        # tiếng Anh dài "Place of permanent residence"
+        m = re.search(r'(?:noi\s*thuong\s*tr[uưi]|thuong\s*tr[uưi]|noi\s*cu\s*tru|place\s*of\s*(?:permanent\s*)?residence)\s*[:.]*\s*'
+                      r'(?:/?\s*place\s*of\s*(?:permanent\s*)?residence\s*[:.]*\s*)?'
+                      r'(.+?)(?=\s*(?:co\s*gia\s*tri|date\s*of|duoc\s*quet|$))', fs, re.DOTALL)
+        addr = ''
+        if m:
+            addr = re.sub(r'\s*\n\s*', ', ', seg[m.start(1):m.end(1)].strip()).strip(' ,')
+            addr = _clean_addr(addr)
+        card['thuong_tru'] = mk(m, 1, addr)
+        m = re.search(r'(?:co\s*gia\s*tri\s*den|expiry)[^\d\n]{0,20}' + DATE_RE.pattern, fs)
+        card['han_su_dung'] = mk(m, 1, parse_date(m.group(1)) if m else '')
+        card['mrz'] = {}
+        cards.append(card)
+    return cards
+
+
+class _Shift:
+    """Bọc match để dịch offset (dùng khi tìm trong cửa sổ con của text)."""
+
+    def __init__(self, m, base):
+        self.m, self.base = m, base
+
+    def group(self, g=0):
+        return self.m.group(g)
+
+    def start(self, g=0):
+        return self.m.start(g) + self.base
+
+    def end(self, g=0):
+        return self.m.end(g) + self.base
+
+
+def _same_person_number(a, b):
+    """Cùng người khi số bằng nhau, hoặc số ngắn hơn (thiếu số) là hậu tố của số kia. Không khớp mờ theo số lệch."""
+    if not a or not b:
+        return False
+    return a == b or (len(a) != len(b) and (a.endswith(b) or b.endswith(a)))
+
+
+def merge_cards(cards):
+    """Ghép mặt trước/mặt sau theo số định danh; thẻ lặp cùng số không sinh thêm người."""
+    fronts = [c for c in cards if c['mat'] == 'truoc']
+    backs = [c for c in cards if c['mat'] == 'sau']
+    persons, orphans = [], []
+    used_backs = set()
+    for c in fronts:
+        sid = c['so_dinh_danh']['value']
+        if not sid:
+            orphans.append(c)
+            continue
+        target = next((p for p in persons if _same_person_number(p['_sid'], sid)), None)
+        if target is None:
+            target = {'_sid': sid, 'fronts': [], 'backs': []}
+            persons.append(target)
+        target['fronts'].append(c)
+    for i, b in enumerate(backs):
+        sid = (b.get('mrz') or {}).get('so', '')
+        target = next((p for p in persons if _same_person_number(p['_sid'], sid)), None) if sid else None
+        if target is None:
+            # Không khớp số: ghép mềm với mặt trước ở trang liền trước cùng file chưa có mặt sau,
+            # hoặc (mặt sau không đọc được số) với người duy nhất cùng file chưa có mặt sau
+            cands = [p for p in persons if p['fronts'] and not p['backs'] and p['fronts'][0]['file'] == b['file']
+                     and p['fronts'][-1]['page'] == b['page'] - 1]
+            if not cands and not sid:
+                cands = [p for p in persons if p['fronts'] and not p['backs'] and p['fronts'][0]['file'] == b['file']]
+            if len(cands) == 1:
+                target = cands[0]
+                b['ghep_mem'] = True
+        if target is None:
+            target = {'_sid': sid, 'fronts': [], 'backs': []}
+            persons.append(target)
+        target['backs'].append(b)
+        used_backs.add(i)
+    out = []
+    for p in persons:
+        fr = p['fronts']
+        best = max(fr, key=lambda c: (c['ho_ten']['status'] == 'doc_duoc', (c['ho_ten']['src'] or {}).get('conf') or 0)) if fr else None
+        mrz = next((b['mrz'] for b in p['backs'] if b.get('mrz')), {})
+        sid_front = best['so_dinh_danh']['value'] if best else ''
+        sid_mrz = mrz.get('so', '')
+        if mrz.get('so_kiem_hop_le'):
+            sid = sid_mrz                      # MRZ qua số kiểm: tin cậy hơn chữ in mặt trước
+        elif len(sid_front) == 12:
+            sid = sid_front
+        else:
+            sid = sid_mrz if len(sid_mrz) == 12 else (sid_front or sid_mrz)
+        rec = {
+            'so_dinh_danh': sid,
+            'so_dinh_danh_mat_truoc': sid_front, 'so_dinh_danh_mrz': mrz.get('so', ''),
+            'loai_giay': (best['loai_giay'] if best and best['loai_giay'] else ('Căn cước công dân' if len(sid) == 12 else 'Chứng minh nhân dân' if len(sid) == 9 else '')),
+            'ho_ten': best['ho_ten'] if best else empty_field(note='Chỉ có mặt sau'),
+            'ngay_sinh': best['ngay_sinh'] if best else empty_field(note='Chỉ có mặt sau'),
+            'gioi_tinh': best['gioi_tinh'] if best else empty_field(),
+            'thuong_tru': (best['thuong_tru'] if best and best['thuong_tru']['value']
+                           else next((b['thuong_tru'] for b in p['backs'] if (b.get('thuong_tru') or {}).get('value')),
+                                     best['thuong_tru'] if best else empty_field())),
+            'han_su_dung': best['han_su_dung'] if best else empty_field(),
+            'mrz': mrz,
+            'so_the_doc_duoc': len(fr), 'so_mat_sau': len(p['backs']),
+            'nguon': [{'file': c['file'], 'page': c['page'], 'mat': c['mat']} for c in fr + p['backs']],
+            'issues': [],
+        }
+        if best and not isinstance(rec['ngay_sinh']['value'], date) and mrz.get('ngay_sinh'):
+            rec['ngay_sinh'] = {'raw': 'MRZ', 'value': mrz['ngay_sinh'], 'src': None, 'status': 'mo'}
+            rec['issues'].append('Ngày sinh lấy từ MRZ mặt sau (mặt trước không đọc được): đối chiếu ảnh')
+        if not best and mrz:
+            if mrz.get('ngay_sinh'):
+                rec['ngay_sinh'] = {'raw': 'MRZ', 'value': mrz['ngay_sinh'], 'src': None, 'status': 'mo'}
+            if mrz.get('gioi_tinh'):
+                rec['gioi_tinh'] = {'raw': 'MRZ', 'value': mrz['gioi_tinh'], 'src': None, 'status': 'mo'}
+            rec['issues'].append('Chỉ đọc được mặt sau: họ tên MRZ không dấu "%s", không tự đoán dấu; để trống H' % mrz.get('ten_khong_dau', ''))
+        if any(b.get('ghep_mem') for b in p['backs']):
+            rec['issues'].append('Mặt sau ghép theo vị trí trang/cùng file (số không khớp hoặc không đọc được): kiểm tra ảnh')
+        if sid_front and mrz.get('so') and sid_front != mrz['so']:
+            rec['issues'].append(f'Số mặt trước "{sid_front}" khác MRZ "{mrz["so"]}"'
+                                 + (' (MRZ qua số kiểm)' if mrz.get('so_kiem_hop_le') else '') + f': chọn {sid}, đối chiếu ảnh')
+        if sid and len(sid) not in (9, 12):
+            rec['issues'].append(f'Số định danh đọc được {len(sid)} số (thiếu/dư số), đối chiếu ảnh')
+        if len(fr) > 1:
+            names = {c['ho_ten']['value'] for c in fr if c['ho_ten']['value']}
+            rec['issues'].append(f'Thẻ lặp {len(fr)} lần' + (f', tên khác nhau {sorted(names)}' if len(names) > 1 else ''))
+        if mrz.get('ten_khong_dau') and rec['ho_ten']['value'] and norm_name(mrz['ten_khong_dau']) != norm_name(rec['ho_ten']['value']):
+            rec['issues'].append(f'Tên mặt trước "{rec["ho_ten"]["value"]}" khác MRZ "{mrz["ten_khong_dau"]}"')
+        out.append(rec)
+    return out, orphans
+
+
+# ----------------------------------------------------------------------------
+# GCN: giấy chứng nhận (tìm nhãn trên text đã bỏ dấu, lấy nguyên văn từ text gốc)
+# ----------------------------------------------------------------------------
+SERIAL_LABEL_F = re.compile(r'(?:so\s*)?phat\s*han[hk]\s*[:.\-\s]*([a-z]{1,2}\s?[a-z0-9]{2,3}\s?\d{3,6})')
+SERIAL_RE = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2}\s?\d{6,8})(?![0-9]|\.\d)')   # bỏ tọa độ "X 2355053.74" ở sơ đồ thửa
+SO_VAO_SO_F = re.compile(r'vao\s*so.{0,80}?(?<![a-z0-9])([a-z]{1,2}\s?\d{3,6}(?:/[a-z]+)?|\d{4,6})', re.DOTALL)
+# Số vào sổ viết tay đè lên dòng chấm: "CN. 1929", "CN...1930", "CH..6.5.1" → chữ + số, bỏ dấu chấm/khoảng trắng xen giữa
+SO_VAO_SO_DOT_F = re.compile(r'vao\s*so[^\n]{0,60}?(?<![a-z0-9])([a-z]{1,2})[\s.]{0,6}(\d(?:[\s.]?\d){2,5})(?!\d)')
+# "ngày/tháng/năm" OCR hay thành "ngiy", "nim"; ngày/tháng viết tay thường không đọc được → NGAY_CAP_NAM_F chỉ lấy năm để ghi chú
+# dòng chấm in sẵn + chữ tay: "Ngày .. 28. . tháng . . 10. năm .. 20 03" → cho phép nhiều cụm chấm/khoảng trắng, năm có dấu cách/chấm
+NGAY_CAP_F = re.compile(r'ng[a-z]y[\s.:,]*(\d{1,2})[\s.:,]*th[a-z]{1,3}ng[\s.:,]*(\d{1,2})[\s.:,]*n[a-z]m[\s.:,]*((?:19|20)[\s.]?\d{2})(?!\d)')
+# LLM ghi "[không đọc được]" cho phần viết tay mờ: "ngày 21 tháng [không đọc được] năm 2020" → ghi chú phần đọc được, không điền D
+NGAY_CAP_PART_F = re.compile(r'ng[a-z]y[\s.:,]*(\d{1,2}|\[khong doc duoc\])[\s.:,]*th[a-z]{1,3}ng[\s.:,]*(\d{1,2}|\[khong doc duoc\])'
+                             r'[\s.:,]*n[a-z]m[\s.:,]*((?:19|20)\d{2}|\[khong doc duoc\])')
+NGAY_CAP_NAM_F = re.compile(r'ng[a-z]y[\s.:,]*(\S{0,5}?)[\s.:,]*th[a-z]{1,3}ng[\s.:,]*(\S{0,5}?)[\s.:,]*n[a-z]m[\s.:,]*((?:19|20)\d{2})')
+# "số" hay bị OCR đọc thành "sô", "sd", "sé", "s6"; "sử" thành "str"; "Thửa đất" thành "Thira dit"; "tờ bản đồ" thành
+# "te ban do", "tờ bin dd", "td ban đồ" → nhận biến thể, chữ số vẫn phải đi sau nhãn
+THUA_F = re.compile(r'th[ui]r?a\s*(?:d[a-z]{1,2}t?)?\s*s[a-z0-9]{1,2}\s*[:.]*\s*(\d{1,5}[a-z]?)')
+TO_F = re.compile(r't[oed]\s*b[a-z]{1,2}n\s*d[a-z]{1,2}\s*(?:s[a-z0-9]{1,2})?\s*[:.]*\s*(\d{1,4})')   # mẫu 2009 in "Tờ bản đồ: 08" (không có chữ "số")
+DT_F = re.compile(r'dien\s*tich\s*[:.;,]*\s*(\d[\d.,]*)')      # OCR hay đọc ":" thành ";" ("Diện tích; 571,6")
+# Số phát hành / số vào sổ nằm trong câu ghi chú "Cấp đổi từ GCN số AH 025593, số vào sổ H01838" hoặc
+# "tách ra từ thửa 179 ... GCN số DB 547426, số vào sổ CH 04490" là của GCN CŨ, không phải của giấy này
+OLD_CTX_RE = re.compile(r'cap\s*doi|tach\s*ra|tach\s*thua|gcn\s*so|gcnqsd|chung\s*nhan\s*so')
+
+
+def _is_old_ctx(ft, pos, span=80):
+    return bool(OLD_CTX_RE.search(ft[max(0, pos - span):pos]))
+MDSD_F = re.compile(r'muc\s*dich\s*s[a-z]{1,3}\s*dung(?:\s*dat)?\s*[:.]*[ \t]*\n?[ \t]*([^\n]+)')   # giá trị có thể ở dòng dưới nhãn
+# Mẫu GCN 2024: "c. Loại đất: Đất ở tại đô thị 300,0m²; Đất trồng cây lâu năm 256,1m²" (nhiều loại, mỗi loại một diện tích)
+LOAI_DAT_F = re.compile(r'(?<![a-z])loai\s*dat\s*[:.]*\s*([^\n]+)')
+LOAI_DAT_PART_RE = re.compile(r'(.+?)\s*(\d+[.,]\d+)')          # diện tích luôn có phần thập phân ("493,0", "78,6")
+# Tên loại đất bị OCR méo ("Đất ư›.ồng cây lâU nănm", "Đắt ở tại đồ1hj"): nhận theo cụm đặc trưng
+LOAI_DAT_LOOSE = [(r'cay\s*lau\s*n', 'CLN'), (r'\bo\s*tai\s*do', 'ODT'), (r'tai\s*nong\s*th', 'ONT'), (r'thuy\s*san', 'NTS'),
+                  (r'hang\s*nam\s*khac', 'HNK'), (r'chuyen\s*trong\s*lua', 'LUC'), (r'lua\s*con\s*lai', 'LUK')]
+
+
+def _land_code(name):
+    low = fold(name)
+    code = next((c for k, c in MDSD_TO_CODE.items() if k in low), '')
+    if not code:
+        code = next((c for k, c in LOAI_DAT_LOOSE if re.search(k, low)), '')
+    return code
+THOI_HAN_F = re.compile(r'thoi\s*han\s*s[a-z]{1,3}\s*dung\s*[:.]*\s*([^\n]+)')
+NGUON_GOC_F = re.compile(r'nguon\s*goc\s*su\s*dung\s*[:.]*\s*([^\n]+)')
+# Địa chỉ THỬA ĐẤT: không lấy "Địa chỉ thường trú" của chủ (chuẩn hóa 2 cấp cần địa chỉ thửa) và không dính "Sổ địa chính: Trang…"
+DIA_CHI_F = re.compile(r'dia\s*chi(?!nh)\s*(?!thuong\s*tru)(?:thua\s*dat)?\s*[:.]+\s*([^\n]+)')
+OWNER_RE = re.compile(r'(?<![A-Za-zĐđÀ-ỹ])([Hh][ộo]\s+[ôoÔO]ng|[Hh][ộo]\s+[bB][àa]|[ÔOôo]ng|[Bb][àa])\s*[:.]?\s*'
+                      r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
+# tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Sơn") vẫn nhận
+# Mẫu 2003 (UBND huyện cấp): "Hộ ông (bà) : Tống Văn Thu+Vũ Thị Điểm" — nhiều tên nối bằng "+", "và" hoặc ","
+HO_ONG_BA_F = re.compile(r'ho\s*ong\s*\(\s*ba\s*\)\s*[:.]?\s*([^\n]+)')
+# Mẫu 2003: bảng "Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm",
+# mỗi dòng một loại sử dụng (LLM có thể chép dạng "9 | 108 | 300 | T | Lâu dài" hoặc "5 42 57,7 T Lâu dài")
+BANG_2003_HEAD_F = re.compile(r'so\s*to\s*ban\s*do\s*\|?\s*so\s*thua\s*\|?\s*dien\s*tich[^\n]*')
+BANG_2003_ROW_RE = re.compile(r'^\s*\|?\s*(\d{1,4})\s*\|?\s+(\d{1,5})\s*\|?\s+(\d+(?:[.,]\d+)?)\s*\|?\s*([^|\n]*?)\s*(?:\|.*)?$')
+BANG_2003_THOI_HAN_RE = re.compile(r'\s*\|?\s*(?:lau\s*dai|den\s+|\d{1,2}/\d{4})')
+KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu năm)', 'lnk': 'cây lâu năm khác', 'lua': 'đất lúa',
+              'ao': 'ao (nuôi trồng thủy sản)', 'mau': 'đất màu (cây hàng năm)'}
+# Mẫu 2003: "Số ....00918....QSDĐ/....2136/2003/QĐ-UB/H" — số vào sổ viết tay, toàn số, đi kèm "QSDĐ"
+TONG_DT_2003_F = re.compile(r'duoc\s*quyen\s*su\s*dung\s*\(?[\s.]*(\d[\d.,]*)')   # "Được quyền sử dụng ( 407,4 ) m² đất"
+SO_VAO_SO_2003_F = re.compile(r'vao\s*so\s*cap\s*giay.{0,80}?so[\s.]{0,12}(\d{4,6})[\s.]{0,12}/?\s*qsd', re.DOTALL)
+# Mẫu 2009 nhiều mục đích: "Đất ở đô thị (ODT): 100 m². Đất trồng cây lâu năm (CLN): 281 m²." → từng mã kèm diện tích
+MDSD_CODE_AREA_RE = re.compile(r'\((odt|ont|cln|luc|luk|bhk|hnk|nts|rsx|lnq|skc|chn|nkh)\)\s*[:.]*\s*(\d+(?:[.,]\d+)?)\s*m')
+SINH_NAM_F = re.compile(r'sinh\s*n[aă]m\s*[:.]*\s*(\d{4})')
+# 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
+GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}(\d{12}|\d{9}|\d{3}\s\d{3}\s\d{3})')   # "120 988 444" in cách quãng
+DINH_CHINH_F = re.compile(r'(?:so\s*giay\s*to|cccd|can\s*cuoc|cmnd)\s*cua\s*(?:ong|ba)\s+([^,\n]{3,40}?)\s*(?:,|co\s*sai)'
+                          r'.{0,80}?dinh\s*chinh.{0,60}?(\d{12}|\d{9})', re.DOTALL)
+AMEND_HEAD_F = re.compile(r'nhung\s*thay\s*do[iu]\s*sau\s*khi\s*cap')
+# Câu chuyển quyền trong phần biến động (khi LLM bỏ dòng ngày, vẫn tách được từng sự kiện theo thứ tự in)
+TRANSFER_KW_RE = re.compile(r'tang\s*cho|(?:de\s*)?thua\s*ke\s*cho|chuyen\s*nhuong\s*cho|nhan\s*chuyen\s*nhuong|thanh\s*tai\s*san\s*rieng\s*cua')
+AMEND_DATE_RE = re.compile(r'(?<!\d)(\d{1,2}\s?/\s?\d{1,2}\s?/\s?\d{4})(?!\d)')
+LAND_CODE_RE = re.compile(r'\b(ONT|ODT|CLN|LUC|LUK|BHK|NTS|HNK|RSX|CHN|LUA|NKH|DGT|SKC|LNQ)\b')
+MDSD_TO_CODE = {'dat o tai nong thon': 'ONT', 'dat o tai do thi': 'ODT', 'dat trong cay lau nam': 'CLN',
+                'dat chuyen trong lua': 'LUC', 'dat trong lua con lai': 'LUK', 'dat nuoi trong thuy san': 'NTS',
+                'dat bang trong cay hang nam khac': 'BHK', 'dat trong cay hang nam khac': 'HNK'}
+
+
+def _bang_2003(t, ft):
+    """Bảng mẫu 2003 → [(số tờ, số thửa, diện tích raw, mục đích raw, spans)]; spans = {'to','thua','dt','md'} trên text gốc.
+    Nhận kiểu ngang ("9 | 108 | 300 | T | Lâu dài" hoặc "5 42 57,7 T Lâu dài") lẫn kiểu dọc (LLM chép mỗi ô một dòng:
+    tiêu đề 5–6 dòng rồi "9\\n108\\n300\\nT\\nLâu dài")."""
+    hm = BANG_2003_HEAD_F.search(ft)
+    if not hm:
+        return []
+    lines, pos = [], 0
+    for line in ft.split('\n'):
+        lines.append((pos, line))
+        pos += len(line) + 1
+    after = [(p, l) for p, l in lines if p >= hm.end()]
+    out = []
+
+    def strip_span(p, l):
+        return (p + len(l) - len(l.lstrip()), p + len(l.rstrip()))
+
+    if '\n' not in ft[hm.start():hm.end()]:                       # kiểu ngang
+        for p, l in after[:8]:
+            rm = BANG_2003_ROW_RE.match(l)
+            if not rm:
+                if l.strip(' |'):
+                    break                                            # hết bảng (dòng ngày ký, chữ ký...)
+                continue
+            md_fold = BANG_2003_THOI_HAN_RE.split(rm.group(4))[0]
+            md_span = (p + rm.start(4), p + rm.start(4) + len(md_fold))
+            out.append((rm.group(1), rm.group(2), rm.group(3), t[md_span[0]:md_span[1]].strip(' |'),
+                        {'to': (p + rm.start(1), p + rm.end(1)), 'thua': (p + rm.start(2), p + rm.end(2)),
+                         'dt': (p + rm.start(3), p + rm.end(3)), 'md': md_span}))
+        return out
+    i = 0                                                            # kiểu dọc: bỏ nốt các dòng tiêu đề còn lại
+    while i < min(len(after), 4) and not re.fullmatch(r'\s*\d{1,4}\s*', after[i][1]):
+        i += 1
+    while i + 3 < len(after):
+        (pa, a), (pb, b), (pc, c), (pd, d) = after[i:i + 4]
+        if not (re.fullmatch(r'\s*\d{1,4}\s*', a) and re.fullmatch(r'\s*\d{1,5}\s*', b)
+                and re.fullmatch(r'\s*\d+(?:[.,]\d+)?\s*', c) and d.strip() and not re.match(r'\s*\d', d)):
+            break
+        sd = strip_span(pd, d)
+        out.append((a.strip(), b.strip(), c.strip(), t[sd[0]:sd[1]].strip(' |'),
+                    {'to': strip_span(pa, a), 'thua': strip_span(pb, b), 'dt': strip_span(pc, c), 'md': sd}))
+        i += 4
+        if i < len(after) and BANG_2003_THOI_HAN_RE.match(after[i][1]):
+            i += 1                                                   # ô "Thời hạn sử dụng"
+    return out
+
+
+def _owners_from(prx, ftx, amend_pos):
+    """Người sử dụng đất trên một bản text (chính hoặc phụ): tiền tố Ông/Bà/Hộ + tên, kèm năm sinh, số giấy tờ."""
+    out = []
+    for m in OWNER_RE.finditer(prx.text):
+        f = field_span(prx, m.start(2), m.end(2), re.sub(r'\s+', ' ', m.group(2).strip()))
+        f['tien_to'] = m.group(1)
+        nxt = OWNER_RE.search(prx.text, m.end())      # năm sinh/số giấy tờ chỉ lấy tới người kế tiếp, không lấn sang
+        after = ftx[m.end():min(m.end() + 200, nxt.start() if nxt else len(ftx))]
+        sn = SINH_NAM_F.search(after)
+        f['sinh_nam'] = sn.group(1) if sn else ''
+        idm = GCN_ID_F.search(after)
+        f['so_giay_to'] = re.sub(r'\s', '', idm.group(1)) if idm else ''
+        f['la_ho'] = m.group(1).lower().startswith('h')
+        f['trong_bien_dong'] = amend_pos is not None and m.start() > amend_pos
+        out.append(f)
+    return out
+
+
+# Mẫu 2003 (UBND huyện) không có dòng "Địa chỉ thửa đất": thôn in rời một dòng ("Thôn Trung") rồi "Tại: Thị Trấn Bích Động",
+# "Huyện Việt Yên", "Tỉnh Bắc Giang" mỗi dòng một cấp → ghép thành địa chỉ, đánh dấu suy_ra để người kiểm xem lại (chốt 23/10/2026)
+TAI_F = re.compile(r'^[ \t]*tai\s*[:.]\s*([^\n]+?)[ \t]*$', re.M)
+THON_ROI_F = re.compile(r'^[ \t]*((?:thon|tdp|to dan pho|xom|khu|lang)\s+[^\n|:,]{1,40}?)[ \t]*$', re.M)
+CAP_TREN_F = re.compile(r'^[ \t]*((?:huyen|thi xa|tx|thanh pho|tp|tinh)\b[^\n]*?)[ \t]*$', re.M)
+
+
+def _dia_chi_2003(pr, ft):
+    """→ trường địa chỉ suy ra từ dòng thôn in rời + "Tại: <thị trấn/xã>" + các dòng huyện/tỉnh kế tiếp; None nếu thiếu một trong hai."""
+    m_tai, m_thon = TAI_F.search(ft), THON_ROI_F.search(ft)
+    if not m_tai or not m_thon:
+        return None
+    parts = [pr.text[m_thon.start(1):m_thon.end(1)].strip(), pr.text[m_tai.start(1):m_tai.end(1)].strip()]
+    pos = m_tai.end()
+    while True:                                   # "Huyện Việt Yên" / "Tỉnh Bắc Giang" ngay sau dòng "Tại:"
+        m = CAP_TREN_F.match(ft, pos + 1) if pos < len(ft) and ft[pos] == '\n' else None
+        if not m:
+            break
+        parts.append(pr.text[m.start(1):m.end(1)].strip())
+        pos = m.end()
+    f = field_span(pr, m_thon.start(1), m_thon.end(1), ', '.join(parts))
+    f['suy_ra'] = True
+    return f
+
+
+def _all_f(pr, ft, regex, group=1, conv=None):
+    out = []
+    for m in regex.finditer(ft):
+        raw = pr.text[m.start(group):m.end(group)]
+        out.append(field_span(pr, m.start(group), m.end(group), conv(raw) if conv else None))
+    return out
+
+
+def _chuan_serial(raw):
+    """Số phát hành về dạng "CV 318011": chữ hoa + một dấu cách + số (LLM có lúc chép "Y945044", "cv 318011")."""
+    v = re.sub(r'\s+', ' ', (raw or '').strip().upper())
+    return re.sub(r'^([A-Z]{1,2})\s*(\d+)$', r'\1 \2', v)
+
+
+def _digits_close(a, b):
+    da, db = re.sub(r'\D', '', a or ''), re.sub(r'\D', '', b or '')
+    if not da or not db:
+        return False
+    if da == db:
+        return True
+    return len(da) == len(db) and sum(x != y for x, y in zip(da, db)) <= 1
+
+
+def _ten_sau_chuyen_quyen_cuoi(content):
+    """Một mốc ngày có thể gom nhiều câu chuyển quyền (LLM bỏ dòng ngày giữa chừng): người nhận HIỆN TẠI là các tên đứng sau
+    từ khóa chuyển quyền cuối cùng trong đoạn; không có từ khóa → []."""
+    marks = list(TRANSFER_KW_RE.finditer(fold(content)))
+    if not marks:
+        return []
+    return [re.sub(r'\s+', ' ', m.group(2)) for m in OWNER_RE.finditer(content[marks[-1].start():])]
+
+
+def _apply_focus(pr, cert):
+    """Lượt đọc lại dòng viết tay (pr.text_focus, câu lệnh tập trung ít đoán hơn): so ngày ký và số vào sổ với lượt đọc cả trang
+    của cùng trang. Khác → lấy giá trị đọc lại, hạ độ tin cậy (ô tô vàng) và ghi chú để người kiểm đối chiếu ảnh;
+    chỉ lượt đọc lại thấy → thêm với ghi chú. Khớp → đánh dấu doc_lai_khop."""
+    tf = getattr(pr, 'text_focus', '') or ''
+    if not tf.strip():
+        return
+    ff = fold(tf)
+    m = NGAY_CAP_F.search(ff)
+    d2 = None
+    if m:
+        try:
+            d2 = date(int(re.sub(r'[\s.]', '', m.group(3))), int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            d2 = None
+    mine = [c for c in cert['ngay_cap'] if (c.get('src') or {}).get('page') == pr.page and not c.get('trong_bien_dong')]
+    if d2 and mine:
+        c = mine[0]
+        if c['value'] != d2:
+            cert['issues'].append(f'Ngày cấp trang {pr.page}: hai lượt đọc khác nhau (cả trang {c["value"]}, đọc lại dòng viết tay {d2}) '
+                                  f'— lấy {d2}, đối chiếu ảnh')
+            c['doc_lai'] = {'ca_trang': c['value'], 'doc_lai': d2}
+            c['value'], c['status'] = d2, 'mo'
+            c['src'] = dict(c.get('src') or {}, conf=50)
+        else:
+            c['doc_lai_khop'] = True
+    elif d2:
+        f = field_span(pr, 0, 0, d2)
+        f.update(raw=tf[m.start():m.end()].strip(), status='mo', ngu_canh='đọc lại dòng viết tay', trong_bien_dong=False,
+                 src=dict(f['src'], conf=50))
+        cert['ngay_cap'].append(f)
+        cert['issues'].append(f'Ngày cấp trang {pr.page} chỉ đọc được ở lượt đọc lại dòng viết tay ({d2}): đối chiếu ảnh')
+    v2 = None
+    mm = SO_VAO_SO_2003_F.search(ff)                 # mẫu 2003: "Số ....00918....QSDĐ" xét trước (chữ "Số" không phải tiền tố)
+    if mm:
+        v2 = mm.group(1) + ' QSDĐ'
+    else:
+        mm = SO_VAO_SO_DOT_F.search(ff)
+        if mm and mm.group(1) not in ('so', 's'):
+            v2 = tf[mm.start(1):mm.end(1)].upper() + ' ' + re.sub(r'[\s.]', '', mm.group(2))
+        else:
+            mm = SO_VAO_SO_F.search(ff)
+            if mm and re.search(r'[a-z]', mm.group(1)):
+                v2 = re.sub(r'\s+', ' ', tf[mm.start(1):mm.end(1)].upper())
+    mine = [c for c in cert['so_vao_so'] if (c.get('src') or {}).get('page') == pr.page and not c.get('cu')
+            and re.search(r'[A-Z]', str(c.get('value') or ''))]
+    if v2 and mine:
+        c = mine[0]
+        if str(c['value']).replace(' ', '') != v2.replace(' ', ''):
+            cert['issues'].append(f'Số vào sổ trang {pr.page}: hai lượt đọc khác nhau (cả trang "{c["value"]}", đọc lại dòng viết tay '
+                                  f'"{v2}") — lấy "{v2}", đối chiếu ảnh')
+            c['doc_lai'] = {'ca_trang': c['value'], 'doc_lai': v2}
+            c['value'], c['status'] = v2, 'mo'
+            c['src'] = dict(c.get('src') or {}, conf=50)
+        else:
+            c['doc_lai_khop'] = True
+    elif v2:
+        f = field_span(pr, 0, 0, v2)
+        f.update(raw=tf[mm.start():mm.end()].strip(), status='mo', cu=False, src=dict(f['src'], conf=50))
+        cert['so_vao_so'].append(f)
+        cert['issues'].append(f'Số vào sổ trang {pr.page} chỉ đọc được ở lượt đọc lại dòng viết tay ("{v2}"): đối chiếu ảnh')
+
+
+SO_DO_HEAD_F = re.compile(r'so\s*do\s*thua\s*dat')
+
+
+def _check_so_do(pr, ft, cert):
+    """Mẫu 2009: phần III sơ đồ in lại số thửa và diện tích ("128\n94.0"). Diện tích thửa ở mục II không thấy trong sơ đồ
+    (mà sơ đồ có số khác) → ghi chú xem ảnh; sơ đồ không có số thửa nhưng có số lệch 1 chữ số → ghi chú."""
+    hm = SO_DO_HEAD_F.search(ft)
+    if not hm:
+        return
+    tail = ft[hm.end():]
+    stop = AMEND_HEAD_F.search(tail)
+    tail = tail[:stop.start()] if stop else tail[:1500]
+    floats = {round(float(x.replace(',', '.')), 1) for x in re.findall(r'(?<![\d.,])\d{1,4}[.,]\d(?![\d])', tail)}
+    ints = set(re.findall(r'(?<![\d.,])\d{1,4}(?![\d.,])', tail))
+    for tp in cert['thua']:
+        if tp.get('page') != pr.page or tp.get('mau_2003'):
+            continue
+        dt, so = tp['dien_tich']['value'], tp['so_thua']['value']
+        if isinstance(dt, (int, float)) and floats and round(float(dt), 1) not in floats:
+            cert['issues'].append(f'Sơ đồ trang {pr.page} ghi diện tích {", ".join(f"{v:g}" for v in sorted(floats))} '
+                                  f'không có {dt:g} như mục II: xem ảnh')
+        if so and ints and so not in ints:
+            near = [n for n in ints if len(n) == len(so) and sum(a != b for a, b in zip(n, so)) == 1]
+            if near:
+                cert['issues'].append(f'Sơ đồ trang {pr.page} ghi thửa {", ".join(sorted(near))}, mục II ghi {so} (lệch 1 chữ số): xem ảnh')
+
+
+def parse_gcn_pages(pages, ma_ho_so=''):
+    """Đọc toàn bộ trang GCN; trả cấu trúc certificate với các ứng viên có nguồn."""
+    cert = {
+        'so_phat_hanh': [], 'so_vao_so': [], 'ngay_cap': [], 'chu': [], 'thua': [], 'dia_chi_thua': [],
+        'muc_dich': [], 'thoi_han': [], 'nguon_goc': [], 'bien_dong': [], 'trang': [], 'issues': [], 'dinh_chinh': [],
+    }
+    for pr in pages:
+        cert['trang'].append({'page': pr.page, 'status': pr.status, 'engine': pr.engine, 'mean_conf': pr.mean_conf,
+                              'error': pr.error, 'image': pr.image})
+        if pr.status != 'ok':
+            cert['issues'].append(f'Trang {pr.page}: {pr.status} {pr.error}'.strip())
+            continue
+        t = pr.text
+        ft = fold(t)
+        amend_at = AMEND_HEAD_F.search(ft)
+        amend_pos = amend_at.start() if amend_at else None
+
+        for m in SERIAL_LABEL_F.finditer(ft):
+            f = field_span(pr, m.start(1), m.end(1), _chuan_serial(t[m.start(1):m.end(1)]))
+            f['co_nhan'] = True
+            f['khop_ma_ho_so'] = ma_ho_so.replace(' ', '').upper() == f['value'].replace(' ', '')
+            f['gan_giong_ma'] = _digits_close(ma_ho_so, f['value'])
+            f['cu'] = _is_old_ctx(ft, m.start(1))
+            cert['so_phat_hanh'].append(f)
+        for m in SERIAL_RE.finditer(t):
+            if any(abs(x['src']['bbox'][0] - (span_source(pr, m.start(1), m.end(1))['bbox'] or [0])[0]) < 5
+                   for x in cert['so_phat_hanh'] if x['src'].get('bbox')):
+                continue
+            f = field_span(pr, m.start(1), m.end(1), _chuan_serial(m.group(1)))
+            f['co_nhan'] = False
+            f['khop_ma_ho_so'] = ma_ho_so.replace(' ', '').upper() == f['value'].replace(' ', '')
+            f['gan_giong_ma'] = _digits_close(ma_ho_so, f['value'])
+            f['cu'] = _is_old_ctx(ft, m.start(1))
+            cert['so_phat_hanh'].append(f)
+        seen_vs = set()
+        for m in SO_VAO_SO_2003_F.finditer(ft):
+            f = field_span(pr, m.start(1), m.end(1), m.group(1) + ' QSDĐ')
+            f.update(cu=False, mau_2003=True)
+            cert['so_vao_so'].append(f)
+            cert['issues'].append(f'Số vào sổ mẫu 2003 viết tay đọc được "{m.group(1)}" (ghi E = "{m.group(1)} QSDĐ"): đối chiếu ảnh')
+        for m in SO_VAO_SO_DOT_F.finditer(ft):
+            if m.group(1) in ('so', 's'):            # "Số ....00918" (mẫu 2003): chữ "Số" không phải tiền tố, đã xử lý ở SO_VAO_SO_2003_F
+                continue
+            val = t[m.start(1):m.end(1)].upper() + ' ' + re.sub(r'[\s.]', '', m.group(2))
+            f = field_span(pr, m.start(1), m.end(2), val)
+            f['cu'] = _is_old_ctx(ft, m.start())
+            cert['so_vao_so'].append(f)
+            seen_vs.add(m.start())
+        for m in SO_VAO_SO_F.finditer(ft):
+            if any(abs(m.start() - s) < 5 for s in seen_vs):
+                continue
+            f = field_span(pr, m.start(1), m.end(1), re.sub(r'\s+', ' ', t[m.start(1):m.end(1)].upper()))
+            f['cu'] = _is_old_ctx(ft, m.start())
+            cert['so_vao_so'].append(f)
+        # Đính chính số giấy tờ trong phần biến động: "số giấy tờ của Bà Tạ Thị Vòng có sai sót, được đính chính
+        # lại là số giấy tờ: 037157002786" → gắn số mới cho chủ cùng tên để khớp với thẻ
+        for m in DINH_CHINH_F.finditer(ft):
+            cert['dinh_chinh'].append({'ten': re.sub(r'\s+', ' ', t[m.start(1):m.end(1)].strip()), 'so': m.group(2),
+                                       'src': span_source(pr, m.start(2), m.end(2))})
+        for m in NGAY_CAP_F.finditer(ft):
+            try:
+                d = date(int(re.sub(r'[\s.]', '', m.group(3))), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                d = None
+            f = field_span(pr, m.start(), m.end(), d)
+            f['ngu_canh'] = t[max(0, m.start() - 60):m.start()].replace('\n', ' ').strip()[-60:]
+            f['trong_bien_dong'] = amend_pos is not None and m.start() > amend_pos
+            cert['ngay_cap'].append(f)
+        if not cert['ngay_cap']:
+            # Ngày/tháng viết tay thường không đọc được, chỉ còn năm in sẵn → ghi gợi ý cho người kiểm, không điền D
+            pm = next((m for m in NGAY_CAP_PART_F.finditer(ft) if '[' in m.group(0)
+                       and not (amend_pos is not None and m.start() > amend_pos)), None)
+            if pm:
+                phan = [f'{nhan} {g}' for nhan, g in (('ngày', pm.group(1)), ('tháng', pm.group(2)), ('năm', pm.group(3))) if '[' not in g]
+                thieu = [nhan for nhan, g in (('ngày', pm.group(1)), ('tháng', pm.group(2)), ('năm', pm.group(3))) if '[' in g]
+                cert['issues'].append(f'Ngày cấp trang {pr.page}: đọc được {", ".join(phan)}; {", ".join(thieu)} viết tay không đọc được '
+                                      '— xem ảnh để điền D')
+            for m in NGAY_CAP_NAM_F.finditer(ft):
+                if pm:
+                    break
+                if amend_pos is not None and m.start() > amend_pos:
+                    continue
+                raw = t[m.start():m.end()].replace('\n', ' ').strip()
+                cert['issues'].append(f'Ngày cấp: chỉ đọc được năm {m.group(3)} ở trang {pr.page} ("{raw[:40]}"), '
+                                      f'ngày/tháng có thể viết tay — xem ảnh để điền D')
+                break
+        page_owners = _owners_from(pr, ft, amend_pos)
+        cert['chu'] += page_owners
+        for m in HO_ONG_BA_F.finditer(ft):
+            for part in re.split(r'\s*(?:\+|,|\bva\b)\s*', ft[m.start(1):m.end(1)]):
+                if not part.strip():
+                    continue
+                st = ft.find(part, m.start(1))
+                name = re.sub(r'\s+', ' ', t[st:st + len(part)].strip(' .:'))
+                if len(name.split()) < 2 or not name[0].isupper():
+                    continue
+                f = field_span(pr, st, st + len(part), name)
+                f.update(tien_to='Hộ ông (bà)', sinh_nam='', so_giay_to='', la_ho=True,
+                         trong_bien_dong=amend_pos is not None and m.start() > amend_pos)
+                cert['chu'].append(f)
+        # Phần biến động (bảng có mã QR) đôi khi bản 'vie' bỏ sót cả đoạn; lấy từ bản phụ 'vie+eng' nếu bản chính không có
+        alt0 = pr.alt if getattr(pr, 'alt', None) and pr.alt.text else None
+        if alt0:
+            fa0 = fold(alt0.text)
+            am_alt = AMEND_HEAD_F.search(fa0)
+            if am_alt and not any(o['trong_bien_dong'] for o in page_owners):
+                extra = [o for o in _owners_from(alt0, fa0, am_alt.start()) if o['trong_bien_dong']]
+                for o in extra:
+                    o['nguon_doc'] = 'vie+eng'
+                cert['chu'] += extra
+                if extra:
+                    cert['issues'].append(f'Trang {pr.page}: người trong phần biến động lấy từ lượt đọc phụ (vie+eng), tên có thể thiếu dấu')
+            for m in DINH_CHINH_F.finditer(fa0):
+                if not any(x['so'] == m.group(2) for x in cert['dinh_chinh']):
+                    cert['dinh_chinh'].append({'ten': re.sub(r'\s+', ' ', alt0.text[m.start(1):m.end(1)].strip()), 'so': m.group(2),
+                                               'src': span_source(alt0, m.start(2), m.end(2))})
+        thua = _all_f(pr, ft, THUA_F)
+        to = _all_f(pr, ft, TO_F)
+        dt = _all_f(pr, ft, DT_F, 1, parse_area)
+        # "Thửa đất được tách ra từ thửa đất số 179, tờ bản đồ số 63" (mục ghi chú) là thửa gốc lịch sử,
+        # không phải thửa cấp trên GCN này → bỏ bộ đó, ghi chú cho người kiểm
+        hist_idx = set()
+        for i, m in enumerate(THUA_F.finditer(ft)):
+            ctx = ft[max(0, m.start() - 45):m.start()]
+            if re.search(r'tach\s*(?:ra|thua)?\s*t[a-z]{1,2}\b', ctx):   # "tách ra từ" / "Tách thửa từ" (OCR hay thành "tir", "tu'")
+                hist_idx.add(i)
+                cert['issues'].append(f'GCN ghi thửa gốc "tách (ra) từ thửa số {m.group(1)}" ở trang {pr.page}: không tính là thửa cấp')
+        # Bản đọc phụ (vie+eng) bù trường số khi bản chính (vie) đọc hỏng, ví dụ "tờ bản đồ số: %4"
+        alt = pr.alt if getattr(pr, 'alt', None) and pr.alt.text else None
+        fa = fold(alt.text) if alt else ''
+        thua_a = _all_f(alt, fa, THUA_F) if alt else []
+        to_a = _all_f(alt, fa, TO_F) if alt else []
+        dt_a = _all_f(alt, fa, DT_F, 1, parse_area) if alt else []
+
+        def pick_num(main, sub, i):
+            if i < len(main) and main[i]['value'] not in ('', None):
+                return main[i]
+            if i < len(sub) and sub[i]['value'] not in ('', None):
+                f = dict(sub[i])
+                f['nguon_doc'] = 'vie+eng'
+                return f
+            return empty_field(pr)
+
+        for i in range(max(len(thua), len(to), len(dt), len(thua_a), len(to_a), len(dt_a))):
+            if i in hist_idx:
+                continue
+            cert['thua'].append({
+                'so_thua': pick_num(thua, thua_a, i),
+                'so_to': pick_num(to, to_a, i),
+                'dien_tich': pick_num(dt, dt_a, i),
+                'page': pr.page,
+            })
+        rows2003 = _bang_2003(t, ft)
+        if rows2003:
+            got = {}
+            for so_to, so_thua, dt_raw, md_raw, sp in rows2003:
+                key = (so_to, so_thua)
+                area = parse_area(dt_raw)
+                if key not in got:
+                    got[key] = {'so_thua': field_span(pr, *sp['thua'], so_thua), 'so_to': field_span(pr, *sp['to'], so_to),
+                                'dien_tich': field_span(pr, *sp['dt'], area if area is not None else ''),
+                                'page': pr.page, 'mau_2003': True}
+                    cert['thua'].append(got[key])
+                elif area is not None:            # cùng thửa, nhiều loại sử dụng → diện tích thửa = tổng
+                    cur = got[key]['dien_tich']
+                    cur['value'] = round((cur['value'] or 0) + area, 2)
+                    cur['raw'] = f"{cur['raw']}+{dt_raw}"
+                f = field_span(pr, *sp['md'], md_raw)
+                f.update(raw=md_raw, ma=_land_code(md_raw), dien_tich=area, ky_hieu_cu=True)
+                cert['muc_dich'].append(f)
+            kh = list(dict.fromkeys(m['raw'] for m in cert['muc_dich'] if m.get('ky_hieu_cu')))
+            giai = '; '.join(f'"{k}" = {KY_HIEU_CU[fold(k)]}' for k in kh if fold(k) in KY_HIEU_CU)
+            cert['issues'].append('GCN mẫu 2003: mục đích ghi ký hiệu cũ (' + ', '.join(kh) + ')'
+                                  + (f' — {giai}' if giai else '') + '; chọn mã Z/AE theo quy định hiện hành, diện tích từng loại đã điền')
+            tm = TONG_DT_2003_F.search(ft)
+            tong = parse_area(tm.group(1)) if tm else None
+            bang = round(sum(x['dien_tich']['value'] or 0 for x in got.values()), 2)
+            if tong is not None and abs(tong - bang) > 0.11:
+                cert['issues'].append(f'Mẫu 2003: tổng "được quyền sử dụng {tm.group(1)} m²" KHÁC tổng bảng {bang:g} m² '
+                                      '— OCR có thể đọc sai số, xem ảnh trước khi dùng AA/AF')
+        if alt:
+            have = {f['value'].replace(' ', '') for f in cert['so_phat_hanh']}
+            for m in SERIAL_LABEL_F.finditer(fa):
+                val = re.sub(r'\s+', ' ', alt.text[m.start(1):m.end(1)].upper())
+                if val.replace(' ', '') not in have:
+                    f = field_span(alt, m.start(1), m.end(1), val)
+                    f.update(co_nhan=True, khop_ma_ho_so=ma_ho_so.replace(' ', '').upper() == val.replace(' ', ''),
+                             gan_giong_ma=_digits_close(ma_ho_so, val), nguon_doc='vie+eng')
+                    cert['so_phat_hanh'].append(f)
+                    have.add(val.replace(' ', ''))
+            if not cert['ngay_cap']:
+                for m in NGAY_CAP_F.finditer(fa):
+                    try:
+                        d = date(int(re.sub(r'[\s.]', '', m.group(3))), int(m.group(2)), int(m.group(1)))
+                    except ValueError:
+                        continue
+                    f = field_span(alt, m.start(), m.end(), d)
+                    f['ngu_canh'] = alt.text[max(0, m.start() - 60):m.start()].replace('\n', ' ').strip()[-60:]
+                    f['trong_bien_dong'] = False
+                    f['nguon_doc'] = 'vie+eng'
+                    cert['ngay_cap'].append(f)
+        dc_trang = _all_f(pr, ft, DIA_CHI_F)
+        if not dc_trang:
+            dc_trang = [f for f in [_dia_chi_2003(pr, ft)] if f]
+        cert['dia_chi_thua'] += dc_trang
+        for f in _all_f(pr, ft, MDSD_F):
+            low = fold(f['raw'])
+            if low.strip(' |').startswith(('va ', 'thoi han')) or 'phan ghi them' in low:
+                continue                         # câu lưu ý in sẵn ("...mục đích sử dụng và người sử dụng khu đất") / tiêu đề bảng 2003
+            code = next((c for k, c in MDSD_TO_CODE.items() if k in low), '')
+            if not code:
+                mm = LAND_CODE_RE.search(f['raw'].upper())
+                code = mm.group(1) if mm else ''
+            f['ma'] = code                       # rỗng nếu ký hiệu cũ/khó đọc: giữ nguyên văn, không tự đổi mã
+            cert['muc_dich'].append(f)
+        for m in MDSD_CODE_AREA_RE.finditer(ft):   # "(ODT): 100 m². ... (CLN): 281 m²." → loại 1 vào Z/AA, loại 2 vào AE/AF
+            line_start = t.rfind('\n', 0, m.start()) + 1
+            code, area = m.group(1).upper(), parse_area(m.group(2))
+            if any(x.get('ma') == code and x.get('dien_tich') == area for x in cert['muc_dich']):
+                continue                         # LLM chép lặp dòng ("...đất (ODT): 100 m²" rồi "Đất ở đô thị (ODT): 100 m²")
+            f = field_span(pr, line_start, m.end(2), code)
+            f.update(raw=t[line_start:m.end(2)].strip(), ma=code, dien_tich=area)
+            cert['muc_dich'].append(f)
+        for m in LOAI_DAT_F.finditer(ft):        # mẫu 2024: từng loại đất kèm diện tích riêng, theo thứ tự in
+            line_raw = t[m.start(1):m.end(1)]
+            for part in re.split(r'[;]', line_raw):
+                pm = LOAI_DAT_PART_RE.search(part)
+                if pm:
+                    name, area = pm.group(1).strip(' ,.:'), parse_area(pm.group(2))
+                else:                            # "Loại đất: Đất ở tại đô thị," (một loại, không ghi diện tích riêng)
+                    name, area = part.strip(' ,.:'), None
+                code = _land_code(name)
+                if not code and not pm:
+                    continue
+                f = field_span(pr, m.start(1), m.end(1), name)
+                f['raw'] = part.strip()
+                f['ma'] = code
+                f['dien_tich'] = area
+                cert['muc_dich'].append(f)
+        cert['thoi_han'] += _all_f(pr, ft, THOI_HAN_F)
+        cert['nguon_goc'] += _all_f(pr, ft, NGUON_GOC_F)
+        # Biến động / đính chính: từng mốc ngày sau tiêu đề
+        if amend_at:
+            base = amend_at.end()
+            body = t[base:]
+            dates = list(AMEND_DATE_RE.finditer(body))
+            for i, dm in enumerate(dates):
+                end = dates[i + 1].start() if i + 1 < len(dates) else len(body)
+                content = body[dm.end():end].strip().replace('\n', ' ')
+                if len(content) < 15:
+                    continue
+                ev = field_span(pr, base + dm.start(1), base + dm.end(1), parse_date(dm.group(1).replace(' ', '')))
+                ev['noi_dung'] = content[:600]
+                ev['ten'] = [re.sub(r'\s+', ' ', m.group(2)) for m in OWNER_RE.finditer(content)]
+                ev['so_giay_to'] = [re.sub(r'\s', '', m.group(1)) for m in GCN_ID_F.finditer(fold(content))]
+                ev['ten_cuoi'] = _ten_sau_chuyen_quyen_cuoi(content)
+                cert['bien_dong'].append(ev)
+            if not dates:                    # LLM bỏ dòng ngày → mỗi câu chuyển quyền là một sự kiện (không ngày), đúng thứ tự in
+                fb = fold(body)
+                marks = list(TRANSFER_KW_RE.finditer(fb))
+                for i, km in enumerate(marks):
+                    end = marks[i + 1].start() if i + 1 < len(marks) else min(len(body), km.start() + 600)
+                    content = body[km.start():end].strip().replace('\n', ' ')
+                    if len(content) < 15:
+                        continue
+                    ev = field_span(pr, base + km.start(), base + km.end(), None)
+                    ev['value'] = None
+                    ev['noi_dung'] = content[:600]
+                    ev['ten'] = [re.sub(r'\s+', ' ', m.group(2)) for m in OWNER_RE.finditer(content)]
+                    ev['so_giay_to'] = [re.sub(r'\s', '', m.group(1)) for m in GCN_ID_F.finditer(fold(content))]
+                    ev['ten_cuoi'] = _ten_sau_chuyen_quyen_cuoi(content)
+                    cert['bien_dong'].append(ev)
+        _apply_focus(pr, cert)
+        _check_so_do(pr, ft, cert)
+    for dc in cert['dinh_chinh']:
+        key = norm_name(dc['ten'])
+        for o in cert['chu']:
+            if norm_name(o['value']) == key:
+                o['so_giay_to_dinh_chinh'] = dc['so']
+        cert['issues'].append(f'Biến động đính chính số giấy tờ của "{dc["ten"]}" thành {dc["so"]}: nhập theo số mới nếu thẻ khớp')
+    # Bộ thửa chỉ có tờ (thiếu cả số thửa lẫn diện tích) thường là tờ nhắc lại ở trang ghi chú: bỏ khi đã có bộ đủ
+    complete = [t for t in cert['thua'] if t['so_thua']['value'] and t['dien_tich']['value'] not in ('', None)]
+    partial = [t for t in cert['thua'] if t not in complete and not t['so_thua']['value'] and t['dien_tich']['value'] in ('', None)]
+    if complete and partial:
+        cert['thua'] = [t for t in cert['thua'] if t not in partial]
+        cert['issues'].append('Bỏ ' + str(len(partial)) + ' bộ thửa chỉ đọc được tờ bản đồ (trang ' +
+                              ', '.join(str(t['page']) for t in partial) + '), đã có bộ đủ số thửa/diện tích')
+    # Cùng số thửa (tờ trùng hoặc một bên trống) đọc ở nhiều chỗ (bảng mẫu 2003 + trang bổ sung): gộp, bù trường trống
+    merged = []
+    for tp in cert['thua']:
+        same = next((x for x in merged if x['so_thua']['value'] and x['so_thua']['value'] == tp['so_thua']['value']
+                     and (not x['so_to']['value'] or not tp['so_to']['value'] or x['so_to']['value'] == tp['so_to']['value'])), None)
+        if same is None:
+            merged.append(tp)
+            continue
+        for k in ('so_to', 'dien_tich'):
+            if same[k]['value'] in ('', None) and tp[k]['value'] not in ('', None):
+                same[k] = tp[k]
+    cert['thua'] = merged
+    if not cert['so_phat_hanh']:
+        # GCN bìa đỏ cũ in số phát hành dọc gáy bìa ("Số AN 708549"): đã thử xoay/tách kênh màu, Tesseract không đọc được
+        cert['issues'].append('Không đọc được số phát hành GCN (GCN bìa đỏ cũ in số dọc trên bìa: xem ảnh để điền C)')
+    if not cert['ngay_cap']:
+        cert['issues'].append('Không đọc được ngày cấp')
+    if not cert['thua']:
+        cert['issues'].append('Không đọc được thửa đất số / tờ bản đồ / diện tích')
+    return cert
+
+
+def to_jsonable(obj):
+    if isinstance(obj, dict):
+        return {k: to_jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [to_jsonable(v) for v in obj]
+    if isinstance(obj, date):
+        return obj.isoformat()
+    return obj

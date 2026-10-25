@@ -1,0 +1,172 @@
+"""
+Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
+nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
+Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py chặn trước khi vào trang).
+"""
+
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+SCRIPTS = ROOT / 'scripts'
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import config  # noqa: E402
+
+PYTHON = os.environ.get('GTDD_PYTHON') or sys.executable      # Python chạy script (cho phép venv riêng cho UI)
+
+_loaded = {}
+
+
+def load_script(name):
+    """Nạp script scripts/<name> (tên bắt đầu bằng số nên không import thường được); cache theo tên."""
+    if name not in _loaded:
+        ten = 'gtdd_script.' + name.replace('.py', '')
+        spec = importlib.util.spec_from_file_location(ten, SCRIPTS / name)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[ten] = mod                 # đăng ký để core/nap_lai thấy file đổi mà nạp lại
+        spec.loader.exec_module(mod)
+        _loaded[name] = mod
+    return _loaded[name]
+
+
+def co_dia_ban():
+    return bool(config.DIA_BAN)
+
+
+def thu_muc_dot(ma_dot):
+    return config.thu_muc_dot(ma_dot)
+
+
+def list_raw_excel():
+    d = config.INPUT_EXCEL
+    return sorted(p for p in d.glob('*.xls*')) if d and d.exists() else []
+
+
+def tdp_cua_dot(td):
+    """(TDP, suy_tu_ten_file) của một đợt: khóa 'tdp' trong phan_loai.json (Bước 1 ghi); đợt cũ chưa có khóa thì suy từ tên
+    file --moi đã đọc. Không có Bước 1 → ('', False)."""
+    try:
+        log = json.loads((td['PHAN_LOAI'] / 'phan_loai.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return '', False
+    if log.get('tdp'):
+        return str(log['tdp']), False
+    files = log.get('doc_file') or []
+    return (config.tdp_tu_ten_file(files[0].get('file', '')) if files else ''), True
+
+
+def list_dot():
+    """Mọi đợt của địa bàn: [(mã đợt, {'phan_loai': bool, 'ocr': bool, 'ocr_xong': bool, 'tdp': str, 'tdp_suy': bool,
+    'moc_gd1': float})], thư mục mới sửa trước. 'moc_gd1' = mtime của PHAN_LOAI_DAT.xlsx (lúc chạy Bước 1), 0 nếu chưa có —
+    dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được)."""
+    d = config.DOT_DIR
+    if not d or not d.exists():
+        return []
+    out = []
+    for p in d.iterdir():
+        if not p.is_dir():
+            continue
+        td = config.thu_muc_dot(p.name, d)
+        tdp, suy = tdp_cua_dot(td)
+        f_gd1 = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        out.append((p.name, {'phan_loai': f_gd1.exists(), 'moc_gd1': f_gd1.stat().st_mtime if f_gd1.exists() else 0.0,
+                             'ocr': td['MANIFEST'].exists() or td['HO_SO'].exists(),
+                             'ocr_xong': td['TONG_KET'].exists(), 'tdp': tdp, 'tdp_suy': suy}))
+    return sorted(out, key=lambda t: (d / t[0]).stat().st_mtime, reverse=True)
+
+
+def list_tdp(ca_chua_gan=False):
+    """{TDP: [mã đợt có Bước 1, Bước 1 chạy gần nhất trước]} của địa bàn — TDP là phạm vi làm việc (profile).
+    Gom theo config.chuan_tdp (không phân biệt hoa/thường, NFC), tên hiển thị lấy của đợt mới nhất.
+    ca_chua_gan=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP."""
+    out, ten = {}, {}
+    for m, i in sorted(list_dot(), key=lambda t: t[1]['moc_gd1'], reverse=True):
+        if not i['phan_loai'] or not (i['tdp'] or ca_chua_gan):
+            continue
+        k = config.chuan_tdp(i['tdp'])
+        ten.setdefault(k, i['tdp'])
+        out.setdefault(ten[k], []).append(m)
+    return out
+
+
+def tdp_hien():
+    """TDP đang chọn ở thanh bên ('' = cả xã)."""
+    return config.chon_tdp(config.DIA_BAN) if config.DIA_BAN else ''
+
+
+def list_runs():
+    """Mã đợt đã có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx), mới nhất trước."""
+    return [m for m, i in list_dot() if i['phan_loai']]
+
+
+def list_batches():
+    """Mã đợt đã chạy Bước 4; kèm cờ hoàn tất (có tong_ket.json). Mới nhất trước."""
+    return [(m, i['ocr_xong']) for m, i in list_dot() if i['ocr']]
+
+
+def list_ra_soat(ma_dot):
+    """Các bảng rà soát của một đợt, mới nhất trước (ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
+    if not co_dia_ban():
+        return []
+    d = config.thu_muc_dot(ma_dot)['DOT']
+    return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.exists() else []
+
+
+def list_incoming_sources():
+    """Nguồn Bước 0/4: thư mục dau_vao/ho_so_quet, các thư mục con (bộ hồ sơ; trừ thư mục của từng hồ sơ) và file ZIP trong đó."""
+    from ocr import ingest
+    inc = config.INPUT_HO_SO
+    if not inc or not inc.exists():
+        return []
+    out = [inc]
+    out += sorted(p for p in inc.iterdir() if p.is_dir() and not ingest.la_thu_muc_ho_so(p))
+    out += sorted(p for p in inc.glob('*.zip'))
+    return out
+
+
+def bo_ban_do():
+    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do); chưa chọn địa bàn → rỗng."""
+    return config.doc_bo_ban_do() if co_dia_ban() else {'chinh': None, 'bo': {}}
+
+
+def _bo(ma_bo):
+    return ma_bo or bo_ban_do()['chinh']
+
+
+def list_dgn(ma_bo=None):
+    """File .dgn của một bộ bản đồ (mặc định bộ chính)."""
+    ma_bo = _bo(ma_bo)
+    if not co_dia_ban() or not ma_bo:
+        return []
+    d = config.thu_muc_bo_ban_do(ma_bo)['DGN']
+    return sorted(p for p in d.glob('*.dgn')) if d.exists() else []
+
+
+def sap_xep_to(cac_to):
+    return sorted(cac_to, key=lambda s: (not str(s).isdigit(), int(s) if str(s).isdigit() else str(s)))
+
+
+def list_ban_do(ma_bo=None):
+    """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số."""
+    ma_bo = _bo(ma_bo)
+    if not co_dia_ban() or not ma_bo:
+        return []
+    d = config.thu_muc_bo_ban_do(ma_bo)['JSON']
+    return sap_xep_to(p.stem for p in d.glob('*.json')) if d.exists() else []
+
+
+def tracker_path():
+    return config.THEO_DOI_PATH
+
+
+def rel(p):
+    """Đường dẫn tương đối thư mục dự án để hiển thị."""
+    try:
+        return str(Path(p).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(p)

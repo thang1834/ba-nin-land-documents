@@ -1,0 +1,430 @@
+"""
+Đường dẫn và hằng số dùng chung cho toàn bộ script.
+
+Mọi đường dẫn tính từ thư mục gốc dự án (thư mục chứa README.md), không phụ thuộc
+thư mục làm việc khi chạy. Input/template/batch luôn được chỉ định rõ qua tham số
+dòng lệnh; file ở đây chỉ là giá trị mặc định.
+"""
+
+import json
+import os
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+# Khóa API lưu lâu dài trên máy này: .secrets/khoa_api.env (mỗi dòng TEN=giá_trị; .gitignore đã loại thư mục này).
+# Biến môi trường đã đặt sẵn được ưu tiên; file chỉ bổ sung biến còn thiếu. File do người quản trị tạo tay (giao diện không có ô nhập khóa, bỏ 23/10/2026).
+SECRETS_FILE = PROJECT_ROOT / '.secrets' / 'khoa_api.env'
+
+
+def load_local_secrets(path=SECRETS_FILE):
+    """Nạp TEN=giá_trị từ file vào os.environ (không ghi đè biến đã có). Trả về danh sách tên đã nạp."""
+    loaded = []
+    try:
+        lines = Path(path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return loaded
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        name, value = line.split('=', 1)
+        name, value = name.strip(), value.strip().strip('"').strip("'")
+        if name and value and not os.environ.get(name):
+            os.environ[name] = value
+            loaded.append(name)
+    return loaded
+
+
+load_local_secrets()
+
+# Cây dữ liệu (chốt 24/10/2026): tổ chức theo ĐỊA BÀN (tỉnh/phường) và ĐỢT, mỗi hồ sơ một thư mục.
+#   data/cau_hinh.json              {"dia_ban": "bac_ninh/viet_yen"} — địa bàn đang làm (giao diện có ô chọn; script có --dia-ban)
+#   data/templates/                 cố định theo kho mã: word/, excel/, reference/ (bảng tra TDP ↔ phường, mã ĐVHC)
+#   data/chuan/                     bộ chuẩn chấm OCR (có dữ liệu cá nhân, không đưa lên kho mã)
+#   data/<tinh>/<phuong>/           một địa bàn (tên KHÔNG dấu, chữ thường, gạch dưới — MicroStation không nhận đường dẫn có dấu)
+#     dau_vao/                      thứ duy nhất người dùng tự đặt vào: excel/, ho_so_quet/<bộ>/<Mã>/, ban_do/*.dgn, bieu_mau_da_ky/
+#     ban_do/                       <tờ>.json xuất từ DGN (+ raw/ cache) — dùng chung mọi đợt
+#     theo_doi/                     THEO_DOI_GCN.xlsx (Bước 2, nhập tay) + sao_luu/
+#     dot/<mã đợt>/                 MỌI thứ của một đợt: phan_loai/, bieu_mau/, ho_so/<Mã>/ (PDF + ảnh trang + JSON),
+#                                   manifest.json, tong_ket.json, ra_soat.xlsx, bao_cao/, danh_gia/, log/
+#   data/_he_thong/                 log_giao_dien/, tinh_trang/, ban_do/ (pid xuất ngầm) — không theo địa bàn
+# Cấu trúc cũ (input/processed/output) chuyển một lần bằng scripts/chuyen_cau_truc_du_lieu.py.
+THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
+PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
+BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
+BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
+BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
+BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
+BAN_DO_BO_MAU = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']   # màu viền gợi ý cho bộ 1, 2, 3…
+CAU_HINH_FILE_NAME = 'cau_hinh.json'
+THU_MUC_DAU_VAO = ('excel', 'ho_so_quet', 'ban_do', 'bieu_mau_da_ky')
+_TEN_KHONG_DIA_BAN = {'templates', 'chuan'}
+
+
+def chuan_hoa_ten(s):
+    """Tên thư mục địa bàn: bỏ dấu, chữ thường, ký tự khác chữ/số thành '_' ("Việt Yên" → "viet_yen")."""
+    import re
+    import unicodedata
+    s = str(s).replace('đ', 'd').replace('Đ', 'D')
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode('ascii')
+    return re.sub(r'[^a-z0-9]+', '_', s.lower()).strip('_')
+
+
+def _tach_dia_ban(dia_ban):
+    parts = [p for p in str(dia_ban).replace('\\', '/').split('/') if p]
+    if len(parts) != 2 or any(chuan_hoa_ten(p) != p for p in parts):
+        raise ValueError(f'Địa bàn phải dạng "<tinh>/<phuong>" không dấu, chữ thường (ví dụ bac_ninh/viet_yen), nhận: {dia_ban!r}')
+    return parts
+
+
+def liet_ke_dia_ban(root=None):
+    """Mọi địa bàn đã có trong data/: ['bac_ninh/viet_yen', …] (thư mục <tinh>/<phuong>/dau_vao tồn tại)."""
+    data = Path(root or PROJECT_ROOT) / 'data'
+    out = []
+    if data.exists():
+        for tinh in sorted(p for p in data.iterdir() if p.is_dir() and not p.name.startswith('_') and p.name not in _TEN_KHONG_DIA_BAN):
+            for phuong in sorted(p for p in tinh.iterdir() if p.is_dir() and (p / 'dau_vao').is_dir()):
+                out.append(f'{tinh.name}/{phuong.name}')
+    return out
+
+
+def chon_dia_ban(root=None):
+    """Địa bàn đang làm: biến môi trường GTDD_DIA_BAN > data/cau_hinh.json > None (chưa chọn)."""
+    import json
+    if os.environ.get('GTDD_DIA_BAN'):
+        return os.environ['GTDD_DIA_BAN'].strip()
+    f = Path(root or PROJECT_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        return (json.loads(f.read_text(encoding='utf-8')).get('dia_ban') or '').strip() or None
+    except (OSError, ValueError):
+        return None
+
+
+def chuan_tdp(ten):
+    """Khóa so sánh tên tổ dân phố: NFC, gộp khoảng trắng, không phân biệt hoa/thường ('TDP BÍCH ĐỘNG' ≡ 'Bích Động' dạng NFD)."""
+    import re
+    import unicodedata
+    return re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(ten or ''))).strip().casefold()
+
+
+def tdp_tu_ten_file(ten):
+    """Tên tổ dân phố suy từ tên file Excel TDP: 'TDP Bích Động 2026_2027_1.xlsx' → 'Bích Động', 'TDP Dục Quang (1).xlsx' →
+    'Dục Quang', 'Thôn Trung_2.xlsx' → 'Trung'. Chỉ bỏ hậu tố bản sao `_N` / `(N)` / năm; số cách bằng dấu cách là một phần
+    tên TDP ('TDP Hùng Lãm 1' ≠ 'TDP Hùng Lãm 2', 'Tổ 12' → '12'). Không nhận ra → ''."""
+    import re
+    import unicodedata
+    s = unicodedata.normalize('NFC', Path(str(ten or '')).stem).strip()
+    s = re.sub(r'\s*\(\d+\)\s*$', '', s)                       # (1)
+    s = re.sub(r'[\s_-]*\d{4}[\s_-]+\d{4}.*$', '', s)            # 2026_2027_1
+    s = re.sub(r'_\d+$', '', s)                                   # _1 (bản sao), KHÔNG cắt " 1" (số của TDP)
+    s, co_tien_to = re.subn(r'^(tdp|tổ dân phố|khu phố|thôn|tổ|khu)\s+', '', s, flags=re.I)
+    s = re.sub(r'\s+', ' ', s.strip(' _-'))
+    if re.search(r'[^\W\d_]', s) or (co_tien_to and re.search(r'\d', s)):
+        return s                                                   # có chữ, hoặc số đi sau tiền tố ("TDP 12" → "12")
+    return ''                                                      # "1.xlsx", "_.xlsx" → không nhận ra
+
+
+def chon_tdp(dia_ban, root=None):
+    """Tổ dân phố đang làm của địa bàn (phạm vi lọc trên giao diện): biến môi trường GTDD_TDP > data/cau_hinh.json["tdp"][dia_ban] > ''."""
+    import json
+    import unicodedata
+    if os.environ.get('GTDD_TDP'):
+        return os.environ['GTDD_TDP'].strip()
+    f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        return unicodedata.normalize('NFC', ((json.loads(f.read_text(encoding='utf-8')).get('tdp') or {}).get(dia_ban or '') or '')).strip()
+    except (OSError, ValueError, AttributeError):
+        return ''
+
+
+def luu_tdp(dia_ban, tdp, root=None):
+    """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã)."""
+    import json
+    f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        d = json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
+    m[dia_ban] = tdp or ''
+    d['tdp'] = m
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+
+
+def luu_dia_ban(dia_ban, root=None):
+    """Ghi địa bàn đang làm vào data/cau_hinh.json (giữ các khóa khác nếu có)."""
+    import json
+    f = Path(root or PROJECT_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        d = json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    d['dia_ban'] = dia_ban
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+
+
+def duong_dan(root, dia_ban=None, root_mau=None):
+    """Mọi thư mục/file của dự án tính từ root — nguồn duy nhất của cây dữ liệu (tinh_trang.py, script chuyển cấu trúc
+    và test gọi với root khác). dia_ban=None → các khóa theo địa bàn bằng None (gọi can_dia_ban() để báo lỗi rõ).
+    root_mau: thư mục chứa data/templates và data/chuan nếu khác root (test dùng mẫu thật với dữ liệu tạm)."""
+    root = Path(root)
+    data = root / 'data'
+    tpl = Path(root_mau or root) / 'data' / 'templates'
+    he = data / '_he_thong'
+    d = {
+        'DATA_DIR': data,
+        'CAU_HINH_FILE': data / CAU_HINH_FILE_NAME,
+        'TEMPLATES_DIR': tpl,
+        'TEMPLATES_WORD': tpl / 'word',
+        'TEMPLATES_EXCEL': tpl / 'excel',
+        'TEMPLATES_REFERENCE': tpl / 'reference',
+        'CHUAN_DIR': Path(root_mau or root) / 'data' / 'chuan',
+        'HE_THONG_DIR': he,
+        'HE_THONG_LOG_UI': he / 'log_giao_dien',          # log từng lần chạy từ giao diện (mọi địa bàn)
+        'HE_THONG_TINH_TRANG': he / 'tinh_trang',         # TINH_TRANG_<ngày>.md
+        'HE_THONG_BAN_DO': he / 'ban_do',                 # pid của xuất bản đồ ngầm
+    }
+    d.update({
+        'LAND_CODES_JSON': d['TEMPLATES_REFERENCE'] / 'land-classification-codes.json',
+        'TDP_SAP_NHAP_XLSX': d['TEMPLATES_REFERENCE'] / 'TDP trước sáp nhập 2026.xlsx',       # ocr/dia_chi.py: TDP cũ → mới
+        'DIA_CHI_2_CAP_XLSX': d['TEMPLATES_REFERENCE'] / 'Địa chỉ 2 cấp TX. Việt Yên.xlsx',   # xã/thị trấn cũ → phường + mã ĐVHC
+        'WORD_DAT_O': d['TEMPLATES_WORD'] / 'Mẫu đất ở.docx',
+        'WORD_NN_1_THUA': d['TEMPLATES_WORD'] / 'Mẫu đất nông nghiệp 1 chủ 1 thửa.docx',
+        'WORD_NN_NHIEU_THUA': d['TEMPLATES_WORD'] / 'Mẫu đất nông nghiệp 1 chủ nhiều thửa.docx',
+        'EXCEL_OCR_TEMPLATE': d['TEMPLATES_EXCEL'] / 'BaoCao_ThuThap_OCR_20-10-2026.xlsx',
+        'BO_CHUAN_JSON': d['CHUAN_DIR'] / 'bo_chuan.json',
+    })
+    khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
+                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR', 'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR')
+    if dia_ban:
+        tinh, phuong = _tach_dia_ban(dia_ban)
+        db = data / tinh / phuong
+        inp = db / 'dau_vao'
+        d.update({
+            'DIA_BAN': f'{tinh}/{phuong}',
+            'DIA_BAN_DIR': db,
+            'INPUT_DIR': inp,
+            'INPUT_EXCEL': inp / 'excel',                    # Excel gốc của từng tổ; file cụ thể truyền qua tham số Bước 1
+            'INPUT_HO_SO': inp / 'ho_so_quet',               # PDF GCN/GT: <bộ>/<Mã>/ (Bước 0 và Bước 4 tự xếp) hoặc ZIP
+            'INPUT_BAN_DO': inp / 'ban_do',                  # bản đồ địa chính .dgn: <bộ>/*.dgn (thu_muc_bo_ban_do)
+            'INPUT_BIEU_MAU_DA_KY': inp / 'bieu_mau_da_ky',  # đơn Word đã ký, quét lại
+            'BAN_DO_DIR': db / 'ban_do',                     # <bộ>/<tờ>.json thửa đọc từ DGN (scripts/xuat_ban_do.py) + file dùng chung bên dưới
+            'BAN_DO_BO': db / 'ban_do' / BAN_DO_BO_FILE,     # danh sách bộ bản đồ + bộ chính
+            'BAN_DO_CAP_NHAT': db / 'ban_do' / BAN_DO_CAP_NHAT_FILE,   # cập nhật thửa nhập từ trang Bản đồ (Bước 1 là nguồn, file này riêng)
+            'BAN_DO_BACKUP': db / 'ban_do' / 'sao_luu',      # sao lưu file cập nhật trước mỗi lần ghi
+            'THEO_DOI_DIR': db / 'theo_doi',                 # sổ theo dõi Bước 2 (dùng chung mọi đợt)
+            'THEO_DOI_PATH': db / 'theo_doi' / THEO_DOI_FILE,
+            'THEO_DOI_BACKUP': db / 'theo_doi' / 'sao_luu',  # sao lưu sổ theo dõi trước mỗi lần ghi
+            'DOT_DIR': db / 'dot',                           # mỗi đợt một thư mục (thu_muc_dot)
+        })
+    else:
+        d.update({k: None for k in khoa_dia_ban})
+    return d
+
+
+def thu_muc_dot(ma_dot, dot_dir=None):
+    """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn."""
+    base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
+    d = base / str(ma_dot)
+    return {
+        'DOT': d,
+        'PHAN_LOAI': d / 'phan_loai',               # Bước 1: PHAN_LOAI_DAT.xlsx, phan_loai.json, log
+        'BIEU_MAU': d / 'bieu_mau',                 # Bước 3: dat_o/, nong_nghiep_*/, LY_DO_CHUA_TAO.xlsx
+        'HO_SO': d / 'ho_so',                       # Bước 4: <Mã>/ gồm bản sao PDF, ảnh trang, <Mã>.json
+        'MANIFEST': d / 'manifest.json',
+        'TONG_KET': d / 'tong_ket.json',
+        'RA_SOAT': d / 'ra_soat.xlsx',
+        'BAO_CAO': d / 'bao_cao',                   # Bước 5
+        'DANH_GIA': d / 'danh_gia',                 # chấm theo bộ chuẩn
+        'LOG': d / 'log',                           # log Bước 4/5, <tên báo cáo>_kiem.json
+        'RA_SOAT_BACKUP': d / 'log' / 'sao_luu_ra_soat',
+    }
+
+
+KET_QUA_OCR_KEYS = ('HO_SO', 'MANIFEST', 'TONG_KET', 'RA_SOAT', 'BAO_CAO', 'DANH_GIA', 'LOG')   # Bước 4 ghi + Bước 5 dựng trên đó
+
+
+def ket_qua_ocr_cu(td):
+    """Kết quả Bước 4/5 đã có trong thư mục đợt (từ thu_muc_dot) — không tính phan_loai/ (Bước 1) và bieu_mau/ (Bước 3),
+    vì cùng mã đợt dùng chung thư mục cho cả Bước 1–5."""
+    return [td[k] for k in KET_QUA_OCR_KEYS if td[k].exists()] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+
+
+def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
+    """Thư mục của một BỘ bản đồ (trước/sau quy hoạch…) — nơi duy nhất ghép mã bộ vào đường dẫn.
+    → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. microstation.pid nằm trong JSON."""
+    inp = Path(input_ban_do) if input_ban_do is not None else can_dia_ban()['INPUT_BAN_DO']
+    out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
+    return {'DGN': inp / str(ma_bo), 'JSON': out / str(ma_bo), 'RAW': out / str(ma_bo) / 'raw'}
+
+
+def doc_bo_ban_do(ban_do_dir=None):
+    """Đọc ban_do/bo_ban_do.json → {'chinh': mã hoặc None, 'bo': {mã: {'ten', 'mau'}}} (bộ theo thứ tự ghi).
+    Thư mục con có JSON tờ mà chưa ghi trong file cũng được thêm (tên hiển thị theo BAN_DO_BO_TEN). Bộ chính thiếu hoặc không còn
+    → 'sau_quy_hoach' nếu có, không thì bộ đầu tiên."""
+    out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
+    f = out / BAN_DO_BO_FILE
+    cfg = {'chinh': None, 'bo': {}}
+    if f.exists():
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+            cfg = {'chinh': d.get('chinh'), 'bo': {str(k): {'ten': v.get('ten') or str(k), 'mau': v.get('mau') or BAN_DO_BO_MAU[0]}
+                                                   for k, v in (d.get('bo') or {}).items()}}
+        except (OSError, ValueError, AttributeError):
+            pass
+    if out.exists():
+        for d in sorted(p for p in out.iterdir() if p.is_dir() and p.name not in ('raw', 'sao_luu') and any(p.glob('*.json'))):
+            cfg['bo'].setdefault(d.name, {'ten': BAN_DO_BO_TEN.get(d.name, d.name), 'mau': BAN_DO_BO_MAU[len(cfg['bo']) % len(BAN_DO_BO_MAU)]})
+    if cfg['chinh'] not in cfg['bo']:
+        cfg['chinh'] = 'sau_quy_hoach' if 'sau_quy_hoach' in cfg['bo'] else next(iter(cfg['bo']), None)
+    return cfg
+
+
+def ghi_bo_ban_do(cfg, ban_do_dir=None):
+    out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
+    out.mkdir(parents=True, exist_ok=True)
+    (out / BAN_DO_BO_FILE).write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def can_dia_ban():
+    """Dict đường dẫn hiện hành, hoặc SystemExit rõ ràng khi chưa chọn địa bàn."""
+    g = globals()
+    if not g.get('DIA_BAN'):
+        raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong> (ví dụ bac_ninh/viet_yen), đặt biến GTDD_DIA_BAN, '
+                         f'hoặc chọn ở thanh bên giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
+    return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
+                               'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR',
+                               'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR')}
+
+
+def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
+    """Đổi địa bàn đang làm cho tiến trình này (cập nhật mọi hằng của module); luu=True ghi vào data/cau_hinh.json.
+    Test gọi với root=tmp, root_mau=PROJECT_ROOT để dùng dữ liệu tạm nhưng mẫu thật."""
+    r = Path(root) if root else PROJECT_ROOT
+    globals().update(duong_dan(r, dia_ban, root_mau=root_mau))
+    globals()['DATA_ROOT'] = r
+    globals()['MAU_ROOT'] = Path(root_mau) if root_mau else r
+    if luu and dia_ban:
+        luu_dia_ban(dia_ban, r)
+    return globals().get('DIA_BAN')
+
+
+def tao_dia_ban(tinh, phuong, root=None):
+    """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'."""
+    tinh, phuong = chuan_hoa_ten(tinh), chuan_hoa_ten(phuong)
+    if not tinh or not phuong:
+        raise ValueError('Tên tỉnh/phường không được rỗng')
+    dd = duong_dan(Path(root) if root else PROJECT_ROOT, f'{tinh}/{phuong}')
+    for ten in THU_MUC_DAU_VAO:
+        (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
+    rd = dd['DIA_BAN_DIR'] / 'README.md'
+    if not rd.exists():
+        rd.write_text(f'# Địa bàn {tinh}/{phuong}\n\n- `dau_vao/`: Excel TDP, PDF quét (`ho_so_quet/<bộ>/<Mã>/`), bản đồ DGN, đơn đã ký — '
+                      'thứ duy nhất tự đặt vào.\n- `ban_do/`, `theo_doi/`, `dot/<mã phiên>/`: chương trình sinh ra.\n', encoding='utf-8')
+    return dd['DIA_BAN']
+
+
+def them_tham_so_dia_ban(parser):
+    """Thêm --dia-ban vào argparse của script (mặc định: GTDD_DIA_BAN hoặc data/cau_hinh.json)."""
+    parser.add_argument('--dia-ban', default=None, metavar='TINH/PHUONG',
+                        help='Địa bàn đang làm, ví dụ bac_ninh/viet_yen (mặc định: biến GTDD_DIA_BAN hoặc data/cau_hinh.json)')
+    return parser
+
+
+def ap_dung_dia_ban(args):
+    """Gọi đầu main() của script: chọn địa bàn theo --dia-ban / mặc định; chưa có → SystemExit rõ ràng. Trả 'tinh/phuong'."""
+    db = getattr(args, 'dia_ban', None) or chon_dia_ban(DATA_ROOT)
+    if db:
+        dat_dia_ban(db, root=DATA_ROOT, root_mau=MAU_ROOT)
+    can_dia_ban()
+    return db
+
+
+DATA_ROOT = PROJECT_ROOT          # gốc cây data/ đang dùng (test đổi qua dat_dia_ban(root=...))
+MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates và data/chuan
+globals().update(duong_dan(PROJECT_ROOT, chon_dia_ban()))
+# Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
+# EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
+# INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP,
+# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo). Thư mục của một đợt: thu_muc_dot(ma_dot).
+
+# Bản đồ địa chính (trang Bản đồ, scripts/xuat_ban_do.py). DGN gCadas/Famis: tọa độ VN-2000 múi 3°, kinh tuyến trục theo tỉnh
+# (Bắc Giang 107°00' — Thông tư 973/2001/TT-TCĐC); đổi tỉnh thì sửa số này. Khung WGS84 để phát hiện sai kinh tuyến trục.
+VN2000_KINH_TUYEN_TRUC = 107.0
+BAN_DO_KHUNG_WGS84 = (105.8, 21.1, 107.2, 21.65)      # (lon_min, lat_min, lon_max, lat_max) tỉnh Bắc Giang (cũ)
+BAN_DO_PHIEN_MS = 1                                   # số phiên MicroStation ngầm đọc .dgn cùng lúc (giai đoạn 1 của xuat_ban_do.py). V8i ở máy này là COM
+                                                      # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe
+BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn level có nhiều đoạn nhất
+
+# Nghiệp vụ
+# Cột B (mã ĐVHC cấp xã) không còn ghi cứng: ocr/dia_chi.py tra theo phường sau sáp nhập từ DIA_CHI_2_CAP_XLSX (23/10/2026)
+TU_KHOA_UBND = 'UBND'            # Chỉ dùng từ khóa này trong cột "Thông tin chủ"
+DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} trong cả ba mẫu Word) — chốt với người dùng 21/10/2026
+
+# Công cụ ngoài (phải cài riêng; không mặc định có)
+TESSERACT_CANDIDATES = [
+    Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe'),
+    Path.home() / 'AppData' / 'Local' / 'Programs' / 'Tesseract-OCR' / 'tesseract.exe',
+]
+# So sánh trên bản quét thật 22/10/2026: 'vie' giữ dấu tiếng Việt trên GCN (185 so với 79 ký tự có dấu/trang) nhưng đọc
+# số CCCD/nhãn song ngữ trên thẻ kém hơn 'vie+eng' → mỗi loại tài liệu một ngôn ngữ; tên trên thẻ được đọc lại bằng 'vie'
+TESSERACT_LANG = 'vie+eng'        # mặc định
+TESSERACT_LANG_GCN = 'vie'
+TESSERACT_LANG_GT = 'vie+eng'
+TESSERACT_LANG_GCN_ALT = 'vie+eng'   # lượt đọc phụ trên GCN để bù trường số (tờ, số phát hành, ngày)
+
+# OCR bằng mô hình đa phương thức qua 9router. Người dùng xác nhận 22/10/2026 cho phép gửi ảnh GCN/CCCD
+# lên dịch vụ ngoài (thay nguyên tắc "chỉ OCR cục bộ" trước đó). Khóa API chỉ lấy từ biến môi trường / .secrets.
+OCR_ENGINE = 'llm'                                   # 'llm' (qua LLM_PROVIDERS, Tesseract dự phòng) hoặc 'tesseract'
+# Danh sách nhà cung cấp theo thứ tự ưu tiên; hết hạn mức/lỗi thì chuyển sang mục kế tiếp. Mỗi mục:
+#   kind: 'openai' (endpoint tương thích OpenAI; ocr/llm_ocr.py còn hỗ trợ 'gemini' = API Google trực tiếp nếu sau này cần)
+#   base_url: gốc API; key_env: tên biến môi trường chứa khóa (không ghi khóa vào đây); model: tên model đúng như endpoint liệt kê
+# Chỉ dùng 9router (quyết định 22/10/2026): http://localhost:20128/v1, khóa ở dashboard 9router → biến NINE_ROUTER_API_KEY.
+# Tên model/combo lấy từ GET /v1/models của 9router; combo (gồm model nào, chuyển đổi ra sao) cấu hình trong dashboard 9router.
+LLM_PROVIDERS = [
+    {'name': 'combo-9router', 'kind': 'openai', 'base_url': 'http://localhost:20128/v1',
+     'key_env': ['NINE_ROUTER_API_KEY'], 'model': 'bat-lin'},            # combo GPT (cx/gpt-5.6-luna → sol → gpt-6-astra)
+]
+# Chỉ một mục (22/10/2026, người dùng chốt): combo hết hạn mức thì KHÔNG tự chuyển model khác — Bước 4 đọc tạm bằng Tesseract,
+# in cảnh báo "HẾT HẠN MỨC" đỏ trong log và ghi vào bảng rà soát để người vận hành biết mà OCR lại.
+LLM_MAX_SIDE = 2000                                  # cạnh dài tối đa (px) của ảnh gửi đi
+LLM_PAGE_WORKERS = 4                                 # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
+LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
+                                                     # model bịa tên/ngày/số nhiều nhất (22/10/2026)
+ROTATE_DETECT = 'llm'                                # cách dò hướng: 'llm' = hỏi model bằng ảnh nhỏ 600 px (+1 gọi nhỏ/trang, ~6 s, chạy
+                                                     # song song); 'tesseract' = đếm từ chắc ở 4 hướng (chỉ khi TESSERACT_ENABLED); 'off'
+LLM_TIMEOUT = 75                                     # giây chờ một yêu cầu; hết giờ/lỗi mạng chỉ thử lại MỘT lần với ảnh nhỏ hơn rồi bỏ
+LLM_RETRY_MAX_SIDE = 1400                            # cạnh dài ảnh ở lần thử lại sau khi hết giờ
+LLM_DOC_LAI_VIET_TAY = True                          # trang GCN: gọi thêm một lượt chỉ chép dòng ngày ký + số vào sổ (chữ viết tay),
+                                                     # khác lượt đọc cả trang thì lấy lượt này, tô vàng và ghi chú đối chiếu ảnh
+# Tesseract: người dùng tắt ngày 22/10/2026 (chất lượng thấp trên giấy tờ này) — không dự phòng, không dò hướng bằng Tesseract;
+# trang LLM không đọc được ghi "chưa OCR" để chạy lại. Mã Tesseract giữ nguyên, bật lại khi đã cải thiện.
+TESSERACT_ENABLED = False
+# Thư mục tessdata riêng của dự án (bản cài trong Program Files không cho ghi thêm vie.traineddata)
+TESSDATA_DIR = PROJECT_ROOT / 'tools' / 'tessdata'
+LIBREOFFICE_CANDIDATES = [
+    Path(r'C:\Program Files\LibreOffice\program\soffice.exe'),
+    Path(r'C:\Program Files (x86)\LibreOffice\program\soffice.exe'),
+]
+
+# Giới hạn an toàn khi giải nén ZIP
+ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3     # 4 GB tổng dung lượng giải nén
+ZIP_MAX_FILES = 5000
+ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
+
+
+def find_tesseract():
+    for p in TESSERACT_CANDIDATES:
+        if p.exists():
+            return p
+    return None
+
+
+def find_libreoffice():
+    for p in LIBREOFFICE_CANDIDATES:
+        if p.exists():
+            return p
+    return None

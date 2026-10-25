@@ -1,0 +1,447 @@
+"""
+Tiếp nhận batch hồ sơ quét: giải nén ZIP an toàn (hoặc sao chép thư mục), kiểm tên file,
+ghép mã hồ sơ – loại tài liệu và lập manifest.
+
+Quy tắc tên file (chốt 21/10, nới 22/10/2026 theo dữ liệu thật):
+  Chuẩn: <Mã hồ sơ>-GCN.pdf, <Mã hồ sơ>-GT.pdf. Dấu phân cách trước loại có thể là '-', '_' hoặc khoảng trắng;
+  sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Bình Báo") và được ghi cảnh báo.
+  Khoảng trắng thừa trong mã được gộp; không chuẩn hóa gì khác. Loại khác (DDK, TBXN, ...) hoặc sai cú pháp
+  (GTN, CT...) chỉ liệt kê lý do, không OCR. Nguồn là thư mục thì PDF rời xử lý trước, rồi tới từng ZIP bên trong.
+Thư mục theo hồ sơ (Bước 0 --sap-xep, 22/10/2026): <Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf; mã vẫn lấy theo tên file,
+file nằm trong thư mục hồ sơ khác mã thì ghi cảnh báo.
+"""
+
+import hashlib
+import os
+import re
+import shutil
+import stat
+import zipfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from pypdf import PdfReader
+
+import config
+
+# Chuẩn: <Mã>-GCN.pdf / <Mã>-GT.pdf. Nới (chốt 22/10/2026): dấu phân cách trước loại có thể là "-", "_" hoặc
+# khoảng trắng; sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Bình Báo") — ghi cảnh báo, không đổi tên file.
+NAME_RE = re.compile(
+    r'^(?P<ma>.*?)\s*[-_ ]\s*(?P<loai>GCN|GT|DDK|TBXN)(?:\s*[-_ ]\s*(?P<ghichu>.*?))?\s*\.pdf$',
+    re.IGNORECASE,
+)
+OCR_TYPES = {'GCN', 'GT'}
+
+
+@dataclass
+class ManifestEntry:
+    ten_file: str                 # Tên gốc, không đổi
+    duong_dan: str                # Đường dẫn trong thư mục extracted
+    sha256: str = ''
+    kich_thuoc: int = 0
+    ma_ho_so: str = ''
+    loai: str = ''                # GCN / GT / DDK / TBXN / ''
+    ghi_chu_ten: str = ''         # Hậu tố ghi chú trong tên (nếu có)
+    so_trang: int = 0
+    trang_thai: str = ''          # ok / bo_qua / loi
+    ly_do: str = ''
+    canh_bao: list = field(default_factory=list)
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ----------------------------------------------------------------------------
+# Giải nén an toàn
+# ----------------------------------------------------------------------------
+def _is_symlink(info):
+    return stat.S_ISLNK(info.external_attr >> 16)
+
+
+def check_zip(zpath):
+    """Trả về danh sách lỗi; rỗng nghĩa là ZIP được chấp nhận."""
+    errors = []
+    with zipfile.ZipFile(zpath) as z:
+        infos = z.infolist()
+        if len(infos) > config.ZIP_MAX_FILES:
+            errors.append(f'Quá nhiều mục trong ZIP ({len(infos)} > {config.ZIP_MAX_FILES})')
+        total = sum(i.file_size for i in infos)
+        compressed = sum(i.compress_size for i in infos) or 1
+        if total > config.ZIP_MAX_TOTAL_BYTES:
+            errors.append(f'Tổng dung lượng giải nén quá lớn ({total} byte)')
+        if total / compressed > config.ZIP_MAX_RATIO and total > 50 * 1024 * 1024:
+            errors.append(f'Tỷ lệ nén bất thường ({total / compressed:.0f}x), nghi zip bomb')
+        seen_lower = {}
+        for info in infos:
+            name = info.filename
+            p = Path(name.replace('\\', '/'))
+            if p.is_absolute() or re.match(r'^[A-Za-z]:', name) or name.startswith('/') or name.startswith('\\'):
+                errors.append(f'Đường dẫn tuyệt đối: {name}')
+            if '..' in p.parts:
+                errors.append(f'Path traversal: {name}')
+            if _is_symlink(info):
+                errors.append(f'Symlink không được phép: {name}')
+            key = str(p).lower()
+            if not info.is_dir():
+                if key in seen_lower:
+                    errors.append(f'Trùng tên (không phân biệt hoa thường trên Windows): {name} ~ {seen_lower[key]}')
+                seen_lower[key] = name
+    return errors
+
+
+def extract_zip(zpath, dest):
+    """Giải nén vào thư mục mới rỗng; không thực thi gì từ ZIP."""
+    dest = Path(dest)
+    if dest.exists() and any(dest.iterdir()):
+        raise SystemExit(f'✗ Thư mục đích đã có dữ liệu, không ghi đè: {dest}')
+    dest.mkdir(parents=True, exist_ok=True)
+    errors = check_zip(zpath)
+    if errors:
+        raise SystemExit('✗ ZIP bị từ chối:\n  - ' + '\n  - '.join(errors))
+    with zipfile.ZipFile(zpath) as z:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            target = (dest / info.filename.replace('\\', '/')).resolve()
+            if dest.resolve() not in target.parents:
+                raise SystemExit(f'✗ Mục nằm ngoài thư mục đích: {info.filename}')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as src, open(target, 'wb') as out:
+                shutil.copyfileobj(src, out)
+    return dest
+
+
+THU_MUC_BO_QUA = '_bo_qua'          # trong ho_so/ của đợt: file không phải PDF hoặc tên sai cú pháp, giữ đường dẫn tương đối để tra lại
+_THU_MUC_GIAI_NEN_TAM = '_giai_nen_tam'
+
+
+def _dich_theo_ho_so(dest, rel):
+    """Chỗ đặt một file trong ho_so/ của đợt: PDF tên hợp lệ → <Mã>/<tên>; còn lại → _bo_qua/<đường dẫn tương đối>."""
+    rel = Path(rel)
+    if rel.suffix.lower() == '.pdf':
+        ma, _, _, why = parse_name(rel.name)
+        if not why:
+            return dest / ten_thu_muc_ho_so(ma) / rel.name
+    return dest / THU_MUC_BO_QUA / rel
+
+
+def _dat_file(src_file, target, move, ghi_chu):
+    """Chép/di chuyển một file vào target; trùng tên: cùng nội dung thì bỏ (ghi chú), khác nội dung thì thêm hậu tố (2), (3)…"""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        if sha256_of(target) == sha256_of(src_file):
+            ghi_chu.append(f'{src_file.name}: trùng nội dung với file đã có trong {target.parent.name}/, chỉ giữ một bản')
+            if move:
+                src_file.unlink()
+            return None
+        n = 2
+        while True:
+            cand = target.with_name(f'{target.stem} ({n}){target.suffix}')
+            if not cand.exists():
+                break
+            n += 1
+        ghi_chu.append(f'{src_file.name}: trùng tên nhưng KHÁC nội dung với file đã có trong {target.parent.name}/, lưu thành {cand.name} — kiểm tra tay')
+        target = cand
+    if move:
+        shutil.move(str(src_file), str(target))
+    else:
+        shutil.copy2(src_file, target)
+    return target
+
+
+def _xep_cay_vao(src, dest, ghi_chu, move=False):
+    """Đưa mọi file trong cây src vào dest theo <Mã>/ (ZIP bên trong được kiểm, giải nén vào thư mục tạm rồi xếp tiếp).
+    → danh sách ZIP bị từ chối [{'zip', 'ly_do'}]."""
+    src, dest = Path(src), Path(dest)
+    rejected = []
+    for p in sorted(src.rglob('*')):
+        if p.is_symlink() or not p.is_file():
+            continue
+        rel = p.relative_to(src)
+        if p.suffix.lower() == '.zip':
+            errors = check_zip(p)
+            if errors:
+                rejected.append({'zip': str(rel), 'ly_do': errors})
+                continue
+            tam = dest / _THU_MUC_GIAI_NEN_TAM / rel.with_suffix('')
+            extract_zip(p, tam)
+            rejected += _xep_cay_vao(tam, dest, ghi_chu, move=True)
+            continue
+        _dat_file(p, _dich_theo_ho_so(dest, rel), move, ghi_chu)
+    tam_root = dest / _THU_MUC_GIAI_NEN_TAM
+    if tam_root.exists():
+        shutil.rmtree(tam_root, ignore_errors=True)
+    return rejected
+
+
+def copy_folder(src, dest):
+    """Sao chép thư mục nguồn (PDF rời, thư mục con, ZIP bên trong) vào thư mục ho_so/ mới rỗng của đợt, xếp sẵn theo
+    <Mã>/<tên file>; file không phải PDF hoặc tên sai vào _bo_qua/. ZIP bị từ chối thì ghi lại lý do, không dừng cả đợt.
+    → (dest, rejected, ghi_chu)."""
+    src, dest = Path(src), Path(dest)
+    if dest.exists() and any(dest.iterdir()):
+        raise SystemExit(f'✗ Thư mục đích đã có dữ liệu, không ghi đè: {dest}')
+    dest.mkdir(parents=True, exist_ok=True)
+    ghi_chu = []
+    rejected = _xep_cay_vao(src, dest, ghi_chu)
+    return dest, rejected, ghi_chu
+
+
+# ----------------------------------------------------------------------------
+# Tên file và manifest
+# ----------------------------------------------------------------------------
+def parse_name(name):
+    """→ (ma, loai, ghichu, ly_do). ly_do khác '' khi tên không hợp lệ cho OCR."""
+    m = NAME_RE.match(name)
+    if not m:
+        return '', '', '', 'Sai cú pháp tên file (cần <Mã hồ sơ>-GCN.pdf hoặc <Mã hồ sơ>-GT.pdf)'
+    ma = m.group('ma').strip()
+    loai = m.group('loai').upper()
+    ghichu = (m.group('ghichu') or '').strip()
+    if not ma:
+        return '', loai, ghichu, 'Thiếu mã hồ sơ trước dấu "-"'
+    if loai not in OCR_TYPES:
+        return ma, loai, ghichu, f'Loại tài liệu {loai} không thuộc phạm vi OCR (chỉ GCN/GT)'
+    return ma, loai, ghichu, ''
+
+
+def inspect_pdf(path):
+    """→ (số trang, lỗi). PDF mật khẩu/hỏng trả lỗi, không coi là đã đọc."""
+    try:
+        reader = PdfReader(path)
+        if reader.is_encrypted:
+            try:
+                if reader.decrypt('') == 0:
+                    return 0, 'PDF có mật khẩu'
+            except Exception:  # noqa: BLE001
+                return 0, 'PDF có mật khẩu'
+        return len(reader.pages), ''
+    except Exception as e:  # noqa: BLE001
+        return 0, f'PDF lỗi: {type(e).__name__}: {e}'
+
+
+def build_manifest(batch_dir):
+    batch_dir = Path(batch_dir)
+    entries = []
+    for p in sorted(batch_dir.rglob('*')):
+        if not p.is_file() or p.stem.lower() == 'readme':     # README.md hướng dẫn trong thư mục hồ sơ: bỏ qua, không liệt kê
+            continue
+        rel = str(p.relative_to(batch_dir))
+        e = ManifestEntry(ten_file=p.name, duong_dan=rel, sha256=sha256_of(p), kich_thuoc=p.stat().st_size)
+        if p.suffix.lower() != '.pdf':
+            e.trang_thai, e.ly_do = 'bo_qua', 'Không phải PDF'
+            entries.append(e)
+            continue
+        ma, loai, ghichu, why = parse_name(p.name)
+        e.ma_ho_so, e.loai, e.ghi_chu_ten = ma, loai, ghichu
+        if why:
+            e.trang_thai, e.ly_do = 'bo_qua', why
+            entries.append(e)
+            continue
+        if ghichu:
+            e.canh_bao.append(f'Tên file có hậu tố ghi chú "{ghichu}"; mã hồ sơ lấy là "{ma}"')
+        nham = nham_thu_muc(p, batch_dir, ma)
+        if nham:
+            e.canh_bao.append(nham)
+        pages, err = inspect_pdf(p)
+        e.so_trang = pages
+        if err:
+            e.trang_thai, e.ly_do = 'loi', err
+        else:
+            e.trang_thai = 'ok'
+        entries.append(e)
+
+    # Nhiều file cùng mã/loại: giữ đủ, cảnh báo. Trùng nội dung (hash) ở mã khác nhau: cảnh báo, không loại.
+    by_key, by_hash = {}, {}
+    for e in entries:
+        if e.trang_thai in ('ok', 'loi') and e.ma_ho_so:
+            by_key.setdefault((e.ma_ho_so, e.loai), []).append(e)
+        by_hash.setdefault(e.sha256, []).append(e)
+    for (ma, loai), group in by_key.items():
+        if len(group) > 1:
+            names = [g.ten_file for g in group]
+            for g in group:
+                g.canh_bao.append(f'Có {len(group)} file cùng mã {ma} loại {loai}: {names}; giữ đủ, không ghi đè')
+    for h, group in by_hash.items():
+        mas = {g.ma_ho_so for g in group if g.ma_ho_so}
+        if len(group) > 1:
+            for g in group:
+                g.canh_bao.append(f'Nội dung trùng (sha256) với {[x.ten_file for x in group if x is not g]}'
+                                  + ('; khác mã hồ sơ, không loại' if len(mas) > 1 else ''))
+    return entries
+
+
+# ----------------------------------------------------------------------------
+# Thư mục theo hồ sơ (Bước 0 --sap-xep): <thư mục>/<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf
+# ----------------------------------------------------------------------------
+def ten_thu_muc_ho_so(ma):
+    """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm; giữ khoảng trắng ("CV 318011")."""
+    return re.sub(r'[\\/:*?"<>|]', '', re.sub(r'\s+', ' ', ma)).strip()
+
+
+def nham_thu_muc(path, root, ma):
+    """Cảnh báo khi PDF nằm trong thư mục con mà tên thư mục khác mã trong tên file; '' nếu đúng chỗ hoặc nằm ngay ở root.
+    Mã hồ sơ vẫn lấy theo tên file."""
+    parent = Path(path).parent
+    if not ma or parent.resolve() == Path(root).resolve() or ten_thu_muc_ho_so(ma) == parent.name:
+        return ''
+    if is_ho_so_folder_name(parent.name):
+        return f'File mang mã "{ma}" nhưng nằm trong thư mục hồ sơ "{parent.name}": kiểm tra file có để nhầm hồ sơ không'
+    return ''
+
+
+def is_ho_so_folder_name(name):
+    """Tên thư mục giống một mã hồ sơ (ví dụ "CV 318011", "AA 00132493"): chữ cái rồi số."""
+    return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
+
+
+def la_thu_muc_ho_so(d):
+    """Thư mục có PDF và mọi PDF bên trong (kể cả tên sai) đều mang mã trùng tên thư mục — giao diện ẩn khỏi danh sách nguồn."""
+    pdfs = [p for p in Path(d).iterdir() if p.is_file() and p.suffix.lower() == '.pdf'] if Path(d).is_dir() else []
+    return bool(pdfs) and all(ten_thu_muc_ho_so(parse_name(p.name)[0]) == Path(d).name for p in pdfs)
+
+
+def sap_xep_ho_so(folder):
+    """Chuyển PDF nằm ngay trong folder vào folder/<Mã>/ (giữ tên gốc, không sửa nội dung; không đụng thư mục con, ZIP).
+    Tên sai cú pháp giữ nguyên chỗ. Đích đã có file: cùng nội dung thì để nguyên bản ở ngoài, khác nội dung thì không ghi đè.
+    → [(tên file, tên thư mục đích hoặc None, ghi chú)]; ghi chú '' nghĩa là đã chuyển."""
+    folder = Path(folder)
+    out = []
+    for p in sorted(folder.iterdir()):
+        if not p.is_file() or p.is_symlink() or p.suffix.lower() != '.pdf':
+            continue
+        ma, _, _, why = parse_name(p.name)
+        if not ma:
+            out.append((p.name, None, why))
+            continue
+        sub = ten_thu_muc_ho_so(ma)
+        target = folder / sub / p.name
+        if target.exists():
+            same = sha256_of(target) == sha256_of(p)
+            out.append((p.name, sub, 'đã có file cùng nội dung trong thư mục hồ sơ, để nguyên bản ở ngoài' if same
+                        else 'thư mục hồ sơ đã có file cùng tên KHÁC nội dung, không ghi đè — kiểm tra tay'))
+            continue
+        target.parent.mkdir(exist_ok=True)
+        shutil.move(str(p), str(target))
+        out.append((p.name, sub, ''))
+    return out
+
+
+def group_by_ho_so(entries):
+    """{mã hồ sơ: {'GCN': [entry...], 'GT': [entry...]}} chỉ với file trạng thái ok."""
+    groups = {}
+    for e in entries:
+        if e.trang_thai == 'ok' and e.loai in OCR_TYPES:
+            groups.setdefault(e.ma_ho_so, {'GCN': [], 'GT': []})[e.loai].append(e)
+    return groups
+
+
+def manifest_to_dicts(entries):
+    return [asdict(e) for e in entries]
+
+
+def ingest(source, ho_so_dir):
+    """
+    Tiếp nhận ZIP hoặc thư mục (PDF rời, thư mục con, ZIP bên trong) → ho_so/ của đợt (dot/<mã đợt>/ho_so/<Mã>/<tên file>),
+    không còn bản sao trung gian. Trả (ho_so_dir, manifest entries); duong_dan trong manifest tính từ ho_so_dir.
+    ZIP bị từ chối → mục manifest 'loi'; file trùng nội dung bị bỏ / trùng tên khác nội dung được đổi tên → ghi vào cảnh báo.
+    """
+    source, dest = Path(source), Path(ho_so_dir)
+    if not source.exists():
+        raise SystemExit(f'✗ Không thấy nguồn {source}')
+    ghi_chu, rejected = [], []
+    if source.is_file() and source.suffix.lower() == '.zip':
+        if dest.exists() and any(dest.iterdir()):
+            raise SystemExit(f'✗ Thư mục đích đã có dữ liệu, không ghi đè: {dest}')
+        errors = check_zip(source)
+        if errors:
+            raise SystemExit('✗ ZIP bị từ chối:\n  - ' + '\n  - '.join(errors))
+        tam = dest / _THU_MUC_GIAI_NEN_TAM / source.stem
+        extract_zip(source, tam)
+        rejected = _xep_cay_vao(tam, dest, ghi_chu, move=True)
+    elif source.is_dir():
+        _, rejected, ghi_chu = copy_folder(source, dest)
+    else:
+        raise SystemExit('✗ Nguồn phải là file .zip hoặc thư mục')
+    # Không cho phép file thực thi lẫn trong batch được chạy; chỉ cảnh báo tồn tại
+    entries = build_manifest(dest)
+    for e in entries:
+        if Path(e.ten_file).suffix.lower() in ('.exe', '.bat', '.cmd', '.ps1', '.vbs', '.js', '.py', '.lnk'):
+            e.canh_bao.append('File thực thi/script trong batch — không được chạy')
+    for r in rejected:
+        entries.append(ManifestEntry(ten_file=Path(r['zip']).name, duong_dan=r['zip'], trang_thai='loi',
+                                     ly_do='ZIP bị từ chối: ' + '; '.join(r['ly_do'])))
+    for note in ghi_chu:
+        ten = note.split(':', 1)[0]
+        e = next((x for x in entries if x.ten_file == ten), None)
+        if e is not None:
+            e.canh_bao.append(note)
+        else:
+            entries.append(ManifestEntry(ten_file=ten, duong_dan='', trang_thai='bo_qua', ly_do=note))
+    return dest, entries
+
+
+def thu_muc_ho_so_ket_qua(dot_dir, ma):
+    """Thư mục của một hồ sơ trong đợt: dot/<mã đợt>/ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json)."""
+    return Path(dot_dir) / 'ho_so' / ten_thu_muc_ho_so(ma)
+
+
+def tim_json_ho_so(dot_dir):
+    """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng."""
+    d = Path(dot_dir) / 'ho_so'
+    if not d.exists():
+        return []
+    moi = sorted(p for p in d.glob('*/*.json') if p.parent.name != THU_MUC_BO_QUA)
+    return moi or sorted(d.glob('*.json'))
+
+
+def sap_xep_cay(root):
+    """Như sap_xep_ho_so nhưng cho cả cây: mọi PDF tên hợp lệ chưa nằm đúng <Mã>/ được chuyển vào <Mã>/ đặt tại thư mục
+    "bộ" gần nhất (tổ tiên đầu tiên không mang tên kiểu mã hồ sơ) — PDF rời trong thư mục bộ → <bộ>/<Mã>/, file để nhầm trong
+    thư mục hồ sơ khác → ra <Mã>/ đúng của nó. Tên sai để nguyên; trùng tên: cùng nội dung để nguyên bản cũ, khác thì không ghi đè.
+    → [(đường dẫn tương đối của file, đường dẫn tương đối thư mục đích hoặc None, ghi chú)] — ghi chú '' nghĩa là đã chuyển."""
+    root = Path(root)
+    out = []
+    for p in sorted(root.rglob('*.pdf')):
+        if not p.is_file() or p.is_symlink() or THU_MUC_BO_QUA in p.relative_to(root).parts:
+            continue
+        rel = str(p.relative_to(root))
+        ma, _, _, why = parse_name(p.name)
+        if not ma or why:
+            out.append((rel, None, why))
+            continue
+        if p.parent != root and p.parent.name == ten_thu_muc_ho_so(ma):
+            continue                                   # đã nằm trong thư mục mang đúng mã của nó
+        base = p.parent
+        while base != root and is_ho_so_folder_name(base.name):
+            base = base.parent
+        target = base / ten_thu_muc_ho_so(ma) / p.name
+        sub = str(target.parent.relative_to(root))
+        if target.exists():
+            same = sha256_of(target) == sha256_of(p)
+            out.append((rel, sub, 'đã có file cùng nội dung trong thư mục hồ sơ, để nguyên bản ở ngoài' if same
+                        else 'thư mục hồ sơ đã có file cùng tên KHÁC nội dung, không ghi đè — kiểm tra tay'))
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(p), str(target))
+        out.append((rel, sub, ''))
+    return out
+
+
+def safe_stem(ma):
+    """Tên file an toàn cho ho_so/<mã>.json từ mã hồ sơ ("AA 00132493" → "AA_00132493")."""
+    return re.sub(r'[\\/:*?"<>|\s]+', '_', ma).strip('_') or 'khong_ma'
+
+
+def quick_env_check():
+    return {
+        'tesseract': str(config.find_tesseract() or ''),
+        'tessdata': str(config.TESSDATA_DIR) if (config.TESSDATA_DIR / 'vie.traineddata').exists() else '',
+        'libreoffice': str(config.find_libreoffice() or ''),
+        'cwd_trusted': os.getcwd(),
+    }

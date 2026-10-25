@@ -1,0 +1,30 @@
+# Dữ liệu nghiệp vụ và kết quả: chứa thông tin cá nhân (CCCD, GCN), KHÔNG đưa lên kho mã nguồn.
+# Cây data/ theo địa bàn: data/<tinh>/<phuong>/ (dau_vao, ban_do, theo_doi, dot/<mã đợt>/), data/_he_thong/, data/chuan/
+data/*
+!data/templates/
+# Mẫu báo cáo Excel đang dùng là báo cáo thật 20-10 (họ tên, CCCD, địa chỉ): giữ trên máy, chép tay khi clone (data/templates/excel/README.md)
+data/templates/excel/*.xlsx
+!data/chuan/
+data/chuan/*
+!data/chuan/README.md
+!data/README.md
+data/cau_hinh.json
+
+# Mô hình OCR tải riêng (xem README mục cài đặt)
+tools/tessdata/*.traineddata
+
+# Python / công cụ
+__pycache__/
+*.pyc
+.pytest_cache/
+graphify-out/
+.claude/settings.local.json
+.venv/
+
+# File khóa Word/Excel khi đang mở mẫu (~$Mẫu đất ở.docx), rác Windows
+~$*
+Thumbs.db
+desktop.ini
+
+# Khóa API lưu trên máy (giao diện web ghi) — KHÔNG đưa lên kho mã
+.secrets/

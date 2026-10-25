@@ -1,0 +1,92 @@
+"""config.py theo địa bàn: duong_dan(root, dia_ban), thu_muc_dot, chọn/đặt/liệt kê địa bàn, fixture dia_ban_tam."""
+
+import json
+
+import pytest
+
+import config
+
+
+def test_duong_dan_theo_dia_ban(tmp_path):
+    d = config.duong_dan(tmp_path, 'bac_ninh/viet_yen')
+    db = tmp_path / 'data' / 'bac_ninh' / 'viet_yen'
+    assert d['DIA_BAN'] == 'bac_ninh/viet_yen' and d['DIA_BAN_DIR'] == db
+    assert d['INPUT_HO_SO'] == db / 'dau_vao' / 'ho_so_quet' and d['INPUT_BAN_DO'] == db / 'dau_vao' / 'ban_do'
+    assert d['BAN_DO_DIR'] == db / 'ban_do' and d['THEO_DOI_PATH'] == db / 'theo_doi' / config.THEO_DOI_FILE
+    assert d['THEO_DOI_BACKUP'] == db / 'theo_doi' / 'sao_luu' and d['DOT_DIR'] == db / 'dot'
+    assert d['TEMPLATES_WORD'] == tmp_path / 'data' / 'templates' / 'word' and d['BO_CHUAN_JSON'].parent == tmp_path / 'data' / 'chuan'
+    assert d['HE_THONG_LOG_UI'] == tmp_path / 'data' / '_he_thong' / 'log_giao_dien'
+    # mẫu từ gốc khác (test dùng mẫu thật với dữ liệu tạm)
+    d2 = config.duong_dan(tmp_path, 'bac_ninh/viet_yen', root_mau=config.PROJECT_ROOT)
+    assert d2['EXCEL_OCR_TEMPLATE'] == config.PROJECT_ROOT / 'data' / 'templates' / 'excel' / 'BaoCao_ThuThap_OCR_20-10-2026.xlsx'
+    # chưa chọn địa bàn: khóa theo địa bàn là None
+    d0 = config.duong_dan(tmp_path)
+    assert d0['DIA_BAN'] is None and d0['INPUT_HO_SO'] is None and d0['TEMPLATES_DIR'].exists() is False
+    with pytest.raises(ValueError):
+        config.duong_dan(tmp_path, 'Bắc Ninh/Việt Yên')          # phải không dấu, chữ thường
+    with pytest.raises(ValueError):
+        config.duong_dan(tmp_path, 'viet_yen')                    # thiếu cấp tỉnh
+
+
+def test_thu_muc_dot_va_chuan_hoa_ten(tmp_path):
+    t = config.thu_muc_dot('dot1', tmp_path / 'dot')
+    assert t['DOT'] == tmp_path / 'dot' / 'dot1' and t['HO_SO'] == t['DOT'] / 'ho_so' and t['RA_SOAT'] == t['DOT'] / 'ra_soat.xlsx'
+    assert t['RA_SOAT_BACKUP'] == t['LOG'] / 'sao_luu_ra_soat' and t['PHAN_LOAI'].name == 'phan_loai'
+    assert config.chuan_hoa_ten('Việt Yên') == 'viet_yen' and config.chuan_hoa_ten('TP. Bắc Ninh') == 'tp_bac_ninh'
+    assert config.chuan_hoa_ten('Đông Anh') == 'dong_anh'
+
+
+def test_chon_dat_liet_ke_dia_ban(tmp_path, monkeypatch):
+    monkeypatch.delenv('GTDD_DIA_BAN', raising=False)
+    cu = (config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN)
+    try:
+        assert config.chon_dia_ban(tmp_path) is None and config.liet_ke_dia_ban(tmp_path) == []
+        assert config.tao_dia_ban('Bắc Ninh', 'Việt Yên', root=tmp_path) == 'bac_ninh/viet_yen'
+        assert (tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'ho_so_quet').is_dir()
+        (tmp_path / 'data' / 'templates').mkdir()                        # không phải địa bàn
+        assert config.liet_ke_dia_ban(tmp_path) == ['bac_ninh/viet_yen']
+        config.dat_dia_ban('bac_ninh/viet_yen', root=tmp_path, luu=True)
+        assert config.DIA_BAN == 'bac_ninh/viet_yen' and config.INPUT_EXCEL == tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'excel'
+        assert json.loads((tmp_path / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 'bac_ninh/viet_yen'
+        assert config.chon_dia_ban(tmp_path) == 'bac_ninh/viet_yen'
+        monkeypatch.setenv('GTDD_DIA_BAN', 'x/y')
+        assert config.chon_dia_ban(tmp_path) == 'x/y'                      # biến môi trường ưu tiên
+        config.dat_dia_ban(None, root=tmp_path)
+        with pytest.raises(SystemExit):
+            config.can_dia_ban()                                          # chưa chọn: lỗi rõ ràng
+    finally:
+        config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+
+
+def test_fixture_dia_ban_tam(dia_ban_tam, tmp_path):
+    cfg = dia_ban_tam
+    assert cfg.DIA_BAN == 't/p' and cfg.INPUT_HO_SO == tmp_path / 'data' / 't' / 'p' / 'dau_vao' / 'ho_so_quet'
+    assert cfg.INPUT_HO_SO.is_dir() and cfg.EXCEL_OCR_TEMPLATE.exists()          # mẫu thật
+    assert cfg.thu_muc_dot('d1')['DOT'] == tmp_path / 'data' / 't' / 'p' / 'dot' / 'd1'
+
+
+def test_tdp_tu_ten_file():
+    f = config.tdp_tu_ten_file
+    assert f('TDP Bích Động 2026_2027_1.xlsx') == 'Bích Động'
+    assert f('TDP Bích Động_1.xlsx') == 'Bích Động' and f('TDP Dục Quang (1).xlsx') == 'Dục Quang'
+    assert f('Thôn Trung_2.xlsx') == 'Trung' and f('to_khac.xlsx') == 'to_khac'
+    assert f('1.xlsx') == '' and f('') == ''
+    # số cách bằng dấu cách là một phần tên TDP (chỉ cắt hậu tố bản sao _N / (N) / năm)
+    assert f('TDP Hùng Lãm 1.xlsx') == 'Hùng Lãm 1' and f('TDP Hùng Lãm 2.xlsx') == 'Hùng Lãm 2'
+    assert f('TDP số 5.xlsx') == 'số 5' and f('TDP 12.xlsx') == '12' and f('Tổ dân phố 12.xlsx') == '12'
+    import unicodedata
+    assert f(unicodedata.normalize('NFD', 'TDP Bích Động_1.xlsx')) == 'Bích Động'          # trả về NFC
+    assert config.chuan_tdp('TDP BÍCH ĐỘNG') == config.chuan_tdp(unicodedata.normalize('NFD', ' tdp bích  động '))
+
+
+def test_chon_luu_tdp(tmp_path, monkeypatch):
+    monkeypatch.delenv('GTDD_TDP', raising=False)
+    monkeypatch.delenv('GTDD_DIA_BAN', raising=False)
+    assert config.chon_tdp('t/p', root=tmp_path) == ''
+    config.luu_dia_ban('t/p', root=tmp_path)
+    config.luu_tdp('t/p', 'Bích Động', root=tmp_path)
+    assert config.chon_tdp('t/p', root=tmp_path) == 'Bích Động' and config.chon_dia_ban(root=tmp_path) == 't/p'   # giữ khóa khác
+    config.luu_tdp('t/p', '', root=tmp_path)
+    assert config.chon_tdp('t/p', root=tmp_path) == ''
+    monkeypatch.setenv('GTDD_TDP', 'Dục Quang')
+    assert config.chon_tdp('t/p', root=tmp_path) == 'Dục Quang'

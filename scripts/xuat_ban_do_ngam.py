@@ -1,0 +1,102 @@
+"""
+Chạy xuất bản đồ (scripts/xuat_ban_do.py) như một tiến trình ngầm TÁCH RỜI: không phụ thuộc cửa sổ gọi, giao diện Streamlit
+hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đóng terminal vẫn chạy tiếp. Log ghi data/_he_thong/ban_do/.
+
+  python -X utf8 scripts/xuat_ban_do_ngam.py                  # xuất mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/ (tham số thêm chuyển cho xuat_ban_do.py,
+                                                              #   ví dụ --ghi-de, --dgn "file.dgn", --tu-raw)
+  python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai     # đang chạy? đọc tới đâu? (20 dòng log cuối)
+  python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm)
+Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc.
+"""
+
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
+
+LOG_DIR = config.HE_THONG_BAN_DO
+PID_FILE = LOG_DIR / 'dang_chay.pid'          # "pid<TAB>đường dẫn log" của lần chạy ngầm gần nhất
+
+
+def _dang_chay(pid):
+    out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace').stdout
+    return 'python' in out.lower()
+
+
+def _doc_pid():
+    if not PID_FILE.exists():
+        return None, None
+    parts = PID_FILE.read_text(encoding='utf-8').strip().split('\t')
+    try:
+        return int(parts[0]), (parts[1] if len(parts) > 1 else '')
+    except ValueError:
+        return None, None
+
+
+def trang_thai():
+    pid, log = _doc_pid()
+    if pid is None:
+        print('Chưa có lần chạy ngầm nào.')
+        return 0
+    chay = _dang_chay(pid)
+    print(f'{"ĐANG CHẠY" if chay else "ĐÃ KẾT THÚC"} (pid {pid}) — log: {log}')
+    if log and Path(log).exists():
+        dong = Path(log).read_text(encoding='utf-8', errors='replace').splitlines()
+        tien_do = [d for d in dong if d.startswith('[') or d.startswith('  [') or d.startswith('GIAI ĐOẠN') or d.startswith('XONG')]
+        if tien_do:
+            print('Tiến độ:', tien_do[-1][:120])
+        print('--- 20 dòng cuối:')
+        print('\n'.join(d[:160] for d in dong[-20:]))
+    return 0 if not chay else 2
+
+
+def dung():
+    pid, _ = _doc_pid()
+    n = 0
+    if pid and _dang_chay(pid):
+        subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+        n += 1
+    from ban_do import doc_dgn
+    for d in [config.BAN_DO_DIR, *(p for p in config.BAN_DO_DIR.glob('*') if p.is_dir())]:   # pid nằm trong thư mục từng bộ
+        n += doc_dgn.tat_microstation_da_ghi(d)
+    PID_FILE.unlink(missing_ok=True)
+    print(f'Đã dừng {n} tiến trình.')
+    return 0
+
+
+def khoi_chay(tham_so):
+    pid, log_cu = _doc_pid()
+    if pid and _dang_chay(pid):
+        print(f'Đang có lần chạy ngầm (pid {pid}, log {log_cu}). Dùng --trang-thai để xem, --dung để dừng.')
+        return 1
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log = LOG_DIR / f'xuat_{datetime.now().strftime("%Y%m%d_%H%M%S")}.log'
+    cmd = [sys.executable, '-X', 'utf8', '-u', str(Path(__file__).resolve().parent / 'xuat_ban_do.py'), *tham_so]
+    env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
+    with open(log, 'w', encoding='utf-8') as f:
+        f.write(f'# {datetime.now().isoformat(timespec="seconds")}  {" ".join(cmd)}\n')
+        f.flush()
+        proc = subprocess.Popen(cmd, cwd=str(config.PROJECT_ROOT), stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                env=env, creationflags=flags, close_fds=True)
+    PID_FILE.write_text(f'{proc.pid}\t{log}\n', encoding='utf-8')
+    print(f'Đã khởi chạy ngầm (pid {proc.pid}). Log: {log}')
+    print('Xem tiến độ: python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai   |   dừng: --dung')
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if '--trang-thai' in argv:
+        return trang_thai()
+    if '--dung' in argv:
+        return dung()
+    return khoi_chay(argv)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

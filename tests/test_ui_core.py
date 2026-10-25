@@ -1,0 +1,181 @@
+"""Lớp lõi giao diện: dựng lệnh từng bước và chạy/dừng tiến trình con với log trực tiếp."""
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from core import commands, logview, runner  # noqa: E402
+
+
+def test_build_argv_each_stage(dia_ban_tam, tmp_path):
+    cfg = dia_ban_tam
+    s, a, w = commands.build_argv(0, {'moi': 'a.xlsx', 'incoming': 'dau_vao/ho_so_quet', 'dot': 'd1'})
+    assert s == '0_kiem_tra.py' and a == ['--moi', 'a.xlsx', '--incoming', 'dau_vao/ho_so_quet', '--dot', 'd1']
+    _, a, _ = commands.build_argv(0, {'incoming': 'dau_vao/ho_so_quet', 'sap_xep': True})
+    assert a == ['--incoming', 'dau_vao/ho_so_quet', '--sap-xep']
+    assert '--sap-xep' not in commands.build_argv(0, {'sap_xep': True})[1]          # không có incoming thì không sắp xếp
+    s, a, w = commands.build_argv(1, {'moi': 'dau_vao/excel/a.xlsx', 'run_id': 'dot1', 'tdp': 'A'})
+    assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-4:] == ['--dot', 'dot1', '--tdp', 'A'] and any('Không có --cu' in x for x in w)
+    with pytest.raises(ValueError):
+        commands.build_argv(1, {'run_id': 'x'})
+    with pytest.raises(ValueError):                                   # giao diện phải đưa tên TDP, không để script tự suy
+        commands.build_argv(1, {'moi': 'dau_vao/excel/TDP A_1.xlsx', 'run_id': 'dot1'})
+    pl = cfg.thu_muc_dot('dot1')['PHAN_LOAI']
+    pl.mkdir(parents=True)
+    (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+    _, a, w = commands.build_argv(1, {'moi': 'a', 'cu': 'b', 'da_xu_ly': 'c', 'run_id': 'dot1', 'tdp': 'Bích Động'})
+    assert any('đã có kết quả' in x for x in w) and a[-2:] == ['--tdp', 'Bích Động']
+    # đợt Bước 1 mới nhất mỗi TDP: theo lúc chạy Bước 1 (mtime PHAN_LOAI_DAT), không theo mtime thư mục đợt; gom không phân biệt hoa/thường
+    import json, os, time
+    from core import paths
+    for m, tdp, moc in (('dot1', 'Bích Động', 100), ('dot2', 'BÍCH ĐỘNG', 200), ('dot3', 'Dục Quang', 150)):
+        td = cfg.thu_muc_dot(m)
+        td['PHAN_LOAI'].mkdir(parents=True, exist_ok=True)
+        (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+        (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': tdp}), encoding='utf-8')
+        t = time.time() - 1000 + moc
+        os.utime(td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE, (t, t))
+    os.utime(cfg.thu_muc_dot('dot1')['DOT'], None)                        # thư mục dot1 vừa được "chạm" (lưu rà soát…)
+    assert paths.list_tdp() == {'BÍCH ĐỘNG': ['dot2', 'dot1'], 'Dục Quang': ['dot3']}
+    assert [m for m, _ in paths.list_dot()][0] == 'dot1'                 # danh sách đợt vẫn theo thư mục mới sửa
+    s, a, _ = commands.build_argv(2, {'run_id': 'dot1'})
+    assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.PHAN_LOAI_FILE)
+    with pytest.raises(ValueError):            # chưa có sổ theo dõi
+        commands.build_argv(3, {'run_id': 'dot1'})
+    s, a, w = commands.build_argv(4, {'batch_id': 'b1', 'source': 'dau_vao/ho_so_quet', 'engine': 'llm', 'workers': 4})
+    assert a == ['--dot', 'b1', '--source', 'dau_vao/ho_so_quet', '--engine', 'llm', '--workers', '4'] and not w
+    _, a, _ = commands.build_argv(4, {'batch_id': 'b1', 'source': 'x', 'sap_xep': False})
+    assert '--khong-sap-xep' in a
+    s, a, _ = commands.build_argv(4, {'batch_id': 'b1', 'phan_tich_lai': True})
+    assert a == ['--dot', 'b1', '--phan-tich-lai']
+    # cùng mã đợt: phan_loai/ của Bước 1 không chặn Bước 4; có ho_so/ thì chặn, trừ khi ghi_de
+    td = cfg.thu_muc_dot('dot1')
+    assert cfg.ket_qua_ocr_cu(td) == []
+    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x'})
+    assert '--ghi-de' not in a and not w
+    td['HO_SO'].mkdir(); td['RA_SOAT'].write_bytes(b'')
+    assert [x.name for x in cfg.ket_qua_ocr_cu(td)] == ['ho_so', 'ra_soat.xlsx']
+    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x'})
+    assert '--ghi-de' not in a and any('script sẽ từ chối' in x for x in w)
+    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x', 'ghi_de': True})
+    assert '--ghi-de' in a and any('Ép chạy lại' in x for x in w)
+    assert commands.moi_truong_chay() == {'GTDD_DIA_BAN': 't/p'}
+    assert commands.ket_qua_duong_dan(4, {'batch_id': 'b1'}).replace('\\', '/').endswith('t/p/dot/b1/ra_soat.xlsx')
+    s, a, w = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat_moi_1.xlsx'), 'tach_chua_dat': True})
+    assert '--ra-soat' in a and '--tach-chua-dat' in a and any('Chưa đạt chuẩn' in x for x in w)
+    s, a, _ = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat.xlsx')})
+    assert '--ra-soat' not in a
+    assert commands.display_command('1_process_land_data.py', ['--moi', 'data/input/excel/TDP a.xlsx']).endswith('--moi "data/input/excel/TDP a.xlsx"')
+
+
+def test_runner_streams_log_and_rejects_parallel(tmp_path, monkeypatch):
+    r = runner.JobRunner(log_dir=tmp_path / 'logs')
+    # script giả in tiếng Việt từng dòng
+    script = tmp_path / 'in.py'
+    script.write_text("import time\nfor i in range(3):\n    print(f'dòng {i} có dấu')\n    time.sleep(0.2)\n", encoding='utf-8')
+    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
+    r.start('thử', 'in.py', [])
+    with pytest.raises(RuntimeError):
+        r.start('thử 2', 'in.py', [])
+    assert r.wait(timeout=20) == 0
+    log = r.tail()
+    assert 'dòng 0 có dấu' in log and log.index('dòng 0') < log.index('dòng 2') and 'mã thoát 0' in log
+    assert r.finished_count() == 1 and r.status()['running'] is False
+    assert (tmp_path / 'logs').glob('*.log')
+
+
+def test_runner_stop_kills_child_tree(tmp_path, monkeypatch):
+    """Tiến trình cha sinh tiến trình cháu ghi nhịp vào file; stop() phải dừng cả cháu."""
+    beat = tmp_path / 'beat.txt'
+    child = tmp_path / 'child.py'
+    child.write_text(f"import time\nwhile True:\n    open(r'{beat}', 'a').write('x')\n    time.sleep(0.1)\n", encoding='utf-8')
+    parent = tmp_path / 'parent.py'
+    parent.write_text(f"import subprocess, sys, time\nprint('bắt đầu', flush=True)\np = subprocess.Popen([sys.executable, r'{child}'])\np.wait()\n", encoding='utf-8')
+    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
+    r = runner.JobRunner(log_dir=tmp_path / 'logs')
+    r.start('cha', 'parent.py', [])
+    assert runner.wait_until(lambda: beat.exists() and beat.stat().st_size > 0, timeout=10)
+    assert r.stop() is True
+    size = beat.stat().st_size
+    time.sleep(0.6)
+    assert beat.stat().st_size == size, 'tiến trình cháu vẫn chạy sau stop()'
+    assert r.status()['running'] is False and 'đã dừng' in r.tail()
+
+
+def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
+    cfg = dia_ban_tam
+    assert set(commands.STAGE_INFO) == set(commands.STAGES)
+    for s in commands.STAGES:
+        info = commands.STAGE_INFO[s]
+        assert info['lam_gi'] and info['chuan_bi'] and info['ket_qua']
+        checks = commands.readiness(s)
+        assert all(isinstance(ok, bool) and msg for ok, msg in checks)
+    assert commands.readiness(1)[0][0] is False            # chưa có Excel
+    (cfg.INPUT_EXCEL / 'a.xlsx').write_bytes(b'')
+    assert commands.readiness(1)[0][0] is True
+    assert commands.readiness(3)[0][0] is False            # chưa có sổ theo dõi
+    from ocr import llm_ocr
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'x'}])
+    assert not any('khóa' in m.lower() for _, m in commands.readiness(4))      # có khóa: không nhắc
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
+    assert (False, 'Chưa có khóa OCR — Bước 4 không chạy được') in commands.readiness(4)
+    inc = cfg.INPUT_HO_SO
+    (inc / 'CV 318011').mkdir(parents=True); (inc / 'CV 318011' / 'CV 318011-GT.pdf').write_bytes(b'x')
+    (inc / 'dot_khac').mkdir(); (inc / 'dot_khac' / 'Y 1-GT.pdf').write_bytes(b'x')
+    assert commands.paths.list_incoming_sources() == [inc, inc / 'dot_khac']        # thư mục hồ sơ không thành nguồn riêng
+
+
+def test_build_argv_stage4_cham_diem_and_tesseract_off(tmp_path, monkeypatch):
+    cfg = commands.paths.config
+    monkeypatch.setattr(cfg, 'BO_CHUAN_JSON', tmp_path / 'data' / 'chuan' / 'bo_chuan.json')
+    monkeypatch.setattr(cfg, 'TESSERACT_ENABLED', False)
+    with pytest.raises(ValueError):
+        commands.build_argv(4, {'batch_id': 'd1', 'cham_diem': True})           # chưa có bộ chuẩn
+    (tmp_path / 'data' / 'chuan').mkdir(parents=True)
+    (tmp_path / 'data' / 'chuan' / 'bo_chuan.json').write_text('{}', encoding='utf-8')
+    script, args, _ = commands.build_argv(4, {'batch_id': 'd1', 'cham_diem': True})
+    assert script == 'danh_gia_ocr.py' and args == ['--dot', 'd1']
+    with pytest.raises(ValueError):
+        commands.build_argv(4, {'batch_id': 'd2', 'source': str(tmp_path), 'engine': 'tesseract'})
+
+
+def test_huong_dan_noi_dung():
+    from core import huong_dan
+    md = huong_dan.noi_dung('bac_ninh/viet_yen')
+    assert all(f'## {t}' in md for _, t in huong_dan.MUC)                       # đủ mục, đúng tiêu đề để trang cắt theo mục
+    assert 'data/bac_ninh/viet_yen/' in md and '<Mã hồ sơ>-GCN.pdf' in md and 'C, D, I, J' in md
+    assert 'Ctrl+Shift+Enter' in md and 'theo phường sau sáp nhập' in md        # khác tài liệu nghiệp vụ cũ: ghi rõ
+
+
+def test_duong_dan_la_nguon_duy_nhat(tmp_path):
+    """config.duong_dan(root, dia_ban) là nguồn duy nhất của cây dữ liệu (script chuyển cấu trúc: tests/test_chuyen_cau_truc.py)."""
+    cfg = commands.paths.config
+    dd = cfg.duong_dan(tmp_path, 'bac_ninh/viet_yen')
+    assert dd['INPUT_EXCEL'] == tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'excel'
+    assert dd['LAND_CODES_JSON'].parent == dd['TEMPLATES_REFERENCE'] and dd['THEO_DOI_PATH'].name == cfg.THEO_DOI_FILE
+    assert cfg.TEMPLATES_DIR == cfg.duong_dan(cfg.PROJECT_ROOT)['TEMPLATES_DIR']
+
+
+def test_logview_gom_dong_theo_ho_so():
+    log = """[2] Đọc và OCR 2 hồ sơ (4 tiến trình song song)...
+   · P 684191- GCN.pdf trang 1: 12.0s combo-9router:bat-lin
+   · P 684102-GT.pdf trang 1: 18.4s combo-9router:bat-lin
+   · P 684191- GT.pdf trang 2: 32.4s combo-9router:bat-lin, xoay 180°
+   ✗ P 684102: P 684102-GCN.pdf trang 2 — chưa OCR: hết giờ
+   • [1/2] P 684191: GCN 1 file, GT 1 file → 1 dòng người–thửa; vấn đề: 5  (44 s, tổng 0.7 phút)
+   ⏱ 2 hồ sơ trong 0.7 phút"""
+    items = logview.nhom_ho_so(log.splitlines())
+    kinds = [k for k, _ in items]
+    assert kinds == ['line', 'group', 'group', 'line']          # hai hồ sơ đặt tại dòng đầu tiên của mỗi hồ sơ
+    g1, g2 = items[1][1], items[2][1]
+    assert g1['ma'] == 'P 684191' and g1['pages'] == 2 and g1['done'] and g1['err'] == 0
+    assert g2['ma'] == 'P 684102' and g2['pages'] == 1 and g2['err'] == 1 and g2['done'] is None
+    html = logview.render(log)
+    assert html.count('<details') == 2 and 'đang đọc… 1 trang xong' in html and '1 trang chưa OCR' in html
+    assert 'sessionStorage' in html and 'id="gtdd-log"' in html
+    assert '<details' not in logview.render(log, gom_ho_so=False)

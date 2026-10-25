@@ -1,0 +1,200 @@
+"""Khói thử các trang Streamlit bằng AppTest: trang chạy không lỗi với thư mục dữ liệu trống hoặc có dữ liệu giả."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+st_testing = pytest.importorskip('streamlit.testing.v1')
+AppTest = st_testing.AppTest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from core import paths  # noqa: E402
+
+PAGES = ROOT / 'ui' / 'views'
+
+
+def _run(page):
+    at = AppTest.from_file(str(PAGES / page), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_pages_render_on_empty_project(dia_ban_tam):
+    at = _run('1_chay_buoc.py')
+    assert not at.title                              # không còn tiêu đề đầu trang
+    assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+    at = _run('3_ra_soat_ocr.py')
+    assert any('Chưa có phiên Bước 4' in w.value for w in at.warning)
+    at = _run('4_so_theo_doi.py')
+    assert any('Chưa có sổ theo dõi' in w.value for w in at.warning)
+    at = _run('5_ban_do.py')
+    assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
+    at = _run('6_huong_dan.py')
+    assert any('Quy trình một phiên' in m.value for m in at.markdown)
+
+
+def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
+    """app.py: có địa bàn thì thanh bên mặc định thu gọn; CSS (st.html chỉ có <style>, không chiếm chỗ) giữ dải biểu tượng trang."""
+    import streamlit as st
+    goi, goc = [], st.set_page_config
+    monkeypatch.setattr(st, 'set_page_config', lambda **kw: (goi.append(kw), goc(**kw)))
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert goi[-1]['initial_sidebar_state'] == 'collapsed'
+    css = [h.proto.body for h in at.get('html')]
+    assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
+
+
+def test_review_page_with_fake_batch(dia_ban_tam):
+    """Trang Rà soát OCR với đợt giả (cấu trúc dot/<mã>/ho_so/<Mã>/): dựng không lỗi, có khung ảnh; ▶ đổi dòng nhớ theo _id."""
+    import json
+    from datetime import date
+    from PIL import Image
+    from ocr import review
+    td = dia_ban_tam.thu_muc_dot('dot1')
+    b = td['DOT']
+    for ma in ('HS1', 'HS2'):
+        (b / 'ho_so' / ma).mkdir(parents=True)
+    for name in ('HS1-GCN_p1.png', 'HS1-GCN_p2.png', 'HS1-GT_p1.png', 'HS2-GCN_p1.png'):
+        Image.new('RGB', (60, 40), 'white').save(b / 'ho_so' / name.split('-')[0] / name)
+    (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
+    (b / 'ho_so' / 'HS1' / 'HS1.json').write_text(json.dumps({'documents': [
+        {'file': 'HS1-GCN.pdf', 'pages': [{'page': 1, 'rotation': 90, 'text': 'GCN trang 1', 'text_focus': 'Ngày 1'}, {'page': 2, 'text': 'x'}]},
+        {'file': 'HS1-GT.pdf', 'pages': [{'page': 1, 'rotation': 0, 'text': 'thẻ'}]}]}), encoding='utf-8')
+
+    def _row(_id, ma, **kw):
+        r = {c: '' for c, _ in review.DATA_COLUMNS}
+        r.update({'AY': 'Loại 4', '_id': _id, '_ma_ho_so': ma, '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': f'{ma}-GT.pdf',
+                  '_rel': 'Chủ trên GCN', '_so_trang': '2 / 1', '_phan_loai': 'Thiếu D', '_issues': ['Cột D trống'], '_fields_src': {}})
+        r.update(kw)
+        return r
+    review.write_review(b / 'ra_soat.xlsx', [_row('HS1#1', 'HS1', C='AB 1', H='A', I='012345678901', J=date(1970, 1, 1), AA=10.0),
+                                             _row('HS2#1', 'HS2', _file_gt='', H='B')], [], {'HS1': (1, 1), 'HS2': (1, 0)})
+    at = _run('3_ra_soat_ocr.py')
+    assert not at.warning or not any('Chưa có phiên' in w.value for w in at.warning)
+    assert any('2 / 2 dòng' in m.value and 'HS1#1' in m.value for m in at.markdown)   # thống kê + mã dòng trên một dòng
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'
+    assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').options[0].startswith('🟡 HS1 — 1 dòng · 0/1 đã kiểm')
+    next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(1).run()   # đổi hồ sơ → dòng đầu của hồ sơ đó
+    assert not at.exception, at.exception
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1'
+    # đang ở HS2#1, chọn tay HS1, sửa ghi chú (nhãn ô không đổi) rồi "Lưu và sang dòng kế" → phải sang HS2#1, không bật ngược về HS1#1
+    next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(0).run()
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'
+    next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').set_value('đã xem')
+    next(b for b in at.button if b.label == 'Lưu và sang dòng kế').click().run()
+    assert not at.exception, at.exception
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1'
+    assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').value == 'HS2'
+
+
+def _to_json(so, thua):
+    return {'to': so, 'nguon': f'DC{so}.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'level_ranh': 'Level 10', 'loi': '', 'to_ung_vien': [so],
+            'thong_ke': {'so_da_giac': len(thua), 'co_so_thua': len(thua), 'canh_cut': 0}, 'thua': thua}
+
+
+def _thua(so, x0, ma='ODT', chu='A'):
+    return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': ma, 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': chu,
+            'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': [(x0, 0), (x0 + 10, 0), (x0 + 10, 10), (x0, 10)],
+            'wgs84': [(106.1 + x0 / 1e4, 21.2), (106.1 + (x0 + 10) / 1e4, 21.2), (106.1 + (x0 + 10) / 1e4, 21.3)], 'tam': (106.1 + (x0 + 5) / 1e4, 21.23)}
+
+
+def test_map_page_flat_layout_offers_migration(dia_ban_tam):
+    """Dữ liệu bản đồ còn nằm phẳng (trước bộ bản đồ): trang chỉ hiện cảnh báo + nút chuyển; bấm là chuyển vào bộ mặc định."""
+    import json
+    dia_ban_tam.BAN_DO_DIR.mkdir(parents=True)
+    (dia_ban_tam.BAN_DO_DIR / '81.json').write_text(json.dumps(_to_json(81, [_thua(1, 0)])), encoding='utf-8')
+    at = _run('5_ban_do.py')
+    assert any('nằm phẳng' in w.value for w in at.warning)
+    at.button(key='btn_chuyen_bo').click().run()
+    assert not at.exception, at.exception
+    tm = dia_ban_tam.thu_muc_bo_ban_do(dia_ban_tam.BAN_DO_BO_MAC_DINH)
+    assert (tm['JSON'] / '81.json').exists() and not (dia_ban_tam.BAN_DO_DIR / '81.json').exists()
+    assert not any('nằm phẳng' in w.value for w in at.warning) and not any('Chưa có tờ nào' in w.value for w in at.warning)
+
+
+def test_map_page_with_two_sets(dia_ban_tam):
+    """Hai bộ: bộ chính sau_quy_hoach (tô màu, cập nhật), bộ phụ truoc_quy_hoach (viền); dòng số liệu đếm chỗ khác nhau; tờ chỉ ở một bộ."""
+    import json
+    for ma, thua in (('truoc_quy_hoach', [_thua(1, 0), _thua(2, 10), _thua(9, 40, chu='B')]),
+                     ('sau_quy_hoach', [_thua(1, 0), _thua(2, 10, ma='CLN'), _thua(None, 40)])):
+        tm = dia_ban_tam.thu_muc_bo_ban_do(ma)
+        tm['JSON'].mkdir(parents=True)
+        (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81, thua)), encoding='utf-8')
+    tm = dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')
+    (tm['JSON'] / '82.json').write_text(json.dumps(_to_json(82, [_thua(5, 0)])), encoding='utf-8')
+    assert dia_ban_tam.doc_bo_ban_do()['chinh'] == 'sau_quy_hoach'
+    at = _run('5_ban_do.py')
+    assert not any('Chưa có tờ nào' in w.value for w in at.warning)
+    cap = ' '.join(c.value for c in at.caption)
+    assert 'Sau quy hoạch: 3 thửa' in cap and 'Trước quy hoạch: 3 thửa' in cap and '2 chỗ khác nhau' in cap
+    to = next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ')
+    assert to.options == ['81 (Sau quy hoạch, Trước quy hoạch)', '82 (Trước quy hoạch)']   # format_func: luôn ghi tờ có ở bộ nào
+    to.select('82').run()
+    assert not at.exception, at.exception
+    assert any('chỉ có ở Trước quy hoạch' in c.value for c in at.caption)
+    # tạo bộ mới từ popover "Thêm bộ" (khóa radio 'bo_dgn' chỉ được gán trước khi vẽ → đi qua 'bo_dgn_moi')
+    at.text_input(key='bo_moi_ten').set_value('Thử Nghiệm Đợt 2').run()
+    at.button(key='btn_tao_bo').click().run()
+    assert not at.exception, at.exception
+    assert at.radio(key='bo_dgn').value == 'thu_nghiem_dot_2' and dia_ban_tam.thu_muc_bo_ban_do('thu_nghiem_dot_2')['JSON'].is_dir()
+    assert dia_ban_tam.doc_bo_ban_do()['chinh'] == 'sau_quy_hoach'
+    # xóa bộ vừa tạo (không phải bộ chính) → radio quay về bộ chính
+    at.button(key='btn_xoa_bo_thu_nghiem_dot_2').click().run()
+    assert not at.exception, at.exception
+    assert at.radio(key='bo_dgn').value == 'sau_quy_hoach' and 'thu_nghiem_dot_2' not in dia_ban_tam.doc_bo_ban_do()['bo']
+
+
+def test_map_card_prefills_owner_from_step1(dia_ban_tam):
+    """Thẻ thửa: Bước 1 đã có chủ → ô "Chủ sử dụng xác minh" điền sẵn tên, chỉ mở thẻ không tự lưu; không có chủ → ô trống, cảnh báo cần điền."""
+    import json
+    import pandas as pd
+    tm = dia_ban_tam.thu_muc_bo_ban_do('sau_quy_hoach')
+    tm['JSON'].mkdir(parents=True)
+    (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])), encoding='utf-8')
+    td = dia_ban_tam.thu_muc_dot('dot1')
+    td['PHAN_LOAI'].mkdir(parents=True)
+    cot = ['STT', 'Mã tờ-thửa', 'Địa chỉ thửa đất', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
+           'Địa chỉ thửa đất chi tiết', 'Diện tích', 'Mã loại đất', 'Tên loại đất']
+    with pd.ExcelWriter(td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE) as w:
+        pd.DataFrame([[''] * len(cot), cot, [1, '81_1', None, 'Anh A', 81, 1, 'A', '', 100.0, 'ODT', '']]).to_excel(
+            w, sheet_name='Đất ở - Có chủ', index=False, header=False)
+        pd.DataFrame([[''] * len(cot), cot, [1, '81_2', None, None, 81, 2, None, '', 80.0, 'LUC', '']]).to_excel(
+            w, sheet_name='NN - Chưa có chủ', index=False, header=False)
+    at = AppTest.from_file(str(PAGES / '5_ban_do.py'), default_timeout=60)
+    at.session_state['to_truoc'] = '81'                                 # trang bỏ thua_truoc khi tờ đổi
+    at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_1'}
+    at.run()
+    assert not at.exception, at.exception
+    chu = lambda: next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh')   # key gồm địa bàn/TDP/thửa/lần lưu
+    assert chu().value == 'Anh A' and chu().key.startswith('cn_t/p__81_1_')
+    assert any('Bước 1 đã có chủ' in c.value for c in at.caption)
+    assert not dia_ban_tam.BAN_DO_CAP_NHAT.exists()                      # mở thẻ không tự lưu
+    at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
+    at.run()
+    assert not at.exception, at.exception
+    assert chu().value == '' and any('chưa có chủ' in w.value for w in at.warning)
+    assert any('**Cần quy chủ** · còn 1/1 thửa' in m.value for m in at.markdown)
+    assert at.selectbox(key='qc_to').options == ['81 · 1 thửa']
+    nhan = at.selectbox(key='qc_thua').options
+    assert nhan[0] == 'Chọn thửa…' and nhan[1].startswith('2 · ') and 'NN - Chưa có chủ' in nhan[1]
+    at.selectbox(key='qc_thua').select('81_2').run()                    # chọn thửa ở tab "Cần quy chủ" → mở thửa đó trên bản đồ
+    assert at.session_state['thua_truoc']['ma_to_thua'] == '81_2' and at.session_state['tim_thua'] == {'to': '81', 'thua': '2'}
+
+
+def test_tracker_page_with_fake_tracker(dia_ban_tam):
+    import pandas as pd
+    T = paths.load_script('2_gcn_tracker.py')
+    src = pd.DataFrame([{'Mã tờ-thửa': '1_1', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1, 'Mã loại đất': 'ODT',
+                         'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 100.0, 'Tên chủ': 'A', 'Thông tin chủ': 'A',
+                         'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
+    df, conflicts, _, _ = T.merge(src, None)
+    dia_ban_tam.THEO_DOI_DIR.mkdir(parents=True)
+    T.write_tracker(df, conflicts, dia_ban_tam.THEO_DOI_PATH)
+    at = _run('4_so_theo_doi.py')
+    assert any('1 thửa' in c.value for c in at.caption)

@@ -1,0 +1,117 @@
+"""
+Ghép nhãn chữ vào đa giác thửa và rút ra thuộc tính: số thửa, loại đất, diện tích, tên chủ, địa chỉ.
+
+Mỗi tờ gắn nhãn một kiểu (text node 5 dòng, hoặc text rời ở nhiều level, hoặc cả hai kiểu cũ/mới chồng lên nhau),
+nên không dựa vào level mà gom mọi chữ nằm trong đa giác rồi phân loại theo nội dung (ban_do.nhan.phan_loai).
+Số thửa: nếu một đa giác có nhiều số nguyên (số tờ, số thửa cũ, số thửa mới…) thì loại số trùng số tờ, rồi ưu tiên
+level "chủ đạo" = level có số nguyên rơi vào nhiều đa giác nhất trên cả tờ; các số còn lại ghi vào `so_khac`.
+"""
+
+import re
+from collections import Counter, defaultdict
+
+from . import hinh_hoc, nhan
+
+_DIA_CHI = re.compile(r'^(thôn|tdp|tổ|khu|phố|xóm|xã|phường|thị trấn|tt\.|ấp|làng)\b', re.I)
+_KHONG_PHAI_CHU = re.compile(r'^(đường|đg\.|tl\.?|ql\.?|ao|hồ|mương|rãnh|kênh|sông|ngòi|suối|ngõ|tim đường|sửa ranh|tách thửa|gộp thửa)\b', re.I)
+LECH_DIEN_TICH_M2 = 1.0
+LECH_DIEN_TICH_TY_LE = 0.01
+
+
+def _tim_da_giac(p, da_giac, khung):
+    for i, pts in enumerate(da_giac):
+        k = khung[i]
+        if k[0] <= p[0] <= k[2] and k[1] <= p[1] <= k[3] and hinh_hoc.diem_trong_da_giac(p, pts):
+            return i
+    return None
+
+
+def ghep(da_giac, texts, ma_loai_dat, so_to=None):
+    """
+    da_giac: [[(x, y), ...]]; texts: [{'level', 'lines', 'x', 'y'}]; ma_loai_dat: tập mã hợp lệ; so_to: số tờ (để loại).
+    → (thua: [dict], thong_ke: dict). Mỗi thửa: so_thua, so_khac, ma_loai_dat, dien_tich, dien_tich_tinh, chu, dia_chi,
+      ghi_chu, vn2000, canh_bao (chuỗi, '' nếu ổn).
+    """
+    khung = [hinh_hoc.khung_bao(p) for p in da_giac]
+    gom = [defaultdict(list) for _ in da_giac]     # mỗi đa giác: loại → [(giá trị, level, là dòng đầu text node)]
+    nhan_ngoai = Counter()
+    for t in nhan.giai_ma_texts(texts):
+        i = _tim_da_giac((t['x'], t['y']), da_giac, khung)
+        dong = nhan.tach_dong(t['lines'])
+        if i is None:
+            if len(t['lines']) > 1 or any(nhan.phan_loai(d, ma_loai_dat)[0] == 'so' for d in dong):
+                nhan_ngoai[t['level']] += 1
+            continue
+        # Nhãn nhiều dòng: gCadas [thửa, diện tích, loại đất, chủ, địa chỉ] hoặc kiểu cũ [tờ, thửa, loại đất, chủ, địa chỉ]
+        # hoặc phân số "thửa/diện tích". Dòng đầu trùng số tờ (và còn dòng sau) là số tờ → bỏ; dòng đầu còn lại là số thửa
+        # (kể cả khi trùng số tờ); số nguyên ngay sau số thửa là diện tích làm tròn.
+        la_node = len(t['lines']) > 1 or len(dong) > 1
+        phan_loai = [nhan.phan_loai(d, ma_loai_dat) for d in dong]
+        if la_node and len(phan_loai) > 1 and phan_loai[0] == ('so', so_to) and phan_loai[1][0] == 'so':
+            phan_loai = phan_loai[1:]
+        truoc = None
+        for j, (loai, gia_tri) in enumerate(phan_loai):
+            if loai == 'so' and j == 1 and truoc == 'so':
+                loai, gia_tri = 'dien_tich', float(gia_tri)
+            if loai:
+                gom[i][loai].append((gia_tri, t['level'], la_node and j == 0))
+            truoc = loai
+    dem_level = Counter()
+    for g in gom:
+        for lv in {lv for v, lv, _ in g['so'] if v != so_to}:
+            dem_level[lv] += 1
+    level_chu_dao = dem_level.most_common(1)[0][0] if dem_level else None
+
+    thua = []
+    for pts, g in zip(da_giac, gom):
+        dt_tinh = abs(hinh_hoc.dien_tich(pts))
+        canh_bao = []
+        so = g['so']
+        uu_tien = [v for v, lv, dau in so if dau]
+        if not uu_tien:
+            khac_to = [v for v, lv, dau in so if v != so_to]
+            uu_tien = [v for v, lv, dau in so if lv == level_chu_dao and v in khac_to] or khac_to
+        so_thua = uu_tien[0] if uu_tien else None
+        so_khac = sorted({v for v, lv, dau in so if v != so_thua and v != so_to})
+        if so_thua is None:
+            canh_bao.append('không có số thửa')
+        elif len(set(uu_tien)) > 1:
+            canh_bao.append(f'nhiều số thửa trong một thửa: {sorted(set(uu_tien))}')
+        dts = [v for v, lv, dau in g['dien_tich']]
+        dien_tich = min(dts, key=lambda v: abs(v - dt_tinh)) if dts else None
+        if dien_tich is not None:
+            lech = abs(dien_tich - dt_tinh)
+            if lech > LECH_DIEN_TICH_M2 and lech > LECH_DIEN_TICH_TY_LE * max(dien_tich, dt_tinh):
+                canh_bao.append(f'diện tích nhãn {dien_tich} khác diện tích tính {dt_tinh:.1f}')
+        lds = []
+        for v, lv, dau in g['loai_dat']:
+            if v not in lds:
+                lds.append(v)
+        if len(lds) > 1:
+            canh_bao.append(f'nhiều loại đất: {lds}')
+        chu, dia_chi, ghi_chu = '', '', []
+        for v, lv, dau in g['ten']:
+            if _DIA_CHI.match(v):
+                dia_chi = dia_chi or v
+            elif not chu and not re.search(r'\d', v) and not _KHONG_PHAI_CHU.match(v) and ' ' in v.strip():
+                chu = v
+            else:
+                ghi_chu.append(v)
+        thua.append({
+            'so_thua': so_thua, 'so_khac': so_khac, 'ma_loai_dat': lds[0] if lds else '', 'dien_tich': dien_tich,
+            'dien_tich_tinh': round(dt_tinh, 1), 'chu': chu, 'dia_chi': dia_chi, 'ghi_chu': '; '.join(ghi_chu),
+            'vn2000': [(round(x, 3), round(y, 3)) for x, y in pts], 'canh_bao': '; '.join(canh_bao),
+        })
+    dem_so = Counter(t['so_thua'] for t in thua if t['so_thua'] is not None)
+    trung = sorted(s for s, n in dem_so.items() if n > 1)
+    for t in thua:
+        if t['so_thua'] in trung:
+            t['canh_bao'] = '; '.join(filter(None, [t['canh_bao'], f'trùng số thửa {t["so_thua"]}']))
+    thong_ke = {
+        'so_da_giac': len(da_giac),
+        'co_so_thua': sum(1 for t in thua if t['so_thua'] is not None),
+        'trung_so_thua': trung,
+        'nhan_ngoai_da_giac': dict(nhan_ngoai),
+        'level_so_thua': level_chu_dao,
+    }
+    return thua, thong_ke

@@ -1,0 +1,20 @@
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+fileWatcherType = "none"          # không dùng watcher Streamlit (mất hàng đợi khi F5, không theo dõi scripts/); nạp lại code do ui/core/nap_lai.py
+maxUploadSize = 50
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"          # ẩn Deploy / menu lập trình viên trên giao diện cho người vận hành
+
+[theme]
+base = "light"
+primaryColor = "#1d4ed8"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f6fb"
+textColor = "#1f2937"
+font = "sans serif"

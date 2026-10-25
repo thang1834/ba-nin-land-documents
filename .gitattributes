@@ -1,0 +1,3 @@
+# Kho lưu LF (file trên máy đang lẫn CRLF/LF); khi checkout theo core.autocrlf của máy. .bat luôn CRLF cho cmd.exe
+* text=auto
+*.bat text eol=crlf

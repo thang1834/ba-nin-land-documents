@@ -1,0 +1,400 @@
+"""Trang Bản đồ: hình học, nhãn TCVN3, ghép nhãn–đa giác, tọa độ, KML, ghép Bước 1 + cập nhật từ bản đồ/đối chiếu — dữ liệu giả, không cần MicroStation."""
+
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from ban_do import ghep, hinh_hoc, kml, nhan, toa_do  # noqa: E402
+
+MA = {'ODT', 'ONT', 'CLN', 'LUC', 'DGT', 'NTS'}
+
+
+# ---------------------------------------------------------------- hình học
+def test_dung_da_giac_luoi_va_canh_cut():
+    doan = [[(0, 0), (1, 0), (2, 0)], [(0, 1), (1, 1), (2, 1)], [(0, 2), (1, 2), (2, 2)],
+            [(0, 0), (0, 1), (0, 2)], [(1, 0), (1, 1), (1, 2)], [(2, 0), (2, 1), (2, 2)],
+            [(1, 1), (1.5, 1.5)]]                                    # cạnh cụt
+    dg, tk = hinh_hoc.dung_da_giac(doan)
+    assert len(dg) == 4 and tk['canh_cut'] == 1
+    assert all(abs(hinh_hoc.dien_tich(p) - 1.0) < 1e-9 for p in dg)
+
+
+def test_dung_da_giac_noi_chu_t():
+    """Đường giữa kết thúc trên đoạn khác mà không có đỉnh (giao chữ T chưa nối) vẫn tách được 2 ô."""
+    doan = [[(0, 0), (2, 0)], [(0, 2), (2, 2)], [(0, 0), (0, 2)], [(2, 0), (2, 2)], [(1, 0.01), (1, 1.99)]]
+    dg, tk = hinh_hoc.dung_da_giac(doan)
+    assert len(dg) == 2 and tk['canh_cut'] == 0
+
+
+def test_diem_trong_tam_khung():
+    sq = [(0, 0), (4, 0), (4, 2), (0, 2)]
+    assert hinh_hoc.diem_trong_da_giac((1, 1), sq) and not hinh_hoc.diem_trong_da_giac((5, 1), sq)
+    assert hinh_hoc.tam(sq) == (2.0, 1.0)
+    assert hinh_hoc.khung_bao(sq) == (0, 0, 4, 2)
+
+
+# ---------------------------------------------------------------- nhãn
+def test_tcvn3():
+    assert nhan.tcvn3_sang_unicode('NguyÔn V¨n Dòng') == 'Nguyễn Văn Dũng'
+    assert nhan.tcvn3_sang_unicode('Th«n T¨ng Quang') == 'Thôn Tăng Quang'
+    assert nhan.tcvn3_sang_unicode('Vũ Văn Lưu') == 'Vũ Văn Lưu'          # đã Unicode
+    assert nhan.tcvn3_sang_unicode('UBND xã') == 'UBND xã'                # mập mờ, không ép
+    assert nhan.tcvn3_sang_unicode('Phè III', 'tcvn3') == 'Phố III'       # mập mờ, theo mặc định nhóm
+
+
+def test_giai_ma_theo_nhom():
+    texts = [{'level': 'L2', 'lines': ['Hoµng Kh¾c Kh\xad¬ng']}, {'level': 'L2', 'lines': ['Phè III']},
+             {'level': 'L1', 'lines': ['81', 'Tạ Thị Thanh', 'UBND xã']}]
+    out = nhan.giai_ma_texts(texts)
+    assert out[0]['lines'] == ['Hoàng Khắc Khương']
+    assert out[1]['lines'] == ['Phố III']                 # cùng level với mẫu TCVN3
+    assert out[2]['lines'] == ['81', 'Tạ Thị Thanh', 'UBND xã']   # node Unicode
+
+
+def test_phan_loai_va_ma():
+    assert nhan.phan_loai('81', MA) == ('so', 81)
+    assert nhan.phan_loai('263.9', MA) == ('dien_tich', 263.9)
+    assert nhan.phan_loai('ODT+CLN', MA) == ('loai_dat', 'ODT+CLN')
+    assert nhan.phan_loai('Nguyễn Văn A', MA) == ('ten', 'Nguyễn Văn A')
+    assert nhan.phan_loai('/', MA) == (None, None)
+    assert nhan.tach_dong(['41/268.0', 'ODT']) == ['41', '268.0', 'ODT']
+    ma = nhan.ma_loai_dat_tu_json({'landClassificationCodes': {'A': {'items': {'1': {'code': 'ODT', 'subitems': {'x': {'code': 'ONT'}}}}},
+                                                               'B': {'code': 'CNV'}}})
+    assert ma == {'ODT', 'ONT'}
+
+
+# ---------------------------------------------------------------- ghép
+def _hai_o():
+    return [[(0, 0), (10, 0), (10, 10), (0, 10)], [(10, 0), (20, 0), (20, 10), (10, 10)]]
+
+
+def test_ghep_text_node_gcadas_va_kieu_cu():
+    texts = [{'level': 'L1', 'lines': ['12', '100', 'ODT', 'NguyÔn V¨n A', 'TDP Trung'], 'x': 5, 'y': 5},   # [thửa, dt, lđ, chủ, đc]
+             {'level': 'L1', 'lines': ['81', '13', 'CLN', 'Trần Thị B', 'Thôn Đông'], 'x': 15, 'y': 5}]     # [tờ, thửa, lđ, chủ, đc]
+    thua, tk = ghep.ghep(_hai_o(), texts, MA, so_to=81)
+    a, b = thua
+    assert (a['so_thua'], a['dien_tich'], a['ma_loai_dat'], a['chu'], a['dia_chi']) == (12, 100.0, 'ODT', 'Nguyễn Văn A', 'TDP Trung')
+    assert (b['so_thua'], b['ma_loai_dat'], b['chu'], b['dia_chi']) == (13, 'CLN', 'Trần Thị B', 'Thôn Đông')
+    assert b['dien_tich'] is None and b['dien_tich_tinh'] == 100.0
+    assert tk['co_so_thua'] == 2 and not tk['trung_so_thua']
+
+
+def test_ghep_text_roi_nhieu_level_va_canh_bao():
+    texts = [{'level': 'So', 'lines': ['7'], 'x': 2, 'y': 2}, {'level': 'Dt', 'lines': ['99.5'], 'x': 2, 'y': 3},
+             {'level': 'Ld', 'lines': ['LUC'], 'x': 2, 'y': 4}, {'level': 'Cu', 'lines': ['81'], 'x': 3, 'y': 3},   # số tờ: bỏ
+             {'level': 'Cu', 'lines': ['120'], 'x': 4, 'y': 4},                                                  # số cũ
+             {'level': 'So', 'lines': ['7/50.0'], 'x': 15, 'y': 5},                                              # trùng số 7
+             {'level': 'So', 'lines': ['999'], 'x': 50, 'y': 50}]                                                # ngoài đa giác
+    thua, tk = ghep.ghep(_hai_o(), texts, MA, so_to=81)
+    a, b = thua
+    assert a['so_thua'] == 7 and a['so_khac'] == [120] and a['dien_tich'] == 99.5 and a['ma_loai_dat'] == 'LUC'
+    assert b['so_thua'] == 7 and b['dien_tich'] == 50.0 and 'diện tích nhãn 50.0' in b['canh_bao']
+    assert tk['trung_so_thua'] == [7] and 'trùng số thửa 7' in a['canh_bao']
+    assert tk['nhan_ngoai_da_giac'] == {'So': 1} and tk['level_so_thua'] == 'So'
+
+
+def test_ghep_khong_nhan():
+    thua, tk = ghep.ghep(_hai_o(), [], MA, so_to=1)
+    assert all(t['so_thua'] is None and 'không có số thửa' in t['canh_bao'] for t in thua) and tk['co_so_thua'] == 0
+
+
+# ---------------------------------------------------------------- tọa độ, KML, xuất
+def test_vn2000_bac_giang():
+    lon, lat = toa_do.vn2000_sang_wgs84([406503.33], [2351878.07], 107.0)
+    assert abs(lon[0] - 106.101) < 0.002 and abs(lat[0] - 21.259) < 0.002
+    assert toa_do.kiem_tra_khung(lon[0], lat[0], (105.8, 21.1, 107.2, 21.65))
+    assert not toa_do.kiem_tra_khung(lon[0], lat[0], (106.5, 21.1, 107.2, 21.65))
+
+
+def test_xu_ly_tu_raw_va_kml():
+    import xuat_ban_do as X
+    raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': p} for p in
+                    [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]]
+           + [{'level': 'Level 63', 'kind': 'line', 'pts': [(-5, -5), (-5, 50)]}],
+            'texts': [{'level': 'L1', 'lines': ['5', '100', 'ODT', 'Lê Văn C', 'TDP 1'], 'x': 5, 'y': 5}]}
+    # dịch về VN-2000 Bắc Giang để qua kiểm tra khung
+    for d in raw['doan']:
+        d['pts'] = [(x + 406503, y + 2351807) for x, y in d['pts']]
+    raw['texts'][0]['x'] += 406503
+    raw['texts'][0]['y'] += 2351807
+    assert X.la_luoi([(406500, 2351000), (406500, 2352000)]) and not X.la_luoi([(406503, 2351807), (406513, 2351807)])
+    kq = X.xu_ly(raw, 81, MA)
+    assert kq['level_ranh'] == 'Level 10' and len(kq['thua']) == 1 and not kq['loi']
+    t = kq['thua'][0]
+    assert t['so_thua'] == 5 and len(t['wgs84']) == 4 and 21.2 < t['tam'][1] < 21.3
+    assert X.so_to_tu_ten('dc85-4.dgn') == [85, 4] and X.so_to_tu_ten('DC81.dgn') == [81]
+    root = ET.fromstring(kml.tao_kml(kq))
+    ns = {'k': 'http://www.opengis.net/kml/2.2'}
+    pm = root.findall('.//k:Placemark', ns)
+    assert len(pm) == 1 and pm[0].find('k:name', ns).text == '5' and 'Lê Văn C' in pm[0].find('k:description', ns).text
+
+
+# ---------------------------------------------------------------- ui/core/ban_do
+def _to_json():
+    return {'to': 81, 'thua': [
+        {'so_thua': 1, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': 100.0, 'dien_tich_tinh': 100.2, 'chu': 'A', 'dia_chi': '',
+         'ghi_chu': '', 'canh_bao': '', 'vn2000': [], 'wgs84': [(106.1, 21.2), (106.2, 21.2), (106.2, 21.3)], 'tam': (106.15, 21.23)},
+        {'so_thua': 2, 'so_khac': [], 'ma_loai_dat': 'CLN', 'dien_tich': 50.0, 'dien_tich_tinh': 50.0, 'chu': '', 'dia_chi': '',
+         'ghi_chu': '', 'canh_bao': '', 'vn2000': [], 'wgs84': [(106.3, 21.2), (106.4, 21.2), (106.4, 21.3)], 'tam': (106.35, 21.23)},
+        {'so_thua': 3, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': None, 'dien_tich_tinh': 70.0, 'chu': 'C', 'dia_chi': '',
+         'ghi_chu': '', 'canh_bao': '', 'vn2000': [], 'wgs84': [(106.5, 21.2), (106.6, 21.2), (106.6, 21.3)], 'tam': (106.55, 21.23)},
+    ]}
+
+
+def _gd1():
+    return {'81_1': {'Mã tờ-thửa': '81_1', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '1', 'Sheet nguồn': 'Đất ở - Có chủ', 'Tên chủ': 'Anh A',
+                     'Thông tin chủ': 'A', 'Mã loại đất': 'ODT', 'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': '100',
+                     'Địa chỉ thửa đất chi tiết': 'TDP 1', 'Lý do rà soát': ''},
+            '81_2': {'Mã tờ-thửa': '81_2', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '2', 'Sheet nguồn': 'NN - Chưa có chủ', 'Tên chủ': '',
+                     'Thông tin chủ': '', 'Mã loại đất': 'LUC', 'Tên loại đất': '', 'Diện tích': '80', 'Địa chỉ thửa đất chi tiết': '',
+                     'Lý do rà soát': ''},
+            '81_9': {'Mã tờ-thửa': '81_9', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '9', 'Sheet nguồn': 'Đất UBND', 'Tên chủ': 'UBND',
+                     'Thông tin chủ': '', 'Mã loại đất': 'DGT', 'Tên loại đất': '', 'Diện tích': '10', 'Địa chỉ thửa đất chi tiết': '',
+                     'Lý do rà soát': ''},
+            '82_1': {'Mã tờ-thửa': '82_1', 'Số tờ bản đồ': '82', 'Số thứ tự thửa đất': '1', 'Sheet nguồn': 'Đất ở - Có chủ', 'Tên chủ': 'B',
+                     'Thông tin chủ': '', 'Mã loại đất': 'ODT', 'Tên loại đất': '', 'Diện tích': '1', 'Địa chỉ thửa đất chi tiết': '',
+                     'Lý do rà soát': ''}}
+
+
+def _cap_nhat():
+    return {'81_1': {'Mã tờ-thửa': '81_1', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '1', 'Chủ sử dụng xác minh': 'Nguyễn Văn A',
+                     'Xác minh chủ': 'Đã xác minh', 'Tình trạng cấp GCN': 'Đã cấp', 'Số điện thoại': '', 'Ghi chú': '', 'Cập nhật lúc': 'x'}}
+
+
+def test_ghep_trang_thai_geojson_khung():
+    from core import ban_do as BD
+    thua = BD.ghep(_to_json(), _gd1(), _cap_nhat())
+    assert [t['trang_thai'] for t in thua] == ['Đã xác minh', 'Chưa có chủ', 'Không có trong Bước 1']
+    assert thua[0]['chu_gd1'] == 'Anh A' and thua[0]['chu_xac_minh'] == 'Nguyễn Văn A' and thua[0]['ma_to_thua'] == '81_1'
+    assert thua[0]['da_cap_nhat'] and not thua[1]['da_cap_nhat']
+    assert BD.ghep(_to_json(), _gd1())[0]['trang_thai'] == 'Có chủ'                 # không có cập nhật → theo sheet Bước 1
+    assert BD.trang_thai({'Sheet nguồn': 'Đất UBND'}) == 'Đất UBND' and BD.trang_thai({'Sheet nguồn': 'Đất khác'}) == 'Khác'
+    assert BD.trang_thai({'Sheet nguồn': 'Đất ở - Có chủ', 'Lý do rà soát': 'mã ghép'}) == 'Cần rà soát'
+    assert BD.trang_thai(None, {'Xác minh chủ': 'Đã xác minh'}) == 'Đã xác minh'   # cập nhật thửa ngoài Bước 1 vẫn tính
+    assert BD.dem_trang_thai(thua)['Không có trong Bước 1'] == 1
+    fc = BD.geojson(thua)
+    assert len(fc['features']) == 3 and fc['features'][0]['properties']['mau'] == BD.TRANG_THAI['Đã xác minh']
+    assert fc['features'][0]['properties']['chu'] == 'Nguyễn Văn A' and fc['features'][2]['properties']['chu'] == 'C'
+    assert fc['features'][0]['geometry']['coordinates'][0][-1] == [106.1, 21.2]      # vòng khép kín
+    assert BD.khung_bao_wgs84(thua) == [[21.2, 106.1], [21.3, 106.6]]
+
+
+def test_doi_chieu():
+    from core import ban_do as BD
+    thua = BD.ghep(_to_json(), _gd1(), _cap_nhat())
+    kq = BD.doi_chieu(thua, _gd1(), 81)
+    assert [r['Số thửa'] for r in kq['khong_co_trong_gd1']] == [3]
+    assert [r['Mã tờ-thửa'] for r in kq['khong_co_tren_ban_do']] == ['81_9']           # 82_1 là tờ khác
+    assert len(kq['lech']) == 1 and kq['lech'][0]['Số thửa'] == 2 and 'LUC' in kq['lech'][0]['Lý do'] and 'diện tích' in kq['lech'][0]['Lý do']
+
+
+def test_nap_gd1_tu_xlsx(tmp_path):
+    """Đọc PHAN_LOAI_DAT.xlsx giả: header hai dòng, nhiều sheet, Cần rà soát gắn lý do, khóa lặp giữ dòng đầu."""
+    import pandas as pd
+    from core import ban_do as BD
+    cot = ['STT', 'Mã tờ-thửa', 'Địa chỉ thửa đất', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
+           'Địa chỉ thửa đất chi tiết', 'Diện tích', 'Mã loại đất', 'Tên loại đất']
+
+    def sheet(rows):
+        return pd.DataFrame([[''] * len(cot), cot] + rows)       # dòng 1: header nhóm (bỏ), dòng 2: tên cột
+    p = tmp_path / 'PHAN_LOAI_DAT.xlsx'
+    with pd.ExcelWriter(p) as w:
+        sheet([[1, '81_1', None, 'Anh A', 81, 1, 'A', 'TDP 1', 100.0, 'ODT', 'Đất ở tại đô thị']]).to_excel(w, sheet_name='Đất ở - Có chủ', index=False, header=False)
+        sheet([[1, '81_2', None, None, 81, 2, None, '', 80.0, 'LUC', '']]).to_excel(w, sheet_name='NN - Chưa có chủ', index=False, header=False)
+        sheet([[1, '81_1', None, 'Trùng', 81, 1, '', '', 1.0, 'ODT', '']]).to_excel(w, sheet_name='Đất khác', index=False, header=False)
+        pd.DataFrame([[''] * 3, ['STT', 'Mã tờ-thửa', 'Lý do'], [1, '81_2', 'mã ghép']]).to_excel(w, sheet_name='Cần rà soát', index=False, header=False)
+    g = BD.nap_gd1(p)
+    assert set(g) == {'81_1', '81_2'} and g['81_1']['Tên chủ'] == 'Anh A' and g['81_1']['Diện tích'] == '100'
+    assert g['81_1']['Sheet nguồn'] == 'Đất ở - Có chủ' and g['81_2']['Lý do rà soát'] == 'mã ghép'
+    assert BD.trang_thai(g['81_2']) == 'Cần rà soát'
+
+
+def test_danh_sach_quy_chu():
+    """Chỉ sheet "Chưa có chủ" và "Đất khác" không tên; đã có "Chủ sử dụng xác minh" trên bản đồ → Đã quy chủ."""
+    from core import ban_do as BD
+    gd1 = dict(_gd1())
+    gd1['81_3'] = {**gd1['81_2'], 'Mã tờ-thửa': '81_3', 'Số thứ tự thửa đất': '3', 'Sheet nguồn': 'Đất khác'}
+    gd1['81_4'] = {**gd1['81_3'], 'Mã tờ-thửa': '81_4', 'Số thứ tự thửa đất': '4', 'Thông tin chủ': 'Có tên'}
+    cn = {**_cap_nhat(), '81_3': {'Mã tờ-thửa': '81_3', 'Chủ sử dụng xác minh': 'Bà B', 'Xác minh chủ': 'Đã xác minh', 'Cập nhật lúc': 'y'}}
+    ds = BD.danh_sach_quy_chu(gd1, cn)
+    assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Chủ xác minh']) for r in ds] == [('81_2', False, ''), ('81_3', True, 'Bà B')]
+    assert ds[0]['Sheet'] == 'NN - Chưa có chủ' and ds[0]['Tờ'] == '81' and ds[0]['Thửa'] == '2'
+
+
+def test_luu_va_nap_cap_nhat(tmp_path):
+    from core import ban_do as BD
+    p = tmp_path / 'CAP_NHAT_THUA.xlsx'
+    assert BD.nap_cap_nhat(p) == {}
+    rec = BD.luu_cap_nhat(p, '81_1', 81, 1, {'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Xác minh chủ': 'Đã xác minh',
+                                           'Tình trạng cấp GCN': 'Đã cấp', 'Số điện thoại': '0912', 'Ghi chú': ''}, backup_dir=tmp_path / 'sl')
+    assert rec['Cập nhật lúc'] and not (tmp_path / 'sl').exists()               # lần đầu chưa có file → không sao lưu
+    BD.luu_cap_nhat(p, '81_5', 81, 5, {'Ghi chú': 'đi vắng'}, backup_dir=tmp_path / 'sl')
+    assert len(list((tmp_path / 'sl').glob('*.xlsx'))) == 1
+    d = BD.nap_cap_nhat(p)
+    assert list(d) == ['81_1', '81_5'] and d['81_1']['Số điện thoại'] == '0912' and d['81_5']['Ghi chú'] == 'đi vắng'
+    assert d['81_5']['Xác minh chủ'] == '' and d['81_1']['Số tờ bản đồ'] == '81'
+    BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Chưa xác minh'}, backup_dir=tmp_path / 'sl')    # ghi đè thửa
+    assert BD.nap_cap_nhat(p)['81_1']['Chủ sử dụng xác minh'] == '' and len(BD.nap_cap_nhat(p)) == 2
+    BD.luu_cap_nhat(p, '81_7', 81, 7, {'Ghi chú': '=> hẹn lại', 'Chủ sử dụng xác minh': ' Bà B '}, backup_dir=tmp_path / 'sl')
+    d = BD.nap_cap_nhat(p)
+    assert d['81_7']['Ghi chú'] == '=> hẹn lại' and d['81_7']['Chủ sử dụng xác minh'] == 'Bà B'   # không thành công thức; đã strip
+    with pytest.raises(ValueError):                                         # thửa chưa vẽ (không số) → không có khóa để lưu
+        BD.luu_cap_nhat(p, '81_9', 81, None, {'Ghi chú': 'x'}, backup_dir=tmp_path / 'sl')
+    assert not BD.ngoai_pham_vi({'TDP': 'BÍCH ĐỘNG'}, 'Bích Động') and BD.ngoai_pham_vi({'TDP': 'Dục Quang'}, 'Bích Động')
+    with pytest.raises(ValueError):
+        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Sai'}, backup_dir=tmp_path / 'sl')
+    with pytest.raises(ValueError):
+        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': ''}, backup_dir=tmp_path / 'sl')
+    assert BD.kiem_cap_nhat({'Tên chủ': 'x'})
+
+
+def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
+    """Liệt kê file .dgn theo trường nguồn trong JSON tờ (file tổng nhiều tờ, tên không có số vẫn Đã đọc), cần đọc lại, lỗi, xóa, tiến độ log."""
+    import json
+    import os
+    import time
+    from datetime import datetime, timedelta
+    from core import ban_do as BD
+    inp, out = tmp_path / 'dau_vao', tmp_path / 'ban_do'
+    inp.mkdir()
+    (out / 'raw').mkdir(parents=True)
+    for ten in ('DC81.dgn', 'Tong.dgn', 'DC90.dgn', 'DC95.dgn', 'moi.dgn'):
+        (inp / ten).write_bytes(b'x')
+    doc_luc = (datetime.now() - timedelta(hours=1)).isoformat(timespec='seconds')   # lần đọc 1 giờ trước, tính theo lúc chạy test
+    def to(so, nguon, luc=doc_luc, loi=''):
+        (out / f'{so}.json').write_text(json.dumps({'to': so, 'nguon': nguon, 'xuat_luc': luc, 'loi': loi, 'thong_ke': {'so_da_giac': 3}, 'thua': []}), encoding='utf-8')
+    to(81, 'DC81.dgn'); to(12, 'Tong.dgn'); to(13, 'Tong.dgn'); to(90, 'DC90.dgn', loi='sai kinh tuyến'); to(95, 'DC95.dgn'); to(7, 'da_xoa.dgn')
+    (out / 'raw' / '81.raw.json').write_text('{}'); (out / 'raw' / '12.raw.json').write_text('{}')
+    cu = time.time() - 3600 * 24
+    for ten in ('DC81.dgn', 'Tong.dgn', 'DC90.dgn'):
+        os.utime(inp / ten, (cu, cu))                       # file cũ hơn lần đọc → Đã đọc; DC95.dgn mới hơn → Cần đọc lại
+    ds, khong_ro = BD.danh_sach_dgn(inp, out)
+    tt = {f['ten']: f['trang_thai'] for f in ds}
+    assert tt == {'DC81.dgn': 'Đã đọc', 'Tong.dgn': 'Đã đọc', 'DC90.dgn': 'Lỗi', 'DC95.dgn': 'Cần đọc lại', 'moi.dgn': 'Chưa đọc'}
+    tong = next(f for f in ds if f['ten'] == 'Tong.dgn')
+    assert tong['to'] == ['12', '13'] and tong['so_thua'] == 6 and tong['doc_luc'] == doc_luc
+    assert [t['to'] for t in khong_ro] == ['7'] and khong_ro[0]['nguon'] == 'da_xoa.dgn'
+    assert BD.xoa_dgn('Tong.dgn', inp, out) == ['12', '13']
+    assert not (inp / 'Tong.dgn').exists() and not (out / '12.json').exists() and not (out / 'raw' / '12.raw.json').exists()
+    assert BD.xoa_to('7', out) == 1 and not (out / '7.json').exists()
+    assert BD.xoa_dgn('khong_co.dgn', inp, out) == []
+    log = ('GIAI ĐOẠN 1/2: đọc 3 file DGN qua MicroStation\n[1/3] [DC81.dgn] tờ 81 (ứng viên [81])\n  đọc...\n[2/3] [DC82.dgn] tờ 82 (ứng viên [82])\n'
+           'GIAI ĐOẠN 2/2: dựng thửa 2 tờ, 4 tiến trình song song…\n  [1/2] tờ 81 (DC81.dgn): level "Level 10", 5 thửa\n  [2/2] ✗ tờ 82 (DC82.dgn): hỏng\n')
+    assert BD.tien_do_doc(log.split('GIAI ĐOẠN 2')[0]) == {'giai_doan': 1, 'xong': 1, 'tong': 3, 'dong': '[2/3] [DC82.dgn] tờ 82 (ứng viên [82])', 'to_xong': []}
+    td = BD.tien_do_doc(log)
+    assert td['giai_doan'] == 2 and td['xong'] == 2 and td['tong'] == 2 and td['to_xong'] == ['81']
+    assert BD.tien_do_doc(log + 'XONG: 1/2 tờ ghi vào x, 1 lỗi\n')['dong'].startswith('XONG')
+    ss = 'GIAI ĐOẠN 1/2: đọc 4 file DGN qua MicroStation (3 phiên ngầm)\n  3 phiên MicroStation ngầm\n[1/4] [a.dgn] tờ 1 (ứng viên [1]) — phiên 2, 7 giây\n  DXF 0.3 MB sau 4 giây\n'
+    assert BD.tien_do_doc(ss)['xong'] == 1 and BD.tien_do_doc(ss)['tong'] == 4        # song song: dòng in khi file xong
+    assert BD.tien_do_doc('')['giai_doan'] == 0
+
+
+# ---------------------------------------------------------------- bộ bản đồ (trước / sau quy hoạch)
+def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
+    from core import ban_do as BD
+    assert BD.cac_bo() == {'chinh': None, 'bo': {}}
+    with pytest.raises(ValueError):
+        BD.tao_bo('   ')
+    with pytest.raises(ValueError):
+        BD.tao_bo('???')
+    assert BD.ma_bo_tu_ten('Sau Quy Hoạch') == 'sau_quy_hoach' and BD.ma_bo_tu_ten('Đất ở  2026') == 'dat_o_2026'
+    assert BD.ma_bo_tu_ten('Sau quy hoạch', {'sau_quy_hoach', 'sau_quy_hoach_2'}) == 'sau_quy_hoach_3'
+    ma, cfg = BD.tao_bo('Trước quy hoạch')
+    assert ma == 'truoc_quy_hoach' and cfg['chinh'] == 'truoc_quy_hoach' and cfg['bo']['truoc_quy_hoach']['ten'] == 'Trước quy hoạch'
+    tm = dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')
+    assert tm['DGN'].is_dir() and tm['JSON'].is_dir()
+    ma, cfg = BD.tao_bo('Sau Quy Hoạch', '#123456')
+    assert ma == 'sau_quy_hoach' and cfg['chinh'] == 'sau_quy_hoach' and cfg['bo']['sau_quy_hoach'] == {'ten': 'Sau Quy Hoạch', 'mau': '#123456'}
+    with pytest.raises(ValueError):
+        BD.tao_bo('sau quy hoạch')                      # trùng tên (không phân biệt hoa thường)
+    ma3, cfg = BD.tao_bo('Sau quy hoạch!')              # khác tên, cùng slug → thêm hậu tố
+    assert ma3 == 'sau_quy_hoach_2' and cfg['chinh'] == 'sau_quy_hoach'
+    BD.xoa_bo('sau_quy_hoach_2')
+    assert BD.dat_bo_chinh('sau_quy_hoach')['chinh'] == 'sau_quy_hoach' and BD.bo_chinh() == 'sau_quy_hoach'
+    assert BD.doi_bo('sau_quy_hoach', ten='Sau quy hoạch')['bo']['sau_quy_hoach']['ten'] == 'Sau quy hoạch'
+    with pytest.raises(ValueError):
+        BD.xoa_bo('sau_quy_hoach')                       # đang là bộ chính, còn bộ khác
+    (tm['JSON'] / '81.json').write_text('{"to": 81}')
+    assert BD.nap_to(81, 'truoc_quy_hoach') == {'to': 81}
+    assert BD.xoa_to(81, ma_bo='truoc_quy_hoach') == 1
+    cfg = BD.xoa_bo('truoc_quy_hoach')
+    assert list(cfg['bo']) == ['sau_quy_hoach'] and not tm['JSON'].exists()
+    cfg = BD.xoa_bo('sau_quy_hoach')                      # bộ cuối cùng xóa được
+    assert cfg == {'chinh': None, 'bo': {}}
+
+
+def _o(x0, y0, w=10, h=10):
+    return [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
+
+
+def _thua(so, pts, ma='ODT', chu='A', dt=None):
+    return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': ma, 'dien_tich': dt, 'dien_tich_tinh': round(abs(hinh_hoc.dien_tich(pts)), 1),
+            'chu': chu, 'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': pts, 'wgs84': [(106.1, 21.2)] * 4, 'tam': (106.1, 21.2)}
+
+
+def test_ghep_hai_bo_va_so_sanh():
+    from core import ban_do as BD
+    chinh = [_thua(1, _o(0, 0)),                       # giống hệt
+             _thua(2, _o(10, 0), ma='CLN'),            # cùng số, đổi loại đất
+             _thua(3, _o(20, 0, 10, 20)),              # cùng số, gộp 3+4 cũ → diện tích khác
+             _thua(None, _o(40, 0)),                   # không số, ghép theo vị trí với thửa 9 cũ (đánh lại số)
+             _thua(7, _o(60, 0))]                      # chỉ có ở bản chính
+    phu = [_thua(1, _o(0, 0)), _thua(2, _o(10, 0)), _thua(3, _o(20, 0)), _thua(4, _o(20, 10)), _thua(9, _o(40, 0), chu='B'),
+           _thua(8, _o(80, 0))]                        # 4: bị gộp; 8: chỉ ở bản phụ
+    con = BD.ghep_hai_bo(chinh, phu)
+    du = [t['doi_ung'] for t in chinh]
+    assert du[0]['cach'] == 'so' and du[0]['khac'] == []
+    assert du[1]['cach'] == 'so' and du[1]['khac'] == ['loại đất ODT → CLN']
+    assert du[2]['cach'] == 'so' and any(d.startswith('diện tích 100 → 200') for d in du[2]['khac'])
+    assert du[3]['cach'] == 'vi_tri' and du[3]['so_thua'] == 9 and du[3]['khac'] == ['chủ "B" → "A"']
+    assert du[4] is None
+    assert [t['so_thua'] for t in con] == [4, 8]
+    kq = BD.so_sanh_bo(chinh, con, 'Sau', 'Trước')
+    assert [r['Số thửa'] for r in kq['chi_o_chinh']] == [7] and [r['Số thửa'] for r in kq['chi_o_phu']] == [4, 8]
+    assert [r['Số thửa (Sau)'] for r in kq['khac']] == [2, 3, None] and kq['khac'][2]['Ghép theo'] == 'vị trí'
+    fc = BD.geojson(BD.ghep({'to': 5, 'thua': chinh}, {}), bo='sau_quy_hoach')
+    assert fc['features'][1]['properties']['bo'] == 'sau_quy_hoach' and fc['features'][1]['properties']['khac'] == 'loại đất ODT → CLN'
+    assert fc['features'][4]['properties']['doi_ung'] is None
+
+
+def test_ten_dxf_tam_ascii():
+    """Tên DXF tạm chỉ ASCII: tên .dgn có dấu/khoảng trắng không được lọt vào key-in MicroStation (lỗi treo 30 phút/file 24/10/2026)."""
+    from ban_do import doc_dgn
+    for ten in ('x/dc117 (đông ).dgn', 'dc111 (đông lương).dgn', 'DC81.dgn', 'đồng.dgn', 'ầ.dgn'):
+        t = doc_dgn.ten_dxf_tam(ten, 7)
+        assert t.isascii() and t.startswith('gtdd_') and t.endswith('_7.dxf') and ' ' not in t and '(' not in t, (ten, t)
+    assert doc_dgn.ten_dxf_tam('x/dc117 (đông ).dgn', 7) == 'gtdd_dc117_ng_7.dxf' and doc_dgn.ten_dxf_tam('DC81.dgn', 7) == 'gtdd_DC81_7.dxf'
+    assert doc_dgn.ten_dxf_tam('ầ.dgn', 7) == 'gtdd_dgn_7.dxf' and doc_dgn.ten_dxf_tam('a.dgn').endswith('.dxf')
+
+
+def test_pham_vi_tdp(tmp_path):
+    """Gộp Bước 1 nhiều TDP: thửa TDP khác → 'TDP khác', ẩn khỏi Cần quy chủ và đối chiếu; thửa có ở 2 TDP giữ bản TDP đang chọn."""
+    from core import ban_do as BD
+    a = dict(_gd1())                                  # TDP A: 81_1 (có chủ), 81_2 (NN chưa chủ)
+    b = {'81_2': {**a['81_2'], 'Tên chủ': 'Bà B'}, '81_3': {**a['81_2'], 'Mã tờ-thửa': '81_3', 'Số thứ tự thửa đất': '3'}}
+    import openpyxl
+    def ghi(ten, recs):
+        wb = openpyxl.Workbook(); wb.remove(wb.active)
+        for sheet in ('Đất ở - Có chủ', 'NN - Chưa có chủ'):
+            ws = wb.create_sheet(sheet); ws.append([''] * len(BD.GD1_COT)); ws.append(BD.GD1_COT)
+            for r in recs.values():
+                if r['Sheet nguồn'] == sheet:
+                    ws.append([r.get(c, '') for c in BD.GD1_COT])
+        p = tmp_path / ten; wb.save(p); return p
+    cac = [('A', ghi('a.xlsx', a)), ('B', ghi('b.xlsx', b))]
+    g = BD.nap_gd1_theo_tdp(cac, 'B')
+    assert g['81_1']['TDP'] == 'A' and g['81_3']['TDP'] == 'B'
+    assert g['81_2']['TDP'] == 'B' and g['81_2']['Tên chủ'] == 'Bà B' and g['81_2']['Trùng TDP'] == 'A'   # TDP đang chọn thắng
+    assert BD.nap_gd1_theo_tdp(cac, '')['81_2']['TDP'] == 'A'                                            # cả xã: bản gặp trước
+    thua = BD.ghep(_to_json(), g, {}, 'B')
+    assert [t['trang_thai'] for t in thua] == ['TDP khác', 'Chưa có chủ', 'Chưa có chủ'] and thua[0]['tdp'] == 'A'
+    assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(g, {}, 'B')] == ['81_2', '81_3'] and BD.danh_sach_quy_chu(g, {}, 'A') == []
+    kq = BD.doi_chieu(thua, g, 81, 'B')
+    assert kq['khong_co_tren_ban_do'] == [] and [r['Mã tờ-thửa'] for r in kq['trung_tdp']] == ['81_2']   # 81_1 thuộc A: không tính
+    assert BD.ghep(_to_json(), g, {}, '')[0]['trang_thai'] == 'Có chủ'                                   # cả xã: không có "TDP khác"
