@@ -129,6 +129,66 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
 
 
+def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
+    """Nút Tạo địa bàn ở thanh bên: tạo thư mục rồi chuyển hẳn sang địa bàn mới — ô Địa bàn, config, cau_hinh.json, ô Tổ dân phố về
+    "(cả xã)". Trước 25/10/2026 ô Địa bàn (có key) vẫn giữ địa bàn cũ nên lượt sau app "đổi ngược" về địa bàn cũ: bấm xong không thấy gì
+    đổi. Đổi lại bằng ô Địa bàn thì ô Tổ dân phố lấy lại TDP đã lưu của địa bàn đó."""
+    import json
+    cfg = dia_ban_tam
+    td = cfg.thu_muc_dot('d1')                        # t/p có một phiên Bước 1 gắn TDP "Bích Động", TDP đó đang được chọn
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    cfg.luu_tdp('t/p', 'Bích Động')
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
+    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
+    at.run()
+    next(b for b in at.button if b.label == 'Tạo địa bàn').click().run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'cam_ly' / 'dau_vao' / 'excel').is_dir()
+    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').options == ['bac_ninh/cam_ly', 't/p']
+    assert at.selectbox(key='tdp_chon').value == '(cả xã)' and at.selectbox(key='tdp_chon').options == ['(cả xã)']
+    ch = json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))
+    assert ch['dia_ban'] == 'bac_ninh/cam_ly' and not ch['tdp'].get('bac_ninh/cam_ly')     # không ghi nhầm TDP của địa bàn cũ
+    at.run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'   # lượt sau không đổi ngược
+    at.selectbox(key='dia_ban_chon').select('t/p').run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 't/p' and at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
+    assert json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 't/p'
+
+
+def test_map_page_chi_thay_to_cua_dia_ban_dang_chon(dia_ban_tam):
+    """Tờ bản đồ nằm trong data/<địa bàn>/ban_do/<bộ>/ (file .dgn tải lên vào data/<địa bàn>/dau_vao/ban_do/<bộ>/): trang Bản đồ chỉ liệt kê
+    tờ của địa bàn đang chọn; đổi địa bàn là danh sách tờ đổi theo, không lẫn tờ địa bàn khác."""
+    import json
+    cfg = dia_ban_tam
+    root, mau = cfg.DATA_ROOT, cfg.PROJECT_ROOT
+
+    def _ghi_to(dia_ban, so):
+        cfg.dat_dia_ban(dia_ban, root=root, root_mau=mau)
+        tm = cfg.thu_muc_bo_ban_do('sau_quy_hoach')
+        tm['JSON'].mkdir(parents=True, exist_ok=True)
+        (tm['JSON'] / f'{so}.json').write_text(json.dumps(_to_json(so, [_thua(1, 0)])), encoding='utf-8')
+
+    cfg.tao_dia_ban('u', 'q', root=root)
+    _ghi_to('u/q', 82)
+    _ghi_to('t/p', 81)                                 # kết thúc ở t/p — địa bàn của fixture
+
+    def _to(at):
+        return [o.split(' ')[0] for o in next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ').options]
+
+    assert _to(_run('5_ban_do.py')) == ['81']
+    cfg.dat_dia_ban('u/q', root=root, root_mau=mau)
+    assert _to(_run('5_ban_do.py')) == ['82']
+    assert cfg.thu_muc_bo_ban_do('sau_quy_hoach')['DGN'] == root / 'data' / 'u' / 'q' / 'dau_vao' / 'ban_do' / 'sau_quy_hoach'
+
+
 def test_review_page_with_fake_batch(dia_ban_tam):
     """Trang Rà soát OCR với đợt giả (cấu trúc dot/<mã>/ho_so/<Mã>/): dựng không lỗi, có khung ảnh; ▶ đổi dòng nhớ theo _id."""
     import json

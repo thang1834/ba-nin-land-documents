@@ -79,13 +79,22 @@ def _trang_thai_chay():
 _trang_thai_tu_cap_nhat = st.fragment(run_every='3s')(_trang_thai_chay)
 
 
+# Hai ô ở thanh bên có key ('dia_ban_chon', 'tdp_chon') nên Streamlit giữ lựa chọn cũ qua các lượt và bỏ qua `index`. Khi địa bàn /
+# TDP đổi bằng code (nút Tạo địa bàn, đổi địa bàn kéo theo TDP) thì ô vẫn hiện giá trị cũ, và nhánh "ô ≠ đang làm" bên dưới sẽ đổi
+# NGƯỢC về giá trị cũ (lỗi 25/10/2026: bấm Tạo địa bàn xong vẫn ở địa bàn cũ). Cách làm: gán st.session_state[key] TRƯỚC khi vẽ ô
+# trong lượt (Streamlit chỉ cấm gán sau khi ô đã vẽ) mỗi khi giá trị "đang làm" đổi so với lúc vẽ ô lần trước; không truyền index.
+
+
 def _chon_tdp():
     """Ô Tổ dân phố (profile): phạm vi làm việc cho Bản đồ / Sổ theo dõi — thửa của đợt Bước 1 thuộc TDP đó; '' = cả xã.
     Lưu theo địa bàn trong data/cau_hinh.json."""
     tdp_ds = list(paths.list_tdp())
     hien = paths.tdp_hien()
     ds = [CA_XA] + tdp_ds + ([hien] if hien and hien not in tdp_ds else [])
-    chon = st.selectbox('Tổ dân phố', ds, index=ds.index(hien) if hien in ds else 0, key='tdp_chon', disabled=runner.is_running(),
+    if st.session_state.get('tdp_chon_cua') != config.DIA_BAN or st.session_state.get('tdp_chon') not in ds:
+        st.session_state['tdp_chon'] = hien if hien in ds else CA_XA        # địa bàn vừa đổi / lần đầu / TDP biến mất → theo cấu hình
+    st.session_state['tdp_chon_cua'] = config.DIA_BAN
+    chon = st.selectbox('Tổ dân phố', ds, key='tdp_chon', disabled=runner.is_running(),
                         help='Phạm vi làm việc: bản đồ, danh sách Cần quy chủ và đối chiếu chỉ tính thửa của TDP này '
                              '(theo phiên Bước 1 chạy gần nhất đã gắn TDP); Bước 2 chỉ xét dòng cùng TDP. "(cả xã)" = gộp mọi TDP. Gắn TDP cho phiên ở Bước 1.')
     moi = '' if chon == CA_XA else chon
@@ -96,16 +105,20 @@ def _chon_tdp():
 
 
 def _chon_dia_ban():
-    """Ô chọn địa bàn ở thanh bên: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc."""
-    ds = config.liet_ke_dia_ban()
+    """Ô chọn địa bàn ở thanh bên: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc.
+    Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi chạy thật; test trỏ sang thư mục tạm)."""
+    ds = config.liet_ke_dia_ban(config.DATA_ROOT)
     hien = config.DIA_BAN
     if hien and hien not in ds:
         ds = [hien] + ds
     if ds:
-        chon = st.selectbox('Địa bàn', ds, index=ds.index(hien) if hien in ds else 0, key='dia_ban_chon',
-                            disabled=runner.is_running(), help='data/<tinh>/<phuong>/ — mọi trang và mọi bước làm việc trên địa bàn này')
+        if st.session_state.get('dia_ban_chon') not in ds or st.session_state.get('dia_ban_chon_cua') != hien:
+            st.session_state['dia_ban_chon'] = hien if hien in ds else ds[0]   # vừa tạo địa bàn / lần đầu / địa bàn biến mất → theo đang làm
+        st.session_state['dia_ban_chon_cua'] = hien
+        chon = st.selectbox('Địa bàn', ds, key='dia_ban_chon', disabled=runner.is_running(),
+                            help='data/<tinh>/<phuong>/ — mọi trang và mọi bước làm việc trên địa bàn này')
         if chon != hien:
-            config.dat_dia_ban(chon, luu=True)
+            config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
             st.rerun()
     else:
@@ -116,8 +129,8 @@ def _chon_dia_ban():
         if tinh and phuong:
             st.caption(f'Thư mục sẽ tạo: data/{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}/dau_vao/')
         if st.button('Tạo địa bàn', disabled=not (tinh and phuong) or runner.is_running()):
-            moi = config.tao_dia_ban(tinh, phuong)
-            config.dat_dia_ban(moi, luu=True)
+            moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
+            config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
             st.rerun()
 
