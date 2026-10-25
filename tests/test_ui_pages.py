@@ -11,9 +11,10 @@ AppTest = st_testing.AppTest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import paths  # noqa: E402
+from core import commands, paths  # noqa: E402
 
 PAGES = ROOT / 'ui' / 'views'
+TRANG_BUOC = (('1_luong_excel.py', 'excel'), ('2_luong_ocr.py', 'ocr'))      # hai trang Chạy bước, thân chung ui/trang/chay_buoc.py
 
 
 def _run(page):
@@ -23,14 +24,42 @@ def _run(page):
     return at
 
 
-def test_pages_render_on_empty_project(dia_ban_tam):
-    at = _run('1_chay_buoc.py')
-    assert not at.title                              # không còn tiêu đề đầu trang
-    assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+def _tieu_de_buoc(at):
+    """Tiêu đề khối tham số bên trái ('#### <nhãn bước>') — mỗi lượt đúng một khối."""
+    return [m.value for m in at.markdown if m.value.startswith('#### ')]
+
+
+def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
+    from ocr import llm_ocr
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])          # máy test không có khóa OCR
+    for trang, luong in TRANG_BUOC:
+        L = commands.LUONG[luong]
+        at = _run(trang)
+        assert not at.title                              # không còn tiêu đề đầu trang
+        assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+        # thanh bước của luồng (key theo luồng để hai trang không giẫm nhau), mở ở Bước 0 với tên luồng trong tiêu đề khối
+        assert at.session_state[f'{luong}_stage_sel'] == 0
+        thanh = at.segmented_control(key=f'{luong}_stage_sel')
+        assert len(thanh.options) == len(L['buoc']) and all(f'{s} · ' in o for s, o in zip(L['buoc'], thanh.options))
+        tieu_de = _tieu_de_buoc(at)
+        assert len(tieu_de) == 1 and 'Kiểm tra' in tieu_de[0] and L['ten'] in tieu_de[0]
+        assert any(f'--luong {luong}' in c.value for c in at.caption)         # lệnh Bước 0 của luồng
+        san_sang = [m.value for m in at.markdown if m.value.startswith(('✅', '❌'))]
+        if luong == 'excel':                             # luồng Excel: chỉ ô Excel, không đòi khóa OCR
+            assert san_sang and not any('khóa OCR' in m for m in san_sang)
+            assert any(w.value.startswith('Chưa có Excel') for w in at.warning)
+            assert not any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox)
+        else:                                            # luồng OCR: ô hồ sơ quét, nhắc PDF và khóa
+            assert any('Chưa có PDF/ZIP' in m for m in san_sang) and any('Chưa có khóa OCR' in m for m in san_sang)
+            assert any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox) and not any(sb.label == 'File TDP mới' for sb in at.selectbox)
+        thanh.set_value(L['buoc'][1]).run()              # sang bước thứ hai của luồng: tiêu đề đổi, không lỗi
+        assert not at.exception, at.exception
+        assert _tieu_de_buoc(at) == [f'#### {commands.nhan_buoc(L["buoc"][1], luong)}']
+        assert at.session_state[f'{luong}_stage_sel'] == L['buoc'][1]
     at = _run('3_ra_soat_ocr.py')
-    assert any('Chưa có phiên Bước 4' in w.value for w in at.warning)
+    assert any('Chưa có phiên Bước 4' in w.value and 'trang Chạy bước OCR' in w.value for w in at.warning)
     at = _run('4_so_theo_doi.py')
-    assert any('Chưa có sổ theo dõi' in w.value for w in at.warning)
+    assert any('Chưa có sổ theo dõi' in w.value and 'trang Chạy bước Excel' in w.value for w in at.warning)
     at = _run('5_ban_do.py')
     assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
     at = _run('6_huong_dan.py')
@@ -48,6 +77,27 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert goi[-1]['initial_sidebar_state'] == 'collapsed'
     css = [h.proto.body for h in at.get('html')]
     assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
+    assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
+
+
+def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
+    """Ô 'Mã phiên đang làm' chỉ liệt kê phiên của luồng (có Bước 1 → trang Excel, có Bước 4 → trang OCR; phiên trống ở cả hai);
+    caption 'Đã có' chỉ kể bước của luồng đó."""
+    td = dia_ban_tam.thu_muc_dot('dot_x')
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
+    td = dia_ban_tam.thu_muc_dot('dot_o')
+    td['HO_SO'].mkdir(parents=True)
+    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    dia_ban_tam.thu_muc_dot('dot_trong')['DOT'].mkdir()
+    for trang, co, khong, da_co in (('1_luong_excel.py', 'dot_x', 'dot_o', 'Đã có: Bước 1'),
+                                    ('2_luong_ocr.py', 'dot_o', 'dot_x', 'Đã có: Bước 4 (dở dang)')):
+        at = _run(trang)
+        chon = next(sb for sb in at.selectbox if sb.label == 'Mã phiên đang làm')
+        assert co in chon.options and 'dot_trong' in chon.options and khong not in chon.options
+        chon.select(co).run()
+        assert not at.exception, at.exception
+        assert any(da_co in c.value for c in at.caption)
 
 
 def test_review_page_with_fake_batch(dia_ban_tam):

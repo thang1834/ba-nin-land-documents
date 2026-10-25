@@ -2,7 +2,8 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Năm trang: Chạy bước · Rà soát OCR · Sổ theo dõi · Bản đồ · Hướng dẫn — tất cả làm việc trên ĐỊA BÀN đang chọn ở thanh bên
+Sáu trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ | Chạy bước OCR · Rà soát OCR | Hướng dẫn — tất cả làm việc trên
+ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
 Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
@@ -30,6 +31,8 @@ section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !impor
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] { overflow: visible; padding: 60px 8px 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] :is([data-testid="stSidebarHeader"], [data-testid="stSidebarNavSeparator"],
     [data-testid="stSidebarUserContent"]) { display: none; }
+/* tiêu đề mục luồng (<header data-testid="stNavSectionHeader">) ẩn khi thu gọn để dải 60 px chỉ còn biểu tượng trang */
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stNavSectionHeader"] { display: none; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNav"] { padding: 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] { position: relative; justify-content: center; padding: 8px 0; gap: 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] > span:first-child { width: auto; }
@@ -44,14 +47,21 @@ if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
     st.toast('Đã nạp lại code: ' + ', '.join(_code_doi), icon='♻️')
 
-pages = [
-    st.Page('views/1_chay_buoc.py', title='Chạy bước', icon='▶️', default=True),
-    st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
-    st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon='📒'),
-    st.Page('views/5_ban_do.py', title='Bản đồ', icon='🗺️'),
-    st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖'),
-]
-nav = st.navigation(pages)
+# Thanh bên gom trang theo luồng (dict = mục có tiêu đề; khóa '' không vẽ tiêu đề); expanded=True để không gập thành "View more".
+# url của trang suy từ tên file bỏ số đầu (1_luong_excel.py → luong_excel; trang mặc định có url rỗng) — link markdown trong trang dựa vào đó.
+pages = {
+    'Luồng Excel đất đai': [
+        st.Page('views/1_luong_excel.py', title='Chạy bước Excel', icon='📊', default=True),
+        st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon='📒'),
+        st.Page('views/5_ban_do.py', title='Bản đồ', icon='🗺️'),
+    ],
+    'Luồng hồ sơ quét (OCR)': [
+        st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),
+        st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
+    ],
+    '': [st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖')],
+}
+nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
 
