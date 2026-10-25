@@ -14,7 +14,7 @@ if flash := st.session_state.pop('ra_soat_flash', None):
     st.toast(flash, icon='✅')
 batches = paths.list_batches()
 if not batches:
-    st.warning('Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước.')
+    st.warning('Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR.')
     st.stop()
 # Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip
 st.markdown("""<style>
