@@ -19,6 +19,17 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     _, a, _ = commands.build_argv(0, {'incoming': 'dau_vao/ho_so_quet', 'sap_xep': True})
     assert a == ['--incoming', 'dau_vao/ho_so_quet', '--sap-xep']
     assert '--sap-xep' not in commands.build_argv(0, {'sap_xep': True})[1]          # không có incoming thì không sắp xếp
+    # Bước 0 theo luồng: --luong đứng đầu, chỉ đầu vào của luồng đó; thiếu đầu vào chính vẫn dựng lệnh, chỉ cảnh báo (script báo ✗)
+    _, a, w = commands.build_argv(0, {'luong': 'excel', 'moi': 'a.xlsx', 'incoming': 'x', 'sap_xep': True, 'dot': 'd1'})
+    assert a == ['--luong', 'excel', '--moi', 'a.xlsx', '--dot', 'd1'] and not w
+    _, a, w = commands.build_argv(0, {'luong': 'ocr', 'moi': 'a', 'incoming': 'x', 'sap_xep': True, 'dot': 'd1'})
+    assert a == ['--luong', 'ocr', '--incoming', 'x', '--dot', 'd1', '--sap-xep'] and not w
+    _, a, w = commands.build_argv(0, {'luong': 'excel', 'dot': 'd1'})
+    assert a == ['--luong', 'excel', '--dot', 'd1'] and any('File TDP mới' in x for x in w)
+    _, a, w = commands.build_argv(0, {'luong': 'ocr'})
+    assert a == ['--luong', 'ocr'] and any('hồ sơ quét' in x for x in w)
+    with pytest.raises(ValueError):
+        commands.build_argv(0, {'luong': 'khac'})
     s, a, w = commands.build_argv(1, {'moi': 'dau_vao/excel/a.xlsx', 'run_id': 'dot1', 'tdp': 'A'})
     assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-4:] == ['--dot', 'dot1', '--tdp', 'A'] and any('Không có --cu' in x for x in w)
     with pytest.raises(ValueError):
@@ -115,19 +126,52 @@ def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
         assert info['lam_gi'] and info['chuan_bi'] and info['ket_qua']
         checks = commands.readiness(s)
         assert all(isinstance(ok, bool) and msg for ok, msg in checks)
+    for luong, L in commands.LUONG.items():                 # mô tả + điều kiện cho từng bước của từng luồng
+        for s in L['buoc']:
+            info = commands.thong_tin_buoc(s, luong)
+            assert info['lam_gi'] and info['chuan_bi'] and info['ket_qua']
+            assert all(isinstance(ok, bool) and msg for ok, msg in commands.readiness(s, luong))
+    assert commands.thong_tin_buoc(0, 'excel') is commands.KIEM_TRA_INFO['excel'] and commands.thong_tin_buoc(0) is commands.STAGE_INFO[0]
+    assert commands.thong_tin_buoc(4, 'ocr') is commands.STAGE_INFO[4]
     assert commands.readiness(1)[0][0] is False            # chưa có Excel
+    assert commands.readiness(0, 'excel')[0][0] is False and 'Excel' in commands.readiness(0, 'excel')[0][1]
     (cfg.INPUT_EXCEL / 'a.xlsx').write_bytes(b'')
-    assert commands.readiness(1)[0][0] is True
+    assert commands.readiness(1)[0][0] is True and commands.readiness(0, 'excel')[0][0] is True
     assert commands.readiness(3)[0][0] is False            # chưa có sổ theo dõi
     from ocr import llm_ocr
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'x'}])
     assert not any('khóa' in m.lower() for _, m in commands.readiness(4))      # có khóa: không nhắc
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
     assert (False, 'Chưa có khóa OCR — Bước 4 không chạy được') in commands.readiness(4)
+    assert any('khóa' in m.lower() for _, m in commands.readiness(0, 'ocr'))             # Bước 0 luồng OCR nhắc khóa
+    assert not any('khóa' in m.lower() for _, m in commands.readiness(0, 'excel'))       # luồng Excel không cần khóa
+    assert not any('khóa' in m.lower() for _, m in commands.readiness(0))                # kiểm cả hai: như trước, chỉ Excel
+    assert 'PDF' in commands.readiness(0, 'ocr')[0][1] and 'Excel' not in commands.readiness(0, 'ocr')[0][1]
     inc = cfg.INPUT_HO_SO
     (inc / 'CV 318011').mkdir(parents=True); (inc / 'CV 318011' / 'CV 318011-GT.pdf').write_bytes(b'x')
     (inc / 'dot_khac').mkdir(); (inc / 'dot_khac' / 'Y 1-GT.pdf').write_bytes(b'x')
     assert commands.paths.list_incoming_sources() == [inc, inc / 'dot_khac']        # thư mục hồ sơ không thành nguồn riêng
+
+
+def test_luong_buoc_ke_nhan_viec_thuoc():
+    """Hai luồng: thanh bước, bước kế, nhãn Bước 0 theo luồng, nhận diện việc từ argv, lọc phiên theo luồng (thuần Python)."""
+    assert commands.LUONG['excel']['buoc'] == (0, 1, 2, 3) and commands.LUONG['ocr']['buoc'] == (0, 4, 5)
+    assert set(commands.LUONG_CUA_BUOC) == {1, 2, 3, 4, 5}
+    assert commands.buoc_ke(0, 'excel') == 1 and commands.buoc_ke(3, 'excel') is None
+    assert commands.buoc_ke(0, 'ocr') == 4 and commands.buoc_ke(5, 'ocr') is None and commands.buoc_ke(1, 'ocr') is None
+    assert commands.nhan_buoc(0, 'excel') != commands.nhan_buoc(0, 'ocr') and commands.nhan_buoc(0, 'excel').startswith('Bước 0 — Kiểm tra')
+    assert commands.nhan_buoc(0) == commands.STAGES[0][1] and commands.nhan_buoc(4, 'ocr') == commands.STAGES[4][1]
+    assert commands.viec_thuoc({'argv': ['0_kiem_tra.py', '--luong', 'ocr', '--dot', 'd']}) == ('ocr', 0)
+    assert commands.viec_thuoc({'argv': ['0_kiem_tra.py', '--moi', 'a']}) == (None, 0)          # kiểm cả hai: không thuộc riêng luồng nào
+    assert commands.viec_thuoc({'argv': ['danh_gia_ocr.py', '--dot', 'd']}) == ('ocr', 4)
+    assert commands.viec_thuoc({'argv': ['2_gcn_tracker.py', '--input', 'x']}) == ('excel', 2)
+    assert commands.viec_thuoc({'argv': ['xuat_ban_do.py']}) is None and commands.viec_thuoc({'argv': []}) is None
+    assert commands.viec_thuoc({}) is None and commands.viec_thuoc(None) is None
+    dots = [('a', {'phan_loai': True, 'ocr': False}), ('b', {'phan_loai': False, 'ocr': True}),
+            ('c', {'phan_loai': True, 'ocr': True}), ('d', {'phan_loai': False, 'ocr': False})]
+    assert [m for m, _ in commands.loc_dot_theo_luong(dots, 'excel')] == ['a', 'c', 'd']
+    assert [m for m, _ in commands.loc_dot_theo_luong(dots, 'ocr')] == ['b', 'c', 'd']
+    assert commands.loc_dot_theo_luong(dots, None) == dots
 
 
 def test_build_argv_stage4_cham_diem_and_tesseract_off(tmp_path, monkeypatch):
