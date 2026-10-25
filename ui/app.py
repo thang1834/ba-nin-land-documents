@@ -47,7 +47,8 @@ if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
     st.toast('Đã nạp lại code: ' + ', '.join(_code_doi), icon='♻️')
 
-# Thanh bên gom trang theo luồng (dict = mục có tiêu đề; khóa '' không vẽ tiêu đề); expanded=True để không gập thành "View more".
+# Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hướng dẫn
+# đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
 # url của trang suy từ tên file bỏ số đầu (1_luong_excel.py → luong_excel; trang mặc định có url rỗng) — link markdown trong trang dựa vào đó.
 pages = {
     'Luồng Excel đất đai': [
@@ -59,7 +60,7 @@ pages = {
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
     ],
-    '': [st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖')],
+    'Tài liệu': [st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖')],
 }
 nav = st.navigation(pages, expanded=True)
 

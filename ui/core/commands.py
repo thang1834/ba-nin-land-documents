@@ -97,7 +97,7 @@ KIEM_TRA_INFO = {
 def nhan_buoc(stage, luong=None):
     """Nhãn một bước để đưa vào runner / lịch sử: Bước 0 ghi kèm luồng (mỗi luồng kiểm khác nhau), bước khác lấy STAGES."""
     if stage == 0 and luong in LUONG:
-        return f'Bước 0 — Kiểm tra ({LUONG[luong]["ten"]})'
+        return f'Bước 0 — Kiểm tra · {LUONG[luong]["ten"]}'
     return STAGES[stage][1]
 
 
