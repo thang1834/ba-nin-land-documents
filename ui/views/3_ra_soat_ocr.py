@@ -110,7 +110,8 @@ st.session_state[key_cur], st.session_state[key_pos] = view[idx]['_id'], idx
 row = view[idx]
 
 # ---- tiêu đề dòng + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
-f1.markdown(f'<span style="color:#808495;font-size:14px">{thong_ke} &nbsp;·&nbsp;</span> **{row["_id"]}** · {row["_rel"]} · {row["_phan_loai"]}',
+f1.markdown(f'<span style="color:#808495;font-size:14px">{html.escape(str(thong_ke))} &nbsp;·&nbsp;</span> **{html.escape(str(row["_id"]))}** · '
+            f'{html.escape(str(row["_rel"]))} · {html.escape(str(row["_phan_loai"]))}',
             unsafe_allow_html=True)
 if row['_issues']:                       # chip gọn, trải ngang (thay hộp warning cao) để form + ảnh nằm trọn màn hình
     st.markdown('<div class="vd-chips">' + ''.join(f'<span>{html.escape(v)}</span>' for v in row['_issues'].split(' | ')) + '</div>',

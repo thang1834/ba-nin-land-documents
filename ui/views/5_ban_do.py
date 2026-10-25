@@ -734,13 +734,14 @@ def _bat_dau_doc():
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
     tm['DGN'].mkdir(parents=True, exist_ok=True)
     duong_dan = []
-    for f in files:
-        dich = tm['DGN'] / f.name
+    ten_file = [Path(f.name).name for f in files]       # chỉ tên trần: tên gửi lên có "..\" hay ổ đĩa không ghi ra ngoài thư mục bộ
+    for f, ten in zip(files, ten_file):
+        dich = tm['DGN'] / ten
         dich.write_bytes(f.getbuffer())
         duong_dan.append(str(dich))
     so_to = (st.session_state.get('so_to_nhap') or '').strip()
     args = ['--dgn', *duong_dan] + (['--to', so_to] if so_to and len(duong_dan) == 1 else [])
-    loi = _chay_doc(ma_bo, args, [f.name for f in files])
+    loi = _chay_doc(ma_bo, args, ten_file)
     if loi:
         st.session_state['loi_doc'] = loi
 
