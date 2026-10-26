@@ -2,6 +2,9 @@
 Đọc và ghi sổ theo dõi THEO_DOI_GCN.xlsx cho màn Sổ theo dõi: chỉ sửa cột vàng (MANUAL_COLUMNS) theo khóa
 "Mã tờ-thửa", giữ nguyên công thức cột Kiểm tra, dropdown, màu, độ rộng, sheet khác; sao lưu trước khi ghi.
 Quy tắc cột/dropdown lấy từ scripts/2_gcn_tracker.py (không chép lại).
+
+Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — load_kho / apply_changes_kho đọc và ghi qua lớp bảng
+(kho/bang.py) bằng Gmail đang đăng nhập; ghi kèm giá trị lúc nạp nên ô người khác vừa sửa trên trình duyệt không bị đè.
 """
 
 import os
@@ -112,3 +115,45 @@ def apply_changes(path, changes, backup_dir=None):
     wb.save(tmp)
     os.replace(tmp, path)
     return len(changes)
+
+
+# ---------- chế độ kho Drive: Google Sheet ----------
+
+def tren_kho():
+    import kho
+    return kho.che_do() == 'drive'
+
+
+def ket_noi_kho():
+    """(Kho, Bang) bằng Gmail đang đăng nhập máy này; việc 'so_theo_doi' ghi vào tab _NHAT_KY của sổ."""
+    import kho
+    return kho.mo_kho_bang('nguoi', 'so_theo_doi')
+
+
+def so_kho(k, dia_ban):
+    """TepKho của sổ trên kho (None nếu chưa có) — đọc mỗi lần để có phiên bản Drive mới nhất (đổi khi có người sửa)."""
+    return T.mo_so_kho(k, dia_ban, chuyen_xlsx=False)
+
+
+def load_kho(b, t):
+    """Như load nhưng từ Google Sheet t: danh sách dict theo ALL_COLUMNS (chuỗi); Kiểm tra tính lại bằng check_rules."""
+    from kho.bang import BangRef
+    out = []
+    for r in b.doc(BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets()):
+        rec = {c: T.text(r.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
+        rec[T.CHECK_COLUMN] = check_rules(rec)
+        out.append(rec)
+    return out
+
+
+def apply_changes_kho(b, t, changes, goc):
+    """Ghi thay đổi cột vàng lên Google Sheet t theo khóa, kèm giá trị lúc nạp (goc: {khóa: dòng đã nạp}). → KetQua: ghi (khóa, cột),
+    xung_dot (ô đã bị sửa trên trình duyệt sau khi nạp — không đè), khong_co (thửa không còn trong sổ). Không sao lưu: Sheet có lịch
+    sử phiên bản và tab _NHAT_KY ghi email, cũ → mới. ValueError khi cột / giá trị không hợp lệ."""
+    from kho.bang import BangRef
+    errors = validate(changes)
+    if errors:
+        raise ValueError('; '.join(errors))
+    return b.upsert_theo_khoa(BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets(), KEY, [{KEY: k, **d} for k, d in changes.items()],
+                              cot_ghi=sorted({c for d in changes.values() for c in d}),
+                              ky_vong={k: {c: goc.get(k, {}).get(c, '') for c in d} for k, d in changes.items()})

@@ -21,6 +21,11 @@ cách làm với ocr/llm_ocr.py — không dùng google-api-python-client.
 - khoa.py        khóa thuê trên _he_thong/khoa/ (tạo rồi liệt kê, sớm nhất thắng, hạn theo giờ Drive, gia hạn ở luồng nền)
 - su_kien.py     nhật ký sự kiện chung _he_thong/su_kien/<ngày>/<máy>_<job>.jsonl
 - dong_bo.py     kéo về vùng tạm / đẩy lên theo quy tắc ba bên / kiểm sha256 / đề nghị chuyển sở hữu
+- sheets_rest.py gọi Sheets API v4 (đọc, ghi, thêm dòng, batchUpdate) trên cùng phiên và bộ thử lại với Drive
+- kieu.py        kiểu ô (chuỗi TEXT, ngày serial, số, công thức theo locale) và khai báo cột Cot
+- bang.py        lớp bảng: đọc, ghi theo khóa có kỳ vọng + nhật ký, thêm dòng an toàn khi nhiều người cùng ghi, dựng cấu trúc
+- chuyen_doi.py  bảng loại B: đẩy xlsx thành Google Sheet rồi chuẩn hóa (dropdown INDIRECT, locale)
+- bang_gia.py    Sheets giả trong bộ nhớ (cùng tên hàm với sheets_rest) cho test
 """
 
 import json
@@ -30,6 +35,7 @@ import platform
 import config
 
 CHE_DO = ('local', 'drive')
+VIEC_ENV, VAI_ENV = 'GTDD_KHO_VIEC', 'GTDD_KHO_VAI'      # bộ chạy kho đặt cho script bước: job và token đang dùng
 
 
 def che_do():
@@ -61,3 +67,15 @@ def mo_kho(vai='nguoi', viec=None):
     dr = DriveRest(xac_thuc.phien_http(vai))
     email = dr.about(fields='user(emailAddress)')['user']['emailAddress']
     return Kho(dr, goc, config.kho_email(), NguoiLam(may=ten_may(), email=email, viec=viec))
+
+
+def tren_kho():
+    """Script bước đang chạy trong bộ chạy kho (chay_tren_kho.py đặt GTDD_KHO_VIEC) → bảng cộng tác đọc/ghi thẳng trên Google Sheets."""
+    return bool(os.environ.get(VIEC_ENV))
+
+
+def mo_kho_bang(vai=None, viec=None):
+    """(Kho, Bang) chung một phiên đăng nhập — cho script bước trong bộ chạy (mặc định job và token bộ chạy đặt) và giao diện."""
+    from kho.bang import mo_bang
+    k = mo_kho(vai or os.environ.get(VAI_ENV) or 'nguoi', viec or os.environ.get(VIEC_ENV))
+    return k, mo_bang(k)

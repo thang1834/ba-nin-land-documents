@@ -12,6 +12,10 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
 
+Chạy trên kho Drive (bộ chạy chay_tren_kho.py, một máy một phiên): bảng rà soát là Google Sheet dot/<mã phiên>/ra_soat (đã có thì
+ra_soat_moi_<giờ>) dựng thẳng trên kho bằng lớp bảng (ocr/review.tao_ra_soat_sheets), không ghi ra_soat.xlsx; ho_so/, manifest,
+tong_ket do bộ chạy đẩy lên. --ghi-de trên kho chưa có (giai đoạn 4).
+
 Engine OCR (--engine, mặc định config.OCR_ENGINE):
   llm        Gemini/OpenAI qua config.LLM_PROVIDERS (9router cục bộ chuyển tiếp) — ảnh rời máy, người dùng đã
              xác nhận 22/10/2026; hết hạn mức/lỗi thì chuyển nhà cung cấp kế tiếp, cuối cùng là Tesseract.
@@ -46,11 +50,33 @@ safe_stem = ingest.safe_stem      # giữ tên cũ cho chỗ gọi trong script 
 
 
 def write_ra_soat(out_dir, all_rows, entries, groups, path=None):
-    """Bảng rà soát sửa được cho người kiểm (ocr/review.py)."""
+    """Bảng rà soát sửa được cho người kiểm (ocr/review.py). → nơi ghi (đường dẫn file, hoặc mô tả Google Sheet trên kho)."""
     skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
                 'canh_bao': ' | '.join(e.canh_bao)} for e in entries if e.trang_thai != 'ok' or e.canh_bao]
     counts = {ma: (len(d['GCN']), len(d['GT'])) for ma, d in groups.items()}
-    review.write_review(path or out_dir / 'ra_soat.xlsx', all_rows, skipped, counts)
+    import kho
+    if kho.tren_kho():
+        return ra_soat_tren_kho(out_dir, all_rows, skipped, counts)
+    path = path or out_dir / 'ra_soat.xlsx'
+    review.write_review(path, all_rows, skipped, counts)
+    return path
+
+
+def ra_soat_tren_kho(out_dir, rows, skipped, counts):
+    """Bảng rà soát là Google Sheet dot/<mã phiên>/ra_soat trên kho (đã có thì ra_soat_moi_<giờ>, không ghi đè bảng đang rà soát)."""
+    import kho
+    from kho.loi import KhoLoi
+    try:
+        k, b = kho.mo_kho_bang()
+        goc = f'{config.DIA_BAN}/dot/{Path(out_dir).name}'
+        p = f'{goc}/ra_soat.xlsx'
+        if k.thong_tin(p) is not None:
+            p = f'{goc}/ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        t = k.tao_sheet(p)
+        review.tao_ra_soat_sheets(b, t.id, rows, skipped, counts)
+    except KhoLoi as e:
+        raise SystemExit(f'✗ Không tạo được bảng rà soát trên kho: {e}') from None
+    return f'Google Sheet {p} trên kho (https://docs.google.com/spreadsheets/d/{t.id}/edit)'
 
 
 def reparse_batch(batch_dir):
@@ -105,7 +131,7 @@ def reparse_batch(batch_dir):
     target = batch_dir / 'ra_soat.xlsx'
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-    write_ra_soat(batch_dir, all_rows, entries, groups, target)
+    target = write_ra_soat(batch_dir, all_rows, entries, groups, target)
     return target, len(all_rows)
 
 
@@ -197,7 +223,7 @@ def rebuild_ra_soat(batch_dir):
     target = batch_dir / 'ra_soat.xlsx'
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-    write_ra_soat(batch_dir, rows, entries, groups, target)
+    target = write_ra_soat(batch_dir, rows, entries, groups, target)
     tk = batch_dir / 'tong_ket.json'
     if not tk.exists():
         thieu = [ma for ma in groups if ma not in {hs.get('ma_ho_so') for hs in hs_list}]
@@ -459,7 +485,7 @@ def main():
               'các hồ sơ đó được phân loại "Chưa OCR xong": chạy lại với mã phiên mới.', flush=True)
 
     # Bảng rà soát sửa được + file bỏ qua
-    write_ra_soat(out_dir, all_rows, entries, groups)
+    bang_ra_soat = write_ra_soat(out_dir, all_rows, entries, groups)
 
     summary = tong_ket(args.dot, entries, groups, all_rows, stats, env, t0, t1)
     with open(out_dir / 'tong_ket.json', 'w', encoding='utf-8') as f:
@@ -468,7 +494,7 @@ def main():
     print('\n' + '=' * 80)
     print('✅ HOÀN THÀNH OCR (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)')
     print(f'📁 {out_dir}')
-    print(f'   Bước tiếp: mở {out_dir / "ra_soat.xlsx"} (hoặc trang Rà soát OCR), đối chiếu với ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm" cho từng dòng')
+    print(f'   Bước tiếp: mở {bang_ra_soat} (hoặc trang Rà soát OCR), đối chiếu với ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm" cho từng dòng')
     print(f'⏱ Tổng thời gian OCR: {tong_giay / 60:.1f} phút ({t0:%H:%M:%S} → {t1:%H:%M:%S}, {len(groups)} hồ sơ, {workers} hồ sơ chạy cùng lúc)')
     print(f'   PDF hợp lệ {n_ok} / bỏ qua {n_skip} / lỗi {n_err}; hồ sơ {len(groups)} ({n_du} đủ GCN+GT, {n_chi_gcn} chỉ GCN, {n_chi_gt} chỉ GT); '
           f'trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}, Tesseract {stats["trang_tesseract"]}, text layer {stats["trang_text_layer"]}), lỗi {stats["trang_loi"]}, thiếu engine {stats["trang_thieu_engine"]}'
