@@ -73,10 +73,14 @@ def de_nghi_cua_toi(kho):
 
 
 def cho_chuyen(dr_kho, kho_email):
-    """(Token kho) File chưa thuộc kho mà kho thấy: [{'id', 'name', 'chu', 'tao_luc', 'quyen_id' (None = chưa được đề nghị)}].
-    Tài khoản kho chỉ dùng cho kho nên mọi thứ nó thấy mà không sở hữu đều nằm trong cây GTDD."""
+    """(Token kho) File app tạo (thuộc tính gk) mà chưa thuộc kho: [{'id', 'name', 'chu', 'tao_luc', 'quyen_id' (None = chưa được
+    đề nghị)}]. Chỉ xét file app tạo: người ngoài có thể chia sẻ cho tài khoản kho những file không thuộc cây GTDD (gặp thật
+    26/10/2026); file tải thẳng trên web vào cây cũng không có gk — người tạo phải tự chuyển trên web."""
     out = []
-    for f in dr_kho.files_list("not 'me' in owners and trashed = false"):
+    ds = []
+    for kieu in ('thu_muc', 'nhi_phan', 'sheet'):
+        ds += dr_kho.files_list(f"not 'me' in owners and properties has {{ key='gk' and value='{kieu}' }} and trashed = false")
+    for f in ds:
         q = _quyen_cua(dr_kho.quyen_liet_ke(f['id']), kho_email)
         out.append({'id': f['id'], 'name': f.get('name'), 'chu': ((f.get('owners') or [{}])[0]).get('emailAddress'),
                     'tao_luc': f.get('createdTime'), 'quyen_id': q['id'] if q and q.get('pendingOwner') else None})
