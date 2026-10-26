@@ -12,6 +12,9 @@ hồ sơ có đúng MỘT kết quả; khóa thuê theo hồ sơ (<địa bàn>:
                  dời _tam mồ côi (không dấu nào trỏ tới, hồ sơ không còn khóa sống) sang _xung_dot/, dựng tong_ket.json từ các
                  _tk.json; còn hồ sơ chưa xong thì từ chối trừ khi cho_phep_thieu
 
+Ngoài ba pha: tom_tat (tiến độ Bước 4 của phiên cho bảng TRANG_THAI, tinh_trang) và chuyen_ket_qua_cu (--ghi-de trên kho: dời kết
+quả cũ vào _cu_<giờ>/ bằng di chuyển Drive, từ chối khi còn máy đang OCR hồ sơ của phiên).
+
 Sự cố: máy treo khi OCR → khóa hết hạn sau 10 phút, máy khác nhận; treo sau khi tải lên mà chưa ghi dấu → _tam mồ côi, 4C dời đi;
 treo sau khi ghi dấu → 4C làm nốt (lũy đẳng); mất khóa vì máy ngủ vẫn thử ghi dấu — dấu quyết định, kết quả thừa vào _xung_dot/,
 không trộn, không mất. Không bảo đảm tuyệt đối khi hai máy cùng làm một hồ sơ (khóa hết hạn đúng lúc đó) VÀ chỉ mục tìm kiếm của
@@ -88,14 +91,17 @@ def _so_dong(r):
     return int(n) if n.isdigit() else 0
 
 
+def _entries(m):
+    return [ingest.ManifestEntry(**{x: v for x, v in e.items() if x in ingest.ManifestEntry.__dataclass_fields__}) for e in m['files']]
+
+
 def doc_manifest(k, ph):
     """manifest.json của phiên trên kho → (manifest, entries, groups). Phiên chưa tiếp nhận → KhoLoi."""
     p = f'{ph.goc}/manifest.json'
     if k.thong_tin(p) is None:
         raise KhoLoi(f'Phiên {ph.ma} chưa tiếp nhận trên kho (không có {p}) — chạy Bước 4 --che-do tiep-nhan trước')
     m = json.loads(k.doc_bytes(p))
-    entries = [ingest.ManifestEntry(**{x: v for x, v in e.items() if x in ingest.ManifestEntry.__dataclass_fields__})
-               for e in m['files']]
+    entries = _entries(m)
     return m, entries, ingest.group_by_ho_so(entries)
 
 
@@ -356,3 +362,61 @@ def tong_hop(k, b, ph, dung_tong_ket, cho_phep_thieu=False, in_ra=_in, so_lan_ch
     return {'ho_so': len(groups), 'xong': len(dau) - len(dang), 'thieu': thieu, 'dong': len(rows),
             'dong_them': len(kq_dong.them) if kq_dong else 0, 'mo_coi': mo_coi, 'theo_may': dict(theo_may),
             'trung_id': sorted(x for x, n in ids.items() if x and n > 1), 'tong_ket': tk}
+
+
+def tom_tat(k, ph):
+    """Bước 4 của phiên đọc từ kho (bảng TRANG_THAI, tinh_trang): {'tiep_nhan': đã có manifest, 'so_ho_so', 'ho_so_xong', 'thieu',
+    'tong_ket': dict | None, 'ra_soat': TepKho bảng rà soát | None} — một lượt liệt kê thư mục phiên + đọc manifest / tong_ket
+    (+ đếm dấu hoàn tất khi chưa tổng hợp)."""
+    tep = {dd.ten(x.duong_dan): x for x in k.liet_ke(ph.goc)}
+    out = {'tiep_nhan': 'manifest.json' in tep, 'so_ho_so': 0, 'ho_so_xong': 0, 'thieu': [], 'ra_soat': tep.get('ra_soat.xlsx'),
+           'tong_ket': _doc_id(k, tep['tong_ket.json'].id) if 'tong_ket.json' in tep else None}
+    if not out['tiep_nhan']:
+        return out
+    groups = ingest.group_by_ho_so(_entries(_doc_id(k, tep['manifest.json'].id)))
+    out['so_ho_so'] = len(groups)
+    if out['tong_ket'] is not None:                        # tổng hợp xong (hoặc Bước 4 một máy xong): phần thiếu ghi trong tong_ket
+        out['thieu'] = list((out['tong_ket'].get('nhieu_may') or {}).get('thieu') or [])
+        out['ho_so_xong'] = len(groups) - len(out['thieu'])
+    else:
+        out['ho_so_xong'] = len(cac_dau(k, ph, groups))
+    return out
+
+
+KET_QUA_CU = ('ho_so', 'manifest.json', 'tong_ket.json', 'bao_cao', 'danh_gia', 'log', '_tam', '_xung_dot')   # + bảng ra_soat*
+
+
+def chuyen_ket_qua_cu(k, ph, luc=None):
+    """Bước 4 --ghi-de trên kho: dời kết quả OCR cũ của phiên (ho_so/, manifest, tong_ket, bảng rà soát ra_soat*, bao_cao/, danh_gia/,
+    log/, _tam/, _xung_dot/) vào dot/<mã>/_cu_<giờ>/ bằng di chuyển Drive — giữ ID, quyền, lịch sử; không xóa, không tải; bảng rà
+    soát Google Sheet đổi tên '<tên> (cũ <giờ>)' cho khỏi lẫn trên web. Không đụng phan_loai/ (Bước 1), bieu_mau/ (Bước 3), _cu_* cũ.
+    Còn máy đang OCR hồ sơ của phiên (khóa _hs_ còn hạn) → từ chối; lỗi giữa chừng → dời ngược phần đã dời rồi báo lỗi.
+    → (thư mục _cu_ trên kho, [tên đã dời]) — phiên chưa có gì thì danh sách rỗng."""
+    dang = khoa.xem_khoa_tien_to(k, f'{ph.dia_ban}:phien_{ph.ma}_hs_')
+    if dang:
+        raise KhoLoi(f'Còn {len(dang)} hồ sơ của phiên {ph.ma} đang OCR trên máy khác ('
+                     + ', '.join(f'{x.ten.rsplit("_hs_", 1)[-1]} — {x.may}' for x in dang[:5]) + ') — chờ xong hoặc khóa hết hạn')
+    luc = luc or datetime.now().strftime('%Y%m%d_%H%M%S')
+    cu_dir, viec = f'{ph.goc}/_cu_{luc}', []
+    for x in k.liet_ke(ph.goc):
+        ten = dd.ten(x.duong_dan)
+        if ten in KET_QUA_CU:
+            viec.append((x.duong_dan, f'{cu_dir}/{ten}'))
+        elif ten.startswith('ra_soat') and ten.lower().endswith('.xlsx'):
+            viec.append((x.duong_dan, f'{cu_dir}/' + (f'{Path(ten).stem} (cũ {luc}).xlsx' if x.kieu == dd.SHEET else ten)))
+    da = []
+    try:
+        for cu, moi in viec:
+            k.di_chuyen(cu, moi)
+            da.append((cu, moi))
+    except KhoLoi as e:
+        hong = []
+        for cu, moi in reversed(da):
+            try:
+                k.di_chuyen(moi, cu)
+            except KhoLoi as e2:
+                hong.append(f'{dd.ten(cu)} ({e2})')
+        raise KhoLoi(f'không dời được {dd.ten(viec[len(da)][0])} vào {cu_dir}/: {e} — '
+                     + (f'đã dời {len(da)} mục kia về chỗ cũ, kết quả cũ còn nguyên' if not hong
+                        else 'KHÔNG dời lại được ' + '; '.join(hong) + ' — kiểm tay trên Drive')) from e
+    return cu_dir, [dd.ten(c) for c, _ in da]

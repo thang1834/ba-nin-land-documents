@@ -14,7 +14,9 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
 
 Chạy trên kho Drive (bộ chạy chay_tren_kho.py): bảng rà soát là Google Sheet dot/<mã phiên>/ra_soat (đã có thì ra_soat_moi_<giờ>)
 dựng thẳng trên kho bằng lớp bảng (ocr/review.tao_ra_soat_sheets), không ghi ra_soat.xlsx; ho_so/, manifest, tong_ket do bộ chạy
-đẩy lên. --ghi-de trên kho chưa có. Nhiều máy cùng một phiên (--che-do, điều phối ở kho/dieu_phoi.py):
+đẩy lên; nguồn được sắp ngay trên kho (kho/sap_xep.py); --ghi-de dời kết quả cũ ngay trên Drive vào dot/<mã>/_cu_<giờ>/
+(kho/dieu_phoi.chuyen_ket_qua_cu — từ chối khi máy khác còn đang OCR hồ sơ của phiên). Nhiều máy cùng một phiên (--che-do, điều phối ở
+kho/dieu_phoi.py):
   tiep-nhan  một máy: tiếp nhận PDF lên kho (ho_so/<Mã>/, manifest.json) + khung bảng rà soát chưa có dòng, không OCR
   ocr        mọi máy: nhận từng hồ sơ chưa máy nào xong, OCR trên máy này, đẩy kết quả lên ho_so/<Mã>/ và thêm dòng vào bảng rà
              soát ngay (người rà soát bắt đầu được luôn); --tham-gia = ocr + chờ tới khi mọi hồ sơ xong (nhận lại hồ sơ của máy treo)
@@ -45,6 +47,7 @@ import functools
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -214,6 +217,22 @@ def chuyen_ket_qua_cu(td, cu):
             pass
         raise OSError(f'không chuyển được {x.name}: {e} — đóng file đang mở (Excel?) rồi chạy lại; chưa đụng gì') from e
     return cu_dir
+
+
+def chuyen_ket_qua_cu_tren_kho(dot, cu):
+    """--ghi-de trong bộ chạy kho: kết quả cũ nằm trên Drive (bộ chạy chỉ kéo manifest về để biết phiên đã OCR) → dời ngay trên Drive
+    (kho/dieu_phoi.chuyen_ket_qua_cu), bỏ các bản vừa kéo về trên máy để lần đẩy sau tạo file mới. → (thư mục _cu_ trên kho, [tên đã dời])."""
+    import kho
+    from kho import dieu_phoi
+    from kho.loi import KhoLoi
+    try:
+        k, _ = kho.mo_kho_bang()
+        kq = dieu_phoi.chuyen_ket_qua_cu(k, dieu_phoi.Phien(config.DIA_BAN, dot))
+    except KhoLoi as e:
+        raise SystemExit(f'✗ --ghi-de trên kho: {e}') from None
+    for x in cu:
+        shutil.rmtree(x) if x.is_dir() else x.unlink()
+    return kq
 
 
 def rebuild_ra_soat(batch_dir):
@@ -502,8 +521,9 @@ def main():
         import kho
         if not kho.tren_kho():
             raise SystemExit(f'✗ --che-do {che_do}: phiên nhiều máy chỉ chạy trên kho Drive (qua scripts/chay_tren_kho.py)')
-        if args.ghi_de or args.chi_tao_ra_soat or args.phan_tich_lai:
-            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --ghi-de / --chi-tao-ra-soat / --phan-tich-lai')
+        if (args.ghi_de and che_do != 'tiep-nhan') or args.chi_tao_ra_soat or args.phan_tich_lai:
+            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --chi-tao-ra-soat / --phan-tich-lai'
+                             + ('' if che_do == 'tiep-nhan' else ' / --ghi-de (chỉ tiep-nhan dọn được kết quả cũ)'))
     if args.chi_tao_ra_soat:
         target, n = rebuild_ra_soat(td['DOT'])
         print(f'✅ Đã tạo lại bảng rà soát {n} dòng: {target}')
@@ -529,28 +549,42 @@ def main():
     if not source.exists():
         raise SystemExit(f'✗ Không thấy nguồn {source}')
     cu = config.ket_qua_ocr_cu(td)                    # phan_loai/ (Bước 1), bieu_mau/ (Bước 3) cùng thư mục đợt → không tính
-    if cu:
-        if not args.ghi_de:
-            raise SystemExit(f'✗ Đã có kết quả OCR cho phiên {args.dot} tại {td["DOT"]} ({", ".join(x.name for x in cu)}); '
-                             'thêm --ghi-de (giao diện: "Ép chạy lại") để dọn sang _cu_<thời gian>/ và OCR lại, hoặc dùng mã phiên khác')
+    import kho
+    tren_kho = kho.tren_kho()                         # kết quả cũ nằm trên Drive, vùng tạm chỉ có manifest bộ chạy kéo về
+    if cu and not args.ghi_de:
+        raise SystemExit(f'✗ Đã có kết quả OCR cho phiên {args.dot} tại {td["DOT"]} ({", ".join(x.name for x in cu)}); '
+                         'thêm --ghi-de (giao diện: "Ép chạy lại") để dọn sang _cu_<thời gian>/ và OCR lại, hoặc dùng mã phiên khác')
+    if args.ghi_de and (cu or tren_kho):
         if source.is_file():                          # kiểm tra nguồn TRƯỚC khi đụng kết quả cũ
             loi_zip = ingest.check_zip(source)
             if loi_zip:
                 raise SystemExit('✗ ZIP bị từ chối:\n  - ' + '\n  - '.join(loi_zip))
-        try:
-            cu_dir = chuyen_ket_qua_cu(td, cu)
-        except OSError as e:
-            raise SystemExit(f'✗ --ghi-de: {e}')
-        print(f'   ⚠ --ghi-de: kết quả OCR cũ ({", ".join(x.name for x in cu)}) đã chuyển vào {cu_dir.name}/ — xóa tay khi chắc không cần')
+        if tren_kho:
+            cu_dir, da = chuyen_ket_qua_cu_tren_kho(args.dot, cu)
+            if da:
+                print(f'   ⚠ --ghi-de: kết quả OCR cũ trên kho ({", ".join(da)}) đã dời vào {cu_dir}/ — bỏ tay khi chắc không cần')
+        else:
+            try:
+                cu_dir = chuyen_ket_qua_cu(td, cu)
+            except OSError as e:
+                raise SystemExit(f'✗ --ghi-de: {e}')
+            print(f'   ⚠ --ghi-de: kết quả OCR cũ ({", ".join(x.name for x in cu)}) đã chuyển vào {cu_dir.name}/ — xóa tay khi chắc không cần')
 
     if source.is_dir() and not args.khong_sap_xep:
         print(f'\n[0] Sắp xếp PDF rời trong {source} vào thư mục từng hồ sơ')
-        res = ingest.sap_xep_cay(source)
+        from kho import sap_xep as kho_sap_xep
+        from kho.loi import KhoLoi
+        try:
+            res, tren_kho = kho_sap_xep.sap_xep(source)       # trong bộ chạy kho: dời ngay trên kho Drive
+        except KhoLoi as e:
+            raise SystemExit(f'✗ Sắp xếp nguồn trên kho Drive: {e}') from None
         moved = [r for r in res if r[1] and not r[2]]
         for name, sub, note in res:
             print(f'   {"⚠" if note else "✓"} {name}' + (f' → {sub}/' if sub else '') + (f': {note}' if note else ''))
         print(f'   Đã chuyển {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ' if moved
               else '   Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
+        if tren_kho and moved:
+            print(f'   (dời ngay trên kho Drive: {tren_kho})')
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print(f'\n[1] Tiếp nhận {args.source} → {td["HO_SO"]} (mỗi hồ sơ một thư mục)')
