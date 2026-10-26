@@ -205,3 +205,125 @@ def test_nhat_ky_su_kien_cung_duoc_de_nghi_chuyen_va_gom_phan_sot(mc):
     assert [f['name'] for f in so_huu.cua_toi_trong_kho(mc.ket_noi(AN))] == []
     assert kho_cua(mc, KHO).thong_tin(f'{DB}/dot/p0/sot.json').id == sot.id
     assert all(x.cua_kho for x in kho_cua(mc, KHO).liet_ke('_he_thong/su_kien', de_quy=True))
+
+
+# ---------- đẩy tiếp vùng tạm dở dang ----------
+
+def test_day_loi_roi_tiep_tuc_day_xong(mc, capsys, monkeypatch):
+    from kho import dong_bo
+    kiem_that = dong_bo.kiem
+
+    def hong(*a, **kw):
+        raise KhoLoi('mất mạng giả')
+    monkeypatch.setattr(dong_bo, 'kiem', hong)
+    assert chay_tren_kho.main(ARGV1, kho=kho_cua(mc, AN), chay=gia_buoc1()[0]) == 1
+    job = vung_tam.con_sot()[0].job
+    assert f'--tiep-tuc {job}' in capsys.readouterr().out
+    assert chay_tren_kho.main(['--danh-sach']) == 0
+    assert f'{job}: Bước 1, {DB}, phiên p1, pha loi — mất mạng giả' in capsys.readouterr().out
+    monkeypatch.setattr(dong_bo, 'kiem', kiem_that)
+    assert chay_tren_kho.main(['--tiep-tuc', job], kho=kho_cua(mc, AN)) == 0
+    out = capsys.readouterr().out
+    assert 'Tiếp tục vùng tạm' in out and 'Kiểm trên kho: khớp' in out and 'Đã xóa vùng tạm' in out
+    assert vung_tam.con_sot() == [] and kho_cua(mc, KHO).thong_tin(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx')
+    assert chay_tren_kho.main(['--tiep-tuc']) == 0 and chay_tren_kho.main(['--tiep-tuc', 'khong_co']) == 1
+
+
+def test_tiep_tuc_vung_tam_bi_ngat_khi_script_dang_chay_va_chua_chay(mc):
+    vt = vung_tam.tao(1, 'p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', dia_ban=DB, vai='nguoi', script='1_process_land_data.py')
+    f = vt.cuc_bo(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx')
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b'mot nua')
+    chua = vung_tam.tao(1, 'p2', han_che_quyen=False)
+    assert chay_tren_kho.main(['--tiep-tuc'], kho=kho_cua(mc, AN)) == 1                 # bị ngắt khi đang chạy: mã lỗi, vẫn đẩy
+    assert kho_cua(mc, KHO).doc_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx') == b'mot nua'
+    assert vung_tam.con_sot() == [] and not chua.goc.exists()
+
+
+def test_bo_chay_don_khoa_het_han_cua_minh_khi_bat_dau(mc):
+    an = kho_cua(mc, AN)
+    khoa.gianh_khoa(an, 'cu_cua_an', cho=0)
+    mc.tien_gio(khoa.TTL + 1)
+    chay_tren_kho.main(ARGV1, kho=kho_cua(mc, AN), chay=gia_buoc1()[0])
+    assert not [f for f in mc.files.values() if f['properties'].get('gk') == 'khoa' and not f['trashed']]
+
+
+# ---------- yêu cầu máy quản trị, việc nền ----------
+
+def test_yeu_cau_bo_dau_ra_cu_cua_nguoi_khac(mc, capsys):
+    """Sổ theo dõi (của Bình, đã về kho) mất trên máy An sau Bước 2 → An gửi yêu cầu; máy quản trị kiểm rồi bỏ vào thùng rác."""
+    import kho_nhan_so_huu
+    from kho import yeu_cau
+    ky = kho_cua(mc, KHO)
+    so = ky.ghi_bytes(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx', b'so cu')
+
+    def xoa_so(script, tham_so, vt, dia_ban):
+        vt.cuc_bo(f'{dia_ban}/theo_doi/THEO_DOI_GCN.xlsx').unlink()
+        return 0
+    argv = ['--buoc', '2', '--dia-ban', DB, '--', '2_gcn_tracker.py', '--input', 'kho:dau_vao/excel/TDP Bích Động.xlsx']
+    assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=xoa_so) == 0
+    assert 'đã gửi máy quản trị bỏ' in capsys.readouterr().out
+    assert len(yeu_cau.cho_xu_ly(ky)) == 1
+    assert kho_nhan_so_huu.main([], kho=kho_cua(mc, KHO)) == 0
+    assert f'{DB}/theo_doi/THEO_DOI_GCN.xlsx — xong' in capsys.readouterr().out
+    assert kho_cua(mc, KHO).thong_tin(so.duong_dan) is None and yeu_cau.cho_xu_ly(kho_cua(mc, KHO)) == []
+    assert kho_cua(mc, KHO).liet_ke(yeu_cau.DA_XU_LY)
+
+
+def test_yeu_cau_khong_hop_le_bi_tu_choi(mc):
+    from kho import yeu_cau
+    ky = kho_cua(mc, KHO)
+    vao = ky.ghi_bytes(f'{DB}/dau_vao/excel/x.xlsx', b'x')
+    ra = ky.ghi_bytes(f'{DB}/dot/p1/a.json', b'{}')
+    yeu_cau.gui(kho_cua(mc, AN), 'thung_rac', [{'id': vao.id, 'duong_dan': vao.duong_dan},
+                                              {'id': vao.id, 'duong_dan': ra.duong_dan}])
+    ket = yeu_cau.xu_ly(ky)[0]['ket_qua']
+    assert ket[0][1].startswith('tu_choi: chỉ bỏ đầu ra') and ket[1][1] == 'tu_choi: đường dẫn không khớp ID'
+    mc.chia_se(ky.thong_tin('_he_thong').id, BINH, 'writer')                          # Bình không có quyền với địa bàn
+    yeu_cau.gui(kho_cua(mc, BINH), 'thung_rac', [{'id': ra.id, 'duong_dan': ra.duong_dan}])
+    assert yeu_cau.xu_ly(ky)[0]['ket_qua'][0][1] == f'tu_choi: {BINH} không có quyền sửa địa bàn'
+    assert ky.thong_tin(vao.duong_dan) and ky.thong_tin(ra.duong_dan)
+    with pytest.raises(ValueError):
+        yeu_cau.gui(ky, 'xoa_vinh_vien', [])
+
+
+def test_viec_nen_don_khoa_cu_cua_kho_va_bao_khoa_nguoi_khac(mc, capsys):
+    import kho_nhan_so_huu
+    khoa.gianh_khoa(kho_cua(mc, KHO), 'cua_kho', cho=0)
+    khoa.gianh_khoa(kho_cua(mc, AN), 'cua_an', cho=0)
+    mc.tien_gio(2 * 24 * 3600)
+    assert kho_nhan_so_huu.main([], kho=kho_cua(mc, KHO)) == 0
+    out = capsys.readouterr().out
+    assert 'Dọn 1 khóa hết hạn của kho' in out and f'1 khóa hết hạn quá 1 ngày của {AN}' in out
+
+
+def test_cai_go_lich_va_chay_theo_lich_ghi_log(mc, monkeypatch, tmp_path, capsys):
+    import kho_nhan_so_huu
+    goi = []
+
+    class R:
+        returncode, stdout, stderr = 0, 'SUCCESS', ''
+    assert kho_nhan_so_huu.main(['--cai-lich', '--phut', '15'], chay=lambda lenh, **kw: goi.append(lenh) or R()) == 0
+    lenh = goi[0]
+    assert lenh[:2] == ['schtasks', '/Create'] and lenh[lenh.index('/MO') + 1] == '15' and lenh[lenh.index('/TN') + 1] == kho_nhan_so_huu.TEN_LICH
+    assert lenh[-1].endswith('kho_nhan_so_huu.py" --lich') and '-X utf8' in lenh[-1]
+    assert kho_nhan_so_huu.main(['--go-lich'], chay=lambda lenh, **kw: goi.append(lenh) or R()) == 0 and goi[1][:2] == ['schtasks', '/Delete']
+    R.returncode = 1
+    assert kho_nhan_so_huu.main(['--go-lich'], chay=lambda lenh, **kw: R()) == 1
+    monkeypatch.setattr(config, 'HE_THONG_DIR', tmp_path)
+    capsys.readouterr()
+    assert kho_nhan_so_huu.main(['--lich'], kho=kho_cua(mc, KHO)) == 0
+    assert capsys.readouterr().out == ''
+    log = next((tmp_path / 'kho_nhan_so_huu').glob('*.log')).read_text(encoding='utf-8')
+    assert log.startswith('--- ') and 'Đã nhận sở hữu' in log and 'đã ghi _he_thong/dung_luong.json' in log
+
+
+def test_cho_chuyen_bo_qua_file_ngoai_cay_duoc_chia_se_cho_kho(mc):
+    """Gặp thật 26/10: người ngoài chia sẻ cho tài khoản kho file nằm ngoài cây GTDD — việc nền không coi là file chờ nhận."""
+    ngoai = mc.ket_noi('ngoai@gmail.com').tao({'name': 'Data nhận - Cẩm Lý', 'mimeType': 'application/vnd.ms-excel'})
+    mc.chia_se(ngoai['id'], KHO, 'writer')
+    an = kho_cua(mc, AN)
+    t = an.ghi_bytes(f'{DB}/dot/p1/a.json', b'{}')
+    assert [f['id'] for f in so_huu.cho_chuyen(mc.ket_noi(KHO), KHO)] == [an.thong_tin(f'{DB}/dot').id,
+                                                                          an.thong_tin(f'{DB}/dot/p1').id, t.id]

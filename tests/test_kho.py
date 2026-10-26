@@ -252,7 +252,7 @@ def test_cli_nhan_so_huu_ghi_dung_luong(mc, capsys):
     mc.han_muc[KHO] = 100 * 1024 ** 3
     assert kho_nhan_so_huu.main([], kho=kho_cua(mc, KHO)) == 0
     out = capsys.readouterr().out
-    assert 'Đã nhận sở hữu 1 file' in out and '1 file chưa thuộc kho mà chủ chưa đề nghị' in out
+    assert 'Đã nhận sở hữu 1 file' in out and '1 file app tạo chưa thuộc kho mà chủ chưa đề nghị' in out
     dl = dung_luong.doc_ban_ghi_kho(kho_cua(mc, KHO))
     assert dl.email == KHO and dl.gioi_han == 100 * 1024 ** 3 and dl.da_dung == 3 and dl.luc
 
