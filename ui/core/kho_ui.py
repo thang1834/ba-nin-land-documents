@@ -1,0 +1,505 @@
+"""
+Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 — giai đoạn 5):
+- ket_noi: Kho + Bang bằng Gmail đang đăng nhập máy này, dùng lại tới khi đăng nhập / đăng xuất;
+- danh sách đọc từ kho thay cho data/ trên máy — địa bàn được chia sẻ, Excel TDP, bộ hồ sơ quét, phiên và trạng thái từng bước, bảng
+  rà soát — trả đường dẫn "ảo" trong cây data/ (paths.list_* gọi sang đây) nên commands.build_argv đổi chúng thành đối số
+  kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; lam_moi() sau khi tải lên / chạy xong. Lỗi kho
+  (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
+- tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
+  ingest.parse_name), ZIP vào dau_vao/ho_so_quet/; tên đã có trên kho thì không đè;
+- khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
+  việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho.
+"""
+
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import datetime
+from fnmatch import fnmatch
+from pathlib import Path
+
+from core import paths
+
+config = paths.config
+NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này giây
+CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
+_nho, _kn, _khoa = {}, {}, threading.Lock()
+_loi = {'cau': ''}
+
+
+def tren_kho():
+    import kho
+    return kho.che_do() == 'drive'
+
+
+def lam_moi():
+    """Bỏ mọi danh sách đã nhớ (sau khi tải lên, chạy bước xong, bấm Làm mới)."""
+    with _khoa:
+        _nho.clear()
+        _loi['cau'] = ''
+
+
+def loi_gan_nhat():
+    """Câu lỗi kho của lần đọc danh sách gần nhất ('' nếu không lỗi)."""
+    return _loi['cau']
+
+
+def xoa_loi():
+    """Đầu mỗi lượt vẽ trang: lỗi tạm thời của lượt trước không đọng lại."""
+    _loi['cau'] = ''
+
+
+def _nho_tam(khoa, ham, giay=NHO_GIAY):
+    with _khoa:
+        v = _nho.get(khoa)
+    if v is not None and time.monotonic() - v[0] < giay:
+        return v[1]
+    kq = ham()
+    with _khoa:
+        _nho[khoa] = (time.monotonic(), kq)
+    return kq
+
+
+def _an_toan(mac_dinh):
+    """Danh sách cho trang: lỗi kho → mac_dinh và ghi câu lỗi (trang hiện một lần) thay vì vỡ trang."""
+    def boc(ham):
+        def chay(*a, **kw):
+            from kho.loi import KhoLoi
+            try:
+                return ham(*a, **kw)
+            except KhoLoi as e:
+                _loi['cau'] = str(e)
+                return mac_dinh() if callable(mac_dinh) else mac_dinh
+        chay.__doc__ = ham.__doc__
+        return chay
+    return boc
+
+
+def ket_noi():
+    """(Kho, Bang) bằng Gmail đang đăng nhập máy này; chưa đăng nhập → KhoChuaDangNhap."""
+    import kho
+    from kho import xac_thuc
+    tep = xac_thuc.duong_dan_token('nguoi')
+    moc = tep.stat().st_mtime if tep.exists() else None
+    with _khoa:
+        if 'kn' in _kn and _kn.get('moc') == moc:
+            return _kn['kn']
+    kn = kho.mo_kho_bang('nguoi', 'giao_dien')
+    with _khoa:
+        _kn.update(moc=moc, kn=kn)
+    return kn
+
+
+# ---------------------------------------------------------------- đường dẫn ảo ↔ đường dẫn logic
+def logic(p):
+    """Đường dẫn trong cây data/ (thật hoặc ảo) → đường dẫn logic trên kho."""
+    from kho import dinh_danh as dd
+    goc = Path(config.DATA_ROOT) / 'data'
+    try:
+        rel = Path(p).relative_to(goc)
+    except ValueError:
+        rel = Path(p).resolve().relative_to(goc.resolve())
+    return dd.chuan_duong_dan(rel.as_posix())
+
+
+def la_thu_muc(p):
+    """Đường dẫn ảo trong danh sách nguồn là thư mục (bộ hồ sơ) hay file (Excel, ZIP)."""
+    return Path(p).suffix.lower() not in ('.xlsx', '.xls', '.xlsm', '.ods', '.csv', '.zip', '.pdf', '.json')
+
+
+def _moc(t):
+    """Giờ sửa của TepKho → số giây (sắp xếp)."""
+    try:
+        return datetime.fromisoformat((t.sua_luc or '').replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _con(lg):
+    """{tên logic: TepKho} con trực tiếp của thư mục logic lg (nhớ)."""
+    from kho import dinh_danh as dd
+    k, _ = ket_noi()
+    return _nho_tam(('con', lg), lambda: {dd.ten(x.duong_dan): x for x in k.liet_ke(lg)})
+
+
+def link(lg):
+    """URL mở trên Drive của đường dẫn logic (thư mục / Google Sheet / file); không có → None."""
+    from kho import dinh_danh as dd
+    k, _ = ket_noi()
+    t = k.thong_tin(lg)
+    if t is None:
+        return None
+    if t.kieu == dd.THU_MUC:
+        return f'https://drive.google.com/drive/folders/{t.id}'
+    if t.kieu == dd.SHEET:
+        return f'https://docs.google.com/spreadsheets/d/{t.id}/edit'
+    return f'https://drive.google.com/file/d/{t.id}/view'
+
+
+# ---------------------------------------------------------------- danh sách từ kho (paths.list_* gọi sang)
+@_an_toan(list)
+def ds_dia_ban():
+    """[(địa bàn, sửa được, ID thư mục)] Gmail này được chia sẻ."""
+    k, _ = ket_noi()
+    return _nho_tam(('dia_ban',), lambda: [(t.duong_dan, t.sua_duoc, t.id) for t in k.liet_ke_dia_ban()])
+
+
+@_an_toan(list)
+def ds_excel():
+    """Như paths.list_raw_excel: Excel trong dau_vao/excel/ của địa bàn trên kho (đường dẫn ảo)."""
+    from kho import dinh_danh as dd
+    if not config.INPUT_EXCEL:
+        return []
+    return sorted(Path(config.INPUT_EXCEL) / t for t, x in _con(logic(config.INPUT_EXCEL)).items()
+                  if x.kieu != dd.THU_MUC and fnmatch(t.lower(), '*.xls*'))
+
+
+def _la_thu_muc_ho_so(ten, files):
+    """Như ingest.la_thu_muc_ho_so cho thư mục trên kho: có PDF và mọi PDF mang mã trùng tên thư mục."""
+    from ocr import ingest
+    pdfs = [f for f in files if f.lower().endswith('.pdf')]
+    return bool(pdfs) and all(ingest.ten_thu_muc_ho_so(ingest.parse_name(f)[0]) == ten for f in pdfs)
+
+
+@_an_toan(list)
+def ds_nguon_ho_so():
+    """Như paths.list_incoming_sources: dau_vao/ho_so_quet, các bộ (trừ thư mục của từng hồ sơ) và ZIP trên kho — hai lượt liệt kê."""
+    from kho import dinh_danh as dd
+    inc = config.INPUT_HO_SO
+    if not inc:
+        return []
+    lg = logic(inc)
+    con = _con(lg)
+    if not con:
+        return []
+    k, _ = ket_noi()
+    bo = sorted(t for t, x in con.items() if x.kieu == dd.THU_MUC)
+    tang2 = _nho_tam(('con2', lg), lambda: k.liet_ke_nhieu([f'{lg}/{t}' for t in bo]))
+    out = [Path(inc)]
+    out += [Path(inc) / t for t in bo if not _la_thu_muc_ho_so(t, [dd.ten(x.duong_dan) for x in tang2.get(dd.chuan_duong_dan(f'{lg}/{t}'), [])])]
+    out += [Path(inc) / t for t, x in sorted(con.items()) if x.kieu != dd.THU_MUC and t.lower().endswith('.zip')]
+    return out
+
+
+@_an_toan(0)
+def dem_pdf(nguon):
+    """Số PDF trong một nguồn (bộ / cả dau_vao/ho_so_quet) trên kho — một lượt liệt kê mỗi tầng."""
+    from kho import dinh_danh as dd
+    lg = logic(nguon)
+    if lg.lower().endswith('.zip'):
+        return 0
+    k, _ = ket_noi()
+    ds = _nho_tam(('cay', lg), lambda: [x.duong_dan for x in k.liet_ke(lg, de_quy=True) if x.kieu != dd.THU_MUC])
+    return sum(1 for p in ds if p.lower().endswith('.pdf'))
+
+
+def _phien_kho():
+    """{mã phiên: {'thu_muc': TepKho, 'tep': {tên: TepKho} con trực tiếp, 'con': {phan_loai|bieu_mau|bao_cao: {tên: TepKho}}}} của
+    dot/ trên kho — ba lượt liệt kê cho cả địa bàn (dot/, mọi thư mục phiên, các thư mục con cần xem) thay vì vài lượt mỗi phiên."""
+    from kho import dinh_danh as dd
+    if not config.DOT_DIR:
+        return {}
+    k, _ = ket_noi()
+    goc = logic(config.DOT_DIR)
+
+    def doc():
+        phien = [t for t in k.liet_ke(goc) if t.kieu == dd.THU_MUC]
+        t2 = k.liet_ke_nhieu([t.duong_dan for t in phien]) if phien else {}
+        can = [f'{p}/{x}' for p, ds in t2.items() for x in CON_PHIEN if any(dd.ten(t.duong_dan) == x and t.kieu == dd.THU_MUC for t in ds)]
+        t3 = k.liet_ke_nhieu(can) if can else {}
+        return {dd.ten(t.duong_dan): {'thu_muc': t, 'tep': {dd.ten(x.duong_dan): x for x in t2.get(t.duong_dan, [])},
+                                       'con': {x: {dd.ten(y.duong_dan): y for y in t3.get(f'{t.duong_dan}/{x}', [])} for x in CON_PHIEN}}
+                for t in phien}
+    return _nho_tam(('phien', goc), doc)
+
+
+def _tdp(ph):
+    """(TDP, suy từ tên file) của phiên từ phan_loai.json trên kho (nhớ theo phiên bản file)."""
+    from kho.loi import KhoLoi
+    t = ph['con']['phan_loai'].get('phan_loai.json')
+    if t is None:
+        return '', False
+    k, _ = ket_noi()
+
+    def doc():
+        try:
+            return paths.tdp_tu_log(json.loads(k.dr.doc_noi_dung(t.id)))
+        except (KhoLoi, ValueError):
+            return '', False
+    return _nho_tam(('tdp', t.id, t.phien_ban), doc, giay=24 * 3600)
+
+
+@_an_toan(list)
+def ds_phien():
+    """Như paths.list_dot() từ kho: [(mã phiên, {'phan_loai', 'moc_gd1', 'ocr', 'ocr_xong', 'tdp', 'tdp_suy'})], phiên mới đổi trước
+    (giờ sửa mới nhất của file ngay trong thư mục phiên — giờ của thư mục trên Drive không đổi khi file bên trong đổi)."""
+    pk, out, moi = _phien_kho(), [], {}
+    for ma, ph in pk.items():
+        pl, tep = ph['con']['phan_loai'].get(config.PHAN_LOAI_FILE), ph['tep']
+        tdp, suy = _tdp(ph) if pl else ('', False)
+        out.append((ma, {'phan_loai': pl is not None, 'moc_gd1': _moc(pl) if pl else 0.0, 'ocr': 'manifest.json' in tep or 'ho_so' in tep,
+                         'ocr_xong': 'tong_ket.json' in tep, 'tdp': tdp, 'tdp_suy': suy}))
+        moi[ma] = max([_moc(ph['thu_muc'])] + [_moc(x) for x in tep.values()])
+    return sorted(out, key=lambda x: moi[x[0]], reverse=True)
+
+
+@_an_toan(list)
+def ds_ra_soat(ma):
+    """Bảng rà soát của phiên trên kho, mới sửa trước — Path(tên) tương đối: commands.build_argv giữ nguyên nên Bước 5 nhận
+    --ra-soat <tên bảng> (đọc thẳng Google Sheet, không kéo về)."""
+    ph = _phien_kho().get(ma) or {'tep': {}}
+    bang = [(t, x) for t, x in ph['tep'].items() if t.startswith('ra_soat') and t.lower().endswith('.xlsx')]
+    return [Path(t) for t, _ in sorted(bang, key=lambda b: _moc(b[1]), reverse=True)]
+
+
+@_an_toan(False)
+def co_so_theo_doi():
+    from kho import dinh_danh as dd
+    if not config.THEO_DOI_PATH:
+        return False
+    lg = logic(config.THEO_DOI_PATH)
+    return dd.ten(lg) in _con(dd.cha(lg))
+
+
+def trang_thai_phien(ma):
+    """Như tien_trinh.trang_thai_dot cho phiên trên kho: {bước: 'xong' | 'dang' | 'chua' | None}."""
+    from kho import dinh_danh as dd
+    out = {0: None, 1: 'chua', 2: 'xong' if co_so_theo_doi() else 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
+    try:
+        ph = _phien_kho().get(ma)
+    except Exception as e:  # noqa: BLE001 — lỗi kho: thanh bước để trống, câu lỗi hiện ở đầu trang
+        _loi['cau'] = str(e)
+        ph = None
+    if not ph:
+        return out
+    if config.PHAN_LOAI_FILE in ph['con']['phan_loai']:
+        out[1] = 'xong'
+    if any(not t.startswith('_') for t in ph['con']['bieu_mau']):
+        out[3] = 'xong'
+    tep = ph['tep']
+    out[4] = 'xong' if 'tong_ket.json' in tep else 'dang' if ('manifest.json' in tep or 'ho_so' in tep) else 'chua'
+    if any(t.lower().endswith('.xlsx') and x.kieu == dd.NHI_PHAN for t, x in ph['con']['bao_cao'].items()):
+        out[5] = 'xong'
+    return out
+
+
+def dieu_phoi(ma):
+    """Bảng điều phối phiên nhiều máy ma (kho/dieu_phoi.bang_dieu_phoi) — manifest nhớ 10 phút, tiến độ nhớ 4 giây."""
+    from kho import dieu_phoi as dp
+    k, _ = ket_noi()
+    ph = dp.Phien(config.DIA_BAN, ma)
+    groups = _nho_tam(('groups', ph.goc), lambda: dp.doc_manifest(k, ph)[2], giay=600)
+    return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups), giay=4)
+
+
+# ---------------------------------------------------------------- tải lên từ trình duyệt
+def _day(k, ten, nd, p):
+    """Ghi nd (bytes) lên đường dẫn logic p qua file tạm cùng tên (Drive nhận đúng loại file, không phải octet-stream), không đè."""
+    from kho.loi import KhoXungDot
+    with tempfile.TemporaryDirectory(prefix='gtdd_tai_len_') as d:
+        f = Path(d) / Path(ten).name
+        f.write_bytes(nd)
+        try:
+            k.tai_len(f, p, neu_phien_ban='moi')
+        except KhoXungDot:
+            return 'đã có file cùng tên trên kho — đổi tên rồi tải lại (không đè)'
+    return ''
+
+
+def tai_len_excel(tep):
+    """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]."""
+    k, _ = ket_noi()
+    goc, out = logic(config.INPUT_EXCEL), []
+    for ten, nd in tep:
+        ten = Path(ten).name
+        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}')
+        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
+    lam_moi()
+    return out
+
+
+def tai_len_ho_so(bo, tep):
+    """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
+    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). → [(tên, đường dẫn logic | None, ghi chú)]."""
+    from kho import dinh_danh as dd
+    from ocr import ingest
+    k, _ = ket_noi()
+    goc, out = logic(config.INPUT_HO_SO), []
+    bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
+    for ten, nd in tep:
+        ten = Path(ten).name
+        if ten.lower().endswith('.zip'):
+            p = f'{goc}/{ten}'
+        elif ten.lower().endswith('.pdf'):
+            ma, _, _, why = ingest.parse_name(ten)
+            if not ma or why:
+                out.append((ten, None, f'tên file không đúng cú pháp <Mã>-GCN.pdf / <Mã>-GT.pdf: {why or "không đọc được mã"}'))
+                continue
+            p = f'{goc}/{bo}/{ingest.ten_thu_muc_ho_so(ma)}/{ten}'
+        else:
+            out.append((ten, None, 'chỉ nhận PDF hoặc ZIP'))
+            continue
+        ghi_chu = _day(k, ten, nd, p)
+        out.append((ten, None if ghi_chu else p, ghi_chu))
+    lam_moi()
+    return out
+
+
+# ---------------------------------------------------------------- "Sẵn sàng?" của trang Chạy bước
+def readiness(stage, luong=None):
+    """Như commands.readiness nhưng xét trên kho: đăng nhập, quyền với địa bàn, đầu vào / phiên trên kho → [(đạt, thông điệp)]."""
+    from kho.loi import KhoLoi
+    try:
+        k, _ = ket_noi()
+    except KhoLoi as e:
+        return [(False, f'Chưa đăng nhập kho Drive — bấm "Đăng nhập Google" ở thanh bên ({e})')]
+    out = [(True, f'Kho Drive: đăng nhập {k.ai.email}')]
+    quyen = {d: sua for d, sua, _ in ds_dia_ban()}
+    if config.DIA_BAN not in quyen:
+        out.append((False, f'Gmail này chưa được chia sẻ địa bàn {config.DIA_BAN} — nhờ quản trị cấp quyền'))
+    elif not quyen[config.DIA_BAN]:
+        out.append((False, f'Chỉ có quyền xem địa bàn {config.DIA_BAN} — không chạy bước được'))
+    if stage == 1 or (stage == 0 and luong != 'ocr'):
+        raw = ds_excel()
+        out.append((bool(raw), f'Excel trên kho (dau_vao/excel): {len(raw)} file' if raw else 'Chưa có Excel trong dau_vao/excel/ trên kho — tải lên ở ô bên trái'))
+    runs = [m for m, i in ds_phien() if i['phan_loai']]
+    if stage == 2:
+        out.append((bool(runs), f'Kết quả Bước 1 mới nhất: mã phiên {runs[0]}' if runs else 'Chưa chạy Bước 1 lần nào'))
+        out.append((True, 'Sổ theo dõi đã có trên kho → sẽ cập nhật, giữ dữ liệu nhập tay' if co_so_theo_doi() else 'Chưa có sổ → sẽ tạo mới'))
+    if stage == 3:
+        out.append((co_so_theo_doi(), 'Có sổ theo dõi trên kho' if co_so_theo_doi() else 'Chưa có sổ theo dõi (chạy Bước 2)'))
+    if stage == 4 or (stage == 0 and luong == 'ocr'):
+        n_pdf = dem_pdf(config.INPUT_HO_SO) if config.INPUT_HO_SO else 0
+        out.append((n_pdf > 0 or len(ds_nguon_ho_so()) > 1, f'{n_pdf} PDF trên kho (dau_vao/ho_so_quet)' if n_pdf
+                    else 'Chưa có PDF/ZIP trong dau_vao/ho_so_quet/ trên kho — tải lên ở ô bên trái'))
+        from ocr import llm_ocr
+        if not llm_ocr.available_providers():
+            out.append((False, 'Chưa có khóa OCR trên máy này — OCR (Bước 4 OCR mới / Tham gia) không chạy được'))
+    if stage == 5:
+        done = [m for m, i in ds_phien() if i['ocr_xong']]
+        out.append((bool(done), f'Phiên OCR đã tổng hợp xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))
+    return out
+
+
+# ---------------------------------------------------------------- thanh bên
+def tom_tat():
+    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị), file của mình chờ
+    kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc mỗi lượt)."""
+    from kho import dung_luong, khoa, so_huu, vung_tam
+    from kho.loi import KhoLoi
+    k, _ = ket_noi()
+
+    def doc():
+        try:
+            dl_kho = dung_luong.doc_ban_ghi_kho(k)
+        except KhoLoi:
+            dl_kho = None
+        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho),
+                'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
+    out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
+    out['email'], out['vung_tam'] = k.ai.email, vung_tam.con_sot()
+    return out
+
+
+def _mo_dang_nhap():
+    """Chạy kho_dang_nhap.py (mở trang đăng nhập Google trong trình duyệt của máy này, chờ người dùng xong) ở tiến trình riêng."""
+    return subprocess.Popen([paths.PYTHON, '-X', 'utf8', str(paths.SCRIPTS / 'kho_dang_nhap.py')], cwd=str(paths.ROOT),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
+                            env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+
+
+def _thanh_dung_luong(st, nhan, dl):
+    from kho import dung_luong
+    if dl.gioi_han:
+        st.progress(min(1.0, dl.ty_le), text=f'{nhan}: {dung_luong.gb(dl.da_dung)} / {dung_luong.gb(dl.gioi_han)}')
+    else:
+        st.caption(f'{nhan}: {dung_luong.gb(dl.da_dung)} (không giới hạn)')
+
+
+def ve_thanh_ben(runner):
+    """Khối Kho Drive ở thanh bên (chỉ chế độ kho). → True nếu đã đăng nhập và đọc được kho (các trang làm việc được)."""
+    import streamlit as st
+    from kho import dung_luong, khoa, xac_thuc
+    from kho.loi import KhoLoi
+    st.markdown('**☁ Kho Drive**')
+    dn = st.session_state.get('kho_dang_nhap')
+    if dn is not None:
+        if dn.poll() is None:
+            st.info('Đang chờ bạn đăng nhập Google trong cửa sổ trình duyệt vừa mở…')
+
+            @st.fragment(run_every=2)
+            def _cho():
+                if dn.poll() is not None:
+                    st.rerun()
+                if st.button('Hủy đăng nhập', key='kho_huy_dang_nhap'):
+                    dn.kill()
+                    st.rerun()
+            _cho()
+            return False
+        ra = (dn.communicate()[0] or '').strip()
+        st.session_state.pop('kho_dang_nhap')
+        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
+        lam_moi()
+    ma, dong = st.session_state.get('kho_dang_nhap_kq') or (None, '')
+    if ma not in (None, 0):
+        st.error(f'Đăng nhập không xong: {dong or "đã hủy"}')
+    if not xac_thuc.co_token('nguoi'):
+        st.warning('Máy này chưa đăng nhập Gmail của bạn.')
+        if st.button('Đăng nhập Google', type='primary', key='kho_dang_nhap_nut', width='stretch',
+                     help='Mở trang đăng nhập Google trong trình duyệt; mật khẩu chỉ gõ trên trang của Google'):
+            st.session_state['kho_dang_nhap'] = _mo_dang_nhap()
+            st.session_state.pop('kho_dang_nhap_kq', None)
+            st.rerun()
+        return False
+    try:
+        tt = tom_tat()
+    except KhoLoi as e:
+        st.error(f'Kho Drive: {e}')
+        if st.button('Đăng nhập lại', key='kho_dang_nhap_lai', width='stretch', help='Đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày)'):
+            st.session_state['kho_dang_nhap'] = _mo_dang_nhap()
+            st.rerun()
+        return False
+    c1, c2 = st.columns([4, 2], vertical_alignment='center')
+    c1.caption(f'Gmail: **{tt["email"]}**')
+    if c2.button('Đăng xuất', key='kho_dang_xuat', disabled=runner.is_running(), help='Bỏ đăng nhập trên máy này'):
+        xac_thuc.dang_xuat('nguoi')
+        lam_moi()
+        st.rerun()
+    _thanh_dung_luong(st, 'Gmail của bạn', tt['ca_nhan'])
+    if tt['kho'] is None:
+        st.caption('Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).')
+    else:
+        _thanh_dung_luong(st, 'Kho', tt['kho'])
+        muc, cau = dung_luong.danh_gia_kho(tt['kho'])
+        if muc != dung_luong.OK:
+            (st.error if muc == dung_luong.ERR else st.warning)(cau)
+        if tt['kho_cu']:
+            st.warning(f'Việc nền kho không cập nhật từ {tt["kho"].luc} — báo quản trị (file mới chưa về kho).')
+    if tt['cho_chuyen']:
+        st.caption(f'{tt["cho_chuyen"]} file của bạn chờ kho nhận sở hữu (việc nền máy quản trị nhận 10 phút/lần).')
+    if tt['khoa']:
+        with st.expander(f'Khóa máy này đang giữ ({len(tt["khoa"])})'):
+            for x in tt['khoa']:
+                st.caption(f'`{x.ten}` — hết hạn {x.het_han}')
+            if st.button('Giải phóng khóa của máy này', key='kho_giai_phong', disabled=runner.is_running(),
+                         help='Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút'):
+                so = khoa.giai_phong_cua_may(ket_noi()[0])
+                lam_moi()
+                st.toast(f'Đã giải phóng {so} khóa', icon='🔓')
+                st.rerun()
+    if tt['vung_tam']:
+        st.warning(f'{len(tt["vung_tam"])} lần chạy trên máy này chưa đẩy xong kết quả lên kho.')
+        if st.button('⬆ Đẩy tiếp lên kho', key='kho_tiep_tuc', disabled=runner.is_running(), width='stretch'):
+            from core import commands
+            try:
+                runner.start('Đẩy tiếp kết quả lên kho', 'chay_tren_kho.py', ['--tiep-tuc'], extra_env=commands.moi_truong_chay())
+            except RuntimeError as e:
+                st.error(str(e))
+            st.rerun()
+    db = {d: i for d, _, i in ds_dia_ban()}.get(config.DIA_BAN)
+    if db:
+        st.link_button('Mở địa bàn trên Drive', f'https://drive.google.com/drive/folders/{db}', width='stretch')
+    return True

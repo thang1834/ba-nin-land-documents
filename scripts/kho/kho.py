@@ -250,6 +250,38 @@ class Kho:
             out.append(self._tep(p, chinh))
         return out
 
+    def _con_theo_lo(self, cac_cha):
+        """[(đường dẫn logic thư mục, ID)] → {thư mục: [TepKho con theo tên]} — mỗi LO_CHA thư mục một truy vấn ('a' in parents
+        or 'b' in parents …); nhớ ID các thư mục con."""
+        con = {}
+        for i in range(0, len(cac_cha), LO_CHA):
+            lo = {id_: p for p, id_ in cac_cha[i:i + LO_CHA]}
+            q = ' or '.join(f"'{dd.thoat_truy_van(x)}' in parents" for x in lo)
+            nhom = {}
+            for f in self.dr.files_list(f'({q}) and trashed = false' if len(lo) > 1 else f'{q} and trashed = false'):
+                cha = next((x for x in f.get('parents') or [] if x in lo), None)
+                if cha is not None:
+                    nhom.setdefault(cha, {}).setdefault(self._ten_logic(f), []).append(f)
+            for id_, p_cha in lo.items():
+                con[p_cha] = []
+                for ten_logic, ds in sorted(nhom.get(id_, {}).items()):
+                    p = f'{p_cha}/{ten_logic}' if p_cha else ten_logic
+                    chinh, thua = dd.chon_ban_chinh(ds)
+                    if thua:
+                        self.trung.append((p, [f['id'] for f in thua]))
+                    t = self._tep(p, chinh)
+                    con[p_cha].append(t)
+                    if t.kieu == dd.THU_MUC:
+                        self._thu_muc[p] = t.id
+        return con
+
+    def liet_ke_nhieu(self, cac_thu_muc):
+        """Con trực tiếp của nhiều thư mục logic một lượt (mỗi LO_CHA thư mục một truy vấn; thư mục vừa liệt kê qua thư mục cha thì
+        không dò lại ID) → {thư mục: [TepKho con theo tên]}; thư mục không có trên kho → []."""
+        cac = [dd.chuan_duong_dan(p) for p in cac_thu_muc]
+        con = self._con_theo_lo([(p, i) for p in cac if (i := self._id_thu_muc(p)) is not None])
+        return {p: con.get(p, []) for p in cac}
+
     def liet_ke(self, thu_muc='', de_quy=False):
         """File/thư mục con của thu_muc (đường dẫn logic, sắp theo tên); de_quy=True đi hết cây con (con của mỗi thư mục ngay sau
         nó) — mỗi tầng một truy vấn cho tối đa LO_CHA thư mục ('a' in parents or 'b' in parents …) thay vì một truy vấn mỗi thư
@@ -260,29 +292,9 @@ class Kho:
             return []
         con, tang = {}, [(goc, cha_id)]                     # con: thư mục → [TepKho con theo tên]
         while tang:
-            tiep = []
-            for i in range(0, len(tang), LO_CHA):
-                lo = {id_: p for p, id_ in tang[i:i + LO_CHA]}
-                q = ' or '.join(f"'{dd.thoat_truy_van(x)}' in parents" for x in lo)
-                nhom = {}
-                for f in self.dr.files_list(f'({q}) and trashed = false' if len(lo) > 1 else f'{q} and trashed = false'):
-                    cha = next((x for x in f.get('parents') or [] if x in lo), None)
-                    if cha is not None:
-                        nhom.setdefault(cha, {}).setdefault(self._ten_logic(f), []).append(f)
-                for id_, p_cha in lo.items():
-                    con[p_cha] = []
-                    for ten_logic, ds in sorted(nhom.get(id_, {}).items()):
-                        p = f'{p_cha}/{ten_logic}' if p_cha else ten_logic
-                        chinh, thua = dd.chon_ban_chinh(ds)
-                        if thua:
-                            self.trung.append((p, [f['id'] for f in thua]))
-                        t = self._tep(p, chinh)
-                        con[p_cha].append(t)
-                        if t.kieu == dd.THU_MUC:
-                            self._thu_muc[p] = t.id
-                            if de_quy:
-                                tiep.append((p, t.id))
-            tang = tiep
+            moi = self._con_theo_lo(tang)
+            con.update(moi)
+            tang = [(t.duong_dan, t.id) for ds in moi.values() for t in ds if t.kieu == dd.THU_MUC] if de_quy else []
         out = []
 
         def tra(p):

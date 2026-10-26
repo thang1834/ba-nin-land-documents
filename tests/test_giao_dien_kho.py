@@ -1,0 +1,245 @@
+"""Giao diện ở chế độ kho Drive (giai đoạn 5) trên Drive + Sheets giả: danh sách lấy từ kho (Excel, nguồn hồ sơ quét, phiên, bảng rà
+soát) thành đường dẫn ảo mà commands.build_argv đổi ra kho:…, tải file lên kho, "Sẵn sàng?" trên kho, lệnh Bước 4 nhiều máy, bảng điều
+phối, khối Kho Drive ở thanh bên và trang Chạy bước OCR chế độ kho (AppTest)."""
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+import config
+import kho
+from kho import bang as B, dieu_phoi, dung_luong, khoa, xac_thuc
+from kho.bang_gia import MayChuSheets
+from kho.kho import Kho, NguoiLam
+from kho.kho_gia import MayChuGia
+from kho.loi import KhoChuaDangNhap
+from ocr import review
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+from core import commands, kho_ui, paths, tien_trinh  # noqa: E402
+
+st_testing = pytest.importorskip('streamlit.testing.v1')
+AppTest = st_testing.AppTest
+KHO, AN, BINH = 'kho.gtdd@gmail.com', 'an@gmail.com', 'binh@gmail.com'
+DB = 't/p'
+THANH_BEN = f'''
+import sys
+sys.path.insert(0, r"{ROOT / 'ui'}")
+from core import kho_ui
+
+
+class _Runner:
+    def is_running(self):
+        return False
+
+
+kho_ui.ve_thanh_ben(_Runner())
+'''
+
+
+@pytest.fixture
+def kg(dia_ban_tam, tmp_path, monkeypatch):
+    """Chế độ kho trên địa bàn tạm t/p: Drive giả có t/p + _he_thong chia cho An, Bình; kho_ui.ket_noi → An (máy MAY_A)."""
+    monkeypatch.setenv('KHO_BACKEND', 'drive')
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setattr(khoa, 'CHO_CHI_MUC', 0)
+    monkeypatch.setattr(khoa.GiuKhoa.__init__, '__defaults__', (khoa.TTL, 0, 0, khoa.time.sleep))
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
+    mc = MayChuGia(KHO)
+    mc.goc = mc.tao_goc()
+    kk = Kho(mc.ket_noi(KHO), mc.goc, KHO, NguoiLam(may='MAYQT', email=KHO), cho_chi_muc=0)
+    for p in (DB, '_he_thong'):
+        fid = kk.dam_bao_diem_vao(p).id
+        for email in (AN, BINH):
+            mc.chia_se(fid, email, 'writer')
+    ms = MayChuSheets(KHO, nguon=lambda fid: (mc.files.get(fid) or {}).get('noi_dung'))
+
+    def mo(may='MAY_A', email=AN):
+        k = Kho(mc.ket_noi(email), mc.goc, KHO, NguoiLam(may=may, email=email, viec='giao_dien'), cho_chi_muc=0)
+        return k, B.Bang(ms.ket_noi(email), k.ai, KHO)
+    kn = mo()
+    monkeypatch.setattr(kho_ui, 'ket_noi', lambda: kn)
+    monkeypatch.setattr(kho, 'mo_kho_bang', lambda vai=None, viec=None: mo())
+    kho_ui.lam_moi()
+    yield SimpleNamespace(mc=mc, ms=ms, mo=mo, kk=kk, k=kn[0], b=kn[1])
+    kho_ui.lam_moi()
+
+
+def test_excel_tren_kho_tai_len_chon_va_lenh(kg):
+    assert paths.list_raw_excel() == []
+    kq = kho_ui.tai_len_excel([('TDP Bích Động.xlsx', b'excel 1'), ('TDP B.xlsx', b'excel 2')])
+    assert [d for _, d, _ in kq] == [f'{DB}/dau_vao/excel/TDP Bích Động.xlsx', f'{DB}/dau_vao/excel/TDP B.xlsx']
+    ds = paths.list_raw_excel()
+    assert [p.name for p in ds] == ['TDP B.xlsx', 'TDP Bích Động.xlsx'] and not ds[0].exists()      # đường dẫn ảo trong data/
+    assert kho_ui.tai_len_excel([('TDP B.xlsx', b'khac')])[0][2].startswith('đã có file cùng tên')
+    assert kg.k.doc_bytes(f'{DB}/dau_vao/excel/TDP B.xlsx') == b'excel 2'                            # không đè
+    script, args, _ = commands.build_argv(1, {'run_id': 'p1', 'moi': str(ds[1]), 'tdp': 'Bích Động'})
+    assert script == 'chay_tren_kho.py' and 'kho:dau_vao/excel/TDP Bích Động.xlsx' in args
+
+
+def test_trang_chay_buoc_excel_che_do_kho(kg):
+    """Trang Chạy bước Excel chế độ kho: chưa có Excel → khung tải lên, nhắc tải lên kho (không chỉ thư mục trên máy); có rồi → ô chọn
+    ghi đường dẫn trên kho."""
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any(w.value.startswith('Chưa có Excel trong `dau_vao/excel/` trên kho') for w in at.warning)
+    assert any(e.label.startswith('⬆ Tải Excel TDP') for e in at.expander)
+    kho_ui.tai_len_excel([('TDP A.xlsx', b'x')])
+    at.run()
+    assert not at.exception, at.exception
+    assert not any('Chưa có Excel' in w.value for w in at.warning)
+    assert any(c.value == '☁ `kho:dau_vao/excel/TDP A.xlsx`' for c in at.caption), [c.value for c in at.caption]
+
+
+def test_ho_so_quet_tren_kho_tai_len_nguon_va_dem_pdf(kg):
+    kq = {t: (d, g) for t, d, g in kho_ui.tai_len_ho_so('bo1', [
+        ('HS1-GCN.pdf', b'%PDF 1'), ('HS1-GT.pdf', b'%PDF 2'), ('HS2-GCN.pdf', b'%PDF 3'), ('ghi chu.pdf', b'x'), ('bo2.zip', b'PK'),
+        ('a.txt', b'')])}
+    assert kq['HS1-GCN.pdf'][0] == f'{DB}/dau_vao/ho_so_quet/bo1/HS1/HS1-GCN.pdf'                 # vào thẳng <bộ>/<Mã>/
+    assert kq['bo2.zip'][0] == f'{DB}/dau_vao/ho_so_quet/bo2.zip' and kq['a.txt'] == (None, 'chỉ nhận PDF hoặc ZIP')
+    assert kq['ghi chu.pdf'][0] is None and 'cú pháp' in kq['ghi chu.pdf'][1]
+    kg.k.ghi_bytes(f'{DB}/dau_vao/ho_so_quet/HS9/HS9-GCN.pdf', b'%PDF 9')                         # thư mục của một hồ sơ: không phải bộ
+    kho_ui.lam_moi()
+    inc = paths.config.INPUT_HO_SO
+    assert paths.list_incoming_sources() == [inc, inc / 'bo1', inc / 'bo2.zip']
+    assert [paths.la_thu_muc(p) for p in paths.list_incoming_sources()] == [True, True, False]
+    assert (tien_trinh.dem_pdf(inc / 'bo1'), tien_trinh.dem_pdf(inc), tien_trinh.dem_pdf(inc / 'bo2.zip')) == (3, 4, 0)
+    with pytest.raises(ValueError):
+        kho_ui.tai_len_ho_so('a:b', [('HS1-GCN.pdf', b'x')])
+
+
+def test_phien_tren_kho_trang_thai_bang_ra_soat_it_truy_van(kg, monkeypatch):
+    k, b, g = kg.k, kg.b, f'{DB}/dot'
+    k.ghi_bytes(f'{g}/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')
+    k.ghi_bytes(f'{g}/p1/phan_loai/phan_loai.json', json.dumps({'tdp': 'Bích Động'}).encode())
+    k.ghi_bytes(f'{g}/p1/bieu_mau/dat_o/a.docx', b'docx')
+    k.ghi_bytes(f'{g}/p2/manifest.json', b'{}')
+    for p in ('manifest.json', 'tong_ket.json', 'bao_cao/BaoCao.xlsx'):
+        k.ghi_bytes(f'{g}/p3/{p}', b'{}')
+    review.tao_ra_soat_sheets(b, k.tao_sheet(f'{g}/p3/ra_soat.xlsx').id, [], [], {})
+    kg.mc.tien_gio(5)
+    review.tao_ra_soat_sheets(b, k.tao_sheet(f'{g}/p3/ra_soat_moi_20261027_090000.xlsx').id, [], [], {})
+    k.ghi_bytes(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx', b'so')
+    goi, goc = [], k.dr.files_list
+    monkeypatch.setattr(k.dr, 'files_list', lambda q, *a, **kw: goi.append(q) or goc(q, *a, **kw))
+    dot = dict(paths.list_dot())
+    assert set(dot) == {'p1', 'p2', 'p3'} and dot['p1']['phan_loai'] and dot['p1']['tdp'] == 'Bích Động'
+    assert (dot['p2']['ocr'], dot['p2']['ocr_xong'], dot['p3']['ocr_xong']) == (True, False, True)
+    assert len(goi) <= 3                                  # dot/, mọi thư mục phiên, các thư mục con cần — không vài truy vấn mỗi phiên
+    assert paths.list_tdp() == {'Bích Động': ['p1']} and dict(paths.list_batches()) == {'p2': False, 'p3': True}
+    rs = paths.list_ra_soat('p3')
+    assert [p.name for p in rs] == ['ra_soat_moi_20261027_090000.xlsx', 'ra_soat.xlsx'] and not rs[0].is_absolute()
+    assert tien_trinh.trang_thai_dot('p1') == {0: None, 1: 'xong', 2: 'xong', 3: 'xong', 4: 'chua', 5: 'chua'}
+    assert tien_trinh.trang_thai_dot('p2')[4] == 'dang'
+    assert (tien_trinh.trang_thai_dot('p3')[4], tien_trinh.trang_thai_dot('p3')[5]) == ('xong', 'xong')
+    _, args, _ = commands.build_argv(5, {'batch_id': 'p3', 'ra_soat': str(rs[0])})
+    assert args[args.index('--ra-soat') + 1] == 'ra_soat_moi_20261027_090000.xlsx'           # Bước 5 đọc thẳng Google Sheet theo tên
+
+
+def test_san_sang_tren_kho_va_loi_kho_khong_vo_trang(kg, monkeypatch):
+    from ocr import llm_ocr
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
+    r = commands.readiness(4, 'ocr')
+    assert r[0] == (True, f'Kho Drive: đăng nhập {AN}') and any('Chưa có PDF/ZIP' in m for _, m in r) and any('khóa OCR' in m for _, m in r)
+    monkeypatch.setattr(paths.config, 'DIA_BAN', 'x/y')
+    assert any('chưa được chia sẻ địa bàn x/y' in m for ok, m in commands.readiness(1, 'excel') if not ok)
+
+    def hong():
+        raise KhoChuaDangNhap('Máy này chưa đăng nhập Gmail của bạn')
+    monkeypatch.setattr(kho_ui, 'ket_noi', hong)
+    kho_ui.lam_moi()
+    assert paths.list_dot() == [] and 'chưa đăng nhập' in kho_ui.loi_gan_nhat()
+    assert commands.readiness(1, 'excel')[0][0] is False
+
+
+def test_lenh_buoc4_nhieu_may(kg):
+    src = str(paths.config.INPUT_HO_SO / 'bo1')
+
+    def trong(p):
+        _, a, _ = commands.build_argv(4, p)
+        return a[a.index('--') + 1:]
+    assert trong({'batch_id': 'p1', 'source': src, 'che_do': 'tiep-nhan', 'sap_xep': True}) == [
+        '4_ocr_processor.py', '--dot', 'p1', '--source', 'kho:dau_vao/ho_so_quet/bo1', '--che-do', 'tiep-nhan']
+    assert trong({'batch_id': 'p1', 'che_do': 'ocr', 'workers': 3, 'engine': 'llm'}) == [
+        '4_ocr_processor.py', '--dot', 'p1', '--tham-gia', '--engine', 'llm', '--workers', '3']
+    assert trong({'batch_id': 'p1', 'che_do': 'tong-hop', 'cho_phep_thieu': True}) == [
+        '4_ocr_processor.py', '--dot', 'p1', '--che-do', 'tong-hop', '--cho-phep-thieu']
+    assert '--ghi-de' in trong({'batch_id': 'p1', 'source': src, 'che_do': 'tiep-nhan', 'ghi_de': True})
+
+
+def test_bang_dieu_phoi(kg, tmp_path):
+    from test_dieu_phoi import _im, _tiep_nhan, ocr_gia
+    k, b = _tiep_nhan(kg, ['HS01', 'HS02', 'HS03'])
+    ph = dieu_phoi.Phien(DB, 'p1')
+    _, _, groups = dieu_phoi.doc_manifest(k, ph)
+    assert dieu_phoi.lam_mot_ho_so(k, b, ph, dieu_phoi.bang_ra_soat(k, ph), 'HS01', groups['HS01'], ocr_gia(tmp_path / 'A'),
+                                   tmp_path / 'A', in_ra=_im) == 'xong'
+    assert khoa.gianh_khoa(kg.mo('MAY_B', BINH)[0], ph.khoa_hs('HS02'), cho=0) is not None
+    assert [(r['ma'], r['trang_thai'], r['may']) for r in kho_ui.dieu_phoi('p1')] == [
+        ('HS01', 'xong', 'MAY_A'), ('HS02', 'dang', 'MAY_B'), ('HS03', 'chua', '')]
+    import calendar
+    import time
+    from trang.chay_buoc import _gio_may                                                             # cột Lúc: giờ máy, không UTC
+    assert _gio_may('2026-10-27T01:15:30.000Z') == time.strftime('%H:%M', time.localtime(calendar.timegm((2026, 10, 27, 1, 15, 30))))
+    assert _gio_may('') == _gio_may(None) == _gio_may('sai') == ''
+
+
+def test_thanh_ben_kho(kg, monkeypatch):
+    tt = kho_ui.tom_tat()
+    assert (tt['email'], tt['kho'], tt['khoa'], tt['vung_tam']) == (AN, None, [], [])
+    kg.k.ghi_bytes(f'{DB}/x.json', b'{}')                                                           # file của An chờ kho nhận
+    dung_luong.ghi_ban_ghi_kho(kg.kk, dung_luong.DungLuong(email=KHO, gioi_han=100, da_dung=85, trong_drive=80, thung_rac=0))
+    assert khoa.gianh_khoa(kg.k, f'{DB}:theo_doi', cho=0) is not None
+    kho_ui.lam_moi()
+    tt = kho_ui.tom_tat()
+    assert tt['kho'].da_dung == 85 and tt['cho_chuyen'] >= 1 and [x.ten for x in tt['khoa']] == [f'{DB}:theo_doi']
+    at = AppTest.from_string(THANH_BEN, default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any(AN in c.value for c in at.caption) and any(b.label == 'Đăng xuất' for b in at.button)
+    assert any('Kho đã dùng 85%' in w.value for w in at.warning) and any('chờ kho nhận sở hữu' in c.value for c in at.caption)
+    next(b for b in at.button if b.label == 'Giải phóng khóa của máy này').click().run()
+    assert not at.exception, at.exception
+    assert not khoa.khoa_cua_may(kg.k)
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
+    at = AppTest.from_string(THANH_BEN, default_timeout=60)
+    at.run()
+    assert any(b.label == 'Đăng nhập Google' for b in at.button) and any('chưa đăng nhập' in w.value for w in at.warning)
+
+
+def test_trang_chay_buoc_ocr_che_do_kho_tham_gia(kg, monkeypatch):
+    from ocr import llm_ocr
+    from test_dieu_phoi import _tiep_nhan
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    kho_ui.tai_len_ho_so('bo1', [('HS1-GCN.pdf', b'%PDF')])
+    _tiep_nhan(kg, ['HS01', 'HS02'])                                                                 # phiên p1 nhiều máy đã tiếp nhận
+    kho_ui.lam_moi()
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any(m.value == f'✅ Kho Drive: đăng nhập {AN}' for m in at.markdown)
+    assert any(e.label.startswith('⬆ Tải hồ sơ quét') for e in at.expander)
+    nguon = next(s for s in at.selectbox if s.label == 'Hồ sơ quét định OCR')
+    assert 'bo1/' in nguon.options and any(c.value.startswith('☁ `kho:dau_vao/ho_so_quet') for c in at.caption)
+    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+    che_do = next(r for r in at.radio if r.label == 'Chế độ')
+    assert 'Tham gia OCR phiên đang chạy' in che_do.options and 'Tiếp nhận cho nhiều máy' in che_do.options
+    che_do.set_value('Tham gia OCR phiên đang chạy').run()
+    assert not at.exception, at.exception
+    assert any(s.label == 'Phiên nhiều máy đang OCR' and s.value == 'p1' for s in at.selectbox)
+    assert any('--tham-gia' in c.value for c in at.caption)
+    assert any(m.value.startswith('**Bảng điều phối**') for m in at.markdown) and at.dataframe
+
+
+def test_app_che_do_kho_chua_dang_nhap_chi_nhac_dang_nhap(kg, monkeypatch):
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any('đăng nhập Gmail của bạn ở thanh bên' in i.value for i in at.info)
+    assert any(b.label == 'Đăng nhập Google' for b in at.sidebar.button)
