@@ -2,20 +2,33 @@
 Bước 0: Kiểm tra môi trường, đầu vào và đầu ra trước khi chạy các bước.
 
 Mục đích: trả lời ba câu "máy đã sẵn sàng chưa", "đầu vào đúng chưa", "đầu ra sẽ nằm ở đâu / có đè gì không"
-trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài — trừ khi có --sap-xep: khi đó chuyển PDF nằm ngay
-trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên và nội dung file.
+trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài (trừ mục 0 hỏi siêu dữ liệu Google Drive) — trừ khi có
+--sap-xep: khi đó chuyển PDF nằm ngay trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên
+và nội dung file.
 
 Kiểm tra:
+  0. Kho Drive (chỉ khi KHO_BACKEND=drive hoặc máy đã đăng nhập Google — kho/kiem_tra.py): đăng nhập đúng Gmail, quyền với thư mục
+     kho, dung lượng của mình và của kho, file chờ chuyển sở hữu, chia sẻ công khai, đồng hồ, chỗ trống vùng tạm. Ở chế độ drive
+     thiếu đăng nhập / mất kết nối là lỗi chặn; ở chế độ local chỉ cảnh báo.
   1. Công cụ: Python, Tesseract + tessdata vie, LibreOffice, khóa API cho OCR LLM (chỉ báo có/không, không in khóa).
   2. Excel Bước 1 (--moi/--cu/--da-xu-ly): mở được, đủ cột bắt buộc, số dòng.
   3. Thư mục hồ sơ quét (--incoming): [--sap-xep] sắp xếp theo hồ sơ; tên file hợp lệ, file nằm nhầm thư mục hồ sơ,
      hồ sơ đủ GCN+GT, tổng số trang, ước thời gian OCR.
   4. Đầu ra: run_id/batch_id định dùng đã tồn tại chưa; sổ theo dõi hiện có; dung lượng thư mục kết quả.
 
+Phạm vi theo luồng (--luong, tùy chọn):
+  --luong excel (Bước 1 → 2 → 3): [1] chỉ LibreOffice (không cần Tesseract/khóa OCR), [2] Excel với --moi bắt buộc, [4] mã phiên bị
+     coi là trùng khi phan_loai/ hoặc bieu_mau/ của phiên đã có dữ liệu; --incoming/--sap-xep bị bỏ qua.
+  --luong ocr (Bước 4 → 5): [1] công cụ + khóa OCR như cũ, [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
+     khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
+  Không truyền --luong: kiểm cả hai luồng một lượt như trước.
+
 Cách chạy:
   python -X utf8 scripts/0_kiem_tra.py
   python -X utf8 scripts/0_kiem_tra.py --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "..." --da-xu-ly "..." --incoming data/<địa bàn>/dau_vao/ho_so_quet/ --dot dot01
   python -X utf8 scripts/0_kiem_tra.py --incoming data/<địa bàn>/dau_vao/ho_so_quet/ --sap-xep
+  python -X utf8 scripts/0_kiem_tra.py --luong excel --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "..." --da-xu-ly "..." --dot <mã phiên>
+  python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --sap-xep --dot <mã phiên>
 Mã thoát: 0 nếu không có lỗi chặn (cảnh báo vẫn có thể có), 1 nếu có lỗi phải sửa trước khi chạy.
 """
 
@@ -33,6 +46,13 @@ from ocr import ingest  # noqa: E402
 
 OK, WARN, ERR = '✓', '⚠', '✗'
 
+# Phần nối vào tiêu đề khi kiểm cho một luồng — ui/core/tien_trinh.lich_su_log nhận diện luồng bằng chữ "LUỒNG EXCEL" / "LUỒNG HỒ SƠ QUÉT"
+TIEU_DE_LUONG = {
+    None: '',
+    'excel': ' — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2 → 3)',
+    'ocr': ' — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)',
+}
+
 
 def _stage1():
     """Nạp 1_process_land_data.py (tên bắt đầu bằng số nên không import thường được) để dùng lại bộ đọc Excel."""
@@ -47,7 +67,12 @@ def _size(path):
     return f'{total / 1e6:.1f} MB'
 
 
-def check_tools(report):
+def check_tools(report, luong=None):
+    """luong='excel': chỉ LibreOffice (đọc .xls), không kiểm Tesseract/khóa OCR vì Bước 1–3 không OCR; 'ocr'/None: đủ như cũ."""
+    if luong == 'excel':
+        lo = config.find_libreoffice()
+        report(OK if lo else WARN, f'LibreOffice: {lo or "chưa cài (không đọc được .xls)"}')
+        return
     if getattr(config, 'TESSERACT_ENABLED', False):
         tess = config.find_tesseract()
         report(OK if tess else WARN, f'Tesseract: {tess or "chưa cài (Bước 4 chỉ còn LLM, không có dự phòng cục bộ)"}')
@@ -70,9 +95,13 @@ def check_tools(report):
         report(OK, 'OCR_ENGINE = tesseract (cục bộ, không gửi dữ liệu ra ngoài)')
 
 
-def check_excel(report, label, path, required_sheet=None):
+def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
+    """bat_buoc=True (--moi của luồng Excel): thiếu file là lỗi chặn, không chỉ cảnh báo."""
     if not path:
-        report(WARN, f'{label}: không truyền → bước tương ứng sẽ bị bỏ qua')
+        if bat_buoc:
+            report(ERR, f'{label}: bắt buộc cho luồng Excel (Bước 1 cần file TDP mới)')
+        else:
+            report(WARN, f'{label}: không truyền → bước tương ứng sẽ bị bỏ qua')
         return
     p = Path(path)
     if not p.exists():
@@ -90,22 +119,30 @@ def check_excel(report, label, path, required_sheet=None):
             report(ERR, f'{label}: không có sheet "{required_sheet}" (có: {wb.sheetnames})')
             return
         ws = wb[required_sheet]
-        header = {str(ws.cell(1, c).value).strip() for c in range(1, ws.max_column + 1) if ws.cell(1, c).value}
+        max_r, max_c = stage1.pham_vi_du_lieu(ws)            # chỉ tới ô có giá trị thật (sheet kẻ khung tới đáy không làm chậm)
+        header = {str(ws.cell(1, c).value).strip() for c in range(1, max_c + 1) if ws.cell(1, c).value}
         missing = [c for c in (stage1.DA_XU_LY_COL_TO, stage1.DA_XU_LY_COL_THUA) if c not in header]
-        report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {ws.max_row - 3} dòng dữ liệu'
+        report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {max(0, max_r - 3)} dòng dữ liệu'
                + (f', THIẾU cột {missing}' if missing else ''))
         return
     ws = wb.worksheets[0]
     df = stage1.read_two_row_header_sheet(ws)
+    dong = stage1.tim_dong_ten_cot(ws)
     missing = [c for c in stage1.REQUIRED_COLUMNS if c not in df.columns]
     extra = [c for c in (stage1.COL_TEN_CHU, stage1.COL_THU_HOI) if c in df.columns]
     report(ERR if missing else OK, f'{label}: sheet "{ws.title}", {len(df)} dòng, {len(df.columns)} cột'
-           + (f', THIẾU cột bắt buộc {missing}' if missing else '') + (f', có thêm {extra}' if extra else ''))
+           + (f', tên cột ở dòng {dong}' if dong != 2 else '')
+           + (f', THIẾU cột bắt buộc {missing}; cột đọc được: {list(df.columns)[:14]}' if missing else '')
+           + (f', có thêm {extra}' if extra else ''))
 
 
-def check_incoming(report, folder):
+def check_incoming(report, folder, bat_buoc=False):
+    """bat_buoc=True (luồng hồ sơ quét): thiếu --incoming là lỗi chặn, không chỉ cảnh báo."""
     if not folder:
-        report(WARN, 'Hồ sơ quét: không truyền --incoming → bỏ qua kiểm tra')
+        if bat_buoc:
+            report(ERR, '--incoming: bắt buộc cho luồng hồ sơ quét (thư mục bộ hồ sơ hoặc file ZIP)')
+        else:
+            report(WARN, 'Hồ sơ quét: không truyền --incoming → bỏ qua kiểm tra')
         return
     src = Path(folder)
     if not src.exists():
@@ -159,21 +196,34 @@ def sap_xep(report, folder):
            if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
 
 
-def check_outputs(report, dot):
+def check_outputs(report, dot, luong=None):
+    """Mã phiên trùng xét theo luồng: 'excel' → phan_loai/ hoặc bieu_mau/ đã có dữ liệu; 'ocr' → đã có kết quả OCR
+    (config.ket_qua_ocr_cu, đúng tập Bước 4 từ chối); None → bất kỳ thư mục kết quả nào. Dòng sổ theo dõi chỉ có ý nghĩa với Bước 2."""
     if dot:
         td = config.thu_muc_dot(dot)
-        co = [k for k in ('PHAN_LOAI', 'HO_SO', 'BIEU_MAU', 'BAO_CAO') if td[k].exists() and any(td[k].iterdir())]
-        report(ERR if co else OK, f'Mã phiên "{dot}": ' + (f'ĐÃ có kết quả ({", ".join(k.lower() for k in co)}) tại {td["DOT"]} — chọn mã khác'
-                                                     if co else 'chưa dùng'))
-    tracker = config.THEO_DOI_PATH
-    report(OK, f'Sổ theo dõi: {"có, Bước 2 sẽ giữ dữ liệu nhập tay" if tracker.exists() else "chưa có, Bước 2 sẽ tạo mới"}')
+        if luong == 'ocr':
+            cu = config.ket_qua_ocr_cu(td)
+            report(ERR if cu else OK, f'Mã phiên "{dot}": '
+                   + (f'ĐÃ có kết quả OCR ({", ".join(x.name for x in cu)}) tại {td["DOT"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác'
+                      if cu else 'chưa có kết quả OCR'))
+        else:
+            khoa = ('PHAN_LOAI', 'BIEU_MAU') if luong == 'excel' else ('PHAN_LOAI', 'HO_SO', 'BIEU_MAU', 'BAO_CAO')
+            co = [k for k in khoa if td[k].exists() and any(td[k].iterdir())]
+            report(ERR if co else OK, f'Mã phiên "{dot}": ' + (f'ĐÃ có kết quả ({", ".join(k.lower() for k in co)}) tại {td["DOT"]} — chọn mã khác'
+                                                         if co else 'chưa dùng'))
+    if luong != 'ocr':
+        tracker = config.THEO_DOI_PATH
+        report(OK, f'Sổ theo dõi: {"có, Bước 2 sẽ giữ dữ liệu nhập tay" if tracker.exists() else "chưa có, Bước 2 sẽ tạo mới"}')
     report(OK, f'Dung lượng địa bàn {config.DIA_BAN}: đầu vào {_size(config.INPUT_DIR)}, các phiên {_size(config.DOT_DIR)}, bản đồ {_size(config.BAN_DO_DIR)}')
     dots = sorted(p.name for p in config.DOT_DIR.iterdir() if p.is_dir()) if config.DOT_DIR.exists() else []
     report(OK, f'Phiên đã có: {dots or "không"}')
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description='Bước 0: kiểm tra môi trường, đầu vào, đầu ra')
+    parser.add_argument('--luong', choices=('excel', 'ocr'), default=None,
+                        help='Chỉ kiểm cho một luồng: excel = Bước 1→3 (Excel TDP, sổ theo dõi, đơn Word); '
+                             'ocr = Bước 4→5 (hồ sơ quét, OCR, báo cáo). Không truyền = kiểm cả hai như trước.')
     parser.add_argument('--moi'); parser.add_argument('--cu'); parser.add_argument('--da-xu-ly')
     parser.add_argument('--da-xu-ly-sheet', default='BIEU 01')
     parser.add_argument('--incoming', help='Thư mục hoặc ZIP hồ sơ quét định đưa vào Bước 4')
@@ -181,8 +231,9 @@ def main():
                         help='Chuyển PDF rời trong --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf)')
     parser.add_argument('--dot', '--phien', '--run-id', '--batch-id', dest='dot', help='Mã phiên định dùng (kiểm trùng)')
     config.them_tham_so_dia_ban(parser)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     config.ap_dung_dia_ban(args)
+    luong = args.luong
 
     errors = []
 
@@ -192,21 +243,32 @@ def main():
             errors.append(msg)
 
     print('=' * 80)
-    print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY')
+    print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY' + TIEU_DE_LUONG[luong])
     print('=' * 80)
+    from kho import che_do, xac_thuc
+    if che_do() == 'drive' or xac_thuc.co_token('nguoi'):
+        from kho import kiem_tra
+        print(f'\n[0] Kho dữ liệu chung Google Drive (chế độ {che_do()})')
+        kiem_tra.kiem_kho(report, bat_buoc=che_do() == 'drive', dia_ban=config.DIA_BAN)
     print(f'\n[1] Công cụ (Python {sys.version.split()[0]}, thư mục dự án {config.PROJECT_ROOT})')
-    check_tools(report)
-    print('\n[2] Excel đầu vào Bước 1')
-    check_excel(report, '--moi', args.moi)
-    check_excel(report, '--cu', args.cu)
-    check_excel(report, '--da-xu-ly', args.da_xu_ly, required_sheet=args.da_xu_ly_sheet)
-    if args.sap_xep:
-        print('\n[3a] Sắp xếp hồ sơ vào thư mục riêng')
-        sap_xep(report, args.incoming)
-    print('\n[3] Hồ sơ quét đầu vào Bước 4')
-    check_incoming(report, args.incoming)
+    check_tools(report, luong)
+    if luong != 'ocr':
+        print('\n[2] Excel đầu vào Bước 1')
+        check_excel(report, '--moi', args.moi, bat_buoc=luong == 'excel')
+        check_excel(report, '--cu', args.cu)
+        check_excel(report, '--da-xu-ly', args.da_xu_ly, required_sheet=args.da_xu_ly_sheet)
+        if luong == 'excel' and (args.incoming or args.sap_xep):
+            report(WARN, '--incoming/--sap-xep không thuộc luồng Excel → bỏ qua')
+    elif args.moi or args.cu or args.da_xu_ly:
+        report(WARN, '--moi/--cu/--da-xu-ly không thuộc luồng hồ sơ quét → bỏ qua')
+    if luong != 'excel':
+        if args.sap_xep:
+            print('\n[3a] Sắp xếp hồ sơ vào thư mục riêng')
+            sap_xep(report, args.incoming)
+        print('\n[3] Hồ sơ quét đầu vào Bước 4')
+        check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
     print('\n[4] Đầu ra')
-    check_outputs(report, args.dot)
+    check_outputs(report, args.dot, luong)
     print('\n' + '=' * 80)
     if errors:
         print(f'✗ {len(errors)} lỗi phải sửa trước khi chạy:')

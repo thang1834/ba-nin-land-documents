@@ -9,14 +9,16 @@ Hai luồng độc lập:
 1. **Luồng Excel đất đai** — từ các bảng Excel của tổ dân phố → lọc, phân loại thửa → sổ theo dõi xác minh chủ/GCN → in đơn đăng ký (Word) cho thửa đủ điều kiện.
 2. **Luồng hồ sơ quét** — từ PDF chụp GCN và CCCD → OCR → bảng rà soát để người kiểm đối chiếu ảnh → báo cáo thu thập theo mẫu Excel của Văn phòng đăng ký.
 
+Trên giao diện web mỗi luồng là một trang **Chạy bước** riêng — *Chạy bước Excel* (`0 · Kiểm tra → 1 · Phân loại → 2 · Sổ theo dõi → 3 · Đơn Word`) và *Chạy bước OCR* (`0 · Kiểm tra → 4 · OCR → 5 · Báo cáo`) — đều mở đầu bằng bước **Kiểm tra** của luồng đó; luồng Excel không cần khóa OCR. Số bước giữ theo tên script nên khớp với log và tài liệu này.
+
 Máy chỉ **hỗ trợ đọc**; mọi giá trị đưa vào báo cáo đều phải qua người rà soát theo ảnh.
 
 ## 2. Chuẩn bị một lần
 
 1. Cài Python 3.11+ và thư viện: mở PowerShell tại thư mục dự án, chạy `pip install -r requirements.txt`.
 2. Cài **LibreOffice** (xem README mục 4) để tính lại công thức báo cáo và đọc .xls. Tesseract không cần nữa (đang tắt).
-3. OCR bằng AI (mặc định): máy đang chạy **9router** (`http://localhost:20128`). Vào dashboard → *API Keys* → tạo khóa, rồi nhờ người quản trị đặt một lần trên máy: tạo file `.secrets\khoa_api.env` trong thư mục dự án có dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại PowerShell). Giao diện web không có chỗ nhập khóa. Không có khóa thì Bước 4 không chạy được (trang Chạy bước báo đỏ "Chưa có khóa OCR").
-4. Kiểm tra mọi thứ sẵn sàng:
+3. OCR bằng AI (mặc định): máy đang chạy **9router** (`http://localhost:20128`). Vào dashboard → *API Keys* → tạo khóa, rồi nhờ người quản trị đặt một lần trên máy: tạo file `.secrets\khoa_api.env` trong thư mục dự án có dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại PowerShell). Giao diện web không có chỗ nhập khóa. Không có khóa thì Bước 4 không chạy được (trang Chạy bước OCR báo đỏ "Chưa có khóa OCR" ở Bước 0 và Bước 4; luồng Excel không cần khóa).
+4. Kiểm tra mọi thứ sẵn sàng (không tham số: kiểm cả hai luồng; lệnh kiểm riêng từng luồng ở mục 4 và 5 — trên giao diện là Bước 0 của từng trang Chạy bước):
 
 ```bash
 python -X utf8 scripts/0_kiem_tra.py
@@ -38,8 +40,9 @@ Bấm đúp `chay_giao_dien.bat` (hoặc `python -X utf8 -m streamlit run ui/app
 
 | Trang | Dùng để |
 |---|---|
-| **Thanh bên → Địa bàn** | Thanh bên mặc định thu gọn thành dải biểu tượng trang ở mép trái (rê chuột xem tên trang, bấm để chuyển trang); bấm **»** ở góc trên trái để mở ra, **«** để thu lại — trình duyệt nhớ lựa chọn thu/mở lần gần nhất (nếu trước đây để mở thì bấm **«** một lần). Chọn địa bàn đang làm (tỉnh/phường); mọi trang và mọi bước đọc/ghi trong `data/<địa bàn>/`. Nút **Thêm địa bàn** tạo thư mục mới. Không đổi được khi đang có việc chạy. |
-| **Chạy bước** | Trên cùng chọn **Mã phiên đang làm** một lần (phiên đã có hoặc đặt mã mới) — một mã dùng chung cho Bước 1–5. Thanh **bước** 0→5 có dấu ✓ đã có kết quả cho phiên này, ● dở dang, ○ chưa chạy. Bên trái: tham số của bước và nút **▶ Chạy** (kèm lệnh tương đương); bên phải: **Sẵn sàng?** (✅/❌ kiểm trực tiếp trên dữ liệu: Excel, phiên Bước 1, sổ theo dõi, PDF, khóa OCR, phiên đã rà soát) và mục **Bước này làm gì** (thu gọn sau lần xem đầu, có liên kết sang trang Hướng dẫn). Đang chạy: thanh tiến độ "i/N hồ sơ — còn khoảng…" (Bước 4) với nút **Dừng** có xác nhận; mỗi lúc chỉ một việc. Xong: khung kết quả (đường dẫn, nút **Mở thư mục**, gợi ý bước tiếp) hoặc khung lỗi trích các dòng ✗. **Log** nằm trong mục gập (lọc *Chỉ cảnh báo & lỗi*, gom theo hồ sơ, tải .log); **Lịch sử chạy** liệt kê 20 lần gần nhất. Bước 1 có ô **Tổ dân phố của phiên** (gợi ý từ tên file `TDP <tên>_1.xlsx`, đổi file là gợi ý đổi theo; không suy được thì phải gõ tay — nút Chạy chỉ bật khi đã có; mỗi TDP một phiên) — tên này ghi vào cột `TDP` và là phạm vi lọc ở thanh bên. Bước 0 và Bước 4 có ô sắp xếp hồ sơ vào thư mục riêng (mặc định bật); Bước 4 mặc định số hồ sơ song song = số nhân CPU và ước thời gian OCR trước khi chạy; Bước 5 có hai chế độ xuất (mục 5). |
+| **Thanh bên → Địa bàn** | Các trang gom theo luồng: **Luồng Excel đất đai** (Chạy bước Excel, Sổ theo dõi, Bản đồ), **Luồng hồ sơ quét (OCR)** (Chạy bước OCR, Rà soát OCR) và Hướng dẫn. Thanh bên mặc định thu gọn thành dải biểu tượng trang ở mép trái (tiêu đề mục ẩn, chỉ còn biểu tượng; rê chuột xem tên trang, bấm để chuyển trang); bấm **»** ở góc trên trái để mở ra, **«** để thu lại — trình duyệt nhớ lựa chọn thu/mở lần gần nhất (nếu trước đây để mở thì bấm **«** một lần). Chọn địa bàn đang làm (tỉnh/phường); mọi trang và mọi bước đọc/ghi trong `data/<địa bàn>/`. Nút **Thêm địa bàn** tạo thư mục mới và chuyển ngay sang địa bàn đó (ô Tổ dân phố về *(cả xã)*). Không đổi được khi đang có việc chạy. Dòng cuối thanh bên ghi **Mã nguồn: <mã commit> <ngày>** — bản mã đang chạy; sau khi cập nhật code (git) và khởi động lại, dòng này phải đổi. |
+| **Chạy bước Excel** | Trang mặc định, cho luồng Excel đất đai. Trên cùng chọn **Mã phiên đang làm** một lần (chỉ liệt kê phiên của luồng này: đã có Bước 1 hoặc chưa có gì; hoặc đặt mã mới) — một mã dùng chung Bước 1–3, mỗi tổ dân phố một phiên. Thanh **bước** `0 · Kiểm tra → 1 · Phân loại → 2 · Sổ theo dõi → 3 · Đơn Word` có dấu ✓ đã có kết quả cho phiên này, ● dở dang, ○ chưa chạy (dòng "Đã có:" kể các bước của luồng và TDP của phiên). Bên trái: tham số của bước và nút **▶ Chạy** (kèm lệnh tương đương); bên phải: **Sẵn sàng?** (✅/❌ kiểm trực tiếp trên dữ liệu: Excel trong `dau_vao/excel/`, phiên Bước 1, sổ theo dõi, thửa đủ điều kiện tạo đơn) và mục **Bước này làm gì** (thu gọn sau lần xem đầu, có liên kết sang trang Hướng dẫn). **Bước 0** chỉ có ô *File TDP mới* (bắt buộc), *File TDP cũ để gộp*, *Tổng hợp thửa đã xử lý* (+ sheet): kiểm LibreOffice, Excel đủ cột, mã phiên chưa có kết quả Bước 1/Bước 3 — không cần khóa OCR; chưa chọn file thì nút Chạy vẫn bấm được nhưng có cảnh báo vàng và log báo ✗. **Bước 1** có ô **Tổ dân phố của phiên** (gợi ý từ tên file `TDP <tên>_1.xlsx`, đổi file là gợi ý đổi theo; không suy được thì phải gõ tay — nút Chạy chỉ bật khi đã có; mỗi TDP một phiên) — tên này ghi vào cột `TDP` và là phạm vi lọc ở thanh bên. Xong: khung kết quả (đường dẫn, nút **Mở thư mục**, gợi ý bước tiếp: sau Bước 2 → nhập cột vàng ở trang Sổ theo dõi rồi chạy Bước 3; sau Bước 3 → luồng Excel xong, đơn Word trong `bieu_mau/`) hoặc khung lỗi trích các dòng ✗. **Log** nằm trong mục gập (lọc *Chỉ cảnh báo & lỗi*, tải .log); **Lịch sử chạy** liệt kê 20 lần gần nhất (Bước 0 ghi kèm luồng). Cả ứng dụng mỗi lúc chỉ chạy một việc: đang chạy bước của luồng OCR thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước OCR" và nút Chạy khóa. |
+| **Chạy bước OCR** | Cùng bố cục, cho luồng hồ sơ quét: **Mã phiên đang làm** chỉ liệt kê phiên OCR (đã có Bước 4 hoặc chưa có gì) — một mã dùng chung Bước 4–5, mỗi bộ hồ sơ quét một phiên. Thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo`. **Bước 0** chỉ có ô *Hồ sơ quét định OCR* (bắt buộc) và ô tích *Sắp xếp mỗi hồ sơ vào một thư mục riêng* (mặc định bật): kiểm khóa OCR / LibreOffice, tên file PDF, hồ sơ đủ GCN + GT, ước thời gian OCR, mã phiên chưa có kết quả OCR; **Sẵn sàng?** đếm PDF/ZIP trong `dau_vao/ho_so_quet/` và báo có khóa OCR chưa. **Bước 4**: chế độ *OCR mới* / *Chỉ tạo lại bảng rà soát*, ô sắp xếp, số hồ sơ song song mặc định = số nhân CPU và ước thời gian OCR trước khi chạy, *Ép chạy lại* khi phiên đã có kết quả; đang chạy: thanh tiến độ "i/N hồ sơ — còn khoảng…" với nút **Dừng** có xác nhận, log gom theo hồ sơ; xong có liên kết sang Rà soát OCR (không hiện sau chế độ chỉ tạo lại bảng). **Bước 5** có hai chế độ xuất (mục 5); xong → bàn giao (trang Hướng dẫn mục 7). Đang chạy bước của luồng Excel thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước Excel". |
 | **Rà soát OCR** | Hàng trên cùng: chọn phiên, bảng rà soát, **Hồ sơ** (chấm màu nặng nhất, số dòng, đã kiểm x/n) rồi **Dòng người–thửa trong hồ sơ**; nút **?** cạnh *Làm mới* liệt kê cách làm và phím tắt; vấn đề máy phát hiện hiện dạng chip vàng ngay dưới. Mỗi dòng người–thửa hiện cạnh một khung ảnh gồm mọi trang GCN rồi thẻ (nút **GCN** / **GT (thẻ)** trên thanh công cụ nhảy thẳng tới loại giấy đó): bấm vào ảnh rồi lăn chuột để phóng quanh con trỏ, kéo để di, ◀ ▶ hoặc phím ←/→ đổi trang, 0 vừa khung, 1 kích thước thật, R xoay, T xem văn bản máy đọc của trang, F hoặc ⛶ toàn màn hình (Esc thoát; nếu trình duyệt chặn thì bấm **Mở rộng** dưới khung). Form bên trái cuộn riêng, nút Trạng thái/Ghi chú/Lưu ở đầu form; sửa trực tiếp các ô, đặt Đã kiểm/Loại bỏ, **Lưu** (Ctrl+Enter) hoặc **Lưu và sang dòng kế** (Ctrl+Shift+Enter). Danh sách dòng có chấm màu: 🔴 thiếu tài liệu/không đọc được, 🟢 GCN–thẻ không khớp hoặc chuyển quyền, 🟡 thiếu trường/đọc mờ. Bộ lọc nằm trong nút **Bộ lọc** (ghi vào `ra_soat.xlsx`, giữ dropdown/ô vàng, có sao lưu ở `data/<địa bàn>/dot/<mã phiên>/log/sao_luu_ra_soat/`). Có thể thêm dòng tay. |
 | **Sổ theo dõi** | Lọc thửa, sửa cột vàng ngay trên bảng (dropdown sẵn), bấm **Lưu vào sổ theo dõi** (sao lưu trước, công thức Kiểm tra và dropdown giữ nguyên). |
 | **Bản đồ** | Xem thửa trên nền ảnh vệ tinh để quy chủ. Ô **Tổ dân phố** ở thanh bên là phạm vi làm việc: bản đồ gộp phiên Bước 1 chạy gần nhất của mỗi TDP (theo lúc chạy Bước 1, không theo lúc sửa thư mục phiên); chọn một TDP thì thửa của TDP khác tô xám nhạt "TDP khác" (xem được, không cập nhật), danh sách Cần quy chủ và bảng đối chiếu chỉ tính TDP đó, ô Tờ ghi thêm số thửa của TDP (tờ bản đồ thường có thửa của nhiều TDP nên không lọc theo tờ); "(cả xã)" hiện tất cả. Lần đầu: mở khối **File bản đồ (.dgn) của địa bàn**, chọn file `.dgn` (bản đồ địa chính MicroStation/gCadas) là tự chạy — máy mở MicroStation ngầm để đọc, mỗi tờ vài giây; file tổng nhiều tờ (có khung "TỜ SỐ N") tự tách thành từng tờ. File chép tay vào `data/<địa bàn>/dau_vao/ban_do/` được liệt kê với nút **Đọc**. Đang chạy có nút **Hủy** (dừng hẳn, tờ đã xong vẫn giữ). Muốn xuất nhiều tờ mà vẫn thoải mái tắt/mở lại giao diện: bấm đúp `xuat_ban_do_ngam.bat` ở thư mục gốc (chạy ngầm tách rời, log ở `data/_he_thong/ban_do/`; xem tiến độ `python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai`, dừng `--dung`). Góc trên phải bản đồ có ô **tìm số thửa** (gõ số thửa, hoặc `tờ_thửa` như `145_74` để tự mở tờ đó, rồi Enter để phóng tới) và nút **cài đặt** mở bảng nâng cao: **màu trạng thái** tô trong hay viền, bấm vào từng ô màu để ẩn/hiện trạng thái đó, bật tắt **số thửa** và **tên chủ** trên thửa. Nút lớp bản đồ ở góc trên trái, dưới nút zoom (như Google Maps) để chọn **nền** Google/Esri/OpenStreetMap (cần internet). Nút **?** góc dưới phải mở bảng hai cột: chức năng các nút (trái) và phím tắt (phải). Phím tắt gõ được bất cứ lúc nào trên trang Bản đồ, không cần bấm vào bản đồ trước, trừ khi đang gõ trong ô nhập hoặc ô chọn đang mở danh sách: Space về tờ, T về thửa, F toàn màn hình, / tìm thửa, B nền, N số thửa, H tên chủ, P ẩn/hiện bảng thửa. Màu: xanh dương đã xác minh, xanh lá có chủ, cam chưa có chủ, tím đất UBND, xám không có trong sổ. Nút **Tờ**/**Thửa** dưới nút zoom để về trọn tờ hoặc về thửa vừa bấm. **Bấm thửa** để xem chủ/loại đất/diện tích hai nguồn và nút mở Google Maps; **Tải KML** để mở tờ trong Google Earth. Lựa chọn tờ, nền, màu và vị trí được ghi nhớ cho lần sau. Bên dưới là bảng **đối chiếu** bốn loại: thửa trên bản đồ mà sổ không có, thửa trong sổ mà bản đồ không thấy, thửa lệch loại đất/diện tích (nghi quy chủ sai số thửa), thửa có trong Bước 1 của nhiều TDP — tải được Excel (đủ bốn sheet). Số tờ lấy từ tên file (`dc85-4.dgn` → 85); nếu tờ thật là số khác thì gõ vào ô **Số tờ** và **Đọc lại**. Thửa có "Cảnh báo" (nhiều số thửa, diện tích lệch) thường do ranh trên DGN chưa nối hoặc nhãn cũ. |
@@ -54,7 +57,7 @@ Mô hình **Tỉnh › Xã/Phường › Tổ dân phố**: địa bàn là xã/
 ## 3. Thư mục — đặt gì ở đâu
 
 Mọi dữ liệu nằm theo **địa bàn** (chọn ở thanh bên giao diện; tên thư mục không dấu, ví dụ `data/bac_ninh/viet_yen/`) và theo **phiên**
-(một mã phiên dùng chung cho Bước 1–5; trước 24/10/2026 gọi là *đợt* — thư mục vẫn tên `dot/`, phiên cũ dùng tiếp bình thường). Trong bảng, `data/<địa bàn>` là thư mục địa bàn đang chọn.
+(một mã phiên dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel — mỗi tổ dân phố một phiên, Bước 4–5 cho luồng hồ sơ quét — mỗi bộ hồ sơ quét một phiên; trước 24/10/2026 gọi là *đợt* — thư mục vẫn tên `dot/`, phiên cũ dùng tiếp bình thường). Trong bảng, `data/<địa bàn>` là thư mục địa bàn đang chọn.
 
 | Thư mục | Bạn đặt vào | Máy tạo ra |
 |---|---|---|
@@ -75,8 +78,19 @@ Chỉ `dau_vao/` là của bạn; mọi thứ khác máy tạo lại được. T
 
 ## 4. Luồng Excel đất đai
 
+Trên giao diện: trang **Chạy bước Excel** (mục 2b), thanh bước `0 · Kiểm tra → 1 · Phân loại → 2 · Sổ theo dõi → 3 · Đơn Word`; dưới đây là lệnh tương đương.
+
+### Bước 0 — Kiểm tra (luồng Excel)
+Đặt Excel vào `data/<địa bàn>/dau_vao/excel/`. Trên giao diện bấm *0 · Kiểm tra*, chọn *File TDP mới* (bắt buộc; *File TDP cũ để gộp* và *Tổng hợp thửa đã xử lý* nếu tổ có) rồi **▶ Chạy**. Dòng lệnh:
+
+```bash
+python -X utf8 scripts/0_kiem_tra.py --luong excel --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "data/<địa bàn>/dau_vao/excel/<TDP cũ>.xlsx" --da-xu-ly "data/<địa bàn>/dau_vao/excel/<tổng hợp đã xử lý>.xlsx" --dot <mã phiên>
+```
+
+Kiểm LibreOffice (chỉ cần để đọc `.xls`), Excel mở được và đủ cột bắt buộc, mã phiên chưa có kết quả Bước 1 hoặc Bước 3, sổ theo dõi của địa bàn đã có chưa. **Không cần khóa OCR** — luồng này không OCR. Dòng `✗` phải sửa trước khi chạy Bước 1 (thiếu file TDP mới → `--moi: bắt buộc cho luồng Excel`; mã phiên đã có kết quả → chọn mã khác); `⚠` là cảnh báo (thiếu LibreOffice chỉ ảnh hưởng file `.xls`).
+
 ### Bước 1 — Phân loại thửa (Bước 1)
-Đặt Excel vào `data/<địa bàn>/dau_vao/excel/`, rồi chạy (thay tên file và mã phiên của bạn; `--cu`, `--da-xu-ly` bỏ được nếu tổ không có):
+Cùng bộ file và mã phiên đã kiểm ở Bước 0, chạy (thay tên file và mã phiên của bạn; `--cu`, `--da-xu-ly` bỏ được nếu tổ không có):
 
 ```bash
 python -X utf8 scripts/1_process_land_data.py --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "data/<địa bàn>/dau_vao/excel/<TDP cũ>.xlsx" --da-xu-ly "data/<địa bàn>/dau_vao/excel/<tổng hợp đã xử lý>.xlsx" --dot <mã phiên> --tdp "<tên tổ dân phố>"
@@ -108,14 +122,18 @@ Chỉ tạo đơn cho dòng: Xác minh chủ = *Đã xác minh*, Tình trạng c
 
 ## 5. Luồng hồ sơ quét
 
-### Bước 4 — OCR hồ sơ (Bước 4)
-Đặt PDF/ZIP vào `data/<địa bàn>/dau_vao/ho_so_quet/` (tên file theo README của thư mục đó). Kiểm tra trước, đồng thời gom mỗi hồ sơ vào một thư mục riêng (`--sap-xep`; trên giao diện là ô tích ở Bước 0):
+Trên giao diện: trang **Chạy bước OCR** (mục 2b), thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo`; dưới đây là lệnh tương đương.
+
+### Bước 0 — Kiểm tra (luồng hồ sơ quét)
+Đặt PDF/ZIP vào `data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/` (tên file theo README của thư mục đó). Kiểm tra trước, đồng thời gom mỗi hồ sơ vào một thư mục riêng (`--sap-xep`; trên giao diện là ô *Hồ sơ quét định OCR* và ô tích *Sắp xếp mỗi hồ sơ vào một thư mục riêng* ở Bước 0 của trang Chạy bước OCR):
 
 ```bash
-python -X utf8 scripts/0_kiem_tra.py --incoming data/<địa bàn>/dau_vao/ho_so_quet/ --sap-xep --dot <mã phiên>
+python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --sap-xep --dot <mã phiên>
 ```
 
-Log mục `[3a]` in từng file đã chuyển (`CV 318011-GCN.pdf → CV 318011/`); file tên sai để nguyên chỗ cũ kèm cảnh báo.
+Bước 0 của luồng này kiểm khóa OCR (thiếu → `✗`, Bước 4 không chạy được), LibreOffice, tên file PDF, hồ sơ đủ GCN + GT, tổng số trang và ước thời gian OCR, mã phiên chưa có kết quả OCR (đã có → `✗` kèm gợi ý tích *Ép chạy lại* ở Bước 4 hoặc chọn mã khác). Thiếu `--incoming` → `✗ --incoming: bắt buộc cho luồng hồ sơ quét`. Log mục `[3a]` in từng file đã chuyển (`CV 318011-GCN.pdf → CV 318011/`); file tên sai để nguyên chỗ cũ kèm cảnh báo.
+
+### Bước 4 — OCR hồ sơ (Bước 4)
 
 Chạy OCR (mã phiên phải mới, hoặc tích *Ép chạy lại* để dọn kết quả cũ của phiên sang `dot/<mã phiên>/_cu_<thời gian>/`; `--workers` = số hồ sơ xử lý song song, giao diện mặc định bằng số nhân CPU; mỗi file lại gửi 4 trang cùng lúc; dịch vụ báo 429 thì giảm):
 
@@ -141,6 +159,7 @@ Mẹo: lọc cột E "Phân loại" = *Đủ C, D, I, J* để kiểm nhanh các
 Cách tiện hơn: trang **Rà soát OCR** của giao diện web (mục 2b) hiện từng dòng cạnh khung ảnh (lăn chuột phóng, kéo, ◀ ▶ đổi trang, toàn màn hình) — sửa ô và bấm Lưu; trạng thái và ghi chú ghi thẳng vào cùng file `ra_soat.xlsx`, nên bước 6 chạy như thường. Đừng mở file trong Excel khi đang sửa trên web.
 
 ### Bước 6 — Xuất báo cáo (Bước 5)
+Trên giao diện: trang **Chạy bước OCR**, *5 · Báo cáo*. Dòng lệnh:
 
 ```bash
 python -X utf8 scripts/5_export_ocr_report.py --dot <mã phiên>
@@ -154,14 +173,17 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 
 | Màn hình báo | Làm gì |
 |---|---|
-| `thiếu cột bắt buộc` (Bước 1) | Excel khác cấu trúc; so với danh sách cột trong `data/<địa bàn>/dau_vao/excel/README.md` |
-| `Đã có kết quả OCR cho phiên …` | Phiên này đã OCR: tích **Ép chạy lại** để chuyển kết quả OCR cũ (kể cả bảng rà soát đã kiểm và sao lưu) vào `dot/<mã phiên>/_cu_<thời gian>/` rồi chạy lại — không xóa gì, xóa tay khi chắc không cần (kết quả Bước 1, Bước 3 giữ nguyên); hoặc đặt mã phiên khác |
+| `thiếu cột bắt buộc` (Bước 0 hoặc Bước 1) | Tên cột trong file khác chuẩn. Dòng tiêu đề phía trên, tên cột xuống dòng hay thừa khoảng trắng thì máy vẫn tự nhận; còn lại so phần `cột đọc được: […]` trong log Bước 0 với danh sách cột trong `data/<địa bàn>/dau_vao/excel/README.md`, sửa tên cột trong Excel rồi chạy lại |
+| `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 của trang Chạy bước OCR cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích **Ép chạy lại** để chuyển kết quả OCR cũ (kể cả bảng rà soát đã kiểm và sao lưu) vào `dot/<mã phiên>/_cu_<thời gian>/` rồi chạy lại — không xóa gì, xóa tay khi chắc không cần (kết quả Bước 1, Bước 3 giữ nguyên); hoặc đặt mã phiên khác |
 | `Không suy được tên tổ dân phố` (Bước 1) | Chọn hoặc gõ tên tổ dân phố ở ô *Tổ dân phố của phiên* (dòng lệnh: thêm `--tdp "<tên>"`) |
+| Bước 0 báo `--moi: bắt buộc cho luồng Excel` | Chưa chọn *File TDP mới* ở Bước 0 trang Chạy bước Excel (dòng lệnh: thiếu `--moi`); chọn file rồi chạy lại |
+| Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR* ở Bước 0 trang Chạy bước OCR (dòng lệnh: thiếu `--incoming`); chọn thư mục bộ hoặc ZIP rồi chạy lại |
 | `Còn N dòng chưa đạt chuẩn` (Bước 5) | Rà soát nốt trong `ra_soat.xlsx` (đặt Đã kiểm, điền đủ C/D/I/J), hoặc xuất ở chế độ tách để dòng đó sang sheet `Chưa đạt chuẩn` |
 | `Permission denied` | File đang mở trong Excel; đóng rồi chạy lại |
-| `không có khóa` / "Chưa có khóa OCR" | Xem mục 2.3: đặt khóa vào `.secrets\khoa_api.env` rồi mở lại giao diện / PowerShell |
-| Tên file bị "bỏ qua" | Đổi tên đúng `<Số GCN>-GCN.pdf` / `-GT.pdf`, chạy Bước 0 (sắp xếp) rồi chạy phiên bổ sung |
-| Bước 0 báo "file nằm trong thư mục hồ sơ khác mã" | Một PDF bị bỏ nhầm vào thư mục của hồ sơ khác; kéo về đúng thư mục `<Số GCN>/` (Bước 4 vẫn ghép theo tên file nên không sai dữ liệu) |
+| Bước 0 / Bước 1 đứng mãi ở `Đọc file nguồn` | Nhìn dòng cuối log: `đang đọc…` là đang nạp file Excel (file có rất nhiều ô chỉ kẻ khung nạp lâu hơn); `LibreOffice đang chuyển …` là file `.xls`/`.ods` hoặc công thức chưa có giá trị, máy chờ tối đa 5 phút rồi báo ✗ "LibreOffice không trả lời". Khi đó mở Task Manager kết thúc `soffice.exe` còn treo rồi chạy lại; cách nhanh nhất là mở file bằng Excel, **Lưu dưới dạng .xlsx** rồi chạy lại |
+| `không có khóa` / "Chưa có khóa OCR" (Bước 0 hoặc Bước 4 ở trang Chạy bước OCR) | Xem mục 2.3: đặt khóa vào `.secrets\khoa_api.env` rồi mở lại giao diện / PowerShell. Luồng Excel không cần khóa — Bước 0 của trang Chạy bước Excel không kiểm khóa |
+| Tên file bị "bỏ qua" | Đổi tên đúng `<Số GCN>-GCN.pdf` / `-GT.pdf`, chạy Bước 0 ở trang Chạy bước OCR (ô Sắp xếp) rồi chạy phiên bổ sung |
+| Bước 0 (trang Chạy bước OCR) báo "file nằm trong thư mục hồ sơ khác mã" | Một PDF bị bỏ nhầm vào thư mục của hồ sơ khác; kéo về đúng thư mục `<Số GCN>/` (Bước 4 vẫn ghép theo tên file nên không sai dữ liệu) |
 | Muốn biết OCR tốt lên hay xấu đi sau khi đổi model/quy tắc | Lập bộ chuẩn từ bảng rà soát đã kiểm: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "data/<địa bàn>/dot/<phiên>/ra_soat.xlsx"`, rồi chấm phiên mới: `python -X utf8 scripts/danh_gia_ocr.py --dot <mã phiên>` → xem `data/<địa bàn>/dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, dòng sai lệch). |
 | Ảnh trong màn Rà soát bị xoay ngang | Bước 4 đã tự dò (hỏi model bằng ảnh nhỏ) và xoay khi OCR; ô "Xoay" mặc định theo góc đó, đổi tay nếu chưa đúng. |
 | Dòng rà soát ghi "Chưa OCR xong" / log có `✗ … chưa OCR` | Một trang LLM không đọc được (hết giờ chờ 75 s dù đã thử lại với ảnh nhỏ, hoặc lỗi nhà cung cấp); Tesseract đang tắt nên không có dự phòng. Chạy lại riêng hồ sơ đó (chép 2 file PDF vào thư mục riêng, Bước 4 với mã phiên mới) rồi rà soát. |
@@ -170,7 +192,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Log Bước 4 có dòng đỏ `✗ HẾT HẠN MỨC 9router` | Combo `bat-lin` hết hạn mức; các trang nêu tên ghi "Chưa OCR xong" (hàng đỏ trong bảng rà soát). Mở dashboard 9router → Quota Tracker, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới. |
 | Sửa quy tắc đọc mà không muốn OCR lại (lập trình viên) | `python -X utf8 scripts/4_ocr_processor.py --dot <mã phiên> --phan-tich-lai` (chỉ chạy bằng dòng lệnh, không có trên giao diện) |
 | Giao diện báo `Chua cai streamlit` | `pip install -r requirements.txt` rồi mở lại `chay_giao_dien.bat` |
-| Giao diện báo "Đang chạy: …" | Chỉ một việc một lúc; chờ xong hoặc bấm Dừng rồi xác nhận |
+| Giao diện báo "Đang chạy: …" hoặc "Đang chạy … — xem/dừng ở trang Chạy bước OCR/Excel" | Cả ứng dụng chỉ chạy một việc một lúc, kể cả việc của luồng kia; chờ xong, hoặc sang trang Chạy bước của luồng đó bấm Dừng rồi xác nhận |
 | Giao diện báo "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm "Làm mới từ file", sửa lại rồi Lưu |
 | Đóng cửa sổ đen của giao diện khi đang chạy OCR | Việc bị dừng; chạy lại với mã phiên mới |
 

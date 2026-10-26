@@ -4,17 +4,17 @@ sửa giá trị, đặt trạng thái, lưu vào ra_soat.xlsx. Logic thuần Py
 import html
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from core import image_viewer, images, paths, ra_soat
 from core.runner import get_runner
 from ocr import review
+from trang import nhung
 
 if flash := st.session_state.pop('ra_soat_flash', None):
     st.toast(flash, icon='✅')
 batches = paths.list_batches()
 if not batches:
-    st.warning('Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước.')
+    st.warning('Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR.')
     st.stop()
 # Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip
 st.markdown("""<style>
@@ -129,12 +129,12 @@ with right:
                   hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
                  for p in pages)
     html_xem = _viewer_html(f'{batch_id}/{sheet.name}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
-    components.html(html_xem, height=H, scrolling=False)
+    nhung.html(html_xem, height=H)
     v1, v2 = st.columns([1, 4], vertical_alignment='center')
     if v1.button('⛶ Mở rộng', help='Mở ảnh trong hộp thoại rộng; toàn màn hình thật: bấm vào ảnh rồi F hoặc nút ⛶', width='stretch'):
         @st.dialog(f'Ảnh {row["_id"]}', width='large')
         def _mo_rong():
-            components.html(html_xem, height=640, scrolling=False)     # vừa màn 768 px; muốn lớn hơn dùng F / ⛶ toàn màn hình
+            nhung.html(html_xem, height=640)     # vừa màn 768 px; muốn lớn hơn dùng F / ⛶ toàn màn hình
         _mo_rong()
     v2.caption('Phím tắt ngoài ảnh: Ctrl+Enter lưu · Ctrl+Shift+Enter lưu và sang dòng kế')
 

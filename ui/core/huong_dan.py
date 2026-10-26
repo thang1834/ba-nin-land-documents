@@ -27,10 +27,10 @@ Một **phiên** là một bộ hồ sơ quét được đưa vào cùng lúc (v
 | # | Việc | Ai làm | Công cụ |
 |---|---|---|---|
 | 1 | Quét GCN và giấy tờ tùy thân, đặt tên file đúng quy cách, chép vào thư mục đầu vào của địa bàn | Người quét | Máy quét, Explorer |
-| 2 | **Bước 0** kiểm tra: tên file, hồ sơ đủ GCN + GT, số trang, mã phiên chưa dùng | Người vận hành | Trang **Chạy bước** |
-| 3 | **Bước 4** OCR: tự xếp mỗi hồ sơ một thư mục, đọc từng trang bằng AI, trích thông tin, ghép người–thửa, lập bảng rà soát | Máy (15–60 phút/phiên) | Trang **Chạy bước** |
+| 2 | **Bước 0** kiểm tra (luồng hồ sơ quét): khóa OCR, tên file, hồ sơ đủ GCN + GT, số trang, mã phiên chưa có kết quả OCR | Người vận hành | Trang **Chạy bước OCR** |
+| 3 | **Bước 4** OCR: tự xếp mỗi hồ sơ một thư mục, đọc từng trang bằng AI, trích thông tin, ghép người–thửa, lập bảng rà soát | Máy (15–60 phút/phiên) | Trang **Chạy bước OCR** |
 | 4 | **Rà soát**: đối chiếu từng dòng với ảnh, sửa ô sai, đặt *Đã kiểm* / *Loại bỏ* | Người kiểm | Trang **Rà soát OCR** |
-| 5 | **Bước 5** xuất báo cáo Excel theo mẫu, tự kiểm công thức | Người vận hành | Trang **Chạy bước** |
+| 5 | **Bước 5** xuất báo cáo Excel theo mẫu, tự kiểm công thức | Người vận hành | Trang **Chạy bước OCR** |
 | 6 | Bàn giao: file báo cáo + thư mục hồ sơ của phiên | Người vận hành | Explorer |
 
 Nguyên tắc xuyên suốt: **máy đọc → người kiểm → mới xuất**. Giá trị OCR chưa qua người kiểm không bao giờ vào báo cáo chính thức.
@@ -51,7 +51,7 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
 ```
 {db}/
   dau_vao/
-    excel/           Excel TDP (luồng sổ theo dõi)
+    excel/           Excel TDP (luồng Excel đất đai — trang Chạy bước Excel)
     ho_so_quet/      PDF quét: <bộ>/<Mã hồ sơ>/<Mã>-GCN.pdf, <Mã>-GT.pdf   ← chép file quét vào đây
     ban_do/<bộ>/     file bản đồ .dgn theo bộ (trước / sau quy hoạch)
   ban_do/<bộ>/       JSON tờ bản đồ đã đọc từ file .dgn, theo bộ (truoc_quy_hoach, sau_quy_hoach…); bo_ban_do.json: bộ chính
@@ -73,17 +73,17 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
 
 ## 4. Chạy Bước 0 và Bước 4
 
-Trên trang **Chạy bước**: chọn **Mã phiên đang làm** ở trên cùng (đặt mã mới cho bộ hồ sơ này, ví dụ `phien_2026-10-24_NP`) — mã này dùng chung cho mọi bước của phiên; thanh bước bên dưới đánh dấu ✓ bước đã có kết quả.
+Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (OCR)*): chọn **Mã phiên đang làm** ở trên cùng (chỉ liệt kê phiên của luồng này; đặt mã mới cho bộ hồ sơ này, ví dụ `phien_2026-10-24_NP`) — mã này dùng chung Bước 4 và Bước 5 của phiên, mỗi bộ hồ sơ quét một phiên; thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo` đánh dấu ✓ bước đã có kết quả. Bước 0 ở đây chỉ kiểm công cụ / khóa OCR, hồ sơ quét và kết quả OCR của phiên — luồng Excel có trang **Chạy bước Excel** riêng với bước Kiểm tra của nó. Cả ứng dụng mỗi lúc chỉ chạy một việc: đang chạy bước ở trang Chạy bước Excel thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước Excel" và nút Chạy khóa.
 
 **Bước 0 — Kiểm tra** (bấm *0 · Kiểm tra*):
-1. Ô *Hồ sơ quét định OCR*: chọn thư mục bộ vừa chép.
-2. Giữ tích *Sắp xếp mỗi hồ sơ vào một thư mục riêng*. Bấm **▶ Chạy**.
-3. Đọc log: dòng `✗` là lỗi phải sửa (tên file sai, mã phiên đã dùng); dòng `⚠` là cảnh báo (thiếu GCN hoặc GT, file để nhầm thư mục). Log cũng ước thời gian OCR.
+1. Ô *Hồ sơ quét định OCR* (bắt buộc): chọn thư mục bộ vừa chép. Khung **Sẵn sàng?** bên phải đếm PDF/ZIP trong `dau_vao/ho_so_quet/` và báo có khóa OCR chưa.
+2. Giữ tích *Sắp xếp mỗi hồ sơ vào một thư mục riêng*. Bấm **▶ Chạy** (chưa chọn hồ sơ thì vẫn bấm được nhưng có cảnh báo vàng và log báo `✗`).
+3. Đọc log: dòng `✗` là lỗi phải sửa (chưa có khóa OCR, tên file sai, mã phiên đã có kết quả OCR — tích *Ép chạy lại* ở Bước 4 hoặc chọn mã khác); dòng `⚠` là cảnh báo (thiếu GCN hoặc GT, file để nhầm thư mục). Log cũng ước thời gian OCR.
 
 **Bước 4 — OCR** (bấm *4 · OCR*, chế độ *OCR mới*):
 1. *Nguồn PDF/ZIP*: cùng thư mục bộ đó. Dưới ô có ước thời gian OCR theo số PDF và số hồ sơ song song.
 2. *Hồ sơ xử lý song song*: mặc định bằng số nhân CPU (16 trên máy hiện tại); giảm nếu log báo 429 (dịch vụ quá tải).
-3. Bấm **▶ Chạy**. Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR.
+3. Bấm **▶ Chạy**. Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR (chỉ ở chế độ *OCR mới*).
 4. Phiên nhiều hồ sơ nên thử trước 3–5 hồ sơ trong một thư mục bộ riêng (đặt mã phiên thử riêng).
 
 Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (số giấy tờ, tên, ngày sinh; **không** ghép chỉ vì tên gần giống) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
@@ -126,7 +126,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 
 ## 7. Xuất báo cáo và bàn giao
 
-1. Trang Chạy bước, *Bước 5*: chọn phiên và bảng rà soát. Chế độ mặc định chỉ xuất khi **mọi dòng** đã *Đã kiểm* và đủ C/D/I/J; còn dòng chưa đạt thì dừng và nói rõ bao nhiêu dòng. Chế độ *tách* xuất dòng đạt chuẩn, dòng chưa đạt sang sheet *Chưa đạt chuẩn*.
+1. Trang **Chạy bước OCR**, *5 · Báo cáo*: chọn phiên và bảng rà soát. Chế độ mặc định chỉ xuất khi **mọi dòng** đã *Đã kiểm* và đủ C/D/I/J; còn dòng chưa đạt thì dừng và nói rõ bao nhiêu dòng. Chế độ *tách* xuất dòng đạt chuẩn, dòng chưa đạt sang sheet *Chưa đạt chuẩn*.
 2. Báo cáo ghi vào `dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx` (mỗi lần xuất một file mới, không đè file cũ): giữ nguyên mẫu (6 sheet, danh mục, dropdown, công thức, Times New Roman 12); *Data gốc* = *Đã quét hoàn chỉnh* + *Xem lại thông tin*; mọi ô người kiểm sửa khác máy đọc ghi `cũ → mới` cùng ghi chú vào *DoiChieu*; dòng *Loại bỏ* không vào báo cáo nhưng được liệt kê ở *DoiChieu*.
 3. Máy tính lại công thức bằng LibreOffice và kiểm (không `#REF!`, Y = AA+AF+AK, AZ = I, mã xã dạng chữ…). Dòng cuối log phải là **BÁO CÁO ĐẠT KIỂM CÔNG THỨC**; kết quả kiểm lưu ở `dot/<mã phiên>/log/<tên báo cáo>_kiem.json`.
 4. Bàn giao: file báo cáo + thư mục `dot/<mã phiên>/ho_so/` (mỗi hồ sơ một thư mục chứa PDF gốc). Nén cả thư mục phiên nếu cần gửi đi; file sai quy cách nằm trong `ho_so/_bo_qua/` và được liệt kê ở sheet *File bỏ qua*.
@@ -135,9 +135,10 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
-| Bước 4 báo `Chưa có khóa OCR` | Chưa đặt `NINE_ROUTER_API_KEY` (file `.secrets/khoa_api.env`) hoặc 9router chưa chạy |
+| Bước 0 hoặc Bước 4 ở trang Chạy bước OCR báo `Chưa có khóa OCR` | Chưa đặt `NINE_ROUTER_API_KEY` (file `.secrets/khoa_api.env`) hoặc 9router chưa chạy; luồng Excel không cần khóa |
+| Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR*: chọn thư mục bộ hoặc file ZIP rồi chạy lại |
 | Log có `✗ HẾT HẠN MỨC 9router` | Hết hạn mức dịch vụ: đợi mở lại rồi OCR lại các hồ sơ "Chưa OCR xong" với mã phiên mới |
-| `Đã có kết quả OCR cho phiên …` | Phiên này đã OCR: tích *Ép chạy lại* để chuyển kết quả OCR cũ vào `_cu_<thời gian>/` (không xóa; giữ Bước 1, Bước 3) rồi chạy lại, hoặc đặt mã phiên mới |
+| `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích *Ép chạy lại* để chuyển kết quả OCR cũ vào `_cu_<thời gian>/` (không xóa; giữ Bước 1, Bước 3) rồi chạy lại, hoặc đặt mã phiên mới |
 | File không được OCR, nằm trong *File bỏ qua* | Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên trong `dau_vao/`, chạy lại với mã phiên mới |
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: bổ sung `<Mã>-GT.pdf`, chạy lại hồ sơ |
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ tách |

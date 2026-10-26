@@ -282,7 +282,7 @@ def build(root, dia_ban=None):
 
 def next_excel(inp, s1, s2, s3):
     if not inp['excel']:
-        return 'Đặt Excel của tổ vào `dau_vao/excel/` của địa bàn rồi `python -X utf8 scripts/0_kiem_tra.py --moi ...` và Bước 1.'
+        return 'Đặt Excel của tổ vào `dau_vao/excel/` của địa bàn rồi `python -X utf8 scripts/0_kiem_tra.py --luong excel --moi ...` và Bước 1.'
     if not s1:
         return 'Chạy Bước 1: `python -X utf8 scripts/1_process_land_data.py --moi "<dau_vao/excel/TDP mới>.xlsx" [--cu ...] [--da-xu-ly ...] --dot <mã phiên>`.'
     run = s1[-1]['run_id']
@@ -304,7 +304,7 @@ def next_ocr(inp, s4, s5):
     if not (inp['pdf'] or inp['zip']):
         return 'Đặt PDF/ZIP (tên `<Số GCN>-GCN.pdf`, `<Số GCN>-GT.pdf`) vào `dau_vao/ho_so_quet/<bộ>/` của địa bàn.'
     if not s4:
-        return ('Kiểm rồi chạy Bước 4: `python -X utf8 scripts/0_kiem_tra.py --incoming "<dau_vao/ho_so_quet/bộ>" --dot <mã phiên>` → '
+        return ('Kiểm rồi chạy Bước 4: `python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "<dau_vao/ho_so_quet/bộ>" --dot <mã phiên>` → '
                 '`python -X utf8 scripts/4_ocr_processor.py --source "<dau_vao/ho_so_quet/bộ>" --dot <mã phiên> --engine llm --workers 4` '
                 '(cần NINE_ROUTER_API_KEY trong cửa sổ chạy).')
     rep = {r['batch_id']: r for r in s5}

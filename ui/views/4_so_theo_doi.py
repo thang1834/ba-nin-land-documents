@@ -10,7 +10,7 @@ PAGE = 500
 
 path = paths.tracker_path()
 if not path.exists():
-    st.warning('Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước.')
+    st.warning('Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel.')
     st.stop()
 
 

@@ -19,6 +19,20 @@ def load_script(name):
     return mod
 
 
+@pytest.fixture(autouse=True)
+def _kho_tach_biet(monkeypatch, tmp_path_factory):
+    """Mọi test: chế độ kho local, không thấy token Google thật của máy hay cấu hình kho trong .secrets/khoa_api.env
+    (Bước 0 không gọi Drive thật). Test nào cần thì tự đặt lại."""
+    import config
+    goc = tmp_path_factory.getbasetemp() / '_khong_co_token'
+    monkeypatch.setattr(config, 'KHO_TOKEN_FILES', {'nguoi': goc / 'nguoi.dpapi', 'kho': goc / 'kho.dpapi'})
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
+    for ten in (config.KHO_EMAIL_ENV, config.KHO_GOC_ID_ENV, config.KHO_TAM_ENV):
+        monkeypatch.delenv(ten, raising=False)
+    monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
+    monkeypatch.setattr(config, 'KHO_GOC_ID_MAC_DINH', '')
+
+
 @pytest.fixture
 def stage1():
     return load_script('1_process_land_data.py')
