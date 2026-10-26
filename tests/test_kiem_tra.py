@@ -153,3 +153,29 @@ def test_tinh_trang_goi_y_buoc_0_theo_luong():
     tt = load_script('tinh_trang.py')
     assert 'scripts/0_kiem_tra.py --luong excel --moi' in tt.next_excel({'excel': []}, [], None, [])
     assert 'scripts/0_kiem_tra.py --luong ocr --incoming' in tt.next_ocr({'pdf': [], 'zip': ['a.zip']}, [], [])
+
+
+def test_check_excel_bao_cot_doc_duoc(kt, tmp_path):
+    """Thiếu cột bắt buộc: Bước 0 liệt kê "cột đọc được" (và dòng tên cột nếu không phải dòng 2) để nhìn là biết file khác chuẩn chỗ nào."""
+    import openpyxl
+    p = tmp_path / 'la.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for dong in (['Tiêu đề'], [], ['STT', 'Số thửa', 'Chủ'], [1, 5, 'A']):
+        ws.append(dong)
+    wb.save(p)
+    bao = []
+    kt.check_excel(lambda lvl, msg: bao.append((lvl, msg)), '--moi', p)
+    assert bao[-1][0] == kt.ERR and 'THIẾU cột bắt buộc' in bao[-1][1] and "cột đọc được: ['Tiêu đề'" in bao[-1][1]
+    q = tmp_path / 'tieu_de_tren.xlsx'                 # tiêu đề phía trên, tên cột ở dòng 4: đủ cột, báo dòng tên cột
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(['BIỂU'])
+    ws.append([])
+    ws.append(['STT'] + [None] * 7)
+    ws.append([None, 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết', 'Diện tích', 'Mã loại đất'])
+    ws.append([1, 'x', 'y', 1, 1, 'A', 'đc', 100, 'ONT'])
+    wb.save(q)
+    bao = []
+    kt.check_excel(lambda lvl, msg: bao.append((lvl, msg)), '--moi', q)
+    assert bao[-1][0] == kt.OK and 'tên cột ở dòng 4' in bao[-1][1] and '1 dòng' in bao[-1][1]

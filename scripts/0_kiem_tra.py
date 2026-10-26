@@ -123,10 +123,13 @@ def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
         return
     ws = wb.worksheets[0]
     df = stage1.read_two_row_header_sheet(ws)
+    dong = stage1.tim_dong_ten_cot(ws)
     missing = [c for c in stage1.REQUIRED_COLUMNS if c not in df.columns]
     extra = [c for c in (stage1.COL_TEN_CHU, stage1.COL_THU_HOI) if c in df.columns]
     report(ERR if missing else OK, f'{label}: sheet "{ws.title}", {len(df)} dòng, {len(df.columns)} cột'
-           + (f', THIẾU cột bắt buộc {missing}' if missing else '') + (f', có thêm {extra}' if extra else ''))
+           + (f', tên cột ở dòng {dong}' if dong != 2 else '')
+           + (f', THIẾU cột bắt buộc {missing}; cột đọc được: {list(df.columns)[:14]}' if missing else '')
+           + (f', có thêm {extra}' if extra else ''))
 
 
 def check_incoming(report, folder, bat_buoc=False):

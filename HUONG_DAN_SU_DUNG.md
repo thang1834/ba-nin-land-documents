@@ -173,7 +173,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 
 | Màn hình báo | Làm gì |
 |---|---|
-| `thiếu cột bắt buộc` (Bước 1) | Excel khác cấu trúc; so với danh sách cột trong `data/<địa bàn>/dau_vao/excel/README.md` |
+| `thiếu cột bắt buộc` (Bước 0 hoặc Bước 1) | Tên cột trong file khác chuẩn. Dòng tiêu đề phía trên, tên cột xuống dòng hay thừa khoảng trắng thì máy vẫn tự nhận; còn lại so phần `cột đọc được: […]` trong log Bước 0 với danh sách cột trong `data/<địa bàn>/dau_vao/excel/README.md`, sửa tên cột trong Excel rồi chạy lại |
 | `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 của trang Chạy bước OCR cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích **Ép chạy lại** để chuyển kết quả OCR cũ (kể cả bảng rà soát đã kiểm và sao lưu) vào `dot/<mã phiên>/_cu_<thời gian>/` rồi chạy lại — không xóa gì, xóa tay khi chắc không cần (kết quả Bước 1, Bước 3 giữ nguyên); hoặc đặt mã phiên khác |
 | `Không suy được tên tổ dân phố` (Bước 1) | Chọn hoặc gõ tên tổ dân phố ở ô *Tổ dân phố của phiên* (dòng lệnh: thêm `--tdp "<tên>"`) |
 | Bước 0 báo `--moi: bắt buộc cho luồng Excel` | Chưa chọn *File TDP mới* ở Bước 0 trang Chạy bước Excel (dòng lệnh: thiếu `--moi`); chọn file rồi chạy lại |

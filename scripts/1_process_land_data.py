@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -177,19 +178,48 @@ def pham_vi_du_lieu(ws):
     return r_max, c_max
 
 
+def chuan_hoa_ten_cot(s):
+    """Tên cột để so khớp: NFC (file gõ kiểu tổ hợp vẫn khớp), khoảng trắng cứng và xuống dòng trong ô thành một dấu cách, bỏ
+    khoảng trắng hai đầu. None → ''."""
+    if s is None:
+        return ''
+    s = unicodedata.normalize('NFC', str(s)).replace(' ', ' ')
+    return re.sub(r'\s+', ' ', s).strip()
+
+
+SO_DONG_TIM_TEN_COT = 30      # tìm dòng tên cột trong chừng này dòng đầu (file có dòng tiêu đề "BIỂU…" phía trên header)
+
+
+def tim_dong_ten_cot(ws, max_r=None, max_c=None):
+    """Dòng chứa tên cột của sheet TDP: dòng (trong 30 dòng đầu) có nhiều tên cột bắt buộc nhất, ít nhất 3; không thấy → 2 (bố cục
+    chuẩn: dòng 1 nhóm cột, dòng 2 tên cột). File Cẩm Lý 26/10/2026: tên cột đúng nhưng không ở dòng 2 nên Bước 0 báo thiếu mọi cột."""
+    if max_r is None or max_c is None:
+        max_r, max_c = pham_vi_du_lieu(ws)
+    can = {chuan_hoa_ten_cot(c) for c in REQUIRED_COLUMNS}
+    tot, diem_tot = 2, 0
+    for r in range(1, min(max_r, SO_DONG_TIM_TEN_COT) + 1):
+        diem = sum(1 for c in range(1, max_c + 1) if chuan_hoa_ten_cot(ws.cell(r, c).value) in can)
+        if diem > diem_tot:
+            tot, diem_tot = r, diem
+    return tot if diem_tot >= 3 else 2
+
+
 def read_two_row_header_sheet(ws):
     """
-    Đọc sheet có header hai dòng: tên cột lấy ở dòng 2, nếu trống thì lấy dòng 1
-    (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'.
-    Cột không có tên ở cả hai dòng được đặt là 'Cột <chữ>'. Chỉ xét tới ô có giá trị thật (pham_vi_du_lieu).
+    Đọc sheet có header hai dòng: tên cột lấy ở dòng tên cột (tim_dong_ten_cot, thường là dòng 2), nếu trống thì lấy dòng ngay
+    trên (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'. Cột không có tên ở cả hai dòng
+    được đặt là 'Cột <chữ>'. Tên cột đã chuẩn hóa (chuan_hoa_ten_cot). Dữ liệu từ dòng kế sau dòng tên cột; chỉ xét tới ô có giá trị
+    thật (pham_vi_du_lieu).
     """
     headers = []
     seen = {}
     max_r, max_c = pham_vi_du_lieu(ws)
+    r2 = tim_dong_ten_cot(ws, max_r, max_c)
+    r1 = r2 - 1
     for c in range(1, max_c + 1):
-        h2 = ws.cell(2, c).value
-        h1 = ws.cell(1, c).value
-        name = str(h2).strip() if h2 not in (None, '') else (str(h1).strip() if h1 not in (None, '') else '')
+        h2 = chuan_hoa_ten_cot(ws.cell(r2, c).value)
+        h1 = chuan_hoa_ten_cot(ws.cell(r1, c).value) if r1 >= 1 else ''
+        name = h2 or h1
         if not name:
             name = f'Cột {get_column_letter(c)}'
         if name in seen:
@@ -199,7 +229,7 @@ def read_two_row_header_sheet(ws):
             seen[name] = 1
         headers.append(name)
     rows = []
-    for r in range(3, max_r + 1):
+    for r in range(r2 + 1, max_r + 1):
         values = [ws.cell(r, c).value for c in range(1, max_c + 1)]
         if all(v is None or str(v).strip() == '' for v in values):
             continue
