@@ -504,6 +504,11 @@ class SheetsGia:
                     return
         raise _loi(f'No protected range with id {pr["protectedRangeId"]}')
 
+    def _rq_addConditionalFormatRule(self, bang, d):
+        r = d['rule']
+        tab = _tab(bang, sheet_id=r['ranges'][0].get('sheetId', 0))
+        tab.setdefault('dk', []).insert(d.get('index', len(tab.get('dk', []))), copy.deepcopy(r))
+
     def _rq_updateDimensionProperties(self, bang, d):
         rg = d['range']
         tab = _tab(bang, sheet_id=rg.get('sheetId', 0))

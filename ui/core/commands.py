@@ -213,7 +213,8 @@ def build_argv(stage, p):
         return script, args, warn
     from kho import ke_hoach
     if stage not in ke_hoach.HO_TRO or script != STAGES[stage][0]:
-        raise ValueError(f'Bước {stage} chưa chạy được trên kho Drive (Bước 4–5: giai đoạn 4) — đặt KHO_BACKEND=local để chạy trên máy')
+        raise ValueError(f'{script} chưa chạy được trên kho Drive (chấm điểm OCR, --ghi-de, nhiều máy cùng phiên: giai đoạn 4) — '
+                         'đặt KHO_BACKEND=local để chạy trên máy')
     goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
     def doi(a):

@@ -1,6 +1,7 @@
 """
 Ảnh trang của một đợt OCR cho màn rà soát: tìm file ảnh theo tên PDF, thu nhỏ/cắt vùng thành JPEG (không bao giờ
-đưa PNG gốc ~2500x3500 lên trình duyệt), lấy văn bản OCR của trang từ ho_so/<mã>.json.
+đưa PNG gốc ~2500x3500 lên trình duyệt), lấy văn bản OCR của trang từ ho_so/<mã>.json. Ảnh và JSON nhận cả đường dẫn lẫn bytes
+(chế độ kho Drive: tải vào bộ nhớ, không ghi đĩa).
 """
 
 import io
@@ -33,7 +34,7 @@ def page_images(dot_dir, file_name, ma_ho_so=None):
 
 
 def _open(path, rotate):
-    img = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(path) if isinstance(path, (bytes, bytearray)) else path)).convert('RGB')
     return img.rotate(rotate, expand=True) if rotate else img
 
 
@@ -95,12 +96,16 @@ def ho_so_json(dot_dir, ma_ho_so):
 
 def ho_so_pages(json_path):
     """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
-    (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng."""
-    f = Path(json_path)
-    if not f.exists():
-        return {}
+    (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
+    if isinstance(json_path, (bytes, bytearray)):
+        noi_dung = bytes(json_path).decode('utf-8', errors='replace')
+    else:
+        f = Path(json_path)
+        if not f.exists():
+            return {}
+        noi_dung = f.read_text(encoding='utf-8')
     try:
-        d = json.loads(f.read_text(encoding='utf-8'))
+        d = json.loads(noi_dung)
     except ValueError:
         return {}
     out = {}

@@ -17,6 +17,7 @@ khóa); bảng mới tạo trong job đẩy như file nhị phân cho tới khi 
 """
 
 from datetime import datetime
+from fnmatch import fnmatch
 from pathlib import Path
 
 from kho import dinh_danh as dd
@@ -32,8 +33,9 @@ def _bo_qua(f):
     return f.name.startswith(_BO_QUA) or f.name.endswith(_DUOI_BO_QUA)
 
 
-def keo(kho, vt, cac_duong_dan, bat_buoc=True):
-    """Tải các đường dẫn logic (file hoặc thư mục) về vùng tạm. bat_buoc=False: thiếu trên kho thì bỏ qua (đầu ra chưa có)."""
+def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None):
+    """Tải các đường dẫn logic (file hoặc thư mục) về vùng tạm. bat_buoc=False: thiếu trên kho thì bỏ qua (đầu ra chưa có).
+    mau: trong thư mục chỉ kéo file có tên khớp mẫu (ví dụ '*.json' — không kéo ảnh trang)."""
     vt.ghi_trang_thai(pha='keo')
     goc = dict(vt.trang_thai().get('goc') or {})
     for p in cac_duong_dan:
@@ -43,6 +45,8 @@ def keo(kho, vt, cac_duong_dan, bat_buoc=True):
                 raise KhoKhongCo(f'Không có trên kho: {p}')
             continue
         ds = [x for x in kho.liet_ke(t.duong_dan, de_quy=True) if x.kieu != dd.THU_MUC] if t.kieu == dd.THU_MUC else [t]
+        if mau:
+            ds = [x for x in ds if fnmatch(dd.ten(x.duong_dan), mau)]
         if t.kieu == dd.THU_MUC:
             vt.cuc_bo(t.duong_dan).mkdir(parents=True, exist_ok=True)
         for x in ds:
