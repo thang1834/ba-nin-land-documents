@@ -75,7 +75,7 @@ def _ho_so(json_str, mtime):
 
 @st.cache_data(show_spinner='Đang đọc bảng rà soát trên kho…')
 def _rows_kho(file_id, phien_ban, _b):
-    return review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True)
+    return ra_soat.xep_dong(review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True))
 
 
 @st.cache_data(max_entries=120, show_spinner=False)

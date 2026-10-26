@@ -10,6 +10,7 @@ sheets_doc, sheets_ghi_gia_tri, sheets_ghi_nhieu, sheets_noi_dong, sheets_cap_nh
 - USER_ENTERED như người gõ: ô TEXT giữ chuỗi, ô khác đọc số / ngày dd/mm/yyyy (F-04); đặt múi giờ Asia/Ho_Chi_Minh lưu thành
   Asia/Saigon (F-07).
 
+Mỗi lời gọi SheetsGia nguyên tử (khóa chung của MayChuSheets) như trên máy chủ thật — test nhiều luồng cùng ghi một bảng.
 Bảng mới: locale vi_VN, múi giờ Etc/GMT, một tab 'Trang tính1' (sheetId 0) 1000 × 26 như tài khoản kho. nap_xlsx() dựng bảng từ file
 xlsx như Drive chuyển đổi (giá trị, '@' → TEXT, tab ẩn, dòng cố định, dropdown: danh sách → ONE_OF_LIST, INDIRECT/vùng → ONE_OF_RANGE
 giữ nguyên công thức — F-01). Không mô phỏng: hạn mức, định dạng hiển thị (FORMATTED_VALUE), sắp xếp, ô gộp.
@@ -21,8 +22,11 @@ giữ nguyên công thức — F-01). Không mô phỏng: hạn mức, định d
 """
 
 import copy
+import functools
+import inspect
 import io
 import re
+import threading
 from datetime import date, datetime
 from pathlib import Path
 
@@ -99,6 +103,7 @@ class MayChuSheets:
         self.truoc_ghi = None
         self._dang_chen = False
         self._so = 0
+        self.khoa = threading.RLock()      # mỗi lời gọi API một lượt (_nguyen_tu)
 
     def so_moi(self):
         self._so += 1
@@ -529,3 +534,16 @@ class SheetsGia:
             if m['metadataId'] in ids:
                 for f in d['fields'].split(','):
                     m[f.strip()] = d['developerMetadata'].get(f.strip())
+
+
+def _nguyen_tu(ham):
+    @functools.wraps(ham)
+    def boc(self, *a, **kw):
+        with self.mc.khoa:
+            return ham(self, *a, **kw)
+    return boc
+
+
+for _ten, _ham in list(vars(SheetsGia).items()):              # mỗi lời gọi API một lượt, như máy chủ thật nhận từng yêu cầu
+    if not _ten.startswith('_') and inspect.isfunction(_ham):
+        setattr(SheetsGia, _ten, _nguyen_tu(_ham))

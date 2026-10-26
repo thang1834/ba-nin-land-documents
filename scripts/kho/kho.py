@@ -12,6 +12,8 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
   rỗng của mình vào thùng rác và dùng thư mục thắng.
 - neu_phien_ban: chỉ ghi/bỏ khi file trên Drive còn đúng phiên bản đã đọc ('moi' = chỉ khi chưa có). Drive không có
   compare-and-swap nên đây là kiểm-rồi-làm, không nguyên tử — chống ghi đè thật sự nhờ khóa thuê (kho/khoa.py, giai đoạn 2).
+  Drive tự tăng version vài giây sau khi tạo file dù không ai sửa (modifiedTime giữ nguyên, kiểm 26/10/2026): đừng so phiên bản
+  lúc vừa tạo với phiên bản đọc lại sau đó.
 - Không có xóa vĩnh viễn: bỏ chỉ bằng vao_thung_rac (chỉ chủ sở hữu file làm được).
 """
 
@@ -27,6 +29,7 @@ from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoXungDot
 
 CHO_CHI_MUC = 1.5          # giây chờ Drive đưa thư mục vừa tạo vào kết quả tìm kiếm trước khi kiểm trùng
 TOI_DA_DOC_BYTES = 64 << 20
+LO_CHA = 40                # thư mục cha mỗi truy vấn khi liệt kê cả cây (q ~2 KB)
 THU_MUC_CHUNG = ('_he_thong', 'templates', 'chuan', '_thu_nghiem')   # cấp 1, chia sẻ riêng ngoài các thư mục địa bàn
                                                                      # (_thu_nghiem: dữ liệu giả của kho_thu_song.py)
 
@@ -248,26 +251,46 @@ class Kho:
         return out
 
     def liet_ke(self, thu_muc='', de_quy=False):
-        """File/thư mục con của thu_muc (đường dẫn logic, sắp theo tên); de_quy=True đi hết cây con."""
+        """File/thư mục con của thu_muc (đường dẫn logic, sắp theo tên); de_quy=True đi hết cây con (con của mỗi thư mục ngay sau
+        nó) — mỗi tầng một truy vấn cho tối đa LO_CHA thư mục ('a' in parents or 'b' in parents …) thay vì một truy vấn mỗi thư
+        mục: cây hồ sơ quét, ho_so/ của phiên có hàng trăm thư mục."""
         goc = dd.chuan_duong_dan(thu_muc) if thu_muc else ''
         cha_id = self._id_thu_muc(goc)
         if cha_id is None:
             return []
-        nhom = {}
-        for f in self.dr.files_list(f"'{dd.thoat_truy_van(cha_id)}' in parents and trashed = false"):
-            nhom.setdefault(self._ten_logic(f), []).append(f)
+        con, tang = {}, [(goc, cha_id)]                     # con: thư mục → [TepKho con theo tên]
+        while tang:
+            tiep = []
+            for i in range(0, len(tang), LO_CHA):
+                lo = {id_: p for p, id_ in tang[i:i + LO_CHA]}
+                q = ' or '.join(f"'{dd.thoat_truy_van(x)}' in parents" for x in lo)
+                nhom = {}
+                for f in self.dr.files_list(f'({q}) and trashed = false' if len(lo) > 1 else f'{q} and trashed = false'):
+                    cha = next((x for x in f.get('parents') or [] if x in lo), None)
+                    if cha is not None:
+                        nhom.setdefault(cha, {}).setdefault(self._ten_logic(f), []).append(f)
+                for id_, p_cha in lo.items():
+                    con[p_cha] = []
+                    for ten_logic, ds in sorted(nhom.get(id_, {}).items()):
+                        p = f'{p_cha}/{ten_logic}' if p_cha else ten_logic
+                        chinh, thua = dd.chon_ban_chinh(ds)
+                        if thua:
+                            self.trung.append((p, [f['id'] for f in thua]))
+                        t = self._tep(p, chinh)
+                        con[p_cha].append(t)
+                        if t.kieu == dd.THU_MUC:
+                            self._thu_muc[p] = t.id
+                            if de_quy:
+                                tiep.append((p, t.id))
+            tang = tiep
         out = []
-        for ten_logic, ds in sorted(nhom.items()):
-            p = f'{goc}/{ten_logic}' if goc else ten_logic
-            chinh, thua = dd.chon_ban_chinh(ds)
-            if thua:
-                self.trung.append((p, [f['id'] for f in thua]))
-            t = self._tep(p, chinh)
-            out.append(t)
-            if t.kieu == dd.THU_MUC:
-                self._thu_muc[p] = t.id
-                if de_quy:
-                    out += self.liet_ke(p, de_quy=True)
+
+        def tra(p):
+            for t in con.get(p, []):
+                out.append(t)
+                if de_quy and t.kieu == dd.THU_MUC:
+                    tra(t.duong_dan)
+        tra(goc)
         return out
 
     def doc_bytes(self, p, toi_da=TOI_DA_DOC_BYTES):
@@ -381,6 +404,25 @@ class Kho:
                         remove_parents=cha_cu if cha_moi != cha_cu else None)
         self._quen(cu)
         return self._tep(moi, f)
+
+    def don_vao(self, thu_muc_nguon, thu_muc_dich, ten=None):
+        """Dời file con của thu_muc_nguon vào thu_muc_dich, giữ tên và ID — hai lượt liệt kê + một lời gọi mỗi file (di_chuyen dò lại
+        đường dẫn từng file). ten: chỉ các tên này. Tên đã có ở đích thì không dời (không sinh bản trùng tên).
+        → {tên: TepKho ở đích} của mọi tên cần (dời được hoặc đã có sẵn ở đích); nguồn không còn thì chỉ trả phần đã có ở đích."""
+        nguon, dich = dd.chuan_duong_dan(thu_muc_nguon), dd.chuan_duong_dan(thu_muc_dich)
+        out = {dd.ten(x.duong_dan): x for x in self.liet_ke(dich) if ten is None or dd.ten(x.duong_dan) in ten}
+        id_nguon = self._id_thu_muc(nguon)
+        if id_nguon is None:
+            return out
+        id_dich = self._id_thu_muc(dich, tao=True)
+        for x in self.liet_ke(nguon):
+            t = dd.ten(x.duong_dan)
+            if x.kieu == dd.THU_MUC or t in out or (ten is not None and t not in ten):
+                continue
+            f = self.dr.sua(x.id, add_parents=id_dich, remove_parents=id_nguon)
+            self._quen(x.duong_dan)
+            out[t] = self._tep(f'{dich}/{t}', f)
+        return out
 
     def sao_chep(self, nguon, dich):
         """Bản sao file (không sao được thư mục — Drive không hỗ trợ); bản sao thuộc người đang đăng nhập."""

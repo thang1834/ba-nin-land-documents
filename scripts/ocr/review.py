@@ -425,15 +425,39 @@ def _to_mau(b, ref, cot):
     return [{'addConditionalFormatRule': {'index': i, 'rule': r}} for i, r in enumerate(rq)]
 
 
+def khoi_phuc_ngay(rows):
+    """Dòng đọc lại từ JSON hồ sơ: cột ngày (D, J) là chuỗi ISO → date như lúc OCR (để ghi bảng / báo cáo đúng kiểu). Sửa tại chỗ."""
+    for r in rows:
+        for k in DATE_COLS:
+            if isinstance(r.get(k), str) and len(r[k]) == 10:
+                try:
+                    r[k] = datetime.fromisoformat(r[k]).date()
+                except ValueError:
+                    pass
+    return rows
+
+
+def them_dong_ra_soat(b, ref, rows):
+    """Thêm dòng Bước 4 vào cuối bảng rà soát trên Sheet, bỏ ID dòng đã có (chạy lại / máy khác đã thêm không nhân dòng). → KetQua."""
+    return b.them_dong(ref, cot_sheets(), [_dong_sheets(r) for r in rows], khoa='ID dòng')
+
+
+def thay_tab_phu(b, sheet_id, skipped, ho_so_counts):
+    """Tab 'File bỏ qua - cảnh báo' và 'Hồ sơ' của bảng rà soát trên Sheet (dựng lại theo manifest)."""
+    from kho.bang import BangRef
+    b.thay_tab(BangRef(sheet_id, TAB_BO_QUA), COT_BO_QUA, [[sach(x.get(k, '')) for k in KHOA_BO_QUA] for x in skipped])
+    b.thay_tab(BangRef(sheet_id, TAB_HO_SO), ['Mã hồ sơ', 'GCN', 'GT'], [[ma, g, t] for ma, (g, t) in ho_so_counts.items()])
+
+
 def tao_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts):
-    """Bước 4 trên kho: dựng bảng rà soát trong Google Sheet MỚI sheet_id (kho.Kho.tao_sheet) như write_review. → số dòng."""
+    """Bước 4 trên kho: dựng bảng rà soát trong Google Sheet MỚI sheet_id (kho.Kho.tao_sheet) như write_review. → số dòng.
+    rows rỗng: khung chưa có dòng (phiên nhiều máy — các máy thêm dòng từng hồ sơ bằng them_dong_ra_soat)."""
     from kho.bang import BangRef
     ref, cot = BangRef(sheet_id, SHEET), cot_sheets()
     b.dam_bao_cau_truc(ref, cot, PHIEN_BAN_SHEETS)
     if rows:
-        b.them_dong(ref, cot, [_dong_sheets(r) for r in rows], khoa='ID dòng')
-    b.thay_tab(BangRef(sheet_id, TAB_BO_QUA), COT_BO_QUA, [[sach(x.get(k, '')) for k in KHOA_BO_QUA] for x in skipped])
-    b.thay_tab(BangRef(sheet_id, TAB_HO_SO), ['Mã hồ sơ', 'GCN', 'GT'], [[ma, g, t] for ma, (g, t) in ho_so_counts.items()])
+        them_dong_ra_soat(b, ref, rows)
+    thay_tab_phu(b, sheet_id, skipped, ho_so_counts)
     b.thay_tab(BangRef(sheet_id, TAB_HUONG_DAN), ['Hướng dẫn'], [[x] for x in GUIDE])
     b.sr.sheets_cap_nhat(sheet_id, _to_mau(b, ref, cot))
     return len(rows)

@@ -29,6 +29,10 @@ class KhoXungDot(KhoLoi):
     """File trên Drive đã đổi so với lúc đọc (người/máy khác ghi xen giữa)."""
 
 
+class KhoDangGiu(KhoLoi):
+    """Khóa thuê đang có người/máy khác giữ (kho/khoa.GiuKhoa) — chờ họ xong hoặc khóa hết hạn."""
+
+
 class KhoLoiHttp(KhoLoi):
     """Drive trả lỗi HTTP không thuộc các loại trên (giữ mã và lý do để nơi gọi xử lý, ví dụ 404, 409)."""
 

@@ -4,7 +4,7 @@ Bước 0: Kiểm tra môi trường, đầu vào và đầu ra trước khi ch�
 Mục đích: trả lời ba câu "máy đã sẵn sàng chưa", "đầu vào đúng chưa", "đầu ra sẽ nằm ở đâu / có đè gì không"
 trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài (trừ mục 0 hỏi siêu dữ liệu Google Drive) — trừ khi có
 --sap-xep: khi đó chuyển PDF nằm ngay trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên
-và nội dung file.
+và nội dung file. Chạy qua bộ chạy kho (--incoming kho:…) thì dời ngay trên kho Drive (kho/sap_xep.py), không chỉ bản kéo về.
 
 Kiểm tra:
   0. Kho Drive (chỉ khi KHO_BACKEND=drive hoặc máy đã đăng nhập Google — kho/kiem_tra.py): đăng nhập đúng Gmail, quyền với thư mục
@@ -180,20 +180,28 @@ def check_incoming(report, folder, bat_buoc=False):
 
 
 def sap_xep(report, folder):
-    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sap_xep_cay), in từng file."""
+    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sap_xep_cay), in từng file.
+    Chạy trong bộ chạy kho: dời ngay trên kho Drive (kho/sap_xep.py), không chỉ bản kéo về."""
     src = Path(folder) if folder else None
     if not src or not src.is_dir():
         report(WARN, 'Sắp xếp hồ sơ: cần --incoming là thư mục → bỏ qua')
         return
-    res = ingest.sap_xep_cay(src)
+    from kho import sap_xep as kho_sap_xep
+    from kho.loi import KhoLoi
+    try:
+        res, tren_kho = kho_sap_xep.sap_xep(src)
+    except KhoLoi as e:
+        report(ERR, f'Sắp xếp trên kho Drive: {e}')
+        return
     moved = [r for r in res if r[1] and not r[2]]
     for name, sub, note in res:
         if note:
             report(WARN, f'{name}: {note}' + (f' ({sub}/)' if sub else ''))
         else:
             report(OK, f'{name} → {sub}/')
-    report(OK, f'Đã chuyển {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ'
-           if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
+    report(OK, (f'Đã chuyển {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ'
+                if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
+           + (f' — dời ngay trên kho Drive ({tren_kho})' if tren_kho and moved else ''))
 
 
 def check_outputs(report, dot, luong=None):
