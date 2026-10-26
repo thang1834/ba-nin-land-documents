@@ -160,15 +160,33 @@ def get_land_name(code):
 # ----------------------------------------------------------------------------
 # Đọc file nguồn (header hai dòng)
 # ----------------------------------------------------------------------------
+def pham_vi_du_lieu(ws):
+    """(dòng cuối, cột cuối) có giá trị thật trên sheet. ws.max_row / max_column tính cả ô chỉ có định dạng (sheet kẻ khung tới đáy
+    có thể là cả triệu dòng) và ws.cell(r, c) tạo ô mới cho ô chưa có, nên vòng lặp tới max_row trên sheet như vậy vừa chậm vừa tốn RAM
+    (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026). Đọc thẳng bảng ô đã nạp, không tạo ô."""
+    cells = getattr(ws, '_cells', None)
+    if cells is None:                                   # openpyxl đổi cấu trúc trong → dùng kích thước khai báo như trước
+        return ws.max_row, ws.max_column
+    r_max = c_max = 0
+    for (r, c), cell in cells.items():
+        if cell.value not in (None, ''):
+            if r > r_max:
+                r_max = r
+            if c > c_max:
+                c_max = c
+    return r_max, c_max
+
+
 def read_two_row_header_sheet(ws):
     """
     Đọc sheet có header hai dòng: tên cột lấy ở dòng 2, nếu trống thì lấy dòng 1
     (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'.
-    Cột không có tên ở cả hai dòng được đặt là 'Cột <chữ>'.
+    Cột không có tên ở cả hai dòng được đặt là 'Cột <chữ>'. Chỉ xét tới ô có giá trị thật (pham_vi_du_lieu).
     """
     headers = []
     seen = {}
-    for c in range(1, ws.max_column + 1):
+    max_r, max_c = pham_vi_du_lieu(ws)
+    for c in range(1, max_c + 1):
         h2 = ws.cell(2, c).value
         h1 = ws.cell(1, c).value
         name = str(h2).strip() if h2 not in (None, '') else (str(h1).strip() if h1 not in (None, '') else '')
@@ -181,8 +199,8 @@ def read_two_row_header_sheet(ws):
             seen[name] = 1
         headers.append(name)
     rows = []
-    for r in range(3, ws.max_row + 1):
-        values = [ws.cell(r, c).value for c in range(1, ws.max_column + 1)]
+    for r in range(3, max_r + 1):
+        values = [ws.cell(r, c).value for c in range(1, max_c + 1)]
         if all(v is None or str(v).strip() == '' for v in values):
             continue
         rows.append(dict(zip(headers, values)))
@@ -251,7 +269,8 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
     if sheet not in wb.sheetnames:
         raise SystemExit(f'✗ {path.name} không có sheet "{sheet}" (có: {wb.sheetnames}); chỉ định bằng --da-xu-ly-sheet')
     ws = wb[sheet]
-    header = {str(ws.cell(1, c).value).strip(): c for c in range(1, ws.max_column + 1) if ws.cell(1, c).value}
+    max_r, max_c = pham_vi_du_lieu(ws)
+    header = {str(ws.cell(1, c).value).strip(): c for c in range(1, max_c + 1) if ws.cell(1, c).value}
     for name in (DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA):
         if name not in header:
             raise SystemExit(f'✗ {path.name} thiếu cột "{name}" để đối chiếu')
@@ -259,7 +278,7 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
     c_addr = header.get(DA_XU_LY_COL_DIA_CHI)
     keys = {}
     n_rows = 0
-    for r in range(4, ws.max_row + 1):   # dòng 1-2 header, dòng 3 số thứ tự cột
+    for r in range(4, max_r + 1):   # dòng 1-2 header, dòng 3 số thứ tự cột; chỉ tới dòng có giá trị thật
         k = make_key(ws.cell(r, c_to).value, ws.cell(r, c_thua).value)
         if not k:
             continue

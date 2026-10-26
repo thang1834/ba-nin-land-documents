@@ -211,3 +211,27 @@ def test_ten_chu_column_priority(tmp_path):
     do_co = pd.read_excel(f, sheet_name='Đất ở - Có chủ', header=1)
     assert list(do_co['Mã tờ-thửa']) == ['10_3']
     assert list(pd.read_excel(f, sheet_name='Đất ở - Chưa có chủ', header=1)['Mã tờ-thửa']) == ['10_4']
+
+
+def test_pham_vi_du_lieu_bo_qua_o_chi_dinh_dang(stage1, tmp_path):
+    """Sheet kẻ khung/định dạng tới tít dưới và bên phải (ô không giá trị): đọc đúng dữ liệu thật, không duyệt tới
+    max_row/max_column của openpyxl (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026)."""
+    from openpyxl.styles import Font
+    p = tmp_path / 'khung.xlsx'
+    make_tdp(p, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, '', 'y', 50, 'LUC', None)])
+    wb = openpyxl.load_workbook(p)
+    wb.active.cell(60000, 40).font = Font(bold=True)
+    wb.save(p)
+    ws = openpyxl.load_workbook(p, data_only=True).active
+    assert (ws.max_row, ws.max_column) == (60000, 40)
+    assert stage1.pham_vi_du_lieu(ws) == (4, len(HDR1))
+    df = stage1.read_two_row_header_sheet(ws)
+    # cột khóa đầu tiên của file mẫu không có tên ở cả hai dòng header → 'Cột A' (đúng thiết kế); không có cột rác AN… từ ô định dạng
+    assert len(df) == 2 and len(df.columns) == len(HDR1) and [c for c in df.columns if c.startswith('Cột ')] == ['Cột A']
+    q = tmp_path / 'dxl.xlsx'
+    make_processed(q, [(1, 1)])
+    wb = openpyxl.load_workbook(q)
+    wb.active.cell(70000, 30).font = Font(bold=True)
+    wb.save(q)
+    keys = stage1.read_processed_keys(q, {'da_xu_ly': {}})
+    assert set(keys) == {stage1.make_key(1, 1)}

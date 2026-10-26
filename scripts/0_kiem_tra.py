@@ -115,9 +115,10 @@ def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
             report(ERR, f'{label}: không có sheet "{required_sheet}" (có: {wb.sheetnames})')
             return
         ws = wb[required_sheet]
-        header = {str(ws.cell(1, c).value).strip() for c in range(1, ws.max_column + 1) if ws.cell(1, c).value}
+        max_r, max_c = stage1.pham_vi_du_lieu(ws)            # chỉ tới ô có giá trị thật (sheet kẻ khung tới đáy không làm chậm)
+        header = {str(ws.cell(1, c).value).strip() for c in range(1, max_c + 1) if ws.cell(1, c).value}
         missing = [c for c in (stage1.DA_XU_LY_COL_TO, stage1.DA_XU_LY_COL_THUA) if c not in header]
-        report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {ws.max_row - 3} dòng dữ liệu'
+        report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {max(0, max_r - 3)} dòng dữ liệu'
                + (f', THIẾU cột {missing}' if missing else ''))
         return
     ws = wb.worksheets[0]
