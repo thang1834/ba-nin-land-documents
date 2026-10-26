@@ -9,7 +9,9 @@ Người làm vẫn di chuyển được file của người khác (đã kiểm 
 
 Máy quản trị chỉ làm khi yêu cầu hợp lệ: đường dẫn khai đúng là file có ID đó, nằm trong phần đầu ra của một địa bàn (dot/,
 theo_doi/, ban_do/ — không bao giờ dau_vao/, _he_thong/, templates/, chuan/) và người gửi đang có quyền sửa địa bàn đó.
-Bỏ vào thùng rác vẫn khôi phục được trong 30 ngày.
+Người gửi KHÔNG lấy từ nội dung file (ai ghi được _he_thong cũng khai được tên người khác) mà từ Drive: chủ sở hữu file yêu
+cầu, và người sửa cuối phải chính là người đó (không ai sửa xen vào). Vì thế file yêu cầu mang gk = 'yeu_cau' và không bao giờ
+được đề nghị chuyển sở hữu về kho. Bỏ vào thùng rác vẫn khôi phục được trong 30 ngày.
 """
 
 import json
@@ -24,6 +26,7 @@ from kho.loi import KhoLoi
 THU_MUC = '_he_thong/yeu_cau'
 DA_XU_LY = f'{THU_MUC}/da_xu_ly'
 LOAI = ('thung_rac',)
+GK = 'yeu_cau'
 _DUOC_BO = re.compile(r'^[^/]+/[^/]+/(dot|theo_doi|ban_do)/')
 
 
@@ -33,7 +36,19 @@ def gui(kho, loai, muc, ly_do=''):
     d = {'loai': loai, 'muc': [{'id': m['id'], 'duong_dan': m['duong_dan']} for m in muc], 'ly_do': ly_do,
          'tu': kho.ai.email, 'may': kho.ai.may, 'job': kho.ai.viec, 'luc': datetime.now().strftime('%Y-%m-%dT%H:%M:%S')}
     ten = f'{datetime.now():%Y%m%d_%H%M%S}_{kho.ai.may}_{secrets.token_hex(2)}.json'
-    return kho.ghi_bytes(f'{THU_MUC}/{ten}', json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    t = kho.ghi_bytes(f'{THU_MUC}/{ten}', json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    kho.dr.sua(t.id, {'properties': {'gk': GK}})          # không gom vào đợt chuyển sở hữu: chủ file là bằng chứng người gửi
+    return t
+
+
+def nguoi_gui_that(kho, t, d):
+    """Email người gửi xác thực bằng Drive (chủ file yêu cầu, và là người sửa cuối), hoặc None nếu không khớp trường 'tu'."""
+    f = kho.dr.files_get(t.id, fields='id,owners(emailAddress),lastModifyingUser(emailAddress)')
+    chu = ((f.get('owners') or [{}])[0].get('emailAddress') or '').casefold()
+    sua_cuoi = ((f.get('lastModifyingUser') or {}).get('emailAddress') or '').casefold()
+    if not chu or chu != sua_cuoi or chu != (d.get('tu') or '').casefold():
+        return None
+    return chu
 
 
 def cho_xu_ly(kho):
@@ -79,9 +94,15 @@ def xu_ly(kho):
     bao_cao = []
     for t, d in cho_xu_ly(kho):
         ket = []
+        nguoi_gui = nguoi_gui_that(kho, t, d)
         for m in d.get('muc') or []:
             try:
-                kq = _bo_mot(kho, m, d.get('tu')) if d.get('loai') == 'thung_rac' else 'tu_choi: loại yêu cầu lạ'
+                if nguoi_gui is None:
+                    kq = 'tu_choi: người gửi khai trong yêu cầu không khớp chủ / người sửa cuối của file yêu cầu trên Drive'
+                elif d.get('loai') != 'thung_rac':
+                    kq = 'tu_choi: loại yêu cầu lạ'
+                else:
+                    kq = _bo_mot(kho, m, nguoi_gui)
             except KhoLoi as e:
                 kq = f'loi: {e}'
             ket.append((m.get('duong_dan'), kq))
