@@ -144,6 +144,8 @@ with st.sidebar:
         _trang_thai_tu_cap_nhat()
     else:
         _trang_thai_chay()
+    if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
+        st.caption(f'Mã nguồn: {pb}')
 
 if not config.DIA_BAN and nav.title != 'Hướng dẫn':
     st.info('Chọn hoặc tạo địa bàn ở thanh bên để bắt đầu. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '

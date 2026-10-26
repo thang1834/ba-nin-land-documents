@@ -196,6 +196,20 @@ def test_huong_dan_noi_dung():
     assert 'Ctrl+Shift+Enter' in md and 'theo phường sau sáp nhập' in md        # khác tài liệu nghiệp vụ cũ: ghi rõ
 
 
+def test_phien_ban_ma(monkeypatch):
+    """Dòng "Mã nguồn" cuối thanh bên = commit đang chạy; không có git / không phải kho → '' (không vỡ trang)."""
+    import subprocess
+    from core import paths
+    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    pb = paths.phien_ban_ma()
+    mong = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'], capture_output=True, text=True).stdout.strip()
+    assert pb == mong and len(pb.split()) == 2
+    assert paths.phien_ban_ma() is pb                       # tính một lần mỗi tiến trình
+    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    monkeypatch.setattr(paths.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError('no git')))
+    assert paths.phien_ban_ma() == ''
+
+
 def test_duong_dan_la_nguon_duy_nhat(tmp_path):
     """config.duong_dan(root, dia_ban) là nguồn duy nhất của cây dữ liệu (script chuyển cấu trúc: tests/test_chuyen_cau_truc.py)."""
     cfg = commands.paths.config
