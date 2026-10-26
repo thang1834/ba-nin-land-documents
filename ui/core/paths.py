@@ -2,6 +2,8 @@
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
 nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
 Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py chặn trước khi vào trang).
+Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, nguồn hồ sơ quét, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn "ảo"
+trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
 import importlib.util
@@ -39,11 +41,28 @@ def co_dia_ban():
     return bool(config.DIA_BAN)
 
 
+def tren_kho():
+    """Chế độ kho Drive: các danh sách dưới đọc từ kho thay cho data/ trên máy."""
+    from core import kho_ui
+    return kho_ui.tren_kho()
+
+
+def la_thu_muc(p):
+    """p (từ các danh sách dưới) là thư mục — trên kho xét theo tên vì đường dẫn ảo không có trên máy."""
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.la_thu_muc(p)
+    return Path(p).is_dir()
+
+
 def thu_muc_dot(ma_dot):
     return config.thu_muc_dot(ma_dot)
 
 
 def list_raw_excel():
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.ds_excel()
     d = config.INPUT_EXCEL
     return sorted(p for p in d.glob('*.xls*')) if d and d.exists() else []
 
@@ -55,6 +74,11 @@ def tdp_cua_dot(td):
         log = json.loads((td['PHAN_LOAI'] / 'phan_loai.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return '', False
+    return tdp_tu_log(log)
+
+
+def tdp_tu_log(log):
+    """(TDP, suy_tu_ten_file) từ nội dung phan_loai.json (đọc trên máy hoặc từ kho)."""
     if log.get('tdp'):
         return str(log['tdp']), False
     files = log.get('doc_file') or []
@@ -65,6 +89,9 @@ def list_dot():
     """Mọi đợt của địa bàn: [(mã đợt, {'phan_loai': bool, 'ocr': bool, 'ocr_xong': bool, 'tdp': str, 'tdp_suy': bool,
     'moc_gd1': float})], thư mục mới sửa trước. 'moc_gd1' = mtime của PHAN_LOAI_DAT.xlsx (lúc chạy Bước 1), 0 nếu chưa có —
     dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được)."""
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.ds_phien() if config.DIA_BAN else []
     d = config.DOT_DIR
     if not d or not d.exists():
         return []
@@ -114,6 +141,9 @@ def list_ra_soat(ma_dot):
     """Các bảng rà soát của một đợt, mới nhất trước (ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
     if not co_dia_ban():
         return []
+    if tren_kho():                                # trên kho: tên bảng (Bước 5 --ra-soat <tên bảng>)
+        from core import kho_ui
+        return kho_ui.ds_ra_soat(ma_dot)
     d = config.thu_muc_dot(ma_dot)['DOT']
     return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.exists() else []
 
@@ -121,6 +151,9 @@ def list_ra_soat(ma_dot):
 def list_incoming_sources():
     """Nguồn Bước 0/4: thư mục dau_vao/ho_so_quet, các thư mục con (bộ hồ sơ; trừ thư mục của từng hồ sơ) và file ZIP trong đó."""
     from ocr import ingest
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.ds_nguon_ho_so()
     inc = config.INPUT_HO_SO
     if not inc or not inc.exists():
         return []

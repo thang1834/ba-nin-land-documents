@@ -3,7 +3,7 @@ address = "127.0.0.1"
 port = 8501
 headless = true
 fileWatcherType = "none"          # không dùng watcher Streamlit (mất hàng đợi khi F5, không theo dõi scripts/); nạp lại code do ui/core/nap_lai.py
-maxUploadSize = 50
+maxUploadSize = 1024               # MB — chế độ kho: tải ZIP cả bộ hồ sơ quét từ trình duyệt lên kho (file nằm trong RAM khi tải)
 
 [browser]
 gatherUsageStats = false

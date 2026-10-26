@@ -127,6 +127,12 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     at = _run('2_luong_ocr.py')                       # chỉ tạo lại bảng rà soát: không gợi Rà soát OCR, trỏ sang Bước 5
     assert not any('Rà soát OCR' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
     assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'returncode': 0, 'log_file': '',
+                                              'argv': ['chay_tren_kho.py', '--buoc', '4', '--dot', 'b1', '--', '4_ocr_processor.py',
+                                                       '--dot', 'b1', '--che-do', 'tiep-nhan'], 'elapsed': '0 phút 3 giây'})
+    at = _run('2_luong_ocr.py')                       # tiếp nhận nhiều máy: chưa OCR → trỏ sang chế độ Tham gia, không sang Bước 5
+    assert any('Tham gia OCR phiên đang chạy' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
+    assert not any('Bước 5' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
 
 
 def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):

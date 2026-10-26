@@ -144,7 +144,11 @@ def loc_dot_theo_luong(dots, luong):
 
 def readiness(stage, luong=None):
     """Điều kiện để chạy bước, kiểm ngay trên dữ liệu hiện có → [(đạt: bool, thông điệp)].
-    Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét PDF/ZIP + khóa OCR; None (kiểm cả hai) như Bước 1."""
+    Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét PDF/ZIP + khóa OCR; None (kiểm cả hai) như Bước 1.
+    Chế độ kho: đăng nhập, quyền với địa bàn và dữ liệu trên kho (core/kho_ui.readiness)."""
+    if _che_do_kho() == 'drive':
+        from core import kho_ui
+        return kho_ui.readiness(stage, luong)
     cfg = paths.config
     out = []
     raw = paths.list_raw_excel()
@@ -299,7 +303,17 @@ def _build_argv(stage, p):
                                  '"python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat <ra_soat đã kiểm>.xlsx"')
             return script, args, warn
         _opt(args, '--dot', p['batch_id'])
-        if p.get('phan_tich_lai'):
+        che_do = p.get('che_do')                  # phiên nhiều máy trên kho: tiep-nhan | ocr (tham gia) | tong-hop; None = một máy làm hết
+        if che_do == 'tong-hop':
+            args += ['--che-do', 'tong-hop'] + (['--cho-phep-thieu'] if p.get('cho_phep_thieu') else [])
+        elif che_do == 'ocr':
+            engine = p.get('engine') or 'llm'
+            if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
+                raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
+            args.append('--tham-gia')
+            _opt(args, '--engine', engine)
+            _opt(args, '--workers', p.get('workers'))
+        elif p.get('phan_tich_lai'):
             args.append('--phan-tich-lai')
         elif p.get('chi_tao_ra_soat'):
             args.append('--chi-tao-ra-soat')
@@ -307,11 +321,14 @@ def _build_argv(stage, p):
             if not p.get('source'):
                 raise ValueError('Bước 4 cần nguồn PDF/ZIP: thư mục hoặc ZIP')
             _opt(args, '--source', p['source'])
-            engine = p.get('engine') or 'llm'
-            if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
-                raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
-            _opt(args, '--engine', engine)
-            _opt(args, '--workers', p.get('workers'))
+            if che_do == 'tiep-nhan':             # tiếp nhận không OCR: không cần engine / số hồ sơ song song
+                args += ['--che-do', 'tiep-nhan']
+            else:
+                engine = p.get('engine') or 'llm'
+                if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
+                    raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
+                _opt(args, '--engine', engine)
+                _opt(args, '--workers', p.get('workers'))
             if p.get('sap_xep') is False:
                 args.append('--khong-sap-xep')
             cu = cfg.ket_qua_ocr_cu(cfg.thu_muc_dot(p['batch_id']))

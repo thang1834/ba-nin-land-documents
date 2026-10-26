@@ -364,6 +364,25 @@ def tong_hop(k, b, ph, dung_tong_ket, cho_phep_thieu=False, in_ra=_in, so_lan_ch
             'trung_id': sorted(x for x, n in ids.items() if x and n > 1), 'tong_ket': tk}
 
 
+def bang_dieu_phoi(k, ph, groups):
+    """Tiến độ phiên nhiều máy cho bảng điều phối của giao diện → [{'ma', 'trang_thai': 'xong' | 'dang' | 'chua', 'may', 'luc'}]
+    theo Mã — một lượt liệt kê ho_so/ + một truy vấn dấu + một lượt liệt kê khóa (nhẹ để làm mới vài giây một lần): không đọc nội
+    dung dấu, máy lấy từ thuộc tính gm của dấu (máy ghi cuối) / của khóa hồ sơ (máy đang làm)."""
+    dau = cac_dau(k, ph, groups)
+    tien_to = f'{ph.dia_ban}:phien_{ph.ma}_hs_'
+    dang = {x.ten[len(tien_to):]: x for x in khoa.xem_khoa_tien_to(k, tien_to)}
+    out = []
+    for ma in sorted(groups):
+        if ma in dau:
+            f = dau[ma][0]
+            out.append({'ma': ma, 'trang_thai': 'xong', 'may': (f.get('properties') or {}).get('gm', ''), 'luc': f.get('createdTime') or ''})
+        elif ma in dang:
+            out.append({'ma': ma, 'trang_thai': 'dang', 'may': dang[ma].may, 'luc': dang[ma].tao_luc})
+        else:
+            out.append({'ma': ma, 'trang_thai': 'chua', 'may': '', 'luc': ''})
+    return out
+
+
 def tom_tat(k, ph):
     """Bước 4 của phiên đọc từ kho (bảng TRANG_THAI, tinh_trang): {'tiep_nhan': đã có manifest, 'so_ho_so', 'ho_so_xong', 'thieu',
     'tong_ket': dict | None, 'ra_soat': TepKho bảng rà soát | None} — một lượt liệt kê thư mục phiên + đọc manifest / tong_ket
