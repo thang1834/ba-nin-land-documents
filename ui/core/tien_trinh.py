@@ -18,6 +18,7 @@ RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4
 RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
 RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
+RE_KHO = re.compile(r'\[kho\] Chạy (\S+?)\.py')                       # dòng đầu log của bộ chạy kho (scripts/chay_tren_kho.py)
 RE_LUONG = re.compile(r'LUỒNG (EXCEL|HỒ SƠ QUÉT)')                  # tiêu đề log Bước 0 chạy cho một luồng (0_kiem_tra.py --luong)
 RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
 LUONG_THEO_TIEU_DE = {'EXCEL': 'excel', 'HỒ SƠ QUÉT': 'ocr'}
@@ -27,6 +28,13 @@ TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
 TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 3: 'Đơn Word', 4: 'OCR', 5: 'Báo cáo'}
 SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2, '3_generate_forms': 3,
                '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None}
+
+
+def mo_goi_kho(argv):
+    """argv của runner [script, *args]: việc chạy qua bộ chạy kho (chay_tren_kho.py --buoc N -- <script> …) → argv của script bên trong."""
+    if argv and Path(str(argv[0])).stem == 'chay_tren_kho' and '--' in argv:
+        return list(argv[argv.index('--') + 1:])
+    return list(argv)
 
 
 def trang_thai_dot(ma_dot):
@@ -134,6 +142,9 @@ def lich_su_log(thu_muc, n=20):
             mm = RE_KET_THUC.search(ln)
             if mm:
                 ma_thoat = int(mm.group(1))
+        mk = RE_KHO.search(text[:400]) if script == 'chay_tren_kho' else None
+        if mk:                                                     # chạy trên kho: ghi theo script bên trong
+            script = mk.group(1)
         ml = RE_LUONG.search(text[:600])
         out.append({'file': f, 'luc': luc, 'script': script, 'buoc': SCRIPT_BUOC.get(script),
                     'luong': LUONG_THEO_TIEU_DE.get(ml.group(1)) if ml else None, 'ma_thoat': ma_thoat,

@@ -334,8 +334,22 @@ def them_tham_so_dia_ban(parser):
     return parser
 
 
+def chan_chay_thang_tren_kho():
+    """Chế độ kho Drive (KHO_BACKEND=drive) mà script bước chạy thẳng, không qua bộ chạy (không có GTDD_DATA_ROOT) → dừng:
+    data/ trên máy không phải dữ liệu thật, chạy ở đó sẽ ra kết quả sai và không lên kho."""
+    if os.environ.get(DATA_ROOT_ENV):
+        return
+    from kho import che_do
+    if che_do() == 'drive':
+        raise SystemExit('✗ Đang ở chế độ kho Drive (KHO_BACKEND=drive): chạy bước qua bộ chạy, ví dụ\n'
+                         '  python -X utf8 scripts/chay_tren_kho.py --buoc 1 --dot <mã phiên> -- 1_process_land_data.py '
+                         '--moi "kho:dau_vao/excel/<file>.xlsx" --dot <mã phiên> --tdp "<tổ>"\n'
+                         '  (giao diện tự làm việc này khi KHO_BACKEND=drive)')
+
+
 def ap_dung_dia_ban(args):
     """Gọi đầu main() của script: chọn địa bàn theo --dia-ban / mặc định; chưa có → SystemExit rõ ràng. Trả 'tinh/phuong'."""
+    chan_chay_thang_tren_kho()
     db = getattr(args, 'dia_ban', None) or chon_dia_ban(DATA_ROOT)
     if db:
         dat_dia_ban(db, root=DATA_ROOT, root_mau=MAU_ROOT)
@@ -343,9 +357,10 @@ def ap_dung_dia_ban(args):
     return db
 
 
-DATA_ROOT = PROJECT_ROOT          # gốc cây data/ đang dùng (test đổi qua dat_dia_ban(root=...))
-MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates và data/chuan
-globals().update(duong_dan(PROJECT_ROOT, chon_dia_ban()))
+DATA_ROOT_ENV = 'GTDD_DATA_ROOT'  # bộ chạy kho (scripts/chay_tren_kho.py) trỏ gốc data/ vào vùng tạm của job
+DATA_ROOT = Path(os.environ.get(DATA_ROOT_ENV) or PROJECT_ROOT)   # gốc cây data/ đang dùng (test đổi qua dat_dia_ban(root=...))
+MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates và data/chuan (mẫu Word, bảng tra đi theo mã nguồn)
+globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT))
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
 # INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP,

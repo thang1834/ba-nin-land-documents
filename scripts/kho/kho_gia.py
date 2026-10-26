@@ -91,7 +91,8 @@ class MayChuGia:
 
     def _them(self, id_, ten, mime, cha, chu, noi_dung=None, properties=None):
         luc = self._gio()
-        f = {'id': id_, 'name': ten, 'mimeType': mime, 'parents': list(cha), 'owner': chu, 'properties': dict(properties or {}),
+        f = {'id': id_, 'name': ten, 'mimeType': mime, 'parents': list(cha), 'owner': chu, 'nguoi_sua': chu,
+             'properties': dict(properties or {}),
              'trashed': False, 'version': 1, 'createdTime': luc, 'modifiedTime': luc, 'noi_dung': noi_dung,
              'quyen': [{'id': f'q{self._so()}', 'type': 'user', 'emailAddress': chu, 'role': 'owner', 'pendingOwner': False}],
              'writersCanShare': True}
@@ -153,6 +154,7 @@ class DriveGia:
     def _doi(self, f):
         f['version'] += 1
         f['modifiedTime'] = self.mc._gio()
+        f['nguoi_sua'] = self.email
 
     def _ra(self, f):
         nhi_phan = f['mimeType'] not in (MIME_THU_MUC, MIME_SHEET)
@@ -161,6 +163,7 @@ class DriveGia:
         out = {'id': f['id'], 'name': f['name'], 'mimeType': f['mimeType'], 'parents': list(f['parents']),
                'version': str(f['version']), 'createdTime': f['createdTime'], 'modifiedTime': f['modifiedTime'],
                'trashed': f['trashed'], 'ownedByMe': f['owner'] == self.email, 'owners': [{'emailAddress': f['owner']}],
+               'lastModifyingUser': {'emailAddress': f['nguoi_sua']},
                'properties': dict(f['properties']),
                'capabilities': {'canEdit': THU_TU_VAI[vai] >= 3, 'canTrash': f['owner'] == self.email}}
         if nhi_phan:
