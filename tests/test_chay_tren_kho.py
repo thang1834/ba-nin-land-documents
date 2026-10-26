@@ -68,12 +68,15 @@ def test_ke_hoach_tung_buoc():
     k4 = ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--source', 'x'])            # OCR mới: manifest có rồi thì script tự từ chối
     assert k4.khoa == (f'{DB}:phien_p1_ocr',) and k4.keo_neu_co == (f'{d}/manifest.json',) and k4.day == (d,) and not k4.keo_mau
     k4b = ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--chi-tao-ra-soat'])          # từ JSON: chỉ kéo JSON hồ sơ, không kéo ảnh trang
-    assert k4b.keo == (f'{d}/manifest.json',) and k4b.keo_mau == ((f'{d}/ho_so', '*.json'),) and f'{d}/ho_so' in k4b.day
+    assert k4b.keo == (f'{d}/manifest.json',) and k4b.keo_mau == ((f'{d}/ho_so', '[!_]*.json'),) and f'{d}/ho_so' in k4b.day
     assert ke_hoach.lap(4, DB, 'p1', ['--phan-tich-lai']).keo_mau == k4b.keo_mau
+    assert ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--che-do', 'tiep-nhan', '--source', 'x']) == k4     # nhiều máy: tiếp nhận như OCR mới
+    assert ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--tham-gia']) == ke_hoach.KeHoach(4)              # script tự khóa / kéo / đẩy từng hồ sơ
+    assert ke_hoach.lap(4, DB, 'p1', ['--che-do=ocr']) == ke_hoach.KeHoach(4)
+    assert ke_hoach.lap(4, DB, 'p1', ['--che-do', 'tong-hop']) == ke_hoach.KeHoach(4, khoa=k4.khoa)
     k5 = ke_hoach.lap(5, DB, 'p1')
     assert k5.khoa == k4.khoa and k5.keo == (f'{d}/manifest.json', f'{d}/tong_ket.json') and k5.day == (f'{d}/bao_cao', f'{d}/log')
-    with pytest.raises(KhoLoi, match='--ghi-de'):
-        ke_hoach.lap(4, DB, 'p1', ['--ghi-de'])
+    assert ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--source', 'x', '--ghi-de']) == k4    # --ghi-de: script dời kết quả cũ trên Drive
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap(5, DB)
 
@@ -193,8 +196,11 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
     chuan = dia_ban_tam.DATA_ROOT / 'bo_chuan.json'
     chuan.write_text('{}', encoding='utf-8')
     monkeypatch.setattr(dia_ban_tam, 'BO_CHUAN_JSON', chuan)
-    with pytest.raises(ValueError, match='giai đoạn 4'):                         # chấm điểm OCR chưa chạy trên kho
+    with pytest.raises(ValueError, match='chấm điểm OCR'):                       # chấm điểm OCR chưa chạy trên kho
         commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})
+    _, args, warn = commands.build_argv(4, {'batch_id': 'p1', 'source': str(dia_ban_tam.DIA_BAN_DIR / 'dau_vao' / 'ho_so_quet' / 'bo'),
+                                            'ghi_de': True})               # Ép chạy lại: kết quả cũ trên kho, không ở data/ trên máy
+    assert '--ghi-de' in args and 'kho:dau_vao/ho_so_quet/bo' in args and 'ngay trên Drive' in warn[0]
     with pytest.raises(ValueError, match='ngoài thư mục địa bàn'):
         commands.build_argv(1, {**p, 'moi': str(dia_ban_tam.DATA_ROOT.parent / 'ngoai.xlsx')})
 

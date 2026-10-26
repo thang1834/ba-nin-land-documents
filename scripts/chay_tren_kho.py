@@ -8,13 +8,17 @@ trỏ vào vùng tạm → đẩy kết quả lên → kiểm sha256 trên kho �
   python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>)
 
 Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx, kho:dau_vao/ho_so_quet/<bộ>) được kéo về và thay bằng
-đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5; Bước 4–5 một máy
-một phiên — chia hồ sơ cho nhiều máy là giai đoạn 4).
+đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5). Nhiều máy cùng
+một phiên OCR: Bước 4 --che-do tiep-nhan (một máy) → --tham-gia (mọi máy, script tự kéo / đẩy từng hồ sơ — kho/dieu_phoi) →
+--che-do tong-hop (hoặc máy --tham-gia xong cuối tự làm).
+
+  python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot phien01 -- 4_ocr_processor.py --dot phien01 --tham-gia --engine llm
 
   --dia-ban TINH/PHUONG   mặc định biến GTDD_DIA_BAN (giao diện đặt) rồi data/cau_hinh.json
   --vai kho               chạy bằng token tài khoản kho (máy quản trị) thay cho Gmail người làm
   --giu-vung-tam          không xóa vùng tạm sau khi xong (xem lại kết quả trên máy)
 
+Sau mỗi bước có mã phiên (Bước 1–5), lúc còn giữ khóa, bộ chạy ghi dòng của phiên vào bảng TRANG_THAI của địa bàn (kho/trang_thai.py).
 Script lỗi giữa chừng thì phần đã ghi vẫn được đẩy (phiên "dở dang" như khi chạy trên máy) và mã thoát là mã của script. Đẩy hoặc
 kiểm lỗi (mất mạng, mất khóa, lệch sha256) thì vùng tạm được giữ lại, in đường dẫn — chạy --tiep-tuc sau, không mất kết quả.
 Đầu ra cũ thuộc người khác mà lần chạy mới không sinh lại thì gửi yêu cầu cho máy quản trị bỏ vào thùng rác (kho/yeu_cau.py).
@@ -114,6 +118,23 @@ def _day_va_kiem(kho, vt, kh, giu, nk, sr=None):
     nk.ghi('day_xong', **dem)
 
 
+def _ghi_trang_thai(kho, sr, dia_ban, buoc, ma_phien, ma, tham_so):
+    """Cập nhật bảng TRANG_THAI của địa bàn (kho/trang_thai.py) sau bước có mã phiên, lúc còn giữ khóa của bước. Không có kết nối
+    Sheets (sr) thì bỏ qua; lỗi chỉ cảnh báo — không làm hỏng bước đã đẩy và kiểm xong."""
+    if sr is None or buoc not in (1, 2, 3, 4, 5):
+        return
+    from kho import trang_thai
+    from kho.bang import Bang
+    ma_phien = ma_phien or trang_thai.phien_tu_tham_so(tham_so)
+    if not ma_phien:
+        return
+    try:
+        trang_thai.sau_buoc(kho, Bang(sr, kho.ai, kho.kho_email), dia_ban, ma_phien, buoc, ma, tham_so)
+        print(f'[kho] {OK} Bảng TRANG_THAI: phiên {ma_phien}, Bước {buoc}', flush=True)
+    except KhoLoi as e:
+        print(f'[kho] {WARN} Chưa cập nhật được bảng TRANG_THAI: {e}', flush=True)
+
+
 def _ket_thuc(kho, vt, nk, ma, giu_vung_tam):
     """Ghi nhật ký sự kiện, đề nghị chuyển sở hữu, xóa (hoặc giữ) vùng tạm."""
     nk.ghi('xong', ma_thoat=ma)
@@ -177,6 +198,7 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script, sr=None):
         kh = ke_hoach.lap(a.buoc, dia_ban, a.dot, tham_so)
         vt = vung_tam.tao(a.buoc, a.dot)
         vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script, tham_so=list(tham_so))
+        tham_so_goc = list(tham_so)
         kho.ai = dataclasses.replace(kho.ai, viec=vt.job)
         nk = NhatKySuKien(kho, vt.job)
         nk.ghi('bat_dau', buoc=a.buoc, dia_ban=dia_ban, ma_phien=a.dot, script=script)
@@ -199,6 +221,7 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script, sr=None):
             vt.ghi_trang_thai(pha='chay_xong', ma_thoat=ma)
             print(f'[kho] Script xong, mã thoát {ma}{"" if ma == 0 else " — vẫn đẩy phần đã ghi"}', flush=True)
             _day_va_kiem(kho, vt, kh, giu, nk, sr)
+            _ghi_trang_thai(kho, sr, dia_ban, a.buoc, a.dot, ma, tham_so_goc)
         return _ket_thuc(kho, vt, nk, ma, a.giu_vung_tam)
     except KhoLoi as e:
         return _xu_ly_loi(vt, e)
@@ -227,6 +250,7 @@ def tiep_tuc(vt, kho=None, giu_vung_tam=False, sr=None):
             with ExitStack() as s:
                 giu = [s.enter_context(khoa.GiuKhoa(kho, ten)) for ten in kh.khoa]
                 _day_va_kiem(kho, vt, kh, giu, nk, sr)
+                _ghi_trang_thai(kho, sr, st['dia_ban'], st['buoc'], st.get('ma_phien'), ma, st.get('tham_so') or ())
         return _ket_thuc(kho, vt, nk, ma, giu_vung_tam)
     except KhoLoi as e:
         return _xu_ly_loi(vt, e)

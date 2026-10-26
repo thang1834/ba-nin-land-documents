@@ -392,44 +392,61 @@ def thu_muc_ho_so_ket_qua(dot_dir, ma):
 
 
 def tim_json_ho_so(dot_dir):
-    """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng."""
+    """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng. Bỏ file tên bắt đầu
+    bằng '_' (_xong.json, _tk.json của phiên nhiều máy — kho/dieu_phoi; safe_stem không bao giờ ra tên như vậy)."""
     d = Path(dot_dir) / 'ho_so'
     if not d.exists():
         return []
-    moi = sorted(p for p in d.glob('*/*.json') if p.parent.name != THU_MUC_BO_QUA)
+    moi = sorted(p for p in d.glob('*/*.json') if p.parent.name != THU_MUC_BO_QUA and not p.name.startswith('_'))
     return moi or sorted(d.glob('*.json'))
+
+
+def ke_hoach_sap_xep(files, bam):
+    """Kế hoạch của sap_xep_cay, thuần — dùng chung cho cây trên máy và cây trên kho Drive (kho/sap_xep.py). files: đường dẫn tương
+    đối dạng 'bộ/x.pdf' của MỌI file trong cây (để biết đích đã có chưa); bam(rel) → băm nội dung, chỉ gọi khi đích trùng tên.
+    → [(rel, thư mục đích tương đối hoặc None, ghi chú)] như sap_xep_cay; ghi chú '' là một lần dời rel → <đích>/<tên file>, theo
+    đúng thứ tự phải làm (file dời trước có thể làm đích của file sau đã có)."""
+    hien = {r.casefold(): r for r in files}           # đường dẫn sau các lần dời đã lập → đường dẫn gốc của file ở đó (NTFS, Drive
+    out = []                                          # không phân biệt hoa/thường)
+    for rel in sorted((r for r in files if r.lower().endswith('.pdf')), key=lambda r: [x.casefold() for x in r.split('/')]):
+        *cha, ten = rel.split('/')
+        if THU_MUC_BO_QUA in cha:
+            continue
+        ma, _, _, why = parse_name(ten)
+        if not ma or why:
+            out.append((rel, None, why))
+            continue
+        if cha and cha[-1] == ten_thu_muc_ho_so(ma):
+            continue                                   # đã nằm trong thư mục mang đúng mã của nó
+        base = list(cha)
+        while base and is_ho_so_folder_name(base[-1]):
+            base.pop()
+        sub = '/'.join([*base, ten_thu_muc_ho_so(ma)])
+        dich = f'{sub}/{ten}'.casefold()
+        if dich in hien:
+            same = bam(hien[dich]) == bam(rel)
+            out.append((rel, sub, 'đã có file cùng nội dung trong thư mục hồ sơ, để nguyên bản ở ngoài' if same
+                        else 'thư mục hồ sơ đã có file cùng tên KHÁC nội dung, không ghi đè — kiểm tra tay'))
+            continue
+        hien[dich] = hien.pop(rel.casefold())
+        out.append((rel, sub, ''))
+    return out
 
 
 def sap_xep_cay(root):
     """Như sap_xep_ho_so nhưng cho cả cây: mọi PDF tên hợp lệ chưa nằm đúng <Mã>/ được chuyển vào <Mã>/ đặt tại thư mục
     "bộ" gần nhất (tổ tiên đầu tiên không mang tên kiểu mã hồ sơ) — PDF rời trong thư mục bộ → <bộ>/<Mã>/, file để nhầm trong
     thư mục hồ sơ khác → ra <Mã>/ đúng của nó. Tên sai để nguyên; trùng tên: cùng nội dung để nguyên bản cũ, khác thì không ghi đè.
-    → [(đường dẫn tương đối của file, đường dẫn tương đối thư mục đích hoặc None, ghi chú)] — ghi chú '' nghĩa là đã chuyển."""
+    → [(đường dẫn tương đối của file, đường dẫn tương đối thư mục đích hoặc None, ghi chú)] — ghi chú '' nghĩa là đã chuyển.
+    Đường dẫn dạng 'bộ/x.pdf'; kế hoạch: ke_hoach_sap_xep (trên kho Drive: kho/sap_xep.py)."""
     root = Path(root)
-    out = []
-    for p in sorted(root.rglob('*.pdf')):
-        if not p.is_file() or p.is_symlink() or THU_MUC_BO_QUA in p.relative_to(root).parts:
-            continue
-        rel = str(p.relative_to(root))
-        ma, _, _, why = parse_name(p.name)
-        if not ma or why:
-            out.append((rel, None, why))
-            continue
-        if p.parent != root and p.parent.name == ten_thu_muc_ho_so(ma):
-            continue                                   # đã nằm trong thư mục mang đúng mã của nó
-        base = p.parent
-        while base != root and is_ho_so_folder_name(base.name):
-            base = base.parent
-        target = base / ten_thu_muc_ho_so(ma) / p.name
-        sub = str(target.parent.relative_to(root))
-        if target.exists():
-            same = sha256_of(target) == sha256_of(p)
-            out.append((rel, sub, 'đã có file cùng nội dung trong thư mục hồ sơ, để nguyên bản ở ngoài' if same
-                        else 'thư mục hồ sơ đã có file cùng tên KHÁC nội dung, không ghi đè — kiểm tra tay'))
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(target))
-        out.append((rel, sub, ''))
+    files = [p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and not p.is_symlink()]
+    out = ke_hoach_sap_xep(files, lambda r: sha256_of(root / r))
+    for rel, sub, note in out:
+        if sub and not note:
+            target = root / sub / Path(rel).name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(root / rel), str(target))
     return out
 
 

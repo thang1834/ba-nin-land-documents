@@ -3,6 +3,7 @@ Logic thuần Python của trang Rà soát OCR (điều hướng dòng theo ID, 
 khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytest.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -121,6 +122,15 @@ def ket_noi_kho():
     """(Kho, Bang) bằng Gmail đang đăng nhập máy này; việc 'ra_soat' ghi vào tab _NHAT_KY của bảng."""
     import kho
     return kho.mo_kho_bang('nguoi', 'ra_soat')
+
+
+def xep_dong(rows):
+    """Dòng bảng trên kho theo (Mã hồ sơ, n) như bảng một máy: phiên nhiều máy thêm dòng lên Sheet theo thứ tự hồ sơ xong
+    (kho/dieu_phoi) và app không sắp xếp lại Sheet đang có người sửa. Dòng thêm tay (<Mã>#tay<n>) sau dòng máy của cùng hồ sơ."""
+    def khoa(r):
+        m = re.fullmatch(r'.*#(tay)?(\d+)', str(r.get('_id') or ''))
+        return r.get('_ma_ho_so') or '', (1 if m[1] else 0, int(m[2])) if m else (2, 0)
+    return sorted(rows, key=khoa)
 
 
 def ten_bang(h):

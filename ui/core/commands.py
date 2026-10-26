@@ -213,8 +213,7 @@ def build_argv(stage, p):
         return script, args, warn
     from kho import ke_hoach
     if stage not in ke_hoach.HO_TRO or script != STAGES[stage][0]:
-        raise ValueError(f'{script} chưa chạy được trên kho Drive (chấm điểm OCR, --ghi-de, nhiều máy cùng phiên: giai đoạn 4) — '
-                         'đặt KHO_BACKEND=local để chạy trên máy')
+        raise ValueError(f'{script} chưa chạy được trên kho Drive (chấm điểm OCR) — đặt KHO_BACKEND=local để chạy trên máy')
     goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
     def doi(a):
@@ -316,7 +315,11 @@ def _build_argv(stage, p):
             if p.get('sap_xep') is False:
                 args.append('--khong-sap-xep')
             cu = cfg.ket_qua_ocr_cu(cfg.thu_muc_dot(p['batch_id']))
-            if cu and p.get('ghi_de'):
+            if p.get('ghi_de') and _che_do_kho() == 'drive':      # kết quả cũ nằm trên kho, không ở data/ trên máy
+                args.append('--ghi-de')
+                warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{p["batch_id"]}" trên kho (nếu có) được dời vào _cu_<thời gian>/ '
+                            'ngay trên Drive rồi OCR lại từ đầu')
+            elif cu and p.get('ghi_de'):
                 args.append('--ghi-de')
                 warn.append(f'Ép chạy lại: chuyển kết quả OCR cũ của phiên "{p["batch_id"]}" ({", ".join(x.name for x in cu)}) '
                             'vào _cu_<thời gian>/ rồi OCR lại từ đầu')
