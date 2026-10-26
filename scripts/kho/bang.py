@@ -99,13 +99,13 @@ class Bang:
                 return s
         return None
 
-    def _sheet_id(self, ref):
+    def sheet_id(self, ref):
         s = self._tab(ref) or self._tab(ref, lam_moi=True)
         if s is None:
             raise KhoLoi(f'Bảng {ref.file_id} không có tab "{ref.tab}"')
         return s['properties']['sheetId']
 
-    def _locale(self, file_id):
+    def locale(self, file_id):
         return self._thong_tin(file_id)['properties'].get('locale', 'vi_VN')
 
     # ---------- đọc ----------
@@ -301,7 +301,7 @@ class Bang:
         r1, r2 = _dong_trong_vung(kq_noi['updates']['updatedRange'])
         kq.dong_them = (r1, r2)
         kq.them += [kieu.chuoi(d.get(khoa)) for d in dong] if khoa else []
-        sid, locale = self._sheet_id(ref), self._locale(ref.file_id)
+        sid, locale = self.sheet_id(ref), self.locale(ref.file_id)
         chu = {t: kieu.chu_cot(i) for t, i in vt.items()}
         rq = []
         for t, i in vt.items():

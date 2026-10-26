@@ -7,8 +7,9 @@ trỏ vào vùng tạm → đẩy kết quả lên → kiểm sha256 trên kho �
   python -X utf8 scripts/chay_tren_kho.py --danh-sach            # vùng tạm dở dang của máy này (máy treo, mất mạng, mất khóa)
   python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>)
 
-Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx) được kéo về và thay bằng đường dẫn trong vùng tạm;
-Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–3; Bước 4–5 ở giai đoạn 4).
+Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx, kho:dau_vao/ho_so_quet/<bộ>) được kéo về và thay bằng
+đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5; Bước 4–5 một máy
+một phiên — chia hồ sơ cho nhiều máy là giai đoạn 4).
 
   --dia-ban TINH/PHUONG   mặc định biến GTDD_DIA_BAN (giao diện đặt) rồi data/cau_hinh.json
   --vai kho               chạy bằng token tài khoản kho (máy quản trị) thay cho Gmail người làm
@@ -34,7 +35,8 @@ from kho.loi import KhoLoi  # noqa: E402
 from kho.su_kien import NhatKySuKien  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
-SCRIPT_BUOC = {'0_kiem_tra.py': 0, '1_process_land_data.py': 1, '2_gcn_tracker.py': 2, '3_generate_forms.py': 3}
+SCRIPT_BUOC = {'0_kiem_tra.py': 0, '1_process_land_data.py': 1, '2_gcn_tracker.py': 2, '3_generate_forms.py': 3,
+               '4_ocr_processor.py': 4, '5_export_ocr_report.py': 5}
 OK, WARN, ERR = '✓', '⚠', '✗'
 TIEN_TO = 'kho:'
 TEN_HANH_DONG = {'tao': 'tạo', 'tao_lai': 'tạo lại', 'cap_nhat': 'cập nhật', 'trung_noi_dung': 'trùng nội dung, giữ bản trên kho',
@@ -157,9 +159,9 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script):
     vt = None
     try:
         kho = _mo(kho, a.vai)
-        kh = ke_hoach.lap(a.buoc, dia_ban, a.dot)
+        kh = ke_hoach.lap(a.buoc, dia_ban, a.dot, tham_so)
         vt = vung_tam.tao(a.buoc, a.dot)
-        vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script)
+        vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script, tham_so=list(tham_so))
         kho.ai = dataclasses.replace(kho.ai, viec=vt.job)
         nk = NhatKySuKien(kho, vt.job)
         nk.ghi('bat_dau', buoc=a.buoc, dia_ban=dia_ban, ma_phien=a.dot, script=script)
@@ -171,6 +173,8 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script):
                 print(f'[kho] {OK} Giữ khóa: {", ".join(kh.khoa)}', flush=True)
             dong_bo.keo(kho, vt, list(kh.keo) + keo_them)
             dong_bo.keo(kho, vt, list(kh.keo_neu_co), bat_buoc=False)
+            for p, mau in kh.keo_mau:
+                dong_bo.keo(kho, vt, [p], bat_buoc=False, mau=mau)
             dong_bo.ghi_goc(kho, vt, list(kh.goc_day))
             so_keo = len([d for d in vt.doc_nhat_ky() if d['hanh_dong'] == 'keo'])
             print(f'[kho] {OK} Kéo về {so_keo} file', flush=True)
@@ -204,7 +208,7 @@ def tiep_tuc(vt, kho=None, giu_vung_tam=False):
         nk.ghi('tiep_tuc', pha=pha)
         ma = st.get('ma_thoat', 1)                    # bị ngắt khi script đang chạy: coi là lỗi, vẫn đẩy phần đã ghi
         if pha != 'kiem_xong':
-            kh = ke_hoach.lap(st['buoc'], st['dia_ban'], st.get('ma_phien'))
+            kh = ke_hoach.lap(st['buoc'], st['dia_ban'], st.get('ma_phien'), st.get('tham_so') or ())
             with ExitStack() as s:
                 giu = [s.enter_context(khoa.GiuKhoa(kho, ten)) for ten in kh.khoa]
                 _day_va_kiem(kho, vt, kh, giu, nk)
@@ -242,8 +246,8 @@ def main(argv=None, kho=None, chay=chay_script):
         return max(tiep_tuc(v, kho, a.giu_vung_tam) for v in chon)
     i = argv.index('--')
     p = argparse.ArgumentParser(description='Chạy một bước trên kho Drive (kéo → chạy → đẩy → kiểm → dọn)')
-    p.add_argument('--buoc', type=int, required=True, choices=ke_hoach.HO_TRO, help='số bước (0–3)')
-    p.add_argument('--dot', '--phien', dest='dot', default=None, help='mã phiên (Bước 1, 3 bắt buộc)')
+    p.add_argument('--buoc', type=int, required=True, choices=ke_hoach.HO_TRO, help='số bước (0–5)')
+    p.add_argument('--dot', '--phien', dest='dot', default=None, help='mã phiên (Bước 1, 3, 4, 5 bắt buộc)')
     p.add_argument('--dia-ban', default=None, metavar='TINH/PHUONG')
     p.add_argument('--vai', choices=('nguoi', 'kho'), default='nguoi', help='token dùng: Gmail người làm (mặc định) hoặc tài khoản kho')
     p.add_argument('--giu-vung-tam', action='store_true', help='không xóa vùng tạm sau khi xong')

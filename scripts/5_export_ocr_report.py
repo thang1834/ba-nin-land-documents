@@ -9,6 +9,9 @@ Bước 5: Xuất báo cáo thu thập theo mẫu Excel từ kết quả OCR Đ�
          LibreOffice để đối chiếu).
 
 Giá trị trong ra_soat.xlsx là giá trị nhập; ô khác giá trị máy đọc được ghi cũ → mới vào DoiChieu.
+
+Chạy trên kho Drive (bộ chạy chay_tren_kho.py): đọc bảng rà soát thẳng trên Google Sheet dot/<mã phiên>/ra_soat (--ra-soat <tên bảng>
+chọn bảng khác của phiên, ví dụ ra_soat_moi_20261026_101500); JSON hồ sơ, manifest, tong_ket do bộ chạy kéo về (không kéo ảnh trang).
 Dòng "Loại bỏ" không vào báo cáo (liệt kê ở DoiChieu, STT trống).
 
 Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn cột C, D, I, J (chốt 23/10/2026). Hai chế độ:
@@ -25,7 +28,7 @@ import argparse
 import json
 import sys
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
@@ -121,13 +124,31 @@ def tach_dat_chuan(rows):
     return dat, [r for r in rows if r.get('_ly_do_chua_dat')]
 
 
+def doc_ra_soat_kho(ma_phien, ten=None):
+    """Bảng rà soát của phiên trên kho (Google Sheet) → (đường dẫn logic, dòng như review.read_review)."""
+    import kho
+    from kho import dinh_danh as dd
+    from kho.bang import BangRef
+    from kho.loi import KhoLoi
+    ten = Path(ten).name if ten else 'ra_soat.xlsx'
+    p = f'{config.DIA_BAN}/dot/{ma_phien}/{ten if ten.endswith(".xlsx") else ten + ".xlsx"}'
+    try:
+        k, b = kho.mo_kho_bang()
+        t = k.thong_tin(p)
+        if t is None or t.kieu != dd.SHEET:
+            raise SystemExit(f'✗ Không thấy bảng rà soát {p} (Google Sheet) trên kho; chạy Bước 4 --chi-tao-ra-soat nếu cần')
+        return PurePosixPath(p), review.doc_ra_soat_sheets(b, BangRef(t.id, review.SHEET))
+    except KhoLoi as e:
+        raise SystemExit(f'✗ Không đọc được bảng rà soát trên kho: {e}') from None
+
+
 def main():
     parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức')
     parser.add_argument('--dot', '--phien', '--batch-id', dest='batch_id', required=True, help='Mã phiên Bước 4')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
     parser.add_argument('--out-dir', default=None)
-    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx)')
+    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx; trên kho: tên bảng của phiên)')
     parser.add_argument('--tach-chua-dat', action='store_true',
                         help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J); dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
@@ -161,10 +182,14 @@ def main():
         for n, r in enumerate(hs['rows'], 1):
             r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
             json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
-    ra_soat = Path(args.ra_soat) if args.ra_soat else batch_dir / 'ra_soat.xlsx'
-    if not ra_soat.exists():
-        raise SystemExit(f'✗ Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
-    reviewed = review.read_review(ra_soat)
+    import kho
+    if kho.tren_kho() and not (args.ra_soat and Path(args.ra_soat).exists()):
+        ra_soat, reviewed = doc_ra_soat_kho(args.batch_id, args.ra_soat)
+    else:
+        ra_soat = Path(args.ra_soat) if args.ra_soat else batch_dir / 'ra_soat.xlsx'
+        if not ra_soat.exists():
+            raise SystemExit(f'✗ Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
+        reviewed = review.read_review(ra_soat)
     all_rows, removed, unreviewed = merge_review(json_rows, reviewed)
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')

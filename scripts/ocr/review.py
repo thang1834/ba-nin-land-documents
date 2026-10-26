@@ -5,6 +5,8 @@ Bảng rà soát (ra_soat.xlsx): nơi người kiểm đối chiếu ảnh và S
 - Người kiểm sửa ngay trong các cột dữ liệu, đặt "Trạng thái rà soát" = Đã kiểm / Loại bỏ, ghi "Ghi chú người kiểm".
   Có thể thêm dòng mới (ID để trống, điền Mã hồ sơ) cho người/thửa máy không đọc được.
 - GĐ 5 đọc lại bảng: giá trị trong bảng là giá trị nhập; khác giá trị OCR thì ghi cũ → mới vào DoiChieu.
+
+Chế độ kho Drive: bảng là Google Sheet cùng cột (tao_ra_soat_sheets / doc_ra_soat_sheets / sua_ra_soat_sheets, cuối file).
 """
 
 import re
@@ -72,6 +74,11 @@ GUIDE = [
 ]
 
 
+TAB_BO_QUA, TAB_HO_SO, TAB_HUONG_DAN = 'File bỏ qua - cảnh báo', 'Hồ sơ', 'HƯỚNG DẪN'
+COT_BO_QUA = ['Mã hồ sơ', 'Tên file', 'Trạng thái', 'Lý do', 'Cảnh báo']
+KHOA_BO_QUA = ('ma_ho_so', 'ten_file', 'trang_thai', 'ly_do', 'canh_bao')
+
+
 def sach(v):
     """Chuỗi OCR/lớp chữ PDF có thể lẫn ký tự điều khiển → openpyxl từ chối cả file (IllegalCharacterError); bỏ chúng đi."""
     return ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v
@@ -106,6 +113,12 @@ def _cell_value(col, v):
         except (TypeError, ValueError):
             return None
     return str(v)
+
+
+def o_vang(r):
+    """Cột dữ liệu tô vàng của một dòng Bước 4: trống ở cột quan trọng, độ tin cậy thấp, thiếu C/D/I/J (chung xlsx và Sheet)."""
+    missing = {k for k in ('C', 'D', 'I', 'J') if r.get(k) in ('', None)}
+    return [c for c, _ in DATA_COLUMNS if (_cell_value(c, r.get(c)) is None and c in KEY_COLS) or _low_conf(r, c) or c in missing]
 
 
 def _low_conf(r, c):
@@ -160,7 +173,7 @@ def write_review(path, rows, skipped, ho_so_counts):
         ws.column_dimensions[get_column_letter(i)].width = 18
     ws.row_dimensions[1].height = 45
     for r in rows:
-        missing = {k for k in ('C', 'D', 'I', 'J') if r.get(k) in ('', None)}
+        vang = set(o_vang(r))
         values = [r.get('_id', ''), r.get('_ma_ho_so', ''), STATUS_CHUA, '', r.get('_phan_loai', ''), r.get('_rel', ''),
                   ' | '.join(dict.fromkeys(r.get('_issues', []))), r.get('_file_gcn', ''), r.get('_file_gt', ''), r.get('_so_trang', '')]
         values += [_cell_value(c, r.get(c)) for c, _ in DATA_COLUMNS]
@@ -178,7 +191,7 @@ def write_review(path, rows, skipped, ho_so_counts):
                 cell.number_format = '@'
             elif c in NUM_COLS:
                 cell.number_format = '0.0'
-            if cell.value is None and c in KEY_COLS or _low_conf(r, c) or c in missing:
+            if c in vang:
                 cell.fill = YELLOW
     last = max(2, ws.max_row + 200)      # chừa chỗ cho dòng thêm tay
     dv = DataValidation(type='list', formula1='"' + ','.join(STATUSES) + '"', allow_blank=False)
@@ -190,15 +203,15 @@ def write_review(path, rows, skipped, ho_so_counts):
     ws.freeze_panes = 'E2'
     ws.auto_filter.ref = f'A1:{get_column_letter(len(headers))}{max(2, ws.max_row)}'
 
-    ws2 = wb.create_sheet('File bỏ qua - cảnh báo')
-    ws2.append(['Mã hồ sơ', 'Tên file', 'Trạng thái', 'Lý do', 'Cảnh báo'])
+    ws2 = wb.create_sheet(TAB_BO_QUA)
+    ws2.append(COT_BO_QUA)
     for s in skipped:
-        ws2.append([_sach(s.get(k, '')) for k in ('ma_ho_so', 'ten_file', 'trang_thai', 'ly_do', 'canh_bao')])
-    ws3 = wb.create_sheet('Hồ sơ')
+        ws2.append([_sach(s.get(k, '')) for k in KHOA_BO_QUA])
+    ws3 = wb.create_sheet(TAB_HO_SO)
     ws3.append(['Mã hồ sơ', 'GCN', 'GT'])
     for ma, (n_gcn, n_gt) in ho_so_counts.items():
         ws3.append([ma, n_gcn, n_gt])
-    ws4 = wb.create_sheet('HƯỚNG DẪN')
+    ws4 = wb.create_sheet(TAB_HUONG_DAN)
     for line in GUIDE:
         ws4.append([line])
     ws4.column_dimensions['A'].width = 130
@@ -353,3 +366,137 @@ def update_review(path, changes, new_rows=(), backup_dir=None):
     wb.save(tmp)
     os.replace(tmp, path)
     return len(changes), n_add
+
+
+# ---------- bảng rà soát trên Google Sheets (chế độ kho) ----------
+# Cùng cột với ra_soat.xlsx. Ô vàng và màu hàng không nằm ở định dạng ô (Sheets không giữ định dạng của dòng thêm, người sửa trên
+# web có thể xóa màu) mà ở hai cột ẩn của máy: 'Ô vàng (máy)' = chữ cột báo cáo cách dấu phẩy, 'Mức cảnh báo (máy)' = do / xanh /
+# vang; Sheet tô bằng định dạng có điều kiện, giao diện đọc thẳng hai cột này. Người kiểm sửa cột dữ liệu, Trạng thái, Ghi chú
+# (cột người nhập — lưu kèm giá trị lúc nạp, ô người khác vừa sửa không bị đè); máy chỉ ghi các cột đó ở dòng mới.
+
+COT_O_VANG, COT_MUC = 'Ô vàng (máy)', 'Mức cảnh báo (máy)'
+PHIEN_BAN_SHEETS = 1
+_TEN_META = {'_trang_thai': 'Trạng thái rà soát', '_ghi_chu': 'Ghi chú người kiểm'}
+_META_DOC = {'_phan_loai': 'Phân loại C,D,I,J (OCR)', '_rel': 'Quan hệ theo tài liệu', '_issues': 'Vấn đề tự phát hiện',
+             '_file_gcn': 'File GCN', '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT'}
+MAU_HANG = {'do': 'FFC7CE', 'xanh': 'C6EFCE', 'vang': 'FFEB9C'}           # như ROW_RED / ROW_GREEN / ROW_YELLOW của xlsx
+
+
+def cot_sheets():
+    """Cột của bảng rà soát trên Google Sheets (kho/kieu.Cot), theo thứ tự cột của ra_soat.xlsx + hai cột ẩn của máy."""
+    from kho.kieu import CHUOI, NGAY, NGUOI, SO, Cot
+    meta = [Cot('ID dòng'), Cot('Mã hồ sơ'), Cot(_TEN_META['_trang_thai'], chu=NGUOI, ds=tuple(STATUSES)),
+            Cot(_TEN_META['_ghi_chu'], chu=NGUOI)] + [Cot(t) for t in META_COLUMNS[4:]]
+    data = [Cot(data_header(c, name), NGAY if c in DATE_COLS else SO if c in NUM_COLS else CHUOI, chu=NGUOI,
+                mau_so='0.0' if c in NUM_COLS else None) for c, name in DATA_COLUMNS]
+    return meta + data + [Cot(COT_O_VANG, an=True), Cot(COT_MUC, an=True)]
+
+
+def _dong_sheets(r):
+    """Dòng Bước 4 (validate.build_rows) → dict theo tiêu đề của bảng trên Sheet."""
+    d = {'ID dòng': r.get('_id', ''), 'Mã hồ sơ': r.get('_ma_ho_so', ''), _TEN_META['_trang_thai']: STATUS_CHUA,
+         _META_DOC['_phan_loai']: r.get('_phan_loai', ''), _META_DOC['_rel']: r.get('_rel', ''),
+         _META_DOC['_issues']: ' | '.join(dict.fromkeys(r.get('_issues', []))), _META_DOC['_file_gcn']: r.get('_file_gcn', ''),
+         _META_DOC['_file_gt']: r.get('_file_gt', ''), _META_DOC['_so_trang']: r.get('_so_trang', ''),
+         COT_O_VANG: ','.join(o_vang(r)), COT_MUC: muc_canh_bao(r)}
+    d.update({data_header(c, name): _cell_value(c, r.get(c)) for c, name in DATA_COLUMNS})
+    return {k: sach(v) for k, v in d.items()}
+
+
+def _mau(hex6):
+    return {'red': int(hex6[0:2], 16) / 255, 'green': int(hex6[2:4], 16) / 255, 'blue': int(hex6[4:6], 16) / 255}
+
+
+def _to_mau(b, ref, cot):
+    """Định dạng có điều kiện cho bảng mới tạo (cột theo đúng thứ tự cot): ô vàng theo 'Ô vàng (máy)' (ưu tiên), màu hàng theo
+    'Mức cảnh báo (máy)'. Công thức viết kiểu Excel rồi đổi theo locale của bảng."""
+    from kho import kieu
+    sid, locale = b.sheet_id(ref), b.locale(ref.file_id)
+    vt = {c.ten: i for i, c in enumerate(cot)}
+    lv, lm = kieu.chu_cot(vt[COT_O_VANG]), kieu.chu_cot(vt[COT_MUC])
+
+    def luat(i0, i1, f, mau):
+        return {'ranges': [{'sheetId': sid, 'startRowIndex': 1, 'startColumnIndex': i0, 'endColumnIndex': i1}],
+                'booleanRule': {'condition': {'type': 'CUSTOM_FORMULA', 'values': [{'userEnteredValue': kieu.cong_thuc(f, locale)}]},
+                                'format': {'backgroundColor': _mau(mau)}}}
+    rq = [luat(vt[data_header(c, n)], vt[data_header(c, n)] + 1, f'=ISNUMBER(SEARCH(",{c},",","&${lv}2&","))', 'FFFF00')
+          for c, n in DATA_COLUMNS]
+    rq += [luat(0, len(cot), f'=${lm}2="{muc}"', mau) for muc, mau in MAU_HANG.items()]
+    return [{'addConditionalFormatRule': {'index': i, 'rule': r}} for i, r in enumerate(rq)]
+
+
+def tao_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts):
+    """Bước 4 trên kho: dựng bảng rà soát trong Google Sheet MỚI sheet_id (kho.Kho.tao_sheet) như write_review. → số dòng."""
+    from kho.bang import BangRef
+    ref, cot = BangRef(sheet_id, SHEET), cot_sheets()
+    b.dam_bao_cau_truc(ref, cot, PHIEN_BAN_SHEETS)
+    if rows:
+        b.them_dong(ref, cot, [_dong_sheets(r) for r in rows], khoa='ID dòng')
+    b.thay_tab(BangRef(sheet_id, TAB_BO_QUA), COT_BO_QUA, [[sach(x.get(k, '')) for k in KHOA_BO_QUA] for x in skipped])
+    b.thay_tab(BangRef(sheet_id, TAB_HO_SO), ['Mã hồ sơ', 'GCN', 'GT'], [[ma, g, t] for ma, (g, t) in ho_so_counts.items()])
+    b.thay_tab(BangRef(sheet_id, TAB_HUONG_DAN), ['Hướng dẫn'], [[x] for x in GUIDE])
+    b.sr.sheets_cap_nhat(sheet_id, _to_mau(b, ref, cot))
+    return len(rows)
+
+
+def doc_ra_soat_sheets(b, ref, full=False):
+    """Như read_review nhưng từ Google Sheet. full=True thêm '_row' (dòng trên Sheet), các cột thông tin, '_yellow' (từ cột ẩn
+    'Ô vàng (máy)') và '_goc' (giá trị ô lúc nạp theo tiêu đề — gửi lại làm kỳ vọng khi lưu)."""
+    from kho import kieu
+    out = []
+    for d in b.doc(ref, cot_sheets()):
+        rec = {'_id': kieu.chuoi(d.get('ID dòng')), '_ma_ho_so': kieu.chuoi(d.get('Mã hồ sơ')),
+               '_trang_thai': kieu.chuoi(d.get(_TEN_META['_trang_thai'])) or STATUS_CHUA,
+               '_ghi_chu_kiem': kieu.chuoi(d.get(_TEN_META['_ghi_chu']))}
+        for c, name in DATA_COLUMNS:
+            if data_header(c, name) in d:
+                rec[c] = _norm_read(c, d[data_header(c, name)])
+        if full:
+            rec['_row'] = d['_dong']
+            for k, h in _META_DOC.items():
+                rec[k] = kieu.chuoi(d.get(h))
+            rec['_yellow'] = {x for x in kieu.chuoi(d.get(COT_O_VANG)).split(',') if x}
+            rec['_goc'] = {k: v for k, v in d.items() if k != '_dong'}
+        out.append(rec)
+    return out
+
+
+def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
+    """Như update_review nhưng trên Google Sheet: changes {ID dòng: {'_trang_thai'|'_ghi_chu'|<chữ cột>: giá trị}}, goc {ID dòng: dòng
+    đọc bằng doc_ra_soat_sheets(full=True)} — ô đã bị người khác sửa sau khi nạp thì không đè (KetQua.xung_dot). new_rows: dòng
+    thêm tay, ID "<mã>#tay<n>" (n lớn nhất + 1; trùng do hai người thêm cùng lúc thì lấy số kế). → (KetQua, số dòng thêm)."""
+    from kho import kieu
+    from kho.bang import KetQua
+    from kho.loi import KhoLoi
+    cot = cot_sheets()
+    ten = {**_TEN_META, **{c: data_header(c, n) for c, n in DATA_COLUMNS}}
+
+    def gt(k, v):
+        return sach((None if v in ('', None) else str(v)) if k.startswith('_') else _cell_value(k, v))
+    dong, cot_ghi, ky_vong = [], set(), {}
+    for _id, vals in changes.items():
+        cu = (goc.get(_id) or {}).get('_goc', {})
+        d, kv = {'ID dòng': _id}, {}
+        for k, v in vals.items():
+            if k in ten:
+                d[ten[k]], kv[ten[k]] = gt(k, v), cu.get(ten[k], '')
+                cot_ghi.add(ten[k])
+        dong.append(d)
+        ky_vong[_id] = kv
+    kq = b.upsert_theo_khoa(ref, cot, 'ID dòng', dong, cot_ghi=sorted(cot_ghi), ky_vong=ky_vong) if dong else KetQua()
+    so_them = 0
+    for nr in new_rows:
+        ma = sach(str(nr.get('_ma_ho_so') or '').strip())
+        if not ma:
+            raise ValueError('Dòng thêm tay phải có Mã hồ sơ')
+        d = {'Mã hồ sơ': ma, _META_DOC['_rel']: 'Dòng người kiểm thêm tay', _TEN_META['_trang_thai']: nr.get('_trang_thai') or STATUS_DA,
+             _TEN_META['_ghi_chu']: gt('_ghi_chu', nr.get('_ghi_chu') or '')}
+        d.update({data_header(c, n): gt(c, nr[c]) for c, n in DATA_COLUMNS if c in nr})
+        for _ in range(5):
+            so = [int(m[1]) for x in b.doc(ref) if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', kieu.chuoi(x.get('ID dòng'))))]
+            if b.them_dong(ref, cot, [{**d, 'ID dòng': f'{ma}#tay{max(so, default=0) + 1}'}], khoa='ID dòng').them:
+                so_them += 1
+                break
+        else:
+            raise KhoLoi(f'Không thêm được dòng tay cho {ma}: ID trùng liên tục')
+    return kq, so_them

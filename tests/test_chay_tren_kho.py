@@ -64,8 +64,18 @@ def test_ke_hoach_tung_buoc():
     assert ke_hoach.lap(0, DB).day == ()
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap(1, DB)
-    with pytest.raises(KhoLoi, match='giai đoạn 4'):
-        ke_hoach.lap(4, DB, 'p1')
+    d = f'{DB}/dot/p1'
+    k4 = ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--source', 'x'])            # OCR mới: manifest có rồi thì script tự từ chối
+    assert k4.khoa == (f'{DB}:phien_p1_ocr',) and k4.keo_neu_co == (f'{d}/manifest.json',) and k4.day == (d,) and not k4.keo_mau
+    k4b = ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--chi-tao-ra-soat'])          # từ JSON: chỉ kéo JSON hồ sơ, không kéo ảnh trang
+    assert k4b.keo == (f'{d}/manifest.json',) and k4b.keo_mau == ((f'{d}/ho_so', '*.json'),) and f'{d}/ho_so' in k4b.day
+    assert ke_hoach.lap(4, DB, 'p1', ['--phan-tich-lai']).keo_mau == k4b.keo_mau
+    k5 = ke_hoach.lap(5, DB, 'p1')
+    assert k5.khoa == k4.khoa and k5.keo == (f'{d}/manifest.json', f'{d}/tong_ket.json') and k5.day == (f'{d}/bao_cao', f'{d}/log')
+    with pytest.raises(KhoLoi, match='--ghi-de'):
+        ke_hoach.lap(4, DB, 'p1', ['--ghi-de'])
+    with pytest.raises(KhoLoi, match='mã phiên'):
+        ke_hoach.lap(5, DB)
 
 
 def test_doi_duong_dan_kho(tmp_path, monkeypatch):
@@ -139,7 +149,7 @@ def test_sai_script_thieu_dau_vao_va_buoc_chua_ho_tro(mc, capsys):
     assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=gia_buoc1()[0]) == 1
     assert 'Không có trên kho' in capsys.readouterr().out and vung_tam.con_sot() == []
     with pytest.raises(SystemExit):
-        chay_tren_kho.main(['--buoc', '4', '--', '4_ocr_processor.py'], kho=kho_cua(mc, AN))
+        chay_tren_kho.main(['--buoc', '6', '--', '4_ocr_processor.py'], kho=kho_cua(mc, AN))
 
 
 def test_buoc1_that_chay_trong_vung_tam(mc, tmp_path):
@@ -178,8 +188,13 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
     assert args[5] == '1_process_land_data.py' and 'kho:dau_vao/excel/TDP Bích Động.xlsx' in args and 'kho Drive' in warn[-1]
     assert commands.viec_thuoc({'argv': [script, *args]}) == ('excel', 1)
     assert tien_trinh.mo_goi_kho(['x.py', '--a']) == ['x.py', '--a']
-    with pytest.raises(ValueError, match='giai đoạn 4'):
-        commands.build_argv(5, {'batch_id': 'p1'})
+    script, args, _ = commands.build_argv(5, {'batch_id': 'p1'})                  # Bước 5 chạy được trên kho (một máy)
+    assert script == 'chay_tren_kho.py' and args[:6] == ['--buoc', '5', '--dot', 'p1', '--', '5_export_ocr_report.py']
+    chuan = dia_ban_tam.DATA_ROOT / 'bo_chuan.json'
+    chuan.write_text('{}', encoding='utf-8')
+    monkeypatch.setattr(dia_ban_tam, 'BO_CHUAN_JSON', chuan)
+    with pytest.raises(ValueError, match='giai đoạn 4'):                         # chấm điểm OCR chưa chạy trên kho
+        commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})
     with pytest.raises(ValueError, match='ngoài thư mục địa bàn'):
         commands.build_argv(1, {**p, 'moi': str(dia_ban_tam.DATA_ROOT.parent / 'ngoai.xlsx')})
 
@@ -259,7 +274,7 @@ def test_yeu_cau_bo_dau_ra_cu_cua_nguoi_khac(mc, capsys, monkeypatch):
     from kho import yeu_cau
     ky = kho_cua(mc, KHO)
     so = ky.ghi_bytes(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx', b'so cu')
-    monkeypatch.setattr(ke_hoach, 'lap', lambda buoc, db, ma=None: ke_hoach.KeHoach(
+    monkeypatch.setattr(ke_hoach, 'lap', lambda buoc, db, ma=None, *_: ke_hoach.KeHoach(
         2, khoa=(f'{db}:theo_doi',), keo_neu_co=(f'{db}/theo_doi/THEO_DOI_GCN.xlsx',), day=(f'{db}/theo_doi',)))
 
     def xoa_so(script, tham_so, vt, dia_ban):
