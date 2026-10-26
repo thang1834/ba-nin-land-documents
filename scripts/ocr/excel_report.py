@@ -323,7 +323,8 @@ def recalc_check(report_path, expected_rows, log_dir):
         shutil.copy2(report_path, src)
         outdir = Path(tmp) / 'out'
         outdir.mkdir()
-        cmd = [str(soffice), '--headless', '--norestore', '--convert-to', 'xlsx', '--outdir', str(outdir), str(src)]
+        import excel_io                       # cùng lệnh LibreOffice với hồ sơ riêng (không bị cửa sổ LibreOffice đang mở nuốt lệnh)
+        cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(outdir), str(src))
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
         except Exception as e:  # noqa: BLE001

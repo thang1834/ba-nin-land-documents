@@ -488,26 +488,29 @@ def main():
     print('BƯỚC 1: XỬ LÝ DỮ LIỆU ĐẤT ĐAI - BÁ NIN LAND DOCUMENTS')
     print('=' * 80)
 
-    # 1. Đọc
+    # 1. Đọc — excel_io in một dòng trước mỗi pha chậm (kiểm công thức, chuyển bằng LibreOffice); lỗi LibreOffice → ✗ và thoát 1
     print('\n[BƯỚC 1] Đọc file nguồn...')
     path_moi = Path(args.moi)
-    df_moi = read_raw_file(path_moi, log)
-    df_moi[COL_TDP] = tdp
-    print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
-    if args.cu:
-        path_cu = Path(args.cu)
-        df_cu = read_raw_file(path_cu, log)
-        df_cu[COL_TDP] = tdp
-        print(f'   ✓ {path_cu.name}: {len(df_cu)} dòng')
-    else:
-        path_cu = None
-        df_cu = df_moi.iloc[0:0].copy()
-        log['doc_file'].append({'file': None, 'canh_bao': 'Không truyền --cu: chỉ dùng một file, không gộp'})
-        print('   - Không có --cu: chỉ dùng một file nguồn')
-    if args.da_xu_ly:
-        processed_keys = read_processed_keys(Path(args.da_xu_ly), log, args.da_xu_ly_sheet)
-        print(f'   ✓ {Path(args.da_xu_ly).name} [{args.da_xu_ly_sheet}]: {len(processed_keys)} khóa đã xử lý (hệ bản đồ địa chính)')
-    else:
+    try:
+        df_moi = read_raw_file(path_moi, log)
+        df_moi[COL_TDP] = tdp
+        print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
+        if args.cu:
+            path_cu = Path(args.cu)
+            df_cu = read_raw_file(path_cu, log)
+            df_cu[COL_TDP] = tdp
+            print(f'   ✓ {path_cu.name}: {len(df_cu)} dòng')
+        else:
+            path_cu = None
+            df_cu = df_moi.iloc[0:0].copy()
+            log['doc_file'].append({'file': None, 'canh_bao': 'Không truyền --cu: chỉ dùng một file, không gộp'})
+            print('   - Không có --cu: chỉ dùng một file nguồn')
+        if args.da_xu_ly:
+            processed_keys = read_processed_keys(Path(args.da_xu_ly), log, args.da_xu_ly_sheet)
+            print(f'   ✓ {Path(args.da_xu_ly).name} [{args.da_xu_ly_sheet}]: {len(processed_keys)} khóa đã xử lý (hệ bản đồ địa chính)')
+    except RuntimeError as e:                      # LibreOffice thiếu / không chuyển được / không trả lời
+        raise SystemExit(f'✗ {e}')
+    if not args.da_xu_ly:
         processed_keys = {}
         log['da_xu_ly'] = {'file': None, 'canh_bao': 'Không truyền --da-xu-ly: KHÔNG lọc thửa đã xử lý'}
         print('   ⚠ Không có --da-xu-ly: KHÔNG lọc thửa đã xử lý')
