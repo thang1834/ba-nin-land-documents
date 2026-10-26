@@ -252,7 +252,7 @@ def test_cli_nhan_so_huu_ghi_dung_luong(mc, capsys):
     mc.han_muc[KHO] = 100 * 1024 ** 3
     assert kho_nhan_so_huu.main([], kho=kho_cua(mc, KHO)) == 0
     out = capsys.readouterr().out
-    assert 'Đã nhận sở hữu 1 file' in out and '1 file chưa thuộc kho mà chủ chưa đề nghị' in out
+    assert 'Đã nhận sở hữu 1 file' in out and '1 file app tạo chưa thuộc kho mà chủ chưa đề nghị' in out
     dl = dung_luong.doc_ban_ghi_kho(kho_cua(mc, KHO))
     assert dl.email == KHO and dl.gioi_han == 100 * 1024 ** 3 and dl.da_dung == 3 and dl.luc
 
@@ -314,6 +314,9 @@ def test_buoc0_che_do_drive_chua_dang_nhap_la_loi_chan(dia_ban_tam, monkeypatch,
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [])
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
     kt = load_script('0_kiem_tra.py')
+    with pytest.raises(SystemExit, match='chay_tren_kho.py'):                     # chạy thẳng ở chế độ drive bị chặn
+        kt.main(['--dia-ban', 't/p', '--luong', 'excel', '--moi', 'x'])
+    monkeypatch.setenv(config.DATA_ROOT_ENV, str(dia_ban_tam.DATA_ROOT))           # như khi bộ chạy kho gọi
     with pytest.raises(SystemExit) as e:
         kt.main(['--dia-ban', 't/p', '--luong', 'excel', '--moi', 'x'])
     out = capsys.readouterr().out

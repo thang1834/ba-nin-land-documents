@@ -120,7 +120,7 @@ def buoc_ke(stage, luong):
 def viec_thuoc(status):
     """(luồng, bước) của việc trong runner.status() (đang chạy hoặc gần nhất), đọc từ argv nên đúng cả khi việc được bấm ở tab khác.
     Bước 0: luồng = giá trị sau --luong (None nếu kiểm cả hai). Không phải một bước (ví dụ Bản đồ) hoặc chưa có việc → None."""
-    argv = [str(a) for a in ((status or {}).get('argv') or [])]
+    argv = tien_trinh.mo_goi_kho([str(a) for a in ((status or {}).get('argv') or [])])
     if not argv:
         return None
     stage = tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem)
@@ -200,7 +200,35 @@ def _opt(args, flag, value):
         args += [flag, str(value)]
 
 
+def _che_do_kho():
+    import kho
+    return kho.che_do()
+
+
 def build_argv(stage, p):
+    """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
+    trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa)."""
+    script, args, warn = _build_argv(stage, p)
+    if _che_do_kho() != 'drive':
+        return script, args, warn
+    from kho import ke_hoach
+    if stage not in ke_hoach.HO_TRO or script != STAGES[stage][0]:
+        raise ValueError(f'Bước {stage} chưa chạy được trên kho Drive (Bước 4–5: giai đoạn 4) — đặt KHO_BACKEND=local để chạy trên máy')
+    goc = Path(paths.config.DIA_BAN_DIR).resolve()
+
+    def doi(a):
+        if not Path(str(a)).is_absolute():
+            return str(a)
+        try:
+            return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
+        except ValueError:
+            raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
+    dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
+    boc = ['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+    return 'chay_tren_kho.py', boc, warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
+
+
+def _build_argv(stage, p):
     """p: dict tham số từ trang. Trả (script, args, warnings).
     Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó; thiếu đầu vào chính thì vẫn dựng lệnh
     (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ."""
@@ -257,7 +285,7 @@ def build_argv(stage, p):
         if not p.get('run_id'):
             raise ValueError('Bước 3 cần mã phiên (đơn Word vào dot/<mã phiên>/bieu_mau/)')
         _opt(args, '--dot', p['run_id'])
-        if not paths.tracker_path().exists():
+        if not paths.tracker_path().exists() and _che_do_kho() != 'drive':      # trên kho: bộ chạy tự báo khi thiếu sổ
             raise ValueError('Chưa có sổ theo dõi (chạy Bước 2 trước)')
     elif stage == 4:
         if not p.get('batch_id'):
