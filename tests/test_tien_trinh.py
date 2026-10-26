@@ -35,6 +35,10 @@ def test_doc_tien_do_va_tom_tat():
     tt = tien_trinh.tom_tat_log(xong)
     assert tt['ma_thoat'] == 0 and tt['ket_qua'][0].startswith('✅ HOÀN THÀNH') and any('PDF hợp lệ 130' in x for x in tt['ket_qua'])
     assert tt['loi'] == ['✗ P 684102: P 684102-GCN.pdf trang 3 — chưa OCR: hết giờ']
+    # thoát vì ngoại lệ Python: lấy cả dòng cuối traceback "TênLỗi: thông điệp" (trước đây khung lỗi chỉ hiện "Traceback …")
+    gay = 'a\nTraceback (most recent call last):\n  File "x.py", line 1\nRuntimeError: LibreOffice không trả lời sau 300 s\n--- kết thúc, mã thoát 1 ---'
+    assert tien_trinh.tom_tat_log(gay)['loi'] == ['Traceback (most recent call last):', 'RuntimeError: LibreOffice không trả lời sau 300 s']
+    assert tien_trinh.tom_tat_log('   · P 1-GCN.pdf trang 1: 12.0s\n   Error: x')['loi'] == ['Error: x']   # dòng thường không bị bắt nhầm
 
 
 def test_dinh_dang_giay_va_uoc():

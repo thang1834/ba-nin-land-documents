@@ -19,6 +19,7 @@ RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọ
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
 RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
 RE_LUONG = re.compile(r'LUỒNG (EXCEL|HỒ SƠ QUÉT)')                  # tiêu đề log Bước 0 chạy cho một luồng (0_kiem_tra.py --luong)
+RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
 LUONG_THEO_TIEU_DE = {'EXCEL': 'excel', 'HỒ SƠ QUÉT': 'ocr'}
 GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
@@ -96,10 +97,12 @@ def doc_tien_do(lines, giay_troi=None):
 
 
 def tom_tat_log(lines, so_loi=3):
-    """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}."""
+    """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}.
+    Dòng lỗi = bắt đầu bằng ✗, có "Traceback", hoặc dòng cuối traceback "TênLỗi: thông điệp" (để khung lỗi hiện đúng câu giải thích)."""
     if isinstance(lines, str):
         lines = lines.split('\n')
-    loi = [ln.strip() for ln in lines if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error')]
+    loi = [ln.strip() for ln in lines
+           if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error') or RE_LOI_PY.match(ln.strip())]
     ket_qua, ma_thoat = [], None
     for k, ln in enumerate(lines):
         s = ln.strip()

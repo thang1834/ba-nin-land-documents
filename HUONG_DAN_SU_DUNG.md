@@ -180,6 +180,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR* ở Bước 0 trang Chạy bước OCR (dòng lệnh: thiếu `--incoming`); chọn thư mục bộ hoặc ZIP rồi chạy lại |
 | `Còn N dòng chưa đạt chuẩn` (Bước 5) | Rà soát nốt trong `ra_soat.xlsx` (đặt Đã kiểm, điền đủ C/D/I/J), hoặc xuất ở chế độ tách để dòng đó sang sheet `Chưa đạt chuẩn` |
 | `Permission denied` | File đang mở trong Excel; đóng rồi chạy lại |
+| Bước 0 / Bước 1 đứng mãi ở `Đọc file nguồn` | Nhìn dòng cuối log: `đang đọc…` là đang nạp file Excel (file có sheet định dạng tới tận đáy nạp rất lâu); `LibreOffice đang chuyển …` là file `.xls`/`.ods` hoặc công thức chưa có giá trị, máy chờ tối đa 5 phút rồi báo ✗ "LibreOffice không trả lời". Khi đó mở Task Manager kết thúc `soffice.exe` còn treo rồi chạy lại; cách nhanh nhất là mở file bằng Excel, **Lưu dưới dạng .xlsx** rồi chạy lại |
 | `không có khóa` / "Chưa có khóa OCR" (Bước 0 hoặc Bước 4 ở trang Chạy bước OCR) | Xem mục 2.3: đặt khóa vào `.secrets\khoa_api.env` rồi mở lại giao diện / PowerShell. Luồng Excel không cần khóa — Bước 0 của trang Chạy bước Excel không kiểm khóa |
 | Tên file bị "bỏ qua" | Đổi tên đúng `<Số GCN>-GCN.pdf` / `-GT.pdf`, chạy Bước 0 ở trang Chạy bước OCR (ô Sắp xếp) rồi chạy phiên bổ sung |
 | Bước 0 (trang Chạy bước OCR) báo "file nằm trong thư mục hồ sơ khác mã" | Một PDF bị bỏ nhầm vào thư mục của hồ sơ khác; kéo về đúng thư mục `<Số GCN>/` (Bước 4 vẫn ghép theo tên file nên không sai dữ liệu) |

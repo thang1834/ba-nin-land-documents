@@ -20,7 +20,7 @@ Hướng dẫn cho người vận hành: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUN
 | Bước 4 Tiếp nhận + OCR + đối chiếu | `scripts/4_ocr_processor.py` | Hoạt động | 5 hồ sơ thật: Tesseract 0/23 dòng đủ C/D/I/J → LLM 10/14 (đọc được ngày cấp, số vào sổ viết tay) |
 | Bước 5 Báo cáo Excel theo mẫu | `scripts/5_export_ocr_report.py` | Hoạt động | Báo cáo đạt kiểm công thức (LibreOffice); chế độ tách dòng chưa đạt chuẩn |
 | Tình trạng toàn trình | `scripts/tinh_trang.py` | Hoạt động | Đọc kết quả thật, ghi `data/_he_thong/tinh_trang/TINH_TRANG_*.md` |
-| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 6 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hướng dẫn), ô Địa bàn ở thanh bên (mặc định thu gọn thành dải biểu tượng); 135 test |
+| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 6 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hướng dẫn), ô Địa bàn ở thanh bên (mặc định thu gọn thành dải biểu tượng); 139 test |
 
 Giới hạn cần biết:
 - OCR chỉ hỗ trợ; "Đủ C, D, I, J" nghĩa là đủ bốn trường, không xác nhận đúng pháp lý. Người kiểm đối chiếu ảnh trước khi xuất báo cáo.
@@ -75,7 +75,7 @@ data/
       ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/)
-  _he_thong/                    log_giao_dien/, tinh_trang/, ban_do/ (pid xuất ngầm) — không theo địa bàn
+  _he_thong/                    log_giao_dien/, tinh_trang/, ban_do/ (pid xuất ngầm), libreoffice/ (hồ sơ riêng cho LibreOffice headless) — không theo địa bàn
 ```
 
 Bản sao dự án còn cấu trúc cũ (`data/input|processed|output`): `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>`
@@ -104,7 +104,7 @@ ui/
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
 scripts/
   config.py                 # Cây thư mục theo địa bàn (duong_dan(root, dia_ban), thu_muc_dot, chon/dat/liet_ke_dia_ban), hằng số nghiệp vụ, công cụ ngoài, cấu hình OCR/LLM
-  excel_io.py               # Đọc Excel: openpyxl; .xls/.ods hoặc công thức chưa lưu giá trị → LibreOffice chuyển trước
+  excel_io.py               # Đọc Excel: openpyxl; .xls/.ods hoặc công thức chưa lưu giá trị → LibreOffice chuyển trước (hồ sơ riêng data/_he_thong/libreoffice/, in tiến trình từng pha, hết giờ 300 s báo ✗)
   0_kiem_tra.py             # Bước 0: kiểm tra công cụ, khóa API, Excel đầu vào, hồ sơ quét, mã phiên, dung lượng; --luong excel|ocr chỉ kiểm phần của một luồng (không truyền: cả hai); --sap-xep gom mỗi hồ sơ vào thư mục <Mã>/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
@@ -130,7 +130,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
                            #   reference/ (land-classification-codes.json, "TDP trước sáp nhập 2026.xlsx", "Địa chỉ 2 cấp TX. Việt Yên.xlsx")
   chuan/                   #   bo_chuan.json — bộ chuẩn chấm OCR (có dữ liệu cá nhân)
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
-  _he_thong/               #   log giao diện, tình trạng toàn trình, pid xuất bản đồ ngầm
+  _he_thong/               #   log giao diện, tình trạng toàn trình, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
 tests/                     # pytest, chỉ dữ liệu giả (gồm test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages)
 ```
@@ -289,6 +289,7 @@ Xem HUONG_DAN_SU_DUNG.md mục 5 (bước 5). Tóm tắt: nhìn màu hàng (đ�
 | `PDF có mật khẩu` / `PDF lỗi` | Ghi trạng thái lỗi trong manifest; xin lại file |
 | `Permission denied` khi ghi Excel | File đang mở; đóng rồi chạy lại |
 | `Không tìm thấy LibreOffice` | Bước 5 đánh dấu chưa đạt nghiệm thu; Bước 1 không đọc được .xls — cài LibreOffice |
+| Bước 0/1 đứng lâu ở `Đọc file nguồn` | Log in pha đang chạy: `đang đọc…` (openpyxl nạp file — sheet định dạng tới tận đáy nạp rất chậm) hoặc `LibreOffice đang chuyển …` (file .xls/.ods hoặc công thức chưa lưu giá trị; chờ tối đa 300 s rồi báo ✗ "không trả lời"). LibreOffice treo thường do tiến trình `soffice` cũ còn chạy: kết thúc trong Task Manager rồi chạy lại (lệnh dùng hồ sơ riêng `data/_he_thong/libreoffice/` nên không bị cửa sổ LibreOffice đang mở nuốt). Nhanh nhất: mở file bằng Excel, Lưu dưới dạng .xlsx |
 | `UnicodeEncodeError` | Chạy với `python -X utf8` |
 | Giao diện: `Chua cai streamlit` | `pip install -r requirements.txt` rồi chạy lại `chay_giao_dien.bat` |
 | Giao diện: "Đang chạy: …" khi bấm Chạy, hoặc "Đang chạy <bước> — xem/dừng ở trang Chạy bước OCR/Excel" | Chỉ một việc một lúc cho cả ứng dụng, kể cả việc của luồng kia; chờ xong hoặc sang trang Chạy bước của luồng đó bấm Dừng (xác nhận) |
@@ -310,7 +311,7 @@ Xem HUONG_DAN_SU_DUNG.md mục 5 (bước 5). Tóm tắt: nhìn màu hàng (đ�
 ## 9. Bảo trì
 
 - Cấu hình: `scripts/config.py` (cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)` — mọi script/UI chỉ dùng hằng số từ đây, không tự ghép đường dẫn; script nhận `--dia-ban`, giao diện truyền `GTDD_DIA_BAN` cho tiến trình con; `DIA_DANH_KY`, công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model; `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` dùng chung mọi địa bàn — theo tỉnh, Bắc Giang cũ 107°, nên địa bàn thuộc tỉnh có kinh tuyến trục khác thì tờ bị báo "nằm ngoài khung" cho tới khi đổi hai hằng số này; còn file .dgn, tờ đã đọc, bộ bản đồ, phiên, sổ theo dõi đều nằm riêng trong `data/<địa bàn>/`). File nguồn Bước 1 không cấu hình ở đây mà truyền qua tham số. Bản sao dự án còn cấu trúc cũ: chạy `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>` (rồi `--xac-nhan`) một lần.
-- Sau khi sửa code: `python -X utf8 -m pytest tests -q` (135 test, chỉ dữ liệu giả, không cần MicroStation; log Bước 1 ghi vào thư mục tạm) rồi `graphify update .` nếu dùng đồ thị tri thức.
+- Sau khi sửa code: `python -X utf8 -m pytest tests -q` (139 test, chỉ dữ liệu giả, không cần MicroStation; log Bước 1 ghi vào thư mục tạm) rồi `graphify update .` nếu dùng đồ thị tri thức.
 - Giao diện web: logic để trong `ui/core/*.py` (thuần Python, có test) hoặc trong `scripts/`; thân trang cần streamlit để ở `ui/trang/` (`chay_buoc.py` dùng chung hai trang Chạy bước); trang `ui/views/*.py` chỉ gọi. Thêm bước mới = thêm mục trong `ui/core/commands.py` (`STAGES`, `build_argv`), đưa số bước vào `LUONG[...]['buoc']` của luồng và `LUONG_CUA_BUOC`, rồi thêm ô nhập trong `ui/trang/chay_buoc.py`. Sau khi sửa chỉ cần F5 (`ui/core/nap_lai.py`); riêng `runner.py`, `nap_lai.py`, `config.toml` thì khởi động lại server. Khói thử trang bằng `tests/test_ui_pages.py` (`streamlit.testing.v1.AppTest`).
 - Ô Streamlit có `key` giữ lựa chọn cũ qua các lượt và bỏ qua `index`/`default`: khi giá trị "đang làm" đổi bằng code (tạo/đổi địa bàn, lưu rà soát…) phải gán `st.session_state[key]` TRƯỚC khi vẽ ô trong lượt (mẫu: `_chon_dia_ban`/`_chon_tdp` trong `ui/app.py`, cờ `rs_nhay` ở trang Rà soát OCR) hoặc đổi key theo ngữ cảnh (`tdp1_<file>` ở Bước 1); nếu không, nhánh "ô ≠ đang làm" sẽ đổi ngược về giá trị cũ (lỗi nút Tạo địa bàn 25/10/2026).
 - Sửa quy tắc trích trường: thêm test với đúng dòng OCR gặp phải (tests/test_ocr_modules.py), rồi `--phan-tich-lai` trên phiên đã OCR để kiểm.
