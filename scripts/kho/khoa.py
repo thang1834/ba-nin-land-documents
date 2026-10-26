@@ -144,6 +144,17 @@ def don_khoa_cua_minh(kho):
     return so
 
 
+def khoa_cua_may(kho):
+    """Khóa còn hạn do chính máy + Gmail này đang giữ (thanh bên giao diện: biết máy mình đang giữ gì trước khi giải phóng)."""
+    bay_gio = kho.dr.gio_may_chu()
+    may, out = dd.cat_byte(kho.ai.may, 100), []
+    for f in kho.dr.files_list("'me' in owners and properties has { key='gk' and value='khoa' } and trashed = false"):
+        tt, ten = f.get('properties') or {}, f.get('name') or ''
+        if tt.get('gm') == may and tt.get('gx') and _doc_gio(tt['gx']) > bay_gio:
+            out.append(_khoa(ten[:-len('.khoa')] if ten.endswith('.khoa') else ten, f))
+    return sorted(out, key=lambda x: x.ten)
+
+
 def giai_phong_cua_may(kho, ten=None):
     """Bỏ mọi khóa (hoặc khóa tên ten) do chính máy + Gmail này đang giữ, kể cả còn hạn — sau khi bấm Dừng / máy treo mà
     không muốn chờ hết hạn. Trả số khóa đã bỏ."""

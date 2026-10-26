@@ -6,6 +6,8 @@ Sáu trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đ�
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
 Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
+Chế độ kho Drive (KHO_BACKEND=drive): thanh bên có khối Kho Drive (đăng nhập Gmail, dung lượng, …) và danh sách địa bàn lấy từ kho —
+core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hướng dẫn) dừng ở lời nhắc đăng nhập.
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
@@ -104,10 +106,15 @@ def _chon_tdp():
         st.rerun()
 
 
-def _chon_dia_ban():
+def _chon_dia_ban(tren_kho=False):
     """Ô chọn địa bàn ở thanh bên: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc.
-    Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi chạy thật; test trỏ sang thư mục tạm)."""
-    ds = config.liet_ke_dia_ban(config.DATA_ROOT)
+    Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi chạy thật; test trỏ sang thư mục tạm).
+    Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho; địa bàn mới do quản trị tạo trên kho."""
+    if tren_kho:
+        from core import kho_ui
+        ds = [d for d, _, _ in kho_ui.ds_dia_ban()]
+    else:
+        ds = config.liet_ke_dia_ban(config.DATA_ROOT)
     hien = config.DIA_BAN
     if hien and hien not in ds:
         ds = [hien] + ds
@@ -122,7 +129,11 @@ def _chon_dia_ban():
             st.cache_data.clear()
             st.rerun()
     else:
-        st.error('Chưa có địa bàn nào')
+        st.error('Chưa có địa bàn nào' + (' được chia sẻ cho Gmail này trên kho' if tren_kho else ''))
+    if tren_kho:
+        st.caption('Địa bàn mới: quản trị tạo trên kho và chia sẻ cho Gmail của bạn '
+                   '(`python -X utf8 scripts/kho_chia_se.py --tao <tinh>/<phuong>` rồi `--cap`).')
+        return
     with st.expander('Thêm địa bàn', expanded=not ds):
         tinh = st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh')
         phuong = st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong')
@@ -135,10 +146,17 @@ def _chon_dia_ban():
             st.rerun()
 
 
+from core import kho_ui  # noqa: E402
+
+_tren_kho = kho_ui.tren_kho()                   # KHO_BACKEND=drive: dữ liệu trên kho Drive chung, đăng nhập Gmail của mình
+_kho_ok = None
 with st.sidebar:
     st.markdown('**GTDD** — giao diện cục bộ')
-    _chon_dia_ban()
-    if config.DIA_BAN:
+    if _tren_kho:
+        _kho_ok = kho_ui.ve_thanh_ben(runner)
+    if _kho_ok is not False:
+        _chon_dia_ban(_tren_kho)
+    if config.DIA_BAN and _kho_ok is not False:
         _chon_tdp()
     if runner.is_running():
         _trang_thai_tu_cap_nhat()
@@ -146,6 +164,11 @@ with st.sidebar:
         _trang_thai_chay()
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
         st.caption(f'Mã nguồn: {pb}')
+
+if _kho_ok is False and nav.title != 'Hướng dẫn':
+    st.info('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, mật khẩu '
+            'chỉ gõ trên trang của Google.')
+    st.stop()
 
 if not config.DIA_BAN and nav.title != 'Hướng dẫn':
     st.info('Chọn hoặc tạo địa bàn ở thanh bên để bắt đầu. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '

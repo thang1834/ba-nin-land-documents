@@ -44,6 +44,9 @@ def trang_thai_dot(ma_dot):
     out = {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
     if not cfg.DIA_BAN or not ma_dot:
         return out
+    if paths.tren_kho():                       # chế độ kho: xét phiên trên kho
+        from core import kho_ui
+        return kho_ui.trang_thai_phien(ma_dot)
     td = cfg.thu_muc_dot(ma_dot)
     if (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
         out[1] = 'xong'
@@ -160,7 +163,10 @@ def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=GIAY_MOI_TRANG, trang_so
 
 
 def dem_pdf(thu_muc):
-    """Số PDF trong một nguồn (thư mục đệ quy) — để ước thời gian trước khi chạy Bước 4."""
+    """Số PDF trong một nguồn (thư mục đệ quy) — để ước thời gian trước khi chạy Bước 4. Chế độ kho: đếm trên kho."""
+    if paths.tren_kho():
+        from core import kho_ui
+        return kho_ui.dem_pdf(thu_muc)
     p = Path(thu_muc)
     if p.is_dir():
         return sum(1 for _ in p.rglob('*.pdf'))
