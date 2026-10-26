@@ -27,6 +27,7 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
     goc = tmp_path_factory.getbasetemp() / '_khong_co_token'
     monkeypatch.setattr(config, 'KHO_TOKEN_FILES', {'nguoi': goc / 'nguoi.dpapi', 'kho': goc / 'kho.dpapi'})
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
+    monkeypatch.delenv(config.DATA_ROOT_ENV, raising=False)
     for ten in (config.KHO_EMAIL_ENV, config.KHO_GOC_ID_ENV, config.KHO_TAM_ENV):
         monkeypatch.delenv(ten, raising=False)
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test

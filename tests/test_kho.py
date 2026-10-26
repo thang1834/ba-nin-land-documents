@@ -314,6 +314,9 @@ def test_buoc0_che_do_drive_chua_dang_nhap_la_loi_chan(dia_ban_tam, monkeypatch,
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [])
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
     kt = load_script('0_kiem_tra.py')
+    with pytest.raises(SystemExit, match='chay_tren_kho.py'):                     # chạy thẳng ở chế độ drive bị chặn
+        kt.main(['--dia-ban', 't/p', '--luong', 'excel', '--moi', 'x'])
+    monkeypatch.setenv(config.DATA_ROOT_ENV, str(dia_ban_tam.DATA_ROOT))           # như khi bộ chạy kho gọi
     with pytest.raises(SystemExit) as e:
         kt.main(['--dia-ban', 't/p', '--luong', 'excel', '--moi', 'x'])
     out = capsys.readouterr().out

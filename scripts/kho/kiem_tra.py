@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import config
-from kho import chia_se, dung_luong, ten_may, xac_thuc
+from kho import chia_se, dung_luong, so_huu, ten_may, xac_thuc
 from kho.drive_rest import DriveRest
 from kho.kho import Kho, NguoiLam
 from kho.loi import KhoKhongCoQuyen, KhoLoi, KhoLoiHttp
@@ -110,9 +110,8 @@ def kiem_kho(report, bat_buoc=False, dia_ban=None, bay_gio=None):
 
 
 def _cho_chuyen(report, dr, bay_gio):
-    """File app tạo (có thuộc tính gp) mà mình vẫn sở hữu: chờ máy quản trị nhận; quá 24 giờ thì báo."""
-    mine = [f for f in dr.files_list("'me' in owners and trashed = false", fields='id,createdTime,properties')
-            if 'gp' in (f.get('properties') or {})]
+    """File app tạo (thuộc tính gk) mà mình vẫn sở hữu: chờ máy quản trị nhận; quá 24 giờ thì báo."""
+    mine = so_huu.cua_toi_trong_kho(dr, fields='id,createdTime,properties')
     if not mine:
         report(OK, 'Không có file nào của bạn chờ chuyển sở hữu về kho')
         return
