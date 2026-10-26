@@ -7,6 +7,7 @@ Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py ch
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -170,3 +171,21 @@ def rel(p):
         return str(Path(p).resolve().relative_to(ROOT))
     except ValueError:
         return str(p)
+
+
+_PHIEN_BAN = None
+
+
+def phien_ban_ma():
+    """'<commit ngắn> <ngày commit>' của mã đang chạy (git log -1 trong thư mục dự án), '' nếu không có git hoặc không phải kho git.
+    Hiện ở cuối thanh bên để biết giao diện đang chạy bản nào (26/10/2026: sửa xong mà máy vận hành vẫn chạy bản cũ, nhìn log không
+    phân biệt được). Tính một lần mỗi tiến trình; sửa code rồi F5 thì core/nap_lai nạp lại module này nên giá trị cũng mới."""
+    global _PHIEN_BAN
+    if _PHIEN_BAN is None:
+        try:
+            r = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'],
+                               capture_output=True, text=True, timeout=5)
+            _PHIEN_BAN = r.stdout.strip() if r.returncode == 0 else ''
+        except (OSError, subprocess.SubprocessError):
+            _PHIEN_BAN = ''
+    return _PHIEN_BAN

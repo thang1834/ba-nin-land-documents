@@ -211,3 +211,59 @@ def test_ten_chu_column_priority(tmp_path):
     do_co = pd.read_excel(f, sheet_name='Đất ở - Có chủ', header=1)
     assert list(do_co['Mã tờ-thửa']) == ['10_3']
     assert list(pd.read_excel(f, sheet_name='Đất ở - Chưa có chủ', header=1)['Mã tờ-thửa']) == ['10_4']
+
+
+def test_pham_vi_du_lieu_bo_qua_o_chi_dinh_dang(stage1, tmp_path):
+    """Sheet kẻ khung/định dạng tới tít dưới và bên phải (ô không giá trị): đọc đúng dữ liệu thật, không duyệt tới
+    max_row/max_column của openpyxl (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026)."""
+    from openpyxl.styles import Font
+    p = tmp_path / 'khung.xlsx'
+    make_tdp(p, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, '', 'y', 50, 'LUC', None)])
+    wb = openpyxl.load_workbook(p)
+    wb.active.cell(60000, 40).font = Font(bold=True)
+    wb.save(p)
+    ws = openpyxl.load_workbook(p, data_only=True).active
+    assert (ws.max_row, ws.max_column) == (60000, 40)
+    assert stage1.pham_vi_du_lieu(ws) == (4, len(HDR1))
+    df = stage1.read_two_row_header_sheet(ws)
+    # cột khóa đầu tiên của file mẫu không có tên ở cả hai dòng header → 'Cột A' (đúng thiết kế); không có cột rác AN… từ ô định dạng
+    assert len(df) == 2 and len(df.columns) == len(HDR1) and [c for c in df.columns if c.startswith('Cột ')] == ['Cột A']
+    q = tmp_path / 'dxl.xlsx'
+    make_processed(q, [(1, 1)])
+    wb = openpyxl.load_workbook(q)
+    wb.active.cell(70000, 30).font = Font(bold=True)
+    wb.save(q)
+    keys = stage1.read_processed_keys(q, {'da_xu_ly': {}})
+    assert set(keys) == {stage1.make_key(1, 1)}
+
+
+def test_tim_dong_ten_cot_va_chuan_hoa_ten(stage1, tmp_path):
+    """File có dòng tiêu đề phía trên header, tên cột có xuống dòng / khoảng trắng cứng / gõ dấu kiểu tổ hợp (NFD): vẫn tìm đúng
+    dòng tên cột, đủ cột bắt buộc, dữ liệu từ dòng kế sau (file "data cẩm lý.xlsx" 26/10/2026 bị báo thiếu mọi cột)."""
+    import unicodedata
+    assert all(unicodedata.normalize('NFC', c) == c for c in stage1.REQUIRED_COLUMNS)   # hằng số là NFC → khớp tên đã chuẩn hóa
+    p = tmp_path / 'cam_ly.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Phân khai 2026 và 2026-2027'
+    ws['A1'] = 'BIỂU PHÂN KHAI THỬA ĐẤT NĂM 2026'                       # dòng tiêu đề, dòng 2 trống
+    h1 = ['STT', 'Tên đơn vị hành chính cấp xã', None, 'Thửa đất 2 cấp', None, 'Thửa đất 3 cấp', None, 'Thông tin bổ sung', None, None, None, 'Năm thực hiện']
+    h2 = [None, 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ\nbản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
+          unicodedata.normalize('NFD', 'Địa chỉ thửa đất chi tiết'), ' Diện tích ', unicodedata.normalize('NFD', 'Mã loại đất'), None]
+    for i, v in enumerate(h1, 1):
+        ws.cell(3, i, v)
+    for i, v in enumerate(h2, 1):
+        ws.cell(4, i, v)
+    ws.append([1, 'Phường Cẩm Lý', 'Xã Cẩm Lý', 5, 12, 5, '12', 'Nguyễn Văn A', 'Thôn 1', 120.5, 'ONT', 2026])
+    ws.append([2, 'Phường Cẩm Lý', 'Xã Cẩm Lý', 5, 13, 5, '13', '', 'Thôn 1', 300, 'LUC', 2026])
+    wb.save(p)
+    ws = openpyxl.load_workbook(p, data_only=True).active
+    assert stage1.tim_dong_ten_cot(ws) == 4
+    df = stage1.read_two_row_header_sheet(ws)
+    assert [c for c in stage1.REQUIRED_COLUMNS if c not in df.columns] == []
+    assert list(df.columns)[:7] == ['STT', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)']
+    assert len(df) == 2 and df['Diện tích'].tolist() == [120.5, 300] and 'Năm thực hiện' in df.columns
+    assert stage1.chuan_hoa_ten_cot(' Số  tờ\nbản đồ ') == 'Số tờ bản đồ' and stage1.chuan_hoa_ten_cot(None) == ''
+    q = tmp_path / 'chuan.xlsx'                                       # bố cục chuẩn (dòng 1 nhóm, dòng 2 tên): vẫn dòng 2
+    make_tdp(q, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None)])
+    assert stage1.tim_dong_ten_cot(openpyxl.load_workbook(q, data_only=True).active) == 2

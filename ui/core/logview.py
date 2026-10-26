@@ -5,7 +5,7 @@ Dựng HTML cho khung log của trang Chạy bước (thuần Python, test bằn
 - Bước 4 chạy nhiều hồ sơ song song nên dòng "· <file> trang n: …" của các hồ sơ xen kẽ nhau; ở đây gom mọi dòng
   của một hồ sơ (trang đã đọc, dòng ✗, dòng • tổng kết) vào một khối <details> thu gọn, tiêu đề là dòng tổng kết
   của hồ sơ đó (hoặc "đang đọc… k trang" khi chưa xong).
-- Khung log hiển thị trong iframe (components.html) kèm JS nhỏ: nhớ vị trí cuộn và khối nào đang mở trong
+- Khung log hiển thị trong iframe (ui/trang/nhung.py: st.iframe, bản cũ components.html) kèm JS nhỏ: nhớ vị trí cuộn và khối nào đang mở trong
   sessionStorage, nên mỗi lần log làm mới (1 s/lần) không nhảy về đầu; đang ở cuối thì tự theo dòng mới.
 """
 
@@ -135,7 +135,7 @@ def _group_html(g):
 
 
 def render(text, hide_noise=True, gom_ho_so=True):
-    """HTML đầy đủ (CSS + khung + JS) cho components.html."""
+    """HTML đầy đủ (CSS + khung + JS) để nhúng vào iframe (ui/trang/nhung.py)."""
     lines = text.split('\n') if text else ['(chưa có)']
     if hide_noise:
         lines = [ln for ln in lines if not (classify(ln) == 'dim' and ln.strip())]

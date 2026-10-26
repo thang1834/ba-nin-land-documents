@@ -35,6 +35,10 @@ def test_doc_tien_do_va_tom_tat():
     tt = tien_trinh.tom_tat_log(xong)
     assert tt['ma_thoat'] == 0 and tt['ket_qua'][0].startswith('✅ HOÀN THÀNH') and any('PDF hợp lệ 130' in x for x in tt['ket_qua'])
     assert tt['loi'] == ['✗ P 684102: P 684102-GCN.pdf trang 3 — chưa OCR: hết giờ']
+    # thoát vì ngoại lệ Python: lấy cả dòng cuối traceback "TênLỗi: thông điệp" (trước đây khung lỗi chỉ hiện "Traceback …")
+    gay = 'a\nTraceback (most recent call last):\n  File "x.py", line 1\nRuntimeError: LibreOffice không trả lời sau 300 s\n--- kết thúc, mã thoát 1 ---'
+    assert tien_trinh.tom_tat_log(gay)['loi'] == ['Traceback (most recent call last):', 'RuntimeError: LibreOffice không trả lời sau 300 s']
+    assert tien_trinh.tom_tat_log('   · P 1-GCN.pdf trang 1: 12.0s\n   Error: x')['loi'] == ['Error: x']   # dòng thường không bị bắt nhầm
 
 
 def test_dinh_dang_giay_va_uoc():
@@ -60,7 +64,10 @@ def test_trang_thai_dot_va_lich_su(dia_ban_tam, tmp_path):
     d.mkdir()
     (d / '20261024_001337_4_ocr_processor.log').write_text('a\n--- kết thúc, mã thoát 1 ---\n', encoding='utf-8')
     (d / '20261024_002417_0_kiem_tra.log').write_text('✅ ok\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
+    (d / '20261024_003000_0_kiem_tra.log').write_text('=' * 20 + '\nBƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)\n'
+                                                      + '=' * 20 + '\n✅ ok\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
     ls = tien_trinh.lich_su_log(d)
-    assert [x['script'] for x in ls] == ['0_kiem_tra', '4_ocr_processor'] and ls[0]['ma_thoat'] == 0 and ls[1]['ma_thoat'] == 1
-    assert ls[0]['buoc'] == 0 and ls[0]['luc'].hour == 0 and ls[0]['luc'].minute == 24
+    assert [x['script'] for x in ls] == ['0_kiem_tra', '0_kiem_tra', '4_ocr_processor'] and [x['ma_thoat'] for x in ls] == [0, 0, 1]
+    assert [x['luong'] for x in ls] == ['ocr', None, None]           # luồng chỉ đọc được từ tiêu đề log Bước 0 chạy theo luồng
+    assert ls[1]['buoc'] == 0 and ls[1]['luc'].hour == 0 and ls[1]['luc'].minute == 24
     assert tien_trinh.lich_su_log(tmp_path / 'khong') == []

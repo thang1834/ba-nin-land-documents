@@ -1,9 +1,10 @@
 """
-Tiến độ và trạng thái cho trang Chạy bước — thuần Python, test bằng pytest:
-- trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○).
+Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân chung ui/trang/chay_buoc.py) — thuần Python, test bằng pytest:
+- trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
 - doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done).
 - tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy.
-- lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log.
+- lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log (Bước 0 kèm luồng
+  đọc từ tiêu đề log "— LUỒNG EXCEL ĐẤT ĐAI" / "— LUỒNG HỒ SƠ QUÉT").
 - uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
 """
 
@@ -17,6 +18,9 @@ RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4
 RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
 RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
+RE_LUONG = re.compile(r'LUỒNG (EXCEL|HỒ SƠ QUÉT)')                  # tiêu đề log Bước 0 chạy cho một luồng (0_kiem_tra.py --luong)
+RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
+LUONG_THEO_TIEU_DE = {'EXCEL': 'excel', 'HỒ SƠ QUÉT': 'ocr'}
 GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
 
@@ -93,10 +97,12 @@ def doc_tien_do(lines, giay_troi=None):
 
 
 def tom_tat_log(lines, so_loi=3):
-    """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}."""
+    """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}.
+    Dòng lỗi = bắt đầu bằng ✗, có "Traceback", hoặc dòng cuối traceback "TênLỗi: thông điệp" (để khung lỗi hiện đúng câu giải thích)."""
     if isinstance(lines, str):
         lines = lines.split('\n')
-    loi = [ln.strip() for ln in lines if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error')]
+    loi = [ln.strip() for ln in lines
+           if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error') or RE_LOI_PY.match(ln.strip())]
     ket_qua, ma_thoat = [], None
     for k, ln in enumerate(lines):
         s = ln.strip()
@@ -109,7 +115,8 @@ def tom_tat_log(lines, so_loi=3):
 
 
 def lich_su_log(thu_muc, n=20):
-    """Các lần chạy gần nhất (mới trước): [{'file', 'luc', 'script', 'buoc', 'ma_thoat', 'dong_cuoi'}]."""
+    """Các lần chạy gần nhất (mới trước): [{'file', 'luc', 'script', 'buoc', 'luong', 'ma_thoat', 'dong_cuoi'}].
+    'luong' = 'excel' | 'ocr' khi tiêu đề log Bước 0 ghi luồng (chạy từ trang Chạy bước), None với bước khác / kiểm cả hai."""
     d = Path(thu_muc)
     if not d.exists():
         return []
@@ -118,15 +125,18 @@ def lich_su_log(thu_muc, n=20):
         m = RE_TEN_LOG.match(f.name)
         luc, script = (datetime.strptime(m.group(1), '%Y%m%d_%H%M%S'), m.group(2)) if m else (datetime.fromtimestamp(f.stat().st_mtime), f.stem)
         try:
-            duoi = f.read_text(encoding='utf-8', errors='replace').rstrip().split('\n')[-3:]
+            text = f.read_text(encoding='utf-8', errors='replace')
         except OSError:
-            duoi = []
+            text = ''
+        duoi = text.rstrip().split('\n')[-3:] if text.strip() else []
         ma_thoat = None
         for ln in duoi:
             mm = RE_KET_THUC.search(ln)
             if mm:
                 ma_thoat = int(mm.group(1))
-        out.append({'file': f, 'luc': luc, 'script': script, 'buoc': SCRIPT_BUOC.get(script), 'ma_thoat': ma_thoat,
+        ml = RE_LUONG.search(text[:600])
+        out.append({'file': f, 'luc': luc, 'script': script, 'buoc': SCRIPT_BUOC.get(script),
+                    'luong': LUONG_THEO_TIEU_DE.get(ml.group(1)) if ml else None, 'ma_thoat': ma_thoat,
                     'dong_cuoi': duoi[-1].strip() if duoi else ''})
     return out
 

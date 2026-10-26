@@ -1,5 +1,5 @@
 """
-Khung xem ảnh GCN/GT cho trang Rà soát OCR: HTML + JS tự chứa cho components.html — lăn chuột phóng quanh con trỏ,
+Khung xem ảnh GCN/GT cho trang Rà soát OCR: HTML + JS tự chứa nhúng vào iframe (ui/trang/nhung.py) — lăn chuột phóng quanh con trỏ,
 kéo để di, ◀ ▶ đi qua mọi trang của dòng (GCN rồi GT), xoay từng 90° phía trình duyệt, panel văn bản OCR, toàn màn hình
 (Fullscreen API — iframe của Streamlit có allow="fullscreen"), phím tắt khi khung có focus.
 Ảnh nhúng một lần dạng base64 JPEG (cạnh dài SIDE), xoay sẵn ở server theo góc Bước 4 đã dò.
@@ -40,7 +40,7 @@ def _js(o):
 
 
 def render(pages, key, row_id):
-    """HTML đầy đủ cho components.html. pages: [{'label', 'kind', 'k', 'jpeg': bytes, 'text', 'text_focus'}].
+    """HTML đầy đủ để nhúng vào iframe (ui/trang/nhung.py). pages: [{'label', 'kind', 'k', 'jpeg': bytes, 'text', 'text_focus'}].
     key: chuỗi phân biệt đợt/bảng (khóa sessionStorage); row_id: _id dòng (để biết cùng dòng hay dòng mới)."""
     if not pages:
         return CSS + '<div class="empty">Không có ảnh trang.</div>'

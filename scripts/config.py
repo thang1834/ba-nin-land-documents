@@ -416,6 +416,33 @@ ZIP_MAX_FILES = 5000
 ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
 
 
+# Kho dữ liệu chung trên Google Drive + Sheets (kế hoạch người dùng duyệt 26/10/2026, kèm phê duyệt đưa dữ liệu cá nhân CCCD/GCN
+# lên Drive). Một Gmail kho sở hữu mọi file; mỗi người đăng nhập Gmail của mình (token 'nguoi'); chỉ máy quản trị giữ thêm token
+# 'kho'. Mã nằm ở scripts/kho/. Gmail kho và ID thư mục gốc không phải bí mật nên ghi thẳng ở đây (đi theo mã khi đóng gói, máy
+# nào cũng có, khỏi cấu hình từng máy); biến môi trường cùng tên vẫn đè được (chạy thử với kho khác). Token thì mỗi người tự đăng
+# nhập trên từng máy, không đóng gói được.
+KHO_BACKEND_ENV = 'KHO_BACKEND'                   # 'local' (mặc định, như trước) | 'drive'
+KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
+KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
+KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file
+KHO_GOC_ID_MAC_DINH = '1_BnjsZgqEqFaxcL1nhOlCEXwyQ8cG4I9'     # thư mục gốc GTDD trong Drive của tài khoản kho (↔ data/)
+KHO_TAM_ENV = 'GTDD_KHO_TAM'                      # gốc vùng tạm khi chạy bước (đường dẫn ASCII)
+KHO_TAM_MAC_DINH = Path(r'C:\GTDD_TAM')
+KHO_CLIENT_FILE = PROJECT_ROOT / '.secrets' / 'google_client.json'     # OAuth client loại Desktop (quản trị viên chép vào từng máy)
+KHO_TOKEN_FILES = {'nguoi': PROJECT_ROOT / '.secrets' / 'google_token_nguoi.dpapi',   # token người đang đăng nhập máy này (DPAPI)
+                   'kho': PROJECT_ROOT / '.secrets' / 'google_token_kho.dpapi'}       # chỉ máy quản trị
+
+
+def kho_email():
+    """Gmail tài khoản kho: biến GTDD_KHO_EMAIL > KHO_EMAIL_MAC_DINH."""
+    return (os.environ.get(KHO_EMAIL_ENV) or KHO_EMAIL_MAC_DINH or '').strip()
+
+
+def kho_goc_id():
+    """ID thư mục gốc GTDD trên Drive: biến GTDD_KHO_GOC_ID > KHO_GOC_ID_MAC_DINH."""
+    return (os.environ.get(KHO_GOC_ID_ENV) or KHO_GOC_ID_MAC_DINH or '').strip()
+
+
 def find_tesseract():
     for p in TESSERACT_CANDIDATES:
         if p.exists():

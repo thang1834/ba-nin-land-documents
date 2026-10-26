@@ -11,9 +11,10 @@ AppTest = st_testing.AppTest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import paths  # noqa: E402
+from core import commands, paths  # noqa: E402
 
 PAGES = ROOT / 'ui' / 'views'
+TRANG_BUOC = (('1_luong_excel.py', 'excel'), ('2_luong_ocr.py', 'ocr'))      # hai trang Chạy bước, thân chung ui/trang/chay_buoc.py
 
 
 def _run(page):
@@ -23,14 +24,42 @@ def _run(page):
     return at
 
 
-def test_pages_render_on_empty_project(dia_ban_tam):
-    at = _run('1_chay_buoc.py')
-    assert not at.title                              # không còn tiêu đề đầu trang
-    assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+def _tieu_de_buoc(at):
+    """Tiêu đề khối tham số bên trái ('#### <nhãn bước>') — mỗi lượt đúng một khối."""
+    return [m.value for m in at.markdown if m.value.startswith('#### ')]
+
+
+def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
+    from ocr import llm_ocr
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])          # máy test không có khóa OCR
+    for trang, luong in TRANG_BUOC:
+        L = commands.LUONG[luong]
+        at = _run(trang)
+        assert not at.title                              # không còn tiêu đề đầu trang
+        assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+        # thanh bước của luồng (key theo luồng để hai trang không giẫm nhau), mở ở Bước 0 với tên luồng trong tiêu đề khối
+        assert at.session_state[f'{luong}_stage_sel'] == 0
+        thanh = at.segmented_control(key=f'{luong}_stage_sel')
+        assert len(thanh.options) == len(L['buoc']) and all(f'{s} · ' in o for s, o in zip(L['buoc'], thanh.options))
+        tieu_de = _tieu_de_buoc(at)
+        assert len(tieu_de) == 1 and 'Kiểm tra' in tieu_de[0] and L['ten'] in tieu_de[0]
+        assert any(f'--luong {luong}' in c.value for c in at.caption)         # lệnh Bước 0 của luồng
+        san_sang = [m.value for m in at.markdown if m.value.startswith(('✅', '❌'))]
+        if luong == 'excel':                             # luồng Excel: chỉ ô Excel, không đòi khóa OCR
+            assert san_sang and not any('khóa OCR' in m for m in san_sang)
+            assert any(w.value.startswith('Chưa có Excel') for w in at.warning)
+            assert not any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox)
+        else:                                            # luồng OCR: ô hồ sơ quét, nhắc PDF và khóa
+            assert any('Chưa có PDF/ZIP' in m for m in san_sang) and any('Chưa có khóa OCR' in m for m in san_sang)
+            assert any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox) and not any(sb.label == 'File TDP mới' for sb in at.selectbox)
+        thanh.set_value(L['buoc'][1]).run()              # sang bước thứ hai của luồng: tiêu đề đổi, không lỗi
+        assert not at.exception, at.exception
+        assert _tieu_de_buoc(at) == [f'#### {commands.nhan_buoc(L["buoc"][1], luong)}']
+        assert at.session_state[f'{luong}_stage_sel'] == L['buoc'][1]
     at = _run('3_ra_soat_ocr.py')
-    assert any('Chưa có phiên Bước 4' in w.value for w in at.warning)
+    assert any('Chưa có phiên Bước 4' in w.value and 'trang Chạy bước OCR' in w.value for w in at.warning)
     at = _run('4_so_theo_doi.py')
-    assert any('Chưa có sổ theo dõi' in w.value for w in at.warning)
+    assert any('Chưa có sổ theo dõi' in w.value and 'trang Chạy bước Excel' in w.value for w in at.warning)
     at = _run('5_ban_do.py')
     assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
     at = _run('6_huong_dan.py')
@@ -48,6 +77,116 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert goi[-1]['initial_sidebar_state'] == 'collapsed'
     css = [h.proto.body for h in at.get('html')]
     assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
+    assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
+
+
+def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
+    """Ô 'Mã phiên đang làm' chỉ liệt kê phiên của luồng (có Bước 1 → trang Excel, có Bước 4 → trang OCR; phiên trống ở cả hai);
+    caption 'Đã có' chỉ kể bước của luồng đó."""
+    td = dia_ban_tam.thu_muc_dot('dot_x')
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
+    td = dia_ban_tam.thu_muc_dot('dot_o')
+    td['HO_SO'].mkdir(parents=True)
+    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    dia_ban_tam.thu_muc_dot('dot_trong')['DOT'].mkdir()
+    for trang, co, khong, da_co in (('1_luong_excel.py', 'dot_x', 'dot_o', 'Đã có: Bước 1'),
+                                    ('2_luong_ocr.py', 'dot_o', 'dot_x', 'Đã có: Bước 4 (dở dang)')):
+        at = _run(trang)
+        chon = next(sb for sb in at.selectbox if sb.label == 'Mã phiên đang làm')
+        assert co in chon.options and 'dot_trong' in chon.options and khong not in chon.options
+        chon.select(co).run()
+        assert not at.exception, at.exception
+        assert any(da_co in c.value for c in at.caption)
+
+
+def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
+    """Một việc một lúc cho cả ứng dụng: bước của luồng kia đang chạy → trang này chỉ cảnh báo (link sang trang kia), nút Chạy khóa;
+    xong rồi → khung kết quả + "Tiếp theo" chỉ ở trang của luồng đó, trang kia nhắc một dòng. Nhận diện việc từ argv (commands.viec_thuoc)."""
+    from core.runner import get_runner
+    r = get_runner()
+    monkeypatch.setattr(r, 'tail', lambda n=400: '✅ xong\n--- kết thúc, mã thoát 0 ---')
+    monkeypatch.setattr(r, 'is_running', lambda: True)
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--dot', 'b1'],
+                                              'elapsed': '0 phút 5 giây', 'returncode': None, 'log_file': ''})
+    at = _run('1_luong_excel.py')
+    assert any(w.value.startswith('Đang chạy Bước 4') and '[Chạy bước OCR](luong_ocr)' in w.value for w in at.warning)
+    assert all(b.disabled for b in at.button if b.label == '▶ Chạy') and not at.status
+    at = _run('2_luong_ocr.py')
+    assert any(s.label.startswith('Đang chạy Bước 4') for s in at.status) and not any(w.value.startswith('Đang chạy') for w in at.warning)
+    monkeypatch.setattr(r, 'is_running', lambda: False)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 2 — Sổ theo dõi', 'argv': ['2_gcn_tracker.py', '--input', 'x'],
+                                              'elapsed': '0 phút 9 giây', 'returncode': 0, 'log_file': ''})
+    at = _run('1_luong_excel.py')
+    assert any(s.value.startswith('Bước 2 — Sổ theo dõi — xong') for s in at.success)
+    assert any('[Sổ theo dõi](so_theo_doi)' in m.value and 'Bước 3' in m.value for m in at.markdown)
+    at = _run('2_luong_ocr.py')
+    assert not at.success and any('Việc gần nhất là "Bước 2 — Sổ theo dõi"' in c.value and 'Chạy bước Excel' in c.value for c in at.caption)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--dot', 'b1', '--chi-tao-ra-soat'],
+                                              'elapsed': '0 phút 2 giây', 'returncode': 0, 'log_file': ''})
+    at = _run('2_luong_ocr.py')                       # chỉ tạo lại bảng rà soát: không gợi Rà soát OCR, trỏ sang Bước 5
+    assert not any('Rà soát OCR' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
+    assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
+
+
+def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
+    """Nút Tạo địa bàn ở thanh bên: tạo thư mục rồi chuyển hẳn sang địa bàn mới — ô Địa bàn, config, cau_hinh.json, ô Tổ dân phố về
+    "(cả xã)". Trước 25/10/2026 ô Địa bàn (có key) vẫn giữ địa bàn cũ nên lượt sau app "đổi ngược" về địa bàn cũ: bấm xong không thấy gì
+    đổi. Đổi lại bằng ô Địa bàn thì ô Tổ dân phố lấy lại TDP đã lưu của địa bàn đó."""
+    import json
+    cfg = dia_ban_tam
+    td = cfg.thu_muc_dot('d1')                        # t/p có một phiên Bước 1 gắn TDP "Bích Động", TDP đó đang được chọn
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    cfg.luu_tdp('t/p', 'Bích Động')
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
+    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
+    at.run()
+    next(b for b in at.button if b.label == 'Tạo địa bàn').click().run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'cam_ly' / 'dau_vao' / 'excel').is_dir()
+    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').options == ['bac_ninh/cam_ly', 't/p']
+    assert at.selectbox(key='tdp_chon').value == '(cả xã)' and at.selectbox(key='tdp_chon').options == ['(cả xã)']
+    ch = json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))
+    assert ch['dia_ban'] == 'bac_ninh/cam_ly' and not ch['tdp'].get('bac_ninh/cam_ly')     # không ghi nhầm TDP của địa bàn cũ
+    at.run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'   # lượt sau không đổi ngược
+    at.selectbox(key='dia_ban_chon').select('t/p').run()
+    assert not at.exception, at.exception
+    assert cfg.DIA_BAN == 't/p' and at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
+    assert json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 't/p'
+
+
+def test_map_page_chi_thay_to_cua_dia_ban_dang_chon(dia_ban_tam):
+    """Tờ bản đồ nằm trong data/<địa bàn>/ban_do/<bộ>/ (file .dgn tải lên vào data/<địa bàn>/dau_vao/ban_do/<bộ>/): trang Bản đồ chỉ liệt kê
+    tờ của địa bàn đang chọn; đổi địa bàn là danh sách tờ đổi theo, không lẫn tờ địa bàn khác."""
+    import json
+    cfg = dia_ban_tam
+    root, mau = cfg.DATA_ROOT, cfg.PROJECT_ROOT
+
+    def _ghi_to(dia_ban, so):
+        cfg.dat_dia_ban(dia_ban, root=root, root_mau=mau)
+        tm = cfg.thu_muc_bo_ban_do('sau_quy_hoach')
+        tm['JSON'].mkdir(parents=True, exist_ok=True)
+        (tm['JSON'] / f'{so}.json').write_text(json.dumps(_to_json(so, [_thua(1, 0)])), encoding='utf-8')
+
+    cfg.tao_dia_ban('u', 'q', root=root)
+    _ghi_to('u/q', 82)
+    _ghi_to('t/p', 81)                                 # kết thúc ở t/p — địa bàn của fixture
+
+    def _to(at):
+        return [o.split(' ')[0] for o in next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ').options]
+
+    assert _to(_run('5_ban_do.py')) == ['81']
+    cfg.dat_dia_ban('u/q', root=root, root_mau=mau)
+    assert _to(_run('5_ban_do.py')) == ['82']
+    assert cfg.thu_muc_bo_ban_do('sau_quy_hoach')['DGN'] == root / 'data' / 'u' / 'q' / 'dau_vao' / 'ban_do' / 'sau_quy_hoach'
 
 
 def test_review_page_with_fake_batch(dia_ban_tam):

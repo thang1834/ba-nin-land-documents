@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -160,18 +161,65 @@ def get_land_name(code):
 # ----------------------------------------------------------------------------
 # Đọc file nguồn (header hai dòng)
 # ----------------------------------------------------------------------------
+def pham_vi_du_lieu(ws):
+    """(dòng cuối, cột cuối) có giá trị thật trên sheet. ws.max_row / max_column tính cả ô chỉ có định dạng (sheet kẻ khung tới đáy
+    có thể là cả triệu dòng) và ws.cell(r, c) tạo ô mới cho ô chưa có, nên vòng lặp tới max_row trên sheet như vậy vừa chậm vừa tốn RAM
+    (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026). Đọc thẳng bảng ô đã nạp, không tạo ô."""
+    cells = getattr(ws, '_cells', None)
+    if cells is None:                                   # openpyxl đổi cấu trúc trong → dùng kích thước khai báo như trước
+        return ws.max_row, ws.max_column
+    r_max = c_max = 0
+    for (r, c), cell in cells.items():
+        if cell.value not in (None, ''):
+            if r > r_max:
+                r_max = r
+            if c > c_max:
+                c_max = c
+    return r_max, c_max
+
+
+def chuan_hoa_ten_cot(s):
+    """Tên cột để so khớp: NFC (file gõ kiểu tổ hợp vẫn khớp), khoảng trắng cứng và xuống dòng trong ô thành một dấu cách, bỏ
+    khoảng trắng hai đầu. None → ''."""
+    if s is None:
+        return ''
+    s = unicodedata.normalize('NFC', str(s)).replace(' ', ' ')
+    return re.sub(r'\s+', ' ', s).strip()
+
+
+SO_DONG_TIM_TEN_COT = 30      # tìm dòng tên cột trong chừng này dòng đầu (file có dòng tiêu đề "BIỂU…" phía trên header)
+
+
+def tim_dong_ten_cot(ws, max_r=None, max_c=None):
+    """Dòng chứa tên cột của sheet TDP: dòng (trong 30 dòng đầu) có nhiều tên cột bắt buộc nhất, ít nhất 3; không thấy → 2 (bố cục
+    chuẩn: dòng 1 nhóm cột, dòng 2 tên cột). File Cẩm Lý 26/10/2026: tên cột đúng nhưng không ở dòng 2 nên Bước 0 báo thiếu mọi cột."""
+    if max_r is None or max_c is None:
+        max_r, max_c = pham_vi_du_lieu(ws)
+    can = {chuan_hoa_ten_cot(c) for c in REQUIRED_COLUMNS}
+    tot, diem_tot = 2, 0
+    for r in range(1, min(max_r, SO_DONG_TIM_TEN_COT) + 1):
+        diem = sum(1 for c in range(1, max_c + 1) if chuan_hoa_ten_cot(ws.cell(r, c).value) in can)
+        if diem > diem_tot:
+            tot, diem_tot = r, diem
+    return tot if diem_tot >= 3 else 2
+
+
 def read_two_row_header_sheet(ws):
     """
-    Đọc sheet có header hai dòng: tên cột lấy ở dòng 2, nếu trống thì lấy dòng 1
-    (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'.
-    Cột không có tên ở cả hai dòng được đặt là 'Cột <chữ>'.
+    Đọc sheet có header hai dòng: tên cột lấy ở dòng tên cột (tim_dong_ten_cot, thường là dòng 2), nếu trống thì lấy dòng ngay
+    trên (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'. Cột không có tên ở cả hai dòng
+    được đặt là 'Cột <chữ>'. Tên cột đã chuẩn hóa (chuan_hoa_ten_cot). Dữ liệu từ dòng kế sau dòng tên cột; chỉ xét tới ô có giá trị
+    thật (pham_vi_du_lieu).
     """
     headers = []
     seen = {}
-    for c in range(1, ws.max_column + 1):
-        h2 = ws.cell(2, c).value
-        h1 = ws.cell(1, c).value
-        name = str(h2).strip() if h2 not in (None, '') else (str(h1).strip() if h1 not in (None, '') else '')
+    max_r, max_c = pham_vi_du_lieu(ws)
+    r2 = tim_dong_ten_cot(ws, max_r, max_c)
+    r1 = r2 - 1
+    for c in range(1, max_c + 1):
+        h2 = chuan_hoa_ten_cot(ws.cell(r2, c).value)
+        h1 = chuan_hoa_ten_cot(ws.cell(r1, c).value) if r1 >= 1 else ''
+        name = h2 or h1
         if not name:
             name = f'Cột {get_column_letter(c)}'
         if name in seen:
@@ -181,8 +229,8 @@ def read_two_row_header_sheet(ws):
             seen[name] = 1
         headers.append(name)
     rows = []
-    for r in range(3, ws.max_row + 1):
-        values = [ws.cell(r, c).value for c in range(1, ws.max_column + 1)]
+    for r in range(r2 + 1, max_r + 1):
+        values = [ws.cell(r, c).value for c in range(1, max_c + 1)]
         if all(v is None or str(v).strip() == '' for v in values):
             continue
         rows.append(dict(zip(headers, values)))
@@ -251,7 +299,8 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
     if sheet not in wb.sheetnames:
         raise SystemExit(f'✗ {path.name} không có sheet "{sheet}" (có: {wb.sheetnames}); chỉ định bằng --da-xu-ly-sheet')
     ws = wb[sheet]
-    header = {str(ws.cell(1, c).value).strip(): c for c in range(1, ws.max_column + 1) if ws.cell(1, c).value}
+    max_r, max_c = pham_vi_du_lieu(ws)
+    header = {str(ws.cell(1, c).value).strip(): c for c in range(1, max_c + 1) if ws.cell(1, c).value}
     for name in (DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA):
         if name not in header:
             raise SystemExit(f'✗ {path.name} thiếu cột "{name}" để đối chiếu')
@@ -259,7 +308,7 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
     c_addr = header.get(DA_XU_LY_COL_DIA_CHI)
     keys = {}
     n_rows = 0
-    for r in range(4, ws.max_row + 1):   # dòng 1-2 header, dòng 3 số thứ tự cột
+    for r in range(4, max_r + 1):   # dòng 1-2 header, dòng 3 số thứ tự cột; chỉ tới dòng có giá trị thật
         k = make_key(ws.cell(r, c_to).value, ws.cell(r, c_thua).value)
         if not k:
             continue
@@ -488,26 +537,29 @@ def main():
     print('BƯỚC 1: XỬ LÝ DỮ LIỆU ĐẤT ĐAI - BÁ NIN LAND DOCUMENTS')
     print('=' * 80)
 
-    # 1. Đọc
+    # 1. Đọc — excel_io in một dòng trước mỗi pha chậm (kiểm công thức, chuyển bằng LibreOffice); lỗi LibreOffice → ✗ và thoát 1
     print('\n[BƯỚC 1] Đọc file nguồn...')
     path_moi = Path(args.moi)
-    df_moi = read_raw_file(path_moi, log)
-    df_moi[COL_TDP] = tdp
-    print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
-    if args.cu:
-        path_cu = Path(args.cu)
-        df_cu = read_raw_file(path_cu, log)
-        df_cu[COL_TDP] = tdp
-        print(f'   ✓ {path_cu.name}: {len(df_cu)} dòng')
-    else:
-        path_cu = None
-        df_cu = df_moi.iloc[0:0].copy()
-        log['doc_file'].append({'file': None, 'canh_bao': 'Không truyền --cu: chỉ dùng một file, không gộp'})
-        print('   - Không có --cu: chỉ dùng một file nguồn')
-    if args.da_xu_ly:
-        processed_keys = read_processed_keys(Path(args.da_xu_ly), log, args.da_xu_ly_sheet)
-        print(f'   ✓ {Path(args.da_xu_ly).name} [{args.da_xu_ly_sheet}]: {len(processed_keys)} khóa đã xử lý (hệ bản đồ địa chính)')
-    else:
+    try:
+        df_moi = read_raw_file(path_moi, log)
+        df_moi[COL_TDP] = tdp
+        print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
+        if args.cu:
+            path_cu = Path(args.cu)
+            df_cu = read_raw_file(path_cu, log)
+            df_cu[COL_TDP] = tdp
+            print(f'   ✓ {path_cu.name}: {len(df_cu)} dòng')
+        else:
+            path_cu = None
+            df_cu = df_moi.iloc[0:0].copy()
+            log['doc_file'].append({'file': None, 'canh_bao': 'Không truyền --cu: chỉ dùng một file, không gộp'})
+            print('   - Không có --cu: chỉ dùng một file nguồn')
+        if args.da_xu_ly:
+            processed_keys = read_processed_keys(Path(args.da_xu_ly), log, args.da_xu_ly_sheet)
+            print(f'   ✓ {Path(args.da_xu_ly).name} [{args.da_xu_ly_sheet}]: {len(processed_keys)} khóa đã xử lý (hệ bản đồ địa chính)')
+    except RuntimeError as e:                      # LibreOffice thiếu / không chuyển được / không trả lời
+        raise SystemExit(f'✗ {e}')
+    if not args.da_xu_ly:
         processed_keys = {}
         log['da_xu_ly'] = {'file': None, 'canh_bao': 'Không truyền --da-xu-ly: KHÔNG lọc thửa đã xử lý'}
         print('   ⚠ Không có --da-xu-ly: KHÔNG lọc thửa đã xử lý')
