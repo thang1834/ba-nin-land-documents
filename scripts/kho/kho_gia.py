@@ -1,8 +1,10 @@
 """
 Drive giả trong bộ nhớ cho test và chạy thử không mạng: DriveGia có cùng tên hàm với drive_rest.DriveRest. Mô phỏng những điều
 kế hoạch kho dựa vào: tên được trùng; createdTime tăng dần; version tăng mỗi lần đổi; người tạo là chủ sở hữu và chịu dung lượng;
-quyền thừa kế từ thư mục cha (chủ thư mục cha có quyền sửa file con); chỉ chủ được bỏ vào thùng rác; chuyển sở hữu hai bước giữa
-hai Gmail cá nhân (chủ đặt pendingOwner, người nhận tự nhận); Sheet chỉ xuất được, không tải thẳng; ID dựng sẵn trùng → 409.
+quyền thừa kế từ thư mục cha (chủ thư mục cha có quyền sửa file con); chỉ chủ được bỏ vào thùng rác, bỏ thư mục thì file con cùng
+chủ vào thùng rác theo còn file con của người khác bị tách ra (giả định, chưa kiểm trên Drive thật); chuyển sở hữu hai bước giữa
+hai Gmail cá nhân (chủ đặt pendingOwner, người nhận tự nhận); Sheet chỉ xuất được, không tải thẳng; ID dựng sẵn trùng → 409,
+Sheet mang ID dựng sẵn → 403 generatedIdNotSupported; người sửa di chuyển được file của người khác (đã kiểm F-13 trên Drive thật).
 Không mô phỏng: độ trễ chỉ mục tìm kiếm, giới hạn tốc độ, tải lên nối tiếp.
 
   mc = MayChuGia(kho_email='kho@gmail.com')       # một "Drive" dùng chung cho mọi người
@@ -68,8 +70,13 @@ class MayChuGia:
         self.files = {}
         self.han_muc = dict(han_muc or {})          # email → byte tối đa (không có = không giới hạn)
         self.gio = gio or datetime.now(timezone.utc)
-        self.editor_di_chuyen = True                # Drive thật chưa kiểm (spike F-13); False = chỉ chủ sở hữu di chuyển được
+        self.editor_di_chuyen = True                # Drive thật cho người sửa di chuyển (F-13, 26/10); False = chỉ chủ sở hữu
+        self.tre_chi_muc = False                    # True: file mới chưa hiện trong tìm kiếm (files_list) tới khi lap_chi_muc(),
+        self._chua_lap = set()                      # như Drive thật vài giây sau khi tạo; files_get vẫn thấy ngay
         self._dem = 0
+
+    def lap_chi_muc(self):
+        self._chua_lap.clear()
 
     def _so(self):
         self._dem += 1
@@ -89,6 +96,8 @@ class MayChuGia:
              'quyen': [{'id': f'q{self._so()}', 'type': 'user', 'emailAddress': chu, 'role': 'owner', 'pendingOwner': False}],
              'writersCanShare': True}
         self.files[id_] = f
+        if self.tre_chi_muc:
+            self._chua_lap.add(id_)
         return f
 
     def tao_goc(self, ten='GTDD'):
@@ -175,7 +184,8 @@ class DriveGia:
 
     def files_list(self, q, fields=None, order_by=None, page_size=None):
         menh_de = _phan_tich(q)
-        ds = [f for f in self.mc.files.values() if self._vai(f) is not None and all(h(self, f, m) for h, m in menh_de)]
+        ds = [f for f in self.mc.files.values() if f['id'] not in self.mc._chua_lap and self._vai(f) is not None
+              and all(h(self, f, m) for h, m in menh_de)]
         return [self._ra(f) for f in sorted(ds, key=lambda f: (f['createdTime'], f['id']))]
 
     def generate_ids(self, count=1):
@@ -189,6 +199,8 @@ class DriveGia:
         for c in cha:
             self._lay(c, 'writer')
         mime = metadata.get('mimeType') or mime_mac_dinh
+        if metadata.get('id') and mime == MIME_SHEET:          # như Drive thật (kiểm 26/10/2026)
+            raise KhoLoiHttp(403, 'generatedIdNotSupported', 'Generated IDs are not supported for this file type')
         if noi_dung is not None and mime not in (MIME_THU_MUC, MIME_SHEET):
             self._kiem_dung_luong(self.email, len(noi_dung))
         return self.mc._them(id_, metadata.get('name') or 'Untitled', mime, cha, self.email, noi_dung, metadata.get('properties'))
@@ -209,6 +221,7 @@ class DriveGia:
             if f['owner'] != self.email:
                 raise KhoKhongCoQuyen(f'Chỉ chủ sở hữu bỏ được "{f["name"]}" vào thùng rác (insufficientFilePermissions)')
             f['trashed'] = bool(metadata.pop('trashed'))
+            self._thung_rac_con(f)
         if metadata or add_parents or remove_parents:
             self._lay(file_id, 'writer')
         if add_parents or remove_parents:
@@ -232,6 +245,21 @@ class DriveGia:
             f['writersCanShare'] = bool(metadata['writersCanShare'])
         self._doi(f)
         return self._ra(f)
+
+    def _thung_rac_con(self, f):
+        """Bỏ/khôi phục thư mục: file con cùng chủ đi theo (ngầm); file con của người khác bị tách khỏi thư mục (mồ côi)."""
+        con = [x for x in self.mc.files.values() if f['id'] in x['parents']]
+        for x in con:
+            if x['owner'] != f['owner']:
+                if f['trashed']:
+                    x['parents'] = [p for p in x['parents'] if p != f['id']]
+                continue
+            if f['trashed'] and not x['trashed']:
+                x['trashed'], x['ngam'] = True, True
+                self._thung_rac_con(x)
+            elif not f['trashed'] and x.get('ngam'):
+                x['trashed'], x['ngam'] = False, False
+                self._thung_rac_con(x)
 
     def vao_thung_rac(self, file_id):
         return self.sua(file_id, {'trashed': True})

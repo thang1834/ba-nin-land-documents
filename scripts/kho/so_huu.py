@@ -66,6 +66,15 @@ def cho_chuyen(dr_kho, kho_email):
     return out
 
 
+def nhan_mot(dr_kho, kho_email, file_id):
+    """(Token kho) Nhận một file nếu chủ đã đề nghị. → True đã nhận, False chưa được đề nghị."""
+    q = _quyen_cua(dr_kho.quyen_liet_ke(file_id), kho_email)
+    if q is None or not q.get('pendingOwner'):
+        return False
+    dr_kho.quyen_sua(file_id, q['id'], {'role': 'owner'}, chuyen_so_huu=True)
+    return True
+
+
 def nhan_so_huu(dr_kho, kho_email):
     """(Token kho) Nhận mọi file đang được đề nghị; file chưa được đề nghị liệt kê trong chua_de_nghi."""
     kq = KetQuaChuyen()

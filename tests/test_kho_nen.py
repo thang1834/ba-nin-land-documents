@@ -137,6 +137,17 @@ def test_thieu_client_file(tmp_path):
         xac_thuc.dang_nhap_trinh_duyet(client_file=tmp_path / 'khong_co.json')
 
 
+def test_client_sai_loai_web_bi_chan(tmp_path):
+    """File tải từ client "Web application" (khóa 'web') không dùng được với đăng nhập 127.0.0.1 cổng ngẫu nhiên."""
+    web, desk, hong = tmp_path / 'web.json', tmp_path / 'desk.json', tmp_path / 'hong.json'
+    web.write_text(json.dumps({'web': {'client_id': 'x.apps.googleusercontent.com'}}), encoding='utf-8')
+    desk.write_text(json.dumps({'installed': {'client_id': 'x.apps.googleusercontent.com'}}), encoding='utf-8')
+    hong.write_text('không phải json', encoding='utf-8')
+    assert xac_thuc.kiem_client(desk) is None and 'không đọc được' in xac_thuc.kiem_client(hong)
+    with pytest.raises(KhoChuaDangNhap, match='Web application.*Desktop app'):
+        xac_thuc.dang_nhap_trinh_duyet(client_file=web)
+
+
 # ---------- gọi REST: thử lại, phân loại lỗi ----------
 
 def test_thu_lai_429_theo_retry_after_va_403_gioi_han_toc_do():
@@ -149,6 +160,7 @@ def test_thu_lai_429_theo_retry_after_va_403_gioi_han_toc_do():
 
 @pytest.mark.parametrize('resp, kieu', [(loi(403, 'storageQuotaExceeded'), KhoHetDungLuong),
                                         (loi(403, 'insufficientFilePermissions'), KhoKhongCoQuyen),
+                                        (loi(403, 'generatedIdNotSupported'), drive_rest.KhoLoiHttp),   # Sheet + ID dựng sẵn, không phải quyền
                                         (Resp(401, {'error': {}}), KhoChuaDangNhap)])
 def test_loi_khong_thu_lai(resp, kieu):
     dr, ngu = drive(lambda m, u, kw: resp)

@@ -51,9 +51,9 @@ def mo_kho(vai='nguoi', viec=None):
     from kho.drive_rest import DriveRest
     from kho.kho import Kho, NguoiLam
     from kho.loi import KhoLoi
-    goc = (os.environ.get(config.KHO_GOC_ID_ENV) or '').strip()
+    goc = config.kho_goc_id()
     if not goc:
-        raise KhoLoi(f'Chưa đặt {config.KHO_GOC_ID_ENV} (ID thư mục gốc GTDD trên Drive) trong .secrets/khoa_api.env')
+        raise KhoLoi('Chưa có ID thư mục gốc GTDD trên Drive (config.KHO_GOC_ID_MAC_DINH hoặc biến GTDD_KHO_GOC_ID)')
     dr = DriveRest(xac_thuc.phien_http(vai))
     email = dr.about(fields='user(emailAddress)')['user']['emailAddress']
-    return Kho(dr, goc, (os.environ.get(config.KHO_EMAIL_ENV) or '').strip(), NguoiLam(may=ten_may(), email=email, viec=viec))
+    return Kho(dr, goc, config.kho_email(), NguoiLam(may=ten_may(), email=email, viec=viec))

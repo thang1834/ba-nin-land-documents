@@ -44,6 +44,8 @@ KHOI_TAI_VE = 1024 * 1024
 THOI_GIAN_CHO = (10, 120)                # (kết nối, đọc) giây
 _LY_DO_THU_LAI = {'rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError'}
 _LY_DO_HET_CHO = {'storageQuotaExceeded', 'quotaExceeded'}
+_LY_DO_403_KHAC = {'generatedIdNotSupported', 'fileNotDownloadable', 'fileNotExportable', 'exportSizeLimitExceeded',
+                   'fileNotCopyable', 'cannotCopyFile'}      # 403 không phải do thiếu quyền → KhoLoiHttp giữ lý do
 try:   # token hết hiệu lực / mất mạng lúc làm mới token (google-auth); thiếu thư viện thì chỉ còn lỗi mạng của requests
     from google.auth.exceptions import RefreshError, TransportError
     _LOI_TOKEN, _LOI_MANG = (RefreshError,), (requests.ConnectionError, requests.Timeout, TransportError)
@@ -81,7 +83,7 @@ def _loi_tu_phan_hoi(resp):
         return KhoChuaDangNhap('Google từ chối token (401) — đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py')
     if resp.status_code == 403 and ly_do in _LY_DO_HET_CHO:
         return KhoHetDungLuong('Drive báo hết dung lượng của tài khoản tạo file (storageQuotaExceeded)')
-    if resp.status_code == 403:
+    if resp.status_code == 403 and ly_do not in _LY_DO_403_KHAC:
         return KhoKhongCoQuyen(f'Tài khoản đang đăng nhập không có quyền ({ly_do or "403"}) — nhờ quản trị chia sẻ thư mục địa bàn')
     return KhoLoiHttp(resp.status_code, ly_do, chi_tiet)
 

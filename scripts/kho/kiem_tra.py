@@ -28,11 +28,11 @@ def _mo_drive(vai='nguoi'):
 def kiem_quyen_goc(dr, goc_id):
     """(Tài khoản kho) → (ký hiệu, câu): thư mục gốc kho có tồn tại, sửa được không."""
     if not goc_id:
-        return WARN, f'Chưa đặt {config.KHO_GOC_ID_ENV} trong .secrets/khoa_api.env — chưa kiểm được thư mục gốc kho'
+        return WARN, 'Chưa có ID thư mục gốc kho (config.KHO_GOC_ID_MAC_DINH hoặc biến GTDD_KHO_GOC_ID)'
     try:
         f = dr.files_get(goc_id, fields='id,name,capabilities(canEdit)')
     except (KhoKhongCoQuyen, KhoLoiHttp):
-        return ERR, f'Không mở được thư mục gốc kho (sai {config.KHO_GOC_ID_ENV}, hoặc đang đăng nhập nhầm tài khoản)'
+        return ERR, f'Không mở được thư mục gốc kho {goc_id} (sai ID, hoặc đang đăng nhập nhầm tài khoản)'
     if (f.get('capabilities') or {}).get('canEdit'):
         return OK, f'Thư mục gốc kho "{f.get("name")}" sửa được'
     return WARN, f'Chỉ xem được thư mục gốc kho "{f.get("name")}"'
@@ -73,12 +73,13 @@ def _vung_tam(report):
 def kiem_kho(report, bat_buoc=False, dia_ban=None, bay_gio=None):
     """In các dòng ✓/⚠/✗ qua report(level, msg). bat_buoc=True (KHO_BACKEND=drive): chưa đăng nhập / lỗi kết nối là ✗ chặn."""
     nang = ERR if bat_buoc else WARN
-    kho_email = (os.environ.get(config.KHO_EMAIL_ENV) or '').strip()
-    goc = (os.environ.get(config.KHO_GOC_ID_ENV) or '').strip()
+    kho_email, goc = config.kho_email(), config.kho_goc_id()
     if not Path(config.KHO_CLIENT_FILE).is_file():
         report(nang, f'Thiếu {Path(config.KHO_CLIENT_FILE).name} trong .secrets/ — quản trị chép OAuth client "Desktop" vào máy này')
+    elif xac_thuc.kiem_client():
+        report(nang, xac_thuc.kiem_client())
     if not kho_email:
-        report(nang, f'Chưa đặt {config.KHO_EMAIL_ENV} (Gmail tài khoản kho) trong .secrets/khoa_api.env')
+        report(nang, 'Chưa có Gmail tài khoản kho (config.KHO_EMAIL_MAC_DINH hoặc biến GTDD_KHO_EMAIL)')
     if not xac_thuc.co_token('nguoi'):
         report(nang, 'Máy này chưa đăng nhập Gmail của bạn — chạy: python -X utf8 scripts/kho_dang_nhap.py')
         _vung_tam(report)
