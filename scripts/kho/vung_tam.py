@@ -1,0 +1,135 @@
+"""
+Vùng tạm của một lần chạy bước trên kho Drive: kéo đầu vào về đây, chạy script bước như với data/ cục bộ (GTDD_DATA_ROOT trỏ vào
+đây), đẩy kết quả lên, kiểm trên Drive, rồi xóa — máy không giữ dữ liệu cá nhân lâu dài (quyết định 26/10/2026).
+
+  <GTDD_KHO_TAM hoặc C:\\GTDD_TAM>\\<máy>\\<job>\\
+      data\\<tinh>\\<phuong>\\…      cây giống data/ (config.duong_dan(root=<job>))
+      _kho\\trang_thai.json         pha hiện tại + bản ghi kéo/đẩy (ghi đè nguyên tử)
+      _kho\\nhat_ky.jsonl           từng sự kiện, ghi nối và fsync (đọc lại khi máy treo giữa chừng)
+
+Đường dẫn chỉ gồm ký tự ASCII (MicroStation, Tesseract không mở được đường dẫn có dấu). Chỉ xóa vùng tạm khi pha là 'kiem_xong'
+(mọi file đẩy lên đã kiểm sha256 trên Drive) hoặc 'xong' — lỗi giữa chừng thì giữ lại để đẩy tiếp (con_sot()).
+"""
+
+import json
+import os
+import secrets
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+import config
+from kho import ten_may
+from kho.loi import KhoLoi
+
+PHA = ('moi', 'keo', 'keo_xong', 'chay', 'chay_xong', 'day', 'kiem', 'kiem_xong', 'xong', 'loi')
+PHA_DUOC_XOA = ('kiem_xong', 'xong')
+
+
+def goc_vung_tam():
+    """Thư mục chứa các vùng tạm của máy này."""
+    return Path(os.environ.get(config.KHO_TAM_ENV) or config.KHO_TAM_MAC_DINH) / _ascii(ten_may())
+
+
+def _ascii(s):
+    return ''.join(c if c.isascii() and (c.isalnum() or c in '-_') else '_' for c in str(s)) or 'may'
+
+
+def _kiem_ascii(p):
+    if not str(p).isascii():
+        raise KhoLoi(f'Vùng tạm {p} có ký tự có dấu — MicroStation/Tesseract không mở được; đặt {config.KHO_TAM_ENV} '
+                     'thành đường dẫn không dấu (ví dụ C:\\GTDD_TAM)')
+
+
+class VungTam:
+    def __init__(self, goc):
+        self.goc = Path(goc)
+        self.job = self.goc.name
+
+    @property
+    def data(self):
+        return self.goc / 'data'
+
+    @property
+    def _kho(self):
+        return self.goc / '_kho'
+
+    def cuc_bo(self, p):
+        """Đường dẫn trên máy của đường dẫn logic p (tương đối gốc kho, như dưới data/)."""
+        from kho.dinh_danh import chuan_duong_dan
+        f = (self.data / chuan_duong_dan(p)).resolve()
+        if self.data.resolve() not in f.parents:
+            raise KhoLoi(f'{p} ra ngoài vùng tạm')
+        return f
+
+    def logic(self, f):
+        """Đường dẫn logic của file f nằm trong vùng tạm."""
+        return Path(f).resolve().relative_to(self.data.resolve()).as_posix()
+
+    def trang_thai(self):
+        try:
+            return json.loads((self._kho / 'trang_thai.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def ghi_trang_thai(self, **thay):
+        """Gộp thay vào trang_thai.json (ghi file tạm rồi thay — không để lại nửa file khi máy treo)."""
+        d = self.trang_thai()
+        if 'pha' in thay and thay['pha'] not in PHA:
+            raise ValueError(f'Pha không hợp lệ: {thay["pha"]!r}')
+        d.update(thay)
+        d['cap_nhat'] = datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+        self._kho.mkdir(parents=True, exist_ok=True)
+        tam = self._kho / 'trang_thai.json.tmp'
+        tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tam, self._kho / 'trang_thai.json')
+        return d
+
+    def ghi_nhat_ky(self, hanh_dong, **chi_tiet):
+        self._kho.mkdir(parents=True, exist_ok=True)
+        dong = {'luc': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'hanh_dong': hanh_dong, **chi_tiet}
+        with open(self._kho / 'nhat_ky.jsonl', 'a', encoding='utf-8') as f:
+            f.write(json.dumps(dong, ensure_ascii=False) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+
+    def doc_nhat_ky(self):
+        try:
+            return [json.loads(x) for x in (self._kho / 'nhat_ky.jsonl').read_text(encoding='utf-8').splitlines() if x.strip()]
+        except OSError:
+            return []
+
+    def xoa(self):
+        """Xóa cả vùng tạm — chỉ khi mọi thứ đã lên Drive và kiểm xong."""
+        pha = self.trang_thai().get('pha')
+        if pha not in PHA_DUOC_XOA:
+            raise KhoLoi(f'Vùng tạm {self.goc} đang ở pha {pha!r} — chưa kiểm xong trên Drive nên không xóa')
+        goc_chung = goc_vung_tam().resolve()
+        if goc_chung not in self.goc.resolve().parents:
+            raise KhoLoi(f'{self.goc} không nằm trong {goc_chung} — không xóa')
+        shutil.rmtree(self.goc)
+
+
+def tao(buoc, ma_phien=None, han_che_quyen=True):
+    """Vùng tạm mới cho một lần chạy bước: <gốc>\\<máy>\\<yyyymmdd_hhmmss>_b<bước>_<4 hex>."""
+    goc = goc_vung_tam()
+    _kiem_ascii(goc)
+    job = f'{datetime.now():%Y%m%d_%H%M%S}_b{_ascii(buoc)}_{secrets.token_hex(2)}'
+    vt = VungTam(goc / job)
+    vt.data.mkdir(parents=True)
+    if han_che_quyen and os.name == 'nt':        # chỉ tài khoản Windows đang chạy đọc được (dữ liệu cá nhân)
+        subprocess.run(['icacls', str(vt.goc), '/inheritance:r', '/grant:r', f'{os.environ.get("USERNAME", "")}:(OI)(CI)F'],
+                       capture_output=True)
+    vt.ghi_trang_thai(pha='moi', job=job, buoc=str(buoc), ma_phien=ma_phien, may=ten_may())
+    vt.ghi_nhat_ky('tao', buoc=str(buoc), ma_phien=ma_phien)
+    return vt
+
+
+def con_sot():
+    """Vùng tạm của máy này chưa xong (máy treo, mất mạng, lỗi đẩy): mới nhất trước."""
+    goc = goc_vung_tam()
+    if not goc.is_dir():
+        return []
+    ds = [VungTam(p) for p in goc.iterdir() if (p / '_kho' / 'trang_thai.json').is_file()]
+    return sorted((v for v in ds if v.trang_thai().get('pha') != 'xong'), key=lambda v: v.job, reverse=True)

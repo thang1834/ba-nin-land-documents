@@ -55,6 +55,23 @@ def de_nghi_chuyen(dr, ids, kho_email):
     return kq
 
 
+def cua_toi_trong_kho(dr, fields='id,name,createdTime,properties'):
+    """File/thư mục app đã tạo (thuộc tính gk) mà người đang đăng nhập còn sở hữu. Tìm theo gk chứ không liệt kê cả Drive cá
+    nhân của họ (có thể hàng nghìn file riêng)."""
+    out = []
+    for kieu in ('thu_muc', 'nhi_phan', 'sheet'):
+        out += dr.files_list(f"'me' in owners and properties has {{ key='gk' and value='{kieu}' }} and trashed = false", fields=fields)
+    return out
+
+
+def de_nghi_cua_toi(kho):
+    """Người làm: đề nghị chuyển mọi thứ app đã tạo mà mình còn sở hữu — gom cả phần lần chạy trước bị ngắt trước khi kịp đề nghị.
+    Đã đề nghị rồi thì bỏ qua; người đăng nhập là tài khoản kho thì không cần."""
+    if not kho.kho_email or kho.ai.email.casefold() == kho.kho_email.casefold():
+        return KetQuaChuyen()
+    return de_nghi_chuyen(kho.dr, [f['id'] for f in cua_toi_trong_kho(kho.dr, fields='id')], kho.kho_email)
+
+
 def cho_chuyen(dr_kho, kho_email):
     """(Token kho) File chưa thuộc kho mà kho thấy: [{'id', 'name', 'chu', 'tao_luc', 'quyen_id' (None = chưa được đề nghị)}].
     Tài khoản kho chỉ dùng cho kho nên mọi thứ nó thấy mà không sở hữu đều nằm trong cây GTDD."""
