@@ -335,7 +335,10 @@ class Kho:
         if cu is not None and cu.kieu != kieu:
             raise KhoXungDot(f'{p} trên kho là {cu.kieu}, không ghi đè bằng {kieu}')
         sha = _sha256(nguon) if kieu == dd.NHI_PHAN else None
-        mime = dd.MIME_XLSX if kieu == dd.SHEET else None
+        mime = None
+        if kieu == dd.SHEET:                               # Drive chuyển cả .xls, .ods, .csv thành Sheet — báo đúng loại file gốc
+            mime = dd.MIME_NGUON_BANG.get(Path(str(nguon)).suffix.lower() if not isinstance(nguon, (bytes, bytearray)) else '',
+                                          dd.MIME_XLSX)
         tt = self._thuoc_tinh(p, kieu)
         if cu is not None:
             f = self.dr.tai_len(nguon, {'properties': tt}, file_id=cu.id, mime=mime, tien_do=tien_do)

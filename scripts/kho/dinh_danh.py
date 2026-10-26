@@ -19,6 +19,8 @@ THU_MUC, NHI_PHAN, SHEET = 'thu_muc', 'nhi_phan', 'sheet'
 MIME_THU_MUC = 'application/vnd.google-apps.folder'
 MIME_SHEET = 'application/vnd.google-apps.spreadsheet'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+MIME_NGUON_BANG = {'.xlsx': MIME_XLSX, '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12', '.xls': 'application/vnd.ms-excel',
+                   '.ods': 'application/vnd.oasis.opendocument.spreadsheet', '.csv': 'text/csv'}   # file gốc Drive chuyển được thành Sheet
 TOI_DA_THUOC_TINH = 124                       # byte UTF-8 cho khóa + giá trị của một property (giới hạn Drive)
 _KY_TU_CAM = re.compile(r'[<>:"|?*\x00-\x1f]')   # Windows không cho trong tên file (đường dẫn logic còn được tạo lại trên máy)
 

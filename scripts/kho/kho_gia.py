@@ -28,6 +28,10 @@ def _iso(t):
     return t.strftime('%Y-%m-%dT%H:%M:%S.') + f'{t.microsecond // 1000:03d}Z'
 
 
+def _tg(s):
+    return datetime.fromisoformat(s.replace('Z', '+00:00'))
+
+
 def _bo_thoat(s):
     return re.sub(r'\\(.)', r'\1', s)
 
@@ -42,6 +46,8 @@ _MENH_DE = [
      lambda dr, f, m: (f['owner'] == dr._email(_bo_thoat(m[2]))) != bool(m[1])),
     (re.compile(r'name\s*=\s*' + _GT), lambda dr, f, m: f['name'] == _bo_thoat(m[1])),
     (re.compile(r'mimeType\s*(=|!=)\s*' + _GT), lambda dr, f, m: (f['mimeType'] == _bo_thoat(m[2])) == (m[1] == '=')),
+    (re.compile(r'modifiedTime\s*(>|<)\s*' + _GT),
+     lambda dr, f, m: (_tg(f['modifiedTime']) > _tg(m[2])) if m[1] == '>' else (_tg(f['modifiedTime']) < _tg(m[2]))),
 ]
 
 

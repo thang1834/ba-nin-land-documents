@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from kho import dinh_danh as dd, dong_bo, ke_hoach, khoa, mo_kho, so_huu, vung_tam, yeu_cau  # noqa: E402
+from kho import VAI_ENV, VIEC_ENV, dinh_danh as dd, dong_bo, ke_hoach, khoa, mo_kho, so_huu, vung_tam, yeu_cau  # noqa: E402
 from kho.loi import KhoLoi  # noqa: E402
 from kho.su_kien import NhatKySuKien  # noqa: E402
 
@@ -63,7 +63,8 @@ def doi_duong_dan_kho(tham_so, dia_ban, vt):
 
 def chay_script(script, tham_so, vt, dia_ban):
     """Chạy script bước như trên máy, nhưng gốc data/ là vùng tạm. Đầu ra in thẳng ra màn hình (log giao diện bắt được)."""
-    env = {**os.environ, config.DATA_ROOT_ENV: str(vt.goc), 'GTDD_DIA_BAN': dia_ban, 'PYTHONIOENCODING': 'utf-8'}
+    env = {**os.environ, config.DATA_ROOT_ENV: str(vt.goc), 'GTDD_DIA_BAN': dia_ban, 'PYTHONIOENCODING': 'utf-8',
+           VIEC_ENV: vt.job, VAI_ENV: vt.trang_thai().get('vai') or 'nguoi'}      # script ghi bảng Sheets thẳng trên kho (kho.tren_kho)
     return subprocess.run([sys.executable, '-X', 'utf8', str(SCRIPTS / script), *tham_so], env=env, cwd=str(config.PROJECT_ROOT)).returncode
 
 
