@@ -1,0 +1,66 @@
+"""
+Chia sẻ thư mục kho cho Gmail từng người — chỉ máy quản trị, chạy bằng token kho (đăng nhập trước: kho_dang_nhap.py --kho).
+Chia theo thư mục địa bàn <tinh>/<phuong> (hoặc thư mục dùng chung như templates, chuan); không chia cả gốc, không có chia sẻ
+công khai. Người được chia sẻ thấy địa bàn đó trong app sau khi đăng nhập Gmail của mình.
+
+  python -X utf8 scripts/kho_chia_se.py --tao bac_ninh/viet_yen      # tạo thư mục địa bàn (hoặc _he_thong, templates, chuan)
+  python -X utf8 scripts/kho_chia_se.py --liet-ke bac_ninh/viet_yen
+  python -X utf8 scripts/kho_chia_se.py --cap bac_ninh/viet_yen ten@gmail.com              # quyền sửa (writer)
+  python -X utf8 scripts/kho_chia_se.py --cap bac_ninh/viet_yen ten@gmail.com --vai reader # chỉ xem
+  python -X utf8 scripts/kho_chia_se.py --thu bac_ninh/viet_yen ten@gmail.com              # bỏ quyền
+Thư mục địa bàn và thư mục dùng chung phải tạo bằng --tao (hoặc chạy --tao lên thư mục đã tạo tay trên web): lệnh gắn thuộc tính
+để người chỉ được chia sẻ thư mục đó vẫn tìm thấy nó (họ không thấy thư mục gốc). Mỗi người cần thêm quyền với _he_thong (khóa,
+nhật ký, số liệu dung lượng) và quyền xem templates, chuan.
+Trước khi bỏ quyền một người nghỉ: chạy kho_nhan_so_huu.py để file họ tạo đã về kho.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kho import chia_se, mo_kho  # noqa: E402
+from kho.loi import KhoLoi  # noqa: E402
+
+OK, ERR = '✓', '✗'
+TEN_VAI = {'owner': 'chủ sở hữu', 'writer': 'sửa', 'commenter': 'nhận xét', 'reader': 'xem'}
+
+
+def _in(ds):
+    for q in ds:
+        print(f'   {q["email"] or q["loai"]}: {TEN_VAI.get(q["vai"], q["vai"])}' + (' (chờ nhận sở hữu)' if q['cho_nhan'] else ''))
+
+
+def main(argv=None, kho=None):
+    p = argparse.ArgumentParser(description='Chia sẻ thư mục kho theo địa bàn (chỉ quản trị, token kho)')
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument('--tao', metavar='THU_MUC', help='tạo thư mục địa bàn <tinh>/<phuong> hoặc _he_thong / templates / chuan, gắn thuộc tính')
+    g.add_argument('--liet-ke', metavar='THU_MUC', help='ai đang có quyền với thư mục (ví dụ bac_ninh/viet_yen)')
+    g.add_argument('--cap', nargs=2, metavar=('THU_MUC', 'EMAIL'), help='cấp quyền cho Gmail')
+    g.add_argument('--thu', nargs=2, metavar=('THU_MUC', 'EMAIL'), help='bỏ quyền của Gmail')
+    p.add_argument('--vai', choices=chia_se.VAI_TRO, default='writer', help='với --cap: writer (sửa, mặc định), commenter, reader')
+    p.add_argument('--gui-thu', action='store_true', help='với --cap: Google gửi thư báo cho người được chia sẻ')
+    a = p.parse_args(argv)
+    try:
+        kho = kho or mo_kho('kho')
+        if a.tao:
+            t = kho.dam_bao_diem_vao(a.tao)
+            print(f'{OK} Thư mục {t.duong_dan} sẵn sàng để chia sẻ (ID {t.id})')
+        elif a.liet_ke:
+            print(f'{OK} Quyền với {a.liet_ke}:')
+            _in(chia_se.liet_ke_quyen(kho, a.liet_ke))
+        elif a.cap:
+            ds = chia_se.cap_quyen(kho, a.cap[0], a.cap[1], a.vai, gui_thu=a.gui_thu)
+            print(f'{OK} Đã cấp quyền {TEN_VAI[a.vai]} {a.cap[0]} cho {a.cap[1]}; hiện có:')
+            _in(ds)
+        else:
+            co = chia_se.thu_quyen(kho, a.thu[0], a.thu[1])
+            print(f'{OK} Đã bỏ quyền của {a.thu[1]} với {a.thu[0]}' if co else f'{OK} {a.thu[1]} vốn không có quyền riêng với {a.thu[0]}')
+        return 0
+    except (KhoLoi, ValueError) as e:
+        print(f'{ERR} {e}')
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
