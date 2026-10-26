@@ -107,8 +107,15 @@ def _ban_xung_dot(kho, p):
     return f'{dd.cha(p)}/{ten.stem}.xung_dot_{kho.ai.may}_{datetime.now():%Y%m%d_%H%M%S}{ten.suffix}'.lstrip('/')
 
 
-def day(kho, vt, pham_vi):
-    """Đẩy thay đổi trong phạm vi lên kho (quy tắc ba bên ở đầu file). → {đường dẫn: kết quả}; ghi vào trang_thai['da_day']."""
+def _khop(p, mau):
+    return any(fnmatch(p, m) for m in mau)
+
+
+def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None):
+    """Đẩy thay đổi trong phạm vi lên kho (quy tắc ba bên ở đầu file). → {đường dẫn: kết quả}; ghi vào trang_thai['da_day'].
+    sheet: mẫu đường dẫn đẩy thành Google Sheet (bảng loại B) — file nhị phân cùng đường dẫn đẩy trước khi có quy tắc này được dời
+    vào <thư mục>/_xlsx_cu/ rồi tạo Sheet mới. xem: mẫu đẩy như file nhị phân VÀ thêm Google Sheet <tên>_xem để xem (báo cáo nộp).
+    chuan_hoa(file_id): chạy sau mỗi lần đẩy thành Sheet (kho/chuyen_doi.chuan_hoa); lỗi chỉ ghi cảnh báo, không dừng đẩy."""
     vt.ghi_trang_thai(pha='day')
     st = vt.trang_thai()
     goc, da_day = st.get('goc') or {}, dict(st.get('da_day') or {})
@@ -129,15 +136,21 @@ def day(kho, vt, pham_vi):
             else:
                 kq['hanh_dong'] = 'giu_vi_kho_da_doi'
         else:
-            kieu = b['kieu'] if b and b['kieu'] == dd.SHEET else dd.NHI_PHAN
+            kieu = dd.SHEET if (b and b['kieu'] == dd.SHEET) or _khop(p, sheet) else dd.NHI_PHAN
             sha = sha256_tep(f)
             dich, neu = p, None
+            if r is not None and kieu == dd.SHEET and r.kieu == dd.NHI_PHAN and (b is None or r.phien_ban == b['phien_ban']):
+                cu = f'{dd.cha(p)}/_xlsx_cu/{Path(dd.ten(p)).stem}_{datetime.now():%Y%m%d_%H%M%S}.xlsx'
+                kho.di_chuyen(p, cu, neu_phien_ban=r.phien_ban)     # bảng đẩy dạng xlsx trước khi có quy tắc: giữ lại, tạo Sheet mới
+                kq['xlsx_cu'], r, b = cu, None, None
             if r is None:
                 kq['hanh_dong'] = 'tao' if b is None else 'tao_lai'
                 neu = 'moi'
             elif b is None:
                 if r.kieu == dd.NHI_PHAN and r.sha256 == sha:
                     kq['hanh_dong'] = 'trung_noi_dung'
+                elif r.kieu == kieu == dd.SHEET and (r.thuoc_tinh or {}).get('gj') == vt.job:
+                    kq['hanh_dong'], neu = 'cap_nhat', r.phien_ban    # Sheet chính job này vừa tạo (bị ngắt trước khi ghi kết quả)
                 else:
                     kq['hanh_dong'], dich, kieu, neu = 'xung_dot', _ban_xung_dot(kho, p), dd.NHI_PHAN, 'moi'
             elif r.phien_ban == b['phien_ban']:
@@ -146,6 +159,12 @@ def day(kho, vt, pham_vi):
                 kq['hanh_dong'], dich, kieu, neu = 'xung_dot', _ban_xung_dot(kho, p), dd.NHI_PHAN, 'moi'
             t = r if kq['hanh_dong'] == 'trung_noi_dung' else kho.tai_len(f, dich, kieu=kieu, neu_phien_ban=neu)
             kq.update(dich=dich, id=t.id, kieu=t.kieu, sha256=sha if t.kieu == dd.NHI_PHAN else None)
+            if t.kieu == dd.SHEET and dich == p:
+                _chuan_hoa(chuan_hoa, t.id, kq)
+            if _khop(p, xem) and kq['hanh_dong'] != 'xung_dot':
+                tx = kho.tai_len(f, f'{dd.cha(p)}/{Path(dd.ten(p)).stem}_xem.xlsx', kieu=dd.SHEET)
+                kq['xem'] = {'dich': tx.duong_dan, 'id': tx.id}
+                _chuan_hoa(chuan_hoa, tx.id, kq)
         kq['xong'] = True
         da_day[p] = kq
         vt.ghi_nhat_ky('day', p=p, ket_qua={k: v for k, v in kq.items() if k != 'xong'})
@@ -153,22 +172,32 @@ def day(kho, vt, pham_vi):
     return da_day
 
 
+def _chuan_hoa(ham, file_id, kq):
+    if ham is None:
+        return
+    try:
+        kq['chuan_hoa'] = ham(file_id)
+    except KhoLoi as e:
+        kq['canh_bao'] = f'chưa chuẩn hóa được Google Sheet {file_id}: {e}'
+
+
 def kiem(kho, vt):
     """Mọi file đã đẩy còn trên kho, file nhị phân khớp sha256 với bản trên máy → pha 'kiem_xong'. Sai → pha 'loi', KhoLoi."""
     vt.ghi_trang_thai(pha='kiem')
     loi = []
     for p, kq in (vt.trang_thai().get('da_day') or {}).items():
-        if not kq.get('id'):
-            continue
-        try:
-            f = kho.dr.files_get(kq['id'])
-        except KhoLoi as e:
-            loi.append(f'{p}: {e}')
-            continue
-        if f.get('trashed'):
-            loi.append(f'{p}: đã vào thùng rác trên kho')
-        elif kq.get('sha256') and (f.get('sha256Checksum') or '').lower() != kq['sha256']:
-            loi.append(f'{p}: sha256 trên kho lệch bản trên máy')
+        for fid, sha in ((kq.get('id'), kq.get('sha256')), ((kq.get('xem') or {}).get('id'), None)):
+            if not fid:
+                continue
+            try:
+                f = kho.dr.files_get(fid)
+            except KhoLoi as e:
+                loi.append(f'{p}: {e}')
+                continue
+            if f.get('trashed'):
+                loi.append(f'{p}: đã vào thùng rác trên kho')
+            elif sha and (f.get('sha256Checksum') or '').lower() != sha:
+                loi.append(f'{p}: sha256 trên kho lệch bản trên máy')
     if loi:
         vt.ghi_trang_thai(pha='loi', loi_kiem=loi)
         raise KhoLoi('Kiểm trên kho không khớp — giữ vùng tạm để đẩy lại: ' + '; '.join(loi[:5]))
@@ -185,6 +214,7 @@ def de_nghi_so_huu(kho, vt):
     ids = {f['id'] for f in kho.dr.files_list(q)                    # trừ file khóa, file yêu cầu (chủ file là bằng chứng người gửi)
            if (f.get('properties') or {}).get('gk') in (dd.THU_MUC, dd.NHI_PHAN, dd.SHEET)}
     ids |= {kq['id'] for kq in (vt.trang_thai().get('da_day') or {}).values() if kq.get('id')}
+    ids |= {kq['xem']['id'] for kq in (vt.trang_thai().get('da_day') or {}).values() if kq.get('xem')}
     kq = so_huu.de_nghi_chuyen(kho.dr, sorted(ids), kho.kho_email)
     vt.ghi_nhat_ky('de_nghi_so_huu', so=len(kq.xong), bo_qua=len(kq.bo_qua), loi=len(kq.loi))
     return kq

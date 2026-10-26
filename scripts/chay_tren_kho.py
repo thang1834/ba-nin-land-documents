@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from kho import VAI_ENV, VIEC_ENV, dinh_danh as dd, dong_bo, ke_hoach, khoa, mo_kho, so_huu, vung_tam, yeu_cau  # noqa: E402
+from kho import VAI_ENV, VIEC_ENV, chuyen_doi, dinh_danh as dd, dong_bo, ke_hoach, khoa, mo_kho, so_huu, vung_tam, yeu_cau  # noqa: E402
 from kho.loi import KhoLoi  # noqa: E402
 from kho.su_kien import NhatKySuKien  # noqa: E402
 
@@ -77,19 +77,29 @@ def _dem(da_day):
     return dem
 
 
-def _day_va_kiem(kho, vt, kh, giu, nk):
-    """Đẩy kết quả (đang giữ khóa), gửi yêu cầu bỏ đầu ra cũ của người khác, kiểm trên kho."""
+def _day_va_kiem(kho, vt, kh, giu, nk, sr=None):
+    """Đẩy kết quả (đang giữ khóa), gửi yêu cầu bỏ đầu ra cũ của người khác, kiểm trên kho. sr: kết nối Sheets để chuẩn hóa bảng
+    loại B vừa đẩy thành Google Sheet (None: không chuẩn hóa)."""
     mat = [g.ten for g in giu if g.mat or not khoa.con_giu(kho, g.khoa)]
     if mat:
         raise KhoLoi(f'Mất khóa {", ".join(mat)} trong lúc chạy (máy ngủ / mất mạng quá {khoa.TTL // 60} phút) — KHÔNG đẩy để '
                      'khỏi đè việc của máy khác')
-    da_day = dong_bo.day(kho, vt, list(kh.day))
+    da_day = dong_bo.day(kho, vt, list(kh.day), sheet=kh.day_sheet, xem=kh.day_xem,
+                         chuan_hoa=(lambda fid: chuyen_doi.chuan_hoa(sr, fid)) if sr is not None else None)
     dem = _dem(da_day)
     print(f'[kho] {OK if "xung_dot" not in dem else WARN} Đẩy lên: '
           + (', '.join(f'{n} {TEN_HANH_DONG.get(k, k)}' for k, n in dem.items()) or 'không có thay đổi'), flush=True)
     for p, kq in da_day.items():
         if kq.get('hanh_dong') == 'xung_dot':
             print(f'[kho]    {WARN} {p}: {TEN_HANH_DONG["xung_dot"]} → {kq["dich"]}')
+        if kq.get('kieu') == dd.SHEET and kq.get('dich') == p:
+            print(f'[kho]    {OK} {dd.ten(p)} → Google Sheet' + (' (đã chuẩn hóa)' if kq.get('chuan_hoa') else ''))
+        if kq.get('xlsx_cu'):
+            print(f'[kho]    {WARN} {p}: bản xlsx đẩy trước đây dời vào {kq["xlsx_cu"]}')
+        if kq.get('xem'):
+            print(f'[kho]    {OK} Bản xem Google Sheet: {kq["xem"]["dich"]}')
+        if kq.get('canh_bao'):
+            print(f'[kho]    {WARN} {p}: {kq["canh_bao"]}')
     can_bo = [{'id': vt.trang_thai()['goc'][p]['id'], 'duong_dan': p} for p, kq in da_day.items()
               if kq.get('hanh_dong') == 'can_kho_bo' and not kq.get('da_gui_yeu_cau')]
     if can_bo:
@@ -141,16 +151,21 @@ def _xu_ly_loi(vt, e):
     return 1
 
 
-def _mo(kho, vai):
-    kho = kho or mo_kho(vai)
+def _mo(kho, vai, sr=None):
+    """→ (kho, sr). Bộ chạy tự mở kho (không ai đưa vào) thì mở luôn kết nối Sheets cùng phiên để chuẩn hóa bảng loại B."""
+    if kho is None:
+        kho = mo_kho(vai)
+        if sr is None:
+            from kho.sheets_rest import SheetsRest
+            sr = SheetsRest(kho.dr.phien)
     try:
         khoa.don_khoa_cua_minh(kho)                   # khóa hết hạn của chính máy này (lần trước bị Dừng / máy treo)
     except KhoLoi:
         pass
-    return kho
+    return kho, sr
 
 
-def chay_buoc(a, script, tham_so, kho=None, chay=chay_script):
+def chay_buoc(a, script, tham_so, kho=None, chay=chay_script, sr=None):
     dia_ban = a.dia_ban or os.environ.get('GTDD_DIA_BAN') or config.chon_dia_ban()
     if not dia_ban:
         print(f'{ERR} Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong>')
@@ -158,7 +173,7 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script):
     print(f'[kho] Chạy {script} trên kho Drive — địa bàn {dia_ban}, phiên {a.dot or "-"}', flush=True)
     vt = None
     try:
-        kho = _mo(kho, a.vai)
+        kho, sr = _mo(kho, a.vai, sr)
         kh = ke_hoach.lap(a.buoc, dia_ban, a.dot, tham_so)
         vt = vung_tam.tao(a.buoc, a.dot)
         vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script, tham_so=list(tham_so))
@@ -183,13 +198,13 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script):
             ma = chay(script, tham_so, vt, dia_ban)
             vt.ghi_trang_thai(pha='chay_xong', ma_thoat=ma)
             print(f'[kho] Script xong, mã thoát {ma}{"" if ma == 0 else " — vẫn đẩy phần đã ghi"}', flush=True)
-            _day_va_kiem(kho, vt, kh, giu, nk)
+            _day_va_kiem(kho, vt, kh, giu, nk, sr)
         return _ket_thuc(kho, vt, nk, ma, a.giu_vung_tam)
     except KhoLoi as e:
         return _xu_ly_loi(vt, e)
 
 
-def tiep_tuc(vt, kho=None, giu_vung_tam=False):
+def tiep_tuc(vt, kho=None, giu_vung_tam=False, sr=None):
     """Đẩy tiếp một vùng tạm dở dang theo trạng thái đã ghi: chưa chạy gì → xóa; đã chạy (kể cả bị ngắt giữa chừng) → giữ lại
     khóa, đẩy, kiểm, đề nghị chuyển sở hữu, xóa."""
     st = vt.trang_thai()
@@ -202,7 +217,7 @@ def tiep_tuc(vt, kho=None, giu_vung_tam=False):
             vt.xoa()
             print(f'[kho] {OK} Chưa chạy gì — đã xóa vùng tạm', flush=True)
             return 0
-        kho = _mo(kho, st.get('vai') or 'nguoi')
+        kho, sr = _mo(kho, st.get('vai') or 'nguoi', sr)
         kho.ai = dataclasses.replace(kho.ai, viec=vt.job)
         nk = NhatKySuKien(kho, vt.job)
         nk.ghi('tiep_tuc', pha=pha)
@@ -211,13 +226,13 @@ def tiep_tuc(vt, kho=None, giu_vung_tam=False):
             kh = ke_hoach.lap(st['buoc'], st['dia_ban'], st.get('ma_phien'), st.get('tham_so') or ())
             with ExitStack() as s:
                 giu = [s.enter_context(khoa.GiuKhoa(kho, ten)) for ten in kh.khoa]
-                _day_va_kiem(kho, vt, kh, giu, nk)
+                _day_va_kiem(kho, vt, kh, giu, nk, sr)
         return _ket_thuc(kho, vt, nk, ma, giu_vung_tam)
     except KhoLoi as e:
         return _xu_ly_loi(vt, e)
 
 
-def main(argv=None, kho=None, chay=chay_script):
+def main(argv=None, kho=None, chay=chay_script, sr=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if '--' not in argv:
         p = argparse.ArgumentParser(description='Vùng tạm dở dang của bộ chạy kho')
@@ -243,7 +258,7 @@ def main(argv=None, kho=None, chay=chay_script):
         if not chon:
             print(f'{OK} Không có vùng tạm dở dang' + ('' if a.tiep_tuc == '*' else f' tên {a.tiep_tuc}'))
             return 0 if a.tiep_tuc == '*' else 1
-        return max(tiep_tuc(v, kho, a.giu_vung_tam) for v in chon)
+        return max(tiep_tuc(v, kho, a.giu_vung_tam, sr) for v in chon)
     i = argv.index('--')
     p = argparse.ArgumentParser(description='Chạy một bước trên kho Drive (kéo → chạy → đẩy → kiểm → dọn)')
     p.add_argument('--buoc', type=int, required=True, choices=ke_hoach.HO_TRO, help='số bước (0–5)')
@@ -257,7 +272,7 @@ def main(argv=None, kho=None, chay=chay_script):
         print(f'{ERR} Sau "--" phải là script của Bước {a.buoc}: '
               f'{next((s for s, b in SCRIPT_BUOC.items() if b == a.buoc), "?")}, nhận {lenh[:1]}')
         return 2
-    return chay_buoc(a, lenh[0], lenh[1:], kho, chay)
+    return chay_buoc(a, lenh[0], lenh[1:], kho, chay, sr)
 
 
 if __name__ == '__main__':
