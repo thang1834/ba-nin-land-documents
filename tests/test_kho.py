@@ -432,6 +432,7 @@ def test_them_nguoi_tron_goi(mc, capsys):
     assert kho_chia_se.main(['--them-nguoi', BINH, DB], kho=kho) == 0
     out = capsys.readouterr().out
     assert f'{BINH}: sửa {DB}' in out and f'{BINH}: sửa _he_thong' in out and f'{BINH}: xem templates' in out
+    assert f'thêm {BINH} vào Test users' in out
     binh = kho_cua(mc, BINH)
     assert binh.liet_ke_dia_ban()[0].sua_duoc and binh.thong_tin('chuan') is not None
     assert {'email': BINH, 'vai': 'reader', 'loai': 'user', 'cho_nhan': False} in chia_se.liet_ke_quyen(kho, 'templates')

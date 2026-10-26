@@ -26,7 +26,7 @@ from kho import chia_se, mo_kho  # noqa: E402
 from kho.kho import tach_ten_hien_thi  # noqa: E402
 from kho.loi import KhoLoi  # noqa: E402
 
-OK, ERR = '✓', '✗'
+OK, WARN, ERR = '✓', '⚠', '✗'
 TEN_VAI = {'owner': 'chủ sở hữu', 'writer': 'sửa', 'commenter': 'nhận xét', 'reader': 'xem'}
 
 
@@ -65,6 +65,8 @@ def main(argv=None, kho=None):
             email = a.them_nguoi[0]
             for p, vai in chia_se.them_nguoi(kho, email, [_logic(x) for x in a.them_nguoi[1:]]):
                 print(f'{OK} {email}: {TEN_VAI[vai]} {p}')
+            print(f'{WARN} App Google đang ở chế độ Testing: thêm {email} vào Test users (Google Auth Platform → Audience) trước khi '
+                  'người đó đăng nhập; token hết hạn sau 7 ngày thì đăng nhập lại')
         elif a.liet_ke:
             print(f'{OK} Quyền với {_logic(a.liet_ke)}:')
             _in(chia_se.liet_ke_quyen(kho, _logic(a.liet_ke)))
