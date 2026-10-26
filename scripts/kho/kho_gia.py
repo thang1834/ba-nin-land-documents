@@ -5,6 +5,7 @@ quyền thừa kế từ thư mục cha (chủ thư mục cha có quyền sửa 
 chủ vào thùng rác theo còn file con của người khác bị tách ra (giả định, chưa kiểm trên Drive thật); chuyển sở hữu hai bước giữa
 hai Gmail cá nhân (chủ đặt pendingOwner, người nhận tự nhận); Sheet chỉ xuất được, không tải thẳng; ID dựng sẵn trùng → 409,
 Sheet mang ID dựng sẵn → 403 generatedIdNotSupported; người sửa di chuyển được file của người khác (đã kiểm F-13 trên Drive thật).
+Mỗi lời gọi DriveGia nguyên tử (khóa chung của MayChuGia) như trên máy chủ thật — test nhiều luồng / nhiều "máy" cùng lúc.
 Không mô phỏng: độ trễ chỉ mục tìm kiếm, giới hạn tốc độ, tải lên nối tiếp.
 
   mc = MayChuGia(kho_email='kho@gmail.com')       # một "Drive" dùng chung cho mọi người
@@ -13,8 +14,11 @@ Không mô phỏng: độ trễ chỉ mục tìm kiếm, giới hạn tốc đ�
   dr = mc.ket_noi('nguoi@gmail.com')              # thay cho DriveRest(xac_thuc.phien_http())
 """
 
+import functools
 import hashlib
+import inspect
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -80,6 +84,9 @@ class MayChuGia:
         self.tre_chi_muc = False                    # True: file mới chưa hiện trong tìm kiếm (files_list) tới khi lap_chi_muc(),
         self._chua_lap = set()                      # như Drive thật vài giây sau khi tạo; files_get vẫn thấy ngay
         self._dem = 0
+        self.khoa = threading.RLock()               # mỗi lời gọi API một lượt (_nguyen_tu)
+        self.tang_phien_ban_sau_tao = True          # Drive thật tự tăng version vài giây sau khi tạo file, không đổi modifiedTime
+                                                    # (kiểm 26/10/2026): giả tăng một lần ở lần đọc đầu tiên sau khi tạo
 
     def lap_chi_muc(self):
         self._chua_lap.clear()
@@ -93,13 +100,15 @@ class MayChuGia:
         return _iso(self.gio)
 
     def tien_gio(self, giay):
-        self.gio += timedelta(seconds=giay)
+        with self.khoa:
+            self.gio += timedelta(seconds=giay)
 
     def _them(self, id_, ten, mime, cha, chu, noi_dung=None, properties=None):
         luc = self._gio()
         f = {'id': id_, 'name': ten, 'mimeType': mime, 'parents': list(cha), 'owner': chu, 'nguoi_sua': chu,
              'properties': dict(properties or {}),
-             'trashed': False, 'version': 1, 'createdTime': luc, 'modifiedTime': luc, 'noi_dung': noi_dung,
+             'trashed': False, 'version': 1, 'cho_tang': self.tang_phien_ban_sau_tao, 'createdTime': luc, 'modifiedTime': luc,
+             'noi_dung': noi_dung,
              'quyen': [{'id': f'q{self._so()}', 'type': 'user', 'emailAddress': chu, 'role': 'owner', 'pendingOwner': False}],
              'writersCanShare': True}
         self.files[id_] = f
@@ -188,14 +197,20 @@ class DriveGia:
     def gio_may_chu(self):
         return self.mc.gio
 
+    @staticmethod
+    def _doc_lai(f):
+        if f.pop('cho_tang', False):                  # MayChuGia.tang_phien_ban_sau_tao
+            f['version'] += 1
+        return f
+
     def files_get(self, file_id, fields=None):
-        return self._ra(self._lay(file_id))
+        return self._ra(self._doc_lai(self._lay(file_id)))
 
     def files_list(self, q, fields=None, order_by=None, page_size=None):
         menh_de = _phan_tich(q)
         ds = [f for f in self.mc.files.values() if f['id'] not in self.mc._chua_lap and self._vai(f) is not None
               and all(h(self, f, m) for h, m in menh_de)]
-        return [self._ra(f) for f in sorted(ds, key=lambda f: (f['createdTime'], f['id']))]
+        return [self._ra(self._doc_lai(f)) for f in sorted(ds, key=lambda f: (f['createdTime'], f['id']))]
 
     def generate_ids(self, count=1):
         return [f'gen{self.mc._so():05d}' for _ in range(count)]
@@ -373,3 +388,16 @@ class DriveGia:
         if q['role'] == 'owner':
             raise KhoLoiHttp(403, 'cannotRemoveOwner', 'The owner of a file cannot be removed')
         f['quyen'].remove(q)
+
+
+def _nguyen_tu(ham):
+    @functools.wraps(ham)
+    def boc(self, *a, **kw):
+        with self.mc.khoa:
+            return ham(self, *a, **kw)
+    return boc
+
+
+for _ten, _ham in list(vars(DriveGia).items()):               # mỗi lời gọi API một lượt, như máy chủ thật nhận từng yêu cầu
+    if not _ten.startswith('_') and inspect.isfunction(_ham):
+        setattr(DriveGia, _ten, _nguyen_tu(_ham))

@@ -16,8 +16,10 @@ nào lên. Đường dẫn logic tính từ gốc kho (như dưới data/). File
 
 Sổ theo dõi và bảng rà soát là Google Sheet: script ghi / đọc thẳng trên kho qua lớp bảng (kho/bang.py) — không kéo, không đẩy.
 
-Bước 4–5 ở đây chạy trên MỘT máy cho một phiên (giữ khóa phiên OCR); chia hồ sơ cho nhiều máy cùng phiên là giai đoạn 4. Bước 4
---ghi-de (dời kết quả cũ vào _cu_<giờ>/ trên Drive) cũng để giai đoạn 4.
+Bước 4 theo --che-do của script: tat-ca (một máy một phiên) và tiep-nhan giữ khóa phiên OCR, đẩy cả dot/<mã>; ocr / --tham-gia
+(nhiều máy cùng phiên) không khóa, không kéo, không đẩy — script tự giữ khóa từng hồ sơ, kéo PDF và đẩy kết quả của hồ sơ
+(kho/dieu_phoi); tong-hop chỉ giữ khóa phiên OCR, đọc / ghi thẳng trên kho. JSON hồ sơ kéo theo mẫu '[!_]*.json': bỏ _xong.json,
+_tk.json của phiên nhiều máy. Bước 4 --ghi-de (dời kết quả cũ vào _cu_<giờ>/ trên Drive) chưa có.
 """
 
 from dataclasses import dataclass, field
@@ -25,6 +27,7 @@ from dataclasses import dataclass, field
 from kho.loi import KhoLoi
 
 HO_TRO = (0, 1, 2, 3, 4, 5)
+MAU_JSON_HO_SO = '[!_]*.json'       # <Mã>.json, không lấy _xong.json / _tk.json (kho/dieu_phoi)
 
 
 @dataclass(frozen=True)
@@ -40,8 +43,19 @@ class KeHoach:
     day_xem: tuple = ()
 
 
+def _gia_tri(tham_so, ten):
+    """Giá trị của tham số ten trong tham_so ('--che-do ocr' hoặc '--che-do=ocr'), không có → None."""
+    tham_so = list(tham_so)
+    for i, a in enumerate(tham_so):
+        if a == ten and i + 1 < len(tham_so):
+            return tham_so[i + 1]
+        if a.startswith(ten + '='):
+            return a.split('=', 1)[1]
+    return None
+
+
 def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
-    """tham_so: đối số của script bước (Bước 4 chọn kế hoạch theo chế độ: OCR mới / --phan-tich-lai / --chi-tao-ra-soat)."""
+    """tham_so: đối số của script bước (Bước 4 chọn kế hoạch theo chế độ: OCR mới / --phan-tich-lai / --chi-tao-ra-soat / --che-do)."""
     buoc = int(buoc)
     db = dia_ban
 
@@ -63,15 +77,20 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
     if buoc == 4:
         d, khoa = can_phien(), (f'{db}:phien_{ma_phien}_ocr',)
         if '--ghi-de' in tham_so:
-            raise KhoLoi('Bước 4 --ghi-de trên kho chưa có (dời kết quả cũ trên Drive — giai đoạn 4): dùng mã phiên mới')
+            raise KhoLoi('Bước 4 --ghi-de trên kho chưa có (dời kết quả cũ trên Drive): dùng mã phiên mới')
+        che_do = 'ocr' if '--tham-gia' in tham_so else _gia_tri(tham_so, '--che-do') or 'tat-ca'
+        if che_do == 'ocr':                                   # mỗi hồ sơ một khóa, script tự kéo / đẩy từng hồ sơ (kho/dieu_phoi)
+            return KeHoach(4)
+        if che_do == 'tong-hop':                              # đọc / ghi thẳng trên kho
+            return KeHoach(4, khoa=khoa)
         if '--phan-tich-lai' in tham_so or '--chi-tao-ra-soat' in tham_so:   # từ JSON đã có: ghi lại JSON, tong_ket, bảng mới
             return KeHoach(4, khoa=khoa, keo=(f'{d}/manifest.json',), keo_neu_co=(f'{d}/tong_ket.json',),
-                           keo_mau=((f'{d}/ho_so', '*.json'),), day=(f'{d}/ho_so', f'{d}/tong_ket.json', f'{d}/log'))
-        # OCR mới: manifest đã có trên kho thì kéo về để script tự từ chối ("Đã có kết quả OCR cho phiên…")
+                           keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),), day=(f'{d}/ho_so', f'{d}/tong_ket.json', f'{d}/log'))
+        # OCR mới / tiếp nhận: manifest đã có trên kho thì kéo về để script tự từ chối ("Đã có kết quả OCR cho phiên…")
         return KeHoach(4, khoa=khoa, keo_neu_co=(f'{d}/manifest.json',), day=(d,))
     if buoc == 5:
         d = can_phien()
         return KeHoach(5, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=(f'{d}/manifest.json', f'{d}/tong_ket.json'),
-                       keo_mau=((f'{d}/ho_so', '*.json'),), day=(f'{d}/bao_cao', f'{d}/log'),
+                       keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),), day=(f'{d}/bao_cao', f'{d}/log'),
                        day_xem=('*/bao_cao/BaoCao_ThuThap_OCR_*.xlsx',))
     raise KhoLoi(f'Bước {buoc} không chạy được trên kho Drive')

@@ -8,8 +8,11 @@ trỏ vào vùng tạm → đẩy kết quả lên → kiểm sha256 trên kho �
   python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>)
 
 Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx, kho:dau_vao/ho_so_quet/<bộ>) được kéo về và thay bằng
-đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5; Bước 4–5 một máy
-một phiên — chia hồ sơ cho nhiều máy là giai đoạn 4).
+đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5). Nhiều máy cùng
+một phiên OCR: Bước 4 --che-do tiep-nhan (một máy) → --tham-gia (mọi máy, script tự kéo / đẩy từng hồ sơ — kho/dieu_phoi) →
+--che-do tong-hop (hoặc máy --tham-gia xong cuối tự làm).
+
+  python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot phien01 -- 4_ocr_processor.py --dot phien01 --tham-gia --engine llm
 
   --dia-ban TINH/PHUONG   mặc định biến GTDD_DIA_BAN (giao diện đặt) rồi data/cau_hinh.json
   --vai kho               chạy bằng token tài khoản kho (máy quản trị) thay cho Gmail người làm

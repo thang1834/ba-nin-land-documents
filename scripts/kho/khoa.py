@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from kho import dinh_danh as dd
-from kho.loi import KhoLoi
+from kho.loi import KhoDangGiu, KhoLoi
 
 THU_MUC_KHOA = '_he_thong/khoa'
 TTL = 600                   # giây một lần thuê
@@ -143,7 +143,7 @@ def giai_phong_cua_may(kho, ten=None):
 
 
 class GiuKhoa:
-    """Giữ khóa trong khối with: giành khi vào (KhoLoi nếu máy khác đang giữ), gia hạn mỗi NHIP_TIM giây ở luồng nền, trả khi ra.
+    """Giữ khóa trong khối with: giành khi vào (KhoDangGiu nếu máy khác đang giữ), gia hạn mỗi NHIP_TIM giây ở luồng nền, trả khi ra.
     self.mat = True nếu một lần gia hạn thất bại — việc đang chạy phải kiểm con_giu() trước khi ghi tiếp."""
 
     def __init__(self, kho, ten, ttl_s=TTL, nhip=NHIP_TIM, cho=CHO_CHI_MUC, ngu=time.sleep):
@@ -156,7 +156,7 @@ class GiuKhoa:
         self.khoa = gianh_khoa(self.kho, self.ten, self.ttl_s, self.cho, self.ngu)
         if self.khoa is None:
             ai = ', '.join(f'{k.email} ({k.may}, hết hạn {k.het_han})' for k in xem_khoa(self.kho, self.ten)) or 'máy khác'
-            raise KhoLoi(f'Đang có người giữ "{self.ten}": {ai} — chờ họ xong hoặc khóa hết hạn rồi chạy lại')
+            raise KhoDangGiu(f'Đang có người giữ "{self.ten}": {ai} — chờ họ xong hoặc khóa hết hạn rồi chạy lại')
         if self.nhip:
             self._luong = threading.Thread(target=self._nhip_tim, daemon=True)
             self._luong.start()

@@ -392,11 +392,12 @@ def thu_muc_ho_so_ket_qua(dot_dir, ma):
 
 
 def tim_json_ho_so(dot_dir):
-    """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng."""
+    """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng. Bỏ file tên bắt đầu
+    bằng '_' (_xong.json, _tk.json của phiên nhiều máy — kho/dieu_phoi; safe_stem không bao giờ ra tên như vậy)."""
     d = Path(dot_dir) / 'ho_so'
     if not d.exists():
         return []
-    moi = sorted(p for p in d.glob('*/*.json') if p.parent.name != THU_MUC_BO_QUA)
+    moi = sorted(p for p in d.glob('*/*.json') if p.parent.name != THU_MUC_BO_QUA and not p.name.startswith('_'))
     return moi or sorted(d.glob('*.json'))
 
 

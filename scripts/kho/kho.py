@@ -12,6 +12,8 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
   rỗng của mình vào thùng rác và dùng thư mục thắng.
 - neu_phien_ban: chỉ ghi/bỏ khi file trên Drive còn đúng phiên bản đã đọc ('moi' = chỉ khi chưa có). Drive không có
   compare-and-swap nên đây là kiểm-rồi-làm, không nguyên tử — chống ghi đè thật sự nhờ khóa thuê (kho/khoa.py, giai đoạn 2).
+  Drive tự tăng version vài giây sau khi tạo file dù không ai sửa (modifiedTime giữ nguyên, kiểm 26/10/2026): đừng so phiên bản
+  lúc vừa tạo với phiên bản đọc lại sau đó.
 - Không có xóa vĩnh viễn: bỏ chỉ bằng vao_thung_rac (chỉ chủ sở hữu file làm được).
 """
 
@@ -381,6 +383,25 @@ class Kho:
                         remove_parents=cha_cu if cha_moi != cha_cu else None)
         self._quen(cu)
         return self._tep(moi, f)
+
+    def don_vao(self, thu_muc_nguon, thu_muc_dich, ten=None):
+        """Dời file con của thu_muc_nguon vào thu_muc_dich, giữ tên và ID — hai lượt liệt kê + một lời gọi mỗi file (di_chuyen dò lại
+        đường dẫn từng file). ten: chỉ các tên này. Tên đã có ở đích thì không dời (không sinh bản trùng tên).
+        → {tên: TepKho ở đích} của mọi tên cần (dời được hoặc đã có sẵn ở đích); nguồn không còn thì chỉ trả phần đã có ở đích."""
+        nguon, dich = dd.chuan_duong_dan(thu_muc_nguon), dd.chuan_duong_dan(thu_muc_dich)
+        out = {dd.ten(x.duong_dan): x for x in self.liet_ke(dich) if ten is None or dd.ten(x.duong_dan) in ten}
+        id_nguon = self._id_thu_muc(nguon)
+        if id_nguon is None:
+            return out
+        id_dich = self._id_thu_muc(dich, tao=True)
+        for x in self.liet_ke(nguon):
+            t = dd.ten(x.duong_dan)
+            if x.kieu == dd.THU_MUC or t in out or (ten is not None and t not in ten):
+                continue
+            f = self.dr.sua(x.id, add_parents=id_dich, remove_parents=id_nguon)
+            self._quen(x.duong_dan)
+            out[t] = self._tep(f'{dich}/{t}', f)
+        return out
 
     def sao_chep(self, nguon, dich):
         """Bản sao file (không sao được thư mục — Drive không hỗ trợ); bản sao thuộc người đang đăng nhập."""
