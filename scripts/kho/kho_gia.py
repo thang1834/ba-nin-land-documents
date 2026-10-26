@@ -42,6 +42,8 @@ def _bo_thoat(s):
 
 _GT = r"'((?:[^'\\]|\\.)*)'"
 _MENH_DE = [
+    (re.compile(r'\(\s*(' + _GT + r'\s+in\s+parents(?:\s+or\s+' + _GT + r'\s+in\s+parents)*)\s*\)'),     # ('a' in parents or …)
+     lambda dr, f, m: any(_bo_thoat(x) in f['parents'] for x in re.findall(_GT + r'\s+in\s+parents', m[1]))),
     (re.compile(_GT + r'\s+in\s+parents'), lambda dr, f, m: _bo_thoat(m[1]) in f['parents']),
     (re.compile(r'trashed\s*=\s*(true|false)'), lambda dr, f, m: f['trashed'] == (m[1] == 'true')),
     (re.compile(r"properties\s+has\s+\{\s*key\s*=\s*" + _GT + r"\s+and\s+value\s*=\s*" + _GT + r"\s*\}"),

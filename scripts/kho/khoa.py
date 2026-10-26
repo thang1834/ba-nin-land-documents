@@ -115,6 +115,22 @@ def xem_khoa(kho, ten):
     return [_khoa(ten, f) for f in _con_han(kho, ten)]
 
 
+def xem_khoa_tien_to(kho, tien_to):
+    """Khóa còn hạn có tên bắt đầu bằng tien_to (ví dụ mọi khóa hồ sơ của một phiên: '<địa bàn>:phien_<mã>_hs_') — một lượt liệt kê
+    _he_thong/khoa (tên file khóa là '<tên>.khoa'; tên khóa chỉ lưu dạng băm trong thuộc tính nên không truy vấn theo tiền tố được)."""
+    t = kho.thong_tin(THU_MUC_KHOA)
+    if t is None:
+        return []
+    bay_gio = kho.dr.gio_may_chu()
+    out = []
+    for f in kho.dr.files_list(f"'{dd.thoat_truy_van(t.id)}' in parents and trashed = false"):
+        ten, gx = f.get('name') or '', (f.get('properties') or {}).get('gx')
+        ten = ten[:-len('.khoa')] if ten.endswith('.khoa') else ten
+        if ten.startswith(tien_to) and gx and _doc_gio(gx) > bay_gio:
+            out.append(_khoa(ten, f))
+    return sorted(out, key=lambda x: (x.ten, x.tao_luc))
+
+
 def don_khoa_cua_minh(kho):
     """Bỏ vào thùng rác các file khóa hết hạn của chính mình (máy treo, bấm Dừng). Trả số file đã bỏ."""
     bay_gio = kho.dr.gio_may_chu()

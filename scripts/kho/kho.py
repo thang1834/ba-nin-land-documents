@@ -29,6 +29,7 @@ from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoXungDot
 
 CHO_CHI_MUC = 1.5          # giây chờ Drive đưa thư mục vừa tạo vào kết quả tìm kiếm trước khi kiểm trùng
 TOI_DA_DOC_BYTES = 64 << 20
+LO_CHA = 40                # thư mục cha mỗi truy vấn khi liệt kê cả cây (q ~2 KB)
 THU_MUC_CHUNG = ('_he_thong', 'templates', 'chuan', '_thu_nghiem')   # cấp 1, chia sẻ riêng ngoài các thư mục địa bàn
                                                                      # (_thu_nghiem: dữ liệu giả của kho_thu_song.py)
 
@@ -250,26 +251,46 @@ class Kho:
         return out
 
     def liet_ke(self, thu_muc='', de_quy=False):
-        """File/thư mục con của thu_muc (đường dẫn logic, sắp theo tên); de_quy=True đi hết cây con."""
+        """File/thư mục con của thu_muc (đường dẫn logic, sắp theo tên); de_quy=True đi hết cây con (con của mỗi thư mục ngay sau
+        nó) — mỗi tầng một truy vấn cho tối đa LO_CHA thư mục ('a' in parents or 'b' in parents …) thay vì một truy vấn mỗi thư
+        mục: cây hồ sơ quét, ho_so/ của phiên có hàng trăm thư mục."""
         goc = dd.chuan_duong_dan(thu_muc) if thu_muc else ''
         cha_id = self._id_thu_muc(goc)
         if cha_id is None:
             return []
-        nhom = {}
-        for f in self.dr.files_list(f"'{dd.thoat_truy_van(cha_id)}' in parents and trashed = false"):
-            nhom.setdefault(self._ten_logic(f), []).append(f)
+        con, tang = {}, [(goc, cha_id)]                     # con: thư mục → [TepKho con theo tên]
+        while tang:
+            tiep = []
+            for i in range(0, len(tang), LO_CHA):
+                lo = {id_: p for p, id_ in tang[i:i + LO_CHA]}
+                q = ' or '.join(f"'{dd.thoat_truy_van(x)}' in parents" for x in lo)
+                nhom = {}
+                for f in self.dr.files_list(f'({q}) and trashed = false' if len(lo) > 1 else f'{q} and trashed = false'):
+                    cha = next((x for x in f.get('parents') or [] if x in lo), None)
+                    if cha is not None:
+                        nhom.setdefault(cha, {}).setdefault(self._ten_logic(f), []).append(f)
+                for id_, p_cha in lo.items():
+                    con[p_cha] = []
+                    for ten_logic, ds in sorted(nhom.get(id_, {}).items()):
+                        p = f'{p_cha}/{ten_logic}' if p_cha else ten_logic
+                        chinh, thua = dd.chon_ban_chinh(ds)
+                        if thua:
+                            self.trung.append((p, [f['id'] for f in thua]))
+                        t = self._tep(p, chinh)
+                        con[p_cha].append(t)
+                        if t.kieu == dd.THU_MUC:
+                            self._thu_muc[p] = t.id
+                            if de_quy:
+                                tiep.append((p, t.id))
+            tang = tiep
         out = []
-        for ten_logic, ds in sorted(nhom.items()):
-            p = f'{goc}/{ten_logic}' if goc else ten_logic
-            chinh, thua = dd.chon_ban_chinh(ds)
-            if thua:
-                self.trung.append((p, [f['id'] for f in thua]))
-            t = self._tep(p, chinh)
-            out.append(t)
-            if t.kieu == dd.THU_MUC:
-                self._thu_muc[p] = t.id
-                if de_quy:
-                    out += self.liet_ke(p, de_quy=True)
+
+        def tra(p):
+            for t in con.get(p, []):
+                out.append(t)
+                if de_quy and t.kieu == dd.THU_MUC:
+                    tra(t.duong_dan)
+        tra(goc)
         return out
 
     def doc_bytes(self, p, toi_da=TOI_DA_DOC_BYTES):
