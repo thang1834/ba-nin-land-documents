@@ -327,3 +327,31 @@ def test_cho_chuyen_bo_qua_file_ngoai_cay_duoc_chia_se_cho_kho(mc):
     t = an.ghi_bytes(f'{DB}/dot/p1/a.json', b'{}')
     assert [f['id'] for f in so_huu.cho_chuyen(mc.ket_noi(KHO), KHO)] == [an.thong_tin(f'{DB}/dot').id,
                                                                           an.thong_tin(f'{DB}/dot/p1').id, t.id]
+
+
+def test_yeu_cau_gia_danh_nguoi_khac_hoac_bi_sua_xen_bi_tu_choi(mc):
+    """Rà soát bảo mật 26/10: người gửi lấy từ Drive (chủ + người sửa cuối của file yêu cầu), không tin trường 'tu' trong file."""
+    import json as _json
+    from kho import yeu_cau
+    ky = kho_cua(mc, KHO)
+    ra = ky.ghi_bytes(f'{DB}/dot/p1/a.json', b'{}')
+    mc.chia_se(ky.thong_tin('_he_thong').id, BINH, 'writer')                          # Bình ghi được _he_thong, không có quyền địa bàn
+    binh = kho_cua(mc, BINH, 'MAY02')
+    gia = yeu_cau.gui(binh, 'thung_rac', [{'id': ra.id, 'duong_dan': ra.duong_dan}])
+    d = _json.loads(binh.doc_bytes(gia.duong_dan))
+    d['tu'] = AN                                                                       # khai là An (có quyền địa bàn)
+    binh.ghi_bytes(gia.duong_dan, _json.dumps(d).encode())
+    that = yeu_cau.gui(kho_cua(mc, AN), 'thung_rac', [{'id': ra.id, 'duong_dan': ra.duong_dan}])
+    binh.ghi_bytes(that.duong_dan, binh.doc_bytes(that.duong_dan))                    # Bình sửa xen file yêu cầu của An
+    ket = [bc['ket_qua'][0][1] for bc in yeu_cau.xu_ly(ky)]
+    assert all(k.startswith('tu_choi: người gửi khai') for k in ket) and len(ket) == 2
+    assert ky.thong_tin(ra.duong_dan) is not None
+
+
+def test_file_yeu_cau_khong_bi_de_nghi_chuyen_so_huu(mc):
+    from kho import yeu_cau
+    an = kho_cua(mc, AN)
+    t = yeu_cau.gui(an, 'thung_rac', [{'id': 'x', 'duong_dan': f'{DB}/dot/p1/x.json'}])
+    assert mc.files[t.id]['properties']['gk'] == yeu_cau.GK
+    assert t.id not in so_huu.de_nghi_cua_toi(an).xong
+    assert t.id not in [f['id'] for f in so_huu.cho_chuyen(mc.ket_noi(KHO), KHO)]

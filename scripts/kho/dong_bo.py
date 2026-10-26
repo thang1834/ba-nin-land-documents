@@ -178,7 +178,8 @@ def de_nghi_so_huu(kho, vt):
     if not kho.kho_email or kho.ai.email.casefold() == kho.kho_email.casefold():
         return so_huu.KetQuaChuyen()
     q = f"'me' in owners and properties has {{ key='gj' and value='{dd.thoat_truy_van(vt.job)}' }} and trashed = false"
-    ids = {f['id'] for f in kho.dr.files_list(q)}
+    ids = {f['id'] for f in kho.dr.files_list(q)                    # trừ file khóa, file yêu cầu (chủ file là bằng chứng người gửi)
+           if (f.get('properties') or {}).get('gk') in (dd.THU_MUC, dd.NHI_PHAN, dd.SHEET)}
     ids |= {kq['id'] for kq in (vt.trang_thai().get('da_day') or {}).values() if kq.get('id')}
     kq = so_huu.de_nghi_chuyen(kho.dr, sorted(ids), kho.kho_email)
     vt.ghi_nhat_ky('de_nghi_so_huu', so=len(kq.xong), bo_qua=len(kq.bo_qua), loi=len(kq.loi))
