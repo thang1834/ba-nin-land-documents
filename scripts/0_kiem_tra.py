@@ -2,10 +2,14 @@
 Bước 0: Kiểm tra môi trường, đầu vào và đầu ra trước khi chạy các bước.
 
 Mục đích: trả lời ba câu "máy đã sẵn sàng chưa", "đầu vào đúng chưa", "đầu ra sẽ nằm ở đâu / có đè gì không"
-trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài — trừ khi có --sap-xep: khi đó chuyển PDF nằm ngay
-trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên và nội dung file.
+trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài (trừ mục 0 hỏi siêu dữ liệu Google Drive) — trừ khi có
+--sap-xep: khi đó chuyển PDF nằm ngay trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên
+và nội dung file.
 
 Kiểm tra:
+  0. Kho Drive (chỉ khi KHO_BACKEND=drive hoặc máy đã đăng nhập Google — kho/kiem_tra.py): đăng nhập đúng Gmail, quyền với thư mục
+     kho, dung lượng của mình và của kho, file chờ chuyển sở hữu, chia sẻ công khai, đồng hồ, chỗ trống vùng tạm. Ở chế độ drive
+     thiếu đăng nhập / mất kết nối là lỗi chặn; ở chế độ local chỉ cảnh báo.
   1. Công cụ: Python, Tesseract + tessdata vie, LibreOffice, khóa API cho OCR LLM (chỉ báo có/không, không in khóa).
   2. Excel Bước 1 (--moi/--cu/--da-xu-ly): mở được, đủ cột bắt buộc, số dòng.
   3. Thư mục hồ sơ quét (--incoming): [--sap-xep] sắp xếp theo hồ sơ; tên file hợp lệ, file nằm nhầm thư mục hồ sơ,
@@ -241,6 +245,11 @@ def main(argv=None):
     print('=' * 80)
     print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY' + TIEU_DE_LUONG[luong])
     print('=' * 80)
+    from kho import che_do, xac_thuc
+    if che_do() == 'drive' or xac_thuc.co_token('nguoi'):
+        from kho import kiem_tra
+        print(f'\n[0] Kho dữ liệu chung Google Drive (chế độ {che_do()})')
+        kiem_tra.kiem_kho(report, bat_buoc=che_do() == 'drive', dia_ban=config.DIA_BAN)
     print(f'\n[1] Công cụ (Python {sys.version.split()[0]}, thư mục dự án {config.PROJECT_ROOT})')
     check_tools(report, luong)
     if luong != 'ocr':

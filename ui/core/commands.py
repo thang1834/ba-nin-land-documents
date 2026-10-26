@@ -82,7 +82,7 @@ KIEM_TRA_INFO = {
               'chuan_bi': ['Đặt Excel của tổ vào dau_vao/excel/ của địa bàn (quy tắc cột ở README trong thư mục đó)',
                            'Chọn File TDP mới (bắt buộc); file cũ và tổng hợp đã xử lý nếu tổ có',
                            'Đặt mã phiên mới (mỗi tổ dân phố một phiên)'],
-              'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [1] công cụ, [2] Excel đầu vào, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 1.'},
+              'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [2] Excel đầu vào, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 1.'},
     'ocr': {'lam_gi': 'Kiểm tra trước khi chạy luồng hồ sơ quét: khóa OCR / Tesseract / LibreOffice, tên file PDF hợp lệ, hồ sơ đủ GCN + GT, '
                       'tổng số trang và ước thời gian OCR, mã phiên định dùng đã có kết quả OCR chưa. Tích "Sắp xếp" để chuyển file của '
                       'mỗi hồ sơ vào một thư mục riêng (ví dụ "CV 318011/" chứa "CV 318011-GCN.pdf" và "CV 318011-GT.pdf"); ngoài việc đó '
@@ -90,7 +90,7 @@ KIEM_TRA_INFO = {
             'chuan_bi': ['Chép PDF quét (hoặc ZIP) vào dau_vao/ho_so_quet/<bộ>/ của địa bàn',
                          'Chọn thư mục bộ hồ sơ hoặc file ZIP ở ô bên dưới (bắt buộc)',
                          'Đặt mã phiên mới (mỗi bộ hồ sơ quét một phiên)'],
-            'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [1] công cụ, [3a] sắp xếp, [3] hồ sơ quét, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 4.'},
+            'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [3a] sắp xếp, [3] hồ sơ quét, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 4.'},
 }
 
 
