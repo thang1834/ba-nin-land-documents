@@ -88,6 +88,22 @@ def phien_http(vai='nguoi'):
     return phien_tu_creds(creds)
 
 
+def kiem_client(client_file=None):
+    """None nếu file OAuth client đúng loại "Desktop app" (khóa 'installed'); ngược lại câu báo lỗi. Client loại "Web application"
+    chỉ nhận đúng địa chỉ chuyển hướng đã đăng ký nên không dùng được với đăng nhập qua 127.0.0.1 cổng ngẫu nhiên."""
+    cf = Path(client_file or config.KHO_CLIENT_FILE)
+    try:
+        d = json.loads(cf.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return f'{cf.name} không đọc được hoặc không phải file JSON tải từ Google Cloud'
+    if isinstance(d, dict) and 'installed' in d:
+        return None
+    if isinstance(d, dict) and 'web' in d:
+        return (f'{cf.name} là OAuth client loại "Web application" — cần loại "Desktop app": Google Auth Platform → Clients → '
+                'Create client → Application type "Desktop app", tải JSON của client mới đặt vào .secrets/google_client.json')
+    return f'{cf.name} không phải file OAuth client của Google'
+
+
 def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
     """Mở trình duyệt cho người dùng tự đăng nhập Google (mật khẩu chỉ gõ trên trang của Google). Trả Credentials, CHƯA lưu —
     nơi gọi kiểm email rồi mới luu_token."""
@@ -95,6 +111,9 @@ def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
     if not cf.is_file():
         raise KhoChuaDangNhap(f'Thiếu {cf}: quản trị viên tạo OAuth client loại "Desktop" trong Google Cloud project của tài khoản kho, '
                               'tải file JSON về và đặt đúng tên này (xem README mục Kho Drive)')
+    loi = kiem_client(cf)
+    if loi:
+        raise KhoChuaDangNhap(loi)
     from google_auth_oauthlib.flow import InstalledAppFlow
     flow = InstalledAppFlow.from_client_secrets_file(str(cf), list(PHAM_VI))
     extra = {'login_hint': email_goi_y} if email_goi_y else {}

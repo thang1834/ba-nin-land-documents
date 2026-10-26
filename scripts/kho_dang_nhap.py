@@ -3,20 +3,19 @@
 mã hóa (DPAPI) trong .secrets/, chỉ dùng được trên đúng máy và tài khoản Windows này.
 
   python -X utf8 scripts/kho_dang_nhap.py                 # đăng nhập Gmail CỦA BẠN (mỗi người, mỗi máy một lần)
-  python -X utf8 scripts/kho_dang_nhap.py --kho           # chỉ máy quản trị: đăng nhập tài khoản kho (phải đúng GTDD_KHO_EMAIL)
+  python -X utf8 scripts/kho_dang_nhap.py --kho           # chỉ máy quản trị: đăng nhập tài khoản kho (config.KHO_EMAIL_MAC_DINH)
   python -X utf8 scripts/kho_dang_nhap.py --trang-thai    # như mục [0] Kho của Bước 0: đăng nhập ai, được chia sẻ địa bàn nào,
                                                           #   dung lượng, file chờ chuyển sở hữu
   python -X utf8 scripts/kho_dang_nhap.py --dang-xuat     # bỏ token trên máy này
   python -X utf8 scripts/kho_dang_nhap.py --thu-hoi       # báo Google thu hồi token rồi bỏ (mất máy, lộ token)
 Thêm --kho vào ba lệnh cuối để làm với token kho thay cho token của bạn.
 
-Cần trước: .secrets/google_client.json (OAuth client "Desktop" của Cloud project tài khoản kho), GTDD_KHO_EMAIL và
-GTDD_KHO_GOC_ID trong .secrets/khoa_api.env. Mỗi người thấy màn hình "Google chưa xác minh ứng dụng này" ở lần đầu:
+Cần trước: .secrets/google_client.json (OAuth client "Desktop" của Cloud project tài khoản kho — chép một lần vào bản đóng gói).
+Gmail kho và ID thư mục gốc có sẵn trong config.py. Mỗi người thấy màn hình "Google chưa xác minh ứng dụng này" ở lần đầu:
 bấm Nâng cao → Đi tới ứng dụng (app riêng của nhóm, không qua xét duyệt của Google).
 """
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -31,13 +30,13 @@ OK, WARN, ERR = '✓', '⚠', '✗'
 
 
 def _goc():
-    return (os.environ.get(config.KHO_GOC_ID_ENV) or '').strip()
+    return config.kho_goc_id()
 
 
 def dang_nhap(vai):
-    kho_email = (os.environ.get(config.KHO_EMAIL_ENV) or '').strip()
+    kho_email = config.kho_email()
     if vai == 'kho' and not kho_email:
-        print(f'{ERR} Chưa đặt {config.KHO_EMAIL_ENV} trong .secrets/khoa_api.env')
+        print(f'{ERR} Chưa có Gmail tài khoản kho (config.KHO_EMAIL_MAC_DINH hoặc biến GTDD_KHO_EMAIL)')
         return 1
     creds = xac_thuc.dang_nhap_trinh_duyet(email_goi_y=kho_email if vai == 'kho' else None)
     dr = DriveRest(xac_thuc.phien_tu_creds(creds))

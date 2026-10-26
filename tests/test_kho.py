@@ -1,5 +1,7 @@
-"""Lớp Kho, chuyển sở hữu, chia sẻ, dung lượng và mục [0] Kho của Bước 0 — chạy trên Drive giả (kho/kho_gia.py), không mạng."""
+"""Lớp Kho, chuyển sở hữu, chia sẻ, dung lượng, mục [0] Kho của Bước 0 và kịch bản kiểm thử sống (kho_thu_song.py) — chạy trên
+Drive giả (kho/kho_gia.py), không mạng."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -352,3 +354,140 @@ def test_lech_gio_va_vung_tam_co_dau(b0, mc, monkeypatch, capsys):
     out = _chay(b0, capsys)
     assert '⚠ Đồng hồ máy lệch giờ Drive' in out and '✗ Vùng tạm C:\\Tạm GTDD có ký tự có dấu' in out
     assert timedelta(seconds=120) > kiem_tra.LECH_GIO_TOI_DA
+
+
+# ---------- kịch bản kiểm thử sống chạy trên Drive giả ----------
+
+@pytest.fixture
+def song(mc, monkeypatch, tmp_path):
+    import kho_thu_song
+    monkeypatch.setattr(config, 'HE_THONG_DIR', tmp_path)
+    monkeypatch.setattr(kho_thu_song, 'CHO_TOI_DA', 0)
+
+    def chay(kn_email=AN):
+        ma = kho_thu_song.main(['--co-lon-mb', '0.01'], kk=kho_cua(mc, KHO), kn=kho_cua(mc, kn_email))
+        kq = json.loads(sorted((tmp_path / 'kho_thu_song').glob('KET_QUA_*.json'))[-1].read_text(encoding='utf-8'))
+        return ma, kq, {m['ma']: m for m in kq['muc']}
+    return chay
+
+
+def test_kiem_thu_song_tren_drive_gia_moi_muc_dat(song, mc):
+    ma, kq, muc = song()
+    assert ma == 0 and [m['ma'] for m in kq['muc'] if m['ket_qua'] == 'khong_dat'] == []
+    assert [m['ma'] for m in kq['muc']] == ['K01', 'K02', 'K03', 'K04', 'K05', 'K06', 'K07', 'K08', 'K09', 'K10', 'K11', 'K12',
+                                            'K13', 'F-14', 'F-13', 'K14', 'Dọn']
+    assert muc['F-14']['ket_qua'] == 'ghi_nhan' and muc['F-14']['chi_tiet'].count('kho nhận xong') == 3
+    assert 'thành viên không còn bỏ được vào thùng rác' in muc['F-14']['chi_tiet']
+    assert muc['F-13']['chi_tiet'].count('thành viên DI CHUYỂN ĐƯỢC') == 2
+    assert muc['K08']['ket_qua'] == 'dat' and muc['Dọn']['ket_qua'] == 'dat'
+    thu = kho_cua(mc, KHO).thong_tin('_thu_nghiem')
+    assert thu is not None and not [f for f in mc.files.values()
+                                    if f['properties'].get('gj') == kq['lan_chay'] and not f['trashed'] and f['id'] != thu.id]
+
+
+def test_kiem_thu_song_ghi_nhan_khi_drive_khong_cho_di_chuyen(song, mc):
+    mc.editor_di_chuyen = False
+    ma, _, muc = song()
+    assert ma == 0 and muc['F-13']['chi_tiet'].count('thành viên KHÔNG di chuyển được') == 2
+
+
+def test_kiem_thu_song_dung_ngay_khi_token_nguoi_la_tai_khoan_kho(song):
+    ma, kq, muc = song(kn_email=KHO)
+    assert ma == 1 and list(muc) == ['K01'] and 'Gmail thành viên' in muc['K01']['chi_tiet']
+
+
+# ---------- cấu hình kho, thư mục tạo tay trên web, cấp quyền trọn gói ----------
+
+def test_cau_hinh_kho_mac_dinh_va_bien_moi_truong_de(monkeypatch):
+    monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', KHO)
+    monkeypatch.setattr(config, 'KHO_GOC_ID_MAC_DINH', 'GOC1')
+    assert (config.kho_email(), config.kho_goc_id()) == (KHO, 'GOC1')
+    monkeypatch.setenv(config.KHO_GOC_ID_ENV, ' GOC2 ')
+    assert config.kho_goc_id() == 'GOC2'
+
+
+def test_nhan_thu_muc_tinh_xa_tao_tay_ten_co_dau():
+    """Quản trị đã tạo tay "Bắc Ninh/Cẩm Lý" trên web: --tao nhận đúng hai thư mục đó (giữ tên hiển thị), không tạo bac_ninh trùng."""
+    m = MayChuGia(KHO)
+    m.goc = m.tao_goc()
+    dr = m.ket_noi(KHO)
+    bn = dr.tao_thu_muc('Bắc Ninh', m.goc)
+    cl = dr.tao_thu_muc('Cẩm Lý', bn['id'])
+    m.chia_se(cl['id'], BINH, 'writer')
+    assert kho_cua(m, KHO).thong_tin('bac_ninh/cam_ly').id == cl['id']
+    assert kho_cua(m, BINH).liet_ke_dia_ban() == []                      # chưa gắn thuộc tính thì người được chia sẻ chưa thấy
+    t = kho_cua(m, KHO).dam_bao_diem_vao('bac_ninh/cam_ly')
+    assert (t.id, t.ten_drive, t.thuoc_tinh['gv'], t.thuoc_tinh['gl']) == (cl['id'], 'Cẩm Lý', 'bac_ninh/cam_ly', 'dia_ban')
+    assert m.files[bn['id']]['name'] == 'Bắc Ninh' and m.files[bn['id']]['properties']['gp'] == dd.ma_gp('bac_ninh')
+    assert [x.duong_dan for x in kho_cua(m, BINH).liet_ke_dia_ban()] == ['bac_ninh/cam_ly']
+    vy = kho_cua(m, KHO).dam_bao_diem_vao('bac_ninh/viet_yen')
+    assert m.files[vy.id]['parents'] == [bn['id']]
+    assert len([f for f in m.files.values() if f['mimeType'] == dd.MIME_THU_MUC and m.goc in f['parents']]) == 1
+
+
+def test_them_nguoi_tron_goi(mc, capsys):
+    import kho_chia_se
+    kho = kho_cua(mc, KHO)
+    assert kho_chia_se.main(['--tao', '_he_thong', 'templates', 'chuan'], kho=kho) == 0
+    assert kho_chia_se.main(['--them-nguoi', BINH, DB], kho=kho) == 0
+    out = capsys.readouterr().out
+    assert f'{BINH}: sửa {DB}' in out and f'{BINH}: sửa _he_thong' in out and f'{BINH}: xem templates' in out
+    binh = kho_cua(mc, BINH)
+    assert binh.liet_ke_dia_ban()[0].sua_duoc and binh.thong_tin('chuan') is not None
+    assert {'email': BINH, 'vai': 'reader', 'loai': 'user', 'cho_nhan': False} in chia_se.liet_ke_quyen(kho, 'templates')
+    assert kho_chia_se.main(['--them-nguoi', BINH], kho=kho) == 1
+    with pytest.raises(ValueError, match='không phải địa bàn'):
+        chia_se.them_nguoi(kho, BINH, ['_he_thong'])
+
+
+# ---------- tên có dấu trên Drive ----------
+
+def test_tach_ten_hien_thi():
+    from kho.kho import tach_ten_hien_thi
+    assert tach_ten_hien_thi('Bắc Ninh/Cẩm Lý') == ('bac_ninh/cam_ly', 'Bắc Ninh/Cẩm Lý')
+    assert tach_ten_hien_thi('bac_ninh/cam_ly') == ('bac_ninh/cam_ly', None)
+    assert tach_ten_hien_thi('_he_thong') == ('_he_thong', None)
+    with pytest.raises(ValueError):
+        tach_ten_hien_thi('Bắc Ninh/!!!')
+
+
+def test_tao_dia_ban_ten_co_dau_va_doi_ten_thu_muc_khong_dau(capsys):
+    """Gõ "Bắc Giang/Yên Dũng": Drive mang tên có dấu, app dùng bac_giang/yen_dung; thư mục cũ tên không dấu (cam_ly) được đổi
+    sang "Cẩm Lý" khi gõ tên có dấu, gõ không dấu thì không đổi lại."""
+    import kho_chia_se
+    m = MayChuGia(KHO)
+    m.goc = m.tao_goc()
+    kho = kho_cua(m, KHO)
+    assert kho_chia_se.main(['--tao', 'Bắc Giang/Yên Dũng'], kho=kho) == 0
+    assert '("Yên Dũng" trên Drive)' in capsys.readouterr().out
+    t = kho.thong_tin('bac_giang/yen_dung')
+    tinh = kho.thong_tin('bac_giang')
+    assert (t.ten_drive, tinh.ten_drive, t.thuoc_tinh['gv']) == ('Yên Dũng', 'Bắc Giang', 'bac_giang/yen_dung')
+    cu = kho.dam_bao_diem_vao('bac_ninh/cam_ly')
+    assert cu.ten_drive == 'cam_ly' and kho.thong_tin('bac_ninh').ten_drive == 'bac_ninh'
+    assert kho_chia_se.main(['--tao', 'Bắc Ninh/Cẩm Lý'], kho=kho_cua(m, KHO)) == 0
+    moi = kho_cua(m, KHO).thong_tin('bac_ninh/cam_ly')
+    assert (moi.id, moi.ten_drive, kho_cua(m, KHO).thong_tin('bac_ninh').ten_drive) == (cu.id, 'Cẩm Lý', 'Bắc Ninh')
+    assert kho_cua(m, KHO).dam_bao_diem_vao('bac_ninh/cam_ly').ten_drive == 'Cẩm Lý'
+    assert kho_chia_se.main(['--them-nguoi', BINH, 'Bắc Giang/Yên Dũng'], kho=kho_cua(m, KHO)) == 1   # chưa có _he_thong
+    kho_chia_se.main(['--tao', '_he_thong', 'templates', 'chuan'], kho=kho_cua(m, KHO))
+    assert kho_chia_se.main(['--them-nguoi', BINH, 'Bắc Giang/Yên Dũng'], kho=kho_cua(m, KHO)) == 0
+    assert [(x.duong_dan, x.ten_drive) for x in kho_cua(m, BINH).liet_ke_dia_ban()] == [('bac_giang/yen_dung', 'Yên Dũng')]
+
+
+def test_doc_lai_ngay_sau_khi_ghi_khi_tim_kiem_cua_drive_cham():
+    """Drive thật: Sheet vừa tạo chưa tìm thấy được vài giây (K08 lần chạy sống đầu). Cùng một Kho đọc lại bằng ID vừa ghi;
+    máy khác chờ chỉ mục; file đã vào thùng rác thì không trả từ bộ nhớ."""
+    m = MayChuGia(KHO)
+    m.goc = m.tao_goc()
+    m.tre_chi_muc = True
+    k = kho_cua(m, KHO)
+    p = 'bac_ninh/cam_ly/ra_soat.xlsx'
+    k.tai_len(b'PK', p, kieu=dd.SHEET)
+    assert k.doc_bytes(p) == b'PK' and k.thong_tin(p).kieu == dd.SHEET
+    assert kho_cua(m, KHO).thong_tin(p) is None
+    m.lap_chi_muc()
+    khac = kho_cua(m, KHO)
+    assert khac.thong_tin(p).id == k.thong_tin(p).id
+    khac.vao_thung_rac(p)
+    assert k.thong_tin(p) is None

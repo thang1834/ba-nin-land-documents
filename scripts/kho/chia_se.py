@@ -50,6 +50,25 @@ def cap_quyen(kho, p, email, vai_tro='writer', gui_thu=False):
     return liet_ke_quyen(kho, p)
 
 
+GOI_NGUOI_LAM = (('_he_thong', 'writer'), ('templates', 'reader'), ('chuan', 'reader'))   # kèm theo mọi người làm
+
+
+def them_nguoi(kho, email, dia_ban_ds):
+    """Cấp trọn gói cho một người làm: sửa các địa bàn được giao và _he_thong (khóa, nhật ký, số liệu dung lượng), xem templates
+    và chuan. → [(thư mục, vai)] đã cấp."""
+    from kho.kho import la_dia_ban
+    dia_ban_ds = [dd.chuan_duong_dan(x) for x in dia_ban_ds]
+    if not dia_ban_ds:
+        raise ValueError('Cần ít nhất một địa bàn <tinh>/<phuong>')
+    for x in dia_ban_ds:
+        if not la_dia_ban(x):
+            raise ValueError(f'{x} không phải địa bàn <tinh>/<phuong>')
+    goi = [(x, 'writer') for x in dia_ban_ds] + list(GOI_NGUOI_LAM)
+    for p, vai in goi:
+        cap_quyen(kho, p, email, vai)
+    return goi
+
+
 def thu_quyen(kho, p, email):
     """Bỏ quyền của email trên thư mục p. Trả False nếu email vốn không có quyền riêng ở đó."""
     t = _thu_muc(kho, p)
