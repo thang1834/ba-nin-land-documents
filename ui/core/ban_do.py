@@ -4,6 +4,8 @@ gắn Bước 1 + cập nhật), ghép với KẾT QUẢ BƯỚC 1 (PHAN_LOAI_DA
 theo "Mã tờ-thửa", phủ thêm CẬP NHẬT nhập từ bản đồ (ban_do/CAP_NHAT_THUA.xlsx — file riêng, không bị Bước 1 chạy lại ghi đè),
 gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu bản đồ ↔ Bước 1. Python thuần, có test.
 Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
+Chế độ kho Drive (KHO_BACKEND=drive): bảng cập nhật là Google Sheet ban_do/CAP_NHAT_THUA trên kho, dùng chung cả nhóm
+(nap_cap_nhat_kho / luu_cap_nhat_kho); tờ bản đồ và kết quả Bước 1 vẫn đọc trên máy (đọc từ kho: giai đoạn 5).
 """
 
 import json
@@ -234,18 +236,23 @@ def kiem_cap_nhat(gia_tri):
     return loi
 
 
-def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
-    """Ghi/ghi đè một thửa vào file cập nhật (ghi lại cả file — nhỏ). Sao lưu trước; ném ValueError khi giá trị sai,
-    PermissionError khi file đang mở. Trả về bản ghi vừa lưu."""
+def _ban_ghi(khoa, so_to, so_thua, gia_tri):
+    """Kiểm giá trị (ValueError khi sai) → bản ghi một thửa theo CAP_NHAT_COT."""
     loi = kiem_cap_nhat(gia_tri)
     if so_thua in (None, '', 'None'):
         loi.append('thửa không có số (chưa vẽ trên bản đồ) — không có khóa để cập nhật')
     if loi:
         raise ValueError('; '.join(loi))
+    return {'Mã tờ-thửa': khoa, 'Số tờ bản đồ': str(so_to), 'Số thứ tự thửa đất': str(so_thua),
+            **{c: T.text(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+
+
+def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
+    """Ghi/ghi đè một thửa vào file cập nhật (ghi lại cả file — nhỏ). Sao lưu trước; ném ValueError khi giá trị sai,
+    PermissionError khi file đang mở. Trả về bản ghi vừa lưu."""
+    rec = _ban_ghi(khoa, so_to, so_thua, gia_tri)
     path = Path(path)
     tat_ca = nap_cap_nhat(path)
-    rec = {'Mã tờ-thửa': khoa, 'Số tờ bản đồ': str(so_to), 'Số thứ tự thửa đất': str(so_thua),
-           **{c: T.text(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
     tat_ca[khoa] = rec
     if path.exists():
         backup_dir = Path(backup_dir) if backup_dir else paths.config.BAN_DO_BACKUP
@@ -281,6 +288,59 @@ def _ghi_cap_nhat(path, tat_ca):
     tmp = path.with_name(path.stem + '.tmp.xlsx')
     wb.save(tmp)
     os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- cập nhật từ bản đồ trên kho (Google Sheet)
+PHIEN_BAN_CAP_NHAT = 1
+
+
+def tren_kho():
+    import kho
+    return kho.che_do() == 'drive'
+
+
+def ket_noi_kho():
+    """(Kho, Bang) bằng Gmail đang đăng nhập máy này; việc 'ban_do' ghi vào tab _NHAT_KY của bảng cập nhật."""
+    import kho
+    return kho.mo_kho_bang('nguoi', 'ban_do')
+
+
+def cot_cap_nhat_sheets():
+    """Cột của bảng cập nhật trên Google Sheet: khóa và thời điểm do app ghi, năm cột cập nhật là cột người nhập (dropdown như xlsx)."""
+    from kho.kieu import NGUOI, Cot
+    return ([Cot(c) for c in CAP_NHAT_KHOA] + [Cot(c, chu=NGUOI, ds=tuple(DROPDOWNS.get(c, ()))) for c in CAP_NHAT_SUA]
+            + [Cot('Cập nhật lúc')])
+
+
+def cap_nhat_tren_kho(dia_ban):
+    """Đường dẫn logic của bảng cập nhật trên kho (Google Sheet tên CAP_NHAT_THUA)."""
+    return f'{dia_ban}/ban_do/{paths.config.BAN_DO_CAP_NHAT_FILE}'
+
+
+def nap_cap_nhat_kho(b, file_id):
+    """Như nap_cap_nhat nhưng từ Google Sheet trên kho."""
+    from kho.bang import BangRef
+    out = {}
+    for r in b.doc(BangRef(file_id, CAP_NHAT_SHEET), cot_cap_nhat_sheets()):
+        khoa = T.text(r.get('Mã tờ-thửa'))
+        if khoa:
+            out[khoa] = {c: T.text(r.get(c)) for c in CAP_NHAT_COT}
+    return out
+
+
+def luu_cap_nhat_kho(k, b, dia_ban, khoa, so_to, so_thua, gia_tri, goc):
+    """Như luu_cap_nhat nhưng ghi một thửa lên Google Sheet trên kho (chưa có thì tạo bảng). goc: bản ghi của thửa lúc nạp ({} nếu
+    chưa có) — gửi làm giá trị kỳ vọng, nên ô người khác vừa sửa không bị đè. Không sao lưu (lịch sử phiên bản + _NHAT_KY).
+    → (bản ghi, KetQua — xung_dot là ô không ghi được)."""
+    from kho.bang import BangRef
+    rec, cot = _ban_ghi(khoa, so_to, so_thua, gia_tri), cot_cap_nhat_sheets()
+    t = k.thong_tin(cap_nhat_tren_kho(dia_ban))
+    if t is None:
+        t = k.tao_sheet(cap_nhat_tren_kho(dia_ban))
+        b.dam_bao_cau_truc(BangRef(t.id, CAP_NHAT_SHEET), cot, PHIEN_BAN_CAP_NHAT)
+    kq = b.upsert_theo_khoa(BangRef(t.id, CAP_NHAT_SHEET), cot, 'Mã tờ-thửa', [rec], cot_ghi=CAP_NHAT_COT[1:],
+                            ky_vong={khoa: {c: (goc or {}).get(c, '') for c in CAP_NHAT_SUA}}, them_moi=True)
+    return rec, kq
 
 
 # ---------------------------------------------------------------- ghép

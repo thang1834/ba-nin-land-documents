@@ -1,5 +1,7 @@
 """Trang Rà soát OCR: xem từng dòng người–thửa cạnh ảnh trang (khung ảnh core/image_viewer: phóng, kéo, ◀ ▶, toàn màn hình),
-sửa giá trị, đặt trạng thái, lưu vào ra_soat.xlsx. Logic thuần Python ở core/ra_soat.py."""
+sửa giá trị, đặt trạng thái, lưu vào ra_soat.xlsx. Logic thuần Python ở core/ra_soat.py.
+Chế độ kho Drive (KHO_BACKEND=drive): phiên và bảng (Google Sheet) liệt kê từ kho, ảnh trang + JSON hồ sơ tải vào bộ nhớ (không ghi
+đĩa), lưu thẳng lên Sheet kèm giá trị lúc nạp — ô người khác vừa sửa không bị đè mà báo trùng ngay trên form."""
 
 import html
 
@@ -7,14 +9,35 @@ import streamlit as st
 
 from core import image_viewer, images, paths, ra_soat
 from core.runner import get_runner
+from kho.loi import KhoLoi
 from ocr import review
 from trang import nhung
 
+KHO = ra_soat.tren_kho()
 if flash := st.session_state.pop('ra_soat_flash', None):
     st.toast(flash, icon='✅')
-batches = paths.list_batches()
+if KHO:
+    from kho.bang import BangRef
+
+    @st.cache_resource(show_spinner='Đang kết nối kho Drive…', ttl=1800)
+    def _ket_noi():
+        return ra_soat.ket_noi_kho()
+
+    @st.cache_data(ttl=60, show_spinner='Đang liệt kê phiên trên kho…')
+    def _phien_kho(dia_ban):
+        return ra_soat.phien_kho(_ket_noi()[0], dia_ban)
+
+    try:
+        k, b = _ket_noi()
+        phien = dict(_phien_kho(paths.config.DIA_BAN))
+    except KhoLoi as e:
+        st.error(f'Không đọc được kho Drive: {e}')
+        st.stop()
+    batches = [(m, True) for m in phien]
+else:
+    batches = paths.list_batches()
 if not batches:
-    st.warning('Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR.')
+    st.warning('Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if KHO else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
     st.stop()
 # Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip
 st.markdown("""<style>
@@ -25,11 +48,12 @@ div[data-testid="stVerticalBlock"] { gap: .55rem; }
 </style>""", unsafe_allow_html=True)
 s1, s2, s3, s4 = st.columns([2, 2, 3, 4])                 # một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc)
 batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
-sheets = paths.list_ra_soat(batch_id)
+sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
     st.warning('Phiên này chưa có bảng rà soát.')
     st.stop()
-sheet = s2.selectbox('Bảng rà soát', sheets, format_func=lambda p: p.name)
+sheet = s2.selectbox('Bảng rà soát', sheets, format_func=ra_soat.ten_bang)
+ten_bang = ra_soat.ten_bang(sheet)
 H = 620                                          # khung ảnh + cột form vừa màn 1080 cùng phần đầu trang; toàn màn hình thật: F / ⛶ trên ảnh
 bdir = images.batch_dir(batch_id)
 
@@ -49,16 +73,38 @@ def _ho_so(json_str, mtime):
     return images.ho_so_pages(json_str)
 
 
+@st.cache_data(show_spinner='Đang đọc bảng rà soát trên kho…')
+def _rows_kho(file_id, phien_ban, _b):
+    return review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True)
+
+
+@st.cache_data(max_entries=120, show_spinner=False)
+def _jpeg_kho(duong_dan, phien_ban, rotate, side):
+    return images.thumb_bytes(_ket_noi()[0].doc_bytes(duong_dan), max_side=side, rotate=rotate)
+
+
+@st.cache_data(max_entries=64, show_spinner=False)
+def _ho_so_kho(duong_dan, phien_ban):
+    return images.ho_so_pages(_ket_noi()[0].doc_bytes(duong_dan))
+
+
+@st.cache_data(ttl=300, max_entries=64, show_spinner='Đang tìm ảnh trang trên kho…')
+def _trang_kho(dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
+    return ra_soat.trang_kho(_ket_noi()[0], dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt)
+
+
 @st.cache_data(max_entries=8, show_spinner='Đang dựng ảnh…')
 def _viewer_html(key, row_id, spec):
-    # spec: tuple((label, kind, k, path, mtime, rotate, text, text_focus), …) — rerun cùng dòng không base64 lại
-    pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': _jpeg(p, m, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
+    # spec: tuple((label, kind, k, path, mtime, rotate, text, text_focus), …) — rerun cùng dòng không base64 lại; trên kho path là
+    # đường dẫn logic, mtime là phiên bản Drive
+    anh = _jpeg_kho if KHO else _jpeg
+    pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': anh(p, m, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
              for a, b, c, p, m, r, t, f in spec]
     return image_viewer.render(pages, key, row_id)
 
 
-mtime = sheet.stat().st_mtime
-rows = _rows(str(sheet), mtime)
+mtime = sheet.phien_ban if KHO else sheet.stat().st_mtime        # nhãn phiên bản của bảng: khóa cache và widget
+rows = _rows_kho(sheet.id, mtime, b) if KHO else _rows(str(sheet), mtime)
 if not rows:
     st.info('Bảng trống.')
     st.stop()
@@ -76,8 +122,8 @@ view = [r for r in rows if (not f_status or r['_trang_thai'] in f_status) and (f
 thong_ke = (f'{len(view)} / {len(rows)} dòng · Đã kiểm {sum(r["_trang_thai"] == review.STATUS_DA for r in rows)} · '
             f'Loại bỏ {sum(r["_trang_thai"] == review.STATUS_LOAI for r in rows)} · Chưa kiểm {sum(r["_trang_thai"] == review.STATUS_CHUA for r in rows)}')
 if f2.button('Làm mới', help='Đọc lại bảng từ file sau khi sửa bằng Excel', width='stretch'):
-    _rows.clear()
-    _ho_so.clear()
+    for c in ((_rows_kho, _phien_kho, _trang_kho, _ho_so_kho) if KHO else (_rows, _ho_so)):
+        c.clear()
     st.rerun()
 if not view:
     f1.caption(thong_ke)
@@ -85,7 +131,7 @@ if not view:
     st.stop()
 
 # ---- chọn dòng: nhớ theo _id (không theo vị trí) nên lưu xong dòng rời bộ lọc vẫn sang đúng dòng kế
-key_cur, key_pos = f'cur_{batch_id}_{sheet.name}', f'pos_{batch_id}_{sheet.name}'
+key_cur, key_pos = f'cur_{batch_id}_{ten_bang}', f'pos_{batch_id}_{ten_bang}'
 idx = ra_soat.chi_so_dong(view, st.session_state.get(key_cur), st.session_state.get(key_pos, 0))
 # Hai ô có key (Hồ sơ → Dòng trong hồ sơ). Ô không key lấy id từ (nhãn, lựa chọn, index) nên khi index trùng lại sẽ trả về lựa chọn
 # cũ của người dùng (bật ngược về dòng vừa lưu). Ở đây: sau khi lưu (cờ rs_nhay) hoặc giá trị ô không còn hợp lệ → đặt ô theo dòng
@@ -94,7 +140,7 @@ theo_ho_so = {}
 for i, r in enumerate(view):
     theo_ho_so.setdefault(r['_ma_ho_so'], []).append(i)
 ma_ds = list(theo_ho_so)
-k_hs, k_dong = f'rs_hs_{batch_id}_{sheet.name}', f'rs_dong_{batch_id}_{sheet.name}'
+k_hs, k_dong = f'rs_hs_{batch_id}_{ten_bang}', f'rs_dong_{batch_id}_{ten_bang}'
 nhay = st.session_state.pop('rs_nhay', False)
 if nhay or st.session_state.get(k_hs) not in ma_ds:
     st.session_state[k_hs] = view[idx]['_ma_ho_so']
@@ -121,14 +167,20 @@ left, right = st.columns([2, 3], vertical_alignment='top')
 
 # ---- ảnh: mọi trang GCN rồi GT của dòng trong một khung, xoay sẵn theo góc Bước 4
 with right:
-    pages = image_viewer.danh_sach_trang(bdir, row)
-    jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
-    hs = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
-    spec = tuple((p['label'], p['kind'], p['k'], str(p['path']), p['path'].stat().st_mtime,
+    if KHO:
+        pages, jtep = _trang_kho(paths.config.DIA_BAN, batch_id, row['_ma_ho_so'], row['_file_gcn'], row['_file_gt'])
+        hs = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else {}
+        nguon = [(p['tep'].duong_dan, p['tep'].phien_ban) for p in pages]
+    else:
+        pages = image_viewer.danh_sach_trang(bdir, row)
+        jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
+        hs = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
+        nguon = [(str(p['path']), p['path'].stat().st_mtime) for p in pages]
+    spec = tuple((p['label'], p['kind'], p['k'], duong, nhan,
                   hs.get((p['file'], p['page']), {}).get('rotation', 0),
                   hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
-                 for p in pages)
-    html_xem = _viewer_html(f'{batch_id}/{sheet.name}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
+                 for p, (duong, nhan) in zip(pages, nguon))
+    html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
     nhung.html(html_xem, height=H)
     v1, v2 = st.columns([1, 4], vertical_alignment='center')
     if v1.button('⛶ Mở rộng', help='Mở ảnh trong hộp thoại rộng; toàn màn hình thật: bấm vào ảnh rồi F hoặc nút ⛶', width='stretch'):
@@ -139,7 +191,11 @@ with right:
     v2.caption('Phím tắt ngoài ảnh: Ctrl+Enter lưu · Ctrl+Shift+Enter lưu và sang dòng kế')
 
 # ---- form dòng (cuộn riêng, cao bằng khung ảnh)
+XUNG_DOT = 'rs_xung_dot'                       # ô bị người khác sửa trên Sheet khi lưu (chế độ kho): báo tới khi dòng lưu được sạch
 with left.container(height=H, border=False):
+    for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
+        st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
+                   + '. Bấm Làm mới để thấy giá trị mới rồi sửa lại nếu cần.')
     wk = lambda c: ra_soat.widget_key(c, row['_id'], mtime)  # noqa: E731  — mtime đổi (lưu / làm mới) → widget nạp lại từ file
     with st.form(f'form_{row["_id"]}'):
         status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(row['_trang_thai']), horizontal=True, key=wk('_tt'))
@@ -164,22 +220,36 @@ with left.container(height=H, border=False):
         changes = ra_soat.tinh_thay_doi(row, vals, status, note)
         if not changes:
             st.info('Không có gì thay đổi.')
-        elif sheet.stat().st_mtime != mtime:
+        elif not KHO and sheet.stat().st_mtime != mtime:
             st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới.')
         elif get_runner().is_running() and batch_id in get_runner().status()['argv']:
             st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
         else:
             next_id = ra_soat.dong_ke_id(view, idx)          # tính trước khi lưu: lưu xong dòng có thể rời bộ lọc
             try:
-                review.update_review(sheet, {row['_id']: changes}, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
-                _rows.clear()
+                if KHO:
+                    kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {row['_id']: changes}, {row['_id']: row})
+                    for c in (_rows_kho, _phien_kho):
+                        c.clear()
+                    xd = st.session_state.setdefault(XUNG_DOT, {})
+                    xd.pop(row['_id'], None)
+                    if kq.xung_dot:                            # ở lại dòng này để người kiểm thấy ô bị trùng
+                        xd[row['_id']] = kq.xung_dot
+                        save_next = False
+                else:
+                    review.update_review(sheet, {row['_id']: changes}, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
+                    _rows.clear()
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id
                 st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng hiện tại
-                st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}'
+                st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else '')
                 st.rerun()
             except PermissionError:
                 st.error('Không ghi được: bảng đang mở trong Excel. Đóng Excel rồi Lưu lại.')
+            except (KhoLoi, ValueError) as e:                 # lỗi kho (mất mạng, hết hạn đăng nhập…): báo, giữ nguyên form
+                if not KHO:
+                    raise
+                st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên form)')
     with st.expander('Thêm dòng tay (người/thửa máy không đọc được)'):
         with st.form('them_dong'):
             ma = st.text_input('Mã hồ sơ', value=row['_ma_ho_so'])
@@ -188,11 +258,16 @@ with left.container(height=H, border=False):
             j = st.date_input('J · Ngày sinh', value=None, format='DD/MM/YYYY')
             ghi = st.text_input('Ghi chú người kiểm', value='Thêm tay theo ảnh')
             if st.form_submit_button('Thêm dòng'):
+                moi = [{'_ma_ho_so': ma, 'H': h, 'I': i_, 'J': j, 'C': row.get('C', ''), 'D': row.get('D', ''),
+                        'T': row.get('T', ''), 'U': row.get('U', ''), 'AA': row.get('AA', ''), 'AY': 'Loại 4', '_ghi_chu': ghi}]
                 try:
-                    review.update_review(sheet, {}, new_rows=[{'_ma_ho_so': ma, 'H': h, 'I': i_, 'J': j, 'C': row.get('C', ''), 'D': row.get('D', ''),
-                                                               'T': row.get('T', ''), 'U': row.get('U', ''), 'AA': row.get('AA', ''), 'AY': 'Loại 4', '_ghi_chu': ghi}],
-                                         backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
-                    _rows.clear()
+                    if KHO:
+                        review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {}, {}, new_rows=moi)
+                        for c in (_rows_kho, _phien_kho):
+                            c.clear()
+                    else:
+                        review.update_review(sheet, {}, new_rows=moi, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
+                        _rows.clear()
                     st.session_state['ra_soat_flash'] = f'Đã thêm dòng cho {ma}'
                     st.rerun()
                 except PermissionError:

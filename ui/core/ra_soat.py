@@ -4,6 +4,7 @@ khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytes
 """
 
 from datetime import date
+from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 from ocr import review
@@ -32,7 +33,8 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 | `F` / `Esc` | Toàn màn hình / thoát |
 
 **Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. **Làm mới** đọc lại bảng sau khi sửa bằng Excel.
-Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`).'''
+Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`); chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác
+vừa sửa không bị đè mà báo trùng, lịch sử ở tab `_NHAT_KY` và Lịch sử phiên bản của Sheet.'''
 
 
 def chi_so_dong(view, cur_id, vi_tri_cu=0):
@@ -106,3 +108,63 @@ def gia_tri_widget(col, v):
     if col in review.NUM_COLS:
         return float(v) if v not in ('', None) else None
     return str(v or '')
+
+
+# ---------- chế độ kho Drive (KHO_BACKEND=drive): bảng là Google Sheet, ảnh trang đọc từ kho vào bộ nhớ ----------
+
+def tren_kho():
+    import kho
+    return kho.che_do() == 'drive'
+
+
+def ket_noi_kho():
+    """(Kho, Bang) bằng Gmail đang đăng nhập máy này; việc 'ra_soat' ghi vào tab _NHAT_KY của bảng."""
+    import kho
+    return kho.mo_kho_bang('nguoi', 'ra_soat')
+
+
+def ten_bang(h):
+    """Tên hiển thị của bảng rà soát: file xlsx (Path) hoặc Google Sheet trên kho (TepKho, tên logic có .xlsx)."""
+    from kho import dinh_danh as dd
+    return h.name if hasattr(h, 'name') else dd.ten(h.duong_dan)
+
+
+def phien_kho(k, dia_ban):
+    """[(mã phiên, [TepKho bảng rà soát mới sửa trước])] của địa bàn trên kho — chỉ phiên đã có bảng, phiên mới sửa trước."""
+    from kho import dinh_danh as dd
+    goc = f'{dia_ban}/dot'
+    if k.thong_tin(goc) is None:
+        return []
+    out = []
+    for d in k.liet_ke(goc):
+        if d.kieu != dd.THU_MUC:
+            continue
+        bang = sorted((x for x in k.liet_ke(d.duong_dan) if x.kieu == dd.SHEET and dd.ten(x.duong_dan).startswith('ra_soat')),
+                      key=lambda x: x.sua_luc, reverse=True)
+        if bang:
+            out.append((dd.ten(d.duong_dan), bang))
+    return sorted(out, key=lambda x: x[1][0].sua_luc, reverse=True)
+
+
+def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
+    """Như image_viewer.danh_sach_trang nhưng ảnh trên kho (một lượt liệt kê thư mục hồ sơ):
+    → ([{'kind', 'file', 'tep': TepKho ảnh, 'page', 'label', 'k'}], TepKho JSON hồ sơ hoặc None)."""
+    from kho import dinh_danh as dd
+    from ocr import ingest
+
+    from core import image_viewer, images
+    thu_muc = f'{dia_ban}/dot/{ma_phien}/ho_so/{ingest.ten_thu_muc_ho_so(ma_ho_so)}'
+    ds = {dd.ten(x.duong_dan): x for x in k.liet_ke(thu_muc)} if k.thong_tin(thu_muc) else {}
+    out = []
+    for kind, gia_tri in (('gcn', file_gcn), ('gt', file_gt)):
+        pgs = []
+        for f in image_viewer.tach_file(gia_tri):
+            stem, trang = Path(f).stem, []
+            for ten, t in ds.items():
+                m = images._PAGE_RE.search(ten)
+                if m and ten.startswith(stem + '_p'):
+                    trang.append((int(m.group(1)), t))
+            pgs += [(f, n, t) for n, t in sorted(trang, key=lambda x: x[0])]
+        for i, (f, page, t) in enumerate(pgs, 1):
+            out.append({'kind': kind, 'file': f, 'tep': t, 'page': page, 'label': f'{kind.upper()} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
+    return out, ds.get(f'{ingest.safe_stem(ma_ho_so)}.json')

@@ -9,6 +9,9 @@ Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/L
 
 Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồn gốc, thời hạn chỉ lấy từ bảng theo dõi.
 
+Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): đọc thẳng Google Sheet sổ theo dõi trên kho bằng lớp bảng (doc_df — chuỗi như
+read_excel(dtype=str)), không kéo sổ về máy.
+
 Cách chạy:
   python scripts/3_generate_forms.py --tracker data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx
 """
@@ -237,6 +240,15 @@ def generate(template_path, data, out_path, land_list=None, now=None):
     doc.save(out_path)
 
 
+def _buoc2():
+    """Module Bước 2 (tên bắt đầu bằng số nên nạp theo đường dẫn): cột và cách đọc sổ trên kho."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('gcn_tracker', Path(__file__).resolve().parent / '2_gcn_tracker.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def main():
     parser = argparse.ArgumentParser(description='Bước 3: tạo đơn đăng ký Word')
     parser.add_argument('--tracker', default=None, help='Sổ theo dõi (mặc định theo_doi/THEO_DOI_GCN.xlsx của địa bàn)')
@@ -245,6 +257,8 @@ def main():
     parser.add_argument('--out-dir', default=None, help='Thư mục đơn (mặc định dot/<mã phiên>/bieu_mau/)')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
+    import kho
+    tren_kho = kho.tren_kho() and not args.tracker              # trong bộ chạy kho: đọc Google Sheet sổ trên kho
     if not (args.tracker and args.out_dir):
         config.ap_dung_dia_ban(args)
     args.tracker = args.tracker or str(config.THEO_DOI_PATH)
@@ -253,11 +267,20 @@ def main():
     print('=' * 80)
     print('BƯỚC 3: TẠO ĐƠN ĐĂNG KÝ ĐẤT ĐAI')
     print('=' * 80)
-    tracker = Path(args.tracker)
-    if not tracker.exists():
-        raise SystemExit(f'✗ Không thấy bảng theo dõi {tracker}')
-    df = pd.read_excel(tracker, sheet_name='THEO DÕI', dtype=str).dropna(how='all')
-    print(f'\n📂 {tracker}: {len(df)} thửa')
+    if tren_kho:
+        from kho.loi import KhoLoi
+        try:
+            df, t = _buoc2().doc_so_kho(*kho.mo_kho_bang(), config.DIA_BAN)
+        except KhoLoi as e:
+            raise SystemExit(f'✗ {e}') from None
+        df = df.dropna(how='all')
+        print(f'\n📂 Google Sheet {t.duong_dan} trên kho: {len(df)} thửa')
+    else:
+        tracker = Path(args.tracker)
+        if not tracker.exists():
+            raise SystemExit(f'✗ Không thấy bảng theo dõi {tracker}')
+        df = pd.read_excel(tracker, sheet_name='THEO DÕI', dtype=str).dropna(how='all')
+        print(f'\n📂 {tracker}: {len(df)} thửa')
 
     out_dir = Path(args.out_dir)
     dirs = {

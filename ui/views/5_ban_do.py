@@ -21,6 +21,7 @@ from streamlit_folium import st_folium
 from core import ban_do as BD
 from core import paths
 from core.runner import get_runner
+from kho.loi import KhoLoi
 
 runner = get_runner()
 cfg = paths.config
@@ -979,6 +980,21 @@ def _nap_cap_nhat(path_str, mtime):
     return BD.nap_cap_nhat(path_str)
 
 
+KHO = BD.tren_kho()                     # chế độ kho: bảng cập nhật là Google Sheet dùng chung trên kho
+if KHO:
+    @st.cache_resource(ttl=1800, show_spinner='Đang kết nối kho Drive…')
+    def _ket_noi_kho():
+        return BD.ket_noi_kho()
+
+    @st.cache_data(ttl=20, show_spinner=False)
+    def _tep_cap_nhat(dia_ban):
+        return _ket_noi_kho()[0].thong_tin(BD.cap_nhat_tren_kho(dia_ban))
+
+    @st.cache_data(ttl=600, show_spinner='Đang đọc bảng cập nhật trên kho…')
+    def _nap_cap_nhat_kho(file_id, phien_ban):
+        return BD.nap_cap_nhat_kho(_ket_noi_kho()[1], file_id)
+
+
 # Bước 1 theo tổ dân phố (profile ở thanh bên): mỗi TDP lấy đợt mới nhất có Bước 1; "(cả xã)" gộp mọi TDP. Đợt chưa gắn TDP (tdp '')
 # gộp chung, luôn coi là trong phạm vi.
 tdp_chon = paths.tdp_hien()
@@ -1018,9 +1034,20 @@ else:
     bo_phu = phu_list[0] if phu_list else None
     h3.caption(f'Bộ chính: **{_ten_bo(chinh)}**' + (f' · so với **{_ten_bo(bo_phu)}**' if bo_phu else ' · chưa có bộ thứ hai'))
 
-p_cn = cfg.BAN_DO_CAP_NHAT
-cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
-cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+if KHO:
+    try:
+        t_cn = _tep_cap_nhat(cfg.DIA_BAN)
+        cn_mtime = t_cn.phien_ban if t_cn else 0
+        cap_nhat = _nap_cap_nhat_kho(t_cn.id, cn_mtime) if t_cn else {}
+    except KhoLoi as e:
+        st.error(f'Không đọc được bảng cập nhật trên kho: {e}')
+        st.stop()
+    nhan_cn = f'Google Sheet {BD.cap_nhat_tren_kho(cfg.DIA_BAN)} trên kho'
+else:
+    p_cn = cfg.BAN_DO_CAP_NHAT
+    cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
+    cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+    nhan_cn = paths.rel(p_cn)
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}
 if tj.get('loi'):
@@ -1040,7 +1067,7 @@ dong_so = (f'Tờ {so_to} · {_ten_bo(chinh)}: {len(thua)} thửa, {len(thua) - 
            + (f' · {_ten_bo(bo_phu)}: {len(thua_phu)} thửa, **{so_khac} chỗ khác nhau**' if thua_phu else '')
            + (f' · Bước 1 có {len(gd1)} thửa' + (f', {dem.get("TDP khác", 0)} thửa tờ này thuộc TDP khác' if tdp_chon else '')
               if dot_list else ' · **chưa có kết quả Bước 1** → mọi thửa màu xám')
-           + f' · cập nhật ghi vào {paths.rel(p_cn)} ({len(cap_nhat)} thửa).')
+           + f' · cập nhật ghi vào {nhan_cn} ({len(cap_nhat)} thửa).')
 h4.caption(dong_so)
 
 # ---------------------------------------------------------------- 3. Bản đồ (trái) + thông tin thửa và ô cập nhật (phải)
@@ -1251,6 +1278,9 @@ with c_the:
             goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
             k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{cn_mtime}_'
             XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
+            for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
+                st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
+                           + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
             with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
                 gia_tri = {
                     'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=goc.get('Chủ sử dụng xác minh', ''), key=k + 'chu'),
@@ -1267,11 +1297,20 @@ with c_the:
                             st.error(e + ' — chưa lưu.')
                     else:
                         try:
-                            BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, gia_tri)
-                            st.toast(f'Đã lưu thửa {khoa}')
+                            if KHO:
+                                k_kho, b_kho = _ket_noi_kho()
+                                _, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, gia_tri, cn)
+                                _tep_cap_nhat.clear()
+                                _nap_cap_nhat_kho.clear()
+                                st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
+                            else:
+                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, gia_tri)
+                            st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''))
                             st.rerun()
                         except PermissionError:
                             st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
+                        except KhoLoi as e:
+                            st.error(f'Không lưu được lên kho: {e} (giá trị vẫn còn trong ô)')
                 st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
 
 # ---------------------------------------------------------------- 4. Tờ đang mở: thông tin đọc DGN, KML, đối chiếu Bước 1, so sánh hai bộ
