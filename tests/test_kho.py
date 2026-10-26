@@ -79,6 +79,18 @@ def test_sheet_ten_khong_duoi_xuat_xlsx_va_khong_ghi_de_bang_nhi_phan(mc, tmp_pa
     assert an.tao_sheet(f'{DB}/TRANG_THAI').kieu == dd.SHEET
 
 
+def test_sheet_bao_drive_dung_loai_file_goc(mc, tmp_path, monkeypatch):
+    an = kho_cua(mc, AN)
+    goi = []
+    goc = an.dr.tai_len
+    monkeypatch.setattr(an.dr, 'tai_len', lambda nguon, meta, **kw: goi.append(kw['mime']) or goc(nguon, meta, **kw))
+    for duoi in ('xls', 'ods', 'xlsx'):
+        (tmp_path / f'tdp.{duoi}').write_bytes(b'x')
+        an.tai_len(tmp_path / f'tdp.{duoi}', f'{DB}/dau_vao/excel/tdp_{duoi}.xlsx', kieu=dd.SHEET)
+    an.tai_len(b'PK', f'{DB}/dau_vao/excel/byte.xlsx', kieu=dd.SHEET)
+    assert goi == ['application/vnd.ms-excel', 'application/vnd.oasis.opendocument.spreadsheet', dd.MIME_XLSX, dd.MIME_XLSX]
+
+
 def test_trung_ten_ban_tao_som_nhat_thang(mc):
     an = kho_cua(mc, AN)
     an.ghi_bytes(f'{DB}/a/x.json', b'1')
@@ -254,7 +266,8 @@ def test_cli_nhan_so_huu_ghi_dung_luong(mc, capsys):
     out = capsys.readouterr().out
     assert 'Đã nhận sở hữu 1 file' in out and '1 file app tạo chưa thuộc kho mà chủ chưa đề nghị' in out
     dl = dung_luong.doc_ban_ghi_kho(kho_cua(mc, KHO))
-    assert dl.email == KHO and dl.gioi_han == 100 * 1024 ** 3 and dl.da_dung == 3 and dl.luc
+    moc = kho_cua(mc, KHO).thong_tin(kho_nhan_so_huu.TRANG_THAI).kich_thuoc            # mốc siết khóa tiêu đề cũng là file của kho
+    assert dl.email == KHO and dl.gioi_han == 100 * 1024 ** 3 and dl.da_dung == 3 + moc and dl.luc
 
 
 # ---------- dung lượng ----------

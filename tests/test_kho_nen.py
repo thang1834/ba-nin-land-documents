@@ -1,4 +1,4 @@
-"""Nền kho Drive (scripts/kho/): định danh, token, gọi REST — chạy với phiên HTTP giả, không gọi mạng."""
+"""Nền kho Drive (scripts/kho/): định danh, token, gọi REST Drive và Sheets — chạy với phiên HTTP giả, không gọi mạng."""
 
 import json
 import os
@@ -321,6 +321,43 @@ def test_xuat_sheet_ra_xlsx_dung_export(tmp_path):
     dr.tai_ve('S1', tmp_path / 'ra_soat.xlsx', xuat_mime=dinh_danh.MIME_XLSX)
     m, u, kw = dr.phien.goi[0]
     assert u.endswith('/files/S1/export') and kw['params']['mimeType'] == dinh_danh.MIME_XLSX
+
+
+# ---------- Sheets API (kho/sheets_rest.py) và kiểm thử độ trung thực (kho_thu_sheets.py) ----------
+
+def test_sheets_doc_nhieu_vung_va_them_dong_chen_moi():
+    from kho.sheets_rest import SheetsRest
+    tra = iter([Resp(200, {'valueRanges': [{'values': [['k1', 1]]}, {}]}), Resp(200, {'updates': {'updatedRows': 1}}),
+                loi(429, 'rateLimitExceeded'), Resp(200, {'replies': [{}]})])
+    sr = SheetsRest(Phien(lambda m, u, kw: next(tra)), ngu=lambda s: None)
+    assert sr.sheets_doc('S1', ['A1:B2', 'Z1']) == [[['k1', 1]], []]                 # vùng trống → []
+    sr.sheets_noi_dong('S1', 'A1:B1', [['k2', 2]])
+    sr.sheets_cap_nhat('S1', [{'repeatCell': {}}])                                  # 429 → thử lại như Drive
+    (_, u0, kw0), (m1, u1, kw1), *_, (_, u3, kw3) = sr.phien.goi
+    assert u0.endswith('/spreadsheets/S1/values:batchGet') and kw0['params']['valueRenderOption'] == 'UNFORMATTED_VALUE'
+    assert m1 == 'POST' and u1.endswith('/values/A1%3AB1:append')                 # vùng mã hóa (tên tab có dấu, khoảng trắng)
+    assert kw1['params'] == {'valueInputOption': 'RAW', 'insertDataOption': 'INSERT_ROWS'}   # F-09: chỉ INSERT_ROWS không mất dòng
+    assert u3.endswith('/spreadsheets/S1:batchUpdate') and len(sr.phien.goi) == 4
+
+
+def test_so_sanh_workbook_bo_qua_byte_alpha_cua_mau(tmp_path):
+    import openpyxl
+    from openpyxl.styles import PatternFill
+    import kho_thu_sheets
+    a, b = tmp_path / 'a.xlsx', tmp_path / 'b.xlsx'
+    for f, mau, an, cccd in ((a, '00FFF2CC', 'hidden', '012345678901'), (b, 'FFFFF2CC', 'visible', '12345678901')):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws['A1'] = 'Mã'
+        ws['A1'].fill = PatternFill('solid', fgColor=mau)
+        ws['A2'] = cccd
+        ws['A2'].number_format = '@' if f == a else 'General'
+        wb.create_sheet('_DANH_MUC').sheet_state = an
+        wb.save(f)
+    kh = kho_thu_sheets.so_sanh_workbook(a, b)
+    assert kh['mau'] == [] and kh['tab_an'] == ['_DANH_MUC: hidden → visible']
+    assert kh['gia_tri'] == ["Sheet!A2: '012345678901' → '12345678901'"] and kh['dinh_dang_chu'] == ['Sheet!A2: @ → General']
+    assert not any(kho_thu_sheets.so_sanh_workbook(a, a).values())
 
 
 # ---------- kho_dang_nhap.py ----------

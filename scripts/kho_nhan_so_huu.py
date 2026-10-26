@@ -2,8 +2,11 @@
 Việc nền của máy quản trị (token kho — đăng nhập trước: kho_dang_nhap.py --kho), mỗi lượt:
   1. nhận sở hữu mọi file người trong nhóm đã đề nghị chuyển về kho;
   2. làm các yêu cầu chỉ chủ sở hữu làm được (_he_thong/yeu_cau/, kho/yeu_cau.py — bỏ vào thùng rác đầu ra cũ của người khác);
-  3. dọn khóa thuê của kho đã hết hạn quá 1 ngày, báo khóa hết hạn của người khác (họ tự dọn ở lần chạy sau);
-  4. ghi dung lượng kho vào _he_thong/dung_luong.json cho mọi máy đọc (người trong nhóm không xem được dung lượng tài khoản kho).
+  3. siết vùng khóa dòng tiêu đề (gtdd:tieu_de) của Google Sheet về chỉ tài khoản kho: Sheets tự thêm người tạo vùng khóa vào danh
+     sách người sửa, nên người chạy Bước 2 lần đầu vẫn sửa được tiêu đề sổ. Xét Sheet vừa nhận sở hữu và Sheet của kho có sửa từ
+     lượt trước (mốc trong _he_thong/viec_nen.json; chưa có mốc → mọi Sheet của kho, một lượt đọc mỗi Sheet);
+  4. dọn khóa thuê của kho đã hết hạn quá 1 ngày, báo khóa hết hạn của người khác (họ tự dọn ở lần chạy sau);
+  5. ghi dung lượng kho vào _he_thong/dung_luong.json cho mọi máy đọc (người trong nhóm không xem được dung lượng tài khoản kho).
 
   python -X utf8 scripts/kho_nhan_so_huu.py                # chạy một lượt, in ra màn hình
   python -X utf8 scripts/kho_nhan_so_huu.py --chi-xem      # liệt kê file chưa thuộc kho, không làm gì
@@ -17,6 +20,7 @@ Lịch chạy dưới tài khoản Windows đang đăng nhập (token kho mã h�
 
 import argparse
 import contextlib
+import json
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -24,16 +28,41 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from kho import dung_luong, khoa, mo_kho, so_huu, yeu_cau  # noqa: E402
+from kho import bang, dinh_danh as dd, dung_luong, khoa, mo_kho, so_huu, yeu_cau  # noqa: E402
 from kho.loi import KhoLoi  # noqa: E402
 
 OK, WARN, ERR = '✓', '⚠', '✗'
 TEN_LICH = 'GTDD kho nhan so huu'
 KHOA_CU_SAU = timedelta(days=1)
+TRANG_THAI = '_he_thong/viec_nen.json'             # mốc lượt siết khóa tiêu đề trước (giờ Drive)
 
 
-def mot_luot(kho):
-    """Một lượt việc nền. → mã thoát (1 nếu có lỗi)."""
+def siet_khoa(kho, nhan_moi, sr=None):
+    """Bước 3 của lượt: siết vùng khóa dòng tiêu đề của Sheet vừa nhận (nhan_moi: ID) và Sheet của kho sửa từ mốc lượt trước.
+    Mốc chỉ dời khi mọi Sheet siết được (lỗi thì lượt sau xét lại). → (số Sheet đã siết, số Sheet đã xét, [(ID, lỗi)])."""
+    tt = json.loads(kho.doc_bytes(TRANG_THAI)) if kho.thong_tin(TRANG_THAI) else {}
+    bat_dau = khoa._iso(kho.dr.gio_may_chu())
+    q = f"mimeType = '{dd.MIME_SHEET}' and 'me' in owners and properties has {{ key='gk' and value='sheet' }} and trashed = false"
+    if tt.get('siet_khoa_den'):
+        q += f" and modifiedTime > '{tt['siet_khoa_den']}'"
+    ids = [f['id'] for f in kho.dr.files_list(q)]
+    ids += [fid for fid in nhan_moi if fid not in ids and kho.dr.files_get(fid).get('mimeType') == dd.MIME_SHEET]
+    da_siet, loi = 0, []
+    for fid in ids:
+        try:
+            if sr is None:
+                from kho.sheets_rest import SheetsRest
+                sr = SheetsRest(kho.dr.phien)
+            da_siet += bool(bang.siet_khoa_tieu_de(sr, fid, kho.kho_email))
+        except KhoLoi as e:
+            loi.append((fid, str(e)))
+    if not loi:
+        kho.ghi_bytes(TRANG_THAI, json.dumps({**tt, 'siet_khoa_den': bat_dau}, ensure_ascii=False, indent=1).encode('utf-8'))
+    return da_siet, len(ids), loi
+
+
+def mot_luot(kho, sr=None):
+    """Một lượt việc nền (sr: kết nối Sheets — mặc định cùng phiên với kho). → mã thoát (1 nếu có lỗi)."""
     loi = 0
     kq = so_huu.nhan_so_huu(kho.dr, kho.ai.email)
     print(f'{OK} Đã nhận sở hữu {len(kq.xong)} file')
@@ -48,6 +77,12 @@ def mot_luot(kho):
             ky = OK if ket in ('xong', 'da_khong_con') else ERR if ket.startswith('loi') else WARN
             print(f'{ky} Yêu cầu {bc["yeu_cau"]} của {bc["tu"]}: {p} — {ket}')
             loi += ket.startswith('loi')
+    da_siet, da_xet, loi_siet = siet_khoa(kho, kq.xong, sr)
+    if da_siet:
+        print(f'{OK} Siết khóa dòng tiêu đề {da_siet}/{da_xet} Google Sheet về chỉ tài khoản kho')
+    for fid, ly_do in loi_siet:
+        print(f'{ERR} Siết khóa tiêu đề {fid}: {ly_do}')
+        loi += 1
     bay_gio = kho.dr.gio_may_chu()
     cu = [f for f in kho.dr.files_list("properties has { key='gk' and value='khoa' } and trashed = false")
           if (f.get('properties') or {}).get('gx', '9') < khoa._iso(bay_gio - KHOA_CU_SAU)]
@@ -84,8 +119,8 @@ def _schtasks(lenh, chay):
     return r.returncode, (r.stdout or '') + (r.stderr or '')
 
 
-def main(argv=None, kho=None, chay=subprocess.run):
-    p = argparse.ArgumentParser(description='Máy quản trị: nhận sở hữu, làm yêu cầu, dọn khóa, ghi dung lượng kho')
+def main(argv=None, kho=None, chay=subprocess.run, sr=None):
+    p = argparse.ArgumentParser(description='Máy quản trị: nhận sở hữu, làm yêu cầu, siết khóa tiêu đề Sheet, dọn khóa, ghi dung lượng kho')
     g = p.add_mutually_exclusive_group()
     g.add_argument('--chi-xem', action='store_true', help='chỉ liệt kê file chưa thuộc kho (ai sở hữu, đã đề nghị chưa)')
     g.add_argument('--lich', action='store_true', help='chạy một lượt, ghi log vào data/_he_thong/kho_nhan_so_huu/<ngày>.log')
@@ -112,11 +147,11 @@ def main(argv=None, kho=None, chay=subprocess.run):
         with open(thu_muc / f'{datetime.now():%Y-%m-%d}.log', 'a', encoding='utf-8') as f, \
                 contextlib.redirect_stdout(f), contextlib.redirect_stderr(f):
             print(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}')
-            return _chay(kho, a)
-    return _chay(kho, a)
+            return _chay(kho, a, sr)
+    return _chay(kho, a, sr)
 
 
-def _chay(kho, a):
+def _chay(kho, a, sr=None):
     try:
         kho = kho or mo_kho('kho')
         if a.chi_xem:
@@ -127,7 +162,7 @@ def _chay(kho, a):
             ycs = yeu_cau.cho_xu_ly(kho)
             print(f'{OK} {len(ycs)} yêu cầu chờ làm' + ''.join(f'\n   {t.duong_dan} — {d.get("tu")}: {d.get("ly_do")}' for t, d in ycs))
             return 0
-        return mot_luot(kho)
+        return mot_luot(kho, sr)
     except KhoLoi as e:
         print(f'{ERR} {e}')
         return 1

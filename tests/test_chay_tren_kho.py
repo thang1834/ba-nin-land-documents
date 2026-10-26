@@ -58,8 +58,9 @@ ARGV1 = ['--buoc', '1', '--dot', 'p1', '--dia-ban', DB, '--', '1_process_land_da
 def test_ke_hoach_tung_buoc():
     k1 = ke_hoach.lap(1, DB, 'p1')
     assert k1.khoa == (f'{DB}:phien_p1_excel',) and k1.day == (f'{DB}/dot/p1/phan_loai',) == k1.goc_day
-    assert ke_hoach.lap(2, DB).keo_neu_co == (f'{DB}/theo_doi/THEO_DOI_GCN.xlsx',)
-    assert ke_hoach.lap(3, DB, 'p1').keo == (f'{DB}/theo_doi/THEO_DOI_GCN.xlsx',)
+    assert ke_hoach.lap(2, DB) == ke_hoach.KeHoach(2, khoa=(f'{DB}:theo_doi',))       # sổ là Google Sheet: ghi thẳng, không kéo / đẩy
+    k3 = ke_hoach.lap(3, DB, 'p1')
+    assert k3.keo == () and k3.keo_neu_co == () and k3.day == (f'{DB}/dot/p1/bieu_mau',)   # Bước 3 đọc sổ thẳng trên kho
     assert ke_hoach.lap(0, DB).day == ()
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap(1, DB)
@@ -251,12 +252,15 @@ def test_bo_chay_don_khoa_het_han_cua_minh_khi_bat_dau(mc):
 
 # ---------- yêu cầu máy quản trị, việc nền ----------
 
-def test_yeu_cau_bo_dau_ra_cu_cua_nguoi_khac(mc, capsys):
-    """Sổ theo dõi (của Bình, đã về kho) mất trên máy An sau Bước 2 → An gửi yêu cầu; máy quản trị kiểm rồi bỏ vào thùng rác."""
+def test_yeu_cau_bo_dau_ra_cu_cua_nguoi_khac(mc, capsys, monkeypatch):
+    """File kéo về trong phạm vi đẩy (của Bình, đã về kho) mất trên máy An sau khi chạy → An gửi yêu cầu; máy quản trị kiểm rồi bỏ
+    vào thùng rác. Kế hoạch giả kéo sổ xlsx như Bước 2 giai đoạn 2 (nay sổ là Google Sheet, không kéo) — Bước 4 sẽ dùng lại luồng này."""
     import kho_nhan_so_huu
     from kho import yeu_cau
     ky = kho_cua(mc, KHO)
     so = ky.ghi_bytes(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx', b'so cu')
+    monkeypatch.setattr(ke_hoach, 'lap', lambda buoc, db, ma=None: ke_hoach.KeHoach(
+        2, khoa=(f'{db}:theo_doi',), keo_neu_co=(f'{db}/theo_doi/THEO_DOI_GCN.xlsx',), day=(f'{db}/theo_doi',)))
 
     def xoa_so(script, tham_so, vt, dia_ban):
         vt.cuc_bo(f'{dia_ban}/theo_doi/THEO_DOI_GCN.xlsx').unlink()
