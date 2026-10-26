@@ -14,10 +14,10 @@ from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from core import commands, logview, paths, tien_trinh
 from core.runner import get_runner
+from trang import nhung
 
 NONE = '— không —'
 MOI = '＋ Phiên mới…'
@@ -344,7 +344,7 @@ def ve(luong):
             text = runner.tail(3000)
             if st.session_state.get(k('loc_log')) == 'Chỉ cảnh báo & lỗi':
                 text = '\n'.join(ln for ln in text.split('\n') if logview.classify(ln) in ('err', 'warn', 'step', 'ok', 'done'))
-            components.html(logview.render(text, True, st.session_state.get(k('gom_ho_so'), True)), height=520, scrolling=False)
+            nhung.html(logview.render(text, True, st.session_state.get(k('gom_ho_so'), True)), height=520)
             if not runner.is_running() and st.session_state.get(k('was_running')):
                 st.session_state[k('was_running')] = False
                 st.rerun()
