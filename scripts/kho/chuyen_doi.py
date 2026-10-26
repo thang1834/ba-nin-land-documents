@@ -7,6 +7,7 @@ Kiểm thử độ trung thực 26/10/2026 (F-01, F-02, F-03, F-12) cho thấy D
   biết giao diện Sheets có hiện danh sách không → đổi thành vùng trực tiếp ='_DANH_MUC'!$A$2:$A$69 (giữ strict, thông báo nhập);
 - locale vi_VN + múi giờ Asia/Ho_Chi_Minh (bảng tạo theo locale tài khoản kho, múi giờ Etc/GMT).
 Kéo về vẫn là xuất xlsx (Kho.tai_ve): sổ 30 000 dòng × 36 cột chỉ 2,2 MB, xa giới hạn xuất 10 MB (F-11).
+Bộ chạy (chay_tren_kho) gọi chuan_hoa cho mọi file đẩy thành Sheet theo KeHoach.day_sheet / day_xem (dong_bo.day).
 """
 
 import re
