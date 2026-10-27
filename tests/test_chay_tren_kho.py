@@ -195,11 +195,11 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
     assert tien_trinh.mo_goi_kho(['x.py', '--a']) == ['x.py', '--a']
     script, args, _ = commands.build_argv(5, {'batch_id': 'p1'})                  # Bước 5 chạy được trên kho (một máy)
     assert script == 'chay_tren_kho.py' and args[:6] == ['--buoc', '5', '--dot', 'p1', '--', '5_export_ocr_report.py']
-    chuan = dia_ban_tam.DATA_ROOT / 'bo_chuan.json'
-    chuan.write_text('{}', encoding='utf-8')
-    monkeypatch.setattr(dia_ban_tam, 'BO_CHUAN_JSON', chuan)
-    with pytest.raises(ValueError, match='chấm điểm OCR'):                       # chấm điểm OCR chưa chạy trên kho
-        commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})
+    from core import kho_ui
+    monkeypatch.setattr(kho_ui, 'co_bo_chuan', lambda: True)                     # kiểm bộ chuẩn trên kho: test_giao_dien_kho
+    script, args, _ = commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})          # chấm điểm: việc riêng của bộ chạy
+    assert script == 'chay_tren_kho.py' and args == ['--buoc', 'danh_gia', '--dot', 'p1', '--', 'danh_gia_ocr.py', '--dot', 'p1']
+    assert commands.viec_thuoc({'argv': [script, *args]}) == ('ocr', 4)
     _, args, warn = commands.build_argv(4, {'batch_id': 'p1', 'source': str(dia_ban_tam.DIA_BAN_DIR / 'dau_vao' / 'ho_so_quet' / 'bo'),
                                             'ghi_de': True})               # Ép chạy lại: kết quả cũ trên kho, không ở data/ trên máy
     assert '--ghi-de' in args and 'kho:dau_vao/ho_so_quet/bo' in args and 'ngay trên Drive' in warn[0]
@@ -478,3 +478,95 @@ def test_doc_lai_tat_ca_tren_kho_keo_moi_dgn_ghi_de_dung_to(mc):
 def test_ten_viec_cua_buoc_ban_do(mc, capsys):
     assert chay_tren_kho.main(['--buoc', 'ban_do', '--', '1_process_land_data.py'], kho=kho_cua(mc, AN)) == 2
     assert 'phải là script của Đọc bản đồ: xuat_ban_do.py' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- Chấm điểm OCR trên kho (--buoc danh_gia -- danh_gia_ocr.py)
+DG = f'{DB}/dot/p1'
+ARGV_DG = ['--buoc', 'danh_gia', '--dot', 'p1', '--dia-ban', DB, '--', 'danh_gia_ocr.py', '--dot', 'p1']
+BO_CHUAN_GIA = {'_nguon': 'giả', 'HS1': {'gcn': {'C': 'CS 01', 'D': '2020-01-02', 'T': '5', 'U': '12'},
+                                         'nguoi': [{'I': '000000000001', 'H': 'Nguyễn Văn Thử', 'J': '', 'K': '', 'L': 'TDP Thử'}]}}
+
+
+def ho_so_json(**sua):
+    dong = {'_ma_ho_so': 'HS1', 'C': 'CS 01', 'D': '2020-01-02', 'T': '5', 'U': '12', 'H': 'Nguyễn Văn Thử', 'I': '000000000001',
+            'L': 'TDP Thử', **sua}
+    return json.dumps({'ma_ho_so': 'HS1', 'rows': [dong]}, ensure_ascii=False).encode()
+
+
+def phien_da_ocr(mc, bo_chuan=True):
+    """Phiên p1 đã OCR trên kho: JSON hồ sơ cạnh ảnh trang, PDF, dấu _xong.json; bộ chuẩn chuan/ do quản trị đưa lên, An chỉ được xem."""
+    ky = kho_cua(mc, KHO)
+    mc.chia_se(ky.dam_bao_diem_vao('chuan').id, AN, 'reader')
+    if bo_chuan:
+        ky.ghi_bytes(ke_hoach.BO_CHUAN, json.dumps(BO_CHUAN_GIA, ensure_ascii=False).encode())
+    ky.ghi_bytes(f'{DG}/ho_so/HS1/HS1.json', ho_so_json())
+    for ten in ('trang_1.png', 'HS1-GCN.pdf', '_xong.json'):
+        ky.ghi_bytes(f'{DG}/ho_so/HS1/{ten}', b'x')
+    ky.ghi_bytes(f'{DG}/manifest.json', b'{}')
+    return ky
+
+
+def test_ke_hoach_cham_diem():
+    k = ke_hoach.lap('danh_gia', DB, 'p1', ['--dot', 'p1'])
+    assert k.khoa == ke_hoach.lap(5, DB, 'p1').khoa == (f'{DB}:phien_p1_ocr',)              # phần OCR của phiên, như Bước 4 / 5
+    assert k.keo == ('chuan/bo_chuan.json',) and k.keo_mau == ((f'{DG}/ho_so', '[!_]*.json'),)   # JSON hồ sơ, không ảnh trang
+    assert k.day == (f'{DG}/danh_gia',) == k.goc_day and not k.keo_neu_co                     # chấm lại: ghi đè đúng file cũ
+    k2 = ke_hoach.lap('danh_gia', DB, 'p1', ['--dot', 'p1', '--chuan', 'kho:dot/p1/bo_chuan_thu.json'])   # bộ chuẩn riêng: không kéo bộ chung
+    assert k2.keo == () and k2.keo_mau == k.keo_mau and k2.day == k.day
+    with pytest.raises(KhoLoi, match='mã phiên'):
+        ke_hoach.lap('danh_gia', DB)
+    for ts in (['--tao-chuan-tu-ra-soat', 'kho:dot/p1/ra_soat.xlsx'], ['--dot', 'p1', '--tao-chuan-tu-dot=p1']):
+        with pytest.raises(KhoLoi, match='chưa chạy được trên kho'):                          # chuan/ chung cả kho, người làm chỉ xem
+            ke_hoach.lap('danh_gia', DB, 'p1', ts)
+
+
+def test_cham_diem_tren_kho_keo_json_va_bo_chuan_day_danh_gia(mc, capsys):
+    """Chạy đúng scripts/danh_gia_ocr.py (tiến trình con) trong vùng tạm: chỉ JSON hồ sơ và bộ chuẩn của kho được kéo về (không ảnh
+    trang, PDF, _xong.json, manifest); script đọc bộ chuẩn kéo về (config.BO_CHUAN_JSON theo gốc dữ liệu); danh_gia/<mã>.md lên kho.
+    Chấm lại sau khi JSON đổi: ghi đè đúng file cũ, không thành bản xung đột."""
+    ky = phien_da_ocr(mc)
+    thay = []
+
+    def chay(script, tham_so, vt, dia_ban):
+        thay.append(sorted(vt.logic(p) for p in vt.data.rglob('*') if p.is_file()))
+        return chay_tren_kho.chay_script(script, tham_so, vt, dia_ban)
+    assert chay_tren_kho.main(ARGV_DG, kho=kho_cua(mc, AN), chay=chay) == 0
+    assert thay[0] == [f'{DG}/ho_so/HS1/HS1.json', 'chuan/bo_chuan.json']
+    out = capsys.readouterr().out
+    assert 'Chạy danh_gia_ocr.py trên kho Drive' in out and f'Giữ khóa: {DB}:phien_p1_ocr' in out and 'Kéo về 2 file' in out
+    assert '1 tạo' in out and 'Đã xóa vùng tạm' in out
+    t = ky.thong_tin(f'{DG}/danh_gia/p1.md')
+    assert '**Đúng 6/6 ô = 100.0%**' in ky.doc_bytes(t.duong_dan).decode('utf-8') and t.chu == AN
+    ky.ghi_bytes(f'{DG}/ho_so/HS1/HS1.json', ho_so_json(C='CS 02'))                          # phân tích lại: C đọc sai
+    assert chay_tren_kho.main(ARGV_DG, kho=kho_cua(mc, AN), chay=chay) == 0
+    assert '1 cập nhật' in capsys.readouterr().out
+    t2 = ky.thong_tin(f'{DG}/danh_gia/p1.md')
+    md = ky.doc_bytes(t2.duong_dan).decode('utf-8')
+    assert t2.id == t.id and '**Đúng 5/6 ô = 83.3%**' in md and '| HS1 | C | CS 01 | CS 02 |' in md
+    assert [x.duong_dan for x in ky.liet_ke(f'{DG}/danh_gia')] == [f'{DG}/danh_gia/p1.md']     # không có bản xung đột
+    assert vung_tam.con_sot() == [] and khoa.xem_khoa(kho_cua(mc, AN), f'{DB}:phien_p1_ocr') == []
+
+
+def test_cham_diem_tren_kho_theo_bo_chuan_rieng(mc, capsys):
+    """--chuan kho:<file trong địa bàn> (bộ chuẩn thử): kho không có chuan/bo_chuan.json vẫn chấm được, bộ chạy kéo file đó theo đối số kho:."""
+    ky = phien_da_ocr(mc, bo_chuan=False)
+    ky.ghi_bytes(f'{DG}/bo_chuan_thu.json', json.dumps(BO_CHUAN_GIA, ensure_ascii=False).encode())
+    argv = ARGV_DG + ['--chuan', 'kho:dot/p1/bo_chuan_thu.json']
+    assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=chay_tren_kho.chay_script) == 0
+    assert 'Kéo về 2 file' in capsys.readouterr().out                                      # JSON hồ sơ + bộ chuẩn riêng
+    md = ky.doc_bytes(f'{DG}/danh_gia/p1.md').decode('utf-8')
+    assert 'theo bộ chuẩn `bo_chuan_thu.json`' in md and '**Đúng 6/6 ô = 100.0%**' in md and vung_tam.con_sot() == []
+
+
+def test_cham_diem_tren_kho_thieu_bo_chuan_va_tao_chuan_bi_tu_choi(mc, capsys):
+    """Kho chưa có bộ chuẩn: dừng trước khi chạy script, không để lại vùng tạm hay khóa. Tạo bộ chuẩn qua bộ chạy: từ chối rõ ràng."""
+    phien_da_ocr(mc, bo_chuan=False)
+    goi = []
+    assert chay_tren_kho.main(ARGV_DG, kho=kho_cua(mc, AN), chay=lambda *a: goi.append(a) or 0) == 1
+    assert 'Không có trên kho: chuan/bo_chuan.json' in capsys.readouterr().out and goi == [] and vung_tam.con_sot() == []
+    assert khoa.xem_khoa(kho_cua(mc, AN), f'{DB}:phien_p1_ocr') == []
+    argv = ['--buoc', 'danh_gia', '--dia-ban', DB, '--', 'danh_gia_ocr.py', '--tao-chuan-tu-ra-soat', 'kho:dot/p1/ra_soat.xlsx']
+    assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=lambda *a: goi.append(a) or 0) == 1
+    assert 'Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy được trên kho' in capsys.readouterr().out and goi == []
+    assert chay_tren_kho.main(['--buoc', 'danh_gia', '--dot', 'p1', '--', '5_export_ocr_report.py'], kho=kho_cua(mc, AN)) == 2
+    assert 'phải là script của Chấm điểm OCR: danh_gia_ocr.py' in capsys.readouterr().out
