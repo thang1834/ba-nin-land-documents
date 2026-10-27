@@ -164,7 +164,7 @@ Thay cho Excel, có thể nhập ngay trên trang **Sổ theo dõi** của giao 
 python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
 ```
 
-Chỉ tạo đơn cho dòng: Xác minh chủ = *Đã xác minh*, Tình trạng cấp GCN = *Chưa cấp*, Đồng sử dụng = *Không*, đủ chủ/CCCD/địa chỉ/tờ/thửa/diện tích; đất ở phải có mã `ONT` hoặc `ODT`. Đơn ra ở `data/<địa bàn>/dot/<mã phiên>/bieu_mau/…`; thửa chưa tạo và lý do ở `LY_DO_CHUA_TAO_<mã phiên>.xlsx`. Đơn ký xong lưu vào `data/<địa bàn>/dau_vao/bieu_mau_da_ky/`.
+Chỉ tạo đơn cho dòng: Xác minh chủ = *Đã xác minh*, Tình trạng cấp GCN = *Chưa cấp*, Đồng sử dụng = *Không*, đủ chủ/CCCD/địa chỉ/tờ/thửa/diện tích; đất ở phải có mã `ONT` hoặc `ODT`. Đơn ra ở `data/<địa bàn>/dot/<mã phiên>/bieu_mau/…`; thửa chưa tạo và lý do ở `LY_DO_CHUA_TAO_<mã phiên>.xlsx`. Chạy lại Bước 3 thì đơn của thửa không còn đủ điều kiện (bỏ xác minh, đổi tên chủ…) được dời sang `bieu_mau/_cu_<giờ chạy>/`, không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại, đừng in đơn trong `_cu_…`. Đơn ký xong lưu vào `data/<địa bàn>/dau_vao/bieu_mau_da_ky/`.
 
 ## 5. Luồng hồ sơ quét
 

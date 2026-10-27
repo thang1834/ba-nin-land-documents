@@ -6,19 +6,23 @@ Bước 3: Tạo đơn đăng ký (Word) cho hồ sơ đã xác minh chủ và x
 - đủ dữ liệu: chủ sử dụng, số CCCD, địa chỉ thường trú, số tờ, số thửa, diện tích, địa chỉ thửa
   (nông nghiệp: thêm mã loại đất).
 Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx.
+Đơn đã có trong dat_o/, nong_nghiep_*/ mà lần chạy này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời
+sang bieu_mau/_cu_<giờ chạy>/<thư mục>/ — không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại.
 
 Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồn gốc, thời hạn chỉ lấy từ bảng theo dõi.
 
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): đọc thẳng Google Sheet sổ theo dõi trên kho bằng lớp bảng (doc_df — chuỗi như
-read_excel(dtype=str)), không kéo sổ về máy.
+read_excel(dtype=str)), không kéo sổ về máy; đơn cũ không kéo về vùng tạm nên dời thẳng trên Drive (giữ ID file).
 
 Cách chạy:
   python scripts/3_generate_forms.py --tracker data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx
 """
 
 import argparse
+import os
 import re
 import sys
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -240,6 +244,43 @@ def generate(template_path, data, out_path, land_list=None, now=None):
     doc.save(out_path)
 
 
+def doi_don_cu(dirs, moi, cu_dir):
+    """Đơn .docx trong các thư mục đơn mà lần chạy này không tạo lại (moi: tập đường dẫn vừa tạo) → cu_dir/<thư mục>/, không xóa.
+    → (số đơn đã dời, [lỗi]) — đơn đang mở trong Word không dời được thì báo lỗi, để nguyên."""
+    da, loi = 0, []
+    for d in dirs.values():
+        for f in sorted(d.glob('*.docx')):
+            if f in moi or f.name.startswith('~$'):
+                continue
+            try:
+                (cu_dir / d.name).mkdir(parents=True, exist_ok=True)
+                os.replace(f, cu_dir / d.name / f.name)
+                da += 1
+            except OSError as e:
+                loi.append(f'{f.name}: {e}')
+    return da, loi
+
+
+def doi_don_cu_kho(k, goc, dirs, moi, cu_ten):
+    """Như doi_don_cu, trên kho: bộ chạy không kéo đơn cũ về vùng tạm nên dời thẳng trên Drive vào <goc>/<cu_ten>/<thư mục>/
+    (goc: đường dẫn logic của bieu_mau/ của phiên; giữ ID file, người sửa dời được file của kho)."""
+    from kho import dinh_danh as dd
+    from kho.loi import KhoLoi
+    da, loi = 0, []
+    for d in dirs.values():
+        ten_moi = {unicodedata.normalize('NFC', f.name) for f in moi if f.parent == d}
+        for x in k.liet_ke(f'{goc}/{d.name}'):
+            ten = dd.ten(x.duong_dan)
+            if x.kieu != dd.NHI_PHAN or not ten.lower().endswith('.docx') or unicodedata.normalize('NFC', ten) in ten_moi:
+                continue
+            try:
+                k.di_chuyen(x.duong_dan, f'{goc}/{cu_ten}/{d.name}/{ten}')
+                da += 1
+            except KhoLoi as e:
+                loi.append(f'{ten}: {e}')
+    return da, loi
+
+
 def _buoc2():
     """Module Bước 2 (tên bắt đầu bằng số nên nạp theo đường dẫn): cột và cách đọc sổ trên kho."""
     import importlib.util
@@ -267,12 +308,16 @@ def main():
     print('=' * 80)
     print('BƯỚC 3: TẠO ĐƠN ĐĂNG KÝ ĐẤT ĐAI')
     print('=' * 80)
-    if tren_kho:
+    kn = None                                                     # (Kho, Bang) trong bộ chạy kho: đọc sổ, dời đơn cũ trên Drive
+    if kho.tren_kho():
         from kho.loi import KhoLoi
         try:
-            df, t = _buoc2().doc_so_kho(*kho.mo_kho_bang(), config.DIA_BAN)
+            kn = kho.mo_kho_bang()
+            if tren_kho:
+                df, t = _buoc2().doc_so_kho(*kn, config.DIA_BAN)
         except KhoLoi as e:
             raise SystemExit(f'✗ {e}') from None
+    if tren_kho:
         df = df.dropna(how='all')
         print(f'\n📂 Google Sheet {t.duong_dan} trên kho: {len(df)} thửa')
     else:
@@ -304,6 +349,7 @@ def main():
     print(f'   Đủ điều kiện: {len(eligible)}; chưa tạo: {len(skipped)}')
 
     created = {'dat_o': 0, 'nn1': 0, 'nnN': 0}
+    moi = set()                                                   # đơn lần này tạo — mọi đơn khác trong thư mục đơn là đơn cũ
     errors = []
 
     # Đất ở: mỗi thửa một mẫu
@@ -313,6 +359,7 @@ def main():
         name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
         try:
             generate(config.WORD_DAT_O, data, dirs['dat_o'] / name)
+            moi.add(dirs['dat_o'] / name)
             created['dat_o'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Lỗi': str(e)})
@@ -336,6 +383,7 @@ def main():
                 data = {**person_data(first, now), **parcel_data(first)}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
                 generate(config.WORD_NN_1_THUA, data, dirs['nn1'] / name)
+                moi.add(dirs['nn1'] / name)
                 created['nn1'] += 1
             else:
                 land_list = [{
@@ -347,9 +395,24 @@ def main():
                 data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
                 generate(config.WORD_NN_NHIEU_THUA, data, dirs['nnN'] / name, land_list=land_list, now=now)
+                moi.add(dirs['nnN'] / name)
                 created['nnN'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': ', '.join(text(r['Mã tờ-thửa']) for r in rows), 'Lỗi': str(e)})
+
+    # Đơn cũ không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) → bieu_mau/_cu_<giờ>/, không để lẫn với đơn hiện hành
+    cu_ten = f'_cu_{now:%Y%m%d_%H%M%S}'
+    noi_cu, da_doi, loi_doi = out_dir / cu_ten, 0, []
+    if kn is None:
+        da_doi, loi_doi = doi_don_cu(dirs, moi, out_dir / cu_ten)
+    else:
+        try:
+            goc = Path(out_dir).resolve().relative_to(Path(config.DATA_DIR).resolve()).as_posix()
+        except ValueError:
+            goc = None                                            # --out-dir ngoài cây data/: không phải bieu_mau/ của phiên trên kho
+        if goc:
+            noi_cu = f'{goc}/{cu_ten} trên kho'
+            da_doi, loi_doi = doi_don_cu_kho(kn[0], goc, dirs, moi, cu_ten)
 
     report = out_dir / f'LY_DO_CHUA_TAO_{args.run_id}.xlsx'
     with pd.ExcelWriter(report, engine='openpyxl') as writer:
@@ -363,6 +426,10 @@ def main():
     print(f'📁 NN 1 chủ 1 thửa: {dirs["nn1"]} ({created["nn1"]} đơn)')
     print(f'📁 NN 1 chủ nhiều thửa: {dirs["nnN"]} ({created["nnN"]} đơn)')
     print(f'📄 Lý do chưa tạo / lỗi: {report} ({len(skipped)} chưa tạo, {len(errors)} lỗi)')
+    if da_doi:
+        print(f'↪ {da_doi} đơn cũ không tạo lại lần này (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) dời sang {noi_cu}')
+    for x in loi_doi:
+        print(f'   ⚠ Không dời được đơn cũ {x}')
     print('=' * 80)
 
 
