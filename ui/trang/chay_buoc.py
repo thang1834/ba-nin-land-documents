@@ -235,10 +235,11 @@ def ve(luong):
             with st.status(f'Đang chạy {s["label"]} — {td["thong_diep"]} — {s["elapsed"]}', state='running', expanded=True):
                 if td['pha_kho']:
                     st.caption(tien_trinh.thanh_pha_kho(td['pha_kho']))
-                if td['i'] is not None and td['n']:
-                    st.progress(min(1.0, td['i'] / td['n']), text=f'{td["i"]} / {td["n"]} hồ sơ')
-                elif td['pha'] and td['pha_kho'] in (None, 'chay'):     # đang kéo / đẩy / kiểm: pha cuối của script đã cũ
-                    st.caption(td['pha'])
+                if td['pha_kho'] in (None, 'chay'):      # đang kéo / đẩy / kiểm: i/N và pha cuối của script đã cũ (N/N trông như xong)
+                    if td['i'] is not None and td['n']:
+                        st.progress(min(1.0, td['i'] / td['n']), text=f'{td["i"]} / {td["n"]} hồ sơ')
+                    elif td['pha']:
+                        st.caption(td['pha'])
                 with st.popover('⏹ Dừng việc đang chạy'):
                     st.warning('Dừng sẽ giết cả tiến trình con; phiên Bước 4 dở dang phải chạy lại với mã phiên mới.')
                     if st.button('Xác nhận dừng', type='primary', key=k('xac_nhan_dung')):
