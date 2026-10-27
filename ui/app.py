@@ -2,12 +2,13 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Sáu trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ | Chạy bước OCR · Rà soát OCR | Hướng dẫn — tất cả làm việc trên
+Sáu trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
+hướng dẫn chi tiết) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
 Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
 Chế độ kho Drive (KHO_BACKEND=drive): thanh bên có khối Kho Drive (đăng nhập Gmail, dung lượng, …) và danh sách địa bàn lấy từ kho —
-core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hướng dẫn) dừng ở lời nhắc đăng nhập.
+core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hỏi đáp) dừng ở lời nhắc đăng nhập.
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
@@ -52,7 +53,7 @@ if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
     st.toast('Đã nạp lại code: ' + ', '.join(_code_doi), icon='♻️')
 
-# Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hướng dẫn
+# Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
 # url của trang suy từ tên file bỏ số đầu (1_luong_excel.py → luong_excel; trang mặc định có url rỗng) — link markdown trong trang dựa vào đó.
 pages = {
@@ -65,7 +66,7 @@ pages = {
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
     ],
-    'Tài liệu': [st.Page('views/6_huong_dan.py', title='Hướng dẫn', icon='📖')],
+    'Tài liệu': [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')],     # tên file giữ: url huong_dan được các trang liên kết
 }
 nav = st.navigation(pages, expanded=True)
 
@@ -232,12 +233,12 @@ with st.sidebar:
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
         st.caption(f'Mã nguồn: {pb}')
 
-if _kho_ok is False and nav.title != 'Hướng dẫn':
+if _kho_ok is False and nav.title != 'Hỏi đáp':
     st.info('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, mật khẩu '
             'chỉ gõ trên trang của Google.')
     st.stop()
 
-if not config.DIA_BAN and nav.title != 'Hướng dẫn':
+if not config.DIA_BAN and nav.title != 'Hỏi đáp':
     st.info('Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()

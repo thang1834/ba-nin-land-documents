@@ -62,14 +62,15 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     assert any('Chưa có sổ theo dõi' in w.value and 'trang Chạy bước Excel' in w.value for w in at.warning)
     at = _run('5_ban_do.py')
     assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
-    at = _run('6_huong_dan.py')
+    at = _run('6_huong_dan.py')                          # trang Hỏi đáp: câu hỏi theo nhóm + hướng dẫn chi tiết gập bên dưới
+    assert any(e.label == 'Hai luồng là gì, bắt đầu ở trang nào?' for e in at.expander)
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
 
 
 def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
-    """Trang Hướng dẫn cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục kho dữ liệu chung và Hỏi đáp)
-    có đúng một tiêu đề như vậy; mục kho nói đủ việc người vận hành cần; mục Hỏi đáp có các câu chính của từng luồng và giống từng
-    chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md."""
+    """Hướng dẫn chi tiết (trong trang Hỏi đáp) cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục kho
+    dữ liệu chung và Hỏi đáp) có đúng một tiêu đề như vậy; mục kho nói đủ việc người vận hành cần; mục Hỏi đáp dựng từ HOI_DAP có các
+    câu chính của từng nhóm và giống từng chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md; hoi_dap=False bỏ mục đó (trang đã vẽ riêng)."""
     from core import huong_dan
     md = huong_dan.noi_dung('t/p')
     for _, tieu_de in huong_dan.MUC:
@@ -82,12 +83,47 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
     for dau in ('- **Đang chạy**: ', '- **Chạy xong**: '):                 # chạy bước trên kho: mục 2c và mục 3b cùng câu
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
     hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
-    for y in ('### Tóm tắt: mỗi bước cần gì, ra gì', '**Bước 1 gộp, lọc, phân loại thế nào?**', '**Khi nào một thửa được in đơn (Bước 3)?**',
-              '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**', '**Vùng tạm là gì, có phải dọn không?**',
+    assert [h[4:] for h in hoi_dap.split('\n') if h.startswith('### ')] == huong_dan.NHOM_HOI_DAP == [
+        'Chung', 'Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)', 'Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)', 'Bản đồ',
+        'Kho dữ liệu chung (Google Drive)']
+    for y in ('**Mỗi bước cần gì, ra gì, chạy được khi nào?**\n\n| Bước |', '**Bước 1 gộp, lọc, phân loại thế nào?** Theo thứ tự:\n\n1. ',
+              '**Khi nào một thửa được in đơn (Bước 3)?**', '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**',
+              '**Trang Bản đồ đọc file .dgn thế nào?**', '**Vùng tạm là gì, có phải dọn không?**',
               '**Máy quản trị là máy nào, tạo địa bàn mới thế nào?**', 'bieu_mau/_cu_<giờ chạy>/', 'Tách: dòng chưa đạt sang sheet riêng'):
         assert y in hoi_dap, y
+    assert all(f'**{q}**' in hoi_dap for _, q, _ in huong_dan.HOI_DAP) and hoi_dap.strip() == huong_dan.hoi_dap_markdown()
     tai_lieu = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
     assert hoi_dap.strip() == tai_lieu.split('\n## 8. Hỏi đáp\n')[1].split('\n## ')[0].strip()
+    khong = huong_dan.noi_dung('t/p', hoi_dap=False)
+    assert '## 9. Hỏi đáp' not in khong and khong == md.split('\n## 9. Hỏi đáp\n')[0]
+
+
+def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
+    """Trang Hỏi đáp: mỗi nhóm một subheader, mỗi câu một expander gập; ô Tìm câu hỏi lọc như tim_hoi_dap (không dấu), câu khớp mở
+    sẵn, nhóm không còn câu biến mất, không khớp thì báo; hướng dẫn chi tiết nằm trong expander gập với ô chọn mục (không có mục
+    Hỏi đáp) và nút tải .md, nội dung không lặp lại Hỏi đáp."""
+    from core import huong_dan
+    at = _run('6_huong_dan.py')
+    assert [s.value for s in at.subheader] == huong_dan.NHOM_HOI_DAP
+    assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in huong_dan.HOI_DAP] and not any(e.proto.expanded for e in at.expander)
+    assert at.expander[0].markdown[0].value.startswith('| Bước |')
+    hd = at.expander[-1]
+    assert hd.label.startswith('📖 Hướng dẫn chi tiết') and at.get('download_button')[0].label == 'Tải .md'
+    assert list(at.segmented_control(key='hd_muc').options) == [t for k, t in huong_dan.MUC if k != 'hoi_dap']
+    assert any('Quy trình một phiên' in m.value for m in hd.markdown) and not any('## 9. Hỏi đáp' in m.value for m in hd.markdown)
+    at.text_input(key='hd_tim').set_value('ep chay lai').run()
+    assert not at.exception, at.exception
+    khop = huong_dan.tim_hoi_dap('ep chay lai')
+    assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in khop] and all(e.proto.expanded for e in at.expander[:-1])
+    assert [s.value for s in at.subheader] == [n for n, _ in huong_dan.hoi_dap_theo_nhom(khop)]
+    assert at.caption[0].value == f'{len(khop)} câu khớp "ep chay lai"'
+    at.text_input(key='hd_tim').set_value('xyz không có').run()
+    assert len(at.expander) == 1 and not at.subheader and at.caption[0].value.startswith('Không có câu nào khớp')
+    at.text_input(key='hd_tim').set_value('').run()
+    at.segmented_control(key='hd_muc').set_value('2. Chuẩn bị: quét và đặt tên file').run()
+    assert not at.exception, at.exception
+    md = [m.value for m in at.expander[-1].markdown]
+    assert md[-1].startswith('## 2. Chuẩn bị') and not any('Quy trình một phiên' in m for m in md)
 
 
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):

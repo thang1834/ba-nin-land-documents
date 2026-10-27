@@ -2,8 +2,9 @@
 Chạy xuất bản đồ (scripts/xuat_ban_do.py) như một tiến trình ngầm TÁCH RỜI: không phụ thuộc cửa sổ gọi, giao diện Streamlit
 hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đóng terminal vẫn chạy tiếp. Log ghi data/_he_thong/ban_do/.
 
-  python -X utf8 scripts/xuat_ban_do_ngam.py                  # xuất mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/ (tham số thêm chuyển cho xuat_ban_do.py,
-                                                              #   ví dụ --ghi-de, --dgn "file.dgn", --tu-raw)
+  python -X utf8 scripts/xuat_ban_do_ngam.py                  # xuất mọi .dgn của bộ chính trong data/<địa bàn>/dau_vao/ban_do/<bộ>/ (tham số
+                                                              #   thêm chuyển cho xuat_ban_do.py, ví dụ --bo <bộ> cho bộ khác, --ghi-de,
+                                                              #   --dgn "file.dgn", --tu-raw)
   python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai     # đang chạy? đọc tới đâu? (20 dòng log cuối)
   python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm)
 Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc.
