@@ -1,6 +1,7 @@
 """Giao diện ở chế độ kho Drive (giai đoạn 5) trên Drive + Sheets giả: danh sách lấy từ kho (Excel, nguồn hồ sơ quét, phiên, bảng rà
 soát) thành đường dẫn ảo mà commands.build_argv đổi ra kho:…, tải file lên kho, "Sẵn sàng?" trên kho, lệnh Bước 4 nhiều máy, bảng điều
-phối, khối Kho Drive ở thanh bên và trang Chạy bước OCR chế độ kho (AppTest)."""
+phối, khối Kho Drive ở thanh bên và trang Chạy bước chế độ kho (AppTest: OCR chế độ Tham gia, tiến độ theo pha của bộ chạy, ⬇ Tải về
+kết quả)."""
 
 import json
 import sys
@@ -286,6 +287,98 @@ def test_trang_chay_buoc_ocr_che_do_kho_tham_gia(kg, monkeypatch):
     assert any(s.label == 'Phiên nhiều máy đang OCR' and s.value == 'p1' for s in at.selectbox)
     assert any('--tham-gia' in c.value for c in at.caption)
     assert any(m.value.startswith('**Bảng điều phối**') for m in at.markdown) and at.dataframe
+
+
+ARGV_B3 = ['chay_tren_kho.py', '--buoc', '3', '--dot', 'p1', '--', '3_generate_forms.py', '--run-id', 'p1']
+
+
+def test_trang_chay_buoc_kho_tien_do_theo_pha(kg, monkeypatch):
+    """Đang chạy một bước qua bộ chạy kho: khung tiến độ có dải pha Kéo về → Chạy → Đẩy lên → Kiểm và câu việc bộ chạy đang làm, đọc
+    từ dòng mốc [kho] của log — trước đây lúc kéo / đẩy / kiểm trên kho vẫn chỉ hiện pha cuối của script."""
+    from core.runner import get_runner
+    r = get_runner()
+    log = ['[kho] Chạy 3_generate_forms.py trên kho Drive — địa bàn t/p, phiên p1', '[kho] ✓ Giữ khóa: t/p:phien_p1_excel',
+           '[kho] ✓ Kéo về 0 file', '[2] Tạo đơn Word cho 3 thửa', '✅ HOÀN THÀNH', '[kho] Script xong, mã thoát 0']
+    monkeypatch.setattr(r, 'is_running', lambda: True)
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 3 — Đơn Word', 'argv': ARGV_B3, 'elapsed': '0 phút 9 giây',
+                                              'returncode': None, 'log_file': ''})
+    for n, cau, dai in ((2, 'kéo đầu vào từ kho về máy', '● Kéo về → ○ Chạy → ○ Đẩy lên → ○ Kiểm'),
+                        (4, 'Tạo đơn Word cho 3 thửa', '✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm'),
+                        (6, 'đẩy kết quả lên kho', '✓ Kéo về → ✓ Chạy → ● Đẩy lên → ○ Kiểm')):
+        monkeypatch.setattr(r, 'tail', lambda so=400, n=n: '\n'.join(log[:n]))
+        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
+        at.run()
+        assert not at.exception, at.exception
+        assert [s.label for s in at.status] == [f'Đang chạy Bước 3 — Đơn Word — {cau} — 0 phút 9 giây']
+        assert any(c.value == dai for c in at.caption), [c.value for c in at.caption]
+        assert any(c.value == 'Tạo đơn Word cho 3 thửa' for c in at.caption) == (n == 4)      # pha của script chỉ hiện lúc đang Chạy
+    # Bước 4: thanh i/N của script cũng chỉ vẽ lúc đang Chạy — sang đẩy / kiểm mà vẫn "2 / 2 hồ sơ" thì tưởng xong (góp ý PR #15)
+    log4 = ['[kho] Chạy 4_ocr_processor.py trên kho Drive — địa bàn t/p, phiên p1', '[kho] ✓ Kéo về 1 file',
+            '[2] Đọc và OCR 2 hồ sơ (2 tiến trình song song)...', '   • [1/2] HS1: GCN 1 file → 1 dòng', '   • [2/2] HS2: GCN 1 file → 1 dòng',
+            '[kho] Script xong, mã thoát 0', '[kho] ✓ Đẩy lên: 9 tạo']
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 4 — OCR hồ sơ quét', 'elapsed': '0 phút 9 giây',
+                                              'argv': ['chay_tren_kho.py', '--buoc', '4', '--dot', 'p1', '--', '4_ocr_processor.py', '--dot', 'p1'],
+                                              'returncode': None, 'log_file': ''})
+    for n, thanh in ((4, ['1 / 2 hồ sơ']), (5, ['2 / 2 hồ sơ']), (6, []), (7, [])):
+        monkeypatch.setattr(r, 'tail', lambda so=400, n=n: '\n'.join(log4[:n]))
+        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
+        at.run()
+        assert not at.exception, at.exception
+        assert [p.text for p in at.progress] == thanh, n
+        assert ('đẩy kết quả lên kho' in at.status[0].label) == (n == 6) and ('kiểm kết quả trên kho' in at.status[0].label) == (n == 7)
+
+
+def test_trang_chay_buoc_kho_tai_ve_ket_qua(kg, monkeypatch):
+    """Bước 3 xong trên kho: cạnh Mở trên Drive có ⬇ Tải về — vẽ nút không đọc kho; bấm mới đọc, đơn Word của bieu_mau/ nén zip trong
+    RAM (Kho.doc_bytes, không ghi đĩa), bỏ đơn cũ _cu_<giờ>/, Google Sheet LY_DO_CHUA_TAO xuất xlsx. Kết quả là một bảng (Bước 1) →
+    tải đúng file đó; thư mục báo cáo Bước 5 bỏ bản xem Google Sheet _xem. Dòng kết quả dưới khung (log sau ✅) ghi đường dẫn trên
+    kho thay cho thư mục trong vùng tạm đã xóa, giữ số đơn."""
+    import io
+    import zipfile
+    from streamlit.delta_generator import DeltaGenerator
+    from core.runner import get_runner
+    from kho import vung_tam
+    k, g = kg.k, f'{DB}/dot/p1'
+    k.ghi_bytes(f'{g}/bieu_mau/dat_o/Nguyễn Văn A.docx', b'don A')
+    k.ghi_bytes(f'{g}/bieu_mau/nong_nghiep_co_chu/B.docx', b'don B')
+    k.ghi_bytes(f'{g}/bieu_mau/_cu_20261027_090000/dat_o/C.docx', b'don cu')
+    k.tao_sheet(f'{g}/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx')
+    kg.mc.xuat_sheet = lambda fid: b'xlsx xuat tu sheet'
+    doc, goc_doc = [], k.doc_bytes
+    monkeypatch.setattr(k, 'doc_bytes', lambda p, *a, **kw: doc.append(p) or goc_doc(p, *a, **kw))
+    monkeypatch.setattr(k, 'tai_ve', lambda *a, **kw: pytest.fail('Tải về không được ghi file xuống đĩa'))
+    r = get_runner()
+    monkeypatch.setattr(r, 'is_running', lambda: False)
+    bm = vung_tam.goc_vung_tam() / '20261027_101500_b3_ab12' / 'data' / 't' / 'p' / 'dot' / 'p1' / 'bieu_mau'   # như script in ra
+    monkeypatch.setattr(r, 'tail', lambda n=400: f'✅ HOÀN THÀNH\n📁 Đất ở: {bm / "dat_o"} (1 đơn)\n'
+                                                 f'📁 NN 1 chủ 1 thửa: {bm / "nong_nghiep_co_chu"} (1 đơn)\n'
+                                                 '[kho] ✓ Kiểm trên kho: khớp\n--- kết thúc, mã thoát 0 ---')
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 3 — Đơn Word', 'argv': ARGV_B3, 'elapsed': '0 phút 9 giây',
+                                              'returncode': 0, 'log_file': ''})
+    nut, goc_nut = [], DeltaGenerator.download_button
+    monkeypatch.setattr(DeltaGenerator, 'download_button',
+                        lambda self, label, data, **kw: nut.append((label, data, kw)) or goc_nut(self, label, data, **kw))
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
+    at.session_state['viec_cuoi'] = {'luong': 'excel', 'stage': 3, 'ket_qua': commands.ket_qua_duong_dan(3, {'run_id': 'p1'}),
+                                     'chi_tao_ra_soat': False}
+    at.run()
+    assert not at.exception, at.exception
+    assert any(s.value.endswith(f'Kết quả trên kho: `{g}/bieu_mau`') for s in at.success)
+    assert [c.value for c in at.caption if c.value.startswith('📁')] == [f'📁 Đất ở: `{g}/bieu_mau/dat_o` (1 đơn)',
+                                                                          f'📁 NN 1 chủ 1 thửa: `{g}/bieu_mau/nong_nghiep_co_chu` (1 đơn)']
+    assert [b.proto.label for b in at.get('link_button')] == ['Mở trên Drive']
+    (ten, ham), = [(kw['file_name'], data) for label, data, kw in nut if label == '⬇ Tải về']
+    assert ten == 'p1_bieu_mau.zip' and doc == []                                          # vẽ trang chưa đọc gì từ kho
+    z = zipfile.ZipFile(io.BytesIO(ham()))
+    assert sorted(z.namelist()) == ['LY_DO_CHUA_TAO_p1.xlsx', 'dat_o/Nguyễn Văn A.docx', 'nong_nghiep_co_chu/B.docx']
+    assert z.read('dat_o/Nguyễn Văn A.docx') == b'don A' and z.read('LY_DO_CHUA_TAO_p1.xlsx') == b'xlsx xuat tu sheet'
+    k.tao_sheet(f'{g}/phan_loai/PHAN_LOAI_DAT.xlsx')
+    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(1, {'run_id': 'p1'})))
+    assert (ten, ham()) == ('PHAN_LOAI_DAT.xlsx', b'xlsx xuat tu sheet')
+    k.ghi_bytes(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00.xlsx', b'bao cao')
+    k.tao_sheet(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00_xem.xlsx')
+    ten, ham = kho_ui.tai_ve(f'{g}/bao_cao')
+    assert ten == 'p1_bao_cao.zip' and zipfile.ZipFile(io.BytesIO(ham())).namelist() == ['BaoCao_ThuThap_OCR_27-10-2026_09h00.xlsx']
 
 
 def test_trang_chay_buoc_ocr_che_do_kho_cham_diem(kg):

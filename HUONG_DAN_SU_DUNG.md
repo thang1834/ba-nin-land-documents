@@ -76,7 +76,9 @@ Khi quản trị bật **chế độ kho** trên máy, dữ liệu không nằm 
 **Chạy bước:**
 - Ô chọn file liệt kê file **trên kho** (dưới ô ghi `☁ kho:<đường dẫn>`). Nút **↻ Đọc lại kho** đọc lại danh sách (tự đọc lại sau 1 phút và sau mỗi lần chạy xong).
 - Đưa file vào kho bằng khung **⬆ Tải … từ máy này lên kho**: Excel TDP ở Bước 0–1 trang Chạy bước Excel; PDF quét hoặc ZIP ở Bước 0 và Bước 4 trang Chạy bước OCR (gõ tên **Bộ hồ sơ**; PDF tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` vào thẳng `<bộ>/<Mã>/`, tên sai bị từ chối kèm lý do). File trùng tên đã có trên kho **không bị ghi đè**: đổi tên rồi tải lại. Luôn tải qua app (để được kiểm tên), không kéo thả thẳng trên web Drive.
-- Khung **Sẵn sàng?** kiểm trên kho: đã đăng nhập, có quyền sửa địa bàn, số file trên kho, khóa OCR. Chạy xong có nút **Mở trên Drive**.
+- Khung **Sẵn sàng?** kiểm trên kho: đã đăng nhập, có quyền sửa địa bàn, số file trên kho, khóa OCR.
+- **Đang chạy**: khung tiến độ có dải pha của bộ chạy kho `✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm` (✓ xong, ● đang làm, ○ chưa); tiêu đề khung ghi việc đang làm: *kéo đầu vào từ kho về máy*, rồi tiến độ của chính bước (Bước 4: i/N hồ sơ), *đẩy kết quả lên kho*, *kiểm kết quả trên kho*, sau cùng *ghi trạng thái phiên, dọn vùng tạm*. Còn ở **Đẩy lên** hay **Kiểm** là kết quả chưa lên kho hết: đừng tắt máy, đừng ngắt mạng (lỡ rồi thì bấm **⬆ Đẩy tiếp lên kho** ở thanh bên).
+- **Chạy xong**: khung kết quả có **Mở trên Drive** và **⬇ Tải về** — bấm là app đọc kết quả thẳng từ kho rồi trình duyệt lưu về máy, khỏi mở Drive: Bước 1 bảng phân loại, Bước 2 sổ theo dõi, Bước 4 bảng rà soát (Google Sheet tải thành `.xlsx` — bản chụp lúc tải, sửa thì vẫn sửa trên app hoặc Google Sheet); Bước 3 cả thư mục đơn Word `bieu_mau/` (kèm `LY_DO_CHUA_TAO_<phiên>.xlsx`), Bước 5 thư mục báo cáo `bao_cao/` — nén thành `<phiên>_bieu_mau.zip` / `<phiên>_bao_cao.zip`, không gồm đơn cũ `_cu_<giờ>/` và bản xem `_xem` của báo cáo. Thư mục nhiều đơn thì chờ một lúc (nút có biểu tượng quay). Các dòng kết quả dưới khung (thư mục đơn, số đơn / số dòng…) ghi đường dẫn trên kho — thư mục tạm trên máy đã xóa sau khi đẩy lên. Log của lần chạy nằm trên máy này: **⬇ Tải .log** trong khối Log.
 
 **Nhiều máy cùng OCR một phiên (Bước 4):**
 1. Một máy chọn chế độ **Tiếp nhận cho nhiều máy** (nguồn + mã phiên mới) → **▶ Chạy**: đưa PDF lên kho, dựng bảng rà soát chưa có dòng — không OCR.
@@ -261,6 +263,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem địa bàn …" | Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |
 | `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` | Máy khác đang chạy cùng việc: chờ xong. Máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
+| Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
 | "Kho đã dùng …%" / "Kho gần đầy" | Báo quản trị (nâng gói lưu trữ hoặc dọn) |
 | "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" | Mất mạng giữa chừng: có mạng lại thì bấm **⬆ Đẩy tiếp lên kho** |
 | Lưu bảng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: bấm Làm mới, xem lại rồi lưu |
