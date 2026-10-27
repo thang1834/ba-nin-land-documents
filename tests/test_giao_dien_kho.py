@@ -157,17 +157,19 @@ def test_san_sang_tren_kho_va_loi_kho_khong_vo_trang(kg, monkeypatch):
     assert commands.readiness(1, 'excel')[0][0] is False
 
 
-def test_buoc1_tren_kho_canh_bao_ghi_de_phien_da_co(kg):
-    """Chế độ kho: phiên đã có kết quả Bước 1 trên kho → cảnh báo sẽ bị ghi đè (data/ trên máy trống, không kiểm ở đó được)."""
+def test_buoc1_tren_kho_canh_bao_ghi_de_phien_da_co(kg, monkeypatch):
+    """Chế độ kho: phiên đã có kết quả Bước 1 trên kho → cảnh báo sẽ bị ghi đè (data/ trên máy trống, không kiểm ở đó được). Hỏi thẳng
+    kho, không theo danh sách phiên đang nhớ: máy khác vừa chạy Bước 1 phiên đó thì cảnh báo vẫn hiện."""
+    monkeypatch.setattr(kho_ui, 'NHO_NGAN_GIAY', 0)
     kho_ui.tai_len_excel([('TDP A.xlsx', b'x')])
     p = {'moi': str(paths.list_raw_excel()[0]), 'tdp': 'A'}
 
     def canh_bao(ma):
         return [w for w in commands.build_argv(1, {**p, 'run_id': ma})[2] if 'đã có kết quả Bước 1' in w]
-    assert canh_bao('p1') == []
-    kg.k.ghi_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')
-    kho_ui.lam_moi()
-    assert canh_bao('p1') == ['Mã phiên "p1" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới']
+    assert canh_bao('p1') == [] and 'p1' not in dict(paths.list_dot())            # danh sách phiên nhớ NHO_GIAY từ đây
+    kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')    # máy khác vừa chạy Bước 1 phiên p1
+    assert 'p1' not in dict(paths.list_dot())                                     # danh sách còn cũ…
+    assert canh_bao('p1') == ['Mã phiên "p1" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới']    # …cảnh báo vẫn có
     assert canh_bao('p2') == []
 
 

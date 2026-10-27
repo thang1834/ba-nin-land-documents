@@ -25,6 +25,7 @@ from core import paths
 
 config = paths.config
 NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này giây
+NHO_NGAN_GIAY = 5                 # kiểm thẳng trên kho (cảnh báo ghi đè): chỉ nhớ ngần này giây
 CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
 _nho, _kn, _khoa = {}, {}, threading.Lock()
 _loi = {'cau': ''}
@@ -253,6 +254,15 @@ def ds_ra_soat(ma):
     ph = _phien_kho().get(ma) or {'tep': {}}
     bang = [(t, x) for t, x in ph['tep'].items() if t.startswith('ra_soat') and t.lower().endswith('.xlsx')]
     return [Path(t) for t, _ in sorted(bang, key=lambda b: _moc(b[1]), reverse=True)]
+
+
+@_an_toan(False)
+def co_ket_qua_buoc1(ma):
+    """Phiên ma đã có kết quả Bước 1 (PHAN_LOAI_DAT) trên kho — hỏi thẳng kho, nhớ NHO_NGAN_GIAY giây, không theo danh sách phiên
+    nhớ NHO_GIAY: máy khác vừa chạy Bước 1 phiên đó thì cảnh báo ghi đè vẫn hiện."""
+    k, _ = ket_noi()
+    lg = logic(Path(config.thu_muc_dot(ma)['PHAN_LOAI']) / config.PHAN_LOAI_FILE)
+    return _nho_tam(('buoc1', lg), lambda: k.thong_tin(lg) is not None, giay=NHO_NGAN_GIAY)
 
 
 @_an_toan(False)

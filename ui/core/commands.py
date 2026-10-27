@@ -273,8 +273,9 @@ def _build_argv(stage, p):
         if not p.get('tdp'):
             raise ValueError('Bước 1 cần tên tổ dân phố')
         _opt(args, '--tdp', p['tdp'])
-        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho; data/ trên máy trống
-            if dict(paths.list_dot()).get(p['run_id'], {}).get('phan_loai'):
+        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
+            from core import kho_ui
+            if kho_ui.co_ket_qua_buoc1(p['run_id']):
                 warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
         elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
             warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
