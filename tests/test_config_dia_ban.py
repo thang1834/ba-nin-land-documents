@@ -18,7 +18,7 @@ def test_duong_dan_theo_dia_ban(tmp_path):
     assert d['HE_THONG_LOG_UI'] == tmp_path / 'data' / '_he_thong' / 'log_giao_dien'
     # mẫu từ gốc khác (test dùng mẫu thật với dữ liệu tạm)
     d2 = config.duong_dan(tmp_path, 'bac_ninh/viet_yen', root_mau=config.PROJECT_ROOT)
-    assert d2['EXCEL_OCR_TEMPLATE'] == config.PROJECT_ROOT / 'data' / 'templates' / 'excel' / 'BaoCao_ThuThap_OCR_20-10-2026.xlsx'
+    assert d2['EXCEL_OCR_TEMPLATE'] == config.PROJECT_ROOT / 'data' / 'templates' / 'excel' / 'BaoCao_ThuThap_OCR_mau_trang.xlsx'
     assert d2['BO_CHUAN_JSON'] == tmp_path / 'data' / 'chuan' / 'bo_chuan.json'      # bộ chuẩn là dữ liệu: theo root (vùng tạm kho)
     # chưa chọn địa bàn: khóa theo địa bàn là None
     d0 = config.duong_dan(tmp_path)
