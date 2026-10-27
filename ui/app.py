@@ -2,7 +2,7 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Sáu trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
+Bảy trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
 hướng dẫn chi tiết) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
@@ -61,6 +61,7 @@ pages = {
         st.Page('views/1_luong_excel.py', title='Chạy bước Excel', icon='📊', default=True),
         st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon='📒'),
         st.Page('views/5_ban_do.py', title='Bản đồ', icon='🗺️'),
+        st.Page('views/7_bao_cao_ngay.py', title='Báo cáo ngày', icon='📈'),
     ],
     'Luồng hồ sơ quét (OCR)': [
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),

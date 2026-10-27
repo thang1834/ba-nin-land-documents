@@ -107,6 +107,8 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 
 **Rà soát trên kho:** trang Rà soát OCR đọc bảng và ảnh trang từ kho; có thể sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → Làm mới, xem lại rồi lưu. Ai sửa gì: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet. Trên Google Sheet không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Trang **Bản đồ** đọc bộ, tờ và kết quả Bước 1 từ kho; thêm bộ, tên / màu, bộ chính lưu chung trên kho. Chọn file .dgn là tải lên kho và **đọc ngay trên máy này** (máy phải có MicroStation V8i): kéo về vùng tạm, đọc, đẩy tờ lên kho, xóa vùng tạm; cùng tên thì thay file cũ và đọc lại. Mỗi bộ một lúc một máy đọc (máy khác: *Đang có người giữ "…:ban_do_<bộ>"* — chờ). **Hủy** dừng đọc, tờ đã đọc xong vẫn lên kho. Bảng file cho biết chưa đọc / cần đọc lại / lỗi; tờ *không rõ nguồn* thì đọc lại file .dgn của tờ. Xóa bộ hay file trên kho: nhờ quản trị.
 
+**Báo cáo ngày trên kho:** file `BAO_CAO_HANG_NGAY.xlsx` nằm trong `<địa bàn>/bao_cao_ngay/` trên kho (tải mẫu lên ở trang Báo cáo ngày), kèm Google Sheet `BAO_CAO_HANG_NGAY_xem` để xem trên web (**Bản xem (Sheet)**); mỗi lần cập nhật thay nội dung file tại chỗ (giữ lịch sử phiên bản). Máy quản trị đặt lịch `python -X utf8 scripts/bao_cao_ngay.py --cai-lich --vai kho` (2 giờ/lần, mọi địa bàn đã có file). Hai máy không cập nhật cùng lúc: *Đang có người giữ "…:bao_cao_ngay"* → chờ rồi bấm lại.
+
 **Quy tắc:** đầu ngày nhìn thanh bên (đúng Gmail của mình, không có cảnh báo); **không đổi tên, di chuyển, xóa file / thư mục trên web Drive** (làm lại kết quả OCR thì dùng *Ép chạy lại*); không tự chia sẻ thư mục kho; mất máy → tài khoản Google của bạn → **Bảo mật → Ứng dụng bên thứ ba có quyền truy cập** → gỡ quyền của ứng dụng, rồi báo quản trị.
 
 ## 4. Chạy Bước 0 và Bước 4
@@ -175,6 +177,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
+| Trang Báo cáo ngày báo `Chưa có file báo cáo ngày` / `Đang có người giữ "…:bao_cao_ngay"` | Tải file mẫu BÁO CÁO HẰNG NGÀY của phường lên ở ngay trang đó; máy khác hoặc lịch 2 giờ đang cập nhật thì chờ một lúc rồi bấm lại (khóa tự hết sau 10 phút) |
 | Bước 0 / Bước 4 ở trang Chạy bước OCR báo `Máy này không gọi được model OCR (…)` (Bước 4: nút Chạy khóa) | OCR chỉ chạy ở máy có 9router. Máy đó: mở 9router, kiểm `NINE_ROUTER_API_KEY` trong `.secrets/khoa_api.env`, mở lại giao diện. Máy khác: chạy OCR ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát. Luồng Excel không cần |
 | Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR*: chọn thư mục bộ hoặc file ZIP rồi chạy lại |
 | Log có `✗ HẾT HẠN MỨC 9router` | Hết hạn mức dịch vụ: đợi mở lại rồi OCR lại các hồ sơ "Chưa OCR xong" với mã phiên mới |
