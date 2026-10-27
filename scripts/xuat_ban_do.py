@@ -10,6 +10,8 @@ Dùng:
   python -X utf8 scripts/xuat_ban_do.py            # mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/
 Số tờ mặc định = số đầu tiên trong tên file (DC81.dgn → 81, dc85-4.dgn → 85); tên dạng "dc85-4" có hai số → ghi cả hai
 vào JSON (to_ung_vien) để trang Bản đồ cho chọn lại.
+Chế độ kho Drive: chạy qua bộ chạy (chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> …) — .dgn kéo về vùng tạm, tờ đẩy
+lên kho. Tờ và raw ghi qua file .tmp rồi đổi tên: bị Hủy giữa chừng không để lại file cụt.
 """
 
 import argparse
@@ -32,6 +34,13 @@ from ban_do import doc_dgn, ghep, hinh_hoc, khung_to, nhan, toa_do  # noqa: E402
 def so_to_tu_ten(ten):
     """'DC81.dgn' → [81]; 'dc85-4.dgn' → [85, 4]; 'DC69 bich dong 1000 (1).dgn' → [69, 1000, 1]."""
     return [int(x) for x in re.findall(r'\d+', Path(ten).stem)]
+
+
+def _ghi_json(path, obj):
+    """Ghi qua <tên>.tmp rồi đổi tên (bộ chạy kho không đẩy file .tmp)."""
+    tmp = Path(f'{path}.tmp')
+    tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf-8')
+    os.replace(tmp, path)
 
 
 def la_luoi(pts, buoc=100.0, dung_sai=0.001):
@@ -239,7 +248,7 @@ def main(argv=None):
                     print(f'  ✗ {e}')
                     loi += 1
                     continue
-                raw_path.write_text(json.dumps(raw, ensure_ascii=False), encoding='utf-8')   # để chạy lại (--tu-raw) không cần MicroStation
+                _ghi_json(raw_path, raw)                  # để chạy lại (--tu-raw) không cần MicroStation
                 _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
         finally:
             if phien is not None:
@@ -273,7 +282,7 @@ def _cong_nhan_ms(idx, cac_file, out_dir, cach, q):
             loi = None
             try:
                 raw = doc_dgn.doc(Path(path), log=log, cach=cach, pid_dir=out_dir, ms=phien)
-                Path(raw_path).write_text(json.dumps(raw, ensure_ascii=False), encoding='utf-8')
+                _ghi_json(raw_path, raw)
             except doc_dgn.LoiMicroStation as e:
                 loi = str(e)
             except Exception as e:                    # phiên lỗi lạ: báo rồi đọc tiếp file sau, không làm chết cả lượt
@@ -421,7 +430,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
             if kq['loi']:
                 print(f'  ✗ {kq["loi"]}')
                 loi += 1
-            (out_dir / f'{to_j}.json').write_text(json.dumps(kq, ensure_ascii=False), encoding='utf-8')
+            _ghi_json(out_dir / f'{to_j}.json', kq)
     for i, v in enumerate(roi, 1):
         print(f'  dựng lại tuần tự {i}/{len(roi)}: tờ {v["to"]} ({v["nguon"]})…')
         try:
@@ -435,7 +444,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
               + (f'  ✗ {kq["loi"]}' if kq['loi'] else ''))
         if kq['loi']:
             loi += 1
-        (out_dir / f'{to_j}.json').write_text(json.dumps(kq, ensure_ascii=False), encoding='utf-8')
+        _ghi_json(out_dir / f'{to_j}.json', kq)
     print(f'XONG: {max(0, len(chon) - loi)}/{len(chon)} tờ ghi vào {out_dir}' + (f', {loi} lỗi' if loi else ''))
     return 1 if loi else 0
 

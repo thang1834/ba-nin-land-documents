@@ -295,6 +295,36 @@ def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
     assert BD.tien_do_doc('')['giai_doan'] == 0
 
 
+def test_danh_sach_dgn_kho_tu_thuoc_tinh_to():
+    """Chế độ kho: trạng thái file .dgn từ thuộc tính tờ trên kho (nguồn, lúc đọc, số thửa, lỗi) — không tải tờ; giờ Drive là UTC."""
+    from datetime import datetime
+    from types import SimpleNamespace
+    from core import ban_do as BD
+
+    def tep(ten, tt=None, sua_luc='2026-10-27T03:00:00Z', sha=None):
+        return SimpleNamespace(duong_dan=f't/p/x/{ten}', sua_luc=sua_luc, thuoc_tinh=tt or {}, kich_thuoc=10, sha256=sha)
+
+    def gio(utc):                                    # giờ đọc ghi trong tờ là giờ máy
+        return datetime.fromisoformat(utc.replace('Z', '+00:00')).astimezone().replace(tzinfo=None).isoformat(timespec='seconds')
+    sau, truoc = gio('2026-10-27T04:00:00Z'), gio('2026-10-27T02:00:00Z')
+    dgn = [tep('Tong.dgn'), tep('DC82.dgn'), tep('DC81.dgn'), tep('DC83.dgn'),
+           tep('DC84.dgn', sha='a' * 64),            # Drive đổi giờ sửa khi chuyển sở hữu: cùng sha256 vẫn là đã đọc
+           tep('DC85.dgn', sha='c' * 64, sua_luc='2026-10-27T01:00:00Z')]                  # tải bản khác lên: sha256 khác → đọc lại
+    to = {'81': tep('81.json', {'bn': 'DC81.dgn', 'bd': sau, 'bt': '5', 'bl': '0'}),
+          '82': tep('82.json', {'bn': 'DC82.dgn', 'bd': truoc, 'bt': '3', 'bl': '0'}),     # đọc trước khi tải lại .dgn
+          '84': tep('84.json', {'bn': 'DC84.dgn', 'bs': 'A' * 64, 'bd': truoc, 'bt': '2', 'bl': '0'}),
+          '85': tep('85.json', {'bn': 'DC85.dgn', 'bs': 'b' * 64, 'bd': sau, 'bt': '2', 'bl': '0'}),
+          '90': tep('90.json', {'bn': 'Tong.dgn', 'bd': sau, 'bt': '1', 'bl': '1'}),
+          '91': tep('91.json', {'bn': 'Tong.dgn', 'bd': sau, 'bt': '1', 'bl': '1'}),
+          '99': tep('99.json')}                                                             # đưa lên kho khi chưa ghi nguồn
+    ds, khong_ro = BD.danh_sach_dgn_kho(dgn, to)
+    assert [(f['ten'], f['trang_thai'], f['to'], f['so_thua']) for f in ds] == [
+        ('DC81.dgn', 'Đã đọc', ['81'], 5), ('DC82.dgn', 'Cần đọc lại', ['82'], 3), ('DC83.dgn', 'Chưa đọc', [], 0),
+        ('DC84.dgn', 'Đã đọc', ['84'], 2), ('DC85.dgn', 'Cần đọc lại', ['85'], 2), ('Tong.dgn', 'Lỗi', ['90', '91'], 2)]
+    assert ds[0]['doc_luc'] == sau and ds[0]['sua_luc'].isoformat(timespec='seconds') == gio('2026-10-27T03:00:00Z')
+    assert [(t['to'], t['nguon']) for t in khong_ro] == [('99', '')]
+
+
 # ---------------------------------------------------------------- bộ bản đồ (trước / sau quy hoạch)
 def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     from core import ban_do as BD

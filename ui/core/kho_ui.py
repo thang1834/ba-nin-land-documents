@@ -5,9 +5,11 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   rà soát — trả đường dẫn "ảo" trong cây data/ (paths.list_* gọi sang đây) nên commands.build_argv đổi chúng thành đối số
   kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; lam_moi() sau khi tải lên / chạy xong. Lỗi kho
   (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
-- trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google Sheet) trên kho;
+- trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, file .dgn của bộ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google
+  Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
-  ingest.parse_name), ZIP vào dau_vao/ho_so_quet/; tên đã có trên kho thì không đè;
+  ingest.parse_name), ZIP vào dau_vao/ho_so_quet/ — tên đã có trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
+  thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
   việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho.
 """
@@ -347,6 +349,45 @@ def tep_to(so_to, ma_bo):
     return ban_do_kho()[1].get(ma_bo, {}).get(str(so_to))
 
 
+def to_cua_bo(ma_bo):
+    """{số tờ: TepKho} của bộ ma_bo trên kho (thuộc tính tờ: nguồn .dgn, số thửa, lỗi, lúc đọc — kho/to_ban_do)."""
+    return ban_do_kho()[1].get(ma_bo, {})
+
+
+@_an_toan(list)
+def dgn_kho(ma_bo):
+    """[TepKho] file .dgn của bộ ma_bo trên kho (dau_vao/ban_do/<bộ>/), theo tên."""
+    from kho import dinh_danh as dd
+    k, _ = ket_noi()
+    lg = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN'])
+    return _nho_tam(('dgn', lg), lambda: [x for x in k.liet_ke(lg)
+                                          if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.dgn')])
+
+
+def sua_bo_ban_do(ham):
+    """Sửa ban_do/bo_ban_do.json trên kho: đọc bản mới nhất (không dùng bản nhớ), ham(cấu hình) sửa tại chỗ, ghi lại kèm kiểm phiên
+    bản — có người ghi xen giữa thì đọc lại và làm lại, nên hai người cùng sửa không đè mất của nhau. → (cấu hình mới, giá trị ham trả)."""
+    from kho.loi import KhoXungDot
+    k, _ = ket_noi()
+    p = f'{logic(config.BAN_DO_DIR)}/{config.BAN_DO_BO_FILE}'
+    for lan in range(3):
+        t = k.thong_tin(p)
+        try:
+            d = json.loads(k.dr.doc_noi_dung(t.id)) if t else {}
+        except ValueError:
+            d = {}
+        cfg = config.bo_ban_do_tu(d, list(ban_do_kho()[1]))
+        kq = ham(cfg)
+        try:
+            k.ghi_bytes(p, json.dumps(cfg, ensure_ascii=False, indent=2).encode('utf-8'), neu_phien_ban=t.phien_ban if t else 'moi')
+            break
+        except KhoXungDot:
+            if lan == 2:
+                raise
+    lam_moi()
+    return cfg, kq
+
+
 def doc_json(file_id):
     """JSON trên kho (tờ bản đồ…) theo ID vào bộ nhớ — bên gọi nhớ theo (ID, phiên bản)."""
     k, _ = ket_noi()
@@ -368,14 +409,15 @@ def doc_bang(file_id, kieu):
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
-def _day(k, ten, nd, p):
-    """Ghi nd (bytes) lên đường dẫn logic p qua file tạm cùng tên (Drive nhận đúng loại file, không phải octet-stream), không đè."""
+def _day(k, ten, nd, p, ghi_de=False):
+    """Ghi nd (bytes) lên đường dẫn logic p qua file tạm cùng tên (Drive nhận đúng loại file, không phải octet-stream); không đè trừ
+    khi ghi_de (thay nội dung, giữ ID và lịch sử phiên bản)."""
     from kho.loi import KhoXungDot
     with tempfile.TemporaryDirectory(prefix='gtdd_tai_len_') as d:
         f = Path(d) / Path(ten).name
         f.write_bytes(nd)
         try:
-            k.tai_len(f, p, neu_phien_ban='moi')
+            k.tai_len(f, p, neu_phien_ban=None if ghi_de else 'moi')
         except KhoXungDot:
             return 'đã có file cùng tên trên kho — đổi tên rồi tải lại (không đè)'
     return ''
@@ -416,6 +458,21 @@ def tai_len_ho_so(bo, tep):
             continue
         ghi_chu = _day(k, ten, nd, p)
         out.append((ten, None if ghi_chu else p, ghi_chu))
+    lam_moi()
+    return out
+
+
+def tai_len_dgn(ma_bo, tep):
+    """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. → [(tên, đường dẫn logic | None, ghi chú)]."""
+    k, _ = ket_noi()
+    goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
+    for ten, nd in tep:
+        ten = Path(ten).name
+        if not ten.lower().endswith('.dgn'):
+            out.append((ten, None, 'chỉ nhận file .dgn'))
+            continue
+        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}', ghi_de=True)
+        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
     lam_moi()
     return out
 

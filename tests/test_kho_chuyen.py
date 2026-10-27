@@ -97,7 +97,7 @@ def _cay_may(d):
     BD.luu_cap_nhat(d / 'ban_do' / config.BAN_DO_CAP_NHAT_FILE, '1_2', 1, 2,
                     {'Chủ sử dụng xác minh': 'NGUYEN A', 'Xác minh chủ': 'Đã xác minh'}, backup_dir=d / 'ban_do' / 'sao_luu')
     (d / 'ban_do' / 'bo1').mkdir()
-    (d / 'ban_do' / 'bo1' / '1.json').write_text('{"to": 1}', encoding='utf-8')
+    (d / 'ban_do' / 'bo1' / '1.json').write_text('{"to": 1, "nguon": "DC1.dgn", "thong_ke": {"so_da_giac": 3}}', encoding='utf-8')
     return d
 
 
@@ -165,6 +165,8 @@ def test_chuyen_len_chay_thu_lam_that_roi_chay_lai_khong_lam_gi(kc, capsys):
     assert tren[f'{P1}/ho_so/HS01/HS01_p1.png'].sha256 == sha256_tep(may / 'dot/p1/ho_so/HS01/HS01_p1.png')
     assert f'{DB}/dau_vao/excel/~$TDP A.xlsx' not in tren and f'{P1}/log/dang_ghi.tmp' not in tren
     assert tren[f'{P1}/_cu_1/ra_soat.xlsx'].kieu == dd.NHI_PHAN                                    # bản lưu cũ giữ nguyên file
+    to = tren[f'{DB}/ban_do/bo1/1.json'].thuoc_tinh                    # tờ bản đồ mang nguồn .dgn, số thửa như khi đọc trên kho
+    assert (to['bn'], to['bt'], to['bl']) == ('DC1.dgn', '3', '0')
 
     pl = tren[f'{P1}/phan_loai/PHAN_LOAI_DAT.xlsx']                   # bảng máy sinh: Sheet đã chuẩn hóa + bản gốc
     assert pl.kieu == dd.SHEET and tren[f'{P1}/phan_loai/_goc_xlsx/PHAN_LOAI_DAT.xlsx'].sha256 == sha256_tep(
