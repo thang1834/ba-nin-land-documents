@@ -287,12 +287,14 @@ def trang_thai_phien(ma):
 
 
 def dieu_phoi(ma):
-    """Bảng điều phối phiên nhiều máy ma (kho/dieu_phoi.bang_dieu_phoi) — manifest nhớ 10 phút, tiến độ nhớ 4 giây."""
+    """Bảng điều phối phiên nhiều máy ma (kho/dieu_phoi.bang_dieu_phoi) — manifest nhớ 10 phút, tiến độ nhớ 4 giây, ID dấu đã biết
+    hoàn tất nhớ cả ngày (dấu cũ không có thuộc tính ht chỉ đọc nội dung một lần)."""
     from kho import dieu_phoi as dp
     k, _ = ket_noi()
     ph = dp.Phien(config.DIA_BAN, ma)
     groups = _nho_tam(('groups', ph.goc), lambda: dp.doc_manifest(k, ph)[2], giay=600)
-    return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups), giay=4)
+    biet_xong = _nho_tam(('dau_xong', ph.goc), set, giay=24 * 3600)
+    return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups, biet_xong), giay=4)
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
