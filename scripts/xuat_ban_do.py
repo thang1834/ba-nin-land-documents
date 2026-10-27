@@ -73,6 +73,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     Level ranh: nếu không chỉ định thì thử các level nhiều đoạn nhất, chọn level cho nhiều thửa có số thửa nhất
     (tên level khác nhau giữa các tờ / phần mềm: Level 10, Level 11, Level 63, KHUNGTEN…).
     khung_giu: (khung tờ, [mọi khung tờ]) VN-2000 — chỉ giữ thửa có tâm trong khung và gần tâm khung này nhất (tách từ file tổng).
+    Bản vẽ không có đoạn nào làm ranh được (trống, chỉ còn lưới km / khung tờ) → tờ không có thửa, 'loi' nói rõ lý do.
     """
     doan = [s for s in raw['doan'] if not la_luoi(s['pts'])]
     # khung tờ (hình chữ nhật lớn) không phải ranh thửa: bỏ để không cắt thửa vắt mép và không tạo "thửa" là cả tờ
@@ -86,14 +87,14 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         log(f'  level "{"+".join(sorted(tap))}": {tk["so_da_giac"]} đa giác, {tk["co_so_thua"]} có số thửa ({duy_nhat} duy nhất) → điểm {diem:.1f}')
         return (diem, tap, da_giac, tk_hinh, thua, tk)
 
+    ung_vien = cac_level_ung_vien(doan)                # rỗng: không có đoạn nào làm ranh thửa được
     if level:
         tot = thu(set(level.split('+')))
     else:
         # Chọn tham lam: level đơn tốt nhất, rồi lần lượt thêm level nào làm điểm tăng (ranh thửa thường chia trên nhiều
         # level: ranh thửa + mép đường + mép thủy hệ; tờ 117 cần Level 10+32, file tổng cần Level 10+14+22+23…).
-        ung_vien = cac_level_ung_vien(doan)
         log(f'  dựng thửa: {len(ung_vien)} level ứng viên, chọn tham lam…')
-        tot = max((thu({lv}) for lv in ung_vien), key=lambda r: r[0])
+        tot = max((thu({lv}) for lv in ung_vien), key=lambda r: r[0]) if ung_vien else thu(set())
         con = [lv for lv in ung_vien if lv not in tot[1]]
         while con:
             thu_them = max((thu(tot[1] | {lv}) for lv in con), key=lambda r: r[0])
@@ -118,7 +119,10 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         lo, la = toa_do.vn2000_sang_wgs84([cx], [cy], kinh_tuyen_truc)
         t['tam'] = (round(lo[0], 7), round(la[0], 7))
     loi = ''
-    if thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
+    if not ung_vien:
+        loi = ('Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải '
+               'bản đồ địa chính')
+    elif thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
         loi = (f'Tọa độ WGS84 {thua[0]["tam"]} nằm ngoài khung {khung}: kiểm tra VN2000_KINH_TUYEN_TRUC '
                f'(đang {kinh_tuyen_truc}) trong scripts/config.py')
     return {
