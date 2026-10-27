@@ -273,7 +273,10 @@ def _build_argv(stage, p):
         if not p.get('tdp'):
             raise ValueError('Bước 1 cần tên tổ dân phố')
         _opt(args, '--tdp', p['tdp'])
-        if (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
+        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho; data/ trên máy trống
+            if dict(paths.list_dot()).get(p['run_id'], {}).get('phan_loai'):
+                warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
+        elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
             warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
         if not p.get('cu'):
             warn.append('Không có --cu: chỉ dùng một file, bỏ bước gộp')
