@@ -30,6 +30,7 @@ from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoXungDot
 CHO_CHI_MUC = 1.5          # giây chờ Drive đưa thư mục vừa tạo vào kết quả tìm kiếm trước khi kiểm trùng
 TOI_DA_DOC_BYTES = 64 << 20
 LO_CHA = 40                # thư mục cha mỗi truy vấn khi liệt kê cả cây (q ~2 KB)
+LO_ID = 20                 # ID dựng sẵn xin Drive một lần (files.generateIds) thay vì một lời gọi cho mỗi file / thư mục mới
 THU_MUC_CHUNG = ('_he_thong', 'templates', 'chuan', '_thu_nghiem')   # cấp 1, chia sẻ riêng ngoài các thư mục địa bàn
                                                                      # (_thu_nghiem: dữ liệu giả của kho_thu_song.py)
 
@@ -107,8 +108,15 @@ class Kho:
         self._da_biet = {}                     # đường dẫn logic → ID đã gặp/vừa ghi: tìm kiếm của Drive chậm vài giây sau khi tạo
                                                # (Sheet vừa chuyển đổi không tìm thấy ngay, kiểm 26/10) nên đọc lại bằng ID
         self.trung = []                        # [(đường dẫn, [ID bản thừa])] gặp khi dò
+        self._id_san = []                      # ID dựng sẵn chưa dùng (LO_ID một lần)
 
     # ---- nội bộ ----
+    def _id_moi(self):
+        """ID dựng sẵn cho file / thư mục mới, lấy từ lô xin trước (tải lên hàng nghìn file nhỏ đỡ một lời gọi mỗi file)."""
+        if not self._id_san:
+            self._id_san = list(self.dr.generate_ids(LO_ID))
+        return self._id_san.pop()
+
     def _tep(self, p, f):
         if not f.get('trashed'):
             self._da_biet[p] = f['id']
@@ -188,7 +196,7 @@ class Kho:
 
     def _tao_thu_muc_dua(self, cha_id, p):
         moi = self.dr.tao_thu_muc(self._ten_hien_thi.get(p, dd.ten(p)), cha_id, self._thuoc_tinh(p, dd.THU_MUC),
-                                  file_id=self.dr.generate_ids(1)[0])
+                                  file_id=self._id_moi())
         if self.cho_chi_muc:
             self.ngu(self.cho_chi_muc)
         chinh, _ = dd.chon_ban_chinh(self.dr.files_list(dd.truy_van_theo_gp(cha_id, p)) or [moi])
@@ -200,6 +208,10 @@ class Kho:
         """Nhận các ID thư mục Kho khac đã biết (luồng khác của cùng việc vừa liệt kê / tạo): tìm kiếm của Drive chậm vài giây sau khi
         tạo, tự dò lại có thể không thấy thư mục vừa tạo rồi tạo trùng."""
         self._thu_muc.update(khac._thu_muc)
+
+    def biet_thu_muc(self, p):
+        """Đã nhớ ID thư mục logic p (vừa liệt kê / tạo) — không gọi Drive."""
+        return (dd.chuan_duong_dan(p) if p else '') in self._thu_muc
 
     def _quen(self, p):
         """Bỏ ID đã nhớ của p và mọi thứ bên dưới (sau khi di chuyển / bỏ vào thùng rác)."""
@@ -330,8 +342,8 @@ class Kho:
     # ---- ghi ----
     def tao_thu_muc(self, p):
         p = dd.chuan_duong_dan(p)
-        self._id_thu_muc(p, tao=True)
-        return self.thong_tin(p)
+        fid = self._id_thu_muc(p, tao=True)
+        return self._tep(p, self.dr.files_get(fid))       # đọc theo ID vừa có: không dò lại (tìm kiếm chậm sau khi tạo)
 
     def dam_bao_diem_vao(self, p, ten_hien_thi=None):
         """(Quản trị) Tạo thư mục địa bàn / thư mục dùng chung nếu chưa có và gắn đủ thuộc tính điểm vào — thư mục tạo tay trên
@@ -363,15 +375,16 @@ class Kho:
             meta['name'] = ten                       # danh tính nằm ở thuộc tính nên đổi tên hiển thị không ảnh hưởng gì
         return self._tep(p, self.dr.sua(t.id, meta)) if meta else t
 
-    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None):
+    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None, biet_chua_co=False):
         """Đưa nguon (đường dẫn file hoặc bytes) lên đường dẫn logic p: chưa có thì tạo (kèm thư mục cha), có thì thay nội dung
         (giữ ID, quyền, lịch sử phiên bản). kieu=SHEET: xlsx được Drive chuyển thành Google Sheet tên không đuôi .xlsx.
         File nhị phân được kiểm sha256 ngay khi Drive trả về. thuoc_tinh: thuộc tính thêm (ngắn) ghi cùng lần tải, đọc lại được qua
-        truy vấn liệt kê mà không tải nội dung."""
+        truy vấn liệt kê mà không tải nội dung. biet_chua_co: bên gọi vừa liệt kê thư mục cha và không thấy p (chuyển dữ liệu) — bỏ
+        bước dò p, mất ba truy vấn tìm kiếm cho mỗi file mới; ai tạo p xen giữa thì thành hai file cùng tên (dò sau chọn bản sớm nhất)."""
         if kieu not in (dd.NHI_PHAN, dd.SHEET):
             raise ValueError(f'tai_len chỉ cho file nhị phân hoặc Sheet, nhận {kieu!r}')
         p = dd.chuan_duong_dan(p)
-        cu = self.thong_tin(p)
+        cu = None if biet_chua_co else self.thong_tin(p)
         self._kiem_phien_ban(p, cu, neu_phien_ban)
         if cu is not None and cu.kieu != kieu:
             raise KhoXungDot(f'{p} trên kho là {cu.kieu}, không ghi đè bằng {kieu}')
@@ -388,7 +401,7 @@ class Kho:
             if kieu == dd.SHEET:
                 meta['mimeType'] = dd.MIME_SHEET      # Google Sheet không nhận ID dựng sẵn (generatedIdNotSupported, kiểm 26/10)
             else:
-                meta['id'] = self.dr.generate_ids(1)[0]
+                meta['id'] = self._id_moi()
             f = self.dr.tai_len(nguon, meta, mime=mime, tien_do=tien_do)
         t = self._tep(p, f)
         if sha and t.sha256 and t.sha256.lower() != sha:
