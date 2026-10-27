@@ -241,6 +241,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Giao diện báo "Đang chạy: …" hoặc "Đang chạy … — xem/dừng ở trang Chạy bước OCR/Excel" | Cả ứng dụng chỉ chạy một việc một lúc, kể cả việc của luồng kia; chờ xong, hoặc sang trang Chạy bước của luồng đó bấm Dừng rồi xác nhận |
 | Giao diện báo "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm "Làm mới từ file", sửa lại rồi Lưu |
 | Đóng cửa sổ đen của giao diện khi đang chạy OCR | Việc bị dừng; chạy lại với mã phiên mới |
+| Trang Bản đồ: tờ báo `Bản vẽ không có đoạn nào làm ranh thửa được…` (bảng file .dgn ghi *Lỗi*) | File .dgn trống, chỉ có lưới km / khung tờ, hoặc chọn nhầm file không phải bản đồ địa chính. Mở file trong MicroStation kiểm tra, tải đúng file (cùng tên thì thay file cũ) rồi đọc lại |
 | Chế độ kho: "Máy này chưa đăng nhập Gmail của bạn", mọi trang chỉ nhắc đăng nhập | Bấm **Đăng nhập Google** ở thanh bên (mục 2c) |
 | Chế độ kho: thanh bên báo lỗi kho, nút **Đăng nhập lại** | Đăng nhập hết hạn (7 ngày một lần): bấm Đăng nhập lại |
 | "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem địa bàn …" | Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |

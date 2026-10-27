@@ -170,6 +170,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ tách |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `ra_soat.xlsx` trong Excel rồi Lưu lại |
 | `Không tìm thấy LibreOffice` | Cài LibreOffice để kiểm công thức; báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt nghiệm thu |
+| Bản đồ: tờ báo `Bản vẽ không có đoạn nào làm ranh thửa được…` | File .dgn trống, chỉ có lưới km / khung tờ, hoặc chọn nhầm file không phải bản đồ địa chính: kiểm tra trong MicroStation, tải đúng file rồi đọc lại |
 | Chế độ kho: mọi trang chỉ nhắc đăng nhập / thanh bên có nút *Đăng nhập lại* | Chưa đăng nhập hoặc đăng nhập hết hạn (7 ngày): bấm **Đăng nhập Google** / **Đăng nhập lại** ở thanh bên |
 | "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem …" | Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |
 | `Đang có người giữ "…"` | Máy khác đang chạy cùng việc: chờ xong; máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |

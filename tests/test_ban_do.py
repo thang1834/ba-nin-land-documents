@@ -135,6 +135,33 @@ def test_xu_ly_tu_raw_va_kml():
     assert len(pm) == 1 and pm[0].find('k:name', ns).text == '5' and 'Lê Văn C' in pm[0].find('k:description', ns).text
 
 
+def test_xu_ly_ban_ve_gan_nhu_trong():
+    """Bản vẽ không còn đoạn nào làm ranh (trống, chỉ lưới km, chỉ đoạn hai điểm không phải đường thẳng): tờ không có thửa kèm lỗi
+    rõ ràng, không vỡ "max() iterable argument is empty"."""
+    import xuat_ban_do as X
+    for doan in ([], [{'level': 'L1', 'kind': 'line', 'pts': [(406500, 2351000), (406500, 2352000)]}],
+                 [{'level': 'L1', 'kind': 'shape', 'pts': [(1, 1), (5, 1)]}]):
+        for level in (None, 'L1'):
+            kq = X.xu_ly({'doan': doan, 'texts': []}, 302, MA, level=level)
+            assert kq['thua'] == [] and kq['thong_ke']['so_da_giac'] == 0
+            assert kq['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
+
+
+def test_doc_ban_ve_gan_nhu_trong_ghi_to_kem_loi(tmp_path, capsys):
+    """Như file DC302.dgn lúc chạy thật 27/10/2026: lần đọc vẫn xong, ghi tờ không có thửa kèm lỗi, script trả mã 1 như tờ lỗi khác."""
+    import json
+    import xuat_ban_do as X
+    out = tmp_path / 'ban_do'
+    (out / 'raw').mkdir(parents=True)
+    (out / 'raw' / '302.raw.json').write_text(json.dumps(
+        {'doan': [{'level': 'L1', 'kind': 'line', 'pts': [[406500, 2351000], [406500, 2352000]]}], 'texts': []}), encoding='utf-8')
+    assert X.main(['--dgn', str(tmp_path / 'DC302.dgn'), '--out', str(out), '--tu-raw', '--song-song', '1']) == 1
+    tj = json.loads((out / '302.json').read_text(encoding='utf-8'))
+    assert tj['thua'] == [] and tj['nguon'] == 'DC302.dgn' and tj['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
+    o = capsys.readouterr().out
+    assert 'max() iterable argument is empty' not in o and 'XONG: 0/1 tờ' in o
+
+
 # ---------------------------------------------------------------- ui/core/ban_do
 def _to_json():
     return {'to': 81, 'thua': [
