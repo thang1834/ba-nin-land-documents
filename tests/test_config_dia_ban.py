@@ -44,11 +44,15 @@ def test_chon_dat_liet_ke_dia_ban(tmp_path, monkeypatch):
         assert config.chon_dia_ban(tmp_path) is None and config.liet_ke_dia_ban(tmp_path) == []
         assert config.tao_dia_ban('Bắc Ninh', 'Việt Yên', root=tmp_path) == 'bac_ninh/viet_yen'
         assert (tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'ho_so_quet').is_dir()
+        assert config.ten_dia_ban(tmp_path) == {'bac_ninh/viet_yen': ('Bắc Ninh', 'Việt Yên')}     # tên có dấu cho giao diện
+        config.tao_dia_ban('bac_ninh', 'viet_yen', root=tmp_path)                                # gõ lại không dấu: tên giữ nguyên
+        assert config.ten_dia_ban(tmp_path) == {'bac_ninh/viet_yen': ('Bắc Ninh', 'Việt Yên')}
         (tmp_path / 'data' / 'templates').mkdir()                        # không phải địa bàn
         assert config.liet_ke_dia_ban(tmp_path) == ['bac_ninh/viet_yen']
         config.dat_dia_ban('bac_ninh/viet_yen', root=tmp_path, luu=True)
         assert config.DIA_BAN == 'bac_ninh/viet_yen' and config.INPUT_EXCEL == tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'excel'
         assert json.loads((tmp_path / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 'bac_ninh/viet_yen'
+        assert config.ten_dia_ban(tmp_path)['bac_ninh/viet_yen'] == ('Bắc Ninh', 'Việt Yên')        # ghi địa bàn giữ khóa khác
         assert config.chon_dia_ban(tmp_path) == 'bac_ninh/viet_yen'
         monkeypatch.setenv('GTDD_DIA_BAN', 'x/y')
         assert config.chon_dia_ban(tmp_path) == 'x/y'                      # biến môi trường ưu tiên
