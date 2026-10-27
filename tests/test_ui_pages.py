@@ -66,6 +66,19 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
 
 
+def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
+    """Trang Hướng dẫn cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục kho dữ liệu chung) có đúng
+    một tiêu đề như vậy, và mục kho nói đủ việc người vận hành cần."""
+    from core import huong_dan
+    md = huong_dan.noi_dung('t/p')
+    for _, tieu_de in huong_dan.MUC:
+        assert md.count(f'\n## {tieu_de}\n') == 1, tieu_de
+    kho = md.split('\n## 3b. ')[1].split('\n## ')[0]
+    for y in ('Đăng nhập Google', 'Giải phóng khóa của máy này', 'Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy',
+              'đã được sửa ở trình duyệt', 'không đổi tên, di chuyển, xóa file'):
+        assert y in kho, y
+
+
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     """app.py: có địa bàn thì thanh bên mặc định thu gọn; CSS (st.html chỉ có <style>, không chiếm chỗ) giữ dải biểu tượng trang."""
     import streamlit as st

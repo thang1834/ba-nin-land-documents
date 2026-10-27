@@ -167,21 +167,54 @@ def test_cap_nhat_thua_tren_sheet(kg, dia_ban_tam, tmp_path):
     assert {(r[1], r[3]) for r in kg.ms.gia_tri(t.id, B.TAB_NHAT_KY)[1:]} == {(AN, 'ban_do')}
 
 
-def test_trang_ban_do_che_do_kho_doc_bang_cap_nhat(kg, dia_ban_tam, monkeypatch):
+def test_bo_ban_do_tu():
+    """Cấu hình bộ bản đồ từ bo_ban_do.json + thư mục có tờ — dùng chung cho cây trên máy và trên kho."""
+    cfg = config.bo_ban_do_tu({'chinh': 'khong_con', 'bo': {'a': {'ten': 'Bộ A'}}}, ['a', 'sau_quy_hoach', 'raw', 'sao_luu', '_goc_xlsx'])
+    assert list(cfg['bo']) == ['a', 'sau_quy_hoach'] and cfg['chinh'] == 'sau_quy_hoach'
+    assert cfg['bo']['a']['ten'] == 'Bộ A' and cfg['bo']['sau_quy_hoach']['ten'] == config.BAN_DO_BO_TEN['sau_quy_hoach']
+    assert config.bo_ban_do_tu([], []) == {'chinh': None, 'bo': {}}                 # bo_ban_do.json hỏng: như chưa có
+
+
+def _gd1_gia(f):
+    """PHAN_LOAI_DAT tối thiểu cho trang Bản đồ: sheet 'Đất ở - Có chủ', tiêu đề hai dòng, một thửa 81_1."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = BD.GD1_SHEETS[0]
+    ws.append(['ĐẤT Ở - CÓ CHỦ'])
+    ws.append(BD.GD1_COT)
+    ws.append(['81_1', '81', '1', 'NGUYEN VAN A', '', '', '100', 'ODT', 'Đất ở'])
+    wb.save(f)
+
+
+def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_path):
+    """Chế độ kho: bộ (bo_ban_do.json + thư mục có tờ), tờ, kết quả Bước 1 (Google Sheet PHAN_LOAI_DAT) và bảng cập nhật thửa đều đọc
+    từ kho — data/ trên máy không có gì; khối file .dgn chỉ cho xem bộ và số tờ trên kho."""
     st_testing = pytest.importorskip('streamlit.testing.v1')
     import streamlit as st
+    from core import kho_ui
     from test_ui_pages import _thua, _to_json
-    tm = dia_ban_tam.thu_muc_bo_ban_do('sau_quy_hoach')
-    tm['JSON'].mkdir(parents=True)
-    (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])), encoding='utf-8')
     k, b = kg.mo(viec='ban_do')
+    k.ghi_bytes(f'{DB}/ban_do/sau_quy_hoach/81.json', json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])).encode())
+    k.ghi_bytes(f'{DB}/ban_do/truoc_quy_hoach/81.json', json.dumps(_to_json(81, [_thua(1, 0)])).encode())
+    k.ghi_bytes(f'{DB}/ban_do/bo_ban_do.json', json.dumps({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau QH'}}}).encode())
+    _gd1_gia(tmp_path / config.PHAN_LOAI_FILE)
+    k.tai_len(tmp_path / config.PHAN_LOAI_FILE, f'{DB}/dot/p1/phan_loai/{config.PHAN_LOAI_FILE}', kieu=dd.SHEET)
+    k.ghi_bytes(f'{DB}/dot/p1/phan_loai/phan_loai.json', json.dumps({'tdp': 'A'}).encode())
     BD.luu_cap_nhat_kho(k, b, DB, '81_1', 81, 1, {'Chủ sử dụng xác minh': 'A', 'Xác minh chủ': 'Đã xác minh'}, {})
+    assert not list(dia_ban_tam.BAN_DO_DIR.glob('**/*.json')) and not list(dia_ban_tam.DOT_DIR.glob('*'))   # trên máy không có gì
     monkeypatch.setenv('KHO_BACKEND', 'drive')
     monkeypatch.setattr(BD, 'ket_noi_kho', lambda: kg.mo(viec='ban_do'))
+    monkeypatch.setattr(kho_ui, 'ket_noi', lambda: kg.mo(viec='giao_dien'))
+    kho_ui.lam_moi()
     st.cache_resource.clear()
     st.cache_data.clear()
     at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any('cập nhật ghi vào Google Sheet t/p/ban_do/CAP_NHAT_THUA.xlsx trên kho (1 thửa)' in c.value for c in at.caption)
+    cap = ' '.join(c.value for c in at.caption)
+    assert 'Tờ 81 · Sau QH: 2 thửa, 1 có trong Bước 1, 1 đã cập nhật · Trước quy hoạch: 1 thửa' in cap
+    assert 'Bước 1 có 1 thửa' in cap and 'cập nhật ghi vào Google Sheet t/p/ban_do/CAP_NHAT_THUA.xlsx trên kho (1 thửa)' in cap
+    assert any(e.label == 'Bản đồ trên kho — 2 bộ, 2 tờ' for e in at.expander)
+    assert not any('MicroStation V8i trên máy mở file ngầm' in c.value for c in at.caption)    # không có khối tải / đọc .dgn
+    kho_ui.lam_moi()
     st.cache_resource.clear()

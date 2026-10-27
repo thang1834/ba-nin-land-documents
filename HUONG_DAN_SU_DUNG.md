@@ -54,6 +54,50 @@ Lưu ý khi file Excel đang mở trong Excel thì giao diện không ghi đư�
 
 Mô hình **Tỉnh › Xã/Phường › Tổ dân phố**: địa bàn là xã/phường (thư mục `data/<tỉnh>/<xã>/`), còn TDP là đơn vị làm việc hằng ngày. Mỗi TDP chạy **một phiên Bước 1** từ file Excel của TDP đó (ô *Tổ dân phố của phiên* ở Bước 1; phiên cũ chưa gắn thì suy từ tên file). Ô **Tổ dân phố** ở thanh bên chọn TDP đang làm: Bản đồ, Cần quy chủ, đối chiếu chỉ tính thửa của TDP đó; thửa của TDP khác vẫn thấy nhưng tô xám. Sổ theo dõi có cột `TDP`. Chọn "(cả xã)" để nhìn toàn bộ.
 
+## 2c. Kho dữ liệu chung (Google Drive) — chế độ kho
+
+Khi quản trị bật **chế độ kho** trên máy, dữ liệu không nằm trong `data/` của máy nữa mà ở **kho chung trên Google Drive**, cùng cây thư mục địa bàn / phiên như mục 3. Mọi máy, mọi người làm trên một kho; máy chỉ giữ bản tạm trong lúc chạy một bước (kéo về → chạy → đẩy lên → kiểm → xóa bản tạm). Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive".
+
+**Đăng nhập (mỗi người, trên mỗi máy):**
+1. Thanh bên → **Đăng nhập Google** → trình duyệt mở trang của Google → chọn **Gmail của chính bạn** (Gmail quản trị đã chia sẻ địa bàn). Mật khẩu chỉ gõ trên trang của Google.
+2. Lần đầu Google báo "Google chưa xác minh ứng dụng này": bấm **Nâng cao → Đi tới …** — đây là ứng dụng riêng của nhóm. Cho phép truy cập Drive và Sheets.
+3. Xong, thanh bên hiện Gmail của bạn. Chưa đăng nhập thì mọi trang (trừ Hướng dẫn) chỉ nhắc đăng nhập.
+4. Đăng nhập hết hạn sau **7 ngày** (ứng dụng đang ở chế độ thử): thanh bên báo lỗi kho → bấm **Đăng nhập lại**. Bấm **Đăng xuất** khi giao máy cho người khác.
+
+**Khối ☁ Kho Drive ở thanh bên:**
+- Thanh dung lượng **Gmail của bạn** và **kho**. Kho dùng từ 80 % báo vàng, từ 95 % báo đỏ và chặn đẩy thêm → báo quản trị.
+- "N file của bạn chờ kho nhận sở hữu": file bạn vừa tạo tạm tính vào dung lượng Gmail của bạn; máy quản trị nhận về kho 10 phút một lần. Báo "Việc nền kho không cập nhật" → báo quản trị.
+- **Khóa máy này đang giữ**: khi chạy một bước, máy giữ khóa để máy khác không chạy trùng. Sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút).
+- "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho**. Không tự xóa thư mục `C:\GTDD_TAM`.
+- **Mở địa bàn trên Drive**: xem thư mục địa bàn trên trình duyệt.
+
+**Địa bàn:** ô Địa bàn chỉ liệt kê địa bàn đã chia sẻ cho Gmail của bạn. Cần địa bàn mới hoặc thêm người → nhờ quản trị (không tự tạo, không tự chia sẻ thư mục).
+
+**Chạy bước:**
+- Ô chọn file liệt kê file **trên kho** (dưới ô ghi `☁ kho:<đường dẫn>`). Nút **↻ Đọc lại kho** đọc lại danh sách (tự đọc lại sau 1 phút và sau mỗi lần chạy xong).
+- Đưa file vào kho bằng khung **⬆ Tải … từ máy này lên kho**: Excel TDP ở Bước 0–1 trang Chạy bước Excel; PDF quét hoặc ZIP ở Bước 0 và Bước 4 trang Chạy bước OCR (gõ tên **Bộ hồ sơ**; PDF tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` vào thẳng `<bộ>/<Mã>/`, tên sai bị từ chối kèm lý do). File trùng tên đã có trên kho **không bị ghi đè**: đổi tên rồi tải lại. Luôn tải qua app (để được kiểm tên), không kéo thả thẳng trên web Drive.
+- Khung **Sẵn sàng?** kiểm trên kho: đã đăng nhập, có quyền sửa địa bàn, số file trên kho, khóa OCR. Chạy xong có nút **Mở trên Drive**.
+
+**Nhiều máy cùng OCR một phiên (Bước 4):**
+1. Một máy chọn chế độ **Tiếp nhận cho nhiều máy** (nguồn + mã phiên mới) → **▶ Chạy**: đưa PDF lên kho, dựng bảng rà soát chưa có dòng — không OCR.
+2. **Mọi máy** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**. Mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay — người rà soát bắt đầu được luôn.
+3. **Bảng điều phối** bên dưới tự làm mới 5 giây: từng hồ sơ ✓ xong / ● đang làm / ○ chưa, máy nào làm, lúc nào.
+4. Máy xong cuối **tự tổng hợp** phiên. Cần làm tay (một máy treo không quay lại): chế độ **Tổng hợp phiên nhiều máy**; tích *Tổng hợp cả khi còn hồ sơ chưa OCR* nếu chấp nhận thiếu.
+5. Máy treo hoặc tắt giữa chừng: sau 10 phút khóa hồ sơ hết hạn, máy khác tự nhận lại hồ sơ đó.
+
+Chế độ **OCR mới (một máy)** vẫn chạy như trước.
+
+**Rà soát OCR, Sổ theo dõi, Bản đồ:**
+- Bảng rà soát, sổ theo dõi và bảng cập nhật thửa là **Google Sheet dùng chung**: sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt đều được, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → bấm Làm mới, xem lại rồi lưu. Ai sửa gì, lúc nào: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet.
+- Trên Google Sheet: không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc); cột của máy có cảnh báo khi sửa.
+- Trang **Bản đồ**: bộ bản đồ, tờ và kết quả Bước 1 đọc từ kho; ô cập nhật thửa ghi vào bảng chung. Đọc file .dgn (bản đồ mới) cần MicroStation nên do quản trị làm — khối file bản đồ ở chế độ kho chỉ cho xem bộ và số tờ.
+
+**Quy tắc hằng ngày:**
+- Đầu ngày nhìn thanh bên: đúng Gmail của mình, không có cảnh báo dung lượng hay việc nền.
+- **Không đổi tên, di chuyển, xóa file / thư mục trên web Drive** — app nhận file theo thuộc tính riêng của nó; muốn làm lại kết quả OCR dùng *Ép chạy lại* ở Bước 4.
+- Không chia sẻ thư mục kho cho ai; thêm hay bớt người là việc của quản trị.
+- Mất máy: vào tài khoản Google của bạn → **Bảo mật → Ứng dụng bên thứ ba có quyền truy cập** → gỡ quyền của ứng dụng, rồi báo quản trị.
+
 ## 3. Thư mục — đặt gì ở đâu
 
 Mọi dữ liệu nằm theo **địa bàn** (chọn ở thanh bên giao diện; tên thư mục không dấu, ví dụ `data/bac_ninh/viet_yen/`) và theo **phiên**
@@ -75,6 +119,8 @@ Mọi dữ liệu nằm theo **địa bàn** (chọn ở thanh bên giao diện;
 | `data/_he_thong/` | — | Log giao diện, báo cáo tình trạng |
 
 Chỉ `dau_vao/` là của bạn; mọi thứ khác máy tạo lại được. Thêm địa bàn mới bằng nút **Thêm địa bàn** ở thanh bên (tự tạo đủ thư mục `dau_vao/`).
+
+Ở **chế độ kho** (mục 2c) cây thư mục y hệt nhưng nằm trên Google Drive (thay `data/` bằng kho); đưa file vào `dau_vao/` bằng khung tải lên trên trang Chạy bước, địa bàn mới do quản trị tạo. Các bảng (sổ theo dõi, bảng rà soát, kết quả phân loại, bảng cập nhật thửa) là Google Sheet.
 
 ## 4. Luồng Excel đất đai
 
@@ -195,6 +241,16 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Giao diện báo "Đang chạy: …" hoặc "Đang chạy … — xem/dừng ở trang Chạy bước OCR/Excel" | Cả ứng dụng chỉ chạy một việc một lúc, kể cả việc của luồng kia; chờ xong, hoặc sang trang Chạy bước của luồng đó bấm Dừng rồi xác nhận |
 | Giao diện báo "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm "Làm mới từ file", sửa lại rồi Lưu |
 | Đóng cửa sổ đen của giao diện khi đang chạy OCR | Việc bị dừng; chạy lại với mã phiên mới |
+| Chế độ kho: "Máy này chưa đăng nhập Gmail của bạn", mọi trang chỉ nhắc đăng nhập | Bấm **Đăng nhập Google** ở thanh bên (mục 2c) |
+| Chế độ kho: thanh bên báo lỗi kho, nút **Đăng nhập lại** | Đăng nhập hết hạn (7 ngày một lần): bấm Đăng nhập lại |
+| "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem địa bàn …" | Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |
+| `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` | Máy khác đang chạy cùng việc: chờ xong. Máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
+| Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
+| "Kho đã dùng …%" / "Kho gần đầy" | Báo quản trị (nâng gói lưu trữ hoặc dọn) |
+| "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" | Mất mạng giữa chừng: có mạng lại thì bấm **⬆ Đẩy tiếp lên kho** |
+| Lưu bảng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: bấm Làm mới, xem lại rồi lưu |
+| "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" (chế độ Tham gia) | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
+| "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
 
 ## 7. Bảo mật
 
@@ -202,3 +258,4 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 - Với OCR bằng AI, ảnh từng trang được gửi qua 9router tới nhà cung cấp GPT (đã được xác nhận ngày 22/10/2026). Muốn giữ hoàn toàn trong máy phải bật lại Tesseract trong `scripts/config.py` (chất lượng kém hơn nhiều).
 - Khóa API chỉ đặt trong biến môi trường hoặc file `.secrets\khoa_api.env` (không đưa lên kho mã); không dán vào chat, tài liệu hay ảnh chụp màn hình. Lộ khóa thì tạo khóa mới trong 9router.
 - Script không xóa và không ghi đè dữ liệu; **Ép chạy lại** ở Bước 4 chỉ dọn kết quả cũ sang `_cu_<thời gian>/` (bạn xóa tay khi chắc không cần); việc lưu/xóa hồ sơ theo quy định đơn vị.
+- Chế độ kho: dữ liệu cá nhân nằm trên Google Drive của tài khoản kho (đã được phê duyệt ngày 26/10/2026), chỉ người được quản trị chia sẻ địa bàn mới thấy; mỗi người đăng nhập bằng Gmail của mình nên lịch sử Drive / Google Sheet ghi đúng người sửa. Không tự chia sẻ thư mục, không tải dữ liệu từ kho ra nơi khác; máy chỉ giữ bản tạm khi chạy một bước và xóa sau khi đã kiểm trên kho.
