@@ -50,7 +50,7 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
             assert any(w.value.startswith('Chưa có Excel') for w in at.warning)
             assert not any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox)
         else:                                            # luồng OCR: ô hồ sơ quét, nhắc PDF và khóa
-            assert any('Chưa có PDF/ZIP' in m for m in san_sang) and any('Chưa có khóa OCR' in m for m in san_sang)
+            assert any('Chưa có PDF/ZIP' in m for m in san_sang) and any('không gọi được model OCR' in m for m in san_sang)
             assert any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox) and not any(sb.label == 'File TDP mới' for sb in at.selectbox)
         thanh.set_value(L['buoc'][1]).run()              # sang bước thứ hai của luồng: tiêu đề đổi, không lỗi
         assert not at.exception, at.exception
@@ -67,8 +67,9 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
 
 
 def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
-    """Trang Hướng dẫn cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục kho dữ liệu chung) có đúng
-    một tiêu đề như vậy, và mục kho nói đủ việc người vận hành cần."""
+    """Trang Hướng dẫn cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục kho dữ liệu chung và Hỏi đáp)
+    có đúng một tiêu đề như vậy; mục kho nói đủ việc người vận hành cần; mục Hỏi đáp có các câu chính của từng luồng và giống từng
+    chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md."""
     from core import huong_dan
     md = huong_dan.noi_dung('t/p')
     for _, tieu_de in huong_dan.MUC:
@@ -80,6 +81,13 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
     md_2c = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
     for dau in ('- **Đang chạy**: ', '- **Chạy xong**: '):                 # chạy bước trên kho: mục 2c và mục 3b cùng câu
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
+    hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
+    for y in ('### Tóm tắt: mỗi bước cần gì, ra gì', '**Bước 1 gộp, lọc, phân loại thế nào?**', '**Khi nào một thửa được in đơn (Bước 3)?**',
+              '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**', '**Vùng tạm là gì, có phải dọn không?**',
+              '**Máy quản trị là máy nào, tạo địa bàn mới thế nào?**', 'bieu_mau/_cu_<giờ chạy>/', 'Tách: dòng chưa đạt sang sheet riêng'):
+        assert y in hoi_dap, y
+    tai_lieu = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+    assert hoi_dap.strip() == tai_lieu.split('\n## 8. Hỏi đáp\n')[1].split('\n## ')[0].strip()
 
 
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
@@ -203,6 +211,7 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     assert not at.exception, at.exception
     assert at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
     assert not any(t.key == 'dia_ban_tinh' for t in at.text_input)   # ô tỉnh / phường chỉ có trong hộp thoại, không nằm sẵn ở thanh bên
+    assert at.button(key='dia_ban_them').proto.icon == ':material/add:'   # biểu tượng Material, không dùng ký tự ＋ (hiện sai font)
     _hop_dia_ban(at)
     assert at.button(key='dia_ban_tao').disabled      # chưa gõ tên: nút Tạo khóa
     _hop_dia_ban(at, 'Bắc Ninh $(x)', 'Cẩm Lý')       # ký tự ngoài chữ, số, dấu cách, . , - ( ): báo lỗi, nút khóa
@@ -419,3 +428,22 @@ def test_tracker_page_with_fake_tracker(dia_ban_tam):
     T.write_tracker(df, conflicts, dia_ban_tam.THEO_DOI_PATH)
     at = _run('4_so_theo_doi.py')
     assert any('1 thửa' in c.value for c in at.caption)
+
+
+def test_buoc4_may_khong_goi_duoc_model_khoa_nut_ocr(dia_ban_tam, monkeypatch):
+    """OCR chỉ chạy ở máy có 9router (28/10/2026): máy không gọi được model thì chế độ "OCR mới" khóa nút Chạy kèm lời giải thích,
+    không để Bước 4 dừng giữa chừng; máy gọi được thì nút bấm được như cũ."""
+    bo = dia_ban_tam.INPUT_HO_SO / 'bo'
+    bo.mkdir(parents=True)
+    (bo / 'HS1-GCN.pdf').write_bytes(b'%PDF-1.4')
+    for ok, ly_do in ((False, 'không kết nối được http://localhost:20128/v1'), (True, 'combo (m @ http://localhost:20128/v1)')):
+        monkeypatch.setattr(commands, 'ket_noi_ocr', lambda ok=ok, ly_do=ly_do: (ok, ly_do))
+        at = _run('2_luong_ocr.py')
+        at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+        assert not at.exception, at.exception
+        nut = next(b for b in at.button if b.label == '▶ Chạy')
+        chan = [i.value for i in at.info if 'không gọi được model OCR' in i.value]
+        if ok:
+            assert not nut.disabled and not chan
+        else:
+            assert nut.disabled and chan and 'OCR chỉ chạy ở máy có 9router' in chan[0]
