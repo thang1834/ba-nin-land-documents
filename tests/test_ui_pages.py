@@ -148,10 +148,22 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     assert not any('Bước 5' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
 
 
+def _hop_dia_ban(at, tinh=None, phuong=None, bam=None):
+    """Hộp Thêm địa bàn (st.dialog, mở bằng nút ＋): trình duyệt chỉ chạy lại hộp khi gõ, còn AppTest chạy lại cả trang — nên đặt ô,
+    bấm nút trong hộp và bấm lại ＋ (để hộp còn mở) trong cùng một lượt."""
+    if tinh is not None:
+        at.text_input(key='dia_ban_tinh').set_value(tinh)
+        at.text_input(key='dia_ban_phuong').set_value(phuong)
+    if bam:
+        at.button(key=bam).click()
+    at.button(key='dia_ban_them').click().run()
+    assert not at.exception, at.exception
+
+
 def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
-    """Nút Tạo địa bàn ở thanh bên: tạo thư mục rồi chuyển hẳn sang địa bàn mới — ô Địa bàn, config, cau_hinh.json, ô Tổ dân phố về
-    "(cả xã)". Trước 25/10/2026 ô Địa bàn (có key) vẫn giữ địa bàn cũ nên lượt sau app "đổi ngược" về địa bàn cũ: bấm xong không thấy gì
-    đổi. Đổi lại bằng ô Địa bàn thì ô Tổ dân phố lấy lại TDP đã lưu của địa bàn đó."""
+    """Nút ＋ cạnh ô Địa bàn mở hộp Thêm địa bàn: tạo thư mục rồi chuyển hẳn sang địa bàn mới — ô Địa bàn (nhãn là tên có dấu vừa gõ),
+    config, cau_hinh.json, ô Tổ dân phố về "(cả xã)". Trước 25/10/2026 ô Địa bàn (có key) vẫn giữ địa bàn cũ nên lượt sau app "đổi ngược"
+    về địa bàn cũ: bấm xong không thấy gì đổi. Đổi lại bằng ô Địa bàn thì ô Tổ dân phố lấy lại TDP đã lưu của địa bàn đó."""
     import json
     cfg = dia_ban_tam
     td = cfg.thu_muc_dot('d1')                        # t/p có một phiên Bước 1 gắn TDP "Bích Động", TDP đó đang được chọn
@@ -163,16 +175,20 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     at.run()
     assert not at.exception, at.exception
     assert at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
-    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
-    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
-    at.run()
-    next(b for b in at.button if b.label == 'Tạo địa bàn').click().run()
-    assert not at.exception, at.exception
+    assert not any(t.key == 'dia_ban_tinh' for t in at.text_input)   # ô tỉnh / phường chỉ có trong hộp thoại, không nằm sẵn ở thanh bên
+    _hop_dia_ban(at)
+    assert at.button(key='dia_ban_tao').disabled      # chưa gõ tên: nút Tạo khóa
+    _hop_dia_ban(at, 'Bắc  Ninh ', 'Cẩm Lý')
+    assert any('data/bac_ninh/cam_ly/dau_vao/' in c.value for c in at.caption) and not at.button(key='dia_ban_tao').disabled
+    _hop_dia_ban(at, 'Bắc  Ninh ', 'Cẩm Lý', bam='dia_ban_tao')
+    assert not any(t.key == 'dia_ban_tinh' for t in at.text_input)   # tạo xong hộp đóng
     assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'cam_ly' / 'dau_vao' / 'excel').is_dir()
-    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').options == ['bac_ninh/cam_ly', 't/p']
+    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
+    assert at.selectbox(key='dia_ban_chon').options == ['Bắc Ninh › Cẩm Lý', 't/p']     # nhãn có dấu; t/p tạo bằng tên không dấu
     assert at.selectbox(key='tdp_chon').value == '(cả xã)' and at.selectbox(key='tdp_chon').options == ['(cả xã)']
     ch = json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))
     assert ch['dia_ban'] == 'bac_ninh/cam_ly' and not ch['tdp'].get('bac_ninh/cam_ly')     # không ghi nhầm TDP của địa bàn cũ
+    assert ch['ten_dia_ban'] == {'bac_ninh/cam_ly': ['Bắc Ninh', 'Cẩm Lý']}                # khoảng trắng thừa đã bỏ
     at.run()
     assert not at.exception, at.exception
     assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'   # lượt sau không đổi ngược
@@ -180,6 +196,24 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     assert not at.exception, at.exception
     assert cfg.DIA_BAN == 't/p' and at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
     assert json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 't/p'
+
+
+def test_app_hop_them_dia_ban_gap_dia_ban_da_co_thi_chuyen_sang(dia_ban_tam):
+    """Địa bàn tạo từ trước bằng tên không dấu hiện tên thư mục ở ô Địa bàn. Gõ tên có dấu của nó trong hộp Thêm địa bàn → nút thành
+    "Chuyển sang": chuyển sang địa bàn đó, không tạo thư mục mới, từ đó ô Địa bàn hiện tên có dấu."""
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('bac_ninh', 'viet_yen', root=cfg.DATA_ROOT)
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='dia_ban_chon').options == ['bac_ninh/viet_yen', 't/p']
+    _hop_dia_ban(at)
+    _hop_dia_ban(at, 'Bắc Ninh', 'Việt Yên')
+    assert at.button(key='dia_ban_tao').label == 'Chuyển sang' and any('Đã có `data/bac_ninh/viet_yen/`' in c.value for c in at.caption)
+    _hop_dia_ban(at, 'Bắc Ninh', 'Việt Yên', bam='dia_ban_tao')
+    assert cfg.DIA_BAN == 'bac_ninh/viet_yen' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/viet_yen'
+    assert at.selectbox(key='dia_ban_chon').options == ['Bắc Ninh › Việt Yên', 't/p']
+    assert cfg.liet_ke_dia_ban(cfg.DATA_ROOT) == ['bac_ninh/viet_yen', 't/p']
 
 
 def test_map_page_chi_thay_to_cua_dia_ban_dang_chon(dia_ban_tam):

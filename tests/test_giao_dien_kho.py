@@ -263,6 +263,26 @@ def test_trang_chay_buoc_ocr_che_do_kho_tham_gia(kg, monkeypatch):
     assert any(m.value.startswith('**Bảng điều phối**') for m in at.markdown) and at.dataframe
 
 
+def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg):
+    """Chế độ kho: thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp ghi sẵn lệnh tạo + chia sẻ để gửi quản trị,
+    không tạo gì trên máy; gõ tên địa bàn đã có thì chỉ nhắc chọn ở ô Địa bàn."""
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='dia_ban_chon').options == [DB]
+    at.button(key='dia_ban_them').click().run()
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
+    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
+    at.button(key='dia_ban_them').click().run()                        # AppTest chạy lại cả trang: bấm lại ＋ để hộp còn mở
+    assert not at.exception, at.exception
+    assert any('--tao "Bắc Ninh/Cẩm Lý"' in c.value and f'--them-nguoi {AN} bac_ninh/cam_ly' in c.value for c in at.code)
+    assert not any(b.key == 'dia_ban_tao' for b in at.button) and not (config.DATA_ROOT / 'data' / 'bac_ninh').exists()
+    at.text_input(key='dia_ban_tinh').set_value('T')
+    at.text_input(key='dia_ban_phuong').set_value('P')
+    at.button(key='dia_ban_them').click().run()
+    assert any('đã có trong ô Địa bàn' in i.value for i in at.info)
+
+
 def test_app_che_do_kho_chua_dang_nhap_chi_nhac_dang_nhap(kg, monkeypatch):
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
