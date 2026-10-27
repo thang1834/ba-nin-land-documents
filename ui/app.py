@@ -11,6 +11,7 @@ core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hướng dẫn) dừn
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
+import re
 import unicodedata
 
 import streamlit as st
@@ -118,10 +119,11 @@ def _ten_go(s):
     return s, all(c.isalnum() or c in KY_TU_TEN for c in s)
 
 
-@st.dialog('Thêm địa bàn')
+@st.dialog('Thêm địa bàn', icon=':material/add_location_alt:')
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
-    chuyển sang địa bàn đó và nhớ tên có dấu. Kho: địa bàn do quản trị tạo trên kho — hộp ghi sẵn lệnh để gửi quản trị."""
+    chuyển sang địa bàn đó và nhớ tên có dấu. Kho: máy quản trị (kho_ui.la_quan_tri) tạo luôn trên kho và chia sẻ cho các Gmail
+    trong ô Chia sẻ cho; máy thành viên chỉ ghi sẵn lệnh để gửi quản trị."""
     tinh, ok_tinh = _ten_go(st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh'))
     phuong, ok_phuong = _ten_go(st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong'))
     if not (ok_tinh and ok_phuong):
@@ -130,15 +132,34 @@ def _hop_them_dia_ban(ds, tren_kho):
     moi = f'{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}'
     co_san = du and moi in ds
     if tren_kho:
-        st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo.')
+        from core import kho_ui
         if co_san:
             st.info('Địa bàn này đã có trong ô Địa bàn — chọn ở đó.')
-        elif du:
-            from core import kho_ui
-            st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
-            st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{tinh}/{phuong}"\n'
-                    f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
-            st.caption('Quản trị chạy xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
+        elif kho_ui.la_quan_tri():
+            from kho.loi import KhoLoi
+            st.caption('Máy quản trị: tạo ngay trên kho bằng tài khoản kho, rồi cấp cho các Gmail dưới đây quyền sửa địa bàn và '
+                       '`_he_thong`, xem `templates`, `chuan`.')
+            chia = st.text_input('Chia sẻ cho Gmail', value=kho_ui.ket_noi()[0].ai.email, key='dia_ban_chia_se',
+                                 help='Nhiều Gmail cách nhau dấu phẩy. App Google đang ở chế độ thử: Gmail mới phải có trong Test '
+                                      'users (Google Auth Platform → Audience) mới đăng nhập được.')
+            if du:
+                st.caption(f'Sẽ tạo `{moi}` — tên trên Drive "{tinh}/{phuong}".')
+            if st.button('Tạo trên kho', key='dia_ban_tao', type='primary', width='stretch', disabled=not du or runner.is_running()):
+                try:
+                    moi = kho_ui.tao_dia_ban(f'{tinh}/{phuong}', [e for e in re.split(r'[\s,;]+', chia) if e])
+                except (KhoLoi, ValueError) as e:
+                    st.error(str(e))
+                else:
+                    config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
+                    st.cache_data.clear()
+                    st.rerun()
+        else:
+            st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo.')
+            if du:
+                st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
+                st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{tinh}/{phuong}"\n'
+                        f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
+                st.caption('Quản trị chạy xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
         return
     if du:
         st.caption(f'Đã có `data/{moi}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if co_san else
@@ -176,7 +197,7 @@ def _chon_dia_ban(tren_kho=False):
                                 format_func=lambda d: ' › '.join(ten[d]) if d in ten else d,
                                 help=(f'Kho Drive, thư mục {hien}/' if tren_kho else f'Thư mục data/{hien}/') +
                                      ' — mọi trang và mọi bước làm việc trên địa bàn này. Nút ＋ thêm địa bàn.')
-        them = o_them.button('＋', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
+        them = o_them.button('', icon=':material/add:', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
         if chon != hien:
             config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
@@ -186,7 +207,8 @@ def _chon_dia_ban(tren_kho=False):
             st.error('Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho')
         else:
             st.info('Chưa có địa bàn nào — tạo địa bàn đầu tiên.')
-        them = st.button('＋ Thêm địa bàn', key='dia_ban_them', type='primary', width='stretch', disabled=runner.is_running())
+        them = st.button('Thêm địa bàn', icon=':material/add:', key='dia_ban_them', type='primary', width='stretch',
+                         disabled=runner.is_running())
     if them:
         _hop_them_dia_ban(ds, tren_kho)
 
@@ -216,7 +238,7 @@ if _kho_ok is False and nav.title != 'Hướng dẫn':
     st.stop()
 
 if not config.DIA_BAN and nav.title != 'Hướng dẫn':
-    st.info('Chọn địa bàn ở thanh bên, hoặc bấm **＋ Thêm địa bàn** để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+    st.info('Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()
 

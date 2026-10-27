@@ -138,14 +138,13 @@ def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
     (cfg.INPUT_EXCEL / 'a.xlsx').write_bytes(b'')
     assert commands.readiness(1)[0][0] is True and commands.readiness(0, 'excel')[0][0] is True
     assert commands.readiness(3)[0][0] is False            # chưa có sổ theo dõi
-    from ocr import llm_ocr
-    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'x'}])
-    assert not any('khóa' in m.lower() for _, m in commands.readiness(4))      # có khóa: không nhắc
-    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
-    assert (False, 'Chưa có khóa OCR — Bước 4 không chạy được') in commands.readiness(4)
-    assert any('khóa' in m.lower() for _, m in commands.readiness(0, 'ocr'))             # Bước 0 luồng OCR nhắc khóa
-    assert not any('khóa' in m.lower() for _, m in commands.readiness(0, 'excel'))       # luồng Excel không cần khóa
-    assert not any('khóa' in m.lower() for _, m in commands.readiness(0))                # kiểm cả hai: như trước, chỉ Excel
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'x (m @ http://localhost:20128/v1)'))
+    assert (True, 'Model OCR: x (m @ http://localhost:20128/v1)') in commands.readiness(4)          # gọi được model: báo đạt
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'không kết nối được http://localhost:20128/v1'))
+    assert any(not ok and 'không gọi được model OCR' in m and 'chỉ chạy ở máy có 9router' in m for ok, m in commands.readiness(4))
+    assert any('model OCR' in m for _, m in commands.readiness(0, 'ocr'))              # Bước 0 luồng OCR nhắc model
+    assert not any('model OCR' in m for _, m in commands.readiness(0, 'excel'))        # luồng Excel không cần model
+    assert not any('model OCR' in m for _, m in commands.readiness(0))                 # kiểm cả hai: như trước, chỉ Excel
     assert 'PDF' in commands.readiness(0, 'ocr')[0][1] and 'Excel' not in commands.readiness(0, 'ocr')[0][1]
     inc = cfg.INPUT_HO_SO
     (inc / 'CV 318011').mkdir(parents=True); (inc / 'CV 318011' / 'CV 318011-GT.pdf').write_bytes(b'x')

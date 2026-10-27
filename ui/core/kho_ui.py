@@ -151,6 +151,36 @@ def ds_dia_ban():
     return _nho_tam(('dia_ban',), lambda: [(t.duong_dan, t.sua_duoc, t.id) for t in k.liet_ke_dia_ban()])
 
 
+def _la_tai_khoan_kho(k):
+    return bool(k.kho_email) and k.ai.email.casefold() == k.kho_email.casefold()
+
+
+def la_quan_tri():
+    """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ): Gmail đang đăng nhập chính là tài khoản kho, hoặc máy đã đăng nhập
+    tài khoản kho (kho_dang_nhap.py --kho — máy quản trị)."""
+    from kho import xac_thuc
+    return _la_tai_khoan_kho(ket_noi()[0]) or xac_thuc.co_token('kho')
+
+
+def tao_dia_ban(ten, emails):
+    """(Quản trị) Tạo địa bàn 'Tỉnh/Phường' trên kho bằng tài khoản kho — tên có dấu trên Drive, thuộc tính điểm vào như
+    kho_chia_se.py --tao — rồi cấp trọn gói (chia_se.them_nguoi, như --them-nguoi) cho từng Gmail. → đường dẫn logic 'tinh/phuong'."""
+    import kho
+    from kho import chia_se
+    from kho.kho import tach_ten_hien_thi
+    sai = [e for e in emails if not chia_se.email_hop_le(e)]
+    if sai:
+        raise ValueError(f'Gmail không hợp lệ: {", ".join(sai)}')
+    k = ket_noi()[0]
+    kq = k if _la_tai_khoan_kho(k) else kho.mo_kho('kho', 'giao_dien')
+    t = kq.dam_bao_diem_vao(*tach_ten_hien_thi(ten))
+    for e in emails:
+        if e.casefold() != (kq.kho_email or '').casefold():          # tài khoản kho là chủ sở hữu, không tự cấp cho mình
+            chia_se.them_nguoi(kq, e, [t.duong_dan])
+    lam_moi()
+    return t.duong_dan
+
+
 @_an_toan(list)
 def ds_excel():
     """Như paths.list_raw_excel: Excel trong dau_vao/excel/ của địa bàn trên kho (đường dẫn ảo)."""
@@ -504,9 +534,8 @@ def readiness(stage, luong=None):
         n_pdf = dem_pdf(config.INPUT_HO_SO) if config.INPUT_HO_SO else 0
         out.append((n_pdf > 0 or len(ds_nguon_ho_so()) > 1, f'{n_pdf} PDF trên kho (dau_vao/ho_so_quet)' if n_pdf
                     else 'Chưa có PDF/ZIP trong dau_vao/ho_so_quet/ trên kho — tải lên ở ô bên trái'))
-        from ocr import llm_ocr
-        if not llm_ocr.available_providers():
-            out.append((False, 'Chưa có khóa OCR trên máy này — OCR (Bước 4 OCR mới / Tham gia) không chạy được'))
+        from core import commands
+        out.append(commands.dong_model_ocr())
     if stage == 5:
         done = [m for m, i in ds_phien() if i['ocr_xong']]
         out.append((bool(done), f'Phiên OCR đã tổng hợp xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))
@@ -591,9 +620,10 @@ def ve_thanh_ben(runner):
             st.session_state['kho_dang_nhap'] = _mo_dang_nhap()
             st.rerun()
         return False
-    c1, c2 = st.columns([4, 2], vertical_alignment='center')
+    c1, c2 = st.columns([5, 1], vertical_alignment='center')
     c1.caption(f'Gmail: **{tt["email"]}**')
-    if c2.button('Đăng xuất', key='kho_dang_xuat', disabled=runner.is_running(), help='Bỏ đăng nhập trên máy này'):
+    if c2.button('', icon=':material/logout:', key='kho_dang_xuat', disabled=runner.is_running(),
+                 help='Đăng xuất — bỏ đăng nhập Gmail này trên máy này'):
         xac_thuc.dang_xuat('nguoi')
         lam_moi()
         st.rerun()

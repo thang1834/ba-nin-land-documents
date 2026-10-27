@@ -284,6 +284,7 @@ def test_buoc4_ba_che_do_qua_script(kg, b4, dia_ban_tam, tmp_path, monkeypatch, 
     monkeypatch.setenv(kho.VIEC_ENV, 'job1')
     monkeypatch.setattr(b4, 'process_ho_so', lambda ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract': ocr_gia(out_dir)(ma))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
     td = dia_ban_tam.thu_muc_dot(P)
 
     def chay(*tham_so):
