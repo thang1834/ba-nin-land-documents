@@ -1,6 +1,8 @@
 """Bộ chạy bước trên kho (scripts/chay_tren_kho.py), kế hoạch từng bước, config GTDD_DATA_ROOT và nối giao diện — Drive giả."""
 
+import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -9,7 +11,7 @@ import chay_tren_kho
 from conftest import ROOT, load_script
 
 sys.path.insert(0, str(ROOT / 'ui'))
-from kho import dinh_danh as dd, ke_hoach, khoa, so_huu, vung_tam
+from kho import dinh_danh as dd, ke_hoach, khoa, so_huu, to_ban_do, vung_tam
 from kho.kho import Kho, NguoiLam
 from kho.kho_gia import MayChuGia
 from kho.loi import KhoLoi
@@ -380,3 +382,99 @@ def test_file_yeu_cau_khong_bi_de_nghi_chuyen_so_huu(mc):
     assert mc.files[t.id]['properties']['gk'] == yeu_cau.GK
     assert t.id not in so_huu.de_nghi_cua_toi(an).xong
     assert t.id not in [f['id'] for f in so_huu.cho_chuyen(mc.ket_noi(KHO), KHO)]
+
+
+# ---------------------------------------------------------------- Đọc bản đồ trên kho (--buoc ban_do -- xuat_ban_do.py)
+BD_DGN = f'{DB}/dau_vao/ban_do/sqh'
+BD_TO = f'{DB}/ban_do/sqh'
+ARGV_BD = ['--buoc', 'ban_do', '--dia-ban', DB, '--', 'xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'kho:dau_vao/ban_do/sqh/DC81.dgn']
+
+
+def test_ke_hoach_doc_ban_do():
+    k = ke_hoach.lap('ban_do', DB, None, ['--bo', 'sqh', '--dgn', 'kho:dau_vao/ban_do/sqh/DC81.dgn'])
+    assert k.khoa == (f'{DB}:ban_do_sqh',) and k.day == (BD_TO,) == k.goc_day and k.keo == () == k.keo_neu_co
+    assert k.keo_mau == ((BD_TO, '*.json', False),) and k.day_thuoc_tinh is to_ban_do.thuoc_tinh   # tờ đã có, không raw/
+    k2 = ke_hoach.lap('ban_do', DB, None, ['--bo', 'sqh', '--ghi-de', '--doc-lai'])                 # Đọc lại tất cả: mọi .dgn, không kéo tờ
+    assert k2.keo_mau == ((BD_DGN, '*.dgn', False),)
+    with pytest.raises(KhoLoi, match='--bo'):
+        ke_hoach.lap('ban_do', DB, None, ['--dgn', 'x'])
+
+
+def test_thuoc_tinh_to_ban_do(tmp_path):
+    from kho.drive_rest import sha256_tep
+    f = tmp_path / BD_TO / '81.json'
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({'to': 81, 'nguon': 'DC81.dgn', 'xuat_luc': '2026-10-27T10:00:00', 'loi': 'lệch khung',
+                             'thong_ke': {'so_da_giac': 7}}), encoding='utf-8')
+    tt = to_ban_do.thuoc_tinh(f'{BD_TO}/81.json', f)
+    assert tt == {'bn': 'DC81.dgn', 'bd': '2026-10-27T10:00:00', 'bt': '7', 'bl': '1'}           # .dgn không có trên máy: không sha
+    dgn = tmp_path / BD_DGN / 'DC81.dgn'
+    dgn.parent.mkdir(parents=True)
+    dgn.write_bytes(b'dgn 81')
+    assert to_ban_do.thuoc_tinh(f'{BD_TO}/81.json', f)['bs'] == sha256_tep(dgn)                 # sha256 .dgn đã đọc ra tờ này
+    f.write_text(json.dumps({'to': 81, 'nguon': 'Tờ ' + 'đ' * 80 + '.dgn'}), encoding='utf-8')
+    tt = to_ban_do.thuoc_tinh(f'{BD_TO}/81.json', f)
+    assert len(('bn' + tt['bn']).encode()) <= dd.TOI_DA_THUOC_TINH and tt['bn'].startswith('Tờ đđ')       # tên dài: cắt cho vừa
+    assert to_ban_do.thuoc_tinh(f'{BD_TO}/raw/81.raw.json', f) is None
+    assert to_ban_do.thuoc_tinh(f'{DB}/ban_do/bo_ban_do.json', f) is None
+    f.write_text('{"to": 8', encoding='utf-8')
+    assert to_ban_do.thuoc_tinh(f'{BD_TO}/81.json', f) is None
+
+
+def gia_doc_ban_do(goi):
+    """Thay xuat_ban_do.py: ghi lại .dgn và tờ thấy trong vùng tạm, ghi tờ 81 + raw + file PID MicroStation + tờ 82 đang ghi dở."""
+    def chay(script, tham_so, vt, dia_ban):
+        dgn = Path(tham_so[tham_so.index('--dgn') + 1])
+        out = vt.cuc_bo(f'{dia_ban}/ban_do/sqh')
+        goi.append({'dgn': dgn.read_bytes(), 'co': sorted(p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file())})
+        (out / 'raw').mkdir(parents=True, exist_ok=True)
+        (out / 'raw' / '81.raw.json').write_text('{"doan": []}', encoding='utf-8')
+        (out / '81.json').write_text(json.dumps({'to': 81, 'nguon': dgn.name, 'xuat_luc': '2026-10-27T10:00:00', 'loi': '',
+                                                 'thong_ke': {'so_da_giac': 2}, 'thua': []}), encoding='utf-8')
+        (out / 'microstation.pid').write_text('1234\n', encoding='utf-8')
+        (out / '82.json.tmp').write_text('{"to": 8', encoding='utf-8')
+        return 0
+    return chay
+
+
+def test_doc_ban_do_tren_kho_keo_dgn_doc_day_to(mc, capsys):
+    ky = kho_cua(mc, KHO)
+    ky.ghi_bytes(f'{BD_DGN}/DC81.dgn', b'dgn 81')
+    ky.ghi_bytes(f'{BD_TO}/80.json', b'{"to": 80}')                  # tờ đã có: kéo về để file tổng không đè tờ đọc từ file riêng
+    ky.ghi_bytes(f'{BD_TO}/raw/80.raw.json', b'{}')                  # raw không kéo: MicroStation luôn đọc lại
+    goi = []
+    assert chay_tren_kho.main(ARGV_BD, kho=kho_cua(mc, AN), chay=gia_doc_ban_do(goi)) == 0
+    assert goi == [{'dgn': b'dgn 81', 'co': ['80.json']}]
+    out = capsys.readouterr().out
+    assert 'Chạy xuat_ban_do.py trên kho Drive' in out and 'Kéo về 2 file' in out and 'Đã xóa vùng tạm' in out
+    to = ky.thong_tin(f'{BD_TO}/81.json').thuoc_tinh                # bảng file .dgn của trang Bản đồ đọc từ đây, không tải tờ
+    assert (to['bn'], to['bd'], to['bt'], to['bl']) == ('DC81.dgn', '2026-10-27T10:00:00', '2', '0')
+    assert to['bs'] == ky.thong_tin(f'{BD_DGN}/DC81.dgn').sha256                                   # .dgn đã đọc: so được với .dgn trên kho
+    assert ky.thong_tin(f'{BD_TO}/raw/81.raw.json') is not None and ky.thong_tin(f'{BD_TO}/raw/80.raw.json') is not None
+    assert ky.thong_tin(f'{BD_TO}/microstation.pid') is None and ky.thong_tin(f'{BD_TO}/82.json.tmp') is None
+    assert khoa.xem_khoa(kho_cua(mc, AN), f'{DB}:ban_do_sqh') == [] and vung_tam.con_sot() == []
+
+
+def test_doc_lai_tat_ca_tren_kho_keo_moi_dgn_ghi_de_dung_to(mc):
+    ky = kho_cua(mc, KHO)
+    for ten in ('DC81.dgn', 'DC82.dgn', 'ghi_chu.txt'):
+        ky.ghi_bytes(f'{BD_DGN}/{ten}', b'x')
+    id81 = ky.ghi_bytes(f'{BD_TO}/81.json', b'{"to": 81}').id
+    thay = []
+
+    def chay(script, tham_so, vt, dia_ban):
+        thay.extend(sorted(vt.logic(p) for p in vt.data.rglob('*') if p.is_file()))
+        f = vt.cuc_bo(f'{BD_TO}/81.json')
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('{"to": 81, "nguon": "DC81.dgn"}', encoding='utf-8')
+        return 0
+    argv = ['--buoc', 'ban_do', '--dia-ban', DB, '--', 'xuat_ban_do.py', '--bo', 'sqh', '--ghi-de', '--doc-lai']
+    assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=chay) == 0
+    assert thay == [f'{BD_DGN}/DC81.dgn', f'{BD_DGN}/DC82.dgn']        # chỉ .dgn của bộ, không kéo tờ
+    t = ky.thong_tin(f'{BD_TO}/81.json')
+    assert t.id == id81 and t.thuoc_tinh['bn'] == 'DC81.dgn'          # ghi đè đúng tờ cũ, không thành bản xung đột
+
+
+def test_ten_viec_cua_buoc_ban_do(mc, capsys):
+    assert chay_tren_kho.main(['--buoc', 'ban_do', '--', '1_process_land_data.py'], kho=kho_cua(mc, AN)) == 2
+    assert 'phải là script của Đọc bản đồ: xuat_ban_do.py' in capsys.readouterr().out

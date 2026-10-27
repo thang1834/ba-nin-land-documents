@@ -6,7 +6,8 @@ gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu b
 Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
 Chế độ kho Drive (KHO_BACKEND=drive): bảng cập nhật là Google Sheet ban_do/CAP_NHAT_THUA trên kho, dùng chung cả nhóm
 (nap_cap_nhat_kho / luu_cap_nhat_kho); bộ, tờ bản đồ và kết quả Bước 1 cũng đọc từ kho (paths.bo_ban_do / list_ban_do → core/kho_ui,
-nap_gd1 nhận bytes xlsx xuất từ Google Sheet). Đọc file .dgn (MicroStation trên máy) chỉ chạy ở chế độ máy.
+nap_gd1 nhận bytes xlsx xuất từ Google Sheet); thêm bộ / đổi tên, màu / bộ chính sửa bo_ban_do.json trên kho; bảng file .dgn dựng từ
+thuộc tính tờ trên kho (danh_sach_dgn_kho). Không xóa bộ / file trên kho từ trang (thành viên không bỏ được file của kho vào thùng rác).
 """
 
 import json
@@ -82,47 +83,62 @@ def ma_bo_tu_ten(ten, da_co=()):
     return ma
 
 
+def _sua_bo(ham):
+    """Đọc cấu hình bộ, ham(cấu hình) sửa tại chỗ, ghi lại. → (cấu hình mới, giá trị ham trả). Chế độ kho: sửa bo_ban_do.json trên
+    kho từ bản mới nhất (kho_ui.sua_bo_ban_do) — hai người cùng sửa không đè mất thay đổi của nhau."""
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.sua_bo_ban_do(ham)
+    cfg = cac_bo()
+    kq = ham(cfg)
+    paths.config.ghi_bo_ban_do(cfg)
+    return cfg, kq
+
+
 def tao_bo(ten, mau=None):
     """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
-    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới)."""
+    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới). Trên kho thư mục bộ có khi tải .dgn đầu tiên lên."""
     ten = (ten or '').strip()
-    cfg = cac_bo()
-    if any(b['ten'].casefold() == ten.casefold() for b in cfg['bo'].values()):
-        raise ValueError(f'Đã có bộ tên "{ten}"')
-    ma = ma_bo_tu_ten(ten, cfg['bo'])
-    tm = _tm(ma)
-    tm['DGN'].mkdir(parents=True, exist_ok=True)
-    tm['JSON'].mkdir(parents=True, exist_ok=True)
-    cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
-    if not cfg['chinh'] or ma == 'sau_quy_hoach':      # bản sau quy hoạch là bản chính theo nghiệp vụ (đổi được trên trang)
-        cfg['chinh'] = ma
-    paths.config.ghi_bo_ban_do(cfg)
+
+    def sua(cfg):
+        if any(b['ten'].casefold() == ten.casefold() for b in cfg['bo'].values()):
+            raise ValueError(f'Đã có bộ tên "{ten}"')
+        ma = ma_bo_tu_ten(ten, cfg['bo'])
+        cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
+        if not cfg['chinh'] or ma == 'sau_quy_hoach':      # bản sau quy hoạch là bản chính theo nghiệp vụ (đổi được trên trang)
+            cfg['chinh'] = ma
+        return ma
+    cfg, ma = _sua_bo(sua)
+    if not tren_kho():
+        tm = _tm(ma)
+        tm['DGN'].mkdir(parents=True, exist_ok=True)
+        tm['JSON'].mkdir(parents=True, exist_ok=True)
     return ma, cfg
 
 
 def doi_bo(ma, ten=None, mau=None):
-    cfg = cac_bo()
-    if ma not in cfg['bo']:
-        raise KeyError(ma)
-    if ten is not None and ten.strip():
-        cfg['bo'][ma]['ten'] = ten.strip()
-    if mau:
-        cfg['bo'][ma]['mau'] = mau
-    paths.config.ghi_bo_ban_do(cfg)
-    return cfg
+    def sua(cfg):
+        if ma not in cfg['bo']:
+            raise KeyError(ma)
+        if ten is not None and ten.strip():
+            cfg['bo'][ma]['ten'] = ten.strip()
+        if mau:
+            cfg['bo'][ma]['mau'] = mau
+    return _sua_bo(sua)[0]
 
 
 def dat_bo_chinh(ma):
-    cfg = cac_bo()
-    if ma not in cfg['bo']:
-        raise KeyError(ma)
-    cfg['chinh'] = ma
-    paths.config.ghi_bo_ban_do(cfg)
-    return cfg
+    def sua(cfg):
+        if ma not in cfg['bo']:
+            raise KeyError(ma)
+        cfg['chinh'] = ma
+    return _sua_bo(sua)[0]
 
 
 def xoa_bo(ma):
     """Xóa cả thư mục .dgn và JSON của bộ. Không xóa bộ chính khi còn bộ khác (đổi bộ chính trước). → cấu hình mới."""
+    if tren_kho():
+        raise ValueError('Chế độ kho: bộ trên Drive do quản trị xóa')
     cfg = cac_bo()
     if ma not in cfg['bo']:
         raise KeyError(ma)
@@ -612,21 +628,53 @@ def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
             theo_nguon.setdefault(tj.get('nguon') or '', []).append(
                 {'to': pj.stem, 'xuat_luc': tj.get('xuat_luc') or '', 'loi': tj.get('loi') or '', 'so_thua': (tj.get('thong_ke') or {}).get('so_da_giac', 0)})
     files = sorted(input_dir.glob('*.dgn'), key=lambda p: p.name.lower()) if input_dir.exists() else []
+    return _xep_dgn([(f.name, f.stat().st_size, datetime.fromtimestamp(f.stat().st_mtime), None) for f in files], theo_nguon)
+
+
+def danh_sach_dgn_kho(dgn, to):
+    """Như danh_sach_dgn, từ kho: dgn = [TepKho .dgn của bộ], to = {số tờ: TepKho tờ}. Nguồn, sha256 .dgn lúc đọc, lúc đọc, số thửa,
+    lỗi lấy từ thuộc tính tờ (kho/to_ban_do) — một lượt liệt kê, không tải tờ; tờ đưa lên trước khi có các thuộc tính đó coi như không
+    rõ nguồn. "Cần đọc lại" so sha256 (giờ sửa trên Drive đổi cả khi chuyển sở hữu); tờ không ghi sha256 thì so giờ."""
+    from kho import dinh_danh as dd, to_ban_do as tb
+    theo_nguon = {}
+    for so, t in to.items():
+        tt = t.thuoc_tinh or {}
+        theo_nguon.setdefault(tt.get(tb.NGUON) or '', []).append(
+            {'to': str(so), 'xuat_luc': tt.get(tb.DOC_LUC) or '', 'loi': 'lỗi khi đọc (mở tờ để xem)' if tt.get(tb.LOI) == '1' else '',
+             'so_thua': int(tt.get(tb.SO_THUA) or 0), 'sha': tt.get(tb.SHA_NGUON)})
+    files = [(dd.ten(f.duong_dan), f.kich_thuoc or 0, _gio_may(f.sua_luc), f.sha256)
+             for f in sorted(dgn, key=lambda f: dd.ten(f.duong_dan).lower())]
+    return _xep_dgn(files, theo_nguon)
+
+
+def _gio_may(luc):
+    """Giờ ISO của Drive (UTC, đuôi Z) → datetime giờ máy không múi giờ (so được với 'xuat_luc' của tờ); sai dạng → datetime.min."""
+    try:
+        return datetime.fromisoformat((luc or '').replace('Z', '+00:00')).astimezone().replace(tzinfo=None)
+    except ValueError:
+        return datetime.min
+
+
+def _xep_dgn(files, theo_nguon):
+    """files: [(tên .dgn, kích thước, giờ sửa, sha256 | None)]; theo_nguon: {tên .dgn nguồn: [tờ]} → (danh sách file, tờ không rõ
+    nguồn). Cần đọc lại: tờ ghi sha256 .dgn lúc đọc khác sha256 bây giờ; không có sha256 thì .dgn sửa sau lần đọc mới nhất."""
     out = []
-    for f in files:
-        st_ = f.stat()
-        cac_to = sorted(theo_nguon.pop(f.name, []), key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
+    for ten, kich_thuoc, sua_luc, sha in files:
+        cac_to = sorted(theo_nguon.pop(ten, []), key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
         doc_luc = max((t['xuat_luc'] for t in cac_to), default='')
         loi = [f'tờ {t["to"]}: {t["loi"]}' for t in cac_to if t['loi']]
+        sha_doc = {t['sha'].lower() for t in cac_to if t.get('sha')}
         if not cac_to:
             tt = 'Chưa đọc'
         elif loi and len(loi) == len(cac_to):
             tt = 'Lỗi'
-        elif doc_luc and datetime.fromtimestamp(st_.st_mtime) > datetime.fromisoformat(doc_luc):
+        elif sha_doc and sha:
+            tt = 'Cần đọc lại' if sha_doc != {sha.lower()} else 'Đã đọc'
+        elif doc_luc and sua_luc > datetime.fromisoformat(doc_luc):
             tt = 'Cần đọc lại'
         else:
             tt = 'Đã đọc'
-        out.append({'ten': f.name, 'kich_thuoc': st_.st_size, 'sua_luc': datetime.fromtimestamp(st_.st_mtime),
+        out.append({'ten': ten, 'kich_thuoc': kich_thuoc, 'sua_luc': sua_luc,
                     'to': [t['to'] for t in cac_to], 'so_thua': sum(t['so_thua'] for t in cac_to), 'trang_thai': tt, 'doc_luc': doc_luc, 'loi': loi})
     khong_ro = sorted(({**t, 'nguon': ng} for ng, ds in theo_nguon.items() for t in ds),
                       key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))

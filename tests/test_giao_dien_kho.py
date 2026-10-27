@@ -270,3 +270,98 @@ def test_app_che_do_kho_chua_dang_nhap_chi_nhac_dang_nhap(kg, monkeypatch):
     assert not at.exception, at.exception
     assert any('đăng nhập Gmail của bạn ở thanh bên' in i.value for i in at.info)
     assert any(b.label == 'Đăng nhập Google' for b in at.sidebar.button)
+
+
+# ---------------------------------------------------------------- trang Bản đồ: bộ, tải .dgn lên kho, đọc qua bộ chạy, Hủy
+BO_FILE = f'{DB}/ban_do/bo_ban_do.json'
+
+
+def test_bo_ban_do_tren_kho_sua_tu_ban_moi_nhat(kg):
+    from core import ban_do as BD
+    assert BD.cac_bo() == {'chinh': None, 'bo': {}}
+    ma, cfg = BD.tao_bo('Trước quy hoạch')
+    assert ma == 'truoc_quy_hoach' and cfg['chinh'] == ma and not (config.INPUT_BAN_DO / ma).exists()   # trên máy không tạo gì
+    BD.tao_bo('Sau quy hoạch')
+    assert BD.cac_bo()['chinh'] == 'sau_quy_hoach'                                              # bộ sau quy hoạch thành bộ chính
+    kb = kg.mo('MAY_B', BINH)[0]                                                               # Bình đổi màu trong lúc máy An còn nhớ bản cũ
+    d = json.loads(kb.doc_bytes(BO_FILE))
+    d['bo']['truoc_quy_hoach']['mau'] = '#123456'
+    kb.ghi_bytes(BO_FILE, json.dumps(d).encode(), neu_phien_ban=kb.thong_tin(BO_FILE).phien_ban)
+    BD.doi_bo('sau_quy_hoach', ten='Sau QH')
+    BD.dat_bo_chinh('truoc_quy_hoach')
+    d = json.loads(kg.k.doc_bytes(BO_FILE))
+    assert d['bo']['truoc_quy_hoach']['mau'] == '#123456' and d['bo']['sau_quy_hoach']['ten'] == 'Sau QH'   # không đè mất của Bình
+    assert d['chinh'] == 'truoc_quy_hoach' == BD.cac_bo()['chinh']
+    with pytest.raises(ValueError, match='quản trị'):
+        BD.xoa_bo('sau_quy_hoach')
+
+
+def test_tai_dgn_len_kho_cung_ten_thi_thay_file(kg):
+    from kho import dinh_danh as dd
+    kq = kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'ban 1'), ('ghi chu.txt', b'x')])
+    assert [(t, p) for t, p, _ in kq] == [('DC81.dgn', f'{DB}/dau_vao/ban_do/sqh/DC81.dgn'), ('ghi chu.txt', None)]
+    id1 = kg.k.thong_tin(kq[0][1]).id
+    assert kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'ban 2')])[0][2] == ''                     # cùng tên: thay file cũ, như chế độ máy
+    t = kg.k.thong_tin(kq[0][1])
+    assert t.id == id1 and kg.k.doc_bytes(t.duong_dan) == b'ban 2'
+    assert [dd.ten(x.duong_dan) for x in kho_ui.dgn_kho('sqh')] == ['DC81.dgn']
+
+
+class _RunnerGia:
+    """JobRunner giả cho trang Bản đồ: ghi lại lệnh start / stop."""
+    def __init__(self):
+        self.goi, self.label, self.chay = [], None, False
+
+    def status(self):
+        return {'running': self.chay, 'label': self.label, 'argv': [], 'elapsed': '1 phút 0 giây', 'returncode': None, 'log_file': ''}
+
+    def is_running(self):
+        return self.chay
+
+    def finished_count(self):
+        return 0
+
+    def tail(self, n=400):
+        return '[kho] ✓ Kéo về 1 file'
+
+    def start(self, label, script, args, extra_env=None):
+        self.goi.append((label, script, list(args)))
+        self.label, self.chay = label, True
+
+    def stop(self):
+        self.goi.append('stop')
+        self.chay = False
+
+
+def test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script(kg, monkeypatch):
+    import subprocess
+    from core import runner as R
+    from kho import ke_hoach, vung_tam
+    kg.k.ghi_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn', b'dgn')
+    kg.k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sqh', 'bo': {'sqh': {'ten': 'Sau QH'}}}).encode())
+    r = _RunnerGia()
+    monkeypatch.setattr(R, 'get_runner', lambda: r)
+    kho_ui.lam_moi()
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any('Chưa có tờ nào trên kho' in w.value for w in at.warning)
+    at.button(key='btn_doc_can').click().run()                                                   # DC81.dgn chưa đọc
+    assert r.goi == [('Đọc bản đồ', 'chay_tren_kho.py',
+                      ['--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'kho:dau_vao/ban_do/sqh/DC81.dgn',
+                       '--ghi-de', '--doc-lai'])]
+    assert any(c.value == '✓ Kéo về 1 file' for c in at.caption)                                 # pha của bộ chạy kho
+    vt = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)                                     # bộ chạy đang ở pha chạy script
+    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+    try:
+        vt.ghi_trang_thai(pha='chay', pid_script=p.pid, dia_ban=DB, tham_so=['--bo', 'sqh'])
+        at.button(key='btn_huy').click().run()
+        assert p.wait(timeout=10) is not None and 'stop' not in r.goi        # chỉ tắt script: bộ chạy còn đẩy tờ đã đọc lên kho
+    finally:
+        p.kill()
+    vt.ghi_trang_thai(pha='day')                                              # script đã xong, đang đẩy: để bộ chạy làm nốt
+    at.button(key='btn_huy').click().run()
+    assert 'stop' not in r.goi
+    vt.ghi_trang_thai(pha='keo')                                              # còn đang kéo .dgn về: chưa có gì để đẩy, dừng hẳn
+    at.button(key='btn_huy').click().run()
+    assert r.goi[-1] == 'stop'

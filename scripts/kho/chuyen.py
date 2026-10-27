@@ -9,6 +9,7 @@ trên máy. Bảng thành Google Sheet như khi các bước chạy trên kho:
   THEO_DOI_GCN, CAP_NHAT_THUA       như trên + cấu trúc bảng cộng tác (cột người / máy, khóa tiêu đề, _NHAT_KY — Bang.dam_bao_cau_truc)
   ra_soat*.xlsx của phiên           dựng mới như Bước 4 trên kho, giữ phần người kiểm đã nhập (ocr/review.chuyen_ra_soat_sheets)
   BaoCao_ThuThap_OCR_*.xlsx         giữ file xlsx + thêm Google Sheet <tên>_xem để xem
+Tờ bản đồ ban_do/<bộ>/<tờ>.json mang thuộc tính nguồn .dgn / số thửa / lỗi / lúc đọc như khi đọc trên kho (kho/to_ban_do).
 Mỗi bảng đã chuyển có bản xlsx gốc ở <thư mục>/_goc_xlsx/: bằng chứng, và là dấu "đã chuyển" khi chạy lại. Không ghi đè gì trên kho:
 file đã có cùng nội dung thì bỏ qua; khác nội dung, hoặc bảng do các bước trên kho tạo, chỉ báo (KHAC). Bị ngắt thì chạy lại làm tiếp
 phần còn thiếu; chạy lại khi đã xong không làm gì.
@@ -34,7 +35,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 import config
-from kho import chuyen_doi, dinh_danh as dd, trang_thai
+from kho import chuyen_doi, dinh_danh as dd, to_ban_do, trang_thai
 from kho.bang import BangRef
 from kho.drive_rest import sha256_tep
 from kho.loi import KhoLoi
@@ -263,7 +264,7 @@ def chuyen_len(k, b, viec, tao_kho=None, luong=4, in_ra=_in):
         k.tao_thu_muc(d)
 
     def tai_len(kw, v):
-        t = kw.tai_len(v.tep, v.p, neu_phien_ban='moi')
+        t = kw.tai_len(v.tep, v.p, neu_phien_ban='moi', thuoc_tinh=to_ban_do.thuoc_tinh(v.p, v.tep))
         v.kq.update(id=t.id, sha256=t.sha256)
     _song_song(k, tao_kho, luong, [v for v in can if v.loai == NHI_PHAN], tai_len, in_ra, 'đã tải lên')
     for v in can:
