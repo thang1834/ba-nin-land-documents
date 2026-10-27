@@ -31,7 +31,8 @@ luôn đọc lại. Đẩy cả ban_do/<bộ>/ (tờ + raw), tờ mang thuộc t
 
 Chấm điểm OCR (DANH_GIA, danh_gia_ocr.py --dot) như Bước 5: giữ khóa phiên OCR, kéo JSON hồ sơ (không kéo ảnh trang) và bộ chuẩn
 chuan/bo_chuan.json (dùng chung cả kho; config.BO_CHUAN_JSON theo gốc dữ liệu nên script đọc đúng bản kéo về), đẩy dot/<mã>/danh_gia/
-(goc_day: chấm lại thì ghi đè đúng file cũ). Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho: chuan/ dùng chung cả kho mà người
+(goc_day: chấm lại thì ghi đè đúng file cũ). Có --chuan (bộ chuẩn riêng, ví dụ --chuan kho:dot/<mã>/bo_chuan_thu.json — bộ chạy kéo
+theo đối số kho:) thì không kéo bộ chuẩn chung. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho: chuan/ dùng chung cả kho mà người
 làm chỉ có quyền xem (kho/chia_se.GOI_NGUOI_LAM).
 """
 
@@ -83,7 +84,8 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         if not ma_phien:
             raise KhoLoi('Chấm điểm OCR trên kho cần mã phiên (--dot)')
         d = f'{db}/dot/{ma_phien}'
-        return KeHoach(DANH_GIA, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=(BO_CHUAN,), keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),),
+        keo = () if gia_tri(tham_so, '--chuan') else (BO_CHUAN,)      # --chuan kho:… (bộ chuẩn riêng): bộ chạy kéo theo đối số kho:
+        return KeHoach(DANH_GIA, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=keo, keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),),
                        goc_day=(f'{d}/danh_gia',), day=(f'{d}/danh_gia',))
     if buoc == BAN_DO:
         bo = gia_tri(tham_so, '--bo')

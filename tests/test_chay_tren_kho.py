@@ -511,6 +511,8 @@ def test_ke_hoach_cham_diem():
     assert k.khoa == ke_hoach.lap(5, DB, 'p1').khoa == (f'{DB}:phien_p1_ocr',)              # phần OCR của phiên, như Bước 4 / 5
     assert k.keo == ('chuan/bo_chuan.json',) and k.keo_mau == ((f'{DG}/ho_so', '[!_]*.json'),)   # JSON hồ sơ, không ảnh trang
     assert k.day == (f'{DG}/danh_gia',) == k.goc_day and not k.keo_neu_co                     # chấm lại: ghi đè đúng file cũ
+    k2 = ke_hoach.lap('danh_gia', DB, 'p1', ['--dot', 'p1', '--chuan', 'kho:dot/p1/bo_chuan_thu.json'])   # bộ chuẩn riêng: không kéo bộ chung
+    assert k2.keo == () and k2.keo_mau == k.keo_mau and k2.day == k.day
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap('danh_gia', DB)
     for ts in (['--tao-chuan-tu-ra-soat', 'kho:dot/p1/ra_soat.xlsx'], ['--dot', 'p1', '--tao-chuan-tu-dot=p1']):
@@ -543,6 +545,17 @@ def test_cham_diem_tren_kho_keo_json_va_bo_chuan_day_danh_gia(mc, capsys):
     assert t2.id == t.id and '**Đúng 5/6 ô = 83.3%**' in md and '| HS1 | C | CS 01 | CS 02 |' in md
     assert [x.duong_dan for x in ky.liet_ke(f'{DG}/danh_gia')] == [f'{DG}/danh_gia/p1.md']     # không có bản xung đột
     assert vung_tam.con_sot() == [] and khoa.xem_khoa(kho_cua(mc, AN), f'{DB}:phien_p1_ocr') == []
+
+
+def test_cham_diem_tren_kho_theo_bo_chuan_rieng(mc, capsys):
+    """--chuan kho:<file trong địa bàn> (bộ chuẩn thử): kho không có chuan/bo_chuan.json vẫn chấm được, bộ chạy kéo file đó theo đối số kho:."""
+    ky = phien_da_ocr(mc, bo_chuan=False)
+    ky.ghi_bytes(f'{DG}/bo_chuan_thu.json', json.dumps(BO_CHUAN_GIA, ensure_ascii=False).encode())
+    argv = ARGV_DG + ['--chuan', 'kho:dot/p1/bo_chuan_thu.json']
+    assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN), chay=chay_tren_kho.chay_script) == 0
+    assert 'Kéo về 2 file' in capsys.readouterr().out                                      # JSON hồ sơ + bộ chuẩn riêng
+    md = ky.doc_bytes(f'{DG}/danh_gia/p1.md').decode('utf-8')
+    assert 'theo bộ chuẩn `bo_chuan_thu.json`' in md and '**Đúng 6/6 ô = 100.0%**' in md and vung_tam.con_sot() == []
 
 
 def test_cham_diem_tren_kho_thieu_bo_chuan_va_tao_chuan_bi_tu_choi(mc, capsys):
