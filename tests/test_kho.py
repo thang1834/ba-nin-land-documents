@@ -508,3 +508,26 @@ def test_doc_lai_ngay_sau_khi_ghi_khi_tim_kiem_cua_drive_cham():
     assert khac.thong_tin(p).id == k.thong_tin(p).id
     khac.vao_thung_rac(p)
     assert k.thong_tin(p) is None
+
+
+def test_tai_len_biet_chua_co_khong_do_va_xin_id_theo_lo(mc, monkeypatch):
+    """Chuyển dữ liệu tải hàng nghìn file nhỏ: file vừa liệt kê thấy chưa có thì không dò lại (ba truy vấn tìm kiếm mỗi file mới),
+    ID dựng sẵn xin LO_ID cái một lần; tải thường vẫn dò."""
+    from collections import Counter
+    from kho import kho as kho_mod
+    k = kho_cua(mc, KHO)
+    dem = Counter()
+    for ten in ('files_list', 'generate_ids'):
+        goc = getattr(k.dr, ten)
+        monkeypatch.setattr(k.dr, ten, lambda *a, _g=goc, _t=ten, **kw: (dem.update([_t]), _g(*a, **kw))[1])
+    assert k.tao_thu_muc(f'{DB}/dot/p1/ho_so').kieu == dd.THU_MUC
+    dem.clear()
+    for i in range(kho_mod.LO_ID + 5):
+        k.tai_len(f'json {i}'.encode(), f'{DB}/dot/p1/ho_so/{i}.json', neu_phien_ban='moi', biet_chua_co=True)
+    assert dem['files_list'] == 0 and 1 <= dem['generate_ids'] <= 2
+    assert k.doc_bytes(f'{DB}/dot/p1/ho_so/7.json') == b'json 7'
+    dem.clear()
+    k.tai_len(b'x', f'{DB}/dot/p1/ho_so/khac.json', neu_phien_ban='moi')
+    assert dem['files_list'] >= 1
+    with pytest.raises(KhoXungDot):
+        k.tai_len(b'y', f'{DB}/dot/p1/ho_so/khac.json', neu_phien_ban='moi')
