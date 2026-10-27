@@ -167,6 +167,28 @@ class MayChuSheets:
                             tab['o'].setdefault((r, c), {})['dv'] = copy.deepcopy(quy_tac)
         return sheet_id
 
+    def xuat_xlsx(self, sheet_id):
+        """Như Drive xuất Google Sheet ra xlsx (files.export): giá trị từng ô theo tab (ô định dạng ngày → ngày), tab ẩn giữ ẩn. Không
+        mô phỏng định dạng, dropdown, định dạng có điều kiện. Gắn vào Drive giả: mc.xuat_sheet = ms.xuat_xlsx."""
+        with self.khoa:
+            bang = self.lay(sheet_id)
+            wb = openpyxl.Workbook()
+            wb.remove(wb.active)
+            for t in sorted(bang['tabs'], key=lambda x: x['properties']['index']):
+                ws = wb.create_sheet(t['properties']['title'])
+                if t['properties'].get('hidden'):
+                    ws.sheet_state = 'hidden'
+                for (r, c), o in sorted(t['o'].items()):
+                    v = _gia_tri_o(o, bang['properties']['locale'])
+                    if v in (None, ''):
+                        continue
+                    if (o.get('nf') or {}).get('type') == 'DATE' and isinstance(v, (int, float)):
+                        v = kieu.tu_serial(v)
+                    ws.cell(r + 1, c + 1, v)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
     def ket_noi(self, email):
         return SheetsGia(self, email)
 

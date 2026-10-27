@@ -524,3 +524,90 @@ def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
         else:
             raise KhoLoi(f'Không thêm được dòng tay cho {ma}: ID trùng liên tục')
     return kq, so_them
+
+
+# ---------- chuyển giữa bảng xlsx trên máy và Google Sheet (kho_chuyen_len.py / kho_keo_ve.py) ----------
+def _muc_tu_mau(fill):
+    """Màu cả hàng của ra_soat.xlsx (ROW_RED / ROW_GREEN / ROW_YELLOW) → mức cảnh báo 'do' / 'xanh' / 'vang' / ''."""
+    rgb = str(getattr(getattr(fill, 'fgColor', None), 'rgb', '') or '').upper()
+    return next((muc for muc, mau in MAU_HANG.items() if rgb.endswith(mau)), '')
+
+
+def chuyen_ra_soat_sheets(b, sheet_id, path):
+    """Chuyển dữ liệu lên kho: bảng ra_soat*.xlsx trên máy → Google Sheet MỚI sheet_id, dựng như tao_ra_soat_sheets nhưng giữ phần
+    người kiểm đã nhập (trạng thái, ghi chú, giá trị đã sửa, dòng thêm tay). Ô vàng và màu hàng lấy từ định dạng ô của xlsx sang hai
+    cột ẩn của máy; dòng thêm tay chưa có ID dòng nhận '<Mã>#tay<n>' như khi thêm trên kho. Chạy lại trên bảng dựng dở: dòng đã có
+    (theo ID) không thêm lần nữa. → số dòng của bảng xlsx."""
+    from kho.bang import BangRef
+    wb = openpyxl.load_workbook(path, data_only=True)
+    if SHEET not in wb.sheetnames:
+        raise ValueError(f'{path} không có sheet "{SHEET}"')
+    ws = wb[SHEET]
+    hm = _header_map(ws)
+    if 'Mã hồ sơ' not in hm:
+        raise ValueError(f'Bảng rà soát {path} thiếu cột "Mã hồ sơ"')
+    data_idx = {c: hm[data_header(c, name)] for c, name in DATA_COLUMNS if data_header(c, name) in hm}
+    ten_cot = dict(DATA_COLUMNS)
+
+    def chu(o):
+        return '' if o is None or o.value is None else sach(str(o.value).strip())
+    rows = []
+    for r in range(2, ws.max_row + 1):
+        cells = ws[r]
+        if all(c.value in (None, '') for c in cells):
+            continue
+        d = {h: chu(cells[hm[h] - 1]) if h in hm else '' for h in META_COLUMNS}
+        d[_TEN_META['_trang_thai']] = d[_TEN_META['_trang_thai']] or STATUS_CHUA
+        for c, i in data_idx.items():
+            d[data_header(c, ten_cot[c])] = sach(_cell_value(c, _norm_read(c, cells[i - 1].value)))
+        d[COT_O_VANG] = ','.join(c for c, i in data_idx.items() if str(getattr(cells[i - 1].fill.fgColor, 'rgb', '')).endswith('FFFF00'))
+        d[COT_MUC] = _muc_tu_mau(cells[0].fill)
+        rows.append(d)
+    so = {}
+    for d in rows:
+        if m := re.fullmatch(r'(.+)#tay(\d+)', d['ID dòng']):
+            so[m[1]] = max(so.get(m[1], 0), int(m[2]))
+    for d in rows:
+        if not d['ID dòng']:
+            so[d['Mã hồ sơ']] = so.get(d['Mã hồ sơ'], 0) + 1
+            d['ID dòng'] = f'{d["Mã hồ sơ"]}#tay{so[d["Mã hồ sơ"]]}'
+
+    def tab(ten, so_cot):
+        if ten not in wb.sheetnames:
+            return []
+        return [[sach(v) for v in (list(x) + [None] * so_cot)[:so_cot]] for x in wb[ten].iter_rows(min_row=2, values_only=True)
+                if any(v not in (None, '') for v in x)]
+    ref, cot = BangRef(sheet_id, SHEET), cot_sheets()
+    moi = b.dam_bao_cau_truc(ref, cot, PHIEN_BAN_SHEETS)
+    if rows:
+        b.them_dong(ref, cot, rows, khoa='ID dòng')
+    b.thay_tab(BangRef(sheet_id, TAB_BO_QUA), COT_BO_QUA, tab(TAB_BO_QUA, len(COT_BO_QUA)))
+    b.thay_tab(BangRef(sheet_id, TAB_HO_SO), ['Mã hồ sơ', 'GCN', 'GT'], tab(TAB_HO_SO, 3))
+    b.thay_tab(BangRef(sheet_id, TAB_HUONG_DAN), ['Hướng dẫn'], [[x] for x in GUIDE])
+    if moi:                                                  # định dạng có điều kiện chỉ thêm một lần (bảng mới dựng cấu trúc)
+        b.sr.sheets_cap_nhat(sheet_id, _to_mau(b, ref, cot))
+    return len(rows)
+
+
+def to_mau_tu_cot_may(path):
+    """Kéo về máy: bảng rà soát xuất từ Google Sheet ra xlsx không còn ô vàng / màu hàng (trên Sheet là định dạng có điều kiện theo
+    hai cột ẩn của máy) — tô lại như write_review để read_review và giao diện trên máy thấy đúng. → số dòng có tô."""
+    wb = openpyxl.load_workbook(path)
+    if SHEET not in wb.sheetnames:
+        return 0
+    ws = wb[SHEET]
+    hm = _header_map(ws)
+    data_idx = {c: hm[data_header(c, name)] for c, name in DATA_COLUMNS if data_header(c, name) in hm}
+    nen_hang = {'do': ROW_RED, 'xanh': ROW_GREEN, 'vang': ROW_YELLOW}
+    so_cot, n = ws.max_column, 0
+    for r in range(2, ws.max_row + 1):
+        vang = [c for c in str(ws.cell(r, hm[COT_O_VANG]).value or '').split(',') if c in data_idx] if COT_O_VANG in hm else []
+        nen = nen_hang.get(str(ws.cell(r, hm[COT_MUC]).value or '').strip()) if COT_MUC in hm else None
+        if nen:
+            for j in range(1, so_cot + 1):
+                ws.cell(r, j).fill = nen
+        for c in vang:
+            ws.cell(r, data_idx[c]).fill = YELLOW
+        n += bool(nen or vang)
+    wb.save(path)
+    return n
