@@ -455,7 +455,7 @@ def ve(luong):
             st.markdown(info['lam_gi'])
             st.markdown('**Cần làm trước:**\n' + '\n'.join(f'- {x}' for x in info['chuan_bi']))
             st.markdown(f'**Kết quả:** {info["ket_qua"]}')
-            st.markdown('[📖 Hướng dẫn chi tiết](huong_dan)')
+            st.markdown('[❓ Hỏi đáp và hướng dẫn chi tiết](huong_dan)')
 
     if kho_md and stage == 4 and p.get('che_do') in ('ocr', 'tong-hop') and p.get('batch_id'):
         _bang_dieu_phoi(p['batch_id'])
@@ -504,7 +504,7 @@ def ve(luong):
                 elif sc == 3:
                     st.caption('Luồng Excel xong — đơn Word trong bieu_mau/ của phiên.')
                 elif sc == 5:
-                    st.caption('Xong — bàn giao file báo cáo và thư mục hồ sơ của phiên (Hướng dẫn mục 7).')
+                    st.caption('Xong — bàn giao file báo cáo và thư mục hồ sơ của phiên (trang Hỏi đáp → Hướng dẫn chi tiết mục 7).')
                 elif ke is not None:
                     st.caption(f'Tiếp theo: chọn **{commands.nhan_buoc(ke, luong)}** trên thanh bước.')
         else:
