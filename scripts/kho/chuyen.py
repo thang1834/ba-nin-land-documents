@@ -3,7 +3,8 @@ Chuyển dữ liệu giữa data/ trên máy và kho Drive (kế hoạch §9, gi
 scripts/kho_keo_ve.py.
 
 Lên (máy quản trị, token kho: file thuộc kho ngay, không qua chuyển sở hữu): mọi file dưới data/<tinh>/<phuong>/ của địa bàn, cùng
-data/chuan/ và data/templates/excel/ (bộ chuẩn chấm OCR, mẫu báo cáo — có dữ liệu cá nhân, không theo git), đúng đường dẫn logic như
+data/chuan/ và data/templates/excel/ (bộ chuẩn chấm OCR, báo cáo thật 20-10 — có dữ liệu cá nhân, không theo git; bản trắng Bước 5
+dùng thì theo git), đúng đường dẫn logic như
 trên máy. Bảng thành Google Sheet như khi các bước chạy trên kho:
   PHAN_LOAI_DAT, LY_DO_CHUA_TAO_*   Drive chuyển xlsx → Sheet rồi chuẩn hóa (kho/chuyen_doi.day_bang)
   THEO_DOI_GCN, CAP_NHAT_THUA       như trên + cấu trúc bảng cộng tác (cột người / máy, khóa tiêu đề, _NHAT_KY — Bang.dam_bao_cau_truc)
