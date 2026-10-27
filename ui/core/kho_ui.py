@@ -513,6 +513,15 @@ def tai_len_excel(tep):
     return out
 
 
+def tai_len_bao_cao_ngay(nd):
+    """Mẫu BÁO CÁO HẰNG NGÀY (.xlsx) từ trình duyệt → <địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx trên kho (đã có thì thay nội dung,
+    giữ ID). → ghi chú lỗi hoặc ''."""
+    k, _ = ket_noi()
+    ghi_chu = _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True)
+    lam_moi()
+    return ghi_chu
+
+
 def tai_len_ho_so(bo, tep):
     """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
     ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). → [(tên, đường dẫn logic | None, ghi chú)]."""

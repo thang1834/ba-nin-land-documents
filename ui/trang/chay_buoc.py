@@ -513,9 +513,11 @@ def ve(luong):
                 for ln in tt['loi']:
                     st.markdown(f'`{ln}`')
     elif status['label'] and vt is None:
-        day_tiep = Path(str((status.get('argv') or [''])[0])).stem == 'chay_tren_kho'      # "Đẩy tiếp lên kho" ở thanh bên
+        goc = Path(str((status.get('argv') or [''])[0])).stem
+        day_tiep = goc == 'chay_tren_kho'                                                   # "Đẩy tiếp lên kho" ở thanh bên
+        trang = '[Báo cáo ngày](bao_cao_ngay)' if goc == 'bao_cao_ngay' else 'Bản đồ'      # việc của trang khác, không phải bước
         st.caption(f'Việc {"đang chạy" if status["running"] else "gần nhất"} là "{status["label"]}"'
-                   + (' — log ở khối Log bên dưới.' if day_tiep else ' — log ở trang Bản đồ.'))
+                   + (' — log ở khối Log bên dưới.' if day_tiep else f' — log ở trang {trang}.'))
     elif status['label'] and not status['running']:      # bước của luồng kia đã xong
         st.caption(f'Việc gần nhất là "{status["label"]}" — kết quả và log ở trang {_ten_trang(vt[0])}.')
 

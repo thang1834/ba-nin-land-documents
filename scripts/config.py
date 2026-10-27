@@ -53,6 +53,7 @@ load_local_secrets()
 THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
 BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
+BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
 BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
 BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
@@ -199,7 +200,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'BO_CHUAN_JSON': d['CHUAN_DIR'] / 'bo_chuan.json',
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
-                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR', 'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR')
+                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR', 'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR',
+                    'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -220,6 +222,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'THEO_DOI_PATH': db / 'theo_doi' / THEO_DOI_FILE,
             'THEO_DOI_BACKUP': db / 'theo_doi' / 'sao_luu',  # sao lưu sổ theo dõi trước mỗi lần ghi
             'DOT_DIR': db / 'dot',                           # mỗi đợt một thư mục (thu_muc_dot)
+            'BAO_CAO_NGAY_DIR': db / 'bao_cao_ngay',         # báo cáo ngày theo mẫu phường (scripts/bao_cao_ngay.py) + bao_cao_ngay.json
+            'BAO_CAO_NGAY_PATH': db / 'bao_cao_ngay' / BAO_CAO_NGAY_FILE,
         })
     else:
         d.update({k: None for k in khoa_dia_ban})
@@ -309,7 +313,7 @@ def can_dia_ban():
                          f'hoặc chọn ở thanh bên giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR',
-                               'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR')}
+                               'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH')}
 
 
 def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
@@ -409,7 +413,8 @@ globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
 # INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP,
-# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo). Thư mục của một đợt: thu_muc_dot(ma_dot).
+# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
+# Thư mục của một đợt: thu_muc_dot(ma_dot).
 
 # Bản đồ địa chính (trang Bản đồ, scripts/xuat_ban_do.py). DGN gCadas/Famis: tọa độ VN-2000 múi 3°, kinh tuyến trục theo tỉnh
 # (Bắc Giang 107°00' — Thông tư 973/2001/TT-TCĐC); đổi tỉnh thì sửa số này. Khung WGS84 để phát hiện sai kinh tuyến trục.

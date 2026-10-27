@@ -36,7 +36,7 @@ TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
 
 TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 3: 'Đơn Word', 4: 'OCR', 5: 'Báo cáo'}
 SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2, '3_generate_forms': 3,
-               '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None}
+               '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None, 'bao_cao_ngay': None}
 
 
 def mo_goi_kho(argv):
