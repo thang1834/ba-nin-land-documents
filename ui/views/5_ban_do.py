@@ -5,6 +5,8 @@ theo NHIỀU BỘ bản đồ (trước / sau quy hoạch…): BỘ CHÍNH tô m
 nhau", gạt so sánh trái/phải). Bố cục: bản đồ bên trái, cột phải chỉ hiện khi bấm thửa (thông tin Bước 1, DGN hai bộ cạnh nhau,
 ô cập nhật tự lưu). Dưới: thông tin tờ, KML, đối chiếu Bước 1, so sánh hai bộ; rồi khối file DGN theo bộ (bảng trạng thái, đọc lại,
 xóa, thêm/xóa bộ, chọn bộ chính). Không cần Bước 2, 3. Logic ở ui/core/ban_do.py.
+Chế độ kho Drive (KHO): bộ, tờ, kết quả Bước 1 và bảng cập nhật đọc từ kho (core/kho_ui, tờ nhớ theo ID + phiên bản Drive); khối file DGN
+chỉ cho xem bộ và số tờ trên kho — đọc .dgn cần MicroStation trên máy nên chỉ chạy ở chế độ máy.
 """
 
 import io
@@ -25,6 +27,7 @@ from kho.loi import KhoLoi
 
 runner = get_runner()
 cfg = paths.config
+KHO = BD.tren_kho()      # chế độ kho Drive: bộ, tờ, kết quả Bước 1 và bảng cập nhật đọc từ kho; đọc file .dgn chỉ chạy trên máy
 
 # Nền: Google qua địa chỉ tile không chính thức (lyrs=s vệ tinh, m đường phố) — không cần khóa, rõ tới mức 20, nhưng trái điều
 # khoản Google, có thể bị chặn bất cứ lúc nào; người dùng chọn 23/10/2026 làm lựa chọn thêm, chỉ dùng nội bộ. Esri chỉ có ảnh tới
@@ -680,7 +683,7 @@ class BanDoTuongTac(MacroElement):
 CCT = paths.load_script('chuyen_cau_truc_du_lieu.py')
 XB = paths.load_script('xuat_ban_do.py')
 _dd = {'INPUT_BAN_DO': cfg.INPUT_BAN_DO, 'BAN_DO_DIR': cfg.BAN_DO_DIR, 'BAN_DO_BO': cfg.BAN_DO_BO}
-_phang = CCT.bo_ban_do_phang(_dd)
+_phang = None if KHO else CCT.bo_ban_do_phang(_dd)
 if _phang:
     ten_md = cfg.BAN_DO_BO_TEN.get(cfg.BAN_DO_BO_MAC_DINH, cfg.BAN_DO_BO_MAC_DINH)
     st.warning(f'Dữ liệu bản đồ đang nằm phẳng ({len(_phang["dgn"])} file .dgn, {len(_phang["json"])} tờ). Từ nay bản đồ chia theo **bộ** '
@@ -698,7 +701,12 @@ if _phang:
 NHAN_DOC = 'Đọc bản đồ'
 status = runner.status()
 dang_doc = status['running'] and status['label'] == NHAN_DOC
+if KHO:
+    from core import kho_ui
+    kho_ui.xoa_loi()
 BO = BD.cac_bo()
+if KHO and kho_ui.loi_gan_nhat():
+    st.error(f'Không đọc được bản đồ trên kho: {kho_ui.loi_gan_nhat()}')
 
 
 @st.cache_data(ttl=120, show_spinner='Đang đọc tờ…')
@@ -708,7 +716,19 @@ def _nap_to(path_str, mtime):
     return json.loads(Path(path_str).read_text(encoding='utf-8'))
 
 
+@st.cache_data(ttl=600, max_entries=40, show_spinner='Đang đọc tờ trên kho…')
+def _nap_to_kho(file_id, phien_ban):
+    """Tờ trên kho vào bộ nhớ, khóa theo ID + phiên bản Drive (tờ được đọc lại thì phiên bản đổi)."""
+    return kho_ui.doc_json(file_id)
+
+
 def _tj(so_to, ma_bo):
+    if KHO:
+        t = kho_ui.tep_to(so_to, ma_bo)
+        try:
+            return _nap_to_kho(t.id, t.phien_ban)
+        except KhoLoi as e:
+            return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({e})'}
     p = cfg.thu_muc_bo_ban_do(ma_bo)['JSON'] / f'{so_to}.json'
     return _nap_to(str(p), p.stat().st_mtime)
 
@@ -783,7 +803,30 @@ def _ten_bo(ma):
     return BO['bo'].get(ma, {}).get('ten', ma)
 
 
+def _khoi_dgn_kho():
+    """Chế độ kho: tờ đọc từ ban_do/<bộ>/ trên kho. Đọc file .dgn cần MicroStation trên máy nên chưa chạy ở chế độ kho — khối này chỉ
+    cho xem bộ và số tờ, mở thư mục trên Drive, đọc lại danh sách."""
+    tong_to = {ma: len(paths.list_ban_do(ma)) for ma in BO['bo']}
+    with st.expander(f'Bản đồ trên kho — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ', expanded=not BO['bo']):
+        st.caption('Chế độ kho Drive: tờ bản đồ đọc từ ban_do/<bộ>/ của địa bàn trên kho, bộ chính theo ban_do/bo_ban_do.json. '
+                   'Đọc file .dgn (MicroStation trên máy) chưa chạy ở chế độ kho: bản đồ mới do quản trị đọc ở chế độ máy rồi đưa lên kho.')
+        for ma, b in BO['bo'].items():
+            st.markdown(f'- **{b["ten"]}** (`{ma}`): {tong_to.get(ma, 0)} tờ' + (' · bộ chính' if ma == BO['chinh'] else ''))
+        c1, c2 = st.columns(2)
+        if c1.button('↻ Đọc lại kho', key='btn_doc_lai_kho', help='Đọc lại danh sách bộ và tờ trên kho (tự đọc lại sau 1 phút)'):
+            kho_ui.lam_moi()
+            st.rerun()
+        try:
+            url = kho_ui.link(kho_ui.logic(cfg.BAN_DO_DIR))
+        except KhoLoi:
+            url = None
+        if url:
+            c2.link_button('Mở ban_do/ trên Drive', url)
+
+
 def _khoi_dgn():
+    if KHO:
+        return _khoi_dgn_kho()
     tong_to = {ma: len(paths.list_ban_do(ma)) for ma in BO['bo']}
     with st.expander(f'File bản đồ (.dgn) của địa bàn — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ đã đọc' + (' · ĐANG ĐỌC' if dang_doc else ''),
                      expanded=not BO['bo'] or dang_doc):
@@ -963,10 +1006,12 @@ to_list = paths.sap_xep_to({t for ds_ in to_theo_bo.values() for t in ds_})
 if not BO['bo'] or not to_list or dang_doc:
     _khoi_dgn()
 if not BO['bo']:
-    st.warning('Chưa có bộ bản đồ nào: thêm bộ ở khối trên rồi tải file .dgn vào.')
+    st.warning('Chưa có bộ bản đồ nào trên kho (ban_do/<bộ>/ của địa bàn): bản đồ do quản trị đọc rồi đưa lên kho.' if KHO
+               else 'Chưa có bộ bản đồ nào: thêm bộ ở khối trên rồi tải file .dgn vào.')
     st.stop()
 if not to_list:
-    st.warning(f'Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào {paths.rel(cfg.thu_muc_bo_ban_do(chinh)["DGN"])} rồi bấm "Đọc".')
+    st.warning('Chưa có tờ nào trên kho.' if KHO
+               else f'Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào {paths.rel(cfg.thu_muc_bo_ban_do(chinh)["DGN"])} rồi bấm "Đọc".')
     st.stop()
 
 @st.cache_data(ttl=600, show_spinner='Đang đọc kết quả Bước 1…')
@@ -975,13 +1020,18 @@ def _nap_gd1(cac, tdp_chon):
     return BD.nap_gd1_theo_tdp([(tdp, p) for tdp, p, _ in cac], tdp_chon)
 
 
+@st.cache_data(ttl=600, show_spinner='Đang đọc kết quả Bước 1 trên kho…')
+def _nap_gd1_kho(cac, tdp_chon):
+    """cac: tuple((tdp, ID, phiên bản, kiểu), …) — PHAN_LOAI_DAT trên kho (Google Sheet xuất xlsx) vào bộ nhớ; phiên bản đổi thì đọc lại."""
+    return BD.nap_gd1_theo_tdp([(tdp, io.BytesIO(kho_ui.doc_bang(fid, kieu))) for tdp, fid, _, kieu in cac], tdp_chon)
+
+
 @st.cache_data(ttl=600, show_spinner=False)
 def _nap_cap_nhat(path_str, mtime):
     return BD.nap_cap_nhat(path_str)
 
 
-KHO = BD.tren_kho()                     # chế độ kho: bảng cập nhật là Google Sheet dùng chung trên kho
-if KHO:
+if KHO:                                 # bảng cập nhật là Google Sheet dùng chung trên kho
     @st.cache_resource(ttl=1800, show_spinner='Đang kết nối kho Drive…')
     def _ket_noi_kho():
         return BD.ket_noi_kho()
@@ -1011,7 +1061,13 @@ if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_li
 
 
 gd1 = {}
-if dot_list:
+if dot_list and KHO:
+    cac = tuple((tdp, t.id, t.phien_ban, t.kieu) for tdp, m in dot_theo_tdp.items() if (t := kho_ui.tep_phan_loai(m)))
+    try:
+        gd1 = _nap_gd1_kho(cac, tdp_chon)
+    except KhoLoi as e:
+        st.error(f'Không đọc được kết quả Bước 1 trên kho: {e}')
+elif dot_list:
     cac = tuple((tdp, str(BD.duong_dan_gd1(m)), BD.duong_dan_gd1(m).stat().st_mtime) for tdp, m in dot_theo_tdp.items())
     gd1 = _nap_gd1(cac, tdp_chon)
 so_thua_to = Counter(str(r.get('Số tờ bản đồ', '')) for r in gd1.values() if not BD.ngoai_pham_vi(r, tdp_chon)) if tdp_chon else {}

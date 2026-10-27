@@ -164,8 +164,14 @@ def list_incoming_sources():
 
 
 def bo_ban_do():
-    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do); chưa chọn địa bàn → rỗng."""
-    return config.doc_bo_ban_do() if co_dia_ban() else {'chinh': None, 'bo': {}}
+    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do; chế độ kho: ban_do/ trên kho);
+    chưa chọn địa bàn → rỗng."""
+    if not co_dia_ban():
+        return {'chinh': None, 'bo': {}}
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.ban_do_kho()[0]
+    return config.doc_bo_ban_do()
 
 
 def _bo(ma_bo):
@@ -186,10 +192,13 @@ def sap_xep_to(cac_to):
 
 
 def list_ban_do(ma_bo=None):
-    """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số."""
+    """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số (chế độ kho: tờ trên kho)."""
     ma_bo = _bo(ma_bo)
     if not co_dia_ban() or not ma_bo:
         return []
+    if tren_kho():
+        from core import kho_ui
+        return kho_ui.ds_to(ma_bo)
     d = config.thu_muc_bo_ban_do(ma_bo)['JSON']
     return sap_xep_to(p.stem for p in d.glob('*.json')) if d.exists() else []
 

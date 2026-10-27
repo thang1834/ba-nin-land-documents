@@ -5,6 +5,7 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   rà soát — trả đường dẫn "ảo" trong cây data/ (paths.list_* gọi sang đây) nên commands.build_argv đổi chúng thành đối số
   kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; lam_moi() sau khi tải lên / chạy xong. Lỗi kho
   (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
+- trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google Sheet) trên kho;
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
   ingest.parse_name), ZIP vào dau_vao/ho_so_quet/; tên đã có trên kho thì không đè;
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
@@ -305,6 +306,65 @@ def dieu_phoi(ma):
     groups = _nho_tam(('groups', ph.goc), lambda: dp.doc_manifest(k, ph)[2], giay=600)
     biet_xong = _nho_tam(('dau_xong', ph.goc), set, giay=24 * 3600)
     return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups, biet_xong), giay=4)
+
+
+# ---------------------------------------------------------------- trang Bản đồ (paths.bo_ban_do / list_ban_do gọi sang)
+@_an_toan(lambda: ({'chinh': None, 'bo': {}}, {}))
+def ban_do_kho():
+    """(cấu hình bộ như config.doc_bo_ban_do, {mã bộ: {số tờ: TepKho}}) từ ban_do/ của địa bàn trên kho — hai lượt liệt kê (ban_do/
+    rồi mọi thư mục bộ) và bo_ban_do.json (nhớ theo phiên bản)."""
+    from kho import dinh_danh as dd
+    if not config.BAN_DO_DIR:
+        return {'chinh': None, 'bo': {}}, {}
+    k, _ = ket_noi()
+    goc = logic(config.BAN_DO_DIR)
+
+    def doc():
+        con = {dd.ten(x.duong_dan): x for x in k.liet_ke(goc)}
+        bo = [t for t, x in sorted(con.items()) if x.kieu == dd.THU_MUC]
+        tang2 = k.liet_ke_nhieu([f'{goc}/{t}' for t in bo]) if bo else {}
+        to = {t: {Path(dd.ten(x.duong_dan)).stem: x for x in tang2.get(dd.chuan_duong_dan(f'{goc}/{t}'), [])
+                  if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.json')} for t in bo}
+        return con.get(config.BAN_DO_BO_FILE), {t: ds for t, ds in to.items() if ds}
+    f, to = _nho_tam(('ban_do', goc), doc)
+
+    def doc_cau_hinh():
+        try:
+            return json.loads(k.dr.doc_noi_dung(f.id))
+        except ValueError:
+            return {}
+    d = _nho_tam(('bo_ban_do', f.id, f.phien_ban), doc_cau_hinh, giay=24 * 3600) if f else {}
+    return config.bo_ban_do_tu(d, list(to)), to
+
+
+def ds_to(ma_bo):
+    """Số tờ đã đọc của bộ ma_bo trên kho, tăng dần."""
+    return paths.sap_xep_to(ban_do_kho()[1].get(ma_bo, {}))
+
+
+def tep_to(so_to, ma_bo):
+    """TepKho của tờ so_to thuộc bộ ma_bo trên kho, hoặc None."""
+    return ban_do_kho()[1].get(ma_bo, {}).get(str(so_to))
+
+
+def doc_json(file_id):
+    """JSON trên kho (tờ bản đồ…) theo ID vào bộ nhớ — bên gọi nhớ theo (ID, phiên bản)."""
+    k, _ = ket_noi()
+    return json.loads(k.dr.doc_noi_dung(file_id))
+
+
+@_an_toan(None)
+def tep_phan_loai(ma):
+    """TepKho kết quả Bước 1 (PHAN_LOAI_DAT — Google Sheet) của phiên ma trên kho, hoặc None."""
+    return (((_phien_kho().get(ma) or {}).get('con') or {}).get('phan_loai') or {}).get(config.PHAN_LOAI_FILE)
+
+
+def doc_bang(file_id, kieu):
+    """Nội dung xlsx của một bảng trên kho vào bộ nhớ: Google Sheet thì xuất ra xlsx (files.export, Drive giới hạn 10 MB), file .xlsx
+    thì tải nguyên."""
+    from kho import dinh_danh as dd
+    k, _ = ket_noi()
+    return k.dr.doc_noi_dung(file_id, xuat_mime=dd.MIME_XLSX if kieu == dd.SHEET else None)
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
