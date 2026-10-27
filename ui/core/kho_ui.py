@@ -10,16 +10,21 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
   ingest.parse_name), ZIP vào dau_vao/ho_so_quet/ — tên đã có trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
   thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại);
+- tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
+  không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
   việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho.
 """
 
+import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
 import time
+import zipfile
 from datetime import datetime
 from fnmatch import fnmatch
 from pathlib import Path
@@ -406,6 +411,39 @@ def doc_bang(file_id, kieu):
     from kho import dinh_danh as dd
     k, _ = ket_noi()
     return k.dr.doc_noi_dung(file_id, xuat_mime=dd.MIME_XLSX if kieu == dd.SHEET else None)
+
+
+# ---------------------------------------------------------------- tải kết quả về trình duyệt
+def tai_ve(lg):
+    """(tên file, hàm đọc) cho nút ⬇ Tải về kết quả trên kho ở trang Chạy bước. Hàm chỉ chạy khi người dùng bấm và đọc thẳng vào RAM
+    bằng Kho.doc_bytes (Google Sheet xuất xlsx), không ghi đĩa. File → chính file đó; thư mục (bieu_mau/, bao_cao/) →
+    <phiên>_<thư mục>.zip nén trong RAM mọi file bên dưới, trừ thư mục con '_…' (đơn cũ _cu_<giờ>/, _xlsx_cu/) và bản xem Google
+    Sheet <tên>_xem.xlsx của báo cáo. Tên đoán theo đuôi như la_thu_muc nên vẽ nút không phải hỏi kho."""
+    from kho import dinh_danh as dd
+    if not la_thu_muc(lg):
+        return dd.ten(lg), lambda: ket_noi()[0].doc_bytes(lg)
+
+    def nen():
+        k, _ = ket_noi()
+        bo = io.BytesIO()
+        with zipfile.ZipFile(bo, 'w', zipfile.ZIP_DEFLATED) as z:
+            for t in k.liet_ke(lg, de_quy=True):
+                ten = t.duong_dan[len(lg) + 1:]
+                if (t.kieu == dd.THU_MUC or any(x.startswith('_') for x in ten.split('/')[:-1])
+                        or (t.kieu == dd.SHEET and ten.endswith('_xem.xlsx'))):
+                    continue
+                z.writestr(ten, k.doc_bytes(t.duong_dan))
+        return bo.getvalue()
+    return f'{dd.ten(dd.cha(lg))}_{dd.ten(lg)}.zip', nen
+
+
+def bo_vung_tam(dong):
+    """Dòng log của script chạy qua bộ chạy kho: đường dẫn trong vùng tạm (<gốc vùng tạm>\\<máy>\\<job>\\data\\<tỉnh>\\…, đã xóa sau
+    khi đẩy lên) → đường dẫn trên kho như dòng "Kết quả trên kho" của trang Chạy bước; phần còn lại (số đơn, số dòng) giữ nguyên.
+    Đường dẫn cắt ở khoảng trắng đầu tiên."""
+    from kho import vung_tam
+    return re.sub(re.escape(str(vung_tam.goc_vung_tam())) + r'[\\/][^\\/\s]+[\\/]data[\\/](\S+)',
+                  lambda m: '`' + m.group(1).replace('\\', '/') + '`', dong, flags=re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt

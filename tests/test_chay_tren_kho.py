@@ -157,8 +157,10 @@ def test_sai_script_thieu_dau_vao_va_buoc_chua_ho_tro(mc, capsys):
         chay_tren_kho.main(['--buoc', '6', '--', '4_ocr_processor.py'], kho=kho_cua(mc, AN))
 
 
-def test_buoc1_that_chay_trong_vung_tam(mc, tmp_path):
-    """Chạy đúng scripts/1_process_land_data.py (tiến trình con) trên Excel TDP giả: đầu ra lên kho, máy không còn gì."""
+def test_buoc1_that_chay_trong_vung_tam(mc, tmp_path, capfd):
+    """Chạy đúng scripts/1_process_land_data.py (tiến trình con) trên Excel TDP giả: đầu ra lên kho, máy không còn gì. Dòng kết quả
+    sau ✅ mà trang Chạy bước hiện dưới khung xong: đường dẫn vùng tạm (đã xóa) đổi thành đường dẫn trên kho, số dòng giữ nguyên."""
+    from core import kho_ui, tien_trinh
     from test_stage1 import make_tdp
     f = tmp_path / 'TDP Thử.xlsx'
     make_tdp(f, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', None)])
@@ -168,6 +170,11 @@ def test_buoc1_that_chay_trong_vung_tam(mc, tmp_path):
     assert chay_tren_kho.main(argv, kho=kho_cua(mc, AN)) == 0
     ra = {x.duong_dan.rsplit('/', 1)[1] for x in kho_cua(mc, KHO).liet_ke(f'{DB}/dot/p9/phan_loai')}
     assert {'PHAN_LOAI_DAT.xlsx', 'phan_loai.json'} <= ra and vung_tam.con_sot() == []
+    kq = tien_trinh.tom_tat_log(capfd.readouterr().out)['ket_qua'][1:]
+    assert str(vung_tam.goc_vung_tam()) in kq[0]                                 # script in đường dẫn trong vùng tạm
+    doi = [kho_ui.bo_vung_tam(x) for x in kq]
+    assert doi[:2] == [f'📁 Kết quả: `{DB}/dot/p9/phan_loai/PHAN_LOAI_DAT.xlsx`', f'📄 Log:     `{DB}/dot/p9/phan_loai/phan_loai.json`']
+    assert doi[2] == kq[2] and doi[2].startswith('📊 TỔNG HỢP 2 dòng')
 
 
 # ---------- config và giao diện ----------
@@ -213,6 +220,23 @@ def test_lich_su_log_nhan_buoc_ben_trong_bo_chay(tmp_path):
         '[kho] Chạy 1_process_land_data.py trên kho Drive — địa bàn t/p, phiên p1\n[kho] ✓ Đã xóa vùng tạm trên máy\n', encoding='utf-8')
     ls = tien_trinh.lich_su_log(tmp_path)
     assert ls[0]['script'] == '1_process_land_data' and ls[0]['buoc'] == 1
+
+
+def test_tien_do_giao_dien_doc_dung_pha_tu_log_bo_chay(mc, capsys):
+    """Dải pha Kéo về → Chạy → Đẩy lên → Kiểm của trang Chạy bước (tien_trinh.doc_tien_do) đọc đúng log thật của bộ chạy: đi đủ
+    bốn pha rồi dọn, đúng thứ tự, không lùi; lúc script chạy là pha Chạy kèm pha của chính script."""
+    from core import tien_trinh
+    chay0, _ = gia_buoc1()
+
+    def chay(script, tham_so, vt, dia_ban):
+        print('[1] Đọc file nguồn', flush=True)
+        return chay0(script, tham_so, vt, dia_ban)
+    assert chay_tren_kho.main(ARGV1, kho=kho_cua(mc, AN), chay=chay) == 0
+    dong = capsys.readouterr().out.split('\n')
+    pha = [tien_trinh.doc_tien_do(dong[:n], kho=True)['pha_kho'] for n in range(len(dong) + 1)]
+    assert [p for i, p in enumerate(pha) if i == 0 or p != pha[i - 1]] == ['keo', 'chay', 'day', 'kiem', 'don']
+    t = tien_trinh.doc_tien_do(dong[:dong.index('[1] Đọc file nguồn') + 1], kho=True)
+    assert (t['pha_kho'], t['thong_diep']) == ('chay', 'Đọc file nguồn')
 
 
 def test_dd_dung_cho_test(mc):
