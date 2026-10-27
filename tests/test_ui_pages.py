@@ -64,6 +64,8 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
     at = _run('6_huong_dan.py')
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
+    at = _run('7_bao_cao_ngay.py')
+    assert any('Chưa có file báo cáo ngày' in w.value for w in at.warning) and not at.button
 
 
 def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
@@ -416,3 +418,35 @@ def test_tracker_page_with_fake_tracker(dia_ban_tam):
     T.write_tracker(df, conflicts, dia_ban_tam.THEO_DOI_PATH)
     at = _run('4_so_theo_doi.py')
     assert any('1 thửa' in c.value for c in at.caption)
+
+
+def test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat(dia_ban_tam, monkeypatch):
+    """Trang Báo cáo ngày (chế độ máy): có file mẫu → bảng số liệu tính thử từ Bước 1, nút ▶ Cập nhật hôm nay chạy bao_cao_ngay.py qua
+    JobRunner (nhãn 'Báo cáo ngày'); việc đó ở trang Chạy bước được chỉ sang đúng trang; chạy xong hiện lần cập nhật gần nhất từ
+    bao_cao_ngay.json."""
+    import bao_cao_ngay as BCN
+    from core.runner import get_runner
+    from test_bao_cao_ngay import THUA, _mau_gia, _phan_loai_gia
+    cfg = dia_ban_tam
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động', THUA)
+    cfg.BAO_CAO_NGAY_DIR.mkdir(parents=True)
+    _mau_gia(cfg.BAO_CAO_NGAY_PATH, ['Bích Động', 'Tự'])
+    r = get_runner()
+    goi = []
+    monkeypatch.setattr(r, 'start', lambda nhan, script, args, extra_env=None: goi.append((nhan, script, args, extra_env)))
+    at = _run('7_bao_cao_ngay.py')
+    assert any('Chưa cập nhật lần nào' in i.value for i in at.info) and any(c.value.startswith('File báo cáo: `') for c in at.caption)
+    assert at.dataframe and 'Bích Động' in str(at.dataframe[0].value) and any('Chưa có Bước 1: Tự' in c.value for c in at.caption)
+    next(b for b in at.button if b.label == '▶ Cập nhật hôm nay').click().run()
+    assert goi == [('Báo cáo ngày', 'bao_cao_ngay.py', ['--dia-ban', 't/p'], {'GTDD_DIA_BAN': 't/p'})]
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Báo cáo ngày', 'argv': ['bao_cao_ngay.py', '--dia-ban', 't/p'],
+                                              'elapsed': '0 phút 4 giây', 'returncode': 0, 'log_file': ''})
+    monkeypatch.setattr(r, 'tail', lambda n=400: '✓ Đã ghi')
+    at = _run('1_luong_excel.py')                     # trang Chạy bước: việc không thuộc bước nào → chỉ sang trang Báo cáo ngày
+    assert any('"Báo cáo ngày"' in c.value and '[Báo cáo ngày](bao_cao_ngay)' in c.value for c in at.caption)
+    monkeypatch.setattr(cfg, 'find_libreoffice', lambda: None)
+    assert BCN.main(['--dia-ban', 't/p', '--khong-tinh-lai']) == 0
+    at = _run('7_bao_cao_ngay.py')
+    assert any(s.value.startswith('Cập nhật xong sau') for s in at.success)
+    assert any(m.value.startswith('**Lần cập nhật gần nhất:**') for m in at.markdown) and not at.info
+    assert any('Chưa có Bước 1, giữ nguyên: Tự' in c.value for c in at.caption)
