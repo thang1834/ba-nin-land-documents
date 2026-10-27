@@ -54,7 +54,8 @@ STAGE_INFO = {
                   'vào file LY_DO_CHUA_TAO để bổ sung rồi chạy lại; không tự bịa dữ liệu còn thiếu.',
         'chuan_bi': ['Sổ theo dõi đã nhập: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không, '
                      'đủ Chủ sử dụng xác minh / Số CCCD / Địa chỉ thường trú', 'Đất ở phải có mã ONT hoặc ODT (mã ghép thì tách trước)'],
-        'ket_qua': 'dot/<mã phiên>/bieu_mau/: dat_o, nong_nghiep_1chu1thua, nong_nghiep_1chunhieuthua (*.docx) + LY_DO_CHUA_TAO_<mã phiên>.xlsx.'},
+        'ket_qua': 'dot/<mã phiên>/bieu_mau/: dat_o, nong_nghiep_1chu1thua, nong_nghiep_1chunhieuthua (*.docx) + LY_DO_CHUA_TAO_<mã phiên>.xlsx; '
+                   'đơn cũ lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ) dời sang bieu_mau/_cu_<giờ>/.'},
     4: {'lam_gi': 'Nhận PDF/ZIP hồ sơ quét, tự xếp PDF rời vào thư mục từng hồ sơ, kiểm tên file, xoay thẳng từng trang, đọc chữ, '
                   'đọc lại dòng viết tay, trích thông tin GCN và CCCD, ghép người–thửa và lập bảng rà soát. Trang không đọc được '
                   'ghi "Chưa OCR xong" để chạy lại. Chấm điểm theo bộ chuẩn data/chuan/bo_chuan.json chỉ chạy bằng dòng lệnh '

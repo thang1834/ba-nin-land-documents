@@ -22,7 +22,8 @@ Bước 4 theo --che-do của script: tat-ca (một máy một phiên) và tiep-
 (nhiều máy cùng phiên) không khóa, không kéo, không đẩy — script tự giữ khóa từng hồ sơ, kéo PDF và đẩy kết quả của hồ sơ
 (kho/dieu_phoi); tong-hop chỉ giữ khóa phiên OCR, đọc / ghi thẳng trên kho. JSON hồ sơ kéo theo mẫu '[!_]*.json': bỏ _xong.json,
 _tk.json của phiên nhiều máy. Bước 4 --ghi-de và việc sắp nguồn (Bước 0 --sap-xep, Bước 4) làm ngay trên Drive trong script
-(kho/dieu_phoi.chuyen_ket_qua_cu, kho/sap_xep.py) — kế hoạch không khác.
+(kho/dieu_phoi.chuyen_ket_qua_cu, kho/sap_xep.py) — kế hoạch không khác. Bước 3 cũng vậy: đơn cũ không tạo lại (bieu_mau/ chỉ ghi bản
+gốc, không kéo về) được script dời thẳng trên Drive vào bieu_mau/_cu_<giờ>/.
 
 Đọc bản đồ (BAN_DO, xuat_ban_do.py --bo <bộ>) khóa theo bộ; .dgn đi qua --dgn kho:… (không có --dgn: kéo mọi .dgn của bộ); không
 --ghi-de thì kéo tờ đã có (chỉ <tờ>.json, không raw/) để file tổng không đè tờ đọc từ file riêng. Không kéo raw/ nên MicroStation
