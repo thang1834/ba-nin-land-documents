@@ -89,6 +89,8 @@ class MayChuGia:
         self.khoa = threading.RLock()               # mỗi lời gọi API một lượt (_nguyen_tu)
         self.tang_phien_ban_sau_tao = True          # Drive thật tự tăng version vài giây sau khi tạo file, không đổi modifiedTime
                                                     # (kiểm 26/10/2026): giả tăng một lần ở lần đọc đầu tiên sau khi tạo
+        self.xuat_sheet = None                      # xuat_sheet(file_id) → xlsx của Google Sheet theo dữ liệu bảng hiện tại (gắn
+                                                    # MayChuSheets.xuat_xlsx); None: xuất ra đúng nội dung lúc chuyển đổi
 
     def lap_chi_muc(self):
         self._chua_lap.clear()
@@ -327,6 +329,8 @@ class DriveGia:
             raise KhoLoiHttp(403, 'fileNotDownloadable', 'Use Export with Docs Editors files')
         if f['mimeType'] != MIME_SHEET and xuat_mime:
             raise KhoLoiHttp(403, 'fileNotExportable', 'Export only supports Docs Editors files')
+        if f['mimeType'] == MIME_SHEET and self.mc.xuat_sheet is not None:
+            return self.mc.xuat_sheet(file_id)
         return bytes(f['noi_dung'] or b'')
 
     def tai_ve(self, file_id, dich, sha256_mong_doi=None, xuat_mime=None):
