@@ -116,7 +116,7 @@ Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (O
 3. Bấm **▶ Chạy** (máy không gọi được model OCR thì nút khóa kèm lời giải thích — OCR chỉ chạy ở máy có 9router). Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR (chỉ ở chế độ *OCR mới*).
 4. Phiên nhiều hồ sơ nên thử trước 3–5 hồ sơ trong một thư mục bộ riêng (đặt mã phiên thử riêng).
 
-Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (số giấy tờ, tên, ngày sinh; **không** ghép chỉ vì tên gần giống) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
+Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (theo tên; tên trên GCN đọc méo thì theo số giấy tờ; tên lệch một chữ cái như Võ / Vũ vẫn ghép nhưng có ghi chú *gần giống thẻ — xem ảnh*; số giấy tờ lệch một chữ số chỉ được gợi ý, không ghép) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
 
 Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ sơ đó ghi **"Chưa OCR xong"** trong bảng rà soát và dòng đỏ `✗` trong log: chạy lại riêng hồ sơ đó với mã phiên mới (không OCR lại cả phiên).
 
@@ -158,7 +158,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 
 ## 7. Xuất báo cáo và bàn giao
 
-1. Trang **Chạy bước OCR**, *5 · Báo cáo*: chọn phiên và bảng rà soát. Chế độ mặc định chỉ xuất khi **mọi dòng** đã *Đã kiểm* và đủ C/D/I/J; còn dòng chưa đạt thì dừng và nói rõ bao nhiêu dòng. Chế độ *tách* xuất dòng đạt chuẩn, dòng chưa đạt sang sheet *Chưa đạt chuẩn*.
+1. Trang **Chạy bước OCR**, *5 · Báo cáo*: chọn phiên và bảng rà soát. Chế độ mặc định *Chỉ xuất khi mọi dòng đạt chuẩn*: chỉ xuất khi **mọi dòng** đã *Đã kiểm* và đủ C/D/I/J; còn dòng chưa đạt thì dừng và nói rõ bao nhiêu dòng. Chế độ *Tách: dòng chưa đạt sang sheet riêng* xuất dòng đạt chuẩn, dòng chưa đạt sang sheet *Chưa đạt chuẩn*.
 2. Báo cáo ghi vào `dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx` (mỗi lần xuất một file mới, không đè file cũ): giữ nguyên mẫu (6 sheet, danh mục, dropdown, công thức, Times New Roman 12); *Data gốc* = *Đã quét hoàn chỉnh* + *Xem lại thông tin*; mọi ô người kiểm sửa khác máy đọc ghi `cũ → mới` cùng ghi chú vào *DoiChieu*; dòng *Loại bỏ* không vào báo cáo nhưng được liệt kê ở *DoiChieu*.
 3. Máy tính lại công thức bằng LibreOffice và kiểm (không `#REF!`, Y = AA+AF+AK, AZ = I, mã xã dạng chữ…). Dòng cuối log phải là **BÁO CÁO ĐẠT KIỂM CÔNG THỨC**; kết quả kiểm lưu ở `dot/<mã phiên>/log/<tên báo cáo>_kiem.json`.
 4. Bàn giao: file báo cáo + thư mục `dot/<mã phiên>/ho_so/` (mỗi hồ sơ một thư mục chứa PDF gốc). Nén cả thư mục phiên nếu cần gửi đi; file sai quy cách nằm trong `ho_so/_bo_qua/` và được liệt kê ở sheet *File bỏ qua*.
@@ -173,7 +173,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích *Ép chạy lại* để chuyển kết quả OCR cũ vào `_cu_<thời gian>/` (không xóa; giữ Bước 1, Bước 3) rồi chạy lại, hoặc đặt mã phiên mới |
 | File không được OCR, nằm trong *File bỏ qua* | Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên trong `dau_vao/`, chạy lại với mã phiên mới |
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: bổ sung `<Mã>-GT.pdf`, chạy lại hồ sơ |
-| Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ tách |
+| Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ *Tách* |
 | Chấm điểm báo `Chưa có bộ chuẩn data/chuan/bo_chuan.json` | Lập bộ chuẩn từ bảng rà soát đã kiểm: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "{db}/dot/<phiên>/ra_soat.xlsx"` rồi chấm lại |
 | Chế độ kho: chấm điểm báo `Chưa thấy bộ chuẩn chuan/bo_chuan.json trên kho` | Kho chưa có bộ chuẩn hoặc Gmail của bạn chưa được chia sẻ thư mục `chuan/`: nhờ quản trị |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `ra_soat.xlsx` trong Excel rồi Lưu lại |
