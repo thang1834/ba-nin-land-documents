@@ -40,6 +40,7 @@ from ocr import ingest, review
 
 DAU = '_xong.json'          # dấu hoàn tất của một hồ sơ (commit)
 TK = '_tk.json'             # thống kê OCR của hồ sơ (cộng lại thành tong_ket.json)
+HT = 'ht'                   # thuộc tính của dấu khi đã hoan_tat ('1'): bảng điều phối biết qua truy vấn, khỏi tải nội dung dấu
 CHO_HOAN_TAT = 24           # tổng hợp: số lượt chờ máy khác đang hoàn tất hồ sơ vừa OCR xong (dấu có, chưa hoan_tat, khóa còn sống)
 NGHI_HOAN_TAT = 5           # giây mỗi lượt
 
@@ -180,7 +181,7 @@ def _danh_dau_xong(k, p, dau):
     if dau.get('hoan_tat'):
         return dau
     moi = {**dau, 'hoan_tat': True, 'hoan_tat_luc': _luc(), 'hoan_tat_may': k.ai.may}
-    k.ghi_bytes(p, _json(moi))
+    k.ghi_bytes(p, _json(moi), thuoc_tinh={HT: '1'})
     return moi
 
 
@@ -364,10 +365,13 @@ def tong_hop(k, b, ph, dung_tong_ket, cho_phep_thieu=False, in_ra=_in, so_lan_ch
             'trung_id': sorted(x for x, n in ids.items() if x and n > 1), 'tong_ket': tk}
 
 
-def bang_dieu_phoi(k, ph, groups):
+def bang_dieu_phoi(k, ph, groups, biet_xong=None):
     """Tiến độ phiên nhiều máy cho bảng điều phối của giao diện → [{'ma', 'trang_thai': 'xong' | 'dang' | 'chua', 'may', 'luc'}]
-    theo Mã — một lượt liệt kê ho_so/ + một truy vấn dấu + một lượt liệt kê khóa (nhẹ để làm mới vài giây một lần): không đọc nội
-    dung dấu, máy lấy từ thuộc tính gm của dấu (máy ghi cuối) / của khóa hồ sơ (máy đang làm)."""
+    theo Mã — một lượt liệt kê ho_so/ + một truy vấn dấu + một lượt liệt kê khóa (nhẹ để làm mới vài giây một lần); máy lấy từ thuộc
+    tính gm của dấu (máy ghi cuối) / của khóa hồ sơ (máy đang làm). Dấu chưa hoan_tat (máy ghi dấu đang dời file, thêm dòng — hoặc
+    treo, chờ tổng hợp làm nốt) tính là đang làm: kết quả chưa dùng được. hoan_tat đọc từ thuộc tính HT; dấu ghi trước khi có thuộc
+    tính đó thì đọc nội dung — biet_xong (set ID dấu đã biết hoan_tat, bên gọi giữ giữa các lần làm mới) để mỗi dấu chỉ đọc một lần."""
+    biet_xong = set() if biet_xong is None else biet_xong
     dau = cac_dau(k, ph, groups)
     tien_to = f'{ph.dia_ban}:phien_{ph.ma}_hs_'
     dang = {x.ten[len(tien_to):]: x for x in khoa.xem_khoa_tien_to(k, tien_to)}
@@ -375,7 +379,11 @@ def bang_dieu_phoi(k, ph, groups):
     for ma in sorted(groups):
         if ma in dau:
             f = dau[ma][0]
-            out.append({'ma': ma, 'trang_thai': 'xong', 'may': (f.get('properties') or {}).get('gm', ''), 'luc': f.get('createdTime') or ''})
+            tt = f.get('properties') or {}
+            xong = tt.get(HT) == '1' or f['id'] in biet_xong or bool(_doc_id(k, f['id']).get('hoan_tat'))
+            if xong:
+                biet_xong.add(f['id'])
+            out.append({'ma': ma, 'trang_thai': 'xong' if xong else 'dang', 'may': tt.get('gm', ''), 'luc': f.get('createdTime') or ''})
         elif ma in dang:
             out.append({'ma': ma, 'trang_thai': 'dang', 'may': dang[ma].may, 'luc': dang[ma].tao_luc})
         else:
