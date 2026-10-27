@@ -412,11 +412,21 @@ def ve(luong):
             st.error(cmd_err)
         for w in warns:
             st.warning(w)
+        chan_ocr = None                          # OCR mới / Tham gia gọi model qua 9router: máy không gọi được thì khóa nút, không chạy hỏng
+        if stage == 4 and p.get('engine') == 'llm':
+            ok, ly_do = commands.ket_noi_ocr()
+            if not ok:
+                chan_ocr = (f'Máy này không gọi được model OCR ({ly_do}). OCR chỉ chạy ở máy có 9router — chạy chế độ này ở máy đó. '
+                            'Máy này vẫn chạy được ' + ('Tiếp nhận, Tổng hợp, ' if kho_md else '') + 'Chỉ tạo lại bảng rà soát và rà soát.')
+                st.info(chan_ocr)
         b1, b2 = st.columns([1, 3], vertical_alignment='center')
-        run_clicked = b1.button('▶ Chạy', type='primary', disabled=bool(cmd_err) or status['running'], width='stretch', key=k('chay'))
+        run_clicked = b1.button('▶ Chạy', type='primary', disabled=bool(cmd_err or chan_ocr) or status['running'], width='stretch',
+                                key=k('chay'))
         if status['running']:                    # một việc một lúc cho cả ứng dụng, kể cả việc của trang kia
             b2.caption('Đang có việc chạy — chờ xong hoặc dừng ở thanh trên.' if cua_trang
                        else 'Đang có việc chạy ở trang khác — chờ xong hoặc dừng ở trang đó.')
+        elif chan_ocr:
+            b2.caption('OCR chỉ chạy ở máy có 9router.')
         elif not cmd_err:
             b2.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
 
