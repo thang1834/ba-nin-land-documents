@@ -58,14 +58,14 @@ def main(argv=None, kho=None, tao_kho=None):
                 print(f'     {chuyen.TEN_LAM[lam]}: {tt["dem"][lam]}')
         if tt['byte_can_lam']:
             print(f'     dung lượng cần tải: {chuyen.co(tt["byte_can_lam"])}')
+        if a.xac_nhan and tt['dem'].get(chuyen.TAI_VE):
+            print('Đang tải về…')
+            chuyen.keo_ve(k, viec, goc_dich, da_keo, luong=a.luong, tao_kho=tao_kho or (lambda: mo_kho(a.vai, 'keo_ve')))
+            tt = chuyen.tom_tat(viec)                            # cả file trên máy vừa đổi trong lúc kéo (giữ bản trên máy)
         for x in tt['khac'][:HIEN_TOI_DA]:
             print(f'{WARN} {x["p"]}: {x["ly_do"]}')
         if len(tt['khac']) > HIEN_TOI_DA:
             print(f'{WARN} … và {len(tt["khac"]) - HIEN_TOI_DA} file nữa (xem báo cáo)')
-        if a.xac_nhan and tt['dem'].get(chuyen.TAI_VE):
-            print('Đang tải về…')
-            chuyen.keo_ve(k, viec, goc_dich, da_keo, luong=a.luong, tao_kho=tao_kho or (lambda: mo_kho(a.vai, 'keo_ve')))
-            tt = chuyen.tom_tat(viec)
         _, tm = chuyen.ghi_bao_cao(config.HE_THONG_DIR / 'keo_ve', 've', not a.xac_nhan, cay, tt)
         for x in tt['loi'][:HIEN_TOI_DA]:
             print(f'{ERR} {x["p"]}: {x["loi"]}')
