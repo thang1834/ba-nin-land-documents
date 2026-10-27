@@ -188,7 +188,7 @@ def _gd1_gia(f):
 
 def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_path):
     """Chế độ kho: bộ (bo_ban_do.json + thư mục có tờ), tờ, kết quả Bước 1 (Google Sheet PHAN_LOAI_DAT) và bảng cập nhật thửa đều đọc
-    từ kho — data/ trên máy không có gì; khối file .dgn chỉ cho xem bộ và số tờ trên kho."""
+    từ kho — data/ trên máy không có gì; khối file .dgn tải lên / đọc qua bộ chạy kho, không có nút xóa."""
     st_testing = pytest.importorskip('streamlit.testing.v1')
     import streamlit as st
     from core import kho_ui
@@ -214,7 +214,8 @@ def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_pa
     cap = ' '.join(c.value for c in at.caption)
     assert 'Tờ 81 · Sau QH: 2 thửa, 1 có trong Bước 1, 1 đã cập nhật · Trước quy hoạch: 1 thửa' in cap
     assert 'Bước 1 có 1 thửa' in cap and 'cập nhật ghi vào Google Sheet t/p/ban_do/CAP_NHAT_THUA.xlsx trên kho (1 thửa)' in cap
-    assert any(e.label == 'Bản đồ trên kho — 2 bộ, 2 tờ' for e in at.expander)
-    assert not any('MicroStation V8i trên máy mở file ngầm' in c.value for c in at.caption)    # không có khối tải / đọc .dgn
+    assert any(e.label == 'File bản đồ (.dgn) trên kho — 2 bộ, 2 tờ đã đọc' for e in at.expander)
+    assert any('kéo .dgn về vùng tạm trên máy này' in c.value for c in at.caption)
+    assert not [b.key for b in at.button if (b.key or '').startswith('btn_xoa')]                # thành viên không xóa được file của kho
     kho_ui.lam_moi()
     st.cache_resource.clear()

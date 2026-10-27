@@ -26,16 +26,17 @@ from kho.drive_rest import sha256_tep
 from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi
 
 _BO_QUA = ('~$',)                                     # file khóa của Word/Excel đang mở
-_DUOI_BO_QUA = ('.part', '.tmp')
+_DUOI_BO_QUA = ('.part', '.tmp', '.pid')              # .pid: PID MicroStation ngầm (xuat_ban_do), chỉ có nghĩa trên máy đang chạy
 
 
 def _bo_qua(f):
     return f.name.startswith(_BO_QUA) or f.name.endswith(_DUOI_BO_QUA)
 
 
-def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None):
+def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None, de_quy=True):
     """Tải các đường dẫn logic (file hoặc thư mục) về vùng tạm. bat_buoc=False: thiếu trên kho thì bỏ qua (đầu ra chưa có).
-    mau: trong thư mục chỉ kéo file có tên khớp mẫu (ví dụ '*.json' — không kéo ảnh trang)."""
+    mau: trong thư mục chỉ kéo file có tên khớp mẫu (ví dụ '*.json' — không kéo ảnh trang). de_quy=False: chỉ file nằm ngay trong
+    thư mục (tờ bản đồ, không kéo raw/)."""
     vt.ghi_trang_thai(pha='keo')
     goc = dict(vt.trang_thai().get('goc') or {})
     for p in cac_duong_dan:
@@ -44,7 +45,7 @@ def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None):
             if bat_buoc:
                 raise KhoKhongCo(f'Không có trên kho: {p}')
             continue
-        ds = [x for x in kho.liet_ke(t.duong_dan, de_quy=True) if x.kieu != dd.THU_MUC] if t.kieu == dd.THU_MUC else [t]
+        ds = [x for x in kho.liet_ke(t.duong_dan, de_quy=de_quy) if x.kieu != dd.THU_MUC] if t.kieu == dd.THU_MUC else [t]
         if mau:
             ds = [x for x in ds if fnmatch(dd.ten(x.duong_dan), mau)]
         if t.kieu == dd.THU_MUC:
@@ -111,11 +112,12 @@ def _khop(p, mau):
     return any(fnmatch(p, m) for m in mau)
 
 
-def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None):
+def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None, thuoc_tinh=None):
     """Đẩy thay đổi trong phạm vi lên kho (quy tắc ba bên ở đầu file). → {đường dẫn: kết quả}; ghi vào trang_thai['da_day'].
     sheet: mẫu đường dẫn đẩy thành Google Sheet (bảng loại B) — file nhị phân cùng đường dẫn đẩy trước khi có quy tắc này được dời
     vào <thư mục>/_xlsx_cu/ rồi tạo Sheet mới. xem: mẫu đẩy như file nhị phân VÀ thêm Google Sheet <tên>_xem để xem (báo cáo nộp).
-    chuan_hoa(file_id): chạy sau mỗi lần đẩy thành Sheet (kho/chuyen_doi.chuan_hoa); lỗi chỉ ghi cảnh báo, không dừng đẩy."""
+    chuan_hoa(file_id): chạy sau mỗi lần đẩy thành Sheet (kho/chuyen_doi.chuan_hoa); lỗi chỉ ghi cảnh báo, không dừng đẩy.
+    thuoc_tinh(đường dẫn logic, file trên máy) → thuộc tính thêm ghi cùng lần tải file nhị phân (tờ bản đồ: kho/to_ban_do) hoặc None."""
     vt.ghi_trang_thai(pha='day')
     st = vt.trang_thai()
     goc, da_day = st.get('goc') or {}, dict(st.get('da_day') or {})
@@ -157,7 +159,8 @@ def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None):
                 kq['hanh_dong'], neu = 'cap_nhat', b['phien_ban']
             else:
                 kq['hanh_dong'], dich, kieu, neu = 'xung_dot', _ban_xung_dot(kho, p), dd.NHI_PHAN, 'moi'
-            t = r if kq['hanh_dong'] == 'trung_noi_dung' else kho.tai_len(f, dich, kieu=kieu, neu_phien_ban=neu)
+            them = thuoc_tinh(p, f) if thuoc_tinh is not None and kieu == dd.NHI_PHAN else None
+            t = r if kq['hanh_dong'] == 'trung_noi_dung' else kho.tai_len(f, dich, kieu=kieu, neu_phien_ban=neu, thuoc_tinh=them)
             kq.update(dich=dich, id=t.id, kieu=t.kieu, sha256=sha if t.kieu == dd.NHI_PHAN else None)
             if t.kieu == dd.SHEET and dich == p:
                 _chuan_hoa(chuan_hoa, t.id, kq)

@@ -7,12 +7,14 @@ nào lên. Đường dẫn logic tính từ gốc kho (như dưới data/). File
               (người sửa cột vàng trên trình duyệt / trang Sổ theo dõi không cần khóa: Bước 2 chỉ thêm dòng và ghi cột của máy);
               phần OCR của phiên (Bước 4, 5) độc quyền theo phiên
   keo         bắt buộc có trên kho              keo_neu_co  có thì kéo (đầu ra cũ, sổ theo dõi lần đầu chưa có)
-  keo_mau     (thư mục, mẫu tên) — chỉ kéo file khớp mẫu trong thư mục (JSON hồ sơ, không kéo PDF / ảnh trang hàng GB)
+  keo_mau     (thư mục, mẫu tên[, de_quy]) — chỉ kéo file khớp mẫu trong thư mục (JSON hồ sơ, không kéo PDF / ảnh trang hàng GB);
+              de_quy=False: không vào thư mục con
   goc_day     chỉ ghi bản gốc (ID, phiên bản), không tải — chạy lại thì ghi đè đúng file cũ thay vì tạo bản xung đột
   day         phạm vi đẩy lên sau khi chạy
   day_sheet   mẫu đường dẫn (fnmatch) của bảng loại B máy sinh: đẩy thành Google Sheet rồi chuẩn hóa (kho/chuyen_doi) — PHAN_LOAI_DAT,
               LY_DO_CHUA_TAO_<phiên>
   day_xem     mẫu của bảng loại C (báo cáo nộp): giữ file xlsx (công thức mẫu, đã kiểm tính lại) và thêm bản Google Sheet <tên>_xem để xem
+  day_thuoc_tinh  hàm (đường dẫn logic, file) → thuộc tính thêm khi đẩy file đó, hoặc None (tờ bản đồ: kho/to_ban_do)
 
 Sổ theo dõi và bảng rà soát là Google Sheet: script ghi / đọc thẳng trên kho qua lớp bảng (kho/bang.py) — không kéo, không đẩy.
 
@@ -21,19 +23,25 @@ Bước 4 theo --che-do của script: tat-ca (một máy một phiên) và tiep-
 (kho/dieu_phoi); tong-hop chỉ giữ khóa phiên OCR, đọc / ghi thẳng trên kho. JSON hồ sơ kéo theo mẫu '[!_]*.json': bỏ _xong.json,
 _tk.json của phiên nhiều máy. Bước 4 --ghi-de và việc sắp nguồn (Bước 0 --sap-xep, Bước 4) làm ngay trên Drive trong script
 (kho/dieu_phoi.chuyen_ket_qua_cu, kho/sap_xep.py) — kế hoạch không khác.
+
+Đọc bản đồ (BAN_DO, xuat_ban_do.py --bo <bộ>) khóa theo bộ; .dgn đi qua --dgn kho:… (không có --dgn: kéo mọi .dgn của bộ); không
+--ghi-de thì kéo tờ đã có (chỉ <tờ>.json, không raw/) để file tổng không đè tờ đọc từ file riêng. Không kéo raw/ nên MicroStation
+luôn đọc lại. Đẩy cả ban_do/<bộ>/ (tờ + raw), tờ mang thuộc tính nguồn / số thửa / lỗi / lúc đọc (kho/to_ban_do).
 """
 
 from dataclasses import dataclass, field
 
+from kho import to_ban_do
 from kho.loi import KhoLoi
 
-HO_TRO = (0, 1, 2, 3, 4, 5)
+BAN_DO = 'ban_do'
+HO_TRO = (0, 1, 2, 3, 4, 5, BAN_DO)
 MAU_JSON_HO_SO = '[!_]*.json'       # <Mã>.json, không lấy _xong.json / _tk.json (kho/dieu_phoi)
 
 
 @dataclass(frozen=True)
 class KeHoach:
-    buoc: int
+    buoc: object                    # số bước 0–5 hoặc BAN_DO
     khoa: tuple = ()
     keo: tuple = ()
     keo_neu_co: tuple = ()
@@ -42,6 +50,7 @@ class KeHoach:
     day: tuple = field(default=())
     day_sheet: tuple = ()
     day_xem: tuple = ()
+    day_thuoc_tinh: object = None
 
 
 def gia_tri(tham_so, ten):
@@ -56,9 +65,20 @@ def gia_tri(tham_so, ten):
 
 
 def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
-    """tham_so: đối số của script bước (Bước 4 chọn kế hoạch theo chế độ: OCR mới / --phan-tich-lai / --chi-tao-ra-soat / --che-do)."""
-    buoc = int(buoc)
+    """tham_so: đối số của script bước (Bước 4 chọn kế hoạch theo chế độ: OCR mới / --phan-tich-lai / --chi-tao-ra-soat / --che-do;
+    Đọc bản đồ theo --bo, --dgn, --ghi-de)."""
     db = dia_ban
+    if buoc == BAN_DO:
+        bo = gia_tri(tham_so, '--bo')
+        if not bo:
+            raise KhoLoi('Đọc bản đồ trên kho cần --bo <bộ>')
+        d = f'{db}/ban_do/{bo}'
+        keo_mau = () if '--dgn' in tham_so else ((f'{db}/dau_vao/ban_do/{bo}', '*.dgn', False),)
+        if '--ghi-de' not in tham_so:
+            keo_mau += ((d, '*.json', False),)
+        return KeHoach(BAN_DO, khoa=(f'{db}:ban_do_{bo}',), keo_mau=keo_mau, goc_day=(d,), day=(d,),
+                       day_thuoc_tinh=to_ban_do.thuoc_tinh)
+    buoc = int(buoc)
 
     def can_phien():
         if not ma_phien:
