@@ -157,6 +157,22 @@ def test_san_sang_tren_kho_va_loi_kho_khong_vo_trang(kg, monkeypatch):
     assert commands.readiness(1, 'excel')[0][0] is False
 
 
+def test_buoc1_tren_kho_canh_bao_ghi_de_phien_da_co(kg, monkeypatch):
+    """Chế độ kho: phiên đã có kết quả Bước 1 trên kho → cảnh báo sẽ bị ghi đè (data/ trên máy trống, không kiểm ở đó được). Hỏi thẳng
+    kho, không theo danh sách phiên đang nhớ: máy khác vừa chạy Bước 1 phiên đó thì cảnh báo vẫn hiện."""
+    monkeypatch.setattr(kho_ui, 'NHO_NGAN_GIAY', 0)
+    kho_ui.tai_len_excel([('TDP A.xlsx', b'x')])
+    p = {'moi': str(paths.list_raw_excel()[0]), 'tdp': 'A'}
+
+    def canh_bao(ma):
+        return [w for w in commands.build_argv(1, {**p, 'run_id': ma})[2] if 'đã có kết quả Bước 1' in w]
+    assert canh_bao('p1') == [] and 'p1' not in dict(paths.list_dot())            # danh sách phiên nhớ NHO_GIAY từ đây
+    kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')    # máy khác vừa chạy Bước 1 phiên p1
+    assert 'p1' not in dict(paths.list_dot())                                     # danh sách còn cũ…
+    assert canh_bao('p1') == ['Mã phiên "p1" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới']    # …cảnh báo vẫn có
+    assert canh_bao('p2') == []
+
+
 def test_lenh_buoc4_nhieu_may(kg):
     src = str(paths.config.INPUT_HO_SO / 'bo1')
 
@@ -172,16 +188,27 @@ def test_lenh_buoc4_nhieu_may(kg):
     assert '--ghi-de' in trong({'batch_id': 'p1', 'source': src, 'che_do': 'tiep-nhan', 'ghi_de': True})
 
 
-def test_bang_dieu_phoi(kg, tmp_path):
+def test_bang_dieu_phoi(kg, tmp_path, monkeypatch):
+    """Xong = dấu đã hoan_tat (thuộc tính ht, dấu cũ thì đọc nội dung một lần); dấu chưa hoan_tat (máy đang dời file / thêm dòng, hoặc
+    treo sau khi ghi dấu) và khóa hồ sơ còn sống = đang làm."""
     from test_dieu_phoi import _im, _tiep_nhan, ocr_gia
-    k, b = _tiep_nhan(kg, ['HS01', 'HS02', 'HS03'])
+    k, b = _tiep_nhan(kg, ['HS01', 'HS02', 'HS03', 'HS04', 'HS05'])
     ph = dieu_phoi.Phien(DB, 'p1')
     _, _, groups = dieu_phoi.doc_manifest(k, ph)
     assert dieu_phoi.lam_mot_ho_so(k, b, ph, dieu_phoi.bang_ra_soat(k, ph), 'HS01', groups['HS01'], ocr_gia(tmp_path / 'A'),
                                    tmp_path / 'A', in_ra=_im) == 'xong'
-    assert khoa.gianh_khoa(kg.mo('MAY_B', BINH)[0], ph.khoa_hs('HS02'), cho=0) is not None
+    kb = kg.mo('MAY_B', BINH)[0]
+    assert khoa.gianh_khoa(kb, ph.khoa_hs('HS02'), cho=0) is not None
+    assert dieu_phoi.ghi_dau(kb, ph, 'HS03', {'ma_ho_so': 'HS03', 'may': 'MAY_B', 'hoan_tat': False}, cho=0) is not None  # treo sau dấu
+    k.ghi_bytes(ph.dau('HS04'), json.dumps({'ma_ho_so': 'HS04', 'hoan_tat': True}).encode())          # dấu hoàn tất ghi trước khi có ht
     assert [(r['ma'], r['trang_thai'], r['may']) for r in kho_ui.dieu_phoi('p1')] == [
-        ('HS01', 'xong', 'MAY_A'), ('HS02', 'dang', 'MAY_B'), ('HS03', 'chua', '')]
+        ('HS01', 'xong', 'MAY_A'), ('HS02', 'dang', 'MAY_B'), ('HS03', 'dang', 'MAY_B'), ('HS04', 'xong', 'MAY_A'), ('HS05', 'chua', '')]
+    doc, goc = [], k.dr.doc_noi_dung
+    monkeypatch.setattr(k.dr, 'doc_noi_dung', lambda fid, *a, **kw: doc.append(fid) or goc(fid, *a, **kw))
+    biet_xong = set()
+    for _ in range(2):
+        dieu_phoi.bang_dieu_phoi(k, ph, groups, biet_xong)
+    assert len(doc) == 3                     # HS01 có ht: không đọc; HS03 chưa hoan_tat: đọc mỗi lần; HS04 dấu cũ: đọc một lần rồi nhớ
     import calendar
     import time
     from trang.chay_buoc import _gio_may                                                             # cột Lúc: giờ máy, không UTC

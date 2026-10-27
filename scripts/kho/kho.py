@@ -358,10 +358,11 @@ class Kho:
             meta['name'] = ten                       # danh tính nằm ở thuộc tính nên đổi tên hiển thị không ảnh hưởng gì
         return self._tep(p, self.dr.sua(t.id, meta)) if meta else t
 
-    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None):
+    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None):
         """Đưa nguon (đường dẫn file hoặc bytes) lên đường dẫn logic p: chưa có thì tạo (kèm thư mục cha), có thì thay nội dung
         (giữ ID, quyền, lịch sử phiên bản). kieu=SHEET: xlsx được Drive chuyển thành Google Sheet tên không đuôi .xlsx.
-        File nhị phân được kiểm sha256 ngay khi Drive trả về."""
+        File nhị phân được kiểm sha256 ngay khi Drive trả về. thuoc_tinh: thuộc tính thêm (ngắn) ghi cùng lần tải, đọc lại được qua
+        truy vấn liệt kê mà không tải nội dung."""
         if kieu not in (dd.NHI_PHAN, dd.SHEET):
             raise ValueError(f'tai_len chỉ cho file nhị phân hoặc Sheet, nhận {kieu!r}')
         p = dd.chuan_duong_dan(p)
@@ -374,7 +375,7 @@ class Kho:
         if kieu == dd.SHEET:                               # Drive chuyển cả .xls, .ods, .csv thành Sheet — báo đúng loại file gốc
             mime = dd.MIME_NGUON_BANG.get(Path(str(nguon)).suffix.lower() if not isinstance(nguon, (bytes, bytearray)) else '',
                                           dd.MIME_XLSX)
-        tt = self._thuoc_tinh(p, kieu)
+        tt = {**self._thuoc_tinh(p, kieu), **(thuoc_tinh or {})}
         if cu is not None:
             f = self.dr.tai_len(nguon, {'properties': tt}, file_id=cu.id, mime=mime, tien_do=tien_do)
         else:
@@ -389,8 +390,8 @@ class Kho:
             raise KhoLoi(f'Drive nhận {p} lệch sha256 so với bản gửi — tải lên lại')
         return t
 
-    def ghi_bytes(self, p, b, *, neu_phien_ban=None):
-        return self.tai_len(bytes(b), p, neu_phien_ban=neu_phien_ban)
+    def ghi_bytes(self, p, b, *, neu_phien_ban=None, thuoc_tinh=None):
+        return self.tai_len(bytes(b), p, neu_phien_ban=neu_phien_ban, thuoc_tinh=thuoc_tinh)
 
     def tao_sheet(self, p):
         """Google Sheet rỗng ở đường dẫn logic p (lớp bảng điền cấu trúc sau)."""

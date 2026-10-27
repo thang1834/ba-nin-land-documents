@@ -25,6 +25,7 @@ from core import paths
 
 config = paths.config
 NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này giây
+NHO_NGAN_GIAY = 5                 # kiểm thẳng trên kho (cảnh báo ghi đè): chỉ nhớ ngần này giây
 CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
 _nho, _kn, _khoa = {}, {}, threading.Lock()
 _loi = {'cau': ''}
@@ -256,6 +257,15 @@ def ds_ra_soat(ma):
 
 
 @_an_toan(False)
+def co_ket_qua_buoc1(ma):
+    """Phiên ma đã có kết quả Bước 1 (PHAN_LOAI_DAT) trên kho — hỏi thẳng kho, nhớ NHO_NGAN_GIAY giây, không theo danh sách phiên
+    nhớ NHO_GIAY: máy khác vừa chạy Bước 1 phiên đó thì cảnh báo ghi đè vẫn hiện."""
+    k, _ = ket_noi()
+    lg = logic(Path(config.thu_muc_dot(ma)['PHAN_LOAI']) / config.PHAN_LOAI_FILE)
+    return _nho_tam(('buoc1', lg), lambda: k.thong_tin(lg) is not None, giay=NHO_NGAN_GIAY)
+
+
+@_an_toan(False)
 def co_so_theo_doi():
     from kho import dinh_danh as dd
     if not config.THEO_DOI_PATH:
@@ -287,12 +297,14 @@ def trang_thai_phien(ma):
 
 
 def dieu_phoi(ma):
-    """Bảng điều phối phiên nhiều máy ma (kho/dieu_phoi.bang_dieu_phoi) — manifest nhớ 10 phút, tiến độ nhớ 4 giây."""
+    """Bảng điều phối phiên nhiều máy ma (kho/dieu_phoi.bang_dieu_phoi) — manifest nhớ 10 phút, tiến độ nhớ 4 giây, ID dấu đã biết
+    hoàn tất nhớ cả ngày (dấu cũ không có thuộc tính ht chỉ đọc nội dung một lần)."""
     from kho import dieu_phoi as dp
     k, _ = ket_noi()
     ph = dp.Phien(config.DIA_BAN, ma)
     groups = _nho_tam(('groups', ph.goc), lambda: dp.doc_manifest(k, ph)[2], giay=600)
-    return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups), giay=4)
+    biet_xong = _nho_tam(('dau_xong', ph.goc), set, giay=24 * 3600)
+    return _nho_tam(('dieu_phoi', ph.goc), lambda: dp.bang_dieu_phoi(k, ph, groups, biet_xong), giay=4)
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
