@@ -11,9 +11,11 @@ core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hướng dẫn) dừn
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
+import unicodedata
+
 import streamlit as st
 
-from core import nap_lai                      # TRƯỚC mọi import core/scripts khác: file đổi → gỡ module cũ, import bên dưới lấy bản mới
+from core import nap_lai                     # TRƯỚC mọi import core/scripts khác: file đổi → gỡ module cũ, import bên dưới lấy bản mới
 _code_doi = nap_lai.kiem_tra()
 
 from core import paths  # noqa: E402
@@ -106,13 +108,25 @@ def _chon_tdp():
         st.rerun()
 
 
+KY_TU_TEN = ' .,-()'                            # ngoài chữ và số, tên tỉnh / phường chỉ nhận các ký tự này
+
+
+def _ten_go(s):
+    """Tên tỉnh / phường gõ trong hộp Thêm địa bàn → (tên NFC gọn dấu cách, hợp lệ?). Chỉ nhận chữ (có dấu), số và KY_TU_TEN: lệnh gửi
+    quản trị ở chế độ kho ghi nguyên tên trong nháy kép, nên tên không được có nháy, $, `, ; … (an toàn cả PowerShell lẫn bash)."""
+    s = ' '.join(unicodedata.normalize('NFC', s or '').split())
+    return s, all(c.isalnum() or c in KY_TU_TEN for c in s)
+
+
 @st.dialog('Thêm địa bàn')
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
     chuyển sang địa bàn đó và nhớ tên có dấu. Kho: địa bàn do quản trị tạo trên kho — hộp ghi sẵn lệnh để gửi quản trị."""
-    tinh = st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh')
-    phuong = st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong')
-    du = bool(config.chuan_hoa_ten(tinh) and config.chuan_hoa_ten(phuong))
+    tinh, ok_tinh = _ten_go(st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh'))
+    phuong, ok_phuong = _ten_go(st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong'))
+    if not (ok_tinh and ok_phuong):
+        st.error('Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )')
+    du = ok_tinh and ok_phuong and bool(config.chuan_hoa_ten(tinh) and config.chuan_hoa_ten(phuong))
     moi = f'{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}'
     co_san = du and moi in ds
     if tren_kho:
@@ -122,7 +136,7 @@ def _hop_them_dia_ban(ds, tren_kho):
         elif du:
             from core import kho_ui
             st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
-            st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{" ".join(tinh.split())}/{" ".join(phuong.split())}"\n'
+            st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{tinh}/{phuong}"\n'
                     f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
             st.caption('Quản trị chạy xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
         return
