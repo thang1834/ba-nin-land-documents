@@ -319,7 +319,7 @@ def ke_hoach_ve(tren_kho, goc_dich, da_keo):
         if not dich.exists():
             v.lam = TAI_VE
         else:
-            sha = sha256_tep(dich)
+            sha = v.kq['sha_may'] = sha256_tep(dich)              # lúc lập kế hoạch — tải xong kiểm lại trước khi thay
             if t.kieu == dd.NHI_PHAN and (t.sha256 or '').lower() == sha:
                 v.lam = DA_CO
             elif truoc.get('sha256') == sha:
@@ -345,6 +345,9 @@ def keo_ve(k, viec, goc_dich, da_keo, tao_kho=None, luong=4, in_ra=_in):
             if v.loai == RA_SOAT:
                 from ocr import review
                 v.kq['dong_to'] = review.to_mau_tu_cot_may(f)
+            if (sha256_tep(v.tep) if v.tep.exists() else None) != v.kq.get('sha_may'):
+                v.lam, v.ly_do = KHAC, 'file trên máy vừa đổi trong lúc kéo — giữ bản trên máy'   # người vừa tạo / sửa
+                return
             v.tep.parent.mkdir(parents=True, exist_ok=True)
             os.replace(f, v.tep)
         finally:

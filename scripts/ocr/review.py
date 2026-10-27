@@ -584,9 +584,15 @@ def chuyen_ra_soat_sheets(b, sheet_id, path):
     b.thay_tab(BangRef(sheet_id, TAB_BO_QUA), COT_BO_QUA, tab(TAB_BO_QUA, len(COT_BO_QUA)))
     b.thay_tab(BangRef(sheet_id, TAB_HO_SO), ['Mã hồ sơ', 'GCN', 'GT'], tab(TAB_HO_SO, 3))
     b.thay_tab(BangRef(sheet_id, TAB_HUONG_DAN), ['Hướng dẫn'], [[x] for x in GUIDE])
-    if moi:                                                  # định dạng có điều kiện chỉ thêm một lần (bảng mới dựng cấu trúc)
+    if moi or not _co_to_mau(b, sheet_id):                   # định dạng có điều kiện thêm một lần — cả khi lần trước ngắt trước bước này
         b.sr.sheets_cap_nhat(sheet_id, _to_mau(b, ref, cot))
     return len(rows)
+
+
+def _co_to_mau(b, sheet_id):
+    """Tab Rà soát đã có định dạng có điều kiện (ô vàng / màu hàng theo hai cột ẩn của máy) chưa."""
+    d = b.sr.sheets_lay(sheet_id, fields='sheets(properties(title),conditionalFormats)')
+    return any(s['properties']['title'] == SHEET and s.get('conditionalFormats') for s in d.get('sheets') or [])
 
 
 def to_mau_tu_cot_may(path):

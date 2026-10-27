@@ -348,7 +348,7 @@ class SheetsGia:
             if ranges and sid not in muon:
                 continue
             s = {'properties': copy.deepcopy(tab['properties']), 'protectedRanges': copy.deepcopy(tab['khoa']),
-                 'developerMetadata': copy.deepcopy(tab['meta'])}
+                 'developerMetadata': copy.deepcopy(tab['meta']), 'conditionalFormats': copy.deepcopy(tab.get('dk', []))}
             if ranges or include_grid:
                 s['data'] = [self._du_lieu_luoi(bang, tab, pv) for pv in muon.get(sid, [(0, None, 0, None)])]
             sheets.append(s)

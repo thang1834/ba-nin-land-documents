@@ -6,6 +6,7 @@ import json
 import shutil
 import sys
 from datetime import date
+from pathlib import Path
 from types import SimpleNamespace
 
 import openpyxl
@@ -20,7 +21,7 @@ from kho.bang import BangRef
 from kho.bang_gia import MayChuSheets
 from kho.drive_rest import sha256_tep
 from kho.kho import Kho, NguoiLam
-from kho.kho_gia import MayChuGia
+from kho.kho_gia import DriveGia, MayChuGia
 from kho.loi import KhoLoi
 from ocr import review
 from test_kho_bang import _phan_loai_gia
@@ -211,23 +212,35 @@ def test_chuyen_len_khong_ghi_de_tren_kho(kc, capsys):
 
 
 def test_chuyen_len_bi_ngat_chay_lai_lam_tiep(kc, capsys, monkeypatch):
-    goc_tai_len, hong = Kho.tai_len, {f'{DB}/dau_vao/ho_so_quet/bo1/HS01/HS01-GCN.pdf', f'{P1}/_goc_xlsx/ra_soat.xlsx'}
+    goc_tai_len, goc_them_dong = Kho.tai_len, B.Bang.them_dong
+    hong, hong_dong = {f'{DB}/dau_vao/ho_so_quet/bo1/HS01/HS01-GCN.pdf'}, [True]
 
-    def tai_len_hong(self, nguon, p, **kw):                            # mất mạng ở một file và ngay trước khi lưu bản gốc bảng rà soát
+    def tai_len_hong(self, nguon, p, **kw):                            # mất mạng ở một file nhị phân / ở chỗ được chỉ
         if p in hong:
             hong.discard(p)
             raise KhoLoi('mất kết nối')
         return goc_tai_len(self, nguon, p, **kw)
+
+    def them_dong_hong(self, ref, cot, dong, **kw):                    # mất mạng ngay sau khi dựng cấu trúc bảng rà soát: chưa có dòng,
+        if ref.tab == review.SHEET and hong_dong[0]:                   # chưa tô màu
+            hong_dong[0] = False
+            raise KhoLoi('mất kết nối')
+        return goc_them_dong(self, ref, cot, dong, **kw)
     monkeypatch.setattr(Kho, 'tai_len', tai_len_hong)
+    monkeypatch.setattr(B.Bang, 'them_dong', them_dong_hong)
     assert _len(kc, '--xac-nhan') == 1
     out = capsys.readouterr().out
-    assert 'HS01-GCN.pdf: mất kết nối' in out and 'Chưa khớp 100 %' in out
+    assert 'HS01-GCN.pdf: mất kết nối' in out and f'{P1}/ra_soat.xlsx: mất kết nối' in out and 'Chưa khớp 100 %' in out
     assert _len(kc) == 0                                                # chạy thử: còn đúng hai việc dở
     out = capsys.readouterr().out
     assert 'tải lên: 1' in out and 'dựng tiếp Google Sheet: 1' in out
+    hong.add(f'{P1}/_goc_xlsx/ra_soat.xlsx')                           # lần hai: dựng tiếp xong, ngắt ngay trước khi lưu bản gốc
+    assert _len(kc, '--xac-nhan') == 1
     assert _len(kc, '--xac-nhan') == 0 and 'Khớp 100 %' in capsys.readouterr().out
     rs = kc.mo().thong_tin(f'{P1}/ra_soat.xlsx')
     assert len(review.doc_ra_soat_sheets(kc.b, BangRef(rs.id, review.SHEET))) == 3                # dựng tiếp không nhân dòng
+    tab = next(t for t in kc.ms.lay(rs.id)['tabs'] if t['properties']['title'] == review.SHEET)
+    assert len(tab.get('dk', [])) == len(review.DATA_COLUMNS) + len(review.MAU_HANG)              # tô màu đủ, đúng một lần
 
     _xlsx(kc.may / 'dot/p1/ra_soat.xlsx', [['khác']], tab=review.SHEET)                            # bảng trên máy sửa sau khi chuyển
     assert _len(kc, '--xac-nhan') == 1
@@ -265,3 +278,23 @@ def test_keo_ve_roi_chay_lai(kc, capsys, tmp_path):
     assert 'tải về: 1' in out and f'{P1}/ho_so/HS01/HS01.json: đã có trên máy, khác bản trên kho' in out
     assert (dich / DB / 'dot/p1/manifest.json').read_bytes() == b'{"files": [1]}'
     assert (dich / DB / 'dot/p1/ho_so/HS01/HS01.json').read_text(encoding='utf-8') == '{"sua": "tren may"}'
+
+
+def test_keo_ve_giu_file_tren_may_vua_doi_trong_luc_keo(kc, capsys, tmp_path, monkeypatch):
+    assert _len(kc, '--xac-nhan') == 0
+    dich, goc_tai_ve = tmp_path / 'keo', DriveGia.tai_ve
+    sua = dich / DB / 'dot/p1/manifest.json'
+
+    def tai_ve_luc_nguoi_sua(self, file_id, f, **kw):                 # người dùng tạo đúng file đó khi nó đang tải
+        kq = goc_tai_ve(self, file_id, f, **kw)
+        if Path(f).name == 'manifest.json':
+            sua.parent.mkdir(parents=True, exist_ok=True)
+            sua.write_text('{"sua": "trong luc keo"}', encoding='utf-8')
+        return kq
+    monkeypatch.setattr(DriveGia, 'tai_ve', tai_ve_luc_nguoi_sua)
+    assert kho_keo_ve.main(['--dia-ban', DB, '--dich', str(dich), '--xac-nhan'], kho=kc.mo(AN, 'keo_ve'),
+                           tao_kho=lambda: kc.mo(AN, 'keo_ve')) == 0
+    out = capsys.readouterr().out
+    assert f'{P1}/manifest.json: file trên máy vừa đổi trong lúc kéo — giữ bản trên máy' in out and 'trừ 1 file' in out
+    assert sua.read_text(encoding='utf-8') == '{"sua": "trong luc keo"}'
+    assert f'{P1}/manifest.json' not in chuyen.doc_da_keo(dich) and (dich / DB / 'dot/p1/ho_so/HS01/HS01.json').exists()
