@@ -300,3 +300,24 @@ def test_keo_ve_giu_file_tren_may_vua_doi_trong_luc_keo(kc, capsys, tmp_path, mo
     assert f'{P1}/manifest.json: file trên máy vừa đổi trong lúc kéo — giữ bản trên máy' in out and 'trừ 1 file' in out
     assert sua.read_text(encoding='utf-8') == '{"sua": "trong luc keo"}'
     assert f'{P1}/manifest.json' not in chuyen.doc_da_keo(dich) and (dich / DB / 'dot/p1/ho_so/HS01/HS01.json').exists()
+
+
+def test_tao_thu_muc_theo_tang_cung_tang_song_song(kc):
+    """Thư mục còn thiếu tạo từng tầng, cha trước con; thư mục cùng tầng tạo song song: ba thư mục hồ sơ cùng chờ Drive cập nhật tìm
+    kiếm một lúc (rào ba luồng — tạo lần lượt thì rào không bao giờ đủ ba, hết hạn và vỡ)."""
+    import threading
+    rao = threading.Barrier(3, timeout=10)
+
+    def tao_kho():
+        return Kho(kc.mc.ket_noi(KHO), kc.mc.goc, KHO, NguoiLam(may='MAYQT', email=KHO, viec=chuyen.VIEC), cho_chi_muc=1,
+                   ngu=lambda _: rao.wait())
+    k = kc.mo()
+    k.liet_ke(DB, de_quy=True)                               # như lúc lập kế hoạch: nhớ ID các thư mục đã có
+    hs = [f'{DB}/dot/moi/ho_so/HS{i}' for i in range(3)]
+    in_ra = []
+    chuyen.tao_thu_muc_theo_tang(k, tao_kho, 4, hs, in_ra.append)
+    assert all(k.biet_thu_muc(d) for d in hs) and k.thong_tin(f'{DB}/dot/moi/ho_so').kieu == dd.THU_MUC
+    assert len(in_ra) == 1 and in_ra[0].startswith('   … tạo ') and ' thư mục trên kho, ' in in_ra[0]
+    in_ra.clear()
+    chuyen.tao_thu_muc_theo_tang(k, tao_kho, 4, hs, in_ra.append)       # đã có hết: không tạo, không in
+    assert in_ra == []
