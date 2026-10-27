@@ -1,7 +1,8 @@
 """
 Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân chung ui/trang/chay_buoc.py) — thuần Python, test bằng pytest:
 - trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
-- doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done).
+- doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
+  việc chạy qua bộ chạy kho thêm pha Kéo về / Chạy / Đẩy lên / Kiểm (dòng mốc "[kho] …"), thanh_pha_kho vẽ dải pha đó.
 - tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy.
 - lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log (Bước 0 kèm luồng
   đọc từ tiêu đề log "— LUỒNG EXCEL ĐẤT ĐAI" / "— LUỒNG HỒ SƠ QUÉT").
@@ -19,6 +20,14 @@ RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọ
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
 RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
 RE_KHO = re.compile(r'\[kho\] Chạy (\S+?)\.py')                       # dòng đầu log của bộ chạy kho (scripts/chay_tren_kho.py)
+# Dòng mốc của bộ chạy kho → pha bắt đầu SAU dòng đó: "Chạy …" in lúc mở đầu (rồi giữ khóa, kéo đầu vào), "✓ Kéo về N file" lúc kéo
+# xong (script chạy ngay sau), "Script xong" (rồi đẩy), "✓ Đẩy lên: …" (rồi kiểm sha256), "✓ Kiểm trên kho: khớp" (rồi ghi
+# TRANG_THAI, đề nghị chuyển sở hữu, xóa vùng tạm).
+RE_PHA_KHO = re.compile(r'^\[kho\] (?:[✓⚠] )?(Chạy|Kéo về|Script xong|Đẩy lên|Kiểm trên kho)\b')
+PHA_THEO_DONG_KHO = {'Chạy': 'keo', 'Kéo về': 'chay', 'Script xong': 'day', 'Đẩy lên': 'kiem', 'Kiểm trên kho': 'don'}
+PHA_KHO = (('keo', 'Kéo về'), ('chay', 'Chạy'), ('day', 'Đẩy lên'), ('kiem', 'Kiểm'))     # 'don': cả bốn xong, bộ chạy đang dọn
+MO_TA_PHA_KHO = {'keo': 'kéo đầu vào từ kho về máy', 'day': 'đẩy kết quả lên kho', 'kiem': 'kiểm kết quả trên kho',
+                 'don': 'ghi trạng thái phiên, dọn vùng tạm'}
 RE_LUONG = re.compile(r'LUỒNG (EXCEL|HỒ SƠ QUÉT)')                  # tiêu đề log Bước 0 chạy cho một luồng (0_kiem_tra.py --luong)
 RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
 LUONG_THEO_TIEU_DE = {'EXCEL': 'excel', 'HỒ SƠ QUÉT': 'ocr'}
@@ -77,14 +86,18 @@ def dinh_dang_giay(s):
     return f'{s // 3600} giờ {(s % 3600) // 60} phút'
 
 
-def doc_tien_do(lines, giay_troi=None):
-    """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'xong', 'eta_giay', 'thong_diep'}.
+def doc_tien_do(lines, giay_troi=None, kho=False):
+    """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'pha_kho', 'xong', 'eta_giay', 'thong_diep'}.
     i/n từ dòng "• [i/N]" cuối cùng (Bước 4); pha từ dòng "[k] …" cuối; xong khi gặp "--- kết thúc" hoặc "✅".
+    pha_kho (việc chạy qua bộ chạy kho): 'keo' | 'chay' | 'day' | 'kiem' | 'don' theo dòng mốc "[kho] …" cuối (PHA_THEO_DONG_KHO);
+    kho=True mà đoạn log không còn dòng mốc nào → 'chay' (script in nhiều, dòng đầu đã trôi khỏi đoạn đang xem), log trống → 'keo'.
+    Ngoài pha 'chay', thong_diep là việc bộ chạy đang làm (MO_TA_PHA_KHO) thay cho pha cuối của script.
     eta_giay = giay_troi / i × (n − i) khi biết giay_troi và i > 0."""
     if isinstance(lines, str):
         lines = lines.split('\n')
     i = n = None
     pha = ''
+    pha_kho = None
     xong = False
     for ln in lines:
         m = RE_DONE.search(ln)
@@ -93,18 +106,32 @@ def doc_tien_do(lines, giay_troi=None):
         m = RE_PHA.match(ln)
         if m:
             pha = m.group(2).strip().rstrip('.')
+        m = RE_PHA_KHO.match(ln)
+        if m:
+            pha_kho = PHA_THEO_DONG_KHO[m.group(1)]
         if RE_KET_THUC.search(ln) or ln.strip().startswith('✅'):
             xong = True
+    if kho and pha_kho is None:
+        pha_kho = 'chay' if any(ln.strip() for ln in lines) else 'keo'
     eta = None
     if giay_troi is not None and i and n and i < n:
         eta = giay_troi / i * (n - i)
-    if i is not None and n:
+    if pha_kho in MO_TA_PHA_KHO:
+        msg = MO_TA_PHA_KHO[pha_kho]
+    elif i is not None and n:
         msg = f'{i}/{n} hồ sơ'
         if eta is not None:
             msg += f' — còn khoảng {dinh_dang_giay(eta)}'
     else:
         msg = pha or 'đang chạy'
-    return {'i': i, 'n': n, 'pha': pha, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
+    return {'i': i, 'n': n, 'pha': pha, 'pha_kho': pha_kho, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
+
+
+def thanh_pha_kho(pha_kho):
+    """Dải pha của bộ chạy kho cho khung đang chạy: '✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm' ('don': cả bốn ✓)."""
+    hien = len(PHA_KHO) if pha_kho == 'don' else [k for k, _ in PHA_KHO].index(pha_kho)
+    return ' → '.join(f'{bieu_tuong("xong" if j < hien else "dang" if j == hien else "chua")} {ten}'
+                      for j, (_, ten) in enumerate(PHA_KHO))
 
 
 def tom_tat_log(lines, so_loi=3):

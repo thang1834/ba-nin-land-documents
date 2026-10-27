@@ -11,7 +11,7 @@ AppTest = st_testing.AppTest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import commands, paths  # noqa: E402
+from core import commands, paths, tien_trinh  # noqa: E402
 
 PAGES = ROOT / 'ui' / 'views'
 TRANG_BUOC = (('1_luong_excel.py', 'excel'), ('2_luong_ocr.py', 'ocr'))      # hai trang Chạy bước, thân chung ui/trang/chay_buoc.py
@@ -77,8 +77,11 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
         assert md.count(f'\n## {tieu_de}\n') == 1, tieu_de
     kho = md.split('\n## 3b. ')[1].split('\n## ')[0]
     for y in ('Đăng nhập Google', 'Giải phóng khóa của máy này', 'Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy',
-              'đã được sửa ở trình duyệt', 'không đổi tên, di chuyển, xóa file'):
+              'đã được sửa ở trình duyệt', 'không đổi tên, di chuyển, xóa file', '⬇ Tải về', tien_trinh.thanh_pha_kho('chay')):
         assert y in kho, y
+    md_2c = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
+    for dau in ('- **Đang chạy**: ', '- **Chạy xong**: '):                 # chạy bước trên kho: mục 2c và mục 3b cùng câu
+        assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
 
 
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
