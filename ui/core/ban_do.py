@@ -5,7 +5,8 @@ theo "Mã tờ-thửa", phủ thêm CẬP NHẬT nhập từ bản đồ (ban_do
 gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu bản đồ ↔ Bước 1. Python thuần, có test.
 Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
 Chế độ kho Drive (KHO_BACKEND=drive): bảng cập nhật là Google Sheet ban_do/CAP_NHAT_THUA trên kho, dùng chung cả nhóm
-(nap_cap_nhat_kho / luu_cap_nhat_kho); tờ bản đồ và kết quả Bước 1 vẫn đọc trên máy (đọc từ kho: giai đoạn 5).
+(nap_cap_nhat_kho / luu_cap_nhat_kho); bộ, tờ bản đồ và kết quả Bước 1 cũng đọc từ kho (paths.bo_ban_do / list_ban_do → core/kho_ui,
+nap_gd1 nhận bytes xlsx xuất từ Google Sheet). Đọc file .dgn (MicroStation trên máy) chỉ chạy ở chế độ máy.
 """
 
 import json

@@ -267,17 +267,28 @@ def doc_bo_ban_do(ban_do_dir=None):
     → 'sau_quy_hoach' nếu có, không thì bộ đầu tiên."""
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
     f = out / BAN_DO_BO_FILE
-    cfg = {'chinh': None, 'bo': {}}
+    d = {}
     if f.exists():
         try:
             d = json.loads(f.read_text(encoding='utf-8'))
-            cfg = {'chinh': d.get('chinh'), 'bo': {str(k): {'ten': v.get('ten') or str(k), 'mau': v.get('mau') or BAN_DO_BO_MAU[0]}
-                                                   for k, v in (d.get('bo') or {}).items()}}
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError):
             pass
-    if out.exists():
-        for d in sorted(p for p in out.iterdir() if p.is_dir() and p.name not in ('raw', 'sao_luu') and any(p.glob('*.json'))):
-            cfg['bo'].setdefault(d.name, {'ten': BAN_DO_BO_TEN.get(d.name, d.name), 'mau': BAN_DO_BO_MAU[len(cfg['bo']) % len(BAN_DO_BO_MAU)]})
+    co_to = [p.name for p in sorted(out.iterdir()) if p.is_dir() and any(p.glob('*.json'))] if out.exists() else []
+    return bo_ban_do_tu(d, co_to)
+
+
+def bo_ban_do_tu(d, thu_muc_co_to):
+    """Cấu hình bộ bản đồ từ nội dung bo_ban_do.json (d; {} khi chưa có) và tên các thư mục con của ban_do/ có tờ JSON (theo thứ
+    tự tên) — dùng chung cho cây trên máy (doc_bo_ban_do) và trên kho (ui/core/kho_ui). Bỏ thư mục raw/, sao_luu/, _…"""
+    cfg = {'chinh': None, 'bo': {}}
+    try:
+        cfg = {'chinh': d.get('chinh'), 'bo': {str(k): {'ten': v.get('ten') or str(k), 'mau': v.get('mau') or BAN_DO_BO_MAU[0]}
+                                               for k, v in (d.get('bo') or {}).items()}}
+    except AttributeError:
+        pass
+    for ten in thu_muc_co_to:
+        if ten not in ('raw', 'sao_luu') and not ten.startswith('_'):
+            cfg['bo'].setdefault(ten, {'ten': BAN_DO_BO_TEN.get(ten, ten), 'mau': BAN_DO_BO_MAU[len(cfg['bo']) % len(BAN_DO_BO_MAU)]})
     if cfg['chinh'] not in cfg['bo']:
         cfg['chinh'] = 'sau_quy_hoach' if 'sau_quy_hoach' in cfg['bo'] else next(iter(cfg['bo']), None)
     return cfg

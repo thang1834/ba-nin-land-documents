@@ -8,6 +8,7 @@ MUC = [
     ('tong_quan', '1. Quy trình một phiên'),
     ('chuan_bi', '2. Chuẩn bị: quét và đặt tên file'),
     ('thu_muc', '3. Thư mục địa bàn và phiên'),
+    ('kho', '3b. Kho dữ liệu chung (Google Drive)'),
     ('buoc_0_4', '4. Chạy Bước 0 và Bước 4'),
     ('ra_soat', '5. Rà soát kết quả OCR'),
     ('quy_tac', '6. Quy tắc dữ liệu khi rà soát'),
@@ -70,6 +71,31 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
 - `dau_vao/` là thứ duy nhất bạn tự đặt vào; mọi thư mục khác do chương trình tạo và tạo lại được.
 - Mở `dot/<mã phiên>/ho_so/<Mã>/` là thấy trọn một hồ sơ: PDF gốc, ảnh từng trang, dữ liệu máy đọc.
 - Trước 24/10/2026 *phiên* được gọi là *đợt*; thư mục vẫn tên `dot/`, các phiên cũ dùng tiếp bình thường.
+
+## 3b. Kho dữ liệu chung (Google Drive)
+
+Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục 3 nằm trên **Google Drive** thay cho `data/` của máy: mọi máy, mọi người làm trên một kho; máy chỉ giữ bản tạm trong lúc chạy một bước (kéo về → chạy → đẩy lên → kiểm → xóa bản tạm). Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive". Các bảng (bảng rà soát, sổ theo dõi, kết quả phân loại, bảng cập nhật thửa) là **Google Sheet**.
+
+**Đăng nhập (mỗi người, trên mỗi máy):** thanh bên → **Đăng nhập Google** → chọn **Gmail của chính bạn** (đã được quản trị chia sẻ địa bàn); mật khẩu chỉ gõ trên trang của Google. Lần đầu Google báo "chưa xác minh ứng dụng này": **Nâng cao → Đi tới …** (ứng dụng riêng của nhóm), cho phép Drive và Sheets. Chưa đăng nhập thì mọi trang (trừ Hướng dẫn) chỉ nhắc đăng nhập. Đăng nhập hết hạn sau **7 ngày** → bấm **Đăng nhập lại**. **Đăng xuất** khi giao máy cho người khác.
+
+**Khối ☁ Kho Drive:**
+- Thanh dung lượng Gmail của bạn và của kho; kho từ 80 % báo vàng, từ 95 % báo đỏ và chặn đẩy thêm → báo quản trị.
+- "N file của bạn chờ kho nhận sở hữu": máy quản trị nhận về kho 10 phút một lần; báo "Việc nền kho không cập nhật" → báo quản trị.
+- **Khóa máy này đang giữ**: sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút).
+- "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho**.
+- **Mở địa bàn trên Drive**. Ô Địa bàn chỉ có địa bàn đã chia sẻ cho Gmail của bạn; địa bàn mới / thêm người là việc của quản trị.
+
+**Đưa file quét vào kho:** trang **Chạy bước OCR**, Bước 0 hoặc Bước 4 → khung **⬆ Tải hồ sơ quét từ máy này lên kho**: gõ tên **Bộ hồ sơ**, chọn PDF (`<Mã>-GCN.pdf`, `<Mã>-GT.pdf` — vào thẳng `<bộ>/<Mã>/`; tên sai bị từ chối kèm lý do) hoặc ZIP. File trùng tên đã có trên kho **không bị ghi đè**: đổi tên rồi tải lại. Ô chọn nguồn liệt kê bộ trên kho (dưới ô ghi `☁ kho:…`); **↻ Đọc lại kho** đọc lại danh sách. Luôn tải qua app, không kéo thả thẳng trên web Drive.
+
+**Nhiều máy cùng OCR một phiên (Bước 4):**
+1. Một máy chọn **Tiếp nhận cho nhiều máy** (nguồn + mã phiên mới) → **▶ Chạy**: đưa PDF lên kho, dựng bảng rà soát chưa có dòng — không OCR.
+2. **Mọi máy** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**: mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay, người kiểm bắt đầu được luôn.
+3. **Bảng điều phối** tự làm mới 5 giây: từng hồ sơ ✓ xong / ● đang làm / ○ chưa, máy nào làm, lúc nào.
+4. Máy xong cuối **tự tổng hợp** phiên; cần làm tay thì chọn **Tổng hợp phiên nhiều máy** (tích *Tổng hợp cả khi còn hồ sơ chưa OCR* nếu chấp nhận thiếu). Máy treo: sau 10 phút máy khác tự nhận lại hồ sơ của nó.
+
+**Rà soát trên kho:** trang Rà soát OCR đọc bảng và ảnh trang từ kho; có thể sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → Làm mới, xem lại rồi lưu. Ai sửa gì: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet. Trên Google Sheet không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Trang **Bản đồ** đọc bộ, tờ và kết quả Bước 1 từ kho; đọc file .dgn (bản đồ mới) cần MicroStation nên do quản trị làm.
+
+**Quy tắc:** đầu ngày nhìn thanh bên (đúng Gmail của mình, không có cảnh báo); **không đổi tên, di chuyển, xóa file / thư mục trên web Drive** (làm lại kết quả OCR thì dùng *Ép chạy lại*); không tự chia sẻ thư mục kho; mất máy → tài khoản Google của bạn → **Bảo mật → Ứng dụng bên thứ ba có quyền truy cập** → gỡ quyền của ứng dụng, rồi báo quản trị.
 
 ## 4. Chạy Bước 0 và Bước 4
 
@@ -144,4 +170,11 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ tách |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `ra_soat.xlsx` trong Excel rồi Lưu lại |
 | `Không tìm thấy LibreOffice` | Cài LibreOffice để kiểm công thức; báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt nghiệm thu |
+| Chế độ kho: mọi trang chỉ nhắc đăng nhập / thanh bên có nút *Đăng nhập lại* | Chưa đăng nhập hoặc đăng nhập hết hạn (7 ngày): bấm **Đăng nhập Google** / **Đăng nhập lại** ở thanh bên |
+| "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem …" | Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |
+| `Đang có người giữ "…"` | Máy khác đang chạy cùng việc: chờ xong; máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
+| Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
+| Lưu dòng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: Làm mới, xem lại rồi lưu |
+| "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
+| "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
 '''
