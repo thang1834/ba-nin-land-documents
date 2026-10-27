@@ -143,6 +143,29 @@ def loc_dot_theo_luong(dots, luong):
     return list(dots)
 
 
+KET_NOI_OCR_GIAY = 30                       # kết quả kiểm model OCR nhớ ngần này giây: vẽ trang không gọi mạng mỗi lượt
+_ket_noi_ocr = {}
+
+
+def ket_noi_ocr():
+    """(máy này gọi được model OCR?, lý do) — ocr.llm_ocr.kiem_ket_noi, nhớ KET_NOI_OCR_GIAY giây. OCR chỉ chạy ở máy có 9router
+    (28/10/2026): máy khác khóa nút Chạy của chế độ OCR mới / Tham gia thay vì để Bước 4 dừng giữa chừng."""
+    import time
+    from ocr import llm_ocr
+    khoa = tuple((p.get('base_url'), llm_ocr.api_key(p)) for p in llm_ocr.available_providers())   # đổi khóa / địa chỉ → kiểm lại
+    v = _ket_noi_ocr.get(khoa)
+    if v is None or time.monotonic() - v[0] >= KET_NOI_OCR_GIAY:
+        v = _ket_noi_ocr[khoa] = (time.monotonic(), llm_ocr.kiem_ket_noi())
+    return v[1]
+
+
+def dong_model_ocr():
+    """Dòng "Sẵn sàng?" về model OCR (Bước 0 luồng OCR, Bước 4) → (đạt, thông điệp)."""
+    ok, ly_do = ket_noi_ocr()
+    return (True, f'Model OCR: {ly_do}') if ok else (False, f'Máy này không gọi được model OCR ({ly_do}) — OCR mới / Tham gia chỉ chạy '
+                                                           'ở máy có 9router; tiếp nhận, tổng hợp, tạo lại bảng rà soát vẫn chạy được')
+
+
 def readiness(stage, luong=None):
     """Điều kiện để chạy bước, kiểm ngay trên dữ liệu hiện có → [(đạt: bool, thông điệp)].
     Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét PDF/ZIP + khóa OCR; None (kiểm cả hai) như Bước 1.
@@ -176,10 +199,7 @@ def readiness(stage, luong=None):
         src = paths.list_incoming_sources()
         n_pdf = len(list(cfg.INPUT_HO_SO.rglob('*.pdf'))) if cfg.INPUT_HO_SO and cfg.INPUT_HO_SO.exists() else 0
         out.append((n_pdf > 0 or len(src) > 1, f'{n_pdf} PDF trong dau_vao/ho_so_quet' if n_pdf else 'Chưa có PDF/ZIP trong dau_vao/ho_so_quet/ của địa bàn'))
-        from ocr import llm_ocr
-        provs = llm_ocr.available_providers()
-        if not provs:
-            out.append((False, 'Chưa có khóa OCR — Bước 4 không chạy được'))
+        out.append(dong_model_ocr())
     if stage == 4:
         chuan = cfg.BO_CHUAN_JSON
         out.append((True, f'Bộ chuẩn để chấm: {chuan.name}' if chuan.exists() else 'Chưa có bộ chuẩn (chấm điểm bằng dòng lệnh sẽ hướng dẫn tạo)'))

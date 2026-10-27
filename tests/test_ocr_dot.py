@@ -108,6 +108,7 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
 
     monkeypatch.setattr(b4, 'process_ho_so', ocr_gia)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
     monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dot', 'p1', '--dia-ban', 't/p', '--source', str(src), '--engine', 'llm'])
     b4.main()
     out = capsys.readouterr().out
@@ -117,3 +118,44 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
     assert td['RA_SOAT'].exists()
     tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
     assert tk['ho_so'] == 2 and tk['pdf_hop_le'] == 3 and tk['dong_sau_tach'] == 2 and tk['du_CDIJ'] == 1 and tk['trang_ok'] == 3
+
+
+def test_kiem_ket_noi_model_ocr(monkeypatch):
+    """llm_ocr.kiem_ket_noi: OCR chỉ chạy ở máy có 9router (28/10/2026) — không khóa, không kết nối được, khóa sai đều trả (False, lý do);
+    endpoint liệt kê model trả 200 thì (True, …). Chỉ gọi GET <base_url>/models, không gửi ảnh."""
+    import requests
+    from ocr import llm_ocr
+    p = {'name': 'combo-9router', 'kind': 'openai', 'base_url': 'http://localhost:20128/v1', 'key_env': ['NINE_ROUTER_API_KEY'], 'model': 'm'}
+    monkeypatch.setattr(config, 'LLM_PROVIDERS', [p])
+    monkeypatch.delenv('NINE_ROUTER_API_KEY', raising=False)
+    assert llm_ocr.kiem_ket_noi() == (False, 'chưa có khóa NINE_ROUTER_API_KEY')
+    monkeypatch.setenv('NINE_ROUTER_API_KEY', 'k')
+    goi = []
+
+    def get(url, **kw):
+        goi.append((url, kw.get('headers')))
+        if dap == 'mat_mang':
+            raise requests.ConnectionError('refused')
+        return type('R', (), {'status_code': dap})()
+    monkeypatch.setattr(llm_ocr.requests, 'get', get)
+    dap = 'mat_mang'
+    assert llm_ocr.kiem_ket_noi() == (False, 'không kết nối được http://localhost:20128/v1')
+    dap = 401
+    assert llm_ocr.kiem_ket_noi() == (False, 'http://localhost:20128/v1 trả HTTP 401 — khóa sai hoặc không có quyền')
+    dap = 200
+    assert llm_ocr.kiem_ket_noi() == (True, 'combo-9router (m @ http://localhost:20128/v1)')
+    assert goi[-1] == ('http://localhost:20128/v1/models', {'Authorization': 'Bearer k'})
+
+
+def test_buoc4_may_khong_goi_duoc_model_dung_truoc_khi_nhan_ho_so(b4, monkeypatch, capsys):
+    """Máy không chạy 9router: chon_engine dừng với lời giải thích (OCR chỉ chạy ở máy có 9router) TRƯỚC khi nhận hồ sơ nào — không
+    ghi trang "chưa OCR" vào phiên chung; --skip-ocr (kiem_mang=False) không gọi mạng."""
+    monkeypatch.setattr(b4.config, 'TESSERACT_ENABLED', False)
+    monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'http://localhost:20128/v1'}])
+    goi = []
+    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: goi.append(provs) or (False, 'không kết nối được http://localhost:20128/v1'))
+    env = {'tesseract': None, 'tessdata': False}
+    with pytest.raises(SystemExit, match='không gọi được model OCR .*OCR chỉ chạy ở máy có 9router'):
+        b4.chon_engine('llm', env)
+    assert len(goi) == 1
+    assert b4.chon_engine('llm', env, kiem_mang=False) == 'llm' and len(goi) == 1 and env['ocr_engine'] == 'llm'
