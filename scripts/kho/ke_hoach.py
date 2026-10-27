@@ -5,7 +5,7 @@ nào lên. Đường dẫn logic tính từ gốc kho (như dưới data/). File
 
   khoa        tên khóa thuê (kho/khoa.py) — cùng phiên Bước 1/3 độc quyền; sổ theo dõi Bước 2 độc quyền theo địa bàn
               (người sửa cột vàng trên trình duyệt / trang Sổ theo dõi không cần khóa: Bước 2 chỉ thêm dòng và ghi cột của máy);
-              phần OCR của phiên (Bước 4, 5) độc quyền theo phiên
+              phần OCR của phiên (Bước 4, 5, chấm điểm) độc quyền theo phiên
   keo         bắt buộc có trên kho              keo_neu_co  có thì kéo (đầu ra cũ, sổ theo dõi lần đầu chưa có)
   keo_mau     (thư mục, mẫu tên[, de_quy]) — chỉ kéo file khớp mẫu trong thư mục (JSON hồ sơ, không kéo PDF / ảnh trang hàng GB);
               de_quy=False: không vào thư mục con
@@ -28,6 +28,12 @@ gốc, không kéo về) được script dời thẳng trên Drive vào bieu_mau
 Đọc bản đồ (BAN_DO, xuat_ban_do.py --bo <bộ>) khóa theo bộ; .dgn đi qua --dgn kho:… (không có --dgn: kéo mọi .dgn của bộ); không
 --ghi-de thì kéo tờ đã có (chỉ <tờ>.json, không raw/) để file tổng không đè tờ đọc từ file riêng. Không kéo raw/ nên MicroStation
 luôn đọc lại. Đẩy cả ban_do/<bộ>/ (tờ + raw), tờ mang thuộc tính nguồn / số thửa / lỗi / lúc đọc (kho/to_ban_do).
+
+Chấm điểm OCR (DANH_GIA, danh_gia_ocr.py --dot) như Bước 5: giữ khóa phiên OCR, kéo JSON hồ sơ (không kéo ảnh trang) và bộ chuẩn
+chuan/bo_chuan.json (dùng chung cả kho; config.BO_CHUAN_JSON theo gốc dữ liệu nên script đọc đúng bản kéo về), đẩy dot/<mã>/danh_gia/
+(goc_day: chấm lại thì ghi đè đúng file cũ). Có --chuan (bộ chuẩn riêng, ví dụ --chuan kho:dot/<mã>/bo_chuan_thu.json — bộ chạy kéo
+theo đối số kho:) thì không kéo bộ chuẩn chung. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho: chuan/ dùng chung cả kho mà người
+làm chỉ có quyền xem (kho/chia_se.GOI_NGUOI_LAM).
 """
 
 from dataclasses import dataclass, field
@@ -36,13 +42,15 @@ from kho import to_ban_do
 from kho.loi import KhoLoi
 
 BAN_DO = 'ban_do'
-HO_TRO = (0, 1, 2, 3, 4, 5, BAN_DO)
+DANH_GIA = 'danh_gia'               # chấm điểm OCR theo bộ chuẩn (danh_gia_ocr.py)
+HO_TRO = (0, 1, 2, 3, 4, 5, BAN_DO, DANH_GIA)
 MAU_JSON_HO_SO = '[!_]*.json'       # <Mã>.json, không lấy _xong.json / _tk.json (kho/dieu_phoi)
+BO_CHUAN = 'chuan/bo_chuan.json'    # bộ chuẩn chấm OCR, dùng chung cả kho
 
 
 @dataclass(frozen=True)
 class KeHoach:
-    buoc: object                    # số bước 0–5 hoặc BAN_DO
+    buoc: object                    # số bước 0–5, BAN_DO hoặc DANH_GIA
     khoa: tuple = ()
     keo: tuple = ()
     keo_neu_co: tuple = ()
@@ -67,8 +75,18 @@ def gia_tri(tham_so, ten):
 
 def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
     """tham_so: đối số của script bước (Bước 4 chọn kế hoạch theo chế độ: OCR mới / --phan-tich-lai / --chi-tao-ra-soat / --che-do;
-    Đọc bản đồ theo --bo, --dgn, --ghi-de)."""
+    Đọc bản đồ theo --bo, --dgn, --ghi-de; chấm điểm từ chối --tao-chuan-tu-…)."""
     db = dia_ban
+    if buoc == DANH_GIA:
+        if any(a.startswith('--tao-chuan-tu-') for a in tham_so):
+            raise KhoLoi('Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy được trên kho: chuan/ dùng chung cả kho, người làm chỉ có quyền '
+                         'xem — trên kho chỉ chấm điểm (--dot <mã phiên>)')
+        if not ma_phien:
+            raise KhoLoi('Chấm điểm OCR trên kho cần mã phiên (--dot)')
+        d = f'{db}/dot/{ma_phien}'
+        keo = () if gia_tri(tham_so, '--chuan') else (BO_CHUAN,)      # --chuan kho:… (bộ chuẩn riêng): bộ chạy kéo theo đối số kho:
+        return KeHoach(DANH_GIA, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=keo, keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),),
+                       goc_day=(f'{d}/danh_gia',), day=(f'{d}/danh_gia',))
     if buoc == BAN_DO:
         bo = gia_tri(tham_so, '--bo')
         if not bo:

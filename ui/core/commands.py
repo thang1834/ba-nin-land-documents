@@ -58,13 +58,15 @@ STAGE_INFO = {
                    'đơn cũ lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ) dời sang bieu_mau/_cu_<giờ>/.'},
     4: {'lam_gi': 'Nhận PDF/ZIP hồ sơ quét, tự xếp PDF rời vào thư mục từng hồ sơ, kiểm tên file, xoay thẳng từng trang, đọc chữ, '
                   'đọc lại dòng viết tay, trích thông tin GCN và CCCD, ghép người–thửa và lập bảng rà soát. Trang không đọc được '
-                  'ghi "Chưa OCR xong" để chạy lại. Chấm điểm theo bộ chuẩn data/chuan/bo_chuan.json chỉ chạy bằng dòng lệnh '
-                  '(scripts/danh_gia_ocr.py).',
+                  'ghi "Chưa OCR xong" để chạy lại. Chế độ "Chấm điểm theo bộ chuẩn" so kết quả OCR của phiên với bộ chuẩn '
+                  'data/chuan/bo_chuan.json (chế độ kho: chuan/bo_chuan.json trên kho) để biết trường nào tốt lên / xấu đi sau khi đổi '
+                  'model hay quy tắc đọc; tạo bộ chuẩn bằng dòng lệnh (scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat).',
         'chuan_bi': ['PDF quét trong dau_vao/ho_so_quet/<bộ>/ của địa bàn — rời hay đã xếp <Mã>/ đều được (Bước 4 tự xếp)',
                      'Chạy Bước 0 của luồng này với hồ sơ quét để thấy file sai tên, hồ sơ thiếu GCN/GT và số trang',
                      'Mã phiên mới; nhiều hồ sơ thì nên thử vài hồ sơ trước trong một thư mục riêng'],
         'ket_qua': 'dot/<mã phiên>/: ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json của từng hồ sơ), ra_soat.xlsx (bảng rà soát), '
-                   'manifest.json, tong_ket.json. Tiếp theo: rà soát ở trang Rà soát OCR.'},
+                   'manifest.json, tong_ket.json. Tiếp theo: rà soát ở trang Rà soát OCR. Chấm điểm: dot/<mã phiên>/danh_gia/<mã phiên>.md '
+                   '(% ô đúng từng trường, dòng sai lệch).'},
     5: {'lam_gi': 'Điền bảng rà soát ĐÃ KIỂM vào mẫu báo cáo thu thập Excel, ghi mọi ô người kiểm đã sửa vào DoiChieu, tính lại '
                   'công thức bằng LibreOffice và kiểm.',
         'chuan_bi': ['Phiên Bước 4 đã chạy xong',
@@ -202,7 +204,8 @@ def readiness(stage, luong=None):
         out.append(dong_model_ocr())
     if stage == 4:
         chuan = cfg.BO_CHUAN_JSON
-        out.append((True, f'Bộ chuẩn để chấm: {chuan.name}' if chuan.exists() else 'Chưa có bộ chuẩn (chấm điểm bằng dòng lệnh sẽ hướng dẫn tạo)'))
+        out.append((True, f'Bộ chuẩn để chấm: {chuan.name}' if chuan.exists()
+                    else 'Chưa có bộ chuẩn data/chuan/bo_chuan.json (chỉ cần khi chấm điểm; tạo bằng dòng lệnh danh_gia_ocr.py)'))
     if stage == 5:
         done = [b for b, ok in batches if ok]
         out.append((bool(done), f'Phiên OCR (Bước 4) đã xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))
@@ -232,13 +235,13 @@ def _che_do_kho():
 
 def build_argv(stage, p):
     """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
-    trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa)."""
+    trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
+    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py)."""
     script, args, warn = _build_argv(stage, p)
     if _che_do_kho() != 'drive':
         return script, args, warn
     from kho import ke_hoach
-    if stage not in ke_hoach.HO_TRO or script != STAGES[stage][0]:
-        raise ValueError(f'{script} chưa chạy được trên kho Drive (chấm điểm OCR) — đặt KHO_BACKEND=local để chạy trên máy')
+    buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
     goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
     def doi(a):
@@ -249,7 +252,7 @@ def build_argv(stage, p):
         except ValueError:
             raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
     dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
-    boc = ['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+    boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
     return 'chay_tren_kho.py', boc, warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
 
 
@@ -322,8 +325,12 @@ def _build_argv(stage, p):
         if p.get('cham_diem'):                 # chấm đợt theo bộ chuẩn (scripts/danh_gia_ocr.py)
             script = 'danh_gia_ocr.py'
             args = ['--dot', str(p['batch_id'])]
-            chuan = cfg.BO_CHUAN_JSON
-            if not chuan.exists():
+            if _che_do_kho() == 'drive':          # bộ chuẩn dùng chung trên kho, bộ chạy kéo về; lỗi kho (None) thì để bộ chạy báo
+                from core import kho_ui
+                if kho_ui.co_bo_chuan() is False:
+                    raise ValueError('Chưa thấy bộ chuẩn chuan/bo_chuan.json trên kho (chưa có, hoặc Gmail này chưa được chia sẻ '
+                                     'thư mục chuan/) — nhờ quản trị đưa bộ chuẩn lên kho')
+            elif not cfg.BO_CHUAN_JSON.exists():
                 raise ValueError('Chưa có bộ chuẩn data/chuan/bo_chuan.json: tạo bằng '
                                  '"python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat <ra_soat đã kiểm>.xlsx"')
             return script, args, warn
