@@ -146,6 +146,30 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     at = _run('2_luong_ocr.py')                       # tiếp nhận nhiều máy: chưa OCR → trỏ sang chế độ Tham gia, không sang Bước 5
     assert any('Tham gia OCR phiên đang chạy' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
     assert not any('Bước 5' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['danh_gia_ocr.py', '--dot', 'b1'],
+                                              'elapsed': '0 phút 1 giây', 'returncode': 0, 'log_file': ''})
+    at = _run('2_luong_ocr.py')                       # chấm điểm: chỉ chỗ xem điểm, không gợi Rà soát OCR hay Bước 5
+    assert any('danh_gia/<mã phiên>.md' in c.value for c in at.caption)
+    assert not any('Tiếp theo' in x.value for x in [*at.markdown, *at.caption])
+
+
+def test_chay_buoc_ocr_cham_diem_tren_may(dia_ban_tam):
+    """Bước 4 chế độ "Chấm điểm theo bộ chuẩn" trên máy: chưa có bộ chuẩn data/chuan/bo_chuan.json → báo lỗi, nút Chạy khóa; có rồi →
+    lệnh danh_gia_ocr.py --dot <phiên>."""
+    td = dia_ban_tam.thu_muc_dot('dot_o')
+    td['HO_SO'].mkdir(parents=True)
+    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    at = _run('2_luong_ocr.py')
+    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+    next(r for r in at.radio if r.label == 'Chế độ').set_value('Chấm điểm theo bộ chuẩn').run()
+    assert not at.exception, at.exception
+    assert any(s.label == 'Phiên cần chấm' and s.value == 'dot_o' for s in at.selectbox)
+    assert any('Chưa có bộ chuẩn data/chuan/bo_chuan.json' in e.value for e in at.error)
+    assert all(b.disabled for b in at.button if b.label == '▶ Chạy')
+    dia_ban_tam.BO_CHUAN_JSON.parent.mkdir(parents=True)              # bộ chuẩn theo cây dữ liệu tạm, không phải data/ của dự án
+    dia_ban_tam.BO_CHUAN_JSON.write_text('{}', encoding='utf-8')
+    at.run()
+    assert not at.exception and not at.error and any('danh_gia_ocr.py --dot dot_o' in c.value for c in at.caption)
 
 
 def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
