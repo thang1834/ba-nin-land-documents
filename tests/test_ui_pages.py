@@ -178,6 +178,8 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     assert not any(t.key == 'dia_ban_tinh' for t in at.text_input)   # ô tỉnh / phường chỉ có trong hộp thoại, không nằm sẵn ở thanh bên
     _hop_dia_ban(at)
     assert at.button(key='dia_ban_tao').disabled      # chưa gõ tên: nút Tạo khóa
+    _hop_dia_ban(at, 'Bắc Ninh $(x)', 'Cẩm Lý')       # ký tự ngoài chữ, số, dấu cách, . , - ( ): báo lỗi, nút khóa
+    assert at.button(key='dia_ban_tao').disabled and any('chỉ gồm chữ, số' in e.value for e in at.error)
     _hop_dia_ban(at, 'Bắc  Ninh ', 'Cẩm Lý')
     assert any('data/bac_ninh/cam_ly/dau_vao/' in c.value for c in at.caption) and not at.button(key='dia_ban_tao').disabled
     _hop_dia_ban(at, 'Bắc  Ninh ', 'Cẩm Lý', bam='dia_ban_tao')

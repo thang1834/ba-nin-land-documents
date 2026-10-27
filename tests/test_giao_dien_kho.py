@@ -277,6 +277,9 @@ def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg):
     assert not at.exception, at.exception
     assert any('--tao "Bắc Ninh/Cẩm Lý"' in c.value and f'--them-nguoi {AN} bac_ninh/cam_ly' in c.value for c in at.code)
     assert not any(b.key == 'dia_ban_tao' for b in at.button) and not (config.DATA_ROOT / 'data' / 'bac_ninh').exists()
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh"; echo x; "')
+    at.button(key='dia_ban_them').click().run()                        # quản trị chạy nguyên lệnh: tên có nháy / ; thì không ghi lệnh
+    assert any('chỉ gồm chữ, số' in e.value for e in at.error) and not any('--tao' in c.value for c in at.code)
     at.text_input(key='dia_ban_tinh').set_value('T')
     at.text_input(key='dia_ban_phuong').set_value('P')
     at.button(key='dia_ban_them').click().run()
