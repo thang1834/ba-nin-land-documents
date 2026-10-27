@@ -188,6 +188,31 @@ def test_lenh_buoc4_nhieu_may(kg):
     assert '--ghi-de' in trong({'batch_id': 'p1', 'source': src, 'che_do': 'tiep-nhan', 'ghi_de': True})
 
 
+def _dua_bo_chuan_len(kg):
+    """Quản trị đưa bộ chuẩn lên chuan/ (dùng chung cả kho); người làm (An) chỉ được xem."""
+    kg.mc.chia_se(kg.kk.dam_bao_diem_vao('chuan').id, AN, 'reader')
+    kg.kk.ghi_bytes('chuan/bo_chuan.json', b'{}')
+    kho_ui.lam_moi()
+
+
+def test_cham_diem_tren_kho_kiem_bo_chuan_tren_kho(kg):
+    """Chế độ kho: chấm điểm kiểm bộ chuẩn chuan/bo_chuan.json trên kho — bộ chuẩn data/chuan/ trên máy không tính; lệnh bọc qua bộ
+    chạy với --buoc danh_gia, kết quả mở trên Drive ở dot/<mã>/danh_gia."""
+    p = {'batch_id': 'p1', 'cham_diem': True}
+    tren_may = paths.config.BO_CHUAN_JSON
+    tren_may.parent.mkdir(parents=True, exist_ok=True)
+    tren_may.write_text('{}', encoding='utf-8')
+    with pytest.raises(ValueError, match='chuan/bo_chuan.json trên kho'):
+        commands.build_argv(4, p)
+    assert (True, 'Chưa có bộ chuẩn chuan/bo_chuan.json trên kho (chỉ cần khi chấm điểm)') in commands.readiness(4, 'ocr')
+    tren_may.unlink()
+    _dua_bo_chuan_len(kg)
+    script, args, _ = commands.build_argv(4, p)
+    assert script == 'chay_tren_kho.py' and args == ['--buoc', 'danh_gia', '--dot', 'p1', '--', 'danh_gia_ocr.py', '--dot', 'p1']
+    assert (True, 'Bộ chuẩn để chấm trên kho: chuan/bo_chuan.json') in commands.readiness(4, 'ocr')
+    assert kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(4, p)) == f'{DB}/dot/p1/danh_gia'
+
+
 def test_bang_dieu_phoi(kg, tmp_path, monkeypatch):
     """Xong = dấu đã hoan_tat (thuộc tính ht, dấu cũ thì đọc nội dung một lần); dấu chưa hoan_tat (máy đang dời file / thêm dòng, hoặc
     treo sau khi ghi dấu) và khóa hồ sơ còn sống = đang làm."""
@@ -261,6 +286,21 @@ def test_trang_chay_buoc_ocr_che_do_kho_tham_gia(kg, monkeypatch):
     assert any(s.label == 'Phiên nhiều máy đang OCR' and s.value == 'p1' for s in at.selectbox)
     assert any('--tham-gia' in c.value for c in at.caption)
     assert any(m.value.startswith('**Bảng điều phối**') for m in at.markdown) and at.dataframe
+
+
+def test_trang_chay_buoc_ocr_che_do_kho_cham_diem(kg):
+    """Bước 4 chế độ "Chấm điểm theo bộ chuẩn" trên kho: chọn phiên đã OCR, lệnh chạy qua bộ chạy --buoc danh_gia, không báo lỗi."""
+    from test_dieu_phoi import _tiep_nhan
+    _tiep_nhan(kg, ['HS01'])
+    _dua_bo_chuan_len(kg)
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
+    at.run()
+    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+    next(r for r in at.radio if r.label == 'Chế độ').set_value('Chấm điểm theo bộ chuẩn').run()
+    assert not at.exception, at.exception
+    assert any(s.label == 'Phiên cần chấm' and s.value == 'p1' for s in at.selectbox) and not at.error
+    assert any('chay_tren_kho.py --buoc danh_gia --dot p1 -- danh_gia_ocr.py --dot p1' in c.value for c in at.caption)
+    assert any(m.value == '✅ Bộ chuẩn để chấm trên kho: chuan/bo_chuan.json' for m in at.markdown)
 
 
 def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg):

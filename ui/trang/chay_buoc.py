@@ -21,11 +21,15 @@ from trang import nhung
 
 NONE = '— không —'
 MOI = '＋ Phiên mới…'
+CHAM_DIEM = 'Chấm điểm theo bộ chuẩn'
+CHE_DO4 = ['OCR mới', 'Chỉ tạo lại bảng rà soát', CHAM_DIEM]
+HELP_CHE_DO4 = ('OCR mới: đọc PDF bằng AI (tốn hạn mức). Chỉ tạo lại bảng: dựng lại ra_soat.xlsx từ kết quả đã có. Chấm điểm: so kết '
+                'quả OCR của phiên với bộ chuẩn data/chuan/bo_chuan.json.')
 CHE_DO4_KHO = ['OCR mới (một máy)', 'Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy', 'Tổng hợp phiên nhiều máy',
-               'Chỉ tạo lại bảng rà soát']
+               'Chỉ tạo lại bảng rà soát', CHAM_DIEM]
 HELP_CHE_DO4_KHO = ('OCR mới: một máy làm hết. Nhiều máy cùng một phiên: một máy "Tiếp nhận" (đưa PDF lên kho), rồi mọi máy "Tham gia" '
                     '(mỗi máy nhận hồ sơ chưa ai làm; máy xong cuối tự tổng hợp). "Tổng hợp" khi cần làm tay. Chỉ tạo lại bảng: dựng lại '
-                    'bảng rà soát từ kết quả đã có.')
+                    'bảng rà soát từ kết quả đã có. Chấm điểm: so kết quả OCR của phiên với bộ chuẩn chuan/bo_chuan.json trên kho.')
 HELP_PHIEN = {
     'excel': 'Một mã phiên dùng chung cho Bước 1–3 của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
              'Chọn phiên đã có hoặc đặt mã mới.',
@@ -309,8 +313,7 @@ def ve(luong):
             if kho_md:                               # kho Drive: thêm các pha của phiên nhiều máy (scripts/kho/dieu_phoi.py)
                 mode = st.radio('Chế độ', CHE_DO4_KHO, key=k('mode4_kho'), horizontal=True, help=HELP_CHE_DO4_KHO)
             else:
-                mode = st.radio('Chế độ', ['OCR mới', 'Chỉ tạo lại bảng rà soát'], key=k('mode4'), horizontal=True,
-                                help='OCR mới: đọc PDF bằng AI (tốn hạn mức). Chỉ tạo lại bảng: dựng lại ra_soat.xlsx từ kết quả đã có.')
+                mode = st.radio('Chế độ', CHE_DO4, key=k('mode4'), horizontal=True, help=HELP_CHE_DO4)
             tiep_nhan = mode == 'Tiếp nhận cho nhiều máy'
             if mode in ('OCR mới', 'OCR mới (một máy)') or tiep_nhan:
                 if kho_md:
@@ -368,6 +371,14 @@ def ve(luong):
                     p['cho_phep_thieu'] = st.checkbox('Tổng hợp cả khi còn hồ sơ chưa OCR', value=False, key=k('cho_phep_thieu'),
                                                       help='Mặc định từ chối khi còn hồ sơ chưa xong; tích để tổng hợp phần đã xong (tong_ket ghi rõ phần thiếu)')
                     st.caption('Thường không cần: máy "Tham gia" xong cuối tự tổng hợp. Dùng khi một máy treo / bị dừng sau khi mọi hồ sơ đã xong.')
+            elif mode == CHAM_DIEM:
+                co = [b for b, _ in batches]
+                p['batch_id'] = st.selectbox('Phiên cần chấm', ([ma_dot] if ma_dot in co else []) + [b for b in co if b != ma_dot],
+                                             key=k('batch_id4c')) if co else None
+                p['cham_diem'] = True
+                st.caption('So từng trường của phiên với bộ chuẩn → % ô đúng và dòng sai lệch trong danh_gia/<mã phiên>.md. '
+                           + ('Bộ chuẩn chuan/bo_chuan.json dùng chung trên kho, do quản trị đưa lên.' if kho_md
+                              else 'Bộ chuẩn tạo bằng dòng lệnh (danh_gia_ocr.py --tao-chuan-tu-ra-soat).'))
             else:
                 co = [b for b, _ in batches]
                 p['batch_id'] = st.selectbox('Phiên cần dựng lại bảng rà soát', ([ma_dot] if ma_dot in co else []) + [b for b in co if b != ma_dot],
@@ -466,6 +477,8 @@ def ve(luong):
                 if sc == 4 and 'tiep-nhan' in status['argv']:     # phiên nhiều máy mới đưa PDF lên, chưa OCR
                     st.markdown('Tiếp theo: trên mỗi máy chọn chế độ **Tham gia OCR phiên đang chạy** với phiên này; '
                                 '[Rà soát OCR](ra_soat_ocr) được ngay khi từng hồ sơ xong.')
+                elif sc == 4 and 'danh_gia_ocr.py' in status['argv']:
+                    st.caption('Điểm từng trường và các dòng sai lệch: file danh_gia/<mã phiên>.md của phiên (bảng điểm cũng ở cuối log).')
                 elif sc == 4 and not chi_tao_ra_soat:
                     st.markdown('Tiếp theo: **[Rà soát OCR](ra_soat_ocr)** đối chiếu từng dòng với ảnh, rồi quay lại chạy Bước 5.')
                 elif sc == 2:
