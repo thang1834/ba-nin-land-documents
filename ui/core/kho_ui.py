@@ -5,6 +5,7 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   rà soát — trả đường dẫn "ảo" trong cây data/ (paths.list_* gọi sang đây) nên commands.build_argv đổi chúng thành đối số
   kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; lam_moi() sau khi tải lên / chạy xong. Lỗi kho
   (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
+- bộ chuẩn chấm OCR chuan/bo_chuan.json đã có trên kho chưa (co_bo_chuan) — Bước 4 chấm điểm kiểm ở đây, không kiểm data/chuan/;
 - trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, file .dgn của bộ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google
   Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
@@ -268,6 +269,15 @@ def co_ket_qua_buoc1(ma):
     return _nho_tam(('buoc1', lg), lambda: k.thong_tin(lg) is not None, giay=NHO_NGAN_GIAY)
 
 
+@_an_toan(None)
+def co_bo_chuan():
+    """Bộ chuẩn chấm OCR chuan/bo_chuan.json (dùng chung cả kho, bộ chạy kéo về khi chấm điểm) đã có trên kho và Gmail này thấy được.
+    Lỗi kho → None (không biết; câu lỗi lấy bằng loi_gan_nhat)."""
+    from kho import ke_hoach
+    k, _ = ket_noi()
+    return _nho_tam(('bo_chuan',), lambda: k.thong_tin(ke_hoach.BO_CHUAN) is not None)
+
+
 @_an_toan(False)
 def co_so_theo_doi():
     from kho import dinh_danh as dd
@@ -507,6 +517,9 @@ def readiness(stage, luong=None):
         from ocr import llm_ocr
         if not llm_ocr.available_providers():
             out.append((False, 'Chưa có khóa OCR trên máy này — OCR (Bước 4 OCR mới / Tham gia) không chạy được'))
+    if stage == 4:
+        out.append((True, 'Bộ chuẩn để chấm trên kho: chuan/bo_chuan.json' if co_bo_chuan()
+                    else 'Chưa có bộ chuẩn chuan/bo_chuan.json trên kho (chỉ cần khi chấm điểm)'))
     if stage == 5:
         done = [m for m, i in ds_phien() if i['ocr_xong']]
         out.append((bool(done), f'Phiên OCR đã tổng hợp xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))

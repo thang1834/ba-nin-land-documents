@@ -169,7 +169,8 @@ def luu_dia_ban(dia_ban, root=None):
 def duong_dan(root, dia_ban=None, root_mau=None):
     """Mọi thư mục/file của dự án tính từ root — nguồn duy nhất của cây dữ liệu (tinh_trang.py, script chuyển cấu trúc
     và test gọi với root khác). dia_ban=None → các khóa theo địa bàn bằng None (gọi can_dia_ban() để báo lỗi rõ).
-    root_mau: thư mục chứa data/templates và data/chuan nếu khác root (test dùng mẫu thật với dữ liệu tạm)."""
+    root_mau: thư mục chứa data/templates nếu khác root (test dùng mẫu thật với dữ liệu tạm). data/chuan (bộ chuẩn chấm OCR) là
+    dữ liệu nên theo root: bộ chạy kho trỏ root vào vùng tạm, script đọc đúng bộ chuẩn chuan/bo_chuan.json kéo từ kho về."""
     root = Path(root)
     data = root / 'data'
     tpl = Path(root_mau or root) / 'data' / 'templates'
@@ -181,7 +182,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'TEMPLATES_WORD': tpl / 'word',
         'TEMPLATES_EXCEL': tpl / 'excel',
         'TEMPLATES_REFERENCE': tpl / 'reference',
-        'CHUAN_DIR': Path(root_mau or root) / 'data' / 'chuan',
+        'CHUAN_DIR': data / 'chuan',
         'HE_THONG_DIR': he,
         'HE_THONG_LOG_UI': he / 'log_giao_dien',          # log từng lần chạy từ giao diện (mọi địa bàn)
         'HE_THONG_TINH_TRANG': he / 'tinh_trang',         # TINH_TRANG_<ngày>.md
@@ -370,7 +371,7 @@ def ap_dung_dia_ban(args):
 
 DATA_ROOT_ENV = 'GTDD_DATA_ROOT'  # bộ chạy kho (scripts/chay_tren_kho.py) trỏ gốc data/ vào vùng tạm của job
 DATA_ROOT = Path(os.environ.get(DATA_ROOT_ENV) or PROJECT_ROOT)   # gốc cây data/ đang dùng (test đổi qua dat_dia_ban(root=...))
-MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates và data/chuan (mẫu Word, bảng tra đi theo mã nguồn)
+MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates (mẫu Word, bảng tra đi theo mã nguồn); data/chuan theo DATA_ROOT
 globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT))
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
