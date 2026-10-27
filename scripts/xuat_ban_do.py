@@ -3,11 +3,12 @@ Xuất thửa đất từ bản đồ địa chính DGN (MicroStation V8) ra JSO
 
 Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (level ranh
 tự chọn = level có nhiều đoạn nhất, hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
-chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<tờ>.json.
+chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<bộ>/<tờ>.json.
 
-Dùng:
-  python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/DC81.dgn" [--to 81] [--level "Level 10"]
-  python -X utf8 scripts/xuat_ban_do.py            # mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/
+Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ truoc_quy_hoach; bỏ --bo = bộ chính
+trong bo_ban_do.json — tờ ghi vào bộ theo --bo, không theo thư mục của file --dgn):
+  python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<bộ>/DC81.dgn" [--bo <bộ>] [--to 81] [--level "Level 10"]
+  python -X utf8 scripts/xuat_ban_do.py [--bo <bộ>]     # mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/<bộ>/
 Số tờ mặc định = số đầu tiên trong tên file (DC81.dgn → 81, dc85-4.dgn → 85); tên dạng "dc85-4" có hai số → ghi cả hai
 vào JSON (to_ung_vien) để trang Bản đồ cho chọn lại.
 Chế độ kho Drive: chạy qua bộ chạy (chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> …) — .dgn kéo về vùng tạm, tờ đẩy
@@ -154,7 +155,7 @@ def _xu_ly_viec(viec):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Xuất thửa đất từ DGN ra JSON cho trang Bản đồ')
-    ap.add_argument('--dgn', nargs='*', help='file .dgn; bỏ trống = mọi .dgn trong dau_vao/ban_do/ của địa bàn')
+    ap.add_argument('--dgn', nargs='*', help='file .dgn; bỏ trống = mọi .dgn trong dau_vao/ban_do/<bộ>/ của địa bàn (bộ theo --bo)')
     ap.add_argument('--to', type=int, help='số tờ (mặc định: số đầu tiên trong tên file; chỉ dùng khi xuất một file)')
     ap.add_argument('--level', default=config.BAN_DO_LEVEL_RANH, help='level ranh thửa, "A" hoặc "A+B+C" (mặc định tự chọn)')
     ap.add_argument('--bo', default=None, help='bộ bản đồ (thư mục con trong dau_vao/ban_do và ban_do của địa bàn; mặc định: bộ chính trong bo_ban_do.json)')
