@@ -26,6 +26,7 @@ cách làm với ocr/llm_ocr.py — không dùng google-api-python-client.
 - bang.py        lớp bảng: đọc, ghi theo khóa có kỳ vọng + nhật ký, thêm dòng an toàn khi nhiều người cùng ghi, dựng cấu trúc
 - chuyen_doi.py  bảng loại B: đẩy xlsx thành Google Sheet rồi chuẩn hóa (dropdown INDIRECT, locale)
 - bang_gia.py    Sheets giả trong bộ nhớ (cùng tên hàm với sheets_rest) cho test
+- chuyen.py      chuyển data/ trên máy lên kho (bảng thành Google Sheet như các bước trên kho) và kéo về — kho_chuyen_len.py, kho_keo_ve.py
 """
 
 import json

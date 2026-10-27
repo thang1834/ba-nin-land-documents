@@ -196,6 +196,11 @@ class Kho:
             self.dr.vao_thung_rac(moi['id'])            # thư mục của mình vừa tạo, còn rỗng
         return chinh
 
+    def nho_thu_muc(self, khac):
+        """Nhận các ID thư mục Kho khac đã biết (luồng khác của cùng việc vừa liệt kê / tạo): tìm kiếm của Drive chậm vài giây sau khi
+        tạo, tự dò lại có thể không thấy thư mục vừa tạo rồi tạo trùng."""
+        self._thu_muc.update(khac._thu_muc)
+
     def _quen(self, p):
         """Bỏ ID đã nhớ của p và mọi thứ bên dưới (sau khi di chuyển / bỏ vào thùng rác)."""
         for nho in (self._thu_muc, self._da_biet):
