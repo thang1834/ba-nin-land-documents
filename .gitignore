@@ -2,8 +2,9 @@
 # Cây data/ theo địa bàn: data/<tinh>/<phuong>/ (dau_vao, ban_do, theo_doi, dot/<mã đợt>/), data/_he_thong/, data/chuan/
 data/*
 !data/templates/
-# Mẫu báo cáo Excel đang dùng là báo cáo thật 20-10 (họ tên, CCCD, địa chỉ): giữ trên máy, chép tay khi clone (data/templates/excel/README.md)
+# Báo cáo thật 20-10 (họ tên, CCCD, địa chỉ) và mọi xlsx khác ở đây không lên kho mã; chỉ bản trắng (Bước 5 dùng) theo mã
 data/templates/excel/*.xlsx
+!data/templates/excel/BaoCao_ThuThap_OCR_mau_trang.xlsx
 !data/chuan/
 data/chuan/*
 !data/chuan/README.md
