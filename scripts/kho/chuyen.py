@@ -23,6 +23,7 @@ _tam/, _xung_dot/, Sheet <tên>_xem, bảng TRANG_THAI). Không ghi đè file tr
 import importlib.util
 import json
 import os
+import queue
 import shutil
 import sys
 import tempfile
@@ -255,16 +256,58 @@ def _song_song(k, tao_kho, luong, viec, ham, in_ra, nhan):
         list(ex.map(mot, viec))
 
 
-def chuyen_len(k, b, viec, tao_kho=None, luong=4, in_ra=_in):
-    """Làm các việc TAI_LEN / CHUYEN / CHUYEN_LAI: tạo thư mục trước (tuần tự), file nhị phân song song luong luồng (tao_kho() → Kho
-    của một luồng; None = một luồng), bảng tuần tự (lớp bảng một phiên Sheets). → viec (kq / loi điền vào từng việc)."""
+def tao_thu_muc_theo_tang(k, tao_kho, luong, thu_muc, in_ra=_in):
+    """Tạo các thư mục logic còn thiếu (kể cả thư mục cha): từng tầng một, cha trước con; thư mục cùng tầng tạo song song luong luồng
+    (Kho của luồng dùng lại qua các tầng). Mỗi thư mục vẫn tạo kiểu chống trùng (tạo → chờ Drive cập nhật tìm kiếm → liệt kê lại),
+    mất vài giây: tuần tự thì cây một địa bàn (~100 thư mục) mất vài phút, theo tầng còn ~ số tầng × vài giây. Thư mục k đã biết
+    (vừa liệt kê) bỏ qua; ID mọi thư mục vừa tạo nhớ vào k."""
+    can = set()
+    for d in thu_muc:
+        while d and d not in can and not k.biet_thu_muc(d):
+            can.add(d)
+            d = dd.cha(d)
+    theo_tang = {}
+    for d in can:
+        theo_tang.setdefault(d.count('/'), []).append(d)
+    if can:
+        in_ra(f'   … tạo {len(can)} thư mục trên kho, {len(theo_tang)} tầng')
+    cac_kho = []
+    for tang in sorted(theo_tang):
+        ds = sorted(theo_tang[tang])
+        n = min(luong, len(ds)) if tao_kho is not None else 1
+        if n <= 1:
+            for d in ds:
+                k.tao_thu_muc(d)
+            continue
+        while len(cac_kho) < n:
+            cac_kho.append(tao_kho())
+        hang = queue.Queue()
+        for kw in cac_kho[:n]:
+            kw.nho_thu_muc(k)
+            hang.put(kw)
+
+        def mot(d):
+            kw = hang.get()
+            try:
+                kw.tao_thu_muc(d)
+            finally:
+                hang.put(kw)
+        with ThreadPoolExecutor(max_workers=n) as ex:
+            list(ex.map(mot, ds))
+        for kw in cac_kho[:n]:
+            k.nho_thu_muc(kw)
+
+
+def chuyen_len(k, b, viec, tao_kho=None, luong=8, in_ra=_in):
+    """Làm các việc TAI_LEN / CHUYEN / CHUYEN_LAI: tạo thư mục trước (theo tầng, song song trong tầng), file nhị phân song song luong
+    luồng (tao_kho() → Kho của một luồng; None = một luồng; file TAI_LEN vừa liệt kê thấy chưa có nên không dò lại từng file), bảng
+    tuần tự (lớp bảng một phiên Sheets). → viec (kq / loi điền vào từng việc)."""
     can = [v for v in viec if v.lam in LAM]
     thu_muc = {dd.cha(v.p) for v in can} | {dd.cha(goc_cua(v.p)) for v in can if v.loai in BANG}
-    for d in sorted(thu_muc, key=lambda x: (x.count('/'), x)):
-        k.tao_thu_muc(d)
+    tao_thu_muc_theo_tang(k, tao_kho, luong, thu_muc, in_ra)
 
     def tai_len(kw, v):
-        t = kw.tai_len(v.tep, v.p, neu_phien_ban='moi', thuoc_tinh=to_ban_do.thuoc_tinh(v.p, v.tep))
+        t = kw.tai_len(v.tep, v.p, neu_phien_ban='moi', biet_chua_co=True, thuoc_tinh=to_ban_do.thuoc_tinh(v.p, v.tep))
         v.kq.update(id=t.id, sha256=t.sha256)
     _song_song(k, tao_kho, luong, [v for v in can if v.loai == NHI_PHAN], tai_len, in_ra, 'đã tải lên')
     for v in can:
