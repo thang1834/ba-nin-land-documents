@@ -6,7 +6,10 @@ tải lên. Chạy lại được: file đã có cùng nội dung bỏ qua, bị
   python -X utf8 scripts/kho_chuyen_len.py                                       # chạy thử mọi địa bàn trong data/ + chuan, mẫu báo cáo
   python -X utf8 scripts/kho_chuyen_len.py --dia-ban bac_ninh/viet_yen           # một địa bàn (lặp lại --dia-ban cho nhiều)
   python -X utf8 scripts/kho_chuyen_len.py --dia-ban bac_ninh/viet_yen --xac-nhan
-  (--khong-chung: không đưa data/chuan/ và data/templates/excel/; --luong N: số luồng tải lên, mặc định 4)
+  (--khong-chung: không đưa data/chuan/ và data/templates/excel/; --luong N: số luồng tải lên và tạo thư mục, mặc định 8)
+
+Thư mục còn thiếu tạo theo từng tầng, các thư mục cùng tầng song song; file vừa liệt kê thấy chưa có trên kho tải lên thẳng, không dò lại
+từng file (27/10/2026: Việt Yên 1.038 file / 96 thư mục mất 28 phút khi tạo thư mục lần lượt và dò từng file).
 
 Đưa gì, thành gì (bảng nào thành Google Sheet, bản xlsx gốc ở _goc_xlsx/): xem scripts/kho/chuyen.py. Địa bàn phải có sẵn trên kho
 (quản trị tạo: kho_chia_se.py --tao "<Tỉnh>/<Phường>"). Báo cáo: data/_he_thong/chuyen_kho/BAO_CAO_<giờ>.md/.json (số file, dung
@@ -49,7 +52,7 @@ def main(argv=None, kho=None, bang=None, tao_kho=None):
                    help='địa bàn cần chuyển, lặp lại cho nhiều (mặc định: mọi địa bàn trong data/)')
     p.add_argument('--khong-chung', action='store_true', help='không đưa data/chuan/ và data/templates/excel/')
     p.add_argument('--xac-nhan', action='store_true', help='tải lên thật (mặc định chỉ chạy thử)')
-    p.add_argument('--luong', type=int, default=4, help='số luồng tải lên song song (mặc định 4)')
+    p.add_argument('--luong', type=int, default=8, help='số luồng tải lên và tạo thư mục song song (mặc định 8)')
     a = p.parse_args(argv)
     goc_data = Path(config.DATA_ROOT) / 'data'
     try:
