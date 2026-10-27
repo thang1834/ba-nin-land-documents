@@ -41,8 +41,8 @@ def stage1():
 
 @pytest.fixture
 def dia_ban_tam(tmp_path):
-    """Cây dữ liệu tạm theo địa bàn giả 't/p' dưới tmp_path (mẫu và bộ chuẩn vẫn lấy từ dự án thật); trả về module config
-    đã trỏ sang đó. Sau test trả lại địa bàn cũ của tiến trình."""
+    """Cây dữ liệu tạm theo địa bàn giả 't/p' dưới tmp_path (mẫu vẫn lấy từ dự án thật; bộ chuẩn data/chuan/ theo cây tạm); trả
+    về module config đã trỏ sang đó. Sau test trả lại địa bàn cũ của tiến trình."""
     import config
     cu_root, cu_mau, cu_db = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
     config.tao_dia_ban('t', 'p', root=tmp_path)

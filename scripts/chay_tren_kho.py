@@ -8,15 +8,22 @@ trỏ vào vùng tạm → đẩy kết quả lên → kiểm sha256 trên kho �
   python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>)
 
 Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx, kho:dau_vao/ho_so_quet/<bộ>) được kéo về và thay bằng
-đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5). Nhiều máy cùng
-một phiên OCR: Bước 4 --che-do tiep-nhan (một máy) → --tham-gia (mọi máy, script tự kéo / đẩy từng hồ sơ — kho/dieu_phoi) →
---che-do tong-hop (hoặc máy --tham-gia xong cuối tự làm).
+đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5, đọc bản đồ,
+chấm điểm OCR). Nhiều máy cùng một phiên OCR: Bước 4 --che-do tiep-nhan (một máy) → --tham-gia (mọi máy, script tự kéo / đẩy từng
+hồ sơ — kho/dieu_phoi) → --che-do tong-hop (hoặc máy --tham-gia xong cuối tự làm).
 
   python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot phien01 -- 4_ocr_processor.py --dot phien01 --tham-gia --engine llm
 
 Đọc bản đồ (--buoc ban_do, cần MicroStation trên máy): kéo .dgn của bộ về vùng tạm, xuat_ban_do.py đọc, đẩy tờ lên ban_do/<bộ>/.
 
   python -X utf8 scripts/chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo sau_quy_hoach --dgn "kho:dau_vao/ban_do/sau_quy_hoach/DC81.dgn"
+
+Chấm điểm một phiên OCR theo bộ chuẩn (--buoc danh_gia): kéo bộ chuẩn chuan/bo_chuan.json (dùng chung cả kho) và JSON hồ sơ của phiên
+(không kéo ảnh trang), danh_gia_ocr.py chấm, đẩy dot/<mã phiên>/danh_gia/ lên. --chuan kho:<file trong địa bàn> chấm theo bộ chuẩn
+riêng (thử nghiệm), không kéo bộ chuẩn chung. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho.
+
+  python -X utf8 scripts/chay_tren_kho.py --buoc danh_gia --dot phien01 -- danh_gia_ocr.py --dot phien01
+  python -X utf8 scripts/chay_tren_kho.py --buoc danh_gia --dot phien01 -- danh_gia_ocr.py --dot phien01 --chuan kho:dot/phien01/bo_chuan_thu.json
 
   --dia-ban TINH/PHUONG   mặc định biến GTDD_DIA_BAN (giao diện đặt) rồi data/cau_hinh.json
   --vai kho               chạy bằng token tài khoản kho (máy quản trị) thay cho Gmail người làm
@@ -44,7 +51,8 @@ from kho.su_kien import NhatKySuKien  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
 SCRIPT_BUOC = {'0_kiem_tra.py': 0, '1_process_land_data.py': 1, '2_gcn_tracker.py': 2, '3_generate_forms.py': 3,
-               '4_ocr_processor.py': 4, '5_export_ocr_report.py': 5, 'xuat_ban_do.py': ke_hoach.BAN_DO}
+               '4_ocr_processor.py': 4, '5_export_ocr_report.py': 5, 'xuat_ban_do.py': ke_hoach.BAN_DO,
+               'danh_gia_ocr.py': ke_hoach.DANH_GIA}
 OK, WARN, ERR = '✓', '⚠', '✗'
 TIEN_TO = 'kho:'
 TEN_HANH_DONG = {'tao': 'tạo', 'tao_lai': 'tạo lại', 'cap_nhat': 'cập nhật', 'trung_noi_dung': 'trùng nội dung, giữ bản trên kho',
@@ -82,8 +90,8 @@ def chay_script(script, tham_so, vt, dia_ban):
 
 
 def ten_viec(buoc):
-    """'Bước 1' … 'Bước 5' hoặc 'Đọc bản đồ' — cho dòng in ra."""
-    return 'Đọc bản đồ' if buoc == ke_hoach.BAN_DO else f'Bước {buoc}'
+    """'Bước 1' … 'Bước 5', 'Đọc bản đồ' hoặc 'Chấm điểm OCR' — cho dòng in ra."""
+    return {ke_hoach.BAN_DO: 'Đọc bản đồ', ke_hoach.DANH_GIA: 'Chấm điểm OCR'}.get(buoc, f'Bước {buoc}')
 
 
 def _dem(da_day):
@@ -299,8 +307,9 @@ def main(argv=None, kho=None, chay=chay_script, sr=None):
     i = argv.index('--')
     p = argparse.ArgumentParser(description='Chạy một bước trên kho Drive (kéo → chạy → đẩy → kiểm → dọn)')
     p.add_argument('--buoc', type=lambda s: int(s) if s.isdigit() else s, required=True, choices=ke_hoach.HO_TRO,
-                   help=f'số bước (0–5) hoặc {ke_hoach.BAN_DO} (Đọc bản đồ: xuat_ban_do.py)')
-    p.add_argument('--dot', '--phien', dest='dot', default=None, help='mã phiên (Bước 1, 3, 4, 5 bắt buộc)')
+                   help=f'số bước (0–5), {ke_hoach.BAN_DO} (Đọc bản đồ: xuat_ban_do.py) hoặc {ke_hoach.DANH_GIA} '
+                        '(chấm điểm OCR: danh_gia_ocr.py)')
+    p.add_argument('--dot', '--phien', dest='dot', default=None, help='mã phiên (Bước 1, 3, 4, 5 và chấm điểm bắt buộc)')
     p.add_argument('--dia-ban', default=None, metavar='TINH/PHUONG')
     p.add_argument('--vai', choices=('nguoi', 'kho'), default='nguoi', help='token dùng: Gmail người làm (mặc định) hoặc tài khoản kho')
     p.add_argument('--giu-vung-tam', action='store_true', help='không xóa vùng tạm sau khi xong')
