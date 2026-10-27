@@ -106,10 +106,44 @@ def _chon_tdp():
         st.rerun()
 
 
+@st.dialog('Thêm địa bàn')
+def _hop_them_dia_ban(ds, tren_kho):
+    """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
+    chuyển sang địa bàn đó và nhớ tên có dấu. Kho: địa bàn do quản trị tạo trên kho — hộp ghi sẵn lệnh để gửi quản trị."""
+    tinh = st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh')
+    phuong = st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong')
+    du = bool(config.chuan_hoa_ten(tinh) and config.chuan_hoa_ten(phuong))
+    moi = f'{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}'
+    co_san = du and moi in ds
+    if tren_kho:
+        st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo.')
+        if co_san:
+            st.info('Địa bàn này đã có trong ô Địa bàn — chọn ở đó.')
+        elif du:
+            from core import kho_ui
+            st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
+            st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{" ".join(tinh.split())}/{" ".join(phuong.split())}"\n'
+                    f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
+            st.caption('Quản trị chạy xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
+        return
+    if du:
+        st.caption(f'Đã có `data/{moi}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if co_san else
+                   f'Thư mục sẽ tạo: `data/{moi}/dau_vao/` — nơi đặt Excel TDP, PDF quét, bản đồ .dgn.')
+    o_tao, o_huy = st.columns(2)
+    if o_tao.button('Chuyển sang' if co_san else 'Tạo địa bàn', key='dia_ban_tao', type='primary', width='stretch',
+                    disabled=not du or runner.is_running()):
+        moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
+        config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
+        st.cache_data.clear()
+        st.rerun()
+    if o_huy.button('Hủy', key='dia_ban_huy', width='stretch'):
+        st.rerun()
+
+
 def _chon_dia_ban(tren_kho=False):
-    """Ô chọn địa bàn ở thanh bên: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc.
-    Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi chạy thật; test trỏ sang thư mục tạm).
-    Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho; địa bàn mới do quản trị tạo trên kho."""
+    """Ô chọn địa bàn ở thanh bên (nhãn là tên có dấu nếu đã nhớ — config.ten_dia_ban) và nút ＋ mở hộp Thêm địa bàn: đổi là cập nhật
+    config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc. Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi
+    chạy thật; test trỏ sang thư mục tạm). Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho."""
     if tren_kho:
         from core import kho_ui
         ds = [d for d, _, _ in kho_ui.ds_dia_ban()]
@@ -122,28 +156,25 @@ def _chon_dia_ban(tren_kho=False):
         if st.session_state.get('dia_ban_chon') not in ds or st.session_state.get('dia_ban_chon_cua') != hien:
             st.session_state['dia_ban_chon'] = hien if hien in ds else ds[0]   # vừa tạo địa bàn / lần đầu / địa bàn biến mất → theo đang làm
         st.session_state['dia_ban_chon_cua'] = hien
-        chon = st.selectbox('Địa bàn', ds, key='dia_ban_chon', disabled=runner.is_running(),
-                            help='data/<tinh>/<phuong>/ — mọi trang và mọi bước làm việc trên địa bàn này')
+        ten = config.ten_dia_ban(config.DATA_ROOT)
+        o_chon, o_them = st.columns([5, 1], vertical_alignment='bottom')
+        chon = o_chon.selectbox('Địa bàn', ds, key='dia_ban_chon', disabled=runner.is_running(),
+                                format_func=lambda d: ' › '.join(ten[d]) if d in ten else d,
+                                help=(f'Kho Drive, thư mục {hien}/' if tren_kho else f'Thư mục data/{hien}/') +
+                                     ' — mọi trang và mọi bước làm việc trên địa bàn này. Nút ＋ thêm địa bàn.')
+        them = o_them.button('＋', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
         if chon != hien:
             config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
             st.rerun()
     else:
-        st.error('Chưa có địa bàn nào' + (' được chia sẻ cho Gmail này trên kho' if tren_kho else ''))
-    if tren_kho:
-        st.caption('Địa bàn mới: quản trị tạo trên kho và chia sẻ cho Gmail của bạn '
-                   '(`python -X utf8 scripts/kho_chia_se.py --tao <tinh>/<phuong>` rồi `--cap`).')
-        return
-    with st.expander('Thêm địa bàn', expanded=not ds):
-        tinh = st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh')
-        phuong = st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong')
-        if tinh and phuong:
-            st.caption(f'Thư mục sẽ tạo: data/{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}/dau_vao/')
-        if st.button('Tạo địa bàn', disabled=not (tinh and phuong) or runner.is_running()):
-            moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
-            config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
-            st.cache_data.clear()
-            st.rerun()
+        if tren_kho:
+            st.error('Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho')
+        else:
+            st.info('Chưa có địa bàn nào — tạo địa bàn đầu tiên.')
+        them = st.button('＋ Thêm địa bàn', key='dia_ban_them', type='primary', width='stretch', disabled=runner.is_running())
+    if them:
+        _hop_them_dia_ban(ds, tren_kho)
 
 
 from core import kho_ui  # noqa: E402
@@ -171,7 +202,7 @@ if _kho_ok is False and nav.title != 'Hướng dẫn':
     st.stop()
 
 if not config.DIA_BAN and nav.title != 'Hướng dẫn':
-    st.info('Chọn hoặc tạo địa bàn ở thanh bên để bắt đầu. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+    st.info('Chọn địa bàn ở thanh bên, hoặc bấm **＋ Thêm địa bàn** để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()
 

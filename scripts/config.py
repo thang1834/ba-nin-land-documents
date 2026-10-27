@@ -323,18 +323,51 @@ def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
     return globals().get('DIA_BAN')
 
 
+def ten_dia_ban(root=None):
+    """Tên có dấu gõ lúc tạo địa bàn, để giao diện hiện thay tên thư mục: {'bac_ninh/cam_ly': ('Bắc Ninh', 'Cẩm Lý')}
+    (data/cau_hinh.json["ten_dia_ban"]; địa bàn tạo bằng tên không dấu thì không có)."""
+    import json
+    f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        m = json.loads(f.read_text(encoding='utf-8')).get('ten_dia_ban') or {}
+        return {k: tuple(v) for k, v in m.items() if isinstance(v, list) and len(v) == 2}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
+    """Ghi tên có dấu của địa bàn vào data/cau_hinh.json (khóa "ten_dia_ban": {địa bàn: [tỉnh, phường]})."""
+    import json
+    f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
+    try:
+        d = json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
+    m[dia_ban] = [tinh, phuong]
+    d['ten_dia_ban'] = m
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+
+
 def tao_dia_ban(tinh, phuong, root=None):
-    """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'."""
+    """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'.
+    Gõ tên có dấu ('Bắc Ninh', 'Cẩm Lý') thì nhớ tên đó (luu_ten_dia_ban) để giao diện hiện — cả khi địa bàn đã có."""
+    import unicodedata
+    co_dau = tuple(' '.join(unicodedata.normalize('NFC', str(x)).split()) for x in (tinh, phuong))
     tinh, phuong = chuan_hoa_ten(tinh), chuan_hoa_ten(phuong)
     if not tinh or not phuong:
         raise ValueError('Tên tỉnh/phường không được rỗng')
-    dd = duong_dan(Path(root) if root else PROJECT_ROOT, f'{tinh}/{phuong}')
+    r = Path(root) if root else PROJECT_ROOT
+    dd = duong_dan(r, f'{tinh}/{phuong}')
     for ten in THU_MUC_DAU_VAO:
         (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
     rd = dd['DIA_BAN_DIR'] / 'README.md'
     if not rd.exists():
         rd.write_text(f'# Địa bàn {tinh}/{phuong}\n\n- `dau_vao/`: Excel TDP, PDF quét (`ho_so_quet/<bộ>/<Mã>/`), bản đồ DGN, đơn đã ký — '
                       'thứ duy nhất tự đặt vào.\n- `ban_do/`, `theo_doi/`, `dot/<mã phiên>/`: chương trình sinh ra.\n', encoding='utf-8')
+    if co_dau != (tinh, phuong):
+        luu_ten_dia_ban(dd['DIA_BAN'], *co_dau, root=r)
     return dd['DIA_BAN']
 
 
