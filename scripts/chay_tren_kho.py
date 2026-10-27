@@ -19,9 +19,11 @@ hồ sơ — kho/dieu_phoi) → --che-do tong-hop (hoặc máy --tham-gia xong c
   python -X utf8 scripts/chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo sau_quy_hoach --dgn "kho:dau_vao/ban_do/sau_quy_hoach/DC81.dgn"
 
 Chấm điểm một phiên OCR theo bộ chuẩn (--buoc danh_gia): kéo bộ chuẩn chuan/bo_chuan.json (dùng chung cả kho) và JSON hồ sơ của phiên
-(không kéo ảnh trang), danh_gia_ocr.py chấm, đẩy dot/<mã phiên>/danh_gia/ lên. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho.
+(không kéo ảnh trang), danh_gia_ocr.py chấm, đẩy dot/<mã phiên>/danh_gia/ lên. --chuan kho:<file trong địa bàn> chấm theo bộ chuẩn
+riêng (thử nghiệm), không kéo bộ chuẩn chung. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho.
 
   python -X utf8 scripts/chay_tren_kho.py --buoc danh_gia --dot phien01 -- danh_gia_ocr.py --dot phien01
+  python -X utf8 scripts/chay_tren_kho.py --buoc danh_gia --dot phien01 -- danh_gia_ocr.py --dot phien01 --chuan kho:dot/phien01/bo_chuan_thu.json
 
   --dia-ban TINH/PHUONG   mặc định biến GTDD_DIA_BAN (giao diện đặt) rồi data/cau_hinh.json
   --vai kho               chạy bằng token tài khoản kho (máy quản trị) thay cho Gmail người làm
