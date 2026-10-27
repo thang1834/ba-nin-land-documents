@@ -146,7 +146,7 @@ def test_san_sang_tren_kho_va_loi_kho_khong_vo_trang(kg, monkeypatch):
     from ocr import llm_ocr
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
     r = commands.readiness(4, 'ocr')
-    assert r[0] == (True, f'Kho Drive: đăng nhập {AN}') and any('Chưa có PDF/ZIP' in m for _, m in r) and any('khóa OCR' in m for _, m in r)
+    assert r[0] == (True, f'Kho Drive: đăng nhập {AN}') and any('Chưa có PDF/ZIP' in m for _, m in r) and any('không gọi được model OCR' in m for _, m in r)
     monkeypatch.setattr(paths.config, 'DIA_BAN', 'x/y')
     assert any('chưa được chia sẻ địa bàn x/y' in m for ok, m in commands.readiness(1, 'excel') if not ok)
 
@@ -254,7 +254,7 @@ def test_thanh_ben_kho(kg, monkeypatch):
     at = AppTest.from_string(THANH_BEN, default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any(AN in c.value for c in at.caption) and any(b.label == 'Đăng xuất' for b in at.button)
+    assert any(AN in c.value for c in at.caption) and at.button(key='kho_dang_xuat').proto.icon == ':material/logout:'
     assert any('Kho đã dùng 85%' in w.value for w in at.warning) and any('chờ kho nhận sở hữu' in c.value for c in at.caption)
     next(b for b in at.button if b.label == 'Giải phóng khóa của máy này').click().run()
     assert not at.exception, at.exception
@@ -269,6 +269,7 @@ def test_trang_chay_buoc_ocr_che_do_kho_tham_gia(kg, monkeypatch):
     from ocr import llm_ocr
     from test_dieu_phoi import _tiep_nhan
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))                              # máy có 9router
     kho_ui.tai_len_ho_so('bo1', [('HS1-GCN.pdf', b'%PDF')])
     _tiep_nhan(kg, ['HS01', 'HS02'])                                                                 # phiên p1 nhiều máy đã tiếp nhận
     kho_ui.lam_moi()
@@ -396,9 +397,10 @@ def test_trang_chay_buoc_ocr_che_do_kho_cham_diem(kg):
     assert any(m.value == '✅ Bộ chuẩn để chấm trên kho: chuan/bo_chuan.json' for m in at.markdown)
 
 
-def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg):
-    """Chế độ kho: thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp ghi sẵn lệnh tạo + chia sẻ để gửi quản trị,
-    không tạo gì trên máy; gõ tên địa bàn đã có thì chỉ nhắc chọn ở ô Địa bàn."""
+def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg, monkeypatch):
+    """Chế độ kho, máy thành viên (không có token kho): thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp ghi
+    sẵn lệnh tạo + chia sẻ để gửi quản trị, không tạo gì trên máy; gõ tên địa bàn đã có thì chỉ nhắc chọn ở ô Địa bàn."""
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': vai == 'nguoi')
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
@@ -417,6 +419,38 @@ def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg):
     at.text_input(key='dia_ban_phuong').set_value('P')
     at.button(key='dia_ban_them').click().run()
     assert any('đã có trong ô Địa bàn' in i.value for i in at.info)
+
+
+def test_app_kho_may_quan_tri_tao_dia_ban_va_chia_se(kg, monkeypatch):
+    """Máy quản trị (có token kho): hộp Thêm địa bàn tạo luôn trên kho bằng tài khoản kho — tên có dấu trên Drive, thuộc tính điểm vào
+    như kho_chia_se.py --tao — rồi cấp trọn gói (như --them-nguoi) cho các Gmail trong ô Chia sẻ (mặc định Gmail đang đăng nhập),
+    và chuyển sang địa bàn mới. Gmail sai thì báo, không tạo gì."""
+    from kho import chia_se
+    monkeypatch.setattr(kho, 'mo_kho', lambda vai='nguoi', viec=None: kg.kk if vai == 'kho' else kg.k)
+    for p in ('templates', 'chuan'):
+        kg.kk.dam_bao_diem_vao(p)
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    at.button(key='dia_ban_them').click().run()
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
+    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
+    at.button(key='dia_ban_them').click().run()
+    assert not at.exception, at.exception
+    assert at.text_input(key='dia_ban_chia_se').value == AN and not any('--tao' in c.value for c in at.code)
+    at.text_input(key='dia_ban_chia_se').set_value(f'{AN}, khong-phai-gmail')
+    at.button(key='dia_ban_tao').click()
+    at.button(key='dia_ban_them').click().run()
+    assert any('khong-phai-gmail' in e.value for e in at.error) and kg.kk.thong_tin('bac_ninh/cam_ly') is None
+    at.text_input(key='dia_ban_chia_se').set_value(f'{AN}, {BINH}')
+    at.button(key='dia_ban_tao').click()
+    at.button(key='dia_ban_them').click().run()
+    assert not at.exception, at.exception
+    t = kg.kk.thong_tin('bac_ninh/cam_ly')
+    assert t is not None and t.ten_drive == 'Cẩm Lý'
+    quyen = {q['email']: q['vai'] for q in chia_se.liet_ke_quyen(kg.kk, 'bac_ninh/cam_ly')}
+    assert quyen[AN] == quyen[BINH] == 'writer'
+    assert {q['email']: q['vai'] for q in chia_se.liet_ke_quyen(kg.kk, 'templates')}[BINH] == 'reader'
+    assert config.DIA_BAN == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
 
 
 def test_app_che_do_kho_chua_dang_nhap_chi_nhac_dang_nhap(kg, monkeypatch):

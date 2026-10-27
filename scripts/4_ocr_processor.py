@@ -27,6 +27,9 @@ kho/dieu_phoi.py):
 Engine OCR (--engine, mặc định config.OCR_ENGINE):
   llm        Gemini/OpenAI qua config.LLM_PROVIDERS (9router cục bộ chuyển tiếp) — ảnh rời máy, người dùng đã
              xác nhận 22/10/2026; hết hạn mức/lỗi thì chuyển nhà cung cấp kế tiếp, cuối cùng là Tesseract.
+             Chỉ chạy ở máy có 9router (28/10/2026): trước khi nhận hồ sơ nào, chon_engine gọi GET <base_url>/models
+             (llm_ocr.kiem_ket_noi, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
+             --skip-ocr và --che-do tiep-nhan / tong-hop không kiểm.
   tesseract  chỉ cục bộ, không gửi gì ra ngoài.
 Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn.
 
@@ -369,8 +372,9 @@ def process_ho_so_star(job):
 CHE_DO = ('tat-ca', 'tiep-nhan', 'ocr', 'tong-hop')
 
 
-def chon_engine(engine, env):
-    """Kiểm engine OCR của máy này (--engine) và in tình trạng; llm mà không có khóa thì lùi về Tesseract nếu đang bật.
+def chon_engine(engine, env, kiem_mang=True):
+    """Kiểm engine OCR của máy này (--engine) và in tình trạng; llm mà không có khóa hoặc (kiem_mang) không gọi được model
+    (llm_ocr.kiem_ket_noi — máy không chạy 9router) thì lùi về Tesseract nếu đang bật, không thì dừng TRƯỚC khi nhận hồ sơ nào.
     → engine dùng (cũng ghi vào env['ocr_engine'])."""
     tess_on = getattr(config, 'TESSERACT_ENABLED', False)
     print('   Tesseract: ' + (f'{env["tesseract"] or "CHƯA CÀI"}; tessdata vie: {"có" if env["tessdata"] else "THIẾU"}' if tess_on
@@ -379,15 +383,20 @@ def chon_engine(engine, env):
         raise SystemExit('✗ --engine tesseract: Tesseract đang tắt (config.TESSERACT_ENABLED = False); dùng --engine llm')
     if engine == 'llm':
         provs = llm_ocr.available_providers()
-        if provs:
+        loi = None if provs else 'không có khóa NINE_ROUTER_API_KEY (setx hoặc .secrets/khoa_api.env)'
+        if provs and kiem_mang:
+            ok, ly_do = llm_ocr.kiem_ket_noi(provs)
+            loi = None if ok else f'máy này không gọi được model OCR ({ly_do})'
+        if loi is None:
             print('   OCR bằng LLM: ' + ', '.join(f"{p['name']} ({p['model']} @ {p['base_url']})" for p in provs)
                   + f' — ảnh giấy tờ được gửi ra ngoài máy; chờ tối đa {config.LLM_TIMEOUT:g} s/yêu cầu, dò hướng trang: {config.ROTATE_DETECT}'
                   + (', đọc lại dòng viết tay' if config.LLM_DOC_LAI_VIET_TAY else ''))
         elif tess_on:
-            print('   ⚠ --engine llm nhưng không có khóa NINE_ROUTER_API_KEY → dùng Tesseract cục bộ')
+            print(f'   ⚠ --engine llm nhưng {loi} → dùng Tesseract cục bộ')
             engine = 'tesseract'
         else:
-            raise SystemExit('✗ --engine llm nhưng không có khóa NINE_ROUTER_API_KEY (setx hoặc .secrets/khoa_api.env); Tesseract đang tắt')
+            raise SystemExit(f'✗ --engine llm nhưng {loi}; Tesseract đang tắt. OCR chỉ chạy ở máy có 9router — chạy "OCR mới" / '
+                             '"Tham gia" ở máy đó; máy này vẫn chạy được Tiếp nhận, Tổng hợp, Chỉ tạo lại bảng rà soát và rà soát')
     env['ocr_engine'] = engine
     if engine == 'tesseract' and (not env['tesseract'] or not env['tessdata']):
         print('   ⚠ Thiếu engine OCR: trang scan sẽ được ghi trạng thái "thieu_engine", không coi là đã đọc')
@@ -536,7 +545,7 @@ def main():
         tong_hop_tren_kho(args.dot, args.cho_phep_thieu)
         return
     env = ingest.quick_env_check()
-    engine = args.engine if che_do == 'tiep-nhan' else chon_engine(args.engine, env)      # tiếp nhận không OCR
+    engine = args.engine if che_do == 'tiep-nhan' else chon_engine(args.engine, env, kiem_mang=not args.skip_ocr)   # tiếp nhận không OCR
     if che_do == 'ocr':
         if nhan_viec_tren_kho(args.dot, td['DOT'], engine, args.skip_ocr, max(1, args.workers), args.tham_gia):
             raise SystemExit(1)

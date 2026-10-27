@@ -69,6 +69,30 @@ def available_providers(providers=None):
     return [p for p in (providers or config.LLM_PROVIDERS) if api_key(p)]
 
 
+def kiem_ket_noi(providers=None, timeout=3):
+    """Máy này gọi được model OCR không: có khóa và endpoint trả lời GET <base_url>/models (9router liệt kê model) trong timeout giây,
+    không gửi ảnh → (True, 'tên (model @ base_url)') hoặc (False, lý do). OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác dùng
+    để từ chối ngay thay vì nhận hồ sơ rồi ghi trang "chưa OCR" vào phiên chung."""
+    provs = available_providers() if providers is None else providers           # providers: đã lọc (có khóa)
+    if not provs:
+        return False, 'chưa có khóa ' + ' / '.join(dict.fromkeys(e for p in config.LLM_PROVIDERS for e in p.get('key_env', [])))
+    ly_do = []
+    for p in provs:
+        url = f"{p['base_url'].rstrip('/')}/models"
+        try:
+            if p.get('kind') == 'gemini':
+                r = requests.get(url, params={'key': api_key(p)}, timeout=timeout)
+            else:
+                r = requests.get(url, headers={'Authorization': f'Bearer {api_key(p)}'}, timeout=timeout)
+        except requests.RequestException:
+            ly_do.append(f'không kết nối được {p["base_url"]}')
+            continue
+        if r.status_code == 200:
+            return True, f"{p['name']} ({p['model']} @ {p['base_url']})"
+        ly_do.append(f'{p["base_url"]} trả HTTP {r.status_code}' + (' — khóa sai hoặc không có quyền' if r.status_code in (401, 403) else ''))
+    return False, '; '.join(ly_do)
+
+
 def is_quota_error(err):
     """Trang không OCR được vì nhà cung cấp LLM báo hết hạn mức (429/quota) — cần báo người vận hành."""
     return 'het_han_muc' in (err or '')

@@ -2,6 +2,7 @@
 Nội dung trang Hướng dẫn (nghiệp vụ Scan OCR và rà soát) — Markdown thuần Python để test và dùng lại.
 Viết theo logic đang chạy trong scripts/ và theo tài liệu nghiệp vụ "Hướng dẫn toàn bộ yêu cầu và thuật toán chương trình
 Scan OCR" (bản 10/2026). Chỗ nào chương trình làm khác tài liệu (đã chốt với người dùng sau) thì ghi rõ.
+Mục Hỏi đáp (cả hai luồng, Bản đồ, kho) giống từng chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md — sửa một chỗ thì sửa cả hai.
 """
 
 MUC = [
@@ -14,6 +15,7 @@ MUC = [
     ('quy_tac', '6. Quy tắc dữ liệu khi rà soát'),
     ('buoc_5', '7. Xuất báo cáo và bàn giao'),
     ('loi', '8. Lỗi thường gặp'),
+    ('hoi_dap', '9. Hỏi đáp'),
 ]
 
 
@@ -28,7 +30,7 @@ Một **phiên** là một bộ hồ sơ quét được đưa vào cùng lúc (v
 | # | Việc | Ai làm | Công cụ |
 |---|---|---|---|
 | 1 | Quét GCN và giấy tờ tùy thân, đặt tên file đúng quy cách, chép vào thư mục đầu vào của địa bàn | Người quét | Máy quét, Explorer |
-| 2 | **Bước 0** kiểm tra (luồng hồ sơ quét): khóa OCR, tên file, hồ sơ đủ GCN + GT, số trang, mã phiên chưa có kết quả OCR | Người vận hành | Trang **Chạy bước OCR** |
+| 2 | **Bước 0** kiểm tra (luồng hồ sơ quét): máy này có gọi được model OCR không, tên file, hồ sơ đủ GCN + GT, số trang, mã phiên chưa có kết quả OCR | Người vận hành | Trang **Chạy bước OCR** |
 | 3 | **Bước 4** OCR: tự xếp mỗi hồ sơ một thư mục, đọc từng trang bằng AI, trích thông tin, ghép người–thửa, lập bảng rà soát | Máy (15–60 phút/phiên) | Trang **Chạy bước OCR** |
 | 4 | **Rà soát**: đối chiếu từng dòng với ảnh, sửa ô sai, đặt *Đã kiểm* / *Loại bỏ* | Người kiểm | Trang **Rà soát OCR** |
 | 5 | **Bước 5** xuất báo cáo Excel theo mẫu, tự kiểm công thức | Người vận hành | Trang **Chạy bước OCR** |
@@ -76,14 +78,14 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
 
 Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục 3 nằm trên **Google Drive** thay cho `data/` của máy: mọi máy, mọi người làm trên một kho; máy chỉ giữ bản tạm trong lúc chạy một bước (kéo về → chạy → đẩy lên → kiểm → xóa bản tạm). Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive". Các bảng (bảng rà soát, sổ theo dõi, kết quả phân loại, bảng cập nhật thửa) là **Google Sheet**.
 
-**Đăng nhập (mỗi người, trên mỗi máy):** thanh bên → **Đăng nhập Google** → chọn **Gmail của chính bạn** (đã được quản trị chia sẻ địa bàn); mật khẩu chỉ gõ trên trang của Google. Lần đầu Google báo "chưa xác minh ứng dụng này": **Nâng cao → Đi tới …** (ứng dụng riêng của nhóm), cho phép Drive và Sheets. Chưa đăng nhập thì mọi trang (trừ Hướng dẫn) chỉ nhắc đăng nhập. Đăng nhập hết hạn sau **7 ngày** → bấm **Đăng nhập lại**. **Đăng xuất** khi giao máy cho người khác.
+**Đăng nhập (mỗi người, trên mỗi máy):** thanh bên → **Đăng nhập Google** → chọn **Gmail của chính bạn** (đã được quản trị chia sẻ địa bàn); mật khẩu chỉ gõ trên trang của Google. Lần đầu Google báo "chưa xác minh ứng dụng này": **Nâng cao → Đi tới …** (ứng dụng riêng của nhóm), cho phép Drive và Sheets. Chưa đăng nhập thì mọi trang (trừ Hướng dẫn) chỉ nhắc đăng nhập. Đăng nhập hết hạn sau **7 ngày** → bấm **Đăng nhập lại**. Giao máy cho người khác: bấm nút **đăng xuất** (biểu tượng mũi tên ra, cạnh Gmail ở thanh bên).
 
 **Khối ☁ Kho Drive:**
 - Thanh dung lượng Gmail của bạn và của kho; kho từ 80 % báo vàng, từ 95 % báo đỏ và chặn đẩy thêm → báo quản trị.
 - "N file của bạn chờ kho nhận sở hữu": máy quản trị nhận về kho 10 phút một lần; báo "Việc nền kho không cập nhật" → báo quản trị.
 - **Khóa máy này đang giữ**: sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút).
 - "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho**.
-- **Mở địa bàn trên Drive**. Ô Địa bàn chỉ có địa bàn đã chia sẻ cho Gmail của bạn; địa bàn mới / thêm người là việc của quản trị.
+- **Mở địa bàn trên Drive**. Ô Địa bàn chỉ có địa bàn đã chia sẻ cho Gmail của bạn; địa bàn mới / thêm người: bấm **＋** cạnh ô — máy quản trị tạo trên kho và chia sẻ luôn (**Tạo trên kho**), máy thành viên nhận hai lệnh để gửi quản trị.
 
 **Đưa file quét vào kho:** trang **Chạy bước OCR**, Bước 0 hoặc Bước 4 → khung **⬆ Tải hồ sơ quét từ máy này lên kho**: gõ tên **Bộ hồ sơ**, chọn PDF (`<Mã>-GCN.pdf`, `<Mã>-GT.pdf` — vào thẳng `<bộ>/<Mã>/`; tên sai bị từ chối kèm lý do) hoặc ZIP. File trùng tên đã có trên kho **không bị ghi đè**: đổi tên rồi tải lại. Ô chọn nguồn liệt kê bộ trên kho (dưới ô ghi `☁ kho:…`); **↻ Đọc lại kho** đọc lại danh sách. Luôn tải qua app, không kéo thả thẳng trên web Drive.
 
@@ -93,7 +95,7 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 
 **Nhiều máy cùng OCR một phiên (Bước 4):**
 1. Một máy chọn **Tiếp nhận cho nhiều máy** (nguồn + mã phiên mới) → **▶ Chạy**: đưa PDF lên kho, dựng bảng rà soát chưa có dòng — không OCR.
-2. **Mọi máy** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**: mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay, người kiểm bắt đầu được luôn.
+2. **Mọi máy có 9router** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**: mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay, người kiểm bắt đầu được luôn. Máy không gọi được model OCR (không có 9router) thì nút Chạy khóa kèm lời giải thích: máy đó chỉ tiếp nhận, tổng hợp và rà soát.
 3. **Bảng điều phối** tự làm mới 5 giây: từng hồ sơ ✓ xong / ● đang làm / ○ chưa, máy nào làm, lúc nào.
 4. Máy xong cuối **tự tổng hợp** phiên; cần làm tay thì chọn **Tổng hợp phiên nhiều máy** (tích *Tổng hợp cả khi còn hồ sơ chưa OCR* nếu chấp nhận thiếu). Máy treo: sau 10 phút máy khác tự nhận lại hồ sơ của nó.
 
@@ -110,14 +112,14 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (OCR)*): chọn **Mã phiên đang làm** ở trên cùng (chỉ liệt kê phiên của luồng này; đặt mã mới cho bộ hồ sơ này, ví dụ `phien_2026-10-24_NP`) — mã này dùng chung Bước 4 và Bước 5 của phiên, mỗi bộ hồ sơ quét một phiên; thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo` đánh dấu ✓ bước đã có kết quả. Bước 0 ở đây chỉ kiểm công cụ / khóa OCR, hồ sơ quét và kết quả OCR của phiên — luồng Excel có trang **Chạy bước Excel** riêng với bước Kiểm tra của nó. Cả ứng dụng mỗi lúc chỉ chạy một việc: đang chạy bước ở trang Chạy bước Excel thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước Excel" và nút Chạy khóa.
 
 **Bước 0 — Kiểm tra** (bấm *0 · Kiểm tra*):
-1. Ô *Hồ sơ quét định OCR* (bắt buộc): chọn thư mục bộ vừa chép. Khung **Sẵn sàng?** bên phải đếm PDF/ZIP trong `dau_vao/ho_so_quet/` và báo có khóa OCR chưa.
+1. Ô *Hồ sơ quét định OCR* (bắt buộc): chọn thư mục bộ vừa chép. Khung **Sẵn sàng?** bên phải đếm PDF/ZIP trong `dau_vao/ho_so_quet/` và báo máy này có gọi được model OCR không (OCR chỉ chạy ở máy có 9router; máy khác chỉ cảnh báo, vẫn tiếp nhận / tổng hợp / rà soát được).
 2. Giữ tích *Sắp xếp mỗi hồ sơ vào một thư mục riêng*. Bấm **▶ Chạy** (chưa chọn hồ sơ thì vẫn bấm được nhưng có cảnh báo vàng và log báo `✗`).
-3. Đọc log: dòng `✗` là lỗi phải sửa (chưa có khóa OCR, tên file sai, mã phiên đã có kết quả OCR — tích *Ép chạy lại* ở Bước 4 hoặc chọn mã khác); dòng `⚠` là cảnh báo (thiếu GCN hoặc GT, file để nhầm thư mục). Log cũng ước thời gian OCR.
+3. Đọc log: dòng `✗` là lỗi phải sửa (tên file sai, mã phiên đã có kết quả OCR — tích *Ép chạy lại* ở Bước 4 hoặc chọn mã khác); dòng `⚠` là cảnh báo (máy này không gọi được model OCR — OCR chỉ chạy ở máy có 9router; thiếu GCN hoặc GT; file để nhầm thư mục). Log cũng ước thời gian OCR.
 
 **Bước 4 — OCR** (bấm *4 · OCR*, chế độ *OCR mới*):
 1. *Nguồn PDF/ZIP*: cùng thư mục bộ đó. Dưới ô có ước thời gian OCR theo số PDF và số hồ sơ song song.
 2. *Hồ sơ xử lý song song*: mặc định bằng số nhân CPU (16 trên máy hiện tại); giảm nếu log báo 429 (dịch vụ quá tải).
-3. Bấm **▶ Chạy**. Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR (chỉ ở chế độ *OCR mới*).
+3. Bấm **▶ Chạy** (máy không gọi được model OCR thì nút khóa kèm lời giải thích — OCR chỉ chạy ở máy có 9router). Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR (chỉ ở chế độ *OCR mới*).
 4. Phiên nhiều hồ sơ nên thử trước 3–5 hồ sơ trong một thư mục bộ riêng (đặt mã phiên thử riêng).
 
 Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (số giấy tờ, tên, ngày sinh; **không** ghép chỉ vì tên gần giống) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
@@ -172,7 +174,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
 | Trang Báo cáo ngày báo `Chưa có file báo cáo ngày` / `Đang có người giữ "…:bao_cao_ngay"` | Tải file mẫu BÁO CÁO HẰNG NGÀY của phường lên ở ngay trang đó; máy khác hoặc lịch 2 giờ đang cập nhật thì chờ một lúc rồi bấm lại (khóa tự hết sau 10 phút) |
-| Bước 0 hoặc Bước 4 ở trang Chạy bước OCR báo `Chưa có khóa OCR` | Chưa đặt `NINE_ROUTER_API_KEY` (file `.secrets/khoa_api.env`) hoặc 9router chưa chạy; luồng Excel không cần khóa |
+| Bước 0 / Bước 4 ở trang Chạy bước OCR báo `Máy này không gọi được model OCR (…)` (Bước 4: nút Chạy khóa) | OCR chỉ chạy ở máy có 9router. Máy đó: mở 9router, kiểm `NINE_ROUTER_API_KEY` trong `.secrets/khoa_api.env`, mở lại giao diện. Máy khác: chạy OCR ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát. Luồng Excel không cần |
 | Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR*: chọn thư mục bộ hoặc file ZIP rồi chạy lại |
 | Log có `✗ HẾT HẠN MỨC 9router` | Hết hạn mức dịch vụ: đợi mở lại rồi OCR lại các hồ sơ "Chưa OCR xong" với mã phiên mới |
 | `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích *Ép chạy lại* để chuyển kết quả OCR cũ vào `_cu_<thời gian>/` (không xóa; giữ Bước 1, Bước 3) rồi chạy lại, hoặc đặt mã phiên mới |
@@ -192,4 +194,173 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Lưu dòng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: Làm mới, xem lại rồi lưu |
 | "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
 | "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
+
+## 9. Hỏi đáp
+
+Câu hỏi thường gặp của người dùng app, chia theo luồng: câu hỏi in đậm, trả lời ngay sau. Đường dẫn tính từ thư mục địa bàn `data/<tỉnh>/<phường>/` (chế độ kho: cùng cây đó trên Google Drive). Lỗi khác: tra đúng câu trên màn hình trong bảng lỗi thường gặp.
+
+### Tóm tắt: mỗi bước cần gì, ra gì
+
+| Bước | Cần gì (đặt ở đâu) | Ra gì (ở đâu) | Chạy được khi |
+|---|---|---|---|
+| **0 · Kiểm tra** (luồng Excel) | *File TDP mới* (bắt buộc), *File TDP cũ để gộp*, *Tổng hợp thửa đã xử lý* trong `dau_vao/excel/`; mã phiên định dùng | Chỉ log ✓/⚠/✗, không tạo file | Luôn bấm được; có ✗ thì sửa trước khi chạy Bước 1 |
+| **0 · Kiểm tra** (luồng OCR) | Thư mục bộ hoặc ZIP trong `dau_vao/ho_so_quet/` (bắt buộc); mã phiên định dùng | Log ✓/⚠/✗; tích *Sắp xếp* thì PDF rời được dời vào thư mục `<Mã>/` | Luôn bấm được; có ✗ thì sửa trước khi chạy Bước 4 |
+| **1 · Phân loại** | Cùng bộ Excel đã kiểm; mã phiên mới; tên tổ dân phố | `dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` (+ `phan_loai.json`) | Đã chọn *File TDP mới* và *Tổ dân phố của phiên* |
+| **2 · Sổ theo dõi** | Một phiên đã chạy Bước 1 | `theo_doi/THEO_DOI_GCN.xlsx` — một sổ cho cả địa bàn, bản cũ sao lưu ở `theo_doi/sao_luu/` | Có phiên Bước 1; sổ không đang mở trong Excel |
+| **3 · Đơn Word** | Sổ theo dõi đã nhập cột vàng | `dot/<mã phiên>/bieu_mau/`: `dat_o/`, `nong_nghiep_1chu1thua/`, `nong_nghiep_1chunhieuthua/` + `LY_DO_CHUA_TAO_<mã phiên>.xlsx` | Có sổ theo dõi (khung *Sẵn sàng?* đếm số thửa đủ điều kiện) |
+| **4 · OCR** | `<Mã>-GCN.pdf`, `<Mã>-GT.pdf` (hoặc ZIP) trong `dau_vao/ho_so_quet/<bộ>/`; mã phiên mới | `dot/<mã phiên>/`: `ho_so/<Mã>/` (bản sao PDF, ảnh từng trang, dữ liệu máy đọc), `ra_soat.xlsx`, `manifest.json`, `tong_ket.json` | Máy có 9router và khóa OCR; mã phiên chưa OCR, hoặc tích *Ép chạy lại* |
+| **5 · Báo cáo** | Phiên Bước 4 đã rà soát; mẫu báo cáo trong `data/templates/excel/`; LibreOffice | `dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx` + `dot/<mã phiên>/log/<tên báo cáo>_kiem.json` | Mọi dòng đạt chuẩn, hoặc chọn chế độ *Tách* |
+| **Bản đồ** | File `.dgn` bản đồ địa chính: chọn ở trang Bản đồ, hoặc chép vào `dau_vao/ban_do/<bộ>/` | `ban_do/<bộ>/<tờ>.json`; cập nhật thửa nhập trên trang ghi vào `ban_do/CAP_NHAT_THUA.xlsx` | Máy có MicroStation V8i (chỉ để đọc .dgn; xem tờ đã đọc thì không cần) |
+
+### Chung
+
+**Hai luồng là gì, bắt đầu ở trang nào?** *Luồng Excel đất đai* (trang **Chạy bước Excel**: 0 → 1 → 2 → 3, kèm trang Sổ theo dõi và Bản đồ) đi từ Excel của tổ tới đơn đăng ký Word. *Luồng hồ sơ quét* (trang **Chạy bước OCR**: 0 → 4 → 5, kèm trang Rà soát OCR) đi từ PDF quét GCN và CCCD tới báo cáo Excel. Hai luồng độc lập; số bước giữ theo tên script nên khớp với log.
+
+**Địa bàn, tổ dân phố, phiên khác nhau thế nào?** *Địa bàn* là tỉnh / phường (thư mục `data/<tỉnh>/<phường>/`, chọn ở thanh bên). *Tổ dân phố* (TDP) là đơn vị làm hằng ngày trong địa bàn (ô *Tổ dân phố* ở thanh bên). *Phiên* là một mã dùng chung các bước của một luồng: luồng Excel mỗi TDP một phiên (Bước 1–3), luồng OCR mỗi bộ hồ sơ quét một phiên (Bước 4–5); mọi kết quả của phiên nằm trong `dot/<mã phiên>/`. Trước 24/10/2026 phiên gọi là *đợt*, nên thư mục vẫn tên `dot/`.
+
+**Đặt mã phiên thế nào?** Ô *Mã phiên đang làm* trên cùng trang Chạy bước: chọn phiên đã có, hoặc chọn **＋ Phiên mới…** rồi gõ mã ở ô *Mã phiên mới* (chữ, số, gạch dưới / gạch ngang; mặc định `phien_<ngày>`), không trùng phiên đã có. Mỗi trang Chạy bước chỉ liệt kê phiên của luồng mình.
+
+**Bước 0 có sửa gì không? ✓ ⚠ ✗ nghĩa là gì?** Bước 0 chỉ đọc; việc duy nhất nó ghi là dời PDF rời vào thư mục `<Mã>/` khi tích *Sắp xếp* (giữ tên và nội dung file). ✓ đạt; ⚠ cảnh báo, vẫn chạy tiếp được; ✗ lỗi phải sửa trước khi chạy bước sau.
+
+**Chương trình có xóa hay ghi đè dữ liệu không?** Không xóa. File trong `dau_vao/` không bị sửa (trừ *Sắp xếp*); *Ép chạy lại* ở Bước 4 dời kết quả cũ sang `dot/<mã phiên>/_cu_<thời gian>/`; Bước 3 dời đơn cũ sang `bieu_mau/_cu_<giờ>/`; sổ theo dõi và bảng rà soát được sao lưu trước mỗi lần ghi; Bước 5 mỗi lần xuất một file mới. Riêng Bước 1 chạy lại với mã phiên đã có kết quả thì ghi đè kết quả phân loại của phiên đó (giao diện cảnh báo trước) — nên dùng mã mới. Thư mục `_cu_…` bạn xóa tay khi chắc không cần.
+
+**Một lúc chạy được mấy việc?** Một việc cho cả ứng dụng, kể cả việc của luồng kia: trang báo "Đang chạy … — xem/dừng ở trang Chạy bước …" và khóa nút Chạy. Đóng cửa sổ đen là tắt giao diện, việc đang chạy cũng dừng.
+
+**Làm sao biết đang ở bước nào, còn thiếu gì?** Thanh bước của trang Chạy bước (✓ đã có kết quả, ● dở dang, ○ chưa chạy) và khung *Sẵn sàng?* (kiểm trực tiếp trên dữ liệu). Xem toàn cảnh: `python -X utf8 scripts/tinh_trang.py` in tình trạng từng bước kèm lệnh cho bước kế tiếp và lưu `data/_he_thong/tinh_trang/TINH_TRANG_<ngày_giờ>.md` để gửi tổ.
+
+**Log và lịch sử chạy ở đâu?** Trang Chạy bước: mục **Log** (lọc *Chỉ cảnh báo & lỗi*, tải .log) và **Lịch sử chạy** (20 lần gần nhất); file log nằm ở `data/_he_thong/log_giao_dien/`.
+
+**Báo `Permission denied`, "đang mở trong Excel" hay "file đã bị sửa ngoài"?** File đang mở trong Excel hoặc vừa được sửa ở chỗ khác: đóng Excel, bấm *Làm mới* (hoặc *Làm mới từ file*), rồi lưu / chạy lại. Đừng mở sổ theo dõi hay bảng rà soát trong Excel khi đang sửa trên web.
+
+**Dữ liệu có rời khỏi máy không?** OCR: ảnh từng trang GCN / CCCD được gửi qua 9router tới nhà cung cấp GPT (đã xác nhận 22/10/2026). Chế độ kho: dữ liệu nằm trên Google Drive của tài khoản kho, chỉ người được chia sẻ địa bàn mới thấy. Không sao chép dữ liệu ra ngoài đơn vị.
+
+### Luồng Excel đất đai (Bước 0–3, Sổ theo dõi, Bản đồ)
+
+**Excel của tổ cần những gì?** Đặt vào `dau_vao/excel/`, giữ nguyên tên; mỗi tổ tối đa ba file: *TDP mới* (bắt buộc, ưu tiên khi trùng thửa), *TDP cũ để gộp* và *Tổng hợp thửa đã xử lý* (nếu tổ có). File TDP: sheet đầu tiên có đủ các cột `Xã 2 cấp`, `Xã 3 cấp`, `Số tờ bản đồ`, `Số thứ tự thửa đất`, `Thông tin chủ`, `Địa chỉ thửa đất chi tiết`, `Diện tích`, `Mã loại đất`; có cột `Tên chủ`, `Đã thu hồi` thì được dùng. File đã xử lý: sheet `BIEU 01` (đổi được ở ô sheet đi kèm), có cột `Số hiệu tờ trên bản đồ địa chính` và `Số thứ tự thửa trên bản đồ địa chính`. Nhận `.xlsx`, `.xlsm`; `.xls`, `.ods` được LibreOffice chuyển trước. Tên cột xuống dòng, thừa khoảng trắng hay có dòng tiêu đề phía trên thì máy vẫn nhận. Đặt tên file kiểu `TDP <tên>_1.xlsx` thì Bước 1 tự gợi ý tên TDP.
+
+**Bước 1 gộp, lọc, phân loại thế nào?** Theo thứ tự:
+
+1. *Khóa thửa* = số tờ + số thửa (cột `Số tờ bản đồ`, `Số thứ tự thửa đất`), chuẩn hóa để `47` = `47.0` = `047`.
+2. *Gộp*: thửa có ở cả file mới và file cũ → giữ dòng của file mới; trùng trong cùng một file → giữ dòng đầu; mỗi cặp trùng ghi ở sheet `Khác biệt trùng khóa` kèm chỗ khác (chủ, diện tích, mã đất, thu hồi). Dòng thiếu số tờ hoặc số thửa vẫn giữ và kèm vào `Cần rà soát`.
+3. *Lọc thu hồi*: `Đã thu hồi` = 1 → loại. Sheet đầu không có cột này thì lấy cờ từ sheet con cùng file; không sheet nào có thì log ⚠ và file đó chưa được lọc thu hồi. Giá trị lạ (khác 1, không trống) không loại mà đưa vào `Cần rà soát`.
+4. *Tách đất UBND*: tên chủ có chữ "UBND" → sheet `Đất UBND`. Tên chủ lấy cột `Tên chủ` (tổ ghi) trước, trống thì `Thông tin chủ` (bản đồ địa chính).
+5. *Lọc thửa đã xử lý*: thửa có trong file tổng hợp đã xử lý (so theo số tờ / số thửa bản đồ địa chính) → loại, liệt kê ở `Đã xử lý - loại`.
+6. *Phân loại* theo mã đất đầu tiên: `ONT`, `ODT`, `OTC` → Đất ở; mã nông nghiệp (`LUA`, `CLN`, `HNK`, `NTS`…) → Nông nghiệp; còn lại → `Đất khác`. *Có chủ* = ô tên chủ không trống. Mã ghép (`ODT+CLN`) xếp theo mã đầu và kèm vào `Cần rà soát`; mã trống hoặc ngoài danh mục cũng vậy.
+
+Kết quả `PHAN_LOAI_DAT.xlsx`: `TỔNG HỢP` (mọi thửa còn phải làm), `Đất ở - Có chủ`, `Đất ở - Chưa có chủ`, `NN - Có chủ`, `NN - Chưa có chủ`, `Đất UBND`, `Đất khác`, `Cần rà soát` (kèm lý do; các dòng này vẫn nằm trong sheet phân loại), `Khác biệt trùng khóa`, `Đã xử lý - loại`. Không có file cũ thì bỏ bước gộp; không có file đã xử lý thì không lọc thửa đã xử lý (log cảnh báo).
+
+**Tên tổ dân phố ở Bước 1 để làm gì?** Ghi vào cột `TDP` của kết quả và sổ theo dõi, và là phạm vi của ô *Tổ dân phố* ở thanh bên (Bản đồ, Cần quy chủ, đối chiếu chỉ tính TDP đó). App gợi ý từ tên file `TDP <tên>_1.xlsx` (bỏ hậu tố bản sao như `_1`, `(1)`, năm); không suy được thì phải chọn hoặc gõ — nút Chạy chỉ bật khi đã có.
+
+**Sổ theo dõi (Bước 2) có làm mất phần đã nhập không?** Không. Sổ có một dòng cho mỗi thửa (theo mã tờ-thửa) và dùng chung mọi phiên, mọi TDP của địa bàn. Cột **xanh** (A–M, có cột TDP) là dữ liệu máy lấy từ Bước 1 — không sửa; cột **vàng** (N–AI) là phần người nhập kết quả điều tra (có dropdown). Chạy lại Bước 2: giữ nguyên mọi dòng và mọi ô vàng đã nhập, chỉ thêm thửa mới và điền TDP còn trống; nguồn thay đổi (chủ, diện tích khác, thửa của TDP đó không còn trong nguồn) không ghi đè mà ghi vào sheet `Xung đột nguồn`; bản cũ tự sao lưu ở `theo_doi/sao_luu/`. Cột `Kiểm tra` tự cảnh báo khi nhập thiếu nhất quán.
+
+**Nhập sổ theo dõi ở đâu?** Trang **Sổ theo dõi**: lọc thửa, sửa cột vàng ngay trong bảng, bấm **Lưu vào sổ theo dõi** (sao lưu trước, giữ công thức và dropdown). Hoặc mở `THEO_DOI_GCN.xlsx` bằng Excel, sheet `THEO DÕI` — nhưng không mở cùng lúc với trang web. Chế độ kho: sổ là Google Sheet, nhiều người sửa cùng lúc được.
+
+**Khi nào một thửa được in đơn (Bước 3)?** Khi đủ cả ba:
+
+- *Xác minh chủ* = Đã xác minh, *Tình trạng cấp GCN* = Chưa cấp, *Đồng sử dụng* = Không;
+- có *Chủ sử dụng xác minh*, *Số CCCD*, *Địa chỉ thường trú*, số tờ, số thửa, diện tích, địa chỉ thửa và mã loại đất;
+- là đất ở hoặc đất nông nghiệp; đất ở phải mã `ONT` hoặc `ODT` (mã ghép thì tách trước).
+
+Đất ở: mỗi thửa một đơn (`dat_o/`). Đất nông nghiệp gom theo số CCCD: chủ có một thửa → `nong_nghiep_1chu1thua/`, nhiều thửa → một đơn trong `nong_nghiep_1chunhieuthua/`; cùng CCCD mà khác tên thì không in, ghi lý do. Thửa chưa đủ điều kiện được liệt kê kèm lý do trong `LY_DO_CHUA_TAO_<mã phiên>.xlsx` — bổ sung ở sổ theo dõi rồi chạy lại. Máy không tự điền thời điểm sử dụng, nguồn gốc, thời hạn: chỉ lấy từ sổ.
+
+**Bước 3 in đơn cho TDP nào?** Cho mọi thửa đủ điều kiện trong sổ theo dõi của cả địa bàn (sổ dùng chung mọi TDP); đơn ghi vào `dot/<mã phiên>/bieu_mau/` của phiên đang chọn.
+
+**Chạy lại Bước 3 thì đơn cũ đi đâu?** Đơn đã có mà lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời sang `bieu_mau/_cu_<giờ chạy>/`, không xóa — thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại; đừng in đơn trong `_cu_…`. Đơn đã ký lưu vào `dau_vao/bieu_mau_da_ky/`.
+
+**Trang Bản đồ đọc file .dgn thế nào?** Máy phải cài MicroStation V8i (chỉ để đọc .dgn; xem tờ đã đọc thì không cần). Chọn file `.dgn` (bản đồ địa chính MicroStation / gCadas) ở khối **File bản đồ (.dgn) của địa bàn** là tự đọc; file chép tay vào `dau_vao/ban_do/<bộ>/` thì bấm **Đọc**. Máy mở MicroStation ngầm, lấy các đoạn ranh và nhãn chữ → dựng đa giác thửa từ mạng ranh (level ranh = level có nhiều đoạn nhất) → ghép nhãn trong từng thửa thành số thửa, loại đất, diện tích, chủ, địa chỉ (chữ TCVN3 đổi sang Unicode) → đổi tọa độ VN-2000 sang WGS84 → ghi `ban_do/<bộ>/<tờ>.json`. Mỗi tờ vài giây; file tổng nhiều tờ (có khung "TỜ SỐ N") tự tách từng tờ. Số tờ lấy từ số đầu tiên trong tên file (`DC81.dgn` → 81); sai thì gõ ô **Số tờ** rồi **Đọc lại**. Màu thửa theo kết quả Bước 1 (có chủ, chưa có chủ, UBND…) và phần cập nhật thửa nhập ngay trên trang (đã xác minh); trang Bản đồ không cần Bước 2, 3.
+
+**Bảng đối chiếu ở trang Bản đồ nói gì?** Bốn loại: thửa trên bản đồ mà Bước 1 không có; thửa trong Bước 1 mà bản đồ không thấy; thửa lệch loại đất hoặc diện tích giữa hai nguồn (nghi quy chủ sai số thửa); thửa có trong Bước 1 của nhiều TDP. Tải được Excel đủ bốn sheet.
+
+**Bước 0 hoặc Bước 1 báo `thiếu cột bắt buộc`?** So phần `cột đọc được: […]` trong log Bước 0 với danh sách cột ở câu "Excel của tổ cần những gì?", sửa tên cột trong Excel rồi chạy lại.
+
+**Log báo `KHÔNG tìm thấy cột "Đã thu hồi"`?** Không sheet nào của file có cột này: Bước 1 chưa lọc thu hồi cho file đó — xử lý tay các thửa đã thu hồi.
+
+**Bước 1 báo `Không suy được tên tổ dân phố`?** Chọn hoặc gõ tên ở ô *Tổ dân phố của phiên* (dòng lệnh: thêm `--tdp "<tên>"`).
+
+**Bước 0 / Bước 1 đứng mãi ở `Đọc file nguồn`?** Dòng cuối log `đang đọc…` là đang nạp file lớn — chờ thêm; `LibreOffice đang chuyển …` là file `.xls` / `.ods` hoặc công thức chưa có giá trị, máy chờ tối đa 5 phút rồi báo ✗. Treo thì kết thúc `soffice.exe` trong Task Manager rồi chạy lại; nhanh nhất là mở file bằng Excel, **Lưu dưới dạng .xlsx**.
+
+**Bước 3 báo chưa có sổ theo dõi?** Chạy Bước 2 trước (cần một phiên Bước 1).
+
+**Trang Bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?** File .dgn trống, chỉ có lưới km / khung tờ, hoặc nhầm file không phải bản đồ địa chính: mở trong MicroStation kiểm tra, tải đúng file (cùng tên thì thay file cũ) rồi đọc lại.
+
+### Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)
+
+**Quét và đặt tên file thế nào?** Mỗi hồ sơ tối đa hai PDF: `<Mã>-GCN.pdf` (mọi trang GCN, kể cả trang biến động) và `<Mã>-GT.pdf` (CCCD / CMND hai mặt của mọi người có tên trên GCN). *Mã* là số phát hành GCN đúng như trên giấy, giữ số 0 đầu và khoảng trắng. Trước loại giấy dùng `-`, `_` hoặc khoảng trắng; ghi chú sau loại giấy vẫn nhận nhưng có cảnh báo; loại khác `GCN` / `GT` (`-GTN`, `-CT`…) bị bỏ qua và liệt kê ở sheet *File bỏ qua*. Hồ sơ thiếu một loại giấy vẫn xử lý phần có (dòng đỏ để bổ sung).
+
+**Đặt file quét ở đâu?** Chép cả bộ vào một thư mục bộ `dau_vao/ho_so_quet/<bộ>/`. PDF rời hay đã xếp theo `<Mã>/` đều được — Bước 0 (tích *Sắp xếp*) và Bước 4 tự xếp; ZIP cũng được (ZIP chứa đường dẫn bất thường bị từ chối). Chế độ kho: tải lên qua app.
+
+**Bước 0 của luồng này kiểm gì?** Khóa OCR (máy có OCR được không), LibreOffice, tên file PDF, file nằm nhầm thư mục của hồ sơ khác, hồ sơ đủ GCN + GT, tổng số trang và ước thời gian OCR, mã phiên đã có kết quả OCR chưa.
+
+**Máy nào chạy được OCR?** Chỉ máy có **9router** (`http://localhost:20128/v1`) và khóa `NINE_ROUTER_API_KEY` (quản trị đặt một lần trong `.secrets\\khoa_api.env`) — hiện là máy của người phụ trách OCR. Máy khác không OCR: nút chạy OCR ở đó bị khóa kèm lời giải thích; máy đó vẫn kiểm tra, rà soát và chạy Bước 1–3, 5. Tesseract (OCR ngay trong máy) đang tắt nên không có cách OCR khác.
+
+**Bước 4 làm gì với mỗi hồ sơ?**
+
+1. Tiếp nhận: kiểm tên file, lấy mã hồ sơ theo tên file, chép PDF vào `dot/<mã phiên>/ho_so/<Mã>/` (PDF nguồn không bị sửa); file tên sai sang `ho_so/_bo_qua/`.
+2. Dựng ảnh từng trang, dò hướng (hỏi model bằng ảnh nhỏ) và xoay thẳng.
+3. Đọc chữ bằng AI qua 9router (mỗi file gửi 4 trang cùng lúc); dòng ngày ký và số vào sổ viết tay trên GCN được đọc thêm một lượt riêng — hai lượt khác nhau thì ô tô vàng kèm ghi chú.
+4. Trích thông tin: trên GCN số phát hành, ngày cấp, số vào sổ, chủ, tờ / thửa, diện tích, loại đất, địa chỉ thửa, biến động; trên thẻ họ tên, số định danh, ngày sinh, giới tính, thường trú (mỗi thẻ tách riêng, hai mặt của một người ghép lại).
+5. Ghép người với thửa (câu dưới), đổi địa chỉ thửa sang 2 cấp và tra mã xã theo phường sau sáp nhập, tính tờ / thửa bản đồ địa chính (V/W) từ tờ / thửa trên GCN.
+6. Lập bảng rà soát `ra_soat.xlsx`, tô màu từng dòng.
+
+Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh nhỏ, hoặc hết hạn mức) thì hồ sơ đó ghi **"Chưa OCR xong"** và log có dòng đỏ `✗`.
+
+**Máy ghép người với thửa thế nào?** Thẻ (GT) là nguồn định danh, GCN cho biết ai là chủ thửa nào. Mỗi người trên thẻ được khớp với chủ trên GCN theo tên; tên trên GCN đọc méo thì khớp theo số giấy tờ (CMND 9 số khớp 9 số cuối CCCD); tên lệch một ký tự (Võ / Vũ) vẫn ghép nhưng có ghi chú để xem ảnh. Mỗi người × mỗi thửa trên GCN là một dòng (GCN hai người, hai thửa → 4 dòng). Chủ trên GCN không có thẻ → dòng *Trên GCN, thiếu GT*; thẻ không thấy tên trên GCN → dòng *Chỉ có GT, chưa thấy tên trên GCN*; thẻ không đọc được số → dòng riêng. GCN có chuyển quyền (tặng cho, thừa kế, chuyển nhượng) mà thẻ là của người nhận thì chủ cũ không lập dòng, chỉ ghi chú. Thửa gốc "tách ra từ thửa …" không sinh dòng.
+
+**Màu dòng trong bảng rà soát nghĩa là gì?** Đỏ ưu tiên hơn xanh, xanh hơn vàng. 🔴 **Đỏ**: thiếu GCN hoặc GT, trang chưa OCR xong, người không có thẻ, thẻ không đọc được số, hoặc không đọc ra thông tin nào. 🟢 **Xanh**: GCN và thẻ không khớp (tên, số giấy tờ cùng loại) hoặc GCN có chuyển nhượng / thừa kế / tặng cho — xác minh chủ hiện tại. 🟡 **Vàng**: thiếu một trường quan trọng, đọc mờ hoặc chữ viết tay không chắc. Không màu: máy không thấy vấn đề, vẫn phải đối chiếu. Cột G *Vấn đề tự phát hiện* (chip vàng trên trang Rà soát OCR) nói cụ thể cần nhìn gì.
+
+**Thế nào là rà soát xong một dòng, thế nào là đạt chuẩn?** Đối chiếu với ảnh, sửa thẳng ô sai, đặt *Trạng thái rà soát* = **Đã kiểm** (hoặc **Loại bỏ** với dòng trùng, thẻ rác). Dòng **đạt chuẩn** = Đã kiểm **và** đủ bốn cột C (số phát hành), D (ngày cấp), I (số định danh), J (ngày sinh). Ngày nhập `dd/mm/yyyy`; giá trị `0`, "không rõ" hay phỏng đoán không tính là có.
+
+**Bước 5 xuất báo cáo thế nào, chế độ Tách là gì?** Bước 5 lấy bảng rà soát (giá trị người kiểm sửa là giá trị cuối), điền vào mẫu báo cáo thu thập (giữ nguyên mẫu), ghi mọi ô đã sửa khác máy đọc (`cũ → mới`) cùng ghi chú vào sheet `DoiChieu`, rồi tính lại công thức bằng LibreOffice và kiểm. Dòng *Loại bỏ* không vào báo cáo (chỉ liệt kê ở `DoiChieu`). Hai chế độ: *Chỉ xuất khi mọi dòng đạt chuẩn* (mặc định) — còn dòng chưa đạt thì dừng, không tạo file và báo số dòng; *Tách: dòng chưa đạt sang sheet riêng* — dòng đạt chuẩn vào báo cáo, dòng chưa đạt sang sheet `Chưa đạt chuẩn` kèm lý do; rà soát nốt rồi xuất lại để đưa vào.
+
+**Báo cáo nằm ở đâu, xuất lại có đè không?** `dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx`; mỗi lần xuất một file mới, không đè file cũ. Dòng cuối log phải là **BÁO CÁO ĐẠT KIỂM CÔNG THỨC** (kết quả kiểm ở `dot/<mã phiên>/log/<tên báo cáo>_kiem.json`); báo CHƯA ĐẠT thì đọc lý do, không bàn giao.
+
+**Bàn giao gồm những gì?** File báo cáo và thư mục `dot/<mã phiên>/ho_so/` (mỗi hồ sơ một thư mục có PDF gốc); nén cả thư mục phiên nếu cần gửi. Sau đó cập nhật kết quả xác minh vào sổ theo dõi bằng tay, ghi nguồn.
+
+**Phiên đã OCR rồi, muốn chạy lại?** Tích **Ép chạy lại** ở Bước 4: kết quả OCR cũ (kể cả bảng rà soát đã kiểm) dời sang `dot/<mã phiên>/_cu_<thời gian>/` rồi OCR lại từ đầu — không xóa gì; kết quả Bước 1, 3 giữ nguyên. Hoặc đặt mã phiên mới. Chỉ vài hồ sơ "Chưa OCR xong" thì chép PDF của các hồ sơ đó ra một thư mục bộ riêng và chạy Bước 4 với mã phiên mới, không OCR lại cả phiên.
+
+**Chế độ "Chỉ tạo lại bảng rà soát" dùng khi nào?** Khi cần dựng lại bảng rà soát từ kết quả OCR đã có — không OCR lại, không tốn hạn mức. Phiên đã có `ra_soat.xlsx` thì bảng mới ghi thành `ra_soat_moi_<giờ>.xlsx`, bảng đang rà soát không bị đè.
+
+**OCR mất bao lâu?** Giao diện ước thời gian trước khi chạy; cả phiên khoảng 3 800 trang mất 2–3 giờ. Số hồ sơ song song mặc định bằng số nhân CPU, mỗi hồ sơ gửi 4 trang cùng lúc; log báo 429 (dịch vụ quá tải) thì giảm. Bộ lớn nên thử trước 3–5 hồ sơ với mã phiên thử riêng.
+
+**Làm sao biết OCR tốt lên hay xấu đi?** Chấm điểm theo bộ chuẩn, chỉ bằng dòng lệnh: lập bộ chuẩn một lần từ bảng rà soát đã kiểm `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "<ra_soat đã kiểm>.xlsx"`, rồi chấm từng phiên `python -X utf8 scripts/danh_gia_ocr.py --dot <mã phiên>` → `dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, dòng sai lệch).
+
+**Báo "Chưa có khóa OCR" hoặc máy không gọi được model OCR?** Ở máy OCR: kiểm 9router đang chạy và khóa đã đặt trong `.secrets\\khoa_api.env`, rồi mở lại giao diện. Ở máy khác: bình thường — máy đó không OCR, chỉ rà soát và chạy Bước 1–3, 5.
+
+**Báo `Đã có kết quả OCR cho phiên …`?** Phiên này đã OCR: tích *Ép chạy lại* hoặc đặt mã phiên mới (xem câu "Phiên đã OCR rồi, muốn chạy lại?").
+
+**Log có `✗ HẾT HẠN MỨC 9router`?** Combo hết hạn mức; các trang nêu tên ghi "Chưa OCR xong". Xem Quota Tracker trên dashboard 9router, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới.
+
+**File không được OCR, nằm trong *File bỏ qua*?** Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` rồi chạy phiên bổ sung với mã phiên mới.
+
+**Bước 5 báo `Còn N dòng chưa đạt chuẩn`?** Rà soát nốt (đặt Đã kiểm, điền đủ C, D, I, J), hoặc xuất ở chế độ *Tách*.
+
+**Bước 5 báo `Không thấy mẫu …` hoặc `Mẫu không đạt …`?** Mẫu báo cáo `BaoCao_ThuThap_OCR_20-10-2026.xlsx` không có trong kho mã: chép tay từ máy đang chạy vào `data/templates/excel/`; mẫu bị sửa sheet, tiêu đề hay công thức thì chép lại mẫu gốc.
+
+**Báo `Không tìm thấy LibreOffice`?** Cài LibreOffice: thiếu nó báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt kiểm công thức, và Bước 1 không đọc được `.xls`.
+
+### Kho dữ liệu chung (Google Drive)
+
+**Chế độ kho khác chế độ máy thế nào?** Chế độ máy: dữ liệu nằm trong `data/<tỉnh>/<phường>/` của chính máy. Chế độ kho (quản trị bật trên máy): cùng cây thư mục nhưng nằm trên Google Drive dùng chung, nhiều máy, nhiều người làm trên một kho; các bảng (sổ theo dõi, bảng rà soát, kết quả phân loại, bảng cập nhật thửa) là Google Sheet. Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive".
+
+**Đăng nhập thế nào, bao lâu phải đăng nhập lại?** Mỗi người đăng nhập **Gmail của chính mình** trên từng máy: thanh bên → **Đăng nhập Google**, mật khẩu chỉ gõ trên trang của Google; lần đầu Google báo "chưa xác minh ứng dụng này" thì bấm **Nâng cao → Đi tới …**. Đăng nhập hết hạn sau 7 ngày → bấm **Đăng nhập lại**. Giao máy cho người khác: bấm nút đăng xuất cạnh Gmail ở thanh bên. Vì mỗi người một Gmail, lịch sử Drive và Google Sheet ghi đúng người sửa.
+
+**Nhiều máy làm chung thì mỗi máy làm được gì?** Mọi máy đã đăng nhập: Bước 0–3, 5, rà soát OCR, sổ theo dõi, Bản đồ (đọc .dgn thì máy cần MicroStation). Bước 4 OCR: chỉ máy có 9router. Máy quản trị: thêm tạo địa bàn, chia sẻ cho Gmail và việc nền của kho.
+
+**Khóa là gì, gặp "Đang có người giữ …" thì làm sao?** Khi chạy một bước, máy giữ khóa của việc đó (phiên Excel, sổ theo dõi, phiên OCR, bộ bản đồ…) để máy khác không chạy trùng; đang chạy thì khóa được gia hạn liên tục, máy treo thì khóa tự hết sau 10 phút. Gặp `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` thì chờ. Đã bấm **Dừng** hoặc máy treo: bấm **Giải phóng khóa của máy này** trên chính máy đó để người khác làm được ngay.
+
+**Vùng tạm là gì, có phải dọn không?** Mỗi lần chạy một bước, máy kéo đúng phần đầu vào cần dùng về một thư mục tạm trong `C:\\GTDD_TAM` (chỉ tài khoản Windows của bạn đọc được), chạy bước, đẩy kết quả lên kho, kiểm đủ từng file rồi mới xóa bản tạm. Mất mạng giữa chừng thì bản tạm được giữ và thanh bên báo "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" → có mạng lại bấm **⬆ Đẩy tiếp lên kho**. Đừng tự xóa `C:\\GTDD_TAM`.
+
+**"N file của bạn chờ kho nhận sở hữu" là gì?** File bạn tạo trên kho lúc đầu thuộc Gmail của bạn và tính vào dung lượng Gmail của bạn; app đề nghị chuyển sở hữu về tài khoản kho, máy quản trị nhận 10 phút một lần nên số này tự giảm. Báo "Việc nền kho không cập nhật" hoặc file chờ quá một ngày → báo quản trị. Gmail của bạn nên còn trống ít nhất 2 GB.
+
+**Máy quản trị là máy nào, tạo địa bàn mới thế nào?** Máy quản trị là máy đã đăng nhập tài khoản kho (`python -X utf8 scripts/kho_dang_nhap.py --kho`), hoặc Gmail đang đăng nhập chính là tài khoản kho. Ở máy đó, hộp **Thêm địa bàn** (nút **＋** cạnh ô Địa bàn) có ô **Chia sẻ cho Gmail** và nút **Tạo trên kho**: tạo thư mục trên kho, cấp cho từng Gmail quyền sửa địa bàn và `_he_thong`, quyền xem `templates`, `chuan`, rồi chuyển ngay sang địa bàn mới (Gmail mới phải có trong Test users của app Google trước khi đăng nhập). Máy thành viên không tự tạo: hộp ghi sẵn hai lệnh để gửi quản trị; quản trị chạy xong thì địa bàn hiện trong ô sau tối đa 1 phút.
+
+**Đưa file lên kho thế nào?** Dùng khung **⬆ Tải … từ máy này lên kho** trên trang Chạy bước: Excel TDP ở Bước 0–1 trang Chạy bước Excel; PDF hoặc ZIP ở Bước 0 và Bước 4 trang Chạy bước OCR (gõ tên **Bộ hồ sơ**). PDF tên sai bị từ chối kèm lý do; file trùng tên đã có trên kho **không bị ghi đè** — đổi tên rồi tải lại. Luôn tải qua app, không kéo thả thẳng trên web Drive.
+
+**Trên web Drive và Google Sheet được làm gì?** Sửa ô trong Google Sheet được, cùng lúc với app; không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → bấm Làm mới, xem lại rồi lưu. **Không đổi tên, di chuyển, xóa file / thư mục trên web Drive**; muốn làm lại OCR dùng *Ép chạy lại*, cần xóa thì nhờ quản trị.
+
+**Nhiều máy cùng OCR một phiên thế nào?** Khi có từ hai máy OCR được: một máy chạy **Tiếp nhận cho nhiều máy** (đưa PDF lên kho, dựng bảng rà soát chưa có dòng), rồi mỗi máy OCR chọn **Tham gia OCR phiên đang chạy**; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay, máy xong cuối tự tổng hợp. Chi tiết ở mục Kho dữ liệu chung.
+
+**Gặp "Gmail này chưa được chia sẻ địa bàn …" hoặc "Chỉ có quyền xem …"?** Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa.
+
+**Gặp "Kho đã dùng …%" hoặc "Kho gần đầy"?** Kho dùng từ 80 % báo vàng, từ 95 % chặn đẩy thêm: báo quản trị.
 '''
