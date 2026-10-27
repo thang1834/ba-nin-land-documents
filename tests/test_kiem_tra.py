@@ -21,6 +21,7 @@ def kt(dia_ban_tam, monkeypatch):
 def co_khoa(monkeypatch):
     from ocr import llm_ocr
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [{'name': 'x', 'model': 'm'}])
+    monkeypatch.setattr(llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'x (m)'))      # 9router trả lời
 
 
 def excel_gia(tmp_path):
@@ -86,9 +87,16 @@ def test_luong_excel_bo_qua_incoming_sap_xep(kt, tmp_path, capsys):
 
 
 def test_luong_ocr_can_khoa_ocr(kt, tmp_path, monkeypatch, capsys):
+    """Máy không gọi được model OCR (không khóa / 9router không chạy) chỉ CẢNH BÁO, không chặn: OCR chỉ chạy ở máy có 9router
+    (28/10/2026), máy khác vẫn kiểm hồ sơ quét để tiếp nhận; Bước 4 tự từ chối OCR ở máy đó."""
+    from ocr import llm_ocr
     src = ho_so_gia(tmp_path)
-    out = chay_loi(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
-    assert 'KHÔNG chạy được (Tesseract đang tắt)' in out
+    out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
+    assert '⚠ Máy này không gọi được model OCR (không có khóa NINE_ROUTER_API_KEY)' in out and 'chỉ chạy ở máy có 9router' in out
+    monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [{'name': 'x', 'model': 'm'}])
+    monkeypatch.setattr(llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (False, 'không kết nối được http://localhost:20128/v1'))
+    out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
+    assert '⚠ Máy này không gọi được model OCR (không kết nối được http://localhost:20128/v1)' in out
     co_khoa(monkeypatch)
     out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
     assert 'BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)' in out
@@ -144,9 +152,10 @@ def test_khong_luong_kiem_ca_hai_nhu_truoc(kt, tmp_path, monkeypatch, capsys):
     assert 'không thuộc luồng' not in out
 
 
-def test_khong_luong_khong_khoa_van_chan_nhu_truoc(kt, tmp_path, capsys):
-    out = chay_loi(kt, capsys, '--moi', str(excel_gia(tmp_path)), '--dot', 'd2')
-    assert 'KHÔNG chạy được (Tesseract đang tắt)' in out and '[2]' in out and '[3]' in out
+def test_khong_luong_khong_khoa_chi_canh_bao(kt, tmp_path, capsys):
+    """Không --luong, máy không có khóa OCR: trước 28/10/2026 là lỗi chặn; nay OCR chỉ chạy ở máy có 9router nên chỉ cảnh báo."""
+    out = chay(kt, capsys, '--moi', str(excel_gia(tmp_path)), '--dot', 'd2')
+    assert '⚠ Máy này không gọi được model OCR' in out and '[2]' in out and '[3]' in out
 
 
 def test_tinh_trang_goi_y_buoc_0_theo_luong():

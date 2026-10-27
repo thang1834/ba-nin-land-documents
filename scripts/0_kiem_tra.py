@@ -19,7 +19,7 @@ Kiểm tra:
 Phạm vi theo luồng (--luong, tùy chọn):
   --luong excel (Bước 1 → 2 → 3): [1] chỉ LibreOffice (không cần Tesseract/khóa OCR), [2] Excel với --moi bắt buộc, [4] mã phiên bị
      coi là trùng khi phan_loai/ hoặc bieu_mau/ của phiên đã có dữ liệu; --incoming/--sap-xep bị bỏ qua.
-  --luong ocr (Bước 4 → 5): [1] công cụ + khóa OCR như cũ, [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
+  --luong ocr (Bước 4 → 5): [1] công cụ + model OCR (máy không gọi được 9router chỉ ⚠ — OCR chỉ chạy ở máy có 9router), [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
      khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
   Không truyền --luong: kiểm cả hai luồng một lượt như trước.
 
@@ -85,12 +85,13 @@ def check_tools(report, luong=None):
     from ocr import llm_ocr
     provs = llm_ocr.available_providers()
     if config.OCR_ENGINE == 'llm':
-        if provs:
+        ok, ly_do = llm_ocr.kiem_ket_noi(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
+        if ok:
             report(OK, 'Khóa OCR LLM: ' + ', '.join(f"{p['name']} ({p['model']})" for p in provs) + ' — ảnh giấy tờ sẽ được gửi ra ngoài máy')
-        else:
-            report(WARN if getattr(config, 'TESSERACT_ENABLED', False) else ERR,
-                   'OCR_ENGINE = llm nhưng không có khóa NINE_ROUTER_API_KEY → Bước 4 '
-                   + ('sẽ dùng Tesseract' if getattr(config, 'TESSERACT_ENABLED', False) else 'KHÔNG chạy được (Tesseract đang tắt)'))
+        else:                                # OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác chỉ cảnh báo, Bước 4 tự từ chối
+            report(WARN, f'Máy này không gọi được model OCR ({ly_do}) → Bước 4 '
+                   + ('dùng Tesseract' if getattr(config, 'TESSERACT_ENABLED', False) else
+                      '"OCR mới" / "Tham gia" chỉ chạy ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát được'))
     else:
         report(OK, 'OCR_ENGINE = tesseract (cục bộ, không gửi dữ liệu ra ngoài)')
 

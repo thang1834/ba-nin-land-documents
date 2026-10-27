@@ -32,10 +32,14 @@ def liet_ke_quyen(kho, p):
             for q in kho.dr.quyen_liet_ke(t.id)]
 
 
+def email_hop_le(email):
+    return bool(_EMAIL.match(email or ''))
+
+
 def cap_quyen(kho, p, email, vai_tro='writer', gui_thu=False):
     if vai_tro not in VAI_TRO:
         raise ValueError(f'Vai trò phải là một trong {VAI_TRO}, nhận {vai_tro!r}')
-    if not _EMAIL.match(email or ''):
+    if not email_hop_le(email):
         raise ValueError(f'Email không hợp lệ: {email!r}')
     t = _thu_muc(kho, p)
     for q in kho.dr.quyen_liet_ke(t.id):

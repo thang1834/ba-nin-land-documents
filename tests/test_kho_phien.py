@@ -177,6 +177,7 @@ def test_buoc4_ghi_de_va_sap_xep_nguon_tren_kho_qua_script(kg, dia_ban_tam, monk
     monkeypatch.setenv(kho.VIEC_ENV, 'job1')
     monkeypatch.setattr(b4, 'process_ho_so', lambda ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract': ocr_gia(out_dir)(ma))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
     ra_soat_cu = k.thong_tin(f'{DB}/dot/p1/ra_soat.xlsx').id
 
     def chay(dot, *tham_so):
