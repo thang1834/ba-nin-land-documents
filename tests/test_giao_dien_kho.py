@@ -287,6 +287,20 @@ def test_trang_chay_buoc_kho_tien_do_theo_pha(kg, monkeypatch):
         assert [s.label for s in at.status] == [f'Đang chạy Bước 3 — Đơn Word — {cau} — 0 phút 9 giây']
         assert any(c.value == dai for c in at.caption), [c.value for c in at.caption]
         assert any(c.value == 'Tạo đơn Word cho 3 thửa' for c in at.caption) == (n == 4)      # pha của script chỉ hiện lúc đang Chạy
+    # Bước 4: thanh i/N của script cũng chỉ vẽ lúc đang Chạy — sang đẩy / kiểm mà vẫn "2 / 2 hồ sơ" thì tưởng xong (góp ý PR #15)
+    log4 = ['[kho] Chạy 4_ocr_processor.py trên kho Drive — địa bàn t/p, phiên p1', '[kho] ✓ Kéo về 1 file',
+            '[2] Đọc và OCR 2 hồ sơ (2 tiến trình song song)...', '   • [1/2] HS1: GCN 1 file → 1 dòng', '   • [2/2] HS2: GCN 1 file → 1 dòng',
+            '[kho] Script xong, mã thoát 0', '[kho] ✓ Đẩy lên: 9 tạo']
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 4 — OCR hồ sơ quét', 'elapsed': '0 phút 9 giây',
+                                              'argv': ['chay_tren_kho.py', '--buoc', '4', '--dot', 'p1', '--', '4_ocr_processor.py', '--dot', 'p1'],
+                                              'returncode': None, 'log_file': ''})
+    for n, thanh in ((4, ['1 / 2 hồ sơ']), (5, ['2 / 2 hồ sơ']), (6, []), (7, [])):
+        monkeypatch.setattr(r, 'tail', lambda so=400, n=n: '\n'.join(log4[:n]))
+        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
+        at.run()
+        assert not at.exception, at.exception
+        assert [p.text for p in at.progress] == thanh, n
+        assert ('đẩy kết quả lên kho' in at.status[0].label) == (n == 6) and ('kiểm kết quả trên kho' in at.status[0].label) == (n == 7)
 
 
 def test_trang_chay_buoc_kho_tai_ve_ket_qua(kg, monkeypatch):
