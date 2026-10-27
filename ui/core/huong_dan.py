@@ -97,6 +97,8 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 3. **Bảng điều phối** tự làm mới 5 giây: từng hồ sơ ✓ xong / ● đang làm / ○ chưa, máy nào làm, lúc nào.
 4. Máy xong cuối **tự tổng hợp** phiên; cần làm tay thì chọn **Tổng hợp phiên nhiều máy** (tích *Tổng hợp cả khi còn hồ sơ chưa OCR* nếu chấp nhận thiếu). Máy treo: sau 10 phút máy khác tự nhận lại hồ sơ của nó.
 
+**Chấm điểm OCR** (Bước 4, chế độ *Chấm điểm theo bộ chuẩn*): bộ chuẩn là `chuan/bo_chuan.json` dùng chung trên kho — quản trị đưa lên, người làm chỉ xem; *Sẵn sàng?* báo kho đã có chưa. App kéo bộ chuẩn và dữ liệu máy đọc của phiên (không kéo ảnh trang) về bản tạm, chấm, đẩy `danh_gia/<mã phiên>.md` lên kho (**Mở trên Drive**). Tạo bộ chuẩn không làm được ở chế độ kho — nhờ quản trị.
+
 **Rà soát trên kho:** trang Rà soát OCR đọc bảng và ảnh trang từ kho; có thể sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → Làm mới, xem lại rồi lưu. Ai sửa gì: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet. Trên Google Sheet không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Trang **Bản đồ** đọc bộ, tờ và kết quả Bước 1 từ kho; thêm bộ, tên / màu, bộ chính lưu chung trên kho. Chọn file .dgn là tải lên kho và **đọc ngay trên máy này** (máy phải có MicroStation V8i): kéo về vùng tạm, đọc, đẩy tờ lên kho, xóa vùng tạm; cùng tên thì thay file cũ và đọc lại. Mỗi bộ một lúc một máy đọc (máy khác: *Đang có người giữ "…:ban_do_<bộ>"* — chờ). **Hủy** dừng đọc, tờ đã đọc xong vẫn lên kho. Bảng file cho biết chưa đọc / cần đọc lại / lỗi; tờ *không rõ nguồn* thì đọc lại file .dgn của tờ. Xóa bộ hay file trên kho: nhờ quản trị.
 
 **Quy tắc:** đầu ngày nhìn thanh bên (đúng Gmail của mình, không có cảnh báo); **không đổi tên, di chuyển, xóa file / thư mục trên web Drive** (làm lại kết quả OCR thì dùng *Ép chạy lại*); không tự chia sẻ thư mục kho; mất máy → tài khoản Google của bạn → **Bảo mật → Ứng dụng bên thứ ba có quyền truy cập** → gỡ quyền của ứng dụng, rồi báo quản trị.
@@ -119,6 +121,8 @@ Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (O
 Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (số giấy tờ, tên, ngày sinh; **không** ghép chỉ vì tên gần giống) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
 
 Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ sơ đó ghi **"Chưa OCR xong"** trong bảng rà soát và dòng đỏ `✗` trong log: chạy lại riêng hồ sơ đó với mã phiên mới (không OCR lại cả phiên).
+
+**Chấm điểm theo bộ chuẩn** (chế độ thứ ba của Bước 4): so kết quả OCR của một phiên với **bộ chuẩn** — giá trị đúng, đã kiểm, của các hồ sơ mẫu — để biết trường nào tốt lên hay xấu đi sau khi đổi model hay quy tắc đọc. Chọn *Phiên cần chấm* → **▶ Chạy**; kết quả ở `dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, các dòng sai lệch), bảng điểm cũng ở cuối log. Chưa có bộ chuẩn `data/chuan/bo_chuan.json` thì app báo lỗi và nút Chạy khóa: lập bộ chuẩn từ bảng rà soát đã kiểm bằng dòng lệnh `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "{db}/dot/<phiên>/ra_soat.xlsx"` (chỉ ở chế độ máy). Chế độ kho: mục 3b.
 
 ## 5. Rà soát kết quả OCR
 
@@ -172,6 +176,8 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | File không được OCR, nằm trong *File bỏ qua* | Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên trong `dau_vao/`, chạy lại với mã phiên mới |
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: bổ sung `<Mã>-GT.pdf`, chạy lại hồ sơ |
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ tách |
+| Chấm điểm báo `Chưa có bộ chuẩn data/chuan/bo_chuan.json` | Lập bộ chuẩn từ bảng rà soát đã kiểm: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "{db}/dot/<phiên>/ra_soat.xlsx"` rồi chấm lại |
+| Chế độ kho: chấm điểm báo `Chưa thấy bộ chuẩn chuan/bo_chuan.json trên kho` | Kho chưa có bộ chuẩn hoặc Gmail của bạn chưa được chia sẻ thư mục `chuan/`: nhờ quản trị |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `ra_soat.xlsx` trong Excel rồi Lưu lại |
 | `Không tìm thấy LibreOffice` | Cài LibreOffice để kiểm công thức; báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt nghiệm thu |
 | Bản đồ: tờ báo `Bản vẽ không có đoạn nào làm ranh thửa được…` | File .dgn trống, chỉ có lưới km / khung tờ, hoặc chọn nhầm file không phải bản đồ địa chính: kiểm tra trong MicroStation, tải đúng file rồi đọc lại |
