@@ -1,5 +1,6 @@
 """Thân trang Chạy bước dùng chung cho hai luồng — ve(luong): chọn phiên một lần, thanh bước của luồng (Excel: 0 · 1 · 2 · 3; OCR: 0 · 4 · 5)
-có trạng thái, tham số + Chạy/Dừng bên trái, checklist sẵn sàng bên phải, thanh tiến độ khi đang chạy, kết quả + log + lịch sử.
+có trạng thái, tham số + Chạy/Dừng bên trái, checklist sẵn sàng bên phải, thanh tiến độ khi đang chạy, kết quả + log + lịch sử. Chế độ kho:
+khung đang chạy thêm pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm), khung kết quả có Mở trên Drive và ⬇ Tải về (đọc từ kho vào RAM).
 Trang gọi: ui/views/1_luong_excel.py → ve('excel'); ui/views/2_luong_ocr.py → ve('ocr'). Logic ở ui/core/commands.py (luồng, lệnh),
 ui/core/tien_trinh.py (tiến độ).
 Module sống lâu trong tiến trình (không chạy lại mỗi lượt như file trang) nên mọi giá trị theo lượt (hôm nay, runner, config, trạng thái)
@@ -233,12 +234,16 @@ def ve(luong):
             if not s['running']:
                 st.rerun()
             troi = (datetime.now() - runner.started_at).total_seconds() if runner.started_at else None
-            td = tien_trinh.doc_tien_do(runner.tail(400), giay_troi=troi)
+            qua_kho = Path(str((s.get('argv') or [''])[0])).stem == 'chay_tren_kho'     # bộ chạy kho: kéo về → chạy → đẩy lên → kiểm
+            td = tien_trinh.doc_tien_do(runner.tail(400), giay_troi=troi, kho=qua_kho)
             with st.status(f'Đang chạy {s["label"]} — {td["thong_diep"]} — {s["elapsed"]}', state='running', expanded=True):
-                if td['i'] is not None and td['n']:
-                    st.progress(min(1.0, td['i'] / td['n']), text=f'{td["i"]} / {td["n"]} hồ sơ')
-                elif td['pha']:
-                    st.caption(td['pha'])
+                if td['pha_kho']:
+                    st.caption(tien_trinh.thanh_pha_kho(td['pha_kho']))
+                if td['pha_kho'] in (None, 'chay'):      # đang kéo / đẩy / kiểm: i/N và pha cuối của script đã cũ (N/N trông như xong)
+                    if td['i'] is not None and td['n']:
+                        st.progress(min(1.0, td['i'] / td['n']), text=f'{td["i"]} / {td["n"]} hồ sơ')
+                    elif td['pha']:
+                        st.caption(td['pha'])
                 with st.popover('⏹ Dừng việc đang chạy'):
                     st.warning('Dừng sẽ giết cả tiến trình con; phiên Bước 4 dở dang phải chạy lại với mã phiên mới.')
                     if st.button('Xác nhận dừng', type='primary', key=k('xac_nhan_dung')):
@@ -467,7 +472,7 @@ def ve(luong):
         if status['returncode'] == 0:
             with st.container(border=True):
                 k1, k2 = st.columns([4, 1], vertical_alignment='center')
-                if kho_md and ket_qua:                   # kết quả nằm trên kho: mở trên Drive thay cho thư mục trên máy
+                if kho_md and ket_qua:                   # kết quả nằm trên kho: mở trên Drive / tải về thay cho thư mục trên máy
                     lg = kho_ui.logic(paths.ROOT / ket_qua)
                     k1.success(f'{status["label"]} — xong sau {status["elapsed"]}. Kết quả trên kho: `{lg}`')
                     try:
@@ -476,12 +481,15 @@ def ve(luong):
                         url = None
                     if url:
                         k2.link_button('Mở trên Drive', url, width='stretch')
+                        ten, doc = kho_ui.tai_ve(lg)         # doc chỉ chạy khi bấm (luồng riêng của Streamlit), không đọc kho mỗi lượt vẽ
+                        k2.download_button('⬇ Tải về', doc, file_name=ten, on_click='ignore', width='stretch', key=k('tai_ve_kho'),
+                                           help=f'Lưu {ten} về máy này — đọc thẳng từ kho lúc bấm, không cần mở Drive')
                 else:
                     k1.success(f'{status["label"]} — xong sau {status["elapsed"]}' + (f'. Kết quả: `{ket_qua}`' if ket_qua else ''))
                     if ket_qua and k2.button('📂 Mở thư mục', key=k('mo_thu_muc'), width='stretch'):
                         _mo_thu_muc(ket_qua)
                 for ln in tt['ket_qua'][1:]:
-                    st.caption(ln)
+                    st.caption(kho_ui.bo_vung_tam(ln) if kho_md else ln)      # kho: thư mục tạm trên máy đã xóa
                 chi_tao_ra_soat = '--chi-tao-ra-soat' in status['argv'] or bool(cung and vc.get('chi_tao_ra_soat'))
                 ke = commands.buoc_ke(sc, luong)
                 if sc == 4 and 'tiep-nhan' in status['argv']:     # phiên nhiều máy mới đưa PDF lên, chưa OCR
