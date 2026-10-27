@@ -218,7 +218,18 @@ def test_serial_mismatch_is_flagged():
 # ----------------------------------------------------------------------------
 # excel_report
 # ----------------------------------------------------------------------------
-@pytest.mark.skipif(not config.EXCEL_OCR_TEMPLATE.exists(), reason='thiếu mẫu Excel')
+def test_mau_bao_cao_trang():
+    """Mẫu theo kho mã là bản trắng: sheet dữ liệu chỉ còn dòng 4 công thức, DoiChieu không còn dòng đối chiếu nào."""
+    wb = openpyxl.load_workbook(config.EXCEL_OCR_TEMPLATE)
+    for s in (excel_report.SHEET_DATA, excel_report.SHEET_FULL, excel_report.SHEET_REVIEW):
+        ws = wb[s]
+        assert ws.max_row == excel_report.DATA_FIRST_ROW, s
+        assert all(c.value is None or str(c.value).startswith('=') for c in ws[excel_report.DATA_FIRST_ROW]), s
+    dc = wb[excel_report.SHEET_DOI_CHIEU]
+    assert dc.max_row <= excel_report.DOI_CHIEU_FIRST_ROW and dc['A2'].value is None and dc['A3'].value is None
+    assert all(c.value is None for c in dc[excel_report.DOI_CHIEU_FIRST_ROW])
+
+
 def test_write_report_structure(tmp_path):
     rows = [
         {'C': 'AB 000001', 'D': date(2025, 1, 14), 'E': 'CN 1', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': date(1990, 5, 30),
@@ -230,6 +241,7 @@ def test_write_report_structure(tmp_path):
          '_rel': 'Chỉ có GT', '_so_trang': '0 / 1', '_thoi_han': '', '_phan_loai': 'Thiếu D, J', '_issues': ['Ngày sinh chỉ đọc được "1960"']},
     ]
     out = tmp_path / 'bc' / 'BaoCao_test.xlsx'
+    mau_truoc = config.EXCEL_OCR_TEMPLATE.read_bytes()
     path, extra = excel_report.write_report(config.EXCEL_OCR_TEMPLATE, rows, out, 'test',
                                             {'pdf_hop_le': 3, 'pdf_bo_qua': 1, 'pdf_loi': 0, 'ho_so': 2,
                                              'bo_qua': [{'ma_ho_so': '', 'ten_file': 'x.pdf', 'loai': '', 'ly_do': 'Sai cú pháp'}]})
@@ -253,7 +265,7 @@ def test_write_report_structure(tmp_path):
     assert dc['A6'].value == 1 and dc['B6'].value == 'AB 000001' and dc['L7'].value == 'Thiếu D; Thiếu J; Thiếu địa chỉ thửa đất (X)'
     assert dc['A8'].value is None and dc['M8'].value == 'Sai cú pháp'                # file bỏ qua: STT trống
     # Mẫu nguồn không đổi
-    assert openpyxl.load_workbook(config.EXCEL_OCR_TEMPLATE)['Data gốc'].max_row > 5
+    assert config.EXCEL_OCR_TEMPLATE.read_bytes() == mau_truoc
     with pytest.raises(SystemExit):
         excel_report.write_report(config.EXCEL_OCR_TEMPLATE, rows, out, 'test', {})   # không ghi đè
     if config.find_libreoffice():

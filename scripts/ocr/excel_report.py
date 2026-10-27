@@ -2,9 +2,9 @@
 Xuất báo cáo OCR theo mẫu Excel: sao chép mẫu, giữ nguyên cấu trúc (header, viền, CachNhap, danh mục,
 công thức, dropdown), xóa dữ liệu đợt cũ còn trong mẫu, điền dòng mới và kiểm công thức bằng LibreOffice.
 
-Mẫu BaoCao_ThuThap_OCR_20-10-2026.xlsx có 6 sheet: Data gốc, TrangThaiXacThucSoGiayTo, CachNhap, DoiChieu,
-Đã quét hoàn chỉnh, Xem lại thông tin. Dữ liệu dòng 4.. ở ba sheet dữ liệu và dòng 6.. ở DoiChieu là kết quả
-đợt 20-10, KHÔNG đưa vào báo cáo mới.
+Mẫu BaoCao_ThuThap_OCR_mau_trang.xlsx (bản trắng của báo cáo thật 20-10) có 6 sheet: Data gốc, TrangThaiXacThucSoGiayTo,
+CachNhap, DoiChieu, Đã quét hoàn chỉnh, Xem lại thông tin. Ba sheet dữ liệu chỉ còn dòng 4 (công thức + định dạng mẫu),
+DoiChieu chỉ còn định dạng dòng 6; mẫu khác còn dữ liệu cũ ở các dòng đó thì vẫn bị xóa, KHÔNG đưa vào báo cáo mới.
 """
 
 import copy

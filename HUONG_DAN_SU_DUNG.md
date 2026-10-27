@@ -432,7 +432,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 
 **Bước 5 báo `Còn N dòng chưa đạt chuẩn`?** Rà soát nốt (đặt Đã kiểm, điền đủ C, D, I, J), hoặc xuất ở chế độ *Tách*.
 
-**Bước 5 báo `Không thấy mẫu …` hoặc `Mẫu không đạt …`?** Mẫu báo cáo `BaoCao_ThuThap_OCR_20-10-2026.xlsx` không có trong kho mã: chép tay từ máy đang chạy vào `data/templates/excel/`; mẫu bị sửa sheet, tiêu đề hay công thức thì chép lại mẫu gốc.
+**Bước 5 báo `Không thấy mẫu …` hoặc `Mẫu không đạt …`?** Mẫu báo cáo `BaoCao_ThuThap_OCR_mau_trang.xlsx` (bản trắng, không có dữ liệu người dân) đi kèm phần mềm trong `data/templates/excel/`: thiếu file, hoặc mẫu bị sửa sheet, tiêu đề hay công thức thì chép lại file này từ bộ cài.
 
 **Báo `Không tìm thấy LibreOffice`?** Cài LibreOffice: thiếu nó báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt kiểm công thức, và Bước 1 không đọc được `.xls`.
 

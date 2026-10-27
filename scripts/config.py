@@ -196,7 +196,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'WORD_DAT_O': d['TEMPLATES_WORD'] / 'Mẫu đất ở.docx',
         'WORD_NN_1_THUA': d['TEMPLATES_WORD'] / 'Mẫu đất nông nghiệp 1 chủ 1 thửa.docx',
         'WORD_NN_NHIEU_THUA': d['TEMPLATES_WORD'] / 'Mẫu đất nông nghiệp 1 chủ nhiều thửa.docx',
-        'EXCEL_OCR_TEMPLATE': d['TEMPLATES_EXCEL'] / 'BaoCao_ThuThap_OCR_20-10-2026.xlsx',
+        'EXCEL_OCR_TEMPLATE': d['TEMPLATES_EXCEL'] / 'BaoCao_ThuThap_OCR_mau_trang.xlsx',     # bản trắng của báo cáo 20-10, theo kho mã
         'BO_CHUAN_JSON': d['CHUAN_DIR'] / 'bo_chuan.json',
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
