@@ -1,6 +1,6 @@
 """Fixture dùng chung: chỉ dữ liệu giả lập, không dùng hồ sơ thật."""
 
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 
@@ -12,11 +12,9 @@ sys.path.insert(0, str(SCRIPTS))
 
 
 def load_script(name):
-    """Nạp script có tên bắt đầu bằng số (không import được theo cách thường)."""
-    spec = importlib.util.spec_from_file_location(name.replace('.py', ''), SCRIPTS / name)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    """Nạp script có tên bắt đầu bằng số (không viết `import` thường được) theo tên module như core.paths.load_script,
+    nên bộ test chạy được cả trên cây đã biên dịch của dong_goi (chỉ còn file vỏ .py)."""
+    return importlib.import_module(Path(name).stem)
 
 
 @pytest.fixture(autouse=True)

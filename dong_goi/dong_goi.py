@@ -1,0 +1,356 @@
+"""
+Dựng gói phát cho máy khác KHÔNG kèm mã nguồn: biên dịch scripts/ và ui/ bằng Nuitka thành .pyd (mã máy), kèm Python 3.13
+và thư viện đúng phiên bản máy dựng, nén thành dist/BaNin_<ngày>_<commit>.zip (thư mục gốc BaNin/). Máy nhận chỉ cần
+LibreOffice: giải nén vào C:\\, bấm C:\\BaNin\\chay_giao_dien.bat. Chi tiết: docs/dong-goi.md.
+
+Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạy trên đúng 3.13), Visual Studio 2022 trở lên có bộ C++ x64
+(Nuitka 4.3 chưa tự dò được VS 2026 nên chạy trong môi trường vcvars64.bat), Nuitka: pip install -r dong_goi/requirements.txt.
+
+Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
+  1. Chép file theo git: scripts/ (trừ kho_thu_*.py), ui/, .streamlit/, data/templates/, *.bat, HUONG_DAN_SU_DUNG.md,
+     thêm .secrets/google_client.json.
+  2. Trang Streamlit (ui/app.py, ui/views/*.py — Streamlit đọc nguyên văn file trang) → module ui/trang/_tr_<tên>.py có hàm
+     ve() chạy đúng thân trang; file trang còn lại là vỏ gọi ve().
+  3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
+     mã C sai) biên dịch dưới tên _m_<tên>.
+  4. Script có khối __main__ (chạy bằng đường dẫn: giao diện, chay_tren_kho, Task Scheduler) → vỏ cùng tên gọi main() của
+     bản biên dịch; mọi .py khác xóa.
+  5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
+  6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch.
+
+Dùng:
+  python -X utf8 dong_goi/dong_goi.py                    # cây git phải sạch: gói ứng đúng một commit
+  python -X utf8 dong_goi/dong_goi.py --chua-commit      # thử khi còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)
+  --google-client PATH   OAuth client Desktop đi kèm gói (mặc định .secrets/google_client.json)
+  --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/, thu_test/, log/ trong đó dựng lại mỗi lần)
+  --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
+"""
+
+import argparse
+import ast
+import os
+import platform
+import re
+import shutil
+import subprocess
+import symtable
+import sys
+import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
+CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'HUONG_DAN_SU_DUNG.md')
+BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'}     # kiểm sống trên Drive thật, cần tests/: không phát
+TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNin
+DONG_VO_TOI_DA = 12
+
+
+class LoiDongGoi(Exception):
+    pass
+
+
+# ----------------------------------------------------------------------------
+# Biến đổi mã (thuần, có test: tests/test_dong_goi.py)
+# ----------------------------------------------------------------------------
+def chon_file(ds):
+    """File (đường dẫn kiểu git) đưa vào gói."""
+    return sorted(f for f in ds if f.startswith(CHEP) and f not in BO_QUA)
+
+
+def _bieu_thuc_tron(tree):
+    """Số dòng của câu lệnh chỉ có biểu thức mà không phải lời gọi (Streamlit "magic" tự hiện ở trang nguồn, bản biên dịch
+    thì không) — trừ docstring và `...`."""
+    dong = []
+    for node in ast.walk(tree):
+        for truong in ('body', 'orelse', 'finalbody'):
+            khoi = getattr(node, truong, None)
+            if not isinstance(khoi, list):
+                continue
+            for i, st in enumerate(khoi):
+                if not isinstance(st, ast.Expr) or isinstance(st.value, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom)):
+                    continue
+                v = st.value
+                la_doc = (truong == 'body' and i == 0 and isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                          and isinstance(v, ast.Constant) and isinstance(v.value, str))
+                if not la_doc and not (isinstance(v, ast.Constant) and v.value is Ellipsis):
+                    dong.append(st.lineno)
+    return sorted(dong)
+
+
+def trang_thanh_ham(src, ten):
+    """Thân trang Streamlit → mã module có hàm ve() chạy đúng thân đó. Mọi tên gán ở cấp module được khai báo global trong
+    ve(), nên chạy ve() tương đương chạy lại cả file như Streamlit làm mỗi lượt. Sinh bằng ast.unparse (chuỗi giữ nguyên,
+    không thụt lề lại nội dung chuỗi nhiều dòng; chú thích bị bỏ)."""
+    tree = ast.parse(src, ten)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng global / nonlocal')
+        if isinstance(node, ast.Name) and node.id == '__file__':
+            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng __file__ (bản biên dịch nằm ở ui/trang/)')
+        if isinstance(node, ast.ImportFrom) and (node.module == '__future__' or any(a.name == '*' for a in node.names)):
+            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng from __future__ / import *')
+    tron = _bieu_thuc_tron(tree)
+    if tron:
+        raise LoiDongGoi(f'{ten}: dòng {tron} chỉ có biểu thức (Streamlit "magic" tự hiện, bản biên dịch thì không) — viết st.write(...)')
+    ten_gan = sorted(s.get_name() for s in symtable.symtable(src, ten, 'exec').get_symbols() if s.is_assigned() or s.is_imported())
+    than = ([ast.Global(names=ten_gan)] if ten_gan else []) + (tree.body or [ast.Pass()])
+    ve = ast.FunctionDef(name='ve', args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
+                         body=than, decorator_list=[], returns=None, type_params=[])
+    mod = ast.fix_missing_locations(ast.Module(body=[ve], type_ignores=[]))
+    return f'# Sinh từ {ten} (dong_goi): ve() chạy thân trang mỗi lượt Streamlit\n{ast.unparse(mod)}\n'
+
+
+def vo_trang(stem):
+    return f'# Vỏ trang: thân trang đã biên dịch trong trang/_tr_{stem} (dong_goi)\nfrom trang import _tr_{stem}\n\n_tr_{stem}.ve()\n'
+
+
+def khoi_main(src, ten):
+    """Lời gọi trong khối `if __name__ == '__main__':` ('main()' / 'sys.exit(main())'); None nếu không có khối."""
+    for node in ast.parse(src, ten).body:
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+            goi = [ast.unparse(s) for s in node.body]
+            if goi in (['main()'], ['sys.exit(main())']):
+                return goi[0]
+            raise LoiDongGoi(f'{ten}:{node.lineno}: khối __main__ chỉ được gọi main() hoặc sys.exit(main())')
+    return None
+
+
+def ten_bien_dich(stem):
+    """Tên module khi biên dịch: Nuitka sinh mã C sai cho tên bắt đầu bằng số → _m_<tên>."""
+    return stem if stem.isidentifier() else f'_m_{stem}'
+
+
+def vo_script(stem, goi_main):
+    """Vỏ cùng tên script: chạy bằng đường dẫn thì gọi main() bản biên dịch; import theo tên (tên bắt đầu bằng số, không có
+    .pyd cùng tên) thì trả về module biên dịch. Tên hợp lệ thì .pyd cùng tên được nạp trước vỏ khi import."""
+    mod = ten_bien_dich(stem)
+    return (f'# Vỏ của {stem}.py: mã đã biên dịch nằm trong {mod}.*.pyd (dong_goi)\n'
+            'import importlib\nimport sys\n\n'
+            f"_m = importlib.import_module('{mod}')\n"
+            "if __name__ == '__main__':\n"
+            f"    {goi_main.replace('main()', '_m.main()')}\n"
+            f"elif __name__ == '{stem}':\n"
+            '    sys.modules[__name__] = _m\n')
+
+
+def kiem_vo(goc):
+    """.py nào dưới goc (ngoài python/) không phải vỏ: dài quá DONG_VO_TOI_DA dòng hoặc có def / class / lambda."""
+    sai = []
+    for p in sorted(goc.rglob('*.py')):
+        if (goc / 'python') in p.parents:
+            continue
+        src = p.read_text(encoding='utf-8')
+        co_ham = any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)) for n in ast.walk(ast.parse(src)))
+        if co_ham or len(src.splitlines()) > DONG_VO_TOI_DA:
+            sai.append(p.relative_to(goc).as_posix())
+    return sai
+
+
+# ----------------------------------------------------------------------------
+# Các bước dựng
+# ----------------------------------------------------------------------------
+def _git(*tham_so):
+    return subprocess.run(['git', *tham_so], cwd=ROOT, capture_output=True, check=True).stdout.decode('utf-8')
+
+
+def env_msvc():
+    """Biến môi trường của vcvars64.bat thuộc bản Visual Studio mới nhất có bộ C++ x64."""
+    vs = subprocess.run([str(VSWHERE), '-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                         '-property', 'installationPath'], capture_output=True, text=True).stdout.strip() if VSWHERE.is_file() else ''
+    bat = Path(vs) / 'VC' / 'Auxiliary' / 'Build' / 'vcvars64.bat'
+    if not vs or not bat.is_file():
+        raise LoiDongGoi('Không thấy Visual Studio có bộ C++ x64: cài Build Tools, chọn "Desktop development with C++"')
+    # cmd /u: lệnh set in UTF-16 (PATH có thể có chữ có dấu); chuỗi lệnh truyền nguyên văn vì list2cmdline thêm \" mà cmd không hiểu
+    out = subprocess.run(f'cmd /u /c ""{bat}" >nul && set"', capture_output=True, check=True).stdout.decode('utf-16-le')
+    return dict(d.split('=', 1) for d in out.splitlines() if '=' in d and not d.startswith('='))
+
+
+def env_python_goi():
+    env = {**os.environ, 'PYTHONNOUSERSITE': '1', 'PYTHONUTF8': '1', 'PIP_DISABLE_PIP_VERSION_CHECK': '1'}
+    env.pop('PYTHONHOME', None)
+    env.pop('PYTHONPATH', None)
+    return env
+
+
+def bien_dich(cwd, ten, la_goi, env, jobs, log):
+    """Nuitka --module trong thư mục cwd (.pyd ra cạnh nguồn). Trả None nếu được, không thì đường dẫn log."""
+    lenh = [sys.executable, '-m', 'nuitka', '--module', ten, '--nofollow-imports', '--python-flag=no_docstrings',
+            '--no-pyi-file', '--remove-output', f'--jobs={jobs}'] + ([f'--include-package={ten}'] if la_goi else [])
+    with open(log, 'w', encoding='utf-8', errors='replace') as f:
+        r = subprocess.run(lenh, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+    return None if r.returncode == 0 else log
+
+
+def kem_python(dich, thu_muc):
+    """Chép Python đang chạy (bỏ site-packages, test) vào dich, cài thư viện của requirements.txt (trừ pytest) đúng phiên
+    bản đang dùng ở máy dựng (pip freeze làm constraints)."""
+    goc = Path(sys.base_prefix)
+    dich.mkdir()
+    for f in goc.iterdir():
+        if f.is_file() and (f.suffix.lower() in ('.exe', '.dll') or f.name == 'LICENSE.txt'):
+            shutil.copy2(f, dich / f.name)
+    shutil.copytree(goc / 'DLLs', dich / 'DLLs')
+    shutil.copytree(goc / 'Lib', dich / 'Lib', ignore=shutil.ignore_patterns('site-packages', 'test', 'idlelib', 'turtledemo', '__pycache__'))
+    can = [d for d in (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
+    freeze = subprocess.run([sys.executable, '-m', 'pip', 'freeze', '--exclude-editable'], capture_output=True, text=True, check=True).stdout
+    ghim = [d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d)]
+    (thu_muc / 'requirements.txt').write_text('\n'.join(can) + '\n', encoding='utf-8')
+    (thu_muc / 'constraints.txt').write_text('\n'.join(ghim) + '\n', encoding='utf-8')
+    py, env = str(dich / 'python.exe'), env_python_goi()
+    subprocess.run([py, '-m', 'ensurepip'], env=env, check=True, capture_output=True)     # cảnh báo "Scripts not on PATH" vô ích
+    subprocess.run([py, '-m', 'pip', 'install', '-q', '--no-warn-script-location', '-r', str(thu_muc / 'requirements.txt'),
+                    '-c', str(thu_muc / 'constraints.txt')], env=env, check=True)
+    shutil.rmtree(dich / 'Scripts', ignore_errors=True)      # pip.exe… trỏ đường dẫn tuyệt đối máy dựng: không dùng
+
+
+def _xoa(p):
+    if p.exists():
+        shutil.rmtree(p)
+
+
+def main():
+    p = argparse.ArgumentParser(description='Dựng gói phát cho máy khác: mã biên dịch bằng Nuitka (không kèm nguồn), kèm Python, '
+                                            'nén ZIP vào dist/')
+    p.add_argument('--google-client', default=str(ROOT / '.secrets' / 'google_client.json'), help='OAuth client Desktop đi kèm gói')
+    p.add_argument('--thu-muc', default=r'C:\GTDD_DONG_GOI', help='thư mục dựng, đường dẫn không dấu')
+    p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
+    p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
+    a = p.parse_args()
+    t0 = datetime.now()
+
+    print('[1] Kiểm máy dựng')
+    if sys.version_info[:2] != (3, 13):
+        raise LoiDongGoi(f'Cần Python 3.13 (đang {platform.python_version()})')
+    thu_muc, client = Path(a.thu_muc), Path(a.google_client)
+    if not str(thu_muc.resolve()).isascii():
+        raise LoiDongGoi(f'Thư mục dựng phải không dấu: {thu_muc}')
+    if not client.is_file():
+        raise LoiDongGoi(f'Không thấy {client} (OAuth client Desktop của tài khoản kho) — truyền --google-client')
+    nuitka = subprocess.run([sys.executable, '-m', 'nuitka', '--version'], capture_output=True, text=True)
+    if nuitka.returncode:
+        raise LoiDongGoi('Chưa cài Nuitka: pip install -r dong_goi/requirements.txt')
+    commit = _git('rev-parse', '--short', 'HEAD').strip()
+    chua_commit = bool(_git('status', '--porcelain', '--untracked-files=no').strip())
+    if chua_commit and not a.chua_commit:
+        raise LoiDongGoi('Cây git còn sửa chưa commit: commit trước (gói ứng đúng một commit), hoặc --chua-commit để thử')
+    env_bd = env_msvc()
+    print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, MSVC, commit {commit}'
+          + (' (+ sửa chưa commit)' if chua_commit else ''))
+
+    goi, thu, log_dir = thu_muc / TEN_GOC, thu_muc / 'thu_test', thu_muc / 'log'
+    for d in (goi, thu, log_dir):
+        _xoa(d)
+    log_dir.mkdir(parents=True)
+
+    print('[2] Chép mã theo git')
+    tat_ca = [f for f in _git('ls-files', '-z').split('\0') if f]
+    vao_goi = chon_file(tat_ca)
+    for f in vao_goi:
+        (goi / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / f, goi / f)
+    (goi / '.secrets').mkdir()
+    shutil.copy2(client, goi / '.secrets' / 'google_client.json')
+    print(f'   ✓ {len(vao_goi)} file + .secrets/google_client.json')
+
+    print('[3] Trang Streamlit → hàm ve()')
+    ui, scripts = goi / 'ui', goi / 'scripts'
+    for trang in [ui / 'app.py'] + sorted((ui / 'views').glob('*.py')):
+        ma = trang_thanh_ham(trang.read_text(encoding='utf-8'), trang.relative_to(goi).as_posix())
+        (ui / 'trang' / f'_tr_{trang.stem}.py').write_text(ma, encoding='utf-8')
+        trang.write_text(vo_trang(trang.stem), encoding='utf-8')
+
+    print('[4] Biên dịch (Nuitka)')
+    vo, viec, module = {}, [], []
+    for f in sorted(scripts.glob('*.py')):
+        goi_main = khoi_main(f.read_text(encoding='utf-8'), f'scripts/{f.name}')
+        if goi_main:
+            vo[f] = goi_main
+        mod = ten_bien_dich(f.stem)
+        if mod != f.stem:
+            shutil.copy2(f, scripts / f'{mod}.py')
+        viec.append((scripts, f'{mod}.py', False))
+        module.append(f.stem)
+    for goc in (scripts, ui):
+        for d in sorted(x for x in goc.iterdir() if (x / '__init__.py').is_file()):
+            viec.append((goc, d.name, True))
+            module += [d.name] + ['.'.join((d.name, *s.relative_to(d).with_suffix('').parts)) for s in sorted(d.rglob('*.py'))
+                                  if s.name != '__init__.py']
+    jobs = max(1, (os.cpu_count() or 4) // a.song_song)
+    loi = []
+    with ThreadPoolExecutor(a.song_song) as ex:
+        tuong_lai = {ex.submit(bien_dich, cwd, ten, la_goi, env_bd, jobs, log_dir / f'{Path(ten).stem}.log'): ten
+                     for cwd, ten, la_goi in viec}
+        for i, t in enumerate(as_completed(tuong_lai), 1):
+            if t.result():
+                loi.append(t.result())
+            print(f'   {"✗" if t.result() else "✓"} {i}/{len(viec)} {tuong_lai[t]} ({(datetime.now() - t0).seconds // 60} phút)', flush=True)
+    if loi:
+        raise LoiDongGoi('Biên dịch lỗi, xem log: ' + ', '.join(str(x) for x in loi))
+
+    print('[5] Thay mã nguồn bằng vỏ')
+    for f in scripts.glob('*.py'):
+        f.unlink()
+    for f, goi_main in vo.items():
+        f.write_text(vo_script(f.stem, goi_main), encoding='utf-8')
+    for goc in (scripts, ui):
+        for d in [x for x in goc.iterdir() if (x / '__init__.py').is_file()]:
+            shutil.rmtree(d)
+    for d in list(goi.rglob('__pycache__')):
+        shutil.rmtree(d)
+    sai = kiem_vo(goi)
+    if sai:
+        raise LoiDongGoi(f'Còn .py không phải vỏ trong gói: {sai}')
+    print(f'   ✓ {len(vo)} vỏ script + {len(list((ui / "views").glob("*.py"))) + 1} vỏ trang; không còn mã nguồn')
+
+    print('[6] Kèm Python và thư viện')
+    kem_python(goi / 'python', thu_muc)
+    # Dòng "Mã nguồn:" cùng dạng git log -1 → thanh bên hiện được (core.paths.phien_ban_ma) khi máy cài từ gói không có git
+    ma_nguon = _git('log', '-1', '--format=%h %cd', '--date=short').strip()
+    (goi / 'PHIEN_BAN.txt').write_text(
+        f'Mã nguồn: {ma_nguon}{" (+ sửa chưa commit)" if chua_commit else ""}\nDựng: {datetime.now():%d/%m/%Y %H:%M}\n'
+        f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n', encoding='utf-8')
+
+    print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
+    shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
+    for f in tat_ca:
+        if f not in vao_goi and not (thu / f).exists() and (ROOT / f).is_file():
+            (thu / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / f, thu / f)
+    py, env = str(goi / 'python' / 'python.exe'), env_python_goi()
+    nap = ('import importlib, sys; sys.path[:0] = ["scripts", "ui"]; ms = sys.argv[1:]; '
+           'kq = [(m, hasattr(importlib.import_module(m), "__compiled__")) for m in ms]; '
+           'chua = [m for m, c in kq if not c]; print(len(ms), "module, chua bien dich:", chua); sys.exit(1 if chua else 0)')
+    r = subprocess.run([py, '-X', 'utf8', '-c', nap, *module], cwd=thu, env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise LoiDongGoi(f'Python của gói không nạp được module:\n{r.stdout[-1500:]}{r.stderr[-1500:]}')
+    print(f'   ✓ Python của gói nạp {r.stdout.strip()}')
+    r = subprocess.run([py, '-X', 'utf8', 'scripts/0_kiem_tra.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise LoiDongGoi(f'0_kiem_tra.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+    # test_nap_lai: nạp lại khi sửa file .py không áp dụng cho .pyd
+    r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
+                        '--ignore=tests/test_nap_lai.py'], cwd=thu, capture_output=True, text=True)
+    print('   ' + (r.stdout.strip().splitlines() or ['?'])[-1])
+    if r.returncode:
+        (log_dir / 'pytest.log').write_text(r.stdout + r.stderr, encoding='utf-8')
+        raise LoiDongGoi(f'tests/ hỏng trên cây đã biên dịch, xem {log_dir / "pytest.log"}')
+
+    print('[8] Nén ZIP')
+    (ROOT / 'dist').mkdir(exist_ok=True)
+    zp = ROOT / 'dist' / f'{TEN_GOC}_{datetime.now():%Y%m%d}_{commit}.zip'
+    with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for f in sorted(goi.rglob('*')):
+            if f.is_file():
+                z.write(f, Path(TEN_GOC) / f.relative_to(goi))
+    print(f'   ✓ {zp} ({zp.stat().st_size / 1e6:.0f} MB) — {(datetime.now() - t0).seconds // 60} phút')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except LoiDongGoi as e:
+        sys.exit(f'✗ {e}')
