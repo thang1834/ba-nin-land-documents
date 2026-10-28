@@ -286,7 +286,7 @@ Kết quả `PHAN_LOAI_DAT.xlsx`: `TỔNG HỢP` (mọi thửa còn phải làm)
      '''Không. Sổ có một dòng cho mỗi thửa (theo mã tờ-thửa) và dùng chung mọi phiên, mọi TDP của địa bàn. Cột **xanh** (A–M, có cột TDP) là dữ liệu máy lấy từ Bước 1 — không sửa; cột **vàng** (N–AI) là phần người nhập kết quả điều tra (có dropdown). Chạy lại Bước 2: giữ nguyên mọi dòng và mọi ô vàng đã nhập, chỉ thêm thửa mới và điền TDP còn trống; nguồn thay đổi (chủ, diện tích khác, thửa của TDP đó không còn trong nguồn) không ghi đè mà ghi vào sheet `Xung đột nguồn`; bản cũ tự sao lưu ở `theo_doi/sao_luu/`. Cột `Kiểm tra` tự cảnh báo khi nhập thiếu nhất quán.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Nhập sổ theo dõi ở đâu?',
-     '''Trang **Sổ theo dõi**: lọc thửa, sửa cột vàng ngay trong bảng, bấm **Lưu vào sổ theo dõi** (sao lưu trước, giữ công thức và dropdown). Hoặc mở `THEO_DOI_GCN.xlsx` bằng Excel, sheet `THEO DÕI` — nhưng không mở cùng lúc với trang web. Chế độ kho: sổ là Google Sheet, nhiều người sửa cùng lúc được.'''),
+     '''Trang **Sổ theo dõi**: lọc thửa (ô **Tìm** không cần gõ dấu: `pham van sac` cũng tìm ra `Phạm Văn Sắc`), sửa cột vàng ngay trong bảng, bấm **Lưu vào sổ theo dõi** (sao lưu trước, giữ công thức và dropdown). Hoặc mở `THEO_DOI_GCN.xlsx` bằng Excel, sheet `THEO DÕI` — nhưng không mở cùng lúc với trang web. Chế độ kho: sổ là Google Sheet, nhiều người sửa cùng lúc được.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Khi nào một thửa được in đơn (Bước 3)?',
      '''Khi đủ cả ba:

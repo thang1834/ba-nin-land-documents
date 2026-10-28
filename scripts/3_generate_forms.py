@@ -38,9 +38,11 @@ PLACEHOLDER_RE = re.compile(r'\{\{[A-Z_]+\}\}')
 
 
 def text(v):
+    """Ô sổ theo dõi → chuỗi NFC đã strip (sổ gõ dấu tổ hợp vẫn khớp dropdown "Đã xác minh" / "Chưa cấp" / "Không" và gom cùng tên chủ);
+    số nguyên không có '.0'."""
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return ''
-    s = str(v).strip()
+    s = unicodedata.normalize('NFC', str(v)).strip()
     return s[:-2] if s.endswith('.0') and s[:-2].isdigit() else s
 
 
