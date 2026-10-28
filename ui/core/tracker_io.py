@@ -9,6 +9,7 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 
 import os
 import shutil
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -22,7 +23,14 @@ TEXT_FORMAT_COLS = {'Số CCCD', 'Mã hồ sơ'}
 
 
 def _s(v):
-    return '' if v is None else str(v).strip()
+    """Chuỗi so / ghi: NFC + bỏ khoảng trắng hai đầu — ô sổ gõ dấu tổ hợp khớp dropdown, tiêu đề và giá trị người sửa trên web."""
+    return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
+
+
+def khoa_tim(rec):
+    """Khóa cho ô Tìm của trang Sổ theo dõi: Mã tờ-thửa + Tên chủ + Thông tin chủ gấp dấu (config.khong_dau) — gõ có dấu hay không,
+    dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
+    return paths.config.khong_dau(f"{rec.get(KEY, '')} {rec.get('Tên chủ', '')} {rec.get('Thông tin chủ', '')}")
 
 
 def check_rules(row):
@@ -37,7 +45,8 @@ def check_rules(row):
 
 
 def load(path):
-    """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi; Kiểm tra tính lại bằng check_rules."""
+    """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi NFC (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại
+    bằng check_rules."""
     path = Path(path)
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     ws = wb[T.TRACKER_SHEET]
@@ -51,7 +60,7 @@ def load(path):
         if all(v in (None, '') for v in r):
             continue
         d = dict(zip(hdr, r))
-        rec = {c: T.text(d.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
+        rec = {c: T.chuan_so(d.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
         rec[T.CHECK_COLUMN] = check_rules(rec)
         out.append(rec)
     return out, path.stat().st_mtime
@@ -78,7 +87,7 @@ def validate(changes):
         for c, v in d.items():
             if c not in T.MANUAL_COLUMNS:
                 errors.append(f'{key}: cột "{c}" không được sửa trên web')
-            elif c in T.DROPDOWNS and v and v not in T.DROPDOWNS[c]:
+            elif c in T.DROPDOWNS and _s(v) and _s(v) not in T.DROPDOWNS[c]:
                 errors.append(f'{key}: "{c}" phải là một trong {T.DROPDOWNS[c]}')
     return errors
 
@@ -98,7 +107,7 @@ def apply_changes(path, changes, backup_dir=None):
     for r in range(2, ws.max_row + 1):
         v = ws.cell(r, key_col).value
         if v not in (None, ''):
-            row_of[T.text(v)] = r
+            row_of[T.chuan_so(v)] = r
     for key in changes:
         if key not in row_of:
             raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi')
@@ -140,7 +149,7 @@ def load_kho(b, t):
     from kho.bang import BangRef
     out = []
     for r in b.doc(BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets()):
-        rec = {c: T.text(r.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
+        rec = {c: T.chuan_so(r.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
         rec[T.CHECK_COLUMN] = check_rules(rec)
         out.append(rec)
     return out

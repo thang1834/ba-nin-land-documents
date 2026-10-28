@@ -19,6 +19,7 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
 
 import hashlib
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -151,16 +152,23 @@ class Kho:
         return chinh
 
     def _ten_logic(self, f):
-        return (f.get('properties') or {}).get('gn') or f.get('name') or ''
+        """Tên logic của file trên kho (thuộc tính gn, không có thì tên Drive) dạng NFC — file tải tay lên web có thể mang tên gõ dấu rời."""
+        return unicodedata.normalize('NFC', (f.get('properties') or {}).get('gn') or f.get('name') or '')
 
     def _tim_con(self, cha_id, p):
         """File/thư mục con có đường dẫn logic p ngay dưới cha_id, hoặc None."""
         ds = self.dr.files_list(dd.truy_van_theo_gp(cha_id, p))
         if not ds:                                       # chưa có gp: tải thẳng trên web → nhận theo tên
-            ten_ung_vien = {dd.ten(p), dd.ten_tren_drive(p, dd.SHEET)}
+            # Hỏi cả tên dạng NFC lẫn NFD: file đặt tên bằng dấu tổ hợp trên web vẫn được nhận, không bị tải lại thành bản trùng;
+            # một file không nhận hai lần nếu Drive coi hai dạng là một
+            ten_ung_vien = {unicodedata.normalize(dang, t) for t in (dd.ten(p), dd.ten_tren_drive(p, dd.SHEET)) for dang in ('NFC', 'NFD')}
+            da_thay = set()
             for t in sorted(ten_ung_vien):
                 q = f"'{dd.thoat_truy_van(cha_id)}' in parents and name = '{dd.thoat_truy_van(t)}' and trashed = false"
-                ds += [f for f in self.dr.files_list(q) if 'gp' not in (f.get('properties') or {})]
+                for f in self.dr.files_list(q):
+                    if 'gp' not in (f.get('properties') or {}) and f['id'] not in da_thay:
+                        da_thay.add(f['id'])
+                        ds.append(f)
         if not ds and len(p.split('/')) <= 2 and config.chuan_hoa_ten(dd.ten(p)) == dd.ten(p):
             # Thư mục tỉnh/phường tạo tay trên web mang tên có dấu ("Bắc Ninh", "Cẩm Lý") ↔ tên logic không dấu (bac_ninh, cam_ly)
             q = f"'{dd.thoat_truy_van(cha_id)}' in parents and mimeType = '{dd.MIME_THU_MUC}' and trashed = false"

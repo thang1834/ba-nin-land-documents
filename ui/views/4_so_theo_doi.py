@@ -21,7 +21,8 @@ if KHO:
 
     @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600)
     def _load_kho(file_id, phien_ban, _b, _t):
-        return tracker_io.load_kho(_b, _t)
+        rows = tracker_io.load_kho(_b, _t)
+        return rows, [tracker_io.khoa_tim(r) for r in rows]      # khóa tìm không dấu tính sẵn cùng lượt nạp
 
     try:
         k, b = _ket_noi()
@@ -35,7 +36,7 @@ if KHO:
     if t.kieu != SHEET:
         st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
         st.stop()
-    rows, nhan = _load_kho(t.id, t.phien_ban, b, t), t.phien_ban
+    (rows, tim), nhan = _load_kho(t.id, t.phien_ban, b, t), t.phien_ban
     c1, c2 = st.columns([5, 1])
     c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; ô người khác '
                'vừa sửa trên trình duyệt không bị đè. Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
@@ -49,9 +50,9 @@ else:
     @st.cache_data(show_spinner='Đang đọc sổ…')
     def _load(path_str, mtime):
         rows, m = tracker_io.load(path_str)
-        return rows, m
+        return rows, m, [tracker_io.khoa_tim(r) for r in rows]   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
-    rows, nhan = _load(str(path), path.stat().st_mtime)
+    rows, nhan, tim = _load(str(path), path.stat().st_mtime)
     st.caption(f'{paths.rel(path)} — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; sao lưu trước mỗi lần ghi.')
 
 khung_bao = st.container()       # kết quả lần Lưu trước trên kho: giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
@@ -60,11 +61,12 @@ khung_bao = st.container()       # kết quả lần Lưu trước trên kho: gi
 c1, c2, c3, c4 = st.columns([1, 1, 2, 1])
 f_xm = c1.selectbox('Xác minh chủ', ['(tất cả)'] + T.DROPDOWNS['Xác minh chủ'])
 f_gcn = c2.selectbox('Tình trạng cấp GCN', ['(tất cả)'] + T.DROPDOWNS['Tình trạng cấp GCN'])
-f_txt = c3.text_input('Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ')
+f_txt = c3.text_input('Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ', help='Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
 f_canh_bao = c4.checkbox('Chỉ dòng có cảnh báo')
-view = [r for r in rows
+tim_go = paths.config.khong_dau(f_txt.strip())              # gấp dấu hai phía như tracker_io.khoa_tim
+view = [r for r, khoa in zip(rows, tim)
         if (f_xm == '(tất cả)' or r['Xác minh chủ'] == f_xm) and (f_gcn == '(tất cả)' or r['Tình trạng cấp GCN'] == f_gcn)
-        and (not f_txt or f_txt.lower() in f"{r['Mã tờ-thửa']} {r['Tên chủ']} {r['Thông tin chủ']}".lower())
+        and (not tim_go or tim_go in khoa)
         and (not f_canh_bao or r[T.CHECK_COLUMN])]
 n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
 page = st.number_input(f'Trang (mỗi trang {PAGE} dòng, {len(view)} dòng khớp)', 1, n_pages, 1) if n_pages > 1 else 1

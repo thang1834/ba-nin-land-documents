@@ -53,6 +53,7 @@ import re
 import shutil
 import sys
 import time
+import unicodedata
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import nullcontext
 from datetime import datetime
@@ -105,8 +106,12 @@ def ra_soat_tren_kho(out_dir, rows, skipped, counts, dung_lai=False):
 
 def reparse_batch(batch_dir):
     """Phân tích lại từ văn bản đã OCR (không OCR lại, không gọi dịch vụ ngoài): ghi lại ho_so/*.json và tạo bảng
-    rà soát mới (không ghi đè bảng cũ). Dùng khi parser đổi quy tắc. Bản phụ Tesseract (text_alt) dùng nếu đã lưu."""
+    rà soát mới (không ghi đè bảng cũ). Dùng khi parser đổi quy tắc. Bản phụ Tesseract (text_alt) dùng nếu đã lưu. Text đã lưu từ
+    trước 28/10/2026 có thể còn dấu rời (NFD) → về NFC như Bước 4 hiện ghi."""
     all_rows = []
+
+    def nfc(s):
+        return unicodedata.normalize('NFC', s or '')
     for p in ingest.tim_json_ho_so(batch_dir):
         with open(p, encoding='utf-8') as f:
             hs = json.load(f)
@@ -117,10 +122,10 @@ def reparse_batch(batch_dir):
             for pg in doc['pages']:
                 pr = extract.PageRead(file=doc['file'], page=pg['page'], image=pg.get('image', ''), rotation=pg.get('rotation', 0),
                                       engine=pg.get('engine', ''), status=pg.get('status', ''), error=pg.get('error', ''),
-                                      text=pg.get('text') or '', mean_conf=pg.get('mean_conf') or 0.0)
+                                      text=nfc(pg.get('text')), mean_conf=pg.get('mean_conf') or 0.0)
                 if pg.get('text_alt'):
-                    pr.alt = extract.PageRead(file=doc['file'], page=pg['page'], image=pr.image, text=pg['text_alt'], status='ok')
-                pr.text_focus = pg.get('text_focus') or ''
+                    pr.alt = extract.PageRead(file=doc['file'], page=pg['page'], image=pr.image, text=nfc(pg['text_alt']), status='ok')
+                pr.text_focus = nfc(pg.get('text_focus'))
                 pages.append(pr)
             if doc['loai'] == 'GT':
                 gt_pages_n += len(pages)

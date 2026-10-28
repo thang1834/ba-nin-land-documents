@@ -104,7 +104,7 @@ Chi tiết từng lệnh: chia sẻ ở mục 4.2, việc nền ở mục 5.3, c
 - Mỗi file mang thuộc tính:
   - `gp` = 32 hex sha256 của **tên** logic (không phải cả đường dẫn, nên di chuyển cả thư mục — `_cu_<ts>/` — không phải sửa file con);
   - `gn` tên logic, `gd` mã phiên, `gm/gj/gt` máy/job/giờ ghi;
-  - file tải thẳng trên web (không thuộc tính) nhận theo tên.
+  - file tải thẳng trên web (không thuộc tính) nhận theo tên — hỏi Drive cả tên dạng NFC và NFD (tên đặt bằng dấu tổ hợp trên máy người tải vẫn nhận ra, không bị tải lại thành bản trùng), tên logic trả về luôn NFC (`Kho._ten_logic`); tên khóa thuê băm sau NFC (`khoa._gl`).
 - Trùng tên (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa; tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại, thua thì bỏ thư mục rỗng của mình.
 - `neu_phien_ban` chặn ghi đè khi Drive đã đổi (kiểm-rồi-làm, không nguyên tử — khóa thuê ở giai đoạn 2, mục 5.1).
 - File nhị phân kiểm sha256 ngay khi Drive nhận.

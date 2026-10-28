@@ -122,18 +122,20 @@ def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE):
 
 
 def text_layer(pdf_path):
+    """Text layer từng trang (NFC: chữ PDF có thể lưu dấu rời, regex trên fold() không bắt được)."""
     try:
         reader = PdfReader(str(pdf_path))
-        return [(p.extract_text() or '').strip() for p in reader.pages]
+        return [unicodedata.normalize('NFC', p.extract_text() or '').strip() for p in reader.pages]
     except Exception:  # noqa: BLE001
         return []
 
 
 def _fill_words(pr, data):
-    """Đổ kết quả image_to_data vào PageRead: từ + tọa độ + độ tin cậy, text ghép theo dòng, offset để truy ngược."""
+    """Đổ kết quả image_to_data vào PageRead: từ + tọa độ + độ tin cậy, text ghép theo dòng, offset để truy ngược. Từ về NFC TRƯỚC khi
+    tính offset (fold() giữ nguyên độ dài nên không chuẩn hóa ở đó được)."""
     words, lines = [], {}
     for i in range(len(data['text'])):
-        t = (data['text'][i] or '').strip()
+        t = unicodedata.normalize('NFC', data['text'][i] or '').strip()
         if not t:
             continue
         try:
@@ -299,13 +301,15 @@ def llm_page(image_path, file_name, page_no, transcribe=None):
         return None, how
     with Image.open(image_path) as im:
         w, h = im.size
+    # Text model trả về NFC (model có thể chép dấu rời; fold() không chuẩn hóa được vì phải giữ độ dài)
+    text = unicodedata.normalize('NFC', text.replace('\r', ''))
     pr = PageRead(file=file_name, page=page_no, image=str(image_path), width=w, height=h, engine=how, status='ok',
-                  text=text.replace('\r', ''), mean_conf=0.0, rotation=rot)
+                  text=text, mean_conf=0.0, rotation=rot)
     pr.offsets = []
     # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
     if transcribe is None and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
         t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY)
-        pr.text_focus = (t2 or '').replace('\r', '')
+        pr.text_focus = unicodedata.normalize('NFC', (t2 or '').replace('\r', ''))
     print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (f', xoay {rot}°' if rot else '')
           + (' + đọc lại dòng viết tay' if pr.text_focus else ''), flush=True)
     return pr, ''

@@ -4,6 +4,7 @@ khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytes
 """
 
 import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -55,15 +56,15 @@ def dong_ke_id(view, idx):
 
 
 def tinh_thay_doi(row, vals, status, note):
-    """Dict thay đổi gửi review.update_review: chỉ cột khác giá trị đang có (None và '' coi như nhau),
-    kèm '_trang_thai' / '_ghi_chu' khi đổi."""
+    """Dict thay đổi gửi review.update_review: chỉ cột khác giá trị đang có (None và '' coi như nhau; chuỗi so và ghi dạng NFC — dán
+    chữ gõ dấu tổ hợp vào ô không thành "sửa"), kèm '_trang_thai' / '_ghi_chu' khi đổi."""
     def norm(v):
-        return '' if v is None else v
-    changes = {c: v for c, v in vals.items() if norm(v) != norm(row.get(c))}
+        return '' if v is None else unicodedata.normalize('NFC', v) if isinstance(v, str) else v
+    changes = {c: norm(v) for c, v in vals.items() if norm(v) != norm(row.get(c))}
     if status != row['_trang_thai']:
         changes['_trang_thai'] = status
-    if note != row['_ghi_chu_kiem']:
-        changes['_ghi_chu'] = note
+    if norm(note) != norm(row['_ghi_chu_kiem']):
+        changes['_ghi_chu'] = norm(note)
     return changes
 
 

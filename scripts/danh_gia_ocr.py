@@ -25,6 +25,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -39,14 +40,14 @@ CHUAN_MAC_DINH = config.BO_CHUAN_JSON
 
 
 def _s(v):
-    """Chuẩn hóa giá trị để so: ngày → ISO, số → bỏ .0, chuỗi → strip."""
+    """Chuẩn hóa giá trị để so: ngày → ISO, số → bỏ .0, chuỗi → NFC + strip (bộ chuẩn gõ tay dấu tổ hợp vẫn so được)."""
     if v is None:
         return ''
     if isinstance(v, (date, datetime)):
         return v.strftime('%Y-%m-%d')
     if isinstance(v, float):
         return f'{v:g}'
-    s = str(v).strip()
+    s = unicodedata.normalize('NFC', str(v)).strip()
     if re.fullmatch(r'\d{4}-\d{2}-\d{2}T.*', s):
         return s[:10]
     if re.fullmatch(r'\d+\.0', s):

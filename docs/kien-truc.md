@@ -166,6 +166,7 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 - `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` dùng chung mọi địa bàn — theo tỉnh, Bắc Giang cũ 107°, nên địa bàn thuộc tỉnh có kinh tuyến trục khác thì tờ bị báo "nằm ngoài khung" cho tới khi đổi hai hằng số này; còn file .dgn, tờ đã đọc, bộ bản đồ, phiên, sổ theo dõi đều nằm riêng trong `data/<địa bàn>/`.
 - File nguồn Bước 1 không cấu hình ở đây mà truyền qua tham số.
 - Bản sao dự án còn cấu trúc cũ: chạy `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>` (rồi `--xac-nhan`) một lần.
+- Hàm chuẩn hóa chuỗi dùng chung (28/10/2026): `nfc(s)` (Unicode NFC + bỏ khoảng trắng hai đầu) và `nfc_o(v)` (ô bảng, giữ kiểu số) gọi ở mọi biên đọc dữ liệu; `chuan_tdp(ten)` khóa so tên gõ tay (NFC, gộp khoảng trắng, không phân biệt hoa/thường); `khong_dau(s)` khóa tìm không dấu; `chuan_hoa_ten(s)` tên thư mục không dấu. Lý do và danh sách biên ở [bao-tri.md](bao-tri.md) mục 2 và 7.
 - Khóa API và token: `config.load_local_secrets()` nạp `.secrets/khoa_api.env` khi khởi động (xem [cai-dat.md](cai-dat.md)); tài khoản kho `KHO_EMAIL_MAC_DINH` / `KHO_GOC_ID_MAC_DINH` và `KHO_BACKEND` xem [kho-drive.md](kho-drive.md).
 
 ---
