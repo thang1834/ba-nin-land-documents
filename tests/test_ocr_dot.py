@@ -1,6 +1,6 @@
 """Bước 4: --ghi-de chuyển kết quả cũ sang _cu_<thời gian>/ (không xóa, lỗi thì trả lại), --chi-tao-ra-soat chỉ dựng tong_ket.json
 khi mọi hồ sơ trong manifest đã có JSON; main() chạy trọn tới dòng tổng kết cuối (OCR từng hồ sơ được thay bằng hàm giả)."""
-import importlib.util
+import importlib
 import json
 import os
 import sys
@@ -15,10 +15,7 @@ import config  # noqa: E402
 
 @pytest.fixture(scope='module')
 def b4():
-    spec = importlib.util.spec_from_file_location('b4_test', SCRIPTS / '4_ocr_processor.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return importlib.import_module('4_ocr_processor')
 
 
 def test_chuyen_ket_qua_cu(b4, tmp_path):

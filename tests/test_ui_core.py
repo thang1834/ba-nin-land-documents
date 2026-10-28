@@ -219,18 +219,24 @@ def test_hoi_dap_tim_khong_dau():
     assert huong_dan._khong_dau('Ép CHẠY lại Đ') == 'ep chay lai d'
 
 
-def test_phien_ban_ma(monkeypatch):
-    """Dòng "Mã nguồn" cuối thanh bên = commit đang chạy; không có git / không phải kho → '' (không vỡ trang)."""
+def test_phien_ban_ma(monkeypatch, tmp_path):
+    """Dòng "Mã nguồn" cuối thanh bên = commit đang chạy; không có git / không phải kho → dòng "Mã nguồn:" của PHIEN_BAN.txt
+    (bản đóng gói), không có cả hai → '' (không vỡ trang)."""
     import subprocess
     from core import paths
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
-    pb = paths.phien_ban_ma()
     mong = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'], capture_output=True, text=True).stdout.strip()
-    assert pb == mong and len(pb.split()) == 2
-    assert paths.phien_ban_ma() is pb                       # tính một lần mỗi tiến trình
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    if mong:                                                 # bộ test chạy trên cây đã biên dịch của dong_goi thì không có git
+        monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+        pb = paths.phien_ban_ma()
+        assert pb == mong and len(pb.split()) == 2
+        assert paths.phien_ban_ma() is pb                   # tính một lần mỗi tiến trình
+    monkeypatch.setattr(paths, 'ROOT', tmp_path)
     monkeypatch.setattr(paths.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError('no git')))
+    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
     assert paths.phien_ban_ma() == ''
+    (tmp_path / 'PHIEN_BAN.txt').write_text('Mã nguồn: abc1234 2026-10-28\nDựng: 28/10/2026 21:05\n', encoding='utf-8')
+    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    assert paths.phien_ban_ma() == 'abc1234 2026-10-28'
 
 
 def test_duong_dan_la_nguon_duy_nhat(tmp_path):

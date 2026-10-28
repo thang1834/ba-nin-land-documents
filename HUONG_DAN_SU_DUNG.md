@@ -15,6 +15,8 @@ Máy chỉ **hỗ trợ đọc**; mọi giá trị đưa vào báo cáo đều p
 
 ## 2. Chuẩn bị một lần
 
+Máy được phát **bản đóng gói** (file `BaNin_<ngày>_<mã>.zip`, không kèm mã nguồn): chỉ cần cài LibreOffice rồi giải nén vào `C:\` — xem câu *Cài app lên máy mới thế nào?* ở mục 8; bỏ qua bước 1 dưới đây, các lệnh `python …` thay bằng `python\python.exe …` chạy trong `C:\BaNin`. Máy có mã nguồn thì làm đủ:
+
 1. Cài Python 3.11+ và thư viện: mở PowerShell tại thư mục dự án, chạy `pip install -r requirements.txt`.
 2. Cài **LibreOffice** (xem `docs/cai-dat.md`) để tính lại công thức báo cáo và đọc .xls. Tesseract không cần nữa (đang tắt).
 3. OCR bằng AI (mặc định): máy đang chạy **9router** (`http://localhost:20128`). Vào dashboard → *API Keys* → tạo khóa, rồi nhờ người quản trị đặt một lần trên máy: tạo file `.secrets\khoa_api.env` trong thư mục dự án có dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại PowerShell). Giao diện web không có chỗ nhập khóa. **OCR chỉ chạy ở máy có 9router** (quyết định 28/10/2026): máy không có khóa hoặc 9router không trả lời thì trang Chạy bước OCR báo "Máy này không gọi được model OCR" ở Bước 0 (cảnh báo) và Bước 4 (nút Chạy của chế độ *OCR mới* / *Tham gia* khóa kèm lời giải thích) — máy đó vẫn Tiếp nhận, Tổng hợp, Chỉ tạo lại bảng rà soát và rà soát được; luồng Excel không cần khóa.
@@ -285,7 +287,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Muốn dùng Tesseract trở lại | Đặt `TESSERACT_ENABLED = True` trong `scripts/config.py` (và `ROTATE_DETECT = 'tesseract'` nếu muốn dò hướng bằng Tesseract). |
 | Log Bước 4 có dòng đỏ `✗ HẾT HẠN MỨC 9router` | Combo `bat-lin` hết hạn mức; các trang nêu tên ghi "Chưa OCR xong" (hàng đỏ trong bảng rà soát). Mở dashboard 9router → Quota Tracker, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới. |
 | Sửa quy tắc đọc mà không muốn OCR lại (lập trình viên) | `python -X utf8 scripts/4_ocr_processor.py --dot <mã phiên> --phan-tich-lai` (chỉ chạy bằng dòng lệnh, không có trên giao diện) |
-| Giao diện báo `Chua cai streamlit` | `pip install -r requirements.txt` rồi mở lại `chay_giao_dien.bat` |
+| Giao diện báo `Chua cai streamlit` | `pip install -r requirements.txt` rồi mở lại `chay_giao_dien.bat`. Máy cài từ bản đóng gói: thiếu thư mục `python\` — giải nén lại cả file ZIP |
 | Giao diện báo "Đang chạy: …" hoặc "Đang chạy … — xem/dừng ở trang Chạy bước OCR/Excel" | Cả ứng dụng chỉ chạy một việc một lúc, kể cả việc của luồng kia; chờ xong, hoặc sang trang Chạy bước của luồng đó bấm Dừng rồi xác nhận |
 | Giao diện báo "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm "Làm mới từ file", sửa lại rồi Lưu |
 | Đóng cửa sổ đen của giao diện khi đang chạy OCR | Việc bị dừng; chạy lại với mã phiên mới |
@@ -348,6 +350,8 @@ Câu hỏi thường gặp của người dùng app, chia theo nhóm. Đường 
 **Báo `Permission denied`, "đang mở trong Excel" hay "file đã bị sửa ngoài"?** File đang mở trong Excel hoặc vừa được sửa ở chỗ khác: đóng Excel, bấm *Làm mới* (hoặc *Làm mới từ file*), rồi lưu / chạy lại. Đừng mở sổ theo dõi hay bảng rà soát trong Excel khi đang sửa trên web.
 
 **Dữ liệu có rời khỏi máy không?** OCR: ảnh từng trang GCN / CCCD được gửi qua 9router tới nhà cung cấp GPT (đã xác nhận 22/10/2026). Chế độ kho: dữ liệu nằm trên Google Drive của tài khoản kho, chỉ người được chia sẻ địa bàn mới thấy. Không sao chép dữ liệu ra ngoài đơn vị.
+
+**Cài app lên máy mới thế nào? Có cần cài Python không?** Không cần Python hay mã nguồn: quản trị gửi file `BaNin_<ngày>_<mã>.zip`. Cài **LibreOffice** một lần, giải nén ZIP vào ổ `C:\` (được thư mục `C:\BaNin`, đường dẫn không dấu), bấm đúp `C:\BaNin\chay_giao_dien.bat`, mở **http://127.0.0.1:8501** rồi đăng nhập Gmail. Có bản mới: tắt giao diện, giải nén bản mới đè lên `C:\BaNin` — giữ nguyên thư mục `.secrets` (đăng nhập) và `data`. Bản đang dùng ghi trong `C:\BaNin\PHIEN_BAN.txt`; lệnh dòng lệnh trên máy này dùng `python\python.exe` thay cho `python`.
 
 ### Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)
 
