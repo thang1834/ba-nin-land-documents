@@ -33,7 +33,7 @@ Mục lục
   - giai đoạn 4 (nhiều máy cùng một phiên OCR — mục 7) xong phần mã — Bước 4 ba pha (`kho/dieu_phoi.py`), sắp xếp và `--ghi-de` ngay trên Drive, bảng `TRANG_THAI`, `tinh_trang` đọc từ kho;
   - giai đoạn 5 (giao diện chế độ kho — mục 8) xong phần thanh bên, chọn / tải lên từ kho, Tham gia OCR và bảng điều phối;
   - giai đoạn 6 (mục 9) xong công cụ chuyển `data/` hiện có lên kho và kéo về (`kho_chuyen_len.py`, `kho_keo_ve.py`) — còn thí điểm trên dữ liệu thật rồi chuyển hẳn (mục 10);
-  - máy chưa đặt `KHO_BACKEND=drive` vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`).
+  - máy chưa đặt `KHO_BACKEND=drive` vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`); riêng máy cài từ gói đóng gói (`config.BAN_PHAT_HANH`, [dong-goi.md](dong-goi.md)) mặc định `drive`.
 
 ## 2. Tài khoản kho, Google Cloud và đóng gói
 

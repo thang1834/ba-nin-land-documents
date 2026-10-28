@@ -10,6 +10,23 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 
+# Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị và kho_thu_*.py,
+# nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`
+BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
+collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH else []
+
+
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị, kho_thu_*) — bỏ qua trên bản đóng gói')
+
+
+def pytest_collection_modifyitems(config, items):
+    if BAN_PHAT_HANH:
+        bo = pytest.mark.skip(reason='bản đóng gói không có phần này')
+        for item in items:
+            if 'ngoai_goi' in item.keywords:
+                item.add_marker(bo)
+
 
 def load_script(name):
     """Nạp script có tên bắt đầu bằng số (không viết `import` thường được) theo tên module như core.paths.load_script,

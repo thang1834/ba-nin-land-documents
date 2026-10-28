@@ -96,3 +96,7 @@ Gói phát máy khác ([dong-goi.md](dong-goi.md)) biên dịch `scripts/` và `
   - không có dòng chỉ chứa một biểu thức mà không phải lời gọi hàm. Streamlit "magic" tự hiện dòng đó ở trang nguồn nhưng bản biên dịch thì không; viết `st.write(...)`.
 - **Không dựa vào docstring lúc chạy** (`__doc__`, `description=__doc__`), vì bản biên dịch xóa docstring.
 - **Thư mục mã mới** dưới `scripts/` hay `ui/` phải là gói (có `__init__.py`) để được biên dịch cả gói. Cần file dữ liệu cạnh mã thì đặt trong `data/templates/`.
+- **Phần quản trị không vào gói** (`dong_goi.QUAN_TRI`: trang Quản trị kho, `core/quan_tri_kho.py`, `kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py`):
+  - mã người dùng chỉ được import các module này **trong hàm** mà chỉ phần quản trị gọi, không import ở cấp module (`test_ma_phat_hanh_khong_import_quan_tri_o_cap_module`);
+  - thêm file quản trị mới thì ghi vào `QUAN_TRI`; chỗ nào trong app chỉ dành cho quản trị thì kiểm `config.BAN_PHAT_HANH`;
+  - test dùng phần không phát gắn `@pytest.mark.ngoai_goi` (bỏ qua khi chạy trên bản đóng gói).
