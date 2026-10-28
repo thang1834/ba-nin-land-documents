@@ -87,6 +87,7 @@ python -X utf8 scripts/2_gcn_tracker.py --input "data/<địa bàn>/dot/<mã phi
 - Tạo/cập nhật `data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx` (sheet `THEO DÕI`, `Xung đột nguồn`, `HƯỚNG DẪN`; chạy trên kho: Google Sheet ghi theo dòng — [kho-drive.md](kho-drive.md) mục 6).
 - Cột xanh A–M từ Bước 1 (gồm TDP, Tên chủ, Thông tin chủ); cột vàng N–AI nhập tay với dropdown; cột `Kiểm tra` là công thức cảnh báo.
 - Chạy lại: giữ mọi dòng cũ, thêm thửa mới theo khóa, thửa biến mất/đổi nguồn ghi `Xung đột nguồn` — mỗi lần chạy là một phiên (một TDP) nên dòng thuộc TDP khác không bị coi là mất nguồn; dòng cũ chưa có TDP được điền từ nguồn.
+- Đổi nguồn xét trên 5 cột `Loại đất`, `Mã loại đất`, `Diện tích`, `Tên chủ`, `Thông tin chủ`, so sau khi bỏ khoảng trắng đầu cuối, bỏ `.0` của số và **chuẩn hóa Unicode NFC** (`chuan_so`): tên gõ dấu tổ hợp (chữ rời + dấu, gặp 4 ô ở file Cẩm Lý 28/10/2026) không bị báo khác với tên gõ dấu gộp; giá trị ghi vào sổ vẫn giữ nguyên dạng nguồn.
 - Sao lưu ở `data/<địa bàn>/theo_doi/sao_luu/`.
 
 ---

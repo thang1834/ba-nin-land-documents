@@ -22,6 +22,7 @@ import argparse
 import shutil
 import sys
 import tempfile
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -145,6 +146,12 @@ def text(v):
     return s[:-2] if s.endswith('.0') and s[:-2].isdigit() else s
 
 
+def chuan_so(v):
+    """Giá trị để so sổ với nguồn: text() rồi chuẩn hóa Unicode NFC — tên gõ dấu tổ hợp ("a" + dấu nặng rời, gặp ở file Cẩm Lý
+    28/10/2026) không bị coi là khác tên gõ dấu gộp."""
+    return unicodedata.normalize('NFC', text(v))
+
+
 def merge(src, existing):
     """Giữ dòng cũ (kể cả nhập tay), thêm thửa mới, ghi xung đột nguồn. Sổ dùng chung cả xã nhưng mỗi lần chạy chỉ một đợt
     (một TDP): dòng của TDP khác không bị coi là "không còn trong nguồn"; dòng cũ chưa có TDP được điền từ nguồn."""
@@ -174,7 +181,7 @@ def merge(src, existing):
             existing.at[i, 'TDP'] = text(src_idx.loc[k].get('TDP'))     # sổ cũ chưa có TDP → điền
         for c in COMPARE_SOURCE:
             a, b = text(row.get(c)), text(src_idx.loc[k, c])
-            if a != b:
+            if chuan_so(a) != chuan_so(b):
                 conflicts.append({'Mã tờ-thửa': k, 'Cột': c, 'Giá trị đang theo dõi': a, 'Giá trị nguồn mới': b,
                                   'Ghi chú': 'Nguồn thay đổi; không tự ghi đè'})
     out = pd.concat([existing[ALL_COLUMNS], new_rows[[c for c in ALL_COLUMNS if c in new_rows.columns]]],
