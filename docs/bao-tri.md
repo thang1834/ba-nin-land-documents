@@ -11,6 +11,7 @@ Mục lục
 5. [Quy tắc trích trường và mẫu GCN](#5-quy-tắc-trích-trường-và-mẫu-gcn)
 6. [Thay mẫu Excel, mẫu Word](#6-thay-mẫu-excel-mẫu-word)
 7. [Quyết định nghiệp vụ và mốc thời gian](#7-quyết-định-nghiệp-vụ-và-mốc-thời-gian)
+8. [Giữ mã đóng gói được](#8-giữ-mã-đóng-gói-được)
 
 ---
 
@@ -19,7 +20,7 @@ Mục lục
 Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi, cập nhật tài liệu trong cùng lần sửa (chi tiết ở [CLAUDE.md](../CLAUDE.md)):
 
 - `README.md` — phần cốt lõi: kiến trúc vài dòng, cài đặt / chạy nhanh, bảng trạng thái, số test, mục lục `docs/`.
-- `docs/` — tài liệu kỹ thuật: [kien-truc.md](kien-truc.md) (luồng, cây thư mục, cấu hình, bảng thành phần), [cac-buoc.md](cac-buoc.md) (tham số và quy tắc từng bước, báo cáo ngày, bản đồ DGN), [giao-dien.md](giao-dien.md) (từng trang, thanh bên), [kho-drive.md](kho-drive.md) (kho Google Drive + Sheets), [loi-thuong-gap.md](loi-thuong-gap.md) (bảng lỗi), [bao-mat-luu-tru.md](bao-mat-luu-tru.md), file này.
+- `docs/` — tài liệu kỹ thuật: [kien-truc.md](kien-truc.md) (luồng, cây thư mục, cấu hình, bảng thành phần), [cac-buoc.md](cac-buoc.md) (tham số và quy tắc từng bước, báo cáo ngày, bản đồ DGN), [giao-dien.md](giao-dien.md) (từng trang, thanh bên), [kho-drive.md](kho-drive.md) (kho Google Drive + Sheets), [loi-thuong-gap.md](loi-thuong-gap.md) (bảng lỗi), [bao-mat-luu-tru.md](bao-mat-luu-tru.md), [dong-goi.md](dong-goi.md) (đóng gói phát máy khác), file này.
 - `HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành; `ui/core/huong_dan.py` — trang Hỏi đáp trong giao diện, mục 8 Hỏi đáp của HUONG_DAN phải giống từng chữ (test `test_huong_dan_moi_muc_co_dung_mot_tieu_de`).
 - `--help` của script và docstring đầu file khi thêm/bỏ tham số.
 
@@ -77,4 +78,21 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 25/10/2026 | Tạo kho mã git; lỗi nút Tạo địa bàn (bẫy `key` Streamlit, mục 4 ở trên) | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) |
 | 26/10/2026 | Kế hoạch kho Google Drive được duyệt; OAuth để ở chế độ Testing; chạy thật giai đoạn 2–4 với dữ liệu giả; rà soát bảo mật yêu cầu; lịch việc nền máy quản trị | [kho-drive.md](kho-drive.md) |
 | 27/10/2026 | Giao diện chế độ kho, đọc bản đồ trên kho và chuyển `data/` lên kho chạy thật; tăng tốc chuyển lên sau lần chuyển Việt Yên thật; sửa hiển thị pha bộ chạy | [kho-drive.md](kho-drive.md) mục 8 và 9 |
-| 28/10/2026 | OCR chỉ chạy ở máy có 9router (Bước 0 luồng OCR chỉ ⚠); báo cáo ngày theo mẫu của phường; mẫu Bước 5 là bản trắng theo kho mã | [cac-buoc.md](cac-buoc.md) mục 1, 5, 7, 9 |
+| 28/10/2026 | OCR chỉ chạy ở máy có 9router (Bước 0 luồng OCR chỉ ⚠); báo cáo ngày theo mẫu của phường; mẫu Bước 5 là bản trắng theo kho mã; phát máy khác bằng gói ZIP biên dịch Nuitka, không kèm mã nguồn, giao diện vẫn là tab trình duyệt | [cac-buoc.md](cac-buoc.md) mục 1, 5, 7, 9; [dong-goi.md](dong-goi.md) |
+
+---
+
+## 8. Giữ mã đóng gói được
+
+Gói phát máy khác ([dong-goi.md](dong-goi.md)) biên dịch `scripts/` và `ui/` bằng Nuitka và chỉ giữ file vỏ `.py`. Mã chạy được trên máy dev mà vi phạm các quy ước dưới đây thì sẽ hỏng trong gói. `tests/test_dong_goi.py` kiểm các quy ước này trên mã thật.
+
+- **Script chạy bằng dòng lệnh** phải có `main()`, và khối `if __name__ == '__main__':` chỉ gọi `main()` hoặc `sys.exit(main())`. Vỏ trong gói gọi đúng hàm đó.
+- **Nạp script bằng tên module**, không nạp theo đường dẫn file:
+  - giao diện dùng `core.paths.load_script('x.py')`;
+  - script và test dùng `importlib.import_module('<tên>')`;
+  - không dùng `spec_from_file_location`, vì nó sẽ nạp file vỏ thay cho bản biên dịch.
+- **Trang `ui/app.py`, `ui/views/*.py`**, vì bản dựng bọc cả thân trang vào hàm `ve()`:
+  - không dùng `global` / `nonlocal`, `__file__`, `from __future__`, `import *`;
+  - không có dòng chỉ chứa một biểu thức mà không phải lời gọi hàm. Streamlit "magic" tự hiện dòng đó ở trang nguồn nhưng bản biên dịch thì không; viết `st.write(...)`.
+- **Không dựa vào docstring lúc chạy** (`__doc__`, `description=__doc__`), vì bản biên dịch xóa docstring.
+- **Thư mục mã mới** dưới `scripts/` hay `ui/` phải là gói (có `__init__.py`) để được biên dịch cả gói. Cần file dữ liệu cạnh mã thì đặt trong `data/templates/`.

@@ -282,12 +282,9 @@ def doi_don_cu_kho(k, goc, dirs, moi, cu_ten):
 
 
 def _buoc2():
-    """Module Bước 2 (tên bắt đầu bằng số nên nạp theo đường dẫn): cột và cách đọc sổ trên kho."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('gcn_tracker', Path(__file__).resolve().parent / '2_gcn_tracker.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    """Module Bước 2 (tên bắt đầu bằng số nên nạp bằng importlib theo tên module): cột và cách đọc sổ trên kho."""
+    import importlib
+    return importlib.import_module('2_gcn_tracker')
 
 
 def main():
