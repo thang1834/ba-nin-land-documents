@@ -11,7 +11,7 @@ data/chuan/*
 !data/README.md
 data/cau_hinh.json
 
-# Mô hình OCR tải riêng (xem README mục cài đặt)
+# Mô hình OCR tải riêng (xem docs/cai-dat.md)
 tools/tessdata/*.traineddata
 
 # Python / công cụ

@@ -1,0 +1,251 @@
+# Giao diện web cục bộ (Streamlit)
+
+Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) chỉ bind 127.0.0.1:8501. Bảy trang gom theo luồng trên thanh bên; giao diện không có bước xử lý riêng mà chỉ dựng lệnh và gọi lại đúng các script dòng lệnh mô tả ở [cac-buoc.md](cac-buoc.md). Chế độ kho (Google Drive) xem [kho-drive.md](kho-drive.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — file này là tài liệu kỹ thuật.
+
+Mục lục
+
+1. [Khởi động, cấu hình và điều hướng](#1-khởi-động-cấu-hình-và-điều-hướng)
+2. [Thanh bên](#2-thanh-bên)
+3. [Hai trang Chạy bước (Excel, OCR)](#3-hai-trang-chạy-bước-excel-ocr)
+4. [Trang Rà soát OCR](#4-trang-rà-soát-ocr)
+5. [Trang Sổ theo dõi](#5-trang-sổ-theo-dõi)
+6. [Trang Bản đồ](#6-trang-bản-đồ)
+7. [Trang Báo cáo ngày](#7-trang-báo-cáo-ngày)
+8. [Trang Hỏi đáp](#8-trang-hỏi-đáp)
+9. [Chế độ kho trên giao diện](#9-chế-độ-kho-trên-giao-diện)
+10. [Nạp lại code, kiểm thử lớp core và khóa API](#10-nạp-lại-code-kiểm-thử-lớp-core-và-khóa-api)
+
+---
+
+## 1. Khởi động, cấu hình và điều hướng
+
+```bash
+chay_giao_dien.bat
+```
+
+- Streamlit (`ui/app.py`, cấu hình `.streamlit/config.toml`, chỉ bind 127.0.0.1:8501).
+- `.streamlit/config.toml` đặt `toolbarMode = "minimal"` và theme.
+- Bảy trang, thanh bên gom theo luồng:
+  - **Luồng Excel đất đai**: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày;
+  - **Luồng hồ sơ quét (OCR)**: Chạy bước OCR, Rà soát OCR;
+  - Hỏi đáp dưới mục **Tài liệu** (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết).
+- `st.navigation` dạng dict mục → trang.
+- Tiêu đề mục `[data-testid="stNavSectionHeader"]` ẩn bằng CSS khi thanh bên thu gọn nên dải biểu tượng 60 px vẫn như cũ.
+- Trang Bản đồ mô tả ở [mục 6](#6-trang-bản-đồ); trang Hỏi đáp ở [mục 8](#8-trang-hỏi-đáp).
+
+## 2. Thanh bên
+
+### 2.1 Thu gọn / mở
+
+- Mặc định `initial_sidebar_state="collapsed"`, mở sẵn khi chưa có địa bàn.
+- Thu gọn thì CSS trong `app.py` — `st.html` chỉ có `<style>`, không chiếm chỗ — giữ `section[data-collapsed="true"]` thành dải 60 px chỉ có biểu tượng trang, rê chuột hiện tên, nằm dưới header để nút » vẫn bấm được.
+- Streamlit nhớ lựa chọn thu/mở trong `localStorage["stSidebarCollapsed-"]` và ưu tiên nó hơn mặc định.
+
+### 2.2 Dòng Mã nguồn
+
+- Dòng **Mã nguồn** cuối thanh bên: `paths.phien_ban_ma()` = `git log -1` của thư mục dự án; '' nếu không có git.
+
+### 2.3 Ô Địa bàn và hộp thoại Thêm địa bàn
+
+- Ô **Địa bàn**: `config.liet_ke_dia_ban` → `config.dat_dia_ban(luu=True)`, tiến trình con nhận `GTDD_DIA_BAN`.
+- Nhãn là tên có dấu gõ lúc tạo — `config.ten_dia_ban`, `cau_hinh.json["ten_dia_ban"]` — chưa có thì tên thư mục.
+- Nút **＋** cạnh ô mở hộp thoại `st.dialog` **Thêm địa bàn**. Tên chỉ nhận chữ, số, dấu cách và `. , - ( )` — lệnh gửi quản trị ghi nguyên tên trong nháy kép, nên không để lọt ký tự lệnh.
+  - Chế độ máy: `config.tao_dia_ban` rồi chuyển sang; gõ tên một địa bàn đã có thì nút thành *Chuyển sang* và nhớ tên có dấu.
+  - Chế độ kho: máy quản trị (`kho_ui.la_quan_tri` — Gmail đang đăng nhập là tài khoản kho, hoặc máy có token kho) tạo luôn trên kho bằng tài khoản kho và cấp trọn gói cho các Gmail trong ô *Chia sẻ cho Gmail* (`kho_ui.tao_dia_ban` = `--tao` rồi `--them-nguoi`); máy thành viên chỉ ghi sẵn lệnh `kho_chia_se.py --tao` / `--them-nguoi` để gửi quản trị.
+  - Nút ＋ và nút đăng xuất dùng biểu tượng Material `:material/add:` / `:material/logout:` thay ký tự.
+
+### 2.4 Ô Tổ dân phố
+
+- Ô **Tổ dân phố** — *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`, ghi `phan_loai.json["tdp"]` + cột `TDP`), `paths.list_tdp()` gom phiên theo TDP, lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]` (`config.chon_tdp/luu_tdp`).
+- Bản đồ gộp phiên mới nhất của mỗi TDP (`ban_do.nap_gd1_theo_tdp`); thửa thuộc TDP khác tô xám trạng thái "TDP khác" (không cập nhật được); Cần quy chủ và đối chiếu chỉ tính TDP đang chọn; nhãn tờ ghi số thửa của TDP — tờ bản đồ không thuộc riêng TDP nào nên lọc ở mức thửa.
+- "(cả xã)" gộp mọi TDP; thửa có ở nhiều TDP ghi "Trùng TDP".
+
+## 3. Hai trang Chạy bước (Excel, OCR)
+
+### 3.1 Hai trang, một thân chung
+
+- Chạy bước Excel (`views/1_luong_excel.py`, trang mặc định, url `luong_excel`; thanh bước `0 · Kiểm tra → 1 · Phân loại → 2 · Sổ theo dõi → 3 · Đơn Word`).
+- Chạy bước OCR (`views/2_luong_ocr.py`, url `luong_ocr`; thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo`).
+- Hai trang dùng chung thân `ui/trang/chay_buoc.ve(luong)` (gói `ui/trang/` = thân trang cần streamlit, không thuộc `core/`; file trang chỉ gọi `ve('excel')` / `ve('ocr')`).
+- Số bước giữ theo tên script để khớp log và tài liệu.
+- Mô hình luồng `commands.LUONG` (tên, trang, url, `buoc`) + `LUONG_CUA_BUOC`.
+- Mọi key widget có tiền tố luồng (`excel_stage_sel`, `ocr_inc`…) nên hai trang không giẫm trạng thái nhau.
+- Tham số đầy đủ của từng bước (`--luong`, `--tdp`…) xem [cac-buoc.md](cac-buoc.md).
+
+### 3.2 Mã phiên đang làm và thanh bước
+
+- Hàng **Mã phiên đang làm** chỉ liệt kê phiên của luồng (`commands.loc_dot_theo_luong`: Excel = đã có Bước 1 hoặc chưa có gì, OCR = đã có Bước 4 hoặc chưa có gì; help: Excel "một mã dùng chung Bước 1–3, mỗi tổ dân phố một phiên", OCR "Bước 4–5, mỗi bộ hồ sơ quét một phiên").
+- Dòng "Đã có:" chỉ kể bước của luồng (trang Excel kèm TDP).
+- Trạng thái thanh bước từ `ui/core/tien_trinh.trang_thai_dot`.
+
+### 3.3 Bước 0 của từng luồng
+
+- Bước 0 của từng luồng chỉ hiện ô của luồng đó:
+  - Excel: *File TDP mới* bắt buộc, *File TDP cũ để gộp*, *Tổng hợp thửa đã xử lý* + sheet;
+  - OCR: *Hồ sơ quét định OCR* bắt buộc + ô *Sắp xếp*, mặc định bật.
+- `build_argv(0, p)` với `p['luong']` sinh `--luong` — nút Chạy luôn bấm được, thiếu đầu vào chính thì cảnh báo vàng và script báo ✗.
+
+### 3.4 Khung Sẵn sàng? và Bước này làm gì
+
+- Khung **Sẵn sàng?** = `commands.readiness(stage, luong)`:
+  - Bước 0 Excel: số Excel trong dau_vao/excel;
+  - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026.
+- **Bước này làm gì** = `commands.thong_tin_buoc(stage, luong)` (Bước 0 lấy `KIEM_TRA_INFO[luong]`, các bước khác `STAGE_INFO`).
+
+### 3.5 Dựng lệnh, chạy script, một việc một lúc
+
+- Dựng lệnh bằng `ui/core/commands.py`, chạy script qua `ui/core/runner.py` với nhãn `commands.nhan_buoc(stage, luong)` — tiến trình con `python -X utf8` nhận `GTDD_DIA_BAN`, log stream, một việc một lúc cho cả ứng dụng.
+- `commands.viec_thuoc(status)` nhận diện (luồng, bước) của việc đang chạy từ argv của runner (thay cách so nhãn); đang chạy bước của luồng kia → trang này hiện cảnh báo "Đang chạy <bước> — xem/dừng ở trang Chạy bước OCR/Excel" và nút Chạy khóa; khung kết quả lần chạy gần nhất chỉ hiện ở trang của luồng đó.
+- Dừng = `taskkill /T`.
+
+### 3.6 Tiến độ, kết quả, Tiếp theo và Lịch sử chạy
+
+- Khi chạy có thanh tiến độ i/N + ETA đọc từ log; xong có khung kết quả + nút Mở thư mục + "Tiếp theo" theo thanh bước của luồng (`commands.buoc_ke`):
+  - sau Bước 2 → "nhập cột vàng ở trang Sổ theo dõi rồi chạy Bước 3";
+  - sau Bước 3 → "Luồng Excel xong — đơn Word trong bieu_mau/";
+  - sau Bước 4 OCR mới → link Rà soát OCR (không hiện sau chế độ "Chỉ tạo lại bảng rà soát"; sau "Tiếp nhận cho nhiều máy" → chọn chế độ Tham gia trên mỗi máy; sau "Chấm điểm theo bộ chuẩn" → chỉ chỗ file điểm `danh_gia/<mã phiên>.md`);
+  - sau Bước 5 → "Xong — bàn giao (Hướng dẫn mục 7)".
+- Log trong expander có lọc/tải; Lịch sử chạy từ `data/_he_thong/log_giao_dien` (Bước 0 ghi kèm luồng đọc từ tiêu đề log).
+
+## 4. Trang Rà soát OCR
+
+- Chưa có phiên Bước 4 → "Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR."
+- Chế độ kho: phiên, bảng Google Sheet và ảnh trang đọc từ kho — xem [kho-drive.md](kho-drive.md) (mục 6 Giai đoạn 3 Google Sheets, mục 8 Giai đoạn 5).
+- `ocr.review.read_review(full=True)` + `update_review` ghi theo ID dòng.
+- Khung ảnh `ui/core/image_viewer.py` nhúng mọi trang GCN/GT của dòng dạng JPEG cạnh dài 2200 px trong iframe (`ui/trang/nhung.py`: `st.iframe`, Streamlit cũ chưa có thì `components.html` — bản mới báo khấu hao `components.html` trên console); zoom/kéo/chuyển trang/toàn màn hình chạy ở trình duyệt không rerun, trạng thái nhớ qua sessionStorage.
+- Nút "Mở rộng" mở cùng khung trong `st.dialog`.
+- Chọn hai cấp Hồ sơ → Dòng người–thửa (`ra_soat.nhan_ho_so`); dòng hiện tại nhớ theo `_id` (`ui/core/ra_soat.py`) nên "Lưu và sang dòng kế" đúng cả khi dòng vừa lưu rời bộ lọc.
+- Phần đầu trang gọn một hàng, vấn đề dạng chip, nút **?** hướng dẫn (`ra_soat.HUONG_DAN_NGAN`).
+- Form cuộn riêng cao bằng khung ảnh.
+- Phím tắt Ctrl+Enter / Ctrl+Shift+Enter.
+
+## 5. Trang Sổ theo dõi
+
+- Chưa có sổ → "Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel."
+- `ui/core/tracker_io.py`: chỉ sửa cột vàng theo Mã tờ-thửa, giữ công thức/dropdown, sao lưu.
+- Chế độ kho: đọc/ghi Google Sheet trên kho kèm giá trị lúc nạp, nút "Mở Google Sheet" (xem [kho-drive.md](kho-drive.md) mục 6 Giai đoạn 3 Google Sheets).
+
+## 6. Trang Bản đồ
+
+Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Script đọc DGN `scripts/xuat_ban_do.py` (MicroStation qua COM, thuật toán chọn level, khung tờ file tổng) mô tả ở [cac-buoc.md](cac-buoc.md) mục 10 Đọc bản đồ địa chính DGN; mục này chỉ nói về trang.
+
+### 6.1 Chế độ kho
+
+- Chế độ kho (`KHO_BACKEND=drive`): bảng cập nhật thửa là Google Sheet `ban_do/CAP_NHAT_THUA` trên kho dùng chung cả nhóm (`ban_do.nap_cap_nhat_kho` / `luu_cap_nhat_kho`; lần lưu đầu tạo bảng) — lưu một thửa kèm giá trị lúc nạp, ô người khác vừa sửa không bị đè mà báo dưới thẻ thửa tới lần lưu sau, tab `_NHAT_KY` ghi email.
+- Bộ bản đồ (`ban_do/bo_ban_do.json` + thư mục bộ có tờ — `config.bo_ban_do_tu` dùng chung cho máy và kho), tờ (`ban_do/<bộ>/<tờ>.json`, nhớ theo ID + phiên bản Drive, tối đa 40 tờ) và kết quả Bước 1 (Google Sheet `PHAN_LOAI_DAT` của phiên mới nhất mỗi TDP, xuất xlsx vào bộ nhớ cho `nap_gd1`) cũng đọc từ kho (`paths.bo_ban_do` / `list_ban_do` → `core/kho_ui`; hai lượt liệt kê cho cả `ban_do/`, nhớ 60 s).
+- Khối file DGN ở chế độ kho:
+  - thêm bộ / tên, màu / bộ chính sửa `ban_do/bo_ban_do.json` trên kho từ bản mới nhất (`kho_ui.sua_bo_ban_do`, `ban_do._sua_bo` — hai người cùng sửa không đè nhau);
+  - tải .dgn lên `dau_vao/ban_do/<bộ>/` trên kho (`kho_ui.tai_len_dgn`, cùng tên thì thay file cũ) là đọc ngay qua bộ chạy (`chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> --dgn kho:…`, xem [kho-drive.md](kho-drive.md) mục 8.8);
+  - bảng file .dgn dựng từ thuộc tính tờ trên kho, một lượt liệt kê, không tải tờ (`ban_do.danh_sach_dgn_kho`; *Cần đọc lại* so sha256 .dgn lúc đọc với .dgn bây giờ — Drive đổi giờ sửa của .dgn cả khi chỉ chuyển sở hữu; tờ chưa có thuộc tính là *không rõ nguồn*);
+  - **Hủy** tắt riêng script đọc theo PID bộ chạy ghi trong vùng tạm (`pid_script`) và MicroStation theo `microstation.pid` — bộ chạy vẫn đẩy tờ đã đọc, trả khóa, xóa vùng tạm (đang kéo .dgn về thì dừng cả bộ chạy, đang đẩy thì để làm nốt);
+  - dưới thanh tiến độ là dòng pha của bộ chạy, dưới dòng XONG là kết quả đẩy lên kho;
+  - không có nút xóa bộ / file (thành viên không bỏ được file của kho vào thùng rác);
+  - **↻ Đọc lại kho**, mở `ban_do/` trên Drive;
+  - khối "bố cục phẳng" không hiện.
+- Cách kho hoạt động chung (bộ chạy, khóa, vùng tạm): [kho-drive.md](kho-drive.md) mục 8 (Giai đoạn 5) và 8.8 (đọc bản đồ trên kho).
+
+### 6.2 Bộ bản đồ, bộ chính và bộ phụ
+
+- **Bộ bản đồ** (24/10/2026, người dùng có bản trước và sau quy hoạch): mỗi bộ một thư mục con `dau_vao/ban_do/<bộ>/*.dgn` và `ban_do/<bộ>/<tờ>.json` (`config.thu_muc_bo_ban_do`), cấu hình `ban_do/bo_ban_do.json` (`config.doc_bo_ban_do` suy thêm bộ từ thư mục có JSON; bộ chính thiếu → `sau_quy_hoach` nếu có, không thì bộ đầu).
+- **Bộ chính** tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo tờ-thửa của bộ chính — không thêm cột bộ), KML, đối chiếu; tạo bộ `sau_quy_hoach` thì tự thành bộ chính (`ban_do.tao_bo`), đổi được trên trang.
+- **Bộ phụ** (một bộ được chọn khi có nhiều) chỉ vẽ viền màu của bộ, nét đứt dài, pane + renderer SVG riêng.
+- Ô *Tờ bản đồ* là hợp tờ mọi bộ (ghi `(chỉ <bộ>)` khi thiếu).
+- Bố cục phẳng cũ (dgn/json ở gốc) → trang hiện nút chuyển vào bộ `truoc_quy_hoach` (`chuyen_cau_truc_du_lieu.chuyen_bo_ban_do_phang`, cũng có `--bo-ban-do`); `xuat_ban_do.py --bo <mã>`.
+- Cache tờ trên trang khóa theo đường dẫn + mtime (không chỉ số tờ) để đổi địa bàn/bộ không lẫn.
+
+### 6.3 Ghép hai bộ và so sánh
+
+- `ban_do.ghep_hai_bo` ghép thửa hai bộ cùng tờ: cùng số thửa trước, không khớp thì theo vị trí (tâm thửa này trong đa giác thửa kia, `hinh_hoc`); gắn `doi_ung` {số thửa, cách, khác: loại đất / chủ / diện tích tính lệch > 1 m² và > 1 % / tâm dịch > 0,5 m}.
+- `so_sanh_bo` → ba bảng (khác nhau, chỉ ở chính, chỉ ở phụ) + Excel.
+- Trên bản đồ: nút **Lớp** (▣, phím L) có icon mắt bật/tắt từng bộ, số thửa bộ phụ, *Chỉ thửa khác nhau*, *Gạt so sánh* (W: thanh kéo tự viết bằng `clip-path` trên SVG từng renderer, trái bộ phụ phải bộ chính, nhãn ẩn theo bên; không dùng plugin).
+- Thẻ thửa: khối DGN hai cột (bộ phụ | bộ chính), ô khác nền vàng, dòng đầu ghi cách ghép; bấm thửa bộ phụ đã ghép → chuyển sang thửa bộ chính, chưa ghép → thẻ "chỉ có ở bộ phụ" không có form.
+
+### 6.4 Khối Bản đồ DGN của địa bàn
+
+- Khối **Bản đồ DGN của địa bàn** (cuối trang; lên đầu khi chưa có tờ): radio bộ đang thao tác, popover *Thêm bộ* (chỉ nhập TÊN + màu; mã thư mục tự sinh bằng `ban_do.ma_bo_tu_ten` = `config.chuan_hoa_ten`: bỏ dấu, chữ thường, `_`, trùng thêm `_2`; người dùng không quản lý mã — chốt 24/10/2026), *Bộ chính*, đổi tên/màu, *Xóa bộ* (không xóa bộ chính khi còn bộ khác).
+- Trên giao diện gọi việc này là **đọc** (không dùng chữ "xuất", người dùng chốt 24/10/2026: không có bản sao nào ghi đi nơi khác, chỉ sinh JSON tờ trong `ban_do/`).
+- Tải .dgn lên (lưu vào `data/<địa bàn>/dau_vao/ban_do/`, chọn là đọc ngay qua `JobRunner`, nhãn việc `Đọc bản đồ`).
+- Bảng mọi file .dgn với trạng thái tính theo trường `nguon` trong JSON tờ (`ban_do.danh_sach_dgn`: Đã đọc kèm danh sách tờ và số thửa, Chưa đọc, Cần đọc lại khi file .dgn mới hơn `xuat_luc`, Lỗi; file tổng không có số trong tên vẫn nhận đúng 26 tờ — cách cũ suy số tờ từ tên file báo nhầm "chưa xuất").
+- Chọn dòng (`st.dataframe` multi-row) rồi *Đọc lại N file đã chọn* hoặc *Xóa N file đã chọn* (popover xác nhận; `ban_do.xoa_dgn` bỏ .dgn + JSON + raw của các tờ, giữ CAP_NHAT_THUA.xlsx); *Đọc N file cần đọc*, *Đọc lại tất cả* (`--ghi-de --doc-lai`).
+- Tờ có JSON mà file nguồn không còn liệt kê là *không rõ nguồn*, xóa được (`xoa_to`).
+- Khi đang đọc: thanh tiến độ theo giai đoạn (1/2 MicroStation đọc file i/n, 2/2 dựng thửa i/n kèm tờ vừa xong) từ `ban_do.tien_do_doc(log)`, tự làm mới 3 s, nút Hủy, log thu gọn.
+
+### 6.5 Nhúng tờ đang chọn và tương tác trong trình duyệt
+
+- Bản đồ chỉ nhúng **tờ đang chọn** ở đầu trang (quyết định 24/10/2026: địa bàn có 137 tờ ≈ 38 000 thửa, nhúng cả thì mỗi lần Streamlit chạy lại — bấm thửa, lưu — mất nhiều giây và bản đồ biến mất; một tờ vài trăm thửa thì gần tức thì; đổi tờ là một lần chạy lại, khóa component theo tờ).
+- Tương tác còn lại chạy trong trình duyệt bằng JS (lớp `BanDoTuongTac`, một `MacroElement` của branca) nên đổi nền/màu không tải lại trang.
+- Các nút trên bản đồ:
+  - góc trên-phải: ô tìm số thửa tròn kiểu kính mờ đứng riêng (placeholder + kính lúp bên trong; gõ số thửa hoặc `tờ_thửa` như `145_74` rồi Enter — khác tờ thì gửi `doi_to` về trang để mở tờ đó; viền đỏ + phóng tới) và nút tròn cài đặt riêng bật/tắt bảng nâng cao (mặc định ẩn) gồm màu trạng thái, chú giải, nhãn;
+  - nút lớp bản đồ góc trên-trái (dưới nút zoom) kiểu Google Maps mở hộp chọn nền kèm ảnh mẫu (tile mức 15 đúng khu vực);
+  - nút "?" góc dưới-phải mở bảng hướng dẫn hai cột (nút | phím tắt; một cột thì cao quá khung 720 px, mất phần đầu);
+  - nút biểu tượng SVG dưới nút zoom: toàn màn hình giả — iframe bản đồ phủ cửa sổ 70 % và cột phải ghim 30 % (không dùng Fullscreen API vì đổi tờ vẽ lại iframe là mất; trạng thái `CAI.full`/`CAI.cot` trong localStorage), phím P hoặc nút *Bảng thửa* ẩn/hiện cột phải, về trọn tờ, về thửa vừa bấm (bấm chỗ trống thì thửa gần nhất);
+  - góc bản đồ chỉ thước mét, không ghi nguồn (người dùng chốt).
+- Phím tắt: Space về tờ, T về thửa, F toàn màn hình, P bảng thửa, / tìm, B nền, M màu, N số thửa, H tên chủ, U chỉ thửa chưa cập nhật, S cài đặt, Esc đóng. Chỉ khi không gõ trong ô nhập — iframe nghe thêm keydown của trang cha ở pha capture (`window.parent.__gtddPhimBanDo`, vẽ lại iframe thì thay, iframe bị gỡ thì tự gỡ); ô chọn đang đóng không tính là đang gõ, nên vừa chọn tờ ở ô chọn rồi bấm F vẫn chạy, không cần bấm vào bản đồ trước.
+- Nền: vệ tinh/đường phố Google qua địa chỉ tile không chính thức — trái điều khoản Google, có thể bị chặn, người dùng chọn 23/10/2026 chỉ dùng nội bộ; Esri; OpenStreetMap; trắng. Nền cần internet, thửa vẫn vẽ khi offline.
+- Màu trạng thái (tô trong / viền / tắt) với chú giải đếm theo tờ, bấm từng chip để ẩn/hiện trạng thái đó; bật tắt nhãn số thửa và tên chủ.
+- Lựa chọn và khung nhìn lưu `localStorage` của iframe nên khi Streamlit vẽ lại bản đồ (mỗi lần bấm thửa) vẫn giữ nguyên.
+- streamlit-folium gắn sự kiện bấm vào lớp có mặt lúc khởi tạo nên lớp thửa tạo bằng JS vẫn báo `last_active_drawing` về trang.
+
+### 6.6 Nguồn dữ liệu là Bước 1
+
+- **Nguồn dữ liệu là Bước 1, không cần Bước 2/3** (quyết định 24/10/2026: Bước 2, 3 về sau là tùy chọn).
+- Phiên lấy theo **Tổ dân phố** ở thanh bên — `paths.list_tdp` gom phiên theo TDP (không phân biệt hoa/thường), phiên Bước 1 chạy gần nhất (mtime `PHAN_LOAI_DAT.xlsx`, không phải mtime thư mục phiên vì lưu rà soát/Bước 4-5 cũng đổi nó); `ban_do.nap_gd1_theo_tdp` gộp mọi TDP.
+- `nap_gd1` đọc các sheet thửa của `PHAN_LOAI_DAT.xlsx` (header hai dòng) và gắn lý do từ sheet *Cần rà soát*.
+- Thửa tô màu theo sheet nguồn ghép bằng `Mã tờ-thửa` (Đã xác minh / Có chủ / Chưa có chủ / Đất UBND / Cần rà soát / Khác / Không có trong Bước 1).
+
+### 6.7 Cập nhật từ thực địa ngay trên bản đồ
+
+- Bố cục hai cột, bản đồ trái.
+- Cột phải có khối **Cần quy chủ** (ô Tờ → ô Thửa, chỉ thửa trong phạm vi TDP, chỉ mở được thửa có trên bản vẽ; giá trị cũ của trình duyệt không còn trong danh sách thì bỏ qua) và thẻ thửa khi bấm thửa (thông tin Bước 1, thông tin DGN, ô cập nhật: chủ sử dụng xác minh, xác minh chủ, tình trạng cấp GCN, số điện thoại, ghi chú).
+- Ô cập nhật **tự lưu khi đổi giá trị** (rời ô nhập / chọn xong), không có nút Lưu (người dùng chốt 24/10/2026):
+  - key widget gồm địa bàn + TDP + thửa + mtime file cập nhật và so sánh sau khi chuẩn hóa như lúc ghi — đổi địa bàn/TDP hay lưu xong là ô tạo lại từ giá trị gốc, không tự ghi dữ liệu cũ, không lặp lưu;
+  - giá trị sai danh mục hoặc "Đã xác minh" mà trống chủ thì báo đỏ và chưa ghi;
+  - dropdown dùng danh mục của `2_gcn_tracker.py` để sau này khớp sổ.
+- Ghi vào `data/<địa bàn>/ban_do/CAP_NHAT_THUA.xlsx` (file riêng theo địa bàn, khóa Mã tờ-thửa, ghi lại cả file nhỏ, sao lưu `ban_do/sao_luu/`, không bị Bước 1 chạy lại ghi đè; Bước 2 có thể đọc thêm về sau).
+- Thửa đã cập nhật viền nét đứt; "Xác minh chủ = Đã xác minh" phủ trạng thái.
+- Thẻ giữ nguyên thửa sau khi lưu (trang vẽ lại) nhờ `session_state`.
+- Bảng cài đặt có ô *Chỉ thửa chưa cập nhật* (phím U).
+
+### 6.8 Phần dưới của tờ đang chọn
+
+- Thông tin xuất; tải KML (Google Earth).
+- Bảng đối chiếu bản đồ ↔ Bước 1 (trên bản đồ mà không có trong Bước 1, trong Bước 1 mà không thấy trên bản đồ, lệch loại đất/diện tích; cột Đã cập nhật) tải được Excel.
+- Khối tải/xuất DGN chuyển xuống cuối trang (lên đầu khi chưa có tờ).
+- Vẽ bằng folium + streamlit-folium (pydeck không có nền vệ tinh miễn phí).
+
+## 7. Trang Báo cáo ngày
+
+- Trang **Báo cáo ngày** (`ui/views/7_bao_cao_ngay.py`; logic là `scripts/bao_cao_ngay.py` nạp qua `paths.load_script`): điền số liệu hôm nay của từng TDP vào file mẫu BÁO CÁO HẰNG NGÀY của phường — script và cách tính xem [cac-buoc.md](cac-buoc.md) mục 9 Báo cáo ngày cho phường.
+- Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID).
+- Có file → dòng mô tả, **⬇ Tải file báo cáo** (kho: `doc_noi_dung` nhớ theo phiên bản), **Mở trên Drive** / **Bản xem (Sheet)**, nút **▶ Cập nhật hôm nay** chạy `bao_cao_ngay.py --dia-ban` qua `JobRunner` (nhãn `Báo cáo ngày`; chế độ kho script tự đọc / ghi kho, không qua bộ chạy) với khung theo dõi 3 s + Dừng.
+- Khối *Lần cập nhật gần nhất* đọc `bao_cao_ngay.json` (dòng, số tăng, lũy kế, TDP chưa có Bước 1, cảnh báo).
+- Khối gập *Số liệu hiện tại* tính thử bằng `so_lieu_hien_tai` (`st.cache_data` 10 phút, khóa theo `finished_count`, nút Tính lại).
+- `tien_trinh.SCRIPT_BUOC['bao_cao_ngay'] = None` nên trang Chạy bước gọi việc này là "log ở trang Báo cáo ngày".
+- Test: `tests/test_ui_pages.py::test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat`, `tests/test_giao_dien_kho.py::test_trang_bao_cao_ngay_che_do_kho_tai_mau_va_so_lieu`.
+
+## 8. Trang Hỏi đáp
+
+- Hướng dẫn cho người vận hành: [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — mục 8 **Hỏi đáp** (mỗi bước cần gì / ra gì, logic xử lý, chế độ kho, lỗi hay gặp) là trang **Hỏi đáp** của giao diện.
+- `ui/core/huong_dan.py`: `HOI_DAP` theo nhóm, ô tìm không dấu; Markdown mục 8 dựng từ cùng danh sách, test `test_huong_dan_moi_muc_co_dung_mot_tieu_de` giữ khớp từng chữ.
+- Trang nằm dưới mục **Tài liệu** của thanh bên (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết, xem [mục 1](#1-khởi-động-cấu-hình-và-điều-hướng)).
+- Ô *Tìm câu hỏi* (`tim_hoi_dap` — bỏ dấu, chữ thường, mọi từ gõ phải có trong câu hỏi hoặc trả lời).
+- Câu hỏi theo nhóm, mỗi câu một `st.expander` (đang tìm thì mở sẵn).
+- Bên dưới: expander *Hướng dẫn chi tiết* nghiệp vụ Scan OCR và rà soát với ô chọn mục và nút tải .md.
+
+## 9. Chế độ kho trên giao diện
+
+Chế độ kho (`KHO_BACKEND=drive`):
+
+- thêm khối **☁ Kho Drive** ở thanh bên;
+- ô chọn và "Sẵn sàng?" đọc từ kho;
+- tải file lên kho;
+- chế độ nhiều máy của Bước 4 và bảng điều phối.
+
+Chi tiết ở [kho-drive.md](kho-drive.md) mục 8 (Giai đoạn 5 — giao diện chế độ kho; mục 7 Giai đoạn 4 nhiều máy). Phần chế độ kho của từng trang nằm trong mục của trang đó: ô Địa bàn ([2.3](#23-ô-địa-bàn-và-hộp-thoại-thêm-địa-bàn)), Rà soát OCR ([4](#4-trang-rà-soát-ocr)), Sổ theo dõi ([5](#5-trang-sổ-theo-dõi)), Bản đồ ([6.1](#61-chế-độ-kho)), Báo cáo ngày ([7](#7-trang-báo-cáo-ngày)).
+
+## 10. Nạp lại code, kiểm thử lớp core và khóa API
+
+- `ui/core/nap_lai.py`: đầu mỗi lượt chạy so mtime module cục bộ (ui/ kể cả `ui/trang/`, scripts/), đổi thì gỡ khỏi `sys.modules` → sửa code chỉ cần F5.
+- Lớp `ui/core/` thuần Python, test bằng pytest (`tests/test_ui_core.py`, `test_ra_soat_core.py`, `test_image_viewer.py`, `test_review_update.py`, `test_tracker_io.py`); trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`).
+- Khóa API: không nhập trên giao diện; `config.load_local_secrets()` nạp `.secrets/khoa_api.env` khi khởi động, tiến trình con kế thừa `os.environ`, khóa không bao giờ vào tham số hay log.
+- Quy ước sửa giao diện (logic trong core, thêm bước mới, bẫy key Streamlit): [bao-tri.md](bao-tri.md).
