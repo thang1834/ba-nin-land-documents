@@ -2,6 +2,7 @@
 Việc nền của máy quản trị (token kho — đăng nhập trước: kho_dang_nhap.py --kho), mỗi lượt:
   1. nhận sở hữu mọi file người trong nhóm đã đề nghị chuyển về kho;
   2. làm các yêu cầu chỉ chủ sở hữu làm được (_he_thong/yeu_cau/, kho/yeu_cau.py — bỏ vào thùng rác đầu ra cũ của người khác);
+     yêu cầu địa bàn mới của thành viên chỉ báo, quản trị làm ở trang Quản trị kho;
   3. siết vùng khóa dòng tiêu đề (gtdd:tieu_de) của Google Sheet về chỉ tài khoản kho: Sheets tự thêm người tạo vùng khóa vào danh
      sách người sửa, nên người chạy Bước 2 lần đầu vẫn sửa được tiêu đề sổ. Xét Sheet vừa nhận sở hữu và Sheet của kho có sửa từ
      lượt trước (mốc trong _he_thong/viec_nen.json; chưa có mốc → mọi Sheet của kho, một lượt đọc mỗi Sheet);
@@ -74,6 +75,9 @@ def mot_luot(kho, sr=None):
         print(f'{ERR} {fid}: {ly_do}')
         loi += 1
     for bc in yeu_cau.xu_ly(kho):
+        if bc.get('cho_quan_tri'):
+            print(f'{WARN} Yêu cầu {bc["yeu_cau"]} của {bc["tu"]}: địa bàn mới "{bc["dia_ban"]}" — chờ quản trị làm ở trang Quản trị kho')
+            continue
         for p, ket in bc['ket_qua']:
             ky = OK if ket in ('xong', 'da_khong_con') else ERR if ket.startswith('loi') else WARN
             print(f'{ky} Yêu cầu {bc["yeu_cau"]} của {bc["tu"]}: {p} — {ket}')
@@ -161,7 +165,7 @@ def _chay(kho, a, sr=None):
             for f in ds:
                 print(f'   {f["name"]} — {f["chu"]}, tạo {f["tao_luc"]}, ' + ('đã đề nghị' if f['quyen_id'] else 'CHƯA đề nghị'))
             ycs = yeu_cau.cho_xu_ly(kho)
-            print(f'{OK} {len(ycs)} yêu cầu chờ làm' + ''.join(f'\n   {t.duong_dan} — {d.get("tu")}: {d.get("ly_do")}' for t, d in ycs))
+            print(f'{OK} {len(ycs)} yêu cầu chờ làm' + ''.join(f'\n   {t.duong_dan} — {d.get("tu")}: {d.get("dia_ban") or d.get("ly_do") or ""}' for t, d in ycs))
             return 0
         return mot_luot(kho, sr)
     except KhoLoi as e:
