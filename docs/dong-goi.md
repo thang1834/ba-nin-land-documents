@@ -60,7 +60,17 @@ Tham số:
 - `--thu-muc DIR`: thư mục dựng. Phải **không dấu**, vì MSVC và Nuitka lỗi với đường dẫn như "Bá Nin". Mặc định `C:\GTDD_DONG_GOI`. Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
 - `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
 
-Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`): biên dịch 25 phần mất khoảng 4 phút; phần còn lại là chép Python, cài thư viện và chạy cả bộ test trên bản biên dịch (khoảng 2–3 phút).
+Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
+- biên dịch 25 phần khoảng 3–4 phút;
+- còn lại là chép Python, cài thư viện và chạy cả bộ test trên bản biên dịch (369 test).
+
+ZIP nặng khoảng 180 MB.
+
+Đã thử bản giải nén ra thư mục khác:
+- giao diện chạy bằng Python của gói;
+- trang Hỏi đáp tìm được câu hỏi;
+- tạo địa bàn và Bước 0 chạy từ giao diện;
+- dòng Mã nguồn ở thanh bên lấy từ `PHIEN_BAN.txt`.
 
 ---
 
@@ -99,7 +109,7 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 ## 5. Mức bảo vệ
 
 - Người dùng không đọc hay sửa được logic. Muốn hiểu phải dịch ngược mã máy, rất tốn công.
-- **Chuỗi chữ vẫn trích ra được** từ `.pyd`: thông báo, tên cột, Gmail kho, ID thư mục gốc. Các giá trị này không phải bí mật.
+- **Chuỗi chữ và tên hàm vẫn trích ra được** từ `.pyd`: thông báo, tên cột, Gmail kho, ID thư mục gốc, tên hàm. Các giá trị này không phải bí mật. Docstring và chú thích thì không còn: đã kiểm trên bản dựng 28/10/2026.
 - `.secrets/google_client.json` đi kèm gói. Với client loại Desktop, Google không coi đây là bí mật.
 - Muốn chặn sao chép sang đơn vị khác, cần thỏa thuận sử dụng bằng văn bản. Biên dịch chỉ làm việc đó tốn công hơn.
 
