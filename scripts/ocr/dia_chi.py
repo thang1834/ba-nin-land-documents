@@ -13,6 +13,7 @@ Phần thôn/xứ đồng (trước TDP) giữ nguyên văn. Không chuyển đ�
 """
 
 import re
+import unicodedata
 from functools import lru_cache
 
 import openpyxl
@@ -28,7 +29,8 @@ NGOAC_RE = re.compile(r'\s*\([^)]*\)\s*')
 
 
 def _f(s):
-    return re.sub(r'\s+', ' ', fold(str(s or ''))).strip(' .')
+    """Khóa tra: NFC trước khi fold (fold giữ độ dài nên dấu rời còn nguyên, không khớp bảng tra), bỏ dấu, gộp khoảng trắng."""
+    return re.sub(r'\s+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip(' .')
 
 
 @lru_cache(maxsize=1)

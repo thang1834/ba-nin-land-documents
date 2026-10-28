@@ -27,6 +27,7 @@ Cách chạy:
 import argparse
 import json
 import sys
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
@@ -49,6 +50,8 @@ def _restore_dates(row):
 
 
 def _same(a, b):
+    """Giá trị máy đọc (JSON) và giá trị trong bảng rà soát cùng nghĩa? Chuỗi so sau NFC — người kiểm gõ lại y hệt bằng dấu tổ hợp
+    không bị ghi "Người kiểm sửa: cũ → mới" vào DoiChieu."""
     if a in ('', None) and b in ('', None):
         return True
     if isinstance(a, float) or isinstance(b, float):
@@ -56,7 +59,7 @@ def _same(a, b):
             return abs(float(a) - float(b)) < 1e-9
         except (TypeError, ValueError):
             return False
-    return str(a) == str(b)
+    return unicodedata.normalize('NFC', str(a)) == unicodedata.normalize('NFC', str(b))
 
 
 def _fmt(v):

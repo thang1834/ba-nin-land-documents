@@ -1,4 +1,5 @@
-"""dong_goi/dong_goi.py: phần biến đổi mã (trang → hàm ve(), vỏ script, kiểm vỏ). Không chạy Nuitka."""
+"""dong_goi/dong_goi.py: phần biến đổi mã (trang → hàm ve(), vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
+(config.BAN_PHAT_HANH: ẩn trang Quản trị kho và câu Hỏi đáp của quản trị, mặc định chế độ kho Drive). Không chạy Nuitka."""
 import ast
 import importlib
 import subprocess
@@ -9,15 +10,80 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'dong_goi'))
+sys.path.insert(0, str(ROOT / 'ui'))
 import dong_goi as dg  # noqa: E402
 
 
 def test_chon_file():
     ds = ['scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_thu_song.py', 'ui/app.py', 'tests/test_x.py', 'docs/a.md',
           'README.md', 'data/README.md', 'data/templates/word/Mẫu đất ở.docx', '.streamlit/config.toml', 'chay_giao_dien.bat',
-          'HUONG_DAN_SU_DUNG.md', 'dong_goi/dong_goi.py', 'requirements.txt']
-    assert dg.chon_file(ds) == ['.streamlit/config.toml', 'HUONG_DAN_SU_DUNG.md', 'chay_giao_dien.bat',
-                                'data/templates/word/Mẫu đất ở.docx', 'scripts/config.py', 'scripts/kho/kho.py', 'ui/app.py']
+          'HUONG_DAN_SU_DUNG.md', 'dong_goi/dong_goi.py', 'requirements.txt', 'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
+          'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py',
+          'scripts/kho_dang_nhap.py', 'ui/views/6_huong_dan.py']
+    assert dg.chon_file(ds) == ['.streamlit/config.toml', 'chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx',
+                                'scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_dang_nhap.py', 'ui/app.py',
+                                'ui/views/6_huong_dan.py']      # phần quản trị và HUONG_DAN_SU_DUNG.md không vào gói
+    assert all((ROOT / f).is_file() for f in dg.QUAN_TRI)      # đổi tên file quản trị thì phải sửa QUAN_TRI
+
+
+def _cap_module(tree):
+    """Mọi nút ngoài thân def / class (chạy ngay lúc import module)."""
+    hang = list(tree.body)
+    while hang:
+        n = hang.pop()
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            yield n
+            hang.extend(ast.iter_child_nodes(n))
+
+
+def test_ma_phat_hanh_khong_import_quan_tri_o_cap_module():
+    """Gói không có file QUAN_TRI: module phát cho người dùng import / nạp chúng ở cấp module thì hỏng ngay lúc mở. Import trong hàm
+    chỉ phần quản trị gọi thì được (vd kho_ui.quan_tri_tom_tat)."""
+    cam = {Path(f).stem for f in dg.QUAN_TRI}
+    sai = []
+    for p in sorted((ROOT / 'scripts').rglob('*.py')) + sorted((ROOT / 'ui').rglob('*.py')):
+        f = p.relative_to(ROOT).as_posix()
+        if f in dg.BO_QUA:
+            continue
+        for n in _cap_module(ast.parse(p.read_text(encoding='utf-8'))):
+            ten = ([a.name for a in n.names] if isinstance(n, ast.Import) else
+                   [n.module or '', *(a.name for a in n.names)] if isinstance(n, ast.ImportFrom) else
+                   [n.value[:-3]] if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.endswith('.py') else [])
+            if any(part in cam for t in ten for part in t.split('.')):
+                sai.append(f'{f}:{n.lineno}')
+    assert not sai, sai
+
+
+def test_ban_phat_hanh_mac_dinh_che_do_kho_drive(monkeypatch, tmp_path):
+    import config
+    import kho
+    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'khong_co.json')
+    assert (kho.che_do(), kho.nguon_che_do()) == ('local', 'mac_dinh')
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'mac_dinh')
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
+    assert kho.che_do() == 'local'                              # biến môi trường vẫn đè
+
+
+def test_ban_phat_hanh_khong_la_quan_tri(monkeypatch):
+    import config
+    from core import kho_ui
+    from kho import xac_thuc
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)      # kể cả máy có token kho
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    assert kho_ui.la_quan_tri() is False
+
+
+def test_hoi_dap_ban_phat_hanh_an_phan_quan_tri():
+    from core import huong_dan as hd
+    assert hd.CAU_QUAN_TRI <= {q for _, q, _ in hd.HOI_DAP}      # đổi chữ câu hỏi thì phải sửa CAU_QUAN_TRI
+    con = hd.tim_hoi_dap('', quan_tri=False)
+    assert not {q for _, q, _ in con} & hd.CAU_QUAN_TRI and len(con) == len(hd.HOI_DAP) - len(hd.CAU_QUAN_TRI)
+    md = hd.noi_dung(quan_tri=False)
+    assert 'Máy quản trị — trang Quản trị kho' not in md and 'Trang Quản trị kho là gì' not in md and '## 3b.' in md
+    day_du = hd.noi_dung()
+    assert 'Máy quản trị — trang Quản trị kho' in day_du and 'Trang Quản trị kho là gì' in day_du
 
 
 def _chay_ve(ma):

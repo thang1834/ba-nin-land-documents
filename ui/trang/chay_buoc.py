@@ -199,8 +199,8 @@ def ve(luong):
             st.error(f'Kho Drive: {kho_ui.loi_gan_nhat()}')
     chon = h2.selectbox('Mã phiên đang làm', [MOI] + ma_dots, key=k('chon_dot'), help=HELP_PHIEN[luong])
     if chon == MOI:
-        ma_dot = h3.text_input('Mã phiên mới', st.session_state.get(k('ma_dot_moi'), f'phien_{today}'), key=k('ma_dot_moi'),
-                               help='Chữ, số, gạch dưới/gạch ngang; không trùng phiên đã có').strip()
+        ma_dot = cfg.nfc(h3.text_input('Mã phiên mới', st.session_state.get(k('ma_dot_moi'), f'phien_{today}'), key=k('ma_dot_moi'),
+                                       help='Chữ, số, gạch dưới/gạch ngang; không trùng phiên đã có'))
     else:
         ma_dot = chon
     trang_thai = tien_trinh.trang_thai_dot(ma_dot)
@@ -276,7 +276,7 @@ def ve(luong):
                 p['cu'] = _pick_file('File TDP cũ để gộp', raw, k('cu'))
             with c2:
                 p['da_xu_ly'] = _pick_file('Tổng hợp thửa đã xử lý', raw, k('dxl'))
-            p['da_xu_ly_sheet'] = st.text_input('Sheet đã xử lý', 'BIEU 01', key=k('dxl_sheet')) if p['da_xu_ly'] else 'BIEU 01'
+            p['da_xu_ly_sheet'] = cfg.nfc(st.text_input('Sheet đã xử lý', 'BIEU 01', key=k('dxl_sheet'))) if p['da_xu_ly'] else 'BIEU 01'
         if stage == 0:
             if luong == 'ocr':
                 if kho_md:
@@ -302,7 +302,12 @@ def ve(luong):
             chon_tdp = st.selectbox('Tổ dân phố của phiên', ds if goi_y else [KHAC] + tdp_ds, key=k(f'tdp1_{kf}'),
                                     help='Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc ở thanh bên. '
                                          'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).')
-            p['tdp'] = (st.text_input('Tên tổ dân phố', key=k(f'tdp1_khac_{kf}'), placeholder='Bích Động').strip() if chon_tdp == KHAC else chon_tdp)
+            if chon_tdp == KHAC:
+                # Tên gõ tay: NFC, gộp khoảng trắng; trùng TDP đã có (khác hoa/thường, cách gõ dấu) thì dùng đúng tên đã có — không sinh TDP thứ hai
+                go = ' '.join(cfg.nfc(st.text_input('Tên tổ dân phố', key=k(f'tdp1_khac_{kf}'), placeholder='Bích Động')).split())
+                p['tdp'] = next((t for t in tdp_ds if cfg.chuan_tdp(t) == cfg.chuan_tdp(go)), go) if go else ''
+            else:
+                p['tdp'] = chon_tdp
             if not p['tdp']:
                 st.warning('Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có.')
         if stage == 2:

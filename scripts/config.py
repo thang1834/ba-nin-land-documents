@@ -102,11 +102,32 @@ def chon_dia_ban(root=None):
         return None
 
 
-def chuan_tdp(ten):
-    """Khóa so sánh tên tổ dân phố: NFC, gộp khoảng trắng, không phân biệt hoa/thường ('TDP BÍCH ĐỘNG' ≡ 'Bích Động' dạng NFD)."""
-    import re
+def nfc(s):
+    """Chuỗi về dạng Unicode NFC (dấu gộp) và bỏ khoảng trắng hai đầu; None → ''. Gọi ở mọi BIÊN ĐỌC dữ liệu (ô Excel, text OCR,
+    tên file trên kho, ô nhập trên giao diện) — quyết định 28/10/2026 sau khi file Cẩm Lý có 11 ô gõ dấu tổ hợp (NFD: "a" + dấu
+    nặng rời) làm Bước 2 báo xung đột giả: phía trong chương trình chỉ còn chuỗi NFC nên mọi phép so chuỗi tiếng Việt về sau khớp."""
     import unicodedata
-    return re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(ten or ''))).strip().casefold()
+    return '' if s is None else unicodedata.normalize('NFC', str(s)).strip()
+
+
+def nfc_o(v):
+    """Giá trị một ô bảng ở biên đọc: chuỗi → nfc(); số, ngày, None… giữ nguyên kiểu."""
+    return nfc(v) if isinstance(v, str) else v
+
+
+def khong_dau(s):
+    """Khóa tìm kiếm không dấu: chữ thường, tách dấu tổ hợp rồi bỏ, đ → d — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp
+    ('Phạm Văn Sắc' dạng NFD, 'pham van sac' → cùng một khóa)."""
+    import unicodedata
+    s = unicodedata.normalize('NFD', str(s or '')).casefold()
+    return ''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd')
+
+
+def chuan_tdp(ten):
+    """Khóa so sánh tên tổ dân phố (và tên gõ tay khác: bộ bản đồ, tên sheet): NFC, gộp khoảng trắng, không phân biệt hoa/thường
+    ('TDP BÍCH ĐỘNG' ≡ 'Bích Động' dạng NFD)."""
+    import re
+    return re.sub(r'\s+', ' ', nfc(ten)).casefold()
 
 
 def tdp_tu_ten_file(ten):
@@ -129,18 +150,18 @@ def tdp_tu_ten_file(ten):
 def chon_tdp(dia_ban, root=None):
     """Tổ dân phố đang làm của địa bàn (phạm vi lọc trên giao diện): biến môi trường GTDD_TDP > data/cau_hinh.json["tdp"][dia_ban] > ''."""
     import json
-    import unicodedata
     if os.environ.get('GTDD_TDP'):
-        return os.environ['GTDD_TDP'].strip()
+        return nfc(os.environ['GTDD_TDP'])
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
     try:
-        return unicodedata.normalize('NFC', ((json.loads(f.read_text(encoding='utf-8')).get('tdp') or {}).get(dia_ban or '') or '')).strip()
+        return nfc((json.loads(f.read_text(encoding='utf-8')).get('tdp') or {}).get(dia_ban or ''))
     except (OSError, ValueError, AttributeError):
         return ''
 
 
 def luu_tdp(dia_ban, tdp, root=None):
-    """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã)."""
+    """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã). Ghi dạng NFC — TDP dạng NFD
+    lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
     import json
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
     try:
@@ -148,7 +169,7 @@ def luu_tdp(dia_ban, tdp, root=None):
     except (OSError, ValueError):
         d = {}
     m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
-    m[dia_ban] = tdp or ''
+    m[dia_ban] = nfc(tdp)
     d['tdp'] = m
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
@@ -231,9 +252,10 @@ def duong_dan(root, dia_ban=None, root_mau=None):
 
 
 def thu_muc_dot(ma_dot, dot_dir=None):
-    """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn."""
+    """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về NFC như
+    đường dẫn logic trên kho)."""
     base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
-    d = base / str(ma_dot)
+    d = base / nfc(ma_dot)
     return {
         'DOT': d,
         'PHAN_LOAI': d / 'phan_loai',               # Bước 1: PHAN_LOAI_DAT.xlsx, phan_loai.json, log
@@ -487,6 +509,9 @@ ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip 
 # nào cũng có, khỏi cấu hình từng máy); biến môi trường cùng tên vẫn đè được (chạy thử với kho khác). Token thì mỗi người tự đăng
 # nhập trên từng máy, không đóng gói được.
 KHO_BACKEND_ENV = 'KHO_BACKEND'                   # 'local' (mặc định, như trước) | 'drive'
+# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026): không có phần quản trị (trang
+# Quản trị kho, script quản trị kho), không đặt KHO_BACKEND thì chạy chế độ kho Drive thay cho local
+BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file

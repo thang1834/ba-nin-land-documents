@@ -233,10 +233,21 @@ def _che_do_kho():
     return kho.che_do()
 
 
+def _chuan_p(p):
+    """Tham số gõ tay trên trang về NFC (mã phiên, tên sheet; TDP gộp cả khoảng trắng) trước khi dựng lệnh — script nhận cùng dạng
+    với tên đã có trên đĩa / trên kho. Đường dẫn file giữ nguyên (tên trên đĩa không được đổi dạng)."""
+    cfg = paths.config
+    p = {**p, **{k: cfg.nfc(p[k]) for k in ('run_id', 'dot', 'batch_id', 'da_xu_ly_sheet') if isinstance(p.get(k), str)}}
+    if isinstance(p.get('tdp'), str):
+        p['tdp'] = ' '.join(cfg.nfc(p['tdp']).split())
+    return p
+
+
 def build_argv(stage, p):
     """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
     trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
     Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py)."""
+    p = _chuan_p(p)
     script, args, warn = _build_argv(stage, p)
     if _che_do_kho() != 'drive':
         return script, args, warn
@@ -261,6 +272,7 @@ def _build_argv(stage, p):
     Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó; thiếu đầu vào chính thì vẫn dựng lệnh
     (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ."""
     cfg = paths.config
+    p = _chuan_p(p)
     args, warn = [], []
     script = STAGES[stage][0]
     if stage == 0:

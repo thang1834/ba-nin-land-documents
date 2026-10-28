@@ -15,6 +15,7 @@ chỉ bị bỏ qua; mỗi máy tự dọn khóa hết hạn của mình (don_kh
 import hashlib
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -38,7 +39,8 @@ class Khoa:
 
 
 def _gl(ten):
-    return hashlib.sha256(str(ten).encode('utf-8')).hexdigest()[:32]
+    """Băm tên khóa sau NFC: hai máy gọi cùng một việc với tên gõ dấu khác dạng vẫn giành cùng một khóa."""
+    return hashlib.sha256(unicodedata.normalize('NFC', str(ten)).encode('utf-8')).hexdigest()[:32]
 
 
 def _iso(t):

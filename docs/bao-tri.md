@@ -31,6 +31,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 - `scripts/config.py`: cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)`, `--dia-ban` / `GTDD_DIA_BAN`, `DIA_DANH_KY`, công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model, `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` — mô tả đầy đủ ở [kien-truc.md](kien-truc.md) mục 6.
 - File nguồn Bước 1 không cấu hình ở đây mà truyền qua tham số.
 - Bản sao dự án còn cấu trúc cũ: chạy `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>` (rồi `--xac-nhan`) một lần.
+- **Chuỗi tiếng Việt từ ngoài vào** (ô Excel, text OCR, tên file trên kho, ô nhập trên giao diện) chuẩn hóa NFC ngay tại biên đọc bằng `config.nfc` (chuỗi) / `config.nfc_o` (ô bảng, giữ kiểu số) — không so chuỗi thô ở sâu bên trong; tên gõ tay (TDP, bộ bản đồ, tên sheet) so bằng `config.chuan_tdp`; tìm kiếm không dấu bằng `config.khong_dau`. Ngoại lệ: `ocr.extract.fold` phải giữ nguyên độ dài để truy ngược offset nên NFC làm ở `llm_page`, `_fill_words`, `text_layer` trước khi text vào parser.
 
 ---
 
@@ -79,6 +80,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 26/10/2026 | Kế hoạch kho Google Drive được duyệt; OAuth để ở chế độ Testing; chạy thật giai đoạn 2–4 với dữ liệu giả; rà soát bảo mật yêu cầu; lịch việc nền máy quản trị | [kho-drive.md](kho-drive.md) |
 | 27/10/2026 | Giao diện chế độ kho, đọc bản đồ trên kho và chuyển `data/` lên kho chạy thật; tăng tốc chuyển lên sau lần chuyển Việt Yên thật; sửa hiển thị pha bộ chạy | [kho-drive.md](kho-drive.md) mục 8 và 9 |
 | 28/10/2026 | OCR chỉ chạy ở máy có 9router (Bước 0 luồng OCR chỉ ⚠); báo cáo ngày theo mẫu của phường; mẫu Bước 5 là bản trắng theo kho mã; phát máy khác bằng gói ZIP biên dịch Nuitka, không kèm mã nguồn, giao diện vẫn là tab trình duyệt | [cac-buoc.md](cac-buoc.md) mục 1, 5, 7, 9; [dong-goi.md](dong-goi.md) |
+| 28/10/2026 | File Cẩm Lý có 11 ô gõ dấu tổ hợp (Unicode NFD) làm Bước 2 báo xung đột giả → chuẩn hóa NFC ở **mọi biên đọc** (ô Excel, text OCR, tên file trên kho, ô nhập trên giao diện: `config.nfc` / `nfc_o`), tên gõ tay so bằng `config.chuan_tdp`, ô Tìm sổ gấp dấu (`config.khong_dau`), giá trị dropdown ngoài danh mục không vỡ trang; giá trị ghi ra file từ nay là NFC; `ocr.extract.fold` không chuẩn hóa (giữ offset) | [cac-buoc.md](cac-buoc.md) mục 2, 3, 5, 7; [giao-dien.md](giao-dien.md) mục 2.4, 3.5, 4, 5, 6; [loi-thuong-gap.md](loi-thuong-gap.md) mục 2, 7; [kho-drive.md](kho-drive.md) mục 3 |
 
 ---
 
@@ -96,3 +98,7 @@ Gói phát máy khác ([dong-goi.md](dong-goi.md)) biên dịch `scripts/` và `
   - không có dòng chỉ chứa một biểu thức mà không phải lời gọi hàm. Streamlit "magic" tự hiện dòng đó ở trang nguồn nhưng bản biên dịch thì không; viết `st.write(...)`.
 - **Không dựa vào docstring lúc chạy** (`__doc__`, `description=__doc__`), vì bản biên dịch xóa docstring.
 - **Thư mục mã mới** dưới `scripts/` hay `ui/` phải là gói (có `__init__.py`) để được biên dịch cả gói. Cần file dữ liệu cạnh mã thì đặt trong `data/templates/`.
+- **Phần quản trị không vào gói** (`dong_goi.QUAN_TRI`: trang Quản trị kho, `core/quan_tri_kho.py`, `kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py`):
+  - mã người dùng chỉ được import các module này **trong hàm** mà chỉ phần quản trị gọi, không import ở cấp module (`test_ma_phat_hanh_khong_import_quan_tri_o_cap_module`);
+  - thêm file quản trị mới thì ghi vào `QUAN_TRI`; chỗ nào trong app chỉ dành cho quản trị thì kiểm `config.BAN_PHAT_HANH`;
+  - test dùng phần không phát gắn `@pytest.mark.ngoai_goi` (bỏ qua khi chạy trên bản đóng gói).
