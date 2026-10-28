@@ -104,11 +104,14 @@ def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
     """Trang Hỏi đáp: mỗi nhóm một subheader, mỗi câu một expander gập; ô Tìm câu hỏi lọc như tim_hoi_dap (không dấu), câu khớp mở
     sẵn, nhóm không còn câu biến mất, không khớp thì báo; hướng dẫn chi tiết nằm trong expander gập với ô Mục dạng danh sách thả
     xuống (mục đầu "Toàn bộ hướng dẫn", không có mục Hỏi đáp), chuyển qua lại các mục được, không còn nút tải .md, nội dung không
-    lặp lại Hỏi đáp."""
+    lặp lại Hỏi đáp. Bản đóng gói (config.BAN_PHAT_HANH — bộ test cũng chạy trên đó) ẩn các câu chỉ cho quản trị."""
+    import config
     from core import huong_dan
+    quan_tri = not config.BAN_PHAT_HANH
     at = _run('6_huong_dan.py')
     assert [s.value for s in at.subheader] == huong_dan.NHOM_HOI_DAP
-    assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in huong_dan.HOI_DAP] and not any(e.proto.expanded for e in at.expander)
+    assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in huong_dan.tim_hoi_dap('', quan_tri)]
+    assert not any(e.proto.expanded for e in at.expander)
     assert at.expander[0].markdown[0].value.startswith('| Bước |')
     hd = at.expander[-1]
     assert hd.label.startswith('📖 Hướng dẫn chi tiết') and not at.get('download_button')       # không còn nút tải .md
@@ -117,7 +120,7 @@ def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
     assert any('Quy trình một phiên' in m.value for m in hd.markdown) and not any('## 9. Hỏi đáp' in m.value for m in hd.markdown)
     at.text_input(key='hd_tim').set_value('ep chay lai').run()
     assert not at.exception, at.exception
-    khop = huong_dan.tim_hoi_dap('ep chay lai')
+    khop = huong_dan.tim_hoi_dap('ep chay lai', quan_tri)
     assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in khop] and all(e.proto.expanded for e in at.expander[:-1])
     assert [s.value for s in at.subheader] == [n for n, _ in huong_dan.hoi_dap_theo_nhom(khop)]
     assert at.caption[0].value == f'{len(khop)} câu khớp "ep chay lai"'
