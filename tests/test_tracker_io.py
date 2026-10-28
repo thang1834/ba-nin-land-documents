@@ -83,3 +83,24 @@ def test_merge_theo_tdp(tmp_path):
     T.write_tracker(df, c, p2)
     df, c, _, _ = T.merge(_src(['3_1'], 'C'), T.read_existing(p2))
     assert c == [] and list(df['TDP']) == ['C']
+
+
+def test_merge_so_nguon_bo_qua_dau_to_hop(tmp_path):
+    """Nguồn gõ tên bằng dấu tổ hợp (chữ rời + dấu, NFD — 4 ô ở file Cẩm Lý 28/10/2026) còn sổ giữ dấu gộp (NFC) → không phải
+    đổi nguồn, sổ giữ nguyên giá trị đang có; tên khác thật vẫn báo."""
+    import unicodedata
+
+    def _src(chu):
+        return pd.DataFrame([{'Mã tờ-thửa': '1_1', 'TDP': 'A', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1,
+                              'Mã loại đất': 'ODT', 'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 100.0, 'Tên chủ': '',
+                              'Thông tin chủ': chu, 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
+    nfc = 'Phạm Văn Sắc'
+    nfd = unicodedata.normalize('NFD', nfc)
+    assert nfd != nfc and T.chuan_so(nfd) == nfc
+    p = tmp_path / 'THEO_DOI_GCN.xlsx'
+    df, c, _, _ = T.merge(_src(nfc), None)
+    T.write_tracker(df, c, p)
+    df, c, _, _ = T.merge(_src(nfd), T.read_existing(p))
+    assert c == [] and df.loc[0, 'Thông tin chủ'] == nfc
+    df, c, _, _ = T.merge(_src('Phạm Văn Sắt'), T.read_existing(p))
+    assert [(x['Cột'], x['Giá trị đang theo dõi'], x['Giá trị nguồn mới']) for x in c] == [('Thông tin chủ', nfc, 'Phạm Văn Sắt')]
