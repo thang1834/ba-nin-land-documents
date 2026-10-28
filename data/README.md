@@ -8,4 +8,4 @@ Kho mã chỉ chứa `templates/` (trừ mẫu Excel, xem `templates/excel/READM
 - `<tỉnh>/<phường>/`: một địa bàn — tạo bằng ô Địa bàn ở thanh bên giao diện; `dau_vao/` là thứ duy nhất tự đặt vào.
 - `_he_thong/`: log giao diện, tình trạng toàn trình, pid xuất bản đồ ngầm.
 
-Cấu trúc chi tiết: README.md gốc, mục 3.
+Cấu trúc chi tiết: `docs/kien-truc.md` mục 4.
