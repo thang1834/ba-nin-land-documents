@@ -119,8 +119,8 @@ KY_TU_TEN = ' .,-()'                            # ngoài chữ và số, tên t�
 
 
 def _ten_go(s):
-    """Tên tỉnh / phường gõ trong hộp Thêm địa bàn → (tên NFC gọn dấu cách, hợp lệ?). Chỉ nhận chữ (có dấu), số và KY_TU_TEN: lệnh gửi
-    quản trị ở chế độ kho ghi nguyên tên trong nháy kép, nên tên không được có nháy, $, `, ; … (an toàn cả PowerShell lẫn bash)."""
+    """Tên tỉnh / phường gõ trong hộp Thêm địa bàn → (tên NFC gọn dấu cách, hợp lệ?). Chỉ nhận chữ (có dấu), số và KY_TU_TEN: tên thành
+    tên thư mục trên Drive và nằm trong yêu cầu gửi quản trị, nên không nhận nháy, $, `, ; … (an toàn nếu có lúc dán vào dòng lệnh)."""
     s = ' '.join(unicodedata.normalize('NFC', s or '').split())
     return s, all(c.isalnum() or c in KY_TU_TEN for c in s)
 
@@ -129,7 +129,8 @@ def _ten_go(s):
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
     chuyển sang địa bàn đó và nhớ tên có dấu. Kho: máy quản trị (kho_ui.la_quan_tri) tạo luôn trên kho và chia sẻ cho các Gmail
-    trong ô Chia sẻ cho; máy thành viên chỉ ghi sẵn lệnh để gửi quản trị (bản đóng gói: tên địa bàn và Gmail, không có lệnh)."""
+    trong ô Chia sẻ cho; máy thành viên bấm Gửi yêu cầu cho quản trị (kho_ui.gui_yeu_cau_dia_ban — yêu cầu nằm trên kho, quản trị
+    làm ở trang Quản trị kho), đã gửi rồi thì báo đang chờ; không gửi được (Gmail chưa được chia sẻ kho) thì ghi điều cần nhắn."""
     tinh, ok_tinh = _ten_go(st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh'))
     phuong, ok_phuong = _ten_go(st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong'))
     if not (ok_tinh and ok_phuong):
@@ -139,10 +140,10 @@ def _hop_them_dia_ban(ds, tren_kho):
     co_san = du and moi in ds
     if tren_kho:
         from core import kho_ui
+        from kho.loi import KhoLoi
         if co_san:
             st.info('Địa bàn này đã có trong ô Địa bàn — chọn ở đó.')
         elif kho_ui.la_quan_tri():
-            from kho.loi import KhoLoi
             st.caption('Máy quản trị: tạo ngay trên kho bằng tài khoản kho, rồi cấp cho các Gmail dưới đây quyền sửa địa bàn và '
                        '`_he_thong`, xem `templates`, `chuan`.')
             chia = st.text_input('Chia sẻ cho Gmail', value=kho_ui.ket_noi()[0].ai.email, key='dia_ban_chia_se',
@@ -160,15 +161,24 @@ def _hop_them_dia_ban(ds, tren_kho):
                     st.cache_data.clear()
                     st.rerun()
         else:
-            st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo.')
-            if du and config.BAN_PHAT_HANH:     # bản đóng gói không có script quản trị: chỉ ghi điều cần gửi quản trị
-                st.caption(f'Gửi quản trị tên địa bàn "{tinh}/{phuong}" và Gmail {kho_ui.ket_noi()[0].ai.email}. Quản trị tạo và '
-                           'chia sẻ xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
+            email = kho_ui.ket_noi()[0].ai.email
+            st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo — bấm gửi yêu '
+                       'cầu, quản trị thấy ở trang Quản trị kho.')
+            cho = next((y for y in kho_ui.yeu_cau_dia_ban_cua_toi() if y.get('ma') == moi), None) if du else None
+            if cho:
+                st.info(f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {(cho.get("luc") or "")[:16].replace("T", " ")} — đang chờ quản '
+                        'trị. Làm xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
             elif du:
-                st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
-                st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{tinh}/{phuong}"\n'
-                        f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
-                st.caption('Quản trị chạy xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
+                st.caption(f'Sẽ gửi quản trị yêu cầu tạo "{tinh}/{phuong}" và chia sẻ cho Gmail {email}.')
+            if st.button('Gửi yêu cầu cho quản trị', key='dia_ban_gui', type='primary', width='stretch',
+                         disabled=not du or cho is not None or runner.is_running()):
+                try:
+                    kho_ui.gui_yeu_cau_dia_ban(f'{tinh}/{phuong}')
+                except (KhoLoi, ValueError) as e:
+                    st.error(f'Không gửi được yêu cầu ({e}) — nhắn quản trị tên địa bàn "{tinh}/{phuong}" và Gmail {email}.')
+                else:
+                    st.success(f'Đã gửi quản trị yêu cầu tạo "{tinh}/{phuong}" cho Gmail {email}. Quản trị tạo và chia sẻ xong thì '
+                               'địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
         return
     if du:
         st.caption(f'Đã có `data/{moi}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if co_san else

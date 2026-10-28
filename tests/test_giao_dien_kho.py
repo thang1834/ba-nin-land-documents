@@ -398,8 +398,8 @@ def test_trang_chay_buoc_ocr_che_do_kho_cham_diem(kg):
 
 
 def test_app_ban_phat_hanh_khong_co_quan_tri(kg, monkeypatch):
-    """Bản đóng gói (config.BAN_PHAT_HANH), chế độ kho, kể cả máy có token kho: thanh bên không có mục Quản trị; hộp Thêm địa bàn
-    chỉ ghi tên địa bàn và Gmail để gửi quản trị (gói không có script quản trị) — không lệnh, không nút Tạo trên kho."""
+    """Bản đóng gói (config.BAN_PHAT_HANH), chế độ kho, kể cả máy có token kho: thanh bên không có mục Quản trị; hộp Thêm địa bàn là
+    hộp của thành viên (nút Gửi yêu cầu cho quản trị, ghi tên địa bàn và Gmail) — không lệnh, không nút Tạo trên kho."""
     import streamlit as st
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
@@ -415,13 +415,15 @@ def test_app_ban_phat_hanh_khong_co_quan_tri(kg, monkeypatch):
     at.button(key='dia_ban_them').click().run()
     assert not at.exception, at.exception
     assert any('"Bắc Ninh/Cẩm Lý"' in c.value and AN in c.value for c in at.caption)
-    assert not at.code and not any(b.key == 'dia_ban_tao' for b in at.button)
+    assert not at.code and not any(b.key == 'dia_ban_tao' for b in at.button) and any(b.key == 'dia_ban_gui' for b in at.button)
 
 
-@pytest.mark.ngoai_goi
-def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg, monkeypatch):
-    """Chế độ kho, máy thành viên (không có token kho): thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp ghi
-    sẵn lệnh tạo + chia sẻ để gửi quản trị, không tạo gì trên máy; gõ tên địa bàn đã có thì chỉ nhắc chọn ở ô Địa bàn."""
+def test_app_kho_hop_them_dia_ban_gui_yeu_cau_quan_tri(kg, monkeypatch):
+    """Chế độ kho, máy thành viên (không có token kho): thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp có nút
+    Gửi yêu cầu cho quản trị (kho/yeu_cau.py loại 'dia_ban' vào _he_thong/yeu_cau/ trên kho, người gửi = chủ file), không tạo gì trên
+    máy; mở lại thì báo đang chờ và khóa nút (không gửi thêm được); tên có ký tự lạ → lỗi, nút khóa; tên địa bàn đã có → chỉ nhắc
+    chọn ở ô Địa bàn, không có nút."""
+    from kho import yeu_cau
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': vai == 'nguoi')
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
     at.run()
@@ -432,15 +434,25 @@ def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg, monkeypatch):
     at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
     at.button(key='dia_ban_them').click().run()                        # AppTest chạy lại cả trang: bấm lại ＋ để hộp còn mở
     assert not at.exception, at.exception
-    assert any('--tao "Bắc Ninh/Cẩm Lý"' in c.value and f'--them-nguoi {AN} bac_ninh/cam_ly' in c.value for c in at.code)
-    assert not any(b.key == 'dia_ban_tao' for b in at.button) and not (config.DATA_ROOT / 'data' / 'bac_ninh').exists()
+    assert any('"Bắc Ninh/Cẩm Lý"' in c.value and AN in c.value for c in at.caption) and not at.code
+    assert not any(b.key == 'dia_ban_tao' for b in at.button) and not at.button(key='dia_ban_gui').proto.disabled
+    at.button(key='dia_ban_gui').click()
+    at.button(key='dia_ban_them').click().run()
+    assert not at.exception, at.exception
+    assert any('Đã gửi quản trị yêu cầu tạo "Bắc Ninh/Cẩm Lý"' in s.value for s in at.success)
+    [(t, d)] = yeu_cau.dang_cho(kg.kk, 'dia_ban')
+    assert (d['tu'], d['ma'], d['dia_ban']) == (AN, 'bac_ninh/cam_ly', 'Bắc Ninh/Cẩm Lý') and kg.mc.files[t.id]['owner'] == AN
+    assert not (config.DATA_ROOT / 'data' / 'bac_ninh').exists()
+    at.button(key='dia_ban_them').click().run()                        # mở lại: đang chờ, nút khóa
+    assert any('đang chờ quản trị' in i.value for i in at.info) and at.button(key='dia_ban_gui').proto.disabled
+    assert len(yeu_cau.dang_cho(kg.kk, 'dia_ban')) == 1                 # AppTest cũng chặn bấm nút đã khóa: không gửi thêm được
     at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh"; echo x; "')
-    at.button(key='dia_ban_them').click().run()                        # quản trị chạy nguyên lệnh: tên có nháy / ; thì không ghi lệnh
-    assert any('chỉ gồm chữ, số' in e.value for e in at.error) and not any('--tao' in c.value for c in at.code)
+    at.button(key='dia_ban_them').click().run()                        # tên có nháy / ; : báo lỗi, không gửi được
+    assert any('chỉ gồm chữ, số' in e.value for e in at.error) and at.button(key='dia_ban_gui').proto.disabled
     at.text_input(key='dia_ban_tinh').set_value('T')
     at.text_input(key='dia_ban_phuong').set_value('P')
     at.button(key='dia_ban_them').click().run()
-    assert any('đã có trong ô Địa bàn' in i.value for i in at.info)
+    assert any('đã có trong ô Địa bàn' in i.value for i in at.info) and not any(b.key == 'dia_ban_gui' for b in at.button)
 
 
 @pytest.mark.ngoai_goi

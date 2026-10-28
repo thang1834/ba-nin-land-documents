@@ -411,6 +411,33 @@ def test_file_yeu_cau_khong_bi_de_nghi_chuyen_so_huu(mc):
     assert t.id not in [f['id'] for f in so_huu.cho_chuyen(mc.ket_noi(KHO), KHO)]
 
 
+@pytest.mark.ngoai_goi
+def test_yeu_cau_dia_ban_viec_nen_chi_bao_quan_tri_ket_thuc(mc, capsys):
+    """Thành viên xin địa bàn mới (loại 'dia_ban', 29/10): file yêu cầu có tên có dấu + mã, gk=yeu_cau; việc nền chỉ báo, không tạo và
+    để nguyên; quản trị ket_thuc 'xong' → sang da_xu_ly/ kèm kết quả; tên không phải <tỉnh>/<phường> → ValueError, không ghi gì."""
+    import kho_nhan_so_huu
+    from kho import yeu_cau
+    an, ky = kho_cua(mc, AN), kho_cua(mc, KHO)
+    t = yeu_cau.gui(an, 'dia_ban', [], dia_ban='Bắc Ninh/Cẩm Lý')
+    d = json.loads(an.doc_bytes(t.duong_dan))
+    assert (d['loai'], d['dia_ban'], d['ma'], d['tu'], d['muc']) == ('dia_ban', 'Bắc Ninh/Cẩm Lý', 'bac_ninh/cam_ly', AN, [])
+    assert mc.files[t.id]['properties']['gk'] == yeu_cau.GK
+    assert [x['ma'] for _, x in yeu_cau.dang_cho(ky, 'dia_ban')] == ['bac_ninh/cam_ly'] and yeu_cau.dang_cho(ky, 'thung_rac') == []
+    assert kho_nhan_so_huu.main([], kho=ky) == 0
+    assert 'địa bàn mới "Bắc Ninh/Cẩm Lý" — chờ quản trị' in capsys.readouterr().out
+    assert ky.thong_tin('bac_ninh/cam_ly') is None and len(yeu_cau.dang_cho(ky, 'dia_ban')) == 1       # vẫn chờ, không tạo
+    [(t2, d2)] = yeu_cau.dang_cho(ky, 'dia_ban')
+    yeu_cau.ket_thuc(ky, t2, d2, 'xong')
+    assert yeu_cau.dang_cho(ky) == []
+    [xong] = [x for x in ky.liet_ke(yeu_cau.DA_XU_LY) if x.duong_dan.endswith('.json')]
+    kq = json.loads(ky.doc_bytes(xong.duong_dan))
+    assert kq['ket_qua'] == 'xong' and kq['xu_ly_boi'] == KHO and kq['xu_ly_luc'] and kq['ma'] == 'bac_ninh/cam_ly'
+    for sai in ('CẩmLý', 'a/b/c', 'templates'):
+        with pytest.raises(ValueError):
+            yeu_cau.gui(an, 'dia_ban', [], dia_ban=sai)
+    assert yeu_cau.dang_cho(ky) == []
+
+
 # ---------------------------------------------------------------- Đọc bản đồ trên kho (--buoc ban_do -- xuat_ban_do.py)
 BD_DGN = f'{DB}/dau_vao/ban_do/sqh'
 BD_TO = f'{DB}/ban_do/sqh'

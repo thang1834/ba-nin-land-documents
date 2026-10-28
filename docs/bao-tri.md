@@ -81,6 +81,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 27/10/2026 | Giao diện chế độ kho, đọc bản đồ trên kho và chuyển `data/` lên kho chạy thật; tăng tốc chuyển lên sau lần chuyển Việt Yên thật; sửa hiển thị pha bộ chạy | [kho-drive.md](kho-drive.md) mục 8 và 9 |
 | 28/10/2026 | OCR chỉ chạy ở máy có 9router (Bước 0 luồng OCR chỉ ⚠); báo cáo ngày theo mẫu của phường; mẫu Bước 5 là bản trắng theo kho mã; phát máy khác bằng gói ZIP biên dịch Nuitka, không kèm mã nguồn, giao diện vẫn là tab trình duyệt | [cac-buoc.md](cac-buoc.md) mục 1, 5, 7, 9; [dong-goi.md](dong-goi.md) |
 | 28/10/2026 | File Cẩm Lý có 11 ô gõ dấu tổ hợp (Unicode NFD) làm Bước 2 báo xung đột giả → chuẩn hóa NFC ở **mọi biên đọc** (ô Excel, text OCR, tên file trên kho, ô nhập trên giao diện: `config.nfc` / `nfc_o`), tên gõ tay so bằng `config.chuan_tdp`, ô Tìm sổ gấp dấu (`config.khong_dau`), giá trị dropdown ngoài danh mục không vỡ trang; giá trị ghi ra file từ nay là NFC; `ocr.extract.fold` không chuẩn hóa (giữ offset) | [cac-buoc.md](cac-buoc.md) mục 2, 3, 5, 7; [giao-dien.md](giao-dien.md) mục 2.4, 3.5, 4, 5, 6; [loi-thuong-gap.md](loi-thuong-gap.md) mục 2, 7; [kho-drive.md](kho-drive.md) mục 3 |
+| 29/10/2026 | Thành viên xin địa bàn mới bằng nút **Gửi yêu cầu cho quản trị** trong hộp Thêm địa bàn (yêu cầu loại `dia_ban` trên kho, `kho/yeu_cau.py`) thay vì nhắn lệnh tay; quản trị tạo kèm chia sẻ một bấm ở trang Quản trị kho; việc nền không tự tạo địa bàn | [kho-drive.md](kho-drive.md) mục 5.3, 8.9; [giao-dien.md](giao-dien.md) 2.3, 9.1 |
 
 ---
 
