@@ -110,7 +110,7 @@ def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
     cf = Path(client_file or config.KHO_CLIENT_FILE)
     if not cf.is_file():
         raise KhoChuaDangNhap(f'Thiếu {cf}: quản trị viên tạo OAuth client loại "Desktop" trong Google Cloud project của tài khoản kho, '
-                              'tải file JSON về và đặt đúng tên này (xem README mục Kho Drive)')
+                              'tải file JSON về và đặt đúng tên này (xem docs/kho-drive.md)')
     loi = kiem_client(cf)
     if loi:
         raise KhoChuaDangNhap(loi)

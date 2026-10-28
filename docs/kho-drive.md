@@ -1,0 +1,658 @@
+# Kho dữ liệu chung trên Google Drive
+
+Mọi địa bàn dùng chung một kho trên Google Drive (`<tinh>/<phuong>/` như `data/`), mọi bảng nằm trên Google Sheets; chế độ kho bật bằng `KHO_BACKEND=drive`, máy chưa đặt biến này vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`). Tài liệu này là phần kỹ thuật của chế độ kho: lệnh từng bước xem [cac-buoc.md](cac-buoc.md), giao diện xem [giao-dien.md](giao-dien.md), bảo mật và token xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md), lỗi thường gặp xem [loi-thuong-gap.md](loi-thuong-gap.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2c.
+
+Mục lục
+
+1. [Kế hoạch và tình trạng](#1-kế-hoạch-và-tình-trạng)
+2. [Tài khoản kho, Google Cloud và đóng gói](#2-tài-khoản-kho-google-cloud-và-đóng-gói)
+3. [Lệnh quản trị và lệnh của từng người](#3-lệnh-quản-trị-và-lệnh-của-từng-người)
+4. [Nền kho (giai đoạn 1)](#4-nền-kho-giai-đoạn-1)
+5. [Giai đoạn 2 — đồng bộ và chạy bước trên kho](#5-giai-đoạn-2--đồng-bộ-và-chạy-bước-trên-kho)
+6. [Giai đoạn 3 — Google Sheets](#6-giai-đoạn-3--google-sheets)
+7. [Giai đoạn 4 — nhiều máy cùng một phiên OCR](#7-giai-đoạn-4--nhiều-máy-cùng-một-phiên-ocr)
+8. [Giai đoạn 5 — giao diện chế độ kho](#8-giai-đoạn-5--giao-diện-chế-độ-kho)
+9. [Giai đoạn 6 — chuyển `data/` lên kho và kéo về](#9-giai-đoạn-6--chuyển-data-lên-kho-và-kéo-về)
+10. [Chưa làm](#10-chưa-làm)
+
+---
+
+## 1. Kế hoạch và tình trạng
+
+- **Kế hoạch duyệt 26/10/2026:**
+  - mọi địa bàn chung một kho Drive (`<tinh>/<phuong>/` như `data/`);
+  - **một Gmail kho sở hữu mọi file**;
+  - mỗi người đăng nhập app bằng **Gmail của mình** (lịch sử Drive/Sheets ghi đúng người làm);
+  - file người dùng tạo tự chuyển sở hữu về kho;
+  - Google Sheets cho mọi bảng;
+  - nhiều máy cùng một phiên;
+  - máy xóa bản tạm sau khi đẩy và kiểm.
+- **Đến nay:**
+  - xong giai đoạn 1 (nền kho — mục 4) và 2 (Bước 0–3 chạy trên kho qua `chay_tren_kho.py` — mục 5);
+  - giai đoạn 3 (Google Sheets — mục 6) xong: lớp bảng `kho/bang.py`, sổ theo dõi, bảng rà soát OCR, bảng máy sinh và bảng cập nhật thửa trên Google Sheet (Bước 1–5, trang Sổ theo dõi, Rà soát, Bản đồ);
+  - giai đoạn 4 (nhiều máy cùng một phiên OCR — mục 7) xong phần mã — Bước 4 ba pha (`kho/dieu_phoi.py`), sắp xếp và `--ghi-de` ngay trên Drive, bảng `TRANG_THAI`, `tinh_trang` đọc từ kho;
+  - giai đoạn 5 (giao diện chế độ kho — mục 8) xong phần thanh bên, chọn / tải lên từ kho, Tham gia OCR và bảng điều phối;
+  - giai đoạn 6 (mục 9) xong công cụ chuyển `data/` hiện có lên kho và kéo về (`kho_chuyen_len.py`, `kho_keo_ve.py`) — còn thí điểm trên dữ liệu thật rồi chuyển hẳn (mục 10);
+  - máy chưa đặt `KHO_BACKEND=drive` vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`).
+
+## 2. Tài khoản kho, Google Cloud và đóng gói
+
+- **Tài khoản kho và thư mục gốc:** tài khoản kho **quythaibacninh@gmail.com** (gói 5 TB) và thư mục gốc `GTDD` (ID `1_BnjsZgqEqFaxcL1nhOlCEXwyQ8cG4I9`) ghi sẵn trong `config.KHO_EMAIL_MAC_DINH` / `KHO_GOC_ID_MAC_DINH` — đi theo mã khi đóng gói, máy nào cũng có, không phải sửa `.secrets/khoa_api.env` từng máy (biến `GTDD_KHO_EMAIL` / `GTDD_KHO_GOC_ID` chỉ để đè khi chạy thử với kho khác).
+- **Việc quản trị làm tay một lần trên tài khoản kho:**
+  1. Google Cloud project → bật **Google Drive API** và **Google Sheets API**;
+  2. màn hình đồng ý *External*, **Publish app → In production** (để *Testing* thì đăng nhập hết hạn sau 7 ngày — tình trạng thật xem mục 5.7);
+  3. tạo OAuth client loại **Desktop app**;
+  4. tải JSON về `.secrets/google_client.json` (một lần trên máy đóng gói; Google coi client của ứng dụng desktop không phải bí mật).
+- **Đóng gói gửi máy khác:**
+  - kèm `.secrets/google_client.json`;
+  - KHÔNG kèm `.secrets/google_token_*.dpapi` (token gắn với máy và tài khoản Windows, chép sang máy khác không dùng được — mỗi người tự đăng nhập);
+  - KHÔNG kèm `data/` (dữ liệu cá nhân). Xem thêm [bao-mat-luu-tru.md](bao-mat-luu-tru.md).
+- **Thư mục đã tạo tay trên web:** thư mục tỉnh/xã đã tạo tay trên web với tên có dấu ("Bắc Ninh/Cẩm Lý") được `--tao bac_ninh/cam_ly` nhận nguyên chỗ, giữ tên hiển thị (so theo `config.chuan_hoa_ten`).
+
+## 3. Lệnh quản trị và lệnh của từng người
+
+Máy quản trị (tài khoản kho):
+
+```bash
+python -X utf8 scripts/kho_dang_nhap.py --kho                           # máy quản trị: đăng nhập tài khoản kho quythaibacninh@gmail.com
+python -X utf8 scripts/kho_chia_se.py --tao "Bắc Ninh/Cẩm Lý" _he_thong templates chuan # tạo / nhận / đổi tên thư mục, gắn thuộc tính điểm vào
+python -X utf8 scripts/kho_chia_se.py --them-nguoi ten@gmail.com bac_ninh/cam_ly         # trọn gói: sửa địa bàn + _he_thong, xem templates, chuan
+python -X utf8 scripts/kho_chia_se.py --cap bac_ninh/cam_ly ten@gmail.com --vai reader   # cấp lẻ một thư mục; --thu <thư mục> <gmail>: bỏ quyền
+python -X utf8 scripts/kho_chia_se.py --liet-ke bac_ninh/cam_ly         # ai có quyền
+python -X utf8 scripts/kho_nhan_so_huu.py --cai-lich                    # máy quản trị: việc nền mỗi 10 phút (nhận sở hữu, yêu cầu, dung lượng)
+python -X utf8 scripts/kho_chuyen_len.py --dia-ban bac_ninh/viet_yen    # máy quản trị: chạy thử chuyển data/ lên kho; --xac-nhan mới tải lên
+python -X utf8 scripts/kho_keo_ve.py --dia-ban bac_ninh/viet_yen        # kéo kho về data/ (lùi về chạy trên máy): chạy thử; --xac-nhan, --dich <thư mục>
+```
+
+Mỗi người, mỗi máy:
+
+```bash
+python -X utf8 scripts/kho_dang_nhap.py                                 # mỗi người, mỗi máy: đăng nhập Gmail CỦA MÌNH (mở trình duyệt)
+python -X utf8 scripts/kho_dang_nhap.py --trang-thai                    # như mục [0] của Bước 0; --dang-xuat / --thu-hoi
+```
+
+Kiểm thử sống trên Google thật (cần cả token kho lẫn token thành viên trên cùng máy — mục 5.8 và 6.1):
+
+```bash
+python -X utf8 scripts/kho_thu_song.py                                  # kiểm thử sống (cần cả token kho lẫn token thành viên trên máy)
+python -X utf8 scripts/kho_thu_sheets.py                                # độ trung thực Google Sheets F-01…F-12 + lớp bảng L-01…L-06 (--chi L-01 L-05, --so-dong-lon, --giu-lai)
+```
+
+Chi tiết từng lệnh: chia sẻ ở mục 4.2, việc nền ở mục 5.3, chuyển lên / kéo về ở mục 9. Từ 28/10/2026 các việc `--liet-ke` / `--them-nguoi` / `--thu`, chạy và cài / gỡ lịch việc nền, cài / gỡ lịch báo cáo ngày làm được trên trang **Quản trị kho** của giao diện ở máy quản trị (mục 8.9).
+
+## 4. Nền kho (giai đoạn 1)
+
+### 4.1 Đăng nhập (`kho/xac_thuc.py`)
+
+- OAuth Desktop 127.0.0.1 + PKCE, phạm vi `drive` + `spreadsheets`.
+- Client phải là loại **Desktop app** (JSON có khóa `installed`); file của client *Web application* (khóa `web`) bị từ chối kèm hướng dẫn — client web chỉ nhận đúng địa chỉ chuyển hướng đã đăng ký nên không đăng nhập qua 127.0.0.1 cổng ngẫu nhiên được (`xac_thuc.kiem_client`, Bước 0 cũng báo).
+- Lần đầu Google hiện "chưa xác minh ứng dụng này" (app riêng của nhóm): *Nâng cao → Đi tới ứng dụng*.
+- Token mã hóa DPAPI trong `.secrets/google_token_nguoi.dpapi` (người làm) / `google_token_kho.dpapi` (chỉ máy quản trị) — chỉ đúng máy và tài khoản Windows giải mã được, không qua biến môi trường/tham số/log (xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md)).
+- Đăng nhập tài khoản kho ở vai người (không `--kho`) bị từ chối; `--kho` mà chọn nhầm tài khoản thì không lưu token.
+
+### 4.2 Chia sẻ theo địa bàn (`kho/chia_se.py`, `kho_chia_se.py`)
+
+- Người trong nhóm chỉ được chia thư mục địa bàn và thư mục dùng chung, không thấy gốc lẫn thư mục tỉnh, nên các thư mục đó mang thuộc tính điểm vào `gv` (đường dẫn logic; địa bàn thêm `gl=dia_ban`) và được tìm thẳng bằng thuộc tính.
+- Thư mục tạo tay trên web thiếu thuộc tính → chạy `--tao` lên nó (tên có dấu cấp tỉnh/xã được nhận theo `chuan_hoa_ten`).
+- **Tên có dấu:** gõ `--tao "Bắc Ninh/Cẩm Lý"` thì đường dẫn trong app là bản không dấu `bac_ninh/cam_ly` (như `data/`), còn thư mục trên Drive mang đúng tên có dấu — chưa có thì tạo với tên đó, đã có tên khác (ví dụ `cam_ly`) thì đổi theo; gõ không dấu thì giữ tên đang có. Mọi lệnh của `kho_chia_se.py` nhận cả hai cách gõ (`kho.tach_ten_hien_thi`).
+- `--them-nguoi` = sửa các địa bàn được giao và `_he_thong`, xem `templates` và `chuan` (`chia_se.them_nguoi`).
+- Không chia cả gốc, không có chia sẻ công khai, thư mục đã chia tắt quyền chia sẻ lại (`writersCanShare=false`).
+
+### 4.3 Lớp `Kho` (`kho/kho.py`)
+
+- Đọc/ghi/liệt kê/di chuyển/sao chép/bỏ vào thùng rác theo đường dẫn logic như dưới `data/` (`Kho.tai_len(nguon, p, kieu=SHEET)` → Drive chuyển xlsx thành Google Sheet tên không đuôi `.xlsx`, tải về thì xuất lại xlsx).
+- Mỗi file mang thuộc tính:
+  - `gp` = 32 hex sha256 của **tên** logic (không phải cả đường dẫn, nên di chuyển cả thư mục — `_cu_<ts>/` — không phải sửa file con);
+  - `gn` tên logic, `gd` mã phiên, `gm/gj/gt` máy/job/giờ ghi;
+  - file tải thẳng trên web (không thuộc tính) nhận theo tên.
+- Trùng tên (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa; tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại, thua thì bỏ thư mục rỗng của mình.
+- `neu_phien_ban` chặn ghi đè khi Drive đã đổi (kiểm-rồi-làm, không nguyên tử — khóa thuê ở giai đoạn 2, mục 5.1).
+- File nhị phân kiểm sha256 ngay khi Drive nhận.
+
+### 4.4 Chuyển sở hữu (`kho/so_huu.py`)
+
+- Trong My Drive của Gmail cá nhân, file người được chia sẻ **tạo** thuộc người đó và trừ dung lượng của họ.
+- `de_nghi_chuyen` (app người tạo, sau mỗi lần đẩy — nối ở giai đoạn 2) đặt kho làm chủ đề nghị (`pendingOwner`), `kho_nhan_so_huu.py` (token kho) nhận; file chưa ai đề nghị được liệt kê (`--chi-xem`), kho không tự lấy được.
+- Sau khi nhận, người làm vẫn sửa được nội dung nhưng chỉ kho bỏ được vào thùng rác.
+
+### 4.5 Dung lượng (`kho/dung_luong.py`)
+
+- Kho cảnh báo ≥ 80 %, chặn ≥ 95 %; Gmail từng người nên còn ≥ 2 GB (file chờ kho nhận).
+- Người trong nhóm không đọc được dung lượng tài khoản kho nên `kho_nhan_so_huu.py` ghi `_he_thong/dung_luong.json`; bản ghi cũ hơn 1 giờ → Bước 0 báo việc nền có thể đã dừng.
+
+### 4.6 Bước 0 mục `[0]` (`kho/kiem_tra.py`)
+
+- Chỉ chạy khi `KHO_BACKEND=drive` hoặc máy đã đăng nhập (Bước 0 nói chung: [cac-buoc.md](cac-buoc.md) mục 1).
+- Kiểm: client OAuth, Gmail kho đã cấu hình, đăng nhập đúng Gmail (✗ nếu là tài khoản kho), dung lượng của mình và của kho, được chia sẻ địa bàn nào / địa bàn đang chọn sửa được không, đồng hồ lệch giờ Drive ≤ 30 s, file của mình chờ kho nhận (⚠ quá 24 giờ), thư mục địa bàn chia sẻ công khai (✗), vùng tạm không dấu và ổ còn ≥ 10 GB.
+- Ở chế độ `drive` chưa đăng nhập / lỗi kết nối là ✗ chặn; ở `local` chỉ ⚠.
+
+## 5. Giai đoạn 2 — đồng bộ và chạy bước trên kho
+
+### 5.1 Phần nền đồng bộ
+
+Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` (mục 5.2) làm tiếp.
+
+- `kho/vung_tam.py` — vùng tạm:
+  - mỗi lần chạy bước một thư mục tạm ASCII `<GTDD_KHO_TAM hoặc C:\GTDD_TAM>\<máy>\<yyyymmdd_hhmmss>_b<bước>_<hex>\` gồm `data\…` (cây giống `data/`) và `_kho\trang_thai.json` + `nhat_ky.jsonl` ghi từng pha (`moi → keo → keo_xong → chay → day → kiem → kiem_xong`);
+  - chỉ người dùng Windows hiện tại đọc được (`icacls`);
+  - **chỉ xóa khi pha `kiem_xong`**; `con_sot()` liệt kê vùng tạm dở dang để đẩy tiếp.
+- `kho/khoa.py` — khóa thuê:
+  - file 0 byte trong `_he_thong/khoa/` (thuộc tính `gl` băm tên, `gx` hạn theo giờ Drive, máy, email);
+  - tạo rồi chờ chỉ mục 2 s rồi liệt kê, bản tạo sớm nhất thắng (vẫn tính khóa của mình khi chỉ mục chưa kịp có); hạn 10 phút;
+  - `GiuKhoa` gia hạn mỗi 60 s ở luồng nền và báo ai đang giữ khi bận; `con_giu` làm rào chắn trước mỗi lô ghi; `don_khoa_cua_minh` / `giai_phong_cua_may` dọn khóa của chính máy.
+- `kho/su_kien.py` — nhật ký chung `_he_thong/su_kien/<ngày>/<máy>_<job>.jsonl` (mỗi job một file, một người ghi), `doc_su_kien(kho, từ, đến)`.
+- `kho/dong_bo.py` — đồng bộ:
+  - `keo` tải file/thư mục về vùng tạm (Sheet → xlsx), ghi bản gốc ID/phiên bản/sha256, chạy lại không tải trùng;
+  - `thay_doi`/`day` đẩy theo quy tắc ba bên: sửa mà kho chưa đổi → ghi đè có kiểm phiên bản; kho đã đổi → bản `<tên>.xung_dot_<máy>_<giờ>`, không đè; mới mà kho đã có cùng nội dung → nhận luôn; mất trên máy → thùng rác nếu là chủ, không thì ghi `can_kho_bo`;
+  - bỏ qua `~$*`, `.part`, `.tmp`; chạy lại không đẩy trùng; bảng kéo về từ Sheet đẩy lại thành Sheet;
+  - `kiem` so sha256 mọi file đã đẩy → `kiem_xong`;
+  - `de_nghi_so_huu` đề nghị kho nhận mọi thứ job đã tạo (thuộc tính `gj` = job).
+- Test: `tests/test_kho_dong_bo.py`.
+
+### 5.2 Bộ chạy `chay_tren_kho.py`
+
+`scripts/chay_tren_kho.py`, `kho/ke_hoach.py` — bộ chạy làm trọn một lượt:
+
+1. giữ khóa;
+2. kéo đầu vào về vùng tạm;
+3. chạy script bước **không đổi** với `GTDD_DATA_ROOT` trỏ vào vùng tạm (`config.DATA_ROOT`, mẫu Word/bảng tra vẫn lấy từ mã nguồn — `config.MAU_ROOT`; bộ chuẩn `data/chuan/` là dữ liệu nên theo `DATA_ROOT`);
+4. đẩy kết quả;
+5. kiểm sha256;
+6. ghi nhật ký sự kiện;
+7. đề nghị chuyển sở hữu (cả file job tạo lẫn file người làm còn giữ từ lần trước bị ngắt, `so_huu.de_nghi_cua_toi`);
+8. xóa vùng tạm;
+9. trả khóa.
+
+- Đối số `kho:<đường dẫn trong địa bàn>` được kéo về và thay bằng đường dẫn trong vùng tạm (Sheet về thành `.xlsx`).
+- **Kế hoạch từng bước** (lệnh từng bước nói chung: [cac-buoc.md](cac-buoc.md)):
+  - Bước 0 chỉ đọc;
+  - Bước 1 khóa `<địa bàn>:phien_<mã>_excel`, đẩy `dot/<mã>/phan_loai/`;
+  - Bước 2 khóa `<địa bàn>:theo_doi`, không kéo / đẩy gì ngoài đầu vào (sổ là Google Sheet, script ghi thẳng — xem mục 6.3);
+  - Bước 3 khóa như Bước 1, đọc sổ thẳng trên kho, đẩy `dot/<mã>/bieu_mau/`;
+  - đầu ra cũ chỉ ghi bản gốc không tải (`dong_bo.ghi_goc`) nên chạy lại thì **ghi đè đúng file cũ** thay vì sinh bản xung đột;
+  - Bước 4–5 ở mục 6.4 (một máy) và mục 7 (nhiều máy cùng phiên).
+- **Lỗi và dừng sớm:**
+  - script lỗi giữa chừng vẫn đẩy phần đã ghi, mã thoát là mã của script;
+  - khóa đang bị giữ / thiếu đầu vào → dừng sớm, xóa vùng tạm;
+  - mất khóa / đẩy hoặc kiểm lỗi → **giữ vùng tạm** (pha `loi`) để chạy lại.
+- **Chế độ `KHO_BACKEND=drive`:**
+  - script bước chạy thẳng (không có `GTDD_DATA_ROOT`) bị chặn (`config.chan_chay_thang_tren_kho`);
+  - giao diện bọc lệnh qua bộ chạy (`commands.build_argv`: đường dẫn trong thư mục địa bàn → `kho:…`; `tien_trinh.mo_goi_kho` và lịch sử chạy nhận đúng bước bên trong) — ô chọn file trên giao diện liệt kê thẳng từ kho (giai đoạn 5, mục 8).
+- **Đã chạy thật 26/10/2026** (thành viên bexuandethuong001, địa bàn thử "Thử Nghiệm/Kho Sống" = `thu_nghiem/kho_song`, Excel TDP giả):
+  - lần đầu tạo `PHAN_LOAI_DAT.xlsx` + `phan_loai.json` trên kho, kiểm khớp, xóa vùng tạm;
+  - chạy lại → "2 cập nhật" đúng file cũ;
+  - máy quản trị nhận sở hữu xong, không còn file nào ngoài kho.
+- Ví dụ:
+
+  ```bash
+  python -X utf8 scripts/chay_tren_kho.py --buoc 1 --dot <mã phiên> -- 1_process_land_data.py --moi "kho:dau_vao/excel/<file TDP>.xlsx" --dot <mã phiên> --tdp "<tổ>"
+  ```
+
+  Thêm `--dia-ban <tinh>/<phuong>` nếu khác địa bàn đang chọn, `--giu-vung-tam` để xem lại kết quả trên máy.
+- Test: `tests/test_chay_tren_kho.py` (có chạy thật `1_process_land_data.py` trong vùng tạm với Drive giả).
+
+### 5.3 Việc nền, yêu cầu, chạy tiếp
+
+- `kho_nhan_so_huu.py` mỗi lượt:
+  - nhận sở hữu file người làm đã đề nghị;
+  - siết vùng khóa dòng tiêu đề của Google Sheet về chỉ tài khoản kho (giai đoạn 3, mục 6.3);
+  - làm các **yêu cầu** chỉ chủ sở hữu làm được (`kho/yeu_cau.py`: `_he_thong/yeu_cau/<giờ>_<máy>_<hex>.json`, hiện chỉ loại `thung_rac` — bỏ đầu ra cũ thuộc người khác mà lần chạy mới không sinh lại):
+    - máy quản trị chỉ làm khi đường dẫn khớp ID, nằm trong `dot/`, `theo_doi/`, `ban_do/` của một địa bàn và người gửi có quyền sửa địa bàn đó;
+    - người gửi xác thực bằng chủ sở hữu và người sửa cuối của file yêu cầu trên Drive, không tin tên khai trong file (rà soát bảo mật 26/10), nên file yêu cầu mang `gk=yeu_cau` và không bao giờ được chuyển sở hữu về kho;
+    - xong chuyển yêu cầu sang `da_xu_ly/` kèm kết quả;
+  - dọn khóa của kho hết hạn quá 1 ngày, báo khóa cũ của người khác, ghi `dung_luong.json`.
+- Chỉ xét file app tạo (thuộc tính `gk`) — file người ngoài chia sẻ cho tài khoản kho không thuộc cây GTDD (gặp thật 26/10).
+- **Chạy định kỳ:** `kho_nhan_so_huu.py --cai-lich [--phut 10]` đăng ký Task Scheduler "GTDD kho nhan so huu" (pythonw, tài khoản Windows đang đăng nhập, chỉ khi đăng nhập) chạy `--lich` — ghi `data/_he_thong/kho_nhan_so_huu/<ngày>.log`; `--go-lich` để gỡ; `--chi-xem` liệt kê file chưa thuộc kho và yêu cầu đang chờ. Đã đặt trên máy quản trị THANGDZ ngày 26/10/2026, 10 phút một lượt.
+- Trang **Quản trị kho** (mục 8.9) chạy ngay một lượt, cài / gỡ lịch và đọc log `--lich` từ giao diện ở máy quản trị.
+- **Bộ chạy:**
+  - đầu mỗi lần dọn khóa hết hạn của chính máy;
+  - mất mạng / mất khóa / kiểm lệch thì giữ vùng tạm và in lệnh chạy tiếp — `chay_tren_kho.py --danh-sach` liệt kê vùng tạm dở dang, `--tiep-tuc [JOB]` đẩy tiếp (chưa chạy gì → xóa; đang chạy dở → giữ lại khóa, đẩy phần đã ghi với mã thoát 1, kiểm, đề nghị chuyển sở hữu, xóa).
+
+### 5.4 Bước 2–3 trên kho, chạy thật 26/10/2026
+
+Địa bàn thử `thu_nghiem/kho_song`, dữ liệu giả, thành viên bexuandethuong001:
+
+- Bước 2 tạo `theo_doi/THEO_DOI_GCN.xlsx` trên kho; điền cột vàng một thửa (giả lập người làm, qua `tracker_io.apply_changes`) rồi đẩy lại;
+- Bước 3 kéo sổ về, sinh 1 đơn Word đất ở + `LY_DO_CHUA_TAO_<phiên>.xlsx`, đẩy lên;
+- chạy lại Bước 2 giữ đủ phần đã điền ("1 cập nhật, 1 tạo" — bản sao lưu `theo_doi/sao_luu/`).
+- Lúc đó sổ theo dõi là file `.xlsx` trên kho; từ giai đoạn 3 là Google Sheet (lần chạy Bước 2 đầu tiên tự chuyển — mục 6.3).
+
+### 5.5 Gọi Drive (`kho/drive_rest.py`)
+
+- REST v3 trên `AuthorizedSession`; thử lại 429/5xx/403 giới hạn tốc độ ≤ 8 lần, chờ ≤ 64 s theo `Retry-After`.
+- File ≤ 5 MB tải một lần, lớn hơn tải nối tiếp khối 8 MiB, đứt mạng thì hỏi Drive đã nhận tới đâu, phiên hết hạn thì làm lại.
+- Tải về qua `.part` xin tiếp bằng `Range`, lệch sha256 thì bỏ.
+- **Không có lệnh xóa vĩnh viễn** (DELETE chỉ cho bỏ quyền chia sẻ), chỉ `vao_thung_rac`.
+
+### 5.6 Drive giả (`kho/kho_gia.py`)
+
+- Cùng tên hàm với `drive_rest`; mô phỏng: tên trùng, version tăng, chủ sở hữu = người tạo và chịu dung lượng, quyền thừa kế từ thư mục cha, chỉ chủ bỏ được vào thùng rác (bỏ thư mục: file con cùng chủ theo vào, file người khác bị tách ra — giả định), chuyển sở hữu hai bước, Sheet chỉ xuất được.
+- Sheet mang ID dựng sẵn → 403 `generatedIdNotSupported`; `tre_chi_muc` giả lập file mới chưa tìm thấy ngay.
+- Test: `tests/test_kho_nen.py` (phiên HTTP giả), `tests/test_kho.py` (Drive giả, Bước 0 `[0]`); `conftest.py` cho mọi test chạy chế độ `local`, không thấy token thật.
+
+### 5.7 Đã kiểm trên Drive thật; chế độ Testing của OAuth
+
+- **Đã kiểm trên Drive thật** (26/10/2026, máy THANGDZ, kho quythaibacninh@gmail.com + thành viên bexuandethuong001@gmail.com, `kho_thu_song.py` lần 20261026_153554):
+  - K01–K13 đạt (tải nối tiếp 12 MB ~1–2 MB/s, xlsx → Google Sheet → xlsx giữ tab, CCCD dạng chữ, ngày, số; thành viên không bỏ được file của kho vào thùng rác; truy vấn `not 'me' in owners` chạy được).
+  - **F-14**: chuyển sở hữu thành viên → kho chạy với file, thư mục và Google Sheet (đề nghị bằng sửa quyền writer có sẵn của kho, kho nhận xong; sau đó thành viên vẫn sửa nội dung nhưng không bỏ vào thùng rác được).
+  - **F-13**: thành viên di chuyển được file và thư mục của kho (`MayChuGia.editor_di_chuyen = True` khớp Drive thật).
+  - Hai điều phát hiện khi chạy và đã sửa:
+    - Google Sheet không nhận ID dựng sẵn (`Kho.tai_len`/`tao_sheet` không gửi ID cho Sheet; `drive_rest` không còn báo nhầm 403 này là thiếu quyền);
+    - tìm kiếm của Drive chậm vài giây sau khi tạo (Sheet vừa chuyển đổi chưa tìm thấy) → `Kho` nhớ ID đã gặp/vừa ghi và đọc lại bằng `files.get`, chỉ tìm khi chưa biết hoặc file đã vào thùng rác/bị chuyển.
+- **Chế độ Testing (người dùng chốt 26/10/2026):**
+  - nút *Publish app* bị khóa dù trang Branding đã đủ ô bắt buộc (lỗi nhiều người gặp, Google chưa trả lời) nên tạm ở *Testing*: chỉ Gmail có trong **Test users** đăng nhập được (tối đa 100) và token hết hạn sau **7 ngày**;
+  - thêm một người làm: (1) quản trị thêm Gmail của họ vào *Google Auth Platform → Audience → Test users*; (2) `kho_chia_se.py --them-nguoi <gmail> "<Tỉnh>/<Xã>"` (lệnh in lời nhắc bước 1); (3) người đó chạy `kho_dang_nhap.py` trên máy mình;
+  - token hết hạn → lệnh nào cũng báo "Token Google hết hiệu lực… đăng nhập lại": chạy lại `kho_dang_nhap.py` (máy quản trị thêm `--kho`) — các lỗi khác xem [loi-thuong-gap.md](loi-thuong-gap.md);
+  - muốn bỏ việc đăng nhập lại hằng tuần thì thử publish: thêm trang chủ + chính sách riêng tư (ví dụ GitHub Pages) vào Branding và Authorized domains — chưa chắc mở được nút.
+
+### 5.8 Kiểm thử sống (`kho_thu_song.py`)
+
+Bước R4 của kế hoạch kiểm lại:
+
+- Chạy trên Google thật bằng **cả token kho lẫn token thành viên trên cùng máy**, chỉ dữ liệu giả, trong `_thu_nghiem/<lần chạy>/` (thư mục dùng chung cấp 1 như `_he_thong`, tự tạo và chia sẻ cho Gmail thành viên).
+- Mục K01–K14: hai tài khoản khác nhau, thành viên tìm thấy thư mục qua điểm vào, lệch giờ, tải lên/về nhỏ và nối tiếp (mặc định 12 MB, `--co-lon-mb`), ghi lại giữ ID và chặn ghi đè, xlsx → Google Sheet → xlsx (CCCD dạng chữ, ngày, số), hai tài khoản tạo cùng thư mục, di chuyển/đổi tên, thùng rác chỉ chủ, sao chép, truy vấn `not 'me' in owners`, dung lượng.
+- **F-14** chuyển sở hữu thành viên → kho với file, thư mục, Sheet (ghi quyền của kho trước/sau đề nghị) và **F-13** thành viên di chuyển file/thư mục của kho — hai mục này chỉ ghi nhận (•), kết quả nào thiết kế cũng có phương án.
+- Xong bỏ dữ liệu thử vào thùng rác theo thuộc tính `gj` = lần chạy (`--giu-lai` để xem trên web).
+- Kết quả `data/_he_thong/kho_thu_song/KET_QUA_<lần chạy>.md/.json` (email + ID file thử, không có token); mã thoát 1 nếu có mục ✗.
+- Test trên Drive giả: `tests/test_kho.py`.
+
+## 6. Giai đoạn 3 — Google Sheets
+
+### 6.1 Độ trung thực Google Sheets (`kho_thu_sheets.py`)
+
+Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu giả trong `_thu_nghiem/<lần chạy>_sheets/`, xong bỏ vào thùng rác; kết quả `data/_he_thong/kho_thu_sheets/KET_QUA_<lần chạy>.md/.json`, lần đủ mục 20261026_180054_THANGDZ. Trả lời trước khi viết lớp bảng `kho/bang.py`:
+
+- **Chuyển xlsx ↔ Sheet trung thực**
+  - F-01: `PHAN_LOAI_DAT.xlsx` do Bước 1 sinh → Sheet → xlsx giữ đủ tên tab, tab ẩn `_DANH_MUC`, ô gộp, mọi giá trị, định dạng chữ `@`, 21 dropdown, độ rộng cột, màu tiêu đề (chỉ khác byte alpha `00`/`FF`, cùng màu); `read_source` của Bước 2 đọc ra như bản gốc. Dropdown `INDIRECT("'_DANH_MUC'!…")` thành quy tắc `ONE_OF_RANGE` mang nguyên công thức INDIRECT (API không cho biết giao diện Sheets có hiện danh sách không → lớp chuyển đổi sẽ đổi thành vùng trực tiếp).
+  - F-02: Excel TDP chuẩn, có dòng tiêu đề + ô gộp + tên cột NFD/xuống dòng, bản `.xls`, bản `.ods` → Sheet → xlsx: `read_raw_file` của Bước 1 cho cùng kết quả (`Kho.tai_len` báo Drive đúng loại file gốc, `dinh_danh.MIME_NGUON_BANG`).
+  - F-03: công thức openpyxl ghi chưa có giá trị được Sheet tính, bản xuất có sẵn giá trị (không cần LibreOffice tính lại).
+  - F-12: ghi đè nội dung Sheet bằng xlsx mới giữ ID và quyền chia sẻ.
+- **Kiểu dữ liệu, locale**
+  - F-07: đặt `locale=vi_VN`, `timeZone=Asia/Ho_Chi_Minh` được (Google lưu tên cũ `Asia/Saigon`).
+  - F-04: người gõ trên web (USER_ENTERED) "06/10/2003" → ngày đúng, "86,3" → 86,3, CCCD "012345678901" giữ số 0 đầu **chỉ ở cột định dạng chữ** (cột thường thành số 12345678901); ghi RAW giữ nguyên chuỗi (cả ngày cũng thành chữ) → lớp bảng ghi RAW với giá trị có kiểu: chuỗi cho CCCD/mã, **số serial** cho ngày, số cho số.
+  - F-08: ở vi_VN công thức qua API (cả USER_ENTERED lẫn `formulaValue`) phải dùng **`;`** và dấu thập phân **`,`** (`=IF(…,…)` → `#ERROR!`), đọc lại `FORMULA` cũng ra dạng `;`.
+- **Nhiều người cùng thêm dòng**
+  - F-09 (3 luồng × 80 dòng, chạy 3 lần): `appendCells` mất 20–50 dòng mỗi lần, `values.append` OVERWRITE mất 20, chỉ **`values.append` INSERT_ROWS đủ 240/240** cả ba lần.
+  - F-05: dòng INSERT_ROWS chèn vào **không mang định dạng cột** (ngày hiện 37900, số mất `0.0`) dù cột đã định dạng; dòng người gõ thì giữ → cách thêm dòng của lớp bảng: `values.append` INSERT_ROWS RAW rồi một `repeatCell` đặt lại định dạng cột từ dòng 2 tới hết (lũy đẳng, phủ cả dòng người khác vừa thêm) — đã kiểm hiển thị đúng.
+- **Vùng khóa, cỡ bảng**
+  - F-10: dòng tiêu đề khóa cứng (chỉ kho sửa) chặn thành viên ghi qua API, lỗi là **HTTP 400 `INVALID_ARGUMENT`** (lời báo theo ngôn ngữ tài khoản), không phải 403; cột `warningOnly` thành viên ghi qua API được.
+  - F-11: sổ theo dõi giả 30 000 dòng × 36 cột (xlsx 2,3 MB): chuyển thành Sheet 8 s, xuất xlsx 2,2 MB trong 4 s (xa giới hạn xuất 10 MB), đọc cả bảng bằng `values.batchGet` 1–2 s (11 MB JSON).
+- **`kho/sheets_rest.py`:** `SheetsRest` = `DriveRest` + `sheets_lay` (spreadsheets.get), `sheets_doc` (values.batchGet), `sheets_ghi_gia_tri` (values.update), `sheets_ghi_nhieu` (values.batchUpdate nhiều vùng), `sheets_noi_dong` (values.append, mặc định INSERT_ROWS), `sheets_cap_nhat` (batchUpdate) — chung phiên đăng nhập và cơ chế thử lại 429/5xx với Drive; vùng A1 mã hóa trong URL (tên tab có dấu, khoảng trắng). Test: `tests/test_kho_nen.py`.
+
+### 6.2 Lớp bảng Google Sheets
+
+Đã nối vào sổ theo dõi, bảng rà soát OCR, bảng máy sinh khi đẩy và bảng cập nhật thửa — mục 6.3, 6.4, 6.5.
+
+- `kho/kieu.py` — `Cot(ten, kieu, chu, ds, an, mau_so, cong_thuc)`:
+  - kiểu `chuoi` (định dạng TEXT, giữ số 0 đầu), `ngay` (số serial, hiện dd/mm/yyyy), `so`, `cong_thuc`;
+  - chủ `may` (máy ghi, người sửa trên web chỉ bị cảnh báo) / `nguoi` (người nhập);
+  - ghi RAW với giá trị có kiểu (`gia_tri_ghi`; chuỗi không đọc được ngày/số thì giữ nguyên chữ, không mất), đọc về Python (`gia_tri_doc`, ngày về `date` hoặc 'dd/mm/yyyy');
+  - mẫu công thức kiểu Excel với `{Tên cột}` và `{r}`, đổi sang `;` và `,` thập phân của vi_VN (`cong_thuc_dong`).
+- `kho/bang.py` — `Bang` (`mo_bang(kho)` dùng chung phiên đăng nhập Drive), `BangRef(file_id, tab, dong_tieu_de)`:
+  - `doc` / `doc_df` (chuỗi như `read_excel(dtype=str)`);
+  - `upsert_theo_khoa`: dòng có sẵn: máy chỉ ghi cột `may`; cột `nguoi` phải kèm `ky_vong` — ô đã bị sửa trên trình duyệt thì bỏ qua và báo xung đột; khóa trùng trong bảng → không ghi khóa đó; đọc lại cột khóa sau khi ghi, dòng bị dời thì ghi lại đúng dòng và báo dòng bị ghi nhầm; mỗi ô sửa một dòng vào tab ẩn `_NHAT_KY` với email, máy, việc, cũ → mới; `them_moi=True` thêm khóa chưa có;
+  - `them_dong`: values.append INSERT_ROWS rồi đặt lại định dạng, dropdown, công thức cho dòng vừa thêm; có `khoa` thì chạy lại không nhân dòng;
+  - `thay_tab`: bảng phụ máy sinh như "Xung đột nguồn";
+  - `dam_bao_cau_truc`: tiêu đề — giữ thứ tự cột đang có, cột mới thêm cuối; định dạng; dropdown; cột ẩn; cố định dòng tiêu đề; khóa cứng dòng tiêu đề chỉ tài khoản kho sửa; cột máy khóa chỉ cảnh báo; `_NHAT_KY`; locale vi_VN + Asia/Ho_Chi_Minh; phiên bản cấu trúc trong developer metadata `gtdd.cau_truc` — cùng phiên bản thì chỉ một lượt đọc; nên chạy bằng tài khoản kho.
+- `kho/chuyen_doi.py` — bảng loại B: `day_bang(kho, file, p)` đẩy xlsx/xls/ods thành Google Sheet (có rồi thì ghi đè giữ ID, quyền) rồi `chuan_hoa`: dropdown `INDIRECT("'_DANH_MUC'!…")` thành vùng trực tiếp (gộp ô liền nhau thành một vùng), locale + múi giờ — một lượt đọc, tối đa một lượt ghi.
+- `kho/bang_gia.py` — Sheets giả cho test, cùng tên hàm với `SheetsRest`, mô phỏng điều kiểm thử thấy trên Sheets thật: dòng INSERT_ROWS không mang định dạng, `appendCells` bị từ chối, vùng khóa trả 400, công thức sai dấu phân cách ra `#ERROR!`, USER_ENTERED như người gõ; `nap_xlsx` dựng bảng như Drive chuyển đổi (cả dropdown INDIRECT); `truoc_ghi` chen thay đổi của người khác vào giữa lần đọc và lần ghi; `dem` đếm lời gọi. Test: `tests/test_kho_bang.py`.
+- **Chạy thật trên Sheets 26/10/2026** (`kho_thu_sheets.py --chi L-01 … L-06`, lần 20261026_183826_THANGDZ, thành viên bexuandethuong001):
+  - dựng cấu trúc đúng, lần hai không làm gì;
+  - thành viên thêm 3 dòng hiện đúng `012345678901`, `06/10/2003`, `86,3`, công thức Kiểm tra tính ra "Thiếu ghi chú";
+  - ghi cột máy được, ô người khác vừa sửa trên web được báo xung đột chứ không bị đè, `_NHAT_KY` ghi đúng email;
+  - thành viên sửa dòng tiêu đề bị chặn (400);
+  - PHAN_LOAI do Bước 1 sinh đổi xong 21 vùng dropdown INDIRECT;
+  - ba phiên cùng thêm 3 × 3 × 10 dòng đủ 90/90, mọi dòng đúng định dạng và công thức;
+  - `thay_tab` lần sau thay hết lần trước.
+
+### 6.3 Sổ theo dõi trên Google Sheets (chế độ kho)
+
+- Sổ là Google Sheet `theo_doi/THEO_DOI_GCN` (đường dẫn logic `theo_doi/THEO_DOI_GCN.xlsx`). Bộ chạy đặt `GTDD_KHO_VIEC` (job) và `GTDD_KHO_VAI` (token) cho script bước; `kho.tren_kho()` / `kho.mo_kho_bang()` mở Kho + Bang cùng danh tính đó.
+- **Bước 2** (`2_gcn_tracker.chay_tren_kho`): không kéo sổ —
+  - `dam_bao_cau_truc` (cột theo `cot_sheets()`: cột xanh của máy, STT/tờ/thửa/diện tích là số, cột vàng chuỗi TEXT người nhập có dropdown như xlsx, `Kiểm tra` là công thức từ cùng mẫu `KIEM_TRA_MAU` với sổ xlsx; phiên bản cấu trúc `PHIEN_BAN_CAU_TRUC`) → đọc sổ (`doc_df`) → sao lưu bản sao Sheet vào `theo_doi/sao_luu/` → `merge` như cũ → **chỉ** điền TDP còn trống (ghi theo khóa), thêm thửa mới (STT nối tiếp), thay tab `Xung đột nguồn`; lần đầu thêm tab `HƯỚNG DẪN`;
+  - không dựng lại sổ nên người đang sửa cột vàng trên trình duyệt không bị đè;
+  - chưa có sổ → tạo Sheet mới; sổ còn là `.xlsx` (bộ chạy giai đoạn 2 đẩy nguyên file) → chuyển thành Google Sheet cùng đường dẫn một lần, bản xlsx dời vào `theo_doi/sao_luu/THEO_DOI_GCN_xlsx_<giờ>.xlsx`.
+- **Bước 3**: đọc thẳng Sheet bằng `doc_df` (chuỗi như `read_excel(dtype=str)`, `2_gcn_tracker.doc_so_kho`), không kéo sổ; sổ còn là xlsx thì tải về đọc (chỉ Bước 2 chuyển vì nó giữ khóa sổ).
+- **Trang Sổ theo dõi** (`KHO_BACKEND=drive`; trang nói chung: [giao-dien.md](giao-dien.md) mục 5):
+  - đọc Sheet bằng Gmail đang đăng nhập (`tracker_io.ket_noi_kho` / `so_kho` / `load_kho`, nhớ theo phiên bản Drive), nút "Mở Google Sheet";
+  - Lưu = `apply_changes_kho` ghi cột vàng theo khóa **kèm giá trị lúc nạp** — ô người khác vừa sửa trên trình duyệt không bị đè mà báo "đã được sửa ở trình duyệt";
+  - không sao lưu (Sheet có lịch sử phiên bản, tab `_NHAT_KY` ghi email, máy, việc `so_theo_doi`, cũ → mới);
+  - lưu được cả khi Bước 2 đang chạy (Bước 2 chỉ thêm dòng và ghi cột của máy);
+  - thông báo kết quả lưu giữ tới khi sửa tiếp. Chế độ `local` không đổi.
+- **Chạy thật 26/10/2026** (thành viên bexuandethuong001, `thu_nghiem/kho_song`, dữ liệu giả):
+  - Bước 2 chuyển sổ xlsx giai đoạn 2 thành Google Sheet (giữ 3 dòng và phần đã điền, CCCD giữ số 0 đầu, công thức Kiểm tra dạng `;` tính đúng), sao lưu cả bản xlsx lẫn bản Sheet;
+  - Bước 3 đọc Sheet (kéo 0 file), sinh 1 đơn như giai đoạn 2;
+  - trang Sổ theo dõi (giao diện thử cổng 8503) hiện 3 thửa, lưu hai ô lên Sheet — `_NHAT_KY` ghi đúng email, máy, việc;
+  - chạy thật lộ ra: người chạy Bước 2 lần đầu (tạo cấu trúc) được Sheets tự thêm vào người sửa của vùng khóa dòng tiêu đề, nên chính người đó vẫn sửa được tiêu đề trên web → **việc nền máy quản trị siết lại** (mục ngay dưới).
+- **Siết khóa dòng tiêu đề** (`kho_nhan_so_huu.py`, mỗi lượt sau khi nhận sở hữu và làm yêu cầu; `bang.siet_khoa_tieu_de`):
+  - mọi vùng khóa `gtdd:tieu_de` của Google Sheet thuộc kho chỉ còn tài khoản kho sửa được (`updateProtectedRange`);
+  - xét Sheet vừa nhận sở hữu ở lượt đó và Sheet của kho có sửa từ mốc lượt trước — mốc theo giờ Drive trong `_he_thong/viec_nen.json`, chỉ dời khi mọi Sheet siết được; chưa có mốc thì xét mọi Sheet của kho (một lượt đọc mỗi Sheet), nên không đọc lại cả kho mỗi 10 phút;
+  - trước khi máy quản trị nhận sở hữu (≤ một lượt việc nền), người tạo vẫn sửa được tiêu đề;
+  - sau khi siết, người làm không nâng được phiên bản cấu trúc bảng (`dam_bao_cau_truc` báo rõ "chạy lần này trên máy quản trị bằng tài khoản kho (`chay_tren_kho.py --vai kho …`)"); cùng phiên bản thì Bước 2 vẫn chạy bình thường;
+  - lỗi kho trong Bước 2–3 in một dòng ✗ thay vì traceback;
+  - **Chạy thật 26/10/2026:** lịch 19:30 siết sổ thử và bản sao lưu (2/2); thành viên ghi dòng tiêu đề bị chặn (400); Bước 2 chạy lại bằng thành viên vẫn xong; lượt sau nhận bản sao lưu mới và siết (1/2).
+- Test: `tests/test_so_theo_doi_kho.py` (Bước 2 hai lần với người sửa xen giữa, chuyển sổ xlsx cũ, trang lưu kèm giá trị lúc nạp, Bước 3 sinh đơn từ Sheet, trang chế độ kho bằng AppTest, việc nền siết khóa tiêu đề: Sheet vừa nhận, mốc lượt trước, lượt không có gì mới không đọc Sheet nào).
+
+### 6.4 Bảng rà soát OCR trên Google Sheets và Bước 4–5 trên kho (một máy một phiên)
+
+- **Bảng** (`ocr/review.py`: `tao_ra_soat_sheets`, `doc_ra_soat_sheets`, `sua_ra_soat_sheets`):
+  - Google Sheet `dot/<mã phiên>/ra_soat` cùng cột với `ra_soat.xlsx` (tab `Rà soát`, `File bỏ qua - cảnh báo`, `Hồ sơ`, `HƯỚNG DẪN`, `_NHAT_KY` ẩn);
+  - ô vàng và màu hàng nằm ở hai cột ẩn của máy (`Ô vàng (máy)` = chữ cột báo cáo, `Mức cảnh báo (máy)` = do/xanh/vang — `review.o_vang` dùng chung với xlsx) và được tô bằng định dạng có điều kiện (ô vàng ưu tiên), vì dòng thêm không mang định dạng;
+  - đọc ra **giống hệt** `read_review` của xlsx (cả `_yellow`);
+  - cột dữ liệu, Trạng thái, Ghi chú là cột người nhập: lưu theo ID dòng kèm giá trị lúc nạp (ô người khác vừa sửa không bị đè, báo trùng), mỗi ô ghi `_NHAT_KY`;
+  - dòng thêm tay `<mã>#tay<n>` lấy số kế khi hai người thêm cùng lúc.
+- **Bước 4** (`ke_hoach`: khóa `<địa bàn>:phien_<mã>_ocr`; Bước 4 nói chung: [cac-buoc.md](cac-buoc.md) mục 5):
+  - OCR mới — kéo nguồn `kho:dau_vao/ho_so_quet/<bộ>`, manifest đã có trên kho thì kéo về để script tự từ chối "Đã có kết quả OCR", đẩy cả `dot/<mã>/` (bản sao PDF, ảnh trang, JSON, manifest, tong_ket); bảng rà soát dựng thẳng trên kho (`4_ocr_processor.ra_soat_tren_kho`, đã có thì `ra_soat_moi_<giờ>`);
+  - `--phan-tich-lai` / `--chi-tao-ra-soat`: chỉ kéo manifest, tong_ket và **JSON hồ sơ** (`KeHoach.keo_mau` — `dong_bo.keo(mau='[!_]*.json')`, không kéo ảnh trang hàng GB, không kéo `_xong.json` / `_tk.json` của phiên nhiều máy), đẩy lại `ho_so/`, `tong_ket.json`, `log/`;
+  - `--ghi-de` trên kho: mục 7.2;
+  - bộ chạy lưu tham số script vào vùng tạm nên `--tiep-tuc` dựng lại đúng kế hoạch.
+- **Bước 5**: kéo manifest, tong_ket, JSON hồ sơ; đọc bảng rà soát thẳng trên Sheet (`5_export_ocr_report.doc_ra_soat_kho`; `--ra-soat <tên bảng>` chọn `ra_soat_moi_…`); đẩy `bao_cao/` và `log/`.
+- **Chấm điểm OCR** (`chay_tren_kho.py --buoc danh_gia --dot <mã> -- danh_gia_ocr.py --dot <mã>`, kế hoạch `ke_hoach.DANH_GIA`, script không đổi):
+  - khóa `<địa bàn>:phien_<mã>_ocr` như Bước 4–5;
+  - kéo bộ chuẩn `chuan/bo_chuan.json` (bắt buộc; dùng chung cả kho — `config.CHUAN_DIR` theo gốc dữ liệu nên script đọc đúng bản kéo về, không đọc `data/chuan/` của máy) và JSON hồ sơ (`keo_mau`, không ảnh trang, PDF, `_xong.json`);
+  - đẩy `dot/<mã>/danh_gia/` (bản gốc ghi trước: chấm lại ghi đè đúng file cũ);
+  - `--chuan kho:<file trong địa bàn>` chấm theo bộ chuẩn riêng (thử nghiệm trên địa bàn thử) — bộ chạy kéo file đó theo đối số `kho:`, không kéo bộ chuẩn chung;
+  - không ghi bảng `TRANG_THAI`;
+  - giao diện: Bước 4 chế độ *Chấm điểm theo bộ chuẩn* kiểm bộ chuẩn trên kho (`kho_ui.co_bo_chuan`; *Sẵn sàng?* có dòng bộ chuẩn), không kiểm `data/chuan/` trên máy; lệnh bọc `--buoc danh_gia`;
+  - **Tạo bộ chuẩn (`--tao-chuan-tu-…`) chưa chạy trên kho** — bộ chạy từ chối (`chuan/` dùng chung cả kho, người làm chỉ có quyền xem: `chia_se.GOI_NGUOI_LAM`); bộ chuẩn lên kho do máy quản trị (`kho_chuyen_len.py` đưa `data/chuan/` khi kho chưa có; thay bản đã có trên kho chưa có lệnh — `kho_chuyen_len` không ghi đè).
+- **Trang Rà soát** (`KHO_BACKEND=drive`; trang nói chung: [giao-dien.md](giao-dien.md) mục 4):
+  - phiên và bảng liệt kê từ kho (`ra_soat.phien_kho`, nhớ 60 s), dòng từ Sheet (nhớ theo phiên bản Drive);
+  - ảnh trang và JSON hồ sơ tải từ kho vào **bộ nhớ** (`ra_soat.trang_kho` — một lượt liệt kê thư mục hồ sơ; `images.thumb_bytes` / `ho_so_pages` nhận bytes; nhớ theo phiên bản, tối đa 120 ảnh), không ghi đĩa;
+  - Lưu / Thêm dòng tay ghi lên Sheet; ô bị người khác sửa → cảnh báo ngay trên form, ở lại dòng đó tới khi lưu sạch;
+  - không sao lưu (lịch sử phiên bản + `_NHAT_KY`).
+- **Chạy thật 26/10/2026** (thành viên bexuandethuong001, `thu_nghiem/kho_song`, 3 PDF trắng của 2 hồ sơ, `--skip-ocr` để không gửi ảnh ra ngoài):
+  - Bước 4 trên kho đẩy 10 file và dựng bảng 2 dòng trên Sheet (30 luật tô màu);
+  - trang Rà soát (giao diện thử cổng 8503) hiện dòng, ô 🟨 từ cột ẩn, ảnh GCN/GT tải từ kho; lưu HS1#1 (C, H, I, Đã kiểm) lên Sheet — CCCD giữ 0 đầu, `_NHAT_KY` ghi email, máy, việc `ra_soat`;
+  - Bước 5 trên kho đọc bảng (1 chưa kiểm, 2 thiếu C/D/I/J), `--tach-chua-dat` ra báo cáo đạt kiểm công thức LibreOffice, đẩy `bao_cao/` + `log/`;
+  - việc nền 20:00 nhận 23 file và siết khóa tiêu đề bảng rà soát.
+- Test:
+  - `tests/test_ra_soat_kho.py` (bảng Sheet đọc ra giống bảng xlsx, sửa có kỳ vọng + dòng tay + Bước 5 ghép, Bước 4 `--chi-tao-ra-soat` dựng bảng trên kho rồi `ra_soat_moi_…`, Bước 5 chỉ kéo JSON không kéo ảnh, ảnh trang + JSON từ kho, trang Rà soát chế độ kho bằng AppTest);
+  - kế hoạch Bước 4–5 trong `tests/test_chay_tren_kho.py`;
+  - chấm điểm: `tests/test_chay_tren_kho.py` (kế hoạch, chạy đúng `danh_gia_ocr.py` trong vùng tạm chỉ với JSON + bộ chuẩn kéo về, chấm lại ghi đè đúng file, thiếu bộ chuẩn / tạo bộ chuẩn bị từ chối), `tests/test_giao_dien_kho.py` (kiểm bộ chuẩn trên kho không trên máy, trang Chạy bước OCR chế độ kho bằng AppTest).
+
+### 6.5 Bảng máy sinh (loại B / C) và bảng cập nhật thửa
+
+- **Đẩy bảng thành Google Sheet** (`KeHoach.day_sheet` — Bước 1 `*/phan_loai/PHAN_LOAI_DAT.xlsx`, Bước 3 `*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx`):
+  - `dong_bo.day` tải lên thành Google Sheet (Drive chuyển đổi), bộ chạy gọi `chuyen_doi.chuan_hoa` (dropdown INDIRECT → vùng trực tiếp, locale) bằng cùng phiên đăng nhập; chạy lại cùng phiên ghi đè đúng Sheet cũ (giữ ID);
+  - file cùng tên đẩy dạng xlsx từ trước (giai đoạn 2) được dời vào `<thư mục>/_xlsx_cu/<tên>_<giờ>.xlsx` rồi tạo Sheet mới;
+  - bị ngắt sau khi tải lên mà chưa ghi kết quả → đẩy tiếp cập nhật đúng Sheet job vừa tạo (thuộc tính `gj`), không sinh bản xung đột;
+  - Bước 2 vẫn đọc PHAN_LOAI qua đối số `kho:` (bộ chạy xuất Sheet thành xlsx — `read_source` cho cùng kết quả, F-01);
+  - `phan_loai.json`, đơn Word, PDF, ảnh vẫn là file.
+- **Báo cáo Bước 5** (`KeHoach.day_xem` — `*/bao_cao/BaoCao_ThuThap_OCR_*.xlsx`): giữ file xlsx nộp (công thức mẫu, đã kiểm tính lại LibreOffice) và thêm Google Sheet `<tên>_xem` để xem trên web; file `log/*_recalc_check.xlsx` chỉ là file. `dong_bo.kiem` kiểm cả bản `_xem`, đề nghị chuyển sở hữu gồm cả bản này.
+- **Bảng cập nhật thửa** (trang Bản đồ: [giao-dien.md](giao-dien.md) mục 6): cột khóa và "Cập nhật lúc" của app, năm cột cập nhật là cột người nhập; lưu theo Mã tờ-thửa kèm giá trị lúc nạp (thửa chưa có → thêm dòng); bảng do người làm tạo được việc nền máy quản trị siết khóa tiêu đề như mọi Sheet khác.
+- **Chạy thật 26/10/2026** (thành viên bexuandethuong001, `thu_nghiem/kho_song`):
+  - Bước 1 chạy lại phiên `thu_2610` → PHAN_LOAI_DAT thành Google Sheet (locale vi_VN, dropdown `='_DANH_MUC'!$A$2:$A$69`, `_DANH_MUC` vẫn ẩn), bản xlsx giai đoạn 2 vào `phan_loai/_xlsx_cu/`;
+  - Bước 2 đọc PHAN_LOAI từ Sheet vẫn ra 3 thửa, giữ 3 dòng;
+  - Bước 3 → LY_DO_CHUA_TAO thành Sheet (xlsx cũ vào `_xlsx_cu/`);
+  - Bước 5 phiên `thu_ocr_2610` kéo đúng 4 file (manifest, tong_ket, 2 JSON), báo cáo giữ xlsx + `BaoCao_…_xem` Google Sheet đủ 7 tab;
+  - bảng cập nhật thửa: lưu lần đầu tạo `ban_do/CAP_NHAT_THUA`, số điện thoại giữ 0 đầu, tài khoản kho sửa Ghi chú trên web rồi thành viên lưu theo giá trị cũ → số điện thoại ghi, Ghi chú báo trùng không đè, `_NHAT_KY` ghi email thành viên.
+- Test: `tests/test_bang_kho_loai_b.py` (Bước 1 PHAN_LOAI thành Sheet đã chuẩn hóa và chạy lại giữ ID, bản xlsx cũ vào `_xlsx_cu/`, Bước 3 LY_DO thành Sheet còn đơn Word là file, Bước 5 báo cáo xlsx + `_xem`, đẩy tiếp sau khi ngắt cập nhật đúng Sheet của job, bảng cập nhật thửa: tạo / sửa / trùng / cùng dạng bảng xlsx, trang Bản đồ chế độ kho bằng AppTest).
+
+## 7. Giai đoạn 4 — nhiều máy cùng một phiên OCR
+
+### 7.1 Bước 4 ba pha (`kho/dieu_phoi.py`)
+
+- Drive là sự thật — mỗi hồ sơ đúng **một** kết quả, quyết định bằng dấu hoàn tất `ho_so/<Mã>/_xong.json` (dấu tạo sớm nhất thắng: tạo, chờ chỉ mục 2 s, liệt kê — như khóa); khóa thuê từng hồ sơ `<địa bàn>:phien_<mã>_hs_<Mã>` chỉ để các máy đỡ làm trùng.
+- **4A tiếp nhận** (`4_ocr_processor.py --che-do tiep-nhan`, một máy, bộ chạy giữ khóa phiên OCR): tiếp nhận nguồn như OCR mới nhưng **không OCR** — đẩy `ho_so/<Mã>/*.pdf` + `manifest.json`, dựng khung Google Sheet `ra_soat` chưa có dòng (tab Hồ sơ / File bỏ qua đủ). Lần tiếp nhận trước bị ngắt trước khi đẩy (chưa có manifest trên kho) thì dùng lại khung đã có, không sinh `ra_soat_moi_…`.
+- **4B nhận việc** (`--che-do ocr`; `--tham-gia` = ocr + chờ tới khi mọi hồ sơ xong + máy xong cuối tự tổng hợp — lệnh cho mọi máy):
+  - bộ chạy không khóa / kéo / đẩy gì; script đọc manifest trên kho, `--workers N` luồng (mỗi luồng một phiên đăng nhập, OCR mỗi hồ sơ một tiến trình như `tat-ca`);
+  - hồ sơ chưa có dấu được thử theo thứ tự băm (máy, Mã) để các máy tỏa ra;
+  - mỗi hồ sơ: giành khóa → kéo PDF của hồ sơ → OCR → `_tk.json` (thống kê trang, giờ bắt đầu / kết thúc, máy, Gmail, engine) → đẩy ảnh trang + `<Mã>.json` + `_tk.json` vào `dot/<mã>/_tam/<Mã>__<hex>/` (kiểm sha256) → ghi dấu;
+  - thắng: dời file vào `ho_so/<Mã>/` (`Kho.don_vao`: hai lượt liệt kê + một lời gọi mỗi file), thêm dòng `<Mã>#n` vào bảng rà soát (`review.them_dong_ra_soat`, bỏ ID đã có) — **người rà soát bắt đầu được ngay khi từng hồ sơ xong** — rồi đánh dấu `hoan_tat` (kèm thuộc tính `ht=1` trên file dấu — bảng điều phối của giao diện biết qua truy vấn, không tải nội dung dấu); thua: dời `_tam` của mình sang `dot/<mã>/_xung_dot/`;
+  - hồ sơ còn lại đều có máy khác giữ: `--tham-gia` chờ 30 s rồi xét lại (máy kia treo → khóa hết hạn sau 10 phút → nhận), `--che-do ocr` dừng;
+  - hồ sơ lỗi trên máy này chỉ bỏ qua trong lần chạy đó (mã thoát 1, máy khác / lần sau làm lại); thư mục hồ sơ trên máy xóa ngay khi xong.
+- **4C tổng hợp** (`--che-do tong-hop`, bộ chạy giữ khóa phiên OCR; hoặc máy `--tham-gia` xong cuối, giữ khóa trong script — máy khác đang tổng hợp thì thôi, `tong_ket.json` đã đủ thì không làm lại): tất định, chỉ đọc kho.
+  - Dấu chưa `hoan_tat` mà khóa hồ sơ còn sống → chờ máy kia làm nốt (24 × 5 s); không còn khóa → làm nốt (dời file, kể cả từ `_xung_dot/` khi tổng hợp trước đó lỡ dời `_tam` của máy mất khóa);
+  - thêm dòng còn thiếu một lượt (sắp theo Mã, n);
+  - `_tam` mồ côi (không dấu nào trỏ tới, hồ sơ không còn khóa sống) → `_xung_dot/`;
+  - `tong_ket.json` cộng thống kê các `_tk.json` (giờ OCR = sớm nhất → muộn nhất, `ocr_engine` gộp các máy, `ghi_chu` số hồ sơ từng máy, thêm `nhieu_may: {theo_may, thieu}`) — khác `tat-ca` chỉ ở giờ và các khóa đó;
+  - còn hồ sơ chưa xong thì **từ chối** ("Còn N/M hồ sơ chưa OCR xong (…)"), `--cho-phep-thieu` vẫn tổng hợp và ghi rõ phần thiếu;
+  - báo ID dòng trùng nếu có (hai máy cùng làm một hồ sơ đúng lúc khóa hết hạn và chỉ mục Drive chậm quá thời gian chờ — không loại trừ tuyệt đối).
+- **Sự cố**: máy treo khi OCR → khóa hết hạn, máy khác nhận; treo sau khi tải lên mà chưa ghi dấu → `_tam` mồ côi, 4C dời; treo sau khi ghi dấu → 4C làm nốt; mất khóa vì máy ngủ vẫn thử ghi dấu — dấu quyết định, kết quả thừa vào `_xung_dot/`, không trộn, không mất. `_xung_dot/` chỉ để tra lại, dọn tay khi phiên đã xong.
+- **Liên quan:**
+  - `GiuKhoa` báo bận bằng `KhoDangGiu` (lớp con của `KhoLoi`);
+  - `ingest.tim_json_ho_so` bỏ file tên bắt đầu bằng `_`;
+  - Bước 4 `--phan-tich-lai` / `--chi-tao-ra-soat` và Bước 5 kéo JSON theo mẫu `[!_]*.json`;
+  - trang Rà soát chế độ kho xếp dòng theo (Mã, n) vì Sheet của phiên nhiều máy nằm theo thứ tự hồ sơ xong (`ra_soat.xep_dong`, dòng thêm tay sau dòng máy của cùng hồ sơ);
+  - lỗi: "Phiên … chưa tiếp nhận trên kho" (chạy `--che-do tiep-nhan` trước), "--che-do …: phiên nhiều máy chỉ chạy trên kho Drive" (chạy qua `chay_tren_kho.py`), "Còn N/M hồ sơ chưa OCR xong" (thêm máy `--tham-gia` hoặc `--cho-phep-thieu`) — xem thêm [loi-thuong-gap.md](loi-thuong-gap.md);
+  - trên giao diện: mục 8.4.
+- **Chạy thật 26/10/2026** (thành viên bexuandethuong001, `thu_nghiem/kho_song`, 8 PDF trắng của 6 hồ sơ, `--skip-ocr` để không gửi ảnh ra ngoài; hai "máy" là hai tiến trình bộ chạy trên THANGDZ với `GTDD_MAY=MAY_A` (`--workers 2`) và `GTDD_MAY=MAY_B`, chạy cùng lúc):
+  - lần đầu (`thu_nm_2610`) mọi hồ sơ dừng ở bước cuối — **Drive tự tăng `version` của file vừa tạo sau ~5 s** (modifiedTime giữ nguyên, kiểm riêng) nên ghi `hoan_tat` có kiểm phiên bản báo trùng giả; đã bỏ kiểm phiên bản ở đó (ghi lũy đẳng) và cho Drive giả tăng version như vậy; `--che-do tong-hop` làm nốt cả 6 hồ sơ dở của phiên đó, không thêm dòng trùng;
+  - lần hai (`thu_nm2_2610`): tiếp nhận đẩy 9 file + khung bảng; MAY_A 4 hồ sơ, MAY_B 2 hồ sơ trong ~2 phút, mỗi hồ sơ đúng một dấu `hoan_tat`, đủ file, bảng 6 dòng không trùng (theo thứ tự hồ sơ xong); MAY_A xong cuối tự tổng hợp (`tong_ket` 6/6, `nhieu_may.theo_may` = MAY_A 4, MAY_B 2), MAY_B thấy khóa phiên đang giữ thì thôi; `_tam`, `_xung_dot` và vùng tạm hai máy đều trống;
+  - Bước 5 kéo đúng 8 file (manifest, tong_ket, 6 `<Mã>.json` — không kéo `_xong.json` / `_tk.json`), báo cáo `--tach-chua-dat` đạt kiểm công thức + bản `_xem`;
+  - đo trên kho thật: mỗi hồ sơ ~50 s cho 51–60 lời gọi Drive / Sheets (25–32 truy vấn tìm kiếm, 4 lần tải lên ~3 s mỗi lần) và 5,5–7 s chờ chỉ mục — nhỏ so với OCR LLM (~1 phút/hồ sơ) và chạy song song giữa các máy; giảm được về sau (bỏ dò theo tên với file app tự tạo, gộp generateIds).
+- Test: `tests/test_dieu_phoi.py` (ba "máy" luồng × 20 hồ sơ trên Drive + Sheets giả — mỗi hồ sơ đúng một dấu, đủ file, bảng không trùng dòng, `tong_ket` và bảng giống Bước 4 một máy cùng đầu vào; máy mất khóa thua vào `_xung_dot/`; tổng hợp làm nốt dấu dở, dời `_tam` mồ côi, từ chối khi thiếu rồi đủ sau khi máy khác làm nốt, chờ máy đang hoàn tất; `Kho.don_vao`; script ba chế độ: tiếp nhận + dùng lại khung, `--tham-gia` tự tổng hợp, chạy lại không làm gì thêm), kế hoạch các chế độ trong `tests/test_chay_tren_kho.py`, `xep_dong` trong `tests/test_ra_soat_core.py`. Drive giả và Sheets giả nhận từng lời gọi một lượt (khóa chung) như máy chủ thật để test nhiều luồng.
+
+### 7.2 Sắp xếp và `--ghi-de` trên Drive, bảng `TRANG_THAI`, `tinh_trang` đọc từ kho
+
+- **Liệt kê cả cây theo tầng** (`Kho.liet_ke(de_quy=True)`): mỗi tầng một truy vấn `('a' in parents or 'b' in parents …)` cho tối đa 40 thư mục thay vì một truy vấn mỗi thư mục — cùng kết quả, cùng thứ tự; kéo `ho_so/` ở Bước 5, sắp xếp, `tinh_trang` đều đi qua đây.
+- **Sắp xếp hồ sơ quét ngay trên kho** (`kho/sap_xep.py`; Bước 0 `--sap-xep`, Bước 4 mặc định sắp nguồn):
+  - trước đây bộ chạy chỉ sắp bản kéo về vùng tạm nên cây trên kho vẫn lộn xộn;
+  - nay kế hoạch tính một lần (`ingest.ke_hoach_sap_xep`, thuần, dùng chung cho máy và kho) rồi dời bằng Drive (giữ ID, không tải lại, so trùng bằng md5Checksum), giữ khóa `<địa bàn>:sap_xep_<thư mục>`; bản trên máy sắp theo cùng kế hoạch;
+  - máy khác đang sắp cùng bộ → Bước 0 báo ✗, Bước 4 dừng.
+- **Bước 4 `--ghi-de` trên kho** (`dieu_phoi.chuyen_ket_qua_cu`, script làm sau khi đã kiểm nguồn, lúc bộ chạy giữ khóa phiên OCR):
+  - dời `ho_so/`, manifest, tong_ket, bảng `ra_soat*`, `bao_cao/`, `danh_gia/`, `log/`, `_tam/`, `_xung_dot/` vào `dot/<mã>/_cu_<giờ>/` bằng di chuyển Drive (giữ ID, quyền, lịch sử; không xóa, không tải); bảng rà soát Google Sheet đổi tên `<tên> (cũ <giờ>)`; không đụng `phan_loai/`, `bieu_mau/`;
+  - còn máy đang OCR hồ sơ của phiên (khóa `_hs_` còn hạn — `khoa.xem_khoa_tien_to`, một lượt liệt kê `_he_thong/khoa`) → từ chối, nêu hồ sơ và máy; lỗi giữa chừng → dời ngược phần đã dời;
+  - dùng được với `--che-do tiep-nhan` (tiếp nhận lại phiên nhiều máy từ đầu);
+  - giao diện: "Ép chạy lại" ở chế độ kho luôn truyền `--ghi-de` (kết quả cũ nằm trên kho, không ở `data/` trên máy).
+- **Bảng `TRANG_THAI`** (`kho/trang_thai.py`, Google Sheet `<tinh>/<phuong>/TRANG_THAI`, tab `Trạng thái`):
+  - mỗi phiên một dòng — Mã phiên, TDP, Bước 1–5 (chữ ngắn + giờ), Số hồ sơ, Hồ sơ xong, Bảng rà soát (link), Cập nhật lúc, Máy, Người; mọi cột là cột máy;
+  - bộ chạy ghi sau mỗi bước có mã phiên, lúc còn giữ khóa (Bước 2 lấy mã phiên từ `--input kho:dot/<mã>/…`); cột Bước 4 theo dữ liệu trên kho (`dieu_phoi.tom_tat`: `đã tiếp nhận`, `OCR x/y`, `tổng hợp, thiếu N`, `xong`), lần chạy lỗi chỉ ghi thêm "lần chạy cuối lỗi (mã N)"; các bước khác `xong` / `lỗi (mã N)`;
+  - hai máy tạo bảng cùng lúc → bản tạo sớm nhất thắng (như khóa), bản thua vào thùng rác;
+  - chỉ là chỉ mục để xem nhanh — sự thật vẫn là file trên kho; ghi lỗi chỉ cảnh báo, không làm hỏng bước.
+- **`tinh_trang.py` đọc từ kho** (`KHO_BACKEND=drive`; tình trạng toàn trình nói chung: [cac-buoc.md](cac-buoc.md) mục 8):
+  - nguồn đọc tách khỏi các bước (`NguonMay` như trước; `NguonKho` — mỗi thư mục liệt kê một lần, JSON vào bộ nhớ, bảng Google Sheet đọc giá trị qua API, bỏ bản `_xem` của báo cáo);
+  - cùng dữ liệu thì báo cáo trên kho giống hệt trên máy (test so từng dòng), thêm tiến độ phiên nhiều máy chưa tổng hợp ("đang OCR nhiều máy: x/y hồ sơ xong");
+  - ghi lên kho `_he_thong/tinh_trang/TINH_TRANG_<giờ>.md` rồi đề nghị chuyển sở hữu;
+  - `--dung-lai-chi-muc` dựng lại bảng `TRANG_THAI` từ chính số liệu đó (cột Bước 2 — sổ chung của địa bàn — giữ nguyên);
+  - đếm đơn Bước 3 không còn tính thư mục `_xlsx_cu/` là TDP.
+- **Chạy thật 26/10/2026** (`thu_nghiem/kho_song`, PDF trắng, `--skip-ocr`):
+  - liệt kê theo tầng trên Drive thật ra đúng như liệt kê từng thư mục (51 mục, 3 truy vấn trong 1,8 s thay 14 truy vấn trong 7,1 s);
+  - Bước 0 `--luong ocr --incoming kho:dau_vao/ho_so_quet/thu_sap_xep --sap-xep` qua bộ chạy dời 3 PDF rời vào `HS7/`, `HS8/` ngay trên kho, ID giữ nguyên;
+  - Bước 4 `--ghi-de` phiên `thu_nm3_2610` khi "máy B" giữ khóa hồ sơ HS9 → từ chối, không đụng gì; thả khóa → `_tam`, `ho_so`, manifest, `ra_soat` (thành `ra_soat (cũ 20261026_233639)`), tong_ket vào `_cu_20261026_233639/`, OCR lại, đẩy "9 tạo, 1 tạo lại", `TRANG_THAI` ghi `xong`, 2/2 hồ sơ;
+  - `KHO_BACKEND=drive tinh_trang.py --dung-lai-chi-muc` đọc 5 phiên trên kho trong 66 s, ghi báo cáo lên `_he_thong/tinh_trang/`, dựng lại `TRANG_THAI` 5 dòng.
+- Test: `tests/test_kho_phien.py` (liệt kê cả cây mỗi tầng một truy vấn; sắp xếp trên kho ra đúng như trên máy, giữ ID, trùng / khác nội dung, chạy lại không dời; Bước 0 `--sap-xep` trong bộ chạy dời trên kho và báo khi máy khác đang sắp; `--ghi-de` dời đủ mục, giữ ID, đổi tên bảng, không đụng `phan_loai`, từ chối khi máy khác đang OCR, dời ngược khi lỗi; Bước 4 qua script: từ chối khi thiếu `--ghi-de`, `--ghi-de` + sắp nguồn trên kho, `tiep-nhan --ghi-de`; `TRANG_THAI` qua bộ chạy, Bước 4 theo tiến độ, hai máy tạo cùng lúc; `tinh_trang` trên kho giống trên máy, tiến độ nhiều máy, `--dung-lai-chi-muc`, `main()` chế độ kho).
+
+## 8. Giai đoạn 5 — giao diện chế độ kho
+
+`ui/core/kho_ui.py`; bật bằng `KHO_BACKEND=drive` trước khi mở `chay_giao_dien.bat`. Giao diện nói chung (trang Chạy bước, Rà soát, Sổ theo dõi, thanh bên): [giao-dien.md](giao-dien.md).
+
+### 8.1 Thanh bên, khối ☁ Kho Drive (`kho_ui.ve_thanh_ben`)
+
+- Chưa đăng nhập → nút **Đăng nhập Google** chạy `kho_dang_nhap.py` ở tiến trình riêng (trang Google mở trong trình duyệt của máy, thanh bên chờ, có nút *Hủy đăng nhập*) và mọi trang trừ Hỏi đáp chỉ nhắc đăng nhập.
+- Đã đăng nhập:
+  - Gmail + nút đăng xuất (biểu tượng);
+  - thanh dung lượng Gmail của mình và của kho (bản ghi `_he_thong/dung_luong.json` của máy quản trị — cảnh báo ≥ 80 %, chặn ≥ 95 %, bản ghi cũ → "Việc nền kho không cập nhật từ …");
+  - số file của mình chờ kho nhận sở hữu;
+  - **Khóa máy này đang giữ** + nút *Giải phóng khóa của máy này* (`khoa.khoa_cua_may`, `giai_phong_cua_may` — sau khi bấm Dừng, khỏi chờ 10 phút);
+  - lần chạy trên máy chưa đẩy xong + nút *⬆ Đẩy tiếp lên kho* (`chay_tren_kho.py --tiep-tuc`);
+  - *Mở địa bàn trên Drive*;
+  - số liệu nhớ 30 s.
+- Lỗi kho / đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày) → câu lỗi + nút *Đăng nhập lại*.
+- Ô **Địa bàn** = địa bàn Gmail này được chia sẻ (`Kho.liet_ke_dia_ban`); nút ＋ Thêm địa bàn: máy quản trị tạo luôn trên kho và chia sẻ, máy thành viên nhận lệnh nhờ quản trị (`kho_chia_se.py --tao "<Tỉnh>/<Phường>"` rồi `--them-nguoi <Gmail> <tinh>/<phuong>`).
+
+### 8.2 Ô chọn đọc từ kho, Sẵn sàng?, dải pha, Tải về
+
+- **Ô chọn đọc từ kho** (`paths.list_raw_excel` / `list_incoming_sources` / `list_dot` / `list_ra_soat`, `tien_trinh.dem_pdf` / `trang_thai_dot` gọi sang `kho_ui` khi `KHO_BACKEND=drive`):
+  - liệt kê Excel TDP, nguồn hồ sơ quét (cả thư mục, từng bộ, ZIP; bỏ thư mục của từng hồ sơ), số PDF, phiên + trạng thái thanh bước + TDP (ba lượt liệt kê cho cả địa bàn — `Kho.liet_ke_nhieu`, một truy vấn cho tối đa 40 thư mục), bảng rà soát của phiên;
+  - trả đường dẫn "ảo" trong cây `data/` nên `commands.build_argv` đổi thành `kho:…` như với file thật; dưới ô chọn ghi `☁ kho:<đường dẫn>`;
+  - nhớ 60 s; nút **↻ Đọc lại kho** ở đầu trang, tự đọc lại sau mỗi lần chạy xong;
+  - lỗi kho (mất mạng…) → danh sách rỗng + một dòng lỗi đầu trang, trang không vỡ.
+- Khung **Sẵn sàng?** xét trên kho (`kho_ui.readiness`: đăng nhập, quyền sửa địa bàn, số file trên kho, máy này có gọi được model OCR không, bộ chuẩn chấm OCR `chuan/bo_chuan.json` ở Bước 4).
+- Bước 1 chọn lại phiên đã có kết quả Bước 1 trên kho → cảnh báo "sẽ bị ghi đè" như chế độ máy (`data/` trên máy trống nên `kho_ui.co_ket_qua_buoc1` hỏi thẳng kho, chỉ nhớ 5 s — không theo danh sách phiên nhớ 60 s, máy khác vừa chạy Bước 1 phiên đó vẫn cảnh báo).
+- **Đang chạy:** khung tiến độ thêm dải pha `✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm` (`tien_trinh.doc_tien_do(…, kho=True)` khi argv của việc là `chay_tren_kho.py`, `thanh_pha_kho`):
+  - pha đọc từ dòng mốc cuối của bộ chạy — `[kho] Chạy …` → kéo, `✓ Kéo về N file` → chạy, `Script xong` → đẩy, `✓ Đẩy lên:` → kiểm, `✓ Kiểm trên kho: khớp` → dọn (TRANG_THAI, đề nghị chuyển sở hữu, xóa vùng tạm);
+  - 400 dòng log cuối không còn dòng mốc nào (script in nhiều) thì coi là đang chạy script;
+  - ngoài pha chạy, tiêu đề khung ghi việc của bộ chạy, thanh i/N và pha cuối của script không vẽ — `doc_tien_do` vẫn giữ i/N từ đoạn log nên nếu vẽ sẽ thấy "N / N hồ sơ" trong lúc còn đang đẩy / kiểm (trước 27/10/2026 lúc kéo / đẩy / kiểm trên kho vẫn hiện pha cuối của script, Bước 4 đứng ở N/N).
+- **Việc xong** có nút **Mở trên Drive** và **⬇ Tải về** thay *Mở thư mục* (`kho_ui.tai_ve`):
+  - `st.download_button` nhận hàm nên Streamlit chỉ đọc kho khi bấm, ở luồng riêng — vẽ trang không tốn lượt gọi Drive;
+  - kết quả là file (Bước 1, 2, 4) → `Kho.doc_bytes` (Google Sheet xuất xlsx);
+  - thư mục (Bước 3 `bieu_mau/`, Bước 5 `bao_cao/`) → `<phiên>_<thư mục>.zip` nén trong RAM, mỗi file một `doc_bytes` (tuần tự như bộ chạy kéo), bỏ thư mục con `_…` (đơn cũ `_cu_<giờ>/`, `_xlsx_cu/`) và bản xem `<tên>_xem.xlsx`; không ghi file tạm;
+  - lỗi kho lúc tải → dưới nút hiện chữ đỏ "Failed to generate file for download" vài giây (câu cố định của Streamlit; lỗi thật ghi ở cửa sổ đen của giao diện).
+- Các dòng kết quả sau ✅ của script (`tien_trinh.tom_tat_log`, hiện dưới khung xong) in đường dẫn trong vùng tạm đã xóa → `kho_ui.bo_vung_tam` đổi `<gốc vùng tạm>\<máy>\<job>\data\<đường dẫn>` thành `` `<đường dẫn logic>` `` (dấu `\` → `/`, cắt ở khoảng trắng), giữ số đơn / số dòng.
+- Log của lần chạy vẫn ở máy (`data/_he_thong/log_giao_dien/`, nút *⬇ Tải .log*).
+
+### 8.3 Tải lên từ trình duyệt (`kho_ui.tai_len_excel` / `tai_len_ho_so`)
+
+- Khung *⬆ Tải Excel TDP từ máy này lên kho* ở Bước 0–1 trang Excel, *⬆ Tải hồ sơ quét từ máy này lên kho* ở Bước 0 và 4 trang OCR, tự mở khi kho chưa có gì:
+  - Excel → `dau_vao/excel/`;
+  - PDF tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` → thẳng `dau_vao/ho_so_quet/<bộ>/<Mã>/` (ô *Bộ hồ sơ*, mặc định `bo_<ngày>`; khỏi sắp xếp lại), tên sai bị từ chối kèm lý do của `ingest.parse_name`;
+  - ZIP → `dau_vao/ho_so_quet/` (Bước 4 giải nén và kiểm);
+  - loại khác → "chỉ nhận PDF hoặc ZIP";
+  - tên đã có trên kho → không đè ("đổi tên rồi tải lại").
+- Tải xong danh sách đọc lại ngay; ô chọn bắt buộc đang trống (vẽ lúc kho chưa có file) hoặc trỏ tới file không còn thì về file đầu (`chay_buoc._pick_file`).
+- File nằm trong RAM lúc tải nên `.streamlit/config.toml` đặt `maxUploadSize = 1024` (MB) — đổi file này thì **khởi động lại `chay_giao_dien.bat`**.
+
+### 8.4 Bước 4 nhiều máy và bảng điều phối
+
+- Ô **Chế độ** thêm:
+  - *Tiếp nhận cho nhiều máy* (`--che-do tiep-nhan`, chọn nguồn, không cần engine);
+  - *Tham gia OCR phiên đang chạy* (`--tham-gia --engine … --workers …`; chỉ bấm được ở máy gọi được model OCR — `commands.ket_noi_ocr`);
+  - *Tổng hợp phiên nhiều máy* (`--che-do tong-hop`; ô *Tổng hợp cả khi còn hồ sơ chưa OCR* → `--cho-phep-thieu`);
+  - hai chế độ sau chọn trong các phiên đã tiếp nhận mà chưa tổng hợp (không có thì nhắc chạy Tiếp nhận trước).
+- **Bảng điều phối** (`dieu_phoi.bang_dieu_phoi`) hiện dưới hai chế độ đó:
+  - mỗi hồ sơ ✓ xong / ● đang làm / ○ chưa, máy, giờ máy này — từ dấu `_xong.json` và khóa hồ sơ, hai lượt liệt kê;
+  - xong = dấu đã `hoan_tat` theo thuộc tính `ht`, dấu ghi trước khi có thuộc tính này đọc nội dung một lần rồi nhớ;
+  - dấu chưa hoàn tất — máy đang dời file / thêm dòng, hoặc treo chờ tổng hợp làm nốt — tính đang làm vì kết quả chưa dùng được;
+  - thanh tiến độ, số hồ sơ theo máy, tự làm mới 5 s (`st.fragment(run_every=5)`, thôi khi mọi hồ sơ xong).
+- Sau Tiếp nhận, dòng "Tiếp theo" chỉ sang chế độ Tham gia trên mỗi máy.
+
+### 8.5 Chạy thật 27/10/2026
+
+`thu_nghiem/kho_song`, Gmail thành viên bexuandethuong001, giao diện thứ hai ở cổng 8503 — cấu hình `giao-dien-kho` trong `.claude/launch.json`, `GTDD_MAY=MAY_UI`:
+
+- thanh bên hiện Gmail, dung lượng mình và kho, nút Mở địa bàn; trang Excel liệt kê Excel TDP trên kho, lệnh `--moi "kho:dau_vao/excel/…"`; trang OCR liệt kê 3 bộ hồ sơ trên kho, đếm 14 PDF;
+- *Tiếp nhận cho nhiều máy* phiên `thu_ui_2710` bấm từ giao diện: 6 hồ sơ (PDF trắng), đẩy 9 file, kiểm khớp, `TRANG_THAI`, đề nghị chuyển 20 file/thư mục — thanh bên hiện "20 file của bạn chờ kho nhận sở hữu";
+- một "máy" khác (`MAY_CLI`, dòng lệnh `--tham-gia --skip-ocr --workers 2`) làm cả 6 hồ sơ trong 2,9 phút rồi tự tổng hợp; bảng điều phối trên giao diện tự chạy 0/6 → 2 đang làm → 6/6 kèm tên máy;
+- đọc lại kho thì thanh bước thành ✓ và chế độ Tham gia không còn phiên nào; vùng tạm hai máy trống.
+
+### 8.6 Test giao diện chế độ kho
+
+- `tests/test_giao_dien_kho.py` (Drive + Sheets giả, Gmail giả đã đăng nhập):
+  - tải Excel / PDF / ZIP lên rồi chọn được và lệnh `kho:…` đúng, tên sai và trùng không đè;
+  - nguồn hồ sơ bỏ thư mục từng hồ sơ, đếm PDF;
+  - phiên + trạng thái + bảng rà soát trong ≤ 3 lượt liệt kê;
+  - Sẵn sàng? trên kho, lỗi kho không vỡ trang;
+  - cảnh báo ghi đè Bước 1 khi phiên đã có kết quả trên kho, kể cả khi danh sách phiên đang nhớ còn cũ;
+  - lệnh Bước 4 các chế độ nhiều máy;
+  - bảng điều phối xong / đang làm / chưa — dấu chưa hoàn tất là đang làm, dấu cũ không thuộc tính `ht` đọc nội dung một lần —, cột giờ theo giờ máy;
+  - khối thanh bên — dung lượng, file chờ, Giải phóng khóa, chưa đăng nhập — bằng AppTest;
+  - trang Chạy bước Excel chưa có Excel → nhắc tải lên kho, tải xong ô chọn có ngay file trên kho;
+  - trang Chạy bước OCR chế độ Tham gia có bảng điều phối;
+  - khung đang chạy qua bộ chạy kho có dải pha và câu việc của bộ chạy, pha của script chỉ hiện lúc đang chạy script;
+  - **⬇ Tải về** — vẽ trang không đọc kho, zip `bieu_mau/` bỏ `_cu_<giờ>/` và có `LY_DO_CHUA_TAO` xuất từ Sheet, một bảng thì tải đúng file, `bao_cao/` bỏ bản `_xem`, không gọi `Kho.tai_ve` (ghi đĩa);
+  - dòng kết quả dưới khung đổi thư mục vùng tạm thành đường dẫn trên kho, giữ số đơn;
+  - app chưa đăng nhập chỉ nhắc đăng nhập.
+- `tests/test_ui_pages.py` ("Tiếp theo" sau Tiếp nhận; mục 2c và Hướng dẫn chi tiết mục 3b cùng câu về chạy bước trên kho, dải pha đúng như trang vẽ).
+- `tests/test_tien_trinh.py` (pha của bộ chạy kho, dòng mốc trôi khỏi đoạn log).
+- `tests/test_chay_tren_kho.py` (log thật của bộ chạy → đủ bốn pha đúng thứ tự rồi dọn; Bước 1 thật chạy trong vùng tạm → dòng kết quả đổi sang đường dẫn kho, dòng số liệu giữ nguyên).
+
+### 8.7 Sau giai đoạn 6
+
+- Trang Bản đồ đọc bộ, tờ và kết quả Bước 1 từ kho ([giao-dien.md](giao-dien.md) mục 6; `tests/test_bang_kho_loai_b.py` — trang chế độ kho khi `data/` trên máy trống, `config.bo_ban_do_tu`).
+- Hướng dẫn chế độ kho cho người vận hành: [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2c (đăng nhập, khối Kho Drive, tải lên, nhiều máy cùng OCR, bảng chung trên Google Sheet, quy tắc hằng ngày) cùng các dòng lỗi mục 6, bảo mật mục 7.
+- Trang Hỏi đáp (Hướng dẫn chi tiết) mục **3b. Kho dữ liệu chung (Google Drive)** cùng nội dung (`tests/test_ui_pages.py` kiểm mỗi mục có đúng một tiêu đề).
+
+### 8.8 Đọc bản đồ trên kho
+
+- Lệnh: `chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> [--dgn "kho:dau_vao/ban_do/<bộ>/<file>.dgn"] [--ghi-de --doc-lai]`, kế hoạch `ke_hoach.BAN_DO` (script đọc DGN nói chung: [cac-buoc.md](cac-buoc.md) mục 10):
+  - khóa `<địa bàn>:ban_do_<bộ>`;
+  - kéo các .dgn trong `--dgn` (không có thì mọi `*.dgn` ngay trong thư mục bộ) và, khi không `--ghi-de`, các tờ `<tờ>.json` đã có (không vào `raw/`: để file tổng không đè tờ đọc từ file riêng; không kéo raw nên MicroStation luôn đọc lại);
+  - đẩy cả `ban_do/<bộ>/` (tờ + raw, ghi đè đúng file cũ nhờ bản gốc);
+  - `dong_bo` bỏ qua `.pid`, `xuat_ban_do.py` ghi tờ / raw qua `.tmp` rồi đổi tên nên bị Hủy không đẩy file cụt;
+  - tờ đẩy lên mang thuộc tính `bn` (.dgn nguồn), `bs` (sha256 .dgn lúc đọc), `bd` (lúc đọc), `bt` (số thửa), `bl` (lỗi) — `kho/to_ban_do.py`, cả khi `kho_chuyen_len` chuyển tờ có sẵn; `dong_bo.day(thuoc_tinh=…)`;
+  - bộ chạy ghi PID script vào trạng thái vùng tạm.
+- Test: `tests/test_chay_tren_kho.py` (kế hoạch, thuộc tính tờ, một lượt kéo → đọc giả → đẩy, đọc lại tất cả ghi đè đúng tờ), `tests/test_ban_do.py` (bảng file .dgn từ thuộc tính), `tests/test_giao_dien_kho.py` (bộ trên kho sửa từ bản mới nhất, tải .dgn thay file cùng tên, trang Bản đồ chạy bộ chạy với đối số `kho:` và Hủy theo pha).
+- **Chạy thật 27/10/2026** (`thu_nghiem/kho_song`, thành viên bexuandethuong001, giao diện cổng 8503):
+  - tạo bộ trên trang, tải .dgn mẫu của Bentley (bản vẽ tòa nhà, không có dữ liệu cá nhân; tọa độ không phải VN-2000 nên tờ báo lỗi khung — đúng), đọc → MicroStation đọc, tờ + raw lên kho, kiểm khớp, xóa vùng tạm, trả khóa;
+  - đọc lại tất cả cập nhật đúng file cũ; 4 file một lượt;
+  - lộ ra và đã sửa: Drive đổi `modifiedTime` của .dgn khi đề nghị chuyển sở hữu (nên so sha256); F5 sau khi sửa `scripts/kho/` làm trang Bản đồ chế độ kho lỗi pickle `TepKho` (kết nối kho trong `st.cache_resource` giữ lớp cũ — nay khóa theo lớp `Kho` đang nạp).
+
+### 8.9 Trang Quản trị kho (28/10/2026)
+
+Trang **Quản trị kho** (`ui/views/8_quan_tri_kho.py`, bố cục ở [giao-dien.md](giao-dien.md) mục 9.1) đưa các việc của máy quản trị lên giao diện; mỗi khối dựng trên hàm đã có, không viết lại nghiệp vụ. `app.py` chỉ thêm trang khi `KHO_BACKEND=drive`; máy không phải máy quản trị (`kho_ui.la_quan_tri`) chỉ thấy lời nhắc. Mọi lời gọi kho bằng `Kho` của tài khoản kho — `kho_ui.ket_noi_quan_tri()`: Gmail đang đăng nhập là tài khoản kho thì dùng luôn, không thì `kho.mo_kho('kho', 'giao_dien')` nhớ 60 s qua bộ nhớ của `kho_ui` (`lam_moi()` bỏ); `kho_ui.tao_dia_ban` (hộp Thêm địa bàn) dùng chung. Số liệu nhớ 30 s (`kho_ui.quan_tri_tom_tat`: địa bàn, file chờ chuyển, dung lượng, bản ghi dung lượng, mốc siết khóa, khóa; `quan_tri_quyen(db)`), nút ↻ và mỗi thao tác ghi gọi `lam_moi()`.
+
+- **Địa bàn & thành viên:** mọi địa bàn trên kho = `Kho.liet_ke_dia_ban()` bằng tài khoản kho (thấy hết, kèm tên trên Drive và link); quyền của một địa bàn = `chia_se.liet_ke_quyen` (chữ vai `chia_se.TEN_VAI`, chuyển từ `kho_chia_se.py`). **Thêm người** = `kho_ui.them_nguoi` → `chia_se.them_nguoi` trọn gói như `--them-nguoi` (sửa địa bàn và `_he_thong`, xem `templates`, `chuan`; thư mục chung chưa có trên kho → `KhoKhongCo`), xong nhắc thêm Gmail vào Test users của app Google. **Bỏ quyền** = `kho_ui.thu_quyen` → `chia_se.thu_quyen` trên địa bàn đang chọn; ô tích *Bỏ cả quyền ở thư mục chung* lặp thêm `chia_se.GOI_NGUOI_LAM` (thư mục không có → False, không lỗi); hộp xác nhận nhắc chạy việc nền trước vì file người đó chưa đề nghị chuyển vẫn thuộc họ. Chủ sở hữu không bỏ được (không có trong ô chọn). Tạo địa bàn không làm lại — chỉ trỏ về hộp Thêm địa bàn.
+- **Việc nền** (`kho_nhan_so_huu.py`, mục 5.3): trạng thái lịch Task Scheduler bằng `quan_tri_kho.doc_lich(ten)` = `schtasks /Query /TN <tên> /FO CSV /V /NH` — một dòng 28 cột theo **thứ tự cố định** (`COT_LICH`: 2 Next Run Time, 3 Status, 5 Last Run Time, 6 Last Result, 8 Task To Run, 11 Scheduled Task State, 18 Schedule Type, 24 Repeat: Every) vì tên cột theo ngôn ngữ Windows; cột lệnh chứa nháy kép lồng không thoát (`""C:\…\pythonw.exe" -X utf8 "…" --lich"`) nên tách bằng `","` thay module `csv`; lịch không có → `schtasks` trả mã 1 → None; mã Last Result dịch vài giá trị (`0`, `1`, `267009` đang chạy, `267011` chưa chạy), còn lại ghi "mã N" (máy THANGDZ 28/10 thấy `-2147020576` = Windows từ chối chạy). Lượt chạy gần nhất đọc log trên máy (`lan_chay_cuoi(data/_he_thong/kho_nhan_so_huu)`: file mới nhất theo tên `YYYY-MM-DD.log`, lượt bắt đầu bằng `--- <giờ>`, lỗi = dòng ✗ hay Traceback). Mốc `_he_thong/viec_nen.json` (`siet_khoa_den`) và bản ghi `dung_luong.json` (`luc`) cho biết việc nền chạy tới đâu; dung lượng tài khoản kho đo trực tiếp (`dung_luong.doc` + `danh_gia_kho`); file app tạo của mọi người chưa thuộc kho = `so_huu.cho_chuyen` gom theo Gmail (`gom_cho_chuyen`: đã / chưa đề nghị). **▶ Chạy ngay** / **Cài lịch** / **Gỡ lịch** chạy `kho_nhan_so_huu.py` [`--cai-lich` | `--go-lich`] qua `JobRunner` (nhãn `quan_tri_kho.NHAN`) nên log hiện ở đầu trang như các bước; script tự đọc token kho từ `.secrets/`, không truyền gì.
+- **Khóa:** `khoa.liet_ke_khoa(kho)` (mới) liệt kê mọi file khóa `_he_thong/khoa/` → `[(Khoa, còn hạn)]`; `xem_khoa_tien_to` nay lọc từ đó (hành vi cũ giữ). **Dọn khóa hết hạn** = `kho_ui.don_khoa_het_han` → `khoa.don_khoa_cua_minh` bằng tài khoản kho và bằng Gmail đang đăng nhập (nếu khác) — như bước dọn của việc nền nhưng không chờ 1 ngày; khóa hết hạn của người khác chỉ máy họ bỏ được (Drive: chỉ chủ sở hữu bỏ vào thùng rác; file khóa `gk=khoa` không bao giờ được chuyển sở hữu về kho).
+- **Lịch báo cáo ngày:** `bao_cao_ngay.py --cai-lich --vai kho` / `--go-lich` qua `JobRunner`, trạng thái lịch "GTDD bao cao ngay" cũng từ `doc_lich`.
+- **Chế độ kho:** `kho.che_do()` + `kho.nguon_che_do()` (mới; `_che_do_nguon` dùng chung: 'bien' KHO_BACKEND / 'cau_hinh' `data/cau_hinh.json["kho"]` / 'mac_dinh'), hướng dẫn `setx KHO_BACKEND drive|local`; app không tự đổi biến môi trường.
+- Test `tests/test_quan_tri_kho.py` (11 test; dùng fixture `kg` và `_RunnerGia` của `test_giao_dien_kho.py`): hàm thuần (log lượt cuối, CSV schtasks thật, nguồn chế độ, gom file chờ); Drive giả (`liet_ke_khoa` kể cả hết hạn + `don_khoa_het_han` bỏ khóa của kho và của An, giữ khóa còn hạn của Bình; `them_nguoi` / `thu_quyen` cả thư mục chung; máy thành viên không mở được kết nối quản trị); AppTest trang (chế độ máy / máy thành viên chỉ thấy lời nhắc; máy quản trị: bảng địa bàn + quyền, Thêm người kèm nhắc Test users và Gmail sai báo lỗi, Bỏ quyền cả thư mục chung, lịch chưa cài / đã cài từ CSV, log lượt cuối có lỗi, file chờ theo Gmail, Chạy ngay / Cài lịch / Gỡ lịch / lịch báo cáo ngày qua runner giả với nhãn riêng, Dọn khóa, chế độ kho). `QT.doc_lich` được monkeypatch trong AppTest vì máy dev có lịch thật.
+- Chưa chạy sống (viết trong worktree không có token kho): việc kiểm sau khi gộp là mở trang ở máy quản trị, tab Việc nền đọc được lịch đang có; thử Thêm / Bỏ người trên `thu_nghiem/kho_song`.
+
+## 9. Giai đoạn 6 — chuyển `data/` lên kho và kéo về
+
+`scripts/kho_chuyen_len.py`, `scripts/kho_keo_ve.py`, phần chung `kho/chuyen.py`.
+
+- Cả hai mặc định **chạy thử** (so trên máy với kho, in và ghi báo cáo sẽ làm gì), `--xac-nhan` mới làm.
+- `--dia-ban` lặp lại cho nhiều địa bàn (gõ có dấu cũng được); `--khong-chung`.
+- `--luong N` (mặc định 8 khi chuyển lên, 4 khi kéo về; mỗi luồng một phiên HTTP, nhận sẵn ID thư mục — `Kho.nho_thu_muc` — vì tìm kiếm của Drive chậm vài giây sau khi tạo).
+
+### 9.1 Chuyển lên
+
+- Máy quản trị, **tài khoản kho** — chạy bằng Gmail khác thì từ chối, file thuộc kho ngay.
+- Chuyển mọi file dưới `data/<tinh>/<phuong>/` cùng `data/chuan/` và `data/templates/excel/` (bộ chuẩn, mẫu báo cáo có dữ liệu cá nhân, không theo git), đúng đường dẫn logic như trên máy; bỏ `~$*`, `*.tmp`, `*.part`, `*.pid`, `Thumbs.db`. Địa bàn phải có sẵn trên kho (`kho_chia_se.py --tao`).
+- Bảng thành Google Sheet như khi các bước chạy trên kho:
+  - `PHAN_LOAI_DAT`, `LY_DO_CHUA_TAO_*` qua `chuyen_doi.day_bang` (chuẩn hóa dropdown, locale);
+  - `THEO_DOI_GCN`, `CAP_NHAT_THUA` như vậy rồi `Bang.dam_bao_cau_truc` (cột người / máy, khóa tiêu đề — bằng tài khoản kho nên chỉ kho sửa được ngay, `_NHAT_KY`);
+  - `ra_soat*.xlsx` của phiên dựng mới như Bước 4 trên kho bằng `review.chuyen_ra_soat_sheets` — giữ trạng thái, ghi chú, giá trị người kiểm đã sửa, tab File bỏ qua / Hồ sơ; ô vàng và màu hàng đọc từ định dạng ô sang hai cột ẩn của máy; dòng thêm tay để trống ID nhận `<Mã>#tay<n>`;
+  - báo cáo Bước 5 giữ xlsx + thêm Sheet `<tên>_xem`.
+- Bản lưu (`_cu_<giờ>/`, `_xlsx_cu/`, `sao_luu/` …) giữ nguyên file, không thành Sheet.
+- Mỗi bảng đã chuyển có bản xlsx gốc ở `<thư mục>/_goc_xlsx/` — bằng chứng, và là dấu "đã chuyển" khi chạy lại.
+
+### 9.2 Không ghi đè gì trên kho
+
+- File đã có cùng sha256 → bỏ qua; khác nội dung, Sheet do các bước chạy trên kho tạo (thuộc tính `gj` khác `chuyen_len`), bảng trên máy đã sửa sau lần chuyển trước, hoặc trên kho còn là `.xlsx` → chỉ báo "không ghi đè" để người xem.
+- Bị ngắt (mất mạng) → chạy lại làm tiếp: file chưa có thì tải, Sheet đã dựng mà chưa kịp lưu bản gốc thì dựng tiếp (dòng theo ID dòng, không nhân dòng; bảng rà soát chưa có định dạng tô ô vàng / màu hàng thì tô, đã có thì không thêm lần nữa). Chạy lại khi đã xong → không làm gì.
+- Mỗi bảng vừa chuyển kiểm số dòng có dữ liệu từng tab trên máy so với trên Sheet.
+- Báo cáo `data/_he_thong/chuyen_kho/BAO_CAO_<giờ>[_chay_thu].md/.json` (số file, dung lượng, bảng và kết quả kiểm số dòng, file không ghi đè, lỗi); **Khớp 100 %** khi không còn gì phải làm, không lỗi, không file "không ghi đè", mọi bảng khớp số dòng (mã thoát 0, không thì 1).
+- Xong thì in lệnh dựng lại bảng `TRANG_THAI` (`tinh_trang.py --dung-lai-chi-muc` ở chế độ kho, Gmail đang đăng nhập phải được chia sẻ địa bàn đó).
+- Không xóa bản trên máy (kế hoạch: giữ 14 ngày, quản trị xóa tay).
+
+### 9.3 Kéo về
+
+- Dùng khi lùi về `KHO_BACKEND=local`, hoặc bản sao ngoại tuyến; mặc định Gmail đang đăng nhập — địa bàn tìm theo thuộc tính như app, `--vai kho` ở máy quản trị; mặc định mọi địa bàn Gmail đó được chia sẻ.
+- Cả cây về `data/` hoặc `--dich`; Google Sheet xuất xlsx, bảng rà soát tô lại ô vàng / màu hàng theo hai cột ẩn (`review.to_mau_tu_cot_may`) nên `read_review` và trang Rà soát trên máy thấy như bảng Bước 4 ghi; bỏ `_goc_xlsx/`, `_xlsx_cu/`, `_tam/`, `_xung_dot/`, Sheet `<tên>_xem`, bảng `TRANG_THAI`.
+- Tải vào thư mục tạm cùng ổ rồi thay (không để file dở ở chỗ thật); ngay trước khi thay kiểm lại file đích — vừa được tạo / sửa trên máy trong lúc kéo thì giữ bản trên máy, báo "không ghi đè".
+- Không ghi đè file trên máy đã sửa: so với dấu các lần kéo `<đích>/_he_thong/keo_ve/da_keo.json` (ID, phiên bản, sha256) — chưa sửa mà kho mới hơn thì tải lại, đã sửa hoặc có sẵn từ trước thì chỉ báo; chạy lại khi kho không đổi → không tải gì.
+- Báo cáo `data/_he_thong/keo_ve/`.
+
+### 9.4 Chạy thật 27/10/2026
+
+Cây `data/` GIẢ ở thư mục tạm qua `GTDD_DATA_ROOT`, địa bàn thử mới "Thử Nghiệm/Chuyển Thử" = `thu_nghiem/chuyen_thu`, `--khong-chung`:
+
+- chạy thử báo 10 file tải lên + 5 Google Sheet;
+- `--xac-nhan` mất 2 phút 14 giây (phần lớn là chờ chỉ mục khi tạo thư mục), **Khớp 100 %**; chạy lại 5 giây, không làm gì;
+- kéo về bằng tài khoản kho: file nhị phân giống hệt, bảng rà soát xuất từ Sheet thật giữ trạng thái, giá trị đã sửa, dòng thêm tay, ngày, ô vàng;
+- bộ đọc của `tinh_trang` (`NguonKho`) đọc được địa bàn vừa chuyển (sổ 2 dòng, bảng rà soát "Đã kiểm 2, Chưa kiểm 1").
+- Dữ liệu thật (Việt Yên ~1,7 GB, Cẩm Lý) do quản trị tự chạy.
+
+### 9.5 Tốc độ
+
+Sửa 27/10/2026 sau lần chuyển Việt Yên thật: 1.038 file / 96 thư mục / 1,66 GB mất 28 phút, riêng tạo thư mục ~6 phút vì tạo lần lượt, mỗi thư mục ~4 giây chờ chỉ mục.
+
+- Thư mục còn thiếu tạo theo từng tầng, các thư mục cùng tầng song song (`chuyen.tao_thu_muc_theo_tang` — mỗi luồng một `Kho` nhận sẵn ID các thư mục đã có, xong tầng thì gộp lại).
+- File mà lượt liệt kê kho vừa thấy chưa có thì tải thẳng, không tìm lại theo thuộc tính / tên trước mỗi file (`Kho.tai_len(…, biet_chua_co=True)` — có ai tạo đúng đường dẫn đó trong lúc chuyển thì kho có hai file trùng tên).
+- ID dựng sẵn xin theo lô 20 (`Kho._id_moi`: một lời gọi `generateIds` cho 20 file / thư mục mới).
+- Tạo thư mục xong đọc lại theo ID thay vì tìm.
+- Mặc định 8 luồng thay 4.
+- **Đo 27/10/2026** trên `thu_nghiem/chuyen_thu`, hai cây giả cùng cấu trúc (420 file nhỏ, 16,8 MB, 49 thư mục trên máy — lượt mới cần tạo 45 trên kho, 3 tầng):
+  - cách cũ (mô phỏng: 4 luồng, thư mục lần lượt, tìm trước từng file, mỗi file một lời gọi xin ID) 7 phút 37 giây — tạo thư mục và 25 file đầu 3 phút 17 giây, 395 file còn lại 4 phút 16 giây;
+  - cách mới **2 phút 8 giây** — 42 giây và 1 phút 21 giây;
+  - cả hai Khớp 100 %.
+- Dữ liệu nặng như Việt Yên thì phần truyền ảnh phụ thuộc đường mạng, không giảm theo cùng tỉ lệ.
+- Test: `tests/test_kho_chuyen.py` (cùng tầng tạo song song, lần hai không tạo gì), `tests/test_kho.py` (`biet_chua_co` không tìm và xin ID theo lô; tải thường vẫn tìm, trùng thì báo `KhoXungDot`).
+
+### 9.6 Test
+
+- `tests/test_kho_chuyen.py` (Drive + Sheets giả — Drive giả xuất Sheet ra xlsx theo dữ liệu bảng khi gắn `mc.xuat_sheet = ms.xuat_xlsx`):
+  - phân loại đường dẫn;
+  - chạy thử không ghi gì → làm thật đủ loại file và bảng, khớp 100 % → chạy lại không làm gì;
+  - không ghi đè file khác / Sheet do bước trên kho tạo;
+  - mất mạng giữa chừng rồi chạy lại làm tiếp, dựng tiếp bảng rà soát không nhân dòng và tô màu đúng một lần, bảng trên máy sửa sau khi chuyển thì báo;
+  - kéo về rồi chạy lại, kho đổi thì tải lại, máy đã sửa thì giữ, file trên máy đổi đúng lúc đang tải thì giữ.
+
+## 10. Chưa làm
+
+- Thí điểm hai máy trên dữ liệu thật và chuyển hẳn (`KHO_BACKEND=drive` mọi máy) — việc của quản trị theo kế hoạch §9.
+- Công cụ không xóa bản trên máy.
