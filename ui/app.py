@@ -3,7 +3,7 @@ Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng ngh
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
 Bảy trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
-hướng dẫn chi tiết) — tất cả làm việc trên
+hướng dẫn chi tiết); chế độ kho thêm trang Quản trị kho (mục Quản trị — chỉ máy quản trị dùng được) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
 Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
@@ -67,8 +67,10 @@ pages = {
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
     ],
-    'Tài liệu': [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')],     # tên file giữ: url huong_dan được các trang liên kết
 }
+if paths.tren_kho():                            # chế độ kho: trang quản trị (chỉ máy quản trị dùng được, máy khác thấy lời nhắc)
+    pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon='🛠️')]
+pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')]   # tên file giữ: url huong_dan được các trang liên kết
 nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
