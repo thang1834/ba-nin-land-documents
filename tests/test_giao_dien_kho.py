@@ -397,6 +397,28 @@ def test_trang_chay_buoc_ocr_che_do_kho_cham_diem(kg):
     assert any(m.value == '✅ Bộ chuẩn để chấm trên kho: chuan/bo_chuan.json' for m in at.markdown)
 
 
+def test_app_ban_phat_hanh_khong_co_quan_tri(kg, monkeypatch):
+    """Bản đóng gói (config.BAN_PHAT_HANH), chế độ kho, kể cả máy có token kho: thanh bên không có mục Quản trị; hộp Thêm địa bàn
+    chỉ ghi tên địa bàn và Gmail để gửi quản trị (gói không có script quản trị) — không lệnh, không nút Tạo trên kho."""
+    import streamlit as st
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
+    muc, goc = [], st.navigation
+    monkeypatch.setattr(st, 'navigation', lambda pages, **kw: muc.append(list(pages)) or goc(pages, **kw))
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert muc and 'Quản trị' not in muc[-1] and muc[-1][-1] == 'Tài liệu'
+    at.button(key='dia_ban_them').click().run()
+    at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
+    at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')
+    at.button(key='dia_ban_them').click().run()
+    assert not at.exception, at.exception
+    assert any('"Bắc Ninh/Cẩm Lý"' in c.value and AN in c.value for c in at.caption)
+    assert not at.code and not any(b.key == 'dia_ban_tao' for b in at.button)
+
+
+@pytest.mark.ngoai_goi
 def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg, monkeypatch):
     """Chế độ kho, máy thành viên (không có token kho): thành viên không tạo được thư mục trên kho — nút ＋ cạnh ô Địa bàn mở hộp ghi
     sẵn lệnh tạo + chia sẻ để gửi quản trị, không tạo gì trên máy; gõ tên địa bàn đã có thì chỉ nhắc chọn ở ô Địa bàn."""
@@ -421,6 +443,7 @@ def test_app_kho_hop_them_dia_ban_ghi_lenh_cho_quan_tri(kg, monkeypatch):
     assert any('đã có trong ô Địa bàn' in i.value for i in at.info)
 
 
+@pytest.mark.ngoai_goi
 def test_app_kho_may_quan_tri_tao_dia_ban_va_chia_se(kg, monkeypatch):
     """Máy quản trị (có token kho): hộp Thêm địa bàn tạo luôn trên kho bằng tài khoản kho — tên có dấu trên Drive, thuộc tính điểm vào
     như kho_chia_se.py --tao — rồi cấp trọn gói (như --them-nguoi) cho các Gmail trong ô Chia sẻ (mặc định Gmail đang đăng nhập),

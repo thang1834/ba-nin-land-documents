@@ -4,7 +4,9 @@
 - mã trong `scripts/` và `ui/` được biên dịch bằng **Nuitka** thành `.pyd` (mã máy);
 - gói kèm Python 3.13 và đúng phiên bản thư viện của máy dựng.
 
-Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8).
+Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
+
+Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn.
 
 Mục lục
 
@@ -25,12 +27,20 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 |---|---|
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
-| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `HUONG_DAN_SU_DUNG.md` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
+| | `HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
 
-Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router; máy quản trị đăng nhập thêm tài khoản kho. Gói dùng chung cho mọi máy.
+Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
+
+`PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi bốn chỗ:
+- **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
+- **Thanh bên không có mục Quản trị** (`ui/app.py`), và `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho.
+- **Hộp Thêm địa bàn** ở chế độ kho chỉ ghi tên địa bàn và Gmail để gửi quản trị, không ghi lệnh `kho_chia_se.py`.
+- **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị kho" của Hướng dẫn chi tiết.
 
 Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên.
 
@@ -76,7 +86,7 @@ ZIP nặng khoảng 180 MB.
 
 ## 4. Bên trong: vì sao làm vậy
 
-1. **Chép file theo git** (`git ls-files`). Cây git có sửa chưa commit thì dừng, trừ khi có `--chua-commit`.
+1. **Chép file theo git** (`git ls-files`), trừ phần quản trị và `kho_thu_*.py` (`dong_goi.BO_QUA`). Cây git có sửa chưa commit thì dừng, trừ khi có `--chua-commit`.
 2. **Trang Streamlit thành hàm.**
    - Streamlit đọc nguyên văn mã của `ui/app.py` và `ui/views/*.py`, rồi chạy lại cả file mỗi lượt, nên các file này không thể chỉ là `.pyd`.
    - Bản dựng sinh `ui/trang/_tr_<tên>.py`: một hàm `ve()` chứa nguyên thân trang. Mọi tên gán ở cấp module được khai báo `global` (tính bằng `symtable`), nên `ve()` chạy y như cả file.
@@ -94,12 +104,13 @@ ZIP nặng khoảng 180 MB.
    - Script tên bắt đầu bằng số không có `.pyd` cùng tên: vỏ tự thay mình trong `sys.modules` bằng module `_m_<tên>`.
    - Mọi `.py` khác bị xóa. `dong_goi.kiem_vo` dừng dựng nếu còn `.py` dài quá 12 dòng hoặc có `def` / `class`.
 5. **Kèm Python.** Chép bản Python đang chạy, chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints.
-6. **Kiểm** trên bản sao `thu_test/` (mã biên dịch cộng `tests/`, `docs/`… theo git):
+6. **Kiểm** trên bản sao `thu_test/`: đúng nội dung gói (kể cả `PHIEN_BAN.txt`), cộng `tests/`, `docs/`… theo git. Mã không phát (quản trị, `kho_thu_*`) không chép vào đây.
    - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
    - `0_kiem_tra.py --help` chạy được.
-   - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ hai file:
+   - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ:
      - `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`;
-     - `test_dong_goi.py`: file này kiểm quy ước trên mã nguồn.
+     - `test_dong_goi.py`: file này kiểm quy ước trên mã nguồn;
+     - test của phần không phát: `tests/conftest.py` thấy `PHIEN_BAN.txt` thì bỏ `test_quan_tri_kho.py`, `test_kho_chuyen.py` và mọi test gắn nhãn `@pytest.mark.ngoai_goi`.
 7. **Nén** `BaNin/` thành `dist/BaNin_<ngày>_<commit>.zip`.
 
 Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-tri.md) mục 8. `tests/test_dong_goi.py` kiểm các quy ước này ngay trên máy dev.

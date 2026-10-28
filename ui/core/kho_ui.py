@@ -165,7 +165,10 @@ def _la_tai_khoan_kho(k):
 
 def la_quan_tri():
     """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ, trang Quản trị kho): Gmail đang đăng nhập chính là tài khoản kho, hoặc
-    máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị)."""
+    máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị). Bản đóng gói phát cho người dùng không có phần quản trị
+    (config.BAN_PHAT_HANH) → luôn False: quản trị làm ở máy chạy mã nguồn."""
+    if paths.config.BAN_PHAT_HANH:
+        return False
     from kho import xac_thuc
     return _la_tai_khoan_kho(ket_noi()[0]) or xac_thuc.co_token('kho')
 
