@@ -60,6 +60,7 @@ chay_giao_dien.bat
 - Ô **Tổ dân phố** — *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`, ghi `phan_loai.json["tdp"]` + cột `TDP`), `paths.list_tdp()` gom phiên theo TDP, lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]` (`config.chon_tdp/luu_tdp`).
 - Bản đồ gộp phiên mới nhất của mỗi TDP (`ban_do.nap_gd1_theo_tdp`); thửa thuộc TDP khác tô xám trạng thái "TDP khác" (không cập nhật được); Cần quy chủ và đối chiếu chỉ tính TDP đang chọn; nhãn tờ ghi số thửa của TDP — tờ bản đồ không thuộc riêng TDP nào nên lọc ở mức thửa.
 - "(cả xã)" gộp mọi TDP; thửa có ở nhiều TDP ghi "Trùng TDP".
+- Tên TDP so bằng khóa `config.chuan_tdp` (NFC, gộp khoảng trắng, không phân biệt hoa/thường) và lưu `cau_hinh.json` dạng NFC; `paths.tdp_tu_log` trả tên NFC gọn khoảng trắng — `phan_loai.json` của phiên cũ ghi TDP bằng dấu tổ hợp (NFD) không còn sinh hai mục trông giống nhau trong ô, và chọn mục đó không còn làm app `st.rerun()` vô hạn (lỗi 28/10/2026: "chọn ≠ đã lưu" mãi vì so chuỗi thô với chuỗi đã chuẩn hóa). Tên TDP gõ tay ở Bước 1 trùng TDP đã có (khác hoa/thường, cách gõ dấu) thì dùng đúng tên đã có, không sinh TDP thứ hai.
 
 ## 3. Hai trang Chạy bước (Excel, OCR)
 
@@ -98,6 +99,7 @@ chay_giao_dien.bat
 - Dựng lệnh bằng `ui/core/commands.py`, chạy script qua `ui/core/runner.py` với nhãn `commands.nhan_buoc(stage, luong)` — tiến trình con `python -X utf8` nhận `GTDD_DIA_BAN`, log stream, một việc một lúc cho cả ứng dụng.
 - `commands.viec_thuoc(status)` nhận diện (luồng, bước) của việc đang chạy từ argv của runner (thay cách so nhãn); đang chạy bước của luồng kia → trang này hiện cảnh báo "Đang chạy <bước> — xem/dừng ở trang Chạy bước OCR/Excel" và nút Chạy khóa; khung kết quả lần chạy gần nhất chỉ hiện ở trang của luồng đó.
 - Dừng = `taskkill /T`.
+- Tham số gõ tay (mã phiên mới, tên sheet đã xử lý, tên TDP) về NFC trước khi dựng lệnh (`commands._chuan_p`, các ô nhập cũng gọi `config.nfc`); đường dẫn file giữ nguyên dạng trên đĩa.
 
 ### 3.6 Tiến độ, kết quả, Tiếp theo và Lịch sử chạy
 
@@ -119,12 +121,15 @@ chay_giao_dien.bat
 - Phần đầu trang gọn một hàng, vấn đề dạng chip, nút **?** hướng dẫn (`ra_soat.HUONG_DAN_NGAN`).
 - Form cuộn riêng cao bằng khung ảnh.
 - Phím tắt Ctrl+Enter / Ctrl+Shift+Enter.
+- Bảng đọc vào đã NFC (`review.read_review`; trên kho `kieu.chuoi`): trạng thái gõ dấu tổ hợp trong Excel vẫn lọc / thống kê đúng. Trạng thái ngoài danh mục (sửa tay) → ô radio về *Chưa kiểm* thay vì `ValueError` vỡ trang; lưu lần tới ghi lại giá trị đúng. `ra_soat.tinh_thay_doi` so và ghi chuỗi dạng NFC (dán chữ dấu rời vào ô không thành "sửa").
 
 ## 5. Trang Sổ theo dõi
 
 - Chưa có sổ → "Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel."
 - `ui/core/tracker_io.py`: chỉ sửa cột vàng theo Mã tờ-thửa, giữ công thức/dropdown, sao lưu.
 - Chế độ kho: đọc/ghi Google Sheet trên kho kèm giá trị lúc nạp, nút "Mở Google Sheet" (xem [kho-drive.md](kho-drive.md) mục 6 Giai đoạn 3 Google Sheets).
+- Chuỗi đọc vào là NFC (`tracker_io.load` / `load_kho` dùng `T.chuan_so`; `_s` NFC) nên `check_rules`, `diff`, `validate`, khớp tiêu đề không lệch vì cách gõ dấu; giá trị người sửa ghi ra cũng NFC. Công thức cột `Kiểm tra` trong xlsx / Sheet so chuỗi thô nên với ô gõ dấu rời có thể khác cảnh báo `check_rules` trên trang — chấp nhận.
+- Ô **Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ** gấp dấu hai phía (`config.khong_dau`: NFD → bỏ dấu tổ hợp → đ→d → chữ thường): gõ `pham van sac`, `Phạm Văn Sắc` hay dạng dấu rời đều khớp; khóa tìm của từng dòng tính sẵn trong loader có cache (`tracker_io.khoa_tim`), không tính lại mỗi lượt gõ.
 
 ## 6. Trang Bản đồ
 
@@ -153,6 +158,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Ô *Tờ bản đồ* là hợp tờ mọi bộ (ghi `(chỉ <bộ>)` khi thiếu).
 - Bố cục phẳng cũ (dgn/json ở gốc) → trang hiện nút chuyển vào bộ `truoc_quy_hoach` (`chuyen_cau_truc_du_lieu.chuyen_bo_ban_do_phang`, cũng có `--bo-ban-do`); `xuat_ban_do.py --bo <mã>`.
 - Cache tờ trên trang khóa theo đường dẫn + mtime (không chỉ số tờ) để đổi địa bàn/bộ không lẫn.
+- Tên bộ lưu dạng NFC gọn khoảng trắng (`tao_bo`, `doi_bo`); trùng tên xét bằng `config.chuan_tdp` (không phân biệt hoa/thường, cách gõ dấu). So hai bộ (`_khac_nhau`): tên chủ so cùng khóa đó.
 
 ### 6.3 Ghép hai bộ và so sánh
 
@@ -191,7 +197,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 
 - **Nguồn dữ liệu là Bước 1, không cần Bước 2/3** (quyết định 24/10/2026: Bước 2, 3 về sau là tùy chọn).
 - Phiên lấy theo **Tổ dân phố** ở thanh bên — `paths.list_tdp` gom phiên theo TDP (không phân biệt hoa/thường), phiên Bước 1 chạy gần nhất (mtime `PHAN_LOAI_DAT.xlsx`, không phải mtime thư mục phiên vì lưu rà soát/Bước 4-5 cũng đổi nó); `ban_do.nap_gd1_theo_tdp` gộp mọi TDP.
-- `nap_gd1` đọc các sheet thửa của `PHAN_LOAI_DAT.xlsx` (header hai dòng) và gắn lý do từ sheet *Cần rà soát*.
+- `nap_gd1` đọc các sheet thửa của `PHAN_LOAI_DAT.xlsx` (header hai dòng) và gắn lý do từ sheet *Cần rà soát*; chuỗi về NFC (`T.chuan_so`). `nap_gd1_theo_tdp` và nhãn `TDP … · phiên …` so TDP đang chọn bằng `config.chuan_tdp`.
 - Thửa tô màu theo sheet nguồn ghép bằng `Mã tờ-thửa` (Đã xác minh / Có chủ / Chưa có chủ / Đất UBND / Cần rà soát / Khác / Không có trong Bước 1).
 
 ### 6.7 Cập nhật từ thực địa ngay trên bản đồ
@@ -201,7 +207,8 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Ô cập nhật **tự lưu khi đổi giá trị** (rời ô nhập / chọn xong), không có nút Lưu (người dùng chốt 24/10/2026):
   - key widget gồm địa bàn + TDP + thửa + mtime file cập nhật và so sánh sau khi chuẩn hóa như lúc ghi — đổi địa bàn/TDP hay lưu xong là ô tạo lại từ giá trị gốc, không tự ghi dữ liệu cũ, không lặp lưu;
   - giá trị sai danh mục hoặc "Đã xác minh" mà trống chủ thì báo đỏ và chưa ghi;
-  - dropdown dùng danh mục của `2_gcn_tracker.py` để sau này khớp sổ.
+  - dropdown dùng danh mục của `2_gcn_tracker.py` để sau này khớp sổ;
+  - giá trị gốc đọc từ `CAP_NHAT_THUA.xlsx` đã NFC (`nap_cap_nhat`), và giá trị khởi tạo ô cũng chính là giá trị gốc đã chuẩn hóa ấy — ô so với giá trị khởi tạo nên mở thẻ không tự lưu; giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì `ValueError` vỡ trang, cũng không tự lưu.
 - Ghi vào `data/<địa bàn>/ban_do/CAP_NHAT_THUA.xlsx` (file riêng theo địa bàn, khóa Mã tờ-thửa, ghi lại cả file nhỏ, sao lưu `ban_do/sao_luu/`, không bị Bước 1 chạy lại ghi đè; Bước 2 có thể đọc thêm về sau).
 - Thửa đã cập nhật viền nét đứt; "Xác minh chủ = Đã xác minh" phủ trạng thái.
 - Thẻ giữ nguyên thửa sau khi lưu (trang vẽ lại) nhờ `session_state`.
@@ -239,7 +246,7 @@ Chế độ kho (`KHO_BACKEND=drive`):
 
 - thêm khối **☁ Kho Drive** ở thanh bên;
 - ô chọn và "Sẵn sàng?" đọc từ kho;
-- tải file lên kho;
+- tải file lên kho (tên file từ trình duyệt về NFC — `kho_ui._ten_tep` — để không thành bản trùng với file cùng tên trên kho; mã phiên tra trong danh sách kho bằng khóa NFC `_khoa_phien`);
 - chế độ nhiều máy của Bước 4 và bảng điều phối;
 - trang **Quản trị kho** cho máy quản trị ([9.1](#91-trang-quản-trị-kho)).
 

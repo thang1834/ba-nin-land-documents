@@ -27,6 +27,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 import zipfile
 from datetime import datetime
 from fnmatch import fnmatch
@@ -269,6 +270,20 @@ def _phien_kho():
     return _nho_tam(('phien', goc), doc)
 
 
+def _khoa_phien(ma):
+    """Mã phiên → khóa trong _phien_kho() (tên thư mục trên kho, NFC như dd.chuan_duong_dan); mã rỗng / không hợp lệ → chính nó."""
+    from kho import dinh_danh as dd
+    try:
+        return dd.chuan_duong_dan(ma)
+    except ValueError:
+        return str(ma)
+
+
+def _ten_tep(ten):
+    """Tên file người tải lên từ trình duyệt → tên NFC (tên gõ dấu tổ hợp trên máy họ không thành bản trùng với file cùng tên trên kho)."""
+    return unicodedata.normalize('NFC', Path(ten).name).strip()
+
+
 def _tdp(ph):
     """(TDP, suy từ tên file) của phiên từ phan_loai.json trên kho (nhớ theo phiên bản file)."""
     from kho.loi import KhoLoi
@@ -303,7 +318,7 @@ def ds_phien():
 def ds_ra_soat(ma):
     """Bảng rà soát của phiên trên kho, mới sửa trước — Path(tên) tương đối: commands.build_argv giữ nguyên nên Bước 5 nhận
     --ra-soat <tên bảng> (đọc thẳng Google Sheet, không kéo về)."""
-    ph = _phien_kho().get(ma) or {'tep': {}}
+    ph = _phien_kho().get(_khoa_phien(ma)) or {'tep': {}}
     bang = [(t, x) for t, x in ph['tep'].items() if t.startswith('ra_soat') and t.lower().endswith('.xlsx')]
     return [Path(t) for t, _ in sorted(bang, key=lambda b: _moc(b[1]), reverse=True)]
 
@@ -340,7 +355,7 @@ def trang_thai_phien(ma):
     from kho import dinh_danh as dd
     out = {0: None, 1: 'chua', 2: 'xong' if co_so_theo_doi() else 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
     try:
-        ph = _phien_kho().get(ma)
+        ph = _phien_kho().get(_khoa_phien(ma))
     except Exception as e:  # noqa: BLE001 — lỗi kho: thanh bước để trống, câu lỗi hiện ở đầu trang
         _loi['cau'] = str(e)
         ph = None
@@ -455,7 +470,7 @@ def doc_json(file_id):
 @_an_toan(None)
 def tep_phan_loai(ma):
     """TepKho kết quả Bước 1 (PHAN_LOAI_DAT — Google Sheet) của phiên ma trên kho, hoặc None."""
-    return (((_phien_kho().get(ma) or {}).get('con') or {}).get('phan_loai') or {}).get(config.PHAN_LOAI_FILE)
+    return (((_phien_kho().get(_khoa_phien(ma)) or {}).get('con') or {}).get('phan_loai') or {}).get(config.PHAN_LOAI_FILE)
 
 
 def doc_bang(file_id, kieu):
@@ -519,7 +534,7 @@ def tai_len_excel(tep):
     k, _ = ket_noi()
     goc, out = logic(config.INPUT_EXCEL), []
     for ten, nd in tep:
-        ten = Path(ten).name
+        ten = _ten_tep(ten)
         ghi_chu = _day(k, ten, nd, f'{goc}/{ten}')
         out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
     lam_moi()
@@ -544,7 +559,7 @@ def tai_len_ho_so(bo, tep):
     goc, out = logic(config.INPUT_HO_SO), []
     bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
     for ten, nd in tep:
-        ten = Path(ten).name
+        ten = _ten_tep(ten)
         if ten.lower().endswith('.zip'):
             p = f'{goc}/{ten}'
         elif ten.lower().endswith('.pdf'):
@@ -567,7 +582,7 @@ def tai_len_dgn(ma_bo, tep):
     k, _ = ket_noi()
     goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
     for ten, nd in tep:
-        ten = Path(ten).name
+        ten = _ten_tep(ten)
         if not ten.lower().endswith('.dgn'):
             out.append((ten, None, 'chỉ nhận file .dgn'))
             continue

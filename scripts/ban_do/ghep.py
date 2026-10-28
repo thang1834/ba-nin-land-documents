@@ -8,6 +8,7 @@ level "chủ đạo" = level có số nguyên rơi vào nhiều đa giác nhất
 """
 
 import re
+import unicodedata
 from collections import Counter, defaultdict
 
 from . import hinh_hoc, nhan
@@ -37,7 +38,7 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None):
     nhan_ngoai = Counter()
     for t in nhan.giai_ma_texts(texts):
         i = _tim_da_giac((t['x'], t['y']), da_giac, khung)
-        dong = nhan.tach_dong(t['lines'])
+        dong = [unicodedata.normalize('NFC', d) for d in nhan.tach_dong(t['lines'])]   # nhãn DGN Unicode có thể lưu dấu rời
         if i is None:
             if len(t['lines']) > 1 or any(nhan.phan_loai(d, ma_loai_dat)[0] == 'so' for d in dong):
                 nhan_ngoai[t['level']] += 1

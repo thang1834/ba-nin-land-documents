@@ -47,11 +47,12 @@ def _load_json(p):
 
 
 def _luoi(rows):
-    """Dòng giá trị (dòng đầu là tiêu đề) → (tiêu đề, list dict theo tiêu đề), bỏ dòng trống."""
+    """Dòng giá trị (dòng đầu là tiêu đề) → (tiêu đề, list dict theo tiêu đề), bỏ dòng trống. Tiêu đề và ô chuỗi về NFC (biên đọc
+    chung cho xlsx trên máy lẫn Sheet trên kho)."""
     if not rows:
         return [], []
-    hdr = [str(h).strip() if h is not None else '' for h in rows[0]]
-    return hdr, [dict(zip(hdr, r)) for r in rows[1:] if any(v not in (None, '') for v in r)]
+    hdr = [config.nfc(h) for h in rows[0]]
+    return hdr, [dict(zip(hdr, (config.nfc_o(v) for v in r))) for r in rows[1:] if any(v not in (None, '') for v in r)]
 
 
 def _sheet_rows(path, sheet, header_row=1):
