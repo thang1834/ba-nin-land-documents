@@ -29,7 +29,7 @@ chay_giao_dien.bat
   - **Luồng Excel đất đai**: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày;
   - **Luồng hồ sơ quét (OCR)**: Chạy bước OCR, Rà soát OCR;
   - Hỏi đáp dưới mục **Tài liệu** (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết);
-  - chế độ kho (`KHO_BACKEND=drive`): thêm mục **Quản trị** với trang Quản trị kho (`views/8_quan_tri_kho.py`, chỉ máy quản trị dùng được — [mục 9.1](#91-trang-quản-trị-kho)); `app.py` chèn mục này trước Tài liệu để Hỏi đáp vẫn đứng cuối.
+  - chế độ kho (`KHO_BACKEND=drive`): thêm mục **Quản trị** với trang Quản trị kho (`views/8_quan_tri_kho.py`, chỉ máy quản trị dùng được — [mục 9.1](#91-trang-quản-trị-kho)); `app.py` chèn mục này trước Tài liệu để Hỏi đáp vẫn đứng cuối. Bản đóng gói phát người dùng (`config.BAN_PHAT_HANH`, [dong-goi.md](dong-goi.md)) không có mục này, và hộp Thêm địa bàn chỉ ghi tên địa bàn với Gmail để gửi quản trị.
 - `st.navigation` dạng dict mục → trang.
 - Tiêu đề mục `[data-testid="stNavSectionHeader"]` ẩn bằng CSS khi thanh bên thu gọn nên dải biểu tượng 60 px vẫn như cũ.
 - Trang Bản đồ mô tả ở [mục 6](#6-trang-bản-đồ); trang Hỏi đáp ở [mục 8](#8-trang-hỏi-đáp).
