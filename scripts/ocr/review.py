@@ -10,6 +10,7 @@ Chế độ kho Drive: bảng là Google Sheet cùng cột (tao_ra_soat_sheets /
 """
 
 import re
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -218,6 +219,12 @@ def write_review(path, rows, skipped, ho_so_counts):
     wb.save(path)
 
 
+def _chu(v):
+    """Ô chữ đọc từ bảng xlsx (biên đọc): NFC + bỏ khoảng trắng hai đầu; None → ''. Người kiểm gõ dấu tổ hợp trong Excel (trạng thái
+    "Đã kiểm", tên) vẫn khớp hằng số và giá trị máy đọc."""
+    return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
+
+
 def _norm_read(col, v):
     if v is None:
         return ''
@@ -232,7 +239,7 @@ def _norm_read(col, v):
             return float(v)
         except (TypeError, ValueError):
             return ''
-    s = str(v).strip()
+    s = _chu(v)
     if col in TEXT_COLS and s.endswith('.0') and s[:-2].isdigit():
         s = s[:-2]
     return s
@@ -244,8 +251,8 @@ def data_header(c, name):
 
 
 def _header_map(ws):
-    """{tiêu đề: chỉ số cột 1-based} của dòng 1."""
-    return {str(c.value).strip(): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
+    """{tiêu đề: chỉ số cột 1-based} của dòng 1 (tiêu đề NFC)."""
+    return {_chu(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
 
 
 def _number_format(c):
@@ -274,17 +281,17 @@ def read_review(path, full=False):
             continue
         g = lambda i: cells[i - 1].value  # noqa: E731
         rec = {
-            '_id': str(g(hm['ID dòng']) or '').strip(),
-            '_ma_ho_so': str(g(hm['Mã hồ sơ']) or '').strip(),
-            '_trang_thai': str(g(hm['Trạng thái rà soát']) or STATUS_CHUA).strip() or STATUS_CHUA,
-            '_ghi_chu_kiem': str(g(hm['Ghi chú người kiểm']) or '').strip() if 'Ghi chú người kiểm' in hm else '',
+            '_id': _chu(g(hm['ID dòng'])),
+            '_ma_ho_so': _chu(g(hm['Mã hồ sơ'])),
+            '_trang_thai': _chu(g(hm['Trạng thái rà soát'])) or STATUS_CHUA,
+            '_ghi_chu_kiem': _chu(g(hm['Ghi chú người kiểm'])) if 'Ghi chú người kiểm' in hm else '',
         }
         for c, i in data_idx.items():
             rec[c] = _norm_read(c, g(i))
         if full:
             rec['_row'] = r
             for k, h in meta.items():
-                rec[k] = str(g(hm[h]) or '').strip() if h in hm else ''
+                rec[k] = _chu(g(hm[h])) if h in hm else ''
             rec['_yellow'] = {c for c, i in data_idx.items()
                               if (cells[i - 1].fill is not None and cells[i - 1].fill.fgColor is not None
                                   and str(cells[i - 1].fill.fgColor.rgb).endswith('FFFF00'))}
@@ -313,7 +320,7 @@ def update_review(path, changes, new_rows=(), backup_dir=None):
     for r in range(2, ws.max_row + 1):
         v = ws.cell(r, id_col).value
         if v not in (None, ''):
-            rows_by_id[str(v).strip()] = r
+            rows_by_id[_chu(v)] = r
     for _id in changes:
         if _id not in rows_by_id:
             raise KeyError(f'Không có dòng ID "{_id}" trong {path.name}')

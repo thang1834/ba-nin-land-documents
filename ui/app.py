@@ -106,8 +106,10 @@ def _chon_tdp():
     chon = st.selectbox('Tổ dân phố', ds, key='tdp_chon', disabled=runner.is_running(),
                         help='Phạm vi làm việc: bản đồ, danh sách Cần quy chủ và đối chiếu chỉ tính thửa của TDP này '
                              '(theo phiên Bước 1 chạy gần nhất đã gắn TDP); Bước 2 chỉ xét dòng cùng TDP. "(cả xã)" = gộp mọi TDP. Gắn TDP cho phiên ở Bước 1.')
-    moi = '' if chon == CA_XA else chon
-    if moi != hien:
+    # So bằng khóa chuan_tdp và lưu dạng NFC: tên chọn và tên đã lưu chỉ khác cách gõ dấu / hoa thường thì không lưu lại — trước
+    # 28/10/2026 TDP dạng NFD trong phan_loai.json làm "chọn ≠ đã lưu" mãi → st.rerun() vô hạn
+    moi = '' if chon == CA_XA else config.nfc(chon)
+    if config.chuan_tdp(moi) != config.chuan_tdp(hien):
         config.luu_tdp(config.DIA_BAN, moi)
         st.cache_data.clear()
         st.rerun()

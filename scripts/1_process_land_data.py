@@ -209,7 +209,8 @@ def read_two_row_header_sheet(ws):
     Đọc sheet có header hai dòng: tên cột lấy ở dòng tên cột (tim_dong_ten_cot, thường là dòng 2), nếu trống thì lấy dòng ngay
     trên (ô gộp dọc như 'Đã thu hồi', 'STT'). Cặp 'Số tờ/Số thứ tự' thứ hai được đặt tên '(3 cấp)'. Cột không có tên ở cả hai dòng
     được đặt là 'Cột <chữ>'. Tên cột đã chuẩn hóa (chuan_hoa_ten_cot). Dữ liệu từ dòng kế sau dòng tên cột; chỉ xét tới ô có giá trị
-    thật (pham_vi_du_lieu).
+    thật (pham_vi_du_lieu). Ô chuỗi về NFC và bỏ khoảng trắng hai đầu (config.nfc_o): ô gõ dấu tổ hợp (11 ô ở file Cẩm Lý 28/10/2026)
+    ra kết quả giống ô gõ dấu gộp, Bước 2 không còn báo xung đột giả.
     """
     headers = []
     seen = {}
@@ -230,7 +231,7 @@ def read_two_row_header_sheet(ws):
         headers.append(name)
     rows = []
     for r in range(r2 + 1, max_r + 1):
-        values = [ws.cell(r, c).value for c in range(1, max_c + 1)]
+        values = [config.nfc_o(ws.cell(r, c).value) for c in range(1, max_c + 1)]
         if all(v is None or str(v).strip() == '' for v in values):
             continue
         rows.append(dict(zip(headers, values)))
@@ -293,14 +294,17 @@ def read_raw_file(path, log):
 
 
 def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
-    """Khóa tờ_thửa của thửa đã xử lý (hệ bản đồ địa chính) kèm địa chỉ để báo cáo."""
+    """Khóa tờ_thửa của thửa đã xử lý (hệ bản đồ địa chính) kèm địa chỉ để báo cáo. Tên sheet (--da-xu-ly-sheet) và tiêu đề cột so sau
+    khi chuẩn hóa như tên cột (NFC, gộp khoảng trắng)."""
+    sheet = chuan_hoa_ten_cot(sheet)
     entry = {'file': str(path), 'sheet': sheet}
     wb = excel_io.load_values(path, entry)
-    if sheet not in wb.sheetnames:
+    ten_sheet = {chuan_hoa_ten_cot(s): s for s in wb.sheetnames}
+    if sheet not in ten_sheet:
         raise SystemExit(f'✗ {path.name} không có sheet "{sheet}" (có: {wb.sheetnames}); chỉ định bằng --da-xu-ly-sheet')
-    ws = wb[sheet]
+    ws = wb[ten_sheet[sheet]]
     max_r, max_c = pham_vi_du_lieu(ws)
-    header = {str(ws.cell(1, c).value).strip(): c for c in range(1, max_c + 1) if ws.cell(1, c).value}
+    header = {chuan_hoa_ten_cot(ws.cell(1, c).value): c for c in range(1, max_c + 1) if ws.cell(1, c).value}
     for name in (DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA):
         if name not in header:
             raise SystemExit(f'✗ {path.name} thiếu cột "{name}" để đối chiếu')
@@ -313,7 +317,7 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
         if not k:
             continue
         n_rows += 1
-        keys.setdefault(k, []).append({'dong': r, 'dia_chi': ws.cell(r, c_addr).value if c_addr else None})
+        keys.setdefault(k, []).append({'dong': r, 'dia_chi': config.nfc_o(ws.cell(r, c_addr).value) if c_addr else None})
     entry.update({'cot_khoa': [DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA], 'so_dong_co_khoa': n_rows, 'so_khoa': len(keys)})
     log['da_xu_ly'] = entry
     return keys
@@ -526,7 +530,7 @@ def main():
     log_dir = Path(args.log_dir) if args.log_dir else out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
-    tdp = (args.tdp or '').strip() or config.tdp_tu_ten_file(args.moi)
+    tdp = ' '.join(config.nfc(args.tdp).split()) or config.tdp_tu_ten_file(args.moi)     # NFC, gộp khoảng trắng như tên suy từ file
     if not tdp:
         raise SystemExit(f'✗ Không suy được tên tổ dân phố từ tên file "{Path(args.moi).name}"; thêm --tdp "<tên TDP>"')
     log = {'run_id': args.run_id, 'tdp': tdp, 'thoi_gian': datetime.now().isoformat(timespec='seconds'),

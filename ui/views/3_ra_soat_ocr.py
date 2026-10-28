@@ -198,7 +198,9 @@ with left.container(height=H, border=False):
                    + '. Bấm Làm mới để thấy giá trị mới rồi sửa lại nếu cần.')
     wk = lambda c: ra_soat.widget_key(c, row['_id'], mtime)  # noqa: E731  — mtime đổi (lưu / làm mới) → widget nạp lại từ file
     with st.form(f'form_{row["_id"]}'):
-        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(row['_trang_thai']), horizontal=True, key=wk('_tt'))
+        # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
+        tt_hien = row['_trang_thai'] if row['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
+        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
         note = st.text_input('Ghi chú người kiểm', value=row['_ghi_chu_kiem'], key=wk('_gc'))
         s1, s2 = st.columns(2)
         save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch')
