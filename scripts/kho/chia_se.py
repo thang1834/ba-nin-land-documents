@@ -10,6 +10,7 @@ from kho import dinh_danh as dd
 from kho.loi import KhoKhongCo, KhoLoi
 
 VAI_TRO = ('reader', 'commenter', 'writer')
+TEN_VAI = {'owner': 'chủ sở hữu', 'writer': 'sửa', 'commenter': 'nhận xét', 'reader': 'xem'}    # vai Drive → chữ hiện cho người dùng
 _EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
 

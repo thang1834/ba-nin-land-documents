@@ -16,6 +16,7 @@ Việc nền của máy quản trị (token kho — đăng nhập trước: kho_
 
 Lịch chạy dưới tài khoản Windows đang đăng nhập (token kho mã hóa DPAPI chỉ tài khoản này đọc được) và chỉ khi tài khoản đó đang
 đăng nhập máy. Máy quản trị tắt thì file mới nằm tạm ở dung lượng người tạo — Bước 0 của mọi máy báo "việc nền không cập nhật".
+Trang Quản trị kho của giao diện (chế độ kho, máy quản trị) chạy các lệnh trên qua JobRunner và đọc TRANG_THAI + log của --lich.
 """
 
 import argparse
