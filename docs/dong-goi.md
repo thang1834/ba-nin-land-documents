@@ -76,6 +76,8 @@ Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
 
 ZIP nặng khoảng 180 MB.
 
+Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phút, 339 test đạt và 14 bỏ qua (phần không phát), ZIP 178 MB. Chạy giao diện của bản giải nén bằng Python của gói, không đặt `KHO_BACKEND`: chế độ kho Drive, thanh bên chỉ có hai luồng và Tài liệu, trang Hỏi đáp 61 câu (ẩn 4 câu quản trị).
+
 Đã thử bản giải nén ra thư mục khác:
 - giao diện chạy bằng Python của gói;
 - trang Hỏi đáp tìm được câu hỏi;
