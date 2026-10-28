@@ -1,5 +1,5 @@
 """Trang Hỏi đáp (tên file và url `huong_dan` giữ nguyên — các trang khác liên kết tới): ô tìm câu hỏi, câu hỏi thường gặp gộp theo nhóm
-(mỗi câu một expander), bên dưới là Hướng dẫn chi tiết nghiệp vụ Scan OCR và rà soát thu gọn (chọn mục, tải .md).
+(mỗi câu một expander), bên dưới là Hướng dẫn chi tiết nghiệp vụ Scan OCR và rà soát thu gọn (ô Mục: một mục hoặc toàn bộ).
 Nội dung ở ui/core/huong_dan.py (HOI_DAP, tim_hoi_dap, noi_dung)."""
 
 import streamlit as st
@@ -22,14 +22,14 @@ for nhom, ds in huong_dan.hoi_dap_theo_nhom(muc):
             st.markdown(tra_loi)
 
 st.divider()
+TOAN_BO = 'Toàn bộ hướng dẫn'
 with st.expander('📖 Hướng dẫn chi tiết — nghiệp vụ Scan OCR và rà soát', expanded=False):
-    c1, c2 = st.columns([5, 1], vertical_alignment='center')
-    chon = c1.segmented_control('Mục', [t for k, t in huong_dan.MUC if k != 'hoi_dap'], default=None, key='hd_muc',
-                                help='Chọn một mục để xem riêng; bỏ chọn để xem toàn bộ')
-    c2.download_button('Tải .md', huong_dan.noi_dung(dia_ban), file_name='Huong_dan_Scan_OCR_ra_soat.md', mime='text/markdown',
-                       width='stretch', help='Cả hướng dẫn chi tiết lẫn Hỏi đáp')
+    # Danh sách thả xuống, không phải dải nút: chín mục tên dài không vừa một hàng, segmented_control bị cắt ở mép phải và
+    # mục bị cắt không chọn lại được (28/10/2026).
+    chon = st.selectbox('Mục', [TOAN_BO] + [t for k, t in huong_dan.MUC if k != 'hoi_dap'], key='hd_muc',
+                        help='Chọn một mục để xem riêng, hoặc "Toàn bộ hướng dẫn" để xem hết')
     md = huong_dan.noi_dung(dia_ban, hoi_dap=False)          # Hỏi đáp đã vẽ ở trên
-    if chon:
+    if chon != TOAN_BO:
         # cắt đúng mục được chọn (mỗi mục bắt đầu bằng "## <tiêu đề>")
         for part in md.split('\n## '):
             if part.startswith(chon):

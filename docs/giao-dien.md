@@ -231,7 +231,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Trang nằm dưới mục **Tài liệu** của thanh bên (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết, xem [mục 1](#1-khởi-động-cấu-hình-và-điều-hướng)).
 - Ô *Tìm câu hỏi* (`tim_hoi_dap` — bỏ dấu, chữ thường, mọi từ gõ phải có trong câu hỏi hoặc trả lời).
 - Câu hỏi theo nhóm, mỗi câu một `st.expander` (đang tìm thì mở sẵn).
-- Bên dưới: expander *Hướng dẫn chi tiết* nghiệp vụ Scan OCR và rà soát với ô chọn mục và nút tải .md.
+- Bên dưới: expander *Hướng dẫn chi tiết* nghiệp vụ Scan OCR và rà soát với ô **Mục** là `st.selectbox` (mục đầu *Toàn bộ hướng dẫn*, rồi các mục của `huong_dan.MUC` trừ Hỏi đáp; nội dung cắt theo `## <tiêu đề>`). Trước là `segmented_control` + nút tải .md: chín mục tên dài bị cắt ở mép phải và không chọn lại được, bỏ ngày 28/10/2026.
 
 ## 9. Chế độ kho trên giao diện
 

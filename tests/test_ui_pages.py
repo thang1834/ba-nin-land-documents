@@ -102,16 +102,18 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
 
 def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
     """Trang Hỏi đáp: mỗi nhóm một subheader, mỗi câu một expander gập; ô Tìm câu hỏi lọc như tim_hoi_dap (không dấu), câu khớp mở
-    sẵn, nhóm không còn câu biến mất, không khớp thì báo; hướng dẫn chi tiết nằm trong expander gập với ô chọn mục (không có mục
-    Hỏi đáp) và nút tải .md, nội dung không lặp lại Hỏi đáp."""
+    sẵn, nhóm không còn câu biến mất, không khớp thì báo; hướng dẫn chi tiết nằm trong expander gập với ô Mục dạng danh sách thả
+    xuống (mục đầu "Toàn bộ hướng dẫn", không có mục Hỏi đáp), chuyển qua lại các mục được, không còn nút tải .md, nội dung không
+    lặp lại Hỏi đáp."""
     from core import huong_dan
     at = _run('6_huong_dan.py')
     assert [s.value for s in at.subheader] == huong_dan.NHOM_HOI_DAP
     assert [e.label for e in at.expander[:-1]] == [q for _, q, _ in huong_dan.HOI_DAP] and not any(e.proto.expanded for e in at.expander)
     assert at.expander[0].markdown[0].value.startswith('| Bước |')
     hd = at.expander[-1]
-    assert hd.label.startswith('📖 Hướng dẫn chi tiết') and at.get('download_button')[0].label == 'Tải .md'
-    assert list(at.segmented_control(key='hd_muc').options) == [t for k, t in huong_dan.MUC if k != 'hoi_dap']
+    assert hd.label.startswith('📖 Hướng dẫn chi tiết') and not at.get('download_button')       # không còn nút tải .md
+    assert list(at.selectbox(key='hd_muc').options) == ['Toàn bộ hướng dẫn'] + [t for k, t in huong_dan.MUC if k != 'hoi_dap']
+    assert at.selectbox(key='hd_muc').value == 'Toàn bộ hướng dẫn' and not at.segmented_control
     assert any('Quy trình một phiên' in m.value for m in hd.markdown) and not any('## 9. Hỏi đáp' in m.value for m in hd.markdown)
     at.text_input(key='hd_tim').set_value('ep chay lai').run()
     assert not at.exception, at.exception
@@ -122,10 +124,15 @@ def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
     at.text_input(key='hd_tim').set_value('xyz không có').run()
     assert len(at.expander) == 1 and not at.subheader and at.caption[0].value.startswith('Không có câu nào khớp')
     at.text_input(key='hd_tim').set_value('').run()
-    at.segmented_control(key='hd_muc').set_value('2. Chuẩn bị: quét và đặt tên file').run()
+    at.selectbox(key='hd_muc').set_value('2. Chuẩn bị: quét và đặt tên file').run()
     assert not at.exception, at.exception
     md = [m.value for m in at.expander[-1].markdown]
     assert md[-1].startswith('## 2. Chuẩn bị') and not any('Quy trình một phiên' in m for m in md)
+    at.selectbox(key='hd_muc').set_value('8. Lỗi thường gặp').run()                   # sang mục khác rồi quay lại được
+    assert [m.value for m in at.expander[-1].markdown][-1].startswith('## 8. Lỗi thường gặp')
+    at.selectbox(key='hd_muc').set_value('Toàn bộ hướng dẫn').run()
+    md = [m.value for m in at.expander[-1].markdown]
+    assert any('Quy trình một phiên' in m for m in md) and any('## 8. Lỗi thường gặp' in m for m in md)
 
 
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
