@@ -1,11 +1,18 @@
 """
-Yêu cầu gửi máy quản trị: việc người làm không tự làm được vì chỉ chủ sở hữu file (tài khoản kho) mới làm được. Hiện có một loại:
-'thung_rac' — bỏ vào thùng rác file đầu ra cũ thuộc người khác mà lần chạy mới không sinh lại (dong_bo.day ghi 'can_kho_bo').
+Yêu cầu gửi máy quản trị: việc người làm không tự làm được. Hai loại:
+- 'thung_rac' — bỏ vào thùng rác file đầu ra cũ thuộc người khác mà lần chạy mới không sinh lại (dong_bo.day ghi 'can_kho_bo'); chỉ
+  chủ sở hữu file (tài khoản kho) làm được nên việc nền (kho_nhan_so_huu.py) tự làm.
+- 'dia_ban' (29/10/2026) — thành viên xin địa bàn mới: tạo thư mục <tinh>/<phuong> trên kho và chia sẻ cho Gmail người gửi. Việc nền
+  KHÔNG tự làm (tạo địa bàn là việc quản trị quyết): trang Quản trị kho, tab Địa bàn & thành viên, liệt kê và quản trị bấm Tạo và
+  chia sẻ (core/kho_ui.lam_yeu_cau_dia_ban) hoặc Từ chối — cả hai kết thúc bằng ket_thuc().
 Người làm vẫn di chuyển được file của người khác (đã kiểm F-13 trên Drive thật) nên di chuyển không cần yêu cầu.
 
   gui(kho, 'thung_rac', [{'id', 'duong_dan'}], lý do)   → _he_thong/yeu_cau/<giờ>_<máy>_<hex>.json
-  xu_ly(kho)                                            (token kho) làm mọi yêu cầu, ghi kết quả vào chính file yêu cầu rồi chuyển
-                                                         sang _he_thong/yeu_cau/da_xu_ly/
+  gui(kho, 'dia_ban', [], dia_ban='Bắc Ninh/Cẩm Lý')    → cùng chỗ; nội dung có 'dia_ban' (tên có dấu) và 'ma' (bac_ninh/cam_ly)
+  dang_cho(kho, loai)                                   yêu cầu chưa làm, lọc theo loại
+  xu_ly(kho)                                            (token kho) làm mọi yêu cầu thung_rac, ghi kết quả vào chính file yêu cầu rồi
+                                                         chuyển sang _he_thong/yeu_cau/da_xu_ly/; yêu cầu dia_ban chỉ báo, để nguyên
+  ket_thuc(kho, t, d, kết quả)                          (token kho) ghi kết quả một yêu cầu rồi chuyển sang da_xu_ly/
 
 Máy quản trị chỉ làm khi yêu cầu hợp lệ: đường dẫn khai đúng là file có ID đó, nằm trong phần đầu ra của một địa bàn (dot/,
 theo_doi/, ban_do/ — không bao giờ dau_vao/, _he_thong/, templates/, chuan/) và người gửi đang có quyền sửa địa bàn đó.
@@ -20,21 +27,32 @@ import secrets
 from datetime import datetime
 
 from kho import so_huu
-from kho.kho import la_dia_ban
+from kho.kho import la_dia_ban, tach_ten_hien_thi
 from kho.loi import KhoLoi
 
 THU_MUC = '_he_thong/yeu_cau'
 DA_XU_LY = f'{THU_MUC}/da_xu_ly'
-LOAI = ('thung_rac',)
+LOAI = ('thung_rac', 'dia_ban')
 GK = 'yeu_cau'
 _DUOC_BO = re.compile(r'^[^/]+/[^/]+/(dot|theo_doi|ban_do)/')
 
 
-def gui(kho, loai, muc, ly_do=''):
+def ten_dia_ban(ten):
+    """Tên địa bàn người dùng gõ → (mã 'bac_ninh/cam_ly', tên hiển thị 'Bắc Ninh/Cẩm Lý'); không phải dạng <tỉnh>/<phường> → ValueError."""
+    ma, hien_thi = tach_ten_hien_thi(ten)
+    if not la_dia_ban(ma):
+        raise ValueError(f'Địa bàn phải có dạng <tỉnh>/<phường>: {ten!r}')
+    return ma, hien_thi or ma
+
+
+def gui(kho, loai, muc, ly_do='', dia_ban=''):
     if loai not in LOAI:
         raise ValueError(f'Loại yêu cầu không hợp lệ: {loai!r}')
     d = {'loai': loai, 'muc': [{'id': m['id'], 'duong_dan': m['duong_dan']} for m in muc], 'ly_do': ly_do,
          'tu': kho.ai.email, 'may': kho.ai.may, 'job': kho.ai.viec, 'luc': datetime.now().strftime('%Y-%m-%dT%H:%M:%S')}
+    if loai == 'dia_ban':
+        ma, hien_thi = ten_dia_ban(dia_ban)
+        d.update(dia_ban=hien_thi, ma=ma)
     ten = f'{datetime.now():%Y%m%d_%H%M%S}_{kho.ai.may}_{secrets.token_hex(2)}.json'
     t = kho.ghi_bytes(f'{THU_MUC}/{ten}', json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
     kho.dr.sua(t.id, {'properties': {'gk': GK}})          # không gom vào đợt chuyển sở hữu: chủ file là bằng chứng người gửi
@@ -61,6 +79,19 @@ def cho_xu_ly(kho):
             except (KhoLoi, ValueError):
                 out.append((t, {'loai': '?', 'muc': []}))
     return sorted(out, key=lambda x: x[0].duong_dan)
+
+
+def dang_cho(kho, loai=None):
+    """Như cho_xu_ly, lọc theo loại ('thung_rac' / 'dia_ban'; None = mọi loại)."""
+    return [(t, d) for t, d in cho_xu_ly(kho) if loai is None or d.get('loai') == loai]
+
+
+def ket_thuc(kho, t, d, ket_qua):
+    """(Token kho) Ghi kết quả vào chính file yêu cầu (thung_rac: [(đường dẫn, kết quả)]; dia_ban: 'xong' | 'tu_choi: …') rồi chuyển
+    sang da_xu_ly/."""
+    d.update(ket_qua=ket_qua, xu_ly_luc=datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), xu_ly_boi=kho.ai.email)
+    kho.ghi_bytes(t.duong_dan, json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    kho.di_chuyen(t.duong_dan, f'{DA_XU_LY}/{t.duong_dan.rsplit("/", 1)[1]}')
 
 
 def _nguoi_gui_sua_duoc(kho, email, p):
@@ -90,9 +121,14 @@ def _bo_mot(kho, m, nguoi_gui):
 
 
 def xu_ly(kho):
-    """(Token kho) Làm mọi yêu cầu đang chờ. → [{'yeu_cau', 'tu', 'ket_qua': [(đường dẫn, kết quả)]}]."""
+    """(Token kho) Làm mọi yêu cầu thung_rac đang chờ; yêu cầu dia_ban để nguyên cho quản trị, chỉ đưa vào báo cáo với 'cho_quan_tri'.
+    → [{'yeu_cau', 'tu', 'ket_qua': [(đường dẫn, kết quả)]} | {'yeu_cau', 'tu', 'ket_qua': [], 'cho_quan_tri': True, 'dia_ban'}]."""
     bao_cao = []
     for t, d in cho_xu_ly(kho):
+        ten = t.duong_dan.rsplit('/', 1)[1]
+        if d.get('loai') == 'dia_ban':
+            bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': [], 'cho_quan_tri': True, 'dia_ban': d.get('dia_ban')})
+            continue
         ket = []
         nguoi_gui = nguoi_gui_that(kho, t, d)
         for m in d.get('muc') or []:
@@ -106,8 +142,6 @@ def xu_ly(kho):
             except KhoLoi as e:
                 kq = f'loi: {e}'
             ket.append((m.get('duong_dan'), kq))
-        d.update(ket_qua=ket, xu_ly_luc=datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), xu_ly_boi=kho.ai.email)
-        kho.ghi_bytes(t.duong_dan, json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
-        kho.di_chuyen(t.duong_dan, f'{DA_XU_LY}/{t.duong_dan.rsplit("/", 1)[1]}')
-        bao_cao.append({'yeu_cau': t.duong_dan.rsplit('/', 1)[1], 'tu': d.get('tu'), 'ket_qua': ket})
+        ket_thuc(kho, t, d, ket)
+        bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': ket})
     return bao_cao

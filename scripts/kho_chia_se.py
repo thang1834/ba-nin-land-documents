@@ -15,7 +15,8 @@ trong app là bản không dấu (bac_ninh/cam_ly, như data/), còn trên Drive
 đã có với tên khác thì đổi theo. Gõ không dấu thì giữ nguyên tên đang có trên Drive. Mọi lệnh dưới nhận cả hai cách gõ. --them-nguoi cấp trọn gói: sửa các địa bàn được giao và _he_thong (khóa, nhật ký, số liệu
 dung lượng), xem templates và chuan.
 Trước khi bỏ quyền một người nghỉ: chạy kho_nhan_so_huu.py để file họ tạo đã về kho.
-Trang Quản trị kho của giao diện (chế độ kho, máy quản trị) làm được --liet-ke, --them-nguoi, --thu bằng cùng các hàm kho/chia_se.py.
+Trang Quản trị kho của giao diện (chế độ kho, máy quản trị) làm được --liet-ke, --them-nguoi, --thu bằng cùng các hàm kho/chia_se.py,
+và tạo + chia sẻ địa bàn theo yêu cầu thành viên gửi từ hộp Thêm địa bàn (kho/yeu_cau.py loại 'dia_ban') — không cần chạy --tao / --them-nguoi tay.
 """
 
 import argparse
