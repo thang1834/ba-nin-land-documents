@@ -87,7 +87,9 @@ Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`): biên dịch 2
 6. **Kiểm** trên bản sao `thu_test/` (mã biên dịch cộng `tests/`, `docs/`… theo git):
    - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
    - `0_kiem_tra.py --help` chạy được.
-   - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`.
+   - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ hai file:
+     - `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`;
+     - `test_dong_goi.py`: file này kiểm quy ước trên mã nguồn.
 7. **Nén** `BaNin/` thành `dist/BaNin_<ngày>_<commit>.zip`.
 
 Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-tri.md) mục 8. `tests/test_dong_goi.py` kiểm các quy ước này ngay trên máy dev.

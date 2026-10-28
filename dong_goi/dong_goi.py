@@ -331,9 +331,9 @@ def main():
     r = subprocess.run([py, '-X', 'utf8', 'scripts/0_kiem_tra.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
     if r.returncode:
         raise LoiDongGoi(f'0_kiem_tra.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
-    # test_nap_lai: nạp lại khi sửa file .py không áp dụng cho .pyd
+    # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
     r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
-                        '--ignore=tests/test_nap_lai.py'], cwd=thu, capture_output=True, text=True)
+                        '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], cwd=thu, capture_output=True, text=True)
     print('   ' + (r.stdout.strip().splitlines() or ['?'])[-1])
     if r.returncode:
         (log_dir / 'pytest.log').write_text(r.stdout + r.stderr, encoding='utf-8')
