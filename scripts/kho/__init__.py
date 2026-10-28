@@ -39,17 +39,30 @@ CHE_DO = ('local', 'drive')
 VIEC_ENV, VAI_ENV = 'GTDD_KHO_VIEC', 'GTDD_KHO_VAI'      # bộ chạy kho đặt cho script bước: job và token đang dùng
 
 
+def _che_do_nguon():
+    """(giá trị đặt, nguồn): 'bien' = biến KHO_BACKEND, 'cau_hinh' = data/cau_hinh.json["kho"], 'mac_dinh' = không đặt gì ('')."""
+    v = (os.environ.get(config.KHO_BACKEND_ENV) or '').strip().lower()
+    if v:
+        return v, 'bien'
+    try:
+        v = str(json.loads(config.CAU_HINH_FILE.read_text(encoding='utf-8')).get('kho') or '').strip().lower()
+    except (OSError, ValueError, AttributeError):
+        v = ''
+    return (v, 'cau_hinh') if v else ('', 'mac_dinh')
+
+
 def che_do():
     """'local' (data/ trên máy, như trước) hoặc 'drive': biến KHO_BACKEND > data/cau_hinh.json["kho"] > 'local'."""
-    v = (os.environ.get(config.KHO_BACKEND_ENV) or '').strip().lower()
-    if not v:
-        try:
-            v = str(json.loads(config.CAU_HINH_FILE.read_text(encoding='utf-8')).get('kho') or '').strip().lower()
-        except (OSError, ValueError, AttributeError):
-            v = ''
+    v, _ = _che_do_nguon()
     if v and v not in CHE_DO:
         raise ValueError(f'{config.KHO_BACKEND_ENV} phải là local hoặc drive, nhận {v!r}')
     return v or 'local'
+
+
+def nguon_che_do():
+    """Chế độ kho của máy này đặt ở đâu: 'bien' (biến môi trường KHO_BACKEND), 'cau_hinh' (data/cau_hinh.json["kho"]) hay 'mac_dinh'
+    (không đặt → local) — trang Quản trị kho hiện cho quản trị biết phải đổi ở đâu."""
+    return _che_do_nguon()[1]
 
 
 def ten_may():

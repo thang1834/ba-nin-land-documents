@@ -15,7 +15,7 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Báo cáo ngày** | Điền số liệu hôm nay của từng TDP vào file mẫu BÁO CÁO HẰNG NGÀY của phường, lịch 2 giờ/lần | `scripts/bao_cao_ngay.py` |
 | **Tình trạng toàn trình** | Bước nào xong, còn thiếu trường gì, lệnh cho bước tiếp | `scripts/tinh_trang.py` |
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
-| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, bảy trang gom theo luồng (Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
+| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, bảy trang gom theo luồng (Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
 Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên cho mỗi bộ hồ sơ quét. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
@@ -82,7 +82,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Bước 0–5, tình trạng toàn trình | Hoạt động — đã kiểm trên dữ liệu thật (Bước 3 mới kiểm trên dữ liệu giả) |
 | Bản đồ (đọc .dgn, trang Bản đồ, bộ bản đồ) | Hoạt động — đọc .dgn cần MicroStation V8i trên máy |
 | Báo cáo ngày theo mẫu phường | Hoạt động (mẫu 28/10/2026) |
-| Giao diện web cục bộ | Hoạt động — 7 trang |
+| Giao diện web cục bộ | Hoạt động — 7 trang (+ Quản trị kho ở chế độ kho) |
 | Kho dữ liệu chung Google Drive + Sheets | Đang xây — giai đoạn 1–6/6 xong phần mã, đã chạy thật với dữ liệu giả; còn thí điểm trên dữ liệu thật và chuyển hẳn (`KHO_BACKEND=drive` mọi máy) |
 
 Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/kien-truc.md) mục 7.
@@ -93,7 +93,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-360 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
+371 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
 
 ## Tài liệu
 

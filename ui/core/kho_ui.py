@@ -14,7 +14,9 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
 - tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
-  việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho.
+  việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho;
+- máy quản trị (la_quan_tri): tạo địa bàn + chia sẻ từ hộp Thêm địa bàn (tao_dia_ban) và số liệu / thao tác của trang Quản trị kho
+  (quan_tri_tom_tat, quan_tri_quyen, them_nguoi, thu_quyen, don_khoa_het_han) — đều bằng Kho của tài khoản kho (ket_noi_quan_tri).
 """
 
 import io
@@ -162,23 +164,31 @@ def _la_tai_khoan_kho(k):
 
 
 def la_quan_tri():
-    """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ): Gmail đang đăng nhập chính là tài khoản kho, hoặc máy đã đăng nhập
-    tài khoản kho (kho_dang_nhap.py --kho — máy quản trị)."""
+    """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ, trang Quản trị kho): Gmail đang đăng nhập chính là tài khoản kho, hoặc
+    máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị)."""
     from kho import xac_thuc
     return _la_tai_khoan_kho(ket_noi()[0]) or xac_thuc.co_token('kho')
+
+
+def ket_noi_quan_tri():
+    """Kho bằng tài khoản kho (máy quản trị): Gmail đang đăng nhập là tài khoản kho thì dùng luôn kết nối đó, không thì mở bằng token kho
+    (kho_dang_nhap.py --kho; một lời gọi about, nhớ NHO_GIAY giây — lam_moi() bỏ). Máy không có token kho → KhoChuaDangNhap."""
+    import kho
+    k = ket_noi()[0]
+    if _la_tai_khoan_kho(k):
+        return k
+    return _nho_tam(('quan_tri',), lambda: kho.mo_kho('kho', 'giao_dien'))
 
 
 def tao_dia_ban(ten, emails):
     """(Quản trị) Tạo địa bàn 'Tỉnh/Phường' trên kho bằng tài khoản kho — tên có dấu trên Drive, thuộc tính điểm vào như
     kho_chia_se.py --tao — rồi cấp trọn gói (chia_se.them_nguoi, như --them-nguoi) cho từng Gmail. → đường dẫn logic 'tinh/phuong'."""
-    import kho
     from kho import chia_se
     from kho.kho import tach_ten_hien_thi
     sai = [e for e in emails if not chia_se.email_hop_le(e)]
     if sai:
         raise ValueError(f'Gmail không hợp lệ: {", ".join(sai)}')
-    k = ket_noi()[0]
-    kq = k if _la_tai_khoan_kho(k) else kho.mo_kho('kho', 'giao_dien')
+    kq = ket_noi_quan_tri()
     t = kq.dam_bao_diem_vao(*tach_ten_hien_thi(ten))
     for e in emails:
         if e.casefold() != (kq.kho_email or '').casefold():          # tài khoản kho là chủ sở hữu, không tự cấp cho mình
@@ -629,7 +639,8 @@ def _mo_dang_nhap():
                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
 
 
-def _thanh_dung_luong(st, nhan, dl):
+def thanh_dung_luong(st, nhan, dl):
+    """Thanh dung lượng (progress) hoặc một dòng khi không giới hạn — thanh bên và trang Quản trị kho."""
     from kho import dung_luong
     if dl.gioi_han:
         st.progress(min(1.0, dl.ty_le), text=f'{nhan}: {dung_luong.gb(dl.da_dung)} / {dung_luong.gb(dl.gioi_han)}')
@@ -687,11 +698,11 @@ def ve_thanh_ben(runner):
         xac_thuc.dang_xuat('nguoi')
         lam_moi()
         st.rerun()
-    _thanh_dung_luong(st, 'Gmail của bạn', tt['ca_nhan'])
+    thanh_dung_luong(st, 'Gmail của bạn', tt['ca_nhan'])
     if tt['kho'] is None:
         st.caption('Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).')
     else:
-        _thanh_dung_luong(st, 'Kho', tt['kho'])
+        thanh_dung_luong(st, 'Kho', tt['kho'])
         muc, cau = dung_luong.danh_gia_kho(tt['kho'])
         if muc != dung_luong.OK:
             (st.error if muc == dung_luong.ERR else st.warning)(cau)
@@ -722,3 +733,75 @@ def ve_thanh_ben(runner):
     if db:
         st.link_button('Mở địa bàn trên Drive', f'https://drive.google.com/drive/folders/{db}', width='stretch')
     return True
+
+
+# ---------------------------------------------------------------- trang Quản trị kho (chỉ máy quản trị, Kho của tài khoản kho)
+def quan_tri_tom_tat():
+    """Số liệu trang Quản trị kho (nhớ 30 s): 'email' tài khoản kho; 'dia_ban' mọi địa bàn trên kho (TepKho); 'cho_chuyen' file app tạo
+    của mọi người chưa thuộc kho (so_huu.cho_chuyen); 'dung_luong' tài khoản kho đo trực tiếp; 'ban_ghi' _he_thong/dung_luong.json việc
+    nền ghi lần cuối (None nếu chưa); 'siet_khoa_den' mốc siết khóa tiêu đề Sheet trong _he_thong/viec_nen.json; 'khoa' mọi khóa trên kho
+    [(Khoa, còn hạn)]."""
+    import kho_nhan_so_huu as vn
+    from kho import dung_luong, khoa, so_huu
+    from kho.loi import KhoLoi
+    kq = ket_noi_quan_tri()
+
+    def doc():
+        try:
+            tt = json.loads(kq.doc_bytes(vn.TRANG_THAI)) if kq.thong_tin(vn.TRANG_THAI) else {}
+        except (KhoLoi, ValueError):
+            tt = {}
+        try:
+            ban_ghi = dung_luong.doc_ban_ghi_kho(kq)
+        except (KhoLoi, ValueError, TypeError):
+            ban_ghi = None
+        return {'email': kq.ai.email, 'dia_ban': kq.liet_ke_dia_ban(), 'cho_chuyen': so_huu.cho_chuyen(kq.dr, kq.kho_email),
+                'dung_luong': dung_luong.doc(kq.dr), 'ban_ghi': ban_ghi, 'siet_khoa_den': tt.get('siet_khoa_den'),
+                'khoa': khoa.liet_ke_khoa(kq)}
+    return _nho_tam(('quan_tri_tom_tat',), doc, giay=30)
+
+
+def quan_tri_quyen(dia_ban):
+    """Ai có quyền gì với thư mục địa bàn trên kho (chia_se.liet_ke_quyen, nhớ 30 s) → [{'email', 'vai', 'loai', 'cho_nhan'}]."""
+    from kho import chia_se
+    kq = ket_noi_quan_tri()
+    return _nho_tam(('quan_tri_quyen', dia_ban), lambda: chia_se.liet_ke_quyen(kq, dia_ban), giay=30)
+
+
+def them_nguoi(dia_ban, email):
+    """(Quản trị) Cấp trọn gói cho một Gmail trên địa bàn như kho_chia_se.py --them-nguoi: sửa địa bàn và _he_thong, xem templates và
+    chuan → [(thư mục, vai)]. Email sai → ValueError; thư mục chung chưa có trên kho → KhoKhongCo."""
+    from kho import chia_se
+    goi = chia_se.them_nguoi(ket_noi_quan_tri(), email, [dia_ban])
+    lam_moi()
+    return goi
+
+
+def thu_quyen(dia_ban, email, ca_chung=False):
+    """(Quản trị) Bỏ quyền của email trên địa bàn (chia_se.thu_quyen); ca_chung=True bỏ cả ở các thư mục chung của gói người làm
+    (_he_thong, templates, chuan — người nghỉ hẳn). → [(thư mục, có quyền riêng để bỏ)]; thư mục chung chưa có trên kho tính False."""
+    from kho import chia_se
+    from kho.loi import KhoKhongCo
+    kq = ket_noi_quan_tri()
+    out = [(dia_ban, chia_se.thu_quyen(kq, dia_ban, email))]
+    if ca_chung:
+        for p, _ in chia_se.GOI_NGUOI_LAM:
+            try:
+                out.append((p, chia_se.thu_quyen(kq, p, email)))
+            except KhoKhongCo:
+                out.append((p, False))
+    lam_moi()
+    return out
+
+
+def don_khoa_het_han():
+    """(Quản trị) Bỏ vào thùng rác các file khóa đã hết hạn mà tài khoản kho — và Gmail đang đăng nhập máy này, nếu khác — sở hữu
+    (khoa.don_khoa_cua_minh, như bước dọn của việc nền nhưng không chờ 1 ngày). Khóa hết hạn của người khác chỉ máy họ bỏ được.
+    → số khóa đã bỏ."""
+    from kho import khoa
+    k, kq = ket_noi()[0], ket_noi_quan_tri()
+    so = khoa.don_khoa_cua_minh(kq)
+    if kq is not k:
+        so += khoa.don_khoa_cua_minh(k)
+    lam_moi()
+    return so

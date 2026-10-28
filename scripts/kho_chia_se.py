@@ -15,6 +15,7 @@ trong app là bản không dấu (bac_ninh/cam_ly, như data/), còn trên Drive
 đã có với tên khác thì đổi theo. Gõ không dấu thì giữ nguyên tên đang có trên Drive. Mọi lệnh dưới nhận cả hai cách gõ. --them-nguoi cấp trọn gói: sửa các địa bàn được giao và _he_thong (khóa, nhật ký, số liệu
 dung lượng), xem templates và chuan.
 Trước khi bỏ quyền một người nghỉ: chạy kho_nhan_so_huu.py để file họ tạo đã về kho.
+Trang Quản trị kho của giao diện (chế độ kho, máy quản trị) làm được --liet-ke, --them-nguoi, --thu bằng cùng các hàm kho/chia_se.py.
 """
 
 import argparse
@@ -27,7 +28,7 @@ from kho.kho import tach_ten_hien_thi  # noqa: E402
 from kho.loi import KhoLoi  # noqa: E402
 
 OK, WARN, ERR = '✓', '⚠', '✗'
-TEN_VAI = {'owner': 'chủ sở hữu', 'writer': 'sửa', 'commenter': 'nhận xét', 'reader': 'xem'}
+TEN_VAI = chia_se.TEN_VAI
 
 
 def _logic(ten):
