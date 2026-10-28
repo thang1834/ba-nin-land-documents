@@ -78,7 +78,7 @@ def khop_sheet_tdp(ten_sheet):
     """{khóa TDP: tên sheet} của mẫu, bỏ sheet BÁO CÁO TỔNG; hai sheet cùng khóa → giữ sheet đầu. → (khớp, cảnh báo)."""
     khop, canh_bao = {}, []
     for ten in ten_sheet:
-        if ten.strip() == SHEET_TONG:
+        if config.chuan_tdp(ten) == config.chuan_tdp(SHEET_TONG):      # tên sheet tổng gõ dấu tổ hợp / hoa thường khác vẫn nhận ra
             continue
         k = khoa_tdp(ten)
         if not k:
@@ -423,11 +423,12 @@ def kiem_tinh_lai(nd, kq):
             v = wb[ten].cell(r['dong'], c).value
             if _loi(v):
                 loi.append(f'{ten}!{get_column_letter(c)}{r["dong"]} = {v}')
-    if SHEET_TONG in wb.sheetnames:
-        for row in wb[SHEET_TONG].iter_rows(min_row=7, max_row=25, values_only=True):
+    ten_tong = next((s for s in wb.sheetnames if config.chuan_tdp(s) == config.chuan_tdp(SHEET_TONG)), None)
+    if ten_tong:
+        for row in wb[ten_tong].iter_rows(min_row=7, max_row=25, values_only=True):
             if row[1] in (None, ''):
                 continue
-            tong[str(row[1]).strip()] = {'tong': row[2], 'thu_thap': row[3], 'can_quy_chu': row[4], 'da_quy_chu': row[5], 'con': row[7]}
+            tong[config.nfc(row[1])] = {'tong': row[2], 'thu_thap': row[3], 'can_quy_chu': row[4], 'da_quy_chu': row[5], 'con': row[7]}
             loi += [f'{SHEET_TONG} "{row[1]}": {v}' for v in row[2:10] if _loi(v)]
     return {'engine': 'libreoffice', 'loi': loi, 'tong': tong}
 

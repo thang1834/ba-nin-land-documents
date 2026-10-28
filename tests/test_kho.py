@@ -245,6 +245,7 @@ def test_thu_muc_tao_tay_tren_web_duoc_gan_diem_vao(mc):
         kho.dam_bao_diem_vao('bac_giang/yen_dung/dot')
 
 
+@pytest.mark.ngoai_goi
 def test_cli_chia_se(mc, capsys):
     import kho_chia_se
     assert kho_chia_se.main(['--tao', 'bac_giang/yen_dung'], kho=kho_cua(mc, KHO)) == 0
@@ -255,6 +256,7 @@ def test_cli_chia_se(mc, capsys):
     assert kho_chia_se.main(['--cap', '', BINH], kho=kho_cua(mc, KHO)) == 1
 
 
+@pytest.mark.ngoai_goi
 def test_cli_nhan_so_huu_ghi_dung_luong(mc, capsys):
     import kho_nhan_so_huu
     an = kho_cua(mc, AN)
@@ -387,6 +389,7 @@ def song(mc, monkeypatch, tmp_path):
     return chay
 
 
+@pytest.mark.ngoai_goi
 def test_kiem_thu_song_tren_drive_gia_moi_muc_dat(song, mc):
     ma, kq, muc = song()
     assert ma == 0 and [m['ma'] for m in kq['muc'] if m['ket_qua'] == 'khong_dat'] == []
@@ -401,12 +404,14 @@ def test_kiem_thu_song_tren_drive_gia_moi_muc_dat(song, mc):
                                     if f['properties'].get('gj') == kq['lan_chay'] and not f['trashed'] and f['id'] != thu.id]
 
 
+@pytest.mark.ngoai_goi
 def test_kiem_thu_song_ghi_nhan_khi_drive_khong_cho_di_chuyen(song, mc):
     mc.editor_di_chuyen = False
     ma, _, muc = song()
     assert ma == 0 and muc['F-13']['chi_tiet'].count('thành viên KHÔNG di chuyển được') == 2
 
 
+@pytest.mark.ngoai_goi
 def test_kiem_thu_song_dung_ngay_khi_token_nguoi_la_tai_khoan_kho(song):
     ma, kq, muc = song(kn_email=KHO)
     assert ma == 1 and list(muc) == ['K01'] and 'Gmail thành viên' in muc['K01']['chi_tiet']
@@ -441,6 +446,7 @@ def test_nhan_thu_muc_tinh_xa_tao_tay_ten_co_dau():
     assert len([f for f in m.files.values() if f['mimeType'] == dd.MIME_THU_MUC and m.goc in f['parents']]) == 1
 
 
+@pytest.mark.ngoai_goi
 def test_them_nguoi_tron_goi(mc, capsys):
     import kho_chia_se
     kho = kho_cua(mc, KHO)
@@ -468,6 +474,7 @@ def test_tach_ten_hien_thi():
         tach_ten_hien_thi('Bắc Ninh/!!!')
 
 
+@pytest.mark.ngoai_goi
 def test_tao_dia_ban_ten_co_dau_va_doi_ten_thu_muc_khong_dau(capsys):
     """Gõ "Bắc Giang/Yên Dũng": Drive mang tên có dấu, app dùng bac_giang/yen_dung; thư mục cũ tên không dấu (cam_ly) được đổi
     sang "Cẩm Lý" khi gõ tên có dấu, gõ không dấu thì không đổi lại."""

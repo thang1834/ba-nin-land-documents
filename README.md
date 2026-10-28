@@ -39,7 +39,7 @@ Phát cho máy khác **không kèm mã nguồn** (mã biên dịch bằng Nuitka
 python -X utf8 dong_goi/dong_goi.py
 ```
 
-Ra `dist/BaNin_<ngày>_<commit>.zip`. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md).
+Ra `dist/BaNin_<ngày>_<commit>.zip`: bản phát hành cho người dùng, không có phần quản trị (trang Quản trị kho, script quản trị kho), mặc định chạy chế độ kho Drive. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md).
 
 ## Chạy nhanh
 
@@ -102,7 +102,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-387 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
+406 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
 
 ## Tài liệu
 

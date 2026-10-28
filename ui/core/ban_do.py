@@ -97,11 +97,13 @@ def _sua_bo(ham):
 
 def tao_bo(ten, mau=None):
     """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
-    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới). Trên kho thư mục bộ có khi tải .dgn đầu tiên lên."""
-    ten = (ten or '').strip()
+    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới). Trên kho thư mục bộ có khi tải .dgn đầu tiên lên.
+    Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.chuan_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
+    ten = ' '.join(paths.config.nfc(ten).split())
+    khoa_ten = paths.config.chuan_tdp(ten)
 
     def sua(cfg):
-        if any(b['ten'].casefold() == ten.casefold() for b in cfg['bo'].values()):
+        if any(paths.config.chuan_tdp(b['ten']) == khoa_ten for b in cfg['bo'].values()):
             raise ValueError(f'Đã có bộ tên "{ten}"')
         ma = ma_bo_tu_ten(ten, cfg['bo'])
         cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
@@ -121,7 +123,7 @@ def doi_bo(ma, ten=None, mau=None):
         if ma not in cfg['bo']:
             raise KeyError(ma)
         if ten is not None and ten.strip():
-            cfg['bo'][ma]['ten'] = ten.strip()
+            cfg['bo'][ma]['ten'] = ' '.join(paths.config.nfc(ten).split())
         if mau:
             cfg['bo'][ma]['mau'] = mau
     return _sua_bo(sua)[0]
@@ -174,19 +176,19 @@ def nap_gd1(path):
             continue
         df = xl.parse(sheet, header=1).dropna(how='all')
         for _, r in df.iterrows():
-            khoa = T.text(r.get('Mã tờ-thửa'))
+            khoa = T.chuan_so(r.get('Mã tờ-thửa'))                 # biên đọc Excel: chuỗi NFC (file Bước 1 cũ có thể còn dấu rời)
             if not khoa or khoa in out:
                 continue
-            rec = {c: T.text(r.get(c)) for c in GD1_COT}
+            rec = {c: T.chuan_so(r.get(c)) for c in GD1_COT}
             rec['Sheet nguồn'] = sheet
             rec['Lý do rà soát'] = ''
             out[khoa] = rec
     if GD1_RA_SOAT_SHEET in xl.sheet_names:
         df = xl.parse(GD1_RA_SOAT_SHEET, header=1).dropna(how='all')
         for _, r in df.iterrows():
-            khoa = T.text(r.get('Mã tờ-thửa'))
+            khoa = T.chuan_so(r.get('Mã tờ-thửa'))
             if khoa in out:
-                out[khoa]['Lý do rà soát'] = T.text(r.get('Lý do'))
+                out[khoa]['Lý do rà soát'] = T.chuan_so(r.get('Lý do'))
     xl.close()
     return out
 
@@ -197,14 +199,16 @@ def duong_dan_gd1(ma_dot):
 
 def nap_gd1_theo_tdp(cac, tdp_chon=''):
     """Gộp Bước 1 của nhiều đợt — mỗi TDP một đợt: cac = [(tdp, đường dẫn PHAN_LOAI_DAT), …] (tdp '' = đợt chưa gắn TDP).
-    Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
+    Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (so bằng config.chuan_tdp — khác hoa/thường, cách gõ dấu vẫn là
+    một TDP; không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
+    cfg = paths.config
     out, trung = {}, {}
     for tdp, path in cac:
         for khoa, rec in nap_gd1(path).items():
             rec = dict(rec, TDP=tdp)
             if khoa in out:
                 trung.setdefault(khoa, [out[khoa]['TDP']]).append(tdp)
-                if tdp_chon and tdp == tdp_chon and out[khoa]['TDP'] != tdp_chon:
+                if tdp_chon and cfg.chuan_tdp(tdp) == cfg.chuan_tdp(tdp_chon) and cfg.chuan_tdp(out[khoa]['TDP']) != cfg.chuan_tdp(tdp_chon):
                     out[khoa] = rec
                 continue
             out[khoa] = rec
@@ -231,12 +235,12 @@ def nap_cap_nhat(path):
     wb.close()
     out = {}
     if rows:
-        hdr = [T.text(h) for h in rows[0]]
+        hdr = [T.chuan_so(h) for h in rows[0]]                     # biên đọc Excel: tiêu đề và ô chuỗi NFC (file sửa tay trong Excel)
         for r in rows[1:]:
             d = dict(zip(hdr, r))
-            khoa = T.text(d.get('Mã tờ-thửa'))
+            khoa = T.chuan_so(d.get('Mã tờ-thửa'))
             if khoa:
-                out[khoa] = {c: T.text(d.get(c)) for c in CAP_NHAT_COT}
+                out[khoa] = {c: T.chuan_so(d.get(c)) for c in CAP_NHAT_COT}
     return out
 
 
@@ -246,9 +250,9 @@ def kiem_cap_nhat(gia_tri):
     for c, v in gia_tri.items():
         if c not in CAP_NHAT_SUA:
             loi.append(f'cột "{c}" không sửa được từ bản đồ')
-        elif c in DROPDOWNS and v and v not in DROPDOWNS[c]:
+        elif c in DROPDOWNS and T.chuan_so(v) and T.chuan_so(v) not in DROPDOWNS[c]:
             loi.append(f'"{c}" phải là một trong {DROPDOWNS[c]}')
-    if T.text(gia_tri.get('Xác minh chủ')) == 'Đã xác minh' and not T.text(gia_tri.get('Chủ sử dụng xác minh')):
+    if T.chuan_so(gia_tri.get('Xác minh chủ')) == 'Đã xác minh' and not T.chuan_so(gia_tri.get('Chủ sử dụng xác minh')):
         loi.append('Đã xác minh nhưng trống chủ sử dụng')
     return loi
 
@@ -261,7 +265,7 @@ def _ban_ghi(khoa, so_to, so_thua, gia_tri):
     if loi:
         raise ValueError('; '.join(loi))
     return {'Mã tờ-thửa': khoa, 'Số tờ bản đồ': str(so_to), 'Số thứ tự thửa đất': str(so_thua),
-            **{c: T.text(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+            **{c: T.chuan_so(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 
 def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
@@ -339,9 +343,9 @@ def nap_cap_nhat_kho(b, file_id):
     from kho.bang import BangRef
     out = {}
     for r in b.doc(BangRef(file_id, CAP_NHAT_SHEET), cot_cap_nhat_sheets()):
-        khoa = T.text(r.get('Mã tờ-thửa'))
+        khoa = T.chuan_so(r.get('Mã tờ-thửa'))
         if khoa:
-            out[khoa] = {c: T.text(r.get(c)) for c in CAP_NHAT_COT}
+            out[khoa] = {c: T.chuan_so(r.get(c)) for c in CAP_NHAT_COT}
     return out
 
 
@@ -365,7 +369,7 @@ def trang_thai(rec, cn=None, tdp_chon=''):
     """rec: dòng Bước 1 (dict) hoặc None; cn: dòng cập nhật từ bản đồ (dict) hoặc None; tdp_chon: TDP đang làm ('' = cả xã)."""
     if ngoai_pham_vi(rec, tdp_chon):
         return 'TDP khác'
-    if cn and T.text(cn.get('Xác minh chủ')) == 'Đã xác minh':
+    if cn and T.chuan_so(cn.get('Xác minh chủ')) == 'Đã xác minh':
         return 'Đã xác minh'
     if rec is None:
         return 'Không có trong Bước 1'
@@ -495,7 +499,7 @@ def _khac_nhau(a, b):
     ly_do = []
     if (a.get('ma_loai_dat') or '') != (b.get('ma_loai_dat') or ''):
         ly_do.append(f'loại đất {b.get("ma_loai_dat") or "—"} → {a.get("ma_loai_dat") or "—"}')
-    if (a.get('chu') or '').strip() != (b.get('chu') or '').strip():
+    if paths.config.chuan_tdp(a.get('chu')) != paths.config.chuan_tdp(b.get('chu')):      # NFC, không phân biệt hoa/thường, khoảng trắng
         ly_do.append(f'chủ "{b.get("chu") or "—"}" → "{a.get("chu") or "—"}"')
     da, db_ = a.get('dien_tich_tinh'), b.get('dien_tich_tinh')
     lech_dt = da is not None and db_ is not None and abs(da - db_) > LECH_DIEN_TICH_M2 and abs(da - db_) > LECH_DIEN_TICH_TY_LE * max(da, db_)

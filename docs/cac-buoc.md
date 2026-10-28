@@ -75,6 +75,7 @@ Quy tắc đã chốt:
 - Đối chiếu đã xử lý theo cột *Số hiệu tờ / Số thứ tự thửa trên bản đồ địa chính*.
 - Mã ghép (`ODT+CLN`) phân loại theo mã đầu và đưa vào `Cần rà soát`.
 - Excel đọc bằng openpyxl; `.xls/.ods` hoặc `.xlsx` có công thức chưa lưu giá trị được LibreOffice chuyển/tính lại vào thư mục tạm (file gốc không đổi; log ghi `doc_bang`).
+- **Chuẩn hóa Unicode NFC ở biên đọc (28/10/2026)**: mọi ô chuỗi đọc từ Excel (`read_two_row_header_sheet`, file đã xử lý), tên sheet `--da-xu-ly-sheet`, `--tdp` (gộp khoảng trắng) và mã phiên (`config.thu_muc_dot`) về dạng NFC — dấu gộp — và bỏ khoảng trắng hai đầu (`config.nfc` / `nfc_o`); ô số giữ kiểu. File Cẩm Lý 28/10/2026 có 11 ô gõ dấu tổ hợp (NFD: chữ rời + dấu): trước đó hai file gộp ghi `Khác biệt trùng khóa` giả (`'Phạm Văn Sắc' ≠ 'Phạm Văn Sắc'`) và Bước 2 báo xung đột giả. Giá trị ghi ra `PHAN_LOAI_DAT.xlsx` từ nay là NFC (nhìn giống hệt nguồn).
 
 ---
 
@@ -87,7 +88,9 @@ python -X utf8 scripts/2_gcn_tracker.py --input "data/<địa bàn>/dot/<mã phi
 - Tạo/cập nhật `data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx` (sheet `THEO DÕI`, `Xung đột nguồn`, `HƯỚNG DẪN`; chạy trên kho: Google Sheet ghi theo dòng — [kho-drive.md](kho-drive.md) mục 6).
 - Cột xanh A–M từ Bước 1 (gồm TDP, Tên chủ, Thông tin chủ); cột vàng N–AI nhập tay với dropdown; cột `Kiểm tra` là công thức cảnh báo.
 - Chạy lại: giữ mọi dòng cũ, thêm thửa mới theo khóa, thửa biến mất/đổi nguồn ghi `Xung đột nguồn` — mỗi lần chạy là một phiên (một TDP) nên dòng thuộc TDP khác không bị coi là mất nguồn; dòng cũ chưa có TDP được điền từ nguồn.
-- Đổi nguồn xét trên 5 cột `Loại đất`, `Mã loại đất`, `Diện tích`, `Tên chủ`, `Thông tin chủ`, so sau khi bỏ khoảng trắng đầu cuối, bỏ `.0` của số và **chuẩn hóa Unicode NFC** (`chuan_so`): tên gõ dấu tổ hợp (chữ rời + dấu, gặp 4 ô ở file Cẩm Lý 28/10/2026) không bị báo khác với tên gõ dấu gộp; giá trị ghi vào sổ vẫn giữ nguyên dạng nguồn.
+- Đổi nguồn xét trên 5 cột `Loại đất`, `Mã loại đất`, `Diện tích`, `Tên chủ`, `Thông tin chủ`, so sau khi bỏ khoảng trắng đầu cuối, bỏ `.0` của số và **chuẩn hóa Unicode NFC**: tên gõ dấu tổ hợp (chữ rời + dấu, gặp 4 ô ở file Cẩm Lý 28/10/2026) không bị báo khác với tên gõ dấu gộp. Từ 28/10/2026 nguồn (`read_source`) và sổ (`read_existing`, sổ .xlsx trên kho) đọc vào đều đã NFC + bỏ khoảng trắng hai đầu (`nfc_khung`; Google Sheet đã NFC sẵn qua `kho/kieu.chuoi`), nên **giá trị ghi vào sổ là dạng NFC** — ô gõ dấu rời trong nguồn hay sổ được ghi lại bằng dấu gộp, nhìn giống hệt; `chuan_so` giữ làm lớp phòng thủ cho dữ liệu đưa thẳng vào `merge()`.
+- Dòng sổ thuộc TDP khác đợt đang chạy xét bằng khóa `config.chuan_tdp` (NFC, gộp khoảng trắng, không phân biệt hoa/thường) — TDP gõ `BÍCH ĐỘNG` hay dấu rời vẫn là một TDP.
+- Cột `Kiểm tra` là công thức Excel / Sheets so chuỗi thô: ô gõ dấu rời ngay trong Excel có thể không bị công thức bắt nhưng `check_rules` của giao diện (đã chuẩn hóa) vẫn cảnh báo — chấp nhận, không sửa công thức.
 - Sao lưu ở `data/<địa bàn>/theo_doi/sao_luu/`.
 
 ---
@@ -148,6 +151,7 @@ python -X utf8 scripts/4_ocr_processor.py --source "data/<địa bàn>/dau_vao/h
 - **Quy tắc đọc thêm 22/10**: ngày ký trên dòng chấm (`Ngày .. 28. . tháng . . 10. năm .. 20 03`); phần biến động không có dòng ngày vẫn tách từng câu chuyển quyền (tặng cho / để thừa kế cho / thành tài sản riêng của) → người nhận của câu cuối là chủ hiện tại, chủ cũ không lập dòng; tên GT ↔ GCN lệch một ký tự (Võ/Vũ) vẫn ghép, ghi chú xem ảnh (`validate._names_close`); năm sinh/số giấy tờ của một chủ chỉ lấy tới chủ kế tiếp; sơ đồ thửa (mục III) lệch số thửa/diện tích với mục II → ghi chú. `--phan-tich-lai`: phân tích lại từ text đã lưu sau khi sửa quy tắc, không OCR lại. `--chi-tao-ra-soat`: tạo lại bảng rà soát từ JSON.
 - **Địa chỉ thửa 2 cấp và mã xã (chốt 23/10/2026, `ocr/dia_chi.py`)**: cột X lấy dòng "Địa chỉ thửa đất" trên GCN (không lấy "Địa chỉ thường trú" của chủ), bỏ nhãn và ghi chú trong ngoặc, rồi chuyển `<thôn/xứ đồng>, <TDP>, <xã/thị trấn>, <huyện>, tỉnh Bắc Giang` → `<thôn/xứ đồng giữ nguyên>, <TDP sau sáp nhập>, <Phường sau sáp nhập>, TP. Bắc Ninh` theo hai bảng tra trong `data/templates/reference/` (TDP trùng tên phân biệt theo xã cũ); cột B = mã ĐVHC của phường đó. Mẫu 2003 không có dòng địa chỉ: ghép dòng thôn in rời + "Tại: <thị trấn>" + huyện/tỉnh (`extract._dia_chi_2003`, cờ `suy_ra`, ghi chú để người kiểm xem lại ảnh). Không nhận ra TDP/xã hoặc tên ứng với nhiều phường (Quảng Minh) → giữ địa chỉ gốc, B trống, ghi lý do và đưa vào Xem lại thông tin.
 - **V/W (tờ/thửa BĐĐC)**: V = T + 100 nếu T < 55, ngược lại V = T; W = U — tính ở Bước 4 và tính lại ở Bước 5 khi ô trống (người kiểm điền tay thì giữ).
+- **Text OCR về Unicode NFC ngay ở biên (28/10/2026)**: text model trả về (`extract.llm_page`, cả lượt đọc lại dòng viết tay), text layer PDF (`extract.text_layer`), từng từ Tesseract trước khi tính offset (`extract._fill_words`), text đã lưu trong JSON khi `--phan-tich-lai` (`text`, `text_alt`, `text_focus`). `fold()` phải giữ nguyên độ dài để truy ngược nên **không** chuẩn hóa ở đó: text dấu rời qua `fold()` còn nguyên dấu, nhãn `ho va ten`, `OWNER_RE`… không khớp. Khóa tra địa chỉ 2 cấp (`dia_chi._f`) NFC trước khi bỏ dấu. Bảng rà soát đọc từ xlsx (`review.read_review`: tiêu đề, ID, trạng thái, ô chữ) cũng NFC — người kiểm gõ `Đã kiểm` bằng dấu rời trong Excel vẫn được tính là đã kiểm.
 - **Quy tắc trích GCN đã chốt theo dữ liệu thật**:
   - mẫu 2024 "Loại đất: <loại 1> <DT1>; <loại 2> <DT2>" → Z/AA và AE/AF;
   - "Thửa đất được tách ra từ thửa …" là thửa gốc, không sinh dòng;
@@ -192,7 +196,7 @@ Tham số:
 
 Cách điền và kiểm:
 
-- Giá trị trong bảng rà soát là giá trị nhập; dòng `Loại bỏ` không vào báo cáo (liệt kê ở DoiChieu, STT trống); ô người kiểm sửa ghi `cũ → mới` cùng ghi chú vào DoiChieu.
+- Giá trị trong bảng rà soát là giá trị nhập; dòng `Loại bỏ` không vào báo cáo (liệt kê ở DoiChieu, STT trống); ô người kiểm sửa ghi `cũ → mới` cùng ghi chú vào DoiChieu — so với giá trị máy đọc sau khi chuẩn hóa NFC (`_same`): gõ lại y hệt bằng dấu tổ hợp không bị ghi là sửa. Chấm điểm theo bộ chuẩn (`danh_gia_ocr._s`) cũng so chuỗi sau NFC.
 - Cổng kiểm mẫu: 6 sheet, header, vị trí cột B/C/D/I/J, công thức dòng 4.
 - Báo cáo `data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx` (mỗi lần xuất một file mới, ví dụ `BaoCao_ThuThap_OCR_24-10-2026_14h05.xlsx`; chỉ trùng khi xuất hai lần trong cùng phút → báo "Đã có báo cáo …; không ghi đè") giữ CachNhap, danh mục, dropdown (mở rộng tới dòng cuối), viền, font Times New Roman 12.
 - Cột B = mã ĐVHC cấp xã theo phường sau sáp nhập (text, giữ 0 đầu, ví dụ `07777`; trống khi chưa tra được); CCCD/mã text giữ 0 đầu; ngày đầy đủ là ngày Excel `dd/mm/yyyy`.

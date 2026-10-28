@@ -114,12 +114,14 @@ def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
         report(ERR, f'{label}: không mở được ({type(e).__name__}: {e})')
         return
     if required_sheet:
-        if required_sheet not in wb.sheetnames:
+        ten_sheet = {stage1.chuan_hoa_ten_cot(s): s for s in wb.sheetnames}      # tên sheet / tiêu đề so sau NFC như Bước 1
+        required_sheet = stage1.chuan_hoa_ten_cot(required_sheet)
+        if required_sheet not in ten_sheet:
             report(ERR, f'{label}: không có sheet "{required_sheet}" (có: {wb.sheetnames})')
             return
-        ws = wb[required_sheet]
+        ws = wb[ten_sheet[required_sheet]]
         max_r, max_c = stage1.pham_vi_du_lieu(ws)            # chỉ tới ô có giá trị thật (sheet kẻ khung tới đáy không làm chậm)
-        header = {str(ws.cell(1, c).value).strip() for c in range(1, max_c + 1) if ws.cell(1, c).value}
+        header = {stage1.chuan_hoa_ten_cot(ws.cell(1, c).value) for c in range(1, max_c + 1) if ws.cell(1, c).value}
         missing = [c for c in (stage1.DA_XU_LY_COL_TO, stage1.DA_XU_LY_COL_THUA) if c not in header]
         report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {max(0, max_r - 3)} dòng dữ liệu'
                + (f', THIẾU cột {missing}' if missing else ''))

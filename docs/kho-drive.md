@@ -33,7 +33,7 @@ Mục lục
   - giai đoạn 4 (nhiều máy cùng một phiên OCR — mục 7) xong phần mã — Bước 4 ba pha (`kho/dieu_phoi.py`), sắp xếp và `--ghi-de` ngay trên Drive, bảng `TRANG_THAI`, `tinh_trang` đọc từ kho;
   - giai đoạn 5 (giao diện chế độ kho — mục 8) xong phần thanh bên, chọn / tải lên từ kho, Tham gia OCR và bảng điều phối;
   - giai đoạn 6 (mục 9) xong công cụ chuyển `data/` hiện có lên kho và kéo về (`kho_chuyen_len.py`, `kho_keo_ve.py`) — còn thí điểm trên dữ liệu thật rồi chuyển hẳn (mục 10);
-  - máy chưa đặt `KHO_BACKEND=drive` vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`).
+  - máy chưa đặt `KHO_BACKEND=drive` vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`); riêng máy cài từ gói đóng gói (`config.BAN_PHAT_HANH`, [dong-goi.md](dong-goi.md)) mặc định `drive`.
 
 ## 2. Tài khoản kho, Google Cloud và đóng gói
 
@@ -104,7 +104,7 @@ Chi tiết từng lệnh: chia sẻ ở mục 4.2, việc nền ở mục 5.3, c
 - Mỗi file mang thuộc tính:
   - `gp` = 32 hex sha256 của **tên** logic (không phải cả đường dẫn, nên di chuyển cả thư mục — `_cu_<ts>/` — không phải sửa file con);
   - `gn` tên logic, `gd` mã phiên, `gm/gj/gt` máy/job/giờ ghi;
-  - file tải thẳng trên web (không thuộc tính) nhận theo tên.
+  - file tải thẳng trên web (không thuộc tính) nhận theo tên — hỏi Drive cả tên dạng NFC và NFD (tên đặt bằng dấu tổ hợp trên máy người tải vẫn nhận ra, không bị tải lại thành bản trùng), tên logic trả về luôn NFC (`Kho._ten_logic`); tên khóa thuê băm sau NFC (`khoa._gl`).
 - Trùng tên (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa; tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại, thua thì bỏ thư mục rỗng của mình.
 - `neu_phien_ban` chặn ghi đè khi Drive đã đổi (kiểm-rồi-làm, không nguyên tử — khóa thuê ở giai đoạn 2, mục 5.1).
 - File nhị phân kiểm sha256 ngay khi Drive nhận.

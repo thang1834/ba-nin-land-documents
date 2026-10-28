@@ -7,10 +7,11 @@ import streamlit as st
 from core import huong_dan, paths
 
 dia_ban = paths.config.DIA_BAN or 'bac_ninh/viet_yen'
+quan_tri = not paths.config.BAN_PHAT_HANH        # bản đóng gói phát người dùng: ẩn câu và đoạn chỉ cho quản trị
 
 tim = st.text_input('Tìm câu hỏi', key='hd_tim', placeholder='Gõ vài chữ của câu hỏi hoặc câu trả lời, không cần dấu — ví dụ: ep chay lai, khoa, ban do',
                     help='Lọc theo chữ trong câu hỏi và câu trả lời; không phân biệt hoa thường, có dấu hay không').strip()
-muc = huong_dan.tim_hoi_dap(tim)
+muc = huong_dan.tim_hoi_dap(tim, quan_tri)
 if tim:
     st.caption(f'{len(muc)} câu khớp "{tim}"' if muc else f'Không có câu nào khớp "{tim}" — thử ít chữ hơn.')
 else:
@@ -28,7 +29,7 @@ with st.expander('📖 Hướng dẫn chi tiết — nghiệp vụ Scan OCR và 
     # mục bị cắt không chọn lại được (28/10/2026).
     chon = st.selectbox('Mục', [TOAN_BO] + [t for k, t in huong_dan.MUC if k != 'hoi_dap'], key='hd_muc',
                         help='Chọn một mục để xem riêng, hoặc "Toàn bộ hướng dẫn" để xem hết')
-    md = huong_dan.noi_dung(dia_ban, hoi_dap=False)          # Hỏi đáp đã vẽ ở trên
+    md = huong_dan.noi_dung(dia_ban, hoi_dap=False, quan_tri=quan_tri)          # Hỏi đáp đã vẽ ở trên
     if chon != TOAN_BO:
         # cắt đúng mục được chọn (mỗi mục bắt đầu bằng "## <tiêu đề>")
         for part in md.split('\n## '):

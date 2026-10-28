@@ -1129,8 +1129,9 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
 tdp_chon = paths.tdp_hien()
 dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}   # đợt Bước 1 chạy gần nhất của mỗi TDP
 dot_list = list(dot_theo_tdp.values())
+phien_tdp = next((m for t, m in dot_theo_tdp.items() if cfg.chuan_tdp(t) == cfg.chuan_tdp(tdp_chon)), None) if tdp_chon else None   # tên TDP so bằng khóa chuan_tdp
 h1, h2, h3, h4 = st.columns([1, 1, 1, 3], vertical_alignment='bottom')
-h1.markdown(f'**TDP {tdp_chon}**' + (f' · phiên {dot_theo_tdp[tdp_chon]}' if tdp_chon in dot_theo_tdp else ' · **chưa có phiên Bước 1**')
+h1.markdown(f'**TDP {tdp_chon}**' + (f' · phiên {phien_tdp}' if phien_tdp else ' · **chưa có phiên Bước 1**')
             if tdp_chon else f'**Cả xã** · {len(dot_list)} phiên Bước 1' if dot_list else '**Chưa có kết quả Bước 1**',
             help='Chọn Tổ dân phố ở thanh bên để lọc; thửa của TDP khác tô xám "TDP khác".')
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
@@ -1413,18 +1414,25 @@ with c_the:
             goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
             k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{cn_mtime}_'
             XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
+            # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
+            # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
+            khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
+            for c, ds in (('Xác minh chủ', XM), ('Tình trạng cấp GCN', GCN)):
+                if khoi_tao[c] not in ds:
+                    st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
+                    khoi_tao[c] = ''
             for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
                 st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
                            + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
             with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
                 gia_tri = {
-                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=goc.get('Chủ sử dụng xác minh', ''), key=k + 'chu'),
-                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(goc.get('Xác minh chủ', '') or ''), key=k + 'xm'),
-                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(goc.get('Tình trạng cấp GCN', '') or ''), key=k + 'gcn'),
-                    'Số điện thoại': st.text_input('Số điện thoại', value=goc.get('Số điện thoại', ''), key=k + 'dt'),
-                    'Ghi chú': st.text_area('Ghi chú', value=goc.get('Ghi chú', ''), height=70, key=k + 'gc'),
+                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao['Chủ sử dụng xác minh'], key=k + 'chu'),
+                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao['Xác minh chủ']), key=k + 'xm'),
+                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao['Tình trạng cấp GCN']), key=k + 'gcn'),
+                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao['Số điện thoại'], key=k + 'dt'),
+                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao['Ghi chú'], height=70, key=k + 'gc'),
                 }
-                thay_doi = any(BD.T.text(gia_tri[c]) != BD.T.text(goc.get(c, '')) for c in BD.CAP_NHAT_SUA)   # so sau khi chuẩn hóa như lúc ghi
+                thay_doi = any(BD.T.chuan_so(gia_tri[c]) != khoi_tao[c] for c in BD.CAP_NHAT_SUA)   # so sau khi chuẩn hóa như lúc ghi
                 if thay_doi:
                     loi = BD.kiem_cap_nhat(gia_tri)
                     if loi:

@@ -70,9 +70,10 @@ def tdp_cua_dot(td):
 
 
 def tdp_tu_log(log):
-    """(TDP, suy_tu_ten_file) từ nội dung phan_loai.json (đọc trên máy hoặc từ kho)."""
+    """(TDP, suy_tu_ten_file) từ nội dung phan_loai.json (đọc trên máy hoặc từ kho). TDP về NFC, gộp khoảng trắng như Bước 1 ghi từ
+    28/10/2026 — log cũ ghi tên gõ dấu tổ hợp từng làm ô Tổ dân phố ở thanh bên rerun mãi."""
     if log.get('tdp'):
-        return str(log['tdp']), False
+        return ' '.join(config.nfc(log['tdp']).split()), False
     files = log.get('doc_file') or []
     return (config.tdp_tu_ten_file(files[0].get('file', '')) if files else ''), True
 

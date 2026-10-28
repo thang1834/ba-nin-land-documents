@@ -96,6 +96,14 @@ SO_COLUMNS = ('STT', 'Số tờ bản đồ', 'Số thứ tự thửa đất', '
 PHIEN_BAN_CAU_TRUC = 1
 
 
+def nfc_khung(df):
+    """Biên đọc Excel: mọi ô chuỗi của DataFrame về NFC + bỏ khoảng trắng hai đầu (config.nfc_o), cột số giữ nguyên — sửa tại chỗ, trả về df."""
+    for c in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_datetime64_any_dtype(df[c]):
+            df[c] = df[c].map(config.nfc_o).astype(df[c].dtype)      # giữ dtype: cột toàn trống không thành float64 (hết gán chuỗi được)
+    return df
+
+
 def read_source(path):
     frames = []
     for sheet, loai in SOURCE_SHEETS.items():
@@ -116,7 +124,7 @@ def read_source(path):
     missing = [c for c in SOURCE_COLUMNS if c not in src.columns]
     if missing:
         raise SystemExit(f'✗ Nguồn thiếu cột {missing}')
-    src = src[SOURCE_COLUMNS].copy()
+    src = nfc_khung(src[SOURCE_COLUMNS].copy())
     src['Mã tờ-thửa'] = src['Mã tờ-thửa'].astype(str).str.strip()
     src = src[src['Mã tờ-thửa'].ne('') & src['Mã tờ-thửa'].ne('nan')]
     dup = src[src.duplicated('Mã tờ-thửa', keep=False)]
@@ -129,8 +137,7 @@ def read_source(path):
 def read_existing(path):
     if not path.exists():
         return None
-    df = pd.read_excel(path, sheet_name=TRACKER_SHEET, header=0, dtype=str)
-    df = df.dropna(how='all')
+    df = nfc_khung(pd.read_excel(path, sheet_name=TRACKER_SHEET, header=0, dtype=str).dropna(how='all'))
     if 'Mã tờ-thửa' not in df.columns:
         raise SystemExit(f'✗ {path} không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay')
     for c in ALL_COLUMNS:
@@ -148,7 +155,8 @@ def text(v):
 
 def chuan_so(v):
     """Giá trị để so sổ với nguồn: text() rồi chuẩn hóa Unicode NFC — tên gõ dấu tổ hợp ("a" + dấu nặng rời, gặp ở file Cẩm Lý
-    28/10/2026) không bị coi là khác tên gõ dấu gộp."""
+    28/10/2026) không bị coi là khác tên gõ dấu gộp. Từ 28/10 các biên đọc đã NFC (nfc_khung, ui/core/tracker_io) — đây là lớp
+    phòng thủ cho dữ liệu đưa thẳng vào merge()."""
     return unicodedata.normalize('NFC', text(v))
 
 
@@ -166,12 +174,12 @@ def merge(src, existing):
     for c in MANUAL_COLUMNS:
         new_rows[c] = DEFAULTS.get(c, '')
     src_idx = src.set_index('Mã tờ-thửa')
-    tdp_nguon = {text(t) for t in src['TDP']} - {''} if 'TDP' in src.columns else set()
+    tdp_nguon = {config.chuan_tdp(t) for t in src['TDP']} - {''} if 'TDP' in src.columns else set()   # khóa TDP: NFC, không phân biệt hoa/thường
     bo_qua_tdp = 0
     for i, row in existing.iterrows():
         k = row['Mã tờ-thửa']
         if k not in src_idx.index:
-            if tdp_nguon and text(row.get('TDP')) and text(row.get('TDP')) not in tdp_nguon:
+            if tdp_nguon and text(row.get('TDP')) and config.chuan_tdp(row.get('TDP')) not in tdp_nguon:
                 bo_qua_tdp += 1              # thửa thuộc TDP khác đợt này → không xét
                 continue
             conflicts.append({'Mã tờ-thửa': k, 'Cột': '(dòng)', 'Giá trị đang theo dõi': '', 'Giá trị nguồn mới': '',
@@ -300,7 +308,7 @@ def doc_so_kho(k, b, dia_ban):
     tam = Path(tempfile.mkdtemp(prefix='gtdd_so_'))
     try:
         k.tai_ve(t.duong_dan, tam / config.THEO_DOI_FILE)
-        return pd.read_excel(tam / config.THEO_DOI_FILE, sheet_name=TRACKER_SHEET, dtype=str), t
+        return nfc_khung(pd.read_excel(tam / config.THEO_DOI_FILE, sheet_name=TRACKER_SHEET, dtype=str)), t
     finally:
         shutil.rmtree(tam, ignore_errors=True)
 
