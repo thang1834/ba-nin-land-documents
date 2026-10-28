@@ -1,0 +1,304 @@
+# Các bước xử lý — lệnh dòng lệnh và quy tắc đã chốt
+
+Mỗi bước là một script trong `scripts/`, chạy từ thư mục dự án với `python -X utf8`; giao diện web ([giao-dien.md](giao-dien.md)) chỉ dựng đúng các lệnh này. `data/<địa bàn>` là `data/<tỉnh>/<phường>` ([kien-truc.md](kien-truc.md) mục 3). Chạy các bước trên kho Google Drive qua bộ chạy `chay_tren_kho.py` xem [kho-drive.md](kho-drive.md). Thông báo lỗi và cách xử lý xem [loi-thuong-gap.md](loi-thuong-gap.md).
+
+Mục lục
+
+1. [Bước 0 — kiểm tra trước khi chạy (theo luồng)](#1-bước-0--kiểm-tra-trước-khi-chạy-theo-luồng)
+2. [Bước 1 — gộp, lọc, phân loại](#2-bước-1--gộp-lọc-phân-loại)
+3. [Bước 2 — sổ theo dõi](#3-bước-2--sổ-theo-dõi)
+4. [Bước 3 — đơn Word](#4-bước-3--đơn-word)
+5. [Bước 4 — tiếp nhận và OCR](#5-bước-4--tiếp-nhận-và-ocr)
+6. [Rà soát kết quả OCR (bắt buộc trước Bước 5)](#6-rà-soát-kết-quả-ocr-bắt-buộc-trước-bước-5)
+7. [Bước 5 — báo cáo Excel](#7-bước-5--báo-cáo-excel)
+8. [Tình trạng toàn trình](#8-tình-trạng-toàn-trình)
+9. [Báo cáo ngày cho phường](#9-báo-cáo-ngày-cho-phường)
+10. [Đọc bản đồ địa chính DGN](#10-đọc-bản-đồ-địa-chính-dgn)
+
+---
+
+## 1. Bước 0 — kiểm tra trước khi chạy (theo luồng)
+
+```bash
+python -X utf8 scripts/0_kiem_tra.py --luong excel --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "data/<địa bàn>/dau_vao/excel/<TDP cũ>.xlsx" --da-xu-ly "data/<địa bàn>/dau_vao/excel/<tổng hợp đã xử lý>.xlsx" --dot <mã phiên>
+python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --sap-xep --dot <mã phiên>
+```
+
+- `--luong {excel,ocr}` chỉ kiểm phần luồng đó cần — đây là lệnh mà Bước 0 của trang Chạy bước Excel / Chạy bước OCR gọi. Không truyền `--luong` thì kiểm cả hai như trước (lệnh cũ vẫn đúng):
+
+```bash
+python -X utf8 scripts/0_kiem_tra.py --moi "..." --cu "..." --da-xu-ly "..." --incoming data/<địa bàn>/dau_vao/ho_so_quet/ --dot <mã phiên>
+```
+
+- Tiêu đề log ghi luồng — `BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2 → 3)` hoặc `… — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)` — giao diện đọc dòng này để ghi luồng vào Lịch sử chạy (`tien_trinh.lich_su_log`, khóa `'luong'`).
+- Số mục `[1]…[4]` giữ nguyên; mục `[0]` Kho Drive chỉ in khi `KHO_BACKEND=drive` hoặc máy đã đăng nhập Google ([kho-drive.md](kho-drive.md) mục 4).
+
+Phạm vi kiểm:
+
+| Mục | `--luong excel` | `--luong ocr` | không `--luong` |
+|---|---|---|---|
+| `[0]` Kho Drive (chỉ khi `KHO_BACKEND=drive` hoặc đã đăng nhập Google) | như luồng ocr | đăng nhập đúng Gmail, địa bàn được chia sẻ, dung lượng mình + kho, file chờ chuyển sở hữu, chia sẻ công khai, đồng hồ, vùng tạm (`kho/kiem_tra.py`) | như trước |
+| `[1]` Công cụ | Python + LibreOffice (⚠ nếu thiếu: không đọc được `.xls`); **không** kiểm Tesseract / khóa OCR — trước đây thiếu khóa OCR là ✗ chặn cả luồng Excel, đã sửa | Tesseract (đang tắt) / model OCR (`llm_ocr.kiem_ket_noi`: không có khóa hoặc 9router không trả lời → ⚠, vì OCR chỉ chạy ở máy có 9router và Bước 4 tự từ chối ở máy khác; trước 28/10/2026 là ✗) / LibreOffice | cả hai |
+| `[2]` Excel đầu vào | `--moi` bắt buộc (thiếu → ✗ `--moi: bắt buộc cho luồng Excel`); `--cu`, `--da-xu-ly` (+ `--da-xu-ly-sheet`) tùy chọn — mở được, đủ cột, số dòng | bỏ (có `--moi/--cu/--da-xu-ly` → ⚠ không thuộc luồng, bỏ qua) | như trước |
+| `[3a]` Sắp xếp, `[3]` Hồ sơ quét | bỏ (có `--incoming/--sap-xep` → ⚠ bỏ qua) | `--incoming` bắt buộc (thiếu → ✗ `--incoming: bắt buộc cho luồng hồ sơ quét`): tên file, file nằm nhầm thư mục hồ sơ, hồ sơ đủ GCN + GT, số trang, ước thời gian OCR | như trước |
+| `[4]` Đầu ra | mã phiên ✗ khi `phan_loai/` hoặc `bieu_mau/` đã có dữ liệu; in dòng sổ theo dõi, dung lượng, phiên đã có | mã phiên ✗ khi đã có kết quả OCR (`ho_so/`, manifest, `ra_soat.xlsx`, `bao_cao/`… — đúng tập Bước 4 từ chối) kèm gợi ý "tích Ép chạy lại ở Bước 4 hoặc chọn mã khác"; không in dòng sổ theo dõi | mã phiên ✗ khi có bất kỳ kết quả nào |
+
+- Mã thoát 1 nếu có lỗi chặn (✗), 0 khi chỉ có cảnh báo (⚠).
+- `--sap-xep` (giao diện: ô "Sắp xếp mỗi hồ sơ vào một thư mục riêng" ở Bước 0 trang Chạy bước OCR, mặc định bật) **di chuyển** PDF rời trong `--incoming` vào `<Mã>/<Mã>-GCN.pdf`, `<Mã>-GT.pdf` (`ingest.sap_xep_ho_so`: giữ tên, không ghi đè, tên sai để nguyên); đây là việc duy nhất Bước 0 ghi vào đĩa.
+- Chạy qua bộ chạy kho (`--incoming kho:…`): dời ngay trên kho Drive (`kho/sap_xep.py`), không chỉ bản kéo về — xem [kho-drive.md](kho-drive.md) mục 7.
+- `scripts/tinh_trang.py` gợi ý lệnh Bước 0 cũng kèm `--luong`.
+
+---
+
+## 2. Bước 1 — gộp, lọc, phân loại
+
+```bash
+python -X utf8 scripts/1_process_land_data.py --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "data/<địa bàn>/dau_vao/excel/<TDP cũ>.xlsx" --da-xu-ly "data/<địa bàn>/dau_vao/excel/<tổng hợp đã xử lý>.xlsx" --dot <mã phiên> --tdp "<tên tổ dân phố>"
+```
+
+Tham số:
+
+- `--moi` bắt buộc (ưu tiên khi trùng khóa); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`.
+- **Không có đường dẫn mặc định** — mỗi tổ truyền bộ file của mình.
+
+Kết quả:
+
+- `data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` (chạy trên kho: lên kho thành Google Sheet đã chuẩn hóa — [kho-drive.md](kho-drive.md) mục 6): các sheet `TỔNG HỢP`, `Đất ở - Có chủ`, `Đất ở - Chưa có chủ`, `NN - Có chủ`, `NN - Chưa có chủ`, `Đất UBND` (tách riêng), `Đất khác`, `Cần rà soát`, `Khác biệt trùng khóa`, `Đã xử lý - loại`.
+- Log: `data/<địa bàn>/dot/<mã phiên>/phan_loai/phan_loai.json`.
+- Số in ra là số thửa (không tính 2 dòng tiêu đề).
+
+Quy tắc đã chốt:
+
+- Khóa chuẩn hóa `47` = `47.0` = `'047'`.
+- Có chủ / UBND xét theo cột **Tên chủ** (tổ ghi) trước, trống hoặc không có cột thì theo **Thông tin chủ** (BĐĐC); cả hai cột giữ trong kết quả và sổ theo dõi.
+- Sheet tổng không có cột "Đã thu hồi" thì ghép cờ từ sheet con cùng file theo khóa.
+- Đối chiếu đã xử lý theo cột *Số hiệu tờ / Số thứ tự thửa trên bản đồ địa chính*.
+- Mã ghép (`ODT+CLN`) phân loại theo mã đầu và đưa vào `Cần rà soát`.
+- Excel đọc bằng openpyxl; `.xls/.ods` hoặc `.xlsx` có công thức chưa lưu giá trị được LibreOffice chuyển/tính lại vào thư mục tạm (file gốc không đổi; log ghi `doc_bang`).
+
+---
+
+## 3. Bước 2 — sổ theo dõi
+
+```bash
+python -X utf8 scripts/2_gcn_tracker.py --input "data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx"
+```
+
+- Tạo/cập nhật `data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx` (sheet `THEO DÕI`, `Xung đột nguồn`, `HƯỚNG DẪN`; chạy trên kho: Google Sheet ghi theo dòng — [kho-drive.md](kho-drive.md) mục 6).
+- Cột xanh A–M từ Bước 1 (gồm TDP, Tên chủ, Thông tin chủ); cột vàng N–AI nhập tay với dropdown; cột `Kiểm tra` là công thức cảnh báo.
+- Chạy lại: giữ mọi dòng cũ, thêm thửa mới theo khóa, thửa biến mất/đổi nguồn ghi `Xung đột nguồn` — mỗi lần chạy là một phiên (một TDP) nên dòng thuộc TDP khác không bị coi là mất nguồn; dòng cũ chưa có TDP được điền từ nguồn.
+- Sao lưu ở `data/<địa bàn>/theo_doi/sao_luu/`.
+
+---
+
+## 4. Bước 3 — đơn Word
+
+```bash
+python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
+```
+
+- Điều kiện: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không, đủ chủ/CCCD/địa chỉ/tờ/thửa/diện tích/địa chỉ thửa/mã loại đất; đất ở phải là `ONT`/`ODT`, mục đích in `Đất ở (<mã>)`.
+- Nông nghiệp gom theo số CCCD: một thửa → mẫu đơn thửa, nhiều thửa → mẫu nhiều thửa.
+- Địa danh dòng ký `{{DIA_DANH}}` = `config.DIA_DANH_KY` ("Việt Yên"); (bản mẫu gốc trước khi thêm placeholder không còn sao lưu riêng sau khi dọn dữ liệu 24/10/2026).
+- Không tự điền thời điểm/nguồn gốc/thời hạn.
+- Chạy trên kho: đọc thẳng Google Sheet sổ theo dõi.
+- Lý do chưa tạo: `data/<địa bàn>/dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx` (chạy trên kho: thành Google Sheet).
+- Đơn đã có trong `dat_o/`, `nong_nghiep_*/` mà lần chạy mới không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời sang `bieu_mau/_cu_<giờ chạy>/<thư mục>/` — không xóa, thư mục đơn chỉ còn đơn đúng với sổ hiện tại (trước đây đơn cũ nằm lẫn); trên kho dời thẳng trên Drive, giữ ID file (bộ chạy không kéo đơn cũ về vùng tạm); `tinh_trang` không đếm thư mục bắt đầu bằng `_`.
+
+---
+
+## 5. Bước 4 — tiếp nhận và OCR
+
+```bash
+python -X utf8 scripts/4_ocr_processor.py --source "data/<địa bàn>/dau_vao/ho_so_quet/" --dot <mã phiên> --engine llm --workers 4
+```
+
+### Giới hạn cần biết
+
+- OCR chỉ hỗ trợ; "Đủ C, D, I, J" nghĩa là đủ bốn trường, không xác nhận đúng pháp lý. Người kiểm đối chiếu ảnh trước khi xuất báo cáo.
+- Thẻ CCCD chụp mờ/nghiêng, số in dọc trên bìa đỏ GCN cũ, chữ viết tay quá xấu: LLM đọc tốt hơn Tesseract nhiều nhưng vẫn phải kiểm.
+- Chủ ghi trên GCN mà không có thẻ trong hồ sơ → dòng "Trên GCN, thiếu GT" (thiếu J), tô vàng trong báo cáo.
+
+### Tham số và chế độ chạy
+
+- Nhiều máy cùng một phiên (chỉ trên kho Drive, qua `chay_tren_kho.py`): một máy `--che-do tiep-nhan --source kho:dau_vao/ho_so_quet/<bộ>`, rồi mỗi máy có 9router `--tham-gia --engine llm --workers N`; máy xong cuối tự tổng hợp (hoặc `--che-do tong-hop`, `--cho-phep-thieu` khi còn hồ sơ chưa OCR) — [kho-drive.md](kho-drive.md) mục 7.
+- `--source`: ZIP hoặc thư mục; trong thư mục PDF rời xử lý trước rồi tới từng ZIP (ZIP có đường dẫn tuyệt đối, `..`, symlink, zip bomb bị từ chối). `--dot` phải mới, hoặc `--ghi-de` (giao diện: *Ép chạy lại*): kết quả OCR cũ của phiên (ho_so/, manifest, tong_ket, ra_soat*.xlsx, bao_cao/, danh_gia/, log/) được chuyển vào `dot/<mã>/_cu_<thời gian>/` sau khi nguồn đã kiểm tra, không xóa (qua bộ chạy kho: dời ngay trên Drive, từ chối khi máy khác còn đang OCR hồ sơ của phiên). `--chi-tao-ra-soat` chỉ dựng `tong_ket.json` (thiếu do OCR ngắt) khi mọi hồ sơ trong manifest đã có JSON.
+- Tên file: chuẩn `<Mã>-GCN.pdf` / `<Mã>-GT.pdf`; nhận cả `-`, `_`, khoảng trắng trước loại và hậu tố sau loại (`AN 708549-GCN_1.pdf`, `BB 144820-GCN thửa 221_1.pdf`, `BO130820 GT.pdf`) kèm cảnh báo; sai loại (`-GTN`, `-CT`) bị bỏ qua. PDF có thể nằm trong thư mục con theo hồ sơ (`<Mã>/`, do Bước 0 `--sap-xep` tạo); mã hồ sơ luôn lấy theo tên file, file nằm trong thư mục hồ sơ khác mã thì ghi cảnh báo trong manifest.
+- **OCR chỉ chạy ở máy có 9router** (28/10/2026): `chon_engine` gọi `llm_ocr.kiem_ket_noi` (GET `<base_url>/models` với khóa, 3 s, không gửi ảnh) trước khi nhận hồ sơ nào; không có khóa hoặc không gọi được → `✗ … OCR chỉ chạy ở máy có 9router` (Tesseract tắt), không ghi trang "chưa OCR" vào phiên chung; `--skip-ocr` và `--che-do tiep-nhan` / `tong-hop` không kiểm. Bước 0 luồng OCR chỉ ⚠. Giao diện: khung Sẵn sàng? dòng *Model OCR*, nút Chạy của *OCR mới* / *Tham gia* khóa kèm lời giải thích (`commands.ket_noi_ocr`). Máy khác vẫn Tiếp nhận, Tổng hợp, Chỉ tạo lại bảng rà soát, rà soát; muốn OCR nhiều máy thì dùng chung 9router qua mạng nội bộ hoặc mỗi máy một 9router (chưa làm).
+- `--engine llm` (mặc định, giao diện không còn ô chọn engine): mỗi trang gửi tới `config.LLM_PROVIDERS` (chỉ một mục `combo-9router`, model `bat-lin`); 429/5xx ngủ 5 s rồi 15 s thử lại, hết giờ/lỗi mạng thử lại một lần với ảnh nhỏ, vẫn lỗi → trang ghi "chưa OCR". `--engine tesseract` (chỉ khi bật lại `TESSERACT_ENABLED`): GCN đọc hai lượt (`vie` + `vie+eng` bù số), CCCD `vie+eng` + đọc lại dòng tên bằng `vie`.
+- `--workers N`: mỗi hồ sơ một tiến trình (giao diện mặc định = số nhân CPU, 16 trên máy hiện tại); trong một file, `config.LLM_PAGE_WORKERS` (mặc định 4) trang được gửi LLM cùng lúc, nên số yêu cầu đồng thời tới 9router = workers × LLM_PAGE_WORKERS — giảm nếu 9router báo 429. Ảnh trang render tối đa `extract.MAX_RENDER_SIDE` (3600 px) để PDF CamScanner khổ lớn không ngốn RAM.
+
+### OCR bằng LLM: Tesseract tắt, tự xoay, hết giờ, đọc lại viết tay
+
+- **Tesseract đang tắt** (`config.TESSERACT_ENABLED = False`, quyết định 22/10/2026): không dự phòng, không dò hướng bằng Tesseract; `--engine tesseract` bị từ chối. Trang LLM không đọc được ghi `status = loi`, mọi dòng của hồ sơ phân loại **"Chưa OCR xong"** kèm ghi chú trang/lý do, log in dòng đỏ `✗ … chưa OCR`, `tong_ket.json` có `trang_chua_ocr` → chạy lại hồ sơ đó với mã phiên mới. Mã Tesseract giữ nguyên để bật lại sau.
+- **Tự xoay trang trước khi gửi LLM** (`config.LLM_AUTO_ROTATE`, `ROTATE_DETECT = 'llm'`): gửi ảnh nhỏ 600 px hỏi model "chữ đang nằm hướng nào" (một gọi nhỏ ~6 s/trang, chạy song song), xoay theo góc trả lời; `'tesseract'` (chỉ khi bật Tesseract) hoặc `'off'`. Góc lưu ở `pages[].rotation`, màn Rà soát mở ảnh theo góc đó. Lý do: phiên 22/10/2026 cho thấy model bịa tên/ngày/số ở đúng các trang quét xoay ngang; sau khi xoay, phiên `dot_2026-10-22-2` hết bịa.
+- **Hết giờ không treo**: `config.LLM_TIMEOUT = 75` s một yêu cầu; hết giờ/lỗi mạng thử lại đúng một lần ngay với ảnh nhỏ hơn (`LLM_RETRY_MAX_SIDE`), rồi chuyển nhà cung cấp/ghi "chưa OCR" (trước đây 3 × 180 s + ngủ = 9,5 phút cho một trang). Log in thời gian từng trang (`· <file> trang n: 9,8s …`), hồ sơ nào xong in trước (`as_completed`).
+- **Đọc lại dòng viết tay** (`config.LLM_DOC_LAI_VIET_TAY`): trang GCN có dòng ngày ký / số vào sổ được gọi thêm một lượt với câu lệnh chỉ chép hai dòng đó từng ký tự (`llm_ocr.PROMPT_VIET_TAY`). Khác lượt đọc cả trang → lấy lượt đọc lại, hạ độ tin cậy để ô D/E **tô vàng** và ghi chú "hai lượt đọc khác nhau (… / …)" cho người kiểm (`extract._apply_focus`). Lưu ở `pages[].text_focus`, `--phan-tich-lai` dùng lại được.
+
+### Chấm điểm OCR theo bộ chuẩn
+
+- Lệnh: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat <ra_soat đã kiểm>.xlsx` (hoặc `--tao-chuan-tu-dot <mã phiên>` làm bộ chuẩn tạm) rồi `--dot <mã phiên>` → % ô đúng theo từng trường C/D/E/T/U/Z/AA/AE/AF/H/J/K/L, danh sách sai lệch, người thiếu/thừa; ghi `data/<địa bàn>/dot/<mã phiên>/danh_gia/<mã phiên>.md`.
+- Giao diện: Bước 4 chế độ **Chấm điểm theo bộ chuẩn** (chọn phiên; chưa có bộ chuẩn thì báo lỗi, nút Chạy khóa) — chế độ kho chạy qua bộ chạy `--buoc danh_gia` với bộ chuẩn `chuan/bo_chuan.json` trên kho ([kho-drive.md](kho-drive.md) mục 6). Tạo bộ chuẩn chỉ bằng dòng lệnh, chỉ ở chế độ máy.
+- **Quy ước**: mỗi lần đổi combo trong 9router, prompt hay quy tắc đọc → chạy lại bộ thử (6 hồ sơ, mã phiên mới) → chấm → chỉ dùng cho phiên lớn khi điểm không giảm; chỉ đổi quy tắc thì `--phan-tich-lai` rồi chấm, không OCR lại.
+- Tiến trình 22/10 trên 6 hồ sơ thật (combo `bat-lin`): 70/80 ô → sau tự xoay trang 74/80 → sau quy tắc ngày chấm, biến động không ngày, tên gần giống, số phát hành chuẩn hóa 78/80 trên phiên dot_2026-10-22-3, 10 dòng đúng 10 người (chỉ còn 2 ngày viết tay chờ lượt đọc lại).
+
+### Quy tắc đọc và trích trường đã chốt
+
+- **Quy tắc đọc thêm 22/10**: ngày ký trên dòng chấm (`Ngày .. 28. . tháng . . 10. năm .. 20 03`); phần biến động không có dòng ngày vẫn tách từng câu chuyển quyền (tặng cho / để thừa kế cho / thành tài sản riêng của) → người nhận của câu cuối là chủ hiện tại, chủ cũ không lập dòng; tên GT ↔ GCN lệch một ký tự (Võ/Vũ) vẫn ghép, ghi chú xem ảnh (`validate._names_close`); năm sinh/số giấy tờ của một chủ chỉ lấy tới chủ kế tiếp; sơ đồ thửa (mục III) lệch số thửa/diện tích với mục II → ghi chú. `--phan-tich-lai`: phân tích lại từ text đã lưu sau khi sửa quy tắc, không OCR lại. `--chi-tao-ra-soat`: tạo lại bảng rà soát từ JSON.
+- **Địa chỉ thửa 2 cấp và mã xã (chốt 23/10/2026, `ocr/dia_chi.py`)**: cột X lấy dòng "Địa chỉ thửa đất" trên GCN (không lấy "Địa chỉ thường trú" của chủ), bỏ nhãn và ghi chú trong ngoặc, rồi chuyển `<thôn/xứ đồng>, <TDP>, <xã/thị trấn>, <huyện>, tỉnh Bắc Giang` → `<thôn/xứ đồng giữ nguyên>, <TDP sau sáp nhập>, <Phường sau sáp nhập>, TP. Bắc Ninh` theo hai bảng tra trong `data/templates/reference/` (TDP trùng tên phân biệt theo xã cũ); cột B = mã ĐVHC của phường đó. Mẫu 2003 không có dòng địa chỉ: ghép dòng thôn in rời + "Tại: <thị trấn>" + huyện/tỉnh (`extract._dia_chi_2003`, cờ `suy_ra`, ghi chú để người kiểm xem lại ảnh). Không nhận ra TDP/xã hoặc tên ứng với nhiều phường (Quảng Minh) → giữ địa chỉ gốc, B trống, ghi lý do và đưa vào Xem lại thông tin.
+- **V/W (tờ/thửa BĐĐC)**: V = T + 100 nếu T < 55, ngược lại V = T; W = U — tính ở Bước 4 và tính lại ở Bước 5 khi ô trống (người kiểm điền tay thì giữ).
+- **Quy tắc trích GCN đã chốt theo dữ liệu thật**:
+  - mẫu 2024 "Loại đất: <loại 1> <DT1>; <loại 2> <DT2>" → Z/AA và AE/AF;
+  - "Thửa đất được tách ra từ thửa …" là thửa gốc, không sinh dòng;
+  - số GCN / số vào sổ trong ghi chú "cấp đổi từ…", "GCN số …" là của giấy cũ, không điền C/E;
+  - số vào sổ viết tay đè dòng chấm ("CN. 1929") đọc thành `CN 1929`, chuỗi toàn số không dùng;
+  - biến động đính chính số giấy tờ gắn cho chủ cùng tên để khớp thẻ;
+  - chủ cùng tên ở trang cấp và biến động mà số khác → dùng trang cấp, cảnh báo;
+  - thẻ có số lệch 1 chữ số so với chủ GCN chỉ gợi ý.
+
+### Kết quả và màu hàng trong `ra_soat.xlsx`
+
+- Kết quả `data/<địa bàn>/dot/<mã phiên>/`: `ho_so/<Mã>/` (bản sao PDF của hồ sơ, ảnh trang `<stem>_p<n>.png`, `<Mã>.json` có text OCR từng trang và mọi trường kèm nguồn; file tên sai ở `ho_so/_bo_qua/`), `manifest.json`, **`ra_soat.xlsx`**, `tong_ket.json` (số trang theo engine, thời gian). Nguồn là thư mục thì PDF rời được xếp vào `<Mã>/` ngay trong nguồn trước (`ingest.sap_xep_cay`, tắt bằng `--khong-sap-xep`).
+- **Màu hàng trong `ra_soat.xlsx`** (`review.muc_canh_bao`, ưu tiên đỏ > xanh > vàng, chốt 22/10/2026):
+  - **đỏ** = hồ sơ thiếu GCN/GT, trang chưa OCR xong, người không có thẻ GT, thẻ không đọc được số, hoặc quét được mà không ra thông tin (trống cả C/T/U hoặc cả H/I/J);
+  - **xanh lục** = GCN/GT không khớp (tên lệch, số giấy tờ cùng loại khác nhau — CMND 9 số ↔ CCCD 12 số không tính) hoặc có chuyển nhượng / thừa kế / tặng cho;
+  - **vàng nhạt** = thiếu một trường quan trọng (C/D/H/I/J/T/U/AA), ô độ tin cậy thấp, hoặc ghi chú đọc mờ / viết tay.
+  - Ô vàng đậm (trống/mờ) vẫn giữ trên nền màu hàng.
+
+---
+
+## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
+
+Xem [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 5 (bước 5). Tóm tắt:
+
+- Nhìn màu hàng (đỏ: thiếu tài liệu, xanh: không khớp / chuyển quyền, vàng: thiếu hoặc mờ) rồi sửa trực tiếp cột dữ liệu trong `ra_soat.xlsx` theo ảnh trong `ho_so/<Mã>/` (hoặc trang Rà soát OCR — [giao-dien.md](giao-dien.md) mục 4).
+- Đặt `Đã kiểm`/`Loại bỏ` từng dòng; thêm dòng mới (ID trống) cho người/thửa máy không ra.
+- Ngày `dd/mm/yyyy`, CCCD dạng chữ; không sửa cột xanh.
+- Mã đất cũ không tự đổi; GCN mất không coi là chưa cấp (theo dõi ở Bước 2).
+
+---
+
+## 7. Bước 5 — báo cáo Excel
+
+```bash
+python -X utf8 scripts/5_export_ocr_report.py --dot <mã phiên>
+```
+
+Tham số:
+
+- `--ra-soat <file>` (mặc định `ra_soat.xlsx` của phiên; chạy trên kho: tên bảng Google Sheet của phiên — báo cáo lên kho giữ nguyên file xlsx và thêm bản Google Sheet `<tên>_xem` để xem), `--template`, `--out-dir`, `--tach-chua-dat`.
+- Dòng đạt chuẩn = Đã kiểm và đủ C/D/I/J; mặc định còn dòng chưa đạt thì dừng, không tạo file; với `--tach-chua-dat` dòng đạt chuẩn vào Data gốc, dòng chưa đạt (chưa kiểm / thiếu C/D/I/J) sang sheet `Chưa đạt chuẩn` (cùng cột Data gốc + cột lý do), không có trong Data gốc và DoiChieu.
+
+Cách điền và kiểm:
+
+- Giá trị trong bảng rà soát là giá trị nhập; dòng `Loại bỏ` không vào báo cáo (liệt kê ở DoiChieu, STT trống); ô người kiểm sửa ghi `cũ → mới` cùng ghi chú vào DoiChieu.
+- Cổng kiểm mẫu: 6 sheet, header, vị trí cột B/C/D/I/J, công thức dòng 4.
+- Báo cáo `data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx` (mỗi lần xuất một file mới, ví dụ `BaoCao_ThuThap_OCR_24-10-2026_14h05.xlsx`; chỉ trùng khi xuất hai lần trong cùng phút → báo "Đã có báo cáo …; không ghi đè") giữ CachNhap, danh mục, dropdown (mở rộng tới dòng cuối), viền, font Times New Roman 12.
+- Cột B = mã ĐVHC cấp xã theo phường sau sáp nhập (text, giữ 0 đầu, ví dụ `07777`; trống khi chưa tra được); CCCD/mã text giữ 0 đầu; ngày đầy đủ là ngày Excel `dd/mm/yyyy`.
+- Sheet **Xem lại thông tin** (tô vàng, lý do ghi ở DoiChieu) nhận dòng thiếu C/D/I/J, thiếu địa chỉ thửa hoặc chưa chuyển được 2 cấp, và bộ loại đất–diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên (`validate.ly_do_xem_lai`); còn lại vào Đã quét hoàn chỉnh.
+- Sau khi ghi, tính lại trên bản sao bằng LibreOffice, kiểm `#REF!/#VALUE!/#NAME?`, Y = AA+AF+AK, AX theo C, AZ = I, BG theo ngày cấp, Data gốc = hoàn chỉnh + xem lại, B là text toàn số → `data/<địa bàn>/dot/<mã phiên>/log/<tên báo cáo>_kiem.json` (mỗi báo cáo một file; báo cáo xuất trước 24/10/2026 dùng chung `kiem_bao_cao.json`).
+
+Mẫu báo cáo: `data/templates/excel/BaoCao_ThuThap_OCR_mau_trang.xlsx` (bản trắng theo kho mã, xem `data/templates/excel/README.md`); thay mẫu xem [bao-tri.md](bao-tri.md).
+
+---
+
+## 8. Tình trạng toàn trình
+
+Chạy bất kỳ lúc nào:
+
+```bash
+python -X utf8 scripts/tinh_trang.py
+```
+
+- Đọc kết quả đã có (không OCR, không gọi dịch vụ ngoài) và in bảng theo từng bước: trạng thái, số liệu, **còn thiếu theo trường** (sổ theo dõi trống cột nào, bảng rà soát còn bao nhiêu dòng Chưa kiểm / thiếu C/D/I/J), báo cáo đạt hay chưa, và **bước tiếp theo kèm lệnh**.
+- Ghi `data/_he_thong/tinh_trang/TINH_TRANG_<ngày_giờ>.md`; `--khong-ghi` để chỉ in.
+- Chế độ kho (`KHO_BACKEND=drive`): đọc thẳng cây của địa bàn trên kho (không cần `data/` trên máy), ghi báo cáo lên kho `_he_thong/tinh_trang/`; `--dung-lai-chi-muc` dựng lại bảng `TRANG_THAI` ([kho-drive.md](kho-drive.md) mục 7).
+
+---
+
+## 9. Báo cáo ngày cho phường
+
+Chạy sau Bước 1, cập nhật thường xuyên; trang Báo cáo ngày trên giao diện xem [giao-dien.md](giao-dien.md) mục 7.
+
+```bash
+python -X utf8 scripts/bao_cao_ngay.py                                       # điền dòng hôm nay cho địa bàn đang chọn (--dia-ban để chọn)
+python -X utf8 scripts/bao_cao_ngay.py --mau "BÁO CÁO HẰNG NGÀY ….xlsx"      # lần đầu: chép mẫu vào data/<địa bàn>/bao_cao_ngay/
+python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2] [--vai kho]      # máy quản trị: Task Scheduler 2 giờ/lần (--go-lich gỡ); --lich là lượt lịch gọi
+```
+
+### Mẫu của phường
+
+- Mẫu (28/10/2026, `BÁO CÁO HẰNG NGÀY PHƯỜNG VIỆT YÊN - 18 TỔ DÂN PHỐ.xlsx`): sheet `BÁO CÁO TỔNG` lấy số từ 18 sheet TDP bằng công thức; mỗi sheet TDP một dòng mỗi ngày (cột A ngày, B/C/D = số **phát sinh trong ngày**: đã thu thập / cần quy chủ / đã quy chủ, E không sử dụng nhập tay, F–J lũy kế bằng SUMIF, ô B4 tổng số hồ sơ nhập tay, D4/F4/D5 tổng).
+
+### Cách ghi
+
+- Script giữ nguyên công thức và định dạng, chỉ ghi B/C/D của **dòng hôm nay** = lũy kế hôm nay − tổng các dòng ngày trước (chạy lại trong ngày ghi đè; âm vẫn ghi để lũy kế đúng, có ⚠).
+- Dòng ngày chưa có thì thêm sau dòng cuối (chép định dạng + công thức F–J bằng `openpyxl` `Translator`); ô D4/F4/D5/B5 trống được ghi công thức (mẫu gốc thiếu D4 ở sheet Bích Sơn); sheet BÁO CÁO TỔNG, cột E, ô B4 không đụng.
+- Không có `--ngay` (chạy bù ngày cũ bằng số hiện tại sẽ sai — không có mốc thời gian cho "đã quy chủ").
+- Ghi `bao_cao_ngay.json` cạnh file (lúc chạy, máy, email, từng TDP, bỏ qua, cảnh báo) cho trang.
+
+### Số liệu (người dùng chốt 28/10)
+
+- **Đã thu thập** = số dòng sheet `TỔNG HỢP` của kết quả Bước 1 mới nhất của TDP (= `ket_qua.tong_hop`; khớp mẫu 2027 ở Bích Động).
+- **Cần / đã quy chủ** = `ui/core/ban_do.danh_sach_quy_chu` (thửa `Đất ở / NN - Chưa có chủ`, `Đất khác` không tên; đã quy chủ = có *Chủ sử dụng xác minh* trong `CAP_NHAT_THUA`) — mẫu gõ tay 351 cần quy chủ, app đếm 353–355.
+- Tên sheet ghép TDP qua `khoa_tdp` (`config.tdp_tu_ten_file` + `chuan_tdp`: bỏ tiền tố "TDP", dấu cách thừa, hoa/thường); sheet chưa có Bước 1 **giữ nguyên** (có sheet gõ sẵn số 22/10); phiên không có sheet → ⚠.
+
+### Chế độ kho
+
+- `KHO_BACKEND=drive` (mẫu `tinh_trang.py`: đọc thẳng qua API, không qua bộ chạy, không gọi `ap_dung_dia_ban`): Bước 1 là Google Sheet xuất xlsx (`doc_noi_dung`), bảng cập nhật qua `nap_cap_nhat_kho`, file `<db>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx` thay nội dung tại chỗ (`tai_len` từ file tạm — giữ ID, lịch sử phiên bản) + Google Sheet `BAO_CAO_HANG_NGAY_xem` (`chuyen_doi.day_bang`), cả lượt trong `khoa.GiuKhoa(<db>:bao_cao_ngay)` (máy khác đang giữ → ⚠ mã 1), xong `so_huu.de_nghi_cua_toi`; file trên kho đã thành Sheet → ✗ tải lại mẫu.
+
+### Tính thử công thức và lịch
+
+- Sau khi ghi, nếu máy có LibreOffice: tính thử trên bản sao (`excel_io.convert_with_libreoffice`), quét `#REF!`… ở dòng vừa ghi và BÁO CÁO TỔNG, in bảng tổng; không có → ⚠ (Excel tự tính khi mở, `fullCalcOnLoad`); file giao vẫn là bản openpyxl.
+- `--lich`: mọi địa bàn (máy `config.liet_ke_dia_ban`, kho `liet_ke_dia_ban`), chưa có file thì ⚠ bỏ qua, log `data/_he_thong/bao_cao_ngay/<ngày>.log`; `--cai-lich` = `schtasks /SC HOURLY /MO <giờ>` chạy `--lich --vai <vai>` bằng `pythonw` dưới tài khoản Windows đang đăng nhập (lịch dùng biến `KHO_BACKEND` của tài khoản — `setx` — hoặc `cau_hinh.json["kho"]`).
+
+### Test
+
+- `tests/test_bao_cao_ngay.py` (ghép tên sheet; đếm thu thập = json; cần / đã quy chủ; điền ngày đầu → chạy lại không đổi → ngày sau tăng đúng, thêm dòng chép công thức, số âm, D4 thiếu, dòng ngày giữa bị xóa; CLI máy: thiếu file, `--mau`, json, file đang mở; kho giả: Sheet Bước 1, file giữ ID + `_xem`, khóa, file đã thành Sheet; `--cai-lich`/`--go-lich`/`--lich`).
+
+---
+
+## 10. Đọc bản đồ địa chính DGN
+
+Trang Bản đồ trên giao diện (bộ bản đồ, thẻ thửa, cập nhật từ thực địa) xem [giao-dien.md](giao-dien.md) mục 6; đọc bản đồ trên kho qua bộ chạy xem [kho-drive.md](kho-drive.md) mục 8. Dòng lệnh:
+
+```bash
+python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<bộ>/DC81.dgn" [--bo <bộ>] [--to 81] [--level "Level 10"]
+```
+
+### Đọc qua MicroStation (COM)
+
+- Bản đồ địa chính .dgn (MicroStation V8, gCadas/Famis) không có thư viện Python đọc được → **MicroStation V8i cài trên máy chạy ngầm qua COM** (`scripts/ban_do/doc_dgn.py`, pywin32; đường dẫn tuyệt đối dạng 8.3 vì V8i không nhận thư mục có dấu lẫn đường dẫn tương đối).
+- Mặc định ra key-in `export dxf` để MicroStation tự ghi DXF rồi đọc bằng ezdxf (nhanh ~50 lần so với hỏi từng phần tử qua COM: DC81 3 giây, file tổng 12 MB vài giây; `--cach com` là cách cũ dự phòng; VBA không nạp được qua COM).
+- Dữ liệu thô lưu `data/<địa bàn>/ban_do/<bộ>/raw/<tờ>.raw.json` để chạy lại bằng `--tu-raw` không cần MicroStation.
+- PID MicroStation ghi `data/<địa bàn>/ban_do/<bộ>/microstation.pid` để nút Hủy trên giao diện tắt được (không phải tiến trình con của runner).
+- **Lỗi treo 24/10/2026**: tên DXF tạm lấy theo tên .dgn, file có dấu ("dc117 (đông ).dgn") qua key-in bị đổi tên nên Python chờ mãi tới hết 30 phút/file → `doc_dgn.ten_dxf_tam` chỉ dùng ASCII.
+
+### Chọn level ranh thửa
+
+- Ranh thửa trong DGN là các đoạn rời chia trên nhiều level tùy tờ (ranh thửa Level 10 + mép đường Level 14 + thủy hệ Level 22/23…, hay "Cr_ChuKyThinh" của ViwaTech): script bỏ lưới km và khung tờ (hình chữ nhật lớn), rồi **chọn level tham lam**: level đơn tốt nhất, lần lượt thêm level nào làm điểm tăng (điểm = số thửa duy nhất − 0,3 × đa giác không nhãn − thửa trùng số; `--level "A+B+C"` để ép).
+- Bỏ xong mà không còn đoạn nào làm ranh được — file trống, chỉ có lưới km / khung tờ — thì ghi tờ không có thửa kèm lỗi "Bản vẽ không có đoạn nào làm ranh thửa được…", trước 27/10/2026 vỡ với "max() iterable argument is empty".
+- Kết quả 23/10: tờ 122 từ 54 % lên 97 % khớp sổ, tờ 123 từ 65 % lên 97 %.
+
+### Hai giai đoạn và tiến trình ngầm
+
+- Chạy hai giai đoạn: giai đoạn 1 đọc qua MicroStation, có `--phien-ms` phiên ngầm song song (mặc định `config.BAN_DO_PHIEN_MS` = 1 vì MicroStation V8i trên máy này là COM đơn thể hiện: DispatchEx thứ hai bám vào cửa sổ đang chạy, chỉ một ustation.exe — phiên không có tiến trình riêng (`PhienMicroStation.moi` False) tự rút lui không Quit, các phiên khởi động lần lượt; mỗi phiên một tiến trình con `_cong_nhan_ms` có MicroStation riêng, file chia vòng tròn, log gom theo file và in khi file xong dạng `[i/n] … — phiên k, N giây`; phiên không mở được MicroStation hoặc chết giữa chừng thì file của nó đọc tuần tự bằng một phiên trong tiến trình chính; raw còn mới hơn DGN vẫn dùng lại không cần MicroStation; đo 24/10/2026: mở file 0,7 s, xuất DXF 3,5 s, đọc DXF 0,8 s ≈ 5 s/file tuần tự), rồi giai đoạn 2 dựng thửa song song (`--song-song`, mặc định số nhân CPU − 1).
+- `scripts/xuat_ban_do_ngam.py` (hoặc `xuat_ban_do_ngam.bat`) khởi chạy việc này như tiến trình ngầm tách rời (DETACHED_PROCESS, log `data/_he_thong/ban_do/xuat_<thời điểm>.log`, pid ở `dang_chay.pid`; `--trang-thai`, `--dung`) để sửa code / khởi động lại giao diện không làm gián đoạn.
+
+### File tổng nhiều tờ
+
+- **File tổng** nhiều tờ (`Tong bd-bs 2020.dgn`): `scripts/ban_do/khung_to.py` tìm khung tờ (hình chữ nhật cỡ phổ biến nhất trên level có nhiều khung nhất, ở đây 700 m trên Level 63, bỏ khung ngoài 720 m / ô sơ đồ phân mảnh 360 m / khung nhóm 1 400 m) và tiêu đề "TỜ SỐ N" ngay dưới mép dưới (chữ sát mép trên/trái/phải là tờ tiếp biên), ghép một-một theo khoảng cách.
+- Mỗi tờ lấy đoạn trong khung nới 100 m, giữ thửa có tâm trong khung và gần tâm khung nhất (khung chồng nhau 200 m); ghi mỗi tờ một JSON như file riêng, bỏ qua tờ đã có từ file riêng (trừ `--ghi-de`).
+- Số tờ trong file tổng trùng cách đánh số file DC (TỜ SỐ 81 = DC81) và có cả tờ 35, 36 của sổ theo dõi.
+
+### Dựng đa giác và đối chiếu
+
+- `scripts/ban_do/hinh_hoc.py` nối giao chữ T chưa có đỉnh (≤ 5 cm), tỉa cạnh cụt rồi dựng đa giác bằng thuật toán mặt đồ thị phẳng.
+- Đối chiếu 23/10/2026 với sổ theo dõi (nay trang đối chiếu với Bước 1): tờ 116/117/121/153 khớp ≥ 99 %, tờ 115/122/123 khớp 43–65 % vì nhiều vùng ranh trên DGN chưa khép kín (thửa trong sổ mà không thấy trên bản đồ liệt kê ở trang Bản đồ).
+
+### Nhãn, tọa độ và kết quả
+
+- Nhãn gom theo đa giác chứa nó và phân loại theo nội dung (`ban_do/nhan.py`, `ban_do/ghep.py`): số thửa (bỏ số trùng số tờ; nhiều hệ đánh số thì ưu tiên level chủ đạo, số còn lại vào `so_khac`), diện tích, loại đất (mã trong `land-classification-codes.json`), tên chủ, địa chỉ; chữ TCVN3 chuyển Unicode (chuỗi mập mờ như "Phè" theo đa số cùng level).
+- Tọa độ VN-2000 (kinh tuyến trục `config.VN2000_KINH_TUYEN_TRUC`, Bắc Giang 107°) → WGS84 bằng pyproj.
+- Kết quả `data/<địa bàn>/ban_do/<bộ>/<tờ>.json` kèm thống kê và cảnh báo từng thửa (không số, trùng số, nhiều số trong một thửa, diện tích nhãn lệch diện tích tính > 1 m² và > 1 % — thường do ranh chưa nối hoặc nhãn cũ chưa cập nhật).
+- Số tờ mặc định là số đầu trong tên file (`dc85-4.dgn` → 85, các số khác ghi `to_ung_vien`); sai thì xuất lại với `--to`.

@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng — Bộ công cụ xử lý dữ liệu đất đai và OCR hồ sơ quét (Bá Nin Land Documents)
 
-Tài liệu này dành cho **người vận hành** (cán bộ địa chính / tổ công tác). Phần kỹ thuật chi tiết xem `README.md`.
+Tài liệu này dành cho **người vận hành** (cán bộ địa chính / tổ công tác). Phần kỹ thuật chi tiết xem `README.md` và thư mục `docs/`.
 
 ## 1. Công cụ làm gì
 
@@ -16,7 +16,7 @@ Máy chỉ **hỗ trợ đọc**; mọi giá trị đưa vào báo cáo đều p
 ## 2. Chuẩn bị một lần
 
 1. Cài Python 3.11+ và thư viện: mở PowerShell tại thư mục dự án, chạy `pip install -r requirements.txt`.
-2. Cài **LibreOffice** (xem README mục 4) để tính lại công thức báo cáo và đọc .xls. Tesseract không cần nữa (đang tắt).
+2. Cài **LibreOffice** (xem `docs/cai-dat.md`) để tính lại công thức báo cáo và đọc .xls. Tesseract không cần nữa (đang tắt).
 3. OCR bằng AI (mặc định): máy đang chạy **9router** (`http://localhost:20128`). Vào dashboard → *API Keys* → tạo khóa, rồi nhờ người quản trị đặt một lần trên máy: tạo file `.secrets\khoa_api.env` trong thư mục dự án có dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại PowerShell). Giao diện web không có chỗ nhập khóa. **OCR chỉ chạy ở máy có 9router** (quyết định 28/10/2026): máy không có khóa hoặc 9router không trả lời thì trang Chạy bước OCR báo "Máy này không gọi được model OCR" ở Bước 0 (cảnh báo) và Bước 4 (nút Chạy của chế độ *OCR mới* / *Tham gia* khóa kèm lời giải thích) — máy đó vẫn Tiếp nhận, Tổng hợp, Chỉ tạo lại bảng rà soát và rà soát được; luồng Excel không cần khóa.
 4. Kiểm tra mọi thứ sẵn sàng (không tham số: kiểm cả hai luồng; lệnh kiểm riêng từng luồng ở mục 4 và 5 — trên giao diện là Bước 0 của từng trang Chạy bước):
 
