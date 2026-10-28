@@ -1,5 +1,5 @@
 """
-Dựng tham số dòng lệnh cho từng bước từ lựa chọn trên giao diện — đúng tham số của script (README mục 5).
+Dựng tham số dòng lệnh cho từng bước từ lựa chọn trên giao diện — đúng tham số của script (docs/cac-buoc.md).
 
 build_argv(stage, params) -> (script, args, warnings). Không chạy gì; không chứa khóa API.
 Địa bàn không đi qua tham số: runner truyền biến môi trường GTDD_DIA_BAN (xem runner.start / ui/trang/chay_buoc.py).

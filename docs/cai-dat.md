@@ -1,0 +1,72 @@
+# Cài đặt (Windows)
+
+Cài đặt đầy đủ cho một máy chạy bộ công cụ: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6; đăng nhập Google và client OAuth của kho dữ liệu chung ở [kho-drive.md](kho-drive.md) mục 2 và 4.
+
+Mục lục
+
+1. [Python và thư viện](#1-python-và-thư-viện)
+2. [Công cụ ngoài](#2-công-cụ-ngoài)
+3. [OCR bằng LLM: 9router và khóa API](#3-ocr-bằng-llm-9router-và-khóa-api)
+4. [Sau khi clone kho mã](#4-sau-khi-clone-kho-mã)
+5. [Kiểm tra môi trường và chạy test](#5-kiểm-tra-môi-trường-và-chạy-test)
+
+---
+
+## 1. Python và thư viện
+
+```bash
+pip install -r requirements.txt
+```
+
+Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
+
+---
+
+## 2. Công cụ ngoài
+
+- **Tesseract** (tùy chọn, đang tắt bằng `config.TESSERACT_ENABLED = False`): `winget install UB-Mannheim.TesseractOCR` → `C:\Program Files\Tesseract-OCR\`. `vie.traineddata` đặt ở `tools/tessdata/` (bản cài không cho ghi vào Program Files; đường dẫn dự án có dấu nên script tự dùng tên ngắn 8.3 qua `TESSDATA_PREFIX`).
+- **LibreOffice** → `C:\Program Files\LibreOffice\program\soffice.exe` (tính lại công thức báo cáo, chuyển .xls/.ods).
+- **MicroStation V8i** (chỉ cho trang Bản đồ, đọc .dgn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ chỉ xem được tờ đã xuất sẵn.
+
+---
+
+## 3. OCR bằng LLM: 9router và khóa API
+
+OCR bằng LLM là mặc định:
+
+- Máy chạy **9router** (`http://localhost:20128`, API OpenAI-compatible tại `/v1`).
+- Tạo khóa ở dashboard rồi đặt bằng một trong hai cách:
+  - (a) tạo file `.secrets/khoa_api.env` trong thư mục dự án với một dòng `NINE_ROUTER_API_KEY=<khóa>` (`scripts/config.py` tự nạp vào `os.environ` khi khởi động nên cả lệnh PowerShell lẫn giao diện đều dùng được);
+  - (b) `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại terminal.
+  Biến môi trường có sẵn được ưu tiên hơn file.
+- Giao diện web không có ô nhập khóa (bỏ 23/10/2026).
+- Mọi OCR LLM chỉ đi qua 9router với một mục duy nhất: combo `bat-lin` (GPT, cấu hình combo trong dashboard 9router); hết hạn mức thì Bước 4 không tự chuyển model khác, trang đó ghi "Chưa OCR xong", log in dòng đỏ `✗ HẾT HẠN MỨC 9router` và bảng rà soát ghi rõ hồ sơ/trang để OCR lại với mã phiên mới.
+- Không có khóa → Bước 4 không chạy (Tesseract đang tắt). OCR chỉ chạy ở máy có 9router (28/10/2026) — xem [cac-buoc.md](cac-buoc.md) mục 5.
+- `.secrets/` đã nằm trong `.gitignore`.
+
+---
+
+## 4. Sau khi clone kho mã
+
+Sau khi clone kho mã (git), những thứ không có trong kho phải tự đặt vào:
+
+1. `tools/tessdata/*.traineddata` — chỉ khi bật lại Tesseract.
+2. `.secrets/khoa_api.env` hoặc biến `NINE_ROUTER_API_KEY` như trên.
+3. Địa bàn: mở giao diện, tạo bằng nút ＋ cạnh ô Địa bàn ở thanh bên hoặc chọn ở ô đó (sinh `data/<tỉnh>/<phường>/dau_vao/` và `data/cau_hinh.json`), rồi đặt file đầu vào vào `dau_vao/`.
+4. Chỉ khi dùng kho dữ liệu chung: `.secrets/google_client.json` (client OAuth loại Desktop app của tài khoản kho) và đăng nhập Gmail của mình bằng `kho_dang_nhap.py` — xem [kho-drive.md](kho-drive.md) mục 2 và 3.
+
+---
+
+## 5. Kiểm tra môi trường và chạy test
+
+Kiểm tra môi trường (không tham số: kiểm cả hai luồng; kiểm riêng từng luồng với `--luong`, xem [cac-buoc.md](cac-buoc.md) mục 1) và chạy test (chỉ dữ liệu giả):
+
+```bash
+python -X utf8 scripts/0_kiem_tra.py
+```
+
+```bash
+python -X utf8 -m pytest tests -q
+```
+
+Số test hiện tại ghi ở [README](../README.md); quy ước chạy test và `graphify update .` sau khi sửa code ở [bao-tri.md](bao-tri.md).
