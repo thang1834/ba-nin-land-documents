@@ -299,6 +299,7 @@ def test_bo_chay_don_khoa_het_han_cua_minh_khi_bat_dau(mc):
 
 # ---------- yêu cầu máy quản trị, việc nền ----------
 
+@pytest.mark.ngoai_goi
 def test_yeu_cau_bo_dau_ra_cu_cua_nguoi_khac(mc, capsys, monkeypatch):
     """File kéo về trong phạm vi đẩy (của Bình, đã về kho) mất trên máy An sau khi chạy → An gửi yêu cầu; máy quản trị kiểm rồi bỏ
     vào thùng rác. Kế hoạch giả kéo sổ xlsx như Bước 2 giai đoạn 2 (nay sổ là Google Sheet, không kéo) — Bước 4 sẽ dùng lại luồng này."""
@@ -339,6 +340,7 @@ def test_yeu_cau_khong_hop_le_bi_tu_choi(mc):
         yeu_cau.gui(ky, 'xoa_vinh_vien', [])
 
 
+@pytest.mark.ngoai_goi
 def test_viec_nen_don_khoa_cu_cua_kho_va_bao_khoa_nguoi_khac(mc, capsys):
     import kho_nhan_so_huu
     khoa.gianh_khoa(kho_cua(mc, KHO), 'cua_kho', cho=0)
@@ -349,6 +351,7 @@ def test_viec_nen_don_khoa_cu_cua_kho_va_bao_khoa_nguoi_khac(mc, capsys):
     assert 'Dọn 1 khóa hết hạn của kho' in out and f'1 khóa hết hạn quá 1 ngày của {AN}' in out
 
 
+@pytest.mark.ngoai_goi
 def test_cai_go_lich_va_chay_theo_lich_ghi_log(mc, monkeypatch, tmp_path, capsys):
     import kho_nhan_so_huu
     goi = []
