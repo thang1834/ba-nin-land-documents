@@ -34,7 +34,7 @@ Mã thoát: 0 nếu không có lỗi chặn (cảnh báo vẫn có thể có), 1
 
 import argparse
 import collections
-import importlib.util
+import importlib
 import os
 import re
 import sys
@@ -55,11 +55,9 @@ TIEU_DE_LUONG = {
 
 
 def _stage1():
-    """Nạp 1_process_land_data.py (tên bắt đầu bằng số nên không import thường được) để dùng lại bộ đọc Excel."""
-    spec = importlib.util.spec_from_file_location('stage1', Path(__file__).resolve().parent / '1_process_land_data.py')
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    """Nạp 1_process_land_data.py (tên bắt đầu bằng số nên không viết `import` thường được) để dùng lại bộ đọc Excel.
+    Theo tên module, không theo đường dẫn: bản đóng gói chỉ còn file vỏ .py (dong_goi/)."""
+    return importlib.import_module('1_process_land_data')
 
 
 def _size(path):
