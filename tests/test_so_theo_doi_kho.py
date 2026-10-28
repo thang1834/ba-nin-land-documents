@@ -165,6 +165,7 @@ def test_trang_so_theo_doi_che_do_kho(kg, monkeypatch):
     st.cache_resource.clear()
 
 
+@pytest.mark.ngoai_goi
 def test_viec_nen_siet_khoa_tieu_de_sau_khi_nhan_so_huu(kg, capsys):
     import kho_nhan_so_huu
     from kho import so_huu

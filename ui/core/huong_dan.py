@@ -23,8 +23,9 @@ MUC = [
 ]
 
 
-def noi_dung(dia_ban='bac_ninh/viet_yen', hoi_dap=True):
-    """Toàn bộ hướng dẫn dạng Markdown; `dia_ban` chỉ để điền ví dụ đường dẫn; hoi_dap=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng)."""
+def noi_dung(dia_ban='bac_ninh/viet_yen', hoi_dap=True, quan_tri=True):
+    """Toàn bộ hướng dẫn dạng Markdown; `dia_ban` chỉ để điền ví dụ đường dẫn; hoi_dap=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
+    quan_tri=False (bản đóng gói phát người dùng) bỏ đoạn trang Quản trị kho ở mục 3b và các câu Hỏi đáp chỉ cho quản trị."""
     db = f'data/{dia_ban}'
     md = f'''
 ## 1. Quy trình một phiên
@@ -89,7 +90,7 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 - "N file của bạn chờ kho nhận sở hữu": máy quản trị nhận về kho 10 phút một lần; báo "Việc nền kho không cập nhật" → báo quản trị.
 - **Khóa máy này đang giữ**: sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút).
 - "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho**.
-- **Mở địa bàn trên Drive**. Ô Địa bàn chỉ có địa bàn đã chia sẻ cho Gmail của bạn; địa bàn mới / thêm người: bấm **＋** cạnh ô — máy quản trị tạo trên kho và chia sẻ luôn (**Tạo trên kho**), máy thành viên nhận hai lệnh để gửi quản trị.
+- **Mở địa bàn trên Drive**. Ô Địa bàn chỉ có địa bàn đã chia sẻ cho Gmail của bạn; địa bàn mới / thêm người: bấm **＋** cạnh ô — máy quản trị tạo trên kho và chia sẻ luôn (**Tạo trên kho**), máy thành viên ghi sẵn điều cần gửi quản trị.
 
 **Máy quản trị — trang Quản trị kho** (mục **Quản trị** ở thanh bên, chỉ có ở chế độ kho; máy khác mở ra chỉ thấy lời nhắc): *Địa bàn & thành viên* — ai có quyền gì với từng địa bàn, **Thêm người** (quyền sửa địa bàn đó và `_he_thong`, xem `templates`, `chuan`; rồi thêm Gmail vào **Test users** của app Google trước khi người đó đăng nhập), **Bỏ quyền** (bấm **▶ Chạy ngay** ở tab Việc nền trước để file người đó tạo về kho; tích *Bỏ cả quyền ở thư mục chung* khi người đó nghỉ hẳn); *Việc nền* — lịch `GTDD kho nhan so huu` đã cài chưa và chạy tiếp lúc nào, lần chạy gần nhất có lỗi không (log trên máy), dung lượng kho, file của mọi người chờ về kho theo Gmail, **▶ Chạy ngay** / **Cài lịch** (10 phút/lần) / **Gỡ lịch**; *Khóa* — mọi khóa trên kho (máy, Gmail, hết hạn), **Dọn khóa hết hạn** chỉ bỏ khóa của tài khoản kho và Gmail đang đăng nhập (khóa của người khác: họ bấm **Giải phóng khóa của máy này**); *Lịch báo cáo ngày* — **Cài lịch** / **Gỡ lịch** `GTDD bao cao ngay` 2 giờ/lần bằng tài khoản kho; *Chế độ kho* — máy đặt chế độ ở đâu, lệnh `setx KHO_BACKEND drive` / `local` (app không tự đổi). Mọi nút ghi mở hộp **Xác nhận** trước khi làm, lệnh chạy hiện log ở đầu trang (**■ Dừng**); **↻ Đọc lại** đọc lại số liệu (bình thường nhớ 30 giây). Tạo địa bàn mới vẫn ở hộp **Thêm địa bàn**.
 
@@ -202,8 +203,10 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
 
 '''
+    if not quan_tri:
+        md = re.sub(r'\n\*\*Máy quản trị — trang Quản trị kho\*\*[^\n]*\n', '\n', md)
     if hoi_dap:
-        md += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown() + '\n'
+        md += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(quan_tri) + '\n'
     return md
 
 
@@ -259,7 +262,7 @@ HOI_DAP = [
      '''OCR: ảnh từng trang GCN / CCCD được gửi qua 9router tới nhà cung cấp GPT (đã xác nhận 22/10/2026). Chế độ kho: dữ liệu nằm trên Google Drive của tài khoản kho, chỉ người được chia sẻ địa bàn mới thấy. Không sao chép dữ liệu ra ngoài đơn vị.'''),
     ('Chung',
      'Cài app lên máy mới thế nào? Có cần cài Python không?',
-     '''Không cần Python hay mã nguồn: quản trị gửi file `BaNin_<ngày>_<mã>.zip`. Cài **LibreOffice** một lần, giải nén ZIP vào ổ `C:\\` (được thư mục `C:\\BaNin`, đường dẫn không dấu), bấm đúp `C:\\BaNin\\chay_giao_dien.bat`, mở **http://127.0.0.1:8501** rồi đăng nhập Gmail. Có bản mới: tắt giao diện, giải nén bản mới đè lên `C:\\BaNin` — giữ nguyên thư mục `.secrets` (đăng nhập) và `data`. Bản đang dùng ghi trong `C:\\BaNin\\PHIEN_BAN.txt`; lệnh dòng lệnh trên máy này dùng `python\\python.exe` thay cho `python`.'''),
+     '''Không cần Python hay mã nguồn: quản trị gửi file `BaNin_<ngày>_<mã>.zip`. Cài **LibreOffice** một lần, giải nén ZIP vào ổ `C:\\` (được thư mục `C:\\BaNin`, đường dẫn không dấu), bấm đúp `C:\\BaNin\\chay_giao_dien.bat`, mở **http://127.0.0.1:8501** rồi đăng nhập Gmail. Bản cài này chạy sẵn chế độ kho Drive và không có trang Quản trị kho: trước khi đăng nhập, gửi Gmail của bạn cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn. Có bản mới: tắt giao diện, giải nén bản mới đè lên `C:\\BaNin` — giữ nguyên thư mục `.secrets` (đăng nhập) và `data`. Bản đang dùng ghi trong `C:\\BaNin\\PHIEN_BAN.txt`; lệnh dòng lệnh trên máy này dùng `python\\python.exe` thay cho `python`.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Excel của tổ cần những gì?',
      '''Đặt vào `dau_vao/excel/`, giữ nguyên tên; mỗi tổ tối đa ba file: *TDP mới* (bắt buộc, ưu tiên khi trùng thửa), *TDP cũ để gộp* và *Tổng hợp thửa đã xử lý* (nếu tổ có). File TDP: sheet đầu tiên có đủ các cột `Xã 2 cấp`, `Xã 3 cấp`, `Số tờ bản đồ`, `Số thứ tự thửa đất`, `Thông tin chủ`, `Địa chỉ thửa đất chi tiết`, `Diện tích`, `Mã loại đất`; có cột `Tên chủ`, `Đã thu hồi` thì được dùng. File đã xử lý: sheet `BIEU 01` (đổi được ở ô sheet đi kèm), có cột `Số hiệu tờ trên bản đồ địa chính` và `Số thứ tự thửa trên bản đồ địa chính`. Nhận `.xlsx`, `.xlsm`; `.xls`, `.ods` được LibreOffice chuyển trước. Tên cột xuống dòng, thừa khoảng trắng hay có dòng tiêu đề phía trên thì máy vẫn nhận. Đặt tên file kiểu `TDP <tên>_1.xlsx` thì Bước 1 tự gợi ý tên TDP.'''),
@@ -444,6 +447,9 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 ]
 
 NHOM_HOI_DAP = list(dict.fromkeys(n for n, _, _ in HOI_DAP))
+# Câu chỉ dành cho quản trị: bản đóng gói phát người dùng (config.BAN_PHAT_HANH) không có trang Quản trị kho nên ẩn các câu này
+CAU_QUAN_TRI = {'Máy quản trị là máy nào, tạo địa bàn mới thế nào?', 'Trang Quản trị kho là gì, ai thấy?',
+                'Thêm hay bớt một người làm thế nào?', 'Việc nền của máy quản trị là gì, kiểm tra nó có chạy không ở đâu?'}
 
 
 def _khong_dau(s):
@@ -452,11 +458,11 @@ def _khong_dau(s):
     return ''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd')
 
 
-def tim_hoi_dap(chuoi=''):
+def tim_hoi_dap(chuoi='', quan_tri=True):
     """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `chuoi` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
-    không; chuỗi trống → mọi mục."""
+    không; chuỗi trống → mọi mục. quan_tri=False bỏ các câu CAU_QUAN_TRI."""
     tu = _khong_dau(chuoi or '').split()
-    return [m for m in HOI_DAP if all(t in _khong_dau(m[1] + ' ' + m[2]) for t in tu)]
+    return [m for m in HOI_DAP if (quan_tri or m[1] not in CAU_QUAN_TRI) and all(t in _khong_dau(m[1] + ' ' + m[2]) for t in tu)]
 
 
 def hoi_dap_theo_nhom(muc=None):
@@ -465,11 +471,11 @@ def hoi_dap_theo_nhom(muc=None):
     return [(n, [m for m in muc if m[0] == n]) for n in NHOM_HOI_DAP if any(m[0] == n for m in muc)]
 
 
-def hoi_dap_markdown():
+def hoi_dap_markdown(quan_tri=True):
     """Thân mục Hỏi đáp (không có dòng tiêu đề ##): mở đầu, rồi mỗi nhóm một '### nhóm', mỗi câu '**câu hỏi** trả lời'
-    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi)."""
+    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). quan_tri=False bỏ các câu CAU_QUAN_TRI."""
     phan = [HOI_DAP_MO_DAU]
-    for nhom, ds in hoi_dap_theo_nhom():
+    for nhom, ds in hoi_dap_theo_nhom(tim_hoi_dap('', quan_tri)):
         phan.append(f'### {nhom}')
         for _, cau_hoi, tra_loi in ds:
             cach = '\n\n' if re.match(r'(\||- |\d+\. )', tra_loi) else ' '

@@ -509,6 +509,9 @@ ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip 
 # nào cũng có, khỏi cấu hình từng máy); biến môi trường cùng tên vẫn đè được (chạy thử với kho khác). Token thì mỗi người tự đăng
 # nhập trên từng máy, không đóng gói được.
 KHO_BACKEND_ENV = 'KHO_BACKEND'                   # 'local' (mặc định, như trước) | 'drive'
+# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026): không có phần quản trị (trang
+# Quản trị kho, script quản trị kho), không đặt KHO_BACKEND thì chạy chế độ kho Drive thay cho local
+BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file

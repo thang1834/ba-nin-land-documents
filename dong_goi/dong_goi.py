@@ -7,8 +7,9 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 (Nuitka 4.3 chưa tự dò được VS 2026 nên chạy trong môi trường vcvars64.bat), Nuitka: pip install -r dong_goi/requirements.txt.
 
 Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
-  1. Chép file theo git: scripts/ (trừ kho_thu_*.py), ui/, .streamlit/, data/templates/, *.bat, HUONG_DAN_SU_DUNG.md,
-     thêm .secrets/google_client.json.
+  1. Chép file theo git: scripts/, ui/, .streamlit/, data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản
+     trị (QUAN_TRI: trang Quản trị kho, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Gói ghi
+     PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive.
   2. Trang Streamlit (ui/app.py, ui/views/*.py — Streamlit đọc nguyên văn file trang) → module ui/trang/_tr_<tên>.py có hàm
      ve() chạy đúng thân trang; file trang còn lại là vỏ gọi ve().
   3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
@@ -42,8 +43,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
-CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'HUONG_DAN_SU_DUNG.md')
-BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'}     # kiểm sống trên Drive thật, cần tests/: không phát
+# HUONG_DAN_SU_DUNG.md không vào gói: có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
+CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat')
+# Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
+QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
+            'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py'}
+BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
 TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNin
 DONG_VO_TOI_DA = 12
 
@@ -316,8 +321,8 @@ def main():
 
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
     shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
-    for f in tat_ca:
-        if f not in vao_goi and not (thu / f).exists() and (ROOT / f).is_file():
+    for f in tat_ca:      # mã không phát (quản trị, kho_thu_*) không chép: test của nó tự bỏ qua (tests/conftest.py, ngoai_goi)
+        if f not in vao_goi and not f.startswith(('scripts/', 'ui/')) and not (thu / f).exists() and (ROOT / f).is_file():
             (thu / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / f, thu / f)
     py, env = str(goi / 'python' / 'python.exe'), env_python_goi()

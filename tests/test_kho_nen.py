@@ -340,6 +340,7 @@ def test_sheets_doc_nhieu_vung_va_them_dong_chen_moi():
     assert u3.endswith('/spreadsheets/S1:batchUpdate') and len(sr.phien.goi) == 4
 
 
+@pytest.mark.ngoai_goi
 def test_so_sanh_workbook_bo_qua_byte_alpha_cua_mau(tmp_path):
     import openpyxl
     from openpyxl.styles import PatternFill
