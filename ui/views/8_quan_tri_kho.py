@@ -1,10 +1,11 @@
 """Trang Quản trị kho (chế độ kho Drive; chỉ máy quản trị — kho_ui.la_quan_tri: Gmail đang đăng nhập là tài khoản kho hoặc máy có token kho,
-máy khác chỉ thấy lời nhắc): những việc trước đây chỉ làm bằng dòng lệnh với token kho. Năm tab — Địa bàn & thành viên (ai có quyền gì,
-thêm người trọn gói như kho_chia_se.py --them-nguoi, bỏ quyền), Việc nền (kho_nhan_so_huu.py: lần chạy theo lịch gần nhất từ log, Chạy
+máy khác chỉ thấy lời nhắc): những việc trước đây chỉ làm bằng dòng lệnh với token kho. Năm tab — Địa bàn & thành viên (yêu cầu địa bàn
+mới của thành viên: Tạo và chia sẻ / Từ chối; ai có quyền gì, thêm người trọn gói như kho_chia_se.py --them-nguoi, bỏ quyền), Việc nền
+(kho_nhan_so_huu.py: lần chạy theo lịch gần nhất từ log, Chạy
 ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), Khóa (khóa trên toàn kho, dọn khóa hết hạn), Lịch báo cáo ngày
 (bao_cao_ngay.py --cai-lich --vai kho), Chế độ kho của máy này. Mọi thao tác ghi có bước xác nhận (popover); lệnh chạy qua JobRunner nên
-log hiện ngay trên trang. Số liệu từ kho nhớ 30 s (kho_ui.quan_tri_tom_tat) — nút ↻ đọc lại. Tạo địa bàn mới vẫn ở hộp Thêm địa bàn
-(nút ＋ cạnh ô Địa bàn ở thanh bên). Phần thuần Python: core/quan_tri_kho.py."""
+log hiện ngay trên trang. Số liệu từ kho nhớ 30 s (kho_ui.quan_tri_tom_tat) — nút ↻ đọc lại. Tạo địa bàn mới: hộp Thêm địa bàn
+(nút ＋ cạnh ô Địa bàn ở thanh bên) hoặc từ yêu cầu của thành viên. Phần thuần Python: core/quan_tri_kho.py."""
 
 import streamlit as st
 
@@ -69,7 +70,8 @@ if cua_trang and not status['running'] and st.session_state.get('qt_da_lam_moi')
     kho_ui.lam_moi()                                        # lệnh vừa xong: đọc lại số liệu kho và lịch
     st.session_state['qt_da_lam_moi'] = runner.finished_count()
 c_tieu_de, c_lam_moi = st.columns([6, 1], vertical_alignment='center')
-c_tieu_de.caption(f'Máy quản trị — tài khoản kho **{kq_email}**. Tạo địa bàn mới: nút **＋** cạnh ô Địa bàn ở thanh bên.')
+c_tieu_de.caption(f'Máy quản trị — tài khoản kho **{kq_email}**. Tạo địa bàn mới: nút **＋** cạnh ô Địa bàn ở thanh bên, hoặc từ yêu cầu '
+                  'của thành viên ở tab Địa bàn & thành viên.')
 if c_lam_moi.button('↻ Đọc lại', key='qt_lam_moi', help='Đọc lại số liệu từ kho (bình thường nhớ 30 giây)'):
     kho_ui.lam_moi()
     st.rerun()
@@ -105,6 +107,46 @@ tab_tv, tab_vn, tab_khoa, tab_bc, tab_cd = st.tabs(['👥 Địa bàn & thành v
 
 # ---------------------------------------------------------------- địa bàn & thành viên
 with tab_tv:
+    yc = tt['yeu_cau_dia_ban']
+    if yc:
+        st.markdown(f'**{len(yc)} yêu cầu địa bàn mới** của thành viên (hộp Thêm địa bàn → *Gửi yêu cầu cho quản trị*; file trong '
+                    '`_he_thong/yeu_cau/`). *Tạo và chia sẻ* = tạo thư mục trên kho bằng tài khoản kho rồi cấp trọn gói cho người gửi.')
+        for t_yc, d_yc, nguoi_gui in yc:
+            ma_yc, ten_yc = d_yc.get('ma') or '?', d_yc.get('dia_ban') or '?'
+            c_mo_ta, c_tao, c_tu_choi = st.columns([4, 1.4, 1.1], vertical_alignment='center')
+            c_mo_ta.markdown(f'`{ma_yc}` — "{ten_yc}" cho **{nguoi_gui or d_yc.get("tu") or "?"}** (máy {d_yc.get("may") or "?"}, lúc '
+                             f'{(d_yc.get("luc") or "")[:16].replace("T", " ")})'
+                             + ('' if nguoi_gui else ' — ⚠ không xác thực được người gửi: chủ file yêu cầu trên Drive khác tên khai, '
+                                                     'chỉ từ chối được'))
+
+            def _lam(t=t_yc, d=d_yc, ng=nguoi_gui):
+                try:
+                    ma_moi, da_co = kho_ui.lam_yeu_cau_dia_ban(t, d, ng)
+                except (KhoLoi, ValueError) as e:
+                    _bao('error', f'Không làm được yêu cầu `{d.get("ma")}`: {e}')
+                else:
+                    _bao('success', ('Địa bàn đã có từ trước' if da_co else 'Đã tạo') + f' `{ma_moi}`'
+                         + ('' if da_co else f' (tên trên Drive "{d.get("dia_ban")}")')
+                         + f' và cấp cho **{ng}** quyền sửa địa bàn và `_he_thong`, xem `templates`, `chuan`; yêu cầu chuyển sang `da_xu_ly/`.')
+                st.rerun()
+
+            def _tu_choi(t=t_yc, d=d_yc):
+                try:
+                    kho_ui.tu_choi_yeu_cau_dia_ban(t, d)
+                except KhoLoi as e:
+                    _bao('error', f'Không từ chối được yêu cầu `{d.get("ma")}`: {e}')
+                else:
+                    _bao('success', f'Đã từ chối yêu cầu `{d.get("ma")}` của {d.get("tu")}; yêu cầu chuyển sang `da_xu_ly/`.')
+                st.rerun()
+            with c_tao:
+                if nguoi_gui:
+                    _xac_nhan('Tạo và chia sẻ', f'qt_yc_tao_{t_yc.id}', f'Tạo `{ma_yc}` (tên trên Drive "{ten_yc}"; đã có thì chỉ chia sẻ) '
+                              f'bằng tài khoản kho và cấp cho **{nguoi_gui}** quyền sửa địa bàn và `_he_thong`, xem `templates`, `chuan`.',
+                              _lam, disabled=khoa_lenh)
+            with c_tu_choi:
+                _xac_nhan('Từ chối', f'qt_yc_tu_choi_{t_yc.id}', f'Không tạo `{ma_yc}`; yêu cầu chuyển sang `da_xu_ly/` với kết quả "tu_choi".',
+                          _tu_choi, disabled=khoa_lenh)
+        st.divider()
     ds = tt['dia_ban']
     if not ds:
         st.warning('Kho chưa có địa bàn nào — tạo bằng nút **＋** cạnh ô Địa bàn ở thanh bên.')

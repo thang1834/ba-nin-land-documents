@@ -1,8 +1,10 @@
 """Trang Quản trị kho (chế độ kho, chỉ máy quản trị) trên Drive + Sheets giả và các hàm thuần đi kèm: lượt cuối trong log việc nền, trạng thái
 lịch Task Scheduler từ CSV của schtasks, nguồn chế độ kho, mọi khóa trên kho kể cả hết hạn; kho_ui thêm / bỏ người, dọn khóa; AppTest: máy
-thành viên chỉ thấy lời nhắc, máy quản trị xem địa bàn + quyền, thêm người (kèm nhắc Test users), bỏ quyền cả thư mục chung, file chờ về
-kho theo người, Chạy ngay / cài lịch / lịch báo cáo ngày qua JobRunner, dọn khóa hết hạn, chế độ kho của máy."""
+thành viên chỉ thấy lời nhắc, máy quản trị xem địa bàn + quyền, thêm người (kèm nhắc Test users), bỏ quyền cả thư mục chung, yêu cầu địa
+bàn mới của thành viên (Tạo và chia sẻ / Từ chối), file chờ về kho theo người, Chạy ngay / cài lịch / lịch báo cáo ngày qua JobRunner,
+dọn khóa hết hạn, chế độ kho của máy."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -202,6 +204,49 @@ def test_trang_quan_tri_dia_ban_thanh_vien_them_bo_nguoi(kg, monkeypatch):
     assert any(f'Đã bỏ quyền của **{CUONG}**' in s.value and '`_he_thong`' in s.value for s in at.success)
     assert CUONG not in {q['email'] for q in chia_se.liet_ke_quyen(kg.kk, DB)} | {q['email'] for q in chia_se.liet_ke_quyen(kg.kk, 'templates')}
     assert at.selectbox(key='qt_bo_email').options == [AN, BINH]
+
+
+def test_trang_quan_tri_yeu_cau_dia_ban_tao_chia_se_tu_choi(kg, monkeypatch):
+    """Thành viên gửi yêu cầu địa bàn mới (hộp Thêm địa bàn → kho_ui.gui_yeu_cau_dia_ban, gửi lại không thêm file) → đầu tab Địa bàn &
+    thành viên liệt kê; Tạo và chia sẻ → thư mục trên kho tên có dấu, người gửi (xác thực bằng chủ file) có quyền trọn gói, yêu cầu sang
+    da_xu_ly/ với 'xong'; Từ chối → 'tu_choi', không tạo; yêu cầu khai tên người khác (chủ file ≠ 'tu') không có nút Tạo, chỉ từ chối."""
+    from kho import yeu_cau
+    _quan_tri(kg, monkeypatch)
+    assert kho_ui.gui_yeu_cau_dia_ban('Bắc Ninh/Cẩm Lý')['ma'] == 'bac_ninh/cam_ly'                 # An gửi
+    assert kho_ui.gui_yeu_cau_dia_ban('Bắc Ninh/Cẩm Lý')['ma'] == 'bac_ninh/cam_ly'                 # gửi lại: không thêm file
+    kb = kg.mo('MAY_B', BINH)[0]
+    yeu_cau.gui(kb, 'dia_ban', [], dia_ban='Bắc Ninh/Quế Võ')
+    gia = yeu_cau.gui(kb, 'dia_ban', [], dia_ban='Bắc Ninh/Tiên Du')
+    d = json.loads(kb.doc_bytes(gia.duong_dan))
+    d['tu'] = AN                                                                                    # Bình khai là An
+    kb.ghi_bytes(gia.duong_dan, json.dumps(d).encode('utf-8'))
+    kho_ui.lam_moi()
+    assert len(yeu_cau.dang_cho(kg.kk, 'dia_ban')) == 3
+    at, _ = _mo_trang(monkeypatch)
+    assert any(m.value.startswith('**3 yêu cầu địa bàn mới**') for m in at.markdown)
+    van = ' '.join(m.value for m in at.markdown)
+    assert '`bac_ninh/cam_ly`' in van and f'**{AN}**' in van and 'không xác thực được người gửi' in van
+    yc = {x['ma']: (t, ng) for t, x, ng in kho_ui.yeu_cau_dia_ban_cho_quan_tri()}
+    assert yc['bac_ninh/cam_ly'][1] == AN and yc['bac_ninh/que_vo'][1] == BINH and yc['bac_ninh/tien_du'][1] is None
+    assert not any(b.key == f'qt_yc_tao_{yc["bac_ninh/tien_du"][0].id}' for b in at.button)       # chỉ từ chối được
+    at.button(key=f'qt_yc_tao_{yc["bac_ninh/cam_ly"][0].id}').click().run()
+    assert not at.exception, at.exception
+    assert any('Đã tạo `bac_ninh/cam_ly`' in s.value and f'**{AN}**' in s.value for s in at.success)
+    t = kg.kk.thong_tin('bac_ninh/cam_ly')
+    assert t is not None and t.ten_drive == 'Cẩm Lý'
+    assert {q['email']: q['vai'] for q in chia_se.liet_ke_quyen(kg.kk, 'bac_ninh/cam_ly')}[AN] == 'writer'
+    assert {q['email']: q['vai'] for q in chia_se.liet_ke_quyen(kg.kk, 'templates')}[AN] == 'reader'
+    at.button(key=f'qt_yc_tu_choi_{yc["bac_ninh/que_vo"][0].id}').click().run()
+    assert not at.exception, at.exception
+    assert any('Đã từ chối yêu cầu `bac_ninh/que_vo`' in s.value for s in at.success) and kg.kk.thong_tin('bac_ninh/que_vo') is None
+    assert [x['ma'] for _, x in yeu_cau.dang_cho(kg.kk, 'dia_ban')] == ['bac_ninh/tien_du']
+    xong = {}
+    for x in kg.kk.liet_ke(yeu_cau.DA_XU_LY):
+        kq = json.loads(kg.kk.doc_bytes(x.duong_dan))
+        xong[kq['ma']] = kq['ket_qua']
+    assert xong['bac_ninh/cam_ly'] == 'xong' and xong['bac_ninh/que_vo'].startswith('tu_choi')
+    assert any(m.value.startswith('**1 yêu cầu địa bàn mới**') for m in at.markdown)
+    assert 'bac_ninh/cam_ly' in at.selectbox(key='qt_dia_ban').options
 
 
 def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):

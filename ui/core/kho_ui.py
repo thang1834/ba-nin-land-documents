@@ -15,8 +15,11 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
   việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho;
-- máy quản trị (la_quan_tri): tạo địa bàn + chia sẻ từ hộp Thêm địa bàn (tao_dia_ban) và số liệu / thao tác của trang Quản trị kho
-  (quan_tri_tom_tat, quan_tri_quyen, them_nguoi, thu_quyen, don_khoa_het_han) — đều bằng Kho của tài khoản kho (ket_noi_quan_tri).
+- máy quản trị (la_quan_tri): tạo địa bàn + chia sẻ từ hộp Thêm địa bàn (tao_dia_ban), số liệu / thao tác của trang Quản trị kho
+  (quan_tri_tom_tat, quan_tri_quyen, them_nguoi, thu_quyen, don_khoa_het_han) và yêu cầu địa bàn mới của thành viên
+  (yeu_cau_dia_ban_cho_quan_tri, lam_yeu_cau_dia_ban, tu_choi_yeu_cau_dia_ban) — đều bằng Kho của tài khoản kho (ket_noi_quan_tri);
+- máy thành viên: xin địa bàn mới bằng yêu cầu trên kho (gui_yeu_cau_dia_ban, yeu_cau_dia_ban_cua_toi — kho/yeu_cau.py loại 'dia_ban',
+  quản trị làm ở trang Quản trị kho).
 """
 
 import io
@@ -199,6 +202,62 @@ def tao_dia_ban(ten, emails):
             chia_se.them_nguoi(kq, e, [t.duong_dan])
     lam_moi()
     return t.duong_dan
+
+
+def gui_yeu_cau_dia_ban(ten):
+    """(Thành viên) Gửi quản trị yêu cầu tạo địa bàn 'Tỉnh/Phường' trên kho và chia sẻ cho Gmail đang đăng nhập — file yêu cầu loại
+    'dia_ban' trong _he_thong/yeu_cau/ (kho/yeu_cau.py; người gửi xác thực bằng chủ file trên Drive). Đã có yêu cầu đó của mình đang
+    chờ thì không gửi thêm. → nội dung yêu cầu đang chờ (None nếu không đọc lại được). Tên sai dạng → ValueError; không ghi được
+    _he_thong (Gmail chưa được chia sẻ kho) → KhoLoi."""
+    from kho import yeu_cau
+    k, _ = ket_noi()
+    ma, _ = yeu_cau.ten_dia_ban(ten)
+    cu = next((d for d in yeu_cau_dia_ban_cua_toi() if d.get('ma') == ma), None)
+    if cu is None:
+        yeu_cau.gui(k, 'dia_ban', [], dia_ban=ten)
+        lam_moi()
+        cu = next((d for d in yeu_cau_dia_ban_cua_toi() if d.get('ma') == ma), None)
+    return cu
+
+
+@_an_toan(list)
+def yeu_cau_dia_ban_cua_toi():
+    """Yêu cầu địa bàn mới của Gmail đang đăng nhập còn chờ quản trị → [nội dung] (nhớ NHO_GIAY giây; lỗi kho → [])."""
+    from kho import yeu_cau
+    k, _ = ket_noi()
+    toi = k.ai.email.casefold()
+    return _nho_tam(('yeu_cau_dia_ban',),
+                    lambda: [d for _, d in yeu_cau.dang_cho(k, 'dia_ban') if (d.get('tu') or '').casefold() == toi])
+
+
+def yeu_cau_dia_ban_cho_quan_tri():
+    """(Quản trị) Yêu cầu địa bàn mới đang chờ, cũ trước → [(TepKho, nội dung, email người gửi xác thực bằng Drive — None nếu chủ file
+    yêu cầu không khớp tên khai, chỉ từ chối được)] (nhớ 30 s)."""
+    from kho import yeu_cau
+    kq = ket_noi_quan_tri()
+    return _nho_tam(('yeu_cau_dia_ban_qt',),
+                    lambda: [(t, d, yeu_cau.nguoi_gui_that(kq, t, d)) for t, d in yeu_cau.dang_cho(kq, 'dia_ban')], giay=30)
+
+
+def lam_yeu_cau_dia_ban(t, d, nguoi_gui):
+    """(Quản trị) Làm một yêu cầu địa bàn mới: tạo d['dia_ban'] trên kho và cấp trọn gói cho người gửi đã xác thực (tao_dia_ban — địa
+    bàn đã có thì chỉ chia sẻ), rồi ghi 'xong' và chuyển yêu cầu sang da_xu_ly/. Lỗi lúc tạo → KhoLoi, yêu cầu vẫn chờ.
+    → (mã địa bàn, đã có từ trước?)."""
+    from kho import yeu_cau
+    kq = ket_noi_quan_tri()
+    ma, _ = yeu_cau.ten_dia_ban(d.get('dia_ban') or '')
+    da_co = kq.thong_tin(ma) is not None
+    ma = tao_dia_ban(d['dia_ban'], [nguoi_gui])
+    yeu_cau.ket_thuc(kq, t, d, 'xong')
+    lam_moi()
+    return ma, da_co
+
+
+def tu_choi_yeu_cau_dia_ban(t, d, ly_do=''):
+    """(Quản trị) Không làm yêu cầu địa bàn mới: ghi 'tu_choi: …' rồi chuyển sang da_xu_ly/."""
+    from kho import yeu_cau
+    yeu_cau.ket_thuc(ket_noi_quan_tri(), t, d, 'tu_choi: ' + (ly_do or 'quản trị từ chối'))
+    lam_moi()
 
 
 @_an_toan(list)
@@ -758,7 +817,7 @@ def quan_tri_tom_tat():
     """Số liệu trang Quản trị kho (nhớ 30 s): 'email' tài khoản kho; 'dia_ban' mọi địa bàn trên kho (TepKho); 'cho_chuyen' file app tạo
     của mọi người chưa thuộc kho (so_huu.cho_chuyen); 'dung_luong' tài khoản kho đo trực tiếp; 'ban_ghi' _he_thong/dung_luong.json việc
     nền ghi lần cuối (None nếu chưa); 'siet_khoa_den' mốc siết khóa tiêu đề Sheet trong _he_thong/viec_nen.json; 'khoa' mọi khóa trên kho
-    [(Khoa, còn hạn)]."""
+    [(Khoa, còn hạn)]; 'yeu_cau_dia_ban' yêu cầu địa bàn mới đang chờ (yeu_cau_dia_ban_cho_quan_tri)."""
     import kho_nhan_so_huu as vn
     from kho import dung_luong, khoa, so_huu
     from kho.loi import KhoLoi
@@ -775,7 +834,7 @@ def quan_tri_tom_tat():
             ban_ghi = None
         return {'email': kq.ai.email, 'dia_ban': kq.liet_ke_dia_ban(), 'cho_chuyen': so_huu.cho_chuyen(kq.dr, kq.kho_email),
                 'dung_luong': dung_luong.doc(kq.dr), 'ban_ghi': ban_ghi, 'siet_khoa_den': tt.get('siet_khoa_den'),
-                'khoa': khoa.liet_ke_khoa(kq)}
+                'khoa': khoa.liet_ke_khoa(kq), 'yeu_cau_dia_ban': yeu_cau_dia_ban_cho_quan_tri()}
     return _nho_tam(('quan_tri_tom_tat',), doc, giay=30)
 
 
