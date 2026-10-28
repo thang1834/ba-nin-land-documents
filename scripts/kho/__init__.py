@@ -52,16 +52,17 @@ def _che_do_nguon():
 
 
 def che_do():
-    """'local' (data/ trên máy, như trước) hoặc 'drive': biến KHO_BACKEND > data/cau_hinh.json["kho"] > 'local'."""
+    """'local' (data/ trên máy, như trước) hoặc 'drive': biến KHO_BACKEND > data/cau_hinh.json["kho"] > mặc định — 'local', riêng
+    bản đóng gói phát cho người dùng (config.BAN_PHAT_HANH) là 'drive': người dùng làm trên kho chung, khỏi gõ setx."""
     v, _ = _che_do_nguon()
     if v and v not in CHE_DO:
         raise ValueError(f'{config.KHO_BACKEND_ENV} phải là local hoặc drive, nhận {v!r}')
-    return v or 'local'
+    return v or ('drive' if config.BAN_PHAT_HANH else 'local')
 
 
 def nguon_che_do():
     """Chế độ kho của máy này đặt ở đâu: 'bien' (biến môi trường KHO_BACKEND), 'cau_hinh' (data/cau_hinh.json["kho"]) hay 'mac_dinh'
-    (không đặt → local) — trang Quản trị kho hiện cho quản trị biết phải đổi ở đâu."""
+    (không đặt → local, bản đóng gói → drive) — trang Quản trị kho hiện cho quản trị biết phải đổi ở đâu."""
     return _che_do_nguon()[1]
 
 

@@ -68,8 +68,8 @@ pages = {
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
     ],
 }
-if paths.tren_kho():                            # chế độ kho: trang quản trị (chỉ máy quản trị dùng được, máy khác thấy lời nhắc)
-    pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon='🛠️')]
+if paths.tren_kho() and not config.BAN_PHAT_HANH:  # chế độ kho: trang quản trị (chỉ máy quản trị dùng được, máy khác thấy lời
+    pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon='🛠️')]   # nhắc); bản đóng gói không có trang
 pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')]   # tên file giữ: url huong_dan được các trang liên kết
 nav = st.navigation(pages, expanded=True)
 
@@ -127,7 +127,7 @@ def _ten_go(s):
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
     chuyển sang địa bàn đó và nhớ tên có dấu. Kho: máy quản trị (kho_ui.la_quan_tri) tạo luôn trên kho và chia sẻ cho các Gmail
-    trong ô Chia sẻ cho; máy thành viên chỉ ghi sẵn lệnh để gửi quản trị."""
+    trong ô Chia sẻ cho; máy thành viên chỉ ghi sẵn lệnh để gửi quản trị (bản đóng gói: tên địa bàn và Gmail, không có lệnh)."""
     tinh, ok_tinh = _ten_go(st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh'))
     phuong, ok_phuong = _ten_go(st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong'))
     if not (ok_tinh and ok_phuong):
@@ -159,7 +159,10 @@ def _hop_them_dia_ban(ds, tren_kho):
                     st.rerun()
         else:
             st.caption('Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo.')
-            if du:
+            if du and config.BAN_PHAT_HANH:     # bản đóng gói không có script quản trị: chỉ ghi điều cần gửi quản trị
+                st.caption(f'Gửi quản trị tên địa bàn "{tinh}/{phuong}" và Gmail {kho_ui.ket_noi()[0].ai.email}. Quản trị tạo và '
+                           'chia sẻ xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
+            elif du:
                 st.caption('Gửi quản trị hai lệnh này (chạy ở máy quản trị, đăng nhập tài khoản kho):')
                 st.code(f'python -X utf8 scripts/kho_chia_se.py --tao "{tinh}/{phuong}"\n'
                         f'python -X utf8 scripts/kho_chia_se.py --them-nguoi {kho_ui.ket_noi()[0].ai.email} {moi}', language='bash')
