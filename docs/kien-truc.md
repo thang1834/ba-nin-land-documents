@@ -99,10 +99,11 @@ README.md, HUONG_DAN_SU_DUNG.md, CLAUDE.md (quy ước sửa code), docs/ (tài 
 chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501); .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
 ui/
-  app.py                    # Streamlit: điều hướng 6 trang gom theo luồng (st.navigation dạng dict mục → trang; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
-  views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
+  app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
+  views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
   trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên theo luồng, thanh bước của luồng, ô nhập từng bước, chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
   core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot)
+  core/quan_tri_kho.py      # trang Quản trị kho, phần thuần: lượt cuối trong log việc nền, trạng thái lịch Task Scheduler (schtasks /FO CSV), gom file chờ chuyển sở hữu, nhãn việc JobRunner
   core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (✓/●/○), đọc tiến độ i/N + ETA từ log Bước 4 và pha của bộ chạy kho (Kéo về → Chạy → Đẩy lên → Kiểm, từ dòng mốc [kho]), tóm tắt log, lịch sử log (Bước 0 kèm luồng đọc từ tiêu đề log)
   core/commands.py          # dựng tham số dòng lệnh từng Bước (không chạy); mô hình luồng LUONG ('excel': bước 0,1,2,3 / 'ocr': bước 0,4,5), LUONG_CUA_BUOC, KIEM_TRA_INFO,
@@ -149,7 +150,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
   _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
-tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages)
+tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho)
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).
@@ -181,7 +182,7 @@ Kiểm thử 23/10/2026:
 | Bước 4 Tiếp nhận + OCR + đối chiếu | `scripts/4_ocr_processor.py` | Hoạt động | 5 hồ sơ thật: Tesseract 0/23 dòng đủ C/D/I/J → LLM 10/14 (đọc được ngày cấp, số vào sổ viết tay) |
 | Bước 5 Báo cáo Excel theo mẫu | `scripts/5_export_ocr_report.py` | Hoạt động | Báo cáo đạt kiểm công thức (LibreOffice); chế độ tách dòng chưa đạt chuẩn |
 | Tình trạng toàn trình | `scripts/tinh_trang.py` | Hoạt động | Đọc kết quả thật, ghi `data/_he_thong/tinh_trang/TINH_TRANG_*.md` |
-| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 7 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp), ô Địa bàn ở thanh bên (mặc định thu gọn thành dải biểu tượng); bộ test pytest (số test ở [README](../README.md)) |
+| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 7 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm Quản trị kho cho máy quản trị), ô Địa bàn ở thanh bên (mặc định thu gọn thành dải biểu tượng); bộ test pytest (số test ở [README](../README.md)) |
 | Kho dữ liệu chung Google Drive + Sheets | `scripts/kho/`, `scripts/kho_dang_nhap.py`, `kho_chia_se.py`, `kho_nhan_so_huu.py`, `chay_tren_kho.py`, `kho_chuyen_len.py`, `kho_keo_ve.py`, `kho_thu_song.py`, `kho_thu_sheets.py` | Đang xây (giai đoạn 1–6/6 xong phần mã; còn thí điểm trên dữ liệu thật và chuyển hẳn) | Xem danh sách bên dưới |
 
 Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kho-drive.md](kho-drive.md)):

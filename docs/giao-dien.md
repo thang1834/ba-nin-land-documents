@@ -1,6 +1,6 @@
 # Giao diện web cục bộ (Streamlit)
 
-Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) chỉ bind 127.0.0.1:8501. Bảy trang gom theo luồng trên thanh bên; giao diện không có bước xử lý riêng mà chỉ dựng lệnh và gọi lại đúng các script dòng lệnh mô tả ở [cac-buoc.md](cac-buoc.md). Chế độ kho (Google Drive) xem [kho-drive.md](kho-drive.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — file này là tài liệu kỹ thuật.
+Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) chỉ bind 127.0.0.1:8501. Bảy trang gom theo luồng trên thanh bên (chế độ kho thêm trang Quản trị kho cho máy quản trị); giao diện không có bước xử lý riêng mà chỉ dựng lệnh và gọi lại đúng các script dòng lệnh mô tả ở [cac-buoc.md](cac-buoc.md). Chế độ kho (Google Drive) xem [kho-drive.md](kho-drive.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — file này là tài liệu kỹ thuật.
 
 Mục lục
 
@@ -28,7 +28,8 @@ chay_giao_dien.bat
 - Bảy trang, thanh bên gom theo luồng:
   - **Luồng Excel đất đai**: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày;
   - **Luồng hồ sơ quét (OCR)**: Chạy bước OCR, Rà soát OCR;
-  - Hỏi đáp dưới mục **Tài liệu** (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết).
+  - Hỏi đáp dưới mục **Tài liệu** (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết);
+  - chế độ kho (`KHO_BACKEND=drive`): thêm mục **Quản trị** với trang Quản trị kho (`views/8_quan_tri_kho.py`, chỉ máy quản trị dùng được — [mục 9.1](#91-trang-quản-trị-kho)); `app.py` chèn mục này trước Tài liệu để Hỏi đáp vẫn đứng cuối.
 - `st.navigation` dạng dict mục → trang.
 - Tiêu đề mục `[data-testid="stNavSectionHeader"]` ẩn bằng CSS khi thanh bên thu gọn nên dải biểu tượng 60 px vẫn như cũ.
 - Trang Bản đồ mô tả ở [mục 6](#6-trang-bản-đồ); trang Hỏi đáp ở [mục 8](#8-trang-hỏi-đáp).
@@ -239,9 +240,23 @@ Chế độ kho (`KHO_BACKEND=drive`):
 - thêm khối **☁ Kho Drive** ở thanh bên;
 - ô chọn và "Sẵn sàng?" đọc từ kho;
 - tải file lên kho;
-- chế độ nhiều máy của Bước 4 và bảng điều phối.
+- chế độ nhiều máy của Bước 4 và bảng điều phối;
+- trang **Quản trị kho** cho máy quản trị ([9.1](#91-trang-quản-trị-kho)).
 
 Chi tiết ở [kho-drive.md](kho-drive.md) mục 8 (Giai đoạn 5 — giao diện chế độ kho; mục 7 Giai đoạn 4 nhiều máy). Phần chế độ kho của từng trang nằm trong mục của trang đó: ô Địa bàn ([2.3](#23-ô-địa-bàn-và-hộp-thoại-thêm-địa-bàn)), Rà soát OCR ([4](#4-trang-rà-soát-ocr)), Sổ theo dõi ([5](#5-trang-sổ-theo-dõi)), Bản đồ ([6.1](#61-chế-độ-kho)), Báo cáo ngày ([7](#7-trang-báo-cáo-ngày)).
+
+### 9.1 Trang Quản trị kho
+
+Trang **Quản trị kho** (`ui/views/8_quan_tri_kho.py`; mục **Quản trị** của thanh bên, `app.py` chỉ thêm khi `paths.tren_kho()`): những việc trước đây chỉ làm bằng dòng lệnh với token kho (`kho_chia_se.py`, `kho_nhan_so_huu.py --cai-lich`, `bao_cao_ngay.py --cai-lich --vai kho`). Chỉ máy quản trị dùng được — `kho_ui.la_quan_tri` (Gmail đang đăng nhập là tài khoản kho, hoặc máy có token kho); máy khác mở ra chỉ thấy `st.info` nhắc; chế độ máy mở thẳng file trang cũng chỉ thấy một dòng nhắc. Mọi lời gọi kho bằng `Kho` của tài khoản kho (`kho_ui.ket_noi_quan_tri`: Gmail đăng nhập là tài khoản kho thì dùng luôn kết nối đó, không thì `kho.mo_kho('kho')` nhớ 60 s — `lam_moi()` bỏ). Phần kho của trang mô tả ở [kho-drive.md](kho-drive.md) mục 8.9; dưới đây là bố cục.
+
+- **Đầu trang:** dòng tài khoản kho + nút **↻ Đọc lại** (`kho_ui.lam_moi`); khối việc của trang đang chạy / vừa xong trong `JobRunner` (nhãn riêng `quan_tri_kho.NHAN`: *Việc nền kho — chạy ngay / cài lịch / gỡ lịch*, *Báo cáo ngày — cài lịch / gỡ lịch*): đang chạy → `st.fragment` 2 s với log và **■ Dừng**; xong → kết quả + expander *Log lệnh vừa chạy*, rồi `kho_ui.lam_moi()` một lần (session_state `qt_da_lam_moi` = `finished_count`); việc khác đang chạy → một dòng nhắc, các nút ghi khóa. Thông báo kết quả thao tác giữ trong `st.session_state['qt_thong_bao']` qua `st.rerun()`.
+- **Xác nhận:** mọi thao tác ghi là `st.popover(<nhãn>)` chứa câu nói rõ sắp làm gì (và cảnh báo vàng nếu có) + nút **Xác nhận** `type='primary'` — không dùng `st.dialog` (AppTest phải bấm lại nút mở mỗi lượt; popover thì `at.button(key=…)` bấm thẳng được).
+- **Tab Địa bàn & thành viên:** `st.dataframe` mọi địa bàn trên kho (cột Drive là `LinkColumn`), ô chọn địa bàn (mặc định địa bàn đang làm), bảng ai có quyền gì (`chia_se.TEN_VAI`: chủ sở hữu / sửa / nhận xét / xem, cột chờ nhận sở hữu); cột trái ô Gmail + popover **Thêm người** (khóa khi ô trống), cột phải ô chọn người (không gồm chủ sở hữu) + popover **Bỏ quyền** với cảnh báo chạy việc nền trước và ô tích *Bỏ cả quyền ở thư mục chung*. Tạo địa bàn vẫn ở hộp Thêm địa bàn ([2.3](#23-ô-địa-bàn-và-hộp-thoại-thêm-địa-bàn)).
+- **Tab Việc nền:** dòng mô tả lịch (`quan_tri_kho.mo_ta_lich` từ `doc_lich`), khối lượt chạy gần nhất (`lan_chay_cuoi`: `st.success` / `st.error` + expander log), dòng bản ghi dung lượng và mốc siết khóa, ba popover **▶ Chạy ngay** / **Cài lịch** / **Gỡ lịch** (Gỡ khóa khi chưa có lịch), thanh dung lượng kho (`kho_ui.thanh_dung_luong`) + câu `danh_gia_kho`, bảng file chưa thuộc kho theo Gmail và expander *Từng file*.
+- **Tab Khóa:** bảng mọi khóa (tên, máy, Gmail, hết hạn UTC, còn hạn / hết hạn) + popover **Dọn khóa hết hạn** (khóa khi không có khóa hết hạn).
+- **Tab Lịch báo cáo ngày:** dòng mô tả lịch `GTDD bao cao ngay` + popover **Cài lịch** / **Gỡ lịch**.
+- **Tab Chế độ kho:** `kho.che_do()` và nguồn (`kho.nguon_che_do()`: biến môi trường / `cau_hinh.json` / mặc định), khối lệnh `setx KHO_BACKEND drive|local`; app không tự đổi.
+- Phần thuần Python ở `ui/core/quan_tri_kho.py`; test `tests/test_quan_tri_kho.py` (xem [kho-drive.md](kho-drive.md) mục 8.9).
 
 ## 10. Nạp lại code, kiểm thử lớp core và khóa API
 
