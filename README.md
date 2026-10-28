@@ -33,6 +33,14 @@ pip install -r requirements.txt
 
 Đầy đủ (Tesseract tùy chọn, client OAuth của kho): [docs/cai-dat.md](docs/cai-dat.md).
 
+Phát cho máy khác **không kèm mã nguồn** (mã biên dịch bằng Nuitka, kèm Python; máy nhận chỉ cần LibreOffice, giải nén vào `C:\` rồi bấm `C:\BaNin\chay_giao_dien.bat`):
+
+```bash
+python -X utf8 dong_goi/dong_goi.py
+```
+
+Ra `dist/BaNin_<ngày>_<commit>.zip`. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md).
+
 ## Chạy nhanh
 
 Giao diện web (khuyến nghị):
@@ -70,6 +78,7 @@ scripts/     config.py, excel_io.py, 0_kiem_tra.py … 5_export_ocr_report.py, t
 data/        templates/ (mẫu Word, mẫu Excel trắng, bảng tra — theo kho mã), chuan/ (bộ chuẩn chấm OCR),
              <tỉnh>/<phường>/ (dau_vao/, ban_do/, theo_doi/, bao_cao_ngay/, dot/<mã phiên>/), _he_thong/ (log, tình trạng)
 tools/tessdata/   traineddata (chỉ khi bật lại Tesseract)
+dong_goi/    dong_goi.py — dựng gói ZIP phát máy khác (Nuitka, không kèm mã nguồn) vào dist/
 tests/       pytest, chỉ dữ liệu giả
 ```
 
@@ -93,7 +102,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-371 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
+386 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
 
 ## Tài liệu
 
@@ -106,7 +115,8 @@ python -X utf8 -m pytest tests/ -q
 | [docs/kho-drive.md](docs/kho-drive.md) | Kho dữ liệu chung: kế hoạch, giai đoạn 1–6, các lần chạy thật, chuyển lên / kéo về, tốc độ |
 | [docs/loi-thuong-gap.md](docs/loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý |
 | [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, kho Drive, khóa API |
-| [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ |
+| [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ, giữ mã đóng gói được |
+| [docs/dong-goi.md](docs/dong-goi.md) | Đóng gói phát máy khác không kèm mã nguồn: gói gồm gì, máy dựng cần gì, các bước bên trong, mức bảo vệ, lỗi khi dựng |
 | [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi); mục 8 Hỏi đáp = trang Hỏi đáp của giao diện (`ui/core/huong_dan.py`) |
 | `data/**/README.md` | Quy tắc đặt file trong từng thư mục dữ liệu |
 

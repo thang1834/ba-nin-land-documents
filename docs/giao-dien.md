@@ -44,7 +44,7 @@ chay_giao_dien.bat
 
 ### 2.2 Dòng Mã nguồn
 
-- Dòng **Mã nguồn** cuối thanh bên: `paths.phien_ban_ma()` = `git log -1` của thư mục dự án; '' nếu không có git.
+- Dòng **Mã nguồn** cuối thanh bên: `paths.phien_ban_ma()` = `git log -1` của thư mục dự án; không có git (máy cài từ gói đóng gói, [dong-goi.md](dong-goi.md)) thì lấy dòng `Mã nguồn:` của `PHIEN_BAN.txt`; không có cả hai thì ẩn.
 
 ### 2.3 Ô Địa bàn và hộp thoại Thêm địa bàn
 

@@ -5,5 +5,13 @@ rem Xem tiến độ:  python -X utf8 scripts\xuat_ban_do_ngam.py --trang-thai  
 chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONUTF8=1
-python -X utf8 scripts\xuat_ban_do_ngam.py %*
+rem Ban dong goi co Python rieng trong python\ (nhu chay_giao_dien.bat)
+set "PY=python"
+if exist "%~dp0python\python.exe" (
+  set "PY=%~dp0python\python.exe"
+  set PYTHONNOUSERSITE=1
+  set PYTHONHOME=
+  set PYTHONPATH=
+)
+"%PY%" -X utf8 scripts\xuat_ban_do_ngam.py %*
 pause

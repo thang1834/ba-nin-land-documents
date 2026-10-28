@@ -1,0 +1,119 @@
+# Đóng gói phát cho máy khác (không kèm mã nguồn)
+
+`dong_goi/dong_goi.py` dựng một file ZIP để cài app lên máy khác mà **người dùng không có mã nguồn**:
+- mã trong `scripts/` và `ui/` được biên dịch bằng **Nuitka** thành `.pyd` (mã máy);
+- gói kèm Python 3.13 và đúng phiên bản thư viện của máy dựng.
+
+Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8).
+
+Mục lục
+
+1. [Gói gồm gì](#1-gói-gồm-gì)
+2. [Máy dựng cần gì](#2-máy-dựng-cần-gì)
+3. [Dựng gói](#3-dựng-gói)
+4. [Bên trong: vì sao làm vậy](#4-bên-trong-vì-sao-làm-vậy)
+5. [Mức bảo vệ](#5-mức-bảo-vệ)
+6. [Lỗi khi dựng](#6-lỗi-khi-dựng)
+
+---
+
+## 1. Gói gồm gì
+
+File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
+
+| Có trong gói | Không có |
+|---|---|
+| `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
+| `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
+| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `HUONG_DAN_SU_DUNG.md` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
+| `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
+| `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
+
+Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router; máy quản trị đăng nhập thêm tài khoản kho. Gói dùng chung cho mọi máy.
+
+Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên.
+
+---
+
+## 2. Máy dựng cần gì
+
+- **Python 3.13**, chính bản sẽ kèm gói, vì `.pyd` chỉ chạy trên đúng 3.13. Đã kiểm với 3.13.14.
+- **Visual Studio 2022 trở lên có bộ C++ x64**: Community, hoặc Build Tools với "Desktop development with C++".
+  - Nuitka 4.3.1 chưa tự dò được MSVC 14.5x của VS 2026, nên `dong_goi.py` lấy biến môi trường của `vcvars64.bat` (tìm qua `vswhere`) rồi mới gọi Nuitka.
+  - Log biên dịch có cảnh báo SCons `No versions of the MSVC compiler were found` là bình thường: Nuitka vẫn dùng `cl.exe` từ môi trường đó.
+- **Nuitka**: `pip install -r dong_goi/requirements.txt` (ghim `nuitka==4.3.1`).
+- `.secrets/google_client.json`, hoặc truyền đường dẫn qua `--google-client`.
+- Mạng: bước kèm Python cài thư viện từ PyPI (hoặc bộ nhớ đệm pip).
+
+---
+
+## 3. Dựng gói
+
+```bash
+python -X utf8 dong_goi/dong_goi.py
+```
+
+Tham số:
+- `--chua-commit`: cho dựng khi cây git còn sửa chưa commit (`PHIEN_BAN.txt` ghi rõ). Mặc định không cho, để gói ứng đúng một commit.
+- `--google-client PATH`: đường dẫn client OAuth, nếu không nằm ở `.secrets/google_client.json`.
+- `--thu-muc DIR`: thư mục dựng. Phải **không dấu**, vì MSVC và Nuitka lỗi với đường dẫn như "Bá Nin". Mặc định `C:\GTDD_DONG_GOI`. Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
+- `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
+
+Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`): biên dịch 25 phần mất khoảng 4 phút; phần còn lại là chép Python, cài thư viện và chạy cả bộ test trên bản biên dịch (khoảng 2–3 phút).
+
+---
+
+## 4. Bên trong: vì sao làm vậy
+
+1. **Chép file theo git** (`git ls-files`). Cây git có sửa chưa commit thì dừng, trừ khi có `--chua-commit`.
+2. **Trang Streamlit thành hàm.**
+   - Streamlit đọc nguyên văn mã của `ui/app.py` và `ui/views/*.py`, rồi chạy lại cả file mỗi lượt, nên các file này không thể chỉ là `.pyd`.
+   - Bản dựng sinh `ui/trang/_tr_<tên>.py`: một hàm `ve()` chứa nguyên thân trang. Mọi tên gán ở cấp module được khai báo `global` (tính bằng `symtable`), nên `ve()` chạy y như cả file.
+   - File trang thành vỏ 3 dòng gọi `ve()`. Tên file giữ nguyên, vì URL trang lấy theo tên file.
+   - Mã sinh bằng `ast.unparse`: chuỗi nhiều dòng (markdown, HTML) giữ nguyên, chú thích bị bỏ.
+   - Mã nguồn trên máy dev không đổi.
+3. **Biên dịch** bằng `nuitka --module --nofollow-imports --python-flag=no_docstrings --no-pyi-file`. File `.pyd` nằm đúng chỗ file gốc:
+   - Thư mục có `__init__.py` (`scripts/ocr`, `kho`, `ban_do`, `ui/core`, `ui/trang`) biên dịch **cả gói** thành `<gói>.pyd`. Module con có `__file__` "ảo" đúng đường dẫn cũ, nên `ROOT`, `PROJECT_ROOT` vẫn đúng. Riêng `__init__.py` không biên dịch được một mình.
+   - Module cấp cao trong `scripts/` biên dịch **từng file**.
+   - **Tên bắt đầu bằng số** (`0_kiem_tra` … `5_export_ocr_report`) làm Nuitka sinh mã C sai, nên được biên dịch dưới tên `_m_<tên>`.
+   - Docstring bị xóa khỏi bản biên dịch. Không có file `.pyi`, vì file đó lộ tên hàm và tham số.
+4. **Vỏ script.**
+   - Script có khối `__main__` được chạy bằng đường dẫn (bộ chạy giao diện, `chay_tren_kho.py`, Task Scheduler) nên giữ file vỏ cùng tên. Vỏ nạp module đã biên dịch rồi gọi `main()`.
+   - Python nạp `.pyd` trước `.py` cùng tên, nên `import bao_cao_ngay` vẫn ra bản biên dịch.
+   - Script tên bắt đầu bằng số không có `.pyd` cùng tên: vỏ tự thay mình trong `sys.modules` bằng module `_m_<tên>`.
+   - Mọi `.py` khác bị xóa. `dong_goi.kiem_vo` dừng dựng nếu còn `.py` dài quá 12 dòng hoặc có `def` / `class`.
+5. **Kèm Python.** Chép bản Python đang chạy, chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints.
+6. **Kiểm** trên bản sao `thu_test/` (mã biên dịch cộng `tests/`, `docs/`… theo git):
+   - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
+   - `0_kiem_tra.py --help` chạy được.
+   - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`.
+7. **Nén** `BaNin/` thành `dist/BaNin_<ngày>_<commit>.zip`.
+
+Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-tri.md) mục 8. `tests/test_dong_goi.py` kiểm các quy ước này ngay trên máy dev.
+
+---
+
+## 5. Mức bảo vệ
+
+- Người dùng không đọc hay sửa được logic. Muốn hiểu phải dịch ngược mã máy, rất tốn công.
+- **Chuỗi chữ vẫn trích ra được** từ `.pyd`: thông báo, tên cột, Gmail kho, ID thư mục gốc. Các giá trị này không phải bí mật.
+- `.secrets/google_client.json` đi kèm gói. Với client loại Desktop, Google không coi đây là bí mật.
+- Muốn chặn sao chép sang đơn vị khác, cần thỏa thuận sử dụng bằng văn bản. Biên dịch chỉ làm việc đó tốn công hơn.
+
+---
+
+## 6. Lỗi khi dựng
+
+| Thông báo | Cách xử lý |
+|---|---|
+| `Không thấy Visual Studio có bộ C++ x64` | Cài Build Tools, chọn "Desktop development with C++" |
+| `Chưa cài Nuitka` | `pip install -r dong_goi/requirements.txt` |
+| `Cây git còn sửa chưa commit` | Commit rồi dựng lại, hoặc `--chua-commit` để thử |
+| `Thư mục dựng phải không dấu` | Truyền `--thu-muc` là đường dẫn không dấu |
+| `… trang không được dùng global / nonlocal`, `__file__`, `from __future__ / import *`, hoặc `… chỉ có biểu thức` | Sửa trang theo [bao-tri.md](bao-tri.md) mục 8 (`tests/test_dong_goi.py` báo sớm cùng lỗi) |
+| `khối __main__ chỉ được gọi main() hoặc sys.exit(main())` | Đưa mọi việc của khối `__main__` vào `main()` |
+| `Biên dịch lỗi, xem log: …` | Đọc `C:\GTDD_DONG_GOI\log\<module>.log`. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
+| `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |
+| `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
+| `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |

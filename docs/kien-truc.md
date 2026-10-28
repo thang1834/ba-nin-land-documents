@@ -98,6 +98,7 @@ Mỗi thư mục dữ liệu có `README.md` mô tả nội dung và quy tắc �
 README.md, HUONG_DAN_SU_DUNG.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
 chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501); .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
+dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên dịch scripts/ ui/ thành .pyd, kèm Python → dist/ (docs/dong-goi.md); hai .bat dùng python\ của gói nếu có
 ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
   views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')

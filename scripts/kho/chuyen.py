@@ -21,7 +21,7 @@ _tam/, _xung_dot/, Sheet <tên>_xem, bảng TRANG_THAI). Không ghi đè file tr
 (<đích>/_he_thong/keo_ve/da_keo.json) — chưa sửa mà kho mới hơn thì tải lại; đã sửa, hoặc có sẵn từ trước, thì chỉ báo (KHAC).
 """
 
-import importlib.util
+import importlib
 import json
 import os
 import queue
@@ -168,10 +168,7 @@ def ke_hoach_len(viec, tren_kho):
 
 
 def _nap_script(ten):
-    spec = importlib.util.spec_from_file_location(ten[:-3], Path(__file__).resolve().parent.parent / ten)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return importlib.import_module(ten[:-3])     # theo tên module (scripts/ trong sys.path): bản đóng gói chỉ còn file vỏ .py
 
 
 def _cau_truc(loai):
