@@ -260,3 +260,12 @@ def test_logview_gom_dong_theo_ho_so():
     assert html.count('<details') == 2 and 'đang đọc… 1 trang xong' in html and '1 trang chưa OCR' in html
     assert 'sessionStorage' in html and 'id="gtdd-log"' in html
     assert '<details' not in logview.render(log, gom_ho_so=False)
+
+
+def test_build_argv_buoc1_phan_loai_san_bo_cu():
+    """Tick 'File đã phân loại sẵn theo sheet' → --phan-loai-san, không truyền --cu (cảnh báo nếu đã chọn), không báo 'Không có --cu'."""
+    _, a, w = commands.build_argv(1, {'moi': 'a', 'cu': 'b', 'run_id': 'dot1', 'tdp': 'Cẩm Lý', 'phan_loai_san': True})
+    assert '--phan-loai-san' in a and '--cu' not in a and a[-2:] == ['--tdp', 'Cẩm Lý']
+    assert any('bỏ qua File TDP cũ' in x for x in w) and not any('Không có --cu' in x for x in w)
+    _, a, w = commands.build_argv(1, {'moi': 'a', 'run_id': 'dot1', 'tdp': 'A', 'phan_loai_san': False})
+    assert '--phan-loai-san' not in a and any('Không có --cu' in x for x in w)

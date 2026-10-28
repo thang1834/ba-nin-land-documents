@@ -85,6 +85,7 @@ chay_giao_dien.bat
   - Excel: *File TDP mới* bắt buộc, *File TDP cũ để gộp*, *Tổng hợp thửa đã xử lý* + sheet;
   - OCR: *Hồ sơ quét định OCR* bắt buộc + ô *Sắp xếp*, mặc định bật.
 - `build_argv(0, p)` với `p['luong']` sinh `--luong` — nút Chạy luôn bấm được, thiếu đầu vào chính thì cảnh báo vàng và script báo ✗.
+- Bước 1 (Excel) có thêm ô *Tổ dân phố của phiên* và ô tick **File đã phân loại sẵn theo sheet** (`p['phan_loai_san']` → `--phan-loai-san`; `build_argv(1, p)` khi đó không truyền `--cu`, có chọn *File TDP cũ* thì cảnh báo bỏ qua, và không báo "Không có --cu").
 
 ### 3.4 Khung Sẵn sàng? và Bước này làm gì
 

@@ -290,6 +290,10 @@ def ve(luong):
             p['luong'] = luong                   # → --luong: chỉ kiểm phần luồng này cần
         if stage == 1:
             p['run_id'] = ma_dot
+            p['phan_loai_san'] = st.checkbox('File đã phân loại sẵn theo sheet (Ở, Ở-CCC, NN, NN-CCC, UBND, Khác)', key=k('pls'),
+                                             help='Excel của tổ đã chia sẵn thành các sheet đó (CCC = chưa có chủ): lấy loại đất và có/chưa có chủ '
+                                                  'theo tên sheet, đọc hết các sheet, không áp quy tắc từ khóa UBND / trống chủ của Bước 1. '
+                                                  'Bỏ qua File TDP cũ để gộp; vẫn lọc trùng, thu hồi, đã xử lý.')
             # Tổ dân phố của đợt: ghi cột TDP + phan_loai.json; là phạm vi lọc (profile) ở thanh bên. Gợi ý từ tên file TDP mới.
             # Key của ô gắn với file đã chọn: đổi file là ô tạo lại và nhận gợi ý mới (widget có key giữ giá trị cũ, bỏ qua index).
             # Không suy được từ tên file thì mặc định "Khác…" (phải gõ tay), không tự gán TDP của đợt khác.

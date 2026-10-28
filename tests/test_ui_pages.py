@@ -47,6 +47,7 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
         san_sang = [m.value for m in at.markdown if m.value.startswith(('✅', '❌'))]
         if luong == 'excel':                             # luồng Excel: chỉ ô Excel, không đòi khóa OCR
             assert san_sang and not any('khóa OCR' in m for m in san_sang)
+            assert not any(c.label.startswith('File đã phân loại sẵn') for c in at.checkbox)   # ô tick chỉ có ở Bước 1
             assert any(w.value.startswith('Chưa có Excel') for w in at.warning)
             assert not any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox)
         else:                                            # luồng OCR: ô hồ sơ quét, nhắc PDF và khóa
@@ -56,6 +57,8 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
         assert not at.exception, at.exception
         assert _tieu_de_buoc(at) == [f'#### {commands.nhan_buoc(L["buoc"][1], luong)}']
         assert at.session_state[f'{luong}_stage_sel'] == L['buoc'][1]
+        if luong == 'excel':
+            assert any(c.label.startswith('File đã phân loại sẵn theo sheet') for c in at.checkbox)
     at = _run('3_ra_soat_ocr.py')
     assert any('Chưa có phiên Bước 4' in w.value and 'trang Chạy bước OCR' in w.value for w in at.warning)
     at = _run('4_so_theo_doi.py')

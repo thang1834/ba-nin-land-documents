@@ -59,6 +59,7 @@ python -X utf8 scripts/1_process_land_data.py --moi "data/<địa bàn>/dau_vao/
 Tham số:
 
 - `--moi` bắt buộc (ưu tiên khi trùng khóa); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`.
+- `--phan-loai-san`: file `--moi` đã chia sẵn thành các sheet `Ở`, `Ở-CCC`, `NN`, `NN-CCC`, `UBND`, `Khác` (CCC = chưa có chủ; tên sheet không phân biệt hoa thường và khoảng trắng quanh dấu gạch). Bước 1 đọc hết các sheet này (mỗi sheet tự tìm dòng tên cột), lấy **loại đất** và **có/chưa có chủ** theo tên sheet thay cho quy tắc mã đất / từ khóa UBND / trống chủ (`SHEET_PHAN_LOAI_SAN`); sheet `Khác` xét có chủ theo cột chủ như thường; sheet tên khác bị bỏ qua kèm ⚠, không sheet nào nhận ra thì ✗. Vẫn lọc trùng khóa (một thửa ở hai sheet: giữ sheet đứng trước, báo ở `Khác biệt trùng khóa`), thu hồi (cột `Đã thu hồi` của chính sheet, không ghép từ sheet con) và đã xử lý. Không dùng cùng `--cu` (✗). `phan_loai.json` ghi `phan_loai_san: true`, số dòng từng sheet và `buoc.ubnd.theo`. Lý do có: file xã Cẩm Lý (28/10/2026) coi thửa trống chủ là đất UBND quản lý, khác quy tắc của Bước 1.
 - **Không có đường dẫn mặc định** — mỗi tổ truyền bộ file của mình.
 
 Kết quả:

@@ -3,7 +3,7 @@ Bước 1: Chuẩn hóa, gộp, lọc và phân loại dữ liệu đất đai.
 
 Luồng:
   Excel gốc → chuẩn hóa khóa tờ_thửa, gộp file ưu tiên (--moi) với file cũ (--cu), báo khác biệt
-  → lọc thu hồi → tách UBND (theo từ khóa trong "Thông tin chủ") → lọc thửa phường đã xử lý (--da-xu-ly)
+  → lọc thu hồi → tách UBND (theo từ khóa trong "Thông tin chủ", hoặc theo sheet UBND khi --phan-loai-san) → lọc thửa phường đã xử lý (--da-xu-ly)
   → phân loại đất ở / nông nghiệp / khác và có / thiếu thông tin chủ → xuất Excel + log.
 
 Cách chạy (đường dẫn file nguồn luôn truyền qua tham số, không có mặc định — mỗi tổ một bộ file):
@@ -11,6 +11,9 @@ Cách chạy (đường dẫn file nguồn luôn truyền qua tham số, không 
       --da-xu-ly "data/<địa bàn>/dau_vao/excel/<file tổng hợp đã xử lý>.xlsx" --dot <mã phiên> --tdp "<tên tổ dân phố>"
   --tdp: tổ dân phố của phiên (ghi cột TDP và phan_loai.json; mỗi TDP một phiên). Bỏ thì suy từ tên file --moi
       ("TDP Bích Động_1.xlsx" → Bích Động; chỉ bỏ hậu tố bản sao _N/(N)/năm, "TDP Hùng Lãm 1" giữ số 1); không suy được thì dừng.
+  --phan-loai-san: file --moi đã được chia sẵn thành các sheet Ở, Ở-CCC, NN, NN-CCC, UBND, Khác (CCC = chưa có chủ): đọc hết các
+      sheet này, lấy loại đất và có/chưa có chủ theo tên sheet, KHÔNG áp quy tắc mã đất / từ khóa UBND / trống chủ; sheet tên khác bị
+      bỏ qua (⚠); không dùng cùng --cu. Vẫn lọc trùng khóa, thu hồi, đã xử lý; sheet Khác xét có chủ theo cột chủ như thường.
   --cu và --da-xu-ly có thể bỏ (tổ chỉ có một file / chưa có danh sách đã xử lý); bước tương ứng được bỏ qua và ghi log.
   Excel đọc bằng openpyxl; file .xls/.ods hoặc .xlsx có công thức chưa lưu giá trị được LibreOffice chuyển/tính lại trước (excel_io.py).
 
@@ -50,6 +53,13 @@ COL_THU_HOI = 'Đã thu hồi'
 COL_NGUON = 'Nguồn'
 COL_TDP = 'TDP'                 # tổ dân phố của đợt (--tdp, hoặc suy từ tên file --moi): phạm vi làm việc trên giao diện
 REQUIRED_COLUMNS = ['Xã 2 cấp', 'Xã 3 cấp', COL_TO, COL_THUA, COL_CHU, COL_DIA_CHI, COL_DIEN_TICH, COL_MA]
+
+# File đã phân loại sẵn (--phan-loai-san): tên sheet (qua chuan_ten_sheet) → (Loại đất, Có chủ); Có chủ None = xét theo cột chủ như thường
+SHEET_PHAN_LOAI_SAN = {
+    'Ở': ('Đất ở', True), 'Ở-CCC': ('Đất ở', False),
+    'NN': ('Đất nông nghiệp', True), 'NN-CCC': ('Đất nông nghiệp', False),
+    'UBND': ('Đất UBND', None), 'KHÁC': ('Đất khác', None),
+}
 
 # Cột đối chiếu trong file đã xử lý: hệ bản đồ địa chính (đã chốt với người dùng); tên sheet qua --da-xu-ly-sheet
 DA_XU_LY_SHEET_DEFAULT = 'BIEU 01'
@@ -244,13 +254,18 @@ def read_raw_file(path, log):
     wb = excel_io.load_values(path, entry)
     main_ws = wb.worksheets[0]
     df = read_two_row_header_sheet(main_ws)
-    source_name = path.name
     entry.update({'sheet_chinh': main_ws.title, 'so_dong': len(df), 'cot': list(df.columns)})
 
     missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
     if missing:
         raise SystemExit(f'✗ {path.name} (sheet {main_ws.title}) thiếu cột bắt buộc: {missing}. Dừng, không xử lý tiếp.')
+    return _hoan_thien(df, path, entry, log, main_ws.title, wb.worksheets[1:])
 
+
+def _hoan_thien(df, path, entry, log, ten_sheet, sheet_con=()):
+    """Phần chung sau khi đọc: bỏ cột phụ, bổ sung Tên chủ / Nguồn / khóa, cờ thu hồi (ở sheet đã đọc, không có thì ghép từ sheet_con
+    theo khóa)."""
+    source_name = path.name
     # Bỏ cột phụ của file nguồn: cột khóa không tên (A), ô "Tổng"/số đếm, "Loại đất pkhai", cột trống không tên
     junk = [c for c in df.columns
             if c.startswith('Cột ') or c.replace('.', '').isdigit() or c.lower().startswith('tổng')
@@ -265,11 +280,11 @@ def read_raw_file(path, log):
     df['_key'] = [make_key(r[COL_TO], r[COL_THUA]) for _, r in df.iterrows()]
 
     if COL_THU_HOI in df.columns:
-        entry['thu_hoi'] = {'nguon': f'cột "{COL_THU_HOI}" sheet {main_ws.title}'}
+        entry['thu_hoi'] = {'nguon': f'cột "{COL_THU_HOI}" sheet {ten_sheet}'}
     else:
         # Sheet chính không có cột; tìm cờ ở các sheet con cùng file và ghép theo khóa.
         flags = {}
-        for ws in wb.worksheets[1:]:
+        for ws in sheet_con:
             sub = read_two_row_header_sheet(ws)
             if COL_THU_HOI not in sub.columns or COL_TO not in sub.columns:
                 continue
@@ -290,6 +305,41 @@ def read_raw_file(path, log):
             print(f'   ⚠ {path.name}: KHÔNG tìm thấy cột "{COL_THU_HOI}" — chưa lọc thu hồi cho file này')
     log['doc_file'].append(entry)
     return df
+
+
+def chuan_ten_sheet(ten):
+    """Tên sheet để so với SHEET_PHAN_LOAI_SAN: NFC, chữ hoa, một khoảng trắng, bỏ khoảng trắng quanh dấu gạch ('ở - ccc' → 'Ở-CCC')."""
+    s = re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(ten or '')).strip()).upper()
+    return re.sub(r'\s*-\s*', '-', s)
+
+
+def read_phan_loai_san(path, log):
+    """File đã phân loại sẵn (--phan-loai-san): đọc mọi sheet có tên trong SHEET_PHAN_LOAI_SAN (cùng bộ đọc header hai dòng, mỗi sheet tự
+    tìm dòng tên cột); cột '_sheet' giữ tên sheet đã chuẩn hóa để Bước 4 / 6 lấy loại. Sheet tên khác bỏ qua kèm ⚠; không sheet nào
+    nhận ra thì dừng. Cờ thu hồi chỉ lấy ở chính các sheet đã đọc (không ghép từ sheet con)."""
+    entry = {'file': str(path), 'phan_loai_san': True, 'sheet': {}, 'bo_qua': []}
+    wb = excel_io.load_values(path, entry)
+    frames = []
+    for ws in wb.worksheets:
+        ten = chuan_ten_sheet(ws.title)
+        if ten not in SHEET_PHAN_LOAI_SAN:
+            entry['bo_qua'].append(ws.title)
+            continue
+        df = read_two_row_header_sheet(ws)
+        missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+        if missing:
+            raise SystemExit(f'✗ {path.name} (sheet {ws.title}) thiếu cột bắt buộc: {missing}. Dừng, không xử lý tiếp.')
+        df['_sheet'] = ten
+        entry['sheet'][ws.title] = len(df)
+        frames.append(df)
+    if not frames:
+        raise SystemExit(f'✗ {path.name}: không có sheet nào tên {"/".join(SHEET_PHAN_LOAI_SAN)} (có: {wb.sheetnames}) — '
+                         'file đã phân loại sẵn phải chia theo các sheet này, hoặc bỏ --phan-loai-san')
+    for t in entry['bo_qua']:
+        print(f'   ⚠ {path.name}: bỏ qua sheet "{t}" (không phải Ở / Ở-CCC / NN / NN-CCC / UBND / Khác)')
+    df = pd.concat(frames, ignore_index=True)
+    entry.update({'so_dong': len(df), 'cot': [c for c in df.columns if c != '_sheet']})
+    return _hoan_thien(df, path, entry, log, ', '.join(entry['sheet']))
 
 
 def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
@@ -324,7 +374,7 @@ def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
 # ----------------------------------------------------------------------------
 def export_land_sheet(df, writer, sheet_name):
     """Chuẩn bị cột hiển thị riêng, không thay đổi dữ liệu dùng để phân loại."""
-    drop_cols = ['STT', 'Mã tờ-thửa', 'Tên loại đất', '_key', '_chu', COL_THU_HOI]
+    drop_cols = ['STT', 'Mã tờ-thửa', 'Tên loại đất', '_key', '_chu', '_sheet', COL_THU_HOI]
     if sheet_name in ['Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có chủ', 'NN - Chưa có chủ']:
         drop_cols += ['Loại đất', 'Có chủ']
     elif sheet_name == 'Đất khác':
@@ -515,10 +565,15 @@ def main():
                         help='Mã phiên (dùng chung Bước 1–5); kết quả vào data/<dia_ban>/dot/<mã phiên>/phan_loai/')
     parser.add_argument('--tdp', default=None,
                         help='Tổ dân phố của phiên (ghi vào cột TDP và phan_loai.json); bỏ thì suy từ tên file --moi ("TDP Bích Động_1.xlsx" → "Bích Động")')
+    parser.add_argument('--phan-loai-san', action='store_true',
+                        help='File --moi đã chia sẵn thành các sheet Ở, Ở-CCC, NN, NN-CCC, UBND, Khác: đọc hết các sheet này, lấy loại đất và '
+                             'có/chưa có chủ theo tên sheet, không áp quy tắc mã đất / từ khóa UBND / trống chủ; không dùng cùng --cu')
     parser.add_argument('--out-dir', default=None, help='Thư mục kết quả (mặc định dot/<mã phiên>/phan_loai/)')
     parser.add_argument('--log-dir', default=None, help='Thư mục log (mặc định cùng thư mục kết quả)')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
+    if args.phan_loai_san and args.cu:
+        raise SystemExit('✗ --phan-loai-san không dùng cùng --cu: file đã phân loại sẵn là bộ dữ liệu đầy đủ của tổ, không gộp với file cũ')
     if not (args.out_dir and args.log_dir):
         config.ap_dung_dia_ban(args)
 
@@ -530,7 +585,7 @@ def main():
     if not tdp:
         raise SystemExit(f'✗ Không suy được tên tổ dân phố từ tên file "{Path(args.moi).name}"; thêm --tdp "<tên TDP>"')
     log = {'run_id': args.run_id, 'tdp': tdp, 'thoi_gian': datetime.now().isoformat(timespec='seconds'),
-           'doc_file': [], 'buoc': {}}
+           'phan_loai_san': bool(args.phan_loai_san), 'doc_file': [], 'buoc': {}}
     print(f'   Tổ dân phố: {tdp}' + ('' if args.tdp else ' (suy từ tên file --moi)'))
 
     print('=' * 80)
@@ -541,9 +596,14 @@ def main():
     print('\n[BƯỚC 1] Đọc file nguồn...')
     path_moi = Path(args.moi)
     try:
-        df_moi = read_raw_file(path_moi, log)
+        if args.phan_loai_san:
+            df_moi = read_phan_loai_san(path_moi, log)
+            theo_sheet = ', '.join(f'{t} {n}' for t, n in log['doc_file'][-1]['sheet'].items())
+            print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng từ sheet đã phân loại sẵn ({theo_sheet})')
+        else:
+            df_moi = read_raw_file(path_moi, log)
+            print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
         df_moi[COL_TDP] = tdp
-        print(f'   ✓ {path_moi.name}: {len(df_moi)} dòng (ưu tiên khi trùng khóa)')
         if args.cu:
             path_cu = Path(args.cu)
             df_cu = read_raw_file(path_cu, log)
@@ -629,12 +689,16 @@ def main():
     print(f'   ✓ Loại {int(mask_th.sum())} dòng thu hồi (giá trị lạ: {len(odd)}); còn {len(df)}')
 
     # 4. Tách UBND (trước khi lọc đã xử lý; sheet UBND có thể chứa thửa phường đã làm)
-    print('\n[BƯỚC 4] Tách đất UBND theo từ khóa trong "Thông tin chủ"...')
     df['_chu'] = df.apply(owner_value, axis=1)
-    mask_ubnd = df['_chu'].apply(is_ubnd)
+    if args.phan_loai_san:
+        print('\n[BƯỚC 4] Tách đất UBND theo sheet UBND của file (phân loại sẵn)...')
+        mask_ubnd = df['_sheet'] == 'UBND'
+    else:
+        print('\n[BƯỚC 4] Tách đất UBND theo từ khóa trong "Thông tin chủ"...')
+        mask_ubnd = df['_chu'].apply(is_ubnd)
     df_ubnd = df[mask_ubnd].copy()
     df = df[~mask_ubnd]
-    log['buoc']['ubnd'] = {'tach': len(df_ubnd), 'con_lai': len(df)}
+    log['buoc']['ubnd'] = {'tach': len(df_ubnd), 'con_lai': len(df), 'theo': 'sheet UBND' if args.phan_loai_san else 'từ khóa'}
     print(f'   ✓ Tách {len(df_ubnd)} dòng UBND (sheet riêng); còn {len(df)}')
 
     # 5. Lọc đã xử lý
@@ -651,15 +715,22 @@ def main():
     print(f'   ✓ Loại {int(mask_done.sum())} dòng đã xử lý; còn {len(df)}')
 
     # 6. Phân loại
-    print('\n[BƯỚC 6] Phân loại đất và có/thiếu thông tin chủ...')
     df = df.copy()
-    df['Loại đất'] = df[COL_MA].apply(get_land_category)
-    df['Có chủ'] = df['_chu'].apply(has_owner_info)
+    if args.phan_loai_san:
+        print('\n[BƯỚC 6] Phân loại theo tên sheet của file (phân loại sẵn)...')
+        df['Loại đất'] = df['_sheet'].map(lambda s: SHEET_PHAN_LOAI_SAN[s][0])
+        df['Có chủ'] = [SHEET_PHAN_LOAI_SAN[s][1] if SHEET_PHAN_LOAI_SAN[s][1] is not None else has_owner_info(c)
+                        for s, c in zip(df['_sheet'], df['_chu'])]
+    else:
+        print('\n[BƯỚC 6] Phân loại đất và có/thiếu thông tin chủ...')
+        df['Loại đất'] = df[COL_MA].apply(get_land_category)
+        df['Có chủ'] = df['_chu'].apply(has_owner_info)
     for _, row in df.iterrows():
         code_raw = str(row[COL_MA] or '').strip()
         code = primary_land_code(code_raw)
         if code_raw and code != code_raw.upper():
-            review_rows.append((row, f'Mã loại đất ghép "{code_raw}": phân loại theo mã đầu "{code}", cần xác nhận'))
+            review_rows.append((row, f'Mã loại đất ghép "{code_raw}": ' + ('loại lấy theo sheet của file, chỉ ghi nhận' if args.phan_loai_san
+                                                                          else f'phân loại theo mã đầu "{code}", cần xác nhận')))
         elif code and code not in land_names:
             review_rows.append((row, f'Mã loại đất "{code_raw}" không có trong danh mục'))
         elif not code:

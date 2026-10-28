@@ -40,7 +40,8 @@ STAGE_INFO = {
                      'Chọn các file/thư mục bên dưới để được kiểm; để trống phần chưa có'],
         'ket_qua': 'Danh sách ✓/⚠/✗ trong log; có ✗ thì sửa trước khi chạy bước sau.'},
     1: {'lam_gi': 'Gộp bảng TDP mới với bảng cũ (ưu tiên bảng mới khi trùng thửa), loại thửa đã thu hồi, tách đất UBND, '
-                  'loại thửa đã xử lý, rồi chia thửa theo Đất ở / Nông nghiệp × có chủ / chưa có chủ.',
+                  'loại thửa đã xử lý, rồi chia thửa theo Đất ở / Nông nghiệp × có chủ / chưa có chủ. Excel đã chia sẵn sheet '
+                  'Ở / Ở-CCC / NN / NN-CCC / UBND / Khác thì tick "File đã phân loại sẵn theo sheet": lấy loại theo tên sheet, không áp quy tắc.',
         'chuan_bi': ['Excel của tổ trong dau_vao/excel/ (xem quy tắc cột ở README trong thư mục đó)',
                      'Chạy Bước 0 của luồng này để chắc Excel đủ cột', 'Đặt mã phiên mới (không trùng phiên cũ)'],
         'ket_qua': 'dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx (sheet TỔNG HỢP, Đất ở/NN có chủ–chưa chủ, UBND, Cần rà soát) + log đếm từng bước.'},
@@ -289,7 +290,13 @@ def _build_argv(stage, p):
         if not p.get('run_id'):
             raise ValueError('Bước 1 cần mã phiên')
         _opt(args, '--moi', p['moi'])
-        _opt(args, '--cu', p.get('cu'))
+        san = bool(p.get('phan_loai_san'))
+        if san:                                           # loại theo tên sheet của file: không gộp file cũ
+            args.append('--phan-loai-san')
+            if p.get('cu'):
+                warn.append('File đã phân loại sẵn theo sheet: bỏ qua File TDP cũ để gộp (không gộp)')
+        else:
+            _opt(args, '--cu', p.get('cu'))
         _opt(args, '--da-xu-ly', p.get('da_xu_ly'))
         if p.get('da_xu_ly_sheet') and p.get('da_xu_ly_sheet') != 'BIEU 01':
             _opt(args, '--da-xu-ly-sheet', p['da_xu_ly_sheet'])
@@ -303,7 +310,7 @@ def _build_argv(stage, p):
                 warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
         elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
             warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
-        if not p.get('cu'):
+        if not san and not p.get('cu'):
             warn.append('Không có --cu: chỉ dùng một file, bỏ bước gộp')
         if not p.get('da_xu_ly'):
             warn.append('Không có --da-xu-ly: KHÔNG lọc thửa đã xử lý')

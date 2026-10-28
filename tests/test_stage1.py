@@ -1,5 +1,6 @@
 """Kiểm thử Bước 1 trên workbook giả lập: khóa 47/47.0/'47', thu hồi, UBND, thiếu cột, trùng khóa khác chủ."""
 
+import json
 import subprocess
 import sys
 
@@ -59,12 +60,85 @@ def make_processed(path, keys):
     wb.save(path)
 
 
-def run_stage1(tmp_path, moi, cu, dxl):
+def make_phan_loai_san(path, sheets, tieu_de_tren=()):
+    """File đã phân loại sẵn: mỗi sheet (tên → dòng như make_tdp) cùng header hai dòng; sheet trong tieu_de_tren có thêm dòng tiêu đề
+    phía trên như file thật."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for ten, rows in sheets.items():
+        ws = wb.create_sheet(ten)
+        if ten in tieu_de_tren:
+            ws.append(['BẢNG THỐNG KÊ KẾT QUẢ RÀ SOÁT'])
+            ws.append([])
+        ws.append(list(HDR1))
+        ws.append(list(HDR2))
+        for key, stt, to, thua, chu, dc, dt, ma, th in rows:
+            ws.append([key, stt, 'Xã Cẩm Lý', 'Xã Cẩm Lý', to, thua, to, str(thua), chu, dc, dt, ma, 'KH', 'nn'])
+    wb.save(path)
+
+
+def run_stage1(tmp_path, moi, cu=None, dxl=None, extra=()):
     out = tmp_path / 'out'
-    cmd = [sys.executable, '-X', 'utf8', str(SCRIPTS / '1_process_land_data.py'), '--moi', str(moi), '--cu', str(cu),
-           '--da-xu-ly', str(dxl), '--run-id', 'test', '--out-dir', str(out), '--log-dir', str(out / 'logs')]
+    cmd = [sys.executable, '-X', 'utf8', str(SCRIPTS / '1_process_land_data.py'), '--moi', str(moi)]
+    if cu:
+        cmd += ['--cu', str(cu)]
+    if dxl:
+        cmd += ['--da-xu-ly', str(dxl)]
+    cmd += ['--run-id', 'test', '--out-dir', str(out), '--log-dir', str(out / 'logs'), *extra]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8')
     return proc, out / 'PHAN_LOAI_DAT.xlsx'
+
+
+def test_phan_loai_san_lay_loai_theo_ten_sheet(tmp_path):
+    """--phan-loai-san: loại đất và có/chưa có chủ lấy theo tên sheet (không theo mã đất / từ khóa UBND / trống chủ), đọc hết các sheet
+    (cả sheet có dòng tiêu đề phía trên, tên viết thường hay có khoảng trắng quanh dấu gạch), sheet lạ bị bỏ qua kèm ⚠, thửa trùng giữa
+    hai sheet giữ sheet đứng trước; sheet Khác xét có chủ theo cột; json ghi phan_loai_san và số dòng từng sheet."""
+    moi = tmp_path / 'Cẩm Lý.xlsx'
+    make_phan_loai_san(moi, {
+        'Ở': [('1_1', 1, 1, 1, 'Nguyễn A', 'Thôn 1', 100, 'ONT', None),
+              ('1_7', 2, 1, 7, 'Trùng', 'Thôn 1', 10, 'LUC', None)],                 # mã NN nhưng sheet Ở; trùng khóa với sheet NN
+        'ở - ccc': [('1_2', 1, 1, 2, 'Có tên vẫn là chưa chủ', 'Thôn 1', 50, 'ONT', None)],
+        'NN': [('1_3', 1, 1, 3, '', 'Thôn 1', 200, 'LUC', None),                      # trống chủ nhưng sheet nói có chủ
+               ('1_7', 2, 1, 7, 'Trùng 2', 'Thôn 1', 10, 'LUC', None)],
+        'NN-CCC': [('1_4', 1, 1, 4, '', 'Thôn 1', 300, 'BHK', None)],
+        'UBND': [('1_5', 1, 1, 5, '', 'Thôn 1', 400, 'LUK', None)],                   # không có từ khóa UBND → vẫn UBND
+        'Khác': [('1_6', 1, 1, 6, 'Trần B', 'Thôn 1', 20, 'ONT', None)],               # mã đất ở nhưng sheet Khác → Đất khác, có chủ
+        'TỔNG HỢP': [('9_9', 1, 9, 9, 'Bỏ qua', 'Thôn 1', 1, 'ONT', None)],            # sheet lạ → bỏ qua
+    }, tieu_de_tren=('NN',))
+    proc, out = run_stage1(tmp_path, moi, extra=['--phan-loai-san'])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert 'bỏ qua sheet "TỔNG HỢP"' in proc.stdout and 'theo sheet UBND' in proc.stdout and 'Ở 2, ở - ccc 1, NN 2' in proc.stdout
+
+    def keys(sheet):
+        return sorted(pd.read_excel(out, sheet_name=sheet, header=1)['Mã tờ-thửa'].astype(str))
+    assert keys('Đất ở - Có chủ') == ['1_1', '1_7']
+    assert keys('Đất ở - Chưa có chủ') == ['1_2']
+    assert keys('NN - Có chủ') == ['1_3']
+    assert keys('NN - Chưa có chủ') == ['1_4']
+    assert keys('Đất UBND') == ['1_5']
+    khac = pd.read_excel(out, sheet_name='Đất khác', header=1)
+    assert list(khac['Mã tờ-thửa'].astype(str)) == ['1_6'] and khac.iloc[0]['Có chủ'] == 'Đã có'
+    assert keys('TỔNG HỢP') == ['1_1', '1_2', '1_3', '1_4', '1_6', '1_7']
+    diff = pd.read_excel(out, sheet_name='Khác biệt trùng khóa', header=1)
+    assert list(diff['Mã tờ-thửa'].astype(str)) == ['1_7']
+    rs = pd.read_excel(out, sheet_name='Cần rà soát', header=1)
+    assert '_sheet' not in rs.columns and '_sheet' not in khac.columns
+    log = json.loads((out.parent / 'logs' / 'phan_loai.json').read_text(encoding='utf-8'))
+    assert log['phan_loai_san'] is True and log['buoc']['ubnd'] == {'tach': 1, 'con_lai': 6, 'theo': 'sheet UBND'}
+    assert log['doc_file'][0]['sheet'] == {'Ở': 2, 'ở - ccc': 1, 'NN': 2, 'NN-CCC': 1, 'UBND': 1, 'Khác': 1}
+    assert log['doc_file'][0]['bo_qua'] == ['TỔNG HỢP']
+
+
+def test_phan_loai_san_khong_di_cung_cu_va_can_sheet_dung_ten(tmp_path):
+    """--phan-loai-san cùng --cu → ✗; file không có sheet nào tên Ở/NN/UBND/Khác → ✗ kể tên sheet đang có."""
+    moi, cu, la = tmp_path / 'moi.xlsx', tmp_path / 'cu.xlsx', tmp_path / 'la.xlsx'
+    make_phan_loai_san(moi, {'Ở': [('1_1', 1, 1, 1, 'A', 'x', 1, 'ONT', None)]})
+    make_tdp(cu, [])
+    proc, _ = run_stage1(tmp_path, moi, cu=cu, extra=['--phan-loai-san'])
+    assert proc.returncode == 1 and 'không dùng cùng --cu' in proc.stdout + proc.stderr
+    make_phan_loai_san(la, {'Sheet1': [('1_1', 1, 1, 1, 'A', 'x', 1, 'ONT', None)]})
+    proc, _ = run_stage1(tmp_path, la, extra=['--phan-loai-san'])
+    assert proc.returncode == 1 and 'không có sheet nào tên' in proc.stdout + proc.stderr and "['Sheet1']" in proc.stdout + proc.stderr
 
 
 def test_norm_and_key(stage1):
