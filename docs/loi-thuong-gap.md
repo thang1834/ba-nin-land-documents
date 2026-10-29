@@ -5,7 +5,7 @@ Thông báo lỗi của script và giao diện, nguyên nhân và cách xử lý
 Mục lục
 
 1. [Báo cáo ngày](#1-báo-cáo-ngày)
-2. [Bước 0 và Bước 1 (luồng Excel)](#2-bước-0-và-bước-1-luồng-excel)
+2. [Bước 0 đến 3 (luồng Excel)](#2-bước-0-đến-3-luồng-excel)
 3. [Bước 4 — OCR](#3-bước-4--ocr)
 4. [Chấm điểm OCR theo bộ chuẩn](#4-chấm-điểm-ocr-theo-bộ-chuẩn)
 5. [Bước 5 — báo cáo Excel](#5-bước-5--báo-cáo-excel)
@@ -27,7 +27,7 @@ Mục lục
 
 ---
 
-## 2. Bước 0 và Bước 1 (luồng Excel)
+## 2. Bước 0 đến 3 (luồng Excel)
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
@@ -37,6 +37,12 @@ Mục lục
 | `--moi: bắt buộc cho luồng Excel` (Bước 0) | Chạy `0_kiem_tra.py --luong excel` mà không có `--moi`; trên giao diện: chưa chọn *File TDP mới* ở Bước 0 trang Chạy bước Excel (nút Chạy vẫn bấm được, có cảnh báo vàng) — chọn file rồi chạy lại |
 | Bước 1 ghi `Khác biệt trùng khóa` dạng `Thông tin chủ: 'Phạm Văn Sắc' ≠ 'Phạm Văn Sắc'` (hai giá trị trông giống hệt); Bước 2 báo `Xung đột nguồn` giả cùng kiểu; Bước 3 không tạo đơn dù sổ đã `Đã xác minh` / `Chưa cấp` | Ô gõ dấu tổ hợp (Unicode NFD: chữ rời + dấu — file Cẩm Lý 28/10/2026 có 11 ô) khác chuỗi dấu gộp (NFC) khi so thô. Từ 28/10/2026 mọi biên đọc chuẩn hóa NFC (`config.nfc`) nên không còn; chạy lại Bước 1 rồi Bước 2 với bản mới. Tác động phụ một lần: giá trị ghi ra file từ nay là NFC (nhìn giống hệt); đơn Word cũ tên dạng NFD trong `bieu_mau/` bị dời vào `bieu_mau/_cu_<giờ>/` ở lần chạy Bước 3 kế tiếp (tên mới dạng NFC) — không mất, không cần làm gì |
 | Bước 0/1 đứng lâu ở `Đọc file nguồn` | Log in pha đang chạy: `đang đọc…` (openpyxl nạp file; sheet có rất nhiều ô chỉ kẻ khung nạp lâu hơn — vòng đọc sau đó chỉ xét ô có giá trị thật) hoặc `LibreOffice đang chuyển …` (file .xls/.ods hoặc công thức chưa lưu giá trị; chờ tối đa 300 s rồi báo ✗ "không trả lời"). LibreOffice treo thường do tiến trình `soffice` cũ còn chạy: kết thúc trong Task Manager rồi chạy lại (lệnh dùng hồ sơ riêng `data/_he_thong/libreoffice/` nên không bị cửa sổ LibreOffice đang mở nuốt). Nhanh nhất: mở file bằng Excel, Lưu dưới dạng .xlsx |
+| Bước 2: `⚠ Bỏ n dòng thiếu Mã tờ-thửa …` | Không phải lỗi: dòng Bước 1 thiếu số tờ hoặc số thửa (sheet `Cần rà soát`, lý do "Thiếu số tờ hoặc số thửa") hay dòng Tổng gõ tay không có khóa nên không vào sổ. Sửa số tờ / thửa trong Excel của tổ, chạy lại Bước 1 rồi Bước 2. Trước 29/10/2026 (pandas 3) dòng này lọt vào sổ thành dòng Mã tờ-thửa trống và log báo "0 khóa lặp" giả; dòng trống đã vào sổ thì Bước 2 vẫn giữ (giữ mọi dòng cũ) — không nhập gì ở đó thì xóa tay trong Excel |
+| Bước 2: `⚠ Sổ theo dõi vừa được ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc ghép — đọc lại sổ, ghép lại` | Không phải lỗi: sổ được lưu trên trang Sổ theo dõi / trong Excel trong lúc Bước 2 chạy; Bước 2 không đè mà đọc lại, ghép lại — ô vừa lưu giữ nguyên |
+| Bước 2: `✗ Sổ theo dõi liên tục bị ghi ở nơi khác … — chưa ghi gì; lưu xong / đóng Excel rồi chạy lại Bước 2` | Ba lần liền sổ bị ghi giữa lúc Bước 2 đọc và lúc ghi. Sổ không đổi gì; lưu xong trên trang, đóng Excel rồi chạy lại |
+| Bước 2 (trước 29/10/2026): bấm Dừng / mất điện đúng lúc Bước 2 ghi → `THEO_DOI_GCN.xlsx` 0 KB, trang Sổ theo dõi / Bước 2 / Bước 3 báo `File is not a zip file` hay `Excel file format cannot be determined` | Sổ bị ghi thẳng nên cắt về 0 byte: chép bản mới nhất trong `theo_doi/sao_luu/` về `theo_doi/THEO_DOI_GCN.xlsx`. Từ 29/10/2026 Bước 2 ghi file tạm rồi đổi tên nên sổ cũ còn nguyên; file `THEO_DOI_GCN.<ngẫu nhiên>.tmp` sót lại sau khi bị Dừng thì xóa được |
+| Bước 3: `⚠ <tên đơn>: hai chủ cùng tên khác CCCD trùng tên đơn — đơn sau ghi là …_<4 số>.docx` | Không phải lỗi: hai chủ cùng họ tên, khác CCCD, cùng số thửa; đơn sau thêm 4 số cuối CCCD vào tên. Trước 29/10/2026 đơn sau đè đơn trước mà log vẫn đếm đủ — chạy lại Bước 3 |
+| Bước 3: `↪ n đơn đang có khác bản vừa tạo (sửa tay trong Word?) dời sang …bieu_mau/_cu_<giờ>` | Đơn cùng tên trong `bieu_mau/` khác bản sinh từ sổ (đã sửa tay trong Word) được dời vào `_cu_<giờ>/` thay vì bị đè; lấy chỗ đã sửa từ đó. Muốn đổi nội dung đơn thì sửa ở sổ theo dõi rồi chạy lại Bước 3 |
 
 ---
 
@@ -93,6 +99,9 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 | Giao diện: "Đang chạy: …" khi bấm Chạy, hoặc "Đang chạy <bước> — xem/dừng ở trang Chạy bước OCR/Excel" | Chỉ một việc một lúc cho cả ứng dụng, kể cả việc của luồng kia; chờ xong hoặc sang trang Chạy bước của luồng đó bấm Dừng (xác nhận) |
 | Giao diện: "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm Làm mới rồi sửa/lưu lại trên web. Sổ theo dõi: "File đã bị sửa ngoài (Excel?) sau khi nạp: <thửa> "<cột>" — …" nghĩa là đúng ô bạn đang sửa vừa bị ghi ở nơi khác (Excel, máy khác); sổ chỉ đổi ở ô khác (Bước 2 chạy xong) thì vẫn lưu được. Rà soát OCR: "Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới." cũng hiện khi tab khác vừa lưu bảng này (lưu lần lượt, không mất sửa của tab kia); giá trị đang gõ còn trên form tới khi bấm Làm mới |
 | Rà soát OCR: "Không ghi được bảng: … — thay đổi vẫn còn trên form, bấm Lưu lại." | Lỗi ghi file `ra_soat.xlsx` khác ngoài "đang mở trong Excel" (ổ đầy, phần mềm diệt virus đang giữ file…): xử lý nguyên nhân rồi bấm Lưu lại |
+| Sổ theo dõi: "Sổ vừa được ghi ở nơi khác (Bước 2 chạy ngoài app, Excel…) trong lúc lưu — chưa ghi gì; bấm Lưu lại (thay đổi vẫn còn trên bảng)." | Bước 2 chạy từ dòng lệnh / app khác hay Excel vừa ghi sổ giữa lúc trang nạp và lúc ghi: bấm **Lưu vào sổ theo dõi** lần nữa (ô đã sửa còn trong đệm, áp lên sổ mới) |
+| Sổ theo dõi: "Không ghi được sổ: … — thay đổi vẫn còn trên bảng, bấm Lưu lại."; Bản đồ: "Không ghi được bảng cập nhật: … — giá trị vẫn còn trong ô, sửa lại ô để lưu lại." | Lỗi ghi file khác "đang mở trong Excel" (ổ đầy, phần mềm diệt virus giữ file…): xử lý nguyên nhân rồi lưu lại. Trước 29/10/2026 hai tab cùng lưu còn ra traceback `FileNotFoundError … .tmp.xlsx` và mất sửa của một tab — đã sửa (ghi lần lượt, tên tạm riêng) |
+| Bản đồ: *Bỏ bộ* báo `Bộ "sao_luu" trùng thư mục hệ thống ban_do/sao_luu/ …` | Bộ tạo trước 29/10/2026 với tên "Sao lưu" / "Raw" nhận chính thư mục sao lưu CAP_NHAT_THUA / raw làm thư mục tờ; bỏ bộ sẽ mất sao lưu nên trang từ chối. Sửa tay `ban_do/bo_ban_do.json` (bỏ mục bộ đó). Bộ tạo từ nay nhận mã khác (`sao_luu_2`) |
 | Sổ theo dõi: "Còn n thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ…" | Không phải lỗi: có ô đã sửa chưa bấm **Lưu vào sổ theo dõi** (kể cả thửa đang bị lọc khuất). Lưu để ghi, **Làm mới** để bỏ |
 | Chế độ kho (trước 29/10/2026): vừa đăng xuất / đổi Gmail mà trang Sổ theo dõi, Rà soát OCR, Bản đồ vẫn làm việc bằng Gmail trước, hoặc vừa **Đăng nhập lại** mà trang vẫn báo "Token Google hết hiệu lực" | Kết nối của các trang nhớ 30 phút không theo đăng nhập. Đã sửa: kết nối theo mốc đăng nhập (`kho_ui.moc_dang_nhap`). Còn gặp → cập nhật code (`git pull`) và F5 |
 | Giao diện (trước 28/10/2026): ô Tìm của Sổ theo dõi không thấy tên dù có trong sổ; ô Tổ dân phố có hai mục trông giống nhau hoặc app chạy lại mãi sau khi chọn TDP; thẻ thửa trang Bản đồ vỡ `ValueError: '…' is not in list`; trang Rà soát OCR vỡ cùng lỗi khi trạng thái gõ tay | Chuỗi gõ dấu tổ hợp (NFD) trong file / log so thô với chuỗi dấu gộp. Đã sửa gốc 28/10/2026: biên đọc chuẩn hóa NFC, ô Tìm gấp dấu hai phía (gõ không dấu cũng được), TDP so bằng `config.chuan_tdp`, giá trị dropdown ngoài danh mục về trống + cảnh báo. Còn gặp → cập nhật code (`git pull`) và F5 |

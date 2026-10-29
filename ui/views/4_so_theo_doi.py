@@ -152,6 +152,11 @@ if changes:
                 st.rerun()
             except PermissionError:
                 st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi bấm Lưu lại (thay đổi vẫn còn trên bảng).')
+            except tracker_io.SoDaDoi:
+                st.error('Sổ vừa được ghi ở nơi khác (Bước 2 chạy ngoài app, Excel…) trong lúc lưu — chưa ghi gì; bấm Lưu lại '
+                         '(thay đổi vẫn còn trên bảng).')
+            except OSError as e:
+                st.error(f'Không ghi được sổ: {e} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
 if st.button('Làm mới từ kho' if KHO else 'Làm mới từ file', help='Đọc lại sổ; bỏ các ô chưa lưu'):
     (_load_kho if KHO else _load).clear()
     _bo_dem()

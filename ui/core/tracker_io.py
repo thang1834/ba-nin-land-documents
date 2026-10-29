@@ -9,6 +9,8 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 
 import os
 import shutil
+import tempfile
+import threading
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -117,13 +119,28 @@ def validate(changes):
     return errors
 
 
+_KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
+
+
+class SoDaDoi(RuntimeError):
+    """apply_changes: sổ bị ghi ở nơi khác (Bước 2 chạy ngoài app, Excel) trong lúc đang lưu — không ghi."""
+
+
 def apply_changes(path, changes, backup_dir=None):
-    """Ghi thay đổi vào file (chỉ cột vàng). Sao lưu trước; ném PermissionError khi file đang mở; KeyError khi khóa lạ."""
+    """Ghi thay đổi vào file (chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa), áp lên bản vừa nạp trong khóa, qua tên
+    tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa lúc nạp và lúc ghi (không đè),
+    PermissionError khi file đang mở; KeyError khi khóa lạ."""
     errors = validate(changes)
     if errors:
         raise ValueError('; '.join(errors))
-    path = Path(path)
+    with _KHOA_GHI:
+        return _ghi_so(Path(path), changes, backup_dir)
+
+
+def _ghi_so(path, changes, backup_dir):
+    """Thân apply_changes (chạy trong khóa ghi)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
+    dau = T.dau_so(path)
     wb = openpyxl.load_workbook(path)
     ws = wb[T.TRACKER_SHEET]
     hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
@@ -145,9 +162,16 @@ def apply_changes(path, changes, backup_dir=None):
                 cell.number_format = '@'
     backup_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
-    tmp = path.with_name(path.stem + '.tmp.xlsx')
-    wb.save(tmp)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        if T.dau_so(path) != dau:                  # Bước 2 dòng lệnh / Excel vừa ghi sổ sau lúc nạp: không đè bản đó
+            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return len(changes)
 
 
