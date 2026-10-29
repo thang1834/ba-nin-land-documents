@@ -99,11 +99,12 @@ def test_trang_chay_buoc_excel_che_do_kho(kg):
 
 def test_ho_so_quet_tren_kho_tai_len_nguon_va_dem_pdf(kg):
     kq = {t: (d, g) for t, d, g in kho_ui.tai_len_ho_so('bo1', [
-        ('HS1-GCN.pdf', b'%PDF 1'), ('HS1-GT.pdf', b'%PDF 2'), ('HS2-GCN.pdf', b'%PDF 3'), ('ghi chu.pdf', b'x'), ('bo2.zip', b'PK'),
+        ('HS1-GCN.pdf', b'%PDF 1'), ('HS1-GT.pdf', b'%PDF 2'), ('HS2-GCN.pdf', b'%PDF 3'), ('ghi chu.pdf', b'x'), ('hong.zip', b'PK'),
         ('a.txt', b'')])}
-    assert kq['HS1-GCN.pdf'][0] == f'{DB}/dau_vao/ho_so_quet/bo1/HS1/HS1-GCN.pdf'                 # vào thẳng <bộ>/<Mã>/
-    assert kq['bo2.zip'][0] == f'{DB}/dau_vao/ho_so_quet/bo2.zip' and kq['a.txt'] == (None, 'chỉ nhận PDF hoặc ZIP')
+    assert kq['HS1-GCN.pdf'][0] == f'{DB}/dau_vao/ho_so_quet/bo1/HS1/HS1-GCN.pdf'                 # vào thẳng <đơn vị>/<Mã>/
+    assert kq['hong.zip'][0] is None and 'ZIP hỏng' in kq['hong.zip'][1] and kq['a.txt'] == (None, 'chỉ nhận PDF hoặc ZIP')
     assert kq['ghi chu.pdf'][0] is None and 'cú pháp' in kq['ghi chu.pdf'][1]
+    kg.k.ghi_bytes(f'{DB}/dau_vao/ho_so_quet/bo2.zip', b'PK')                                     # ZIP đặt thẳng trên kho (web)
     kg.k.ghi_bytes(f'{DB}/dau_vao/ho_so_quet/HS9/HS9-GCN.pdf', b'%PDF 9')                         # thư mục của một hồ sơ: không phải bộ
     kho_ui.lam_moi()
     inc = paths.config.INPUT_HO_SO

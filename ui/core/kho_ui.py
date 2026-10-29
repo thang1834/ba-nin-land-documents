@@ -911,6 +911,7 @@ def tai_len_ho_so(don_vi, tep):
         ghi_chu = ghi_chu or _day(k, dd.ten(p), nd, p)
         if not ghi_chu:
             _nho_da_co(p, da_co)
+            md5[p] = hashlib.md5(nd).hexdigest()         # file sau trong cùng lần tải trùng đích: báo cùng / khác nội dung như trên
         out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi(('con', goc_cha), ('con2', goc_cha), ('cay',), ('don_vi',))
     return out

@@ -17,7 +17,7 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
 | **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, bảy trang gom theo luồng (Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
-Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên cho mỗi bộ hồ sơ quét. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
+Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi tổ (hoặc cả xã) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
 ## Cài đặt nhanh (Windows)
 
@@ -59,10 +59,12 @@ python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
 ```
 
 ```bash
-python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --sap-xep --dot <mã phiên>
-python -X utf8 scripts/4_ocr_processor.py --source "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --dot <mã phiên> --engine llm --workers 4
-python -X utf8 scripts/5_export_ocr_report.py --dot <mã phiên>
+python -X utf8 scripts/0_kiem_tra.py --don-vi "<tổ dân phố | phường/xã>" --sap-xep
+python -X utf8 scripts/4_ocr_processor.py --don-vi "<tổ dân phố | phường/xã>" --engine llm --workers 4   # chỉ OCR hồ sơ chưa OCR
+python -X utf8 scripts/5_export_ocr_report.py --dot ocr_<tên đơn vị dạng mã>
 ```
+
+OCR theo đơn vị (29/10/2026): hồ sơ của một tổ / xã nằm ở `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`, kết quả ở phiên lâu dài `dot/ocr_<đơn vị>`; tải thêm rồi chạy lại thì chỉ hồ sơ mới được OCR và nối dòng vào bảng rà soát. Lệnh cũ `--dot <mã phiên> --source <thư mục>` vẫn chạy như trước.
 
 Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ảnh (trang Rà soát OCR). Bất kỳ lúc nào: `python -X utf8 scripts/tinh_trang.py`. Tham số đầy đủ, quy tắc đã chốt, báo cáo ngày, bản đồ: [docs/cac-buoc.md](docs/cac-buoc.md).
 
@@ -102,7 +104,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-905 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+917 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 

@@ -329,6 +329,7 @@ def ket_qua_ocr_cu(td):
 # vị = phường/xã. Mỗi đơn vị MỘT chỗ chứa hồ sơ dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/ (tải thêm bao nhiêu lần cũng vào đây) và MỘT
 # phiên OCR lâu dài dot/ocr_<tên dạng mã>/ — Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn.
 PHIEN_OCR_TIEN_TO = 'ocr_'
+_TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 
 
 def ten_don_vi(ten):
@@ -342,9 +343,11 @@ def loi_don_vi(ten):
     t = ten_don_vi(ten)
     if not t:
         return 'Chưa có đơn vị OCR — chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)'
-    if t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t):
+    if (t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t)
+            or t.split('.')[0].upper() in _TEN_WINDOWS_CAM):
         return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
-                f'ký tự {" ".join(_KY_TU_CAM_MA_PHIEN)}, không kết thúc bằng dấu chấm')
+                f'ký tự {" ".join(_KY_TU_CAM_MA_PHIEN)}, không kết thúc bằng dấu chấm, không trùng tên thiết bị Windows (CON, NUL, '
+                'COM1…)')
     if not chuan_hoa_ten(t):
         return f'Tên đơn vị "{t}" không có chữ / số nào để đặt mã phiên ocr_<…>'
     return ''

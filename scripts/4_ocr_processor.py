@@ -227,9 +227,9 @@ POOL_VO = 'BrokenProcessPool: tiến trình con bị ngắt (thiếu RAM / lỗi
 def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
     """Hồ sơ ném lỗi khi OCR (không có JSON): một dòng rà soát phân loại "Chưa OCR xong" (như trang chưa OCR, _loi_note) để người kiểm
     thấy hồ sơ trong bảng và Bước 5 không lặng lẽ bỏ nó. docs: {'GCN': [ManifestEntry], 'GT': [...]} của hồ sơ. loi = POOL_VO (pool
-    vỡ: mọi hồ sơ còn chờ / đang chạy cùng rơi) thì khuyên giảm số hồ sơ song song thay vì sửa file. ID dòng '<Mã>#0'
-    (review.id_cho_loi): OCR theo đơn vị OCR lại hồ sơ này vào CÙNG phiên, dòng máy đọc mới '<Mã>#1…' không trùng dòng chờ.
-    theo_don_vi: phiên ocr_<đơn vị> — cách xử lý là bấm OCR mới lần nữa (hồ sơ chưa có kết quả được OCR lại), không phải mã phiên mới."""
+    vỡ: mọi hồ sơ còn chờ / đang chạy cùng rơi) thì khuyên giảm số hồ sơ song song thay vì sửa file. ID dòng '<Mã>#1' như trước.
+    theo_don_vi: phiên ocr_<đơn vị> — cách xử lý là bấm OCR mới lần nữa (hồ sơ chưa có kết quả được OCR lại), không phải mã phiên mới;
+    ID dòng '<Mã>#0' (review.id_cho_loi) vì hồ sơ được OCR lại vào CÙNG phiên, dòng máy đọc mới '<Mã>#1…' không trùng dòng chờ."""
     files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': 0}
     rows, _ = validate.build_rows(ma, [], [], None, files)
     if theo_don_vi:
@@ -241,7 +241,7 @@ def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
                 else 'sửa / xin lại file PDF rồi chạy lại hồ sơ này với mã phiên mới')
     rows = rows[:1]
     for r in rows:
-        r.update({'_id': review.id_cho_loi(ma), '_phan_loai': 'Chưa OCR xong', '_so_trang': '0 / 0',
+        r.update({'_id': review.id_cho_loi(ma) if theo_don_vi else f'{ma}#1', '_phan_loai': 'Chưa OCR xong', '_so_trang': '0 / 0',
                   '_issues': [f'CHƯA OCR XONG: lỗi khi xử lý hồ sơ ({loi[:160]}); {cach}']})
     return rows
 
@@ -863,10 +863,12 @@ def file_khac_ban_da_ocr(rels, da, nguon, tep_kho=None, dot_dir=None):
     """Hồ sơ đã OCR (da: các mục config.ho_so_da_ocr của mã đó) → PDF nào trong nguồn (rels, đường dẫn trong thư mục đơn vị) KHÁC mọi
     bản đã OCR: bản trên kho có md5 (Drive tính) → so md5 (nguồn trên kho: md5 của Drive, trên máy: băm); bản trên máy → bản sao cùng
     tên đầy đủ, cùng kích thước và cùng giờ sửa (tiếp nhận chép bằng copy2, giữ giờ sửa) là cùng file, không thì so sha256 với bản sao
-    cùng kích thước. → [đường dẫn]."""
+    cùng kích thước. Phiên đã OCR không còn bản PDF nào của hồ sơ (chỉ còn JSON) → không có gì để so, không báo. → [đường dẫn]."""
     ban = [(x['phien'], x['thu_muc'], t, sz, md5) for x in da for t, (sz, md5) in x['pdf'].items()]
     base = Path(dot_dir) if dot_dir is not None else config.DOT_DIR
     khac = []
+    if not ban:
+        return khac
     for rel in rels:
         f = nguon / rel
         if any(b[4] for b in ban):
@@ -1162,7 +1164,8 @@ def ocr_theo_don_vi(args, td, env):
             if kh not in nap:
                 hs = doc()
                 nap[kh] = _dong_tu_json(hs) if hs else []
-            bu.append(kh)
+            if nap[kh]:
+                bu.append(kh)
         return _sap_dong(rows + [r for kh in bu for r in nap[kh]] + cho_cu), len(bu)
 
     loi_bang = []
