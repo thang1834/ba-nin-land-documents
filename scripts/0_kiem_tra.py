@@ -13,7 +13,7 @@ Kiểm tra:
   1. Công cụ: Python, Tesseract + tessdata vie, LibreOffice, khóa API cho OCR LLM (chỉ báo có/không, không in khóa).
   2. Excel Bước 1 (--moi/--cu/--da-xu-ly): mở được, đủ cột bắt buộc, số dòng.
   3. Thư mục hồ sơ quét (--incoming): [--sap-xep] sắp xếp theo hồ sơ; tên file hợp lệ, file nằm nhầm thư mục hồ sơ,
-     hồ sơ đủ GCN+GT, tổng số trang, ước thời gian OCR.
+     hồ sơ đủ GCN+GT, tổng số trang, ước thời gian OCR; trong bộ chạy kho thêm file/thư mục trùng tên trong cùng thư mục trên kho.
   4. Đầu ra: run_id/batch_id định dùng đã tồn tại chưa; sổ theo dõi hiện có; dung lượng thư mục kết quả.
 
 Phạm vi theo luồng (--luong, tùy chọn):
@@ -167,6 +167,10 @@ def check_incoming(report, folder, bat_buoc=False):
                + (' …' if len(nham) > 8 else ''))
     if bad:
         report(WARN, f'{len(bad)} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(n for n, _ in bad[:8]) + (' …' if len(bad) > 8 else ''))
+    import kho
+    if kho.tren_kho() and src.is_dir():
+        from kho import kiem_tra
+        kiem_tra.ban_trung(report, src)
     try:
         from pypdf import PdfReader
         pages = 0
