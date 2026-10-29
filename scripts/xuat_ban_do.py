@@ -391,6 +391,7 @@ def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
 
 
 def _giai_doan_2(a, viec, da_dat, out_dir, loi):
+    loi_gd1 = loi                                     # file không đọc được ở giai đoạn 1: không trừ vào số tờ giai đoạn 2 đã ghi (rà soát T9-904)
     # Tờ tách từ file tổng: bỏ nếu cùng đợt có file riêng, hoặc đã có JSON từ file riêng (trừ --ghi-de)
     chon = []
     for v in viec:
@@ -450,7 +451,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
         if kq['loi']:
             loi += 1
         _ghi_json(out_dir / f'{to_j}.json', kq)
-    print(f'XONG: {max(0, len(chon) - loi)}/{len(chon)} tờ ghi vào {out_dir}' + (f', {loi} lỗi' if loi else ''))
+    print(f'XONG: {len(chon) - (loi - loi_gd1)}/{len(chon)} tờ ghi vào {out_dir}' + (f', {loi} lỗi' if loi else ''))
     return 1 if loi else 0
 
 

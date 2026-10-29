@@ -293,11 +293,15 @@ class NguonMay:
         os.replace(tam, f)
 
     def doc_tom_tat(self):
+        """Tóm tắt lần cập nhật gần nhất; None khi chưa có file. File có mà không đọc được (cụt, hỏng) → ValueError để trang báo đúng
+        nguyên nhân, không coi là "chưa cập nhật lần nào" (rà soát T2-207)."""
         f = self.tep.parent / TEN_TOM_TAT
+        if not f.exists():
+            return None
         try:
             return json.loads(f.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return None
+        except (OSError, ValueError) as e:
+            raise ValueError(f'không đọc được {TEN_TOM_TAT} ({type(e).__name__}: {e})') from e
 
 
 class NguonKho:
@@ -376,13 +380,14 @@ class NguonKho:
         self.k.ghi_bytes(self.p_tom_tat, json.dumps(tom_tat, ensure_ascii=False, indent=1).encode('utf-8'))
 
     def doc_tom_tat(self):
+        """Như NguonMay.doc_tom_tat: None khi chưa có file trên kho; lỗi kho để nguyên (KhoLoi), file hỏng → ValueError."""
         t = self.k.thong_tin(self.p_tom_tat)
         if t is None:
             return None
         try:
             return json.loads(self.k.dr.doc_noi_dung(t.id))
-        except (KhoLoi, ValueError):
-            return None
+        except ValueError as e:
+            raise ValueError(f'không đọc được {TEN_TOM_TAT} trên kho ({type(e).__name__}: {e})') from e
 
 
 # ---------------------------------------------------------------- tính và điền

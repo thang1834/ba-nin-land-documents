@@ -229,8 +229,14 @@ def readiness(stage, luong=None):
         if done:
             from ocr import review
             sheets = paths.list_ra_soat(done[0])
-            if sheets:
-                rows = [r for r in review.read_review(sheets[0]) if r['_trang_thai'] != review.STATUS_LOAI]
+            try:                                 # bảng hỏng / thiếu sheet, cột: read_review ném SystemExit — Streamlit coi như st.stop, trang cụt
+                rows = [r for r in review.read_review(sheets[0]) if r['_trang_thai'] != review.STATUS_LOAI] if sheets else None
+            except (Exception, SystemExit) as e:  # noqa: BLE001 — như Bước 3 ở trên: báo ❌, trang vẫn vẽ
+                loi = str(e).removeprefix('✗ ') if isinstance(e, SystemExit) else f'không đọc được {sheets[0].name} ({type(e).__name__}: {e})'
+                out.append((False, f'Bảng rà soát của {done[0]}: {loi}' + ('' if 'Chỉ tạo lại bảng rà soát' in loi else
+                            ' — đổi tên file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát", hoặc chọn phiên khác')))
+                rows = None
+            if rows is not None:
                 # Như Bước 5 (merge_review): mọi trạng thái khác 'Đã kiểm' — kể cả gõ tay ngoài danh mục — là chưa kiểm
                 chua = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA)
                 thieu = sum(1 for r in rows if any(r.get(k) in ('', None) for k in ('C', 'D', 'I', 'J')))

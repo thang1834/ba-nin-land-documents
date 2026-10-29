@@ -735,14 +735,21 @@ def _nap_to_kho(file_id, phien_ban):
 
 
 def _tj(so_to, ma_bo):
+    """Tờ của một bộ; đọc lỗi (kho, JSON hỏng — chép dở, sửa tay) → tờ rỗng mang 'loi' để trang hiện st.error, không traceback."""
+    doc_lai = 'đọc lại file .dgn của tờ ở khối "File bản đồ (.dgn)" cuối trang (chọn file → Đọc lại)'
     if KHO:
         t = kho_ui.tep_to(so_to, ma_bo)
         try:
             return _nap_to_kho(t.id, t.phien_ban)
         except KhoLoi as e:
             return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({e})'}
+        except ValueError as e:
+            return {'to': so_to, 'thua': [], 'loi': f'không đọc được JSON tờ trên kho ({e}) — {doc_lai}'}
     p = cfg.thu_muc_bo_ban_do(ma_bo)['JSON'] / f'{so_to}.json'
-    return _nap_to(str(p), p.stat().st_mtime)
+    try:
+        return _nap_to(str(p), p.stat().st_mtime)
+    except ValueError as e:
+        return {'to': so_to, 'thua': [], 'loi': f'không đọc được {p.name} ({e}) — file hỏng / chép dở: {doc_lai}'}
 
 
 def _dgn_doi_so(tm, ten):
@@ -1213,7 +1220,11 @@ if KHO:
 else:
     p_cn = cfg.BAN_DO_CAP_NHAT
     cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
-    cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+    try:
+        cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+    except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
+        st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {e}')
+        st.stop()
     nhan_cn = paths.rel(p_cn)
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}

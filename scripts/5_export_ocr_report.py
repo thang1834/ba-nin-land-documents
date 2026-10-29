@@ -26,6 +26,7 @@ Cách chạy:
 
 import argparse
 import json
+import re
 import sys
 import unicodedata
 from datetime import date, datetime
@@ -68,13 +69,26 @@ def _fmt(v):
     return v.strftime('%d/%m/%Y') if isinstance(v, date) else str(v)
 
 
-def merge_review(json_rows, reviewed):
-    """Ghép giá trị người kiểm vào dòng OCR. → (rows xuất, dòng loại bỏ, số dòng chưa kiểm)."""
+def merge_review(json_rows, reviewed, lech=None):
+    """Ghép giá trị người kiểm vào dòng OCR. → (rows xuất, dòng loại bỏ, số dòng chưa kiểm).
+    lech (dict, tùy chọn) nhận các chỗ lệch để main báo (rà soát 29/10/2026): 'trung_id' — ID dòng gặp lần thứ hai trở đi (sao chép dòng
+    trong Excel quên xóa ID; dòng sau coi là thêm tay, không so với dòng máy đọc của dòng gốc); 'mat_json' — ID máy <Mã>#<n> không có
+    JSON hồ sơ (ho_so/ bị xóa / dời, hoặc hồ sơ lỗi khi OCR — không coi là thêm tay); 'trang_thai_la' — [(ID, giá trị)] ô trạng thái
+    ngoài danh mục (dán đè qua dropdown), tính là chưa kiểm."""
     by_id = {r['_id']: r for r in json_rows if r.get('_id')}
     rows, removed, unreviewed = [], [], 0
+    lech = {} if lech is None else lech
+    for k in ('trung_id', 'mat_json', 'trang_thai_la'):
+        lech[k] = []
+    da_gap = set()
     for rec in reviewed:
-        base = by_id.get(rec['_id'])
+        trung = bool(rec['_id']) and rec['_id'] in da_gap
+        da_gap.add(rec['_id'])
+        if trung and rec['_id'] not in lech['trung_id']:
+            lech['trung_id'].append(rec['_id'])
+        base = None if trung else by_id.get(rec['_id'])
         manual = base is None
+        mat_json = manual and not trung and bool(re.fullmatch(r'.+#\d+', rec['_id'] or ''))
         if manual:
             if not rec['_ma_ho_so']:
                 continue
@@ -82,6 +96,10 @@ def merge_review(json_rows, reviewed):
             base.update({'AY': rec.get('AY') or 'Loại 4', '_ma_ho_so': rec['_ma_ho_so'], '_file_gcn': '', '_file_gt': '',
                          '_rel': 'Dòng người kiểm thêm tay', '_so_trang': '', '_issues': ['Dòng thêm tay khi rà soát, không có giá trị máy đọc'],
                          '_fields_src': {}, '_id': rec['_id'] or f"{rec['_ma_ho_so']}#tay"})
+            if mat_json:
+                base.update({'_rel': 'Có ID máy nhưng không thấy JSON hồ sơ',
+                             '_issues': [f'ID {rec["_id"]} của máy đọc nhưng không thấy JSON hồ sơ trong ho_so/ (bị xóa / dời, hoặc hồ sơ lỗi '
+                                         'khi OCR): không đối chiếu được giá trị máy đọc, tên file GCN/GT trống']})
         else:
             base = dict(base)
             base['_issues'] = list(base.get('_issues', []))
@@ -90,6 +108,8 @@ def merge_review(json_rows, reviewed):
                             'ly_do': 'Loại bỏ khi rà soát' + (f': {rec["_ghi_chu_kiem"]}' if rec['_ghi_chu_kiem'] else '')
                                      + f' (ID {rec["_id"] or "thêm tay"}, {_fmt(base.get("H"))})'})
             continue
+        if mat_json:
+            lech['mat_json'].append(rec['_id'])
         diffs = []
         for c in REPORT_KEYS:
             if c not in rec:
@@ -99,6 +119,8 @@ def merge_review(json_rows, reviewed):
             if not _same(base.get(c, ''), rec[c]):
                 diffs.append(f'{c}: {_fmt(base.get(c, ""))} → {_fmt(rec[c])}')
                 base[c] = rec[c]
+        if mat_json:
+            diffs = []                        # không có giá trị máy đọc để so: không ghi "Người kiểm sửa: (trống) → …"
         notes = []
         if diffs:
             notes.append('Người kiểm sửa: ' + '; '.join(diffs))
@@ -113,7 +135,11 @@ def merge_review(json_rows, reviewed):
         ly_do = []
         if rec['_trang_thai'] != review.STATUS_DA:
             unreviewed += 1
-            ly_do.append('Chưa kiểm')
+            if rec['_trang_thai'] in review.STATUSES:
+                ly_do.append('Chưa kiểm')
+            else:
+                lech['trang_thai_la'].append((rec['_id'] or rec['_ma_ho_so'], rec['_trang_thai']))
+                ly_do.append(f'Trạng thái "{rec["_trang_thai"]}" không hợp lệ (chỉ nhận {" / ".join(review.STATUSES)})')
         if base['_phan_loai'] != 'Đủ C, D, I, J':
             ly_do.append(base['_phan_loai'])
         base['_ly_do_chua_dat'] = '; '.join(ly_do)
@@ -165,6 +191,18 @@ def main():
     batch_dir = td['DOT']
     if not (batch_dir / 'tong_ket.json').exists():
         raise SystemExit(f'✗ Chưa có kết quả Bước 4 cho batch {args.batch_id} ({batch_dir})')
+    try:                                      # đọc ngay, trước cổng kiểm mẫu và ghép bảng: file cụt / bị dời → ✗ có cách xử lý
+        with open(batch_dir / 'tong_ket.json', encoding='utf-8') as f:
+            stats = json.load(f)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f'✗ Không đọc được tong_ket.json của phiên {args.batch_id} ({type(e).__name__}: {e}) — file hỏng / ghi dở: đổi tên '
+                         'file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" (--chi-tao-ra-soat) để dựng lại tổng kết từ JSON hồ sơ') from None
+    try:
+        with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
+            manifest = json.load(f)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f'✗ Không đọc được manifest.json của phiên {args.batch_id} ({type(e).__name__}: {e}) — file bị xóa / dời / hỏng: '
+                         'chép lại từ bản sao (thư mục _cu_… của phiên, máy khác) hoặc chạy lại Bước 4 "Ép chạy lại"') from None
     template = Path(args.template)
     if not template.exists():
         raise SystemExit(f'✗ Không thấy mẫu {template}')
@@ -193,19 +231,28 @@ def main():
         if not ra_soat.exists():
             raise SystemExit(f'✗ Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
         reviewed = review.read_review(ra_soat)
-    all_rows, removed, unreviewed = merge_review(json_rows, reviewed)
+    lech = {}
+    all_rows, removed, unreviewed = merge_review(json_rows, reviewed, lech)
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
     print(f'   Máy đọc {len(json_rows)} dòng; bảng rà soát {len(reviewed)} dòng → loại bỏ {len(removed)}; '
           f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
+    if lech['trung_id']:
+        print(f'   ⚠ Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
+              'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')
+    if lech['mat_json']:
+        print(f'   ⚠ {len(lech["mat_json"])} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(lech["mat_json"][:5])}'
+              f'{"…" if len(lech["mat_json"]) > 5 else ""}) — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi OCR: báo cáo không có tên '
+              'file GCN/GT và không ghi được cũ → mới cho các dòng này')
+    la = '; '.join(f'"{v}" ở {i}' for i, v in lech['trang_thai_la'][:5]) + ('…' if len(lech['trang_thai_la']) > 5 else '')
     if chua_dat and not args.tach_chua_dat:
         raise SystemExit(f'✗ Còn {len(chua_dat)} dòng chưa đạt chuẩn trong {ra_soat.name} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}). '
-                         'Đối chiếu ảnh, điền đủ C/D/I/J và đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn, '
+                         + (f'Trạng thái rà soát không hợp lệ: {la} — chỉ nhận {" / ".join(review.STATUSES)}, chọn lại trong ô. '
+                            if la else '')
+                         + 'Đối chiếu ảnh, điền đủ C/D/I/J và đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn, '
                          'dòng chưa đạt sang sheet "Chưa đạt chuẩn".')
-    with open(batch_dir / 'tong_ket.json', encoding='utf-8') as f:
-        stats = json.load(f)
-    with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
-        manifest = json.load(f)
+    if la:
+        print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
     stats['bo_qua'] = [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + removed
     stats['dong_co_van_de'] = sum(1 for r in rows if r.get('_issues'))
 

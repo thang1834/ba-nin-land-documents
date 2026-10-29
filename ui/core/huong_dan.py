@@ -125,13 +125,13 @@ Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (O
 
 **Bước 4 — OCR** (bấm *4 · OCR*, chế độ *OCR mới*):
 1. *Nguồn PDF/ZIP*: cùng thư mục bộ đó. Dưới ô có ước thời gian OCR theo số PDF và số hồ sơ song song.
-2. *Hồ sơ xử lý song song*: mặc định bằng số nhân CPU (16 trên máy hiện tại); giảm nếu log báo 429 (dịch vụ quá tải).
+2. *Hồ sơ xử lý song song*: mặc định bằng số nhân CPU (16 trên máy hiện tại); giảm nếu log báo 429 (dịch vụ quá tải). Máy 1 nhân không có ô này, chạy 1 hồ sơ một lúc.
 3. Bấm **▶ Chạy** (máy không gọi được model OCR thì nút khóa kèm lời giải thích — OCR chỉ chạy ở máy có 9router). Thanh tiến độ hiện "i/N hồ sơ — còn khoảng…"; log gom theo từng hồ sơ (bấm ▸ xem từng trang); cuối log có `⏱ Tổng thời gian OCR`. Xong thì khung kết quả có nút **Mở thư mục** và liên kết sang trang Rà soát OCR (chỉ ở chế độ *OCR mới*).
 4. Phiên nhiều hồ sơ nên thử trước 3–5 hồ sơ trong một thư mục bộ riêng (đặt mã phiên thử riêng).
 
 Máy làm gì với mỗi hồ sơ: dò hướng và xoay thẳng trang → đọc chữ bằng AI (một lượt cả trang, một lượt riêng cho dòng ngày ký và số vào sổ viết tay) → tách từng thẻ trong GT, ghép hai mặt của cùng một người → trích số phát hành, ngày cấp, số vào sổ, chủ, tờ/thửa, diện tích, loại đất, biến động → đối chiếu người trên GT với chủ trên GCN (theo tên; tên trên GCN đọc méo thì theo số giấy tờ; tên lệch một chữ cái như Võ / Vũ vẫn ghép nhưng có ghi chú *gần giống thẻ — xem ảnh*; số giấy tờ lệch một chữ số chỉ được gợi ý, không ghép) → chuẩn hóa địa chỉ thửa sang 2 cấp và tra mã xã → lập dòng người–thửa.
 
-Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ sơ đó ghi **"Chưa OCR xong"** trong bảng rà soát và dòng đỏ `✗` trong log: chạy lại riêng hồ sơ đó với mã phiên mới (không OCR lại cả phiên).
+Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ sơ đó ghi **"Chưa OCR xong"** trong bảng rà soát và dòng đỏ `✗` trong log: chạy lại riêng hồ sơ đó với mã phiên mới (không OCR lại cả phiên). Một hồ sơ lỗi hẳn khi OCR (PDF / ảnh hỏng — log `✗ [i/N] <Mã>: lỗi khi OCR`) cũng không dừng cả phiên: các hồ sơ khác vẫn có bảng rà soát, hồ sơ lỗi có một dòng *Chưa OCR xong*, Bước 4 kết thúc với mã thoát 1.
 
 **Chấm điểm theo bộ chuẩn** (chế độ thứ ba của Bước 4): so kết quả OCR của một phiên với **bộ chuẩn** — giá trị đúng, đã kiểm, của các hồ sơ mẫu — để biết trường nào tốt lên hay xấu đi sau khi đổi model hay quy tắc đọc. Chọn *Phiên cần chấm* → **▶ Chạy**; kết quả ở `dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, các dòng sai lệch), bảng điểm cũng ở cuối log. Chưa có bộ chuẩn `data/chuan/bo_chuan.json` thì app báo lỗi và nút Chạy khóa: lập bộ chuẩn từ bảng rà soát đã kiểm bằng dòng lệnh `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "{db}/dot/<phiên>/ra_soat.xlsx"` (chỉ ở chế độ máy). Chế độ kho: mục 3b.
 
@@ -151,7 +151,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 - 🟡 **vàng**: thiếu một trường quan trọng, đọc mờ hoặc chữ viết tay không chắc → xem ảnh, điền tay.
 - ⚪ không có cảnh báo: vẫn phải đối chiếu bốn trường bắt buộc trước khi đặt *Đã kiểm*.
 
-**Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay* (ô *Mã hồ sơ* bắt buộc; đang chạy Bước 4/5 trên phiên này thì chờ xong).
+**Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay* (ô *Mã hồ sơ* bắt buộc; đang chạy Bước 4/5 trên phiên này thì chờ xong). Thêm dòng bằng Excel mà chép một dòng có sẵn thì xóa ô *ID dòng* của dòng chép (giữ ID thì Bước 5 báo ⚠ ID dòng trùng).
 
 Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa bằng Excel xong bấm *Làm mới*. Ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm *Làm mới*; bảng bị sửa ngoài (Excel, tab khác vừa lưu) thì Lưu báo *Bảng đã bị sửa ngoài* — bấm Làm mới rồi sửa lại. Mỗi lần lưu đều có bản sao lưu trong `dot/<mã phiên>/log/sao_luu_ra_soat/`.
 
@@ -184,6 +184,13 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Bước 0 / Bước 4 ở trang Chạy bước OCR báo `Máy này không gọi được model OCR (…)` (Bước 4: nút Chạy khóa) | OCR chỉ chạy ở máy có 9router. Máy đó: mở 9router, kiểm `NINE_ROUTER_API_KEY` trong `.secrets/khoa_api.env`, mở lại giao diện. Máy khác: chạy OCR ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát. Luồng Excel không cần |
 | Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR*: chọn thư mục bộ hoặc file ZIP rồi chạy lại |
 | Log có `✗ HẾT HẠN MỨC 9router` | Hết hạn mức dịch vụ: đợi mở lại rồi OCR lại các hồ sơ "Chưa OCR xong" với mã phiên mới |
+| Bước 0 báo `⚠ N PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: …` | File quét hỏng: xin lại / quét lại đúng file nêu tên rồi chạy lại Bước 0; chạy Bước 4 luôn thì file đó vào *File bỏ qua* |
+| Log Bước 4 có `✗ [i/N] <Mã>: lỗi khi OCR — …`, cuối log `✗ N hồ sơ lỗi khi OCR (…)` | Một hồ sơ không OCR được; hồ sơ khác vẫn có bảng rà soát, hồ sơ lỗi có dòng đỏ *Chưa OCR xong*: sửa / xin lại PDF, chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng đó |
+| `Mã phiên "…" không dùng được: …` (đỏ dưới ô *Mã phiên mới*) | Mã có `/ \\ : * ? " < > \\|`, là `.` / `..` hoặc để trống: gõ lại chỉ chữ, số, gạch dưới, gạch ngang (ngày `29-10`, không `29/10`) |
+| Bước 5: `⚠ Bảng rà soát có ID dòng trùng (…)` | Dòng chép trong Excel giữ nguyên ô *ID dòng*: chép để thêm người thì xóa ô ID của dòng chép, dán trùng thì xóa dòng thừa |
+| `LibreOffice không chuyển được <file> — mở file bằng Excel, Lưu dưới dạng .xlsx rồi chạy lại…` | Mở file bằng Excel, **Lưu dưới dạng .xlsx**, chọn file `.xlsx` đó rồi chạy lại |
+| Bản đồ: `Tờ N (…): không đọc được N.json …` / `… không có sheet "CAP NHAT" …` | JSON tờ hỏng: chọn file .dgn của tờ rồi **Đọc lại**. Bảng cập nhật bị đổi tên sheet trong Excel: đổi lại đúng `CAP NHAT`, lưu, đóng Excel, tải lại trang |
+| Báo cáo ngày: `Không đọc được bao_cao_ngay.json (…)` | Tóm tắt lần trước ghi dở hoặc kho lỗi; file báo cáo không sao: bấm **▶ Cập nhật hôm nay** để ghi lại |
 | `Đã có kết quả OCR cho phiên …` (Bước 4; Bước 0 cũng báo ✗ với mã phiên này) | Phiên này đã OCR: tích *Ép chạy lại* để chuyển kết quả OCR cũ vào `_cu_<thời gian>/` (không xóa; giữ Bước 1, Bước 3) rồi chạy lại, hoặc đặt mã phiên mới |
 | File không được OCR, nằm trong *File bỏ qua* | Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên trong `dau_vao/`, chạy lại với mã phiên mới |
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: bổ sung `<Mã>-GT.pdf`, chạy lại hồ sơ |
@@ -259,7 +266,7 @@ HOI_DAP = [
      '''*Địa bàn* là tỉnh / phường (thư mục `data/<tỉnh>/<phường>/`, chọn ở thanh bên). *Tổ dân phố* (TDP) là đơn vị làm hằng ngày trong địa bàn (ô *Tổ dân phố* ở thanh bên). *Phiên* là một mã dùng chung các bước của một luồng: luồng Excel mỗi TDP một phiên (Bước 1–3), luồng OCR mỗi bộ hồ sơ quét một phiên (Bước 4–5); mọi kết quả của phiên nằm trong `dot/<mã phiên>/`. Trước 24/10/2026 phiên gọi là *đợt*, nên thư mục vẫn tên `dot/`.'''),
     ('Chung',
      'Đặt mã phiên thế nào?',
-     '''Ô *Mã phiên đang làm* trên cùng trang Chạy bước: chọn phiên đã có, hoặc chọn **＋ Phiên mới…** rồi gõ mã ở ô *Mã phiên mới* (chữ, số, gạch dưới / gạch ngang; mặc định `phien_<ngày>`), không trùng phiên đã có. Mỗi trang Chạy bước chỉ liệt kê phiên của luồng mình.'''),
+     '''Ô *Mã phiên đang làm* trên cùng trang Chạy bước: chọn phiên đã có, hoặc chọn **＋ Phiên mới…** rồi gõ mã ở ô *Mã phiên mới* (chữ, số, gạch dưới / gạch ngang; mặc định `phien_<ngày>`), không trùng phiên đã có. Mã là tên một thư mục: không dùng `/ \\ : * ? " < > |`, không phải `.` / `..` (ngày gõ `29-10`, không gõ `29/10`) — gõ sai thì app báo đỏ ngay dưới ô và chưa cho chạy. Mỗi trang Chạy bước chỉ liệt kê phiên của luồng mình.'''),
     ('Chung',
      'Bước 0 có sửa gì không? ✓ ⚠ ✗ nghĩa là gì?',
      '''Bước 0 chỉ đọc; việc duy nhất nó ghi là dời PDF rời vào thư mục `<Mã>/` khi tích *Sắp xếp* (giữ tên và nội dung file). ✓ đạt; ⚠ cảnh báo, vẫn chạy tiếp được; ✗ lỗi phải sửa trước khi chạy bước sau.'''),
@@ -346,7 +353,7 @@ Kết quả `PHAN_LOAI_DAT.xlsx`: `TỔNG HỢP` (mọi thửa còn phải làm)
      '''Chép cả bộ vào một thư mục bộ `dau_vao/ho_so_quet/<bộ>/`. PDF rời hay đã xếp theo `<Mã>/` đều được — Bước 0 (tích *Sắp xếp*) và Bước 4 tự xếp; ZIP cũng được (ZIP chứa đường dẫn bất thường bị từ chối). Chế độ kho: tải lên qua app.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Bước 0 của luồng này kiểm gì?',
-     '''Khóa OCR (máy có OCR được không), LibreOffice, tên file PDF, file nằm nhầm thư mục của hồ sơ khác, hồ sơ đủ GCN + GT, tổng số trang và ước thời gian OCR, mã phiên đã có kết quả OCR chưa.'''),
+     '''Khóa OCR (máy có OCR được không), LibreOffice, tên file PDF, file nằm nhầm thư mục của hồ sơ khác, PDF không mở được (nêu tên từng file — Bước 4 sẽ không OCR file đó, xin lại bản quét), hồ sơ đủ GCN + GT, tổng số trang và ước thời gian OCR, mã phiên đã có kết quả OCR chưa.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Máy nào chạy được OCR?',
      '''Chỉ máy có **9router** (`http://localhost:20128/v1`) và khóa `NINE_ROUTER_API_KEY` (quản trị đặt một lần trong `.secrets\\khoa_api.env`) — hiện là máy của người phụ trách OCR. Máy khác không OCR: nút chạy OCR ở đó bị khóa kèm lời giải thích; máy đó vẫn kiểm tra, rà soát và chạy Bước 1–3, 5. Tesseract (OCR ngay trong máy) đang tắt nên không có cách OCR khác.'''),
@@ -400,11 +407,14 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      'Log có `✗ HẾT HẠN MỨC 9router`?',
      '''Combo hết hạn mức; các trang nêu tên ghi "Chưa OCR xong". Xem Quota Tracker trên dashboard 9router, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
+     'Bước 4 báo `✗ … lỗi khi OCR` / `N hồ sơ lỗi khi OCR`?',
+     '''Một hồ sơ (PDF hoặc ảnh hỏng…) không OCR được; các hồ sơ khác vẫn OCR xong, bảng rà soát và tổng kết vẫn ghi, hồ sơ lỗi có một dòng đỏ *Chưa OCR xong*. Rà soát các hồ sơ khác như thường; sửa / xin lại PDF của hồ sơ lỗi rồi chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng Chưa OCR xong.'''),
+    ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'File không được OCR, nằm trong *File bỏ qua*?',
      '''Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` rồi chạy phiên bổ sung với mã phiên mới.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Bước 5 báo `Còn N dòng chưa đạt chuẩn`?',
-     '''Rà soát nốt (đặt Đã kiểm, điền đủ C, D, I, J), hoặc xuất ở chế độ *Tách*.'''),
+     '''Rà soát nốt (đặt Đã kiểm, điền đủ C, D, I, J), hoặc xuất ở chế độ *Tách*. Câu có thêm `Trạng thái rà soát không hợp lệ: "…" ở <ID dòng>` thì ô trạng thái của dòng đó bị dán đè / gõ ngoài danh mục: chọn lại *Đã kiểm* / *Loại bỏ* trong ô.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Bước 5 báo `Không thấy mẫu …` hoặc `Mẫu không đạt …`?',
      '''Mẫu báo cáo `BaoCao_ThuThap_OCR_mau_trang.xlsx` (bản trắng, không có dữ liệu người dân) đi kèm phần mềm trong `data/templates/excel/`: thiếu file, hoặc mẫu bị sửa sheet, tiêu đề hay công thức thì chép lại file này từ bộ cài.'''),
@@ -423,6 +433,9 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
     ('Bản đồ',
      'Trang Bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?',
      '''File .dgn trống, chỉ có lưới km / khung tờ, hoặc nhầm file không phải bản đồ địa chính: mở trong MicroStation kiểm tra, tải đúng file (cùng tên thì thay file cũ), đóng MicroStation rồi đọc lại.'''),
+    ('Bản đồ',
+     'Trang Bản đồ báo `không đọc được <tờ>.json` hoặc `không có sheet "CAP NHAT"`?',
+     '''JSON của tờ bị chép dở / sửa tay: chọn file .dgn của tờ ở khối *File bản đồ (.dgn)* cuối trang rồi **Đọc lại** — tờ khác vẫn xem được, cập nhật thực địa không mất. Bảng cập nhật `ban_do/CAP_NHAT_THUA.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `CAP NHAT`, lưu, đóng Excel rồi tải lại trang (trang Báo cáo ngày cũng báo cùng lỗi ở khối Số liệu hiện tại).'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Chế độ kho khác chế độ máy thế nào?',
      '''Chế độ máy: dữ liệu nằm trong `data/<tỉnh>/<phường>/` của chính máy. Chế độ kho (quản trị bật trên máy): cùng cây thư mục nhưng nằm trên Google Drive dùng chung, nhiều máy, nhiều người làm trên một kho; các bảng (sổ theo dõi, bảng rà soát, kết quả phân loại, bảng cập nhật thửa) là Google Sheet. Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive".'''),
