@@ -46,7 +46,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 
 - Logic để trong `ui/core/*.py` (thuần Python, có test) hoặc trong `scripts/`; thân trang cần streamlit để ở `ui/trang/` (`chay_buoc.py` dùng chung hai trang Chạy bước); trang `ui/views/*.py` chỉ gọi.
 - Thêm bước mới = thêm mục trong `ui/core/commands.py` (`STAGES`, `build_argv`), đưa số bước vào `LUONG[...]['buoc']` của luồng và `LUONG_CUA_BUOC`, rồi thêm ô nhập trong `ui/trang/chay_buoc.py`.
-- Sau khi sửa chỉ cần F5 (`ui/core/nap_lai.py`); riêng `runner.py`, `nap_lai.py`, `config.toml` thì khởi động lại server. Khói thử trang bằng `tests/test_ui_pages.py` (`streamlit.testing.v1.AppTest`).
+- Sau khi sửa chỉ cần F5 (`ui/core/nap_lai.py`); riêng `runner.py`, `nap_lai.py`, `scripts/kho/loi.py` (lớp lỗi kho giữ một bản suốt tiến trình để `except KhoLoi` của phiên đang chạy lượt vẫn bắt được lỗi do gói vừa nạp lại ném), `config.toml` thì khởi động lại server. Khói thử trang bằng `tests/test_ui_pages.py` (`streamlit.testing.v1.AppTest`).
 - Ô Streamlit có `key` giữ lựa chọn cũ qua các lượt và bỏ qua `index`/`default`: khi giá trị "đang làm" đổi bằng code (tạo/đổi địa bàn, lưu rà soát…) phải gán `st.session_state[key]` TRƯỚC khi vẽ ô trong lượt (mẫu: `_chon_dia_ban`/`_chon_tdp` trong `ui/app.py`, cờ `rs_nhay` ở trang Rà soát OCR) hoặc đổi key theo ngữ cảnh (`tdp1_<file>` ở Bước 1); nếu không, nhánh "ô ≠ đang làm" sẽ đổi ngược về giá trị cũ (lỗi nút Tạo địa bàn 25/10/2026).
 - Mô tả từng trang ở [giao-dien.md](giao-dien.md); chế độ kho trên giao diện (`ui/core/kho_ui.py`) ở [kho-drive.md](kho-drive.md) mục 8.
 
