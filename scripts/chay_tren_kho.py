@@ -192,7 +192,7 @@ def _ket_thuc(kho, vt, nk, ma, giu_vung_tam):
         nk.day()                                      # trước khi đề nghị chuyển sở hữu: file nhật ký cũng là file job tạo
     except KhoLoi as e:
         print(f'[kho] {WARN} Không ghi được nhật ký sự kiện chung: {e}')
-    print('[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (nhiều file chưa được kho nhận thì mất vài phút)…', flush=True)
+    print('[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (vừa đọc nhiều tờ thì mất vài phút)…', flush=True)
     kq = dong_bo.de_nghi_so_huu(kho, vt)
     kq_cu = so_huu.de_nghi_cua_toi(kho)              # gom cả phần lần chạy trước bị ngắt trước khi kịp đề nghị
     so = len(set(kq.xong) | set(kq_cu.xong))
