@@ -130,9 +130,8 @@ def _chon_tdp():
     # 28/10/2026 TDP dạng NFD trong phan_loai.json làm "chọn ≠ đã lưu" mãi → st.rerun() vô hạn
     moi = '' if chon == CA_XA else config.nfc(chon)
     if config.chuan_tdp(moi) != config.chuan_tdp(hien):
-        config.luu_tdp(config.DIA_BAN, moi)
-        st.cache_data.clear()
-        st.rerun()
+        config.luu_tdp(config.DIA_BAN, moi)     # không xóa nhớ đệm: khóa cache của các trang đã có TDP / địa bàn / ID + phiên bản
+        st.rerun()                              # (trước 29/10/2026 st.cache_data.clear() toàn cục — mọi tab tải lại PHAN_LOAI_DAT, sổ)
 
 
 KY_TU_TEN = ' .,-()'                            # ngoài chữ và số, tên tỉnh / phường chỉ nhận các ký tự này
@@ -179,7 +178,6 @@ def _hop_them_dia_ban(ds, tren_kho):
                 else:
                     st.session_state['dia_ban_tu_doi'] = moi
                     config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
-                    st.cache_data.clear()
                     st.rerun()
         else:
             email = kho_ui.ket_noi()[0].ai.email
@@ -210,7 +208,6 @@ def _hop_them_dia_ban(ds, tren_kho):
         moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
         st.session_state['dia_ban_tu_doi'] = moi
         config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
-        st.cache_data.clear()
         st.rerun()
     if o_huy.button('Hủy', key='dia_ban_huy', width='stretch'):
         st.rerun()
@@ -254,8 +251,7 @@ def _chon_dia_ban(tren_kho=False):
         if chon != hien:
             st.session_state['dia_ban_tu_doi'] = chon
             config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
-            st.cache_data.clear()
-            st.rerun()
+            st.rerun()                          # nhớ đệm giữ nguyên: khóa đã có địa bàn (đường dẫn, ID file) — tab khác không mất đệm
     else:
         if loi:
             st.error(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
@@ -289,6 +285,8 @@ from core import kho_ui  # noqa: E402
 
 _dia_ban_doi_o_tab_khac()
 _tren_kho = kho_ui.tren_kho()                   # KHO_BACKEND=drive: dữ liệu trên kho Drive chung, đăng nhập Gmail của mình
+if _tren_kho:                                   # việc vừa xong: bỏ nhớ phần việc đó đổi TRƯỚC khi vẽ thanh bên — thanh bên và trang
+    kho_ui.lam_moi_sau_viec(runner)             # cùng thấy danh sách mới ngay lượt này, không đọc thanh bên hai lần
 _kho_ok = _dia_ban_ok = None
 with st.sidebar:
     st.markdown('**GTDD** — giao diện cục bộ')
