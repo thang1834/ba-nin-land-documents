@@ -126,6 +126,7 @@ def test_t2_203b_ra_soat_kho_them_dong_tay_loi_kho_traceback(kg, monkeypatch):
     def mat_mang(*a, **kw):
         raise KhoMatKetNoi('Mất mạng khi ghi Sheet')
     monkeypatch.setattr(review, 'sua_ra_soat_sheets', mat_mang)
+    _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')       # dòng không tên / CCCD / ngày sinh bị từ chối trước khi ghi (T1-206)
     next(b for b in at.button if b.label == 'Thêm dòng').click().run()
     assert not at.exception, _loi(at)
     assert any('Không lưu được lên kho' in e.value for e in at.error), [e.value for e in at.error]

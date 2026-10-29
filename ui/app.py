@@ -27,17 +27,19 @@ config = paths.config
 CA_XA = '(cả xã)'
 
 # Thanh bên mặc định thu gọn (chưa có địa bàn thì mở để chọn/tạo); thu gọn thì còn dải biểu tượng trang (CSS bên dưới)
-st.set_page_config(page_title=f'GTDD — {config.DIA_BAN}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
+st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
                    initial_sidebar_state='collapsed' if config.DIA_BAN else 'expanded')
 # Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px chỉ có biểu tượng trang,
 # rê chuột hiện tên trang; nằm dưới header (z 999990) để nút » mở thanh bên ở góc trên-trái vẫn bấm được.
+# Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
+# không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_c4a_chay_buoc canh).
 st.html("""<style>
 section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
     max-width: 60px !important; z-index: 999989; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] { overflow: visible; padding: 60px 8px 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] :is([data-testid="stSidebarHeader"], [data-testid="stSidebarNavSeparator"],
     [data-testid="stSidebarUserContent"]) { display: none; }
-/* tiêu đề mục luồng (<header data-testid="stNavSectionHeader">) ẩn khi thu gọn để dải 60 px chỉ còn biểu tượng trang */
+/* tiêu đề mục luồng (thẻ header data-testid="stNavSectionHeader") ẩn khi thu gọn để dải 60 px chỉ còn biểu tượng trang */
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stNavSectionHeader"] { display: none; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNav"] { padding: 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] { position: relative; justify-content: center; padding: 8px 0; gap: 0; }
@@ -157,7 +159,7 @@ def _hop_them_dia_ban(ds, tren_kho):
     moi = f'{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}'
     co_san = du and moi in ds
     if tren_kho:
-        from core import kho_ui
+        from core import kho_ui, tien_trinh
         from kho.loi import KhoLoi
         if co_san:
             st.info('Địa bàn này đã có trong ô Địa bàn — chọn ở đó.')
@@ -185,7 +187,7 @@ def _hop_them_dia_ban(ds, tren_kho):
                        'cầu, quản trị thấy ở trang Quản trị kho.')
             cho = next((y for y in kho_ui.yeu_cau_dia_ban_cua_toi() if y.get('ma') == moi), None) if du else None
             if cho:
-                st.info(f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {(cho.get("luc") or "")[:16].replace("T", " ")} — đang chờ quản '
+                st.info(f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {tien_trinh.gio_may(cho.get("luc"))} — đang chờ quản '
                         'trị. Làm xong thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
             elif du:
                 st.caption(f'Sẽ gửi quản trị yêu cầu tạo "{tinh}/{phuong}" và chia sẻ cho Gmail {email}.')

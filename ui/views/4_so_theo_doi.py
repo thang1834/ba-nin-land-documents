@@ -13,8 +13,11 @@ T = tracker_io.T
 PAGE = 500
 KHO = tracker_io.tren_kho()
 BAO = 'so_theo_doi_bao'
-SUA = 'so_sua_cho'      # {sổ: đệm tracker_io.gop_sua} — ô vàng đã sửa chưa lưu, giữ qua lọc / tìm / trang / nạp lại tới khi Lưu, Làm mới
-NAP = 'so_nap'          # số lần Lưu / Làm mới: nằm trong key bảng → bảng vẽ mới, bỏ ô sửa của bảng cũ (đệm đã ghi hoặc đã bỏ)
+SUA = 'so_sua_cho'      # {sổ: đệm tracker_io.gop_sua} — ô vàng đã sửa chưa lưu, giữ qua lọc / tìm / trang / nạp lại tới khi Lưu, ↻ Đọc lại
+NAP = 'so_nap'          # số lần Lưu / ↻ Đọc lại: nằm trong key bảng → bảng vẽ mới, bỏ ô sửa của bảng cũ (đệm đã ghi hoặc đã bỏ)
+# bảng trên trang không tô màu cột (column_config của Streamlit không có màu nền): nói cột nào khóa, màu là của file Excel (T6-204)
+CAC_COT = ('cột từ Bước 1 (STT … Sheet nguồn) và cột Kiểm tra bị khóa — xanh trong file Excel; cột nhập tay (Đồng sử dụng … Ghi chú, '
+           'vàng trong file Excel) sửa ngay trên bảng;')
 BANG = 'so_bang_truoc'  # {sổ: (so_nap, key bảng, Mã tờ-thửa theo vị trí dòng)} của bảng vẽ lượt trước — đọc ô sửa khi tập dòng đổi
 
 if KHO:
@@ -49,8 +52,8 @@ if KHO:
                  'ở thanh bên.')
         st.stop()
     c1, c2 = st.columns([5, 1])
-    c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; ô người khác '
-               'vừa sửa trên trình duyệt không bị đè. Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
+    c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; {CAC_COT} ô người khác vừa sửa trên trình duyệt không bị đè. '
+               'Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
     c2.link_button('Mở Google Sheet', f'https://docs.google.com/spreadsheets/d/{t.id}/edit')
 else:
     path = paths.tracker_path()
@@ -68,7 +71,7 @@ else:
     except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
         st.error(str(e))
         st.stop()
-    st.caption(f'{paths.rel(path)} — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; sao lưu trước mỗi lần ghi.')
+    st.caption(f'{paths.rel(path)} — {len(rows)} thửa; {CAC_COT} sao lưu trước mỗi lần ghi.')
 
 khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
 
@@ -89,7 +92,7 @@ chunk = view[(page - 1) * PAGE: page * PAGE]
 
 
 def _bo_dem():
-    """Lưu xong / Làm mới: bỏ đệm sửa của sổ này, bảng vẽ mới."""
+    """Lưu xong / ↻ Đọc lại: bỏ đệm sửa của sổ này, bảng vẽ mới."""
     st.session_state[SUA].pop(so, None)
     st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
 
@@ -126,7 +129,7 @@ tracker_io.gop_sua(sua, rows, hien, edited)
 changes = {key: {c: m for c, (_, m) in o.items()} for key, o in sua.items()}
 if changes:
     khung_sua.warning(f'Còn {len(changes)} thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ; bấm "Lưu vào sổ theo dõi" dưới bảng để ghi, '
-                      '"Làm mới" để bỏ.')
+                      '"↻ Đọc lại" để bỏ.')
 bao = st.session_state.pop(BAO, None) if changes else st.session_state.get(BAO)
 if bao and not changes:
     with khung_bao:
@@ -164,7 +167,7 @@ if changes:
                 st.rerun()
         elif doi := tracker_io.doi_ngoai(sua, rows):     # ô đang sửa đã bị ghi ngoài sau khi bắt đầu sửa (ô khác đổi thì vẫn lưu)
             st.error('File đã bị sửa ngoài (Excel?) sau khi nạp: ' + ', '.join(f'{x} "{c}"' for x, c in doi[:10])
-                     + (' …' if len(doi) > 10 else '') + ' — bấm Làm mới rồi sửa lại.')
+                     + (' …' if len(doi) > 10 else '') + ' — bấm ↻ Đọc lại rồi sửa lại.')
         elif get_runner().is_running() and '2_gcn_tracker' in ' '.join(get_runner().status()['argv']):
             st.error('Bước 2 đang chạy trên sổ này, chờ xong.')
         else:
@@ -186,7 +189,7 @@ if changes:
                 st.error(f'Không lưu được: {e.args[0] if e.args else e} (chưa ghi gì; thay đổi vẫn còn trên bảng).')
             except OSError as e:
                 st.error(f'Không ghi được sổ: {e} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
-if st.button('Làm mới từ kho' if KHO else 'Làm mới từ file', help='Đọc lại sổ; bỏ các ô chưa lưu'):
+if st.button('↻ Đọc lại', help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu'):
     (_load_kho if KHO else _load).clear()
     _bo_dem()
     st.session_state.pop(BAO, None)

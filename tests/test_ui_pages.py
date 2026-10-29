@@ -1,5 +1,6 @@
 """Khói thử các trang Streamlit bằng AppTest: trang chạy không lỗi với thư mục dữ liệu trống hoặc có dữ liệu giả."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     at = _run('4_so_theo_doi.py')
     assert any('Chưa có sổ theo dõi' in w.value and 'trang Chạy bước Excel' in w.value for w in at.warning)
     at = _run('5_ban_do.py')
-    assert any('Chưa có bộ bản đồ nào' in w.value for w in at.warning)
+    assert any('Chưa có bộ bản đồ nào' in i.value for i in at.info)       # một câu trong khối .dgn (T6-110: không thêm khung vàng)
     at = _run('6_huong_dan.py')                          # trang Hỏi đáp: câu hỏi theo nhóm + hướng dẫn chi tiết gập bên dưới
     assert any(e.label == 'Hai luồng là gì, bắt đầu ở trang nào?' for e in at.expander)
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
@@ -151,6 +152,8 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     css = [h.proto.body for h in at.get('html')]
     assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
     assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
+    # DOMPurify của frontend gỡ cả thẻ <style> khi nội dung (kể cả chú thích) có '<' liền chữ / '/' / '!' — rà soát T6-101
+    assert not [s for c in css for s in re.findall(r'<style[^>]*>(.*?)</style>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
 
 
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):
@@ -439,7 +442,7 @@ def test_map_page_with_two_sets(dia_ban_tam):
     cap = ' '.join(c.value for c in at.caption)
     assert 'Sau quy hoạch: 3 thửa' in cap and 'Trước quy hoạch: 3 thửa' in cap and '2 chỗ khác nhau' in cap
     to = next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ')
-    assert to.options == ['81 (Sau quy hoạch, Trước quy hoạch)', '82 (Trước quy hoạch)']   # format_func: luôn ghi tờ có ở bộ nào
+    assert to.options == ['81 (cả 2 bộ)', '82 (chỉ Trước quy hoạch)']   # format_func: ghi tờ có ở bộ nào, gọn (T6-109)
     to.select('82').run()
     assert not at.exception, at.exception
     assert any('chỉ có ở Trước quy hoạch' in c.value for c in at.caption)

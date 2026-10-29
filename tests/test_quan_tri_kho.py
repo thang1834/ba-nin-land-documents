@@ -286,7 +286,7 @@ def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):
     at.button(key='qt_chay_xac_nhan').click().run()
     assert not at.exception, at.exception
     assert r.goi == [(QT.NHAN['chay'], 'kho_nhan_so_huu.py', [])]
-    assert any(i.value.startswith(f'Đang chạy: {QT.NHAN["chay"]}') for i in at.info)
+    assert any(w.value.startswith(f'Đang chạy: {QT.NHAN["chay"]}') for w in at.warning)
     r.chay = False
     at.run()
     at.button(key='qt_cai_lich_vn_xac_nhan').click().run()
@@ -296,7 +296,7 @@ def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):
     assert not at.exception, at.exception
     assert r.goi[1:] == [(QT.NHAN['cai_lich_vn'], 'kho_nhan_so_huu.py', ['--cai-lich']),
                          (QT.NHAN['cai_lich_bc'], 'bao_cao_ngay.py', ['--cai-lich', '--vai', 'kho'])]
-    assert any(i.value.startswith(f'Đang chạy: {QT.NHAN["cai_lich_bc"]}') for i in at.info)
+    assert any(w.value.startswith(f'Đang chạy: {QT.NHAN["cai_lich_bc"]}') for w in at.warning)
     r.chay = False
     at.run()                                                                                         # xong: kết quả + log ở đầu trang
     assert any(w.value.startswith(f'{QT.NHAN["cai_lich_bc"]}: dừng / có lỗi') for w in at.warning)   # runner giả không có mã thoát

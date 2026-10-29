@@ -157,9 +157,9 @@ def _ghi_so(path, changes, backup_dir):
     for key in changes:
         if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
             raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
-                           'dòng đó bằng Excel, hoặc bỏ sửa ở dòng đó ("Làm mới từ file")')
+                           'dòng đó bằng Excel, hoặc bỏ sửa ở dòng đó ("↻ Đọc lại")')
         if key not in row_of:
-            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "Làm mới từ file" rồi sửa lại')
+            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "↻ Đọc lại" rồi sửa lại')
     for key, d in changes.items():
         r = row_of[key]
         for c, v in d.items():
