@@ -322,6 +322,87 @@ def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
     assert BD.tien_do_doc('')['giai_doan'] == 0
 
 
+# log thật của lần đọc tờ 79 trên kho (29/10/2026), thêm dòng báo bước đề nghị chuyển sở hữu
+LOG_DOC_KHO = '''[kho] Chạy xuat_ban_do.py trên kho Drive — địa bàn bac_ninh/viet_yen, phiên -
+[kho] Người làm: an@gmail.com trên máy MAY_A; vùng tạm C:\\GTDD_TAM\\MAY_A\\x
+[kho] ✓ Giữ khóa: bac_ninh/viet_yen:ban_do_ban_do_moi
+[kho] ✓ Kéo về 1 file
+GIAI ĐOẠN 1/2: đọc 1 file DGN qua MicroStation (1 phiên ngầm)
+[1/1] [dc79.dgn] tờ 79 (ứng viên [79])
+  khởi động MicroStation (ngầm)…
+  MicroStation đã mở file, đang xuất DXF…
+  DXF 1.3 MB sau 2 giây
+GIAI ĐOẠN 2/2: dựng thửa 1 tờ, 15 tiến trình song song…
+  [1/1] tờ 79 (dc79.dgn): level "Level 10", 241 thửa, 232 có số thửa, 1 đoạn cụt bị bỏ, trùng số không, 31 cảnh báo
+XONG: 1/1 tờ ghi vào C:\\GTDD_TAM\\MAY_A\\x\\data\\ban_do\\ban_do_moi
+[kho] Script xong, mã thoát 0
+[kho] ✓ Đẩy lên: 2 tạo
+[kho] ✓ Kiểm trên kho: khớp
+[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (nhiều file chưa được kho nhận thì mất vài phút)…
+[kho] ✓ Đề nghị chuyển 110 file/thư mục mới về tài khoản kho
+[kho] ✓ Đã xóa vùng tạm trên máy
+--- kết thúc, mã thoát 0 ---'''
+
+
+def test_thong_bao_doc_theo_pha_tren_kho():
+    """Mỗi mốc log → dải pha và câu thường; pha không đếm được (chờ khóa, kéo về, lưu lên kho) không có thanh tiến độ."""
+    from core import ban_do as BD
+    dong = LOG_DOC_KHO.splitlines()
+
+    def tt(den):
+        return BD.trang_thai_doc('\n'.join(dong[:dong.index(den) + 1]), kho=True)
+    t = BD.trang_thai_doc(dong[0], kho=True)
+    assert t['pha'] == 'keo' and t['ti_le'] is None and t['cau'].startswith('Đang chờ lượt đọc')
+    assert t['dai_pha'] == '● Kéo về → ○ Đọc (MicroStation) → ○ Dựng thửa → ○ Lưu lên kho'
+    assert tt('[kho] ✓ Giữ khóa: bac_ninh/viet_yen:ban_do_ban_do_moi')['cau'] == 'Đang tải file .dgn từ kho về máy…'
+    assert tt('  khởi động MicroStation (ngầm)…')['cau'].startswith('Đang mở MicroStation ngầm')
+    t = tt('  MicroStation đã mở file, đang xuất DXF…')
+    assert t['cau'] == 'Đang đọc dc79.dgn (tờ 79) — file 1/1' and t['ti_le'] == 0.0
+    assert t['dai_pha'].startswith('✓ Kéo về → ● Đọc')
+    t = tt(dong[10])
+    assert t['pha'] == 'dung' and t['ti_le'] == 1.0 and t['cau'] == 'Đang dựng thửa — xong 1/1 tờ · tờ 79: 241 thửa'
+    t = tt('[kho] ✓ Đẩy lên: 2 tạo')
+    assert t['pha'] == 'luu' and t['ti_le'] is None and t['cau'] == 'Đang kiểm tờ vừa lưu trên kho…'
+    assert 'chuyển sở hữu' in tt(dong[15])['cau'] and tt(dong[16])['cau'] == 'Đang dọn vùng tạm trên máy…'
+    # chế độ máy: chỉ hai pha, XONG là xong cả hai
+    may = '\n'.join(ln for ln in dong if not ln.startswith('[kho]'))
+    t = BD.trang_thai_doc(may)
+    assert t['dai_pha'] == '✓ Đọc (MicroStation) → ✓ Dựng thửa' and t['ti_le'] is None
+    assert BD.trang_thai_doc('')['dai_pha'] == '● Đọc (MicroStation) → ○ Dựng thửa'
+    assert BD.viec_doc(['chay_tren_kho.py', '--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'ban_do_moi',
+                        '--dgn', 'kho:dau_vao/ban_do/ban_do_moi/dc79.dgn', 'kho:dau_vao/ban_do/ban_do_moi/dc81.dgn', '--ghi-de']) \
+        == ('ban_do_moi', ['dc79.dgn', 'dc81.dgn'])
+    assert BD.viec_doc(['xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'C:\\d\\DC85-4.dgn', '--to', '85']) == ('sqh', ['DC85-4.dgn'])
+    assert BD.viec_doc(['xuat_ban_do.py', '--bo', 'sqh', '--ghi-de', '--doc-lai']) == ('sqh', None)   # Đọc lại tất cả
+
+
+def test_ket_qua_doc_va_log_gon():
+    from core import ban_do as BD
+    kq = BD.ket_qua_doc(LOG_DOC_KHO)
+    assert kq['to'] == [{'to': '79', 'file': 'dc79.dgn', 'so_thua': 241, 'co_so': 232, 'canh_bao': 31, 'loi': ''}] and kq['loi'] == []
+    assert BD.tom_tat_ket_qua(kq, 0, kho=True) == ('Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho', 'success')
+    loi = ('GIAI ĐOẠN 1/2: đọc 3 file DGN qua MicroStation\n[1/3] [ban ve.dgn] tờ None (ứng viên [])\n  ✗ không đoán được số tờ từ tên file, dùng --to\n'
+           '[2/3] [DC81.dgn] tờ 81 (ứng viên [81])\n[3/3] [DC82.dgn] tờ 82 (ứng viên [82])\n'
+           'GIAI ĐOẠN 2/2: dựng thửa 2 tờ, 4 tiến trình song song…\n'
+           '  [1/2] tờ 81 (DC81.dgn): level "L", 1200 thửa, 1190 có số thửa, 0 đoạn cụt bị bỏ, trùng số không, 0 cảnh báo\n'
+           '  ✗ Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ)\n'
+           '  [2/2] ✗ tờ 82 (DC82.dgn): hỏng\nXONG: 0/2 tờ ghi vào x, 3 lỗi\n--- kết thúc, mã thoát 1 ---')
+    kq = BD.ket_qua_doc(loi)
+    assert [(l['ten'], l['goi_y'] != '') for l in kq['loi']] == [('ban ve.dgn', True), ('Tờ 81 (DC81.dgn)', True), ('Tờ 82 (DC82.dgn)', False)]
+    assert kq['to'][0]['loi'].startswith('Bản vẽ không có đoạn') and (kq['ok'], kq['tong']) == (0, 2)
+    assert BD.tom_tat_ket_qua(kq, 1) == ('Đọc xong 1/2 tờ: 1.200 thửa (1.190 có số) · 3 lỗi (xem bên dưới)', 'warning')
+    kho_loi = BD.ket_qua_doc('[kho] Chạy xuat_ban_do.py trên kho Drive\n[kho] ✗ Đang có người giữ "t/p:ban_do_sqh": binh — chờ họ xong\n')
+    assert kho_loi['loi'][0]['ten'] == 'Kho' and 'máy khác' in kho_loi['loi'][0]['goi_y']
+    assert BD.tom_tat_ket_qua(kho_loi, 1, kho=True) == ('Không đọc được tờ nào · 1 lỗi (xem bên dưới)', 'error')
+    huy = BD.ket_qua_doc(loi.split('  [2/2]')[0] + '--- đã dừng theo yêu cầu ---')
+    assert BD.tom_tat_ket_qua(huy, 1) == ('Đã hủy — 1 tờ dựng xong trước đó vẫn giữ · 2 lỗi (xem bên dưới)', 'warning')
+    tb = BD.ket_qua_doc('GIAI ĐOẠN 1/2: x\nTraceback (most recent call last):\n  File "a.py", line 1\nRuntimeError: hỏng hẳn\n')
+    assert tb['loi'] == [{'ten': 'Lỗi chương trình', 'ly_do': 'RuntimeError: hỏng hẳn', 'goi_y': ''}]
+    gon = BD.log_gon(LOG_DOC_KHO).splitlines()
+    assert '  DXF 1.3 MB sau 2 giây' not in gon and '  MicroStation đã mở file, đang xuất DXF…' not in gon
+    assert gon[:4] == LOG_DOC_KHO.splitlines()[:4] and '  khởi động MicroStation (ngầm)…' in gon and gon[-1] == '--- kết thúc, mã thoát 0 ---'
+
+
 def test_danh_sach_dgn_kho_tu_thuoc_tinh_to():
     """Chế độ kho: trạng thái file .dgn từ thuộc tính tờ trên kho (nguồn, lúc đọc, số thửa, lỗi) — không tải tờ; giờ Drive là UTC."""
     from datetime import datetime
