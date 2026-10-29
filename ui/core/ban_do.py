@@ -666,57 +666,15 @@ def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
             theo_nguon.setdefault(tj.get('nguon') or '', []).append(
                 {'to': pj.stem, 'xuat_luc': tj.get('xuat_luc') or '', 'loi': tj.get('loi') or '', 'so_thua': (tj.get('thong_ke') or {}).get('so_da_giac', 0)})
     files = sorted(input_dir.glob('*.dgn'), key=lambda p: p.name.lower()) if input_dir.exists() else []
-    return _xep_dgn([(f.name, f.stat().st_size, datetime.fromtimestamp(f.stat().st_mtime), None) for f in files], theo_nguon)
+    from kho import to_ban_do as tb                  # luật trạng thái dùng chung với chế độ kho và xuat_ban_do_ngam.py
+    return tb.xep_dgn([(f.name, f.stat().st_size, datetime.fromtimestamp(f.stat().st_mtime), None) for f in files], theo_nguon)
 
 
 def danh_sach_dgn_kho(dgn, to):
-    """Như danh_sach_dgn, từ kho: dgn = [TepKho .dgn của bộ], to = {số tờ: TepKho tờ}. Nguồn, sha256 .dgn lúc đọc, lúc đọc, số thửa,
-    lỗi lấy từ thuộc tính tờ (kho/to_ban_do) — một lượt liệt kê, không tải tờ; tờ đưa lên trước khi có các thuộc tính đó coi như không
-    rõ nguồn. "Cần đọc lại" so sha256 (giờ sửa trên Drive đổi cả khi chuyển sở hữu); tờ không ghi sha256 thì so giờ."""
-    from kho import dinh_danh as dd, to_ban_do as tb
-    theo_nguon = {}
-    for so, t in to.items():
-        tt = t.thuoc_tinh or {}
-        theo_nguon.setdefault(tt.get(tb.NGUON) or '', []).append(
-            {'to': str(so), 'xuat_luc': tt.get(tb.DOC_LUC) or '', 'loi': 'lỗi khi đọc (mở tờ để xem)' if tt.get(tb.LOI) == '1' else '',
-             'so_thua': int(tt.get(tb.SO_THUA) or 0), 'sha': tt.get(tb.SHA_NGUON)})
-    files = [(dd.ten(f.duong_dan), f.kich_thuoc or 0, _gio_may(f.sua_luc), f.sha256)
-             for f in sorted(dgn, key=lambda f: dd.ten(f.duong_dan).lower())]
-    return _xep_dgn(files, theo_nguon)
-
-
-def _gio_may(luc):
-    """Giờ ISO của Drive (UTC, đuôi Z) → datetime giờ máy không múi giờ (so được với 'xuat_luc' của tờ); sai dạng → datetime.min."""
-    try:
-        return datetime.fromisoformat((luc or '').replace('Z', '+00:00')).astimezone().replace(tzinfo=None)
-    except ValueError:
-        return datetime.min
-
-
-def _xep_dgn(files, theo_nguon):
-    """files: [(tên .dgn, kích thước, giờ sửa, sha256 | None)]; theo_nguon: {tên .dgn nguồn: [tờ]} → (danh sách file, tờ không rõ
-    nguồn). Cần đọc lại: tờ ghi sha256 .dgn lúc đọc khác sha256 bây giờ; không có sha256 thì .dgn sửa sau lần đọc mới nhất."""
-    out = []
-    for ten, kich_thuoc, sua_luc, sha in files:
-        cac_to = sorted(theo_nguon.pop(ten, []), key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
-        doc_luc = max((t['xuat_luc'] for t in cac_to), default='')
-        loi = [f'tờ {t["to"]}: {t["loi"]}' for t in cac_to if t['loi']]
-        sha_doc = {t['sha'].lower() for t in cac_to if t.get('sha')}
-        if not cac_to:
-            tt = 'Chưa đọc'
-        elif loi and len(loi) == len(cac_to):
-            tt = 'Lỗi'
-        elif sha_doc and sha:
-            tt = 'Cần đọc lại' if sha_doc != {sha.lower()} else 'Đã đọc'
-        elif doc_luc and sua_luc > datetime.fromisoformat(doc_luc):
-            tt = 'Cần đọc lại'
-        else:
-            tt = 'Đã đọc'
-        out.append({'ten': ten, 'kich_thuoc': kich_thuoc, 'sua_luc': sua_luc,
-                    'to': [t['to'] for t in cac_to], 'so_thua': sum(t['so_thua'] for t in cac_to), 'trang_thai': tt, 'doc_luc': doc_luc, 'loi': loi})
-    khong_ro = sorted(({**t, 'nguon': ng} for ng, ds in theo_nguon.items() for t in ds),
-                      key=lambda t: (not t['to'].isdigit(), int(t['to']) if t['to'].isdigit() else t['to']))
-    return out, khong_ro
+    """Như danh_sach_dgn, từ kho: dgn = [TepKho .dgn của bộ], to = {số tờ: TepKho tờ} — kho/to_ban_do.danh_sach_dgn (trạng thái theo
+    thuộc tính tờ, không tải tờ)."""
+    from kho import to_ban_do as tb
+    return tb.danh_sach_dgn(dgn, to)
 
 
 def xoa_to(so_to, ban_do_dir=None, ma_bo=None):
