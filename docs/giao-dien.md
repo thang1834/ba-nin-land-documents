@@ -63,7 +63,8 @@ chay_giao_dien.bat
 ### 2.4 Ô Tổ dân phố
 
 - Ô **Tổ dân phố** — *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`, ghi `phan_loai.json["tdp"]` + cột `TDP`), `paths.list_tdp()` gom phiên theo TDP, lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]` (`config.chon_tdp/luu_tdp`).
-- Bản đồ gộp phiên mới nhất của mỗi TDP (`ban_do.nap_gd1_theo_tdp`); thửa thuộc TDP khác tô xám trạng thái "TDP khác" (không cập nhật được); Cần quy chủ và đối chiếu chỉ tính TDP đang chọn; nhãn tờ ghi số thửa của TDP — tờ bản đồ không thuộc riêng TDP nào nên lọc ở mức thửa.
+- Đổi TDP không xóa nhớ đệm (29/10/2026; trước đó `st.cache_data.clear()` toàn cục — mọi tab tải lại kết quả Bước 1, tờ, sổ): khóa cache của các trang đã có TDP chọn / địa bàn / ID + phiên bản file, trang Bản đồ chỉ gộp lại các PHAN_LOAI_DAT đã đọc (đọc từng file nhớ theo file + phiên bản, tách khỏi bước gộp theo TDP) — đổi TDP không gọi kho. Đổi / tạo địa bàn cũng vậy.
+- Bản đồ gộp phiên mới nhất của mỗi TDP (`ban_do.nap_gd1_theo_tdp` / `gop_gd1_theo_tdp`); thửa thuộc TDP khác tô xám trạng thái "TDP khác" (không cập nhật được); Cần quy chủ và đối chiếu chỉ tính TDP đang chọn; nhãn tờ ghi số thửa của TDP — tờ bản đồ không thuộc riêng TDP nào nên lọc ở mức thửa.
 - "(cả xã)" gộp mọi TDP; thửa có ở nhiều TDP ghi "Trùng TDP".
 - Tên TDP so bằng khóa `config.chuan_tdp` (NFC, gộp khoảng trắng, không phân biệt hoa/thường) và lưu `cau_hinh.json` dạng NFC; `paths.tdp_tu_log` trả tên NFC gọn khoảng trắng — `phan_loai.json` của phiên cũ ghi TDP bằng dấu tổ hợp (NFD) không còn sinh hai mục trông giống nhau trong ô, và chọn mục đó không còn làm app `st.rerun()` vô hạn (lỗi 28/10/2026: "chọn ≠ đã lưu" mãi vì so chuỗi thô với chuỗi đã chuẩn hóa). Tên TDP gõ tay ở Bước 1 trùng TDP đã có (khác hoa/thường, cách gõ dấu) thì dùng đúng tên đã có, không sinh TDP thứ hai.
 
@@ -102,7 +103,7 @@ chay_giao_dien.bat
   - Bước 0 Excel: số Excel trong dau_vao/excel;
   - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026;
   - Bước 5: bảng rà soát đầu tiên của phiên OCR xong mới nhất — "… n dòng, m đạt chuẩn, k chưa đạt (… chưa kiểm, … thiếu C/D/I/J)"; như Bước 5 (`merge_review`), mọi trạng thái khác *Đã kiểm* — kể cả gõ tay ngoài danh mục như "đã kiểm" — là chưa kiểm (29/10/2026, rà soát T2-206; trước đó chỉ đếm "Chưa kiểm" nên khung báo ✅ rồi Bước 5 từ chối); bảng hỏng / thiếu sheet, cột (`read_review` ném `SystemExit`) → ❌ "Bảng rà soát của <phiên>: … — đổi tên file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát", hoặc chọn phiên khác" như Bước 3 với sổ hỏng (29/10/2026, rà soát T2-102; trước đó traceback `BadZipFile` hoặc trang cụt lặng lẽ sau "Sẵn sàng?");
-  - chế độ kho: thêm dòng ❌ "Kho gần đầy (…%) … — bộ chạy KHÔNG đẩy kết quả lên kho" khi bản ghi dung lượng của máy quản trị (còn mới, nhớ 30 s như thanh bên) ≥ 95 % (`commands.dong_dung_luong_kho`, quyết định 29/10/2026) — nút Chạy vẫn bấm được, bộ chạy giữ kết quả ở vùng tạm.
+  - chế độ kho: thêm dòng ❌ "Kho gần đầy (…%) … — bộ chạy KHÔNG đẩy kết quả lên kho" khi bản ghi dung lượng của máy quản trị (còn mới, nhớ như thanh bên — 30 s, quá hạn thì bản cũ một lượt, đọc lại ở nền) ≥ 95 % (`commands.dong_dung_luong_kho`, quyết định 29/10/2026) — nút Chạy vẫn bấm được, bộ chạy giữ kết quả ở vùng tạm.
 - **Bước này làm gì** = `commands.thong_tin_buoc(stage, luong)` (Bước 0 lấy `KIEM_TRA_INFO[luong]`, các bước khác `STAGE_INFO`).
 
 ### 3.5 Dựng lệnh, chạy script, một việc một lúc
@@ -295,7 +296,8 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 
 Chế độ kho (`KHO_BACKEND=drive`):
 
-- thêm khối **☁ Kho Drive** ở thanh bên;
+- thêm khối **☁ Kho Drive** ở thanh bên — số liệu (dung lượng, file chờ chuyển, khóa) nhớ kiểu nền 30 s: quá hạn thì lượt vẽ dùng bản cũ, luồng nền đọc lại, lượt sau đã mới (chậm tối đa một chu kỳ, không chặn trang — trước 29/10/2026 mọi lượt vẽ sau 30 s trên mọi trang chờ 9 lời gọi ≈ 3,6 s);
+- nhớ đệm theo quy ước *ghi gì bỏ nhớ phần đó* ([kho-drive.md](kho-drive.md) mục 8.10): tải lên, Tạo bộ, Lưu chỉ bỏ phần mình đổi; việc chạy xong bỏ nhớ phần việc đó đổi ở `app.py` trước khi vẽ thanh bên (ô Tổ dân phố thấy TDP của phiên vừa chạy ngay lượt đó); nút ↻ Đọc lại kho bỏ mọi danh sách; link *Mở … trên Drive*, phiên bản sổ (15 s), file báo cáo ngày, kết quả Bước 1 của phiên (60 s, bấm ▶ Chạy thì kiểm lại thẳng kho) không còn hỏi kho mỗi lượt vẽ;
 - ô chọn và "Sẵn sàng?" đọc từ kho;
 - tải file lên kho (tên file từ trình duyệt về NFC — `kho_ui._ten_tep` — để không thành bản trùng với file cùng tên trên kho; mã phiên tra trong danh sách kho bằng khóa NFC `_khoa_phien`);
 - chế độ nhiều máy của Bước 4 và bảng điều phối;

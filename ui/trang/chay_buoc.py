@@ -177,6 +177,24 @@ def _ten_trang(luong):
     return f'[{L["trang"]}]({L["url"]})' if luong == 'ocr' else f'{L["trang"]} (biểu tượng 📊 ở thanh bên)'
 
 
+def _ghi_de_buoc1_moi(p, warns):
+    """Chế độ kho, vừa bấm ▶ Chạy Bước 1: kết quả Bước 1 của phiên nhớ NHO_NGAN_GIAY giây (kho_ui.co_ket_qua_buoc1) — kiểm lại thẳng
+    kho; máy khác vừa chạy Bước 1 phiên này mà lượt vẽ vừa rồi chưa cảnh báo ghi đè → báo, KHÔNG chạy (bấm lại là chạy, cảnh báo đã
+    hiện). → True nếu chặn lần bấm này."""
+    from core import kho_ui
+    da_bao = any('đã có kết quả Bước 1' in w for w in warns)
+    if da_bao:
+        return False
+    kho_ui.quen_buoc1()
+    try:
+        moi = [w for w in commands.build_argv(1, p)[2] if 'đã có kết quả Bước 1' in w]
+    except ValueError:
+        return False
+    if moi:
+        st.warning(moi[0] + ' (máy khác vừa chạy Bước 1 phiên này) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần nữa nếu vẫn muốn ghi đè.')
+    return bool(moi)
+
+
 def ve(luong):
     """Vẽ trang Chạy bước của một luồng ('excel' | 'ocr' — khóa của commands.LUONG)."""
     L = commands.LUONG[luong]
@@ -190,9 +208,7 @@ def ve(luong):
     kho_md = paths.tren_kho()
     if kho_md:
         from core import kho_ui
-        if runner.ended_at and st.session_state.get('kho_doc_lai_sau') != runner.ended_at:
-            kho_ui.lam_moi()                         # việc vừa chạy xong đã đổi dữ liệu trên kho: đọc lại danh sách
-            st.session_state['kho_doc_lai_sau'] = runner.ended_at
+        kho_ui.lam_moi_sau_viec(runner)              # việc vừa xong: app.py đã bỏ nhớ phần việc đó đổi (trang chạy riêng thì ở đây)
         kho_ui.xoa_loi()
 
     # ==================================================================================================================
@@ -205,7 +221,7 @@ def ve(luong):
     h1.markdown('**Địa bàn** ' + (ten_db if ten_db != cfg.DIA_BAN else f'`{ten_db}`') + (' ☁ kho Drive' if kho_md else ''))
     if kho_md:
         if h1.button('↻ Đọc lại kho', key=k('doc_lai_kho'), help='Danh sách lấy từ kho nhớ 60 giây; bấm để đọc lại ngay'):
-            kho_ui.lam_moi()
+            kho_ui.doc_lai()
             st.rerun()
         if kho_ui.loi_gan_nhat():
             st.error(f'Kho Drive: {kho_ui.loi_gan_nhat()}')
@@ -475,6 +491,8 @@ def ve(luong):
         elif not cmd_err:
             b2.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
 
+    if run_clicked and kho_md and stage == 1 and _ghi_de_buoc1_moi(p, warns):
+        run_clicked = False                      # máy khác vừa chạy Bước 1 phiên này: cảnh báo hiện ở lượt sau, bấm Chạy lần nữa mới chạy
     if run_clicked:
         # Khóa API: đã nằm trong os.environ của server (từ .secrets/khoa_api.env hoặc biến môi trường)
         # → tiến trình con kế thừa; không truyền qua tham số, không ghi log. Địa bàn truyền qua GTDD_DIA_BAN.

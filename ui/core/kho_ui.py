@@ -3,8 +3,9 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
 - ket_noi: Kho + Bang bằng Gmail đang đăng nhập máy này, dùng lại tới khi đăng nhập / đăng xuất;
 - danh sách đọc từ kho thay cho data/ trên máy — địa bàn được chia sẻ, Excel TDP, bộ hồ sơ quét, phiên và trạng thái từng bước, bảng
   rà soát — trả đường dẫn "ảo" trong cây data/ (paths.list_* gọi sang đây) nên commands.build_argv đổi chúng thành đối số
-  kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; lam_moi() sau khi tải lên / chạy xong. Lỗi kho
-  (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
+  kho:<đường dẫn trong địa bàn> cho bộ chạy như với file thật. Nhớ NHO_GIAY giây; ghi gì bỏ nhớ phần đó (lam_moi(<tiền tố>…), tải
+  lên / sửa bộ bản đồ), việc chạy xong bỏ phần việc đó đổi (lam_moi_sau_viec — app.py gọi trước khi vẽ thanh bên), ↻ Đọc lại kho bỏ
+  mọi danh sách (doc_lai). Lỗi kho (mất mạng, hết đăng nhập) không làm vỡ trang: danh sách rỗng, câu lỗi lấy bằng loi_gan_nhat();
 - bộ chuẩn chấm OCR chuan/bo_chuan.json đã có trên kho chưa (co_bo_chuan) — Bước 4 chấm điểm kiểm ở đây, không kiểm data/chuan/;
 - trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, file .dgn của bộ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google
   Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
@@ -14,7 +15,8 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
 - tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
-  việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho;
+  việc nền máy quản trị, khóa máy này đang giữ, lần chạy chưa đẩy xong lên kho — số liệu nhớ kiểu nền (tom_tat: hết hạn thì trả bản
+  cũ ngay, đọc lại ở luồng nền; bốn nhánh đọc song song), không chặn lượt vẽ;
 - máy quản trị (la_quan_tri): tạo địa bàn + chia sẻ từ hộp Thêm địa bàn (tao_dia_ban), số liệu / thao tác của trang Quản trị kho
   (quan_tri_tom_tat, quan_tri_quyen, them_nguoi, thu_quyen, don_khoa_het_han) và yêu cầu địa bàn mới của thành viên
   (yeu_cau_dia_ban_cho_quan_tri, lam_yeu_cau_dia_ban, tu_choi_yeu_cau_dia_ban) — đều bằng Kho của tài khoản kho (ket_noi_quan_tri);
@@ -22,6 +24,7 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   quản trị làm ở trang Quản trị kho).
 """
 
+import copy
 import io
 import json
 import os
@@ -32,6 +35,8 @@ import threading
 import time
 import unicodedata
 import zipfile
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from fnmatch import fnmatch
 from pathlib import Path
@@ -41,9 +46,19 @@ from core.tien_trinh import gio_may
 
 config = paths.config
 NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này giây
-NHO_NGAN_GIAY = 5                 # kiểm thẳng trên kho (cảnh báo ghi đè): chỉ nhớ ngần này giây
+NHO_NGAN_GIAY = 60                # kết quả Bước 1 của một phiên (cảnh báo ghi đè) — lúc bấm ▶ Chạy trang Chạy bước kiểm lại thẳng kho
+NHO_THANH_BEN_GIAY = 30           # số liệu thanh bên (tom_tat): quá hạn thì trả bản cũ, đọc lại ở nền
+NHO_LINK_GIAY = 600               # URL "Mở trên Drive" (ID file / thư mục ít đổi; ghi đè giữ ID); chưa có file thì chỉ nhớ NHO_GIAY
 CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
+TOM_TAT = ('tom_tat',)
+# Tiền tố khóa của từng phần nhớ (lam_moi(*tiền tố)): ghi gì bỏ phần đó. 'dia_ban', 'quan_tri' (kết nối), 'tdp' / 'bo_ban_do' (nhớ
+# theo phiên bản file), 'dau_xong' (dấu đã xong chỉ thêm) và 'yeu_cau_dia_ban' không đổi khi một việc chạy xong.
+GIU_KHI_VIEC_XONG = ('dia_ban', 'quan_tri', 'tdp', 'bo_ban_do', 'dau_xong', 'yeu_cau_dia_ban', 'tom_tat')
 _nho, _kn, _khoa = {}, {}, threading.Lock()
+_the_he = [0]                     # tăng mỗi lần bỏ nhớ
+_bo_luc = deque(maxlen=128)       # (thế hệ, hàm chọn khóa) các lần bỏ nhớ gần đây: lần đọc bắt đầu trước đó không ghi đè khi xong
+_nen = {}                         # khóa → luồng nền đang đọc lại (một luồng mỗi khóa)
+_viec = {'moc': None}             # (id runner, số việc đã xong) lần lam_moi_sau_viec trước
 _loi = {'cau': ''}
 _dang_nhap = {}                   # 'p': tiến trình kho_dang_nhap.py đang chờ — chung MỌI phiên trình duyệt: F5 / tab mới lúc đang chờ
                                   # Google vẫn thấy "Đang chờ…" và Hủy được (trước 29/10/2026 giữ trong session_state → phiên mới mở thêm
@@ -57,11 +72,93 @@ def tren_kho():
     return kho.che_do() == 'drive'
 
 
-def lam_moi():
-    """Bỏ mọi danh sách đã nhớ (sau khi tải lên, chạy bước xong, bấm Làm mới)."""
+def _khop(khoa, tien_to):
+    return any(khoa[:len(t)] == t for t in tien_to)
+
+
+def _bo(chon, giu=False):
+    """Bỏ các mục có chon(khóa) — giu=True chỉ đánh dấu hết hạn, giữ giá trị (mục nhớ kiểu nền trả bản cũ, đọc lại ở nền). Ghi lại
+    lần bỏ để lần đọc đang dở của các khóa đó (luồng khác, luồng nền) không ghi bản đọc trước lúc bỏ vào nhớ."""
     with _khoa:
-        _nho.clear()
+        _the_he[0] += 1
+        _bo_luc.append((_the_he[0], chon))
+        for k in [k for k in _nho if chon(k)]:
+            if giu:
+                _nho[k] = (0.0,) + _nho[k][1:]
+            else:
+                del _nho[k]
         _loi['cau'] = ''
+
+
+def _da_bo_tu(khoa, the_he):
+    """(Trong _khoa) khoa đã bị bỏ nhớ sau thế hệ the_he — lịch sử đã trôi quá thì coi như đã bỏ."""
+    if _bo_luc and the_he + 1 < _bo_luc[0][0]:
+        return True
+    return any(g > the_he and chon(khoa) for g, chon in _bo_luc)
+
+
+def lam_moi(*tien_to):
+    """Bỏ nhớ. Không đối số: bỏ hết (đăng nhập / đăng xuất). Có đối số (tuple tiền tố khóa, ví dụ ('con', 't/p/dau_vao/excel'),
+    ('tom_tat',)): chỉ bỏ các mục có khóa bắt đầu bằng một tiền tố — ghi gì bỏ phần đó, phần không đổi giữ nguyên (docs/bao-tri.md mục 7,
+    mốc 29/10/2026: trước đó mọi lần ghi xóa sạch rồi đọc lại hết, kể cả số liệu thanh bên)."""
+    _bo((lambda k: True) if not tien_to else (lambda k: _khop(k, tien_to)))
+
+
+def het_han(*tien_to):
+    """Đánh dấu hết hạn, giữ giá trị: mục nhớ kiểu nền (tom_tat) trả bản cũ ở lượt sau và đọc lại ở luồng nền; mục thường như lam_moi."""
+    _bo(lambda k: _khop(k, tien_to), giu=True)
+
+
+def doc_lai():
+    """↻ Đọc lại kho của các trang: bỏ mọi danh sách; số liệu thanh bên chỉ hết hạn (đọc lại ở nền, không chặn lượt vẽ)."""
+    _bo(lambda k: k[:1] != TOM_TAT)
+    het_han(TOM_TAT)
+
+
+# việc của runner (script sau khi mở gói bộ chạy kho) → phần nhớ việc đó đổi trên kho; việc khác (Đẩy tiếp, lệnh quản trị…) → mọi
+# danh sách trừ GIU_KHI_VIEC_XONG
+_VIEC_DOI = {
+    '0_kiem_tra': (('con',), ('con2',), ('cay',)),                       # Bước 0 luồng OCR xếp PDF vào <Mã>/ ngay trên kho
+    '1_process_land_data': (('phien',), ('buoc1',), ('link',)),
+    '2_gcn_tracker': (('con',), ('so_kho',), ('link',)),
+    '3_generate_forms': (('phien',), ('link',)),
+    '4_ocr_processor': (('phien',), ('con',), ('con2',), ('cay',), ('groups',), ('dieu_phoi',), ('link',)),
+    'danh_gia_ocr': (('phien',), ('link',)),
+    '5_export_ocr_report': (('phien',), ('link',)),
+    'xuat_ban_do': (('ban_do',), ('dgn',), ('link',)),
+    'bao_cao_ngay': (('bao_cao_ngay',), ('link',)),
+}
+
+
+def lam_moi_sau_viec(runner):
+    """Việc của runner vừa xong (số việc đã xong đổi; runner và nhớ chung mọi tab nên một lần cho cả tiến trình): bỏ phần nhớ việc đó
+    có thể đã đổi trên kho, số liệu thanh bên hết hạn (đọc lại ở nền). app.py gọi TRƯỚC khi vẽ thanh bên — thanh bên và trang cùng
+    thấy danh sách mới ngay lượt đó, không đọc thanh bên hai lần (trước 29/10/2026 mỗi trang tự lam_moi() sau thanh bên, và mỗi phiên
+    trình duyệt mới — F5 — lại xóa sạch); các trang gọi lại (không làm gì nếu đã làm) để chạy riêng một trang vẫn đúng.
+    → True nếu vừa bỏ nhớ."""
+    n = runner.finished_count()
+    moc = (id(runner), n)
+    with _khoa:
+        cu, _viec['moc'] = _viec['moc'], moc
+    if cu == moc or not n:
+        return False
+    from core import tien_trinh
+    argv = tien_trinh.mo_goi_kho([str(a) for a in (runner.status().get('argv') or [])])
+    doi = _VIEC_DOI.get(Path(argv[0]).stem) if argv else None
+    if doi is None:
+        _bo(lambda k: k[:1] not in [(x,) for x in GIU_KHI_VIEC_XONG])
+    else:
+        lam_moi(*doi)
+    het_han(TOM_TAT)
+    return True
+
+
+def cho_nen(giay=10):
+    """Chờ các luồng nền đang đọc lại xong (test, bộ đo)."""
+    with _khoa:
+        ds = list(_nen.values())
+    for t in ds:
+        t.join(giay)
 
 
 def loi_gan_nhat():
@@ -74,21 +171,63 @@ def xoa_loi():
     _loi['cau'] = ''
 
 
-def _nho_tam(khoa, ham, giay=NHO_GIAY, phien_ban=None):
-    """ham() nhớ giay giây theo khoa. phien_ban (phiên bản file trên Drive): khác bản đang nhớ thì đọc lại và thay mục đó — một mục mỗi
-    file, không phải một mục mỗi phiên bản. Mỗi lần ghi bỏ các mục đã hết hạn (trước 29/10/2026 mục cũ nằm lại tới lam_moi(), rà soát
-    T7-204)."""
+def _ghi_nho(khoa, kq, giay, phien_ban, nen, the_he):
+    """Ghi một mục (trừ khi khóa bị bỏ nhớ sau lúc bắt đầu đọc); bỏ các mục thường đã hết hạn (trước 29/10/2026 mục cũ nằm lại tới
+    lam_moi(), rà soát T7-204) — mục nhớ kiểu nền giữ bản cũ để trả ngay. giay: số, hoặc hàm(kq) → số."""
     with _khoa:
-        v = _nho.get(khoa)
-    if v is not None and time.monotonic() < v[0] and v[1] == phien_ban:
-        return v[2]
-    kq = ham()
-    with _khoa:
+        if _da_bo_tu(khoa, the_he):
+            return
         bay_gio = time.monotonic()
-        for k in [k for k, x in _nho.items() if x[0] <= bay_gio]:
+        for k in [k for k, x in _nho.items() if x[0] <= bay_gio and not x[3]]:
             del _nho[k]
-        _nho[khoa] = (bay_gio + giay, phien_ban, kq)
+        _nho[khoa] = (bay_gio + (giay(kq) if callable(giay) else giay), phien_ban, kq, nen)
+
+
+def _doc_nen(khoa, ham, giay, phien_ban):
+    """Đọc lại khoa ở luồng nền (một luồng mỗi khóa). Lỗi (mất mạng, hết hạn đăng nhập…) → bỏ bản cũ: lượt sau đọc tiền cảnh và báo
+    lỗi như khi chưa nhớ."""
+    with _khoa:
+        if khoa in _nen:
+            return
+        the_he = _the_he[0]
+
+        def chay():
+            try:
+                kq = ham()
+            except Exception:  # noqa: BLE001 — luồng nền không báo được lên trang
+                with _khoa:
+                    if not _da_bo_tu(khoa, the_he):
+                        _nho.pop(khoa, None)
+            else:
+                _ghi_nho(khoa, kq, giay, phien_ban, True, the_he)
+            finally:
+                with _khoa:
+                    _nen.pop(khoa, None)
+        t = _nen[khoa] = threading.Thread(target=chay, name='kho_ui_nen', daemon=True)
+    t.start()
+
+
+def _nho_tam(khoa, ham, giay=NHO_GIAY, phien_ban=None, nen=False):
+    """ham() nhớ giay giây theo khoa (giay: số, hoặc hàm(kq) → số). phien_ban (phiên bản file trên Drive): khác bản đang nhớ thì đọc
+    lại và thay mục đó — một mục mỗi file, không phải một mục mỗi phiên bản. nen=True (số liệu thanh bên): quá hạn mà còn bản cũ thì
+    trả bản cũ ngay và đọc lại ở luồng nền — chậm tối đa một chu kỳ, không chặn lượt vẽ; chưa có bản nào thì đọc ngay. ham() lỗi thì
+    không nhớ gì."""
+    with _khoa:
+        v, the_he = _nho.get(khoa), _the_he[0]
+    if v is not None and v[1] == phien_ban:
+        if time.monotonic() < v[0]:
+            return v[2]
+        if nen:
+            _doc_nen(khoa, ham, giay, phien_ban)
+            return v[2]
+    kq = ham()
+    _ghi_nho(khoa, kq, giay, phien_ban, nen, the_he)
     return kq
+
+
+def nho(khoa, ham, giay=NHO_GIAY):
+    """Nhớ ham() giay giây cho một trang (cùng bộ nhớ, bỏ bằng lam_moi(<tiền tố khóa>)) — lời đọc kho lặp mỗi lượt vẽ."""
+    return _nho_tam(khoa, ham, giay)
 
 
 def _an_toan(mac_dinh):
@@ -160,17 +299,22 @@ def _con(lg):
 
 
 def link(lg):
-    """URL mở trên Drive của đường dẫn logic (thư mục / Google Sheet / file); không có → None."""
+    """URL mở trên Drive của đường dẫn logic (thư mục / Google Sheet / file); không có → None. Nhớ NHO_LINK_GIAY giây (ID ít đổi: ghi
+    đè giữ ID) — trước 29/10/2026 mỗi lượt vẽ một lời gọi; chưa có thì chỉ nhớ NHO_GIAY; việc chạy xong bỏ nhớ (kết quả có thể vừa
+    được dời vào _cu_ và tạo mới)."""
     from kho import dinh_danh as dd
     k, _ = ket_noi()
-    t = k.thong_tin(lg)
-    if t is None:
-        return None
-    if t.kieu == dd.THU_MUC:
-        return f'https://drive.google.com/drive/folders/{t.id}'
-    if t.kieu == dd.SHEET:
-        return f'https://docs.google.com/spreadsheets/d/{t.id}/edit'
-    return f'https://drive.google.com/file/d/{t.id}/view'
+
+    def doc():
+        t = k.thong_tin(lg)
+        if t is None:
+            return None
+        if t.kieu == dd.THU_MUC:
+            return f'https://drive.google.com/drive/folders/{t.id}'
+        if t.kieu == dd.SHEET:
+            return f'https://docs.google.com/spreadsheets/d/{t.id}/edit'
+        return f'https://drive.google.com/file/d/{t.id}/view'
+    return _nho_tam(('link', lg), doc, giay=lambda url: NHO_LINK_GIAY if url else NHO_GIAY)
 
 
 # ---------------------------------------------------------------- danh sách từ kho (paths.list_* gọi sang)
@@ -218,7 +362,7 @@ def tao_dia_ban(ten, emails):
     for e in emails:
         if e.casefold() != (kq.kho_email or '').casefold():          # tài khoản kho là chủ sở hữu, không tự cấp cho mình
             chia_se.them_nguoi(kq, e, [t.duong_dan])
-    lam_moi()
+    lam_moi(('dia_ban',), ('quan_tri_tom_tat',), ('quan_tri_quyen',))
     return t.duong_dan
 
 
@@ -233,7 +377,7 @@ def gui_yeu_cau_dia_ban(ten):
     cu = next((d for d in yeu_cau_dia_ban_cua_toi() if d.get('ma') == ma), None)
     if cu is None:
         yeu_cau.gui(k, 'dia_ban', [], dia_ban=ten)
-        lam_moi()
+        lam_moi(('yeu_cau_dia_ban',), ('yeu_cau_dia_ban_qt',))
         cu = next((d for d in yeu_cau_dia_ban_cua_toi() if d.get('ma') == ma), None)
     return cu
 
@@ -267,7 +411,7 @@ def lam_yeu_cau_dia_ban(t, d, nguoi_gui):
     da_co = kq.thong_tin(ma) is not None
     ma = tao_dia_ban(d['dia_ban'], [nguoi_gui])
     yeu_cau.ket_thuc(kq, t, d, 'xong')
-    lam_moi()
+    lam_moi(('yeu_cau_dia_ban_qt',), ('quan_tri_tom_tat',))
     return ma, da_co
 
 
@@ -275,7 +419,7 @@ def tu_choi_yeu_cau_dia_ban(t, d, ly_do=''):
     """(Quản trị) Không làm yêu cầu địa bàn mới: ghi 'tu_choi: …' rồi chuyển sang da_xu_ly/."""
     from kho import yeu_cau
     yeu_cau.ket_thuc(ket_noi_quan_tri(), t, d, 'tu_choi: ' + (ly_do or 'quản trị từ chối'))
-    lam_moi()
+    lam_moi(('yeu_cau_dia_ban_qt',), ('quan_tri_tom_tat',))
 
 
 @_an_toan(list)
@@ -402,11 +546,18 @@ def ds_ra_soat(ma):
 
 @_an_toan(False)
 def co_ket_qua_buoc1(ma):
-    """Phiên ma đã có kết quả Bước 1 (PHAN_LOAI_DAT) trên kho — hỏi thẳng kho, nhớ NHO_NGAN_GIAY giây, không theo danh sách phiên
-    nhớ NHO_GIAY: máy khác vừa chạy Bước 1 phiên đó thì cảnh báo ghi đè vẫn hiện."""
+    """Phiên ma đã có kết quả Bước 1 (PHAN_LOAI_DAT) trên kho — hỏi thẳng kho cho đúng phiên đó (không theo danh sách phiên), nhớ
+    NHO_NGAN_GIAY giây (trước 29/10/2026 chỉ 5 s: mỗi lượt vẽ ở Bước 1 thêm 2–4 lời gọi). Việc chạy xong trên máy này bỏ nhớ; máy
+    khác vừa chạy Bước 1 phiên đó thì lúc bấm ▶ Chạy trang Chạy bước bỏ nhớ (quen_buoc1) và kiểm lại — cảnh báo ghi đè vẫn hiện trước
+    khi chạy."""
     k, _ = ket_noi()
     lg = logic(Path(config.thu_muc_dot(ma)['PHAN_LOAI']) / config.PHAN_LOAI_FILE)
     return _nho_tam(('buoc1', lg), lambda: k.thong_tin(lg) is not None, giay=NHO_NGAN_GIAY)
+
+
+def quen_buoc1():
+    """Bỏ nhớ co_ket_qua_buoc1 (lúc bấm ▶ Chạy Bước 1: kiểm lại thẳng kho trước khi chạy)."""
+    lam_moi(('buoc1',))
 
 
 @_an_toan(None)
@@ -514,12 +665,24 @@ def dgn_kho(ma_bo):
                                           if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.dgn')])
 
 
+def da_tao_bo(ma_bo):
+    """BD.tao_bo vừa thêm bộ ma_bo (mã chưa có trong bo_ban_do.json) trên kho: thư mục .dgn của bộ chỉ có khi tải .dgn đầu tiên lên
+    (tai_len_dgn bỏ nhớ phần này) → nhớ danh sách .dgn rỗng, không dò thư mục chưa có (3–4 lời gọi tìm kiếm ngay lượt Tạo bộ). Máy
+    khác tải .dgn vào bộ này thì thấy sau tối đa NHO_GIAY giây như mọi danh sách."""
+    lg = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN'])
+    with _khoa:
+        _nho.setdefault(('dgn', lg), (time.monotonic() + NHO_GIAY, None, [], False))
+
+
 def sua_bo_ban_do(ham):
     """Sửa ban_do/bo_ban_do.json trên kho: đọc bản mới nhất (không dùng bản nhớ), ham(cấu hình) sửa tại chỗ, ghi lại kèm kiểm phiên
-    bản — có người ghi xen giữa thì đọc lại và làm lại, nên hai người cùng sửa không đè mất của nhau. → (cấu hình mới, giá trị ham trả)."""
+    bản — có người ghi xen giữa thì đọc lại và làm lại, nên hai người cùng sửa không đè mất của nhau. Ghi xong đặt thẳng bản vừa ghi
+    (file + phiên bản mới) vào nhớ của ban_do_kho thay vì xóa nhớ rồi đọc lại cả cây (trước 29/10/2026: Tạo bộ 40 lời gọi).
+    → (cấu hình mới, giá trị ham trả)."""
     from kho.loi import KhoXungDot
     k, _ = ket_noi()
-    p = f'{logic(config.BAN_DO_DIR)}/{config.BAN_DO_BO_FILE}'
+    goc = logic(config.BAN_DO_DIR)
+    p = f'{goc}/{config.BAN_DO_BO_FILE}'
     for lan in range(3):
         t = k.thong_tin(p)
         try:
@@ -529,13 +692,28 @@ def sua_bo_ban_do(ham):
         cfg = config.bo_ban_do_tu(d, list(ban_do_kho()[1]))
         kq = ham(cfg)
         try:
-            k.ghi_bytes(p, json.dumps(cfg, ensure_ascii=False, indent=2).encode('utf-8'), neu_phien_ban=t.phien_ban if t else 'moi')
+            moi = k.ghi_bytes(p, json.dumps(cfg, ensure_ascii=False, indent=2).encode('utf-8'),
+                              neu_phien_ban=t.phien_ban if t else 'moi')
             break
         except KhoXungDot:
             if lan == 2:
                 raise
-    lam_moi()
+    _dat_ban_do(goc, moi, cfg)
     return cfg, kq
+
+
+def _dat_ban_do(goc, tep, cfg):
+    """Cập nhật lạc quan sau khi chính máy này ghi bo_ban_do.json (tep: TepKho vừa ghi): mục ('ban_do', goc) nhận file mới (giữ danh
+    sách tờ và hạn nhớ), mục ('bo_ban_do', ID) nhận cấu hình vừa ghi theo phiên bản mới. Lần đọc ban_do/ đang dở (tab khác) không ghi
+    bản cũ đè lên (_bo)."""
+    khoa_ds, khoa_cfg = ('ban_do', goc), ('bo_ban_do', tep.id)
+    with _khoa:
+        cu = _nho.get(khoa_ds)
+    _bo(lambda k: k in (khoa_ds, khoa_cfg))
+    with _khoa:
+        if cu is not None:
+            _nho[khoa_ds] = (cu[0], cu[1], (tep, cu[2][1]), cu[3])
+        _nho[khoa_cfg] = (time.monotonic() + 24 * 3600, tep.phien_ban, copy.deepcopy(cfg), False)
 
 
 def doc_json(file_id):
@@ -676,7 +854,7 @@ def tai_len_excel(tep):
         if not ghi_chu:
             _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
-    lam_moi()
+    lam_moi(('con', goc))
     return out
 
 
@@ -686,7 +864,7 @@ def tai_len_bao_cao_ngay(nd):
     k, _ = ket_noi()
     ghi_chu = (_chan_kho_day(k, [(config.BAO_CAO_NGAY_FILE, nd)])
                or _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True))
-    lam_moi()
+    lam_moi(('bao_cao_ngay',), ('link',))
     return ghi_chu
 
 
@@ -723,7 +901,7 @@ def tai_len_ho_so(bo, tep):
         if not ghi_chu:
             _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
-    lam_moi()
+    lam_moi(('con', goc), ('con2', goc), ('cay',))
     return out
 
 
@@ -748,7 +926,7 @@ def tai_len_dgn(ma_bo, tep, tien_do=None):
         if not ghi_chu:
             _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
-    lam_moi()
+    lam_moi(('dgn', goc))
     return out
 
 
@@ -792,26 +970,34 @@ def readiness(stage, luong=None):
 
 # ---------------------------------------------------------------- thanh bên
 def tom_tat():
-    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị — 'kho_hong' True khi
-    bản ghi có mà không đọc được), file của mình chờ kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng
-    tạm, đọc mỗi lượt) — trừ lần chạy còn sống (VungTam.dang_song: đang chạy từ giao diện hay ở dòng lệnh, ví dụ Bước 4 --tham-gia) vì
-    chưa phải dở dang (rà soát T4-210)."""
+    """Số liệu khối Kho Drive ở thanh bên: Gmail, dung lượng của mình và của kho (bản ghi máy quản trị — 'kho_hong' True khi bản ghi có
+    mà không đọc được), file của mình chờ kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc
+    mỗi lượt) — trừ lần chạy còn sống (VungTam.dang_song: đang chạy từ giao diện hay ở dòng lệnh, ví dụ Bước 4 --tham-gia) vì chưa
+    phải dở dang (rà soát T4-210). Nhớ kiểu nền NHO_THANH_BEN_GIAY giây: quá hạn thì trả bản cũ ngay và đọc lại ở luồng nền (số liệu
+    chậm tối đa một chu kỳ), chỉ lần đầu (chưa có bản nào) đọc ngay; bốn nhánh độc lập (about · bản ghi dung lượng kho · file chờ
+    chuyển · khóa) đọc song song trên kết nối dùng chung (trước 29/10/2026: 9 lời gọi tuần tự chặn mọi trang mỗi 30 s)."""
     from kho import dung_luong, khoa, so_huu, vung_tam
     from kho.loi import KhoLoi
     k, _ = ket_noi()
 
-    def doc():
-        hong = False
+    def ban_ghi_kho():
         try:
             dl_kho = dung_luong.doc_ban_ghi_kho(k)
-            kho_cu = dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho)
+            return dl_kho, dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho), False
         except dung_luong.BanGhiHong:      # bản ghi lạ dạng (máy quản trị chạy bản mã khác, sửa tay, file cụt): báo, không vỡ thanh bên
-            dl_kho, kho_cu, hong = None, False, True
+            return None, False, True
         except KhoLoi:
-            dl_kho, kho_cu = None, False
-        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': kho_cu, 'kho_hong': hong,
-                'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
-    out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
+            return None, False, False
+
+    def doc():
+        ten = ('kho_ui_nen_' if threading.current_thread().name.startswith('kho_ui_nen') else 'kho_ui_') + 'song_song'
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix=ten) as ex:
+            ca_nhan, bg = ex.submit(dung_luong.doc, k.dr), ex.submit(ban_ghi_kho)
+            cho, kh = ex.submit(so_huu.cua_toi_trong_kho, k.dr, fields='id'), ex.submit(khoa.khoa_cua_may, k)
+            dl_kho, kho_cu, hong = bg.result()
+            return {'ca_nhan': ca_nhan.result(), 'kho': dl_kho, 'kho_cu': kho_cu, 'kho_hong': hong,
+                    'cho_chuyen': len(cho.result()), 'khoa': kh.result()}
+    out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=NHO_THANH_BEN_GIAY, nen=True))
     out['email'], out['vung_tam'] = k.ai.email, [v for v in vung_tam.con_sot() if not v.dang_song()]
     return out
 
@@ -930,10 +1116,10 @@ def ve_thanh_ben(runner):
                     so = khoa.giai_phong_cua_may(ket_noi()[0])
                     con = len(khoa.khoa_cua_may(ket_noi()[0]))   # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
                 except KhoLoi as e:                              # mất mạng / hết hạn đăng nhập giữa chừng: có thể đã bỏ được một phần
-                    lam_moi()
+                    lam_moi(TOM_TAT)
                     st.error(f'Không giải phóng được khóa: {e} — kiểm mạng rồi bấm lại (khóa không bỏ được tự hết sau 10 phút).')
                 else:
-                    lam_moi()
+                    lam_moi(TOM_TAT)                             # lượt sau đọc ngay (không bản cũ): khóa vừa bỏ không hiện lại
                     st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''),
                              icon='🔓')
                     st.rerun()
@@ -991,7 +1177,7 @@ def them_nguoi(dia_ban, email):
     chuan → [(thư mục, vai)]. Email sai → ValueError; thư mục chung chưa có trên kho → KhoKhongCo."""
     from kho import chia_se
     goi = chia_se.them_nguoi(ket_noi_quan_tri(), email, [dia_ban])
-    lam_moi()
+    lam_moi(('quan_tri_quyen',), ('quan_tri_tom_tat',), ('dia_ban',))
     return goi
 
 
@@ -1008,7 +1194,7 @@ def thu_quyen(dia_ban, email, ca_chung=False):
                 out.append((p, chia_se.thu_quyen(kq, p, email)))
             except KhoKhongCo:
                 out.append((p, False))
-    lam_moi()
+    lam_moi(('quan_tri_quyen',), ('quan_tri_tom_tat',), ('dia_ban',))
     return out
 
 
@@ -1021,5 +1207,5 @@ def don_khoa_het_han():
     so = khoa.don_khoa_cua_minh(kq)
     if kq is not k:
         so += khoa.don_khoa_cua_minh(k)
-    lam_moi()
+    lam_moi(('quan_tri_tom_tat',), TOM_TAT)
     return so

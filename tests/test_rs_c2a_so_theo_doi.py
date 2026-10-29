@@ -173,6 +173,7 @@ def test_t5_201_control_loi_kho_khong_nap_lai_hien_st_error(kg, monkeypatch):
     import streamlit as st
     at, giu = _trang_so_kho(kg, monkeypatch)
     _mat_mang(monkeypatch, giu['kb'][0])
+    tracker_io.quen_so_kho()                      # = hết 15 s nhớ phiên bản sổ (tracker_io.so_kho_nho): lượt sau hỏi lại kho
     at.run()
     try:
         assert not at.exception, at.exception

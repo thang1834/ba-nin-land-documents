@@ -195,9 +195,25 @@ def ket_noi_kho():
     return kho.mo_kho_bang('nguoi', 'so_theo_doi')
 
 
+NHO_SO_GIAY = 15            # trang Sổ theo dõi: phiên bản sổ trên kho nhớ ngần này giây (so_kho_nho)
+
+
 def so_kho(k, dia_ban):
     """TepKho của sổ trên kho (None nếu chưa có) — đọc mỗi lần để có phiên bản Drive mới nhất (đổi khi có người sửa)."""
     return T.mo_so_kho(k, dia_ban, chuyen_xlsx=False)
+
+
+def so_kho_nho(k, dia_ban):
+    """so_kho nhớ NHO_SO_GIAY giây cho mỗi lượt vẽ trang Sổ theo dõi (trước 29/10/2026 mỗi ô sửa một lời gọi Drive): sửa của người
+    khác hiện chậm tối đa chừng ấy — ô đã bị sửa trên trình duyệt vẫn không bị đè (ghi kèm giá trị lúc nạp). Lưu / ↻ Đọc lại / Bước 2
+    chạy xong bỏ nhớ (quen_so_kho, kho_ui.lam_moi_sau_viec); khóa có mốc đăng nhập — đổi Gmail thì đọc bằng kết nối mới."""
+    from core import kho_ui
+    return kho_ui.nho(('so_kho', dia_ban, kho_ui.moc_dang_nhap()), lambda: so_kho(k, dia_ban), giay=NHO_SO_GIAY)
+
+
+def quen_so_kho():
+    from core import kho_ui
+    kho_ui.lam_moi(('so_kho',))
 
 
 def load_kho(b, t):
