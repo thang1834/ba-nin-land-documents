@@ -8,7 +8,7 @@ hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đ
   python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai     # đang chạy? đọc tới đâu? (20 dòng log cuối)
   python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm, của địa bàn nào cũng được —
                                                               #   không theo địa bàn đang chọn lúc gọi --dung)
-Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc. Trong lúc chạy, trang Bản đồ khóa nút Đọc / Xóa / tải .dgn và báo đang đọc ngầm.
+Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc. Trong lúc chạy, trang Bản đồ khóa nút Đọc / Bỏ / tải .dgn và báo đang đọc ngầm.
 """
 
 import os
@@ -60,7 +60,7 @@ def _tao_luc(pid):
 
 
 def dang_doc_ngam():
-    """(pid, log) của lần chạy ngầm đang chạy, hoặc None — trang Bản đồ dùng để khóa nút Đọc / Xóa / tải .dgn (rà soát T4-201).
+    """(pid, log) của lần chạy ngầm đang chạy, hoặc None — trang Bản đồ dùng để khóa nút Đọc / Bỏ / tải .dgn (rà soát T4-201).
     Ngoài _dang_chay (PID còn là python), tiến trình phải ra đời trước lúc ghi dang_chay.pid: file của lần chạy đã xong từ lâu (không
     ai xóa) mà Windows cấp lại PID cho một python khác (máy chủ Streamlit…) thì tiến trình đó tạo sau → không khóa trang nhầm."""
     pid, log = _doc_pid()
