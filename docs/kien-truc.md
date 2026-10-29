@@ -52,7 +52,8 @@ Excel gốc (data/<địa bàn>/dau_vao/excel/)                                 
 Cây dữ liệu (từ 24/10/2026) tổ chức theo **địa bàn** rồi **phiên**:
 
 - `data/<địa bàn>` trong tài liệu là `data/<tỉnh>/<phường>` (tên không dấu, ví dụ `data/bac_ninh/viet_yen`).
-- Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script.
+- Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script. Giao diện giữ địa bàn trong `config` của cả tiến trình: mọi tab của một giao diện dùng chung, tab khác đổi thì tab này nạp lại theo ([giao-dien.md](giao-dien.md) mục 2.3).
+- `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102).
 - Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét (mỗi bộ hồ sơ quét một phiên); trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
 - Trước 24/10/2026 phiên gọi là "đợt"; thư mục `dot/` và tham số `--dot` giữ tên cũ nên phiên cũ dùng tiếp.
 - **Tổ dân phố** là *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`), lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; chi tiết ô Tổ dân phố ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
@@ -189,8 +190,8 @@ Kiểm thử 23/10/2026:
 
 Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kho-drive.md](kho-drive.md)):
 
-- Đăng nhập Google từng người, lớp `Kho` theo đường dẫn logic, chuyển sở hữu về kho, chia sẻ theo địa bàn, dung lượng, mục `[0]` Bước 0.
-- Bước 0–5 chạy được trên kho qua bộ chạy (Bước 4 chia hồ sơ cho nhiều máy cùng một phiên: tiếp nhận → tham gia → tổng hợp; sắp xếp hồ sơ quét và `--ghi-de` làm ngay trên Drive; bảng `TRANG_THAI` mỗi phiên một dòng; `tinh_trang` đọc từ kho; đã chạy thật với dữ liệu giả).
+- Đăng nhập Google từng người, lớp `Kho` theo đường dẫn logic (ID thư mục đã nhớ quá 10 s được kiểm lại cha / thùng rác trước khi dùng — máy khác dời cây thì kết nối sống lâu không đọc / ghi cây cũ), chuyển sở hữu về kho, chia sẻ theo địa bàn, dung lượng (kho ≥ 95 % thì bộ chạy không đẩy), mục `[0]` Bước 0.
+- Bước 0–5 chạy được trên kho qua bộ chạy (script bước nhận `GTDD_DATA_ROOT` = vùng tạm, `GTDD_DIA_BAN`, `GTDD_KHO_VIEC` / `GTDD_KHO_VAI` và `KHO_BACKEND` = chế độ kho của máy; Bước 4 chia hồ sơ cho nhiều máy cùng một phiên: tiếp nhận → tham gia → tổng hợp; sắp xếp hồ sơ quét và `--ghi-de` làm ngay trên Drive; bảng `TRANG_THAI` mỗi phiên một dòng; `tinh_trang` đọc từ kho; đã chạy thật với dữ liệu giả).
 - Lớp bảng Google Sheets kiểm trên Sheets thật.
 - Sổ theo dõi và bảng rà soát OCR là Google Sheet (Bước 2, 4 ghi; Bước 3, 5, trang Sổ theo dõi, trang Rà soát đọc/ghi thẳng trên kho, ảnh trang đọc từ kho vào bộ nhớ).
 - Bảng máy sinh (PHAN_LOAI_DAT, LY_DO_CHUA_TAO) lên kho thành Google Sheet đã chuẩn hóa, báo cáo Bước 5 giữ xlsx + bản Sheet `_xem`; bảng cập nhật thửa của trang Bản đồ là Google Sheet dùng chung.

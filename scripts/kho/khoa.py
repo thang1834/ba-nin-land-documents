@@ -162,27 +162,35 @@ def khoa_cua_may(kho):
     return sorted(out, key=lambda x: x.ten)
 
 
-def giai_phong_cua_may(kho, ten=None):
+def giai_phong_cua_may(kho, ten=None, cua_viec=None):
     """Bỏ mọi khóa (hoặc khóa tên ten) do chính máy + Gmail này đang giữ, kể cả còn hạn — sau khi bấm Dừng / máy treo mà
-    không muốn chờ hết hạn. Trả số khóa đã bỏ."""
+    không muốn chờ hết hạn. Khóa của lần chạy còn sống trên máy này (vùng tạm có bộ chạy / script còn chạy — ví dụ Bước 4
+    --tham-gia ở dòng lệnh, ngoài giao diện) thì giữ lại. cua_viec: chỉ bỏ khóa của job này (Đẩy tiếp sau khi Dừng). Trả số khóa đã bỏ."""
+    from kho import vung_tam
     q = "'me' in owners and properties has { key='gk' and value='khoa' } and trashed = false"
     if ten is not None:
         q += f" and properties has {{ key='gl' and value='{_gl(ten)}' }}"
+    song = {dd.cat_byte(v.job, 100) for v in vung_tam.con_sot() if v.dang_song()}
     so = 0
     for f in kho.dr.files_list(q):
-        if (f.get('properties') or {}).get('gm') == dd.cat_byte(kho.ai.may, 100):
-            kho.dr.vao_thung_rac(f['id'])
-            so += 1
+        tt = f.get('properties') or {}
+        if tt.get('gm') != dd.cat_byte(kho.ai.may, 100) or tt.get('gj') in song:
+            continue
+        if cua_viec is not None and tt.get('gj') != dd.cat_byte(cua_viec, 100):
+            continue
+        kho.dr.vao_thung_rac(f['id'])
+        so += 1
     return so
 
 
 class GiuKhoa:
     """Giữ khóa trong khối with: giành khi vào (KhoDangGiu nếu máy khác đang giữ), gia hạn mỗi NHIP_TIM giây ở luồng nền, trả khi ra.
-    self.mat = True nếu một lần gia hạn thất bại — việc đang chạy phải kiểm con_giu() trước khi ghi tiếp."""
+    self.mat = True nếu một lần gia hạn thất bại (mọi lỗi, không riêng KhoLoi — luồng nền không được chết im), self.loi ghi lý do
+    — việc đang chạy phải kiểm con_giu() trước khi ghi tiếp."""
 
     def __init__(self, kho, ten, ttl_s=TTL, nhip=NHIP_TIM, cho=CHO_CHI_MUC, ngu=time.sleep):
         self.kho, self.ten, self.ttl_s, self.nhip, self.cho, self.ngu = kho, ten, ttl_s, nhip, cho, ngu
-        self.khoa, self.mat = None, False
+        self.khoa, self.mat, self.loi = None, False, None
         self._dung = threading.Event()
         self._luong = None
 
@@ -200,8 +208,8 @@ class GiuKhoa:
         while not self._dung.wait(self.nhip):
             try:
                 self.khoa = gia_han(self.kho, self.khoa, self.ttl_s)
-            except KhoLoi:
-                self.mat = True
+            except Exception as e:  # noqa: BLE001 — gia hạn hỏng vì bất cứ lý do gì (đứt mạng giữa phản hồi, header lạ) là mất khóa
+                self.mat, self.loi = True, f'{type(e).__name__}: {e}'
                 return
 
     def __exit__(self, *exc):

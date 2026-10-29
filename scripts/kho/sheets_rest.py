@@ -44,11 +44,13 @@ class SheetsRest(DriveRest):
         body = {'valueInputOption': kieu_nhap, 'data': [{'range': v, 'majorDimension': 'ROWS', 'values': g} for v, g in du_lieu]}
         return self._goi('POST', f'{GOC_SHEETS}/{sheet_id}/values:batchUpdate', json=body).json()
 
-    def sheets_noi_dong(self, sheet_id, vung, gia_tri, kieu_nhap='RAW', chen=True):
-        """values.append sau bảng dữ liệu trong vùng: chen=True chèn dòng mới (INSERT_ROWS), False ghi vào dòng trống sẵn có (OVERWRITE)."""
+    def sheets_noi_dong(self, sheet_id, vung, gia_tri, kieu_nhap='RAW', chen=True, thu_lai_mang=False):
+        """values.append sau bảng dữ liệu trong vùng: chen=True chèn dòng mới (INSERT_ROWS), False ghi vào dòng trống sẵn có (OVERWRITE).
+        Không lũy đẳng: mặc định lỗi mạng / hết giờ đọc không gửi lại (máy chủ có thể đã chèn) mà ném KhoMatKetNoi — bên gọi đọc lại
+        bảng rồi mới quyết gửi lại (kho/bang.py); thu_lai_mang=True khi dòng trùng vô hại (nhật ký)."""
         return self._goi('POST', f'{GOC_SHEETS}/{sheet_id}/values/{quote(vung, safe="")}:append',
                          params={'valueInputOption': kieu_nhap, 'insertDataOption': 'INSERT_ROWS' if chen else 'OVERWRITE'},
-                         json={'range': vung, 'majorDimension': 'ROWS', 'values': gia_tri}).json()
+                         json={'range': vung, 'majorDimension': 'ROWS', 'values': gia_tri}, thu_lai_mang=thu_lai_mang).json()
 
     def sheets_cap_nhat(self, sheet_id, requests, tra_ve=False):
         """batchUpdate: mọi request chạy nguyên tử theo thứ tự trong một lời gọi."""

@@ -152,7 +152,10 @@ def ghi_dau(k, ph, ma, dau, cho=None, ngu=time.sleep):
         ds.append({'id': t.id, 'createdTime': t.tao_luc})
     if dd.chon_ban_chinh(ds)[0]['id'] == t.id:
         return t
-    k.dr.vao_thung_rac(t.id)
+    try:
+        k.dr.vao_thung_rac(t.id)
+    except KhoKhongCoQuyen:
+        pass                                                # job khác cùng Gmail vừa đề nghị, kho đã nhận dấu thua: để nguyên
     return None
 
 
@@ -244,9 +247,19 @@ def lam_mot_ho_so(k, b, ph, ref, ma, docs, ocr, noi_lam, them_tk=None, in_ra=_in
 def vong_nhan_viec(ket_noi, ph, groups, ocr, noi_lam, cho_xong=False, nghi=30, them_tk=None, in_ra=_in, cho=None, ngu=time.sleep):
     """4B: mỗi kết nối (Kho, Bang) trong ket_noi một luồng (phiên HTTP không dùng chung giữa các luồng), nhận hồ sơ chưa có dấu tới
     khi hết. Hồ sơ còn lại đều đang có máy khác giữ: cho_xong=False thì dừng; True thì chờ nghi giây rồi xét lại (máy kia treo → khóa
-    hết hạn → mình nhận) tới khi mọi hồ sơ có dấu. Hồ sơ lỗi chỉ bỏ qua trong lần chạy này (máy khác / lần sau làm).
-    → Counter('xong', 'thua', 'loi', …)."""
+    hết hạn → mình nhận) tới khi mọi hồ sơ có dấu. Hồ sơ lỗi chỉ bỏ qua trong lần chạy này (máy khác / lần sau làm). Mỗi vòng kiểm
+    lại manifest.json: máy khác vừa tiếp nhận lại phiên (--ghi-de dời kết quả cũ vào _cu_/ lúc máy này ngủ, không giữ khóa) → KhoLoi,
+    không ghi vào kết quả đã dời. → Counter('xong', 'thua', 'loi', …)."""
     dem, khoa_luong, dang, hong, loi_luong = Counter(), threading.Lock(), set(), set(), []
+    p_mf = f'{ph.goc}/manifest.json'
+    t_mf = ket_noi[0][0].thong_tin(p_mf) if ket_noi else None
+
+    def kiem_manifest(k):
+        k.quen_thu_muc(ph.goc)                              # máy khác có thể vừa dời cây phiên: kiểm lại ID thư mục đã nhớ
+        t = k.thong_tin(p_mf)
+        if t_mf is not None and (t is None or t.id != t_mf.id):
+            raise KhoLoi(f'Phiên {ph.ma} vừa được tiếp nhận lại trên kho (máy khác Ép chạy lại / --ghi-de, kết quả cũ đã dời vào '
+                         '_cu_…/) — máy này dừng, không ghi vào kết quả cũ; chạy lại Bước 4 Tham gia để làm phiên mới')
 
     def nhan(m):
         with khoa_luong:
@@ -259,6 +272,7 @@ def vong_nhan_viec(ket_noi, ph, groups, ocr, noi_lam, cho_xong=False, nghi=30, t
         try:
             ref = bang_ra_soat(k, ph)
             while True:
+                kiem_manifest(k)
                 con = ung_vien(groups, cac_dau(k, ph, groups), k.ai.may)
                 tien = False
                 for m in con:
@@ -299,6 +313,7 @@ def vong_nhan_viec(ket_noi, ph, groups, ocr, noi_lam, cho_xong=False, nghi=30, t
 def tong_hop(k, b, ph, dung_tong_ket, cho_phep_thieu=False, in_ra=_in, so_lan_cho=CHO_HOAN_TAT, nghi=NGHI_HOAN_TAT, ngu=time.sleep):
     """4C: làm nốt mọi dấu, thêm dòng còn thiếu (một lượt ghi), dời _tam mồ côi, ghi tong_ket.json từ các _tk.json.
     dung_tong_ket(entries, groups, rows, stats, env, t0, t1, ghi_chu) → dict (tong_ket của Bước 4). → tóm tắt dict."""
+    k.quen_thu_muc(ph.goc)                                  # kết nối vừa nhận việc có thể còn nhớ ho_so/ đã bị --ghi-de dời đi
     m, entries, groups = doc_manifest(k, ph)
     ref = bang_ra_soat(k, ph)
     nd, dau, dang = {}, {}, []

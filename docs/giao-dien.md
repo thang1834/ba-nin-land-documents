@@ -49,6 +49,7 @@ chay_giao_dien.bat
 ### 2.3 Ô Địa bàn và hộp thoại Thêm địa bàn
 
 - Ô **Địa bàn**: `config.liet_ke_dia_ban` → `config.dat_dia_ban(luu=True)`, tiến trình con nhận `GTDD_DIA_BAN`.
+- Địa bàn là biến của cả tiến trình (`config` sửa `globals()`): **mọi tab của một giao diện dùng chung một địa bàn**. Tab tự đổi thì đặt `session_state['dia_ban_tu_doi']` ngay trước `dat_dia_ban`; đầu mỗi lượt `app._dia_ban_doi_o_tab_khac` so `dia_ban_chon_cua` (địa bàn lượt trước của tab) với `config.DIA_BAN` — khác mà không do tab này đổi (tab khác vừa đổi) thì đặt ô theo địa bàn mới, nhớ cảnh báo và `st.rerun()` trước khi vẽ thanh bên / trang: cú bấm của lượt đó (vẽ cho địa bàn cũ) bị bỏ, lượt sau hiện `st.warning` "Địa bàn vừa được đổi ở tab khác: … → …. Trang đã nạp lại theo địa bàn mới — thao tác vừa bấm KHÔNG được thực hiện…". Trước 29/10/2026 tab cũ lặng lẽ theo địa bàn mới và cú bấm chạy luôn trên đó (rà soát T5-101: **Xóa hẳn bộ** ở tab cũ xóa bộ cùng mã của địa bàn tab kia vừa chọn). Callback của widget (`on_change` / `on_click`) chạy **trước** thân `app.py` nên phải tự kiểm: khung tải .dgn trang Bản đồ (`5_ban_do._bat_dau_doc`) thấy `dia_ban_chon_cua` khác `config.DIA_BAN` thì không ghi / tải .dgn lên, không đọc, báo "Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc…" (rà soát RV-1). Thêm callback ghi dữ liệu thì kiểm như vậy. Không làm địa bàn riêng từng tab: `st.cache_data` và các hàm đọc `config.DIA_BAN` bên trong là chung tiến trình.
 - Nhãn là tên có dấu gõ lúc tạo — `config.ten_dia_ban`, `cau_hinh.json["ten_dia_ban"]` — chưa có thì tên thư mục.
 - Nút **＋** cạnh ô mở hộp thoại `st.dialog` **Thêm địa bàn**. Tên chỉ nhận chữ, số, dấu cách và `. , - ( )` — tên thành tên thư mục trên Drive và nằm trong yêu cầu gửi quản trị, nên không để lọt ký tự lệnh.
   - Chế độ máy: `config.tao_dia_ban` rồi chuyển sang; gõ tên một địa bàn đã có thì nút thành *Chuyển sang* và nhớ tên có dấu.
@@ -91,7 +92,8 @@ chay_giao_dien.bat
 
 - Khung **Sẵn sàng?** = `commands.readiness(stage, luong)`:
   - Bước 0 Excel: số Excel trong dau_vao/excel;
-  - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026.
+  - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026;
+  - chế độ kho: thêm dòng ❌ "Kho gần đầy (…%) … — bộ chạy KHÔNG đẩy kết quả lên kho" khi bản ghi dung lượng của máy quản trị (còn mới, nhớ 30 s như thanh bên) ≥ 95 % (`commands.dong_dung_luong_kho`, quyết định 29/10/2026) — nút Chạy vẫn bấm được, bộ chạy giữ kết quả ở vùng tạm.
 - **Bước này làm gì** = `commands.thong_tin_buoc(stage, luong)` (Bước 0 lấy `KIEM_TRA_INFO[luong]`, các bước khác `STAGE_INFO`).
 
 ### 3.5 Dựng lệnh, chạy script, một việc một lúc
@@ -149,7 +151,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
   - thêm bộ / tên, màu / bộ chính sửa `ban_do/bo_ban_do.json` trên kho từ bản mới nhất (`kho_ui.sua_bo_ban_do`, `ban_do._sua_bo` — hai người cùng sửa không đè nhau);
   - tải .dgn lên `dau_vao/ban_do/<bộ>/` trên kho (`kho_ui.tai_len_dgn`, cùng tên thì thay file cũ) là đọc ngay qua bộ chạy (`chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> --dgn kho:…`, xem [kho-drive.md](kho-drive.md) mục 8.8);
   - bảng file .dgn dựng từ thuộc tính tờ trên kho, một lượt liệt kê, không tải tờ (`ban_do.danh_sach_dgn_kho`; *Cần đọc lại* so sha256 .dgn lúc đọc với .dgn bây giờ — Drive đổi giờ sửa của .dgn cả khi chỉ chuyển sở hữu; tờ chưa có thuộc tính là *không rõ nguồn*);
-  - **Hủy** tắt riêng script đọc theo PID bộ chạy ghi trong vùng tạm (`pid_script`) và MicroStation theo `microstation.pid` — bộ chạy vẫn đẩy tờ đã đọc, trả khóa, xóa vùng tạm (đang kéo .dgn về thì dừng cả bộ chạy, đang đẩy thì để làm nốt);
+  - **Hủy** tắt riêng script đọc theo PID bộ chạy ghi trong vùng tạm (`pid_script`) và MicroStation theo `microstation.pid` — bộ chạy vẫn đẩy tờ đã đọc, trả khóa, xóa vùng tạm (đang kéo .dgn về thì dừng cả bộ chạy, đang đẩy thì để làm nốt); chỉ xét vùng tạm tạo từ lúc runner bắt đầu (vùng tạm cũ treo lại có `pid_script` đã chết, PID có thể đã cấp cho chương trình khác — rà soát T4-203);
   - dưới thanh tiến độ là dòng pha của bộ chạy, dưới dòng XONG là kết quả đẩy lên kho;
   - không có nút xóa bộ / file (thành viên không bỏ được file của kho vào thùng rác);
   - **↻ Đọc lại kho**, mở `ban_do/` trên Drive;
@@ -181,7 +183,9 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Bảng mọi file .dgn với trạng thái tính theo trường `nguon` trong JSON tờ (`ban_do.danh_sach_dgn`: Đã đọc kèm danh sách tờ và số thửa, Chưa đọc, Cần đọc lại khi file .dgn mới hơn `xuat_luc`, Lỗi; file tổng không có số trong tên vẫn nhận đúng 26 tờ — cách cũ suy số tờ từ tên file báo nhầm "chưa xuất").
 - Chọn dòng (`st.dataframe` multi-row) rồi *Đọc lại N file đã chọn* hoặc *Bỏ N file đã chọn* (popover xác nhận, nút **Dời sang _cu_**; `ban_do.xoa_dgn` dời file .dgn sang `dau_vao/ban_do/_cu_<giờ>/<bộ>/` — không xóa file trong `dau_vao/` — và xóa JSON + raw của các tờ đọc từ nó, giữ CAP_NHAT_THUA.xlsx; thư mục `_cu_…` không thành bộ khi quét); *Đọc N file cần đọc*, *Đọc lại tất cả* (`--ghi-de --doc-lai`).
 - Tờ có JSON mà file nguồn không còn liệt kê là *không rõ nguồn*, xóa được (`xoa_to`).
-- Khi đang đọc: thanh tiến độ theo giai đoạn (1/2 MicroStation đọc file i/n, 2/2 dựng thửa i/n kèm tờ vừa xong) từ `ban_do.tien_do_doc(log)`, tự làm mới 3 s, nút Hủy, log thu gọn.
+- Khi đang đọc: thanh tiến độ theo giai đoạn (1/2 MicroStation đọc file i/n, 2/2 dựng thửa i/n kèm tờ vừa xong) từ `ban_do.tien_do_doc(log)`, tự làm mới 3 s, nút Hủy, log thu gọn. Hủy tắt MicroStation theo `microstation.pid`, chỉ PID còn là `ustation.exe` (`doc_dgn.tat_microstation_da_ghi`).
+- "Đang đọc" (`dang_doc`, khóa Thêm bộ / Bộ chính / Bỏ / tải .dgn / các nút Đọc) = runner đang chạy việc `Đọc bản đồ` (`doc_runner`) **hoặc** lần đọc ngầm `xuat_ban_do_ngam` đang chạy (`xuat_ban_do_ngam.dang_doc_ngam()`: PID trong `data/_he_thong/ban_do/dang_chay.pid` còn là python và ra đời trước lúc ghi file — rà soát T4-201, 29/10/2026). Đọc ngầm thì không có tiến độ / Hủy của runner, chỉ `st.warning` "Đang có lần đọc bản đồ ngầm (xuat_ban_do_ngam, pid N)…" kèm lệnh `--trang-thai` / `--dung`; bản đồ vẫn xem được.
+- Máy đang mở MicroStation (người dùng, hay lượt đọc khác) thì lượt đọc báo `✗ MicroStation đang mở trên máy này…` cho từng file, không đụng MicroStation đó ([cac-buoc.md](cac-buoc.md) mục 10).
 
 ### 6.5 Nhúng tờ đang chọn và tương tác trong trình duyệt
 
@@ -213,6 +217,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Ô cập nhật **tự lưu khi đổi giá trị** (rời ô nhập / chọn xong), không có nút Lưu (người dùng chốt 24/10/2026):
   - key widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên (`session_state['cn_nap']`) và so sánh sau khi chuẩn hóa như lúc ghi — đổi địa bàn/TDP hay lưu xong là ô tạo lại từ giá trị gốc, không tự ghi dữ liệu cũ, không lặp lưu;
   - key **không** theo mtime file / phiên bản Drive (29/10/2026; trước đó tab hay máy khác lưu bất kỳ thửa nào thì lần đổi ô kế tiếp ở đây bị bỏ, không ghi, không báo): giá trị lúc vẽ thẻ nhớ ở `session_state['cn_goc']` — ô đã đổi so với giá trị đó; khi lưu chỉ ô đã đổi lấy giá trị trên thẻ, ô khác lấy giá trị mới nhất trong bảng (ô người khác vừa lưu không bị ghi trả về cũ); trên kho giá trị kỳ vọng của ô đã đổi là giá trị lúc vẽ thẻ (người khác sửa đúng ô đó → báo trùng, không đè);
+  - chế độ kho: lưu đủ (không ô nào xung đột) thì bản ghi vừa lưu nằm trong `session_state['cn_vua_luu']` (khóa = ID + phiên bản bảng lúc nạp) và đè lên bảng đã nạp — không xóa `_tep_cap_nhat` / `_nap_cap_nhat_kho`, lượt vẽ lại không đọc lại cả bảng (rà soát T7-201, 29/10/2026: trước đó mỗi ô 3 đọc + 2 ghi Sheets, nay 2 đọc + 2 ghi — phần còn lại là `upsert_theo_khoa`); hết 20 s nhớ `_tep_cap_nhat` mà phiên bản bảng đổi (người khác lưu) thì đọc lại cả bảng như cũ. Bảng vừa tạo hoặc có ô không ghi được thì vẫn đọc lại ngay;
   - giá trị sai danh mục hoặc "Đã xác minh" mà trống chủ thì báo đỏ và chưa ghi;
   - dropdown dùng danh mục của `2_gcn_tracker.py` để sau này khớp sổ;
   - giá trị gốc đọc từ `CAP_NHAT_THUA.xlsx` đã NFC (`nap_cap_nhat`), và giá trị khởi tạo ô cũng chính là giá trị gốc đã chuẩn hóa ấy — ô so với giá trị khởi tạo nên mở thẻ không tự lưu; giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì `ValueError` vỡ trang, cũng không tự lưu.
@@ -231,7 +236,8 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 ## 7. Trang Báo cáo ngày
 
 - Trang **Báo cáo ngày** (`ui/views/7_bao_cao_ngay.py`; logic là `scripts/bao_cao_ngay.py` nạp qua `paths.load_script`): điền số liệu hôm nay của từng TDP vào file mẫu BÁO CÁO HẰNG NGÀY của phường — script và cách tính xem [cac-buoc.md](cac-buoc.md) mục 9 Báo cáo ngày cho phường.
-- Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID).
+- Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID); dùng xong thì bỏ file khỏi bộ nhớ Streamlit (`kho_ui.bo_file_tai_len`).
+- Lượt lịch và nút **▶ Cập nhật hôm nay** chạy trùng lúc (chế độ máy không có khóa) không còn làm bên sau báo mã 1: script ghi qua tên tạm theo tiến trình ([cac-buoc.md](cac-buoc.md) mục 9).
 - Có file → dòng mô tả, **⬇ Tải file báo cáo** (kho: `doc_noi_dung` nhớ theo phiên bản), **Mở trên Drive** / **Bản xem (Sheet)**, nút **▶ Cập nhật hôm nay** chạy `bao_cao_ngay.py --dia-ban` qua `JobRunner` (nhãn `Báo cáo ngày`; chế độ kho script tự đọc / ghi kho, không qua bộ chạy) với khung theo dõi 3 s + Dừng.
 - Khối *Lần cập nhật gần nhất* đọc `bao_cao_ngay.json` (dòng, số tăng, lũy kế, TDP chưa có Bước 1, cảnh báo).
 - Khối gập *Số liệu hiện tại* tính thử bằng `so_lieu_hien_tai` (`st.cache_data` 10 phút, khóa theo `finished_count`, nút Tính lại).

@@ -157,6 +157,7 @@ def _hop_them_dia_ban(ds, tren_kho):
                 except (KhoLoi, ValueError) as e:
                     st.error(str(e))
                 else:
+                    st.session_state['dia_ban_tu_doi'] = moi
                     config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
                     st.cache_data.clear()
                     st.rerun()
@@ -187,6 +188,7 @@ def _hop_them_dia_ban(ds, tren_kho):
     if o_tao.button('Chuyển sang' if co_san else 'Tạo địa bàn', key='dia_ban_tao', type='primary', width='stretch',
                     disabled=not du or runner.is_running()):
         moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
+        st.session_state['dia_ban_tu_doi'] = moi
         config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
         st.cache_data.clear()
         st.rerun()
@@ -215,9 +217,11 @@ def _chon_dia_ban(tren_kho=False):
         chon = o_chon.selectbox('Địa bàn', ds, key='dia_ban_chon', disabled=runner.is_running(),
                                 format_func=lambda d: ' › '.join(ten[d]) if d in ten else d,
                                 help=(f'Kho Drive, thư mục {hien}/' if tren_kho else f'Thư mục data/{hien}/') +
-                                     ' — mọi trang và mọi bước làm việc trên địa bàn này. Nút ＋ thêm địa bàn.')
+                                     ' — mọi trang và mọi bước làm việc trên địa bàn này; chung cho mọi tab của giao diện (tab '
+                                     'khác đổi thì tab này nạp lại theo). Nút ＋ thêm địa bàn.')
         them = o_them.button('', icon=':material/add:', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
         if chon != hien:
+            st.session_state['dia_ban_tu_doi'] = chon
             config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
             st.rerun()
@@ -232,8 +236,22 @@ def _chon_dia_ban(tren_kho=False):
         _hop_them_dia_ban(ds, tren_kho)
 
 
+def _dia_ban_doi_o_tab_khac():
+    """Địa bàn là biến của cả tiến trình (config.dat_dia_ban): mọi tab của một giao diện dùng chung. Lượt chạy thấy địa bàn khác lượt
+    trước của tab này mà không do tab này đổi (dia_ban_tu_doi, đặt ngay trước dat_dia_ban) → tab khác vừa đổi: đặt ô Địa bàn theo
+    địa bàn mới, nhớ cảnh báo rồi st.rerun() trước khi vẽ thanh bên / trang — cú bấm của lượt này (vẽ cho địa bàn cũ) bị bỏ, không chạy
+    trên địa bàn mới. Lỗi 29/10/2026 (rà soát T5-101): 'Xóa hẳn bộ' ở tab cũ xóa bộ cùng mã của địa bàn tab kia vừa chọn."""
+    cua, tu_doi = st.session_state.get('dia_ban_chon_cua'), st.session_state.pop('dia_ban_tu_doi', None)
+    if cua is None or cua == config.DIA_BAN or tu_doi == config.DIA_BAN:
+        return
+    st.session_state['dia_ban_chon'] = st.session_state['dia_ban_chon_cua'] = config.DIA_BAN
+    st.session_state['dia_ban_bao_doi'] = (cua, config.DIA_BAN)
+    st.rerun()
+
+
 from core import kho_ui  # noqa: E402
 
+_dia_ban_doi_o_tab_khac()
 _tren_kho = kho_ui.tren_kho()                   # KHO_BACKEND=drive: dữ liệu trên kho Drive chung, đăng nhập Gmail của mình
 _kho_ok = None
 with st.sidebar:
@@ -250,6 +268,11 @@ with st.sidebar:
         _trang_thai_chay()
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
         st.caption(f'Mã nguồn: {pb}')
+
+if _doi := st.session_state.pop('dia_ban_bao_doi', None):
+    _ten = config.ten_dia_ban(config.DATA_ROOT)
+    st.warning('Địa bàn vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo địa bàn mới — thao tác vừa bấm KHÔNG được thực hiện; '
+               'kiểm lại rồi làm lại nếu cần.'.format(*(' › '.join(_ten[d]) if d in _ten else d for d in _doi)))
 
 if _kho_ok is False and nav.title != 'Hỏi đáp':
     st.info('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, mật khẩu '
