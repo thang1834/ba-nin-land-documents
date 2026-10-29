@@ -45,7 +45,7 @@ Phạm vi kiểm:
 
 - Mã thoát 1 nếu có lỗi chặn (✗), 0 khi chỉ có cảnh báo (⚠).
 - `--sap-xep` (giao diện: ô "Sắp xếp mỗi hồ sơ vào một thư mục riêng" ở Bước 0 trang Chạy bước OCR, mặc định bật) **di chuyển** PDF rời trong `--incoming` vào `<Mã>/<Mã>-GCN.pdf`, `<Mã>-GT.pdf` (`ingest.sap_xep_ho_so`: giữ tên, không ghi đè, tên sai để nguyên); đây là việc duy nhất Bước 0 ghi vào đĩa.
-- Chạy qua bộ chạy kho (`--incoming kho:…`): dời ngay trên kho Drive (`kho/sap_xep.py`), không chỉ bản kéo về — xem [kho-drive.md](kho-drive.md) mục 7.
+- Chạy qua bộ chạy kho (`--incoming kho:…`): dời ngay trên kho Drive (`kho/sap_xep.py`), không chỉ bản kéo về; cây vừa có người tải lên ngoài app máy này (5 phút) thì chưa sắp, cây đổi giữa lúc dời thì dừng — xem [kho-drive.md](kho-drive.md) mục 7.2.
 - `scripts/tinh_trang.py` gợi ý lệnh Bước 0 cũng kèm `--luong`.
 
 ---
