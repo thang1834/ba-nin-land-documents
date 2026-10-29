@@ -338,7 +338,7 @@ XONG: 1/1 tờ ghi vào C:\\GTDD_TAM\\MAY_A\\x\\data\\ban_do\\ban_do_moi
 [kho] Script xong, mã thoát 0
 [kho] ✓ Đẩy lên: 2 tạo
 [kho] ✓ Kiểm trên kho: khớp
-[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (nhiều file chưa được kho nhận thì mất vài phút)…
+[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (vừa đọc nhiều tờ thì mất vài phút)…
 [kho] ✓ Đề nghị chuyển 110 file/thư mục mới về tài khoản kho
 [kho] ✓ Đã xóa vùng tạm trên máy
 --- kết thúc, mã thoát 0 ---'''
