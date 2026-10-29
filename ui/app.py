@@ -82,6 +82,24 @@ def _trang_thai_chay():
         st.warning(f'Đang chạy: {status["label"]} ({status["elapsed"]})')
     elif status['label']:
         st.caption(f'Việc gần nhất: {status["label"]} — mã thoát {status["returncode"]}')
+        if status['label'] == 'Đọc bản đồ' and nav.title != 'Bản đồ':
+            _bao_doc_xong(status)
+
+
+def _bao_doc_xong(status):
+    """Đọc bản đồ xong lúc đang ở trang khác: thông báo nổi một lần và khối nhắc ở thanh bên kèm link sang trang Bản đồ, tới khi trang
+    Bản đồ hiện kết quả (đặt doc_xong_da_xem). Việc xong quá 30 phút trước (mở app lại sau) thì thôi nhắc."""
+    from datetime import datetime, timedelta
+    n = runner.finished_count()
+    if st.session_state.get('doc_xong_da_xem') == n or not runner.ended_at or datetime.now() - runner.ended_at > timedelta(minutes=30):
+        return
+    from core import ban_do as BD
+    cau, muc = BD.tom_tat_ket_qua(BD.ket_qua_doc(runner.tail(5000)), status['returncode'], kho=paths.tren_kho())
+    if st.session_state.get('doc_xong_toast') != n:
+        st.toast(f'Đọc bản đồ xong — {cau}', icon='✅' if muc == 'success' else '⚠️')
+        st.session_state['doc_xong_toast'] = n
+    (st.success if muc == 'success' else st.warning)(f'Đọc bản đồ xong: {cau}')
+    st.page_link('views/5_ban_do.py', label='Xem kết quả ở trang Bản đồ', icon='🗺️')
 
 
 # Đang chạy việc thì khối trạng thái tự làm mới 3 giây/lần (fragment); rảnh thì vẽ một lần như thường
