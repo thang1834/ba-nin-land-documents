@@ -120,6 +120,18 @@ def _chon_tdp():
     tdp_ds = list(paths.list_tdp())
     hien = paths.tdp_hien()
     ds = [CA_XA] + tdp_ds + ([hien] if hien and hien not in tdp_ds else [])
+    # TDP lưu chung mọi tab (data/cau_hinh.json) và là đơn vị OCR: khác TDP lượt trước của tab này mà không do tab này đổi
+    # (tdp_tu_doi, đặt ngay trước luu_tdp) → tab khác vừa đổi: theo TDP mới, báo, st.rerun() bỏ cú bấm của lượt này (vẽ cho TDP cũ) —
+    # không ghi ngược TDP cũ vào cấu hình (rà soát RV-11; như địa bàn ở _dia_ban_doi_o_tab_khac)
+    ve_cuoi, tu_doi = st.session_state.get('tdp_ve_cuoi'), st.session_state.pop('tdp_tu_doi', None)
+    if (st.session_state.get('tdp_chon_cua') == config.DIA_BAN and ve_cuoi is not None
+            and config.chuan_tdp(ve_cuoi) != config.chuan_tdp(hien)
+            and (tu_doi is None or config.chuan_tdp(tu_doi) != config.chuan_tdp(hien))):
+        st.session_state['tdp_chon'] = hien if hien in ds else CA_XA
+        st.session_state['tdp_ve_cuoi'] = hien
+        st.session_state['tdp_bao_doi'] = (ve_cuoi, hien)
+        st.rerun()
+    st.session_state['tdp_ve_cuoi'] = hien
     if st.session_state.get('tdp_chon_cua') != config.DIA_BAN or st.session_state.get('tdp_chon') not in ds:
         st.session_state['tdp_chon'] = hien if hien in ds else CA_XA        # địa bàn vừa đổi / lần đầu / TDP biến mất → theo cấu hình
     st.session_state['tdp_chon_cua'] = config.DIA_BAN
@@ -132,6 +144,7 @@ def _chon_tdp():
     # 28/10/2026 TDP dạng NFD trong phan_loai.json làm "chọn ≠ đã lưu" mãi → st.rerun() vô hạn
     moi = '' if chon == CA_XA else config.nfc(chon)
     if config.chuan_tdp(moi) != config.chuan_tdp(hien):
+        st.session_state['tdp_tu_doi'] = moi
         config.luu_tdp(config.DIA_BAN, moi)     # không xóa nhớ đệm: khóa cache của các trang đã có TDP / địa bàn / ID + phiên bản
         st.rerun()                              # (trước 29/10/2026 st.cache_data.clear() toàn cục — mọi tab tải lại PHAN_LOAI_DAT, sổ)
 
@@ -311,6 +324,10 @@ if _doi:
     _ten = config.ten_dia_ban(config.DATA_ROOT)
     st.warning('Địa bàn vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo địa bàn mới — thao tác vừa bấm KHÔNG được thực hiện; '
                'kiểm lại rồi làm lại nếu cần.'.format(*(' › '.join(_ten[d]) if d in _ten else d for d in _doi)))
+_tdp_doi = st.session_state.pop('tdp_bao_doi', None)
+if _tdp_doi:                                        # _chon_tdp: tab khác vừa đổi Tổ dân phố (cũng là đơn vị OCR)
+    st.warning('Tổ dân phố vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo tổ mới — thao tác vừa bấm KHÔNG được thực hiện; '
+               'kiểm lại rồi làm lại nếu cần.'.format(*(t or CA_XA for t in _tdp_doi)))
 
 if _kho_ok is False and nav.title != 'Hỏi đáp':
     st.info('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, mật khẩu '

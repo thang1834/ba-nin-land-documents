@@ -113,10 +113,45 @@ def test_don_vi_phien_va_thu_muc_nguon(dia_ban_tam):
         with pytest.raises(ValueError):
             config.phien_ocr_cua(sai)
     assert config.don_vi_ocr('  Bích Động ') == 'Bích Động'
-    assert config.don_vi_ocr('') == 'p'                                   # (cả xã), chưa nhớ tên có dấu → tên thư mục phường
+    assert config.don_vi_ocr('') == 'p'                                   # (cả xã) → tên thư mục phường
+    # RV-2: tên có dấu nhớ trong data/cau_hinh.json riêng từng máy — không dùng, mọi máy cùng một đơn vị "(cả xã)"
     config.luu_ten_dia_ban('t/p', 'Tỉnh T', 'Phường Cẩm Lý')
-    assert config.don_vi_ocr('') == 'Phường Cẩm Lý' and config.phien_ocr_cua(config.don_vi_ocr('')) == 'ocr_phuong_cam_ly'
+    assert config.don_vi_ocr('') == 'p' and config.phien_ocr_cua(config.don_vi_ocr('')) == 'ocr_p'
+    assert config.don_vi_ocr('', tdp_ds=['Bích Động', ' P ']) == 'P'      # TDP trùng tên thư mục phường (xã 2 cấp) là đơn vị cả xã
+    assert config.don_vi_ocr('', dia_ban='bac_ninh/cam_ly', tdp_ds=['Cẩm Lý']) == 'Cẩm Lý'
+    assert config.don_vi_ocr('Tổ 3', tdp_ds=['P']) == 'Tổ 3'
     assert config.khoa_ma_ho_so('cv  318011') == config.khoa_ma_ho_so('CV 318011')
+
+
+def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, capsys):
+    """RV-1: 'Xuân Đông' và 'Xuân Động' cùng ra ocr_xuan_dong nhưng là hai thư mục nguồn. Đơn vị OCR trước giữ phiên; đơn vị kia
+    (kể cả Ép chạy lại) dừng trước mọi việc ghi — không dồn hồ sơ vào bảng của tổ kia, không dời kết quả của tổ kia vào _cu_; Bước 0
+    báo ✗; giao diện thấy trùng (paths.don_vi_trung_phien)."""
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi)
+    a, b = 'Xuân Đông', 'Xuân Động'
+    assert config.phien_ocr_cua(a) == config.phien_ocr_cua(b) == 'ocr_xuan_dong'
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(a))
+    ingest.luu_tai_len([('HS9 - GCN.pdf', P('9g'))], dia_ban_tam.thu_muc_nguon_ocr(b))
+    _chay(b4, monkeypatch, capsys, '--don-vi', a)
+    td = dia_ban_tam.thu_muc_dot('ocr_xuan_dong')
+    assert config.don_vi_khac_cua_phien(td, b) == a and config.don_vi_khac_cua_phien(td, ' xuân  ĐÔNG ') == ''
+    for them in ((), ('--ghi-de',)):
+        goi.clear()
+        with pytest.raises(SystemExit, match=f'đang là phiên OCR của đơn vị "{a}"'):
+            _chay(b4, monkeypatch, capsys, '--don-vi', b, *them)
+        assert goi == [] and not list(td['DOT'].glob('_cu_*')) and set(_bang(td['RA_SOAT'])) == {'HS1#1'}
+    monkeypatch.setattr(dia_ban_tam, 'find_libreoffice', lambda: None)
+    monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda *x, **y: [])
+    kt = load_script('0_kiem_tra.py')
+    with pytest.raises(SystemExit):
+        kt.main(['--don-vi', b, '--dia-ban', 't/p'])
+    assert f'đang là phiên OCR của đơn vị "{a}"' in capsys.readouterr().out
+    if str(config.PROJECT_ROOT / 'ui') not in sys.path:
+        sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
+    from core import paths
+    monkeypatch.setattr(paths, 'list_tdp', lambda ca_chua_gan=False: {a: ['p1'], b: ['p2'], 'Tổ 3': ['p3']})
+    assert paths.don_vi_trung_phien(a) == [b] and paths.don_vi_trung_phien('Tổ 3') == []
 
 
 # ---------------------------------------------------------------- ingest: tên ngắn, tải lên, sắp xếp
@@ -132,7 +167,7 @@ def test_ten_ngan_trong_thu_muc_ma():
     assert ingest.dich_tai_len('HS1 - GCN_ghi chu.pdf') == ('HS1/HS1 - GCN_ghi chu.pdf', '')
     assert ingest.dich_tai_len('Hồ sơ mới/AA 001/GCN.pdf') == ('AA 001/AA 001 - GCN.pdf', '')
     assert ingest.dich_tai_len('AA 002/AA 001 - GT.pdf') == ('AA 001/AA 001 - GT.pdf', '')     # mã theo tên file đủ cú pháp
-    assert ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[0] is None and 'cú pháp' in ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[1]
+    assert ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[0] is None and 'không giống mã hồ sơ' in ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[1]
     assert ingest.dich_tai_len('a.docx') == (None, ingest.LOI_LOAI_TAI_LEN)
     assert ingest.dich_tai_len('../HS1 - GCN.pdf')[0] is None
 
@@ -165,7 +200,7 @@ def test_sap_xep_doi_ten_file_chi_ten_loai_tai_cho(tmp_path):
     assert res['HS2/GCN.pdf'] == ('HS2', '') and res['HS1 - GCN.pdf'] == ('HS1', '')
     assert sorted(p.relative_to(root).as_posix() for p in root.rglob('*.pdf')) == ['HS1/HS1 - GCN.pdf', 'HS2/HS2 - GCN.pdf',
                                                                                    'HS2/HS2 - GT_1.pdf']
-    assert [r for r in ingest.sap_xep_cay(root) if r[1]] == [] and ingest.la_thu_muc_ho_so(root / 'HS2')
+    assert [r for r in ingest.sap_xep_cay(root) if r[1]] == []
     ho_so, sai, zips = ingest.phan_tich_nguon(['HS1/HS1 - GCN.pdf', 'HS3/GT.pdf', 'x.pdf', 'a.zip', '_bo_qua/y.pdf', 'README.md'])
     assert ho_so == {'HS1': ['HS1/HS1 - GCN.pdf'], 'HS3': ['HS3/GT.pdf']} and [r for r, _ in sai] == ['x.pdf'] and zips == ['a.zip']
 
@@ -285,6 +320,86 @@ def test_ho_so_loi_lan_sau_ocr_lai_dong_cho_dat_loai_bo(b4, dia_ban_tam, monkeyp
     assert bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_LOAI and 'Đã OCR lại' in bang['HS2#0']['Ghi chú người kiểm']
     tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
     assert 'ho_so_loi' not in tk and tk['dong_sau_tach'] == 3 and tk['ho_so'] == 3
+
+
+def test_rv8_ocr_lai_xong_ma_noi_bang_hong_lan_sau_van_dat_loai_bo(b4, dia_ban_tam, monkeypatch, capsys):
+    """RV-8: HS2 lỗi lần 1 (dòng chờ HS2#0); lần 2 OCR lại được nhưng bảng đang mở trong Excel (PermissionError) — tong_ket đã bỏ HS2
+    khỏi ho_so_loi. Lần 3: dòng máy đọc HS2#1 được bù từ JSON VÀ HS2#0 phải đặt Loại bỏ (trước đây chỉ xét ho_so_loi của tong_ket)."""
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi, hong={'HS2'})
+    _ba_ho_so(dia_ban_tam.thu_muc_nguon_ocr(DV))
+    with pytest.raises(SystemExit):
+        _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    _chuan_bi(b4, monkeypatch, goi)
+    noi_that = review.noi_review
+
+    def mo_trong_excel(*a, **k):
+        raise PermissionError('ra_soat.xlsx đang mở (giả)')
+    monkeypatch.setattr(review, 'noi_review', mo_trong_excel)
+    with pytest.raises(SystemExit, match='Chưa nối được dòng'):
+        _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert 'ho_so_loi' not in json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+    monkeypatch.setattr(review, 'noi_review', noi_that)
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert goi == [] and '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out, out
+    bang = _bang(td['RA_SOAT'])
+    assert set(bang) == {'HS1#1', 'HS2#0', 'HS2#1', 'HS3#1'} and bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_LOAI
+
+
+def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, capsys):
+    """RV-6: hồ sơ đã OCR chỉ với GCN, tải thêm GT → tinh_trang_don_vi có 'thay' (Sẵn sàng? báo trước); chạy OCR mới: không OCR, câu kết
+    quả của giao diện nói rõ hồ sơ có PDF khác bị bỏ qua và cách OCR lại — cả khi phiên đã có (HOÀN THÀNH … 0 hồ sơ mới) lẫn khi
+    phiên chưa có (KHÔNG CÓ HỒ SƠ MỚI)."""
+    if str(config.PROJECT_ROOT / 'ui') not in sys.path:
+        sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
+    from core import commands, paths, tien_trinh
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi)
+    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g'))], nguon)
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert config.tinh_trang_don_vi(DV)['thay'] == {}
+    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t'))], nguon)
+    tt = config.tinh_trang_don_vi(DV)
+    assert tt['thay'] == {'HS1': ['HS1/HS1 - GT.pdf']} and tt['chua_ocr'] == []
+    monkeypatch.setattr(paths, 'tren_kho', lambda: False)
+    dong = commands.dong_don_vi(DV)
+    assert any(not ok and 'HS1 (HS1 - GT.pdf)' in m and 'Ép chạy lại' in m for ok, m in dong), dong
+    assert not any('PDF mới' in m for _, m in commands.dong_don_vi(DV, ep=True))
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    cau = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(out))
+    assert goi == [] and cau.startswith('Không có hồ sơ mới cần OCR') and '1 hồ sơ đã OCR có PDF khác' in cau and 'Ép chạy lại' in cau, cau
+    log = '\n'.join(['   • 1 hồ sơ đã OCR ở phiên phien_2026-10-28 — bỏ qua: HS1',
+                     '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR (đơn vị Tổ A; tải hồ sơ vào x rồi chạy lại); 1 hồ sơ đã OCR có PDF khác bản đã OCR bị '
+                     'bỏ qua — muốn OCR lại: Ép chạy lại (--ghi-de)'])
+    kq = tien_trinh.tom_tat_ocr_don_vi(log)
+    assert kq == {'moi': 0, 'bo_qua': 1, 'thay': 1, 'phien': '', 'tong': None}
+    assert 'Ép chạy lại' in tien_trinh.cau_ket_qua_ocr_don_vi(kq)
+
+
+def test_rv5_ten_ngan_khong_kem_thu_muc_bao_dung_nguyen_nhan():
+    """RV-5: kéo thả thư mục vào khung, Streamlit 1.66 chỉ gửi tên file ('GCN.pdf') — lý do từ chối phải nói đúng nguyên nhân và cách
+    làm (chọn thư mục bằng nút Upload), không phải 'sai cú pháp' chung chung."""
+    for ten in ('GCN.pdf', 'GT 2.pdf'):
+        dich, ly_do = ingest.dich_tai_len(ten)
+        assert dich is None and 'không có thư mục <Mã>/' in ly_do and 'nút Upload' in ly_do, ly_do
+    dich, ly_do = ingest.dich_tai_len('Bích Động/GT.pdf')
+    assert dich is None and 'không giống mã hồ sơ' in ly_do
+    assert ingest.dich_tai_len('HS1/GCN.pdf') == ('HS1/HS1 - GCN.pdf', '')
+    assert 'cú pháp' in ingest.dich_tai_len('scan_001.pdf')[1]
+
+
+def test_rv10_bo_chay_tu_choi_dot_khac_phien_cua_don_vi(capsys):
+    """RV-10: bộ chạy có --dot khác phiên script sẽ ghi (ocr_<đơn vị> hoặc --dot của script) → mã thoát 2 trước khi đụng kho (không giữ
+    khóa / đẩy nhầm phiên, kết quả OCR trong vùng tạm không bị bỏ)."""
+    import chay_tren_kho
+    for dot, them in (('phien01', []), ('ocr_to_a', ['--dot', 'phien02'])):
+        assert chay_tren_kho.main(['--buoc', '4', '--dot', dot, '--dia-ban', 't/p', '--', '4_ocr_processor.py', '--don-vi', DV, *them]) == 2
+        out = capsys.readouterr().out
+        assert f'--dot {dot} của bộ chạy khác phiên script ghi' in out, out
 
 
 def test_json_co_ma_bang_va_manifest_thieu_thi_bu(b4, dia_ban_tam, monkeypatch, capsys):
@@ -490,3 +605,30 @@ def test_kho_tai_len_thu_muc_va_bo_chay_ocr_bo_sung(b4, kgu, monkeypatch, capsys
     assert t3.id != t.id and len(bang) == 8 and bang['HS1#1']['_trang_thai'] == review.STATUS_CHUA
     assert [x for x in k.liet_ke(f't/p/dot/{PHIEN}') if dd.ten(x.duong_dan).startswith('_cu_')]
     assert k.thong_tin('t/p/dot/phien_2026-10-28/ho_so/HS6/HS6.json') is not None                 # phiên cũ để nguyên
+
+
+def test_rv9_kho_ho_so_loi_thay_pdf_ocr_lai_khong_sinh_xung_dot(b4, kgu, monkeypatch, capsys):
+    """RV-9: trên kho HS2 lỗi khi OCR — bộ chạy đã đẩy bản sao PDF lên ho_so/HS2/. Người dùng thay PDF hỏng trên Drive rồi OCR lại:
+    thư mục dở dang được dời vào _cu_<giờ>/ho_so/ trước khi OCR, ho_so/HS2/ mới mang bản PDF vừa thay ở tên chuẩn, không bản xung_dot."""
+    import chay_tren_kho
+    k, kho_ui = kgu.k, kgu.kho_ui
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi, hong={'HS2'})
+    kho_ui.tai_len_ho_so(DV, [('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))])
+    argv = ['--buoc', '4', '--dia-ban', 't/p', '--', '4_ocr_processor.py', '--don-vi', DV, '--dia-ban', 't/p', '--engine', 'llm']
+    chay = _chay_trong(b4, monkeypatch, kgu.root)
+    chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN))
+    capsys.readouterr()
+    hs2 = f't/p/dot/{PHIEN}/ho_so/HS2'
+    assert k.thong_tin(f'{hs2}/HS2 - GT.pdf') is not None and k.thong_tin(f'{hs2}/HS2.json') is None     # bản sao dở đã lên kho
+    k.ghi_bytes(f't/p/dau_vao/ho_so_quet/{DV}/HS2/HS2 - GT.pdf', P('2x'))                       # thay PDF hỏng ngay trên Drive
+    goi.clear()
+    _chuan_bi(b4, monkeypatch, goi)
+    k.quen_thu_muc()                              # bộ chạy thật mỗi lần một tiến trình mới (sổ nhớ ID trống); test dùng chung một Kho
+    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0, capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert goi == ['HS2'] and 'lần trước lỗi khi OCR' in out, out
+    assert k.doc_bytes(f'{hs2}/HS2 - GT.pdf') == P('2x') and k.thong_tin(f'{hs2}/HS2.json') is not None
+    assert not [x for x in k.liet_ke(f't/p/dot/{PHIEN}', de_quy=True) if 'xung_dot' in x.duong_dan]
+    cu = [x for x in k.liet_ke(f't/p/dot/{PHIEN}') if x.duong_dan.rsplit('/', 1)[-1].startswith('_cu_')]
+    assert cu and k.doc_bytes(f'{cu[0].duong_dan}/ho_so/HS2/HS2 - GT.pdf') == P('2t')

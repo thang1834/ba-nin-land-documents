@@ -322,15 +322,16 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
 
 
 def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg):
-    """Ô Tổ dân phố "(cả xã)": đơn vị OCR là tên phường/xã có dấu đã nhớ (config.don_vi_ocr), phiên ocr_<tên phường dạng mã>."""
+    """Ô Tổ dân phố "(cả xã)": đơn vị OCR là tên thư mục phường (config.don_vi_ocr) — KHÔNG lấy tên có dấu nhớ trong cau_hinh.json
+    riêng của máy này (máy chỉ mở địa bàn từ kho không có tên đó → hai thư mục nguồn cho một phiên, rà soát RV-2)."""
     config.luu_ten_dia_ban(DB, 'Tỉnh Thử', 'Phường Cẩm Lý')
     config.luu_tdp(DB, '')
     at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any(m.value == '**Đơn vị OCR:** Phường Cẩm Lý — hồ sơ ở `dau_vao/ho_so_quet/Phường Cẩm Lý/`, phiên `ocr_phuong_cam_ly`'
-               for m in at.markdown), [m.value for m in at.markdown]
-    assert any("--don-vi 'Phường Cẩm Lý'" in c.value for c in at.caption)
+    assert any(m.value == '**Đơn vị OCR:** p — hồ sơ ở `dau_vao/ho_so_quet/p/`, phiên `ocr_p`' for m in at.markdown), \
+        [m.value for m in at.markdown]
+    assert any('--don-vi p ' in c.value for c in at.caption)
 
 
 ARGV_B3 = ['chay_tren_kho.py', '--buoc', '3', '--dot', 'p1', '--', '3_generate_forms.py', '--run-id', 'p1']

@@ -143,6 +143,16 @@ def viec_thuoc(status):
     return (LUONG_CUA_BUOC[stage], stage)
 
 
+def don_vi_cua_viec(status):
+    """Đơn vị OCR (--don-vi) của việc Bước 0 / Bước 4 ĐANG CHẠY trong runner.status() (cả khi chạy qua bộ chạy kho); việc khác, không
+    chạy hay không có --don-vi → None. Trang Chạy bước khóa khung tải hồ sơ của đơn vị đó: script đã liệt kê nguồn, file tải vào giữa
+    chừng không được tính (và có thể đụng bước sắp xếp)."""
+    if not (status or {}).get('running') or (viec_thuoc(status) or (None, None))[1] not in (0, 4):
+        return None
+    argv = tien_trinh.mo_goi_kho([str(a) for a in status.get('argv') or []])
+    return next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--don-vi'), None)
+
+
 def loc_dot_theo_luong(dots, luong):
     """Phiên thuộc một luồng, từ paths.list_dot(): excel = đã có Bước 1 hoặc chưa có gì; ocr = đã có Bước 4 hoặc chưa có gì.
     Phiên chưa có kết quả nào hiện ở cả hai (mới đặt mã, hoặc chỉ mới chạy Bước 0)."""
@@ -188,7 +198,8 @@ def cau_don_vi(tt, ep=False):
 
 def dong_don_vi(don_vi, ep=False):
     """Dòng "Sẵn sàng?" về hồ sơ của đơn vị OCR (Bước 0 luồng OCR, Bước 4 OCR mới) → [(đạt, thông điệp)]: số hồ sơ / đã OCR / sẽ OCR
-    (cau_don_vi), file trong thư mục đơn vị sẽ bị bỏ qua (tên sai, ZIP đặt thẳng vào thư mục). Chế độ kho: đọc trên kho (nhớ 60 s)."""
+    (cau_don_vi), hồ sơ đã OCR có PDF mới (tt['thay'] — OCR mới bỏ qua, chỉ Ép chạy lại mới làm), file trong thư mục đơn vị sẽ bị bỏ
+    qua (tên sai, ZIP đặt thẳng vào thư mục). Chế độ kho: đọc trên kho (nhớ 60 s)."""
     tt = paths.tinh_trang_don_vi(don_vi)
     if tt is None:                               # lỗi kho: câu lỗi hiện ở đầu trang
         return [(False, f'Chưa đọc được hồ sơ của đơn vị {don_vi} trên kho — bấm ↻ Đọc lại kho')]
@@ -196,6 +207,12 @@ def dong_don_vi(don_vi, ep=False):
         out = [(False, f'Đơn vị {don_vi} chưa có hồ sơ nào trong dau_vao/ho_so_quet/{don_vi}/ — tải lên ở khung ⬆ Tải hồ sơ quét bên trái')]
     else:
         out = [(bool(tt['chua_ocr']) or ep, cau_don_vi(tt, ep))]
+    thay = tt.get('thay') or {}
+    if thay and not ep:                          # bổ sung GT sau khi đã OCR…: OCR mới bỏ qua cả hồ sơ (rà soát RV-6)
+        out.append((False, f'{len(thay)} hồ sơ đã OCR có PDF mới mà bản đã OCR không có: '
+                           + '; '.join(f'{ma} ({", ".join(r.rsplit("/", 1)[-1] for r in rels)})' for ma, rels in list(thay.items())[:5])
+                           + (' …' if len(thay) > 5 else '') + ' — OCR mới KHÔNG OCR lại hồ sơ đã OCR; muốn OCR cả file mới: tích Ép '
+                           'chạy lại (OCR lại cả đơn vị)'))
     bo = [f'{r} ({ly_do})' for r, ly_do in tt['sai']] + [f'{r} (ZIP đặt thẳng trong thư mục — tải ZIP qua khung tải lên)' for r in tt['zip']]
     if bo:
         out.append((False, f'{len(bo)} file trong thư mục đơn vị sẽ bị bỏ qua: ' + '; '.join(bo[:5]) + (' …' if len(bo) > 5 else '')))

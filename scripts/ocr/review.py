@@ -499,8 +499,8 @@ def _thay_tab_xlsx(wb, ten, tieu_de, dong):
 
 def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo='', backup_dir=None, lan_thu=5):
     """OCR theo đơn vị: nối dòng Bước 4 của hồ sơ mới vào cuối bảng rà soát xlsx ĐANG CÓ — giữ nguyên mọi dòng cũ, giá trị người kiểm
-    đã sửa, trạng thái, định dạng; dòng có ID đã có thì bỏ (chạy lại không nhân dòng). cho_loai_bo: mã hồ sơ lần trước lỗi khi OCR, lần
-    này OCR xong — dòng chờ '<Mã>#0' ("Chưa OCR xong") còn "Chưa kiểm" được đặt "Loại bỏ" kèm ghi_chu_loai_bo (dòng máy đọc mới nằm
+    đã sửa, trạng thái, định dạng; dòng có ID đã có thì bỏ (chạy lại không nhân dòng). cho_loai_bo: mã hồ sơ từng lỗi khi OCR, nay đã
+    có kết quả (JSON) — dòng chờ '<Mã>#0' ("Chưa OCR xong") còn "Chưa kiểm" được đặt "Loại bỏ" kèm ghi_chu_loai_bo (dòng máy đọc mới nằm
     dưới). Tab "File bỏ qua - cảnh báo" và "Hồ sơ" dựng lại theo manifest gộp (skipped, ho_so_counts như write_review).
     Sao lưu bảng cũ vào backup_dir (log/sao_luu_ra_soat) trước khi ghi; ghi qua tên tạm rồi os.replace; bảng đổi trên đĩa giữa lúc
     nối (trang Rà soát / Excel vừa lưu) thì đọc lại và nối lại, quá lan_thu lần → BangDaDoi. Không có gì đổi thì không ghi.

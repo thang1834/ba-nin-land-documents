@@ -23,7 +23,9 @@ Sổ theo dõi và bảng rà soát là Google Sheet: script ghi / đọc thẳn
 
 Bước 4 theo đơn vị (--don-vi, 29/10/2026 — giao diện luôn chạy kiểu này): giữ khóa phiên OCR ocr_<đơn vị>, kéo manifest.json +
 tong_ket.json nếu có (script gộp rồi bộ chạy ghi đè đúng file cũ), không kéo ho_so/ cũ hay nguồn (script liệt kê và chỉ kéo PDF của
-hồ sơ chưa OCR, nối dòng thẳng vào Google Sheet rà soát), đẩy cả dot/<mã> — file đã có trên kho mà không kéo thì không đụng.
+hồ sơ chưa OCR, nối dòng thẳng vào Google Sheet rà soát), đẩy cả dot/<mã> — file đã có trên kho mà không kéo thì không đụng; thư mục
+ho_so/<Mã>/ dở dang của hồ sơ lỗi lần trước (sắp OCR lại) thì script dời vào dot/<mã>/_cu_<giờ>/ho_so/ trước khi OCR
+(4_ocr_processor.doi_ho_so_do_dang_tren_kho), nếu không bản đẩy lên đụng file cũ cùng tên thành xung_dot.
 Bước 4 theo --che-do của script: tat-ca (một máy một phiên) và tiep-nhan giữ khóa phiên OCR, đẩy cả dot/<mã>; ocr / --tham-gia
 (nhiều máy cùng phiên) không khóa, không kéo, không đẩy — script tự giữ khóa từng hồ sơ, kéo PDF và đẩy kết quả của hồ sơ
 (kho/dieu_phoi); tong-hop chỉ giữ khóa phiên OCR, đọc / ghi thẳng trên kho. JSON hồ sơ kéo theo mẫu '[!_]*.json': bỏ _xong.json,

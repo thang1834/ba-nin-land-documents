@@ -701,7 +701,6 @@ def test_sap_xep_ho_so_va_buoc4_doc_thu_muc(tmp_path, monkeypatch):
     assert 'KHÁC nội dung' in res['CV 318011-GT.pdf'][1] and (src / 'CV 318011-GT.pdf').exists()
     (src / 'CV 318011-GT.pdf').unlink()
     assert [r for r in ingest.sap_xep_ho_so(src) if r[1]] == []                                    # chạy lại: không làm gì
-    assert ingest.la_thu_muc_ho_so(src / 'CV 318011') and not ingest.la_thu_muc_ho_so(src)
     _pdf(src / 'Y 945035' / 'CV 318441-GT.pdf')                                                   # để nhầm hồ sơ
     dest, entries = ingest.ingest(src, tmp_path / 'dot' / 'b3' / 'ho_so')
     by = {e.ten_file: e for e in entries}

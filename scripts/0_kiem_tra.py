@@ -283,7 +283,11 @@ def check_outputs(report, dot, luong=None, don_vi=None):
         td = config.thu_muc_dot(dot)
         if luong == 'ocr' and don_vi:
             import kho
-            if not kho.tren_kho():                    # trên kho kết quả không kéo về: số hồ sơ đã OCR ở chính phiên báo ở mục [3]
+            khac = '' if kho.tren_kho() else config.don_vi_khac_cua_phien(td, don_vi)
+            if khac:                                  # tên chỉ khác dấu / ký tự → cùng mã phiên, hai thư mục nguồn: Bước 4 sẽ dừng
+                report(ERR, f'Phiên "{dot}" đang là phiên OCR của đơn vị "{khac}" — đơn vị "{don_vi}" ra cùng mã phiên nhưng hồ sơ ở '
+                            'thư mục khác: Bước 4 sẽ dừng. Đổi tên một tổ cho khác chữ (ô Tổ dân phố của phiên Bước 1)')
+            elif not kho.tren_kho():                  # trên kho kết quả không kéo về: số hồ sơ đã OCR ở chính phiên báo ở mục [3]
                 report(OK, f'Phiên OCR của đơn vị "{dot}": ' + ('đã có kết quả — OCR mới chỉ làm hồ sơ chưa OCR, nối dòng vào bảng rà '
                                                                 'soát đang có ("Ép chạy lại" mới OCR lại cả đơn vị)'
                                                                 if config.ket_qua_ocr_cu(td) else 'chưa có kết quả'))
