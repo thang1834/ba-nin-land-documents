@@ -137,7 +137,8 @@ def _day_va_kiem(kho, vt, kh, giu, nk, sr=None):
     _kiem_dung_luong(kho, vt, kh)
     da_day = dong_bo.day(kho, vt, list(kh.day), sheet=kh.day_sheet, xem=kh.day_xem,
                          chuan_hoa=(lambda fid: chuyen_doi.chuan_hoa(sr, fid)) if sr is not None else None,
-                         thuoc_tinh=kh.day_thuoc_tinh)
+                         thuoc_tinh=kh.day_thuoc_tinh,
+                         tao_thang=kh.doc_quyen if giu else ())     # đang giữ khóa của bước (vừa kiểm còn giữ ở trên)
     dem = _dem(da_day)
     print(f'[kho] {OK if "xung_dot" not in dem else WARN} Đẩy lên: '
           + (', '.join(f'{n} {TEN_HANH_DONG.get(k, k)}' for k, n in dem.items()) or 'không có thay đổi'), flush=True)

@@ -39,7 +39,7 @@ if KHO:
 
     try:                                 # mọi lời đọc kho của lượt (kết nối, tìm sổ, đọc Sheet): lỗi kho → một câu, không traceback
         k, b = _ket_noi(kho_ui.moc_dang_nhap(), id(_Kho))
-        t = tracker_io.so_kho(k, paths.config.DIA_BAN)
+        t = tracker_io.so_kho_nho(k, paths.config.DIA_BAN)           # phiên bản sổ nhớ 15 s (Lưu / ↻ bỏ nhớ)
         if t is None:
             st.warning('Chưa có sổ theo dõi trên kho. Chạy Bước 2 ở trang Chạy bước Excel.')
             st.stop()
@@ -162,6 +162,7 @@ if changes:
                 st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên bảng)')
             else:
                 _load_kho.clear()
+                tracker_io.quen_so_kho()
                 _bo_dem()
                 st.session_state[BAO] = {'ghi': kq.ghi, 'xung_dot': kq.xung_dot, 'khong_co': kq.khong_co, 'canh_bao': kq.canh_bao}
                 st.rerun()
@@ -191,6 +192,8 @@ if changes:
                 st.error(f'Không ghi được sổ: {e} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
 if st.button('↻ Đọc lại', help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu'):
     (_load_kho if KHO else _load).clear()
+    if KHO:
+        tracker_io.quen_so_kho()
     _bo_dem()
     st.session_state.pop(BAO, None)
     st.rerun()

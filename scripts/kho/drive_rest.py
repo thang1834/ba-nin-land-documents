@@ -30,7 +30,7 @@ from pathlib import Path
 import requests
 
 from kho.dinh_danh import MIME_THU_MUC
-from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoMatKetNoi
+from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoMatKetNoi
 
 GOC = 'https://www.googleapis.com/drive/v3'
 GOC_TAI_LEN = 'https://www.googleapis.com/upload/drive/v3'
@@ -136,10 +136,14 @@ class DriveRest:
                 raise _loi_tu_phan_hoi(resp)
             loi_cuoi, han_muc = _loi_tu_phan_hoi(resp), resp.status_code == 429
             self._cho(lan, resp)
-        if han_muc:                     # lần thử cuối vẫn 429: vượt số lượt đọc/ghi mỗi phút (rà soát T7-201), không phải mất mạng
-            dv = 'Google Sheets' if 'sheets.googleapis.com' in url else 'Google Drive'
-            raise KhoMatKetNoi(f'{dv} quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau {SO_LAN_THU} lần '
-                               f'thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại); nhiều người cùng nhập thì giãn ra ({loi_cuoi})')
+        if han_muc:                     # lần thử cuối vẫn 429: vượt hạn mức mỗi phút (rà soát T7-201), không phải mất mạng
+            if 'sheets.googleapis.com' in url:
+                raise KhoMatKetNoi(f'Google Sheets quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau '
+                                   f'{SO_LAN_THU} lần thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại); nhiều người cùng nhập '
+                                   f'thì giãn ra ({loi_cuoi})')
+            # Drive tính theo đơn vị hạn mức mỗi phút (325 000/người: files.list 100, files.get 5…), không phải 60 lượt như Sheets
+            raise KhoMatKetNoi(f'Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau {SO_LAN_THU} lần thử — chờ '
+                               f'khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra ({loi_cuoi})')
         raise KhoMatKetNoi(f'Drive không phản hồi sau {SO_LAN_THU} lần thử ({loi_cuoi})')
 
     # ---- siêu dữ liệu ----
@@ -357,7 +361,8 @@ class DriveRest:
             url, params = f'{GOC}/files/{file_id}', {'alt': 'media'}
         for lan in range(SO_LAN_THU):
             da_co = tam.stat().st_size if tam.exists() else 0
-            headers = {'Range': f'bytes={da_co}-'} if da_co else {}
+            # identity: phiên xin gzip (xac_thuc.phien_tu_creds) — Range phải tính trên đúng byte của file để tải tiếp sau khi đứt
+            headers = {'Accept-Encoding': 'identity', **({'Range': f'bytes={da_co}-'} if da_co else {})}
             r = self._goi('GET', url, ok=(200, 206, 416), stream=True, params=params, headers=headers)
             try:
                 if r.status_code == 416:          # .part đã đủ từ lần trước (máy treo trước khi đổi tên)
@@ -377,6 +382,6 @@ class DriveRest:
         sha = sha256_tep(tam)
         if sha256_mong_doi and sha != sha256_mong_doi.lower():
             tam.unlink()
-            raise KhoLoi(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
+            raise KhoLechSha(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
         os.replace(tam, dich)
         return sha

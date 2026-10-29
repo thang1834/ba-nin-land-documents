@@ -15,6 +15,9 @@ nào lên. Đường dẫn logic tính từ gốc kho (như dưới data/). File
               LY_DO_CHUA_TAO_<phiên>
   day_xem     mẫu của bảng loại C (báo cáo nộp): giữ file xlsx (công thức mẫu, đã kiểm tính lại) và thêm bản Google Sheet <tên>_xem để xem
   day_thuoc_tinh  hàm (đường dẫn logic, file) → thuộc tính thêm khi đẩy file đó, hoặc None (tờ bản đồ: kho/to_ban_do)
+  doc_quyen   phạm vi chỉ bước này tạo thư mục, dưới khóa của bước (29/10/2026): khi đẩy, thư mục con của thư mục lượt đẩy vừa tạo
+              trong phạm vi được tạo thẳng, không chờ chỉ mục (kho.LuotDo.tao_thang); gốc phạm vi vẫn tạo-đua (bước khác cùng tạo
+              dot/<phiên>). Bước 4 không có: máy --tham-gia (chỉ giữ khóa từng hồ sơ) cũng tạo ho_so/<Mã>/, _tam/, _xung_dot/
 
 Sổ theo dõi và bảng rà soát là Google Sheet: script ghi / đọc thẳng trên kho qua lớp bảng (kho/bang.py) — không kéo, không đẩy.
 
@@ -60,6 +63,7 @@ class KeHoach:
     day_sheet: tuple = ()
     day_xem: tuple = ()
     day_thuoc_tinh: object = None
+    doc_quyen: tuple = ()
 
 
 def gia_tri(tham_so, ten):
@@ -86,7 +90,7 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         d = f'{db}/dot/{ma_phien}'
         keo = () if gia_tri(tham_so, '--chuan') else (BO_CHUAN,)      # --chuan kho:… (bộ chuẩn riêng): bộ chạy kéo theo đối số kho:
         return KeHoach(DANH_GIA, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=keo, keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),),
-                       goc_day=(f'{d}/danh_gia',), day=(f'{d}/danh_gia',))
+                       goc_day=(f'{d}/danh_gia',), day=(f'{d}/danh_gia',), doc_quyen=(f'{d}/danh_gia',))
     if buoc == BAN_DO:
         bo = gia_tri(tham_so, '--bo')
         if not bo:
@@ -96,7 +100,7 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         if '--ghi-de' not in tham_so:
             keo_mau += ((d, '*.json', False),)
         return KeHoach(BAN_DO, khoa=(f'{db}:ban_do_{bo}',), keo_mau=keo_mau, goc_day=(d,), day=(d,),
-                       day_thuoc_tinh=to_ban_do.thuoc_tinh)
+                       day_thuoc_tinh=to_ban_do.thuoc_tinh, doc_quyen=(d,))
     buoc = int(buoc)
 
     def can_phien():
@@ -108,12 +112,14 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         return KeHoach(0)                                     # chỉ đọc: đầu vào đi qua đối số kho:
     if buoc == 1:
         d = f'{can_phien()}/phan_loai'
-        return KeHoach(1, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/phan_loai/PHAN_LOAI_DAT.xlsx',))
+        return KeHoach(1, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/phan_loai/PHAN_LOAI_DAT.xlsx',),
+                       doc_quyen=(d,))
     if buoc == 2:
         return KeHoach(2, khoa=(f'{db}:theo_doi',))
     if buoc == 3:
         d = f'{can_phien()}/bieu_mau'
-        return KeHoach(3, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx',))
+        return KeHoach(3, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx',),
+                       doc_quyen=(d,))
     if buoc == 4:
         d, khoa = can_phien(), (f'{db}:phien_{ma_phien}_ocr',)
         che_do = 'ocr' if '--tham-gia' in tham_so else gia_tri(tham_so, '--che-do') or 'tat-ca'
@@ -131,5 +137,5 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         d = can_phien()
         return KeHoach(5, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=(f'{d}/manifest.json', f'{d}/tong_ket.json'),
                        keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),), day=(f'{d}/bao_cao', f'{d}/log'),
-                       day_xem=('*/bao_cao/BaoCao_ThuThap_OCR_*.xlsx',))
+                       day_xem=('*/bao_cao/BaoCao_ThuThap_OCR_*.xlsx',), doc_quyen=(f'{d}/bao_cao', f'{d}/log'))
     raise KhoLoi(f'Bước {buoc} không chạy được trên kho Drive')

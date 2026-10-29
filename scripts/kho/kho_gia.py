@@ -6,6 +6,7 @@ chủ vào thùng rác theo còn file con của người khác bị tách ra (gi
 hai Gmail cá nhân (chủ đặt pendingOwner, người nhận tự nhận); Sheet chỉ xuất được, không tải thẳng; ID dựng sẵn trùng → 409,
 Sheet mang ID dựng sẵn → 403 generatedIdNotSupported; người sửa di chuyển được file của người khác (đã kiểm F-13 trên Drive thật).
 Mỗi lời gọi DriveGia nguyên tử (khóa chung của MayChuGia) như trên máy chủ thật — test nhiều luồng / nhiều "máy" cùng lúc.
+Trả đúng các trường xin trong fields (như Drive: đọc trường không xin thì test lộ ra); fields=None → đủ trường.
 Không mô phỏng: độ trễ chỉ mục tìm kiếm, giới hạn tốc độ, tải lên nối tiếp.
 
   mc = MayChuGia(kho_email='kho@gmail.com')       # một "Drive" dùng chung cho mọi người
@@ -23,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kho.dinh_danh import MIME_SHEET, MIME_THU_MUC
-from kho.loi import KhoHetDungLuong, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp
+from kho.loi import KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoiHttp
 
 THU_TU_VAI = {None: 0, 'reader': 1, 'commenter': 2, 'writer': 3, 'owner': 4}
 
@@ -55,6 +56,22 @@ _MENH_DE = [
     (re.compile(r'modifiedTime\s*(>|<)\s*' + _GT),
      lambda dr, f, m: (_tg(f['modifiedTime']) > _tg(m[2])) if m[1] == '>' else (_tg(f['modifiedTime']) < _tg(m[2]))),
 ]
+
+
+def _truong_dau(fields):
+    """'id,name,owners(emailAddress),capabilities(canEdit)' → {'id', 'name', 'owners', 'capabilities'}; None / '*' → None (đủ)."""
+    if not fields or fields.strip() == '*':
+        return None
+    s, truoc = fields, None
+    while s != truoc:
+        truoc, s = s, re.sub(r'\([^()]*\)', '', s)
+    return {x.strip().split('/')[0] for x in s.split(',') if x.strip()}
+
+
+def _loc(f, fields):
+    """Như Drive: chỉ trả các trường xin trong fields (test lộ ra chỗ đọc trường không xin); fields=None → đủ."""
+    keo = _truong_dau(fields)
+    return f if keo is None else {k: v for k, v in f.items() if k in keo}
 
 
 def _phan_tich(q):
@@ -210,13 +227,13 @@ class DriveGia:
         return f
 
     def files_get(self, file_id, fields=None):
-        return self._ra(self._doc_lai(self._lay(file_id)))
+        return _loc(self._ra(self._doc_lai(self._lay(file_id))), fields)
 
     def files_list(self, q, fields=None, order_by=None, page_size=None):
         menh_de = _phan_tich(q)
         ds = [f for f in self.mc.files.values() if f['id'] not in self.mc._chua_lap and self._vai(f) is not None
               and all(h(self, f, m) for h, m in menh_de)]
-        return [self._ra(self._doc_lai(f)) for f in sorted(ds, key=lambda f: (f['createdTime'], f['id']))]
+        return [_loc(self._ra(self._doc_lai(f)), fields) for f in sorted(ds, key=lambda f: (f['createdTime'], f['id']))]
 
     def generate_ids(self, count=1):
         return [f'gen{self.mc._so():05d}' for _ in range(count)]
@@ -236,13 +253,13 @@ class DriveGia:
         return self.mc._them(id_, metadata.get('name') or 'Untitled', mime, cha, self.email, noi_dung, metadata.get('properties'))
 
     def tao(self, metadata, fields=None):
-        return self._ra(self._tao_trong(metadata, b'', 'application/octet-stream'))
+        return _loc(self._ra(self._tao_trong(metadata, b'', 'application/octet-stream')), fields)
 
     def tao_thu_muc(self, ten, cha_id, properties=None, file_id=None, fields=None):
         meta = {'name': ten, 'mimeType': MIME_THU_MUC, 'parents': [cha_id], 'properties': properties or {}}
         if file_id:
             meta['id'] = file_id
-        return self.tao(meta)
+        return self.tao(meta, fields)
 
     def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
         f = self._lay(file_id)
@@ -274,7 +291,7 @@ class DriveGia:
                 raise KhoKhongCoQuyen('Chỉ chủ sở hữu đổi được quyền chia sẻ lại')
             f['writersCanShare'] = bool(metadata['writersCanShare'])
         self._doi(f)
-        return self._ra(f)
+        return _loc(self._ra(f), fields)
 
     def _thung_rac_con(self, f):
         """Bỏ/khôi phục thư mục: file con cùng chủ đi theo (ngầm); file con của người khác bị tách khỏi thư mục (mồ côi)."""
@@ -302,7 +319,7 @@ class DriveGia:
         if f['mimeType'] == MIME_THU_MUC:
             raise KhoLoiHttp(403, 'fileNotCopyable', 'Folders cannot be copied')
         meta = {'name': f['name'], 'parents': f['parents'], 'mimeType': f['mimeType'], **metadata}
-        return self._ra(self._tao_trong(meta, bytes(f['noi_dung'] or b''), f['mimeType']))
+        return _loc(self._ra(self._tao_trong(meta, bytes(f['noi_dung'] or b''), f['mimeType'])), fields)
 
     # ---- nội dung ----
     def tai_len(self, nguon, metadata, file_id=None, mime=None, fields=None, uri_tiep=None, luu_uri=None, tien_do=None):
@@ -323,7 +340,7 @@ class DriveGia:
             f = self._tao_trong(metadata, nd, mime or 'application/octet-stream')
         if tien_do:
             tien_do(len(nd), len(nd))
-        return self._ra(f)
+        return _loc(self._ra(f), fields)
 
     def doc_noi_dung(self, file_id, xuat_mime=None):
         f = self._lay(file_id)
@@ -339,7 +356,7 @@ class DriveGia:
         nd = self.doc_noi_dung(file_id, xuat_mime)
         sha = hashlib.sha256(nd).hexdigest()
         if sha256_mong_doi and sha != sha256_mong_doi.lower():
-            raise KhoLoi('lệch sha256')
+            raise KhoLechSha('lệch sha256')
         Path(dich).parent.mkdir(parents=True, exist_ok=True)
         Path(dich).write_bytes(nd)
         return sha

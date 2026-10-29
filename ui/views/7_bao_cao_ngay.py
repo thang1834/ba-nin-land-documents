@@ -24,13 +24,13 @@ if KHO:
     from kho.loi import KhoLoi
     LOI = (ValueError, KhoLoi)
     kho_ui.xoa_loi()
-    if status['label'] == NHAN and not status['running'] and st.session_state.get('bcn_da_lam_moi') != runner.finished_count():
-        kho_ui.lam_moi()                    # lần cập nhật vừa xong: đọc lại file / tóm tắt trên kho
-        st.session_state['bcn_da_lam_moi'] = runner.finished_count()
+    kho_ui.lam_moi_sau_viec(runner)         # lần cập nhật vừa xong: đọc lại file / tóm tắt trên kho (app.py làm trước thanh bên)
+    LAN = ('bao_cao_ngay', cfg.DIA_BAN, runner.finished_count())    # file báo cáo + tóm tắt nhớ theo số việc đã xong (đổi khi cập nhật)
     try:
         k, b = kho_ui.ket_noi()
         ng = BC.NguonKho(k, b, cfg.DIA_BAN)
-        co = ng.co_bao_cao()
+        ng.t = kho_ui.nho(LAN + ('tep',), lambda: ng.t if ng.co_bao_cao() else None)   # trước 29/10/2026 hỏi kho mỗi lượt vẽ
+        co = ng.t is not None
     except KhoLoi as e:
         st.error(f'Không đọc được kho Drive: {e} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập lại" ở '
                  'thanh bên.')
@@ -128,7 +128,7 @@ else:
 # ---- lần cập nhật gần nhất (bao_cao_ngay.json)
 loi_tt = None
 try:
-    tt = ng.doc_tom_tat()
+    tt = kho_ui.nho(LAN + ('tom_tat',), ng.doc_tom_tat) if KHO else ng.doc_tom_tat()     # lỗi thì không nhớ: lượt sau đọc lại
 except LOI as e:                        # file có mà hỏng / lỗi kho: không nói "chưa cập nhật lần nào" (rà soát T2-207)
     tt, loi_tt = None, e
 if loi_tt is not None:

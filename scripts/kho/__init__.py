@@ -70,18 +70,28 @@ def ten_may():
     return os.environ.get('GTDD_MAY') or os.environ.get('COMPUTERNAME') or platform.node() or 'may'
 
 
+_EMAIL_THEO_TOKEN = {}     # (vai, mốc file token) → Gmail của token: kết nối thứ hai trở đi trong tiến trình khỏi hỏi about
+
+
 def mo_kho(vai='nguoi', viec=None):
-    """Kho trên Drive thật bằng token của vai ('nguoi' = Gmail đang đăng nhập máy này, 'kho' = máy quản trị)."""
+    """Kho trên Drive thật bằng token của vai ('nguoi' = Gmail đang đăng nhập máy này, 'kho' = máy quản trị). Trong một tiến trình
+    (29/10/2026): Gmail của token hỏi Drive (about) một lần, nhớ theo mốc file token (đăng nhập lại → file đổi → hỏi lại); mọi Kho
+    cùng gốc + Gmail dùng chung bộ nhớ ID thư mục (kho.so_nho_chung) — bốn kết nối của giao diện, các luồng Bước 4 khỏi dò lạnh."""
     from kho import xac_thuc
     from kho.drive_rest import DriveRest
-    from kho.kho import Kho, NguoiLam
+    from kho.kho import Kho, NguoiLam, so_nho_chung
     from kho.loi import KhoLoi
     goc = config.kho_goc_id()
     if not goc:
         raise KhoLoi('Chưa có ID thư mục gốc GTDD trên Drive (config.KHO_GOC_ID_MAC_DINH hoặc biến GTDD_KHO_GOC_ID)')
+    moc = (vai, xac_thuc.moc_token(vai))
     dr = DriveRest(xac_thuc.phien_http(vai))
-    email = dr.about(fields='user(emailAddress)')['user']['emailAddress']
-    return Kho(dr, goc, config.kho_email(), NguoiLam(may=ten_may(), email=email, viec=viec))
+    email = _EMAIL_THEO_TOKEN.get(moc)
+    if email is None:
+        email = dr.about(fields='user(emailAddress)')['user']['emailAddress']
+        if (vai, xac_thuc.moc_token(vai)) == moc:      # file token không đổi giữa lúc đọc và lúc hỏi: email đúng của token đó
+            _EMAIL_THEO_TOKEN[moc] = email
+    return Kho(dr, goc, config.kho_email(), NguoiLam(may=ten_may(), email=email, viec=viec), so_nho=so_nho_chung(goc, email))
 
 
 def tren_kho():

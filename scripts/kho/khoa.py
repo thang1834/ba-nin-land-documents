@@ -26,6 +26,7 @@ THU_MUC_KHOA = '_he_thong/khoa'
 TTL = 600                   # giây một lần thuê
 NHIP_TIM = 60               # giây giữa hai lần gia hạn
 CHO_CHI_MUC = 2             # giây chờ Drive đưa khóa vừa tạo vào kết quả tìm kiếm
+TRUONG_KHOA = 'id,name,createdTime,properties'   # liệt kê file khóa: đủ để xếp (createdTime, id) và đọc hạn / máy / email
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,7 @@ def _con_han(kho, ten, bay_gio=None):
     """Các khóa cùng tên còn hạn, xếp theo (createdTime, id)."""
     bay_gio = bay_gio or kho.dr.gio_may_chu()
     q = f"properties has {{ key='gl' and value='{_gl(ten)}' }} and trashed = false"
-    ds = [f for f in kho.dr.files_list(q) if (f.get('properties') or {}).get('gx')
+    ds = [f for f in kho.dr.files_list(q, fields=TRUONG_KHOA) if (f.get('properties') or {}).get('gx')
           and _doc_gio(f['properties']['gx']) > bay_gio]
     return sorted(ds, key=lambda f: (f.get('createdTime') or '', f['id']))
 
@@ -126,7 +127,7 @@ def liet_ke_khoa(kho):
         return []
     bay_gio = kho.dr.gio_may_chu()
     out = []
-    for f in kho.dr.files_list(f"'{dd.thoat_truy_van(t.id)}' in parents and trashed = false"):
+    for f in kho.dr.files_list(f"'{dd.thoat_truy_van(t.id)}' in parents and trashed = false", fields=TRUONG_KHOA):
         ten, gx = f.get('name') or '', (f.get('properties') or {}).get('gx')
         ten = ten[:-len('.khoa')] if ten.endswith('.khoa') else ten
         out.append((_khoa(ten, f), bool(gx) and _doc_gio(gx) > bay_gio))
@@ -143,7 +144,7 @@ def don_khoa_cua_minh(kho):
     bay_gio = kho.dr.gio_may_chu()
     q = "'me' in owners and properties has { key='gk' and value='khoa' } and trashed = false"
     so = 0
-    for f in kho.dr.files_list(q):
+    for f in kho.dr.files_list(q, fields=TRUONG_KHOA):
         gx = (f.get('properties') or {}).get('gx')
         if not gx or _doc_gio(gx) <= bay_gio:
             kho.dr.vao_thung_rac(f['id'])
@@ -155,7 +156,8 @@ def khoa_cua_may(kho):
     """Khóa còn hạn do chính máy + Gmail này đang giữ (thanh bên giao diện: biết máy mình đang giữ gì trước khi giải phóng)."""
     bay_gio = kho.dr.gio_may_chu()
     may, out = dd.cat_byte(kho.ai.may, 100), []
-    for f in kho.dr.files_list("'me' in owners and properties has { key='gk' and value='khoa' } and trashed = false"):
+    for f in kho.dr.files_list("'me' in owners and properties has { key='gk' and value='khoa' } and trashed = false",
+                               fields=TRUONG_KHOA):
         tt, ten = f.get('properties') or {}, f.get('name') or ''
         if tt.get('gm') == may and tt.get('gx') and _doc_gio(tt['gx']) > bay_gio:
             out.append(_khoa(ten[:-len('.khoa')] if ten.endswith('.khoa') else ten, f))
@@ -172,7 +174,7 @@ def giai_phong_cua_may(kho, ten=None, cua_viec=None):
         q += f" and properties has {{ key='gl' and value='{_gl(ten)}' }}"
     song = {dd.cat_byte(v.job, 100) for v in vung_tam.con_sot() if v.dang_song()}
     so = 0
-    for f in kho.dr.files_list(q):
+    for f in kho.dr.files_list(q, fields=TRUONG_KHOA):
         tt = f.get('properties') or {}
         if tt.get('gm') != dd.cat_byte(kho.ai.may, 100) or tt.get('gj') in song:
             continue

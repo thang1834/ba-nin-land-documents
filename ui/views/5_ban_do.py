@@ -732,9 +732,7 @@ dang_doc = doc_runner or bool(ngam)
 if KHO:
     from core import kho_ui
     kho_ui.xoa_loi()
-    if status['label'] == NHAN_DOC and not status['running'] and st.session_state.get('doc_da_lam_moi') != runner.finished_count():
-        kho_ui.lam_moi()                    # lần đọc vừa xong (kể cả lúc đang ở trang khác): đọc lại bộ, tờ, .dgn trên kho
-        st.session_state['doc_da_lam_moi'] = runner.finished_count()
+    kho_ui.lam_moi_sau_viec(runner)         # lần đọc vừa xong (kể cả lúc đang ở trang khác): đọc lại bộ, tờ, .dgn trên kho (app.py làm trước)
 BO = BD.cac_bo()
 if KHO and kho_ui.loi_gan_nhat():
     st.error(f'Không đọc được bản đồ trên kho: {kho_ui.loi_gan_nhat()}')
@@ -925,7 +923,7 @@ def _hang_kho():
     """Chế độ kho: đọc lại danh sách trên kho, mở thư mục bản đồ trên Drive."""
     c1, c2 = st.columns(2)
     if c1.button('↻ Đọc lại kho', key='btn_doc_lai_kho', help='Đọc lại bộ, tờ và file .dgn trên kho (tự đọc lại sau 1 phút)'):
-        kho_ui.lam_moi()
+        kho_ui.doc_lai()
         st.rerun()
     try:
         url = kho_ui.link(kho_ui.logic(cfg.BAN_DO_DIR))
@@ -1200,16 +1198,30 @@ if not to_list:
                     'rồi bấm "Đọc … file cần đọc" ở khối trên.')
     st.stop()
 
-@st.cache_data(ttl=600, show_spinner='Đang đọc kết quả Bước 1…')
+# Đọc từng PHAN_LOAI_DAT (nặng: sổ cả xã hàng chục nghìn thửa, trên kho là Google Sheet xuất xlsx) nhớ theo file + phiên bản, tách
+# khỏi bước gộp theo TDP đang chọn (nhẹ, không đọc file): đổi TDP ở thanh bên không tải / đọc lại file nào (trước 29/10/2026 khóa gồm
+# cả TDP chọn và đổi TDP còn xóa toàn bộ st.cache_data).
+@st.cache_data(ttl=600, max_entries=40, show_spinner='Đang đọc kết quả Bước 1…')
+def _gd1(path_str, mtime):
+    return BD.nap_gd1(path_str)
+
+
+@st.cache_data(ttl=600, max_entries=40, show_spinner='Đang đọc kết quả Bước 1 trên kho…')
+def _gd1_kho(file_id, phien_ban, kieu):
+    """PHAN_LOAI_DAT trên kho vào bộ nhớ, khóa ID + phiên bản Drive (phiên bản đổi thì đọc lại)."""
+    return BD.nap_gd1(io.BytesIO(kho_ui.doc_bang(file_id, kieu)))
+
+
+@st.cache_data(ttl=600, max_entries=4, show_spinner=False)
 def _nap_gd1(cac, tdp_chon):
     """cac: tuple((tdp, đường dẫn, mtime), …) — mtime chỉ để đổi khóa cache khi file đổi."""
-    return BD.nap_gd1_theo_tdp([(tdp, p) for tdp, p, _ in cac], tdp_chon)
+    return BD.gop_gd1_theo_tdp([(tdp, _gd1(p, m)) for tdp, p, m in cac], tdp_chon)
 
 
-@st.cache_data(ttl=600, show_spinner='Đang đọc kết quả Bước 1 trên kho…')
+@st.cache_data(ttl=600, max_entries=4, show_spinner=False)
 def _nap_gd1_kho(cac, tdp_chon):
-    """cac: tuple((tdp, ID, phiên bản, kiểu), …) — PHAN_LOAI_DAT trên kho (Google Sheet xuất xlsx) vào bộ nhớ; phiên bản đổi thì đọc lại."""
-    return BD.nap_gd1_theo_tdp([(tdp, io.BytesIO(kho_ui.doc_bang(fid, kieu))) for tdp, fid, _, kieu in cac], tdp_chon)
+    """cac: tuple((tdp, ID, phiên bản, kiểu), …) — gộp các PHAN_LOAI_DAT trên kho (_gd1_kho) theo TDP đang chọn."""
+    return BD.gop_gd1_theo_tdp([(tdp, _gd1_kho(fid, pb, kieu)) for tdp, fid, pb, kieu in cac], tdp_chon)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -1583,7 +1595,8 @@ with c_the:
                             if KHO:
                                 k_kho, b_kho = _ket_noi_kho()
                                 ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
-                                rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong)
+                                rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong,
+                                                              t=t_cn)      # bảng đã biết (ID không đổi): khỏi hỏi lại kho
                                 if t_cn and not kq.xung_dot:          # ghi đủ: giữ bản vừa lưu, không đọc lại cả bảng
                                     moc = (t_cn.id, cn_mtime)
                                     cu = vua_luu[1] if vua_luu and vua_luu[0] == moc else {}

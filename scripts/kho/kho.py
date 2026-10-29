@@ -14,6 +14,11 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
 - ID thư mục đã nhớ quá NHO_THU_MUC giây (trừ gốc, điểm vào) được kiểm lại cha / thùng rác (một files.get mỗi cấp) trước khi dùng:
   máy khác dời cây (--ghi-de dời ho_so/ vào _cu_/) thì kết nối sống lâu (giao diện, --tham-gia) không đọc / ghi vào cây đã dời.
   quen_thu_muc(p) bắt kiểm lại ngay (dieu_phoi: sau mỗi vòng nhận việc, đầu tổng hợp; nút Làm mới của giao diện chưa gọi).
+- Bớt lời gọi (Đợt A hiệu năng, 29/10/2026 — docs/kho-drive.md mục 5.9): Kho mở bằng mo_kho dùng chung bộ nhớ ID (SoNho) với mọi
+  Kho cùng gốc + Gmail trong tiến trình; một lượt ghi (LuotDo) nhớ thứ vừa dò không thấy để tạo thẳng, khỏi dò lại; anh_chup liệt
+  kê một lượt các thư mục trên đường tới nhiều file (dong_bo.day); thư mục tên ngẫu nhiên (tao_thu_muc ten_duy_nhat) và con của thư
+  mục lượt này vừa tạo trong phạm vi độc quyền của bước đang giữ khóa (LuotDo.tao_thang) tạo thẳng, không chờ chỉ mục. Dò nội bộ
+  chỉ lấy vài trường (TRUONG_DO, TRUONG_KIEM).
 - neu_phien_ban: chỉ ghi/bỏ khi file trên Drive còn đúng phiên bản đã đọc ('moi' = chỉ khi chưa có). Drive không có
   compare-and-swap nên đây là kiểm-rồi-làm, không nguyên tử — chống ghi đè thật sự nhờ khóa thuê (kho/khoa.py, giai đoạn 2).
   Drive tự tăng version vài giây sau khi tạo file dù không ai sửa (modifiedTime giữ nguyên, kiểm 26/10/2026): đừng so phiên bản
@@ -22,6 +27,7 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
 """
 
 import hashlib
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass
@@ -30,7 +36,7 @@ from pathlib import Path
 
 import config
 from kho import dinh_danh as dd
-from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoXungDot
+from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoXungDot
 
 CHO_CHI_MUC = 1.5          # giây chờ Drive đưa thư mục vừa tạo vào kết quả tìm kiếm trước khi kiểm trùng
 NHO_THU_MUC = 10           # giây tin ID thư mục đã nhớ; quá hạn thì kiểm lại cha / thùng rác trước khi dùng
@@ -40,6 +46,63 @@ LO_CHA = 40                # thư mục cha mỗi truy vấn khi liệt kê cả
 LO_ID = 20                 # ID dựng sẵn xin Drive một lần (files.generateIds) thay vì một lời gọi cho mỗi file / thư mục mới
 THU_MUC_CHUNG = ('_he_thong', 'templates', 'chuan', '_thu_nghiem')   # cấp 1, chia sẻ riêng ngoài các thư mục địa bàn
                                                                      # (_thu_nghiem: dữ liệu giả của kho_thu_song.py)
+TRUONG_DO = 'id,name,mimeType,createdTime,properties'   # dò thư mục: chọn bản sớm nhất (createdTime, id), nhận theo tên / gp
+TRUONG_KIEM = 'id,parents,trashed'                       # kiểm lại thư mục đã nhớ: máy khác dời / bỏ vào thùng rác chưa
+_CHUA_DOC = object()                                     # tai_len(cu=…): bên gọi chưa đọc p — tự đọc
+
+
+class SoNho:
+    """Bộ nhớ đường dẫn logic → ID của Kho. Kho dựng thẳng (test nhiều "máy" trong một tiến trình) có bộ riêng; mo_kho lấy bộ dùng
+    chung cho mọi Kho cùng gốc kho + Gmail trong tiến trình (so_nho_chung): bốn kết nối của giao diện, các luồng Bước 4 không dò
+    lạnh lại cùng các thư mục. Kiểm lại sau NHO_THU_MUC giây giữ nguyên ở mỗi lần dùng (T3-202); quen_thu_muc / _quen của một Kho
+    tác dụng cho cả bộ."""
+
+    def __init__(self, goc_id):
+        self.thu_muc = {'': goc_id}            # đường dẫn logic thư mục → ID (thư mục ít đổi; file luôn hỏi lại Drive)
+        self.nho_luc = {}                      # đường dẫn logic thư mục → lúc biết / kiểm lại ID (đồng hồ _dong_ho)
+        self.ten_hien_thi = {}                 # đường dẫn logic thư mục → tên hiển thị khi tạo ('bac_ninh' → 'Bắc Ninh')
+        self.da_biet = {}                      # đường dẫn logic → ID đã gặp/vừa ghi: tìm kiếm của Drive chậm vài giây sau khi tạo
+                                               # (Sheet vừa chuyển đổi không tìm thấy ngay, kiểm 26/10) nên đọc lại bằng ID
+
+
+_SO_NHO_CHUNG = {}                             # (gốc kho, Gmail) → SoNho dùng chung trong tiến trình
+_KHOA_SO_NHO = threading.Lock()
+
+
+def so_nho_chung(goc_id, email):
+    """SoNho dùng chung của (gốc kho, Gmail) trong tiến trình — ID thư mục chỉ đúng với tài khoản đã thấy nó."""
+    with _KHOA_SO_NHO:
+        return _SO_NHO_CHUNG.setdefault((goc_id, (email or '').casefold()), SoNho(goc_id))
+
+
+class LuotDo:
+    """Điều MỘT lượt ghi vừa biết, để khỏi hỏi lại Drive: một lời gọi tai_len / tao_sheet / sao_chep / di_chuyen, hoặc cả lượt đẩy
+    của dong_bo.day (đang giữ khóa của bước).
+      khong_co    đường dẫn vừa dò / vừa liệt kê thư mục cha mà không thấy → file: chưa có; thư mục: tạo thẳng theo giao thức
+                  tạo-đua (tạo, chờ chỉ mục, liệt kê, sớm nhất thắng) — khỏi dò lại 2–3 truy vấn ngay sau lần dò trước
+      da_liet_ke  thư mục vừa liệt kê con (anh_chup): file trong đó mà không thấy là chưa có
+      vua_tao     thư mục chính lượt này tạo (thắng tạo-đua hoặc tạo thẳng)
+      tao_thang   phạm vi chỉ bước đang giữ khóa này tạo thư mục (ke_hoach.KeHoach.doc_quyen): thư mục con của một thư mục trong
+                  vua_tao nằm trong phạm vi được tạo thẳng — không chờ chỉ mục, không liệt kê kiểm trùng: máy khác muốn tạo đúng
+                  thư mục con đó phải cùng giữ khóa của bước. Thư mục gốc của phạm vi (cha nằm ngoài) vẫn tạo-đua."""
+
+    def __init__(self, tao_thang=()):
+        self.khong_co, self.da_liet_ke, self.vua_tao = set(), set(), set()
+        self.tao_thang = tuple(dd.chuan_duong_dan(x) for x in tao_thang)
+
+    def tao_thang_duoc(self, p):
+        cha = dd.cha(p)
+        return cha in self.vua_tao and any(cha == x or cha.startswith(x + '/') for x in self.tao_thang)
+
+    def chua_co(self, p):
+        """File p (chưa từng ghi trong lượt — file lượt này ghi đã có ID đã biết) chắc chưa có theo điều lượt này vừa biết: vừa dò
+        không thấy; thư mục cha do chính lượt này tạo (thắng tạo-đua: lúc tạo còn rỗng — thua thì thư mục của máy khác, dò như cũ);
+        hoặc thư mục cha vừa liệt kê mà không có p — trừ tên logic '.xlsx' (Google Sheet tạo tay trên web, không có thuộc tính gn,
+        liệt kê ra tên không đuôi): dò theo tên như cũ."""
+        cha = dd.cha(p)
+        if p in self.khong_co or cha in self.vua_tao:
+            return True
+        return cha in self.da_liet_ke and dd.ten_tren_drive(p, dd.SHEET) == dd.ten(p)
 
 
 def la_dia_ban(p):
@@ -107,14 +170,12 @@ def _ma_phien(p):
 
 
 class Kho:
-    def __init__(self, dr, goc_id, kho_email, ai, cho_chi_muc=CHO_CHI_MUC, ngu=time.sleep):
+    def __init__(self, dr, goc_id, kho_email, ai, cho_chi_muc=CHO_CHI_MUC, ngu=time.sleep, so_nho=None):
         self.dr, self.goc_id, self.kho_email, self.ai = dr, goc_id, kho_email, ai
         self.cho_chi_muc, self.ngu = cho_chi_muc, ngu
-        self._thu_muc = {'': goc_id}           # đường dẫn logic thư mục → ID (thư mục ít đổi; file luôn hỏi lại Drive)
-        self._nho_luc = {}                     # đường dẫn logic thư mục → lúc biết / kiểm lại ID (đồng hồ _dong_ho)
-        self._ten_hien_thi = {}                # đường dẫn logic thư mục → tên hiển thị khi tạo ('bac_ninh' → 'Bắc Ninh')
-        self._da_biet = {}                     # đường dẫn logic → ID đã gặp/vừa ghi: tìm kiếm của Drive chậm vài giây sau khi tạo
-                                               # (Sheet vừa chuyển đổi không tìm thấy ngay, kiểm 26/10) nên đọc lại bằng ID
+        so_nho = so_nho if so_nho is not None else SoNho(goc_id)        # mo_kho: bộ dùng chung trong tiến trình (so_nho_chung)
+        self._thu_muc, self._nho_luc = so_nho.thu_muc, so_nho.nho_luc   # ý nghĩa từng bộ: SoNho
+        self._ten_hien_thi, self._da_biet = so_nho.ten_hien_thi, so_nho.da_biet
         self.trung = []                        # [(đường dẫn, [ID bản thừa])] gặp khi dò
         self._id_san = []                      # ID dựng sẵn chưa dùng (LO_ID một lần)
 
@@ -157,7 +218,7 @@ class Kho:
     def _tim_diem_vao(self, p):
         q = (f"properties has {{ key='gv' and value='{dd.thoat_truy_van(p)}' }} and mimeType = '{dd.MIME_THU_MUC}' "
              'and trashed = false')
-        chinh, thua = dd.chon_ban_chinh(self.dr.files_list(q))
+        chinh, thua = dd.chon_ban_chinh(self.dr.files_list(q, fields=TRUONG_DO))
         if thua:
             self.trung.append((p, [f['id'] for f in thua]))
         return chinh
@@ -166,9 +227,11 @@ class Kho:
         """Tên logic của file trên kho (thuộc tính gn, không có thì tên Drive) dạng NFC — file tải tay lên web có thể mang tên gõ dấu rời."""
         return unicodedata.normalize('NFC', (f.get('properties') or {}).get('gn') or f.get('name') or '')
 
-    def _tim_con(self, cha_id, p):
-        """File/thư mục con có đường dẫn logic p ngay dưới cha_id, hoặc None."""
-        ds = self.dr.files_list(dd.truy_van_theo_gp(cha_id, p))
+    def _tim_con(self, cha_id, p, truong=None):
+        """File/thư mục con có đường dẫn logic p ngay dưới cha_id, hoặc None. truong: chỉ lấy các trường này (dò thư mục: TRUONG_DO);
+        None = đủ trường của TepKho."""
+        kw = {'fields': truong} if truong else {}
+        ds = self.dr.files_list(dd.truy_van_theo_gp(cha_id, p), **kw)
         if not ds:                                       # chưa có gp: tải thẳng trên web → nhận theo tên
             # Hỏi cả tên dạng NFC lẫn NFD: file đặt tên bằng dấu tổ hợp trên web vẫn được nhận, không bị tải lại thành bản trùng;
             # một file không nhận hai lần nếu Drive coi hai dạng là một
@@ -176,14 +239,14 @@ class Kho:
             da_thay = set()
             for t in sorted(ten_ung_vien):
                 q = f"'{dd.thoat_truy_van(cha_id)}' in parents and name = '{dd.thoat_truy_van(t)}' and trashed = false"
-                for f in self.dr.files_list(q):
+                for f in self.dr.files_list(q, **kw):
                     if 'gp' not in (f.get('properties') or {}) and f['id'] not in da_thay:
                         da_thay.add(f['id'])
                         ds.append(f)
         if not ds and len(p.split('/')) <= 2 and config.chuan_hoa_ten(dd.ten(p)) == dd.ten(p):
             # Thư mục tỉnh/phường tạo tay trên web mang tên có dấu ("Bắc Ninh", "Cẩm Lý") ↔ tên logic không dấu (bac_ninh, cam_ly)
             q = f"'{dd.thoat_truy_van(cha_id)}' in parents and mimeType = '{dd.MIME_THU_MUC}' and trashed = false"
-            ds = [f for f in self.dr.files_list(q) if 'gp' not in (f.get('properties') or {})
+            ds = [f for f in self.dr.files_list(q, **kw) if 'gp' not in (f.get('properties') or {})
                   and config.chuan_hoa_ten(f.get('name') or '') == dd.ten(p)]
         chinh, thua = dd.chon_ban_chinh(ds)
         if thua:
@@ -195,19 +258,20 @@ class Kho:
         self._nho_luc[p] = _dong_ho()
 
     def _con_dung_cho(self, fid, cha_id):
-        """Thư mục fid còn ngay dưới cha_id và chưa vào thùng rác (máy khác chưa dời / bỏ) — một files.get."""
+        """Thư mục fid còn ngay dưới cha_id và chưa vào thùng rác (máy khác chưa dời / bỏ) — một files.get (chỉ cha + thùng rác)."""
         try:
-            f = self.dr.files_get(fid)
+            f = self.dr.files_get(fid, fields=TRUONG_KIEM)
         except (KhoLoiHttp, KhoKhongCoQuyen):
             return False
         return bool(f) and not f.get('trashed') and cha_id in (f.get('parents') or [])
 
-    def _id_thu_muc(self, p, tao=False):
+    def _id_thu_muc(self, p, tao=False, luot=None):
         """ID thư mục logic p ('' = gốc); chưa có → None, hoặc tạo cả chuỗi nếu tao=True. ID đã nhớ quá NHO_THU_MUC giây (trừ gốc,
-        điểm vào) được kiểm lại cha / thùng rác trước khi dùng; sai (máy khác dời / bỏ) thì quên p và mọi thứ bên dưới rồi dò lại."""
+        điểm vào) được kiểm lại cha / thùng rác trước khi dùng; sai (máy khác dời / bỏ) thì quên p và mọi thứ bên dưới rồi dò lại.
+        luot (LuotDo): thư mục vừa dò không thấy trong lượt thì tạo thẳng (vẫn tạo-đua), khỏi dò lại; ghi lại thứ dò không thấy."""
         p = dd.chuan_duong_dan(p) if p else ''
-        if p in self._thu_muc:
-            fid = self._thu_muc[p]
+        fid = self._thu_muc.get(p)                       # get: Kho / SoNho dùng chung nhiều luồng, kiểm-rồi-lấy có thể KeyError
+        if fid is not None:
             if not p or la_diem_vao(p) or _dong_ho() - self._nho_luc.get(p, float('-inf')) < NHO_THU_MUC:
                 return fid
             cha_id = self._id_thu_muc(dd.cha(p))
@@ -215,35 +279,54 @@ class Kho:
                 self._nho_luc[p] = _dong_ho()
                 return fid
             self._quen(p)
+        if luot is not None and p in luot.khong_co:      # vừa dò / liệt kê không thấy trong lượt này: khỏi dò lại
+            if not tao:
+                return None
+            f = self._tao_thu_muc_dua(self._id_thu_muc(dd.cha(p), tao, luot), p, luot)
+            self._nho(p, f['id'])
+            return f['id']
         if la_diem_vao(p):
             f = self._tim_diem_vao(p)
             if f is not None:
                 self._nho(p, f['id'])
                 return f['id']
-        cha_id = self._id_thu_muc(dd.cha(p), tao)
+        cha_id = self._id_thu_muc(dd.cha(p), tao, luot)
         if cha_id is None:
+            if luot is not None:
+                luot.khong_co.add(p)
             return None
-        f = self._tim_con(cha_id, p)
+        f = self._tim_con(cha_id, p, TRUONG_DO)
         if f is None:
+            if luot is not None:
+                luot.khong_co.add(p)
             if not tao:
                 return None
-            f = self._tao_thu_muc_dua(cha_id, p)
+            f = self._tao_thu_muc_dua(cha_id, p, luot)
         elif dd.kieu_tu_mime(f.get('mimeType')) != dd.THU_MUC:
             raise KhoXungDot(f'"{p}" trên kho là file, không phải thư mục')
         self._nho(p, f['id'])
         return f['id']
 
-    def _tao_thu_muc_dua(self, cha_id, p):
-        moi = self.dr.tao_thu_muc(self._ten_hien_thi.get(p, dd.ten(p)), cha_id, self._thuoc_tinh(p, dd.THU_MUC),
-                                  file_id=self._id_moi())
+    def _tao_thu_muc_dua(self, cha_id, p, luot=None):
+        """Tạo thư mục p dưới cha_id an toàn khi máy khác tạo cùng lúc: tạo bằng ID dựng sẵn, chờ chỉ mục, liệt kê theo gp, bản sớm
+        nhất thắng (bản của mình chưa vào chỉ mục vẫn được tính), thua thì bỏ bản của mình. luot.tao_thang_duoc(p) (con của thư mục
+        lượt này vừa tạo, trong phạm vi độc quyền của bước đang giữ khóa) → tạo thẳng, không chờ, không liệt kê."""
+        ten, tt = self._ten_hien_thi.get(p, dd.ten(p)), self._thuoc_tinh(p, dd.THU_MUC)
+        if luot is not None and luot.tao_thang_duoc(p):
+            f = self.dr.tao_thu_muc(ten, cha_id, tt, file_id=self._id_moi(), fields=TRUONG_DO)
+            luot.vua_tao.add(p)
+            return f
+        moi = self.dr.tao_thu_muc(ten, cha_id, tt, file_id=self._id_moi(), fields=TRUONG_DO)
         if self.cho_chi_muc:
             self.ngu(self.cho_chi_muc)
-        ds = self.dr.files_list(dd.truy_van_theo_gp(cha_id, p))
+        ds = self.dr.files_list(dd.truy_van_theo_gp(cha_id, p), fields=TRUONG_DO)
         if moi['id'] not in {f['id'] for f in ds}:       # chỉ mục chưa kịp có thư mục của mình: vẫn tính nó
             ds.append(moi)
         chinh, _ = dd.chon_ban_chinh(ds)
         if chinh['id'] != moi['id']:
             self.dr.vao_thung_rac(moi['id'])            # thư mục của mình vừa tạo, còn rỗng
+        elif luot is not None:
+            luot.vua_tao.add(p)                         # chỉ khi mình thắng: thua là có máy khác đang tạo trong cây này
         return chinh
 
     def nho_thu_muc(self, khac):
@@ -262,14 +345,14 @@ class Kho:
         giao diện — chưa gọi, kết nối giao diện chờ hết NHO_THU_MUC). Không quên ID: dò lại bằng tìm kiếm có thể chưa thấy thư mục
         vừa tạo."""
         p = dd.chuan_duong_dan(p) if p else ''
-        for k in [k for k in self._nho_luc if not p or k == p or k.startswith(p + '/')]:
-            del self._nho_luc[k]
+        for k in [k for k in list(self._nho_luc) if not p or k == p or k.startswith(p + '/')]:   # list(): luồng khác đang thêm
+            self._nho_luc.pop(k, None)
 
     def _quen(self, p):
         """Bỏ ID đã nhớ của p và mọi thứ bên dưới (sau khi di chuyển / bỏ vào thùng rác)."""
         for nho in (self._thu_muc, self._da_biet, self._nho_luc):
-            for k in [k for k in nho if k and (k == p or k.startswith(p + '/'))]:
-                del nho[k]
+            for k in [k for k in list(nho) if k and (k == p or k.startswith(p + '/'))]:
+                nho.pop(k, None)
 
     def _bat_buoc(self, p):
         t = self.thong_tin(p)
@@ -286,9 +369,13 @@ class Kho:
                              '— người/máy khác vừa ghi; đọc lại rồi làm lại')
 
     # ---- đọc ----
-    def thong_tin(self, p):
+    def thong_tin(self, p, luot=None, tao_cha=False):
+        """TepKho của đường dẫn logic p, hoặc None. ID đã biết → đọc lại theo ID (files.get). luot (LuotDo, nội bộ: tai_len,
+        dong_bo.day): file lượt này vừa biết chắc chưa có (dò không thấy, thư mục cha vừa liệt kê không có) → None, khỏi dò lại.
+        tao_cha (nội bộ: dong_bo.day ngay trước khi ghi p): thư mục cha chưa có thì tạo trước (tạo-đua) rồi mới quyết — thua tạo-đua
+        thì thư mục là của máy khác và p được dò trong đó, không coi là chưa có (rà soát RV-3); thắng thì p chắc chưa có, không dò."""
         p = dd.chuan_duong_dan(p)
-        cha_id = self._id_thu_muc(dd.cha(p))
+        cha_id = self._id_thu_muc(dd.cha(p), tao=tao_cha, luot=luot)
         if cha_id is None:
             return None
         fid = self._da_biet.get(p)
@@ -300,7 +387,11 @@ class Kho:
             if f and not f.get('trashed') and cha_id in (f.get('parents') or []):
                 return self._tep(p, f)
             self._da_biet.pop(p, None)
+        elif luot is not None and luot.chua_co(p):
+            return None
         f = self._tim_con(cha_id, p)
+        if f is None and luot is not None:
+            luot.khong_co.add(p)
         return self._tep(p, f) if f else None
 
     def ton_tai(self, p):
@@ -374,6 +465,50 @@ class Kho:
         tra(goc)
         return out
 
+    def anh_chup(self, cac_goc, cac_tep, luot):
+        """Bản trên kho bây giờ của nhiều file một lượt (dong_bo.day trước khi đẩy), thay cho dò từng file (2–3 truy vấn tìm kiếm mỗi
+        file mới, mà trước 29/10/2026 dò hai lần): từ mỗi thư mục gốc trong cac_goc liệt kê xuống theo tầng, chỉ vào thư mục nằm trên
+        đường tới cac_tep, mỗi tầng ≤ LO_CHA thư mục một truy vấn. Gốc là file thì đọc thẳng (thong_tin). → {đường dẫn: TepKho} mọi
+        file / thư mục gặp trên đường (file nhớ ID: thong_tin sau đó đọc lại theo ID). Ghi vào luot: thư mục đã liệt kê
+        (luot.da_liet_ke — file trong đó không thấy là chưa có, như dò: tìm kiếm của Drive chậm vài giây sau khi tạo) và thư mục trên
+        đường mà không có (luot.khong_co — đẩy thì tạo thẳng, khỏi dò lại)."""
+        thay = {}
+        tep = {dd.chuan_duong_dan(p) for p in cac_tep}
+        for goc in sorted({dd.chuan_duong_dan(g) for g in cac_goc}):
+            if goc in tep:
+                t = self.thong_tin(goc, luot=luot)
+                if t is not None:
+                    thay[goc] = t
+            con_can = {}                                     # thư mục cần liệt kê → các thư mục con của nó cũng cần
+            for p in tep:
+                if not p.startswith(goc + '/'):
+                    continue
+                x = dd.cha(p)
+                con_can.setdefault(x, set())
+                while x != goc:
+                    cha = dd.cha(x)
+                    if x in con_can.setdefault(cha, set()):
+                        break
+                    con_can[cha].add(x)
+                    x = cha
+            if not con_can:
+                continue
+            id_goc = self._id_thu_muc(goc, luot=luot)
+            tang = [(goc, id_goc)] if id_goc is not None else []
+            while tang:
+                tiep = []
+                for p_cha, ds in self._con_theo_lo(tang).items():
+                    luot.da_liet_ke.add(p_cha)
+                    for t in ds:
+                        thay[t.duong_dan] = t
+                        if t.kieu == dd.THU_MUC and t.duong_dan in con_can:
+                            tiep.append((t.duong_dan, t.id))
+                tang = tiep
+            # gốc không có: _id_thu_muc đã ghi vào luot.khong_co; thư mục trên đường mà không gặp (cha không có, hoặc cha vừa liệt
+            # kê không có) cũng chưa có — gặp nhưng là file thì để nguyên: đẩy vào đó sẽ báo KhoXungDot như dò
+            luot.khong_co.update(x for x in con_can if x != goc and x not in thay)
+        return thay
+
     def doc_bytes(self, p, toi_da=TOI_DA_DOC_BYTES):
         """Nội dung vào bộ nhớ (JSON nhỏ, ảnh xem rà soát) — không ghi đĩa. Sheet → bytes xlsx."""
         t = self._bat_buoc(p)
@@ -383,17 +518,33 @@ class Kho:
             raise KhoLoi(f'{p} nặng {t.kich_thuoc / 1e6:.1f} MB, quá {toi_da / 1e6:.0f} MB để đọc vào bộ nhớ — dùng tai_ve')
         return self.dr.doc_noi_dung(t.id, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
 
-    def tai_ve(self, p, dich):
-        """Tải về dich (Sheet → xlsx), kiểm sha256 với Drive. Trả TepKho lúc tải."""
-        t = self._bat_buoc(p)
+    def tai_ve(self, p, dich, t=None):
+        """Tải về dich (Sheet → xlsx), kiểm sha256 với Drive. Trả TepKho của đúng bản đã tải. t: TepKho của p bên gọi vừa liệt kê
+        (dong_bo.keo) — tải theo ID và sha256 của nó, khỏi đọc lại; lệch sha256 (file bị thay nội dung sau lúc liệt kê) thì đọc lại
+        theo đường dẫn một lần rồi tải bản hiện tại (rà soát RV-2), vẫn lệch → KhoLechSha. Bên gọi ghi bản gốc theo TepKho trả về."""
+        tu_liet_ke, t = t is not None, t or self._bat_buoc(p)
         if t.kieu == dd.THU_MUC:
             raise KhoLoi(f'{p} là thư mục — tải từng file (liet_ke)')
-        self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
+        try:
+            self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
+        except KhoLechSha:
+            if not tu_liet_ke:
+                raise
+            t = self._bat_buoc(p)                         # như trước 29/10/2026: đọc theo ID đã biết (files.get), tải đúng bản hiện tại
+            self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
         return t
 
     # ---- ghi ----
-    def tao_thu_muc(self, p):
+    def tao_thu_muc(self, p, ten_duy_nhat=False):
+        """Thư mục p (tạo cả chuỗi nếu chưa có). ten_duy_nhat=True: tên cuối của p có phần ngẫu nhiên do bên gọi sinh (dieu_phoi:
+        _tam/<Mã>__<hex>) nên không máy nào khác tạo được — tạo thẳng, không dò, không chờ chỉ mục, không liệt kê kiểm trùng; thư
+        mục cha vẫn dò / tạo-đua như thường."""
         p = dd.chuan_duong_dan(p)
+        if ten_duy_nhat:
+            f = self.dr.tao_thu_muc(self._ten_hien_thi.get(p, dd.ten(p)), self._id_thu_muc(dd.cha(p), tao=True),
+                                    self._thuoc_tinh(p, dd.THU_MUC), file_id=self._id_moi())
+            self._nho(p, f['id'])
+            return self._tep(p, f)
         fid = self._id_thu_muc(p, tao=True)
         return self._tep(p, self.dr.files_get(fid))       # đọc theo ID vừa có: không dò lại (tìm kiếm chậm sau khi tạo)
 
@@ -427,16 +578,24 @@ class Kho:
             meta['name'] = ten                       # danh tính nằm ở thuộc tính nên đổi tên hiển thị không ảnh hưởng gì
         return self._tep(p, self.dr.sua(t.id, meta)) if meta else t
 
-    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None, biet_chua_co=False):
+    def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None, biet_chua_co=False,
+                cu=_CHUA_DOC, luot=None):
         """Đưa nguon (đường dẫn file hoặc bytes) lên đường dẫn logic p: chưa có thì tạo (kèm thư mục cha), có thì thay nội dung
         (giữ ID, quyền, lịch sử phiên bản). kieu=SHEET: xlsx được Drive chuyển thành Google Sheet tên không đuôi .xlsx.
         File nhị phân được kiểm sha256 ngay khi Drive trả về. thuoc_tinh: thuộc tính thêm (ngắn) ghi cùng lần tải, đọc lại được qua
-        truy vấn liệt kê mà không tải nội dung. biet_chua_co: bên gọi vừa liệt kê thư mục cha và không thấy p (chuyển dữ liệu) — bỏ
-        bước dò p, mất ba truy vấn tìm kiếm cho mỗi file mới; ai tạo p xen giữa thì thành hai file cùng tên (dò sau chọn bản sớm nhất)."""
+        truy vấn liệt kê mà không tải nội dung. biet_chua_co: bên gọi vừa liệt kê thư mục cha và không thấy p (chuyển dữ liệu, kết
+        quả vào _tam/ tên ngẫu nhiên) — bỏ bước dò p, mất 2–3 truy vấn tìm kiếm cho mỗi file mới; ai tạo p xen giữa thì thành hai file
+        cùng tên (dò sau chọn bản sớm nhất). cu: TepKho của p bên gọi VỪA đọc (dong_bo.day: đọc lại theo ID ngay trước khi quyết theo
+        quy tắc ba bên) — kiểm neu_phien_ban trên bản đó, khỏi đọc lại; None = như biet_chua_co. luot (LuotDo): lượt ghi của bên gọi
+        (dong_bo.day cả lượt đẩy); không có thì mỗi lời gọi một lượt — dò p không thấy thì tạo thư mục cha thẳng, khỏi dò lại."""
         if kieu not in (dd.NHI_PHAN, dd.SHEET):
             raise ValueError(f'tai_len chỉ cho file nhị phân hoặc Sheet, nhận {kieu!r}')
         p = dd.chuan_duong_dan(p)
-        cu = None if biet_chua_co else self.thong_tin(p)
+        luot = luot if luot is not None else LuotDo()
+        if biet_chua_co:
+            cu = None
+        elif cu is _CHUA_DOC:
+            cu = self.thong_tin(p, luot=luot)
         self._kiem_phien_ban(p, cu, neu_phien_ban)
         if cu is not None and cu.kieu != kieu:
             raise KhoXungDot(f'{p} trên kho là {cu.kieu}, không ghi đè bằng {kieu}')
@@ -449,7 +608,7 @@ class Kho:
         if cu is not None:
             f = self.dr.tai_len(nguon, {'properties': tt}, file_id=cu.id, mime=mime, tien_do=tien_do)
         else:
-            meta = {'name': dd.ten_tren_drive(p, kieu), 'parents': [self._id_thu_muc(dd.cha(p), tao=True)], 'properties': tt}
+            meta = {'name': dd.ten_tren_drive(p, kieu), 'parents': [self._id_thu_muc(dd.cha(p), tao=True, luot=luot)], 'properties': tt}
             if kieu == dd.SHEET:
                 meta['mimeType'] = dd.MIME_SHEET      # Google Sheet không nhận ID dựng sẵn (generatedIdNotSupported, kiểm 26/10)
             else:
@@ -465,20 +624,20 @@ class Kho:
 
     def tao_sheet(self, p):
         """Google Sheet rỗng ở đường dẫn logic p (lớp bảng điền cấu trúc sau)."""
-        p = dd.chuan_duong_dan(p)
-        self._kiem_phien_ban(p, self.thong_tin(p), 'moi')
+        p, luot = dd.chuan_duong_dan(p), LuotDo()
+        self._kiem_phien_ban(p, self.thong_tin(p, luot=luot), 'moi')
         f = self.dr.tao({'name': dd.ten_tren_drive(p, dd.SHEET), 'mimeType': dd.MIME_SHEET,      # Sheet: không ID dựng sẵn
-                         'parents': [self._id_thu_muc(dd.cha(p), tao=True)], 'properties': self._thuoc_tinh(p, dd.SHEET)})
+                         'parents': [self._id_thu_muc(dd.cha(p), tao=True, luot=luot)], 'properties': self._thuoc_tinh(p, dd.SHEET)})
         return self._tep(p, f)
 
     def di_chuyen(self, cu, moi, *, neu_phien_ban=None):
         """Đổi chỗ/đổi tên giữ nguyên ID (một lời gọi, kể cả cả thư mục với mọi file con)."""
-        cu, moi = dd.chuan_duong_dan(cu), dd.chuan_duong_dan(moi)
+        cu, moi, luot = dd.chuan_duong_dan(cu), dd.chuan_duong_dan(moi), LuotDo()
         t = self._bat_buoc(cu)
         self._kiem_phien_ban(cu, t, neu_phien_ban)
-        if self.thong_tin(moi) is not None:
+        if self.thong_tin(moi, luot=luot) is not None:
             raise KhoXungDot(f'Đã có {moi} trên kho — không di chuyển đè')
-        cha_cu, cha_moi = self._id_thu_muc(dd.cha(cu)), self._id_thu_muc(dd.cha(moi), tao=True)
+        cha_cu, cha_moi = self._id_thu_muc(dd.cha(cu)), self._id_thu_muc(dd.cha(moi), tao=True, luot=luot)
         meta = {}
         if dd.ten(cu) != dd.ten(moi):
             tt = self._thuoc_tinh(moi, t.kieu)
@@ -509,12 +668,13 @@ class Kho:
 
     def sao_chep(self, nguon, dich):
         """Bản sao file (không sao được thư mục — Drive không hỗ trợ); bản sao thuộc người đang đăng nhập."""
-        nguon, dich = dd.chuan_duong_dan(nguon), dd.chuan_duong_dan(dich)
+        nguon, dich, luot = dd.chuan_duong_dan(nguon), dd.chuan_duong_dan(dich), LuotDo()
         t = self._bat_buoc(nguon)
         if t.kieu == dd.THU_MUC:
             raise KhoLoi(f'{nguon} là thư mục — Drive không sao chép thư mục')
-        self._kiem_phien_ban(dich, self.thong_tin(dich), 'moi')
-        f = self.dr.sao_chep(t.id, {'name': dd.ten_tren_drive(dich, t.kieu), 'parents': [self._id_thu_muc(dd.cha(dich), tao=True)],
+        self._kiem_phien_ban(dich, self.thong_tin(dich, luot=luot), 'moi')
+        f = self.dr.sao_chep(t.id, {'name': dd.ten_tren_drive(dich, t.kieu),
+                                    'parents': [self._id_thu_muc(dd.cha(dich), tao=True, luot=luot)],
                                     'properties': self._thuoc_tinh(dich, t.kieu)})
         return self._tep(dich, f)
 

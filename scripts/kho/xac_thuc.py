@@ -22,6 +22,7 @@ from kho.loi import KhoChuaDangNhap, KhoLoi
 PHAM_VI = ('https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets')
 VAI = ('nguoi', 'kho')
 URL_THU_HOI = 'https://oauth2.googleapis.com/revoke'
+UA_GZIP = 'GTDD-kho (gzip)'          # User-Agent có "gzip": điều kiện để Google nén phản hồi
 
 
 def _dpapi():
@@ -74,10 +75,25 @@ def doc_token(vai='nguoi'):
     return Credentials.from_authorized_user_info(info, PHAM_VI)
 
 
+def moc_token(vai='nguoi'):
+    """Mốc của file token (giờ sửa ns, cỡ) — đổi khi đăng nhập lại; None nếu chưa có. Không đọc nội dung token."""
+    try:
+        st = duong_dan_token(vai).stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
 def phien_tu_creds(creds):
-    """requests.Session đã gắn token (tự làm mới access token khi hết hạn, trong bộ nhớ)."""
+    """requests.Session đã gắn token (tự làm mới access token khi hết hạn, trong bộ nhớ). Xin phản hồi nén gzip: Google chỉ nén khi
+    có CẢ Accept-Encoding: gzip lẫn chữ "gzip" trong User-Agent (https://developers.google.com/workspace/drive/api/guides/performance,
+    29/10/2026). Đo trên Drive thật 30/10/2026: phản hồi vốn đã nén trước khi thêm header này (requests mặc định gửi Accept-Encoding:
+    gzip, deflate) nên không giảm thêm byte — giữ cho tường minh; tải nội dung file (drive_rest.tai_ve) xin bản không nén để tải tiếp
+    bằng Range."""
     from google.auth.transport.requests import AuthorizedSession
-    return AuthorizedSession(creds)
+    s = AuthorizedSession(creds)
+    s.headers.update({'Accept-Encoding': 'gzip', 'User-Agent': UA_GZIP})
+    return s
 
 
 def phien_http(vai='nguoi'):

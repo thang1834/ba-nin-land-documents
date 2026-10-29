@@ -199,7 +199,8 @@ def test_day_kiem_de_nghi_so_huu_roi_xoa_vung_tam(mc, job):
     so = ky.thong_tin(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx')
     assert so.kieu == dd.SHEET and ky.doc_bytes(so.duong_dan) == b'so theo doi v2' and so.chu == KHO
     assert ky.thong_tin(f'{DB}/dot/p1/phan_loai/~$PHAN_LOAI_DAT.xlsx') is None
-    assert dong_bo.day(an, vt, pham_vi) == da                                            # chạy lại: không đẩy trùng
+    assert dong_bo.day(an, vt, pham_vi) == {p: {k: v for k, v in kq.items() if k != 'da_kiem'}      # chạy lại: không đẩy trùng;
+                                            for p, kq in da.items()}                                # da_kiem lượt trước bỏ (RV-1)
     dong_bo.kiem(an, vt)
     kq = dong_bo.de_nghi_so_huu(an, vt)
     assert len(kq.xong) == 4 and not kq.loi                                              # dot, p1, phan_loai, PHAN_LOAI_DAT.xlsx
@@ -239,13 +240,22 @@ def test_day_file_bi_xoa_tren_may(mc, job):
     assert an.thong_tin(f'{DB}/dot/p1/log/cu.log') is None and an.thong_tin(f'{DB}/dau_vao/excel/TDP Bích Động.xlsx')
 
 
-def test_kiem_lech_sha_thi_giu_vung_tam(mc, job):
+def test_kiem_lech_sha_thi_giu_vung_tam(mc, job, monkeypatch):
+    """Drive lưu nội dung khác bản gửi mà phản hồi tải lên không có sha256 (lúc tải không kiểm được): kiem đọc lại, bắt lệch, giữ
+    vùng tạm. Từ 29/10/2026 file Drive đã trả sha256 khớp lúc tải lên thì kiem không đọc lại (tests/test_hieu_nang_kho_nen.py)."""
     an, vt = job
     f = vt.cuc_bo(f'{DB}/dot/p1/a.json')
     f.parent.mkdir(parents=True)
     f.write_bytes(b'{}')
+    goc_tai_len = an.dr.tai_len
+
+    def tai_len_sai(nguon, meta, **kw):
+        tra = goc_tai_len(b'bi doi tren duong', meta, **kw)
+        tra.pop('sha256Checksum', None)
+        return tra
+    monkeypatch.setattr(an.dr, 'tai_len', tai_len_sai)
     da = dong_bo.day(an, vt, [f'{DB}/dot/p1'])
-    mc.files[da[f'{DB}/dot/p1/a.json']['id']]['noi_dung'] = b'bi doi tren duong'
+    assert not da[f'{DB}/dot/p1/a.json'].get('da_kiem')
     with pytest.raises(KhoLoi, match='sha256'):
         dong_bo.kiem(an, vt)
     assert vt.trang_thai()['pha'] == 'loi'
