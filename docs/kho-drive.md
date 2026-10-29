@@ -136,7 +136,7 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 
 - `kho/vung_tam.py` — vùng tạm:
   - mỗi lần chạy bước một thư mục tạm ASCII `<GTDD_KHO_TAM hoặc C:\GTDD_TAM>\<máy>\<yyyymmdd_hhmmss>_b<bước>_<hex>\` gồm `data\…` (cây giống `data/`) và `_kho\trang_thai.json` + `nhat_ky.jsonl` ghi từng pha (`moi → keo → keo_xong → chay → day → kiem → kiem_xong`);
-  - chỉ người dùng Windows hiện tại đọc được (`icacls`);
+  - chỉ người dùng Windows hiện tại đọc được (`icacls`); `icacls` lỗi (ổ USB / exFAT / FAT32 không có quyền NTFS, tài khoản không được đổi quyền) thì bước vẫn chạy, log bộ chạy in `[kho] ⚠ Không siết được quyền vùng tạm …` và nhật ký vùng tạm ghi `icacls_loi` (trước 29/10/2026 lặng im — rà soát T4-205);
   - **chỉ xóa khi pha `kiem_xong`**; `con_sot()` liệt kê vùng tạm dở dang để đẩy tiếp;
   - `trang_thai.json` ghi PID bộ chạy (`pid_bo_chay`, lúc tạo) và script (`pid_script`); `dang_song()` — một trong hai còn là tiến trình python (Windows: `OpenProcess`, PID cấp lại cho chương trình khác coi như chết) và ra đời trước lần ghi `trang_thai.json` cuối (`GetProcessTimes`: sau mất điện Windows cấp lại PID cũ cho một python khác — máy chủ Streamlit, chính bộ chạy `--tiep-tuc` — thì không coi là job còn chạy; rà soát RV-3, 29/10/2026) — cho biết lần chạy còn sống ở tiến trình khác trên máy (chạy ở dòng lệnh, ngoài giao diện): `--tiep-tuc` và `giai_phong_cua_may` không đụng. `con_sot()` vẫn trả cả lần chạy sống (trang Bản đồ cần để Hủy riêng script).
 - `kho/khoa.py` — khóa thuê:
@@ -469,7 +469,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 
 ### 8.1 Thanh bên, khối ☁ Kho Drive (`kho_ui.ve_thanh_ben`)
 
-- Chưa đăng nhập → nút **Đăng nhập Google** chạy `kho_dang_nhap.py` ở tiến trình riêng (trang Google mở trong trình duyệt của máy, thanh bên chờ, có nút *Hủy đăng nhập*) và mọi trang trừ Hỏi đáp chỉ nhắc đăng nhập.
+- Chưa đăng nhập → nút **Đăng nhập Google** chạy `kho_dang_nhap.py` ở tiến trình riêng (trang Google mở trong trình duyệt của máy, thanh bên chờ, có nút *Hủy đăng nhập*) và mọi trang trừ Hỏi đáp chỉ nhắc đăng nhập. Tiến trình đăng nhập giữ ở mức máy chủ giao diện (`kho_ui._dang_nhap`), không theo phiên trình duyệt: F5 hay mở tab mới lúc đang chờ vẫn thấy "Đang chờ…" và Hủy được, không mở thêm tiến trình / tab Google thứ hai (trước 29/10/2026 phiên mới lại hiện nút, bấm thì tiến trình cũ mồ côi chờ mãi — rà soát T5-105 / T5-204). Tiến trình đăng nhập chưa có hạn chờ: tab Google bị đóng thì bấm *Hủy đăng nhập* rồi đăng nhập lại.
 - Đã đăng nhập:
   - Gmail + nút đăng xuất (biểu tượng);
   - thanh dung lượng Gmail của mình và của kho (bản ghi `_he_thong/dung_luong.json` của máy quản trị — cảnh báo ≥ 80 %, chặn ≥ 95 %, bản ghi cũ → "Việc nền kho không cập nhật từ …");

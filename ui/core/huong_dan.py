@@ -189,11 +189,13 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: bổ sung `<Mã>-GT.pdf`, chạy lại hồ sơ |
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ *Tách* |
 | Chấm điểm báo `Chưa có bộ chuẩn data/chuan/bo_chuan.json` | Lập bộ chuẩn từ bảng rà soát đã kiểm: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "{db}/dot/<phiên>/ra_soat.xlsx"` rồi chấm lại |
+| Chấm điểm báo `✗ Bộ chuẩn … không đọc được …` | Bộ chuẩn bị hỏng (sửa tay sai): lập lại bằng `--tao-chuan-tu-ra-soat` như dòng trên rồi chấm lại |
 | Chế độ kho: chấm điểm báo `Chưa thấy bộ chuẩn chuan/bo_chuan.json trên kho` | Kho chưa có bộ chuẩn hoặc Gmail của bạn chưa được chia sẻ thư mục `chuan/`: nhờ quản trị |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `ra_soat.xlsx` trong Excel rồi Lưu lại |
+| `LibreOffice không chuyển được … Chi tiết: mã thoát …` (Bước 0 / Bước 1) hoặc `LibreOffice không tạo file — chạy lại Bước 5 …` (Bước 5, báo cáo bị đánh dấu chưa đạt) | Chạy lại bước đó; còn lỗi thì mở Task Manager, kết thúc `soffice.exe` / `soffice.bin` rồi chạy lại (Bước 1: hoặc mở file bằng Excel, **Lưu dưới dạng .xlsx**). Mã `0xC0000409`: thư mục dữ liệu nằm sâu quá — báo người bảo trì chuyển về thư mục ngắn như `C:\\BaNin` |
 | `Không tìm thấy LibreOffice` | Cài LibreOffice để kiểm công thức; báo cáo vẫn tạo nhưng bị đánh dấu chưa đạt nghiệm thu |
 | Bản đồ: tờ báo `Bản vẽ không có đoạn nào làm ranh thửa được…` | File .dgn trống, chỉ có lưới km / khung tờ, hoặc chọn nhầm file không phải bản đồ địa chính: kiểm tra trong MicroStation, tải đúng file rồi đọc lại |
-| Trang Bản đồ: `MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác)…` | Lưu và đóng MicroStation (hoặc chờ lượt đọc ngầm xong — `xuat_ban_do_ngam.py --trang-thai`) rồi **Đọc lại**. Không thấy cửa sổ MicroStation nào: tắt `ustation.exe` trong Task Manager |
+| Trang Bản đồ: `MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác)…` | Lưu và đóng MicroStation (hoặc chờ lượt đọc ngầm xong — `xuat_ban_do_ngam.py --trang-thai`) rồi **Đọc lại**. MicroStation ngầm sót lại vì giao diện bị đóng giữa lúc đọc thì lần đọc sau của cùng bộ tự tắt; vẫn báo mà không thấy cửa sổ MicroStation nào: tắt `ustation.exe` trong Task Manager |
 | "Địa bàn vừa được đổi ở tab khác … thao tác vừa bấm KHÔNG được thực hiện" | Tab khác của giao diện vừa đổi ô Địa bàn: trang đã theo địa bàn mới; kiểm lại rồi bấm lại nếu vẫn cần |
 | Bản đồ: `Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc…` | Tab khác vừa đổi ô Địa bàn đúng lúc chọn file .dgn: file không được lưu vào địa bàn mới; kiểm lại địa bàn và bộ rồi chọn lại file |
 | Tải lên kho: `đã có … trên kho (chỉ khác hoa/thường)…` | Đã có file cùng tên chỉ khác chữ hoa / thường: tải lại đúng tên cũ (thay bản cũ được với .dgn) hoặc đặt tên khác |
@@ -254,7 +256,7 @@ HOI_DAP = [
      '''Bước 0 chỉ đọc; việc duy nhất nó ghi là dời PDF rời vào thư mục `<Mã>/` khi tích *Sắp xếp* (giữ tên và nội dung file). ✓ đạt; ⚠ cảnh báo, vẫn chạy tiếp được; ✗ lỗi phải sửa trước khi chạy bước sau.'''),
     ('Chung',
      'Chương trình có xóa hay ghi đè dữ liệu không?',
-     '''Không xóa. File trong `dau_vao/` không bị sửa (trừ *Sắp xếp*); *Ép chạy lại* ở Bước 4 dời kết quả cũ sang `dot/<mã phiên>/_cu_<thời gian>/`; Bước 3 dời đơn cũ sang `bieu_mau/_cu_<giờ>/`; sổ theo dõi và bảng rà soát được sao lưu trước mỗi lần ghi; Bước 5 mỗi lần xuất một file mới. Riêng Bước 1 chạy lại với mã phiên đã có kết quả thì ghi đè kết quả phân loại của phiên đó (giao diện cảnh báo trước) — nên dùng mã mới. Thư mục `_cu_…` bạn xóa tay khi chắc không cần.'''),
+     '''Không xóa. File trong `dau_vao/` không bị sửa (trừ *Sắp xếp*); *Ép chạy lại* ở Bước 4 dời kết quả cũ sang `dot/<mã phiên>/_cu_<thời gian>/`; Bước 3 dời đơn cũ sang `bieu_mau/_cu_<giờ>/`; sổ theo dõi và bảng rà soát được sao lưu trước mỗi lần ghi; Bước 5 mỗi lần xuất một file mới. Riêng Bước 1 chạy lại với mã phiên đã có kết quả thì ghi đè kết quả phân loại của phiên đó (giao diện cảnh báo trước; bấm Dừng giữa chừng thì kết quả cũ còn nguyên) — nên dùng mã mới. Thư mục `_cu_…` bạn xóa tay khi chắc không cần.'''),
     ('Chung',
      'Một lúc chạy được mấy việc?',
      '''Một việc cho cả ứng dụng, kể cả việc của luồng kia: trang báo "Đang chạy … — xem/dừng ở trang Chạy bước …" và khóa nút Chạy. Đóng cửa sổ đen là tắt giao diện, việc đang chạy cũng dừng.'''),
@@ -417,7 +419,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Chế độ máy: dữ liệu nằm trong `data/<tỉnh>/<phường>/` của chính máy. Chế độ kho (quản trị bật trên máy): cùng cây thư mục nhưng nằm trên Google Drive dùng chung, nhiều máy, nhiều người làm trên một kho; các bảng (sổ theo dõi, bảng rà soát, kết quả phân loại, bảng cập nhật thửa) là Google Sheet. Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive".'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Đăng nhập thế nào, bao lâu phải đăng nhập lại?',
-     '''Mỗi người đăng nhập **Gmail của chính mình** trên từng máy: thanh bên → **Đăng nhập Google**, mật khẩu chỉ gõ trên trang của Google; lần đầu Google báo "chưa xác minh ứng dụng này" thì bấm **Nâng cao → Đi tới …**. Đăng nhập hết hạn sau 7 ngày → bấm **Đăng nhập lại**. Giao máy cho người khác: bấm nút đăng xuất cạnh Gmail ở thanh bên. Vì mỗi người một Gmail, lịch sử Drive và Google Sheet ghi đúng người sửa.'''),
+     '''Mỗi người đăng nhập **Gmail của chính mình** trên từng máy: thanh bên → **Đăng nhập Google**, mật khẩu chỉ gõ trên trang của Google; lần đầu Google báo "chưa xác minh ứng dụng này" thì bấm **Nâng cao → Đi tới …**. Đang chờ đăng nhập mà lỡ F5 hay mở tab mới thì thanh bên vẫn báo đang chờ (có nút **Hủy đăng nhập**) — làm tiếp trên trang Google đang mở, đừng bấm đăng nhập lần nữa. Đăng nhập hết hạn sau 7 ngày → bấm **Đăng nhập lại**. Giao máy cho người khác: bấm nút đăng xuất cạnh Gmail ở thanh bên. Vì mỗi người một Gmail, lịch sử Drive và Google Sheet ghi đúng người sửa.'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Nhiều máy làm chung thì mỗi máy làm được gì?',
      '''Mọi máy đã đăng nhập: Bước 0–3, 5, rà soát OCR, sổ theo dõi, Bản đồ (đọc .dgn thì máy cần MicroStation). Bước 4 OCR: chỉ máy có 9router. Máy quản trị: thêm tạo địa bàn, chia sẻ cho Gmail và việc nền của kho (trang **Quản trị kho**).'''),

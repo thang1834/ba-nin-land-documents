@@ -53,7 +53,7 @@ Cây dữ liệu (từ 24/10/2026) tổ chức theo **địa bàn** rồi **phi�
 
 - `data/<địa bàn>` trong tài liệu là `data/<tỉnh>/<phường>` (tên không dấu, ví dụ `data/bac_ninh/viet_yen`).
 - Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script. Giao diện giữ địa bàn trong `config` của cả tiến trình: mọi tab của một giao diện dùng chung, tab khác đổi thì tab này nạp lại theo ([giao-dien.md](giao-dien.md) mục 2.3).
-- `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102).
+- `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102). Các hàm `luu_tdp` / `luu_dia_ban` / `luu_ten_dia_ban` đọc-sửa-ghi dưới một khóa luồng (`config._KHOA_CAU_HINH`): hai tab cùng lưu (một tab đổi TDP, tab kia đổi / tạo địa bàn) thì bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101). Tiến trình khác (CLI) vẫn có thể mất một lựa chọn nếu ghi đúng cùng lúc — chỉ là lựa chọn giao diện, chọn lại được.
 - Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét (mỗi bộ hồ sơ quét một phiên); trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
 - Trước 24/10/2026 phiên gọi là "đợt"; thư mục `dot/` và tham số `--dot` giữ tên cũ nên phiên cũ dùng tiếp.
 - **Tổ dân phố** là *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`), lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; chi tiết ô Tổ dân phố ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
@@ -75,7 +75,7 @@ data/
       ho_so_quet/<bộ>/<Mã>/     PDF quét (Bước 0 / Bước 4 tự xếp mỗi hồ sơ một thư mục)
       ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (trước / sau quy hoạch…)
       bieu_mau_da_ky/           đơn đã ký
-    ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation.pid)
+    ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
     ban_do/bo_ban_do.json       danh sách bộ + bộ chính ({"chinh", "bo": {mã: {ten, mau}}})
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ, theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2) + sao_luu/
@@ -86,7 +86,7 @@ data/
       ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/)
-  _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/ (hồ sơ riêng cho LibreOffice headless) — không theo địa bàn
+  _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát) — không theo địa bàn
 ```
 
 Mỗi thư mục dữ liệu có `README.md` mô tả nội dung và quy tắc đặt file. `.gitignore` loại toàn bộ `data/` (chứa dữ liệu cá nhân) khỏi kho mã, trừ `data/templates/` (không gồm `excel/*.xlsx`) và các README — xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md).
@@ -111,7 +111,7 @@ ui/
   core/commands.py          # dựng tham số dòng lệnh từng Bước (không chạy); mô hình luồng LUONG ('excel': bước 0,1,2,3 / 'ocr': bước 0,4,5), LUONG_CUA_BUOC, KIEM_TRA_INFO,
                             #   nhan_buoc, thong_tin_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, readiness(stage, luong), build_argv(0, p) với p['luong'] → --luong
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn
-  core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T)
+  core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — Hủy tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
   core/images.py            # ảnh trang: tìm theo tên PDF, thu nhỏ JPEG, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
   core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
@@ -120,7 +120,7 @@ ui/
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
 scripts/
   config.py                 # Cây thư mục theo địa bàn (duong_dan(root, dia_ban), thu_muc_dot, chon/dat/liet_ke_dia_ban), hằng số nghiệp vụ, công cụ ngoài, cấu hình OCR/LLM
-  excel_io.py               # Đọc Excel: openpyxl; .xls/.ods hoặc công thức chưa lưu giá trị → LibreOffice chuyển trước (hồ sơ riêng data/_he_thong/libreoffice/, in tiến trình từng pha, hết giờ 300 s báo ✗)
+  excel_io.py               # Đọc Excel: openpyxl; .xls/.ods hoặc công thức chưa lưu giá trị → LibreOffice chuyển vào thư mục tạm xóa ngay sau khi nạp (hồ sơ riêng mỗi tiến trình data/_he_thong/libreoffice/p<pid>/, in tiến trình từng pha, hết giờ 300 s / không ra file báo ✗ kèm mã thoát)
   0_kiem_tra.py             # Bước 0: kiểm tra công cụ, khóa API, Excel đầu vào, hồ sơ quét, mã phiên, dung lượng; --luong excel|ocr chỉ kiểm phần của một luồng (không truyền: cả hai); --sap-xep gom mỗi hồ sơ vào thư mục <Mã>/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
@@ -128,7 +128,7 @@ scripts/
   1_process_land_data.py    # Bước 1
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
-  4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho)
+  4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp)
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; giao diện: Bước 4 chế độ Chấm điểm; kho: chay_tren_kho --buoc danh_gia
   5_export_ocr_report.py    # Bước 5
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
@@ -150,7 +150,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
                            #   reference/ (land-classification-codes.json, "TDP trước sáp nhập 2026.xlsx", "Địa chỉ 2 cấp TX. Việt Yên.xlsx")
   chuan/                   #   bo_chuan.json — bộ chuẩn chấm OCR (có dữ liệu cá nhân)
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
-  _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless
+  _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>)
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
 tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho)
 ```

@@ -15,6 +15,8 @@ Mục lục
 ## 1. Dữ liệu cá nhân và kho mã
 
 - `data/<tỉnh>/<phường>/`, `data/chuan/` chứa dữ liệu cá nhân: không commit (đã có `.gitignore`), không sao chép ra ngoài đơn vị. Log chỉ ghi tên file, mã hồ sơ, số lượng.
+- File tạm ngoài `data/` (rà soát T4-111 / T9-201 / T9-902, 29/10/2026): bản chuyển đổi Excel TDP của LibreOffice (`%TEMP%\gtdd_xlsx_*`) xóa ngay sau khi nạp; DXF tạm của đọc bản đồ (`%TEMP%\gtdd_<tờ>_<pid>*.dxf`, gồm file model phụ — có nhãn chủ sử dụng) xóa ngay khi đọc xong hay lỗi, file sót của lần bị Hủy / `--dung` dọn ở lần đọc sau (cũ hơn 1 giờ). Trước ngày đó cả hai nằm lại `%TEMP%` mãi — máy đã chạy bản cũ thì xóa tay `%TEMP%\gtdd_xlsx_*` và `%TEMP%\gtdd_*.dxf`. Hồ sơ LibreOffice `data/_he_thong/libreoffice/p<pid>/` không chứa dữ liệu, xóa khi tiến trình thoát.
+- Vùng tạm kho (`GTDD_KHO_TAM`, mặc định `C:\GTDD_TAM`) siết quyền bằng `icacls` để chỉ tài khoản Windows đang chạy đọc được; ổ không có quyền NTFS (USB / exFAT) thì không siết được — bộ chạy in `⚠ Không siết được quyền vùng tạm …` (T4-205). Máy dùng chung nhiều tài khoản: để vùng tạm trên ổ NTFS.
 - Kho mã git (tạo 25/10/2026) gồm code, test, tài liệu, mẫu Word và bảng tra. `.gitignore` loại: `data/` trừ `templates/` và README, mẫu Excel `data/templates/excel/*.xlsx` (báo cáo thật 20-10), `data/cau_hinh.json`, `.secrets/`, `tools/tessdata/*.traineddata`, `graphify-out/`, `.claude/settings.local.json`, cache Python, file khóa Office `~$*`.
 - Lưu ý: `tests/test_ocr_modules.py`, `tests/test_review_roundtrip.py` và vài chú thích trong `scripts/ocr/extract.py` còn chép nguyên dòng OCR thật (họ tên, số CCCD/CMND, số phát hành GCN) — người dùng chọn giữ nguyên; kho chỉ để nội bộ, muốn đưa lên kho dùng chung thì thay bằng dữ liệu giả trước.
 

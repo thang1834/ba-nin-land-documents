@@ -103,7 +103,7 @@ def test_t9_901_dang_mo_microstation_doc_ban_do_khong_bam_khong_tat_phien_nguoi_
             ms.mo(tmp_path / 'DC81.dgn')
     assert not cua_toi.thoat, 'lượt đọc đã Quit() MicroStation người dùng đang mở'
     assert cua_toi.visible == [] and cua_toi.mo == [], f'lượt đọc đã ẩn cửa sổ / mở file trong phiên người dùng: {cua_toi.visible} {cua_toi.mo}'
-    assert not (tmp_path / doc_dgn.PID_FILE).exists()           # PID người dùng không vào microstation.pid (Hủy không tắt nó)
+    assert not list(tmp_path.glob(doc_dgn.PID_MAU))             # PID người dùng không vào file PID (Hủy không tắt nó)
 
 
 def test_t9_901_xuat_ban_do_tuan_tu_bao_tung_file_va_ma_1(may, tmp_path, monkeypatch, capsys):
@@ -130,7 +130,7 @@ def test_t9_903_hai_luot_doc_cung_luc_luot_sau_khong_tat_microstation_cua_luot_t
     unavailable' cho mọi file còn lại. MONG ĐỢI: lượt 2 báo ngay LoiMicroStation, lượt 1 đọc tiếp được."""
     from ban_do import doc_dgn
     with doc_dgn.PhienMicroStation(pid_dir=tmp_path / 'luot1') as l1:
-        assert l1.moi and (tmp_path / 'luot1' / doc_dgn.PID_FILE).exists()
+        assert l1.moi and doc_dgn.file_pid(tmp_path / 'luot1', l1.pid).exists()
         l1.mo(tmp_path / 'DC1.dgn')
         with pytest.raises(doc_dgn.LoiMicroStation, match='MicroStation đang mở'):
             with doc_dgn.PhienMicroStation(pid_dir=tmp_path / 'luot2') as l2:
@@ -138,7 +138,7 @@ def test_t9_903_hai_luot_doc_cung_luc_luot_sau_khong_tat_microstation_cua_luot_t
         assert l1.mo(tmp_path / 'DC4.dgn'), 'lượt 2 đã tắt MicroStation lượt 1 đang dùng'
         assert l1.app.mo == [str(tmp_path / 'DC1.dgn'), str(tmp_path / 'DC4.dgn')]
     assert l1.app.thoat and not may.song                        # lượt 1 xong: tắt đúng MicroStation nó sinh, xóa PID
-    assert not (tmp_path / 'luot1' / doc_dgn.PID_FILE).exists()
+    assert not list((tmp_path / 'luot1').glob(doc_dgn.PID_MAU))
 
 
 def test_control_t9_khong_co_microstation_luot_doc_tu_sinh_va_tu_tat(may, tmp_path):
@@ -146,9 +146,9 @@ def test_control_t9_khong_co_microstation_luot_doc_tu_sinh_va_tu_tat(may, tmp_pa
     from ban_do import doc_dgn
     with doc_dgn.PhienMicroStation(pid_dir=tmp_path) as ms:
         assert ms.moi and ms.app.cua_ai == 'lượt đọc' and ms.app.visible == [False]
-        assert (tmp_path / doc_dgn.PID_FILE).read_text(encoding='utf-8').split() == [str(ms.pid)]
+        assert doc_dgn.file_pid(tmp_path, ms.pid).read_text(encoding='utf-8').split() == [str(ms.pid), str(os.getpid())]
         ms.mo(tmp_path / 'DC81.dgn')
-    assert ms.app.thoat and not may.song and not (tmp_path / doc_dgn.PID_FILE).exists()
+    assert ms.app.thoat and not may.song and not list(tmp_path.glob(doc_dgn.PID_MAU))
 
 
 # ---------------------------------------------------------------- T4-203: microstation.pid còn PID cũ
@@ -307,7 +307,7 @@ def test_control_t4_201_pid_cu_cap_lai_cho_python_khac_khong_khoa_trang(dia_ban_
         f.write_text(f'{con.pid}\t{he / "xuat_cu.log"}\n', encoding='utf-8')
         cu = time.time() - 3600
         os.utime(f, (cu, cu))                               # file ghi một giờ trước khi tiến trình mang PID này ra đời
-        assert XBN.trang_thai() == 2                        # kiểm cũ (chữ 'python' trong tasklist) vẫn tưởng đang chạy
+        assert XBN.trang_thai() == 0                        # --trang-thai cũng không còn báo ĐANG CHẠY (rà soát T4-202, C6)
         assert XBN.dang_doc_ngam() is None
         at = AppTest.from_file(str(TRANG_BAN_DO), default_timeout=60)
         at.run()

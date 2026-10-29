@@ -913,7 +913,7 @@ def _khoi_dgn():
         else:
             ma_bo = None
             cb1.info('Chưa có bộ bản đồ nào. Thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.')
-        with cb2.popover('Thêm bộ', disabled=dang_doc, use_container_width=True):
+        with cb2.popover('Thêm bộ', disabled=dang_doc, width='stretch'):
             goi_y = next((t for m, t in cfg.BAN_DO_BO_TEN.items() if m not in BO['bo']), '')
             ten_moi = st.text_input('Tên bộ (ví dụ Sau quy hoạch)', value=goi_y, key='bo_moi_ten',
                                     help='Tên thư mục tự đặt theo tên, bỏ dấu: "Sau quy hoạch" → sau_quy_hoach')
@@ -926,7 +926,7 @@ def _khoi_dgn():
                 except (ValueError, KhoLoi) as e:
                     st.error(str(e))
         if BO['bo']:
-            with cb3.popover(f'Bộ chính: {_ten_bo(BO["chinh"])}', disabled=dang_doc, use_container_width=True):
+            with cb3.popover(f'Bộ chính: {_ten_bo(BO["chinh"])}', disabled=dang_doc, width='stretch'):
                 st.caption('Bộ chính được tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo Mã tờ-thửa của bộ này), dùng cho KML và đối chiếu.')
                 bc = st.radio('Chọn bộ chính', list(BO['bo']), index=list(BO['bo']).index(BO['chinh']), format_func=_ten_bo, key='chon_bo_chinh')
                 if bc != BO['chinh'] and st.button('Đặt làm bộ chính', type="primary", key='btn_bo_chinh'):
@@ -951,7 +951,7 @@ def _khoi_dgn():
         if KHO:
             ct4.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
         else:
-            with ct4.popover(f'Bỏ bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), use_container_width=True):
+            with ct4.popover(f'Bỏ bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), width='stretch'):
                 st.markdown(f'Dời **toàn bộ** file .dgn của bộ "{_ten_bo(ma_bo)}" sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa — chép về '
                             f'`dau_vao/ban_do/<bộ>/` là dùng lại) và bỏ {tong_to.get(ma_bo, 0)} tờ đã đọc (đọc lại được từ .dgn).'
                             + (' CAP_NHAT_THUA.xlsx (theo địa bàn) giữ nguyên.' if ma_bo == BO['chinh'] else ''))
@@ -1037,7 +1037,7 @@ def _khoi_dgn():
                 'Dung lượng': _kb(f['kich_thuoc']), 'File sửa lúc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'),
                 'Lỗi': '; '.join(f['loi'])[:200],
             } for f in ds])
-            sel = st.dataframe(bang, use_container_width=True, hide_index=True, height=min(420, 38 + 35 * len(bang)),
+            sel = st.dataframe(bang, width='stretch', hide_index=True, height=min(420, 38 + 35 * len(bang)),
                                on_select='rerun', selection_mode='multi-row', key=f'bang_dgn_{ma_bo}',
                                column_config={'Thửa': st.column_config.NumberColumn(format='%d')})
             chon_f = [ds[i]['ten'] for i in (sel.get('selection') or {}).get('rows', [])]
@@ -1520,7 +1520,7 @@ def _tabs_bang(kq, nhan):
     for tab, (k, _) in zip(tabs, nhan):
         with tab:
             if kq[k]:
-                st.dataframe(pd.DataFrame(kq[k]), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(kq[k]), width='stretch', hide_index=True)
             else:
                 st.caption('Không có.')
 

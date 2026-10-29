@@ -15,7 +15,6 @@ import json
 from core import images
 
 SIDE = 2200            # cạnh dài JPEG nhúng: zoom 2–3 lần vẫn đọc được chữ viết tay (~400–600 KB/trang)
-HEIGHTS = {'Vừa': 680, 'Cao': 880}
 
 
 def tach_file(s):

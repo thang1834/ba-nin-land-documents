@@ -23,6 +23,7 @@ Ví dụ:
 
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -89,8 +90,38 @@ def load_batch_rows(batch_id):
         raise SystemExit(f'✗ Không có phiên {batch_id} ({d})')
     rows = []
     for f in ingest.tim_json_ho_so(d.parent):
-        rows += json.load(open(f, encoding='utf-8'))['rows']
+        with open(f, encoding='utf-8') as fh:
+            rows += json.load(fh)['rows']
     return rows
+
+
+def doc_bo_chuan(chuan_path, cach_xu_ly):
+    """{mã hồ sơ: …} của bộ chuẩn (bỏ khóa _nguon, _tao_luc). File hỏng (ghi dở, sửa tay sai) → SystemExit ✗ nói rõ file và cách_xu_ly
+    thay vì traceback JSONDecodeError (rà soát T8-208)."""
+    try:
+        with open(chuan_path, encoding='utf-8') as f:
+            d = json.load(f)
+        return {k: v for k, v in d.items() if not k.startswith('_')}
+    except OSError as e:
+        ly_do = e.strerror or str(e)
+    except ValueError as e:
+        ly_do = f'JSON hỏng ở dòng {e.lineno}, cột {e.colno}' if hasattr(e, 'lineno') else 'không phải JSON'
+    except AttributeError:
+        ly_do = 'không phải bảng {mã hồ sơ: …}'
+    raise SystemExit(f'✗ {cach_xu_ly[0]} {chuan_path} không đọc được ({ly_do}) — {cach_xu_ly[1]}')
+
+
+def ghi_bo_chuan(chuan_path, d):
+    """Ghi bộ chuẩn qua <tên>.tmp rồi os.replace: ngắt giữa chừng (đĩa đầy, Ctrl+C, mất điện) không mất bộ chuẩn cũ (rà soát T8-208)."""
+    chuan_path.parent.mkdir(parents=True, exist_ok=True)
+    tam = chuan_path.with_name(chuan_path.name + '.tmp')
+    try:
+        with open(tam, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tam, chuan_path)
+    except BaseException:
+        tam.unlink(missing_ok=True)
+        raise
 
 
 def cham(chuan, rows):
@@ -192,22 +223,22 @@ def main():
             raise SystemExit('✗ Không có dòng nào để làm bộ chuẩn (bảng rà soát chưa có dòng "Đã kiểm"?) — giữ nguyên bộ chuẩn cũ. '
                              'Mở trang Rà soát OCR, đối chiếu ảnh, đặt "Đã kiểm" cho từng dòng rồi chạy lại.')
         if chuan_path.exists():
-            cu = {k: v for k, v in json.load(open(chuan_path, encoding='utf-8')).items() if not k.startswith('_')}
+            cu = doc_bo_chuan(chuan_path, ('Bộ chuẩn cũ', 'đổi tên hoặc xóa file đó (hồ sơ chỉ có trong bộ cũ sẽ không được giữ) rồi chạy '
+                                                         'lại lệnh này để tạo bộ chuẩn mới'))
             mat = sorted(set(cu) - set(chuan))
             if mat:
                 print(f'   ⚠ Bộ chuẩn mới không có {len(mat)} hồ sơ đang có trong bộ chuẩn cũ ({", ".join(mat[:5])}...): giữ lại các hồ sơ đó')
                 for k in mat:
                     chuan[k] = cu[k]
-        chuan_path.parent.mkdir(parents=True, exist_ok=True)
-        json.dump({'_nguon': nguon, '_tao_luc': datetime.now().isoformat(timespec='seconds'), **chuan},
-                  open(chuan_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        ghi_bo_chuan(chuan_path, {'_nguon': nguon, '_tao_luc': datetime.now().isoformat(timespec='seconds'), **chuan})
         print(f'✅ Bộ chuẩn {len(chuan)} hồ sơ, {sum(len(h["nguoi"]) for h in chuan.values())} người → {chuan_path}\n   nguồn: {nguon}')
         return
     if not a.dot:
         ap.error('cần --dot <mã phiên> hoặc --tao-chuan-tu-...')
     if not chuan_path.exists():
         raise SystemExit(f'✗ Chưa có bộ chuẩn {chuan_path}: tạo bằng --tao-chuan-tu-ra-soat hoặc --tao-chuan-tu-dot')
-    chuan = {k: v for k, v in json.load(open(chuan_path, encoding='utf-8')).items() if not k.startswith('_')}
+    chuan = doc_bo_chuan(chuan_path, ('Bộ chuẩn', 'tạo lại bằng --tao-chuan-tu-ra-soat <bảng rà soát đã kiểm>.xlsx (hoặc '
+                                                   '--tao-chuan-tu-dot <mã phiên>) rồi chấm lại'))
     diem, lech, tong = cham(chuan, load_batch_rows(a.dot))
     md = bao_cao(a.dot, chuan_path, diem, lech, tong)
     out = config.thu_muc_dot(a.dot)['DANH_GIA'] / f'{a.dot}.md'
