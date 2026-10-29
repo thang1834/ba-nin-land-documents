@@ -1,9 +1,9 @@
 """Rà soát C3 (29/10/2026) — chữ trên giao diện / dòng lệnh khớp hành vi, và cảnh báo bảng rà soát cũ sau --phan-tich-lai.
 Dữ liệu đều bịa (địa bàn giả 't/p'), không gọi LibreOffice, Google hay 9router thật.
 
-T2-106  ô Mã phiên mới mặc định phien_<ngày> ở cả hai trang: Bước 1 và Bước 4 cùng ngày dùng chung thư mục — người dùng chốt giữ,
-        help và tài liệu nói rõ (trước: help "không trùng phiên đã có" trong khi trang OCR không liệt kê phiên Bước 1).
-T2-107  cảnh báo Bước 4 khi phiên đã có kết quả OCR nói "dời … _cu_" (trước: "tích Ép chạy lại để xóa kết quả cũ" — trái help ô tích).
+T2-106  ô Mã phiên mới mặc định phien_<ngày> (trang Excel); từ 29/10/2026 luồng hồ sơ quét không dùng mã này (phiên ocr_<đơn vị>
+        theo ô Tổ dân phố) — help và tài liệu nói rõ hai luồng không đè nhau (trước: help "không trùng phiên đã có").
+T2-107  cảnh báo Bước 4 Ép chạy lại nói "dời … _cu_ (không xóa)" (trước: "tích Ép chạy lại để xóa kết quả cũ" — trái help ô tích).
 T10-112 khung "Bước này làm gì" và HUONG_DAN trỏ quy tắc cột sang câu Hỏi đáp (trước: README trong dau_vao/excel/ — không ai tạo).
 T8-903  --phan-tich-lai tạo ra_soat_moi_<giờ>, bảng cũ không đổi: lệnh in nhắc chọn bảng mới; Bước 5 trên bảng cũ in ⚠.
 """
@@ -32,35 +32,34 @@ def _hoi_dap(cau):
 # ---------------------------------------------------------------- T2-106: mã phiên mặc định chung hai luồng
 @pytest.mark.ma_nguon
 def test_t2_106_help_ma_phien_moi_noi_ro_hai_luong_dung_chung():
-    """Help của ô 'Mã phiên mới' (ui/trang/chay_buoc.py) nói mặc định phien_<ngày> ở hai trang và Bước 1 / Bước 4 cùng ngày dùng chung
-    thư mục phiên — không còn dặn 'không trùng phiên đã có'."""
+    """Help của ô 'Mã phiên mới' (ui/trang/chay_buoc.py, chỉ trang Excel) nói mặc định phien_<ngày> và luồng hồ sơ quét dùng phiên
+    riêng ocr_<đơn vị> nên hai luồng không đè nhau — không còn dặn 'không trùng phiên đã có'."""
     t = ast.parse((ROOT / 'ui' / 'trang' / 'chay_buoc.py').read_text(encoding='utf-8'))
     o = next(n for n in ast.walk(t) if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == 'text_input'
              and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value == 'Mã phiên mới')
     h = next(k.value.value for k in o.keywords if k.arg == 'help')
     assert 'không trùng phiên đã có' not in h, h
-    assert 'phien_<ngày>' in h and 'dùng chung thư mục dot/phien_<ngày>/' in h and 'không đè' in h, h
+    assert 'phien_<ngày>' in h and 'ocr_<đơn vị>' in h and 'không đè' in h, h
 
 
 def test_t2_106_tai_lieu_dat_ma_phien_noi_ro_hai_luong_dung_chung():
-    """Câu Hỏi đáp 'Đặt mã phiên thế nào?' (trang Hỏi đáp = HUONG_DAN mục 8) và Hướng dẫn chi tiết mục 4 nói cùng ý."""
+    """Câu Hỏi đáp 'Đặt mã phiên thế nào?' (trang Hỏi đáp = HUONG_DAN mục 8) và Hướng dẫn chi tiết mục 4 nói cùng ý: luồng Excel đặt
+    mã phiên, luồng hồ sơ quét không có ô mã phiên (ocr_<đơn vị> theo ô Tổ dân phố)."""
     tl = _hoi_dap('Đặt mã phiên thế nào?')
     assert 'không trùng phiên đã có' not in tl
-    assert 'dùng chung thư mục `dot/phien_<ngày>/`' in tl and 'không đè kết quả của nhau' in tl, tl
+    assert '`phien_<ngày>`' in tl and '`ocr_<đơn vị>`' in tl and 'không đè kết quả của nhau' in tl, tl
     assert tl in HD.read_text(encoding='utf-8')
     muc4 = huong_dan.noi_dung('t/p').split('\n## 4. ')[1].split('\n## ')[0]
-    assert 'dùng chung thư mục `dot/phien_<ngày>/`' in muc4
+    assert 'không có ô mã phiên' in muc4 and '`ocr_<tên dạng mã>`' in muc4
 
 
 # ---------------------------------------------------------------- T2-107: Ép chạy lại dời, không xóa
-def test_t2_107_canh_bao_phien_da_co_ocr_noi_doi_khong_xoa(dia_ban_tam):
-    td = dia_ban_tam.thu_muc_dot('dot1')
-    td['HO_SO'].mkdir(parents=True)
-    td['RA_SOAT'].write_bytes(b'')
-    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x'})
-    canh_bao = next(x for x in w if 'script sẽ từ chối' in x)
-    assert '--ghi-de' not in a
+def test_t2_107_canh_bao_ep_chay_lai_noi_doi_khong_xoa(dia_ban_tam):
+    _, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'ghi_de': True})
+    canh_bao = next(x for x in w if x.startswith('Ép chạy lại'))
+    assert '--ghi-de' in a
     assert 'để xóa kết quả cũ' not in canh_bao and '_cu_<thời gian>/ (không xóa)' in canh_bao, canh_bao
+    assert not [x for x in commands.build_argv(4, {'don_vi': 'Bích Động'})[2] if 'script sẽ từ chối' in x]   # theo đơn vị: không từ chối
 
 
 # ---------------------------------------------------------------- T10-112: không trỏ README trong dau_vao/

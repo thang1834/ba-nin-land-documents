@@ -28,6 +28,8 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert a == ['--luong', 'excel', '--dot', 'd1'] and any('File TDP mới' in x for x in w)
     _, a, w = commands.build_argv(0, {'luong': 'ocr'})
     assert a == ['--luong', 'ocr'] and any('hồ sơ quét' in x for x in w)
+    _, a, w = commands.build_argv(0, {'luong': 'ocr', 'don_vi': ' Bích  Động ', 'sap_xep': True})     # OCR theo đơn vị: script tự suy
+    assert a == ['--luong', 'ocr', '--don-vi', 'Bích Động', '--sap-xep'] and not w                  # phiên ocr_<…> và thư mục nguồn
     with pytest.raises(ValueError):
         commands.build_argv(0, {'luong': 'khac'})
     s, a, w = commands.build_argv(1, {'moi': 'dau_vao/excel/a.xlsx', 'run_id': 'dot1', 'tdp': 'A'})
@@ -58,23 +60,25 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.PHAN_LOAI_FILE)
     with pytest.raises(ValueError):            # chưa có sổ theo dõi
         commands.build_argv(3, {'run_id': 'dot1'})
-    s, a, w = commands.build_argv(4, {'batch_id': 'b1', 'source': 'dau_vao/ho_so_quet', 'engine': 'llm', 'workers': 4})
-    assert a == ['--dot', 'b1', '--source', 'dau_vao/ho_so_quet', '--engine', 'llm', '--workers', '4'] and not w
-    _, a, _ = commands.build_argv(4, {'batch_id': 'b1', 'source': 'x', 'sap_xep': False})
-    assert '--khong-sap-xep' in a
+    # Bước 4 OCR mới theo đơn vị (giao diện chỉ còn OCR mới + Chỉ tạo lại bảng rà soát): --don-vi, phiên do script suy
+    s, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'batch_id': 'ocr_bich_dong', 'engine': 'llm', 'workers': 4})
+    assert s == '4_ocr_processor.py' and a == ['--don-vi', 'Bích Động', '--engine', 'llm', '--workers', '4'] and not w
+    _, a, _ = commands.build_argv(4, {'don_vi': 'Bích Động', 'sap_xep': False})
+    assert '--khong-sap-xep' in a and '--ghi-de' not in a
     s, a, _ = commands.build_argv(4, {'batch_id': 'b1', 'phan_tich_lai': True})
     assert a == ['--dot', 'b1', '--phan-tich-lai']
-    # cùng mã đợt: phan_loai/ của Bước 1 không chặn Bước 4; có ho_so/ thì chặn, trừ khi ghi_de
-    td = cfg.thu_muc_dot('dot1')
-    assert cfg.ket_qua_ocr_cu(td) == []
-    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x'})
-    assert '--ghi-de' not in a and not w
-    td['HO_SO'].mkdir(); td['RA_SOAT'].write_bytes(b'')
-    assert [x.name for x in cfg.ket_qua_ocr_cu(td)] == ['ho_so', 'ra_soat.xlsx']
-    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x'})
-    assert '--ghi-de' not in a and any('script sẽ từ chối' in x for x in w)
-    _, a, w = commands.build_argv(4, {'batch_id': 'dot1', 'source': 'x', 'ghi_de': True})
-    assert '--ghi-de' in a and any('Ép chạy lại' in x for x in w)
+    assert commands.build_argv(4, {'batch_id': 'phien_cu', 'chi_tao_ra_soat': True, 'don_vi': 'X'})[1] == ['--dot', 'phien_cu',
+                                                                                                         '--chi-tao-ra-soat']
+    with pytest.raises(ValueError, match='đơn vị OCR'):
+        commands.build_argv(4, {'batch_id': 'b1'})
+    with pytest.raises(ValueError, match='không dùng được'):
+        commands.build_argv(4, {'don_vi': 'a:b'})
+    with pytest.raises(ValueError, match='chọn phiên'):
+        commands.build_argv(4, {'chi_tao_ra_soat': True})
+    # Ép chạy lại: --ghi-de, cảnh báo nói dời kết quả cũ của phiên ocr_<đơn vị> vào _cu_ (không xóa), OCR lại cả đơn vị
+    _, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'ghi_de': True})
+    assert '--ghi-de' in a and any('Ép chạy lại' in x and 'dot/ocr_bich_dong/_cu_<thời gian>/ (không xóa)' in x
+                                   and 'tất cả hồ sơ của đơn vị Bích Động' in x for x in w), w
     assert commands.moi_truong_chay() == {'GTDD_DIA_BAN': 't/p'}
     assert commands.ket_qua_duong_dan(4, {'batch_id': 'b1'}).replace('\\', '/').endswith('t/p/dot/b1/ra_soat.xlsx')
     s, a, w = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat_moi_1.xlsx'), 'tach_chua_dat': True})
@@ -145,11 +149,23 @@ def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
     assert any('model OCR' in m for _, m in commands.readiness(0, 'ocr'))              # Bước 0 luồng OCR nhắc model
     assert not any('model OCR' in m for _, m in commands.readiness(0, 'excel'))        # luồng Excel không cần model
     assert not any('model OCR' in m for _, m in commands.readiness(0))                 # kiểm cả hai: như trước, chỉ Excel
-    assert 'PDF' in commands.readiness(0, 'ocr')[0][1] and 'Excel' not in commands.readiness(0, 'ocr')[0][1]
-    inc = cfg.INPUT_HO_SO
-    (inc / 'CV 318011').mkdir(parents=True); (inc / 'CV 318011' / 'CV 318011-GT.pdf').write_bytes(b'x')
-    (inc / 'dot_khac').mkdir(); (inc / 'dot_khac' / 'Y 1-GT.pdf').write_bytes(b'x')
-    assert commands.paths.list_incoming_sources() == [inc, inc / 'dot_khac']        # thư mục hồ sơ không thành nguồn riêng
+    # hồ sơ của đơn vị OCR: chưa có → ❌ nhắc tải lên; có → "Đơn vị có N hồ sơ, M đã OCR — lần này OCR K hồ sơ chưa OCR"
+    r = commands.readiness(0, 'ocr', don_vi='Bích Động')
+    assert not r[0][0] and 'chưa có hồ sơ nào trong dau_vao/ho_so_quet/Bích Động/' in r[0][1] and 'Excel' not in r[0][1]
+    nguon = cfg.thu_muc_nguon_ocr('Bích Động')
+    (nguon / 'CV 318011').mkdir(parents=True); (nguon / 'CV 318011' / 'CV 318011 - GT.pdf').write_bytes(b'x')
+    (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
+    da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
+    da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
+    r = commands.readiness(4, 'ocr', don_vi='Bích Động')
+    assert (True, 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR') in r, r
+    assert any(not ok and m.startswith('1 file trong thư mục đơn vị sẽ bị bỏ qua: ghi chu.pdf') for ok, m in r), r
+    r = commands.readiness(4, 'ocr', don_vi='Bích Động', ep=True)
+    assert any(ok and 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in m and 'dot/ocr_bich_dong/_cu_<giờ>/' in m for ok, m in r), r
+    da2 =cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 318011'
+    da2.mkdir(parents=True); (da2 / 'CV 318011.json').write_text('{}', encoding='utf-8')
+    r = commands.readiness(4, 'ocr', don_vi='Bích Động')
+    assert (False, 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR') in r, r
 
 
 def test_luong_buoc_ke_nhan_viec_thuoc():
@@ -173,18 +189,13 @@ def test_luong_buoc_ke_nhan_viec_thuoc():
     assert commands.loc_dot_theo_luong(dots, None) == dots
 
 
-def test_build_argv_stage4_cham_diem_and_tesseract_off(tmp_path, monkeypatch):
-    cfg = commands.paths.config
-    monkeypatch.setattr(cfg, 'BO_CHUAN_JSON', tmp_path / 'data' / 'chuan' / 'bo_chuan.json')
-    monkeypatch.setattr(cfg, 'TESSERACT_ENABLED', False)
-    with pytest.raises(ValueError):
-        commands.build_argv(4, {'batch_id': 'd1', 'cham_diem': True})           # chưa có bộ chuẩn
-    (tmp_path / 'data' / 'chuan').mkdir(parents=True)
-    (tmp_path / 'data' / 'chuan' / 'bo_chuan.json').write_text('{}', encoding='utf-8')
-    script, args, _ = commands.build_argv(4, {'batch_id': 'd1', 'cham_diem': True})
-    assert script == 'danh_gia_ocr.py' and args == ['--dot', 'd1']
-    with pytest.raises(ValueError):
-        commands.build_argv(4, {'batch_id': 'd2', 'source': str(tmp_path), 'engine': 'tesseract'})
+def test_build_argv_stage4_tesseract_off(monkeypatch):
+    """Tesseract tắt: OCR mới với engine tesseract bị từ chối. Chấm điểm theo bộ chuẩn không còn trên giao diện (29/10/2026) — chỉ
+    dòng lệnh danh_gia_ocr.py; cờ cham_diem cũ không đổi lệnh thành danh_gia_ocr.py."""
+    monkeypatch.setattr(commands.paths.config, 'TESSERACT_ENABLED', False)
+    with pytest.raises(ValueError, match='Tesseract'):
+        commands.build_argv(4, {'don_vi': 'Bích Động', 'engine': 'tesseract'})
+    assert commands.build_argv(4, {'don_vi': 'Bích Động', 'cham_diem': True})[0] == '4_ocr_processor.py'
 
 
 def test_huong_dan_noi_dung():

@@ -204,14 +204,11 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
     assert tien_trinh.mo_goi_kho(['x.py', '--a']) == ['x.py', '--a']
     script, args, _ = commands.build_argv(5, {'batch_id': 'p1'})                  # Bước 5 chạy được trên kho (một máy)
     assert script == 'chay_tren_kho.py' and args[:6] == ['--buoc', '5', '--dot', 'p1', '--', '5_export_ocr_report.py']
-    from core import kho_ui
-    monkeypatch.setattr(kho_ui, 'co_bo_chuan', lambda: True)                     # kiểm bộ chuẩn trên kho: test_giao_dien_kho
-    script, args, _ = commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})          # chấm điểm: việc riêng của bộ chạy
-    assert script == 'chay_tren_kho.py' and args == ['--buoc', 'danh_gia', '--dot', 'p1', '--', 'danh_gia_ocr.py', '--dot', 'p1']
+    script, args, warn = commands.build_argv(4, {'don_vi': 'Bích Động', 'batch_id': 'ocr_bich_dong', 'workers': 2, 'ghi_de': True})
+    assert script == 'chay_tren_kho.py' and args == ['--buoc', '4', '--dot', 'ocr_bich_dong', '--', '4_ocr_processor.py', '--don-vi',
+                                                     'Bích Động', '--engine', 'llm', '--workers', '2', '--ghi-de']
     assert commands.viec_thuoc({'argv': [script, *args]}) == ('ocr', 4)
-    _, args, warn = commands.build_argv(4, {'batch_id': 'p1', 'source': str(dia_ban_tam.DIA_BAN_DIR / 'dau_vao' / 'ho_so_quet' / 'bo'),
-                                            'ghi_de': True})               # Ép chạy lại: kết quả cũ trên kho, không ở data/ trên máy
-    assert '--ghi-de' in args and 'kho:dau_vao/ho_so_quet/bo' in args and 'ngay trên Drive' in warn[0]
+    assert 'ngay trên Drive' in warn[0]                  # Ép chạy lại: kết quả cũ trên kho dời vào _cu_ ngay trên Drive
     with pytest.raises(ValueError, match='ngoài thư mục địa bàn'):
         commands.build_argv(1, {**p, 'moi': str(dia_ban_tam.DATA_ROOT.parent / 'ngoai.xlsx')})
 
