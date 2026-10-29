@@ -132,12 +132,12 @@ def test_t1_101_doi_loc_an_dong_dang_sua_roi_quay_lai_van_con_va_luu_ca_dem(dia_
 
 
 def test_t1_101_lam_moi_bo_dem(dia_ban_tam):
-    """T1-101 (bổ sung): bấm 'Làm mới từ file' bỏ các ô chưa lưu (đệm và trạng thái bảng), bảng về nội dung sổ."""
+    """T1-101 (bổ sung): bấm '↻ Đọc lại' bỏ các ô chưa lưu (đệm và trạng thái bảng), bảng về nội dung sổ."""
     _so_may(dia_ban_tam, '1_1', '1_2')
     at = _mo_trang()
     at = _sua_o(at, {'0': {'Ghi chú': 'bỏ đi'}})
     assert _co_chua_luu(at)
-    _nut(at, 'Làm mới từ file').click().run()
+    _nut(at, '↻ Đọc lại').click().run()
     assert not at.exception, at.exception
     assert not _co_chua_luu(at) and at.dataframe[0].value['Ghi chú'].tolist() == ['', '']
 

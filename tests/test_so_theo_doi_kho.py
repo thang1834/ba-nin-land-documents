@@ -161,7 +161,7 @@ def test_trang_so_theo_doi_che_do_kho(kg, monkeypatch):
     at.run()
     assert not at.exception, at.exception
     assert any('Google Sheet t/p/theo_doi/THEO_DOI_GCN.xlsx' in c.value and '2 thửa' in c.value for c in at.caption)
-    assert any(b.label == 'Làm mới từ kho' for b in at.button)
+    assert any(b.label == '↻ Đọc lại' and 'trên kho' in b.help for b in at.button)
     st.cache_resource.clear()
 
 

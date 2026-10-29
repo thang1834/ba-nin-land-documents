@@ -31,7 +31,7 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     with pytest.raises(ValueError):
         commands.build_argv(0, {'luong': 'khac'})
     s, a, w = commands.build_argv(1, {'moi': 'dau_vao/excel/a.xlsx', 'run_id': 'dot1', 'tdp': 'A'})
-    assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-4:] == ['--dot', 'dot1', '--tdp', 'A'] and any('Không có --cu' in x for x in w)
+    assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-4:] == ['--dot', 'dot1', '--tdp', 'A'] and any('Chưa chọn File TDP cũ để gộp' in x for x in w)
     with pytest.raises(ValueError):
         commands.build_argv(1, {'run_id': 'x'})
     with pytest.raises(ValueError):                                   # giao diện phải đưa tên TDP, không để script tự suy
@@ -81,7 +81,7 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert '--ra-soat' in a and '--tach-chua-dat' in a and any('Chưa đạt chuẩn' in x for x in w)
     s, a, _ = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat.xlsx')})
     assert '--ra-soat' not in a
-    assert commands.display_command('1_process_land_data.py', ['--moi', 'data/input/excel/TDP a.xlsx']).endswith('--moi "data/input/excel/TDP a.xlsx"')
+    assert commands.display_command('1_process_land_data.py', ['--moi', 'data/input/excel/TDP a.xlsx']).endswith("--moi 'data/input/excel/TDP a.xlsx'")
 
 
 def test_runner_streams_log_and_rejects_parallel(tmp_path, monkeypatch):

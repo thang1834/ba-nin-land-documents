@@ -9,6 +9,7 @@ Mã phiên (--dot) dùng chung các bước của một luồng; giao diện v�
 cho luồng OCR để chọn phiên đã có.
 """
 
+import re
 from pathlib import Path
 
 from core import paths, tien_trinh
@@ -333,16 +334,18 @@ def _build_argv(stage, p):
         if not p.get('tdp'):
             raise ValueError('Bước 1 cần tên tổ dân phố')
         _opt(args, '--tdp', p['tdp'])
-        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
+        if p.get('vua_chay_xong'):                        # trang đang hiện khung 'xong' của chính Bước 1 phiên này: không cảnh báo
+            pass                                          # ghi đè về kết quả vừa tạo (rà soát T6-202)
+        elif _che_do_kho() == 'drive':                    # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
             from core import kho_ui
             if kho_ui.co_ket_qua_buoc1(p['run_id']):
                 warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
         elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
             warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
-        if not p.get('cu'):
-            warn.append('Không có --cu: chỉ dùng một file, bỏ bước gộp')
+        if not p.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
+            warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
         if not p.get('da_xu_ly'):
-            warn.append('Không có --da-xu-ly: KHÔNG lọc thửa đã xử lý')
+            warn.append('Chưa chọn Tổng hợp thửa đã xử lý: KHÔNG lọc thửa đã xử lý')
     elif stage == 2:
         if not p.get('run_id'):
             raise ValueError('Bước 2 cần chọn phiên Bước 1')
@@ -449,9 +452,15 @@ def ket_qua_duong_dan(stage, p):
     return ''
 
 
+THAM_SO_TRON = re.compile(r'[\w./:\\=+-]+')            # PowerShell đọc nguyên văn khi không bọc nháy (chữ có dấu nằm trong \w)
+
+
 def display_command(script, args):
-    """Chuỗi lệnh để người dùng chép chạy tay trong PowerShell."""
+    """Chuỗi lệnh để người dùng chép chạy tay trong PowerShell. Tham số có ký tự ngoài chữ / số / _ . / : \\ = + - (dấu cách, & ' | ;
+    ( ) $ { } ` , …) bọc nháy đơn — trong nháy đơn PowerShell không mở rộng $ hay ` — và nháy đơn trong tên nhân đôi (PowerShell coi
+    cả ‘ ’ ‚ ‛ là nháy đơn). Trước 29/10/2026 chỉ bọc nháy kép khi có dấu cách: tên như 'A&B(1).xlsx' dán vào là lỗi cú pháp / sai
+    tham số (rà soát T4-206). Lệnh thật của runner là danh sách argv, không qua shell."""
     def q(a):
         a = str(a)
-        return f'"{a}"' if ' ' in a else a
+        return a if THAM_SO_TRON.fullmatch(a) else "'" + re.sub("(['\u2018-\u201b])", r'\1\1', a) + "'"
     return 'python -X utf8 scripts/' + script + ''.join(' ' + q(a) for a in args)
