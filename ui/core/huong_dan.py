@@ -221,6 +221,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Rà soát OCR (kho), cảnh báo vàng "… bị ghi nhầm — xem lịch sử phiên bản của Sheet" | Có người sắp xếp / chèn dòng trên web đúng lúc bạn lưu: giá trị của bạn đã vào đúng dòng; mở lịch sử phiên bản của Google Sheet, khôi phục ô của dòng bị ghi nhầm |
 | `Đang có người giữ "…"` | Máy khác đang chạy cùng việc: chờ xong; máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
+| Chế độ kho, Bước 0 *Sắp xếp* / Bước 4: "… vừa được tải lên (mới nhất …) — có người đang tải lên?" hoặc "Dừng sắp xếp sau N/M file đã dời" | Có người đang tải file thẳng lên thư mục hồ sơ quét trên web Drive, hoặc máy khác vừa tải qua app: chờ tải xong, đến giờ ghi trong thông báo thì chạy lại. Tải hồ sơ lên bằng app, không kéo thả trên web Drive |
 | Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
 | Lưu dòng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: ô đó không lưu; cảnh báo ghi cả giá trị trên Sheet lẫn giá trị bạn vừa nhập, form đã hiện giá trị trên Sheet, trạng thái (nếu vừa đổi) chưa đổi — chọn giá trị đúng rồi lưu lại |
 | "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
