@@ -159,6 +159,27 @@ def chon_tdp(dia_ban, root=None):
         return ''
 
 
+def _ghi_cau_hinh(f, d):
+    """Ghi data/cau_hinh.json qua file tạm riêng (tiến trình + luồng) rồi os.replace: tiến trình / tab khác đọc đúng lúc đang ghi luôn
+    thấy bản cũ hoặc bản mới, không thấy file rỗng — write_text cắt file về 0 byte trước khi ghi, người đọc trúng khe đó nhận
+    chon_dia_ban None, kho.che_do() 'local' (rà soát T3-307 / T4-102, 29/10/2026). Windows: đích đang có người mở đọc thì os.replace
+    báo PermissionError — thử lại vài lần."""
+    import threading
+    import time
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
+    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    for lan in range(20):
+        try:
+            os.replace(tam, f)
+            return
+        except PermissionError:
+            if lan == 19:
+                tam.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+
+
 def luu_tdp(dia_ban, tdp, root=None):
     """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã). Ghi dạng NFC — TDP dạng NFD
     lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
@@ -171,8 +192,7 @@ def luu_tdp(dia_ban, tdp, root=None):
     m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
     m[dia_ban] = nfc(tdp)
     d['tdp'] = m
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    _ghi_cau_hinh(f, d)
 
 
 def luu_dia_ban(dia_ban, root=None):
@@ -184,8 +204,7 @@ def luu_dia_ban(dia_ban, root=None):
     except (OSError, ValueError):
         d = {}
     d['dia_ban'] = dia_ban
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    _ghi_cau_hinh(f, d)
 
 
 def duong_dan(root, dia_ban=None, root_mau=None):
@@ -373,8 +392,7 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
     m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
     m[dia_ban] = [tinh, phuong]
     d['ten_dia_ban'] = m
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    _ghi_cau_hinh(f, d)
 
 
 def tao_dia_ban(tinh, phuong, root=None):
@@ -443,7 +461,8 @@ globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT
 VN2000_KINH_TUYEN_TRUC = 107.0
 BAN_DO_KHUNG_WGS84 = (105.8, 21.1, 107.2, 21.65)      # (lon_min, lat_min, lon_max, lat_max) tỉnh Bắc Giang (cũ)
 BAN_DO_PHIEN_MS = 1                                   # số phiên MicroStation ngầm đọc .dgn cùng lúc (giai đoạn 1 của xuat_ban_do.py). V8i ở máy này là COM
-                                                      # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe
+                                                      # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe;
+                                                      # bám vào MicroStation đang chạy (người dùng / lượt khác) thì phiên từ chối (doc_dgn.MicroStationDangMo)
 BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn level có nhiều đoạn nhất
 
 # Nghiệp vụ
