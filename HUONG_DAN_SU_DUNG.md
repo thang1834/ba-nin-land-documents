@@ -298,6 +298,7 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` | Máy khác đang chạy cùng việc: chờ xong. Máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
 | Chế độ kho, Bước 0 *Sắp xếp* / Bước 4: "… vừa được tải lên (mới nhất …) — có người đang tải lên?" hoặc "Dừng sắp xếp sau N/M file đã dời" | Có người đang tải file thẳng lên thư mục hồ sơ quét trên web Drive, hoặc máy khác vừa tải qua app: chờ tải xong, đến giờ ghi trong thông báo thì chạy lại. Tải hồ sơ lên bằng app, không kéo thả trên web Drive |
+| Chế độ kho, Bước 0 báo ⚠ "… file/thư mục trùng tên trong cùng thư mục trên kho" | Trên kho có hai file (hoặc hai thư mục) cùng tên ở cùng chỗ; app chỉ đọc bản tải lên sớm nhất, bản kia bị bỏ qua. Gửi danh sách trong thông báo cho quản trị để giữ bản đúng, bỏ bản kia, rồi chạy lại Bước 0 |
 | Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
 | "Kho đã dùng …%" / "Kho gần đầy" | Báo quản trị (nâng gói lưu trữ hoặc dọn) |
 | "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" | Mất mạng giữa chừng: có mạng lại thì bấm **⬆ Đẩy tiếp lên kho** |
