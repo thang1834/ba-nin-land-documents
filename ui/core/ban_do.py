@@ -753,7 +753,7 @@ RE_DUNG_TO = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*",
 RE_DUNG_LOI = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$')
 RE_XONG = re.compile(r'^XONG: (\d+)/(\d+) tờ')
 CAU_LUU_KHO = {'day': 'Đang lưu tờ vừa đọc lên kho…', 'kiem': 'Đang kiểm tờ vừa lưu trên kho…', 'nhat_ky': 'Đang ghi nhật ký trên kho…',
-               'so_huu': 'Đang đề nghị chuyển sở hữu file mới về tài khoản kho (có thể vài phút khi còn nhiều file chưa được kho nhận)…',
+               'so_huu': 'Đang đề nghị chuyển sở hữu file mới về tài khoản kho (vừa đọc nhiều tờ thì có thể vài phút)…',
                'don': 'Đang dọn vùng tạm trên máy…'}
 GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số tờ (dc79.dgn), hoặc tải lại riêng file đó và gõ ô Số tờ'),
              ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
