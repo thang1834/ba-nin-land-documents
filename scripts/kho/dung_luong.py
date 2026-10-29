@@ -19,7 +19,8 @@ CU_SAU = timedelta(hours=1)                     # bản ghi cũ hơn → việc 
 
 class BanGhiHong(KhoLoi):
     """_he_thong/dung_luong.json có mà không đọc được theo dạng DungLuong của bản mã này (JSON cụt, thiếu trường / sai kiểu, 'luc'
-    khác dạng). Là KhoLoi: bộ chạy không chặn đẩy (chay_tren_kho._kiem_dung_luong), thanh bên / Bước 0 báo ⚠."""
+    khác dạng). Là KhoLoi: bộ chạy (chay_tren_kho._kiem_dung_luong), nút tải lên và Bước 4 --tham-gia (chan_day)
+    không chặn đẩy, thanh bên / Bước 0 báo ⚠."""
 
 
 @dataclass(frozen=True)
@@ -110,3 +111,17 @@ def ban_ghi_cu(dl, bay_gio=None):
     if not dl.luc:
         return True
     return (bay_gio or datetime.now(timezone.utc)) - _gio(dl.luc) > CU_SAU
+
+
+def chan_day(kho, them=0):
+    """Câu chặn khi kho (bản ghi _he_thong/dung_luong.json của máy quản trị, còn mới) cộng them byte sắp đẩy ≥ 95 % (NGUONG_CHAN),
+    không thì None — chung cho nút tải file lên của giao diện (kho_ui.tai_len_*) và Bước 4 --tham-gia (dieu_phoi.vong_nhan_viec), cùng
+    câu với bộ chạy. Chưa có bản ghi, bản ghi cũ (việc nền dừng — Bước 0 / thanh bên đã báo) hay không đọc được thì không chặn."""
+    try:
+        dl = doc_ban_ghi_kho(kho)
+    except KhoLoi:
+        return None
+    if dl is None or ban_ghi_cu(dl):
+        return None
+    muc, cau = danh_gia_kho(dl, them)
+    return f'{cau} — KHÔNG đẩy (kho từ {NGUONG_CHAN:.0%})' if muc == ERR else None

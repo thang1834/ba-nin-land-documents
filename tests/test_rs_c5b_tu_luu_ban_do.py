@@ -154,21 +154,28 @@ def test_t7_do_ban_do_tu_luu(kg, dem):
         print(' | '.join(str(y) for y in x))
 
 
-@pytest.mark.xfail(strict=True, reason='T7-201: Bang.upsert_theo_khoa còn _kiem_lai (1 đọc cột khóa) và _NHAT_KY values.append (1 ghi) '
-                                       'riêng — gộp một batchUpdate / bỏ đọc lại là sửa scripts/kho/bang.py, ngoài phạm vi C5b; judge: '
-                                       'kiem_lai=False đổi tính an toàn nên để tùy chọn sau')
-def test_t7_201b_ban_do_tu_luu_moi_o_ton_3_doc_2_ghi(kg, dem):
-    """Mỗi ô = luu_cap_nhat_kho (upsert: 2 đọc + 2 ghi). Bản hunter cộng thêm lượt vẽ lại đọc lại cả bảng (1 đọc) — phần đó đã bỏ ở
-    trang (test_t7_201_ban_do_tu_luu_moi_o_khong_doc_lai_ca_bang); ở đây chỉ còn ngưỡng ≤ 1 đọc + 1 ghi mỗi ô của lớp bảng."""
+def test_t7_201b_ban_do_tu_luu_moi_o_giu_2_doc_2_ghi_co_kiem_lai(kg, dem, monkeypatch):
+    """T7-201 (người dùng chốt 29/10/2026 "giữ an toàn 2+2, không gộp"): mỗi lần đổi một ô = luu_cap_nhat_kho (upsert) đúng 2 đọc + 2
+    ghi Sheets — đọc bảng, ghi ô (values.batchUpdate), đọc lại cột khóa (_kiem_lai: dòng bị dời vì người khác chèn / xóa / sắp xếp thì
+    ghi lại đúng dòng, trả giá trị cũ cho ô ghi nhầm), ghi _NHAT_KY (values.append). Phương án gộp ghi ô + _NHAT_KY một batchUpdate và
+    bỏ _kiem_lai (bản xfail trước: ≤ 1 đọc + 1 ghi mỗi ô) KHÔNG được chọn — test giữ đúng chi phí hiện tại, đổi là phải hỏi lại."""
+    from kho import bang as B
     k, b = kg.k, kg.b
+    kiem, goc_kiem = [], B.Bang._kiem_lai
+    monkeypatch.setattr(B.Bang, '_kiem_lai', lambda self, *a, **kw: kiem.append(1) or goc_kiem(self, *a, **kw))
     gt = dict(GT0)
     goc, _ = BD.luu_cap_nhat_kho(k, b, DB, '1_1', 1, 1, gt, {})                # thửa đã có dòng trong bảng cập nhật
-    m = dem.moc()
     for c, v in DOI:
         gt = {**gt, c: v}
+        m, n = dem.moc(), len(kiem)
         goc, _ = BD.luu_cap_nhat_kho(k, b, DB, '1_1', 1, 1, gt, goc)           # tự lưu khi rời ô (trang giữ bản vừa lưu)
-    r = dem.tu(m)
-    assert r.sh_doc <= 4 and r.sh_ghi <= 4, f'4 lần đổi ô = {r.sh_doc} đọc + {r.sh_ghi} ghi Sheets: {dict(r.chi_tiet)}'
+        r = dem.tu(m)
+        assert (r.sh_doc, r.sh_ghi) == (2, 2), f'ô {c}: {r.sh_doc} đọc + {r.sh_ghi} ghi Sheets: {dict(r.chi_tiet)}'
+        assert (r.chi_tiet['sheets.sheets_doc'], r.chi_tiet['sheets.sheets_ghi_nhieu'], r.chi_tiet['sheets.sheets_noi_dong']) == (2, 1, 1), \
+            dict(r.chi_tiet)
+        assert len(kiem) - n == 1, f'ô {c}: không đọc lại cột khóa sau khi ghi (_kiem_lai)'
+    tren_kho = BD.nap_cap_nhat_kho(b, k.thong_tin(BD.cap_nhat_tren_kho(DB)).id)['1_1']
+    assert (tren_kho['Số điện thoại'], tren_kho['Chủ sử dụng xác minh'], tren_kho['Ghi chú']) == ('0900000000', 'NGUYEN VAN GIA', 'c')
 
 
 class _Resp429:
@@ -180,9 +187,9 @@ class _Resp429:
         return json.loads(self.text)
 
 
-@pytest.mark.xfail(strict=True, reason='T7-201: câu lỗi khi Google trả 429 hết 8 lần thử vẫn là "Drive không phản hồi…" cho cả Sheets — '
-                                       'sửa scripts/kho/drive_rest.py, ngoài phạm vi C5b')
 def test_t7_201c_het_lan_thu_vi_429_bao_vuot_han_muc():
+    """T7-201: Google trả 429 hết 8 lần thử → câu nêu Google Sheets (theo URL) quá hạn mức 429, chờ khoảng một phút rồi sửa lại ô —
+    trước đây 'Drive không phản hồi sau 8 lần thử (…)' cả khi là Sheets."""
     from kho.drive_rest import DriveRest
     from kho.loi import KhoMatKetNoi
 
@@ -191,4 +198,28 @@ def test_t7_201c_het_lan_thu_vi_429_bao_vuot_han_muc():
             return _Resp429()
     with pytest.raises(KhoMatKetNoi) as e:
         DriveRest(Phien(), ngu=lambda s: None)._goi('GET', 'https://sheets.googleapis.com/v4/spreadsheets/x/values:batchGet')
-    assert 'hạn mức' in str(e.value), str(e.value)
+    cau = str(e.value)
+    assert 'hạn mức' in cau, cau
+    assert cau.startswith('Google Sheets quá hạn mức (429') and 'chờ khoảng một phút rồi sửa lại ô' in cau and 'không phản hồi' not in cau, cau
+
+
+def test_control_t7_201c_het_lan_thu_vi_5xx_van_la_khong_phan_hoi():
+    """CONTROL: hết lần thử vì 503 (máy chủ quá tải, không phải hạn mức) → vẫn 'Drive không phản hồi sau 8 lần thử'; 429 của Drive
+    (URL googleapis.com/drive) nêu Google Drive."""
+    from kho.drive_rest import DriveRest
+    from kho.loi import KhoMatKetNoi
+
+    class Resp503(_Resp429):
+        status_code = 503
+        text = '{"error": {"code": 503, "message": "Backend Error", "status": "UNAVAILABLE"}}'
+
+    class Phien:
+        def __init__(self, resp):
+            self.resp = resp
+
+        def request(self, *a, **kw):
+            return self.resp
+    with pytest.raises(KhoMatKetNoi, match='^Drive không phản hồi sau 8 lần thử'):
+        DriveRest(Phien(Resp503()), ngu=lambda s: None)._goi('GET', 'https://sheets.googleapis.com/v4/spreadsheets/x/values:batchGet')
+    with pytest.raises(KhoMatKetNoi, match=r'^Google Drive quá hạn mức \(429'):
+        DriveRest(Phien(_Resp429()), ngu=lambda s: None)._goi('GET', 'https://www.googleapis.com/drive/v3/files')

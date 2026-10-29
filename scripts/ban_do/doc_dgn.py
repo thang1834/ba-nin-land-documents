@@ -9,7 +9,8 @@ Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'lev
 MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation.pid để nút Hủy trên giao
 diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình con; Hủy chỉ tắt PID còn là ustation.exe). V8i là COM
 đơn thể hiện: máy đang mở MicroStation (người dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối
-(MicroStationDangMo), không ẩn cửa sổ, không mở file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3.
+(MicroStationDangMo — câu báo chỉ cách tắt: đóng cửa sổ, hoặc bản ngầm còn sót thì Hủy / Task Manager; người dùng chốt 29/10/2026 giữ
+chặn), không ẩn cửa sổ, không mở file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3.
 """
 
 import os
@@ -123,7 +124,9 @@ class PhienMicroStation:
             # Quit() tắt luôn MicroStation của họ (hoặc của lượt đọc ngầm đang chạy) — rà soát T9-901/T9-903. Bỏ tham chiếu, báo lỗi.
             self.app = None
             raise MicroStationDangMo('MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng '
-                                     'MicroStation (hoặc chờ lượt đọc kia xong) rồi đọc lại')
+                                     'MicroStation đang mở (hoặc chờ lượt đọc kia xong) rồi đọc lại; không thấy cửa sổ MicroStation nào '
+                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm Hủy ở trang Bản đồ '
+                                     '(khi còn hiện lượt đọc đang chạy) hoặc tắt ustation.exe trong Task Manager')
         if self.pid_dir:
             self.pid = max(moi)
             Path(self.pid_dir).mkdir(parents=True, exist_ok=True)

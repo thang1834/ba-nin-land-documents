@@ -796,6 +796,7 @@ GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số
              ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
              ('Đang có người giữ', 'máy khác đang đọc bộ này — chờ họ xong rồi đọc lại'),
              ('Mất khóa', 'máy ngủ hoặc mất mạng lúc đọc — đọc lại'),
+             ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationDangMo đã nói cách đóng / Hủy / Task Manager
              ('MicroStation', 'kiểm MicroStation V8i trên máy này (mở tay được không, còn giấy phép không) rồi đọc lại'),
              ('Không có file .dgn', 'tải file .dgn lên bộ này trước'))
 

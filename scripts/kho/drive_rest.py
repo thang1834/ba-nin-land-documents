@@ -117,7 +117,7 @@ class DriveRest:
         if method.upper() == 'DELETE' and '/permissions/' not in url:
             raise ValueError('Kho không có lệnh xóa vĩnh viễn — dùng vao_thung_rac()')
         kw.setdefault('timeout', THOI_GIAN_CHO)
-        loi_cuoi = None
+        loi_cuoi, han_muc = None, False
         for lan in range(SO_LAN_THU):
             try:
                 resp = self.phien.request(method, url, stream=stream, **kw)
@@ -127,15 +127,19 @@ class DriveRest:
             except _LOI_MANG as e:
                 if not thu_lai_mang:
                     raise KhoMatKetNoi(f'Mất kết nối giữa lời gọi không gửi lại được ({e}) — máy chủ có thể đã nhận') from e
-                loi_cuoi = e
+                loi_cuoi, han_muc = e, False
                 self._cho(lan)
                 continue
             if resp.status_code in ok:
                 return resp
             if not _nen_thu_lai(resp):
                 raise _loi_tu_phan_hoi(resp)
-            loi_cuoi = _loi_tu_phan_hoi(resp)
+            loi_cuoi, han_muc = _loi_tu_phan_hoi(resp), resp.status_code == 429
             self._cho(lan, resp)
+        if han_muc:                     # lần thử cuối vẫn 429: vượt số lượt đọc/ghi mỗi phút (rà soát T7-201), không phải mất mạng
+            dv = 'Google Sheets' if 'sheets.googleapis.com' in url else 'Google Drive'
+            raise KhoMatKetNoi(f'{dv} quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau {SO_LAN_THU} lần '
+                               f'thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại); nhiều người cùng nhập thì giãn ra ({loi_cuoi})')
         raise KhoMatKetNoi(f'Drive không phản hồi sau {SO_LAN_THU} lần thử ({loi_cuoi})')
 
     # ---- siêu dữ liệu ----

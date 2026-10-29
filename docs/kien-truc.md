@@ -191,7 +191,7 @@ Kiểm thử 23/10/2026:
 
 Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kho-drive.md](kho-drive.md)):
 
-- Đăng nhập Google từng người, lớp `Kho` theo đường dẫn logic (ID thư mục đã nhớ quá 10 s được kiểm lại cha / thùng rác trước khi dùng — máy khác dời cây thì kết nối sống lâu không đọc / ghi cây cũ), chuyển sở hữu về kho, chia sẻ theo địa bàn, dung lượng (kho ≥ 95 % thì bộ chạy không đẩy), mục `[0]` Bước 0.
+- Đăng nhập Google từng người, lớp `Kho` theo đường dẫn logic (ID thư mục đã nhớ quá 10 s được kiểm lại cha / thùng rác trước khi dùng — máy khác dời cây thì kết nối sống lâu không đọc / ghi cây cũ), chuyển sở hữu về kho, chia sẻ theo địa bàn, dung lượng (kho ≥ 95 % thì bộ chạy không đẩy, nút tải lên của giao diện không tải, Bước 4 `--tham-gia` dừng nhận hồ sơ — `dung_luong.chan_day`), mục `[0]` Bước 0.
 - Bước 0–5 chạy được trên kho qua bộ chạy (script bước nhận `GTDD_DATA_ROOT` = vùng tạm, `GTDD_DIA_BAN`, `GTDD_KHO_VIEC` / `GTDD_KHO_VAI` và `KHO_BACKEND` = chế độ kho của máy; Bước 4 chia hồ sơ cho nhiều máy cùng một phiên: tiếp nhận → tham gia → tổng hợp; sắp xếp hồ sơ quét và `--ghi-de` làm ngay trên Drive; bảng `TRANG_THAI` mỗi phiên một dòng; `tinh_trang` đọc từ kho; đã chạy thật với dữ liệu giả).
 - Lớp bảng Google Sheets kiểm trên Sheets thật.
 - Sổ theo dõi và bảng rà soát OCR là Google Sheet (Bước 2, 4 ghi; Bước 3, 5, trang Sổ theo dõi, trang Rà soát đọc/ghi thẳng trên kho, ảnh trang đọc từ kho vào bộ nhớ).
