@@ -26,7 +26,7 @@ Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
 - **Tesseract** (tùy chọn, đang tắt bằng `config.TESSERACT_ENABLED = False`): `winget install UB-Mannheim.TesseractOCR` → `C:\Program Files\Tesseract-OCR\`. `vie.traineddata` đặt ở `tools/tessdata/` (bản cài không cho ghi vào Program Files; đường dẫn dự án có dấu nên script tự dùng tên ngắn 8.3 qua `TESSDATA_PREFIX`).
 - **LibreOffice** → `C:\Program Files\LibreOffice\program\soffice.exe` (tính lại công thức báo cáo, chuyển .xls/.ods).
-- **MicroStation V8i** (chỉ cho trang Bản đồ, đọc .dgn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ chỉ xem được tờ đã xuất sẵn.
+- **MicroStation V8i** (chỉ cho trang Bản đồ, đọc .dgn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ chỉ xem được tờ đã đọc sẵn.
 
 ---
 

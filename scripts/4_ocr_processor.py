@@ -7,8 +7,8 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
           ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json),
           manifest.json, tong_ket.json, ra_soat.xlsx
   manifest.json            từng file: hash, mã hồ sơ, loại, số trang, trạng thái, lý do bỏ qua
-  pages/<file>_pN.png      ảnh từng trang (để người rà soát đối chiếu)
-  ho_so/<mã>.json          dữ liệu trung gian có nguồn (documents + text OCR, people, certificate, rows, issues)
+  ho_so/<Mã>/<stem>_p<n>.png  ảnh từng trang (để người rà soát đối chiếu)
+  ho_so/<Mã>/<Mã>.json     dữ liệu trung gian có nguồn (documents + text OCR, people, certificate, rows, issues)
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
 
@@ -26,7 +26,8 @@ kho/dieu_phoi.py):
 
 Engine OCR (--engine, mặc định config.OCR_ENGINE):
   llm        Gemini/OpenAI qua config.LLM_PROVIDERS (9router cục bộ chuyển tiếp) — ảnh rời máy, người dùng đã
-             xác nhận 22/10/2026; hết hạn mức/lỗi thì chuyển nhà cung cấp kế tiếp, cuối cùng là Tesseract.
+             xác nhận 22/10/2026; hết hạn mức/lỗi thì chuyển nhà cung cấp kế tiếp trong LLM_PROVIDERS (hiện một combo
+             9router); hết nhà cung cấp thì trang ghi "chưa OCR" — Tesseract đang tắt, không dự phòng.
              Chỉ chạy ở máy có 9router (28/10/2026): trước khi nhận hồ sơ nào, chon_engine gọi GET <base_url>/models
              (llm_ocr.kiem_ket_noi, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
              --skip-ocr và --che-do tiep-nhan / tong-hop không kiểm.
@@ -549,9 +550,11 @@ def main():
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--skip-ocr', action='store_true', help='Chỉ lập manifest và render trang')
     parser.add_argument('--engine', choices=['llm', 'tesseract'], default=config.OCR_ENGINE,
-                        help='llm = Gemini/OpenAI (Tesseract dự phòng); tesseract = chỉ cục bộ')
+                        help='llm = qua 9router (config.LLM_PROVIDERS; Tesseract đang tắt, không có đường lùi); '
+                             'tesseract = chỉ cục bộ, chỉ khi bật config.TESSERACT_ENABLED')
     parser.add_argument('--workers', type=int, default=1,
-                        help='Số tiến trình OCR song song (mỗi hồ sơ một việc); máy 16 nhân nên dùng 6–8')
+                        help='Số hồ sơ OCR song song (mỗi hồ sơ một việc; mặc định 1 khi chạy tay, giao diện mặc định = số nhân CPU); '
+                             '9router báo 429 thì giảm')
     parser.add_argument('--chi-tao-ra-soat', action='store_true',
                         help='Không OCR lại; tạo lại ra_soat.xlsx từ JSON của batch đã có (không ghi đè bảng cũ)')
     parser.add_argument('--phan-tich-lai', action='store_true',
@@ -591,6 +594,11 @@ def main():
     if args.phan_tich_lai:
         target, n = reparse_batch(td['DOT'])
         print(f'✅ Đã phân tích lại từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
+        m = re.search(r'ra_soat_moi_\d{8}_\d{6}\.xlsx', str(target))
+        if m:                                        # rà soát T8-903: bảng cũ không đổi, Bước 5 mặc định vẫn đọc ra_soat.xlsx
+            print(f'   ⚠ Bảng rà soát cũ giữ giá trị máy đọc cũ: Bước 5 chọn bảng {m.group(0)} (giao diện: ô Bảng rà soát; dòng lệnh: '
+                  '--ra-soat ' + (f'"{target}"' if isinstance(target, Path) else m.group(0)) + ') — xuất trên bảng cũ thì ô máy đọc '
+                  'mới khác bảng bị ghi "Người kiểm sửa" trong DoiChieu')
         return
     if che_do == 'tong-hop':
         tong_hop_tren_kho(args.dot, args.cho_phep_thieu)

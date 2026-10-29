@@ -516,7 +516,7 @@ TESSERACT_LANG_GCN_ALT = 'vie+eng'   # lượt đọc phụ trên GCN để bù 
 
 # OCR bằng mô hình đa phương thức qua 9router. Người dùng xác nhận 22/10/2026 cho phép gửi ảnh GCN/CCCD
 # lên dịch vụ ngoài (thay nguyên tắc "chỉ OCR cục bộ" trước đó). Khóa API chỉ lấy từ biến môi trường / .secrets.
-OCR_ENGINE = 'llm'                                   # 'llm' (qua LLM_PROVIDERS, Tesseract dự phòng) hoặc 'tesseract'
+OCR_ENGINE = 'llm'                                   # 'llm' (qua LLM_PROVIDERS; Tesseract đang tắt, không dự phòng) hoặc 'tesseract'
 # Danh sách nhà cung cấp theo thứ tự ưu tiên; hết hạn mức/lỗi thì chuyển sang mục kế tiếp. Mỗi mục:
 #   kind: 'openai' (endpoint tương thích OpenAI; ocr/llm_ocr.py còn hỗ trợ 'gemini' = API Google trực tiếp nếu sau này cần)
 #   base_url: gốc API; key_env: tên biến môi trường chứa khóa (không ghi khóa vào đây); model: tên model đúng như endpoint liệt kê

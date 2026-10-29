@@ -72,7 +72,7 @@ Tham số:
 
 Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
 - biên dịch 25 phần khoảng 3–4 phút;
-- còn lại là chép Python, cài thư viện và chạy cả bộ test trên bản biên dịch (369 test).
+- còn lại là chép Python, cài thư viện và chạy cả bộ test trên bản biên dịch (369 test lúc đó; số test hiện tại ghi ở README).
 
 ZIP nặng khoảng 180 MB.
 
