@@ -6,7 +6,7 @@ hồ sơ có đúng MỘT kết quả; khóa thuê theo hồ sơ (<địa bàn>:
                  manifest.json lên kho, khung bảng rà soát chưa có dòng
   4B nhận việc   mọi máy (vong_nhan_viec): hồ sơ chưa có dấu, thử theo thứ tự băm (máy, Mã) để các máy tỏa ra. Mỗi hồ sơ: giành
                  khóa → kéo PDF của hồ sơ → OCR → _tk.json (thống kê, giờ, máy, người, engine) → đẩy vào _tam/<Mã>__<mã ngẫu nhiên>/
-                 (kiểm sha256) → ghi dấu. Dấu sớm nhất thắng (tạo, chờ chỉ mục, liệt kê — như khóa): thắng thì dời file vào
+                 (tên ngẫu nhiên nên tạo thẳng, không chờ chỉ mục, file không dò; kiểm sha256) → ghi dấu. Dấu sớm nhất thắng (tạo, chờ chỉ mục, liệt kê — như khóa): thắng thì dời file vào
                  ho_so/<Mã>/, thêm dòng <Mã>#… vào bảng rà soát (bỏ ID đã có), đánh dấu hoan_tat; thua thì dời _tam sang _xung_dot/
   4C tổng hợp    tất định, chỉ từ Drive (tong_hop, khóa phiên OCR): làm nốt dấu chưa hoan_tat, thêm dòng còn thiếu (một lượt ghi),
                  dời _tam mồ côi (không dấu nào trỏ tới, hồ sơ không còn khóa sống) sang _xung_dot/, dựng tong_ket.json từ các
@@ -220,11 +220,12 @@ def lam_mot_ho_so(k, b, ph, ref, ma, docs, ocr, noi_lam, them_tk=None, in_ra=_in
                                              'bat_dau': bat_dau, 'ket_thuc': _luc(), 'so_dong': len(rows), 'so_van_de': so_van_de,
                                              'thong_ke': tk}, ensure_ascii=False, indent=1), encoding='utf-8')
             tam = f'{ph.goc}/_tam/{tm.name}__{secrets.token_hex(4)}'
+            k.tao_thu_muc(tam, ten_duy_nhat=True)           # tên ngẫu nhiên: không ai tạo đua — tạo thẳng, không chờ chỉ mục (29/10/2026)
             sha = {}
             for f in sorted(tm.iterdir()):
                 if f.is_file() and f.name not in pdf:
                     sha[f.name] = sha256_tep(f)
-                    k.tai_len(f, f'{tam}/{f.name}')         # Kho kiểm sha256 Drive trả về
+                    k.tai_len(f, f'{tam}/{f.name}', biet_chua_co=True)   # thư mục vừa tạo, rỗng: khỏi dò; Kho kiểm sha256
             dau = {'ma_ho_so': ma, 'tam': tam, 'files': sha, 'may': k.ai.may, 'email': k.ai.email, 'viec': k.ai.viec, 'luc': _luc(),
                    'mat_khoa': giu.mat, 'hoan_tat': False}
             t_dau = ghi_dau(k, ph, ma, dau, cho, ngu)      # mất khóa (máy ngủ) vẫn thử: dấu quyết định

@@ -107,6 +107,7 @@ Chi tiết từng lệnh: chia sẻ ở mục 4.2, việc nền ở mục 5.3, c
   - file tải thẳng trên web (không thuộc tính) nhận theo tên — hỏi Drive cả tên dạng NFC và NFD (tên đặt bằng dấu tổ hợp trên máy người tải vẫn nhận ra, không bị tải lại thành bản trùng), tên logic trả về luôn NFC (`Kho._ten_logic`); tên khóa thuê băm sau NFC (`khoa._gl`).
 - Trùng tên (máy khác tạo đua, hay dời vào đúng lúc người khác tải lên web) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa — thư mục trùng tên thì file trong bản tạo sau bị bỏ qua; Bước 0 mục [3] trong bộ chạy báo ⚠ các bản trùng trong cây hồ sơ quét (`kho/kiem_tra.ban_trung`, từ 29/10/2026); tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại (chỉ mục chưa kịp có thư mục của mình thì vẫn tính nó — như khóa thuê; rà soát 29/10: trước đó hai máy có thể cùng bỏ hai thư mục vào thùng rác rồi ghi tiếp vào đó), thua thì bỏ thư mục rỗng của mình.
 - ID thư mục đã nhớ (`Kho._thu_muc`) chỉ tin `NHO_THU_MUC` = 10 s: quá hạn thì kiểm lại cha / thùng rác bằng một `files.get` mỗi cấp (gốc và điểm vào không kiểm), sai thì quên thư mục đó cùng mọi thứ bên dưới rồi dò lại — máy khác dời cây (`--ghi-de` dời `ho_so/` vào `_cu_<giờ>/`, rồi tiếp nhận lại cùng đường dẫn) thì kết nối sống lâu (giao diện, trang Rà soát, `--tham-gia`) không đọc / ghi vào cây đã dời. `Kho.quen_thu_muc(p)` bắt kiểm lại ngay (không quên ID: dò lại bằng tìm kiếm có thể chưa thấy thư mục vừa tạo) — `dieu_phoi` gọi sau mỗi vòng nhận việc và đầu tổng hợp.
+- Bộ nhớ ID (`kho.SoNho`: thư mục, lúc kiểm lại, ID file đã gặp) **dùng chung cho mọi Kho mở bằng `mo_kho` cùng gốc kho + Gmail trong một tiến trình** (từ 29/10/2026 — mục 5.9): bốn kết nối của giao diện, các luồng Bước 4 `--workers`; kiểm lại sau 10 s và `quen_thu_muc` vẫn như trên (một kết nối quên thì cả tiến trình quên). Kho dựng thẳng (test nhiều "máy" trong một tiến trình) có bộ riêng.
 - `neu_phien_ban` chặn ghi đè khi Drive đã đổi (kiểm-rồi-làm, không nguyên tử — khóa thuê ở giai đoạn 2, mục 5.1).
 - File nhị phân kiểm sha256 ngay khi Drive nhận.
 
@@ -149,10 +150,11 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
   - `GiuKhoa` gia hạn mỗi 60 s ở luồng nền và báo ai đang giữ khi bận; gia hạn hỏng vì bất cứ lỗi nào (cả lỗi không phải `KhoLoi`, ví dụ đứt mạng giữa lúc nhận phản hồi) → `mat = True` + `loi` (luồng nền không chết im), bộ chạy từ chối đẩy kèm lý do đó; `con_giu` làm rào chắn trước mỗi lô ghi; `don_khoa_cua_minh` / `giai_phong_cua_may` dọn khóa của chính máy — `giai_phong_cua_may` giữ lại khóa của lần chạy còn sống trên máy (`gj` = job có `dang_song()`), `cua_viec=` chỉ bỏ khóa của một job (Đẩy tiếp sau khi Dừng).
 - `kho/su_kien.py` — nhật ký chung `_he_thong/su_kien/<ngày>/<máy>_<job>.jsonl` (mỗi job một file, một người ghi), `doc_su_kien(kho, từ, đến)`.
 - `kho/dong_bo.py` — đồng bộ:
-  - `keo` tải file/thư mục về vùng tạm (Sheet → xlsx), ghi bản gốc ID/phiên bản/sha256, chạy lại không tải trùng;
+  - `keo` tải file/thư mục về vùng tạm (Sheet → xlsx), ghi bản gốc ID/phiên bản/sha256, chạy lại không tải trùng; tải theo ID + sha256 của chính lượt liệt kê (từ 29/10/2026, không đọc lại từng file) — file bị sửa giữa lúc liệt kê và lúc tải thì lệch sha256 → lỗi, không nhận nội dung mới với phiên bản cũ;
   - `thay_doi`/`day` đẩy theo quy tắc ba bên: sửa mà kho chưa đổi → ghi đè có kiểm phiên bản (file nhị phân khác phiên bản nhưng cùng sha256 với lúc kéo — Drive tự tăng version vài giây sau khi tạo — vẫn là chưa đổi); kho đã đổi → bản `<tên>.xung_dot_<máy>_<giờ>`, không đè; mới mà kho đã có cùng nội dung → nhận luôn; mất trên máy → thùng rác nếu là chủ, không thì ghi `can_kho_bo`;
+  - R (bản trên kho bây giờ) lấy từ **một lượt liệt kê** các thư mục trên đường tới mọi file cần đẩy (`Kho.anh_chup`, đang giữ khóa của bước) thay cho dò từng file: file mới không dò (trước 29/10/2026 dò hai lần, 4–6 truy vấn mỗi file); file đã có vẫn đọc lại theo ID ngay trước khi quyết (rào phiên bản ba bên) và `Kho.tai_len(cu=…)` nhận đúng bản đó; tên logic `.xlsx` vắng trong lượt liệt kê vẫn dò theo tên (Google Sheet tạo tay trên web không có thuộc tính `gn`) — mục 5.9;
   - bỏ qua `~$*`, `.part`, `.tmp`; chạy lại không đẩy trùng; bảng kéo về từ Sheet đẩy lại thành Sheet;
-  - `kiem` so sha256 mọi file đã đẩy → `kiem_xong`;
+  - `kiem` → `kiem_xong`: file nhị phân mà Drive đã trả sha256 khớp ngay lúc tải lên (kết quả đẩy có `da_kiem`; lệch thì `Kho.tai_len` ném lỗi, lượt đẩy dừng, vùng tạm giữ) không đọc lại; vẫn đọc lại Google Sheet, bản `_xem` và file Drive không trả sha256 (trước 29/10/2026: một `files.get` mỗi file đã đẩy). File bị bỏ vào thùng rác / sửa trên web trong vài giây giữa lúc đẩy và lúc kiểm không còn bị bắt ở đây — lần chạy sau quy tắc ba bên thấy kho đã đổi;
   - `de_nghi_so_huu` đề nghị kho nhận mọi thứ job đã tạo (thuộc tính `gj` = job).
 - Test: `tests/test_kho_dong_bo.py`.
 
@@ -231,14 +233,17 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 
 - REST v3 trên `AuthorizedSession`; thử lại 429/5xx/403 giới hạn tốc độ ≤ 8 lần, chờ ≤ 64 s theo `Retry-After`; lỗi mạng cũng thử lại, trừ lời gọi không lũy đẳng (`_goi(thu_lai_mang=False)` — Sheets `values.append`: máy chủ có thể đã chèn dòng rồi khách mới hết giờ đọc) ném `KhoMatKetNoi` ngay để lớp bảng kiểm trên Sheet.
 - File ≤ 5 MB tải một lần, lớn hơn tải nối tiếp khối 8 MiB, đứt mạng thì hỏi Drive đã nhận tới đâu, phiên hết hạn thì làm lại.
-- Tải về qua `.part` xin tiếp bằng `Range`, lệch sha256 thì bỏ.
+- Tải về qua `.part` xin tiếp bằng `Range`, lệch sha256 thì bỏ; tải nội dung xin bản không nén (`Accept-Encoding: identity`) để `Range` tính đúng byte của file.
+- **Nén gzip** (29/10/2026): phiên HTTP (`xac_thuc.phien_tu_creds`) gửi `Accept-Encoding: gzip` và User-Agent `GTDD-kho (gzip)` — Google chỉ nén khi có cả hai (https://developers.google.com/workspace/drive/api/guides/performance); `requests` tự giải nén. Danh sách file (~700 B JSON mỗi file đủ trường) nhỏ đi nhiều lần — chưa kiểm trên Drive thật xem phản hồi có `Content-Encoding: gzip` hay không.
+- **`fields` gọn cho lời gọi nội bộ** (29/10/2026): dò thư mục trung gian / điểm vào / tạo-đua thư mục chỉ lấy `id,name,mimeType,createdTime,properties` (`kho.TRUONG_DO`), kiểm lại thư mục đã nhớ `id,parents,trashed` (`kho.TRUONG_KIEM`), liệt kê file khóa `id,name,createdTime,properties` (`khoa.TRUONG_KHOA`); chỗ dựng `TepKho` (phiên bản, sha256, `modifiedTime`, chủ, quyền sửa) vẫn đủ `TRUONG_FILE`.
 - **Không có lệnh xóa vĩnh viễn** (DELETE chỉ cho bỏ quyền chia sẻ), chỉ `vao_thung_rac`.
-- **Hạn mức Google Sheets** (rà soát T7-201, 29/10/2026): 60 lượt đọc và 60 lượt ghi mỗi phút **mỗi người**, 300 / phút cho **cả dự án** — cả nhóm dùng chung một OAuth client nên là một dự án. Vượt thì Google trả 429; bộ thử lại chờ tới khoảng một phút mỗi lời gọi, hết 8 lần mà lần cuối vẫn 429 thì `KhoMatKetNoi` "Google Sheets quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau 8 lần thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại)…" (`Google Drive …` khi là lời gọi Drive; hết lần thử vì 5xx / mất mạng vẫn là "Drive không phản hồi sau 8 lần thử (…)"). Chi phí đo trên Sheets giả (`tests/test_rs_c5b_tu_luu_ban_do.py`): trang Bản đồ tự lưu một ô cập nhật thửa = 2 đọc + 2 ghi Sheets (`upsert_theo_khoa`: đọc bảng, ghi ô, đọc lại cột khóa, ghi `_NHAT_KY`) + 2 lượt hỏi Drive — trước 29/10/2026 thêm 1 đọc vì trang đọc lại cả bảng sau mỗi ô; một thửa đủ 5 ô = 10 đọc, nên một người nhập nhanh (6 thửa/phút) đã chạm 60 đọc/phút. **Giữ 2 đọc + 2 ghi mỗi ô** (người dùng chốt 29/10/2026 — an toàn hơn tiết kiệm): không gộp ghi ô + `_NHAT_KY` một `batchUpdate`, không bỏ `_kiem_lai` (đọc lại cột khóa: dòng bị dời vì người khác chèn / xóa / sắp xếp thì ghi lại đúng dòng); test khóa đúng chi phí này.
+- **Hạn mức Google Sheets** (rà soát T7-201, 29/10/2026): 60 lượt đọc và 60 lượt ghi mỗi phút **mỗi người**, 300 / phút cho **cả dự án** — cả nhóm dùng chung một OAuth client nên là một dự án. Vượt thì Google trả 429; bộ thử lại chờ tới khoảng một phút mỗi lời gọi, hết 8 lần mà lần cuối vẫn 429 thì `KhoMatKetNoi` "Google Sheets quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau 8 lần thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại)…"; lời gọi Drive báo "Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau 8 lần thử — chờ khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra (…)" — Drive tính theo đơn vị hạn mức mỗi phút (325 000/người/dự án; `files.list` 100, `files.get` 5…), trước 29/10/2026 câu Drive ghi nhầm hạn mức 60/người của Sheets; hết lần thử vì 5xx / mất mạng vẫn là "Drive không phản hồi sau 8 lần thử (…)". Chi phí đo trên Sheets giả (`tests/test_rs_c5b_tu_luu_ban_do.py`): trang Bản đồ tự lưu một ô cập nhật thửa = 2 đọc + 2 ghi Sheets (`upsert_theo_khoa`: đọc bảng, ghi ô, đọc lại cột khóa, ghi `_NHAT_KY`) + 2 lượt hỏi Drive — trước 29/10/2026 thêm 1 đọc vì trang đọc lại cả bảng sau mỗi ô; một thửa đủ 5 ô = 10 đọc, nên một người nhập nhanh (6 thửa/phút) đã chạm 60 đọc/phút. **Giữ 2 đọc + 2 ghi mỗi ô** (người dùng chốt 29/10/2026 — an toàn hơn tiết kiệm): không gộp ghi ô + `_NHAT_KY` một `batchUpdate`, không bỏ `_kiem_lai` (đọc lại cột khóa: dòng bị dời vì người khác chèn / xóa / sắp xếp thì ghi lại đúng dòng); test khóa đúng chi phí này.
 
 ### 5.6 Drive giả (`kho/kho_gia.py`)
 
 - Cùng tên hàm với `drive_rest`; mô phỏng: tên trùng, version tăng, chủ sở hữu = người tạo và chịu dung lượng, quyền thừa kế từ thư mục cha, chỉ chủ bỏ được vào thùng rác (bỏ thư mục: file con cùng chủ theo vào, file người khác bị tách ra — giả định), chuyển sở hữu hai bước, Sheet chỉ xuất được.
 - Sheet mang ID dựng sẵn → 403 `generatedIdNotSupported`; `tre_chi_muc` giả lập file mới chưa tìm thấy ngay.
+- Trả đúng các trường xin trong `fields` như Drive thật (từ 29/10/2026; không truyền `fields` thì đủ trường) — code đọc trường không xin thì test lộ ra.
 - Test: `tests/test_kho_nen.py` (phiên HTTP giả), `tests/test_kho.py` (Drive giả, Bước 0 `[0]`); `conftest.py` cho mọi test chạy chế độ `local`, không thấy token thật.
 
 ### 5.7 Đã kiểm trên Drive thật; chế độ Testing của OAuth
@@ -266,6 +271,40 @@ Bước R4 của kế hoạch kiểm lại:
 - Xong bỏ dữ liệu thử vào thùng rác theo thuộc tính `gj` = lần chạy (`--giu-lai` để xem trên web).
 - Kết quả `data/_he_thong/kho_thu_song/KET_QUA_<lần chạy>.md/.json` (email + ID file thử, không có token); mã thoát 1 nếu có mục ✗.
 - Test trên Drive giả: `tests/test_kho.py`.
+
+### 5.9 Bớt lời gọi Drive — tầng nền và bộ chạy (Đợt A hiệu năng, 29/10/2026)
+
+Mỗi lời gọi Drive từ Việt Nam mất khoảng 0,4 s, Sheets 0,6 s; chờ chỉ mục 1,5 s mỗi thư mục mới. Mục tiêu: bớt lời gọi và thời gian chờ mà **không đổi rào nhiều máy** — khóa thuê + chờ 2 s khi giành khóa ("tạo trước, liệt kê sau, ai sớm thắng"), so phiên bản ba bên khi đẩy, tạo-đua thư mục cho mọi thư mục máy khác có thể cùng tạo, dấu hoàn tất Bước 4, `kiem_manifest`, `mat_khoa`, kiểm lại ID thư mục sau 10 s (T3-202).
+
+| Thay đổi | Cơ chế | Rào giữ nguyên |
+|---|---|---|
+| A1 bỏ dò trùng lặp | `dong_bo.day` liệt kê một lượt các thư mục trên đường tới mọi file cần đẩy (`Kho.anh_chup`, mỗi tầng ≤ 40 thư mục một truy vấn); file mới không dò; file đã có đọc lại theo ID ngay trước khi quyết, `Kho.tai_len(cu=…)` không đọc lần nữa. Một lượt ghi (`kho.LuotDo` — một lời gọi `tai_len` / `tao_sheet` / `sao_chep` / `di_chuyen`, hoặc cả lượt đẩy) nhớ thứ vừa dò không thấy: thư mục cha chưa có được tạo thẳng theo giao thức tạo-đua, khỏi dò lại. `dong_bo.keo` tải theo ID + sha256 của lượt liệt kê. Bước 4 `--tham-gia` tải kết quả vào `_tam/<Mã>__<hex>/` không dò (`biet_chua_co`) | Thư mục vẫn tạo-đua; file trong thư mục mà lượt đẩy **thua** tạo-đua (thư mục của máy khác) vẫn dò; R của file đã có lấy theo ID ngay trước khi quyết nên máy khác ghi sau lượt liệt kê vẫn thành bản xung đột; `.xlsx` vắng trong lượt liệt kê vẫn dò theo tên |
+| A2 `kiem` tin sha256 lúc tải lên | Kết quả đẩy có `da_kiem` khi Drive trả sha256 khớp ngay lúc tải lên — `kiem` không đọc lại; chỉ đọc Google Sheet, bản `_xem`, file Drive không trả sha256 | Drive nhận sai → `Kho.tai_len` ném lỗi ngay, lượt đẩy dừng, vùng tạm giữ (chưa `kiem_xong` thì không xóa). Mất: file bị bỏ / sửa trên web trong vài giây giữa đẩy và kiểm |
+| A3 bỏ chờ chỉ mục khi không ai tạo đua được | Thư mục tên ngẫu nhiên (`Kho.tao_thu_muc(p, ten_duy_nhat=True)`: `_tam/<Mã>__<hex>`) tạo thẳng; thư mục con của thư mục lượt đẩy này vừa tạo **và thắng**, nằm trong phạm vi độc quyền của bước đang giữ khóa (`ke_hoach.KeHoach.doc_quyen`: `phan_loai/` Bước 1, `bieu_mau/` Bước 3, `bao_cao/` + `log/` Bước 5, `danh_gia/`, `ban_do/<bộ>/`) tạo thẳng | Gốc phạm vi (cha nằm ngoài) và mọi thư mục máy khác có thể cùng tạo vẫn chờ: `dot/<phiên>`, `ho_so/<Mã>` (Bước 4 không có phạm vi độc quyền — máy `--tham-gia` chỉ giữ khóa từng hồ sơ), `_tam/` lần đầu, thư mục bộ bản đồ, tải lên từ giao diện (không khóa), `_he_thong/…` |
+| A4 gzip, `fields` gọn, câu 429 | Mục 5.5 | Chỗ cần phiên bản / sha256 / `modifiedTime` vẫn đủ `TRUONG_FILE` |
+| A5 nhớ chung trong tiến trình | `mo_kho` hỏi Gmail của token (`about`) một lần mỗi tiến trình, nhớ theo mốc file token (`xac_thuc.moc_token` — đăng nhập lại thì hỏi lại); mọi Kho cùng gốc + Gmail dùng chung `SoNho` (`kho.so_nho_chung`) | Kiểm lại sau 10 s giữ nguyên (đổi chính sách là việc Đợt C) |
+
+Số đo trên Drive / Sheets giả (lời gọi Drive; giây ước = 0,4 s × Drive + 0,6 s × Sheets + chờ cố định), trước → sau:
+
+| Việc | Trước | Sau |
+|---|---|---|
+| `dong_bo.day` 50 file mới, 5 thư mục mới (Kho lạnh) | 280 + 9 s (≈ 121 s) | 70 + 9 s (≈ 37 s); dưới khóa bước có phạm vi độc quyền: 65 + 1,5 s |
+| `dong_bo.day` 50 file sửa | 150 | 102 |
+| `dong_bo.kiem` 50 file nhị phân | 50 | 0 |
+| `dong_bo.keo` thư mục 50 file | 107 | 57 |
+| Ghi file mới vào 2 thư mục chưa có | 12 + 3 s | 8 + 3 s |
+| Bước 4 `--tham-gia`, một hồ sơ (sau hồ sơ đầu) | 43 + 2/2 Sheets + 5,5 s | 34 + 2/2 + 4 s |
+| Bộ chạy B3 100 đơn | 1 077 + 8 s (≈ 444 s) | 278 + 3,5 s (≈ 120 s) |
+| Bộ chạy B4 tat-ca 20 hồ sơ | 1 392 + 40,5 s (≈ 609 s) | 514 + 40,5 s (≈ 258 s) |
+| Bộ chạy B4 `--tham-gia` 1 máy 20 hồ sơ | 1 892 + 115,5 s (≈ 926 s) | 1 552 + 85,5 s (≈ 760 s) |
+| Bộ chạy B5 báo cáo 20 hồ sơ | 135 + 5 s (≈ 64 s) | 90 + 5 s (≈ 46 s) |
+| Bộ chạy B0 luồng OCR (kéo 40 PDF) | 132 (≈ 53 s) | 69 (≈ 28 s) |
+| Bộ chạy đọc bản đồ lần đầu (3 .dgn → 30 tờ) | 525 + 11 s (≈ 221 s) | 190 + 9,5 s (≈ 86 s) |
+| Giao diện: kết nối thứ hai trở đi (trang khác, `lam_moi`) | 1 `about` + dò lạnh lại | 0 |
+
+**Thời gian thấy thay đổi từ máy khác** (không đổi so với trước, trừ chỗ ghi): ID thư mục tin 10 s rồi kiểm lại (nay chung cả tiến trình); file luôn hỏi lại Drive (theo ID nếu đã biết); lượt đẩy dùng ảnh chụp đầu lượt để biết file nào **chưa có** (đang giữ khóa của bước — máy khác theo đúng giao thức không ghi vào phạm vi đó), file đã có vẫn đọc lại theo ID ngay trước khi ghi. Tìm kiếm của Drive chậm vài giây sau khi tạo vẫn là giới hạn chung (như dò).
+
+Trần số lời gọi và các rào: `tests/test_hieu_nang_kho_nen.py` (Drive / Sheets giả; số trước sửa ghi trong từng test). Chưa làm (cần thử Drive thật / đợt sau): gộp truy vấn bằng `or` trong `_tim_con`, giờ máy chủ từ header `Date`, khóa dùng lô ID, chuyển sở hữu theo lô, song song kéo / đẩy.
 
 ## 6. Giai đoạn 3 — Google Sheets
 
@@ -410,7 +449,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 - **4B nhận việc** (`--che-do ocr`; `--tham-gia` = ocr + chờ tới khi mọi hồ sơ xong + máy xong cuối tự tổng hợp — lệnh cho mọi máy):
   - bộ chạy không khóa / kéo / đẩy gì; script đọc manifest trên kho, `--workers N` luồng (mỗi luồng một phiên đăng nhập, OCR mỗi hồ sơ một tiến trình như `tat-ca`);
   - hồ sơ chưa có dấu được thử theo thứ tự băm (máy, Mã) để các máy tỏa ra;
-  - mỗi hồ sơ: giành khóa → kéo PDF của hồ sơ → OCR → `_tk.json` (thống kê trang, giờ bắt đầu / kết thúc, máy, Gmail, engine) → đẩy ảnh trang + `<Mã>.json` + `_tk.json` vào `dot/<mã>/_tam/<Mã>__<hex>/` (kiểm sha256) → ghi dấu;
+  - mỗi hồ sơ: giành khóa → kéo PDF của hồ sơ → OCR → `_tk.json` (thống kê trang, giờ bắt đầu / kết thúc, máy, Gmail, engine) → đẩy ảnh trang + `<Mã>.json` + `_tk.json` vào `dot/<mã>/_tam/<Mã>__<hex>/` (kiểm sha256; tên ngẫu nhiên nên từ 29/10/2026 tạo thẳng, không chờ chỉ mục, file không dò — `_tam/` vẫn tạo-đua lần đầu) → ghi dấu;
   - thắng: dời file vào `ho_so/<Mã>/` (`Kho.don_vao`: hai lượt liệt kê + một lời gọi mỗi file), thêm dòng `<Mã>#n` vào bảng rà soát (`review.them_dong_ra_soat`, bỏ ID đã có) — **người rà soát bắt đầu được ngay khi từng hồ sơ xong** — rồi đánh dấu `hoan_tat` (kèm thuộc tính `ht=1` trên file dấu — bảng điều phối của giao diện biết qua truy vấn, không tải nội dung dấu); thua: dời `_tam` của mình sang `dot/<mã>/_xung_dot/`;
   - hồ sơ còn lại đều có máy khác giữ: `--tham-gia` chờ 30 s rồi xét lại (máy kia treo → khóa hết hạn sau 10 phút → nhận), `--che-do ocr` dừng;
   - đầu mỗi vòng kiểm lại `manifest.json` (và ID thư mục phiên — `Kho.quen_thu_muc`): máy khác vừa tiếp nhận lại phiên (Ép chạy lại / `--ghi-de` lúc máy này ngủ giữa hai vòng — lúc đó không giữ khóa nên `--ghi-de` không bị chặn) → dừng "Phiên … vừa được tiếp nhận lại trên kho … — máy này dừng, không ghi vào kết quả cũ", không ghi dấu / dòng vào kết quả đã dời (rà soát 29/10);
