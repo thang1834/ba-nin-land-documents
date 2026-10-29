@@ -17,6 +17,13 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+rem Ban streamlit cu hon muc requirements.txt doi (pip khong tu nang khi da co ban cu) thi trang vo TypeError
+"%PY%" -c "import sys, streamlit; sys.exit(tuple(int(x) for x in streamlit.__version__.split('.')[:2]) < (1, 52))" 2>nul
+if errorlevel 1 (
+  echo Streamlit qua cu, can ban 1.52 tro len. Chay:  pip install -r requirements.txt --upgrade
+  pause
+  exit /b 1
+)
 echo Mo trinh duyet tai http://127.0.0.1:8501  (dong cua so nay de tat giao dien)
 "%PY%" -X utf8 -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
 pause
