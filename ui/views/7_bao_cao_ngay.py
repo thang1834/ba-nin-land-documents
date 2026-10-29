@@ -55,6 +55,8 @@ if not co:
         else:
             ng.tep.parent.mkdir(parents=True, exist_ok=True)
             ng.tep.write_bytes(nd)
+        from core import kho_ui
+        kho_ui.bo_file_tai_len([tep])         # đã dùng xong: bỏ khỏi bộ nhớ Streamlit (giữ tới khi đóng tab nếu không bỏ)
         st.rerun()
     st.stop()
 
