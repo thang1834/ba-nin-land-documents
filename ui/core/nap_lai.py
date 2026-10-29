@@ -11,7 +11,8 @@ Cách làm: app.py gọi kiem_tra() đầu mỗi lượt chạy và chup() cuố
 - File trang (ui/app.py, ui/views/*.py) không là module: theo dõi mtime riêng; đổi thì xóa cache bytecode trang của Streamlit
   (chỉ tự xóa khi MỌI phiên ngắt — mở hai tab là mã trang cũ chạy mãi).
 - Có file đổi → gỡ TẤT CẢ module cục bộ khỏi sys.modules (trừ BO_QUA) để trang import lại bản mới — gỡ hết chứ không riêng
-  file đổi, vì module khác đang giữ tham chiếu tới bản cũ (vd core.ra_soat giữ ocr.review).
+  file đổi, vì module khác đang giữ tham chiếu tới bản cũ (vd core.ra_soat giữ ocr.review). Riêng kho.loi giữ nguyên (lớp lỗi
+  dùng chung giữa các phiên đang chạy lượt) — sửa scripts/kho/loi.py thì phải khởi động lại giao diện.
 - chup() cuối lượt chỉ GHI THÊM mtime của module vừa import trong lượt (setdefault): file lưu trong lúc trang đang chạy vẫn
   được coi là "đổi" ở lượt sau.
 """
@@ -22,7 +23,8 @@ from pathlib import Path
 
 UI = Path(__file__).resolve().parent.parent
 GOC = (UI, UI.parent / 'scripts')
-BO_QUA = {'core.nap_lai', 'core.runner', '__main__'}   # chính nó (giữ ảnh chụp), runner (giữ tiến trình con), __main__ của Streamlit
+BO_QUA = {'core.nap_lai', 'core.runner', '__main__',   # chính nó (giữ ảnh chụp), runner (giữ tiến trình con), __main__ của Streamlit
+          'kho.loi'}   # lớp lỗi kho một bản suốt tiến trình: tab khác F5 giữa lượt thì `except KhoLoi` cũ vẫn bắt lỗi do gói mới ném
 _mtime = {}                                  # file → mtime_ns ở lần kiểm trước; sống theo tiến trình
 _cuc_bo = {}                                 # __file__ → Path dưới GOC hoặc None (cache, chỉ dùng khi goc mặc định)
 

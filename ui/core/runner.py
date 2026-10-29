@@ -97,10 +97,12 @@ class JobRunner:
         self._reap()
 
     def _reap(self):
-        if self._proc is not None and self._proc.poll() is not None and self.ended_at is None:
-            self.ended_at = datetime.now()
-            self.returncode = self._proc.returncode
-            self._finished += 1
+        # gọi từ luồng _pump và luồng giao diện (status/finished_count): kiểm-rồi-gán phải dưới khóa, kẻo một việc đếm hai lần
+        with self._lock:
+            if self._proc is not None and self._proc.poll() is not None and self.ended_at is None:
+                self.ended_at = datetime.now()
+                self.returncode = self._proc.returncode
+                self._finished += 1
 
     def stop(self):
         """Dừng việc đang chạy và mọi tiến trình con (Bước 4 dùng ProcessPool)."""
