@@ -5,14 +5,21 @@ kho, nên máy quản trị ghi số liệu kho vào _he_thong/dung_luong.json (
 """
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timedelta, timezone
+
+from kho.loi import KhoLoi
 
 OK, WARN, ERR = '✓', '⚠', '✗'
 NGUONG_CANH_BAO, NGUONG_CHAN = 0.80, 0.95      # tỷ lệ dung lượng kho: cảnh báo / chặn đẩy thêm
 TOI_THIEU_CA_NHAN = 2 * 1024 ** 3               # mỗi người nên còn trống ≥ 2 GB cho file chờ kho nhận sở hữu
 BAN_GHI_KHO = '_he_thong/dung_luong.json'       # đường dẫn logic trong kho
 CU_SAU = timedelta(hours=1)                     # bản ghi cũ hơn → việc nền của máy quản trị có thể đã dừng
+
+
+class BanGhiHong(KhoLoi):
+    """_he_thong/dung_luong.json có mà không đọc được theo dạng DungLuong của bản mã này (JSON cụt, thiếu trường / sai kiểu, 'luc'
+    khác dạng). Là KhoLoi: bộ chạy không chặn đẩy (chay_tren_kho._kiem_dung_luong), thanh bên / Bước 0 báo ⚠."""
 
 
 @dataclass(frozen=True)
@@ -77,15 +84,29 @@ def ghi_ban_ghi_kho(kho, dl):
     return kho.ghi_bytes(BAN_GHI_KHO, json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
 
 
+def _gio(luc):
+    return datetime.strptime(luc, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+
+
 def doc_ban_ghi_kho(kho):
-    """Số liệu kho do máy quản trị ghi, hoặc None nếu chưa có."""
+    """Số liệu kho do máy quản trị ghi, hoặc None nếu chưa có. Trường lạ (máy quản trị chạy mã mới hơn thêm trường) bỏ qua; bản ghi
+    không đọc được → BanGhiHong."""
     if kho.thong_tin(BAN_GHI_KHO) is None:
         return None
-    return DungLuong(**json.loads(kho.doc_bytes(BAN_GHI_KHO).decode('utf-8')))
+    try:
+        d = json.loads(kho.doc_bytes(BAN_GHI_KHO).decode('utf-8'))
+        dl = DungLuong(**{f.name: d[f.name] for f in fields(DungLuong) if f.name in d})
+        if not all(isinstance(v, int) for v in (dl.da_dung, dl.trong_drive, dl.thung_rac, dl.gioi_han or 0)):
+            raise ValueError('số byte không phải số nguyên')
+        if dl.luc:
+            _gio(dl.luc)
+    except (ValueError, TypeError) as e:      # JSONDecodeError / UnicodeDecodeError là ValueError; thiếu trường, không phải dict → TypeError
+        raise BanGhiHong(f'Bản ghi dung lượng kho ({BAN_GHI_KHO}) không đọc được ({type(e).__name__}: {e}) — máy quản trị chạy '
+                         'bản mã khác máy này, hoặc file bị sửa tay: báo quản trị ghi lại') from e
+    return dl
 
 
 def ban_ghi_cu(dl, bay_gio=None):
     if not dl.luc:
         return True
-    luc = datetime.strptime(dl.luc, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
-    return (bay_gio or datetime.now(timezone.utc)) - luc > CU_SAU
+    return (bay_gio or datetime.now(timezone.utc)) - _gio(dl.luc) > CU_SAU

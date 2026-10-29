@@ -43,29 +43,32 @@ def _loi(at):
 BAN_GHI = {'email': KHO, 'gioi_han': 100, 'da_dung': 50, 'trong_drive': 40, 'thung_rac': 0, 'luc': '2026-10-29T01:00:00Z'}
 
 
-@pytest.mark.parametrize('ten,noi_dung', [
-    ('them_truong', json.dumps({**BAN_GHI, 'con_trong': 50}).encode()),                 # máy quản trị chạy mã mới hơn
-    ('json_hong', b'{"email": "kho.gtdd@gmail.com", "gioi_han": 10'),                   # sửa tay trên Drive / file cụt
-    ('luc_khac_dang', json.dumps({**BAN_GHI, 'luc': '2026-10-29 08:00:00'}).encode()),  # giờ không đúng dạng ...Z
+@pytest.mark.parametrize('ten,noi_dung,hong', [
+    ('them_truong', json.dumps({**BAN_GHI, 'con_trong': 50}).encode(), False),          # máy quản trị chạy mã mới hơn: bỏ trường lạ
+    ('json_hong', b'{"email": "kho.gtdd@gmail.com", "gioi_han": 10', True),             # sửa tay trên Drive / file cụt
+    ('luc_khac_dang', json.dumps({**BAN_GHI, 'luc': '2026-10-29 08:00:00'}).encode(), True),  # giờ không đúng dạng ...Z
+    ('kieu_sai', json.dumps({**BAN_GHI, 'gioi_han': '100'}).encode(), True),            # số thành chuỗi khi sửa tay (RV-1)
 ])
-def test_t7_102_dung_luong_json_la_lam_vo_ca_app(kg, ten, noi_dung):
+def test_t7_102_dung_luong_json_la_lam_vo_ca_app(kg, ten, noi_dung, hong):
     """_he_thong/dung_luong.json (việc nền máy quản trị ghi, mọi thành viên có quyền sửa _he_thong) không đọc được theo dạng mong
     đợi → kho_ui.tom_tat chỉ bắt KhoLoi → TypeError / JSONDecodeError / ValueError nổi lên ve_thanh_ben, vẽ trong app.py trước
-    nav.run() → mọi trang của mọi máy thành viên chỉ còn traceback. ĐÚNG: thanh bên vẽ tiếp, nói bản ghi không đọc được."""
+    nav.run() → mọi trang của mọi máy thành viên chỉ còn traceback. ĐÚNG: thanh bên vẽ tiếp, nói bản ghi không đọc được. Sau review
+    (RV-1): dung_luong.doc_ban_ghi_kho bỏ trường lạ nên bản ghi thêm trường vẫn đọc được — không cảnh báo."""
     kg.kk.ghi_bytes(dung_luong.BAN_GHI_KHO, noi_dung)
     kho_ui.lam_moi()
     _xoa_cache()
     at = AppTest.from_file(APP, default_timeout=60)
     at.run()
     assert not at.exception, f'[{ten}] {_loi(at)}'
-    assert any('dung lượng kho' in w.value and 'không đọc được' in w.value for w in at.sidebar.warning), \
+    assert any('dung lượng kho' in w.value and 'không đọc được' in w.value for w in at.sidebar.warning) == hong, \
         [w.value for w in at.sidebar.warning]
 
 
 def test_control_t7_102_quan_tri_tom_tat_chiu_ban_ghi_la(kg, monkeypatch):
-    """Đối chứng: trang Quản trị kho đọc cùng file đã bắt (KhoLoi, ValueError, TypeError) → ban_ghi None, không vỡ."""
+    """Đối chứng: trang Quản trị kho đọc cùng file đã bắt (KhoLoi, ValueError, TypeError) → ban_ghi None, không vỡ. (Sau review RV-1
+    bản ghi thêm trường đọc được nên đối chứng dùng JSON cụt.)"""
     monkeypatch.setattr(kho, 'mo_kho', lambda vai='nguoi', viec=None: kg.kk)
-    kg.kk.ghi_bytes(dung_luong.BAN_GHI_KHO, json.dumps({**BAN_GHI, 'con_trong': 50}).encode())
+    kg.kk.ghi_bytes(dung_luong.BAN_GHI_KHO, b'{"email": "kho.gtdd@gmail.com", "gioi_han": 10')
     kho_ui.lam_moi()
     tt = kho_ui.quan_tri_tom_tat()
     assert tt['ban_ghi'] is None and tt['email'] == KHO

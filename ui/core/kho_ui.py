@@ -771,10 +771,10 @@ def tom_tat():
         try:
             dl_kho = dung_luong.doc_ban_ghi_kho(k)
             kho_cu = dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho)
+        except dung_luong.BanGhiHong:      # bản ghi lạ dạng (máy quản trị chạy bản mã khác, sửa tay, file cụt): báo, không vỡ thanh bên
+            dl_kho, kho_cu, hong = None, False, True
         except KhoLoi:
             dl_kho, kho_cu = None, False
-        except (ValueError, TypeError):    # bản ghi lạ dạng (máy quản trị chạy bản mã khác, sửa tay, file cụt): báo, không vỡ thanh bên
-            dl_kho, kho_cu, hong = None, False, True
         return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': kho_cu, 'kho_hong': hong,
                 'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
     out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
