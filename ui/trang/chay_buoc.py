@@ -248,8 +248,6 @@ def ve(luong):
     status = runner.status()
     vt = commands.viec_thuoc(status)             # (luồng, bước) của việc đang chạy / gần nhất; None = không phải một bước (Bản đồ…)
     cua_trang = vt is not None and vt[0] in (luong, None)      # việc của luồng này (Bước 0 kiểm cả hai cũng tính)
-    argv_viec = tien_trinh.mo_goi_kho([str(a) for a in status.get('argv') or []])
-    dot_viec = next((argv_viec[i + 1] for i, a in enumerate(argv_viec[:-1]) if a == '--dot'), None)    # mã phiên của việc đó
 
     # ==================================================================================================================
     # 2. Đang chạy: thanh tiến độ tự làm mới (việc của luồng này); việc của luồng kia chỉ báo — xem/dừng ở trang kia
@@ -317,8 +315,11 @@ def ve(luong):
             p['luong'] = luong                   # → --luong: chỉ kiểm phần luồng này cần
         if stage == 1:
             p['run_id'] = ma_dot
-            # mục 4 đang hiện khung 'xong' của chính Bước 1 phiên này: build_argv không cảnh báo 'sẽ bị ghi đè' về kết quả vừa tạo (T6-202)
-            p['vua_chay_xong'] = not status['running'] and status['returncode'] == 0 and vt == (luong, 1) and dot_viec == ma_dot
+            # Việc gần nhất của runner (mọi tab) là Bước 1 xong, mã 0: build_argv chỉ bỏ cảnh báo 'sẽ bị ghi đè' khi lệnh sắp chạy TRÙNG
+            # HẲN lệnh đó — chạy lại y hệt, như khi ô vừa chuyển sang phiên vừa tạo (T6-202); khác file / TDP / mã phiên thì vẫn cảnh báo
+            # (rà soát RV-1 của C4: trước đó chỉ so mã phiên nên đổi sang file TDP khác ghi đè kết quả TDP trước không một lời)
+            p['lenh_vua_xong'] = ([str(a) for a in status.get('argv') or []]
+                                  if not status['running'] and status['returncode'] == 0 and vt == (luong, 1) else None)
             # Tổ dân phố của đợt: ghi cột TDP + phan_loai.json; là phạm vi lọc (profile) ở thanh bên. Gợi ý từ tên file TDP mới.
             # Key của ô gắn với file đã chọn: đổi file là ô tạo lại và nhận gợi ý mới (widget có key giữ giá trị cũ, bỏ qua index).
             # Không suy được từ tên file thì mặc định "Khác…" (phải gõ tay), không tự gán TDP của đợt khác.

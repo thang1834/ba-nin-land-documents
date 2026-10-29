@@ -7,12 +7,12 @@ Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'lev
   Level → layer cùng tên, cell → block (ezdxf tự đặt về đúng vị trí), text node → MTEXT, chữ TCVN3 giữ nguyên (codepage 1252).
 - 'com': quét từng phần tử qua COM (cách cũ), dự phòng khi export DXF không chạy.
 MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation_<pid ustation>.pid (mỗi phiên
-một file, kèm PID tiến trình mở phiên) để nút Hủy trên giao diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình
+một file, kèm PID tiến trình mở phiên) để nút ⏹ Dừng trên giao diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình
 con; Hủy chỉ tắt PID còn là ustation.exe). Đóng cửa sổ giao diện giữa lúc đọc thì không ai Hủy: lượt đọc sau trong cùng thư mục (chế
 độ kho: lượt đọc sau bất kỳ, quét cả vùng tạm sót của bước Đọc bản đồ) tắt MicroStation mồ côi đó (tiến trình mở phiên đã chết,
 ustation ra đời trước lúc ghi file) trước khi khởi động. V8i là COM đơn thể hiện: máy đang mở MicroStation (người
 dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối (MicroStationDangMo — câu báo chỉ cách tắt:
-đóng cửa sổ, hoặc bản ngầm còn sót thì Hủy / Task Manager; người dùng chốt 29/10/2026 giữ chặn), không ẩn cửa sổ, không mở
+đóng cửa sổ, hoặc bản ngầm còn sót thì ⏹ Dừng / Task Manager; người dùng chốt 29/10/2026 giữ chặn), không ẩn cửa sổ, không mở
 file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3. DXF tạm (%TEMP%\\gtdd_<tờ>_<pid>*.dxf, gồm file model phụ) xóa ngay khi đọc
 xong hay lỗi; file sót của lần bị Hủy (quá 1 giờ) dọn ở lần xuất sau.
 """
@@ -212,7 +212,7 @@ class PhienMicroStation:
             self.app = None
             raise MicroStationDangMo('MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng '
                                      'MicroStation đang mở (hoặc chờ lượt đọc kia xong) rồi đọc lại; không thấy cửa sổ MicroStation nào '
-                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm Hủy ở trang Bản đồ '
+                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Bản đồ '
                                      '(khi còn hiện lượt đọc đang chạy) hoặc tắt ustation.exe trong Task Manager')
         if self.pid_dir:
             self.pid = max(moi)

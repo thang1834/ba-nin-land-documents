@@ -89,7 +89,7 @@ def test_t10_109_doc_lai_dung_mot_file_da_chon_dung_o_so_to(dia_ban_tam, monkeyp
     assert 'Đọc lại 1 file đã chọn' in at.text_input(key='so_to_nhap').help
     at.text_input(key='so_to_nhap').set_value('99')
     _chon_dong(at, 'DC85-4.dgn')
-    assert at.button(key='btn_doc_chon').label == 'Đọc lại 1 file đã chọn'
+    assert at.button(key='btn_doc_chon').label == 'Đọc lại 1 file đã chọn thành tờ 99'      # nhãn ghi số tờ sẽ áp (RV-2 của C4)
     at.button(key='btn_doc_chon').click().run()
     assert not at.exception, at.exception
     assert goi[-1][goi[-1].index('--dgn') + 1].endswith('DC85-4.dgn') and goi[-1][-2:] == ['--to', '99'], goi[-1]

@@ -271,25 +271,30 @@ def _chuan_p(p):
 def build_argv(stage, p):
     """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
     trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
-    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py)."""
+    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py).
+    p['lenh_vua_xong'] (trang Chạy bước): argv của Bước 1 vừa xong trong runner — lệnh dựng ra trùng hẳn thì bỏ cảnh báo 'sẽ bị ghi
+    đè' (chạy lại y hệt lệnh vừa tạo kết quả đó, rà soát T6-202); khác bất kỳ tham số nào thì vẫn cảnh báo (RV-1 của C4)."""
     p = _chuan_p(p)
     script, args, warn = _build_argv(stage, p)
-    if _che_do_kho() != 'drive':
-        return script, args, warn
-    from kho import ke_hoach
-    buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
-    goc = Path(paths.config.DIA_BAN_DIR).resolve()
+    if _che_do_kho() == 'drive':
+        from kho import ke_hoach
+        buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
+        goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
-    def doi(a):
-        if not Path(str(a)).is_absolute():
-            return str(a)
-        try:
-            return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
-        except ValueError:
-            raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
-    dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
-    boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
-    return 'chay_tren_kho.py', boc, warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
+        def doi(a):
+            if not Path(str(a)).is_absolute():
+                return str(a)
+            try:
+                return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
+            except ValueError:
+                raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
+        dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
+        boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+        script, args = 'chay_tren_kho.py', boc
+        warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
+    if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
+        warn = [w for w in warn if not w.startswith(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1')]
+    return script, args, warn
 
 
 def _build_argv(stage, p):
@@ -334,9 +339,7 @@ def _build_argv(stage, p):
         if not p.get('tdp'):
             raise ValueError('Bước 1 cần tên tổ dân phố')
         _opt(args, '--tdp', p['tdp'])
-        if p.get('vua_chay_xong'):                        # trang đang hiện khung 'xong' của chính Bước 1 phiên này: không cảnh báo
-            pass                                          # ghi đè về kết quả vừa tạo (rà soát T6-202)
-        elif _che_do_kho() == 'drive':                    # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
+        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
             from core import kho_ui
             if kho_ui.co_ket_qua_buoc1(p['run_id']):
                 warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
