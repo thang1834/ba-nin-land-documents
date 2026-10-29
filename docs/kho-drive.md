@@ -431,7 +431,9 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 - **Sắp xếp hồ sơ quét ngay trên kho** (`kho/sap_xep.py`; Bước 0 `--sap-xep`, Bước 4 mặc định sắp nguồn):
   - trước đây bộ chạy chỉ sắp bản kéo về vùng tạm nên cây trên kho vẫn lộn xộn;
   - nay kế hoạch tính một lần (`ingest.ke_hoach_sap_xep`, thuần, dùng chung cho máy và kho) rồi dời bằng Drive (giữ ID, không tải lại, so trùng bằng md5Checksum), giữ khóa `<địa bàn>:sap_xep_<thư mục>`; bản trên máy sắp theo cùng kế hoạch;
-  - máy khác đang sắp cùng bộ → Bước 0 báo ✗, Bước 4 dừng.
+  - máy khác đang sắp cùng bộ → Bước 0 báo ✗, Bước 4 dừng;
+  - khóa không chặn người tải thẳng lên qua web / Google Drive: 29/10/2026 tài khoản kho kéo thả cả cây `<Mã>/` (305 thư mục) vào `ho_so_quet/` đúng lúc Bước 0 đang dời PDF rời — file Bước 0 dời vào `<Mã>/` và file họ tải rơi vào cùng thư mục thành hai bản cùng tên (đọc lấy bản tạo sớm). Nay có file phải dời mà cây có file/thư mục tạo chưa quá 5 phút (`VUA_TAI_LEN`, theo giờ Drive) không mang `gm` của máy này (tải trên web không có `gm`, app máy khác mang `gm` máy đó) → ✗ nêu số mục, file mới nhất, ai tải, giờ chạy lại được; file app máy này vừa tải không tính;
+  - đích hay nguồn đổi giữa lúc dời → dừng, báo `Dừng sắp xếp sau N/M file đã dời: …`: N file đầu đã nằm trong `<Mã>/` trên kho, bản trên máy chưa sắp (Bước 0 không đẩy gì lên, Bước 4 dừng).
 - **Bước 4 `--ghi-de` trên kho** (`dieu_phoi.chuyen_ket_qua_cu`, script làm sau khi đã kiểm nguồn, lúc bộ chạy giữ khóa phiên OCR):
   - dời `ho_so/`, manifest, tong_ket, bảng `ra_soat*`, `bao_cao/`, `danh_gia/`, `log/`, `_tam/`, `_xung_dot/` vào `dot/<mã>/_cu_<giờ>/` bằng di chuyển Drive (giữ ID, quyền, lịch sử; không xóa, không tải); bảng rà soát Google Sheet đổi tên `<tên> (cũ <giờ>)`; không đụng `phan_loai/`, `bieu_mau/`;
   - còn máy đang OCR hồ sơ của phiên (khóa `_hs_` còn hạn — `khoa.xem_khoa_tien_to`, một lượt liệt kê `_he_thong/khoa`) → từ chối, nêu hồ sơ và máy; lỗi giữa chừng → dời ngược phần đã dời;
