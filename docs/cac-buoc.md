@@ -288,7 +288,7 @@ python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<
 ### Hai giai đoạn và tiến trình ngầm
 
 - Chạy hai giai đoạn: giai đoạn 1 đọc qua MicroStation, có `--phien-ms` phiên ngầm song song (mặc định `config.BAN_DO_PHIEN_MS` = 1 vì MicroStation V8i trên máy này là COM đơn thể hiện: DispatchEx thứ hai bám vào cửa sổ đang chạy, chỉ một ustation.exe — phiên không có tiến trình riêng (`PhienMicroStation.moi` False) tự rút lui không Quit, các phiên khởi động lần lượt; mỗi phiên một tiến trình con `_cong_nhan_ms` có MicroStation riêng, file chia vòng tròn, log gom theo file và in khi file xong dạng `[i/n] … — phiên k, N giây`; phiên không mở được MicroStation hoặc chết giữa chừng thì file của nó đọc tuần tự bằng một phiên trong tiến trình chính; raw còn mới hơn DGN vẫn dùng lại không cần MicroStation; đo 24/10/2026: mở file 0,7 s, xuất DXF 3,5 s, đọc DXF 0,8 s ≈ 5 s/file tuần tự), rồi giai đoạn 2 dựng thửa song song (`--song-song`, mặc định số nhân CPU − 1).
-- `scripts/xuat_ban_do_ngam.py` (hoặc `xuat_ban_do_ngam.bat`) khởi chạy việc này như tiến trình ngầm tách rời (DETACHED_PROCESS, log `data/_he_thong/ban_do/xuat_<thời điểm>.log`, pid ở `dang_chay.pid`; `--trang-thai`, `--dung`) để sửa code / khởi động lại giao diện không làm gián đoạn.
+- `scripts/xuat_ban_do_ngam.py` (hoặc `xuat_ban_do_ngam.bat`) khởi chạy việc này như tiến trình ngầm tách rời (DETACHED_PROCESS, log `data/_he_thong/ban_do/xuat_<thời điểm>.log`, pid ở `dang_chay.pid`; `--trang-thai`, `--dung`) để sửa code / khởi động lại giao diện không làm gián đoạn. Chế độ kho Drive: chỉ đọc các file .dgn cần đọc (chưa đọc / cần đọc lại / lỗi) của một bộ trên kho, qua bộ chạy kho ([kho-drive.md](kho-drive.md) mục 8.8).
 
 ### File tổng nhiều tờ
 

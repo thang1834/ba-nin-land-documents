@@ -83,6 +83,10 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 | `Permission denied` khi ghi Excel | File đang mở; đóng rồi chạy lại |
 | `Không tìm thấy LibreOffice` | Bước 5 đánh dấu chưa đạt nghiệm thu; Bước 1 không đọc được .xls — cài LibreOffice |
 | `UnicodeEncodeError` | Chạy với `python -X utf8` |
+| `xuat_ban_do_ngam.bat` (chế độ kho) báo `✗ Chế độ kho Drive: không dùng --dgn…` | Ở chế độ kho .bat đọc mọi file cần đọc của một bộ (`--bo <bộ>`); đọc riêng vài file: chọn ở trang Bản đồ rồi bấm *Đọc lại N file đã chọn* |
+| `xuat_ban_do_ngam.bat` báo `✗ Địa bàn … chưa có bộ bản đồ nào trên kho` | Thêm bộ ở trang Bản đồ, hoặc chạy `xuat_ban_do_ngam.bat --bo <bộ>` (tên thư mục trong `dau_vao/ban_do/` trên kho) |
+| `xuat_ban_do_ngam.bat` báo `Không có file nào cần đọc — không chạy gì` hoặc `chưa có file .dgn nào trong dau_vao/ban_do/<bộ>/` | Bộ đã đọc hết (tờ trên kho khớp sha256 .dgn), hoặc file chép lên Drive nằm sai chỗ (địa bàn khác, ngoài `dau_vao/ban_do/<bộ>/`); bộ khác: `--bo <bộ>`; đọc lại hết: trang Bản đồ → *Đọc lại tất cả* |
+| `xuat_ban_do_ngam.bat` (trước 29/10/2026, chế độ kho) báo *Đã khởi chạy ngầm* mà không đọc gì, log ghi `✗ Đang ở chế độ kho Drive (KHO_BACKEND=drive): chạy bước qua bộ chạy` | Bản cũ chạy thẳng `xuat_ban_do.py` trên máy, không đụng kho: cập nhật mã nguồn (bản mới đọc qua bộ chạy kho) hoặc bấm *Đọc N file cần đọc* ở trang Bản đồ |
 
 ---
 
