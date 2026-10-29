@@ -22,6 +22,10 @@ Phạm vi theo luồng (--luong, tùy chọn):
   --luong ocr (Bước 4 → 5): [1] công cụ + model OCR (máy không gọi được 9router chỉ ⚠ — OCR chỉ chạy ở máy có 9router), [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
      khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
   Không truyền --luong: kiểm cả hai luồng một lượt như trước.
+  --don-vi "<tổ | phường/xã>" (OCR theo đơn vị, 29/10/2026; kéo theo --luong ocr): --dot mặc định ocr_<tên> (config.phien_ocr_cua),
+     --incoming mặc định dau_vao/ho_so_quet/<tên>/ (trong bộ chạy kho không có --incoming: đọc và sắp cây ngay trên Drive, không kéo
+     về); [3] báo số hồ sơ chưa OCR / đã OCR ở phiên nào; [4] phiên đã có kết quả KHÔNG là lỗi (Bước 4 chỉ OCR hồ sơ chưa OCR).
+     File chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ được tính theo mã của thư mục.
 
 Cách chạy:
   python -X utf8 scripts/0_kiem_tra.py
@@ -29,6 +33,7 @@ Cách chạy:
   python -X utf8 scripts/0_kiem_tra.py --incoming data/<địa bàn>/dau_vao/ho_so_quet/ --sap-xep
   python -X utf8 scripts/0_kiem_tra.py --luong excel --moi "data/<địa bàn>/dau_vao/excel/<TDP mới>.xlsx" --cu "..." --da-xu-ly "..." --dot <mã phiên>
   python -X utf8 scripts/0_kiem_tra.py --luong ocr --incoming "data/<địa bàn>/dau_vao/ho_so_quet/<bộ>/" --sap-xep --dot <mã phiên>
+  python -X utf8 scripts/0_kiem_tra.py --don-vi "Bích Động" --sap-xep
 Mã thoát: 0 nếu không có lỗi chặn (cảnh báo vẫn có thể có), 1 nếu có lỗi phải sửa trước khi chạy.
 """
 
@@ -153,7 +158,8 @@ def check_incoming(report, folder, bat_buoc=False):
     zips = sorted(p for p in src.rglob('*.zip'))
     bad, hong, groups, nham, pages = [], [], collections.defaultdict(set), [], 0
     for p in pdfs:
-        ma, loai, ghichu, why = ingest.parse_name(p.name)
+        # file chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ mang mã của thư mục (ingest.ten_day_du) — sắp xếp / tiếp nhận đặt tên đầy đủ
+        ma, loai, ghichu, why = ingest.parse_name((ingest.ten_day_du(p.name, p.parent.name) or p.name) if p.parent != src else p.name)
         if why:
             bad.append((p.name, why))
         else:
@@ -207,12 +213,81 @@ def sap_xep(report, folder):
            + (f' — dời ngay trên kho Drive ({tren_kho})' if tren_kho and moved else ''))
 
 
-def check_outputs(report, dot, luong=None):
+def sap_xep_don_vi_kho(report, don_vi):
+    """--sap-xep --don-vi trong bộ chạy kho mà không kéo nguồn về: sắp dau_vao/ho_so_quet/<đơn vị>/ ngay trên Drive (kho/sap_xep)."""
+    from kho import sap_xep as kho_sap_xep
+    from kho.loi import KhoLoi
+    try:
+        res = kho_sap_xep.sap_xep_logic(_kho_neu_co(), f'{config.DIA_BAN}/dau_vao/ho_so_quet/{don_vi}')
+    except KhoLoi as e:
+        report(ERR, f'Sắp xếp trên kho Drive: {e}')
+        return
+    moved = [r for r in res if r[1] and not r[2]]
+    for name, sub, note in res:
+        if sub:
+            report(WARN if note else OK, f'{name}: {note}' if note else f'{name} → {sub}/{ingest.ten_dich(name)}')
+    report(OK, f'Đã xếp {len(moved)} file ngay trên kho Drive' if moved else 'Không có PDF cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
+
+
+def _kho_neu_co():
+    """Kho của bộ chạy (script Bước 0 chạy trong chay_tren_kho.py) hoặc None khi chạy trên máy."""
+    import kho
+    return kho.mo_kho_bang()[0] if kho.tren_kho() else None
+
+
+def check_don_vi(report, don_vi, dot, incoming=None):
+    """Luồng OCR theo đơn vị (--don-vi): hồ sơ trong thư mục nguồn của đơn vị (hoặc --incoming), số hồ sơ đã OCR ở phiên nào đó của
+    địa bàn (Bước 4 bỏ qua) và chưa OCR (Bước 4 sẽ làm); phiên ocr_<…> đã có kết quả là bình thường. Trên kho không có --incoming: đọc
+    thẳng cây trên Drive (không kéo về, không mở PDF)."""
+    from kho.loi import KhoLoi
+    try:
+        k = _kho_neu_co() if not incoming else None
+        if incoming:
+            src = Path(incoming)
+            files = [p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()] if src.is_dir() else []
+            ho_so, sai, zips = ingest.phan_tich_nguon(files)
+            da = config.ho_so_da_ocr(chi_ma=list(ho_so), kho=_kho_neu_co()) if ho_so else {}
+            tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
+                  'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}
+            tt['chua_ocr'] = [m for m in ho_so if m not in tt['da_ocr']]
+        else:
+            tt = config.tinh_trang_don_vi(don_vi, kho=k)
+    except KhoLoi as e:
+        report(ERR, f'Đơn vị "{don_vi}": không đọc được trên kho Drive — {e}')
+        return
+    if not tt['ho_so']:
+        if not incoming:                              # có --incoming: check_incoming đã báo thư mục trống / không có
+            report(ERR, f'Đơn vị "{don_vi}": chưa có hồ sơ nào trong {config.thu_muc_nguon_ocr(don_vi)} — tải hồ sơ lên '
+                        '(PDF <Mã> - GCN.pdf / <Mã> - GT.pdf, thư mục <Mã>/ hoặc ZIP) rồi kiểm lại')
+        return
+    trong_phien = sum(1 for ps in tt['da_ocr'].values() if dot in ps)
+    report(OK, f'Đơn vị "{don_vi}" → phiên {dot}: {len(tt["ho_so"])} hồ sơ trong nguồn; {len(tt["chua_ocr"])} hồ sơ chưa OCR (Bước 4 sẽ '
+               f'làm), {len(tt["da_ocr"])} đã OCR (bỏ qua{f"; {trong_phien} ở chính phiên này" if trong_phien else ""})')
+    khac = sorted({p for ps in tt['da_ocr'].values() for p in ps if p != dot})
+    if khac:
+        report(OK, f'Hồ sơ đã OCR ở phiên cũ của địa bàn (Bước 4 bỏ qua, phiên cũ để nguyên): {", ".join(khac[:8])}'
+                   + (' …' if len(khac) > 8 else ''))
+    if tt['zip']:
+        report(WARN, f'{len(tt["zip"])} ZIP trong thư mục đơn vị không được đọc — tải ZIP qua giao diện (tự giải nén) hoặc giải nén vào '
+                     'đó: ' + ', '.join(tt['zip'][:5]))
+    if tt['sai'] and not incoming:
+        report(WARN, f'{len(tt["sai"])} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(r for r, _ in tt['sai'][:8])
+               + (' …' if len(tt['sai']) > 8 else ''))
+
+
+def check_outputs(report, dot, luong=None, don_vi=None):
     """Mã phiên trùng xét theo luồng: 'excel' → phan_loai/ hoặc bieu_mau/ đã có dữ liệu; 'ocr' → đã có kết quả OCR
-    (config.ket_qua_ocr_cu, đúng tập Bước 4 từ chối); None → bất kỳ thư mục kết quả nào. Dòng sổ theo dõi chỉ có ý nghĩa với Bước 2."""
+    (config.ket_qua_ocr_cu, đúng tập Bước 4 từ chối); None → bất kỳ thư mục kết quả nào. Dòng sổ theo dõi chỉ có ý nghĩa với Bước 2.
+    don_vi (OCR theo đơn vị): phiên ocr_<…> đã có kết quả là bình thường — Bước 4 chỉ OCR hồ sơ chưa OCR (check_don_vi báo số)."""
     if dot:
         td = config.thu_muc_dot(dot)
-        if luong == 'ocr':
+        if luong == 'ocr' and don_vi:
+            import kho
+            if not kho.tren_kho():                    # trên kho kết quả không kéo về: số hồ sơ đã OCR ở chính phiên báo ở mục [3]
+                report(OK, f'Phiên OCR của đơn vị "{dot}": ' + ('đã có kết quả — OCR mới chỉ làm hồ sơ chưa OCR, nối dòng vào bảng rà '
+                                                                'soát đang có ("Ép chạy lại" mới OCR lại cả đơn vị)'
+                                                                if config.ket_qua_ocr_cu(td) else 'chưa có kết quả'))
+        elif luong == 'ocr':
             cu = config.ket_qua_ocr_cu(td)
             report(ERR if cu else OK, f'Mã phiên "{dot}": '
                    + (f'ĐÃ có kết quả OCR ({", ".join(x.name for x in cu)}) tại {td["DOT"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác'
@@ -241,10 +316,22 @@ def main(argv=None):
     parser.add_argument('--sap-xep', action='store_true',
                         help='Chuyển PDF rời trong --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf)')
     parser.add_argument('--dot', '--phien', '--run-id', '--batch-id', dest='dot', help='Mã phiên định dùng (kiểm trùng)')
+    parser.add_argument('--don-vi', default=None, metavar='TÊN',
+                        help='Luồng OCR theo đơn vị (tổ dân phố / xóm, hoặc tên phường/xã): --dot mặc định ocr_<tên>, hồ sơ trong '
+                             'dau_vao/ho_so_quet/<tên>/ (hoặc --incoming); báo số hồ sơ đã / chưa OCR — phiên đã có kết quả là bình thường')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args(argv)
+    if args.don_vi is not None:
+        if config.loi_don_vi(args.don_vi):
+            parser.error(f'--don-vi: {config.loi_don_vi(args.don_vi)}')
+        args.don_vi = config.ten_don_vi(args.don_vi)
+        args.dot = args.dot or config.phien_ocr_cua(args.don_vi)
+        args.luong = args.luong or 'ocr'
     config.ap_dung_dia_ban(args)
     luong = args.luong
+    import kho as _kho
+    if args.don_vi and not args.incoming and not _kho.tren_kho():
+        args.incoming = str(config.thu_muc_nguon_ocr(args.don_vi))
 
     errors = []
 
@@ -273,13 +360,17 @@ def main(argv=None):
     elif args.moi or args.cu or args.da_xu_ly:
         report(WARN, '--moi/--cu/--da-xu-ly không thuộc luồng hồ sơ quét → bỏ qua')
     if luong != 'excel':
+        tren_kho_dv = bool(args.don_vi) and not args.incoming       # đơn vị trên kho, không kéo về: sắp + đọc cây ngay trên Drive
         if args.sap_xep:
             print('\n[3a] Sắp xếp hồ sơ vào thư mục riêng')
-            sap_xep(report, args.incoming)
-        print('\n[3] Hồ sơ quét đầu vào Bước 4')
-        check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
+            sap_xep(report, args.incoming) if not tren_kho_dv else sap_xep_don_vi_kho(report, args.don_vi)
+        print('\n[3] Hồ sơ quét đầu vào Bước 4' + (f' — đơn vị {args.don_vi}' if args.don_vi else ''))
+        if not tren_kho_dv:
+            check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
+        if args.don_vi:
+            check_don_vi(report, args.don_vi, args.dot, None if tren_kho_dv else args.incoming)
     print('\n[4] Đầu ra')
-    check_outputs(report, args.dot, luong)
+    check_outputs(report, args.dot, luong, args.don_vi)
     print('\n' + '=' * 80)
     if errors:
         print(f'✗ {len(errors)} lỗi phải sửa trước khi chạy:')

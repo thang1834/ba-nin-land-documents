@@ -44,7 +44,7 @@ load_local_secrets()
 #   data/templates/                 cố định theo kho mã: word/, excel/, reference/ (bảng tra TDP ↔ phường, mã ĐVHC)
 #   data/chuan/                     bộ chuẩn chấm OCR (có dữ liệu cá nhân, không đưa lên kho mã)
 #   data/<tinh>/<phuong>/           một địa bàn (tên KHÔNG dấu, chữ thường, gạch dưới — MicroStation không nhận đường dẫn có dấu)
-#     dau_vao/                      thứ duy nhất người dùng tự đặt vào: excel/, ho_so_quet/<bộ>/<Mã>/, ban_do/*.dgn, bieu_mau_da_ky/
+#     dau_vao/                      thứ duy nhất người dùng tự đặt vào: excel/, ho_so_quet/<đơn vị>/<Mã>/, ban_do/*.dgn, bieu_mau_da_ky/
 #     ban_do/                       <tờ>.json xuất từ DGN (+ raw/ cache) — dùng chung mọi đợt
 #     theo_doi/                     THEO_DOI_GCN.xlsx (Bước 2, nhập tay) + sao_luu/
 #     dot/<mã đợt>/                 MỌI thứ của một đợt: phan_loai/, bieu_mau/, ho_so/<Mã>/ (PDF + ảnh trang + JSON),
@@ -257,7 +257,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'DIA_BAN_DIR': db,
             'INPUT_DIR': inp,
             'INPUT_EXCEL': inp / 'excel',                    # Excel gốc của từng tổ; file cụ thể truyền qua tham số Bước 1
-            'INPUT_HO_SO': inp / 'ho_so_quet',               # PDF GCN/GT: <bộ>/<Mã>/ (Bước 0 và Bước 4 tự xếp) hoặc ZIP
+            'INPUT_HO_SO': inp / 'ho_so_quet',               # PDF GCN/GT: <đơn vị>/<Mã>/ (thu_muc_nguon_ocr; Bước 0, Bước 4 tự xếp)
             'INPUT_BAN_DO': inp / 'ban_do',                  # bản đồ địa chính .dgn: <bộ>/*.dgn (thu_muc_bo_ban_do)
             'INPUT_BIEU_MAU_DA_KY': inp / 'bieu_mau_da_ky',  # đơn Word đã ký, quét lại
             'BAN_DO_DIR': db / 'ban_do',                     # <bộ>/<tờ>.json thửa đọc từ DGN (scripts/xuat_ban_do.py) + file dùng chung bên dưới
@@ -323,6 +323,131 @@ def ket_qua_ocr_cu(td):
     """Kết quả Bước 4/5 đã có trong thư mục đợt (từ thu_muc_dot) — không tính phan_loai/ (Bước 1) và bieu_mau/ (Bước 3),
     vì cùng mã đợt dùng chung thư mục cho cả Bước 1–5."""
     return [td[k] for k in KET_QUA_OCR_KEYS if td[k].exists()] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+
+
+# OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả xã)" → đơn
+# vị = phường/xã. Mỗi đơn vị MỘT chỗ chứa hồ sơ dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/ (tải thêm bao nhiêu lần cũng vào đây) và MỘT
+# phiên OCR lâu dài dot/ocr_<tên dạng mã>/ — Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn.
+PHIEN_OCR_TIEN_TO = 'ocr_'
+
+
+def ten_don_vi(ten):
+    """Tên đơn vị OCR dạng chuẩn: NFC, gộp khoảng trắng ('  Bích   Động ' → 'Bích Động')."""
+    return ' '.join(nfc(ten).split())
+
+
+def loi_don_vi(ten):
+    """'' khi tên đơn vị dùng được làm MỘT tên thư mục dưới dau_vao/ho_so_quet/ và cho ra mã phiên ocr_<…>; ngược lại câu lỗi (cùng
+    luật ký tự với loi_ma_phien)."""
+    t = ten_don_vi(ten)
+    if not t:
+        return 'Chưa có đơn vị OCR — chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)'
+    if t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t):
+        return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
+                f'ký tự {" ".join(_KY_TU_CAM_MA_PHIEN)}, không kết thúc bằng dấu chấm')
+    if not chuan_hoa_ten(t):
+        return f'Tên đơn vị "{t}" không có chữ / số nào để đặt mã phiên ocr_<…>'
+    return ''
+
+
+def _can_don_vi(ten):
+    loi = loi_don_vi(ten)
+    if loi:
+        raise ValueError(loi)
+    return ten_don_vi(ten)
+
+
+def don_vi_ocr(tdp='', dia_ban=None, root=None):
+    """Đơn vị OCR theo ô "Tổ dân phố" của thanh bên: tên tổ / xóm; '' ("(cả xã)") → tên phường/xã có dấu đã nhớ (ten_dia_ban), chưa
+    nhớ thì tên thư mục phường ('cam_ly')."""
+    t = ten_don_vi(tdp)
+    if t:
+        return t
+    db = dia_ban or globals().get('DIA_BAN')
+    if not db:
+        raise ValueError('Chưa chọn địa bàn — không biết tên phường/xã làm đơn vị OCR')
+    ten = ten_dia_ban(root).get(db)
+    return ten_don_vi(ten[1]) if ten else str(db).replace('\\', '/').rstrip('/').split('/')[-1]
+
+
+def phien_ocr_cua(don_vi):
+    """Mã phiên OCR lâu dài của đơn vị: 'ocr_' + tên bỏ dấu, chữ thường, khoảng trắng → '_' ('Bích Động' → 'ocr_bich_dong').
+    Một hàm duy nhất cho giao diện, Bước 0, Bước 4 và bộ chạy kho. Tên không hợp lệ (loi_don_vi) → ValueError."""
+    return PHIEN_OCR_TIEN_TO + chuan_hoa_ten(_can_don_vi(don_vi))
+
+
+def thu_muc_nguon_ocr(don_vi, input_ho_so=None):
+    """Thư mục chứa hồ sơ quét của đơn vị: dau_vao/ho_so_quet/<tên đơn vị>/ (tên có dấu, NFC) — mỗi hồ sơ một thư mục <Mã>/."""
+    base = Path(input_ho_so) if input_ho_so is not None else can_dia_ban()['INPUT_HO_SO']
+    return base / _can_don_vi(don_vi)
+
+
+def khoa_ma_ho_so(ma):
+    """Khóa so khớp một mã hồ sơ giữa nguồn và các phiên: tên thư mục hồ sơ (ingest.ten_thu_muc_ho_so) dạng NFC, không phân biệt
+    hoa/thường (NTFS, Drive qua vùng tạm Windows)."""
+    from ocr import ingest
+    return ingest.ten_thu_muc_ho_so(nfc(ma)).casefold()
+
+
+def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
+    """Hồ sơ đã có kết quả OCR (JSON hồ sơ ho_so/<Mã>/<tên>.json; không tính _xong.json / _tk.json của phiên nhiều máy) trong MỌI
+    phiên của địa bàn → {khoa_ma_ho_so: [{'phien', 'thu_muc' (tên thư mục <Mã>), 'json' [tên], 'pdf' {tên: (kích thước, md5 | None)}}]}
+    theo tên phiên. Kết quả đã dời vào _cu_<giờ>/ (Ép chạy lại) không tính; hồ sơ lỗi khi OCR (không có JSON) không tính.
+    chi_ma: chỉ xét các mã này (None = mọi mã). Máy: duyệt dot/*/ho_so/<Mã>/ (md5 None — bên gọi băm khi cần). Kho (kho=Kho): bốn
+    lượt liệt kê theo lô (dot/, mọi phiên, ho_so/ của các phiên, rồi thư mục <Mã> cần xét — Kho.liet_ke_nhieu), không tải gì; md5 do
+    Drive tính sẵn."""
+    chi = None if chi_ma is None else {khoa_ma_ho_so(m) for m in chi_ma}
+    out = {}
+
+    def ghi(phien, thu_muc, tep):
+        js = sorted(t for t, _ in tep if t.lower().endswith('.json') and not t.startswith('_'))
+        if js:
+            out.setdefault(khoa_ma_ho_so(thu_muc), []).append(
+                {'phien': phien, 'thu_muc': thu_muc, 'json': js, 'pdf': {t: v for t, v in tep if t.lower().endswith('.pdf')}})
+
+    def can(ten):
+        return not ten.startswith('_') and (chi is None or khoa_ma_ho_so(ten) in chi)
+    if kho is not None:
+        from kho import dinh_danh as dd
+        goc = f'{can_dia_ban()["DIA_BAN"]}/dot'
+        phien = [t.duong_dan for t in kho.liet_ke(goc) if t.kieu == dd.THU_MUC and not dd.ten(t.duong_dan).startswith('_')]
+        t2 = kho.liet_ke_nhieu(phien) if phien else {}
+        hs = [f'{p}/ho_so' for p, ds in t2.items() if any(dd.ten(x.duong_dan) == 'ho_so' and x.kieu == dd.THU_MUC for x in ds)]
+        t3 = kho.liet_ke_nhieu(hs) if hs else {}
+        ma = [x.duong_dan for ds in t3.values() for x in ds if x.kieu == dd.THU_MUC and can(dd.ten(x.duong_dan))]
+        t4 = kho.liet_ke_nhieu(ma) if ma else {}
+        for p in sorted(t4, key=lambda p: (p.split('/')[-3], p)):
+            ghi(p.split('/')[-3], dd.ten(p), [(dd.ten(x.duong_dan), (x.kich_thuoc, x.md5)) for x in t4[p] if x.kieu != dd.THU_MUC])
+        return out
+    base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
+    if not base.is_dir():
+        return out
+    for ph in sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith('_')):
+        if not (ph / 'ho_so').is_dir():
+            continue
+        for d in sorted(x for x in (ph / 'ho_so').iterdir() if x.is_dir() and can(x.name)):
+            ghi(ph.name, d.name, [(f.name, (f.stat().st_size, None)) for f in d.iterdir() if f.is_file()])
+    return out
+
+
+def tinh_trang_don_vi(don_vi, kho=None):
+    """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
+    'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
+    'chua_ocr' [Mã]}. Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên Drive + ho_so_da_ocr(kho=)."""
+    from ocr import ingest
+    don_vi = _can_don_vi(don_vi)
+    thu_muc = thu_muc_nguon_ocr(don_vi)
+    if kho is not None:
+        from kho import dinh_danh as dd
+        goc = dd.chuan_duong_dan(f'{can_dia_ban()["DIA_BAN"]}/dau_vao/ho_so_quet/{don_vi}')
+        files = [x.duong_dan[len(goc) + 1:] for x in kho.liet_ke(goc, de_quy=True) if x.kieu != dd.THU_MUC]
+    else:
+        files = [p.relative_to(thu_muc).as_posix() for p in thu_muc.rglob('*') if p.is_file()] if thu_muc.is_dir() else []
+    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    da = ho_so_da_ocr(chi_ma=list(ho_so), kho=kho) if ho_so else {}
+    da_ocr = {ma: [x['phien'] for x in da[khoa_ma_ho_so(ma)]] for ma in ho_so if khoa_ma_ho_so(ma) in da}
+    return {'don_vi': don_vi, 'phien': phien_ocr_cua(don_vi), 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
+            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr]}
 
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
@@ -436,7 +561,7 @@ def tao_dia_ban(tinh, phuong, root=None):
         (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
     rd = dd['DIA_BAN_DIR'] / 'README.md'
     if not rd.exists():
-        rd.write_text(f'# Địa bàn {tinh}/{phuong}\n\n- `dau_vao/`: Excel TDP, PDF quét (`ho_so_quet/<bộ>/<Mã>/`), bản đồ DGN, đơn đã ký — '
+        rd.write_text(f'# Địa bàn {tinh}/{phuong}\n\n- `dau_vao/`: Excel TDP, PDF quét (`ho_so_quet/<đơn vị>/<Mã>/`), bản đồ DGN, đơn đã ký — '
                       'thứ duy nhất tự đặt vào.\n- `ban_do/`, `theo_doi/`, `dot/<mã phiên>/`: chương trình sinh ra.\n', encoding='utf-8')
     if co_dau != (tinh, phuong):
         luu_ten_dia_ban(dd['DIA_BAN'], *co_dau, root=r)
