@@ -15,6 +15,7 @@ import io
 import json
 import subprocess
 from collections import Counter
+from html import escape as _esc       # chữ dữ liệu (chủ, địa chỉ, tên / màu bộ…) vào st.markdown(unsafe_allow_html=True) — rà soát T6-304
 from pathlib import Path
 
 import folium
@@ -75,7 +76,7 @@ class BanDoTuongTac(MacroElement):
         .kinh { background: rgba(255,255,255,.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
                 border: 1px solid rgba(255,255,255,.65); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
         .bdk .thanh { display: flex; align-items: center; gap: 10px; }
-        .bdk .tim { position: relative; width: 200px; height: 38px; border-radius: 19px; }
+        .bdk .tim { position: relative; width: 270px; height: 38px; border-radius: 19px; }   /* đủ chữ đệm (~7 px/ký tự + 52 px đệm, T6-205) */
         .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 38px 0 14px; border: none; border-radius: 19px;
                           background: transparent; font: 13px "Segoe UI", sans-serif; outline: none; color: #222; }   /* đè .bdk input[type=text] của bảng cài đặt */
         .bdk .tim input::placeholder { color: #666; }
@@ -208,12 +209,19 @@ class BanDoTuongTac(MacroElement):
                 var c = BOI.phu ? BOI.phu.mau : '#e53935';
                 return {color: c, weight: 2.2, dashArray: '9 5', fillColor: c, fillOpacity: CAI.swipe ? .18 : 0, fill: true};
             }
+            // Chữ dữ liệu (chủ thửa — cả ô "Chủ sử dụng xác minh" người dùng gõ —, TDP, tên / màu bộ trong bo_ban_do.json…) ghép vào chuỗi HTML
+            // (tooltip, divIcon, innerHTML) phải qua esc(): không thì "<chua ro>" bị nuốt thành thẻ lạ, "<img onerror>" chạy được (rà soát T9-101)
+            function esc(s) {
+                return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+                    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+                });
+            }
             function moTa(p, tenBo) {
-                return '<b>Thửa ' + (p.so_thua || '?') + '</b> · tờ ' + p.to + (tenBo ? ' · <span style="color:' + (BOI.phu ? BOI.phu.mau : '#999') + '">' + tenBo + '</span>' : '') +
-                       '<br>' + (p.chu || '(chưa có chủ)') + '<br>' + (p.loai_dat || '') + ' ' + (p.dien_tich || p.dien_tich_tinh || '') + ' m²' +
-                       (tenBo ? (p.doi_ung ? (p.khac ? '<br>Khác ' + BOI.chinh.ten + ': ' + p.khac : '<br>Giống ' + BOI.chinh.ten) : '<br>Không có ở ' + BOI.chinh.ten)
-                              : ' · ' + p.trang_thai + (p.tdp ? ' · TDP ' + p.tdp : '') + (p.da_cap_nhat ? ' · đã cập nhật ' + p.cap_nhat_luc : '') +
-                                (BOI.phu ? (p.doi_ung ? (p.khac ? '<br>Khác ' + BOI.phu.ten + ': ' + p.khac : '') : '<br>Không có ở ' + BOI.phu.ten) : ''));
+                return '<b>Thửa ' + esc(p.so_thua || '?') + '</b> · tờ ' + esc(p.to) + (tenBo ? ' · <span style="color:' + esc(BOI.phu ? BOI.phu.mau : '#999') + '">' + esc(tenBo) + '</span>' : '') +
+                       '<br>' + esc(p.chu || '(chưa có chủ)') + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²' +
+                       (tenBo ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(BOI.chinh.ten) + ': ' + esc(p.khac) : '<br>Giống ' + esc(BOI.chinh.ten)) : '<br>Không có ở ' + esc(BOI.chinh.ten))
+                              : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · đã cập nhật ' + esc(p.cap_nhat_luc) : '') +
+                                (BOI.phu ? (p.doi_ung ? (p.khac ? '<br>Khác ' + esc(BOI.phu.ten) + ': ' + esc(p.khac) : '') : '<br>Không có ở ' + esc(BOI.phu.ten)) : ''));
             }
             var lopPhu = L.geoJSON(DLP, {
                 pane: 'pPhu', renderer: rPhu, style: kieuPhu,
@@ -243,7 +251,7 @@ class BanDoTuongTac(MacroElement):
             function nhan(p, mau, bong, lech, dong) {
                 return L.marker([p.tam_lat, p.tam_lon], {interactive: false, keyboard: false, icon: L.divIcon({
                     className: 'nhan-thua', iconSize: [120, 28], iconAnchor: [60, 7 * dong.length - lech],
-                    html: '<div style="color:' + mau + ';text-shadow:0 0 3px ' + bong + '">' + dong.join('<br>') + '</div>'
+                    html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 3px ' + esc(bong) + '">' + dong.join('<br>') + '</div>'   // dong đã esc
                 })});
             }
             function veLai() {
@@ -257,8 +265,8 @@ class BanDoTuongTac(MacroElement):
                         if (!map.hasLayer(l)) l.addTo(map);
                         l.setStyle(l === noiBat ? {color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: .3} : kieu(l.feature));
                         var dong = [];
-                        if (CAI.nhan && p.so_thua !== '' && p.so_thua !== null) dong.push(String(p.so_thua));
-                        if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:10px">' + p.chu + '</span>');
+                        if (CAI.nhan && p.so_thua !== '' && p.so_thua !== null) dong.push(esc(p.so_thua));
+                        if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:10px">' + esc(p.chu) + '</span>');
                         if (dong.length) nhan(p, vt ? '#fff' : '#000', vt ? '#000' : '#fff', 0, dong).addTo(nhanLop);
                     } else if (map.hasLayer(l)) map.removeLayer(l);
                 });
@@ -269,7 +277,7 @@ class BanDoTuongTac(MacroElement):
                         if (!map.hasLayer(l)) l.addTo(map);
                         l.setStyle(kieuPhu(l.feature));
                         if (CAI.nhanPhu && p.so_thua !== '' && p.so_thua !== null)
-                            nhan(p, BOI.phu.mau, vt ? '#000' : '#fff', -12, [String(p.so_thua)]).addTo(nhanLopPhu);
+                            nhan(p, BOI.phu.mau, vt ? '#000' : '#fff', -12, [esc(p.so_thua)]).addTo(nhanLopPhu);
                     } else if (map.hasLayer(l)) map.removeLayer(l);
                 });
                 var cg = document.getElementById('bdk-chugiai'); cg.innerHTML = '';
@@ -346,8 +354,8 @@ class BanDoTuongTac(MacroElement):
                 var c = map.getContainer();
                 swipeDiv = document.createElement('div'); swipeDiv.className = 'swipe'; swipeDiv.style.display = 'none';
                 swipeDiv.innerHTML = '<div class="thanh-keo"></div><div class="num">⇔</div>' +
-                    '<div class="nhan trai" style="background:' + (BOI.phu ? BOI.phu.mau : '#999') + '">' + (BOI.phu ? BOI.phu.ten : '') + '</div>' +
-                    '<div class="nhan phai" style="background:#333">' + BOI.chinh.ten + '</div>';
+                    '<div class="nhan trai" style="background:' + esc(BOI.phu ? BOI.phu.mau : '#999') + '">' + esc(BOI.phu ? BOI.phu.ten : '') + '</div>' +
+                    '<div class="nhan phai" style="background:#333">' + esc(BOI.chinh.ten) + '</div>';
                 c.appendChild(swipeDiv);
                 var keo = false;
                 function dat(ev) {
@@ -379,11 +387,11 @@ class BanDoTuongTac(MacroElement):
                     var d = L.DomUtil.create('div', 'bdk');
                     d.innerHTML =
                         '<div class="thanh">' +
-                        '<div class="tim kinh"><input type="text" id="bdk-tim" placeholder="Số thửa hoặc tờ_thửa (145_74), Enter">' + SVG.kinhLup + '</div>' +
+                        '<div class="tim kinh"><input type="text" id="bdk-tim" placeholder="Số thửa hoặc tờ_thửa (145_74)">' + SVG.kinhLup + '</div>' +
                         '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>' +
                         '<div class="tb" id="bdk-tb"></div>' +
                         '<div class="bang kinh">' +
-                        '<label style="margin-top:0">Màu trạng thái (' + BOI.chinh.ten + ')</label><select id="bdk-mau"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>' +
+                        '<label style="margin-top:0">Màu trạng thái (' + esc(BOI.chinh.ten) + ')</label><select id="bdk-mau"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>' +
                         '<div id="bdk-chugiai" style="margin-top:4px"></div>' +
                         '<label class="hang" style="margin-top:8px"><input type="checkbox" id="bdk-nhan"> Hiện số thửa</label>' +
                         '<label class="hang" style="margin-top:4px"><input type="checkbox" id="bdk-ten"> Hiện tên chủ</label>' +
@@ -420,16 +428,16 @@ class BanDoTuongTac(MacroElement):
                     var d = L.DomUtil.create('div', 'lop');
                     var dong = function (ma, ten, mau, n, ghiChu) {
                         return '<div class="lop-dong" data-bo="' + ma + '"><button class="mat" title="Ẩn / hiện"></button>' +
-                               '<span class="o-mau" style="background:' + mau + '"></span><span class="ten">' + ten + '</span><span class="dem">' + n + ' thửa' + (ghiChu || '') + '</span></div>';
+                               '<span class="o-mau" style="background:' + esc(mau) + '"></span><span class="ten">' + esc(ten) + '</span><span class="dem">' + n + ' thửa' + (ghiChu || '') + '</span></div>';
                     };
                     d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lop-nut" title="Lớp bản đồ (L)">' + SVG.lopBo + '</a></div>' +
                         '<div class="lop-hop">' +
                         '<div style="font-weight:600;margin-bottom:2px">Bộ bản đồ</div>' +
                         dong('chinh', BOI.chinh.ten, '#333', DL.features.length, ' · bộ chính') +
                         (BOI.phu ? dong('phu', BOI.phu.ten, BOI.phu.mau, DLP.features.length, ' · chỉ viền') +
-                            '<label class="hang"><input type="checkbox" id="lop-nhanphu"> Số thửa của ' + BOI.phu.ten + '</label><hr>' +
+                            '<label class="hang"><input type="checkbox" id="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>' +
                             '<label class="hang"><input type="checkbox" id="lop-chikhac"> Chỉ thửa khác nhau (<span id="lop-demkhac">0</span>)</label>' +
-                            '<label class="hang"><input type="checkbox" id="lop-swipe"> Gạt so sánh: trái ' + BOI.phu.ten + ', phải ' + BOI.chinh.ten + ' (W)</label>'
+                            '<label class="hang"><input type="checkbox" id="lop-swipe"> Gạt so sánh: trái ' + esc(BOI.phu.ten) + ', phải ' + esc(BOI.chinh.ten) + ' (W)</label>'
                             : '<div style="color:#555;margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Thêm bộ ở khối "File bản đồ" cuối trang.</div>') +
                         '</div>';
                     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
@@ -522,10 +530,21 @@ class BanDoTuongTac(MacroElement):
                 if (hopNen) hopNen.classList.remove('mo');
                 if (hopLop) hopLop.classList.remove('mo');
             }
+            // Space là phím bật ô đánh dấu / chọn radio / bấm nút / mở tiêu đề khối (expander) / chọn tab: tiêu điểm ở các phần tử đó thì
+            // để Space tới phần tử, không về trọn tờ (rà soát T9-105: trước 29/10/2026 bị chặn ở pha capture nên "Ẩn đã quy chủ" không bật
+            // được bằng bàn phím). Chữ cái (F, H…) vẫn là phím tắt bản đồ.
+            function spaceCuaPhanTu(el) {
+                var tag = (el && el.tagName || '').toLowerCase();
+                if (tag === 'button' || tag === 'summary') return true;
+                if (tag === 'input' && /^(checkbox|radio|button|submit|reset|file|color)$/i.test(el.type)) return true;
+                var vai = el && el.getAttribute ? el.getAttribute('role') : null;
+                return /^(button|checkbox|radio|switch|tab|menuitem|option)$/.test(vai || '');
+            }
             function phim(ev, trongO) {     // → true khi là phím tắt đã xử lý
                 if (ev.key === 'Escape') { dongHop(); if (trongO) ev.target.blur(); else if (CAI.full) datFull(false); else timThua(''); return false; }
                 if (trongO || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
                 var k = ev.key;
+                if (k === ' ' && spaceCuaPhanTu(ev.target)) return false;
                 if (k === ' ') veTo();
                 else if (k === 't' || k === 'T') document.querySelector('.leaflet-bar a[title^="Về thửa"]').click();
                 else if (k === 'f' || k === 'F') document.querySelector('.leaflet-bar a[title^="Toàn màn hình"]').click();
@@ -634,7 +653,7 @@ class BanDoTuongTac(MacroElement):
                         cot.style.setProperty('background', getComputedStyle(window.parent.document.body).backgroundColor, 'important');
                     }
                 }
-                map.getContainer().style.height = bat ? '100vh' : CAO_GOC;   // st_folium đặt height cố định (720px) → phủ kín khi toàn màn hình
+                map.getContainer().style.height = bat ? '100vh' : CAO_GOC;   // st_folium đặt height cố định (560px) → phủ kín khi toàn màn hình
                 document.querySelector('.leaflet-bar a[title^="Toàn màn hình"]').classList.toggle('bat', !!bat);
                 document.querySelector('.leaflet-bar a[title^="Bảng thửa"]').classList.toggle('bat', !!(bat && hienCot));
                 setTimeout(function () { map.invalidateSize(); capNhatSwipe(); }, 50);
@@ -875,6 +894,19 @@ def _ten_bo(ma):
     return BO['bo'].get(ma, {}).get('ten', ma)
 
 
+def _theo_goc(khoa, goc, gia_tri=None, lua_chon=None):
+    """Ô có key giữ giá trị theo key — Streamlit bỏ qua index= / value= (radio từ 1.54; selectbox, text_input, color_picker từ 1.50) —
+    nên gán giá trị cho ô TRƯỚC khi vẽ (gia_tri, mặc định = goc) khi: giá trị gốc (trên đĩa / tờ đang xem) khác lần vẽ trước, ô chưa có
+    trong session_state (lần đầu, hay lượt trước không vẽ ô nên Streamlit đã dọn khóa), hoặc giá trị ô không còn trong lua_chon. Gốc không
+    đổi thì giữ chỗ người dùng đang sửa. (Rà soát T6-302 / T6-303: trước 29/10/2026 bộ chính / tên bộ đổi ở tab khác thì ô giữ giá trị cũ
+    và bật nút đổi ngược; quy ước ở docs/bao-tri.md mục 4.)"""
+    moc = f'_goc_{khoa}'
+    if (st.session_state.get(moc) != goc or khoa not in st.session_state
+            or (lua_chon is not None and st.session_state[khoa] not in lua_chon)):
+        st.session_state[moc] = goc
+        st.session_state[khoa] = goc if gia_tri is None else gia_tri
+
+
 def _khung_log(tieu_de, s):
     """Log lần đọc: mặc định chỉ dòng mốc và dòng lỗi (BD.log_gon), công tắc xem đầy đủ, nút tải cả log (để gửi người khác khi lỗi)."""
     with st.expander(tieu_de, expanded=False, key=f'khung_log_{tieu_de}'):   # có key: không tự đóng mỗi lần khung tiến độ làm mới 3 giây
@@ -930,21 +962,26 @@ def _khoi_dgn():
             ma_bo = None
             cb1.info('Chưa có bộ bản đồ nào. Thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.')
         with cb2.popover('Thêm bộ', disabled=dang_doc, width='stretch'):
-            goi_y = next((t for m, t in cfg.BAN_DO_BO_TEN.items() if m not in BO['bo']), '')
-            ten_moi = st.text_input('Tên bộ (ví dụ Sau quy hoạch)', value=goi_y, key='bo_moi_ten',
+            # gợi ý theo bộ đã có: tạo xong bộ trước thì hai ô sang gợi ý bộ kế tiếp (tên + màu khác), không giữ chữ vừa dùng (T6-302)
+            _theo_goc('bo_moi_ten', next((t for m, t in cfg.BAN_DO_BO_TEN.items() if m not in BO['bo']), ''))
+            _theo_goc('bo_moi_mau', cfg.BAN_DO_BO_MAU[len(BO['bo']) % len(cfg.BAN_DO_BO_MAU)])
+            ten_moi = st.text_input('Tên bộ (ví dụ Sau quy hoạch)', key='bo_moi_ten',
                                     help='Tên thư mục tự đặt theo tên, bỏ dấu: "Sau quy hoạch" → sau_quy_hoach')
-            mau_moi = st.color_picker('Màu viền khi là bộ phụ', value=cfg.BAN_DO_BO_MAU[len(BO['bo']) % len(cfg.BAN_DO_BO_MAU)], key='bo_moi_mau')
+            mau_moi = st.color_picker('Màu viền khi là bộ phụ', key='bo_moi_mau')
             if st.button('Tạo bộ', type='primary', key='btn_tao_bo'):
                 try:
                     ma_moi, _ = BD.tao_bo(ten_moi, mau_moi)
                     st.session_state['bo_dgn_moi'] = ma_moi
+                    for k in ('_goc_bo_moi_ten', '_goc_bo_moi_mau'):   # lượt sau hai ô nhận gợi ý mới, kể cả khi vừa gõ tên riêng
+                        st.session_state.pop(k, None)
                     st.rerun()
                 except (ValueError, KhoLoi) as e:
                     st.error(str(e))
         if BO['bo']:
             with cb3.popover(f'Bộ chính: {_ten_bo(BO["chinh"])}', disabled=dang_doc, width='stretch'):
                 st.caption('Bộ chính được tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo Mã tờ-thửa của bộ này), dùng cho KML và đối chiếu.')
-                bc = st.radio('Chọn bộ chính', list(BO['bo']), index=list(BO['bo']).index(BO['chinh']), format_func=_ten_bo, key='chon_bo_chinh')
+                _theo_goc('chon_bo_chinh', BO['chinh'], lua_chon=list(BO['bo']))     # bộ chính đổi (tab / máy khác, tạo bộ) → radio theo
+                bc = st.radio('Chọn bộ chính', list(BO['bo']), format_func=_ten_bo, key='chon_bo_chinh')
                 if bc != BO['chinh'] and st.button('Đặt làm bộ chính', type="primary", key='btn_bo_chinh'):
                     try:
                         BD.dat_bo_chinh(bc)
@@ -956,8 +993,10 @@ def _khoi_dgn():
             return
         # --- bộ đang thao tác: tên/màu, xóa bộ
         ct1, ct2, ct3, ct4 = st.columns([2, 1, 1, 1.2], vertical_alignment='bottom')
-        ten_sua = ct1.text_input('Tên hiển thị của bộ', value=_ten_bo(ma_bo), key=f'ten_bo_{ma_bo}')
-        mau_sua = ct2.color_picker('Màu viền', value=BO['bo'][ma_bo]['mau'], key=f'mau_bo_{ma_bo}')
+        _theo_goc(f'ten_bo_{ma_bo}', _ten_bo(ma_bo))                         # tên / màu đổi ở tab / máy khác → ô theo, nút Lưu khóa
+        _theo_goc(f'mau_bo_{ma_bo}', BO['bo'][ma_bo]['mau'])
+        ten_sua = ct1.text_input('Tên hiển thị của bộ', key=f'ten_bo_{ma_bo}')
+        mau_sua = ct2.color_picker('Màu viền', key=f'mau_bo_{ma_bo}')
         if ct3.button('Lưu tên/màu', key=f'btn_doi_bo_{ma_bo}', disabled=(ten_sua == _ten_bo(ma_bo) and mau_sua == BO['bo'][ma_bo]['mau'])):
             try:
                 BD.doi_bo(ma_bo, ten_sua, mau_sua)
@@ -996,7 +1035,8 @@ def _khoi_dgn():
                          f'{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)', type=['dgn'],
                          accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         c2.text_input('Số tờ (tùy chọn)', key='so_to_nhap', disabled=dang_doc,
-                      help='Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải đúng 1 file.')
+                      help='Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải lên đúng 1 file, hoặc chọn đúng 1 dòng '
+                           'ở bảng file rồi bấm "Đọc lại 1 file đã chọn" (tờ thật khác số trong tên file).')
         if st.session_state.pop('doc_cho', False) and _bat_dau_doc():
             st.rerun()
         loi_doc = st.session_state.pop('loi_doc', None)
@@ -1072,8 +1112,13 @@ def _khoi_dgn():
                     st.error(loi)
                 else:
                     st.rerun()
-            if b2.button(f'Đọc lại {len(chon_f)} file đã chọn', key='btn_doc_chon', disabled=dang_doc or not chon_f):
-                loi = _chay_doc(ma_bo, ['--dgn', *[_dgn_doi_so(tm, n) for n in chon_f], '--ghi-de', '--doc-lai'], chon_f)
+            # chọn đúng 1 file thì ô "Số tờ (tùy chọn)" áp cho lần đọc lại này (người dùng chốt 29/10/2026, rà soát T10-109): sửa tờ nhận
+            # sai số (tên file không chứa đúng số tờ) ngay trên bảng, không phải tải lại file
+            so_to_tay = (st.session_state.get('so_to_nhap') or '').strip()
+            if b2.button(f'Đọc lại {len(chon_f)} file đã chọn', key='btn_doc_chon', disabled=dang_doc or not chon_f,
+                         help='Chọn đúng 1 file: dùng cả ô "Số tờ (tùy chọn)" ở trên nếu đã gõ'):
+                loi = _chay_doc(ma_bo, ['--dgn', *[_dgn_doi_so(tm, n) for n in chon_f], '--ghi-de', '--doc-lai']
+                                + (['--to', so_to_tay] if so_to_tay and len(chon_f) == 1 else []), chon_f)
                 if loi:
                     st.error(loi)
                 else:
@@ -1119,19 +1164,27 @@ def _khoi_dgn():
 
 
 # ---------------------------------------------------------------- 2. Chọn tờ + nạp hai bộ + kết quả Bước 1 + cập nhật từ bản đồ (chỉ tờ đang mở)
+# Đổi địa bàn (thanh bên, hay tab khác): bỏ tờ / thửa đang mở, thửa tô đỏ, chọn ở Cần quy chủ và cảnh báo lưu của địa bàn cũ — mỗi địa
+# bàn đánh số tờ từ 1 nên cùng mã tờ-thửa ở địa bàn mới là thửa khác mà người dùng chưa chọn (rà soát T5-102). Các khóa ô (to_hien, qc_*)
+# bỏ ở đây, trước khi vẽ ô.
+if st.session_state.get('ban_do_cua') != cfg.DIA_BAN:
+    if 'ban_do_cua' in st.session_state:
+        for k in [k for k in st.session_state if k in ('thua_truoc', 'thua_doi', 'tim_thua', 'to_hien', 'to_truoc', 'to_doi', 'qc_to',
+                                                        'qc_thua', 'qc_chon_truoc') or str(k).startswith('cn_xung_dot_')]:
+            del st.session_state[k]
+    st.session_state['ban_do_cua'] = cfg.DIA_BAN
 chinh = BO['chinh']
 phu_list = [m for m in BO['bo'] if m != chinh]
 to_theo_bo = {m: paths.list_ban_do(m) for m in BO['bo']}
 to_list = paths.sap_xep_to({t for ds_ in to_theo_bo.values() for t in ds_})
 if not BO['bo'] or not to_list or dang_doc:
     _khoi_dgn()
-if not BO['bo']:
-    st.warning('Chưa có bộ bản đồ nào trên kho: thêm bộ ở khối trên rồi tải file .dgn lên.' if KHO
-               else 'Chưa có bộ bản đồ nào: thêm bộ ở khối trên rồi tải file .dgn vào.')
+if not BO['bo']:              # khối .dgn ở trên đã nói "Chưa có bộ bản đồ nào. Thêm bộ…" — không lặp câu thứ hai (rà soát T6-110)
     st.stop()
 if not to_list:
     st.warning('Chưa có tờ nào trên kho. Tải file .dgn lên ở trên (đọc cần MicroStation trên máy này).' if KHO
-               else f'Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào {paths.rel(cfg.thu_muc_bo_ban_do(chinh)["DGN"])} rồi bấm "Đọc".')
+               else f'Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào {paths.rel(cfg.thu_muc_bo_ban_do(chinh)["DGN"])} '
+                    'rồi bấm "Đọc … file cần đọc" ở khối trên.')
     st.stop()
 
 @st.cache_data(ttl=600, show_spinner='Đang đọc kết quả Bước 1…')
@@ -1179,7 +1232,7 @@ tdp_chon = paths.tdp_hien()
 dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}   # đợt Bước 1 chạy gần nhất của mỗi TDP
 dot_list = list(dot_theo_tdp.values())
 phien_tdp = next((m for t, m in dot_theo_tdp.items() if cfg.chuan_tdp(t) == cfg.chuan_tdp(tdp_chon)), None) if tdp_chon else None   # tên TDP so bằng khóa chuan_tdp
-h1, h2, h3, h4 = st.columns([1, 1, 1, 3], vertical_alignment='bottom')
+h1, h2, h3, h4 = st.columns([1, 1.3, 1, 2.7], vertical_alignment='bottom')   # ô Tờ rộng hơn: nhãn tờ không cắt ở 1366 px (T6-109)
 h1.markdown(f'**TDP {tdp_chon}**' + (f' · phiên {phien_tdp}' if phien_tdp else ' · **chưa có phiên Bước 1**')
             if tdp_chon else f'**Cả xã** · {len(dot_list)} phiên Bước 1' if dot_list else '**Chưa có kết quả Bước 1**',
             help='Chọn Tổ dân phố ở thanh bên để lọc; thửa của TDP khác tô xám "TDP khác".')
@@ -1203,8 +1256,12 @@ so_thua_to = Counter(str(r.get('Số tờ bản đồ', '')) for r in gd1.values
 
 
 def _nhan_to(t):
-    """Nhãn tờ luôn ghi tờ đó có ở bộ nào: "25 (Sau quy hoạch)", "107 (Trước quy hoạch, Sau quy hoạch)"; đang lọc TDP thì thêm số thửa của TDP."""
-    return f'{t} ({", ".join(_ten_bo(m) for m in BO["bo"] if t in to_theo_bo[m])})' + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp_chon}' if tdp_chon else '')
+    """Nhãn tờ ghi tờ có ở bộ nào, gọn để ô Tờ không cắt chữ ở 1366 px: có ở mọi bộ → "107 (cả 2 bộ)", thiếu ở bộ nào → "25 (chỉ Sau
+    quy hoạch)", địa bàn một bộ → "25" (rà soát T6-109; trước 29/10/2026 luôn liệt kê tên mọi bộ: "107 (Trước quy hoạch, Sau quy hoạch)"
+    bị cắt). Đang lọc TDP thì thêm số thửa của TDP."""
+    co = [m for m in BO['bo'] if t in to_theo_bo[m]]
+    bo = '' if len(BO['bo']) < 2 else f' (cả {len(co)} bộ)' if len(co) == len(BO['bo']) else f' (chỉ {", ".join(_ten_bo(m) for m in co)})'
+    return f'{t}{bo}' + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp_chon}' if tdp_chon else '')
 
 
 so_to = h2.selectbox('Tờ bản đồ', to_list, key='to_hien', format_func=_nhan_to)
@@ -1284,7 +1341,10 @@ with c_map:
                        to_ds=[(t, _nhan_to(t)) for t in to_list], tim=_tim_cho_to(so_to))
     tt._id = 'tt'
     m.add_child(tt)
-    out = st_folium(m, height=720, use_container_width=True, returned_objects=['last_active_drawing'], key=f'map_{chinh}_{bo_phu}_{so_to}')
+    # Cao 560 px: ở 1366×768 khung bắt đầu khoảng y=202 nên 720 px (trước 29/10/2026) để đáy — thước tỉ lệ, nút ? — khuất dưới nếp gấp
+    # (rà soát T6-109); xem lớn hơn: toàn màn hình (F). Key gồm địa bàn: đổi địa bàn là khung mới, không trả lại cú bấm của địa bàn cũ (T5-102)
+    out = st_folium(m, height=560, use_container_width=True, returned_objects=['last_active_drawing'],
+                    key=f'map_{cfg.DIA_BAN}_{chinh}_{bo_phu}_{so_to}')
 
 # ô "Tờ" trên bản đồ (dùng khi toàn màn hình) gửi {doi_to} qua last_active_drawing → đổi selectbox tờ và vẽ lại
 doi_to = str(((out or {}).get('last_active_drawing') or {}).get('properties', {}).get('doi_to') or '')
@@ -1320,7 +1380,7 @@ if p:
 
 
 def _dong(nhan, gia_tri):
-    v = '' if gia_tri is None else str(gia_tri).strip()
+    v = '' if gia_tri is None else _esc(str(gia_tri).strip())     # dữ liệu (chủ, địa chỉ…) không thành thẻ HTML — T6-304
     return f'<div class="tt-dong"><span>{nhan}</span><b>{v or "—"}</b></div>'
 
 
@@ -1342,19 +1402,19 @@ def _bang_dgn(p):
     dong_chinh = [('Số thửa', p.get('so_thua')), ('Chủ ghi trên bản đồ', p.get('chu_ban_do')), ('Loại đất', p.get('loai_dat')),
                   *dt_chinh, ('Số khác', p.get('so_khac')), ('Cảnh báo', p.get('canh_bao'))]
     if not thua_phu:
-        return '<div class="tt-khoi">Bản đồ · ' + _ten_bo(chinh) + '</div>' + ''.join(_dong(a, b) for a, b in dong_chinh if b not in (None, '') or a in ('Chủ ghi trên bản đồ', 'Loại đất'))
+        return '<div class="tt-khoi">Bản đồ · ' + _esc(_ten_bo(chinh)) + '</div>' + ''.join(_dong(a, b) for a, b in dong_chinh if b not in (None, '') or a in ('Chủ ghi trên bản đồ', 'Loại đất'))
     if d:
         dt_phu = [m2(d.get('dien_tich'))] if gop else [m2(d.get('dien_tich')), m2(d.get('dien_tich_tinh'))]
         dong_phu = [d.get('so_thua'), d.get('chu'), d.get('ma_loai_dat'), *dt_phu, d.get('so_khac'), d.get('canh_bao')]
-        ghep = ('cùng số thửa' if d['cach'] == 'so' else f'ghép theo vị trí (thửa {d.get("so_thua") or "không số"} của {_ten_bo(bo_phu)})') + \
+        ghep = ('cùng số thửa' if d['cach'] == 'so' else f'ghép theo vị trí (thửa {_esc(str(d.get("so_thua") or "không số"))} của {_esc(_ten_bo(bo_phu))})') + \
                (f' · <b style="color:#b26a00">{len(d["khac"])} khác</b>' if d['khac'] else ' · giống nhau')
     else:
         dong_phu = [''] * len(dong_chinh)
-        ghep = f'<b style="color:#b71c1c">không có ở {_ten_bo(bo_phu)}</b>'
+        ghep = f'<b style="color:#b71c1c">không có ở {_esc(_ten_bo(bo_phu))}</b>'
     html = ['<div class="tt-khoi">Bản đồ · ' + ghep + '</div>',
-            f'<table class="tt-2c"><tr><th></th><th style="color:{BO["bo"][bo_phu]["mau"]}">{_ten_bo(bo_phu)}</th><th>{_ten_bo(chinh)}</th></tr>']
+            f'<table class="tt-2c"><tr><th></th><th style="color:{_esc(BO["bo"][bo_phu]["mau"])}">{_esc(_ten_bo(bo_phu))}</th><th>{_esc(_ten_bo(chinh))}</th></tr>']
     for (nhan, gc), gp in zip(dong_chinh, dong_phu):
-        a, b = ('' if gp in (None, '') else str(gp)), ('' if gc in (None, '') else str(gc))
+        a, b = ('' if gp in (None, '') else _esc(str(gp))), ('' if gc in (None, '') else _esc(str(gc)))
         if not a and not b and nhan not in ('Chủ ghi trên bản đồ', 'Loại đất'):
             continue
         k = ' class="khac"' if a != b else ''
@@ -1389,7 +1449,9 @@ with c_the:
                 theo_to.setdefault(str(r['Tờ']), []).append(r)
             to_qc_ds = paths.sap_xep_to(theo_to)
             q1, q2 = st.columns([2, 3])
-            to_qc = q1.selectbox('Tờ', to_qc_ds, index=to_qc_ds.index(str(so_to)) if str(so_to) in to_qc_ds else 0, key='qc_to',
+            # đổi "Tờ bản đồ" → ô Tờ ở đây theo tờ đang xem (T6-303); tự chọn tờ khác ở đây thì giữ tới khi tờ đang xem đổi
+            _theo_goc('qc_to', str(so_to), str(so_to) if str(so_to) in to_qc_ds else to_qc_ds[0], lua_chon=to_qc_ds)
+            to_qc = q1.selectbox('Tờ', to_qc_ds, key='qc_to',
                                  format_func=lambda t: f'{t} · {len(theo_to[t])} thửa' + ('' if t in to_list else ' (chưa có bản đồ)'))
             nhan_qc = {r['Mã tờ-thửa']: f"{r['Thửa']} · {r['Loại đất']} · {_m2(r['Diện tích'])} · {r['Sheet']}"
                                         + (f" · đã quy chủ: {r['Chủ xác minh']}" if r['Đã quy chủ'] else '') for r in theo_to[to_qc]}
@@ -1421,12 +1483,12 @@ with c_the:
         t = p_phu_rieng
         h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
         h1_.markdown(f'#### Tờ {so_to} · thửa {t["so_thua"] if t["so_thua"] is not None else "(không số)"} '
-                     f'<span class="tt-chip" style="background:{BO["bo"][bo_phu]["mau"]}">chỉ có ở {_ten_bo(bo_phu)}</span>', unsafe_allow_html=True)
+                     f'<span class="tt-chip" style="background:{_esc(BO["bo"][bo_phu]["mau"])}">chỉ có ở {_esc(_ten_bo(bo_phu))}</span>', unsafe_allow_html=True)
         h2_.link_button('', f'https://www.google.com/maps?q={t["tam"][1]},{t["tam"][0]}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
         st.caption(f'Không ghép được với thửa nào của {_ten_bo(chinh)} (theo số thửa hay vị trí). Không có thông tin Bước 1 và không cập nhật được ở đây.')
         dt = ([('Diện tích', _m2(t.get('dien_tich')))] if _dt_gop((t.get('dien_tich'), t.get('dien_tich_tinh')))
               else [('Diện tích nhãn', _m2(t.get('dien_tich'))), ('Diện tích tính', _m2(t.get('dien_tich_tinh')))])
-        st.markdown('<div class="tt-khoi">Bản đồ · ' + _ten_bo(bo_phu) + '</div>' + _dong('Chủ ghi trên bản đồ', t.get('chu')) + _dong('Loại đất', t.get('ma_loai_dat')) +
+        st.markdown('<div class="tt-khoi">Bản đồ · ' + _esc(_ten_bo(bo_phu)) + '</div>' + _dong('Chủ ghi trên bản đồ', t.get('chu')) + _dong('Loại đất', t.get('ma_loai_dat')) +
                     ''.join(_dong(a, b) for a, b in dt) +
                     _dong('Địa chỉ', t.get('dia_chi')) + (_dong('Cảnh báo', t.get('canh_bao')) if t.get('canh_bao') else ''), unsafe_allow_html=True)
     elif not p:
@@ -1434,8 +1496,8 @@ with c_the:
     else:
         so_thua = p.get('so_thua')
         h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
-        h1_.markdown(f'#### Tờ {p.get("to")} · thửa {so_thua if so_thua != "" else "(không số)"} '
-                     f'<span class="tt-chip" style="background:{p.get("mau")}">{p.get("trang_thai")}</span>', unsafe_allow_html=True)
+        h1_.markdown(f'#### Tờ {_esc(str(p.get("to")))} · thửa {_esc(str(so_thua)) if so_thua != "" else "(không số)"} '
+                     f'<span class="tt-chip" style="background:{_esc(str(p.get("mau")))}">{_esc(str(p.get("trang_thai")))}</span>', unsafe_allow_html=True)
         h2_.link_button('', f'https://www.google.com/maps?q={p.get("tam_lat")},{p.get("tam_lon")}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
         if p.get('ly_do_ra_soat'):
             st.warning(p['ly_do_ra_soat'])
@@ -1559,7 +1621,8 @@ with st.expander(tieu_de_4, expanded=False):
     if tj.get('nguon'):
         st.caption(f'{_ten_bo(chinh)}: nguồn {tj.get("nguon", "?")} · đọc lúc {tj.get("xuat_luc", "?")} · level ranh "{tj.get("level_ranh")}" · '
                    f'{tk.get("so_da_giac", 0)} thửa, {tk.get("co_so_thua", 0)} có số thửa, {tk.get("canh_cut", 0)} đoạn cụt bị bỏ'
-                   + (f' · số tờ khác có thể là {[x for x in ung_vien if str(x) != str(tj["to"])]} (đọc lại với "Số tờ" nếu sai)'
+                   + (f' · số tờ khác có thể là {[x for x in ung_vien if str(x) != str(tj["to"])]} (sai thì gõ ô "Số tờ (tùy chọn)", '
+                      'chọn đúng file này ở bảng file rồi "Đọc lại 1 file đã chọn")'
                       if len(ung_vien) > 1 else ''))
     else:
         st.caption(f'Tờ {so_to} chưa có trong bộ chính {_ten_bo(chinh)}; chỉ có ở {_ten_bo(bo_phu)}.')
@@ -1567,13 +1630,16 @@ with st.expander(tieu_de_4, expanded=False):
         tkp = tj_phu.get('thong_ke', {})
         st.caption(f'{_ten_bo(bo_phu)}: nguồn {tj_phu.get("nguon", "?")} · đọc lúc {tj_phu.get("xuat_luc", "?")} · {tkp.get("so_da_giac", 0)} thửa, '
                    f'{tkp.get("co_so_thua", 0)} có số thửa.')
+    # Ba nút tải nhận HÀM (Streamlit ≥ 1.52 gọi khi bấm): KML / Excel chỉ dựng lúc bấm tải, không ở mọi lượt chạy lại (bấm thửa, tự lưu
+    # ô, đổi tờ) dù khối đang gập — rà soát T9-102; giá trị gắn qua tham số mặc định.
     d1, d2, d3 = st.columns(3)
     if thua:
         d1.download_button(f'Tải KML tờ này ({_ten_bo(chinh)})',
-                           data=kml.tao_kml({'to': so_to, 'thua': BD.ghep(tj, gd1, cap_nhat) if tdp_chon else thua},   # KML không theo bộ lọc TDP
-                                            lambda t: ' | '.join(filter(None, [t['trang_thai'], t['ma_loai_dat'],
-                                                                              f'{t["dien_tich"]} m2' if t['dien_tich'] else '',
-                                                                              t['chu_xac_minh'] or t['chu_gd1'] or t['chu']]))),
+                           data=lambda tj=tj, gd1=gd1, cap_nhat=cap_nhat, thua=thua, so_to=so_to, loc=bool(tdp_chon): kml.tao_kml(
+                               {'to': so_to, 'thua': BD.ghep(tj, gd1, cap_nhat) if loc else thua},   # KML không theo bộ lọc TDP
+                               lambda t: ' | '.join(filter(None, [t['trang_thai'], t['ma_loai_dat'],
+                                                                 f'{t["dien_tich"]} m2' if t['dien_tich'] else '',
+                                                                 t['chu_xac_minh'] or t['chu_gd1'] or t['chu']]))),
                            file_name=f'to_{so_to}_{chinh}.kml', mime='application/vnd.google-earth.kml+xml', key='dl_kml')
     if not gd1:
         st.caption('Chưa có kết quả Bước 1 nên chưa đối chiếu được.')
@@ -1583,8 +1649,8 @@ with st.expander(tieu_de_4, expanded=False):
         _tabs_bang(kq, [('khong_co_trong_gd1', 'Trên bản đồ, không có trong Bước 1'), ('khong_co_tren_ban_do', 'Trong Bước 1, không thấy trên bản đồ'),
                         ('lech', 'Lệch loại đất / diện tích'), ('trung_tdp', 'Có trong Bước 1 của nhiều TDP')])
         d2.download_button('Tải bảng đối chiếu Bước 1 (Excel)',
-                           data=_xlsx(kq, (('khong_co_trong_gd1', 'Khong co trong Buoc 1'), ('khong_co_tren_ban_do', 'Khong co tren ban do'), ('lech', 'Lech'),
-                                           ('trung_tdp', 'Trung TDP'))),
+                           data=lambda kq=kq: _xlsx(kq, (('khong_co_trong_gd1', 'Khong co trong Buoc 1'), ('khong_co_tren_ban_do', 'Khong co tren ban do'),
+                                                         ('lech', 'Lech'), ('trung_tdp', 'Trung TDP'))),
                            file_name=f'doi_chieu_to_{so_to}.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_doi_chieu')
     if thua_phu:
         ss = BD.so_sanh_bo(thua, chi_o_phu, _ten_bo(chinh), _ten_bo(bo_phu))
@@ -1592,7 +1658,8 @@ with st.expander(tieu_de_4, expanded=False):
                     f'chủ, diện tích tính lệch > {BD.LECH_DIEN_TICH_M2:g} m² và > {BD.LECH_DIEN_TICH_TY_LE:.0%}, hoặc tâm thửa dịch > {BD.DICH_TAM_M} m)')
         _tabs_bang(ss, [('khac', 'Khác nhau'), ('chi_o_chinh', f'Chỉ có ở {_ten_bo(chinh)}'), ('chi_o_phu', f'Chỉ có ở {_ten_bo(bo_phu)}')])
         d3.download_button('Tải bảng so sánh hai bộ (Excel)',
-                           data=_xlsx(ss, (('khac', 'Khac nhau'), ('chi_o_chinh', f'Chi o {chinh}'[:31]), ('chi_o_phu', f'Chi o {bo_phu}'[:31]))),
+                           data=lambda ss=ss, ten=(('khac', 'Khac nhau'), ('chi_o_chinh', f'Chi o {chinh}'[:31]), ('chi_o_phu', f'Chi o {bo_phu}'[:31])):
+                           _xlsx(ss, ten),
                            file_name=f'so_sanh_to_{so_to}_{bo_phu}_{chinh}.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                            key='dl_so_sanh')
 
