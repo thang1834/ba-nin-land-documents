@@ -15,6 +15,11 @@ hồ sơ — kho/dieu_phoi) → --che-do tong-hop (hoặc máy --tham-gia xong c
 
   python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot phien01 -- 4_ocr_processor.py --dot phien01 --tham-gia --engine llm
 
+OCR theo đơn vị (giao diện luôn chạy kiểu này): không có --dot thì mã phiên suy từ --don-vi của script (config.phien_ocr_cua,
+"Bích Động" → ocr_bich_dong); script sắp nguồn dau_vao/ho_so_quet/<đơn vị>/ ngay trên Drive, chỉ kéo PDF của hồ sơ chưa OCR.
+
+  python -X utf8 scripts/chay_tren_kho.py --buoc 4 -- 4_ocr_processor.py --don-vi "Bích Động" --engine llm --workers 4
+
 Đọc bản đồ (--buoc ban_do, cần MicroStation trên máy): kéo .dgn của bộ về vùng tạm, xuat_ban_do.py đọc, đẩy tờ lên ban_do/<bộ>/.
 
   python -X utf8 scripts/chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo sau_quy_hoach --dgn "kho:dau_vao/ban_do/sau_quy_hoach/DC81.dgn"
@@ -362,6 +367,13 @@ def main(argv=None, kho=None, chay=chay_script, sr=None):
         print(f'{ERR} Sau "--" phải là script của {ten_viec(a.buoc)}: '
               f'{next((s for s, b in SCRIPT_BUOC.items() if b == a.buoc), "?")}, nhận {lenh[:1]}')
         return 2
+    don_vi = ke_hoach.gia_tri(lenh[1:], '--don-vi') if a.buoc == 4 else None
+    if don_vi is not None and not a.dot:              # OCR theo đơn vị: mã phiên suy từ tên đơn vị như script (config.phien_ocr_cua)
+        try:
+            a.dot = ke_hoach.gia_tri(lenh[1:], '--dot') or ke_hoach.gia_tri(lenh[1:], '--phien') or config.phien_ocr_cua(don_vi)
+        except ValueError as e:
+            print(f'{ERR} --don-vi: {e}')
+            return 2
     return chay_buoc(a, lenh[0], lenh[1:], kho, chay, sr)
 
 

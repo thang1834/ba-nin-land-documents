@@ -4,7 +4,8 @@ Bước 5: Xuất báo cáo thu thập theo mẫu Excel từ kết quả OCR Đ�
 Đầu vào: thư mục batch của Bước 4 (data/<địa bàn>/dot/<mã phiên>/) gồm ho_so/*.json (giá trị máy đọc)
          và ra_soat.xlsx (giá trị người kiểm đã sửa, trạng thái từng dòng); mẫu data/templates/excel/....xlsx.
 Đầu ra:  data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<dd-mm-yyyy>_<HHhMM>.xlsx (ngày giờ xuất; mỗi lần xuất
-         một file mới, không ghi đè)
+         một file mới, không ghi đè); phiên OCR theo đơn vị (manifest có 'don_vi', dot/ocr_<đơn vị>) thêm tên đơn vị dạng mã:
+         BaoCao_ThuThap_OCR_<đơn vị>_<dd-mm-yyyy>_<HHhMM>.xlsx — phiên đó gom hồ sơ của nhiều lần tải thêm, xuất đủ mọi hồ sơ
          data/<địa bàn>/dot/<mã phiên>/log/<tên báo cáo>_kiem.json + <tên báo cáo>_recalc_check.xlsx (bản tính lại bằng
          LibreOffice để đối chiếu).
 
@@ -297,7 +298,8 @@ def main():
     stats['dong_co_van_de'] = sum(1 for r in rows if r.get('_issues'))
 
     out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
-    out_path = out_dir / f'BaoCao_ThuThap_OCR_{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
+    don_vi = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
+    out_path = out_dir / f'BaoCao_ThuThap_OCR_{don_vi + "_" if don_vi else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, args.batch_id, stats, chua_dat)
     print(f'   ✓ Data gốc {extra["dong"]} dòng; Đã quét hoàn chỉnh {extra["du_CDIJ"]}; Xem lại thông tin {extra["can_bo_sung"]}'
