@@ -24,7 +24,7 @@ chay_giao_dien.bat
 ```
 
 - Streamlit (`ui/app.py`, cấu hình `.streamlit/config.toml`, chỉ bind 127.0.0.1:8501).
-- `.streamlit/config.toml` đặt `toolbarMode = "minimal"` và theme.
+- `.streamlit/config.toml` đặt `toolbarMode = "minimal"`, `showErrorDetails = "type"` (lỗi chưa bắt: trình duyệt chỉ hiện tên lỗi và câu chung "This app has encountered an error…", traceback + câu lỗi đầy đủ in ở cửa sổ đen của `chay_giao_dien.bat`) và theme. `requirements.txt` ghim `streamlit>=1.52` (`shortcut=` của `form_submit_button`, `download_button` nhận hàm); `chay_giao_dien.bat` kiểm mức này trước khi chạy.
 - Bảy trang, thanh bên gom theo luồng:
   - **Luồng Excel đất đai**: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày;
   - **Luồng hồ sơ quét (OCR)**: Chạy bước OCR, Rà soát OCR;
@@ -267,7 +267,7 @@ Trang **Quản trị kho** (`ui/views/8_quan_tri_kho.py`; mục **Quản trị**
 
 ## 10. Nạp lại code, kiểm thử lớp core và khóa API
 
-- `ui/core/nap_lai.py`: đầu mỗi lượt chạy so mtime module cục bộ (ui/ kể cả `ui/trang/`, scripts/), đổi thì gỡ khỏi `sys.modules` → sửa code chỉ cần F5.
+- `ui/core/nap_lai.py`: đầu mỗi lượt chạy so mtime module cục bộ (ui/ kể cả `ui/trang/`, scripts/), đổi thì gỡ khỏi `sys.modules` → sửa code chỉ cần F5. Không gỡ (`BO_QUA`): chính nó, `core.runner` (giữ tiến trình con; `_reap` kiểm-gán dưới khóa nên một việc chỉ tăng `finished_count` một lần), `kho.loi` (lớp lỗi kho dùng chung giữa các tab đang chạy lượt).
 - Lớp `ui/core/` thuần Python, test bằng pytest (`tests/test_ui_core.py`, `test_ra_soat_core.py`, `test_image_viewer.py`, `test_review_update.py`, `test_tracker_io.py`); trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`).
 - Khóa API: không nhập trên giao diện; `config.load_local_secrets()` nạp `.secrets/khoa_api.env` khi khởi động, tiến trình con kế thừa `os.environ`, khóa không bao giờ vào tham số hay log.
 - Quy ước sửa giao diện (logic trong core, thêm bước mới, bẫy key Streamlit): [bao-tri.md](bao-tri.md).

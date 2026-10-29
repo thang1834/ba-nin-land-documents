@@ -10,6 +10,7 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"          # ẩn Deploy / menu lập trình viên trên giao diện cho người vận hành
+showErrorDetails = "type"        # lỗi chưa bắt: trình duyệt chỉ hiện tên lỗi + câu chung, traceback và câu lỗi đầy đủ ra cửa sổ lệnh
 
 [theme]
 base = "light"
