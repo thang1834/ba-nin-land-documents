@@ -510,7 +510,7 @@ def dich_tai_len(ten):
     if (not ma or why) and moi == tep and TEN_NGAN_RE.match(tep):    # "GCN.pdf" không có thư mục <Mã>/: báo đúng nguyên nhân (RV-5)
         return None, ((f'file chỉ tên loại nằm trong thư mục "{cha}" không giống mã hồ sơ (mã GCN có chữ số)' if cha else
                        'file chỉ tên loại mà không có thư mục <Mã>/ chứa nó — kéo thả thư mục vào khung KHÔNG giữ tên thư mục, '
-                       'hãy chọn thư mục bằng nút Upload của ô "Hoặc cả thư mục"')
+                       'hãy chọn thư mục bằng nút Upload directories của ô "Hoặc cả thư mục"')
                       + ' — không biết mã hồ sơ; hoặc đổi tên thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf"')
     if not ma or why or not sub or sub.endswith('.') or re.search(r'[\\/:*?"<>|\x00-\x1f]', moi):
         return None, ('tên file không đúng cú pháp <Mã> - GCN.pdf / <Mã> - GT.pdf (hoặc GCN*.pdf / GT*.pdf trong thư mục <Mã>/): '
