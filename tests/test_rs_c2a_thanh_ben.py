@@ -64,6 +64,7 @@ def test_t7_102_dung_luong_json_la_lam_vo_ca_app(kg, ten, noi_dung, hong):
         [w.value for w in at.sidebar.warning]
 
 
+@pytest.mark.ngoai_goi
 def test_control_t7_102_quan_tri_tom_tat_chiu_ban_ghi_la(kg, monkeypatch):
     """Đối chứng: trang Quản trị kho đọc cùng file đã bắt (KhoLoi, ValueError, TypeError) → ban_ghi None, không vỡ. (Sau review RV-1
     bản ghi thêm trường đọc được nên đối chứng dùng JSON cụt.)"""

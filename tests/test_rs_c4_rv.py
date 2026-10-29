@@ -200,6 +200,7 @@ def test_rv3_ban_do_dang_doc_dung_qua_xac_nhan(dia_ban_tam, monkeypatch):
     assert r.dung == 1
 
 
+@pytest.mark.ma_nguon
 def test_rv3_ban_do_nut_tai_co_mui_ten_xuong():
     """RV-3 (T6-104 trang Bản đồ): bốn nút tải (KML, bảng đối chiếu, bảng so sánh, file log) không có ⬇ như các trang khác.
     ĐÚNG: mọi st.download_button của trang có nhãn bắt đầu '⬇ Tải'."""
@@ -211,6 +212,7 @@ def test_rv3_ban_do_nut_tai_co_mui_ten_xuong():
     assert len(chu) == 4 and all(c.startswith('⬇ Tải') for c in chu), chu
 
 
+@pytest.mark.ma_nguon
 def test_rv3_tai_lieu_va_cau_bao_goi_nut_dung_ban_do():
     """Tài liệu và câu báo gọi đúng nhãn mới: không còn 'bấm Hủy ở trang Bản đồ' / 'nút **Hủy**' (dừng đọc); docs/bao-tri.md bỏ câu
     ngoại lệ 'Trang Bản đồ … chưa đổi'."""

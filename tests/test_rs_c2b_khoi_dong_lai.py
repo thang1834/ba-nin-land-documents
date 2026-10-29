@@ -113,6 +113,7 @@ def _nap_lai_nhu_app(monkeypatch):
     st.cache_data.clear()
 
 
+@pytest.mark.ma_nguon
 def test_t5_203_nap_lai_giua_luot_loi_kho_van_bat_duoc(kg, monkeypatch, giu_module_kho):
     """Tab A đã chạy `from kho.loi import KhoLoi` đầu trang, chưa có kết nối; tab B F5 sau khi sửa code → nap_lai gỡ gói kho → tab A
     tạo kết nối bằng gói MỚI, lỗi kho bình thường (chưa đăng nhập) do gói mới ném. Mong đợi: vẫn là st.error, không traceback —
@@ -143,6 +144,7 @@ def test_t5_203_kho_loi_khong_bi_go_khi_nap_lai():
 
 
 # ---------------------------------------------------------------- T2-305, T2-306: requirements và config.toml
+@pytest.mark.ma_nguon
 def test_t2_305_requirements_streamlit_toi_thieu_du_cho_api_dang_dung():
     """ui/ dùng shortcut= của form_submit_button và data=<hàm> của download_button (có từ Streamlit 1.52), width='stretch' cho nút
     (1.48). Máy có sẵn bản cũ thỏa ràng buộc thấp hơn thì pip không nâng → trang vỡ. Mong đợi: requirements ghim >= 1.52 và

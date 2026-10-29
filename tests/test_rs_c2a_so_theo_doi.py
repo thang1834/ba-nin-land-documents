@@ -151,6 +151,7 @@ def _mat_mang(monkeypatch, k):
     monkeypatch.setattr(k, 'thong_tin', hong)
 
 
+@pytest.mark.ma_nguon
 def test_t5_201_so_theo_doi_loi_kho_sau_nap_lai_thanh_traceback(kg, monkeypatch, giu_module_kho):
     """T5-201: sau nạp lại code + F5, _ket_noi (cache_resource 30 phút) vẫn là Kho của module cũ → lỗi kho ném KhoLoi LỚP CŨ, `except
     KhoLoi` (lớp mới) không bắt → traceback. ĐÚNG: 'Không đọc được sổ trên kho Drive: …'. (Khác bản hunter: helper nạp lại đánh dấu
@@ -180,6 +181,7 @@ def test_t5_201_control_loi_kho_khong_nap_lai_hien_st_error(kg, monkeypatch):
         st.cache_resource.clear()
 
 
+@pytest.mark.ma_nguon
 def test_t2_202_so_theo_doi_nap_lai_code_mo_ket_noi_moi(kg, monkeypatch, giu_module_kho):
     """T2-202 (trang Sổ theo dõi): sau khi core/nap_lai gỡ gói kho và F5, trang phải mở kết nối mới bằng lớp Kho vừa nạp (như
     5_ban_do.py khóa theo id(lớp Kho)), không dùng tiếp (Kho, Bang) của module cũ trong st.cache_resource tới 30 phút."""

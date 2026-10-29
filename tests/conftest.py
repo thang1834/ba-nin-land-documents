@@ -13,22 +13,27 @@ SCRIPTS = ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 
 # Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị và kho_thu_*.py,
-# nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`
+# nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
+# nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị, kho_thu_*) — bỏ qua trên bản đóng gói')
+    config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
 
 
 def pytest_collection_modifyitems(config, items):
     if BAN_PHAT_HANH:
         bo = pytest.mark.skip(reason='bản đóng gói không có phần này')
+        bo_nguon = pytest.mark.skip(reason='bản đóng gói không có mã nguồn')
         for item in items:
             if 'ngoai_goi' in item.keywords:
                 item.add_marker(bo)
+            elif 'ma_nguon' in item.keywords:
+                item.add_marker(bo_nguon)
 
 
 def load_script(name):
