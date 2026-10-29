@@ -94,12 +94,18 @@ def _an_toan(mac_dinh):
     return boc
 
 
+def moc_dang_nhap():
+    """Mốc đăng nhập Gmail của máy: mtime file token 'nguoi' (None nếu chưa đăng nhập) — đăng nhập, đăng nhập lại, đăng xuất đều đổi
+    mốc. ket_noi và kết nối kho riêng của các trang (Sổ theo dõi, Rà soát OCR, Bản đồ — st.cache_resource) nhớ theo mốc này."""
+    from kho import xac_thuc
+    tep = xac_thuc.duong_dan_token('nguoi')
+    return tep.stat().st_mtime if tep.exists() else None
+
+
 def ket_noi():
     """(Kho, Bang) bằng Gmail đang đăng nhập máy này; chưa đăng nhập → KhoChuaDangNhap."""
     import kho
-    from kho import xac_thuc
-    tep = xac_thuc.duong_dan_token('nguoi')
-    moc = tep.stat().st_mtime if tep.exists() else None
+    moc = moc_dang_nhap()
     with _khoa:
         if 'kn' in _kn and _kn.get('moc') == moc:
             return _kn['kn']

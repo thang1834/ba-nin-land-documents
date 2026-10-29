@@ -122,6 +122,9 @@ chay_giao_dien.bat
 - Form cuộn riêng cao bằng khung ảnh.
 - Phím tắt Ctrl+Enter / Ctrl+Shift+Enter.
 - Bảng đọc vào đã NFC (`review.read_review`; trên kho `kieu.chuoi`): trạng thái gõ dấu tổ hợp trong Excel vẫn lọc / thống kê đúng. Trạng thái ngoài danh mục (sửa tay) → ô radio về *Chưa kiểm* thay vì `ValueError` vỡ trang; lưu lần tới ghi lại giá trị đúng. `ra_soat.tinh_thay_doi` so và ghi chuỗi dạng NFC (dán chữ dấu rời vào ô không thành "sửa").
+- Ô đang gõ không mất giữa chừng (29/10/2026): khóa widget của form theo bộ đếm `rs_nap` trong `session_state` — chỉ tăng khi chính người kiểm **Lưu**, **Thêm dòng** hay bấm **Làm mới** — không theo mtime file / phiên bản Drive. Người khác sửa bảng (dòng khác hay cùng dòng), Excel ghi file, bấm ⛶ Mở rộng hay đổi bộ lọc đều không làm form nạp lại. Dòng lúc vẽ form và mtime lúc đó nhớ ở `rs_goc`: thay đổi tính so với dòng đó (ô người khác vừa sửa mà mình không đụng không bị ghi trả giá trị cũ), trên kho cũng là giá trị lúc nạp gửi kèm.
+- Chế độ máy: lúc Lưu, file đổi mtime so với lúc vẽ form → `st.error` "Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới." (giá trị đang gõ còn trên form); `review.update_review(mtime=…)` kiểm lại trong khóa ghi nên hai tab lưu gần nhau thì tab sau nhận đúng câu này (không mất sửa của tab trước, không traceback). Lỗi ghi file khác (`OSError`) → "Không ghi được bảng: … — thay đổi vẫn còn trên form, bấm Lưu lại."
+- Chế độ kho: ô bị người khác sửa → cảnh báo "Không lưu "<cột>": đã được sửa ở trình duyệt — trên Sheet giờ là "…", bạn vừa nhập "…". Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu." (giá trị vừa gõ lấy từ `xung_dot[…]['moi']` của `review.sua_ra_soat_sheets`). Lưu kèm đổi trạng thái mà có ô trùng thì trạng thái **không** đổi (dòng giữ *Chưa kiểm*, ở lại bộ lọc, thêm cảnh báo "Trạng thái rà soát": chưa đổi vì có ô cùng dòng bị trùng) — trang ghi ô trước, sạch mới ghi trạng thái.
 
 ## 5. Trang Sổ theo dõi
 
@@ -130,6 +133,8 @@ chay_giao_dien.bat
 - Chế độ kho: đọc/ghi Google Sheet trên kho kèm giá trị lúc nạp, nút "Mở Google Sheet" (xem [kho-drive.md](kho-drive.md) mục 6 Giai đoạn 3 Google Sheets).
 - Chuỗi đọc vào là NFC (`tracker_io.load` / `load_kho` dùng `T.chuan_so`; `_s` NFC) nên `check_rules`, `diff`, `validate`, khớp tiêu đề không lệch vì cách gõ dấu; giá trị người sửa ghi ra cũng NFC. Công thức cột `Kiểm tra` trong xlsx / Sheet so chuỗi thô nên với ô gõ dấu rời có thể khác cảnh báo `check_rules` trên trang — chấp nhận.
 - Ô **Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ** gấp dấu hai phía (`config.khong_dau`: NFD → bỏ dấu tổ hợp → đ→d → chữ thường): gõ `pham van sac`, `Phạm Văn Sắc` hay dạng dấu rời đều khớp; khóa tìm của từng dòng tính sẵn trong loader có cache (`tracker_io.khoa_tim`), không tính lại mỗi lượt gõ.
+- Ô đã sửa chưa lưu nằm ở đệm theo Mã tờ-thửa trong `session_state['so_sua_cho']` (theo từng sổ; `tracker_io.gop_sua`: mỗi ô nhớ giá trị lúc bắt đầu sửa và giá trị mới), phủ lên bảng trước khi vẽ — gõ ô Tìm, đổi bộ lọc, đổi trang, sổ được ghi ngoài (Bước 2 xong, Excel lưu) hay Google Sheet có người sửa đều **không** xóa ô đang sửa (29/10/2026; trước đó key bảng gồm bộ lọc + mtime / phiên bản nên mọi thao tác đó bỏ ô vừa sửa không báo). Còn đệm thì trên bảng có `st.warning` "Còn n thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ…"; **Lưu vào sổ theo dõi** ghi cả đệm (cả thửa đang bị lọc khuất); Lưu xong hoặc **Làm mới** bỏ đệm. Key bảng = bộ đếm Lưu / Làm mới + dấu các Mã tờ-thửa đang hiện (bảng ghi ô sửa theo vị trí dòng nên tập dòng đổi là bảng mới).
+- Chế độ máy: lúc Lưu, ô đang sửa mà sổ vừa nạp không còn giữ giá trị lúc bắt đầu sửa (`tracker_io.doi_ngoai`) → `st.error` "File đã bị sửa ngoài (Excel?) sau khi nạp: <thửa> "<cột>" — bấm Làm mới rồi sửa lại.", không ghi; sổ chỉ đổi ở ô khác (Bước 2 ghi cột máy, thêm thửa) thì vẫn lưu. Chế độ kho: giá trị lúc bắt đầu sửa là giá trị gửi kèm (`apply_changes_kho` báo ô người khác vừa sửa, không đè).
 
 ## 6. Trang Bản đồ
 
@@ -248,7 +253,8 @@ Chế độ kho (`KHO_BACKEND=drive`):
 - ô chọn và "Sẵn sàng?" đọc từ kho;
 - tải file lên kho (tên file từ trình duyệt về NFC — `kho_ui._ten_tep` — để không thành bản trùng với file cùng tên trên kho; mã phiên tra trong danh sách kho bằng khóa NFC `_khoa_phien`);
 - chế độ nhiều máy của Bước 4 và bảng điều phối;
-- trang **Quản trị kho** cho máy quản trị ([9.1](#91-trang-quản-trị-kho)).
+- trang **Quản trị kho** cho máy quản trị ([9.1](#91-trang-quản-trị-kho));
+- kết nối kho theo Gmail đang đăng nhập: thanh bên (`kho_ui.ket_noi`) và kết nối riêng của trang Sổ theo dõi, Rà soát OCR, Bản đồ (`st.cache_resource`) cùng nhớ theo `kho_ui.moc_dang_nhap()` = mtime file token `nguoi` (29/10/2026) — đăng xuất, đổi Gmail hay đăng nhập lại sau khi token hết hạn thì lượt kế tiếp các trang mở kết nối mới, không còn đọc / ghi bằng Gmail trước tới 30 phút. Danh sách phiên của trang Rà soát (nhớ 60 s) cũng khóa theo mốc này.
 
 Chi tiết ở [kho-drive.md](kho-drive.md) mục 8 (Giai đoạn 5 — giao diện chế độ kho; mục 7 Giai đoạn 4 nhiều máy). Phần chế độ kho của từng trang nằm trong mục của trang đó: ô Địa bàn ([2.3](#23-ô-địa-bàn-và-hộp-thoại-thêm-địa-bàn)), Rà soát OCR ([4](#4-trang-rà-soát-ocr)), Sổ theo dõi ([5](#5-trang-sổ-theo-dõi)), Bản đồ ([6.1](#61-chế-độ-kho)), Báo cáo ngày ([7](#7-trang-báo-cáo-ngày)).
 
