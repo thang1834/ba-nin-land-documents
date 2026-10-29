@@ -153,6 +153,32 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
 
 
+def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):
+    """Đọc bản đồ xong lúc đang ở trang khác: thông báo nổi một lần + khối nhắc ở thanh bên kèm link sang trang Bản đồ; trang Bản đồ
+    đã hiện kết quả (doc_xong_da_xem) thì thôi; việc xong quá 30 phút trước thì không nhắc."""
+    from datetime import datetime, timedelta
+    from core import runner as R
+    from test_ban_do import LOG_DOC_KHO
+    r = R.JobRunner(log_dir=tmp_path)
+    r.label, r.returncode, r._finished = 'Đọc bản đồ', 0, 3
+    r.started_at, r.ended_at = datetime.now() - timedelta(minutes=6), datetime.now()
+    r._lines.extend(LOG_DOC_KHO.splitlines())
+    monkeypatch.setattr(R, 'get_runner', lambda: r)
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert [s.value for s in at.sidebar.success] == ['Đọc bản đồ xong: Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo']
+    assert [t.value for t in at.toast] == ['Đọc bản đồ xong — Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo']
+    at.run()
+    assert not at.toast and at.sidebar.success                                      # thông báo nổi một lần, khối nhắc còn
+    at.session_state['doc_xong_da_xem'] = 3                                         # trang Bản đồ đã hiện kết quả
+    at.run()
+    assert not at.sidebar.success
+    r.ended_at, r._finished = datetime.now() - timedelta(hours=1), 4
+    at.run()
+    assert not at.sidebar.success and not at.toast
+
+
 def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
     """Ô 'Mã phiên đang làm' chỉ liệt kê phiên của luồng (có Bước 1 → trang Excel, có Bước 4 → trang OCR; phiên trống ở cả hai);
     caption 'Đã có' chỉ kể bước của luồng đó."""
