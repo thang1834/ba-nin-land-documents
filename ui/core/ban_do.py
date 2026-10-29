@@ -779,3 +779,196 @@ def tien_do_doc(log):
     if gd == 1 and xong and ' — phiên ' not in dong:
         xong -= 1                       # tuần tự: dòng "[i/n]" in ra lúc bắt đầu file i → mới xong i-1; song song in khi xong (có "— phiên k")
     return {'giai_doan': gd, 'xong': xong, 'tong': tong, 'dong': dong, 'to_xong': to_xong}
+
+
+# ---------------------------------------------------------------- thông báo khi đọc .dgn: pha, câu cho người dùng, kết quả, log gọn
+# Đọc từ log của xuat_ban_do.py (chế độ kho: bọc trong log của chay_tren_kho.py, dòng "[kho] …"). Log giữ nguyên dòng gốc; chỉ phần
+# hiện lên giao diện được viết lại thành câu thường.
+PHA_DOC = (('keo', 'Kéo về'), ('doc', 'Đọc (MicroStation)'), ('dung', 'Dựng thửa'), ('luu', 'Lưu lên kho'))
+RE_DOC_FILE = re.compile(r'^\[(\d+)/(\d+)\] \[(.+?)\] tờ (\S+)')                      # giai đoạn 1: "[i/n] [dc79.dgn] tờ 79 (ứng viên …)"
+RE_DUNG_TO = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*", (\d+) thửa, (\d+) có số thửa(?:.*?, (\d+) cảnh báo)?')
+RE_DUNG_LOI = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$')
+RE_XONG = re.compile(r'^XONG: (\d+)/(\d+) tờ')
+CAU_LUU_KHO = {'day': 'Đang lưu tờ vừa đọc lên kho…', 'kiem': 'Đang kiểm tờ vừa lưu trên kho…', 'nhat_ky': 'Đang ghi nhật ký trên kho…',
+               'so_huu': 'Đang đề nghị chuyển sở hữu file mới về tài khoản kho (vừa đọc nhiều tờ thì có thể vài phút)…',
+               'don': 'Đang dọn vùng tạm trên máy…'}
+GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số tờ (dc79.dgn), hoặc tải lại riêng file đó và gõ ô Số tờ'),
+             ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
+             ('Đang có người giữ', 'máy khác đang đọc bộ này — chờ họ xong rồi đọc lại'),
+             ('Mất khóa', 'máy ngủ hoặc mất mạng lúc đọc — đọc lại'),
+             ('MicroStation', 'kiểm MicroStation V8i trên máy này (mở tay được không, còn giấy phép không) rồi đọc lại'),
+             ('Không có file .dgn', 'tải file .dgn lên bộ này trước'))
+
+
+def _so_ngan(n):
+    return f'{n:,}'.replace(',', '.')
+
+
+def viec_doc(argv):
+    """argv của việc Đọc bản đồ (runner.status()['argv'], kể cả khi bọc qua chay_tren_kho.py) → (mã bộ, [tên file .dgn] | None = mọi
+    file của bộ)."""
+    argv, ma_bo, ten, i = list(argv), None, None, 0
+    while i < len(argv):
+        if argv[i] == '--bo' and i + 1 < len(argv):
+            ma_bo, i = argv[i + 1], i + 2
+        elif argv[i] == '--dgn':
+            ten, i = [], i + 1
+            while i < len(argv) and not argv[i].startswith('--'):
+                ten.append(re.split(r'[\\/:]', argv[i])[-1])         # đường dẫn trên máy hoặc kho:dau_vao/ban_do/<bộ>/<tên>
+                i += 1
+        else:
+            i += 1
+    return ma_bo, ten
+
+
+def trang_thai_doc(log, kho=False):
+    """Log lần đọc đang chạy → {'pha': 'keo'|'doc'|'dung'|'luu', 'dai_pha': '✓ Kéo về → ● Đọc (MicroStation) → …', 'cau': câu nói đang
+    làm gì, 'ti_le': 0..1 khi đếm được (đọc file i/N, dựng tờ i/N) | None — pha không đếm được thì không vẽ thanh đứng 0 % hay đầy 100 %}.
+    Chế độ máy chỉ có hai pha Đọc, Dựng thửa."""
+    from core.tien_trinh import bieu_tuong
+    pha, con = ('keo', 'cho') if kho else ('doc', 'ms')
+    for ln in (log or '').splitlines():
+        s = ln.strip()
+        if ln.startswith('[kho] '):
+            if ln.startswith('[kho]    '):              # dòng con của bước trước
+                continue
+            m = ln[6:].lstrip('✓⚠✗ ')
+            if m.startswith('Giữ khóa'):
+                pha, con = 'keo', 'keo'
+            elif m.startswith('Kéo về'):
+                pha, con = 'doc', 'ms'
+            elif m.startswith('Script xong'):
+                pha, con = 'luu', 'day'
+            elif m.startswith('Đẩy lên'):
+                con = 'kiem'
+            elif m.startswith('Kiểm trên kho'):
+                con = 'nhat_ky'
+            elif m.startswith('Đang đề nghị chuyển sở hữu'):
+                con = 'so_huu'
+            elif m.startswith(('Đề nghị chuyển', 'Chưa đề nghị', 'Giữ vùng tạm', 'Đã xóa vùng tạm')):
+                con = 'don'
+        elif s.startswith('GIAI ĐOẠN 1'):
+            pha, con = 'doc', 'ms'
+        elif s.startswith('GIAI ĐOẠN 2'):
+            pha, con = 'dung', ''
+        elif s.startswith('XONG'):
+            pha, con = ('luu', 'day') if kho else ('dung', 'xong')
+        elif 'khởi động MicroStation' in s:
+            con = 'ms_mo'
+        elif s.startswith('MicroStation đã mở file') or 'sẵn sàng (ustation' in s:
+            con = 'quet'
+    td = tien_do_doc(log)
+    ti_le = td['xong'] / td['tong'] if td['tong'] and td['giai_doan'] == {'doc': 1, 'dung': 2}.get(pha) else None
+    if pha == 'keo':
+        cau = 'Đang tải file .dgn từ kho về máy…' if con == 'keo' else 'Đang chờ lượt đọc bộ bản đồ trên kho (mỗi bộ một máy đọc một lúc)…'
+    elif pha == 'doc':
+        m = RE_DOC_FILE.match(td['dong']) if td['giai_doan'] == 1 else None
+        if m and ' — phiên ' in td['dong']:         # song song: dòng "[i/n]" in lúc file xong
+            cau = f'MicroStation đang đọc {m[2]} file song song — xong {td["xong"]}/{m[2]}'
+        elif m and con != 'ms_mo':
+            cau = f'Đang đọc {m[3]} (tờ {m[4]}) — file {m[1]}/{m[2]}'
+        else:
+            cau = 'Đang mở MicroStation ngầm (lần đầu mất khoảng 30 giây)…' + (f' rồi đọc {m[3]}' if m else '')
+    elif pha == 'dung' and con == 'xong':
+        cau, ti_le = 'Dựng thửa xong, đang kết thúc…', None
+    elif pha == 'dung':
+        to = ket_qua_doc(log)['to']
+        cau = ((f'Đang dựng thửa — xong {td["xong"]}/{td["tong"]} tờ' if td['tong'] else 'Đang dựng thửa…')
+               + (f' · tờ {to[-1]["to"]}: {_so_ngan(to[-1]["so_thua"])} thửa' if to else ''))
+    else:
+        cau = CAU_LUU_KHO[con]
+    cac = PHA_DOC if kho else PHA_DOC[1:3]
+    hien = len(cac) if con == 'xong' else [k for k, _ in cac].index(pha)
+    dai = ' → '.join(f'{bieu_tuong("xong" if j < hien else "dang" if j == hien else "chua")} {ten}' for j, (_, ten) in enumerate(cac))
+    return {'pha': pha, 'dai_pha': dai, 'cau': cau, 'ti_le': ti_le}
+
+
+def _loi_doc(ten, ly_do):
+    return {'ten': ten, 'ly_do': ly_do, 'goi_y': next((g for k, g in GOI_Y_LOI if k in ly_do), '')}
+
+
+def ket_qua_doc(log):
+    """Log lần đọc → {'to': [{'to', 'file', 'so_thua', 'co_so', 'canh_bao', 'loi'}] (tờ dựng xong, theo thứ tự xong), 'loi': [{'ten',
+    'ly_do', 'goi_y'}] (file / tờ lỗi, lỗi bộ chạy kho, dòng cuối traceback), 'ok', 'tong' (dòng XONG; None khi script chưa tới đó),
+    'luu_kho': dòng "Đẩy lên: …" của bộ chạy kho ('' nếu chưa đẩy), 'xung_dot': bool, 'huy': bool (Hủy ở chế độ máy)}."""
+    from core.tien_trinh import RE_LOI_PY
+    to, loi, ok, tong, luu, xd, huy = [], [], None, None, '', False, False
+    gd, file_dang, to_dang, traceback = 0, '', '', False
+    for ln in (log or '').splitlines():
+        s = ln.strip()
+        if ln.startswith('[kho] '):
+            m = ln[6:].strip()
+            if m.startswith('✗ '):
+                loi.append(_loi_doc('Kho', m[2:]))
+            elif m.lstrip('✓⚠ ').startswith('Đẩy lên'):
+                luu, xd = m.lstrip('✓⚠ '), m.startswith('⚠')
+            continue
+        if s.startswith('GIAI ĐOẠN 1'):
+            gd = 1
+        elif s.startswith('GIAI ĐOẠN 2'):
+            gd = 2
+        elif m := RE_XONG.match(s):
+            ok, tong = int(m[1]), int(m[2])
+        elif s == '--- đã dừng theo yêu cầu ---':
+            huy = True
+        elif s.startswith('Không có file .dgn'):
+            loi.append(_loi_doc('Đọc bản đồ', s))
+        elif s.startswith('Traceback'):
+            traceback = True
+        elif traceback and RE_LOI_PY.match(s):
+            loi.append(_loi_doc('Lỗi chương trình', s))
+        elif gd == 1 and (m := RE_DOC_FILE.match(s)):
+            file_dang, to_dang = m[3], m[4]
+        elif gd == 2 and (m := RE_DUNG_TO.match(s)):
+            to.append({'to': m[1], 'file': m[2], 'so_thua': int(m[3]), 'co_so': int(m[4]), 'canh_bao': int(m[5] or 0), 'loi': ''})
+            if '✗' in s:                                # dựng lại tuần tự: lỗi in cùng dòng
+                to[-1]['loi'] = s.split('✗', 1)[1].strip()
+                loi.append(_loi_doc(f'Tờ {m[1]} ({m[2]})', to[-1]['loi']))
+        elif gd == 2 and (m := RE_DUNG_LOI.match(s)):
+            loi.append(_loi_doc(f'Tờ {m[1]} ({m[2]})', m[3]))
+        elif s.startswith('✗ '):
+            if gd == 2 and to:
+                to[-1]['loi'] = s[2:]
+                ten = f'Tờ {to[-1]["to"]} ({to[-1]["file"]})'
+            elif file_dang:
+                ten = file_dang + (f' (tờ {to_dang})' if to_dang not in ('', 'None') else '')
+            else:
+                ten = 'Đọc bản đồ'
+            loi.append(_loi_doc(ten, s[2:]))
+    return {'to': to, 'loi': loi, 'ok': ok, 'tong': tong, 'luu_kho': luu, 'xung_dot': xd, 'huy': huy}
+
+
+def tom_tat_ket_qua(kq, ma_thoat, kho=False):
+    """Kết quả ket_qua_doc + mã thoát → (câu một dòng, mức 'success'|'warning'|'error') cho khung kết quả và thông báo nổi."""
+    to, so_loi = kq['to'], len(kq['loi'])
+    thua = (f'{_so_ngan(sum(t["so_thua"] for t in to))} thửa ({_so_ngan(sum(t["co_so"] for t in to))} có số)'
+            + (f', {_so_ngan(sum(t["canh_bao"] for t in to))} cảnh báo' if any(t['canh_bao'] for t in to) else ''))
+    tong = kq['tong'] if kq['tong'] is not None else len(to)
+    if kq['huy']:
+        cau = 'Đã hủy' + (f' — {len(to)} tờ dựng xong trước đó vẫn giữ' if to else '')
+    elif not to:
+        cau = 'Không đọc được tờ nào' + (f' (mã thoát {ma_thoat})' if ma_thoat and not so_loi else '')
+    elif len(to) == 1 and tong == 1:
+        cau = f'Đọc xong tờ {to[0]["to"]}: {thua}'
+    else:
+        cau = f'Đọc xong {len(to)}/{tong} tờ: {thua}'
+    if so_loi:
+        cau += f' · {so_loi} lỗi (xem bên dưới)'
+    if kho and kq['luu_kho'] and to:
+        cau += ' · có xung đột khi lưu lên kho (xem bên dưới)' if kq['xung_dot'] else ' · đã lưu lên kho'
+    muc = 'error' if not to and not kq['huy'] else 'warning' if so_loi or ma_thoat or kq['xung_dot'] or kq['huy'] else 'success'
+    return cau, muc
+
+
+def log_gon(log):
+    """Log lần đọc chỉ còn dòng mốc và dòng lỗi / cảnh báo: GIAI ĐOẠN, [i/n], ✗ / ⚠, XONG, dòng [kho] chính, khởi động MicroStation,
+    traceback, dòng kết thúc — bỏ dòng chi tiết (đã quét N phần tử, phiên MicroStation, bỏ qua phần tử lỗi…)."""
+    from core.tien_trinh import RE_LOI_PY
+    out = []
+    for ln in (log or '').splitlines():
+        s = ln.strip()
+        if (s.startswith(('GIAI ĐOẠN', 'XONG', '---', 'Traceback', 'Không có file')) or re.match(r'\[\d+/\d+\]', s) or '✗' in s
+                or '⚠' in s or (ln.startswith('[kho] ') and not ln.startswith('[kho]    ')) or 'khởi động MicroStation' in s
+                or RE_LOI_PY.match(s)):
+            out.append(ln)
+    return '\n'.join(out)
