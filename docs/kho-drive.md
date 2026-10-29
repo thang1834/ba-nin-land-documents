@@ -166,7 +166,7 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 4. đẩy kết quả;
 5. kiểm sha256;
 6. ghi nhật ký sự kiện;
-7. đề nghị chuyển sở hữu (cả file job tạo lẫn file người làm còn giữ từ lần trước bị ngắt, `so_huu.de_nghi_cua_toi`);
+7. đề nghị chuyển sở hữu (cả file job tạo lẫn file người làm còn giữ từ lần trước bị ngắt, `so_huu.de_nghi_cua_toi`). Quyền lấy kèm lượt liệt kê (`files_list` trường `permissions`, `so_huu.TRUONG_DS_QUYEN`) nên file đã được đề nghị bỏ qua không gọi Drive thêm, chỉ file chưa đề nghị mới đọc / đặt quyền — trước 29/10/2026 hỏi lại từng file mình còn giữ (2 lời gọi / file; 125 file chưa được kho nhận ≈ 7 phút mỗi lần chạy, trang Bản đồ đứng ở "Kiểm trên kho: khớp"), giờ một lượt liệt kê vài giây;
 8. xóa vùng tạm;
 9. trả khóa.
 

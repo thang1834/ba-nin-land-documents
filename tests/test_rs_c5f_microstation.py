@@ -51,7 +51,7 @@ class _RunnerXong:
 
 
 def test_t9_901b_trang_ban_do_hien_du_cau_microstation(may, dia_ban_tam, tmp_path, monkeypatch):
-    """Trang Bản đồ sau lượt đọc bị từ chối vì MicroStation đang mở: ô đỏ hiện đủ câu (cách đóng, Hủy, Task Manager) — trước đây chỉ
+    """Trang Bản đồ sau lượt đọc bị từ chối vì MicroStation đang mở: khung kết quả hiện đủ câu (cách đóng, Hủy, Task Manager) — trước đây chỉ
     'Đọc dừng/lỗi (mã 1)', câu nằm trong Log thu gọn."""
     from core import runner as R
     cau = _cau_dang_mo(may, tmp_path)
@@ -61,7 +61,10 @@ def test_t9_901b_trang_ban_do_hien_du_cau_microstation(may, dia_ban_tam, tmp_pat
     at = AppTest.from_file(str(TRANG_BAN_DO), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any(e.value == cau for e in at.error), [e.value for e in at.error]
+    # khung kết quả (PR #33) liệt kê từng lỗi kèm lý do: câu đầy đủ hiện ngay, không kèm gợi ý chung 'kiểm MicroStation V8i…'
+    dong = [m.value for m in at.markdown if cau in m.value]
+    assert dong, [m.value[:120] for m in at.markdown]
+    assert not any('cách xử lý' in d for d in dong), dong
 
 
 def test_control_t9_901b_luot_doc_loi_khac_khong_hien_cau_microstation(dia_ban_tam, monkeypatch):

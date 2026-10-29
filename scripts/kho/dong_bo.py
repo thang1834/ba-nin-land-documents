@@ -224,10 +224,11 @@ def de_nghi_so_huu(kho, vt):
     if not kho.kho_email or kho.ai.email.casefold() == kho.kho_email.casefold():
         return so_huu.KetQuaChuyen()
     q = f"'me' in owners and properties has {{ key='gj' and value='{dd.thoat_truy_van(vt.job)}' }} and trashed = false"
-    ids = {f['id'] for f in kho.dr.files_list(q)                    # trừ file khóa, file yêu cầu (chủ file là bằng chứng người gửi)
-           if (f.get('properties') or {}).get('gk') in (dd.THU_MUC, dd.NHI_PHAN, dd.SHEET)}
+    ds = [f for f in kho.dr.files_list(q, fields=so_huu.TRUONG_DS_QUYEN)     # kèm quyền: khỏi đọc quyền từng file
+          if (f.get('properties') or {}).get('gk') in (dd.THU_MUC, dd.NHI_PHAN, dd.SHEET)]   # trừ file khóa, file yêu cầu (chủ file là bằng chứng người gửi)
+    ids = {f['id'] for f in ds}
     ids |= {kq['id'] for kq in (vt.trang_thai().get('da_day') or {}).values() if kq.get('id')}
     ids |= {kq['xem']['id'] for kq in (vt.trang_thai().get('da_day') or {}).values() if kq.get('xem')}
-    kq = so_huu.de_nghi_chuyen(kho.dr, sorted(ids), kho.kho_email)
+    kq = so_huu.de_nghi_chuyen(kho.dr, sorted(ids), kho.kho_email, quyen=so_huu.quyen_tu_danh_sach(ds))
     vt.ghi_nhat_ky('de_nghi_so_huu', so=len(kq.xong), bo_qua=len(kq.bo_qua), loi=len(kq.loi))
     return kq

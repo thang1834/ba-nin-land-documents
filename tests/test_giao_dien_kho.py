@@ -537,10 +537,10 @@ def test_tai_dgn_len_kho_cung_ten_thi_thay_file(kg):
 class _RunnerGia:
     """JobRunner giả cho trang Bản đồ: ghi lại lệnh start / stop; started_at như JobRunner (Hủy chỉ xét vùng tạm tạo từ lúc này)."""
     def __init__(self):
-        self.goi, self.label, self.chay, self.started_at = [], None, False, None
+        self.goi, self.label, self.chay, self.started_at, self.argv = [], None, False, None, []
 
     def status(self):
-        return {'running': self.chay, 'label': self.label, 'argv': [], 'elapsed': '1 phút 0 giây', 'returncode': None, 'log_file': ''}
+        return {'running': self.chay, 'label': self.label, 'argv': self.argv, 'elapsed': '1 phút 0 giây', 'returncode': None, 'log_file': ''}
 
     def is_running(self):
         return self.chay
@@ -554,7 +554,7 @@ class _RunnerGia:
     def start(self, label, script, args, extra_env=None):
         from datetime import datetime
         self.goi.append((label, script, list(args)))
-        self.label, self.chay, self.started_at = label, True, datetime.now()
+        self.label, self.chay, self.started_at, self.argv = label, True, datetime.now(), [script, *args]
 
     def stop(self):
         self.goi.append('stop')
@@ -578,7 +578,10 @@ def test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script(kg, monkeypatch):
     assert r.goi == [('Đọc bản đồ', 'chay_tren_kho.py',
                       ['--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'kho:dau_vao/ban_do/sqh/DC81.dgn',
                        '--ghi-de', '--doc-lai'])]
-    assert any(c.value == '✓ Kéo về 1 file' for c in at.caption)                                 # pha của bộ chạy kho
+    assert any(c.value == '✓ Kéo về → ● Đọc (MicroStation) → ○ Dựng thửa → ○ Lưu lên kho' for c in at.caption)   # dải pha
+    assert any(i.value.startswith('Đang mở MicroStation ngầm') for i in at.info) and not at.get('progress')  # pha không đếm được: câu, không thanh
+    assert any('Đang đọc bộ "Sau QH"**: 1 file — DC81.dgn' in m.value for m in at.markdown)      # lần này đọc gì
+    assert list(at.dataframe[0].value['Trạng thái']) == ['Đang đọc…']
     vt = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)                                     # bộ chạy đang ở pha chạy script
     p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
     try:
@@ -593,6 +596,11 @@ def test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script(kg, monkeypatch):
     vt.ghi_trang_thai(pha='keo')                                              # còn đang kéo .dgn về: chưa có gì để đẩy, dừng hẳn
     at.button(key='btn_huy').click().run()
     assert r.goi[-1] == 'stop'
+    from test_ban_do import LOG_DOC_KHO                                       # đọc xong: câu kết quả thay dòng "XONG … ghi vào <vùng tạm>"
+    r.tail, r.status = (lambda n=400: LOG_DOC_KHO), (lambda: {**_RunnerGia.status(r), 'returncode': 0})
+    at.run()
+    assert [s.value for s in at.success] == ['Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho · 1 phút 0 giây']
+    assert at.session_state['doc_xong_da_xem'] == 0                          # thanh bên thôi nhắc "Đọc bản đồ xong"
 
 
 def test_trang_bao_cao_ngay_che_do_kho_tai_mau_va_so_lieu(kg, tmp_path):

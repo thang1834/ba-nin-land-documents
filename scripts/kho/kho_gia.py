@@ -185,6 +185,8 @@ class DriveGia:
                'lastModifyingUser': {'emailAddress': f['nguoi_sua']},
                'properties': dict(f['properties']),
                'capabilities': {'canEdit': THU_TU_VAI[vai] >= 3, 'canTrash': f['owner'] == self.email}}
+        if f['owner'] == self.email:                    # như Drive: permissions chỉ trả cho file mình chia sẻ được
+            out['permissions'] = [dict(q) for q in f['quyen']]
         if nhi_phan:
             out.update(size=str(len(nd)), md5Checksum=hashlib.md5(nd).hexdigest(), sha256Checksum=hashlib.sha256(nd).hexdigest())
         return out

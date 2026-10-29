@@ -201,6 +201,23 @@ def test_chuyen_so_huu_hai_buoc(mc):
     assert so_huu.cho_chuyen(dr_kho, KHO) == []
 
 
+def test_de_nghi_cua_toi_khong_hoi_lai_tung_file_da_de_nghi(mc):
+    """Gom phần sót cuối mỗi lần chạy: quyền lấy kèm lượt liệt kê, file đã đề nghị bỏ qua không gọi Drive thêm (trước 29/10/2026 hỏi
+    lại từng file — 125 file ≈ 7 phút); file chưa đề nghị vẫn được đề nghị."""
+    an = kho_cua(mc, AN)
+    an.ghi_bytes(f'{DB}/dot/p1/a.json', b'1')
+    cu = [f['id'] for f in so_huu.cua_toi_trong_kho(an.dr, fields='id')]
+    so_huu.de_nghi_chuyen(an.dr, cu, KHO)
+    moi = an.ghi_bytes(f'{DB}/dot/p1/b.json', b'2').id                          # tạo sau, chưa đề nghị (lần chạy bị ngắt)
+    goi = []
+    for ten in ('files_get', 'quyen_liet_ke'):
+        goc = getattr(an.dr, ten)
+        setattr(an.dr, ten, lambda *a, _g=goc, _t=ten, **kw: (goi.append(_t), _g(*a, **kw))[1])
+    kq = so_huu.de_nghi_cua_toi(an)
+    assert kq.xong == [moi] and sorted(kq.bo_qua) == sorted(cu) and goi == []
+    assert any(q['pendingOwner'] for q in an.dr.quyen_liet_ke(moi))
+
+
 def test_nguoi_khac_khong_nhan_thay_kho(mc):
     mc.chia_se(kho_cua(mc, KHO).thong_tin(DB).id, BINH, 'writer')
     an = kho_cua(mc, AN)

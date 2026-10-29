@@ -12,7 +12,6 @@ lên kho), bảng file dựng từ thuộc tính tờ trên kho; Hủy tắt ri�
 
 import io
 import json
-import re
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -868,10 +867,15 @@ def _ten_bo(ma):
     return BO['bo'].get(ma, {}).get('ten', ma)
 
 
-def _dong_kho(log, chua=''):
-    """Dòng cuối của bộ chạy kho trong log ('[kho] …', bỏ tiền tố) có chứa chua; không có → ''."""
-    ds = [ln[6:] for ln in (log or '').splitlines() if ln.startswith('[kho] ') and chua in ln]
-    return ds[-1] if ds else ''
+def _khung_log(tieu_de, s):
+    """Log lần đọc: mặc định chỉ dòng mốc và dòng lỗi (BD.log_gon), công tắc xem đầy đủ, nút tải cả log (để gửi người khác khi lỗi)."""
+    with st.expander(tieu_de, expanded=False, key=f'khung_log_{tieu_de}'):   # có key: không tự đóng mỗi lần khung tiến độ làm mới 3 giây
+        day_du = st.toggle('Log đầy đủ', key=f'log_day_du_{tieu_de}')
+        log = runner.tail(5000)
+        dong = (log if day_du else BD.log_gon(log)).splitlines()
+        st.code('\n'.join(dong[-(400 if day_du else 80):]) or '(chưa có log)')
+        st.download_button('Tải file log', data=lambda: runner.tail(5000), file_name=Path(s['log_file']).name if s['log_file'] else 'doc_ban_do.log',
+                           mime='text/plain', on_click='ignore', key=f'tai_log_{tieu_de}')
 
 
 def _hang_kho():
@@ -990,8 +994,12 @@ def _khoi_dgn():
         if loi_doc:
             st.error(loi_doc)
 
-        # --- đang đọc: tiến độ theo tờ, tự làm mới; hoặc kết quả lần đọc vừa xong
-        if doc_runner:
+        # --- đang đọc: lần này đọc gì, dải pha + câu đang làm gì, tự làm mới; hoặc kết quả lần đọc vừa xong
+        viec_bo, viec_file = BD.viec_doc(status['argv']) if status['label'] == NHAN_DOC else (None, None)
+        if doc_runner:            # lần đọc ngầm (dang_doc) không có log trong runner — đã báo ở trên
+            st.markdown(f'**Đang đọc bộ "{_ten_bo(viec_bo or ma_bo)}"**: '
+                        + (f'{len(viec_file)} file — {", ".join(viec_file[:8])}{" …" if len(viec_file) > 8 else ""}' if viec_file
+                           else 'mọi file của bộ'))
             if st.button('Hủy', key='btn_huy', help='Dừng đọc; các tờ đã đọc xong vẫn được đẩy lên kho' if KHO
                          else 'Dừng hẳn; các tờ đã đọc xong trước đó vẫn giữ'):
                 _huy_doc()
@@ -1002,46 +1010,42 @@ def _khoi_dgn():
                 s = runner.status()
                 if not s['running']:
                     st.rerun()
-                td = BD.tien_do_doc(runner.tail(400))
-                if td['giai_doan'] == 1:
-                    st.progress(td['xong'] / td['tong'] if td['tong'] else 0.0,
-                                text=f'Giai đoạn 1/2 — MicroStation đọc file {td["xong"]}/{td["tong"]} ({s["elapsed"]}) · {td["dong"] or "đang khởi động MicroStation"}')
-                elif td['giai_doan'] == 2:
-                    st.progress(td['xong'] / td['tong'] if td['tong'] else 0.0,
-                                text=f'Giai đoạn 2/2 — dựng thửa {td["xong"]}/{td["tong"]} tờ ({s["elapsed"]})'
-                                     + (f' · xong: {", ".join(td["to_xong"][-12:])}' if td['to_xong'] else '')
-                                     + (' · dựng xong, đang hoàn tất trên kho (dòng dưới) — chờ tới khi hiện kết quả' if KHO and td['tong'] and td['xong'] == td['tong'] else ''))
+                tt = BD.trang_thai_doc(runner.tail(400), kho=KHO)
+                st.caption(tt['dai_pha'])
+                if tt['ti_le'] is None:                  # pha không đếm được: chỉ câu, không để thanh đứng 0 % hay đầy 100 %
+                    st.info(f'{tt["cau"]} ({s["elapsed"]})', icon='⏳')
                 else:
-                    st.progress(0.0, text=f'Đang khởi động… ({s["elapsed"]})')
-                if KHO:                          # pha của bộ chạy: kéo .dgn về, chạy, đẩy tờ lên, kiểm, xóa vùng tạm
-                    st.caption(_dong_kho(runner.tail(400)) or 'Bộ chạy kho đang khởi động…')
-                with st.expander('Log', expanded=False):
-                    st.code(runner.tail(40) or '(chưa có log)')
+                    st.progress(tt['ti_le'], text=f'{tt["cau"]} ({s["elapsed"]})')
+                _khung_log('Log', s)
 
             _theo_doi()
         elif ngam:
             st.warning(f'Đang có lần đọc bản đồ ngầm (xuat_ban_do_ngam, pid {ngam[0]}) — nút Đọc / Xóa / tải .dgn khóa tới khi xong. Xem '
                        'tiến độ: `python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai`; dừng: `--dung`.')
         elif status['label'] == NHAN_DOC:
-            td = BD.tien_do_doc(runner.tail(400))
-            xong = re.sub(r' ghi vào .+?(?=, \d+ lỗi$|$)', '', td['dong']) if KHO else td['dong']    # kho: vùng tạm đã xóa
-            (st.success if status['returncode'] == 0 else st.warning)(
-                (xong if xong.startswith('XONG') else ('Đọc xong' if status['returncode'] == 0 else f'Đọc dừng/lỗi (mã {status["returncode"]})'))
-                + f' · {status["elapsed"]}')
-            # MicroStation đang mở (doc_dgn.MicroStationDangMo): hiện đủ câu (cách đóng / Hủy / Task Manager), không bắt mở Log mới thấy
-            ms = [ln.strip()[2:] for ln in runner.tail(400).splitlines() if ln.strip().startswith('✗ MicroStation đang mở')]
-            if ms:
-                st.error(ms[-1])
-            kq_kho = KHO and (_dong_kho(runner.tail(400), '✗') or _dong_kho(runner.tail(400), 'Đẩy lên'))   # lỗi kho, không thì kết quả đẩy
-            if kq_kho:
-                st.caption(f'Kho: {kq_kho}')
-            with st.expander('Log lần đọc vừa rồi', expanded=False):
-                st.code(runner.tail(60) or '(không có log)')
+            kq = BD.ket_qua_doc(runner.tail(5000))
+            cau, muc = BD.tom_tat_ket_qua(kq, status['returncode'], kho=KHO)
+            getattr(st, muc)(f'{cau} · {status["elapsed"]}')
+            st.session_state['doc_xong_da_xem'] = runner.finished_count()     # thanh bên thôi nhắc "Đọc bản đồ xong"
+            for l in kq['loi'][:20]:
+                st.markdown(f'- **{l["ten"]}**: {l["ly_do"]}' + (f' — *cách xử lý:* {l["goi_y"]}' if l['goi_y'] else ''))
+            if len(kq['loi']) > 20:
+                st.caption(f'… và {len(kq["loi"]) - 20} lỗi nữa (xem log).')
+            if KHO and kq['xung_dot']:
+                st.warning(f'Lưu lên kho: {kq["luu_kho"]} — xem log để biết file nào.')
+            if len(kq['to']) > 1:
+                with st.expander(f'Chi tiết {len(kq["to"])} tờ', expanded=False):
+                    st.dataframe(pd.DataFrame([{'Tờ': t['to'], 'File': t['file'], 'Thửa': t['so_thua'], 'Có số thửa': t['co_so'],
+                                                'Cảnh báo': t['canh_bao'], 'Lỗi': t['loi']} for t in kq['to']]),
+                                 hide_index=True, use_container_width=True)
+            _khung_log('Log lần đọc vừa rồi', status)
 
         # --- bảng file: chọn dòng rồi Đọc lại / Xóa
         if ds:
+            dang_doc_bo = dang_doc and viec_bo == ma_bo
             bang = pd.DataFrame([{
-                'File': f['ten'], 'Trạng thái': f['trang_thai'],
+                'File': f['ten'],
+                'Trạng thái': 'Đang đọc…' if dang_doc_bo and (viec_file is None or f['ten'] in viec_file) else f['trang_thai'],
                 'Tờ': ', '.join(f['to']) if len(f['to']) <= 8 else f'{len(f["to"])} tờ: ' + ', '.join(f['to'][:6]) + ' …',
                 'Thửa': f['so_thua'] or None, 'Đọc lúc': f['doc_luc'].replace('T', ' ')[:16] if f['doc_luc'] else '',
                 'Dung lượng': _kb(f['kich_thuoc']), 'File sửa lúc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'),
