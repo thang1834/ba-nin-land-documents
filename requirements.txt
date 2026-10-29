@@ -22,8 +22,9 @@ requests>=2.31
 google-auth>=2.30
 google-auth-oauthlib>=1.2
 
-# Giao diện web cục bộ (ui/app.py, chay_giao_dien.bat)
-streamlit>=1.41
+# Giao diện web cục bộ (ui/app.py, chay_giao_dien.bat). Tối thiểu 1.52: shortcut= của form_submit_button, download_button
+# nhận hàm; chay_giao_dien.bat kiểm đúng mức này
+streamlit>=1.52
 
 # Trang Bản đồ: đọc DGN qua MicroStation V8i (COM, chỉ Windows), chuyển VN-2000 → WGS84, vẽ thửa trên nền vệ tinh
 pywin32>=306
