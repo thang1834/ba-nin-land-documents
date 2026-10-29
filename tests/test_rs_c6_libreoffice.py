@@ -235,6 +235,8 @@ def test_t8_211_soffice_khong_ra_file_bao_ma_thoat_va_cach_xu_ly(tmp_path, monke
     bc = tmp_path / 'bao_cao.xlsx'
     openpyxl.Workbook().save(bc)
     monkeypatch.setattr(excel_report.subprocess, 'run', lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0xC0000409, '', ''))
+    dai = Path(tempfile.gettempdir()) / ('x' * 200)              # câu "đường dẫn quá dài" chỉ khi hồ sơ thật sự nằm sâu (RV-3)
+    monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: dai)
     kq = excel_report.recalc_check(bc, 0, tmp_path / 'log')
     assert not kq['dat'] and len(kq['loi']) == 1, kq
     assert 'mã thoát 0xC0000409' in kq['loi'][0] and 'đường dẫn' in kq['loi'][0] and 'chạy lại' in kq['loi'][0], kq['loi']

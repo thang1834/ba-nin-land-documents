@@ -44,9 +44,11 @@ NHO_NGAN_GIAY = 5                 # kiểm thẳng trên kho (cảnh báo ghi đ
 CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
 _nho, _kn, _khoa = {}, {}, threading.Lock()
 _loi = {'cau': ''}
-_dang_nhap = {}                   # 'p': tiến trình kho_dang_nhap.py đang chờ, 'kq': (mã, dòng cuối) lần vừa xong — chung MỌI phiên trình
-                                  # duyệt: F5 / tab mới lúc đang chờ Google vẫn thấy "Đang chờ…" và Hủy được (trước 29/10/2026 giữ trong
-                                  # session_state → phiên mới mở thêm tiến trình + tab Google, tiến trình cũ mồ côi — rà soát T5-105 / T5-204)
+_dang_nhap = {}                   # 'p': tiến trình kho_dang_nhap.py đang chờ — chung MỌI phiên trình duyệt: F5 / tab mới lúc đang chờ
+                                  # Google vẫn thấy "Đang chờ…" và Hủy được (trước 29/10/2026 giữ trong session_state → phiên mới mở thêm
+                                  # tiến trình + tab Google, tiến trình cũ mồ côi — rà soát T5-105 / T5-204). Kết quả lần vừa xong thì theo
+                                  # phiên đọc nó (session_state DANG_NHAP_KQ): F5 bỏ được câu lỗi, tab khác không thấy (rà soát RV-7)
+DANG_NHAP_KQ = 'kho_dang_nhap_kq'
 
 
 def tren_kho():
@@ -796,11 +798,12 @@ def _mo_dang_nhap():
 def _bat_dau_dang_nhap():
     """Bấm Đăng nhập Google / Đăng nhập lại: mở tiến trình đăng nhập nếu chưa có tiến trình nào đang chờ (hai tab bấm gần nhau chỉ
     mở một)."""
+    import streamlit as st
     with _khoa:
         p = _dang_nhap.get('p')
         if p is None or p.poll() is not None:
             _dang_nhap['p'] = _mo_dang_nhap()
-        _dang_nhap.pop('kq', None)
+    st.session_state.pop(DANG_NHAP_KQ, None)
 
 
 def thanh_dung_luong(st, nhan, dl):
@@ -836,9 +839,9 @@ def ve_thanh_ben(runner):
             if _dang_nhap.get('p') is dn:
                 ra = (dn.communicate()[0] or '').strip()
                 _dang_nhap.pop('p')
-                _dang_nhap['kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
+                st.session_state[DANG_NHAP_KQ] = (dn.returncode, ra.splitlines()[-1] if ra else '')
         lam_moi()
-    ma, dong = _dang_nhap.get('kq') or (None, '')
+    ma, dong = st.session_state.get(DANG_NHAP_KQ) or (None, '')
     if ma not in (None, 0):
         st.error(f'Đăng nhập không xong: {dong or "đã hủy"}')
     if not xac_thuc.co_token('nguoi'):
