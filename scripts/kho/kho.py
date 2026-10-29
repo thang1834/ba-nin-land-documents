@@ -12,7 +12,7 @@ kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
   thư mục của mình thì vẫn tính nó); thua thì bỏ thư mục rỗng của mình vào thùng rác và dùng thư mục thắng.
 - ID thư mục đã nhớ quá NHO_THU_MUC giây (trừ gốc, điểm vào) được kiểm lại cha / thùng rác (một files.get mỗi cấp) trước khi dùng:
   máy khác dời cây (--ghi-de dời ho_so/ vào _cu_/) thì kết nối sống lâu (giao diện, --tham-gia) không đọc / ghi vào cây đã dời.
-  quen_thu_muc(p) bắt kiểm lại ngay (bấm Làm mới, sau mỗi vòng nhận việc).
+  quen_thu_muc(p) bắt kiểm lại ngay (dieu_phoi: sau mỗi vòng nhận việc, đầu tổng hợp; nút Làm mới của giao diện chưa gọi).
 - neu_phien_ban: chỉ ghi/bỏ khi file trên Drive còn đúng phiên bản đã đọc ('moi' = chỉ khi chưa có). Drive không có
   compare-and-swap nên đây là kiểm-rồi-làm, không nguyên tử — chống ghi đè thật sự nhờ khóa thuê (kho/khoa.py, giai đoạn 2).
   Drive tự tăng version vài giây sau khi tạo file dù không ai sửa (modifiedTime giữ nguyên, kiểm 26/10/2026): đừng so phiên bản
@@ -253,8 +253,9 @@ class Kho:
 
     def quen_thu_muc(self, p=''):
         """Bắt kiểm lại (cha / thùng rác) mọi ID thư mục đã nhớ dưới p ('' = cả kho) ở lần dùng sau, không chờ hết NHO_THU_MUC — bên
-        gọi biết máy khác có thể vừa dời cây (giao diện bấm Làm mới, --tham-gia sau mỗi vòng nhận việc, tổng hợp phiên). Không quên
-        ID: dò lại bằng tìm kiếm có thể chưa thấy thư mục vừa tạo."""
+        gọi biết máy khác có thể vừa dời cây (--tham-gia sau mỗi vòng nhận việc, tổng hợp phiên; kho_ui.lam_moi — nút Làm mới của
+        giao diện — chưa gọi, kết nối giao diện chờ hết NHO_THU_MUC). Không quên ID: dò lại bằng tìm kiếm có thể chưa thấy thư mục
+        vừa tạo."""
         p = dd.chuan_duong_dan(p) if p else ''
         for k in [k for k in self._nho_luc if not p or k == p or k.startswith(p + '/')]:
             del self._nho_luc[k]

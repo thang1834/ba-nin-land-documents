@@ -11,6 +11,7 @@ import pytest
 import streamlit as st
 
 from conftest import ROOT
+from test_rs_c5b_tai_len import _con_giu, mgr_chung  # noqa: F401 — fixture mgr_chung
 from test_ui_pages import _thua, _to_json
 
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -101,3 +102,61 @@ def test_control_chinh_tab_doi_dia_ban_khong_canh_bao(dia_ban_tam):
     tab.run()
     assert not tab.exception, tab.exception
     assert not [w.value for w in tab.warning if 'tab khác' in w.value]
+
+
+def _chan_runner(monkeypatch):
+    """runner.start giả: ghi lại lời gọi, không chạy xuat_ban_do.py (không mở MicroStation)."""
+    from core.runner import get_runner
+    goi = []
+    monkeypatch.setattr(get_runner(), 'start', lambda nhan, script, args, extra_env=None: goi.append((nhan, script, args, extra_env)))
+    return goi
+
+
+def _chon_dgn(at, ten, nd):
+    next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value((ten, nd, 'application/octet-stream')).run()
+    assert not at.exception, at.exception
+
+
+def test_rv1_tab_cu_chon_file_dgn_khong_ghi_de_dia_ban_tab_kia_vua_chon(dia_ban_tam, monkeypatch, mgr_chung):
+    """RV-1 (rà soát bản sửa T5-101). Khung tải .dgn dùng on_change=_bat_dau_doc — Streamlit chạy callback TRƯỚC thân app.py nên
+    _dia_ban_doi_o_tab_khac() chưa kịp chặn: callback đọc cfg.DIA_BAN (= địa bàn tab kia vừa chọn), ghi đè DC81.dgn của t/q và chạy
+    đọc trên t/q, rồi app.py mới báo 'thao tác vừa bấm KHÔNG được thực hiện' (sai). MONG ĐỢI: .dgn của t/q không đổi, không chạy đọc,
+    tab B báo chọn lại file; file bị bỏ không nằm lại bộ nhớ Streamlit (chọn lại thì chỉ bản mới được đọc)."""
+    cfg = dia_ban_tam
+    dgn = _hai_dia_ban_co_hai_bo(cfg)
+    goi = _chan_runner(monkeypatch)
+    tab_b = _app()
+    tab_b.switch_page('views/5_ban_do.py').run()
+    assert not tab_b.exception, tab_b.exception
+    tab_b.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
+    assert not tab_b.exception, tab_b.exception
+
+    tab_a = _app()
+    tab_a.selectbox(key='dia_ban_chon').select('t/q').run()
+    assert not tab_a.exception, tab_a.exception
+    assert cfg.DIA_BAN == 't/q'
+
+    _chon_dgn(tab_b, 'DC81.dgn', b'dgn cua t/p')
+    canh_bao, loi = [w.value for w in tab_b.warning], [e.value for e in tab_b.error]
+    print('t/q:', dgn['t/q'].read_bytes(), '| t/p:', dgn['t/p'].read_bytes(), '| runner.start:', goi, '| lỗi:', loi[:3])
+    assert dgn['t/q'].read_bytes() == b'dgn', 'file .dgn chọn ở tab đang hiển thị t/p đã ghi đè .dgn của t/q (địa bàn tab kia vừa chọn)'
+    assert dgn['t/p'].read_bytes() == b'dgn'
+    assert goi == [], f'lệnh đọc vẫn chạy trên địa bàn mới: {goi}'
+    assert any('tab khác' in c and 'KHÔNG được thực hiện' in c for c in canh_bao), canh_bao
+    assert any('tab khác' in e and 'chọn lại file' in e for e in loi), loi
+    assert _con_giu(mgr_chung) == 0
+
+
+def test_control_rv1_cung_tab_chon_file_dgn_ghi_va_doc_tren_dia_ban_dang_hien(dia_ban_tam, monkeypatch):
+    """CONTROL: không tab nào đổi địa bàn → chọn file là ghi vào bộ đang chọn của địa bàn đang hiển thị và chạy đọc ngay."""
+    cfg = dia_ban_tam
+    dgn = _hai_dia_ban_co_hai_bo(cfg)
+    goi = _chan_runner(monkeypatch)
+    tab = _app()
+    tab.switch_page('views/5_ban_do.py').run()
+    tab.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
+    assert not tab.exception, tab.exception
+    _chon_dgn(tab, 'DC81.dgn', b'dgn moi')
+    assert dgn['t/p'].read_bytes() == b'dgn moi' and dgn['t/q'].read_bytes() == b'dgn'
+    assert len(goi) == 1 and goi[0][3] == {'GTDD_DIA_BAN': 't/p'} and '--bo' in goi[0][2] and 'truoc_quy_hoach' in goi[0][2], goi
+    assert not [e.value for e in tab.error if 'tab khác' in e.value]

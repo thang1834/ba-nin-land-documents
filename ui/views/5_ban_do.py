@@ -764,8 +764,16 @@ def _chay_doc(ma_bo, args, cac_file):
 
 def _bat_dau_doc():
     """Callback khi chọn file: lưu vào dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho) rồi đọc ngay, không cần nút."""
+    from core import kho_ui
     files = st.session_state.get('up_dgn') or []
     if not files:
+        return
+    if st.session_state.get('dia_ban_chon_cua') not in (None, cfg.DIA_BAN):
+        # Streamlit chạy callback TRƯỚC thân app.py nên _dia_ban_doi_o_tab_khac() chưa kịp chặn: tab khác vừa đổi địa bàn (biến cả tiến
+        # trình) thì không ghi .dgn / đọc trên địa bàn mới (rà soát RV-1 của bản sửa T5-101, 29/10/2026)
+        st.session_state['loi_doc'] = ('Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc. Kiểm lại địa bàn và bộ '
+                                       'rồi chọn lại file.')
+        kho_ui.bo_file_tai_len(files)       # chọn lại thì chỉ file mới được đọc, không kèm bản vừa bỏ
         return
     if runner.is_running():
         st.session_state['loi_doc'] = f'Đang chạy "{runner.label}", chờ xong hoặc bấm Hủy rồi chọn file lại.'
@@ -778,6 +786,8 @@ def _bat_dau_doc():
         except (KhoLoi, ValueError) as e:
             st.session_state['loi_doc'] = f'Không tải lên kho được: {e}'
             return
+        finally:
+            kho_ui.bo_file_tai_len(files)   # đã dùng xong: bỏ khỏi bộ nhớ Streamlit (giữ tới khi đóng tab nếu không bỏ — T9-204)
         ten_file = [ten for ten, p, _ in kq if p]
         if len(ten_file) < len(kq):
             st.session_state['loi_doc'] = 'Không tải lên: ' + '; '.join(f'{ten} — {gc}' for ten, p, gc in kq if not p)
@@ -788,6 +798,7 @@ def _bat_dau_doc():
         ten_file = [Path(f.name).name for f in files]   # chỉ tên trần: tên gửi lên có "..\" hay ổ đĩa không ghi ra ngoài thư mục bộ
         for f, ten in zip(files, ten_file):
             (tm['DGN'] / ten).write_bytes(f.getbuffer())
+        kho_ui.bo_file_tai_len(files)
     so_to = (st.session_state.get('so_to_nhap') or '').strip()
     args = ['--dgn', *[_dgn_doi_so(tm, t) for t in ten_file]] + (['--to', so_to] if so_to and len(ten_file) == 1 else [])
     loi = _chay_doc(ma_bo, args, ten_file)
