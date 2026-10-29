@@ -642,12 +642,15 @@ def tai_len_ho_so(bo, tep):
     return out
 
 
-def tai_len_dgn(ma_bo, tep):
-    """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. → [(tên, đường dẫn logic | None, ghi chú)]."""
+def tai_len_dgn(ma_bo, tep, tien_do=None):
+    """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. tien_do(i, n, tên) gọi trước khi tải file thứ i (từ 0).
+    → [(tên, đường dẫn logic | None, ghi chú)]."""
     k, _ = ket_noi()
     goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
-    for ten, nd in tep:
+    for i, (ten, nd) in enumerate(tep):
         ten = _ten_tep(ten)
+        if tien_do:
+            tien_do(i, len(tep), ten)
         if not ten.lower().endswith('.dgn'):
             out.append((ten, None, 'chỉ nhận file .dgn'))
             continue
