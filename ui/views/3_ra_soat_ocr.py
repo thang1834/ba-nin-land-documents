@@ -293,8 +293,7 @@ with left.container(height=H, border=False):
                         kq2 = review.sua_ra_soat_sheets(b, ref, {row['_id']: {'_trang_thai': changes['_trang_thai']}}, goc_kho)[0]
                         kq.xung_dot += kq2.xung_dot
                         kq.canh_bao += kq2.canh_bao
-                    for c in (_rows_kho, _phien_kho):
-                        c.clear()
+                    _rows_kho.clear(sheet.id, mtime, b)     # chỉ bảng này đọc lại; danh sách phiên giữ (trước 29/10/2026 liệt kê lại mọi phiên)
                     st.session_state[CANH_BAO] = [f'Lần lưu {row["_id"]} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]
                     xd = st.session_state.setdefault(XUNG_DOT, {})
                     xd.pop(row['_id'], None)
@@ -345,8 +344,7 @@ with left.container(height=H, border=False):
                     try:
                         if KHO:
                             kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {}, {}, new_rows=moi)
-                            for c in (_rows_kho, _phien_kho):
-                                c.clear()
+                            _rows_kho.clear(sheet.id, mtime, b)
                             st.session_state[CANH_BAO] = [f'Lần thêm dòng cho {ma} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]
                         else:
                             review.update_review(sheet, {}, new_rows=moi, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])

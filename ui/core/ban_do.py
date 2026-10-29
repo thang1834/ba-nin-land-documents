@@ -116,7 +116,10 @@ def tao_bo(ten, mau=None):
             cfg['chinh'] = ma
         return ma
     cfg, ma = _sua_bo(sua)
-    if not tren_kho():
+    if tren_kho():
+        from core import kho_ui
+        kho_ui.da_tao_bo(ma)
+    else:
         tm = _tm(ma)
         tm['DGN'].mkdir(parents=True, exist_ok=True)
         tm['JSON'].mkdir(parents=True, exist_ok=True)
@@ -220,10 +223,16 @@ def nap_gd1_theo_tdp(cac, tdp_chon=''):
     """Gộp Bước 1 của nhiều đợt — mỗi TDP một đợt: cac = [(tdp, đường dẫn PHAN_LOAI_DAT), …] (tdp '' = đợt chưa gắn TDP).
     Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (so bằng config.chuan_tdp — khác hoa/thường, cách gõ dấu vẫn là
     một TDP; không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
+    return gop_gd1_theo_tdp([(tdp, nap_gd1(path)) for tdp, path in cac], tdp_chon)
+
+
+def gop_gd1_theo_tdp(cac, tdp_chon=''):
+    """Như nap_gd1_theo_tdp với từng file đã đọc sẵn: cac = [(tdp, {Mã tờ-thửa: dòng} của nap_gd1), …] — trang Bản đồ nhớ phần đọc
+    file theo file + phiên bản, đổi TDP chỉ gộp lại (không đọc file). Không sửa các dict đầu vào."""
     cfg = paths.config
     out, trung = {}, {}
-    for tdp, path in cac:
-        for khoa, rec in nap_gd1(path).items():
+    for tdp, ds in cac:
+        for khoa, rec in ds.items():
             rec = dict(rec, TDP=tdp)
             if khoa in out:
                 trung.setdefault(khoa, [out[khoa]['TDP']]).append(tdp)
@@ -383,13 +392,15 @@ def nap_cap_nhat_kho(b, file_id):
     return out
 
 
-def luu_cap_nhat_kho(k, b, dia_ban, khoa, so_to, so_thua, gia_tri, goc):
+def luu_cap_nhat_kho(k, b, dia_ban, khoa, so_to, so_thua, gia_tri, goc, t=None):
     """Như luu_cap_nhat nhưng ghi một thửa lên Google Sheet trên kho (chưa có thì tạo bảng). goc: bản ghi của thửa lúc nạp ({} nếu
     chưa có) — gửi làm giá trị kỳ vọng, nên ô người khác vừa sửa không bị đè. Không sao lưu (lịch sử phiên bản + _NHAT_KY).
-    → (bản ghi, KetQua — xung_dot là ô không ghi được)."""
+    t: TepKho bảng cập nhật trang đã có (chỉ dùng ID — ghi theo khóa kèm giá trị kỳ vọng, không theo phiên bản) — khỏi hỏi lại kho;
+    None thì tìm (chưa có thì tạo). → (bản ghi, KetQua — xung_dot là ô không ghi được)."""
     from kho.bang import BangRef
     rec, cot = _ban_ghi(khoa, so_to, so_thua, gia_tri), cot_cap_nhat_sheets()
-    t = k.thong_tin(cap_nhat_tren_kho(dia_ban))
+    if t is None:
+        t = k.thong_tin(cap_nhat_tren_kho(dia_ban))
     if t is None:
         t = k.tao_sheet(cap_nhat_tren_kho(dia_ban))
         b.dam_bao_cau_truc(BangRef(t.id, CAP_NHAT_SHEET), cot, PHIEN_BAN_CAP_NHAT)
