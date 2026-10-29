@@ -195,6 +195,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Bản đồ: tờ báo `Bản vẽ không có đoạn nào làm ranh thửa được…` | File .dgn trống, chỉ có lưới km / khung tờ, hoặc chọn nhầm file không phải bản đồ địa chính: kiểm tra trong MicroStation, tải đúng file rồi đọc lại |
 | Trang Bản đồ: `MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác)…` | Lưu và đóng MicroStation (hoặc chờ lượt đọc ngầm xong — `xuat_ban_do_ngam.py --trang-thai`) rồi **Đọc lại**. Không thấy cửa sổ MicroStation nào: tắt `ustation.exe` trong Task Manager |
 | "Địa bàn vừa được đổi ở tab khác … thao tác vừa bấm KHÔNG được thực hiện" | Tab khác của giao diện vừa đổi ô Địa bàn: trang đã theo địa bàn mới; kiểm lại rồi bấm lại nếu vẫn cần |
+| Bản đồ: `Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc…` | Tab khác vừa đổi ô Địa bàn đúng lúc chọn file .dgn: file không được lưu vào địa bàn mới; kiểm lại địa bàn và bộ rồi chọn lại file |
 | Tải lên kho: `đã có … trên kho (chỉ khác hoa/thường)…` | Đã có file cùng tên chỉ khác chữ hoa / thường: tải lại đúng tên cũ (thay bản cũ được với .dgn) hoặc đặt tên khác |
 | Báo cáo ngày (kho): `… trên kho đã đổi … đọc lại rồi làm lại` | File báo cáo trên kho vừa bị thay giữa lúc cập nhật: kiểm file trên Drive rồi bấm **▶ Cập nhật hôm nay** lại |
 | Chế độ kho: mọi trang chỉ nhắc đăng nhập / thanh bên có nút *Đăng nhập lại* | Chưa đăng nhập hoặc đăng nhập hết hạn (7 ngày): bấm **Đăng nhập Google** / **Đăng nhập lại** ở thanh bên |

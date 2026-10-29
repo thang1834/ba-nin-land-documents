@@ -65,6 +65,29 @@ def test_t9_204_tai_len_kho_xong_file_van_nam_trong_ram_tien_trinh(kg, mgr_chung
     assert giu < 30 * MB, f'RAM giữ thêm {giu / MB:.1f} MB sau khi tải lên xong'
 
 
+def test_rv5_o_tai_dgn_ban_do_tai_len_kho_xong_bo_file_khoi_ram(kg, mgr_chung, monkeypatch):
+    """RV-5 (rà soát bản sửa T9-204): ô tải .dgn trang Bản đồ (key cố định up_dgn, on_change=_bat_dau_doc) chưa gọi
+    kho_ui.bo_file_tai_len — tải lên kho và bắt đầu đọc xong, bytes .dgn vẫn nằm trong MemoryUploadedFileManager tới khi đóng tab.
+    MONG ĐỢI: tải lên kho xong là bỏ file khỏi trình quản lý; .dgn đã lên kho, lệnh đọc chạy qua bộ chạy kho."""
+    import json
+    from core import runner as R
+    from test_giao_dien_kho import BO_FILE, _RunnerGia
+    kg.k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sqh', 'bo': {'sqh': {'ten': 'Sau QH'}}}).encode())
+    r = _RunnerGia()
+    monkeypatch.setattr(R, 'get_runner', lambda: r)
+    kho_ui.lam_moi()
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    nd = bytes(5 * MB)
+    next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value(('DC81.dgn', nd, 'application/octet-stream')).run()
+    assert not at.exception, at.exception
+    print(f'\nsau khi tải .dgn lên kho: trình quản lý còn {_con_giu(mgr_chung) / MB:.1f} MB | lệnh: {r.goi}')
+    assert kg.k.doc_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn') == nd
+    assert r.goi and r.goi[0][1] == 'chay_tren_kho.py' and 'kho:dau_vao/ban_do/sqh/DC81.dgn' in r.goi[0][2], r.goi
+    assert _con_giu(mgr_chung) == 0, f'tải .dgn lên kho xong mà file vẫn nằm trong RAM tiến trình ({_con_giu(mgr_chung) / MB:.1f} MB)'
+
+
 def test_control_t9_204_trinh_duyet_chi_xoa_file_khi_bam_x():
     """CONTROL (đọc mã Streamlit đang cài): MemoryUploadedFileManager chỉ bỏ file ở remove_file / remove_session_files; bundle
     FileUploader có đúng một lời gọi deleteFile (nút ✕ của người dùng) — không có đường dọn khi khung tải lên bị gỡ."""

@@ -141,3 +141,46 @@ def test_t4_210_vung_tam_biet_job_dang_song(tmp_path, monkeypatch):
     assert not vt.dang_song()
     vt.ghi_trang_thai(pid_script=os.getpid())
     assert vt.dang_song()
+
+
+def _lui_gio_trang_thai(vt, giay):
+    """trang_thai.json như được ghi từ `giay` giây trước (PID ghi lúc đó)."""
+    import os
+    import time
+    p = vt.goc / '_kho' / 'trang_thai.json'
+    t = time.time() - giay
+    os.utime(p, (t, t))
+
+
+def test_rv3_pid_script_cap_lai_cho_python_khac_sau_mat_dien_khong_coi_la_dang_chay(tmp_path, monkeypatch, tien_trinh_song):
+    """RV-3 (rà soát vung_tam.dang_song): mất điện khi Bước 4 đang ở pha 'chay' (pid_script=P ghi một giờ trước). Khởi động lại máy,
+    Windows cấp đúng PID P cho một python khác (máy chủ Streamlit, job runner…) → trước khi sửa dang_song() thấy 'P còn là python' nên
+    coi job còn sống mãi: '⬆ Đẩy tiếp lên kho' báo 'đang chạy ở tiến trình khác… chờ nó xong', 'Giải phóng khóa của máy này' giữ khóa.
+    MONG ĐỢI: tiến trình mang PID ra đời SAU lúc ghi PID là PID tái dùng — coi như đã chết."""
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
+    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', pid_script=tien_trinh_song.pid, dia_ban=DB)
+    _lui_gio_trang_thai(vt, 3600)
+    assert not vt.dang_song(), f'PID {tien_trinh_song.pid} (python tạo sau lúc ghi PID một giờ) bị coi là job còn chạy'
+
+
+def test_rv3_bo_chay_moi_mang_dung_pid_script_cu_khong_coi_la_dang_chay(tmp_path, monkeypatch):
+    """RV-3 (trường hợp hẹp): bộ chạy --tiep-tuc mới được cấp đúng PID của script cũ — trước khi sửa _pid_song trả True ngay ở nhánh
+    pid == os.getpid(). MONG ĐỢI: tiến trình hiện tại ra đời sau lúc ghi pid_script → không tính là job đang sống."""
+    import os
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
+    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', pid_script=os.getpid(), dia_ban=DB)
+    _lui_gio_trang_thai(vt, 30 * 86400)                     # ghi PID từ trước khi tiến trình pytest này ra đời
+    assert not vt.dang_song()
+
+
+def test_control_rv3_pid_script_ghi_sau_khi_tien_trinh_ra_doi_van_song(tmp_path, monkeypatch, tien_trinh_song):
+    """CONTROL: script chạy ngoài runner (PID ghi sau khi tiến trình ra đời, như chay_tren_kho._chay_script) → vẫn là job đang sống."""
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
+    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', pid_script=tien_trinh_song.pid, dia_ban=DB)
+    assert vt.dang_song()

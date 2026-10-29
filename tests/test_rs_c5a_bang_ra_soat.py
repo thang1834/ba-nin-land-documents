@@ -141,6 +141,48 @@ def test_t1_202_dong_bi_doi_cho_luc_ghi_tren_kho_giao_dien_khong_bao_ghi_nham(kg
         f'HS1#2 bị ghi H={doc["HS1#2"]["H"]!r} (trước là trống) mà trang chỉ báo: {tb}'
 
 
+def _chen_dong_trong(kg):
+    """Móc truoc_ghi: Bình chèn một dòng trống ngay trên dòng 2 (HS1#1) trên web Sheets, trước lần ghi đầu."""
+    def chen(sid):
+        kg.ms.truoc_ghi = None
+        tab = next(t for t in kg.ms.bang[sid]['tabs'] if t['properties']['title'] == review.SHEET)
+        tab['o'] = {((r + 1) if r >= 1 else r, c): o for (r, c), o in tab['o'].items()}
+        tab['properties']['gridProperties']['rowCount'] += 1
+    return chen
+
+
+def test_ctl_rv2_chen_dong_trong_lop_bang_ghi_lai_dung_dong_va_co_canh_bao(kg):
+    """CONTROL RV-2 (lớp bảng): dòng trống chèn giữa đọc–ghi → H tới đúng dòng mới của HS1#1, ô ghi nhầm vào dòng trống không trả lại
+    được (dòng không có khóa) nên kq.canh_bao báo 'ghi nhầm — xem lịch sử phiên bản'; không có xung đột."""
+    k, b, ref = _bang(kg)
+    goc = {r['_id']: r for r in review.doc_ra_soat_sheets(b, ref, full=True)}
+    kg.ms.truoc_ghi = _chen_dong_trong(kg)
+    kq, _ = review.sua_ra_soat_sheets(b, ref, {'HS1#1': {'H': 'SUA'}}, goc)
+    doc = {r['_id']: r for r in review.doc_ra_soat_sheets(b, ref)}
+    assert doc['HS1#1']['H'] == 'SUA' and kq.xung_dot == []
+    assert any('ghi nhầm' in c and 'xem lịch sử phiên bản' in c and 'đã trả lại' not in c for c in kq.canh_bao), kq.canh_bao
+
+
+@pytest.mark.xfail(strict=True, reason='RV-2:trang Rà soát (ui/views/3_ra_soat_ocr.py, chuỗi C1 đang sửa — ngoài phạm vi C5) chưa hiện '
+                                       'kq.canh_bao khi lưu / thêm dòng tay trên kho')
+def test_rv2_chen_dong_trong_luc_ghi_trang_ra_soat_bao_ghi_nham(kg):
+    """RV-2 (rà soát bản sửa T1-202): _tra_lai chỉ trả lại ô ghi nhầm khi dòng đích là của một khóa có trong bản đọc trước. Bình chèn
+    một dòng trống phía trên HS1#1 trên web Sheets đúng lúc An bấm Lưu → H ghi vào dòng trống vừa chèn, _kiem_lai ghi lại đúng dòng mới
+    của HS1#1, _tra_lai bỏ qua (dòng trống không có khóa) nên chỉ thêm kq.canh_bao '… bị ghi nhầm — xem lịch sử phiên bản'. Trang chỉ
+    đọc kq.xung_dot → '✅ Đã lưu', ô sai nằm im trên Sheet. MONG ĐỢI: trang hiện cảnh báo 'ghi nhầm' (bền sau st.rerun)."""
+    k, b, ref = _bang(kg)
+    at = _run()
+    kg.ms.truoc_ghi = _chen_dong_trong(kg)
+    _o(at, COT_H, 'form_HS1#1').set_value('SUA THEO ANH')
+    _nut(at, 'Lưu').click()
+    at.run()
+    assert not at.exception, [e.message for e in at.exception]
+    doc = {r['_id']: r for r in review.doc_ra_soat_sheets(b, ref)}
+    assert doc['HS1#1']['H'] == 'SUA THEO ANH'                  # ghi lại đúng dòng mới của HS1#1
+    tb = _thong_bao(at)
+    assert any('ghi nhầm' in m for m in tb), f'ô H ghi nhầm vào dòng trống vừa chèn mà trang chỉ báo: {tb}'
+
+
 class _PhienHttpGia:
     """Phiên HTTP giả cho SheetsRest: chuyển lời gọi REST sang SheetsGia (máy chủ). `het_gio_sau_append` lần: máy chủ đã nhận và ghi
     xong values:append rồi phía khách mới hết giờ đọc (requests.Timeout) — như mất mạng ngay sau khi gửi."""

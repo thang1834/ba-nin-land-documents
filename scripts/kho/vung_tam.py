@@ -37,12 +37,12 @@ def _ascii(s):
     return ''.join(c if c.isascii() and (c.isalnum() or c in '-_') else '_' for c in str(s)) or 'may'
 
 
-def _pid_song(pid):
-    """PID còn là một tiến trình python đang chạy (PID đã bị cấp lại cho chương trình khác thì coi như đã chết)."""
+def _pid_song(pid, ghi_luc=None):
+    """PID còn là một tiến trình python đang chạy (PID đã bị cấp lại cho chương trình khác thì coi như đã chết). ghi_luc (giây epoch,
+    lúc PID được ghi): tiến trình ra đời sau đó là PID tái dùng — sau mất điện Windows cấp lại PID cũ cho một python khác, kể cả chính
+    tiến trình đang hỏi — cũng coi như đã chết (rà soát RV-3, như xuat_ban_do_ngam.dang_doc_ngam)."""
     if not isinstance(pid, int) or pid <= 0:
         return False
-    if pid == os.getpid():
-        return True
     if os.name != 'nt':
         try:
             os.kill(pid, 0)
@@ -55,6 +55,7 @@ def _pid_song(pid):
     k32.OpenProcess.argtypes, k32.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
     k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
     k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
     h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION; không mở được = không phải của mình
     if not h:
@@ -63,6 +64,10 @@ def _pid_song(pid):
         ma, n = wintypes.DWORD(), wintypes.DWORD(1024)
         if not k32.GetExitCodeProcess(h, ctypes.byref(ma)) or ma.value != 259:      # 259 = STILL_ACTIVE
             return False
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if ghi_luc is not None and k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
+            if ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600 > ghi_luc + 5:
+                return False
         ten = ctypes.create_unicode_buffer(1024)
         if not k32.QueryFullProcessImageNameW(h, 0, ten, ctypes.byref(n)):
             return True
@@ -138,10 +143,15 @@ class VungTam:
 
     def dang_song(self):
         """Lần chạy này còn sống ở tiến trình khác trên máy (bộ chạy pid_bo_chay hoặc script pid_script còn là tiến trình python) —
-        Đẩy tiếp / Giải phóng khóa không được đụng. Bộ chạy đang hỏi (cùng tiến trình) không tính."""
+        Đẩy tiếp / Giải phóng khóa không được đụng. Bộ chạy đang hỏi (cùng tiến trình) không tính. Tiến trình ra đời sau lần ghi
+        trang_thai.json cuối (PID ghi trước đó) là PID tái dùng, không tính."""
         st = self.trang_thai()
-        return any(_pid_song(pid) for pid in (st.get('pid_bo_chay') if st.get('pid_bo_chay') != os.getpid() else None,
-                                              st.get('pid_script')))
+        try:
+            ghi_luc = (self._kho / 'trang_thai.json').stat().st_mtime
+        except OSError:
+            ghi_luc = None
+        return any(_pid_song(pid, ghi_luc) for pid in (st.get('pid_bo_chay') if st.get('pid_bo_chay') != os.getpid() else None,
+                                                       st.get('pid_script')))
 
     def xoa(self):
         """Xóa cả vùng tạm — chỉ khi mọi thứ đã lên Drive và kiểm xong."""
