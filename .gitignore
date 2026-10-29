@@ -29,5 +29,5 @@ dist/
 Thumbs.db
 desktop.ini
 
-# Khóa API lưu trên máy (giao diện web ghi) — KHÔNG đưa lên kho mã
+# Khóa API và token Google lưu trên máy (.secrets/khoa_api.env do quản trị tạo tay, google_client.json, token google_token_*.dpapi) — KHÔNG đưa lên kho mã
 .secrets/

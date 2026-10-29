@@ -3,7 +3,7 @@ Bước 1: Chuẩn hóa, gộp, lọc và phân loại dữ liệu đất đai.
 
 Luồng:
   Excel gốc → chuẩn hóa khóa tờ_thửa, gộp file ưu tiên (--moi) với file cũ (--cu), báo khác biệt
-  → lọc thu hồi → tách UBND (theo từ khóa trong "Thông tin chủ") → lọc thửa phường đã xử lý (--da-xu-ly)
+  → lọc thu hồi → tách UBND (từ khóa trong tên chủ: "Tên chủ" — tổ ghi — trước, trống thì "Thông tin chủ") → lọc thửa phường đã xử lý (--da-xu-ly)
   → phân loại đất ở / nông nghiệp / khác và có / thiếu thông tin chủ → xuất Excel + log.
 
 Cách chạy (đường dẫn file nguồn luôn truyền qua tham số, không có mặc định — mỗi tổ một bộ file):
@@ -634,7 +634,7 @@ def main():
     print(f'   ✓ Loại {int(mask_th.sum())} dòng thu hồi (giá trị lạ: {len(odd)}); còn {len(df)}')
 
     # 4. Tách UBND (trước khi lọc đã xử lý; sheet UBND có thể chứa thửa phường đã làm)
-    print('\n[BƯỚC 4] Tách đất UBND theo từ khóa trong "Thông tin chủ"...')
+    print('\n[BƯỚC 4] Tách đất UBND theo từ khóa trong tên chủ (Tên chủ trước, trống thì Thông tin chủ)...')
     df['_chu'] = df.apply(owner_value, axis=1)
     mask_ubnd = df['_chu'].apply(is_ubnd)
     df_ubnd = df[mask_ubnd].copy()

@@ -222,7 +222,10 @@ def ve(luong):
     chon = h2.selectbox('Mã phiên đang làm', [MOI] + ma_dots, key=k('chon_dot'), help=HELP_PHIEN[luong])
     if chon == MOI:
         ma_dot = cfg.nfc(h3.text_input('Mã phiên mới', st.session_state.get(k('ma_dot_moi'), f'phien_{today}'), key=k('ma_dot_moi'),
-                                       help='Chữ, số, gạch dưới/gạch ngang; không trùng phiên đã có; không dùng / \\ : (ngày gõ 29-10)'))
+                                       help='Chữ, số, gạch dưới/gạch ngang; không dùng / \\ : (ngày gõ 29-10). Phiên đã có của luồng '
+                                            'này thì chọn ở ô Mã phiên đang làm. Mặc định phien_<ngày> như nhau ở hai trang Chạy bước: '
+                                            'Bước 1 và Bước 4 chạy cùng ngày thì dùng chung thư mục dot/phien_<ngày>/ — được, hai luồng '
+                                            'không đè kết quả của nhau; muốn tách thì gõ mã khác (ví dụ phien_<ngày>_ocr)'))
         if cfg.loi_ma_phien(ma_dot):              # mã là tên một thư mục trong dot/ — thu_muc_dot từ chối, không vẽ tiếp với mã đó
             st.error(cfg.loi_ma_phien(ma_dot))
             st.stop()
@@ -381,7 +384,7 @@ def ve(luong):
                     p['engine'] = (c2.radio('Engine', ['llm', 'tesseract'], horizontal=True, key=k('engine'))
                                    if getattr(cfg, 'TESSERACT_ENABLED', False) else 'llm')
                 cu = dict(dots).get(ma_dot, {}).get('ocr') if kho_md else cfg.ket_qua_ocr_cu(cfg.thu_muc_dot(ma_dot))
-                if cu:                                   # cùng mã đợt đã OCR: chỉ chạy được khi chịu xóa kết quả cũ
+                if cu:                                   # cùng mã phiên đã OCR: chỉ chạy được khi dời kết quả cũ vào _cu_
                     p['ghi_de'] = st.checkbox(f'Ép chạy lại: dọn kết quả OCR cũ của phiên {ma_dot}', value=False, key=k(f'ghi_de4_{ma_dot}'),
                                               help=('Dời kết quả OCR cũ của phiên trên kho vào dot/<mã phiên>/_cu_<thời gian>/ ngay trên Drive '
                                                     '(không xóa; từ chối khi máy khác còn đang OCR hồ sơ của phiên)' if kho_md else

@@ -16,8 +16,9 @@ Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồ
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): đọc thẳng Google Sheet sổ theo dõi trên kho bằng lớp bảng (doc_df — chuỗi như
 read_excel(dtype=str)), không kéo sổ về máy; đơn cũ không kéo về vùng tạm nên dời thẳng trên Drive (giữ ID file).
 
-Cách chạy:
-  python scripts/3_generate_forms.py --tracker data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx
+Cách chạy (luôn kèm --dot <mã phiên> của phiên Bước 1; thiếu --dot thì mã phiên lấy theo giờ chạy — mỗi lần một thư mục phiên mới):
+  python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
+  python -X utf8 scripts/3_generate_forms.py --dot <mã phiên> --tracker data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx --out-dir <thư mục>
 """
 
 import argparse

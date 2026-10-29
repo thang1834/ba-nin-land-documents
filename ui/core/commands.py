@@ -42,7 +42,7 @@ STAGE_INFO = {
         'ket_qua': 'Danh sách ✓/⚠/✗ trong log; có ✗ thì sửa trước khi chạy bước sau.'},
     1: {'lam_gi': 'Gộp bảng TDP mới với bảng cũ (ưu tiên bảng mới khi trùng thửa), loại thửa đã thu hồi, tách đất UBND, '
                   'loại thửa đã xử lý, rồi chia thửa theo Đất ở / Nông nghiệp × có chủ / chưa có chủ.',
-        'chuan_bi': ['Excel của tổ trong dau_vao/excel/ (xem quy tắc cột ở README trong thư mục đó)',
+        'chuan_bi': ['Excel của tổ trong dau_vao/excel/ (quy tắc cột: trang Hỏi đáp, câu "Excel của tổ cần những gì?")',
                      'Chạy Bước 0 của luồng này để chắc Excel đủ cột', 'Đặt mã phiên mới (không trùng phiên cũ)'],
         'ket_qua': 'dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx (sheet TỔNG HỢP, Đất ở/NN có chủ–chưa chủ, UBND, Cần rà soát) + log đếm từng bước.'},
     2: {'lam_gi': 'Tạo hoặc cập nhật sổ theo dõi quy chủ / đăng ký cấp GCN theo từng thửa từ kết quả Bước 1. Chạy lại không mất '
@@ -83,7 +83,7 @@ KIEM_TRA_INFO = {
     'excel': {'lam_gi': 'Kiểm tra trước khi chạy luồng Excel: LibreOffice (để đọc .xls), Excel TDP mới / cũ / tổng hợp đã xử lý mở được '
                         'và đủ cột bắt buộc, mã phiên định dùng đã có kết quả Bước 1 hay Bước 3 chưa, sổ theo dõi của địa bàn đã có chưa. '
                         'Chỉ đọc, không tạo gì; không cần khóa OCR.',
-              'chuan_bi': ['Đặt Excel của tổ vào dau_vao/excel/ của địa bàn (quy tắc cột ở README trong thư mục đó)',
+              'chuan_bi': ['Đặt Excel của tổ vào dau_vao/excel/ của địa bàn (quy tắc cột: trang Hỏi đáp, câu "Excel của tổ cần những gì?")',
                            'Chọn File TDP mới (bắt buộc); file cũ và tổng hợp đã xử lý nếu tổ có',
                            'Đặt mã phiên mới (mỗi tổ dân phố một phiên)'],
               'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [2] Excel đầu vào, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 1.'},
@@ -416,7 +416,7 @@ def _build_argv(stage, p):
                             'vào _cu_<thời gian>/ rồi OCR lại từ đầu')
             elif cu:
                 warn.append(f'Phiên "{p["batch_id"]}" đã có kết quả OCR ({", ".join(x.name for x in cu)}) — script sẽ từ chối; '
-                            'tích "Ép chạy lại" để xóa kết quả cũ, hoặc dùng mã phiên mới')
+                            'tích "Ép chạy lại" để dời kết quả cũ vào dot/<mã phiên>/_cu_<thời gian>/ (không xóa), hoặc dùng mã phiên mới')
     elif stage == 5:
         if not p.get('batch_id'):
             raise ValueError('Bước 5 cần chọn phiên Bước 4')
