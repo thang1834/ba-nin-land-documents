@@ -320,7 +320,7 @@ def mo_so_kho(k, dia_ban, chuyen_xlsx=True):
     tam = Path(tempfile.mkdtemp(prefix='gtdd_so_'))
     try:
         k.tai_ve(p, tam / config.THEO_DOI_FILE)
-        cu = f'{dia_ban}/theo_doi/sao_luu/THEO_DOI_GCN_xlsx_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        cu = f'{dia_ban}/theo_doi/sao_luu/THEO_DOI_GCN_xlsx_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
         k.di_chuyen(p, cu)
         t = k.tai_len(tam / config.THEO_DOI_FILE, p, kieu=dd.SHEET)
     finally:
@@ -353,7 +353,7 @@ def ghi_tracker_sheets(k, b, t, src):
     existing = b.doc_df(ref, cot)
     existing = existing if len(existing) else None
     if existing is not None:
-        sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
         k.sao_chep(t.duong_dan, sl)
         print(f'   ✓ Sổ trên kho hiện có {len(existing)} dòng; đã sao lưu: {sl}')
     tdp_cu = [text(v) for v in existing['TDP']] if existing is not None else []
@@ -433,7 +433,7 @@ def main():
         if existing is not None:
             backup_dir = config.THEO_DOI_BACKUP if config.THEO_DOI_BACKUP else tracker_path.parent / 'sao_luu'
             backup_dir.mkdir(parents=True, exist_ok=True)
-            backup = backup_dir / f'THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+            backup = backup_dir / f'THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
             shutil.copy2(tracker_path, backup)
             print(f'   ✓ Bảng theo dõi hiện có {len(existing)} dòng; đã sao lưu: {backup}')
 
