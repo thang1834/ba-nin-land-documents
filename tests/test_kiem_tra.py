@@ -1,5 +1,5 @@
 """Kiểm thử Bước 0 (scripts/0_kiem_tra.py) theo luồng: --luong excel chỉ kiểm Excel (không đòi khóa OCR), --luong ocr chỉ kiểm hồ sơ quét,
-không --luong kiểm cả hai như trước. Gọi main([...]) trong tiến trình trên địa bàn tạm t/p, Excel TDP giả (make_tdp) và PDF giả vài byte."""
+không --luong kiểm cả hai như trước. Gọi main([...]) trong tiến trình trên địa bàn tạm t/p, Excel TDP giả (make_tdp) và PDF giả một trang trắng."""
 
 import pytest
 
@@ -31,11 +31,13 @@ def excel_gia(tmp_path):
 
 
 def ho_so_gia(tmp_path):
-    """Bộ hồ sơ quét: một hồ sơ đủ GCN+GT, PDF chỉ vài byte (check_incoming bắt lỗi đọc PDF, không crash)."""
+    """Bộ hồ sơ quét: một hồ sơ đủ GCN+GT, mỗi PDF một trang trắng (PDF không mở được thì Bước 0 cảnh báo và không tính mã hồ sơ —
+    tests/test_rs_c2c_buoc4_ocr.py)."""
+    from test_ocr_dot import _pdf_trang
     src = tmp_path / 'bo'
     (src / 'AB 1').mkdir(parents=True)
     for loai in ('GCN', 'GT'):
-        (src / 'AB 1' / f'AB 1-{loai}.pdf').write_bytes(b'%PDF-1.4')
+        _pdf_trang(src / 'AB 1' / f'AB 1-{loai}.pdf')
     return src
 
 

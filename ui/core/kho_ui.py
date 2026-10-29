@@ -10,7 +10,7 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
   ingest.parse_name), ZIP vào dau_vao/ho_so_quet/ — tên đã có trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
-  thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại);
+  thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại); kho đã dùng ≥ 95 % thì không tải file nào (dung_luong.chan_day);
 - tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
@@ -94,12 +94,18 @@ def _an_toan(mac_dinh):
     return boc
 
 
+def moc_dang_nhap():
+    """Mốc đăng nhập Gmail của máy: mtime file token 'nguoi' (None nếu chưa đăng nhập) — đăng nhập, đăng nhập lại, đăng xuất đều đổi
+    mốc. ket_noi và kết nối kho riêng của các trang (Sổ theo dõi, Rà soát OCR, Bản đồ — st.cache_resource) nhớ theo mốc này."""
+    from kho import xac_thuc
+    tep = xac_thuc.duong_dan_token('nguoi')
+    return tep.stat().st_mtime if tep.exists() else None
+
+
 def ket_noi():
     """(Kho, Bang) bằng Gmail đang đăng nhập máy này; chưa đăng nhập → KhoChuaDangNhap."""
     import kho
-    from kho import xac_thuc
-    tep = xac_thuc.duong_dan_token('nguoi')
-    moc = tep.stat().st_mtime if tep.exists() else None
+    moc = moc_dang_nhap()
     with _khoa:
         if 'kn' in _kn and _kn.get('moc') == moc:
             return _kn['kn']
@@ -574,6 +580,53 @@ def bo_vung_tam(dong):
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
+def bo_file_tai_len(tep):
+    """Bỏ các file vừa tải lên (UploadedFile của st.file_uploader) khỏi bộ nhớ Streamlit khi đã dùng xong: MemoryUploadedFileManager giữ
+    bytes tới khi đóng tab — trình duyệt chỉ báo xóa khi bấm ✕, không khi khung tải lên đổi key (rà soát T9-204: ZIP vài trăm MB tải
+    nhiều lần trong ngày làm tiến trình Streamlit phình vài GB). Làm như streamlit/elements/widgets/chat.py; API nội bộ nên lỗi thì bỏ qua."""
+    try:
+        from streamlit.runtime.memory_uploaded_file_manager import MemoryUploadedFileManager
+        from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        if ctx is not None and isinstance(ctx.uploaded_file_mgr, MemoryUploadedFileManager):
+            for f in tep:
+                ctx.uploaded_file_mgr.remove_file(session_id=ctx.session_id, file_id=f.file_id)
+    except Exception:
+        pass
+
+
+def _da_co_theo_khoa(k, goc, de_quy=True):
+    """{khóa so sánh (dinh_danh.khoa_so_sanh — không phân biệt hoa/thường): đường dẫn trên kho} của file / thư mục dưới goc, một lượt
+    liệt kê."""
+    from kho import dinh_danh as dd
+    return {dd.khoa_so_sanh(x.duong_dan): x.duong_dan for x in k.liet_ke(goc, de_quy=de_quy)}
+
+
+def _theo_ten_da_co(p, da_co):
+    """Kho phân biệt hoa/thường, vùng tạm Windows của bộ chạy thì không: hai tên chỉ khác hoa/thường kéo về sẽ đè nhau (rà soát T7-105,
+    trước 29/10/2026 'HS1-GCN.pdf' rồi 'hs1-GCN.pdf' thành hai file). Thư mục chỉ khác hoa/thường với thư mục đã có → dùng đúng tên đã
+    có; file chỉ khác hoa/thường với file đã có → từ chối. → (đường dẫn, ghi chú | '')."""
+    from kho import dinh_danh as dd
+    phan = p.split('/')
+    for i in range(1, len(phan)):
+        cu = da_co.get(dd.khoa_so_sanh('/'.join(phan[:i])))
+        if cu:
+            phan[:i] = cu.split('/')
+    p = '/'.join(phan)
+    cu = da_co.get(dd.khoa_so_sanh(p))
+    if cu and cu != p:
+        return p, f'đã có {dd.ten(cu)} trên kho (chỉ khác hoa/thường) — dùng đúng tên cũ hoặc đổi tên rồi tải lại'
+    return p, ''
+
+
+def _nho_da_co(p, da_co):
+    """Thêm p (và thư mục cha) vào da_co sau khi tải lên: file sau trong cùng lần tải cũng được so."""
+    from kho import dinh_danh as dd
+    phan = p.split('/')
+    for i in range(1, len(phan) + 1):
+        da_co.setdefault(dd.khoa_so_sanh('/'.join(phan[:i])), '/'.join(phan[:i]))
+
+
 def _day(k, ten, nd, p, ghi_de=False):
     """Ghi nd (bytes) lên đường dẫn logic p qua file tạm cùng tên (Drive nhận đúng loại file, không phải octet-stream); không đè trừ
     khi ghi_de (thay nội dung, giữ ID và lịch sử phiên bản)."""
@@ -588,35 +641,58 @@ def _day(k, ten, nd, p, ghi_de=False):
     return ''
 
 
+def _chan_kho_day(k, tep):
+    """Kho ≥ 95 % (dung_luong.chan_day, cùng câu với bộ chạy) → câu báo, không tải file nào lên (rà soát T3-106, người dùng chốt
+    29/10/2026: chặn cả nút tải lên); còn chỗ → ''. tep: [(tên, bytes)] sắp tải (tính cả phần này)."""
+    from kho import dung_luong
+    chan = dung_luong.chan_day(k, sum(len(nd) for _, nd in tep))
+    return f'{chan}; chưa tải file nào lên — quản trị dọn xong thì tải lại' if chan else ''
+
+
 def tai_len_excel(tep):
-    """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]."""
+    """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
+    from kho.loi import KhoLoi
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.INPUT_EXCEL), []
+    da_co = _da_co_theo_khoa(k, goc)
     for ten, nd in tep:
         ten = _ten_tep(ten)
-        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}')
-        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
+        p, ghi_chu = _theo_ten_da_co(f'{goc}/{ten}', da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
+        out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
 
 
 def tai_len_bao_cao_ngay(nd):
     """Mẫu BÁO CÁO HẰNG NGÀY (.xlsx) từ trình duyệt → <địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx trên kho (đã có thì thay nội dung,
-    giữ ID). → ghi chú lỗi hoặc ''."""
+    giữ ID). → ghi chú lỗi hoặc '' (kho ≥ 95 %: câu chặn, không tải)."""
     k, _ = ket_noi()
-    ghi_chu = _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True)
+    ghi_chu = (_chan_kho_day(k, [(config.BAO_CAO_NGAY_FILE, nd)])
+               or _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True))
     lam_moi()
     return ghi_chu
 
 
 def tai_len_ho_so(bo, tep):
     """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
-    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). → [(tên, đường dẫn logic | None, ghi chú)]."""
+    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). Bộ / thư mục hồ sơ chỉ khác hoa/thường với cái đã có → dùng cái đã có; file
+    chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co). → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
     from kho import dinh_danh as dd
+    from kho.loi import KhoLoi
     from ocr import ingest
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.INPUT_HO_SO), []
     bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
+    da_co = _da_co_theo_khoa(k, goc, de_quy=False)       # ZIP và các bộ; bộ chỉ khác hoa/thường với bộ đã có → dùng bộ đã có
+    bo = dd.ten(da_co.get(dd.khoa_so_sanh(f'{goc}/{bo}'), bo))
+    da_co.update(_da_co_theo_khoa(k, f'{goc}/{bo}'))
     for ten, nd in tep:
         ten = _ten_tep(ten)
         if ten.lower().endswith('.zip'):
@@ -630,7 +706,10 @@ def tai_len_ho_so(bo, tep):
         else:
             out.append((ten, None, 'chỉ nhận PDF hoặc ZIP'))
             continue
-        ghi_chu = _day(k, ten, nd, p)
+        p, ghi_chu = _theo_ten_da_co(p, da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
@@ -638,9 +717,13 @@ def tai_len_ho_so(bo, tep):
 
 def tai_len_dgn(ma_bo, tep, tien_do=None):
     """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. tien_do(i, n, tên) gọi trước khi tải file thứ i (từ 0).
-    → [(tên, đường dẫn logic | None, ghi chú)]."""
+    → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
+    from kho.loi import KhoLoi
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
+    da_co = _da_co_theo_khoa(k, goc)
     for i, (ten, nd) in enumerate(tep):
         ten = _ten_tep(ten)
         if tien_do:
@@ -648,8 +731,11 @@ def tai_len_dgn(ma_bo, tep, tien_do=None):
         if not ten.lower().endswith('.dgn'):
             out.append((ten, None, 'chỉ nhận file .dgn'))
             continue
-        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}', ghi_de=True)
-        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
+        p, ghi_chu = _theo_ten_da_co(f'{goc}/{ten}', da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p, ghi_de=True)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
+        out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
 
@@ -694,21 +780,27 @@ def readiness(stage, luong=None):
 
 # ---------------------------------------------------------------- thanh bên
 def tom_tat():
-    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị), file của mình chờ
-    kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc mỗi lượt)."""
+    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị — 'kho_hong' True khi
+    bản ghi có mà không đọc được), file của mình chờ kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng
+    tạm, đọc mỗi lượt) — trừ lần chạy còn sống (VungTam.dang_song: đang chạy từ giao diện hay ở dòng lệnh, ví dụ Bước 4 --tham-gia) vì
+    chưa phải dở dang (rà soát T4-210)."""
     from kho import dung_luong, khoa, so_huu, vung_tam
     from kho.loi import KhoLoi
     k, _ = ket_noi()
 
     def doc():
+        hong = False
         try:
             dl_kho = dung_luong.doc_ban_ghi_kho(k)
+            kho_cu = dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho)
+        except dung_luong.BanGhiHong:      # bản ghi lạ dạng (máy quản trị chạy bản mã khác, sửa tay, file cụt): báo, không vỡ thanh bên
+            dl_kho, kho_cu, hong = None, False, True
         except KhoLoi:
-            dl_kho = None
-        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho),
+            dl_kho, kho_cu = None, False
+        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': kho_cu, 'kho_hong': hong,
                 'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
     out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
-    out['email'], out['vung_tam'] = k.ai.email, vung_tam.con_sot()
+    out['email'], out['vung_tam'] = k.ai.email, [v for v in vung_tam.con_sot() if not v.dang_song()]
     return out
 
 
@@ -750,11 +842,22 @@ def ve_thanh_ben(runner):
             return False
         ra = (dn.communicate()[0] or '').strip()
         st.session_state.pop('kho_dang_nhap')
-        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
+        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra)
         lam_moi()
-    ma, dong = st.session_state.get('kho_dang_nhap_kq') or (None, '')
+    ma, ra = st.session_state.get('kho_dang_nhap_kq') or (None, '')
     if ma not in (None, 0):
-        st.error(f'Đăng nhập không xong: {dong or "đã hủy"}')
+        # Câu cho người vận hành là dòng '✗ …' của kho_dang_nhap.py; không có (lỗi Python lúc khởi động script) thì không in dòng
+        # traceback tiếng Anh mà nói lỗi chương trình, toàn bộ output gập trong Chi tiết
+        dong = next((x.strip()[1:].strip() for x in reversed(ra.splitlines()) if x.strip().startswith('✗')), None)
+        if dong:
+            st.error(f'Đăng nhập không xong: {dong}')
+        elif not ra:
+            st.error('Đăng nhập không xong: đã hủy — bấm "Đăng nhập Google" để làm lại.')
+        else:
+            st.error('Đăng nhập không xong: lỗi chương trình — bấm "Đăng nhập Google" lại; vẫn lỗi thì gửi phần Chi tiết bên dưới cho '
+                     'quản trị.')
+            with st.expander('Chi tiết'):
+                st.code(ra, language=None)
     if not xac_thuc.co_token('nguoi'):
         st.warning('Máy này chưa đăng nhập Gmail của bạn.')
         if st.button('Đăng nhập Google', type='primary', key='kho_dang_nhap_nut', width='stretch',
@@ -779,7 +882,10 @@ def ve_thanh_ben(runner):
         lam_moi()
         st.rerun()
     thanh_dung_luong(st, 'Gmail của bạn', tt['ca_nhan'])
-    if tt['kho'] is None:
+    if tt.get('kho_hong'):
+        st.warning(f'Bản ghi dung lượng kho ({dung_luong.BAN_GHI_KHO}) không đọc được (máy quản trị chạy bản mã khác máy này, hoặc '
+                   'file bị sửa tay) — báo quản trị ghi lại; các việc khác vẫn làm bình thường.')
+    elif tt['kho'] is None:
         st.caption('Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).')
     else:
         thanh_dung_luong(st, 'Kho', tt['kho'])
@@ -796,19 +902,27 @@ def ve_thanh_ben(runner):
                 st.caption(f'`{x.ten}` — hết hạn {x.het_han}')
             if st.button('Giải phóng khóa của máy này', key='kho_giai_phong', disabled=runner.is_running(),
                          help='Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút'):
-                so = khoa.giai_phong_cua_may(ket_noi()[0])
-                lam_moi()
-                st.toast(f'Đã giải phóng {so} khóa', icon='🔓')
-                st.rerun()
+                try:
+                    so = khoa.giai_phong_cua_may(ket_noi()[0])
+                    con = len(khoa.khoa_cua_may(ket_noi()[0]))   # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
+                except KhoLoi as e:                              # mất mạng / hết hạn đăng nhập giữa chừng: có thể đã bỏ được một phần
+                    lam_moi()
+                    st.error(f'Không giải phóng được khóa: {e} — kiểm mạng rồi bấm lại (khóa không bỏ được tự hết sau 10 phút).')
+                else:
+                    lam_moi()
+                    st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''),
+                             icon='🔓')
+                    st.rerun()
     if tt['vung_tam']:
         st.warning(f'{len(tt["vung_tam"])} lần chạy trên máy này chưa đẩy xong kết quả lên kho.')
         if st.button('⬆ Đẩy tiếp lên kho', key='kho_tiep_tuc', disabled=runner.is_running(), width='stretch'):
             from core import commands
             try:
                 runner.start('Đẩy tiếp kết quả lên kho', 'chay_tren_kho.py', ['--tiep-tuc'], extra_env=commands.moi_truong_chay())
-            except RuntimeError as e:
+            except RuntimeError as e:                            # tab khác vừa chạy việc: câu 'Đang chạy: …' phải còn trên màn hình
                 st.error(str(e))
-            st.rerun()
+            else:
+                st.rerun()
     db = {d: i for d, _, i in ds_dia_ban()}.get(config.DIA_BAN)
     if db:
         st.link_button('Mở địa bàn trên Drive', f'https://drive.google.com/drive/folders/{db}', width='stretch')

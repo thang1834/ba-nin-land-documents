@@ -7,7 +7,10 @@ Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'lev
   Level → layer cùng tên, cell → block (ezdxf tự đặt về đúng vị trí), text node → MTEXT, chữ TCVN3 giữ nguyên (codepage 1252).
 - 'com': quét từng phần tử qua COM (cách cũ), dự phòng khi export DXF không chạy.
 MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation.pid để nút Hủy trên giao
-diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình con). Đường dẫn phải tuyệt đối, dạng 8.3.
+diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình con; Hủy chỉ tắt PID còn là ustation.exe). V8i là COM
+đơn thể hiện: máy đang mở MicroStation (người dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối
+(MicroStationDangMo — câu báo chỉ cách tắt: đóng cửa sổ, hoặc bản ngầm còn sót thì Hủy / Task Manager; người dùng chốt 29/10/2026 giữ
+chặn), không ẩn cửa sổ, không mở file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3.
 """
 
 import os
@@ -23,6 +26,11 @@ PID_FILE = 'microstation.pid'
 
 class LoiMicroStation(RuntimeError):
     pass
+
+
+class MicroStationDangMo(LoiMicroStation):
+    """DispatchEx không sinh ustation.exe mới: V8i là COM đơn thể hiện nên đối tượng nhận được là MicroStation đang chạy của người
+    dùng hoặc của một lượt đọc khác — không dùng, không ẩn, không Quit nó."""
 
 
 def duong_dan_ansi(path):
@@ -53,13 +61,15 @@ def _pid_ustation():
 
 
 def tat_microstation_da_ghi(pid_dir):
-    """Giao diện gọi khi Hủy: tắt mọi PID trong file pid rồi xóa file. Trả về số tiến trình đã tắt."""
+    """Giao diện gọi khi Hủy (và xuat_ban_do_ngam --dung): tắt các PID trong file pid CÒN LÀ ustation.exe rồi xóa file. PID cũ sót lại
+    (máy treo / mất điện / bị giết trước __exit__) mà Windows đã cấp cho chương trình khác (Excel, giao diện…) thì bỏ qua, không giết
+    nhầm. Trả về số tiến trình đã tắt."""
     f = Path(pid_dir) / PID_FILE
     if not f.exists():
         return 0
-    n = 0
+    n, song = 0, _pid_ustation()
     for ln in f.read_text(encoding='utf-8').split():
-        if ln.isdigit():
+        if ln.isdigit() and int(ln) in song:
             subprocess.run(['taskkill', '/PID', ln, '/F'], capture_output=True)
             n += 1
     f.unlink(missing_ok=True)
@@ -109,7 +119,15 @@ class PhienMicroStation:
             raise LoiMicroStation(f'Không khởi động được MicroStation (chưa cài hoặc chưa đăng ký COM): {e}') from e
         moi = _pid_ustation() - truoc
         self.moi = bool(moi)
-        if moi and self.pid_dir:
+        if not moi:
+            # Bám vào MicroStation đang chạy (COM đơn thể hiện): trước 29/10/2026 lượt đọc ẩn cửa sổ, đóng file người dùng đang mở rồi
+            # Quit() tắt luôn MicroStation của họ (hoặc của lượt đọc ngầm đang chạy) — rà soát T9-901/T9-903. Bỏ tham chiếu, báo lỗi.
+            self.app = None
+            raise MicroStationDangMo('MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng '
+                                     'MicroStation đang mở (hoặc chờ lượt đọc kia xong) rồi đọc lại; không thấy cửa sổ MicroStation nào '
+                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm Hủy ở trang Bản đồ '
+                                     '(khi còn hiện lượt đọc đang chạy) hoặc tắt ustation.exe trong Task Manager')
+        if self.pid_dir:
             self.pid = max(moi)
             Path(self.pid_dir).mkdir(parents=True, exist_ok=True)
             with open(Path(self.pid_dir) / PID_FILE, 'a', encoding='utf-8') as f:
@@ -122,10 +140,11 @@ class PhienMicroStation:
 
     def __exit__(self, *exc):
         self.dong_file()
-        try:
-            self.app.Quit()
-        except Exception:
-            pass
+        if self.moi:                      # chỉ tắt MicroStation do chính phiên này sinh ra
+            try:
+                self.app.Quit()
+            except Exception:
+                pass
         if self.pid_dir and self.pid:
             f = Path(self.pid_dir) / PID_FILE
             if f.exists():

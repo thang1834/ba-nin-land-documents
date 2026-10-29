@@ -3,21 +3,25 @@ Lớp bảng Google Sheets (kế hoạch §5.1): đọc / ghi bảng cộng tác
 Sheets (sheets_rest.SheetsRest thật hoặc bang_gia.SheetsGia) và người làm (email, máy, việc — ghi vào _NHAT_KY).
 
 Sheets không có ghi có điều kiện, nên theo kiểm thử độ trung thực 26/10/2026 (kho_thu_sheets.py):
- 1. Mỗi thao tác đọc cả tab một lượt (values.batchGet: 30 000 dòng × 36 cột ~1–2 s — F-11). Khóa trùng trong bảng → không ghi khóa đó.
+ 1. Mỗi thao tác đọc cả tab một lượt (values.batchGet: 30 000 dòng × 36 cột ~1–2 s — F-11). Khóa trùng trong bảng → không ghi khóa đó
+    (bảng chỉ mục của máy như TRANG_THAI: trung_ghi_dong_dau → ghi vào dòng đầu, cảnh báo dòng thừa).
  2. Dòng có sẵn: máy chỉ ghi cột chu=MAY; cột chu=NGUOI chỉ ghi khi có ky_vong (giá trị người gọi thấy lúc đọc — giao diện), ô đã bị
     đổi ở trình duyệt → bỏ qua, báo xung đột. Dòng mới ghi mọi cột.
  3. Sửa dòng có sẵn: một values.batchUpdate RAW với giá trị có kiểu (kho/kieu.py), rồi đọc lại cột khóa — dòng bị dời (có người xóa /
-    chèn / sắp xếp xen giữa) thì ghi lại đúng dòng và báo dòng đã bị ghi nhầm (khôi phục bằng lịch sử phiên bản của Sheet).
+    chèn / sắp xếp xen giữa) thì ghi lại đúng dòng, trả lại giá trị cũ (theo bản đọc trước khi ghi) cho ô đã ghi nhầm vào dòng của
+    khóa khác nếu ô còn đúng giá trị mình vừa ghi (một lượt đọc các ô đó), và báo dòng đã bị ghi nhầm (kq.canh_bao).
  4. Thêm dòng: values.append INSERT_ROWS RAW (chỉ cách này không mất dòng khi nhiều người cùng thêm — F-09), rồi một batchUpdate đặt
     lại định dạng cột và dropdown từ dòng đầu dữ liệu tới hết, và công thức cho các dòng vừa thêm (dòng chèn không mang định dạng —
-    F-05; công thức theo locale của bảng — F-08).
+    F-05; công thức theo locale của bảng — F-08). Có khóa: đọc lại cột khóa ngay trước values.append, bỏ khóa vừa có (máy khác vừa
+    thêm). values.append không lũy đẳng nên lỗi mạng / hết giờ đọc không gửi lại mù: đọc lại cột khóa — đủ khóa thì coi như đã thêm,
+    chưa có thì gửi lại.
  5. Mỗi ô sửa ở dòng có sẵn ghi một dòng vào tab ẩn _NHAT_KY (giờ, email, máy, việc, tab, khóa, cột, cũ, mới), cũng bằng INSERT_ROWS.
  6. Cấu trúc (tiêu đề tô xanh cột máy / vàng cột người, định dạng, dropdown, cột ẩn, cố định dòng tiêu đề, khóa cứng dòng tiêu đề cho tài khoản kho, cột máy chỉ cảnh
     báo, _NHAT_KY, locale vi_VN) dựng bởi dam_bao_cau_truc(); phiên bản cấu trúc ghi bằng developer metadata gtdd.cau_truc của tab —
     khớp phiên bản thì chỉ tốn một lượt đọc.
 
-Số lời gọi: doc 1 đọc; upsert_theo_khoa 2 đọc + 1 ghi (+1 ghi nhật ký, +thêm dòng); them_dong 1 đọc + 2 ghi (+1 đọc thông tin bảng lần
-đầu); thay_tab 1 ghi (+1 đọc lần đầu). Thông tin bảng (sheetId, locale) đọc một lần rồi nhớ trong đối tượng.
+Số lời gọi: doc 1 đọc; upsert_theo_khoa 2 đọc + 1 ghi (+1 ghi nhật ký, +thêm dòng); them_dong 1 đọc + 2 ghi (có khóa: +1 đọc cột khóa;
++1 đọc thông tin bảng lần đầu); thay_tab 1 ghi (+1 đọc lần đầu). Thông tin bảng (sheetId, locale) đọc một lần rồi nhớ trong đối tượng.
 """
 
 import re
@@ -27,7 +31,7 @@ from datetime import datetime
 
 from kho import kieu
 from kho.kieu import CONG_THUC, MAY, NGUOI
-from kho.loi import KhoLoi, KhoLoiHttp
+from kho.loi import KhoLoi, KhoLoiHttp, KhoMatKetNoi
 
 TAB_NHAT_KY = '_NHAT_KY'
 COT_NHAT_KY = ['Thời điểm', 'Email', 'Máy', 'Việc', 'Tab', 'Khóa', 'Cột', 'Cũ', 'Mới']
@@ -149,9 +153,11 @@ class Bang:
         return pd.DataFrame([{t: (kieu.chuoi(r.get(t)) or None) for t in tieu_de} for r in dong], columns=tieu_de)
 
     # ---------- ghi theo khóa ----------
-    def upsert_theo_khoa(self, ref, cot, khoa, dong, cot_ghi=None, ky_vong=None, them_moi=False, kiem_lai=True):
+    def upsert_theo_khoa(self, ref, cot, khoa, dong, cot_ghi=None, ky_vong=None, them_moi=False, kiem_lai=True, trung_ghi_dong_dau=False):
         """Ghi `dong` (danh sách dict có cột khóa) vào các dòng có sẵn theo khóa. cot_ghi: cột được ghi ở dòng có sẵn (mặc định mọi
-        cột MAY trừ khóa và công thức); cột NGUOI phải có ky_vong {khóa: {cột: giá trị lúc đọc}}. them_moi: khóa chưa có thì thêm dòng."""
+        cột MAY trừ khóa và công thức); cột NGUOI phải có ky_vong {khóa: {cột: giá trị lúc đọc}}. them_moi: khóa chưa có thì thêm dòng
+        (máy khác vừa thêm cùng khóa → xung đột, không thêm trùng). trung_ghi_dong_dau: khóa trùng trong bảng thì ghi vào dòng đầu và
+        cảnh báo dòng thừa thay vì từ chối (bảng chỉ mục mọi cột của máy — TRANG_THAI)."""
         cd = {c.ten: c for c in cot}
         if cot_ghi is None:
             cot_ghi = [c.ten for c in cot if c.chu == MAY and c.kieu != CONG_THUC and c.ten != khoa]
@@ -161,22 +167,25 @@ class Bang:
         thieu = [c for c in [khoa, *cot_ghi] if c not in vt]
         if thieu:
             raise KhoLoi(f'Tab "{ref.tab}" thiếu cột {thieu} — chạy dam_bao_cau_truc trước')
-        theo_khoa, trung = {}, set()
+        theo_khoa, trung = {}, {}
         for so, d in du_lieu:
             k = kieu.chuoi(d[vt[khoa]] if vt[khoa] < len(d) else '')
             if k:
-                (trung.add(k) if k in theo_khoa else theo_khoa.__setitem__(k, (so, d)))
+                (trung.setdefault(k, [theo_khoa[k][0]]).append(so) if k in theo_khoa else theo_khoa.__setitem__(k, (so, d)))
         kq, can_ghi, moi = KetQua(), [], []
         for d in dong:
             k = kieu.chuoi(d.get(khoa))
             if not k:
                 kq.canh_bao.append(f'Dòng không có "{khoa}" — bỏ qua: {d}')
-            elif k in trung:
+            elif k in trung and not trung_ghi_dong_dau:
                 kq.xung_dot.append({'khoa': k, 'cot': khoa, 'ly_do': 'khóa trùng trong bảng — sửa trên Sheet trước'})
             elif k not in theo_khoa:
                 (moi if them_moi else kq.khong_co).append(d if them_moi else k)
             else:
                 so, hien = theo_khoa[k]
+                if k in trung:
+                    kq.canh_bao.append(f'Khóa "{k}" trùng trong bảng "{ref.tab}" (dòng {", ".join(map(str, trung[k]))}) — ghi vào dòng '
+                                       f'{so}; xóa dòng thừa trên Sheet')
                 n_truoc = len(can_ghi) + len(kq.xung_dot)
                 for c in cot_ghi:
                     if c not in d:
@@ -194,11 +203,13 @@ class Bang:
         if can_ghi:
             self._ghi_o(ref, vt, can_ghi)
             if kiem_lai:
-                self._kiem_lai(ref, vt, khoa, can_ghi, kq)
+                self._kiem_lai(ref, vt, khoa, can_ghi, kq, theo_khoa, cd)
             kq.ghi = [(k, c) for k, c, *_ in can_ghi]
             self._nhat_ky(ref, [(k, c, cu, v) for k, c, _, v, cu in can_ghi], kq)
         if moi:
-            self._them(ref, cd, moi, tieu_de, kq, khoa)
+            for d in self._them(ref, cd, moi, tieu_de, kq, khoa):
+                kq.xung_dot.append({'khoa': kieu.chuoi(d.get(khoa)), 'cot': khoa,
+                                    'ly_do': 'máy khác vừa thêm dòng cùng khóa — đọc lại rồi ghi lại'})
         return kq
 
     def _ghi_o(self, ref, vt, can_ghi):
@@ -215,15 +226,19 @@ class Bang:
         for a in range(0, len(vung), _TOI_DA_VUNG):
             self.sr.sheets_ghi_nhieu(ref.file_id, vung[a:a + _TOI_DA_VUNG])
 
-    def _kiem_lai(self, ref, vt, khoa, can_ghi, kq):
-        """Đọc lại cột khóa: khóa không còn ở dòng đã ghi → ghi lại đúng dòng mới, báo dòng bị ghi nhầm."""
+    def _cot_khoa(self, ref, vt, khoa):
+        """Cột khóa đọc lại (một lượt đọc) → [(số dòng trên Sheet, khóa)] các dòng dữ liệu có khóa."""
         L = kieu.chu_cot(vt[khoa])
         cot_khoa = self.sr.sheets_doc(ref.file_id, [f'{ref.a1}!{L}:{L}'])[0]
-        o_dong = {}
-        for i, d in enumerate(cot_khoa):
-            k = kieu.chuoi(d[0] if d else '')
-            if i >= ref.dong_tieu_de and k:
-                o_dong.setdefault(k, i + 1)
+        return [(i + 1, k) for i, d in enumerate(cot_khoa) if i >= ref.dong_tieu_de and (k := kieu.chuoi(d[0] if d else ''))]
+
+    def _kiem_lai(self, ref, vt, khoa, can_ghi, kq, theo_khoa=None, cd=None):
+        """Đọc lại cột khóa: khóa không còn ở dòng đã ghi → ghi lại đúng dòng mới; ô đã ghi nhầm vào dòng của khóa khác được trả lại giá
+        trị của khóa đó theo bản đọc trước khi ghi (theo_khoa); báo dòng bị ghi nhầm."""
+        o_dong, khoa_o = {}, {}
+        for so, k in self._cot_khoa(ref, vt, khoa):
+            o_dong.setdefault(k, so)
+            khoa_o[so] = k
         lech = [x for x in can_ghi if o_dong.get(x[0]) != x[2]]
         if not lech:
             return
@@ -233,10 +248,36 @@ class Bang:
                 ghi_lai.append((k, c, o_dong[k], v, cu))
             else:
                 kq.xung_dot.append({'khoa': k, 'cot': c, 'ly_do': 'dòng không còn trong bảng khi ghi'})
+        tra = self._tra_lai(ref, vt, lech, ghi_lai, khoa_o, theo_khoa or {}, cd or {})
+        da_tra = {(so, c) for _, c, so, _, _ in tra}
         for so in sorted({x[2] for x in lech}):
-            kq.canh_bao.append(f'Dòng {so} của "{ref.tab}" đổi chỗ trong lúc ghi nên bị ghi nhầm — xem lịch sử phiên bản của Sheet')
-        if ghi_lai:
-            self._ghi_o(ref, vt, ghi_lai)
+            het = all((so, c) in da_tra for _, c, s2, _, _ in lech if s2 == so)
+            kq.canh_bao.append(f'Dòng {so} của "{ref.tab}" đổi chỗ trong lúc ghi nên bị ghi nhầm — '
+                               + ('đã trả lại giá trị cũ (xem lịch sử phiên bản của Sheet nếu cần)' if het else 'xem lịch sử phiên bản của Sheet'))
+        if ghi_lai or tra:
+            self._ghi_o(ref, vt, ghi_lai + tra)
+
+    def _tra_lai(self, ref, vt, lech, ghi_lai, khoa_o, theo_khoa, cd):
+        """Ô (dòng so, cột c) vừa ghi nhầm — dòng so giờ là của khóa khác có trong bản đọc trước khi ghi — còn đúng giá trị mình vừa
+        ghi (một lượt đọc các ô đó: không ai sửa sau) và không thuộc phần ghi lại → [(khóa, cột, dòng, giá trị theo bản đọc, giá trị
+        nhầm)] để ghi trả."""
+        bi_ghi = {(so, c) for _, c, so, _, _ in ghi_lai}
+        ung = []
+        for _, c, so, v, _ in lech:
+            k2 = khoa_o.get(so)
+            if k2 is None or k2 not in theo_khoa or (so, c) in bi_ghi:
+                continue
+            d2 = theo_khoa[k2][1]
+            ung.append((k2, c, so, d2[vt[c]] if vt[c] < len(d2) else '', v))
+        if not ung:
+            return []
+        hien = self.sr.sheets_doc(ref.file_id, [f'{ref.a1}!{kieu.chu_cot(vt[c])}{so}' for _, c, so, _, _ in ung])
+        out = []
+        for (k2, c, so, cu2, v), o in zip(ung, hien):
+            gt = o[0][0] if o and o[0] else ''
+            if kieu.bang_nhau(gt, v, cd[c]) if c in cd else kieu.chuoi(gt) == kieu.chuoi(v):
+                out.append((k2, c, so, cu2, v))
+        return out
 
     def _nhat_ky(self, ref, thay_doi, kq):
         if not thay_doi:
@@ -248,13 +289,13 @@ class Bang:
         vung = f"'{TAB_NHAT_KY}'!A1:{kieu.chu_cot(len(COT_NHAT_KY) - 1)}1"
         try:
             try:
-                self.sr.sheets_noi_dong(ref.file_id, vung, dong)
+                self.sr.sheets_noi_dong(ref.file_id, vung, dong, thu_lai_mang=True)    # dòng nhật ký trùng vô hại
             except KhoLoiHttp as e:
                 if e.status != 400 or self._tab(BangRef(ref.file_id, TAB_NHAT_KY), lam_moi=True) is not None:
                     raise
                 self.sr.sheets_cap_nhat(ref.file_id, self._tao_nhat_ky())
                 self._tt.pop(ref.file_id, None)
-                self.sr.sheets_noi_dong(ref.file_id, vung, dong)
+                self.sr.sheets_noi_dong(ref.file_id, vung, dong, thu_lai_mang=True)
         except KhoLoi as e:
             kq.canh_bao.append(f'Không ghi được nhật ký {TAB_NHAT_KY}: {e}')
 
@@ -286,19 +327,43 @@ class Bang:
                     loc.append(d)
             dong = loc
         if dong:
-            self._them(ref, {c.ten: c for c in cot}, dong, tieu_de, kq, khoa)
+            kq.khong_doi += [kieu.chuoi(d.get(khoa)) for d in self._them(ref, {c.ten: c for c in cot}, dong, tieu_de, kq, khoa)]
         return kq
 
     def _them(self, ref, cd, dong, tieu_de, kq, khoa=None):
+        """values.append các dòng rồi đặt định dạng / công thức. khoa: đọc lại cột khóa ngay trước khi gửi, bỏ dòng có khóa vừa có
+        (máy khác vừa thêm); lỗi mạng sau khi gửi thì đọc lại cột khóa: đủ khóa → máy chủ đã chèn, chưa có → gửi lại.
+        → [dict bị bỏ vì khóa vừa có]."""
         vt = self._vi_tri(tieu_de)
         thua = sorted({k for d in dong for k in d if not k.startswith('_') and k not in vt})
         if thua:
             raise KhoLoi(f'Tab "{ref.tab}" thiếu cột {thua} — chạy dam_bao_cau_truc trước')
+        bo = []
+        if khoa:
+            da_co = {k for _, k in self._cot_khoa(ref, vt, khoa)}
+            bo = [d for d in dong if kieu.chuoi(d.get(khoa)) in da_co]
+            dong = [d for d in dong if kieu.chuoi(d.get(khoa)) not in da_co]
+            if not dong:
+                return bo
         gia_tri = [[(kieu.gia_tri_ghi(d.get(t), cd[t]) if t in cd else (kieu.chuoi(d[t]) if t in d else None)) if t else None
                     for t in tieu_de] for d in dong]
         h, n = ref.dong_tieu_de, len(tieu_de)
-        kq_noi = self.sr.sheets_noi_dong(ref.file_id, f'{ref.a1}!A{h}:{kieu.chu_cot(n - 1)}{h}', gia_tri)
-        r1, r2 = _dong_trong_vung(kq_noi['updates']['updatedRange'])
+        for lan in range(3):
+            try:
+                kq_noi = self.sr.sheets_noi_dong(ref.file_id, f'{ref.a1}!A{h}:{kieu.chu_cot(n - 1)}{h}', gia_tri)
+                r1, r2 = _dong_trong_vung(kq_noi['updates']['updatedRange'])
+                break
+            except KhoMatKetNoi:
+                if not khoa or lan == 2:
+                    raise
+                o = {k: so for so, k in self._cot_khoa(ref, vt, khoa)}
+                co = [o[kieu.chuoi(d.get(khoa))] for d in dong if kieu.chuoi(d.get(khoa)) in o]
+                if len(co) == len(dong):
+                    r1, r2 = min(co), max(co)                   # máy chủ đã chèn rồi mới mất kết nối: không gửi lại
+                    break
+                if co:
+                    raise KhoLoi(f'Mất kết nối lúc thêm dòng vào "{ref.tab}": {len(co)}/{len(dong)} khóa đã có trên Sheet — kiểm trên '
+                                 'Sheet rồi thêm lại phần thiếu') from None
         kq.dong_them = (r1, r2)
         kq.them += [kieu.chuoi(d.get(khoa)) for d in dong] if khoa else []
         sid, locale = self.sheet_id(ref), self.locale(ref.file_id)
@@ -321,6 +386,7 @@ class Bang:
                                                'formulaValue': kieu.cong_thuc_dong(c.cong_thuc, r, chu, locale)}}]} for r in range(r1, r2 + 1)]}})
         if rq:
             self.sr.sheets_cap_nhat(ref.file_id, rq)
+        return bo
 
     # ---------- thay cả tab ----------
     def thay_tab(self, ref, tieu_de, dong, cot=()):

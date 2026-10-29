@@ -38,8 +38,9 @@ def so_to_tu_ten(ten):
 
 
 def _ghi_json(path, obj):
-    """Ghi qua <tên>.tmp rồi đổi tên (bộ chạy kho không đẩy file .tmp)."""
-    tmp = Path(f'{path}.tmp')
+    """Ghi qua <tên>.<pid>.tmp rồi đổi tên (bộ chạy kho không đẩy file .tmp). Tên tạm theo tiến trình: lượt đọc ngầm và Đọc lại trên
+    trang cùng ghi một tờ thì mỗi bên đổi tên file tạm của mình — trước 29/10/2026 tên chung, bên sau FileNotFoundError, cả lượt chết."""
+    tmp = Path(f'{path}.{os.getpid()}.tmp')
     tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf-8')
     os.replace(tmp, path)
 
@@ -269,14 +270,13 @@ def _cong_nhan_ms(idx, cac_file, out_dir, cach, q):
     log = dong.append
     try:
         phien = doc_dgn.PhienMicroStation(pid_dir=out_dir, log=log).__enter__()
-    except doc_dgn.LoiMicroStation as e:
-        q.put(('loi_phien', idx, str(e), [p for p, _ in cac_file]))
+    except doc_dgn.MicroStationDangMo:
+        # COM đơn thể hiện: không có ustation.exe mới, đối tượng là MicroStation của phiên khác → phiên tự từ chối, không dùng chung
+        q.put(('loi_phien', idx, 'MicroStation không mở thêm được cửa sổ riêng (COM đơn thể hiện)', [p for p, _ in cac_file]))
         q.put(('het', idx))
         return
-    if not phien.moi:
-        # COM đơn thể hiện: không có ustation.exe mới, đối tượng này là MicroStation của phiên khác → không dùng chung, không Quit nó
-        phien.app = None
-        q.put(('loi_phien', idx, 'MicroStation không mở thêm được cửa sổ riêng (COM đơn thể hiện)', [p for p, _ in cac_file]))
+    except doc_dgn.LoiMicroStation as e:
+        q.put(('loi_phien', idx, str(e), [p for p, _ in cac_file]))
         q.put(('het', idx))
         return
     q.put(('san_sang', idx, phien.pid))
@@ -391,6 +391,7 @@ def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
 
 
 def _giai_doan_2(a, viec, da_dat, out_dir, loi):
+    loi_gd1 = loi                                     # file không đọc được ở giai đoạn 1: không trừ vào số tờ giai đoạn 2 đã ghi (rà soát T9-904)
     # Tờ tách từ file tổng: bỏ nếu cùng đợt có file riêng, hoặc đã có JSON từ file riêng (trừ --ghi-de)
     chon = []
     for v in viec:
@@ -450,7 +451,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
         if kq['loi']:
             loi += 1
         _ghi_json(out_dir / f'{to_j}.json', kq)
-    print(f'XONG: {max(0, len(chon) - loi)}/{len(chon)} tờ ghi vào {out_dir}' + (f', {loi} lỗi' if loi else ''))
+    print(f'XONG: {len(chon) - (loi - loi_gd1)}/{len(chon)} tờ ghi vào {out_dir}' + (f', {loi} lỗi' if loi else ''))
     return 1 if loi else 0
 
 

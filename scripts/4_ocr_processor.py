@@ -31,7 +31,9 @@ Engine OCR (--engine, mặc định config.OCR_ENGINE):
              (llm_ocr.kiem_ket_noi, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
              --skip-ocr và --che-do tiep-nhan / tong-hop không kiểm.
   tesseract  chỉ cục bộ, không gửi gì ra ngoài.
-Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn.
+Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn. Một hồ sơ ném lỗi không dừng cả phiên
+(tat-ca, 29/10/2026): dòng ✗, một dòng rà soát "Chưa OCR xong", tong_ket.json ghi 'ho_so_loi'; hồ sơ khác vẫn có bảng + tổng kết, thoát mã 1.
+Tiến trình con bị ngắt (pool vỡ, mọi hồ sơ còn lại cùng rơi) ghi POOL_VO và khuyên giảm --workers thay vì sửa file PDF.
 
 Cách chạy:
   python -X utf8 scripts/4_ocr_processor.py --dot dot01 --source "data/bac_ninh/viet_yen/dau_vao/ho_so_quet/<bộ>" --engine llm --workers 4
@@ -55,6 +57,7 @@ import sys
 import time
 import unicodedata
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
@@ -164,8 +167,9 @@ def reparse_batch(batch_dir):
     return target, len(all_rows)
 
 
-def tong_ket(dot, entries, groups, rows, stats, env=None, t0=None, t1=None, ghi_chu=''):
-    """Nội dung tong_ket.json — một chỗ duy nhất cho cả chạy OCR và dựng lại (--chi-tao-ra-soat) để Bước 5 / tinh_trang đọc đủ khóa."""
+def tong_ket(dot, entries, groups, rows, stats, env=None, t0=None, t1=None, ghi_chu='', ho_so_loi=None):
+    """Nội dung tong_ket.json — một chỗ duy nhất cho cả chạy OCR và dựng lại (--chi-tao-ra-soat) để Bước 5 / tinh_trang đọc đủ khóa.
+    ho_so_loi {mã: lỗi}: hồ sơ ném lỗi khi OCR (chế độ tat-ca) — ghi khóa 'ho_so_loi' để dựng lại bảng giữ dòng "Chưa OCR xong"."""
     tt = [e.trang_thai for e in entries]
     d = {'batch_id': dot, 'dot': dot, 'dia_ban': config.DIA_BAN, 'thoi_gian': datetime.now().isoformat(timespec='seconds'),
          'moi_truong': env or {}, 'pdf_hop_le': tt.count('ok'), 'pdf_bo_qua': tt.count('bo_qua'), 'pdf_loi': tt.count('loi'),
@@ -181,7 +185,26 @@ def tong_ket(dot, entries, groups, rows, stats, env=None, t0=None, t1=None, ghi_
          'dong_co_van_de': sum(1 for r in rows if r.get('_issues'))}
     if ghi_chu:
         d['ghi_chu'] = ghi_chu
+    if ho_so_loi:
+        d['ho_so_loi'] = dict(ho_so_loi)
     return d
+
+
+POOL_VO = 'BrokenProcessPool: tiến trình con bị ngắt (thiếu RAM / lỗi bản địa) — thường không phải lỗi file của hồ sơ này'
+
+
+def _dong_ho_so_loi(ma, docs, loi):
+    """Hồ sơ ném lỗi khi OCR (không có JSON): một dòng rà soát phân loại "Chưa OCR xong" (như trang chưa OCR, _loi_note) để người kiểm
+    thấy hồ sơ trong bảng và Bước 5 không lặng lẽ bỏ nó. docs: {'GCN': [ManifestEntry], 'GT': [...]} của hồ sơ. loi = POOL_VO (pool
+    vỡ: mọi hồ sơ còn chờ / đang chạy cùng rơi) thì khuyên giảm số hồ sơ song song thay vì sửa file."""
+    files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': 0}
+    rows, _ = validate.build_rows(ma, [], [], None, files)
+    cach = ('giảm "Hồ sơ xử lý song song" (--workers) rồi chạy lại hồ sơ này với mã phiên mới' if loi == POOL_VO
+            else 'sửa / xin lại file PDF rồi chạy lại hồ sơ này với mã phiên mới')
+    for n, r in enumerate(rows, 1):
+        r.update({'_id': f'{ma}#{n}', '_phan_loai': 'Chưa OCR xong', '_so_trang': '0 / 0',
+                  '_issues': [f'CHƯA OCR XONG: lỗi khi xử lý hồ sơ ({loi[:160]}); {cach}']})
+    return rows
 
 
 TRANG_KEYS = ('trang_ok', 'trang_loi', 'trang_thieu_engine', 'trang_text_layer', 'trang_llm', 'trang_tesseract', 'trang_het_han_muc', 'trang_chua_ocr')
@@ -259,11 +282,19 @@ def rebuild_ra_soat(batch_dir):
         files = json.load(f)['files']
     entries = [ingest.ManifestEntry(**{k: v for k, v in e.items() if k in ingest.ManifestEntry.__dataclass_fields__}) for e in files]
     groups = ingest.group_by_ho_so(entries)
+    tk = batch_dir / 'tong_ket.json'
+    try:                                      # hồ sơ lỗi khi OCR (không có JSON) ghi trong tổng kết: giữ dòng "Chưa OCR xong" của chúng
+        ho_so_loi = (json.loads(tk.read_text(encoding='utf-8')).get('ho_so_loi') or {}) if tk.exists() else {}
+    except (OSError, ValueError):
+        ho_so_loi = {}
+    co_json = {hs.get('ma_ho_so') for hs in hs_list}
+    for ma, loi in ho_so_loi.items():
+        if ma in groups and ma not in co_json:
+            rows += _dong_ho_so_loi(ma, groups[ma], loi)
     target = batch_dir / 'ra_soat.xlsx'
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
     target = write_ra_soat(batch_dir, rows, entries, groups, target)
-    tk = batch_dir / 'tong_ket.json'
     if not tk.exists():
         thieu = [ma for ma in groups if ma not in {hs.get('ma_ho_so') for hs in hs_list}]
         if thieu:
@@ -392,7 +423,10 @@ def chon_engine(engine, env, kiem_mang=True):
         if provs and kiem_mang:
             ok, ly_do = llm_ocr.kiem_ket_noi(provs)
             loi = None if ok else f'máy này không gọi được model OCR ({ly_do})'
-        if loi is None:
+        if loi is None and not kiem_mang:         # --skip-ocr: không trang nào được gửi đi, cũng chưa kiểm 9router
+            print('   OCR bằng LLM: ' + ', '.join(f"{p['name']} ({p['model']} @ {p['base_url']})" for p in provs)
+                  + ' — --skip-ocr: không OCR, không gửi ảnh ra ngoài (chỉ lập manifest + ảnh trang), chưa kiểm kết nối 9router')
+        elif loi is None:
             print('   OCR bằng LLM: ' + ', '.join(f"{p['name']} ({p['model']} @ {p['base_url']})" for p in provs)
                   + f' — ảnh giấy tờ được gửi ra ngoài máy; chờ tối đa {config.LLM_TIMEOUT:g} s/yêu cầu, dò hướng trang: {config.ROTATE_DETECT}'
                   + (', đọc lại dòng viết tay' if config.LLM_DOC_LAI_VIET_TAY else ''))
@@ -638,6 +672,7 @@ def main():
     stats = {'ho_so': len(groups), 'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0,
              'trang_tesseract': 0, 'trang_het_han_muc': 0, 'trang_chua_ocr': 0}
     jobs = {ma: (ma, docs, batch_dir, out_dir, args.skip_ocr, engine) for ma, docs in groups.items()}
+    ho_so_loi = {}                            # mã → lỗi: một hồ sơ lỗi không dừng cả phiên (như vong_nhan_viec của phiên nhiều máy)
     t0 = datetime.now()
 
     def _done(i, ma, rows, n_issues, st):
@@ -649,14 +684,29 @@ def main():
         print(f'   • [{i}/{len(groups)}] {ma}: GCN {len(docs["GCN"])} file, GT {len(docs["GT"])} file '
               f'→ {len(rows)} dòng người–thửa; vấn đề: {n_issues}  ({giay:.0f} s, tổng {(datetime.now() - t0).total_seconds() / 60:.1f} phút)', flush=True)
 
+    def _loi(i, ma, e):
+        ho_so_loi[ma] = POOL_VO if isinstance(e, BrokenProcessPool) else f'{type(e).__name__}: {e}'
+        all_rows.extend(_dong_ho_so_loi(ma, groups[ma], ho_so_loi[ma]))
+        print(f'   ✗ [{i}/{len(groups)}] {ma}: lỗi khi OCR — {ho_so_loi[ma]}', flush=True)
+
     if workers == 1:
         for i, (ma, job) in enumerate(jobs.items(), 1):
-            _done(i, ma, *process_ho_so(*job))
+            try:
+                kq = process_ho_so(*job)
+            except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả phiên
+                _loi(i, ma, e)
+                continue
+            _done(i, ma, *kq)
     else:                                     # hồ sơ nào xong in trước (as_completed), không chờ hồ sơ chậm nhất
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(process_ho_so_star, job): ma for ma, job in jobs.items()}
             for i, fut in enumerate(as_completed(futs), 1):
-                _done(i, futs[fut], *fut.result())
+                try:
+                    kq = fut.result()
+                except Exception as e:  # noqa: BLE001 — như trên; tiến trình con bị ngắt → BrokenProcessPool cho mọi hồ sơ còn lại (_loi ghi POOL_VO)
+                    _loi(i, futs[fut], e)
+                    continue
+                _done(i, futs[fut], *kq)
     all_rows.sort(key=lambda r: (r['_ma_ho_so'], int(r['_id'].rsplit('#', 1)[1])))
     t1 = datetime.now()
     tong_giay = (t1 - t0).total_seconds()
@@ -674,12 +724,13 @@ def main():
     # Bảng rà soát sửa được + file bỏ qua
     bang_ra_soat = write_ra_soat(out_dir, all_rows, entries, groups)
 
-    summary = tong_ket(args.dot, entries, groups, all_rows, stats, env, t0, t1)
+    summary = tong_ket(args.dot, entries, groups, all_rows, stats, env, t0, t1, ho_so_loi=ho_so_loi)
     with open(out_dir / 'tong_ket.json', 'w', encoding='utf-8') as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
 
     print('\n' + '=' * 80)
-    print('✅ HOÀN THÀNH OCR (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)')
+    print('✅ HOÀN THÀNH OCR' + (f' — {len(ho_so_loi)} HỒ SƠ LỖI, CHƯA OCR' if ho_so_loi else '')
+          + ' (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)')
     print(f'📁 {out_dir}')
     print(f'   Bước tiếp: mở {bang_ra_soat} (hoặc trang Rà soát OCR), đối chiếu với ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm" cho từng dòng')
     print(f'⏱ Tổng thời gian OCR: {tong_giay / 60:.1f} phút ({t0:%H:%M:%S} → {t1:%H:%M:%S}, {len(groups)} hồ sơ, {workers} hồ sơ chạy cùng lúc)')
@@ -690,6 +741,16 @@ def main():
     print(f'   Dòng người–thửa: {len(all_rows)}; đủ C/D/I/J: {summary["du_CDIJ"]}; cần bổ sung: {summary["can_bo_sung"]}; '
           f'có vấn đề phải kiểm: {summary["dong_co_van_de"]}')
     print('=' * 80)
+    if ho_so_loi:                             # mã thoát 1 như --tham-gia khi có hồ sơ lỗi; kết quả các hồ sơ khác đã ghi đủ
+        ds = list(ho_so_loi)
+        roi = [m for m in ds if ho_so_loi[m] == POOL_VO]
+        cach = 'Sửa / xin lại file PDF rồi chạy' if not roi else (
+            f'{len(roi)} hồ sơ ({", ".join(roi[:8])}{"…" if len(roi) > 8 else ""}) rơi vì tiến trình con bị ngắt (thiếu RAM / lỗi bản địa, thường '
+            'không phải lỗi file): giảm "Hồ sơ xử lý song song" (--workers)'
+            + ('; hồ sơ còn lại: sửa / xin lại file PDF' if len(roi) < len(ds) else '') + '; rồi chạy')
+        raise SystemExit(f'✗ {len(ds)} hồ sơ lỗi khi OCR ({", ".join(ds[:8])}{"…" if len(ds) > 8 else ""}) — xem dòng ✗ ở trên; bảng rà soát '
+                         f'có một dòng "Chưa OCR xong" cho mỗi hồ sơ này, các hồ sơ khác rà soát được ngay. {cach} '
+                         'Bước 4 riêng các hồ sơ đó với mã phiên mới (đặt "Loại bỏ" cho dòng "Chưa OCR xong" ở phiên này)')
 
 
 if __name__ == '__main__':
