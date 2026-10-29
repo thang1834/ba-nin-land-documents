@@ -4,6 +4,8 @@ Viết theo logic đang chạy trong scripts/ và theo tài liệu nghiệp vụ
 Scan OCR" (bản 10/2026). Chỗ nào chương trình làm khác tài liệu (đã chốt với người dùng sau) thì ghi rõ.
 Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) nuôi trang Hỏi đáp của giao diện và hoi_dap_markdown() — mục 9 ở đây, mục 8 của
 HUONG_DAN_SU_DUNG.md giống từng chữ (test so khớp): sửa HOI_DAP rồi chép Markdown sang HUONG_DAN.
+MUC (Hướng dẫn chi tiết) khớp nội dung HUONG_DAN mục 1–7: tests/test_tai_lieu_khop_ma.py kiểm mục tương ứng, "Hướng dẫn chi tiết mục N",
+đánh số bước theo giao diện (không có Bước 6), số liệu (thời gian OCR, số ô form) và câu V/W.
 """
 
 import re
@@ -36,7 +38,7 @@ Một **phiên** là một bộ hồ sơ quét được đưa vào cùng lúc (v
 |---|---|---|---|
 | 1 | Quét GCN và giấy tờ tùy thân, đặt tên file đúng quy cách, chép vào thư mục đầu vào của địa bàn | Người quét | Máy quét, Explorer |
 | 2 | **Bước 0** kiểm tra (luồng hồ sơ quét): máy này có gọi được model OCR không, tên file, hồ sơ đủ GCN + GT, số trang, mã phiên chưa có kết quả OCR | Người vận hành | Trang **Chạy bước OCR** |
-| 3 | **Bước 4** OCR: tự xếp mỗi hồ sơ một thư mục, đọc từng trang bằng AI, trích thông tin, ghép người–thửa, lập bảng rà soát | Máy (15–60 phút/phiên) | Trang **Chạy bước OCR** |
+| 3 | **Bước 4** OCR: tự xếp mỗi hồ sơ một thư mục, đọc từng trang bằng AI, trích thông tin, ghép người–thửa, lập bảng rà soát | Máy (cả phiên ~3 800 trang khoảng 2–3 giờ; giao diện ước trước khi chạy) | Trang **Chạy bước OCR** |
 | 4 | **Rà soát**: đối chiếu từng dòng với ảnh, sửa ô sai, đặt *Đã kiểm* / *Loại bỏ* | Người kiểm | Trang **Rà soát OCR** |
 | 5 | **Bước 5** xuất báo cáo Excel theo mẫu, tự kiểm công thức | Người vận hành | Trang **Chạy bước OCR** |
 | 6 | Bàn giao: file báo cáo + thư mục hồ sơ của phiên | Người vận hành | Explorer |
@@ -116,7 +118,7 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 
 ## 4. Chạy Bước 0 và Bước 4
 
-Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (OCR)*): chọn **Mã phiên đang làm** ở trên cùng (chỉ liệt kê phiên của luồng này; đặt mã mới cho bộ hồ sơ này, ví dụ `phien_2026-10-24_NP`) — mã này dùng chung Bước 4 và Bước 5 của phiên, mỗi bộ hồ sơ quét một phiên; thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo` đánh dấu ✓ bước đã có kết quả. Bước 0 ở đây chỉ kiểm công cụ / khóa OCR, hồ sơ quét và kết quả OCR của phiên — luồng Excel có trang **Chạy bước Excel** riêng với bước Kiểm tra của nó. Cả ứng dụng mỗi lúc chỉ chạy một việc: đang chạy bước ở trang Chạy bước Excel thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước Excel" và nút Chạy khóa.
+Trên trang **Chạy bước OCR** (thanh bên, mục *Luồng hồ sơ quét (OCR)*): chọn **Mã phiên đang làm** ở trên cùng (chỉ liệt kê phiên của luồng này; đặt mã mới cho bộ hồ sơ này, ví dụ `phien_2026-10-24_NP`; mặc định `phien_<ngày>` như trang Chạy bước Excel — trùng mã Bước 1 chạy cùng ngày thì hai luồng dùng chung thư mục `dot/phien_<ngày>/`, không đè kết quả của nhau) — mã này dùng chung Bước 4 và Bước 5 của phiên, mỗi bộ hồ sơ quét một phiên; thanh bước `0 · Kiểm tra → 4 · OCR → 5 · Báo cáo` đánh dấu ✓ bước đã có kết quả. Bước 0 ở đây chỉ kiểm công cụ / khóa OCR, hồ sơ quét và kết quả OCR của phiên — luồng Excel có trang **Chạy bước Excel** riêng với bước Kiểm tra của nó. Cả ứng dụng mỗi lúc chỉ chạy một việc: đang chạy bước ở trang Chạy bước Excel thì trang này báo "Đang chạy … — xem/dừng ở trang Chạy bước Excel" và nút Chạy khóa.
 
 **Bước 0 — Kiểm tra** (bấm *0 · Kiểm tra*):
 1. Ô *Hồ sơ quét định OCR* (bắt buộc): chọn thư mục bộ vừa chép. Khung **Sẵn sàng?** bên phải đếm PDF/ZIP trong `dau_vao/ho_so_quet/` và báo máy này có gọi được model OCR không (OCR chỉ chạy ở máy có 9router; máy khác chỉ cảnh báo, vẫn tiếp nhận / tổng hợp / rà soát được).
@@ -139,11 +141,11 @@ Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ 
 
 Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ *Chưa kiểm*) → mỗi dòng là một cặp **người – GCN/thửa**.
 
-**Khung ảnh** (bên phải): nút **GCN** / **GT (thẻ)** nhảy tới loại giấy; ◀ ▶ hoặc phím ←/→ đổi trang; lăn chuột phóng quanh con trỏ; kéo để di; `0` vừa khung, `1` kích thước thật; `R` xoay; `T` xem văn bản máy đọc của trang; `F` hoặc ⛶ toàn màn hình (Esc thoát); nút **Mở rộng** mở hộp thoại lớn. Bấm vào ảnh trước khi dùng phím.
+**Khung ảnh** (bên phải): nút **GCN** / **GT (thẻ)** nhảy tới loại giấy; ◀ ▶ hoặc phím ←/→ (`PageUp`/`PageDown`) đổi trang; lăn chuột, `+`/`−` hoặc nhấp đúp (×2) phóng quanh con trỏ; kéo để di; `0` vừa khung, `1` kích thước thật; `R` xoay; `T` xem văn bản máy đọc của trang; `F` hoặc ⛶ toàn màn hình (Esc thoát); nút **Mở rộng** mở hộp thoại lớn. Bấm vào ảnh trước khi dùng phím.
 
 **Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; dưới là thống kê + mã dòng và các **chip vàng** vấn đề máy phát hiện. Nút **?** (cạnh **↻ Đọc lại**) liệt kê cách làm và phím tắt.
 
-**Form** (bên trái, cuộn riêng): trạng thái, ghi chú và nút Lưu ở trên cùng; 27 ô dữ liệu bên dưới; ô có 🟨 là ô máy đọc không chắc (trống hoặc mờ). Phím tắt ngoài ảnh: `Ctrl+Enter` lưu, `Ctrl+Shift+Enter` lưu và sang dòng kế.
+**Form** (bên trái, cuộn riêng): trạng thái, ghi chú và nút Lưu ở trên cùng; 26 ô dữ liệu bên dưới, tên theo chữ cột báo cáo (`C · Số phát hành GCN` … `AY · Phân loại thửa đất`; *Thời hạn trên GCN* chỉ là ghi chú, không có ô); ô có 🟨 là ô máy đọc không chắc (trống hoặc mờ). Phím tắt ngoài ảnh: `Ctrl+Enter` lưu, `Ctrl+Shift+Enter` lưu và sang dòng kế.
 
 **Màu chấm đầu mỗi dòng** (cũng là màu hàng trong `ra_soat.xlsx`):
 - 🔴 **đỏ**: hồ sơ thiếu GCN hoặc GT, trang chưa OCR xong, người không có thẻ, hoặc không đọc ra thông tin nào → bổ sung giấy / quét lại / chạy lại, hoặc *Loại bỏ* nếu là thẻ rác.
@@ -151,7 +153,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 - 🟡 **vàng**: thiếu một trường quan trọng, đọc mờ hoặc chữ viết tay không chắc → xem ảnh, điền tay.
 - ⚪ không có cảnh báo: vẫn phải đối chiếu bốn trường bắt buộc trước khi đặt *Đã kiểm*.
 
-**Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay* (ô *Mã hồ sơ* bắt buộc, và ít nhất một trong *Họ và tên*, *Số định danh / CCCD*, *Ngày sinh*; bấm nút **Thêm dòng** — Enter trong ô không thêm; dòng tay vào bảng với trạng thái *Đã kiểm*; đang chạy Bước 4/5 trên phiên này thì chờ xong). Thêm dòng bằng Excel mà chép một dòng có sẵn thì xóa ô *ID dòng* của dòng chép (giữ ID thì Bước 5 báo ⚠ ID dòng trùng).
+**Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay* (ô *Mã hồ sơ* bắt buộc, và ít nhất một trong *H · Họ và tên*, *I · Số định danh / CCCD*, *J · Ngày sinh*; bấm nút **Thêm dòng** — Enter trong ô không thêm; dòng tay vào bảng với trạng thái *Đã kiểm*; đang chạy Bước 4/5 trên phiên này thì chờ xong). Thêm dòng bằng Excel mà chép một dòng có sẵn thì xóa ô *ID dòng* của dòng chép (giữ ID thì Bước 5 báo ⚠ ID dòng trùng).
 
 Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa bằng Excel xong bấm **↻ Đọc lại**. Ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm **↻ Đọc lại**; bảng bị sửa ngoài (Excel, tab khác vừa lưu) thì Lưu báo *Bảng đã bị sửa ngoài* — bấm **↻ Đọc lại** rồi sửa lại. Mỗi lần lưu đều có bản sao lưu trong `dot/<mã phiên>/log/sao_luu_ra_soat/`.
 
@@ -167,7 +169,8 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 - Đọc được CCCD không có nghĩa là đã xác thực; cột trạng thái xác thực (BB, BE) chỉ điền khi có căn cứ.
 - Địa chỉ thửa: máy chuyển sang dạng `<thôn/xứ đồng>, <TDP sau sáp nhập>, <Phường>, TP. Bắc Ninh` theo bảng tra; không tra được thì giữ nguyên địa chỉ gốc và đưa vào *Xem lại* — người kiểm không đoán TDP/phường mới.
 - Mã xã (cột B): chương trình tra **theo phường sau sáp nhập** của từng thửa (quyết định 23/10/2026), khác tài liệu nghiệp vụ cũ ghi một mã cố định. Không tra được thì để trống và báo trong *Xem lại*.
-- Cột tính (V/W tờ thửa bản đồ, Y tổng diện tích, AC/AD hình thức – thời hạn, AX tên file, AZ/BA giấy tờ) do công thức trong mẫu sinh ra; không nhập tay.
+- Cột tính (Y tổng diện tích, AC/AD hình thức – thời hạn, AX tên file, AZ/BA giấy tờ) do công thức trong mẫu sinh ra; không nhập tay.
+- **V/W** (tờ / thửa bản đồ địa chính): máy tính từ T/U (tờ < 55 thì cộng 100), Bước 5 tính lại khi ô trống; khác bản đồ địa chính hiện hành thì người kiểm sửa tay ở ô *V · Số tờ BĐĐC* / *W · Số thửa BĐĐC* — giá trị sửa được giữ.
 
 ## 7. Xuất báo cáo và bàn giao
 
@@ -223,7 +226,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | `Đang có người giữ "…"` | Máy khác đang chạy cùng việc: chờ xong; máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
 | Chế độ kho, Bước 0 *Sắp xếp* / Bước 4: "… vừa được tải lên (mới nhất …) — có người đang tải lên?" hoặc "Dừng sắp xếp sau N/M file đã dời" | Có người đang tải file thẳng lên thư mục hồ sơ quét trên web Drive, hoặc máy khác vừa tải qua app: chờ tải xong, đến giờ ghi trong thông báo thì chạy lại. Tải hồ sơ lên bằng app, không kéo thả trên web Drive |
-| `Không thêm được dòng: chưa có Họ tên, Số định danh hay Ngày sinh` (Rà soát OCR, Thêm dòng tay) | Điền ít nhất một trong ba ô *Họ và tên*, *Số định danh / CCCD*, *Ngày sinh* rồi bấm **Thêm dòng** (dòng tay vào bảng với trạng thái *Đã kiểm* và đi thẳng vào báo cáo Bước 5) |
+| `Không thêm được dòng: chưa có Họ tên, Số định danh hay Ngày sinh` (Rà soát OCR, Thêm dòng tay) | Điền ít nhất một trong ba ô *H · Họ và tên*, *I · Số định danh / CCCD*, *J · Ngày sinh* rồi bấm **Thêm dòng** (dòng tay vào bảng với trạng thái *Đã kiểm* và đi thẳng vào báo cáo Bước 5) |
 | Chữ tiếng Anh trên trang: *Drag and drop files here*, nút *Upload*, *… per file*, *Press Enter to apply*, *Running…* / *Stop*, *Download as CSV* | Chữ cố định của Streamlit, không dịch được: kéo thả file vào khung hoặc bấm *Upload* để chọn file (*… per file* = dung lượng tối đa mỗi file); *Press Enter to apply* = bấm Enter để nhận giá trị ô; *Running…* / *Stop* ở góc trên phải là trang đang vẽ lại, không phải nút dừng bước (dừng bước dùng **⏹ Dừng**); *Download as CSV* tải bảng đang xem |
 | Chế độ kho, Bước 0 báo ⚠ "… file/thư mục trùng tên trong cùng thư mục trên kho" | Trên kho có hai file (hoặc hai thư mục) cùng tên ở cùng chỗ; app chỉ đọc bản tải lên sớm nhất, bản kia bị bỏ qua. Gửi danh sách trong thông báo cho quản trị để giữ bản đúng, bỏ bản kia, rồi chạy lại Bước 0 |
 | Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
@@ -273,7 +276,7 @@ HOI_DAP = [
      '''*Địa bàn* là tỉnh / phường (thư mục `data/<tỉnh>/<phường>/`, chọn ở thanh bên). *Tổ dân phố* (TDP) là đơn vị làm hằng ngày trong địa bàn (ô *Tổ dân phố* ở thanh bên). *Phiên* là một mã dùng chung các bước của một luồng: luồng Excel mỗi TDP một phiên (Bước 1–3), luồng OCR mỗi bộ hồ sơ quét một phiên (Bước 4–5); mọi kết quả của phiên nằm trong `dot/<mã phiên>/`. Trước 24/10/2026 phiên gọi là *đợt*, nên thư mục vẫn tên `dot/`.'''),
     ('Chung',
      'Đặt mã phiên thế nào?',
-     '''Ô *Mã phiên đang làm* trên cùng trang Chạy bước: chọn phiên đã có, hoặc chọn **＋ Phiên mới…** rồi gõ mã ở ô *Mã phiên mới* (chữ, số, gạch dưới / gạch ngang; mặc định `phien_<ngày>`), không trùng phiên đã có. Mã là tên một thư mục: không dùng `/ \\ : * ? " < > |`, không phải `.` / `..` (ngày gõ `29-10`, không gõ `29/10`) — gõ sai thì app báo đỏ ngay dưới ô và chưa cho chạy. Chạy xong một bước với **＋ Phiên mới…** thì ô tự chuyển sang phiên vừa chạy (không cảnh báo ghi đè chính kết quả vừa tạo). Mỗi trang Chạy bước chỉ liệt kê phiên của luồng mình.'''),
+     '''Ô *Mã phiên đang làm* trên cùng trang Chạy bước: chọn phiên đã có, hoặc chọn **＋ Phiên mới…** rồi gõ mã ở ô *Mã phiên mới* (chữ, số, gạch dưới / gạch ngang; mặc định `phien_<ngày>` ở cả hai trang Chạy bước); phiên đã có của luồng này thì chọn trong ô, đừng gõ lại. Bước 1 (trang Excel) và Bước 4 (trang OCR) chạy cùng ngày với mã mặc định thì dùng chung thư mục `dot/phien_<ngày>/` — được: hai luồng không đè kết quả của nhau, phiên đó hiện ở cả hai trang; muốn tách thì gõ mã khác (ví dụ `phien_<ngày>_ocr`). Mã là tên một thư mục: không dùng `/ \\ : * ? " < > |`, không phải `.` / `..` (ngày gõ `29-10`, không gõ `29/10`) — gõ sai thì app báo đỏ ngay dưới ô và chưa cho chạy. Chạy xong một bước với **＋ Phiên mới…** thì ô tự chuyển sang phiên vừa chạy (không cảnh báo ghi đè chính kết quả vừa tạo). Mỗi trang Chạy bước chỉ liệt kê phiên của luồng mình.'''),
     ('Chung',
      'Bước 0 có sửa gì không? ✓ ⚠ ✗ nghĩa là gì?',
      '''Bước 0 chỉ đọc; việc duy nhất nó ghi là dời PDF rời vào thư mục `<Mã>/` khi tích *Sắp xếp* (giữ tên và nội dung file). ✓ đạt; ⚠ cảnh báo, vẫn chạy tiếp được; ✗ lỗi phải sửa trước khi chạy bước sau.'''),
@@ -403,7 +406,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Giao diện ước thời gian trước khi chạy; cả phiên khoảng 3 800 trang mất 2–3 giờ. Số hồ sơ song song mặc định bằng số nhân CPU, mỗi hồ sơ gửi 4 trang cùng lúc; log báo 429 (dịch vụ quá tải) thì giảm. Bộ lớn nên thử trước 3–5 hồ sơ với mã phiên thử riêng.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Làm sao biết OCR tốt lên hay xấu đi?',
-     '''Chấm điểm theo bộ chuẩn, chỉ bằng dòng lệnh: lập bộ chuẩn một lần từ bảng rà soát đã kiểm `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "<ra_soat đã kiểm>.xlsx"`, rồi chấm từng phiên `python -X utf8 scripts/danh_gia_ocr.py --dot <mã phiên>` → `dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, dòng sai lệch).'''),
+     '''Chấm điểm theo bộ chuẩn: trang **Chạy bước OCR**, Bước 4 chế độ *Chấm điểm theo bộ chuẩn* → chọn *Phiên cần chấm* → **▶ Chạy** (dòng lệnh: `python -X utf8 scripts/danh_gia_ocr.py --dot <mã phiên>`) → `dot/<mã phiên>/danh_gia/<mã phiên>.md` (% ô đúng từng trường, dòng sai lệch). Chỉ việc lập bộ chuẩn (một lần, từ bảng rà soát đã kiểm) là bằng dòng lệnh, ở chế độ máy: `python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat "<ra_soat đã kiểm>.xlsx"`; chế độ kho thì nhờ quản trị đưa bộ chuẩn lên.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Báo "Chưa có khóa OCR" hoặc máy không gọi được model OCR?',
      '''Ở máy OCR: kiểm 9router đang chạy và khóa đã đặt trong `.secrets\\khoa_api.env`, rồi mở lại giao diện. Ở máy khác: bình thường — máy đó không OCR, chỉ rà soát và chạy Bước 1–3, 5.'''),
@@ -442,7 +445,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''File .dgn trống, chỉ có lưới km / khung tờ, hoặc nhầm file không phải bản đồ địa chính: mở trong MicroStation kiểm tra, tải đúng file (cùng tên thì thay file cũ), đóng MicroStation rồi đọc lại.'''),
     ('Bản đồ',
      'Trang Bản đồ báo `không đọc được <tờ>.json` hoặc `không có sheet "CAP NHAT"`?',
-     '''JSON của tờ bị chép dở / sửa tay: chọn file .dgn của tờ ở khối *File bản đồ (.dgn)* cuối trang rồi **Đọc lại** — tờ khác vẫn xem được, cập nhật thực địa không mất. Bảng cập nhật `ban_do/CAP_NHAT_THUA.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `CAP NHAT`, lưu, đóng Excel rồi tải lại trang (trang Báo cáo ngày cũng báo cùng lỗi ở khối Số liệu hiện tại).'''),
+     '''JSON của tờ bị chép dở / sửa tay: chọn file .dgn của tờ ở khối *File bản đồ (.dgn) của địa bàn* cuối trang rồi **Đọc lại** — tờ khác vẫn xem được, cập nhật thực địa không mất. Bảng cập nhật `ban_do/CAP_NHAT_THUA.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `CAP NHAT`, lưu, đóng Excel rồi tải lại trang (trang Báo cáo ngày cũng báo cùng lỗi ở khối Số liệu hiện tại).'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Chế độ kho khác chế độ máy thế nào?',
      '''Chế độ máy: dữ liệu nằm trong `data/<tỉnh>/<phường>/` của chính máy. Chế độ kho (quản trị bật trên máy): cùng cây thư mục nhưng nằm trên Google Drive dùng chung, nhiều máy, nhiều người làm trên một kho; các bảng (sổ theo dõi, bảng rà soát, kết quả phân loại, bảng cập nhật thửa) là Google Sheet. Thanh bên có khối **☁ Kho Drive**, đầu trang Chạy bước ghi "☁ kho Drive".'''),
@@ -469,7 +472,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Máy quản trị là máy đã đăng nhập tài khoản kho (`python -X utf8 scripts/kho_dang_nhap.py --kho`), hoặc Gmail đang đăng nhập chính là tài khoản kho. Ở máy đó, hộp **Thêm địa bàn** (nút **＋** cạnh ô Địa bàn) có ô **Chia sẻ cho Gmail** và nút **Tạo trên kho**: tạo thư mục trên kho, cấp cho từng Gmail quyền sửa địa bàn và `_he_thong`, quyền xem `templates`, `chuan`, rồi chuyển ngay sang địa bàn mới (Gmail mới phải có trong Test users của app Google trước khi đăng nhập). Máy thành viên không tự tạo: bấm **Gửi yêu cầu cho quản trị** trong hộp; yêu cầu hiện ở đầu tab *Địa bàn & thành viên* của trang Quản trị kho, quản trị bấm **Tạo và chia sẻ** (hoặc **Từ chối**); xong thì địa bàn hiện trong ô của thành viên sau tối đa 1 phút.'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Trang Quản trị kho là gì, ai thấy?',
-     '''Trang **Quản trị kho** (mục **Quản trị** ở thanh bên) chỉ có ở chế độ kho và chỉ máy quản trị dùng được — máy đã đăng nhập tài khoản kho bằng `kho_dang_nhap.py --kho`, hoặc Gmail đang đăng nhập chính là tài khoản kho; máy khác mở ra chỉ thấy lời nhắc. Năm tab: *Địa bàn & thành viên* (ai có quyền gì, thêm / bỏ người), *Việc nền* (lần chạy gần nhất, Chạy ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), *Khóa* (khóa đang giữ trên toàn kho, dọn khóa hết hạn), *Lịch báo cáo ngày*, *Chế độ kho* của máy này. Mọi nút ghi đều hỏi **Xác nhận**; lệnh chạy hiện log ngay đầu trang.'''),
+     '''Trang **Quản trị kho** (mục **Quản trị** ở thanh bên) chỉ có ở chế độ kho và chỉ máy quản trị dùng được — máy đã đăng nhập tài khoản kho bằng `kho_dang_nhap.py --kho`, hoặc Gmail đang đăng nhập chính là tài khoản kho; máy khác mở ra chỉ thấy lời nhắc. Năm tab: *Địa bàn & thành viên* (yêu cầu địa bàn mới của thành viên — Tạo và chia sẻ / Từ chối; ai có quyền gì, thêm / bỏ người), *Việc nền* (lần chạy gần nhất, Chạy ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), *Khóa* (khóa đang giữ trên toàn kho, dọn khóa hết hạn), *Lịch báo cáo ngày*, *Chế độ kho* của máy này. Mọi nút ghi đều hỏi **Xác nhận**; lệnh chạy hiện log ngay đầu trang.'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Thêm hay bớt một người làm thế nào?',
      '''Ở máy quản trị, trang Quản trị kho → tab *Địa bàn & thành viên*: chọn địa bàn, gõ Gmail → **Thêm người** → **Xác nhận**: người đó được sửa địa bàn và `_he_thong`, xem `templates`, `chuan` (trọn gói như `kho_chia_se.py --them-nguoi`); rồi thêm Gmail đó vào **Test users** của app Google (Google Auth Platform → Audience) trước khi họ đăng nhập. Bớt người: chọn Gmail → **Bỏ quyền** → bấm **▶ Chạy ngay** ở tab Việc nền trước để file họ tạo đã về kho, tích *Bỏ cả quyền ở thư mục chung* nếu người đó nghỉ hẳn, rồi **Xác nhận**. Tạo địa bàn mới vẫn ở hộp **Thêm địa bàn** (nút **＋** cạnh ô Địa bàn).'''),
