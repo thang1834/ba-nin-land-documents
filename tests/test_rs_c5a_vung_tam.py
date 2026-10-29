@@ -1,0 +1,143 @@
+"""Rà soát C5a — VÙNG TẠM (chép từ hunter T3a, T4b): `chay_tren_kho.py --tiep-tuc` (= nút ⬆ Đẩy tiếp lên kho) đụng vào job chạy ngoài
+runner (CLI, --tham-gia ở terminal) — T3-101, T4-210; khóa của job vừa bị Dừng chặn chính Đẩy tiếp — T3-105. Drive giả, không mạng,
+không time.sleep làm bằng chứng."""
+
+import subprocess
+import sys
+
+import pytest
+
+import chay_tren_kho
+import config
+from kho import khoa, vung_tam
+from kho.kho import Kho, NguoiLam
+from kho.kho_gia import MayChuGia
+
+KHO, AN, BINH = 'kho.gtdd@gmail.com', 'an@gmail.com', 'binh@gmail.com'
+DB = 't/p'
+
+
+def kho_cua(mc, email, may='MAY01', viec=None):
+    return Kho(mc.ket_noi(email), mc.goc, KHO, NguoiLam(may=may, email=email, viec=viec), cho_chi_muc=0)
+
+
+@pytest.fixture
+def mc(tmp_path, monkeypatch):
+    """Drive giả: địa bàn t/p + _he_thong chia (sửa) cho An và Bình; vùng tạm dưới tmp_path; GiuKhoa không nhịp tim, không chờ."""
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T3')
+    monkeypatch.setattr(khoa, 'CHO_CHI_MUC', 0)
+    monkeypatch.setattr(khoa.GiuKhoa.__init__, '__defaults__', (khoa.TTL, 0, 0, khoa.time.sleep))
+    m = MayChuGia(KHO)
+    m.goc = m.tao_goc()
+    k = kho_cua(m, KHO)
+    for p in (DB, '_he_thong'):
+        fid = k.dam_bao_diem_vao(p).id
+        m.chia_se(fid, AN, 'writer')
+        m.chia_se(fid, BINH, 'writer')
+    return m
+
+
+@pytest.fixture
+def tien_trinh_song():
+    """Tiến trình con còn sống suốt test — thay cho script bước đang chạy ngoài runner (PID ghi ở pid_script của vùng tạm)."""
+    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])
+    yield p
+    p.kill()
+    p.wait()
+
+
+def _pid_chet():
+    p = subprocess.Popen([sys.executable, '-c', 'pass'])
+    p.wait()
+    return p.pid
+
+
+def _job_dang_chay(buoc, ma_phien, script, tham_so, pid):
+    vt = vung_tam.tao(buoc, ma_phien, han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', dia_ban=DB, vai='nguoi', script=script, tham_so=tham_so, pid_script=pid)
+    return vt
+
+
+# ---------------------------------------------------------------- T3-101: --tiep-tuc đụng job đang sống
+def test_t3_101a_tiep_tuc_khong_xoa_vung_tam_cua_job_dang_song_buoc_khong_khoa(mc, tien_trinh_song, capsys):
+    """T3-101 (A.xung_dot_luong#10; vung_tam.py:129-135, chay_tren_kho.py:251-277,294-306 @6e7ed15). Bước 4 --tham-gia chạy ở
+    terminal (kế hoạch không khóa, không đẩy) đang OCR trong vùng tạm; trên giao diện cùng máy bấm ⬆ Đẩy tiếp lên kho
+    (= chay_tren_kho.py --tiep-tuc; nút chỉ bị khóa theo runner nên vẫn bấm được). ĐÚNG mong đợi: job còn PID sống (pid_script)
+    thì bỏ qua / từ chối, vùng tạm còn nguyên. SAI hiện tại: đẩy rỗng, kiểm, rồi xóa cả vùng tạm đang OCR."""
+    vt = _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
+    f = vt.cuc_bo(f'{DB}/dot/p1/ho_so/HS1/HS1.json')
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b'{"dang": "ocr"}')
+    ma = chay_tren_kho.main(['--tiep-tuc'], kho=kho_cua(mc, AN))
+    out = capsys.readouterr().out
+    assert tien_trinh_song.poll() is None                                   # script vẫn đang chạy
+    assert vt.goc.exists() and f.exists(), (f'vùng tạm của job đang sống (PID {tien_trinh_song.pid}) bị xóa — '
+                                            f'mã thoát {ma}; log:\n{out}')
+    assert [v.job for v in vung_tam.con_sot()] == [vt.job]
+
+
+def test_t3_101b_tiep_tuc_khong_de_trang_thai_cua_job_dang_song_buoc_co_khoa(mc, tien_trinh_song, capsys):
+    """T3-101 (A.xung_dot_luong#10; chay_tren_kho.py:181-193 @6e7ed15). Bước 1 chạy bằng CLI (ngoài runner) đang ở pha 'chay' và
+    còn giữ khóa phiên; --tiep-tuc trên cùng máy gặp KhoDangGiu → _xu_ly_loi ghi pha='loi' + câu lỗi vào trang_thai.json CỦA JOB
+    ĐANG SỐNG (đọc-sửa-ghi không khóa, đua với ghi_trang_thai của job đó). ĐÚNG mong đợi: không đụng vào job còn PID sống."""
+    vt = _job_dang_chay(1, 'p1', '1_process_land_data.py', ['--moi', 'x.xlsx', '--dot', 'p1'], tien_trinh_song.pid)
+    cli = kho_cua(mc, AN, viec=vt.job)
+    k = khoa.gianh_khoa(cli, f'{DB}:phien_p1_excel', cho=0)
+    assert k is not None
+    ma = chay_tren_kho.main(['--tiep-tuc', vt.job], kho=kho_cua(mc, AN))
+    out = capsys.readouterr().out
+    st = vt.trang_thai()
+    assert khoa.con_giu(cli, k)                                              # khóa của job sống vẫn còn (không bị đụng)
+    assert st.get('pha') == 'chay' and 'loi' not in st, (f'trang_thai.json của job đang sống bị ghi đè: pha={st.get("pha")!r}, '
+                                                          f'loi={st.get("loi")!r} (mã {ma});\n{out}')
+
+
+# ---------------------------------------------------------------- T3-105: Đẩy tiếp sau khi Dừng bị chính khóa của job chết chặn
+def test_t3_105_day_tiep_sau_khi_dung_bi_chinh_khoa_cua_job_chet_chan(mc, capsys):
+    """T3-105 (láng giềng A.xung_dot_luong#24/#26; chay_tren_kho.py:196-207,271-272 @6e7ed15). Bấm Dừng (taskkill /T /F) lúc bộ chạy
+    đang đẩy: GiuKhoa.__exit__ không chạy, khóa của chính job đó còn hạn tới 10 phút; _mo chỉ dọn khóa HẾT HẠN. Thanh bên hiện
+    "1 lần chạy chưa đẩy xong" + nút ⬆ Đẩy tiếp → --tiep-tuc giành lại đúng khóa đó → KhoDangGiu 'Đang có người giữ…: an@gmail.com
+    (MAY01…)' — chính mình. ĐÚNG mong đợi: khóa mang gj = job này (cùng máy, cùng Gmail, job đã chết) được nhận lại / bỏ rồi đẩy
+    tiếp xong (mã 0, kết quả lên kho, vùng tạm xóa)."""
+    vt = vung_tam.tao(1, 'p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='day', dia_ban=DB, vai='nguoi', script='1_process_land_data.py', tham_so=['--dot', 'p1'], ma_thoat=0,
+                      pid_script=_pid_chet())
+    f = vt.cuc_bo(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx')
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b'ket qua')
+    chet = kho_cua(mc, AN, viec=vt.job)
+    assert khoa.gianh_khoa(chet, f'{DB}:phien_p1_excel', cho=0) is not None     # khóa còn hạn của job vừa bị Dừng
+    ma = chay_tren_kho.main(['--tiep-tuc'], kho=kho_cua(mc, AN))
+    out = capsys.readouterr().out
+    assert ma == 0 and not vt.goc.exists(), f'Đẩy tiếp thất bại vì khóa của chính job đã chết (mã {ma}):\n{out}'
+    assert kho_cua(mc, KHO).thong_tin(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx') is not None
+
+
+# ---------------------------------------------------------------- T4-210: con_sot() trả cả job đang sống
+@pytest.mark.xfail(strict=True, reason='T4-210: con_sot() còn là nguồn của nút Hủy đọc bản đồ (ui/views/5_ban_do.py) cần thấy job '
+                                       'đang chạy; lọc job sống đã làm ở --tiep-tuc và giai_phong_cua_may (VungTam.dang_song), thanh '
+                                       'bên (ui/core/kho_ui.py) lọc theo dang_song() là việc ngoài phạm vi nhóm C5a')
+def test_t4_210_con_sot_tra_ca_job_dang_song(tmp_path, monkeypatch):
+    """T4-210 (bản hunter T4b). Vùng tạm pha 'chay' với pid_script ĐANG SỐNG không phải 'dở dang': con_sot() — nguồn của nút
+    '⬆ Đẩy tiếp lên kho' (ui/core/kho_ui.py) và --tiep-tuc — phải bỏ qua job sống."""
+    import os
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
+    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', pid_script=os.getpid(), dia_ban='t/p')
+    assert [v.job for v in vung_tam.con_sot()] == [], 'con_sot() trả về cả vùng tạm của job đang chạy (pid_script sống)'
+
+
+def test_t4_210_vung_tam_biet_job_dang_song(tmp_path, monkeypatch):
+    """T4-210 / T3-101: VungTam.dang_song() — PID bộ chạy (pid_bo_chay, ghi lúc tạo) hoặc PID script (pid_script) còn là tiến trình
+    python đang chạy; PID đã chết thì không; bộ chạy hiện tại (cùng tiến trình) không tính là job khác đang sống."""
+    import os
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
+    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
+    assert vt.trang_thai()['pid_bo_chay'] == os.getpid() and not vt.dang_song()
+    vt.ghi_trang_thai(pha='chay', pid_script=_pid_chet())
+    assert not vt.dang_song()
+    vt.ghi_trang_thai(pid_script=os.getpid())
+    assert vt.dang_song()

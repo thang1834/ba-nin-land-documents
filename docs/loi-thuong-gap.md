@@ -44,7 +44,7 @@ Mục lục
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
-| `Đã có kết quả OCR cho phiên …` | Cùng mã phiên đã OCR: tích "Ép chạy lại" (`--ghi-de`: chuyển `ho_so/`, `ra_soat*.xlsx`, `log/`… vào `_cu_<thời gian>/`, không xóa; giữ `phan_loai/`, `bieu_mau/`) hoặc dùng mã phiên mới |
+| `Đã có kết quả OCR cho phiên …` | Cùng mã phiên đã OCR: tích "Ép chạy lại" (`--ghi-de`: chuyển `ho_so/`, `ra_soat*.xlsx`, `log/`… vào `_cu_<thời gian>/`, không xóa; giữ `phan_loai/`, `bieu_mau/`) hoặc dùng mã phiên mới. Trên kho: từ chối khi máy khác còn đang OCR hồ sơ của phiên; máy *Tham gia* đang chờ giữa hai vòng thì không chặn được — khi tỉnh nó tự dừng `Phiên … vừa được tiếp nhận lại trên kho …` |
 | `--incoming: bắt buộc cho luồng hồ sơ quét` (Bước 0) | Chạy `--luong ocr` mà không có `--incoming`; trên giao diện: chưa chọn *Hồ sơ quét định OCR* ở Bước 0 trang Chạy bước OCR — chọn thư mục bộ hoặc ZIP rồi chạy lại |
 | `--engine llm nhưng không có khóa` / `… máy này không gọi được model OCR (không kết nối được http://localhost:20128/v1)` — dừng trước khi nhận hồ sơ; giao diện khóa nút Chạy | OCR chỉ chạy ở máy có 9router: ở máy đó mở 9router, đặt `NINE_ROUTER_API_KEY` (`setx` hoặc `.secrets/khoa_api.env`) và mở lại terminal / giao diện; máy khác chạy OCR ở máy có 9router (Tesseract đang tắt nên không có cách khác) |
 | `het_han_muc` / `✗ HẾT HẠN MỨC 9router` trong log | Combo hết hạn mức; trang ghi "Chưa OCR xong" — xem Quota Tracker của 9router, OCR lại hồ sơ đó với mã phiên mới |
@@ -97,5 +97,22 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 | Trang Quản trị kho chỉ hiện "chỉ dùng được ở máy quản trị…" | Máy này không có token kho và Gmail đang đăng nhập không phải tài khoản kho (`kho_ui.la_quan_tri`); việc quản trị làm ở máy quản trị (`kho_dang_nhap.py --kho`). Trang chỉ có ở chế độ kho |
 | Trang Quản trị kho, tab Việc nền: "Chưa có log lịch trên máy này" hoặc "Chưa cài lịch" | Lịch `GTDD kho nhan so huu` chưa cài trên máy này (bấm **Cài lịch**) hoặc máy quản trị thật là máy khác; log chỉ ghi ở máy chạy lịch (`data/_he_thong/kho_nhan_so_huu/`) |
 | Hộp Thêm địa bàn (chế độ kho, máy thành viên): "Không gửi được yêu cầu (…) — nhắn quản trị tên địa bàn … và Gmail …" | Gmail đang đăng nhập chưa được chia sẻ `_he_thong` trên kho (người mới chưa có địa bàn nào), mất mạng hoặc hết đăng nhập: nhắn quản trị tên địa bàn và Gmail như hộp ghi; quản trị thêm người rồi tạo địa bàn ở trang Quản trị kho. Mở lại hộp chỉ thấy "đang chờ quản trị": bình thường — yêu cầu còn chờ, quản trị làm xong thì địa bàn hiện sau tối đa 1 phút |
+
+Bộ chạy kho và việc nền (chế độ kho):
+
+| Hiện tượng | Nguyên nhân / cách xử lý |
+|---|---|
+| `Kho gần đầy (…%): … — KHÔNG đẩy (kho từ 95%); vùng tạm giữ lại …` (bộ chạy), Sẵn sàng? ❌ "Kho gần đầy" | Bản ghi dung lượng của máy quản trị (còn mới) cho thấy kho cộng phần sắp đẩy ≥ 95 %: quản trị dọn `_cu_*` / thùng rác hoặc nâng gói, rồi bấm **⬆ Đẩy tiếp lên kho** (bản ghi cập nhật 10 phút một lần) |
+| `<job> đang chạy ở tiến trình khác trên máy này (PID …, pha …) — không đẩy tiếp; chờ nó xong` (`--tiep-tuc` / ⬆ Đẩy tiếp) | Lần chạy đó còn sống (thường chạy ở dòng lệnh, ngoài giao diện): chờ nó xong; nó tự đẩy và xóa vùng tạm |
+| `Phiên … vừa được tiếp nhận lại trên kho (máy khác Ép chạy lại / --ghi-de, kết quả cũ đã dời vào _cu_…/) — máy này dừng …` (Bước 4 Tham gia) | Lúc máy này chờ giữa hai vòng, máy khác Ép chạy lại phiên: kết quả cũ đã ở `_cu_<giờ>/`, máy này không ghi vào đó; chạy lại **Tham gia** cho phiên mới |
+| `Mất khóa … trong lúc chạy (gia hạn … lỗi: …) — KHÔNG đẩy …` | Lần gia hạn khóa lỗi (mạng đứt giữa phản hồi…): kết quả giữ ở vùng tạm; mạng ổn thì **⬆ Đẩy tiếp lên kho** (máy khác có thể đã làm cùng việc — xem bản `xung_dot` nếu có) |
+| `Đang có người giữ "…": <Gmail mình> (<máy mình>, …)` khi Đẩy tiếp ngay sau khi bấm Dừng | Trước 29/10/2026 khóa của chính lần chạy vừa Dừng chặn Đẩy tiếp; bản mới tự bỏ khóa đó. Bản cũ: bấm **Giải phóng khóa của máy này** rồi Đẩy tiếp |
+| `khóa trùng trong bảng — sửa trên Sheet trước` (Lưu bảng, Bước 2) | Google Sheet có hai dòng cùng khóa (người gõ trùng trên web; trước 29/10/2026 còn do values.append gửi lại sau lỗi mạng): xóa dòng thừa trên Sheet rồi lưu lại. Bảng TRANG_THAI không chặn — ghi vào dòng đầu, log bộ chạy `⚠ Bảng TRANG_THAI: … trùng …` |
+| `⚠ Bảng TRANG_THAI: phiên …, Bước …: …` (log bộ chạy) | Bảng chỉ mục không ghi được hết (dòng trùng, máy khác vừa thêm cùng phiên, nhật ký): bước vẫn xong; xóa dòng thừa trên Sheet nếu báo trùng |
+| `Mất kết nối lúc thêm dòng vào "…": n/m khóa đã có trên Sheet — kiểm trên Sheet rồi thêm lại phần thiếu` | Mạng đứt đúng lúc thêm dòng và chỉ một phần dòng có trên Sheet: mở Sheet kiểm, thêm lại phần thiếu |
+| Bước 0 trong bộ chạy in `(chế độ local)` và `✅ Không có lỗi chặn` dù máy ở chế độ kho (trước 29/10/2026) | Chế độ đặt bằng `data/cau_hinh.json["kho"]` không tới được script bước; bản mới bộ chạy truyền `KHO_BACKEND`. Bản cũ: đặt biến `KHO_BACKEND=drive` |
+| Việc nền: `✗ Đã có _he_thong/yeu_cau/da_xu_ly/<tên>.json trên kho — không di chuyển đè` lặp mỗi lượt (trước 29/10/2026) | Hai lượt việc nền chồng nhau (lịch + ▶ Chạy ngay) tạo lại file yêu cầu: bỏ file `_he_thong/yeu_cau/<tên>.json` còn sót (chủ là tài khoản kho) vào thùng rác. Bản mới lượt sau bỏ qua yêu cầu lượt trước đã làm |
+| Việc nền: `✗ Yêu cầu …: … — loi: ghi kết quả / dời yêu cầu không được — lượt sau làm lại (…)` | Lỗi Drive ở một yêu cầu: lượt vẫn làm yêu cầu sau, siết khóa, dọn khóa, ghi `dung_luong.json` (mã thoát 1); lượt sau làm lại (đã ghi kết quả thì chỉ dời). Lặp mãi → xem log lượt, kiểm file yêu cầu trên Drive |
+| Thanh bên / Bước 0: "Việc nền kho không cập nhật từ …" | Việc nền máy quản trị không chạy (máy tắt, lịch gỡ, token hết hạn): xem tab Việc nền ở trang Quản trị kho và log lượt. Một yêu cầu lỗi không còn làm đứng mốc này (rà soát 29/10/2026) |
 
 Lỗi tải về ở chế độ kho ("Failed to generate file for download") và lỗi đăng nhập hết hạn xem [kho-drive.md](kho-drive.md) mục 8.
