@@ -68,7 +68,10 @@ def _pick_file(label, files, key, allow_none=True, help=None):
 
 
 def _ket_qua_tai_len(k):
-    """Kết quả lần tải lên vừa rồi (giữ qua một lượt vẽ lại)."""
+    """Kết quả lần tải lên vừa rồi (giữ qua một lượt vẽ lại); cả lần tải bị từ chối (kho ≥ 95 %, tên bộ sai…) báo đỏ."""
+    loi = st.session_state.pop(k('tai_len_loi'), None)
+    if loi:
+        st.error(loi)
     for ten, dich, ghi_chu in st.session_state.pop(k('tai_len_kq'), None) or []:
         (st.success if dich else st.warning)(f'{ten} → `{dich}`' if dich else f'{ten}: {ghi_chu}')
 
@@ -85,7 +88,7 @@ def _tai_len(k, nhan, loai, ham, them=None):
             try:
                 st.session_state[k('tai_len_kq')] = ham([(f.name, f.getvalue()) for f in tep])
             except (KhoLoi, ValueError) as e:
-                st.session_state[k('tai_len_kq')] = [('Tải lên', None, str(e))]
+                st.session_state[k('tai_len_loi')] = f'Không tải lên kho được: {e}'
         kho_ui.bo_file_tai_len(tep)
         st.session_state[k('tai_len_n')] = n + 1
         st.rerun()

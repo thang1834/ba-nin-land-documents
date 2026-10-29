@@ -1020,6 +1020,10 @@ def _khoi_dgn():
             (st.success if status['returncode'] == 0 else st.warning)(
                 (xong if xong.startswith('XONG') else ('Đọc xong' if status['returncode'] == 0 else f'Đọc dừng/lỗi (mã {status["returncode"]})'))
                 + f' · {status["elapsed"]}')
+            # MicroStation đang mở (doc_dgn.MicroStationDangMo): hiện đủ câu (cách đóng / Hủy / Task Manager), không bắt mở Log mới thấy
+            ms = [ln.strip()[2:] for ln in runner.tail(400).splitlines() if ln.strip().startswith('✗ MicroStation đang mở')]
+            if ms:
+                st.error(ms[-1])
             kq_kho = KHO and (_dong_kho(runner.tail(400), '✗') or _dong_kho(runner.tail(400), 'Đẩy lên'))   # lỗi kho, không thì kết quả đẩy
             if kq_kho:
                 st.caption(f'Kho: {kq_kho}')

@@ -12,6 +12,7 @@ import config
 from kho import khoa, vung_tam
 from kho.kho import Kho, NguoiLam
 from kho.kho_gia import MayChuGia
+from test_giao_dien_kho import kg  # noqa: F401 — fixture kg (Drive + Sheets giả, chế độ kho, thanh bên)
 
 KHO, AN, BINH = 'kho.gtdd@gmail.com', 'an@gmail.com', 'binh@gmail.com'
 DB = 't/p'
@@ -115,18 +116,33 @@ def test_t3_105_day_tiep_sau_khi_dung_bi_chinh_khoa_cua_job_chet_chan(mc, capsys
 
 
 # ---------------------------------------------------------------- T4-210: con_sot() trả cả job đang sống
-@pytest.mark.xfail(strict=True, reason='T4-210: con_sot() còn là nguồn của nút Hủy đọc bản đồ (ui/views/5_ban_do.py) cần thấy job '
-                                       'đang chạy; lọc job sống đã làm ở --tiep-tuc và giai_phong_cua_may (VungTam.dang_song), thanh '
-                                       'bên (ui/core/kho_ui.py) lọc theo dang_song() là việc ngoài phạm vi nhóm C5a')
-def test_t4_210_con_sot_tra_ca_job_dang_song(tmp_path, monkeypatch):
-    """T4-210 (bản hunter T4b). Vùng tạm pha 'chay' với pid_script ĐANG SỐNG không phải 'dở dang': con_sot() — nguồn của nút
-    '⬆ Đẩy tiếp lên kho' (ui/core/kho_ui.py) và --tiep-tuc — phải bỏ qua job sống."""
-    import os
-    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-    monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
-    vt = vung_tam.tao('4', ma_phien='p1', han_che_quyen=False)
-    vt.ghi_trang_thai(pha='chay', pid_script=os.getpid(), dia_ban='t/p')
-    assert [v.job for v in vung_tam.con_sot()] == [], 'con_sot() trả về cả vùng tạm của job đang chạy (pid_script sống)'
+def test_t4_210_con_sot_tra_ca_job_dang_song(kg, tien_trinh_song):
+    """T4-210 (bản hunter T4b, sửa tiền đề). Vùng tạm pha 'chay' với pid_script ĐANG SỐNG (Bước 4 --tham-gia ở terminal) không phải
+    'dở dang': thanh bên (kho_ui.tom_tat → 'N lần chạy trên máy này chưa đẩy xong' + nút ⬆ Đẩy tiếp) phải bỏ qua job sống. Bản hunter
+    đòi chính con_sot() bỏ job sống — sai tiền đề: nút Hủy đọc bản đồ (5_ban_do._huy_doc_kho) và giai_phong_cua_may cần con_sot() thấy
+    job sống, nên con_sot() giữ nguyên, lọc ở thanh bên (VungTam.dang_song)."""
+    from test_giao_dien_kho import THANH_BEN, AppTest
+    from core import kho_ui
+    song = _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
+    do_dang = vung_tam.tao(1, 'p2', han_che_quyen=False)
+    do_dang.ghi_trang_thai(pha='loi', dia_ban=DB, vai='nguoi', pid_script=_pid_chet())
+    assert song.dang_song() and not do_dang.dang_song()
+    assert sorted(v.job for v in vung_tam.con_sot()) == sorted([song.job, do_dang.job])     # Hủy / giải phóng khóa vẫn thấy job sống
+    assert [v.job for v in kho_ui.tom_tat()['vung_tam']] == [do_dang.job], 'thanh bên đếm cả vùng tạm của job đang chạy'
+    at = AppTest.from_string(THANH_BEN, default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any('1 lần chạy trên máy này chưa đẩy xong' in w.value for w in at.warning), [w.value for w in at.warning]
+
+
+def test_t4_210_chi_job_song_thi_thanh_ben_khong_bao(kg, tien_trinh_song):
+    """T4-210: chỉ có job đang sống (Bước 4 --tham-gia ở terminal) → thanh bên không báo 'chưa đẩy xong', không có nút ⬆ Đẩy tiếp."""
+    from test_giao_dien_kho import THANH_BEN, AppTest
+    _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
+    at = AppTest.from_string(THANH_BEN, default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert not [w.value for w in at.warning if 'chưa đẩy xong' in w.value] and not [b for b in at.button if b.key == 'kho_tiep_tuc']
 
 
 def test_t4_210_vung_tam_biet_job_dang_song(tmp_path, monkeypatch):
