@@ -203,7 +203,10 @@ def ve(luong):
     chon = h2.selectbox('Mã phiên đang làm', [MOI] + ma_dots, key=k('chon_dot'), help=HELP_PHIEN[luong])
     if chon == MOI:
         ma_dot = cfg.nfc(h3.text_input('Mã phiên mới', st.session_state.get(k('ma_dot_moi'), f'phien_{today}'), key=k('ma_dot_moi'),
-                                       help='Chữ, số, gạch dưới/gạch ngang; không trùng phiên đã có'))
+                                       help='Chữ, số, gạch dưới/gạch ngang; không trùng phiên đã có; không dùng / \\ : (ngày gõ 29-10)'))
+        if cfg.loi_ma_phien(ma_dot):              # mã là tên một thư mục trong dot/ — thu_muc_dot từ chối, không vẽ tiếp với mã đó
+            st.error(cfg.loi_ma_phien(ma_dot))
+            st.stop()
     else:
         ma_dot = chon
     trang_thai = tien_trinh.trang_thai_dot(ma_dot)
@@ -341,9 +344,12 @@ def ve(luong):
                     p['che_do'] = 'tiep-nhan'
                     c1.caption('Máy này chỉ đưa PDF lên kho và dựng bảng rà soát chưa có dòng, không OCR. Sau đó mỗi máy chọn '
                                '"Tham gia OCR phiên đang chạy" với phiên này.')
-                else:
+                elif n_cpu > 1:                      # slider cần min < max: máy 1 nhân (hoặc cpu_count() None) không vẽ
                     p['workers'] = c1.slider('Hồ sơ xử lý song song', 1, n_cpu, n_cpu, key=k('workers'),
                                              help='Mặc định = số nhân CPU. Mỗi hồ sơ gửi 4 trang cùng lúc; 9router báo 429 thì giảm.')
+                else:
+                    p['workers'] = 1
+                    c1.caption('Máy 1 nhân: xử lý 1 hồ sơ một lúc.')
                 p['sap_xep'] = c2.checkbox('Tự xếp hồ sơ vào thư mục riêng', value=True, key=k('sap_xep4'),
                                            help='Như Bước 0: PDF rời trong nguồn được chuyển vào <Mã>/ trước khi sao chép'
                                                 + (' (ngay trên kho)' if kho_md else ''))
@@ -373,8 +379,12 @@ def ve(luong):
                     p['che_do'] = 'ocr'
                     c1, c2 = st.columns([3, 2], vertical_alignment='bottom')
                     n_cpu = max(1, os.cpu_count() or 1)
-                    p['workers'] = c1.slider('Hồ sơ xử lý song song', 1, n_cpu, n_cpu, key=k('workers_tg'),
-                                             help='Số hồ sơ máy này làm cùng lúc; mỗi hồ sơ gửi 4 trang cùng lúc, 9router báo 429 thì giảm.')
+                    if n_cpu > 1:
+                        p['workers'] = c1.slider('Hồ sơ xử lý song song', 1, n_cpu, n_cpu, key=k('workers_tg'),
+                                                 help='Số hồ sơ máy này làm cùng lúc; mỗi hồ sơ gửi 4 trang cùng lúc, 9router báo 429 thì giảm.')
+                    else:
+                        p['workers'] = 1
+                        c1.caption('Máy 1 nhân: xử lý 1 hồ sơ một lúc.')
                     p['engine'] = (c2.radio('Engine', ['llm', 'tesseract'], horizontal=True, key=k('engine_tg'))
                                    if getattr(cfg, 'TESSERACT_ENABLED', False) else 'llm')
                     st.caption('Máy này nhận từng hồ sơ chưa máy nào làm xong, OCR, đẩy kết quả và thêm dòng vào bảng rà soát ngay (người '
@@ -566,4 +576,5 @@ def ve(luong):
             dau = '✅' if x['ma_thoat'] == 0 else ('❌' if x['ma_thoat'] is not None else '⏳')
             c1, c2 = st.columns([6, 1], vertical_alignment='center')
             c1.markdown(f'{dau} {x["luc"]:%d/%m %H:%M} · **{buoc}** — `{x["dong_cuoi"][:90]}`')
-            c2.download_button('Tải', x['file'].read_bytes(), file_name=x['file'].name, mime='text/plain', key=k(f'ls_{x["file"].name}'), width='stretch')
+            c2.download_button('Tải', x['file'].read_bytes, file_name=x['file'].name, mime='text/plain', key=k(f'ls_{x["file"].name}'),
+                               width='stretch')     # hàm: chỉ đọc khi bấm — vẽ trang không đọc 20 file, log bị xóa giữa chừng không vỡ trang

@@ -162,6 +162,7 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 ## 6. Cấu hình `scripts/config.py`
 
 - Cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)` — mọi script/UI chỉ dùng hằng số từ đây, không tự ghép đường dẫn.
+- Mã phiên là MỘT tên thư mục dưới `dot/` (`config.loi_ma_phien`, 29/10/2026, rà soát T8-105): rỗng, `.` / `..`, có `/ \ : * ? " < > |`, ký tự điều khiển hay dấu chấm cuối → `thu_muc_dot` ném `ValueError` — kết quả không ghi ra ngoài `dot/<mã>/` (`..` từng trỏ vào thư mục địa bàn, `29/10` lồng thư mục làm phiên biến mất khỏi danh sách, `C:\…` bỏ hẳn `dot/`). `ap_dung_dia_ban` của mọi script bước kiểm `--dot` trước → `✗ --dot: Mã phiên … không dùng được …`; ô *Mã phiên mới* trên trang Chạy bước báo `st.error` ngay ở ô. Chữ có dấu, khoảng trắng, dấu chấm giữa vẫn dùng được.
 - Script nhận `--dia-ban`; giao diện truyền `GTDD_DIA_BAN` cho tiến trình con.
 - Hằng số nghiệp vụ và công cụ ngoài: `DIA_DANH_KY`, đường dẫn công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model.
 - `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` dùng chung mọi địa bàn — theo tỉnh, Bắc Giang cũ 107°, nên địa bàn thuộc tỉnh có kinh tuyến trục khác thì tờ bị báo "nằm ngoài khung" cho tới khi đổi hai hằng số này; còn file .dgn, tờ đã đọc, bộ bản đồ, phiên, sổ theo dõi đều nằm riêng trong `data/<địa bàn>/`.

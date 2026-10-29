@@ -244,11 +244,16 @@ def ngoai_pham_vi(rec, tdp_chon=''):
 
 # ---------------------------------------------------------------- cập nhật từ bản đồ
 def nap_cap_nhat(path):
-    """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}."""
+    """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}. Không có sheet "CAP NHAT" (đổi tên / xóa
+    khi mở trong Excel) → ValueError nêu file + cách sửa (trang Bản đồ, Báo cáo ngày bắt được; trước 29/10/2026 KeyError của openpyxl)."""
     path = Path(path)
     if not path.exists():
         return {}
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if CAP_NHAT_SHEET not in (ten_sheet := wb.sheetnames):
+        wb.close()
+        raise ValueError(f'{path.name} không có sheet "{CAP_NHAT_SHEET}" (có: {", ".join(ten_sheet)}) — mở file trong Excel, đổi tên '
+                         f'sheet về đúng "{CAP_NHAT_SHEET}", lưu, đóng Excel rồi tải lại trang')
     ws = wb[CAP_NHAT_SHEET]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()

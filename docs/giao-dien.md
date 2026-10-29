@@ -80,6 +80,7 @@ chay_giao_dien.bat
 
 - Hàng **Mã phiên đang làm** chỉ liệt kê phiên của luồng (`commands.loc_dot_theo_luong`: Excel = đã có Bước 1 hoặc chưa có gì, OCR = đã có Bước 4 hoặc chưa có gì; help: Excel "một mã dùng chung Bước 1–3, mỗi tổ dân phố một phiên", OCR "Bước 4–5, mỗi bộ hồ sơ quét một phiên").
 - Dòng "Đã có:" chỉ kể bước của luồng (trang Excel kèm TDP).
+- Ô **Mã phiên mới** kiểm bằng `config.loi_ma_phien` (29/10/2026, rà soát T8-105): mã trống, `.` / `..`, có `/ \ : * ? " < > |` hay dấu chấm cuối → `st.error` "Mã phiên "…" không dùng được: …" ngay dưới hàng này và `st.stop()` (không vẽ thanh bước, nút Chạy) — `config.thu_muc_dot` từ chối mã đó; trước đó `29/10` lồng thư mục, `..` ghi vào thư mục địa bàn.
 - Trạng thái thanh bước từ `ui/core/tien_trinh.trang_thai_dot`.
 
 ### 3.3 Bước 0 của từng luồng
@@ -94,7 +95,7 @@ chay_giao_dien.bat
 - Khung **Sẵn sàng?** = `commands.readiness(stage, luong)`:
   - Bước 0 Excel: số Excel trong dau_vao/excel;
   - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026;
-  - Bước 5: bảng rà soát đầu tiên của phiên OCR xong mới nhất — "… n dòng, m đạt chuẩn, k chưa đạt (… chưa kiểm, … thiếu C/D/I/J)"; như Bước 5 (`merge_review`), mọi trạng thái khác *Đã kiểm* — kể cả gõ tay ngoài danh mục như "đã kiểm" — là chưa kiểm (29/10/2026, rà soát T2-206; trước đó chỉ đếm "Chưa kiểm" nên khung báo ✅ rồi Bước 5 từ chối);
+  - Bước 5: bảng rà soát đầu tiên của phiên OCR xong mới nhất — "… n dòng, m đạt chuẩn, k chưa đạt (… chưa kiểm, … thiếu C/D/I/J)"; như Bước 5 (`merge_review`), mọi trạng thái khác *Đã kiểm* — kể cả gõ tay ngoài danh mục như "đã kiểm" — là chưa kiểm (29/10/2026, rà soát T2-206; trước đó chỉ đếm "Chưa kiểm" nên khung báo ✅ rồi Bước 5 từ chối); bảng hỏng / thiếu sheet, cột (`read_review` ném `SystemExit`) → ❌ "Bảng rà soát của <phiên>: … — đổi tên file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát", hoặc chọn phiên khác" như Bước 3 với sổ hỏng (29/10/2026, rà soát T2-102; trước đó traceback `BadZipFile` hoặc trang cụt lặng lẽ sau "Sẵn sàng?");
   - chế độ kho: thêm dòng ❌ "Kho gần đầy (…%) … — bộ chạy KHÔNG đẩy kết quả lên kho" khi bản ghi dung lượng của máy quản trị (còn mới, nhớ 30 s như thanh bên) ≥ 95 % (`commands.dong_dung_luong_kho`, quyết định 29/10/2026) — nút Chạy vẫn bấm được, bộ chạy giữ kết quả ở vùng tạm.
 - **Bước này làm gì** = `commands.thong_tin_buoc(stage, luong)` (Bước 0 lấy `KIEM_TRA_INFO[luong]`, các bước khác `STAGE_INFO`).
 
@@ -112,7 +113,8 @@ chay_giao_dien.bat
   - sau Bước 3 → "Luồng Excel xong — đơn Word trong bieu_mau/";
   - sau Bước 4 OCR mới → link Rà soát OCR (không hiện sau chế độ "Chỉ tạo lại bảng rà soát"; sau "Tiếp nhận cho nhiều máy" → chọn chế độ Tham gia trên mỗi máy; sau "Chấm điểm theo bộ chuẩn" → chỉ chỗ file điểm `danh_gia/<mã phiên>.md`);
   - sau Bước 5 → "Xong — bàn giao (Hướng dẫn mục 7)".
-- Log trong expander có lọc/tải; Lịch sử chạy từ `data/_he_thong/log_giao_dien` (Bước 0 ghi kèm luồng đọc từ tiêu đề log).
+- Log trong expander có lọc/tải; Lịch sử chạy từ `data/_he_thong/log_giao_dien` (Bước 0 ghi kèm luồng đọc từ tiêu đề log). Nút **Tải** của Lịch sử chạy nhận hàm `read_bytes` (đọc file khi bấm, không đọc 20 file mỗi lượt vẽ): log bị xóa giữa lúc liệt kê và lúc bấm thì nút báo lỗi tải, trang không vỡ (29/10/2026, rà soát T2-108).
+- Bước 4 *OCR mới* / *Tham gia*: thanh trượt **Hồ sơ xử lý song song** (1 … số nhân CPU, mặc định số nhân CPU); máy 1 nhân (hoặc `os.cpu_count()` trả None) không vẽ thanh trượt (Streamlit từ chối min = max) mà ghi "Máy 1 nhân: xử lý 1 hồ sơ một lúc." — `--workers 1` (29/10/2026, rà soát T2-101; trước đó khung tham số vỡ, không có nút Chạy).
 
 ## 4. Trang Rà soát OCR
 
@@ -171,7 +173,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 
 ### 6.2 Bộ bản đồ, bộ chính và bộ phụ
 
-- **Bộ bản đồ** (24/10/2026, người dùng có bản trước và sau quy hoạch): mỗi bộ một thư mục con `dau_vao/ban_do/<bộ>/*.dgn` và `ban_do/<bộ>/<tờ>.json` (`config.thu_muc_bo_ban_do`), cấu hình `ban_do/bo_ban_do.json` (`config.doc_bo_ban_do` suy thêm bộ từ thư mục có JSON; bộ chính thiếu → `sau_quy_hoach` nếu có, không thì bộ đầu).
+- **Bộ bản đồ** (24/10/2026, người dùng có bản trước và sau quy hoạch): mỗi bộ một thư mục con `dau_vao/ban_do/<bộ>/*.dgn` và `ban_do/<bộ>/<tờ>.json` (`config.thu_muc_bo_ban_do`), cấu hình `ban_do/bo_ban_do.json` (`config.doc_bo_ban_do` suy thêm bộ từ thư mục có JSON; bộ chính thiếu → `sau_quy_hoach` nếu có, không thì bộ đầu). JSON tờ hỏng (chép dở, sửa tay) → `_tj` trả tờ rỗng mang `loi`, trang hiện `st.error` "Tờ N (<bộ>): không đọc được N.json (…) — … đọc lại file .dgn của tờ…" và vẫn chọn được tờ khác (29/10/2026, rà soát T2-204; trước đó traceback `JSONDecodeError`).
 - **Bộ chính** tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo tờ-thửa của bộ chính — không thêm cột bộ), KML, đối chiếu; tạo bộ `sau_quy_hoach` thì tự thành bộ chính (`ban_do.tao_bo`), đổi được trên trang.
 - **Bộ phụ** (một bộ được chọn khi có nhiều) chỉ vẽ viền màu của bộ, nét đứt dài, pane + renderer SVG riêng.
 - Ô *Tờ bản đồ* là hợp tờ mọi bộ (ghi `(chỉ <bộ>)` khi thiếu).
@@ -232,7 +234,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
   - giá trị sai danh mục hoặc "Đã xác minh" mà trống chủ thì báo đỏ và chưa ghi;
   - dropdown dùng danh mục của `2_gcn_tracker.py` để sau này khớp sổ;
   - giá trị gốc đọc từ `CAP_NHAT_THUA.xlsx` đã NFC (`nap_cap_nhat`), và giá trị khởi tạo ô cũng chính là giá trị gốc đã chuẩn hóa ấy — ô so với giá trị khởi tạo nên mở thẻ không tự lưu; giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì `ValueError` vỡ trang, cũng không tự lưu.
-- Ghi vào `data/<địa bàn>/ban_do/CAP_NHAT_THUA.xlsx` (file riêng theo địa bàn, khóa Mã tờ-thửa, ghi lại cả file nhỏ, sao lưu `ban_do/sao_luu/`, không bị Bước 1 chạy lại ghi đè; Bước 2 có thể đọc thêm về sau). `ban_do.luu_cap_nhat` nạp–thêm thửa–ghi trong một `threading.Lock` của tiến trình, qua file tạm riêng mỗi lần (`CAP_NHAT_THUA.<ngẫu nhiên>.tmp`) rồi `os.replace`: hai tab tự lưu hai thửa cùng lúc đều còn (29/10/2026; trước đó mất thửa của tab ghi trước, tab sau traceback `FileNotFoundError`). Lỗi ghi khác `PermissionError` → "Không ghi được bảng cập nhật: … — giá trị vẫn còn trong ô, sửa lại ô để lưu lại." Hai tab sửa CÙNG một ô của một thửa thì lần lưu sau đè (chế độ máy không so giá trị lúc nạp như chế độ kho); ô khác của thửa mà tab kia đã lưu trước đó thì giữ.
+- Ghi vào `data/<địa bàn>/ban_do/CAP_NHAT_THUA.xlsx` (file riêng theo địa bàn, khóa Mã tờ-thửa, ghi lại cả file nhỏ, sao lưu `ban_do/sao_luu/`, không bị Bước 1 chạy lại ghi đè; Bước 2 có thể đọc thêm về sau). `ban_do.luu_cap_nhat` nạp–thêm thửa–ghi trong một `threading.Lock` của tiến trình, qua file tạm riêng mỗi lần (`CAP_NHAT_THUA.<ngẫu nhiên>.tmp`) rồi `os.replace`: hai tab tự lưu hai thửa cùng lúc đều còn (29/10/2026; trước đó mất thửa của tab ghi trước, tab sau traceback `FileNotFoundError`). Lỗi ghi khác `PermissionError` → "Không ghi được bảng cập nhật: … — giá trị vẫn còn trong ô, sửa lại ô để lưu lại." Hai tab sửa CÙNG một ô của một thửa thì lần lưu sau đè (chế độ máy không so giá trị lúc nạp như chế độ kho); ô khác của thửa mà tab kia đã lưu trước đó thì giữ. File phải có sheet `CAP NHAT`: bị đổi tên / xóa trong Excel thì `nap_cap_nhat` ném `ValueError` nêu file + cách sửa, trang dừng ở `st.error` "Không đọc được bảng cập nhật …" như lỗi kho (29/10/2026, rà soát T2-205; trước đó traceback `KeyError`).
 - Thửa đã cập nhật viền nét đứt; "Xác minh chủ = Đã xác minh" phủ trạng thái.
 - Thẻ giữ nguyên thửa sau khi lưu (trang vẽ lại) nhờ `session_state`.
 - Bảng cài đặt có ô *Chỉ thửa chưa cập nhật* (phím U).
@@ -250,7 +252,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID); dùng xong thì bỏ file khỏi bộ nhớ Streamlit (`kho_ui.bo_file_tai_len`).
 - Lượt lịch và nút **▶ Cập nhật hôm nay** chạy trùng lúc (chế độ máy không có khóa) không còn làm bên sau báo mã 1: script ghi qua tên tạm theo tiến trình ([cac-buoc.md](cac-buoc.md) mục 9).
 - Có file → dòng mô tả, **⬇ Tải file báo cáo** (kho: `doc_noi_dung` nhớ theo phiên bản), **Mở trên Drive** / **Bản xem (Sheet)**, nút **▶ Cập nhật hôm nay** chạy `bao_cao_ngay.py --dia-ban` qua `JobRunner` (nhãn `Báo cáo ngày`; chế độ kho script tự đọc / ghi kho, không qua bộ chạy) với khung theo dõi 3 s + Dừng.
-- Khối *Lần cập nhật gần nhất* đọc `bao_cao_ngay.json` (dòng, số tăng, lũy kế, TDP chưa có Bước 1, cảnh báo).
+- Khối *Lần cập nhật gần nhất* đọc `bao_cao_ngay.json` (dòng, số tăng, lũy kế, TDP chưa có Bước 1, cảnh báo). Chưa có file → "Chưa cập nhật lần nào — bấm ▶ Cập nhật hôm nay"; file có mà cụt / hỏng hay kho lỗi lúc đọc → `st.warning` "Không đọc được bao_cao_ngay.json (file cụt / hỏng hoặc lỗi kho: …) — … bấm ▶ Cập nhật hôm nay để ghi lại" (29/10/2026, rà soát T2-207; trước đó báo nhầm "Chưa cập nhật lần nào"). Khối *Số liệu hiện tại* báo "Không tính được: …" khi `CAP_NHAT_THUA.xlsx` thiếu sheet `CAP NHAT`.
 - Khối gập *Số liệu hiện tại* tính thử bằng `so_lieu_hien_tai` (`st.cache_data` 10 phút, khóa theo `finished_count`, nút Tính lại).
 - `tien_trinh.SCRIPT_BUOC['bao_cao_ngay'] = None` nên trang Chạy bước gọi việc này là "log ở trang Báo cáo ngày".
 - Test: `tests/test_ui_pages.py::test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat`, `tests/test_giao_dien_kho.py::test_trang_bao_cao_ngay_che_do_kho_tai_mau_va_so_lieu`.

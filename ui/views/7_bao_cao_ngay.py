@@ -120,11 +120,15 @@ else:
             st.code(runner.tail(60) or '(không có log)')
 
 # ---- lần cập nhật gần nhất (bao_cao_ngay.json)
+loi_tt = None
 try:
     tt = ng.doc_tom_tat()
-except LOI:
-    tt = None
-if tt:
+except LOI as e:                        # file có mà hỏng / lỗi kho: không nói "chưa cập nhật lần nào" (rà soát T2-207)
+    tt, loi_tt = None, e
+if loi_tt is not None:
+    st.warning(f'Không đọc được {BC.TEN_TOM_TAT} (file cụt / hỏng hoặc lỗi kho: {loi_tt}) — bảng lần cập nhật gần nhất không hiện; '
+               'bấm **▶ Cập nhật hôm nay** để ghi lại.')
+elif tt:
     st.markdown(f'**Lần cập nhật gần nhất:** {tt.get("luc", "")[:16].replace("T", " ")} — ngày {tt.get("ngay", "")} — máy {tt.get("may", "")}'
                 + (f' ({tt["email"]})' if tt.get('email') else ''))
     st.dataframe([{'Tổ dân phố': ten, 'Phiên Bước 1': r['phien'], 'Dòng': r['dong'],
