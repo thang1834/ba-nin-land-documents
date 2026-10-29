@@ -185,9 +185,10 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Bước 0 báo `--incoming: bắt buộc cho luồng hồ sơ quét` | Chưa chọn *Hồ sơ quét định OCR*: chọn thư mục bộ hoặc file ZIP rồi chạy lại |
 | Log có `✗ HẾT HẠN MỨC 9router` | Hết hạn mức dịch vụ: đợi mở lại rồi OCR lại các hồ sơ "Chưa OCR xong" với mã phiên mới |
 | Bước 0 báo `⚠ N PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: …` | File quét hỏng: xin lại / quét lại đúng file nêu tên rồi chạy lại Bước 0; chạy Bước 4 luôn thì file đó vào *File bỏ qua* |
-| Log Bước 4 có `✗ [i/N] <Mã>: lỗi khi OCR — …`, cuối log `✗ N hồ sơ lỗi khi OCR (…)` | Một hồ sơ không OCR được; hồ sơ khác vẫn có bảng rà soát, hồ sơ lỗi có dòng đỏ *Chưa OCR xong*: sửa / xin lại PDF, chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng đó |
+| Log Bước 4 có `✗ [i/N] <Mã>: lỗi khi OCR — …`, cuối log `✗ N hồ sơ lỗi khi OCR (…)` | Một hồ sơ không OCR được; hồ sơ khác vẫn có bảng rà soát, hồ sơ lỗi có dòng đỏ *Chưa OCR xong*: sửa / xin lại PDF, chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng đó. Nhiều hồ sơ cùng ghi `BrokenProcessPool: tiến trình con bị ngắt …` (chạy song song): máy thiếu RAM hoặc một tiến trình con sập làm mọi hồ sơ còn chờ cùng rơi — thường không phải lỗi file: giảm *Hồ sơ xử lý song song* rồi chạy lại các hồ sơ đó với mã phiên mới; hồ sơ nào vẫn lỗi khi chạy lại mới là PDF hỏng |
 | `Mã phiên "…" không dùng được: …` (đỏ dưới ô *Mã phiên mới*) | Mã có `/ \\ : * ? " < > \\|`, là `.` / `..` hoặc để trống: gõ lại chỉ chữ, số, gạch dưới, gạch ngang (ngày `29-10`, không `29/10`) |
 | Bước 5: `⚠ Bảng rà soát có ID dòng trùng (…)` | Dòng chép trong Excel giữ nguyên ô *ID dòng*: chép để thêm người thì xóa ô ID của dòng chép, dán trùng thì xóa dòng thừa |
+| Bước 5: `✗ Không đọc được tong_ket.json …` / `✗ Không đọc được manifest.json …` | File nội bộ của phiên bị hỏng hoặc bị xóa / dời: tong_ket hỏng → đổi tên file đó rồi chạy Bước 4 chế độ *Chỉ tạo lại bảng rà soát*; manifest mất → chép lại từ bản sao (`_cu_…` của phiên) hoặc *Ép chạy lại* Bước 4 |
 | `LibreOffice không chuyển được <file> — mở file bằng Excel, Lưu dưới dạng .xlsx rồi chạy lại…` | Mở file bằng Excel, **Lưu dưới dạng .xlsx**, chọn file `.xlsx` đó rồi chạy lại |
 | Bản đồ: `Tờ N (…): không đọc được N.json …` / `… không có sheet "CAP NHAT" …` | JSON tờ hỏng: chọn file .dgn của tờ rồi **Đọc lại**. Bảng cập nhật bị đổi tên sheet trong Excel: đổi lại đúng `CAP NHAT`, lưu, đóng Excel, tải lại trang |
 | Báo cáo ngày: `Không đọc được bao_cao_ngay.json (…)` | Tóm tắt lần trước ghi dở hoặc kho lỗi; file báo cáo không sao: bấm **▶ Cập nhật hôm nay** để ghi lại |
@@ -209,7 +210,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | "Gmail này chưa được chia sẻ địa bàn …" / "Chỉ có quyền xem …" | Vừa đổi Gmail hoặc quản trị vừa thu quyền: chọn địa bàn khác ở ô Địa bàn, hoặc nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa |
 | "Không đọc được danh sách địa bàn trên kho: …" | Mất mạng, Drive chậm hoặc đăng nhập hết hạn: kiểm mạng rồi tải lại trang (F5); hết hạn thì bấm **Đăng nhập lại** |
 | "Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho" | Gmail của bạn chưa được cấp địa bàn nào: bấm **Thêm địa bàn** gửi yêu cầu cho quản trị, hoặc nhờ quản trị cấp quyền |
-| Thanh bên: "Bản ghi dung lượng kho … không đọc được" | File số liệu dung lượng của máy quản trị lệch bản mã hoặc bị sửa tay: báo quản trị; các việc khác vẫn làm bình thường |
+| Thanh bên / Bước 0: "Bản ghi dung lượng kho … không đọc được" | File số liệu dung lượng của máy quản trị lệch bản mã hoặc bị sửa tay: báo quản trị; các việc khác vẫn làm bình thường (bước vẫn chạy và đẩy kết quả lên kho, chỉ thiếu thanh dung lượng kho) |
 | "Không giải phóng được khóa: …" | Mất mạng / hết hạn đăng nhập đúng lúc bấm: có mạng lại thì bấm lại (khóa không bỏ được tự hết sau 10 phút) |
 | "Đăng nhập không xong: …" | Làm theo câu báo: bấm Hủy trên trang Google → **Đăng nhập Google** lại và chọn Cho phép; thiếu quyền → tích đủ ô Drive, Sheets; mất mạng → kiểm mạng. "lỗi chương trình" → gửi phần *Chi tiết* cho quản trị |
 | "Không đọc được sổ trên kho Drive: …" / "Không đọc được kho Drive: …" / "Không đọc được ảnh trang trên kho Drive: …" | Mất mạng hoặc đăng nhập hết hạn lúc đọc: kiểm mạng rồi bấm Làm mới / tải lại trang (F5); hết hạn thì bấm **Đăng nhập lại** ở thanh bên |
@@ -408,7 +409,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Combo hết hạn mức; các trang nêu tên ghi "Chưa OCR xong". Xem Quota Tracker trên dashboard 9router, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'Bước 4 báo `✗ … lỗi khi OCR` / `N hồ sơ lỗi khi OCR`?',
-     '''Một hồ sơ (PDF hoặc ảnh hỏng…) không OCR được; các hồ sơ khác vẫn OCR xong, bảng rà soát và tổng kết vẫn ghi, hồ sơ lỗi có một dòng đỏ *Chưa OCR xong*. Rà soát các hồ sơ khác như thường; sửa / xin lại PDF của hồ sơ lỗi rồi chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng Chưa OCR xong.'''),
+     '''Một hồ sơ (PDF hoặc ảnh hỏng…) không OCR được; các hồ sơ khác vẫn OCR xong, bảng rà soát và tổng kết vẫn ghi, hồ sơ lỗi có một dòng đỏ *Chưa OCR xong*. Rà soát các hồ sơ khác như thường; sửa / xin lại PDF của hồ sơ lỗi rồi chạy Bước 4 riêng hồ sơ đó với mã phiên mới, ở phiên này đặt *Loại bỏ* cho dòng Chưa OCR xong. Nhiều hồ sơ cùng báo `BrokenProcessPool: tiến trình con bị ngắt …` thì thường không phải lỗi file (máy thiếu RAM khi chạy song song): giảm *Hồ sơ xử lý song song* rồi chạy lại các hồ sơ đó với mã phiên mới.'''),
     ('Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)',
      'File không được OCR, nằm trong *File bỏ qua*?',
      '''Tên sai quy cách (`-GTN`, thiếu mã, không phải PDF): đổi tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` rồi chạy phiên bổ sung với mã phiên mới.'''),
