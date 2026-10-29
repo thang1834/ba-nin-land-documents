@@ -3,7 +3,8 @@ Sắp xếp hồ sơ quét ngay trên kho Drive. Bước 0 --sap-xep và Bước
 có bản kéo về vùng tạm — sắp bản đó thì cây trên kho vẫn lộn xộn, lần sau lại sắp. Ở đây: cùng kế hoạch với máy
 (ocr/ingest.ke_hoach_sap_xep) nhưng dời trên Drive (giữ ID, quyền, lịch sử; không tải lại), so trùng bằng md5Checksum Drive tính
 sẵn, giữ khóa <địa bàn>:sap_xep_<thư mục> trong lúc dời để hai máy không cùng sắp một bộ; rồi sắp bản trên máy theo đúng kế hoạch đó
-để phần còn lại của bước đọc cây đã xếp.
+để phần còn lại của bước đọc cây đã xếp. File chỉ tên loại trong thư mục <Mã>/ ("GCN.pdf") được đổi tên ngay trên Drive thành
+"<Mã> - GCN.pdf" (ingest.ten_dich). Bước 4 theo đơn vị sắp thẳng thư mục logic của đơn vị (sap_xep_logic), không cần bản kéo về.
 
 Khóa không chặn được người tải thẳng lên qua web / Google Drive: dời file vào <Mã>/ đúng lúc họ đang tải cả cây thư mục thì bản họ
 tải rơi vào cùng thư mục, thành hai file cùng tên (gặp 29/10/2026). Nên cây có mục tạo chưa quá VUA_TAI_LEN giây mà không do app
@@ -52,7 +53,7 @@ def sap_xep_cay(k, goc):
         _chan_khi_dang_tai_len(k, goc, ds)
     for i, (rel, sub) in enumerate(doi):
         try:
-            k.di_chuyen(f'{goc}/{rel}', f'{goc}/{sub}/{dd.ten(rel)}')
+            k.di_chuyen(f'{goc}/{rel}', f'{goc}/{sub}/{ingest.ten_dich(rel)}')     # "GCN.pdf" trong <Mã>/ → tên đầy đủ
         except (KhoXungDot, KhoKhongCo) as e:
             raise KhoXungDot(f'Dừng sắp xếp sau {i}/{len(doi)} file đã dời: {e}. Cây trên kho vừa đổi trong lúc sắp — có người đang '
                              'tải lên? Chờ xong rồi chạy lại') from None
@@ -77,8 +78,15 @@ def sap_xep(thu_muc):
     if p is None:
         return ingest.sap_xep_cay(thu_muc), None
     k, _ = kho.mo_kho_bang()
-    trong = p[len(config.DIA_BAN) + 1:] if p.startswith(f'{config.DIA_BAN}/') else p
-    with khoa.GiuKhoa(k, f'{config.DIA_BAN}:sap_xep_{trong}'):
-        out = sap_xep_cay(k, p)
+    out = sap_xep_logic(k, p)
     ingest.sap_xep_cay(thu_muc)                     # bản trên máy: cùng cây, cùng nội dung → cùng kế hoạch
     return out, p
+
+
+def sap_xep_logic(k, p):
+    """Sắp thư mục logic p ngay trên kho (sap_xep_cay) trong khóa <địa bàn>:sap_xep_<p trong địa bàn> — máy khác đang sắp cùng thư
+    mục → KhoDangGiu. Bước 4 theo đơn vị (--don-vi) gọi thẳng: không kéo nguồn về, chỉ kéo hồ sơ chưa OCR sau khi sắp."""
+    p = dd.chuan_duong_dan(p)
+    trong = p[len(config.DIA_BAN) + 1:] if p.startswith(f'{config.DIA_BAN}/') else p
+    with khoa.GiuKhoa(k, f'{config.DIA_BAN}:sap_xep_{trong}'):
+        return sap_xep_cay(k, p)
