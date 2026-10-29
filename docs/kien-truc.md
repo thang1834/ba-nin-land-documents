@@ -86,10 +86,10 @@ data/
       ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/)
-  _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát) — không theo địa bàn
+  _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát), chuyen_kho/ và keo_ve/ (báo cáo chuyển lên / kéo về kho), kho_nhan_so_huu/ (log việc nền máy quản trị), kho_thu_song/ và kho_thu_sheets/ (kết quả kiểm thử sống — [kho-drive.md](kho-drive.md)) — không theo địa bàn
 ```
 
-Mỗi thư mục dữ liệu có `README.md` mô tả nội dung và quy tắc đặt file. `.gitignore` loại toàn bộ `data/` (chứa dữ liệu cá nhân) khỏi kho mã, trừ `data/templates/` (không gồm `excel/*.xlsx`) và các README — xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md).
+`README.md` có ở `data/`, `data/chuan/`, `data/templates/excel/` (theo kho mã) và ở gốc mỗi địa bàn (`config.tao_dia_ban` ghi khi tạo); `dau_vao/excel/`, `dau_vao/ho_so_quet/` **không** có README — quy tắc cột Excel và cách đặt tên file quét ở HUONG_DAN_SU_DUNG.md mục 8 (câu *Excel của tổ cần những gì?*, *Quét và đặt tên file thế nào?*; người dùng chốt 29/10/2026 không sinh README trong `dau_vao/`). `.gitignore` loại toàn bộ `data/` (chứa dữ liệu cá nhân) khỏi kho mã, trừ `data/templates/` (không gồm `excel/*.xlsx`) và các README — xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md).
 
 ---
 
@@ -103,6 +103,7 @@ dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên d�
 ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
   views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
+  trang/nhung.py            # nhúng HTML vào iframe: st.iframe(srcdoc) khi có, lùi về components.html (khung ảnh rà soát)
   trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên theo luồng, thanh bước của luồng, ô nhập từng bước, chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
   core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot)
   core/quan_tri_kho.py      # trang Quản trị kho, phần thuần: lượt cuối trong log việc nền, trạng thái lịch Task Scheduler (schtasks /FO CSV), gom file chờ chuyển sở hữu, nhãn việc JobRunner
@@ -150,9 +151,9 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
                            #   reference/ (land-classification-codes.json, "TDP trước sáp nhập 2026.xlsx", "Địa chỉ 2 cấp TX. Việt Yên.xlsx")
   chuan/                   #   bo_chuan.json — bộ chuẩn chấm OCR (có dữ liệu cá nhân)
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
-  _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>)
+  _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>), báo cáo chuyển / kéo kho, log việc nền, kết quả kiểm thử sống kho
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
-tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho)
+tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện)
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).
@@ -175,7 +176,7 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 
 ## 7. Các thành phần và trạng thái
 
-Kiểm thử 23/10/2026:
+Kiểm thử 23/10/2026 (bảng cập nhật tới 28/10/2026):
 
 | Bước | Script | Trạng thái | Đã kiểm trên |
 |---|---|---|---|

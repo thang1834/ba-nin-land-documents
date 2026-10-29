@@ -57,7 +57,7 @@ Máy quản trị (tài khoản kho):
 python -X utf8 scripts/kho_dang_nhap.py --kho                           # máy quản trị: đăng nhập tài khoản kho quythaibacninh@gmail.com
 python -X utf8 scripts/kho_chia_se.py --tao "Bắc Ninh/Cẩm Lý" _he_thong templates chuan # tạo / nhận / đổi tên thư mục, gắn thuộc tính điểm vào
 python -X utf8 scripts/kho_chia_se.py --them-nguoi ten@gmail.com bac_ninh/cam_ly         # trọn gói: sửa địa bàn + _he_thong, xem templates, chuan
-python -X utf8 scripts/kho_chia_se.py --cap bac_ninh/cam_ly ten@gmail.com --vai reader   # cấp lẻ một thư mục; --thu <thư mục> <gmail>: bỏ quyền
+python -X utf8 scripts/kho_chia_se.py --cap bac_ninh/cam_ly ten@gmail.com --vai reader   # cấp lẻ một thư mục; --thu <thư mục> <gmail>: bỏ quyền; --gui-thu: Google gửi thư báo cho người được chia sẻ (mặc định không gửi)
 python -X utf8 scripts/kho_chia_se.py --liet-ke bac_ninh/cam_ly         # ai có quyền
 python -X utf8 scripts/kho_nhan_so_huu.py --cai-lich                    # máy quản trị: việc nền mỗi 10 phút (nhận sở hữu, yêu cầu, dung lượng)
 python -X utf8 scripts/kho_chuyen_len.py --dia-ban bac_ninh/viet_yen    # máy quản trị: chạy thử chuyển data/ lên kho; --xac-nhan mới tải lên
@@ -288,7 +288,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 - **Vùng khóa, cỡ bảng**
   - F-10: dòng tiêu đề khóa cứng (chỉ kho sửa) chặn thành viên ghi qua API, lỗi là **HTTP 400 `INVALID_ARGUMENT`** (lời báo theo ngôn ngữ tài khoản), không phải 403; cột `warningOnly` thành viên ghi qua API được.
   - F-11: sổ theo dõi giả 30 000 dòng × 36 cột (xlsx 2,3 MB): chuyển thành Sheet 8 s, xuất xlsx 2,2 MB trong 4 s (xa giới hạn xuất 10 MB), đọc cả bảng bằng `values.batchGet` 1–2 s (11 MB JSON).
-- **`kho/sheets_rest.py`:** `SheetsRest` = `DriveRest` + `sheets_lay` (spreadsheets.get), `sheets_doc` (values.batchGet), `sheets_ghi_gia_tri` (values.update), `sheets_ghi_nhieu` (values.batchUpdate nhiều vùng), `sheets_noi_dong` (values.append, mặc định INSERT_ROWS), `sheets_cap_nhat` (batchUpdate) — chung phiên đăng nhập và cơ chế thử lại 429/5xx với Drive; vùng A1 mã hóa trong URL (tên tab có dấu, khoảng trắng). Test: `tests/test_kho_nen.py`.
+- **`kho/sheets_rest.py`:** `SheetsRest` = `DriveRest` + `sheets_lay` (spreadsheets.get), `sheets_doc` (values.batchGet), `sheets_ghi_gia_tri` (values.update), `sheets_ghi_nhieu` (values.batchUpdate nhiều vùng), `sheets_noi_dong` (values.append, mặc định INSERT_ROWS), `sheets_cap_nhat` (batchUpdate) — chung phiên đăng nhập và cơ chế thử lại 429/5xx với Drive; vùng A1 mã hóa trong URL (tên tab có dấu, khoảng trắng). Test: `tests/test_kho_nen.py`. Số lời gọi mỗi thao tác của lớp bảng (docstring `kho/bang.py`; trước 29/10/2026 docstring `sheets_rest.py` ghi nhầm "≤ 1 đọc + 1 ghi", rà soát T7-202): `doc` 1 đọc; `upsert_theo_khoa` — Lưu một dòng Rà soát OCR / Sổ theo dõi, tự lưu một ô Bản đồ — 2 đọc + 2 ghi (gồm ghi `_NHAT_KY`), trang vẽ lại sau Lưu thường thêm 1 đọc; `them_dong` 1 đọc + 2 ghi (có khóa: +1 đọc cột khóa) — tính sức chứa nhiều người theo hạn mức ở mục 5.5.
 
 ### 6.2 Lớp bảng Google Sheets
 

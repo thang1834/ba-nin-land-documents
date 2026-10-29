@@ -171,6 +171,34 @@ def doc_ra_soat_kho(ma_phien, ten=None):
         raise SystemExit(f'✗ Không đọc được bảng rà soát trên kho: {e}') from None
 
 
+def ten_bang_kho(ma_phien):
+    """Tên các bảng rà soát (ra_soat*) của phiên trên kho — chỉ để cảnh báo bang_tao_sau; lỗi kho → [] (không chặn Bước 5)."""
+    import kho
+    from kho import dinh_danh as dd
+    from kho.loi import KhoLoi
+    try:
+        k, _ = kho.mo_kho_bang()
+        return [dd.ten(x.duong_dan) for x in k.liet_ke(f'{config.DIA_BAN}/dot/{ma_phien}') if dd.ten(x.duong_dan).startswith('ra_soat')]
+    except KhoLoi:
+        return []
+
+
+def bang_tao_sau(dang_dung, cac_ten):
+    """Bảng rà soát của phiên tạo SAU bảng đang dùng → tên, mới nhất trước. ra_soat.xlsx là bảng đầu; --phan-tich-lai /
+    --chi-tao-ra-soat không ghi đè bảng cũ mà tạo ra_soat_moi_<giờ>. Rà soát T8-903 (29/10/2026): xuất trên bảng cũ sau
+    --phan-tich-lai thì mọi ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" — Bước 5 cảnh báo. Bảng tên khác (tự đặt) → []."""
+    def moc(ten):
+        ten = Path(str(ten)).name
+        if ten in ('ra_soat.xlsx', 'ra_soat'):
+            return ''
+        m = re.fullmatch(r'ra_soat_moi_(\d{8}_\d{6})(?:\.xlsx)?', ten)
+        return m.group(1) if m else None
+    m0 = moc(dang_dung)
+    if m0 is None:
+        return []
+    return sorted({Path(str(t)).name for t in cac_ten if (moc(t) or '') > m0}, reverse=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức')
     parser.add_argument('--dot', '--phien', '--batch-id', dest='batch_id', required=True, help='Mã phiên Bước 4')
@@ -226,17 +254,25 @@ def main():
     import kho
     if kho.tren_kho() and not (args.ra_soat and Path(args.ra_soat).exists()):
         ra_soat, reviewed = doc_ra_soat_kho(args.batch_id, args.ra_soat)
+        cac_bang, thu_muc_bang = ten_bang_kho(args.batch_id), None
     else:
         ra_soat = Path(args.ra_soat) if args.ra_soat else batch_dir / 'ra_soat.xlsx'
         if not ra_soat.exists():
             raise SystemExit(f'✗ Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
         reviewed = review.read_review(ra_soat)
+        cac_bang, thu_muc_bang = [p.name for p in batch_dir.glob('ra_soat_moi_*.xlsx')], batch_dir
     lech = {}
     all_rows, removed, unreviewed = merge_review(json_rows, reviewed, lech)
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
     print(f'   Máy đọc {len(json_rows)} dòng; bảng rà soát {len(reviewed)} dòng → loại bỏ {len(removed)}; '
           f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
+    moi_hon = bang_tao_sau(ra_soat.name, cac_bang)
+    if moi_hon:
+        print(f'   ⚠ Phiên có bảng rà soát tạo sau bảng đang dùng ({", ".join(moi_hon[:3])}{" …" if len(moi_hon) > 3 else ""}): sau '
+              f'--phan-tich-lai bảng {ra_soat.name} giữ giá trị máy đọc cũ — ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" trong '
+              f'DoiChieu. Dùng bảng mới: ô Bảng rà soát của Bước 5 trên giao diện, dòng lệnh --ra-soat '
+              + (moi_hon[0] if thu_muc_bang is None else f'"{thu_muc_bang / moi_hon[0]}"'))
     if lech['trung_id']:
         print(f'   ⚠ Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
               'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')

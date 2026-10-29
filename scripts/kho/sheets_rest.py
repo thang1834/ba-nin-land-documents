@@ -3,7 +3,9 @@ Gọi Google Sheets API v4 bằng REST trên cùng phiên HTTP đã xác thực 
 phân loại lỗi của drive_rest (429 / 5xx / lỗi mạng: chờ giãn dần, theo Retry-After).
 
 Hạn mức: 60 lượt đọc + 60 lượt ghi mỗi phút cho mỗi người dùng, 300 cho cả dự án
-(https://developers.google.com/workspace/sheets/api/limits) — mỗi thao tác của lớp bảng gộp thành ≤ 1 đọc + 1 ghi.
+(https://developers.google.com/workspace/sheets/api/limits). Số lời gọi mỗi thao tác của lớp bảng ghi ở docstring kho/bang.py: sửa
+một dòng có sẵn (upsert_theo_khoa — Lưu một dòng Rà soát OCR / Sổ theo dõi, tự lưu ô Bản đồ) = 2 đọc + 2 ghi (đọc bảng, ghi ô, đọc
+lại cột khóa, ghi _NHAT_KY; người dùng chốt giữ 29/10/2026 — docs/kho-drive.md mục 5.5), trang vẽ lại sau Lưu thường thêm 1 đọc.
 Không có compare-and-swap: batchUpdate nguyên tử trong một lời gọi nhưng người khác vẫn sửa xen giữa hai lời gọi.
 """
 
