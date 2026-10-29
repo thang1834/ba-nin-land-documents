@@ -406,6 +406,7 @@ def _nguon_buoc1(path, dong):
     return path
 
 
+@pytest.mark.ma_nguon
 def test_T4_108_luu_so_tren_trang_dung_luc_buoc2_cli_ghi_de_TOCTOU_hai_tien_trinh(tmp_path):
     """T4-108: Bước 2 đọc sổ (read_existing), sao lưu, merge rồi ghi ĐÈ cả sổ; giữa đọc và ghi, trang Sổ theo dõi lưu (rào runner
     không thấy Bước 2 chạy từ terminal) → sửa tay vừa lưu bị bản merge từ dữ liệu cũ ghi đè, không nằm ở bản sao lưu nào.

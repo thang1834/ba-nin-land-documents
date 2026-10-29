@@ -248,6 +248,7 @@ def test_t6_109_khung_ban_do_vua_man_768_va_o_to_du_chu(dia_ban_tam, monkeypatch
     assert max(len(o) for o in to.options) * 6.6 <= rong, (to.options, rong)
 
 
+@pytest.mark.ma_nguon
 def test_t6_205_o_tim_thua_du_rong_cho_placeholder():
     """Ô tìm trong iframe bản đồ: rộng cố định (CSS), chữ đệm trái 14 px + phải 38 px (kính lúp); font 13 px ~7 px/ký tự."""
     rong = int(re.search(r'\.bdk \.tim \{ position: relative; width: (\d+)px;', SRC).group(1))

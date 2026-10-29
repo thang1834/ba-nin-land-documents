@@ -60,6 +60,7 @@ def _than_st_html(file):
             and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)]
 
 
+@pytest.mark.ma_nguon
 def test_t6_101_css_st_html_khong_co_chuoi_giong_the():
     """T6-101: st.html chỉ có <style> đi qua DOMPurify của frontend Streamlit (không bật JS); nội dung <style> — kể cả chú thích — có
     '<' theo sau chữ, '/' hay '!' thì cả thẻ style bị gỡ, CSS không vào trang (dải biểu tượng 60 px của thanh bên thu gọn không bao giờ

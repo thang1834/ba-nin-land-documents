@@ -119,6 +119,7 @@ def test_t6_103_so_theo_doi_nut_doc_lai(dia_ban_tam):
     assert NUT_DOC_LAI in [b.label for b in at.button] and not any(b.label.startswith('Làm mới') for b in at.button)
 
 
+@pytest.mark.ma_nguon
 def test_t2_310_cau_nhac_nut_dung_nhan_that():
     """T2-310: câu báo ở Rà soát OCR / Sổ theo dõi (và lớp ui/core của hai trang) nhắc nút 'Làm mới' / 'Làm mới từ file' không còn trên
     trang. ĐÚNG: không còn chữ 'Làm mới' — câu nhắc nút đọc lại dùng đúng nhãn '↻ Đọc lại'."""

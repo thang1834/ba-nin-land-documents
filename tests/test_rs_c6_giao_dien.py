@@ -303,11 +303,13 @@ def _so_lan(ten):
                for p in ROOT.rglob('*.py') if '.claude' not in p.relative_to(ROOT).parts and p.name != Path(__file__).name)
 
 
+@pytest.mark.ma_nguon
 def test_control_ham_dang_dung_co_nguoi_goi():
     """CONTROL: images.jpeg_size và paths.list_ban_do (cùng file) có nơi gọi — cách đếm không sai."""
     assert _so_lan('jpeg_size') > 1 and _so_lan('list_ban_do') > 1
 
 
+@pytest.mark.ma_nguon
 @pytest.mark.parametrize('file,ten', NGHI)
 def test_t9_104_ten_khong_ai_goi(file, ten):
     """T9-104. Bốn tên chỉ xuất hiện ở dòng định nghĩa (không ai gọi, không test) — tên nào còn định nghĩa thì phải có nơi dùng."""
