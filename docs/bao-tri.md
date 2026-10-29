@@ -30,6 +30,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 
 - `scripts/config.py`: cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)`, `--dia-ban` / `GTDD_DIA_BAN`, `DIA_DANH_KY`, công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model, `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` — mô tả đầy đủ ở [kien-truc.md](kien-truc.md) mục 6.
 - File nguồn Bước 1 không cấu hình ở đây mà truyền qua tham số.
+- **Ghi file mà tiến trình / tab khác có thể đang đọc** (`data/cau_hinh.json`, tờ bản đồ, báo cáo ngày, trạng thái vùng tạm): ghi ra file tạm **tên riêng mỗi tiến trình** (`<tên>.<pid>….tmp`) rồi `os.replace` — không `write_text` thẳng (cắt file về 0 byte trước khi ghi), không dùng tên tạm chung (hai bên cùng ghi thì bên đổi tên sau `FileNotFoundError`). Mẫu: `config._ghi_cau_hinh`, `xuat_ban_do._ghi_json`, `bao_cao_ngay.NguonMay.ghi_bao_cao` (rà soát 29/10/2026).
 - Bản sao dự án còn cấu trúc cũ: chạy `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>` (rồi `--xac-nhan`) một lần.
 - **Chuỗi tiếng Việt từ ngoài vào** (ô Excel, text OCR, tên file trên kho, ô nhập trên giao diện) chuẩn hóa NFC ngay tại biên đọc bằng `config.nfc` (chuỗi) / `config.nfc_o` (ô bảng, giữ kiểu số) — không so chuỗi thô ở sâu bên trong; tên gõ tay (TDP, bộ bản đồ, tên sheet) so bằng `config.chuan_tdp`; tìm kiếm không dấu bằng `config.khong_dau`. Ngoại lệ: `ocr.extract.fold` phải giữ nguyên độ dài để truy ngược offset nên NFC làm ở `llm_page`, `_fill_words`, `text_layer` trước khi text vào parser.
 

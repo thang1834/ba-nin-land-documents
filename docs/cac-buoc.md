@@ -241,6 +241,7 @@ python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2] [--vai kho]      # m
 - Dòng ngày chưa có thì thêm sau dòng cuối (chép định dạng + công thức F–J bằng `openpyxl` `Translator`); ô D4/F4/D5/B5 trống được ghi công thức (mẫu gốc thiếu D4 ở sheet Bích Sơn); sheet BÁO CÁO TỔNG, cột E, ô B4 không đụng.
 - Không có `--ngay` (chạy bù ngày cũ bằng số hiện tại sẽ sai — không có mốc thời gian cho "đã quy chủ").
 - Ghi `bao_cao_ngay.json` cạnh file (lúc chạy, máy, email, từng TDP, bỏ qua, cảnh báo) cho trang.
+- Chế độ máy: file báo cáo và json ghi qua tên tạm theo tiến trình (`BAO_CAO_HANG_NGAY.<pid>.tmp`, `bao_cao_ngay.<pid>.tmp`) rồi `os.replace` — lượt lịch `--lich` và nút **▶ Cập nhật hôm nay** chạy cùng lúc thì cả hai xong mã 0 (trước 29/10/2026 tên tạm chung, bên sau `FileNotFoundError`, mã 1 dù file đã ghi; json ghi thẳng nên trang có lúc đọc file dở — rà soát T4-107). Lỗi ghi khác (`OSError`) → `✗ <địa bàn>: không ghi được file báo cáo (…) — chạy lại`, mã 1.
 
 ### Số liệu (người dùng chốt 28/10)
 
@@ -251,6 +252,7 @@ python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2] [--vai kho]      # m
 ### Chế độ kho
 
 - `KHO_BACKEND=drive` (mẫu `tinh_trang.py`: đọc thẳng qua API, không qua bộ chạy, không gọi `ap_dung_dia_ban`): Bước 1 là Google Sheet xuất xlsx (`doc_noi_dung`), bảng cập nhật qua `nap_cap_nhat_kho`, file `<db>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx` thay nội dung tại chỗ (`tai_len` từ file tạm — giữ ID, lịch sử phiên bản) + Google Sheet `BAO_CAO_HANG_NGAY_xem` (`chuyen_doi.day_bang`), cả lượt trong `khoa.GiuKhoa(<db>:bao_cao_ngay)` (máy khác đang giữ → ⚠ mã 1), xong `so_huu.de_nghi_cua_toi`; file trên kho đã thành Sheet → ✗ tải lại mẫu.
+- Ghi lại file báo cáo kèm `neu_phien_ban` = phiên bản lúc đọc (`co_bao_cao` / `doc_bao_cao`): ai thay file trên kho giữa lúc đọc và ghi (tải file khác lên Drive, máy khác ghi — khóa chỉ chặn được người cùng chạy `bao_cao_ngay`) → `KhoXungDot` `… trên kho đã đổi … đọc lại rồi làm lại`, ✗ mã 1, không đè (rà soát T3-107, 29/10/2026). File chính lượt này vừa chép từ mẫu (`--mau`) thì không so — Drive tự tăng version vài giây sau khi tạo.
 
 ### Tính thử công thức và lịch
 
@@ -276,7 +278,8 @@ python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<
 - Bản đồ địa chính .dgn (MicroStation V8, gCadas/Famis) không có thư viện Python đọc được → **MicroStation V8i cài trên máy chạy ngầm qua COM** (`scripts/ban_do/doc_dgn.py`, pywin32; đường dẫn tuyệt đối dạng 8.3 vì V8i không nhận thư mục có dấu lẫn đường dẫn tương đối).
 - Mặc định ra key-in `export dxf` để MicroStation tự ghi DXF rồi đọc bằng ezdxf (nhanh ~50 lần so với hỏi từng phần tử qua COM: DC81 3 giây, file tổng 12 MB vài giây; `--cach com` là cách cũ dự phòng; VBA không nạp được qua COM).
 - Dữ liệu thô lưu `data/<địa bàn>/ban_do/<bộ>/raw/<tờ>.raw.json` để chạy lại bằng `--tu-raw` không cần MicroStation.
-- PID MicroStation ghi `data/<địa bàn>/ban_do/<bộ>/microstation.pid` để nút Hủy trên giao diện tắt được (không phải tiến trình con của runner).
+- PID MicroStation ghi `data/<địa bàn>/ban_do/<bộ>/microstation.pid` để nút Hủy trên giao diện tắt được (không phải tiến trình con của runner). Hủy / `--dung` (`doc_dgn.tat_microstation_da_ghi`) chỉ `taskkill` PID **còn là `ustation.exe`** (`_pid_ustation`): PID cũ sót lại khi máy treo / mất điện mà Windows đã cấp cho chương trình khác thì bỏ qua (rà soát T4-203, 29/10/2026; trước đó giết mọi số trong file).
+- **Chỉ một lượt đọc MicroStation trên máy tại một thời điểm, và không đọc khi người dùng đang mở MicroStation** (29/10/2026, rà soát T9-901/T9-903): V8i là COM đơn thể hiện nên `DispatchEx` khi đã có `ustation.exe` chạy trả về đúng tiến trình đó (`PhienMicroStation.moi` False) — phiên từ chối ngay (`doc_dgn.MicroStationDangMo`: `MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng MicroStation (hoặc chờ lượt đọc kia xong) rồi đọc lại`), không ẩn cửa sổ, không mở file, không `Quit`; `__exit__` chỉ `Quit` phiên `moi`. Trước đó lượt đọc bám vào MicroStation người dùng đang mở (ẩn cửa sổ, đóng file A, tắt không hỏi lưu) hoặc của lượt đọc ngầm (lượt kia báo `The RPC server is unavailable` cho mọi file còn lại). Nhánh tuần tự in `✗ MicroStation đang mở…` cho từng file, mã 1.
 - **Lỗi treo 24/10/2026**: tên DXF tạm lấy theo tên .dgn, file có dấu ("dc117 (đông ).dgn") qua key-in bị đổi tên nên Python chờ mãi tới hết 30 phút/file → `doc_dgn.ten_dxf_tam` chỉ dùng ASCII.
 
 ### Chọn level ranh thửa
@@ -287,8 +290,11 @@ python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<
 
 ### Hai giai đoạn và tiến trình ngầm
 
-- Chạy hai giai đoạn: giai đoạn 1 đọc qua MicroStation, có `--phien-ms` phiên ngầm song song (mặc định `config.BAN_DO_PHIEN_MS` = 1 vì MicroStation V8i trên máy này là COM đơn thể hiện: DispatchEx thứ hai bám vào cửa sổ đang chạy, chỉ một ustation.exe — phiên không có tiến trình riêng (`PhienMicroStation.moi` False) tự rút lui không Quit, các phiên khởi động lần lượt; mỗi phiên một tiến trình con `_cong_nhan_ms` có MicroStation riêng, file chia vòng tròn, log gom theo file và in khi file xong dạng `[i/n] … — phiên k, N giây`; phiên không mở được MicroStation hoặc chết giữa chừng thì file của nó đọc tuần tự bằng một phiên trong tiến trình chính; raw còn mới hơn DGN vẫn dùng lại không cần MicroStation; đo 24/10/2026: mở file 0,7 s, xuất DXF 3,5 s, đọc DXF 0,8 s ≈ 5 s/file tuần tự), rồi giai đoạn 2 dựng thửa song song (`--song-song`, mặc định số nhân CPU − 1).
+- Chạy hai giai đoạn: giai đoạn 1 đọc qua MicroStation, có `--phien-ms` phiên ngầm song song (mặc định `config.BAN_DO_PHIEN_MS` = 1 vì MicroStation V8i trên máy này là COM đơn thể hiện: DispatchEx thứ hai bám vào cửa sổ đang chạy, chỉ một ustation.exe — phiên không có tiến trình riêng (`PhienMicroStation.moi` False → `MicroStationDangMo`) tự rút lui không Quit, các phiên khởi động lần lượt; mỗi phiên một tiến trình con `_cong_nhan_ms` có MicroStation riêng, file chia vòng tròn, log gom theo file và in khi file xong dạng `[i/n] … — phiên k, N giây`; phiên không mở được MicroStation hoặc chết giữa chừng thì file của nó đọc tuần tự bằng một phiên trong tiến trình chính; raw còn mới hơn DGN vẫn dùng lại không cần MicroStation; đo 24/10/2026: mở file 0,7 s, xuất DXF 3,5 s, đọc DXF 0,8 s ≈ 5 s/file tuần tự), rồi giai đoạn 2 dựng thửa song song (`--song-song`, mặc định số nhân CPU − 1).
 - `scripts/xuat_ban_do_ngam.py` (hoặc `xuat_ban_do_ngam.bat`) khởi chạy việc này như tiến trình ngầm tách rời (DETACHED_PROCESS, log `data/_he_thong/ban_do/xuat_<thời điểm>.log`, pid ở `dang_chay.pid`; `--trang-thai`, `--dung`) để sửa code / khởi động lại giao diện không làm gián đoạn.
+  - Trong lúc chạy, trang Bản đồ khóa nút Đọc / Xóa / tải .dgn và báo "Đang có lần đọc bản đồ ngầm (…, pid N)" (`xuat_ban_do_ngam.dang_doc_ngam`: PID trong `dang_chay.pid` còn là python **và** ra đời trước lúc ghi file — PID của lần chạy đã xong từ lâu mà Windows cấp lại cho python khác không khóa trang; rà soát T4-201, 29/10/2026).
+  - `--dung` tắt python theo `dang_chay.pid` rồi quét `microstation.pid` của **mọi địa bàn** dưới `data/` (không theo địa bàn đang chọn lúc gọi — người dùng có thể đã đổi địa bàn ở thanh bên, hay chạy kèm `--dia-ban`; rà soát T9-103), chỉ tắt PID còn là `ustation.exe`.
+  - Tờ / raw ghi qua tên tạm theo tiến trình `<tờ>.json.<pid>.tmp` rồi đổi tên: lượt ngầm và Đọc lại trên trang cùng ghi một tờ thì mỗi bên đổi tên file của mình (trước 29/10/2026 tên chung `.tmp`, bên sau `FileNotFoundError`, cả lượt chết — rà soát T4-106); bộ chạy kho vẫn bỏ qua mọi `.tmp`.
 
 ### File tổng nhiều tờ
 

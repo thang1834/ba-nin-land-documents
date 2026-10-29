@@ -574,6 +574,53 @@ def bo_vung_tam(dong):
 
 
 # ---------------------------------------------------------------- tải lên từ trình duyệt
+def bo_file_tai_len(tep):
+    """Bỏ các file vừa tải lên (UploadedFile của st.file_uploader) khỏi bộ nhớ Streamlit khi đã dùng xong: MemoryUploadedFileManager giữ
+    bytes tới khi đóng tab — trình duyệt chỉ báo xóa khi bấm ✕, không khi khung tải lên đổi key (rà soát T9-204: ZIP vài trăm MB tải
+    nhiều lần trong ngày làm tiến trình Streamlit phình vài GB). Làm như streamlit/elements/widgets/chat.py; API nội bộ nên lỗi thì bỏ qua."""
+    try:
+        from streamlit.runtime.memory_uploaded_file_manager import MemoryUploadedFileManager
+        from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+        ctx = get_script_run_ctx()
+        if ctx is not None and isinstance(ctx.uploaded_file_mgr, MemoryUploadedFileManager):
+            for f in tep:
+                ctx.uploaded_file_mgr.remove_file(session_id=ctx.session_id, file_id=f.file_id)
+    except Exception:
+        pass
+
+
+def _da_co_theo_khoa(k, goc, de_quy=True):
+    """{khóa so sánh (dinh_danh.khoa_so_sanh — không phân biệt hoa/thường): đường dẫn trên kho} của file / thư mục dưới goc, một lượt
+    liệt kê."""
+    from kho import dinh_danh as dd
+    return {dd.khoa_so_sanh(x.duong_dan): x.duong_dan for x in k.liet_ke(goc, de_quy=de_quy)}
+
+
+def _theo_ten_da_co(p, da_co):
+    """Kho phân biệt hoa/thường, vùng tạm Windows của bộ chạy thì không: hai tên chỉ khác hoa/thường kéo về sẽ đè nhau (rà soát T7-105,
+    trước 29/10/2026 'HS1-GCN.pdf' rồi 'hs1-GCN.pdf' thành hai file). Thư mục chỉ khác hoa/thường với thư mục đã có → dùng đúng tên đã
+    có; file chỉ khác hoa/thường với file đã có → từ chối. → (đường dẫn, ghi chú | '')."""
+    from kho import dinh_danh as dd
+    phan = p.split('/')
+    for i in range(1, len(phan)):
+        cu = da_co.get(dd.khoa_so_sanh('/'.join(phan[:i])))
+        if cu:
+            phan[:i] = cu.split('/')
+    p = '/'.join(phan)
+    cu = da_co.get(dd.khoa_so_sanh(p))
+    if cu and cu != p:
+        return p, f'đã có {dd.ten(cu)} trên kho (chỉ khác hoa/thường) — dùng đúng tên cũ hoặc đổi tên rồi tải lại'
+    return p, ''
+
+
+def _nho_da_co(p, da_co):
+    """Thêm p (và thư mục cha) vào da_co sau khi tải lên: file sau trong cùng lần tải cũng được so."""
+    from kho import dinh_danh as dd
+    phan = p.split('/')
+    for i in range(1, len(phan) + 1):
+        da_co.setdefault(dd.khoa_so_sanh('/'.join(phan[:i])), '/'.join(phan[:i]))
+
+
 def _day(k, ten, nd, p, ghi_de=False):
     """Ghi nd (bytes) lên đường dẫn logic p qua file tạm cùng tên (Drive nhận đúng loại file, không phải octet-stream); không đè trừ
     khi ghi_de (thay nội dung, giữ ID và lịch sử phiên bản)."""
@@ -592,10 +639,14 @@ def tai_len_excel(tep):
     """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]."""
     k, _ = ket_noi()
     goc, out = logic(config.INPUT_EXCEL), []
+    da_co = _da_co_theo_khoa(k, goc)
     for ten, nd in tep:
         ten = _ten_tep(ten)
-        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}')
-        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
+        p, ghi_chu = _theo_ten_da_co(f'{goc}/{ten}', da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
+        out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
 
@@ -611,12 +662,16 @@ def tai_len_bao_cao_ngay(nd):
 
 def tai_len_ho_so(bo, tep):
     """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
-    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). → [(tên, đường dẫn logic | None, ghi chú)]."""
+    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). Bộ / thư mục hồ sơ chỉ khác hoa/thường với cái đã có → dùng cái đã có; file
+    chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co). → [(tên, đường dẫn logic | None, ghi chú)]."""
     from kho import dinh_danh as dd
     from ocr import ingest
     k, _ = ket_noi()
     goc, out = logic(config.INPUT_HO_SO), []
     bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
+    da_co = _da_co_theo_khoa(k, goc, de_quy=False)       # ZIP và các bộ; bộ chỉ khác hoa/thường với bộ đã có → dùng bộ đã có
+    bo = dd.ten(da_co.get(dd.khoa_so_sanh(f'{goc}/{bo}'), bo))
+    da_co.update(_da_co_theo_khoa(k, f'{goc}/{bo}'))
     for ten, nd in tep:
         ten = _ten_tep(ten)
         if ten.lower().endswith('.zip'):
@@ -630,7 +685,10 @@ def tai_len_ho_so(bo, tep):
         else:
             out.append((ten, None, 'chỉ nhận PDF hoặc ZIP'))
             continue
-        ghi_chu = _day(k, ten, nd, p)
+        p, ghi_chu = _theo_ten_da_co(p, da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
@@ -640,13 +698,17 @@ def tai_len_dgn(ma_bo, tep):
     """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. → [(tên, đường dẫn logic | None, ghi chú)]."""
     k, _ = ket_noi()
     goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
+    da_co = _da_co_theo_khoa(k, goc)
     for ten, nd in tep:
         ten = _ten_tep(ten)
         if not ten.lower().endswith('.dgn'):
             out.append((ten, None, 'chỉ nhận file .dgn'))
             continue
-        ghi_chu = _day(k, ten, nd, f'{goc}/{ten}', ghi_de=True)
-        out.append((ten, None if ghi_chu else f'{goc}/{ten}', ghi_chu))
+        p, ghi_chu = _theo_ten_da_co(f'{goc}/{ten}', da_co)
+        ghi_chu = ghi_chu or _day(k, ten, nd, p, ghi_de=True)
+        if not ghi_chu:
+            _nho_da_co(p, da_co)
+        out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi()
     return out
 

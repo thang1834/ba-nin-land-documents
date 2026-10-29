@@ -229,6 +229,7 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 - File ≤ 5 MB tải một lần, lớn hơn tải nối tiếp khối 8 MiB, đứt mạng thì hỏi Drive đã nhận tới đâu, phiên hết hạn thì làm lại.
 - Tải về qua `.part` xin tiếp bằng `Range`, lệch sha256 thì bỏ.
 - **Không có lệnh xóa vĩnh viễn** (DELETE chỉ cho bỏ quyền chia sẻ), chỉ `vao_thung_rac`.
+- **Hạn mức Google Sheets** (rà soát T7-201, 29/10/2026): 60 lượt đọc và 60 lượt ghi mỗi phút **mỗi người**, 300 / phút cho **cả dự án** — cả nhóm dùng chung một OAuth client nên là một dự án. Vượt thì Google trả 429; bộ thử lại chờ tới khoảng một phút mỗi lời gọi, hết 8 lần thì `KhoMatKetNoi` "Drive không phản hồi sau 8 lần thử (… 429 …)" (câu này dùng chung cho Sheets, chưa tách riêng lỗi hạn mức). Chi phí đo trên Sheets giả (`tests/test_rs_c5b_tu_luu_ban_do.py`): trang Bản đồ tự lưu một ô cập nhật thửa = 2 đọc + 2 ghi Sheets (`upsert_theo_khoa`: đọc bảng, ghi ô, đọc lại cột khóa, ghi `_NHAT_KY`) + 2 lượt hỏi Drive — trước 29/10/2026 thêm 1 đọc vì trang đọc lại cả bảng sau mỗi ô; một thửa đủ 5 ô = 10 đọc, nên một người nhập nhanh (6 thửa/phút) đã chạm 60 đọc/phút. Còn lại (chưa làm, ngoài phạm vi trang): gộp ghi ô + `_NHAT_KY` một `batchUpdate`, bớt `_kiem_lai`, câu lỗi riêng cho 429.
 
 ### 5.6 Drive giả (`kho/kho_gia.py`)
 
@@ -506,9 +507,10 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - PDF tên đúng `<Mã>-GCN.pdf` / `<Mã>-GT.pdf` → thẳng `dau_vao/ho_so_quet/<bộ>/<Mã>/` (ô *Bộ hồ sơ*, mặc định `bo_<ngày>`; khỏi sắp xếp lại), tên sai bị từ chối kèm lý do của `ingest.parse_name`;
   - ZIP → `dau_vao/ho_so_quet/` (Bước 4 giải nén và kiểm);
   - loại khác → "chỉ nhận PDF hoặc ZIP";
-  - tên đã có trên kho → không đè ("đổi tên rồi tải lại").
+  - tên đã có trên kho → không đè ("đổi tên rồi tải lại");
+  - **tên chỉ khác hoa/thường** với file đã có (`dinh_danh.khoa_so_sanh`, so với một lượt liệt kê thư mục đích — `kho_ui._theo_ten_da_co`) → từ chối "đã có <tên> trên kho (chỉ khác hoa/thường) — dùng đúng tên cũ hoặc đổi tên rồi tải lại", kể cả hai file như vậy trong cùng một lần tải; thư mục bộ / hồ sơ chỉ khác hoa/thường (`bo1` / `BO1`, `HS1/` / `hs1/`) thì dùng thư mục đã có. Lý do: kho phân biệt hoa/thường (`gp` băm tên), vùng tạm Windows của bộ chạy thì không — trước 29/10/2026 `HS1-GCN.pdf` và `hs1-GCN.pdf` thành hai file, kéo về thì bản sau đè bản trước, Bước 4 chỉ còn một hồ sơ, không cảnh báo (rà soát T7-105). Excel và .dgn (`tai_len_dgn`: cùng tên đúng chữ vẫn thay file cũ) cùng quy tắc. Dữ liệu đã lỡ có hai bản: `dong_bo.keo` báo `KhoLoi` "Trên kho có file chỉ khác hoa/thường, kéo về máy sẽ đè nhau: … và …" trước khi tải.
 - Tải xong danh sách đọc lại ngay; ô chọn bắt buộc đang trống (vẽ lúc kho chưa có file) hoặc trỏ tới file không còn thì về file đầu (`chay_buoc._pick_file`).
-- File nằm trong RAM lúc tải nên `.streamlit/config.toml` đặt `maxUploadSize = 1024` (MB) — đổi file này thì **khởi động lại `chay_giao_dien.bat`**.
+- File nằm trong RAM lúc tải nên `.streamlit/config.toml` đặt `maxUploadSize = 1024` (MB) — đổi file này thì **khởi động lại `chay_giao_dien.bat`**. Streamlit (`MemoryUploadedFileManager`) giữ bytes tới khi đóng tab — trình duyệt chỉ báo xóa khi bấm ✕, không khi khung tải lên đổi key — nên đẩy xong `chay_buoc._tai_len` gọi `kho_ui.bo_file_tai_len` bỏ file khỏi bộ nhớ (như `streamlit/elements/widgets/chat.py`; rà soát T9-204, 29/10/2026: trước đó mỗi ZIP vài trăm MB nằm lại RAM tiến trình tới khi đóng tab). Ô tải .dgn trang Bản đồ chưa làm.
 
 ### 8.4 Bước 4 nhiều máy và bảng điều phối
 

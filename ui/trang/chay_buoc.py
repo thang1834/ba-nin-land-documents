@@ -74,7 +74,9 @@ def _ket_qua_tai_len(k):
 
 
 def _tai_len(k, nhan, loai, ham, them=None):
-    """Khung tải file từ máy này lên kho (chế độ kho): chọn file → Tải lên kho → báo từng file; ô chọn file làm trống sau khi tải."""
+    """Khung tải file từ máy này lên kho (chế độ kho): chọn file → Tải lên kho → báo từng file; ô chọn file làm trống sau khi tải và
+    file được bỏ khỏi bộ nhớ Streamlit (kho_ui.bo_file_tai_len — không thì nằm trong RAM tới khi đóng tab)."""
+    from core import kho_ui
     from kho.loi import KhoLoi
     n = st.session_state.get(k('tai_len_n'), 0)
     tep = st.file_uploader(nhan, type=loai, accept_multiple_files=True, key=k(f'tai_len_{n}'))
@@ -84,6 +86,7 @@ def _tai_len(k, nhan, loai, ham, them=None):
                 st.session_state[k('tai_len_kq')] = ham([(f.name, f.getvalue()) for f in tep])
             except (KhoLoi, ValueError) as e:
                 st.session_state[k('tai_len_kq')] = [('Tải lên', None, str(e))]
+        kho_ui.bo_file_tai_len(tep)
         st.session_state[k('tai_len_n')] = n + 1
         st.rerun()
     _ket_qua_tai_len(k)

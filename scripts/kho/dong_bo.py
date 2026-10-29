@@ -49,6 +49,13 @@ def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None, de_quy=True):
         ds = [x for x in kho.liet_ke(t.duong_dan, de_quy=de_quy) if x.kieu != dd.THU_MUC] if t.kieu == dd.THU_MUC else [t]
         if mau:
             ds = [x for x in ds if fnmatch(dd.ten(x.duong_dan), mau)]
+        trung = {}
+        for x in ds:
+            trung.setdefault(dd.khoa_so_sanh(x.duong_dan), []).append(x.duong_dan)
+        trung = [v for v in trung.values() if len(v) > 1]
+        if trung:        # vùng tạm Windows không phân biệt hoa/thường: kéo về thì bản sau đè bản trước, không ai hay (rà soát T7-105)
+            raise KhoLoi('Trên kho có file chỉ khác hoa/thường, kéo về máy sẽ đè nhau: ' + '; '.join(' và '.join(v) for v in trung[:5])
+                         + ' — đổi tên hoặc bỏ bớt trên Drive rồi chạy lại')
         if t.kieu == dd.THU_MUC:
             vt.cuc_bo(t.duong_dan).mkdir(parents=True, exist_ok=True)
         for x in ds:
