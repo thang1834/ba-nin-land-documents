@@ -332,7 +332,8 @@ def recalc_check(report_path, expected_rows, log_dir):
             return result
         conv = outdir / 'in.xlsx'
         if not conv.exists():
-            result['loi'].append(f'LibreOffice không tạo file: {proc.stderr[-300:]}')
+            result['loi'].append('LibreOffice không tạo file — chạy lại Bước 5; còn lỗi thì kết thúc soffice.exe / soffice.bin còn chạy '
+                                 f'trong Task Manager rồi chạy lại. Chi tiết: {excel_io.ly_do_soffice(proc)}')
             return result
         keep = log_dir / f'{Path(report_path).stem}_recalc_check.xlsx'
         shutil.copy2(conv, keep)

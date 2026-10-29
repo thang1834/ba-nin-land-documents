@@ -8,6 +8,7 @@ dòng lệnh; file ở đây chỉ là giá trị mặc định.
 
 import json
 import os
+import threading
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -159,12 +160,15 @@ def chon_tdp(dia_ban, root=None):
         return ''
 
 
+_KHOA_CAU_HINH = threading.Lock()     # đọc-sửa-ghi cau_hinh.json của các luu_*: hai tab (hai luồng cùng máy chủ Streamlit) cùng lưu thì
+                                      # bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101, 29/10/2026)
+
+
 def _ghi_cau_hinh(f, d):
     """Ghi data/cau_hinh.json qua file tạm riêng (tiến trình + luồng) rồi os.replace: tiến trình / tab khác đọc đúng lúc đang ghi luôn
     thấy bản cũ hoặc bản mới, không thấy file rỗng — write_text cắt file về 0 byte trước khi ghi, người đọc trúng khe đó nhận
     chon_dia_ban None, kho.che_do() 'local' (rà soát T3-307 / T4-102, 29/10/2026). Windows: đích đang có người mở đọc thì os.replace
-    báo PermissionError — thử lại vài lần."""
-    import threading
+    báo PermissionError — thử lại vài lần. Người gọi cầm _KHOA_CAU_HINH suốt lượt đọc-sửa-ghi."""
     import time
     f.parent.mkdir(parents=True, exist_ok=True)
     tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
@@ -185,26 +189,28 @@ def luu_tdp(dia_ban, tdp, root=None):
     lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
     import json
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
-    m[dia_ban] = nfc(tdp)
-    d['tdp'] = m
-    _ghi_cau_hinh(f, d)
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
+        m[dia_ban] = nfc(tdp)
+        d['tdp'] = m
+        _ghi_cau_hinh(f, d)
 
 
 def luu_dia_ban(dia_ban, root=None):
     """Ghi địa bàn đang làm vào data/cau_hinh.json (giữ các khóa khác nếu có)."""
     import json
     f = Path(root or PROJECT_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    d['dia_ban'] = dia_ban
-    _ghi_cau_hinh(f, d)
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        d['dia_ban'] = dia_ban
+        _ghi_cau_hinh(f, d)
 
 
 def duong_dan(root, dia_ban=None, root_mau=None):
@@ -301,7 +307,7 @@ def ket_qua_ocr_cu(td):
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
     """Thư mục của một BỘ bản đồ (trước/sau quy hoạch…) — nơi duy nhất ghép mã bộ vào đường dẫn.
-    → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. microstation.pid nằm trong JSON."""
+    → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. File PID MicroStation (microstation_<pid>.pid) nằm trong JSON."""
     inp = Path(input_ban_do) if input_ban_do is not None else can_dia_ban()['INPUT_BAN_DO']
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
     return {'DGN': inp / str(ma_bo), 'JSON': out / str(ma_bo), 'RAW': out / str(ma_bo) / 'raw'}
@@ -385,14 +391,15 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
     """Ghi tên có dấu của địa bàn vào data/cau_hinh.json (khóa "ten_dia_ban": {địa bàn: [tỉnh, phường]})."""
     import json
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
-    m[dia_ban] = [tinh, phuong]
-    d['ten_dia_ban'] = m
-    _ghi_cau_hinh(f, d)
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
+        m[dia_ban] = [tinh, phuong]
+        d['ten_dia_ban'] = m
+        _ghi_cau_hinh(f, d)
 
 
 def tao_dia_ban(tinh, phuong, root=None):

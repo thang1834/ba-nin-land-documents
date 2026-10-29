@@ -44,6 +44,9 @@ NHO_NGAN_GIAY = 5                 # kiểm thẳng trên kho (cảnh báo ghi đ
 CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
 _nho, _kn, _khoa = {}, {}, threading.Lock()
 _loi = {'cau': ''}
+_dang_nhap = {}                   # 'p': tiến trình kho_dang_nhap.py đang chờ, 'kq': (mã, dòng cuối) lần vừa xong — chung MỌI phiên trình
+                                  # duyệt: F5 / tab mới lúc đang chờ Google vẫn thấy "Đang chờ…" và Hủy được (trước 29/10/2026 giữ trong
+                                  # session_state → phiên mới mở thêm tiến trình + tab Google, tiến trình cũ mồ côi — rà soát T5-105 / T5-204)
 
 
 def tren_kho():
@@ -68,14 +71,20 @@ def xoa_loi():
     _loi['cau'] = ''
 
 
-def _nho_tam(khoa, ham, giay=NHO_GIAY):
+def _nho_tam(khoa, ham, giay=NHO_GIAY, phien_ban=None):
+    """ham() nhớ giay giây theo khoa. phien_ban (phiên bản file trên Drive): khác bản đang nhớ thì đọc lại và thay mục đó — một mục mỗi
+    file, không phải một mục mỗi phiên bản. Mỗi lần ghi bỏ các mục đã hết hạn (trước 29/10/2026 mục cũ nằm lại tới lam_moi(), rà soát
+    T7-204)."""
     with _khoa:
         v = _nho.get(khoa)
-    if v is not None and time.monotonic() - v[0] < giay:
-        return v[1]
+    if v is not None and time.monotonic() < v[0] and v[1] == phien_ban:
+        return v[2]
     kq = ham()
     with _khoa:
-        _nho[khoa] = (time.monotonic(), kq)
+        bay_gio = time.monotonic()
+        for k in [k for k, x in _nho.items() if x[0] <= bay_gio]:
+            del _nho[k]
+        _nho[khoa] = (bay_gio + giay, phien_ban, kq)
     return kq
 
 
@@ -362,7 +371,7 @@ def _tdp(ph):
             return paths.tdp_tu_log(json.loads(k.dr.doc_noi_dung(t.id)))
         except (KhoLoi, ValueError):
             return '', False
-    return _nho_tam(('tdp', t.id, t.phien_ban), doc, giay=24 * 3600)
+    return _nho_tam(('tdp', t.id), doc, giay=24 * 3600, phien_ban=t.phien_ban)
 
 
 @_an_toan(list)
@@ -473,7 +482,7 @@ def ban_do_kho():
             return json.loads(k.dr.doc_noi_dung(f.id))
         except ValueError:
             return {}
-    d = _nho_tam(('bo_ban_do', f.id, f.phien_ban), doc_cau_hinh, giay=24 * 3600) if f else {}
+    d = _nho_tam(('bo_ban_do', f.id), doc_cau_hinh, giay=24 * 3600, phien_ban=f.phien_ban) if f else {}
     return config.bo_ban_do_tu(d, list(to)), to
 
 
@@ -784,6 +793,16 @@ def _mo_dang_nhap():
                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
 
 
+def _bat_dau_dang_nhap():
+    """Bấm Đăng nhập Google / Đăng nhập lại: mở tiến trình đăng nhập nếu chưa có tiến trình nào đang chờ (hai tab bấm gần nhau chỉ
+    mở một)."""
+    with _khoa:
+        p = _dang_nhap.get('p')
+        if p is None or p.poll() is not None:
+            _dang_nhap['p'] = _mo_dang_nhap()
+        _dang_nhap.pop('kq', None)
+
+
 def thanh_dung_luong(st, nhan, dl):
     """Thanh dung lượng (progress) hoặc một dòng khi không giới hạn — thanh bên và trang Quản trị kho."""
     from kho import dung_luong
@@ -799,7 +818,7 @@ def ve_thanh_ben(runner):
     from kho import dung_luong, khoa, xac_thuc
     from kho.loi import KhoLoi
     st.markdown('**☁ Kho Drive**')
-    dn = st.session_state.get('kho_dang_nhap')
+    dn = _dang_nhap.get('p')
     if dn is not None:
         if dn.poll() is None:
             st.info('Đang chờ bạn đăng nhập Google trong cửa sổ trình duyệt vừa mở…')
@@ -813,19 +832,20 @@ def ve_thanh_ben(runner):
                     st.rerun()
             _cho()
             return False
-        ra = (dn.communicate()[0] or '').strip()
-        st.session_state.pop('kho_dang_nhap')
-        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
+        with _khoa:                                   # tab khác có thể đang làm đúng việc này — chỉ một phiên đọc kết quả
+            if _dang_nhap.get('p') is dn:
+                ra = (dn.communicate()[0] or '').strip()
+                _dang_nhap.pop('p')
+                _dang_nhap['kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
         lam_moi()
-    ma, dong = st.session_state.get('kho_dang_nhap_kq') or (None, '')
+    ma, dong = _dang_nhap.get('kq') or (None, '')
     if ma not in (None, 0):
         st.error(f'Đăng nhập không xong: {dong or "đã hủy"}')
     if not xac_thuc.co_token('nguoi'):
         st.warning('Máy này chưa đăng nhập Gmail của bạn.')
         if st.button('Đăng nhập Google', type='primary', key='kho_dang_nhap_nut', width='stretch',
                      help='Mở trang đăng nhập Google trong trình duyệt; mật khẩu chỉ gõ trên trang của Google'):
-            st.session_state['kho_dang_nhap'] = _mo_dang_nhap()
-            st.session_state.pop('kho_dang_nhap_kq', None)
+            _bat_dau_dang_nhap()
             st.rerun()
         return False
     try:
@@ -833,7 +853,7 @@ def ve_thanh_ben(runner):
     except KhoLoi as e:
         st.error(f'Kho Drive: {e}')
         if st.button('Đăng nhập lại', key='kho_dang_nhap_lai', width='stretch', help='Đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày)'):
-            st.session_state['kho_dang_nhap'] = _mo_dang_nhap()
+            _bat_dau_dang_nhap()
             st.rerun()
         return False
     c1, c2 = st.columns([5, 1], vertical_alignment='center')

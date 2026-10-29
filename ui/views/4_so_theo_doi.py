@@ -113,7 +113,7 @@ for c in T.MANUAL_COLUMNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)
-edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', use_container_width=True, height=560, key=key_bang)
+edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', width='stretch', height=560, key=key_bang)
 st.session_state[BANG][so] = (nap, key_bang, [r['Mã tờ-thửa'] for r in chunk])
 tracker_io.gop_sua(sua, rows, hien, edited)
 changes = {key: {c: m for c, (_, m) in o.items()} for key, o in sua.items()}

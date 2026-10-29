@@ -171,15 +171,6 @@ def _bo(ma_bo):
     return ma_bo or bo_ban_do()['chinh']
 
 
-def list_dgn(ma_bo=None):
-    """File .dgn của một bộ bản đồ (mặc định bộ chính)."""
-    ma_bo = _bo(ma_bo)
-    if not co_dia_ban() or not ma_bo:
-        return []
-    d = config.thu_muc_bo_ban_do(ma_bo)['DGN']
-    return sorted(p for p in d.glob('*.dgn')) if d.exists() else []
-
-
 def sap_xep_to(cac_to):
     return sorted(cac_to, key=lambda s: (not str(s).isdigit(), int(s) if str(s).isdigit() else str(s)))
 
