@@ -105,7 +105,7 @@ Chi tiết từng lệnh: chia sẻ ở mục 4.2, việc nền ở mục 5.3, c
   - `gp` = 32 hex sha256 của **tên** logic (không phải cả đường dẫn, nên di chuyển cả thư mục — `_cu_<ts>/` — không phải sửa file con);
   - `gn` tên logic, `gd` mã phiên, `gm/gj/gt` máy/job/giờ ghi;
   - file tải thẳng trên web (không thuộc tính) nhận theo tên — hỏi Drive cả tên dạng NFC và NFD (tên đặt bằng dấu tổ hợp trên máy người tải vẫn nhận ra, không bị tải lại thành bản trùng), tên logic trả về luôn NFC (`Kho._ten_logic`); tên khóa thuê băm sau NFC (`khoa._gl`).
-- Trùng tên (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa; tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại, thua thì bỏ thư mục rỗng của mình.
+- Trùng tên (máy khác tạo đua, hay dời vào đúng lúc người khác tải lên web) → bản tạo sớm nhất thắng, bản thừa ghi `Kho.trung`, không tự xóa — thư mục trùng tên thì file trong bản tạo sau bị bỏ qua; Bước 0 mục [3] trong bộ chạy báo ⚠ các bản trùng trong cây hồ sơ quét (`kho/kiem_tra.ban_trung`, từ 29/10/2026); tạo thư mục bằng ID dựng sẵn, chờ chỉ mục rồi kiểm lại, thua thì bỏ thư mục rỗng của mình.
 - `neu_phien_ban` chặn ghi đè khi Drive đã đổi (kiểm-rồi-làm, không nguyên tử — khóa thuê ở giai đoạn 2, mục 5.1).
 - File nhị phân kiểm sha256 ngay khi Drive nhận.
 
@@ -431,7 +431,8 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - nay kế hoạch tính một lần (`ingest.ke_hoach_sap_xep`, thuần, dùng chung cho máy và kho) rồi dời bằng Drive (giữ ID, không tải lại, so trùng bằng md5Checksum), giữ khóa `<địa bàn>:sap_xep_<thư mục>`; bản trên máy sắp theo cùng kế hoạch;
   - máy khác đang sắp cùng bộ → Bước 0 báo ✗, Bước 4 dừng;
   - khóa không chặn người tải thẳng lên qua web / Google Drive: 29/10/2026 tài khoản kho kéo thả cả cây `<Mã>/` (305 thư mục) vào `ho_so_quet/` đúng lúc Bước 0 đang dời PDF rời — file Bước 0 dời vào `<Mã>/` và file họ tải rơi vào cùng thư mục thành hai bản cùng tên (đọc lấy bản tạo sớm). Nay có file phải dời mà cây có file/thư mục tạo chưa quá 5 phút (`VUA_TAI_LEN`, theo giờ Drive) không mang `gm` của máy này (tải trên web không có `gm`, app máy khác mang `gm` máy đó) → ✗ nêu số mục, file mới nhất, ai tải, giờ chạy lại được; file app máy này vừa tải không tính;
-  - đích hay nguồn đổi giữa lúc dời → dừng, báo `Dừng sắp xếp sau N/M file đã dời: …`: N file đầu đã nằm trong `<Mã>/` trên kho, bản trên máy chưa sắp (Bước 0 không đẩy gì lên, Bước 4 dừng).
+  - đích hay nguồn đổi giữa lúc dời → dừng, báo `Dừng sắp xếp sau N/M file đã dời: …`: N file đầu đã nằm trong `<Mã>/` trên kho, bản trên máy chưa sắp (Bước 0 không đẩy gì lên, Bước 4 dừng);
+  - bản trùng tên còn lại sau những lần như vậy: Bước 0 mục [3] báo ⚠ kèm đường dẫn (mục 3 ở trên).
 - **Bước 4 `--ghi-de` trên kho** (`dieu_phoi.chuyen_ket_qua_cu`, script làm sau khi đã kiểm nguồn, lúc bộ chạy giữ khóa phiên OCR):
   - dời `ho_so/`, manifest, tong_ket, bảng `ra_soat*`, `bao_cao/`, `danh_gia/`, `log/`, `_tam/`, `_xung_dot/` vào `dot/<mã>/_cu_<giờ>/` bằng di chuyển Drive (giữ ID, quyền, lịch sử; không xóa, không tải); bảng rà soát Google Sheet đổi tên `<tên> (cũ <giờ>)`; không đụng `phan_loai/`, `bieu_mau/`;
   - còn máy đang OCR hồ sơ của phiên (khóa `_hs_` còn hạn — `khoa.xem_khoa_tien_to`, một lượt liệt kê `_he_thong/khoa`) → từ chối, nêu hồ sơ và máy; lỗi giữa chừng → dời ngược phần đã dời;
