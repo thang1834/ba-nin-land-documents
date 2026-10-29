@@ -1,6 +1,7 @@
 """Bộ chạy bước trên kho (scripts/chay_tren_kho.py), kế hoạch từng bước, config GTDD_DATA_ROOT và nối giao diện — Drive giả."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 
 import config
 import chay_tren_kho
+import xuat_ban_do_ngam
 from conftest import ROOT, load_script
 
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -532,6 +534,106 @@ def test_doc_lai_tat_ca_tren_kho_keo_moi_dgn_ghi_de_dung_to(mc):
 def test_ten_viec_cua_buoc_ban_do(mc, capsys):
     assert chay_tren_kho.main(['--buoc', 'ban_do', '--', '1_process_land_data.py'], kho=kho_cua(mc, AN)) == 2
     assert 'phải là script của Đọc bản đồ: xuat_ban_do.py' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- xuat_ban_do_ngam.py chế độ kho: bộ chạy ngầm, chỉ file cần đọc
+def test_ngam_tren_kho_chi_doc_file_can_doc(mc, capsys):
+    ky = kho_cua(mc, KHO)
+    for ten in ('DC81.dgn', 'DC82.dgn', 'DC83.dgn', 'DC84.dgn', 'ghi_chu.txt'):      # DC82 chép thẳng lên Drive, chưa ai đọc
+        ky.ghi_bytes(f'{BD_DGN}/{ten}', ten.encode())
+    sha = {n: ky.thong_tin(f'{BD_DGN}/DC{n}.dgn').sha256 for n in (81, 84)}
+    ky.ghi_bytes(f'{BD_TO}/81.json', b'{}', thuoc_tinh={'bn': 'DC81.dgn', 'bs': sha[81], 'bt': '5', 'bl': '0'})
+    ky.ghi_bytes(f'{BD_TO}/83.json', b'{}', thuoc_tinh={'bn': 'DC83.dgn', 'bs': 'f' * 64, 'bt': '3', 'bl': '0'})   # .dgn đã thay
+    ky.ghi_bytes(f'{BD_TO}/84.json', b'{}', thuoc_tinh={'bn': 'DC84.dgn', 'bs': sha[84], 'bt': '0', 'bl': '1'})    # đọc lỗi
+    ky.ghi_bytes(f'{DB}/ban_do/bo_ban_do.json', json.dumps({'chinh': 'sqh', 'bo': {'tqh': {'ten': 'Trước quy hoạch'},
+                                                                                 'sqh': {'ten': 'Sau quy hoạch'}}}).encode())
+    lenh = xuat_ban_do_ngam.lenh_kho(['--dia-ban', DB, '--phien-ms', '2'], kho=kho_cua(mc, AN))
+    assert lenh == ['--dia-ban', DB, '--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'sqh',
+                    '--dgn', *[f'kho:dau_vao/ban_do/sqh/DC{n}.dgn' for n in (82, 83, 84)], '--ghi-de', '--doc-lai', '--phien-ms', '2']
+    assert 'bộ "Sau quy hoạch" (sqh): 1 đã đọc, 1 chưa đọc, 1 cần đọc lại, 1 lỗi' in capsys.readouterr().out
+    keo = []
+
+    def chay(script, tham_so, vt, dia_ban):                                        # bộ chạy nhận đúng lệnh: kéo đúng 3 file đó
+        keo.extend(Path(p).read_bytes() for p in tham_so[tham_so.index('--dgn') + 1:tham_so.index('--ghi-de')])
+        return 0
+    assert chay_tren_kho.main(lenh, kho=kho_cua(mc, AN), chay=chay) == 0
+    assert keo == [b'DC82.dgn', b'DC83.dgn', b'DC84.dgn']
+
+
+def test_ngam_tren_kho_khong_co_gi_de_doc_va_tham_so_khong_dung(mc, capsys):
+    ky = kho_cua(mc, KHO)
+    ky.ghi_bytes(f'{BD_DGN}/DC81.dgn', b'x')
+    ky.ghi_bytes(f'{BD_TO}/81.json', b'{}', thuoc_tinh={'bn': 'DC81.dgn', 'bs': ky.thong_tin(f'{BD_DGN}/DC81.dgn').sha256, 'bl': '0'})
+    an = kho_cua(mc, AN)
+    assert xuat_ban_do_ngam.lenh_kho(['--dia-ban', DB], kho=an) is None            # chưa có bo_ban_do.json: bộ chính = thư mục có tờ
+    assert xuat_ban_do_ngam.lenh_kho(['--dia-ban', DB, '--bo', 'tqh'], kho=an) is None
+    out = capsys.readouterr().out
+    assert 'bộ "sqh" (sqh): 1 đã đọc' in out and 'Không có file nào cần đọc' in out
+    assert 'bộ "tqh" (tqh): chưa có file .dgn nào trong dau_vao/ban_do/tqh/' in out
+    with pytest.raises(SystemExit, match='không dùng --dgn, --tu-raw'):
+        xuat_ban_do_ngam.lenh_kho(['--dia-ban', DB, '--dgn', 'DC81.dgn', '--tu-raw'], kho=an)
+    with pytest.raises(SystemExit, match='chưa có bộ bản đồ nào'):
+        xuat_ban_do_ngam.lenh_kho(['--dia-ban', 'bac_ninh/khac'], kho=an)
+
+
+def test_ngam_khoi_chay_bo_chay_kho_tach_roi(mc, tmp_path, monkeypatch, capsys):
+    kho_cua(mc, KHO).ghi_bytes(f'{BD_DGN}/DC81.dgn', b'x')
+    monkeypatch.setattr(xuat_ban_do_ngam, 'LOG_DIR', tmp_path / 'log')
+    monkeypatch.setattr(xuat_ban_do_ngam, 'PID_FILE', tmp_path / 'log' / 'dang_chay.pid')
+    goi = []
+
+    class Proc:
+        pid = 4321
+    monkeypatch.setattr(xuat_ban_do_ngam.subprocess, 'Popen', lambda cmd, **kw: goi.append((cmd, kw)) or Proc())
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    assert xuat_ban_do_ngam.main(['--dia-ban', DB, '--bo', 'sqh'], kho=kho_cua(mc, AN)) == 0
+    (cmd, kw), = goi
+    assert Path(cmd[4]).name == 'chay_tren_kho.py' and cmd[5:] == [
+        '--dia-ban', DB, '--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'kho:dau_vao/ban_do/sqh/DC81.dgn',
+        '--ghi-de', '--doc-lai']
+    assert kw['creationflags'] & 0x00000008 and (tmp_path / 'log' / 'dang_chay.pid').read_text(encoding='utf-8').startswith('4321\t')
+    assert 'Đã khởi chạy ngầm (pid 4321)' in capsys.readouterr().out
+    (tmp_path / 'log' / 'dang_chay.pid').unlink()
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')                              # chế độ máy: như trước, không đụng kho
+    assert xuat_ban_do_ngam.main(['--bo', 'sqh']) == 0
+    assert Path(goi[1][0][4]).name == 'xuat_ban_do.py' and goi[1][0][5:] == ['--bo', 'sqh']
+
+
+def test_bo_chay_ghi_pid_cho_xuat_ban_do_ngam(mc):
+    kho_cua(mc, KHO).ghi_bytes(f'{BD_DGN}/DC81.dgn', b'x')
+    thay = []
+
+    def chay(script, tham_so, vt, dia_ban):
+        thay.append(vt.trang_thai().get('pid_bo_chay'))
+        return 0
+    assert chay_tren_kho.main(ARGV_BD, kho=kho_cua(mc, AN), chay=chay) == 0
+    assert thay == [os.getpid()]
+
+
+def test_ngam_dung_tren_kho_nhu_nut_huy(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    pid_file = tmp_path / 'dang_chay.pid'
+    pid_file.write_text('1234\tlog\n', encoding='utf-8')
+    monkeypatch.setattr(xuat_ban_do_ngam, 'PID_FILE', pid_file)
+    monkeypatch.setattr(xuat_ban_do_ngam, '_dang_chay', lambda pid: True)
+    tat, ms = [], []
+    monkeypatch.setattr(xuat_ban_do_ngam.subprocess, 'run', lambda cmd, **kw: tat.append(cmd))
+    from ban_do import doc_dgn
+    monkeypatch.setattr(doc_dgn, 'tat_microstation_da_ghi', lambda d: ms.append(Path(d)) or 2)
+    khac = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)                        # giao diện đang đọc bộ khác: không đụng
+    khac.ghi_trang_thai(pha='chay', pid_bo_chay=999, pid_script=998, dia_ban=DB, tham_so=['--bo', 'tqh'])
+    vt = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)
+    vt.ghi_trang_thai(pha='chay', pid_bo_chay=1234, pid_script=5678, dia_ban=DB, tham_so=['--bo', 'sqh', '--ghi-de'])
+    assert xuat_ban_do_ngam.main(['--dung']) == 0                                    # đang đọc: chỉ tắt script + MicroStation
+    assert tat == [['taskkill', '/PID', '5678', '/T', '/F']] and ms == [vt.cuc_bo(f'{DB}/ban_do/sqh')] and pid_file.exists()
+    vt.ghi_trang_thai(pha='day')
+    assert xuat_ban_do_ngam.main(['--dung']) == 0 and len(tat) == 1                  # đang đẩy tờ đã đọc: để làm nốt
+    vt.ghi_trang_thai(pha='keo')
+    assert xuat_ban_do_ngam.main(['--dung']) == 0                                    # chưa đọc: tắt cả bộ chạy
+    assert tat[1:] == [['taskkill', '/PID', '1234', '/T', '/F']] and not pid_file.exists()
+    out = capsys.readouterr().out
+    assert 'đang đẩy các tờ đã đọc xong lên kho' in out and 'để nó làm nốt' in out and f'Vùng tạm {vt.job} còn lại' in out
 
 
 # ---------------------------------------------------------------- Chấm điểm OCR trên kho (--buoc danh_gia -- danh_gia_ocr.py)
