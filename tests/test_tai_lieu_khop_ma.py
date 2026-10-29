@@ -9,7 +9,8 @@ Năm lớp:
       đánh số bước theo giao diện (không có "Bước 6" — người dùng chốt 29/10/2026), số liệu (thời gian OCR, số ô form), câu V/W;
   (5) phím tắt + màu trạng thái trang Bản đồ ↔ HUONG_DAN và docs/giao-dien.md; --help / docstring của script không hứa
       "Tesseract dự phòng" (Tesseract tắt 22/10/2026).
-Thêm vài chỗ đã lệch một lần (cây mã docs/kien-truc.md, chữ "đọc" bản đồ, chú thích .gitignore).
+Thêm vài chỗ đã lệch một lần (cây mã docs/kien-truc.md, chữ "đọc" bản đồ, chú thích .gitignore, nút Xóa tờ không rõ nguồn và ô
+So với bộ của trang Bản đồ).
 
 Mọi ngoại lệ nằm trong allowlist có ghi lý do. Chỉ đọc file nguồn (AST / regex, không chạy Streamlit); riêng (3) chạy
 `pytest --collect-only` ở tiến trình con (khoảng 6 giây). Không đọc dữ liệu thật (data/<địa bàn>/), không cần mạng.
@@ -426,7 +427,10 @@ def test_danh_so_buoc_theo_giao_dien():
 def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
     """Hai số liệu Hướng dẫn chi tiết nêu phải khớp HUONG_DAN / code. Đỏ trước C3 (T10-107 / T10-108 / T10-203):
     - bảng quy trình: Bước 4 'Máy (15–60 phút/phiên)' — HUONG_DAN và Hỏi đáp: 'cả phiên khoảng 3 800 trang mất 2–3 giờ';
-    - '27 ô dữ liệu' — form vẽ DATA_COLUMNS trừ cột ẩn '_…' = 26 ô (ui/views/3_ra_soat_ocr.py)."""
+    - '27 ô dữ liệu' — form vẽ DATA_COLUMNS trừ cột ẩn '_…' = 26 ô (ui/views/3_ra_soat_ocr.py).
+    Thời gian: dòng Bước 4 của bảng quy trình phải ghi đúng 'N–M giờ' HUONG_DAN nói ('mất (khoảng) N–M giờ', mọi chỗ cùng một số) và
+    không ghi thời gian nào khác; Hướng dẫn chi tiết không còn mẫu '… phút/phiên' / '… giờ/phiên' (trước chỉ bắt đúng mẫu cũ
+    '(N–M phút/phiên)' — rà soát C3)."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     from ocr import review
     md = _huong_dan().noi_dung(hoi_dap=False)
@@ -437,10 +441,20 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
     for m in re.finditer(r'(\d+) ô dữ liệu', md):
         if int(m.group(1)) != so_o:
             la.append(f'Hướng dẫn chi tiết ghi "{m.group(0)}", form rà soát vẽ {so_o} ô')
-    hd = _doc(HD)
-    if re.search(r'mất (?:khoảng )?2–3 giờ', hd) and re.search(r'\(\d+–\d+ phút/phiên\)', md):
-        la.append('Hướng dẫn chi tiết: Bước 4 "' + re.search(r'\(\d+–\d+ phút/phiên\)', md).group(0)
-                  + '" — HUONG_DAN: "cả phiên ~3 800 trang mất khoảng 2–3 giờ"')
+    tg_hd = set(re.findall(r'mất (?:khoảng )?(\d+–\d+ giờ)', _doc(HD)))
+    if len(tg_hd) != 1:
+        la.append(f'HUONG_DAN phải nói thời gian OCR cả phiên một cách "mất (khoảng) N–M giờ", đang thấy: {sorted(tg_hd)}')
+    else:
+        tg = tg_hd.pop()
+        dong_b4 = [ln for ln in md.splitlines() if '**Bước 4** OCR' in ln]
+        if not dong_b4:
+            la.append('Hướng dẫn chi tiết mục 1: không còn dòng "**Bước 4** OCR" trong bảng quy trình')
+        for ln in dong_b4:
+            khac = [x for x in re.findall(r'\d+(?:\s*[–-]\s*\d+)?\s*(?:phút|giờ)', ln) if x != tg]
+            if tg not in ln or khac:
+                la.append(f'Hướng dẫn chi tiết, bảng quy trình Bước 4 ghi {khac or "không có thời gian"} — HUONG_DAN: cả phiên mất khoảng {tg}')
+        la += [f'Hướng dẫn chi tiết ghi "{m.group(0)}" — HUONG_DAN: cả phiên mất khoảng {tg}'
+               for m in re.finditer(r'\d+(?:\s*[–-]\s*\d+)?\s*(?:phút|giờ)/phiên', md)]
     assert not la, '\n'.join(la)
 
 
@@ -503,15 +517,38 @@ def test_phim_tat_ban_do_khop_tai_lieu():
     assert not la, '\n'.join(la)
 
 
+MAU_TEN = {'xanh dương': '#2962ff', 'xanh lá': '#00c853', 'cam': '#ff9100', 'tím': '#aa00ff', 'hồng': '#e91e63', 'nâu': '#8d6e63',
+           'xám': '#9e9e9e', 'xám nhạt': '#cfd8dc'}   # tên màu HUONG_DAN dùng ↔ mã màu TRANG_THAI: đổi màu trong code thì sửa cả đây và HUONG_DAN
+
+
 def test_mau_trang_thai_ban_do_khop_huong_dan():
-    """Mỗi trạng thái tô màu (ui/core/ban_do.py TRANG_THAI) phải có trong câu 'Màu: …' của HUONG_DAN mục 2b đúng tên. Đỏ trước C3:
-    thiếu 'Cần rà soát' (hồng), 'Khác' (nâu); 'Không có trong Bước 1' ghi là 'xám không có trong sổ' (nguồn là Bước 1 từ 24/10)."""
-    src = (ROOT / 'ui' / 'core' / 'ban_do.py').read_text(encoding='utf-8')
-    trang_thai = re.findall(r"'([^']+)': '#", re.search(r'TRANG_THAI = \{(.*?)\n\}', src, re.S).group(1))
-    cau = re.search(r'Màu: ([^.]+)\.', _doc(HD)).group(1).lower()
-    thieu = [t for t in trang_thai if not re.search(r'(?<!\w)' + re.escape(t.lower()) + r'(?!\w)', cau)]
-    assert not thieu, f'HUONG_DAN "Màu: {cau}" thiếu trạng thái: {thieu}'
-    assert 'trong sổ' not in cau, 'bản đồ đối chiếu với Bước 1, không với sổ theo dõi'
+    """Câu 'Màu: <màu> <trạng thái>, …' của HUONG_DAN mục 2b nêu mỗi trạng thái tô màu (ui/core/ban_do.py TRANG_THAI) đúng tên và
+    đúng màu; mỗi mục khớp nguyên tên trạng thái (không tìm chuỗi con: 'có chủ' nằm trong 'chưa có chủ', 'khác' trong 'TDP khác');
+    'TDP khác' nêu trong ngoặc '(thửa của TDP khác tô xám nhạt …)'. Đỏ trước C3: thiếu 'Cần rà soát' (hồng), 'Khác' (nâu);
+    'Không có trong Bước 1' ghi là 'xám không có trong sổ' (nguồn là Bước 1 từ 24/10)."""
+    src = unicodedata.normalize('NFC', (ROOT / 'ui' / 'core' / 'ban_do.py').read_text(encoding='utf-8'))
+    trang_thai = dict(re.findall(r"'([^']+)': '(#[0-9a-fA-F]{6})'", re.search(r'TRANG_THAI = \{(.*?)\n\}', src, re.S).group(1)))
+    cau = re.search(r'Màu: ([^.]+)\.', _doc(HD)).group(1)
+    ten_mau = '|'.join(sorted(map(re.escape, MAU_TEN), key=len, reverse=True))
+    doc, la = {}, []
+    for muc in re.sub(r'\([^)]*\)', '', cau).split(','):
+        m = re.fullmatch(rf'\s*({ten_mau}) (.+?)\s*', muc)
+        if m:
+            doc[m.group(2).lower()] = m.group(1)
+        else:
+            la.append(f'mục "{muc.strip()}" không có dạng "<màu> <trạng thái>" (màu trong MAU_TEN)')
+    for ngoac in re.findall(r'\(([^)]*)\)', cau):
+        for tt, mau in re.findall(rf'thửa của (.+?) tô ({ten_mau})(?!\w)', ngoac):
+            doc[tt.lower()] = mau
+    for tt, ma in trang_thai.items():
+        mau = doc.pop(tt.lower(), None)
+        if mau is None:
+            la.append(f'thiếu trạng thái "{tt}"')
+        elif MAU_TEN[mau] != ma.lower():
+            la.append(f'"{tt}": tài liệu ghi {mau} ({MAU_TEN[mau]}), giao diện tô {ma}')
+    la += [f'nêu trạng thái không có trong TRANG_THAI: "{t}"' for t in doc]
+    assert not la, f'HUONG_DAN "Màu: {cau}":\n' + '\n'.join(la)
+    assert 'trong sổ' not in cau.lower(), 'bản đồ đối chiếu với Bước 1, không với sổ theo dõi'
 
 
 def _help_argparse(script, co):
@@ -583,9 +620,49 @@ def test_thuat_ngu_ban_do_goi_la_doc():
     assert not la, '\n'.join(la)
 
 
+def _cau_chua(t, s):
+    """Câu chứa s: từ '. ' (hay đầu ô bảng '| ') trước s tới '. ' (hay cuối ô ' |') sau s — '.dgn' không cắt câu."""
+    i = t.index(s)
+    a = max(t.rfind('. ', 0, i), t.rfind('| ', 0, i)) + 2
+    return t[a:min(x for x in (t.find('. ', i), t.find(' |', i), len(t)) if x >= 0)]
+
+
+def _ban_do_src():
+    return unicodedata.normalize('NFC', (ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8'))
+
+
+def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
+    """Nút 'Xóa N tờ không rõ nguồn' (trang Bản đồ, chế độ máy) → 'Xóa hẳn': xóa JSON + dữ liệu thô của tờ mà file .dgn nguồn đã mất,
+    'Không hoàn tác được'. HUONG_DAN nói đúng vậy, không hứa 'đọc lại được từ .dgn' (câu của nút Bỏ bộ, nơi .dgn chỉ dời sang
+    _cu_<giờ>/; rà soát C3)."""
+    src = _ban_do_src()
+    khoi = src[src.index("popover(f'Xóa {len(khong_ro)} tờ không rõ nguồn'"):][:600]
+    assert 'Không hoàn tác được' in khoi and "button('Xóa hẳn'" in khoi, 'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
+    cau = _cau_chua(_doc(HD), '**Xóa N tờ không rõ nguồn**')
+    assert '**Xóa hẳn**' in cau and 'không hoàn tác' in cau and 'đọc lại được từ .dgn' not in cau, cau
+
+
+def test_o_so_voi_bo_tai_lieu_noi_tu_ba_bo():
+    """Ô 'So với bộ' (trang Bản đồ) chỉ vẽ khi có hơn một bộ phụ, tức từ ba bộ; hai bộ thì trang tự so bộ chính với bộ kia (đầu trang
+    ghi 'Bộ chính: … · so với …'). Trước: HUONG_DAN tả ô này ngay khi có hai bộ (rà soát C3)."""
+    assert re.search(r"if len\(phu_list\) > 1:\s*\n\s*bo_phu = h3\.selectbox\('So với bộ'", _ban_do_src()), \
+        'điều kiện vẽ ô So với bộ đã đổi — sửa HUONG_DAN và test'
+    cau = _cau_chua(_doc(HD), '**So với bộ**')
+    assert 'từ ba bộ' in cau and 'so với …' in cau, cau
+
+
 def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
     """.gitignore không tả .secrets/ là 'khóa API giao diện web ghi' — giao diện bỏ ô nhập khóa từ 23/10/2026 (docs/cai-dat.md); nay
-    .secrets/ chứa khoa_api.env do quản trị tạo tay và token Google (T10-208)."""
+    .secrets/ chứa khoa_api.env do quản trị tạo tay và file Google (T10-208). Chú thích nêu được tên mọi file .secrets/ trong
+    scripts/config.py (google_client.json, token google_token_*.dpapi — trước ghi 'google_*.json', sót token .dpapi; rà soát C3).
+    Đọc mã nguồn config.py, không đọc config đã nạp: conftest đổi KHO_TOKEN_FILES sang thư mục tạm."""
+    from fnmatch import fnmatch
     gi = (ROOT / '.gitignore').read_text(encoding='utf-8')
     assert 'giao diện web ghi' not in gi
     assert re.search(r'^\.secrets/$', gi, re.M), '.secrets/ phải còn trong .gitignore'
+    chu_thich = next(ln for ln in gi.splitlines() if ln.startswith('#') and '.secrets/' in ln)
+    mau = re.findall(r'[\w*]+\.(?:env|json|dpapi)', chu_thich)
+    ten = re.findall(r"'\.secrets' / '([^']+)'", (ROOT / 'scripts' / 'config.py').read_text(encoding='utf-8'))
+    assert len(ten) >= 4, f'scripts/config.py không còn nêu file .secrets/ như trước: {ten}'
+    thieu = [t for t in ten if not any(fnmatch(t, m) for m in mau)]
+    assert not thieu, f'chú thích .secrets/ trong .gitignore không nêu: {thieu} ("{chu_thich}")'
