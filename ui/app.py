@@ -269,7 +269,9 @@ with st.sidebar:
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
         st.caption(f'Mã nguồn: {pb}')
 
-if _doi := st.session_state.pop('dia_ban_bao_doi', None):
+_doi = st.session_state.pop('dia_ban_bao_doi', None)
+st.session_state['dia_ban_doi_luot_nay'] = _doi     # lượt nạp lại vì tab khác đổi địa bàn: trang bỏ việc chờ của lượt trước
+if _doi:
     _ten = config.ten_dia_ban(config.DATA_ROOT)
     st.warning('Địa bàn vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo địa bàn mới — thao tác vừa bấm KHÔNG được thực hiện; '
                'kiểm lại rồi làm lại nếu cần.'.format(*(' › '.join(_ten[d]) if d in _ten else d for d in _doi)))

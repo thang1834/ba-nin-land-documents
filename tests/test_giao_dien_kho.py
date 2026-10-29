@@ -523,8 +523,10 @@ def test_bo_ban_do_tren_kho_sua_tu_ban_moi_nhat(kg):
 
 def test_tai_dgn_len_kho_cung_ten_thi_thay_file(kg):
     from kho import dinh_danh as dd
-    kq = kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'ban 1'), ('ghi chu.txt', b'x')])
+    td = []
+    kq = kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'ban 1'), ('ghi chu.txt', b'x')], tien_do=lambda *a: td.append(a))
     assert [(t, p) for t, p, _ in kq] == [('DC81.dgn', f'{DB}/dau_vao/ban_do/sqh/DC81.dgn'), ('ghi chu.txt', None)]
+    assert td == [(0, 2, 'DC81.dgn'), (1, 2, 'ghi chu.txt')]                                   # thanh tiến độ: trước mỗi file
     id1 = kg.k.thong_tin(kq[0][1]).id
     assert kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'ban 2')])[0][2] == ''                     # cùng tên: thay file cũ, như chế độ máy
     t = kg.k.thong_tin(kq[0][1])

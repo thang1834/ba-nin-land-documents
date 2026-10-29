@@ -763,36 +763,40 @@ def _chay_doc(ma_bo, args, cac_file):
 
 
 def _bat_dau_doc():
-    """Callback khi chọn file: lưu vào dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho) rồi đọc ngay, không cần nút."""
+    """Chạy ngay dưới ô tải lên ở lượt vẽ sau khi chọn file (không trong callback, để thanh tiến độ tải lên kho hiện được): lưu vào
+    dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho từng file) rồi đọc ngay, không cần nút.
+    → False khi bỏ vì tab khác vừa đổi địa bàn (giữ nguyên lượt vẽ để còn thấy cảnh báo), True khi trang cần vẽ lại."""
     from core import kho_ui
     files = st.session_state.get('up_dgn') or []
     if not files:
-        return
-    if st.session_state.get('dia_ban_chon_cua') not in (None, cfg.DIA_BAN):
-        # Streamlit chạy callback TRƯỚC thân app.py nên _dia_ban_doi_o_tab_khac() chưa kịp chặn: tab khác vừa đổi địa bàn (biến cả tiến
-        # trình) thì không ghi .dgn / đọc trên địa bàn mới (rà soát RV-1 của bản sửa T5-101, 29/10/2026)
+        return True
+    if st.session_state.get('dia_ban_doi_luot_nay') or st.session_state.get('dia_ban_chon_cua') not in (None, cfg.DIA_BAN):
+        # Tab khác vừa đổi địa bàn (biến cả tiến trình) giữa lượt chọn file và lượt chạy này — app.py đã nạp lại trang theo địa bàn mới
+        # (dia_ban_doi_luot_nay) nhưng file vẫn còn trong ô tải lên: không ghi .dgn / đọc trên địa bàn mới (rà soát RV-1 của T5-101)
         st.session_state['loi_doc'] = ('Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc. Kiểm lại địa bàn và bộ '
                                        'rồi chọn lại file.')
         kho_ui.bo_file_tai_len(files)       # chọn lại thì chỉ file mới được đọc, không kèm bản vừa bỏ
-        return
+        return False
     if runner.is_running():
         st.session_state['loi_doc'] = f'Đang chạy "{runner.label}", chờ xong hoặc bấm Hủy rồi chọn file lại.'
-        return
+        return True
     ma_bo = st.session_state.get('bo_dgn') or BO['chinh']
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
     if KHO:
+        thanh = st.progress(0.0, text=f'Đang tải {len(files)} file .dgn lên kho…')
         try:
-            kq = kho_ui.tai_len_dgn(ma_bo, [(f.name, f.getvalue()) for f in files])
+            kq = kho_ui.tai_len_dgn(ma_bo, [(f.name, f.getvalue()) for f in files],
+                                    tien_do=lambda i, n, ten: thanh.progress(i / n, text=f'Đang tải lên kho {i + 1}/{n}: {ten}'))
         except (KhoLoi, ValueError) as e:
             st.session_state['loi_doc'] = f'Không tải lên kho được: {e}'
-            return
+            return True
         finally:
             kho_ui.bo_file_tai_len(files)   # đã dùng xong: bỏ khỏi bộ nhớ Streamlit (giữ tới khi đóng tab nếu không bỏ — T9-204)
         ten_file = [ten for ten, p, _ in kq if p]
         if len(ten_file) < len(kq):
             st.session_state['loi_doc'] = 'Không tải lên: ' + '; '.join(f'{ten} — {gc}' for ten, p, gc in kq if not p)
         if not ten_file:
-            return
+            return True
     else:
         tm['DGN'].mkdir(parents=True, exist_ok=True)
         ten_file = [Path(f.name).name for f in files]   # chỉ tên trần: tên gửi lên có "..\" hay ổ đĩa không ghi ra ngoài thư mục bộ
@@ -804,6 +808,7 @@ def _bat_dau_doc():
     loi = _chay_doc(ma_bo, args, ten_file)
     if loi:
         st.session_state['loi_doc'] = loi
+    return True
 
 
 def _huy_doc_kho():
@@ -976,9 +981,11 @@ def _khoi_dgn():
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
         c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}" (chọn là đọc ngay'
                          f'{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)', type=['dgn'],
-                         accept_multiple_files=True, key='up_dgn', on_change=_bat_dau_doc, disabled=dang_doc)
+                         accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         c2.text_input('Số tờ (tùy chọn)', key='so_to_nhap', disabled=dang_doc,
                       help='Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải đúng 1 file.')
+        if st.session_state.pop('doc_cho', False) and _bat_dau_doc():
+            st.rerun()
         loi_doc = st.session_state.pop('loi_doc', None)
         if loi_doc:
             st.error(loi_doc)
@@ -1002,7 +1009,8 @@ def _khoi_dgn():
                 elif td['giai_doan'] == 2:
                     st.progress(td['xong'] / td['tong'] if td['tong'] else 0.0,
                                 text=f'Giai đoạn 2/2 — dựng thửa {td["xong"]}/{td["tong"]} tờ ({s["elapsed"]})'
-                                     + (f' · xong: {", ".join(td["to_xong"][-12:])}' if td['to_xong'] else ''))
+                                     + (f' · xong: {", ".join(td["to_xong"][-12:])}' if td['to_xong'] else '')
+                                     + (' · dựng xong, đang hoàn tất trên kho (dòng dưới) — chờ tới khi hiện kết quả' if KHO and td['tong'] and td['xong'] == td['tong'] else ''))
                 else:
                     st.progress(0.0, text=f'Đang khởi động… ({s["elapsed"]})')
                 if KHO:                          # pha của bộ chạy: kéo .dgn về, chạy, đẩy tờ lên, kiểm, xóa vùng tạm
