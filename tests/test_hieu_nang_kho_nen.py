@@ -252,21 +252,28 @@ def test_rao_ba_ben_kho_doi_sau_anh_chup_thi_xung_dot(mc, tam, monkeypatch):
 
 def test_rao_thua_tao_dua_thi_khong_tao_thang_va_khong_tin_thu_muc_rong(mc, tam):
     """A1 + A3: thư mục gốc phạm vi bị máy khác tạo trước (chỉ mục chưa kịp có lúc liệt kê) → lượt đẩy thua tạo-đua, dùng thư mục
-    của máy kia; thư mục con vẫn tạo-đua (không tạo thẳng) và file trong đó vẫn dò (máy kia có thể đã ghi): file trùng tên khác nội
-    dung thành bản xung đột, không đè, chỉ một thư mục ket_qua / hs0 ngoài thùng rác."""
+    của máy kia; thư mục con vẫn tạo-đua (không tạo thẳng) và file trong đó vẫn dò (máy kia có thể đã ghi) — kể cả file ĐẦU TIÊN đẩy
+    vào thư mục vắng trong lượt liệt kê (r00: thư mục cha được tạo-đua trước khi quyết, thua thì dò file trong thư mục thắng — rà soát
+    RV-3; trước đó r00 được quyết "chưa có" rồi tạo thêm một r00.json cùng tên, bản của Bình che mất bản của An): file trùng tên khác
+    nội dung thành bản xung đột, không đè, chỉ một thư mục ket_qua / hs0 và một r00.json ngoài thùng rác."""
     binh = kho_cua(mc, BINH, 'MAY_B')
     binh.thong_tin(f'{P1}/manifest.json')
     mc.tre_chi_muc = True
-    binh.ghi_bytes(f'{P1}/ket_qua/hs0/r05.json', b'cua binh')            # chưa vào chỉ mục tìm kiếm
+    binh.ghi_bytes(f'{P1}/ket_qua/hs0/r00.json', b'cua binh 0')          # chưa vào chỉ mục tìm kiếm
+    binh.ghi_bytes(f'{P1}/ket_qua/hs0/r05.json', b'cua binh')
     an = kho_cua(mc)
     an.ngu = lambda s: (an.ngu_ds.append(s), mc.lap_chi_muc())          # tới lần chờ chỉ mục đầu tiên thì mọi thứ đã vào chỉ mục
     vt = _vt_50()
     da = dong_bo.day(an, vt, [f'{P1}/ket_qua'], tao_thang=[f'{P1}/ket_qua'])
-    assert da[f'{P1}/ket_qua/hs0/r05.json']['hanh_dong'] == 'xung_dot'
-    assert kho_cua(mc, KHO, 'MAYQT').doc_bytes(f'{P1}/ket_qua/hs0/r05.json') == b'cua binh'
+    kk = kho_cua(mc, KHO, 'MAYQT')
+    for ten, cua_binh in (('r00', b'cua binh 0'), ('r05', b'cua binh')):
+        assert da[f'{P1}/ket_qua/hs0/{ten}.json']['hanh_dong'] == 'xung_dot', ten
+        assert kk.doc_bytes(f'{P1}/ket_qua/hs0/{ten}.json') == cua_binh
+    assert {kq['hanh_dong'] for p, kq in da.items() if '/hs0/' not in p} == {'tao'}
     assert len(an.ngu_ds) == 6                                          # ket_qua + 5 hs: thua nên không tạo thẳng thư mục con
     assert sum(1 for f in mc.files.values() if f['name'] == 'ket_qua' and not f['trashed']) == 1
     assert sum(1 for f in mc.files.values() if f['name'] == 'hs0' and not f['trashed']) == 1
+    assert sum(1 for f in mc.files.values() if f['name'] == 'r00.json' and not f['trashed']) == 1
 
 
 def test_rao_sheet_tao_tay_tren_web_khong_bi_tao_trung(mc, tam):
@@ -306,21 +313,85 @@ def test_rao_tai_len_sai_van_bi_bat(mc, tam, monkeypatch):
         dong_bo.kiem(k2, vt2)
 
 
-def test_rao_keo_noi_dung_doi_sau_khi_liet_ke_thi_bao_loi(mc, tam, monkeypatch):
-    """A1 keo: tải theo ID + sha256 của lượt liệt kê — file bị sửa giữa lúc liệt kê và lúc tải thì lệch sha256 → KhoLoi, không nhận
-    nội dung mới với phiên bản cũ."""
+def test_rao_keo_noi_dung_doi_sau_khi_liet_ke_thi_tai_ban_hien_tai(mc, tam, monkeypatch):
+    """A1 keo + RV-2: tải theo ID + sha256 của lượt liệt kê — file bị sửa giữa lúc liệt kê và lúc tải (máy khác chọn lại tờ .dgn trên
+    trang Bản đồ, không xét khóa) thì lệch sha256 → đọc lại theo đường dẫn một lần (một files.get theo ID đã biết, như trước
+    29/10/2026) rồi tải bản hiện tại; bản gốc ghi đúng phiên bản + sha256 của bản đã tải (không nhận nội dung mới với phiên bản cũ).
+    Trước sửa: cả lượt kéo hỏng với câu lệch sha256 như lỗi đường truyền. Vẫn lệch sau lần đọc lại (hỏng trên đường) → KhoLoi."""
     k0, vt0 = kho_cua(mc), _vt_50()
     dong_bo.day(k0, vt0, [f'{P1}/ket_qua'])
     k, vt = kho_cua(mc), vung_tam.tao(4, 'p1', han_che_quyen=False)
+    p = f'{P1}/ket_qua/hs0/r00.json'
     goc_lk = Kho.liet_ke
 
     def liet_ke_roi_sua(self, *a, **kw):
         out = goc_lk(self, *a, **kw)
-        kho_cua(mc, BINH, 'MAY_B').ghi_bytes(f'{P1}/ket_qua/hs0/r00.json', b'sua giua chung')
+        kho_cua(mc, BINH, 'MAY_B').ghi_bytes(p, b'sua giua chung')
         return out
     monkeypatch.setattr(Kho, 'liet_ke', liet_ke_roi_sua)
-    with pytest.raises(KhoLoi, match='sha256'):
-        dong_bo.keo(k, vt, [f'{P1}/ket_qua'])
+    doc_lai, goc_get = [], k.dr.files_get
+    k.dr.files_get = lambda fid, **kw: doc_lai.append(fid) or goc_get(fid, **kw)
+    goc = dong_bo.keo(k, vt, [f'{P1}/ket_qua'])
+    t = kho_cua(mc, KHO, 'MAYQT').thong_tin(p)
+    assert vt.cuc_bo(p).read_bytes() == b'sua giua chung' and len(doc_lai) == 1
+    assert goc[p]['id'] == t.id and goc[p]['phien_ban'] == t.phien_ban and goc[p]['sha256'] == t.sha256
+    monkeypatch.setattr(Kho, 'liet_ke', goc_lk)
+    k2, vt2 = kho_cua(mc), vung_tam.tao(4, 'p1', han_che_quyen=False)
+    k2.dr.doc_noi_dung = lambda fid, xuat_mime=None: b'hong tren duong'
+    with pytest.raises(KhoLoi, match='lệch sha256'):
+        dong_bo.keo(k2, vt2, [f'{P1}/ket_qua'])
+
+
+def _day_dut_giua_chung(monkeypatch, k, vt, pham_vi, sau, **kw):
+    """Lượt đẩy mất mạng sau `sau` file tải lên (vùng tạm giữ, pha day): các file đã đẩy có xong + da_kiem."""
+    goc_tai_len, da = k.dr.tai_len, []
+
+    def mat_mang(nguon, meta, **kw2):
+        if len(da) == sau:
+            raise KhoMatKetNoi('mất mạng giả')
+        da.append(1)
+        return goc_tai_len(nguon, meta, **kw2)
+    monkeypatch.setattr(k.dr, 'tai_len', mat_mang)
+    with pytest.raises(KhoMatKetNoi):
+        dong_bo.day(k, vt, pham_vi, **kw)
+    assert sum(1 for kq in vt.trang_thai()['da_day'].values() if kq.get('xong') and kq.get('da_kiem')) == sau
+
+
+def test_day_tiep_kiem_doc_lai_file_lan_truoc(mc, dem, dong_ho, tam, monkeypatch):
+    """RV-1 (trần): da_kiem chỉ tin trong lượt đẩy vừa tải lên. Đẩy dở 30/50 → đẩy tiếp 20 (kết nối mới) → kiem đọc lại đúng 30 file
+    của lần trước (một files.get mỗi file, như trước 29/10/2026), 20 file lượt này vẫn tin sha256 Drive trả lúc tải lên. Đợt A gốc:
+    0 files.get — sai, RV-1; lượt đẩy không bị ngắt vẫn 0 (test_day_50_file_sua_va_kiem)."""
+    vt = _vt_50()
+    _day_dut_giua_chung(monkeypatch, kho_cua(mc), vt, [f'{P1}/ket_qua'], 30)
+    k2 = kho_cua(mc)
+    da = dong_bo.day(k2, vt, [f'{P1}/ket_qua'])
+    assert sum(1 for kq in da.values() if kq.get('da_kiem')) == 20
+    m = len(dem.goi)
+    dong_bo.kiem(k2, vt)
+    assert dem.tu(m).ten == ['files_get'] * 30 and vt.trang_thai()['pha'] == 'kiem_xong'
+
+
+def test_rao_day_tiep_sau_khi_thu_muc_vao_thung_rac_thi_giu_vung_tam(mc, tam, monkeypatch, capsys):
+    """RV-1 (rào): Bước 3 đẩy được 12/20 đơn vào dot/p1/bieu_mau/ thì mất mạng (vùng tạm giữ). Trong lúc đó có người bỏ bieu_mau vào
+    thùng rác trên Drive. Hôm sau ⬆ Đẩy tiếp (chay_tren_kho.tiep_tuc): 8 đơn còn lại vào bieu_mau mới, kiem đọc lại 12 đơn lần
+    trước → thấy thùng rác → báo lỗi, giữ vùng tạm để đẩy lại. Trước sửa: kiem bỏ qua 12 đơn có da_kiem → kiem_xong, xóa vùng tạm —
+    kho còn 8/20 đơn, 12 đơn chỉ còn trong thùng rác, không báo gì."""
+    import chay_tren_kho
+    from kho import ke_hoach
+    monkeypatch.setattr(khoa.GiuKhoa.__init__, '__defaults__', (khoa.TTL, 0, 0, lambda s: None))   # không nhịp tim, không chờ
+    kh = ke_hoach.lap(3, DB, 'p1')
+    vt = vung_tam.tao(3, 'p1', han_che_quyen=False)
+    vt.ghi_trang_thai(dia_ban=DB, vai='nguoi', script='3_tao_bieu_mau.py', tham_so=[], pha='chay_xong', ma_thoat=0)
+    for i in range(20):
+        f = vt.cuc_bo(f'{P1}/bieu_mau/dat_o/don_{i:02d}.docx')
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(f'don {i}'.encode())
+    _day_dut_giua_chung(monkeypatch, kho_cua(mc, viec=vt.job), vt, list(kh.day), 12, tao_thang=kh.doc_quyen)
+    kho_cua(mc).vao_thung_rac(f'{P1}/bieu_mau')
+    assert chay_tren_kho.tiep_tuc(vt, kho=kho_cua(mc)) == 1
+    out = capsys.readouterr().out
+    assert 'đã vào thùng rác trên kho' in out and 'Vùng tạm giữ lại' in out
+    assert vt.goc.exists() and vt.trang_thai()['pha'] == 'loi' and len(vt.trang_thai()['loi_kiem']) == 12
 
 
 def test_rao_t3_202_voi_bo_nho_id_dung_chung(mc, dong_ho):

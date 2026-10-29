@@ -217,27 +217,38 @@ def mc(tmp_path, monkeypatch):
     return m
 
 
-def test_control_doi_dgn_tren_kho_giua_luc_may_khac_keo_bi_phat_hien_lech_sha(mc, capsys):
+def test_control_doi_dgn_tren_kho_giua_luc_may_khac_keo_thi_tai_ban_hien_tai(mc, capsys):
     """CONTROL (hunter T3a): máy An kéo DC81.dgn về (Đọc bản đồ) đúng lúc Bình tải bản .dgn mới cùng tên lên từ trình duyệt
-    (kho_ui._day ghi_de=True → tai_len neu_phien_ban=None). Kho.tai_ve kiểm sha256 theo siêu dữ liệu vừa đọc → KhoLoi 'lệch sha256',
-    bộ chạy dừng trước khi đọc; đường kéo-về có rào, đường ghi của bao_cao_ngay thì chưa (T3-107)."""
+    (kho_ui._day ghi_de=True → tai_len neu_phien_ban=None). Kho.tai_ve kiểm sha256 theo siêu dữ liệu vừa đọc → lệch → đọc lại một
+    lần rồi tải bản hiện tại (rà soát RV-2, 29/10/2026 — trước đó KhoLoi 'lệch sha256', bộ chạy dừng trước khi đọc): script đọc bản
+    mới và bản gốc ghi đúng phiên bản + sha256 của bản đó — đường kéo-về vẫn có rào (không nhận nội dung mới với phiên bản cũ)."""
+    import hashlib
     import chay_tren_kho
     from kho import vung_tam
+    p = f'{DB}/dau_vao/ban_do/sqh/DC81.dgn'
     ky = kho_cua(mc, KHO)
-    ky.ghi_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn', b'dgn cu')
+    ky.ghi_bytes(p, b'dgn cu')
     an, binh = kho_cua(mc, AN, 'MAY01'), kho_cua(mc, BINH, 'MAY02')
-    goc_doc = an.dr.doc_noi_dung
+    goc_doc, da_xen = an.dr.doc_noi_dung, []
 
-    def xen(file_id, xuat_mime=None):                                   # giữa files.get (sha mong đợi) và alt=media
-        binh.tai_len(b'dgn moi', f'{DB}/dau_vao/ban_do/sqh/DC81.dgn', neu_phien_ban=None)
+    def xen(file_id, xuat_mime=None):                                   # giữa files.get (sha mong đợi) và alt=media — một lần
+        if not da_xen:
+            da_xen.append(1)
+            binh.tai_len(b'dgn moi', p, neu_phien_ban=None)
         return goc_doc(file_id, xuat_mime)
     an.dr.doc_noi_dung = xen
-    goi = []
-    ma = chay_tren_kho.main(ARGV_BD, kho=an, chay=lambda *a: goi.append(a) or 0)
+    thay = []
+
+    def chay(script, tham_so, vt, dia_ban):
+        thay.append((vt.cuc_bo(p).read_bytes(), vt.trang_thai()['goc'][p]))
+        return 0
+    ma = chay_tren_kho.main(ARGV_BD, kho=an, chay=chay)
     out = capsys.readouterr().out
-    assert ma == 1 and goi == [] and 'lệch sha256' in out and vung_tam.con_sot() == []
+    assert ma == 0 and 'lệch sha256' not in out and vung_tam.con_sot() == []
     del an.dr.doc_noi_dung
-    assert ky.doc_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn') == b'dgn moi'
+    t = ky.thong_tin(p)
+    assert ky.doc_bytes(p) == b'dgn moi' and len(thay) == 1 and thay[0][0] == b'dgn moi'
+    assert thay[0][1]['phien_ban'] == t.phien_ban and thay[0][1]['sha256'] == hashlib.sha256(b'dgn moi').hexdigest()
 
 
 def test_t3_107_bao_cao_ngay_ghi_de_mau_vua_tai_len_giua_luc_tinh(mc, monkeypatch):

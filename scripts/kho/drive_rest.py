@@ -30,7 +30,7 @@ from pathlib import Path
 import requests
 
 from kho.dinh_danh import MIME_THU_MUC
-from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoMatKetNoi
+from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoMatKetNoi
 
 GOC = 'https://www.googleapis.com/drive/v3'
 GOC_TAI_LEN = 'https://www.googleapis.com/upload/drive/v3'
@@ -382,6 +382,6 @@ class DriveRest:
         sha = sha256_tep(tam)
         if sha256_mong_doi and sha != sha256_mong_doi.lower():
             tam.unlink()
-            raise KhoLoi(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
+            raise KhoLechSha(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
         os.replace(tam, dich)
         return sha
