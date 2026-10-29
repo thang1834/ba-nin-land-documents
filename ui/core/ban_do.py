@@ -14,6 +14,8 @@ import json
 import os
 import re
 import shutil
+import tempfile
+import threading
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -71,14 +73,17 @@ def _tm(ma_bo=None):
     return paths.config.thu_muc_bo_ban_do(ma_bo or bo_chinh() or paths.config.BAN_DO_BO_MAC_DINH)
 
 
+MA_HE_THONG = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = BAN_DO_BACKUP): không bao giờ là mã bộ
+
+
 def ma_bo_tu_ten(ten, da_co=()):
     """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Sau Quy Hoạch" → "sau_quy_hoach", "Đất ở" → "dat_o");
-    trùng mã đã có thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
+    trùng mã đã có hoặc thư mục hệ thống (MA_HE_THONG: "Sao lưu" → "sao_luu_2") thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
     ma = paths.config.chuan_hoa_ten(ten or '')[:40].strip('_')
     if not ma:
         raise ValueError('Tên bộ phải có ít nhất một chữ hoặc số')
     goc, i = ma, 2
-    while ma in da_co:
+    while ma in da_co or ma in MA_HE_THONG:
         ma, i = f'{goc}_{i}', i + 1
     return ma
 
@@ -137,8 +142,16 @@ def dat_bo_chinh(ma):
     return _sua_bo(sua)[0]
 
 
+def _cu(thu_muc_dgn):
+    """dau_vao/ban_do/_cu_<giờ>/ — nơi dời file .dgn bỏ khỏi bộ (thu_muc_dgn = dau_vao/ban_do/<bộ>/; không xóa file người dùng đưa
+    vào dau_vao/). Thư mục bắt đầu bằng '_' không bị coi là bộ."""
+    return Path(thu_muc_dgn).parent / f'_cu_{datetime.now():%Y%m%d_%H%M%S}'
+
+
 def xoa_bo(ma):
-    """Xóa cả thư mục .dgn và JSON của bộ. Không xóa bộ chính khi còn bộ khác (đổi bộ chính trước). → cấu hình mới."""
+    """Bỏ bộ: dời cả thư mục .dgn của bộ sang dau_vao/ban_do/_cu_<giờ>/<bộ>/ (không xóa), xóa thư mục tờ đã đọc (JSON — đọc lại được
+    từ .dgn). Không bỏ bộ chính khi còn bộ khác (đổi bộ chính trước); bộ mang mã thư mục hệ thống (MA_HE_THONG, ghi từ trước khi
+    chặn tên) thì từ chối — thư mục tờ của nó là ban_do/sao_luu/ hay raw/. → cấu hình mới."""
     if tren_kho():
         raise ValueError('Chế độ kho: bộ trên Drive do quản trị xóa')
     cfg = cac_bo()
@@ -146,10 +159,16 @@ def xoa_bo(ma):
         raise KeyError(ma)
     if ma == cfg['chinh'] and len(cfg['bo']) > 1:
         raise ValueError('Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa')
+    if ma in MA_HE_THONG:
+        raise ValueError(f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không bỏ từ trang; '
+                         'sửa tay ban_do/bo_ban_do.json')
     tm = _tm(ma)
-    for d in (tm['DGN'], tm['JSON']):
-        if d.exists():
-            shutil.rmtree(d)
+    if tm['DGN'].exists():
+        cu = _cu(tm['DGN'])
+        cu.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(tm['DGN']), str(cu / tm['DGN'].name))
+    if tm['JSON'].exists():
+        shutil.rmtree(tm['JSON'])
     cfg['bo'].pop(ma)
     if cfg['chinh'] == ma:
         cfg['chinh'] = next(iter(cfg['bo']), None)
@@ -225,11 +244,16 @@ def ngoai_pham_vi(rec, tdp_chon=''):
 
 # ---------------------------------------------------------------- cập nhật từ bản đồ
 def nap_cap_nhat(path):
-    """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}."""
+    """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}. Không có sheet "CAP NHAT" (đổi tên / xóa
+    khi mở trong Excel) → ValueError nêu file + cách sửa (trang Bản đồ, Báo cáo ngày bắt được; trước 29/10/2026 KeyError của openpyxl)."""
     path = Path(path)
     if not path.exists():
         return {}
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if CAP_NHAT_SHEET not in (ten_sheet := wb.sheetnames):
+        wb.close()
+        raise ValueError(f'{path.name} không có sheet "{CAP_NHAT_SHEET}" (có: {", ".join(ten_sheet)}) — mở file trong Excel, đổi tên '
+                         f'sheet về đúng "{CAP_NHAT_SHEET}", lưu, đóng Excel rồi tải lại trang')
     ws = wb[CAP_NHAT_SHEET]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()
@@ -268,18 +292,23 @@ def _ban_ghi(khoa, so_to, so_thua, gia_tri):
             **{c: T.chuan_so(gia_tri.get(c)) for c in CAP_NHAT_SUA}, 'Cập nhật lúc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 
 
+_KHOA_CAP_NHAT = threading.Lock()   # hai tab (hai phiên Streamlit cùng tiến trình) tự lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất thửa
+
+
 def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
-    """Ghi/ghi đè một thửa vào file cập nhật (ghi lại cả file — nhỏ). Sao lưu trước; ném ValueError khi giá trị sai,
-    PermissionError khi file đang mở. Trả về bản ghi vừa lưu."""
+    """Ghi/ghi đè một thửa vào file cập nhật (ghi lại cả file — nhỏ). Mọi lần ghi trong tiến trình đi lần lượt (khóa): nạp, thêm thửa,
+    ghi đều trong khóa nên thửa tab khác vừa lưu không mất. Sao lưu trước; ném ValueError khi giá trị sai, PermissionError khi file
+    đang mở. Trả về bản ghi vừa lưu."""
     rec = _ban_ghi(khoa, so_to, so_thua, gia_tri)
     path = Path(path)
-    tat_ca = nap_cap_nhat(path)
-    tat_ca[khoa] = rec
-    if path.exists():
-        backup_dir = Path(backup_dir) if backup_dir else paths.config.BAN_DO_BACKUP
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
-    _ghi_cap_nhat(path, tat_ca)
+    with _KHOA_CAP_NHAT:
+        tat_ca = nap_cap_nhat(path)
+        tat_ca[khoa] = rec
+        if path.exists():
+            backup_dir = Path(backup_dir) if backup_dir else paths.config.BAN_DO_BACKUP
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
+        _ghi_cap_nhat(path, tat_ca)
     return rec
 
 
@@ -306,9 +335,14 @@ def _ghi_cap_nhat(path, tat_ca):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = {'Chủ sử dụng xác minh': 28, 'Ghi chú': 40, 'Cập nhật lúc': 20}.get(c, 16)
     ws.freeze_panes = 'B2'
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.stem + '.tmp.xlsx')
-    wb.save(tmp)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # tên tạm riêng mỗi lần ghi
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 # ---------------------------------------------------------------- cập nhật từ bản đồ trên kho (Google Sheet)
@@ -697,7 +731,8 @@ def xoa_to(so_to, ban_do_dir=None, ma_bo=None):
 
 
 def xoa_dgn(ten, input_dir=None, ban_do_dir=None, ma_bo=None):
-    """Xóa file .dgn cùng mọi tờ đọc từ nó (JSON + raw, kể cả raw đặt theo số đoán từ tên file) trong một bộ. → danh sách tờ đã xóa."""
+    """Bỏ file .dgn khỏi một bộ: dời file sang dau_vao/ban_do/_cu_<giờ>/<bộ>/ (không xóa), xóa mọi tờ đọc từ nó (JSON + raw, kể cả raw
+    đặt theo số đoán từ tên file — đọc lại được từ .dgn). → danh sách tờ đã bỏ."""
     if input_dir is None or ban_do_dir is None:
         tm = _tm(ma_bo)
         input_dir, ban_do_dir = input_dir or tm['DGN'], ban_do_dir or tm['JSON']
@@ -713,7 +748,9 @@ def xoa_dgn(ten, input_dir=None, ban_do_dir=None, ma_bo=None):
             raw.unlink()
     f = input_dir / ten
     if f.exists():
-        f.unlink()
+        cu = _cu(input_dir) / input_dir.name
+        cu.mkdir(parents=True, exist_ok=True)
+        os.replace(f, cu / ten)
     return cac_to
 
 
@@ -759,6 +796,7 @@ GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số
              ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
              ('Đang có người giữ', 'máy khác đang đọc bộ này — chờ họ xong rồi đọc lại'),
              ('Mất khóa', 'máy ngủ hoặc mất mạng lúc đọc — đọc lại'),
+             ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationDangMo đã nói cách đóng / Hủy / Task Manager
              ('MicroStation', 'kiểm MicroStation V8i trên máy này (mở tay được không, còn giấy phép không) rồi đọc lại'),
              ('Không có file .dgn', 'tải file .dgn lên bộ này trước'))
 

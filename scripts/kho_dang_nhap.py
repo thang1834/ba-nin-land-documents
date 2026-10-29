@@ -81,6 +81,19 @@ def trang_thai(vai):
     return 1 if ERR in muc else 0
 
 
+def _cau_loi_ngoai(e):
+    """Lỗi ngoài KhoLoi (thư viện Google / mạng) → câu tiếng Việt cho dòng '✗' (thanh bên giao diện hiện đúng dòng này): bấm Hủy / không
+    cho phép trên trang Google (oauthlib AccessDeniedError, error=access_denied), bỏ tích quyền Drive / Sheets (oauthlib Warning
+    'Scope has changed'), còn lại — mất mạng lúc đổi mã, cổng bận… — nêu tên lỗi kèm cách làm."""
+    s = str(e)
+    if type(e).__name__ == 'AccessDeniedError' or 'access_denied' in s:
+        return 'Bạn đã bấm Hủy / không cho phép trên trang Google — bấm Đăng nhập Google lại và chọn Cho phép'
+    if 'Scope has changed' in s:
+        return 'Chưa tích đủ quyền Drive và Sheets trên trang Google — bấm Đăng nhập Google lại và tích đủ các ô quyền'
+    return (f'Lỗi {type(e).__name__} ({s}) — kiểm mạng rồi làm lại (bấm Đăng nhập Google lại); vẫn lỗi thì gửi nguyên dòng này cho '
+            'quản trị')
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description='Đăng nhập Google cho kho dữ liệu chung (Drive + Sheets)')
     p.add_argument('--kho', action='store_true', help='làm với token TÀI KHOẢN KHO (chỉ máy quản trị) thay cho Gmail của bạn')
@@ -102,6 +115,9 @@ def main(argv=None):
         return dang_nhap(vai)
     except KhoLoi as e:
         print(f'{ERR} {e}')
+        return 1
+    except Exception as e:  # noqa: BLE001 — lỗi ngoài KhoLoi: một dòng ✗ thay cho traceback
+        print(f'{ERR} {_cau_loi_ngoai(e)}')
         return 1
 
 

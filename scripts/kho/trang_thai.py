@@ -3,7 +3,8 @@ Bảng TRANG_THAI của địa bàn — Google Sheet <tinh>/<phuong>/TRANG_THAI 
 ngắn + giờ), số hồ sơ / hồ sơ xong của Bước 4, link bảng rà soát, lần cập nhật cuối (máy, Gmail). Bộ chạy (chay_tren_kho) ghi sau mỗi
 bước có mã phiên, lúc còn giữ khóa của bước; tinh_trang.py --dung-lai-chi-muc dựng lại mọi dòng từ dữ liệu trên kho. Chỉ là chỉ mục
 để xem nhanh trên web: sự thật vẫn là file trên kho (dấu hoàn tất, tong_ket, các bảng). Mọi cột là cột của máy — người sửa trên web
-chỉ bị cảnh báo, lần ghi sau đè lại.
+chỉ bị cảnh báo, lần ghi sau đè lại. Thêm dòng phiên mới trong khóa ngắn '<địa bàn>:trang_thai' (đọc lại bảng trong khóa): hai máy
+cùng thêm một phiên không ra hai dòng (rà soát T3-204a, 29/10/2026).
 """
 
 import re
@@ -13,7 +14,8 @@ from datetime import datetime
 from kho import dieu_phoi, dinh_danh as dd, khoa
 from kho.bang import BangRef
 from kho.ke_hoach import gia_tri
-from kho.kieu import SO, Cot
+from kho.kieu import SO, Cot, chuoi
+from kho.loi import KhoDangGiu
 
 TEN = 'TRANG_THAI.xlsx'                 # Google Sheet tên TRANG_THAI ngay trong thư mục địa bàn
 TAB = 'Trạng thái'
@@ -21,6 +23,9 @@ PHIEN_BAN = 1
 COT_BUOC = {n: f'Bước {n}' for n in (1, 2, 3, 4, 5)}
 COT = [Cot('Mã phiên'), Cot('TDP'), *[Cot(t) for t in COT_BUOC.values()], Cot('Số hồ sơ', SO), Cot('Hồ sơ xong', SO),
        Cot('Bảng rà soát'), Cot('Cập nhật lúc'), Cot('Máy'), Cot('Người')]
+KHOA_THEM_TTL = 60          # giây: khóa ngắn '<địa bàn>:trang_thai' khi thêm dòng phiên mới (đọc lại bảng + values.append)
+CHO_KHOA_THEM = 75          # giây chờ tối đa máy khác đang thêm dòng (> KHOA_THEM_TTL: khóa của máy treo hết hạn trong lúc chờ)
+NGHI_KHOA_THEM = 3          # giây giữa hai lần thử giành khóa
 
 
 def duong_dan(dia_ban):
@@ -51,13 +56,44 @@ def mo(k, b, dia_ban, cho=None, ngu=time.sleep):
     return ref
 
 
-def ghi(k, b, dia_ban, theo_phien):
-    """Ghi các dòng {mã phiên: {tên cột: giá trị}} (thêm phiên chưa có) một lượt; cột không có trong dict của phiên giữ nguyên.
-    → KetQua của lớp bảng."""
+def ghi(k, b, dia_ban, theo_phien, truoc=None):
+    """Ghi các dòng {mã phiên: {tên cột: giá trị}} (thêm phiên chưa có) một lượt; cột không có trong dict của phiên giữ nguyên. Phiên
+    chưa có dòng: giữ khóa ngắn '<địa bàn>:trang_thai' (máy khác đang thêm thì thử lại mỗi NGHI_KHOA_THEM giây, quá CHO_KHOA_THEM giây
+    → KhoDangGiu — bộ chạy chỉ cảnh báo), đọc lại bảng trong khóa: máy khác vừa thêm dòng phiên đó thì ghi vào dòng của nó, chưa có mới
+    thêm. Bảng đã có hai dòng cùng 'Mã phiên' (bản trước khóa, người thêm tay): ghi vào dòng đầu, cảnh báo dòng thừa (kq.canh_bao) thay
+    vì từ chối mãi. truoc: {mã phiên: dòng} đọc (doc) lúc bắt đầu dựng số liệu (tinh_trang --dung-lai-chi-muc) — ô đã đổi từ lúc đó (bộ
+    chạy vừa ghi số liệu mới hơn) không bị ảnh chụp cũ đè, báo trong kq.xung_dot. → KetQua của lớp bảng."""
     luc = datetime.now().strftime('%d/%m/%Y %H:%M')
     dong = [{**truong, 'Mã phiên': ma, 'Cập nhật lúc': luc, 'Máy': k.ai.may, 'Người': k.ai.email} for ma, truong in theo_phien.items()]
     cot_ghi = [c.ten for c in COT if c.ten != 'Mã phiên' and any(c.ten in d for d in dong)]
-    return b.upsert_theo_khoa(mo(k, b, dia_ban), COT, 'Mã phiên', dong, cot_ghi=cot_ghi, them_moi=True)
+    ky_vong = {d['Mã phiên']: {c: truoc[d['Mã phiên']].get(c) for c in cot_ghi if c in d} for d in dong if d['Mã phiên'] in (truoc or {})}
+    ref = mo(k, b, dia_ban)
+    kq = b.upsert_theo_khoa(ref, COT, 'Mã phiên', dong, cot_ghi=cot_ghi, ky_vong=ky_vong, trung_ghi_dong_dau=True)
+    if not kq.khong_co:
+        return kq
+    moi = [d for d in dong if chuoi(d['Mã phiên']) in set(kq.khong_co)]
+    giu = _gianh_khoa_them(k, dia_ban, [d['Mã phiên'] for d in moi])
+    try:
+        kq2 = b.upsert_theo_khoa(ref, COT, 'Mã phiên', moi, cot_ghi=cot_ghi, ky_vong=ky_vong, them_moi=True, trung_ghi_dong_dau=True)
+    finally:
+        khoa.tra_khoa(k, giu)
+    for ten in ('ghi', 'them', 'khong_doi', 'xung_dot', 'canh_bao'):
+        getattr(kq, ten).extend(getattr(kq2, ten))
+    kq.khong_co, kq.dong_them = kq2.khong_co, kq2.dong_them
+    return kq
+
+
+def _gianh_khoa_them(k, dia_ban, ma_phien):
+    """Khóa ngắn '<địa bàn>:trang_thai' để thêm dòng phiên mới (rà soát T3-204a: hai máy cùng thấy chưa có dòng rồi cùng values.append
+    ra hai dòng cùng 'Mã phiên'; dự án không tự xóa dòng thừa nên chặn từ trước). Máy khác đang giữ → thử lại tới CHO_KHOA_THEM giây."""
+    ten, het = f'{dia_ban}:trang_thai', time.monotonic() + CHO_KHOA_THEM
+    while (giu := khoa.gianh_khoa(k, ten, KHOA_THEM_TTL, khoa.CHO_CHI_MUC)) is None:
+        if time.monotonic() >= het:
+            ai = ', '.join(f'{x.email} ({x.may})' for x in khoa.xem_khoa(k, ten)) or 'máy khác'
+            raise KhoDangGiu(f'{ai} đang thêm dòng vào bảng TRANG_THAI quá {CHO_KHOA_THEM} giây — chưa thêm dòng phiên '
+                             f'{", ".join(map(str, ma_phien))}; lần ghi sau (bước kế tiếp hoặc tinh_trang.py --dung-lai-chi-muc) sẽ thêm')
+        time.sleep(NGHI_KHOA_THEM)
+    return giu
 
 
 def doc(k, b, dia_ban):

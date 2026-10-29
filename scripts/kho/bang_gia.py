@@ -405,8 +405,9 @@ class SheetsGia:
         self._xong(sheet_id, bang)
         return {'spreadsheetId': sheet_id, 'totalUpdatedRows': sum(len(g) for _, g in du_lieu)}
 
-    def sheets_noi_dong(self, sheet_id, vung, gia_tri, kieu_nhap='RAW', chen=True):
-        """values.append: sau dòng cuối có dữ liệu trong các cột của vùng. chen=True chèn dòng mới (không định dạng — F-05)."""
+    def sheets_noi_dong(self, sheet_id, vung, gia_tri, kieu_nhap='RAW', chen=True, thu_lai_mang=False):
+        """values.append: sau dòng cuối có dữ liệu trong các cột của vùng. chen=True chèn dòng mới (không định dạng — F-05).
+        thu_lai_mang: như sheets_rest (bộ nhớ không có lỗi mạng)."""
         bang = self._ghi(sheet_id)
         ten, (r0, _, c0, c1) = tach_a1(vung)
         tab = _tab(bang, ten)

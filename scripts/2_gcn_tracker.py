@@ -9,6 +9,8 @@ Nguyên tắc:
 - Xác minh chủ và tình trạng cấp GCN theo dõi độc lập; tình trạng giấy theo dõi riêng.
 - Chạy lại giữ nguyên dữ liệu nhập tay, chỉ bổ sung thửa mới theo khóa; khác biệt nguồn
   được ghi vào sheet "Xung đột nguồn", không tự ghi đè.
+- Sổ ghi qua file tạm rồi đổi tên (bị Dừng giữa chừng thì sổ cũ còn nguyên); sổ bị ghi ở nơi khác trong lúc
+  Bước 2 chạy (trang Sổ theo dõi, Excel) thì đọc lại, ghép lại — không đè ô vừa lưu.
 
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): sổ là Google Sheet theo_doi/THEO_DOI_GCN, ghi thẳng theo dòng bằng lớp
 bảng (kho/bang.py) — chỉ thêm thửa mới, điền TDP còn trống, thay tab "Xung đột nguồn"; không dựng lại sổ nên người đang sửa cột
@@ -19,6 +21,7 @@ Cách chạy:
 """
 
 import argparse
+import os
 import shutil
 import sys
 import tempfile
@@ -125,8 +128,11 @@ def read_source(path):
     if missing:
         raise SystemExit(f'✗ Nguồn thiếu cột {missing}')
     src = nfc_khung(src[SOURCE_COLUMNS].copy())
-    src['Mã tờ-thửa'] = src['Mã tờ-thửa'].astype(str).str.strip()
-    src = src[src['Mã tờ-thửa'].ne('') & src['Mã tờ-thửa'].ne('nan')]
+    src['Mã tờ-thửa'] = src['Mã tờ-thửa'].fillna('').astype(str).str.strip()     # pandas 3: astype(str) giữ NaN, không ra 'nan'
+    thieu = int(src['Mã tờ-thửa'].eq('').sum())
+    if thieu:
+        print(f'   ⚠ Bỏ {thieu} dòng thiếu Mã tờ-thửa (thiếu số tờ hoặc số thửa — Bước 1 giữ ở sheet "Cần rà soát"), không đưa vào sổ')
+    src = src[src['Mã tờ-thửa'].ne('')]
     dup = src[src.duplicated('Mã tờ-thửa', keep=False)]
     if not dup.empty:
         print(f'   ⚠ Nguồn có {dup["Mã tờ-thửa"].nunique()} khóa lặp giữa các sheet, giữ dòng đầu')
@@ -199,7 +205,24 @@ def merge(src, existing):
     return out, conflicts, len(new_rows), len(existing)
 
 
-def write_tracker(df, conflicts, path):
+class SoDaDoi(RuntimeError):
+    """write_tracker(dau=…): sổ trên đĩa đã bị ghi ở nơi khác (trang Sổ theo dõi, Excel) sau khi Bước 2 đọc — không ghi."""
+
+
+def dau_so(path):
+    """Dấu của file sổ trên đĩa (mtime ns, cỡ, id file) — None khi chưa có. Dấu đổi = file vừa được ghi lại (mọi nơi ghi sổ đều ghi
+    file tạm rồi đổi tên nên id file đổi cả khi mtime trùng)."""
+    try:
+        s = Path(path).stat()
+    except FileNotFoundError:
+        return None
+    return s.st_mtime_ns, s.st_size, s.st_ino
+
+
+def write_tracker(df, conflicts, path, dau=False):
+    """Ghi sổ (dựng lại cả file) qua file tạm cùng thư mục rồi os.replace — bị Dừng / mất điện giữa chừng thì sổ cũ còn nguyên.
+    dau: dấu sổ lúc đọc (dau_so) — sổ đổi so với dấu này thì ném SoDaDoi, không ghi (False = không kiểm)."""
+    path = Path(path)
     df = df.copy()
     df['STT'] = range(1, len(df) + 1)
     df = df.reindex(columns=ALL_COLUMNS)
@@ -262,7 +285,16 @@ def write_tracker(df, conflicts, path):
     for line in GUIDE:
         ws3.append([line])
     ws3.column_dimensions['A'].width = 120
-    wb.save(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # tên riêng mỗi lần ghi
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        if dau is not False and dau_so(path) != dau:
+            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def cot_sheets():
@@ -288,7 +320,7 @@ def mo_so_kho(k, dia_ban, chuyen_xlsx=True):
     tam = Path(tempfile.mkdtemp(prefix='gtdd_so_'))
     try:
         k.tai_ve(p, tam / config.THEO_DOI_FILE)
-        cu = f'{dia_ban}/theo_doi/sao_luu/THEO_DOI_GCN_xlsx_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        cu = f'{dia_ban}/theo_doi/sao_luu/THEO_DOI_GCN_xlsx_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
         k.di_chuyen(p, cu)
         t = k.tai_len(tam / config.THEO_DOI_FILE, p, kieu=dd.SHEET)
     finally:
@@ -321,7 +353,7 @@ def ghi_tracker_sheets(k, b, t, src):
     existing = b.doc_df(ref, cot)
     existing = existing if len(existing) else None
     if existing is not None:
-        sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
         k.sao_chep(t.duong_dan, sl)
         print(f'   ✓ Sổ trên kho hiện có {len(existing)} dòng; đã sao lưu: {sl}')
     tdp_cu = [text(v) for v in existing['TDP']] if existing is not None else []
@@ -395,16 +427,25 @@ def main():
             raise SystemExit(f'✗ {e}') from None
     tracker_path.parent.mkdir(parents=True, exist_ok=True)
 
-    existing = read_existing(tracker_path)
-    if existing is not None:
-        backup_dir = config.THEO_DOI_BACKUP if config.THEO_DOI_BACKUP else tracker_path.parent / 'sao_luu'
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        backup = backup_dir / f'THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-        shutil.copy2(tracker_path, backup)
-        print(f'   ✓ Bảng theo dõi hiện có {len(existing)} dòng; đã sao lưu: {backup}')
+    for _ in range(3):              # sổ bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc ghép → đọc lại, ghép lại, không đè
+        dau = dau_so(tracker_path)
+        existing = read_existing(tracker_path)
+        if existing is not None:
+            backup_dir = config.THEO_DOI_BACKUP if config.THEO_DOI_BACKUP else tracker_path.parent / 'sao_luu'
+            backup_dir.mkdir(parents=True, exist_ok=True)
+            backup = backup_dir / f'THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
+            shutil.copy2(tracker_path, backup)
+            print(f'   ✓ Bảng theo dõi hiện có {len(existing)} dòng; đã sao lưu: {backup}')
 
-    merged, conflicts, n_new, n_old = merge(src, existing)
-    write_tracker(merged, conflicts, tracker_path)
+        merged, conflicts, n_new, n_old = merge(src, existing)
+        try:
+            write_tracker(merged, conflicts, tracker_path, dau=dau)
+            break
+        except SoDaDoi:
+            print('   ⚠ Sổ theo dõi vừa được ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc ghép — đọc lại sổ, ghép lại')
+    else:
+        raise SystemExit('✗ Sổ theo dõi liên tục bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc Bước 2 chạy — chưa ghi gì; '
+                         'lưu xong / đóng Excel rồi chạy lại Bước 2')
 
     print('\n' + '=' * 80)
     print('✅ HOÀN THÀNH')

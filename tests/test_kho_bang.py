@@ -163,7 +163,8 @@ def test_upsert_khoa_trung_them_moi_va_so_loi_goi(ms, bk):
     kq = bk.upsert_theo_khoa(REF, COT, 'Mã', [{'Mã': '1_1', 'Diện tích': 1}, {'Mã': '2_5', 'Diện tích': 6},
                                             {'Mã': '4_4', 'Diện tích': 2, 'Xác minh': 'Chưa'}], them_moi=True)
     assert kq.xung_dot[0]['ly_do'].startswith('khóa trùng') and kq.ghi == [('2_5', 'Diện tích')] and kq.them == ['4_4']
-    assert ms.dem['doc'] - truoc['doc'] == 2 and ms.dem['ghi'] - truoc['ghi'] == 4     # đọc + kiểm lại; ghi, nhật ký, thêm + định dạng
+    assert ms.dem['doc'] - truoc['doc'] == 3 and ms.dem['ghi'] - truoc['ghi'] == 4     # đọc + kiểm lại + cột khóa trước khi thêm;
+    #                                                                                    ghi, nhật ký, thêm + định dạng
     assert ms.gia_tri('S1', 'THEO DÕI')[-1][:5] == ['4_4', '', '', 2, 'Chưa']
 
 
@@ -179,7 +180,8 @@ def test_upsert_dong_bi_doi_cho_luc_ghi_thi_ghi_lai_dung_dong(ms, bk):
     kq = bk.upsert_theo_khoa(REF, COT, 'Mã', [{'Mã': '1_1', 'Diện tích': 99}])
     g = ms.gia_tri('S1', 'THEO DÕI')
     assert g[2][0] == '1_1' and g[2][3] == 99                    # khóa 1_1 giờ ở dòng 3: đã ghi lại đúng
-    assert g[1][0] == '1_2' and g[1][3] == 99 and 'Dòng 2' in kq.canh_bao[0]   # dòng 2 bị ghi nhầm: báo để xem lịch sử phiên bản
+    assert g[1][0] == '1_2' and g[1][3] == 120 and 'Dòng 2' in kq.canh_bao[0]  # dòng 2 bị ghi nhầm: trả lại giá trị cũ của 1_2, vẫn báo
+    assert 'đã trả lại giá trị cũ' in kq.canh_bao[0] and kq.xung_dot == []
 
 
 def test_thanh_vien_khong_sua_duoc_tieu_de_nhung_ghi_duoc_cot_may(ms, bk):

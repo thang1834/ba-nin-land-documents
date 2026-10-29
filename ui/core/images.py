@@ -1,5 +1,5 @@
 """
-Ảnh trang của một đợt OCR cho màn rà soát: tìm file ảnh theo tên PDF, thu nhỏ/cắt vùng thành JPEG (không bao giờ
+Ảnh trang của một đợt OCR cho màn rà soát: tìm file ảnh theo tên PDF, thu nhỏ thành JPEG (không bao giờ
 đưa PNG gốc ~2500x3500 lên trình duyệt), lấy văn bản OCR của trang từ ho_so/<mã>.json. Ảnh và JSON nhận cả đường dẫn lẫn bytes
 (chế độ kho Drive: tải vào bộ nhớ, không ghi đĩa).
 """
@@ -52,32 +52,6 @@ def thumb_bytes(path, max_side=1400, rotate=0):
         r = max_side / side
         img = img.resize((int(img.width * r), int(img.height * r)), Image.LANCZOS)
     return _jpeg(img)
-
-
-def crop_bytes(path, box_frac, rotate=0, max_side=1400):
-    """JPEG vùng cắt theo tỷ lệ (x0, y0, x1, y1 trong [0, 1]) của ảnh đã xoay, phóng tới max_side."""
-    img = _open(path, rotate)
-    x0, y0, x1, y1 = box_frac
-    box = (int(img.width * x0), int(img.height * y0), max(int(img.width * x1), int(img.width * x0) + 1),
-           max(int(img.height * y1), int(img.height * y0) + 1))
-    img = img.crop(box)
-    side = max(img.size)
-    if side != max_side:
-        r = max_side / side
-        img = img.resize((max(1, int(img.width * r)), max(1, int(img.height * r))), Image.LANCZOS)
-    return _jpeg(img, quality=90)
-
-
-def zoom_box(level, cell):
-    """Vùng cắt cho mức phóng `level` (1 = toàn trang) và ô lưới 3x3 `cell` (0..8): trả (x0, y0, x1, y1) tỷ lệ."""
-    if level <= 1:
-        return (0.0, 0.0, 1.0, 1.0)
-    w = 1.0 / level
-    cx = (cell % 3) / 2.0
-    cy = (cell // 3) / 2.0
-    x0 = min(max(cx - w / 2, 0.0), 1.0 - w)
-    y0 = min(max(cy - w / 2, 0.0), 1.0 - w)
-    return (x0, y0, x0 + w, y0 + w)
 
 
 def jpeg_size(data):

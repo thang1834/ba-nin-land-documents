@@ -6,8 +6,9 @@ hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đ
                                                               #   thêm chuyển cho xuat_ban_do.py, ví dụ --bo <bộ> cho bộ khác, --ghi-de,
                                                               #   --dgn "file.dgn", --tu-raw)
   python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai     # đang chạy? đọc tới đâu? (20 dòng log cuối)
-  python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm)
-Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc.
+  python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm, của địa bàn nào cũng được —
+                                                              #   không theo địa bàn đang chọn lúc gọi --dung)
+Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc. Trong lúc chạy, trang Bản đồ khóa nút Đọc / Bỏ / tải .dgn và báo đang đọc ngầm.
 """
 
 import os
@@ -38,12 +39,50 @@ def _doc_pid():
         return None, None
 
 
+def _tao_luc(pid):
+    """Giờ tạo tiến trình pid (giây epoch, Windows GetProcessTimes); không hỏi được → None."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, int(pid))              # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if not k32.GetProcessTimes(wintypes.HANDLE(h), *(ctypes.byref(x) for x in t)):
+            return None
+        return ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600
+    finally:
+        k32.CloseHandle(wintypes.HANDLE(h))
+
+
+def dang_doc_ngam():
+    """(pid, log) của lần chạy ngầm đang chạy, hoặc None — trang Bản đồ dùng để khóa nút Đọc / Bỏ / tải .dgn (rà soát T4-201);
+    --trang-thai, --dung và khởi chạy mới cũng chỉ tin hàm này (T4-202: trước chỉ kiểm chữ 'python' → --dung taskkill /T /F nhầm cả
+    cây máy chủ Streamlit / bước đang chạy, khởi chạy mới bị từ chối mãi). Ngoài _dang_chay (PID còn là python), tiến trình phải ra
+    đời trước lúc ghi dang_chay.pid: file của lần chạy đã xong từ lâu (không ai xóa) mà Windows cấp lại PID cho một python khác (máy
+    chủ Streamlit…) thì tiến trình đó tạo sau → coi như đã kết thúc."""
+    pid, log = _doc_pid()
+    if pid is None or not _dang_chay(pid):
+        return None
+    tao = _tao_luc(pid)
+    try:
+        if tao is not None and tao > PID_FILE.stat().st_mtime + 5:
+            return None
+    except OSError:                                           # --dung vừa xóa file
+        return None
+    return pid, log
+
+
 def trang_thai():
     pid, log = _doc_pid()
     if pid is None:
         print('Chưa có lần chạy ngầm nào.')
         return 0
-    chay = _dang_chay(pid)
+    chay = dang_doc_ngam() is not None
     print(f'{"ĐANG CHẠY" if chay else "ĐÃ KẾT THÚC"} (pid {pid}) — log: {log}')
     if log and Path(log).exists():
         dong = Path(log).read_text(encoding='utf-8', errors='replace').splitlines()
@@ -56,13 +95,15 @@ def trang_thai():
 
 
 def dung():
-    pid, _ = _doc_pid()
+    ngam = dang_doc_ngam()
     n = 0
-    if pid and _dang_chay(pid):
-        subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+    if ngam:
+        subprocess.run(['taskkill', '/PID', str(ngam[0]), '/T', '/F'], capture_output=True)
         n += 1
     from ban_do import doc_dgn
-    for d in [config.BAN_DO_DIR, *(p for p in config.BAN_DO_DIR.glob('*') if p.is_dir())]:   # pid nằm trong thư mục từng bộ
+    # pid MicroStation nằm trong thư mục từng bộ của địa bàn LÚC KHỞI CHẠY — người dùng có thể đã đổi địa bàn ở thanh bên (hay chạy
+    # kèm --dia-ban): quét mọi địa bàn (rà soát T9-103); doc_dgn chỉ tắt PID còn là ustation.exe
+    for d in sorted({f.parent for f in config.DATA_DIR.glob(f'*/*/ban_do/**/{doc_dgn.PID_MAU}')}):
         n += doc_dgn.tat_microstation_da_ghi(d)
     PID_FILE.unlink(missing_ok=True)
     print(f'Đã dừng {n} tiến trình.')
@@ -70,9 +111,9 @@ def dung():
 
 
 def khoi_chay(tham_so):
-    pid, log_cu = _doc_pid()
-    if pid and _dang_chay(pid):
-        print(f'Đang có lần chạy ngầm (pid {pid}, log {log_cu}). Dùng --trang-thai để xem, --dung để dừng.')
+    ngam = dang_doc_ngam()
+    if ngam:
+        print(f'Đang có lần chạy ngầm (pid {ngam[0]}, log {ngam[1]}). Dùng --trang-thai để xem, --dung để dừng.')
         return 1
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = LOG_DIR / f'xuat_{datetime.now().strftime("%Y%m%d_%H%M%S")}.log'

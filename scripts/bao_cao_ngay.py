@@ -278,21 +278,30 @@ class NguonMay:
         shutil.copy2(mau, self.tep)
 
     def ghi_bao_cao(self, nd, tom_tat):
-        tam = self.tep.with_suffix('.tmp')
+        # Tên tạm theo tiến trình: lượt lịch (--lich) và nút Cập nhật hôm nay chạy cùng lúc thì mỗi bên đổi tên file tạm của mình —
+        # trước 29/10/2026 tên chung, bên sau FileNotFoundError, trang báo 'có lỗi (mã 1)' dù file đã ghi (rà soát T4-107)
+        tam = self.tep.with_name(f'{self.tep.stem}.{os.getpid()}.tmp')
         tam.write_bytes(nd)
         try:
             os.replace(tam, self.tep)                  # file đang mở trong Excel → PermissionError
         except PermissionError:
             tam.unlink(missing_ok=True)
             raise
-        (self.tep.parent / TEN_TOM_TAT).write_text(json.dumps(tom_tat, ensure_ascii=False, indent=1), encoding='utf-8')
+        f = self.tep.parent / TEN_TOM_TAT              # json cũng qua file tạm: bên kia (trang) không đọc phải file đang ghi dở
+        tam = f.with_name(f'{f.stem}.{os.getpid()}.tmp')
+        tam.write_text(json.dumps(tom_tat, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tam, f)
 
     def doc_tom_tat(self):
+        """Tóm tắt lần cập nhật gần nhất; None khi chưa có file. File có mà không đọc được (cụt, hỏng) → ValueError để trang báo đúng
+        nguyên nhân, không coi là "chưa cập nhật lần nào" (rà soát T2-207)."""
         f = self.tep.parent / TEN_TOM_TAT
+        if not f.exists():
+            return None
         try:
             return json.loads(f.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            return None
+        except (OSError, ValueError) as e:
+            raise ValueError(f'không đọc được {TEN_TOM_TAT} ({type(e).__name__}: {e})') from e
 
 
 class NguonKho:
@@ -304,6 +313,7 @@ class NguonKho:
         goc = f'{dia_ban}/bao_cao_ngay'
         self.p_bao_cao, self.p_xem, self.p_tom_tat = f'{goc}/{config.BAO_CAO_NGAY_FILE}', f'{goc}/{TEN_XEM}', f'{goc}/{TEN_TOM_TAT}'
         self.t = None
+        self.vua_tao = False                     # file báo cáo do chính lượt này chép từ mẫu (chep_mau)
 
     def mo_ta(self):
         return f'{self.p_bao_cao} trên kho'
@@ -354,24 +364,30 @@ class NguonKho:
 
     def chep_mau(self, mau):
         self.t = self.k.tai_len(Path(mau), self.p_bao_cao)
+        self.vua_tao = True
 
     def ghi_bao_cao(self, nd, tom_tat):
         from kho import chuyen_doi
+        # Chỉ ghi khi file trên kho còn đúng phiên bản đã đọc (co_bao_cao / doc_bao_cao): ai thay file (tải mẫu mới, máy khác) giữa lúc
+        # đọc và ghi (hàng chục giây tính + LibreOffice) → KhoXungDot, không đè (rà soát T3-107). File lượt này vừa chép từ mẫu thì không
+        # so: Drive tự tăng version vài giây sau khi tạo (kho.py)
+        neu = None if self.vua_tao or self.t is None else self.t.phien_ban
         with tempfile.TemporaryDirectory(prefix='gtdd_bao_cao_ngay_') as d:
             f = Path(d) / config.BAO_CAO_NGAY_FILE           # tải từ file (không phải bytes) để Drive nhận đúng loại xlsx
             f.write_bytes(nd)
-            self.t = self.k.tai_len(f, self.p_bao_cao)       # thay nội dung tại chỗ: giữ ID, quyền, lịch sử phiên bản
+            self.t = self.k.tai_len(f, self.p_bao_cao, neu_phien_ban=neu)   # thay nội dung tại chỗ: giữ ID, quyền, lịch sử phiên bản
             chuyen_doi.day_bang(self.k, f, self.p_xem, sr=self.b.sr)
         self.k.ghi_bytes(self.p_tom_tat, json.dumps(tom_tat, ensure_ascii=False, indent=1).encode('utf-8'))
 
     def doc_tom_tat(self):
+        """Như NguonMay.doc_tom_tat: None khi chưa có file trên kho; lỗi kho để nguyên (KhoLoi), file hỏng → ValueError."""
         t = self.k.thong_tin(self.p_tom_tat)
         if t is None:
             return None
         try:
             return json.loads(self.k.dr.doc_noi_dung(t.id))
-        except (KhoLoi, ValueError):
-            return None
+        except ValueError as e:
+            raise ValueError(f'không đọc được {TEN_TOM_TAT} trên kho ({type(e).__name__}: {e})') from e
 
 
 # ---------------------------------------------------------------- tính và điền
@@ -535,6 +551,9 @@ def _chay_may(dia_ban, a):
         return ma
     except PermissionError:
         print(f'{ERR} {dia_ban}: không ghi được file báo cáo — đang mở trong Excel? Đóng rồi chạy lại')
+        return 1
+    except OSError as e:
+        print(f'{ERR} {dia_ban}: không ghi được file báo cáo ({e}) — chạy lại')
         return 1
     except ValueError as e:
         print(f'{ERR} {dia_ban}: {e}')

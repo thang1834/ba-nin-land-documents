@@ -8,6 +8,7 @@ dòng lệnh; file ở đây chỉ là giá trị mặc định.
 
 import json
 import os
+import threading
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -159,33 +160,57 @@ def chon_tdp(dia_ban, root=None):
         return ''
 
 
+_KHOA_CAU_HINH = threading.Lock()     # đọc-sửa-ghi cau_hinh.json của các luu_*: hai tab (hai luồng cùng máy chủ Streamlit) cùng lưu thì
+                                      # bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101, 29/10/2026)
+
+
+def _ghi_cau_hinh(f, d):
+    """Ghi data/cau_hinh.json qua file tạm riêng (tiến trình + luồng) rồi os.replace: tiến trình / tab khác đọc đúng lúc đang ghi luôn
+    thấy bản cũ hoặc bản mới, không thấy file rỗng — write_text cắt file về 0 byte trước khi ghi, người đọc trúng khe đó nhận
+    chon_dia_ban None, kho.che_do() 'local' (rà soát T3-307 / T4-102, 29/10/2026). Windows: đích đang có người mở đọc thì os.replace
+    báo PermissionError — thử lại vài lần. Người gọi cầm _KHOA_CAU_HINH suốt lượt đọc-sửa-ghi."""
+    import time
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
+    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    for lan in range(20):
+        try:
+            os.replace(tam, f)
+            return
+        except PermissionError:
+            if lan == 19:
+                tam.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
+
+
 def luu_tdp(dia_ban, tdp, root=None):
     """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã). Ghi dạng NFC — TDP dạng NFD
     lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
     import json
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
-    m[dia_ban] = nfc(tdp)
-    d['tdp'] = m
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        m = d.get('tdp') if isinstance(d.get('tdp'), dict) else {}
+        m[dia_ban] = nfc(tdp)
+        d['tdp'] = m
+        _ghi_cau_hinh(f, d)
 
 
 def luu_dia_ban(dia_ban, root=None):
     """Ghi địa bàn đang làm vào data/cau_hinh.json (giữ các khóa khác nếu có)."""
     import json
     f = Path(root or PROJECT_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    d['dia_ban'] = dia_ban
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        d['dia_ban'] = dia_ban
+        _ghi_cau_hinh(f, d)
 
 
 def duong_dan(root, dia_ban=None, root_mau=None):
@@ -251,10 +276,30 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     return d
 
 
+_KY_TU_CAM_MA_PHIEN = '/\\:*?"<>|'
+
+
+def loi_ma_phien(ma_dot):
+    """'' khi mã phiên dùng được làm MỘT tên thư mục dưới dot/; ngược lại câu lỗi (rà soát T8-105, 29/10/2026): mã rỗng (trỏ vào chính
+    dot/), '.' / '..' (ra thư mục địa bàn), '/' '\\' (thư mục lồng, phiên không hiện trong danh sách — hay gặp khi gõ ngày '29/10'),
+    ':' và ký tự Windows không nhận (đường dẫn tuyệt đối 'C:\\…' bỏ hẳn dot/), ký tự điều khiển, dấu chấm cuối (Windows tự bỏ)."""
+    ma = nfc(ma_dot)
+    if not ma:
+        return 'Mã phiên trống — gõ mã, ví dụ phien_2026-10-29'
+    if ma in ('.', '..') or ma.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in ma):
+        return (f'Mã phiên "{ma}" không dùng được: mã là tên một thư mục trong dot/ của địa bàn — không được là "." / "..", không có '
+                f'ký tự {" ".join(_KY_TU_CAM_MA_PHIEN)}, không kết thúc bằng dấu chấm. Dùng chữ, số, gạch dưới, gạch ngang '
+                '(ngày gõ 29-10 thay cho 29/10), ví dụ phien_2026-10-29')
+    return ''
+
+
 def thu_muc_dot(ma_dot, dot_dir=None):
     """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về NFC như
-    đường dẫn logic trên kho)."""
+    đường dẫn logic trên kho). Mã không hợp lệ (loi_ma_phien) → ValueError: kết quả không bao giờ ghi ra ngoài dot/<mã>/."""
     base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
+    loi = loi_ma_phien(ma_dot)
+    if loi:
+        raise ValueError(loi)
     d = base / nfc(ma_dot)
     return {
         'DOT': d,
@@ -282,7 +327,7 @@ def ket_qua_ocr_cu(td):
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
     """Thư mục của một BỘ bản đồ (trước/sau quy hoạch…) — nơi duy nhất ghép mã bộ vào đường dẫn.
-    → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. microstation.pid nằm trong JSON."""
+    → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. File PID MicroStation (microstation_<pid>.pid) nằm trong JSON."""
     inp = Path(input_ban_do) if input_ban_do is not None else can_dia_ban()['INPUT_BAN_DO']
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
     return {'DGN': inp / str(ma_bo), 'JSON': out / str(ma_bo), 'RAW': out / str(ma_bo) / 'raw'}
@@ -366,15 +411,15 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
     """Ghi tên có dấu của địa bàn vào data/cau_hinh.json (khóa "ten_dia_ban": {địa bàn: [tỉnh, phường]})."""
     import json
     f = Path(root or DATA_ROOT) / 'data' / CAU_HINH_FILE_NAME
-    try:
-        d = json.loads(f.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        d = {}
-    m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
-    m[dia_ban] = [tinh, phuong]
-    d['ten_dia_ban'] = m
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    with _KHOA_CAU_HINH:
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        m = d.get('ten_dia_ban') if isinstance(d.get('ten_dia_ban'), dict) else {}
+        m[dia_ban] = [tinh, phuong]
+        d['ten_dia_ban'] = m
+        _ghi_cau_hinh(f, d)
 
 
 def tao_dia_ban(tinh, phuong, root=None):
@@ -419,8 +464,13 @@ def chan_chay_thang_tren_kho():
 
 
 def ap_dung_dia_ban(args):
-    """Gọi đầu main() của script: chọn địa bàn theo --dia-ban / mặc định; chưa có → SystemExit rõ ràng. Trả 'tinh/phuong'."""
+    """Gọi đầu main() của script: chọn địa bàn theo --dia-ban / mặc định; chưa có → SystemExit rõ ràng. Trả 'tinh/phuong'.
+    Mã phiên (--dot, dest dot / run_id / batch_id) không hợp lệ (loi_ma_phien) → SystemExit '✗ …' trước khi ghi gì."""
     chan_chay_thang_tren_kho()
+    for ten in ('dot', 'run_id', 'batch_id'):
+        ma = getattr(args, ten, None)
+        if ma is not None and loi_ma_phien(ma):
+            raise SystemExit(f'✗ --dot: {loi_ma_phien(ma)}')
     db = getattr(args, 'dia_ban', None) or chon_dia_ban(DATA_ROOT)
     if db:
         dat_dia_ban(db, root=DATA_ROOT, root_mau=MAU_ROOT)
@@ -443,7 +493,8 @@ globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT
 VN2000_KINH_TUYEN_TRUC = 107.0
 BAN_DO_KHUNG_WGS84 = (105.8, 21.1, 107.2, 21.65)      # (lon_min, lat_min, lon_max, lat_max) tỉnh Bắc Giang (cũ)
 BAN_DO_PHIEN_MS = 1                                   # số phiên MicroStation ngầm đọc .dgn cùng lúc (giai đoạn 1 của xuat_ban_do.py). V8i ở máy này là COM
-                                                      # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe
+                                                      # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe;
+                                                      # bám vào MicroStation đang chạy (người dùng / lượt khác) thì phiên từ chối (doc_dgn.MicroStationDangMo)
 BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn level có nhiều đoạn nhất
 
 # Nghiệp vụ

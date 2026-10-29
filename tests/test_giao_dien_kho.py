@@ -535,9 +535,9 @@ def test_tai_dgn_len_kho_cung_ten_thi_thay_file(kg):
 
 
 class _RunnerGia:
-    """JobRunner giả cho trang Bản đồ: ghi lại lệnh start / stop."""
+    """JobRunner giả cho trang Bản đồ: ghi lại lệnh start / stop; started_at như JobRunner (Hủy chỉ xét vùng tạm tạo từ lúc này)."""
     def __init__(self):
-        self.goi, self.label, self.chay, self.argv = [], None, False, []
+        self.goi, self.label, self.chay, self.started_at, self.argv = [], None, False, None, []
 
     def status(self):
         return {'running': self.chay, 'label': self.label, 'argv': self.argv, 'elapsed': '1 phút 0 giây', 'returncode': None, 'log_file': ''}
@@ -552,8 +552,9 @@ class _RunnerGia:
         return '[kho] ✓ Kéo về 1 file'
 
     def start(self, label, script, args, extra_env=None):
+        from datetime import datetime
         self.goi.append((label, script, list(args)))
-        self.label, self.chay, self.argv = label, True, [script, *args]
+        self.label, self.chay, self.started_at, self.argv = label, True, datetime.now(), [script, *args]
 
     def stop(self):
         self.goi.append('stop')
