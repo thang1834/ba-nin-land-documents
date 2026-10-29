@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 
 from kho.loi import KhoKhongCoQuyen, KhoLoi, KhoLoiHttp
 
+TRUONG_DS_QUYEN = 'id,properties,permissions(id,type,emailAddress,role,pendingOwner)'   # files_list: kèm quyền, khỏi đọc từng file
+
 
 @dataclass
 class KetQuaChuyen:
@@ -30,15 +32,17 @@ def _quyen_cua(quyen, email):
     return None
 
 
-def de_nghi_chuyen(dr, ids, kho_email):
-    """Người tạo đề nghị kho làm chủ các file/thư mục ids của mình. Lặp lại an toàn (đã đề nghị thì bỏ qua)."""
-    kq = KetQuaChuyen()
+def de_nghi_chuyen(dr, ids, kho_email, quyen=None):
+    """Người tạo đề nghị kho làm chủ các file/thư mục ids của mình. Lặp lại an toàn (đã đề nghị thì bỏ qua).
+    quyen: {ID: danh sách quyền} lấy sẵn trong lượt liệt kê file của mình ("'me' in owners", trường TRUONG_DS_QUYEN) — file có
+    trong đó thì bỏ hai lời gọi kiểm chủ và đọc quyền (đo 29/10/2026: hỏi lại từng file 125 file ≈ 7 phút; một lượt liệt kê 2,5 giây)."""
+    kq, quyen = KetQuaChuyen(), quyen or {}
     for fid in ids:
         try:
-            if not dr.files_get(fid, fields='id,ownedByMe').get('ownedByMe'):
+            if fid not in quyen and not dr.files_get(fid, fields='id,ownedByMe').get('ownedByMe'):
                 kq.bo_qua.append(fid)
                 continue
-            q = _quyen_cua(dr.quyen_liet_ke(fid), kho_email)
+            q = _quyen_cua(quyen[fid] if fid in quyen else dr.quyen_liet_ke(fid), kho_email)
             if q is not None and q.get('pendingOwner'):
                 kq.bo_qua.append(fid)
                 continue
@@ -69,7 +73,14 @@ def de_nghi_cua_toi(kho):
     Đã đề nghị rồi thì bỏ qua; người đăng nhập là tài khoản kho thì không cần."""
     if not kho.kho_email or kho.ai.email.casefold() == kho.kho_email.casefold():
         return KetQuaChuyen()
-    return de_nghi_chuyen(kho.dr, [f['id'] for f in cua_toi_trong_kho(kho.dr, fields='id')], kho.kho_email)
+    ds = cua_toi_trong_kho(kho.dr, fields=TRUONG_DS_QUYEN)
+    return de_nghi_chuyen(kho.dr, [f['id'] for f in ds], kho.kho_email, quyen=quyen_tu_danh_sach(ds))
+
+
+def quyen_tu_danh_sach(ds):
+    """[file liệt kê kèm trường permissions] → {ID: danh sách quyền} cho de_nghi_chuyen. Drive chỉ trả permissions cho file mình chia
+    sẻ được (chủ thì được); file thiếu trường thì de_nghi_chuyen tự đọc quyền như cũ."""
+    return {f['id']: f['permissions'] for f in ds if 'permissions' in f}
 
 
 def cho_chuyen(dr_kho, kho_email):
