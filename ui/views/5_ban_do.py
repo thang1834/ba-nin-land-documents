@@ -758,7 +758,8 @@ def _chay_doc(ma_bo, args, cac_file):
 
 
 def _bat_dau_doc():
-    """Callback khi chọn file: lưu vào dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho) rồi đọc ngay, không cần nút."""
+    """Chạy ngay dưới ô tải lên ở lượt vẽ sau khi chọn file (không trong callback, để thanh tiến độ tải lên kho hiện được): lưu vào
+    dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho từng file) rồi đọc ngay, không cần nút."""
     files = st.session_state.get('up_dgn') or []
     if not files:
         return
@@ -768,8 +769,10 @@ def _bat_dau_doc():
     ma_bo = st.session_state.get('bo_dgn') or BO['chinh']
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
     if KHO:
+        thanh = st.progress(0.0, text=f'Đang tải {len(files)} file .dgn lên kho…')
         try:
-            kq = kho_ui.tai_len_dgn(ma_bo, [(f.name, f.getvalue()) for f in files])
+            kq = kho_ui.tai_len_dgn(ma_bo, [(f.name, f.getvalue()) for f in files],
+                                    tien_do=lambda i, n, ten: thanh.progress(i / n, text=f'Đang tải lên kho {i + 1}/{n}: {ten}'))
         except (KhoLoi, ValueError) as e:
             st.session_state['loi_doc'] = f'Không tải lên kho được: {e}'
             return
@@ -957,9 +960,12 @@ def _khoi_dgn():
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
         c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}" (chọn là đọc ngay'
                          f'{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)', type=['dgn'],
-                         accept_multiple_files=True, key='up_dgn', on_change=_bat_dau_doc, disabled=dang_doc)
+                         accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         c2.text_input('Số tờ (tùy chọn)', key='so_to_nhap', disabled=dang_doc,
                       help='Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải đúng 1 file.')
+        if st.session_state.pop('doc_cho', False):
+            _bat_dau_doc()
+            st.rerun()
         loi_doc = st.session_state.pop('loi_doc', None)
         if loi_doc:
             st.error(loi_doc)
@@ -983,7 +989,8 @@ def _khoi_dgn():
                 elif td['giai_doan'] == 2:
                     st.progress(td['xong'] / td['tong'] if td['tong'] else 0.0,
                                 text=f'Giai đoạn 2/2 — dựng thửa {td["xong"]}/{td["tong"]} tờ ({s["elapsed"]})'
-                                     + (f' · xong: {", ".join(td["to_xong"][-12:])}' if td['to_xong'] else ''))
+                                     + (f' · xong: {", ".join(td["to_xong"][-12:])}' if td['to_xong'] else '')
+                                     + (' · dựng xong, đang hoàn tất trên kho (dòng dưới) — chờ tới khi hiện kết quả' if KHO and td['tong'] and td['xong'] == td['tong'] else ''))
                 else:
                     st.progress(0.0, text=f'Đang khởi động… ({s["elapsed"]})')
                 if KHO:                          # pha của bộ chạy: kéo .dgn về, chạy, đẩy tờ lên, kiểm, xóa vùng tạm
