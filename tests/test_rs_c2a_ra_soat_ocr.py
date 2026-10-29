@@ -204,6 +204,7 @@ def test_t1_202_them_dong_tay_kho_hien_canh_bao_lop_bang_ben_qua_rerun(kg, monke
 
 
 # ---------------------------------------------------------------- T2-202: kết nối kho cũ sau nạp lại code + F5
+@pytest.mark.ma_nguon
 def test_t2_202_ra_soat_kho_ket_noi_cu_sau_nap_lai_lam_vo_trang(kg, monkeypatch, giu_module_kho):
     """T2-202: _ket_noi là st.cache_resource (ttl 1800) KHÔNG khóa theo lớp Kho đang nạp như 5_ban_do.py. Đã mở trang ở chế độ kho →
     sửa bất kỳ file .py cục bộ → F5: core/nap_lai gỡ gói kho khỏi sys.modules, app.py xóa cache_data (không xóa cache_resource) →

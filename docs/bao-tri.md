@@ -132,3 +132,4 @@ Gói phát máy khác ([dong-goi.md](dong-goi.md)) biên dịch `scripts/` và `
   - mã người dùng chỉ được import các module này **trong hàm** mà chỉ phần quản trị gọi, không import ở cấp module (`test_ma_phat_hanh_khong_import_quan_tri_o_cap_module`);
   - thêm file quản trị mới thì ghi vào `QUAN_TRI`; chỗ nào trong app chỉ dành cho quản trị thì kiểm `config.BAN_PHAT_HANH`;
   - test dùng phần không phát gắn `@pytest.mark.ngoai_goi` (bỏ qua khi chạy trên bản đóng gói).
+- **Test đọc mã nguồn gắn `@pytest.mark.ma_nguon`**: test đọc chữ trong file `.py` (`read_text`, `ast.parse` file mã, regex trên nguồn), dùng `inspect.getsource`, thử nạp lại code (`core.nap_lai`), hay móc vào hàm nội bộ của script chạy ở tiến trình con. Bản đóng gói chỉ còn vỏ `.py` nên bỏ qua các test này; quên gắn nhãn thì bước kiểm của `dong_goi.py` đỏ.
