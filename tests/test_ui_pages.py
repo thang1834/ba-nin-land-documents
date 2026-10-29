@@ -37,7 +37,10 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
         L = commands.LUONG[luong]
         at = _run(trang)
         assert not at.title                              # không còn tiêu đề đầu trang
-        assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) and any(b.label == '▶ Chạy' for b in at.button)
+        assert any(b.label == '▶ Chạy' for b in at.button)
+        # luồng Excel chọn / đặt mã phiên; luồng OCR theo đơn vị (ô Tổ dân phố, "(cả xã)" → phường) — không ô mã phiên
+        assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) == (luong == 'excel')
+        assert any(m.value.startswith('**Đơn vị OCR:** p — ') for m in at.markdown) == (luong == 'ocr')
         # thanh bước của luồng (key theo luồng để hai trang không giẫm nhau), mở ở Bước 0 với tên luồng trong tiêu đề khối
         assert at.session_state[f'{luong}_stage_sel'] == 0
         thanh = at.segmented_control(key=f'{luong}_stage_sel')
@@ -50,9 +53,10 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
             assert san_sang and not any('khóa OCR' in m for m in san_sang)
             assert any(w.value.startswith('Chưa có Excel') for w in at.warning)
             assert not any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox)
-        else:                                            # luồng OCR: ô hồ sơ quét, nhắc PDF và khóa
-            assert any('Chưa có PDF/ZIP' in m for m in san_sang) and any('không gọi được model OCR' in m for m in san_sang)
-            assert any(sb.label == 'Hồ sơ quét định OCR' for sb in at.selectbox) and not any(sb.label == 'File TDP mới' for sb in at.selectbox)
+        else:                                            # luồng OCR: khung tải hồ sơ của đơn vị, nhắc chưa có hồ sơ và khóa
+            assert any('Đơn vị p chưa có hồ sơ nào' in m for m in san_sang) and any('không gọi được model OCR' in m for m in san_sang)
+            assert any(e.label == '⬆ Tải hồ sơ quét — đơn vị p' for e in at.expander)
+            assert not any(sb.label == 'File TDP mới' for sb in at.selectbox)
         thanh.set_value(L['buoc'][1]).run()              # sang bước thứ hai của luồng: tiêu đề đổi, không lỗi
         assert not at.exception, at.exception
         assert _tieu_de_buoc(at) == [f'#### {commands.nhan_buoc(L["buoc"][1], luong)}']
@@ -79,10 +83,12 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
     for _, tieu_de in huong_dan.MUC:
         assert md.count(f'\n## {tieu_de}\n') == 1, tieu_de
     kho = md.split('\n## 3b. ')[1].split('\n## ')[0]
-    for y in ('Đăng nhập Google', 'Giải phóng khóa của máy này', 'Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy',
-              'đã được sửa ở trình duyệt', 'không đổi tên, di chuyển, xóa file', '⬇ Tải về', tien_trinh.thanh_pha_kho('chay')):
+    for y in ('Đăng nhập Google', 'Giải phóng khóa của máy này', '⬆ Tải hồ sơ quét lên kho — đơn vị', 'Hoặc cả thư mục',
+              'chỉ kéo PDF của hồ sơ chưa OCR', 'đã được sửa ở trình duyệt', 'không đổi tên, di chuyển, xóa file', '⬇ Tải về', tien_trinh.thanh_pha_kho('chay')):
         assert y in kho, y
-    md_2c = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
+    for y in ('Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy', 'Bảng điều phối', 'Chấm điểm theo bộ chuẩn'):
+        assert y not in kho, y                                             # chế độ đã gỡ khỏi giao diện (29/10/2026)
+    md_2c =(ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
     for dau in ('- **Đang chạy**: ', '- **Chạy xong**: '):                 # chạy bước trên kho: mục 2c và mục 3b cùng câu
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
     hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
@@ -183,8 +189,8 @@ def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path
 
 
 def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
-    """Ô 'Mã phiên đang làm' chỉ liệt kê phiên của luồng (có Bước 1 → trang Excel, có Bước 4 → trang OCR; phiên trống ở cả hai);
-    caption 'Đã có' chỉ kể bước của luồng đó."""
+    """Ô 'Mã phiên đang làm' (trang Excel) chỉ liệt kê phiên của luồng (có Bước 1; phiên OCR không vào; phiên trống có); caption 'Đã có'
+    chỉ kể bước của luồng đó. Trang OCR không có ô này: phiên là ocr_<đơn vị>, caption 'Đã có' kể bước của phiên đó."""
     td = dia_ban_tam.thu_muc_dot('dot_x')
     td['PHAN_LOAI'].mkdir(parents=True)
     (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
@@ -192,14 +198,21 @@ def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
     td['HO_SO'].mkdir(parents=True)
     td['MANIFEST'].write_text('{}', encoding='utf-8')
     dia_ban_tam.thu_muc_dot('dot_trong')['DOT'].mkdir()
-    for trang, co, khong, da_co in (('1_luong_excel.py', 'dot_x', 'dot_o', 'Đã có: Bước 1'),
-                                    ('2_luong_ocr.py', 'dot_o', 'dot_x', 'Đã có: Bước 4 (dở dang)')):
-        at = _run(trang)
-        chon = next(sb for sb in at.selectbox if sb.label == 'Mã phiên đang làm')
-        assert co in chon.options and 'dot_trong' in chon.options and khong not in chon.options
-        chon.select(co).run()
-        assert not at.exception, at.exception
-        assert any(da_co in c.value for c in at.caption)
+    at = _run('1_luong_excel.py')
+    chon = next(sb for sb in at.selectbox if sb.label == 'Mã phiên đang làm')
+    assert 'dot_x' in chon.options and 'dot_trong' in chon.options and 'dot_o' not in chon.options
+    chon.select('dot_x').run()
+    assert not at.exception, at.exception
+    assert any('Đã có: Bước 1' in c.value for c in at.caption)
+    at = _run('2_luong_ocr.py')
+    assert not any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox)
+    assert any(c.value.endswith('Đã có: (trống)') for c in at.caption)
+    td = dia_ban_tam.thu_muc_dot('ocr_p')                 # đơn vị "(cả xã)" của địa bàn t/p (chưa nhớ tên có dấu) → p
+    td['HO_SO'].mkdir(parents=True)
+    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    at.run()
+    assert any(c.value.startswith('Đổi đơn vị ở ô "Tổ dân phố" của thanh bên') and c.value.endswith('Đã có: Bước 4 (dở dang)')
+               for c in at.caption), [c.value for c in at.caption]
 
 
 def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
@@ -229,36 +242,93 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     at = _run('2_luong_ocr.py')                       # chỉ tạo lại bảng rà soát: không gợi Rà soát OCR, trỏ sang Bước 5
     assert not any('Rà soát OCR' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
     assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
-    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'returncode': 0, 'log_file': '',
-                                              'argv': ['chay_tren_kho.py', '--buoc', '4', '--dot', 'b1', '--', '4_ocr_processor.py',
-                                                       '--dot', 'b1', '--che-do', 'tiep-nhan'], 'elapsed': '0 phút 3 giây'})
-    at = _run('2_luong_ocr.py')                       # tiếp nhận nhiều máy: chưa OCR → trỏ sang chế độ Tham gia, không sang Bước 5
-    assert any('Tham gia OCR phiên đang chạy' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
-    assert not any('Bước 5' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
-    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['danh_gia_ocr.py', '--dot', 'b1'],
-                                              'elapsed': '0 phút 1 giây', 'returncode': 0, 'log_file': ''})
-    at = _run('2_luong_ocr.py')                       # chấm điểm: chỉ chỗ xem điểm, không gợi Rà soát OCR hay Bước 5
-    assert any('danh_gia/<mã phiên>.md' in c.value for c in at.caption)
-    assert not any('Tiếp theo' in x.value for x in [*at.markdown, *at.caption])
-
-
-def test_chay_buoc_ocr_cham_diem_tren_may(dia_ban_tam):
-    """Bước 4 chế độ "Chấm điểm theo bộ chuẩn" trên máy: chưa có bộ chuẩn data/chuan/bo_chuan.json → báo lỗi, nút Chạy khóa; có rồi →
-    lệnh danh_gia_ocr.py --dot <phiên>."""
-    td = dia_ban_tam.thu_muc_dot('dot_o')
-    td['HO_SO'].mkdir(parents=True)
-    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    # OCR theo đơn vị xong: câu "Đã OCR thêm K hồ sơ, bỏ qua M đã có" đọc từ khối ✅ của log + gợi ý Rà soát rồi Bước 5
+    log4 = ('[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)\n   • 3 hồ sơ đã OCR ở phiên ocr_p — bỏ qua: HS1, HS2, HS3\n'
+            '✅ HOÀN THÀNH OCR ĐƠN VỊ P: 2 hồ sơ mới (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)\n📁 x\n'
+            '   Bỏ qua 3 hồ sơ đã OCR (1 có file khác bản đã OCR); phiên ocr_p có 5 hồ sơ, 7 dòng người–thửa\n--- kết thúc, mã thoát 0 ---')
+    monkeypatch.setattr(r, 'tail', lambda n=400: log4)
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--don-vi', 'p'],
+                                              'elapsed': '0 phút 7 giây', 'returncode': 0, 'log_file': ''})
     at = _run('2_luong_ocr.py')
-    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
-    next(r for r in at.radio if r.label == 'Chế độ').set_value('Chấm điểm theo bộ chuẩn').run()
-    assert not at.exception, at.exception
-    assert any(s.label == 'Phiên cần chấm' and s.value == 'dot_o' for s in at.selectbox)
-    assert any('Chưa có bộ chuẩn data/chuan/bo_chuan.json' in e.value for e in at.error)
-    assert all(b.disabled for b in at.button if b.label == '▶ Chạy')
-    dia_ban_tam.BO_CHUAN_JSON.parent.mkdir(parents=True)              # bộ chuẩn theo cây dữ liệu tạm, không phải data/ của dự án
-    dia_ban_tam.BO_CHUAN_JSON.write_text('{}', encoding='utf-8')
+    assert any(m.value.startswith('Đã OCR thêm 2 hồ sơ, bỏ qua 3 đã có — phiên ocr_p có 5 hồ sơ. 1 hồ sơ đã OCR có PDF khác') for m in at.markdown)
+    assert any('Rà soát OCR' in m.value and 'Bước 5 — Báo cáo Excel' in m.value for m in at.markdown if m.value.startswith('Tiếp theo'))
+    monkeypatch.setattr(r, 'tail', lambda n=400: log4.split('✅')[0] + '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR (đơn vị p; tải hồ sơ vào x rồi chạy lại)\n')
+    at = _run('2_luong_ocr.py')
+    assert any(m.value.startswith('Không có hồ sơ mới cần OCR — bỏ qua 3 hồ sơ đã có.') for m in at.markdown)
+
+
+TEP_PDF = 'application/pdf'
+
+
+def test_chay_buoc_ocr_ten_don_vi_khong_dung_duoc(dia_ban_tam):
+    """Tên tổ không đặt được tên thư mục / mã phiên (config.loi_don_vi — ví dụ có '/'): trang OCR báo đỏ kèm cách đổi, không vẽ tiếp
+    (không lệnh nào chạy với tên đó), không traceback."""
+    dia_ban_tam.luu_tdp('t/p', 'Xóm 1/2')
+    at = _run('2_luong_ocr.py')
+    assert any('không dùng được' in e.value and 'ô "Tổ dân phố"' in e.value for e in at.error), [e.value for e in at.error]
+    assert not any(b.label == '▶ Chạy' for b in at.button)
+
+
+def test_chay_buoc_ocr_theo_don_vi_tren_may(dia_ban_tam, monkeypatch):
+    """Chế độ máy, OCR theo đơn vị tổ (ô Tổ dân phố ở thanh bên): tải lên nhiều PDF + ZIP và cả thư mục (tên kèm đường dẫn tương đối) →
+    data/<địa bàn>/dau_vao/ho_so_quet/<đơn vị>/<Mã>/ trên máy, tên sai bị từ chối kèm lý do, tải thêm lần sau cũng vào đơn vị đó;
+    Sẵn sàng? đếm hồ sơ / đã OCR / sẽ OCR; Bước 4 chỉ "OCR mới" + "Chỉ tạo lại bảng rà soát", không chữ của chế độ đã ẩn; ▶ Chạy có
+    --don-vi, tích Ép chạy lại thì có --ghi-de và câu OCR lại tất cả."""
+    import io
+    import zipfile
+    from test_giao_dien_kho import CHU_CHE_DO_AN, chu_tren_trang
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
+    cfg = dia_ban_tam
+    cfg.luu_tdp('t/p', 'Bích Động')
+    nguon = cfg.thu_muc_nguon_ocr('Bích Động')
+    at = _run('2_luong_ocr.py')
+    assert any(m.value == '**Đơn vị OCR:** Bích Động — hồ sơ ở `dau_vao/ho_so_quet/Bích Động/`, phiên `ocr_bich_dong`' for m in at.markdown)
+    hop = next(e for e in at.expander if e.label == '⬆ Tải hồ sơ quét — đơn vị Bích Động')
+    assert hop.proto.expanded and any('chép thẳng vào thư mục' in c.value for c in hop.caption)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('HS3/GT.pdf', b'%PDF 3t')
+        z.writestr('HS3/HS3 - GCN.pdf', b'%PDF 3g')
+    at.file_uploader(key='ocr_tai_len_0').set_value([('HS1 - GCN.pdf', b'%PDF 1g', TEP_PDF), ('bo.zip', buf.getvalue(), 'application/zip'),
+                                                     ('scan_001.pdf', b'%PDF sai', TEP_PDF)])
+    at.file_uploader(key='ocr_tai_len_tm_0').set_value([('Quét 29-10/HS2/GCN.pdf', b'%PDF 2g', TEP_PDF),
+                                                        ('Quét 29-10/HS2/GT_1.pdf', b'%PDF 2t', TEP_PDF)])
     at.run()
-    assert not at.exception and not at.error and any('danh_gia_ocr.py --dot dot_o' in c.value for c in at.caption)
+    at.button(key='ocr_tai_len_nut').click().run()
+    assert not at.exception, at.exception
+    assert [s.value for s in at.success] == ['Đã nhận 5 file của 3 hồ sơ vào dau_vao/ho_so_quet/Bích Động/: HS1, HS2, HS3']
+    assert any(w.value.startswith('Bỏ qua 1 file:\n- `scan_001.pdf`: tên file không đúng cú pháp') for w in at.warning)
+    assert sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf')) == [
+        'HS1/HS1 - GCN.pdf', 'HS2/HS2 - GCN.pdf', 'HS2/HS2 - GT_1.pdf', 'HS3/HS3 - GCN.pdf', 'HS3/HS3 - GT.pdf']
+    assert any(m.value == '✅ Đơn vị có 3 hồ sơ, 0 đã OCR — lần này OCR 3 hồ sơ chưa OCR' for m in at.markdown)
+    assert any("0_kiem_tra.py --luong ocr --don-vi 'Bích Động' --sap-xep" in c.value for c in at.caption)
+    at.file_uploader(key='ocr_tai_len_1').set_value([('HS1 - GCN.pdf', b'%PDF khac', TEP_PDF), ('HS4 - GT.pdf', b'%PDF 4t', TEP_PDF)])
+    at.run()
+    at.button(key='ocr_tai_len_nut').click().run()                        # tải thêm: vào cùng đơn vị, file đã có không bị đè
+    assert [s.value for s in at.success] == ['Đã nhận 1 file của 1 hồ sơ vào dau_vao/ho_so_quet/Bích Động/: HS4']
+    assert any('KHÁC nội dung — không đè' in w.value for w in at.warning)
+    assert (nguon / 'HS1' / 'HS1 - GCN.pdf').read_bytes() == b'%PDF 1g'
+
+    da = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'HS1'                   # HS1 đã OCR ở phiên của đơn vị
+    da.mkdir(parents=True)
+    (da / 'HS1.json').write_text('{}', encoding='utf-8')
+    cfg.thu_muc_dot('ocr_bich_dong')['MANIFEST'].write_text('{}', encoding='utf-8')
+    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+    assert not at.exception, at.exception
+    assert list(at.radio(key='ocr_mode4').options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát']
+    chu = chu_tren_trang(at)
+    assert not [x for x in CHU_CHE_DO_AN if x in chu], [x for x in CHU_CHE_DO_AN if x in chu]
+    assert any(m.value == '✅ Đơn vị có 4 hồ sơ, 1 đã OCR — lần này OCR 3 hồ sơ chưa OCR' for m in at.markdown)
+    lenh = next(c.value for c in at.caption if c.value.startswith('Lệnh: '))
+    assert "4_ocr_processor.py --don-vi 'Bích Động' --engine llm" in lenh and '--dot' not in lenh and '--ghi-de' not in lenh
+    at.checkbox(key='ocr_ghi_de4_ocr_bich_dong').check().run()
+    assert '--ghi-de' in next(c.value for c in at.caption if c.value.startswith('Lệnh: '))
+    assert any('Ép chạy lại: OCR lại tất cả 4 hồ sơ (cả 1 đã OCR)' in c.value for c in at.caption)
+    assert any(w.value.startswith('Ép chạy lại: kết quả OCR cũ của phiên "ocr_bich_dong"') for w in at.warning)
+    at.radio(key='ocr_mode4').set_value('Chỉ tạo lại bảng rà soát').run()
+    assert not at.exception, at.exception
+    assert next(s for s in at.selectbox if s.label == 'Phiên cần dựng lại bảng rà soát').value == 'ocr_bich_dong'
+    assert any('4_ocr_processor.py --dot ocr_bich_dong --chi-tao-ra-soat' in c.value for c in at.caption)
 
 
 def _hop_dia_ban(at, tinh=None, phuong=None, bam=None):

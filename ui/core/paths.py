@@ -2,8 +2,8 @@
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
 nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
 Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py chặn trước khi vào trang).
-Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, nguồn hồ sơ quét, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn "ảo"
-trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
+Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, hồ sơ của đơn vị OCR, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn
+"ảo" trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
 import importlib
@@ -148,19 +148,19 @@ def list_ra_soat(ma_dot):
     return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.exists() else []
 
 
-def list_incoming_sources():
-    """Nguồn Bước 0/4: thư mục dau_vao/ho_so_quet, các thư mục con (bộ hồ sơ; trừ thư mục của từng hồ sơ) và file ZIP trong đó."""
-    from ocr import ingest
+def don_vi_ocr():
+    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026): tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả
+    xã)" → tên phường/xã (config.don_vi_ocr). Chưa kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
+    return config.don_vi_ocr(tdp_hien())
+
+
+def tinh_trang_don_vi(don_vi):
+    """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
+    'chua_ocr', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
     if tren_kho():
         from core import kho_ui
-        return kho_ui.ds_nguon_ho_so()
-    inc = config.INPUT_HO_SO
-    if not inc or not inc.exists():
-        return []
-    out = [inc]
-    out += sorted(p for p in inc.iterdir() if p.is_dir() and not ingest.la_thu_muc_ho_so(p))
-    out += sorted(p for p in inc.glob('*.zip'))
-    return out
+        return kho_ui.tinh_trang_don_vi(don_vi)
+    return config.tinh_trang_don_vi(don_vi)
 
 
 def bo_ban_do():

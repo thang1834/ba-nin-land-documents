@@ -106,13 +106,13 @@ ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
   views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
   trang/nhung.py            # nhúng HTML vào iframe: st.iframe(srcdoc) khi có, lùi về components.html (khung ảnh rà soát)
-  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên theo luồng, thanh bước của luồng, ô nhập từng bước, chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
-  core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot)
+  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên (Excel) / đơn vị OCR theo ô Tổ dân phố (OCR), thanh bước của luồng, ô nhập từng bước, khung tải hồ sơ quét (nhiều file + thư mục), chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
+  core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot), đơn vị OCR + hồ sơ của nó (don_vi_ocr, tinh_trang_don_vi)
   core/quan_tri_kho.py      # trang Quản trị kho, phần thuần: lượt cuối trong log việc nền, trạng thái lịch Task Scheduler (schtasks /FO CSV), gom file chờ chuyển sở hữu, nhãn việc JobRunner
   core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (✓/●/○), đọc tiến độ i/N + ETA từ log Bước 4 và pha của bộ chạy kho (Kéo về → Chạy → Đẩy lên → Kiểm, từ dòng mốc [kho]), tóm tắt log, lịch sử log (Bước 0 kèm luồng đọc từ tiêu đề log)
   core/commands.py          # dựng tham số dòng lệnh từng Bước (không chạy); mô hình luồng LUONG ('excel': bước 0,1,2,3 / 'ocr': bước 0,4,5), LUONG_CUA_BUOC, KIEM_TRA_INFO,
-                            #   nhan_buoc, thong_tin_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, readiness(stage, luong), build_argv(0, p) với p['luong'] → --luong
+                            #   nhan_buoc, thong_tin_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, readiness(stage, luong, don_vi, ep) + dong_don_vi / cau_don_vi, build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn
   core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — ⏹ Dừng trang Bản đồ tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
   core/images.py            # ảnh trang: tìm theo tên PDF, thu nhỏ JPEG, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
@@ -132,7 +132,7 @@ scripts/
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
   4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp)
-  danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; giao diện: Bước 4 chế độ Chấm điểm; kho: chay_tren_kho --buoc danh_gia
+  danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
   5_export_ocr_report.py    # Bước 5
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
   ocr/extract.py            # Render, dò hướng, OCR (LLM; mã Tesseract giữ nhưng tắt), regex trích GT/GCN có nguồn
@@ -200,7 +200,7 @@ Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kh
 - Lớp bảng Google Sheets kiểm trên Sheets thật.
 - Sổ theo dõi và bảng rà soát OCR là Google Sheet (Bước 2, 4 ghi; Bước 3, 5, trang Sổ theo dõi, trang Rà soát đọc/ghi thẳng trên kho, ảnh trang đọc từ kho vào bộ nhớ).
 - Bảng máy sinh (PHAN_LOAI_DAT, LY_DO_CHUA_TAO) lên kho thành Google Sheet đã chuẩn hóa, báo cáo Bước 5 giữ xlsx + bản Sheet `_xem`; bảng cập nhật thửa của trang Bản đồ là Google Sheet dùng chung.
-- Giao diện chế độ kho: thanh bên đăng nhập + dung lượng, ô chọn đọc từ kho, tải file từ trình duyệt lên kho, chế độ nhiều máy của Bước 4 + bảng điều phối, tiến độ theo pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm) và nút ⬇ Tải về kết quả thẳng từ kho.
+- Giao diện chế độ kho: thanh bên đăng nhập + dung lượng, ô chọn đọc từ kho, tải file từ trình duyệt lên kho (hồ sơ quét vào thẳng `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`), Bước 4 OCR theo đơn vị (chế độ nhiều máy + bảng điều phối gỡ khỏi giao diện 29/10/2026, còn dòng lệnh), tiến độ theo pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm) và nút ⬇ Tải về kết quả thẳng từ kho.
 - Chuyển `data/` hiện có lên kho và kéo về (bảng thành Google Sheet giữ phần người đã nhập, chạy lại không làm gì; đã chạy thật với dữ liệu giả).
 - Trang Bản đồ đọc bộ, tờ, kết quả Bước 1 từ kho, tải .dgn lên kho và đọc qua bộ chạy (MicroStation trên máy đọc, tờ đẩy lên kho; đã chạy thật với .dgn mẫu của Bentley).
 - Hướng dẫn chế độ kho cho người vận hành (HUONG_DAN mục 2c, trang Hỏi đáp → Hướng dẫn chi tiết mục 3b).

@@ -6,7 +6,9 @@ build_argv(stage, params) -> (script, args, warnings). Không chạy gì; không
 Hai luồng (LUONG): 'excel' = Bước 0 → 1 → 2 → 3 (trang Chạy bước Excel), 'ocr' = Bước 0 → 4 → 5 (trang Chạy bước OCR).
 Số bước giữ theo tên script; Bước 0 thuộc cả hai luồng và được tách bằng p['luong'] → tham số --luong của 0_kiem_tra.py.
 Mã phiên (--dot) dùng chung các bước của một luồng; giao diện vẫn giữ khóa p['run_id'] cho luồng Excel và p['batch_id']
-cho luồng OCR để chọn phiên đã có.
+cho luồng OCR để chọn phiên đã có. Luồng OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026): p['don_vi'] (tổ dân phố / xóm ở ô "Tổ dân
+phố" của thanh bên, "(cả xã)" → phường/xã) → --don-vi của Bước 0 và Bước 4; phiên là ocr_<đơn vị> (config.phien_ocr_cua), người
+dùng không gõ mã phiên hay tên bộ.
 """
 
 import re
@@ -37,7 +39,7 @@ STAGE_INFO = {
     0: {'lam_gi': 'Kiểm tra đầu vào trước khi chạy: Excel có đủ cột, tên file PDF hợp lệ, hồ sơ đủ GCN + GT, mã phiên định dùng '
                   'đã tồn tại chưa. Tích "Sắp xếp" để chuyển file của mỗi hồ sơ vào một thư mục riêng (ví dụ "CV 318011/" chứa '
                   '"CV 318011-GCN.pdf" và "CV 318011-GT.pdf"); ngoài việc đó Bước 0 chỉ đọc, không tạo gì.',
-        'chuan_bi': ['Đặt Excel của tổ vào dau_vao/excel/ và PDF quét vào dau_vao/ho_so_quet/<bộ>/ của địa bàn (nếu có)',
+        'chuan_bi': ['Đặt Excel của tổ vào dau_vao/excel/ và PDF quét vào dau_vao/ho_so_quet/<đơn vị>/ của địa bàn (nếu có)',
                      'Chọn các file/thư mục bên dưới để được kiểm; để trống phần chưa có'],
         'ket_qua': 'Danh sách ✓/⚠/✗ trong log; có ✗ thì sửa trước khi chạy bước sau.'},
     1: {'lam_gi': 'Gộp bảng TDP mới với bảng cũ (ưu tiên bảng mới khi trùng thửa), loại thửa đã thu hồi, tách đất UBND, '
@@ -57,24 +59,27 @@ STAGE_INFO = {
                      'đủ Chủ sử dụng xác minh / Số CCCD / Địa chỉ thường trú', 'Đất ở phải có mã ONT hoặc ODT (mã ghép thì tách trước)'],
         'ket_qua': 'dot/<mã phiên>/bieu_mau/: dat_o, nong_nghiep_1chu1thua, nong_nghiep_1chunhieuthua (*.docx) + LY_DO_CHUA_TAO_<mã phiên>.xlsx; '
                    'đơn cũ lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ) dời sang bieu_mau/_cu_<giờ>/.'},
-    4: {'lam_gi': 'Nhận PDF/ZIP hồ sơ quét, tự xếp PDF rời vào thư mục từng hồ sơ, kiểm tên file, xoay thẳng từng trang, đọc chữ, '
-                  'đọc lại dòng viết tay, trích thông tin GCN và CCCD, ghép người–thửa và lập bảng rà soát. Trang không đọc được '
-                  'ghi "Chưa OCR xong" để chạy lại. Chế độ "Chấm điểm theo bộ chuẩn" so kết quả OCR của phiên với bộ chuẩn '
-                  'data/chuan/bo_chuan.json (chế độ kho: chuan/bo_chuan.json trên kho) để biết trường nào tốt lên / xấu đi sau khi đổi '
-                  'model hay quy tắc đọc; tạo bộ chuẩn bằng dòng lệnh (scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat).',
-        'chuan_bi': ['PDF quét trong dau_vao/ho_so_quet/<bộ>/ của địa bàn — rời hay đã xếp <Mã>/ đều được (Bước 4 tự xếp)',
-                     'Chạy Bước 0 của luồng này với hồ sơ quét để thấy file sai tên, hồ sơ thiếu GCN/GT và số trang',
-                     'Mã phiên mới; nhiều hồ sơ thì nên thử vài hồ sơ trước trong một thư mục riêng'],
-        'ket_qua': 'dot/<mã phiên>/: ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json của từng hồ sơ), ra_soat.xlsx (bảng rà soát), '
-                   'manifest.json, tong_ket.json. Tiếp theo: rà soát ở trang Rà soát OCR. Chấm điểm: dot/<mã phiên>/danh_gia/<mã phiên>.md '
-                   '(% ô đúng từng trường, dòng sai lệch).'},
+    4: {'lam_gi': 'OCR theo đơn vị — tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã): hồ sơ '
+                  'của đơn vị nằm ở dau_vao/ho_so_quet/<đơn vị>/, kết quả gom vào MỘT phiên lâu dài dot/ocr_<đơn vị>/. "OCR mới" chỉ '
+                  'làm hồ sơ CHƯA OCR (hồ sơ đã có kết quả ở phiên này hay phiên cũ nào của địa bàn được bỏ qua): tự xếp PDF rời vào '
+                  'thư mục từng hồ sơ, xoay thẳng từng trang, đọc chữ, trích thông tin GCN và CCCD, ghép người–thửa rồi NỐI dòng mới '
+                  'vào bảng rà soát của phiên (dòng và chỉnh sửa cũ giữ nguyên). Trang không đọc được ghi "Chưa OCR xong" để chạy '
+                  'lại. Tích "Ép chạy lại" thì OCR lại tất cả hồ sơ của đơn vị, kết quả cũ của phiên dời vào _cu_<giờ>/ (không xóa). '
+                  '"Chỉ tạo lại bảng rà soát" dựng bảng mới từ kết quả đã có, không OCR.',
+        'chuan_bi': ['Chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)',
+                     'Tải hồ sơ lên ở khung ⬆ Tải hồ sơ quét: PDF <Mã> - GCN.pdf / <Mã> - GT.pdf, thư mục <Mã>/ hoặc ZIP — tải thêm '
+                     'bao nhiêu lần cũng vào đơn vị đó',
+                     'Chạy Bước 0 của luồng này để thấy file sai tên, hồ sơ thiếu GCN/GT và số hồ sơ chưa OCR'],
+        'ket_qua': 'dot/ocr_<đơn vị>/: ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json của từng hồ sơ), ra_soat.xlsx (bảng rà soát — '
+                   'dòng của hồ sơ mới nối vào), manifest.json, tong_ket.json. Tiếp theo: rà soát ở trang Rà soát OCR rồi xuất Bước 5.'},
     5: {'lam_gi': 'Điền bảng rà soát ĐÃ KIỂM vào mẫu báo cáo thu thập Excel, ghi mọi ô người kiểm đã sửa vào DoiChieu, tính lại '
                   'công thức bằng LibreOffice và kiểm.',
         'chuan_bi': ['Phiên Bước 4 đã chạy xong',
                      'Dòng đạt chuẩn = đã đặt Đã kiểm và đủ C, D, I, J. Chế độ "chỉ xuất khi mọi dòng đạt chuẩn" dừng nếu còn dòng '
                      'chưa đạt; chế độ "tách" xuất dòng đạt chuẩn, dòng chưa đạt sang sheet "Chưa đạt chuẩn"',
                      'Đóng bảng rà soát nếu đang mở trong Excel'],
-        'ket_qua': 'dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<ngày>_<giờ>.xlsx (mỗi lần xuất một file mới) + dot/<mã phiên>/log/<tên báo cáo>_kiem.json. '
+        'ket_qua': 'dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<đơn vị>_<ngày>_<giờ>.xlsx (mỗi lần xuất một file mới; phiên theo ngày '
+                   'làm trước đây không có <đơn vị>) + dot/<mã phiên>/log/<tên báo cáo>_kiem.json. '
                    'Dòng cuối log phải là "BÁO CÁO ĐẠT KIỂM CÔNG THỨC".'},
 }
 
@@ -87,14 +92,16 @@ KIEM_TRA_INFO = {
                            'Chọn File TDP mới (bắt buộc); file cũ và tổng hợp đã xử lý nếu tổ có',
                            'Đặt mã phiên mới (mỗi tổ dân phố một phiên)'],
               'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [2] Excel đầu vào, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 1.'},
-    'ocr': {'lam_gi': 'Kiểm tra trước khi chạy luồng hồ sơ quét: khóa OCR / Tesseract / LibreOffice, tên file PDF hợp lệ, hồ sơ đủ GCN + GT, '
-                      'tổng số trang và ước thời gian OCR, mã phiên định dùng đã có kết quả OCR chưa. Tích "Sắp xếp" để chuyển file của '
-                      'mỗi hồ sơ vào một thư mục riêng (ví dụ "CV 318011/" chứa "CV 318011-GCN.pdf" và "CV 318011-GT.pdf"); ngoài việc đó '
-                      'Bước 0 chỉ đọc, không tạo gì.',
-            'chuan_bi': ['Chép PDF quét (hoặc ZIP) vào dau_vao/ho_so_quet/<bộ>/ của địa bàn',
-                         'Chọn thư mục bộ hồ sơ hoặc file ZIP ở ô bên dưới (bắt buộc)',
-                         'Đặt mã phiên mới (mỗi bộ hồ sơ quét một phiên)'],
-            'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [3a] sắp xếp, [3] hồ sơ quét, [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 4.'},
+    'ocr': {'lam_gi': 'Kiểm tra hồ sơ của đơn vị OCR (tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên, "(cả xã)" = cả phường/xã) trước '
+                      'khi chạy Bước 4: khóa OCR / LibreOffice, tên file PDF hợp lệ, hồ sơ đủ GCN + GT, tổng số trang và ước thời gian '
+                      'OCR, bao nhiêu hồ sơ chưa OCR (Bước 4 sẽ làm) và đã OCR ở phiên nào (bỏ qua). Tích "Sắp xếp" để chuyển file của '
+                      'mỗi hồ sơ vào một thư mục riêng (ví dụ "CV 318011/" chứa "CV 318011 - GCN.pdf" và "CV 318011 - GT.pdf"); ngoài '
+                      'việc đó Bước 0 chỉ đọc, không tạo gì.',
+            'chuan_bi': ['Chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)',
+                         'Tải hồ sơ quét lên ở khung ⬆ Tải hồ sơ quét (PDF rời, thư mục <Mã>/ hoặc ZIP) — hoặc chép vào '
+                         'dau_vao/ho_so_quet/<đơn vị>/ của địa bàn'],
+            'ket_qua': 'Danh sách ✓/⚠/✗ trong log: [0] kho Drive (khi dùng), [1] công cụ, [3a] sắp xếp, [3] hồ sơ quét (số hồ sơ chưa OCR / đã '
+                       'OCR), [4] đầu ra. Có ✗ thì sửa trước khi chạy Bước 4.'},
 }
 
 
@@ -152,7 +159,7 @@ _ket_noi_ocr = {}
 
 def ket_noi_ocr():
     """(máy này gọi được model OCR?, lý do) — ocr.llm_ocr.kiem_ket_noi, nhớ KET_NOI_OCR_GIAY giây. OCR chỉ chạy ở máy có 9router
-    (28/10/2026): máy khác khóa nút Chạy của chế độ OCR mới / Tham gia thay vì để Bước 4 dừng giữa chừng."""
+    (28/10/2026): máy khác khóa nút Chạy của chế độ OCR mới thay vì để Bước 4 dừng giữa chừng."""
     import time
     from ocr import llm_ocr
     khoa = tuple((p.get('base_url'), llm_ocr.api_key(p)) for p in llm_ocr.available_providers())   # đổi khóa / địa chỉ → kiểm lại
@@ -165,8 +172,34 @@ def ket_noi_ocr():
 def dong_model_ocr():
     """Dòng "Sẵn sàng?" về model OCR (Bước 0 luồng OCR, Bước 4) → (đạt, thông điệp)."""
     ok, ly_do = ket_noi_ocr()
-    return (True, f'Model OCR: {ly_do}') if ok else (False, f'Máy này không gọi được model OCR ({ly_do}) — OCR mới / Tham gia chỉ chạy '
-                                                           'ở máy có 9router; tiếp nhận, tổng hợp, tạo lại bảng rà soát vẫn chạy được')
+    return (True, f'Model OCR: {ly_do}') if ok else (False, f'Máy này không gọi được model OCR ({ly_do}) — OCR mới chỉ chạy ở máy có '
+                                                           '9router; Chỉ tạo lại bảng rà soát vẫn chạy được')
+
+
+def cau_don_vi(tt, ep=False):
+    """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (khung Sẵn sàng? và chú thích Bước 4 cùng câu): "Đơn vị có N hồ sơ, M đã OCR —
+    lần này OCR K hồ sơ chưa OCR"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/."""
+    n, m, k = len(tt['ho_so']), len(tt['da_ocr']), len(tt['chua_ocr'])
+    if ep:
+        return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại tất cả {n} hồ sơ (cả {m} đã OCR); kết quả cũ của phiên {tt["phien"]} '
+                f'dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+    return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR'
+
+
+def dong_don_vi(don_vi, ep=False):
+    """Dòng "Sẵn sàng?" về hồ sơ của đơn vị OCR (Bước 0 luồng OCR, Bước 4 OCR mới) → [(đạt, thông điệp)]: số hồ sơ / đã OCR / sẽ OCR
+    (cau_don_vi), file trong thư mục đơn vị sẽ bị bỏ qua (tên sai, ZIP đặt thẳng vào thư mục). Chế độ kho: đọc trên kho (nhớ 60 s)."""
+    tt = paths.tinh_trang_don_vi(don_vi)
+    if tt is None:                               # lỗi kho: câu lỗi hiện ở đầu trang
+        return [(False, f'Chưa đọc được hồ sơ của đơn vị {don_vi} trên kho — bấm ↻ Đọc lại kho')]
+    if not tt['ho_so']:
+        out = [(False, f'Đơn vị {don_vi} chưa có hồ sơ nào trong dau_vao/ho_so_quet/{don_vi}/ — tải lên ở khung ⬆ Tải hồ sơ quét bên trái')]
+    else:
+        out = [(bool(tt['chua_ocr']) or ep, cau_don_vi(tt, ep))]
+    bo = [f'{r} ({ly_do})' for r, ly_do in tt['sai']] + [f'{r} (ZIP đặt thẳng trong thư mục — tải ZIP qua khung tải lên)' for r in tt['zip']]
+    if bo:
+        out.append((False, f'{len(bo)} file trong thư mục đơn vị sẽ bị bỏ qua: ' + '; '.join(bo[:5]) + (' …' if len(bo) > 5 else '')))
+    return out
 
 
 def dong_dung_luong_kho():
@@ -185,15 +218,15 @@ def dong_dung_luong_kho():
     return [(False, f'{cau} — bộ chạy KHÔNG đẩy kết quả lên kho (vùng tạm giữ lại để Đẩy tiếp sau khi dọn)')] if muc == dung_luong.ERR else []
 
 
-def readiness(stage, luong=None):
+def readiness(stage, luong=None, don_vi=None, ep=False):
     """Điều kiện để chạy bước, kiểm ngay trên dữ liệu hiện có → [(đạt: bool, thông điệp)].
-    Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét PDF/ZIP + khóa OCR; None (kiểm cả hai) như Bước 1.
+    Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét hồ sơ của đơn vị + khóa OCR; None (kiểm cả hai) như Bước 1.
+    don_vi (Bước 0 luồng OCR, Bước 4 OCR mới): hồ sơ của đơn vị — có / đã OCR / lần này OCR (dong_don_vi); ep = "Ép chạy lại" đang tích.
     Chế độ kho: đăng nhập, quyền với địa bàn và dữ liệu trên kho (core/kho_ui.readiness), kho đã dùng ≥ 95 % thì ❌ (bộ chạy không
     đẩy kết quả lên)."""
     if _che_do_kho() == 'drive':
         from core import kho_ui
-        return kho_ui.readiness(stage, luong) + dong_dung_luong_kho()
-    cfg = paths.config
+        return kho_ui.readiness(stage, luong, don_vi, ep) + dong_dung_luong_kho()
     out = []
     raw = paths.list_raw_excel()
     runs = paths.list_runs()
@@ -216,14 +249,9 @@ def readiness(stage, luong=None):
             except Exception as e:  # noqa: BLE001
                 out.append((False, f'Không đọc được sổ theo dõi: {e}'))
     if stage == 4 or (stage == 0 and luong == 'ocr'):
-        src = paths.list_incoming_sources()
-        n_pdf = len(list(cfg.INPUT_HO_SO.rglob('*.pdf'))) if cfg.INPUT_HO_SO and cfg.INPUT_HO_SO.exists() else 0
-        out.append((n_pdf > 0 or len(src) > 1, f'{n_pdf} PDF trong dau_vao/ho_so_quet' if n_pdf else 'Chưa có PDF/ZIP trong dau_vao/ho_so_quet/ của địa bàn'))
+        if don_vi:
+            out += dong_don_vi(don_vi, ep)
         out.append(dong_model_ocr())
-    if stage == 4:
-        chuan = cfg.BO_CHUAN_JSON
-        out.append((True, f'Bộ chuẩn để chấm: {chuan.name}' if chuan.exists()
-                    else 'Chưa có bộ chuẩn data/chuan/bo_chuan.json (chỉ cần khi chấm điểm; tạo bằng dòng lệnh danh_gia_ocr.py)'))
     if stage == 5:
         done = [b for b, ok in batches if ok]
         out.append((bool(done), f'Phiên OCR (Bước 4) đã xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))
@@ -263,22 +291,20 @@ def _chuan_p(p):
     với tên đã có trên đĩa / trên kho. Đường dẫn file giữ nguyên (tên trên đĩa không được đổi dạng)."""
     cfg = paths.config
     p = {**p, **{k: cfg.nfc(p[k]) for k in ('run_id', 'dot', 'batch_id', 'da_xu_ly_sheet') if isinstance(p.get(k), str)}}
-    if isinstance(p.get('tdp'), str):
-        p['tdp'] = ' '.join(cfg.nfc(p['tdp']).split())
+    for k in ('tdp', 'don_vi'):
+        if isinstance(p.get(k), str):
+            p[k] = ' '.join(cfg.nfc(p[k]).split())
     return p
 
 
 def build_argv(stage, p):
     """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
     trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
-    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py).
     p['lenh_vua_xong'] (trang Chạy bước): argv của Bước 1 vừa xong trong runner — lệnh dựng ra trùng hẳn thì bỏ cảnh báo 'sẽ bị ghi
     đè' (chạy lại y hệt lệnh vừa tạo kết quả đó, rà soát T6-202); khác bất kỳ tham số nào thì vẫn cảnh báo (RV-1 của C4)."""
     p = _chuan_p(p)
     script, args, warn = _build_argv(stage, p)
     if _che_do_kho() == 'drive':
-        from kho import ke_hoach
-        buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
         goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
         def doi(a):
@@ -289,7 +315,7 @@ def build_argv(stage, p):
             except ValueError:
                 raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
         dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
-        boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+        boc = ['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
         script, args = 'chay_tren_kho.py', boc
         warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
     if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
@@ -299,8 +325,11 @@ def build_argv(stage, p):
 
 def _build_argv(stage, p):
     """p: dict tham số từ trang. Trả (script, args, warnings).
-    Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó; thiếu đầu vào chính thì vẫn dựng lệnh
-    (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ."""
+    Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó (luồng OCR: p['don_vi'] → --don-vi, script tự
+    suy phiên ocr_<…> và thư mục nguồn); thiếu đầu vào chính thì vẫn dựng lệnh (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm
+    cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ.
+    Bước 4: p['chi_tao_ra_soat'] / p['phan_tich_lai'] → --dot <phiên> + cờ đó (từ JSON đã có, không OCR); còn lại OCR mới theo đơn vị
+    → --don-vi <tên> (script chỉ OCR hồ sơ chưa OCR), p['ghi_de'] (Ép chạy lại) → --ghi-de."""
     cfg = paths.config
     p = _chuan_p(p)
     args, warn = [], []
@@ -315,16 +344,18 @@ def _build_argv(stage, p):
             for k in ('moi', 'cu', 'da_xu_ly'):
                 _opt(args, '--' + k.replace('_', '-'), p.get(k))
         if luong != 'excel':
+            _opt(args, '--don-vi', p.get('don_vi'))
             _opt(args, '--incoming', p.get('incoming'))
         _opt(args, '--dot', p.get('dot') or p.get('run_id') or p.get('batch_id'))
-        if luong != 'excel' and p.get('sap_xep') and p.get('incoming'):
+        if luong != 'excel' and p.get('sap_xep') and (p.get('incoming') or p.get('don_vi')):
             args.append('--sap-xep')
         if luong != 'ocr' and p.get('da_xu_ly') and p.get('da_xu_ly_sheet') and p.get('da_xu_ly_sheet') != 'BIEU 01':
             _opt(args, '--da-xu-ly-sheet', p['da_xu_ly_sheet'])
         if luong == 'excel' and not p.get('moi'):
             warn.append('Chưa chọn File TDP mới — Bước 0 sẽ báo ✗ (luồng Excel bắt buộc có file này)')
-        if luong == 'ocr' and not p.get('incoming'):
-            warn.append('Chưa chọn hồ sơ quét — Bước 0 sẽ báo ✗ (luồng hồ sơ quét bắt buộc có thư mục bộ hoặc ZIP)')
+        if luong == 'ocr' and not p.get('incoming') and not p.get('don_vi'):
+            warn.append('Chưa có đơn vị OCR — chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
+                        'hồ sơ để kiểm)')
     elif stage == 1:
         if not p.get('moi'):
             raise ValueError('Bước 1 cần file TDP mới')
@@ -362,61 +393,31 @@ def _build_argv(stage, p):
         if not paths.tracker_path().exists() and _che_do_kho() != 'drive':      # trên kho: bộ chạy tự báo khi thiếu sổ
             raise ValueError('Chưa có sổ theo dõi (chạy Bước 2 trước)')
     elif stage == 4:
-        if not p.get('batch_id'):
-            raise ValueError('Bước 4 cần mã phiên')
-        if p.get('cham_diem'):                 # chấm đợt theo bộ chuẩn (scripts/danh_gia_ocr.py)
-            script = 'danh_gia_ocr.py'
-            args = ['--dot', str(p['batch_id'])]
-            if _che_do_kho() == 'drive':          # bộ chuẩn dùng chung trên kho, bộ chạy kéo về; lỗi kho (None) thì để bộ chạy báo
-                from core import kho_ui
-                if kho_ui.co_bo_chuan() is False:
-                    raise ValueError('Chưa thấy bộ chuẩn chuan/bo_chuan.json trên kho (chưa có, hoặc Gmail này chưa được chia sẻ '
-                                     'thư mục chuan/) — nhờ quản trị đưa bộ chuẩn lên kho')
-            elif not cfg.BO_CHUAN_JSON.exists():
-                raise ValueError('Chưa có bộ chuẩn data/chuan/bo_chuan.json: tạo bằng '
-                                 '"python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-ra-soat <ra_soat đã kiểm>.xlsx"')
+        if p.get('phan_tich_lai') or p.get('chi_tao_ra_soat'):     # từ JSON đã có của một phiên, không OCR
+            if not p.get('batch_id'):
+                raise ValueError('Bước 4 cần chọn phiên đã OCR')
+            _opt(args, '--dot', p['batch_id'])
+            args.append('--phan-tich-lai' if p.get('phan_tich_lai') else '--chi-tao-ra-soat')
             return script, args, warn
-        _opt(args, '--dot', p['batch_id'])
-        che_do = p.get('che_do')                  # phiên nhiều máy trên kho: tiep-nhan | ocr (tham gia) | tong-hop; None = một máy làm hết
-        if che_do == 'tong-hop':
-            args += ['--che-do', 'tong-hop'] + (['--cho-phep-thieu'] if p.get('cho_phep_thieu') else [])
-        elif che_do == 'ocr':
-            engine = p.get('engine') or 'llm'
-            if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
-                raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
-            args.append('--tham-gia')
-            _opt(args, '--engine', engine)
-            _opt(args, '--workers', p.get('workers'))
-        elif p.get('phan_tich_lai'):
-            args.append('--phan-tich-lai')
-        elif p.get('chi_tao_ra_soat'):
-            args.append('--chi-tao-ra-soat')
-        else:
-            if not p.get('source'):
-                raise ValueError('Bước 4 cần nguồn PDF/ZIP: thư mục hoặc ZIP')
-            _opt(args, '--source', p['source'])
-            if che_do == 'tiep-nhan':             # tiếp nhận không OCR: không cần engine / số hồ sơ song song
-                args += ['--che-do', 'tiep-nhan']
-            else:
-                engine = p.get('engine') or 'llm'
-                if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
-                    raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
-                _opt(args, '--engine', engine)
-                _opt(args, '--workers', p.get('workers'))
-            if p.get('sap_xep') is False:
-                args.append('--khong-sap-xep')
-            cu = cfg.ket_qua_ocr_cu(cfg.thu_muc_dot(p['batch_id']))
-            if p.get('ghi_de') and _che_do_kho() == 'drive':      # kết quả cũ nằm trên kho, không ở data/ trên máy
-                args.append('--ghi-de')
-                warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{p["batch_id"]}" trên kho (nếu có) được dời vào _cu_<thời gian>/ '
-                            'ngay trên Drive rồi OCR lại từ đầu')
-            elif cu and p.get('ghi_de'):
-                args.append('--ghi-de')
-                warn.append(f'Ép chạy lại: chuyển kết quả OCR cũ của phiên "{p["batch_id"]}" ({", ".join(x.name for x in cu)}) '
-                            'vào _cu_<thời gian>/ rồi OCR lại từ đầu')
-            elif cu:
-                warn.append(f'Phiên "{p["batch_id"]}" đã có kết quả OCR ({", ".join(x.name for x in cu)}) — script sẽ từ chối; '
-                            'tích "Ép chạy lại" để dời kết quả cũ vào dot/<mã phiên>/_cu_<thời gian>/ (không xóa), hoặc dùng mã phiên mới')
+        don_vi = p.get('don_vi')                  # OCR mới theo đơn vị: phiên ocr_<đơn vị> và nguồn dau_vao/ho_so_quet/<đơn vị>/ do script suy
+        if not don_vi:
+            raise ValueError('Bước 4 cần đơn vị OCR — chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)')
+        if cfg.loi_don_vi(don_vi):
+            raise ValueError(cfg.loi_don_vi(don_vi))
+        _opt(args, '--don-vi', don_vi)
+        engine = p.get('engine') or 'llm'
+        if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
+            raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
+        _opt(args, '--engine', engine)
+        _opt(args, '--workers', p.get('workers'))
+        if p.get('sap_xep') is False:
+            args.append('--khong-sap-xep')
+        if p.get('ghi_de'):
+            phien = cfg.phien_ocr_cua(don_vi)
+            args.append('--ghi-de')
+            warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{phien}" (nếu có) được dời vào dot/{phien}/_cu_<thời gian>/ (không xóa)'
+                        + (' ngay trên Drive' if _che_do_kho() == 'drive' else '') + f' rồi OCR lại tất cả hồ sơ của đơn vị {don_vi} '
+                        '(tốn hạn mức); phiên cũ theo ngày để nguyên')
     elif stage == 5:
         if not p.get('batch_id'):
             raise ValueError('Bước 5 cần chọn phiên Bước 4')
@@ -448,8 +449,7 @@ def ket_qua_duong_dan(stage, p):
     if stage == 3 and p.get('run_id'):
         return paths.rel(cfg.thu_muc_dot(p['run_id'])['BIEU_MAU'])
     if stage == 4 and p.get('batch_id'):
-        td = cfg.thu_muc_dot(p['batch_id'])
-        return paths.rel(td['DANH_GIA'] if p.get('cham_diem') else td['RA_SOAT'])
+        return paths.rel(cfg.thu_muc_dot(p['batch_id'])['RA_SOAT'])
     if stage == 5 and p.get('batch_id'):
         return paths.rel(cfg.thu_muc_dot(p['batch_id'])['BAO_CAO'])
     return ''

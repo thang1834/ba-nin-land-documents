@@ -3,7 +3,8 @@ Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân 
 - trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
 - doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
   việc chạy qua bộ chạy kho thêm pha Kéo về / Chạy / Đẩy lên / Kiểm (dòng mốc "[kho] …"), thanh_pha_kho vẽ dải pha đó.
-- tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy.
+- tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; tom_tat_ocr_don_vi / cau_ket_qua_ocr_don_vi: Bước 4 theo đơn
+  vị OCR thêm bao nhiêu hồ sơ, bỏ qua bao nhiêu hồ sơ đã có.
 - lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log (Bước 0 kèm luồng
   đọc từ tiêu đề log "— LUỒNG EXCEL ĐẤT ĐAI" / "— LUỒNG HỒ SƠ QUÉT").
 - uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
@@ -164,6 +165,40 @@ def tom_tat_log(lines, so_loi=3):
     return {'loi': loi[-so_loi:], 'ket_qua': ket_qua[:4], 'ma_thoat': ma_thoat}
 
 
+RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR ĐƠN VỊ .+?: (\d+) hồ sơ mới')
+RE_OCR_DON_VI_BO_QUA = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
+RE_DA_OCR_O_PHIEN = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
+
+
+def tom_tat_ocr_don_vi(lines):
+    """Bước 4 theo đơn vị (--don-vi) vừa xong → {'moi': hồ sơ vừa OCR, 'bo_qua': đã OCR nên bỏ qua, 'thay': trong đó có PDF khác bản
+    đã OCR, 'phien', 'tong': hồ sơ của phiên} đọc từ khối ✅ cuối log; "KHÔNG CÓ HỒ SƠ MỚI" → 'moi' 0, 'bo_qua' cộng các dòng "• N hồ
+    sơ đã OCR ở phiên …"; log không phải OCR theo đơn vị → None."""
+    if isinstance(lines, str):
+        lines = lines.split('\n')
+    out = None
+    for ln in lines:
+        if m := RE_OCR_DON_VI.search(ln):
+            out = {'moi': int(m.group(1)), 'bo_qua': 0, 'thay': 0, 'phien': '', 'tong': None}
+        elif out is not None and (m := RE_OCR_DON_VI_BO_QUA.search(ln)):
+            out.update(bo_qua=int(m.group(1)), thay=int(m.group(2) or 0), phien=m.group(3), tong=int(m.group(4)))
+        elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in ln:
+            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_DA_OCR_O_PHIEN.search(x))), 'thay': 0,
+                   'phien': '', 'tong': None}
+    return out
+
+
+def cau_ket_qua_ocr_don_vi(kq):
+    """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi)."""
+    if not kq['moi']:
+        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có. Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy lần nữa '
+                '(chỉ hồ sơ chưa OCR được làm).')
+    return (f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có'
+            + (f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else '') + '.'
+            + (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) — muốn OCR lại cả đơn vị: tích Ép chạy lại.'
+               if kq['thay'] else ''))
+
+
 def lich_su_log(thu_muc, n=20):
     """Các lần chạy gần nhất (mới trước): [{'file', 'luc', 'script', 'buoc', 'luong', 'ma_thoat', 'dong_cuoi'}].
     'luong' = 'excel' | 'ocr' khi tiêu đề log Bước 0 ghi luồng (chạy từ trang Chạy bước), None với bước khác / kiểm cả hai."""
@@ -199,14 +234,3 @@ def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=GIAY_MOI_TRANG, trang_so
     if not so_trang:
         return 0
     return so_trang * giay_moi_trang / max(1, workers * trang_song_song)
-
-
-def dem_pdf(thu_muc):
-    """Số PDF trong một nguồn (thư mục đệ quy) — để ước thời gian trước khi chạy Bước 4. Chế độ kho: đếm trên kho."""
-    if paths.tren_kho():
-        from core import kho_ui
-        return kho_ui.dem_pdf(thu_muc)
-    p = Path(thu_muc)
-    if p.is_dir():
-        return sum(1 for _ in p.rglob('*.pdf'))
-    return 0
