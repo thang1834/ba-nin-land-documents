@@ -112,7 +112,8 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
    - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ:
      - `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`;
      - `test_dong_goi.py`: file này kiểm quy ước trên mã nguồn;
-     - test của phần không phát: `tests/conftest.py` thấy `PHIEN_BAN.txt` thì bỏ `test_quan_tri_kho.py`, `test_kho_chuyen.py` và mọi test gắn nhãn `@pytest.mark.ngoai_goi`.
+     - test của phần không phát: `tests/conftest.py` thấy `PHIEN_BAN.txt` thì bỏ `test_quan_tri_kho.py`, `test_kho_chuyen.py` và mọi test gắn nhãn `@pytest.mark.ngoai_goi`;
+     - test kiểm trên mã nguồn, gắn nhãn `@pytest.mark.ma_nguon`: đọc chữ trong file `.py` (quét CSS, nhãn nút, mã chết, `requirements`), `inspect.getsource`, nạp lại code, móc vào hàm nội bộ của script chạy ở tiến trình con. Trên bản đóng gói `.py` chỉ còn vỏ nên các test này bỏ qua (lần dựng 29/10/2026 đỏ 18 ca vì chưa gắn nhãn).
 7. **Nén** `BaNin/` thành `dist/BaNin_<ngày>_<commit>.zip`.
 
 Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-tri.md) mục 8. `tests/test_dong_goi.py` kiểm các quy ước này ngay trên máy dev.

@@ -30,6 +30,7 @@ def _hoi_dap(cau):
 
 
 # ---------------------------------------------------------------- T2-106: mã phiên mặc định chung hai luồng
+@pytest.mark.ma_nguon
 def test_t2_106_help_ma_phien_moi_noi_ro_hai_luong_dung_chung():
     """Help của ô 'Mã phiên mới' (ui/trang/chay_buoc.py) nói mặc định phien_<ngày> ở hai trang và Bước 1 / Bước 4 cùng ngày dùng chung
     thư mục phiên — không còn dặn 'không trùng phiên đã có'."""
