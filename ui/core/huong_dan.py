@@ -301,7 +301,7 @@ Kết quả `PHAN_LOAI_DAT.xlsx`: `TỔNG HỢP` (mọi thửa còn phải làm)
      '''Cho mọi thửa đủ điều kiện trong sổ theo dõi của cả địa bàn (sổ dùng chung mọi TDP); đơn ghi vào `dot/<mã phiên>/bieu_mau/` của phiên đang chọn.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Chạy lại Bước 3 thì đơn cũ đi đâu?',
-     '''Đơn đã có mà lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời sang `bieu_mau/_cu_<giờ chạy>/`, không xóa — thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại; đừng in đơn trong `_cu_…`. Đơn cùng tên mà bạn đã sửa tay trong Word (chữ khác bản vừa sinh; chỉ khác ngày lập thì không tính) cũng được dời vào đó trước khi ghi đơn mới — muốn sửa nội dung đơn thì sửa ở sổ theo dõi. Đơn đã ký lưu vào `dau_vao/bieu_mau_da_ky/`.'''),
+     '''Đơn đã có mà lần này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời sang `bieu_mau/_cu_<giờ chạy>/`, không xóa — thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại; đừng in đơn trong `_cu_…`. Đơn cùng tên mà bạn đã sửa tay trong Word (chữ khác bản vừa sinh; chỉ khác ngày lập thì không tính) cũng được dời vào đó trước khi ghi đơn mới (chạy trên kho thì không: đơn trên Drive được thay bằng bản mới, bản đã sửa còn trong lịch sử phiên bản của Drive) — muốn sửa nội dung đơn thì sửa ở sổ theo dõi. Đơn đã ký lưu vào `dau_vao/bieu_mau_da_ky/`.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Bước 0 hoặc Bước 1 báo `thiếu cột bắt buộc`?',
      '''So phần `cột đọc được: […]` trong log Bước 0 với danh sách cột ở câu "Excel của tổ cần những gì?", sửa tên cột trong Excel rồi chạy lại.'''),

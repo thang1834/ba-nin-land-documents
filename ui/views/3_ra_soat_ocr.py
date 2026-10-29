@@ -214,7 +214,8 @@ with left.container(height=H, border=False):
         st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
                    + (f', bạn vừa nhập "{_chu(x["moi"])}"' if 'moi' in x else '') + '. Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu.')
     nap = st.session_state.get(NAP, 0)
-    wk = lambda c: ra_soat.widget_key(c, row['_id'], nap)  # noqa: E731  — nap đổi (lưu / thêm dòng / làm mới) → widget nạp lại từ bảng
+    # nap đổi (lưu / thêm dòng / làm mới) → widget nạp lại từ bảng; khóa gồm phiên + bảng: đổi bảng có dòng cùng ID không giữ ô bảng trước
+    wk = lambda c: ra_soat.widget_key(c, f'{batch_id}|{ten_bang}|{row["_id"]}', nap)  # noqa: E731
     g = st.session_state.get(GOC)
     if g is None or g[0] != (batch_id, ten_bang, row['_id'], nap) or wk('_tt') not in st.session_state:
         g = st.session_state[GOC] = ((batch_id, ten_bang, row['_id'], nap), row, mtime)     # widget sắp tạo mới: nhớ dòng + mtime lúc vẽ
@@ -254,7 +255,7 @@ with left.container(height=H, border=False):
                 if KHO:
                     ref, goc_kho = BangRef(sheet.id, review.SHEET), {row['_id']: goc}
                     # Trạng thái chỉ đổi khi các ô cùng dòng ghi sạch: có ô bị người khác sửa thì dòng giữ trạng thái cũ, ở lại bộ lọc
-                    tach = '_trang_thai' in changes and any(not c.startswith('_') for c in changes)
+                    tach = '_trang_thai' in changes and len(changes) > 1          # kể cả chỉ Ghi chú người kiểm cùng đổi
                     kq, _ = review.sua_ra_soat_sheets(b, ref, {row['_id']: {c: v for c, v in changes.items() if not (tach and c == '_trang_thai')}},
                                                       goc_kho)
                     if tach and kq.xung_dot:

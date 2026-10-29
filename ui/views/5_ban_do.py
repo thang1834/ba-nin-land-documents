@@ -1412,11 +1412,12 @@ with c_the:
             else:
                 st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chọn *Đã xác minh* để xác nhận; chỉ sửa tên nếu thực địa khác.')
             # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
-            # Khóa widget gồm địa bàn + TDP + thửa + lần lưu (mtime file): Streamlit giữ giá trị theo key, nên đổi địa bàn/TDP
-            # hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới — không còn chuyện ô cũ "khác gốc mới" rồi tự ghi.
+            # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
+            # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
+            # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
             # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
             goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
-            k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{cn_mtime}_'
+            k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
             XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
             # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
             # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
@@ -1425,20 +1426,26 @@ with c_the:
                 if khoi_tao[c] not in ds:
                     st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
                     khoi_tao[c] = ''
+            # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
+            g = st.session_state.get('cn_goc')
+            if g is None or g[0] != k or k + 'chu' not in st.session_state:
+                g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
+            khoi_tao_ve, cn_ve = g[1], g[2]
             for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
                 st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
                            + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
             with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
                 gia_tri = {
-                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao['Chủ sử dụng xác minh'], key=k + 'chu'),
-                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao['Xác minh chủ']), key=k + 'xm'),
-                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao['Tình trạng cấp GCN']), key=k + 'gcn'),
-                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao['Số điện thoại'], key=k + 'dt'),
-                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao['Ghi chú'], height=70, key=k + 'gc'),
+                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
+                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao_ve['Xác minh chủ']), key=k + 'xm'),
+                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao_ve['Tình trạng cấp GCN']), key=k + 'gcn'),
+                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao_ve['Số điện thoại'], key=k + 'dt'),
+                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
                 }
-                thay_doi = any(BD.T.chuan_so(gia_tri[c]) != khoi_tao[c] for c in BD.CAP_NHAT_SUA)   # so sau khi chuẩn hóa như lúc ghi
-                if thay_doi:
-                    loi = BD.kiem_cap_nhat(gia_tri)
+                doi = [c for c in BD.CAP_NHAT_SUA if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
+                if doi:
+                    ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi: giá trị mới nhất, không ghi trả về cũ
+                    loi = BD.kiem_cap_nhat(ghi)
                     if loi:
                         for e in loi:
                             st.error(e + ' — chưa lưu.')
@@ -1446,12 +1453,14 @@ with c_the:
                         try:
                             if KHO:
                                 k_kho, b_kho = _ket_noi_kho()
-                                _, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, gia_tri, cn)
+                                ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
+                                _, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong)
                                 _tep_cap_nhat.clear()
                                 _nap_cap_nhat_kho.clear()
                                 st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
                             else:
-                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, gia_tri)
+                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
+                            st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
                             st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''))
                             st.rerun()
                         except PermissionError:
