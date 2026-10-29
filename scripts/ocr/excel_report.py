@@ -8,6 +8,7 @@ DoiChieu chỉ còn định dạng dòng 6; mẫu khác còn dữ liệu cũ ở
 """
 
 import copy
+import locale
 import re
 import shutil
 import subprocess
@@ -325,14 +326,19 @@ def recalc_check(report_path, expected_rows, log_dir):
         outdir.mkdir()
         import excel_io                       # cùng lệnh LibreOffice với hồ sơ riêng (không bị cửa sổ LibreOffice đang mở nuốt lệnh)
         cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(outdir), str(src))
+        conv = outdir / 'in.xlsx'
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            for _ in range(2):                # thoát không ra file → chạy lại một lần: hồ sơ mới ở đường dẫn dài (excel_io, RV-3)
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding=locale.getencoding(), errors='replace',
+                                      timeout=600)     # soffice in theo bảng mã ANSI (như excel_io.chay_soffice)
+                if proc.returncode == 0 or conv.exists():
+                    break
         except Exception as e:  # noqa: BLE001
             result['loi'].append(f'LibreOffice lỗi: {e}')
             return result
-        conv = outdir / 'in.xlsx'
         if not conv.exists():
-            result['loi'].append(f'LibreOffice không tạo file: {proc.stderr[-300:]}')
+            result['loi'].append('LibreOffice không tạo file — chạy lại Bước 5; còn lỗi thì kết thúc soffice.exe / soffice.bin còn chạy '
+                                 f'trong Task Manager rồi chạy lại. Chi tiết: {excel_io.ly_do_soffice(proc)}')
             return result
         keep = log_dir / f'{Path(report_path).stem}_recalc_check.xlsx'
         shutil.copy2(conv, keep)

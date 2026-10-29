@@ -20,6 +20,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import pypdfium2 as pdfium
 from pypdf import PdfReader
 
 import config
@@ -211,7 +212,9 @@ def parse_name(name):
 
 
 def inspect_pdf(path):
-    """→ (số trang, lỗi). PDF mật khẩu/hỏng trả lỗi, không coi là đã đọc."""
+    """→ (số trang, lỗi). PDF mật khẩu/hỏng trả lỗi, không coi là đã đọc. Mở bằng cả pypdf (đếm trang) và pdfium (thư viện Bước 4
+    dựng ảnh trang, extract.render_pdf): PDF pypdf đọc được mà pdfium không mở (đầu file hỏng, /Count sai) cũng là lỗi — trước
+    29/10/2026 file như vậy qua tiếp nhận rồi làm Bước 4 dừng giữa phiên (rà soát T8-901). Bước 0 dùng chung hàm này."""
     try:
         reader = PdfReader(path)
         if reader.is_encrypted:
@@ -220,9 +223,14 @@ def inspect_pdf(path):
                     return 0, 'PDF có mật khẩu'
             except Exception:  # noqa: BLE001
                 return 0, 'PDF có mật khẩu'
-        return len(reader.pages), ''
+        so_trang = len(reader.pages)
     except Exception as e:  # noqa: BLE001
         return 0, f'PDF lỗi: {type(e).__name__}: {e}'
+    try:
+        pdfium.PdfDocument(str(path)).close()
+    except Exception as e:  # noqa: BLE001
+        return 0, f'PDF lỗi (không dựng được ảnh trang): {type(e).__name__}: {e}'
+    return so_trang, ''
 
 
 def build_manifest(batch_dir):

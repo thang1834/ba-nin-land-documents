@@ -7,7 +7,9 @@ Bước 3: Tạo đơn đăng ký (Word) cho hồ sơ đã xác minh chủ và x
   (nông nghiệp: thêm mã loại đất).
 Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx.
 Đơn đã có trong dat_o/, nong_nghiep_*/ mà lần chạy này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời
-sang bieu_mau/_cu_<giờ chạy>/<thư mục>/ — không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại.
+sang bieu_mau/_cu_<giờ chạy>/<thư mục>/ — không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại. Đơn cùng tên đang có mà
+chữ khác bản vừa sinh (sửa tay trong Word; chỉ khác ngày lập thì không tính) cũng được dời vào đó trước khi ghi đơn mới.
+Hai chủ cùng tên khác CCCD ra trùng tên file đơn thì đơn sau thêm hậu tố _<4 số cuối CCCD>.
 
 Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồn gốc, thời hạn chỉ lấy từ bảng theo dõi.
 
@@ -233,7 +235,32 @@ def eligibility(row):
     return '; '.join(reasons)
 
 
-def generate(template_path, data, out_path, land_list=None, now=None):
+NGAY_LAP_RE = re.compile(r'ngày\s*\d{1,2}\s*tháng\s*\d{1,2}\s*năm\s*\d{4}')
+
+
+def van_ban(doc):
+    """Chữ của đơn (đoạn + ô bảng), bỏ ngày lập đơn — để so đơn đang có với bản vừa sinh (chạy lại hôm khác không tính là khác)."""
+    chu = [p.text for p in doc.paragraphs] + [c.text for t in doc.tables for r in t.rows for c in r.cells]
+    return [NGAY_LAP_RE.sub('ngày … tháng … năm …', x) for x in chu]
+
+
+def ten_rieng(d, name, moi, phan_biet):
+    """Đường dẫn đơn chưa dùng trong lần chạy này (moi): hai chủ cùng tên khác CCCD (cùng số thửa / cùng tờ-thửa) ra cùng tên file thì
+    đơn sau thêm _<phan_biet> (4 số cuối CCCD), vẫn trùng thì _2, _3… — không đè đơn của chủ trước."""
+    p = d / name
+    if p not in moi:
+        return p
+    goc, i = f'{p.stem}_{phan_biet}', 2
+    p = d / f'{goc}.docx'
+    while p in moi:
+        p, i = d / f'{goc}_{i}.docx', i + 1
+    print(f'   ⚠ {name}: hai chủ cùng tên khác CCCD trùng tên đơn — đơn sau ghi là {p.name}')
+    return p
+
+
+def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=None):
+    """Sinh đơn từ mẫu rồi ghi out_path. cu_dir: đơn cùng tên đang có mà chữ khác bản vừa sinh (sửa tay trong Word) thì dời sang
+    cu_dir/<thư mục>/ trước khi ghi, không đè. → True khi đã dời đơn cũ."""
     if not template_path.exists():
         raise SystemExit(f'✗ Thiếu mẫu: {template_path}')
     doc = Document(template_path)
@@ -243,7 +270,17 @@ def generate(template_path, data, out_path, land_list=None, now=None):
     left = remaining_placeholders(doc)
     if left:
         raise RuntimeError(f'Còn placeholder chưa thay: {sorted(left)}')
+    doi = False
+    if cu_dir is not None and out_path.exists():
+        try:
+            doi = van_ban(Document(out_path)) != van_ban(doc)
+        except Exception:  # noqa: BLE001 — đơn đang có không mở được (hỏng, không phải .docx): giữ lại bản đó
+            doi = True
+        if doi:
+            (cu_dir / out_path.parent.name).mkdir(parents=True, exist_ok=True)
+            os.replace(out_path, cu_dir / out_path.parent.name / out_path.name)
     doc.save(out_path)
+    return doi
 
 
 def doi_don_cu(dirs, moi, cu_dir):
@@ -350,6 +387,8 @@ def main():
     created = {'dat_o': 0, 'nn1': 0, 'nnN': 0}
     moi = set()                                                   # đơn lần này tạo — mọi đơn khác trong thư mục đơn là đơn cũ
     errors = []
+    cu_ten = f'_cu_{now:%Y%m%d_%H%M%S}'
+    cu_dir, doi_sua = out_dir / cu_ten, 0                        # đơn cùng tên đang có mà khác bản vừa sinh (sửa tay) → cu_dir
 
     # Đất ở: mỗi thửa một mẫu
     dat_o = [r for r in eligible if text(r['Loại đất']) == 'Đất ở']
@@ -357,8 +396,9 @@ def main():
         data = {**person_data(row, now), **parcel_data(row)}
         name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
         try:
-            generate(config.WORD_DAT_O, data, dirs['dat_o'] / name)
-            moi.add(dirs['dat_o'] / name)
+            don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row['Số CCCD'])[-4:]))
+            doi_sua += generate(config.WORD_DAT_O, data, don, cu_dir=cu_dir)
+            moi.add(don)
             created['dat_o'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Lỗi': str(e)})
@@ -381,8 +421,9 @@ def main():
             if len(rows) == 1:
                 data = {**person_data(first, now), **parcel_data(first)}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
-                generate(config.WORD_NN_1_THUA, data, dirs['nn1'] / name)
-                moi.add(dirs['nn1'] / name)
+                don = ten_rieng(dirs['nn1'], name, moi, safe_filename(cccd[-4:]))
+                doi_sua += generate(config.WORD_NN_1_THUA, data, don, cu_dir=cu_dir)
+                moi.add(don)
                 created['nn1'] += 1
             else:
                 land_list = [{
@@ -393,15 +434,15 @@ def main():
                 } for r in rows]
                 data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
-                generate(config.WORD_NN_NHIEU_THUA, data, dirs['nnN'] / name, land_list=land_list, now=now)
-                moi.add(dirs['nnN'] / name)
+                don = ten_rieng(dirs['nnN'], name, moi, safe_filename(cccd[-4:]))
+                doi_sua += generate(config.WORD_NN_NHIEU_THUA, data, don, land_list=land_list, now=now, cu_dir=cu_dir)
+                moi.add(don)
                 created['nnN'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': ', '.join(text(r['Mã tờ-thửa']) for r in rows), 'Lỗi': str(e)})
 
     # Đơn cũ không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) → bieu_mau/_cu_<giờ>/, không để lẫn với đơn hiện hành
-    cu_ten = f'_cu_{now:%Y%m%d_%H%M%S}'
-    noi_cu, da_doi, loi_doi = out_dir / cu_ten, 0, []
+    noi_cu, da_doi, loi_doi = cu_dir, 0, []
     if kn is None:
         da_doi, loi_doi = doi_don_cu(dirs, moi, out_dir / cu_ten)
     else:
@@ -427,6 +468,8 @@ def main():
     print(f'📄 Lý do chưa tạo / lỗi: {report} ({len(skipped)} chưa tạo, {len(errors)} lỗi)')
     if da_doi:
         print(f'↪ {da_doi} đơn cũ không tạo lại lần này (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) dời sang {noi_cu}')
+    if doi_sua:
+        print(f'↪ {doi_sua} đơn đang có khác bản vừa tạo (sửa tay trong Word?) dời sang {cu_dir} trước khi ghi đơn mới')
     for x in loi_doi:
         print(f'   ⚠ Không dời được đơn cũ {x}')
     print('=' * 80)
