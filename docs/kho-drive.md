@@ -234,7 +234,7 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 - REST v3 trên `AuthorizedSession`; thử lại 429/5xx/403 giới hạn tốc độ ≤ 8 lần, chờ ≤ 64 s theo `Retry-After`; lỗi mạng cũng thử lại, trừ lời gọi không lũy đẳng (`_goi(thu_lai_mang=False)` — Sheets `values.append`: máy chủ có thể đã chèn dòng rồi khách mới hết giờ đọc) ném `KhoMatKetNoi` ngay để lớp bảng kiểm trên Sheet.
 - File ≤ 5 MB tải một lần, lớn hơn tải nối tiếp khối 8 MiB, đứt mạng thì hỏi Drive đã nhận tới đâu, phiên hết hạn thì làm lại.
 - Tải về qua `.part` xin tiếp bằng `Range`, lệch sha256 thì bỏ; tải nội dung xin bản không nén (`Accept-Encoding: identity`) để `Range` tính đúng byte của file.
-- **Nén gzip** (29/10/2026): phiên HTTP (`xac_thuc.phien_tu_creds`) gửi `Accept-Encoding: gzip` và User-Agent `GTDD-kho (gzip)` — Google chỉ nén khi có cả hai (https://developers.google.com/workspace/drive/api/guides/performance); `requests` tự giải nén. Danh sách file (~700 B JSON mỗi file đủ trường) nhỏ đi nhiều lần — chưa kiểm trên Drive thật xem phản hồi có `Content-Encoding: gzip` hay không.
+- **Nén gzip** (29/10/2026): phiên HTTP (`xac_thuc.phien_tu_creds`) gửi `Accept-Encoding: gzip` và User-Agent `GTDD-kho (gzip)` — Google chỉ nén khi có cả hai (https://developers.google.com/workspace/drive/api/guides/performance); `requests` tự giải nén. **Đo trên Drive thật 30/10/2026: không giảm thêm byte nào** — phản hồi đã nén cả trước Đợt A (`requests` mặc định gửi `Accept-Encoding: gzip, deflate`; danh sách 50 file ≈ 7,9 KB trên dây, 48 KB sau giải nén); header tường minh giữ lại cho chắc, vô hại.
 - **`fields` gọn cho lời gọi nội bộ** (29/10/2026): dò thư mục trung gian / điểm vào / tạo-đua thư mục chỉ lấy `id,name,mimeType,createdTime,properties` (`kho.TRUONG_DO`), kiểm lại thư mục đã nhớ `id,parents,trashed` (`kho.TRUONG_KIEM`), liệt kê file khóa `id,name,createdTime,properties` (`khoa.TRUONG_KHOA`); chỗ dựng `TepKho` (phiên bản, sha256, `modifiedTime`, chủ, quyền sửa) vẫn đủ `TRUONG_FILE`.
 - **Không có lệnh xóa vĩnh viễn** (DELETE chỉ cho bỏ quyền chia sẻ), chỉ `vao_thung_rac`.
 - **Hạn mức Google Sheets** (rà soát T7-201, 29/10/2026): 60 lượt đọc và 60 lượt ghi mỗi phút **mỗi người**, 300 / phút cho **cả dự án** — cả nhóm dùng chung một OAuth client nên là một dự án. Vượt thì Google trả 429; bộ thử lại chờ tới khoảng một phút mỗi lời gọi, hết 8 lần mà lần cuối vẫn 429 thì `KhoMatKetNoi` "Google Sheets quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau 8 lần thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại)…"; lời gọi Drive báo "Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau 8 lần thử — chờ khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra (…)" — Drive tính theo đơn vị hạn mức mỗi phút (325 000/người/dự án; `files.list` 100, `files.get` 5…), trước 29/10/2026 câu Drive ghi nhầm hạn mức 60/người của Sheets; hết lần thử vì 5xx / mất mạng vẫn là "Drive không phản hồi sau 8 lần thử (…)". Chi phí đo trên Sheets giả (`tests/test_rs_c5b_tu_luu_ban_do.py`): trang Bản đồ tự lưu một ô cập nhật thửa = 2 đọc + 2 ghi Sheets (`upsert_theo_khoa`: đọc bảng, ghi ô, đọc lại cột khóa, ghi `_NHAT_KY`) + 2 lượt hỏi Drive — trước 29/10/2026 thêm 1 đọc vì trang đọc lại cả bảng sau mỗi ô; một thửa đủ 5 ô = 10 đọc, nên một người nhập nhanh (6 thửa/phút) đã chạm 60 đọc/phút. **Giữ 2 đọc + 2 ghi mỗi ô** (người dùng chốt 29/10/2026 — an toàn hơn tiết kiệm): không gộp ghi ô + `_NHAT_KY` một `batchUpdate`, không bỏ `_kiem_lai` (đọc lại cột khóa: dòng bị dời vì người khác chèn / xóa / sắp xếp thì ghi lại đúng dòng); test khóa đúng chi phí này.
@@ -274,7 +274,7 @@ Bước R4 của kế hoạch kiểm lại:
 
 ### 5.9 Bớt lời gọi Drive — tầng nền và bộ chạy (Đợt A hiệu năng, 29/10/2026)
 
-Mỗi lời gọi Drive từ Việt Nam mất khoảng 0,4 s, Sheets 0,6 s; chờ chỉ mục 1,5 s mỗi thư mục mới. Mục tiêu: bớt lời gọi và thời gian chờ mà **không đổi rào nhiều máy** — khóa thuê + chờ 2 s khi giành khóa ("tạo trước, liệt kê sau, ai sớm thắng"), so phiên bản ba bên khi đẩy, tạo-đua thư mục cho mọi thư mục máy khác có thể cùng tạo, dấu hoàn tất Bước 4, `kiem_manifest`, `mat_khoa`, kiểm lại ID thư mục sau 10 s (T3-202).
+Mỗi lời gọi Drive từ Việt Nam mất khoảng 0,4 s, Sheets 0,6 s; chờ chỉ mục 1,5 s mỗi thư mục mới. Đo trên Drive thật (30/10/2026): **tải lên một file nhỏ ≈ 2,1 s, tải về ≈ 1,15 s** — chậm hơn nhiều so với lời gọi siêu dữ liệu, nên bảng ước bên dưới (0,4 s mỗi lời gọi) thấp hơn thực tế; xem bảng đo thật cuối mục. Mục tiêu: bớt lời gọi và thời gian chờ mà **không đổi rào nhiều máy** — khóa thuê + chờ 2 s khi giành khóa ("tạo trước, liệt kê sau, ai sớm thắng"), so phiên bản ba bên khi đẩy, tạo-đua thư mục cho mọi thư mục máy khác có thể cùng tạo, dấu hoàn tất Bước 4, `kiem_manifest`, `mat_khoa`, kiểm lại ID thư mục sau 10 s (T3-202).
 
 | Thay đổi | Cơ chế | Rào giữ nguyên |
 |---|---|---|
@@ -302,6 +302,19 @@ Số đo trên Drive / Sheets giả (lời gọi Drive; giây ước = 0,4 s × 
 | Bộ chạy B0 luồng OCR (kéo 40 PDF) | 132 (≈ 53 s) | 69 (≈ 28 s) |
 | Bộ chạy đọc bản đồ lần đầu (3 .dgn → 30 tờ) | 525 + 11 s (≈ 221 s) | 190 + 9,5 s (≈ 86 s) |
 | Giao diện: kết nối thứ hai trở đi (trang khác, `lam_moi`) | 1 `about` + dò lạnh lại | 0 |
+
+**Đo trên Drive thật** (30/10/2026, vùng `_thu_nghiem/`, cùng kịch bản cho bản trước và sau Đợt A, trung bình 2 lần, Kho lạnh; giây đồng hồ thật / số lời gọi):
+
+| Việc | Trước | Sau |
+|---|---|---|
+| `dong_bo.day` 50 file mới vào 6 thư mục mới | 238,5 s / 340 | **138,3 s / 100,5** |
+| `dong_bo.keo` 50 file đó | 95,2 s / 131 | **61,6 s / 57** |
+| `dong_bo.kiem` ngay sau khi đẩy | 20,4 s / 50 | **0 s / 0** (Drive trả `sha256Checksum` cho cả tải lên một lần lẫn nối tiếp) |
+| Tra đường dẫn 5 cấp, lạnh / ấm | 2,4 s / 5 · 0 / 0 | 2,4 s / 5 · 0 / 0 |
+| Mở kho lần hai trong cùng tiến trình + tra 5 cấp | 3,5 s / 6 | **0 s / 0** |
+| **Cộng đẩy + kéo + kiểm** | **354 s / 521** | **200 s / 157,5** (−43 % thời gian, −70 % lời gọi) |
+
+Cùng lần đo: `kho_thu_song.py` đạt đủ K01–K13 như bản trước; Drive nhận mọi `fields` gọn (2 310 lời gọi, không 400); hai tiến trình đua tạo `dot/p1` vẫn ra đúng một thư mục; bỏ thư mục vào thùng rác thì cờ `trashed` của file con **trễ khoảng 4–7 s** mới hiện (`kiem` của ⬆ Đẩy tiếp ngay sau đó chưa bắt, chờ 15 s thì bắt — bản trước cũng mù trong khoảng này). Trên Drive thật lượt đẩy 50 file còn ~30 lời gọi kiểm lại ID thư mục (quá 10 s theo T3-202 khi đồng hồ chạy thật; Drive giả không thấy) — bỏ kiểm lại cho thư mục chính lượt đẩy vừa tạo / vừa liệt kê là việc của đợt sau; phần thời gian còn lại chủ yếu là tải lên / tải về tuần tự (≈ 75 %), muốn nhanh thêm phải chạy song song (Đợt B).
 
 **Thời gian thấy thay đổi từ máy khác** (không đổi so với trước, trừ chỗ ghi): ID thư mục tin 10 s rồi kiểm lại (nay chung cả tiến trình); file luôn hỏi lại Drive (theo ID nếu đã biết); lượt đẩy dùng ảnh chụp đầu lượt để biết file nào **chưa có** (đang giữ khóa của bước — máy khác theo đúng giao thức không ghi vào phạm vi đó), file đã có vẫn đọc lại theo ID ngay trước khi ghi. Tìm kiếm của Drive chậm vài giây sau khi tạo vẫn là giới hạn chung (như dò).
 
