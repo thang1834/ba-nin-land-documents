@@ -26,6 +26,7 @@ from core import ban_do as BD
 from core import paths
 from core.runner import get_runner
 from kho.loi import KhoLoi
+from kho.to_ban_do import CAN_DOC
 
 runner = get_runner()
 cfg = paths.config
@@ -979,7 +980,7 @@ def _khoi_dgn():
             ds, khong_ro = BD.danh_sach_dgn_kho(kho_ui.dgn_kho(ma_bo), kho_ui.to_cua_bo(ma_bo))
         else:
             ds, khong_ro = _ds_dgn(str(tm['DGN']), str(tm['JSON']), _khoa_ds(ma_bo), runner.finished_count())
-        can_doc = [f['ten'] for f in ds if f['trang_thai'] in ('Chưa đọc', 'Cần đọc lại', 'Lỗi')]
+        can_doc = [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC]
 
         # --- tải lên: chọn file là đọc ngay vào bộ đang thao tác
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
