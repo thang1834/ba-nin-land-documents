@@ -1,7 +1,8 @@
 """
 Mục [0] Kho của Bước 0 (scripts/0_kiem_tra.py) và `kho_dang_nhap.py --trang-thai`: máy này đã đăng nhập đúng Gmail chưa, được
 chia sẻ địa bàn nào, dung lượng (của mình và của kho), file mình tạo đã chuyển sở hữu về kho chưa, thư mục có bị chia sẻ công
-khai không, đồng hồ máy, chỗ trống cho vùng tạm. Chỉ đọc siêu dữ liệu Drive, không đọc/ghi nội dung hồ sơ.
+khai không, đồng hồ máy, chỗ trống cho vùng tạm. Mục [3] trong bộ chạy kho: file/thư mục trùng tên trong cây hồ sơ quét (ban_trung).
+Chỉ đọc siêu dữ liệu Drive, không đọc/ghi nội dung hồ sơ.
 """
 
 import os
@@ -107,6 +108,28 @@ def kiem_kho(report, bat_buoc=False, dia_ban=None, bay_gio=None):
     except ImportError as e:
         report(nang, f'Thiếu thư viện Google ({e.name}) — pip install -r requirements.txt')
     _vung_tam(report)
+
+
+def ban_trung(report, thu_muc):
+    """Mục [3] của Bước 0 trong bộ chạy kho, thu_muc là cây hồ sơ quét kéo về: ⚠ file/thư mục trùng tên trong cùng thư mục trên kho.
+    Drive cho trùng tên (máy khác tạo đua; 29/10/2026 file Bước 0 dời vào <Mã>/ đúng lúc người khác kéo thả cả cây lên web), app chỉ
+    đọc bản tạo sớm nhất (dinh_danh.chon_ban_chinh) — bản kia, cả file trong thư mục trùng tạo sau, bị bỏ qua mà không ai biết."""
+    from kho import mo_kho_bang
+    from kho.sap_xep import duong_dan_logic
+    p = duong_dan_logic(thu_muc)
+    if p is None:
+        return
+    try:
+        kho, _ = mo_kho_bang()
+        kho.liet_ke(p, de_quy=True)                   # ghi bản thừa vào kho.trung
+    except KhoLoi as e:
+        report(WARN, f'Không kiểm được file trùng tên trên kho: {e}')
+        return
+    trung = sorted({x[len(p) + 1:] if x.startswith(p + '/') else x for x, _ in kho.trung})
+    if trung:
+        report(WARN, f'{len(trung)} file/thư mục trùng tên trong cùng thư mục trên kho — app chỉ đọc bản tạo sớm nhất, bản kia (cả file '
+                     'trong thư mục trùng tạo sau) bị bỏ qua; báo quản trị giữ bản đúng: ' + ', '.join(trung[:8])
+               + (' …' if len(trung) > 8 else ''))
 
 
 def _cho_chuyen(report, dr, bay_gio):

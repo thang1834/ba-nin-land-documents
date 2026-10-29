@@ -156,6 +156,38 @@ def test_sap_xep_tren_kho_dung_khi_dich_xuat_hien_giua_luc_doi(kg, monkeypatch):
     assert _ten(k, goc, de_quy=True) == ['A 1/A 1-GCN.pdf', 'B 2-GCN.pdf', 'B 2/B 2-GCN.pdf', 'C 3-GCN.pdf']   # C 3 chưa dời
 
 
+def test_buoc0_bao_file_thu_muc_trung_ten_tren_kho(kg, dia_ban_tam, monkeypatch):
+    """Drive cho trùng tên trong một thư mục, app chỉ đọc bản tạo sớm nhất (Kho.trung) — Bước 0 mục [3] trong bộ chạy báo ⚠, kể cả
+    thư mục trùng tên (file trong bản tạo sau bị bỏ qua). 29/10/2026 sắp xếp đụng lượt tải lên web để lại 5 file như vậy."""
+    kt = load_script('0_kiem_tra.py')
+    k, _ = kg.mo()
+    goc = f'{DB}/dau_vao/ho_so_quet/bo'
+    src = dia_ban_tam.DIA_BAN_DIR / 'dau_vao' / 'ho_so_quet' / 'bo'                   # bản bộ chạy kéo về vùng tạm
+    for rel in ('HS1/HS1-GCN.pdf', 'HS2/HS2-GT.pdf'):
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_bytes(b'%PDF')
+        k.ghi_bytes(f'{goc}/{rel}', b'%PDF')
+    web = kg.mc.ket_noi(KHO)
+    web.tai_len(b'%PDF cu', {'name': 'HS1-GCN.pdf', 'parents': [k.thong_tin(f'{goc}/HS1').id]})
+    web.tao_thu_muc('HS2', k.thong_tin(goc).id)
+    out = []
+    kt.check_incoming(lambda muc, s: out.append((muc, s)), str(src))                    # ngoài bộ chạy: không hỏi kho
+    assert not [s for _, s in out if 'trùng tên' in s]
+    monkeypatch.setenv(kho.VIEC_ENV, 'job1')
+    out.clear()
+    kt.check_incoming(lambda muc, s: out.append((muc, s)), str(src))
+    trung = [(muc, s) for muc, s in out if 'trùng tên' in s]
+    assert len(trung) == 1 and trung[0][0] == '⚠' and trung[0][1].startswith('2 file/thư mục trùng tên trong cùng thư mục')
+    assert trung[0][1].endswith(': HS1/HS1-GCN.pdf, HS2')
+
+    def hong(*a, **kw):
+        raise KhoLoi('Drive không phản hồi')
+    monkeypatch.setattr(kho, 'mo_kho_bang', hong)
+    out.clear()
+    kt.check_incoming(lambda muc, s: out.append((muc, s)), str(src))                    # không kiểm được: chỉ ⚠, Bước 0 chạy tiếp
+    assert ('⚠', 'Không kiểm được file trùng tên trên kho: Drive không phản hồi') in out
+
+
 # ---------------------------------------------------------------- --ghi-de trên kho
 def _phien_cu(k, b, ma='p1'):
     """Phiên đã OCR một máy trên kho: ho_so, manifest, tong_ket, bảng rà soát + bảng mới, báo cáo, log; phan_loai của Bước 1."""

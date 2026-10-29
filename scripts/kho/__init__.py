@@ -16,7 +16,7 @@ cách làm với ocr/llm_ocr.py — không dùng google-api-python-client.
 - so_huu.py      đề nghị (người tạo) / nhận (máy quản trị) chuyển sở hữu về kho
 - dung_luong.py  dung lượng kho và Gmail từng người, ngưỡng cảnh báo/chặn, bản ghi _he_thong/dung_luong.json
 - chia_se.py     cấp/thu quyền theo thư mục địa bàn (chỉ quản trị)
-- kiem_tra.py    mục [0] Kho của Bước 0
+- kiem_tra.py    mục [0] Kho của Bước 0; file/thư mục trùng tên trong cây hồ sơ quét (mục [3])
 - vung_tam.py    thư mục tạm ASCII của một lần chạy bước (data/ giả + nhật ký từng pha), chỉ xóa khi đã kiểm trên kho
 - khoa.py        khóa thuê trên _he_thong/khoa/ (tạo rồi liệt kê, sớm nhất thắng, hạn theo giờ Drive, gia hạn ở luồng nền)
 - su_kien.py     nhật ký sự kiện chung _he_thong/su_kien/<ngày>/<máy>_<job>.jsonl
