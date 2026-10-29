@@ -13,6 +13,7 @@ Người làm vẫn di chuyển được file của người khác (đã kiểm 
   xu_ly(kho)                                            (token kho) làm mọi yêu cầu thung_rac, ghi kết quả vào chính file yêu cầu rồi
                                                          chuyển sang _he_thong/yeu_cau/da_xu_ly/; yêu cầu dia_ban chỉ báo, để nguyên
   ket_thuc(kho, t, d, kết quả)                          (token kho) ghi kết quả một yêu cầu rồi chuyển sang da_xu_ly/
+                                                         (việc nền ghi có kiểm phiên bản: hai lượt chồng nhau không tạo lại file)
 
 Máy quản trị chỉ làm khi yêu cầu hợp lệ: đường dẫn khai đúng là file có ID đó, nằm trong phần đầu ra của một địa bàn (dot/,
 theo_doi/, ban_do/ — không bao giờ dau_vao/, _he_thong/, templates/, chuan/) và người gửi đang có quyền sửa địa bàn đó.
@@ -28,7 +29,7 @@ from datetime import datetime
 
 from kho import so_huu
 from kho.kho import la_dia_ban, tach_ten_hien_thi
-from kho.loi import KhoLoi
+from kho.loi import KhoLoi, KhoXungDot
 
 THU_MUC = '_he_thong/yeu_cau'
 DA_XU_LY = f'{THU_MUC}/da_xu_ly'
@@ -54,9 +55,8 @@ def gui(kho, loai, muc, ly_do='', dia_ban=''):
         ma, hien_thi = ten_dia_ban(dia_ban)
         d.update(dia_ban=hien_thi, ma=ma)
     ten = f'{datetime.now():%Y%m%d_%H%M%S}_{kho.ai.may}_{secrets.token_hex(2)}.json'
-    t = kho.ghi_bytes(f'{THU_MUC}/{ten}', json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
-    kho.dr.sua(t.id, {'properties': {'gk': GK}})          # không gom vào đợt chuyển sở hữu: chủ file là bằng chứng người gửi
-    return t
+    # gk=yeu_cau ngay trong lời gọi tạo file (không qua gk=nhi_phan): không bao giờ lọt vào đợt chuyển sở hữu — chủ file là bằng chứng
+    return kho.ghi_bytes(f'{THU_MUC}/{ten}', json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'), thuoc_tinh={'gk': GK})
 
 
 def nguoi_gui_that(kho, t, d):
@@ -86,11 +86,12 @@ def dang_cho(kho, loai=None):
     return [(t, d) for t, d in cho_xu_ly(kho) if loai is None or d.get('loai') == loai]
 
 
-def ket_thuc(kho, t, d, ket_qua):
+def ket_thuc(kho, t, d, ket_qua, neu_phien_ban=None):
     """(Token kho) Ghi kết quả vào chính file yêu cầu (thung_rac: [(đường dẫn, kết quả)]; dia_ban: 'xong' | 'tu_choi: …') rồi chuyển
-    sang da_xu_ly/."""
+    sang da_xu_ly/. neu_phien_ban (việc nền: phiên bản đọc ngay trước khi làm): lượt khác vừa ghi / dời yêu cầu này → KhoXungDot,
+    không tạo lại file ở chỗ cũ."""
     d.update(ket_qua=ket_qua, xu_ly_luc=datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), xu_ly_boi=kho.ai.email)
-    kho.ghi_bytes(t.duong_dan, json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    kho.ghi_bytes(t.duong_dan, json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'), neu_phien_ban=neu_phien_ban)
     kho.di_chuyen(t.duong_dan, f'{DA_XU_LY}/{t.duong_dan.rsplit("/", 1)[1]}')
 
 
@@ -122,6 +123,8 @@ def _bo_mot(kho, m, nguoi_gui):
 
 def xu_ly(kho):
     """(Token kho) Làm mọi yêu cầu thung_rac đang chờ; yêu cầu dia_ban để nguyên cho quản trị, chỉ đưa vào báo cáo với 'cho_quan_tri'.
+    Hai lượt chồng nhau (lịch 10 phút + ▶ Chạy ngay): yêu cầu lượt kia đã làm (không còn ở chỗ cũ / đã đổi) thì bỏ qua. Lỗi Drive khi
+    ghi kết quả / dời một yêu cầu chỉ ghi vào báo cáo ('loi: …'), các yêu cầu sau vẫn làm.
     → [{'yeu_cau', 'tu', 'ket_qua': [(đường dẫn, kết quả)]} | {'yeu_cau', 'tu', 'ket_qua': [], 'cho_quan_tri': True, 'dia_ban'}]."""
     bao_cao = []
     for t, d in cho_xu_ly(kho):
@@ -129,19 +132,37 @@ def xu_ly(kho):
         if d.get('loai') == 'dia_ban':
             bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': [], 'cho_quan_tri': True, 'dia_ban': d.get('dia_ban')})
             continue
+        try:
+            hien = kho.thong_tin(t.duong_dan)
+        except KhoLoi as e:
+            bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': [(t.duong_dan, f'loi: {e}')]})
+            continue
+        if hien is None or hien.id != t.id:
+            continue                                        # lượt khác vừa làm xong và dời yêu cầu này
+        t = hien
         ket = []
-        nguoi_gui = nguoi_gui_that(kho, t, d)
-        for m in d.get('muc') or []:
-            try:
-                if nguoi_gui is None:
-                    kq = 'tu_choi: người gửi khai trong yêu cầu không khớp chủ / người sửa cuối của file yêu cầu trên Drive'
-                elif d.get('loai') != 'thung_rac':
-                    kq = 'tu_choi: loại yêu cầu lạ'
-                else:
-                    kq = _bo_mot(kho, m, nguoi_gui)
-            except KhoLoi as e:
-                kq = f'loi: {e}'
-            ket.append((m.get('duong_dan'), kq))
-        ket_thuc(kho, t, d, ket)
+        try:
+            if d.get('xu_ly_boi') and isinstance(d.get('ket_qua'), list):     # lượt trước đã ghi kết quả nhưng chưa dời được
+                ket = [tuple(x) for x in d['ket_qua']]
+                kho.di_chuyen(t.duong_dan, f'{DA_XU_LY}/{ten}')
+                bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': ket})
+                continue
+            nguoi_gui = nguoi_gui_that(kho, t, d)
+            for m in d.get('muc') or []:
+                try:
+                    if nguoi_gui is None:
+                        kq = 'tu_choi: người gửi khai trong yêu cầu không khớp chủ / người sửa cuối của file yêu cầu trên Drive'
+                    elif d.get('loai') != 'thung_rac':
+                        kq = 'tu_choi: loại yêu cầu lạ'
+                    else:
+                        kq = _bo_mot(kho, m, nguoi_gui)
+                except KhoLoi as e:
+                    kq = f'loi: {e}'
+                ket.append((m.get('duong_dan'), kq))
+            ket_thuc(kho, t, d, ket, neu_phien_ban=t.phien_ban)
+        except KhoXungDot as e:
+            ket = [(t.duong_dan, f'bo_qua: lượt khác vừa ghi / dời yêu cầu này — để lượt sau ({e})')]
+        except KhoLoi as e:
+            ket = ket + [(t.duong_dan, f'loi: ghi kết quả / dời yêu cầu không được — lượt sau làm lại ({e})')]
         bao_cao.append({'yeu_cau': ten, 'tu': d.get('tu'), 'ket_qua': ket})
     return bao_cao

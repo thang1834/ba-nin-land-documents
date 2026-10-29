@@ -554,14 +554,20 @@ def main():
         raise SystemExit('✗ --dung-lai-chi-muc chỉ dùng ở chế độ kho Drive (KHO_BACKEND=drive)')
     kq = {}
     try:
+        truoc = None
+        if args.dung_lai_chi_muc and ng.tren_kho:
+            from kho import trang_thai
+            truoc = trang_thai.doc(ng.k, ng.b, ng.dia_ban)      # bảng lúc bắt đầu dựng: ô bộ chạy ghi sau đó không bị ảnh chụp đè
         text = build(root, args.dia_ban, ng, kq)
         print(text)
         if args.dung_lai_chi_muc and kq:
             from kho import trang_thai
             dong = chi_muc(ng, kq)
-            if dong:
-                trang_thai.ghi(ng.k, ng.b, ng.dia_ban, dong)
+            moi_hon = trang_thai.ghi(ng.k, ng.b, ng.dia_ban, dong, truoc=truoc).xung_dot if dong else []
             print(f'\n📋 Đã dựng lại bảng TRANG_THAI của {ng.dia_ban}: {len(dong)} phiên')
+            if moi_hon:
+                print(f'⚠ Giữ {len(moi_hon)} ô bộ chạy vừa ghi trong lúc dựng (mới hơn ảnh chụp): '
+                      + ', '.join(sorted({f'{x["khoa"]} {x["cot"]}' for x in moi_hon})[:5]))
         if not args.khong_ghi and ng.tren_kho:
             t = ng.k.ghi_bytes(f'_he_thong/tinh_trang/TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md', text.encode('utf-8'))
             print(f'\n📄 Đã ghi lên kho: {t.duong_dan}')

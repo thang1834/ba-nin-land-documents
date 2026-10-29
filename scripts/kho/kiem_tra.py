@@ -145,7 +145,11 @@ def _cho_chuyen(report, dr, bay_gio):
 
 
 def _dung_luong_kho(report, kho, bay_gio):
-    dl_kho = dung_luong.doc_ban_ghi_kho(kho)
+    try:
+        dl_kho = dung_luong.doc_ban_ghi_kho(kho)
+    except dung_luong.BanGhiHong as e:            # bản ghi lạ dạng: báo, mục [0] kiểm tiếp
+        report(WARN, str(e))
+        return
     if dl_kho is None:
         report(WARN, f'Chưa có số liệu dung lượng kho ({dung_luong.BAN_GHI_KHO}) — máy quản trị chưa chạy kho_nhan_so_huu.py '
                      'hoặc chưa chia sẻ thư mục _he_thong cho Gmail này')

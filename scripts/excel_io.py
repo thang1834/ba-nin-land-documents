@@ -15,6 +15,7 @@ một LibreOffice đang chạy sẽ chuyển việc cho tiến trình đó và c
 Từng pha chậm (kiểm công thức, chuyển file) đều in một dòng trước khi làm để log trên giao diện cho thấy đang ở đâu.
 """
 
+import locale
 import subprocess
 import tempfile
 import time
@@ -75,9 +76,11 @@ def lenh_soffice(*tham_so):
 
 
 def chay_soffice(cmd, viec, timeout=LO_TIMEOUT):
-    """subprocess.run cho lệnh LibreOffice: hết giờ → RuntimeError nói rõ việc và cách xử lý (tiến trình con bị giết)."""
+    """subprocess.run cho lệnh LibreOffice: hết giờ → RuntimeError nói rõ việc và cách xử lý (tiến trình con bị giết).
+    soffice in theo bảng mã ANSI của Windows (locale.getencoding(), không theo chế độ -X utf8 của script): đọc bằng bảng mã đó,
+    errors='replace' — trước 29/10/2026 đường dẫn có dấu làm luồng đọc stdout chết, log có traceback '_readerthread' (rà soát T4-208)."""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding=locale.getencoding(), errors='replace', timeout=timeout)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'LibreOffice không trả lời sau {timeout} s khi {viec}. Kết thúc tiến trình soffice.exe / soffice.bin còn treo '
                            '(Task Manager), đóng cửa sổ LibreOffice rồi chạy lại; nếu vẫn vậy, mở file bằng Excel và Lưu dưới dạng .xlsx') from None
@@ -93,7 +96,9 @@ def convert_with_libreoffice(path, out_dir, timeout=LO_TIMEOUT):
     proc = chay_soffice(cmd, f'chuyển {Path(path).name}', timeout=timeout)
     out = out_dir / (Path(path).stem + '.xlsx')
     if proc.returncode != 0 or not out.exists():
-        raise RuntimeError(f'LibreOffice không chuyển được {Path(path).name}: {proc.stderr.strip() or proc.stdout.strip()}')
+        chi_tiet = (proc.stderr or '').strip() or (proc.stdout or '').strip() or f'mã thoát {proc.returncode}, không ra file'
+        raise RuntimeError(f'LibreOffice không chuyển được {Path(path).name} — mở file bằng Excel, Lưu dưới dạng .xlsx rồi chạy lại. '
+                           f'Chi tiết: {chi_tiet}')
     print(f'   · LibreOffice chuyển xong sau {time.time() - t0:.0f} s', flush=True)
     return out
 

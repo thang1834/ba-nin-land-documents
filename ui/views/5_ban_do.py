@@ -4,7 +4,8 @@ theo NHIỀU BỘ bản đồ (trước / sau quy hoạch…): BỘ CHÍNH tô m
 (ban_do/CAP_NHAT_THUA.xlsx); BỘ PHỤ chỉ vẽ viền màu riêng để so sánh (bảng lớp có icon mắt bật/tắt từng bộ, lọc "chỉ thửa khác
 nhau", gạt so sánh trái/phải). Bố cục: bản đồ bên trái, cột phải chỉ hiện khi bấm thửa (thông tin Bước 1, DGN hai bộ cạnh nhau,
 ô cập nhật tự lưu). Dưới: thông tin tờ, KML, đối chiếu Bước 1, so sánh hai bộ; rồi khối file DGN theo bộ (bảng trạng thái, đọc lại,
-xóa, thêm/xóa bộ, chọn bộ chính). Không cần Bước 2, 3. Logic ở ui/core/ban_do.py.
+bỏ file / bỏ bộ — .dgn dời sang dau_vao/ban_do/_cu_<giờ>/, không xóa —, thêm bộ, chọn bộ chính). Không cần Bước 2, 3. Logic ở
+ui/core/ban_do.py.
 Chế độ kho Drive (KHO): bộ, tờ, kết quả Bước 1 và bảng cập nhật đọc từ kho (core/kho_ui, tờ nhớ theo ID + phiên bản Drive); khối file DGN
 tải .dgn lên kho rồi đọc qua bộ chạy (scripts/chay_tren_kho.py --buoc ban_do: kéo .dgn về vùng tạm, MicroStation trên máy này đọc, đẩy tờ
 lên kho), bảng file dựng từ thuộc tính tờ trên kho; Hủy tắt riêng script đọc — tờ đã xong vẫn được đẩy. Không xóa bộ / file trên kho.
@@ -685,6 +686,7 @@ class BanDoTuongTac(MacroElement):
 # ---------------------------------------------------------------- 0. bố cục phẳng (trước 24/10/2026) → bộ bản đồ, một lần
 CCT = paths.load_script('chuyen_cau_truc_du_lieu.py')
 XB = paths.load_script('xuat_ban_do.py')
+XBN = paths.load_script('xuat_ban_do_ngam.py')
 _dd = {'INPUT_BAN_DO': cfg.INPUT_BAN_DO, 'BAN_DO_DIR': cfg.BAN_DO_DIR, 'BAN_DO_BO': cfg.BAN_DO_BO}
 _phang = None if KHO else CCT.bo_ban_do_phang(_dd)
 if _phang:
@@ -703,7 +705,11 @@ if _phang:
 # Không gọi là "xuất" (người dùng chốt 24/10/2026): không có bản sao nào được ghi đi nơi khác.
 NHAN_DOC = 'Đọc bản đồ'
 status = runner.status()
-dang_doc = status['running'] and status['label'] == NHAN_DOC
+doc_runner = status['running'] and status['label'] == NHAN_DOC
+# Lần đọc ngầm (xuat_ban_do_ngam.bat, tách khỏi giao diện) đang chạy cũng khóa nút Đọc / Bỏ / tải .dgn như khi runner đang đọc:
+# hai lượt chồng nhau bám chung một MicroStation, Bỏ thì dời thư mục bên kia đang ghi (rà soát T4-201, 29/10/2026)
+ngam = None if doc_runner else XBN.dang_doc_ngam()
+dang_doc = doc_runner or bool(ngam)
 if KHO:
     from core import kho_ui
     kho_ui.xoa_loi()
@@ -729,14 +735,21 @@ def _nap_to_kho(file_id, phien_ban):
 
 
 def _tj(so_to, ma_bo):
+    """Tờ của một bộ; đọc lỗi (kho, JSON hỏng — chép dở, sửa tay) → tờ rỗng mang 'loi' để trang hiện st.error, không traceback."""
+    doc_lai = 'đọc lại file .dgn của tờ ở khối "File bản đồ (.dgn)" cuối trang (chọn file → Đọc lại)'
     if KHO:
         t = kho_ui.tep_to(so_to, ma_bo)
         try:
             return _nap_to_kho(t.id, t.phien_ban)
         except KhoLoi as e:
             return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({e})'}
+        except ValueError as e:
+            return {'to': so_to, 'thua': [], 'loi': f'không đọc được JSON tờ trên kho ({e}) — {doc_lai}'}
     p = cfg.thu_muc_bo_ban_do(ma_bo)['JSON'] / f'{so_to}.json'
-    return _nap_to(str(p), p.stat().st_mtime)
+    try:
+        return _nap_to(str(p), p.stat().st_mtime)
+    except ValueError as e:
+        return {'to': so_to, 'thua': [], 'loi': f'không đọc được {p.name} ({e}) — file hỏng / chép dở: {doc_lai}'}
 
 
 def _dgn_doi_so(tm, ten):
@@ -759,13 +772,22 @@ def _chay_doc(ma_bo, args, cac_file):
 
 def _bat_dau_doc():
     """Chạy ngay dưới ô tải lên ở lượt vẽ sau khi chọn file (không trong callback, để thanh tiến độ tải lên kho hiện được): lưu vào
-    dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho từng file) rồi đọc ngay, không cần nút."""
+    dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho từng file) rồi đọc ngay, không cần nút.
+    → False khi bỏ vì tab khác vừa đổi địa bàn (giữ nguyên lượt vẽ để còn thấy cảnh báo), True khi trang cần vẽ lại."""
+    from core import kho_ui
     files = st.session_state.get('up_dgn') or []
     if not files:
-        return
+        return True
+    if st.session_state.get('dia_ban_doi_luot_nay') or st.session_state.get('dia_ban_chon_cua') not in (None, cfg.DIA_BAN):
+        # Tab khác vừa đổi địa bàn (biến cả tiến trình) giữa lượt chọn file và lượt chạy này — app.py đã nạp lại trang theo địa bàn mới
+        # (dia_ban_doi_luot_nay) nhưng file vẫn còn trong ô tải lên: không ghi .dgn / đọc trên địa bàn mới (rà soát RV-1 của T5-101)
+        st.session_state['loi_doc'] = ('Địa bàn vừa được đổi ở tab khác — file .dgn chưa được lưu, chưa đọc. Kiểm lại địa bàn và bộ '
+                                       'rồi chọn lại file.')
+        kho_ui.bo_file_tai_len(files)       # chọn lại thì chỉ file mới được đọc, không kèm bản vừa bỏ
+        return False
     if runner.is_running():
         st.session_state['loi_doc'] = f'Đang chạy "{runner.label}", chờ xong hoặc bấm Hủy rồi chọn file lại.'
-        return
+        return True
     ma_bo = st.session_state.get('bo_dgn') or BO['chinh']
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
     if KHO:
@@ -775,22 +797,26 @@ def _bat_dau_doc():
                                     tien_do=lambda i, n, ten: thanh.progress(i / n, text=f'Đang tải lên kho {i + 1}/{n}: {ten}'))
         except (KhoLoi, ValueError) as e:
             st.session_state['loi_doc'] = f'Không tải lên kho được: {e}'
-            return
+            return True
+        finally:
+            kho_ui.bo_file_tai_len(files)   # đã dùng xong: bỏ khỏi bộ nhớ Streamlit (giữ tới khi đóng tab nếu không bỏ — T9-204)
         ten_file = [ten for ten, p, _ in kq if p]
         if len(ten_file) < len(kq):
             st.session_state['loi_doc'] = 'Không tải lên: ' + '; '.join(f'{ten} — {gc}' for ten, p, gc in kq if not p)
         if not ten_file:
-            return
+            return True
     else:
         tm['DGN'].mkdir(parents=True, exist_ok=True)
         ten_file = [Path(f.name).name for f in files]   # chỉ tên trần: tên gửi lên có "..\" hay ổ đĩa không ghi ra ngoài thư mục bộ
         for f, ten in zip(files, ten_file):
             (tm['DGN'] / ten).write_bytes(f.getbuffer())
+        kho_ui.bo_file_tai_len(files)
     so_to = (st.session_state.get('so_to_nhap') or '').strip()
     args = ['--dgn', *[_dgn_doi_so(tm, t) for t in ten_file]] + (['--to', so_to] if so_to and len(ten_file) == 1 else [])
     loi = _chay_doc(ma_bo, args, ten_file)
     if loi:
         st.session_state['loi_doc'] = loi
+    return True
 
 
 def _huy_doc_kho():
@@ -799,7 +825,10 @@ def _huy_doc_kho():
     xong (đang đẩy, kiểm) thì để bộ chạy làm nốt."""
     from ban_do import doc_dgn
     from kho import ke_hoach, vung_tam
-    vt = next((v for v in vung_tam.con_sot() if v.trang_thai().get('buoc') == ke_hoach.BAN_DO), None)
+    # chỉ vùng tạm của lần đọc đang chạy (tạo từ lúc runner bắt đầu): vùng tạm cũ treo lại từ lần trước (máy treo, mất điện) có
+    # pid_script đã chết, PID có thể đã cấp cho chương trình khác — không taskkill nhầm (rà soát T4-203)
+    bat_dau = runner.started_at.strftime('%Y%m%d_%H%M%S') if runner.started_at else ''
+    vt = next((v for v in vung_tam.con_sot() if v.trang_thai().get('buoc') == ke_hoach.BAN_DO and v.job >= bat_dau), None)
     tt = vt.trang_thai() if vt else {}
     if tt.get('pha') == 'chay' and tt.get('pid_script'):
         subprocess.run(['taskkill', '/PID', str(tt['pid_script']), '/T', '/F'], capture_output=True)
@@ -939,10 +968,11 @@ def _khoi_dgn():
         if KHO:
             ct4.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
         else:
-            with ct4.popover(f'Xóa bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), use_container_width=True):
-                st.markdown(f'Xóa **toàn bộ** file .dgn và {tong_to.get(ma_bo, 0)} tờ đã đọc của bộ "{_ten_bo(ma_bo)}". Không hoàn tác được.'
+            with ct4.popover(f'Bỏ bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), use_container_width=True):
+                st.markdown(f'Dời **toàn bộ** file .dgn của bộ "{_ten_bo(ma_bo)}" sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa — chép về '
+                            f'`dau_vao/ban_do/<bộ>/` là dùng lại) và bỏ {tong_to.get(ma_bo, 0)} tờ đã đọc (đọc lại được từ .dgn).'
                             + (' CAP_NHAT_THUA.xlsx (theo địa bàn) giữ nguyên.' if ma_bo == BO['chinh'] else ''))
-                if st.button('Xóa hẳn bộ', type='primary', key=f'btn_xoa_bo_{ma_bo}'):
+                if st.button('Bỏ bộ, dời .dgn sang _cu_', type='primary', key=f'btn_xoa_bo_{ma_bo}'):
                     try:
                         cfg_moi = BD.xoa_bo(ma_bo)
                         _nap_to.clear()
@@ -952,7 +982,7 @@ def _khoi_dgn():
                     except ValueError as e:
                         st.error(str(e))
             if ma_bo == BO['chinh'] and len(BO['bo']) > 1:
-                st.caption('Bộ chính không xóa được khi còn bộ khác: đổi bộ chính trước.')
+                st.caption('Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.')
 
         tm = cfg.thu_muc_bo_ban_do(ma_bo)
         if KHO:                                  # nguồn / số thửa / lỗi / lúc đọc lấy từ thuộc tính tờ trên kho, không tải tờ
@@ -968,8 +998,7 @@ def _khoi_dgn():
                          accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         c2.text_input('Số tờ (tùy chọn)', key='so_to_nhap', disabled=dang_doc,
                       help='Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải đúng 1 file.')
-        if st.session_state.pop('doc_cho', False):
-            _bat_dau_doc()
+        if st.session_state.pop('doc_cho', False) and _bat_dau_doc():
             st.rerun()
         loi_doc = st.session_state.pop('loi_doc', None)
         if loi_doc:
@@ -977,7 +1006,7 @@ def _khoi_dgn():
 
         # --- đang đọc: lần này đọc gì, dải pha + câu đang làm gì, tự làm mới; hoặc kết quả lần đọc vừa xong
         viec_bo, viec_file = BD.viec_doc(status['argv']) if status['label'] == NHAN_DOC else (None, None)
-        if dang_doc:
+        if doc_runner:            # lần đọc ngầm (dang_doc) không có log trong runner — đã báo ở trên
             st.markdown(f'**Đang đọc bộ "{_ten_bo(viec_bo or ma_bo)}"**: '
                         + (f'{len(viec_file)} file — {", ".join(viec_file[:8])}{" …" if len(viec_file) > 8 else ""}' if viec_file
                            else 'mọi file của bộ'))
@@ -1000,6 +1029,9 @@ def _khoi_dgn():
                 _khung_log('Log', s)
 
             _theo_doi()
+        elif ngam:
+            st.warning(f'Đang có lần đọc bản đồ ngầm (xuat_ban_do_ngam, pid {ngam[0]}) — nút Đọc / Bỏ / tải .dgn khóa tới khi xong. Xem '
+                       'tiến độ: `python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai`; dừng: `--dung`.')
         elif status['label'] == NHAN_DOC:
             kq = BD.ket_qua_doc(runner.tail(5000))
             cau, muc = BD.tom_tat_ket_qua(kq, status['returncode'], kho=KHO)
@@ -1050,15 +1082,16 @@ def _khoi_dgn():
             if KHO:
                 b3.caption('Xóa file trên kho: nhờ quản trị (Drive).')
             else:
-                with b3.popover(f'Xóa {len(chon_f)} file đã chọn', disabled=dang_doc or not chon_f):
+                with b3.popover(f'Bỏ {len(chon_f)} file đã chọn', disabled=dang_doc or not chon_f):
                     so_to_xoa = sum(len(f['to']) for f in ds if f['ten'] in chon_f)
-                    st.markdown(f'Xóa **{len(chon_f)} file .dgn** và **{so_to_xoa} tờ** đọc từ chúng (JSON + dữ liệu thô) trong bộ "{_ten_bo(ma_bo)}". '
-                                'Cập nhật thực địa trong CAP_NHAT_THUA.xlsx giữ nguyên. Không hoàn tác được.')
-                    if st.button('Xóa hẳn', type='primary', key='btn_xoa_ok'):
+                    st.markdown(f'Dời **{len(chon_f)} file .dgn** sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa) và bỏ **{so_to_xoa} tờ** đọc từ '
+                                f'chúng (JSON + dữ liệu thô, đọc lại được) trong bộ "{_ten_bo(ma_bo)}". Cập nhật thực địa trong '
+                                'CAP_NHAT_THUA.xlsx giữ nguyên.')
+                    if st.button('Dời sang _cu_', type='primary', key='btn_xoa_ok'):
                         da_xoa = [t for n in chon_f for t in BD.xoa_dgn(n, ma_bo=ma_bo)]
                         _nap_to.clear()
                         st.session_state.pop(f'bang_dgn_{ma_bo}', None)
-                        st.toast(f'Đã xóa {len(chon_f)} file, {len(da_xoa)} tờ')
+                        st.toast(f'Đã dời {len(chon_f)} file sang dau_vao/ban_do/_cu_…, bỏ {len(da_xoa)} tờ')
                         st.rerun()
             if b4.button('Đọc lại tất cả', key='btn_doc_tat_ca', disabled=dang_doc, help='Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có'):
                 loi = _chay_doc(ma_bo, ['--ghi-de', '--doc-lai'], [f['ten'] for f in ds])
@@ -1123,13 +1156,14 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
     from kho.kho import Kho as _Kho
 
     @st.cache_resource(ttl=1800, show_spinner='Đang kết nối kho Drive…')
-    def _ket_noi_kho_theo(lop_kho):
+    def _ket_noi_kho_theo(lop_kho, moc):
         """lop_kho = id lớp Kho đang nạp: F5 sau khi sửa scripts/kho (core/nap_lai nạp lại) thì kết nối mới — đối tượng của lớp cũ
-        không pickle được trong st.cache_data (_tep_cap_nhat)."""
+        không pickle được trong st.cache_data (_tep_cap_nhat). moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail /
+        đăng nhập lại → kết nối mới."""
         return BD.ket_noi_kho()
 
     def _ket_noi_kho():
-        return _ket_noi_kho_theo(id(_Kho))
+        return _ket_noi_kho_theo(id(_Kho), kho_ui.moc_dang_nhap())
 
     @st.cache_data(ttl=20, show_spinner=False)
     def _tep_cap_nhat(dia_ban):
@@ -1194,11 +1228,20 @@ if KHO:
     except KhoLoi as e:
         st.error(f'Không đọc được bảng cập nhật trên kho: {e}')
         st.stop()
+    # Thửa tab này vừa tự lưu đè lên bảng đã nạp tới khi phiên bản bảng trên kho đổi (hết 20 s nhớ _tep_cap_nhat thì đọc lại cả bảng):
+    # khỏi đọc lại cả bảng sau mỗi ô — rà soát T7-201, trước 29/10/2026 mỗi ô 3 đọc Sheets, nhập nhanh chạm hạn mức 60 đọc/phút/người
+    vua_luu = st.session_state.get('cn_vua_luu')
+    if t_cn and vua_luu and vua_luu[0] == (t_cn.id, cn_mtime):
+        cap_nhat = {**cap_nhat, **vua_luu[1]}
     nhan_cn = f'Google Sheet {BD.cap_nhat_tren_kho(cfg.DIA_BAN)} trên kho'
 else:
     p_cn = cfg.BAN_DO_CAP_NHAT
     cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
-    cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+    try:
+        cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
+    except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
+        st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {e}')
+        st.stop()
     nhan_cn = paths.rel(p_cn)
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}
@@ -1424,11 +1467,12 @@ with c_the:
             else:
                 st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chọn *Đã xác minh* để xác nhận; chỉ sửa tên nếu thực địa khác.')
             # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
-            # Khóa widget gồm địa bàn + TDP + thửa + lần lưu (mtime file): Streamlit giữ giá trị theo key, nên đổi địa bàn/TDP
-            # hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới — không còn chuyện ô cũ "khác gốc mới" rồi tự ghi.
+            # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
+            # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
+            # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
             # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
             goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
-            k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{cn_mtime}_'
+            k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
             XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
             # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
             # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
@@ -1437,20 +1481,26 @@ with c_the:
                 if khoi_tao[c] not in ds:
                     st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
                     khoi_tao[c] = ''
+            # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
+            g = st.session_state.get('cn_goc')
+            if g is None or g[0] != k or k + 'chu' not in st.session_state:
+                g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
+            khoi_tao_ve, cn_ve = g[1], g[2]
             for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
                 st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
                            + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
             with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
                 gia_tri = {
-                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao['Chủ sử dụng xác minh'], key=k + 'chu'),
-                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao['Xác minh chủ']), key=k + 'xm'),
-                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao['Tình trạng cấp GCN']), key=k + 'gcn'),
-                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao['Số điện thoại'], key=k + 'dt'),
-                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao['Ghi chú'], height=70, key=k + 'gc'),
+                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
+                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao_ve['Xác minh chủ']), key=k + 'xm'),
+                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao_ve['Tình trạng cấp GCN']), key=k + 'gcn'),
+                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao_ve['Số điện thoại'], key=k + 'dt'),
+                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
                 }
-                thay_doi = any(BD.T.chuan_so(gia_tri[c]) != khoi_tao[c] for c in BD.CAP_NHAT_SUA)   # so sau khi chuẩn hóa như lúc ghi
-                if thay_doi:
-                    loi = BD.kiem_cap_nhat(gia_tri)
+                doi = [c for c in BD.CAP_NHAT_SUA if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
+                if doi:
+                    ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi: giá trị mới nhất, không ghi trả về cũ
+                    loi = BD.kiem_cap_nhat(ghi)
                     if loi:
                         for e in loi:
                             st.error(e + ' — chưa lưu.')
@@ -1458,16 +1508,25 @@ with c_the:
                         try:
                             if KHO:
                                 k_kho, b_kho = _ket_noi_kho()
-                                _, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, gia_tri, cn)
-                                _tep_cap_nhat.clear()
-                                _nap_cap_nhat_kho.clear()
+                                ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
+                                rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong)
+                                if t_cn and not kq.xung_dot:          # ghi đủ: giữ bản vừa lưu, không đọc lại cả bảng
+                                    moc = (t_cn.id, cn_mtime)
+                                    cu = vua_luu[1] if vua_luu and vua_luu[0] == moc else {}
+                                    st.session_state['cn_vua_luu'] = (moc, {**cu, khoa: rec})
+                                else:                                  # bảng vừa tạo / có ô không ghi được → đọc lại
+                                    _tep_cap_nhat.clear()
+                                    _nap_cap_nhat_kho.clear()
                                 st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
                             else:
-                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, gia_tri)
+                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
+                            st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
                             st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''))
                             st.rerun()
                         except PermissionError:
                             st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
+                        except OSError as e:
+                            st.error(f'Không ghi được bảng cập nhật: {e} — giá trị vẫn còn trong ô, sửa lại ô để lưu lại.')
                         except KhoLoi as e:
                             st.error(f'Không lưu được lên kho: {e} (giá trị vẫn còn trong ô)')
                 st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')

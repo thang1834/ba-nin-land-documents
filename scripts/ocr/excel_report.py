@@ -8,6 +8,7 @@ DoiChieu chỉ còn định dạng dòng 6; mẫu khác còn dữ liệu cũ ở
 """
 
 import copy
+import locale
 import re
 import shutil
 import subprocess
@@ -326,7 +327,8 @@ def recalc_check(report_path, expected_rows, log_dir):
         import excel_io                       # cùng lệnh LibreOffice với hồ sơ riêng (không bị cửa sổ LibreOffice đang mở nuốt lệnh)
         cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(outdir), str(src))
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding=locale.getencoding(), errors='replace',
+                                  timeout=600)     # soffice in theo bảng mã ANSI (như excel_io.chay_soffice)
         except Exception as e:  # noqa: BLE001
             result['loi'].append(f'LibreOffice lỗi: {e}')
             return result

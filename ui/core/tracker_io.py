@@ -9,6 +9,8 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 
 import os
 import shutil
+import tempfile
+import threading
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -46,9 +48,13 @@ def check_rules(row):
 
 def load(path):
     """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi NFC (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại
-    bằng check_rules."""
+    bằng check_rules. Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu cách xử lý."""
     path = Path(path)
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if T.TRACKER_SHEET not in wb.sheetnames:
+        wb.close()
+        raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
+                         f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
     ws = wb[T.TRACKER_SHEET]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
@@ -80,6 +86,31 @@ def diff(original, edited):
     return changes
 
 
+def gop_sua(sua, rows, hien, edited):
+    """Đệm ô vàng đã sửa chưa lưu của trang Sổ theo dõi: sua = {Mã tờ-thửa: {cột: (giá trị lúc bắt đầu sửa, giá trị mới)}} (sửa tại
+    chỗ). Gộp ô vừa sửa trên bảng (diff(hien, edited) — hien là các dòng đang hiện, đã phủ đệm) vào đệm; giá trị lúc bắt đầu sửa lấy
+    từ sổ vừa nạp (rows) lần đầu ô được sửa — để lưu kèm, ô người khác sửa sau đó không bị đè. Ô mang đúng giá trị đang có trong sổ
+    thì bỏ khỏi đệm. → sua."""
+    theo_khoa = {r[KEY]: r for r in rows}
+    for k, d in diff(hien, edited).items():
+        o = sua.setdefault(k, {})
+        for c, v in d.items():
+            o[c] = (o[c][0] if c in o else _s(theo_khoa.get(k, {}).get(c)), v)
+    for k in list(sua):
+        if k in theo_khoa:
+            sua[k] = {c: gm for c, gm in sua[k].items() if gm[1] != _s(theo_khoa[k].get(c))}
+        if not sua[k]:
+            del sua[k]
+    return sua
+
+
+def doi_ngoai(sua, rows):
+    """Ô trong đệm sửa (gop_sua) mà sổ vừa nạp (rows) không còn giữ giá trị lúc bắt đầu sửa — đã bị ghi ngoài (Excel, máy khác) sau
+    đó. → [(Mã tờ-thửa, cột)]."""
+    theo_khoa = {r[KEY]: r for r in rows}
+    return [(k, c) for k, o in sua.items() if k in theo_khoa for c, (g, _) in o.items() if _s(theo_khoa[k].get(c)) != g]
+
+
 def validate(changes):
     """Từ chối cột không phải cột vàng và giá trị ngoài dropdown. → danh sách lỗi (rỗng = hợp lệ)."""
     errors = []
@@ -92,13 +123,28 @@ def validate(changes):
     return errors
 
 
+_KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
+
+
+class SoDaDoi(RuntimeError):
+    """apply_changes: sổ bị ghi ở nơi khác (Bước 2 chạy ngoài app, Excel) trong lúc đang lưu — không ghi."""
+
+
 def apply_changes(path, changes, backup_dir=None):
-    """Ghi thay đổi vào file (chỉ cột vàng). Sao lưu trước; ném PermissionError khi file đang mở; KeyError khi khóa lạ."""
+    """Ghi thay đổi vào file (chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa), áp lên bản vừa nạp trong khóa, qua tên
+    tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa lúc nạp và lúc ghi (không đè),
+    PermissionError khi file đang mở; KeyError khi khóa lạ."""
     errors = validate(changes)
     if errors:
         raise ValueError('; '.join(errors))
-    path = Path(path)
+    with _KHOA_GHI:
+        return _ghi_so(Path(path), changes, backup_dir)
+
+
+def _ghi_so(path, changes, backup_dir):
+    """Thân apply_changes (chạy trong khóa ghi)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
+    dau = T.dau_so(path)
     wb = openpyxl.load_workbook(path)
     ws = wb[T.TRACKER_SHEET]
     hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
@@ -109,8 +155,11 @@ def apply_changes(path, changes, backup_dir=None):
         if v not in (None, ''):
             row_of[T.chuan_so(v)] = r
     for key in changes:
+        if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
+            raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
+                           'dòng đó bằng Excel, hoặc bỏ sửa ở dòng đó ("Làm mới từ file")')
         if key not in row_of:
-            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi')
+            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "Làm mới từ file" rồi sửa lại')
     for key, d in changes.items():
         r = row_of[key]
         for c, v in d.items():
@@ -120,9 +169,16 @@ def apply_changes(path, changes, backup_dir=None):
                 cell.number_format = '@'
     backup_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
-    tmp = path.with_name(path.stem + '.tmp.xlsx')
-    wb.save(tmp)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        if T.dau_so(path) != dau:                  # Bước 2 dòng lệnh / Excel vừa ghi sổ sau lúc nạp: không đè bản đó
+            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return len(changes)
 
 
