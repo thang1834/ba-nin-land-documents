@@ -219,7 +219,8 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script, sr=None):
         kho, sr = _mo(kho, a.vai, sr)
         kh = ke_hoach.lap(a.buoc, dia_ban, a.dot, tham_so)
         vt = vung_tam.tao(a.buoc, a.dot)
-        vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script, tham_so=list(tham_so))
+        vt.ghi_trang_thai(dia_ban=dia_ban, vai=a.vai, script=script, tham_so=list(tham_so),
+                          pid_bo_chay=os.getpid())           # xuat_ban_do_ngam.py --dung tìm vùng tạm của lần chạy ngầm theo PID này
         tham_so_goc = list(tham_so)
         kho.ai = dataclasses.replace(kho.ai, viec=vt.job)
         nk = NhatKySuKien(kho, vt.job)
