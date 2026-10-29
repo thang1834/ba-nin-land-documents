@@ -31,6 +31,9 @@ import config
 
 OPENPYXL_SUFFIXES = {'.xlsx', '.xlsm'}
 LO_TIMEOUT = 300                                # giây chờ tối đa một lệnh LibreOffice headless
+HO_SO_DAI = 140                                 # đường dẫn hồ sơ LibreOffice dài hơn từng này ký tự thì soffice có thể tự dừng 0xC0000409
+                                                # (đo 29/10/2026, LibreOffice trên máy phát triển: ≤ 147 chạy; 150–160 lần nào cũng dừng;
+                                                # ≥ 164 lần đầu của hồ sơ mới dừng, lần sau chạy)
 
 
 def _uncached_formulas(path):
@@ -110,18 +113,28 @@ def ly_do_soffice(proc):
         ma = f'0x{ma & 0xFFFFFFFF:08X}'
     chi_tiet = ((proc.stderr or '').strip() or (proc.stdout or '').strip())[-300:]
     kq = f'mã thoát {ma}: {chi_tiet}' if chi_tiet else f'mã thoát {ma}, LibreOffice không in lý do'
-    if ma == '0xC0000409':          # soffice tự dừng khi tạo hồ sơ mới ở đường dẫn quá dài (đo 29/10/2026: từ ~150 ký tự)
-        kq += f' — LibreOffice không tạo được hồ sơ {thu_muc_ho_so_lo()} vì đường dẫn quá dài: đặt dữ liệu ở thư mục ngắn (ví dụ C:\\BaNin)'
+    ho_so = thu_muc_ho_so_lo().resolve()
+    if ma == '0xC0000409' and len(str(ho_so)) > HO_SO_DAI:      # mã fast-fail chung: chỉ đổ cho đường dẫn khi hồ sơ thật sự nằm sâu
+        kq += f' — LibreOffice không tạo được hồ sơ {ho_so} vì đường dẫn quá dài: đặt dữ liệu ở thư mục ngắn (ví dụ C:\\BaNin)'
     return kq
 
 
-def chay_soffice(cmd, viec, timeout=LO_TIMEOUT):
-    """subprocess.run cho lệnh LibreOffice: hết giờ → RuntimeError nói rõ việc và cách xử lý (tiến trình con bị giết)."""
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f'LibreOffice không trả lời sau {timeout} s khi {viec}. Kết thúc tiến trình soffice.exe / soffice.bin còn treo '
-                           '(Task Manager), đóng cửa sổ LibreOffice rồi chạy lại; nếu vẫn vậy, mở file bằng Excel và Lưu dưới dạng .xlsx') from None
+def chay_soffice(cmd, viec, timeout=LO_TIMEOUT, ra=None):
+    """subprocess.run cho lệnh LibreOffice: hết giờ → RuntimeError nói rõ việc và cách xử lý (tiến trình con bị giết). ra (file lệnh phải
+    tạo): soffice thoát mã khác 0 mà chưa có file thì chạy lại đúng một lần — mỗi tiến trình một hồ sơ mới (thu_muc_ho_so_lo), ở đường
+    dẫn dài lần khởi động đầu của hồ sơ mới tự dừng 0xC0000409, lần sau chạy (rà soát RV-3)."""
+    for lan in range(2 if ra is not None else 1):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f'LibreOffice không trả lời sau {timeout} s khi {viec}. Kết thúc tiến trình soffice.exe / soffice.bin còn '
+                               'treo (Task Manager), đóng cửa sổ LibreOffice rồi chạy lại; nếu vẫn vậy, mở file bằng Excel và Lưu dưới '
+                               'dạng .xlsx') from None
+        if ra is None or proc.returncode == 0 or Path(ra).exists():
+            break
+        if lan == 0:
+            print(f'   · LibreOffice dừng khi {viec} ({ly_do_soffice(proc)}) — chạy lại một lần', flush=True)
+    return proc
 
 
 def convert_with_libreoffice(path, out_dir, timeout=LO_TIMEOUT):
@@ -131,8 +144,8 @@ def convert_with_libreoffice(path, out_dir, timeout=LO_TIMEOUT):
     cmd = lenh_soffice('--convert-to', 'xlsx', '--outdir', str(out_dir), str(path))
     print(f'   · LibreOffice đang chuyển {Path(path).name} (chờ tối đa {timeout} s)…', flush=True)
     t0 = time.time()
-    proc = chay_soffice(cmd, f'chuyển {Path(path).name}', timeout=timeout)
     out = out_dir / (Path(path).stem + '.xlsx')
+    proc = chay_soffice(cmd, f'chuyển {Path(path).name}', timeout=timeout, ra=out)
     if proc.returncode != 0 or not out.exists():
         raise RuntimeError(f'LibreOffice không chuyển được {Path(path).name} — chạy lại; còn lỗi thì kết thúc soffice.exe / soffice.bin '
                            'còn chạy trong Task Manager, hoặc mở file bằng Excel, Lưu dưới dạng .xlsx rồi chạy lại. '
@@ -159,7 +172,9 @@ def load_values(path, log=None):
             reason = f'{n} ô công thức chưa có giá trị lưu — tính lại bằng LibreOffice'
     if reason:
         print(f'   ⚠ {path.name}: {reason}', flush=True)
-        with tempfile.TemporaryDirectory(prefix='gtdd_xlsx_') as tmp:       # nạp thường (không read_only) đọc hết rồi đóng file → xóa được
+        # nạp thường (không read_only) đọc hết rồi đóng file → xóa được; file còn bị giữ (diệt virus / lập chỉ mục đang quét) thì bỏ
+        # qua lỗi dọn, không làm hỏng lần đọc đã xong (rà soát RV-8)
+        with tempfile.TemporaryDirectory(prefix='gtdd_xlsx_', ignore_cleanup_errors=True) as tmp:
             wb = openpyxl.load_workbook(convert_with_libreoffice(path, tmp), data_only=True)
         if log is not None:
             log['doc_bang'] = 'libreoffice→openpyxl'

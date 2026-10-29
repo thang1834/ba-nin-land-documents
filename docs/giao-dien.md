@@ -101,7 +101,7 @@ chay_giao_dien.bat
 
 - Dựng lệnh bằng `ui/core/commands.py`, chạy script qua `ui/core/runner.py` với nhãn `commands.nhan_buoc(stage, luong)` — tiến trình con `python -X utf8` nhận `GTDD_DIA_BAN`, log stream, một việc một lúc cho cả ứng dụng.
 - `commands.viec_thuoc(status)` nhận diện (luồng, bước) của việc đang chạy từ argv của runner (thay cách so nhãn); đang chạy bước của luồng kia → trang này hiện cảnh báo "Đang chạy <bước> — xem/dừng ở trang Chạy bước OCR/Excel" và nút Chạy khóa; khung kết quả lần chạy gần nhất chỉ hiện ở trang của luồng đó.
-- Dừng = `taskkill /T` (cả cây tiến trình con; `soffice` là con nên tắt theo). MicroStation đọc bản đồ do DCOM sinh, không thuộc cây: nút Hủy trang Bản đồ tắt theo PID đã ghi; đóng cửa sổ giao diện giữa lúc đọc (atexit → Dừng) thì MicroStation ngầm còn chạy tới lượt đọc sau trong cùng bộ — lượt đó tự tắt nó trước khi khởi động (rà soát T4-209).
+- Dừng = `taskkill /T` (cả cây tiến trình con; `soffice` là con nên tắt theo). MicroStation đọc bản đồ do DCOM sinh, không thuộc cây: nút Hủy trang Bản đồ tắt theo PID đã ghi; đóng cửa sổ giao diện giữa lúc đọc (atexit → Dừng) thì MicroStation ngầm còn chạy tới lượt đọc sau trong cùng bộ (chế độ kho: lượt đọc bộ nào cũng được — quét các vùng tạm sót của bước Đọc bản đồ) — lượt đó tự tắt nó trước khi khởi động (rà soát T4-209 / RV-1).
 - Tham số gõ tay (mã phiên mới, tên sheet đã xử lý, tên TDP) về NFC trước khi dựng lệnh (`commands._chuan_p`, các ô nhập cũng gọi `config.nfc`); đường dẫn file giữ nguyên dạng trên đĩa.
 
 ### 3.6 Tiến độ, kết quả, Tiếp theo và Lịch sử chạy
