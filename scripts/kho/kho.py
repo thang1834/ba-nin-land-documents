@@ -36,7 +36,7 @@ from pathlib import Path
 
 import config
 from kho import dinh_danh as dd
-from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp, KhoXungDot
+from kho.loi import KhoKhongCo, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoXungDot
 
 CHO_CHI_MUC = 1.5          # giây chờ Drive đưa thư mục vừa tạo vào kết quả tìm kiếm trước khi kiểm trùng
 NHO_THU_MUC = 10           # giây tin ID thư mục đã nhớ; quá hạn thì kiểm lại cha / thùng rác trước khi dùng
@@ -369,11 +369,13 @@ class Kho:
                              '— người/máy khác vừa ghi; đọc lại rồi làm lại')
 
     # ---- đọc ----
-    def thong_tin(self, p, luot=None):
+    def thong_tin(self, p, luot=None, tao_cha=False):
         """TepKho của đường dẫn logic p, hoặc None. ID đã biết → đọc lại theo ID (files.get). luot (LuotDo, nội bộ: tai_len,
-        dong_bo.day): file lượt này vừa biết chắc chưa có (dò không thấy, thư mục cha vừa liệt kê không có) → None, khỏi dò lại."""
+        dong_bo.day): file lượt này vừa biết chắc chưa có (dò không thấy, thư mục cha vừa liệt kê không có) → None, khỏi dò lại.
+        tao_cha (nội bộ: dong_bo.day ngay trước khi ghi p): thư mục cha chưa có thì tạo trước (tạo-đua) rồi mới quyết — thua tạo-đua
+        thì thư mục là của máy khác và p được dò trong đó, không coi là chưa có (rà soát RV-3); thắng thì p chắc chưa có, không dò."""
         p = dd.chuan_duong_dan(p)
-        cha_id = self._id_thu_muc(dd.cha(p), luot=luot)
+        cha_id = self._id_thu_muc(dd.cha(p), tao=tao_cha, luot=luot)
         if cha_id is None:
             return None
         fid = self._da_biet.get(p)
@@ -517,12 +519,19 @@ class Kho:
         return self.dr.doc_noi_dung(t.id, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
 
     def tai_ve(self, p, dich, t=None):
-        """Tải về dich (Sheet → xlsx), kiểm sha256 với Drive. Trả TepKho lúc tải. t: TepKho của p bên gọi vừa liệt kê (dong_bo.keo) —
-        tải theo ID và sha256 của nó, khỏi đọc lại; nội dung đã đổi sau lúc liệt kê thì lệch sha256 → KhoLoi, không nhận lẫn."""
-        t = t or self._bat_buoc(p)
+        """Tải về dich (Sheet → xlsx), kiểm sha256 với Drive. Trả TepKho của đúng bản đã tải. t: TepKho của p bên gọi vừa liệt kê
+        (dong_bo.keo) — tải theo ID và sha256 của nó, khỏi đọc lại; lệch sha256 (file bị thay nội dung sau lúc liệt kê) thì đọc lại
+        theo đường dẫn một lần rồi tải bản hiện tại (rà soát RV-2), vẫn lệch → KhoLechSha. Bên gọi ghi bản gốc theo TepKho trả về."""
+        tu_liet_ke, t = t is not None, t or self._bat_buoc(p)
         if t.kieu == dd.THU_MUC:
             raise KhoLoi(f'{p} là thư mục — tải từng file (liet_ke)')
-        self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
+        try:
+            self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
+        except KhoLechSha:
+            if not tu_liet_ke:
+                raise
+            t = self._bat_buoc(p)                         # như trước 29/10/2026: đọc theo ID đã biết (files.get), tải đúng bản hiện tại
+            self.dr.tai_ve(t.id, Path(dich), sha256_mong_doi=t.sha256, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
         return t
 
     # ---- ghi ----

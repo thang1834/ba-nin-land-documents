@@ -11,7 +11,8 @@ nên máy treo giữa chừng thì chạy lại tiếp được, không tải tr
         L mới, R chưa có → tạo                         L mới, R đã có cùng sha → nhận luôn; khác → bản xung đột
         L mất, R = B   → bỏ vào thùng rác (chỉ chủ sở hữu bỏ được; không được thì ghi lại để máy quản trị làm)
   kiem(kho, vt)                       mọi file đã đẩy còn trên kho, file nhị phân khớp sha256 → pha 'kiem_xong' (mới được xóa);
-                                      file Drive đã trả sha256 khớp lúc tải lên thì không đọc lại (chỉ Sheet, bản _xem)
+                                      file Drive đã trả sha256 khớp lúc tải lên trong lượt vừa đẩy thì không đọc lại (chỉ Sheet,
+                                      bản _xem, file đẩy ở lần chạy trước)
   de_nghi_so_huu(kho, vt)             đề nghị kho nhận các file/thư mục job này tạo (thuộc tính gj = job)
 
 Bảng (.xlsx) kéo về từ Google Sheet được đẩy trở lại thành Sheet (thay toàn bộ nội dung — chỉ dùng cho bảng do máy sinh, dưới
@@ -65,8 +66,8 @@ def keo(kho, vt, cac_duong_dan, bat_buoc=True, mau=None, de_quy=True):
             cu = goc.get(x.duong_dan)
             if cu and cu['id'] == x.id and cu['phien_ban'] == x.phien_ban and dich.is_file() and sha256_tep(dich) == cu['sha256']:
                 continue                                      # đã kéo ở lần chạy trước (chạy tiếp sau khi máy treo)
-            kho.tai_ve(x.duong_dan, dich, t=x)                # theo ID + sha256 vừa liệt kê, khỏi đọc lại từng file (29/10/2026)
-            goc[x.duong_dan] = {'id': x.id, 'kieu': x.kieu, 'phien_ban': x.phien_ban, 'sha256': sha256_tep(dich)}
+            x = kho.tai_ve(x.duong_dan, dich, t=x)            # theo ID + sha256 vừa liệt kê, khỏi đọc lại từng file (29/10/2026);
+            goc[x.duong_dan] = {'id': x.id, 'kieu': x.kieu, 'phien_ban': x.phien_ban, 'sha256': sha256_tep(dich)}   # x: bản đã tải
             vt.ghi_nhat_ky('keo', p=x.duong_dan, id=x.id, phien_ban=x.phien_ban)
             vt.ghi_trang_thai(goc=goc)
     vt.ghi_trang_thai(pha='keo_xong', goc=goc)
@@ -136,16 +137,21 @@ def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None, thuoc_tinh=None, tao
     được tạo thẳng, không chờ chỉ mục (kho.LuotDo).
     R (bản trên kho bây giờ) lấy từ MỘT lượt liệt kê các thư mục trên đường tới mọi file cần đẩy (Kho.anh_chup, đang giữ khóa của
     bước) thay cho dò từng file: file mới không dò (trước 29/10/2026 dò hai lần, 4–6 truy vấn mỗi file); file đã có vẫn đọc lại theo
-    ID ngay trước khi quyết (một files.get — rào phiên bản ba bên) và Kho.tai_len nhận đúng bản đó (cu=), khỏi đọc lần nữa."""
-    vt.ghi_trang_thai(pha='day')
+    ID ngay trước khi quyết (một files.get — rào phiên bản ba bên) và Kho.tai_len nhận đúng bản đó (cu=), khỏi đọc lần nữa. Thư mục
+    cha vắng trong lượt liệt kê được tạo-đua trước khi quyết file đầu tiên trong đó: thua (thư mục máy khác vừa tạo) thì file vẫn dò."""
     st = vt.trang_thai()
-    goc, da_day = st.get('goc') or {}, dict(st.get('da_day') or {})
+    goc = st.get('goc') or {}
+    # da_kiem chỉ đúng trong lượt vừa tải lên: kết quả đẩy của lần chạy trước (Đẩy tiếp sau khi bị ngắt, có khi cách vài ngày — ai đó
+    # có thể đã bỏ thư mục vào thùng rác) bỏ cờ để kiem đọc lại (rà soát RV-1)
+    da_day = {p: {k: v for k, v in kq.items() if k != 'da_kiem'} for p, kq in (st.get('da_day') or {}).items()}
+    vt.ghi_trang_thai(pha='day', da_day=da_day)
     viec = [(p, loai) for p, loai in thay_doi(vt, pham_vi) if not (da_day.get(p) or {}).get('xong')]   # xong: đẩy ở lần chạy trước
     luot = LuotDo(tao_thang)
     if viec:
         kho.anh_chup(pham_vi, {p for p, _ in viec} | {_ban_xem(p) for p, _ in viec if _khop(p, xem)}, luot)
     for p, loai in viec:
-        b, r, f = goc.get(p), kho.thong_tin(p, luot=luot), vt.cuc_bo(p)
+        # sắp ghi p: thư mục cha vắng trong lượt liệt kê được tạo (tạo-đua) trước khi quyết — thua thì dò p trong thư mục máy khác (RV-3)
+        b, r, f = goc.get(p), kho.thong_tin(p, luot=luot, tao_cha=loai != 'mat'), vt.cuc_bo(p)
         kq = {'loai': loai}
         if loai == 'mat':
             if r is None:
@@ -216,10 +222,11 @@ def _chuan_hoa(ham, file_id, kq):
 
 def kiem(kho, vt):
     """Mọi file đã đẩy còn trên kho, file nhị phân khớp sha256 với bản trên máy → pha 'kiem_xong'. Sai → pha 'loi', KhoLoi.
-    File nhị phân mà Drive đã trả sha256 khớp ngay lúc tải lên (kết quả đẩy có da_kiem — Kho.tai_len ném KhoLoi khi lệch) không đọc
-    lại (29/10/2026: trước đó một files.get mỗi file); chỉ đọc lại Google Sheet, bản _xem và file lúc tải lên Drive không trả sha256.
-    Hệ quả: file bị bỏ vào thùng rác / sửa trên web trong vài giây giữa lúc đẩy và lúc kiểm không còn bị bắt ở đây (lần chạy sau quy
-    tắc ba bên vẫn thấy kho đã đổi)."""
+    File nhị phân mà Drive đã trả sha256 khớp ngay lúc tải lên TRONG LƯỢT ĐẨY VỪA CHẠY (kết quả đẩy có da_kiem — Kho.tai_len ném
+    KhoLoi khi lệch; day bỏ cờ của file đẩy ở lần chạy trước, Đẩy tiếp thì đọc lại hết phần đó) không đọc lại (29/10/2026: trước đó
+    một files.get mỗi file); chỉ đọc lại Google Sheet, bản _xem, file lúc tải lên Drive không trả sha256 và file của lần chạy trước.
+    Hệ quả: file bị bỏ vào thùng rác / sửa trên web giữa lúc đẩy file đó và lúc kiểm cùng lượt (vài giây tới vài phút với lượt đẩy
+    dài) không còn bị bắt ở đây (lần chạy sau quy tắc ba bên vẫn thấy kho đã đổi)."""
     vt.ghi_trang_thai(pha='kiem')
     loi = []
     for p, kq in (vt.trang_thai().get('da_day') or {}).items():

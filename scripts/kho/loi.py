@@ -29,6 +29,10 @@ class KhoXungDot(KhoLoi):
     """File trên Drive đã đổi so với lúc đọc (người/máy khác ghi xen giữa)."""
 
 
+class KhoLechSha(KhoLoi):
+    """Nội dung tải về lệch sha256 bên gọi mong đợi (hỏng trên đường, hoặc file vừa bị thay nội dung sau lúc đọc / liệt kê)."""
+
+
 class KhoDangGiu(KhoLoi):
     """Khóa thuê đang có người/máy khác giữ (kho/khoa.GiuKhoa) — chờ họ xong hoặc khóa hết hạn."""
 

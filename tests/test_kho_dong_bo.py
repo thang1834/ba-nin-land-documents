@@ -199,7 +199,8 @@ def test_day_kiem_de_nghi_so_huu_roi_xoa_vung_tam(mc, job):
     so = ky.thong_tin(f'{DB}/theo_doi/THEO_DOI_GCN.xlsx')
     assert so.kieu == dd.SHEET and ky.doc_bytes(so.duong_dan) == b'so theo doi v2' and so.chu == KHO
     assert ky.thong_tin(f'{DB}/dot/p1/phan_loai/~$PHAN_LOAI_DAT.xlsx') is None
-    assert dong_bo.day(an, vt, pham_vi) == da                                            # chạy lại: không đẩy trùng
+    assert dong_bo.day(an, vt, pham_vi) == {p: {k: v for k, v in kq.items() if k != 'da_kiem'}      # chạy lại: không đẩy trùng;
+                                            for p, kq in da.items()}                                # da_kiem lượt trước bỏ (RV-1)
     dong_bo.kiem(an, vt)
     kq = dong_bo.de_nghi_so_huu(an, vt)
     assert len(kq.xong) == 4 and not kq.loi                                              # dot, p1, phan_loai, PHAN_LOAI_DAT.xlsx

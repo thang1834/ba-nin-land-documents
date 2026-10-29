@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from kho.dinh_danh import MIME_SHEET, MIME_THU_MUC
-from kho.loi import KhoHetDungLuong, KhoKhongCoQuyen, KhoLoi, KhoLoiHttp
+from kho.loi import KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoiHttp
 
 THU_TU_VAI = {None: 0, 'reader': 1, 'commenter': 2, 'writer': 3, 'owner': 4}
 
@@ -356,7 +356,7 @@ class DriveGia:
         nd = self.doc_noi_dung(file_id, xuat_mime)
         sha = hashlib.sha256(nd).hexdigest()
         if sha256_mong_doi and sha != sha256_mong_doi.lower():
-            raise KhoLoi('lệch sha256')
+            raise KhoLechSha('lệch sha256')
         Path(dich).parent.mkdir(parents=True, exist_ok=True)
         Path(dich).write_bytes(nd)
         return sha
