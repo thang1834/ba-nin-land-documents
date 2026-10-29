@@ -20,11 +20,13 @@ BANG = 'so_bang_truoc'  # {sổ: (so_nap, key bảng, Mã tờ-thửa theo vị 
 if KHO:
     from core import kho_ui
     from kho.dinh_danh import SHEET
+    from kho.kho import Kho as _Kho
     from kho.loi import KhoLoi
 
     @st.cache_resource(show_spinner='Đang kết nối kho Drive…', ttl=1800)
-    def _ket_noi(moc):
-        """moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail / đăng nhập lại → kết nối mới."""
+    def _ket_noi(moc, lop_kho):
+        """moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail / đăng nhập lại → kết nối mới. lop_kho = id(lớp Kho đang
+        nạp): sửa code + F5 (core/nap_lai gỡ gói kho) → kết nối mới bằng lớp mới, không dùng tiếp Kho của module cũ (như 5_ban_do.py)."""
         return tracker_io.ket_noi_kho()
 
     @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600)
@@ -32,19 +34,20 @@ if KHO:
         rows = tracker_io.load_kho(_b, _t)
         return rows, [tracker_io.khoa_tim(r) for r in rows]      # khóa tìm không dấu tính sẵn cùng lượt nạp
 
-    try:
-        k, b = _ket_noi(kho_ui.moc_dang_nhap())
+    try:                                 # mọi lời đọc kho của lượt (kết nối, tìm sổ, đọc Sheet): lỗi kho → một câu, không traceback
+        k, b = _ket_noi(kho_ui.moc_dang_nhap(), id(_Kho))
         t = tracker_io.so_kho(k, paths.config.DIA_BAN)
+        if t is None:
+            st.warning('Chưa có sổ theo dõi trên kho. Chạy Bước 2 ở trang Chạy bước Excel.')
+            st.stop()
+        if t.kieu != SHEET:
+            st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
+            st.stop()
+        (rows, tim), so = _load_kho(t.id, t.phien_ban, b, t), t.id
     except KhoLoi as e:
-        st.error(f'Không đọc được sổ trên kho Drive: {e}')
+        st.error(f'Không đọc được sổ trên kho Drive: {e} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập lại" '
+                 'ở thanh bên.')
         st.stop()
-    if t is None:
-        st.warning('Chưa có sổ theo dõi trên kho. Chạy Bước 2 ở trang Chạy bước Excel.')
-        st.stop()
-    if t.kieu != SHEET:
-        st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
-        st.stop()
-    (rows, tim), so = _load_kho(t.id, t.phien_ban, b, t), t.id
     c1, c2 = st.columns([5, 1])
     c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; ô người khác '
                'vừa sửa trên trình duyệt không bị đè. Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
@@ -60,10 +63,14 @@ else:
         rows, m = tracker_io.load(path_str)
         return rows, m, [tracker_io.khoa_tim(r) for r in rows]   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
-    (rows, _, tim), so = _load(str(path), path.stat().st_mtime), str(path)
+    try:
+        (rows, _, tim), so = _load(str(path), path.stat().st_mtime), str(path)
+    except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
+        st.error(str(e))
+        st.stop()
     st.caption(f'{paths.rel(path)} — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; sao lưu trước mỗi lần ghi.')
 
-khung_bao = st.container()       # kết quả lần Lưu trước trên kho: giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
+khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
 
 # ---- bộ lọc
 c1, c2, c3, c4 = st.columns([1, 1, 2, 1])
@@ -125,6 +132,8 @@ if bao and not changes:
     with khung_bao:
         if bao['ghi']:
             st.success(f'Đã lưu {len({x[0] for x in bao["ghi"]})} thửa lên Google Sheet.')
+        if bao.get('ghi_may'):
+            st.success(f'Đã lưu {bao["ghi_may"]} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).')
         for x in bao['xung_dot']:
             st.warning(f'{x["khoa"]} — "{x["cot"]}": {x["ly_do"]}' + (f' (trên Sheet giờ là "{x.get("hien_tai")}")' if 'hien_tai' in x else '')
                        + ' — không ghi đè, xem lại rồi sửa nếu cần.')
@@ -165,15 +174,16 @@ if changes:
                 n = tracker_io.apply_changes(path, con) if con else 0
                 _load.clear()
                 _bo_dem()
-                if khong_co:
-                    st.session_state[BAO] = {'ghi': [], 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': []}
-                st.success(f'Đã lưu {n} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).')
+                # Câu 'Đã lưu' qua session_state như chế độ kho: st.success ngay trước st.rerun() không bao giờ tới trình duyệt
+                st.session_state[BAO] = {'ghi': [], 'ghi_may': n, 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': []}
                 st.rerun()
             except PermissionError:
                 st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi bấm Lưu lại (thay đổi vẫn còn trên bảng).')
             except tracker_io.SoDaDoi:
                 st.error('Sổ vừa được ghi ở nơi khác (Bước 2 chạy ngoài app, Excel…) trong lúc lưu — chưa ghi gì; bấm Lưu lại '
                          '(thay đổi vẫn còn trên bảng).')
+            except (KeyError, ValueError) as e:              # dòng trống Mã tờ-thửa / thửa không còn trong sổ (tracker_io.apply_changes)
+                st.error(f'Không lưu được: {e.args[0] if e.args else e} (chưa ghi gì; thay đổi vẫn còn trên bảng).')
             except OSError as e:
                 st.error(f'Không ghi được sổ: {e} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
 if st.button('Làm mới từ kho' if KHO else 'Làm mới từ file', help='Đọc lại sổ; bỏ các ô chưa lưu'):

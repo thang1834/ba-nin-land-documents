@@ -759,18 +759,23 @@ def readiness(stage, luong=None):
 
 # ---------------------------------------------------------------- thanh bên
 def tom_tat():
-    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị), file của mình chờ
-    kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc mỗi lượt)."""
+    """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị — 'kho_hong' True khi
+    bản ghi có mà không đọc được), file của mình chờ kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng
+    tạm, đọc mỗi lượt)."""
     from kho import dung_luong, khoa, so_huu, vung_tam
     from kho.loi import KhoLoi
     k, _ = ket_noi()
 
     def doc():
+        hong = False
         try:
             dl_kho = dung_luong.doc_ban_ghi_kho(k)
+            kho_cu = dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho)
         except KhoLoi:
-            dl_kho = None
-        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho),
+            dl_kho, kho_cu = None, False
+        except (ValueError, TypeError):    # bản ghi lạ dạng (máy quản trị chạy bản mã khác, sửa tay, file cụt): báo, không vỡ thanh bên
+            dl_kho, kho_cu, hong = None, False, True
+        return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': kho_cu, 'kho_hong': hong,
                 'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
     out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
     out['email'], out['vung_tam'] = k.ai.email, vung_tam.con_sot()
@@ -815,11 +820,22 @@ def ve_thanh_ben(runner):
             return False
         ra = (dn.communicate()[0] or '').strip()
         st.session_state.pop('kho_dang_nhap')
-        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra.splitlines()[-1] if ra else '')
+        st.session_state['kho_dang_nhap_kq'] = (dn.returncode, ra)
         lam_moi()
-    ma, dong = st.session_state.get('kho_dang_nhap_kq') or (None, '')
+    ma, ra = st.session_state.get('kho_dang_nhap_kq') or (None, '')
     if ma not in (None, 0):
-        st.error(f'Đăng nhập không xong: {dong or "đã hủy"}')
+        # Câu cho người vận hành là dòng '✗ …' của kho_dang_nhap.py; không có (lỗi Python lúc khởi động script) thì không in dòng
+        # traceback tiếng Anh mà nói lỗi chương trình, toàn bộ output gập trong Chi tiết
+        dong = next((x.strip()[1:].strip() for x in reversed(ra.splitlines()) if x.strip().startswith('✗')), None)
+        if dong:
+            st.error(f'Đăng nhập không xong: {dong}')
+        elif not ra:
+            st.error('Đăng nhập không xong: đã hủy — bấm "Đăng nhập Google" để làm lại.')
+        else:
+            st.error('Đăng nhập không xong: lỗi chương trình — bấm "Đăng nhập Google" lại; vẫn lỗi thì gửi phần Chi tiết bên dưới cho '
+                     'quản trị.')
+            with st.expander('Chi tiết'):
+                st.code(ra, language=None)
     if not xac_thuc.co_token('nguoi'):
         st.warning('Máy này chưa đăng nhập Gmail của bạn.')
         if st.button('Đăng nhập Google', type='primary', key='kho_dang_nhap_nut', width='stretch',
@@ -844,7 +860,10 @@ def ve_thanh_ben(runner):
         lam_moi()
         st.rerun()
     thanh_dung_luong(st, 'Gmail của bạn', tt['ca_nhan'])
-    if tt['kho'] is None:
+    if tt.get('kho_hong'):
+        st.warning(f'Bản ghi dung lượng kho ({dung_luong.BAN_GHI_KHO}) không đọc được (máy quản trị chạy bản mã khác máy này, hoặc '
+                   'file bị sửa tay) — báo quản trị ghi lại; các việc khác vẫn làm bình thường.')
+    elif tt['kho'] is None:
         st.caption('Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).')
     else:
         thanh_dung_luong(st, 'Kho', tt['kho'])
@@ -861,20 +880,27 @@ def ve_thanh_ben(runner):
                 st.caption(f'`{x.ten}` — hết hạn {x.het_han}')
             if st.button('Giải phóng khóa của máy này', key='kho_giai_phong', disabled=runner.is_running(),
                          help='Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút'):
-                so = khoa.giai_phong_cua_may(ket_noi()[0])
-                con = len(khoa.khoa_cua_may(ket_noi()[0]))       # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
-                lam_moi()
-                st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''), icon='🔓')
-                st.rerun()
+                try:
+                    so = khoa.giai_phong_cua_may(ket_noi()[0])
+                    con = len(khoa.khoa_cua_may(ket_noi()[0]))   # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
+                except KhoLoi as e:                              # mất mạng / hết hạn đăng nhập giữa chừng: có thể đã bỏ được một phần
+                    lam_moi()
+                    st.error(f'Không giải phóng được khóa: {e} — kiểm mạng rồi bấm lại (khóa không bỏ được tự hết sau 10 phút).')
+                else:
+                    lam_moi()
+                    st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''),
+                             icon='🔓')
+                    st.rerun()
     if tt['vung_tam']:
         st.warning(f'{len(tt["vung_tam"])} lần chạy trên máy này chưa đẩy xong kết quả lên kho.')
         if st.button('⬆ Đẩy tiếp lên kho', key='kho_tiep_tuc', disabled=runner.is_running(), width='stretch'):
             from core import commands
             try:
                 runner.start('Đẩy tiếp kết quả lên kho', 'chay_tren_kho.py', ['--tiep-tuc'], extra_env=commands.moi_truong_chay())
-            except RuntimeError as e:
+            except RuntimeError as e:                            # tab khác vừa chạy việc: câu 'Đang chạy: …' phải còn trên màn hình
                 st.error(str(e))
-            st.rerun()
+            else:
+                st.rerun()
     db = {d: i for d, _, i in ds_dia_ban()}.get(config.DIA_BAN)
     if db:
         st.link_button('Mở địa bàn trên Drive', f'https://drive.google.com/drive/folders/{db}', width='stretch')

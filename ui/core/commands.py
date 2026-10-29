@@ -231,9 +231,10 @@ def readiness(stage, luong=None):
             sheets = paths.list_ra_soat(done[0])
             if sheets:
                 rows = [r for r in review.read_review(sheets[0]) if r['_trang_thai'] != review.STATUS_LOAI]
-                chua = sum(1 for r in rows if r['_trang_thai'] == review.STATUS_CHUA)
+                # Như Bước 5 (merge_review): mọi trạng thái khác 'Đã kiểm' — kể cả gõ tay ngoài danh mục — là chưa kiểm
+                chua = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA)
                 thieu = sum(1 for r in rows if any(r.get(k) in ('', None) for k in ('C', 'D', 'I', 'J')))
-                chua_dat = sum(1 for r in rows if r['_trang_thai'] == review.STATUS_CHUA
+                chua_dat = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA
                                or any(r.get(k) in ('', None) for k in ('C', 'D', 'I', 'J')))
                 out.append((chua_dat == 0, f'{sheets[0].name} của {done[0]}: {len(rows)} dòng, {len(rows) - chua_dat} đạt chuẩn'
                             + (f', {chua_dat} chưa đạt ({chua} chưa kiểm, {thieu} thiếu C/D/I/J) → cần chế độ tách' if chua_dat else '')))

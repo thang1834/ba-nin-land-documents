@@ -217,7 +217,23 @@ def write_review(path, rows, skipped, ho_so_counts):
     for line in GUIDE:
         ws4.append([line])
     ws4.column_dimensions['A'].width = 130
-    wb.save(path)
+    _luu_qua_tam(wb, path)
+
+
+def _luu_qua_tam(wb, path):
+    """Lưu workbook qua tên tạm riêng rồi os.replace (như update_review): Bước 4 bị Dừng / mất điện giữa lúc lưu thì bảng cũ còn
+    nguyên hoặc chưa có, không để lại ra_soat.xlsx cụt. Tên tạm '<stem>.….tmp' không trùng mẫu 'ra_soat*.xlsx' của list_ra_soat."""
+    import os
+    import tempfile
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def _chu(v):
@@ -263,8 +279,16 @@ def _number_format(c):
 def read_review(path, full=False):
     """→ danh sách dict: {'_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem', <cột dữ liệu>...} theo thứ tự bảng.
     full=True (giao diện web) thêm: '_row' (dòng Excel), '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt',
-    '_so_trang', '_yellow' (tập cột đang tô vàng). GĐ 5 dùng dạng mặc định, không đổi hành vi."""
-    wb = openpyxl.load_workbook(path, data_only=True)
+    '_so_trang', '_yellow' (tập cột đang tô vàng). GĐ 5 dùng dạng mặc định, không đổi hành vi. File hỏng (cụt, ghi dở, không phải
+    xlsx) → SystemExit '✗ Không đọc được bảng rà soát …' kèm cách dựng lại (Bước 5 in ra, trang Rà soát hiện st.error)."""
+    import zipfile
+    from openpyxl.utils.exceptions import InvalidFileException
+    try:
+        wb = openpyxl.load_workbook(path, data_only=True)
+    except (zipfile.BadZipFile, KeyError, InvalidFileException) as e:
+        raise SystemExit(f'✗ Không đọc được bảng rà soát {path} ({type(e).__name__}: {e}) — file hỏng hoặc ghi dở (Bước 4 bị Dừng giữa '
+                         'lúc lưu?): lấy bản sao lưu trong log/sao_luu_ra_soat/ của phiên (nếu có), hoặc đổi tên file hỏng rồi chạy Bước 4 chế độ '
+                         '"Chỉ tạo lại bảng rà soát" (--chi-tao-ra-soat) để dựng lại') from e
     if SHEET not in wb.sheetnames:
         raise SystemExit(f'✗ {path} không có sheet "{SHEET}"')
     ws = wb[SHEET]
@@ -651,5 +675,5 @@ def to_mau_tu_cot_may(path):
         for c in vang:
             ws.cell(r, data_idx[c]).fill = YELLOW
         n += bool(nen or vang)
-    wb.save(path)
+    _luu_qua_tam(wb, path)
     return n

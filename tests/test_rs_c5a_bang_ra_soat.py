@@ -163,8 +163,6 @@ def test_ctl_rv2_chen_dong_trong_lop_bang_ghi_lai_dung_dong_va_co_canh_bao(kg):
     assert any('ghi nhầm' in c and 'xem lịch sử phiên bản' in c and 'đã trả lại' not in c for c in kq.canh_bao), kq.canh_bao
 
 
-@pytest.mark.xfail(strict=True, reason='RV-2:trang Rà soát (ui/views/3_ra_soat_ocr.py, chuỗi C1 đang sửa — ngoài phạm vi C5) chưa hiện '
-                                       'kq.canh_bao khi lưu / thêm dòng tay trên kho')
 def test_rv2_chen_dong_trong_luc_ghi_trang_ra_soat_bao_ghi_nham(kg):
     """RV-2 (rà soát bản sửa T1-202): _tra_lai chỉ trả lại ô ghi nhầm khi dòng đích là của một khóa có trong bản đọc trước. Bình chèn
     một dòng trống phía trên HS1#1 trên web Sheets đúng lúc An bấm Lưu → H ghi vào dòng trống vừa chèn, _kiem_lai ghi lại đúng dòng mới
@@ -181,6 +179,8 @@ def test_rv2_chen_dong_trong_luc_ghi_trang_ra_soat_bao_ghi_nham(kg):
     assert doc['HS1#1']['H'] == 'SUA THEO ANH'                  # ghi lại đúng dòng mới của HS1#1
     tb = _thong_bao(at)
     assert any('ghi nhầm' in m for m in tb), f'ô H ghi nhầm vào dòng trống vừa chèn mà trang chỉ báo: {tb}'
+    at.run()                                                     # bền qua lượt chạy lại kế tiếp (C2a: st.warning từ session_state)
+    assert any('ghi nhầm' in w.value for w in at.warning), _thong_bao(at)
 
 
 class _PhienHttpGia:

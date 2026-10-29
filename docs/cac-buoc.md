@@ -173,6 +173,7 @@ python -X utf8 scripts/4_ocr_processor.py --source "data/<địa bàn>/dau_vao/h
   - **xanh lục** = GCN/GT không khớp (tên lệch, số giấy tờ cùng loại khác nhau — CMND 9 số ↔ CCCD 12 số không tính) hoặc có chuyển nhượng / thừa kế / tặng cho;
   - **vàng nhạt** = thiếu một trường quan trọng (C/D/H/I/J/T/U/AA), ô độ tin cậy thấp, hoặc ghi chú đọc mờ / viết tay.
   - Ô vàng đậm (trống/mờ) vẫn giữ trên nền màu hàng.
+- Bảng ghi qua tên tạm `ra_soat.<ngẫu nhiên>.tmp` rồi `os.replace` (`review.write_review`, cả `to_mau_tu_cot_may` khi kéo về — như `update_review` của trang): Bước 4 bị Dừng / mất điện giữa lúc lưu thì bảng cũ còn nguyên hoặc chưa có, không để lại `ra_soat.xlsx` cụt (29/10/2026, rà soát T8-203). `review.read_review` gặp file hỏng (zip cụt, không phải xlsx) ném `SystemExit` "✗ Không đọc được bảng rà soát … — … lấy bản sao lưu trong log/sao_luu_ra_soat/ … hoặc đổi tên file hỏng rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" (--chi-tao-ra-soat)…" — Bước 5 in câu đó (trước đó traceback `BadZipFile`), trang Rà soát hiện `st.error`.
 
 ---
 
@@ -196,7 +197,7 @@ python -X utf8 scripts/5_export_ocr_report.py --dot <mã phiên>
 Tham số:
 
 - `--ra-soat <file>` (mặc định `ra_soat.xlsx` của phiên; chạy trên kho: tên bảng Google Sheet của phiên — báo cáo lên kho giữ nguyên file xlsx và thêm bản Google Sheet `<tên>_xem` để xem), `--template`, `--out-dir`, `--tach-chua-dat`.
-- Dòng đạt chuẩn = Đã kiểm và đủ C/D/I/J; mặc định còn dòng chưa đạt thì dừng, không tạo file; với `--tach-chua-dat` dòng đạt chuẩn vào Data gốc, dòng chưa đạt (chưa kiểm / thiếu C/D/I/J) sang sheet `Chưa đạt chuẩn` (cùng cột Data gốc + cột lý do), không có trong Data gốc và DoiChieu.
+- Dòng đạt chuẩn = Đã kiểm và đủ C/D/I/J (trạng thái khác *Đã kiểm* — kể cả gõ tay ngoài danh mục như "đã kiểm" — là chưa kiểm; khung Sẵn sàng? Bước 5 đếm cùng quy tắc từ 29/10/2026); mặc định còn dòng chưa đạt thì dừng, không tạo file; với `--tach-chua-dat` dòng đạt chuẩn vào Data gốc, dòng chưa đạt (chưa kiểm / thiếu C/D/I/J) sang sheet `Chưa đạt chuẩn` (cùng cột Data gốc + cột lý do), không có trong Data gốc và DoiChieu.
 
 Cách điền và kiểm:
 
