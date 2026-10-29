@@ -172,13 +172,13 @@ def check_incoming(report, folder, bat_buoc=False):
                + (' …' if len(nham) > 8 else ''))
     if bad:
         report(WARN, f'{len(bad)} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(n for n, _ in bad[:8]) + (' …' if len(bad) > 8 else ''))
-    if hong:
-        report(WARN, f'{len(hong)} PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: '
-               + ', '.join(f'{n} ({loi[:80]})' for n, loi in hong[:8]) + (' …' if len(hong) > 8 else ''))
     import kho
     if kho.tren_kho() and src.is_dir():
         from kho import kiem_tra
         kiem_tra.ban_trung(report, src)
+    if hong:
+        report(WARN, f'{len(hong)} PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: '
+               + ', '.join(f'{n} ({loi[:80]})' for n, loi in hong[:8]) + (' …' if len(hong) > 8 else ''))
     report(OK, f'Tổng {pages} trang → ước OCR LLM ~{pages * 12 / 60 / 16:.0f} phút với 4 hồ sơ × 4 trang song song (~12 s/trang kể cả dò hướng, đọc lại viết tay)')
 
 
