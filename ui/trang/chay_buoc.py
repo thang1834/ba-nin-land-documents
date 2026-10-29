@@ -37,7 +37,7 @@ HELP_TAI_LEN = ('Kéo thả file vào khung, hoặc bấm Upload để chọn fi
                 'drop files here" = kéo thả file vào đây, "… per file" = dung lượng tối đa mỗi file); chọn xong bấm ⬆ Tải lên kho.')
 HELP_TAI_LEN_HO_SO = ('Ô trái: chọn nhiều PDF (<Mã> - GCN.pdf, <Mã> - GT.pdf) hoặc ZIP — kéo thả vào khung hoặc bấm Upload. Ô phải: '
                       'chọn cả một thư mục — thư mục <Mã>/ chứa GCN và GT, hoặc thư mục lớn chứa nhiều thư mục <Mã>/ — bằng nút '
-                      'Upload: kéo thả thư mục vào khung KHÔNG giữ tên thư mục, file chỉ tên loại "GCN.pdf" sẽ bị từ chối (Streamlit '
+                      'Upload directories: kéo thả thư mục vào khung KHÔNG giữ tên thư mục, file chỉ tên loại "GCN.pdf" sẽ bị từ chối (Streamlit '
                       'chỉ gửi đường dẫn khi chọn qua hộp chọn thư mục). Chữ tiếng Anh của Streamlit không đổi được: "Drag and drop …" '
                       '= kéo thả vào đây. Chọn xong bấm ⬆ Tải lên.')
 HELP_PHIEN = ('Một mã phiên dùng chung cho Bước 1–3 của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
@@ -157,7 +157,7 @@ def _tai_len_ho_so(k, don_vi, tt, khoa=None):
         st.caption(f'Mọi lần tải đều vào `dau_vao/ho_so_quet/{don_vi}/<Mã>/`' + (' trên kho' if kho_md else ' (hoặc chép thẳng vào thư '
                    'mục đó trên máy)') + ' — tải thêm bao nhiêu lần cũng được, file đã có không bị đè. Tên đúng: `<Mã> - GCN.pdf`, '
                    '`<Mã> - GT.pdf` (thêm ghi chú sau loại được, ví dụ `<Mã> - GT 2.pdf`), hoặc thư mục `<Mã>/` chứa `GCN.pdf` / '
-                   '`GT.pdf` — chọn thư mục bằng nút Upload của ô phải (kéo thả thư mục không giữ tên thư mục); tên sai bị từ chối kèm '
+                   '`GT.pdf` — chọn thư mục bằng nút Upload directories của ô phải (kéo thả thư mục không giữ tên thư mục); tên sai bị từ chối kèm '
                    'lý do.')
         n = st.session_state.get(k('tai_len_n'), 0)
         c1, c2 = st.columns(2)
