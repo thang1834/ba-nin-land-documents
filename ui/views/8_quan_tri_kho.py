@@ -66,14 +66,12 @@ def _xac_nhan(nhan, key, cau, ham, disabled=False, canh_bao=''):
 
 # ---- việc của trang đang chạy / vừa xong (JobRunner dùng chung cả app)
 cua_trang = status['label'] in QT.NHAN.values()
-if cua_trang and not status['running'] and st.session_state.get('qt_da_lam_moi') != runner.finished_count():
-    kho_ui.lam_moi()                                        # lệnh vừa xong: đọc lại số liệu kho và lịch
-    st.session_state['qt_da_lam_moi'] = runner.finished_count()
+kho_ui.lam_moi_sau_viec(runner)                             # lệnh vừa xong: đọc lại số liệu kho và lịch (app.py làm trước thanh bên)
 c_tieu_de, c_lam_moi = st.columns([6, 1], vertical_alignment='center')
 c_tieu_de.caption(f'Máy quản trị — tài khoản kho **{kq_email}**. Tạo địa bàn mới: nút **＋** cạnh ô Địa bàn ở thanh bên, hoặc từ yêu cầu '
                   'của thành viên ở tab Địa bàn & thành viên.')
 if c_lam_moi.button('↻ Đọc lại', key='qt_lam_moi', help='Đọc lại số liệu từ kho (bình thường nhớ 30 giây)'):
-    kho_ui.lam_moi()
+    kho_ui.doc_lai()
     st.rerun()
 if status['running'] and cua_trang:
     @st.fragment(run_every='2s')
