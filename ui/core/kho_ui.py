@@ -9,8 +9,9 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
 - bộ chuẩn chấm OCR chuan/bo_chuan.json đã có trên kho chưa (co_bo_chuan) — Bước 4 chấm điểm kiểm ở đây, không kiểm data/chuan/;
 - trang Bản đồ: bộ (bo_ban_do.json + thư mục bộ có tờ), tờ bản đồ, file .dgn của bộ, kết quả Bước 1 (PHAN_LOAI_DAT xuất từ Google
   Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
-- tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
-  ingest.parse_name), ZIP vào dau_vao/ho_so_quet/ — tên đã có trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
+- tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, hồ sơ quét (PDF rời, thư mục <Mã>/, ZIP giải nén trong bộ nhớ) vào
+  thẳng dau_vao/ho_so_quet/<đơn vị>/<Mã>/ (ingest.dich_tai_len), hồ sơ của đơn vị và phần chưa OCR (tinh_trang_don_vi) — tên đã có
+  trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
   thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại); kho đã dùng ≥ 95 % thì không tải file nào (dung_luong.chan_day);
 - tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
@@ -118,11 +119,11 @@ def doc_lai():
 # việc của runner (script sau khi mở gói bộ chạy kho) → phần nhớ việc đó đổi trên kho; việc khác (Đẩy tiếp, lệnh quản trị…) → mọi
 # danh sách trừ GIU_KHI_VIEC_XONG
 _VIEC_DOI = {
-    '0_kiem_tra': (('con',), ('con2',), ('cay',)),                       # Bước 0 luồng OCR xếp PDF vào <Mã>/ ngay trên kho
+    '0_kiem_tra': (('con',), ('con2',), ('cay',), ('don_vi',)),          # Bước 0 luồng OCR xếp PDF vào <Mã>/ ngay trên kho
     '1_process_land_data': (('phien',), ('buoc1',), ('link',)),
     '2_gcn_tracker': (('con',), ('so_kho',), ('link',)),
     '3_generate_forms': (('phien',), ('link',)),
-    '4_ocr_processor': (('phien',), ('con',), ('con2',), ('cay',), ('groups',), ('dieu_phoi',), ('link',)),
+    '4_ocr_processor': (('phien',), ('con',), ('con2',), ('cay',), ('groups',), ('dieu_phoi',), ('link',), ('don_vi',)),
     'danh_gia_ocr': (('phien',), ('link',)),
     '5_export_ocr_report': (('phien',), ('link',)),
     'xuat_ban_do': (('ban_do',), ('dgn',), ('link',)),
@@ -870,41 +871,58 @@ def tai_len_bao_cao_ngay(nd):
     return ghi_chu
 
 
-def tai_len_ho_so(bo, tep):
-    """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
-    ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). Bộ / thư mục hồ sơ chỉ khác hoa/thường với cái đã có → dùng cái đã có; file
-    chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co). → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
+def tai_len_ho_so(don_vi, tep):
+    """[(tên, bytes)] → dau_vao/ho_so_quet/<đơn vị>/<Mã>/ trên kho (OCR theo đơn vị, 29/10/2026 — tải thêm bao nhiêu lần cũng vào đây).
+    Tên có thể kèm đường dẫn tương đối (tải cả thư mục bằng st.file_uploader(accept_multiple_files="directory"): UploadedFile.name là
+    '<thư mục đã chọn>/…/<file>'): PDF tên đúng cú pháp (<Mã> - GCN.pdf / <Mã> - GT.pdf, có hậu tố ghi chú) hay file chỉ tên loại
+    (GCN*.pdf / GT*.pdf) trong thư mục <Mã>/ vào thẳng <đơn vị>/<Mã>/<tên đầy đủ> (ingest.dich_tai_len — khỏi sắp xếp lại); ZIP được
+    kiểm (ingest.check_zip) và mở trong bộ nhớ, từng PDF bên trong theo cùng quy tắc; tên sai bị từ chối kèm lý do. Thư mục đơn vị /
+    hồ sơ chỉ khác hoa/thường với cái đã có → dùng cái đã có; file chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co); đã
+    có file cùng tên → không đè (cùng nội dung thì báo đã có). Thư mục đơn vị / hồ sơ dùng chung nhiều lần, nhiều máy: tạo-đua (Kho).
+    → [(tên hiện, đường dẫn logic | None, ghi chú)]. Tên đơn vị không hợp lệ → ValueError; kho ≥ 95 % → KhoLoi."""
+    import hashlib
     from kho import dinh_danh as dd
     from kho.loi import KhoLoi
     from ocr import ingest
+    don_vi = config.ten_don_vi(don_vi)
+    if config.loi_don_vi(don_vi):
+        raise ValueError(config.loi_don_vi(don_vi))
     k, _ = ket_noi()
     if chan := _chan_kho_day(k, tep):
         raise KhoLoi(chan)
-    goc, out = logic(config.INPUT_HO_SO), []
-    bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
-    da_co = _da_co_theo_khoa(k, goc, de_quy=False)       # ZIP và các bộ; bộ chỉ khác hoa/thường với bộ đã có → dùng bộ đã có
-    bo = dd.ten(da_co.get(dd.khoa_so_sanh(f'{goc}/{bo}'), bo))
-    da_co.update(_da_co_theo_khoa(k, f'{goc}/{bo}'))
-    for ten, nd in tep:
-        ten = _ten_tep(ten)
-        if ten.lower().endswith('.zip'):
-            p = f'{goc}/{ten}'
-        elif ten.lower().endswith('.pdf'):
-            ma, _, _, why = ingest.parse_name(ten)
-            if not ma or why:
-                out.append((ten, None, f'tên file không đúng cú pháp <Mã>-GCN.pdf / <Mã>-GT.pdf: {why or "không đọc được mã"}'))
-                continue
-            p = f'{goc}/{bo}/{ingest.ten_thu_muc_ho_so(ma)}/{ten}'
-        else:
-            out.append((ten, None, 'chỉ nhận PDF hoặc ZIP'))
+    goc_cha, out = logic(config.INPUT_HO_SO), []
+    da_co = _da_co_theo_khoa(k, goc_cha, de_quy=False)   # đơn vị chỉ khác hoa/thường với thư mục đã có → dùng thư mục đã có
+    goc = f'{goc_cha}/{dd.ten(da_co.get(dd.khoa_so_sanh(f"{goc_cha}/{dd.chuan_duong_dan(don_vi)}"), don_vi))}'
+    ds = k.liet_ke(goc, de_quy=True)
+    md5 = {x.duong_dan: x.md5 for x in ds}
+    da_co.update({dd.khoa_so_sanh(x.duong_dan): x.duong_dan for x in ds})
+    for ten, dich, ly_do, nd in ingest.tep_tai_len(tep):
+        if not dich:
+            out.append((ten, None, ly_do))
             continue
-        p, ghi_chu = _theo_ten_da_co(p, da_co)
-        ghi_chu = ghi_chu or _day(k, ten, nd, p)
+        try:
+            p, ghi_chu = _theo_ten_da_co(dd.chuan_duong_dan(f'{goc}/{dich}'), da_co)
+        except ValueError as e:
+            out.append((ten, None, f'tên không dùng được trên kho: {e}'))
+            continue
+        if not ghi_chu and p in md5 and md5[p]:
+            ghi_chu = ('đã có file này trên kho (cùng nội dung) — bỏ qua' if md5[p] == hashlib.md5(nd).hexdigest()
+                       else 'đã có file cùng tên KHÁC nội dung trên kho — không đè; đổi tên (hậu tố ghi chú, ví dụ "_2") rồi tải lại')
+        ghi_chu = ghi_chu or _day(k, dd.ten(p), nd, p)
         if not ghi_chu:
             _nho_da_co(p, da_co)
         out.append((ten, None if ghi_chu else p, ghi_chu))
-    lam_moi(('con', goc), ('con2', goc), ('cay',))
+    lam_moi(('con', goc_cha), ('con2', goc_cha), ('cay',), ('don_vi',))
     return out
+
+
+@_an_toan(None)
+def tinh_trang_don_vi(don_vi):
+    """Như config.tinh_trang_don_vi cho đơn vị trên kho: hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (đối chiếu mọi phiên
+    — config.ho_so_da_ocr, vài lượt liệt kê theo lô), nhớ NHO_GIAY giây; tải lên / việc chạy xong bỏ nhớ. Lỗi kho → None."""
+    k, _ = ket_noi()
+    don_vi = config.ten_don_vi(don_vi)
+    return _nho_tam(('don_vi', config.DIA_BAN, don_vi), lambda: config.tinh_trang_don_vi(don_vi, kho=k))
 
 
 def tai_len_dgn(ma_bo, tep, tien_do=None):
