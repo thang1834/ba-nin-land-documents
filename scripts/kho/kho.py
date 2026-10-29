@@ -4,7 +4,8 @@ GTDD trên Drive của tài khoản kho, bằng tài khoản người đang đă
 kho_gia.DriveGia (bộ nhớ, cho test) — hai lớp cùng tên hàm.
 
 - Dò đường dẫn từng cấp; ở mỗi cấp nhận file con bằng thuộc tính gp (dinh_danh), file chưa có gp (tải thẳng trên web) thì nhận
-  theo tên. Trùng (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi vào self.trung để Bước 0 báo, không tự xóa.
+  theo tên. Trùng (máy khác tạo đua) → bản tạo sớm nhất thắng, bản thừa ghi vào self.trung (Bước 0 mục [3] báo:
+  kiem_tra.ban_trung), không tự xóa.
 - Điểm vào: người trong nhóm chỉ được chia sẻ thư mục địa bàn <tinh>/<phuong> và thư mục dùng chung (_he_thong, templates,
   chuan), không thấy thư mục gốc lẫn thư mục tỉnh — nên các thư mục đó mang thuộc tính gv = đường dẫn logic của chính nó (địa
   bàn thêm gl = 'dia_ban') và được tìm thẳng bằng thuộc tính, không đi từ gốc xuống.
