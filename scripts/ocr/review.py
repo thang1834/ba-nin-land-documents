@@ -411,7 +411,7 @@ def _ghi_review(path, changes, new_rows, backup_dir):
                 dv.add(f'{col_letter}{r}')
     if backup_dir:
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
+        shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # không trùng 'ra_soat*.xlsx' của list_ra_soat
     os.close(fd)
     try:

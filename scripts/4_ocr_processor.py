@@ -71,8 +71,9 @@ safe_stem = ingest.safe_stem      # giữ tên cũ cho chỗ gọi trong script 
 
 
 def ghi_json(path, obj):
-    """Ghi manifest.json / tong_ket.json qua <tên>.tmp rồi os.replace: ngắt giữa lúc ghi (đĩa đầy, mất điện, Dừng) không để lại file
-    cụt — tong_ket.json cụt vẫn được coi là phiên đã xong, Bước 5 / --chi-tao-ra-soat vỡ JSONDecodeError (rà soát T8-202, 29/10/2026)."""
+    """Ghi manifest.json / tong_ket.json / ho_so/<Mã>/<Mã>.json qua <tên>.tmp rồi os.replace: ngắt giữa lúc ghi (đĩa đầy, mất điện,
+    Dừng) không để lại file cụt — tong_ket.json cụt vẫn được coi là phiên đã xong, Bước 5 / --chi-tao-ra-soat vỡ JSONDecodeError (rà
+    soát T8-202, 29/10/2026); JSON hồ sơ cụt mất văn bản OCR đã trả tiền LLM (RV-6)."""
     path = Path(path)
     tam = path.with_name(path.name + '.tmp')
     try:
@@ -166,8 +167,7 @@ def reparse_batch(batch_dir):
             r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
         _loi_note(hs['documents'], rows, issues)
         hs.update(people=persons, gt_orphans=orphans, certificate=cert, rows=rows, issues=issues)
-        with open(p, 'w', encoding='utf-8') as f:
-            json.dump(extract.to_jsonable(hs), f, ensure_ascii=False, indent=1)
+        ghi_json(p, extract.to_jsonable(hs))          # ngắt giữa lúc ghi: bản cũ (văn bản OCR) còn nguyên (RV-6)
         all_rows += rows
         print(f'   • {ma}: {len(rows)} dòng người–thửa; vấn đề: {len(issues)}')
     with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
@@ -393,8 +393,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
     stats['giay'] = round(time.time() - t_start, 1)
     ho_so['rows'] = rows
     ho_so['issues'] = issues
-    with open(pages_dir / f'{safe_stem(ma)}.json', 'w', encoding='utf-8') as f:
-        json.dump(review.sach_sau(extract.to_jsonable(ho_so)), f, ensure_ascii=False, indent=1)   # bỏ ký tự điều khiển ngay từ nguồn
+    ghi_json(pages_dir / f'{safe_stem(ma)}.json', review.sach_sau(extract.to_jsonable(ho_so)))   # bỏ ký tự điều khiển ngay từ nguồn
     return rows, len(issues), stats
 
 

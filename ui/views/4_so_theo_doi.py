@@ -29,7 +29,7 @@ if KHO:
         nạp): sửa code + F5 (core/nap_lai gỡ gói kho) → kết nối mới bằng lớp mới, không dùng tiếp Kho của module cũ (như 5_ban_do.py)."""
         return tracker_io.ket_noi_kho()
 
-    @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600)
+    @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600, max_entries=2)   # mỗi phiên bản Drive mới không giữ thêm bản cũ (RV-4)
     def _load_kho(file_id, phien_ban, _b, _t):
         rows = tracker_io.load_kho(_b, _t)
         return rows, [tracker_io.khoa_tim(r) for r in rows]      # khóa tìm không dấu tính sẵn cùng lượt nạp
@@ -58,7 +58,7 @@ else:
         st.warning('Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel.')
         st.stop()
 
-    @st.cache_data(show_spinner='Đang đọc sổ…')
+    @st.cache_data(show_spinner='Đang đọc sổ…', max_entries=2)     # sổ đổi ngoài trang (mtime mới) không giữ thêm bản cũ (RV-4)
     def _load(path_str, mtime):
         rows, m = tracker_io.load(path_str)
         return rows, m, [tracker_io.khoa_tim(r) for r in rows]   # khóa tìm không dấu tính sẵn cùng lượt nạp

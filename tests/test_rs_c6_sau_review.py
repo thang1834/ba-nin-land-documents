@@ -6,8 +6,8 @@
   bị tắt nhầm. Mong đợi: ustation ra đời sau lúc ghi file thì chỉ xóa file.
 - RV-3: mỗi tiến trình một hồ sơ LibreOffice mới → ở thư mục sâu lần soffice đầu của MỌI tiến trình tự dừng 0xC0000409. Mong đợi: chạy
   lại một lần; câu "đường dẫn quá dài" chỉ khi đường dẫn hồ sơ thật sự dài.
-- RV-4 / RV-5 / RV-6: đúng nhưng file nằm ngoài phạm vi C6 → xfail(strict) chờ chuỗi khác (4_so_theo_doi max_entries, tên sao lưu
-  ra_soat tới micro giây, JSON hồ sơ OCR ghi nguyên tử).
+- RV-4 / RV-5 / RV-6: file ngoài phạm vi C6, làm ở đợt tích hợp (trước đó xfail strict): Sổ theo dõi max_entries=2 cho _load /
+  _load_kho, tên sao lưu ra_soat / Bước 2 tới micro giây, JSON hồ sơ OCR (reparse_batch / process_ho_so) ghi nguyên tử qua ghi_json.
 - RV-7: kết quả đăng nhập lỗi giữ ở biến module → câu lỗi hiện ở mọi tab, F5 không bỏ được. Mong đợi: theo phiên đọc kết quả.
 - RV-8: load_values: TemporaryDirectory ném PermissionError khi dọn (file còn bị giữ) làm hỏng lần đọc đã xong. Mong đợi: bỏ qua lỗi dọn.
 
@@ -196,9 +196,7 @@ def test_rv_3_libreoffice_that_ho_so_moi_o_thu_muc_sau_van_chuyen_duoc(tmp_path,
         shutil.rmtree(goc, ignore_errors=True)
 
 
-# ---------------------------------------------------------------- RV-4 / RV-5 / RV-6: ngoài phạm vi C6
-@pytest.mark.xfail(strict=True, reason='RV-4: ui/views/4_so_theo_doi.py chỉ được sửa cho T6-301 trong C6 — thêm max_entries=2 cho '
-                                       '_load / _load_kho ở chuỗi khác', raises=AssertionError)
+# ---------------------------------------------------------------- RV-4 / RV-5 / RV-6: ngoài phạm vi C6, làm ở đợt tích hợp
 def test_rv_4_so_theo_doi_may_moi_lan_so_doi_ngoai_them_mot_ban_cache(dia_ban_tam):
     """RV-4 (cùng T5-103, trang Sổ theo dõi): sổ THEO_DOI_GCN.xlsx bị ghi ngoài trang N lần (Bước 2 chạy lại, tiến trình khác) →
     _load(path, mtime) giữ N+1 bản đầy đủ (rows + khóa tìm), chỉ mất khi chính trang Lưu. MONG ĐỢI: tối đa 2 bản."""
@@ -216,8 +214,6 @@ def test_rv_4_so_theo_doi_may_moi_lan_so_doi_ngoai_them_mot_ban_cache(dia_ban_ta
     assert len(muc) <= 2, f'_load giữ {len(muc)} bản của cùng một sổ'
 
 
-@pytest.mark.xfail(strict=True, reason='RV-5: scripts/ocr/review.py (và 2_gcn_tracker.py) ngoài phạm vi C6 — thêm _%f vào tên sao lưu '
-                                       'ở chuỗi khác', raises=AssertionError)
 def test_rv_5_ten_sao_luu_ra_soat_toi_micro_giay(dia_ban_tam, tmp_path, monkeypatch):
     """RV-5 (cùng T1-309): review.update_review sao lưu ra_soat.xlsx thành <phiên>_ra_soat_<%Y%m%d_%H%M%S>.xlsx — hai lần Lưu (hai tab,
     hay Lưu rồi Thêm dòng) trong cùng giây thì bản sao lưu thứ hai đè bản trước lần lưu thứ nhất. MONG ĐỢI: tên tới micro giây."""
@@ -232,8 +228,6 @@ def test_rv_5_ten_sao_luu_ra_soat_toi_micro_giay(dia_ban_tam, tmp_path, monkeypa
     assert len(ten) == 1 and re.search(r'_\d{8}_\d{6}_\d{6}\.xlsx$', ten[0]), ten
 
 
-@pytest.mark.xfail(strict=True, reason='RV-6: JSON hồ sơ (reparse_batch / process_ho_so) ngoài phạm vi C6 — 4_ocr_processor.py chỉ được '
-                                       'sửa phần manifest / tong_ket (T8-202); dùng ghi_json ở chuỗi khác', raises=AssertionError)
 def test_rv_6_tao_lai_ra_soat_ngat_giua_luc_ghi_json_ho_so_mat_ket_qua_ocr(dia_ban_tam, monkeypatch):
     """RV-6 (cùng T8-202): 'Chỉ tạo lại bảng rà soát' (reparse_batch) ghi đè thẳng ho_so/<Mã>/<Mã>.json — Dừng / đĩa đầy giữa lúc
     json.dump thì file cụt, văn bản OCR (đã trả tiền LLM) mất, lần sau json.load vỡ. MONG ĐỢI: bản cũ còn nguyên."""
