@@ -126,6 +126,19 @@ def test_control_t4_202_lan_chay_ngam_that_van_dung_duoc(dia_ban_tam, tmp_path, 
         con.wait(10)
 
 
+def test_t4_202_che_do_kho_dung_khong_taskkill_pid_cu(dia_ban_tam, tmp_path, monkeypatch, capsys):
+    """T4-202 ở chế độ kho (PR #37: --dung đi nhánh _dung_kho, tắt theo vùng tạm của bộ chạy): dang_chay.pid cũ mang PID nay là một
+    python khác → không taskkill gì, báo không có lần chạy ngầm, xóa file — _dung_kho nhận PID qua dang_doc_ngam như chế độ máy."""
+    XBN, he = _xuat_ngam(tmp_path, monkeypatch)
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
+    _pid_cu(he, os.getpid())
+    chan = ChanTaskkill(monkeypatch)
+    assert XBN.dung() == 0
+    assert chan.goi == [] and 'Không có lần chạy ngầm nào' in capsys.readouterr().out
+    assert not (he / 'dang_chay.pid').exists()
+
+
 # ---------------------------------------------------------------- T4-205: icacls lỗi
 def test_t4_205_icacls_that_bai_vung_tam_van_tao_khong_bao(tmp_path, monkeypatch, capsys):
     """T4-205. vung_tam.tao siết quyền thư mục (dữ liệu cá nhân kéo về máy) bằng icacls nhưng không kiểm mã trả về. icacls lỗi (quyền,
