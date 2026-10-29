@@ -171,11 +171,20 @@ def tao(buoc, ma_phien=None, han_che_quyen=True):
     job = f'{datetime.now():%Y%m%d_%H%M%S}_b{_ascii(buoc)}_{secrets.token_hex(2)}'
     vt = VungTam(goc / job)
     vt.data.mkdir(parents=True)
+    icacls = None
     if han_che_quyen and os.name == 'nt':        # chỉ tài khoản Windows đang chạy đọc được (dữ liệu cá nhân)
-        subprocess.run(['icacls', str(vt.goc), '/inheritance:r', '/grant:r', f'{os.environ.get("USERNAME", "")}:(OI)(CI)F'],
-                       capture_output=True)
+        icacls = subprocess.run(['icacls', str(vt.goc), '/inheritance:r', '/grant:r', f'{os.environ.get("USERNAME", "")}:(OI)(CI)F'],
+                                capture_output=True, text=True, errors='replace')
     vt.ghi_trang_thai(pha='moi', job=job, buoc=str(buoc), ma_phien=ma_phien, may=ten_may(), pid_bo_chay=os.getpid())
     vt.ghi_nhat_ky('tao', buoc=str(buoc), ma_phien=ma_phien)
+    if icacls is not None and icacls.returncode:
+        # ổ FAT/exFAT (USB) không có ACL, hoặc tài khoản không được đổi quyền: vùng tạm giữ quyền thừa kế — tài khoản khác trên máy đọc
+        # được hồ sơ quét / sổ kéo về. Trước 29/10/2026 lặng im (rà soát T4-205); không chặn chạy, chỉ báo để người vận hành biết.
+        loi = ((icacls.stderr or '').strip() or (icacls.stdout or '').strip())[-200:]
+        vt.ghi_nhat_ky('icacls_loi', ma=icacls.returncode, loi=loi)
+        print(f'[kho] ⚠ Không siết được quyền vùng tạm {vt.goc} (icacls mã {icacls.returncode}: {loi or "không rõ lý do"}) — tài khoản '
+              f'Windows khác trên máy này đọc được file kéo về. Đặt {config.KHO_TAM_ENV} vào ổ NTFS (mặc định {config.KHO_TAM_MAC_DINH}) '
+              'nếu máy dùng chung', flush=True)
     return vt
 
 

@@ -273,12 +273,21 @@ class _TienTrinhGia:
                 "ModuleNotFoundError: No module named 'google_auth_oauthlib'\n", None)
 
 
-def test_t2_105_dang_nhap_khong_xong_khong_in_dong_traceback(kg):
+@pytest.fixture
+def dang_nhap_may_chu():
+    """Tiến trình kho_dang_nhap.py giữ ở mức tiến trình máy chủ (kho_ui._dang_nhap['p'], C6 T5-105 — không còn trong session_state):
+    mỗi test bắt đầu và kết thúc không có lượt đăng nhập nào."""
+    kho_ui._dang_nhap.clear()
+    yield kho_ui._dang_nhap
+    kho_ui._dang_nhap.clear()
+
+
+def test_t2_105_dang_nhap_khong_xong_khong_in_dong_traceback(kg, dang_nhap_may_chu):
     """T2-105: kho_dang_nhap.py chết vì lỗi Python không phải KhoLoi (thiếu thư viện, lỗi mã) → thanh bên in 'Đăng nhập không xong:
     <dòng cuối traceback>'. ĐÚNG: câu tiếng Việt cho người vận hành, traceback gập trong expander 'Chi tiết', không phải
     'ModuleNotFoundError: …' trần (mẫu dòng lỗi Python: tien_trinh.RE_LOI_PY)."""
     at = AppTest.from_string(THANH_BEN, default_timeout=60)
-    at.session_state['kho_dang_nhap'] = _TienTrinhGia()
+    dang_nhap_may_chu['p'] = _TienTrinhGia()
     at.run()
     assert not at.exception, _loi(at)
     loi = [e.value for e in at.error if e.value.startswith('Đăng nhập không xong')]
@@ -287,13 +296,13 @@ def test_t2_105_dang_nhap_khong_xong_khong_in_dong_traceback(kg):
     assert any(e.label == 'Chi tiết' for e in at.expander)
 
 
-def test_t2_105_dong_x_cua_kho_dang_nhap_hien_nguyen_van(kg):
+def test_t2_105_dong_x_cua_kho_dang_nhap_hien_nguyen_van(kg, dang_nhap_may_chu):
     """Đối chứng T2-105: tiến trình in '✗ <câu tiếng Việt>' (lỗi KhoLoi hay lỗi đã bắt) → thanh bên hiện đúng câu đó, không kèm Chi tiết."""
     class _Tt(_TienTrinhGia):
         def communicate(self):
             return ('Mở trang này để đăng nhập Google: …\n✗ Bạn đã bấm Hủy trên trang Google — bấm Đăng nhập Google lại\n', None)
     at = AppTest.from_string(THANH_BEN, default_timeout=60)
-    at.session_state['kho_dang_nhap'] = _Tt()
+    dang_nhap_may_chu['p'] = _Tt()
     at.run()
     assert not at.exception, _loi(at)
     assert [e.value for e in at.error if e.value.startswith('Đăng nhập không xong')] == \

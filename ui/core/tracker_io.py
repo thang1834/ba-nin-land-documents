@@ -168,7 +168,7 @@ def _ghi_so(path, changes, backup_dir):
             if c in TEXT_FORMAT_COLS:
                 cell.number_format = '@'
     backup_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
+    shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:

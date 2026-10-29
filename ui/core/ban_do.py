@@ -307,7 +307,7 @@ def luu_cap_nhat(path, khoa, so_to, so_thua, gia_tri, backup_dir=None):
         if path.exists():
             backup_dir = Path(backup_dir) if backup_dir else paths.config.BAN_DO_BACKUP
             backup_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
+            shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
         _ghi_cap_nhat(path, tat_ca)
     return rec
 
