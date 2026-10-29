@@ -1107,13 +1107,14 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
     from kho.kho import Kho as _Kho
 
     @st.cache_resource(ttl=1800, show_spinner='Đang kết nối kho Drive…')
-    def _ket_noi_kho_theo(lop_kho):
+    def _ket_noi_kho_theo(lop_kho, moc):
         """lop_kho = id lớp Kho đang nạp: F5 sau khi sửa scripts/kho (core/nap_lai nạp lại) thì kết nối mới — đối tượng của lớp cũ
-        không pickle được trong st.cache_data (_tep_cap_nhat)."""
+        không pickle được trong st.cache_data (_tep_cap_nhat). moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail /
+        đăng nhập lại → kết nối mới."""
         return BD.ket_noi_kho()
 
     def _ket_noi_kho():
-        return _ket_noi_kho_theo(id(_Kho))
+        return _ket_noi_kho_theo(id(_Kho), kho_ui.moc_dang_nhap())
 
     @st.cache_data(ttl=20, show_spinner=False)
     def _tep_cap_nhat(dia_ban):

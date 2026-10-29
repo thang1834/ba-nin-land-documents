@@ -1,9 +1,12 @@
 """Trang Rà soát OCR: xem từng dòng người–thửa cạnh ảnh trang (khung ảnh core/image_viewer: phóng, kéo, ◀ ▶, toàn màn hình),
 sửa giá trị, đặt trạng thái, lưu vào ra_soat.xlsx. Logic thuần Python ở core/ra_soat.py.
 Chế độ kho Drive (KHO_BACKEND=drive): phiên và bảng (Google Sheet) liệt kê từ kho, ảnh trang + JSON hồ sơ tải vào bộ nhớ (không ghi
-đĩa), lưu thẳng lên Sheet kèm giá trị lúc nạp — ô người khác vừa sửa không bị đè mà báo trùng ngay trên form."""
+đĩa), lưu thẳng lên Sheet kèm giá trị lúc nạp — ô người khác vừa sửa không bị đè mà báo trùng ngay trên form.
+Form nạp lại (khóa widget đổi) chỉ khi chính người kiểm Lưu, Thêm dòng hay bấm Làm mới (bộ đếm rs_nap) — người khác sửa bảng, Excel ghi
+file không làm mất ô đang gõ; thay đổi so với dòng lúc vẽ form (rs_goc), không so với bản vừa nạp lại."""
 
 import html
+from datetime import date
 
 import streamlit as st
 
@@ -17,19 +20,24 @@ KHO = ra_soat.tren_kho()
 if flash := st.session_state.pop('ra_soat_flash', None):
     st.toast(flash, icon='✅')
 if KHO:
+    from core import kho_ui
     from kho.bang import BangRef
 
     @st.cache_resource(show_spinner='Đang kết nối kho Drive…', ttl=1800)
-    def _ket_noi():
+    def _ket_noi_theo(moc):
+        """moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail / đăng nhập lại → kết nối mới."""
         return ra_soat.ket_noi_kho()
 
+    def _ket_noi():
+        return _ket_noi_theo(kho_ui.moc_dang_nhap())
+
     @st.cache_data(ttl=60, show_spinner='Đang liệt kê phiên trên kho…')
-    def _phien_kho(dia_ban):
+    def _phien_kho(dia_ban, moc):
         return ra_soat.phien_kho(_ket_noi()[0], dia_ban)
 
     try:
         k, b = _ket_noi()
-        phien = dict(_phien_kho(paths.config.DIA_BAN))
+        phien = dict(_phien_kho(paths.config.DIA_BAN, kho_ui.moc_dang_nhap()))
     except KhoLoi as e:
         st.error(f'Không đọc được kho Drive: {e}')
         st.stop()
@@ -103,13 +111,14 @@ def _viewer_html(key, row_id, spec):
     return image_viewer.render(pages, key, row_id)
 
 
-mtime = sheet.phien_ban if KHO else sheet.stat().st_mtime        # nhãn phiên bản của bảng: khóa cache và widget
+mtime = sheet.phien_ban if KHO else sheet.stat().st_mtime        # nhãn phiên bản của bảng: khóa cache
 rows = _rows_kho(sheet.id, mtime, b) if KHO else _rows(str(sheet), mtime)
 if not rows:
     st.info('Bảng trống.')
     st.stop()
 
 # ---- bộ lọc (popover), thống kê, làm mới
+NAP = 'rs_nap'          # bộ đếm nạp form: tăng khi chính người này Lưu / Thêm dòng / Làm mới → widget nạp lại giá trị trong bảng
 f0, f1, f2, f3 = st.columns([1, 8, 1, 0.35], vertical_alignment='center')
 with f3.popover('?', help='Hướng dẫn và phím tắt', width='stretch'):
     st.markdown(ra_soat.HUONG_DAN_NGAN)
@@ -124,6 +133,7 @@ thong_ke = (f'{len(view)} / {len(rows)} dòng · Đã kiểm {sum(r["_trang_thai
 if f2.button('Làm mới', help='Đọc lại bảng từ file sau khi sửa bằng Excel', width='stretch'):
     for c in ((_rows_kho, _phien_kho, _trang_kho, _ho_so_kho) if KHO else (_rows, _ho_so)):
         c.clear()
+    st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
     st.rerun()
 if not view:
     f1.caption(thong_ke)
@@ -192,16 +202,28 @@ with right:
 
 # ---- form dòng (cuộn riêng, cao bằng khung ảnh)
 XUNG_DOT = 'rs_xung_dot'                       # ô bị người khác sửa trên Sheet khi lưu (chế độ kho): báo tới khi dòng lưu được sạch
+GOC = 'rs_goc'                                 # (khóa form, dòng lúc vẽ form, mtime lúc đó): widget giữ giá trị lúc vẽ tới khi nạp lại
+
+
+def _chu(v):
+    return v.strftime('%d/%m/%Y') if isinstance(v, date) else '' if v is None else v
+
+
 with left.container(height=H, border=False):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
         st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
-                   + '. Bấm Làm mới để thấy giá trị mới rồi sửa lại nếu cần.')
-    wk = lambda c: ra_soat.widget_key(c, row['_id'], mtime)  # noqa: E731  — mtime đổi (lưu / làm mới) → widget nạp lại từ file
+                   + (f', bạn vừa nhập "{_chu(x["moi"])}"' if 'moi' in x else '') + '. Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu.')
+    nap = st.session_state.get(NAP, 0)
+    wk = lambda c: ra_soat.widget_key(c, row['_id'], nap)  # noqa: E731  — nap đổi (lưu / thêm dòng / làm mới) → widget nạp lại từ bảng
+    g = st.session_state.get(GOC)
+    if g is None or g[0] != (batch_id, ten_bang, row['_id'], nap) or wk('_tt') not in st.session_state:
+        g = st.session_state[GOC] = ((batch_id, ten_bang, row['_id'], nap), row, mtime)     # widget sắp tạo mới: nhớ dòng + mtime lúc vẽ
+    goc, mtime_nap = g[1], g[2]
     with st.form(f'form_{row["_id"]}'):
         # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
-        tt_hien = row['_trang_thai'] if row['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
+        tt_hien = goc['_trang_thai'] if goc['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
         status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
-        note = st.text_input('Ghi chú người kiểm', value=row['_ghi_chu_kiem'], key=wk('_gc'))
+        note = st.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'))
         s1, s2 = st.columns(2)
         save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch')
         save_next = s2.form_submit_button('Lưu và sang dòng kế', shortcut='Ctrl+Shift+Enter', width='stretch')
@@ -211,7 +233,7 @@ with left.container(height=H, border=False):
             if c.startswith('_'):
                 continue
             label = f'{c} · {name}' + (' 🟨' if c in row['_yellow'] else '')
-            w, v = cols[i % 2], ra_soat.gia_tri_widget(c, row.get(c, ''))
+            w, v = cols[i % 2], ra_soat.gia_tri_widget(c, goc.get(c, ''))
             if c in review.DATE_COLS:
                 vals[c] = w.date_input(label, value=v, format='DD/MM/YYYY', key=wk(c))
             elif c in review.NUM_COLS:
@@ -219,10 +241,10 @@ with left.container(height=H, border=False):
             else:
                 vals[c] = w.text_input(label, value=v, key=wk(c))
     if save or save_next:
-        changes = ra_soat.tinh_thay_doi(row, vals, status, note)
+        changes = ra_soat.tinh_thay_doi(goc, vals, status, note)
         if not changes:
             st.info('Không có gì thay đổi.')
-        elif not KHO and sheet.stat().st_mtime != mtime:
+        elif not KHO and sheet.stat().st_mtime != mtime_nap:
             st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới.')
         elif get_runner().is_running() and batch_id in get_runner().status()['argv']:
             st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
@@ -230,7 +252,16 @@ with left.container(height=H, border=False):
             next_id = ra_soat.dong_ke_id(view, idx)          # tính trước khi lưu: lưu xong dòng có thể rời bộ lọc
             try:
                 if KHO:
-                    kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {row['_id']: changes}, {row['_id']: row})
+                    ref, goc_kho = BangRef(sheet.id, review.SHEET), {row['_id']: goc}
+                    # Trạng thái chỉ đổi khi các ô cùng dòng ghi sạch: có ô bị người khác sửa thì dòng giữ trạng thái cũ, ở lại bộ lọc
+                    tach = '_trang_thai' in changes and any(not c.startswith('_') for c in changes)
+                    kq, _ = review.sua_ra_soat_sheets(b, ref, {row['_id']: {c: v for c, v in changes.items() if not (tach and c == '_trang_thai')}},
+                                                      goc_kho)
+                    if tach and kq.xung_dot:
+                        kq.xung_dot.append({'khoa': row['_id'], 'cot': 'Trạng thái rà soát', 'ly_do': 'chưa đổi vì có ô cùng dòng bị trùng',
+                                            'moi': changes['_trang_thai']})
+                    elif tach:
+                        kq.xung_dot += review.sua_ra_soat_sheets(b, ref, {row['_id']: {'_trang_thai': changes['_trang_thai']}}, goc_kho)[0].xung_dot
                     for c in (_rows_kho, _phien_kho):
                         c.clear()
                     xd = st.session_state.setdefault(XUNG_DOT, {})
@@ -239,19 +270,25 @@ with left.container(height=H, border=False):
                         xd[row['_id']] = kq.xung_dot
                         save_next = False
                 else:
-                    review.update_review(sheet, {row['_id']: changes}, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
+                    review.update_review(sheet, {row['_id']: changes}, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'],
+                                         mtime=mtime_nap)
                     _rows.clear()
+                st.session_state[NAP] = nap + 1
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id
                 st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng hiện tại
                 st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else '')
                 st.rerun()
+            except review.BangDaDoi:                          # tab khác / Excel vừa ghi bảng (kiểm lại trong khóa ghi)
+                st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới.')
             except PermissionError:
                 st.error('Không ghi được: bảng đang mở trong Excel. Đóng Excel rồi Lưu lại.')
             except (KhoLoi, ValueError) as e:                 # lỗi kho (mất mạng, hết hạn đăng nhập…): báo, giữ nguyên form
                 if not KHO:
                     raise
                 st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên form)')
+            except OSError as e:
+                st.error(f'Không ghi được bảng: {e} — thay đổi vẫn còn trên form, bấm Lưu lại.')
     with st.expander('Thêm dòng tay (người/thửa máy không đọc được)'):
         with st.form('them_dong'):
             ma = st.text_input('Mã hồ sơ', value=row['_ma_ho_so'])
@@ -270,6 +307,7 @@ with left.container(height=H, border=False):
                     else:
                         review.update_review(sheet, {}, new_rows=moi, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'])
                         _rows.clear()
+                    st.session_state[NAP] = nap + 1
                     st.session_state['ra_soat_flash'] = f'Đã thêm dòng cho {ma}'
                     st.rerun()
                 except PermissionError:

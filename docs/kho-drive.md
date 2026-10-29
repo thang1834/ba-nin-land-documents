@@ -316,6 +316,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 - **Trang Sổ theo dõi** (`KHO_BACKEND=drive`; trang nói chung: [giao-dien.md](giao-dien.md) mục 5):
   - đọc Sheet bằng Gmail đang đăng nhập (`tracker_io.ket_noi_kho` / `so_kho` / `load_kho`, nhớ theo phiên bản Drive), nút "Mở Google Sheet";
   - Lưu = `apply_changes_kho` ghi cột vàng theo khóa **kèm giá trị lúc nạp** — ô người khác vừa sửa trên trình duyệt không bị đè mà báo "đã được sửa ở trình duyệt";
+  - phiên bản Drive đổi (người khác sửa Sheet, Bước 2 máy khác thêm dòng) thì bảng đọc lại nhưng ô đang sửa chưa lưu vẫn giữ (đệm theo Mã tờ-thửa, 29/10/2026 — trước đó phiên bản nằm trong key bảng nên mọi ô đang sửa mất không báo); giá trị lúc nạp gửi kèm là giá trị lúc **bắt đầu sửa** ô đó, nên ô người khác sửa sau đó vẫn được báo;
   - không sao lưu (Sheet có lịch sử phiên bản, tab `_NHAT_KY` ghi email, máy, việc `so_theo_doi`, cũ → mới);
   - lưu được cả khi Bước 2 đang chạy (Bước 2 chỉ thêm dòng và ghi cột của máy);
   - thông báo kết quả lưu giữ tới khi sửa tiếp. Chế độ `local` không đổi.
@@ -356,9 +357,10 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - giao diện: Bước 4 chế độ *Chấm điểm theo bộ chuẩn* kiểm bộ chuẩn trên kho (`kho_ui.co_bo_chuan`; *Sẵn sàng?* có dòng bộ chuẩn), không kiểm `data/chuan/` trên máy; lệnh bọc `--buoc danh_gia`;
   - **Tạo bộ chuẩn (`--tao-chuan-tu-…`) chưa chạy trên kho** — bộ chạy từ chối (`chuan/` dùng chung cả kho, người làm chỉ có quyền xem: `chia_se.GOI_NGUOI_LAM`); bộ chuẩn lên kho do máy quản trị (`kho_chuyen_len.py` đưa `data/chuan/` khi kho chưa có; thay bản đã có trên kho chưa có lệnh — `kho_chuyen_len` không ghi đè).
 - **Trang Rà soát** (`KHO_BACKEND=drive`; trang nói chung: [giao-dien.md](giao-dien.md) mục 4):
-  - phiên và bảng liệt kê từ kho (`ra_soat.phien_kho`, nhớ 60 s), dòng từ Sheet (nhớ theo phiên bản Drive);
+  - phiên và bảng liệt kê từ kho (`ra_soat.phien_kho`, nhớ 60 s theo Gmail đang đăng nhập), dòng từ Sheet (nhớ theo phiên bản Drive);
+  - form **không** nạp lại theo phiên bản Drive (29/10/2026): khóa widget theo bộ đếm `rs_nap` — chỉ đổi khi chính người kiểm Lưu, Thêm dòng hay bấm Làm mới — nên người khác lưu dòng khác / cùng dòng không làm mất ô đang gõ; thay đổi và giá trị lúc nạp gửi kèm tính theo dòng lúc vẽ form;
   - ảnh trang và JSON hồ sơ tải từ kho vào **bộ nhớ** (`ra_soat.trang_kho` — một lượt liệt kê thư mục hồ sơ; `images.thumb_bytes` / `ho_so_pages` nhận bytes; nhớ theo phiên bản, tối đa 120 ảnh), không ghi đĩa;
-  - Lưu / Thêm dòng tay ghi lên Sheet; ô bị người khác sửa → cảnh báo ngay trên form, ở lại dòng đó tới khi lưu sạch;
+  - Lưu / Thêm dòng tay ghi lên Sheet; ô bị người khác sửa → không đè, cảnh báo ngay trên form kèm giá trị trên Sheet và giá trị vừa nhập (`xung_dot[…]['moi']`), form hiện giá trị trên Sheet, ở lại dòng đó tới khi lưu sạch — Lưu kèm đổi trạng thái mà có ô trùng thì trạng thái chưa đổi (trang ghi ô trước, sạch mới ghi *Trạng thái rà soát*), dòng còn *Chưa kiểm* nên không rời bộ lọc;
   - không sao lưu (lịch sử phiên bản + `_NHAT_KY`).
 - **Chạy thật 26/10/2026** (thành viên bexuandethuong001, `thu_nghiem/kho_song`, 3 PDF trắng của 2 hồ sơ, `--skip-ocr` để không gửi ảnh ra ngoài):
   - Bước 4 trên kho đẩy 10 file và dựng bảng 2 dòng trên Sheet (30 luật tô màu);
@@ -469,6 +471,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - *Mở địa bàn trên Drive*;
   - số liệu nhớ 30 s.
 - Lỗi kho / đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày) → câu lỗi + nút *Đăng nhập lại*.
+- Kết nối theo đăng nhập: `kho_ui.ket_noi` và kết nối riêng (`st.cache_resource`) của trang Sổ theo dõi, Rà soát OCR, Bản đồ nhớ theo `kho_ui.moc_dang_nhap()` (mtime file token `nguoi`) — đăng xuất, đổi Gmail, đăng nhập lại (kể cả bằng `kho_dang_nhap.py` ngoài app) thì lượt kế tiếp các trang dùng kết nối mới; trước 29/10/2026 các trang giữ kết nối của Gmail trước tới 30 phút (đọc / ghi và `_NHAT_KY` sai người, vừa đăng nhập lại vẫn báo token hết hiệu lực).
 - Ô **Địa bàn** = địa bàn Gmail này được chia sẻ (`Kho.liet_ke_dia_ban`); nút ＋ Thêm địa bàn: máy quản trị tạo luôn trên kho và chia sẻ, máy thành viên nhận lệnh nhờ quản trị (`kho_chia_se.py --tao "<Tỉnh>/<Phường>"` rồi `--them-nguoi <Gmail> <tinh>/<phuong>`).
 
 ### 8.2 Ô chọn đọc từ kho, Sẵn sàng?, dải pha, Tải về

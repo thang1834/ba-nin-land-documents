@@ -108,7 +108,7 @@ Khi quản trị bật **chế độ kho** trên máy, cây thư mục ở mục
 
 **Chấm điểm OCR** (Bước 4, chế độ *Chấm điểm theo bộ chuẩn*): bộ chuẩn là `chuan/bo_chuan.json` dùng chung trên kho — quản trị đưa lên, người làm chỉ xem; *Sẵn sàng?* báo kho đã có chưa. App kéo bộ chuẩn và dữ liệu máy đọc của phiên (không kéo ảnh trang) về bản tạm, chấm, đẩy `danh_gia/<mã phiên>.md` lên kho (**Mở trên Drive**). Tạo bộ chuẩn không làm được ở chế độ kho — nhờ quản trị.
 
-**Rà soát trên kho:** trang Rà soát OCR đọc bảng và ảnh trang từ kho; có thể sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → Làm mới, xem lại rồi lưu. Ai sửa gì: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet. Trên Google Sheet không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Trang **Bản đồ** đọc bộ, tờ và kết quả Bước 1 từ kho; thêm bộ, tên / màu, bộ chính lưu chung trên kho. Chọn file .dgn là tải lên kho và **đọc ngay trên máy này** (máy phải có MicroStation V8i): kéo về vùng tạm, đọc, đẩy tờ lên kho, xóa vùng tạm; cùng tên thì thay file cũ và đọc lại. Mỗi bộ một lúc một máy đọc (máy khác: *Đang có người giữ "…:ban_do_<bộ>"* — chờ). **Hủy** dừng đọc, tờ đã đọc xong vẫn lên kho. Bảng file cho biết chưa đọc / cần đọc lại / lỗi; tờ *không rõ nguồn* thì đọc lại file .dgn của tờ. Xóa bộ hay file trên kho: nhờ quản trị.
+**Rà soát trên kho:** trang Rà soát OCR đọc bảng và ảnh trang từ kho; có thể sửa trên app hoặc mở thẳng Google Sheet trên trình duyệt, nhiều người cùng lúc. Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → Làm mới, xem lại rồi lưu. Người khác sửa bảng không xóa ô bạn đang gõ trên trang Rà soát hay Sổ theo dõi; Rà soát: Lưu kèm Đã kiểm mà có ô bị trùng thì trạng thái chưa đổi, dòng ở lại để bạn xem. Ai sửa gì: tab `_NHAT_KY` và lịch sử phiên bản của Google Sheet. Trên Google Sheet không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Trang **Bản đồ** đọc bộ, tờ và kết quả Bước 1 từ kho; thêm bộ, tên / màu, bộ chính lưu chung trên kho. Chọn file .dgn là tải lên kho và **đọc ngay trên máy này** (máy phải có MicroStation V8i): kéo về vùng tạm, đọc, đẩy tờ lên kho, xóa vùng tạm; cùng tên thì thay file cũ và đọc lại. Mỗi bộ một lúc một máy đọc (máy khác: *Đang có người giữ "…:ban_do_<bộ>"* — chờ). **Hủy** dừng đọc, tờ đã đọc xong vẫn lên kho. Bảng file cho biết chưa đọc / cần đọc lại / lỗi; tờ *không rõ nguồn* thì đọc lại file .dgn của tờ. Xóa bộ hay file trên kho: nhờ quản trị.
 
 **Báo cáo ngày trên kho:** file `BAO_CAO_HANG_NGAY.xlsx` nằm trong `<địa bàn>/bao_cao_ngay/` trên kho (tải mẫu lên ở trang Báo cáo ngày), kèm Google Sheet `BAO_CAO_HANG_NGAY_xem` để xem trên web (**Bản xem (Sheet)**); mỗi lần cập nhật thay nội dung file tại chỗ (giữ lịch sử phiên bản). Máy quản trị đặt lịch `python -X utf8 scripts/bao_cao_ngay.py --cai-lich --vai kho` (2 giờ/lần, mọi địa bàn đã có file). Hai máy không cập nhật cùng lúc: *Đang có người giữ "…:bao_cao_ngay"* → chờ rồi bấm lại.
 
@@ -153,7 +153,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 
 **Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay*.
 
-Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa bằng Excel xong bấm *Làm mới*. Mỗi lần lưu đều có bản sao lưu trong `dot/<mã phiên>/log/sao_luu_ra_soat/`.
+Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa bằng Excel xong bấm *Làm mới*. Ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm *Làm mới*; bảng bị sửa ngoài (Excel, tab khác vừa lưu) thì Lưu báo *Bảng đã bị sửa ngoài* — bấm Làm mới rồi sửa lại. Mỗi lần lưu đều có bản sao lưu trong `dot/<mã phiên>/log/sao_luu_ra_soat/`.
 
 ## 6. Quy tắc dữ liệu khi rà soát
 
@@ -198,7 +198,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | `Đang có người giữ "…"` | Máy khác đang chạy cùng việc: chờ xong; máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
 | Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
-| Lưu dòng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: Làm mới, xem lại rồi lưu |
+| Lưu dòng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: ô đó không lưu; cảnh báo ghi cả giá trị trên Sheet lẫn giá trị bạn vừa nhập, form đã hiện giá trị trên Sheet, trạng thái (nếu vừa đổi) chưa đổi — chọn giá trị đúng rồi lưu lại |
 | "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
 | "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
 
@@ -256,7 +256,7 @@ HOI_DAP = [
      '''Trang Chạy bước: mục **Log** (lọc *Chỉ cảnh báo & lỗi*, tải .log) và **Lịch sử chạy** (20 lần gần nhất); file log nằm ở `data/_he_thong/log_giao_dien/`.'''),
     ('Chung',
      'Báo `Permission denied`, "đang mở trong Excel" hay "file đã bị sửa ngoài"?',
-     '''File đang mở trong Excel hoặc vừa được sửa ở chỗ khác: đóng Excel, bấm *Làm mới* (hoặc *Làm mới từ file*), rồi lưu / chạy lại. Đừng mở sổ theo dõi hay bảng rà soát trong Excel khi đang sửa trên web.'''),
+     '''File đang mở trong Excel hoặc vừa được sửa ở chỗ khác: đóng Excel, bấm *Làm mới* (hoặc *Làm mới từ file*), rồi lưu / chạy lại. Đừng mở sổ theo dõi hay bảng rà soát trong Excel khi đang sửa trên web. Sổ theo dõi chỉ báo khi đúng ô bạn đang sửa bị ghi ở chỗ khác (câu báo nêu thửa và cột); Rà soát OCR báo cả khi tab khác vừa lưu bảng — giá trị đang gõ còn trên form tới khi bấm *Làm mới*.'''),
     ('Chung',
      'Dữ liệu có rời khỏi máy không?',
      '''OCR: ảnh từng trang GCN / CCCD được gửi qua 9router tới nhà cung cấp GPT (đã xác nhận 22/10/2026). Chế độ kho: dữ liệu nằm trên Google Drive của tài khoản kho, chỉ người được chia sẻ địa bàn mới thấy. Không sao chép dữ liệu ra ngoài đơn vị.'''),
@@ -286,7 +286,7 @@ Kết quả `PHAN_LOAI_DAT.xlsx`: `TỔNG HỢP` (mọi thửa còn phải làm)
      '''Không. Sổ có một dòng cho mỗi thửa (theo mã tờ-thửa) và dùng chung mọi phiên, mọi TDP của địa bàn. Cột **xanh** (A–M, có cột TDP) là dữ liệu máy lấy từ Bước 1 — không sửa; cột **vàng** (N–AI) là phần người nhập kết quả điều tra (có dropdown). Chạy lại Bước 2: giữ nguyên mọi dòng và mọi ô vàng đã nhập, chỉ thêm thửa mới và điền TDP còn trống; nguồn thay đổi (chủ, diện tích khác, thửa của TDP đó không còn trong nguồn) không ghi đè mà ghi vào sheet `Xung đột nguồn`; bản cũ tự sao lưu ở `theo_doi/sao_luu/`. Cột `Kiểm tra` tự cảnh báo khi nhập thiếu nhất quán.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Nhập sổ theo dõi ở đâu?',
-     '''Trang **Sổ theo dõi**: lọc thửa (ô **Tìm** không cần gõ dấu: `pham van sac` cũng tìm ra `Phạm Văn Sắc`), sửa cột vàng ngay trong bảng, bấm **Lưu vào sổ theo dõi** (sao lưu trước, giữ công thức và dropdown). Hoặc mở `THEO_DOI_GCN.xlsx` bằng Excel, sheet `THEO DÕI` — nhưng không mở cùng lúc với trang web. Chế độ kho: sổ là Google Sheet, nhiều người sửa cùng lúc được.'''),
+     '''Trang **Sổ theo dõi**: lọc thửa (ô **Tìm** không cần gõ dấu: `pham van sac` cũng tìm ra `Phạm Văn Sắc`), sửa cột vàng ngay trong bảng, bấm **Lưu vào sổ theo dõi** (sao lưu trước, giữ công thức và dropdown). Ô đã sửa giữ nguyên khi đổi lọc, gõ Tìm hay sang trang — dòng vàng *Còn n thửa chưa lưu* ngay trên bảng; Lưu ghi hết, kể cả thửa đang bị lọc khuất; *Làm mới* bỏ các ô chưa lưu. Hoặc mở `THEO_DOI_GCN.xlsx` bằng Excel, sheet `THEO DÕI` — nhưng không mở cùng lúc với trang web. Chế độ kho: sổ là Google Sheet, nhiều người sửa cùng lúc được.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Khi nào một thửa được in đơn (Bước 3)?',
      '''Khi đủ cả ba:
@@ -440,7 +440,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Dùng khung **⬆ Tải … từ máy này lên kho** trên trang Chạy bước: Excel TDP ở Bước 0–1 trang Chạy bước Excel; PDF hoặc ZIP ở Bước 0 và Bước 4 trang Chạy bước OCR (gõ tên **Bộ hồ sơ**). PDF tên sai bị từ chối kèm lý do; file trùng tên đã có trên kho **không bị ghi đè** — đổi tên rồi tải lại. Luôn tải qua app, không kéo thả thẳng trên web Drive.'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Trên web Drive và Google Sheet được làm gì?',
-     '''Sửa ô trong Google Sheet được, cùng lúc với app; không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → bấm Làm mới, xem lại rồi lưu. **Không đổi tên, di chuyển, xóa file / thư mục trên web Drive**; muốn làm lại OCR dùng *Ép chạy lại*, cần xóa thì nhờ quản trị.'''),
+     '''Sửa ô trong Google Sheet được, cùng lúc với app; không sửa dòng tiêu đề, không đổi tên cột, không sắp xếp lại cả bảng (dùng bộ lọc). Ô người khác vừa sửa không bị đè: app báo "đã được sửa ở trình duyệt" → bấm Làm mới, xem lại rồi lưu (trang Rà soát ghi cả giá trị trên Sheet lẫn giá trị bạn vừa nhập). **Không đổi tên, di chuyển, xóa file / thư mục trên web Drive**; muốn làm lại OCR dùng *Ép chạy lại*, cần xóa thì nhờ quản trị.'''),
     ('Kho dữ liệu chung (Google Drive)',
      'Nhiều máy cùng OCR một phiên thế nào?',
      '''Khi có từ hai máy OCR được: một máy chạy **Tiếp nhận cho nhiều máy** (đưa PDF lên kho, dựng bảng rà soát chưa có dòng), rồi mỗi máy OCR chọn **Tham gia OCR phiên đang chạy**; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay, máy xong cuối tự tổng hợp. Chi tiết ở mục Kho dữ liệu chung.'''),

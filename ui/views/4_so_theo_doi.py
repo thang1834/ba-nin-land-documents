@@ -1,5 +1,8 @@
 """Trang Sổ theo dõi: lọc, sửa cột vàng trên bảng, lưu lại (ui/core/tracker_io.py) — file xlsx giữ định dạng trên máy, hoặc Google
-Sheet trên kho khi KHO_BACKEND=drive (ghi kèm giá trị lúc nạp: ô người khác vừa sửa trên trình duyệt không bị đè)."""
+Sheet trên kho khi KHO_BACKEND=drive (ghi kèm giá trị lúc nạp: ô người khác vừa sửa trên trình duyệt không bị đè). Ô đã sửa chưa lưu
+nằm ở đệm theo Mã tờ-thửa (session_state, tracker_io.gop_sua): đổi lọc / ô Tìm / trang, sổ được ghi ở nơi khác không xóa ô đang sửa."""
+
+import hashlib
 
 import streamlit as st
 
@@ -10,13 +13,17 @@ T = tracker_io.T
 PAGE = 500
 KHO = tracker_io.tren_kho()
 BAO = 'so_theo_doi_bao'
+SUA = 'so_sua_cho'      # {sổ: đệm tracker_io.gop_sua} — ô vàng đã sửa chưa lưu, giữ qua lọc / tìm / trang / nạp lại tới khi Lưu, Làm mới
+NAP = 'so_nap'          # số lần Lưu / Làm mới: nằm trong key bảng → bảng vẽ mới, bỏ ô sửa của bảng cũ (đệm đã ghi hoặc đã bỏ)
 
 if KHO:
+    from core import kho_ui
     from kho.dinh_danh import SHEET
     from kho.loi import KhoLoi
 
     @st.cache_resource(show_spinner='Đang kết nối kho Drive…', ttl=1800)
-    def _ket_noi():
+    def _ket_noi(moc):
+        """moc = mốc đăng nhập (kho_ui.moc_dang_nhap): đăng xuất / đổi Gmail / đăng nhập lại → kết nối mới."""
         return tracker_io.ket_noi_kho()
 
     @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600)
@@ -25,7 +32,7 @@ if KHO:
         return rows, [tracker_io.khoa_tim(r) for r in rows]      # khóa tìm không dấu tính sẵn cùng lượt nạp
 
     try:
-        k, b = _ket_noi()
+        k, b = _ket_noi(kho_ui.moc_dang_nhap())
         t = tracker_io.so_kho(k, paths.config.DIA_BAN)
     except KhoLoi as e:
         st.error(f'Không đọc được sổ trên kho Drive: {e}')
@@ -36,7 +43,7 @@ if KHO:
     if t.kieu != SHEET:
         st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
         st.stop()
-    (rows, tim), nhan = _load_kho(t.id, t.phien_ban, b, t), t.phien_ban
+    (rows, tim), so = _load_kho(t.id, t.phien_ban, b, t), t.id
     c1, c2 = st.columns([5, 1])
     c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; ô người khác '
                'vừa sửa trên trình duyệt không bị đè. Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
@@ -52,7 +59,7 @@ else:
         rows, m = tracker_io.load(path_str)
         return rows, m, [tracker_io.khoa_tim(r) for r in rows]   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
-    rows, nhan, tim = _load(str(path), path.stat().st_mtime)
+    (rows, _, tim), so = _load(str(path), path.stat().st_mtime), str(path)
     st.caption(f'{paths.rel(path)} — {len(rows)} thửa; cột xanh từ Bước 1 (khóa), cột vàng sửa được; sao lưu trước mỗi lần ghi.')
 
 khung_bao = st.container()       # kết quả lần Lưu trước trên kho: giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
@@ -72,16 +79,32 @@ n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
 page = st.number_input(f'Trang (mỗi trang {PAGE} dòng, {len(view)} dòng khớp)', 1, n_pages, 1) if n_pages > 1 else 1
 chunk = view[(page - 1) * PAGE: page * PAGE]
 
-# ---- bảng
+
+def _bo_dem():
+    """Lưu xong / Làm mới: bỏ đệm sửa của sổ này, bảng vẽ mới."""
+    st.session_state[SUA].pop(so, None)
+    st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
+
+
+# ---- bảng: ô đã sửa chưa lưu (đệm) phủ lên dòng đang hiện
+sua = st.session_state.setdefault(SUA, {}).setdefault(so, {})
+khung_sua = st.container()       # 'Còn n thửa chưa lưu' ngay trên bảng (điền sau khi gộp ô vừa sửa của lượt này)
+hien = [{**r, **{c: m for c, (_, m) in sua.get(r['Mã tờ-thửa'], {}).items()}} for r in chunk]
 col_cfg = {c: st.column_config.TextColumn(c, disabled=True) for c in ['STT'] + T.SOURCE_COLUMNS + [T.CHECK_COLUMN]}
 for c in T.MANUAL_COLUMNS:
     if c in T.DROPDOWNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)
-edited = st.data_editor(chunk, column_config=col_cfg, num_rows='fixed', use_container_width=True, height=560,
-                        key=f'editor_{page}_{nhan}_{f_xm}_{f_gcn}_{f_txt}_{f_canh_bao}')
-changes = tracker_io.diff(chunk, edited)
+# key theo đúng các thửa đang hiện (bảng ghi ô sửa theo vị trí dòng): lọc / trang / nạp lại đổi tập dòng → bảng mới, ô đã sửa còn ở đệm
+dau = hashlib.sha1('\n'.join(r['Mã tờ-thửa'] for r in chunk).encode()).hexdigest()[:16]
+edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', use_container_width=True, height=560,
+                        key=f'editor_{st.session_state.get(NAP, 0)}_{dau}')
+tracker_io.gop_sua(sua, rows, hien, edited)
+changes = {key: {c: m for c, (_, m) in o.items()} for key, o in sua.items()}
+if changes:
+    khung_sua.warning(f'Còn {len(changes)} thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ; bấm "Lưu vào sổ theo dõi" dưới bảng để ghi, '
+                      '"Làm mới" để bỏ.')
 bao = st.session_state.pop(BAO, None) if changes else st.session_state.get(BAO)
 if bao and not changes:
     with khung_bao:
@@ -96,8 +119,9 @@ if bao and not changes:
             st.warning(c)
 if changes:
     st.info(f'{len(changes)} thửa có thay đổi chưa lưu: ' + ', '.join(list(changes)[:10]) + (' …' if len(changes) > 10 else ''))
+    theo_khoa = {r['Mã tờ-thửa']: r for r in rows}
     for key, d in changes.items():
-        warn = tracker_io.check_rules({**next(r for r in chunk if r['Mã tờ-thửa'] == key), **d})
+        warn = tracker_io.check_rules({**theo_khoa.get(key, {}), **d})
         if warn:
             st.warning(f'{key}: {warn}')
     errors = tracker_io.validate(changes)
@@ -106,26 +130,30 @@ if changes:
     if st.button('Lưu vào sổ theo dõi', type='primary', disabled=bool(errors)):
         if KHO:                                 # Bước 2 chỉ thêm dòng và ghi cột của máy → lưu được cả khi Bước 2 đang chạy
             try:
-                kq = tracker_io.apply_changes_kho(b, t, changes, {r['Mã tờ-thửa']: r for r in chunk})
+                kq = tracker_io.apply_changes_kho(b, t, changes, {key: {c: g for c, (g, _) in o.items()} for key, o in sua.items()})
             except (KhoLoi, ValueError) as e:
                 st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên bảng)')
             else:
                 _load_kho.clear()
+                _bo_dem()
                 st.session_state[BAO] = {'ghi': kq.ghi, 'xung_dot': kq.xung_dot, 'khong_co': kq.khong_co, 'canh_bao': kq.canh_bao}
                 st.rerun()
-        elif path.stat().st_mtime != nhan:
-            st.error('File đã bị sửa ngoài (Excel?) sau khi nạp — bấm Làm mới rồi sửa lại.')
+        elif doi := tracker_io.doi_ngoai(sua, rows):     # ô đang sửa đã bị ghi ngoài sau khi bắt đầu sửa (ô khác đổi thì vẫn lưu)
+            st.error('File đã bị sửa ngoài (Excel?) sau khi nạp: ' + ', '.join(f'{x} "{c}"' for x, c in doi[:10])
+                     + (' …' if len(doi) > 10 else '') + ' — bấm Làm mới rồi sửa lại.')
         elif get_runner().is_running() and '2_gcn_tracker' in ' '.join(get_runner().status()['argv']):
             st.error('Bước 2 đang chạy trên sổ này, chờ xong.')
         else:
             try:
                 n = tracker_io.apply_changes(path, changes)
                 _load.clear()
+                _bo_dem()
                 st.success(f'Đã lưu {n} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).')
                 st.rerun()
             except PermissionError:
                 st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi bấm Lưu lại (thay đổi vẫn còn trên bảng).')
-if st.button('Làm mới từ kho' if KHO else 'Làm mới từ file'):
+if st.button('Làm mới từ kho' if KHO else 'Làm mới từ file', help='Đọc lại sổ; bỏ các ô chưa lưu'):
     (_load_kho if KHO else _load).clear()
+    _bo_dem()
     st.session_state.pop(BAO, None)
     st.rerun()

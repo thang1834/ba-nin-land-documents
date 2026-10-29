@@ -10,6 +10,7 @@ Chế độ kho Drive: bảng là Google Sheet cùng cột (tao_ra_soat_sheets /
 """
 
 import re
+import threading
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -299,17 +300,35 @@ def read_review(path, full=False):
     return out
 
 
-def update_review(path, changes, new_rows=(), backup_dir=None):
+_KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: đọc-sửa-ghi lần lượt, không mất sửa
+
+
+class BangDaDoi(RuntimeError):
+    """update_review(mtime=…): bảng trên đĩa đã đổi (Excel, tab khác vừa lưu) sau khi trang nạp — không ghi."""
+
+
+def update_review(path, changes, new_rows=(), backup_dir=None, mtime=None):
     """Ghi sửa đổi của người kiểm vào bảng đang có, giữ nguyên định dạng/dropdown/ô vàng.
 
     changes: {ID dòng: {'_trang_thai'|'_ghi_chu'|<chữ cột>: giá trị}} — tìm dòng theo ID (người dùng có thể đã sắp xếp
     trong Excel). new_rows: dict có '_ma_ho_so' + cột dữ liệu (+ '_trang_thai', '_ghi_chu'); ID sinh "<mã>#tay<n>".
-    Ném KeyError khi ID không có, PermissionError khi file đang mở. Trả (số dòng sửa, số dòng thêm)."""
+    mtime: mtime của file lúc trang nạp — khác mtime hiện tại thì ném BangDaDoi, không ghi. Mọi lần ghi trong tiến trình đi lần
+    lượt (khóa), qua tên tạm riêng mỗi lần rồi os.replace. Ném KeyError khi ID không có, PermissionError khi file đang mở.
+    Trả (số dòng sửa, số dòng thêm)."""
+    path = Path(path)
+    with _KHOA_GHI:                        # kiểm mtime trong khóa: lần lưu của tab khác vừa xong cũng bị thấy
+        if mtime is not None and path.stat().st_mtime != mtime:
+            raise BangDaDoi(f'{path.name} đã đổi sau khi nạp')
+        return _ghi_review(path, changes, new_rows, backup_dir)
+
+
+def _ghi_review(path, changes, new_rows, backup_dir):
+    """Thân update_review (chạy trong khóa ghi)."""
     import os
     import shutil
+    import tempfile
     from datetime import datetime as _dt
 
-    path = Path(path)
     wb = openpyxl.load_workbook(path)
     ws = wb[SHEET]
     hm = _header_map(ws)
@@ -369,9 +388,14 @@ def update_review(path, changes, new_rows=(), backup_dir=None):
     if backup_dir:
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S")}.xlsx')
-    tmp = path.with_name(path.stem + '.tmp.xlsx')
-    wb.save(tmp)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # không trùng 'ra_soat*.xlsx' của list_ra_soat
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return len(changes), n_add
 
 
@@ -494,8 +518,9 @@ def doc_ra_soat_sheets(b, ref, full=False):
 
 def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
     """Như update_review nhưng trên Google Sheet: changes {ID dòng: {'_trang_thai'|'_ghi_chu'|<chữ cột>: giá trị}}, goc {ID dòng: dòng
-    đọc bằng doc_ra_soat_sheets(full=True)} — ô đã bị người khác sửa sau khi nạp thì không đè (KetQua.xung_dot). new_rows: dòng
-    thêm tay, ID "<mã>#tay<n>" (n lớn nhất + 1; trùng do hai người thêm cùng lúc thì lấy số kế). → (KetQua, số dòng thêm)."""
+    đọc bằng doc_ra_soat_sheets(full=True)} — ô đã bị người khác sửa sau khi nạp thì không đè (KetQua.xung_dot, kèm 'moi' = giá trị
+    người kiểm vừa nhập để trang nhắc lại). new_rows: dòng thêm tay, ID "<mã>#tay<n>" (n lớn nhất + 1; trùng do hai người thêm cùng
+    lúc thì lấy số kế). → (KetQua, số dòng thêm)."""
     from kho import kieu
     from kho.bang import KetQua
     from kho.loi import KhoLoi
@@ -515,6 +540,10 @@ def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
         dong.append(d)
         ky_vong[_id] = kv
     kq = b.upsert_theo_khoa(ref, cot, 'ID dòng', dong, cot_ghi=sorted(cot_ghi), ky_vong=ky_vong) if dong else KetQua()
+    nguoc = {h: k for k, h in ten.items()}
+    for x in kq.xung_dot:
+        if nguoc.get(x['cot']) in changes.get(x['khoa'], {}):
+            x['moi'] = changes[x['khoa']][nguoc[x['cot']]]
     so_them = 0
     for nr in new_rows:
         ma = sach(str(nr.get('_ma_ho_so') or '').strip())
