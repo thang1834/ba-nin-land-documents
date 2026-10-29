@@ -179,7 +179,8 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Tờ có JSON mà file nguồn không còn liệt kê là *không rõ nguồn*, xóa được (`xoa_to`).
 - Khi đang đọc: thanh tiến độ theo giai đoạn (1/2 MicroStation đọc file i/n, 2/2 dựng thửa i/n kèm tờ vừa xong) từ `ban_do.tien_do_doc(log)`, tự làm mới 3 s, nút Hủy, log thu gọn. Hủy tắt MicroStation theo `microstation.pid`, chỉ PID còn là `ustation.exe` (`doc_dgn.tat_microstation_da_ghi`).
 - "Đang đọc" (`dang_doc`, khóa Thêm bộ / Bộ chính / Xóa / tải .dgn / các nút Đọc) = runner đang chạy việc `Đọc bản đồ` (`doc_runner`) **hoặc** lần đọc ngầm `xuat_ban_do_ngam` đang chạy (`xuat_ban_do_ngam.dang_doc_ngam()`: PID trong `data/_he_thong/ban_do/dang_chay.pid` còn là python và ra đời trước lúc ghi file — rà soát T4-201, 29/10/2026). Đọc ngầm thì không có tiến độ / Hủy của runner, chỉ `st.warning` "Đang có lần đọc bản đồ ngầm (xuat_ban_do_ngam, pid N)…" kèm lệnh `--trang-thai` / `--dung`; bản đồ vẫn xem được.
-- Máy đang mở MicroStation (người dùng, hay lượt đọc khác) thì lượt đọc báo `✗ MicroStation đang mở trên máy này…` cho từng file, không đụng MicroStation đó ([cac-buoc.md](cac-buoc.md) mục 10).
+- Máy đang mở MicroStation (người dùng, hay lượt đọc khác) thì lượt đọc báo `✗ MicroStation đang mở trên máy này…` cho từng file, không đụng MicroStation đó ([cac-buoc.md](cac-buoc.md) mục 10); xong lượt đọc trang hiện đủ câu đó bằng `st.error` (cách đóng; bản ngầm còn sót thì Hủy / `ustation.exe` trong Task Manager — người dùng chốt 29/10/2026), không bắt mở Log.
+- Chế độ kho, kho đã dùng ≥ 95 %: tải .dgn báo đỏ "Không tải lên kho được: … KHÔNG đẩy (kho từ 95%)…", không tải, không đọc ([kho-drive.md](kho-drive.md) mục 4.5).
 
 ### 6.5 Nhúng tờ đang chọn và tương tác trong trình duyệt
 
@@ -229,7 +230,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 ## 7. Trang Báo cáo ngày
 
 - Trang **Báo cáo ngày** (`ui/views/7_bao_cao_ngay.py`; logic là `scripts/bao_cao_ngay.py` nạp qua `paths.load_script`): điền số liệu hôm nay của từng TDP vào file mẫu BÁO CÁO HẰNG NGÀY của phường — script và cách tính xem [cac-buoc.md](cac-buoc.md) mục 9 Báo cáo ngày cho phường.
-- Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID); dùng xong thì bỏ file khỏi bộ nhớ Streamlit (`kho_ui.bo_file_tai_len`).
+- Chưa có file → ô tải mẫu `.xlsx` lên (máy: ghi `bao_cao_ngay/`; kho: `kho_ui.tai_len_bao_cao_ngay`, thay nội dung giữ ID; kho ≥ 95 % → `st.error` câu chặn, không tải); dùng xong thì bỏ file khỏi bộ nhớ Streamlit (`kho_ui.bo_file_tai_len`).
 - Lượt lịch và nút **▶ Cập nhật hôm nay** chạy trùng lúc (chế độ máy không có khóa) không còn làm bên sau báo mã 1: script ghi qua tên tạm theo tiến trình ([cac-buoc.md](cac-buoc.md) mục 9).
 - Có file → dòng mô tả, **⬇ Tải file báo cáo** (kho: `doc_noi_dung` nhớ theo phiên bản), **Mở trên Drive** / **Bản xem (Sheet)**, nút **▶ Cập nhật hôm nay** chạy `bao_cao_ngay.py --dia-ban` qua `JobRunner` (nhãn `Báo cáo ngày`; chế độ kho script tự đọc / ghi kho, không qua bộ chạy) với khung theo dõi 3 s + Dừng.
 - Khối *Lần cập nhật gần nhất* đọc `bao_cao_ngay.json` (dòng, số tăng, lũy kế, TDP chưa có Bước 1, cảnh báo).

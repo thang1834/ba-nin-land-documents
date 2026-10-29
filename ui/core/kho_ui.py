@@ -10,7 +10,7 @@ Chế độ kho Drive trên giao diện (KHO_BACKEND=drive, kế hoạch §8 —
   Sheet) trên kho; sửa bo_ban_do.json (thêm bộ, tên / màu, bộ chính) từ bản mới nhất trên kho;
 - tải file từ trình duyệt lên kho: Excel TDP vào dau_vao/excel/, PDF vào thẳng dau_vao/ho_so_quet/<bộ>/<Mã>/ (tên kiểm bằng
   ingest.parse_name), ZIP vào dau_vao/ho_so_quet/ — tên đã có trên kho thì không đè; .dgn vào dau_vao/ban_do/<bộ>/ — cùng tên thì
-  thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại);
+  thay file cũ (như chế độ máy: tải lại bản đã sửa rồi đọc lại); kho đã dùng ≥ 95 % thì không tải file nào (dung_luong.chan_day);
 - tải kết quả về trình duyệt (nút ⬇ Tải về của trang Chạy bước): đọc thẳng vào RAM bằng Kho.doc_bytes, thư mục nén zip trong RAM —
   không ghi đĩa; dòng kết quả của script (in đường dẫn vùng tạm đã xóa) đổi sang đường dẫn trên kho (bo_vung_tam);
 - khối Kho Drive ở thanh bên (ve_thanh_ben): đăng nhập / đăng xuất, dung lượng Gmail của mình và của kho, file chờ chuyển sở hữu,
@@ -635,9 +635,20 @@ def _day(k, ten, nd, p, ghi_de=False):
     return ''
 
 
+def _chan_kho_day(k, tep):
+    """Kho ≥ 95 % (dung_luong.chan_day, cùng câu với bộ chạy) → câu báo, không tải file nào lên (rà soát T3-106, người dùng chốt
+    29/10/2026: chặn cả nút tải lên); còn chỗ → ''. tep: [(tên, bytes)] sắp tải (tính cả phần này)."""
+    from kho import dung_luong
+    chan = dung_luong.chan_day(k, sum(len(nd) for _, nd in tep))
+    return f'{chan}; chưa tải file nào lên — quản trị dọn xong thì tải lại' if chan else ''
+
+
 def tai_len_excel(tep):
-    """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]."""
+    """[(tên, bytes)] → dau_vao/excel/ của địa bàn trên kho. → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
+    from kho.loi import KhoLoi
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.INPUT_EXCEL), []
     da_co = _da_co_theo_khoa(k, goc)
     for ten, nd in tep:
@@ -653,9 +664,10 @@ def tai_len_excel(tep):
 
 def tai_len_bao_cao_ngay(nd):
     """Mẫu BÁO CÁO HẰNG NGÀY (.xlsx) từ trình duyệt → <địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx trên kho (đã có thì thay nội dung,
-    giữ ID). → ghi chú lỗi hoặc ''."""
+    giữ ID). → ghi chú lỗi hoặc '' (kho ≥ 95 %: câu chặn, không tải)."""
     k, _ = ket_noi()
-    ghi_chu = _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True)
+    ghi_chu = (_chan_kho_day(k, [(config.BAO_CAO_NGAY_FILE, nd)])
+               or _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True))
     lam_moi()
     return ghi_chu
 
@@ -663,10 +675,13 @@ def tai_len_bao_cao_ngay(nd):
 def tai_len_ho_so(bo, tep):
     """[(tên, bytes)] → dau_vao/ho_so_quet/: PDF tên hợp lệ vào thẳng <bộ>/<Mã>/ (khỏi sắp xếp lại), tên sai bị từ chối kèm lý do,
     ZIP vào dau_vao/ho_so_quet/ (Bước 4 giải nén và kiểm). Bộ / thư mục hồ sơ chỉ khác hoa/thường với cái đã có → dùng cái đã có; file
-    chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co). → [(tên, đường dẫn logic | None, ghi chú)]."""
+    chỉ khác hoa/thường với file đã có → từ chối (_theo_ten_da_co). → [(tên, đường dẫn logic | None, ghi chú)]. Kho ≥ 95 % → KhoLoi."""
     from kho import dinh_danh as dd
+    from kho.loi import KhoLoi
     from ocr import ingest
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.INPUT_HO_SO), []
     bo = dd.chuan_duong_dan(bo)                          # tên bộ không rỗng, không ký tự Windows cấm (ValueError)
     da_co = _da_co_theo_khoa(k, goc, de_quy=False)       # ZIP và các bộ; bộ chỉ khác hoa/thường với bộ đã có → dùng bộ đã có
@@ -695,8 +710,12 @@ def tai_len_ho_so(bo, tep):
 
 
 def tai_len_dgn(ma_bo, tep):
-    """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. → [(tên, đường dẫn logic | None, ghi chú)]."""
+    """[(tên, bytes)] → dau_vao/ban_do/<bộ>/ trên kho; cùng tên thì thay file cũ. → [(tên, đường dẫn logic | None, ghi chú)].
+    Kho ≥ 95 % → KhoLoi."""
+    from kho.loi import KhoLoi
     k, _ = ket_noi()
+    if chan := _chan_kho_day(k, tep):
+        raise KhoLoi(chan)
     goc, out = logic(config.thu_muc_bo_ban_do(ma_bo)['DGN']), []
     da_co = _da_co_theo_khoa(k, goc)
     for ten, nd in tep:
@@ -754,7 +773,8 @@ def readiness(stage, luong=None):
 # ---------------------------------------------------------------- thanh bên
 def tom_tat():
     """Số liệu khối Kho Drive ở thanh bên (nhớ 30 s): Gmail, dung lượng của mình và của kho (bản ghi máy quản trị), file của mình chờ
-    kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc mỗi lượt)."""
+    kho nhận sở hữu, khóa máy này đang giữ; cộng lần chạy chưa đẩy xong trên máy (vùng tạm, đọc mỗi lượt) — trừ lần chạy còn sống
+    (VungTam.dang_song: đang chạy từ giao diện hay ở dòng lệnh, ví dụ Bước 4 --tham-gia) vì chưa phải dở dang (rà soát T4-210)."""
     from kho import dung_luong, khoa, so_huu, vung_tam
     from kho.loi import KhoLoi
     k, _ = ket_noi()
@@ -767,7 +787,7 @@ def tom_tat():
         return {'ca_nhan': dung_luong.doc(k.dr), 'kho': dl_kho, 'kho_cu': dl_kho is not None and dung_luong.ban_ghi_cu(dl_kho),
                 'cho_chuyen': len(so_huu.cua_toi_trong_kho(k.dr, fields='id')), 'khoa': khoa.khoa_cua_may(k)}
     out = dict(_nho_tam(('tom_tat', k.ai.email), doc, giay=30))
-    out['email'], out['vung_tam'] = k.ai.email, vung_tam.con_sot()
+    out['email'], out['vung_tam'] = k.ai.email, [v for v in vung_tam.con_sot() if not v.dang_song()]
     return out
 
 

@@ -8,6 +8,8 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 
+from kho.loi import KhoLoi
+
 OK, WARN, ERR = '✓', '⚠', '✗'
 NGUONG_CANH_BAO, NGUONG_CHAN = 0.80, 0.95      # tỷ lệ dung lượng kho: cảnh báo / chặn đẩy thêm
 TOI_THIEU_CA_NHAN = 2 * 1024 ** 3               # mỗi người nên còn trống ≥ 2 GB cho file chờ kho nhận sở hữu
@@ -89,3 +91,17 @@ def ban_ghi_cu(dl, bay_gio=None):
         return True
     luc = datetime.strptime(dl.luc, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
     return (bay_gio or datetime.now(timezone.utc)) - luc > CU_SAU
+
+
+def chan_day(kho, them=0):
+    """Câu chặn khi kho (bản ghi _he_thong/dung_luong.json của máy quản trị, còn mới) cộng them byte sắp đẩy ≥ 95 % (NGUONG_CHAN),
+    không thì None — chung cho nút tải file lên của giao diện (kho_ui.tai_len_*) và Bước 4 --tham-gia (dieu_phoi.vong_nhan_viec), cùng
+    câu với bộ chạy. Chưa có bản ghi, bản ghi cũ (việc nền dừng — Bước 0 / thanh bên đã báo) hay không đọc được thì không chặn."""
+    try:
+        dl = doc_ban_ghi_kho(kho)
+    except KhoLoi:
+        return None
+    if dl is None or ban_ghi_cu(dl):
+        return None
+    muc, cau = danh_gia_kho(dl, them)
+    return f'{cau} — KHÔNG đẩy (kho từ {NGUONG_CHAN:.0%})' if muc == ERR else None
