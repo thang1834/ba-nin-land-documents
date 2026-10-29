@@ -239,13 +239,22 @@ def test_day_file_bi_xoa_tren_may(mc, job):
     assert an.thong_tin(f'{DB}/dot/p1/log/cu.log') is None and an.thong_tin(f'{DB}/dau_vao/excel/TDP Bích Động.xlsx')
 
 
-def test_kiem_lech_sha_thi_giu_vung_tam(mc, job):
+def test_kiem_lech_sha_thi_giu_vung_tam(mc, job, monkeypatch):
+    """Drive lưu nội dung khác bản gửi mà phản hồi tải lên không có sha256 (lúc tải không kiểm được): kiem đọc lại, bắt lệch, giữ
+    vùng tạm. Từ 29/10/2026 file Drive đã trả sha256 khớp lúc tải lên thì kiem không đọc lại (tests/test_hieu_nang_kho_nen.py)."""
     an, vt = job
     f = vt.cuc_bo(f'{DB}/dot/p1/a.json')
     f.parent.mkdir(parents=True)
     f.write_bytes(b'{}')
+    goc_tai_len = an.dr.tai_len
+
+    def tai_len_sai(nguon, meta, **kw):
+        tra = goc_tai_len(b'bi doi tren duong', meta, **kw)
+        tra.pop('sha256Checksum', None)
+        return tra
+    monkeypatch.setattr(an.dr, 'tai_len', tai_len_sai)
     da = dong_bo.day(an, vt, [f'{DB}/dot/p1'])
-    mc.files[da[f'{DB}/dot/p1/a.json']['id']]['noi_dung'] = b'bi doi tren duong'
+    assert not da[f'{DB}/dot/p1/a.json'].get('da_kiem')
     with pytest.raises(KhoLoi, match='sha256'):
         dong_bo.kiem(an, vt)
     assert vt.trang_thai()['pha'] == 'loi'
