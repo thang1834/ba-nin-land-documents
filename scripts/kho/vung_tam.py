@@ -4,7 +4,7 @@ Vùng tạm của một lần chạy bước trên kho Drive: kéo đầu vào v
 
   <GTDD_KHO_TAM hoặc C:\\GTDD_TAM>\\<máy>\\<job>\\
       data\\<tinh>\\<phuong>\\…      cây giống data/ (config.duong_dan(root=<job>))
-      _kho\\trang_thai.json         pha hiện tại + bản ghi kéo/đẩy (ghi đè nguyên tử)
+      _kho\\trang_thai.json         pha hiện tại + bản ghi kéo/đẩy (ghi đè nguyên tử), PID bộ chạy (pid_bo_chay) / script (pid_script)
       _kho\\nhat_ky.jsonl           từng sự kiện, ghi nối và fsync (đọc lại khi máy treo giữa chừng)
 
 Đường dẫn chỉ gồm ký tự ASCII (MicroStation, Tesseract không mở được đường dẫn có dấu). Chỉ xóa vùng tạm khi pha là 'kiem_xong'
@@ -16,6 +16,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -34,6 +35,41 @@ def goc_vung_tam():
 
 def _ascii(s):
     return ''.join(c if c.isascii() and (c.isalnum() or c in '-_') else '_' for c in str(s)) or 'may'
+
+
+def _pid_song(pid):
+    """PID còn là một tiến trình python đang chạy (PID đã bị cấp lại cho chương trình khác thì coi như đã chết)."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if os.name != 'nt':
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenProcess.argtypes, k32.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
+    k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION; không mở được = không phải của mình
+    if not h:
+        return False
+    try:
+        ma, n = wintypes.DWORD(), wintypes.DWORD(1024)
+        if not k32.GetExitCodeProcess(h, ctypes.byref(ma)) or ma.value != 259:      # 259 = STILL_ACTIVE
+            return False
+        ten = ctypes.create_unicode_buffer(1024)
+        if not k32.QueryFullProcessImageNameW(h, 0, ten, ctypes.byref(n)):
+            return True
+        exe = Path(ten.value).name.lower()
+        return 'python' in exe or exe == Path(sys.executable).name.lower()
+    finally:
+        k32.CloseHandle(h)
 
 
 def _kiem_ascii(p):
@@ -100,6 +136,13 @@ class VungTam:
         except OSError:
             return []
 
+    def dang_song(self):
+        """Lần chạy này còn sống ở tiến trình khác trên máy (bộ chạy pid_bo_chay hoặc script pid_script còn là tiến trình python) —
+        Đẩy tiếp / Giải phóng khóa không được đụng. Bộ chạy đang hỏi (cùng tiến trình) không tính."""
+        st = self.trang_thai()
+        return any(_pid_song(pid) for pid in (st.get('pid_bo_chay') if st.get('pid_bo_chay') != os.getpid() else None,
+                                              st.get('pid_script')))
+
     def xoa(self):
         """Xóa cả vùng tạm — chỉ khi mọi thứ đã lên Drive và kiểm xong."""
         pha = self.trang_thai().get('pha')
@@ -121,7 +164,7 @@ def tao(buoc, ma_phien=None, han_che_quyen=True):
     if han_che_quyen and os.name == 'nt':        # chỉ tài khoản Windows đang chạy đọc được (dữ liệu cá nhân)
         subprocess.run(['icacls', str(vt.goc), '/inheritance:r', '/grant:r', f'{os.environ.get("USERNAME", "")}:(OI)(CI)F'],
                        capture_output=True)
-    vt.ghi_trang_thai(pha='moi', job=job, buoc=str(buoc), ma_phien=ma_phien, may=ten_may())
+    vt.ghi_trang_thai(pha='moi', job=job, buoc=str(buoc), ma_phien=ma_phien, may=ten_may(), pid_bo_chay=os.getpid())
     vt.ghi_nhat_ky('tao', buoc=str(buoc), ma_phien=ma_phien)
     return vt
 

@@ -2,7 +2,8 @@
 Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (xac_thuc.phien_http; test truyền phiên giả).
 
 - Thử lại khi 429, 5xx, 403 rateLimitExceeded/userRateLimitExceeded/backendError hoặc lỗi mạng: chờ min(2^n + ngẫu nhiên, 64) giây,
-  theo Retry-After nếu Drive gửi, tối đa SO_LAN_THU lần (https://developers.google.com/workspace/drive/api/guides/limits).
+  theo Retry-After nếu Drive gửi, tối đa SO_LAN_THU lần (https://developers.google.com/workspace/drive/api/guides/limits). Riêng
+  lời gọi không lũy đẳng (Sheets values:append, _goi thu_lai_mang=False) không gửi lại khi lỗi mạng: máy chủ có thể đã chèn dòng.
 - Tải lên: ≤ NGUONG_NOI_TIEP gửi một lần (multipart); lớn hơn thì nối tiếp (resumable) từng khối KHOI (bội số 256 KiB), đứt mạng
   thì hỏi Drive đã nhận tới đâu rồi gửi tiếp; phiên tải lên hết hạn (404/410) thì làm lại từ đầu
   (https://developers.google.com/workspace/drive/api/guides/manage-uploads). File mới nên mang ID dựng sẵn (generate_ids):
@@ -110,7 +111,9 @@ class DriveRest:
         giay = float(sau) if sau and str(sau).isdigit() else min(2 ** lan + random.random(), CHO_TOI_DA)
         self.ngu(min(giay, CHO_TOI_DA))
 
-    def _goi(self, method, url, *, ok=(200,), stream=False, **kw):
+    def _goi(self, method, url, *, ok=(200,), stream=False, thu_lai_mang=True, **kw):
+        """thu_lai_mang=False: lời gọi không lũy đẳng (values:append) — lỗi mạng / hết giờ đọc thì KHÔNG gửi lại (máy chủ có thể đã
+        nhận) mà ném KhoMatKetNoi ngay để bên gọi kiểm trên máy chủ; 429 / 5xx có phản hồi vẫn thử lại."""
         if method.upper() == 'DELETE' and '/permissions/' not in url:
             raise ValueError('Kho không có lệnh xóa vĩnh viễn — dùng vao_thung_rac()')
         kw.setdefault('timeout', THOI_GIAN_CHO)
@@ -122,6 +125,8 @@ class DriveRest:
                 raise KhoChuaDangNhap('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại: '
                                       'python -X utf8 scripts/kho_dang_nhap.py') from e
             except _LOI_MANG as e:
+                if not thu_lai_mang:
+                    raise KhoMatKetNoi(f'Mất kết nối giữa lời gọi không gửi lại được ({e}) — máy chủ có thể đã nhận') from e
                 loi_cuoi = e
                 self._cho(lan)
                 continue

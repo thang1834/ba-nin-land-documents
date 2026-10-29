@@ -51,13 +51,17 @@ def mo(k, b, dia_ban, cho=None, ngu=time.sleep):
     return ref
 
 
-def ghi(k, b, dia_ban, theo_phien):
-    """Ghi các dòng {mã phiên: {tên cột: giá trị}} (thêm phiên chưa có) một lượt; cột không có trong dict của phiên giữ nguyên.
-    → KetQua của lớp bảng."""
+def ghi(k, b, dia_ban, theo_phien, truoc=None):
+    """Ghi các dòng {mã phiên: {tên cột: giá trị}} (thêm phiên chưa có) một lượt; cột không có trong dict của phiên giữ nguyên. Hai máy
+    cùng thêm dòng một phiên mới (hai dòng cùng 'Mã phiên'): ghi vào dòng đầu, cảnh báo dòng thừa (kq.canh_bao) thay vì từ chối mãi.
+    truoc: {mã phiên: dòng} đọc (doc) lúc bắt đầu dựng số liệu (tinh_trang --dung-lai-chi-muc) — ô đã đổi từ lúc đó (bộ chạy vừa ghi
+    số liệu mới hơn) không bị ảnh chụp cũ đè, báo trong kq.xung_dot. → KetQua của lớp bảng."""
     luc = datetime.now().strftime('%d/%m/%Y %H:%M')
     dong = [{**truong, 'Mã phiên': ma, 'Cập nhật lúc': luc, 'Máy': k.ai.may, 'Người': k.ai.email} for ma, truong in theo_phien.items()]
     cot_ghi = [c.ten for c in COT if c.ten != 'Mã phiên' and any(c.ten in d for d in dong)]
-    return b.upsert_theo_khoa(mo(k, b, dia_ban), COT, 'Mã phiên', dong, cot_ghi=cot_ghi, them_moi=True)
+    ky_vong = {d['Mã phiên']: {c: truoc[d['Mã phiên']].get(c) for c in cot_ghi if c in d} for d in dong if d['Mã phiên'] in (truoc or {})}
+    return b.upsert_theo_khoa(mo(k, b, dia_ban), COT, 'Mã phiên', dong, cot_ghi=cot_ghi, ky_vong=ky_vong, them_moi=True,
+                              trung_ghi_dong_dau=True)
 
 
 def doc(k, b, dia_ban):

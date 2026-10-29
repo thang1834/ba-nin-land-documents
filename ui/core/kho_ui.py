@@ -794,8 +794,9 @@ def ve_thanh_ben(runner):
             if st.button('Giải phóng khóa của máy này', key='kho_giai_phong', disabled=runner.is_running(),
                          help='Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút'):
                 so = khoa.giai_phong_cua_may(ket_noi()[0])
+                con = len(khoa.khoa_cua_may(ket_noi()[0]))       # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
                 lam_moi()
-                st.toast(f'Đã giải phóng {so} khóa', icon='🔓')
+                st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''), icon='🔓')
                 st.rerun()
     if tt['vung_tam']:
         st.warning(f'{len(tt["vung_tam"])} lần chạy trên máy này chưa đẩy xong kết quả lên kho.')
