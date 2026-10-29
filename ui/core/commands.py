@@ -168,13 +168,30 @@ def dong_model_ocr():
                                                            'ở máy có 9router; tiếp nhận, tổng hợp, tạo lại bảng rà soát vẫn chạy được')
 
 
+def dong_dung_luong_kho():
+    """Dòng "Sẵn sàng?" (chế độ kho) khi kho đã dùng ≥ 95 % theo bản ghi còn mới của máy quản trị: bộ chạy chặn đẩy (chay_tren_kho
+    _kiem_dung_luong) → [(False, câu)]; còn chỗ, chưa có / bản ghi cũ, chưa đăng nhập → []."""
+    from core import kho_ui
+    from kho import dung_luong
+    from kho.loi import KhoLoi
+    try:
+        tt = kho_ui.tom_tat()
+    except KhoLoi:
+        return []
+    if tt.get('kho') is None or tt.get('kho_cu'):
+        return []
+    muc, cau = dung_luong.danh_gia_kho(tt['kho'])
+    return [(False, f'{cau} — bộ chạy KHÔNG đẩy kết quả lên kho (vùng tạm giữ lại để Đẩy tiếp sau khi dọn)')] if muc == dung_luong.ERR else []
+
+
 def readiness(stage, luong=None):
     """Điều kiện để chạy bước, kiểm ngay trên dữ liệu hiện có → [(đạt: bool, thông điệp)].
     Bước 0 theo luồng: 'excel' chỉ xét Excel; 'ocr' xét PDF/ZIP + khóa OCR; None (kiểm cả hai) như Bước 1.
-    Chế độ kho: đăng nhập, quyền với địa bàn và dữ liệu trên kho (core/kho_ui.readiness)."""
+    Chế độ kho: đăng nhập, quyền với địa bàn và dữ liệu trên kho (core/kho_ui.readiness), kho đã dùng ≥ 95 % thì ❌ (bộ chạy không
+    đẩy kết quả lên)."""
     if _che_do_kho() == 'drive':
         from core import kho_ui
-        return kho_ui.readiness(stage, luong)
+        return kho_ui.readiness(stage, luong) + dong_dung_luong_kho()
     cfg = paths.config
     out = []
     raw = paths.list_raw_excel()

@@ -7,6 +7,7 @@ nên máy treo giữa chừng thì chạy lại tiếp được, không tải tr
   thay_doi(vt, phạm vi)               file mới / đã sửa / đã mất trong phạm vi đẩy, so với bản gốc
   day(kho, vt, phạm vi)               đẩy theo quy tắc ba bên (B = lúc kéo, L = vùng tạm, R = kho bây giờ):
         L sửa, R = B   → ghi đè có kiểm phiên bản      L sửa, R ≠ B → đẩy bản <tên>.xung_dot_<máy>_<giờ><đuôi>, không đè
+        (file nhị phân: R khác phiên bản nhưng cùng sha256 với B — Drive tự tăng version vài giây sau khi tạo — vẫn tính là R = B)
         L mới, R chưa có → tạo                         L mới, R đã có cùng sha → nhận luôn; khác → bản xung đột
         L mất, R = B   → bỏ vào thùng rác (chỉ chủ sở hữu bỏ được; không được thì ghi lại để máy quản trị làm)
   kiem(kho, vt)                       mọi file đã đẩy còn trên kho, file nhị phân khớp sha256 → pha 'kiem_xong' (mới được xóa)
@@ -157,6 +158,8 @@ def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None, thuoc_tinh=None):
                     kq['hanh_dong'], dich, kieu, neu = 'xung_dot', _ban_xung_dot(kho, p), dd.NHI_PHAN, 'moi'
             elif r.phien_ban == b['phien_ban']:
                 kq['hanh_dong'], neu = 'cap_nhat', b['phien_ban']
+            elif r.kieu == dd.NHI_PHAN and b.get('sha256') and (r.sha256 or '').lower() == b['sha256']:
+                kq['hanh_dong'], neu = 'cap_nhat', r.phien_ban    # nội dung kho chưa đổi: Drive tự tăng version sau khi tạo
             else:
                 kq['hanh_dong'], dich, kieu, neu = 'xung_dot', _ban_xung_dot(kho, p), dd.NHI_PHAN, 'moi'
             them = thuoc_tinh(p, f) if thuoc_tinh is not None and kieu == dd.NHI_PHAN else None
