@@ -48,9 +48,13 @@ def check_rules(row):
 
 def load(path):
     """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi NFC (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại
-    bằng check_rules."""
+    bằng check_rules. Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu cách xử lý."""
     path = Path(path)
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if T.TRACKER_SHEET not in wb.sheetnames:
+        wb.close()
+        raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
+                         f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
     ws = wb[T.TRACKER_SHEET]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
@@ -151,8 +155,11 @@ def _ghi_so(path, changes, backup_dir):
         if v not in (None, ''):
             row_of[T.chuan_so(v)] = r
     for key in changes:
+        if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
+            raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
+                           'dòng đó bằng Excel, hoặc bỏ sửa ở dòng đó ("Làm mới từ file")')
         if key not in row_of:
-            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi')
+            raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "Làm mới từ file" rồi sửa lại')
     for key, d in changes.items():
         r = row_of[key]
         for c, v in d.items():

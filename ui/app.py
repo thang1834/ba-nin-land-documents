@@ -199,13 +199,19 @@ def _hop_them_dia_ban(ds, tren_kho):
 def _chon_dia_ban(tren_kho=False):
     """Ô chọn địa bàn ở thanh bên (nhãn là tên có dấu nếu đã nhớ — config.ten_dia_ban) và nút ＋ mở hộp Thêm địa bàn: đổi là cập nhật
     config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc. Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi
-    chạy thật; test trỏ sang thư mục tạm). Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho."""
+    chạy thật; test trỏ sang thư mục tạm). Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho — liệt kê lỗi
+    (mất mạng, hết hạn đăng nhập) thì báo đúng lỗi kho, không nói 'chưa được chia sẻ'. → False khi địa bàn đang làm không nằm trong
+    danh sách địa bàn Gmail này được chia sẻ (đổi Gmail, quản trị vừa thu quyền): app chặn trang như chưa đăng nhập."""
+    loi = ''
     if tren_kho:
         from core import kho_ui
+        kho_ui.xoa_loi()                        # lỗi của lượt trước / trang khác không đọng lại thành nguyên nhân sai
         ds = [d for d, _, _ in kho_ui.ds_dia_ban()]
+        loi = kho_ui.loi_gan_nhat()
     else:
         ds = config.liet_ke_dia_ban(config.DATA_ROOT)
     hien = config.DIA_BAN
+    chua_chia_se = tren_kho and bool(hien) and hien not in ds and not loi
     if hien and hien not in ds:
         ds = [hien] + ds
     if ds:
@@ -220,20 +226,30 @@ def _chon_dia_ban(tren_kho=False):
                                      ' — mọi trang và mọi bước làm việc trên địa bàn này; chung cho mọi tab của giao diện (tab '
                                      'khác đổi thì tab này nạp lại theo). Nút ＋ thêm địa bàn.')
         them = o_them.button('', icon=':material/add:', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
+        if loi:
+            st.warning(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
+                       '"Đăng nhập lại".')
+        elif chua_chia_se:
+            st.warning(f'Gmail này chưa được chia sẻ địa bàn {hien} trên kho — chọn địa bàn khác, hoặc nhờ quản trị cấp quyền.')
         if chon != hien:
             st.session_state['dia_ban_tu_doi'] = chon
             config.dat_dia_ban(chon, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
             st.cache_data.clear()
             st.rerun()
     else:
-        if tren_kho:
-            st.error('Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho')
+        if loi:
+            st.error(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
+                     '"Đăng nhập lại".')
+        elif tren_kho:
+            st.error('Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho — bấm Thêm địa bàn để gửi yêu cầu cho quản trị, hoặc nhờ '
+                     'quản trị cấp quyền.')
         else:
             st.info('Chưa có địa bàn nào — tạo địa bàn đầu tiên.')
         them = st.button('Thêm địa bàn', icon=':material/add:', key='dia_ban_them', type='primary', width='stretch',
                          disabled=runner.is_running())
     if them:
         _hop_them_dia_ban(ds, tren_kho)
+    return not chua_chia_se
 
 
 def _dia_ban_doi_o_tab_khac():
@@ -253,13 +269,13 @@ from core import kho_ui  # noqa: E402
 
 _dia_ban_doi_o_tab_khac()
 _tren_kho = kho_ui.tren_kho()                   # KHO_BACKEND=drive: dữ liệu trên kho Drive chung, đăng nhập Gmail của mình
-_kho_ok = None
+_kho_ok = _dia_ban_ok = None
 with st.sidebar:
     st.markdown('**GTDD** — giao diện cục bộ')
     if _tren_kho:
         _kho_ok = kho_ui.ve_thanh_ben(runner)
     if _kho_ok is not False:
-        _chon_dia_ban(_tren_kho)
+        _dia_ban_ok = _chon_dia_ban(_tren_kho)
     if config.DIA_BAN and _kho_ok is not False:
         _chon_tdp()
     if runner.is_running():
@@ -277,6 +293,11 @@ if _doi := st.session_state.pop('dia_ban_bao_doi', None):
 if _kho_ok is False and nav.title != 'Hỏi đáp':
     st.info('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, mật khẩu '
             'chỉ gõ trên trang của Google.')
+    st.stop()
+
+if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa có sổ / chưa có phiên" là sai nguyên nhân (T7-104)
+    st.warning(f'Gmail này chưa được chia sẻ địa bàn {config.DIA_BAN} trên kho (vừa đổi Gmail, hoặc quản trị vừa thu quyền) — chọn '
+               'địa bàn khác ở thanh bên, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
     st.stop()
 
 if not config.DIA_BAN and nav.title != 'Hỏi đáp':
