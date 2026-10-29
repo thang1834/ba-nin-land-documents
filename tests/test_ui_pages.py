@@ -1,5 +1,6 @@
 """Khói thử các trang Streamlit bằng AppTest: trang chạy không lỗi với thư mục dữ liệu trống hoặc có dữ liệu giả."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -151,6 +152,8 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     css = [h.proto.body for h in at.get('html')]
     assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
     assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
+    # DOMPurify của frontend gỡ cả thẻ <style> khi nội dung (kể cả chú thích) có '<' liền chữ / '/' / '!' — rà soát T6-101
+    assert not [s for c in css for s in re.findall(r'<style[^>]*>(.*?)</style>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
 
 
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):

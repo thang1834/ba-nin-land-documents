@@ -37,6 +37,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 from core import paths
+from core.tien_trinh import gio_may
 
 config = paths.config
 NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này giây
@@ -916,13 +917,13 @@ def ve_thanh_ben(runner):
         if muc != dung_luong.OK:
             (st.error if muc == dung_luong.ERR else st.warning)(cau)
         if tt['kho_cu']:
-            st.warning(f'Việc nền kho không cập nhật từ {tt["kho"].luc} — báo quản trị (file mới chưa về kho).')
+            st.warning(f'Việc nền kho không cập nhật từ {gio_may(tt["kho"].luc) or tt["kho"].luc} — báo quản trị (file mới chưa về kho).')
     if tt['cho_chuyen']:
         st.caption(f'{tt["cho_chuyen"]} file của bạn chờ kho nhận sở hữu (việc nền máy quản trị nhận 10 phút/lần).')
     if tt['khoa']:
         with st.expander(f'Khóa máy này đang giữ ({len(tt["khoa"])})'):
             for x in tt['khoa']:
-                st.caption(f'`{x.ten}` — hết hạn {x.het_han}')
+                st.caption(f'`{x.ten}` — hết hạn {gio_may(x.het_han) or x.het_han}')      # giờ Drive (UTC) → giờ máy
             if st.button('Giải phóng khóa của máy này', key='kho_giai_phong', disabled=runner.is_running(),
                          help='Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút'):
                 try:

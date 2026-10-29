@@ -7,6 +7,7 @@ Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân 
 - lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log (Bước 0 kèm luồng
   đọc từ tiêu đề log "— LUỒNG EXCEL ĐẤT ĐAI" / "— LUỒNG HỒ SƠ QUÉT").
 - uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
+- gio_may(luc): mốc giờ ISO (giờ Drive UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
 """
 
 import re
@@ -84,6 +85,17 @@ def dinh_dang_giay(s):
     if s < 3600:
         return f'{s // 60} phút' + (f' {s % 60} giây' if s % 60 and s < 600 else '')
     return f'{s // 3600} giờ {(s % 3600) // 60} phút'
+
+
+def gio_may(luc, dang='%d/%m/%Y %H:%M'):
+    """Mốc giờ ISO → chuỗi theo giờ máy này (mặc định dd/mm/yyyy HH:MM — một định dạng cho mọi trang). Giờ của Drive / khóa / bản ghi
+    dung lượng là UTC (đuôi Z) → đổi múi; giờ không múi (ghi bằng datetime.now() trên máy, ngày yyyy-mm-dd) giữ nguyên. Trống / sai
+    dạng → ''. Trước 29/10/2026 vài trang cắt thẳng chuỗi UTC (lệch 7 giờ, có khi khác ngày — rà soát T6-105)."""
+    try:
+        t = datetime.fromisoformat(str(luc or '').replace('Z', '+00:00'))
+    except ValueError:
+        return ''
+    return (t.astimezone() if t.tzinfo else t).strftime(dang)
 
 
 def doc_tien_do(lines, giay_troi=None, kho=False):

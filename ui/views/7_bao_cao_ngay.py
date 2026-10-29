@@ -6,7 +6,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from core import paths
+from core import paths, tien_trinh
 from core.runner import get_runner
 
 cfg = paths.config
@@ -32,7 +32,8 @@ if KHO:
         ng = BC.NguonKho(k, b, cfg.DIA_BAN)
         co = ng.co_bao_cao()
     except KhoLoi as e:
-        st.error(f'Không đọc được kho Drive: {e}')
+        st.error(f'Không đọc được kho Drive: {e} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập lại" ở '
+                 'thanh bên.')
         st.stop()
 else:
     ng = BC.NguonMay(cfg.DIA_BAN)
@@ -44,7 +45,10 @@ st.caption('Điền số liệu hôm nay của từng tổ dân phố vào file 
 
 if not co:
     st.warning('Chưa có file báo cáo ngày của địa bàn này — tải file mẫu BÁO CÁO HẰNG NGÀY (.xlsx, mỗi tổ dân phố một sheet) lên để bắt đầu.')
-    tep = st.file_uploader('Tải mẫu BÁO CÁO HẰNG NGÀY (.xlsx) lên', type=['xlsx'], key='bcn_mau')
+    tep = st.file_uploader('Tải mẫu BÁO CÁO HẰNG NGÀY (.xlsx) lên', type=['xlsx'], key='bcn_mau',
+                           help='Kéo thả file vào khung, hoặc bấm Upload để chọn file trên máy (chữ tiếng Anh của Streamlit, không đổi '
+                                'được: "Drag and drop files here" = kéo thả file vào đây, "… per file" = dung lượng tối đa mỗi file); chọn '
+                                'xong bấm Dùng file này làm báo cáo của địa bàn.')
     if tep is not None and st.button('Dùng file này làm báo cáo của địa bàn', type='primary', key='bcn_dung_mau'):
         nd = tep.getvalue()
         if KHO:
@@ -63,8 +67,8 @@ if not co:
 # ---- file hiện có: mô tả, liên kết, tải về
 c1, c2, c3 = st.columns([4, 1, 1], vertical_alignment='center')
 if KHO:
-    t = ng.t
-    c1.caption(f'File báo cáo trên kho: `{t.duong_dan}` — phiên bản {t.phien_ban}, sửa {t.sua_luc[:16].replace("T", " ")}')
+    t = ng.t                                    # sua_luc = modifiedTime của Drive (UTC) → giờ máy, cùng dạng với chế độ máy (T6-105)
+    c1.caption(f'File báo cáo trên kho: `{t.duong_dan}` — phiên bản {t.phien_ban}, sửa {tien_trinh.gio_may(t.sua_luc)}')
     try:
         url, url_xem = kho_ui.link(ng.p_bao_cao), kho_ui.link(ng.p_xem)
     except KhoLoi:
@@ -72,7 +76,7 @@ if KHO:
     if url:
         c2.link_button('Mở trên Drive', url, width='stretch')
     if url_xem:
-        c3.link_button('Bản xem (Sheet)', url_xem, width='stretch')
+        c3.link_button('Mở bản xem (Sheet)', url_xem, width='stretch')
 
     @st.cache_data(ttl=600, show_spinner='Đang tải file báo cáo từ kho…')
     def _tai_kho(file_id, phien_ban):
@@ -96,9 +100,11 @@ if dang_chay:
             st.rerun()
         st.info(f'Đang cập nhật báo cáo… ({s["elapsed"]})')
         st.code(runner.tail(30) or '(chưa có log)')
-        if st.button('■ Dừng', key='bcn_dung'):
-            runner.stop()
-            st.rerun()
+        with st.popover('⏹ Dừng'):                  # nhãn và hộp xác nhận chung với trang Chạy bước (T6-102)
+            st.warning('Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.')
+            if st.button('Xác nhận dừng', type='primary', key='bcn_dung'):
+                runner.stop()
+                st.rerun()
     _theo_doi()
 else:
     c1, c2 = st.columns([1, 3], vertical_alignment='center')
@@ -129,7 +135,8 @@ if loi_tt is not None:
     st.warning(f'Không đọc được {BC.TEN_TOM_TAT} (file cụt / hỏng hoặc lỗi kho: {loi_tt}) — bảng lần cập nhật gần nhất không hiện; '
                'bấm **▶ Cập nhật hôm nay** để ghi lại.')
 elif tt:
-    st.markdown(f'**Lần cập nhật gần nhất:** {tt.get("luc", "")[:16].replace("T", " ")} — ngày {tt.get("ngay", "")} — máy {tt.get("may", "")}'
+    st.markdown(f'**Lần cập nhật gần nhất:** {tien_trinh.gio_may(tt.get("luc"))} — ngày {tien_trinh.gio_may(tt.get("ngay"), "%d/%m/%Y")} '
+                f'— máy {tt.get("may", "")}'
                 + (f' ({tt["email"]})' if tt.get('email') else ''))
     st.dataframe([{'Tổ dân phố': ten, 'Phiên Bước 1': r['phien'], 'Dòng': r['dong'],
                    'Thu thập (+)': r['tang']['thu_thap'], 'Cần quy chủ (+)': r['tang']['can_quy_chu'], 'Đã quy chủ (+)': r['tang']['da_quy_chu'],
@@ -151,7 +158,8 @@ with st.expander('Số liệu hiện tại theo tổ dân phố (tính thử, ch
     def _tinh(dia_ban, kho, lan, _ng):
         return BC.so_lieu_hien_tai(_ng)
 
-    if st.button('Tính lại', key='bcn_tinh_lai'):
+    if st.button('↻ Tính lại', key='bcn_tinh_lai', help='Tính lại bảng dưới từ kết quả Bước 1 và bảng cập nhật thửa hiện có (bình thường '
+                 'nhớ 10 phút); không ghi vào file báo cáo'):
         _tinh.clear()
     try:
         sl = _tinh(cfg.DIA_BAN, KHO, runner.finished_count(), ng)
@@ -165,7 +173,8 @@ with st.expander('Số liệu hiện tại theo tổ dân phố (tính thử, ch
                            'Còn cần quy chủ': max(0, s['can_quy_chu'] - s['da_quy_chu'])} for ten, s in sl['tdp'].items()],
                          hide_index=True, width='stretch')
         else:
-            st.warning('Chưa tổ dân phố nào trong mẫu có kết quả Bước 1.')
+            st.warning('Chưa tổ dân phố nào trong mẫu có kết quả Bước 1 — chạy Bước 1 cho các tổ ở trang Chạy bước Excel (sheet của mẫu '
+                       'khớp tên tổ dân phố của phiên).')
         if sl['bo_qua']:
             st.caption('Chưa có Bước 1: ' + ', '.join(sl['bo_qua']))
         for c in sl['canh_bao']:

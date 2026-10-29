@@ -31,6 +31,12 @@ CHE_DO4_KHO = ['OCR mới (một máy)', 'Tiếp nhận cho nhiều máy', 'Tham
 HELP_CHE_DO4_KHO = ('OCR mới: một máy làm hết. Nhiều máy cùng một phiên: một máy "Tiếp nhận" (đưa PDF lên kho), rồi mọi máy "Tham gia" '
                     '(mỗi máy nhận hồ sơ chưa ai làm; máy xong cuối tự tổng hợp). "Tổng hợp" khi cần làm tay. Chỉ tạo lại bảng: dựng lại '
                     'bảng rà soát từ kết quả đã có. Chấm điểm: so kết quả OCR của phiên với bộ chuẩn chuan/bo_chuan.json trên kho.')
+HELP_CU = ('File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
+           'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.')
+HELP_DA_XU_LY = ('Bảng tổng hợp các thửa đã xử lý (sheet mặc định BIEU 01, đối chiếu theo số tờ / số thửa): thửa có trong bảng bị bỏ '
+                 'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.')
+HELP_TAI_LEN = ('Kéo thả file vào khung, hoặc bấm Upload để chọn file trên máy (chữ tiếng Anh của Streamlit, không đổi được: "Drag and '
+                'drop files here" = kéo thả file vào đây, "… per file" = dung lượng tối đa mỗi file); chọn xong bấm ⬆ Tải lên kho.')
 HELP_PHIEN = {
     'excel': 'Một mã phiên dùng chung cho Bước 1–3 của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
              'Chọn phiên đã có hoặc đặt mã mới.',
@@ -57,7 +63,9 @@ def _pick_file(label, files, key, allow_none=True, help=None):
     cu = st.session_state.get(key)
     if not allow_none and files and (cu is None or Path(cu) not in files):
         st.session_state.pop(key, None)          # ô bắt buộc vẽ lúc danh sách rỗng (vừa tải file lên) / file đã mất: về file đầu
-    choice = st.selectbox(label, opts, format_func=lambda p: NONE if p is None else _ten_hien(p, files), key=key, help=help)
+    # placeholder: ô bắt buộc lúc chưa có file nào (danh sách rỗng) — không đặt thì frontend hiện chữ Anh 'No options to select'
+    choice = st.selectbox(label, opts, format_func=lambda p: NONE if p is None else _ten_hien(p, files), key=key, help=help,
+                          placeholder='(chưa có file)')
     if choice is not None:
         choice = Path(choice)                    # session_state có thể giữ str từ lần chạy trước
         if paths.tren_kho():                     # đường dẫn ảo: bộ chạy kéo từ kho về vùng tạm
@@ -82,7 +90,7 @@ def _tai_len(k, nhan, loai, ham, them=None):
     from core import kho_ui
     from kho.loi import KhoLoi
     n = st.session_state.get(k('tai_len_n'), 0)
-    tep = st.file_uploader(nhan, type=loai, accept_multiple_files=True, key=k(f'tai_len_{n}'))
+    tep = st.file_uploader(nhan, type=loai, accept_multiple_files=True, key=k(f'tai_len_{n}'), help=HELP_TAI_LEN)
     if st.button('⬆ Tải lên kho', disabled=not tep, key=k('tai_len_nut')):
         with st.spinner(f'Đang tải {len(tep)} file lên kho…'):
             try:
@@ -112,11 +120,8 @@ def _tai_len_ho_so(k, today):
 
 
 def _gio_may(luc):
-    """Giờ ISO của Drive (UTC, đuôi Z) → 'HH:MM' theo giờ máy này; trống / sai dạng → ''."""
-    try:
-        return datetime.fromisoformat((luc or '').replace('Z', '+00:00')).astimezone().strftime('%H:%M')
-    except ValueError:
-        return ''
+    """Giờ ISO của Drive (UTC, đuôi Z) → 'HH:MM' theo giờ máy này (tien_trinh.gio_may); trống / sai dạng → ''."""
+    return tien_trinh.gio_may(luc, '%H:%M')
 
 
 def _bang_dieu_phoi(ma_dot):
@@ -196,13 +201,24 @@ def ve(luong):
     dots = commands.loc_dot_theo_luong(paths.list_dot(), luong)
     ma_dots = [m for m, _ in dots]
     h1, h2, h3 = st.columns([2, 3, 4], vertical_alignment='bottom')
-    h1.markdown(f'**Địa bàn** `{cfg.DIA_BAN}`' + (' ☁ kho Drive' if kho_md else ''))
+    ten_db = paths.ten_hien_dia_ban()                # tên có dấu như ô Địa bàn ở thanh bên; chưa nhớ tên thì mã thư mục
+    h1.markdown('**Địa bàn** ' + (ten_db if ten_db != cfg.DIA_BAN else f'`{ten_db}`') + (' ☁ kho Drive' if kho_md else ''))
     if kho_md:
         if h1.button('↻ Đọc lại kho', key=k('doc_lai_kho'), help='Danh sách lấy từ kho nhớ 60 giây; bấm để đọc lại ngay'):
             kho_ui.lam_moi()
             st.rerun()
         if kho_ui.loi_gan_nhat():
             st.error(f'Kho Drive: {kho_ui.loi_gan_nhat()}')
+    # Vừa bấm Chạy với '＋ Phiên mới…' (cờ chon_dot_sau = mã vừa chạy): phiên đã có trong danh sách thì ô chuyển sang phiên đó — gán
+    # TRƯỚC khi vẽ ô (docs/bao-tri.md mục 4), không thì ô còn ở Phiên mới và build_argv cảnh báo 'sẽ bị ghi đè' về chính phiên vừa tạo
+    # (rà soát T6-202). Người dùng đã chọn ô khác, hoặc việc xong mà không tạo phiên (Bước 0, lỗi) → bỏ cờ.
+    sau = st.session_state.get(k('chon_dot_sau'))
+    if sau and st.session_state.get(k('chon_dot'), MOI) != MOI:
+        st.session_state.pop(k('chon_dot_sau'))
+    elif sau in ma_dots:
+        st.session_state[k('chon_dot')] = st.session_state.pop(k('chon_dot_sau'))
+    elif sau and not runner.is_running():
+        st.session_state.pop(k('chon_dot_sau'))
     chon = h2.selectbox('Mã phiên đang làm', [MOI] + ma_dots, key=k('chon_dot'), help=HELP_PHIEN[luong])
     if chon == MOI:
         ma_dot = cfg.nfc(h3.text_input('Mã phiên mới', st.session_state.get(k('ma_dot_moi'), f'phien_{today}'), key=k('ma_dot_moi'),
@@ -232,6 +248,8 @@ def ve(luong):
     status = runner.status()
     vt = commands.viec_thuoc(status)             # (luồng, bước) của việc đang chạy / gần nhất; None = không phải một bước (Bản đồ…)
     cua_trang = vt is not None and vt[0] in (luong, None)      # việc của luồng này (Bước 0 kiểm cả hai cũng tính)
+    argv_viec = tien_trinh.mo_goi_kho([str(a) for a in status.get('argv') or []])
+    dot_viec = next((argv_viec[i + 1] for i, a in enumerate(argv_viec[:-1]) if a == '--dot'), None)    # mã phiên của việc đó
 
     # ==================================================================================================================
     # 2. Đang chạy: thanh tiến độ tự làm mới (việc của luồng này); việc của luồng kia chỉ báo — xem/dừng ở trang kia
@@ -253,7 +271,7 @@ def ve(luong):
                         st.progress(min(1.0, td['i'] / td['n']), text=f'{td["i"]} / {td["n"]} hồ sơ')
                     elif td['pha']:
                         st.caption(td['pha'])
-                with st.popover('⏹ Dừng việc đang chạy'):
+                with st.popover('⏹ Dừng'):             # nhãn chung mọi trang, luôn qua hộp xác nhận
                     st.warning('Dừng sẽ giết cả tiến trình con; phiên Bước 4 dở dang phải chạy lại với mã phiên mới.')
                     if st.button('Xác nhận dừng', type='primary', key=k('xac_nhan_dung')):
                         runner.stop()
@@ -282,9 +300,9 @@ def ve(luong):
             p['moi'] = _pick_file('File TDP mới', raw, k('moi'), allow_none=False, help='Ưu tiên khi trùng thửa với file cũ')
             c1, c2 = st.columns(2)
             with c1:
-                p['cu'] = _pick_file('File TDP cũ để gộp', raw, k('cu'))
+                p['cu'] = _pick_file('File TDP cũ để gộp', raw, k('cu'), help=HELP_CU)
             with c2:
-                p['da_xu_ly'] = _pick_file('Tổng hợp thửa đã xử lý', raw, k('dxl'))
+                p['da_xu_ly'] = _pick_file('Tổng hợp thửa đã xử lý', raw, k('dxl'), help=HELP_DA_XU_LY)
             p['da_xu_ly_sheet'] = cfg.nfc(st.text_input('Sheet đã xử lý', 'BIEU 01', key=k('dxl_sheet'))) if p['da_xu_ly'] else 'BIEU 01'
         if stage == 0:
             if luong == 'ocr':
@@ -299,6 +317,8 @@ def ve(luong):
             p['luong'] = luong                   # → --luong: chỉ kiểm phần luồng này cần
         if stage == 1:
             p['run_id'] = ma_dot
+            # mục 4 đang hiện khung 'xong' của chính Bước 1 phiên này: build_argv không cảnh báo 'sẽ bị ghi đè' về kết quả vừa tạo (T6-202)
+            p['vua_chay_xong'] = not status['running'] and status['returncode'] == 0 and vt == (luong, 1) and dot_viec == ma_dot
             # Tổ dân phố của đợt: ghi cột TDP + phan_loai.json; là phạm vi lọc (profile) ở thanh bên. Gợi ý từ tên file TDP mới.
             # Key của ô gắn với file đã chọn: đổi file là ô tạo lại và nhận gợi ý mới (widget có key giữ giá trị cũ, bỏ qua index).
             # Không suy được từ tên file thì mặc định "Khác…" (phải gõ tay), không tự gán TDP của đợt khác.
@@ -322,7 +342,7 @@ def ve(luong):
         if stage == 2:
             nguon = ([ma_dot] if ma_dot in runs else []) + [r for r in runs if r != ma_dot]
             if not nguon:
-                st.warning('Chưa có phiên nào chạy Bước 1.')
+                st.warning('Chưa có phiên nào chạy Bước 1 — chạy Bước 1 (chọn 1 · Phân loại trên thanh bước) trước.')
             p['run_id'] = st.selectbox('Kết quả Bước 1 làm đầu vào', nguon, key=k('run_id2'),
                                        help='Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay') if nguon else None
         if stage == 3:
@@ -413,7 +433,7 @@ def ve(luong):
         if stage == 5:
             done = [b for b, ok in batches if ok]
             if not done:
-                st.warning('Chưa có phiên OCR (Bước 4) nào xong.')
+                st.warning('Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước.')
             p['batch_id'] = st.selectbox('Phiên OCR đã rà soát', ([ma_dot] if ma_dot in done else []) + [b for b in done if b != ma_dot],
                                          key=k('batch_id5')) if done else None
             if p.get('batch_id'):
@@ -459,6 +479,8 @@ def ve(luong):
             st.session_state['viec_cuoi'] = {'luong': luong, 'stage': stage, 'ket_qua': commands.ket_qua_duong_dan(stage, p),
                                              'chi_tao_ra_soat': bool(p.get('chi_tao_ra_soat'))}
             st.session_state.setdefault('da_xem', set()).add((luong, stage))
+            if chon == MOI:                      # xong thì ô Mã phiên chuyển sang mã vừa chạy (đầu mục 1)
+                st.session_state[k('chon_dot_sau')] = ma_dot
             st.rerun()
         except RuntimeError as e:
             st.error(str(e))
@@ -530,7 +552,8 @@ def ve(luong):
                     st.caption(f'Tiếp theo: chọn **{commands.nhan_buoc(ke, luong)}** trên thanh bước.')
         else:
             with st.container(border=True):
-                st.error(f'{status["label"]} — dừng vì lỗi sau {status["elapsed"]} (mã thoát {status["returncode"]}).')
+                st.error(f'{status["label"]} — dừng vì lỗi sau {status["elapsed"]} (mã thoát {status["returncode"]}). Dòng lỗi dưới đây '
+                         'và khối Log nói nguyên nhân — sửa rồi bấm ▶ Chạy lại.')
                 for ln in tt['loi']:
                     st.markdown(f'`{ln}`')
     elif status['label'] and vt is None:
@@ -545,6 +568,8 @@ def ve(luong):
     # ==================================================================================================================
     # 5. Log + lịch sử
     # ==================================================================================================================
+    if not status['running']:                    # lượt vẽ cả trang lúc rảnh (cả lượt _tien_do gọi khi việc xong): _log không st.rerun()
+        st.session_state[k('was_running')] = False     # thêm một lần nữa (T5-106)
     with st.expander('Log', expanded=bool(status['label']) and cua_trang):
         l1, l2, l3 = st.columns([2, 2, 1], vertical_alignment='center')
         l1.segmented_control('Hiện', ['Tất cả', 'Chỉ cảnh báo & lỗi'], default='Tất cả', key=k('loc_log'), label_visibility='collapsed')
@@ -579,5 +604,5 @@ def ve(luong):
             dau = '✅' if x['ma_thoat'] == 0 else ('❌' if x['ma_thoat'] is not None else '⏳')
             c1, c2 = st.columns([6, 1], vertical_alignment='center')
             c1.markdown(f'{dau} {x["luc"]:%d/%m %H:%M} · **{buoc}** — `{x["dong_cuoi"][:90]}`')
-            c2.download_button('Tải', x['file'].read_bytes, file_name=x['file'].name, mime='text/plain', key=k(f'ls_{x["file"].name}'),
+            c2.download_button('⬇ Tải', x['file'].read_bytes, file_name=x['file'].name, mime='text/plain', key=k(f'ls_{x["file"].name}'),
                                width='stretch')     # hàm: chỉ đọc khi bấm — vẽ trang không đọc 20 file, log bị xóa giữa chừng không vỡ trang

@@ -74,11 +74,11 @@ def test_t1_105_luu_dong_khoa_trong_vo_trang(dia_ban_tam):
 
 def test_t2_312_apply_changes_khoa_khong_co_bao_lam_moi(dia_ban_tam):
     """T2-312 (tầng hàm — AppTest không tạo được khe sổ đổi mà mtime giữ nguyên): khóa không còn trong sổ → KeyError có câu tiếng Việt
-    nói cách xử lý (Làm mới từ file), trang bắt và báo như T1-105."""
+    nói cách xử lý (↻ Đọc lại), trang bắt và báo như T1-105."""
     p = _so_may(dia_ban_tam, '1_1')
     with pytest.raises(KeyError) as e:
         tracker_io.apply_changes(p, {'9_9': {'Ghi chú': 'x'}}, backup_dir=dia_ban_tam.THEO_DOI_BACKUP)
-    assert 'Không có thửa "9_9"' in e.value.args[0] and 'Làm mới từ file' in e.value.args[0]
+    assert 'Không có thửa "9_9"' in e.value.args[0] and '"↻ Đọc lại"' in e.value.args[0]
 
 
 # ---------------------------------------------------------------- T1-109: sổ không còn sheet THEO DÕI
