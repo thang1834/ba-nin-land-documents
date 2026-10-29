@@ -34,12 +34,15 @@ def test_uncached_formulas_quet_read_only(tmp_path):
     assert excel_io._uncached_formulas(q) == 0
 
 
+@pytest.mark.ho_so_lo_that
 def test_lenh_soffice_ho_so_rieng(tmp_path, monkeypatch, dia_ban_tam):
+    import os
     monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
     cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', 'a.xls')
     assert cmd[0] == str(tmp_path / 'soffice.exe') and cmd[1:3] == ['--headless', '--norestore'] and cmd[-3:] == ['--convert-to', 'xlsx', 'a.xls']
     env = next(a for a in cmd if a.startswith('-env:UserInstallation=file:'))
-    assert env.endswith('/libreoffice') and (Path(config.HE_THONG_DIR) / 'libreoffice').is_dir()      # data/_he_thong/libreoffice/
+    ho_so = Path(config.HE_THONG_DIR) / 'libreoffice' / f'p{os.getpid()}'                      # data/_he_thong/libreoffice/p<pid>/
+    assert env.endswith(f'/libreoffice/p{os.getpid()}') and ho_so.is_dir()
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     with pytest.raises(RuntimeError, match='LibreOffice'):
         excel_io.lenh_soffice('--convert-to', 'xlsx', 'a.xls')

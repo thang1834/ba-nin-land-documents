@@ -1,7 +1,9 @@
 """Fixture dùng chung: chỉ dữ liệu giả lập, không dùng hồ sơ thật."""
 
 import importlib
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,7 @@ collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị, kho_thu_*) — bỏ qua trên bản đóng gói')
+    config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
 
 
 def pytest_collection_modifyitems(config, items):
@@ -47,6 +50,45 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
         monkeypatch.delenv(ten, raising=False)
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
     monkeypatch.setattr(config, 'KHO_GOC_ID_MAC_DINH', '')
+
+
+@pytest.fixture(scope='session')
+def _ho_so_lo_phien(tmp_path_factory):
+    """Hồ sơ LibreOffice headless của lần pytest này (rà soát T11-101): không dùng chung data/_he_thong/libreoffice/ với app chạy trên
+    cùng cây hay với lần pytest khác — hai soffice cùng hồ sơ chồng nhau thì lệnh sau thoát không ra file (test_write_report_structure
+    đỏ ngẫu nhiên). Nằm trong --basetemp; basetemp dài thì dưới %TEMP%\\gtdd_lo_test_* (hồ sơ mới ở đường dẫn dài làm soffice tự dừng
+    0xC0000409 ở lần chạy đầu — T8-211)."""
+    d = tmp_path_factory.getbasetemp() / 'libreoffice'
+    if len(str(d)) <= 100:
+        d.mkdir(exist_ok=True)
+        yield d
+        return
+    d = Path(tempfile.mkdtemp(prefix='gtdd_lo_test_'))
+    yield d
+    shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _ho_so_lo_rieng(request, monkeypatch, _ho_so_lo_phien):
+    """Mọi lệnh soffice của test dùng hồ sơ của lần pytest (test gắn `ho_so_lo_that` thử chính thu_muc_ho_so_lo thì giữ hàm thật)."""
+    if request.node.get_closest_marker('ho_so_lo_that'):
+        return
+    import excel_io
+    monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: _ho_so_lo_phien)
+
+
+@pytest.fixture(autouse=True)
+def _xoa_cache_streamlit():
+    """st.cache_data / st.cache_resource là bộ nhớ cấp tiến trình: xóa trước và sau mỗi test để AppTest sau không nhận kết quả (hay
+    kết nối kho giả) của AppTest trước khi khóa cache trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát T8-210."""
+    def xoa():
+        st = sys.modules.get('streamlit')
+        if st is not None:
+            st.cache_data.clear()
+            st.cache_resource.clear()
+    xoa()
+    yield
+    xoa()
 
 
 @pytest.fixture
