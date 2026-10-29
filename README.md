@@ -102,7 +102,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-408 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
+413 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
 
 ## Tài liệu
 
@@ -124,6 +124,6 @@ python -X utf8 -m pytest tests/ -q
 
 - Theo [CLAUDE.md](CLAUDE.md): sửa code làm đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi thì cập nhật tài liệu trong cùng lần sửa — README (phần cốt lõi), file `docs/` tương ứng, `HUONG_DAN_SU_DUNG.md` và `ui/core/huong_dan.py` (phải khớp nhau), `--help` và docstring của script.
 - Sau khi sửa: chạy pytest như trên, rồi `graphify update .` để cập nhật đồ thị tri thức `graphify-out/` (không sửa tay, không commit).
-- Sửa `ui/`, `scripts/` thì giao diện đang chạy chỉ cần F5; sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `.streamlit/config.toml` thì khởi động lại `chay_giao_dien.bat`.
+- Sửa `ui/`, `scripts/` thì giao diện đang chạy chỉ cần F5; sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `scripts/kho/loi.py`, `.streamlit/config.toml` hay `requirements.txt` thì khởi động lại `chay_giao_dien.bat`.
 - Tiếng Việt có dấu trong tài liệu và thông báo; tên file, thư mục, định danh không dấu. Thuật ngữ hiển thị là "phiên" (thư mục `dot/` và `--dot` giữ tên cũ).
 - Dữ liệu cá nhân không vào kho mã; xem [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md).

@@ -286,6 +286,8 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | Log Bước 4 có dòng đỏ `✗ HẾT HẠN MỨC 9router` | Combo `bat-lin` hết hạn mức; các trang nêu tên ghi "Chưa OCR xong" (hàng đỏ trong bảng rà soát). Mở dashboard 9router → Quota Tracker, đợi mở lại hoặc thêm model vào combo, rồi OCR lại các hồ sơ đó với mã phiên mới. |
 | Sửa quy tắc đọc mà không muốn OCR lại (lập trình viên) | `python -X utf8 scripts/4_ocr_processor.py --dot <mã phiên> --phan-tich-lai` (chỉ chạy bằng dòng lệnh, không có trên giao diện) |
 | Giao diện báo `Chua cai streamlit` | `pip install -r requirements.txt` rồi mở lại `chay_giao_dien.bat`. Máy cài từ bản đóng gói: thiếu thư mục `python\` — giải nén lại cả file ZIP |
+| Giao diện báo `Streamlit qua cu, can ban 1.52 tro len` | `pip install -r requirements.txt --upgrade` rồi mở lại `chay_giao_dien.bat` |
+| Trang hiện khung đỏ có chữ "This app has encountered an error…" | Chương trình gặp lỗi chưa lường trước. Chụp cửa sổ đen của `chay_giao_dien.bat` (có câu lỗi đầy đủ) gửi người bảo trì; bấm F5 hoặc ↻ Đọc lại rồi làm tiếp |
 | Giao diện báo "Đang chạy: …" hoặc "Đang chạy … — xem/dừng ở trang Chạy bước OCR/Excel" | Cả ứng dụng chỉ chạy một việc một lúc, kể cả việc của luồng kia; chờ xong, hoặc sang trang Chạy bước của luồng đó bấm Dừng rồi xác nhận |
 | Giao diện báo "file đã bị sửa ngoài" / "đang mở trong Excel" | Đóng Excel, bấm "Làm mới từ file", sửa lại rồi Lưu |
 | Đóng cửa sổ đen của giao diện khi đang chạy OCR | Việc bị dừng; chạy lại với mã phiên mới |
