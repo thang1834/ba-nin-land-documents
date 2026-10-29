@@ -360,23 +360,37 @@ def _can_don_vi(ten):
     return ten_don_vi(ten)
 
 
-def don_vi_ocr(tdp='', dia_ban=None, root=None):
-    """Đơn vị OCR theo ô "Tổ dân phố" của thanh bên: tên tổ / xóm; '' ("(cả xã)") → tên phường/xã có dấu đã nhớ (ten_dia_ban), chưa
-    nhớ thì tên thư mục phường ('cam_ly')."""
+def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
+    """Đơn vị OCR theo ô "Tổ dân phố" của thanh bên: tên tổ / xóm; '' ("(cả xã)") → tổ trong tdp_ds (danh sách TDP của địa bàn, từ
+    kết quả Bước 1 — trên kho là dữ liệu chung) trùng tên thư mục phường khi bỏ dấu (xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly), không có
+    thì tên thư mục phường ('cam_ly'). Không lấy tên có dấu đã nhớ trong data/cau_hinh.json: tên đó riêng từng máy (chỉ máy tạo địa
+    bàn có) — hai máy ra hai thư mục nguồn cho cùng phiên ocr_<…> (rà soát RV-2, 30/10/2026)."""
     t = ten_don_vi(tdp)
     if t:
         return t
     db = dia_ban or globals().get('DIA_BAN')
     if not db:
         raise ValueError('Chưa chọn địa bàn — không biết tên phường/xã làm đơn vị OCR')
-    ten = ten_dia_ban(root).get(db)
-    return ten_don_vi(ten[1]) if ten else str(db).replace('\\', '/').rstrip('/').split('/')[-1]
+    ma = str(db).replace('\\', '/').rstrip('/').split('/')[-1]
+    return next((ten_don_vi(x) for x in tdp_ds if chuan_hoa_ten(x) == ma and not loi_don_vi(x)), ma)
 
 
 def phien_ocr_cua(don_vi):
     """Mã phiên OCR lâu dài của đơn vị: 'ocr_' + tên bỏ dấu, chữ thường, khoảng trắng → '_' ('Bích Động' → 'ocr_bich_dong').
     Một hàm duy nhất cho giao diện, Bước 0, Bước 4 và bộ chạy kho. Tên không hợp lệ (loi_don_vi) → ValueError."""
     return PHIEN_OCR_TIEN_TO + chuan_hoa_ten(_can_don_vi(don_vi))
+
+
+def don_vi_khac_cua_phien(td, don_vi):
+    """Phiên OCR (td: thu_muc_dot) đã là phiên của đơn vị KHÁC don_vi (manifest.json "don_vi", so bằng chuan_tdp) → tên đơn vị đó;
+    chưa có manifest, manifest không ghi đơn vị (lệnh cũ --dot) hay cùng đơn vị → ''. Hai tên chỉ khác dấu / ký tự ('Xuân Đông' và
+    'Xuân Động', 'Tổ 1' và 'Tổ-1') ra cùng mã phiên ocr_<…> nhưng là hai thư mục nguồn: không dùng chung một phiên (rà soát RV-1)."""
+    import json
+    try:
+        cu = json.loads(Path(td['MANIFEST']).read_text(encoding='utf-8')).get('don_vi') or ''
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return cu if isinstance(cu, str) and chuan_tdp(cu) != chuan_tdp(don_vi) else ''
 
 
 def thu_muc_nguon_ocr(don_vi, input_ho_so=None):
@@ -436,7 +450,9 @@ def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
 def tinh_trang_don_vi(don_vi, kho=None):
     """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
     'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
-    'chua_ocr' [Mã]}. Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên Drive + ho_so_da_ocr(kho=)."""
+    'chua_ocr' [Mã], 'thay' {Mã: [đường dẫn]}}. 'thay': hồ sơ đã OCR mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau
+    khi đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung). Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên
+    Drive + ho_so_da_ocr(kho=)."""
     from ocr import ingest
     don_vi = _can_don_vi(don_vi)
     thu_muc = thu_muc_nguon_ocr(don_vi)
@@ -449,8 +465,14 @@ def tinh_trang_don_vi(don_vi, kho=None):
     ho_so, sai, zips = ingest.phan_tich_nguon(files)
     da = ho_so_da_ocr(chi_ma=list(ho_so), kho=kho) if ho_so else {}
     da_ocr = {ma: [x['phien'] for x in da[khoa_ma_ho_so(ma)]] for ma in ho_so if khoa_ma_ho_so(ma) in da}
+    thay = {}
+    for ma in da_ocr:
+        ban = {t.casefold() for x in da[khoa_ma_ho_so(ma)] for t in x['pdf']}
+        moi = [rel for rel in ho_so[ma] if ingest.ten_dich(rel).casefold() not in ban] if ban else []
+        if moi:
+            thay[ma] = moi
     return {'don_vi': don_vi, 'phien': phien_ocr_cua(don_vi), 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
-            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr]}
+            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr], 'thay': thay}
 
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):

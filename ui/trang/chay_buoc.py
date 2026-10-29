@@ -35,9 +35,11 @@ HELP_DA_XU_LY = ('Bảng tổng hợp các thửa đã xử lý (sheet mặc đ�
                  'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.')
 HELP_TAI_LEN = ('Kéo thả file vào khung, hoặc bấm Upload để chọn file trên máy (chữ tiếng Anh của Streamlit, không đổi được: "Drag and '
                 'drop files here" = kéo thả file vào đây, "… per file" = dung lượng tối đa mỗi file); chọn xong bấm ⬆ Tải lên kho.')
-HELP_TAI_LEN_HO_SO = ('Ô trái: chọn nhiều PDF (<Mã> - GCN.pdf, <Mã> - GT.pdf) hoặc ZIP. Ô phải: chọn cả một thư mục — thư mục <Mã>/ chứa '
-                      'GCN và GT, hoặc thư mục lớn chứa nhiều thư mục <Mã>/. Kéo thả vào khung hoặc bấm Upload (chữ tiếng Anh của '
-                      'Streamlit, không đổi được: "Drag and drop …" = kéo thả vào đây); chọn xong bấm ⬆ Tải lên.')
+HELP_TAI_LEN_HO_SO = ('Ô trái: chọn nhiều PDF (<Mã> - GCN.pdf, <Mã> - GT.pdf) hoặc ZIP — kéo thả vào khung hoặc bấm Upload. Ô phải: '
+                      'chọn cả một thư mục — thư mục <Mã>/ chứa GCN và GT, hoặc thư mục lớn chứa nhiều thư mục <Mã>/ — bằng nút '
+                      'Upload: kéo thả thư mục vào khung KHÔNG giữ tên thư mục, file chỉ tên loại "GCN.pdf" sẽ bị từ chối (Streamlit '
+                      'chỉ gửi đường dẫn khi chọn qua hộp chọn thư mục). Chữ tiếng Anh của Streamlit không đổi được: "Drag and drop …" '
+                      '= kéo thả vào đây. Chọn xong bấm ⬆ Tải lên.')
 HELP_PHIEN = ('Một mã phiên dùng chung cho Bước 1–3 của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
               'Chọn phiên đã có hoặc đặt mã mới.')
 
@@ -117,8 +119,9 @@ def _luu_ho_so(don_vi, tep):
     return ingest.luu_tai_len(tep, paths.config.thu_muc_nguon_ocr(don_vi))
 
 
-def _ket_qua_tai_len_ho_so(k, don_vi):
-    """Kết quả lần tải hồ sơ vừa rồi (giữ qua một lượt vẽ lại): hồ sơ đã nhận (theo thư mục <Mã>) và file bị bỏ qua kèm lý do."""
+def _ket_qua_tai_len_ho_so(k, don_vi, tt=None):
+    """Kết quả lần tải hồ sơ vừa rồi (giữ qua một lượt vẽ lại): hồ sơ đã nhận (theo thư mục <Mã>), hồ sơ vừa nhận file mà đã OCR từ
+    trước (tt: tinh_trang_don_vi của lượt này — OCR mới sẽ bỏ qua chúng) và file bị bỏ qua kèm lý do."""
     loi = st.session_state.pop(k('tai_len_loi'), None)
     if loi:
         st.error(loi)
@@ -131,16 +134,22 @@ def _ket_qua_tai_len_ho_so(k, don_vi):
         hs = sorted({Path(d).parent.name for d in nhan}, key=str.casefold)
         st.success(f'Đã nhận {len(nhan)} file của {len(hs)} hồ sơ vào dau_vao/ho_so_quet/{don_vi}/: ' + ', '.join(hs[:30])
                    + (f' … (+{len(hs) - 30})' if len(hs) > 30 else ''))
+        da = {paths.config.khoa_ma_ho_so(m) for m in (tt or {}).get('da_ocr') or {}}
+        cu = [h for h in hs if paths.config.khoa_ma_ho_so(h) in da]
+        if cu:                                   # rà soát RV-6: bổ sung file cho hồ sơ đã OCR — OCR mới không làm lại
+            st.warning(f'{len(cu)} hồ sơ vừa nhận file đã OCR từ trước ({", ".join(cu[:10])}{" …" if len(cu) > 10 else ""}): ▶ Chạy (OCR '
+                       'mới) KHÔNG OCR lại chúng nên file mới không được đọc — muốn OCR cả file mới: tích Ép chạy lại (OCR lại cả đơn vị).')
     if bo:
         st.warning(f'Bỏ qua {len(bo)} file:\n' + '\n'.join(f'- `{t}`: {g}' for t, g in bo[:30])
                    + (f'\n- … (+{len(bo) - 30} file)' if len(bo) > 30 else ''))
 
 
-def _tai_len_ho_so(k, don_vi, tt):
+def _tai_len_ho_so(k, don_vi, tt, khoa=None):
     """Khung tải hồ sơ quét của đơn vị (Bước 0 và Bước 4 OCR mới, cả chế độ máy lẫn kho): ô chọn nhiều PDF / ZIP và ô chọn cả thư mục
-    (st.file_uploader accept_multiple_files="directory" — tên file gửi lên giữ đường dẫn tương đối trong thư mục đã chọn, nên file chỉ
-    tên loại "GCN.pdf" trong thư mục <Mã>/ lấy được mã). Tải xong hai ô làm trống và file được bỏ khỏi bộ nhớ Streamlit
-    (kho_ui.bo_file_tai_len). Mở sẵn khi đơn vị chưa có hồ sơ nào."""
+    (st.file_uploader accept_multiple_files="directory" — chọn bằng nút Upload thì tên file gửi lên giữ đường dẫn tương đối trong thư
+    mục đã chọn, nên file chỉ tên loại "GCN.pdf" trong thư mục <Mã>/ lấy được mã; kéo thả thư mục vào khung thì Streamlit 1.66 chỉ gửi
+    tên file — rà soát RV-5). Tải xong hai ô làm trống và file được bỏ khỏi bộ nhớ Streamlit (kho_ui.bo_file_tai_len). Mở sẵn khi đơn
+    vị chưa có hồ sơ nào. khoa: lý do khóa nút ⬆ Tải lên (Bước 0 / 4 của đơn vị này đang chạy — rà soát RV-7)."""
     from core import kho_ui
     from kho.loi import KhoLoi
     kho_md = paths.tren_kho()
@@ -148,7 +157,8 @@ def _tai_len_ho_so(k, don_vi, tt):
         st.caption(f'Mọi lần tải đều vào `dau_vao/ho_so_quet/{don_vi}/<Mã>/`' + (' trên kho' if kho_md else ' (hoặc chép thẳng vào thư '
                    'mục đó trên máy)') + ' — tải thêm bao nhiêu lần cũng được, file đã có không bị đè. Tên đúng: `<Mã> - GCN.pdf`, '
                    '`<Mã> - GT.pdf` (thêm ghi chú sau loại được, ví dụ `<Mã> - GT 2.pdf`), hoặc thư mục `<Mã>/` chứa `GCN.pdf` / '
-                   '`GT.pdf`; tên sai bị từ chối kèm lý do.')
+                   '`GT.pdf` — chọn thư mục bằng nút Upload của ô phải (kéo thả thư mục không giữ tên thư mục); tên sai bị từ chối kèm '
+                   'lý do.')
         n = st.session_state.get(k('tai_len_n'), 0)
         c1, c2 = st.columns(2)
         tep = c1.file_uploader('PDF hoặc ZIP', type=['pdf', 'zip'], accept_multiple_files=True, key=k(f'tai_len_{n}'),
@@ -156,7 +166,9 @@ def _tai_len_ho_so(k, don_vi, tt):
         thu_muc = c2.file_uploader('Hoặc cả thư mục', type=['pdf', 'zip'], accept_multiple_files='directory', key=k(f'tai_len_tm_{n}'),
                                    help=HELP_TAI_LEN_HO_SO)
         chon = [*(tep or []), *(thu_muc or [])]
-        if st.button('⬆ Tải lên', disabled=not chon, key=k('tai_len_nut')):
+        if khoa:
+            st.caption(khoa)
+        if st.button('⬆ Tải lên', disabled=not chon or bool(khoa), key=k('tai_len_nut')):
             with st.spinner(f'Đang tải {len(chon)} file{" lên kho" if kho_md else ""}…'):
                 try:
                     st.session_state[k('tai_len_kq')] = _luu_ho_so(don_vi, [(f.name, f.getvalue()) for f in chon])
@@ -165,7 +177,7 @@ def _tai_len_ho_so(k, don_vi, tt):
             kho_ui.bo_file_tai_len(chon)
             st.session_state[k('tai_len_n')] = n + 1
             st.rerun()
-        _ket_qua_tai_len_ho_so(k, don_vi)
+        _ket_qua_tai_len_ho_so(k, don_vi, tt)
 
 
 def _lenh_ngan(script, args):
@@ -254,6 +266,13 @@ def ve(luong):
             st.stop()
         ma_dot = chon = cfg.phien_ocr_cua(don_vi)
         h2.markdown(f'**Đơn vị OCR:** {don_vi} — hồ sơ ở `dau_vao/ho_so_quet/{don_vi}/`, phiên `{ma_dot}`')
+        trung = paths.don_vi_trung_phien(don_vi)     # rà soát RV-1: tên chỉ khác dấu / ký tự → cùng phiên, hai thư mục nguồn
+        if trung:
+            st.warning(f'Đơn vị {", ".join(trung)} cũng ra mã phiên `{ma_dot}` (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở thư mục '
+                       f'khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. '
+                       'Đổi tên một tổ cho khác chữ (ô Tổ dân phố của phiên Bước 1).')
+        if st.session_state.pop(k('bo_ghi_de4'), False):     # vừa chạy với Ép chạy lại: bỏ tích TRƯỚC khi vẽ ô (rà soát RV-3) — lần
+            st.session_state[k(f'ghi_de4_{ma_dot}')] = False  # ▶ Chạy sau (tải thêm rồi chạy) không dời bảng đã kiểm, không OCR lại cả đơn vị
     else:
         # Vừa bấm Chạy với '＋ Phiên mới…' (cờ chon_dot_sau = mã vừa chạy): phiên đã có trong danh sách thì ô chuyển sang phiên đó — gán
         # TRƯỚC khi vẽ ô (docs/bao-tri.md mục 4), không thì ô còn ở Phiên mới và build_argv cảnh báo 'sẽ bị ghi đè' về chính phiên vừa
@@ -297,6 +316,9 @@ def ve(luong):
     status = runner.status()
     vt = commands.viec_thuoc(status)             # (luồng, bước) của việc đang chạy / gần nhất; None = không phải một bước (Bản đồ…)
     cua_trang = vt is not None and vt[0] in (luong, None)      # việc của luồng này (Bước 0 kiểm cả hai cũng tính)
+    dv_chay = commands.don_vi_cua_viec(status) if don_vi else None     # Bước 0 / 4 của đơn vị này đang chạy → khóa tải lên (RV-7)
+    khoa_tai = (f'Bước {vt[1]} đang chạy cho đơn vị {don_vi} — chờ xong rồi mới tải thêm: script đã liệt kê hồ sơ, file tải vào giữa chừng '
+                'không được tính.' if dv_chay and cfg.chuan_tdp(dv_chay) == cfg.chuan_tdp(don_vi) else None)
 
     # ==================================================================================================================
     # 2. Đang chạy: thanh tiến độ tự làm mới (việc của luồng này); việc của luồng kia chỉ báo — xem/dừng ở trang kia
@@ -356,7 +378,7 @@ def ve(luong):
         if stage == 0:
             if luong == 'ocr':                   # --don-vi: script tự suy phiên ocr_<…> và thư mục nguồn của đơn vị
                 tt_dv = paths.tinh_trang_don_vi(don_vi)
-                _tai_len_ho_so(k, don_vi, tt_dv)
+                _tai_len_ho_so(k, don_vi, tt_dv, khoa_tai)
                 p['don_vi'] = don_vi
                 p['sap_xep'] = st.checkbox('Sắp xếp mỗi hồ sơ vào một thư mục riêng', value=True, key=k('sap_xep'),
                                            help='Di chuyển PDF rời trong thư mục của đơn vị vào <Mã>/ (giữ tên, không ghi đè; "GCN.pdf" trong '
@@ -405,7 +427,7 @@ def ve(luong):
             mode = st.radio('Chế độ', list(CHE_DO4), captions=list(CHE_DO4.values()), key=k('mode4'), horizontal=True)
             if mode == OCR_MOI:                      # theo đơn vị: chỉ hồ sơ chưa OCR (--don-vi), Ép chạy lại = --ghi-de
                 tt_dv = paths.tinh_trang_don_vi(don_vi)
-                _tai_len_ho_so(k, don_vi, tt_dv)
+                _tai_len_ho_so(k, don_vi, tt_dv, khoa_tai)
                 p['don_vi'], p['batch_id'] = don_vi, ma_dot
                 c1, c2 = st.columns([3, 2], vertical_alignment='bottom')
                 n_cpu = max(1, os.cpu_count() or 1)
@@ -495,6 +517,8 @@ def ve(luong):
             st.session_state.setdefault('da_xem', set()).add((luong, stage))
             if chon == MOI:                      # xong thì ô Mã phiên chuyển sang mã vừa chạy (đầu mục 1)
                 st.session_state[k('chon_dot_sau')] = ma_dot
+            if p.get('ghi_de'):                  # Ép chạy lại chỉ cho lần bấm này: lượt sau bỏ tích ô (đầu mục 1, rà soát RV-3)
+                st.session_state[k('bo_ghi_de4')] = True
             st.rerun()
         except RuntimeError as e:
             st.error(str(e))

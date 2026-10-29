@@ -331,6 +331,76 @@ def test_chay_buoc_ocr_theo_don_vi_tren_may(dia_ban_tam, monkeypatch):
     assert any('4_ocr_processor.py --dot ocr_bich_dong --chi-tao-ra-soat' in c.value for c in at.caption)
 
 
+def test_chay_buoc_ocr_ep_chay_lai_tu_bo_tich_sau_khi_chay(dia_ban_tam, monkeypatch):
+    """RV-3: tích "Ép chạy lại" rồi ▶ Chạy → lệnh có --ghi-de một lần; lượt sau ô tự bỏ tích, nên tải thêm rồi ▶ Chạy (luồng khuyến
+    khích) không dời bảng đã kiểm vào _cu_ và không OCR lại cả đơn vị."""
+    from core.runner import get_runner
+    from ocr import ingest
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
+    cfg = dia_ban_tam
+    cfg.luu_tdp('t/p', 'Bích Động')
+    ingest.luu_tai_len([('HS1 - GCN.pdf', b'%PDF 1g'), ('HS2 - GCN.pdf', b'%PDF 2g')], cfg.thu_muc_nguon_ocr('Bích Động'))
+    da = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'HS1'
+    da.mkdir(parents=True)
+    (da / 'HS1.json').write_text('{}', encoding='utf-8')
+    goi = []
+    monkeypatch.setattr(get_runner(), 'start', lambda nhan, script, args, extra_env=None: goi.append(args))
+    at = _run('2_luong_ocr.py')
+    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
+    at.checkbox(key='ocr_ghi_de4_ocr_bich_dong').check().run()
+    at.button(key='ocr_chay').click().run()
+    assert not at.exception, at.exception
+    assert len(goi) == 1 and '--ghi-de' in goi[0]
+    assert at.checkbox(key='ocr_ghi_de4_ocr_bich_dong').value is False
+    assert '--ghi-de' not in next(c.value for c in at.caption if c.value.startswith('Lệnh: '))
+    at.button(key='ocr_chay').click().run()
+    assert not at.exception, at.exception
+    assert len(goi) == 2 and '--ghi-de' not in goi[1]
+
+
+def test_chay_buoc_ocr_khoa_tai_len_khi_buoc4_cua_don_vi_dang_chay(dia_ban_tam, monkeypatch):
+    """RV-7: Bước 4 (hay Bước 0) của đơn vị đang chạy → nút ⬆ Tải lên của đơn vị đó bị khóa kèm lý do (script đã liệt kê nguồn, file tải
+    vào giữa chừng không được tính); đơn vị khác vẫn tải được."""
+    from core.runner import get_runner
+    r = get_runner()
+    argv = ['chay_tren_kho.py', '--buoc', '4', '--', '4_ocr_processor.py', '--don-vi', 'Bích Động', '--engine', 'llm']
+    monkeypatch.setattr(r, 'is_running', lambda: True)
+    monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 4 — OCR', 'argv': argv, 'elapsed': '0 phút 3 giây',
+                                              'returncode': None, 'log_file': ''})
+    monkeypatch.setattr(r, 'tail', lambda so=400: '')
+    assert commands.don_vi_cua_viec(r.status()) == 'Bích Động'
+    assert commands.don_vi_cua_viec({**r.status(), 'running': False}) is None
+    for tdp, khoa in (('Bích Động', True), ('Tổ 3', False)):
+        dia_ban_tam.luu_tdp('t/p', tdp)
+        at = _run('2_luong_ocr.py')
+        at.file_uploader(key='ocr_tai_len_0').set_value([('HS3 - GCN.pdf', b'%PDF 3', TEP_PDF)])
+        at.run()
+        assert not at.exception, at.exception
+        assert at.button(key='ocr_tai_len_nut').disabled == khoa
+        assert any('đang chạy cho đơn vị Bích Động' in c.value for c in at.caption) == khoa
+
+
+def test_app_tdp_doi_o_tab_khac_theo_tdp_moi_va_bao(dia_ban_tam):
+    """RV-11: tab khác vừa đổi Tổ dân phố (cũng là đơn vị OCR) → tab này theo TDP mới, báo rõ thao tác vừa bấm KHÔNG được thực hiện,
+    và KHÔNG ghi ngược TDP cũ vào cấu hình (trước đây hai tab giành nhau, cú bấm bị nuốt không một lời). Tab tự đổi thì không báo."""
+    cfg = dia_ban_tam
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='tdp_chon').value == '(cả xã)'
+    cfg.luu_tdp('t/p', 'Bích Động')                                       # tab khác đổi
+    at.run()
+    assert not at.exception, at.exception
+    assert any(w.value.startswith('Tổ dân phố vừa được đổi ở tab khác: (cả xã) → Bích Động') for w in at.warning), \
+        [w.value for w in at.warning]
+    assert at.selectbox(key='tdp_chon').value == 'Bích Động' and cfg.chon_tdp('t/p') == 'Bích Động'
+    at.run()
+    assert not any('Tổ dân phố vừa được đổi' in w.value for w in at.warning)
+    at.selectbox(key='tdp_chon').select('(cả xã)').run()                   # tab này tự đổi
+    assert not at.exception, at.exception
+    assert cfg.chon_tdp('t/p') == '' and not any('Tổ dân phố vừa được đổi' in w.value for w in at.warning)
+
+
 def _hop_dia_ban(at, tinh=None, phuong=None, bam=None):
     """Hộp Thêm địa bàn (st.dialog, mở bằng nút ＋): trình duyệt chỉ chạy lại hộp khi gõ, còn AppTest chạy lại cả trang — nên đặt ô,
     bấm nút trong hộp và bấm lại ＋ (để hộp còn mở) trong cùng một lượt."""

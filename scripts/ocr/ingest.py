@@ -319,14 +319,6 @@ def is_ho_so_folder_name(name):
     return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
 
 
-def la_thu_muc_ho_so(d):
-    """Thư mục có PDF và mọi PDF bên trong (kể cả tên sai) đều mang mã trùng tên thư mục (file chỉ tên loại "GCN.pdf" mang mã của
-    thư mục — ten_day_du) — giao diện ẩn khỏi danh sách nguồn."""
-    d = Path(d)
-    pdfs = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() == '.pdf'] if d.is_dir() else []
-    return bool(pdfs) and all(ten_thu_muc_ho_so(parse_name(ten_day_du(p.name, d.name) or p.name)[0]) == d.name for p in pdfs)
-
-
 def ma_tu_thu_muc(ten):
     """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 318011/"): NFC, gộp khoảng trắng; phải có
     chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.
@@ -511,9 +503,15 @@ def dich_tai_len(ten):
         return None, LOI_LOAI_TAI_LEN
     if tep.startswith('.') or '__MACOSX' in phan:
         return None, 'file ẩn / file phụ của máy Mac (tên bắt đầu bằng dấu chấm) — bỏ qua'
-    moi = ten_day_du(tep, phan[-2] if len(phan) > 1 else '') or tep
+    cha = phan[-2] if len(phan) > 1 else ''
+    moi = ten_day_du(tep, cha) or tep
     ma, _, _, why = parse_name(moi)
     sub = ten_thu_muc_ho_so(ma) if ma else ''
+    if (not ma or why) and moi == tep and TEN_NGAN_RE.match(tep):    # "GCN.pdf" không có thư mục <Mã>/: báo đúng nguyên nhân (RV-5)
+        return None, ((f'file chỉ tên loại nằm trong thư mục "{cha}" không giống mã hồ sơ (mã GCN có chữ số)' if cha else
+                       'file chỉ tên loại mà không có thư mục <Mã>/ chứa nó — kéo thả thư mục vào khung KHÔNG giữ tên thư mục, '
+                       'hãy chọn thư mục bằng nút Upload của ô "Hoặc cả thư mục"')
+                      + ' — không biết mã hồ sơ; hoặc đổi tên thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf"')
     if not ma or why or not sub or sub.endswith('.') or re.search(r'[\\/:*?"<>|\x00-\x1f]', moi):
         return None, ('tên file không đúng cú pháp <Mã> - GCN.pdf / <Mã> - GT.pdf (hoặc GCN*.pdf / GT*.pdf trong thư mục <Mã>/): '
                       + (why or 'tên có ký tự không dùng được'))

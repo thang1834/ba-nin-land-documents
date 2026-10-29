@@ -150,13 +150,26 @@ def list_ra_soat(ma_dot):
 
 def don_vi_ocr():
     """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026): tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả
-    xã)" → tên phường/xã (config.don_vi_ocr). Chưa kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
-    return config.don_vi_ocr(tdp_hien())
+    xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
+    kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
+    tdp = tdp_hien()
+    return config.don_vi_ocr(tdp, tdp_ds=() if tdp else list(list_tdp()))
+
+
+def don_vi_trung_phien(don_vi):
+    """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với don_vi — tên chỉ khác dấu / ký tự ('Xuân
+    Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.don_vi_khac_cua_phien).
+    → [tên] (rỗng khi không trùng)."""
+    ds = list(list_tdp())
+    phien = config.phien_ocr_cua(don_vi)
+    ten = [*ds, config.don_vi_ocr('', tdp_ds=ds)]
+    return [x for x in dict.fromkeys(config.ten_don_vi(t) for t in ten)
+            if not config.loi_don_vi(x) and config.chuan_tdp(x) != config.chuan_tdp(don_vi) and config.phien_ocr_cua(x) == phien]
 
 
 def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
-    'chua_ocr', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
+    'chua_ocr', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
     if tren_kho():
         from core import kho_ui
         return kho_ui.tinh_trang_don_vi(don_vi)

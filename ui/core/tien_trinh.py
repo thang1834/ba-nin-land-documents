@@ -168,12 +168,13 @@ def tom_tat_log(lines, so_loi=3):
 RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR ĐƠN VỊ .+?: (\d+) hồ sơ mới')
 RE_OCR_DON_VI_BO_QUA = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
 RE_DA_OCR_O_PHIEN = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
+RE_KHONG_MOI_THAY = re.compile(r'(\d+) hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua')
 
 
 def tom_tat_ocr_don_vi(lines):
     """Bước 4 theo đơn vị (--don-vi) vừa xong → {'moi': hồ sơ vừa OCR, 'bo_qua': đã OCR nên bỏ qua, 'thay': trong đó có PDF khác bản
     đã OCR, 'phien', 'tong': hồ sơ của phiên} đọc từ khối ✅ cuối log; "KHÔNG CÓ HỒ SƠ MỚI" → 'moi' 0, 'bo_qua' cộng các dòng "• N hồ
-    sơ đã OCR ở phiên …"; log không phải OCR theo đơn vị → None."""
+    sơ đã OCR ở phiên …", 'thay' từ chính dòng ✅ đó; log không phải OCR theo đơn vị → None."""
     if isinstance(lines, str):
         lines = lines.split('\n')
     out = None
@@ -183,20 +184,22 @@ def tom_tat_ocr_don_vi(lines):
         elif out is not None and (m := RE_OCR_DON_VI_BO_QUA.search(ln)):
             out.update(bo_qua=int(m.group(1)), thay=int(m.group(2) or 0), phien=m.group(3), tong=int(m.group(4)))
         elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in ln:
-            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_DA_OCR_O_PHIEN.search(x))), 'thay': 0,
-                   'phien': '', 'tong': None}
+            mt = RE_KHONG_MOI_THAY.search(ln)
+            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_DA_OCR_O_PHIEN.search(x))),
+                   'thay': int(mt.group(1)) if mt else 0, 'phien': '', 'tong': None}
     return out
 
 
 def cau_ket_qua_ocr_don_vi(kq):
-    """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi)."""
+    """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi). Hồ sơ đã OCR có PDF khác bản
+    đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6)."""
+    thay = (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
+            'lại: tích Ép chạy lại (cả đơn vị).' if kq['thay'] else '')
     if not kq['moi']:
-        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có. Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy lần nữa '
-                '(chỉ hồ sơ chưa OCR được làm).')
+        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + thay + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
+                'lần nữa (chỉ hồ sơ chưa OCR được làm).')
     return (f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có'
-            + (f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else '') + '.'
-            + (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) — muốn OCR lại cả đơn vị: tích Ép chạy lại.'
-               if kq['thay'] else ''))
+            + (f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else '') + '.' + thay)
 
 
 def lich_su_log(thu_muc, n=20):
