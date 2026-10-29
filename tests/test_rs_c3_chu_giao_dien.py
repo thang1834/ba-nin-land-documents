@@ -104,6 +104,8 @@ def test_t8_903_buoc5_tren_bang_cu_canh_bao_chon_bang_moi(dia_ban_tam, monkeypat
     out = capsys.readouterr().out
     assert '⚠ Phiên có bảng rà soát tạo sau bảng đang dùng (ra_soat_moi_20261029_120000.xlsx)' in out, out[-800:]
     assert f'--ra-soat "{moi}"' in out and 'Người kiểm sửa' in out
+    # ra_soat.xlsx tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng) thì mới hơn ra_soat_moi_* mà tên không cho biết: câu dặn bỏ qua
+    assert 'ra_soat.xlsx vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua' in out
     _chay_b5(monkeypatch, '--ra-soat', str(moi), '--out-dir', str(td['DOT'] / 'bao_cao_2'))   # cùng phút: thư mục báo cáo khác
     assert 'tạo sau bảng đang dùng' not in capsys.readouterr().out
 
@@ -143,6 +145,6 @@ def test_t8_903_ten_bang_kho_liet_ke_bang_cua_phien(dia_ban_tam, monkeypatch):
     assert b5.ten_bang_kho('p1') == []
 
 
-@pytest.mark.parametrize('tep', ['HUONG_DAN_SU_DUNG.md', 'docs/cac-buoc.md', 'docs/bao-tri.md'])
+@pytest.mark.parametrize('tep', ['HUONG_DAN_SU_DUNG.md', 'docs/cac-buoc.md', 'docs/bao-tri.md', 'docs/loi-thuong-gap.md'])
 def test_t8_903_tai_lieu_nhac_chon_bang_moi_sau_phan_tich_lai(tep):
     assert 'Phiên có bảng rà soát tạo sau bảng đang dùng' in (ROOT / tep).read_text(encoding='utf-8'), tep

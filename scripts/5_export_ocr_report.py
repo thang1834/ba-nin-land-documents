@@ -186,7 +186,9 @@ def ten_bang_kho(ma_phien):
 def bang_tao_sau(dang_dung, cac_ten):
     """Bảng rà soát của phiên tạo SAU bảng đang dùng → tên, mới nhất trước. ra_soat.xlsx là bảng đầu; --phan-tich-lai /
     --chi-tao-ra-soat không ghi đè bảng cũ mà tạo ra_soat_moi_<giờ>. Rà soát T8-903 (29/10/2026): xuất trên bảng cũ sau
-    --phan-tich-lai thì mọi ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" — Bước 5 cảnh báo. Bảng tên khác (tự đặt) → []."""
+    --phan-tich-lai thì mọi ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" — Bước 5 cảnh báo. Bảng tên khác (tự đặt) → [].
+    ra_soat.xlsx tạo lại sau ra_soat_moi_* (đổi tên bảng hỏng rồi --chi-tao-ra-soat) thì không biết được: giờ tạo Sheet trên Drive là
+    lúc chuyển phiên lên kho, bảng kéo về máy là file xuất mới, giờ sửa đổi mỗi lần Lưu — chữ cảnh báo dặn bỏ qua trường hợp đó."""
     def moc(ten):
         ten = Path(str(ten)).name
         if ten in ('ra_soat.xlsx', 'ra_soat'):
@@ -272,7 +274,9 @@ def main():
         print(f'   ⚠ Phiên có bảng rà soát tạo sau bảng đang dùng ({", ".join(moi_hon[:3])}{" …" if len(moi_hon) > 3 else ""}): sau '
               f'--phan-tich-lai bảng {ra_soat.name} giữ giá trị máy đọc cũ — ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" trong '
               f'DoiChieu. Dùng bảng mới: ô Bảng rà soát của Bước 5 trên giao diện, dòng lệnh --ra-soat '
-              + (moi_hon[0] if thu_muc_bang is None else f'"{thu_muc_bang / moi_hon[0]}"'))
+              + (moi_hon[0] if thu_muc_bang is None else f'"{thu_muc_bang / moi_hon[0]}"')
+              + (f' — {ra_soat.name} vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua dòng này'
+                 if ra_soat.name in ('ra_soat.xlsx', 'ra_soat') else ''))
     if lech['trung_id']:
         print(f'   ⚠ Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
               'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')
