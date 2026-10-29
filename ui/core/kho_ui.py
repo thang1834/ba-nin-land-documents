@@ -301,7 +301,7 @@ def _con(lg):
 def link(lg):
     """URL mở trên Drive của đường dẫn logic (thư mục / Google Sheet / file); không có → None. Nhớ NHO_LINK_GIAY giây (ID ít đổi: ghi
     đè giữ ID) — trước 29/10/2026 mỗi lượt vẽ một lời gọi; chưa có thì chỉ nhớ NHO_GIAY; việc chạy xong bỏ nhớ (kết quả có thể vừa
-    được dời vào _cu_ và tạo mới)."""
+    được dời vào _cu_ và tạo mới), Tạo bộ đầu tiên bỏ "chưa có" của ban_do/ (_dat_ban_do)."""
     from kho import dinh_danh as dd
     k, _ = ket_noi()
 
@@ -705,11 +705,13 @@ def sua_bo_ban_do(ham):
 def _dat_ban_do(goc, tep, cfg):
     """Cập nhật lạc quan sau khi chính máy này ghi bo_ban_do.json (tep: TepKho vừa ghi): mục ('ban_do', goc) nhận file mới (giữ danh
     sách tờ và hạn nhớ), mục ('bo_ban_do', ID) nhận cấu hình vừa ghi theo phiên bản mới. Lần đọc ban_do/ đang dở (tab khác) không ghi
-    bản cũ đè lên (_bo)."""
-    khoa_ds, khoa_cfg = ('ban_do', goc), ('bo_ban_do', tep.id)
+    bản cũ đè lên (_bo). link(ban_do/) đang nhớ "chưa có" (địa bàn mới: lần ghi này vừa tạo thư mục) thì bỏ — nút "Mở ban_do/ trên
+    Drive" hiện ngay (rà soát RV-3 của Đợt A); đã có URL thì giữ (ID thư mục không đổi)."""
+    khoa_ds, khoa_cfg, khoa_link = ('ban_do', goc), ('bo_ban_do', tep.id), ('link', goc)
     with _khoa:
         cu = _nho.get(khoa_ds)
-    _bo(lambda k: k in (khoa_ds, khoa_cfg))
+        bo_link = khoa_link in _nho and _nho[khoa_link][2] is None
+    _bo(lambda k: k in (khoa_ds, khoa_cfg) or (bo_link and k == khoa_link))
     with _khoa:
         if cu is not None:
             _nho[khoa_ds] = (cu[0], cu[1], (tep, cu[2][1]), cu[3])

@@ -314,6 +314,16 @@ def test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac(mt):
     assert r.drive == 0 and r.sheets == 0, r.ds
 
 
+def test_tao_bo_dau_tien_link_ban_do_hien_ngay(nhe):
+    """Rào (rà soát RV-3 của Đợt A): link() nhớ cả "chưa có" NHO_GIAY giây — địa bàn mới chưa có ban_do/, Tạo bộ đầu tiên làm thư mục ra
+    đời thì bỏ mục "chưa có" đó: nút "Mở ban_do/ trên Drive" hiện ngay lượt sau, không chờ 60 s."""
+    from core import ban_do as BD
+    lg = kho_ui.logic(config.BAN_DO_DIR)
+    assert kho_ui.link(lg) is None
+    BD.tao_bo('Trước quy hoạch')
+    assert kho_ui.link(lg) == f'https://drive.google.com/drive/folders/{nhe.kg.k.thong_tin(lg).id}'
+
+
 def test_tai_len_excel_chi_bo_nho_excel(mt):
     """Tải 1 Excel: trước 29 lời gọi (16 là thanh bên đọc lại), sau 12 (phần ghi của Kho.tai_len); danh sách Excel thấy file mới ngay,
     số liệu thanh bên không bị xóa."""
@@ -339,7 +349,7 @@ def test_viec_xong_bo_nho_truoc_thanh_ben_mot_lan(mt, tmp_path):
     mt.kg.k.tai_len(f.parent / 'phan_loai.json', f'{DB}/dot/p5/phan_loai/phan_loai.json')
     mt.r.xong(0)
     r = mt.dem.luot(_chay(at))
-    assert r.drive <= 8 and r.nen <= 10, r.ds
+    assert r.drive <= 8 and 1 <= r.nen <= 10, r.ds              # nen ≥ 1: thanh bên hết hạn, đọc lại ở nền (rà soát RV-4)
     assert 'Tự' in at.selectbox(key='tdp_chon').options
     assert ('link', f'{DB}/dot') not in kho_ui._nho and link                    # link nhớ 10 phút, việc xong bỏ nhớ
     r = mt.dem.luot(_chay(at))
@@ -390,23 +400,56 @@ def test_so_theo_doi_sua_o_khong_goi_kho_luu_doc_lai(mt):
 
 
 def test_ra_soat_luu_khong_liet_ke_lai_phien(mt):
-    """Rà soát OCR, Lưu và sang dòng kế: trước 7 Drive (liệt kê lại mọi phiên để lấy phiên bản một bảng) + 5 Sheets, sau 0 Drive +
-    ≤ 5 Sheets; bảng đọc lại có giá trị vừa lưu."""
+    """Rà soát OCR, Lưu và sang dòng kế: trước 7 Drive (liệt kê lại mọi phiên để lấy phiên bản một bảng) + 5 Sheets, sau 1 Drive (kiểm
+    bảng còn đúng chỗ trước khi ghi — rào RV-1) + 5 Sheets: 4 của lần ghi và ĐÚNG MỘT lần đọc lại bảng sau lần ghi cuối (rà soát RV-5:
+    xóa nhớ sai khóa thì không đọc lại). Bảng trên kho có giá trị vừa lưu, và Lưu (ở lại dòng) thì form nạp lại hiện giá trị vừa lưu."""
     at = _app('views/3_ra_soat_ocr.py')
     next(s for s in at.selectbox if s.label == 'Phiên').set_value('p0').run()
     at.run()
     assert not at.exception, at.exception
 
-    def luu():
-        next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input('đã xem')
-        next(b for b in at.button if b.label == 'Lưu và sang dòng kế').click().run()
-        assert not at.exception, at.exception
-    r = mt.dem.luot(luu)
-    assert r.drive == 0 and r.sheets <= 6, r.ds
+    def luu(gc, nut):
+        def f():
+            next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
+            next(b for b in at.button if b.label == nut).click().run()
+            assert not at.exception, at.exception
+        return f
+    r = mt.dem.luot(luu('đã xem', 'Lưu và sang dòng kế'))
+    assert r.drive == 1 and r.sheets <= 5, r.ds
+    ghi = [i for i, x in enumerate(r.ds) if x[0] == 'sheets' and x[1] != 'sheets_doc']
+    assert ghi and [x[1] for x in r.ds[ghi[-1] + 1:]] == ['sheets_doc'], r.ds
     from kho.bang import BangRef
     ref = next(x for x in mt.kg.k.liet_ke(f'{DB}/dot/p0') if dd.ten(x.duong_dan) == 'ra_soat.xlsx')
     rows = review.doc_ra_soat_sheets(mt.kg.b, BangRef(ref.id, review.SHEET), full=True)
     assert any('đã xem' in str(v) for x in rows for v in x.values()), rows
+    luu('xem lại', 'Lưu')()
+    assert next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').value == 'xem lại'
+
+
+def test_ra_soat_bang_bi_doi_khong_ghi_vao_bang_cu(mt):
+    """Rào (rà soát RV-1 của Đợt A): Lưu không liệt kê lại phiên (danh sách nhớ 60 s) — máy khác chạy lại Bước 4 (Ép chạy lại) dời bảng
+    vào _cu_ (Google Sheet giữ ID) giữa hai lần Lưu thì lần Lưu sau KHÔNG ghi vào bảng đã dời mà báo rõ; lượt sau liệt kê lại phiên.
+    Trước khi sửa: cả lần Lưu thứ hai vào bảng ở _cu_, trang vẫn báo "Đã lưu"."""
+    from kho import dieu_phoi
+    from kho.bang import BangRef
+    at = _app('views/3_ra_soat_ocr.py')
+    next(s for s in at.selectbox if s.label == 'Phiên').set_value('p0').run()
+
+    def luu(gc):
+        next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
+        next(b for b in at.button if b.label == 'Lưu').click().run()
+        assert not at.exception, at.exception
+    luu('lần một')
+    cu_dir, da = dieu_phoi.chuyen_ket_qua_cu(mt.kg.mo('MAY_B', BINH)[0], dieu_phoi.Phien(DB, 'p0'), luc='20261029_120000')
+    assert 'ra_soat.xlsx' in da
+    luu('lần hai')
+    assert any('không còn ở phiên p0' in e.value for e in at.error), [e.value for e in at.error]
+    ref = next(x for x in mt.kg.k.liet_ke(cu_dir) if x.kieu == dd.SHEET)
+    gt = [str(v) for x in review.doc_ra_soat_sheets(mt.kg.b, BangRef(ref.id, review.SHEET), full=True) for v in x.values()]
+    assert any('lần một' in v for v in gt) and not any('lần hai' in v for v in gt)
+    at.run()
+    assert not at.exception, at.exception
+    assert any('có bảng rà soát trên kho' in w.value for w in at.warning), [w.value for w in at.warning]
 
 
 def test_ban_do_tu_luu_thua_khong_hoi_lai_bang(mt):
@@ -451,14 +494,19 @@ def test_doi_dia_ban_khong_xoa_dem_van_dung_dia_ban(mt):
 
 
 # ---------------------------------------------------------------- rào: cảnh báo ghi đè Bước 1 khi nhớ 60 s
-def test_bam_chay_buoc1_kiem_lai_ket_qua_tren_kho(mt):
+@pytest.mark.parametrize('qua_han', [False, True])
+def test_bam_chay_buoc1_kiem_lai_ket_qua_tren_kho(mt, qua_han):
     """co_ket_qua_buoc1 nhớ 60 s (trước 5 s). Máy khác chạy Bước 1 cùng mã phiên sau lúc trang đã nhớ "chưa có": bấm ▶ Chạy thì trang kiểm
-    lại thẳng kho, báo sẽ ghi đè và KHÔNG chạy; bấm lần nữa (cảnh báo đã hiện) thì chạy như trước."""
+    lại thẳng kho, báo sẽ ghi đè và KHÔNG chạy; bấm lần nữa (cảnh báo đã hiện) thì chạy như trước. qua_han (rà soát RV-2 của Đợt A): nhớ
+    hết hạn giữa lúc vẽ và lúc bấm nên chính lượt bấm đọc kho và có cảnh báo — "đã cảnh báo" xét theo lượt vẽ người dùng đã thấy
+    (session_state), vẫn chặn; trước khi sửa cảnh báo hiện cùng lúc Bước 1 đã chạy ghi đè."""
     at = _app()
     at.segmented_control(key='excel_stage_sel').set_value(1).run()
     ma = at.text_input(key='excel_ma_dot_moi').value
     assert not any('đã có kết quả Bước 1' in w.value for w in at.warning)
     mt.kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/{ma}/phan_loai/{config.PHAN_LOAI_FILE}', b'x')
+    if qua_han:
+        mt.dh(kho_ui.NHO_NGAN_GIAY + 5)
     at.button(key='excel_chay').click().run()
     assert not at.exception, at.exception
     assert not mt.r.chay
