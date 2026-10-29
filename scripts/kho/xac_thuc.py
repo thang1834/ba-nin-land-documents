@@ -87,7 +87,9 @@ def moc_token(vai='nguoi'):
 def phien_tu_creds(creds):
     """requests.Session đã gắn token (tự làm mới access token khi hết hạn, trong bộ nhớ). Xin phản hồi nén gzip: Google chỉ nén khi
     có CẢ Accept-Encoding: gzip lẫn chữ "gzip" trong User-Agent (https://developers.google.com/workspace/drive/api/guides/performance,
-    29/10/2026) — danh sách file lớn nhỏ đi nhiều lần; tải nội dung file (drive_rest.tai_ve) xin bản không nén để tải tiếp bằng Range."""
+    29/10/2026). Đo trên Drive thật 30/10/2026: phản hồi vốn đã nén trước khi thêm header này (requests mặc định gửi Accept-Encoding:
+    gzip, deflate) nên không giảm thêm byte — giữ cho tường minh; tải nội dung file (drive_rest.tai_ve) xin bản không nén để tải tiếp
+    bằng Range."""
     from google.auth.transport.requests import AuthorizedSession
     s = AuthorizedSession(creds)
     s.headers.update({'Accept-Encoding': 'gzip', 'User-Agent': UA_GZIP})
