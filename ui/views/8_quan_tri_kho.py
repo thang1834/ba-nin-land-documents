@@ -11,7 +11,7 @@ import streamlit as st
 
 import kho
 import kho_nhan_so_huu as VN
-from core import kho_ui, paths, quan_tri_kho as QT
+from core import kho_ui, paths, quan_tri_kho as QT, tien_trinh
 from core.runner import get_runner
 from kho import chia_se, dung_luong
 from kho.loi import KhoLoi
@@ -81,11 +81,13 @@ if status['running'] and cua_trang:
         s = runner.status()
         if not s['running']:
             st.rerun()
-        st.info(f'Đang chạy: {s["label"]} ({s["elapsed"]})')
+        st.warning(f'Đang chạy: {s["label"]} ({s["elapsed"]})')          # cùng kiểu hộp với khối Đang chạy ở thanh bên
         st.code(runner.tail(40) or '(chưa có log)')
-        if st.button('■ Dừng', key='qt_dung'):
-            runner.stop()
-            st.rerun()
+        with st.popover('⏹ Dừng'):                  # nhãn và hộp xác nhận chung với trang Chạy bước (T6-102)
+            st.warning('Dừng giữa chừng: lệnh có thể mới làm được một phần — xem log rồi chạy lại.')
+            if st.button('Xác nhận dừng', type='primary', key='qt_dung'):
+                runner.stop()
+                st.rerun()
     _theo_doi()
 elif cua_trang:
     (st.success if status['returncode'] == 0 else st.warning)(
@@ -115,7 +117,7 @@ with tab_tv:
             ma_yc, ten_yc = d_yc.get('ma') or '?', d_yc.get('dia_ban') or '?'
             c_mo_ta, c_tao, c_tu_choi = st.columns([4, 1.4, 1.1], vertical_alignment='center')
             c_mo_ta.markdown(f'`{ma_yc}` — "{ten_yc}" cho **{nguoi_gui or d_yc.get("tu") or "?"}** (máy {d_yc.get("may") or "?"}, lúc '
-                             f'{(d_yc.get("luc") or "")[:16].replace("T", " ")})'
+                             f'{tien_trinh.gio_may(d_yc.get("luc"))})'
                              + ('' if nguoi_gui else ' — ⚠ không xác thực được người gửi: chủ file yêu cầu trên Drive khác tên khai, '
                                                      'chỉ từ chối được'))
 
@@ -226,7 +228,7 @@ with tab_vn:
     else:
         st.info('Chưa có log lịch trên máy này (`data/_he_thong/kho_nhan_so_huu/`) — lịch chưa chạy lần nào, hoặc chưa cài.')
     bg = tt['ban_ghi']
-    st.caption(('Dung lượng kho ghi lần cuối ' + (bg.luc or '?') + ' (giờ UTC)' if bg else 'Việc nền chưa ghi dung lượng kho lần nào')
+    st.caption(('Dung lượng kho ghi lần cuối ' + (tien_trinh.gio_may(bg.luc) or '?') if bg else 'Việc nền chưa ghi dung lượng kho lần nào')
                + (f'; siết khóa tiêu đề Sheet tới {tt["siet_khoa_den"]}.' if tt['siet_khoa_den'] else '.'))
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -253,7 +255,7 @@ with tab_vn:
         st.caption('Đã đề nghị → lượt việc nền tới nhận về kho. Chưa đề nghị (lần chạy bị ngắt): app của người đó tự đề nghị ở lần chạy '
                    'bước sau; file tải thẳng trên web Drive thì người tạo phải chuyển sở hữu tay.')
         with st.expander('Từng file'):
-            st.dataframe([{'Tên': f['name'], 'Chủ': f['chu'], 'Tạo lúc': (f['tao_luc'] or '')[:16].replace('T', ' '),
+            st.dataframe([{'Tên': f['name'], 'Chủ': f['chu'], 'Tạo lúc': tien_trinh.gio_may(f['tao_luc']),
                            'Đã đề nghị': '✓' if f['quyen_id'] else ''} for f in cc], hide_index=True, width='stretch')
     else:
         st.caption('Mọi file app tạo đã thuộc tài khoản kho.')
@@ -266,7 +268,7 @@ with tab_khoa:
                 'máy của người đó tự dọn ở lần chạy bước sau, việc nền dọn khóa của kho; muốn người khác làm ngay thì chủ khóa bấm '
                 '**Giải phóng khóa của máy này** ở thanh bên.')
     if ks:
-        st.dataframe([{'Khóa': k.ten, 'Máy': k.may, 'Gmail': k.email, 'Hết hạn (UTC)': k.het_han.replace('T', ' ').rstrip('Z'),
+        st.dataframe([{'Khóa': k.ten, 'Máy': k.may, 'Gmail': k.email, 'Hết hạn': tien_trinh.gio_may(k.het_han),
                        'Trạng thái': 'còn hạn' if c else 'hết hạn'} for k, c in ks], hide_index=True, width='stretch')
     else:
         st.caption('Không có file khóa nào trên kho.')

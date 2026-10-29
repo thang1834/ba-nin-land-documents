@@ -280,7 +280,7 @@ def test_t1_209_luu_lan_luot_khong_bao_sua_ngoai_va_lam_moi_nap_lai(may):
     _nut(at, 'Lưu').click()
     at.run()
     assert any('Bảng đã bị sửa ngoài' in e.value for e in at.error)
-    _nut(at, 'Làm mới').click()
+    _nut(at, '↻ Đọc lại').click()
     at.run()
     assert _o(at, COT_H, 'form_HS1#1').value == 'LAN 2'
     _o(at, COT_H, 'form_HS1#1').set_value('LAN 3')

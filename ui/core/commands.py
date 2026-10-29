@@ -9,6 +9,7 @@ Mã phiên (--dot) dùng chung các bước của một luồng; giao diện v�
 cho luồng OCR để chọn phiên đã có.
 """
 
+import re
 from pathlib import Path
 
 from core import paths, tien_trinh
@@ -270,25 +271,30 @@ def _chuan_p(p):
 def build_argv(stage, p):
     """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
     trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
-    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py)."""
+    Chấm điểm (danh_gia_ocr.py) là việc riêng của bộ chạy: --buoc danh_gia (kho/ke_hoach.py).
+    p['lenh_vua_xong'] (trang Chạy bước): argv của Bước 1 vừa xong trong runner — lệnh dựng ra trùng hẳn thì bỏ cảnh báo 'sẽ bị ghi
+    đè' (chạy lại y hệt lệnh vừa tạo kết quả đó, rà soát T6-202); khác bất kỳ tham số nào thì vẫn cảnh báo (RV-1 của C4)."""
     p = _chuan_p(p)
     script, args, warn = _build_argv(stage, p)
-    if _che_do_kho() != 'drive':
-        return script, args, warn
-    from kho import ke_hoach
-    buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
-    goc = Path(paths.config.DIA_BAN_DIR).resolve()
+    if _che_do_kho() == 'drive':
+        from kho import ke_hoach
+        buoc = ke_hoach.DANH_GIA if script == 'danh_gia_ocr.py' else stage
+        goc = Path(paths.config.DIA_BAN_DIR).resolve()
 
-    def doi(a):
-        if not Path(str(a)).is_absolute():
-            return str(a)
-        try:
-            return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
-        except ValueError:
-            raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
-    dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
-    boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
-    return 'chay_tren_kho.py', boc, warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
+        def doi(a):
+            if not Path(str(a)).is_absolute():
+                return str(a)
+            try:
+                return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
+            except ValueError:
+                raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
+        dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
+        boc = ['--buoc', str(buoc)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+        script, args = 'chay_tren_kho.py', boc
+        warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
+    if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
+        warn = [w for w in warn if not w.startswith(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1')]
+    return script, args, warn
 
 
 def _build_argv(stage, p):
@@ -339,10 +345,10 @@ def _build_argv(stage, p):
                 warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
         elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
             warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
-        if not p.get('cu'):
-            warn.append('Không có --cu: chỉ dùng một file, bỏ bước gộp')
+        if not p.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
+            warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
         if not p.get('da_xu_ly'):
-            warn.append('Không có --da-xu-ly: KHÔNG lọc thửa đã xử lý')
+            warn.append('Chưa chọn Tổng hợp thửa đã xử lý: KHÔNG lọc thửa đã xử lý')
     elif stage == 2:
         if not p.get('run_id'):
             raise ValueError('Bước 2 cần chọn phiên Bước 1')
@@ -449,9 +455,15 @@ def ket_qua_duong_dan(stage, p):
     return ''
 
 
+THAM_SO_TRON = re.compile(r'[\w./:\\=+-]+')            # PowerShell đọc nguyên văn khi không bọc nháy (chữ có dấu nằm trong \w)
+
+
 def display_command(script, args):
-    """Chuỗi lệnh để người dùng chép chạy tay trong PowerShell."""
+    """Chuỗi lệnh để người dùng chép chạy tay trong PowerShell. Tham số có ký tự ngoài chữ / số / _ . / : \\ = + - (dấu cách, & ' | ;
+    ( ) $ { } ` , …) bọc nháy đơn — trong nháy đơn PowerShell không mở rộng $ hay ` — và nháy đơn trong tên nhân đôi (PowerShell coi
+    cả ‘ ’ ‚ ‛ là nháy đơn). Trước 29/10/2026 chỉ bọc nháy kép khi có dấu cách: tên như 'A&B(1).xlsx' dán vào là lỗi cú pháp / sai
+    tham số (rà soát T4-206). Lệnh thật của runner là danh sách argv, không qua shell."""
     def q(a):
         a = str(a)
-        return f'"{a}"' if ' ' in a else a
+        return a if THAM_SO_TRON.fullmatch(a) else "'" + re.sub("(['\u2018-\u201b])", r'\1\1', a) + "'"
     return 'python -X utf8 scripts/' + script + ''.join(' ' + q(a) for a in args)

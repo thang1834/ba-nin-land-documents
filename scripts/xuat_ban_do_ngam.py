@@ -15,7 +15,7 @@ file cần đọc" trang Bản đồ, kể cả file chép thẳng lên Drive ng
 xuat_ban_do.py --dgn kho:… --ghi-de --doc-lai): kéo .dgn về vùng tạm, MicroStation máy này đọc, đọc xong mới đẩy tờ lên kho. Bộ: bộ
 chính trong ban_do/bo_ban_do.json trên kho, --bo <bộ> cho bộ khác; địa bàn: --dia-ban, mặc định như chay_tren_kho.py. Không có file
 nào cần đọc thì không chạy gì. Không nhận --dgn / --to / --out / --tu-raw (đọc riêng vài file: chọn ở trang Bản đồ). --dung như nút
-Hủy: đang đọc thì tắt riêng xuat_ban_do.py và MicroStation ngầm của nó, bộ chạy vẫn đẩy các tờ đã đọc xong lên kho.
+⏹ Dừng: đang đọc thì tắt riêng xuat_ban_do.py và MicroStation ngầm của nó, bộ chạy vẫn đẩy các tờ đã đọc xong lên kho.
 """
 
 import argparse
@@ -129,7 +129,7 @@ def dung():
 
 
 def _dung_kho(pid):
-    """Chế độ kho, như nút Hủy trang Bản đồ: bộ chạy đang đọc thì tắt riêng xuat_ban_do.py và MicroStation ngầm của nó (PID ghi trong
+    """Chế độ kho, như nút ⏹ Dừng trang Bản đồ: bộ chạy đang đọc thì tắt riêng xuat_ban_do.py và MicroStation ngầm của nó (PID ghi trong
     vùng tạm) — bộ chạy vẫn đẩy các tờ đã đọc xong lên kho, trả khóa, xóa vùng tạm. Đọc xong rồi (đang đẩy / kiểm) thì để bộ chạy làm
     nốt; chưa tới lúc đọc (giành khóa, kéo .dgn về) thì tắt cả bộ chạy — chưa có gì để đẩy. pid: PID bộ chạy theo dang_doc_ngam (đã
     kiểm còn là python ra đời trước dang_chay.pid — T4-202), None khi không có lần chạy ngầm nào."""

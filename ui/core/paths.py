@@ -33,6 +33,13 @@ def co_dia_ban():
     return bool(config.DIA_BAN)
 
 
+def ten_hien_dia_ban():
+    """Tên hiện của địa bàn đang làm: 'Tỉnh › Phường' có dấu như ô Địa bàn ở thanh bên (config.ten_dia_ban), chưa nhớ tên có dấu
+    thì mã thư mục."""
+    ten = config.ten_dia_ban(config.DATA_ROOT).get(config.DIA_BAN)
+    return ' › '.join(ten) if ten else config.DIA_BAN
+
+
 def tren_kho():
     """Chế độ kho Drive: các danh sách dưới đọc từ kho thay cho data/ trên máy."""
     from core import kho_ui

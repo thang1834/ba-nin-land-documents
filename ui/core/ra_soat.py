@@ -34,8 +34,8 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 | `T` | Văn bản máy đọc của trang |
 | `F` / `Esc` | Toàn màn hình / thoát |
 
-**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. **Làm mới** đọc lại bảng sau khi sửa bằng Excel;
-ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm Làm mới (người khác sửa bảng không xóa).
+**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. **↻ Đọc lại** đọc lại bảng sau khi sửa bằng Excel;
+ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).
 Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`); chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác
 vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập; trạng thái chưa đổi tới khi lưu sạch), lịch sử ở tab `_NHAT_KY` và Lịch
 sử phiên bản của Sheet.'''
@@ -101,7 +101,7 @@ def nhan_ho_so(ma, rows):
 
 def widget_key(col, row_id, mtime):
     """Khóa widget gắn với mốc nạp form (`mtime`: trang Rà soát truyền bộ đếm rs_nap — tăng khi chính người kiểm Lưu, Thêm dòng,
-    Làm mới): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
+    ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
     bản Drive: người khác sửa bảng sẽ làm mất ô đang gõ."""
     return f'{col}_{row_id}_{int(mtime)}'
 
