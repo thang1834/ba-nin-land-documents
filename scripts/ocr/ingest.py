@@ -363,12 +363,13 @@ def ten_dich(rel):
 def phan_tich_nguon(files):
     """Nguồn OCR của một đơn vị (đường dẫn tương đối dạng 'Mã/x.pdf' của mọi file trong cây) → ({mã: [đường dẫn]} theo mã trong tên
     file — tên đầy đủ hoặc mã của thư mục, [(đường dẫn, lý do)] tên sai / không phải PDF, [đường dẫn ZIP]). Bỏ _bo_qua/, README,
-    file khóa Office (~$…), file tạm."""
+    file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac)."""
     ho_so, sai, zips = {}, [], []
     for rel in sorted(files, key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
         rel = str(rel).replace('\\', '/')
         *cha, ten = rel.split('/')
-        if THU_MUC_BO_QUA in cha or ten.startswith('~$') or Path(ten).stem.lower() == 'readme' or ten.lower().endswith(('.tmp', '.part')):
+        if (THU_MUC_BO_QUA in cha or ten.startswith(('~$', '.')) or Path(ten).stem.lower() == 'readme'
+                or ten.lower().endswith(('.tmp', '.part'))):
             continue
         if ten.lower().endswith('.zip'):
             zips.append(rel)
@@ -508,6 +509,8 @@ def dich_tai_len(ten):
     tep = phan[-1]
     if not tep.lower().endswith('.pdf'):
         return None, LOI_LOAI_TAI_LEN
+    if tep.startswith('.') or '__MACOSX' in phan:
+        return None, 'file ẩn / file phụ của máy Mac (tên bắt đầu bằng dấu chấm) — bỏ qua'
     moi = ten_day_du(tep, phan[-2] if len(phan) > 1 else '') or tep
     ma, _, _, why = parse_name(moi)
     sub = ten_thu_muc_ho_so(ma) if ma else ''
@@ -541,6 +544,9 @@ def tep_tai_len(tep):
                 if info.is_dir():
                     continue
                 trong = f'{ten}/{config.nfc(info.filename)}'
+                if info.filename.lower().endswith('.zip'):
+                    yield trong, None, 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại', None
+                    continue
                 dich, ly_do = dich_tai_len(info.filename)
                 yield trong, dich, ly_do, z.read(info) if dich else None
 

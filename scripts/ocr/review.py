@@ -425,8 +425,8 @@ def _ghi_review(path, changes, new_rows, backup_dir):
 
 # ---------- OCR theo đơn vị (29/10/2026): nối dòng hồ sơ mới vào bảng đang rà soát ----------
 def id_cho_loi(ma):
-    """ID dòng chờ của hồ sơ lỗi khi OCR (4_ocr_processor._dong_ho_so_loi): '<Mã>#0' — không trùng dòng máy đọc '<Mã>#1…' khi hồ sơ
-    được OCR lại vào cùng phiên (OCR theo đơn vị)."""
+    """ID dòng chờ của hồ sơ lỗi khi OCR ở phiên OCR theo đơn vị (4_ocr_processor._dong_ho_so_loi): '<Mã>#0' — không trùng dòng máy
+    đọc '<Mã>#1…' khi hồ sơ được OCR lại vào cùng phiên (phiên theo ngày vẫn '<Mã>#1', OCR lại bằng mã phiên mới)."""
     return f'{ma}#0'
 
 

@@ -54,7 +54,8 @@ Cây dữ liệu (từ 24/10/2026) tổ chức theo **địa bàn** rồi **phi�
 - `data/<địa bàn>` trong tài liệu là `data/<tỉnh>/<phường>` (tên không dấu, ví dụ `data/bac_ninh/viet_yen`).
 - Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script. Giao diện giữ địa bàn trong `config` của cả tiến trình: mọi tab của một giao diện dùng chung, tab khác đổi thì tab này nạp lại theo ([giao-dien.md](giao-dien.md) mục 2.3).
 - `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102). Các hàm `luu_tdp` / `luu_dia_ban` / `luu_ten_dia_ban` đọc-sửa-ghi dưới một khóa luồng (`config._KHOA_CAU_HINH`): hai tab cùng lưu (một tab đổi TDP, tab kia đổi / tạo địa bàn) thì bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101). Tiến trình khác (CLI) vẫn có thể mất một lựa chọn nếu ghi đúng cùng lúc — chỉ là lựa chọn giao diện, chọn lại được.
-- Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét (mỗi bộ hồ sơ quét một phiên); trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
+- Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét; trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
+- **OCR theo đơn vị** (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm đang chọn ở thanh bên ("(cả xã)" → phường/xã — `config.don_vi_ocr`); mỗi đơn vị một chỗ chứa hồ sơ `dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/` (`config.thu_muc_nguon_ocr`) và một phiên OCR lâu dài `dot/ocr_<tên dạng mã>` (`config.phien_ocr_cua`); tải thêm bao nhiêu lần cũng vào đó, Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn (`config.ho_so_da_ocr`) và nối dòng vào bảng rà soát đang có — [cac-buoc.md](cac-buoc.md) mục 5. Phiên theo ngày làm trước đây (mỗi bộ hồ sơ một phiên) để nguyên, vẫn mở được ở Rà soát, Bước 5.
 - Trước 24/10/2026 phiên gọi là "đợt"; thư mục `dot/` và tham số `--dot` giữ tên cũ nên phiên cũ dùng tiếp.
 - **Tổ dân phố** là *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`), lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; chi tiết ô Tổ dân phố ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
 
@@ -72,7 +73,8 @@ data/
   <tỉnh>/<phường>/
     dau_vao/                    thứ duy nhất người dùng tự đặt vào
       excel/                    Excel TDP
-      ho_so_quet/<bộ>/<Mã>/     PDF quét (Bước 0 / Bước 4 tự xếp mỗi hồ sơ một thư mục)
+      ho_so_quet/<đơn vị>/<Mã>/ PDF quét của một tổ / xã (OCR theo đơn vị; tải lên đặt thẳng vào, Bước 0 / Bước 4 tự xếp mỗi hồ sơ một
+                                thư mục; phiên theo ngày làm trước đây còn dùng ho_so_quet/<bộ>/<Mã>/)
       ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (trước / sau quy hoạch…)
       bieu_mau_da_ky/           đơn đã ký
     ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
@@ -80,7 +82,7 @@ data/
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ, theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2) + sao_luu/
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
-    dot/<mã phiên>/             MỌI kết quả của một phiên
+    dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
       bieu_mau/                 Bước 3
       ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
@@ -164,6 +166,7 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 
 - Cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)` — mọi script/UI chỉ dùng hằng số từ đây, không tự ghép đường dẫn.
 - Mã phiên là MỘT tên thư mục dưới `dot/` (`config.loi_ma_phien`, 29/10/2026, rà soát T8-105): rỗng, `.` / `..`, có `/ \ : * ? " < > |`, ký tự điều khiển hay dấu chấm cuối → `thu_muc_dot` ném `ValueError` — kết quả không ghi ra ngoài `dot/<mã>/` (`..` từng trỏ vào thư mục địa bàn, `29/10` lồng thư mục làm phiên biến mất khỏi danh sách, `C:\…` bỏ hẳn `dot/`). `ap_dung_dia_ban` của mọi script bước kiểm `--dot` trước → `✗ --dot: Mã phiên … không dùng được …`; ô *Mã phiên mới* trên trang Chạy bước báo `st.error` ngay ở ô. Chữ có dấu, khoảng trắng, dấu chấm giữa vẫn dùng được.
+- OCR theo đơn vị (29/10/2026) — một chỗ duy nhất ghép tên đơn vị vào đường dẫn / mã phiên, dùng chung giao diện, Bước 0, Bước 4, bộ chạy kho: `ten_don_vi` (NFC, gộp khoảng trắng), `loi_don_vi` (tên thư mục Windows hợp lệ, cùng luật ký tự với `loi_ma_phien`, không trùng CON / NUL / COM1…), `don_vi_ocr(tdp)` (ô Tổ dân phố; rỗng = tên phường/xã), `phien_ocr_cua(don_vi)` (`ocr_<chuan_hoa_ten>`), `thu_muc_nguon_ocr(don_vi)` (`dau_vao/ho_so_quet/<tên>/`), `khoa_ma_ho_so(ma)` (khóa so Mã: tên thư mục hồ sơ, NFC, không phân biệt hoa/thường), `ho_so_da_ocr(chi_ma, kho=)` (hồ sơ có JSON ở mọi phiên — máy duyệt `dot/*/ho_so/<Mã>/`, kho liệt kê theo lô), `tinh_trang_don_vi(don_vi, kho=)` (hồ sơ trong nguồn, tên sai, ZIP, đã OCR ở phiên nào, chưa OCR).
 - Script nhận `--dia-ban`; giao diện truyền `GTDD_DIA_BAN` cho tiến trình con.
 - Hằng số nghiệp vụ và công cụ ngoài: `DIA_DANH_KY`, đường dẫn công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model.
 - `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` dùng chung mọi địa bàn — theo tỉnh, Bắc Giang cũ 107°, nên địa bàn thuộc tỉnh có kinh tuyến trục khác thì tờ bị báo "nằm ngoài khung" cho tới khi đổi hai hằng số này; còn file .dgn, tờ đã đọc, bộ bản đồ, phiên, sổ theo dõi đều nằm riêng trong `data/<địa bàn>/`.
