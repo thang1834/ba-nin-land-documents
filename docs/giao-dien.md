@@ -91,7 +91,8 @@ chay_giao_dien.bat
 
 - Khung **Sẵn sàng?** = `commands.readiness(stage, luong)`:
   - Bước 0 Excel: số Excel trong dau_vao/excel;
-  - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026.
+  - OCR: số PDF/ZIP + dòng *Model OCR* — `commands.ket_noi_ocr` gọi `llm_ocr.kiem_ket_noi`, nhớ 30 s theo (địa chỉ, khóa); máy không gọi được model thì Bước 4 chế độ *OCR mới* / *Tham gia* khóa nút Chạy kèm `st.info` — OCR chỉ chạy ở máy có 9router, 28/10/2026;
+  - chế độ kho: thêm dòng ❌ "Kho gần đầy (…%) … — bộ chạy KHÔNG đẩy kết quả lên kho" khi bản ghi dung lượng của máy quản trị (còn mới, nhớ 30 s như thanh bên) ≥ 95 % (`commands.dong_dung_luong_kho`, quyết định 29/10/2026) — nút Chạy vẫn bấm được, bộ chạy giữ kết quả ở vùng tạm.
 - **Bước này làm gì** = `commands.thong_tin_buoc(stage, luong)` (Bước 0 lấy `KIEM_TRA_INFO[luong]`, các bước khác `STAGE_INFO`).
 
 ### 3.5 Dựng lệnh, chạy script, một việc một lúc

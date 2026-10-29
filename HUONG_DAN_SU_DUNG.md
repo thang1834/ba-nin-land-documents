@@ -69,10 +69,10 @@ Khi quản trị bật **chế độ kho** trên máy (máy cài từ gói đón
 4. Đăng nhập hết hạn sau **7 ngày** (ứng dụng đang ở chế độ thử): thanh bên báo lỗi kho → bấm **Đăng nhập lại**. Khi giao máy cho người khác, bấm nút **đăng xuất** (biểu tượng mũi tên ra, cạnh Gmail ở thanh bên).
 
 **Khối ☁ Kho Drive ở thanh bên:**
-- Thanh dung lượng **Gmail của bạn** và **kho**. Kho dùng từ 80 % báo vàng, từ 95 % báo đỏ và chặn đẩy thêm → báo quản trị.
+- Thanh dung lượng **Gmail của bạn** và **kho**. Kho dùng từ 80 % báo vàng, từ 95 % báo đỏ và chặn đẩy thêm → báo quản trị (từ 95 % bộ chạy không đẩy kết quả lên kho, kết quả giữ ở máy để **⬆ Đẩy tiếp lên kho** sau khi quản trị dọn).
 - "N file của bạn chờ kho nhận sở hữu": file bạn vừa tạo tạm tính vào dung lượng Gmail của bạn; máy quản trị nhận về kho 10 phút một lần. Báo "Việc nền kho không cập nhật" → báo quản trị.
-- **Khóa máy này đang giữ**: khi chạy một bước, máy giữ khóa để máy khác không chạy trùng. Sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút).
-- "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho**. Không tự xóa thư mục `C:\GTDD_TAM`.
+- **Khóa máy này đang giữ**: khi chạy một bước, máy giữ khóa để máy khác không chạy trùng. Sau khi bấm **Dừng** hoặc máy treo, bấm **Giải phóng khóa của máy này** để người khác làm được ngay (không thì khóa tự hết sau 10 phút). Khóa của lần chạy còn đang chạy trên máy này (mở ở cửa sổ dòng lệnh) được giữ lại.
+- "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" (mất mạng giữa chừng, kho gần đầy, hoặc vừa bấm **Dừng**): có mạng lại thì bấm **⬆ Đẩy tiếp lên kho** (khóa còn lại của lần chạy vừa Dừng không cần giải phóng trước). Lần chạy còn đang chạy ở cửa sổ dòng lệnh trên máy cũng được đếm nhưng Đẩy tiếp bỏ qua nó. Không tự xóa thư mục `C:\GTDD_TAM`.
 - **Mở địa bàn trên Drive**: xem thư mục địa bàn trên trình duyệt.
 
 **Địa bàn:** ô Địa bàn chỉ liệt kê địa bàn đã chia sẻ cho Gmail của bạn. Cần địa bàn mới hoặc thêm người → bấm **＋** cạnh ô, gõ tỉnh và phường/xã:
@@ -96,7 +96,7 @@ Khi quản trị bật **chế độ kho** trên máy (máy cài từ gói đón
 
 **Nhiều máy cùng OCR một phiên (Bước 4):**
 1. Một máy chọn chế độ **Tiếp nhận cho nhiều máy** (nguồn + mã phiên mới) → **▶ Chạy**: đưa PDF lên kho, dựng bảng rà soát chưa có dòng — không OCR.
-2. **Mọi máy có 9router** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**. Mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay — người rà soát bắt đầu được luôn. Máy không gọi được model OCR (không có 9router) thì nút Chạy khóa kèm lời giải thích: máy đó chỉ tiếp nhận, tổng hợp và rà soát.
+2. **Mọi máy có 9router** (kể cả máy vừa tiếp nhận) chọn **Tham gia OCR phiên đang chạy**, chọn phiên → **▶ Chạy**. Mỗi máy tự nhận hồ sơ chưa ai làm; hồ sơ nào xong thì dòng của nó vào bảng rà soát ngay — người rà soát bắt đầu được luôn. Trong lúc máy chờ hồ sơ máy khác đang làm mà có người **Ép chạy lại** phiên (tiếp nhận lại), máy đó tự dừng với lỗi "Phiên … vừa được tiếp nhận lại trên kho" — chạy lại **Tham gia** để làm phiên mới. Máy không gọi được model OCR (không có 9router) thì nút Chạy khóa kèm lời giải thích: máy đó chỉ tiếp nhận, tổng hợp và rà soát.
 3. **Bảng điều phối** bên dưới tự làm mới 5 giây: từng hồ sơ ✓ xong / ● đang làm / ○ chưa, máy nào làm, lúc nào.
 4. Máy xong cuối **tự tổng hợp** phiên. Cần làm tay (một máy treo không quay lại): chế độ **Tổng hợp phiên nhiều máy**; tích *Tổng hợp cả khi còn hồ sơ chưa OCR* nếu chấp nhận thiếu.
 5. Máy treo hoặc tắt giữa chừng: sau 10 phút khóa hồ sơ hết hạn, máy khác tự nhận lại hồ sơ đó.
@@ -296,8 +296,12 @@ Sau khi bàn giao: cập nhật kết quả xác minh vào sổ theo dõi (bư�
 | `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` | Máy khác đang chạy cùng việc: chờ xong. Máy đó đã dừng / treo thì bấm **Giải phóng khóa của máy này** trên máy đó, hoặc chờ 10 phút |
 | Tải lên báo "đã có file cùng tên trên kho" | Kho không ghi đè: đổi tên file rồi tải lại |
 | Chế độ kho: dưới nút **⬇ Tải về** hiện chữ đỏ "Failed to generate file for download" | App không đọc được kết quả từ kho (mất mạng, đăng nhập hết hạn — xem thanh bên): bấm **↻ Đọc lại kho** rồi bấm Tải về lại, hoặc bấm **Mở trên Drive** để tải trên trình duyệt |
-| "Kho đã dùng …%" / "Kho gần đầy" | Báo quản trị (nâng gói lưu trữ hoặc dọn) |
+| "Kho đã dùng …%" / "Kho gần đầy" (Sẵn sàng? ❌, bộ chạy báo `… KHÔNG đẩy (kho từ 95%)`) | Báo quản trị (nâng gói lưu trữ hoặc dọn `_cu_*`, thùng rác). Từ 95 % kết quả giữ ở máy: dọn xong bấm **⬆ Đẩy tiếp lên kho** |
 | "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" | Mất mạng giữa chừng: có mạng lại thì bấm **⬆ Đẩy tiếp lên kho** |
+| Đẩy tiếp báo `<lần chạy> đang chạy ở tiến trình khác trên máy này (PID …) — không đẩy tiếp` | Lần chạy đó (mở ở cửa sổ dòng lệnh) chưa xong: chờ nó xong, nó tự đẩy kết quả |
+| Tham gia OCR dừng: `Phiên … vừa được tiếp nhận lại trên kho … máy này dừng` | Có người **Ép chạy lại** phiên lúc máy này đang chờ: chạy lại **Tham gia** để làm phiên mới |
+| Lưu bảng báo "khóa trùng trong bảng — sửa trên Sheet trước" | Google Sheet có hai dòng cùng khóa (cùng ID dòng / Mã tờ-thửa): mở Sheet, xóa dòng thừa rồi lưu lại |
+| Log bộ chạy: `⚠ Bảng TRANG_THAI: phiên …: Khóa "…" trùng trong bảng …` | Hai máy cùng ghi dòng phiên mới cùng lúc: xóa dòng thừa trên Google Sheet TRANG_THAI của địa bàn (bảng chỉ để xem nhanh, bước vẫn xong) |
 | Lưu bảng báo "đã được sửa ở trình duyệt" | Người khác vừa sửa ô đó trên Google Sheet: bấm Làm mới, xem lại rồi lưu |
 | "Chưa có phiên nào đã tiếp nhận mà chưa tổng hợp" (chế độ Tham gia) | Một máy chạy **Tiếp nhận cho nhiều máy** trước |
 | "Còn N/M hồ sơ chưa OCR xong" (Tổng hợp) | Thêm máy **Tham gia**, hoặc tích *Tổng hợp cả khi còn hồ sơ chưa OCR* |
@@ -467,7 +471,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 
 **Nhiều máy làm chung thì mỗi máy làm được gì?** Mọi máy đã đăng nhập: Bước 0–3, 5, rà soát OCR, sổ theo dõi, Bản đồ (đọc .dgn thì máy cần MicroStation). Bước 4 OCR: chỉ máy có 9router. Máy quản trị: thêm tạo địa bàn, chia sẻ cho Gmail và việc nền của kho (trang **Quản trị kho**).
 
-**Khóa là gì, gặp "Đang có người giữ …" thì làm sao?** Khi chạy một bước, máy giữ khóa của việc đó (phiên Excel, sổ theo dõi, phiên OCR, bộ bản đồ…) để máy khác không chạy trùng; đang chạy thì khóa được gia hạn liên tục, máy treo thì khóa tự hết sau 10 phút. Gặp `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` thì chờ. Đã bấm **Dừng** hoặc máy treo: bấm **Giải phóng khóa của máy này** trên chính máy đó để người khác làm được ngay.
+**Khóa là gì, gặp "Đang có người giữ …" thì làm sao?** Khi chạy một bước, máy giữ khóa của việc đó (phiên Excel, sổ theo dõi, phiên OCR, bộ bản đồ…) để máy khác không chạy trùng; đang chạy thì khóa được gia hạn liên tục, máy treo thì khóa tự hết sau 10 phút. Gặp `Đang có người giữ "…": <máy> — chờ họ xong hoặc khóa hết hạn` thì chờ. Đã bấm **Dừng** hoặc máy treo: bấm **Giải phóng khóa của máy này** trên chính máy đó để người khác làm được ngay (khóa của lần chạy còn đang chạy ở cửa sổ dòng lệnh trên máy được giữ lại; muốn đẩy tiếp kết quả lần vừa Dừng thì cứ bấm **⬆ Đẩy tiếp lên kho**, không phải giải phóng trước).
 
 **Vùng tạm là gì, có phải dọn không?** Mỗi lần chạy một bước, máy kéo đúng phần đầu vào cần dùng về một thư mục tạm trong `C:\GTDD_TAM` (chỉ tài khoản Windows của bạn đọc được), chạy bước, đẩy kết quả lên kho, kiểm đủ từng file rồi mới xóa bản tạm. Mất mạng giữa chừng thì bản tạm được giữ và thanh bên báo "N lần chạy trên máy này chưa đẩy xong kết quả lên kho" → có mạng lại bấm **⬆ Đẩy tiếp lên kho**. Đừng tự xóa `C:\GTDD_TAM`.
 
@@ -491,4 +495,4 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 
 **Gặp "Gmail này chưa được chia sẻ địa bàn …" hoặc "Chỉ có quyền xem …"?** Nhờ quản trị chia sẻ địa bàn cho Gmail của bạn với quyền sửa.
 
-**Gặp "Kho đã dùng …%" hoặc "Kho gần đầy"?** Kho dùng từ 80 % báo vàng, từ 95 % chặn đẩy thêm: báo quản trị.
+**Gặp "Kho đã dùng …%" hoặc "Kho gần đầy"?** Kho dùng từ 80 % báo vàng, từ 95 % chặn đẩy thêm: báo quản trị; kho dùng từ 95 % thì bộ chạy **không đẩy** kết quả lên kho (khung Sẵn sàng? báo ❌, kết quả giữ ở máy): quản trị dọn xong thì bấm **⬆ Đẩy tiếp lên kho**.

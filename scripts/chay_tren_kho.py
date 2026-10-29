@@ -5,7 +5,8 @@ trỏ vào vùng tạm → đẩy kết quả lên → kiểm sha256 trên kho �
   python -X utf8 scripts/chay_tren_kho.py --buoc 1 --dot phien01 -- 1_process_land_data.py ^
       --moi "kho:dau_vao/excel/TDP Cẩm Lý.xlsx" --dot phien01 --tdp "Cẩm Lý"
   python -X utf8 scripts/chay_tren_kho.py --danh-sach            # vùng tạm dở dang của máy này (máy treo, mất mạng, mất khóa)
-  python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>)
+  python -X utf8 scripts/chay_tren_kho.py --tiep-tuc             # đẩy tiếp mọi vùng tạm dở dang (hoặc --tiep-tuc <job>); lần chạy
+                                                                 # còn sống ở tiến trình khác trên máy (dòng lệnh) thì bỏ qua
 
 Đối số dạng kho:<đường dẫn trong địa bàn> (ví dụ kho:dau_vao/excel/x.xlsx, kho:dau_vao/ho_so_quet/<bộ>) được kéo về và thay bằng
 đường dẫn trong vùng tạm; Google Sheet kéo về thành .xlsx. Kéo/đẩy/khóa của từng bước: kho/ke_hoach.py (Bước 0–5, đọc bản đồ,
@@ -31,7 +32,9 @@ riêng (thử nghiệm), không kéo bộ chuẩn chung. Tạo bộ chuẩn (--t
 
 Sau mỗi bước có mã phiên (Bước 1–5), lúc còn giữ khóa, bộ chạy ghi dòng của phiên vào bảng TRANG_THAI của địa bàn (kho/trang_thai.py).
 Script lỗi giữa chừng thì phần đã ghi vẫn được đẩy (phiên "dở dang" như khi chạy trên máy) và mã thoát là mã của script. Đẩy hoặc
-kiểm lỗi (mất mạng, mất khóa, lệch sha256) thì vùng tạm được giữ lại, in đường dẫn — chạy --tiep-tuc sau, không mất kết quả.
+kiểm lỗi (mất mạng, mất khóa, lệch sha256) hoặc kho đã dùng ≥ 95 % (bản ghi dung lượng của máy quản trị: không đẩy) thì vùng tạm
+được giữ lại, in đường dẫn — chạy --tiep-tuc sau, không mất kết quả. Script bước nhận KHO_BACKEND = chế độ kho của máy (kể cả khi đặt
+bằng data/cau_hinh.json — cau_hinh.json của vùng tạm không có).
 Đầu ra cũ thuộc người khác mà lần chạy mới không sinh lại thì gửi yêu cầu cho máy quản trị bỏ vào thùng rác (kho/yeu_cau.py).
 """
 
@@ -45,7 +48,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from kho import VAI_ENV, VIEC_ENV, chuyen_doi, dinh_danh as dd, dong_bo, ke_hoach, khoa, mo_kho, so_huu, vung_tam, yeu_cau  # noqa: E402
+from kho import (VAI_ENV, VIEC_ENV, che_do, chuyen_doi, dinh_danh as dd, dong_bo, dung_luong, ke_hoach, khoa, mo_kho,  # noqa: E402
+                 so_huu, vung_tam, yeu_cau)
 from kho.loi import KhoLoi  # noqa: E402
 from kho.su_kien import NhatKySuKien  # noqa: E402
 
@@ -83,7 +87,8 @@ def chay_script(script, tham_so, vt, dia_ban):
     """Chạy script bước như trên máy, nhưng gốc data/ là vùng tạm. Đầu ra in thẳng ra màn hình (log giao diện bắt được).
     PID của script ghi vào trạng thái vùng tạm (pid_script): trang Bản đồ bấm Hủy tắt riêng script, bộ chạy vẫn đẩy phần đã đọc."""
     env = {**os.environ, config.DATA_ROOT_ENV: str(vt.goc), 'GTDD_DIA_BAN': dia_ban, 'PYTHONIOENCODING': 'utf-8',
-           VIEC_ENV: vt.job, VAI_ENV: vt.trang_thai().get('vai') or 'nguoi'}      # script ghi bảng Sheets thẳng trên kho (kho.tren_kho)
+           VIEC_ENV: vt.job, VAI_ENV: vt.trang_thai().get('vai') or 'nguoi',     # script ghi bảng Sheets thẳng trên kho (kho.tren_kho)
+           config.KHO_BACKEND_ENV: che_do()}      # chế độ đặt bằng data/cau_hinh.json của máy: cau_hinh.json của vùng tạm không có
     p = subprocess.Popen([sys.executable, '-X', 'utf8', str(SCRIPTS / script), *tham_so], env=env, cwd=str(config.PROJECT_ROOT))
     vt.ghi_trang_thai(pid_script=p.pid)
     return p.wait()
@@ -101,13 +106,35 @@ def _dem(da_day):
     return dem
 
 
+def _kiem_dung_luong(kho, vt, kh):
+    """Chặn đẩy khi kho (bản ghi _he_thong/dung_luong.json của máy quản trị, còn mới) cộng phần sắp đẩy ≥ 95 % (dung_luong.NGUONG_CHAN).
+    Chưa có bản ghi, bản ghi cũ (việc nền dừng — Bước 0 / thanh bên đã báo) hay không có gì để đẩy thì không chặn."""
+    doi = dong_bo.thay_doi(vt, list(kh.day))
+    if not doi:
+        return
+    them = sum(vt.cuc_bo(p).stat().st_size for p, loai in doi if loai != 'mat')
+    try:
+        dl = dung_luong.doc_ban_ghi_kho(kho)
+    except KhoLoi:
+        return
+    if dl is None or dung_luong.ban_ghi_cu(dl):
+        return
+    muc, cau = dung_luong.danh_gia_kho(dl, them)
+    if muc == dung_luong.ERR:
+        raise KhoLoi(f'{cau} — KHÔNG đẩy (kho từ {dung_luong.NGUONG_CHAN:.0%}); vùng tạm giữ lại: quản trị dọn xong thì bấm '
+                     '⬆ Đẩy tiếp lên kho')
+
+
 def _day_va_kiem(kho, vt, kh, giu, nk, sr=None):
     """Đẩy kết quả (đang giữ khóa), gửi yêu cầu bỏ đầu ra cũ của người khác, kiểm trên kho. sr: kết nối Sheets để chuẩn hóa bảng
-    loại B vừa đẩy thành Google Sheet (None: không chuẩn hóa)."""
-    mat = [g.ten for g in giu if g.mat or not khoa.con_giu(kho, g.khoa)]
+    loại B vừa đẩy thành Google Sheet (None: không chuẩn hóa). Kho đã dùng ≥ 95 % (bản ghi dung lượng của máy quản trị còn mới) →
+    KhoLoi, không đẩy: vùng tạm giữ lại để Đẩy tiếp sau khi quản trị dọn / nâng gói."""
+    mat = [g for g in giu if g.mat or not khoa.con_giu(kho, g.khoa)]
     if mat:
-        raise KhoLoi(f'Mất khóa {", ".join(mat)} trong lúc chạy (máy ngủ / mất mạng quá {khoa.TTL // 60} phút) — KHÔNG đẩy để '
-                     'khỏi đè việc của máy khác')
+        ly_do = '; '.join(f'gia hạn {g.ten} lỗi: {g.loi}' for g in mat if g.loi)
+        raise KhoLoi(f'Mất khóa {", ".join(g.ten for g in mat)} trong lúc chạy ('
+                     + (ly_do or f'máy ngủ / mất mạng quá {khoa.TTL // 60} phút') + ') — KHÔNG đẩy để khỏi đè việc của máy khác')
+    _kiem_dung_luong(kho, vt, kh)
     da_day = dong_bo.day(kho, vt, list(kh.day), sheet=kh.day_sheet, xem=kh.day_xem,
                          chuan_hoa=(lambda fid: chuyen_doi.chuan_hoa(sr, fid)) if sr is not None else None,
                          thuoc_tinh=kh.day_thuoc_tinh)
@@ -150,8 +177,10 @@ def _ghi_trang_thai(kho, sr, dia_ban, buoc, ma_phien, ma, tham_so):
     if not ma_phien:
         return
     try:
-        trang_thai.sau_buoc(kho, Bang(sr, kho.ai, kho.kho_email), dia_ban, ma_phien, buoc, ma, tham_so)
-        print(f'[kho] {OK} Bảng TRANG_THAI: phiên {ma_phien}, Bước {buoc}', flush=True)
+        kq = trang_thai.sau_buoc(kho, Bang(sr, kho.ai, kho.kho_email), dia_ban, ma_phien, buoc, ma, tham_so)
+        van_de = [f'{x["khoa"]} — {x["ly_do"]}' for x in kq.xung_dot] + list(kq.canh_bao)
+        print(f'[kho] {WARN if van_de else OK} Bảng TRANG_THAI: phiên {ma_phien}, Bước {buoc}'
+              + (': ' + '; '.join(van_de[:3]) if van_de else ''), flush=True)
     except KhoLoi as e:
         print(f'[kho] {WARN} Chưa cập nhật được bảng TRANG_THAI: {e}', flush=True)
 
@@ -250,7 +279,8 @@ def chay_buoc(a, script, tham_so, kho=None, chay=chay_script, sr=None):
 
 def tiep_tuc(vt, kho=None, giu_vung_tam=False, sr=None):
     """Đẩy tiếp một vùng tạm dở dang theo trạng thái đã ghi: chưa chạy gì → xóa; đã chạy (kể cả bị ngắt giữa chừng) → giữ lại
-    khóa, đẩy, kiểm, đề nghị chuyển sở hữu, xóa."""
+    khóa, đẩy, kiểm, đề nghị chuyển sở hữu, xóa. Lần chạy đã chết (bên gọi kiểm vt.dang_song()) nên khóa còn hạn mang job này (bấm
+    Dừng: khóa không kịp trả) là khóa của chính mình — bỏ trước khi giữ lại."""
     st = vt.trang_thai()
     pha = st.get('pha')
     print(f'[kho] Tiếp tục vùng tạm {vt.job} — {ten_viec(st.get("buoc"))}, địa bàn {st.get("dia_ban") or "-"}, '
@@ -268,6 +298,8 @@ def tiep_tuc(vt, kho=None, giu_vung_tam=False, sr=None):
         ma = st.get('ma_thoat', 1)                    # bị ngắt khi script đang chạy: coi là lỗi, vẫn đẩy phần đã ghi
         if pha != 'kiem_xong':
             kh = ke_hoach.lap(st['buoc'], st['dia_ban'], st.get('ma_phien'), st.get('tham_so') or ())
+            for ten in kh.khoa:
+                khoa.giai_phong_cua_may(kho, ten, cua_viec=vt.job)
             with ExitStack() as s:
                 giu = [s.enter_context(khoa.GiuKhoa(kho, ten)) for ten in kh.khoa]
                 _day_va_kiem(kho, vt, kh, giu, nk, sr)
@@ -300,7 +332,15 @@ def main(argv=None, kho=None, chay=chay_script, sr=None):
                       + (f' — {s["loi"]}' if s.get('loi') else ''))
             return 0
         chon = ds if a.tiep_tuc == '*' else [v for v in ds if v.job == a.tiep_tuc]
+        song = [v for v in chon if v.dang_song()]
+        for v in song:                                # chạy ở dòng lệnh / tiến trình khác trên máy này: không đụng vùng tạm, khóa
+            s = v.trang_thai()
+            print(f'{WARN} {v.job} đang chạy ở tiến trình khác trên máy này (PID {s.get("pid_script") or s.get("pid_bo_chay")}, '
+                  f'pha {s.get("pha")}) — không đẩy tiếp; chờ nó xong')
+        chon = [v for v in chon if v not in song]
         if not chon:
+            if song:
+                return 0 if a.tiep_tuc == '*' else 1
             print(f'{OK} Không có vùng tạm dở dang' + ('' if a.tiep_tuc == '*' else f' tên {a.tiep_tuc}'))
             return 0 if a.tiep_tuc == '*' else 1
         return max(tiep_tuc(v, kho, a.giu_vung_tam, sr) for v in chon)

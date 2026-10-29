@@ -2,7 +2,8 @@
 Việc nền của máy quản trị (token kho — đăng nhập trước: kho_dang_nhap.py --kho), mỗi lượt:
   1. nhận sở hữu mọi file người trong nhóm đã đề nghị chuyển về kho;
   2. làm các yêu cầu chỉ chủ sở hữu làm được (_he_thong/yeu_cau/, kho/yeu_cau.py — bỏ vào thùng rác đầu ra cũ của người khác);
-     yêu cầu địa bàn mới của thành viên chỉ báo, quản trị làm ở trang Quản trị kho;
+     yêu cầu địa bàn mới của thành viên chỉ báo, quản trị làm ở trang Quản trị kho. Lỗi ở một yêu cầu chỉ báo ✗ (mã thoát 1), lượt
+     vẫn làm các yêu cầu sau và bước 3–5; hai lượt chồng nhau (lịch + ▶ Chạy ngay) thì lượt sau bỏ qua yêu cầu lượt trước đã làm;
   3. siết vùng khóa dòng tiêu đề (gtdd:tieu_de) của Google Sheet về chỉ tài khoản kho: Sheets tự thêm người tạo vùng khóa vào danh
      sách người sửa, nên người chạy Bước 2 lần đầu vẫn sửa được tiêu đề sổ. Xét Sheet vừa nhận sở hữu và Sheet của kho có sửa từ
      lượt trước (mốc trong _he_thong/viec_nen.json; chưa có mốc → mọi Sheet của kho, một lượt đọc mỗi Sheet);
@@ -74,7 +75,12 @@ def mot_luot(kho, sr=None):
     for fid, ly_do in kq.loi:
         print(f'{ERR} {fid}: {ly_do}')
         loi += 1
-    for bc in yeu_cau.xu_ly(kho):
+    try:
+        bao_cao = yeu_cau.xu_ly(kho)
+    except KhoLoi as e:                                   # không đọc được thư mục yêu cầu: các bước sau của lượt vẫn chạy
+        print(f'{ERR} Yêu cầu: {e}')
+        bao_cao, loi = [], loi + 1
+    for bc in bao_cao:
         if bc.get('cho_quan_tri'):
             print(f'{WARN} Yêu cầu {bc["yeu_cau"]} của {bc["tu"]}: địa bàn mới "{bc["dia_ban"]}" — chờ quản trị làm ở trang Quản trị kho')
             continue
