@@ -18,7 +18,7 @@ from kho import bang as B, dieu_phoi, dinh_danh as dd, khoa, sap_xep as kho_sap_
 from kho.bang_gia import MayChuSheets
 from kho.kho import Kho, NguoiLam
 from kho.kho_gia import MayChuGia
-from kho.loi import KhoLoi
+from kho.loi import KhoLoi, KhoXungDot
 from ocr import ingest, review
 from test_dieu_phoi import _im, _tiep_nhan, ocr_gia
 from test_ocr_dot import _pdf_trang
@@ -111,6 +111,49 @@ def test_buoc0_sap_xep_trong_bo_chay_doi_tren_kho(kg, dia_ban_tam, monkeypatch):
     out.clear()
     kt.sap_xep(lambda muc, s: out.append((muc, s)), str(src))                            # máy khác đang sắp cùng bộ
     assert out[0][0] == '✗' and 'Đang có người giữ' in out[0][1] and k.thong_tin(f'{DB}/dau_vao/ho_so_quet/bo/HS3-GCN.pdf')
+
+
+def _tai_qua_web(kg, k, thu_muc, ten, nd):
+    """Như tài khoản kho kéo thả cả thư mục <Mã>/ lên web Drive: thư mục + file không có thuộc tính của app."""
+    web = kg.mc.ket_noi(KHO)
+    d = web.tao_thu_muc(dd.ten(thu_muc), k.thong_tin(dd.cha(thu_muc)).id)
+    web.tai_len(nd, {'name': ten, 'parents': [d['id']]})
+
+
+def test_sap_xep_tren_kho_cho_khi_co_nguoi_dang_tai_len(kg):
+    """29/10/2026: tài khoản kho tải cả cây <Mã>/ lên qua web đúng lúc Bước 0 sắp — file Bước 0 dời vào <Mã>/ và file họ tải rơi vào
+    cùng thư mục thành hai bản cùng tên. Cây vừa có mục tạo ngoài app máy này → chưa sắp, nói rõ ai tải và chờ tới khi nào."""
+    k, _ = kg.mo()
+    goc = f'{DB}/dau_vao/ho_so_quet'
+    k.ghi_bytes(f'{goc}/A 1-GCN.pdf', b'%PDF roi a')                              # app máy này vừa tải: không chặn
+    k.ghi_bytes(f'{goc}/B 2-GCN.pdf', b'%PDF roi b')
+    _tai_qua_web(kg, k, f'{goc}/A 1', 'A 1-GCN.pdf', b'%PDF web a')
+    with pytest.raises(KhoXungDot, match=r'2 file/thư mục .* vừa được tải lên \(mới nhất A 1-GCN.pdf lúc .*kho.gtdd@gmail.com qua web'):
+        kho_sap_xep.sap_xep_cay(k, goc)
+    assert _ten(k, goc, de_quy=True) == ['A 1-GCN.pdf', 'A 1/A 1-GCN.pdf', 'B 2-GCN.pdf']        # chưa dời gì
+    kg.mc.tien_gio(kho_sap_xep.VUA_TAI_LEN + 1)                                    # tải xong đã lâu
+    kq = {r: (sub, note) for r, sub, note in kho_sap_xep.sap_xep_cay(k, goc)}
+    assert 'KHÁC nội dung' in kq['A 1-GCN.pdf'][1] and kq['B 2-GCN.pdf'] == ('B 2', '')
+    kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{goc}/C 3-GCN.pdf', b'%PDF c')             # app máy khác vừa tải lên: cũng chờ
+    with pytest.raises(KhoXungDot, match=r'mới nhất C 3-GCN.pdf lúc .*binh@gmail.com, máy MAY_B'):
+        kho_sap_xep.sap_xep_cay(k, goc)
+
+
+def test_sap_xep_tren_kho_dung_khi_dich_xuat_hien_giua_luc_doi(kg, monkeypatch):
+    k, _ = kg.mo()
+    goc = f'{DB}/dau_vao/ho_so_quet'
+    for ten in ('A 1-GCN.pdf', 'B 2-GCN.pdf', 'C 3-GCN.pdf'):
+        k.ghi_bytes(f'{goc}/{ten}', f'%PDF {ten}'.encode())
+    goc_di_chuyen = k.di_chuyen
+
+    def chen(cu, moi, **kw):                                                       # web tải đúng đích ngay trước lần dời thứ hai
+        if dd.ten(moi) == 'B 2-GCN.pdf':
+            _tai_qua_web(kg, k, dd.cha(moi), 'B 2-GCN.pdf', b'%PDF web b')
+        return goc_di_chuyen(cu, moi, **kw)
+    monkeypatch.setattr(k, 'di_chuyen', chen)
+    with pytest.raises(KhoXungDot, match=r'Dừng sắp xếp sau 1/3 file đã dời: Đã có .*B 2/B 2-GCN.pdf trên kho'):
+        kho_sap_xep.sap_xep_cay(k, goc)
+    assert _ten(k, goc, de_quy=True) == ['A 1/A 1-GCN.pdf', 'B 2-GCN.pdf', 'B 2/B 2-GCN.pdf', 'C 3-GCN.pdf']   # C 3 chưa dời
 
 
 # ---------------------------------------------------------------- --ghi-de trên kho
