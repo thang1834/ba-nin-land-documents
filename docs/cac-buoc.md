@@ -92,6 +92,8 @@ python -X utf8 scripts/2_gcn_tracker.py --input "data/<địa bàn>/dot/<mã phi
 - Dòng sổ thuộc TDP khác đợt đang chạy xét bằng khóa `config.chuan_tdp` (NFC, gộp khoảng trắng, không phân biệt hoa/thường) — TDP gõ `BÍCH ĐỘNG` hay dấu rời vẫn là một TDP.
 - Cột `Kiểm tra` là công thức Excel / Sheets so chuỗi thô: ô gõ dấu rời ngay trong Excel có thể không bị công thức bắt nhưng `check_rules` của giao diện (đã chuẩn hóa) vẫn cảnh báo — chấp nhận, không sửa công thức.
 - Sao lưu ở `data/<địa bàn>/theo_doi/sao_luu/`.
+- Dòng nguồn không có `Mã tờ-thửa` (Bước 1 giữ dòng thiếu số tờ / số thửa ở bốn sheet và sheet `Cần rà soát`, dòng Tổng gõ tay) bị bỏ, log in `⚠ Bỏ n dòng thiếu Mã tờ-thửa …` — không vào sổ. Lọc bằng `fillna('')` rồi so chuỗi rỗng: pandas 3 `astype(str)` giữ NaN (không còn ra chuỗi `'nan'`), trước 29/10/2026 dòng thiếu khóa lọt vào sổ thành dòng Mã tờ-thửa trống và log báo "0 khóa lặp" giả.
+- Ghi sổ (chế độ máy): `write_tracker` dựng cả sổ rồi ghi file tạm riêng trong `theo_doi/` (`THEO_DOI_GCN.<ngẫu nhiên>.tmp`) và `os.replace` — bị Dừng (`taskkill /F`) / mất điện giữa lúc ghi thì sổ cũ còn nguyên (trước đây `wb.save` thẳng nên sổ còn 0 byte). `main` nhớ dấu sổ lúc đọc (`dau_so`: mtime ns, cỡ, id file); ngay trước khi đổi tên mà dấu khác (trang Sổ theo dõi vừa lưu, Excel ghi, Bước 2 khác) thì không ghi (`SoDaDoi`), in `⚠ Sổ theo dõi vừa được ghi ở nơi khác … — đọc lại sổ, ghép lại` rồi đọc lại, sao lưu, ghép lại; ba lần liền vẫn đổi thì dừng `✗ Sổ theo dõi liên tục bị ghi ở nơi khác …`, chưa ghi gì. Trang Sổ theo dõi kiểm cùng dấu ngay trước khi đổi tên ([giao-dien.md](giao-dien.md) mục 5) nên hai bên không đè ô của nhau dù Bước 2 chạy từ dòng lệnh hay app khác (rào runner của trang chỉ thấy Bước 2 trong cùng app).
 
 ---
 
@@ -103,11 +105,13 @@ python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
 
 - Điều kiện: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không, đủ chủ/CCCD/địa chỉ/tờ/thửa/diện tích/địa chỉ thửa/mã loại đất; đất ở phải là `ONT`/`ODT`, mục đích in `Đất ở (<mã>)`.
 - Nông nghiệp gom theo số CCCD: một thửa → mẫu đơn thửa, nhiều thửa → mẫu nhiều thửa.
+- Tên file: `Don_<tên chủ>_To<tờ>_Thua<thửa>.docx` (đất ở, NN một thửa), `Don_<tên chủ>_<n>_thua.docx` (NN nhiều thửa). Hai chủ cùng tên khác CCCD ra cùng tên file (cùng số thửa) thì đơn sau thêm `_<4 số cuối CCCD>` (vẫn trùng thì `_2`, `_3`…), log in `⚠ <tên>: hai chủ cùng tên khác CCCD trùng tên đơn — đơn sau ghi là …` (`ten_rieng`); trước 29/10/2026 đơn sau đè đơn trước mà log vẫn đếm đủ.
 - Địa danh dòng ký `{{DIA_DANH}}` = `config.DIA_DANH_KY` ("Việt Yên"); (bản mẫu gốc trước khi thêm placeholder không còn sao lưu riêng sau khi dọn dữ liệu 24/10/2026).
 - Không tự điền thời điểm/nguồn gốc/thời hạn.
 - Chạy trên kho: đọc thẳng Google Sheet sổ theo dõi.
 - Lý do chưa tạo: `data/<địa bàn>/dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx` (chạy trên kho: thành Google Sheet).
 - Đơn đã có trong `dat_o/`, `nong_nghiep_*/` mà lần chạy mới không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời sang `bieu_mau/_cu_<giờ chạy>/<thư mục>/` — không xóa, thư mục đơn chỉ còn đơn đúng với sổ hiện tại (trước đây đơn cũ nằm lẫn); trên kho dời thẳng trên Drive, giữ ID file (bộ chạy không kéo đơn cũ về vùng tạm); `tinh_trang` không đếm thư mục bắt đầu bằng `_`.
+- Đơn cùng tên đang có mà chữ (đoạn + ô bảng, bỏ ngày lập `ngày … tháng … năm …`) khác bản vừa sinh — thường là đơn đã sửa tay trong Word — được dời vào cùng `bieu_mau/_cu_<giờ chạy>/<thư mục>/` trước khi ghi đơn mới, log `↪ n đơn đang có khác bản vừa tạo (sửa tay trong Word?) dời sang …` (chốt 29/10/2026). Đơn không đổi (kể cả chỉ khác ngày lập vì chạy lại hôm khác) thì ghi lại tại chỗ, không dời. Chạy trên kho: bộ chạy không kéo đơn cũ về nên không so được — đơn trên Drive bị thay bằng bản mới (còn trong lịch sử phiên bản của Drive).
 
 ---
 

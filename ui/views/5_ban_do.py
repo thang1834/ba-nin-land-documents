@@ -4,7 +4,8 @@ theo NHIỀU BỘ bản đồ (trước / sau quy hoạch…): BỘ CHÍNH tô m
 (ban_do/CAP_NHAT_THUA.xlsx); BỘ PHỤ chỉ vẽ viền màu riêng để so sánh (bảng lớp có icon mắt bật/tắt từng bộ, lọc "chỉ thửa khác
 nhau", gạt so sánh trái/phải). Bố cục: bản đồ bên trái, cột phải chỉ hiện khi bấm thửa (thông tin Bước 1, DGN hai bộ cạnh nhau,
 ô cập nhật tự lưu). Dưới: thông tin tờ, KML, đối chiếu Bước 1, so sánh hai bộ; rồi khối file DGN theo bộ (bảng trạng thái, đọc lại,
-xóa, thêm/xóa bộ, chọn bộ chính). Không cần Bước 2, 3. Logic ở ui/core/ban_do.py.
+bỏ file / bỏ bộ — .dgn dời sang dau_vao/ban_do/_cu_<giờ>/, không xóa —, thêm bộ, chọn bộ chính). Không cần Bước 2, 3. Logic ở
+ui/core/ban_do.py.
 Chế độ kho Drive (KHO): bộ, tờ, kết quả Bước 1 và bảng cập nhật đọc từ kho (core/kho_ui, tờ nhớ theo ID + phiên bản Drive); khối file DGN
 tải .dgn lên kho rồi đọc qua bộ chạy (scripts/chay_tren_kho.py --buoc ban_do: kéo .dgn về vùng tạm, MicroStation trên máy này đọc, đẩy tờ
 lên kho), bảng file dựng từ thuộc tính tờ trên kho; Hủy tắt riêng script đọc — tờ đã xong vẫn được đẩy. Không xóa bộ / file trên kho.
@@ -931,10 +932,11 @@ def _khoi_dgn():
         if KHO:
             ct4.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
         else:
-            with ct4.popover(f'Xóa bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), use_container_width=True):
-                st.markdown(f'Xóa **toàn bộ** file .dgn và {tong_to.get(ma_bo, 0)} tờ đã đọc của bộ "{_ten_bo(ma_bo)}". Không hoàn tác được.'
+            with ct4.popover(f'Bỏ bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), use_container_width=True):
+                st.markdown(f'Dời **toàn bộ** file .dgn của bộ "{_ten_bo(ma_bo)}" sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa — chép về '
+                            f'`dau_vao/ban_do/<bộ>/` là dùng lại) và bỏ {tong_to.get(ma_bo, 0)} tờ đã đọc (đọc lại được từ .dgn).'
                             + (' CAP_NHAT_THUA.xlsx (theo địa bàn) giữ nguyên.' if ma_bo == BO['chinh'] else ''))
-                if st.button('Xóa hẳn bộ', type='primary', key=f'btn_xoa_bo_{ma_bo}'):
+                if st.button('Bỏ bộ, dời .dgn sang _cu_', type='primary', key=f'btn_xoa_bo_{ma_bo}'):
                     try:
                         cfg_moi = BD.xoa_bo(ma_bo)
                         _nap_to.clear()
@@ -944,7 +946,7 @@ def _khoi_dgn():
                     except ValueError as e:
                         st.error(str(e))
             if ma_bo == BO['chinh'] and len(BO['bo']) > 1:
-                st.caption('Bộ chính không xóa được khi còn bộ khác: đổi bộ chính trước.')
+                st.caption('Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.')
 
         tm = cfg.thu_muc_bo_ban_do(ma_bo)
         if KHO:                                  # nguồn / số thửa / lỗi / lúc đọc lấy từ thuộc tính tờ trên kho, không tải tờ
@@ -1034,15 +1036,16 @@ def _khoi_dgn():
             if KHO:
                 b3.caption('Xóa file trên kho: nhờ quản trị (Drive).')
             else:
-                with b3.popover(f'Xóa {len(chon_f)} file đã chọn', disabled=dang_doc or not chon_f):
+                with b3.popover(f'Bỏ {len(chon_f)} file đã chọn', disabled=dang_doc or not chon_f):
                     so_to_xoa = sum(len(f['to']) for f in ds if f['ten'] in chon_f)
-                    st.markdown(f'Xóa **{len(chon_f)} file .dgn** và **{so_to_xoa} tờ** đọc từ chúng (JSON + dữ liệu thô) trong bộ "{_ten_bo(ma_bo)}". '
-                                'Cập nhật thực địa trong CAP_NHAT_THUA.xlsx giữ nguyên. Không hoàn tác được.')
-                    if st.button('Xóa hẳn', type='primary', key='btn_xoa_ok'):
+                    st.markdown(f'Dời **{len(chon_f)} file .dgn** sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa) và bỏ **{so_to_xoa} tờ** đọc từ '
+                                f'chúng (JSON + dữ liệu thô, đọc lại được) trong bộ "{_ten_bo(ma_bo)}". Cập nhật thực địa trong '
+                                'CAP_NHAT_THUA.xlsx giữ nguyên.')
+                    if st.button('Dời sang _cu_', type='primary', key='btn_xoa_ok'):
                         da_xoa = [t for n in chon_f for t in BD.xoa_dgn(n, ma_bo=ma_bo)]
                         _nap_to.clear()
                         st.session_state.pop(f'bang_dgn_{ma_bo}', None)
-                        st.toast(f'Đã xóa {len(chon_f)} file, {len(da_xoa)} tờ')
+                        st.toast(f'Đã dời {len(chon_f)} file sang dau_vao/ban_do/_cu_…, bỏ {len(da_xoa)} tờ')
                         st.rerun()
             if b4.button('Đọc lại tất cả', key='btn_doc_tat_ca', disabled=dang_doc, help='Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có'):
                 loi = _chay_doc(ma_bo, ['--ghi-de', '--doc-lai'], [f['ten'] for f in ds])
@@ -1453,6 +1456,8 @@ with c_the:
                             st.rerun()
                         except PermissionError:
                             st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
+                        except OSError as e:
+                            st.error(f'Không ghi được bảng cập nhật: {e} — giá trị vẫn còn trong ô, sửa lại ô để lưu lại.')
                         except KhoLoi as e:
                             st.error(f'Không lưu được lên kho: {e} (giá trị vẫn còn trong ô)')
                 st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
