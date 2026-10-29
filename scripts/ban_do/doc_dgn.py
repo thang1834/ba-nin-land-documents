@@ -6,11 +6,15 @@ Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'lev
   ~50 lần (DC81: 3 giây thay vì 30; file tổng 12 MB vài phút thay vì hàng giờ) vì không hỏi từng phần tử qua COM.
   Level → layer cùng tên, cell → block (ezdxf tự đặt về đúng vị trí), text node → MTEXT, chữ TCVN3 giữ nguyên (codepage 1252).
 - 'com': quét từng phần tử qua COM (cách cũ), dự phòng khi export DXF không chạy.
-MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation.pid để nút Hủy trên giao
-diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình con; Hủy chỉ tắt PID còn là ustation.exe). V8i là COM
-đơn thể hiện: máy đang mở MicroStation (người dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối
-(MicroStationDangMo — câu báo chỉ cách tắt: đóng cửa sổ, hoặc bản ngầm còn sót thì Hủy / Task Manager; người dùng chốt 29/10/2026 giữ
-chặn), không ẩn cửa sổ, không mở file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3.
+MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation_<pid ustation>.pid (mỗi phiên
+một file, kèm PID tiến trình mở phiên) để nút Hủy trên giao diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình
+con; Hủy chỉ tắt PID còn là ustation.exe). Đóng cửa sổ giao diện giữa lúc đọc thì không ai Hủy: lượt đọc sau trong cùng thư mục (chế
+độ kho: lượt đọc sau bất kỳ, quét cả vùng tạm sót của bước Đọc bản đồ) tắt MicroStation mồ côi đó (tiến trình mở phiên đã chết,
+ustation ra đời trước lúc ghi file) trước khi khởi động. V8i là COM đơn thể hiện: máy đang mở MicroStation (người
+dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối (MicroStationDangMo — câu báo chỉ cách tắt:
+đóng cửa sổ, hoặc bản ngầm còn sót thì Hủy / Task Manager; người dùng chốt 29/10/2026 giữ chặn), không ẩn cửa sổ, không mở
+file, không Quit nó. Đường dẫn phải tuyệt đối, dạng 8.3. DXF tạm (%TEMP%\\gtdd_<tờ>_<pid>*.dxf, gồm file model phụ) xóa ngay khi đọc
+xong hay lỗi; file sót của lần bị Hủy (quá 1 giờ) dọn ở lần xuất sau.
 """
 
 import os
@@ -21,7 +25,15 @@ import time
 from pathlib import Path
 
 CELL, LINE, LINESTRING, SHAPE, TEXTNODE, COMPLEXSTRING, COMPLEXSHAPE, TEXT = 2, 3, 4, 6, 7, 12, 14, 17
-PID_FILE = 'microstation.pid'
+PID_FILE = 'microstation.pid'         # dạng cũ (trước 29/10/2026): mọi phiên ghi chung một file — Hủy / --dung vẫn dọn
+PID_MAU = 'microstation*.pid'         # mọi file PID trong thư mục bộ (cũ và mỗi phiên một file, file_pid)
+GIAY_DXF_SOT = 3600                   # DXF tạm cũ hơn từng này giây là sót của lần bị Hủy / --dung (không lượt đọc nào còn ghi)
+
+
+def file_pid(pid_dir, pid):
+    """File PID của một phiên: "<pid ustation>\\t<pid tiến trình mở phiên>". Mỗi phiên một file — hai phiên (--phien-ms ≥ 2) thoát cùng
+    lúc không còn đọc-lọc-ghi chung một file (trước 29/10/2026 để lại PID ma / mất PID còn sống, rà soát T4-204)."""
+    return Path(pid_dir) / f'microstation_{pid}.pid'
 
 
 class LoiMicroStation(RuntimeError):
@@ -61,18 +73,91 @@ def _pid_ustation():
 
 
 def tat_microstation_da_ghi(pid_dir):
-    """Giao diện gọi khi Hủy (và xuat_ban_do_ngam --dung): tắt các PID trong file pid CÒN LÀ ustation.exe rồi xóa file. PID cũ sót lại
-    (máy treo / mất điện / bị giết trước __exit__) mà Windows đã cấp cho chương trình khác (Excel, giao diện…) thì bỏ qua, không giết
-    nhầm. Trả về số tiến trình đã tắt."""
-    f = Path(pid_dir) / PID_FILE
-    if not f.exists():
+    """Giao diện gọi khi Hủy (và xuat_ban_do_ngam --dung): tắt các PID MicroStation ghi trong thư mục (mọi file PID_MAU) CÒN LÀ
+    ustation.exe rồi xóa file. PID cũ sót lại (máy treo / mất điện / bị giết trước __exit__) mà Windows đã cấp cho chương trình khác
+    (Excel, giao diện…) thì bỏ qua, không giết nhầm. Trả về số tiến trình đã tắt."""
+    ds = sorted(Path(pid_dir).glob(PID_MAU))
+    if not ds:
         return 0
     n, song = 0, _pid_ustation()
-    for ln in f.read_text(encoding='utf-8').split():
-        if ln.isdigit() and int(ln) in song:
-            subprocess.run(['taskkill', '/PID', ln, '/F'], capture_output=True)
-            n += 1
-    f.unlink(missing_ok=True)
+    for f in ds:
+        try:
+            so = f.read_text(encoding='utf-8').split()
+        except OSError:
+            continue
+        # file cũ: mỗi dòng một PID ustation; file mỗi phiên: "<pid ustation>\t<pid tiến trình mở phiên>" → chỉ số đầu
+        for ln in (so if f.name == PID_FILE else so[:1]):
+            if ln.isdigit() and int(ln) in song:
+                subprocess.run(['taskkill', '/PID', ln, '/F'], capture_output=True)
+                n += 1
+        f.unlink(missing_ok=True)
+    return n
+
+
+def _python_song(pid):
+    out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace').stdout
+    return str(pid) in out and 'python' in out.lower()
+
+
+def _tao_luc(pid):
+    """Giờ tạo tiến trình pid (giây epoch, Windows GetProcessTimes); không hỏi được → None. Như xuat_ban_do_ngam._tao_luc."""
+    if os.name != 'nt':
+        return None
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, int(pid))              # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if not k32.GetProcessTimes(wintypes.HANDLE(h), *(ctypes.byref(x) for x in t)):
+            return None
+        return ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600
+    finally:
+        k32.CloseHandle(wintypes.HANDLE(h))
+
+
+def _file_pid_vung_tam_khac(pid_dir):
+    """Chế độ kho: mỗi lượt đọc chạy trong một vùng tạm mới (<gốc vùng tạm>\\<máy>\\<job>), file PID của lượt bị giết nằm ở vùng tạm
+    CŨ mà lượt sau không nhìn tới (rà soát RV-1). pid_dir nằm trong một vùng tạm → file microstation_*.pid trong các vùng tạm sót khác
+    của bước Đọc bản đồ trên máy này (bộ nào cũng được: MicroStation đơn thể hiện trên cả máy). Chế độ máy → []."""
+    try:
+        from kho import vung_tam
+        goc, f = vung_tam.goc_vung_tam().resolve(), Path(pid_dir).resolve()
+        if goc not in f.parents:
+            return []
+        from kho import ke_hoach
+        return [p for v in vung_tam.con_sot() if v.goc.resolve() not in f.parents and v.trang_thai().get('buoc') == ke_hoach.BAN_DO
+                for p in v.data.rglob('microstation_*.pid')]
+    except (ImportError, OSError):
+        return []
+
+
+def _tat_mo_coi(pid_dir):
+    """MicroStation mồ côi của lượt đọc trước trong thư mục này (chế độ kho: cả các vùng tạm sót của bước Đọc bản đồ): tiến trình mở
+    phiên đã chết mà ustation.exe còn chạy — đóng cửa sổ giao diện / tắt máy chủ giữa lúc đọc (atexit → runner.stop = taskkill /T,
+    không tới ustation do DCOM sinh; rà soát T4-209). Tắt nó trước DispatchEx, không thì lượt đọc bám vào nó (COM đơn thể hiện) và báo
+    'MicroStation đang mở' dù không có cửa sổ nào. Tiến trình mở phiên còn sống (lượt đọc khác đang chạy, T9-903) thì để yên; ustation
+    ra đời SAU lúc ghi file là PID tái cấp (mất điện, rồi người dùng tự mở MicroStation đúng PID cũ — RV-2): chỉ xóa file, không tắt.
+    Trả về số tiến trình đã tắt."""
+    n, song = 0, None
+    for f in sorted(Path(pid_dir).glob('microstation_*.pid')) + _file_pid_vung_tam_khac(pid_dir):
+        try:
+            so = f.read_text(encoding='utf-8').split()
+            ghi_luc = f.stat().st_mtime
+        except OSError:
+            continue
+        if len(so) < 2 or not all(x.isdigit() for x in so[:2]) or _python_song(int(so[1])):
+            continue
+        song = _pid_ustation() if song is None else song
+        if int(so[0]) in song:
+            tao = _tao_luc(int(so[0]))
+            if tao is None or tao <= ghi_luc + 5:
+                subprocess.run(['taskkill', '/PID', so[0], '/F'], capture_output=True)
+                n += 1
+        f.unlink(missing_ok=True)
     return n
 
 
@@ -111,6 +196,8 @@ class PhienMicroStation:
             import win32com.client
         except ImportError as e:
             raise LoiMicroStation('Thiếu pywin32 (pip install pywin32)') from e
+        if self.pid_dir and _tat_mo_coi(self.pid_dir):
+            self.log('  đã tắt MicroStation ngầm còn sót của lần đọc trước (giao diện bị đóng giữa lúc đọc)')
         truoc = _pid_ustation()
         self.log('  khởi động MicroStation (ngầm)…')
         try:
@@ -130,8 +217,7 @@ class PhienMicroStation:
         if self.pid_dir:
             self.pid = max(moi)
             Path(self.pid_dir).mkdir(parents=True, exist_ok=True)
-            with open(Path(self.pid_dir) / PID_FILE, 'a', encoding='utf-8') as f:
-                f.write(f'{self.pid}\n')
+            file_pid(self.pid_dir, self.pid).write_text(f'{self.pid}\t{os.getpid()}\n', encoding='utf-8')
         try:
             self.app.Visible = False
         except Exception:
@@ -146,13 +232,7 @@ class PhienMicroStation:
             except Exception:
                 pass
         if self.pid_dir and self.pid:
-            f = Path(self.pid_dir) / PID_FILE
-            if f.exists():
-                con = [ln for ln in f.read_text(encoding='utf-8').split() if ln != str(self.pid)]
-                if con:
-                    f.write_text('\n'.join(con) + '\n', encoding='utf-8')
-                else:
-                    f.unlink(missing_ok=True)
+            file_pid(self.pid_dir, self.pid).unlink(missing_ok=True)
         return False
 
 
@@ -177,11 +257,41 @@ def ten_dxf_tam(path, pid=None):
     return f'gtdd_{stem}_{pid if pid is not None else os.getpid()}.dxf'
 
 
+def _xoa_dxf_tam(tmp):
+    """Xóa DXF tạm của một lần xuất: file chính và file model phụ MicroStation ghi kèm (<tên>_<model>.dxf) — bản sao nội dung tờ (nhãn
+    chủ sử dụng) không nằm lại %TEMP% (rà soát T9-201 / T9-902)."""
+    for p in [tmp, *tmp.parent.glob(f'{tmp.stem}_*.dxf')]:
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _don_dxf_sot(thu_muc):
+    """DXF tạm gtdd_*.dxf cũ hơn GIAY_DXF_SOT trong %TEMP%: sót của lần bị Hủy / --dung (taskkill /F giết tiến trình trước khi dọn)."""
+    han = time.time() - GIAY_DXF_SOT
+    for p in Path(thu_muc).glob('gtdd_*.dxf'):
+        try:
+            if p.stat().st_mtime < han:
+                p.unlink()
+        except OSError:
+            pass
+
+
 def xuat_dxf(path, pid_dir=None, log=print, cho_toi_da=1800, ms=None):
-    """MicroStation ghi DXF ra thư mục tạm; chờ tới khi file kết thúc bằng 'EOF'. Trả về đường dẫn DXF. ms: phiên dùng chung."""
+    """MicroStation ghi DXF ra thư mục tạm; chờ tới khi file kết thúc bằng 'EOF'. Trả về đường dẫn DXF (người gọi xóa bằng _xoa_dxf_tam;
+    lỗi / hết giờ thì xóa ở đây). ms: phiên dùng chung."""
     tmp = Path(tempfile.gettempdir()) / ten_dxf_tam(path)
-    if tmp.exists():
-        tmp.unlink()
+    _don_dxf_sot(tmp.parent)
+    _xoa_dxf_tam(tmp)
+    try:
+        return _xuat_dxf(path, tmp, pid_dir, log, cho_toi_da, ms)
+    except BaseException:
+        _xoa_dxf_tam(tmp)
+        raise
+
+
+def _xuat_dxf(path, tmp, pid_dir, log, cho_toi_da, ms):
     with _phien(ms, pid_dir, log) as ms:
         ms.mo(path)
         log('  MicroStation đã mở file, đang xuất DXF…')
@@ -355,7 +465,4 @@ def doc(path, log=print, cach='dxf', pid_dir=None, ms=None):
     try:
         return doc_dxf(dxf, log)
     finally:
-        try:
-            dxf.unlink()
-        except OSError:
-            pass
+        _xoa_dxf_tam(dxf)

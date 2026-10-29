@@ -19,6 +19,7 @@ Kết quả: data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx v�
 
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -688,7 +689,10 @@ def main():
         ('Đất UBND', df_ubnd),
         ('Đất khác', df[df['Loại đất'] == 'Đất khác']),
     ]
-    with pd.ExcelWriter(output_file, engine='openpyxl') as writer:
+    # Ghi file tạm rồi đổi tên: ExcelWriter mở file 'wb' ngay khi tạo (cắt về 0 byte) và chỉ ghi lúc đóng — chạy lại cùng phiên rồi
+    # Dừng giữa pha xuất từng để PHAN_LOAI_DAT.xlsx 0 byte, trang Bản đồ / Bước 2 / báo cáo ngày đọc lỗi (rà soát T1-304, 29/10/2026)
+    tam = output_file.with_name(f'{output_file.stem}.{os.getpid()}.tmp')
+    with open(tam, 'wb') as fh, pd.ExcelWriter(fh, engine='openpyxl') as writer:
         for name, part in sheets:
             export_land_sheet(part, writer, name)
             print(f'   ✓ Sheet "{name}": {len(part)} dòng')
@@ -710,8 +714,9 @@ def main():
             if ws.title in [s[0] for s in sheets] + ['Cần rà soát']:
                 data_sheets.append(ws)
         add_sheet_dropdowns(writer.book, data_sheets)
+    os.replace(tam, output_file)
 
-    log['ket_qua'] = {'file': str(output_file), 'tong_hop': len(df), 'ubnd': len(df_ubnd), 'can_ra_soat': len(review_rows)}
+    log['ket_qua'] ={'file': str(output_file), 'tong_hop': len(df), 'ubnd': len(df_ubnd), 'can_ra_soat': len(review_rows)}
     with open(log_dir / 'phan_loai.json', 'w', encoding='utf-8') as f:
         json.dump(log, f, ensure_ascii=False, indent=1, default=str)
 

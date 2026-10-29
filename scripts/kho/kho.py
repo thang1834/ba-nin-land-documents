@@ -120,10 +120,14 @@ class Kho:
 
     # ---- nội bộ ----
     def _id_moi(self):
-        """ID dựng sẵn cho file / thư mục mới, lấy từ lô xin trước (tải lên hàng nghìn file nhỏ đỡ một lời gọi mỗi file)."""
-        if not self._id_san:
+        """ID dựng sẵn cho file / thư mục mới, lấy từ lô xin trước (tải lên hàng nghìn file nhỏ đỡ một lời gọi mỗi file). Kho của giao
+        diện dùng chung mọi phiên trình duyệt (luồng): lấy thẳng bằng pop() (nguyên tử), hết lô thì xin lô mới — trước 29/10/2026 kiểm
+        rồi mới pop, hai tab cùng lấy ID cuối thì tab sau 'IndexError: pop from empty list' (rà soát T7-205)."""
+        try:
+            return self._id_san.pop()
+        except IndexError:
             self._id_san = list(self.dr.generate_ids(LO_ID))
-        return self._id_san.pop()
+            return self._id_san.pop()
 
     def _tep(self, p, f):
         if not f.get('trashed'):
