@@ -80,7 +80,7 @@ H = 620                                          # khung ảnh + cột form vừ
 bdir = images.batch_dir(batch_id)
 
 
-@st.cache_data(show_spinner='Đang đọc bảng rà soát…')
+@st.cache_data(max_entries=2, show_spinner='Đang đọc bảng rà soát…')     # bảng đổi ngoài trang (mtime mới) không giữ thêm bản cũ (T5-103)
 def _rows(path_str, mtime):
     return review.read_review(path_str, full=True)
 
@@ -90,12 +90,12 @@ def _jpeg(path_str, mtime, rotate, side):
     return images.thumb_bytes(path_str, max_side=side, rotate=rotate)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=64, show_spinner=False)
 def _ho_so(json_str, mtime):
     return images.ho_so_pages(json_str)
 
 
-@st.cache_data(show_spinner='Đang đọc bảng rà soát trên kho…')
+@st.cache_data(max_entries=2, show_spinner='Đang đọc bảng rà soát trên kho…')     # mỗi phiên bản Drive mới không giữ thêm bản cũ
 def _rows_kho(file_id, phien_ban, _b):
     return ra_soat.xep_dong(review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True))
 

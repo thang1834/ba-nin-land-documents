@@ -70,6 +70,20 @@ from ocr import extract, ingest, llm_ocr, review, validate  # noqa: E402
 safe_stem = ingest.safe_stem      # giữ tên cũ cho chỗ gọi trong script này
 
 
+def ghi_json(path, obj):
+    """Ghi manifest.json / tong_ket.json qua <tên>.tmp rồi os.replace: ngắt giữa lúc ghi (đĩa đầy, mất điện, Dừng) không để lại file
+    cụt — tong_ket.json cụt vẫn được coi là phiên đã xong, Bước 5 / --chi-tao-ra-soat vỡ JSONDecodeError (rà soát T8-202, 29/10/2026)."""
+    path = Path(path)
+    tam = path.with_name(path.name + '.tmp')
+    try:
+        with open(tam, 'w', encoding='utf-8') as f:
+            json.dump(obj, f, ensure_ascii=False, indent=1)
+        os.replace(tam, path)
+    except BaseException:
+        tam.unlink(missing_ok=True)
+        raise
+
+
 def write_ra_soat(out_dir, all_rows, entries, groups, path=None, dung_lai=False):
     """Bảng rà soát sửa được cho người kiểm (ocr/review.py). → nơi ghi (đường dẫn file, hoặc mô tả Google Sheet trên kho).
     dung_lai: chỉ trên kho (ra_soat_tren_kho)."""
@@ -301,9 +315,8 @@ def rebuild_ra_soat(batch_dir):
             print(f'   ⚠ Chưa có tong_ket.json và còn {len(thieu)} hồ sơ chưa OCR ({", ".join(thieu[:5])}{"…" if len(thieu) > 5 else ""}) '
                   '→ không dựng tổng kết: phiên vẫn "dở dang", chạy lại Bước 4 (Ép chạy lại) để OCR nốt')
         else:
-            with open(tk, 'w', encoding='utf-8') as f:
-                json.dump(tong_ket(batch_dir.name, entries, groups, rows, dem_trang_json(hs_list),
-                                   ghi_chu='Dựng lại từ JSON hồ sơ (--chi-tao-ra-soat): không có thời gian OCR'), f, ensure_ascii=False, indent=1)
+            ghi_json(tk, tong_ket(batch_dir.name, entries, groups, rows, dem_trang_json(hs_list),
+                                  ghi_chu='Dựng lại từ JSON hồ sơ (--chi-tao-ra-soat): không có thời gian OCR'))
             print(f'   ⚠ Chưa có tong_ket.json (OCR ngắt trước khi ghi) → đã dựng lại từ JSON của {len(groups)} hồ sơ: {tk}')
     return target, len(rows)
 
@@ -637,10 +650,9 @@ def main():
 
     print(f'\n[1] Tiếp nhận {args.source} → {td["HO_SO"]} (mỗi hồ sơ một thư mục)')
     batch_dir, entries = ingest.ingest(source, td['HO_SO'])
-    with open(out_dir / 'manifest.json', 'w', encoding='utf-8') as f:
-        json.dump({'batch_id': args.dot, 'dot': args.dot, 'dia_ban': config.DIA_BAN, 'nguon': str(args.source), 'thu_muc': str(batch_dir),
-                   'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'moi_truong': env,
-                   'files': ingest.manifest_to_dicts(entries)}, f, ensure_ascii=False, indent=1)
+    ghi_json(out_dir / 'manifest.json', {'batch_id': args.dot, 'dot': args.dot, 'dia_ban': config.DIA_BAN, 'nguon': str(args.source),
+                                         'thu_muc': str(batch_dir), 'thoi_gian': datetime.now().isoformat(timespec='seconds'),
+                                         'moi_truong': env, 'files': ingest.manifest_to_dicts(entries)})
     n_ok = sum(1 for e in entries if e.trang_thai == 'ok')
     n_skip = sum(1 for e in entries if e.trang_thai == 'bo_qua')
     n_err = sum(1 for e in entries if e.trang_thai == 'loi')
@@ -725,8 +737,7 @@ def main():
     bang_ra_soat = write_ra_soat(out_dir, all_rows, entries, groups)
 
     summary = tong_ket(args.dot, entries, groups, all_rows, stats, env, t0, t1, ho_so_loi=ho_so_loi)
-    with open(out_dir / 'tong_ket.json', 'w', encoding='utf-8') as f:
-        json.dump(summary, f, ensure_ascii=False, indent=1)
+    ghi_json(out_dir / 'tong_ket.json', summary)
 
     print('\n' + '=' * 80)
     print('✅ HOÀN THÀNH OCR' + (f' — {len(ho_so_loi)} HỒ SƠ LỖI, CHƯA OCR' if ho_so_loi else '')
