@@ -15,6 +15,7 @@ KHO = tracker_io.tren_kho()
 BAO = 'so_theo_doi_bao'
 SUA = 'so_sua_cho'      # {sổ: đệm tracker_io.gop_sua} — ô vàng đã sửa chưa lưu, giữ qua lọc / tìm / trang / nạp lại tới khi Lưu, Làm mới
 NAP = 'so_nap'          # số lần Lưu / Làm mới: nằm trong key bảng → bảng vẽ mới, bỏ ô sửa của bảng cũ (đệm đã ghi hoặc đã bỏ)
+BANG = 'so_bang_truoc'  # {sổ: (so_nap, key bảng, Mã tờ-thửa theo vị trí dòng)} của bảng vẽ lượt trước — đọc ô sửa khi tập dòng đổi
 
 if KHO:
     from core import kho_ui
@@ -89,6 +90,22 @@ def _bo_dem():
 # ---- bảng: ô đã sửa chưa lưu (đệm) phủ lên dòng đang hiện
 sua = st.session_state.setdefault(SUA, {}).setdefault(so, {})
 khung_sua = st.container()       # 'Còn n thửa chưa lưu' ngay trên bảng (điền sau khi gộp ô vừa sửa của lượt này)
+# key theo đúng các thửa đang hiện (bảng ghi ô sửa theo vị trí dòng): lọc / trang / nạp lại đổi tập dòng → bảng mới, ô đã sửa còn ở đệm
+nap = st.session_state.get(NAP, 0)
+dau = hashlib.sha1('\n'.join(r['Mã tờ-thửa'] for r in chunk).encode()).hexdigest()[:16]
+key_bang = f'editor_{nap}_{dau}'
+truoc = st.session_state.setdefault(BANG, {}).get(so)
+if truoc and truoc[0] == nap and truoc[1] != key_bang:
+    # Tập dòng đổi đúng lượt có ô vừa sửa (Bước 2 / máy khác vừa thêm dòng khớp lọc): ô đó chỉ còn trong trạng thái bảng cũ → gộp vào
+    # đệm theo Mã tờ-thửa ở vị trí dòng cũ trước khi vẽ bảng mới (gộp lại ô đã có trong đệm không đổi gì)
+    theo_khoa = {r['Mã tờ-thửa']: r for r in rows}
+    hien_cu, sua_cu = [], []
+    for i, o in ((st.session_state.get(truoc[1]) or {}).get('edited_rows') or {}).items():
+        m = truoc[2][int(i)] if int(i) < len(truoc[2]) else None
+        if m in theo_khoa:
+            hien_cu.append({**theo_khoa[m], **{c: v for c, (_, v) in sua.get(m, {}).items()}})
+            sua_cu.append({**hien_cu[-1], **o})
+    tracker_io.gop_sua(sua, rows, hien_cu, sua_cu)
 hien = [{**r, **{c: m for c, (_, m) in sua.get(r['Mã tờ-thửa'], {}).items()}} for r in chunk]
 col_cfg = {c: st.column_config.TextColumn(c, disabled=True) for c in ['STT'] + T.SOURCE_COLUMNS + [T.CHECK_COLUMN]}
 for c in T.MANUAL_COLUMNS:
@@ -96,10 +113,8 @@ for c in T.MANUAL_COLUMNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)
-# key theo đúng các thửa đang hiện (bảng ghi ô sửa theo vị trí dòng): lọc / trang / nạp lại đổi tập dòng → bảng mới, ô đã sửa còn ở đệm
-dau = hashlib.sha1('\n'.join(r['Mã tờ-thửa'] for r in chunk).encode()).hexdigest()[:16]
-edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', use_container_width=True, height=560,
-                        key=f'editor_{st.session_state.get(NAP, 0)}_{dau}')
+edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', use_container_width=True, height=560, key=key_bang)
+st.session_state[BANG][so] = (nap, key_bang, [r['Mã tờ-thửa'] for r in chunk])
 tracker_io.gop_sua(sua, rows, hien, edited)
 changes = {key: {c: m for c, (_, m) in o.items()} for key, o in sua.items()}
 if changes:
@@ -144,10 +159,14 @@ if changes:
         elif get_runner().is_running() and '2_gcn_tracker' in ' '.join(get_runner().status()['argv']):
             st.error('Bước 2 đang chạy trên sổ này, chờ xong.')
         else:
+            khong_co = [key for key in changes if key not in theo_khoa]     # dòng đã bị xóa / đổi mã trong Excel: ghi phần còn lại, báo
+            con = {key: d for key, d in changes.items() if key in theo_khoa}
             try:
-                n = tracker_io.apply_changes(path, changes)
+                n = tracker_io.apply_changes(path, con) if con else 0
                 _load.clear()
                 _bo_dem()
+                if khong_co:
+                    st.session_state[BAO] = {'ghi': [], 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': []}
                 st.success(f'Đã lưu {n} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).')
                 st.rerun()
             except PermissionError:
