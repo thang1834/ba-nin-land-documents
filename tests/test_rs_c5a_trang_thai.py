@@ -1,15 +1,18 @@
 """Rà soát C5a — bảng TRANG_THAI (kho/trang_thai.py, chép từ hunter T3b): hai máy thêm dòng phiên mới cùng lúc (T3-204a),
 tinh_trang --dung-lai-chi-muc đè số liệu mới bằng ảnh chụp cũ (T3-204b). Drive giả + Sheets giả, không mạng.
 
-Khác bản hunter: T3-204a tách hai phần — 'đúng MỘT dòng p1' khi hai máy append đúng cùng lúc cần khóa bảng hoặc tự xóa dòng Sheet
-(chưa có quyết định: dự án không tự xóa dữ liệu) nên để xfail(strict); phần 'dòng thừa không chặn lần ghi sau, bộ chạy báo ⚠ chứ không
-✓' là test xanh. T3-204b: luồng tinh_trang truyền bản đọc TRANG_THAI lúc bắt đầu chụp (truoc=) như tinh_trang.main mới làm."""
+Khác bản hunter: T3-204a — người dùng chốt 29/10 "khóa ngắn <địa bàn>:trang_thai trước khi thêm dòng phiên mới, không xóa dòng".
+Trong khóa chỉ một máy tới được values.append nên rào (Barrier) đặt ở values.append có hạn chờ: trước khi sửa hai máy cùng tới
+(hai dòng), sau khi sửa máy giữ khóa chờ hết hạn rồi thêm, máy kia đọc lại trong khóa và ghi vào dòng đó. Phần 'dòng thừa không chặn lần
+ghi sau, bộ chạy báo ⚠ chứ không ✓' dựng dòng thừa thẳng trên Sheet (bản trước khi có khóa, người thêm tay). T3-204b: luồng tinh_trang
+truyền bản đọc TRANG_THAI lúc bắt đầu chụp (truoc=) như tinh_trang.main mới làm."""
 
 import threading
 
 import pytest
 
-from kho import dieu_phoi, trang_thai
+from kho import dieu_phoi, khoa, trang_thai
+from kho.loi import KhoDangGiu
 from kho.bang_gia import SheetsGia
 from test_dieu_phoi import DB, NGUOI, PH, _im, _tiep_nhan, b4, kg, ocr_gia  # noqa: F401 — fixture kg, b4 dùng lại
 
@@ -19,16 +22,23 @@ def _dong_p1(kg, ref):
 
 
 def _hai_may_cung_them_p1(kg, monkeypatch):
-    """Máy A (Bước 1 phiên p1) và máy B (bước khác cùng phiên) cùng thấy chưa có dòng p1 rồi cùng values.append. → (k_a, b_a, ref)."""
+    """Máy A (Bước 1 phiên p1) và máy B (bước khác cùng phiên) cùng thấy chưa có dòng p1 rồi cùng values.append. Rào ở values.append
+    của tab 'Trạng thái' chờ tối đa 3 s: máy kia không tới được (đang chờ khóa ngắn '<địa bàn>:trang_thai') thì máy này thêm một mình.
+    → (k_a, b_a, ref)."""
+    monkeypatch.setattr(trang_thai, 'NGHI_KHOA_THEM', 0.05)
     k_a, b_a = kg.mo('MAY_A')
     k_b, b_b = kg.mo('MAY_B')
     ref = trang_thai.mo(k_a, b_a, DB)                       # bảng đã có (tạo-đua bảng đã được bảo vệ — test_kho_phien.py)
-    rao = threading.Barrier(2, timeout=10)
+    rao = threading.Barrier(2, timeout=3)
     goc = SheetsGia.sheets_noi_dong
 
-    def noi_dong_cho(self, *a, **kw):                       # cả hai máy đã đọc bảng (chưa có p1) rồi mới tới lượt thêm dòng
-        rao.wait()
-        return goc(self, *a, **kw)
+    def noi_dong_cho(self, sheet_id, vung, *a, **kw):       # cả hai máy đã đọc bảng (chưa có p1) rồi mới tới lượt thêm dòng
+        if trang_thai.TAB in vung:
+            try:
+                rao.wait()
+            except threading.BrokenBarrierError:
+                pass
+        return goc(self, sheet_id, vung, *a, **kw)
     monkeypatch.setattr(SheetsGia, 'sheets_noi_dong', noi_dong_cho)
     loi = []
 
@@ -48,22 +58,78 @@ def _hai_may_cung_them_p1(kg, monkeypatch):
     return k_a, b_a, ref
 
 
-@pytest.mark.xfail(strict=True, reason='T3-204a: hai máy append dòng p1 đúng cùng lúc — giữ đúng MỘT dòng cần khóa bảng TRANG_THAI '
-                                       'hoặc tự xóa dòng thừa trên Sheet (dự án không tự xóa dữ liệu); chưa có quyết định của người dùng')
 def test_t3_204a_hai_may_them_dong_phien_moi_cung_luc_thanh_hai_dong(kg, monkeypatch, capsys):
-    """T3-204a (bản hunter): ĐÚNG mong đợi: bảng có đúng MỘT dòng p1 và lần ghi sau vẫn cập nhật được."""
+    """T3-204a (bản hunter): ĐÚNG mong đợi: bảng có đúng MỘT dòng p1 (mang cột của cả hai máy) và lần ghi sau vẫn cập nhật được."""
     k_a, b_a, ref = _hai_may_cung_them_p1(kg, monkeypatch)
     dong = _dong_p1(kg, ref)
     kq = trang_thai.ghi(k_a, b_a, DB, {'p1': {'Hồ sơ xong': 3}})
     assert len(dong) == 1 and not kq.xung_dot, f'{len(dong)} dòng "p1"; lần ghi sau: xung_dot={kq.xung_dot}'
+    p1 = trang_thai.doc(k_a, b_a, DB)['p1']
+    assert p1['Bước 1'] == 'xong 29/10 10:00' and p1['Bước 4'] == 'đã tiếp nhận 29/10 10:00' and p1['Hồ sơ xong'] == 3
+
+
+def test_t3_204a_control_hai_may_gianh_khoa_them_dung_cung_luc_mot_dong(kg, monkeypatch):
+    """T3-204a control (sau khi sửa): hai máy cùng thấy chưa có dòng p1 và cùng giành khóa '<địa bàn>:trang_thai' đúng một lúc (rào
+    ở gianh_khoa) → một máy thêm dòng, máy kia thử lại, đọc lại bảng trong khóa và ghi vào dòng đó: đúng MỘT dòng p1, đủ cột của hai
+    máy, không lỗi, khóa đã trả."""
+    monkeypatch.setattr(trang_thai, 'NGHI_KHOA_THEM', 0.05)
+    k_a, b_a = kg.mo('MAY_A')
+    k_b, b_b = kg.mo('MAY_B')
+    ref = trang_thai.mo(k_a, b_a, DB)
+    rao, goc, lan_dau = threading.Barrier(2, timeout=10), khoa.gianh_khoa, threading.local()
+
+    def gianh_cung_luc(kho, ten, *a, **kw):
+        if ten == f'{DB}:trang_thai' and not getattr(lan_dau, 'da', False):
+            lan_dau.da = True
+            rao.wait()
+        return goc(kho, ten, *a, **kw)
+    monkeypatch.setattr(khoa, 'gianh_khoa', gianh_cung_luc)
+    loi = []
+
+    def ghi(k, b, cot):
+        try:
+            trang_thai.ghi(k, b, DB, {'p1': cot})
+        except Exception as e:  # noqa: BLE001
+            loi.append(e)
+    ds = [threading.Thread(target=ghi, args=(k_a, b_a, {'Bước 1': 'xong 29/10 10:00'})),
+          threading.Thread(target=ghi, args=(k_b, b_b, {'Bước 4': 'OCR 1/3 29/10 10:01', 'Số hồ sơ': 3}))]
+    for t in ds:
+        t.start()
+    for t in ds:
+        t.join(30)
+    assert not loi, loi
+    assert len(_dong_p1(kg, ref)) == 1, f'{len(_dong_p1(kg, ref))} dòng "p1"'
+    p1 = trang_thai.doc(k_a, b_a, DB)['p1']
+    assert p1['Bước 1'] == 'xong 29/10 10:00' and p1['Bước 4'] == 'OCR 1/3 29/10 10:01' and p1['Số hồ sơ'] == 3
+    assert khoa.xem_khoa(k_a, f'{DB}:trang_thai') == []
+
+
+def test_t3_204a_cho_khoa_them_co_han_roi_bao_ro(kg, monkeypatch):
+    """T3-204a: máy khác giữ khóa thêm dòng quá CHO_KHOA_THEM giây → KhoDangGiu nêu ai giữ và phiên chưa thêm (bộ chạy chỉ in ⚠, không
+    hỏng bước); dòng của phiên đã có vẫn ghi không cần khóa."""
+    monkeypatch.setattr(trang_thai, 'CHO_KHOA_THEM', 0.2)
+    monkeypatch.setattr(trang_thai, 'NGHI_KHOA_THEM', 0.05)
+    k_a, b_a = kg.mo('MAY_A')
+    trang_thai.ghi(k_a, b_a, DB, {'p0': {'Bước 1': 'xong 28/10 09:00'}})
+    k_b, _ = kg.mo('MAY_B')
+    assert khoa.gianh_khoa(k_b, f'{DB}:trang_thai', cho=0) is not None          # máy B đang thêm dòng (treo)
+    kq = trang_thai.ghi(k_a, b_a, DB, {'p0': {'Bước 3': 'xong 29/10 09:00'}})
+    assert kq.ghi and not kq.xung_dot
+    with pytest.raises(KhoDangGiu, match=r'binh@gmail\.com \(MAY_B\) đang thêm dòng vào bảng TRANG_THAI .* phiên p1'):
+        trang_thai.ghi(k_a, b_a, DB, {'p1': {'Bước 1': 'xong 29/10 10:00'}})
+    assert 'p1' not in trang_thai.doc(k_a, b_a, DB)
 
 
 def test_t3_204a_dong_thua_khong_chan_ghi_va_bo_chay_bao_canh_bao(kg, monkeypatch, capsys):
-    """T3-204a: sau khi hai máy cùng thêm dòng p1 (hai dòng cùng 'Mã phiên'), lần ghi sau của bộ chạy KHÔNG bị từ chối mãi 'khóa trùng'
-    — ghi vào dòng p1 đầu và cảnh báo dòng thừa; bộ chạy in ⚠ (không in ✓ khi bảng có xung đột / cảnh báo)."""
+    """T3-204a: bảng đã có hai dòng cùng 'Mã phiên' p1 (bản trước khi có khóa thêm dòng, hoặc người thêm tay trên web), lần ghi sau của
+    bộ chạy KHÔNG bị từ chối mãi 'khóa trùng' — ghi vào dòng p1 đầu và cảnh báo dòng thừa; bộ chạy in ⚠ (không in ✓ khi bảng có xung
+    đột / cảnh báo)."""
     import chay_tren_kho
-    k_a, b_a, ref = _hai_may_cung_them_p1(kg, monkeypatch)
-    assert len(_dong_p1(kg, ref)) == 2                       # tiền đề: tạo-đua dòng đã xảy ra
+    k_a, b_a = kg.mo('MAY_A')
+    ref = trang_thai.mo(k_a, b_a, DB)
+    for cot in ({'Bước 1': 'xong 29/10 10:00', 'TDP': 'Bích Động'}, {'Bước 4': 'đã tiếp nhận 29/10 10:00', 'Số hồ sơ': 3}):
+        b_a.them_dong(ref, trang_thai.COT, [{'Mã phiên': 'p1', **cot}])             # không theo khóa: dòng thừa thật trên Sheet
+    assert len(_dong_p1(kg, ref)) == 2                       # tiền đề: bảng có dòng thừa
     capsys.readouterr()
     chay_tren_kho._ghi_trang_thai(k_a, kg.ms.ket_noi(NGUOI['MAY_A']), DB, 4, 'p1', 0, ())      # bộ chạy ghi tiếp sau Bước 4
     out = capsys.readouterr().out
