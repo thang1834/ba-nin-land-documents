@@ -236,6 +236,18 @@ def _chu(v):
     return v.strftime('%d/%m/%Y') if isinstance(v, date) else '' if v is None else v
 
 
+def _bang_con_cho():
+    """Chế độ kho, ngay trước khi ghi theo ID: bảng còn ở dot/<phiên>/ với đúng ID. Máy khác chạy lại Bước 4 (Ép chạy lại) dời bảng cũ
+    vào _cu_<giờ>/ mà Google Sheet giữ ID — ghi theo ID vẫn được, danh sách phiên nhớ 60 s nên trang chưa biết. Một files.get (ID thư
+    mục quá hạn thì kiểm thêm) thay cho liệt kê lại mọi phiên sau mỗi lần Lưu (trước 29/10/2026). Đã dời → bỏ nhớ danh sách phiên,
+    KhoLoi, không ghi gì."""
+    t = k.thong_tin(sheet.duong_dan)
+    if t is None or t.id != sheet.id:
+        _phien_kho.clear()
+        raise KhoLoi(f'bảng {ten_bang} không còn ở phiên {batch_id} (máy khác vừa chạy lại Bước 4, bảng cũ đã dời vào _cu_…) — chưa '
+                     'ghi gì; bấm ↻ Đọc lại để mở bảng hiện tại')
+
+
 with left.container(height=H, border=False):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
         st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
@@ -281,6 +293,7 @@ with left.container(height=H, border=False):
             next_id = ra_soat.dong_ke_id(view, idx)          # tính trước khi lưu: lưu xong dòng có thể rời bộ lọc
             try:
                 if KHO:
+                    _bang_con_cho()
                     ref, goc_kho = BangRef(sheet.id, review.SHEET), {row['_id']: goc}
                     # Trạng thái chỉ đổi khi các ô cùng dòng ghi sạch: có ô bị người khác sửa thì dòng giữ trạng thái cũ, ở lại bộ lọc
                     tach = '_trang_thai' in changes and len(changes) > 1          # kể cả chỉ Ghi chú người kiểm cùng đổi
@@ -343,6 +356,7 @@ with left.container(height=H, border=False):
                             'T': row.get('T', ''), 'U': row.get('U', ''), 'AA': row.get('AA', ''), 'AY': 'Loại 4', '_ghi_chu': ghi}]
                     try:
                         if KHO:
+                            _bang_con_cho()
                             kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {}, {}, new_rows=moi)
                             _rows_kho.clear(sheet.id, mtime, b)
                             st.session_state[CANH_BAO] = [f'Lần thêm dòng cho {ma} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]

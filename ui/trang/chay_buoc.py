@@ -177,19 +177,25 @@ def _ten_trang(luong):
     return f'[{L["trang"]}]({L["url"]})' if luong == 'ocr' else f'{L["trang"]} (biểu tượng 📊 ở thanh bên)'
 
 
-def _ghi_de_buoc1_moi(p, warns):
-    """Chế độ kho, vừa bấm ▶ Chạy Bước 1: kết quả Bước 1 của phiên nhớ NHO_NGAN_GIAY giây (kho_ui.co_ket_qua_buoc1) — kiểm lại thẳng
-    kho; máy khác vừa chạy Bước 1 phiên này mà lượt vẽ vừa rồi chưa cảnh báo ghi đè → báo, KHÔNG chạy (bấm lại là chạy, cảnh báo đã
-    hiện). → True nếu chặn lần bấm này."""
-    from core import kho_ui
-    da_bao = any('đã có kết quả Bước 1' in w for w in warns)
-    if da_bao:
+GHI_DE_B1 = 'đã có kết quả Bước 1'
+
+
+def _ghi_de_buoc1_moi(p, warns, bao_truoc):
+    """Chế độ kho, vừa bấm ▶ Chạy Bước 1: kết quả Bước 1 của phiên nhớ NHO_NGAN_GIAY giây (kho_ui.co_ket_qua_buoc1). "Đã cảnh báo" xét
+    theo lượt vẽ người dùng đã thấy khi bấm (bao_truoc: mã phiên lượt đó cảnh báo ghi đè, giữ trong session_state), không theo warns
+    của chính lượt bấm — nhớ hết hạn giữa hai lượt thì lượt bấm mới đọc kho (rà soát RV-2 của Đợt A). Đã cảnh báo phiên này → chạy.
+    Chưa: cảnh báo của lượt bấm, không có thì kiểm lại thẳng kho; máy khác vừa chạy Bước 1 phiên này → báo, KHÔNG chạy (bấm lại là
+    chạy, cảnh báo đã hiện). → True nếu chặn lần bấm này."""
+    if bao_truoc == p['run_id']:
         return False
-    kho_ui.quen_buoc1()
-    try:
-        moi = [w for w in commands.build_argv(1, p)[2] if 'đã có kết quả Bước 1' in w]
-    except ValueError:
-        return False
+    moi = [w for w in warns if GHI_DE_B1 in w]
+    if not moi:
+        from core import kho_ui
+        kho_ui.quen_buoc1()
+        try:
+            moi = [w for w in commands.build_argv(1, p)[2] if GHI_DE_B1 in w]
+        except ValueError:
+            return False
     if moi:
         st.warning(moi[0] + ' (máy khác vừa chạy Bước 1 phiên này) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần nữa nếu vẫn muốn ghi đè.')
     return bool(moi)
@@ -473,6 +479,9 @@ def ve(luong):
             st.error(cmd_err)
         for w in warns:
             st.warning(w)
+        if kho_md and stage == 1:                # lượt vẽ người dùng thấy khi bấm đã cảnh báo ghi đè phiên nào (_ghi_de_buoc1_moi)
+            bao_truoc = st.session_state.get(k('b1_da_bao'))
+            st.session_state[k('b1_da_bao')] = p['run_id'] if any(GHI_DE_B1 in w for w in warns) else None
         chan_ocr = None                          # OCR mới / Tham gia gọi model qua 9router: máy không gọi được thì khóa nút, không chạy hỏng
         if stage == 4 and p.get('engine') == 'llm':
             ok, ly_do = commands.ket_noi_ocr()
@@ -491,8 +500,9 @@ def ve(luong):
         elif not cmd_err:
             b2.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
 
-    if run_clicked and kho_md and stage == 1 and _ghi_de_buoc1_moi(p, warns):
-        run_clicked = False                      # máy khác vừa chạy Bước 1 phiên này: cảnh báo hiện ở lượt sau, bấm Chạy lần nữa mới chạy
+    if run_clicked and kho_md and stage == 1 and _ghi_de_buoc1_moi(p, warns, bao_truoc):
+        st.session_state[k('b1_da_bao')] = p['run_id']
+        run_clicked = False                      # máy khác vừa chạy Bước 1 phiên này: cảnh báo vừa hiện, bấm Chạy lần nữa mới chạy
     if run_clicked:
         # Khóa API: đã nằm trong os.environ của server (từ .secrets/khoa_api.env hoặc biến môi trường)
         # → tiến trình con kế thừa; không truyền qua tham số, không ghi log. Địa bàn truyền qua GTDD_DIA_BAN.
