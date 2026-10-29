@@ -111,6 +111,10 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 | `UnicodeEncodeError` | Chạy với `python -X utf8` |
 | Log Bước 0/1/5 (trước 29/10/2026): `Exception in thread … (_readerthread)` … `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe1` | soffice in đường dẫn có dấu theo bảng mã ANSI của Windows, script đọc theo UTF-8 nên luồng đọc chết (chỉ rác log nếu LibreOffice vẫn ra file). Đã sửa: đọc theo bảng mã của Windows, ký tự lạ thay bằng `?` — cập nhật code |
 | `✗ --dot: Mã phiên "…" không dùng được: mã là tên một thư mục trong dot/ …` (mọi bước, dòng lệnh); giao diện: cùng câu đỏ dưới ô *Mã phiên mới*, phần dưới trang không hiện | Mã phiên có `/ \ : * ? " < > \|`, là `.` / `..`, trống hoặc kết thúc bằng dấu chấm — sẽ ghi kết quả ra ngoài `dot/<mã>/` (lồng thư mục, thư mục địa bàn, ổ khác): gõ lại mã chỉ gồm chữ, số, gạch dưới, gạch ngang (ngày `29-10` thay `29/10`). Trước 29/10/2026 không kiểm |
+| `xuat_ban_do_ngam.bat` (chế độ kho) báo `✗ Chế độ kho Drive: không dùng --dgn…` | Ở chế độ kho .bat đọc mọi file cần đọc của một bộ (`--bo <bộ>`); đọc riêng vài file: chọn ở trang Bản đồ rồi bấm *Đọc lại N file đã chọn* |
+| `xuat_ban_do_ngam.bat` báo `✗ Địa bàn … chưa có bộ bản đồ nào trên kho` | Thêm bộ ở trang Bản đồ, hoặc chạy `xuat_ban_do_ngam.bat --bo <bộ>` (tên thư mục trong `dau_vao/ban_do/` trên kho) |
+| `xuat_ban_do_ngam.bat` báo `Không có file nào cần đọc — không chạy gì` hoặc `chưa có file .dgn nào trong dau_vao/ban_do/<bộ>/` | Bộ đã đọc hết (tờ trên kho khớp sha256 .dgn), hoặc file chép lên Drive nằm sai chỗ (địa bàn khác, ngoài `dau_vao/ban_do/<bộ>/`); bộ khác: `--bo <bộ>`; đọc lại hết: trang Bản đồ → *Đọc lại tất cả* |
+| `xuat_ban_do_ngam.bat` (trước 29/10/2026, chế độ kho) báo *Đã khởi chạy ngầm* mà không đọc gì, log ghi `✗ Đang ở chế độ kho Drive (KHO_BACKEND=drive): chạy bước qua bộ chạy` | Bản cũ chạy thẳng `xuat_ban_do.py` trên máy, không đụng kho: cập nhật mã nguồn (bản mới đọc qua bộ chạy kho) hoặc bấm *Đọc N file cần đọc* ở trang Bản đồ |
 
 ---
 

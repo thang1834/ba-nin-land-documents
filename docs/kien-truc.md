@@ -140,7 +140,7 @@ scripts/
   ocr/review.py             # Bảng rà soát ra_soat.xlsx: ghi (tô màu hàng đỏ/xanh/vàng, muc_canh_bao), đọc lại (full=True cho web), update_review (ghi lần lượt trong khóa, tên tạm riêng, kiểm mtime lúc nạp)
   ocr/excel_report.py       # Điền mẫu báo cáo, tính lại bằng LibreOffice, kiểm
   xuat_ban_do.py            # Đọc bản đồ địa chính DGN (MicroStation V8i qua COM) → JSON từng tờ cho trang Bản đồ
-  xuat_ban_do_ngam.py       # Chạy xuat_ban_do.py như tiến trình ngầm tách rời (--trang-thai, --dung)
+  xuat_ban_do_ngam.py       # Chạy xuat_ban_do.py như tiến trình ngầm tách rời (--trang-thai, --dung); chế độ kho: qua chay_tren_kho, chỉ file cần đọc
   ban_do/                   # doc_dgn (COM), khung_to (tách file tổng theo khung tờ), hinh_hoc (dựng đa giác), nhan (TCVN3 → Unicode),
                             #   ghep (nhãn → thuộc tính thửa), toa_do (VN-2000 ↔ WGS84), kml
   kho/                      # kho dữ liệu chung Google Drive + Sheets (xem kho-drive.md): xac_thuc, chia_se, kho, so_huu, dung_luong, kiem_tra, vung_tam, khoa, su_kien, dong_bo, ke_hoach, yeu_cau,
