@@ -102,7 +102,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-817 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
+826 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`).
 
 ## Tài liệu
 
