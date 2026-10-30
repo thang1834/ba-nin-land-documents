@@ -9,6 +9,7 @@ dòng lệnh; file ở đây chỉ là giá trị mặc định.
 import json
 import os
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -373,6 +374,43 @@ def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
         raise ValueError('Chưa chọn địa bàn — không biết tên phường/xã làm đơn vị OCR')
     ma = str(db).replace('\\', '/').rstrip('/').split('/')[-1]
     return next((ten_don_vi(x) for x in tdp_ds if chuan_hoa_ten(x) == ma and not loi_don_vi(x)), ma)
+
+
+@lru_cache(maxsize=4)
+def _phuong_xa_bang_tra(f):
+    """{tên thư mục: tên có dấu} của phường/xã sau sáp nhập trong bảng tra địa chỉ 2 cấp f (cột E của dòng có mã ĐVHC ở cột A, như
+    ocr/dia_chi.bang_tra), bỏ tiền tố "Phường" / "Xã" / "Thị trấn": 'Phường Việt Yên' → {'viet_yen': 'Việt Yên'}. Nhớ theo file (nút
+    tải ở trang Chạy bước gọi mỗi lượt vẽ); không có file → {}."""
+    import re
+    import openpyxl
+    if not Path(f).is_file():
+        return {}
+    wb = openpyxl.load_workbook(f, read_only=True, data_only=True)
+    try:
+        out = {}
+        for row in wb.worksheets[0].iter_rows(min_row=2, values_only=True):
+            r = list(row) + [None] * 5
+            ma, moi = r[0], r[4]
+            if ma is None or not re.fullmatch(r'\d+', str(ma).strip()) or not moi:
+                continue
+            ten = re.sub(r'^(?:phường|xã|thị trấn)\s+', '', ' '.join(nfc(moi).split()), flags=re.IGNORECASE)
+            out.setdefault(chuan_hoa_ten(ten), ten)
+        return out
+    finally:
+        wb.close()
+
+
+def ten_phan_loai(dia_ban, tdp_ds=()):
+    """Tên người dùng nhìn thấy của kết quả Bước 1 (người dùng chốt 30/10/2026): '<phường/xã> phân loại đất' ('Cẩm Lý phân loại
+    đất') — tên Google Sheet trên kho (kho/chuyen_doi.ten_hien_thi) và tên file tải về, thêm '.xlsx' (ui/core/kho_ui.tai_ve). Tên nội
+    bộ (file trên máy, đường dẫn logic trên kho) vẫn là PHAN_LOAI_FILE. Tên phường/xã phải ra cùng một chữ trên mọi máy nên không lấy
+    data/cau_hinh.json["ten_dia_ban"] (chỉ máy tạo địa bàn có — rà soát RV-2): (1) phường/xã trong bảng tra địa chỉ 2 cấp
+    (DIA_CHI_2_CAP_XLSX, đi theo mã nguồn) trùng tên thư mục địa bàn khi bỏ dấu ('viet_yen' → 'Việt Yên'); (2) TDP trong tdp_ds (TDP
+    của phiên) trùng tên thư mục khi bỏ dấu — xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly; (3) tên thư mục ('cam_ly')."""
+    ma = str(dia_ban).replace('\\', '/').rstrip('/').split('/')[-1]
+    ten = (_phuong_xa_bang_tra(str(globals()['DIA_CHI_2_CAP_XLSX'])).get(ma)
+           or next((ten_don_vi(x) for x in tdp_ds if chuan_hoa_ten(x) == ma), ma))
+    return f'{ten} phân loại đất'
 
 
 def phien_ocr_cua(don_vi):
