@@ -23,7 +23,7 @@ from datetime import datetime
 from fnmatch import fnmatch
 from pathlib import Path
 
-from kho import dinh_danh as dd
+from kho import chuyen_doi, dinh_danh as dd
 from kho import so_huu
 from kho.drive_rest import sha256_tep
 from kho.kho import LuotDo
@@ -131,7 +131,8 @@ def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None, thuoc_tinh=None, tao
     """Đẩy thay đổi trong phạm vi lên kho (quy tắc ba bên ở đầu file). → {đường dẫn: kết quả}; ghi vào trang_thai['da_day'].
     sheet: mẫu đường dẫn đẩy thành Google Sheet (bảng loại B) — file nhị phân cùng đường dẫn đẩy trước khi có quy tắc này được dời
     vào <thư mục>/_xlsx_cu/ rồi tạo Sheet mới. xem: mẫu đẩy như file nhị phân VÀ thêm Google Sheet <tên>_xem để xem (báo cáo nộp).
-    chuan_hoa(file_id): chạy sau mỗi lần đẩy thành Sheet (kho/chuyen_doi.chuan_hoa); lỗi chỉ ghi cảnh báo, không dừng đẩy.
+    chuan_hoa(file_id): chạy sau mỗi lần đẩy thành Sheet (kho/chuyen_doi.chuan_hoa); lỗi chỉ ghi cảnh báo, không dừng đẩy. Tên trên
+    Drive của Sheet theo kho/chuyen_doi.ten_hien_thi (kết quả Bước 1: '<phường/xã> phân loại đất').
     thuoc_tinh(đường dẫn logic, file trên máy) → thuộc tính thêm ghi cùng lần tải file nhị phân (tờ bản đồ: kho/to_ban_do) hoặc None.
     tao_thang: phạm vi độc quyền của bước đang giữ khóa (ke_hoach.KeHoach.doc_quyen) — thư mục con của thư mục lượt đẩy này vừa tạo
     được tạo thẳng, không chờ chỉ mục (kho.LuotDo).
@@ -193,7 +194,8 @@ def day(kho, vt, pham_vi, sheet=(), xem=(), chuan_hoa=None, thuoc_tinh=None, tao
                 t = r
             else:
                 t = kho.tai_len(f, dich, kieu=kieu, neu_phien_ban=neu, thuoc_tinh=them, luot=luot,
-                                cu=r if dich == p else kho.thong_tin(dich, luot=luot))
+                                cu=r if dich == p else kho.thong_tin(dich, luot=luot),
+                                ten_hien_thi=chuyen_doi.ten_hien_thi(p, f) if kieu == dd.SHEET else None)
             kq.update(dich=dich, id=t.id, kieu=t.kieu, sha256=sha if t.kieu == dd.NHI_PHAN else None)
             if t.kieu == dd.NHI_PHAN and (t.sha256 or '').lower() == sha:
                 kq['da_kiem'] = True      # Drive trả sha256 khớp lúc tải lên / bản trùng nội dung vừa đọc: kiem() khỏi đọc lại

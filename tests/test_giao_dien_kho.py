@@ -376,8 +376,8 @@ def test_trang_chay_buoc_kho_tien_do_theo_pha(kg, monkeypatch):
 def test_trang_chay_buoc_kho_tai_ve_ket_qua(kg, monkeypatch):
     """Bước 3 xong trên kho: cạnh Mở trên Drive có ⬇ Tải về — vẽ nút không đọc kho; bấm mới đọc, đơn Word của bieu_mau/ nén zip trong
     RAM (Kho.doc_bytes, không ghi đĩa), bỏ đơn cũ _cu_<giờ>/, Google Sheet LY_DO_CHUA_TAO xuất xlsx. Kết quả là một bảng (Bước 1) →
-    tải đúng file đó; thư mục báo cáo Bước 5 bỏ bản xem Google Sheet _xem. Dòng kết quả dưới khung (log sau ✅) ghi đường dẫn trên
-    kho thay cho thư mục trong vùng tạm đã xóa, giữ số đơn."""
+    tải đúng file đó, tên '<phường/xã> phân loại đất.xlsx'; thư mục báo cáo Bước 5 bỏ bản xem Google Sheet _xem. Dòng kết quả dưới
+    khung (log sau ✅) ghi đường dẫn trên kho thay cho thư mục trong vùng tạm đã xóa, giữ số đơn."""
     import io
     import zipfile
     from streamlit.delta_generator import DeltaGenerator
@@ -419,11 +419,42 @@ def test_trang_chay_buoc_kho_tai_ve_ket_qua(kg, monkeypatch):
     assert z.read('dat_o/Nguyễn Văn A.docx') == b'don A' and z.read('LY_DO_CHUA_TAO_p1.xlsx') == b'xlsx xuat tu sheet'
     k.tao_sheet(f'{g}/phan_loai/PHAN_LOAI_DAT.xlsx')
     ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(1, {'run_id': 'p1'})))
-    assert (ten, ham()) == ('PHAN_LOAI_DAT.xlsx', b'xlsx xuat tu sheet')
+    assert (ten, ham()) == ('p phân loại đất.xlsx', b'xlsx xuat tu sheet')      # '<phường/xã> phân loại đất' (config.ten_phan_loai)
     k.ghi_bytes(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00.xlsx', b'bao cao')
     k.tao_sheet(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00_xem.xlsx')
     ten, ham = kho_ui.tai_ve(f'{g}/bao_cao')
     assert ten == 'p1_bao_cao.zip' and zipfile.ZipFile(io.BytesIO(ham())).namelist() == ['BaoCao_ThuThap_OCR_27-10-2026_09h00.xlsx']
+
+
+def test_trang_chay_buoc_kho_tai_ve_phan_loai_ten_phuong_xa(kg, monkeypatch):
+    """Bước 1 xong trên kho: ⬇ Tải về lưu kết quả tên '<phường/xã> phân loại đất.xlsx' (người dùng chốt 30/10/2026) như tên Google
+    Sheet bộ chạy đặt — phường/xã ở đây là TDP của phiên trùng tên thư mục địa bàn khi bỏ dấu (xã 2 cấp, như "Cẩm Lý" của cam_ly);
+    đường dẫn trên kho vẫn là tên logic PHAN_LOAI_DAT.xlsx."""
+    from streamlit.delta_generator import DeltaGenerator
+    from core.runner import get_runner
+    k, g = kg.k, f'{DB}/dot/p1/phan_loai'
+    k.tao_sheet(f'{g}/{config.PHAN_LOAI_FILE}')
+    k.ghi_bytes(f'{g}/phan_loai.json', json.dumps({'tdp': 'P'}).encode())
+    kg.mc.xuat_sheet = lambda fid: b'xlsx xuat tu sheet'
+    r = get_runner()
+    monkeypatch.setattr(r, 'is_running', lambda: False)
+    monkeypatch.setattr(r, 'tail', lambda n=400: '✅ HOÀN THÀNH\n[kho] ✓ Kiểm trên kho: khớp\n--- kết thúc, mã thoát 0 ---')
+    argv = ['chay_tren_kho.py', '--buoc', '1', '--dot', 'p1', '--', '1_process_land_data.py', '--moi', 'kho:dau_vao/excel/TDP P.xlsx',
+            '--dot', 'p1', '--tdp', 'P']
+    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 1 — Phân loại', 'argv': argv, 'elapsed': '0 phút 9 giây',
+                                              'returncode': 0, 'log_file': ''})
+    nut, goc_nut = [], DeltaGenerator.download_button
+    monkeypatch.setattr(DeltaGenerator, 'download_button',
+                        lambda self, label, data, **kw: nut.append((label, data, kw)) or goc_nut(self, label, data, **kw))
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
+    at.session_state['viec_cuoi'] = {'luong': 'excel', 'stage': 1, 'ket_qua': commands.ket_qua_duong_dan(1, {'run_id': 'p1'}),
+                                     'chi_tao_ra_soat': False}
+    at.run()
+    assert not at.exception, at.exception
+    assert any(s.value.endswith(f'Kết quả trên kho: `{g}/PHAN_LOAI_DAT.xlsx`') for s in at.success)
+    (ten, ham, kw), = [(kw['file_name'], data, kw) for label, data, kw in nut if label == '⬇ Tải về']
+    assert ten == 'P phân loại đất.xlsx' and kw['help'].startswith('Lưu P phân loại đất.xlsx về máy này')
+    assert ham() == b'xlsx xuat tu sheet'
 
 
 def test_app_ban_phat_hanh_khong_co_quan_tri(kg, monkeypatch):
