@@ -224,7 +224,9 @@ def test_tai_them_chi_ocr_ho_so_moi_giu_chinh_sua_va_buoc5_xuat_du(b4, dia_ban_t
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert sorted(goi) == ['HS4', 'HS5'], goi                                         # chỉ hồ sơ chưa OCR
-    assert '⚠ bỏ qua tai lieu.pdf: Sai cú pháp' in out, out
+    assert '⚠ 1 file bỏ qua — Sai cú pháp tên file' in out and 'GT.pdf): tai lieu.pdf' in out, out   # gom theo loại (31/10/2026)
+    ct = list(dia_ban_tam.thu_muc_dot(PHIEN)['LOG'].glob('canh_bao_tiep_nhan_*.txt'))                # bản đầy đủ của [0]
+    assert len(ct) == 1 and 'tai lieu.pdf: Sai cú pháp' in ct[0].read_text(encoding='utf-8-sig') and ct[0].name in out, out
     assert f'3 hồ sơ đã OCR ở phiên {PHIEN} — bỏ qua: HS1, HS2, HS3' in out, out
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS2#1', 'HS3#1', 'HS4#1', 'HS5#1'}

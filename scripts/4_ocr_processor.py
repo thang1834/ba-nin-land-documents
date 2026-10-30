@@ -53,11 +53,17 @@ Engine OCR (--engine, mặc định config.OCR_ENGINE):
              9router); hết nhà cung cấp thì trang ghi "chưa OCR" — Tesseract đang tắt, không dự phòng.
              Chỉ chạy ở máy có 9router (28/10/2026): trước khi nhận hồ sơ nào, chon_engine gọi GET <base_url>/models
              (llm_ocr.kiem_ket_noi, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
+             Rồi MỘT yêu cầu thử chỉ chữ (llm_ocr.thu_model, 31/10/2026 — /models đạt cả khi tài khoản phía sau combo mất đăng
+             nhập): tài khoản 9router mất đăng nhập / khóa sai / hết hạn mức → dừng ✗ trước khi tiếp nhận; lỗi khác chỉ ⚠, vẫn chạy.
              --skip-ocr và --che-do tiep-nhan / tong-hop không kiểm.
   tesseract  chỉ cục bộ, không gửi gì ra ngoài.
 Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn. Một hồ sơ ném lỗi không dừng cả phiên
 (tat-ca, 29/10/2026): dòng ✗, một dòng rà soát "Chưa OCR xong", tong_ket.json ghi 'ho_so_loi'; hồ sơ khác vẫn có bảng + tổng kết, thoát mã 1.
 Tiến trình con bị ngắt (pool vỡ, mọi hồ sơ còn lại cùng rơi) ghi POOL_VO và khuyên giảm --workers thay vì sửa file PDF.
+Log gọn (31/10/2026): cảnh báo sắp xếp / tiếp nhận gom theo loại (gom_canh_bao — số lượng, tối đa 5 ví dụ, cách xử lý; bản đầy đủ ở tab
+"File bỏ qua - cảnh báo" của bảng rà soát, cảnh báo sắp xếp ở dot/<phiên>/log/canh_bao_tiep_nhan_<giờ>.txt), trang chưa OCR gom một
+dòng ✗ mỗi hồ sơ kèm nguyên nhân (dong_loi_ho_so), lỗi dồn dập (≥ 80 % của 30 trang gần nhất) in một dòng ✗ chung (CanhBaoDonDap):
+quá tải chỉ cảnh báo; tài khoản trong 9router mất đăng nhập thì ngừng nhận hồ sơ mới (DUNG_SOM: dòng chờ như hồ sơ lỗi, mã thoát 1).
 
 Cách chạy:
   python -X utf8 scripts/4_ocr_processor.py --don-vi "Bích Động" --engine llm --workers 4   # OCR theo đơn vị: chỉ hồ sơ chưa OCR
@@ -75,6 +81,7 @@ Cách chạy:
 """
 
 import argparse
+import ast
 import functools
 import json
 import os
@@ -83,6 +90,7 @@ import shutil
 import sys
 import time
 import unicodedata
+from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import nullcontext
@@ -233,6 +241,8 @@ def tong_ket(dot, entries, groups, rows, stats, env=None, t0=None, t1=None, ghi_
 
 
 POOL_VO = 'BrokenProcessPool: tiến trình con bị ngắt (thiếu RAM / lỗi bản địa) — thường không phải lỗi file của hồ sơ này'
+DUNG_SOM = 'chưa OCR: Bước 4 ngừng nhận hồ sơ mới vì tài khoản trong 9router mất đăng nhập'     # CanhBaoDonDap.dung (31/10/2026)
+CACH_DUNG_SOM = 'đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)'
 
 
 def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
@@ -245,10 +255,12 @@ def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
     rows, _ = validate.build_rows(ma, [], [], None, files)
     if theo_don_vi:
         cach = ('giảm "Hồ sơ xử lý song song" (--workers) rồi bấm OCR mới lần nữa' if loi == POOL_VO
+                else f'{CACH_DUNG_SOM} rồi bấm OCR mới lần nữa' if loi == DUNG_SOM
                 else 'sửa / xin lại file PDF (thay trong thư mục hồ sơ của đơn vị) rồi bấm OCR mới lần nữa')
         cach += ' — hồ sơ chưa có kết quả được OCR lại, dòng này tự đặt Loại bỏ'
     else:
         cach = ('giảm "Hồ sơ xử lý song song" (--workers) rồi chạy lại hồ sơ này với mã phiên mới' if loi == POOL_VO
+                else f'{CACH_DUNG_SOM} rồi chạy lại hồ sơ này với mã phiên mới' if loi == DUNG_SOM
                 else 'sửa / xin lại file PDF rồi chạy lại hồ sơ này với mã phiên mới')
     rows = rows[:1]
     for r in rows:
@@ -383,6 +395,160 @@ def rebuild_ra_soat(batch_dir):
     return target, len(rows)
 
 
+# ------------------------------------------------------------------------------------------- log Bước 4 gọn (31/10/2026)
+# Một lần chạy thật (366 hồ sơ, 16 tiến trình) in ~400 dòng cảnh báo tiếp nhận (mỗi cặp file hai lần), một dòng ✗ cho mỗi trang lỗi
+# (cắt ngang chữ) và không câu chung nào khi gần mọi trang lỗi HTTP 503. Các hàm dưới đây chỉ đổi cách in — trừ CanhBaoDonDap.dung:
+# tài khoản phía sau combo 9router mất đăng nhập thì ocr_cac_ho_so ngừng nhận hồ sơ mới (thử lại không bao giờ được).
+VI_DU_TOI_DA = 5
+
+
+def _vi_du(ds, toi_da=VI_DU_TOI_DA):
+    """'a, b, c, d, e (+N)' — tối đa toi_da ví dụ."""
+    ds = list(ds)
+    return ', '.join(ds[:toi_da]) + (f' (+{len(ds) - toi_da})' if len(ds) > toi_da else '')
+
+
+def chuoi_nguyen_nhan(dem, loi=None):
+    """{khóa nguyên nhân: số trang} → '9router lỗi máy chủ (HTTP 5xx) 497, hết giờ chờ / lỗi mạng 3' (nhiều trang trước). loi
+    {khóa: [chuỗi lỗi]} (tùy chọn) cho nhãn chi tiết (mã HTTP, tài khoản — llm_ocr.mo_ta_nguyen_nhan)."""
+    return ', '.join(f'{llm_ocr.mo_ta_nguyen_nhan(k, (loi or {}).get(k, ()))} {n}'
+                     for k, n in sorted(dem.items(), key=lambda x: -x[1]) if n)
+
+
+def dong_loi_ho_so(ma, loi, so_trang):
+    """Dòng ✗ duy nhất của một hồ sơ còn trang chưa OCR: '✗ <Mã>: K/N trang chưa OCR — <nguyên nhân>' (một nguyên nhân: nhãn chi
+    tiết; nhiều: 'nhãn k, nhãn k'). loi: lỗi của từng trang chưa OCR. ui/core/logview.py (ERR_RE) gom dòng này vào khối của hồ sơ."""
+    theo = {}
+    for x in loi:
+        theo.setdefault(llm_ocr.nguyen_nhan(x), []).append(x)
+    if len(theo) == 1:
+        (k, ds), = theo.items()
+        ly_do = llm_ocr.mo_ta_nguyen_nhan(k, ds)
+    else:
+        ly_do = chuoi_nguyen_nhan({k: len(v) for k, v in theo.items()}, theo)
+    return f'   ✗ {ma}: {len(loi)}/{so_trang} trang chưa OCR — {ly_do}'
+
+
+class CanhBaoDonDap:
+    """Cảnh báo chung khi lỗi trang dồn dập (31/10/2026: từ hồ sơ ~19 gần mọi trang lỗi HTTP 503 mà log không nói gì chung). Mỗi hồ
+    sơ xong: them(i, số trang đọc được, {nguyên nhân: số trang lỗi}) → dòng ✗ cần in hoặc None. Trong CUA_SO trang gần nhất mà ≥ NGUONG
+    là cùng một họ lỗi — quá tải (máy chủ 5xx / hết giờ chờ, llm_ocr.QUA_TAI) hay tài khoản 9router mất đăng nhập — thì in MỘT lần,
+    nhắc lại khi đã qua NHAC_LAI hồ sơ. Quá tải: chỉ cảnh báo, Bước 4 chạy tiếp (không tự dừng). Tài khoản 9router: thử lại không
+    bao giờ được → dung = True, ocr_cac_ho_so ngừng nhận hồ sơ mới (hồ sơ đang chạy làm nốt)."""
+    CUA_SO, NGUONG, NHAC_LAI = 30, 0.8, 50
+
+    def __init__(self, theo_don_vi=False):
+        self.trang = deque(maxlen=self.CUA_SO)
+        self.lan_cuoi = {}
+        self.dung = False
+        self.theo_don_vi = theo_don_vi
+
+    def them(self, i, trang_ok, nguyen_nhan):
+        self.trang.extend(['ok'] * trang_ok)
+        for k, n in nguyen_nhan.items():
+            self.trang.extend(['qua_tai' if k in llm_ocr.QUA_TAI else k] * n)
+        if len(self.trang) < self.CUA_SO:
+            return None
+        dem = Counter(self.trang)
+        for ho in ('tai_khoan_9router', 'qua_tai'):
+            if dem[ho] < self.NGUONG * len(self.trang) or (ho in self.lan_cuoi and i - self.lan_cuoi[ho] < self.NHAC_LAI):
+                continue
+            self.lan_cuoi[ho] = i
+            lai = ('bấm OCR mới lần nữa: hồ sơ chưa OCR / chưa OCR xong sẽ được OCR lại' if self.theo_don_vi
+                   else 'chạy lại các hồ sơ bị ảnh hưởng với mã phiên mới')
+            if ho == 'tai_khoan_9router':
+                self.dung = True
+                return (f'   ✗ Tài khoản trong 9router mất đăng nhập: {dem[ho]}/{len(self.trang)} trang gần nhất bị từ chối xác thực — '
+                        'ngừng nhận hồ sơ mới (hồ sơ đang chạy làm nốt). Mở dashboard 9router (http://localhost:20128/dashboard) đăng nhập '
+                        f'lại tài khoản đó (tên ở dòng ✗ của hồ sơ), rồi {lai}')
+            return (f'   ✗ 9router đang lỗi / quá tải: {dem[ho]}/{len(self.trang)} trang gần nhất lỗi máy chủ (HTTP 5xx) / hết giờ chờ — '
+                    'bấm ⏹ Dừng, giảm "Hồ sơ xử lý song song" (ví dụ 4), kiểm dashboard 9router (http://localhost:20128/dashboard), '
+                    f'rồi {lai}. Không dừng thì Bước 4 vẫn chạy tiếp')
+        return None
+
+
+# Cảnh báo sắp xếp ([0]) và tiếp nhận (manifest, [2]) gom theo loại: (khóa, mẫu, biểu tượng, mô tả, cách xử lý) — thứ tự in
+LOAI_CANH_BAO = (
+    ('khac_nd_sx', re.compile(r'thư mục hồ sơ đã có file cùng tên KHÁC nội dung'), '⚠',
+     'file trùng tên nhưng KHÁC nội dung với file đã có trong thư mục hồ sơ — không ghi đè, file nằm nguyên chỗ',
+     'kiểm tra tay: giữ bản đúng, bản kia đổi tên (hậu tố ghi chú, ví dụ "_2") hoặc bỏ'),
+    ('cung_nd_sx', re.compile(r'đã có file cùng nội dung trong thư mục hồ sơ'), '⚠',
+     'file đã có bản cùng nội dung trong thư mục hồ sơ — để nguyên bản ở ngoài', 'bỏ bản ở ngoài được'),
+    ('khong_pdf', re.compile(r'Không phải PDF'), '⚠', 'file không phải PDF — bỏ qua',
+     'chỉ PDF được OCR: ảnh rời thì gộp vào PDF của hồ sơ'),
+    ('zip', re.compile(r'ZIP trong thư mục đơn vị'), '⚠', 'ZIP trong thư mục đơn vị — không đọc',
+     'tải ZIP qua giao diện (tự giải nén vào thư mục đơn vị) hoặc giải nén vào đây'),
+    ('khac_nd_luu', re.compile(r'trùng tên nhưng KHÁC nội dung với file đã có'), '⚠',
+     'file trùng tên nhưng KHÁC nội dung với file đã có trong thư mục hồ sơ — lưu thêm thành "… (2).pdf"',
+     'kiểm tra tay bản nào đúng, đặt "Loại bỏ" cho dòng của bản sai'),
+    ('bo_trung', re.compile(r'trùng nội dung với file đã có trong'), '⚠', 'file trùng nội dung với file đã có — chỉ giữ một bản', ''),
+    ('cung_ma', re.compile(r'^Có \d+ file cùng mã (?P<ma>.+) loại (?P<loai>\w+):'), '⚠',
+     'hồ sơ có nhiều file cùng loại — giữ đủ, OCR cả', 'kiểm file nào đúng, bản thừa thì bỏ khỏi thư mục hồ sơ'),
+    ('hau_to', re.compile(r'^Tên file có hậu tố ghi chú'), '⚠', 'file có hậu tố ghi chú sau tên loại — mã hồ sơ lấy phần trước',
+     'kiểm mã hồ sơ đúng'),
+    ('nham_tm', re.compile(r'nhưng nằm trong thư mục hồ sơ'), '⚠', 'file nằm trong thư mục của hồ sơ khác (mã lấy theo tên file)',
+     'chuyển file về đúng thư mục hồ sơ'),
+    ('trung_khac_ma', re.compile(r'^Nội dung trùng \(sha256\) với (?P<ds>\[.*\]); khác mã hồ sơ'), 'ℹ',
+     'nhóm file trùng nội dung ở các mã hồ sơ khác nhau — không loại (thường một người có nhiều GCN, bình thường)', ''),
+    ('trung_nd', re.compile(r'^Nội dung trùng \(sha256\) với (?P<ds>\[.*\])'), '⚠', 'nhóm file trùng nội dung trong cùng hồ sơ — OCR cả',
+     'bản thừa thì bỏ khỏi thư mục hồ sơ'),
+)
+TRANG_THAI_FILE = {'bo_qua': 'bỏ qua', 'loi': 'lỗi'}
+
+
+def gom_canh_bao(muc, toi_da=VI_DU_TOI_DA):
+    """Cảnh báo từng file → dòng log gom theo loại (LOAI_CANH_BAO): '<biểu tượng> <số> <mô tả>: <tối đa toi_da ví dụ> (+N) — <cách xử
+    lý>'. muc: [(tên file, câu)] hoặc [(tên file, câu, trạng thái 'bo_qua' | 'loi')] (mục manifest không hợp lệ: câu là lý do). Cùng
+    một cặp / nhóm file (cảnh báo gắn vào mỗi file của nhóm) chỉ đếm một lần. Câu không thuộc loại nào: gom theo đúng câu đó."""
+    nhom = {}                                       # khóa loại → {khóa mục: ví dụ}
+    khac = {}                                       # câu lạ → [tên file]
+    for m in muc:
+        ten, cau, tt = (*m, '')[:3]
+        for khoa, mau, *_ in LOAI_CANH_BAO:
+            g = mau.search(cau)
+            if not g:
+                continue
+            if khoa == 'cung_ma':
+                k, vd = (g['ma'], g['loai']), f'{g["ma"]} ({g["loai"]})'
+            elif khoa in ('trung_khac_ma', 'trung_nd'):
+                try:
+                    ds = sorted({ten, *ast.literal_eval(g['ds'])})
+                except (ValueError, SyntaxError):
+                    ds = [ten]
+                k, vd = tuple(ds), ' = '.join(ds)
+            else:
+                k, vd = ten, ten
+            nhom.setdefault(khoa, {}).setdefault(k, vd)
+            break
+        else:
+            nhan = f'file {TRANG_THAI_FILE[tt]} — {cau}' if tt in TRANG_THAI_FILE else f'file — {cau}'
+            khac.setdefault(nhan, {})[ten] = ten
+    out = []
+    for khoa, _, bt, mo_ta, cach in LOAI_CANH_BAO:
+        if khoa in nhom:
+            vd = list(nhom[khoa].values())
+            out.append(f'   {bt} {len(vd)} {mo_ta}: {_vi_du(vd, toi_da)}' + (f' — {cach}' if cach else ''))
+    for nhan, ds in khac.items():
+        out.append(f'   ⚠ {len(ds)} {nhan}: {_vi_du(ds, toi_da)}')
+    return out
+
+
+def muc_tiep_nhan(entries):
+    """Mục manifest không hợp lệ hay có cảnh báo → [(tên, câu, trạng thái)] cho gom_canh_bao (bản đầy đủ: sheet "File bỏ qua - cảnh báo"
+    của bảng rà soát, dựng từ manifest)."""
+    return ([(e.ten_file, e.ly_do, e.trang_thai) for e in entries if e.trang_thai != 'ok']
+            + [(e.ten_file, w) for e in entries for w in e.canh_bao])
+
+
+def ghi_canh_bao_chi_tiet(td, muc, tieu_de):
+    """Bản đầy đủ của cảnh báo không có trong manifest (sắp xếp nguồn, file bỏ qua ở [0]) → dot/<phiên>/log/canh_bao_tiep_nhan_<giờ>.txt
+    (UTF-8 có BOM — mở bằng Notepad; bộ chạy kho đẩy cùng phiên). → đường dẫn hiển thị 'dot/<phiên>/log/<tên>'."""
+    p = td['LOG'] / f'canh_bao_tiep_nhan_{datetime.now():%Y%m%d_%H%M%S}.txt'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f'{tieu_de} — {datetime.now():%d/%m/%Y %H:%M}\n' + ''.join(f'{m[0]}: {m[1]}\n' for m in muc), encoding='utf-8-sig')
+    return f'dot/{td["DOT"].name}/log/{p.name}'
+
+
 def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
     """OCR và đối chiếu một hồ sơ; ảnh trang và <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF). Trả về (rows, số vấn đề, thống kê trang).
     Hàm độc lập để chạy được trong tiến trình con (--workers). id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — hồ sơ OCR lại vào cùng phiên
@@ -397,6 +563,10 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     cert = None
     pages_dir = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
     pages_dir.mkdir(parents=True, exist_ok=True)
+    loi_trang = []                            # lỗi của trang chưa OCR (status 'loi') → một dòng ✗ cho cả hồ sơ (dong_loi_ho_so)
+    if not skip_ocr:                          # tổng số trang cho dòng "đang đọc… x/y trang" của khung log (ui/core/logview.py)
+        print(f'   · {ma}: {sum(e.so_trang or 0 for e in docs["GCN"] + docs["GT"])} trang cần đọc '
+              f'({len(docs["GCN"])} file GCN, {len(docs["GT"])} file GT)', flush=True)
     for loai in ('GCN', 'GT'):
         for e in docs[loai]:
             pdf = ho_so_dir / e.duong_dan
@@ -418,11 +588,9 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                     stats['trang_text_layer'] += 1
                 if llm_ocr.is_quota_error(pr.error):
                     stats['trang_het_han_muc'] += 1
-                    print(f'   ✗ {ma}: {e.ten_file} trang {pr.page} — 9router HẾT HẠN MỨC, trang chưa OCR', flush=True)
-                elif pr.status == 'loi':
-                    print(f'   ✗ {ma}: {e.ten_file} trang {pr.page} — chưa OCR: {(pr.error or "")[:90]}', flush=True)
                 if pr.status == 'loi':
                     stats['trang_chua_ocr'] += 1
+                    loi_trang.append(pr.error or '')
             ho_so['documents'].append({
                 'file': e.ten_file, 'loai': loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten,
                 'pages': [{'page': p.page, 'image': p.image, 'engine': p.engine, 'status': p.status,
@@ -444,6 +612,9 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                               'thoi_han', 'nguon_goc', 'bien_dong', 'trang', 'issues'):
                         cert[k] += c[k]
                     cert['issues'].append(f'Nhiều file GCN cùng mã ({e.ten_file}): đã gộp ứng viên, kiểm tra lại')
+    if loi_trang:                             # cha (ocr_cac_ho_so) lấy ra trước khi cộng thống kê: cảnh báo dồn dập, câu tổng kết
+        print(dong_loi_ho_so(ma, loi_trang, sum(len(d['pages']) for d in ho_so['documents'])), flush=True)
+        stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in loi_trang))
     persons, orphans = extract.merge_cards(gt_cards)
     ho_so['people'] = persons
     ho_so['gt_orphans'] = orphans
@@ -491,7 +662,8 @@ CHE_DO = ('tat-ca', 'tiep-nhan', 'ocr', 'tong-hop')
 def chon_engine(engine, env, kiem_mang=True):
     """Kiểm engine OCR của máy này (--engine) và in tình trạng; llm mà không có khóa hoặc (kiem_mang) không gọi được model
     (llm_ocr.kiem_ket_noi — máy không chạy 9router) thì lùi về Tesseract nếu đang bật, không thì dừng TRƯỚC khi nhận hồ sơ nào.
-    → engine dùng (cũng ghi vào env['ocr_engine'])."""
+    Kết nối được thì gửi một yêu cầu thử chỉ chữ (llm_ocr.thu_model): bị từ chối vì tài khoản 9router / khóa / hạn mức → dừng như trên
+    với cách xử lý đúng nguyên nhân; quá tải / mạng lúc thử chỉ ⚠. → engine dùng (cũng ghi vào env['ocr_engine'])."""
     tess_on = getattr(config, 'TESSERACT_ENABLED', False)
     print('   Tesseract: ' + (f'{env["tesseract"] or "CHƯA CÀI"}; tessdata vie: {"có" if env["tessdata"] else "THIẾU"}' if tess_on
                              else 'đang tắt (config.TESSERACT_ENABLED = False) — không dự phòng, trang lỗi ghi "chưa OCR"'))
@@ -503,13 +675,29 @@ def chon_engine(engine, env, kiem_mang=True):
         if provs and kiem_mang:
             ok, ly_do = llm_ocr.kiem_ket_noi(provs)
             loi = None if ok else f'máy này không gọi được model OCR ({ly_do})'
+        thu = ''
+        if loi is None and kiem_mang:             # GET /models đạt cả khi tài khoản phía sau combo mất đăng nhập: thử một yêu cầu nhỏ
+            ok, loai, ly_do = llm_ocr.thu_model(provs)
+            if not ok and loai in llm_ocr.LOI_DUNG_SOM and not tess_on:
+                cach = {'tai_khoan_9router': 'Đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)',
+                        'khong_duoc_phep': 'Kiểm khóa NINE_ROUTER_API_KEY (setx hoặc .secrets/khoa_api.env) khớp khóa trong dashboard 9router',
+                        'het_han_muc': 'Kiểm Quota Tracker trong dashboard 9router (http://localhost:20128/dashboard), đợi hạn mức mở lại '
+                                       'hoặc thêm model vào combo'}[loai]
+                raise SystemExit(f'✗ Model OCR chưa dùng được — yêu cầu thử (chỉ chữ, không gửi ảnh) bị từ chối: {ly_do}. {cach}, rồi bấm '
+                                 'OCR mới lần nữa. Chưa tiếp nhận / OCR hồ sơ nào, phiên giữ nguyên')
+            if not ok and loai in llm_ocr.LOI_DUNG_SOM:
+                loi = f'yêu cầu thử tới model OCR bị từ chối ({ly_do})'
+            elif not ok:                          # quá tải / mạng chập chờn lúc thử: vẫn chạy, trang lỗi ghi "Chưa OCR xong"
+                print(f'   ⚠ Yêu cầu thử tới model OCR chưa được trả lời ({ly_do}) — vẫn chạy; nếu trang lỗi dồn dập log sẽ báo')
+            else:
+                thu = '; yêu cầu thử: đạt'
         if loi is None and not kiem_mang:         # --skip-ocr: không trang nào được gửi đi, cũng chưa kiểm 9router
             print('   OCR bằng LLM: ' + ', '.join(f"{p['name']} ({p['model']} @ {p['base_url']})" for p in provs)
                   + ' — --skip-ocr: không OCR, không gửi ảnh ra ngoài (chỉ lập manifest + ảnh trang), chưa kiểm kết nối 9router')
         elif loi is None:
             print('   OCR bằng LLM: ' + ', '.join(f"{p['name']} ({p['model']} @ {p['base_url']})" for p in provs)
                   + f' — ảnh giấy tờ được gửi ra ngoài máy; chờ tối đa {config.LLM_TIMEOUT:g} s/yêu cầu, dò hướng trang: {config.ROTATE_DETECT}'
-                  + (', đọc lại dòng viết tay' if config.LLM_DOC_LAI_VIET_TAY else ''))
+                  + (', đọc lại dòng viết tay' if config.LLM_DOC_LAI_VIET_TAY else '') + thu)
         elif tess_on:
             print(f'   ⚠ --engine llm nhưng {loi} → dùng Tesseract cục bộ')
             engine = 'tesseract'
@@ -728,6 +916,7 @@ def main():
                 raise SystemExit(f'✗ --ghi-de: {e}')
             print(f'   ⚠ --ghi-de: kết quả OCR cũ ({", ".join(x.name for x in cu)}) đã chuyển vào {cu_dir.name}/ — xóa tay khi chắc không cần')
 
+    canh0 = []
     if source.is_dir() and not args.khong_sap_xep:
         print(f'\n[0] Sắp xếp PDF rời trong {source} vào thư mục từng hồ sơ')
         from kho import sap_xep as kho_sap_xep
@@ -737,13 +926,19 @@ def main():
         except KhoLoi as e:
             raise SystemExit(f'✗ Sắp xếp nguồn trên kho Drive: {e}') from None
         moved = [r for r in res if r[1] and not r[2]]
+        canh0 = [(name, note) for name, sub, note in res if note]
         for name, sub, note in res:
-            print(f'   {"⚠" if note else "✓"} {name}' + (f' → {sub}/' if sub else '') + (f': {note}' if note else ''))
+            if not note:
+                print(f'   ✓ {name}' + (f' → {sub}/' if sub else ''))
+        for ln in gom_canh_bao(canh0):                # gom theo loại (31/10/2026); bản đầy đủ: ghi_canh_bao_chi_tiet
+            print(ln)
         print(f'   Đã chuyển {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ' if moved
               else '   Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
         if tren_kho and moved:
             print(f'   (dời ngay trên kho Drive: {tren_kho})')
     out_dir.mkdir(parents=True, exist_ok=True)
+    if canh0:
+        print(f'   Danh sách đầy đủ cảnh báo ở [0]: {ghi_canh_bao_chi_tiet(td, canh0, f"Bước 4 — cảnh báo sắp xếp nguồn {source}")}')
 
     print(f'\n[1] Tiếp nhận {args.source} → {td["HO_SO"]} (mỗi hồ sơ một thư mục)')
     batch_dir, entries = ingest.ingest(source, td['HO_SO'])
@@ -760,11 +955,10 @@ def main():
     print(f'   PDF hợp lệ: {n_ok} → {len(groups)} hồ sơ ({n_du} đủ GCN+GT'
           + (f', {n_chi_gcn} chỉ có GCN' if n_chi_gcn else '') + (f', {n_chi_gt} chỉ có GT' if n_chi_gt else '')
           + f'); bỏ qua: {n_skip}; lỗi: {n_err}')
-    for e in entries:
-        if e.trang_thai != 'ok':
-            print(f'   - [{e.trang_thai}] {e.ten_file}: {e.ly_do}')
-        for w in e.canh_bao:
-            print(f'   - [cảnh báo] {e.ten_file}: {w}')
+    for ln in gom_canh_bao(muc_tiep_nhan(entries)):      # gom theo loại; bản đầy đủ ở manifest → tab của bảng rà soát
+        print(ln)
+    if muc_tiep_nhan(entries):
+        print('   (danh sách đầy đủ: sheet "File bỏ qua - cảnh báo" của bảng rà soát)')
     if che_do == 'tiep-nhan':
         bang_ra_soat = write_ra_soat(out_dir, [], entries, groups, dung_lai=True)
         print('\n' + '=' * 80)
@@ -794,7 +988,8 @@ def main():
     print(f'   PDF hợp lệ {n_ok} / bỏ qua {n_skip} / lỗi {n_err}; hồ sơ {len(groups)} ({n_du} đủ GCN+GT, {n_chi_gcn} chỉ GCN, {n_chi_gt} chỉ GT); '
           f'trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}, Tesseract {stats["trang_tesseract"]}, text layer {stats["trang_text_layer"]}), lỗi {stats["trang_loi"]}, thiếu engine {stats["trang_thieu_engine"]}'
           + (f'; HẾT HẠN MỨC {stats["trang_het_han_muc"]} trang' if stats['trang_het_han_muc'] else '')
-          + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' if stats['trang_chua_ocr'] else ''))
+          + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' + (f' ({chuoi_nguyen_nhan(stats["nguyen_nhan"])})' if stats.get('nguyen_nhan') else '')
+             if stats['trang_chua_ocr'] else ''))
     print(f'   Dòng người–thửa: {len(all_rows)}; đủ C/D/I/J: {summary["du_CDIJ"]}; cần bổ sung: {summary["can_bo_sung"]}; '
           f'có vấn đề phải kiểm: {summary["dong_co_van_de"]}')
     print('=' * 80)
@@ -805,6 +1000,10 @@ def main():
             f'{len(roi)} hồ sơ ({", ".join(roi[:8])}{"…" if len(roi) > 8 else ""}) rơi vì tiến trình con bị ngắt (thiếu RAM / lỗi bản địa, thường '
             'không phải lỗi file): giảm "Hồ sơ xử lý song song" (--workers)'
             + ('; hồ sơ còn lại: sửa / xin lại file PDF' if len(roi) < len(ds) else '') + '; rồi chạy')
+        dung = [m for m in ds if ho_so_loi[m] == DUNG_SOM]
+        if dung:
+            cach = (f'{len(dung)} hồ sơ chưa OCR vì Bước 4 ngừng sớm (tài khoản trong 9router mất đăng nhập): {CACH_DUNG_SOM}'
+                    + ('; hồ sơ còn lại: sửa / xin lại file PDF' if len(dung) < len(ds) else '') + '; rồi chạy')
         raise SystemExit(f'✗ {len(ds)} hồ sơ lỗi khi OCR ({", ".join(ds[:8])}{"…" if len(ds) > 8 else ""}) — xem dòng ✗ ở trên; bảng rà soát '
                          f'có một dòng "Chưa OCR xong" cho mỗi hồ sơ này, các hồ sơ khác rà soát được ngay. {cach} '
                          'Bước 4 riêng các hồ sơ đó với mã phiên mới (đặt "Loại bỏ" cho dòng "Chưa OCR xong" ở phiên này)')
@@ -824,9 +1023,11 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
             for ma, docs in groups.items()}
     ho_so_loi = {}                            # mã → lỗi: một hồ sơ lỗi không dừng cả phiên (như vong_nhan_viec của phiên nhiều máy)
     t0 = datetime.now()
+    bao, nn_tong, bo = CanhBaoDonDap(theo_don_vi), Counter(), []     # cảnh báo lỗi dồn dập, trang lỗi theo nguyên nhân, hồ sơ ngừng sớm
 
     def _done(i, ma, rows, n_issues, st):
         giay = st.pop('giay', 0.0)
+        nn = st.pop('nguyen_nhan', None) or {}
         if chua_xong is not None and st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
             chua_xong[ma] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
@@ -835,6 +1036,10 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
         docs = groups[ma]
         print(f'   • [{i}/{len(groups)}] {ma}: GCN {len(docs["GCN"])} file, GT {len(docs["GT"])} file '
               f'→ {len(rows)} dòng người–thửa; vấn đề: {n_issues}  ({giay:.0f} s, tổng {(datetime.now() - t0).total_seconds() / 60:.1f} phút)', flush=True)
+        nn_tong.update(nn)
+        canh = bao.them(i, st.get('trang_ok', 0), nn)
+        if canh:
+            print(canh, flush=True)
 
     def _loi(i, ma, e):
         ho_so_loi[ma] = POOL_VO if isinstance(e, BrokenProcessPool) else f'{type(e).__name__}: {e}'
@@ -843,6 +1048,9 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
 
     if workers == 1:
         for i, (ma, job) in enumerate(jobs.items(), 1):
+            if bao.dung:                      # tài khoản 9router mất đăng nhập: không nhận hồ sơ mới
+                bo.append(ma)
+                continue
             try:
                 kq = process_ho_so(*job)
             except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả phiên
@@ -853,12 +1061,25 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
         with ProcessPoolExecutor(max_workers=workers) as pool:
             futs = {pool.submit(process_ho_so_star, job): ma for ma, job in jobs.items()}
             for i, fut in enumerate(as_completed(futs), 1):
+                if fut.cancelled():
+                    bo.append(futs[fut])
+                    continue
                 try:
                     kq = fut.result()
                 except Exception as e:  # noqa: BLE001 — như trên; tiến trình con bị ngắt → BrokenProcessPool cho mọi hồ sơ còn lại (_loi ghi POOL_VO)
                     _loi(i, futs[fut], e)
                     continue
                 _done(i, futs[fut], *kq)
+                if bao.dung:                  # hủy hồ sơ chưa bắt đầu; hồ sơ đang chạy làm nốt
+                    for f in futs:
+                        f.cancel()
+    for ma in bo:                             # như hồ sơ lỗi: dòng chờ "Chưa OCR xong", chưa có JSON nên lần OCR mới sau làm
+        ho_so_loi[ma] = DUNG_SOM
+        all_rows.extend(_dong_ho_so_loi(ma, groups[ma], DUNG_SOM, theo_don_vi))
+    if bo:
+        print(f'   ✗ Ngừng nhận hồ sơ mới: {len(bo)} hồ sơ chưa OCR ({_vi_du(sorted(bo))}) — '
+              + ('lần OCR mới sau sẽ làm' if theo_don_vi else 'chạy lại với mã phiên mới'), flush=True)
+    stats['nguyen_nhan'] = dict(nn_tong)      # câu tổng kết: trang lỗi theo nguyên nhân (tong_ket.json chỉ lấy TRANG_KEYS)
     all_rows.sort(key=lambda r: (r['_ma_ho_so'], int(r['_id'].rsplit('#', 1)[1])))
     t1 = datetime.now()
     tong_giay = (t1 - t0).total_seconds()
@@ -866,14 +1087,19 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
         print(f'   ⏱ {len(groups)} hồ sơ trong {tong_giay / 60:.1f} phút — trung bình {tong_giay / len(groups):.0f} giây/hồ sơ '
               f'({workers} hồ sơ chạy cùng lúc)', flush=True)
     giu = 'chỉ hồ sơ chưa OCR xong được OCR lại, hồ sơ đã OCR tốt và bảng đã rà soát giữ nguyên'
+    theo_nn = f' — theo nguyên nhân: {chuoi_nguyen_nhan(nn_tong)}' if len(nn_tong) > 1 else ''
     if stats['trang_het_han_muc']:
-        print(f'\n✗ HẾT HẠN MỨC 9router: {stats["trang_het_han_muc"]} trang chưa OCR được.\n'
+        print(f'\n✗ HẾT HẠN MỨC 9router: {stats["trang_het_han_muc"]} trang chưa OCR được{theo_nn}.\n'
               '   Kiểm Quota Tracker trong dashboard 9router (http://localhost:20128/dashboard), đợi hạn mức mở lại hoặc thêm model vào combo,\n'
               + (f'   rồi bấm OCR mới lần nữa (bảng rà soát ghi rõ hồ sơ/trang "Chưa OCR xong"): {giu}.' if theo_don_vi else
                  '   rồi chạy lại các hồ sơ bị ảnh hưởng với mã phiên mới (bảng rà soát ghi rõ hồ sơ/trang bị ảnh hưởng).'), flush=True)
     elif stats['trang_chua_ocr']:
-        print(f'\n✗ {stats["trang_chua_ocr"]} trang chưa OCR được (hết giờ chờ / lỗi nhà cung cấp — xem dòng ✗ ở trên); '
-              'các hồ sơ đó được phân loại "Chưa OCR xong": '
+        qua_tai = sum(nn_tong[x] for x in llm_ocr.QUA_TAI)
+        cach = '; '.join(c for n, c in ((nn_tong['tai_khoan_9router'], 'đăng nhập lại tài khoản đó trong dashboard 9router'),
+                                        (nn_tong['khoa_sai'], 'kiểm khóa NINE_ROUTER_API_KEY khớp dashboard 9router'),
+                                        (qua_tai, 'giảm "Hồ sơ xử lý song song", kiểm dashboard 9router')) if n)
+        print(f'\n✗ {stats["trang_chua_ocr"]} trang chưa OCR được — {chuoi_nguyen_nhan(nn_tong) or "lỗi nhà cung cấp"} (dòng ✗ từng hồ sơ ở '
+              'trên); các hồ sơ đó được phân loại "Chưa OCR xong": ' + (f'{cach}, rồi ' if cach else '')
               + (f'bấm OCR mới lần nữa — {giu}.' if theo_don_vi else 'chạy lại với mã phiên mới.'), flush=True)
     return all_rows, stats, ho_so_loi, t0, t1
 
@@ -1086,18 +1312,21 @@ def ocr_theo_don_vi(args, td, env):
     except KhoLoi as e:
         raise SystemExit(f'✗ Nguồn của đơn vị trên kho Drive: {e}') from None
     moved = [r for r in res if r[1] and not r[2]]
+    canh0 = [(name, note) for name, sub, note in res if sub and note]      # tên sai: phan_tich_nguon dưới đây
     for name, sub, note in res:
-        if sub:                                       # tên sai in ở dưới (phan_tich_nguon)
-            print(f'   {"⚠" if note else "✓"} {name}' + (f': {note}' if note else f' → {sub}/{ingest.ten_dich(name)}'))
+        if sub and not note:
+            print(f'   ✓ {name} → {sub}/{ingest.ten_dich(name)}')
+    for ln in gom_canh_bao(canh0):                    # gom theo loại (31/10/2026); bản đầy đủ: ghi_canh_bao_chi_tiet
+        print(ln)
     if moved:
         print(f'   Đã xếp {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ' + (' (ngay trên kho Drive)' if tren_kho else ''))
     ho_so, sai, zips = ingest.phan_tich_nguon(files)
     print(f'   Nguồn có {len(ho_so)} hồ sơ ({sum(len(v) for v in ho_so.values())} PDF)')
-    for rel, why in sai:
-        print(f'   ⚠ bỏ qua {rel}: {why}')
-    for rel in zips:
-        print(f'   ⚠ bỏ qua {rel}: ZIP trong thư mục đơn vị không được đọc — tải ZIP qua giao diện (tự giải nén vào thư mục đơn vị) '
-              'hoặc giải nén vào đây')
+    muc_nguon = [(rel, why, 'bo_qua') for rel, why in sai] + [(rel, 'ZIP trong thư mục đơn vị không được đọc') for rel in zips]
+    for ln in gom_canh_bao(muc_nguon):
+        print(ln)
+    muc0 = canh0 + muc_nguon
+    tieu_de0 = f'Bước 4 — cảnh báo sắp xếp / liệt kê nguồn của đơn vị {don_vi} ({nguon})'
 
     print('\n[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)')
     if args.ghi_de:
@@ -1163,6 +1392,10 @@ def ocr_theo_don_vi(args, td, env):
     cu = config.ket_qua_ocr_cu(td)
     co_phien = bool(cu) or any(x['phien'] == dot for ds in da.values() for x in ds)
     if not moi and not lam_lai and (args.ghi_de or not co_phien):
+        if muc0 and td['DOT'].exists():
+            print(f'   Danh sách đầy đủ cảnh báo ở [0]: {ghi_canh_bao_chi_tiet(td, muc0, tieu_de0)}')
+        elif muc0:                                        # phiên chưa có thư mục: không tạo chỉ để ghi file — in đủ ở đây
+            print('   Cảnh báo ở [0] (đầy đủ):\n' + '\n'.join(f'     {m[0]}: {m[1]}' for m in muc0))
         print('\n' + '=' * 80)
         print('✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' + (' — nguồn trống, không dời kết quả cũ' if args.ghi_de and not ho_so else '')
               + f' (đơn vị {don_vi}; tải hồ sơ vào {nguon} rồi chạy lại)'
@@ -1271,6 +1504,8 @@ def ocr_theo_don_vi(args, td, env):
         da[khoa(ma)] = [x for x in da[khoa(ma)] if x['phien'] != dot]
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    if muc0:
+        print(f'   Danh sách đầy đủ cảnh báo ở [0]: {ghi_canh_bao_chi_tiet(td, muc0, tieu_de0)}')
     entries, groups = [], {}
     if chon:
         print(f'\n[2] Tiếp nhận {len(moi)} hồ sơ chưa OCR' + (f' + {len(lam_lai)} hồ sơ OCR lại' if lam_lai else '')
@@ -1280,11 +1515,10 @@ def ocr_theo_don_vi(args, td, env):
         n_ok = sum(1 for e in entries if e.trang_thai == 'ok')
         print(f'   PDF hợp lệ: {n_ok} → {len(groups)} hồ sơ ({sum(1 for g in groups.values() if g["GCN"] and g["GT"])} đủ GCN+GT)'
               f'; bỏ qua: {sum(1 for e in entries if e.trang_thai == "bo_qua")}; lỗi: {sum(1 for e in entries if e.trang_thai == "loi")}')
-        for e in entries:
-            if e.trang_thai != 'ok':
-                print(f'   - [{e.trang_thai}] {e.ten_file}: {e.ly_do}')
-            for w in e.canh_bao:
-                print(f'   - [cảnh báo] {e.ten_file}: {w}')
+        for ln in gom_canh_bao(muc_tiep_nhan(entries)):  # gom theo loại; bản đầy đủ ở manifest → tab của bảng rà soát
+            print(ln)
+        if muc_tiep_nhan(entries):
+            print('   (danh sách đầy đủ: sheet "File bỏ qua - cảnh báo" của bảng rà soát)')
     workers = max(1, args.workers)
     cx_moi = {}                                           # hồ sơ lần này còn trang chưa OCR được → tong_ket 'ho_so_chua_xong'
     if groups:
@@ -1447,7 +1681,8 @@ def ocr_theo_don_vi(args, td, env):
     if groups:
         print(f'⏱ OCR {len(groups)} hồ sơ trong {(t1 - t0).total_seconds() / 60:.1f} phút ({t0:%H:%M:%S} → {t1:%H:%M:%S}, {workers} hồ sơ '
               f'chạy cùng lúc); trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}), lỗi {stats["trang_loi"]}'
-              + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' if stats['trang_chua_ocr'] else ''))
+              + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' + (f' ({chuoi_nguyen_nhan(stats["nguyen_nhan"])})' if stats.get('nguyen_nhan') else '')
+                 if stats['trang_chua_ocr'] else ''))
     print('   Bước tiếp: trang Rà soát OCR (phiên ' + dot + '), đối chiếu ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm"; tải thêm hồ sơ '
           'thì bấm OCR mới lần nữa — chỉ hồ sơ chưa OCR / chưa OCR xong được làm')
     print('=' * 80)
@@ -1460,6 +1695,10 @@ def ocr_theo_don_vi(args, td, env):
         cach = ('Sửa / xin lại file PDF (thay trong thư mục hồ sơ của đơn vị)' if not roi else
                 f'{len(roi)} hồ sơ rơi vì tiến trình con bị ngắt (thiếu RAM / lỗi bản địa, thường không phải lỗi file): giảm "Hồ sơ xử lý '
                 'song song" (--workers)' + ('; hồ sơ còn lại: sửa / xin lại file PDF' if len(roi) < len(ds) else ''))
+        dung = [m for m in ds if ho_so_loi[m] == DUNG_SOM]
+        if dung:
+            cach = (f'{len(dung)} hồ sơ chưa OCR vì Bước 4 ngừng sớm (tài khoản trong 9router mất đăng nhập): {CACH_DUNG_SOM}'
+                    + ('; hồ sơ còn lại: sửa / xin lại file PDF' if len(dung) < len(ds) else ''))
         raise SystemExit(f'✗ {len(ds)} hồ sơ lỗi khi OCR ({", ".join(ds[:8])}{"…" if len(ds) > 8 else ""}) — xem dòng ✗ ở trên; bảng rà soát '
                          f'có một dòng "Chưa OCR xong" cho mỗi hồ sơ này, các hồ sơ khác rà soát được ngay. {cach} rồi bấm OCR mới lần '
                          'nữa: hồ sơ chưa có kết quả được OCR lại, dòng "Chưa OCR xong" tự đặt Loại bỏ')

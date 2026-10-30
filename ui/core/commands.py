@@ -180,9 +180,10 @@ def ket_noi_ocr():
 
 
 def dong_model_ocr():
-    """Dòng "Sẵn sàng?" về model OCR (Bước 0 luồng OCR, Bước 4) → (đạt, thông điệp)."""
+    """Dòng "Sẵn sàng?" về model OCR (Bước 0 luồng OCR, Bước 4) → (đạt, thông điệp). Chỉ là kiểm kết nối (GET /models, không gọi model
+    mỗi lượt vẽ): 9router đạt cả khi tài khoản phía sau combo mất đăng nhập — Bước 4 tự gửi một yêu cầu thử trước khi chạy (31/10/2026)."""
     ok, ly_do = ket_noi_ocr()
-    return (True, f'Model OCR: {ly_do}') if ok else (False, f'Máy này không gọi được model OCR ({ly_do}) — OCR mới chỉ chạy ở máy có '
+    return (True, f'Model OCR: {ly_do} — mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR') if ok else (False, f'Máy này không gọi được model OCR ({ly_do}) — OCR mới chỉ chạy ở máy có '
                                                            '9router; Chỉ tạo lại bảng rà soát vẫn chạy được')
 
 
