@@ -153,11 +153,14 @@ class Bang:
         return pd.DataFrame([{t: (kieu.chuoi(r.get(t)) or None) for t in tieu_de} for r in dong], columns=tieu_de)
 
     # ---------- ghi theo khóa ----------
-    def upsert_theo_khoa(self, ref, cot, khoa, dong, cot_ghi=None, ky_vong=None, them_moi=False, kiem_lai=True, trung_ghi_dong_dau=False):
+    def upsert_theo_khoa(self, ref, cot, khoa, dong, cot_ghi=None, ky_vong=None, them_moi=False, kiem_lai=True, trung_ghi_dong_dau=False,
+                         ky_vong_ca_dong=False):
         """Ghi `dong` (danh sách dict có cột khóa) vào các dòng có sẵn theo khóa. cot_ghi: cột được ghi ở dòng có sẵn (mặc định mọi
         cột MAY trừ khóa và công thức); cột NGUOI phải có ky_vong {khóa: {cột: giá trị lúc đọc}}. them_moi: khóa chưa có thì thêm dòng
         (máy khác vừa thêm cùng khóa → xung đột, không thêm trùng). trung_ghi_dong_dau: khóa trùng trong bảng thì ghi vào dòng đầu và
-        cảnh báo dòng thừa thay vì từ chối (bảng chỉ mục mọi cột của máy — TRANG_THAI)."""
+        cảnh báo dòng thừa thay vì từ chối (bảng chỉ mục mọi cột của máy — TRANG_THAI). ky_vong_ca_dong: mọi cột trong ky_vong của một
+        dòng (kể cả cột không ghi) phải còn như lúc đọc, lệch một ô thì không ghi ô nào của dòng đó (xung đột) — ghi quyết theo cả dòng
+        đã đọc (bảng rà soát: dòng cũ của hồ sơ OCR lại chỉ đặt Loại bỏ khi mọi ô vẫn bằng giá trị máy đọc, rà soát R4-4)."""
         cd = {c.ten: c for c in cot}
         if cot_ghi is None:
             cot_ghi = [c.ten for c in cot if c.chu == MAY and c.kieu != CONG_THUC and c.ten != khoa]
@@ -187,6 +190,14 @@ class Bang:
                     kq.canh_bao.append(f'Khóa "{k}" trùng trong bảng "{ref.tab}" (dòng {", ".join(map(str, trung[k]))}) — ghi vào dòng '
                                        f'{so}; xóa dòng thừa trên Sheet')
                 n_truoc = len(can_ghi) + len(kq.xung_dot)
+                if ky_vong_ca_dong:
+                    kv = ky_vong.get(k, {})
+                    lech = [c for c, v in kv.items() if c in vt and c in cd
+                            and not kieu.bang_nhau(hien[vt[c]] if vt[c] < len(hien) else '', v, cd[c])]
+                    if lech:
+                        kq.xung_dot += [{'khoa': k, 'cot': c, 'ly_do': 'đã được sửa ở trình duyệt', 'ky_vong': kv[c],
+                                         'hien_tai': hien[vt[c]] if vt[c] < len(hien) else ''} for c in lech]
+                        continue
                 for c in cot_ghi:
                     if c not in d:
                         continue

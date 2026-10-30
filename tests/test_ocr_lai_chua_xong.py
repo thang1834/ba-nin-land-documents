@@ -209,14 +209,17 @@ def test_rv4_dong_cu_da_ra_soat_thi_giu_va_canh_bao(b4, dia_ban_tam, monkeypatch
     assert 'Data gốc 7 dòng' in out, out[-800:]
 
 
-def test_rv4_ocr_lai_xong_ma_noi_bang_hong_lan_sau_bu_dong_moi_va_loai_bo_dong_cu(b4, dia_ban_tam, monkeypatch, capsys):
+def test_rv4_ocr_lai_xong_ma_noi_bang_hong_lan_sau_bu_dong_moi_giu_dong_cu(b4, dia_ban_tam, monkeypatch, capsys):
     """Như RV-8 cho hồ sơ OCR lại: lần OCR lại xong (tong_ket đã bỏ hồ sơ khỏi 'ho_so_chua_xong') mà bảng đang mở trong Excel → lần sau
-    không OCR gì nhưng vẫn bù dòng mới HS1#2 từ JSON (bảng chỉ có dòng cũ HS1#1) và đặt Loại bỏ cho dòng cũ."""
+    không OCR gì nhưng vẫn bù dòng mới HS1#3, #4 từ JSON (bảng chỉ có dòng cũ). Dòng cũ khi đó không còn giá trị máy đọc để so (JSON cũ
+    đọc ở lượt trước, đã dời vào _cu_) → giữ nguyên + ⚠, kể cả dòng người kiểm đã gõ tay giá trị mà vẫn "Chưa kiểm" (R4-1: trước đây đặt
+    Loại bỏ — Bước 5 không xuất giá trị người kiểm đã sửa)."""
     goi, het = [], {'HS1'}
-    _chuan_bi(b4, monkeypatch, goi, het)
+    _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
     ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'H': 'GO TAY TU ANH'}})
     het.clear()
     noi_that = review.noi_review
 
@@ -225,19 +228,22 @@ def test_rv4_ocr_lai_xong_ma_noi_bang_hong_lan_sau_bu_dong_moi_va_loai_bo_dong_c
     monkeypatch.setattr(review, 'noi_review', mo_trong_excel)
     with pytest.raises(SystemExit, match='Chưa nối được dòng'):
         _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    assert 'ho_so_chua_xong' not in _tk(td) and set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS2#1'}
+    assert 'ho_so_chua_xong' not in _tk(td) and set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS1#2', 'HS2#1'}
     monkeypatch.setattr(review, 'noi_review', noi_that)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    assert goi == [] and 'bù 1 hồ sơ có JSON mà bảng chưa có dòng' in out and '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out, out
+    assert goi == [] and 'bù 1 hồ sơ có JSON mà bảng chưa có dòng' in out and 'cũ đặt Loại bỏ' not in out, out
+    assert 'không còn giá trị máy đọc cũ để so — giữ nguyên: HS1#1, HS1#2' in out, out
     bang = _bang(td['RA_SOAT'])
-    assert set(bang) == {'HS1#1', 'HS1#2', 'HS2#1'} and bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_LOAI
-    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
+    assert all(bang[i]['Trạng thái rà soát'] == review.STATUS_CHUA for i in ('HS1#1', 'HS1#2', 'HS1#3', 'HS1#4'))
+    assert bang['HS1#1']['H · Họ và tên'] == 'GO TAY TU ANH'
 
 
 def test_rv4_ocr_lai_ma_loi_han_lan_sau_danh_so_sau_dong_cu(b4, dia_ban_tam, monkeypatch, capsys):
     """Lần OCR lại hồ sơ chưa OCR xong mà hồ sơ ném lỗi hẳn (không còn JSON — thư mục cũ đã dời vào _cu_): hồ sơ thành "lỗi khi OCR" (dòng
-    chờ #0), dòng cũ HS1#1 giữ; lần sau OCR được thì dòng mới đánh số sau dòng cũ (HS1#2, không trùng HS1#1), HS1#1 và HS1#0 đặt Loại bỏ."""
+    chờ #0), dòng cũ HS1#1 giữ; lần sau OCR được thì dòng mới đánh số sau dòng cũ (HS1#2, không trùng HS1#1), dòng chờ HS1#0 đặt Loại bỏ;
+    HS1#1 không còn giá trị máy đọc để so (JSON cũ đã dời ở lần trước) → giữ nguyên + ⚠ (R4-1)."""
     goi, het, hong = [], {'HS1'}, set()
     _chuan_bi(b4, monkeypatch, goi, het, hong=hong)
     ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
@@ -252,10 +258,11 @@ def test_rv4_ocr_lai_ma_loi_han_lan_sau_danh_so_sau_dong_cu(b4, dia_ban_tam, mon
     hong.clear()
     het.clear()
     goi.clear()
-    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     bang = _bang(td['RA_SOAT'])
     assert goi == ['HS1'] and set(bang) == {'HS1#0', 'HS1#1', 'HS1#2', 'HS2#1'}, set(bang)
-    assert bang['HS1#0']['Trạng thái rà soát'] == bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_LOAI
+    assert bang['HS1#0']['Trạng thái rà soát'] == review.STATUS_LOAI and bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert 'giữ nguyên: HS1#1' in out, out
     assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA and _tk(td)['ocr_lai']['HS1']['lan'] == 2
 
 
@@ -270,6 +277,128 @@ def test_rv4_chi_tao_lai_bang_tinh_lai_chua_xong_tu_json(b4, dia_ban_tam, monkey
     td['TONG_KET'].write_text(json.dumps(tk), encoding='utf-8')
     _chay(b4, monkeypatch, capsys, '--dot', PHIEN, '--chi-tao-ra-soat')
     assert _tk(td)['ho_so_chua_xong'] == {'HS1': 1}
+
+
+def test_r41_lan_ocr_lai_thu_hai_giu_dong_cu_nguoi_kiem_da_sua_gia_tri(b4, dia_ban_tam, monkeypatch, capsys):
+    """R4-1: hết hạn mức hai lần. Lần 1 HS1#1, #2; người kiểm gõ tay H vào HS1#1 (vẫn "Chưa kiểm"). Lần 2 vẫn hết hạn mức: HS1#1 giữ (⚠),
+    HS1#2 chưa ai đụng → Loại bỏ, dòng mới #3, #4. Lần 3 OCR được: JSON cũ đọc lần này chỉ có #3, #4 — HS1#1 không còn giá trị máy đọc
+    để so → giữ nguyên + ⚠ (trước đây đặt Loại bỏ vì chỉ xét trạng thái + ghi chú), #3, #4 chưa ai đụng → Loại bỏ."""
+    goi, het = [], {'HS1'}
+    _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'H': 'GO TAY TU ANH'}})
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # lần 2: vẫn hết hạn mức
+    bang = _bang(td['RA_SOAT'])
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA and 'giữ nguyên: HS1#1;' in out, out
+    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_LOAI and set(bang) == {f'HS1#{n}' for n in range(1, 5)}
+    het.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # lần 3: OCR được
+    bang = _bang(td['RA_SOAT'])
+    assert set(bang) == {f'HS1#{n}' for n in range(1, 7)}, set(bang)
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA and bang['HS1#1']['H · Họ và tên'] == 'GO TAY TU ANH'
+    assert [bang[f'HS1#{n}']['Trạng thái rà soát'] for n in range(2, 7)] == [review.STATUS_LOAI] * 3 + [review.STATUS_CHUA] * 2
+    assert '2 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out and 'giữ nguyên: HS1#1;' in out, out
+
+
+def test_r42_dung_sau_khi_doi_cu_lan_sau_noi_dong_moi_khong_trung_id(b4, dia_ban_tam, monkeypatch, capsys):
+    """R4-2: lần 2 OCR lại HS1 — ho_so/HS1/ cũ đã dời vào _cu_, bấm Dừng trước khi HS1 ghi JSON (tong_ket chưa ghi id_dau). Lần 3 HS1
+    thành "chưa OCR" (không còn JSON ở phiên) nhưng vẫn đánh số sau ID máy đọc đang có trong bảng (#3, #4 — trước đây #1, #2 trùng dòng
+    cũ, hàm nối bỏ hết, bảng giữ dòng "Chưa OCR xong"); dòng cũ không còn giá trị máy đọc để so → giữ + ⚠ (R4-1); tong_ket xong hẳn."""
+    goi, het = [], {'HS1'}
+    _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))],
+                       dia_ban_tam.thu_muc_nguon_ocr(DV))
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    het.clear()
+    that = ocr_trang(b4, goi, het, so_dong={'HS1': 2})
+
+    def bi_dung(ma, *a, **k):
+        raise KeyboardInterrupt('Dừng (giả)')
+    monkeypatch.setattr(b4, 'process_ho_so', bi_dung)
+    with pytest.raises(KeyboardInterrupt):
+        _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert list(td['DOT'].glob('_cu_*/ho_so/HS1/HS1.json')) and not (td['HO_SO'] / 'HS1' / 'HS1.json').exists()
+    assert _tk(td)['ho_so_chua_xong'] == {'HS1': 1} and 'ocr_lai' not in _tk(td)
+    monkeypatch.setattr(b4, 'process_ho_so', that)
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert goi == ['HS1'] and 'ra_soat.xlsx: thêm 2 dòng' in out and 'giữ nguyên: HS1#1, HS1#2;' in out, out
+    js = json.loads((td['HO_SO'] / 'HS1' / 'HS1.json').read_text(encoding='utf-8'))
+    assert js['id_dau'] == 3 and [r['_id'] for r in js['rows']] == ['HS1#3', 'HS1#4']
+    bang = _bang(td['RA_SOAT'])
+    assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
+    assert all(bang[f'HS1#{n}']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong' for n in (1, 2))
+    assert all(bang[f'HS1#{n}']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J' for n in (3, 4))
+    assert all(r['Trạng thái rà soát'] == review.STATUS_CHUA for r in bang.values())
+    tk = _tk(td)
+    assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1'] == {'lan': 1, 'id_dau': 3, 'id_cuoi': 4}, tk
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # không còn gì: không OCR, không nối thêm
+    assert goi == [] and len(_bang(td['RA_SOAT'])) == 5 and 'giữ nguyên:' not in out, out
+
+
+def test_r42_ho_so_tam_ra_khoi_manifest_giu_ocr_lai_va_khong_trung_id(b4, dia_ban_tam, monkeypatch, capsys):
+    """R4-2: hồ sơ chưa OCR xong đã OCR lại một lần (ocr_lai id_cuoi 2); lần sau mọi PDF của nó bị thay bằng file hỏng → kết quả cũ dời
+    _cu_, hồ sơ tạm ra khỏi manifest (không OCR) — tong_ket vẫn giữ mục 'ocr_lai' (trước đây bị lọc mất); thay lại PDF tốt → dòng mới
+    đánh số sau mọi dòng cũ (#3), không trùng."""
+    goi, het = [], {'HS1'}
+    _chuan_bi(b4, monkeypatch, goi, het)
+    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)                                    # OCR lại lần 1: vẫn hết hạn mức → HS1#2
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    assert _tk(td)['ocr_lai']['HS1'] == {'lan': 1, 'id_dau': 2, 'id_cuoi': 2}
+    (nguon / 'HS1' / 'HS1 - GT.pdf').write_bytes(b'khong phai pdf')                  # thay bằng file hỏng
+    goi.clear()
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    tk = _tk(td)
+    assert goi == [] and tk['ocr_lai']['HS1']['id_cuoi'] == 2 and 'ho_so_chua_xong' not in tk, tk
+    (nguon / 'HS1' / 'HS1 - GT.pdf').write_bytes(P('1x'))                             # thay lại bản tốt, hạn mức đã mở
+    het.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    bang = _bang(td['RA_SOAT'])
+    assert goi == ['HS1'] and set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS2#1'}, (set(bang), out)
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_LOAI and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert bang['HS1#3']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J' and 'giữ nguyên: HS1#2;' in out, out
+    assert _tk(td)['ocr_lai']['HS1'] == {'lan': 2, 'id_dau': 3, 'id_cuoi': 3}
+
+
+def test_r43_dung_sau_khi_ocr_lai_xong_lan_sau_khong_ocr_lai(b4, dia_ban_tam, monkeypatch, capsys):
+    """R4-3: lần 2 HS1 OCR lại xong (JSON mới toàn trang ok, id_dau 2) rồi bấm Dừng khi đang OCR HS3 (trước khi ghi tong_ket). Lần 3:
+    tong_ket cũ vẫn ghi HS1 chưa OCR xong nhưng JSON hiện có đã đủ trang → không OCR lại (không tốn hạn mức), bỏ khỏi 'ho_so_chua_xong',
+    dòng HS1#2 bù từ JSON; dòng cũ HS1#1 không còn giá trị máy đọc để so → giữ + ⚠."""
+    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    goi, het = [], {'HS1'}
+    _chuan_bi(b4, monkeypatch, goi, het)
+    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t'))], nguon)
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    het.clear()
+    ingest.luu_tai_len([('HS3 - GCN.pdf', P('3g'))], nguon)
+    that = ocr_trang(b4, goi, het)
+
+    def ocr(ma, *a, **k):
+        if ma == 'HS3':
+            raise KeyboardInterrupt('Dừng (giả)')
+        return that(ma, *a, **k)
+    monkeypatch.setattr(b4, 'process_ho_so', ocr)
+    with pytest.raises(KeyboardInterrupt):
+        _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert _tk(td)['ho_so_chua_xong'] == {'HS1': 1}
+    monkeypatch.setattr(b4, 'process_ho_so', that)
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert goi == ['HS3'] and '1 hồ sơ đã OCR lại xong ở lần chạy trước (dừng trước khi ghi tổng kết) — không OCR lại: HS1' in out, out
+    assert 'bù 1 hồ sơ có JSON mà bảng chưa có dòng' in out and 'giữ nguyên: HS1#1;' in out, out
+    bang = _bang(td['RA_SOAT'])
+    assert set(bang) == {'HS1#1', 'HS1#2', 'HS3#1'} and bang['HS1#2']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J', set(bang)
+    tk = _tk(td)
+    assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1'] == {'lan': 1, 'id_dau': 2, 'id_cuoi': 2}, tk
+    assert config.tinh_trang_don_vi(DV)['chua_xong'] == {}
 
 
 def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monkeypatch):
@@ -342,6 +471,44 @@ def test_rv4_kho_ocr_lai_ho_so_chua_xong_khong_xung_dot(b4, kgu, monkeypatch, ca
     assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1']['lan'] == 1 and tk['dong_sau_tach'] == 2, tk
     kho_ui.lam_moi()
     assert kho_ui.tinh_trang_don_vi(DV)['chua_xong'] == {}
+
+
+def test_r44_kho_dong_cu_sua_tren_trinh_duyet_khong_bi_loai_bo(b4, kgu, monkeypatch, capsys):
+    """Sheet: dòng cũ người kiểm đã gõ tay giá trị (vẫn "Chưa kiểm") trước khi bấm OCR mới thì giữ; dòng cũ khác bị người kiểm sửa ô trên
+    trình duyệt ĐÚNG lúc bộ chạy đã đọc bảng mà chưa ghi (R4-4: trước đây kỳ vọng chỉ cột trạng thái + ghi chú nên vẫn đặt Loại bỏ) thì
+    cũng giữ (kỳ vọng cả dòng — upsert_theo_khoa(ky_vong_ca_dong=True)) và báo ⚠; dòng chưa ai đụng → Loại bỏ."""
+    import chay_tren_kho
+    from kho import bang as B
+    from kho.bang import BangRef
+    k, b, kho_ui = kgu.k, kgu.b, kgu.kho_ui
+    goi, het = [], {'HS1'}
+    _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 3})
+    kho_ui.tai_len_ho_so(DV, [('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))])
+    argv = ['--buoc', '4', '--dia-ban', 't/p', '--', '4_ocr_processor.py', '--don-vi', DV, '--dia-ban', 't/p', '--engine', 'llm']
+    chay = _chay_trong(b4, monkeypatch, kgu.root)
+    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0
+    bang, t = _bang_kho(k, b)
+    review.sua_ra_soat_sheets(b, BangRef(t.id, review.SHEET), {'HS1#1': {'H': 'GO TAY'}}, bang)
+    goc_upsert = B.Bang.upsert_theo_khoa
+
+    def sua_giua_chung(self, ref, cot, khoa, dong, **kw):
+        if any(d.get('ID dòng') == 'HS1#2' and d.get('Trạng thái rà soát') == review.STATUS_LOAI for d in dong):
+            hien, _ = _bang_kho(k, b)                                                  # người kiểm sửa ô trên trình duyệt lúc này
+            review.sua_ra_soat_sheets(b, ref, {'HS1#2': {'I': '001122334455'}}, hien)
+        return goc_upsert(self, ref, cot, khoa, dong, **kw)
+    monkeypatch.setattr(B.Bang, 'upsert_theo_khoa', sua_giua_chung)
+    het.clear()
+    k.quen_thu_muc()
+    capsys.readouterr()
+    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0
+    out = capsys.readouterr().out
+    bang, _ = _bang_kho(k, b)
+    assert set(bang) == {f'HS1#{n}' for n in range(1, 7)}, set(bang)
+    assert bang['HS1#1']['_trang_thai'] == review.STATUS_CHUA and bang['HS1#1']['H'] == 'GO TAY'
+    assert bang['HS1#2']['_trang_thai'] == review.STATUS_CHUA and bang['HS1#2']['I'] == '001122334455'
+    assert bang['HS1#3']['_trang_thai'] == review.STATUS_LOAI and 'Đã OCR lại' in bang['HS1#3']['_ghi_chu_kiem']
+    assert '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out and 'giữ nguyên: HS1#1, HS1#2;' in out, out[-2500:]
+    assert json.loads(k.doc_bytes(f't/p/dot/{PHIEN}/ho_so/HS1/HS1.json'))['id_dau'] == 4
 
 
 # ---------------------------------------------------------------- giao diện

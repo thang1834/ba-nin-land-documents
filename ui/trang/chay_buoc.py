@@ -343,7 +343,8 @@ def ve(luong):
                         st.caption(td['pha'])
                 with st.popover('⏹ Dừng'):             # nhãn chung mọi trang, luôn qua hộp xác nhận
                     st.warning('Dừng sẽ giết cả tiến trình con. Bước 4 dừng giữa chừng: bấm ▶ Chạy (OCR mới) lần nữa — chỉ hồ sơ chưa '
-                               'có kết quả được OCR.')
+                               'có kết quả hoặc chưa OCR xong (kể cả hồ sơ đang OCR lại dở) được OCR; dòng mới đánh số tiếp, không trùng '
+                               'dòng cũ.')
                     if st.button('Xác nhận dừng', type='primary', key=k('xac_nhan_dung')):
                         runner.stop()
                         st.rerun()

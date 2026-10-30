@@ -441,10 +441,11 @@ def da_ra_soat(trang_thai, ghi_chu, gia_tri, may=None):
     """Dòng bảng rà soát đã có người kiểm đụng tới: trạng thái khác "Chưa kiểm", có ghi chú người kiểm, hoặc (may: dòng máy đọc lúc OCR —
     JSON, ngày đã khôi phục) một ô dữ liệu khác giá trị máy đọc. gia_tri {chữ cột: giá trị} đọc như read_review (_norm_read); giá trị máy
     đọc so sau khi qua đúng đường ghi rồi đọc lại của bảng (_cell_value → sach → _norm_read), số so lệch < 1e-9. Hồ sơ OCR lại (RV-4):
-    dòng cũ chưa ai đụng thì đặt Loại bỏ, đã đụng thì giữ."""
-    if (trang_thai or STATUS_CHUA) != STATUS_CHUA or ghi_chu:
+    dòng cũ chưa ai đụng thì đặt Loại bỏ, đã đụng thì giữ. may None (không còn giá trị máy đọc cũ để so — lần OCR lại thứ hai trở đi,
+    lần trước bị ngắt / nối bảng hỏng) → coi là đã rà soát: không đoán được người kiểm đã sửa ô chưa thì giữ (rà soát R4-1)."""
+    if may is None or (trang_thai or STATUS_CHUA) != STATUS_CHUA or ghi_chu:
         return True
-    for c, _ in DATA_COLUMNS if may is not None else ():
+    for c, _ in DATA_COLUMNS:
         a, b = _norm_read(c, sach(_cell_value(c, may.get(c)))), gia_tri.get(c, '')
         if a != b and not (isinstance(a, float) and isinstance(b, float) and abs(a - b) < 1e-9):
             return True
@@ -517,9 +518,8 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
     """OCR theo đơn vị: nối dòng Bước 4 của hồ sơ mới vào cuối bảng rà soát xlsx ĐANG CÓ — giữ nguyên mọi dòng cũ, giá trị người kiểm
     đã sửa, trạng thái, định dạng; dòng có ID đã có thì bỏ (chạy lại không nhân dòng). cho_loai_bo: mã hồ sơ từng lỗi khi OCR, nay đã
     có kết quả (JSON) — dòng chờ '<Mã>#0' ("Chưa OCR xong") còn "Chưa kiểm" được đặt "Loại bỏ" kèm ghi_chu_loai_bo (dòng máy đọc mới nằm
-    dưới). dong_cu {ID: dòng máy đọc cũ | None}: dòng máy đọc của lần OCR trước của hồ sơ đã OCR lại (RV-4) — chưa ai đụng (da_ra_soat;
-    None = không còn giá trị máy đọc để so, chỉ xét trạng thái + ghi chú) thì đặt "Loại bỏ" kèm ghi_chu_loai_bo, đã rà soát thì giữ
-    nguyên. Tab "File bỏ qua - cảnh báo" và "Hồ sơ" dựng lại theo manifest gộp (skipped, ho_so_counts như write_review).
+    dưới). dong_cu {ID: dòng máy đọc cũ | None}: dòng máy đọc của lần OCR trước của hồ sơ đã OCR lại (RV-4) — chưa ai đụng (da_ra_soat)
+    thì đặt "Loại bỏ" kèm ghi_chu_loai_bo, đã rà soát hoặc None (không còn giá trị máy đọc cũ để so — R4-1) thì giữ nguyên. Tab "File bỏ qua - cảnh báo" và "Hồ sơ" dựng lại theo manifest gộp (skipped, ho_so_counts như write_review).
     Sao lưu bảng cũ vào backup_dir (log/sao_luu_ra_soat) trước khi ghi; ghi qua tên tạm rồi os.replace; bảng đổi trên đĩa giữa lúc
     nối (trang Rà soát / Excel vừa lưu) thì đọc lại và nối lại, quá lan_thu lần → BangDaDoi. Không có gì đổi thì không ghi.
     → (số dòng thêm, số dòng đặt Loại bỏ, [ID dòng cũ của dong_cu đã rà soát nên giữ — trừ dòng đã "Loại bỏ"])."""
@@ -600,8 +600,9 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
 def noi_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo='', dong_cu=None):
     """Như noi_review cho bảng rà soát Google Sheet trên kho: thêm dòng mới (them_dong_ra_soat — bỏ ID đã có), dòng chờ '<Mã>#0' còn
     "Chưa kiểm" của mã trong cho_loai_bo và dòng cũ chưa ai đụng của dong_cu (hồ sơ OCR lại, RV-4) đặt "Loại bỏ" (upsert theo ID, kỳ
-    vọng giá trị vừa đọc — người khác vừa sửa ô đó thì không đè), dựng lại hai tab phụ. → (số dòng thêm, số dòng đặt Loại bỏ, [ID dòng
-    cũ của dong_cu đã rà soát nên giữ])."""
+    vọng giá trị vừa đọc của cả dòng — trạng thái, ghi chú và, với dòng của dong_cu, mọi ô dữ liệu: người kiểm vừa sửa ô nào trên trình
+    duyệt giữa lúc đọc và lúc ghi thì không ghi gì vào dòng đó, rà soát R4-4), dựng lại hai tab phụ. → (số dòng thêm, số dòng đặt Loại
+    bỏ, [ID dòng cũ của dong_cu đã rà soát nên giữ])."""
     from kho import kieu
     from kho.bang import BangRef
     ref = BangRef(sheet_id, SHEET)
@@ -620,12 +621,15 @@ def noi_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts, cho_loai_bo=(),
                 gt = {c: _norm_read(c, d.get(data_header(c, n))) for c, n in DATA_COLUMNS if data_header(c, n) in d}
                 if not da_ra_soat(tt, kieu.chuoi(d.get(gc)), gt, dong_cu[i]):
                     dong.append({'ID dòng': i, st: STATUS_LOAI, gc: sach(ghi_chu_loai_bo)})
-                    ky_vong[i] = {st: d.get(st, ''), gc: d.get(gc, '')}
+                    ky_vong[i] = {st: d.get(st, ''), gc: d.get(gc, ''),
+                                  **{h: d[h] for c, n in DATA_COLUMNS if (h := data_header(c, n)) in d}}
                 elif tt != STATUS_LOAI:
                     giu.append(i)
         if dong:
-            kq = b.upsert_theo_khoa(ref, cot_sheets(), 'ID dòng', dong, cot_ghi=[st, gc], ky_vong=ky_vong)
-            n_loai = len(dong) - len({x['khoa'] for x in kq.xung_dot})
+            kq = b.upsert_theo_khoa(ref, cot_sheets(), 'ID dòng', dong, cot_ghi=[st, gc], ky_vong=ky_vong, ky_vong_ca_dong=True)
+            xd = {x['khoa'] for x in kq.xung_dot}
+            n_loai = len(dong) - len(xd)
+            giu += sorted(i for i in xd if i in (dong_cu or {}))     # vừa có người sửa trên trình duyệt: giữ, báo như dòng đã rà soát
     kq = them_dong_ra_soat(b, ref, rows) if rows else None
     thay_tab_phu(b, sheet_id, skipped, ho_so_counts)
     return (len(kq.them) if kq is not None else 0), n_loai, giu
