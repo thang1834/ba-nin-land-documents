@@ -91,7 +91,7 @@ def check_tools(report, luong=None):
     if config.OCR_ENGINE == 'llm':
         ok, ly_do = llm_ocr.kiem_ket_noi(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
         if ok:
-            report(OK, 'Khóa OCR LLM: ' + ', '.join(f"{p['name']} ({p['model']})" for p in provs) + ' — ảnh giấy tờ sẽ được gửi ra ngoài máy')
+            report(OK, 'Khóa OCR LLM: ' + ', '.join(f"{p['name']} ({p['model']})" for p in provs) + ' — ảnh giấy tờ sẽ được gửi ra ngoài máy (mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR)')
         else:                                # OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác chỉ cảnh báo, Bước 4 tự từ chối
             report(WARN, f'Máy này không gọi được model OCR ({ly_do}) → Bước 4 '
                    + ('dùng Tesseract' if getattr(config, 'TESSERACT_ENABLED', False) else

@@ -580,7 +580,7 @@ Quy tắc chung (đơn vị = tổ / xã, nguồn `dau_vao/ho_so_quet/<đơn v�
   - thư mục (Bước 3 `bieu_mau/`, Bước 5 `bao_cao/`) → `<phiên>_<thư mục>.zip` nén trong RAM, mỗi file một `doc_bytes` (tuần tự như bộ chạy kéo), bỏ thư mục con `_…` (đơn cũ `_cu_<giờ>/`, `_xlsx_cu/`) và bản xem `<tên>_xem.xlsx`; không ghi file tạm;
   - lỗi kho lúc tải → dưới nút hiện chữ đỏ "Failed to generate file for download" vài giây (câu cố định của Streamlit; lỗi thật ghi ở cửa sổ đen của giao diện).
 - Các dòng kết quả sau ✅ của script (`tien_trinh.tom_tat_log`, hiện dưới khung xong) in đường dẫn trong vùng tạm đã xóa → `kho_ui.bo_vung_tam` đổi `<gốc vùng tạm>\<máy>\<job>\data\<đường dẫn>` thành `` `<đường dẫn logic>` `` (dấu `\` → `/`, cắt ở khoảng trắng), giữ số đơn / số dòng.
-- Log của lần chạy vẫn ở máy (`data/_he_thong/log_giao_dien/`, nút *⬇ Tải .log*).
+- Log của lần chạy vẫn ở máy (`data/_he_thong/log_giao_dien/`, nút *⬇ Tải log (.txt)*).
 
 ### 8.3 Tải lên từ trình duyệt (`kho_ui.tai_len_excel` / `tai_len_ho_so`)
 

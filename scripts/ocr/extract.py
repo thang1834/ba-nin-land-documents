@@ -297,7 +297,9 @@ def llm_page(image_path, file_name, page_no, transcribe=None):
         rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None))
     fn = transcribe or llm_ocr.transcribe
     text, how = fn(image_path, rotation=rot) if rot else fn(image_path)
-    if text is None:
+    if text is None:                  # một dòng · như trang đọc được (log gom vào khối hồ sơ); dòng ✗ của hồ sơ in ở Bước 4 (31/10/2026)
+        print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s ✗ LLM không đọc được — '
+              f'{llm_ocr.mo_ta_nguyen_nhan(llm_ocr.nguyen_nhan(how), [how])}', flush=True)
         return None, how
     with Image.open(image_path) as im:
         w, h = im.size
