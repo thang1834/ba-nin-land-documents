@@ -68,6 +68,7 @@ Kết quả:
 - `data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` (chạy trên kho: lên kho thành Google Sheet đã chuẩn hóa — [kho-drive.md](kho-drive.md) mục 6): các sheet `TỔNG HỢP`, `Đất ở - Có chủ`, `Đất ở - Chưa có chủ`, `NN - Có chủ`, `NN - Chưa có chủ`, `Đất UBND` (tách riêng), `Đất khác`, `Cần rà soát`, `Khác biệt trùng khóa`, `Đã xử lý - loại`.
 - Log: `data/<địa bàn>/dot/<mã phiên>/phan_loai/phan_loai.json`.
 - Số in ra là số thửa (không tính 2 dòng tiêu đề).
+- **Tên người dùng nhìn thấy: `<phường/xã> phân loại đất`** (người dùng chốt 30/10/2026, mọi địa bàn): tên Google Sheet trên kho (ví dụ *Cẩm Lý phân loại đất*, *Việt Yên phân loại đất*) và tên file khi bấm **⬇ Tải về** (`… phân loại đất.xlsx`). Tên nội bộ giữ `PHAN_LOAI_DAT.xlsx` (`config.PHAN_LOAI_FILE`: file trên máy, đường dẫn logic trên kho) nên Bước 2, Sổ theo dõi, trang Bản đồ, báo cáo ngày và bộ chạy kho không đổi. Một hàm cho kho và giao diện, `config.ten_phan_loai(địa bàn, tdp_ds)`, ra cùng một chữ trên mọi máy: (1) phường/xã sau sáp nhập trong bảng tra địa chỉ 2 cấp (`DIA_CHI_2_CAP_XLSX`, đi theo mã nguồn) trùng tên thư mục địa bàn khi bỏ dấu, bỏ tiền tố *Phường* / *Xã* / *Thị trấn* (`viet_yen` → *Việt Yên*); (2) TDP của phiên (`phan_loai.json` `tdp`) trùng tên thư mục khi bỏ dấu — xã 2 cấp, TDP *Cẩm Lý* là cả xã `cam_ly`; (3) tên thư mục (`cam_ly`). Không lấy `data/cau_hinh.json["ten_dia_ban"]` (chỉ máy tạo địa bàn có — bài học RV-2). Cách đặt tên trên Drive: [kho-drive.md](kho-drive.md) mục 6.
 
 Quy tắc đã chốt:
 

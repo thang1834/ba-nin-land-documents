@@ -258,5 +258,6 @@ def test_day_bang_len_kho_thanh_sheet_roi_chuan_hoa(tmp_path):
     f = tmp_path / 'PHAN_LOAI_DAT.xlsx'
     _phan_loai_gia(f)
     t, kq = chuyen_doi.day_bang(k, f, 'bac_ninh/viet_yen/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', sr=ms.ket_noi(KHO))
-    assert t.kieu == dd.SHEET and t.ten_drive == 'PHAN_LOAI_DAT' and kq['dropdown'] == 1
+    assert t.kieu == dd.SHEET and t.ten_drive == 'Việt Yên phân loại đất' and kq['dropdown'] == 1     # tên theo bảng tra địa chỉ 2 cấp
+    assert k.thong_tin('bac_ninh/viet_yen/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx').id == t.id              # vẫn nhận theo tên logic
     assert ms.o(t.id, "'Đất ở - Có chủ'!M3")['dv']['condition']['values'][0]['userEnteredValue'] == "='_DANH_MUC'!$A$2:$A$69"

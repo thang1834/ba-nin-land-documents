@@ -579,7 +579,7 @@ class Kho:
         return self._tep(p, self.dr.sua(t.id, meta)) if meta else t
 
     def tai_len(self, nguon, p, *, kieu=dd.NHI_PHAN, neu_phien_ban=None, tien_do=None, thuoc_tinh=None, biet_chua_co=False,
-                cu=_CHUA_DOC, luot=None):
+                cu=_CHUA_DOC, luot=None, ten_hien_thi=None):
         """Đưa nguon (đường dẫn file hoặc bytes) lên đường dẫn logic p: chưa có thì tạo (kèm thư mục cha), có thì thay nội dung
         (giữ ID, quyền, lịch sử phiên bản). kieu=SHEET: xlsx được Drive chuyển thành Google Sheet tên không đuôi .xlsx.
         File nhị phân được kiểm sha256 ngay khi Drive trả về. thuoc_tinh: thuộc tính thêm (ngắn) ghi cùng lần tải, đọc lại được qua
@@ -587,7 +587,10 @@ class Kho:
         quả vào _tam/ tên ngẫu nhiên) — bỏ bước dò p, mất 2–3 truy vấn tìm kiếm cho mỗi file mới; ai tạo p xen giữa thì thành hai file
         cùng tên (dò sau chọn bản sớm nhất). cu: TepKho của p bên gọi VỪA đọc (dong_bo.day: đọc lại theo ID ngay trước khi quyết theo
         quy tắc ba bên) — kiểm neu_phien_ban trên bản đó, khỏi đọc lại; None = như biet_chua_co. luot (LuotDo): lượt ghi của bên gọi
-        (dong_bo.day cả lượt đẩy); không có thì mỗi lời gọi một lượt — dò p không thấy thì tạo thư mục cha thẳng, khỏi dò lại."""
+        (dong_bo.day cả lượt đẩy); không có thì mỗi lời gọi một lượt — dò p không thấy thì tạo thư mục cha thẳng, khỏi dò lại.
+        ten_hien_thi: tên trên Drive khác tên mặc định (dd.ten_tren_drive — kết quả Bước 1: kho/chuyen_doi.ten_hien_thi). Tạo mới thì
+        đặt tên đó; file đã có chỉ đổi khi tên trên Drive còn là tên mặc định — tên người dùng tự đặt trên web giữ nguyên (thay nội
+        dung không gửi name). File vẫn nhận ra bằng thuộc tính gp / gn nên tên hiển thị khác tên logic không ảnh hưởng gì."""
         if kieu not in (dd.NHI_PHAN, dd.SHEET):
             raise ValueError(f'tai_len chỉ cho file nhị phân hoặc Sheet, nhận {kieu!r}')
         p = dd.chuan_duong_dan(p)
@@ -606,9 +609,13 @@ class Kho:
                                           dd.MIME_XLSX)
         tt = {**self._thuoc_tinh(p, kieu), **(thuoc_tinh or {})}
         if cu is not None:
-            f = self.dr.tai_len(nguon, {'properties': tt}, file_id=cu.id, mime=mime, tien_do=tien_do)
+            meta = {'properties': tt}
+            if ten_hien_thi and unicodedata.normalize('NFC', cu.ten_drive) in (dd.ten(p), dd.ten_tren_drive(p, kieu)):
+                meta['name'] = ten_hien_thi              # tên còn mặc định: đổi một lần
+            f = self.dr.tai_len(nguon, meta, file_id=cu.id, mime=mime, tien_do=tien_do)
         else:
-            meta = {'name': dd.ten_tren_drive(p, kieu), 'parents': [self._id_thu_muc(dd.cha(p), tao=True, luot=luot)], 'properties': tt}
+            meta = {'name': ten_hien_thi or dd.ten_tren_drive(p, kieu), 'parents': [self._id_thu_muc(dd.cha(p), tao=True, luot=luot)],
+                    'properties': tt}
             if kieu == dd.SHEET:
                 meta['mimeType'] = dd.MIME_SHEET      # Google Sheet không nhận ID dựng sẵn (generatedIdNotSupported, kiểm 26/10)
             else:

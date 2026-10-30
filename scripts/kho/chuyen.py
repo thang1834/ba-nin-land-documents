@@ -6,7 +6,8 @@ Lên (máy quản trị, token kho: file thuộc kho ngay, không qua chuyển s
 data/chuan/ và data/templates/excel/ (bộ chuẩn chấm OCR, báo cáo thật 20-10 — có dữ liệu cá nhân, không theo git; bản trắng Bước 5
 dùng thì theo git), đúng đường dẫn logic như
 trên máy. Bảng thành Google Sheet như khi các bước chạy trên kho:
-  PHAN_LOAI_DAT, LY_DO_CHUA_TAO_*   Drive chuyển xlsx → Sheet rồi chuẩn hóa (kho/chuyen_doi.day_bang)
+  PHAN_LOAI_DAT, LY_DO_CHUA_TAO_*   Drive chuyển xlsx → Sheet rồi chuẩn hóa (kho/chuyen_doi.day_bang; PHAN_LOAI_DAT tên trên Drive
+                                    '<phường/xã> phân loại đất' như khi Bước 1 chạy trên kho)
   THEO_DOI_GCN, CAP_NHAT_THUA       như trên + cấu trúc bảng cộng tác (cột người / máy, khóa tiêu đề, _NHAT_KY — Bang.dam_bao_cau_truc)
   ra_soat*.xlsx của phiên           dựng mới như Bước 4 trên kho, giữ phần người kiểm đã nhập (ocr/review.chuyen_ra_soat_sheets)
   BaoCao_ThuThap_OCR_*.xlsx         giữ file xlsx + thêm Google Sheet <tên>_xem để xem
