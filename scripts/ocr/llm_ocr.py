@@ -194,7 +194,8 @@ def _image_payload(image_path, rotation=0, max_side=None):
 # Thân lỗi cho thấy TÀI KHOẢN phía sau combo 9router mất đăng nhập (31/10/2026: 9router trả HTTP 503, body
 # {"error": {"message": "[codex/gpt-5.6-sol] [401]: {... \"message\": \"Encountered invalidated oauth token for user, …\"}"}}) —
 # không phải quá tải: thử lại vô ích, phải đăng nhập lại tài khoản đó trong dashboard 9router
-RE_LOI_XAC_THUC = re.compile(r'\[40[13]\]|invalidated oauth token|unauthori[sz]ed|invalid_api_key|token (?:has )?expired|expired token',
+RE_LOI_XAC_THUC = re.compile(r'\[40[13]\]|invalidated oauth token|unauthori[sz]ed|invalid_api_key|token (?:has )?expired|expired token'
+                             r'|no active credentials',          # tài khoản bị gỡ khỏi 9router: "No active credentials for provider: codex"
                              re.IGNORECASE)
 RE_MODEL_9ROUTER = re.compile(r'^\s*\[([^\]\s]+/[^\]\s]+)\]')         # "[codex/gpt-5.6-sol] …" — tài khoản/model trong combo
 RE_THONG_DIEP = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
