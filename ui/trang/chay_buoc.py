@@ -121,7 +121,8 @@ def _luu_ho_so(don_vi, tep):
 
 def _ket_qua_tai_len_ho_so(k, don_vi, tt=None):
     """Kết quả lần tải hồ sơ vừa rồi (giữ qua một lượt vẽ lại): hồ sơ đã nhận (theo thư mục <Mã>), hồ sơ vừa nhận file mà đã OCR từ
-    trước (tt: tinh_trang_don_vi của lượt này — OCR mới sẽ bỏ qua chúng) và file bị bỏ qua kèm lý do."""
+    trước (tt: tinh_trang_don_vi của lượt này — OCR mới sẽ bỏ qua chúng; hồ sơ chưa OCR xong thì không: OCR mới OCR lại cả hồ sơ với
+    file mới) và file bị bỏ qua kèm lý do."""
     loi = st.session_state.pop(k('tai_len_loi'), None)
     if loi:
         st.error(loi)
@@ -134,7 +135,7 @@ def _ket_qua_tai_len_ho_so(k, don_vi, tt=None):
         hs = sorted({Path(d).parent.name for d in nhan}, key=str.casefold)
         st.success(f'Đã nhận {len(nhan)} file của {len(hs)} hồ sơ vào dau_vao/ho_so_quet/{don_vi}/: ' + ', '.join(hs[:30])
                    + (f' … (+{len(hs) - 30})' if len(hs) > 30 else ''))
-        da = {paths.config.khoa_ma_ho_so(m) for m in (tt or {}).get('da_ocr') or {}}
+        da = {paths.config.khoa_ma_ho_so(m) for m in (tt or {}).get('da_ocr') or {} if m not in ((tt or {}).get('chua_xong') or {})}
         cu = [h for h in hs if paths.config.khoa_ma_ho_so(h) in da]
         if cu:                                   # rà soát RV-6: bổ sung file cho hồ sơ đã OCR — OCR mới không làm lại
             st.warning(f'{len(cu)} hồ sơ vừa nhận file đã OCR từ trước ({", ".join(cu[:10])}{" …" if len(cu) > 10 else ""}): ▶ Chạy (OCR '
@@ -448,8 +449,8 @@ def ve(luong):
                                                    + (' ngay trên Drive' if kho_md else '') + ' (kể cả bảng rà soát đã kiểm — không xóa, '
                                                    'bỏ tay khi chắc không cần) rồi OCR lại mọi hồ sơ của đơn vị, cả hồ sơ đã OCR ở phiên '
                                                    'cũ theo ngày (phiên cũ để nguyên). Tốn hạn mức. Không đụng kết quả Bước 1 và Bước 3.')
-                if tt_dv and tt_dv['ho_so']:
-                    lam = tt_dv['ho_so'] if p.get('ghi_de') else tt_dv['chua_ocr']
+                if tt_dv and tt_dv['ho_so']:              # ước thời gian tính cả hồ sơ chưa OCR xong (OCR lại cả hồ sơ — RV-4)
+                    lam = tt_dv['ho_so'] if p.get('ghi_de') else tt_dv['chua_ocr'] + list(tt_dv.get('chua_xong') or {})
                     n_pdf = sum(len(tt_dv['ho_so'][ma]) for ma in lam)
                     uoc = (f' · {n_pdf} PDF (~{n_pdf * 2.2:.0f} trang) → ước OCR khoảng '
                            f'{tien_trinh.dinh_dang_giay(tien_trinh.uoc_thoi_gian_ocr(n_pdf * 2.2, p["workers"]))} với {p["workers"]} hồ sơ '

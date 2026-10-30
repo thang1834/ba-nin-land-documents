@@ -60,11 +60,11 @@ python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
 
 ```bash
 python -X utf8 scripts/0_kiem_tra.py --don-vi "<tổ dân phố | phường/xã>" --sap-xep
-python -X utf8 scripts/4_ocr_processor.py --don-vi "<tổ dân phố | phường/xã>" --engine llm --workers 4   # chỉ OCR hồ sơ chưa OCR
+python -X utf8 scripts/4_ocr_processor.py --don-vi "<tổ dân phố | phường/xã>" --engine llm --workers 4   # chỉ OCR hồ sơ chưa OCR (+ OCR lại hồ sơ chưa OCR xong)
 python -X utf8 scripts/5_export_ocr_report.py --dot ocr_<tên đơn vị dạng mã>
 ```
 
-OCR theo đơn vị (29/10/2026): hồ sơ của một tổ / xã nằm ở `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`, kết quả ở phiên lâu dài `dot/ocr_<đơn vị>`; tải thêm rồi chạy lại thì chỉ hồ sơ mới được OCR và nối dòng vào bảng rà soát. Lệnh cũ `--dot <mã phiên> --source <thư mục>` vẫn chạy như trước.
+OCR theo đơn vị (29/10/2026): hồ sơ của một tổ / xã nằm ở `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`, kết quả ở phiên lâu dài `dot/ocr_<đơn vị>`; tải thêm rồi chạy lại thì chỉ hồ sơ mới được OCR và nối dòng vào bảng rà soát; hồ sơ còn trang chưa OCR được (hết hạn mức…) được OCR lại ở lần chạy sau (30/10/2026). Lệnh cũ `--dot <mã phiên> --source <thư mục>` vẫn chạy như trước.
 
 Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ảnh (trang Rà soát OCR). Bất kỳ lúc nào: `python -X utf8 scripts/tinh_trang.py`. Tham số đầy đủ, quy tắc đã chốt, báo cáo ngày, bản đồ: [docs/cac-buoc.md](docs/cac-buoc.md).
 
@@ -104,7 +104,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-926 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+935 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 

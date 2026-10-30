@@ -22,10 +22,12 @@ nào lên. Đường dẫn logic tính từ gốc kho (như dưới data/). File
 Sổ theo dõi và bảng rà soát là Google Sheet: script ghi / đọc thẳng trên kho qua lớp bảng (kho/bang.py) — không kéo, không đẩy.
 
 Bước 4 theo đơn vị (--don-vi, 29/10/2026 — giao diện luôn chạy kiểu này): giữ khóa phiên OCR ocr_<đơn vị>, kéo manifest.json +
-tong_ket.json nếu có (script gộp rồi bộ chạy ghi đè đúng file cũ), không kéo ho_so/ cũ hay nguồn (script liệt kê và chỉ kéo PDF của
-hồ sơ chưa OCR, nối dòng thẳng vào Google Sheet rà soát), đẩy cả dot/<mã> — file đã có trên kho mà không kéo thì không đụng; thư mục
-ho_so/<Mã>/ dở dang của hồ sơ lỗi lần trước (sắp OCR lại) thì script dời vào dot/<mã>/_cu_<giờ>/ho_so/ trước khi OCR
-(4_ocr_processor.doi_ho_so_do_dang_tren_kho), nếu không bản đẩy lên đụng file cũ cùng tên thành xung_dot.
+tong_ket.json nếu có (script gộp rồi bộ chạy ghi đè đúng file cũ; tong_ket 'ho_so_chua_xong' cho script biết hồ sơ nào còn trang lỗi
+cần OCR lại mà không kéo JSON), không kéo ho_so/ cũ hay nguồn (script liệt kê và chỉ kéo PDF của hồ sơ chưa OCR / chưa OCR xong, đọc
+JSON cũ của hồ sơ OCR lại, nối dòng thẳng vào Google Sheet rà soát), đẩy cả dot/<mã> — file đã có trên kho mà không kéo thì không
+đụng; thư mục ho_so/<Mã>/ của hồ sơ sắp OCR lại (lỗi lần trước, hoặc chưa OCR xong — RV-4) thì script dời vào
+dot/<mã>/_cu_<giờ>/ho_so/ trước khi OCR (4_ocr_processor.doi_ho_so_do_dang_tren_kho), nếu không bản đẩy lên đụng file cũ cùng tên
+thành xung_dot.
 Bước 4 theo --che-do của script: tat-ca (một máy một phiên) và tiep-nhan giữ khóa phiên OCR, đẩy cả dot/<mã>; ocr / --tham-gia
 (nhiều máy cùng phiên) không khóa, không kéo, không đẩy — script tự giữ khóa từng hồ sơ, kéo PDF và đẩy kết quả của hồ sơ
 (kho/dieu_phoi); tong-hop chỉ giữ khóa phiên OCR, đọc / ghi thẳng trên kho. JSON hồ sơ kéo theo mẫu '[!_]*.json': bỏ _xong.json,
@@ -137,8 +139,8 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
                            keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),), day=(f'{d}/ho_so', f'{d}/tong_ket.json', f'{d}/log'))
         if gia_tri(tham_so, '--don-vi') is not None:
             # OCR theo đơn vị (bổ sung): kéo manifest + tong_ket của phiên (gộp rồi ghi đè đúng file cũ, kiểm phiên bản ba bên); KHÔNG kéo
-            # ho_so/ cũ hay nguồn — script liệt kê hồ sơ đã OCR, sắp nguồn ngay trên Drive và chỉ kéo PDF của hồ sơ chưa OCR, nối dòng
-            # thẳng vào Google Sheet rà soát; đẩy cả dot/<mã> (chỉ file mới / đã sửa: ho_so/<Mã mới>/, manifest, tong_ket)
+            # ho_so/ cũ hay nguồn — script liệt kê hồ sơ đã OCR, sắp nguồn ngay trên Drive và chỉ kéo PDF của hồ sơ chưa OCR / chưa OCR
+            # xong, nối dòng thẳng vào Google Sheet rà soát; đẩy cả dot/<mã> (chỉ file mới / đã sửa: ho_so/<Mã mới>/, manifest, tong_ket)
             return KeHoach(4, khoa=khoa, keo_neu_co=(f'{d}/manifest.json', f'{d}/tong_ket.json'), day=(d,))
         # OCR mới / tiếp nhận: manifest đã có trên kho thì kéo về để script tự từ chối ("Đã có kết quả OCR cho phiên…"), hoặc với
         # --ghi-de dời kết quả cũ ngay trên Drive vào _cu_<giờ>/ (kho/dieu_phoi.chuyen_ket_qua_cu) trong lúc bộ chạy giữ khóa phiên

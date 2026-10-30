@@ -859,7 +859,8 @@ def tai_len_ho_so(don_vi, tep):
 @_an_toan(None)
 def tinh_trang_don_vi(don_vi):
     """Như config.tinh_trang_don_vi cho đơn vị trên kho: hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (đối chiếu mọi phiên
-    — config.ho_so_da_ocr, vài lượt liệt kê theo lô), nhớ NHO_GIAY giây; tải lên / việc chạy xong bỏ nhớ. Lỗi kho → None."""
+    — config.ho_so_da_ocr, vài lượt liệt kê theo lô; hồ sơ chưa OCR xong theo tong_ket.json của phiên, một lượt đọc — không tải JSON hồ
+    sơ), nhớ NHO_GIAY giây; tải lên / việc chạy xong bỏ nhớ. Lỗi kho → None."""
     k, _ = ket_noi()
     don_vi = config.ten_don_vi(don_vi)
     return _nho_tam(('don_vi', config.DIA_BAN, don_vi), lambda: config.tinh_trang_don_vi(don_vi, kho=k))
