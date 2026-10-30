@@ -46,8 +46,8 @@ def _dong(ma, n=1):
 
 def ocr_gia(b4, goi, hong=()):
     """Như process_ho_so: kiểm PDF đã tiếp nhận nằm trong ho_so/<Mã>/, ghi <Mã>.json (documents có sha256 như thật), trả (dòng, số vấn
-    đề, thống kê). Mã trong `hong` ném lỗi (pdfium giả)."""
-    def ocr(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
+    đề, thống kê). Mã trong `hong` ném lỗi (pdfium giả). Chữ ký như process_ho_so (OCR theo đơn vị truyền thêm id_dau, theo_don_vi)."""
+    def ocr(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
         goi.append(ma)
         if ma in hong:
             raise RuntimeError(f'pdfium: không đọc được {ma} (lỗi giả)')

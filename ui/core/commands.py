@@ -188,25 +188,28 @@ def dong_model_ocr():
 
 def cau_don_vi(tt, ep=False):
     """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (khung Sẵn sàng? và chú thích Bước 4 cùng câu): "Đơn vị có N hồ sơ, M đã OCR —
-    lần này OCR K hồ sơ chưa OCR"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/."""
-    n, m, k = len(tt['ho_so']), len(tt['da_ocr']), len(tt['chua_ocr'])
+    lần này OCR K hồ sơ chưa OCR"; có hồ sơ chưa OCR xong (tt['chua_xong'], còn trang lỗi — RV-4) thì "M đã OCR (C chưa OCR xong) — lần
+    này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/."""
+    n, m, k, c = len(tt['ho_so']), len(tt['da_ocr']), len(tt['chua_ocr']), len(tt.get('chua_xong') or {})
     if ep:
         return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại tất cả {n} hồ sơ (cả {m} đã OCR); kết quả cũ của phiên {tt["phien"]} '
                 f'dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+    if c:
+        return f'Đơn vị có {n} hồ sơ, {m} đã OCR ({c} chưa OCR xong) — lần này OCR {k} hồ sơ chưa OCR + {c} hồ sơ OCR lại'
     return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR'
 
 
 def dong_don_vi(don_vi, ep=False):
-    """Dòng "Sẵn sàng?" về hồ sơ của đơn vị OCR (Bước 0 luồng OCR, Bước 4 OCR mới) → [(đạt, thông điệp)]: số hồ sơ / đã OCR / sẽ OCR
-    (cau_don_vi), hồ sơ đã OCR có PDF mới (tt['thay'] — OCR mới bỏ qua, chỉ Ép chạy lại mới làm), file trong thư mục đơn vị sẽ bị bỏ
-    qua (tên sai, ZIP đặt thẳng vào thư mục). Chế độ kho: đọc trên kho (nhớ 60 s)."""
+    """Dòng "Sẵn sàng?" về hồ sơ của đơn vị OCR (Bước 0 luồng OCR, Bước 4 OCR mới) → [(đạt, thông điệp)]: số hồ sơ / đã OCR / chưa OCR
+    xong / sẽ OCR (cau_don_vi), hồ sơ đã OCR có PDF mới (tt['thay'] — OCR mới bỏ qua, chỉ Ép chạy lại mới làm), file trong thư mục đơn
+    vị sẽ bị bỏ qua (tên sai, ZIP đặt thẳng vào thư mục). Chế độ kho: đọc trên kho (nhớ 60 s)."""
     tt = paths.tinh_trang_don_vi(don_vi)
     if tt is None:                               # lỗi kho: câu lỗi hiện ở đầu trang
         return [(False, f'Chưa đọc được hồ sơ của đơn vị {don_vi} trên kho — bấm ↻ Đọc lại kho')]
     if not tt['ho_so']:
         out = [(False, f'Đơn vị {don_vi} chưa có hồ sơ nào trong dau_vao/ho_so_quet/{don_vi}/ — tải lên ở khung ⬆ Tải hồ sơ quét bên trái')]
     else:
-        out = [(bool(tt['chua_ocr']) or ep, cau_don_vi(tt, ep))]
+        out = [(bool(tt['chua_ocr'] or tt.get('chua_xong')) or ep, cau_don_vi(tt, ep))]
     thay = tt.get('thay') or {}
     if thay and not ep:                          # bổ sung GT sau khi đã OCR…: OCR mới bỏ qua cả hồ sơ (rà soát RV-6)
         out.append((False, f'{len(thay)} hồ sơ đã OCR có PDF mới mà bản đã OCR không có: '

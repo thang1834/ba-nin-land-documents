@@ -430,9 +430,25 @@ def id_cho_loi(ma):
     return f'{ma}#0'
 
 
-def ma_co_dong_may(ids):
-    """Mã hồ sơ có ít nhất một dòng máy đọc ('<Mã>#<n>', n ≥ 1; không tính dòng chờ '#0' và dòng thêm tay '#tay<n>') trong các ID."""
-    return {m[1] for i in ids if (m := re.fullmatch(r'(.+)#([1-9]\d*)', str(i or '')))}
+def ma_co_dong_may(ids, tu=None):
+    """Mã hồ sơ có ít nhất một dòng máy đọc ('<Mã>#<n>', n ≥ 1; không tính dòng chờ '#0' và dòng thêm tay '#tay<n>') trong các ID.
+    tu: hàm mã → số n nhỏ nhất được tính (hồ sơ OCR lại vào cùng phiên: dòng của lần OCR trước, số nhỏ hơn ID đầu của JSON hiện hành,
+    không tính — rà soát RV-4)."""
+    return {m[1] for i in ids if (m := re.fullmatch(r'(.+)#([1-9]\d*)', str(i or ''))) and (tu is None or int(m[2]) >= tu(m[1]))}
+
+
+def da_ra_soat(trang_thai, ghi_chu, gia_tri, may=None):
+    """Dòng bảng rà soát đã có người kiểm đụng tới: trạng thái khác "Chưa kiểm", có ghi chú người kiểm, hoặc (may: dòng máy đọc lúc OCR —
+    JSON, ngày đã khôi phục) một ô dữ liệu khác giá trị máy đọc. gia_tri {chữ cột: giá trị} đọc như read_review (_norm_read); giá trị máy
+    đọc so sau khi qua đúng đường ghi rồi đọc lại của bảng (_cell_value → sach → _norm_read), số so lệch < 1e-9. Hồ sơ OCR lại (RV-4):
+    dòng cũ chưa ai đụng thì đặt Loại bỏ, đã đụng thì giữ."""
+    if (trang_thai or STATUS_CHUA) != STATUS_CHUA or ghi_chu:
+        return True
+    for c, _ in DATA_COLUMNS if may is not None else ():
+        a, b = _norm_read(c, sach(_cell_value(c, may.get(c)))), gia_tri.get(c, '')
+        if a != b and not (isinstance(a, float) and isinstance(b, float) and abs(a - b) < 1e-9):
+            return True
+    return False
 
 
 def cac_id_review(path):
@@ -497,14 +513,16 @@ def _thay_tab_xlsx(wb, ten, tieu_de, dong):
     return True
 
 
-def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo='', backup_dir=None, lan_thu=5):
+def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo='', backup_dir=None, lan_thu=5, dong_cu=None):
     """OCR theo đơn vị: nối dòng Bước 4 của hồ sơ mới vào cuối bảng rà soát xlsx ĐANG CÓ — giữ nguyên mọi dòng cũ, giá trị người kiểm
     đã sửa, trạng thái, định dạng; dòng có ID đã có thì bỏ (chạy lại không nhân dòng). cho_loai_bo: mã hồ sơ từng lỗi khi OCR, nay đã
     có kết quả (JSON) — dòng chờ '<Mã>#0' ("Chưa OCR xong") còn "Chưa kiểm" được đặt "Loại bỏ" kèm ghi_chu_loai_bo (dòng máy đọc mới nằm
-    dưới). Tab "File bỏ qua - cảnh báo" và "Hồ sơ" dựng lại theo manifest gộp (skipped, ho_so_counts như write_review).
+    dưới). dong_cu {ID: dòng máy đọc cũ | None}: dòng máy đọc của lần OCR trước của hồ sơ đã OCR lại (RV-4) — chưa ai đụng (da_ra_soat;
+    None = không còn giá trị máy đọc để so, chỉ xét trạng thái + ghi chú) thì đặt "Loại bỏ" kèm ghi_chu_loai_bo, đã rà soát thì giữ
+    nguyên. Tab "File bỏ qua - cảnh báo" và "Hồ sơ" dựng lại theo manifest gộp (skipped, ho_so_counts như write_review).
     Sao lưu bảng cũ vào backup_dir (log/sao_luu_ra_soat) trước khi ghi; ghi qua tên tạm rồi os.replace; bảng đổi trên đĩa giữa lúc
     nối (trang Rà soát / Excel vừa lưu) thì đọc lại và nối lại, quá lan_thu lần → BangDaDoi. Không có gì đổi thì không ghi.
-    → (số dòng thêm, số dòng chờ đặt Loại bỏ)."""
+    → (số dòng thêm, số dòng đặt Loại bỏ, [ID dòng cũ của dong_cu đã rà soát nên giữ — trừ dòng đã "Loại bỏ"])."""
     import os
     import shutil
     import tempfile
@@ -530,6 +548,19 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
                     if not _chu(ws.cell(r, gc_col).value):
                         ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
                     n_loai += 1
+            giu = []
+            for i, may in (dong_cu or {}).items():
+                r = co.get(i)
+                if not r:
+                    continue
+                tt = _chu(ws.cell(r, st_col).value) or STATUS_CHUA
+                gt = {c: _norm_read(c, ws.cell(r, hm[data_header(c, n)]).value) for c, n in DATA_COLUMNS if data_header(c, n) in hm}
+                if not da_ra_soat(tt, _chu(ws.cell(r, gc_col).value), gt, may):
+                    ws.cell(r, st_col).value = STATUS_LOAI
+                    ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
+                    n_loai += 1
+                elif tt != STATUS_LOAI:
+                    giu.append(i)
             n_them = 0
             col_letter = get_column_letter(st_col)
             for d in rows:
@@ -547,7 +578,7 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
             doi_tab = _thay_tab_xlsx(wb, TAB_HO_SO, ['Mã hồ sơ', 'GCN', 'GT'],
                                      [[ma, g, t] for ma, (g, t) in ho_so_counts.items()]) or doi_tab
             if not (n_them or n_loai or doi_tab):
-                return 0, 0
+                return 0, 0, giu
             if backup_dir:
                 Path(backup_dir).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
@@ -562,33 +593,42 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise
-            return n_them, n_loai
+            return n_them, n_loai, giu
     raise BangDaDoi(f'{path.name} đổi liên tục trong lúc nối dòng — đóng Excel / dừng lưu ở trang Rà soát rồi chạy lại')
 
 
-def noi_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo=''):
+def noi_ra_soat_sheets(b, sheet_id, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_bo='', dong_cu=None):
     """Như noi_review cho bảng rà soát Google Sheet trên kho: thêm dòng mới (them_dong_ra_soat — bỏ ID đã có), dòng chờ '<Mã>#0' còn
-    "Chưa kiểm" của mã trong cho_loai_bo đặt "Loại bỏ" (upsert theo ID, kỳ vọng giá trị vừa đọc — người khác vừa sửa ô đó thì không
-    đè), dựng lại hai tab phụ. → (số dòng thêm, số dòng chờ đặt Loại bỏ)."""
+    "Chưa kiểm" của mã trong cho_loai_bo và dòng cũ chưa ai đụng của dong_cu (hồ sơ OCR lại, RV-4) đặt "Loại bỏ" (upsert theo ID, kỳ
+    vọng giá trị vừa đọc — người khác vừa sửa ô đó thì không đè), dựng lại hai tab phụ. → (số dòng thêm, số dòng đặt Loại bỏ, [ID dòng
+    cũ của dong_cu đã rà soát nên giữ])."""
     from kho import kieu
     from kho.bang import BangRef
     ref = BangRef(sheet_id, SHEET)
-    n_loai = 0
-    if cho_loai_bo:
+    n_loai, giu = 0, []
+    if cho_loai_bo or dong_cu:
         can = {id_cho_loi(ma) for ma in cho_loai_bo}
         st, gc = _TEN_META['_trang_thai'], _TEN_META['_ghi_chu']
         dong, ky_vong = [], {}
         for d in b.doc(ref, cot_sheets()):
             i = kieu.chuoi(d.get('ID dòng'))
-            if i in can and (kieu.chuoi(d.get(st)) or STATUS_CHUA) == STATUS_CHUA:
+            tt = kieu.chuoi(d.get(st)) or STATUS_CHUA
+            if i in can and tt == STATUS_CHUA:
                 dong.append({'ID dòng': i, st: STATUS_LOAI, gc: kieu.chuoi(d.get(gc)) or sach(ghi_chu_loai_bo)})
                 ky_vong[i] = {st: d.get(st, ''), gc: d.get(gc, '')}
+            elif i in (dong_cu or {}):
+                gt = {c: _norm_read(c, d.get(data_header(c, n))) for c, n in DATA_COLUMNS if data_header(c, n) in d}
+                if not da_ra_soat(tt, kieu.chuoi(d.get(gc)), gt, dong_cu[i]):
+                    dong.append({'ID dòng': i, st: STATUS_LOAI, gc: sach(ghi_chu_loai_bo)})
+                    ky_vong[i] = {st: d.get(st, ''), gc: d.get(gc, '')}
+                elif tt != STATUS_LOAI:
+                    giu.append(i)
         if dong:
             kq = b.upsert_theo_khoa(ref, cot_sheets(), 'ID dòng', dong, cot_ghi=[st, gc], ky_vong=ky_vong)
             n_loai = len(dong) - len({x['khoa'] for x in kq.xung_dot})
     kq = them_dong_ra_soat(b, ref, rows) if rows else None
     thay_tab_phu(b, sheet_id, skipped, ho_so_counts)
-    return (len(kq.them) if kq is not None else 0), n_loai
+    return (len(kq.them) if kq is not None else 0), n_loai, giu
 
 
 def ids_ra_soat_sheets(b, sheet_id):

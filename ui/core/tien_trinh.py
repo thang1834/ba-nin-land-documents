@@ -169,12 +169,15 @@ RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR ĐƠN VỊ .+?: (\d+) hồ sơ
 RE_OCR_DON_VI_BO_QUA = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
 RE_DA_OCR_O_PHIEN = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
 RE_KHONG_MOI_THAY = re.compile(r'(\d+) hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua')
+RE_OCR_LAI = re.compile(r'OCR lại (\d+) hồ sơ chưa OCR xong: (\d+) xong hẳn(?:, (\d+) vẫn còn trang chưa OCR được \((.*?)\) —)?'
+                        r'(?:.*?, (\d+) lỗi khi OCR)?')
 
 
 def tom_tat_ocr_don_vi(lines):
     """Bước 4 theo đơn vị (--don-vi) vừa xong → {'moi': hồ sơ vừa OCR, 'bo_qua': đã OCR nên bỏ qua, 'thay': trong đó có PDF khác bản
-    đã OCR, 'phien', 'tong': hồ sơ của phiên} đọc từ khối ✅ cuối log; "KHÔNG CÓ HỒ SƠ MỚI" → 'moi' 0, 'bo_qua' cộng các dòng "• N hồ
-    sơ đã OCR ở phiên …", 'thay' từ chính dòng ✅ đó; log không phải OCR theo đơn vị → None."""
+    đã OCR, 'phien', 'tong': hồ sơ của phiên} đọc từ khối ✅ cuối log; có hồ sơ OCR lại (chưa OCR xong — RV-4) thì thêm 'lai' (số hồ
+    sơ), 'lai_xong', 'lai_con' (vẫn còn trang lỗi), 'lai_ds' (chữ "<Mã>: N trang, đã OCR lại K lần; …"), 'lai_loi'; "KHÔNG CÓ HỒ SƠ
+    MỚI" → 'moi' 0, 'bo_qua' cộng các dòng "• N hồ sơ đã OCR ở phiên …", 'thay' từ chính dòng ✅ đó; log không phải OCR theo đơn vị → None."""
     if isinstance(lines, str):
         lines = lines.split('\n')
     out = None
@@ -183,6 +186,9 @@ def tom_tat_ocr_don_vi(lines):
             out = {'moi': int(m.group(1)), 'bo_qua': 0, 'thay': 0, 'phien': '', 'tong': None}
         elif out is not None and (m := RE_OCR_DON_VI_BO_QUA.search(ln)):
             out.update(bo_qua=int(m.group(1)), thay=int(m.group(2) or 0), phien=m.group(3), tong=int(m.group(4)))
+        elif out is not None and (m := RE_OCR_LAI.search(ln)):
+            out.update(lai=int(m.group(1)), lai_xong=int(m.group(2)), lai_con=int(m.group(3) or 0), lai_ds=m.group(4) or '',
+                       lai_loi=int(m.group(5) or 0))
         elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in ln:
             mt = RE_KHONG_MOI_THAY.search(ln)
             out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_DA_OCR_O_PHIEN.search(x))),
@@ -192,14 +198,21 @@ def tom_tat_ocr_don_vi(lines):
 
 def cau_ket_qua_ocr_don_vi(kq):
     """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi). Hồ sơ đã OCR có PDF khác bản
-    đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6)."""
+    đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6). Hồ sơ OCR lại
+    (chưa OCR xong): bao nhiêu xong hẳn, bao nhiêu vẫn còn trang lỗi — hồ sơ nào, đã OCR lại mấy lần, lần sau bấm sẽ thử lại (RV-4)."""
     thay = (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
             'lại: tích Ép chạy lại (cả đơn vị).' if kq['thay'] else '')
+    lai = (f' OCR lại {kq["lai"]} hồ sơ chưa OCR xong: {kq["lai_xong"]} xong hẳn'
+           + (f', {kq["lai_con"]} vẫn còn trang chưa OCR được ({kq["lai_ds"]}) — lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' if kq['lai_con']
+              else '')
+           + (f', {kq["lai_loi"]} lỗi khi OCR (dòng ✗ trong Log)' if kq['lai_loi'] else '') + '.' if kq.get('lai') else '')
+    phien = f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else ''
+    if not kq['moi'] and lai:
+        return f'Không có hồ sơ mới; bỏ qua {kq["bo_qua"]} hồ sơ đã có{phien}.' + lai + thay
     if not kq['moi']:
         return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + thay + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
                 'lần nữa (chỉ hồ sơ chưa OCR được làm).')
-    return (f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có'
-            + (f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else '') + '.' + thay)
+    return f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có{phien}.' + lai + thay
 
 
 def lich_su_log(thu_muc, n=20):

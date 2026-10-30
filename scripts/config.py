@@ -450,12 +450,16 @@ def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
 def tinh_trang_don_vi(don_vi, kho=None):
     """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
     'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
-    'chua_ocr' [Mã], 'thay' {Mã: [đường dẫn]}}. 'thay': hồ sơ đã OCR mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau
-    khi đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung). Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên
-    Drive + ho_so_da_ocr(kho=)."""
+    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}}. 'chua_xong': hồ sơ đã OCR ở chính phiên
+    ocr_<đơn vị> mà còn trang lỗi (tong_ket.json 'ho_so_chua_xong' — không đọc JSON hồ sơ; rà soát RV-4): OCR mới OCR lại chúng (vẫn
+    nằm trong 'da_ocr'). 'thay': hồ sơ đã OCR (trừ 'chua_xong') mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau khi
+    đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung). Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên Drive +
+    ho_so_da_ocr(kho=) + đọc tong_ket.json của phiên khi phiên có hồ sơ đã OCR."""
+    import json
     from ocr import ingest
     don_vi = _can_don_vi(don_vi)
     thu_muc = thu_muc_nguon_ocr(don_vi)
+    phien = phien_ocr_cua(don_vi)
     if kho is not None:
         from kho import dinh_danh as dd
         goc = dd.chuan_duong_dan(f'{can_dia_ban()["DIA_BAN"]}/dau_vao/ho_so_quet/{don_vi}')
@@ -465,14 +469,26 @@ def tinh_trang_don_vi(don_vi, kho=None):
     ho_so, sai, zips = ingest.phan_tich_nguon(files)
     da = ho_so_da_ocr(chi_ma=list(ho_so), kho=kho) if ho_so else {}
     da_ocr = {ma: [x['phien'] for x in da[khoa_ma_ho_so(ma)]] for ma in ho_so if khoa_ma_ho_so(ma) in da}
+    tk = {}
+    if any(phien in ps for ps in da_ocr.values()):
+        try:
+            if kho is not None:
+                p = f'{can_dia_ban()["DIA_BAN"]}/dot/{phien}/tong_ket.json'
+                tk = json.loads(kho.doc_bytes(p)) if kho.thong_tin(p) is not None else {}
+            else:
+                tk = json.loads(thu_muc_dot(phien)['TONG_KET'].read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            tk = {}
+    cx = {khoa_ma_ho_so(m): n for m, n in ((tk if isinstance(tk, dict) else {}).get('ho_so_chua_xong') or {}).items()}
+    chua_xong = {ma: cx[khoa_ma_ho_so(ma)] for ma, ps in da_ocr.items() if phien in ps and khoa_ma_ho_so(ma) in cx}
     thay = {}
     for ma in da_ocr:
         ban = {t.casefold() for x in da[khoa_ma_ho_so(ma)] for t in x['pdf']}
-        moi = [rel for rel in ho_so[ma] if ingest.ten_dich(rel).casefold() not in ban] if ban else []
+        moi = [rel for rel in ho_so[ma] if ingest.ten_dich(rel).casefold() not in ban] if ban and ma not in chua_xong else []
         if moi:
             thay[ma] = moi
-    return {'don_vi': don_vi, 'phien': phien_ocr_cua(don_vi), 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
-            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr], 'thay': thay}
+    return {'don_vi': don_vi, 'phien': phien, 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
+            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr], 'chua_xong': chua_xong, 'thay': thay}
 
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):

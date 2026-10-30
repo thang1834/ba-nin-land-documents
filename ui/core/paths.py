@@ -169,7 +169,7 @@ def don_vi_trung_phien(don_vi):
 
 def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
-    'chua_ocr', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
+    'chua_ocr', 'chua_xong', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
     if tren_kho():
         from core import kho_ui
         return kho_ui.tinh_trang_don_vi(don_vi)

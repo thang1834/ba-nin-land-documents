@@ -40,6 +40,7 @@ Mã thoát: 0 nếu không có lỗi chặn (cảnh báo vẫn có thể có), 1
 import argparse
 import collections
 import importlib
+import json
 import os
 import re
 import sys
@@ -237,7 +238,8 @@ def _kho_neu_co():
 
 def check_don_vi(report, don_vi, dot, incoming=None):
     """Luồng OCR theo đơn vị (--don-vi): hồ sơ trong thư mục nguồn của đơn vị (hoặc --incoming), số hồ sơ đã OCR ở phiên nào đó của
-    địa bàn (Bước 4 bỏ qua) và chưa OCR (Bước 4 sẽ làm); phiên ocr_<…> đã có kết quả là bình thường. Trên kho không có --incoming: đọc
+    địa bàn (Bước 4 bỏ qua — trừ hồ sơ chưa OCR xong ở chính phiên này: Bước 4 OCR lại) và chưa OCR (Bước 4 sẽ làm); phiên ocr_<…> đã
+    có kết quả là bình thường. Trên kho không có --incoming: đọc
     thẳng cây trên Drive (không kéo về, không mở PDF)."""
     from kho.loi import KhoLoi
     try:
@@ -250,6 +252,12 @@ def check_don_vi(report, don_vi, dot, incoming=None):
             tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
                   'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}
             tt['chua_ocr'] = [m for m in ho_so if m not in tt['da_ocr']]
+            try:                                      # chưa OCR xong ở chính phiên này (tong_ket.json của phiên — RV-4)
+                cx = json.loads(config.thu_muc_dot(dot)['TONG_KET'].read_text(encoding='utf-8')).get('ho_so_chua_xong') or {}
+            except (OSError, ValueError, AttributeError):
+                cx = {}
+            cx = {config.khoa_ma_ho_so(m): n for m, n in cx.items()}
+            tt['chua_xong'] = {m: cx[config.khoa_ma_ho_so(m)] for m, ps in tt['da_ocr'].items() if dot in ps and config.khoa_ma_ho_so(m) in cx}
         else:
             tt = config.tinh_trang_don_vi(don_vi, kho=k)
     except KhoLoi as e:
@@ -261,8 +269,10 @@ def check_don_vi(report, don_vi, dot, incoming=None):
                         '(PDF <Mã> - GCN.pdf / <Mã> - GT.pdf, thư mục <Mã>/ hoặc ZIP) rồi kiểm lại')
         return
     trong_phien = sum(1 for ps in tt['da_ocr'].values() if dot in ps)
+    cx = len(tt.get('chua_xong') or {})                   # còn trang chưa OCR được ở chính phiên ocr_<đơn vị>: Bước 4 OCR lại (RV-4)
     report(OK, f'Đơn vị "{don_vi}" → phiên {dot}: {len(tt["ho_so"])} hồ sơ trong nguồn; {len(tt["chua_ocr"])} hồ sơ chưa OCR (Bước 4 sẽ '
-               f'làm), {len(tt["da_ocr"])} đã OCR (bỏ qua{f"; {trong_phien} ở chính phiên này" if trong_phien else ""})')
+               f'làm), {len(tt["da_ocr"])} đã OCR (bỏ qua{f"; {trong_phien} ở chính phiên này" if trong_phien else ""}'
+               f'{f" — trừ {cx} chưa OCR xong (còn trang lỗi): Bước 4 OCR lại" if cx else ""})')
     khac = sorted({p for ps in tt['da_ocr'].values() for p in ps if p != dot})
     if khac:
         report(OK, f'Hồ sơ đã OCR ở phiên cũ của địa bàn (Bước 4 bỏ qua, phiên cũ để nguyên): {", ".join(khac[:8])}'

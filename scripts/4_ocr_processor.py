@@ -19,14 +19,18 @@ OCR theo đơn vị (--don-vi "<tổ dân phố / xóm | phường/xã>", ngư�
   phiên …" rồi bỏ qua; hồ sơ đã OCR mà nguồn có PDF khác bản đã OCR → bỏ qua + cảnh báo. Dòng của hồ sơ mới NỐI vào mọi bảng rà soát
   của phiên (ra_soat.xlsx / ra_soat_moi_*; trên kho là Google Sheet), giữ nguyên dòng cũ và mọi chỉnh sửa; manifest.json + tong_ket.json
   gộp (ghi nguyên tử) để Bước 5 xuất đủ. Hồ sơ lỗi khi OCR (không có JSON) được OCR lại ở lần sau, dòng chờ "<Mã>#0" cũ tự đặt Loại bỏ
-  (mọi hồ sơ đã có JSON mà bảng còn dòng chờ). Hồ sơ có JSON mà còn trang chưa OCR được (hết hạn mức…) vẫn tính là đã OCR: làm lại bằng
-  --ghi-de hoặc lệnh cũ không --don-vi trên thư mục chỉ chứa chúng.
+  (mọi hồ sơ đã có JSON mà bảng còn dòng chờ). Hồ sơ có JSON ở CHÍNH phiên này mà còn trang chưa OCR được (hết hạn mức, hết giờ chờ, lỗi
+  nhà cung cấp, thiếu engine — tong_ket.json 'ho_so_chua_xong', rà soát RV-4, 30/10/2026) là CHƯA OCR XONG: lần chạy sau OCR lại cả hồ
+  sơ (PDF hiện có trong nguồn) vào cùng phiên — ho_so/<Mã>/ cũ dời vào _cu_<giờ>/ho_so/, dòng máy đọc mới đánh số tiếp (<Mã>#3… sau
+  #1, #2; JSON ghi 'id_dau'), dòng cũ còn "Chưa kiểm" tự đặt Loại bỏ, dòng cũ đã rà soát giữ nguyên + ⚠; tong_ket.json 'ocr_lai' đếm số
+  lần OCR lại (trang luôn lỗi thì mỗi lần bấm đều thử lại). Hồ sơ đã OCR ở phiên cũ theo ngày vẫn bỏ qua.
   Hồ sơ có JSON mà thiếu dòng trong bảng / thiếu trong manifest (lần trước ngắt giữa chừng) được bù từ JSON. --ghi-de (Ép chạy lại):
   dời kết quả cũ của phiên ocr_<…> vào _cu_<giờ>/ rồi OCR lại MỌI hồ sơ của đơn vị (kể cả hồ sơ đã OCR ở phiên cũ — phiên cũ để nguyên).
   Phiên đã là của đơn vị KHÁC cùng mã (manifest "don_vi"; tên chỉ khác dấu / ký tự, "Xuân Đông" / "Xuân Động") → dừng trước mọi việc
   ghi (config.don_vi_khac_cua_phien). ZIP nằm trong thư mục đơn vị không được đọc (tải ZIP qua giao diện: tự giải nén vào thư mục
-  đơn vị). Trên kho: nguồn sắp và liệt kê ngay trên Drive, chỉ kéo PDF của hồ sơ chưa OCR về vùng tạm; thư mục ho_so/<Mã>/ dở dang
-  của hồ sơ lỗi lần trước được dời vào dot/<mã>/_cu_<giờ>/ho_so/ trước khi OCR lại (doi_ho_so_do_dang_tren_kho).
+  đơn vị). Trên kho: nguồn sắp và liệt kê ngay trên Drive, chỉ kéo PDF của hồ sơ chưa OCR / chưa OCR xong về vùng tạm; thư mục
+  ho_so/<Mã>/ trên Drive của hồ sơ sắp OCR lại (lỗi lần trước, chưa OCR xong) được dời vào dot/<mã>/_cu_<giờ>/ho_so/ trước khi OCR
+  (doi_ho_so_do_dang_tren_kho).
   Lệnh cũ --dot X --source Y (không --don-vi) giữ hành vi cũ: phiên đã có kết quả thì từ chối trừ khi --ghi-de.
 
 Chạy trên kho Drive (bộ chạy chay_tren_kho.py): bảng rà soát là Google Sheet dot/<mã phiên>/ra_soat (đã có thì ra_soat_moi_<giờ>)
@@ -146,8 +150,9 @@ def ra_soat_tren_kho(out_dir, rows, skipped, counts, dung_lai=False):
 def reparse_batch(batch_dir):
     """Phân tích lại từ văn bản đã OCR (không OCR lại, không gọi dịch vụ ngoài): ghi lại ho_so/*.json và tạo bảng
     rà soát mới (không ghi đè bảng cũ). Dùng khi parser đổi quy tắc. Bản phụ Tesseract (text_alt) dùng nếu đã lưu. Text đã lưu từ
-    trước 28/10/2026 có thể còn dấu rời (NFD) → về NFC như Bước 4 hiện ghi."""
+    trước 28/10/2026 có thể còn dấu rời (NFD) → về NFC như Bước 4 hiện ghi. Hồ sơ OCR lại (JSON có 'id_dau') giữ số dòng đã đánh tiếp."""
     all_rows = []
+    theo_don_vi = bool((_doc_json(batch_dir / 'manifest.json') or {}).get('don_vi'))     # lời khuyên của _loi_note
 
     def nfc(s):
         return unicodedata.normalize('NFC', s or '')
@@ -182,11 +187,11 @@ def reparse_batch(batch_dir):
         files = {'GCN': [d['file'] for d in hs['documents'] if d['loai'] == 'GCN'],
                  'GT': [d['file'] for d in hs['documents'] if d['loai'] == 'GT'], '_gt_pages': gt_pages_n}
         rows, issues = validate.build_rows(ma, persons, orphans, cert, files)
-        for n, r in enumerate(rows, 1):
+        for n, r in enumerate(rows, hs.get('id_dau') or 1):
             r['_id'] = f'{ma}#{n}'
             r['_phan_loai'] = validate.classify(r)
             r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
-        _loi_note(hs['documents'], rows, issues)
+        _loi_note(hs['documents'], rows, issues, theo_don_vi)
         hs.update(people=persons, gt_orphans=orphans, certificate=cert, rows=rows, issues=issues)
         ghi_json(p, extract.to_jsonable(hs))          # ngắt giữa lúc ghi: bản cũ (văn bản OCR) còn nguyên (RV-6)
         all_rows += rows
@@ -251,10 +256,18 @@ def _dong_ho_so_loi(ma, docs, loi, theo_don_vi=False):
 
 
 TRANG_KEYS = ('trang_ok', 'trang_loi', 'trang_thieu_engine', 'trang_text_layer', 'trang_llm', 'trang_tesseract', 'trang_het_han_muc', 'trang_chua_ocr')
-# Hồ sơ đã có JSON mà còn trang chưa OCR được (hết hạn mức, hết giờ chờ): OCR theo đơn vị bỏ qua mọi hồ sơ có JSON ở bất kỳ phiên nào
-# (kể cả '--don-vi X --dot <mã mới>') — cách duy nhất làm riêng các hồ sơ đó là lệnh cũ không --don-vi trên thư mục chỉ chứa chúng
-LENH_OCR_LAI_RIENG = ('dòng lệnh KHÔNG --don-vi: --dot <mã phiên mới> --source <thư mục chỉ chứa các hồ sơ đó> (đặt "Loại bỏ" cho dòng '
-                      'cũ của chúng ở phiên này)')
+
+
+def trang_chua_xong(hs):
+    """Số trang chưa OCR được (status != 'ok': hết hạn mức, hết giờ chờ, lỗi nhà cung cấp, thiếu engine) của một JSON hồ sơ — > 0 là
+    hồ sơ "chưa OCR xong" (OCR theo đơn vị OCR lại ở lần sau, tong_ket.json 'ho_so_chua_xong')."""
+    return sum(1 for d in hs.get('documents') or [] for p in d.get('pages') or [] if p.get('status') != 'ok')
+
+
+def _so_id(i):
+    """Số n của ID dòng máy đọc '<Mã>#<n>' (0 với dòng chờ '#0', ID khác / dòng thêm tay '#tay<n>')."""
+    x = str(i or '').rsplit('#', 1)[-1]
+    return int(x) if '#' in str(i or '') and x.isdigit() else 0
 
 
 def dem_trang_json(hs_list):
@@ -343,22 +356,38 @@ def rebuild_ra_soat(batch_dir):
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
     target = write_ra_soat(batch_dir, rows, entries, groups, target)
+    # phiên theo đơn vị: hồ sơ chưa OCR xong (còn trang lỗi) tính lại từ JSON — OCR mới lần sau OCR lại chúng (RV-4)
+    cx = {hs.get('ma_ho_so'): n for hs in hs_list if (n := trang_chua_xong(hs))} if mf.get('don_vi') else None
     if not tk.exists():
         thieu = [ma for ma in groups if ma not in {hs.get('ma_ho_so') for hs in hs_list}]
         if thieu:
             print(f'   ⚠ Chưa có tong_ket.json và còn {len(thieu)} hồ sơ chưa OCR ({", ".join(thieu[:5])}{"…" if len(thieu) > 5 else ""}) '
                   '→ không dựng tổng kết: phiên vẫn "dở dang", chạy lại Bước 4 (Ép chạy lại) để OCR nốt')
         else:
-            ghi_json(tk, tong_ket(batch_dir.name, entries, groups, rows, dem_trang_json(hs_list),
-                                  ghi_chu='Dựng lại từ JSON hồ sơ (--chi-tao-ra-soat): không có thời gian OCR'))
+            d = tong_ket(batch_dir.name, entries, groups, rows, dem_trang_json(hs_list),
+                         ghi_chu='Dựng lại từ JSON hồ sơ (--chi-tao-ra-soat): không có thời gian OCR')
+            if cx:
+                d['ho_so_chua_xong'] = cx
+            ghi_json(tk, d)
             print(f'   ⚠ Chưa có tong_ket.json (OCR ngắt trước khi ghi) → đã dựng lại từ JSON của {len(groups)} hồ sơ: {tk}')
+    elif cx is not None:
+        d = _doc_json(tk)
+        if d is not None and (d.get('ho_so_chua_xong') or {}) != cx:
+            d.pop('ho_so_chua_xong', None)
+            d.update({'ho_so_chua_xong': cx} if cx else {})
+            ghi_json(tk, d)
+            print(f'   Hồ sơ chưa OCR xong (còn trang chưa OCR được) tính lại từ JSON: {len(cx)}'
+                  + (f' ({", ".join(list(cx)[:10])}{"…" if len(cx) > 10 else ""}) — OCR mới lần sau OCR lại chúng' if cx else ''))
     return target, len(rows)
 
 
-def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
+def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
     """OCR và đối chiếu một hồ sơ; ảnh trang và <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF). Trả về (rows, số vấn đề, thống kê trang).
-    Hàm độc lập để chạy được trong tiến trình con (--workers)."""
+    Hàm độc lập để chạy được trong tiến trình con (--workers). id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — hồ sơ OCR lại vào cùng phiên
+    theo đơn vị đánh số tiếp sau dòng của lần trước (JSON ghi 'id_dau' khi khác 1); theo_don_vi: lời khuyên của _loi_note."""
     ho_so = {'ma_ho_so': ma, 'documents': [], 'people': [], 'certificate': None, 'rows': [], 'issues': []}
+    if id_dau != 1:
+        ho_so['id_dau'] = id_dau
     stats = {'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0, 'trang_tesseract': 0,
              'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'giay': 0.0}
     t_start = time.time()
@@ -419,11 +448,11 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
     ho_so['certificate'] = cert
     files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': gt_pages_n}
     rows, issues = validate.build_rows(ma, persons, orphans, cert, files)
-    for n, r in enumerate(rows, 1):
+    for n, r in enumerate(rows, id_dau):
         r['_id'] = f'{ma}#{n}'
         r['_phan_loai'] = validate.classify(r)
         r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
-    _loi_note(ho_so['documents'], rows, issues)
+    _loi_note(ho_so['documents'], rows, issues, theo_don_vi)
     stats['giay'] = round(time.time() - t_start, 1)
     ho_so['rows'] = rows
     ho_so['issues'] = issues
@@ -431,16 +460,19 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
     return rows, len(issues), stats
 
 
-def _loi_note(documents, rows, issues):
+def _loi_note(documents, rows, issues, theo_don_vi=False):
     """Trang không OCR được (hết hạn mức, hết giờ, lỗi nhà cung cấp) → ghi vào vấn đề hồ sơ và mọi dòng rà soát, phân loại
-    "Chưa OCR xong" để người kiểm thấy ngay và chạy lại hồ sơ với mã đợt mới (Tesseract đang tắt, không có dự phòng)."""
+    "Chưa OCR xong" để người kiểm thấy ngay (Tesseract đang tắt, không có dự phòng). Cách làm lại: phiên theo ngày — chạy lại hồ sơ với
+    mã phiên mới; theo_don_vi (phiên ocr_<đơn vị>) — bấm OCR mới lần nữa, hồ sơ chưa OCR xong được OCR lại vào cùng phiên (RV-4)."""
     bad = [(d['file'], p['page'], p.get('error') or '') for d in documents for p in d['pages'] if p.get('status') != 'ok']
     if not bad:
         return
     quota = [f'{f} trang {n}' for f, n, e in bad if llm_ocr.is_quota_error(e)]
     other = [f'{f} trang {n} ({e[:60]})' for f, n, e in bad if not llm_ocr.is_quota_error(e)]
+    cach = ('bấm OCR mới lần nữa' + (' khi hạn mức mở lại' if quota else '') + ' — cả hồ sơ được OCR lại vào phiên này, dòng này (còn '
+            'Chưa kiểm) tự đặt Loại bỏ' if theo_don_vi else 'chạy lại hồ sơ này với mã phiên mới')
     msg = 'CHƯA OCR XONG: ' + ('9router hết hạn mức ở ' + ', '.join(quota) + '; ' if quota else '') \
-          + ('không đọc được ' + ', '.join(other) + '; ' if other else '') + 'chạy lại hồ sơ này với mã phiên mới'
+          + ('không đọc được ' + ', '.join(other) + '; ' if other else '') + cach
     issues.append(msg)
     for r in rows:
         r['_issues'].append(msg)
@@ -580,9 +612,10 @@ def main():
                         help='Mã phiên, ví dụ phien01_2026-10-21 (dùng chung Bước 1–5); bắt buộc trừ khi có --don-vi (mặc định ocr_<tên đơn vị>)')
     parser.add_argument('--don-vi', default=None, metavar='TÊN',
                         help='OCR theo đơn vị (tổ dân phố / xóm, hoặc tên phường/xã khi làm cả xã): phiên dot/ocr_<tên dạng mã>, nguồn '
-                             'dau_vao/ho_so_quet/<tên>/; CHỈ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn, nối dòng '
-                             'vào bảng rà soát đang có (giữ chỉnh sửa); --ghi-de = OCR lại mọi hồ sơ của đơn vị. Phiên đã là của đơn vị '
-                             'khác cùng mã (tên chỉ khác dấu / ký tự) thì dừng, không OCR')
+                             'dau_vao/ho_so_quet/<tên>/; CHỈ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn, và OCR lại '
+                             'hồ sơ chưa OCR xong (còn trang lỗi — hết hạn mức…) ở phiên này; nối dòng vào bảng rà soát đang có (giữ chỉnh '
+                             'sửa); --ghi-de = OCR lại mọi hồ sơ của đơn vị. Phiên đã là của đơn vị khác cùng mã (tên chỉ khác dấu / ký tự) '
+                             'thì dừng, không OCR')
     parser.add_argument('--ghi-de', action='store_true',
                         help='Chuyển kết quả OCR cũ của phiên (ho_so/, manifest, tong_ket, ra_soat*.xlsx, bao_cao/, danh_gia/, log/) vào '
                              'dot/<mã>/_cu_<thời gian>/ rồi chạy lại; không xóa gì, không đụng phan_loai/ (Bước 1) và bieu_mau/ (Bước 3). '
@@ -775,20 +808,25 @@ def main():
                          'Bước 4 riêng các hồ sơ đó với mã phiên mới (đặt "Loại bỏ" cho dòng "Chưa OCR xong" ở phiên này)')
 
 
-def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_don_vi=False, muc='2'):
+def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_don_vi=False, muc='2', id_dau=None, chua_xong=None):
     """[2] của Bước 4 (một máy): OCR từng hồ sơ của groups (mỗi hồ sơ một việc, workers > 1 thì song song — hồ sơ nào xong in trước),
     một hồ sơ lỗi không dừng cả lượt (dòng ✗ + một dòng chờ "Chưa OCR xong"). → (dòng xếp theo (Mã, n), thống kê trang, {mã: lỗi},
-    lúc bắt đầu, lúc xong). theo_don_vi: lời khuyên khi trang hết hạn mức theo luồng OCR theo đơn vị; muc: số mục in ra."""
+    lúc bắt đầu, lúc xong). theo_don_vi: lời khuyên theo luồng OCR theo đơn vị (process_ho_so nhận thêm id_dau, theo_don_vi); id_dau
+    {mã: số ID dòng đầu} của hồ sơ OCR lại; chua_xong (dict, tùy chọn) nhận {mã: số trang chưa OCR được} của hồ sơ còn trang lỗi; muc:
+    số mục in ra."""
     print(f'\n[{muc}] Đọc và OCR {len(groups)} hồ sơ' + (f' ({workers} tiến trình song song)' if workers > 1 else '') + '...')
     all_rows = []
     stats = {'ho_so': len(groups), 'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0,
              'trang_tesseract': 0, 'trang_het_han_muc': 0, 'trang_chua_ocr': 0}
-    jobs = {ma: (ma, docs, batch_dir, out_dir, skip_ocr, engine) for ma, docs in groups.items()}
+    jobs = {ma: (ma, docs, batch_dir, out_dir, skip_ocr, engine) + (((id_dau or {}).get(ma, 1), True) if theo_don_vi else ())
+            for ma, docs in groups.items()}
     ho_so_loi = {}                            # mã → lỗi: một hồ sơ lỗi không dừng cả phiên (như vong_nhan_viec của phiên nhiều máy)
     t0 = datetime.now()
 
     def _done(i, ma, rows, n_issues, st):
         giay = st.pop('giay', 0.0)
+        if chua_xong is not None and st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
+            chua_xong[ma] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
             stats[k] += v
         all_rows.extend(rows)
@@ -825,17 +863,16 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
     if groups:
         print(f'   ⏱ {len(groups)} hồ sơ trong {tong_giay / 60:.1f} phút — trung bình {tong_giay / len(groups):.0f} giây/hồ sơ '
               f'({workers} hồ sơ chạy cùng lúc)', flush=True)
+    giu = 'chỉ hồ sơ chưa OCR xong được OCR lại, hồ sơ đã OCR tốt và bảng đã rà soát giữ nguyên'
     if stats['trang_het_han_muc']:
         print(f'\n✗ HẾT HẠN MỨC 9router: {stats["trang_het_han_muc"]} trang chưa OCR được.\n'
               '   Kiểm Quota Tracker trong dashboard 9router (http://localhost:20128/dashboard), đợi hạn mức mở lại hoặc thêm model vào combo,\n'
-              + ('   rồi OCR lại các hồ sơ bị ảnh hưởng (bảng rà soát ghi rõ hồ sơ/trang): chúng đã có kết quả nên "OCR mới" lần sau không làm '
-                 f'lại (cả khi thêm --dot mã mới) — dùng "Ép chạy lại" (cả đơn vị) hoặc {LENH_OCR_LAI_RIENG}.' if theo_don_vi else
+              + (f'   rồi bấm OCR mới lần nữa (bảng rà soát ghi rõ hồ sơ/trang "Chưa OCR xong"): {giu}.' if theo_don_vi else
                  '   rồi chạy lại các hồ sơ bị ảnh hưởng với mã phiên mới (bảng rà soát ghi rõ hồ sơ/trang bị ảnh hưởng).'), flush=True)
     elif stats['trang_chua_ocr']:
         print(f'\n✗ {stats["trang_chua_ocr"]} trang chưa OCR được (hết giờ chờ / lỗi nhà cung cấp — xem dòng ✗ ở trên); '
               'các hồ sơ đó được phân loại "Chưa OCR xong": '
-              + (f'đã có kết quả nên "OCR mới" lần sau không làm lại — "Ép chạy lại" hoặc {LENH_OCR_LAI_RIENG}.' if theo_don_vi
-                 else 'chạy lại với mã phiên mới.'), flush=True)
+              + (f'bấm OCR mới lần nữa — {giu}.' if theo_don_vi else 'chạy lại với mã phiên mới.'), flush=True)
     return all_rows, stats, ho_so_loi, t0, t1
 
 
@@ -896,10 +933,11 @@ def file_khac_ban_da_ocr(rels, da, nguon, tep_kho=None, dot_dir=None):
     return khac
 
 
-def gop_manifest(cu, entries_moi, entries_nguon, dot, don_vi, nguon, env, lan=None):
+def gop_manifest(cu, entries_moi, entries_nguon, dot, don_vi, nguon, env, lan=None, bo_ma=()):
     """manifest.json của phiên OCR theo đơn vị sau một lần chạy: mục cũ giữ nguyên (mục cùng đường dẫn được thay — hồ sơ lỗi lần trước
     tiếp nhận lại), thêm mục của hồ sơ vừa tiếp nhận; mục 'bo_qua' không đường dẫn (file tên sai / ZIP / file thay trong nguồn, ghi chú
-    tiếp nhận) chỉ giữ của lần này. lan: bản ghi lần chạy (thêm vào 'lan_chay')."""
+    tiếp nhận) chỉ giữ của lần này. bo_ma (khoa_ma_ho_so): hồ sơ OCR lại lần này — bỏ MỌI mục cũ của chúng (file đã thay / bớt trong
+    nguồn không còn treo trong manifest). lan: bản ghi lần chạy (thêm vào 'lan_chay')."""
     cu = cu or {}
     luc = datetime.now().isoformat(timespec='seconds')
     moi = ingest.manifest_to_dicts(entries_moi)
@@ -907,25 +945,34 @@ def gop_manifest(cu, entries_moi, entries_nguon, dot, don_vi, nguon, env, lan=No
     def khoa(e):
         return (e.get('duong_dan') or '').replace('\\', '/').casefold(), e.get('ten_file') or ''
     k_moi = {khoa(e) for e in moi if e.get('duong_dan')}
-    files = [e for e in cu.get('files') or [] if e.get('duong_dan') and khoa(e) not in k_moi] + moi
+    bo = set(bo_ma)
+    files = [e for e in cu.get('files') or [] if e.get('duong_dan') and khoa(e) not in k_moi
+             and not (bo and config.khoa_ma_ho_so(e.get('ma_ho_so') or '') in bo)] + moi
     files += ingest.manifest_to_dicts(entries_nguon)
     return {'batch_id': dot, 'dot': dot, 'dia_ban': config.DIA_BAN, 'don_vi': don_vi, 'nguon': str(nguon), 'thu_muc': cu.get('thu_muc') or '',
             'thoi_gian': cu.get('thoi_gian') or luc, 'cap_nhat': luc, 'moi_truong': env, 'files': files,
             'lan_chay': list(cu.get('lan_chay') or []) + ([lan] if lan else [])}
 
 
-def gop_tong_ket(cu, dot, entries, groups, rows_moi, stats_moi, env, t0, t1, ho_so_loi_moi, da_thu, lan=None, them=None):
+def gop_tong_ket(cu, dot, entries, groups, rows_moi, stats_moi, env, t0, t1, ho_so_loi_moi, da_thu, lan=None, them=None,
+                 chua_xong_moi=None, hs_lam_lai=(), ocr_lai_moi=None):
     """tong_ket.json của phiên OCR theo đơn vị sau một lần chạy: phần theo file / hồ sơ tính lại từ manifest gộp (entries, groups); số
     trang và số dòng = cũ + lần này (rows_moi, stats_moi: hồ sơ vừa OCR, dòng chờ của hồ sơ vừa lỗi, hồ sơ bù từ JSON); dòng chờ cũ của
-    hồ sơ lần này thử lại (da_thu, cu['ho_so_loi']) bị trừ; ho_so_loi = cũ chưa thử lại + lỗi lần này; giờ OCR cộng dồn."""
+    hồ sơ lần này thử lại (da_thu, cu['ho_so_loi']) và dòng / trang của kết quả cũ của hồ sơ OCR lại (hs_lam_lai: JSON cũ đã dời vào
+    _cu_) bị trừ; ho_so_loi = cũ chưa thử lại + lỗi lần này; giờ OCR cộng dồn. 'ho_so_chua_xong' {mã: số trang chưa OCR được} = cũ trừ
+    hồ sơ lần này OCR (lại) + chua_xong_moi (hồ sơ lần này / bù từ JSON còn trang lỗi) — OCR lại xong hẳn thì bỏ, vẫn lỗi thì giữ; 'ocr_lai'
+    {mã: {'lan': số lần OCR lại, 'id_dau', 'id_cuoi'}}: ocr_lai_moi (hồ sơ OCR lại lần này: số ID dòng đầu / lớn nhất đã dùng) cộng một lần."""
     cu = cu or {}
     loi_cu = dict(cu.get('ho_so_loi') or {})
     loi = {m: v for m, v in loi_cu.items() if m not in da_thu and m in groups}
     loi.update(ho_so_loi_moi)
     tk = tong_ket(dot, entries, groups, rows_moi, stats_moi, env, t0, t1, ho_so_loi=loi)
     tru = [r for m, v in loi_cu.items() if m in da_thu and m in groups for r in _dong_ho_so_loi(m, groups[m], v)]
+    tru += [r for hs in hs_lam_lai for r in _dong_tu_json(hs)]
     for k in ('dong_sau_tach', 'du_CDIJ', 'can_bo_sung', 'dong_co_van_de', *TRANG_KEYS):
         tk[k] = tk.get(k, 0) + int(cu.get(k) or 0)
+    for k, v in dem_trang_json(hs_lam_lai).items():
+        tk[k] -= v
     tk['dong_sau_tach'] -= len(tru)
     tk['du_CDIJ'] -= sum(1 for r in tru if r.get('_phan_loai') == 'Đủ C, D, I, J')
     tk['can_bo_sung'] -= sum(1 for r in tru if r.get('_phan_loai') != 'Đủ C, D, I, J')
@@ -934,6 +981,13 @@ def gop_tong_ket(cu, dot, entries, groups, rows_moi, stats_moi, env, t0, t1, ho_
         tk['ocr_ket_thuc'] = cu.get('ocr_ket_thuc') or ''
     tk['ocr_bat_dau'] = cu.get('ocr_bat_dau') or tk['ocr_bat_dau']
     tk['ocr_tong_giay'] = int(cu.get('ocr_tong_giay') or 0) + (tk['ocr_tong_giay'] if da_thu else 0)
+    cx = {m: v for m, v in (cu.get('ho_so_chua_xong') or {}).items() if m not in da_thu and m in groups}
+    cx.update(chua_xong_moi or {})
+    ol = {m: dict(v) for m, v in (cu.get('ocr_lai') or {}).items() if m in groups and isinstance(v, dict)}
+    for m, v in (ocr_lai_moi or {}).items():
+        ol[m] = {'lan': int((ol.get(m) or {}).get('lan') or 0) + 1, **v}
+    tk.update({'ho_so_chua_xong': cx} if cx else {})
+    tk.update({'ocr_lai': ol} if ol else {})
     tk.update(them or {})
     tk['lan_chay'] = list(cu.get('lan_chay') or []) + ([lan] if lan else [])
     return tk
@@ -972,10 +1026,11 @@ def _json_phien(out_dir, dot, da, k):
 
 
 def doi_ho_so_do_dang_tren_kho(k, dot, mas):
-    """Trên kho, trước khi OCR các hồ sơ mas (chưa có JSON ở đâu): hồ sơ nào đã có thư mục ho_so/<Mã>/ trong phiên trên Drive — lần
-    trước lỗi khi OCR, bộ chạy đã đẩy bản sao PDF / ảnh trang dở — thì dời thư mục đó vào dot/<mã>/_cu_<giờ>/ho_so/ (giữ ID, không
-    xóa). Bộ chạy không kéo thư mục đó về nên lần đẩy sau gặp file cùng tên khác nội dung (PDF vừa thay trên Drive, ảnh dựng lại) sẽ
-    sinh bản xung_dot và giữ bản cũ ở tên chuẩn (rà soát RV-9). Một lượt liệt kê ho_so/. → [tên thư mục đã dời]."""
+    """Trên kho, trước khi OCR các hồ sơ mas (chưa có JSON ở đâu, hoặc chưa OCR xong ở phiên này): hồ sơ nào đã có thư mục ho_so/<Mã>/
+    trong phiên trên Drive — lần trước lỗi khi OCR, bộ chạy đã đẩy bản sao PDF / ảnh trang dở; hoặc kết quả còn trang lỗi (RV-4) — thì
+    dời thư mục đó vào dot/<mã>/_cu_<giờ>/ho_so/ (giữ ID, không xóa). Bộ chạy không kéo thư mục đó về nên lần đẩy sau gặp file cùng tên
+    khác nội dung (PDF vừa thay trên Drive, ảnh dựng lại, JSON mới) sẽ sinh bản xung_dot và giữ bản cũ ở tên chuẩn (rà soát RV-9). Một
+    lượt liệt kê ho_so/. → [tên thư mục đã dời]."""
     from kho import dinh_danh as dd
     goc = f'{config.DIA_BAN}/dot/{dot}'
     can = {config.khoa_ma_ho_so(m) for m in mas}
@@ -989,8 +1044,10 @@ def doi_ho_so_do_dang_tren_kho(k, dot, mas):
 
 def ocr_theo_don_vi(args, td, env):
     """--don-vi: OCR theo đơn vị (docstring đầu file). [0] sắp xếp + liệt kê nguồn của đơn vị (trên kho: ngay trên Drive), [1] đối chiếu
-    với hồ sơ đã OCR của mọi phiên (config.ho_so_da_ocr), [2] tiếp nhận hồ sơ chưa OCR vào ho_so/ đang có (trên kho: chỉ kéo PDF của
-    chúng), [3] OCR, [4] gộp manifest + tong_ket (ghi nguyên tử, TRƯỚC khi đụng bảng), [5] nối dòng vào mọi bảng rà soát của phiên."""
+    với hồ sơ đã OCR của mọi phiên (config.ho_so_da_ocr) — hồ sơ chưa OCR xong ở chính phiên này (tong_ket 'ho_so_chua_xong') thì OCR
+    lại: đọc JSON cũ (số ID dòng, giá trị máy đọc cũ), dời ho_so/<Mã>/ cũ vào _cu_<giờ>/ho_so/, [2] tiếp nhận hồ sơ chưa OCR / OCR lại
+    vào ho_so/ đang có (trên kho: chỉ kéo PDF của chúng), [3] OCR, [4] gộp manifest + tong_ket (ghi nguyên tử, TRƯỚC khi đụng bảng),
+    [5] nối dòng vào mọi bảng rà soát của phiên (dòng cũ của hồ sơ OCR lại còn "Chưa kiểm" → Loại bỏ)."""
     import kho
     from kho import dinh_danh as dd, sap_xep as kho_sap_xep
     from kho.loi import KhoLoi
@@ -1045,11 +1102,20 @@ def ocr_theo_don_vi(args, td, env):
             da = config.ho_so_da_ocr(chi_ma=list(ho_so), kho=k) if ho_so else {}
         except KhoLoi as e:
             raise SystemExit(f'✗ Không liệt kê được hồ sơ đã OCR trên kho: {e}') from None
-    moi, bo_qua, thay = {}, {}, {}
+    khoa = config.khoa_ma_ho_so
+    # RV-4: hồ sơ có JSON ở CHÍNH phiên này mà còn trang chưa OCR được (tong_ket 'ho_so_chua_xong' — trên kho bộ chạy đã kéo tong_ket,
+    # không tải JSON) là chưa OCR xong: OCR lại cả hồ sơ vào cùng phiên. Đã OCR ở phiên cũ theo ngày thì vẫn bỏ qua (người dùng chốt).
+    tk0 = None if args.ghi_de or not td['TONG_KET'].exists() else _doc_json(td['TONG_KET'])
+    cx_tk = {khoa(m): n for m, n in ((tk0 or {}).get('ho_so_chua_xong') or {}).items()}
+    lai_tk = {khoa(m): v for m, v in ((tk0 or {}).get('ocr_lai') or {}).items() if isinstance(v, dict)}
+    moi, bo_qua, thay, lam_lai = {}, {}, {}, {}
     for ma, rels in ho_so.items():
-        d = da.get(config.khoa_ma_ho_so(ma))
+        d = da.get(khoa(ma))
         if not d:
             moi[ma] = rels
+            continue
+        if khoa(ma) in cx_tk and any(x['phien'] == dot for x in d):
+            lam_lai[ma] = rels                            # OCR lại với PDF hiện có trong nguồn: không so "PDF khác"
             continue
         bo_qua[ma] = d
         khac = file_khac_ban_da_ocr(rels, d, nguon, tep_kho)
@@ -1063,18 +1129,22 @@ def ocr_theo_don_vi(args, td, env):
     for ma, khac in thay.items():
         print(f'   ⚠ {ma} đã OCR ở phiên {bo_qua[ma][0]["phien"]} nhưng nguồn có PDF khác bản đã OCR ({", ".join(khac)}) — bỏ qua, '
               'chưa OCR lại; muốn OCR lại cả đơn vị: "Ép chạy lại" (--ghi-de)')
+    if lam_lai:
+        print(f'   • {len(lam_lai)} hồ sơ chưa OCR xong ở phiên {dot} (còn trang chưa OCR được) — OCR lại cả hồ sơ: '
+              + ', '.join(f'{ma} ({cx_tk[khoa(ma)]} trang' + (f', đã OCR lại {n} lần' if (n := (lai_tk.get(khoa(ma)) or {}).get('lan')) else '')
+                          + ')' for ma in list(lam_lai)[:30]) + (f' … (+{len(lam_lai) - 30})' if len(lam_lai) > 30 else ''))
     print(f'   → {len(moi)} hồ sơ chưa OCR' + (f': {", ".join(list(moi)[:30])}' + (' …' if len(moi) > 30 else '') if moi else ''))
 
     cu = config.ket_qua_ocr_cu(td)
     co_phien = bool(cu) or any(x['phien'] == dot for ds in da.values() for x in ds)
-    if not moi and (args.ghi_de or not co_phien):
+    if not moi and not lam_lai and (args.ghi_de or not co_phien):
         print('\n' + '=' * 80)
         print('✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' + (' — nguồn trống, không dời kết quả cũ' if args.ghi_de and not ho_so else '')
               + f' (đơn vị {don_vi}; tải hồ sơ vào {nguon} rồi chạy lại)'
               + (f'; {len(thay)} hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua — muốn OCR lại: Ép chạy lại (--ghi-de)' if thay else ''))
         print('=' * 80)
         return
-    engine = chon_engine(args.engine, env, kiem_mang=not args.skip_ocr) if moi else args.engine
+    engine = chon_engine(args.engine, env, kiem_mang=not args.skip_ocr) if moi or lam_lai else args.engine
     if args.ghi_de and (cu or tren_kho):
         if tren_kho:
             cu_dir, da_doi = chuyen_ket_qua_cu_tren_kho(dot, cu)
@@ -1087,37 +1157,92 @@ def ocr_theo_don_vi(args, td, env):
                 raise SystemExit(f'✗ --ghi-de: {e}')
             print(f'   ⚠ --ghi-de: kết quả OCR cũ ({", ".join(x.name for x in cu)}) đã chuyển vào {cu_dir.name}/ — xóa tay khi chắc không cần')
 
-    chon = [rel for rels in moi.values() for rel in rels]
+    # Hồ sơ OCR lại: JSON cũ (giá trị máy đọc cũ để biết dòng cũ người kiểm đã sửa chưa, số ID đã dùng, số dòng / trang cũ trừ khỏi
+    # tong_ket) đọc TRƯỚC khi dời; trên kho một lượt đọc mỗi hồ sơ. Dòng mới đánh số tiếp sau số lớn nhất đã dùng (kể cả lần OCR lại
+    # trước bị lỗi hẳn — tong_ket 'ocr_lai'.id_cuoi) để không trùng ID dòng cũ còn trong bảng.
+    hs_cu, tm_cu, id_dau = {}, {}, {}
+    for ma in list(lam_lai):
+        x = next(x for x in da[khoa(ma)] if x['phien'] == dot)
+        try:
+            hs = (json.loads(k.doc_bytes(f'{config.DIA_BAN}/dot/{dot}/ho_so/{x["thu_muc"]}/{x["json"][0]}')) if tren_kho
+                  else _doc_json(td['HO_SO'] / x['thu_muc'] / x['json'][0]))
+        except (KhoLoi, ValueError):
+            hs = None
+        if not isinstance(hs, dict):
+            print(f'   ⚠ {ma}: không đọc được JSON kết quả cũ ({x["thu_muc"]}/{x["json"][0]}) — chưa OCR lại hồ sơ này (Ép chạy lại để OCR lại '
+                  'cả đơn vị)')
+            del lam_lai[ma]
+            continue
+        hs_cu[ma], tm_cu[ma] = hs, x['thu_muc']
+        id_dau[khoa(ma)] = max([_so_id(r.get('_id')) or n for n, r in enumerate(hs.get('rows') or [], hs.get('id_dau') or 1)]
+                               + [int((lai_tk.get(khoa(ma)) or {}).get('id_cuoi') or 0)]) + 1
+    for ma in moi:
+        if khoa(ma) in lai_tk:                            # lần OCR lại trước lỗi hẳn (không còn JSON): dòng cũ vẫn trong bảng
+            id_dau[khoa(ma)] = int(lai_tk[khoa(ma)].get('id_cuoi') or 0) + 1
+    if lam_lai and not tren_kho:                          # trên kho: dời ngay trên Drive (doi_ho_so_do_dang_tren_kho, dưới)
+        gio = datetime.now().strftime('%Y%m%d_%H%M%S')
+        for n in range(2, 100):                           # hai lần chạy trong cùng một giây: không dời đè thư mục _cu_ vừa tạo
+            if not (td['DOT'] / f'_cu_{gio}').exists():
+                break
+            gio = f'{gio.split("-")[0]}-{n}'
+        dich = td['DOT'] / f'_cu_{gio}' / 'ho_so'
+        for ma in list(lam_lai):
+            try:
+                dich.mkdir(parents=True, exist_ok=True)
+                os.replace(td['HO_SO'] / tm_cu[ma], dich / tm_cu[ma])
+            except OSError as e:
+                print(f'   ⚠ {ma}: không dời được ho_so/{tm_cu[ma]}/ cũ ({e}) — chưa OCR lại hồ sơ này; đóng file đang mở rồi bấm OCR mới '
+                      'lần nữa')
+                del lam_lai[ma], hs_cu[ma]
+        if lam_lai:
+            print(f'   Kết quả cũ của {len(lam_lai)} hồ sơ OCR lại dời vào dot/{dot}/_cu_{gio}/ho_so/ (không xóa)')
+        else:
+            for p in (dich, dich.parent):
+                try:
+                    p.rmdir()
+                except OSError:
+                    pass
+
+    can = {**moi, **lam_lai}
+    chon = [rel for rels in can.values() for rel in rels]
     if keo_tu_kho and chon:
         nhom = {}
         for rel in chon:
             nhom.setdefault(rel.casefold(), []).append(rel)
-        trung = {ma for ma, rels in moi.items() if any(len(nhom[r.casefold()]) > 1 for r in rels)}
+        trung = {ma for ma, rels in can.items() if any(len(nhom[r.casefold()]) > 1 for r in rels)}
         for ma in sorted(trung):
-            print(f'   ⚠ {ma}: trên kho có file chỉ khác hoa/thường ({", ".join(moi[ma])}) — kéo về máy sẽ đè nhau; đổi tên / bỏ bớt trên '
+            print(f'   ⚠ {ma}: trên kho có file chỉ khác hoa/thường ({", ".join(can[ma])}) — kéo về máy sẽ đè nhau; đổi tên / bỏ bớt trên '
                   'Drive rồi chạy lại. Chưa OCR hồ sơ này')
-            del moi[ma]
-        chon = [rel for rels in moi.values() for rel in rels]
-        print(f'   Kéo {len(chon)} PDF của {len(moi)} hồ sơ chưa OCR từ kho về máy', flush=True)
+            for d in (can, moi, lam_lai, hs_cu):
+                d.pop(ma, None)
+        chon = [rel for rels in can.values() for rel in rels]
+        print(f'   Kéo {len(chon)} PDF của {len(can)} hồ sơ chưa OCR' + (' / OCR lại' if lam_lai else '') + ' từ kho về máy', flush=True)
         try:
             for rel in chon:
                 (nguon / rel).parent.mkdir(parents=True, exist_ok=True)
                 k.tai_ve(f'{goc}/{rel}', nguon / rel, t=tep_kho[rel])
         except KhoLoi as e:
             raise SystemExit(f'✗ Kéo hồ sơ của đơn vị từ kho: {e}') from None
-    if tren_kho and moi and not args.ghi_de:              # --ghi-de đã dời cả ho_so/ của phiên
+    if tren_kho and can and not args.ghi_de:              # --ghi-de đã dời cả ho_so/ của phiên
         try:
-            doi = doi_ho_so_do_dang_tren_kho(k, dot, moi)
+            doi = doi_ho_so_do_dang_tren_kho(k, dot, can)
         except KhoLoi as e:
             raise SystemExit(f'✗ Dời thư mục hồ sơ dở dang của phiên trên kho: {e}') from None
-        if doi:
-            print(f'   ⚠ {len(doi)} hồ sơ chưa có kết quả nhưng đã có thư mục trên kho (lần trước lỗi khi OCR): '
-                  f'{", ".join(doi[:10])}{"…" if len(doi) > 10 else ""} — dời vào dot/{dot}/_cu_<giờ>/ho_so/ trước khi OCR lại')
+        lai_k = {khoa(m) for m in lam_lai}
+        doi_loi, doi_lai = [t for t in doi if khoa(t) not in lai_k], [t for t in doi if khoa(t) in lai_k]
+        if doi_loi:
+            print(f'   ⚠ {len(doi_loi)} hồ sơ chưa có kết quả nhưng đã có thư mục trên kho (lần trước lỗi khi OCR): '
+                  f'{", ".join(doi_loi[:10])}{"…" if len(doi_loi) > 10 else ""} — dời vào dot/{dot}/_cu_<giờ>/ho_so/ trước khi OCR lại')
+        if doi_lai:
+            print(f'   Kết quả cũ của {len(doi_lai)} hồ sơ OCR lại dời vào dot/{dot}/_cu_<giờ>/ho_so/ trên kho (không xóa)')
+    for ma in lam_lai:                                    # kết quả cũ đã dời: không còn JSON của chúng ở ho_so/ của phiên
+        da[khoa(ma)] = [x for x in da[khoa(ma)] if x['phien'] != dot]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     entries, groups = [], {}
     if chon:
-        print(f'\n[2] Tiếp nhận {len(moi)} hồ sơ chưa OCR → {td["HO_SO"]} (mỗi hồ sơ một thư mục, cạnh hồ sơ đã có)')
+        print(f'\n[2] Tiếp nhận {len(moi)} hồ sơ chưa OCR' + (f' + {len(lam_lai)} hồ sơ OCR lại' if lam_lai else '')
+              + f' → {td["HO_SO"]} (mỗi hồ sơ một thư mục, cạnh hồ sơ đã có)')
         _, entries = ingest.ingest_bo_sung(nguon, td['HO_SO'], chon)
         groups = ingest.group_by_ho_so(entries)
         n_ok = sum(1 for e in entries if e.trang_thai == 'ok')
@@ -1129,9 +1254,11 @@ def ocr_theo_don_vi(args, td, env):
             for w in e.canh_bao:
                 print(f'   - [cảnh báo] {e.ten_file}: {w}')
     workers = max(1, args.workers)
+    cx_moi = {}                                           # hồ sơ lần này còn trang chưa OCR được → tong_ket 'ho_so_chua_xong'
     if groups:
         rows, stats, ho_so_loi, t0, t1 = ocr_cac_ho_so(groups, td['HO_SO'], out_dir, args.skip_ocr, engine, workers, theo_don_vi=True,
-                                                       muc='3')
+                                                       muc='3', id_dau={m: id_dau[khoa(m)] for m in groups if khoa(m) in id_dau},
+                                                       chua_xong=cx_moi)
     else:
         t0 = t1 = datetime.now()
         rows, stats, ho_so_loi = [], {'ho_so': 0, **{x: 0 for x in TRANG_KEYS}}, {}
@@ -1147,9 +1274,12 @@ def ocr_theo_don_vi(args, td, env):
                                       ly_do=f'Hồ sơ đã OCR ở phiên {bo_qua[ma][0]["phien"]}; file khác bản đã OCR — chưa OCR lại '
                                             '(Ép chạy lại để OCR lại cả đơn vị)') for ma, ds in thay.items() for rel in ds]
     js = _json_phien(out_dir, dot, da, k)
-    lan = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'ho_so_moi': len(groups), 'ho_so_loi': len(ho_so_loi),
+    lai_g = [m for m in groups if khoa(m) in {khoa(x) for x in lam_lai}]           # hồ sơ OCR lại lần này
+    lan = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'ho_so_moi': len(groups) - len(lai_g), 'ho_so_loi': len(ho_so_loi),
            'da_ocr_bo_qua': len(bo_qua), 'file_khac_bo_qua': len(thay), 'ghi_de': bool(args.ghi_de)}
-    mf = gop_manifest(mf_cu, entries, nguon_bo, dot, don_vi, nguon, env)
+    if lai_g:
+        lan['ho_so_ocr_lai'] = len(lai_g)
+    mf = gop_manifest(mf_cu, entries, nguon_bo, dot, don_vi, nguon, env, bo_ma={khoa(m) for m in lam_lai})
     mf['thu_muc'] = str(td['HO_SO'])
     co_mf = {config.khoa_ma_ho_so(m) for m in ingest.group_by_ho_so(_tu_dict(mf['files']))}
     nap, rows_bu, hs_bu = {}, [], []
@@ -1176,8 +1306,16 @@ def ocr_theo_don_vi(args, td, env):
     st = dict(stats)
     for x, v in dem_trang_json(hs_bu).items():
         st[x] = st.get(x, 0) + v
+    cx_moi.update({hs['ma_ho_so']: n for hs in hs_bu if (n := trang_chua_xong(hs))})
+    ol_moi = {}                                           # hồ sơ OCR lại lần này: ID dòng đầu / lớn nhất đã dùng (dòng sau đánh số tiếp)
+    for m in groups:
+        if khoa(m) in id_dau:
+            d0 = id_dau[khoa(m)]
+            ol_moi[m] = {'id_dau': d0, 'id_cuoi': max([d0 - 1] + [_so_id(r['_id']) for r in rows if r['_ma_ho_so'] == m])}
+    g_k = {khoa(m) for m in groups}
     tk = gop_tong_ket(tk_cu, dot, entries_all, groups_all, rows + rows_bu, st, env, t0, t1, ho_so_loi, set(groups),
-                      lan if lam else None, {'don_vi': don_vi})
+                      lan if lam else None, {'don_vi': don_vi}, chua_xong_moi=cx_moi,
+                      hs_lam_lai=[hs for m, hs in hs_cu.items() if khoa(m) in g_k], ocr_lai_moi=ol_moi)
     ghi_json(td['MANIFEST'], mf)
     ghi_json(td['TONG_KET'], tk)
     print(f'   ✓ {len(groups_all)} hồ sơ trong phiên (thêm {len(groups)}' + (f', bù {len(hs_bu)}' if hs_bu else '') + ')')
@@ -1193,11 +1331,23 @@ def ocr_theo_don_vi(args, td, env):
     skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
                 'canh_bao': ' | '.join(e.canh_bao)} for e in entries_all if e.trang_thai != 'ok' or e.canh_bao]
     counts = {ma: (len(d['GCN']), len(d['GT'])) for ma, d in groups_all.items()}
+    # Hồ sơ đã OCR lại (tong_ket 'ocr_lai') có JSON hiện hành: dòng máy đọc của lần OCR trước = ID số < id_dau. Không chỉ hồ sơ OCR lại lần
+    # này: lần OCR lại xong mà nối bảng hỏng (như RV-8) thì bảng chỉ còn dòng cũ → lần sau bù dòng mới từ JSON và đặt Loại bỏ dòng cũ
+    loi_k = {khoa(m) for m in ho_so_loi}
+    lai_hien = {khoa(m): int(v.get('id_dau') or 1) for m, v in (tk.get('ocr_lai') or {}).items() if khoa(m) in js and khoa(m) not in loi_k}
+    may_cu = {r['_id']: r for hs in hs_cu.values() for r in _dong_tu_json(hs)}
+
+    def dong_cu(ids, moi_k):
+        """Dòng máy đọc của lần OCR trước của hồ sơ đã OCR lại có trong bảng, chỉ hồ sơ có dòng mới vào bảng lượt này (moi_k: OCR lần này
+        hoặc bù từ JSON — hồ sơ đã xong từ trước không đọc lại bảng mỗi lần) → {ID: dòng máy đọc cũ (JSON cũ đọc lần này) | None}."""
+        return {i: may_cu.get(i) for i in ids
+                if 0 < _so_id(i) < lai_hien.get(khoa(i.rsplit('#', 1)[0]), 0) and khoa(i.rsplit('#', 1)[0]) in moi_k}
 
     def can_them(ids):
         """Dòng cần có trong một bảng: dòng lần này + dòng chờ của hồ sơ lỗi chưa thử lại + dòng của hồ sơ có JSON mà bảng chưa có dòng
-        máy đọc nào (lần trước ngắt trước khi nối) — ID đã có thì hàm nối tự bỏ. → (dòng, số hồ sơ bù)."""
-        co = {config.khoa_ma_ho_so(m) for m in review.ma_co_dong_may(ids)}
+        máy đọc nào của JSON hiện hành (lần trước ngắt trước khi nối; hồ sơ OCR lại chỉ còn dòng của lần trước) — ID đã có thì hàm nối tự
+        bỏ. → (dòng, [khóa mã hồ sơ bù])."""
+        co = {khoa(m) for m in review.ma_co_dong_may(ids, tu=lambda m: lai_hien.get(khoa(m), 1))}
         bu = []
         for kh, (_, doc) in js.items():
             if kh in co or kh in run_khoa:
@@ -1207,37 +1357,53 @@ def ocr_theo_don_vi(args, td, env):
                 nap[kh] = _dong_tu_json(hs) if hs else []
             if nap[kh]:
                 bu.append(kh)
-        return _sap_dong(rows + [r for kh in bu for r in nap[kh]] + cho_cu), len(bu)
+        return _sap_dong(rows + [r for kh in bu for r in nap[kh]] + cho_cu), bu
 
     loi_bang = []
     try:
         bang = ([x for x in k.liet_ke(f'{config.DIA_BAN}/dot/{dot}') if dd.ten(x.duong_dan).startswith('ra_soat') and x.kieu == dd.SHEET]
                 if tren_kho else [p for p in [td['RA_SOAT']] + sorted(out_dir.glob('ra_soat_moi_*.xlsx')) if p.exists()])
         if not bang:
-            them, so_bu = can_them(set())
+            them, _ = can_them(set())
             noi = write_ra_soat(out_dir, them, entries_all, groups_all)
             print(f'   ✓ Bảng rà soát mới {len(them)} dòng: {noi}')
         for x in bang:
             ten = dd.ten(x.duong_dan) if tren_kho else x.name
             try:
                 ids = review.ids_ra_soat_sheets(b, x.id) if tren_kho else review.cac_id_review(x)
-                them, so_bu = can_them(ids)
+                them, bu = can_them(ids)
                 cho_loai_bo = [m for m in co_json if review.id_cho_loi(m) in ids]
-                n, n_lb = (review.noi_ra_soat_sheets(b, x.id, them, skipped, counts, cho_loai_bo, ghi_chu_lb) if tren_kho else
-                           review.noi_review(x, them, skipped, counts, cho_loai_bo, ghi_chu_lb, backup_dir=td['RA_SOAT_BACKUP']))
+                dc = dong_cu(ids, run_khoa | set(bu))
+                n, n_lb, giu = (review.noi_ra_soat_sheets(b, x.id, them, skipped, counts, cho_loai_bo, ghi_chu_lb, dong_cu=dc) if tren_kho
+                                else review.noi_review(x, them, skipped, counts, cho_loai_bo, ghi_chu_lb, backup_dir=td['RA_SOAT_BACKUP'],
+                                                       dong_cu=dc))
             except (PermissionError, review.BangDaDoi) as e:
                 loi_bang.append(f'{ten}: {e}')
                 print(f'   ✗ {ten}: chưa nối được ({e}) — đóng file trong Excel rồi bấm OCR mới lần nữa (chỉ nối dòng còn thiếu)')
                 continue
-            print(f'   ✓ {ten}: thêm {n} dòng' + (f' (bù {so_bu} hồ sơ có JSON mà bảng chưa có dòng)' if so_bu else '')
+            print(f'   ✓ {ten}: thêm {n} dòng' + (f' (bù {len(bu)} hồ sơ có JSON mà bảng chưa có dòng)' if bu else '')
                   + (f'; {n_lb} dòng "Chưa OCR xong" cũ đặt Loại bỏ (hồ sơ đã OCR lại)' if n_lb else ''))
+            giu = sorted(giu, key=lambda i: (i.rsplit('#', 1)[0], _so_id(i)))
+            if giu:
+                print(f'   ⚠ {ten}: {len(giu)} dòng cũ của hồ sơ OCR lại đã có người rà soát (đổi trạng thái / sửa giá trị / ghi chú) — giữ '
+                      f'nguyên: {", ".join(giu[:10])}{"…" if len(giu) > 10 else ""}; xem cả dòng cũ lẫn dòng máy đọc mới của hồ sơ, đặt '
+                      'Loại bỏ cho dòng không dùng')
     except KhoLoi as e:
         raise SystemExit(f'✗ Bảng rà soát trên kho: {e} — kết quả OCR và manifest đã ghi; bấm OCR mới lần nữa để nối dòng còn thiếu') from None
 
     print('\n' + '=' * 80)
-    print(f'✅ HOÀN THÀNH OCR ĐƠN VỊ {don_vi.upper()}: {len(groups)} hồ sơ mới' + (f' — {len(ho_so_loi)} HỒ SƠ LỖI, CHƯA OCR' if ho_so_loi else '')
+    print(f'✅ HOÀN THÀNH OCR ĐƠN VỊ {don_vi.upper()}: {len(groups) - len(lai_g)} hồ sơ mới'
+          + (f', {len(lai_g)} hồ sơ OCR lại' if lai_g else '') + (f' — {len(ho_so_loi)} HỒ SƠ LỖI, CHƯA OCR' if ho_so_loi else '')
           + ' (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)')
     print(f'📁 {out_dir}')
+    if lai_g:                                             # RV-4: trang luôn lỗi thì mỗi lần bấm đều thử lại — nói rõ đã thử mấy lần
+        con = [m for m in lai_g if m in cx_moi]
+        loi_lai = [m for m in lai_g if m in ho_so_loi]
+        print(f'   OCR lại {len(lai_g)} hồ sơ chưa OCR xong: {len(lai_g) - len(con) - len(loi_lai)} xong hẳn'
+              + (f', {len(con)} vẫn còn trang chưa OCR được (' + '; '.join(f'{m}: {cx_moi[m]} trang, đã OCR lại {tk["ocr_lai"][m]["lan"]} lần'
+                                                                          for m in con[:10]) + ('; …' if len(con) > 10 else '')
+                 + ') — lần sau bấm OCR mới sẽ thử lại' if con else '')
+              + (f', {len(loi_lai)} lỗi khi OCR (dòng ✗)' if loi_lai else ''))
     print(f'   Bỏ qua {len(bo_qua)} hồ sơ đã OCR' + (f' ({len(thay)} có file khác bản đã OCR)' if thay else '')
           + f'; phiên {dot} có {len(groups_all)} hồ sơ, {tk["dong_sau_tach"]} dòng người–thửa')
     if groups:
@@ -1245,7 +1411,7 @@ def ocr_theo_don_vi(args, td, env):
               f'chạy cùng lúc); trang OK {stats["trang_ok"]} (LLM {stats["trang_llm"]}), lỗi {stats["trang_loi"]}'
               + (f'; CHƯA OCR {stats["trang_chua_ocr"]} trang' if stats['trang_chua_ocr'] else ''))
     print('   Bước tiếp: trang Rà soát OCR (phiên ' + dot + '), đối chiếu ảnh trong ho_so/<Mã>/, sửa giá trị và đặt "Đã kiểm"; tải thêm hồ sơ '
-          'thì bấm OCR mới lần nữa — chỉ hồ sơ chưa OCR được làm')
+          'thì bấm OCR mới lần nữa — chỉ hồ sơ chưa OCR / chưa OCR xong được làm')
     print('=' * 80)
     if loi_bang:
         raise SystemExit(f'✗ Chưa nối được dòng vào {len(loi_bang)} bảng rà soát ({"; ".join(loi_bang)}) — kết quả OCR đã lưu; đóng Excel rồi '
