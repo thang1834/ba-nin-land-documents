@@ -64,7 +64,8 @@ def test_buoc1_day_phan_loai_thanh_sheet_da_chuan_hoa(kg, capsys):
     assert chay_tren_kho.main(ARGV1, kho=k, chay=_chay_buoc1, sr=kg.ms.ket_noi(AN)) == 0
     out = capsys.readouterr().out
     t = k.thong_tin(PL)
-    assert t.kieu == dd.SHEET and t.ten_drive == 'PHAN_LOAI_DAT' and 'PHAN_LOAI_DAT.xlsx → Google Sheet (đã chuẩn hóa)' in out
+    assert t.kieu == dd.SHEET and 'PHAN_LOAI_DAT.xlsx → Google Sheet (đã chuẩn hóa)' in out
+    assert t.ten_drive == 'p phân loại đất'           # '<phường/xã> phân loại đất': t/p không có trong bảng tra, phan_loai.json không TDP
     assert k.thong_tin(f'{DB}/dot/p1/phan_loai/phan_loai.json').kieu == dd.NHI_PHAN
     dv = kg.ms.o(t.id, "'Đất ở - Có chủ'!M3")['dv']
     assert dv['condition']['values'][0]['userEnteredValue'] == "='_DANH_MUC'!$A$2:$A$69"         # INDIRECT → vùng trực tiếp

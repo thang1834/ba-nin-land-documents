@@ -683,10 +683,17 @@ def tai_ve(lg):
     """(tên file, hàm đọc) cho nút ⬇ Tải về kết quả trên kho ở trang Chạy bước. Hàm chỉ chạy khi người dùng bấm và đọc thẳng vào RAM
     bằng Kho.doc_bytes (Google Sheet xuất xlsx), không ghi đĩa. File → chính file đó; thư mục (bieu_mau/, bao_cao/) →
     <phiên>_<thư mục>.zip nén trong RAM mọi file bên dưới, trừ thư mục con '_…' (đơn cũ _cu_<giờ>/, _xlsx_cu/) và bản xem Google
-    Sheet <tên>_xem.xlsx của báo cáo. Tên đoán theo đuôi như la_thu_muc nên vẽ nút không phải hỏi kho."""
+    Sheet <tên>_xem.xlsx của báo cáo. Tên đoán theo đuôi như la_thu_muc nên vẽ nút không phải hỏi kho. Kết quả Bước 1 tải về tên
+    '<phường/xã> phân loại đất.xlsx' như tên Google Sheet (config.ten_phan_loai; TDP của phiên lấy ở danh sách phiên đã nhớ — thanh
+    bên vẫn đọc mỗi lượt vẽ)."""
     from kho import dinh_danh as dd
     if not la_thu_muc(lg):
-        return dd.ten(lg), lambda: ket_noi()[0].doc_bytes(lg)
+        ten = dd.ten(lg)
+        if ten == config.PHAN_LOAI_FILE and dd.ten(dd.cha(lg)) == 'phan_loai':
+            i = dict(ds_phien()).get(dd.ten(dd.cha(dd.cha(lg)))) or {}
+            tdp = [i['tdp']] if i.get('tdp') and not i.get('tdp_suy') else []    # như kho/chuyen_doi.ten_hien_thi: chỉ khóa 'tdp'
+            ten = config.ten_phan_loai('/'.join(lg.split('/')[:2]), tdp) + '.xlsx'
+        return ten, lambda: ket_noi()[0].doc_bytes(lg)
 
     def nen():
         k, _ = ket_noi()
