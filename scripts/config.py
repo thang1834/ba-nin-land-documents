@@ -724,10 +724,12 @@ OCR_ENGINE = 'llm'                                   # 'llm' (qua LLM_PROVIDERS;
 # Danh sách nhà cung cấp theo thứ tự ưu tiên; hết hạn mức/lỗi thì chuyển sang mục kế tiếp. Mỗi mục:
 #   kind: 'openai' (endpoint tương thích OpenAI; ocr/llm_ocr.py còn hỗ trợ 'gemini' = API Google trực tiếp nếu sau này cần)
 #   base_url: gốc API; key_env: tên biến môi trường chứa khóa (không ghi khóa vào đây); model: tên model đúng như endpoint liệt kê
-# Chỉ dùng 9router (quyết định 22/10/2026): http://localhost:20128/v1, khóa ở dashboard 9router → biến NINE_ROUTER_API_KEY.
+# Chỉ dùng 9router (quyết định 22/10/2026): http://127.0.0.1:20128/v1, khóa ở dashboard 9router → biến NINE_ROUTER_API_KEY.
+# 127.0.0.1, không 'localhost' (30/10/2026): Windows thử ::1 trước, 9router chỉ nghe IPv4 nên mỗi kết nối mất ~2 s chờ bị từ chối —
+# lần kiểm 3 s của giao diện báo nhầm "không kết nối được" dù 9router đang chạy, mỗi lần gọi OCR cũng chậm thêm ~2 s.
 # Tên model/combo lấy từ GET /v1/models của 9router; combo (gồm model nào, chuyển đổi ra sao) cấu hình trong dashboard 9router.
 LLM_PROVIDERS = [
-    {'name': 'combo-9router', 'kind': 'openai', 'base_url': 'http://localhost:20128/v1',
+    {'name': 'combo-9router', 'kind': 'openai', 'base_url': 'http://127.0.0.1:20128/v1',
      'key_env': ['NINE_ROUTER_API_KEY'], 'model': 'bat-lin'},            # combo GPT (cx/gpt-5.6-luna → sol → gpt-6-astra)
 ]
 # Chỉ một mục (22/10/2026, người dùng chốt): combo hết hạn mức thì KHÔNG tự chuyển model khác — Bước 4 đọc tạm bằng Tesseract,

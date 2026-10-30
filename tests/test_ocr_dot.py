@@ -156,3 +156,10 @@ def test_buoc4_may_khong_goi_duoc_model_dung_truoc_khi_nhan_ho_so(b4, monkeypatc
         b4.chon_engine('llm', env)
     assert len(goi) == 1
     assert b4.chon_engine('llm', env, kiem_mang=False) == 'llm' and len(goi) == 1 and env['ocr_engine'] == 'llm'
+
+
+def test_9router_goi_bang_ipv4_khong_localhost():
+    """9router chỉ nghe IPv4; trên Windows 'localhost' thử ::1 trước, mất ~2 s mỗi kết nối → lần kiểm 3 s của giao diện báo nhầm
+    "không kết nối được" (30/10/2026). Địa chỉ mặc định phải gọi thẳng 127.0.0.1."""
+    for p in config.LLM_PROVIDERS:
+        assert 'localhost' not in p['base_url'], p['base_url']
