@@ -439,7 +439,7 @@ Kết quả `PHAN_LOAI_DAT.xlsx` (chế độ kho: Google Sheet `<phường/xã>
 
 **Bước 0 của luồng này kiểm gì?** Khóa OCR (máy có OCR được không), LibreOffice, hồ sơ của đơn vị: tên file PDF, file nằm nhầm thư mục của hồ sơ khác, PDF không mở được (nêu tên từng file — Bước 4 sẽ không OCR file đó, xin lại bản quét), hồ sơ đủ GCN + GT, tổng số trang và ước thời gian OCR, bao nhiêu hồ sơ chưa OCR (Bước 4 sẽ làm) và hồ sơ nào đã OCR ở phiên nào (bỏ qua — trừ hồ sơ chưa OCR xong, Bước 4 OCR lại).
 
-**Máy nào chạy được OCR?** Chỉ máy có **9router** (`http://localhost:20128/v1`) và khóa `NINE_ROUTER_API_KEY` (quản trị đặt một lần trong `.secrets\khoa_api.env`) — hiện là máy của người phụ trách OCR. Máy khác không OCR: nút chạy OCR ở đó bị khóa kèm lời giải thích; máy đó vẫn kiểm tra, rà soát và chạy Bước 1–3, 5. Tesseract (OCR ngay trong máy) đang tắt nên không có cách OCR khác.
+**Máy nào chạy được OCR?** Chỉ máy có **9router** (`http://127.0.0.1:20128/v1`) và khóa `NINE_ROUTER_API_KEY` (quản trị đặt một lần trong `.secrets\khoa_api.env`) — hiện là máy của người phụ trách OCR. Máy khác không OCR: nút chạy OCR ở đó bị khóa kèm lời giải thích; máy đó vẫn kiểm tra, rà soát và chạy Bước 1–3, 5. Tesseract (OCR ngay trong máy) đang tắt nên không có cách OCR khác.
 
 **Bước 4 làm gì với mỗi hồ sơ?**
 
