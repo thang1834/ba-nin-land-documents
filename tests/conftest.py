@@ -23,6 +23,7 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị, kho_thu_*) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
+    config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
 
 
 def pytest_collection_modifyitems(config, items):
@@ -80,6 +81,16 @@ def _ho_so_lo_rieng(request, monkeypatch, _ho_so_lo_phien):
         return
     import excel_io
     monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: _ho_so_lo_phien)
+
+
+@pytest.fixture(autouse=True)
+def _khong_thu_model(request, monkeypatch):
+    """Bước 4 gửi một yêu cầu thử tới model OCR trước khi chạy (llm_ocr.thu_model, 31/10/2026): mọi test coi như đạt, không gọi 9router
+    thật (máy dev có thể đang chạy 9router ở cổng mặc định). Test gắn `thu_model_that` thử chính hàm đó (requests giả)."""
+    if request.node.get_closest_marker('thu_model_that'):
+        return
+    from ocr import llm_ocr
+    monkeypatch.setattr(llm_ocr, 'thu_model', lambda providers=None, timeout=30: (True, '', 'giả'))
 
 
 @pytest.fixture(autouse=True)

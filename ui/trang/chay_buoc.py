@@ -13,6 +13,7 @@ Key widget đều mang tiền tố luồng ('excel_moi', 'ocr_stage_sel'…): St
 segmented_control cùng key nhưng khác danh sách lựa chọn sẽ giẫm nhau. Trạng thái chung hai trang (không phải widget):
 st.session_state['da_xem'] = {(luồng, bước) đã mở mô tả}; ['viec_cuoi'] = {'luong', 'stage', 'ket_qua', 'chi_tao_ra_soat'} của lần bấm Chạy gần nhất."""
 
+import functools
 import os
 import subprocess
 from datetime import datetime
@@ -191,6 +192,12 @@ def _mo_thu_muc(duong_dan):
     p = p if p.is_dir() else p.parent
     if p.exists():
         subprocess.Popen(['explorer', str(p)])
+
+
+def _tai_log(runner, path):
+    """Nội dung nút tải log (gọi lúc bấm): file trên đĩa; là log của việc hiện tại thì so với log trong bộ nhớ của bộ chạy
+    (logview.noi_dung_tai)."""
+    return logview.noi_dung_tai(path, runner.tail(5000) if runner.status()['log_file'] == str(path) else '')
 
 
 def _ten_trang(luong):
@@ -610,12 +617,10 @@ def ve(luong):
         l1, l2, l3 = st.columns([2, 2, 1], vertical_alignment='center')
         l1.segmented_control('Hiện', ['Tất cả', 'Chỉ cảnh báo & lỗi'], default='Tất cả', key=k('loc_log'), label_visibility='collapsed')
         l2.checkbox('Gom theo hồ sơ', value=True, key=k('gom_ho_so'), help='Bước 4: dòng từng trang gom vào một khối, bấm ▸ để xem')
-        if status['log_file']:
-            try:
-                l3.download_button('⬇ Tải .log', open(status['log_file'], 'rb').read(), file_name=os.path.basename(status['log_file']),
-                                   mime='text/plain', width='stretch', key=k('tai_log'))
-            except OSError:
-                pass
+        if status['log_file']:          # hàm: đọc lúc bấm (nút nằm ngoài fragment _log nên giá trị lúc vẽ là log lúc vừa bấm ▶ Chạy)
+            l3.download_button('⬇ Tải log (.txt)', functools.partial(_tai_log, runner, status['log_file']),
+                               file_name=logview.ten_tai(status['log_file']), mime='text/plain', on_click='ignore', width='stretch',
+                               key=k('tai_log'))
 
         @st.fragment(run_every=1.0 if runner.is_running() else None)
         def _log():
@@ -640,5 +645,6 @@ def ve(luong):
             dau = '✅' if x['ma_thoat'] == 0 else ('❌' if x['ma_thoat'] is not None else '⏳')
             c1, c2 = st.columns([6, 1], vertical_alignment='center')
             c1.markdown(f'{dau} {x["luc"]:%d/%m %H:%M} · **{buoc}** — `{x["dong_cuoi"][:90]}`')
-            c2.download_button('⬇ Tải', x['file'].read_bytes, file_name=x['file'].name, mime='text/plain', key=k(f'ls_{x["file"].name}'),
+            c2.download_button('⬇ Tải', functools.partial(_tai_log, runner, str(x['file'])), file_name=logview.ten_tai(x['file']),
+                               mime='text/plain', on_click='ignore', key=k(f'ls_{x["file"].name}'),
                                width='stretch')     # hàm: chỉ đọc khi bấm — vẽ trang không đọc 20 file, log bị xóa giữa chừng không vỡ trang
