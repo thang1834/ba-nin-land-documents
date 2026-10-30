@@ -54,7 +54,8 @@ Cây dữ liệu (từ 24/10/2026) tổ chức theo **địa bàn** rồi **phi�
 - `data/<địa bàn>` trong tài liệu là `data/<tỉnh>/<phường>` (tên không dấu, ví dụ `data/bac_ninh/viet_yen`).
 - Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script. Giao diện giữ địa bàn trong `config` của cả tiến trình: mọi tab của một giao diện dùng chung, tab khác đổi thì tab này nạp lại theo ([giao-dien.md](giao-dien.md) mục 2.3).
 - `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102). Các hàm `luu_tdp` / `luu_dia_ban` / `luu_ten_dia_ban` đọc-sửa-ghi dưới một khóa luồng (`config._KHOA_CAU_HINH`): hai tab cùng lưu (một tab đổi TDP, tab kia đổi / tạo địa bàn) thì bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101). Tiến trình khác (CLI) vẫn có thể mất một lựa chọn nếu ghi đúng cùng lúc — chỉ là lựa chọn giao diện, chọn lại được.
-- Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét (mỗi bộ hồ sơ quét một phiên); trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
+- Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét; trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
+- **OCR theo đơn vị** (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm đang chọn ở thanh bên ("(cả xã)" → phường/xã: TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường — `config.don_vi_ocr`, cùng một tên trên mọi máy); mỗi đơn vị một chỗ chứa hồ sơ `dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/` (`config.thu_muc_nguon_ocr`) và một phiên OCR lâu dài `dot/ocr_<tên dạng mã>` (`config.phien_ocr_cua`); tải thêm bao nhiêu lần cũng vào đó, Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn (`config.ho_so_da_ocr`), OCR lại hồ sơ chưa OCR xong (còn trang lỗi ở phiên này — `tong_ket.json` "ho_so_chua_xong", 30/10/2026) và nối dòng vào bảng rà soát đang có — [cac-buoc.md](cac-buoc.md) mục 5. Phiên theo ngày làm trước đây (mỗi bộ hồ sơ một phiên) để nguyên, vẫn mở được ở Rà soát, Bước 5.
 - Trước 24/10/2026 phiên gọi là "đợt"; thư mục `dot/` và tham số `--dot` giữ tên cũ nên phiên cũ dùng tiếp.
 - **Tổ dân phố** là *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`), lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; chi tiết ô Tổ dân phố ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
 
@@ -72,7 +73,8 @@ data/
   <tỉnh>/<phường>/
     dau_vao/                    thứ duy nhất người dùng tự đặt vào
       excel/                    Excel TDP
-      ho_so_quet/<bộ>/<Mã>/     PDF quét (Bước 0 / Bước 4 tự xếp mỗi hồ sơ một thư mục)
+      ho_so_quet/<đơn vị>/<Mã>/ PDF quét của một tổ / xã (OCR theo đơn vị; tải lên đặt thẳng vào, Bước 0 / Bước 4 tự xếp mỗi hồ sơ một
+                                thư mục; phiên theo ngày làm trước đây còn dùng ho_so_quet/<bộ>/<Mã>/)
       ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (trước / sau quy hoạch…)
       bieu_mau_da_ky/           đơn đã ký
     ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
@@ -80,7 +82,7 @@ data/
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ, theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2) + sao_luu/
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
-    dot/<mã phiên>/             MỌI kết quả của một phiên
+    dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
       bieu_mau/                 Bước 3
       ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
@@ -104,13 +106,13 @@ ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
   views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
   trang/nhung.py            # nhúng HTML vào iframe: st.iframe(srcdoc) khi có, lùi về components.html (khung ảnh rà soát)
-  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên theo luồng, thanh bước của luồng, ô nhập từng bước, chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
-  core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot)
+  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên (Excel) / đơn vị OCR theo ô Tổ dân phố (OCR), thanh bước của luồng, ô nhập từng bước, khung tải hồ sơ quét (nhiều file + thư mục), chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
+  core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot), đơn vị OCR + hồ sơ của nó (don_vi_ocr, tinh_trang_don_vi)
   core/quan_tri_kho.py      # trang Quản trị kho, phần thuần: lượt cuối trong log việc nền, trạng thái lịch Task Scheduler (schtasks /FO CSV), gom file chờ chuyển sở hữu, nhãn việc JobRunner
   core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (✓/●/○), đọc tiến độ i/N + ETA từ log Bước 4 và pha của bộ chạy kho (Kéo về → Chạy → Đẩy lên → Kiểm, từ dòng mốc [kho]), tóm tắt log, lịch sử log (Bước 0 kèm luồng đọc từ tiêu đề log)
   core/commands.py          # dựng tham số dòng lệnh từng Bước (không chạy); mô hình luồng LUONG ('excel': bước 0,1,2,3 / 'ocr': bước 0,4,5), LUONG_CUA_BUOC, KIEM_TRA_INFO,
-                            #   nhan_buoc, thong_tin_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, readiness(stage, luong), build_argv(0, p) với p['luong'] → --luong
+                            #   nhan_buoc, thong_tin_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, readiness(stage, luong, don_vi, ep) + dong_don_vi / cau_don_vi, build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn
   core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — ⏹ Dừng trang Bản đồ tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
   core/images.py            # ảnh trang: tìm theo tên PDF, thu nhỏ JPEG, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
@@ -130,7 +132,7 @@ scripts/
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
   4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp)
-  danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; giao diện: Bước 4 chế độ Chấm điểm; kho: chay_tren_kho --buoc danh_gia
+  danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
   5_export_ocr_report.py    # Bước 5
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
   ocr/extract.py            # Render, dò hướng, OCR (LLM; mã Tesseract giữ nhưng tắt), regex trích GT/GCN có nguồn
@@ -164,6 +166,7 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 
 - Cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)` — mọi script/UI chỉ dùng hằng số từ đây, không tự ghép đường dẫn.
 - Mã phiên là MỘT tên thư mục dưới `dot/` (`config.loi_ma_phien`, 29/10/2026, rà soát T8-105): rỗng, `.` / `..`, có `/ \ : * ? " < > |`, ký tự điều khiển hay dấu chấm cuối → `thu_muc_dot` ném `ValueError` — kết quả không ghi ra ngoài `dot/<mã>/` (`..` từng trỏ vào thư mục địa bàn, `29/10` lồng thư mục làm phiên biến mất khỏi danh sách, `C:\…` bỏ hẳn `dot/`). `ap_dung_dia_ban` của mọi script bước kiểm `--dot` trước → `✗ --dot: Mã phiên … không dùng được …`; ô *Mã phiên mới* trên trang Chạy bước báo `st.error` ngay ở ô. Chữ có dấu, khoảng trắng, dấu chấm giữa vẫn dùng được.
+- OCR theo đơn vị (29/10/2026) — một chỗ duy nhất ghép tên đơn vị vào đường dẫn / mã phiên, dùng chung giao diện, Bước 0, Bước 4, bộ chạy kho: `ten_don_vi` (NFC, gộp khoảng trắng), `loi_don_vi` (tên thư mục Windows hợp lệ, cùng luật ký tự với `loi_ma_phien`, không trùng CON / NUL / COM1…), `don_vi_ocr(tdp, tdp_ds=)` (ô Tổ dân phố; rỗng = TDP trùng tên thư mục phường, không có thì tên thư mục phường — không đọc tên có dấu riêng của máy), `phien_ocr_cua(don_vi)` (`ocr_<chuan_hoa_ten>`), `thu_muc_nguon_ocr(don_vi)` (`dau_vao/ho_so_quet/<tên>/`), `don_vi_khac_cua_phien(td, don_vi)` (phiên đã thuộc đơn vị khác cùng mã — manifest `don_vi`; Bước 4 dừng), `khoa_ma_ho_so(ma)` (khóa so Mã: tên thư mục hồ sơ, NFC, không phân biệt hoa/thường), `ho_so_da_ocr(chi_ma, kho=)` (hồ sơ có JSON ở mọi phiên — máy duyệt `dot/*/ho_so/<Mã>/`, kho liệt kê theo lô), `tinh_trang_don_vi(don_vi, kho=)` (hồ sơ trong nguồn, tên sai, ZIP, đã OCR ở phiên nào, chưa OCR, chưa OCR xong — `chua_xong` theo `tong_ket.json` của phiên, hồ sơ đã OCR có PDF mới — `thay`).
 - Script nhận `--dia-ban`; giao diện truyền `GTDD_DIA_BAN` cho tiến trình con.
 - Hằng số nghiệp vụ và công cụ ngoài: `DIA_DANH_KY`, đường dẫn công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model.
 - `VN2000_KINH_TUYEN_TRUC` và `BAN_DO_KHUNG_WGS84` dùng chung mọi địa bàn — theo tỉnh, Bắc Giang cũ 107°, nên địa bàn thuộc tỉnh có kinh tuyến trục khác thì tờ bị báo "nằm ngoài khung" cho tới khi đổi hai hằng số này; còn file .dgn, tờ đã đọc, bộ bản đồ, phiên, sổ theo dõi đều nằm riêng trong `data/<địa bàn>/`.
@@ -197,7 +200,7 @@ Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kh
 - Lớp bảng Google Sheets kiểm trên Sheets thật.
 - Sổ theo dõi và bảng rà soát OCR là Google Sheet (Bước 2, 4 ghi; Bước 3, 5, trang Sổ theo dõi, trang Rà soát đọc/ghi thẳng trên kho, ảnh trang đọc từ kho vào bộ nhớ).
 - Bảng máy sinh (PHAN_LOAI_DAT, LY_DO_CHUA_TAO) lên kho thành Google Sheet đã chuẩn hóa, báo cáo Bước 5 giữ xlsx + bản Sheet `_xem`; bảng cập nhật thửa của trang Bản đồ là Google Sheet dùng chung.
-- Giao diện chế độ kho: thanh bên đăng nhập + dung lượng, ô chọn đọc từ kho, tải file từ trình duyệt lên kho, chế độ nhiều máy của Bước 4 + bảng điều phối, tiến độ theo pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm) và nút ⬇ Tải về kết quả thẳng từ kho.
+- Giao diện chế độ kho: thanh bên đăng nhập + dung lượng, ô chọn đọc từ kho, tải file từ trình duyệt lên kho (hồ sơ quét vào thẳng `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`), Bước 4 OCR theo đơn vị (chế độ nhiều máy + bảng điều phối gỡ khỏi giao diện 29/10/2026, còn dòng lệnh), tiến độ theo pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm) và nút ⬇ Tải về kết quả thẳng từ kho.
 - Chuyển `data/` hiện có lên kho và kéo về (bảng thành Google Sheet giữ phần người đã nhập, chạy lại không làm gì; đã chạy thật với dữ liệu giả).
 - Trang Bản đồ đọc bộ, tờ, kết quả Bước 1 từ kho, tải .dgn lên kho và đọc qua bộ chạy (MicroStation trên máy đọc, tờ đẩy lên kho; đã chạy thật với .dgn mẫu của Bentley).
 - Hướng dẫn chế độ kho cho người vận hành (HUONG_DAN mục 2c, trang Hỏi đáp → Hướng dẫn chi tiết mục 3b).

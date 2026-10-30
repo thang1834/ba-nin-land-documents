@@ -2,8 +2,8 @@
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
 nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
 Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py chặn trước khi vào trang).
-Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, nguồn hồ sơ quét, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn "ảo"
-trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
+Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, hồ sơ của đơn vị OCR, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn
+"ảo" trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
 import importlib
@@ -148,19 +148,32 @@ def list_ra_soat(ma_dot):
     return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.exists() else []
 
 
-def list_incoming_sources():
-    """Nguồn Bước 0/4: thư mục dau_vao/ho_so_quet, các thư mục con (bộ hồ sơ; trừ thư mục của từng hồ sơ) và file ZIP trong đó."""
-    from ocr import ingest
+def don_vi_ocr():
+    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026): tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả
+    xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
+    kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
+    tdp = tdp_hien()
+    return config.don_vi_ocr(tdp, tdp_ds=() if tdp else list(list_tdp()))
+
+
+def don_vi_trung_phien(don_vi):
+    """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với don_vi — tên chỉ khác dấu / ký tự ('Xuân
+    Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.don_vi_khac_cua_phien).
+    → [tên] (rỗng khi không trùng)."""
+    ds = list(list_tdp())
+    phien = config.phien_ocr_cua(don_vi)
+    ten = [*ds, config.don_vi_ocr('', tdp_ds=ds)]
+    return [x for x in dict.fromkeys(config.ten_don_vi(t) for t in ten)
+            if not config.loi_don_vi(x) and config.chuan_tdp(x) != config.chuan_tdp(don_vi) and config.phien_ocr_cua(x) == phien]
+
+
+def tinh_trang_don_vi(don_vi):
+    """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
+    'chua_ocr', 'chua_xong', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
     if tren_kho():
         from core import kho_ui
-        return kho_ui.ds_nguon_ho_so()
-    inc = config.INPUT_HO_SO
-    if not inc or not inc.exists():
-        return []
-    out = [inc]
-    out += sorted(p for p in inc.iterdir() if p.is_dir() and not ingest.la_thu_muc_ho_so(p))
-    out += sorted(p for p in inc.glob('*.zip'))
-    return out
+        return kho_ui.tinh_trang_don_vi(don_vi)
+    return config.tinh_trang_don_vi(don_vi)
 
 
 def bo_ban_do():

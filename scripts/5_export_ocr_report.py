@@ -4,7 +4,8 @@ Bước 5: Xuất báo cáo thu thập theo mẫu Excel từ kết quả OCR Đ�
 Đầu vào: thư mục batch của Bước 4 (data/<địa bàn>/dot/<mã phiên>/) gồm ho_so/*.json (giá trị máy đọc)
          và ra_soat.xlsx (giá trị người kiểm đã sửa, trạng thái từng dòng); mẫu data/templates/excel/....xlsx.
 Đầu ra:  data/<địa bàn>/dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<dd-mm-yyyy>_<HHhMM>.xlsx (ngày giờ xuất; mỗi lần xuất
-         một file mới, không ghi đè)
+         một file mới, không ghi đè); phiên OCR theo đơn vị (manifest có 'don_vi', dot/ocr_<đơn vị>) thêm tên đơn vị dạng mã:
+         BaoCao_ThuThap_OCR_<đơn vị>_<dd-mm-yyyy>_<HHhMM>.xlsx — phiên đó gom hồ sơ của nhiều lần tải thêm, xuất đủ mọi hồ sơ
          data/<địa bàn>/dot/<mã phiên>/log/<tên báo cáo>_kiem.json + <tên báo cáo>_recalc_check.xlsx (bản tính lại bằng
          LibreOffice để đối chiếu).
 
@@ -245,11 +246,13 @@ def main():
           f'dữ liệu phiên cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
-    json_rows = []
+    json_rows, id_dau = [], {}
     from ocr import ingest
     for p in ingest.tim_json_ho_so(batch_dir):
         with open(p, encoding='utf-8') as f:
             hs = json.load(f)
+        if hs.get('id_dau'):                  # hồ sơ OCR lại vào cùng phiên (Bước 4 theo đơn vị): dòng của lần trước có số ID nhỏ hơn
+            id_dau[hs['ma_ho_so']] = hs['id_dau']
         for n, r in enumerate(hs['rows'], 1):
             r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
             json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
@@ -280,9 +283,15 @@ def main():
     if lech['trung_id']:
         print(f'   ⚠ Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
               'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')
-    if lech['mat_json']:
-        print(f'   ⚠ {len(lech["mat_json"])} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(lech["mat_json"][:5])}'
-              f'{"…" if len(lech["mat_json"]) > 5 else ""}) — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi OCR: báo cáo không có tên '
+    cu_lai = [i for i in lech['mat_json'] if (m := re.fullmatch(r'(.+)#(\d+)', i)) and 0 < int(m[2]) < id_dau.get(m[1], 0)]
+    mat = [i for i in lech['mat_json'] if i not in cu_lai]
+    if cu_lai:                                # RV-4: Bước 4 giữ dòng cũ đã rà soát của hồ sơ OCR lại — có thể xuất trùng với dòng mới
+        print(f'   ⚠ {len(cu_lai)} dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất ({", ".join(cu_lai[:5])}'
+              f'{"…" if len(cu_lai) > 5 else ""}) — dòng máy đọc mới của các hồ sơ đó cũng có trong bảng: đặt Loại bỏ cho dòng không dùng '
+              'để không xuất trùng; dòng cũ không có tên file GCN/GT trong báo cáo')
+    if mat:
+        print(f'   ⚠ {len(mat)} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(mat[:5])}'
+              f'{"…" if len(mat) > 5 else ""}) — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi OCR: báo cáo không có tên '
               'file GCN/GT và không ghi được cũ → mới cho các dòng này')
     la = '; '.join(f'"{v}" ở {i}' for i, v in lech['trang_thai_la'][:5]) + ('…' if len(lech['trang_thai_la']) > 5 else '')
     if chua_dat and not args.tach_chua_dat:
@@ -297,7 +306,8 @@ def main():
     stats['dong_co_van_de'] = sum(1 for r in rows if r.get('_issues'))
 
     out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
-    out_path = out_dir / f'BaoCao_ThuThap_OCR_{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
+    don_vi = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
+    out_path = out_dir / f'BaoCao_ThuThap_OCR_{don_vi + "_" if don_vi else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, args.batch_id, stats, chua_dat)
     print(f'   ✓ Data gốc {extra["dong"]} dòng; Đã quét hoàn chỉnh {extra["du_CDIJ"]}; Xem lại thông tin {extra["can_bo_sung"]}'
