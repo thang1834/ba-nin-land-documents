@@ -233,6 +233,9 @@ def test_classify_http_tai_khoan_9router_khong_thu_lai(tmp_path, monkeypatch):
     assert e.value.kind == 'tai_khoan_9router' and str(e.value) == (
         'combo-9router: tai_khoan_9router HTTP 503: tài khoản codex/gpt-gia trong 9router mất đăng nhập (Encountered invalidated oauth '
         'token for user, failing request) — mở dashboard 9router đăng nhập lại tài khoản đó')
+    with pytest.raises(llm_ocr.ProviderError) as e:                 # tài khoản bị gỡ khỏi 9router (máy thật 31/10/2026)
+        llm_ocr._classify_http('combo-9router', _R(503, '{"error":{"message":"No active credentials for provider: codex"}}'))
+    assert e.value.kind == 'tai_khoan_9router'
     with pytest.raises(llm_ocr.ProviderError) as e:
         llm_ocr._classify_http('combo-9router', _R(503, '{"error": {"message": "all upstream accounts busy, retry later"}}'))
     assert e.value.kind == 'loi_may_chu' and str(e.value) == 'combo-9router: loi_may_chu HTTP 503: all upstream accounts busy, retry later'
