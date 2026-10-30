@@ -391,7 +391,8 @@ def tong_hop(k, b, ph, dung_tong_ket, cho_phep_thieu=False, in_ra=_in, so_lan_ch
 
 
 def bang_dieu_phoi(k, ph, groups, biet_xong=None):
-    """Tiến độ phiên nhiều máy cho bảng điều phối của giao diện → [{'ma', 'trang_thai': 'xong' | 'dang' | 'chua', 'may', 'luc'}]
+    """Tiến độ phiên nhiều máy (bảng điều phối; giao diện đã gỡ bảng này 29/10/2026 — OCR theo đơn vị, hàm giữ cho dòng lệnh và test)
+    → [{'ma', 'trang_thai': 'xong' | 'dang' | 'chua', 'may', 'luc'}]
     theo Mã — một lượt liệt kê ho_so/ + một truy vấn dấu + một lượt liệt kê khóa (nhẹ để làm mới vài giây một lần); máy lấy từ thuộc
     tính gm của dấu (máy ghi cuối) / của khóa hồ sơ (máy đang làm). Dấu chưa hoan_tat (máy ghi dấu đang dời file, thêm dòng — hoặc
     treo, chờ tổng hợp làm nốt) tính là đang làm: kết quả chưa dùng được. hoan_tat đọc từ thuộc tính HT; dấu ghi trước khi có thuộc

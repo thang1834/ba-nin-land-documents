@@ -291,10 +291,9 @@ def test_t8_208_tao_chuan_khi_bo_cu_hong_bao_ro(tmp_path, monkeypatch):
     assert chuan.read_text(encoding='utf-8') == '{"_nguon": "cũ", "HS9": '
 
 
-def test_control_thieu_bo_chuan_bao_ro_cli_va_giao_dien(dia_ban_tam, tmp_path, monkeypatch):
-    """Rào chắn hiện có: CLI --dot không có bộ chuẩn → ✗ gợi cách tạo; giao diện chế độ Chấm điểm → commands.build_argv ValueError
-    (nút Chạy khóa); --tao-chuan-tu-ra-soat không có dòng Đã kiểm → ✗ giữ bộ chuẩn cũ."""
-    from core import commands
+def test_control_thieu_bo_chuan_bao_ro_cli(dia_ban_tam, tmp_path, monkeypatch):
+    """Rào chắn hiện có: CLI --dot không có bộ chuẩn → ✗ gợi cách tạo; --tao-chuan-tu-ra-soat không có dòng Đã kiểm → ✗ giữ bộ chuẩn
+    cũ. (Chấm điểm theo bộ chuẩn chỉ còn ở dòng lệnh — giao diện bỏ chế độ này 29/10/2026.)"""
     td = dia_ban_tam.thu_muc_dot('p1')
     (td['HO_SO'] / 'HS1').mkdir(parents=True)
     (td['HO_SO'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'rows': [_dong_kiem('HS1')]}, default=str), encoding='utf-8')
@@ -303,9 +302,7 @@ def test_control_thieu_bo_chuan_bao_ro_cli_va_giao_dien(dia_ban_tam, tmp_path, m
     with pytest.raises(SystemExit, match='Chưa có bộ chuẩn .*--tao-chuan-tu-ra-soat hoặc --tao-chuan-tu-dot'):
         dg.main()
     assert not dia_ban_tam.BO_CHUAN_JSON.exists()
-    with pytest.raises(ValueError, match='Chưa có bộ chuẩn data/chuan/bo_chuan.json'):
-        commands.build_argv(4, {'batch_id': 'p1', 'cham_diem': True})
-    xlsx = review.write_review(tmp_path / 'chua_kiem.xlsx', [_dong_kiem('HS1')], [], {'HS1': (1, 1)}) or tmp_path / 'chua_kiem.xlsx'
+    xlsx =review.write_review(tmp_path / 'chua_kiem.xlsx', [_dong_kiem('HS1')], [], {'HS1': (1, 1)}) or tmp_path / 'chua_kiem.xlsx'
     chuan.write_text('{"_nguon": "cũ", "HS9": {"gcn": {}, "nguoi": []}}', encoding='utf-8')
     monkeypatch.setattr(sys, 'argv', ['danh_gia_ocr.py', '--tao-chuan-tu-ra-soat', str(xlsx), '--chuan', str(chuan)])
     with pytest.raises(SystemExit, match='Không có dòng nào để làm bộ chuẩn .*giữ nguyên bộ chuẩn cũ'):

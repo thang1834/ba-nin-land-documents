@@ -9,6 +9,11 @@ Quy tắc tên file (chốt 21/10, nới 22/10/2026 theo dữ liệu thật):
   (GTN, CT...) chỉ liệt kê lý do, không OCR. Nguồn là thư mục thì PDF rời xử lý trước, rồi tới từng ZIP bên trong.
 Thư mục theo hồ sơ (Bước 0 --sap-xep, 22/10/2026): <Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf; mã vẫn lấy theo tên file,
 file nằm trong thư mục hồ sơ khác mã thì ghi cảnh báo.
+Thư mục <Mã GCN>/ chứa file chỉ tên loại (29/10/2026): "GCN.pdf", "GT 2.pdf", "GCN_1.pdf" trong thư mục mang tên mã (có chữ số) →
+mã lấy theo tên thư mục, tên đầy đủ "<Mã> - GCN.pdf" (ten_day_du / ten_dich); sắp xếp đổi tên file trong nguồn thành tên đầy đủ, tiếp
+nhận / tải lên đặt bản sao bằng tên đầy đủ.
+OCR theo đơn vị (29/10/2026): nguồn là dau_vao/ho_so_quet/<đơn vị>/ (phan_tich_nguon: mã → file), Bước 4 chỉ tiếp nhận hồ sơ chưa OCR
+vào ho_so/ đang có của phiên (ingest_bo_sung); tải lên từ giao diện đặt thẳng vào <đơn vị>/<Mã>/ (tep_tai_len, luu_tai_len).
 """
 
 import hashlib
@@ -32,6 +37,8 @@ NAME_RE = re.compile(
     re.IGNORECASE,
 )
 OCR_TYPES = {'GCN', 'GT'}
+# Tên chỉ có loại, nằm trong thư mục <Mã GCN>/: "GCN.pdf", "GT 2.pdf", "GCN_1.pdf", "GCN1.pdf" — không nhận "GTN.pdf" (loại khác)
+TEN_NGAN_RE = re.compile(r'^(?P<loai>GCN|GT)(?![^\W\d_])(?P<con>.*?)\s*\.pdf$', re.IGNORECASE)
 
 
 @dataclass
@@ -122,12 +129,14 @@ _THU_MUC_GIAI_NEN_TAM = '_giai_nen_tam'
 
 
 def _dich_theo_ho_so(dest, rel):
-    """Chỗ đặt một file trong ho_so/ của đợt: PDF tên hợp lệ → <Mã>/<tên>; còn lại → _bo_qua/<đường dẫn tương đối>."""
+    """Chỗ đặt một file trong ho_so/ của đợt: PDF tên hợp lệ → <Mã>/<tên> (file chỉ tên loại trong thư mục <Mã>/ → tên đầy đủ,
+    ten_dich); còn lại → _bo_qua/<đường dẫn tương đối>."""
     rel = Path(rel)
     if rel.suffix.lower() == '.pdf':
-        ma, _, _, why = parse_name(rel.name)
+        ten = ten_dich(rel.as_posix())
+        ma, _, _, why = parse_name(ten)
         if not why:
-            return dest / ten_thu_muc_ho_so(ma) / rel.name
+            return dest / ten_thu_muc_ho_so(ma) / ten
     return dest / THU_MUC_BO_QUA / rel
 
 
@@ -233,10 +242,12 @@ def inspect_pdf(path):
     return so_trang, ''
 
 
-def build_manifest(batch_dir):
+def build_manifest(batch_dir, chi=None):
+    """Mục manifest cho mọi file trong batch_dir (ho_so/ của phiên). chi: chỉ các file này (đường dẫn trong batch_dir) — tiếp nhận bổ
+    sung vào ho_so/ đang có (ingest_bo_sung); cảnh báo trùng mã / trùng nội dung chỉ xét trong các file đó."""
     batch_dir = Path(batch_dir)
     entries = []
-    for p in sorted(batch_dir.rglob('*')):
+    for p in (sorted(batch_dir.rglob('*')) if chi is None else sorted({batch_dir / x for x in chi})):
         if not p.is_file() or p.stem.lower() == 'readme':     # README.md hướng dẫn trong thư mục hồ sơ: bỏ qua, không liệt kê
             continue
         rel = str(p.relative_to(batch_dir))
@@ -308,10 +319,62 @@ def is_ho_so_folder_name(name):
     return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
 
 
-def la_thu_muc_ho_so(d):
-    """Thư mục có PDF và mọi PDF bên trong (kể cả tên sai) đều mang mã trùng tên thư mục — giao diện ẩn khỏi danh sách nguồn."""
-    pdfs = [p for p in Path(d).iterdir() if p.is_file() and p.suffix.lower() == '.pdf'] if Path(d).is_dir() else []
-    return bool(pdfs) and all(ten_thu_muc_ho_so(parse_name(p.name)[0]) == Path(d).name for p in pdfs)
+def ma_tu_thu_muc(ten):
+    """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 318011/"): NFC, gộp khoảng trắng; phải có
+    chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.
+    Không dùng được → ''."""
+    t = ' '.join(config.nfc(ten).split())
+    if not t or len(t) > 40 or not re.search(r'\d', t) or t != ten_thu_muc_ho_so(t) or t.startswith(('_', '.')) or t.endswith('.'):
+        return ''
+    return t
+
+
+def ten_day_du(ten, thu_muc):
+    """File chỉ tên loại trong thư mục mang tên mã: ('GCN.pdf', 'CV 318011') → 'CV 318011 - GCN.pdf'; ('GT_2.pdf', …) →
+    'CV 318011 - GT_2.pdf'; ('GCN1.pdf', …) → 'CV 318011 - GCN 1.pdf'. Tên đã đủ cú pháp, không phải dạng ngắn, hoặc thư mục không
+    giống mã (ma_tu_thu_muc) → None."""
+    m = TEN_NGAN_RE.match(config.nfc(ten))
+    ma = ma_tu_thu_muc(thu_muc or '')
+    if not m or not ma:
+        return None
+    con = m['con']
+    if con and con[0] not in ' -_':
+        con = ' ' + con
+    moi = f'{ma} - {m["loai"]}{con}{config.nfc(ten)[-4:]}'
+    ma2, _, _, why = parse_name(moi)
+    return moi if ma2 == ma and not why else None
+
+
+def ten_dich(rel):
+    """Tên file sau khi sắp xếp / tiếp nhận của file ở đường dẫn tương đối rel ('CV 1/GCN.pdf' → 'CV 1 - GCN.pdf'); tên đã đủ thì
+    giữ nguyên."""
+    *cha, ten = str(rel).replace('\\', '/').split('/')
+    return ten_day_du(ten, cha[-1] if cha else '') or ten
+
+
+def phan_tich_nguon(files):
+    """Nguồn OCR của một đơn vị (đường dẫn tương đối dạng 'Mã/x.pdf' của mọi file trong cây) → ({mã: [đường dẫn]} theo mã trong tên
+    file — tên đầy đủ hoặc mã của thư mục, [(đường dẫn, lý do)] tên sai / không phải PDF, [đường dẫn ZIP]). Bỏ _bo_qua/, README,
+    file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac)."""
+    ho_so, sai, zips = {}, [], []
+    for rel in sorted(files, key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
+        rel = str(rel).replace('\\', '/')
+        *cha, ten = rel.split('/')
+        if (THU_MUC_BO_QUA in cha or ten.startswith(('~$', '.')) or Path(ten).stem.lower() == 'readme'
+                or ten.lower().endswith(('.tmp', '.part'))):
+            continue
+        if ten.lower().endswith('.zip'):
+            zips.append(rel)
+            continue
+        if not ten.lower().endswith('.pdf'):
+            sai.append((rel, 'Không phải PDF'))
+            continue
+        ma, _, _, why = parse_name(ten_dich(rel))
+        if not ma or why:
+            sai.append((rel, why or 'Sai cú pháp tên file'))
+            continue
+        ho_so.setdefault(' '.join(ma.split()), []).append(rel)
+    return ho_so, sai, zips
 
 
 def sap_xep_ho_so(folder):
@@ -394,6 +457,125 @@ def ingest(source, ho_so_dir):
     return dest, entries
 
 
+def ingest_bo_sung(source, ho_so_dir, chi_tep):
+    """OCR theo đơn vị: tiếp nhận CHỈ các file chi_tep (đường dẫn tương đối trong thư mục nguồn source — hồ sơ chưa OCR) vào ho_so/
+    ĐANG CÓ của phiên (không đòi thư mục rỗng như ingest): mỗi file → ho_so/<Mã>/<tên đầy đủ> (ten_dich). Đích đã có cùng nội dung
+    (lần trước hồ sơ lỗi khi OCR, đã có bản sao) thì dùng luôn; khác nội dung → thêm hậu tố (2) và cảnh báo như ingest. Manifest chỉ
+    lập cho các file này. → (ho_so_dir, entries)."""
+    source, dest = Path(source), Path(ho_so_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    ghi_chu, dat = [], []
+    for rel in sorted(set(chi_tep), key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
+        src = source / rel
+        target = _dich_theo_ho_so(dest, rel)
+        if target.exists() and sha256_of(target) == sha256_of(src):
+            dat.append(target)
+            continue
+        t = _dat_file(src, target, False, ghi_chu)
+        if t is not None:
+            dat.append(t)
+    entries = build_manifest(dest, chi=[p.relative_to(dest) for p in dat])
+    for note in ghi_chu:
+        ten = note.split(':', 1)[0]
+        e = next((x for x in entries if x.ten_file == ten), None)
+        (e.canh_bao.append(note) if e is not None
+         else entries.append(ManifestEntry(ten_file=ten, duong_dan='', trang_thai='bo_qua', ly_do=note)))
+    return dest, entries
+
+
+# ----------------------------------------------------------------------------
+# Tải lên từ giao diện (chế độ máy: luu_tai_len; kho: ui/core/kho_ui.tai_len_ho_so) → dau_vao/ho_so_quet/<đơn vị>/<Mã>/
+# ----------------------------------------------------------------------------
+LOI_LOAI_TAI_LEN = 'chỉ nhận PDF hoặc ZIP'
+
+
+def dich_tai_len(ten):
+    """Tên file người tải lên — có thể kèm đường dẫn tương đối khi tải cả thư mục ('Đợt 3/CV 1/GCN.pdf') hay là file trong ZIP —
+    → (đường dẫn trong thư mục đơn vị '<Mã>/<tên đầy đủ>' | None, lý do từ chối). Mã lấy theo tên file đúng cú pháp
+    (<Mã> - GCN.pdf / <Mã> - GT.pdf, có hậu tố ghi chú) hoặc, với file chỉ tên loại (GCN*.pdf / GT*.pdf), theo tên thư mục chứa nó.
+    Thư mục trung gian khác bị bỏ: hồ sơ luôn nằm ngay dưới thư mục đơn vị."""
+    phan = [config.nfc(x) for x in str(ten).replace('\\', '/').split('/')]
+    phan = [x for x in phan if x and x != '.']
+    if not phan or '..' in phan:
+        return None, f'đường dẫn không hợp lệ: {ten}'
+    tep = phan[-1]
+    if not tep.lower().endswith('.pdf'):
+        return None, LOI_LOAI_TAI_LEN
+    if tep.startswith('.') or '__MACOSX' in phan:
+        return None, 'file ẩn / file phụ của máy Mac (tên bắt đầu bằng dấu chấm) — bỏ qua'
+    cha = phan[-2] if len(phan) > 1 else ''
+    moi = ten_day_du(tep, cha) or tep
+    ma, _, _, why = parse_name(moi)
+    sub = ten_thu_muc_ho_so(ma) if ma else ''
+    if (not ma or why) and moi == tep and TEN_NGAN_RE.match(tep):    # "GCN.pdf" không có thư mục <Mã>/: báo đúng nguyên nhân (RV-5)
+        return None, ((f'file chỉ tên loại nằm trong thư mục "{cha}" không giống mã hồ sơ (mã GCN có chữ số)' if cha else
+                       'file chỉ tên loại mà không có thư mục <Mã>/ chứa nó — kéo thả thư mục vào khung KHÔNG giữ tên thư mục, '
+                       'hãy chọn thư mục bằng nút Upload directories của ô "Hoặc cả thư mục"')
+                      + ' — không biết mã hồ sơ; hoặc đổi tên thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf"')
+    if not ma or why or not sub or sub.endswith('.') or re.search(r'[\\/:*?"<>|\x00-\x1f]', moi):
+        return None, ('tên file không đúng cú pháp <Mã> - GCN.pdf / <Mã> - GT.pdf (hoặc GCN*.pdf / GT*.pdf trong thư mục <Mã>/): '
+                      + (why or 'tên có ký tự không dùng được'))
+    return f'{sub}/{moi}', ''
+
+
+def tep_tai_len(tep):
+    """[(tên, bytes)] người tải lên → lần lượt (tên hiện, đường dẫn trong thư mục đơn vị | None, lý do, bytes | None): PDF / file trong
+    thư mục theo dich_tai_len; ZIP được kiểm (check_zip: đường dẫn tuyệt đối, '..', symlink, quá lớn, zip bomb) rồi mở trong bộ nhớ,
+    từng PDF bên trong như file tải lên kèm đường dẫn trong ZIP ('<tên zip>/<đường dẫn>'). Sinh dần (một file bên trong ZIP mỗi lần)."""
+    import io
+    for ten, nd in tep:
+        ten = config.nfc(str(ten).replace('\\', '/')).strip('/')
+        if not ten.lower().endswith('.zip'):
+            dich, ly_do = dich_tai_len(ten)
+            yield ten, dich, ly_do, nd if dich else None
+            continue
+        try:
+            loi = check_zip(io.BytesIO(nd))
+        except (zipfile.BadZipFile, OSError, ValueError) as e:
+            yield ten, None, f'ZIP hỏng, không mở được ({type(e).__name__})', None
+            continue
+        if loi:
+            yield ten, None, 'ZIP bị từ chối: ' + '; '.join(loi), None
+            continue
+        with zipfile.ZipFile(io.BytesIO(nd)) as z:
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                trong = f'{ten}/{config.nfc(info.filename)}'
+                if info.filename.lower().endswith('.zip'):
+                    yield trong, None, 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại', None
+                    continue
+                dich, ly_do = dich_tai_len(info.filename)
+                yield trong, dich, ly_do, z.read(info) if dich else None
+
+
+def luu_tai_len(tep, thu_muc):
+    """Chế độ máy: [(tên, bytes)] từ giao diện → thu_muc (dau_vao/ho_so_quet/<đơn vị>/) theo tep_tai_len; không ghi đè: đích đã có cùng
+    nội dung → bỏ qua (ghi chú), khác nội dung → từ chối. Đích chỉ khác hoa/thường với file đã có (NTFS coi là một) cũng là "đã có".
+    → [(tên hiện, đường dẫn đã ghi | None, ghi chú)]."""
+    thu_muc, out = Path(thu_muc), []
+    for ten, dich, ly_do, nd in tep_tai_len(tep):
+        if not dich:
+            out.append((ten, None, ly_do))
+            continue
+        p = thu_muc / dich
+        if p.exists():
+            same = hashlib.sha256(nd).hexdigest() == sha256_of(p)
+            out.append((ten, None, 'đã có file này (cùng nội dung) — bỏ qua' if same
+                        else f'đã có {p.parent.name}/{p.name} KHÁC nội dung — không đè; đổi tên (hậu tố ghi chú, ví dụ "_2") rồi tải lại'))
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tam = p.with_name(p.name + '.part')
+        try:
+            tam.write_bytes(nd)
+            os.replace(tam, p)
+        except BaseException:
+            tam.unlink(missing_ok=True)
+            raise
+        out.append((ten, p, ''))
+    return out
+
+
 def thu_muc_ho_so_ket_qua(dot_dir, ma):
     """Thư mục của một hồ sơ trong đợt: dot/<mã đợt>/ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json)."""
     return Path(dot_dir) / 'ho_so' / ten_thu_muc_ho_so(ma)
@@ -412,25 +594,30 @@ def tim_json_ho_so(dot_dir):
 def ke_hoach_sap_xep(files, bam):
     """Kế hoạch của sap_xep_cay, thuần — dùng chung cho cây trên máy và cây trên kho Drive (kho/sap_xep.py). files: đường dẫn tương
     đối dạng 'bộ/x.pdf' của MỌI file trong cây (để biết đích đã có chưa); bam(rel) → băm nội dung, chỉ gọi khi đích trùng tên.
-    → [(rel, thư mục đích tương đối hoặc None, ghi chú)] như sap_xep_cay; ghi chú '' là một lần dời rel → <đích>/<tên file>, theo
-    đúng thứ tự phải làm (file dời trước có thể làm đích của file sau đã có)."""
+    → [(rel, thư mục đích tương đối hoặc None, ghi chú)] như sap_xep_cay; ghi chú '' là một lần dời rel → <đích>/<ten_dich(rel)>,
+    theo đúng thứ tự phải làm (file dời trước có thể làm đích của file sau đã có). File chỉ tên loại trong thư mục <Mã>/ ("GCN.pdf")
+    được đổi tên tại chỗ thành tên đầy đủ: đích là chính thư mục đó."""
     hien = {r.casefold(): r for r in files}           # đường dẫn sau các lần dời đã lập → đường dẫn gốc của file ở đó (NTFS, Drive
     out = []                                          # không phân biệt hoa/thường)
     for rel in sorted((r for r in files if r.lower().endswith('.pdf')), key=lambda r: [x.casefold() for x in r.split('/')]):
         *cha, ten = rel.split('/')
         if THU_MUC_BO_QUA in cha:
             continue
-        ma, _, _, why = parse_name(ten)
+        moi = ten_dich(rel)
+        ma, _, _, why = parse_name(moi)
         if not ma or why:
             out.append((rel, None, why))
             continue
         if cha and cha[-1] == ten_thu_muc_ho_so(ma):
-            continue                                   # đã nằm trong thư mục mang đúng mã của nó
-        base = list(cha)
-        while base and is_ho_so_folder_name(base[-1]):
-            base.pop()
-        sub = '/'.join([*base, ten_thu_muc_ho_so(ma)])
-        dich = f'{sub}/{ten}'.casefold()
+            if moi == ten:
+                continue                               # đã nằm trong thư mục mang đúng mã của nó
+            sub = '/'.join(cha)                        # "GCN.pdf" trong <Mã>/ → đổi tên tại chỗ
+        else:
+            base = list(cha)
+            while base and is_ho_so_folder_name(base[-1]):
+                base.pop()
+            sub = '/'.join([*base, ten_thu_muc_ho_so(ma)])
+        dich = f'{sub}/{moi}'.casefold()
         if dich in hien:
             same = bam(hien[dich]) == bam(rel)
             out.append((rel, sub, 'đã có file cùng nội dung trong thư mục hồ sơ, để nguyên bản ở ngoài' if same
@@ -444,7 +631,8 @@ def ke_hoach_sap_xep(files, bam):
 def sap_xep_cay(root):
     """Như sap_xep_ho_so nhưng cho cả cây: mọi PDF tên hợp lệ chưa nằm đúng <Mã>/ được chuyển vào <Mã>/ đặt tại thư mục
     "bộ" gần nhất (tổ tiên đầu tiên không mang tên kiểu mã hồ sơ) — PDF rời trong thư mục bộ → <bộ>/<Mã>/, file để nhầm trong
-    thư mục hồ sơ khác → ra <Mã>/ đúng của nó. Tên sai để nguyên; trùng tên: cùng nội dung để nguyên bản cũ, khác thì không ghi đè.
+    thư mục hồ sơ khác → ra <Mã>/ đúng của nó; file chỉ tên loại trong <Mã>/ ("GCN.pdf") đổi tên tại chỗ thành "<Mã> - GCN.pdf"
+    (ten_dich). Tên sai để nguyên; trùng tên: cùng nội dung để nguyên bản cũ, khác thì không ghi đè.
     → [(đường dẫn tương đối của file, đường dẫn tương đối thư mục đích hoặc None, ghi chú)] — ghi chú '' nghĩa là đã chuyển.
     Đường dẫn dạng 'bộ/x.pdf'; kế hoạch: ke_hoach_sap_xep (trên kho Drive: kho/sap_xep.py)."""
     root = Path(root)
@@ -452,7 +640,7 @@ def sap_xep_cay(root):
     out = ke_hoach_sap_xep(files, lambda r: sha256_of(root / r))
     for rel, sub, note in out:
         if sub and not note:
-            target = root / sub / Path(rel).name
+            target = root / sub / ten_dich(rel)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(root / rel), str(target))
     return out
