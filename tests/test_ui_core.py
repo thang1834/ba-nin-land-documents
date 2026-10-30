@@ -143,7 +143,7 @@ def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
     assert commands.readiness(1)[0][0] is True and commands.readiness(0, 'excel')[0][0] is True
     assert commands.readiness(3)[0][0] is False            # chưa có sổ theo dõi
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'x (m @ http://localhost:20128/v1)'))
-    assert (True, 'Model OCR: x (m @ http://localhost:20128/v1)') in commands.readiness(4)          # gọi được model: báo đạt
+    assert (True, 'Model OCR: x (m @ http://localhost:20128/v1) — mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR') in commands.readiness(4)          # gọi được model: báo đạt
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'không kết nối được http://localhost:20128/v1'))
     assert any(not ok and 'không gọi được model OCR' in m and 'chỉ chạy ở máy có 9router' in m for ok, m in commands.readiness(4))
     assert any('model OCR' in m for _, m in commands.readiness(0, 'ocr'))              # Bước 0 luồng OCR nhắc model
@@ -260,20 +260,34 @@ def test_duong_dan_la_nguon_duy_nhat(tmp_path):
 
 
 def test_logview_gom_dong_theo_ho_so():
-    log = """[2] Đọc và OCR 2 hồ sơ (4 tiến trình song song)...
+    """Dòng của một hồ sơ (số trang cần đọc, trang đọc được / không đọc được, dòng ✗ 'K/N trang chưa OCR — nguyên nhân', dòng • tổng
+    kết) gom vào một khối; tiêu đề khi đang chạy 'đang đọc… x/y trang, z trang lỗi', khi xong kèm '(K/N trang chưa OCR — nguyên nhân)'
+    (31/10/2026). Sau khối không có dòng xuống thừa (trong pre-wrap thành dòng trống sau mỗi dòng tiến độ)."""
+    log = """[2] Đọc và OCR 3 hồ sơ (4 tiến trình song song)...
+   · P 684191: 2 trang cần đọc (1 file GCN, 1 file GT)
+   · P 684102: 3 trang cần đọc (1 file GCN, 1 file GT)
    · P 684191- GCN.pdf trang 1: 12.0s combo-9router:bat-lin
    · P 684102-GT.pdf trang 1: 18.4s combo-9router:bat-lin
    · P 684191- GT.pdf trang 2: 32.4s combo-9router:bat-lin, xoay 180°
-   ✗ P 684102: P 684102-GCN.pdf trang 2 — chưa OCR: hết giờ
+   · P 684102-GCN.pdf trang 2: 75.0s ✗ LLM không đọc được — hết giờ chờ / lỗi mạng
+   ✗ P 684191: 1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503
    • [1/2] P 684191: GCN 1 file, GT 1 file → 1 dòng người–thửa; vấn đề: 5  (44 s, tổng 0.7 phút)
+   ✗ [2/3] P 9: lỗi khi OCR — RuntimeError: x
    ⏱ 2 hồ sơ trong 0.7 phút"""
     items = logview.nhom_ho_so(log.splitlines())
     kinds = [k for k, _ in items]
-    assert kinds == ['line', 'group', 'group', 'line']          # hai hồ sơ đặt tại dòng đầu tiên của mỗi hồ sơ
+    assert kinds == ['line', 'group', 'group', 'line', 'line']   # hai hồ sơ đặt tại dòng đầu tiên của mỗi hồ sơ; ✗ [i/N] là dòng chung
     g1, g2 = items[1][1], items[2][1]
-    assert g1['ma'] == 'P 684191' and g1['pages'] == 2 and g1['done'] and g1['err'] == 0
-    assert g2['ma'] == 'P 684102' and g2['pages'] == 1 and g2['err'] == 1 and g2['done'] is None
+    assert g1['ma'] == 'P 684191' and g1['pages'] == 2 and g1['done'] and g1['err'] == 1 and g1['tong'] == 2
+    assert g1['err_tail'] == '1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503'
+    assert g2['ma'] == 'P 684102' and (g2['pages'], g2['loi'], g2['tong'], g2['err']) == (1, 1, 3, 0) and g2['done'] is None
     html = logview.render(log)
-    assert html.count('<details') == 2 and 'đang đọc… 1 trang xong' in html and '1 trang chưa OCR' in html
+    assert html.count('<details') == 2 and 'đang đọc… 2/3 trang</span><span class="err">, 1 trang lỗi' in html
+    assert '(1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503)</span></summary>' in html
+    assert '</details>\n' not in html and '</details><span' in html
     assert 'sessionStorage' in html and 'id="gtdd-log"' in html
     assert '<details' not in logview.render(log, gom_ho_so=False)
+    chi_loi = [ln for ln in log.splitlines() if logview.classify(ln) in ('err', 'warn', 'step', 'ok', 'done')]
+    assert [ln.strip()[:12] for ln in chi_loi] == ['[2] Đọc và O', '✗ P 684191: ', '✗ [2/3] P 9:', '⏱ 2 hồ sơ tr']
+    loc = logview.render('\n'.join(chi_loi))                        # "Chỉ cảnh báo & lỗi": dòng ✗ của hồ sơ là dòng thường, không khối
+    assert '<details' not in loc and 'đang đọc' not in loc and '1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503' in loc

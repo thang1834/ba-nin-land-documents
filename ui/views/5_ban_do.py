@@ -25,7 +25,7 @@ from branca.element import MacroElement, Template
 from streamlit_folium import st_folium
 
 from core import ban_do as BD
-from core import paths
+from core import logview, paths
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from kho.to_ban_do import CAN_DOC
@@ -915,8 +915,9 @@ def _khung_log(tieu_de, s):
         log = runner.tail(5000)
         dong = (log if day_du else BD.log_gon(log)).splitlines()
         st.code('\n'.join(dong[-(400 if day_du else 80):]) or '(chưa có log)')
-        st.download_button('⬇ Tải file log', data=lambda: runner.tail(5000), file_name=Path(s['log_file']).name if s['log_file'] else 'doc_ban_do.log',
-                           mime='text/plain', on_click='ignore', key=f'tai_log_{tieu_de}')
+        st.download_button('⬇ Tải file log', data=lambda: logview.noi_dung_tai(s['log_file'], runner.tail(5000)),
+                           file_name=logview.ten_tai(s['log_file'], 'doc_ban_do.txt'), mime='text/plain', on_click='ignore',
+                           key=f'tai_log_{tieu_de}')
 
 
 def _hang_kho():

@@ -8,6 +8,9 @@ Nhà cung cấp cấu hình trong config.LLM_PROVIDERS (danh sách dict, thứ t
 - kind='openai': mọi endpoint tương thích OpenAI (/chat/completions) — 9router cục bộ, api.openai.com, ...
 - kind='gemini': API Google generativelanguage trực tiếp.
 Nhà cung cấp nào lỗi quota/hết hạn mức/5xx thì chuyển sang mục kế tiếp; tất cả lỗi → trả None để nơi gọi dùng Tesseract.
+Lỗi HTTP đọc cả thông điệp trong thân (thong_diep_loi): thân cho thấy tài khoản phía sau combo 9router mất đăng nhập ('[401]',
+'invalidated oauth token'… — 9router vẫn trả 503) là loại riêng 'tai_khoan_9router', không ngủ thử lại (31/10/2026).
+kiem_ket_noi chỉ kiểm kết nối (GET /models, khung Sẵn sàng?); thu_model gửi một yêu cầu chữ rất nhỏ — Bước 4 gọi trước khi chạy.
 
 Cách dùng: transcribe(image_path) → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do).
 """
@@ -16,6 +19,7 @@ import base64
 import io
 import json
 import os
+import re
 import time
 
 import requests
@@ -72,7 +76,8 @@ def available_providers(providers=None):
 def kiem_ket_noi(providers=None, timeout=3):
     """Máy này gọi được model OCR không: có khóa và endpoint trả lời GET <base_url>/models (9router liệt kê model) trong timeout giây,
     không gửi ảnh → (True, 'tên (model @ base_url)') hoặc (False, lý do). OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác dùng
-    để từ chối ngay thay vì nhận hồ sơ rồi ghi trang "chưa OCR" vào phiên chung."""
+    để từ chối ngay thay vì nhận hồ sơ rồi ghi trang "chưa OCR" vào phiên chung. CHỈ là kiểm kết nối: 9router liệt kê model cả khi
+    tài khoản phía sau combo mất đăng nhập — Bước 4 tự gửi một yêu cầu thử (thu_model) trước khi tiếp nhận / OCR."""
     provs = available_providers() if providers is None else providers           # providers: đã lọc (có khóa)
     if not provs:
         return False, 'chưa có khóa ' + ' / '.join(dict.fromkeys(e for p in config.LLM_PROVIDERS for e in p.get('key_env', [])))
@@ -103,6 +108,73 @@ def is_timeout_error(err):
     return 'mạng' in (err or '')
 
 
+# Nguyên nhân trang chưa OCR — log Bước 4 gom theo đó (dòng ✗ mỗi hồ sơ, cảnh báo lỗi dồn dập, câu tổng kết; 31/10/2026)
+NGUYEN_NHAN = {'het_han_muc': '9router hết hạn mức', 'tai_khoan_9router': 'tài khoản trong 9router mất đăng nhập',
+               'khoa_sai': 'khóa API sai / không có quyền', 'may_chu': '9router lỗi máy chủ (HTTP 5xx)',
+               'het_gio': 'hết giờ chờ / lỗi mạng', 'khac': 'lỗi khác'}
+QUA_TAI = ('may_chu', 'het_gio')                                       # họ lỗi "9router lỗi / quá tải"
+LOI_DUNG_SOM = ('tai_khoan_9router', 'khong_duoc_phep', 'het_han_muc')  # yêu cầu thử (thu_model) gặp các loại này: Bước 4 không chạy
+
+
+def nguyen_nhan(err):
+    """Lỗi của một trang chưa OCR (chuỗi "LLM không đọc được: a | b …" ghép các lần thử) → khóa NGUYEN_NHAN. Ưu tiên hạn mức (như
+    is_quota_error / thống kê trang_het_han_muc), rồi tài khoản 9router, khóa sai, máy chủ 5xx, hết giờ chờ; không khớp → 'khac'."""
+    e = err or ''
+    if is_quota_error(e):
+        return 'het_han_muc'
+    for khoa, dau in (('tai_khoan_9router', 'tai_khoan_9router'), ('khoa_sai', 'khong_duoc_phep'), ('may_chu', 'loi_may_chu')):
+        if dau in e:
+            return khoa
+    return 'het_gio' if is_timeout_error(e) else 'khac'
+
+
+def mo_ta_nguyen_nhan(khoa, loi=()):
+    """Nhãn gọn của một nguyên nhân cho log, chi tiết lấy từ các chuỗi lỗi loi của trang loại đó: mã HTTP (máy chủ), tài khoản trong
+    combo (9router), câu lỗi đầu (khác) — không cắt giữa chữ."""
+    if khoa == 'may_chu':
+        ma = sorted({m for e in loi for m in re.findall(r'loi_may_chu HTTP (\d{3})', e)})
+        return f'9router lỗi máy chủ HTTP {"/".join(ma)}' if ma else NGUYEN_NHAN[khoa]
+    if khoa == 'tai_khoan_9router':
+        tk = next((m.group(1) for e in loi if (m := re.search(r'tài khoản (\S+/\S+) trong 9router', e))), '')
+        return f'tài khoản {tk} trong 9router mất đăng nhập' if tk else NGUYEN_NHAN[khoa]
+    if khoa == 'khac' and loi:
+        dau = re.sub(r'^LLM không đọc được(, dùng Tesseract)?: ', '', loi[0]).split(' | ')[0]
+        return f'lỗi khác: {_gon(dau, 70)}' if dau.strip() else NGUYEN_NHAN[khoa]
+    return NGUYEN_NHAN.get(khoa, khoa)
+
+
+PROMPT_THU = 'Trả lời đúng một chữ: OK'
+
+
+def thu_model(providers=None, timeout=30):
+    """Một yêu cầu thử RẤT NHỎ tới model OCR (chỉ chữ PROMPT_THU, không ảnh / dữ liệu cá nhân, max_tokens nhỏ, không ngủ thử lại) —
+    Bước 4 gọi trước khi tiếp nhận / OCR hồ sơ nào: kiem_ket_noi chỉ GET /models nên 9router trả lời "đạt" cả khi tài khoản phía sau
+    combo mất đăng nhập (31/10/2026: mọi trang HTTP 503 suốt phiên). Thử lần lượt các nhà cung cấp có khóa.
+    → (True, '', tên nhà cung cấp trả lời được) hoặc (False, loại lỗi của nhà cung cấp đầu — 'tai_khoan_9router' | 'khong_duoc_phep' |
+    'het_han_muc' | 'loi_may_chu' | 'loi_khac' | 'mang' | 'khong_khoa', lý do)."""
+    provs = available_providers() if providers is None else providers
+    if not provs:
+        return False, 'khong_khoa', 'chưa có khóa API'
+    dau = None
+    for p in provs:
+        try:
+            if p.get('kind') == 'gemini':
+                r = requests.post(f"{p['base_url'].rstrip('/')}/models/{p['model']}:generateContent", params={'key': api_key(p)},
+                                  json={'contents': [{'parts': [{'text': PROMPT_THU}]}], 'generationConfig': {'maxOutputTokens': 16}},
+                                  timeout=timeout)
+            else:
+                r = requests.post(f"{p['base_url'].rstrip('/')}/chat/completions", headers={'Authorization': f'Bearer {api_key(p)}'},
+                                  json={'model': p['model'], 'max_tokens': 16, 'stream': False,
+                                        'messages': [{'role': 'user', 'content': PROMPT_THU}]}, timeout=timeout)
+            _classify_http(p['name'], r)
+            return True, '', p['name']
+        except ProviderError as e:
+            dau = dau or (e.kind, str(e))
+        except requests.RequestException as e:
+            dau = dau or ('mang', f'{p["name"]}: mạng {type(e).__name__}')
+    return (False, *dau)
+
+
 def _image_payload(image_path, rotation=0, max_side=None):
     """Ảnh JPEG thu nhỏ (cạnh dài ≤ max_side, mặc định config.LLM_MAX_SIDE) để gửi: đủ nét cho chữ in/viết tay, nhẹ hơn PNG 300 dpi.
     rotation: góc PIL (ngược chiều kim đồng hồ) để dựng trang thẳng trước khi gửi (extract.detect_rotation)."""
@@ -119,19 +191,63 @@ def _image_payload(image_path, rotation=0, max_side=None):
     return base64.b64encode(buf.getvalue()).decode('ascii')
 
 
+# Thân lỗi cho thấy TÀI KHOẢN phía sau combo 9router mất đăng nhập (31/10/2026: 9router trả HTTP 503, body
+# {"error": {"message": "[codex/gpt-5.6-sol] [401]: {... \"message\": \"Encountered invalidated oauth token for user, …\"}"}}) —
+# không phải quá tải: thử lại vô ích, phải đăng nhập lại tài khoản đó trong dashboard 9router
+RE_LOI_XAC_THUC = re.compile(r'\[40[13]\]|invalidated oauth token|unauthori[sz]ed|invalid_api_key|token (?:has )?expired|expired token'
+                             r'|no active credentials',          # tài khoản bị gỡ khỏi 9router: "No active credentials for provider: codex"
+                             re.IGNORECASE)
+RE_MODEL_9ROUTER = re.compile(r'^\s*\[([^\]\s]+/[^\]\s]+)\]')         # "[codex/gpt-5.6-sol] …" — tài khoản/model trong combo
+RE_THONG_DIEP = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _gon(s, n=160):
+    """Gộp khoảng trắng, cắt ở ranh giới từ (không cắt giữa chữ) — câu lỗi vào log."""
+    s = ' '.join(str(s or '').split())
+    if len(s) <= n:
+        return s
+    return s[:n].rsplit(' ', 1)[0].rstrip(' ,;:.') + '…'
+
+
+def thong_diep_loi(body):
+    """Thông điệp lỗi trong thân phản hồi → (thông điệp gọn, tài khoản/model "[a/b]" nếu có). JSON {"error": {"message": …}} (dạng
+    OpenAI / 9router) hay {"error": "…"}; thông điệp bọc JSON của nhà cung cấp phía sau thì lấy "message" trong cùng. Không phải JSON
+    → chính thân (gọn)."""
+    msg = body or ''
+    try:
+        d = json.loads(body)
+        e = d.get('error', d) if isinstance(d, dict) else d
+        msg = (e.get('message') or e.get('detail') or json.dumps(e, ensure_ascii=False)) if isinstance(e, dict) else str(e)
+    except (ValueError, TypeError, AttributeError):
+        pass
+    m = RE_MODEL_9ROUTER.match(msg)
+    trong = RE_THONG_DIEP.findall(msg)
+    if trong:
+        try:
+            msg = json.loads(f'"{trong[-1]}"')        # bỏ thoát \" \n của chuỗi JSON
+        except ValueError:
+            msg = trong[-1]
+    return _gon(msg), (m.group(1) if m else '')
+
+
 def _classify_http(name, resp):
     code = resp.status_code
-    body = resp.text[:300]
+    body = resp.text[:2000]
     if code in (401, 403):
         raise ProviderError(name, 'khong_duoc_phep', f'HTTP {code}: khóa API sai hoặc không có quyền')
+    if code == 200:
+        return
+    msg, tk = thong_diep_loi(body)
+    if RE_LOI_XAC_THUC.search(body):                 # trước hạn mức: không ngủ thử lại (transcribe chỉ thử lại het_han_muc / loi_may_chu)
+        raise ProviderError(name, 'tai_khoan_9router', f'HTTP {code}: tài khoản {tk or "phía sau combo"} trong 9router mất đăng nhập'
+                                                      f' ({_gon(msg, 90)}) — mở dashboard 9router đăng nhập lại tài khoản đó')
     low = body.lower()
     if code == 429 or 'RESOURCE_EXHAUSTED' in body or 'insufficient_quota' in body or 'rate limit' in low \
             or 'reached the limit' in low or 'quota' in low:
         raise ProviderError(name, 'het_han_muc', f'HTTP {code}: {body[:120]}')
     if code >= 500:
-        raise ProviderError(name, 'loi_may_chu', f'HTTP {code}')
-    if code != 200:
-        raise ProviderError(name, 'loi_khac', f'HTTP {code}: {body}')
+        raise ProviderError(name, 'loi_may_chu', f'HTTP {code}' + (f': {msg}' if msg else ''))
+    raise ProviderError(name, 'loi_khac', f'HTTP {code}: {body[:300]}')
 
 
 def _call_gemini(prov, b64, key, prompt=None):
@@ -191,7 +307,7 @@ CALLERS = {'gemini': _call_gemini, 'openai': _call_openai}
 
 def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None):
     """→ (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
-    429/5xx: ngủ RETRY_WAIT rồi thử lại; hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
+    429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
     rồi chuyển nhà cung cấp — không để một trang treo nhiều phút (đợt 22/10: 3 × 180 s + ngủ = 9,5 phút cho một trang).
     prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi."""
     providers = available_providers(providers)
