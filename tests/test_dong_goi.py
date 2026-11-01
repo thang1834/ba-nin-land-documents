@@ -178,3 +178,72 @@ def test_kiem_vo(tmp_path):
     (tmp_path / 'scripts' / 'b.py').write_text('def lo():\n    return 1\n', encoding='utf-8')
     (tmp_path / 'c.py').write_text('x = 1\n' * 20, encoding='utf-8')
     assert dg.kiem_vo(tmp_path) == ['c.py', 'scripts/b.py']
+
+
+# ---------------------------------------------------------------- bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026)
+def test_chon_file_chi_ra_soat():
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/views/3_ra_soat_ocr.py', 'ui/views/5_ban_do.py']
+    assert dg.chon_file(ds) == sorted(ds)
+    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/views/3_ra_soat_ocr.py', 'ui/views/5_ban_do.py']
+    assert all((ROOT / f).is_file() for f in dg.BO_QUA_RA_SOAT)
+
+
+def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
+    """Dòng dấu dong_goi ghi vào PHIEN_BAN.txt là chữ config tìm; bật thì chế độ kho luôn local — kể cả máy còn KHO_BACKEND=drive
+    hay data/cau_hinh.json["kho"] = drive (máy từng cài bản kho Drive)."""
+    import config
+    import kho
+    assert dg.DAU_CHI_RA_SOAT == config.DAU_CHI_RA_SOAT
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    assert kho.che_do() == 'drive'
+    monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
+    assert kho.che_do() == 'local'
+    monkeypatch.delenv(config.KHO_BACKEND_ENV)
+    (tmp_path / 'cau_hinh.json').write_text('{"kho": "drive"}', encoding='utf-8')
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'cau_hinh.json')
+    assert kho.che_do() == 'local'
+
+
+@pytest.fixture
+def ban_ra_soat(monkeypatch, tmp_path):
+    """Máy cài bản chỉ Rà soát OCR (cờ như PHIEN_BAN.txt có dòng dấu) mà còn KHO_BACKEND=drive; cây data/ tạm chưa có địa bàn."""
+    import config
+    cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    config.dat_dia_ban(None, root=tmp_path, root_mau=config.PROJECT_ROOT)
+    yield config
+    config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+
+
+def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
+    """Bản chỉ Rà soát OCR: app chỉ có trang Rà soát OCR (Streamlit không vẽ danh sách trang), không ô Tổ dân phố, không khối Kho Drive.
+    Chưa có dữ liệu thì chỉ chỗ chép thư mục phiên; chép dot/<phiên>/ của máy chạy Bước 4 sang (không có dau_vao/) là địa bàn hiện ở
+    ô Địa bàn và trang mở được bảng rà soát."""
+    import streamlit as st
+    from ocr import review
+    from streamlit.testing.v1 import AppTest
+    from test_review_roundtrip import _row
+    muc, goc = [], st.navigation
+    monkeypatch.setattr(st, 'navigation', lambda pages, **kw: muc.append(pages) or goc(pages, **kw))
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert [p.title for p in muc[-1]] == ['Rà soát OCR']
+    assert not any('data-collapsed' in h.proto.body for h in at.get('html'))     # không giữ dải biểu tượng trang (sẽ trống)
+    assert any(str(tmp_path / 'data') in i.value and 'dot' in i.value for i in at.info), [i.value for i in at.info]
+    assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
+
+    dot = tmp_path / 'data' / 'bac_ninh' / 'cam_ly' / 'dot'                   # máy rà soát chép thư mục phiên sang
+    (dot / 'ocr_to_1' / 'ho_so' / 'HS1').mkdir(parents=True)
+    (dot / 'ocr_to_1' / 'tong_ket.json').write_text('{}', encoding='utf-8')
+    review.write_review(dot / 'ocr_to_1' / 'ra_soat.xlsx', [_row('HS1#1', 'HS1', H='NGUYEN VAN A')], [], {'HS1': (1, 1)})
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
+    assert not any(s.key == 'tdp_chon' for s in at.selectbox)
+    assert [s.options for s in at.selectbox if s.label == 'Phiên'] == [['ocr_to_1']]
+    assert any(t.value == 'NGUYEN VAN A' for t in at.text_input)
