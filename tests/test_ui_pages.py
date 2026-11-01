@@ -527,10 +527,15 @@ def test_review_page_with_fake_batch(dia_ban_tam):
     assert not at.warning or not any('Chưa có phiên' in w.value for w in at.warning)
     assert any('2 / 2 dòng' in m.value and 'HS1#1' in m.value for m in at.markdown)   # thống kê + mã dòng trên một dòng
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'
-    assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').options[0].startswith('🟡 HS1 — 1 dòng · 0/1 đã kiểm')
-    next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(1).run()   # đổi hồ sơ → dòng đầu của hồ sơ đó
+    hs = next(sb for sb in at.selectbox if sb.label == 'Hồ sơ')
+    assert hs.options[0].startswith('👉 🟡 HS1 — 1 dòng · 0/1 đã kiểm') and not hs.options[1].startswith('👉')   # 👉 = hồ sơ đang xem
+    hs.select_index(1).run()                                                    # đổi hồ sơ → dòng đầu của hồ sơ đó
     assert not at.exception, at.exception
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1'
+    hs = next(sb for sb in at.selectbox if sb.label == 'Hồ sơ')                 # 👉 dời theo; nhãn đổi không làm ô mất lựa chọn
+    assert hs.value == 'HS2' and hs.options[1].startswith('👉 ') and not hs.options[0].startswith('👉')
+    at.run()
+    assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').value == 'HS2'
     # đang ở HS2#1, chọn tay HS1, sửa ghi chú (nhãn ô không đổi) rồi "Lưu và sang dòng kế" → phải sang HS2#1, không bật ngược về HS1#1
     next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(0).run()
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'

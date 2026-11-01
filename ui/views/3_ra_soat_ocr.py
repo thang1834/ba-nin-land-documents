@@ -179,7 +179,13 @@ nhay = st.session_state.pop('rs_nhay', False)
 if nhay or st.session_state.get(k_hs) not in ma_ds:
     st.session_state[k_hs] = view[idx]['_ma_ho_so']
     st.session_state[k_dong] = idx
-ma = s3.selectbox('Hồ sơ', ma_ds, key=k_hs, format_func=lambda m: ra_soat.nhan_ho_so(m, [view[i] for i in theo_ho_so[m]]))
+# 👉 trên hồ sơ đang chọn: đọc giá trị ô TRƯỚC khi vẽ (ở trên) nên lựa chọn vừa bấm đã giải mã theo nhãn lượt trước; ô có key là danh
+# tính (Streamlit 1.66) nên nhãn đổi theo lựa chọn không làm ô mất giá trị. Gán lại mỗi lượt: trình duyệt giữ chữ của mục vừa bấm (chưa
+# có 👉) tới khi script đặt giá trị — không gán thì ô đóng hiện nhãn cũ, danh sách mở ra không tô mục đang chọn
+dang_xem = st.session_state[k_hs]
+st.session_state[k_hs] = dang_xem
+ma = s3.selectbox('Hồ sơ', ma_ds, key=k_hs,
+                  format_func=lambda m: ra_soat.nhan_ho_so(m, [view[i] for i in theo_ho_so[m]], dang_xem=m == dang_xem))
 dong = theo_ho_so[ma]
 if ma != view[idx]['_ma_ho_so']:                      # người dùng đổi hồ sơ → dòng đầu của hồ sơ đó
     st.session_state[k_dong] = dong[0]
