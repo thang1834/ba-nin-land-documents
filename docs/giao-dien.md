@@ -42,7 +42,7 @@ chay_giao_dien.bat
 
 - Mặc định `initial_sidebar_state="collapsed"`, mở sẵn khi chưa có địa bàn.
 - Thu gọn thì CSS trong `app.py` — `st.html` chỉ có `<style>`, không chiếm chỗ — giữ `section[data-collapsed="true"]` thành dải 60 px chỉ có biểu tượng trang, rê chuột hiện tên, nằm dưới header để nút » vẫn bấm được.
-- `st.html` không bật JavaScript nên frontend lọc nội dung bằng DOMPurify: trong `<style>` (kể cả chú thích CSS) không được có `<` liền chữ, `/` hay `!` — DOMPurify gỡ cả thẻ style, CSS không vào trang. Từ 25/10 tới 29/10/2026 một chú thích `<header data-testid=…>` làm dải 60 px không bao giờ hiện, thanh bên thu gọn chỉ còn nút » (rà soát T6-101; test `test_rs_c4a_chay_buoc` và `test_app_thanh_ben_thu_gon_con_bieu_tuong` canh).
+- `st.html` không bật JavaScript nên frontend lọc nội dung bằng DOMPurify: trong `<style>` (kể cả chú thích CSS) không được có `<` liền chữ, `/` hay `!` — DOMPurify gỡ cả thẻ style, CSS không vào trang. Từ 25/10 tới 29/10/2026 một chú thích `<header data-testid=…>` làm dải 60 px không bao giờ hiện, thanh bên thu gọn chỉ còn nút » (rà soát T6-101; test `test_rs_giao_dien.py::TestC4aChayBuoc` và `test_app_thanh_ben_thu_gon_con_bieu_tuong` canh).
 - Streamlit nhớ lựa chọn thu/mở trong `localStorage["stSidebarCollapsed-"]` và ưu tiên nó hơn mặc định.
 
 ### 2.2 Dòng Mã nguồn
