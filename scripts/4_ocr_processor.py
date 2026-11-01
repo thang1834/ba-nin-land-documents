@@ -77,7 +77,9 @@ Cách chạy:
   python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot dot01 -- 4_ocr_processor.py --dot dot01 --tham-gia --engine llm --workers 4   # mỗi máy
   python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot dot01 -- 4_ocr_processor.py --dot dot01 --che-do tong-hop
   (--dia-ban <tinh>/<phuong> khi không dùng địa bàn mặc định trong data/cau_hinh.json; PDF rời trong nguồn được tự xếp
-   vào <Mã>/ trước khi sao chép, tắt bằng --khong-sap-xep)
+   vào <Mã>/ trước khi sao chép, tắt bằng --khong-sap-xep. Với --don-vi trên máy (không phải kho): ảnh chụp .jpg/.png/.tif
+   trong <Mã>/ được ghép thành <Mã> - GCN.pdf / <Mã> - GT.pdf trước khi liệt kê, ảnh gốc dời vào <Mã>/_anh_da_ghep/ —
+   ingest.ghep_anh_cay, 02/11/2026; trên kho ảnh chưa được ghép)
 """
 
 import argparse
@@ -475,7 +477,11 @@ LOAI_CANH_BAO = (
     ('cung_nd_sx', re.compile(r'đã có file cùng nội dung trong thư mục hồ sơ'), '⚠',
      'file đã có bản cùng nội dung trong thư mục hồ sơ — để nguyên bản ở ngoài', 'bỏ bản ở ngoài được'),
     ('khong_pdf', re.compile(r'Không phải PDF'), '⚠', 'file không phải PDF — bỏ qua',
-     'chỉ PDF được OCR: ảnh rời thì gộp vào PDF của hồ sơ'),
+     'chỉ PDF (và ảnh JPG/PNG/TIF — tự ghép thành PDF) được OCR'),
+    ('anh_khong_ma', re.compile(r'^Ảnh không rõ mã hồ sơ'), '⚠', 'ảnh chụp không rõ mã hồ sơ — không ghép, bỏ qua',
+     'đặt ảnh vào thư mục <Mã>/ hoặc đặt tên "<Mã> - GCN 1.jpg"'),
+    ('anh_kho', re.compile(r'^Ảnh chụp trên kho chưa được ghép'), '⚠', 'ảnh chụp trên kho — chưa ghép thành PDF, bỏ qua',
+     'ghép trên máy rồi tải PDF lên kho'),
     ('zip', re.compile(r'ZIP trong thư mục đơn vị'), '⚠', 'ZIP trong thư mục đơn vị — không đọc',
      'tải ZIP qua giao diện (tự giải nén vào thư mục đơn vị) hoặc giải nén vào đây'),
     ('khac_nd_luu', re.compile(r'trùng tên nhưng KHÁC nội dung với file đã có'), '⚠',
@@ -811,7 +817,8 @@ def main():
                              'dot/<mã>/_cu_<thời gian>/ rồi chạy lại; không xóa gì, không đụng phan_loai/ (Bước 1) và bieu_mau/ (Bước 3). '
                              'Với --don-vi: "Ép chạy lại" — OCR lại mọi hồ sơ của đơn vị')
     parser.add_argument('--khong-sap-xep', action='store_true',
-                        help='Không di chuyển PDF rời trong thư mục nguồn vào <Mã>/ trước khi sao chép (mặc định có sắp xếp như Bước 0)')
+                        help='Không di chuyển PDF rời trong thư mục nguồn vào <Mã>/ trước khi sao chép (mặc định có sắp xếp; '
+                             'ảnh chụp trong <Mã>/ vẫn được ghép thành PDF khi chạy --don-vi trên máy)')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--skip-ocr', action='store_true', help='Chỉ lập manifest và render trang')
     parser.add_argument('--engine', choices=['llm', 'tesseract'], default=config.OCR_ENGINE,
@@ -1292,8 +1299,8 @@ def ocr_theo_don_vi(args, td, env):
     if chu_phien:                                         # TRƯỚC mọi việc ghi (sắp nguồn, Ép chạy lại dời kết quả cũ)
         raise SystemExit(f'✗ Phiên {dot} đang là phiên OCR của đơn vị "{chu_phien}" — đơn vị "{don_vi}" ra cùng mã phiên (tên chỉ khác dấu / '
                          'ký tự) nhưng hồ sơ nằm ở thư mục khác: dừng, không OCR, để hồ sơ hai đơn vị không dồn vào một bảng rà soát và '
-                         'Ép chạy lại của đơn vị này không dời mất kết quả của đơn vị kia. Đổi tên một tổ cho khác chữ (ô Tổ dân phố '
-                         'của phiên Bước 1), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
+                         'Ép chạy lại của đơn vị này không dời mất kết quả của đơn vị kia. Đổi tên một thôn / tổ cho khác chữ (nút ✎ '
+                         'cạnh ô Thôn / TDP ở thanh bên, hoặc ô Tổ dân phố của phiên Bước 1), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
     k = b = tep_kho = goc = None
     print('\n[0] Sắp xếp và liệt kê hồ sơ của đơn vị')
     try:
@@ -1308,6 +1315,12 @@ def ocr_theo_don_vi(args, td, env):
             if nguon.is_file():
                 raise SystemExit('✗ --don-vi: nguồn phải là thư mục của đơn vị (ZIP tải lên qua giao diện được giải nén vào đó)')
             res = kho_sap_xep.sap_xep(nguon)[0] if nguon.is_dir() and not args.khong_sap_xep else []
+            ghep = ingest.ghep_anh_cay(nguon) if nguon.is_dir() and not tren_kho else []
+            for tm, pdf, n, note, anh in ghep:       # ảnh chụp → PDF (02/11/2026): trước khi liệt kê, PDF ghép được OCR luôn lần này
+                print(f'   ✓ ghép {len(anh)} ảnh → {pdf} ({n} trang)' + (f' — {note}' if note else '') if pdf
+                      else f'   ⚠ {tm}/: {len(anh)} ảnh {note}')
+            if ghep:
+                print(f'   Đã ghép ảnh của {sum(1 for g in ghep if g[1])} hồ sơ thành PDF (ảnh gốc ở <Mã>/{ingest.THU_MUC_ANH_DA_GHEP}/)')
             files = [p.relative_to(nguon).as_posix() for p in nguon.rglob('*') if p.is_file()] if nguon.is_dir() else []
     except KhoLoi as e:
         raise SystemExit(f'✗ Nguồn của đơn vị trên kho Drive: {e}') from None
@@ -1320,7 +1333,7 @@ def ocr_theo_don_vi(args, td, env):
         print(ln)
     if moved:
         print(f'   Đã xếp {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ' + (' (ngay trên kho Drive)' if tren_kho else ''))
-    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    ho_so, sai, zips = ingest.phan_tich_nguon(files, ghep_anh=not tren_kho)
     print(f'   Nguồn có {len(ho_so)} hồ sơ ({sum(len(v) for v in ho_so.values())} PDF)')
     muc_nguon = [(rel, why, 'bo_qua') for rel, why in sai] + [(rel, 'ZIP trong thư mục đơn vị không được đọc') for rel in zips]
     for ln in gom_canh_bao(muc_nguon):

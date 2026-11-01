@@ -28,21 +28,22 @@ Giới hạn của OCR (chỉ hỗ trợ, không xác nhận pháp lý) ghi ở 
 ## 2. Luồng xử lý
 
 ```text
-Excel gốc (data/<địa bàn>/dau_vao/excel/)                                   PDF/ZIP (data/<địa bàn>/dau_vao/ho_so_quet/)
-  → Bước 0 --luong excel: công cụ, Excel đủ cột, mã phiên  → Bước 0 --luong ocr: model OCR (⚠ nếu máy không gọi được), tên file PDF, hồ sơ đủ GCN+GT,
-         (không cần khóa OCR)                                    mã phiên chưa có kết quả OCR; --sap-xep xếp PDF rời vào <Mã>/
-  → Bước 1 chuẩn hóa khóa tờ_thửa, gộp --moi (ưu tiên)     → Bước 4 giải nén an toàn → kiểm tên file, ghép mã hồ sơ
+Excel gốc (data/<địa bàn>/dau_vao/excel/)                                   PDF/ZIP/ảnh (data/<địa bàn>/dau_vao/ho_so_quet/<thôn>/)
+  → Bước 0 --luong excel: công cụ, Excel đủ cột, mã phiên  → (giao diện: khung Sẵn sàng? — model OCR, hồ sơ của thôn)
+         (không cần khóa OCR)                                    Bước 4 xếp PDF rời vào <Mã>/, ghép ảnh thành PDF
+  → Bước 1 chuẩn hóa khóa tờ_thửa, gộp --moi (ưu tiên)     → giải nén an toàn → kiểm tên file, ghép mã hồ sơ
          với --cu, báo khác biệt; lọc thu hồi; tách UBND         → render trang → xoay thẳng → OCR (GPT qua 9router)
          (Tên chủ → Thông tin chủ); lọc đã xử lý                → trích GT/GCN có nguồn → tách người–thửa
          (--da-xu-ly); phân loại Đất ở / NN × có/chưa chủ        → ra_soat.xlsx (hàng đỏ / xanh / vàng)
   → Bước 2 sổ theo dõi từng thửa (nhập tay)                → NGƯỜI RÀ SOÁT đối chiếu ảnh, sửa, đặt Đã kiểm/Loại bỏ
   → Bước 3 đơn Word cho thửa đã xác minh + chưa cấp GCN    → Bước 5 sao chép mẫu, điền Data gốc / Đã quét hoàn chỉnh /
                                                                  Xem lại / DoiChieu → tính lại (LibreOffice) → kiểm
+                                                                 → tự đánh dấu sổ theo dõi (Đã thu GCN + Mã hồ sơ)
 ```
 
-- Mỗi luồng mở đầu bằng **Bước 0** kiểm tra của riêng luồng đó (`scripts/0_kiem_tra.py --luong excel` / `--luong ocr`; không truyền `--luong` thì kiểm cả hai).
+- Luồng Excel mở đầu bằng **Bước 0** kiểm tra (`scripts/0_kiem_tra.py --luong excel`); luồng OCR không còn Bước 0 trên giao diện từ 02/11/2026 (khung *Sẵn sàng?* của Bước 4 kiểm trước), `--luong ocr` vẫn chạy tay; không truyền `--luong` thì kiểm cả hai.
 - Mọi bước chạy được bằng dòng lệnh ([cac-buoc.md](cac-buoc.md)) **hoặc** giao diện web cục bộ (`chay_giao_dien.bat`, [giao-dien.md](giao-dien.md)).
-- Trên giao diện mỗi luồng là một trang **Chạy bước** riêng với thanh bước của luồng (Chạy bước Excel: 0 → 1 → 2 → 3; Chạy bước OCR: 0 → 4 → 5); giao diện chỉ gọi lại đúng các script này.
+- Trên giao diện mỗi luồng là một trang **Chạy bước** riêng với thanh bước của luồng (Chạy bước Excel: 0 → 1 → 2 → 3; Chạy bước OCR: 4 → 5); giao diện chỉ gọi lại đúng các script này.
 - Ngoài hai luồng còn có: trang **Bản đồ** (đọc bản đồ địa chính .dgn, tô màu theo Bước 1, cập nhật từ thực địa — [giao-dien.md](giao-dien.md) mục 6, [cac-buoc.md](cac-buoc.md) mục 10), **Báo cáo ngày** cho phường ([cac-buoc.md](cac-buoc.md) mục 9), **Tình trạng toàn trình** ([cac-buoc.md](cac-buoc.md) mục 8) và **kho dữ liệu chung** Google Drive + Sheets ([kho-drive.md](kho-drive.md)).
 
 ---
@@ -55,9 +56,9 @@ Cây dữ liệu (từ 24/10/2026) tổ chức theo **địa bàn** rồi **phi�
 - Địa bàn đang làm ghi ở `data/cau_hinh.json`, chọn ở thanh bên giao diện hoặc `--dia-ban` / biến `GTDD_DIA_BAN` khi chạy script. Giao diện giữ địa bàn trong `config` của cả tiến trình: mọi tab của một giao diện dùng chung, tab khác đổi thì tab này nạp lại theo ([giao-dien.md](giao-dien.md) mục 2.3).
 - `cau_hinh.json` ghi nguyên tử (`config._ghi_cau_hinh`: file tạm `cau_hinh.json.<pid>_<luồng>.tmp` rồi `os.replace`, thử lại khi Windows báo đích đang mở): tiến trình / tab khác đọc đúng lúc đang ghi thấy bản cũ hoặc bản mới, không thấy file rỗng (trước 29/10/2026 `write_text` cắt file về 0 byte — người đọc trúng khe nhận địa bàn `None`, `kho.che_do()` `local`; rà soát T3-307 / T4-102). Các hàm `luu_tdp` / `luu_dia_ban` / `luu_ten_dia_ban` đọc-sửa-ghi dưới một khóa luồng (`config._KHOA_CAU_HINH`): hai tab cùng lưu (một tab đổi TDP, tab kia đổi / tạo địa bàn) thì bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101). Tiến trình khác (CLI) vẫn có thể mất một lựa chọn nếu ghi đúng cùng lúc — chỉ là lựa chọn giao diện, chọn lại được.
 - Một **mã phiên** (`--dot` hoặc `--phien`) dùng chung các bước của một luồng: Bước 1–3 cho luồng Excel (mỗi tổ dân phố một phiên), Bước 4–5 cho luồng hồ sơ quét; trang Chạy bước của mỗi luồng chỉ liệt kê phiên của luồng đó.
-- **OCR theo đơn vị** (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm đang chọn ở thanh bên ("(cả xã)" → phường/xã: TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường — `config.don_vi_ocr`, cùng một tên trên mọi máy); mỗi đơn vị một chỗ chứa hồ sơ `dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/` (`config.thu_muc_nguon_ocr`) và một phiên OCR lâu dài `dot/ocr_<tên dạng mã>` (`config.phien_ocr_cua`); tải thêm bao nhiêu lần cũng vào đó, Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn (`config.ho_so_da_ocr`), OCR lại hồ sơ chưa OCR xong (còn trang lỗi ở phiên này — `tong_ket.json` "ho_so_chua_xong", 30/10/2026) và nối dòng vào bảng rà soát đang có — [cac-buoc.md](cac-buoc.md) mục 5. Phiên theo ngày làm trước đây (mỗi bộ hồ sơ một phiên) để nguyên, vẫn mở được ở Rà soát, Bước 5.
+- **OCR theo đơn vị** (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / tổ đang chọn ở ô *Thôn / TDP* của thanh bên — địa bàn có `thon.json` thì là thôn trong file (OCR không phụ thuộc Bước 1; "(cả xã)" chỉ để xuất báo cáo gom, Bước 4 khóa); chưa có thì như trước ("(cả xã)" → phường/xã: TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường — `config.don_vi_ocr`, cùng một tên trên mọi máy); mỗi đơn vị một chỗ chứa hồ sơ `dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/` (`config.thu_muc_nguon_ocr`) và một phiên OCR lâu dài `dot/ocr_<tên dạng mã>` (`config.phien_ocr_cua`); tải thêm bao nhiêu lần cũng vào đó, Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn (`config.ho_so_da_ocr`), OCR lại hồ sơ chưa OCR xong (còn trang lỗi ở phiên này — `tong_ket.json` "ho_so_chua_xong", 30/10/2026) và nối dòng vào bảng rà soát đang có — [cac-buoc.md](cac-buoc.md) mục 5. Phiên theo ngày làm trước đây (mỗi bộ hồ sơ một phiên) để nguyên, vẫn mở được ở Rà soát, Bước 5.
 - Trước 24/10/2026 phiên gọi là "đợt"; thư mục `dot/` và tham số `--dot` giữ tên cũ nên phiên cũ dùng tiếp.
-- **Tổ dân phố** là *profile* theo mô hình Tỉnh › Xã › TDP: mỗi TDP một phiên Bước 1 (`--tdp`), lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; chi tiết ô Tổ dân phố ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
+- **Thôn / TDP** là *profile* theo mô hình Tỉnh › Xã › Thôn / TDP (thanh bên ba ô: *Tỉnh / thành phố*, *Phường / xã*, *Thôn / TDP*): danh sách thôn trong `data/<tỉnh>/<xã>/thon.json` (sửa bằng nút ✎ cạnh ô), chưa có file thì mỗi TDP một phiên Bước 1 (`--tdp`); lựa chọn lưu `data/cau_hinh.json["tdp"][địa bàn]`; thôn không có phiên Bước 1 riêng thì các trang Excel lọc thửa theo cả xã (`paths.tdp_loc`); chi tiết ô ở thanh bên và cách trang Bản đồ gộp phiên theo TDP xem [giao-dien.md](giao-dien.md), mục 2.
 
 Bản sao dự án còn cấu trúc cũ (`data/input|processed|output`): `python -X utf8 scripts/chuyen_cau_truc_du_lieu.py --dia-ban <tỉnh>/<phường>` in bảng việc (chạy thử), thêm `--xac-nhan` để chuyển input + JSON bản đồ sang cây mới và xóa dữ liệu dẫn xuất.
 
@@ -73,14 +74,17 @@ data/
   <tỉnh>/<phường>/
     dau_vao/                    thứ duy nhất người dùng tự đặt vào
       excel/                    Excel TDP
-      ho_so_quet/<đơn vị>/<Mã>/ PDF quét của một tổ / xã (OCR theo đơn vị; tải lên đặt thẳng vào, Bước 0 / Bước 4 tự xếp mỗi hồ sơ một
-                                thư mục; phiên theo ngày làm trước đây còn dùng ho_so_quet/<bộ>/<Mã>/)
+      ho_so_quet/<đơn vị>/<Mã>/ PDF quét / ảnh chụp của một thôn / tổ (OCR theo đơn vị; tải lên đặt thẳng vào, Bước 4 tự xếp mỗi hồ sơ một
+                                thư mục và ghép ảnh thành PDF — ảnh gốc vào <Mã>/_anh_da_ghep/; phiên theo ngày làm trước đây còn dùng
+                                ho_so_quet/<bộ>/<Mã>/)
       ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (trước / sau quy hoạch…)
       bieu_mau_da_ky/           đơn đã ký
     ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
     ban_do/bo_ban_do.json       danh sách bộ + bộ chính ({"chinh", "bo": {mã: {ten, mau}}})
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ, theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
-    theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2) + sao_luu/
+    thon.json                   danh sách thôn / TDP ({"thon": [...]}; config.THON_PATH, doc_thon / luu_thon) — đơn vị OCR ở thanh bên
+    theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2; Bước 5 tự đánh dấu Đã thu GCN + Mã hồ sơ) + sao_luu/
+    bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
@@ -106,7 +110,7 @@ ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ → hộp thoại Thêm địa bàn, việc đang chạy; thu gọn = dải biểu tượng)
   views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
   trang/nhung.py            # nhúng HTML vào iframe: st.iframe(srcdoc) khi có, lùi về components.html (khung ảnh rà soát)
-  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên (Excel) / đơn vị OCR theo ô Tổ dân phố (OCR), thanh bước của luồng, ô nhập từng bước, khung tải hồ sơ quét (nhiều file + thư mục), chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
+  trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên (Excel) / đơn vị OCR theo ô Thôn / TDP (OCR; (cả xã) → Bước 5 gom nhiều thôn), thanh bước của luồng, ô nhập từng bước, khung tải hồ sơ quét (nhiều file + thư mục), chạy/dừng, kết quả, log, lịch sử — cần streamlit, không thuộc core
   core/paths.py             # scripts/ vào sys.path, nạp script theo tên, liệt kê file/phiên của địa bàn đang chọn (list_dot), đơn vị OCR + hồ sơ của nó (don_vi_ocr, tinh_trang_don_vi)
   core/quan_tri_kho.py      # trang Quản trị kho, phần thuần: lượt cuối trong log việc nền, trạng thái lịch Task Scheduler (schtasks /FO CSV), gom file chờ chuyển sở hữu, nhãn việc JobRunner
   core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
@@ -166,7 +170,8 @@ Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` 
 
 - Cây thư mục qua `duong_dan(root, dia_ban)` và `thu_muc_dot(ma_dot)` — mọi script/UI chỉ dùng hằng số từ đây, không tự ghép đường dẫn.
 - Mã phiên là MỘT tên thư mục dưới `dot/` (`config.loi_ma_phien`, 29/10/2026, rà soát T8-105): rỗng, `.` / `..`, có `/ \ : * ? " < > |`, ký tự điều khiển hay dấu chấm cuối → `thu_muc_dot` ném `ValueError` — kết quả không ghi ra ngoài `dot/<mã>/` (`..` từng trỏ vào thư mục địa bàn, `29/10` lồng thư mục làm phiên biến mất khỏi danh sách, `C:\…` bỏ hẳn `dot/`). `ap_dung_dia_ban` của mọi script bước kiểm `--dot` trước → `✗ --dot: Mã phiên … không dùng được …`; ô *Mã phiên mới* trên trang Chạy bước báo `st.error` ngay ở ô. Chữ có dấu, khoảng trắng, dấu chấm giữa vẫn dùng được.
-- OCR theo đơn vị (29/10/2026) — một chỗ duy nhất ghép tên đơn vị vào đường dẫn / mã phiên, dùng chung giao diện, Bước 0, Bước 4, bộ chạy kho: `ten_don_vi` (NFC, gộp khoảng trắng), `loi_don_vi` (tên thư mục Windows hợp lệ, cùng luật ký tự với `loi_ma_phien`, không trùng CON / NUL / COM1…), `don_vi_ocr(tdp, tdp_ds=)` (ô Tổ dân phố; rỗng = TDP trùng tên thư mục phường, không có thì tên thư mục phường — không đọc tên có dấu riêng của máy), `phien_ocr_cua(don_vi)` (`ocr_<chuan_hoa_ten>`), `thu_muc_nguon_ocr(don_vi)` (`dau_vao/ho_so_quet/<tên>/`), `don_vi_khac_cua_phien(td, don_vi)` (phiên đã thuộc đơn vị khác cùng mã — manifest `don_vi`; Bước 4 dừng), `khoa_ma_ho_so(ma)` (khóa so Mã: tên thư mục hồ sơ, NFC, không phân biệt hoa/thường), `ho_so_da_ocr(chi_ma, kho=)` (hồ sơ có JSON ở mọi phiên — máy duyệt `dot/*/ho_so/<Mã>/`, kho liệt kê theo lô), `tinh_trang_don_vi(don_vi, kho=)` (hồ sơ trong nguồn, tên sai, ZIP, đã OCR ở phiên nào, chưa OCR, chưa OCR xong — `chua_xong` theo `tong_ket.json` của phiên, hồ sơ đã OCR có PDF mới — `thay`).
+- OCR theo đơn vị (29/10/2026) — một chỗ duy nhất ghép tên đơn vị vào đường dẫn / mã phiên, dùng chung giao diện, Bước 0 (dòng lệnh), Bước 4, bộ chạy kho: `ten_don_vi` (NFC, gộp khoảng trắng), `loi_don_vi` (tên thư mục Windows hợp lệ, cùng luật ký tự với `loi_ma_phien`, không trùng CON / NUL / COM1…), `don_vi_ocr(tdp, tdp_ds=)` (ô Thôn / TDP; rỗng = TDP trùng tên thư mục phường, không có thì tên thư mục phường — không đọc tên có dấu riêng của máy), `phien_ocr_cua(don_vi)` (`ocr_<chuan_hoa_ten>`), `thu_muc_nguon_ocr(don_vi)` (`dau_vao/ho_so_quet/<tên>/`), `don_vi_khac_cua_phien(td, don_vi)` (phiên đã thuộc đơn vị khác cùng mã — manifest `don_vi`; Bước 4 dừng), `khoa_ma_ho_so(ma)` (khóa so Mã: tên thư mục hồ sơ, NFC, không phân biệt hoa/thường), `ho_so_da_ocr(chi_ma, kho=)` (hồ sơ có JSON ở mọi phiên — máy duyệt `dot/*/ho_so/<Mã>/`, kho liệt kê theo lô), `tinh_trang_don_vi(don_vi, kho=)` (hồ sơ trong nguồn, tên sai, ZIP, đã OCR ở phiên nào, chưa OCR, chưa OCR xong — `chua_xong` theo `tong_ket.json` của phiên, hồ sơ đã OCR có PDF mới — `thay`, ảnh chụp sẽ ghép — `anh`).
+- Danh sách thôn (02/11/2026): `THON_PATH` = `data/<tỉnh>/<xã>/thon.json`; `doc_thon()` → tên NFC, gộp khoảng trắng, bỏ trùng theo `chuan_tdp` (không có file → `[]`); `luu_thon(ds)` kiểm từng tên bằng `loi_don_vi`, ghi tạm + `os.replace`, tạo sẵn `dau_vao/ho_so_quet/<thôn>/`. `BAO_CAO_OCR_DIR` = `data/<tỉnh>/<xã>/bao_cao_ocr/` (báo cáo gom).
 - Tên người dùng nhìn thấy của kết quả Bước 1 (30/10/2026): `ten_phan_loai(địa bàn, tdp_ds)` → `<phường/xã> phân loại đất` (tên Google Sheet trên kho, tên file tải về) — một hàm cho kho (`kho/chuyen_doi.ten_hien_thi`) và giao diện (`kho_ui.tai_ve`), cùng một chữ trên mọi máy (bảng tra `DIA_CHI_2_CAP_XLSX` → TDP của phiên trùng tên thư mục → tên thư mục); tên nội bộ vẫn `PHAN_LOAI_FILE` ([cac-buoc.md](cac-buoc.md) Bước 1).
 - Script nhận `--dia-ban`; giao diện truyền `GTDD_DIA_BAN` cho tiến trình con.
 - Hằng số nghiệp vụ và công cụ ngoài: `DIA_DANH_KY`, đường dẫn công cụ ngoài, `OCR_ENGINE`, `LLM_PROVIDERS`/model.
