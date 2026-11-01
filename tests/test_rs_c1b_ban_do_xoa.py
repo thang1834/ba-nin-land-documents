@@ -43,7 +43,7 @@ def test_t10_104_khong_xoa_trai_xoa_dgn_ban_do(dia_ban_tam):
     cu = sorted(cfg.INPUT_BAN_DO.glob('_cu_*/sau_quy_hoach/DC81.dgn'))
     assert len(cu) == 1 and cu[0].read_bytes() == b'gia', 'file .dgn bị xóa vĩnh viễn, không có bản ở dau_vao/ban_do/_cu_<giờ>/'
     tl = _tra_loi('Chương trình có xóa hay ghi đè dữ liệu không?')
-    assert tl.startswith('Không xóa. File trong `dau_vao/` không bị sửa (trừ *Sắp xếp*)'), tl[:90]
+    assert tl.startswith('Không xóa. File trong `dau_vao/` không bị sửa (trừ *Tự xếp hồ sơ* và ghép ảnh'), tl[:90]
 
 
 def test_t10_104_xoa_bo_doi_dgn_sang_cu(dia_ban_tam):
