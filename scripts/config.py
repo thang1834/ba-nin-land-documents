@@ -699,7 +699,7 @@ BAN_DO_KHUNG_WGS84 = (105.8, 21.1, 107.2, 21.65)      # (lon_min, lat_min, lon_m
 BAN_DO_PHIEN_MS = 1                                   # số phiên MicroStation ngầm đọc .dgn cùng lúc (giai đoạn 1 của xuat_ban_do.py). V8i ở máy này là COM
                                                       # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe;
                                                       # bám vào MicroStation đang chạy (người dùng / lượt khác) thì phiên từ chối (doc_dgn.MicroStationDangMo)
-BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn level có nhiều đoạn nhất
+BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn (xuat_ban_do.xu_ly, cac-buoc.md mục 10)
 
 # Nghiệp vụ
 # Cột B (mã ĐVHC cấp xã) không còn ghi cứng: ocr/dia_chi.py tra theo phường sau sáp nhập từ DIA_CHI_2_CAP_XLSX (23/10/2026)
