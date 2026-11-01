@@ -82,12 +82,14 @@ def _tach_dia_ban(dia_ban):
 
 
 def liet_ke_dia_ban(root=None):
-    """Mọi địa bàn đã có trong data/: ['bac_ninh/viet_yen', …] (thư mục <tinh>/<phuong>/dau_vao tồn tại)."""
+    """Mọi địa bàn đã có trong data/: ['bac_ninh/viet_yen', …] (thư mục <tinh>/<phuong>/dau_vao tồn tại; bản chỉ Rà soát OCR nhận cả
+    <tinh>/<phuong>/dot — máy rà soát chỉ chép thư mục phiên sang)."""
     data = Path(root or PROJECT_ROOT) / 'data'
     out = []
     if data.exists():
         for tinh in sorted(p for p in data.iterdir() if p.is_dir() and not p.name.startswith('_') and p.name not in _TEN_KHONG_DIA_BAN):
-            for phuong in sorted(p for p in tinh.iterdir() if p.is_dir() and (p / 'dau_vao').is_dir()):
+            for phuong in sorted(p for p in tinh.iterdir()
+                                 if p.is_dir() and ((p / 'dau_vao').is_dir() or CHI_RA_SOAT and (p / 'dot').is_dir())):
                 out.append(f'{tinh.name}/{phuong.name}')
     return out
 
@@ -769,6 +771,10 @@ KHO_BACKEND_ENV = 'KHO_BACKEND'                   # 'local' (mặc định, như
 # Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026): không có phần quản trị (trang
 # Quản trị kho, script quản trị kho), không đặt KHO_BACKEND thì chạy chế độ kho Drive thay cho local
 BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
+# Bản chỉ Rà soát OCR (dong_goi --chi-ra-soat, 01/11/2026): PHIEN_BAN.txt có thêm dòng DAU_CHI_RA_SOAT — app chỉ có trang Rà soát OCR,
+# luôn đọc data/ trên máy (kho.che_do 'local' kể cả máy còn KHO_BACKEND=drive), không đăng nhập Google
+DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
+CHI_RA_SOAT = BAN_PHAT_HANH and DAU_CHI_RA_SOAT in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file

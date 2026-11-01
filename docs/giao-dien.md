@@ -30,6 +30,7 @@ chay_giao_dien.bat
   - **Luồng hồ sơ quét (OCR)**: Chạy bước OCR, Rà soát OCR;
   - Hỏi đáp dưới mục **Tài liệu** (file `views/6_huong_dan.py` giữ tên — url `huong_dan` được các trang liên kết);
   - chế độ kho (`KHO_BACKEND=drive`): thêm mục **Quản trị** với trang Quản trị kho (`views/8_quan_tri_kho.py`, chỉ máy quản trị dùng được — [mục 9.1](#91-trang-quản-trị-kho)); `app.py` chèn mục này trước Tài liệu để Hỏi đáp vẫn đứng cuối. Bản đóng gói phát người dùng (`config.BAN_PHAT_HANH`, [dong-goi.md](dong-goi.md)) không có mục này, và hộp Thêm địa bàn luôn đi nhánh thành viên — **Gửi yêu cầu cho quản trị** (`kho_ui.la_quan_tri` trả False khi `BAN_PHAT_HANH`; [mục 2.3](#23-ô-địa-bàn-và-hộp-thoại-thêm-địa-bàn)).
+  - bản chỉ Rà soát OCR (`config.CHI_RA_SOAT`, [dong-goi.md](dong-goi.md) mục 7): một trang Rà soát OCR nên Streamlit không vẽ danh sách trang; thanh bên không có ô Tổ dân phố; chưa có địa bàn thì trang chỉ chỗ chép thư mục phiên, hộp Thêm địa bàn ghi chép phiên vào `data/<tinh>/<phuong>/dot/`.
 - `st.navigation` dạng dict mục → trang.
 - Tiêu đề mục `[data-testid="stNavSectionHeader"]` ẩn bằng CSS khi thanh bên thu gọn nên dải biểu tượng 60 px vẫn như cũ.
 - Streamlit 1.66 không có tùy chọn ngôn ngữ: chữ cố định tiếng Anh của khung (*Drag and drop files here*, nút *Upload* / *Upload directories*, *… per file*, *Press Enter to apply*, *Running…* / *Stop*, *Download as CSV*, *Failed to generate file for download*) không dịch được — bảng nghĩa ở HUONG_DAN_SU_DUNG.md mục 6 / trang Hỏi đáp → Hướng dẫn chi tiết mục 8. Chữ tránh được thì app tự đặt tiếng Việt: `placeholder` của ô chọn file (`chay_buoc._pick_file`: *(chưa có file)* thay *No options to select* khi danh sách rỗng), của bộ lọc Trạng thái (*Chọn trạng thái* thay *Choose options*); `help` tiếng Việt cho ô tải file (29/10/2026, rà soát T2-309 / T6-203).
@@ -139,7 +140,7 @@ chay_giao_dien.bat
 
 ## 4. Trang Rà soát OCR
 
-- Chưa có phiên Bước 4 → "Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR."; phiên chưa có bảng → "Phiên này chưa có bảng rà soát — Bước 4 đang chạy thì chờ xong; không thì chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" ở trang Chạy bước OCR."; bảng không có dòng → "Bảng rà soát trống — …" (rà soát T2-310).
+- Chưa có phiên Bước 4 → "Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR." (bản chỉ Rà soát OCR: "Chưa có phiên nào ở `<thư mục dot của địa bàn>` — chép thư mục phiên (`dot\<mã phiên>\` của máy chạy Bước 4) vào đây rồi tải lại trang (F5)."); phiên chưa có bảng → "Phiên này chưa có bảng rà soát — Bước 4 đang chạy thì chờ xong; không thì chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" ở trang Chạy bước OCR."; bảng không có dòng → "Bảng rà soát trống — …" (rà soát T2-310).
 - Nút đọc lại bảng là **↻ Đọc lại** (cùng họ nhãn ↻ Đọc lại của Sổ theo dõi, Quản trị kho, ↻ Đọc lại kho của Chạy bước / Bản đồ — 29/10/2026, rà soát T6-103; trước đó "Làm mới"); câu báo nhắc nút dùng đúng nhãn này. Bộ lọc **Trạng thái** có placeholder *Chọn trạng thái* (bỏ hết lựa chọn không còn chữ Anh *Choose options*).
 - Chế độ kho: phiên, bảng Google Sheet và ảnh trang đọc từ kho — xem [kho-drive.md](kho-drive.md) (mục 6 Giai đoạn 3 Google Sheets, mục 8 Giai đoạn 5).
 - `ocr.review.read_review(full=True)` + `update_review` ghi theo ID dòng.
