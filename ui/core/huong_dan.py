@@ -141,7 +141,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 
 **Khung ảnh** (bên phải): nút **GCN** / **GT (thẻ)** nhảy tới loại giấy; ◀ ▶ hoặc phím ←/→ (`PageUp`/`PageDown`) đổi trang; lăn chuột, `+`/`−` hoặc nhấp đúp (×2) phóng quanh con trỏ; kéo để di; `0` vừa khung, `1` kích thước thật; `R` xoay; `T` xem văn bản máy đọc của trang; `F` hoặc ⛶ toàn màn hình (Esc thoát); nút **Mở rộng** mở hộp thoại lớn. Bấm vào ảnh trước khi dùng phím.
 
-**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; dưới là thống kê + mã dòng và các **chip vàng** vấn đề máy phát hiện. Nút **?** (cạnh **↻ Đọc lại**) liệt kê cách làm và phím tắt.
+**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (👉 = hồ sơ đang xem, chọn hồ sơ khác thì dấu dời theo; chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; dưới là thống kê + mã dòng và các **chip vàng** vấn đề máy phát hiện. Nút **?** (cạnh **↻ Đọc lại**) liệt kê cách làm và phím tắt.
 
 **Form** (bên trái, cuộn riêng): trạng thái, ghi chú và nút Lưu ở trên cùng; 26 ô dữ liệu bên dưới, tên theo chữ cột báo cáo (`C · Số phát hành GCN` … `AY · Phân loại thửa đất`; *Thời hạn trên GCN* chỉ là ghi chú, không có ô); ô có 🟨 là ô máy đọc không chắc (trống hoặc mờ). Phím tắt ngoài ảnh: `Ctrl+Enter` lưu, `Ctrl+Shift+Enter` lưu và sang dòng kế.
 
