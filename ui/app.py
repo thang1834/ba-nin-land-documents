@@ -9,6 +9,7 @@ hướng dẫn chi tiết); chế độ kho thêm trang Quản trị kho (mục 
 Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scripts/config.py nạp khi khởi động), không nhập trên giao diện.
 Chế độ kho Drive (KHO_BACKEND=drive): thanh bên có khối Kho Drive (đăng nhập Gmail, dung lượng, …) và danh sách địa bàn lấy từ kho —
 core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hỏi đáp) dừng ở lời nhắc đăng nhập.
+Bản chỉ Rà soát OCR (config.CHI_RA_SOAT, dong_goi --chi-ra-soat): chỉ trang Rà soát OCR, luôn đọc data/ trên máy, không ô Tổ dân phố.
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
@@ -33,7 +34,8 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # rê chuột hiện tên trang; nằm dưới header (z 999990) để nút » mở thanh bên ở góc trên-trái vẫn bấm được.
 # Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
 # không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_c4a_chay_buoc canh).
-st.html("""<style>
+if not config.CHI_RA_SOAT:                      # bản chỉ Rà soát OCR không có danh sách trang: dải biểu tượng sẽ trống
+    st.html("""<style>
 section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
     max-width: 60px !important; z-index: 999989; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] { overflow: visible; padding: 60px 8px 0; }
@@ -73,6 +75,8 @@ pages = {
 if paths.tren_kho() and not config.BAN_PHAT_HANH:  # chế độ kho: trang quản trị (chỉ máy quản trị dùng được, máy khác thấy lời
     pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon='🛠️')]   # nhắc); bản đóng gói không có trang
 pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')]   # tên file giữ: url huong_dan được các trang liên kết
+if config.CHI_RA_SOAT:      # bản chỉ Rà soát OCR (dong_goi --chi-ra-soat): một trang nên Streamlit không vẽ danh sách trang
+    pages = [st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍', default=True)]
 nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
@@ -216,6 +220,7 @@ def _hop_them_dia_ban(ds, tren_kho):
         return
     if du:
         st.caption(f'Đã có `data/{moi}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if co_san else
+                   f'Thư mục sẽ tạo: `data/{moi}/` — chép thư mục phiên Bước 4 vào `data/{moi}/dot/`.' if config.CHI_RA_SOAT else
                    f'Thư mục sẽ tạo: `data/{moi}/dau_vao/` — nơi đặt Excel TDP, PDF quét, bản đồ .dgn.')
     o_tao, o_huy = st.columns(2)
     if o_tao.button('Chuyển sang' if co_san else 'Tạo địa bàn', key='dia_ban_tao', type='primary', width='stretch',
@@ -309,7 +314,7 @@ with st.sidebar:
         _kho_ok = kho_ui.ve_thanh_ben(runner)
     if _kho_ok is not False:
         _dia_ban_ok = _chon_dia_ban(_tren_kho)
-    if config.DIA_BAN and _kho_ok is not False:
+    if config.DIA_BAN and _kho_ok is not False and not config.CHI_RA_SOAT:     # Rà soát OCR không lọc phiên theo tổ
         _chon_tdp()
     if runner.is_running():
         _trang_thai_tu_cap_nhat()
@@ -340,7 +345,9 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
     st.stop()
 
 if not config.DIA_BAN and nav.title != 'Hỏi đáp':
-    st.info('Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+    st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
+            '`<tinh>\\<phuong>\\dot\\<mã phiên>\\` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
+            'Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()
 

@@ -53,7 +53,10 @@ def _che_do_nguon():
 
 def che_do():
     """'local' (data/ trên máy, như trước) hoặc 'drive': biến KHO_BACKEND > data/cau_hinh.json["kho"] > mặc định — 'local', riêng
-    bản đóng gói phát cho người dùng (config.BAN_PHAT_HANH) là 'drive': người dùng làm trên kho chung, khỏi gõ setx."""
+    bản đóng gói phát cho người dùng (config.BAN_PHAT_HANH) là 'drive': người dùng làm trên kho chung, khỏi gõ setx. Bản chỉ Rà soát
+    OCR (config.CHI_RA_SOAT) luôn 'local': biến hay cấu hình kho còn sót trên máy không đưa nó lên Drive."""
+    if config.CHI_RA_SOAT:
+        return 'local'
     v, _ = _che_do_nguon()
     if v and v not in CHE_DO:
         raise ValueError(f'{config.KHO_BACKEND_ENV} phải là local hoặc drive, nhận {v!r}')
