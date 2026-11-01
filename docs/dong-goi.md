@@ -6,7 +6,7 @@
 
 Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
 
-Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn.
+Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7).
 
 Mục lục
 
@@ -16,6 +16,7 @@ Mục lục
 4. [Bên trong: vì sao làm vậy](#4-bên-trong-vì-sao-làm-vậy)
 5. [Mức bảo vệ](#5-mức-bảo-vệ)
 6. [Lỗi khi dựng](#6-lỗi-khi-dựng)
+7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr)
 
 ---
 
@@ -69,6 +70,7 @@ Tham số:
 - `--google-client PATH`: đường dẫn client OAuth, nếu không nằm ở `.secrets/google_client.json`.
 - `--thu-muc DIR`: thư mục dựng. Phải **không dấu**, vì MSVC và Nuitka lỗi với đường dẫn như "Bá Nin". Mặc định `C:\GTDD_DONG_GOI`. Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
 - `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
+- `--chi-ra-soat`: dựng bản chỉ Rà soát OCR, đọc dữ liệu trên máy (mục 7).
 
 Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
 - biên dịch 25 phần khoảng 3–4 phút;
@@ -143,3 +145,33 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |
 | `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
 | `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
+| `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` / `kho.che_do` bị sửa mất nhánh bản này |
+
+---
+
+## 7. Bản chỉ Rà soát OCR
+
+Cho máy chỉ làm việc rà soát kết quả OCR (01/11/2026): không đăng nhập Google, đọc và ghi dữ liệu trên chính máy đó.
+
+```bash
+python -X utf8 dong_goi/dong_goi.py --chi-ra-soat
+```
+
+Ra `dist/BaNin_RaSoat_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_RaSoat/` nên giải nén vào `C:\` được `C:\BaNin_RaSoat`, không đè bản đầy đủ `C:\BaNin` nếu máy có cả hai.
+
+Khác bản đầy đủ:
+- Mã biên dịch như nhau. Gói không kèm `.secrets/google_client.json` và `xuat_ban_do_ngam.bat` (`dong_goi.BO_QUA_RA_SOAT`).
+- `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Rà soát OCR …` (`dong_goi.DAU_CHI_RA_SOAT`) → `config.CHI_RA_SOAT` bật:
+  - app chỉ có trang **Rà soát OCR**. Một trang nên Streamlit không vẽ danh sách trang; không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang);
+  - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive` hay `data/cau_hinh.json["kho"]` từ bản cài trước;
+  - thanh bên không có ô Tổ dân phố (trang Rà soát OCR liệt kê mọi phiên của địa bàn);
+  - ô Địa bàn nhận cả thư mục `data/<tinh>/<phuong>/` chỉ có `dot/`, không cần `dau_vao/` (`config.liet_ke_dia_ban`);
+  - chưa có địa bàn hay chưa có phiên thì trang chỉ đúng thư mục cần chép phiên vào.
+- Máy rà soát không cần LibreOffice (bảng `ra_soat*.xlsx` ghi bằng openpyxl), không cần 9router hay khóa OCR.
+
+Cách dùng:
+1. Máy chạy OCR, sau khi Bước 4 xong: chép thư mục phiên `data\<tỉnh>\<phường>\dot\<mã phiên>\` (bảng `ra_soat*.xlsx`, `tong_ket.json`, `ho_so\` có ảnh trang và JSON hồ sơ).
+2. Máy rà soát: giải nén ZIP vào `C:\`, chép thư mục phiên vào `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\` (giữ nguyên tên thư mục tỉnh, phường, phiên như máy chạy OCR), bấm `C:\BaNin_RaSoat\chay_giao_dien.bat`.
+3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
+
+Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`.
