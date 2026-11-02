@@ -74,13 +74,41 @@ def test_doc_ngay_o_chu_dan_duoc_moi_nam():
 
 
 def test_dong_chep_va_id_tay_ke():
-    """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu đã lưu, cùng mã hồ sơ, Chưa kiểm; ID = số tay lớn nhất + 1."""
+    """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu, cùng mã hồ sơ và ảnh (File GCN / GT), Chưa kiểm; ID = số tay lớn nhất + 1."""
     r = _row('A#1', W='12')
     moi = ra_soat.dong_chep(r)
     assert {c: moi[c] for c, _ in review.DATA_COLUMNS} == {c: r[c] for c, _ in review.DATA_COLUMNS}
     assert (moi['_ma_ho_so'], moi['_trang_thai'], moi['_ghi_chu']) == ('A', review.STATUS_CHUA, 'Chép từ dòng A#1')
+    assert (moi['_file_gcn'], moi['_file_gt']) == ('A-GCN.pdf', 'A-GT.pdf')
+    tay = _row('A#tay1', _file_gcn='', _file_gt='')                      # chép từ dòng tay cũ (chưa ghi ảnh): lấy ảnh của hồ sơ
+    assert ra_soat.dong_chep(tay, [_row('B#1', _file_gcn='B.pdf'), r, tay])['_file_gcn'] == 'A-GCN.pdf'
     assert ra_soat.id_tay_ke([_row('A#1')], 'A') == 'A#tay1'
     assert ra_soat.id_tay_ke([_row('A#1'), _row('A#tay2'), _row('AB#tay7')], 'A') == 'A#tay3'
+
+
+def test_file_anh_dong_tay_lay_anh_ho_so():
+    """Dòng tay không ghi File GCN / GT (thêm trước 02/11/2026) → ảnh của dòng đầu cùng hồ sơ có ghi; hồ sơ không dòng nào có → trống."""
+    rows = [_row('B#1', _file_gcn='B-GCN.pdf', _file_gt=''), _row('A#1'), _row('A#tay1', _file_gcn='', _file_gt='')]
+    assert ra_soat.file_anh(rows[2], rows) == ('A-GCN.pdf', 'A-GT.pdf')
+    assert ra_soat.file_anh(rows[0], rows) == ('B-GCN.pdf', '')
+    assert ra_soat.file_anh(_row('C#tay1', _file_gcn='', _file_gt=''), rows) == ('', '')
+
+
+def test_update_review_dong_tay_ghi_anh_va_giu_o_cong_thuc(tmp_path):
+    """Dòng thêm tay ghi File GCN / File GT; ô công thức người kiểm gõ bằng Excel / LibreOffice ('=B2' ở cột C — bảng ocr_an_duc
+    02/11/2026) giữ giá trị sau khi trang ghi bảng (openpyxl ghi lại công thức không kèm giá trị tính sẵn → đọc lại thành trống)."""
+    import openpyxl
+    p = tmp_path / 'ra_soat.xlsx'
+    review.write_review(p, [_row('A#1', C='')], [], {'A': (1, 1)})
+    wb = openpyxl.load_workbook(p)
+    ws = wb[review.SHEET]
+    hm = review._header_map(ws)
+    ws.cell(2, hm[review.data_header('C', 'Số phát hành GCN')]).value = '=B2'
+    wb.save(p)
+    review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'A', 'H': 'X', '_file_gcn': 'A-GCN.pdf', '_file_gt': 'A-GT.pdf'}])
+    rows = review.read_review(p, full=True)
+    assert [(r['_id'], r['C'], r['_file_gcn'], r['_file_gt']) for r in rows] == [('A#1', 'A', 'A-GCN.pdf', 'A-GT.pdf'),
+                                                                               ('A#tay1', '', 'A-GCN.pdf', 'A-GT.pdf')]
 
 
 def test_update_review_id_tay_sau_khi_xoa_khong_trung(tmp_path):
