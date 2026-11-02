@@ -114,6 +114,7 @@ def merge_review(json_rows, reviewed, lech=None):
         else:
             base = dict(base)
             base['_issues'] = list(base.get('_issues', []))
+            base.setdefault('_dia_chi_goc', base.get('X') or '')   # JSON trước 02/11/2026: X máy đọc — xã cũ để quy đổi tờ (V/W)
         if rec['_trang_thai'] == review.STATUS_LOAI:
             removed.append({'ma_ho_so': rec['_ma_ho_so'], 'ten_file': base.get('_file_gcn', ''), 'loai': 'GCN',
                             'ly_do': 'Loại bỏ khi rà soát' + (f': {rec["_ghi_chu_kiem"]}' if rec['_ghi_chu_kiem'] else '')
