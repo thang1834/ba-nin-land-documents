@@ -1050,6 +1050,26 @@ class TestC4aRaSoatSo:
         at.run()
         assert may.p.stat().st_mtime == mtime and any('ô ngày sai' in e.value for e in at.error), _thong_bao(at)
 
+    def test_o_loai_dat_gioi_tinh_chon_duoc_trang_thai_cuoi_form(self, may):
+        """02/11/2026: Z · Loại đất 1 chọn mã (phổ biến trước) hoặc gõ mã khác, K · Giới tính chọn Nam / Nữ; Trạng thái rà soát và Ghi
+        chú người kiểm nằm cuối form (sau các ô dữ liệu)."""
+        at = _run()
+        sb = {s.label.split(' 🟨')[0]: s for s in at.selectbox if s.proto.form_id == 'form_HS1#1'}
+        z, kk = sb[review.data_header('Z', 'Loại đất 1')], sb[review.data_header('K', 'Giới tính')]
+        assert list(z.options)[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and z.proto.accept_new_options
+        assert list(kk.options) == ['', 'Nam', 'Nữ']
+        form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
+        loai = [type(w).__name__ + ':' + getattr(w, 'label', '') for w in form]
+        vt = lambda nhan: next(i for i, x in enumerate(loai) if x.endswith(':' + nhan))  # noqa: E731
+        assert vt('Trạng thái rà soát') > vt(review.data_header('AY', 'Phân loại thửa đất')) and vt('Ghi chú người kiểm') > vt('Trạng thái rà soát'), loai
+        z.set_value('TMD')
+        kk.set_value('Nữ')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        r = next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')
+        assert (r['Z'], r['K']) == ('TMD', 'Nữ')
+
     # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
     def test_t6_108_hai_nut_luu_xuong_dong_khong_cat_chu(self, may):
         """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt
