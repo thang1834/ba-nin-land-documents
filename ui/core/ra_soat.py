@@ -20,7 +20,8 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
 **➕ Thêm dòng chép** (trong form): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
-chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm).
+chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm); **K** chọn Nam / Nữ; **Z**, **AE** chọn mã loại đất hoặc gõ mã khác. *Trạng thái* và
+*Ghi chú người kiểm* ở cuối form.
 
 **🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
@@ -176,6 +177,37 @@ def widget_key(col, row_id, mtime):
     ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
     bản Drive: người khác sửa bảng sẽ làm mất ô đang gõ."""
     return f'{col}_{row_id}_{int(mtime)}'
+
+
+GIOI_TINH = ('Nam', 'Nữ')          # danh sách ô K của mẫu báo cáo (sheet TrangThaiXacThucSoGiayTo)
+# Mã loại đất hay gặp trước (người dùng chốt 02/11/2026), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
+LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
+
+
+def lua_chon_loai_dat(hien='', ma_khac=()):
+    """Danh sách chọn của ô Z / AE (Loại đất) trên form: '' (để trống), mã phổ biến, rồi mã khác của land-classification-codes.json
+    (ma_khac, xếp A–Z); giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau ô trống để form hiện đúng."""
+    ds = ['', *LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
+    return ds if hien in ds else ['', hien, *ds[1:]]
+
+
+def ma_loai_dat_mau():
+    """Mọi mã loại đất (3 chữ) của data/templates/reference/land-classification-codes.json; file thiếu / hỏng → () (ô vẫn có mã
+    phổ biến và gõ được mã khác)."""
+    import json
+
+    import config
+    from ban_do import nhan
+    try:
+        return tuple(sorted(nhan.ma_loai_dat_tu_json(json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8')))))
+    except (OSError, ValueError):
+        return ()
+
+
+def lua_chon_gioi_tinh(hien=''):
+    """Danh sách chọn của ô K: '', Nam, Nữ; giá trị lạ đang có (gõ tay trong Excel) giữ thêm để không mất khi Lưu ô khác."""
+    ds = ['', *GIOI_TINH]
+    return ds if hien in ds else [*ds, hien]
 
 
 def gia_tri_widget(col, v):

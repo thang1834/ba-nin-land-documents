@@ -61,6 +61,18 @@ def test_widget_key_va_gia_tri():
     assert ra_soat.gia_tri_widget('C', None) == '' and ra_soat.gia_tri_widget('C', 5) == '5'
 
 
+def test_lua_chon_loai_dat_va_gioi_tinh():
+    """Ô Z / AE chọn mã loại đất (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác A–Z), ô K chọn Nam / Nữ (02/11/2026); giá trị
+    đang có ngoài danh sách vẫn hiện để Lưu ô khác không xóa nó."""
+    ma = ra_soat.ma_loai_dat_mau()
+    assert {'ODT', 'LUC', 'TMD'} <= set(ma)                                       # đọc từ land-classification-codes.json
+    ds = ra_soat.lua_chon_loai_dat('', ma)
+    assert ds[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and len(ds) == len(set(ds)) and ds.index('BCS') > ds.index('DGT')
+    assert ra_soat.lua_chon_loai_dat('ONT+CLN', ma)[:3] == ['', 'ONT+CLN', 'ODT'] and ra_soat.lua_chon_loai_dat('LUC', ma) == ds
+    assert ra_soat.lua_chon_loai_dat('', ())[:6] == ds[:6]                         # file mã hỏng: còn mã phổ biến
+    assert ra_soat.lua_chon_gioi_tinh('') == ['', 'Nam', 'Nữ'] == ra_soat.lua_chon_gioi_tinh('Nữ')
+    assert ra_soat.lua_chon_gioi_tinh('nu') == ['', 'Nam', 'Nữ', 'nu']
+
 def test_doc_ngay_o_chu_dan_duoc_moi_nam():
     """Ô D / J là ô chữ (02/11/2026): dán / gõ nhiều dạng, mọi năm 1800–2100; sai thì ValueError có câu báo, không đoán."""
     import pytest
