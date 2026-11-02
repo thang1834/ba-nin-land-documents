@@ -34,6 +34,7 @@ def test_nhan_ho_so():
     rows = [_row('A#1'), _row('A#2', _file_gt='', _trang_thai=review.STATUS_DA)]
     assert ra_soat.nhan_ho_so('A', rows) == '🔴 A — 2 dòng · 1/2 đã kiểm'      # chấm = dòng nặng nhất (thiếu GT)
     assert ra_soat.nhan_ho_so('B', [_row('B#1')]).startswith('⚪ B — 1 dòng · 0/1')
+    assert ra_soat.nhan_ho_so('A', rows, dang_xem=True) == '👉 🔴 A — 2 dòng · 1/2 đã kiểm'      # hồ sơ đang chọn
 
 
 def test_tinh_thay_doi():
