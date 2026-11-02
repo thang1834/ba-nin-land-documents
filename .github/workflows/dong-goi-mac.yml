@@ -1,0 +1,60 @@
+# Dựng gói macOS chỉ Rà soát OCR (dong_goi.py --chi-ra-soat) trên máy Mac ảo của GitHub: mã nguồn không rời GitHub, chỉ tải về
+# ZIP đã biên dịch (Actions → Dựng gói macOS → Run workflow; xong vào lần chạy, mục Artifacts). Chi tiết: docs/dong-goi.md mục 8.
+# Nuitka không biên dịch chéo → mỗi loại chip dựng trên máy ảo cùng chip. Repo riêng: phút máy Mac tính gấp 10 lần phút Linux.
+name: Dựng gói macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      chip:
+        description: 'Loại chip máy Mac nhận gói'
+        type: choice
+        default: apple-silicon
+        options: [apple-silicon, intel, ca-hai]
+  pull_request:             # sửa mã đóng gói thì dựng thử bản Apple Silicon
+    paths: ['dong_goi/**', 'chay_giao_dien.command', '.github/workflows/dong-goi-mac.yml']
+
+jobs:
+  chon:
+    runs-on: ubuntu-latest
+    outputs:
+      may: ${{ steps.c.outputs.may }}
+    steps:
+      - id: c
+        run: |
+          case "${{ inputs.chip || 'apple-silicon' }}" in
+            intel)  echo 'may=["macos-15-intel"]' >> "$GITHUB_OUTPUT" ;;
+            ca-hai) echo 'may=["macos-15","macos-15-intel"]' >> "$GITHUB_OUTPUT" ;;
+            *)      echo 'may=["macos-15"]' >> "$GITHUB_OUTPUT" ;;
+          esac
+
+  dung:
+    needs: chon
+    strategy:
+      fail-fast: false
+      matrix:
+        may: ${{ fromJSON(needs.chon.outputs.may) }}
+    runs-on: ${{ matrix.may }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Cài thư viện + Nuitka
+        run: python -m pip install -r requirements.txt -r dong_goi/requirements.txt
+      - name: Dựng gói
+        run: python -X utf8 dong_goi/dong_goi.py --chi-ra-soat
+      - name: Giữ log khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log_${{ matrix.may }}
+          path: ~/GTDD_DONG_GOI/log/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BaNin_RaSoat_mac_${{ matrix.may == 'macos-15-intel' && 'intel' || 'apple-silicon' }}
+          path: dist/*.zip
+          retention-days: 30
+          compression-level: 0

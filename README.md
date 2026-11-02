@@ -39,7 +39,7 @@ Phát cho máy khác **không kèm mã nguồn** (mã biên dịch bằng Nuitka
 python -X utf8 dong_goi/dong_goi.py
 ```
 
-Ra `dist/BaNin_<ngày>_<commit>.zip`: bản phát hành cho người dùng, không có phần quản trị (trang Quản trị kho, script quản trị kho), mặc định chạy chế độ kho Drive. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md). Thêm `--chi-ra-soat` thì ra `dist/BaNin_RaSoat_<ngày>_<commit>.zip`: bản chỉ có trang Rà soát OCR, đọc `data/` trên máy, không kho Drive (docs/dong-goi.md mục 7). Máy Mac: dựng bản này trên Mac (`python3.13 -X utf8 dong_goi/dong_goi.py --chi-ra-soat`) → `dist/BaNin_RaSoat_mac_<ngày>_<commit>.zip`, gói không kèm Python, `chay_giao_dien.command` tự cài lần đầu (mục 8).
+Ra `dist/BaNin_<ngày>_<commit>.zip`: bản phát hành cho người dùng, không có phần quản trị (trang Quản trị kho, script quản trị kho), mặc định chạy chế độ kho Drive. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md). Thêm `--chi-ra-soat` thì ra `dist/BaNin_RaSoat_<ngày>_<commit>.zip`: bản chỉ có trang Rà soát OCR, đọc `data/` trên máy, không kho Drive (docs/dong-goi.md mục 7). Máy Mac: dựng bản này trên GitHub (Actions → *Dựng gói macOS* → Run workflow, tải ZIP ở Artifacts) hoặc trên một máy Mac (`python3.13 -X utf8 dong_goi/dong_goi.py --chi-ra-soat`) → `dist/BaNin_RaSoat_mac_<ngày>_<commit>.zip`, gói không kèm Python, `chay_giao_dien.command` tự cài lần đầu (mục 8).
 
 ## Chạy nhanh
 

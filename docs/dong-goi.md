@@ -185,7 +185,14 @@ Từ 02/11/2026. Mac chỉ có bản Rà soát OCR, vì bản đầy đủ cần
 
 **Nuitka không biên dịch chéo**, nên phải dựng trên một máy Mac **cùng loại chip** với máy nhận: Apple Silicon (M1…) hoặc Intel.
 
-Máy Mac dựng cần:
+**Không có máy Mac thì dựng trên GitHub** (cách chính, từ 02/11/2026): workflow `.github/workflows/dong-goi-mac.yml` chạy đúng lệnh dưới đây trên máy Mac ảo của GitHub. Repo là riêng tư, nên mã nguồn không rời GitHub; chỉ tải về ZIP đã biên dịch.
+1. Trên GitHub: **Actions** → **Dựng gói macOS** → **Run workflow**, chọn chip: `apple-silicon` (M1 trở lên, mặc định), `intel` hoặc `ca-hai`.
+2. Chờ xong (dấu ✓ xanh), mở lần chạy, mục **Artifacts** tải `BaNin_RaSoat_mac_apple-silicon` / `BaNin_RaSoat_mac_intel`. File tải về là ZIP bọc ngoài, giải nén ra `BaNin_RaSoat_mac_<ngày>_<commit>.zip` để gửi máy nhận. Artifact giữ 30 ngày.
+3. Lỗi thì tải artifact `log_<máy>` (log Nuitka, `pytest.log`) hoặc xem log bước *Dựng gói*.
+
+Repo riêng tư: phút máy Mac trừ vào hạn mức Actions gấp 10 lần phút Linux (gói miễn phí 2.000 phút Linux/tháng ≈ 200 phút Mac). PR sửa `dong_goi/`, `chay_giao_dien.command` hay workflow này tự dựng thử bản Apple Silicon.
+
+Tự dựng trên máy Mac, máy cần:
 - Python 3.13 từ python.org (`python3.13`);
 - Xcode Command Line Tools (`xcode-select --install`): Nuitka dùng `clang`, không cần `vcvars`;
 - `python3.13 -m pip install -r requirements.txt -r dong_goi/requirements.txt`.
