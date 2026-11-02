@@ -10,6 +10,7 @@ Nguyên tắc:
 """
 
 import re
+import unicodedata
 from datetime import date
 
 from ocr import dia_chi
@@ -310,6 +311,8 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
             ap_dung_dia_chi_bddc(r)
             if r['_dia_chi_chua_2_cap']:
                 r['_issues'].append('Địa chỉ thửa chưa chuyển được sang 2 cấp: ' + r['_dia_chi_chua_2_cap'])
+            if r['_ly_do_vw']:
+                r['_issues'].append(r['_ly_do_vw'])
             rows.append(r)
     if not persons:
         rows.append({'B': None, 'C': serial['value'] if serial else '', 'D': ngay['value'] if ngay and isinstance(ngay['value'], date) else '',
@@ -322,27 +325,76 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                      '_sinh_nam_gcn': '', '_issues': ['Không đọc được người nào từ GT/GCN'] + issues,
                      '_fields_src': {k: f.get('src') for k, f in (('C', serial), ('D', ngay), ('E', sv if cert else None)) if f}})
         ap_dung_dia_chi_bddc(rows[-1])
+        if rows[-1]['_ly_do_vw']:
+            rows[-1]['_issues'].append(rows[-1]['_ly_do_vw'])
     return rows, issues
 
 
-def to_thua_bddc(t, u):
-    """Số hiệu tờ / thửa trên bản đồ địa chính (V/W) từ tờ / thửa ghi trên GCN (T/U), quy tắc chốt 23/10/2026:
-    tờ GCN < 55 → tờ BĐĐC = tờ + 100, ngược lại giữ nguyên; thửa giữ nguyên. Tờ không phải số → để trống V."""
+def bang_quy_doi_to():
+    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn đang chọn (config.QUY_DOI_TO; người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ
+    của Việt Yên, mỗi địa bàn một bảng). Địa bàn chưa có bảng → None (V/W để người kiểm điền)."""
+    import config
+    return config.QUY_DOI_TO.get(getattr(config, 'DIA_BAN', None))
+
+def _xa_cu(dia_chi_goc, bang):
+    """Mục xã cũ của bảng có tên trong địa chỉ thửa máy đọc trên GCN (so sau fold, theo cả từ; ưu tiên tên đứng sau "xã" — thôn mới
+    trùng tên xã cũ như "Thôn Vũ Xá, xã Cẩm Lý"). Không thấy, hoặc thấy hai xã khác nhau → None."""
+    def k(s):
+        return re.sub(r'[^a-z0-9]+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip()
+    a = f' {k(dia_chi_goc)} '
+    ds = bang.get('xa_cu') or []
+    for mau in (' xa {} ', ' {} '):
+        thay = [x for x in ds if mau.format(k(x['ten'])) in a]
+        if thay:
+            return thay[0] if len(thay) == 1 else None
+    return None
+
+def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
+    """Số hiệu tờ / thửa trên bản đồ địa chính (V/W) từ tờ / thửa ghi trên GCN (T/U) theo bảng quy đổi của địa bàn → (V, W, lý do để
+    trống — '' khi tính được). Mỗi mục {to_tu, to_den, cong}: tờ GCN trong [to_tu, to_den] (số cũ) → tờ + cong; trong [to_tu + cong,
+    to_den + cong] (GCN đã ghi số mới) → giữ. Có "xa_cu" (Cẩm Lý: Cẩm Lý cũ giữ số, Vũ Xá cũ + 129, Đan Hội cũ + 176 — bảng quy đổi
+    tờ bản đồ của xã): chọn mục theo tên xã cũ trong địa chỉ thửa máy đọc trên GCN (dia_chi_goc); tờ đổi từ số cũ sang tờ có trong
+    "to_doi_thua" (tờ đã đánh lại số thửa) → W trống, người kiểm tra bản đồ điền. Không có "xa_cu": dùng "mac_dinh" (Việt Yên: tờ < 55
+    cộng 100, ngược lại giữ — quy tắc chốt 23/10/2026). Thửa giữ nguyên. Tờ không phải số, không rõ xã cũ, ngoài bảng → V/W trống."""
     t, u = str(t or '').strip(), str(u or '').strip()
+    bang = bang_quy_doi_to() if bang is None else bang
     if not t.isdigit():
-        return '', u
-    return (str(int(t) + 100) if int(t) < 55 else t), u
+        return '', u, ''
+    if not bang:
+        return '', '', 'Địa bàn chưa có bảng quy đổi tờ (config.QUY_DOI_TO): điền tay V/W theo bản đồ địa chính'
+    if bang.get('xa_cu'):
+        xa = _xa_cu(dia_chi_goc, bang)
+        if xa is None:
+            return '', '', 'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ: điền tay V/W theo bản đồ địa chính'
+        muc = [xa]
+    else:
+        muc = bang.get('mac_dinh') or []
+    so = int(t)
+    for m in muc:
+        tu, den, cong = int(m['to_tu']), int(m['to_den']), int(m.get('cong') or 0)
+        if tu <= so <= den:
+            v = str(so + cong)
+            if cong and so + cong in set(m.get('to_doi_thua') or ()):
+                return v, '', f'Tờ {v} đã đánh lại số thửa (bảng quy đổi tờ): thửa {u} trên GCN là số cũ, tra bản đồ điền tay W'
+            return v, u, ''
+        if tu + cong <= so <= den + cong:
+            return str(so), u, ''
+    ten = f' của {muc[0]["ten"]} cũ' if len(muc) == 1 and muc[0].get('ten') else ''
+    return '', '', f'Tờ {t} trên GCN ngoài bảng quy đổi tờ{ten}: điền tay V/W theo bản đồ địa chính'
 
 
 def ap_dung_dia_chi_bddc(row):
-    """X → địa chỉ 2 cấp, B = mã xã theo phường (ocr/dia_chi.py); V/W từ T/U khi còn trống. Gọi ở Bước 4 (dòng máy đọc)
-    và gọi lại ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa). Không chuyển được → X giữ địa chỉ đã bỏ nhãn,
-    B trống, lý do ở '_dia_chi_chua_2_cap' để đưa vào Xem lại thông tin."""
+    """X → địa chỉ 2 cấp, B = mã xã theo phường (ocr/dia_chi.py); V/W từ T/U khi còn trống (to_thua_bddc — xã cũ lấy từ địa chỉ thửa
+    máy đọc, giữ ở '_dia_chi_goc' trước khi chuyển 2 cấp; lý do không tính được ở '_ly_do_vw'). Gọi ở Bước 4 (dòng máy đọc) và gọi lại
+    ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa). Không chuyển được → X giữ địa chỉ đã bỏ nhãn, B trống, lý do ở
+    '_dia_chi_chua_2_cap' để đưa vào Xem lại thông tin."""
+    row.setdefault('_dia_chi_goc', row.get('X') or '')
     kq = dia_chi.chuan_hoa(row.get('X'))
     row['X'], row['B'] = kq['X'], kq['ma_xa']
     row['_dia_chi_chua_2_cap'] = '' if kq['ok'] else kq['ly_do']
+    row['_ly_do_vw'] = ''
     if row.get('V') in ('', None) and row.get('W') in ('', None):
-        row['V'], row['W'] = to_thua_bddc(row.get('T'), row.get('U'))
+        row['V'], row['W'], row['_ly_do_vw'] = to_thua_bddc(row.get('T'), row.get('U'), row['_dia_chi_goc'])
     return row
 
 
