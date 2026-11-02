@@ -492,6 +492,22 @@ class SheetsGia:
             for j, cell in enumerate(row.get('values') or []):
                 _ap_o(tab['o'].setdefault((r0 + i, c0 + j), {}), cell, d['fields'])
 
+    def _rq_deleteDimension(self, bang, d):
+        """Xóa dòng [startIndex, endIndex): ô bên dưới dời lên, lưới bớt dòng (vùng bảo vệ / định dạng có điều kiện không dời theo —
+        như values.append chèn dòng của bản giả)."""
+        rg = d['range']
+        if rg.get('dimension') != 'ROWS':
+            raise NotImplementedError('Sheets giả chỉ xóa theo dòng')
+        tab = _tab(bang, sheet_id=rg.get('sheetId', 0))
+        r0, r1 = rg['startIndex'], rg['endIndex']
+        h, cc = _luoi(tab)
+        if not 0 <= r0 < r1 <= h:
+            raise _loi(f'Invalid deleteDimension range {r0}:{r1} (grid {h} rows)')
+        self._kiem_khoa(bang, tab, r0, r1, 0, cc)
+        n = r1 - r0
+        tab['o'] = {((r - n, c) if r >= r1 else (r, c)): o for (r, c), o in tab['o'].items() if not r0 <= r < r1}
+        tab['properties']['gridProperties']['rowCount'] = h - n
+
     def _rq_repeatCell(self, bang, d):
         tab = _tab(bang, sheet_id=d['range'].get('sheetId', 0))
         r0, r1, c0, c1 = _pham_vi_luoi(tab, d['range'])

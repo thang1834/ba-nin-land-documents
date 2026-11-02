@@ -83,3 +83,15 @@ def test_xep_dong_theo_ma_va_so_thu_tu():
     ids = ['HS2#1', 'HS10#1', 'HS1#2', 'HS2#tay1', 'HS1#10', 'HS1#1', 'HS2#2']
     assert [r['_id'] for r in ra_soat.xep_dong([_row(i) for i in ids])] == [
         'HS1#1', 'HS1#2', 'HS1#10', 'HS10#1', 'HS2#1', 'HS2#2', 'HS2#tay1']
+
+
+def test_ly_do_khong_xoa_giu_dong_may_cuoi_va_dong_cho():
+    """Nút 🗑 (02/11/2026): không xóa dòng máy đọc cuối cùng của hồ sơ (Bước 4 OCR lại sẽ thêm lại cả hồ sơ), dòng chờ <Mã>#0, dòng
+    không ID; dòng máy đọc còn dòng khác của hồ sơ và dòng thêm tay xóa được."""
+    rows = [_row('HS1#1'), _row('HS1#2'), _row('HS1#tay1'), _row('HS2#1'), _row('HS2#tay1'), _row('HS3#0')]
+    assert ra_soat.ly_do_khong_xoa(rows, rows[0]) is None and ra_soat.ly_do_khong_xoa(rows, rows[2]) is None
+    assert 'dòng máy đọc cuối cùng' in ra_soat.ly_do_khong_xoa(rows, rows[3])     # HS2#tay1 không tính là dòng máy đọc
+    assert ra_soat.ly_do_khong_xoa(rows, rows[4]) is None
+    assert 'dòng chờ' in ra_soat.ly_do_khong_xoa(rows, rows[5])
+    assert 'không có ID' in ra_soat.ly_do_khong_xoa(rows, _row('', _ma_ho_so='HS9'))
+    assert 'dòng máy đọc cuối cùng' in ra_soat.ly_do_khong_xoa(rows[1:], rows[1])

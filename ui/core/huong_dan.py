@@ -140,7 +140,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 
 **Khung ảnh** (bên phải): nút **GCN** / **GT (thẻ)** nhảy tới loại giấy; ◀ ▶ hoặc phím ←/→ (`PageUp`/`PageDown`) đổi trang; lăn chuột, `+`/`−` hoặc nhấp đúp (×2) phóng quanh con trỏ; kéo để di; `0` vừa khung, `1` kích thước thật; `R` xoay; `T` xem văn bản máy đọc của trang; `F` hoặc ⛶ toàn màn hình (Esc thoát); nút **Mở rộng** mở hộp thoại lớn. Bấm vào ảnh trước khi dùng phím.
 
-**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (👉 = hồ sơ đang xem, chọn hồ sơ khác thì dấu dời theo; chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; dưới là thống kê + mã dòng và các **chip vàng** vấn đề máy phát hiện. Nút **?** (cạnh **↻ Đọc lại**) liệt kê cách làm và phím tắt.
+**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (👉 = hồ sơ đang xem, chọn hồ sơ khác thì dấu dời theo; chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ** · **🗑**; dưới là thống kê + mã dòng và các **chip vàng** vấn đề máy phát hiện. Nút **?** (cạnh **↻ Đọc lại**) liệt kê cách làm và phím tắt.
 
 **Form** (bên trái, cuộn riêng): trạng thái, ghi chú và nút Lưu ở trên cùng; 26 ô dữ liệu bên dưới, tên theo chữ cột báo cáo (`C · Số phát hành GCN` … `AY · Phân loại thửa đất`; *Thời hạn trên GCN* chỉ là ghi chú, không có ô); ô có 🟨 là ô máy đọc không chắc (trống hoặc mờ). Phím tắt ngoài ảnh: `Ctrl+Enter` lưu, `Ctrl+Shift+Enter` lưu và sang dòng kế.
 
@@ -153,6 +153,8 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 **Cách làm từng dòng:** đọc các chip vàng phía trên (lý do máy tự phát hiện) → mở đúng trang ảnh → so bốn ô **C** số phát hành, **D** ngày cấp, **I** số định danh, **J** ngày sinh, rồi các ô còn lại → sửa trực tiếp ô sai → đặt **Đã kiểm** (hoặc **Loại bỏ** khi dòng không có căn cứ: thẻ lặp, trang trắng) → *Lưu và sang dòng kế*. Người / thửa máy không ra dòng nào: dùng *Thêm dòng tay* (ô *Mã hồ sơ* bắt buộc, và ít nhất một trong *H · Họ và tên*, *I · Số định danh / CCCD*, *J · Ngày sinh*; bấm nút **Thêm dòng** — Enter trong ô không thêm; dòng tay vào bảng với trạng thái *Đã kiểm*; đang chạy Bước 4/5 trên phiên này thì chờ xong). Thêm dòng bằng Excel mà chép một dòng có sẵn thì xóa ô *ID dòng* của dòng chép (giữ ID thì Bước 5 báo ⚠ ID dòng trùng).
 
 Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa bằng Excel xong bấm **↻ Đọc lại**. Ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm **↻ Đọc lại**; bảng bị sửa ngoài (Excel, tab khác vừa lưu) thì Lưu báo *Bảng đã bị sửa ngoài* — bấm **↻ Đọc lại** rồi sửa lại. Mỗi lần lưu đều có bản sao lưu trong `dot/<mã phiên>/log/sao_luu_ra_soat/`.
+
+**Xóa dòng thừa:** Nút **🗑** cạnh ô Dòng xóa hẳn dòng thừa (trùng) khỏi bảng: bấm → **Xóa dòng này**, trang tự đọc lại và sang dòng kế (không cần ↻ Đọc lại); bảng được sao lưu trước (trên kho: nội dung dòng ghi vào tab `_NHAT_KY`). Dòng đã xóa không vào báo cáo Bước 5 — muốn giữ dấu vết thì đặt *Loại bỏ*. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR lại sau sẽ thêm lại cả hồ sơ) và dòng chờ `<Mã>#0` của hồ sơ lỗi — nút khóa, ghi lý do.
 
 ## 6. Quy tắc dữ liệu khi rà soát
 

@@ -19,6 +19,9 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
+**🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
+`_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
+
 | Phím (ngoài ảnh) | |
 |---|---|
 | `Ctrl+Enter` | Lưu |
@@ -98,6 +101,23 @@ def nhan_ho_so(ma, rows, dang_xem=False):
     muc = min((muc_canh_bao(r) for r in rows), key=thu_tu.index, default='')
     xong = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_CHUA)
     return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
+
+
+def ly_do_khong_xoa(rows, row):
+    """Vì sao nút 🗑 không xóa dòng `row` (None = xóa được). rows: mọi dòng của bảng (không lọc). Không xóa: dòng không có ID; dòng
+    chờ '<Mã>#0' của hồ sơ lỗi khi OCR (Bước 4 tự đặt Loại bỏ khi OCR lại); dòng máy đọc '<Mã>#<n>' cuối cùng của hồ sơ — bảng không
+    còn dòng máy đọc nào của hồ sơ thì lần OCR mới sau Bước 4 thêm lại mọi dòng từ JSON (4_ocr_processor can_them). Dòng thêm tay
+    '<Mã>#tay<n>' xóa được."""
+    _id, ma = row['_id'], row['_ma_ho_so']
+    if not _id:
+        return 'Dòng không có ID dòng — xóa bằng Excel.'
+    if re.fullmatch(r'.+#0', _id):
+        return f'{_id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.'
+    may = re.compile(r'.+#[1-9]\d*')
+    if may.fullmatch(_id) and not any(may.fullmatch(r['_id'] or '') for r in rows if r['_ma_ho_so'] == ma and r['_id'] != _id):
+        return (f'{_id} là dòng máy đọc cuối cùng của hồ sơ {ma}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay '
+                'vì xóa.')
+    return None
 
 
 def widget_key(col, row_id, mtime):

@@ -548,6 +548,20 @@ def test_review_page_with_fake_batch(dia_ban_tam):
     assert not at.exception, at.exception
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1'
     assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').value == 'HS2'
+    # 🗑 (02/11/2026): HS2#1 là dòng máy đọc cuối cùng của HS2 → nút khóa; dòng tay thừa xóa được, trang tự nạp lại sang dòng kế
+    assert next(b for b in at.button if b.label == 'Xóa dòng này').disabled
+    review.update_review(b / 'ra_soat.xlsx', {}, new_rows=[{'_ma_ho_so': 'HS1', 'H': 'Thừa', '_trang_thai': review.STATUS_CHUA}])
+    next(b for b in at.button if b.label == '↻ Đọc lại').click().run()
+    next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(0).run()
+    next(sb for sb in at.selectbox if sb.label == 'Dòng người–thửa trong hồ sơ').select_index(1).run()
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#tay1'
+    xoa = next(b for b in at.button if b.label == 'Xóa dòng này')
+    assert not xoa.disabled
+    xoa.click().run()
+    assert not at.exception, at.exception
+    assert [r['_id'] for r in review.read_review(b / 'ra_soat.xlsx')] == ['HS1#1', 'HS2#1']
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1' and 'HS1#tay1' not in str([m.value for m in at.markdown])
+    assert list((b / 'log' / 'sao_luu_ra_soat').glob('*.xlsx'))
 
 
 def _to_json(so, thua):
