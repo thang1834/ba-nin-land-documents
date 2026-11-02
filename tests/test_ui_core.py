@@ -170,10 +170,10 @@ def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
 
 def test_luong_buoc_ke_nhan_viec_thuoc():
     """Hai luồng: thanh bước, bước kế, nhãn Bước 0 theo luồng, nhận diện việc từ argv, lọc phiên theo luồng (thuần Python)."""
-    assert commands.LUONG['excel']['buoc'] == (0, 1, 2, 3) and commands.LUONG['ocr']['buoc'] == (0, 4, 5)
+    assert commands.LUONG['excel']['buoc'] == (0, 1, 2, 3) and commands.LUONG['ocr']['buoc'] == (4, 5)   # OCR bỏ Bước 0 (02/11/2026)
     assert set(commands.LUONG_CUA_BUOC) == {1, 2, 3, 4, 5}
     assert commands.buoc_ke(0, 'excel') == 1 and commands.buoc_ke(3, 'excel') is None
-    assert commands.buoc_ke(0, 'ocr') == 4 and commands.buoc_ke(5, 'ocr') is None and commands.buoc_ke(1, 'ocr') is None
+    assert commands.buoc_ke(4, 'ocr') == 5 and commands.buoc_ke(5, 'ocr') is None and commands.buoc_ke(1, 'ocr') is None
     assert commands.nhan_buoc(0, 'excel') != commands.nhan_buoc(0, 'ocr') and commands.nhan_buoc(0, 'excel').startswith('Bước 0 — Kiểm tra')
     assert commands.nhan_buoc(0) == commands.STAGES[0][1] and commands.nhan_buoc(4, 'ocr') == commands.STAGES[4][1]
     assert commands.viec_thuoc({'argv': ['0_kiem_tra.py', '--luong', 'ocr', '--dot', 'd']}) == ('ocr', 0)

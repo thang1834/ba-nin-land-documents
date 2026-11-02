@@ -20,9 +20,19 @@ Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn
   --tach-chua-dat xuất dòng đạt chuẩn vào Data gốc / Đã quét hoàn chỉnh (Xem lại thông tin trống); dòng chưa đạt
                   (chưa kiểm hoặc thiếu C/D/I/J) sang sheet "Chưa đạt chuẩn" cùng cột với Data gốc + cột lý do.
 
+Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
+OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
+Ghi ở data/<địa bàn>/bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx, file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
+
+Cập nhật sổ theo dõi (02/11/2026, mặc định; --khong-cap-nhat-so để tắt): sau khi ghi báo cáo, mỗi dòng đạt chuẩn có Số tờ / Số thửa
+BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã thu GCN" = Đã thu GCN khi ô trống / "Chưa" (không đổi "Không áp
+dụng"), Mã hồ sơ điền khi ô trống (ô đã có mã khác giữ nguyên, báo xung đột). Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi
+ghi. Chưa có sổ, chế độ kho, sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
+
 Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21 --tach-chua-dat
+  python scripts/5_export_ocr_report.py --ca-xa --tach-chua-dat          # gom mọi thôn đã OCR xong
 """
 
 import argparse
@@ -202,38 +212,166 @@ def bang_tao_sau(dang_dung, cac_ten):
     return sorted({Path(str(t)).name for t in cac_ten if (moc(t) or '') > m0}, reverse=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức')
-    parser.add_argument('--dot', '--phien', '--batch-id', dest='batch_id', required=True, help='Mã phiên Bước 4')
-    config.them_tham_so_dia_ban(parser)
-    parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
-    parser.add_argument('--out-dir', default=None)
-    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx; trên kho: tên bảng của phiên)')
-    parser.add_argument('--tach-chua-dat', action='store_true',
-                        help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J); dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
-                             'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
-    args = parser.parse_args()
-
-    print('=' * 80)
-    print('BƯỚC 5: XUẤT BÁO CÁO THU THẬP OCR THEO MẪU')
-    print('=' * 80)
-    config.ap_dung_dia_ban(args)
-    td = config.thu_muc_dot(args.batch_id)
+def _doc_phien(batch_id):
+    """tong_ket.json + manifest.json của một phiên Bước 4 → (td, stats, manifest); thiếu / hỏng → SystemExit có cách xử lý."""
+    td = config.thu_muc_dot(batch_id)
     batch_dir = td['DOT']
     if not (batch_dir / 'tong_ket.json').exists():
-        raise SystemExit(f'✗ Chưa có kết quả Bước 4 cho batch {args.batch_id} ({batch_dir})')
+        raise SystemExit(f'✗ Chưa có kết quả Bước 4 cho batch {batch_id} ({batch_dir})')
     try:                                      # đọc ngay, trước cổng kiểm mẫu và ghép bảng: file cụt / bị dời → ✗ có cách xử lý
         with open(batch_dir / 'tong_ket.json', encoding='utf-8') as f:
             stats = json.load(f)
     except (OSError, ValueError) as e:
-        raise SystemExit(f'✗ Không đọc được tong_ket.json của phiên {args.batch_id} ({type(e).__name__}: {e}) — file hỏng / ghi dở: đổi tên '
+        raise SystemExit(f'✗ Không đọc được tong_ket.json của phiên {batch_id} ({type(e).__name__}: {e}) — file hỏng / ghi dở: đổi tên '
                          'file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" (--chi-tao-ra-soat) để dựng lại tổng kết từ JSON hồ sơ') from None
     try:
         with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
             manifest = json.load(f)
     except (OSError, ValueError) as e:
-        raise SystemExit(f'✗ Không đọc được manifest.json của phiên {args.batch_id} ({type(e).__name__}: {e}) — file bị xóa / dời / hỏng: '
+        raise SystemExit(f'✗ Không đọc được manifest.json của phiên {batch_id} ({type(e).__name__}: {e}) — file bị xóa / dời / hỏng: '
                          'chép lại từ bản sao (thư mục _cu_… của phiên, máy khác) hoặc chạy lại Bước 4 "Ép chạy lại"') from None
+    return td, stats, manifest
+
+
+def phien_ca_xa():
+    """--ca-xa: phiên ocr_<thôn> của mọi thôn trong thon.json → (mã phiên đã OCR xong (có tong_ket.json), [thôn chưa có phiên xong])."""
+    xong, chua = [], []
+    for t in config.doc_thon():
+        ma = config.phien_ocr_cua(t)
+        if config.thu_muc_dot(ma)['TONG_KET'].exists():
+            xong.append(ma)
+        else:
+            chua.append(t)
+    return xong, chua
+
+
+def cap_nhat_so(rows, so_path, backup_dir):
+    """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W) đánh dấu thửa make_key(V, W)
+    của sổ là "Đã thu GCN" và điền Mã hồ sơ còn trống (2_gcn_tracker.danh_dau_da_thu). → (kết quả, [mã hồ sơ của dòng thiếu V/W])."""
+    import importlib
+    T = importlib.import_module('2_gcn_tracker')
+    cap_nhat, thieu = {}, []
+    for r in rows:
+        k = khoa_to_thua(r.get('V'), r.get('W'))
+        if not k:
+            thieu.append(str(r.get('_ma_ho_so') or ''))
+            continue
+        cap_nhat.setdefault(k, str(r.get('_ma_ho_so') or ''))
+    return T.danh_dau_da_thu(so_path, cap_nhat, backup_dir), thieu
+
+
+def khoa_to_thua(to, thua):
+    """Mã tờ-thửa của sổ từ V/W — cùng quy tắc 1_process_land_data.make_key ('047' → '47', '47.0' → '47'; thiếu một → ''); không nạp
+    script Bước 1 vì nó đọc bảng mã loại đất ngay lúc nạp."""
+    def so(v):
+        s = unicodedata.normalize('NFC', '' if v is None else str(v)).strip()
+        if s.endswith('.0') and s[:-2].lstrip('-').isdigit():
+            s = s[:-2]
+        return (s.lstrip('0') or '0') if s.isdigit() else s
+    a, b = so(to), so(thua)
+    return f'{a}_{b}' if a and b else ''
+
+
+def _cap_nhat_so(rows, khong_cap_nhat):
+    """Bước [5]: đánh dấu sổ theo dõi; lỗi chỉ cảnh báo — báo cáo đã ghi. → tóm tắt cho _kiem.json."""
+    print('\n[5] Cập nhật sổ theo dõi (Đã thu GCN + Mã hồ sơ theo Mã tờ-thửa = Số tờ/Số thửa BĐĐC V/W)...')
+    import kho
+    if khong_cap_nhat:
+        print('   - bỏ qua cập nhật sổ (--khong-cap-nhat-so)')
+        return {'bo_qua': '--khong-cap-nhat-so'}
+    if kho.tren_kho():
+        print('   - bỏ qua cập nhật sổ: chế độ kho chưa hỗ trợ — đánh dấu Đã thu GCN trên trang Sổ theo dõi')
+        return {'bo_qua': 'kho'}
+    so = config.THEO_DOI_PATH
+    if not so or not Path(so).exists():
+        print('   - bỏ qua cập nhật sổ: chưa có sổ theo dõi (Bước 2 tạo sổ)')
+        return {'bo_qua': 'chua_co_so'}
+    import importlib
+    T = importlib.import_module('2_gcn_tracker')
+    try:
+        kq, thieu = cap_nhat_so(rows, so, config.THEO_DOI_BACKUP)
+    except PermissionError:
+        print(f'   ⚠ Không ghi được sổ {Path(so).name} (đang mở trong Excel?) — đóng Excel rồi chạy lại Bước 5; báo cáo vẫn đã ghi')
+        return {'loi': 'PermissionError'}
+    except T.SoDaDoi:
+        print(f'   ⚠ Sổ {Path(so).name} liên tục bị ghi ở nơi khác — chạy lại Bước 5 sau; báo cáo vẫn đã ghi')
+        return {'loi': 'SoDaDoi'}
+    except (OSError, KeyError, ValueError) as e:
+        print(f'   ⚠ Không cập nhật được sổ ({type(e).__name__}: {e}); báo cáo vẫn đã ghi')
+        return {'loi': f'{type(e).__name__}: {e}'}
+
+    def ds(x, n=10):
+        return ', '.join(x[:n]) + ('…' if len(x) > n else '')
+    print(f'   ✓ Đánh dấu {len(kq["danh_dau"])} thửa "Đã thu GCN"; {len(kq["da_co"])} thửa đã đánh dấu từ trước'
+          + (' (bản trước khi ghi ở theo_doi/sao_luu/)' if kq['danh_dau'] else ''))
+    if kq['khong_co']:
+        print(f'   ⚠ {len(kq["khong_co"])} mã tờ-thửa (V/W) không có trong sổ: {ds(kq["khong_co"])} — kiểm V/W trong bảng rà soát')
+    if thieu:
+        print(f'   ⚠ {len(thieu)} dòng không có Số tờ / Số thửa BĐĐC (V/W), không đánh dấu được: {ds(thieu)}')
+    if kq['khong_ap_dung']:
+        print(f'   - {len(kq["khong_ap_dung"])} thửa sổ ghi "Không áp dụng" — giữ nguyên: {ds(kq["khong_ap_dung"])}')
+    if kq['xung_dot']:
+        print(f'   ⚠ {len(kq["xung_dot"])} thửa sổ đã có Mã hồ sơ khác — giữ mã trong sổ: '
+              + ds([f'{k} (sổ {a} ≠ OCR {b})' for k, a, b in kq['xung_dot']], 5))
+    return {**{k: len(v) for k, v in kq.items()}, 'thieu_vw': len(thieu)}
+
+
+def _cong_stats(cac):
+    """Cộng tong_ket.json của nhiều phiên: khóa số cộng dồn, khóa khác lấy của phiên đầu."""
+    out = {}
+    for s in cac:
+        for k, v in s.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[k] = out.get(k, 0) + v
+            else:
+                out.setdefault(k, v)
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức; đánh dấu sổ theo dõi')
+    parser.add_argument('--dot', '--phien', '--batch-id', dest='cac_dot', action='extend', nargs='+', default=None,
+                        help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/')
+    parser.add_argument('--ca-xa', action='store_true',
+                        help='Gom mọi phiên ocr_<thôn> của thon.json đã OCR xong (thôn chưa xong chỉ được liệt kê)')
+    config.them_tham_so_dia_ban(parser)
+    parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
+    parser.add_argument('--out-dir', default=None)
+    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx; trên kho: tên bảng của phiên) — '
+                                                        'chỉ với một phiên; báo cáo gom dùng ra_soat.xlsx của từng phiên')
+    parser.add_argument('--tach-chua-dat', action='store_true',
+                        help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J); dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
+                             'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
+    parser.add_argument('--khong-cap-nhat-so', action='store_true',
+                        help='Không đánh dấu "Đã thu GCN" / Mã hồ sơ vào sổ theo dõi sau khi xuất')
+    args = parser.parse_args()
+    if not args.cac_dot and not args.ca_xa:
+        parser.error('cần --dot <mã phiên> hoặc --ca-xa')
+
+    print('=' * 80)
+    print('BƯỚC 5: XUẤT BÁO CÁO THU THẬP OCR THEO MẪU')
+    print('=' * 80)
+    for ma in args.cac_dot or []:
+        if config.loi_ma_phien(ma):
+            raise SystemExit(f'✗ --dot: {config.loi_ma_phien(ma)}')
+    config.ap_dung_dia_ban(args)
+    cac_phien, thon_chua = list(dict.fromkeys(args.cac_dot or [])), []
+    if args.ca_xa:
+        if not config.doc_thon():
+            raise SystemExit('✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — thêm thôn bằng nút ✎ cạnh ô Thôn / TDP ở thanh bên')
+        xong, thon_chua = phien_ca_xa()
+        cac_phien = list(dict.fromkeys(cac_phien + xong))
+        if thon_chua:
+            print(f'   ⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: {", ".join(thon_chua)}')
+        if not cac_phien:
+            raise SystemExit('✗ --ca-xa: chưa thôn nào OCR xong — chọn một thôn ở thanh bên và chạy Bước 4 trước')
+    gom = len(cac_phien) > 1 or args.ca_xa
+    import kho
+    if gom and args.ra_soat:
+        raise SystemExit('✗ --ra-soat chỉ dùng với một phiên; báo cáo gom lấy bảng ra_soat.xlsx của từng phiên')
+    if gom and kho.tren_kho():
+        raise SystemExit('✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive — xuất từng thôn, hoặc chạy trên máy (KHO_BACKEND=local)')
+    doc = [(ma, *_doc_phien(ma)) for ma in cac_phien]
     template = Path(args.template)
     if not template.exists():
         raise SystemExit(f'✗ Không thấy mẫu {template}')
@@ -246,6 +384,103 @@ def main():
           f'dữ liệu phiên cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
+    all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
+    for ma, td, stats, manifest in doc:
+        thon = manifest.get('don_vi') or ma
+        g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
+        if gom:
+            print(f'   {thon} ({ma}): máy đọc {len(g["json_rows"])} dòng; bảng rà soát {len(g["reviewed"])} dòng → loại bỏ {len(g["removed"])}')
+            for r in g['rows']:
+                r['_thon'] = thon
+        all_rows += g['rows']
+        removed += g['removed']
+        bo_qua += [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + g['removed']
+        unreviewed += g['unreviewed']
+        if g['la']:
+            la.append((f'[{thon}] ' if gom else '') + g['la'])
+        ra_soat_ds.append(g['ra_soat'])
+        n_json += len(g['json_rows'])
+        n_rev += len(g['reviewed'])
+        cac_stats.append(stats)
+    rows, chua_dat = tach_dat_chuan(all_rows)
+    thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
+    print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
+          f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
+    la = ' · '.join(la)
+    if chua_dat and not args.tach_chua_dat:
+        noi = ra_soat_ds[0].name if not gom else 'bảng rà soát của ' + ', '.join(dict.fromkeys(r['_thon'] for r in chua_dat))
+        raise SystemExit(f'✗ Còn {len(chua_dat)} dòng chưa đạt chuẩn trong {noi} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}). '
+                         + (f'Trạng thái rà soát không hợp lệ: {la} — chỉ nhận {" / ".join(review.STATUSES)}, chọn lại trong ô. '
+                            if la else '')
+                         + 'Đối chiếu ảnh, điền đủ C/D/I/J và đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn, '
+                         'dòng chưa đạt sang sheet "Chưa đạt chuẩn".')
+    if la:
+        print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
+    stats = _cong_stats(cac_stats) if gom else cac_stats[0]
+    stats['bo_qua'] = bo_qua
+    if gom:                                   # báo cáo gom: thôn của từng dòng đứng đầu cột ghi chú DoiChieu / lý do Chưa đạt chuẩn
+        for r in all_rows:
+            r['_issues'] = [f'Thôn: {r["_thon"]}'] + list(r.get('_issues', []))
+    stats['dong_co_van_de'] = sum(1 for r in rows if r.get('_issues'))
+
+    if gom:
+        nhan_phien = ', '.join(cac_phien)
+        out_dir = Path(args.out_dir) if args.out_dir else config.BAO_CAO_OCR_DIR
+        log_dir = config.BAO_CAO_OCR_DIR / 'log'
+        ten = config.chuan_hoa_ten(config.DIA_BAN.split('/')[-1])         # tên thư mục xã
+    else:
+        nhan_phien, (_, td, _, manifest) = cac_phien[0], doc[0]
+        out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
+        log_dir = td['LOG']
+        ten = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
+    out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
+    print(f'\n[3] Ghi báo cáo: {out_path}')
+    out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
+    print(f'   ✓ Data gốc {extra["dong"]} dòng; Đã quét hoàn chỉnh {extra["du_CDIJ"]}; Xem lại thông tin {extra["can_bo_sung"]}'
+          + (f'; Chưa đạt chuẩn {extra["chua_dat"]} (sheet riêng)' if chua_dat else ''))
+
+    print('\n[4] Tính lại công thức trên bản sao (LibreOffice) và kiểm...')
+    check = excel_report.recalc_check(out_path, len(rows), log_dir)
+    for k in check['kiem']:
+        print(f'   - {k}')
+    for e in check['loi']:
+        print(f'   ✗ {e}')
+
+    so = _cap_nhat_so(rows, args.khong_cap_nhat_so)
+
+    result = {'batch_id': nhan_phien, 'bao_cao': str(out_path), 'mau': str(template),
+              'ra_soat': [str(x) for x in ra_soat_ds] if gom else str(ra_soat_ds[0]),
+              'thoi_gian': datetime.now().isoformat(timespec='seconds'),
+              'thong_ke': {k: v for k, v in stats.items() if k != 'bo_qua'}, 'dong': extra['dong'], 'du_CDIJ': extra['du_CDIJ'],
+              'can_bo_sung': extra['can_bo_sung'], 'loai_bo_khi_ra_soat': len(removed), 'chua_kiem': unreviewed,
+              'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
+    if gom:
+        result.update({'phien': cac_phien, 'thon_chua_xong': thon_chua})
+    log_dir.mkdir(parents=True, exist_ok=True)
+    kiem_path = log_dir / f'{out_path.stem}_kiem.json'          # mỗi báo cáo một file kiểm (cạnh <tên>_recalc_check.xlsx)
+    with open(kiem_path, 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, indent=1, default=str)
+
+    print('\n' + '=' * 80)
+    if check['dat']:
+        print('✅ BÁO CÁO ĐẠT KIỂM CÔNG THỨC (vẫn cần mở Excel kiểm font/màu/dropdown và truy vết DoiChieu)')
+    else:
+        print(f'⚠ BÁO CÁO CHƯA ĐẠT NGHIỆM THU: xem lỗi ở trên và {"bao_cao_ocr" if gom else "dot/" + nhan_phien}/log/{kiem_path.name}')
+    print(f'📁 {out_path}')
+    if gom:
+        print(f'   Gom {len(cac_phien)} phiên: {nhan_phien}' + (f'; thôn chưa OCR xong (không có trong báo cáo): {", ".join(thon_chua)}'
+                                                             if thon_chua else ''))
+    print(f'   PDF hợp lệ {stats.get("pdf_hop_le")} / bỏ qua {stats.get("pdf_bo_qua")} / lỗi {stats.get("pdf_loi")}; hồ sơ {stats.get("ho_so")}; '
+          f'dòng đạt chuẩn {extra["dong"]} (loại bỏ khi rà soát {len(removed)}); có ghi chú phải kiểm {stats["dong_co_van_de"]}')
+    if chua_dat:
+        print(f'   ⚠ {len(chua_dat)} dòng chưa đạt chuẩn (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}) nằm ở sheet "Chưa đạt chuẩn", '
+              'KHÔNG có trong Data gốc: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
+    print('=' * 80)
+
+
+def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
+    """Dòng máy đọc (ho_so/*.json) + bảng rà soát của MỘT phiên → merge_review, in cảnh báo của phiên (nhan: '[thôn] ' khi gom).
+    → dict rows (chưa tách đạt / chưa đạt), removed, unreviewed, ra_soat, json_rows, reviewed, la (trạng thái lạ, chuỗi)."""
     json_rows, id_dau = [], {}
     from ocr import ingest
     for p in ingest.tim_json_ho_so(batch_dir):
@@ -257,91 +492,41 @@ def main():
             r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
             json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
     import kho
-    if kho.tren_kho() and not (args.ra_soat and Path(args.ra_soat).exists()):
-        ra_soat, reviewed = doc_ra_soat_kho(args.batch_id, args.ra_soat)
-        cac_bang, thu_muc_bang = ten_bang_kho(args.batch_id), None
+    if kho.tren_kho() and not (ra_soat_arg and Path(ra_soat_arg).exists()):
+        ra_soat, reviewed = doc_ra_soat_kho(batch_id, ra_soat_arg)
+        cac_bang, thu_muc_bang = ten_bang_kho(batch_id), None
     else:
-        ra_soat = Path(args.ra_soat) if args.ra_soat else batch_dir / 'ra_soat.xlsx'
+        ra_soat = Path(ra_soat_arg) if ra_soat_arg else batch_dir / 'ra_soat.xlsx'
         if not ra_soat.exists():
-            raise SystemExit(f'✗ Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
+            raise SystemExit(f'✗ {nhan}Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
         reviewed = review.read_review(ra_soat)
         cac_bang, thu_muc_bang = [p.name for p in batch_dir.glob('ra_soat_moi_*.xlsx')], batch_dir
     lech = {}
     all_rows, removed, unreviewed = merge_review(json_rows, reviewed, lech)
-    rows, chua_dat = tach_dat_chuan(all_rows)
-    thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
-    print(f'   Máy đọc {len(json_rows)} dòng; bảng rà soát {len(reviewed)} dòng → loại bỏ {len(removed)}; '
-          f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
     moi_hon = bang_tao_sau(ra_soat.name, cac_bang)
     if moi_hon:
-        print(f'   ⚠ Phiên có bảng rà soát tạo sau bảng đang dùng ({", ".join(moi_hon[:3])}{" …" if len(moi_hon) > 3 else ""}): sau '
+        print(f'   ⚠ {nhan}Phiên có bảng rà soát tạo sau bảng đang dùng ({", ".join(moi_hon[:3])}{" …" if len(moi_hon) > 3 else ""}): sau '
               f'--phan-tich-lai bảng {ra_soat.name} giữ giá trị máy đọc cũ — ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" trong '
               f'DoiChieu. Dùng bảng mới: ô Bảng rà soát của Bước 5 trên giao diện, dòng lệnh --ra-soat '
               + (moi_hon[0] if thu_muc_bang is None else f'"{thu_muc_bang / moi_hon[0]}"')
               + (f' — {ra_soat.name} vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua dòng này'
                  if ra_soat.name in ('ra_soat.xlsx', 'ra_soat') else ''))
     if lech['trung_id']:
-        print(f'   ⚠ Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
+        print(f'   ⚠ {nhan}Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
               'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')
     cu_lai = [i for i in lech['mat_json'] if (m := re.fullmatch(r'(.+)#(\d+)', i)) and 0 < int(m[2]) < id_dau.get(m[1], 0)]
     mat = [i for i in lech['mat_json'] if i not in cu_lai]
     if cu_lai:                                # RV-4: Bước 4 giữ dòng cũ đã rà soát của hồ sơ OCR lại — có thể xuất trùng với dòng mới
-        print(f'   ⚠ {len(cu_lai)} dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất ({", ".join(cu_lai[:5])}'
+        print(f'   ⚠ {nhan}{len(cu_lai)} dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất ({", ".join(cu_lai[:5])}'
               f'{"…" if len(cu_lai) > 5 else ""}) — dòng máy đọc mới của các hồ sơ đó cũng có trong bảng: đặt Loại bỏ cho dòng không dùng '
               'để không xuất trùng; dòng cũ không có tên file GCN/GT trong báo cáo')
     if mat:
-        print(f'   ⚠ {len(mat)} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(mat[:5])}'
+        print(f'   ⚠ {nhan}{len(mat)} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(mat[:5])}'
               f'{"…" if len(mat) > 5 else ""}) — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi OCR: báo cáo không có tên '
               'file GCN/GT và không ghi được cũ → mới cho các dòng này')
     la = '; '.join(f'"{v}" ở {i}' for i, v in lech['trang_thai_la'][:5]) + ('…' if len(lech['trang_thai_la']) > 5 else '')
-    if chua_dat and not args.tach_chua_dat:
-        raise SystemExit(f'✗ Còn {len(chua_dat)} dòng chưa đạt chuẩn trong {ra_soat.name} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}). '
-                         + (f'Trạng thái rà soát không hợp lệ: {la} — chỉ nhận {" / ".join(review.STATUSES)}, chọn lại trong ô. '
-                            if la else '')
-                         + 'Đối chiếu ảnh, điền đủ C/D/I/J và đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn, '
-                         'dòng chưa đạt sang sheet "Chưa đạt chuẩn".')
-    if la:
-        print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
-    stats['bo_qua'] = [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + removed
-    stats['dong_co_van_de'] = sum(1 for r in rows if r.get('_issues'))
-
-    out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
-    don_vi = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
-    out_path = out_dir / f'BaoCao_ThuThap_OCR_{don_vi + "_" if don_vi else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
-    print(f'\n[3] Ghi báo cáo: {out_path}')
-    out_path, extra = excel_report.write_report(template, rows, out_path, args.batch_id, stats, chua_dat)
-    print(f'   ✓ Data gốc {extra["dong"]} dòng; Đã quét hoàn chỉnh {extra["du_CDIJ"]}; Xem lại thông tin {extra["can_bo_sung"]}'
-          + (f'; Chưa đạt chuẩn {extra["chua_dat"]} (sheet riêng)' if chua_dat else ''))
-
-    print('\n[4] Tính lại công thức trên bản sao (LibreOffice) và kiểm...')
-    log_dir = td['LOG']
-    check = excel_report.recalc_check(out_path, len(rows), log_dir)
-    for k in check['kiem']:
-        print(f'   - {k}')
-    for e in check['loi']:
-        print(f'   ✗ {e}')
-    result = {'batch_id': args.batch_id, 'bao_cao': str(out_path), 'mau': str(template), 'ra_soat': str(ra_soat),
-              'thoi_gian': datetime.now().isoformat(timespec='seconds'),
-              'thong_ke': {k: v for k, v in stats.items() if k != 'bo_qua'}, 'dong': extra['dong'], 'du_CDIJ': extra['du_CDIJ'],
-              'can_bo_sung': extra['can_bo_sung'], 'loai_bo_khi_ra_soat': len(removed), 'chua_kiem': unreviewed,
-              'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check}
-    log_dir.mkdir(parents=True, exist_ok=True)
-    kiem_path = log_dir / f'{out_path.stem}_kiem.json'          # mỗi báo cáo một file kiểm (cạnh <tên>_recalc_check.xlsx)
-    with open(kiem_path, 'w', encoding='utf-8') as f:
-        json.dump(result, f, ensure_ascii=False, indent=1, default=str)
-
-    print('\n' + '=' * 80)
-    if check['dat']:
-        print('✅ BÁO CÁO ĐẠT KIỂM CÔNG THỨC (vẫn cần mở Excel kiểm font/màu/dropdown và truy vết DoiChieu)')
-    else:
-        print(f'⚠ BÁO CÁO CHƯA ĐẠT NGHIỆM THU: xem lỗi ở trên và dot/{args.batch_id}/log/{kiem_path.name}')
-    print(f'📁 {out_path}')
-    print(f'   PDF hợp lệ {stats.get("pdf_hop_le")} / bỏ qua {stats.get("pdf_bo_qua")} / lỗi {stats.get("pdf_loi")}; hồ sơ {stats.get("ho_so")}; '
-          f'dòng đạt chuẩn {extra["dong"]} (loại bỏ khi rà soát {len(removed)}); có ghi chú phải kiểm {stats["dong_co_van_de"]}')
-    if chua_dat:
-        print(f'   ⚠ {len(chua_dat)} dòng chưa đạt chuẩn (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}) nằm ở sheet "Chưa đạt chuẩn", '
-              'KHÔNG có trong Data gốc: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
-    print('=' * 80)
+    return {'rows': all_rows, 'removed': removed, 'unreviewed': unreviewed, 'ra_soat': ra_soat, 'json_rows': json_rows,
+            'reviewed': reviewed, 'la': la}
 
 
 if __name__ == '__main__':

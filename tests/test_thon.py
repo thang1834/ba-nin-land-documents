@@ -1,0 +1,217 @@
+"""OCR theo thôn (người dùng chốt 02/11/2026): danh sách thôn thon.json (doc_thon / luu_thon), thanh bên Tỉnh › Phường / xã › Thôn,
+"(cả xã)" khóa Bước 4 và cảnh báo hồ sơ chưa chia, tdp_loc lọc thửa cả xã khi thôn không có phiên Bước 1; Bước 5 gom nhiều phiên
+(--dot nhiều mã, --ca-xa) và tự đánh dấu sổ theo dõi "Đã thu GCN" + Mã hồ sơ theo tờ-thửa (--khong-cap-nhat-so để tắt)."""
+
+import json
+import sys
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+import config
+from conftest import load_script
+from ocr import review
+
+st_testing = pytest.importorskip('streamlit.testing.v1')
+AppTest = st_testing.AppTest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from core import commands, paths  # noqa: E402
+from test_ocr_theo_don_vi import P, _bang, _chay, _chuan_bi  # noqa: E402
+from test_so_theo_doi_kho import nguon  # noqa: E402
+
+T = load_script('2_gcn_tracker.py')
+
+
+# ---------------------------------------------------------------- thon.json
+def test_doc_luu_thon(dia_ban_tam):
+    assert config.doc_thon() == [] and paths.list_thon() == []
+    ds = config.luu_thon(['An Đức', '  Chợ  Sa ', '', 'an đức', 'Tứ Sơn'])
+    assert ds == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] == config.doc_thon() == paths.list_thon()       # gộp dấu cách, bỏ trùng, bỏ dòng trống
+    assert all((config.INPUT_HO_SO / t).is_dir() for t in ds)
+    assert json.loads(config.THON_PATH.read_text(encoding='utf-8')) == {'thon': ds}
+    with pytest.raises(ValueError):
+        config.luu_thon(['Xóm 1/2'])
+    assert config.doc_thon() == ds                                                                # tên sai: không ghi gì
+    config.THON_PATH.write_text('{hỏng', encoding='utf-8')
+    assert config.doc_thon() == []
+    config.THON_PATH.write_text(json.dumps({'thon': ['A', 'Xóm 1/2', 3]}), encoding='utf-8')
+    assert config.doc_thon() == ['A']                                                             # sửa tay sai: bỏ tên sai
+
+
+def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
+    td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
+    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    config.luu_thon(['An Đức', 'Bích Động'])
+    config.luu_tdp('t/p', 'Bích Động')
+    assert paths.tdp_loc() == 'Bích Động'
+    config.luu_tdp('t/p', 'An Đức')                       # thôn chỉ là đơn vị OCR → lọc thửa cả xã
+    assert paths.tdp_hien() == 'An Đức' and paths.tdp_loc() == ''
+    assert paths.don_vi_ocr() == 'An Đức'
+
+
+# ---------------------------------------------------------------- thanh bên
+def test_thanh_ben_ba_cap_va_hop_sua_thon(dia_ban_tam):
+    config.luu_thon(['An Đức', 'Chợ Sa'])
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='tinh_chon').value == 't' and at.selectbox(key='dia_ban_chon').value == 't/p'
+    assert at.selectbox(key='tdp_chon').options == ['(cả xã)', 'An Đức', 'Chợ Sa']
+    at.selectbox(key='tdp_chon').select('Chợ Sa').run()
+    assert not at.exception, at.exception
+    assert config.chon_tdp('t/p') == 'Chợ Sa'
+    at.button(key='thon_mo').click().run()                                     # ✎ → hộp sửa danh sách
+    assert at.text_area(key='thon_sua').value == 'An Đức\nChợ Sa'
+    at.text_area(key='thon_sua').set_value('An Đức\nXóm 1/2')
+    at.button(key='thon_mo').click().run()                                     # AppTest chạy lại cả trang: bấm lại ✎ để hộp còn mở
+    assert any('"Xóm 1/2"' in e.value for e in at.error) and at.button(key='thon_luu').disabled
+    at.text_area(key='thon_sua').set_value('An Đức\nChợ Sa\nTứ Sơn')
+    at.button(key='thon_mo').click().run()
+    assert not at.button(key='thon_luu').disabled
+    at.button(key='thon_luu').click()
+    at.button(key='thon_mo').click().run()
+    assert not at.exception, at.exception
+    assert config.doc_thon() == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] and (config.INPUT_HO_SO / 'Tứ Sơn').is_dir()
+
+
+def test_ca_xa_khoa_buoc4_canh_bao_ho_so_chua_chia_buoc5_chon_thon(dia_ban_tam, monkeypatch):
+    from ocr import ingest
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
+    config.luu_thon(['An Đức', 'Chợ Sa'])
+    config.luu_tdp('t/p', '')
+    ingest.luu_tai_len([('HS1 - GCN.pdf', b'%PDF 1')], config.thu_muc_nguon_ocr('p'))       # hồ sơ cũ ở thư mục cả xã
+    td = config.thu_muc_dot('ocr_an_duc')                                                       # An Đức đã OCR xong
+    td['DOT'].mkdir(parents=True)
+    td['TONG_KET'].write_text('{}', encoding='utf-8')
+    td['MANIFEST'].write_text('{}', encoding='utf-8')
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state['ocr_stage_sel'] == 4
+    assert any(w.value.startswith('1 hồ sơ chưa chia vào thôn') for w in at.warning), [w.value for w in at.warning]
+    assert not any(e.label.startswith('⬆ Tải hồ sơ quét') for e in at.expander)
+    assert at.button(key='ocr_chay').disabled
+    at.segmented_control(key='ocr_stage_sel').set_value(5).run()
+    assert not at.exception, at.exception
+    ms = at.multiselect(key='ocr_thon5')
+    assert list(ms.options) == ['An Đức'] and ms.value == ['An Đức']
+    assert any(c.value == 'Thôn chưa OCR xong (không có trong báo cáo): Chợ Sa' for c in at.caption)
+
+
+def test_build_argv_buoc5_nhieu_phien(dia_ban_tam):
+    _, a, _ = commands.build_argv(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa', 'ocr_an_duc'], 'tach_chua_dat': True})
+    assert a[:3] == ['--dot', 'ocr_an_duc', 'ocr_cho_sa'] and '--tach-chua-dat' in a
+    _, a, _ = commands.build_argv(5, {'batch_ids': ['ocr_an_duc'], 'ra_soat': 'x/ra_soat_moi.xlsx'})
+    assert a[:2] == ['--dot', 'ocr_an_duc'] and '--ra-soat' in a                               # một thôn: như báo cáo của thôn
+    with pytest.raises(ValueError, match='chọn ít nhất một thôn'):
+        commands.build_argv(5, {'batch_ids': []})
+    with pytest.raises(ValueError, match='chọn một thôn để OCR'):
+        commands.build_argv(4, {'engine': 'llm'})
+    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa']}) == paths.rel(config.BAO_CAO_OCR_DIR)
+    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc']}) == paths.rel(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'])
+
+
+# ---------------------------------------------------------------- sổ theo dõi
+def _so(cfg, *ma):
+    df, cf, _, _ = T.merge(nguon(*[(m, 'X') for m in ma]), None)
+    cfg.THEO_DOI_DIR.mkdir(parents=True, exist_ok=True)
+    T.write_tracker(df, cf, cfg.THEO_DOI_PATH)
+    return cfg.THEO_DOI_PATH
+
+
+def _o(path, ma, cot):
+    ws = openpyxl.load_workbook(path)[T.TRACKER_SHEET]
+    hm = {c.value: i for i, c in enumerate(ws[1], 1)}
+    r = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, hm['Mã tờ-thửa']).value == ma)
+    return ws.cell(r, hm[cot]).value
+
+
+def _sua_o(path, ma, cot, v):
+    wb = openpyxl.load_workbook(path)
+    ws = wb[T.TRACKER_SHEET]
+    hm = {c.value: i for i, c in enumerate(ws[1], 1)}
+    r = next(r for r in range(2, ws.max_row + 1) if ws.cell(r, hm['Mã tờ-thửa']).value == ma)
+    ws.cell(r, hm[cot]).value = v
+    wb.save(path)
+
+
+def test_danh_dau_da_thu(dia_ban_tam):
+    so = _so(dia_ban_tam, '1_1', '1_2', '1_3', '1_4')
+    _sua_o(so, '1_3', 'Đã thu GCN', 'Không áp dụng')
+    _sua_o(so, '1_4', 'Mã hồ sơ', 'HS 900')
+    kq = T.danh_dau_da_thu(so, {'1_1': 'HS1', '1_3': 'HS3', '1_4': 'HS4', '9_9': 'HS9'}, dia_ban_tam.THEO_DOI_BACKUP)
+    assert kq == {'danh_dau': ['1_1', '1_4'], 'da_co': [], 'khong_co': ['9_9'], 'xung_dot': [('1_4', 'HS 900', 'HS4')],
+                  'khong_ap_dung': ['1_3']}
+    assert _o(so, '1_1', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '1_1', 'Mã hồ sơ') == 'HS1'
+    assert _o(so, '1_3', 'Đã thu GCN') == 'Không áp dụng' and _o(so, '1_4', 'Mã hồ sơ') == 'HS 900'      # không đè
+    assert _o(so, '1_2', 'Đã thu GCN') == 'Chưa' and not _o(so, '1_2', 'Mã hồ sơ')                    # thửa khác để nguyên
+    assert list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))
+    n = len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx')))
+    kq = T.danh_dau_da_thu(so, {'1_1': 'HS1'}, dia_ban_tam.THEO_DOI_BACKUP)                           # lần sau: đã đánh dấu, không ghi
+    assert kq['da_co'] == ['1_1'] and not kq['danh_dau'] and len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))) == n
+
+
+def test_khoa_to_thua():
+    b5 = load_script('5_export_ocr_report.py')
+    assert b5.khoa_to_thua('047', 12.0) == '47_12' and b5.khoa_to_thua('5', '12.0') == '5_12'
+    assert b5.khoa_to_thua('', '12') == '' and b5.khoa_to_thua(None, '3') == ''
+
+
+# ---------------------------------------------------------------- Bước 5 gom nhiều thôn
+@pytest.fixture
+def b4():
+    return load_script('4_ocr_processor.py')
+
+
+def _b5(monkeypatch, capsys, *tham_so):
+    b5 = load_script('5_export_ocr_report.py')
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)                  # không gọi LibreOffice thật
+    monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', *tham_so])
+    capsys.readouterr()
+    b5.main()
+    return capsys.readouterr().out
+
+
+def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
+    from ocr import ingest
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi)
+    config.luu_thon(['An Đức', 'Chợ Sa', 'Tứ Sơn'])
+    for thon, ma, vw in (('An Đức', 'HS1', ('5', '12')), ('Chợ Sa', 'HS2', ('', ''))):
+        ingest.luu_tai_len([(f'{ma} - GCN.pdf', P(ma + 'g')), (f'{ma} - GT.pdf', P(ma + 't'))], config.thu_muc_nguon_ocr(thon))
+        _chay(b4, monkeypatch, capsys, '--don-vi', thon)
+        td = config.thu_muc_dot(config.phien_ocr_cua(thon))
+        review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA, 'V': vw[0], 'W': vw[1], **({} if vw[0] else {'T': '', 'U': ''})}
+                                             for i in _bang(td['RA_SOAT'])})        # Chợ Sa: không V/W, không T/U để suy
+    so = _so(dia_ban_tam, '5_12', '5_13')
+    out = _b5(monkeypatch, capsys, '--ca-xa')
+    assert 'Thôn chưa có phiên OCR xong, không có trong báo cáo: Tứ Sơn' in out and 'Data gốc 2 dòng' in out, out[-2500:]
+    bc = list(config.BAO_CAO_OCR_DIR.glob('BaoCao_ThuThap_OCR_p_*.xlsx'))
+    assert len(bc) == 1, list(config.BAO_CAO_OCR_DIR.iterdir())
+    kiem = json.loads(next((config.BAO_CAO_OCR_DIR / 'log').glob('*_kiem.json')).read_text(encoding='utf-8'))
+    assert kiem['phien'] == ['ocr_an_duc', 'ocr_cho_sa'] and kiem['thon_chua_xong'] == ['Tứ Sơn']
+    assert kiem['cap_nhat_so']['danh_dau'] == 1 and kiem['cap_nhat_so']['thieu_vw'] == 1, kiem['cap_nhat_so']
+    assert 'Đánh dấu 1 thửa "Đã thu GCN"' in out and '1 dòng không có Số tờ / Số thửa BĐĐC (V/W)' in out and 'HS2' in out, out[-2500:]
+    assert _o(so, '5_12', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '5_12', 'Mã hồ sơ') == 'HS1'
+    assert _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
+    ws = openpyxl.load_workbook(bc[0])['DoiChieu']
+    assert any(isinstance(c, str) and c.startswith('Thôn: Chợ Sa') for r in ws.iter_rows(values_only=True) for c in r)
+
+    _sua_o(so, '5_12', 'Đã thu GCN', 'Chưa')                                        # --khong-cap-nhat-so: sổ không đổi
+    out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--khong-cap-nhat-so')
+    assert 'bỏ qua cập nhật sổ (--khong-cap-nhat-so)' in out and _o(so, '5_12', 'Đã thu GCN') == 'Chưa'
+    assert list(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'].glob('BaoCao_ThuThap_OCR_an_duc_*.xlsx'))   # một phiên: báo cáo của thôn
+
+
+def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):
+    with pytest.raises(SystemExit, match='chưa có danh sách thôn'):
+        _b5(monkeypatch, capsys, '--ca-xa')
+    config.luu_thon(['An Đức'])
+    with pytest.raises(SystemExit, match='chưa thôn nào OCR xong'):
+        _b5(monkeypatch, capsys, '--ca-xa')

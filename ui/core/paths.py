@@ -127,6 +127,19 @@ def tdp_hien():
     return config.chon_tdp(config.DIA_BAN) if config.DIA_BAN else ''
 
 
+def list_thon():
+    """Danh sách thôn / TDP của địa bàn trong thon.json (config.doc_thon — đơn vị OCR, người dùng chốt 02/11/2026); rỗng khi chưa có
+    file (ô Thôn / TDP ở thanh bên khi đó lấy theo phiên Bước 1 như cũ). Chế độ kho cũng đọc bản trên máy."""
+    return config.doc_thon() if config.DIA_BAN else []
+
+
+def tdp_loc():
+    """TDP dùng để LỌC THỬA ở các trang Excel (Bản đồ…): TDP đang chọn nếu nó có phiên Bước 1 riêng (list_tdp), không thì '' = cả xã —
+    thôn của thon.json chỉ là đơn vị OCR, Bước 1 có thể chạy một lần cho cả xã (Cẩm Lý)."""
+    tdp = tdp_hien()
+    return tdp if tdp and config.chuan_tdp(tdp) in {config.chuan_tdp(t) for t in list_tdp()} else ''
+
+
 def list_runs():
     """Mã đợt đã có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx), mới nhất trước."""
     return [m for m, i in list_dot() if i['phan_loai']]
@@ -149,7 +162,7 @@ def list_ra_soat(ma_dot):
 
 
 def don_vi_ocr():
-    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026): tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả
+    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026, theo thôn 02/11/2026): thôn / TDP đang chọn ở ô "Thôn / TDP" của thanh bên; "(cả
     xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
     kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
     tdp = tdp_hien()
@@ -160,7 +173,7 @@ def don_vi_trung_phien(don_vi):
     """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với don_vi — tên chỉ khác dấu / ký tự ('Xuân
     Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.don_vi_khac_cua_phien).
     → [tên] (rỗng khi không trùng)."""
-    ds = list(list_tdp())
+    ds = list(dict.fromkeys([*list_thon(), *list_tdp()]))
     phien = config.phien_ocr_cua(don_vi)
     ten = [*ds, config.don_vi_ocr('', tdp_ds=ds)]
     return [x for x in dict.fromkeys(config.ten_don_vi(t) for t in ten)
