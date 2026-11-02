@@ -380,7 +380,7 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
 
 if not config.DIA_BAN and nav.title != 'Hỏi đáp':
     st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
-            '`<tinh>\\<phuong>\\dot\\<mã phiên>\\` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
+            '`<tinh>/<phuong>/dot/<mã phiên>/` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
             'Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()

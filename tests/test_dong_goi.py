@@ -188,6 +188,15 @@ def test_chon_file_chi_ra_soat():
     assert all((ROOT / f).is_file() for f in dg.BO_QUA_RA_SOAT)
 
 
+def test_chon_file_mac():
+    """Gói Windows chạy .bat, gói macOS chạy chay_giao_dien.command (02/11/2026)."""
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
+    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/views/3_ra_soat_ocr.py']
+    assert dg.chon_file(ds, chi_ra_soat=True, mac=True) == ['chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
+    assert all((ROOT / f).is_file() for f in dg.CHI_WINDOWS | dg.CHI_MAC)
+    assert (ROOT / 'chay_giao_dien.command').read_bytes().count(b'\r') == 0      # bash trên macOS không chạy file CRLF
+
+
 def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
     """Dòng dấu dong_goi ghi vào PHIEN_BAN.txt là chữ config tìm; bật thì chế độ kho luôn local — kể cả máy còn KHO_BACKEND=drive
     hay data/cau_hinh.json["kho"] = drive (máy từng cài bản kho Drive)."""

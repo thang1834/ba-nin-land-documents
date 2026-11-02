@@ -28,7 +28,7 @@ google-auth-oauthlib>=1.2
 streamlit>=1.52
 
 # Trang Bản đồ: đọc DGN qua MicroStation V8i (COM, chỉ Windows), chuyển VN-2000 → WGS84, vẽ thửa trên nền vệ tinh
-pywin32>=306
+pywin32>=306; sys_platform == "win32"
 pyproj>=3.6
 folium>=0.17
 streamlit-folium>=0.22

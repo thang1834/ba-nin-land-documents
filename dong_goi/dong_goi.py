@@ -29,6 +29,11 @@ Dùng:
   --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó
                          dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
+
+macOS (02/11/2026): chỉ dựng bản --chi-ra-soat, trên máy Mac cùng loại chip với máy nhận (Apple Silicon / Intel), cần Python 3.13
+(python.org) + Xcode Command Line Tools (clang) + Nuitka. Mã biên dịch thành .so; gói KHÔNG kèm Python (chép Python framework
+của macOS sang máy khác không chạy) mà kèm requirements.txt + constraints.txt: chay_giao_dien.command lần đầu tạo python/ (venv
+từ Python 3.13 của máy nhận) và cài đúng phiên bản máy dựng. Bước kiểm dựng đúng môi trường đó → BaNin_RaSoat_mac_<ngày>_<commit>.zip.
 """
 
 import argparse
@@ -46,9 +51,12 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
 # HUONG_DAN_SU_DUNG.md không vào gói: có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
-CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat')
+CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command')
+# File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
+CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
 QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py'}
@@ -69,9 +77,9 @@ class LoiDongGoi(Exception):
 # ----------------------------------------------------------------------------
 # Biến đổi mã (thuần, có test: tests/test_dong_goi.py)
 # ----------------------------------------------------------------------------
-def chon_file(ds, chi_ra_soat=False):
+def chon_file(ds, chi_ra_soat=False, mac=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
-    bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set())
+    bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (CHI_WINDOWS if mac else CHI_MAC)
     return sorted(f for f in ds if f.startswith(CHEP) and f not in bo)
 
 
@@ -220,6 +228,25 @@ def kem_python(dich, thu_muc):
     subprocess.run([py, '-m', 'pip', 'install', '-q', '--no-warn-script-location', '-r', str(thu_muc / 'requirements.txt'),
                     '-c', str(thu_muc / 'constraints.txt')], env=env, check=True)
     shutil.rmtree(dich / 'Scripts', ignore_errors=True)      # pip.exe… trỏ đường dẫn tuyệt đối máy dựng: không dùng
+    return dich / 'python.exe'
+
+
+def kem_thu_vien_mac(goi, thu_muc):
+    """macOS: gói không kèm Python — ghi requirements.txt (trừ pytest, pywin32) + constraints.txt (pip freeze máy dựng) vào gốc gói
+    cho chay_giao_dien.command; dựng venv kiểm thu_muc/py_mac đúng cách file đó làm. Trả đường dẫn python của venv."""
+    can = [d for d in (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith(('pytest', 'pywin32'))]
+    freeze = subprocess.run([sys.executable, '-m', 'pip', 'freeze', '--exclude-editable'], capture_output=True, text=True, check=True).stdout
+    (goi / 'requirements.txt').write_text('\n'.join(can) + '\n', encoding='utf-8')
+    (goi / 'constraints.txt').write_text('\n'.join(d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d)) + '\n',
+                                         encoding='utf-8')
+    venv = thu_muc / 'py_mac'
+    _xoa(venv)
+    subprocess.run([sys.executable, '-m', 'venv', str(venv)], check=True)
+    py = venv / 'bin' / 'python3'
+    subprocess.run([str(py), '-m', 'pip', 'install', '-q', '--disable-pip-version-check', '-r', str(goi / 'requirements.txt'),
+                    '-c', str(goi / 'constraints.txt')], env=env_python_goi(), check=True)
+    return py
 
 
 def _xoa(p):
@@ -231,7 +258,8 @@ def main():
     p = argparse.ArgumentParser(description='Dựng gói phát cho máy khác: mã biên dịch bằng Nuitka (không kèm nguồn), kèm Python, '
                                             'nén ZIP vào dist/')
     p.add_argument('--google-client', default=str(ROOT / '.secrets' / 'google_client.json'), help='OAuth client Desktop đi kèm gói')
-    p.add_argument('--thu-muc', default=r'C:\GTDD_DONG_GOI', help='thư mục dựng, đường dẫn không dấu')
+    p.add_argument('--thu-muc', default=r'C:\GTDD_DONG_GOI' if WINDOWS else str(Path.home() / 'GTDD_DONG_GOI'),
+                   help='thư mục dựng, đường dẫn không dấu')
     p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
     p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
     p.add_argument('--chi-ra-soat', action='store_true', help='bản chỉ có trang Rà soát OCR, đọc data/ trên máy (không kho Drive, không '
@@ -240,6 +268,8 @@ def main():
     t0 = datetime.now()
 
     print('[1] Kiểm máy dựng')
+    if not WINDOWS and not a.chi_ra_soat:
+        raise LoiDongGoi('Trên macOS chỉ dựng bản --chi-ra-soat (bản đầy đủ cần MicroStation, Tesseract… của Windows)')
     if sys.version_info[:2] != (3, 13):
         raise LoiDongGoi(f'Cần Python 3.13 (đang {platform.python_version()})')
     thu_muc, client = Path(a.thu_muc), Path(a.google_client)
@@ -254,8 +284,8 @@ def main():
     chua_commit = bool(_git('status', '--porcelain', '--untracked-files=no').strip())
     if chua_commit and not a.chua_commit:
         raise LoiDongGoi('Cây git còn sửa chưa commit: commit trước (gói ứng đúng một commit), hoặc --chua-commit để thử')
-    env_bd = env_msvc()
-    print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, MSVC, commit {commit}'
+    env_bd = env_msvc() if WINDOWS else dict(os.environ)          # macOS: Nuitka tự tìm clang (Xcode Command Line Tools)
+    print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, {"MSVC" if WINDOWS else platform.machine()}, commit {commit}'
           + (' (+ sửa chưa commit)' if chua_commit else ''))
 
     ten_goc = TEN_GOC_RA_SOAT if a.chi_ra_soat else TEN_GOC
@@ -266,10 +296,12 @@ def main():
 
     print('[2] Chép mã theo git')
     tat_ca = [f for f in _git('ls-files', '-z').split('\0') if f]
-    vao_goi = chon_file(tat_ca, a.chi_ra_soat)
+    vao_goi = chon_file(tat_ca, a.chi_ra_soat, mac=not WINDOWS)
     for f in vao_goi:
         (goi / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, goi / f)
+    if not WINDOWS:                       # Finder chỉ chạy .command có quyền thực thi (git trên Windows không giữ được bit này)
+        (goi / 'chay_giao_dien.command').chmod(0o755)
     if not a.chi_ra_soat:                 # bản chỉ Rà soát OCR không đăng nhập Google
         (goi / '.secrets').mkdir()
         shutil.copy2(client, goi / '.secrets' / 'google_client.json')
@@ -325,8 +357,8 @@ def main():
         raise LoiDongGoi(f'Còn .py không phải vỏ trong gói: {sai}')
     print(f'   ✓ {len(vo)} vỏ script + {len(list((ui / "views").glob("*.py"))) + 1} vỏ trang; không còn mã nguồn')
 
-    print('[6] Kèm Python và thư viện')
-    kem_python(goi / 'python', thu_muc)
+    print('[6] Kèm Python và thư viện' if WINDOWS else '[6] Danh sách thư viện (chay_giao_dien.command tự cài lần đầu)')
+    py = kem_python(goi / 'python', thu_muc) if WINDOWS else kem_thu_vien_mac(goi, thu_muc)
     # Dòng "Mã nguồn:" cùng dạng git log -1 → thanh bên hiện được (core.paths.phien_ban_ma) khi máy cài từ gói không có git
     ma_nguon = _git('log', '-1', '--format=%h %cd', '--date=short').strip()
     (goi / 'PHIEN_BAN.txt').write_text(
@@ -339,7 +371,7 @@ def main():
         if f not in vao_goi and not f.startswith(('scripts/', 'ui/')) and not (thu / f).exists() and (ROOT / f).is_file():
             (thu / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / f, thu / f)
-    py, env = str(goi / 'python' / 'python.exe'), env_python_goi()
+    py, env = str(py), env_python_goi()
     nap = ('import importlib, sys; sys.path[:0] = ["scripts", "ui"]; ms = sys.argv[1:]; '
            'kq = [(m, hasattr(importlib.import_module(m), "__compiled__")) for m in ms]; '
            'chua = [m for m, c in kq if not c]; print(len(ms), "module, chua bien dich:", chua); sys.exit(1 if chua else 0)')
@@ -369,7 +401,7 @@ def main():
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)
-    zp = ROOT / 'dist' / f'{ten_goc}_{datetime.now():%Y%m%d}_{commit}.zip'
+    zp = ROOT / 'dist' / f'{ten_goc}{"" if WINDOWS else "_mac"}_{datetime.now():%Y%m%d}_{commit}.zip'
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in sorted(goi.rglob('*')):
             if f.is_file():
