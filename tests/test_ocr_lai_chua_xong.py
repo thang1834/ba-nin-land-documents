@@ -205,7 +205,7 @@ def test_rv4_dong_cu_da_ra_soat_thi_giu_va_canh_bao(b4, dia_ban_tam, monkeypatch
     capsys.readouterr()
     b5.main()
     out = capsys.readouterr().out
-    assert '3 dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất (HS1#1, HS1#2, HS1#3)' in out and 'không thấy JSON' not in out, out
+    assert '3 dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất' in out and all(f'↳ HS1#{i}' in out for i in (1, 2, 3)) and 'không thấy JSON' not in out, out
     assert 'Data gốc 7 dòng' in out, out[-800:]
 
 
