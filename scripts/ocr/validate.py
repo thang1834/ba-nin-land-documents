@@ -101,6 +101,67 @@ def _current_owner_names(cert):
     return set()
 
 
+def _nguoi_nhan(cert):
+    """Người nhận ở biến động chuyển quyền cuối cùng trên GCN → [(tên, số giấy tờ ghi trên GCN)]; rỗng nếu không có chuyển quyền.
+    Số lấy từ người cùng tên trong phần biến động (số đính chính nếu có), không có thì từ số giấy tờ đọc được trong dòng biến động."""
+    for ev in reversed(cert.get('bien_dong', []) if cert else []):
+        if ev.get('ten') and TRANSFER_RE.search(fold(ev.get('noi_dung', ''))):
+            names = ev.get('ten_cuoi') or ev['ten']
+            so_ev = ev.get('so_giay_to') or []
+            out = []
+            for i, n in enumerate(dict.fromkeys(names)):
+                o = next((o for o in cert['chu'] if o.get('trong_bien_dong') and norm_name(o['value']) == norm_name(n)), None)
+                so = (o.get('so_giay_to_dinh_chinh') or o.get('so_giay_to')) if o else ''
+                if not so and len(names) == len(so_ev):
+                    so = so_ev[i]
+                out.append((n, so or ''))
+            return out
+    return []
+
+
+def _gioi_tinh_gcn(tien_to):
+    """Giới tính theo danh xưng trên GCN ("Ông"/"Bà", "Hộ ông"/"Hộ bà"); "Hộ ông (bà)" hay không rõ → ''."""
+    f = fold(tien_to or '')
+    co_ong, co_ba = bool(re.search(r'\bong\b', f)), bool(re.search(r'\bba\b', f))
+    return 'Nam' if co_ong and not co_ba else 'Nữ' if co_ba and not co_ong else ''
+
+
+def _loai_dat_thua(parcel, muc_dich, md2, nguon_goc, thoi_han):
+    """Z/AA/AE/AF/AB của một thửa. Bảng thửa ghi theo dòng (mẫu 2009 nhiều thửa: 'muc_dich' của thửa; bảng mẫu 2003: 'muc_dich_ds'
+    các loại của thửa) → theo đúng thửa; còn lại dùng loại đất chung của GCN (mẫu 2024 "Loại đất: A 300,0; B 256,1")."""
+    out = {'md1': muc_dich, 'md2': md2, 'AB': nguon_goc, '_thoi_han': thoi_han}
+    if parcel and parcel.get('muc_dich_ds'):
+        ds = parcel['muc_dich_ds']
+        out['md1'], out['md2'] = ds[0], (ds[1] if len(ds) > 1 else None)
+        out['du'] = ds[2:]
+    elif parcel and parcel.get('muc_dich'):
+        out['md1'], out['md2'] = dict(parcel['muc_dich'], dien_tich=None), None
+        out['AB'] = (parcel.get('nguon_goc') or {}).get('value') or nguon_goc
+        out['_thoi_han'] = (parcel.get('thoi_han') or {}).get('value') or thoi_han
+    md1, md2_ = out['md1'], out['md2']
+    out['Z'] = md1['ma'] if md1 else ''
+    out['AA'] = (md1['dien_tich'] if md1 and md1.get('dien_tich') is not None
+                 else parcel['dien_tich']['value'] if parcel and parcel['dien_tich']['value'] not in ('', None) else '')
+    out['AE'] = md2_['ma'] if md2_ else ''
+    out['AF'] = md2_['dien_tich'] if md2_ and md2_.get('dien_tich') is not None else ''
+    return out
+
+
+def _ghi_loai_dat(r, ld):
+    """Ghi chú + nguồn ô cho Z/AE: mã quy đổi từ ký hiệu cũ → ô tô vàng (độ tin cậy thấp) + ghi chú; chưa có mã → ghi chú."""
+    for col, md in (('Z', ld['md1']), ('AE', ld['md2'])):
+        if not md:
+            continue
+        if md.get('quy_doi'):
+            r['_fields_src'][col] = dict(md.get('src') or {}, conf=0)
+            r['_issues'].append(f'Cột {col} = {md["ma"]} quy đổi từ ký hiệu cũ "{md["raw"]}" trên GCN — xem lại mã loại đất')
+        elif not md.get('ma'):
+            r['_issues'].append(f'Mục đích sử dụng ghi "{md["raw"]}": chưa có mã tương ứng, điền {col} theo quy định hiện hành')
+    if ld.get('du'):
+        r['_issues'].append(f'Thửa ghi {len(ld["du"]) + 2} loại đất; báo cáo chỉ có 2 cột loại đất, phần còn lại: '
+                            + '; '.join(f'{m["raw"]} {m.get("dien_tich") or ""}'.strip() for m in ld['du']))
+
+
 def _phap_nhan(owners):
     """Chỉ gán khi tài liệu nói rõ; không suy diễn vợ chồng/hộ gia đình từ tên."""
     if not owners:
@@ -146,7 +207,7 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
         if md_list:
             muc_dich, n4 = md_list[0], ''
             md2 = md_list[1] if len(md_list) > 1 else None
-            if len(md_list) > 2:
+            if len(md_list) > 2 and not any(p.get('muc_dich_ds') for p in cert['thua']):   # bảng 2003: loại đất ghi theo thửa
                 issues.append(f'GCN ghi {len(md_list)} loại đất; báo cáo chỉ có 2 cột loại đất, phần còn lại ghi ở DoiChieu: '
                               + '; '.join(m['raw'] for m in md_list[2:]))
         else:
@@ -241,34 +302,41 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
     if owners_amend and not any(p['from'] == 'GT' and p['gcn'] and p['gcn'].get('trong_bien_dong') for p in persons):
         issues.append('Biến động ghi người mới nhưng GT không có thẻ người đó: xác minh chủ hiện tại')
 
+    # O/P (người sử dụng hiện tại, chốt 02/11/2026): GCN có biến động chuyển quyền → người nhận ghi trên GCN (tên + số giấy tờ ở phần
+    # biến động); không có → họ tên và số CCCD trên thẻ GT của người ở dòng đó
+    nhan = _nguoi_nhan(cert)
     rows = []
     targets = parcels or [None]
     for p in persons:
         gt = p['gt']
         gcn = p['gcn']
+        if nhan:
+            mine = [x for x in nhan if gcn is not None and norm_name(x[0]) == norm_name(gcn['value'])]
+            ds = mine or nhan
+            o_ten, o_so = '; '.join(n for n, _ in ds), '; '.join(s for _, s in ds if s)
+        else:
+            o_ten, o_so = (gt['ho_ten']['value'], gt['so_dinh_danh']) if gt else ('', '')
         for parcel in targets:
+            ld = _loai_dat_thua(parcel, muc_dich, md2, nguon_goc, thoi_han)
             r = {
                 'B': None, 'C': serial['value'] if serial else '', 'D': ngay['value'] if ngay and isinstance(ngay['value'], date) else '',
                 'E': so_vao_so,
                 'H': (gt['ho_ten']['value'] if gt else (gcn['value'] if gcn else '')),
                 'I': (gt['so_dinh_danh'] if gt else (gcn.get('so_giay_to', '') if gcn else '')),
                 'J': (gt['ngay_sinh']['value'] if gt and isinstance(gt['ngay_sinh']['value'], date) else ''),
-                'K': (gt['gioi_tinh']['value'] if gt else ''),
+                'K': (gt['gioi_tinh']['value'] if gt else (_gioi_tinh_gcn(gcn.get('tien_to')) if gcn else '')),
                 'L': (gt['thuong_tru']['value'] if gt else ''),
                 'M': pn, 'N': vai_tro if pn else '',
+                'O': o_ten, 'P': o_so,
                 'T': parcel['so_to']['value'] if parcel else '',
                 'U': parcel['so_thua']['value'] if parcel else '',
                 'X': dia_chi_thua,
-                'Z': muc_dich['ma'] if muc_dich else '',
-                'AA': (muc_dich['dien_tich'] if muc_dich and muc_dich.get('dien_tich') is not None
-                       else parcel['dien_tich']['value'] if parcel and parcel['dien_tich']['value'] not in ('', None) else ''),
-                'AB': nguon_goc,
-                'AE': md2['ma'] if md2 else '', 'AF': md2['dien_tich'] if md2 else '',
+                'Z': ld['Z'], 'AA': ld['AA'], 'AB': ld['AB'], 'AE': ld['AE'], 'AF': ld['AF'],
                 'AY': 'Loại 4',
                 '_ma_ho_so': ma_ho_so, '_file_gcn': gcn_file, '_file_gt': gt_file, '_rel': p['rel'],
                 '_so_trang': f"{len(cert['trang']) if cert else 0} / {sum(1 for _ in gt_persons) and files.get('_gt_pages', 0)}",
-                '_thoi_han': thoi_han,
-                '_muc_dich_raw': muc_dich['raw'] if muc_dich else '',
+                '_thoi_han': ld['_thoi_han'],
+                '_muc_dich_raw': ld['md1']['raw'] if ld['md1'] else '',
                 '_sinh_nam_gcn': gcn.get('sinh_nam', '') if gcn else '',
                 '_issues': [], '_fields_src': {},
             }
@@ -288,8 +356,25 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                     r['_issues'].append(f'Số giấy tờ {len(gt["so_dinh_danh"])} số (không phải CCCD 12 số)')
                 for iss in gt.get('issues', []):
                     r['_issues'].append(iss)
-                if gcn and gcn.get('so_giay_to') and gcn['so_giay_to'] != gt['so_dinh_danh']:
+                if gcn and gcn.get('so_giay_to') and gt['so_dinh_danh'] and gcn['so_giay_to'] != gt['so_dinh_danh']:
                     r['_issues'].append(f'Số giấy tờ trên GCN ({gcn["so_giay_to"]}) khác GT ({gt["so_dinh_danh"]}); nhập theo GT')
+                # Người theo GCN, số liệu theo GT; ô GT không đọc được thì lấy phần GCN có (chốt 02/11/2026)
+                if gcn and not gt['so_dinh_danh'] and gcn.get('so_giay_to'):
+                    r['I'] = gcn['so_giay_to']
+                    r['_issues'].append(f'Cột I lấy số giấy tờ trên GCN ({gcn["so_giay_to"]}) vì GT không đọc được số; đối chiếu ảnh thẻ')
+                if gcn and not gt['gioi_tinh']['value'] and _gioi_tinh_gcn(gcn.get('tien_to')):
+                    r['K'] = _gioi_tinh_gcn(gcn.get('tien_to'))
+                    r['_issues'].append(f'Cột K suy từ danh xưng "{gcn.get("tien_to")}" trên GCN vì GT không đọc được giới tính')
+            elif gcn:
+                if gcn.get('sinh_nam'):
+                    r['_issues'].append(f'GCN chỉ ghi năm sinh {gcn["sinh_nam"]}: để trống J (cần ngày đủ trên thẻ GT)')
+                if r['K']:
+                    r['_issues'].append(f'Cột K suy từ danh xưng "{gcn.get("tien_to")}" trên GCN (không có thẻ GT)')
+            if nhan:
+                if not r['P']:
+                    r['_issues'].append('Biến động chuyển quyền không ghi/đọc được số giấy tờ người nhận: điền P theo GCN')
+            elif not gt and gcn:
+                r['_issues'].append('Không có thẻ GT của người này: O/P (người SD hiện tại theo GT) để trống')
             if p['rel'] != 'Chủ trên GCN':
                 r['_issues'].append(p['rel'])
             if serial:
@@ -305,8 +390,7 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                     r['_fields_src'][k] = fld.get('src')
                     if fld.get('raw') and fld.get('value') in ('', None):
                         r['_issues'].append(f'Cột {k}: đọc "{fld["raw"]}" nhưng không chuẩn hóa được, để trống')
-            if muc_dich and not muc_dich['ma']:
-                r['_issues'].append(f'Mục đích sử dụng ghi "{muc_dich["raw"]}": không đổi sang mã hiện hành, để trống Z')
+            _ghi_loai_dat(r, ld)
             r['_issues'] += issues
             ap_dung_dia_chi_bddc(r)
             if r['_dia_chi_chua_2_cap']:
@@ -315,15 +399,18 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                 r['_issues'].append(r['_ly_do_vw'])
             rows.append(r)
     if not persons:
+        ld = _loai_dat_thua(parcels[0] if parcels else None, muc_dich, md2, nguon_goc, thoi_han)
         rows.append({'B': None, 'C': serial['value'] if serial else '', 'D': ngay['value'] if ngay and isinstance(ngay['value'], date) else '',
                      'E': so_vao_so, 'H': '', 'I': '', 'J': '', 'K': '', 'L': '', 'M': '', 'N': '',
+                     'O': '; '.join(n for n, _ in nhan), 'P': '; '.join(s for _, s in nhan if s),
                      'T': parcels[0]['so_to']['value'] if parcels else '', 'U': parcels[0]['so_thua']['value'] if parcels else '',
-                     'X': dia_chi_thua, 'Z': muc_dich['ma'] if muc_dich else '',
-                     'AA': parcels[0]['dien_tich']['value'] if parcels and parcels[0]['dien_tich']['value'] not in ('', None) else '',
-                     'AB': nguon_goc, 'AY': 'Loại 4', '_ma_ho_so': ma_ho_so, '_file_gcn': gcn_file, '_file_gt': gt_file,
-                     '_rel': 'Không đọc được người nào', '_so_trang': '', '_thoi_han': thoi_han, '_muc_dich_raw': '',
-                     '_sinh_nam_gcn': '', '_issues': ['Không đọc được người nào từ GT/GCN'] + issues,
+                     'X': dia_chi_thua, 'Z': ld['Z'], 'AA': ld['AA'], 'AB': ld['AB'], 'AE': ld['AE'], 'AF': ld['AF'],
+                     'AY': 'Loại 4', '_ma_ho_so': ma_ho_so, '_file_gcn': gcn_file, '_file_gt': gt_file,
+                     '_rel': 'Không đọc được người nào', '_so_trang': '', '_thoi_han': ld['_thoi_han'], '_muc_dich_raw': '',
+                     '_sinh_nam_gcn': '', '_issues': ['Không đọc được người nào từ GT/GCN'],
                      '_fields_src': {k: f.get('src') for k, f in (('C', serial), ('D', ngay), ('E', sv if cert else None)) if f}})
+        _ghi_loai_dat(rows[-1], ld)
+        rows[-1]['_issues'] += issues
         ap_dung_dia_chi_bddc(rows[-1])
         if rows[-1]['_ly_do_vw']:
             rows[-1]['_issues'].append(rows[-1]['_ly_do_vw'])

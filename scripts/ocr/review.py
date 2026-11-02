@@ -70,7 +70,9 @@ GUIDE = [
     'Trạng thái rà soát: Chưa kiểm (mặc định) / Đã kiểm / Loại bỏ. GĐ 5 chỉ xuất bình thường khi mọi dòng đã kiểm.',
     'Thêm dòng mới cho người/thửa máy không đọc được: để trống ID dòng, điền Mã hồ sơ và các cột dữ liệu, đặt Đã kiểm.',
     'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; chỉ có năm thì để trống ô và ghi vào Ghi chú. Số định danh/mã là chữ (giữ 0 đầu).',
-    'Mã đất cũ ("T", ...) không tự đổi sang mã hiện hành: để trống Loại đất và ghi nguyên văn vào Ghi chú.',
+    'Ký hiệu đất cũ trên GCN (T, Vườn, RT.S, Lúa, Màu, Ao) đã tự quy đổi sang mã hiện hành (ONT, CLN, RSX, LUC, HNK, NTS): '
+    'ô Loại đất tô vàng kèm ghi chú ở cột Vấn đề — đối chiếu ảnh, sửa nếu sai (ví dụ Lúa là LUK).',
+    'H/I/J/K lấy từ thẻ GT của người đó (thẻ thiếu thì theo GCN); O/P = người nhận ở biến động chuyển quyền trên GCN, không có thì theo thẻ GT.',
     'Mỗi dòng là một cặp người–thửa; nhiều người chung thửa thì lặp thông tin thửa, không cộng diện tích.',
     'GĐ 5 sẽ ghi vào DoiChieu mọi ô người kiểm sửa khác giá trị máy đọc (cũ → mới) cùng Ghi chú người kiểm.',
 ]
