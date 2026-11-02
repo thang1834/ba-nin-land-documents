@@ -301,20 +301,42 @@ def _cap_nhat_so(rows, khong_cap_nhat):
         print(f'   ⚠ Không cập nhật được sổ ({type(e).__name__}: {e}); báo cáo vẫn đã ghi')
         return {'loi': f'{type(e).__name__}: {e}'}
 
-    def ds(x, n=10):
-        return ', '.join(x[:n]) + ('…' if len(x) > n else '')
+    ho_so_cua = {}                            # mã tờ-thửa → mọi hồ sơ có dòng ở thửa đó (cap_nhat_so chỉ giữ hồ sơ đầu)
+    for r in rows:
+        if k := khoa_to_thua(r.get('V'), r.get('W')):
+            ho_so_cua.setdefault(k, [])
+            if (ma := str(r.get('_ma_ho_so') or '')) not in ho_so_cua[k]:
+                ho_so_cua[k].append(ma)
+
+    def hs(k):
+        return ', '.join(ho_so_cua.get(k, []))
     print(f'   ✓ Đánh dấu {len(kq["danh_dau"])} thửa "Đã thu GCN"; {len(kq["da_co"])} thửa đã đánh dấu từ trước'
           + (' (bản trước khi ghi ở theo_doi/sao_luu/)' if kq['danh_dau'] else ''))
     if kq['khong_co']:
-        print(f'   ⚠ {len(kq["khong_co"])} mã tờ-thửa (V/W) không có trong sổ: {ds(kq["khong_co"])} — kiểm V/W trong bảng rà soát')
+        print(f'   ⚠ {len(kq["khong_co"])} mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):')
+        chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['khong_co'], key=_thu_tu_to_thua)])
     if thieu:
-        print(f'   ⚠ {len(thieu)} dòng không có Số tờ / Số thửa BĐĐC (V/W), không đánh dấu được: {ds(thieu)}')
+        print(f'   ⚠ {len(thieu)} dòng không có Số tờ / Số thửa BĐĐC (V/W), không đánh dấu được:')
+        chi_tiet([f'{r.get("_ma_ho_so") or ""} ({r.get("_id") or "thêm tay"}) {_fmt(r.get("H"))} — tờ/thửa trên GCN (T/U): '
+                  f'{_fmt(r.get("T"))} / {_fmt(r.get("U"))}' + (f' — {r["_ly_do_vw"]}' if r.get('_ly_do_vw') else '')
+                  for r in rows if not khoa_to_thua(r.get('V'), r.get('W'))])
     if kq['khong_ap_dung']:
-        print(f'   - {len(kq["khong_ap_dung"])} thửa sổ ghi "Không áp dụng" — giữ nguyên: {ds(kq["khong_ap_dung"])}')
+        print(f'   - {len(kq["khong_ap_dung"])} thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):')
+        chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['khong_ap_dung'], key=_thu_tu_to_thua)])
     if kq['xung_dot']:
-        print(f'   ⚠ {len(kq["xung_dot"])} thửa sổ đã có Mã hồ sơ khác — giữ mã trong sổ: '
-              + ds([f'{k} (sổ {a} ≠ OCR {b})' for k, a, b in kq['xung_dot']], 5))
+        print(f'   ⚠ {len(kq["xung_dot"])} thửa sổ đã có Mã hồ sơ khác — giữ mã trong sổ:')
+        chi_tiet([f'{k}: sổ {a} ≠ OCR {b}' for k, a, b in sorted(kq['xung_dot'], key=lambda x: _thu_tu_to_thua(x[0]))])
     return {**{k: len(v) for k, v in kq.items()}, 'thieu_vw': len(thieu)}
+
+def chi_tiet(dong):
+    """Danh sách đủ dưới một dòng ⚠: mỗi mục một dòng mở đầu '↳' — khung log của giao diện (core/logview) gom các dòng này thành khối
+    thu gọn dưới dòng ⚠ ngay trên (người dùng yêu cầu 02/11/2026: liệt kê đủ, không cắt '…')."""
+    for d in dong:
+        print(f'      ↳ {d}')
+
+def _thu_tu_to_thua(k):
+    """Sắp mã tờ-thửa theo số tờ rồi số thửa ('246_53' trước '246_152'); phần không phải số so như chữ."""
+    return [(0, int(x), '') if x.isdigit() else (1, 0, x) for x in str(k).split('_')]
 
 
 def _cong_stats(cac):
@@ -513,18 +535,24 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
               + (f' — {ra_soat.name} vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua dòng này'
                  if ra_soat.name in ('ra_soat.xlsx', 'ra_soat') else ''))
     if lech['trung_id']:
-        print(f'   ⚠ {nhan}Bảng rà soát có ID dòng trùng ({", ".join(lech["trung_id"][:5])}{"…" if len(lech["trung_id"]) > 5 else ""}): dòng sau '
-              'coi là dòng thêm tay — dòng chép để thêm người thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa')
+        print(f'   ⚠ {nhan}Bảng rà soát có {len(lech["trung_id"])} ID dòng trùng: dòng sau coi là dòng thêm tay — dòng chép để thêm người '
+              'thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa (ID — số dòng — họ tên):')
+        cung_id = {}
+        for rec in reviewed:
+            if rec['_id'] in lech['trung_id']:
+                cung_id.setdefault(rec['_id'], []).append(rec)
+        chi_tiet([f'{i} — {len(cung_id[i])} dòng — ' + ', '.join(dict.fromkeys(_fmt(x.get('H')) for x in cung_id[i]))
+                  for i in lech['trung_id']])
     cu_lai = [i for i in lech['mat_json'] if (m := re.fullmatch(r'(.+)#(\d+)', i)) and 0 < int(m[2]) < id_dau.get(m[1], 0)]
     mat = [i for i in lech['mat_json'] if i not in cu_lai]
     if cu_lai:                                # RV-4: Bước 4 giữ dòng cũ đã rà soát của hồ sơ OCR lại — có thể xuất trùng với dòng mới
-        print(f'   ⚠ {nhan}{len(cu_lai)} dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất ({", ".join(cu_lai[:5])}'
-              f'{"…" if len(cu_lai) > 5 else ""}) — dòng máy đọc mới của các hồ sơ đó cũng có trong bảng: đặt Loại bỏ cho dòng không dùng '
-              'để không xuất trùng; dòng cũ không có tên file GCN/GT trong báo cáo')
+        print(f'   ⚠ {nhan}{len(cu_lai)} dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất — dòng máy đọc mới của các hồ sơ đó '
+              'cũng có trong bảng: đặt Loại bỏ cho dòng không dùng để không xuất trùng; dòng cũ không có tên file GCN/GT trong báo cáo:')
+        chi_tiet(cu_lai)
     if mat:
-        print(f'   ⚠ {nhan}{len(mat)} dòng có ID máy nhưng không thấy JSON hồ sơ ({", ".join(mat[:5])}'
-              f'{"…" if len(mat) > 5 else ""}) — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi OCR: báo cáo không có tên '
-              'file GCN/GT và không ghi được cũ → mới cho các dòng này')
+        print(f'   ⚠ {nhan}{len(mat)} dòng có ID máy nhưng không thấy JSON hồ sơ — ho_so/ của phiên bị xóa / dời, hoặc hồ sơ lỗi khi '
+              'OCR: báo cáo không có tên file GCN/GT và không ghi được cũ → mới cho các dòng này:')
+        chi_tiet(mat)
     la = '; '.join(f'"{v}" ở {i}' for i, v in lech['trang_thai_la'][:5]) + ('…' if len(lech['trang_thai_la']) > 5 else '')
     return {'rows': all_rows, 'removed': removed, 'unreviewed': unreviewed, 'ra_soat': ra_soat, 'json_rows': json_rows,
             'reviewed': reviewed, 'la': la}

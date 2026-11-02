@@ -198,6 +198,7 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     assert kiem['phien'] == ['ocr_an_duc', 'ocr_cho_sa'] and kiem['thon_chua_xong'] == ['Tứ Sơn']
     assert kiem['cap_nhat_so']['danh_dau'] == 1 and kiem['cap_nhat_so']['thieu_vw'] == 1, kiem['cap_nhat_so']
     assert 'Đánh dấu 1 thửa "Đã thu GCN"' in out and '1 dòng không có Số tờ / Số thửa BĐĐC (V/W)' in out and 'HS2' in out, out[-2500:]
+    assert '      ↳ HS2 (HS2#1)' in out, out[-2500:]                     # danh sách đủ, một dòng ↳ / mục (khung log thu gọn)
     assert _o(so, '5_12', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '5_12', 'Mã hồ sơ') == 'HS1'
     assert _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
     ws = openpyxl.load_workbook(bc[0])['DoiChieu']
@@ -207,6 +208,21 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--khong-cap-nhat-so')
     assert 'bỏ qua cập nhật sổ (--khong-cap-nhat-so)' in out and _o(so, '5_12', 'Đã thu GCN') == 'Chưa'
     assert list(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'].glob('BaoCao_ThuThap_OCR_an_duc_*.xlsx'))   # một phiên: báo cáo của thôn
+
+
+def test_buoc5_cap_nhat_so_liet_ke_du(dia_ban_tam, capsys):
+    """Người dùng yêu cầu 02/11/2026: log [5] liệt kê ĐỦ mã tờ-thửa không có trong sổ (không cắt '…' sau 10 mã), kèm hồ sơ, sắp theo
+    số tờ / số thửa; mỗi mục một dòng '↳'."""
+    b5 = load_script('5_export_ocr_report.py')
+    _so(dia_ban_tam, '1_1')
+    rows = [{'V': '1', 'W': '1', '_ma_ho_so': 'HS0'}] + [{'V': '246', 'W': str(n), '_ma_ho_so': f'HS{n}'} for n in range(20, 0, -1)]
+    rows.append({'V': '246', 'W': '3', '_ma_ho_so': 'HS3b'})
+    capsys.readouterr()
+    kq = b5._cap_nhat_so(rows, False)
+    out = capsys.readouterr().out
+    assert kq['khong_co'] == 20 and '⚠ 20 mã tờ-thửa (V/W) không có trong sổ' in out and '…' not in out, out
+    ds = [ln.strip() for ln in out.splitlines() if ln.strip().startswith('↳')]
+    assert len(ds) == 20 and ds[0] == '↳ 246_1 — HS1' and ds[2] == '↳ 246_3 — HS3, HS3b' and ds[-1] == '↳ 246_20 — HS20', ds
 
 
 def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):

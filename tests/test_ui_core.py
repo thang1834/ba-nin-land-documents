@@ -291,3 +291,21 @@ def test_logview_gom_dong_theo_ho_so():
     assert [ln.strip()[:12] for ln in chi_loi] == ['[2] Đọc và O', '✗ P 684191: ', '✗ [2/3] P 9:', '⏱ 2 hồ sơ tr']
     loc = logview.render('\n'.join(chi_loi))                        # "Chỉ cảnh báo & lỗi": dòng ✗ của hồ sơ là dòng thường, không khối
     assert '<details' not in loc and 'đang đọc' not in loc and '1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503' in loc
+
+
+def test_logview_danh_sach_duoi_canh_bao_thu_gon():
+    """Bước 5 (02/11/2026): danh sách đủ dưới dòng ⚠ (dòng '↳') gom vào khối thu gọn có số mục; bộ lọc "Chỉ cảnh báo & lỗi" giữ danh
+    sách của dòng ⚠, bỏ danh sách của dòng '-' thường."""
+    log = """[5] Cập nhật sổ theo dõi
+   ⚠ 2 mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):
+      ↳ 246_53 — CU 743310
+      ↳ 246_152 — CU 743304, CU 743305
+   - 1 thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):
+      ↳ 5_1 — HS9
+   ✓ xong"""
+    html = logview.render(log)
+    assert html.count('<details') == 2 and '(2 mục — bấm ▸ để xem)' in html and '(1 mục — bấm ▸ để xem)' in html
+    assert '<span class="page">↳ 246_152 — CU 743304, CU 743305</span>' in html and '</details><span class="ok">' in html
+    loc = logview.chi_canh_bao(log)
+    assert '246_53' in loc and '5_1' not in loc and 'Không áp dụng' not in loc and '✓ xong' in loc
+    assert logview.render('   ↳ lẻ').count('<details') == 0                  # dòng ↳ không có dòng trên: dòng thường
