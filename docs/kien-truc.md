@@ -159,7 +159,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
   _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>), báo cáo chuyển / kéo kho, log việc nền, kết quả kiểm thử sống kho
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
-tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện)
+tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện, test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).
