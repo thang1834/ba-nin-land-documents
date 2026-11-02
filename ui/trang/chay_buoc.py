@@ -660,7 +660,7 @@ def ve(luong):
         def _log():
             text = runner.tail(3000)
             if st.session_state.get(k('loc_log')) == 'Chỉ cảnh báo & lỗi':
-                text = '\n'.join(ln for ln in text.split('\n') if logview.classify(ln) in ('err', 'warn', 'step', 'ok', 'done'))
+                text = logview.chi_canh_bao(text)
             nhung.html(logview.render(text, True, st.session_state.get(k('gom_ho_so'), True)), height=520)
             if not runner.is_running() and st.session_state.get(k('was_running')):
                 st.session_state[k('was_running')] = False
