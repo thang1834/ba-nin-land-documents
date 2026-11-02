@@ -6,6 +6,8 @@ Dựng HTML cho khung log của trang Chạy bước (thuần Python, test bằn
   của một hồ sơ (số trang cần đọc, trang đã đọc / không đọc được, dòng ✗ "K/N trang chưa OCR — nguyên nhân", dòng • tổng kết) vào
   một khối <details> thu gọn, tiêu đề là dòng tổng kết của hồ sơ đó kèm "(K/N trang chưa OCR — nguyên nhân)", hoặc "đang đọc… x/y
   trang, z trang lỗi" khi chưa xong (31/10/2026). Sau khối không thêm dòng xuống (trong pre-wrap thành một dòng trống).
+- Danh sách đủ dưới một dòng ⚠ (dòng mở đầu '↳', Bước 5: mã tờ-thửa không có trong sổ, dòng thiếu V/W, ID dòng trùng…) gom vào
+  khối <details> thu gọn, tiêu đề là dòng ⚠ kèm số mục (02/11/2026).
 - Nút tải log (ten_tai / noi_dung_tai): file .txt UTF-8 có BOM, đọc lúc bấm.
 - Khung log hiển thị trong iframe (ui/trang/nhung.py: st.iframe, bản cũ components.html) kèm JS nhỏ: nhớ vị trí cuộn và khối nào đang mở trong
   sessionStorage, nên mỗi lần log làm mới (1 s/lần) không nhảy về đầu; đang ở cuối thì tự theo dòng mới.
@@ -66,6 +68,8 @@ def classify(line):
         return 'dim'
     if any(n in line for n in NOISE):
         return 'dim'
+    if s.startswith('↳'):
+        return 'sub'
     if s.startswith('✗') or 'Traceback' in s or s.startswith('Error') or 'CHƯA ĐẠT' in s:
         return 'err'
     if s.startswith('⚠'):
@@ -152,6 +156,42 @@ def _group_html(g):
     return f'<details data-k="{html.escape(g["ma"], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
+def chi_canh_bao(text):
+    """Bộ lọc "Chỉ cảnh báo & lỗi": giữ dòng bước / lỗi / cảnh báo / xong; dòng '↳' giữ khi dòng nó thuộc về được giữ (danh sách dưới
+    dòng ⚠ còn đủ, dưới dòng '-' thường thì ẩn theo — không bám nhầm vào dòng ⚠ trước đó)."""
+    out, giu = [], False
+    for ln in text.split('\n'):
+        loai = classify(ln)
+        if loai == 'sub':
+            if giu:
+                out.append(ln)
+            continue
+        giu = loai in ('err', 'warn', 'step', 'ok', 'done')
+        if giu:
+            out.append(ln)
+    return '\n'.join(out)
+
+
+def nhom_chi_tiet(items):
+    """Dòng '↳ …' (danh sách đủ dưới một dòng ⚠ của Bước 5: mã tờ-thửa không có trong sổ, ID dòng trùng…) gom vào khối thu gọn của
+    dòng chung ngay trên: ('list', {'dau': dòng trên, 'con': [dòng ↳…]}). Dòng ↳ không có dòng chung ngay trên giữ là dòng thường."""
+    out = []
+    for kind, val in items:
+        if kind == 'line' and val.lstrip().startswith('↳') and out and out[-1][0] in ('line', 'list'):
+            if out[-1][0] == 'line':
+                out[-1] = ('list', {'dau': out[-1][1], 'con': []})
+            out[-1][1]['con'].append(val)
+        else:
+            out.append((kind, val))
+    return out
+
+
+def _list_html(g):
+    title = _span(g['dau'].strip()) + f' <span class="dim">({len(g["con"])} mục — bấm ▸ để xem)</span>'
+    body = '\n'.join(f'<span class="page">{html.escape(ln.strip())}</span>' for ln in g['con'])
+    return f'<details data-k="{html.escape("ds:" + g["dau"].strip()[:120], quote=True)}"><summary>{title}</summary>{body}</details>'
+
+
 def ten_tai(path, mac_dinh='log.txt'):
     """Tên file log khi tải về máy: đuôi .txt (người dùng yêu cầu 31/10/2026 — mở thẳng bằng Notepad); file trên đĩa giữ tên .log."""
     return Path(path).with_suffix('.txt').name if path else mac_dinh
@@ -177,6 +217,6 @@ def render(text, hide_noise=True, gom_ho_so=True):
     if hide_noise:
         lines = [ln for ln in lines if not (classify(ln) == 'dim' and ln.strip())]
     out = []
-    for kind, val in (nhom_ho_so(lines) if gom_ho_so else [('line', ln) for ln in lines]):
-        out.append(_group_html(val) if kind == 'group' else _span(val))
+    for kind, val in nhom_chi_tiet(nhom_ho_so(lines) if gom_ho_so else [('line', ln) for ln in lines]):
+        out.append(_group_html(val) if kind == 'group' else _list_html(val) if kind == 'list' else _span(val))
     return CSS + '<div id="gtdd-log" class="gtdd-log">' + '\n'.join(out).replace('</details>\n', '</details>') + '</div>' + JS
