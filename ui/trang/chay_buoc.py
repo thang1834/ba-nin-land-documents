@@ -1,9 +1,10 @@
 """Thân trang Chạy bước dùng chung cho hai luồng — ve(luong): chọn phiên một lần (luồng Excel), thanh bước của luồng (Excel: 0 · 1 · 2 · 3;
-OCR: 0 · 4 · 5) có trạng thái, tham số + Chạy/Dừng bên trái, checklist sẵn sàng bên phải, thanh tiến độ khi đang chạy, kết quả + log + lịch
-sử. Luồng OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" → phường/xã),
-hồ sơ ở dau_vao/ho_so_quet/<đơn vị>/, phiên lâu dài ocr_<đơn vị> (config.phien_ocr_cua) — không ô gõ mã phiên hay tên bộ; khung tải hồ sơ
-(nhiều PDF / ZIP, hoặc cả thư mục) ở Bước 0 và Bước 4, cả chế độ máy lẫn kho; Bước 4 chỉ còn "OCR mới" và "Chỉ tạo lại bảng rà soát" (OCR
-nhiều máy và chấm điểm theo bộ chuẩn chỉ còn ở dòng lệnh). Chế độ kho:
+OCR: 4 · 5 — bỏ Bước 0 từ 02/11/2026) có trạng thái, tham số + Chạy/Dừng bên trái, checklist sẵn sàng bên phải, thanh tiến độ khi đang
+chạy, kết quả + log + lịch sử. Luồng OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / TDP ở ô "Thôn /
+TDP" của thanh bên, hồ sơ ở dau_vao/ho_so_quet/<đơn vị>/, phiên lâu dài ocr_<đơn vị> (config.phien_ocr_cua) — không ô gõ mã phiên hay tên
+bộ. Địa bàn có thon.json mà chọn "(cả xã)": Bước 4 OCR mới bị khóa (chọn một thôn), Bước 5 chọn nhiều thôn → một báo cáo gom. Khung tải
+hồ sơ (nhiều PDF / ảnh / ZIP, hoặc cả thư mục) ở Bước 4, cả chế độ máy lẫn kho; Bước 4 chỉ còn "OCR mới" và "Chỉ tạo lại bảng rà soát"
+(OCR nhiều máy và chấm điểm theo bộ chuẩn chỉ còn ở dòng lệnh). Chế độ kho:
 khung đang chạy thêm pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm), khung kết quả có Mở trên Drive và ⬇ Tải về (đọc từ kho vào RAM).
 Trang gọi: ui/views/1_luong_excel.py → ve('excel'); ui/views/2_luong_ocr.py → ve('ocr'). Logic ở ui/core/commands.py (luồng, lệnh),
 ui/core/tien_trinh.py (tiến độ).
@@ -36,7 +37,8 @@ HELP_DA_XU_LY = ('Bảng tổng hợp các thửa đã xử lý (sheet mặc đ�
                  'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.')
 HELP_TAI_LEN = ('Kéo thả file vào khung, hoặc bấm Upload để chọn file trên máy (chữ tiếng Anh của Streamlit, không đổi được: "Drag and '
                 'drop files here" = kéo thả file vào đây, "… per file" = dung lượng tối đa mỗi file); chọn xong bấm ⬆ Tải lên kho.')
-HELP_TAI_LEN_HO_SO = ('Ô trái: chọn nhiều PDF (<Mã> - GCN.pdf, <Mã> - GT.pdf) hoặc ZIP — kéo thả vào khung hoặc bấm Upload. Ô phải: '
+HELP_TAI_LEN_HO_SO = ('Ô trái: chọn nhiều PDF (<Mã> - GCN.pdf, <Mã> - GT.pdf), ảnh (<Mã> - GCN 1.jpg… — ghép thành PDF theo hồ sơ) hoặc '
+                      'ZIP — kéo thả vào khung hoặc bấm Upload. Ô phải: '
                       'chọn cả một thư mục — thư mục <Mã>/ chứa GCN và GT, hoặc thư mục lớn chứa nhiều thư mục <Mã>/ — bằng nút '
                       'Upload directories: kéo thả thư mục vào khung KHÔNG giữ tên thư mục, file chỉ tên loại "GCN.pdf" sẽ bị từ chối (Streamlit '
                       'chỉ gửi đường dẫn khi chọn qua hộp chọn thư mục). Chữ tiếng Anh của Streamlit không đổi được: "Drag and drop …" '
@@ -130,8 +132,13 @@ def _ket_qua_tai_len_ho_so(k, don_vi, tt=None):
     kq = st.session_state.pop(k('tai_len_kq'), None)
     if kq is None:
         return
-    nhan = [str(d) for _, d, _ in kq if d]
+    from ocr import ingest
+    ghep = [(t, g) for t, d, g in kq if d and g.startswith(ingest.GHI_CHU_GHEP)]
+    nhan = [str(d) for _, d, g in kq if d and not g.startswith(ingest.GHI_CHU_GHEP)]
     bo = [(t, g) for t, d, g in kq if not d]
+    if ghep:                                     # ảnh vừa nhận đã ghép thành PDF (chế độ máy — ingest.luu_tai_len)
+        st.info(f'Đã ghép ảnh thành {len(ghep)} PDF:\n' + '\n'.join(f'- `{t}`: {g}' for t, g in ghep[:30])
+                + (f'\n- … (+{len(ghep) - 30})' if len(ghep) > 30 else ''))
     if nhan:
         hs = sorted({Path(d).parent.name for d in nhan}, key=str.casefold)
         st.success(f'Đã nhận {len(nhan)} file của {len(hs)} hồ sơ vào dau_vao/ho_so_quet/{don_vi}/: ' + ', '.join(hs[:30])
@@ -146,8 +153,12 @@ def _ket_qua_tai_len_ho_so(k, don_vi, tt=None):
                    + (f'\n- … (+{len(bo) - 30} file)' if len(bo) > 30 else ''))
 
 
+LOAI_ANH = ['jpg', 'jpeg', 'png', 'tif', 'tiff']
+
+
 def _tai_len_ho_so(k, don_vi, tt, khoa=None):
-    """Khung tải hồ sơ quét của đơn vị (Bước 0 và Bước 4 OCR mới, cả chế độ máy lẫn kho): ô chọn nhiều PDF / ZIP và ô chọn cả thư mục
+    """Khung tải hồ sơ quét của đơn vị (Bước 4 OCR mới, cả chế độ máy lẫn kho): ô chọn nhiều PDF / ảnh / ZIP và ô chọn cả thư mục
+    (ảnh chỉ ở chế độ máy — ingest.luu_tai_len ghép ảnh của từng <Mã>/ thành PDF ngay khi nhận; trên kho chưa ghép)
     (st.file_uploader accept_multiple_files="directory" — chọn bằng nút Upload thì tên file gửi lên giữ đường dẫn tương đối trong thư
     mục đã chọn, nên file chỉ tên loại "GCN.pdf" trong thư mục <Mã>/ lấy được mã; kéo thả thư mục vào khung thì Streamlit 1.66 chỉ gửi
     tên file — rà soát RV-5). Tải xong hai ô làm trống và file được bỏ khỏi bộ nhớ Streamlit (kho_ui.bo_file_tai_len). Mở sẵn khi đơn
@@ -160,12 +171,15 @@ def _tai_len_ho_so(k, don_vi, tt, khoa=None):
                    'mục đó trên máy)') + ' — tải thêm bao nhiêu lần cũng được, file đã có không bị đè. Tên đúng: `<Mã> - GCN.pdf`, '
                    '`<Mã> - GT.pdf` (thêm ghi chú sau loại được, ví dụ `<Mã> - GT 2.pdf`), hoặc thư mục `<Mã>/` chứa `GCN.pdf` / '
                    '`GT.pdf` — chọn thư mục bằng nút Upload directories của ô phải (kéo thả thư mục không giữ tên thư mục); tên sai bị từ chối kèm '
-                   'lý do.')
+                   'lý do. ' + ('Ảnh chụp: ghép thành PDF trên máy rồi tải PDF lên kho.' if kho_md else
+                                'Ảnh chụp (JPG, PNG, TIF) trong `<Mã>/` hoặc tên `<Mã> - GCN 1.jpg` được ghép thành `<Mã> - GCN.pdf` / '
+                                '`<Mã> - GT.pdf` theo thứ tự tên; ảnh gốc chuyển vào `<Mã>/_anh_da_ghep/`.'))
         n = st.session_state.get(k('tai_len_n'), 0)
+        loai = ['pdf', 'zip'] + ([] if kho_md else LOAI_ANH)
         c1, c2 = st.columns(2)
-        tep = c1.file_uploader('PDF hoặc ZIP', type=['pdf', 'zip'], accept_multiple_files=True, key=k(f'tai_len_{n}'),
-                               help=HELP_TAI_LEN_HO_SO)
-        thu_muc = c2.file_uploader('Hoặc cả thư mục', type=['pdf', 'zip'], accept_multiple_files='directory', key=k(f'tai_len_tm_{n}'),
+        tep = c1.file_uploader('PDF hoặc ZIP' if kho_md else 'PDF, ảnh hoặc ZIP', type=loai, accept_multiple_files=True,
+                               key=k(f'tai_len_{n}'), help=HELP_TAI_LEN_HO_SO)
+        thu_muc = c2.file_uploader('Hoặc cả thư mục', type=loai, accept_multiple_files='directory', key=k(f'tai_len_tm_{n}'),
                                    help=HELP_TAI_LEN_HO_SO)
         chon = [*(tep or []), *(thu_muc or [])]
         if khoa:
@@ -249,7 +263,8 @@ def ve(luong):
 
     # ==================================================================================================================
     # 1. Ngữ cảnh: địa bàn (từ thanh bên) + mã phiên đang làm (một lần cho cả trang) — chỉ phiên thuộc luồng này. Luồng OCR: đơn vị
-    #    OCR theo ô Tổ dân phố của thanh bên, phiên ocr_<đơn vị> — không ô chọn / gõ mã phiên
+    #    OCR theo ô Thôn / TDP của thanh bên, phiên ocr_<đơn vị> — không ô chọn / gõ mã phiên. Có thon.json mà chọn "(cả xã)" (ca_xa):
+    #    OCR mới bị khóa, Bước 5 gom nhiều thôn
     # ==================================================================================================================
     dots = commands.loc_dot_theo_luong(paths.list_dot(), luong)
     ma_dots = [m for m, _ in dots]
@@ -267,18 +282,24 @@ def ve(luong):
         if kho_ui.loi_gan_nhat():
             st.error(f'Kho Drive: {kho_ui.loi_gan_nhat()}')
     don_vi = None
+    thon_ds = paths.list_thon() if luong == 'ocr' else []
+    ca_xa = bool(thon_ds) and not paths.tdp_hien()
     if luong == 'ocr':
         don_vi = cfg.ten_don_vi(paths.don_vi_ocr())
         if cfg.loi_don_vi(don_vi):                # tên là một thư mục trong dau_vao/ho_so_quet/ và cho ra mã phiên — không vẽ tiếp
-            st.error(cfg.loi_don_vi(don_vi) + ' — chọn tổ dân phố / xóm khác ở ô "Tổ dân phố" của thanh bên')
+            st.error(cfg.loi_don_vi(don_vi) + ' — chọn thôn / TDP khác ở ô "Thôn / TDP" của thanh bên')
             st.stop()
         ma_dot = chon = cfg.phien_ocr_cua(don_vi)
-        h2.markdown(f'**Đơn vị OCR:** {don_vi} — hồ sơ ở `dau_vao/ho_so_quet/{don_vi}/`, phiên `{ma_dot}`')
+        if ca_xa:
+            h2.markdown(f'**Cả xã** — {len(thon_ds)} thôn: {", ".join(thon_ds)}. OCR theo từng thôn (chọn thôn ở ô "Thôn / TDP" của '
+                        'thanh bên); ở đây xuất báo cáo gom nhiều thôn.')
+        else:
+            h2.markdown(f'**Đơn vị OCR:** {don_vi} — hồ sơ ở `dau_vao/ho_so_quet/{don_vi}/`, phiên `{ma_dot}`')
         trung = paths.don_vi_trung_phien(don_vi)     # rà soát RV-1: tên chỉ khác dấu / ký tự → cùng phiên, hai thư mục nguồn
         if trung:
             st.warning(f'Đơn vị {", ".join(trung)} cũng ra mã phiên `{ma_dot}` (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở thư mục '
                        f'khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. '
-                       'Đổi tên một tổ cho khác chữ (ô Tổ dân phố của phiên Bước 1).')
+                       'Đổi tên một thôn / tổ cho khác chữ (nút ✎ cạnh ô Thôn / TDP của thanh bên, hoặc ô Tổ dân phố của phiên Bước 1).')
         if st.session_state.pop(k('bo_ghi_de4'), False):     # vừa chạy với Ép chạy lại: bỏ tích TRƯỚC khi vẽ ô (rà soát RV-3) — lần
             st.session_state[k(f'ghi_de4_{ma_dot}')] = False  # ▶ Chạy sau (tải thêm rồi chạy) không dời bảng đã kiểm, không OCR lại cả đơn vị
     else:
@@ -308,8 +329,8 @@ def ve(luong):
         tt0 = dict(dots).get(ma_dot, {})
         tdp = (f'TDP {tt0["tdp"]}' + (' (suy từ tên file)' if tt0.get('tdp_suy') else '') + ' · ') if luong == 'excel' and tt0.get('tdp') else ''
         da_co = ', '.join(f'Bước {s}' + (' (dở dang)' if trang_thai[s] == 'dang' else '')
-                          for s in L['buoc'][1:] if trang_thai[s] in ('xong', 'dang'))
-        h3.caption(('Đổi đơn vị ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã) · ' if luong == 'ocr' else tdp)
+                          for s in L['buoc'] if s != 0 and trang_thai[s] in ('xong', 'dang'))
+        h3.caption(('Đổi đơn vị ở ô "Thôn / TDP" của thanh bên · ' if luong == 'ocr' else tdp)
                    + 'Đã có: ' + (da_co or '(trống)'))
 
     def _nhan_buoc(s):
@@ -383,18 +404,9 @@ def ve(luong):
             with c2:
                 p['da_xu_ly'] = _pick_file('Tổng hợp thửa đã xử lý', raw, k('dxl'), help=HELP_DA_XU_LY)
             p['da_xu_ly_sheet'] = cfg.nfc(st.text_input('Sheet đã xử lý', 'BIEU 01', key=k('dxl_sheet'))) if p['da_xu_ly'] else 'BIEU 01'
-        tt_dv = None                             # hồ sơ của đơn vị OCR (Bước 0 luồng OCR, Bước 4 OCR mới): có / đã OCR / chưa OCR
-        if stage == 0:
-            if luong == 'ocr':                   # --don-vi: script tự suy phiên ocr_<…> và thư mục nguồn của đơn vị
-                tt_dv = paths.tinh_trang_don_vi(don_vi)
-                _tai_len_ho_so(k, don_vi, tt_dv, khoa_tai)
-                p['don_vi'] = don_vi
-                p['sap_xep'] = st.checkbox('Sắp xếp mỗi hồ sơ vào một thư mục riêng', value=True, key=k('sap_xep'),
-                                           help='Di chuyển PDF rời trong thư mục của đơn vị vào <Mã>/ (giữ tên, không ghi đè; "GCN.pdf" trong '
-                                                '<Mã>/ đổi tên thành "<Mã> - GCN.pdf") — việc duy nhất Bước 0 ghi vào đĩa'
-                                                + (' (dời ngay trên kho)' if kho_md else ''))
-            else:
-                p['dot'] = ma_dot
+        tt_dv = None                             # hồ sơ của đơn vị OCR (Bước 4 OCR mới): có / đã OCR / chưa OCR
+        if stage == 0:                           # chỉ luồng Excel (luồng OCR bỏ Bước 0 từ 02/11/2026 — Bước 4 tự kiểm đầu vào)
+            p['dot'] = ma_dot
             p['luong'] = luong                   # → --luong: chỉ kiểm phần luồng này cần
         if stage == 1:
             p['run_id'] = ma_dot
@@ -434,7 +446,13 @@ def ve(luong):
             st.caption('Chỉ tạo đơn cho dòng sổ theo dõi: Đã xác minh + Chưa cấp + Đồng sử dụng = Không + đủ chủ/CCCD/địa chỉ.')
         if stage == 4:
             mode = st.radio('Chế độ', list(CHE_DO4), captions=list(CHE_DO4.values()), key=k('mode4'), horizontal=True)
-            if mode == OCR_MOI:                      # theo đơn vị: chỉ hồ sơ chưa OCR (--don-vi), Ép chạy lại = --ghi-de
+            if mode == OCR_MOI and ca_xa:            # cả xã có danh sách thôn: OCR theo từng thôn (không p['don_vi'] → build_argv
+                # báo "chọn một thôn để OCR", nút Chạy tắt); thư mục cả xã cũ (dau_vao/ho_so_quet/<xã>/) còn hồ sơ chưa chia vào thôn
+                tt_xa = paths.tinh_trang_don_vi(don_vi)
+                if tt_xa and tt_xa['ho_so']:
+                    st.warning(f'{len(tt_xa["ho_so"])} hồ sơ chưa chia vào thôn (trong `dau_vao/ho_so_quet/{don_vi}/`) — chuyển vào '
+                               '`dau_vao/ho_so_quet/<Thôn>/` rồi OCR theo thôn.')
+            elif mode == OCR_MOI:                    # theo đơn vị: chỉ hồ sơ chưa OCR (--don-vi), Ép chạy lại = --ghi-de
                 tt_dv = paths.tinh_trang_don_vi(don_vi)
                 _tai_len_ho_so(k, don_vi, tt_dv, khoa_tai)
                 p['don_vi'], p['batch_id'] = don_vi, ma_dot
@@ -447,8 +465,9 @@ def ve(luong):
                     p['workers'] = 1
                     c1.caption('Máy 1 nhân: xử lý 1 hồ sơ một lúc.')
                 p['sap_xep'] = c2.checkbox('Tự xếp hồ sơ vào thư mục riêng', value=True, key=k('sap_xep4'),
-                                           help='Như Bước 0: PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ trước khi OCR'
-                                                + (' (ngay trên kho)' if kho_md else ''))
+                                           help='PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè; "GCN.pdf" '
+                                                'trong <Mã>/ đổi tên thành "<Mã> - GCN.pdf") trước khi OCR'
+                                                + (' (ngay trên kho)' if kho_md else '; ảnh của từng <Mã>/ được ghép thành PDF'))
                 p['engine'] = (c2.radio('Engine', ['llm', 'tesseract'], horizontal=True, key=k('engine'))
                                if getattr(cfg, 'TESSERACT_ENABLED', False) else 'llm')
                 if tt_dv and (tt_dv['da_ocr'] or dict(dots).get(ma_dot, {}).get('ocr')):     # có kết quả để làm lại
@@ -469,7 +488,19 @@ def ve(luong):
                 p['batch_id'] = st.selectbox('Phiên cần dựng lại bảng rà soát', ([ma_dot] if ma_dot in co else []) + [b for b in co if b != ma_dot],
                                              key=k('batch_id4b')) if co else None
                 p['chi_tao_ra_soat'] = True
-        if stage == 5:
+        if stage == 5 and ca_xa:                 # báo cáo gom: thôn đã OCR xong (phiên ocr_<thôn> có tong_ket.json), mặc định chọn hết
+            done = {b for b, ok in batches if ok}
+            xong = [t for t in thon_ds if cfg.phien_ocr_cua(t) in done]
+            chua = [t for t in thon_ds if t not in xong]
+            if not xong:
+                st.warning('Chưa thôn nào OCR xong — chọn một thôn ở ô "Thôn / TDP" của thanh bên và chạy Bước 4 trước.')
+            chon_thon = st.multiselect('Thôn đưa vào báo cáo gom', xong, default=xong, key=k('thon5'),
+                                       help='Mỗi thôn dùng bảng ra_soat.xlsx của phiên ocr_<thôn>; một thôn → báo cáo của thôn đó, '
+                                            'nhiều thôn → một báo cáo gom ở bao_cao_ocr/ của xã') if xong else []
+            if chua:
+                st.caption(f'Thôn chưa OCR xong (không có trong báo cáo): {", ".join(chua)}')
+            p['batch_ids'] = [cfg.phien_ocr_cua(t) for t in chon_thon]
+        elif stage == 5:
             done = [b for b, ok in batches if ok]
             if not done:
                 st.warning('Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước.')
@@ -478,6 +509,7 @@ def ve(luong):
             if p.get('batch_id'):
                 sheets = paths.list_ra_soat(p['batch_id'])
                 p['ra_soat'] = str(st.selectbox('Bảng rà soát', sheets, format_func=lambda x: x.name, key=k('ra_soat5'))) if sheets else None
+        if stage == 5:                           # cả hai cách (một thôn / gom): --tach-chua-dat áp trên tập dòng của báo cáo
             mode5 = st.radio('Chế độ xuất', ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng'], key=k('mode5'), horizontal=True,
                              help='Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet "Chưa đạt chuẩn".')
             p['tach_chua_dat'] = mode5.startswith('Tách')
@@ -535,7 +567,7 @@ def ve(luong):
     with right:
         with st.container(border=True):
             st.markdown('**Sẵn sàng?**')
-            checks = commands.readiness(stage, luong, don_vi=p.get('don_vi'), ep=bool(p.get('ghi_de')))
+            checks = commands.readiness(stage, luong, don_vi=p.get('don_vi'), ep=bool(p.get('ghi_de')), cac_phien=p.get('batch_ids'))
             for ok, msg in checks:
                 st.markdown(f'{"✅" if ok else "❌"} {msg}')
             if checks and not all(ok for ok, _ in checks):
@@ -584,13 +616,15 @@ def ve(luong):
                     if kq4:
                         st.markdown(tien_trinh.cau_ket_qua_ocr_don_vi(kq4))
                     st.markdown('Tiếp theo: **[Rà soát OCR](ra_soat_ocr)** đối chiếu từng dòng mới với ảnh, rồi chọn **Bước 5 — Báo cáo '
-                                'Excel** trên thanh bước để xuất (báo cáo gồm mọi hồ sơ của phiên).')
+                                'Excel** trên thanh bước để xuất (báo cáo gồm mọi hồ sơ của phiên; chọn "(cả xã)" ở thanh bên để gom '
+                                'nhiều thôn).')
                 elif sc == 2:
                     st.markdown('Tiếp theo: nhập cột vàng ở trang [Sổ theo dõi](so_theo_doi) rồi chạy **Bước 3 — Đơn Word**.')
                 elif sc == 3:
                     st.caption('Luồng Excel xong — đơn Word trong bieu_mau/ của phiên.')
                 elif sc == 5:
-                    st.caption('Xong — bàn giao file báo cáo và thư mục hồ sơ của phiên (trang Hỏi đáp → Hướng dẫn chi tiết mục 7).')
+                    st.caption('Xong — Bước 5 cũng đánh dấu "Đã thu GCN" vào sổ theo dõi theo mã tờ-thửa (kết quả ở mục [5] của Log). Bàn giao file '
+                               'báo cáo và thư mục hồ sơ của phiên (trang Hỏi đáp → Hướng dẫn chi tiết mục 7).')
                 elif ke is not None:
                     st.caption(f'Tiếp theo: chọn **{commands.nhan_buoc(ke, luong)}** trên thanh bước.')
         else:

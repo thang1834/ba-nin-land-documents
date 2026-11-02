@@ -59,7 +59,9 @@ if KHO:
 else:
     batches = paths.list_batches()
 if not batches:
-    st.warning('Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if KHO else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
+    st.warning(f'Chưa có phiên nào ở `{paths.config.DOT_DIR}` — chép thư mục phiên (`dot\\<mã phiên>\\` của máy chạy Bước 4) vào đây rồi '
+               'tải lại trang (F5).' if paths.config.CHI_RA_SOAT else      # bản chỉ Rà soát OCR: không có trang Chạy bước OCR
+               'Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if KHO else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
     st.stop()
 # Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip
 st.markdown("""<style>

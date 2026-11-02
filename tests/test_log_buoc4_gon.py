@@ -112,7 +112,7 @@ def test_gom_canh_bao_theo_loai_dem_mot_lan_moi_cap(b4):
     assert dong[0] == ('   ⚠ 8 file trùng tên nhưng KHÁC nội dung với file đã có trong thư mục hồ sơ — không ghi đè, file nằm nguyên chỗ: '
                        'HS0 - GCN.pdf, HS1 - GCN.pdf, HS2 - GCN.pdf, HS3 - GCN.pdf, HS4 - GCN.pdf (+3) — kiểm tra tay: giữ bản đúng, '
                        'bản kia đổi tên (hậu tố ghi chú, ví dụ "_2") hoặc bỏ')
-    assert '   ⚠ 1 file không phải PDF — bỏ qua: D/x.jpg — chỉ PDF được OCR: ảnh rời thì gộp vào PDF của hồ sơ' in dong
+    assert '   ⚠ 1 file không phải PDF — bỏ qua: D/x.jpg — chỉ PDF (và ảnh JPG/PNG/TIF — tự ghép thành PDF) được OCR' in dong
     assert any(d.startswith('   ⚠ 1 hồ sơ có nhiều file cùng loại — giữ đủ, OCR cả: C (GCN) —') for d in dong), dong
     assert any(d.startswith('   ⚠ 1 file có hậu tố ghi chú sau tên loại') and d.count('C-GCN (2).pdf') == 1 for d in dong), dong
     assert ('   ℹ 1 nhóm file trùng nội dung ở các mã hồ sơ khác nhau — không loại (thường một người có nhiều GCN, bình thường): '
