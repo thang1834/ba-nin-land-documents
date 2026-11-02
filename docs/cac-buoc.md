@@ -203,6 +203,16 @@ Người dùng chốt 29/10/2026; giao diện luôn chạy kiểu này (người
   - chủ cùng tên ở trang cấp và biến động mà số khác → dùng trang cấp, cảnh báo;
   - thẻ có số lệch 1 chữ số so với chủ GCN chỉ gợi ý.
 
+### Cột lấy từ đâu (chốt 02/11/2026, `validate.build_rows`)
+
+- **H/I/J/K** (họ tên, số định danh, ngày sinh, giới tính): người theo GCN, số liệu theo thẻ GT của đúng người đó. Thẻ không có số → I theo số trên GCN; thẻ không có giới tính hoặc không có thẻ → K theo danh xưng trên GCN ("Ông" → Nam, "Bà" → Nữ; "Hộ ông (bà)" để trống). GCN chỉ ghi năm sinh → J trống + ghi chú.
+- **O/P** (tên, CCCD người SD hiện tại): GCN có biến động chuyển quyền (thừa kế / tặng cho / chuyển nhượng — lần cuối) → người nhận ghi trên GCN (`validate._nguoi_nhan`, số theo đính chính nếu có); không có → họ tên, số trên thẻ GT của người ở dòng đó; không có thẻ → trống + ghi chú.
+- **Z/AA, AE/AF, AB** theo từng thửa (`validate._loai_dat_thua`):
+  - mẫu 2009–2024 có bảng thửa (`Tờ bản đồ số | Thửa đất số | Diện tích | … | Mục đích | Thời hạn | Nguồn gốc`, `extract._bang_2009`): mỗi dòng bảng là một thửa với loại đất, thời hạn, nguồn gốc riêng; chữ lạc trước số tờ ("Thiếu 70") bỏ qua; "Tổng diện tích" khác tổng các dòng → cảnh báo; nhãn "Nguồn gốc sử dụng" ở tiêu đề bảng không bị đọc thành AB;
+  - mẫu 2003: mỗi dòng bảng là một loại đất của thửa (loại 1 → Z/AA, loại 2 → AE/AF); cột tờ ghi tên thôn / gạch, số thửa trống → T/U trống + ghi chú "bảng không ghi số tờ/thửa";
+  - ký hiệu cũ tự quy đổi (`extract.KY_HIEU_CU_MA`): T → ONT, Vườn / LNK → CLN, RT.S → RSX, Lúa → LUC, Màu → HNK, Ao → NTS; ô quy đổi tô vàng (độ tin cậy 0) + ghi chú `Cột Z = … quy đổi từ ký hiệu cũ "…"`; ký hiệu chưa có mã → ô trống + ghi chú.
+- Diện tích có dấu tách hàng nghìn: `3,863.8` = 3863,8; `1.410` (ba chữ số sau dấu chấm) = 1410; `193.1` = 193,1.
+
 ### Kết quả và màu hàng trong `ra_soat.xlsx`
 
 - Kết quả `data/<địa bàn>/dot/<mã phiên>/`: `ho_so/<Mã>/` (bản sao PDF của hồ sơ, ảnh trang `<stem>_p<n>.png`, `<Mã>.json` có text OCR từng trang và mọi trường kèm nguồn; file tên sai ở `ho_so/_bo_qua/`), `manifest.json`, **`ra_soat.xlsx`**, `tong_ket.json` (số trang theo engine, thời gian). Nguồn là thư mục thì PDF rời được xếp vào `<Mã>/` ngay trong nguồn trước (`ingest.sap_xep_cay`, tắt bằng `--khong-sap-xep`).
@@ -222,7 +232,7 @@ Xem [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát k
 - Nhìn màu hàng (đỏ: thiếu tài liệu, xanh: không khớp / chuyển quyền, vàng: thiếu hoặc mờ) rồi sửa trực tiếp cột dữ liệu trong `ra_soat.xlsx` theo ảnh trong `ho_so/<Mã>/` (hoặc trang Rà soát OCR — [giao-dien.md](giao-dien.md) mục 4).
 - Đặt `Đã kiểm`/`Loại bỏ` từng dòng; thêm dòng mới (ID trống) cho người/thửa máy không ra — chép dòng có sẵn để thêm người thì xóa ô *ID dòng* của dòng chép (Bước 5 báo ⚠ ID dòng trùng).
 - Ngày `dd/mm/yyyy`, CCCD dạng chữ; không sửa cột xanh.
-- Mã đất cũ không tự đổi; GCN mất không coi là chưa cấp (theo dõi ở Bước 2).
+- Ký hiệu đất cũ tự quy đổi, ô Z/AE tô vàng để người kiểm xem lại (mục 5, *Cột lấy từ đâu*); GCN mất không coi là chưa cấp (theo dõi ở Bước 2).
 
 ---
 

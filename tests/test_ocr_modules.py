@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 import config
-from ocr import excel_report, extract, ingest, validate
+from ocr import excel_report, extract, ingest, review, validate
 
 
 # ----------------------------------------------------------------------------
@@ -167,6 +167,8 @@ def test_partial_dates_and_area():
     assert extract.parse_date('25/06/1976') == date(1976, 6, 25)
     assert extract.parse_area('86,3') == 86.3 and extract.parse_area('1.751,1') == 1751.1
     assert extract.parse_area('1,234,5') is None                 # mơ hồ: không đoán
+    assert extract.parse_area('3,863.8') == 3863.8 and extract.parse_area('1.410') == 1410   # dấu tách hàng nghìn
+    assert extract.parse_area('193.1') == 193.1
 
 
 GCN_TEXT = (
@@ -499,8 +501,12 @@ def test_gcn_mau_2003_table_household_registry_and_handwritten_year():
     assert sv['value'] == '00907 QSDĐ'
     rows, issues = validate.build_rows('Y 945044', [], [], cert, {'GCN': ['Y 945044-GCN.pdf'], 'GT': [], '_gt_pages': 0})
     r = rows[0]
-    assert (r['T'], r['U'], r['AA'], r['Z'], r['AE'], r['AF'], r['E']) == ('9', '108', 300.0, '', '', 107.4, '00907 QSDĐ')
+    # Ký hiệu cũ tự quy đổi (chốt 02/11/2026): T → ONT, Vườn → CLN; ô Z/AE tô vàng + ghi chú để người kiểm xem lại
+    assert (r['T'], r['U'], r['AA'], r['Z'], r['AE'], r['AF'], r['E']) == ('9', '108', 300.0, 'ONT', 'CLN', 107.4, '00907 QSDĐ')
     assert any('ký hiệu cũ' in i for i in issues)
+    assert review._low_conf(r, 'Z') and review._low_conf(r, 'AE')
+    assert any('quy đổi từ ký hiệu cũ "T"' in i for i in r['_issues']) and any('"Vườn"' in i for i in r['_issues'])
+    assert r['K'] == '' and r['O'] == '' and r['P'] == ''        # "Hộ ông (bà)": không suy giới tính; không GT → O/P trống
     assert not any('người sử dụng khu' in i or 'Phần ghi thêm' in i for i in issues)
 
 
@@ -548,6 +554,75 @@ def test_gcn_2003_vertical_table_as_llm_transcribes_and_total_check():
                         'Thời hạn sử dụng\nPhần ghi chú\n5\n48\n59,2\nT\nLâu dài\n', file='Y 945045-GCN.pdf')
     cert2 = extract.parse_gcn_pages([p2], 'Y 945045')
     assert any('KHÁC tổng bảng' in i for i in cert2['issues'])
+
+
+def test_gcn_2003_bang_khong_so_to_thua_va_rt_s():
+    """Bảng 2003 cột tờ ghi tên thôn / gạch, số thửa trống: vẫn lấy diện tích + loại đất, T/U trống kèm ghi chú;
+    "1.410" là 1410 m²; RT.S → RSX."""
+    p = page_from_text('Hộ ông (bà): Vũ Chí Đình\nĐược quyền sử dụng (1.410) m² đất.\n'
+                       'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n'
+                       'Triệu | | 1.410 | RT.S | 12/2053 |\nNgày 22 tháng 12 năm 2003\n', file='AA 040993-GCN.pdf')
+    cert = extract.parse_gcn_pages([p], 'AA 040993')
+    rows, issues = validate.build_rows('AA 040993', [], [], cert, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    r = rows[0]
+    assert (r['T'], r['U'], r['Z'], r['AA']) == ('', '', 'RSX', 1410.0)
+    assert any('không ghi số tờ/thửa (cột tờ ghi "Triệu")' in i for i in issues)
+    assert not any('KHÁC tổng bảng' in i for i in issues)
+    p2 = page_from_text('Hộ ông (bà): Trần Văn A + Lê Thị B\n'
+                        'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n'
+                        '– | – | 400 | T | Lâu dài |\n– | – | 536 | Vườn | 12/2053 |\nNgày 22 tháng 12 năm 2003\n', file='AA 1-GCN.pdf')
+    rows2, _ = validate.build_rows('AA 1', [], [], extract.parse_gcn_pages([p2], 'AA 1'), {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    assert {(x['Z'], x['AA'], x['AE'], x['AF']) for x in rows2} == {('ONT', 400.0, 'CLN', 536.0)}
+
+
+GCN_2009_BANG = (
+    'GIẤY CHỨNG NHẬN QUYỀN SỬ DỤNG ĐẤT\nI. Người sử dụng đất\nHộ bà: Trương Thị Trình, CMND số 121484777\n'
+    'II. Thửa đất\n1. Thửa đất:\n- Địa chỉ: xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang\n- Tổng số thửa: 3 thửa\n'
+    '- Tổng diện tích: 3,555.0 m²(bằng chữ: ...)\n'
+    'Tờ bản đồ số | Thửa đất số | Diện tích (m²) | Hình thức sử dụng | Mục đích sử dụng | Thời hạn sử dụng | Nguồn gốc sử dụng\n'
+    '73 | 9 | 193.1 | Sử dụng riêng | Đất chuyên trồng lúa nước | Đến ngày 15/10/2063 | NTC,DG-KTT\n'
+    'Thiếu 73 | 15 | 1415.6 | Sử dụng riêng | Đất chuyên trồng lúa nước | Đến ngày 15/10/2063 | NTC,DG-KTT\n'
+    '73 | 45 | 1946.3 | Sử dụng riêng | Đất trồng cây hằng năm khác | Lâu dài | Công nhận QSDĐ\n'
+    '2. Nhà ở: -/-\n6. Ghi chú: Sau dồn điền, đổi thửa\nSố phát hành: CU 677078\n'
+)
+
+
+def test_gcn_2009_bang_nhieu_thua_loai_dat_theo_dong():
+    """Mẫu 2009 bảng nhiều thửa: mỗi dòng ra T/U/AA/Z/AB riêng; AB không lấy chữ "Nguồn gốc sử dụng" ở tiêu đề;
+    chữ lạc trước số tờ ("Thiếu 73") bỏ qua; tổng diện tích lệch tổng dòng → cảnh báo."""
+    cert = extract.parse_gcn_pages([page_from_text(GCN_2009_BANG, file='CU 677078-GCN.pdf')], 'CU 677078')
+    rows, issues = validate.build_rows('CU 677078', [], [], cert, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    got = [(r['T'], r['U'], r['AA'], r['Z'], r['AB'], r['_thoi_han']) for r in rows]
+    assert got == [('73', '9', 193.1, 'LUC', 'NTC,DG-KTT', 'Đến ngày 15/10/2063'),
+                   ('73', '15', 1415.6, 'LUC', 'NTC,DG-KTT', 'Đến ngày 15/10/2063'),
+                   ('73', '45', 1946.3, 'HNK', 'Công nhận QSDĐ', 'Lâu dài')]
+    assert not any('KHÁC tổng các dòng' in i for i in cert['issues'])           # 193,1 + 1415,6 + 1946,3 = 3555
+    lech = extract.parse_gcn_pages([page_from_text(GCN_2009_BANG.replace('3,555.0', '3,600.0'), file='x')], 'CU 677078')
+    assert any('Tổng diện tích 3,600.0' in i and 'KHÁC tổng các dòng 3555' in i for i in lech['issues'])
+
+
+def test_nguoi_theo_gcn_so_lieu_theo_gt_va_o_p():
+    """H/I/J/K: người theo GCN, số liệu theo thẻ GT; O/P: không có chuyển quyền → người trên GT,
+    có chuyển quyền → người nhận ghi trên GCN; GT thiếu thì lấy phần GCN có."""
+    gcn = page_from_text('Ông: Nguyễn Văn Giả, sinh năm 1974, CMND số 123456789\nThửa đất số: 32\nTờ bản đồ số: 3\n'
+                         'Diện tích: 86,3 m2\nMục đích sử dụng: Đất ở tại nông thôn\nSố phát hành: AB 123456\n', file='a')
+    cert = extract.parse_gcn_pages([gcn], 'AB 123456')
+    persons, orphans = extract.merge_cards(extract.parse_gt_page(page_from_text(CCCD_FRONT.replace(' Ã', ''), file='b')))
+    rows, _ = validate.build_rows('AB 123456', persons, orphans, cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['K']) == ('NGUYỄN VĂN GIẢ', '012345678901', date(1974, 11, 2), 'Nam')
+    assert (r['O'], r['P']) == ('NGUYỄN VĂN GIẢ', '012345678901')
+    # Không có thẻ GT: K suy từ danh xưng "Ông", I theo GCN, O/P trống + ghi chú
+    rows2, _ = validate.build_rows('AB 123456', [], [], cert, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    r2 = rows2[0]
+    assert (r2['K'], r2['I'], r2['O'], r2['P']) == ('Nam', '123456789', '', '')
+    assert any('O/P' in i for i in r2['_issues'])
+    # Có tặng cho → O/P là người nhận trên GCN
+    cert3 = extract.parse_gcn_pages([page_from_text(GCN_TEXT, file='AB 123456-GCN.pdf')], 'AB 123456')
+    gt = page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ', 'TRẦN VĂN GIẢ'), file='b')
+    persons3, orphans3 = extract.merge_cards(extract.parse_gt_page(gt))
+    rows3, _ = validate.build_rows('AB 123456', persons3, orphans3, cert3, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
+    assert [(x['O'], x['P']) for x in rows3] == [('Trần Văn Giả', '012345678901')]
 
 
 def test_gt_2024_card_gender_next_line_and_residence_on_back():

@@ -432,14 +432,23 @@ def parse_date(raw):
 
 
 def parse_area(raw):
-    """'86,3' / '86.3' / '1.751,1' → float; không đoán khi mơ hồ (nhiều dấu)."""
+    """'86,3' / '86.3' / '1.751,1' / '3,863.8' → float. Có cả hai dấu: dấu đứng sau là dấu thập phân ("Tổng diện tích: 3,863.8 m²"
+    mẫu 2009 viết kiểu Anh). Chỉ có dấu chấm tách nhóm đúng 3 chữ số ("1.410", "10.080" — bảng mẫu 2003) là dấu hàng nghìn.
+    Không đoán khi mơ hồ (nhiều dấu phẩy, nhóm sai cỡ)."""
     s = (raw or '').strip().replace(' ', '')
     if not s:
         return None
-    if s.count(',') == 1 and s.count('.') == 0:
+    if ',' in s and '.' in s:
+        if re.fullmatch(r'\d{1,3}(?:\.\d{3})+,\d+', s):
+            s = s.replace('.', '').replace(',', '.')
+        elif re.fullmatch(r'\d{1,3}(?:,\d{3})+\.\d+', s):
+            s = s.replace(',', '')
+        else:
+            return None
+    elif s.count(',') == 1:
         s = s.replace(',', '.')
-    elif s.count(',') == 1 and s.count('.') >= 1:
-        s = s.replace('.', '').replace(',', '.')
+    elif re.fullmatch(r'[1-9]\d{0,2}(?:\.\d{3})+', s):
+        s = s.replace('.', '')
     elif s.count(',') > 1 or s.count('.') > 1:
         return None
     try:
@@ -801,12 +810,28 @@ BANG_2003_HEAD_F = re.compile(r'so\s*to\s*ban\s*do\s*\|?\s*so\s*thua\s*\|?\s*die
 BANG_2003_ROW_RE = re.compile(r'^\s*\|?\s*(\d{1,4})\s*\|?\s+(\d{1,5})\s*\|?\s+(\d+(?:[.,]\d+)?)\s*\|?\s*([^|\n]*?)\s*(?:\|.*)?$')
 BANG_2003_THOI_HAN_RE = re.compile(r'\s*\|?\s*(?:lau\s*dai|den\s+|\d{1,2}/\d{4})')
 KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu năm)', 'lnk': 'cây lâu năm khác', 'lua': 'đất lúa',
-              'ao': 'ao (nuôi trồng thủy sản)', 'mau': 'đất màu (cây hàng năm)'}
+              'ao': 'ao (nuôi trồng thủy sản)', 'mau': 'đất màu (cây hàng năm)', 'rts': 'rừng trồng sản xuất'}
+# Ký hiệu cũ → mã hiện hành (người dùng chốt 02/11/2026 "tự quy đổi sang mã mới"; Lúa không rõ LUC/LUK → LUC). Ô Z/AE quy đổi
+# được tô vàng + ghi chú để người kiểm xem lại; ký hiệu ngoài bảng để trống mã
+KY_HIEU_CU_MA = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': 'LUC', 'mau': 'HNK', 'ao': 'NTS'}
+
+
+def khoa_ky_hieu_cu(raw):
+    """'RT.S' → 'rts', 'Vườn' → 'vuon': khóa tra KY_HIEU_CU / KY_HIEU_CU_MA."""
+    return re.sub(r'[^a-z]', '', fold(raw or ''))
 # Mẫu 2003: "Số ....00918....QSDĐ/....2136/2003/QĐ-UB/H" — số vào sổ viết tay, toàn số, đi kèm "QSDĐ"
 TONG_DT_2003_F = re.compile(r'duoc\s*quyen\s*su\s*dung\s*\(?[\s.]*(\d[\d.,]*)')   # "Được quyền sử dụng ( 407,4 ) m² đất"
 SO_VAO_SO_2003_F = re.compile(r'vao\s*so\s*cap\s*giay.{0,80}?so[\s.]{0,12}(\d{4,6})[\s.]{0,12}/?\s*qsd', re.DOTALL)
 # Mẫu 2009 nhiều mục đích: "Đất ở đô thị (ODT): 100 m². Đất trồng cây lâu năm (CLN): 281 m²." → từng mã kèm diện tích
 MDSD_CODE_AREA_RE = re.compile(r'\((odt|ont|cln|luc|luk|bhk|hnk|nts|rsx|lnq|skc|chn|nkh)\)\s*[:.]*\s*(\d+(?:[.,]\d+)?)\s*m')
+# Mẫu 2009 nhiều thửa (UBND huyện cấp sau dồn điền đổi thửa): bảng "Tờ bản đồ số | Thửa đất số | Diện tích (m²) | Hình thức sử dụng |
+# Mục đích sử dụng | Thời hạn sử dụng | Nguồn gốc sử dụng", mỗi dòng một thửa; "Tổng diện tích: 3,863.8 m²" là tổng các thửa
+BANG_2009_HEAD_F = re.compile(r'^[ \t|]*to\s*ban\s*do(?:\s*so)?\s*\|\s*(?:so\s*)?thua(?:\s*dat)?(?:\s*so)?\s*\|[^\n]*dien\s*tich[^\n]*$', re.M)
+BANG_2009_COT = (('to', r'to\s*ban\s*do'), ('thua', r'thua'), ('dt', r'dien\s*tich'), ('md', r'muc\s*dich'),
+                 ('th', r'thoi\s*han'), ('ng', r'nguon\s*goc'))
+TONG_DT_F = re.compile(r'tong\s*dien\s*tich\s*[:.]*\s*(\d[\d.,]*)')
+SO_O_RE = re.compile(r'\d{1,5}[a-z]?')            # ô tờ / thửa
+DT_O_RE = re.compile(r'\d[\d.,]*')                # ô diện tích
 SINH_NAM_F = re.compile(r'sinh\s*n[aă]m\s*[:.]*\s*(\d{4})')
 # 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
 GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}(\d{12}|\d{9}|\d{3}\s\d{3}\s\d{3})')   # "120 988 444" in cách quãng
@@ -842,15 +867,18 @@ def _bang_2003(t, ft):
     if '\n' not in ft[hm.start():hm.end()]:                       # kiểu ngang
         for p, l in after[:8]:
             rm = BANG_2003_ROW_RE.match(l)
-            if not rm:
-                if l.strip(' |'):
-                    break                                            # hết bảng (dòng ngày ký, chữ ký...)
+            if rm:
+                md_fold = BANG_2003_THOI_HAN_RE.split(rm.group(4))[0]
+                md_span = (p + rm.start(4), p + rm.start(4) + len(md_fold))
+                out.append((rm.group(1), rm.group(2), rm.group(3), t[md_span[0]:md_span[1]].strip(' |'),
+                            {'to': (p + rm.start(1), p + rm.end(1)), 'thua': (p + rm.start(2), p + rm.end(2)),
+                             'dt': (p + rm.start(3), p + rm.end(3)), 'md': md_span}))
                 continue
-            md_fold = BANG_2003_THOI_HAN_RE.split(rm.group(4))[0]
-            md_span = (p + rm.start(4), p + rm.start(4) + len(md_fold))
-            out.append((rm.group(1), rm.group(2), rm.group(3), t[md_span[0]:md_span[1]].strip(' |'),
-                        {'to': (p + rm.start(1), p + rm.end(1)), 'thua': (p + rm.start(2), p + rm.end(2)),
-                         'dt': (p + rm.start(3), p + rm.end(3)), 'md': md_span}))
+            row = _dong_bang_2003_o(t, p, l)
+            if row:
+                out.append(row)
+            elif l.strip(' |') and l.count('|') < 3:
+                break                                                # hết bảng (dòng ngày ký, chữ ký...); dòng bảng thiếu ô → bỏ qua
         return out
     i = 0                                                            # kiểu dọc: bỏ nốt các dòng tiêu đề còn lại
     while i < min(len(after), 4) and not re.fullmatch(r'\s*\d{1,4}\s*', after[i][1]):
@@ -867,6 +895,76 @@ def _bang_2003(t, ft):
         if i < len(after) and BANG_2003_THOI_HAN_RE.match(after[i][1]):
             i += 1                                                   # ô "Thời hạn sử dụng"
     return out
+
+
+def _o_bang(p, l, bo_o_dau=False):
+    """Các ô của một dòng bảng chép dạng "a | b | c" → [(start, end)] trên text gốc (đã bỏ khoảng trắng hai đầu ô).
+    Dòng bắt đầu bằng "|" ở bảng 2003 nghĩa là ô đầu trống (" | | 918 | Vườn"), nên chỉ bỏ ô trước dấu | đầu dòng khi tiêu đề bảng
+    cũng mở bằng "|" (bảng kiểu markdown: bo_o_dau)."""
+    out, s = [], 0
+    for cell in l.split('|'):
+        lead = len(cell) - len(cell.lstrip())
+        out.append((p + s + lead, p + s + max(lead, len(cell.rstrip()))))
+        s += len(cell) + 1
+    if bo_o_dau and l.lstrip().startswith('|'):
+        out = out[1:]
+    return out
+
+
+def _dong_bang_2003_o(t, p, l):
+    """Dòng bảng mẫu 2003 không có số tờ/thửa: "– | – | 400 | T | lâu dài |", "Thôn Triệu | | 400 | T | Lâu Dài |",
+    " | | 536 | Vườn | Lâu Dài |", "Triệu | [không đọc được] | N | RT.S |" (bảng ghi tên thôn, gạch, hoặc để trống ở cột tờ/thửa).
+    Ô tờ/thửa không phải số → rỗng; ô diện tích không phải số → giữ raw (dien_tich trống). Không đủ 4 ô hoặc mục đích trống → None."""
+    if l.count('|') < 3:
+        return None
+    cells = _o_bang(p, l)
+    if len(cells) < 4:
+        return None
+    (a, b, c, d) = cells[:4]
+    md = t[d[0]:d[1]].strip()
+    dt = t[c[0]:c[1]].strip()
+    if not md or not dt or re.match(r'\d', md) or BANG_2003_THOI_HAN_RE.match(fold(md)):
+        return None
+
+    def so(span):
+        v = t[span[0]:span[1]].strip()
+        return (v, span) if re.fullmatch(r'\d{1,5}', v) else ('', (span[0], span[0]))
+    (so_to, sp_to), (so_thua, sp_thua) = so(a), so(b)
+    return (so_to, so_thua, dt, md, {'to': sp_to, 'thua': sp_thua, 'dt': c, 'md': d, 'o_to': t[a[0]:a[1]].strip()})
+
+
+def _bang_2009(t, ft):
+    """Bảng thửa mẫu 2009 nhiều thửa "Tờ bản đồ số | Thửa đất số | Diện tích (m²) | Hình thức sử dụng | Mục đích sử dụng |
+    Thời hạn sử dụng | Nguồn gốc sử dụng" → ([{cột: (start, end)}] mỗi dòng một thửa, span dòng tiêu đề). Cột nhận theo tên ở tiêu đề;
+    dòng phải có tờ, thửa là số và diện tích là số; dừng ở dòng đầu tiên không khớp mà có chữ ("2. Nhà ở: -/-")."""
+    hm = BANG_2009_HEAD_F.search(ft)
+    if not hm:
+        return [], None
+    head = ft[hm.start():hm.end()]
+    md_kieu = head.lstrip().startswith('|')
+    cot = {}
+    for i, cell in enumerate(head.strip().strip('|').split('|')):
+        k = next((k for k, rx in BANG_2009_COT if re.search(rx, cell) and k not in cot), None)
+        if k:
+            cot[k] = i
+    out, pos = [], hm.end() + 1
+    for l in t[pos:].split('\n'):
+        p, pos = pos, pos + len(l) + 1
+        if not l.strip(' |') or re.fullmatch(r'[\s|:\-]+', l):
+            continue                                     # dòng trống / dòng kẻ "|---|---|" của bảng markdown
+        cells = _o_bang(p, l, md_kieu)
+        get = {k: cells[i] for k, i in cot.items() if i < len(cells)}
+        if 'to' in get:                                  # chữ lạc đầu dòng ("Thiếu 70 | 7 | ...") → chỉ lấy số ở cuối ô tờ
+            s, e = get['to']
+            m = re.fullmatch(r'[^\d|]*?\s(\d{1,5})', t[s:e])
+            if m:
+                get['to'] = (s + m.start(1), e)
+        val = {k: t[s:e] for k, (s, e) in get.items()}
+        if not (re.fullmatch(r'\d{1,5}', val.get('to', '')) and SO_O_RE.fullmatch(fold(val.get('thua', '')))
+                and DT_O_RE.fullmatch(val.get('dt', ''))):
+            break
+        out.append(get)
+    return out, (hm.start(), hm.end())
 
 
 def _owners_from(prx, ftx, amend_pos):
@@ -912,9 +1010,12 @@ def _dia_chi_2003(pr, ft):
     return f
 
 
-def _all_f(pr, ft, regex, group=1, conv=None):
+def _all_f(pr, ft, regex, group=1, conv=None, bo=()):
+    """Mọi lần khớp regex → field; bo: các khoảng (tiêu đề bảng) mà nhãn nằm trong thì bỏ."""
     out = []
     for m in regex.finditer(ft):
+        if any(s <= m.start() < e for s, e in bo):
+            continue
         raw = pr.text[m.start(group):m.end(group)]
         out.append(field_span(pr, m.start(group), m.end(group), conv(raw) if conv else None))
     return out
@@ -1177,37 +1278,74 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 return f
             return empty_field(pr)
 
-        for i in range(max(len(thua), len(to), len(dt), len(thua_a), len(to_a), len(dt_a))):
-            if i in hist_idx:
-                continue
-            cert['thua'].append({
-                'so_thua': pick_num(thua, thua_a, i),
-                'so_to': pick_num(to, to_a, i),
-                'dien_tich': pick_num(dt, dt_a, i),
-                'page': pr.page,
-            })
+        rows2009, head2009 = _bang_2009(t, ft)
+        head2003 = BANG_2003_HEAD_F.search(ft)
+        bo_tieu_de = [s for s in (head2009, head2003 and head2003.span()) if s]   # nhãn trong tiêu đề bảng không phải giá trị
+        if rows2009:
+            # Mỗi dòng bảng là một thửa: tờ/thửa/diện tích, mục đích → mã, thời hạn, nguồn gốc theo dòng (validate ghi Z/AA/AB theo
+            # thửa). "Tổng diện tích" và nhãn rời trên trang không tạo bộ thửa riêng.
+            for row in rows2009:
+                def o(k, conv=None):
+                    if k not in row:
+                        return empty_field(pr)
+                    raw = t[row[k][0]:row[k][1]]
+                    return field_span(pr, *row[k], conv(raw) if conv else None)
+                dt_f = o('dt', parse_area)
+                if dt_f['raw'] and dt_f['value'] is None:
+                    dt_f['value'] = ''
+                md = o('md')
+                md['ma'] = _land_code(md['raw'])
+                cert['thua'].append({'so_thua': o('thua'), 'so_to': o('to'), 'dien_tich': dt_f, 'page': pr.page, 'bang_2009': True,
+                                     'muc_dich': md, 'thoi_han': o('th'), 'nguon_goc': o('ng')})
+            tm = TONG_DT_F.search(ft)
+            tong = parse_area(t[tm.start(1):tm.end(1)]) if tm else None
+            bang = round(sum(parse_area(t[r['dt'][0]:r['dt'][1]]) or 0 for r in rows2009), 2)
+            if tong is not None and abs(tong - bang) > 0.11:
+                cert['issues'].append(f'Bảng thửa trang {pr.page}: "Tổng diện tích {tm.group(1)} m²" KHÁC tổng các dòng {bang:g} m² '
+                                      '— OCR có thể đọc sai số hoặc sót dòng, xem ảnh')
+        else:
+            for i in range(max(len(thua), len(to), len(dt), len(thua_a), len(to_a), len(dt_a))):
+                if i in hist_idx:
+                    continue
+                cert['thua'].append({
+                    'so_thua': pick_num(thua, thua_a, i),
+                    'so_to': pick_num(to, to_a, i),
+                    'dien_tich': pick_num(dt, dt_a, i),
+                    'page': pr.page,
+                })
         rows2003 = _bang_2003(t, ft)
         if rows2003:
-            got = {}
+            got, o_to_ds = {}, []
             for so_to, so_thua, dt_raw, md_raw, sp in rows2003:
                 key = (so_to, so_thua)
                 area = parse_area(dt_raw)
                 if key not in got:
                     got[key] = {'so_thua': field_span(pr, *sp['thua'], so_thua), 'so_to': field_span(pr, *sp['to'], so_to),
                                 'dien_tich': field_span(pr, *sp['dt'], area if area is not None else ''),
-                                'page': pr.page, 'mau_2003': True}
+                                'page': pr.page, 'mau_2003': True, 'muc_dich_ds': []}
                     cert['thua'].append(got[key])
                 elif area is not None:            # cùng thửa, nhiều loại sử dụng → diện tích thửa = tổng
                     cur = got[key]['dien_tich']
                     cur['value'] = round((cur['value'] or 0) + area, 2)
                     cur['raw'] = f"{cur['raw']}+{dt_raw}"
                 f = field_span(pr, *sp['md'], md_raw)
-                f.update(raw=md_raw, ma=_land_code(md_raw), dien_tich=area, ky_hieu_cu=True)
+                ma_moi = KY_HIEU_CU_MA.get(khoa_ky_hieu_cu(md_raw), '')
+                f.update(raw=md_raw, ma=ma_moi or _land_code(md_raw), dien_tich=area, ky_hieu_cu=True, quy_doi=bool(ma_moi))
                 cert['muc_dich'].append(f)
+                got[key]['muc_dich_ds'].append(f)          # loại đất theo thửa: loại 1 → Z/AA, loại 2 → AE/AF của thửa đó
+                if area is None:
+                    cert['issues'].append(f'Mẫu 2003: diện tích "{dt_raw}" của loại "{md_raw}" không đọc được số — xem ảnh để điền AA/AF')
+                if not so_to and not so_thua and sp.get('o_to') is not None:
+                    o_to_ds.append(sp['o_to'].strip(' -–—'))
+            if o_to_ds:
+                ghi = ', '.join(f'"{x}"' for x in dict.fromkeys(x for x in o_to_ds if x))
+                cert['issues'].append('Mẫu 2003: bảng không ghi số tờ/thửa' + (f' (cột tờ ghi {ghi})' if ghi else '')
+                                      + ' — điền T/U theo hồ sơ, bản đồ')
             kh = list(dict.fromkeys(m['raw'] for m in cert['muc_dich'] if m.get('ky_hieu_cu')))
-            giai = '; '.join(f'"{k}" = {KY_HIEU_CU[fold(k)]}' for k in kh if fold(k) in KY_HIEU_CU)
+            giai = '; '.join(f'"{k}" = {KY_HIEU_CU[khoa_ky_hieu_cu(k)]} → {KY_HIEU_CU_MA.get(khoa_ky_hieu_cu(k)) or "chưa có mã"}'
+                             for k in kh if khoa_ky_hieu_cu(k) in KY_HIEU_CU)
             cert['issues'].append('GCN mẫu 2003: mục đích ghi ký hiệu cũ (' + ', '.join(kh) + ')'
-                                  + (f' — {giai}' if giai else '') + '; chọn mã Z/AE theo quy định hiện hành, diện tích từng loại đã điền')
+                                  + (f' — {giai}' if giai else '') + '; Z/AE đã quy đổi sang mã hiện hành, người kiểm xem lại')
             tm = TONG_DT_2003_F.search(ft)
             tong = parse_area(tm.group(1)) if tm else None
             bang = round(sum(x['dien_tich']['value'] or 0 for x in got.values()), 2)
@@ -1239,7 +1377,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
         if not dc_trang:
             dc_trang = [f for f in [_dia_chi_2003(pr, ft)] if f]
         cert['dia_chi_thua'] += dc_trang
-        for f in _all_f(pr, ft, MDSD_F):
+        for f in _all_f(pr, ft, MDSD_F, bo=bo_tieu_de):
             low = fold(f['raw'])
             if low.strip(' |').startswith(('va ', 'thoi han')) or 'phan ghi them' in low:
                 continue                         # câu lưu ý in sẵn ("...mục đích sử dụng và người sử dụng khu đất") / tiêu đề bảng 2003
@@ -1273,8 +1411,8 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 f['ma'] = code
                 f['dien_tich'] = area
                 cert['muc_dich'].append(f)
-        cert['thoi_han'] += _all_f(pr, ft, THOI_HAN_F)
-        cert['nguon_goc'] += _all_f(pr, ft, NGUON_GOC_F)
+        cert['thoi_han'] += _all_f(pr, ft, THOI_HAN_F, bo=bo_tieu_de)
+        cert['nguon_goc'] += _all_f(pr, ft, NGUON_GOC_F, bo=bo_tieu_de)
         # Biến động / đính chính: từng mốc ngày sau tiêu đề
         if amend_at:
             base = amend_at.end()
@@ -1331,6 +1469,9 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             continue
         for k in ('so_to', 'dien_tich'):
             if same[k]['value'] in ('', None) and tp[k]['value'] not in ('', None):
+                same[k] = tp[k]
+        for k in ('muc_dich_ds', 'muc_dich', 'thoi_han', 'nguon_goc', 'mau_2003', 'bang_2009'):   # loại đất theo thửa của bảng
+            if k in tp and not same.get(k):
                 same[k] = tp[k]
     cert['thua'] = merged
     if not cert['so_phat_hanh']:
