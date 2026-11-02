@@ -1016,15 +1016,20 @@ class TestC4aRaSoatSo:
 
     # ---------------------------------------------------------------- 02/11/2026: ➕ thêm dòng chép, ô ngày dạng chữ
     def test_nut_them_dong_chep_dong_dang_xem_va_chuyen_sang(self, may):
-        """➕ cạnh ô Dòng: thêm '<mã>#tay1' chép mọi ô đã lưu của dòng đang xem, Chưa kiểm, rồi form chuyển sang dòng mới."""
+        """➕ Thêm dòng chép (trong form): thêm '<mã>#tay1' chép đủ mọi ô đang hiện trên form — kể cả ô vừa gõ chưa Lưu (cũng được lưu
+        vào dòng đang xem) — cùng ảnh hồ sơ, Chưa kiểm, rồi form chuyển sang dòng mới và khung ảnh vẫn có trang."""
         at = _run()
-        _nut(at, '➕').click()
+        _o(at, review.data_header('T', 'Số tờ ghi trên GCN'), 'form_HS1#1').set_value('74')
+        _o(at, review.data_header('U', 'Số thửa ghi trên GCN'), 'form_HS1#1').set_value('18')
+        _nut(at, '➕ Thêm dòng chép').click()
         at.run()
         assert not at.exception, [e.message for e in at.exception]
-        rows = {r['_id']: r for r in review.read_review(may.p)}
+        rows = {r['_id']: r for r in review.read_review(may.p, full=True)}
         moi, goc = rows.get('HS1#tay1'), rows['HS1#1']
+        assert (goc['T'], goc['U']) == ('74', '18')
         assert moi and moi['_trang_thai'] == review.STATUS_CHUA and moi['_ghi_chu_kiem'] == 'Chép từ dòng HS1#1'
-        assert all(moi[c] == goc[c] for c, _ in review.DATA_COLUMNS)
+        assert all(moi[c] == goc[c] for c, _ in review.DATA_COLUMNS), {c: (moi[c], goc[c]) for c, _ in review.DATA_COLUMNS if moi[c] != goc[c]}
+        assert (moi['_file_gcn'], moi['_file_gt']) == (goc['_file_gcn'], goc['_file_gt']) != ('', '')
         assert _forms(at).get('form_HS1#tay1') is not None, list(_forms(at))          # form đang hiện là dòng mới
 
     def test_o_ngay_la_o_chu_dan_duoc_moi_nam_va_bao_sai(self, may):
@@ -1050,7 +1055,7 @@ class TestC4aRaSoatSo:
         """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt
         chiếm chỗ trong nửa cột form). ĐÚNG: hai nút submit cho nhãn xuống dòng (wrap=True) thay vì cắt bằng '…'; nhãn, phím tắt giữ nguyên."""
         at = _run()
-        nut = {b.label: b.proto for b in at.button if b.proto.form_id == 'form_HS1#1'}
+        nut = {b.label: b.proto for b in at.button if b.proto.form_id == 'form_HS1#1' and b.label.startswith('Lưu')}
         assert set(nut) == {'Lưu', 'Lưu và sang dòng kế'}
         assert all(p.wrap for p in nut.values()), {k: p.wrap for k, p in nut.items()}
         assert nut['Lưu và sang dòng kế'].shortcut == 'ctrl+shift+enter'

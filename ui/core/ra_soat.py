@@ -19,8 +19,8 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
-**➕** cạnh ô Dòng: thêm dòng mới chép giá trị đã lưu của dòng đang xem (*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai
-cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm).
+**➕ Thêm dòng chép** (trong form): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
+chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm).
 
 **🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
@@ -143,11 +143,14 @@ def ly_do_khong_xoa(rows, row):
     return None
 
 
-def dong_chep(row):
-    """Dòng mới cho nút ➕ (cạnh ô Dòng): chép mọi ô dữ liệu đã lưu của dòng đang xem, cùng Mã hồ sơ, trạng thái Chưa kiểm (người kiểm
-    sửa Họ tên / CCCD… của người kia rồi đặt Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review / sua_ra_soat_sheets."""
+def dong_chep(row, rows=()):
+    """Dòng mới cho nút ➕ Thêm dòng chép (trong form): chép đủ mọi ô dữ liệu của dòng (trang truyền giá trị đang có trên form), cùng Mã
+    hồ sơ, File GCN / File GT (ảnh của hồ sơ — file_anh), trạng thái Chưa kiểm (người kiểm sửa Họ tên / CCCD… của người kia rồi đặt
+    Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review / sua_ra_soat_sheets."""
     moi = {c: row.get(c, '') for c, _ in review.DATA_COLUMNS}
-    moi.update({'_ma_ho_so': row['_ma_ho_so'], '_trang_thai': review.STATUS_CHUA, '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
+    f_gcn, f_gt = file_anh(row, rows)
+    moi.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': f_gcn, '_file_gt': f_gt, '_trang_thai': review.STATUS_CHUA,
+                '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
     return moi
 
 
@@ -155,6 +158,17 @@ def id_tay_ke(rows, ma):
     """ID dòng tay kế tiếp của hồ sơ `ma`: '<ma>#tay<n lớn nhất + 1>' (như review.update_review / sua_ra_soat_sheets)."""
     so = [int(m[1]) for r in rows if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', r['_id'] or ''))]
     return f'{ma}#tay{max(so, default=0) + 1}'
+
+
+def file_anh(row, rows):
+    """(File GCN, File GT) để hiện ảnh của dòng: dòng tay thêm trước 02/11/2026 không ghi hai cột này → lấy của dòng đầu tiên cùng
+    hồ sơ có ghi, để người / thửa thêm tay vẫn thấy ảnh hồ sơ."""
+    if row.get('_file_gcn') or row.get('_file_gt'):
+        return row.get('_file_gcn', ''), row.get('_file_gt', '')
+    for r in rows:
+        if r.get('_ma_ho_so') == row.get('_ma_ho_so') and (r.get('_file_gcn') or r.get('_file_gt')):
+            return r.get('_file_gcn', ''), r.get('_file_gt', '')
+    return '', ''
 
 
 def widget_key(col, row_id, mtime):

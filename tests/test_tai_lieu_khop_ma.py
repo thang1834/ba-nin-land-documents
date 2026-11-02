@@ -234,7 +234,6 @@ NHAN_KHONG_PHAI_CHU_UI = {
     '«': 'nút thu/mở thanh bên của chính Streamlit',
     '＋': 'nút chỉ có biểu tượng (ui/app.py: button("", icon=":material/add:", help="Thêm địa bàn"))',
     '🗑': 'nút chỉ có biểu tượng (3_ra_soat_ocr.py: popover("🗑", help="Xóa hẳn dòng…")) — _chuan_nhan bỏ biểu tượng đầu nhãn',
-    '➕': 'nút chỉ có biểu tượng (3_ra_soat_ocr.py: button("➕", help="Thêm dòng mới chép…")) — _chuan_nhan bỏ biểu tượng đầu nhãn',
     'đăng xuất': 'nút chỉ có biểu tượng mũi tên ra ở khối Kho Drive',
     'Upload': 'nút có sẵn của ô tải file Streamlit, chữ cố định không dịch được',
     'GCN': 'nút thanh công cụ khung ảnh dựng trong JS (ui/core/image_viewer.py) từ loại trang',
