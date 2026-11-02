@@ -99,6 +99,11 @@ def _ho_so(json_str, mtime):
     return images.ho_so_pages(json_str)
 
 
+@st.cache_data(show_spinner=False)
+def _ma_loai_dat():
+    return ra_soat.ma_loai_dat_mau()
+
+
 @st.cache_data(max_entries=2, show_spinner='Đang đọc bảng rà soát trên kho…')     # mỗi phiên bản Drive mới không giữ thêm bản cũ
 def _rows_kho(file_id, phien_ban, _b):
     return ra_soat.xep_dong(review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True))
@@ -309,10 +314,6 @@ with left.container(height=H, border=False):
         g = st.session_state[GOC] = ((batch_id, ten_bang, row['_id'], nap), row, mtime)     # widget sắp tạo mới: nhớ dòng + mtime lúc vẽ
     goc, mtime_nap = g[1], g[2]
     with st.form(f'form_{row["_id"]}'):
-        # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
-        tt_hien = goc['_trang_thai'] if goc['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
-        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
-        note = st.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'))
         s1, s2 = st.columns(2)
         # wrap=True: ở 1366×768 nửa cột form còn ~66 px cho nhãn (gợi ý phím tắt chiếm chỗ) — nhãn xuống dòng thay vì cắt 'Lưu và s…' (T6-108)
         save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch', wrap=True)
@@ -332,8 +333,19 @@ with left.container(height=H, border=False):
                 vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
             elif c in review.NUM_COLS:
                 vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c))
+            elif c in ('Z', 'AE'):          # chọn mã (phổ biến trước) hoặc gõ mã khác — accept_new_options (02/11/2026)
+                ds = ra_soat.lua_chon_loai_dat(v, _ma_loai_dat())
+                vals[c] = w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c)) or ''
+            elif c == 'K':
+                ds = ra_soat.lua_chon_gioi_tinh(v)
+                vals[c] = w.selectbox(label, ds, index=ds.index(v), key=wk(c)) or ''
             else:
                 vals[c] = w.text_input(label, value=v, key=wk(c))
+        # Trạng thái + Ghi chú cuối form (người dùng yêu cầu 02/11/2026: sửa ô xong mới đặt trạng thái); nút Lưu vẫn ở đầu form
+        # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
+        tt_hien = goc['_trang_thai'] if goc['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
+        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
+        note = st.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'))
     if save or save_next or them:
         loi_ngay = []
         for c in review.DATE_COLS & vals.keys():

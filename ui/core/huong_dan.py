@@ -164,7 +164,7 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 - **C** là số phát hành đọc trên giấy; không lấy mã trong tên file thay thế khi chưa đọc được giấy. Số GCN trong ghi chú "cấp đổi từ…" là của giấy cũ, không điền.
 - Một người một dòng; GCN nhiều người thì nhiều dòng, lặp thông tin thửa. Nhiều thửa thì mỗi thửa giữ tờ/thửa/diện tích riêng, không gộp vào một ô.
 - Biến động: đọc cả trước và sau, theo thứ tự thời gian; không âm thầm thay chủ cũ mà mất căn cứ (ghi chú).
-- Loại đất mã cũ ("T", "Vườn") không tự đổi sang mã hiện hành: để trống Z/AE và ghi nguyên văn vào ghi chú.
+- Loại đất mã cũ ("T", "Vườn") không tự đổi sang mã hiện hành: để trống Z/AE và ghi nguyên văn vào ghi chú. Trên trang Rà soát OCR ô Z/AE là ô chọn mã (mã hay gặp đứng đầu) và gõ được mã khác.
 - Đọc được CCCD không có nghĩa là đã xác thực; cột trạng thái xác thực (BB, BE) chỉ điền khi có căn cứ.
 - Địa chỉ thửa: máy chuyển sang dạng `<thôn/xứ đồng>, <TDP sau sáp nhập>, <Phường>, TP. Bắc Ninh` theo bảng tra; không tra được thì giữ nguyên địa chỉ gốc và đưa vào *Xem lại* — người kiểm không đoán TDP/phường mới.
 - Mã xã (cột B): chương trình tra **theo phường sau sáp nhập** của từng thửa (quyết định 23/10/2026), khác tài liệu nghiệp vụ cũ ghi một mã cố định. Không tra được thì để trống và báo trong *Xem lại*.
