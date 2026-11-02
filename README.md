@@ -39,7 +39,7 @@ Phát cho máy khác **không kèm mã nguồn** (mã biên dịch bằng Nuitka
 python -X utf8 dong_goi/dong_goi.py
 ```
 
-Ra `dist/BaNin_<ngày>_<commit>.zip`: bản phát hành cho người dùng, không có phần quản trị (trang Quản trị kho, script quản trị kho), mặc định chạy chế độ kho Drive. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md). Thêm `--chi-ra-soat` thì ra `dist/BaNin_RaSoat_<ngày>_<commit>.zip`: bản chỉ có trang Rà soát OCR, đọc `data/` trên máy, không kho Drive (docs/dong-goi.md mục 7).
+Ra `dist/BaNin_<ngày>_<commit>.zip`: bản phát hành cho người dùng, không có phần quản trị (trang Quản trị kho, script quản trị kho), mặc định chạy chế độ kho Drive. Máy dựng cần Visual Studio có bộ C++ và `pip install -r dong_goi/requirements.txt`: [docs/dong-goi.md](docs/dong-goi.md). Thêm `--chi-ra-soat` thì ra `dist/BaNin_RaSoat_<ngày>_<commit>.zip`: bản chỉ có trang Rà soát OCR, đọc `data/` trên máy, không kho Drive (docs/dong-goi.md mục 7). Máy Mac: dựng bản này trên Mac (`python3.13 -X utf8 dong_goi/dong_goi.py --chi-ra-soat`) → `dist/BaNin_RaSoat_mac_<ngày>_<commit>.zip`, gói không kèm Python, `chay_giao_dien.command` tự cài lần đầu (mục 8).
 
 ## Chạy nhanh
 
@@ -103,7 +103,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-992 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+993 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
@@ -117,7 +117,7 @@ python -X utf8 -m pytest tests/ -q
 | [docs/loi-thuong-gap.md](docs/loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý |
 | [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, kho Drive, khóa API |
 | [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ, giữ mã đóng gói được |
-| [docs/dong-goi.md](docs/dong-goi.md) | Đóng gói phát máy khác không kèm mã nguồn: gói gồm gì, máy dựng cần gì, các bước bên trong, mức bảo vệ, lỗi khi dựng |
+| [docs/dong-goi.md](docs/dong-goi.md) | Đóng gói phát máy khác không kèm mã nguồn: gói gồm gì, máy dựng cần gì, các bước bên trong, mức bảo vệ, lỗi khi dựng, bản chỉ Rà soát OCR (cả macOS) |
 | [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi); mục 8 Hỏi đáp = trang Hỏi đáp của giao diện (`ui/core/huong_dan.py`) |
 | `data/README.md`, `data/chuan/README.md`, `data/templates/excel/README.md` | Nội dung thư mục dữ liệu dùng chung (bộ chuẩn, mẫu báo cáo); quy tắc đặt file vào `dau_vao/` của địa bàn ở HUONG_DAN_SU_DUNG.md mục 8 |
 
