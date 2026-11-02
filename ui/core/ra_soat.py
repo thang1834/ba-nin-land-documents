@@ -19,6 +19,9 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
+**➕** cạnh ô Dòng: thêm dòng mới chép giá trị đã lưu của dòng đang xem (*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai
+cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm).
+
 **🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
 
@@ -58,6 +61,26 @@ def chi_so_dong(view, cur_id, vi_tri_cu=0):
 def dong_ke_id(view, idx):
     """_id của dòng kế sau vị trí idx; None nếu là dòng cuối. Gọi TRƯỚC khi lưu (lưu xong view có thể đổi)."""
     return view[idx + 1]['_id'] if 0 <= idx + 1 < len(view) else None
+
+
+def doc_ngay(s):
+    """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
+    ddmmyyyy, yyyy-mm-dd; mọi năm 1800–2100 (st.date_input cũ chỉ cho ±10 năm quanh giá trị). Sai → ValueError có câu báo."""
+    s = unicodedata.normalize('NFC', str(s or '')).strip()
+    if not s:
+        return None
+    if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s):
+        y, mo, d = map(int, m.groups())
+    elif m := re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s):
+        d, mo, y = map(int, m.groups())
+    else:
+        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy (chỉ có năm thì để trống ô, ghi năm vào Ghi chú người kiểm)')
+    try:
+        if not 1800 <= y <= 2100:
+            raise ValueError
+        return date(y, mo, d)
+    except ValueError:
+        raise ValueError(f'"{s}" không phải ngày có thật (dd/mm/yyyy)') from None
 
 
 def tinh_thay_doi(row, vals, status, note):
@@ -120,6 +143,20 @@ def ly_do_khong_xoa(rows, row):
     return None
 
 
+def dong_chep(row):
+    """Dòng mới cho nút ➕ (cạnh ô Dòng): chép mọi ô dữ liệu đã lưu của dòng đang xem, cùng Mã hồ sơ, trạng thái Chưa kiểm (người kiểm
+    sửa Họ tên / CCCD… của người kia rồi đặt Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review / sua_ra_soat_sheets."""
+    moi = {c: row.get(c, '') for c, _ in review.DATA_COLUMNS}
+    moi.update({'_ma_ho_so': row['_ma_ho_so'], '_trang_thai': review.STATUS_CHUA, '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
+    return moi
+
+
+def id_tay_ke(rows, ma):
+    """ID dòng tay kế tiếp của hồ sơ `ma`: '<ma>#tay<n lớn nhất + 1>' (như review.update_review / sua_ra_soat_sheets)."""
+    so = [int(m[1]) for r in rows if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', r['_id'] or ''))]
+    return f'{ma}#tay{max(so, default=0) + 1}'
+
+
 def widget_key(col, row_id, mtime):
     """Khóa widget gắn với mốc nạp form (`mtime`: trang Rà soát truyền bộ đếm rs_nap — tăng khi chính người kiểm Lưu, Thêm dòng,
     ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
@@ -128,9 +165,9 @@ def widget_key(col, row_id, mtime):
 
 
 def gia_tri_widget(col, v):
-    """Giá trị khởi tạo cho widget theo loại cột (ngày → date/None, số → float/None, còn lại → str)."""
+    """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy' cho ô chữ, số → float/None, còn lại → str)."""
     if col in review.DATE_COLS:
-        return v if isinstance(v, date) else None
+        return v.strftime('%d/%m/%Y') if isinstance(v, date) else ''
     if col in review.NUM_COLS:
         return float(v) if v not in ('', None) else None
     return str(v or '')
