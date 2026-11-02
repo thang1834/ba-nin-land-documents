@@ -175,3 +175,23 @@ def test_trang_ra_soat_che_do_kho(kg, monkeypatch):
     assert [s.value for s in at.selectbox][:2] == ['p1', at.selectbox[1].value] and 'ra_soat' in str(at.selectbox[1].value.duong_dan)
     assert any(r.label == 'Trạng thái rà soát' for r in at.radio)
     st.cache_resource.clear()
+
+
+def test_xoa_dong_tren_sheet_ghi_nhat_ky_va_kiem_lai(kg, monkeypatch):
+    """Nút 🗑 trên kho (02/11/2026): Bang.xoa_dong xóa đúng dòng theo ID, nội dung dòng vào _NHAT_KY; dòng bị dời trong lúc xóa (người
+    khác xóa / sắp xếp xen giữa) → thêm lại dòng lỡ xóa, KhoLoi, dòng cần xóa vẫn còn."""
+    k, b, ref = _bang(kg)
+    kq, cu = review.xoa_dong_ra_soat_sheets(b, ref, 'HS1#2')
+    assert cu['ID dòng'] == 'HS1#2' and [r['_id'] for r in review.doc_ra_soat_sheets(b, ref)] == ['HS1#1', 'HS2#1']
+    nk = kg.ms.gia_tri(ref.file_id, B.TAB_NHAT_KY)
+    assert nk[-1][5:7] == ['HS1#2', '(xóa dòng)'] and json.loads(nk[-1][7])['ID dòng'] == 'HS1#2'
+    with pytest.raises(KeyError):
+        review.xoa_dong_ra_soat_sheets(b, ref, 'HS1#2')
+
+    goc = b._doc_bang
+    monkeypatch.setattr(b, '_doc_bang', lambda r: (lambda td: (td[0], [(so + 1 if so == 2 else so - 1 if so == 3 else so, d)
+                                                                       for so, d in td[1]]))(goc(r)))   # bản đọc lệch: HS1#1 ↔ HS2#1
+    with pytest.raises(B.KhoLoi, match='xóa nhầm dòng HS2#1 — đã thêm lại'):
+        review.xoa_dong_ra_soat_sheets(b, ref, 'HS1#1')
+    monkeypatch.setattr(b, '_doc_bang', goc)
+    assert sorted(r['_id'] for r in review.doc_ra_soat_sheets(b, ref)) == ['HS1#1', 'HS2#1']

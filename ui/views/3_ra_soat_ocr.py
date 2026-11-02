@@ -70,7 +70,8 @@ div[data-testid="stVerticalBlock"] { gap: .55rem; }
 .vd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 4px; }
 .vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; border-radius: 6px; padding: 2px 8px; font-size: 13px; line-height: 1.35; }
 </style>""", unsafe_allow_html=True)
-s1, s2, s3, s4 = st.columns([2, 2, 3, 4])                 # một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc)
+# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · 🗑 xóa dòng (điền khi đã chọn dòng)
+s1, s2, s3, s4, s5 = st.columns([2, 2, 3, 4, 0.5], vertical_alignment='bottom')
 batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
 sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
@@ -254,6 +255,46 @@ def _bang_con_cho():
         _phien_kho.clear()
         raise KhoLoi(f'bảng {ten_bang} không còn ở phiên {batch_id} (máy khác vừa chạy lại Bước 4, bảng cũ đã dời vào _cu_…) — chưa '
                      'ghi gì; bấm ↻ Đọc lại để mở bảng hiện tại')
+
+
+# ---- 🗑 xóa dòng thừa (ô nhỏ cạnh ô Dòng): hỏi lại trong popover; xóa xong sang dòng kế và nạp lại form — không cần ↻ Đọc lại
+with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏi bảng (dòng thừa, trùng)', width='stretch'):
+    khong_xoa = ra_soat.ly_do_khong_xoa(rows, row)
+    st.markdown(f'Xóa hẳn dòng **{html.escape(row["_id"] or "(không ID)")}** — {html.escape(str(row.get("H") or "(chưa có tên)"))} '
+                'khỏi bảng rà soát?')
+    st.caption('Chỉ cho dòng thừa (trùng): dòng đã xóa không còn trong bảng và không vào báo cáo Bước 5 — muốn giữ dấu vết trong báo '
+               'cáo thì đặt Loại bỏ. ' + ('Nội dung dòng ghi vào tab _NHAT_KY của Sheet.' if KHO
+                                           else 'Bảng được sao lưu vào log/sao_luu_ra_soat/ trước khi xóa.'))
+    if khong_xoa:
+        st.warning(khong_xoa)
+    if st.button('Xóa dòng này', key='rs_xoa_dong', type='primary', disabled=bool(khong_xoa), width='stretch'):
+        if get_runner().is_running() and batch_id in get_runner().status()['argv']:
+            st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
+        else:
+            ke = ra_soat.dong_ke_id(view, idx) or (view[idx - 1]['_id'] if idx > 0 else None)     # tính trước khi xóa
+            try:
+                if KHO:
+                    _bang_con_cho()
+                    kq, _ = review.xoa_dong_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), row['_id'])
+                    _rows_kho.clear(sheet.id, mtime, b)
+                    st.session_state[CANH_BAO] = [f'Lần xóa dòng {row["_id"]} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]
+                else:
+                    review.xoa_dong_review(sheet, row['_id'], backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'], mtime=mtime)
+                    _rows.clear()
+                st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
+                if ke:
+                    st.session_state[key_cur] = ke
+                st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng kế
+                st.session_state['ra_soat_flash'] = f'Đã xóa dòng {row["_id"]}'
+                st.rerun()
+            except review.BangDaDoi:
+                st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại rồi xóa lại.')
+            except PermissionError:
+                st.error('Không xóa được: bảng đang mở trong Excel. Đóng Excel rồi bấm Xóa dòng này lại.')
+            except (KhoLoi, ValueError, KeyError) as e:          # ID không còn / trùng; lỗi kho (mất mạng, bảng đổi chỗ dòng lúc xóa…)
+                st.error(f'Không xóa được dòng: {e.args[0] if e.args else e}')
+            except OSError as e:
+                st.error(f'Không xóa được dòng: {e}')
 
 
 with left.container(height=H, border=False):

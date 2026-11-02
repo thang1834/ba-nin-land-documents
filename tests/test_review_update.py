@@ -50,3 +50,34 @@ def test_update_review_roundtrip(tmp_path):
     out, removed, unreviewed = exporter.merge_review(rows, got)
     assert unreviewed == 0 and len(removed) == 1 and [r['_id'] for r in out] == ['HS1#1', 'HS2#tay1']
     assert out[0]['_issues'][0].startswith('Người kiểm sửa: C: AB 444 429 → AB 344129')
+
+
+def test_xoa_dong_review_xoa_han_dong_sao_luu_va_buoc5_khong_con(tmp_path):
+    """Nút 🗑 trang Rà soát (02/11/2026): xóa hẳn dòng thừa khỏi ra_soat.xlsx — sao lưu trước, định dạng dòng khác còn nguyên, Bước 5
+    không còn dòng đó; ID không có / trùng / mtime cũ → lỗi, không xóa gì."""
+    rows = [_row('HS1#1', 'HS1', C='AB 1', H='A'), _row('HS1#2', 'HS1', H='B'), _row('HS2#1', 'HS2', H='C')]
+    p = tmp_path / 'ra_soat.xlsx'
+    review.write_review(p, rows, [], {'HS1': (1, 1), 'HS2': (1, 1)})
+    review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'HS1', 'H': 'Thừa'}])
+    with pytest.raises(review.BangDaDoi):
+        review.xoa_dong_review(p, 'HS1#2', mtime=p.stat().st_mtime - 5)
+    with pytest.raises(KeyError):
+        review.xoa_dong_review(p, 'KHONG#9')
+    cu = review.xoa_dong_review(p, 'HS1#2', backup_dir=tmp_path / 'bk')
+    assert cu['ID dòng'] == 'HS1#2' and cu['H · Họ và tên'] == 'B' and len(list((tmp_path / 'bk').glob('*.xlsx'))) == 1
+    review.xoa_dong_review(p, 'HS1#tay1')
+    got = review.read_review(p)
+    assert [r['_id'] for r in got] == ['HS1#1', 'HS2#1'] and got[1]['H'] == 'C'
+    ws = openpyxl.load_workbook(p)[review.SHEET]
+    assert ws.cell(3, review._header_map(ws)['D · Ngày cấp GCN']).fill.fgColor.rgb == 'FFFFFF00'   # dòng HS2#1 dời lên giữ ô vàng
+    out, _, _ = load_script('5_export_ocr_report.py').merge_review(rows, got)
+    assert [r['_id'] for r in out] == ['HS1#1', 'HS2#1']
+
+    review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'x'}])
+    wb = openpyxl.load_workbook(p)
+    ws = wb[review.SHEET]
+    ws.cell(4, review._header_map(ws)['ID dòng']).value = 'HS2#1'                  # sao chép dòng trong Excel quên đổi ID
+    wb.save(p)
+    with pytest.raises(ValueError, match='có ở 2 dòng'):
+        review.xoa_dong_review(p, 'HS2#1')
+    assert len(review.read_review(p)) == 3
