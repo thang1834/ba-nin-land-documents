@@ -459,7 +459,8 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
 
 
 def test_vw_moi_tai_lieu_noi_cung_mot_cach():
-    """Người dùng chốt 29/10/2026 (T10-105): V/W máy tính từ T/U (tờ < 55 thì cộng 100), Bước 5 tính lại khi trống, người kiểm sửa tay
+    """Người dùng chốt 29/10/2026 (T10-105): V/W máy tính từ T/U (02/11/2026: theo bảng quy đổi tờ của địa bàn — Việt Yên tờ < 55
+    cộng 100, Cẩm Lý theo bảng của xã), Bước 5 tính lại khi trống, người kiểm sửa tay
     khi khác bản đồ địa chính — đúng như mã (validate.to_thua_bddc). Trước đó Hướng dẫn chi tiết mục 6 xếp V/W vào cột công thức
     'không nhập tay', docs/bao-tri.md bảo 'tra bản đồ địa chính hiện hành để điền'."""
     md = _huong_dan().noi_dung(hoi_dap=False)
@@ -474,8 +475,11 @@ def test_vw_moi_tai_lieu_noi_cung_mot_cach():
         for ln in dong:
             if 'không nhập tay' in ln:
                 la.append(f'{ten}: V/W nằm trong câu "không nhập tay": {ln.strip()[:90]}')
-            elif not ('55' in ln and ('100' in ln) and 'sửa tay' in ln):
-                la.append(f'{ten}: câu V/W thiếu quy tắc tờ < 55 cộng 100 hoặc "sửa tay": {ln.strip()[:90]}')
+            elif not ('55' in ln and '100' in ln and '176' in ln and 'sửa tay' in ln):
+                la.append(f'{ten}: câu V/W thiếu quy đổi tờ theo địa bàn (Việt Yên tờ < 55 cộng 100, Cẩm Lý Đan Hội cũ cộng 176) '
+                          f'hoặc "sửa tay": {ln.strip()[:90]}')
+            elif 'Việt Yên' not in ln:
+                la.append(f'{ten}: câu V/W không nói "tờ < 55 cộng 100" chỉ của Việt Yên (người dùng chốt 02/11/2026): {ln.strip()[:90]}')
             if 'tra bản đồ địa chính hiện hành để điền' in ln:
                 la.append(f'{ten}: còn "tra bản đồ địa chính hiện hành để điền"')
     assert not la, '\n'.join(la)

@@ -60,6 +60,19 @@ THON_FILE = 'thon.json'                           # danh sách thôn / TDP của
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
 BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
 BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
+
+# Quy đổi tờ ghi trên GCN (T) → tờ bản đồ địa chính hiện hành (V) theo địa bàn — validate.to_thua_bddc. Người dùng chốt 02/11/2026:
+# "tờ < 55 cộng 100" (chốt 23/10/2026) chỉ đúng với Việt Yên; Cẩm Lý theo bảng "Quy đổi tờ bản đồ" của xã (tờ 1–129 Cẩm Lý cũ giữ số,
+# 130–176 = Vũ Xá cũ 1–47, 177–250 = Đan Hội cũ 1–74). "xa_cu": chọn mục theo tên xã cũ trong địa chỉ thửa trên GCN; "to_doi_thua":
+# tờ mới đã đánh lại số thửa (bảng ghi "đã đổi") — thửa trên GCN là số cũ, W để người kiểm điền. Địa bàn không có ở đây → V/W để trống.
+QUY_DOI_TO = {
+    'bac_ninh/viet_yen': {'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 9999, 'cong': 0}]},
+    'bac_ninh/cam_ly': {'xa_cu': [
+        {'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 250, 'cong': 0},   # 1–129 số cũ = số mới; GCN cấp sau sáp nhập ghi "xã Cẩm Lý" + tờ mới 1–250
+        {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129, 'to_doi_thua': [*range(130, 139), 147]},
+        {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230, 231, 232, 234]},
+    ]},
+}
 BAN_DO_BO_MAU = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']   # màu viền gợi ý cho bộ 1, 2, 3…
 CAU_HINH_FILE_NAME = 'cau_hinh.json'
 THU_MUC_DAU_VAO = ('excel', 'ho_so_quet', 'ban_do', 'bieu_mau_da_ky')
