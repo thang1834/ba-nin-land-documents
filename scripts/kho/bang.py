@@ -24,6 +24,7 @@ Số lời gọi: doc 1 đọc; upsert_theo_khoa 2 đọc + 1 ghi (+1 ghi nhật
 +1 đọc thông tin bảng lần đầu); thay_tab 1 ghi (+1 đọc lần đầu). Thông tin bảng (sheetId, locale) đọc một lần rồi nhớ trong đối tượng.
 """
 
+import json
 import re
 import secrets
 from dataclasses import dataclass, field
@@ -398,6 +399,44 @@ class Bang:
         if rq:
             self.sr.sheets_cap_nhat(ref.file_id, rq)
         return bo
+
+    # ---------- xóa dòng ----------
+    def xoa_dong(self, ref, khoa, gia_tri, cot):
+        """Xóa hẳn dòng có cột `khoa` = `gia_tri` (dòng thừa của bảng cộng tác — nút 🗑 trang Rà soát). Sheets không có xóa có điều
+        kiện: đọc cả tab, deleteDimension theo số dòng, đọc lại cột khóa. Dòng bị dời trong lúc xóa (có người xóa / sắp xếp xen giữa)
+        nên lỡ xóa dòng của khóa khác → thêm lại dòng đó theo bản đọc trước khi xóa (cuối bảng, định dạng như dòng mới — cot) rồi
+        KhoLoi (dòng cần xóa vẫn còn — bấm lại). Nội dung dòng vừa xóa ghi vào _NHAT_KY (cột '(xóa dòng)', cũ = các ô dạng JSON).
+        Số lời gọi: 2 đọc + 1 ghi + 1 ghi nhật ký. → (KetQua, {tiêu đề: giá trị} của dòng vừa xóa). KeyError khi không có khóa,
+        ValueError khi khóa có ở nhiều dòng."""
+        tieu_de, du_lieu = self._doc_bang(ref)
+        vt = self._vi_tri(tieu_de)
+        if khoa not in vt:
+            raise KhoLoi(f'Tab "{ref.tab}" thiếu cột khóa "{khoa}"')
+        theo_khoa = {}
+        for so, d in du_lieu:
+            if k := kieu.chuoi(d[vt[khoa]] if vt[khoa] < len(d) else ''):
+                theo_khoa.setdefault(k, []).append((so, d))
+        hang = theo_khoa.get(gia_tri, [])
+        if not hang:
+            raise KeyError(f'Không có dòng {khoa} "{gia_tri}" trong "{ref.tab}"')
+        if len(hang) > 1:
+            raise ValueError(f'{khoa} "{gia_tri}" có ở {len(hang)} dòng (dòng {", ".join(str(so) for so, _ in hang)} của "{ref.tab}") — '
+                             'xóa dòng thừa trên Sheet')
+        so, d = hang[0]
+        cu = {t: (d[i] if i < len(d) else '') for t, i in vt.items()}
+        self.sr.sheets_cap_nhat(ref.file_id, [{'deleteDimension': {'range': {
+            'sheetId': self.sheet_id(ref), 'dimension': 'ROWS', 'startIndex': so - 1, 'endIndex': so}}}])
+        con = {k for _, k in self._cot_khoa(ref, vt, khoa)}
+        kq = KetQua()
+        if gia_tri in con:                                  # dòng dời trong lúc xóa: đã xóa dòng của khóa khác
+            mat = [k for k, ds in theo_khoa.items() if k != gia_tri and len(ds) == 1 and k not in con]
+            dong = [{t: (theo_khoa[k][0][1][i] if i < len(theo_khoa[k][0][1]) else '') for t, i in vt.items()} for k in mat]
+            if dong:
+                self._them(ref, {c.ten: c for c in cot}, dong, tieu_de, kq, khoa)
+            raise KhoLoi(f'Bảng "{ref.tab}" đổi chỗ dòng trong lúc xóa nên đã xóa nhầm dòng {", ".join(mat) or "khác"}'
+                         + (' — đã thêm lại dòng đó ở cuối bảng' if dong else '') + f'; dòng {gia_tri} chưa bị xóa, bấm xóa lại')
+        self._nhat_ky(ref, [(gia_tri, '(xóa dòng)', json.dumps(cu, ensure_ascii=False, default=str), '')], kq)
+        return kq, cu
 
     # ---------- thay cả tab ----------
     def thay_tab(self, ref, tieu_de, dong, cot=()):

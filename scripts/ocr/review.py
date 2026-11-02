@@ -423,6 +423,34 @@ def _ghi_review(path, changes, new_rows, backup_dir):
     return len(changes), n_add
 
 
+def xoa_dong_review(path, row_id, backup_dir=None, mtime=None):
+    """Xóa hẳn dòng ID `row_id` khỏi tab Rà soát của bảng xlsx (dòng thừa — nút 🗑 của trang Rà soát). Cùng khóa ghi, kiểm mtime
+    (BangDaDoi), sao lưu và ghi qua tên tạm như update_review. → {tiêu đề: giá trị} của dòng vừa xóa. KeyError khi không có ID,
+    ValueError khi ID có ở nhiều dòng (không đoán dòng nào thừa), PermissionError khi file đang mở."""
+    import shutil
+    from datetime import datetime as _dt
+    path = Path(path)
+    with _KHOA_GHI:
+        if mtime is not None and path.stat().st_mtime != mtime:
+            raise BangDaDoi(f'{path.name} đã đổi sau khi nạp')
+        wb = openpyxl.load_workbook(path)
+        ws = wb[SHEET]
+        hm = _header_map(ws)
+        hang = [r for r in range(2, ws.max_row + 1) if _chu(ws.cell(r, hm['ID dòng']).value) == row_id]
+        if not hang:
+            raise KeyError(f'Không có dòng ID "{row_id}" trong {path.name}')
+        if len(hang) > 1:
+            raise ValueError(f'ID "{row_id}" có ở {len(hang)} dòng (dòng {", ".join(map(str, hang))} của {path.name}) — xóa dòng thừa bằng '
+                             'Excel')
+        cu = {ten: ws.cell(hang[0], c).value for ten, c in hm.items()}
+        ws.delete_rows(hang[0])
+        if backup_dir:
+            Path(backup_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
+        _luu_qua_tam(wb, path)
+    return cu
+
+
 # ---------- OCR theo đơn vị (29/10/2026): nối dòng hồ sơ mới vào bảng đang rà soát ----------
 def id_cho_loi(ma):
     """ID dòng chờ của hồ sơ lỗi khi OCR ở phiên OCR theo đơn vị (4_ocr_processor._dong_ho_so_loi): '<Mã>#0' — không trùng dòng máy
@@ -803,6 +831,12 @@ def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
         else:
             raise KhoLoi(f'Không thêm được dòng tay cho {ma}: ID trùng liên tục')
     return kq, so_them
+
+
+def xoa_dong_ra_soat_sheets(b, ref, row_id):
+    """Như xoa_dong_review trên Google Sheet (Bang.xoa_dong: kiểm lại sau khi xóa, nội dung dòng vào _NHAT_KY). → (KetQua, dòng vừa
+    xóa)."""
+    return b.xoa_dong(ref, 'ID dòng', row_id, cot_sheets())
 
 
 # ---------- chuyển giữa bảng xlsx trên máy và Google Sheet (kho_chuyen_len.py / kho_keo_ve.py) ----------
