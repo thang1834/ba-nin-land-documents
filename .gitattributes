@@ -1,3 +1,4 @@
-# Kho lưu LF (file trên máy đang lẫn CRLF/LF); khi checkout theo core.autocrlf của máy. .bat luôn CRLF cho cmd.exe
+# Kho lưu LF (file trên máy đang lẫn CRLF/LF); khi checkout theo core.autocrlf của máy. .bat luôn CRLF cho cmd.exe, .command luôn LF cho bash macOS
 * text=auto
 *.bat text eol=crlf
+*.command text eol=lf

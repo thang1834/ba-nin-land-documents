@@ -120,6 +120,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--python-flag': 'tham số Nuitka trong docs/dong-goi.md',
     '--ngay': 'docs/cac-buoc.md nói rõ bao_cao_ngay KHÔNG có --ngay',
     '--tao-chuan-tu-': 'viết tắt --tao-chuan-tu-{ra-soat,dot} trong docs',
+    '--install': 'tham số của xcode-select (cài Xcode Command Line Tools, docs/dong-goi.md mục 8)',
     '--upgrade': 'tham số của pip (pip install --upgrade …) trong HUONG_DAN / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',

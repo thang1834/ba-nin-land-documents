@@ -6,7 +6,7 @@
 
 Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
 
-Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7).
+Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7); máy Mac dùng bản đó dựng trên Mac (mục 8).
 
 Mục lục
 
@@ -17,6 +17,7 @@ Mục lục
 5. [Mức bảo vệ](#5-mức-bảo-vệ)
 6. [Lỗi khi dựng](#6-lỗi-khi-dựng)
 7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr)
+8. [Bản macOS (chỉ Rà soát OCR)](#8-bản-macos-chỉ-rà-soát-ocr)
 
 ---
 
@@ -175,3 +176,46 @@ Cách dùng:
 3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
 
 Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`.
+
+---
+
+## 8. Bản macOS (chỉ Rà soát OCR)
+
+Từ 02/11/2026. Mac chỉ có bản Rà soát OCR, vì bản đầy đủ cần MicroStation, Tesseract… của Windows. Chạy `dong_goi.py` trên macOS mà thiếu `--chi-ra-soat` thì dừng ngay.
+
+**Nuitka không biên dịch chéo**, nên phải dựng trên một máy Mac **cùng loại chip** với máy nhận: Apple Silicon (M1…) hoặc Intel.
+
+Máy Mac dựng cần:
+- Python 3.13 từ python.org (`python3.13`);
+- Xcode Command Line Tools (`xcode-select --install`): Nuitka dùng `clang`, không cần `vcvars`;
+- `python3.13 -m pip install -r requirements.txt -r dong_goi/requirements.txt`.
+
+Dựng:
+
+```bash
+python3.13 -X utf8 dong_goi/dong_goi.py --chi-ra-soat
+```
+
+Ra `dist/BaNin_RaSoat_mac_<yyyymmdd>_<commit>.zip`. Thư mục dựng mặc định là `~/GTDD_DONG_GOI`, đường dẫn phải không dấu.
+
+Khác bản Windows:
+- Mã biên dịch thành `.so`, không phải `.pyd`.
+- **Gói không kèm Python**: Python framework của macOS chép sang máy khác không chạy được. Thay vào đó, gốc gói có:
+  - `requirements.txt` (trừ pytest, pywin32);
+  - `constraints.txt` (`pip freeze` của máy dựng).
+- Gói có `chay_giao_dien.command` thay cho các file `.bat` (`dong_goi.CHI_WINDOWS` / `CHI_MAC`). Bit chạy được đặt khi dựng, vì git trên Windows không giữ bit này. `.gitattributes` giữ file `.command` ở dạng LF.
+- Bước kiểm [7] dựng venv `~/GTDD_DONG_GOI/py_mac` giống cách `chay_giao_dien.command` làm, rồi chạy cả bộ test bằng venv đó.
+
+Máy nhận:
+1. Cài **Python 3.13** từ https://www.python.org/downloads/macos/.
+2. Giải nén ZIP (ví dụ vào thư mục Home, được `~/BaNin_RaSoat`).
+3. Bấm đúp `chay_giao_dien.command`. Nếu macOS chặn vì "không xác định nhà phát triển": chuột phải → Mở → Mở.
+4. Lần đầu (cần mạng, vài phút), file này:
+   - tạo `python/` bằng venv từ `python3.13` của máy;
+   - cài thư viện đúng bản máy dựng;
+   - bỏ cờ cách ly (`xattr -dr com.apple.quarantine`) để macOS cho nạp `.so`.
+5. Trình duyệt mở `http://127.0.0.1:8501`. Đóng cửa sổ Terminal là tắt giao diện.
+
+Chép phiên giống mục 7, chỉ khác dấu `/`: `~/BaNin_RaSoat/data/<tỉnh>/<phường>/dot/<mã phiên>/`.
+
+Lỗi thư viện hay lỗi `python/` thì xóa thư mục `python/` rồi bấm lại.
