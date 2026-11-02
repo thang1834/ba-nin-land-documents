@@ -148,7 +148,7 @@ chay_giao_dien.bat
 - `ocr.review.read_review(full=True)` + `update_review` ghi theo ID dòng.
 - Khung ảnh `ui/core/image_viewer.py` nhúng mọi trang GCN/GT của dòng dạng JPEG cạnh dài 2200 px trong iframe (`ui/trang/nhung.py`: `st.iframe`, Streamlit cũ chưa có thì `components.html` — bản mới báo khấu hao `components.html` trên console); zoom/kéo/chuyển trang/toàn màn hình chạy ở trình duyệt không rerun, trạng thái nhớ qua sessionStorage.
 - Nút "Mở rộng" mở cùng khung trong `st.dialog`.
-- Chọn hai cấp Hồ sơ → Dòng người–thửa (`ra_soat.nhan_ho_so`); dòng hiện tại nhớ theo `_id` (`ui/core/ra_soat.py`) nên "Lưu và sang dòng kế" đúng cả khi dòng vừa lưu rời bộ lọc.
+- Chọn hai cấp Hồ sơ → Dòng người–thửa (`ra_soat.nhan_ho_so`; hồ sơ đang chọn có `👉 ` đầu nhãn — `dang_xem`, đọc `st.session_state[k_hs]` trước khi vẽ ô nên lựa chọn vừa bấm giải mã theo nhãn lượt trước, ô có key là danh tính nên nhãn đổi không mất lựa chọn); dòng hiện tại nhớ theo `_id` (`ui/core/ra_soat.py`) nên "Lưu và sang dòng kế" đúng cả khi dòng vừa lưu rời bộ lọc.
 - Phần đầu trang gọn một hàng, vấn đề dạng chip, nút **?** hướng dẫn (`ra_soat.HUONG_DAN_NGAN`).
 - Form cuộn riêng cao bằng khung ảnh.
 - Phím tắt Ctrl+Enter / Ctrl+Shift+Enter. Hai nút **Lưu** / **Lưu và sang dòng kế** đặt `wrap=True`: ở 1366×768 nửa cột form còn khoảng 66 px cho nhãn (gợi ý phím tắt vẽ trong nút) — nhãn xuống dòng thay vì cắt thành "Lưu và s…" (29/10/2026, rà soát T6-108; cần kiểm bằng mắt trên màn 1366×768).

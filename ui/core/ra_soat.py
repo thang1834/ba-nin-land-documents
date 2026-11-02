@@ -17,7 +17,7 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **Lưu** / **Lưu và sang dòng kế**. Chip vàng phía trên là vấn đề máy phát hiện.
 
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
-Ô 🟨 trong form là ô máy đọc không chắc.
+👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
 | Phím (ngoài ảnh) | |
 |---|---|
@@ -91,12 +91,13 @@ def nhan_dong(row):
     return f'{MAU[muc_canh_bao(row)]} {row["_id"]} — {row.get("H") or "(chưa có tên)"} — {row["_trang_thai"]}'
 
 
-def nhan_ho_so(ma, rows):
-    """'🔴 DA 908762 — 2 dòng · 0/2 đã kiểm' cho selectbox Hồ sơ: chấm màu = mức cảnh báo nặng nhất trong các dòng."""
+def nhan_ho_so(ma, rows, dang_xem=False):
+    """'🔴 DA 908762 — 2 dòng · 0/2 đã kiểm' cho selectbox Hồ sơ: chấm màu = mức cảnh báo nặng nhất trong các dòng. dang_xem:
+    hồ sơ đang chọn thêm '👉 ' đầu nhãn — mở danh sách vẫn thấy mình đang ở hồ sơ nào; chọn hồ sơ khác thì dấu dời theo."""
     thu_tu = ['do', 'xanh', 'vang', '']
     muc = min((muc_canh_bao(r) for r in rows), key=thu_tu.index, default='')
     xong = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_CHUA)
-    return f'{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
+    return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
 
 
 def widget_key(col, row_id, mtime):
