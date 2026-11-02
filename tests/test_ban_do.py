@@ -99,6 +99,21 @@ def test_ghep_text_roi_nhieu_level_va_canh_bao():
     assert tk['nhan_ngoai_da_giac'] == {'So': 1} and tk['level_so_thua'] == 'So'
 
 
+def test_ghep_nhan_vao_da_giac_nho_nhat_chua_no():
+    """Mạng đường / mương nối thành một mặt mà khối thửa bên trong không chạm mép (hở > 5 cm): mặt đường bao trùm cả khối vì thuật
+    toán mặt không trừ lỗ. Nhãn vào đa giác NHỎ NHẤT chứa nó; trước 31/10/2026 vào đa giác đầu tiên nên mặt đường nuốt số cả khối
+    (tờ NN Đan Hội 67: một mặt 50 ha giữ 400 số, 253/706 thửa có số)."""
+    duong = [(0, 0), (40, 0), (40, 30), (0, 30)]                     # mép ngoài dải đường, bao cả khối bên trong
+    khoi = _hai_o()
+    khoi = [[(x + 5, y + 5) for x, y in o] for o in khoi]            # hai ô 10×10 trong lòng, không chạm mép đường
+    texts = [{'level': 'L1', 'lines': ['12', '100', 'LUC'], 'x': 10, 'y': 10},
+             {'level': 'L1', 'lines': ['13', '100', 'LUC'], 'x': 20, 'y': 10},
+             {'level': 'L1', 'lines': ['14', 'DGT'], 'x': 35, 'y': 25}]      # nhãn của chính dải đường
+    thua, tk = ghep.ghep([duong, *khoi], texts, MA, so_to=81)
+    assert [t['so_thua'] for t in thua] == [14, 12, 13] and tk['co_so_thua'] == 3
+    assert not any('nhiều số thửa' in t['canh_bao'] for t in thua)
+
+
 def test_ghep_khong_nhan():
     thua, tk = ghep.ghep(_hai_o(), [], MA, so_to=1)
     assert all(t['so_thua'] is None and 'không có số thửa' in t['canh_bao'] for t in thua) and tk['co_so_thua'] == 0
@@ -145,6 +160,34 @@ def test_xu_ly_ban_ve_gan_nhu_trong():
             kq = X.xu_ly({'doan': doan, 'texts': []}, 302, MA, level=level)
             assert kq['thua'] == [] and kq['thong_ke']['so_da_giac'] == 0
             assert kq['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
+
+
+def test_xu_ly_bo_level_ky_hieu_quanh_nhan():
+    """Như tờ NN Đan Hội 64/66/70/71 (31/10/2026): Level 11 vẽ hình thoi 1,25 m quanh mỗi số thửa — mỗi hình chứa đúng một nhãn nên
+    trước đây điểm cao hơn Level 10 (ranh thật, có nhãn rơi ngoài đa giác) và tờ thành toàn hình thoi 0,8 m². Hình nhỏ hơn 1/10
+    diện tích ghi trên nhãn của nó là ký hiệu, không tính là thửa có số."""
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807                                         # VN-2000 Bắc Giang để qua kiểm tra khung
+    ranh = [[(x0 + 20 * i, y0 + 20 * j), (x0 + 20 * i + 20, y0 + 20 * j)] for i in range(4) for j in range(3)] \
+        + [[(x0 + 20 * i, y0 + 20 * j), (x0 + 20 * i, y0 + 20 * j + 20)] for i in range(5) for j in range(2)]
+    tam = [(x0 + 20 * i + 10, y0 + 20 * j + 10) for j in range(2) for i in range(4)][:7] + [(x0 - 30, y0 + 10)]  # ô cuối không nhãn, 1 nhãn ngoài ranh
+    texts, thoi = [], []
+    for k, (x, y) in enumerate(tam):
+        texts.append({'level': 'Level 53', 'lines': [str(12 + k), '400', 'LUC', 'Vũ Trí Phương', 'Thôn Triệu'], 'x': x, 'y': y})
+        dinh = [(x, y + 0.625), (x + 0.625, y), (x, y - 0.625), (x - 0.625, y)]
+        thoi += [[a, b] for a, b in zip(dinh, dinh[1:] + dinh[:1])]
+    raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': p} for p in ranh]
+           + [{'level': 'Level 11', 'kind': 'line', 'pts': p} for p in thoi], 'texts': texts}
+    log = []
+    kq = X.xu_ly(raw, 70, MA, log=log.append)
+    assert kq['level_ranh'] == 'Level 10' and len(kq['thua']) == 8 and not kq['loi']
+    assert sorted(t['so_thua'] for t in kq['thua'] if t['so_thua']) == list(range(12, 19))
+    assert all(t['dien_tich_tinh'] == 400.0 for t in kq['thua'])
+    assert any('"Level 11": 8 đa giác, 8 có số thửa (0 duy nhất, 8 là ký hiệu quanh nhãn)' in s for s in log)
+    ep = X.xu_ly(raw, 70, MA, level='Level 11')                      # ép level ký hiệu vẫn được, nhưng điểm không tính
+    assert len(ep['thua']) == 8 and X._diem(ep['thua'], ep['thong_ke'])[1:] == (0, 8)
+    assert not X._ky_hieu({'dien_tich': None, 'dien_tich_tinh': 0.8})          # không có diện tích nhãn: không xét
+    assert not X._ky_hieu({'dien_tich': 4.0, 'dien_tich_tinh': 3.9})            # thửa nhỏ thật (mộ, ki-ốt)
 
 
 def test_doc_ban_ve_gan_nhu_trong_ghi_to_kem_loi(tmp_path, capsys):

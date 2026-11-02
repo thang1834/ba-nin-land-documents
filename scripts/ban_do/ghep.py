@@ -19,12 +19,12 @@ LECH_DIEN_TICH_M2 = 1.0
 LECH_DIEN_TICH_TY_LE = 0.01
 
 
-def _tim_da_giac(p, da_giac, khung):
-    for i, pts in enumerate(da_giac):
-        k = khung[i]
-        if k[0] <= p[0] <= k[2] and k[1] <= p[1] <= k[3] and hinh_hoc.diem_trong_da_giac(p, pts):
-            return i
-    return None
+def _tim_da_giac(p, da_giac, khung, dien_tich):
+    """Đa giác NHỎ NHẤT chứa điểm p: mặt đường / mương bao trùm khối thửa không chạm mép (thuật toán mặt không trừ lỗ) thì nhãn
+    trong khối vẫn vào thửa của nó — trước 31/10/2026 lấy đa giác đầu tiên, tờ NN Đan Hội 67 một mặt 50 ha nuốt 400 số."""
+    chua = [i for i, pts in enumerate(da_giac)
+            if khung[i][0] <= p[0] <= khung[i][2] and khung[i][1] <= p[1] <= khung[i][3] and hinh_hoc.diem_trong_da_giac(p, pts)]
+    return min(chua, key=dien_tich.__getitem__) if chua else None
 
 
 def ghep(da_giac, texts, ma_loai_dat, so_to=None):
@@ -34,10 +34,11 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None):
       ghi_chu, vn2000, canh_bao (chuỗi, '' nếu ổn).
     """
     khung = [hinh_hoc.khung_bao(p) for p in da_giac]
+    dt = [abs(hinh_hoc.dien_tich(p)) for p in da_giac]
     gom = [defaultdict(list) for _ in da_giac]     # mỗi đa giác: loại → [(giá trị, level, là dòng đầu text node)]
     nhan_ngoai = Counter()
     for t in nhan.giai_ma_texts(texts):
-        i = _tim_da_giac((t['x'], t['y']), da_giac, khung)
+        i = _tim_da_giac((t['x'], t['y']), da_giac, khung, dt)
         dong = [unicodedata.normalize('NFC', d) for d in nhan.tach_dong(t['lines'])]   # nhãn DGN Unicode có thể lưu dấu rời
         if i is None:
             if len(t['lines']) > 1 or any(nhan.phan_loai(d, ma_loai_dat)[0] == 'so' for d in dong):

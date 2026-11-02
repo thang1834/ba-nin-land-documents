@@ -2,7 +2,7 @@
 Xuất thửa đất từ bản đồ địa chính DGN (MicroStation V8) ra JSON cho trang Bản đồ.
 
 Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (level ranh
-tự chọn = level có nhiều đoạn nhất, hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
+tự chọn = level dựng được nhiều thửa có số nhất, bỏ hình ký hiệu quanh nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
 chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<bộ>/<tờ>.json.
 
 Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ truoc_quy_hoach; bỏ --bo = bộ chính
@@ -61,11 +61,23 @@ def cac_level_ung_vien(doan, toi_da=8, it_nhat=20):
     return [lv for lv, n in dem.most_common(toi_da) if n >= it_nhat] or [lv for lv, n in dem.most_common(1)]
 
 
+TY_LE_KY_HIEU = 0.1                   # đa giác nhỏ hơn từng này lần diện tích ghi trên nhãn của nó: ký hiệu quanh nhãn, không phải thửa
+
+
+def _ky_hieu(t):
+    return bool(t['dien_tich']) and t['dien_tich_tinh'] < TY_LE_KY_HIEU * t['dien_tich']
+
+
 def _diem(thua, tk):
     """Điểm = số thửa duy nhất − 0,3 × đa giác không nhãn − 1 × thửa trùng số (so với sổ theo dõi trên 3 tờ khó 92/117/153,
-    công thức này chọn đúng level khớp sổ nhất; chỉ đếm "có số thửa" thì chọn nhầm lưới/khung)."""
-    duy_nhat = len({t['so_thua'] for t in thua if t['so_thua'] is not None})
-    return duy_nhat - 0.3 * (tk['so_da_giac'] - tk['co_so_thua']) - 1.0 * (tk['co_so_thua'] - duy_nhat), duy_nhat
+    công thức này chọn đúng level khớp sổ nhất; chỉ đếm "có số thửa" thì chọn nhầm lưới/khung). Đa giác có số thửa mà diện tích
+    tính nhỏ hơn TY_LE_KY_HIEU × diện tích nhãn của nó tính như đa giác không nhãn: đó là ký hiệu vẽ quanh nhãn, không phải ranh
+    (tờ NN Đan Hội 64/66/70/71: hình thoi 0,8 m² quanh mỗi số thửa ở Level 11 — mỗi hình chứa đúng một số nên trước 31/10/2026
+    level đó điểm cao nhất, trang Bản đồ hiện toàn hình thoi tí hon thay cho thửa). → (điểm, số thửa duy nhất, số đa giác ký hiệu)."""
+    co_so = [t['so_thua'] for t in thua if t['so_thua'] is not None and not _ky_hieu(t)]
+    duy_nhat = len(set(co_so))
+    return (duy_nhat - 0.3 * (tk['so_da_giac'] - len(co_so)) - 1.0 * (len(co_so) - duy_nhat), duy_nhat,
+            tk['co_so_thua'] - len(co_so))
 
 
 def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KINH_TUYEN_TRUC,
@@ -85,8 +97,9 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     def thu(tap):
         da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap])
         thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to)
-        diem, duy_nhat = _diem(thua, tk)
-        log(f'  level "{"+".join(sorted(tap))}": {tk["so_da_giac"]} đa giác, {tk["co_so_thua"]} có số thửa ({duy_nhat} duy nhất) → điểm {diem:.1f}')
+        diem, duy_nhat, ky_hieu = _diem(thua, tk)
+        log(f'  level "{"+".join(sorted(tap))}": {tk["so_da_giac"]} đa giác, {tk["co_so_thua"]} có số thửa ({duy_nhat} duy nhất'
+            + (f', {ky_hieu} là ký hiệu quanh nhãn' if ky_hieu else '') + f') → điểm {diem:.1f}')
         return (diem, tap, da_giac, tk_hinh, thua, tk)
 
     ung_vien = cac_level_ung_vien(doan)                # rỗng: không có đoạn nào làm ranh thửa được
