@@ -32,7 +32,7 @@ def excel_gia(tmp_path):
 
 def ho_so_gia(tmp_path):
     """Bộ hồ sơ quét: một hồ sơ đủ GCN+GT, mỗi PDF một trang trắng (PDF không mở được thì Bước 0 cảnh báo và không tính mã hồ sơ —
-    tests/test_rs_c2c_buoc4_ocr.py)."""
+    tests/test_rs_cac_buoc.py::TestC2cBuoc4Ocr)."""
     from test_ocr_dot import _pdf_trang
     src = tmp_path / 'bo'
     (src / 'AB 1').mkdir(parents=True)

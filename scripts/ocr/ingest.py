@@ -14,6 +14,8 @@ mã lấy theo tên thư mục, tên đầy đủ "<Mã> - GCN.pdf" (ten_day_du 
 nhận / tải lên đặt bản sao bằng tên đầy đủ.
 OCR theo đơn vị (29/10/2026): nguồn là dau_vao/ho_so_quet/<đơn vị>/ (phan_tich_nguon: mã → file), Bước 4 chỉ tiếp nhận hồ sơ chưa OCR
 vào ho_so/ đang có của phiên (ingest_bo_sung); tải lên từ giao diện đặt thẳng vào <đơn vị>/<Mã>/ (tep_tai_len, luu_tai_len).
+Ảnh chụp (02/11/2026, chỉ trên máy): JPG/PNG/TIF trong <Mã>/ hoặc tên "<Mã> - GCN 1.jpg" được ghép thành "<Mã> - GCN.pdf" /
+"<Mã> - GT.pdf" (ghep_anh_cay — Bước 4 trước khi OCR, luu_tai_len ngay khi nhận); ảnh gốc chuyển vào <Mã>/_anh_da_ghep/.
 """
 
 import hashlib
@@ -125,6 +127,7 @@ def extract_zip(zpath, dest):
 
 
 THU_MUC_BO_QUA = '_bo_qua'          # trong ho_so/ của đợt: file không phải PDF hoặc tên sai cú pháp, giữ đường dẫn tương đối để tra lại
+THU_MUC_ANH_DA_GHEP = '_anh_da_ghep'   # trong <Mã>/ của nguồn: ảnh gốc đã ghép thành PDF (ghep_anh_cay) — không đọc lại, không OCR
 _THU_MUC_GIAI_NEN_TAM = '_giai_nen_tam'
 
 
@@ -250,6 +253,8 @@ def build_manifest(batch_dir, chi=None):
     for p in (sorted(batch_dir.rglob('*')) if chi is None else sorted({batch_dir / x for x in chi})):
         if not p.is_file() or p.stem.lower() == 'readme':     # README.md hướng dẫn trong thư mục hồ sơ: bỏ qua, không liệt kê
             continue
+        if THU_MUC_ANH_DA_GHEP in p.relative_to(batch_dir).parts:
+            continue
         rel = str(p.relative_to(batch_dir))
         e = ManifestEntry(ten_file=p.name, duong_dan=rel, sha256=sha256_of(p), kich_thuoc=p.stat().st_size)
         if p.suffix.lower() != '.pdf':
@@ -352,19 +357,130 @@ def ten_dich(rel):
     return ten_day_du(ten, cha[-1] if cha else '') or ten
 
 
-def phan_tich_nguon(files):
+# ----------------------------------------------------------------------------
+# Ảnh chụp → PDF (02/11/2026, chỉ trên máy): ảnh trong <Mã>/ hoặc tên "<Mã> - GCN 1.jpg" ghép thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf"
+# ----------------------------------------------------------------------------
+DUOI_ANH = ('.jpg', '.jpeg', '.png', '.tif', '.tiff')
+LY_DO_ANH_KHONG_MA = ('Ảnh không rõ mã hồ sơ — đặt ảnh trong thư mục <Mã>/ hoặc đặt tên "<Mã> - GCN 1.jpg" / "<Mã> - GT 1.jpg"')
+LY_DO_ANH_TREN_KHO = 'Ảnh chụp trên kho chưa được ghép thành PDF — ghép trên máy rồi tải PDF lên kho'
+
+
+def la_anh(ten):
+    return str(ten).lower().endswith(DUOI_ANH)
+
+
+def ma_loai_anh(rel):
+    """Ảnh ở đường dẫn tương đối rel → (thư mục <Mã>/ tương đối nơi đặt PDF ghép, mã, loại GCN/GT, lý do). Trong thư mục mang tên mã
+    (ma_tu_thu_muc): "GCN 2.jpg" / "GT_1.png" theo loại trong tên, ảnh không ghi loại ("IMG_001.jpg") vào GCN; tên đủ "<Mã> - GT 1.jpg"
+    ở bất kỳ đâu theo mã trong tên — thư mục đích chọn như ke_hoach_sap_xep. Không xác định được → ('', '', '', lý do)."""
+    *cha, ten = str(rel).replace('\\', '/').split('/')
+    goc = config.nfc(ten.rsplit('.', 1)[0])
+    ma_tm = ma_tu_thu_muc(cha[-1]) if cha else ''
+    m = TEN_NGAN_RE.match(goc + '.pdf')
+    if m and ma_tm:
+        return '/'.join(cha), ma_tm, m['loai'].upper(), ''
+    ma, loai, _, why = parse_name(goc + '.pdf')
+    if ma and not why:
+        ma = ' '.join(ma.split())
+        if cha and cha[-1] == ten_thu_muc_ho_so(ma):
+            return '/'.join(cha), ma, loai, ''
+        base = list(cha)
+        while base and is_ho_so_folder_name(base[-1]):
+            base.pop()
+        return '/'.join([*base, ten_thu_muc_ho_so(ma)]), ma, loai, ''
+    if ma_tm and not loai:
+        return '/'.join(cha), ma_tm, 'GCN', ''
+    return '', '', '', why if ma and loai else LY_DO_ANH_KHONG_MA
+
+
+def ke_hoach_ghep_anh(files):
+    """Ảnh trong files (đường dẫn tương đối của mọi file trong cây) → ({(thư mục <Mã>/, mã, loại): [ảnh]}, [(ảnh, lý do)] ảnh không
+    ghép được). Bỏ _bo_qua/, _anh_da_ghep/, file ẩn / khóa Office."""
+    nhom, sai = {}, []
+    for rel in sorted(files, key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
+        rel = str(rel).replace('\\', '/')
+        *cha, ten = rel.split('/')
+        if not la_anh(ten) or THU_MUC_BO_QUA in cha or THU_MUC_ANH_DA_GHEP in cha or ten.startswith(('~$', '.')):
+            continue
+        tm, ma, loai, why = ma_loai_anh(rel)
+        if why:
+            sai.append((rel, why))
+        else:
+            nhom.setdefault((tm, ma, loai), []).append(rel)
+    return nhom, sai
+
+
+def _thu_tu_tu_nhien(ten):
+    """Khóa xếp tên theo số tự nhiên: "GCN 2" trước "GCN 10"."""
+    return [int(t) if t.isdigit() else t.casefold() for t in re.split(r'(\d+)', Path(ten).stem)]
+
+
+def _ghep_pdf(anh, dich):
+    """Ghép các file ảnh (theo thứ tự) thành một PDF ở dich: xoay theo EXIF, về RGB, mọi trang của TIFF nhiều trang; độ phân giải đặt để
+    cạnh dài nhất ≈ khổ A4 (Bước 4 dựng lại ảnh trang ~300 dpi). Không ghi ngày tạo → cùng ảnh ra cùng PDF. → số trang."""
+    from PIL import Image, ImageOps, ImageSequence
+    trang = []
+    for p in anh:
+        with Image.open(p) as im:
+            for fr in ImageSequence.Iterator(im):
+                trang.append(ImageOps.exif_transpose(fr).convert('RGB'))
+    if not trang:
+        raise ValueError('không có trang nào')
+    dpi = max(72.0, max(max(t.size) for t in trang) / 11.69)
+    trang[0].save(dich, 'PDF', save_all=True, append_images=trang[1:], resolution=dpi, quality=90,
+                  title=Path(dich).name.split('.pdf')[0].lstrip('.'), creationDate=None, modDate=None)
+    return len(trang)
+
+
+def ghep_anh_cay(root):
+    """Ghép ảnh chụp trong cây root (thư mục nguồn của đơn vị) theo ke_hoach_ghep_anh: mỗi nhóm (thư mục <Mã>/, loại) → "<Mã> - GCN.pdf"
+    / "<Mã> - GT.pdf" trong thư mục đó, trang xếp theo tên (số tự nhiên); PDF trùng tên: cùng nội dung thì giữ một bản, khác nội dung
+    thì lưu thêm "… (2).pdf" (như _dat_file). Ảnh gốc chuyển vào <Mã>/_anh_da_ghep/ (không xóa). Ảnh hỏng → cả nhóm để nguyên chỗ.
+    → [(thư mục, PDF tương đối | None, số trang, ghi chú, [ảnh tương đối])] — ghi chú '' là ghép xong không vướng gì."""
+    from PIL import Image
+    root = Path(root)
+    files = [p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and not p.is_symlink()]
+    out = []
+    for (tm, ma, loai), anh in ke_hoach_ghep_anh(files)[0].items():
+        anh = sorted(anh, key=lambda r: _thu_tu_tu_nhien(r.rsplit('/', 1)[-1]))
+        d = root / tm
+        ten = f'{ten_thu_muc_ho_so(ma)} - {loai}.pdf'
+        tam = d / f'.{ten}.part'
+        d.mkdir(parents=True, exist_ok=True)
+        try:
+            n = _ghep_pdf([root / r for r in anh], tam)
+        except (OSError, ValueError, Image.DecompressionBombError) as e:
+            tam.unlink(missing_ok=True)
+            out.append((tm, None, 0, f'không ghép được ({type(e).__name__}: {e}) — ảnh để nguyên chỗ, kiểm tra ảnh hỏng', anh))
+            continue
+        ghi = []
+        pdf = _dat_file(tam, d / ten, True, ghi) or d / ten
+        for r in anh:
+            _dat_file(root / r, d / THU_MUC_ANH_DA_GHEP / r.rsplit('/', 1)[-1], True, [])
+        out.append((tm, pdf.relative_to(root).as_posix(), n, '; '.join(g.replace(tam.name, f'{len(anh)} ảnh', 1) for g in ghi), anh))
+    return out
+
+
+def phan_tich_nguon(files, ghep_anh=True):
     """Nguồn OCR của một đơn vị (đường dẫn tương đối dạng 'Mã/x.pdf' của mọi file trong cây) → ({mã: [đường dẫn]} theo mã trong tên
-    file — tên đầy đủ hoặc mã của thư mục, [(đường dẫn, lý do)] tên sai / không phải PDF, [đường dẫn ZIP]). Bỏ _bo_qua/, README,
-    file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac)."""
+    file — tên đầy đủ hoặc mã của thư mục, [(đường dẫn, lý do)] tên sai / không phải PDF, [đường dẫn ZIP]). Bỏ _bo_qua/, _anh_da_ghep/,
+    README, file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac). Ảnh chụp: ghep_anh
+    (trên máy) → ảnh có mã bỏ qua không báo (Bước 4 ghép thành PDF — ghep_anh_cay), ảnh không rõ mã vào danh sách sai; trên kho
+    (ghep_anh=False) mọi ảnh vào danh sách sai."""
     ho_so, sai, zips = {}, [], []
     for rel in sorted(files, key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
         rel = str(rel).replace('\\', '/')
         *cha, ten = rel.split('/')
-        if (THU_MUC_BO_QUA in cha or ten.startswith(('~$', '.')) or Path(ten).stem.lower() == 'readme'
+        if (THU_MUC_BO_QUA in cha or THU_MUC_ANH_DA_GHEP in cha or ten.startswith(('~$', '.')) or Path(ten).stem.lower() == 'readme'
                 or ten.lower().endswith(('.tmp', '.part'))):
             continue
         if ten.lower().endswith('.zip'):
             zips.append(rel)
+            continue
+        if la_anh(ten):
+            why = ma_loai_anh(rel)[3]
+            if why or not ghep_anh:
+                sai.append((rel, why or LY_DO_ANH_TREN_KHO))
             continue
         if not ten.lower().endswith('.pdf'):
             sai.append((rel, 'Không phải PDF'))
@@ -487,20 +603,28 @@ def ingest_bo_sung(source, ho_so_dir, chi_tep):
 # Tải lên từ giao diện (chế độ máy: luu_tai_len; kho: ui/core/kho_ui.tai_len_ho_so) → dau_vao/ho_so_quet/<đơn vị>/<Mã>/
 # ----------------------------------------------------------------------------
 LOI_LOAI_TAI_LEN = 'chỉ nhận PDF hoặc ZIP'
+LOI_LOAI_TAI_LEN_ANH = 'chỉ nhận PDF, ảnh (JPG, PNG, TIF) hoặc ZIP'
 
 
-def dich_tai_len(ten):
+def dich_tai_len(ten, anh=False):
     """Tên file người tải lên — có thể kèm đường dẫn tương đối khi tải cả thư mục ('Đợt 3/CV 1/GCN.pdf') hay là file trong ZIP —
     → (đường dẫn trong thư mục đơn vị '<Mã>/<tên đầy đủ>' | None, lý do từ chối). Mã lấy theo tên file đúng cú pháp
     (<Mã> - GCN.pdf / <Mã> - GT.pdf, có hậu tố ghi chú) hoặc, với file chỉ tên loại (GCN*.pdf / GT*.pdf), theo tên thư mục chứa nó.
-    Thư mục trung gian khác bị bỏ: hồ sơ luôn nằm ngay dưới thư mục đơn vị."""
+    Thư mục trung gian khác bị bỏ: hồ sơ luôn nằm ngay dưới thư mục đơn vị. anh (chế độ máy): nhận cả ảnh chụp — mã theo ma_loai_anh
+    (thư mục <Mã>/ chứa ảnh hoặc tên "<Mã> - GCN 1.jpg"), giữ tên ảnh: '<Mã>/<tên ảnh>' (ghep_anh_cay ghép sau)."""
     phan = [config.nfc(x) for x in str(ten).replace('\\', '/').split('/')]
     phan = [x for x in phan if x and x != '.']
     if not phan or '..' in phan:
         return None, f'đường dẫn không hợp lệ: {ten}'
     tep = phan[-1]
+    if anh and la_anh(tep) and not (tep.startswith('.') or '__MACOSX' in phan):
+        _, ma, _, why = ma_loai_anh('/'.join(phan[-2:]))
+        sub = ten_thu_muc_ho_so(ma) if ma else ''
+        if why or not sub or sub.endswith('.') or re.search(r'[\\/:*?"<>|\x00-\x1f]', tep):
+            return None, why or 'tên ảnh có ký tự không dùng được'
+        return f'{sub}/{tep}', ''
     if not tep.lower().endswith('.pdf'):
-        return None, LOI_LOAI_TAI_LEN
+        return None, LOI_LOAI_TAI_LEN_ANH if anh else LOI_LOAI_TAI_LEN
     if tep.startswith('.') or '__MACOSX' in phan:
         return None, 'file ẩn / file phụ của máy Mac (tên bắt đầu bằng dấu chấm) — bỏ qua'
     cha = phan[-2] if len(phan) > 1 else ''
@@ -518,15 +642,16 @@ def dich_tai_len(ten):
     return f'{sub}/{moi}', ''
 
 
-def tep_tai_len(tep):
+def tep_tai_len(tep, anh=False):
     """[(tên, bytes)] người tải lên → lần lượt (tên hiện, đường dẫn trong thư mục đơn vị | None, lý do, bytes | None): PDF / file trong
-    thư mục theo dich_tai_len; ZIP được kiểm (check_zip: đường dẫn tuyệt đối, '..', symlink, quá lớn, zip bomb) rồi mở trong bộ nhớ,
-    từng PDF bên trong như file tải lên kèm đường dẫn trong ZIP ('<tên zip>/<đường dẫn>'). Sinh dần (một file bên trong ZIP mỗi lần)."""
+    thư mục theo dich_tai_len (anh: nhận cả ảnh chụp — chế độ máy); ZIP được kiểm (check_zip: đường dẫn tuyệt đối, '..', symlink, quá
+    lớn, zip bomb) rồi mở trong bộ nhớ, từng PDF bên trong như file tải lên kèm đường dẫn trong ZIP ('<tên zip>/<đường dẫn>'). Sinh dần
+    (một file bên trong ZIP mỗi lần)."""
     import io
     for ten, nd in tep:
         ten = config.nfc(str(ten).replace('\\', '/')).strip('/')
         if not ten.lower().endswith('.zip'):
-            dich, ly_do = dich_tai_len(ten)
+            dich, ly_do = dich_tai_len(ten, anh)
             yield ten, dich, ly_do, nd if dich else None
             continue
         try:
@@ -545,20 +670,30 @@ def tep_tai_len(tep):
                 if info.filename.lower().endswith('.zip'):
                     yield trong, None, 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại', None
                     continue
-                dich, ly_do = dich_tai_len(info.filename)
+                dich, ly_do = dich_tai_len(info.filename, anh)
                 yield trong, dich, ly_do, z.read(info) if dich else None
 
 
+GHI_CHU_GHEP = 'ghép ảnh thành PDF'
+
+
 def luu_tai_len(tep, thu_muc):
-    """Chế độ máy: [(tên, bytes)] từ giao diện → thu_muc (dau_vao/ho_so_quet/<đơn vị>/) theo tep_tai_len; không ghi đè: đích đã có cùng
-    nội dung → bỏ qua (ghi chú), khác nội dung → từ chối. Đích chỉ khác hoa/thường với file đã có (NTFS coi là một) cũng là "đã có".
+    """Chế độ máy: [(tên, bytes)] từ giao diện → thu_muc (dau_vao/ho_so_quet/<đơn vị>/) theo tep_tai_len (nhận cả ảnh chụp); không ghi
+    đè: đích đã có cùng nội dung → bỏ qua (ghi chú), khác nội dung → từ chối. Đích chỉ khác hoa/thường với file đã có (NTFS coi là một)
+    cũng là "đã có". Có ảnh vừa nhận → ghép ngay (ghep_anh_cay), mỗi PDF ghép thêm một mục (tên hiện '<n> ảnh → <PDF>', đường dẫn PDF,
+    ghi chú bắt đầu bằng GHI_CHU_GHEP); ghép lỗi → mục không có đường dẫn kèm lý do.
     → [(tên hiện, đường dẫn đã ghi | None, ghi chú)]."""
     thu_muc, out = Path(thu_muc), []
-    for ten, dich, ly_do, nd in tep_tai_len(tep):
+    co_anh = False
+    for ten, dich, ly_do, nd in tep_tai_len(tep, anh=True):
         if not dich:
             out.append((ten, None, ly_do))
             continue
         p = thu_muc / dich
+        cu = p.parent / THU_MUC_ANH_DA_GHEP / p.name
+        if la_anh(p.name) and cu.exists() and hashlib.sha256(nd).hexdigest() == sha256_of(cu):
+            out.append((ten, None, 'ảnh này đã ghép thành PDF từ trước (cùng nội dung) — bỏ qua'))
+            continue
         if p.exists():
             same = hashlib.sha256(nd).hexdigest() == sha256_of(p)
             out.append((ten, None, 'đã có file này (cùng nội dung) — bỏ qua' if same
@@ -573,6 +708,11 @@ def luu_tai_len(tep, thu_muc):
             tam.unlink(missing_ok=True)
             raise
         out.append((ten, p, ''))
+        co_anh = co_anh or la_anh(p.name)
+    if co_anh:
+        for tm, pdf, n, note, anh in ghep_anh_cay(thu_muc):
+            out.append((f'{len(anh)} ảnh → {pdf or tm + "/"}', thu_muc / pdf if pdf else None,
+                        f'{GHI_CHU_GHEP} ({n} trang)' + (f' — {note}' if note else '') if pdf else note))
     return out
 
 

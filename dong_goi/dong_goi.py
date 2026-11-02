@@ -9,7 +9,9 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
   1. Chép file theo git: scripts/, ui/, .streamlit/, data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản
      trị (QUAN_TRI: trang Quản trị kho, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Gói ghi
-     PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive.
+     PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
+     OAuth client và xuat_ban_do_ngam.bat, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
+     luôn chế độ local; thư mục gốc BaNin_RaSoat/.
   2. Trang Streamlit (ui/app.py, ui/views/*.py — Streamlit đọc nguyên văn file trang) → module ui/trang/_tr_<tên>.py có hàm
      ve() chạy đúng thân trang; file trang còn lại là vỏ gọi ve().
   3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
@@ -22,8 +24,10 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
 Dùng:
   python -X utf8 dong_goi/dong_goi.py                    # cây git phải sạch: gói ứng đúng một commit
   python -X utf8 dong_goi/dong_goi.py --chua-commit      # thử khi còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)
-  --google-client PATH   OAuth client Desktop đi kèm gói (mặc định .secrets/google_client.json)
-  --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/, thu_test/, log/ trong đó dựng lại mỗi lần)
+  python -X utf8 dong_goi/dong_goi.py --chi-ra-soat      # bản chỉ trang Rà soát OCR, đọc data/ trên máy → BaNin_RaSoat_<ngày>_<commit>.zip
+  --google-client PATH   OAuth client Desktop đi kèm gói (mặc định .secrets/google_client.json; bản --chi-ra-soat không kèm)
+  --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó
+                         dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
 """
 
@@ -50,6 +54,11 @@ QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kh
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
 TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNin
+# Bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026): mã như bản đầy đủ, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT (cùng chữ với
+# config.DAU_CHI_RA_SOAT) → app chỉ có trang Rà soát OCR, đọc data/ trên máy; cài vào thư mục riêng để không đè bản đầy đủ
+TEN_GOC_RA_SOAT = 'BaNin_RaSoat'
+DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
+BO_QUA_RA_SOAT = {'xuat_ban_do_ngam.bat'}
 DONG_VO_TOI_DA = 12
 
 
@@ -60,9 +69,10 @@ class LoiDongGoi(Exception):
 # ----------------------------------------------------------------------------
 # Biến đổi mã (thuần, có test: tests/test_dong_goi.py)
 # ----------------------------------------------------------------------------
-def chon_file(ds):
+def chon_file(ds, chi_ra_soat=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
-    return sorted(f for f in ds if f.startswith(CHEP) and f not in BO_QUA)
+    bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set())
+    return sorted(f for f in ds if f.startswith(CHEP) and f not in bo)
 
 
 def _bieu_thuc_tron(tree):
@@ -224,6 +234,8 @@ def main():
     p.add_argument('--thu-muc', default=r'C:\GTDD_DONG_GOI', help='thư mục dựng, đường dẫn không dấu')
     p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
     p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
+    p.add_argument('--chi-ra-soat', action='store_true', help='bản chỉ có trang Rà soát OCR, đọc data/ trên máy (không kho Drive, không '
+                                                              'kèm OAuth client) → dist/BaNin_RaSoat_<ngày>_<commit>.zip')
     a = p.parse_args()
     t0 = datetime.now()
 
@@ -233,7 +245,7 @@ def main():
     thu_muc, client = Path(a.thu_muc), Path(a.google_client)
     if not str(thu_muc.resolve()).isascii():
         raise LoiDongGoi(f'Thư mục dựng phải không dấu: {thu_muc}')
-    if not client.is_file():
+    if not a.chi_ra_soat and not client.is_file():
         raise LoiDongGoi(f'Không thấy {client} (OAuth client Desktop của tài khoản kho) — truyền --google-client')
     nuitka = subprocess.run([sys.executable, '-m', 'nuitka', '--version'], capture_output=True, text=True)
     if nuitka.returncode:
@@ -246,20 +258,22 @@ def main():
     print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, MSVC, commit {commit}'
           + (' (+ sửa chưa commit)' if chua_commit else ''))
 
-    goi, thu, log_dir = thu_muc / TEN_GOC, thu_muc / 'thu_test', thu_muc / 'log'
+    ten_goc = TEN_GOC_RA_SOAT if a.chi_ra_soat else TEN_GOC
+    goi, thu, log_dir = thu_muc / ten_goc, thu_muc / 'thu_test', thu_muc / 'log'
     for d in (goi, thu, log_dir):
         _xoa(d)
     log_dir.mkdir(parents=True)
 
     print('[2] Chép mã theo git')
     tat_ca = [f for f in _git('ls-files', '-z').split('\0') if f]
-    vao_goi = chon_file(tat_ca)
+    vao_goi = chon_file(tat_ca, a.chi_ra_soat)
     for f in vao_goi:
         (goi / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, goi / f)
-    (goi / '.secrets').mkdir()
-    shutil.copy2(client, goi / '.secrets' / 'google_client.json')
-    print(f'   ✓ {len(vao_goi)} file + .secrets/google_client.json')
+    if not a.chi_ra_soat:                 # bản chỉ Rà soát OCR không đăng nhập Google
+        (goi / '.secrets').mkdir()
+        shutil.copy2(client, goi / '.secrets' / 'google_client.json')
+    print(f'   ✓ {len(vao_goi)} file' + ('' if a.chi_ra_soat else ' + .secrets/google_client.json'))
 
     print('[3] Trang Streamlit → hàm ve()')
     ui, scripts = goi / 'ui', goi / 'scripts'
@@ -343,14 +357,23 @@ def main():
     if r.returncode:
         (log_dir / 'pytest.log').write_text(r.stdout + r.stderr, encoding='utf-8')
         raise LoiDongGoi(f'tests/ hỏng trên cây đã biên dịch, xem {log_dir / "pytest.log"}')
+    if a.chi_ra_soat:       # bộ test chạy như bản đầy đủ (mọi trang); dấu bản chỉ Rà soát OCR ghi sau rồi kiểm riêng
+        for d in (goi, thu):
+            with open(d / 'PHIEN_BAN.txt', 'a', encoding='utf-8') as f:
+                f.write(f'{DAU_CHI_RA_SOAT} (đọc data\\ trên máy, không kho Drive)\n')
+        kiem = 'import sys; sys.path[:0] = ["scripts"]; import config, kho; print(config.CHI_RA_SOAT, kho.che_do())'
+        r = subprocess.run([py, '-X', 'utf8', '-c', kiem], cwd=thu, env={**env, 'KHO_BACKEND': 'drive'}, capture_output=True, text=True)
+        if r.stdout.split() != ['True', 'local']:
+            raise LoiDongGoi(f'Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ Bản chỉ Rà soát OCR: config.CHI_RA_SOAT bật, chế độ local kể cả khi máy đặt KHO_BACKEND=drive')
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)
-    zp = ROOT / 'dist' / f'{TEN_GOC}_{datetime.now():%Y%m%d}_{commit}.zip'
+    zp = ROOT / 'dist' / f'{ten_goc}_{datetime.now():%Y%m%d}_{commit}.zip'
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for f in sorted(goi.rglob('*')):
             if f.is_file():
-                z.write(f, Path(TEN_GOC) / f.relative_to(goi))
+                z.write(f, Path(ten_goc) / f.relative_to(goi))
     print(f'   ✓ {zp} ({zp.stat().st_size / 1e6:.0f} MB) — {(datetime.now() - t0).seconds // 60} phút')
 
 

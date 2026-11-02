@@ -1254,14 +1254,16 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
 
 # Bước 1 theo tổ dân phố (profile ở thanh bên): mỗi TDP lấy đợt mới nhất có Bước 1; "(cả xã)" gộp mọi TDP. Đợt chưa gắn TDP (tdp '')
 # gộp chung, luôn coi là trong phạm vi.
-tdp_chon = paths.tdp_hien()
+tdp_chon = paths.tdp_loc()        # thôn không có phiên Bước 1 riêng (Cẩm Lý: Bước 1 cả xã, thôn chỉ là đơn vị OCR) → cả xã
+thon_ca_xa = paths.tdp_hien() if not tdp_chon else ''
 dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}   # đợt Bước 1 chạy gần nhất của mỗi TDP
 dot_list = list(dot_theo_tdp.values())
 phien_tdp = next((m for t, m in dot_theo_tdp.items() if cfg.chuan_tdp(t) == cfg.chuan_tdp(tdp_chon)), None) if tdp_chon else None   # tên TDP so bằng khóa chuan_tdp
 h1, h2, h3, h4 = st.columns([1, 1.3, 1, 2.7], vertical_alignment='bottom')   # ô Tờ rộng hơn: nhãn tờ không cắt ở 1366 px (T6-109)
-h1.markdown(f'**TDP {tdp_chon}**' + (f' · phiên {phien_tdp}' if phien_tdp else ' · **chưa có phiên Bước 1**')
+h1.markdown(f'**TDP {tdp_chon}** · phiên {phien_tdp}'
             if tdp_chon else f'**Cả xã** · {len(dot_list)} phiên Bước 1' if dot_list else '**Chưa có kết quả Bước 1**',
-            help='Chọn Tổ dân phố ở thanh bên để lọc; thửa của TDP khác tô xám "TDP khác".')
+            help=(f'Thôn {thon_ca_xa} chưa có phiên Bước 1 riêng — hiện cả xã. ' if thon_ca_xa else '') +
+                 'Chọn Thôn / TDP ở thanh bên để lọc; thửa của TDP khác tô xám "TDP khác".')
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
 if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_list:
@@ -1542,7 +1544,7 @@ with c_the:
             st.markdown('<div class="tt-khoi">Cập nhật từ thực địa</div>', unsafe_allow_html=True)
             st.info('Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn.')
         elif p.get('trang_thai') == 'TDP khác':
-            st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Tổ dân phố* ở thanh bên để cập nhật.')
+            st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Thôn / TDP* ở thanh bên để cập nhật.')
         else:
             cn = cap_nhat.get(khoa, {})
             chu_gd1 = p.get('chu_gd1') or ''
