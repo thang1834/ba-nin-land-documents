@@ -7,12 +7,8 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 (kho/bang.py) bằng Gmail đang đăng nhập; ghi kèm giá trị lúc nạp nên ô người khác vừa sửa trên trình duyệt không bị đè.
 """
 
-import os
-import shutil
-import tempfile
 import threading
 import unicodedata
-from datetime import datetime
 from pathlib import Path
 
 import openpyxl
@@ -21,7 +17,6 @@ from core import paths
 
 T = paths.load_script('2_gcn_tracker.py')
 KEY = 'Mã tờ-thửa'
-TEXT_FORMAT_COLS = {'Số CCCD', 'Mã hồ sơ'}
 
 
 def _s(v):
@@ -126,8 +121,7 @@ def validate(changes):
 _KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
 
 
-class SoDaDoi(RuntimeError):
-    """apply_changes: sổ bị ghi ở nơi khác (Bước 2 chạy ngoài app, Excel) trong lúc đang lưu — không ghi."""
+SoDaDoi = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
 def apply_changes(path, changes, backup_dir=None):
@@ -142,18 +136,9 @@ def apply_changes(path, changes, backup_dir=None):
 
 
 def _ghi_so(path, changes, backup_dir):
-    """Thân apply_changes (chạy trong khóa ghi)."""
+    """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.mo_so, dat_o, luu_so)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
-    dau = T.dau_so(path)
-    wb = openpyxl.load_workbook(path)
-    ws = wb[T.TRACKER_SHEET]
-    hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
-    key_col = hm[KEY]
-    row_of = {}
-    for r in range(2, ws.max_row + 1):
-        v = ws.cell(r, key_col).value
-        if v not in (None, ''):
-            row_of[T.chuan_so(v)] = r
+    wb, ws, hm, row_of, dau = T.mo_so(path)
     for key in changes:
         if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
             raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
@@ -161,24 +146,9 @@ def _ghi_so(path, changes, backup_dir):
         if key not in row_of:
             raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "↻ Đọc lại" rồi sửa lại')
     for key, d in changes.items():
-        r = row_of[key]
         for c, v in d.items():
-            cell = ws.cell(r, hm[c])
-            cell.value = v if v != '' else None
-            if c in TEXT_FORMAT_COLS:
-                cell.number_format = '@'
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
-    os.close(fd)
-    try:
-        wb.save(tmp)
-        if T.dau_so(path) != dau:                  # Bước 2 dòng lệnh / Excel vừa ghi sổ sau lúc nạp: không đè bản đó
-            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+            T.dat_o(ws, hm, row_of[key], c, v)
+    T.luu_so(wb, path, dau, backup_dir)
     return len(changes)
 
 

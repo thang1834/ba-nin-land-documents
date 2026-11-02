@@ -439,9 +439,10 @@ class TestC6GhiNguyenTu:
         assert len(list(sl.glob('*.xlsx'))) == 2, 'bản sao lưu trước bị đè vì tên chỉ tới giây'
 
     def test_t4_112_so_theo_doi_hai_lan_luu_cung_giay_giu_hai_ban_sao_luu(self, tmp_path, monkeypatch):
-        """T4-112 (cùng mẫu tên ở ui/core/tracker_io.py): hai lượt lưu sổ theo dõi trong cùng giây → hai bản sao lưu, không đè nhau."""
+        """T4-112 (cùng mẫu tên ở 2_gcn_tracker.luu_so, ui/core/tracker_io.py gọi): hai lượt lưu sổ theo dõi trong cùng giây → hai bản sao
+        lưu, không đè nhau."""
         p = _tracker(tmp_path)
-        monkeypatch.setattr(tracker_io, 'datetime', _CoDinh)
+        monkeypatch.setattr(tracker_io.T, 'datetime', _CoDinh)
         bk = tmp_path / 'bk'
         tracker_io.apply_changes(p, {'1_1': {'Ghi chú': 'lần 1'}}, backup_dir=bk)
         tracker_io.apply_changes(p, {'1_1': {'Ghi chú': 'lần 2'}}, backup_dir=bk)

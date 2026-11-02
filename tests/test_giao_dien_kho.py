@@ -293,8 +293,8 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     assert kg.k.thong_tin(f'{nguon}/HS1/HS1 - GT.pdf') and not kg.k.thong_tin(f'{nguon}/ghi chu.pdf')
     assert at.file_uploader(key='ocr_tai_len_1') and at.button(key='ocr_tai_len_nut').disabled                # hai ô làm trống
     assert any(m.value == '✅ Đơn vị có 2 hồ sơ, 0 đã OCR — lần này OCR 2 hồ sơ chưa OCR' for m in at.markdown)
-    assert any(c.value.startswith('Lệnh: `python -X utf8 scripts/chay_tren_kho.py --buoc 0 -- 0_kiem_tra.py --luong ocr --don-vi '
-                                  "'Bích Động' --sap-xep`") for c in at.caption), [c.value for c in at.caption]
+    assert any(c.value.startswith('Lệnh: `python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py '
+                                  "--don-vi 'Bích Động' --engine llm") for c in at.caption), [c.value for c in at.caption]   # luồng OCR mở ở Bước 4
 
     kg.k.ghi_bytes(f'{DB}/dot/phien_2026-10-28/ho_so/HS1/HS1.json', b'{}')                         # HS1 đã OCR ở phiên cũ theo ngày
     kho_ui.lam_moi()
@@ -488,7 +488,7 @@ def test_app_kho_hop_them_dia_ban_gui_yeu_cau_quan_tri(kg, monkeypatch):
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert at.selectbox(key='dia_ban_chon').options == [DB]
+    assert at.selectbox(key='tinh_chon').options == [DB.split('/')[0]] and at.selectbox(key='dia_ban_chon').options == [DB.split('/')[1]]   # nhãn = tên xã
     at.button(key='dia_ban_them').click().run()
     at.text_input(key='dia_ban_tinh').set_value('Bắc Ninh')
     at.text_input(key='dia_ban_phuong').set_value('Cẩm Lý')

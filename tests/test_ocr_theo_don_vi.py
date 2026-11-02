@@ -183,7 +183,7 @@ def test_tai_len_zip_kiem_an_toan_va_giai_nen(tmp_path):
           for t, d, g in ingest.luu_tai_len([('bo.zip', z(['HS7 - GCN.pdf', 'thu muc/HS8/GT.pdf', 'doc.txt'])),
                                              ('hong.zip', b'PK khong phai zip'), ('tron.zip', z(['../HS9 - GCN.pdf']))], tmp_path)}
     assert kq['bo.zip/HS7 - GCN.pdf'] == ('HS7/HS7 - GCN.pdf', '') and kq['bo.zip/thu muc/HS8/GT.pdf'] == ('HS8/HS8 - GT.pdf', '')
-    assert kq['bo.zip/doc.txt'] == (None, ingest.LOI_LOAI_TAI_LEN)
+    assert kq['bo.zip/doc.txt'] == (None, ingest.LOI_LOAI_TAI_LEN_ANH)
     assert kq['hong.zip'][0] is None and 'ZIP hỏng' in kq['hong.zip'][1]
     assert kq['tron.zip'][0] is None and 'Path traversal' in kq['tron.zip'][1]
     lai = ingest.luu_tai_len([('HS7 - GCN.pdf', P('HS7 - GCN.pdf')), ('HS7 - GCN.pdf', P('khac'))], tmp_path)   # không đè

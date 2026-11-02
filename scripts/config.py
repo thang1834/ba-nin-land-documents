@@ -56,6 +56,7 @@ THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
 BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
 BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)
+THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
 BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
 BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
@@ -250,7 +251,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
                     'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR', 'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR',
-                    'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH')
+                    'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'BAO_CAO_OCR_DIR')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -273,6 +274,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'DOT_DIR': db / 'dot',                           # mỗi đợt một thư mục (thu_muc_dot)
             'BAO_CAO_NGAY_DIR': db / 'bao_cao_ngay',         # báo cáo ngày theo mẫu phường (scripts/bao_cao_ngay.py) + bao_cao_ngay.json
             'BAO_CAO_NGAY_PATH': db / 'bao_cao_ngay' / BAO_CAO_NGAY_FILE,
+            'THON_PATH': db / THON_FILE,                     # {"thon": [...]}: thôn / TDP ở thanh bên, mỗi thôn một đơn vị OCR
+            'BAO_CAO_OCR_DIR': db / 'bao_cao_ocr',           # báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot)
         })
     else:
         d.update({k: None for k in khoa_dia_ban})
@@ -328,8 +331,8 @@ def ket_qua_ocr_cu(td):
     return [td[k] for k in KET_QUA_OCR_KEYS if td[k].exists()] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx'))
 
 
-# OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026): đơn vị = tổ dân phố / xóm đang chọn ở ô "Tổ dân phố" của thanh bên; "(cả xã)" → đơn
-# vị = phường/xã. Mỗi đơn vị MỘT chỗ chứa hồ sơ dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/ (tải thêm bao nhiêu lần cũng vào đây) và MỘT
+# OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / TDP đang chọn ở ô "Thôn / TDP" của thanh bên
+# (thôn trong thon.json, không có file thì TDP của các phiên Bước 1); "(cả xã)" → đơn vị = phường/xã. Mỗi đơn vị MỘT chỗ chứa hồ sơ dau_vao/ho_so_quet/<tên đơn vị>/<Mã>/ (tải thêm bao nhiêu lần cũng vào đây) và MỘT
 # phiên OCR lâu dài dot/ocr_<tên dạng mã>/ — Bước 4 chỉ OCR hồ sơ chưa có kết quả ở phiên này hay phiên cũ nào của địa bàn.
 PHIEN_OCR_TIEN_TO = 'ocr_'
 _TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
@@ -345,7 +348,7 @@ def loi_don_vi(ten):
     luật ký tự với loi_ma_phien)."""
     t = ten_don_vi(ten)
     if not t:
-        return 'Chưa có đơn vị OCR — chọn tổ dân phố / xóm ở ô "Tổ dân phố" của thanh bên ("(cả xã)" = cả phường/xã)'
+        return 'Chưa có đơn vị OCR — chọn thôn / TDP ở ô "Thôn / TDP" của thanh bên'
     if (t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t)
             or t.split('.')[0].upper() in _TEN_WINDOWS_CAM):
         return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
@@ -363,8 +366,51 @@ def _can_don_vi(ten):
     return ten_don_vi(ten)
 
 
+def doc_thon(thon_path=None):
+    """Danh sách thôn / TDP của địa bàn trong data/<tỉnh>/<xã>/thon.json ({"thon": [...]}; người dùng chốt 02/11/2026: xã Cẩm Lý chia
+    9 thôn, mỗi thôn một thư mục hồ sơ và một phiên OCR, không cần phiên Bước 1 riêng): tên dạng ten_don_vi, bỏ tên sai (loi_don_vi)
+    và tên trùng (chuan_tdp), giữ thứ tự trong file. Không có file / file hỏng → [] (thanh bên lùi về TDP của các phiên Bước 1)."""
+    f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
+    try:
+        ds = json.loads(f.read_text(encoding='utf-8')).get('thon') or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    out, da = [], set()
+    for x in ds if isinstance(ds, list) else []:
+        t = ten_don_vi(x) if isinstance(x, str) else ''
+        if t and not loi_don_vi(t) and chuan_tdp(t) not in da:
+            da.add(chuan_tdp(t))
+            out.append(t)
+    return out
+
+
+def luu_thon(ds, thon_path=None, input_ho_so=None):
+    """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
+    (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi."""
+    out, da = [], set()
+    for x in ds:
+        t = ten_don_vi(x)
+        if not t:
+            continue
+        loi = loi_don_vi(t)
+        if loi:
+            raise ValueError(loi)
+        if chuan_tdp(t) not in da:
+            da.add(chuan_tdp(t))
+            out.append(t)
+    f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
+    base = Path(input_ho_so) if input_ho_so is not None else can_dia_ban()['INPUT_HO_SO']
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
+    tam.write_text(json.dumps({'thon': out}, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(tam, f)
+    for t in out:
+        (base / t).mkdir(parents=True, exist_ok=True)
+    return out
+
+
 def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
-    """Đơn vị OCR theo ô "Tổ dân phố" của thanh bên: tên tổ / xóm; '' ("(cả xã)") → tổ trong tdp_ds (danh sách TDP của địa bàn, từ
+    """Đơn vị OCR theo ô "Thôn / TDP" của thanh bên: tên thôn / tổ; '' ("(cả xã)") → tổ trong tdp_ds (danh sách TDP của địa bàn, từ
     kết quả Bước 1 — trên kho là dữ liệu chung) trùng tên thư mục phường khi bỏ dấu (xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly), không có
     thì tên thư mục phường ('cam_ly'). Không lấy tên có dấu đã nhớ trong data/cau_hinh.json: tên đó riêng từng máy (chỉ máy tạo địa
     bàn có) — hai máy ra hai thư mục nguồn cho cùng phiên ocr_<…> (rà soát RV-2, 30/10/2026)."""
@@ -490,7 +536,8 @@ def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
 def tinh_trang_don_vi(don_vi, kho=None):
     """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
     'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
-    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}}. 'chua_xong': hồ sơ đã OCR ở chính phiên
+    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}, 'anh' {Mã: số ảnh chờ ghép}}. 'anh' (chỉ trên
+    máy): ảnh chụp Bước 4 sẽ ghép thành PDF (ingest.ghep_anh_cay) — hồ sơ của chúng tính vào 'ho_so' như đã có PDF ghép. 'chua_xong': hồ sơ đã OCR ở chính phiên
     ocr_<đơn vị> mà còn trang lỗi (tong_ket.json 'ho_so_chua_xong' — không đọc JSON hồ sơ; rà soát RV-4): OCR mới OCR lại chúng (vẫn
     nằm trong 'da_ocr'). 'thay': hồ sơ đã OCR (trừ 'chua_xong') mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau khi
     đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung). Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên Drive +
@@ -506,7 +553,12 @@ def tinh_trang_don_vi(don_vi, kho=None):
         files = [x.duong_dan[len(goc) + 1:] for x in kho.liet_ke(goc, de_quy=True) if x.kieu != dd.THU_MUC]
     else:
         files = [p.relative_to(thu_muc).as_posix() for p in thu_muc.rglob('*') if p.is_file()] if thu_muc.is_dir() else []
-    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    ho_so, sai, zips = ingest.phan_tich_nguon(files, ghep_anh=kho is None)
+    anh = ingest.ke_hoach_ghep_anh(files)[0] if kho is None else {}
+    for tm, ma, loai in anh:                     # ảnh Bước 4 sẽ ghép thành PDF: tính vào hồ sơ ngay (chưa OCR thì OCR luôn lần này)
+        pdf = f'{tm}/{ingest.ten_thu_muc_ho_so(ma)} - {loai}.pdf'.lstrip('/')
+        if pdf not in ho_so.get(ma, []):
+            ho_so.setdefault(ma, []).append(pdf)
     da = ho_so_da_ocr(chi_ma=list(ho_so), kho=kho) if ho_so else {}
     da_ocr = {ma: [x['phien'] for x in da[khoa_ma_ho_so(ma)]] for ma in ho_so if khoa_ma_ho_so(ma) in da}
     tk = {}
@@ -528,7 +580,8 @@ def tinh_trang_don_vi(don_vi, kho=None):
         if moi:
             thay[ma] = moi
     return {'don_vi': don_vi, 'phien': phien, 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
-            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr], 'chua_xong': chua_xong, 'thay': thay}
+            'da_ocr': da_ocr, 'chua_ocr': [ma for ma in ho_so if ma not in da_ocr], 'chua_xong': chua_xong, 'thay': thay,
+            'anh': {ma: sum(len(v) for (_, m, _), v in anh.items() if m == ma) for _, ma, _ in anh}}
 
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
@@ -586,7 +639,8 @@ def can_dia_ban():
                          f'hoặc chọn ở thanh bên giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR',
-                               'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH')}
+                               'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
+                               'THON_PATH', 'BAO_CAO_OCR_DIR')}
 
 
 def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
@@ -691,7 +745,7 @@ globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
 # INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP,
-# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
+# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH, THON_PATH, BAO_CAO_OCR_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
 # Thư mục của một đợt: thu_muc_dot(ma_dot).
 
 # Bản đồ địa chính (trang Bản đồ, scripts/xuat_ban_do.py). DGN gCadas/Famis: tọa độ VN-2000 múi 3°, kinh tuyến trục theo tỉnh
