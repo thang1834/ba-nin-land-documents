@@ -70,8 +70,8 @@ div[data-testid="stVerticalBlock"] { gap: .55rem; }
 .vd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 4px; }
 .vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; border-radius: 6px; padding: 2px 8px; font-size: 13px; line-height: 1.35; }
 </style>""", unsafe_allow_html=True)
-# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · ➕ thêm dòng chép / 🗑 xóa dòng (điền khi đã chọn dòng)
-s1, s2, s3, s4, s6, s5 = st.columns([2, 2, 3, 4, 0.5, 0.5], vertical_alignment='bottom')
+# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · 🗑 xóa dòng (điền khi đã chọn dòng); ➕ thêm dòng chép ở trong form
+s1, s2, s3, s4, s5 = st.columns([2, 2, 3, 4, 0.5], vertical_alignment='bottom')
 batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
 sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
@@ -210,13 +210,14 @@ left, right = st.columns([2, 3], vertical_alignment='top')
 
 # ---- ảnh: mọi trang GCN rồi GT của dòng trong một khung, xoay sẵn theo góc Bước 4
 with right:
+    f_gcn, f_gt = ra_soat.file_anh(row, rows)      # dòng tay không ghi File GCN/GT → ảnh của dòng máy đọc cùng hồ sơ
     try:                                 # chế độ kho: ảnh trang + JSON hồ sơ tải từ kho — lỗi kho lúc chuyển dòng thì báo, không traceback
         if KHO:
-            pages, jtep = _trang_kho(paths.config.DIA_BAN, batch_id, row['_ma_ho_so'], row['_file_gcn'], row['_file_gt'])
+            pages, jtep = _trang_kho(paths.config.DIA_BAN, batch_id, row['_ma_ho_so'], f_gcn, f_gt)
             hs = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else {}
             nguon = [(p['tep'].duong_dan, p['tep'].phien_ban) for p in pages]
         else:
-            pages = image_viewer.danh_sach_trang(bdir, row)
+            pages = image_viewer.danh_sach_trang(bdir, {**row, '_file_gcn': f_gcn, '_file_gt': f_gt})
             jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
             hs = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
             nguon = [(str(p['path']), p['path'].stat().st_mtime) for p in pages]
@@ -296,39 +297,6 @@ with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏ
             except OSError as e:
                 st.error(f'Không xóa được dòng: {e}')
 
-# ---- ➕ thêm dòng (ô nhỏ cạnh 🗑): chép giá trị đã lưu của dòng đang xem thành dòng tay mới Chưa kiểm rồi nhảy sang dòng đó để sửa —
-# người thứ hai cùng thửa, thửa thứ hai cùng người. Dòng thừa thì xóa bằng 🗑.
-if s6.button('➕', key='rs_them_chep', width='stretch',
-             help='Thêm dòng mới chép giá trị đã lưu của dòng đang xem (cùng hồ sơ, Chưa kiểm) rồi chuyển sang dòng đó để sửa'):
-    if get_runner().is_running() and batch_id in get_runner().status()['argv']:
-        st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
-    else:
-        moi = ra_soat.dong_chep(row)
-        try:
-            if KHO:
-                _bang_con_cho()
-                kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {}, {}, new_rows=[moi])
-                _rows_kho.clear(sheet.id, mtime, b)
-                st.session_state[CANH_BAO] = [f'Lần thêm dòng cho {row["_ma_ho_so"]} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]
-            else:
-                review.update_review(sheet, {}, new_rows=[moi], backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'], mtime=mtime)
-                _rows.clear()
-            moi_id = ra_soat.id_tay_ke(rows, row['_ma_ho_so'])
-            st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
-            st.session_state[key_cur] = moi_id
-            st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng mới
-            st.session_state['ra_soat_flash'] = f'Đã thêm dòng {moi_id} (chép từ {row["_id"]}) — sửa rồi Lưu'
-            st.rerun()
-        except review.BangDaDoi:
-            st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại rồi bấm ➕ lại.')
-        except PermissionError:
-            st.error('Không thêm được dòng: bảng đang mở trong Excel. Đóng Excel rồi bấm ➕ lại.')
-        except (KhoLoi, ValueError) as e:
-            st.error(f'Không thêm được dòng: {e.args[0] if e.args else e}')
-        except OSError as e:
-            st.error(f'Không thêm được dòng: {e}')
-
-
 with left.container(height=H, border=False):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
         st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
@@ -349,6 +317,10 @@ with left.container(height=H, border=False):
         # wrap=True: ở 1366×768 nửa cột form còn ~66 px cho nhãn (gợi ý phím tắt chiếm chỗ) — nhãn xuống dòng thay vì cắt 'Lưu và s…' (T6-108)
         save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch', wrap=True)
         save_next = s2.form_submit_button('Lưu và sang dòng kế', shortcut='Ctrl+Shift+Enter', width='stretch', wrap=True)
+        # ➕ trong form (02/11/2026): chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ chưa Lưu (nút ngoài form chỉ thấy giá trị đã lưu)
+        them = st.form_submit_button('➕ Thêm dòng chép', width='stretch',
+                                     help='Lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang hiện trên form (cùng hồ sơ, '
+                                          'cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người')
         vals = {}
         cols = st.columns(2)
         for i, (c, name) in enumerate(review.DATA_COLUMNS):
@@ -362,7 +334,7 @@ with left.container(height=H, border=False):
                 vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c))
             else:
                 vals[c] = w.text_input(label, value=v, key=wk(c))
-    if save or save_next:
+    if save or save_next or them:
         loi_ngay = []
         for c in review.DATE_COLS & vals.keys():
             try:
@@ -372,7 +344,7 @@ with left.container(height=H, border=False):
         changes = {} if loi_ngay else ra_soat.tinh_thay_doi(goc, vals, status, note)
         if loi_ngay:
             st.error('Chưa lưu — ô ngày sai: ' + '; '.join(loi_ngay) + '. Sửa lại rồi Lưu (các ô đã gõ còn trên form).')
-        elif not changes:
+        elif not changes and not them:
             st.info('Không có gì thay đổi.')
         elif not KHO and sheet.stat().st_mtime != mtime_nap:
             st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.')
@@ -380,14 +352,16 @@ with left.container(height=H, border=False):
             st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
         else:
             next_id = ra_soat.dong_ke_id(view, idx)          # tính trước khi lưu: lưu xong dòng có thể rời bộ lọc
+            # ➕: dòng mới chép mọi ô của form (cả ô chưa Lưu) + ô không có trên form (_thoi_han), ảnh hồ sơ; ghi cùng lần với ô đã sửa
+            moi = [ra_soat.dong_chep({**goc, **vals}, rows)] if them else []
             try:
                 if KHO:
                     _bang_con_cho()
                     ref, goc_kho = BangRef(sheet.id, review.SHEET), {row['_id']: goc}
                     # Trạng thái chỉ đổi khi các ô cùng dòng ghi sạch: có ô bị người khác sửa thì dòng giữ trạng thái cũ, ở lại bộ lọc
                     tach = '_trang_thai' in changes and len(changes) > 1          # kể cả chỉ Ghi chú người kiểm cùng đổi
-                    kq, _ = review.sua_ra_soat_sheets(b, ref, {row['_id']: {c: v for c, v in changes.items() if not (tach and c == '_trang_thai')}},
-                                                      goc_kho)
+                    sua = {c: v for c, v in changes.items() if not (tach and c == '_trang_thai')}
+                    kq, _ = review.sua_ra_soat_sheets(b, ref, {row['_id']: sua} if sua else {}, goc_kho, new_rows=moi)
                     if tach and kq.xung_dot:
                         kq.xung_dot.append({'khoa': row['_id'], 'cot': 'Trạng thái rà soát', 'ly_do': 'chưa đổi vì có ô cùng dòng bị trùng',
                                             'moi': changes['_trang_thai']})
@@ -403,14 +377,18 @@ with left.container(height=H, border=False):
                         xd[row['_id']] = kq.xung_dot
                         save_next = False
                 else:
-                    review.update_review(sheet, {row['_id']: changes}, backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'],
-                                         mtime=mtime_nap)
+                    review.update_review(sheet, {row['_id']: changes} if changes else {}, new_rows=moi,
+                                         backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'], mtime=mtime_nap)
                     _rows.clear()
                 st.session_state[NAP] = nap + 1
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id
-                st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng hiện tại
+                st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng hiện tại (➕: dòng mới)
                 st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else '')
+                if them:
+                    moi_id = st.session_state[key_cur] = ra_soat.id_tay_ke(rows, row['_ma_ho_so'])
+                    st.session_state['ra_soat_flash'] = (f'Đã thêm dòng {moi_id} (chép đủ các ô của {row["_id"]}' +
+                                                         (', ô đã sửa của dòng này cũng đã lưu' if changes else '') + ') — sửa rồi Lưu')
                 st.rerun()
             except review.BangDaDoi:                          # tab khác / Excel vừa ghi bảng (kiểm lại trong khóa ghi)
                 st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.')
@@ -447,8 +425,10 @@ with left.container(height=H, border=False):
                 elif get_runner().is_running() and batch_id in get_runner().status()['argv']:
                     st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
                 else:
-                    moi = [{'_ma_ho_so': ma, 'H': h, 'I': i_, 'J': j, 'C': row.get('C', ''), 'D': row.get('D', ''),
-                            'T': row.get('T', ''), 'U': row.get('U', ''), 'AA': row.get('AA', ''), 'AY': 'Loại 4', '_ghi_chu': ghi}]
+                    # cùng hồ sơ: chép đủ mọi ô đã lưu + ảnh của dòng đang xem như ➕, thay H/I/J vừa nhập; hồ sơ khác: chỉ ô vừa nhập
+                    moi = ({**ra_soat.dong_chep(row, rows), '_trang_thai': review.STATUS_DA} if ma.strip() == row['_ma_ho_so']
+                           else {'_ma_ho_so': ma, 'AY': 'Loại 4'})
+                    moi = [{**moi, 'H': h, 'I': i_, 'J': j, '_ghi_chu': ghi}]
                     try:
                         if KHO:
                             _bang_con_cho()

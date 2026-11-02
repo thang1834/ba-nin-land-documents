@@ -222,6 +222,25 @@ def write_review(path, rows, skipped, ho_so_counts):
     _luu_qua_tam(wb, path)
 
 
+def _mo_ghi(path):
+    """openpyxl.load_workbook để sửa rồi ghi lại, ô công thức của tab Rà soát (người kiểm gõ '=B2' bằng Excel / LibreOffice) đổi thành
+    giá trị đang hiện: openpyxl ghi lại công thức mà không giữ giá trị tính sẵn → lần đọc sau (data_only) ô thành trống (02/11/2026).
+    Công thức chưa có giá trị tính sẵn mà chỉ trỏ một ô ('=B59', '=$B$59') thì lấy giá trị ô đó."""
+    wb = openpyxl.load_workbook(path)
+    if SHEET not in wb.sheetnames:
+        return wb
+    ws = wb[SHEET]
+    cong_thuc = [c for row in ws.iter_rows(min_row=2) for c in row if c.data_type == 'f']
+    if cong_thuc:
+        ws_gt = openpyxl.load_workbook(path, data_only=True)[SHEET]
+        for c in cong_thuc:
+            v = ws_gt[c.coordinate].value
+            if v is None and (m := re.fullmatch(r'=\$?([A-Z]{1,3})\$?(\d+)', str(c.value).strip())):
+                v = ws_gt[f'{m[1]}{m[2]}'].value
+            c.value = v
+    return wb
+
+
 def _luu_qua_tam(wb, path):
     """Lưu workbook qua tên tạm riêng rồi os.replace (như update_review): Bước 4 bị Dừng / mất điện giữa lúc lưu thì bảng cũ còn
     nguyên hoặc chưa có, không để lại ra_soat.xlsx cụt. Tên tạm '<stem>.….tmp' không trùng mẫu 'ra_soat*.xlsx' của list_ra_soat."""
@@ -355,7 +374,7 @@ def _ghi_review(path, changes, new_rows, backup_dir):
     import tempfile
     from datetime import datetime as _dt
 
-    wb = openpyxl.load_workbook(path)
+    wb = _mo_ghi(path)
     ws = wb[SHEET]
     hm = _header_map(ws)
     col_of = {'_trang_thai': hm['Trạng thái rà soát'], '_ghi_chu': hm['Ghi chú người kiểm']}
@@ -397,6 +416,9 @@ def _ghi_review(path, changes, new_rows, backup_dir):
         ws.cell(r, hm['Mã hồ sơ']).value = ma
         if 'Quan hệ theo tài liệu' in hm:
             ws.cell(r, hm['Quan hệ theo tài liệu']).value = 'Dòng người kiểm thêm tay'
+        for k in ('_file_gcn', '_file_gt'):            # ảnh hồ sơ của dòng tay (trang Rà soát hiện khung ảnh theo hai cột này)
+            if nr.get(k) and _META_DOC[k] in hm:
+                ws.cell(r, hm[_META_DOC[k]]).value = sach(str(nr[k]))
         put(r, '_trang_thai', nr.get('_trang_thai') or STATUS_DA)
         put(r, '_ghi_chu', nr.get('_ghi_chu') or '')
         for c, _ in DATA_COLUMNS:
@@ -436,10 +458,10 @@ def xoa_dong_review(path, row_id, backup_dir=None, mtime=None):
     with _KHOA_GHI:
         if mtime is not None and path.stat().st_mtime != mtime:
             raise BangDaDoi(f'{path.name} đã đổi sau khi nạp')
-        wb = openpyxl.load_workbook(path)
+        wb = _mo_ghi(path)
         ws = wb[SHEET]
         hm = _header_map(ws)
-        hang = [r for r in range(2, ws.max_row + 1) if _chu(ws.cell(r, hm['ID dòng']).value) == row_id]
+        hang =[r for r in range(2, ws.max_row + 1) if _chu(ws.cell(r, hm['ID dòng']).value) == row_id]
         if not hang:
             raise KeyError(f'Không có dòng ID "{row_id}" trong {path.name}')
         if len(hang) > 1:
@@ -562,7 +584,7 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
     with _KHOA_GHI:
         for _ in range(lan_thu):
             mtime = path.stat().st_mtime
-            wb = openpyxl.load_workbook(path)
+            wb = _mo_ghi(path)
             ws = wb[SHEET]
             hm = _header_map(ws)
             id_col, st_col, gc_col = hm['ID dòng'], hm['Trạng thái rà soát'], hm['Ghi chú người kiểm']
@@ -825,6 +847,7 @@ def sua_ra_soat_sheets(b, ref, changes, goc, new_rows=()):
             raise ValueError('Dòng thêm tay phải có Mã hồ sơ')
         d = {'Mã hồ sơ': ma, _META_DOC['_rel']: 'Dòng người kiểm thêm tay', _TEN_META['_trang_thai']: nr.get('_trang_thai') or STATUS_DA,
              _TEN_META['_ghi_chu']: gt('_ghi_chu', nr.get('_ghi_chu') or '')}
+        d.update({_META_DOC[k]: gt(k, nr[k]) for k in ('_file_gcn', '_file_gt') if nr.get(k)})
         d.update({data_header(c, n): gt(c, nr[c]) for c, n in DATA_COLUMNS if c in nr})
         for _ in range(5):
             so = [int(m[1]) for x in b.doc(ref) if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', kieu.chuoi(x.get('ID dòng'))))]
