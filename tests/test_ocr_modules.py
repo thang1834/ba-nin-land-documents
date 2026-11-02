@@ -787,10 +787,36 @@ def test_dia_chi_2_cap_va_ma_xa():
     assert ok('')['X'] == '' and not ok('')['ok']
 
 
-def test_to_thua_bddc_va_xem_lai():
-    assert validate.to_thua_bddc('08', '128') == ('108', '128')
-    assert validate.to_thua_bddc('54', '1') == ('154', '1') and validate.to_thua_bddc('55', '1') == ('55', '1')
-    assert validate.to_thua_bddc('', '2') == ('', '2') and validate.to_thua_bddc('5a', '2') == ('', '2')
+def test_to_thua_bddc_theo_dia_ban(monkeypatch):
+    """Người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ của Việt Yên; Cẩm Lý theo bảng quy đổi tờ của xã, xã cũ lấy từ địa chỉ thửa."""
+    import config
+    vy, cl = config.QUY_DOI_TO['bac_ninh/viet_yen'], config.QUY_DOI_TO['bac_ninh/cam_ly']
+    assert validate.to_thua_bddc('08', '128', bang=vy) == ('108', '128', '')
+    assert validate.to_thua_bddc('54', '1', bang=vy)[:2] == ('154', '1') and validate.to_thua_bddc('55', '1', bang=vy)[:2] == ('55', '1')
+    assert validate.to_thua_bddc('', '2', bang=vy) == ('', '2', '') and validate.to_thua_bddc('5a', '2', bang=vy) == ('', '2', '')
+    dh = 'Thôn Triệu, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang'
+    assert validate.to_thua_bddc('70', '265', dh, cl) == ('246', '265', '')              # Đan Hội cũ + 176, tờ chưa đổi số thửa
+    v, w, ly_do = validate.to_thua_bddc('56', '222', dh, cl)                               # tờ 232 đã đánh lại số thửa → W trống
+    assert (v, w) == ('232', '') and 'đánh lại số thửa' in ly_do
+    assert validate.to_thua_bddc('232', '1017', 'thôn Triệu, xã Cẩm Lý, tỉnh Bắc Ninh', cl)[:2] == ('232', '1017')   # GCN mới: số mới
+    assert validate.to_thua_bddc('232', '5', dh, cl)[:2] == ('232', '5')                  # Đan Hội nhưng GCN đã ghi tờ mới
+    assert validate.to_thua_bddc('12', '7', 'Xóm Bến, xã Vũ Xá, huyện Lục Nam', cl)[:2] == ('141', '7')
+    assert validate.to_thua_bddc('5', '7', 'Thôn Vũ Xá, xã Cẩm Lý, tỉnh Bắc Ninh', cl)[:2] == ('5', '7')   # thôn trùng tên xã cũ
+    assert validate.to_thua_bddc('12', '7', 'thôn Hố Mỵ, xã Cẩm Lý, huyện Lục Nam', cl)[:2] == ('12', '7')
+    for t, dc in (('80', dh), ('12', 'Thôn Giếng, xã Khám Lạng'), ('12', '')):
+        v, w, ly_do = validate.to_thua_bddc(t, '7', dc, cl)
+        assert (v, w) == ('', '') and 'điền tay V/W' in ly_do, (t, dc, ly_do)
+    assert validate.to_thua_bddc('12', '7', dh, {})[2].startswith('Địa bàn chưa có bảng quy đổi tờ')
+    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
+    row = validate.ap_dung_dia_chi_bddc({'T': '70', 'U': '265', 'X': dh})
+    assert (row['V'], row['W'], row['_dia_chi_goc'], row['_ly_do_vw']) == ('246', '265', dh, '')
+    row.update(X='Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', V='', W='')    # Bước 5: X người kiểm đã sửa, xã cũ vẫn theo địa chỉ máy đọc
+    assert validate.ap_dung_dia_chi_bddc(row)['V'] == '246'
+
+
+def test_to_thua_bddc_va_xem_lai(monkeypatch):
+    import config
+    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/viet_yen')
     row = {'C': 'a', 'D': date(2020, 1, 1), 'I': 'b', 'J': date(1990, 1, 1), 'T': '08', 'U': '128',
            'X': 'thường trú: Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang.', 'Z': 'ODT', 'AA': 94.0}
     validate.ap_dung_dia_chi_bddc(row)
