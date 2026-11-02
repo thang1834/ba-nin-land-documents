@@ -56,9 +56,43 @@ def test_nhan_dong_mau_canh_bao():
 
 def test_widget_key_va_gia_tri():
     assert ra_soat.widget_key('C', 'A#1', 1700000000.7) == 'C_A#1_1700000000'
-    assert ra_soat.gia_tri_widget('D', '') is None and ra_soat.gia_tri_widget('D', date(2003, 1, 1)) == date(2003, 1, 1)
+    assert ra_soat.gia_tri_widget('D', '') == '' and ra_soat.gia_tri_widget('D', date(2003, 1, 1)) == '01/01/2003'    # ô chữ
     assert ra_soat.gia_tri_widget('AA', '') is None and ra_soat.gia_tri_widget('AA', '86.3') == 86.3
     assert ra_soat.gia_tri_widget('C', None) == '' and ra_soat.gia_tri_widget('C', 5) == '5'
+
+
+def test_doc_ngay_o_chu_dan_duoc_moi_nam():
+    """Ô D / J là ô chữ (02/11/2026): dán / gõ nhiều dạng, mọi năm 1800–2100; sai thì ValueError có câu báo, không đoán."""
+    import pytest
+    for s in ('02/11/1935', '2/11/1935', '02-11-1935', '02.11.1935', '02 11 1935', '02111935', '1935-11-02', ' 02/11/1935 '):
+        assert ra_soat.doc_ngay(s) == date(1935, 11, 2), s
+    assert ra_soat.doc_ngay('') is None and ra_soat.doc_ngay(None) is None
+    assert ra_soat.doc_ngay('01/01/1900') == date(1900, 1, 1)                 # date_input cũ không chọn được năm xa
+    for s in ('1935', '31/02/1980', '02/11/35', 'abc', '01/01/1700'):
+        with pytest.raises(ValueError):
+            ra_soat.doc_ngay(s)
+
+
+def test_dong_chep_va_id_tay_ke():
+    """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu đã lưu, cùng mã hồ sơ, Chưa kiểm; ID = số tay lớn nhất + 1."""
+    r = _row('A#1', W='12')
+    moi = ra_soat.dong_chep(r)
+    assert {c: moi[c] for c, _ in review.DATA_COLUMNS} == {c: r[c] for c, _ in review.DATA_COLUMNS}
+    assert (moi['_ma_ho_so'], moi['_trang_thai'], moi['_ghi_chu']) == ('A', review.STATUS_CHUA, 'Chép từ dòng A#1')
+    assert ra_soat.id_tay_ke([_row('A#1')], 'A') == 'A#tay1'
+    assert ra_soat.id_tay_ke([_row('A#1'), _row('A#tay2'), _row('AB#tay7')], 'A') == 'A#tay3'
+
+
+def test_update_review_id_tay_sau_khi_xoa_khong_trung(tmp_path):
+    """Xóa A#tay1 (nút 🗑) rồi thêm dòng: ID là tay3 (lớn nhất + 1), không trùng tay2 còn lại như cách đếm cũ."""
+    p = tmp_path / 'ra_soat.xlsx'
+    review.write_review(p, [_row('A#1')], [], {'A': (1, 1)})
+    review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'A', 'H': 'X'}, {'_ma_ho_so': 'A', 'H': 'Y'}])
+    review.xoa_dong_review(p, 'A#tay1')
+    review.update_review(p, {}, new_rows=[ra_soat.dong_chep(next(r for r in review.read_review(p) if r['_id'] == 'A#1'))])
+    rows = review.read_review(p)
+    assert [r['_id'] for r in rows] == ['A#1', 'A#tay2', 'A#tay3']
+    assert rows[2]['_trang_thai'] == review.STATUS_CHUA and rows[2]['J'] == date(1970, 1, 1) and rows[2]['C'] == 'AB 1'
 
 
 def test_ho_so_pages_va_jpeg_size(tmp_path):
