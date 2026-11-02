@@ -41,13 +41,16 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
         # luồng Excel chọn / đặt mã phiên; luồng OCR theo đơn vị (ô Tổ dân phố, "(cả xã)" → phường) — không ô mã phiên
         assert any(sb.label == 'Mã phiên đang làm' for sb in at.selectbox) == (luong == 'excel')
         assert any(m.value.startswith('**Đơn vị OCR:** p — ') for m in at.markdown) == (luong == 'ocr')
-        # thanh bước của luồng (key theo luồng để hai trang không giẫm nhau), mở ở Bước 0 với tên luồng trong tiêu đề khối
-        assert at.session_state[f'{luong}_stage_sel'] == 0
+        # thanh bước của luồng (key theo luồng để hai trang không giẫm nhau), mở ở bước đầu của luồng: Excel Bước 0 (tên luồng trong
+        # tiêu đề khối), OCR Bước 4 — luồng OCR không còn Bước 0 (02/11/2026)
+        assert at.session_state[f'{luong}_stage_sel'] == L['buoc'][0]
         thanh = at.segmented_control(key=f'{luong}_stage_sel')
         assert len(thanh.options) == len(L['buoc']) and all(f'{s} · ' in o for s, o in zip(L['buoc'], thanh.options))
-        tieu_de = _tieu_de_buoc(at)
-        assert len(tieu_de) == 1 and 'Kiểm tra' in tieu_de[0] and L['ten'] in tieu_de[0]
-        assert any(f'--luong {luong}' in c.value for c in at.caption)         # lệnh Bước 0 của luồng
+        assert _tieu_de_buoc(at) == [f'#### {commands.nhan_buoc(L["buoc"][0], luong)}']
+        if luong == 'excel':
+            assert any('--luong excel' in c.value for c in at.caption)         # lệnh Bước 0 của luồng
+        else:
+            assert not any('0_kiem_tra.py' in c.value for c in at.caption)
         san_sang = [m.value for m in at.markdown if m.value.startswith(('✅', '❌'))]
         if luong == 'excel':                             # luồng Excel: chỉ ô Excel, không đòi khóa OCR
             assert san_sang and not any('khóa OCR' in m for m in san_sang)
@@ -93,7 +96,7 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
     hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
     assert [h[4:] for h in hoi_dap.split('\n') if h.startswith('### ')] == huong_dan.NHOM_HOI_DAP == [
-        'Chung', 'Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)', 'Luồng hồ sơ quét (Bước 0, 4, 5, Rà soát OCR)', 'Bản đồ',
+        'Chung', 'Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)', 'Luồng hồ sơ quét (Bước 4, 5, Rà soát OCR)', 'Bản đồ',
         'Kho dữ liệu chung (Google Drive)']
     for y in ('**Mỗi bước cần gì, ra gì, chạy được khi nào?**\n\n| Bước |', '**Bước 1 gộp, lọc, phân loại thế nào?** Theo thứ tự:\n\n1. ',
               '**Khi nào một thửa được in đơn (Bước 3)?**', '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**',
@@ -211,7 +214,7 @@ def test_chay_buoc_loc_phien_theo_luong(dia_ban_tam):
     td['HO_SO'].mkdir(parents=True)
     td['MANIFEST'].write_text('{}', encoding='utf-8')
     at.run()
-    assert any(c.value.startswith('Đổi đơn vị ở ô "Tổ dân phố" của thanh bên') and c.value.endswith('Đã có: Bước 4 (dở dang)')
+    assert any(c.value.startswith('Đổi đơn vị ở ô "Thôn / TDP" của thanh bên') and c.value.endswith('Đã có: Bước 4 (dở dang)')
                for c in at.caption), [c.value for c in at.caption]
 
 
@@ -240,7 +243,7 @@ def test_chay_buoc_viec_cua_luong_kia(dia_ban_tam, monkeypatch):
     monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--dot', 'b1', '--chi-tao-ra-soat'],
                                               'elapsed': '0 phút 2 giây', 'returncode': 0, 'log_file': ''})
     at = _run('2_luong_ocr.py')                       # chỉ tạo lại bảng rà soát: không gợi Rà soát OCR, trỏ sang Bước 5
-    assert not any('Rà soát OCR' in m.value for m in at.markdown if 'Tiếp theo' in m.value)
+    assert not any('Rà soát OCR' in m.value for m in at.markdown if m.value.startswith('Tiếp theo'))   # (mô tả Bước 4 cũng có chữ)
     assert any('Tiếp theo: chọn **Bước 5' in c.value for c in at.caption)
     # OCR theo đơn vị xong: câu "Đã OCR thêm K hồ sơ, bỏ qua M đã có" đọc từ khối ✅ của log + gợi ý Rà soát rồi Bước 5
     log4 = ('[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)\n   • 3 hồ sơ đã OCR ở phiên ocr_p — bỏ qua: HS1, HS2, HS3\n'
@@ -265,7 +268,7 @@ def test_chay_buoc_ocr_ten_don_vi_khong_dung_duoc(dia_ban_tam):
     (không lệnh nào chạy với tên đó), không traceback."""
     dia_ban_tam.luu_tdp('t/p', 'Xóm 1/2')
     at = _run('2_luong_ocr.py')
-    assert any('không dùng được' in e.value and 'ô "Tổ dân phố"' in e.value for e in at.error), [e.value for e in at.error]
+    assert any('không dùng được' in e.value and 'ô "Thôn / TDP"' in e.value for e in at.error), [e.value for e in at.error]
     assert not any(b.label == '▶ Chạy' for b in at.button)
 
 
@@ -301,7 +304,7 @@ def test_chay_buoc_ocr_theo_don_vi_tren_may(dia_ban_tam, monkeypatch):
     assert sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf')) == [
         'HS1/HS1 - GCN.pdf', 'HS2/HS2 - GCN.pdf', 'HS2/HS2 - GT_1.pdf', 'HS3/HS3 - GCN.pdf', 'HS3/HS3 - GT.pdf']
     assert any(m.value == '✅ Đơn vị có 3 hồ sơ, 0 đã OCR — lần này OCR 3 hồ sơ chưa OCR' for m in at.markdown)
-    assert any("0_kiem_tra.py --luong ocr --don-vi 'Bích Động' --sap-xep" in c.value for c in at.caption)
+    assert any("4_ocr_processor.py --don-vi 'Bích Động' --engine llm" in c.value for c in at.caption)   # mở ở Bước 4 (không còn Bước 0)
     at.file_uploader(key='ocr_tai_len_1').set_value([('HS1 - GCN.pdf', b'%PDF khac', TEP_PDF), ('HS4 - GT.pdf', b'%PDF 4t', TEP_PDF)])
     at.run()
     at.button(key='ocr_tai_len_nut').click().run()                        # tải thêm: vào cùng đơn vị, file đã có không bị đè
@@ -391,14 +394,14 @@ def test_app_tdp_doi_o_tab_khac_theo_tdp_moi_va_bao(dia_ban_tam):
     cfg.luu_tdp('t/p', 'Bích Động')                                       # tab khác đổi
     at.run()
     assert not at.exception, at.exception
-    assert any(w.value.startswith('Tổ dân phố vừa được đổi ở tab khác: (cả xã) → Bích Động') for w in at.warning), \
+    assert any(w.value.startswith('Thôn / TDP vừa được đổi ở tab khác: (cả xã) → Bích Động') for w in at.warning), \
         [w.value for w in at.warning]
     assert at.selectbox(key='tdp_chon').value == 'Bích Động' and cfg.chon_tdp('t/p') == 'Bích Động'
     at.run()
-    assert not any('Tổ dân phố vừa được đổi' in w.value for w in at.warning)
+    assert not any('Thôn / TDP vừa được đổi' in w.value for w in at.warning)
     at.selectbox(key='tdp_chon').select('(cả xã)').run()                   # tab này tự đổi
     assert not at.exception, at.exception
-    assert cfg.chon_tdp('t/p') == '' and not any('Tổ dân phố vừa được đổi' in w.value for w in at.warning)
+    assert cfg.chon_tdp('t/p') == '' and not any('Thôn / TDP vừa được đổi' in w.value for w in at.warning)
 
 
 def _hop_dia_ban(at, tinh=None, phuong=None, bam=None):
@@ -440,7 +443,8 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     assert not any(t.key == 'dia_ban_tinh' for t in at.text_input)   # tạo xong hộp đóng
     assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'cam_ly' / 'dau_vao' / 'excel').is_dir()
     assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
-    assert at.selectbox(key='dia_ban_chon').options == ['Bắc Ninh › Cẩm Lý', 't/p']     # nhãn có dấu; t/p tạo bằng tên không dấu
+    # hai ô Tỉnh › Phường / xã (02/11/2026): nhãn có dấu; t/p tạo bằng tên không dấu; ô xã chỉ có xã của tỉnh đang chọn
+    assert at.selectbox(key='tinh_chon').options == ['Bắc Ninh', 't'] and at.selectbox(key='dia_ban_chon').options == ['Cẩm Lý']
     assert at.selectbox(key='tdp_chon').value == '(cả xã)' and at.selectbox(key='tdp_chon').options == ['(cả xã)']
     ch = json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))
     assert ch['dia_ban'] == 'bac_ninh/cam_ly' and not ch['tdp'].get('bac_ninh/cam_ly')     # không ghi nhầm TDP của địa bàn cũ
@@ -448,7 +452,7 @@ def test_app_tao_dia_ban_chuyen_sang_dia_ban_moi(dia_ban_tam):
     at.run()
     assert not at.exception, at.exception
     assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'   # lượt sau không đổi ngược
-    at.selectbox(key='dia_ban_chon').select('t/p').run()
+    at.selectbox(key='tinh_chon').select('t').run()              # đổi tỉnh → sang xã đầu tiên của tỉnh đó
     assert not at.exception, at.exception
     assert cfg.DIA_BAN == 't/p' and at.selectbox(key='dia_ban_chon').value == 't/p' and at.selectbox(key='tdp_chon').value == 'Bích Động'
     assert json.loads((cfg.DATA_ROOT / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['dia_ban'] == 't/p'
@@ -462,13 +466,13 @@ def test_app_hop_them_dia_ban_gap_dia_ban_da_co_thi_chuyen_sang(dia_ban_tam):
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert at.selectbox(key='dia_ban_chon').options == ['bac_ninh/viet_yen', 't/p']
+    assert at.selectbox(key='tinh_chon').options == ['bac_ninh', 't'] and at.selectbox(key='dia_ban_chon').options == ['p']
     _hop_dia_ban(at)
     _hop_dia_ban(at, 'Bắc Ninh', 'Việt Yên')
     assert at.button(key='dia_ban_tao').label == 'Chuyển sang' and any('Đã có `data/bac_ninh/viet_yen/`' in c.value for c in at.caption)
     _hop_dia_ban(at, 'Bắc Ninh', 'Việt Yên', bam='dia_ban_tao')
     assert cfg.DIA_BAN == 'bac_ninh/viet_yen' and at.selectbox(key='dia_ban_chon').value == 'bac_ninh/viet_yen'
-    assert at.selectbox(key='dia_ban_chon').options == ['Bắc Ninh › Việt Yên', 't/p']
+    assert at.selectbox(key='tinh_chon').options == ['Bắc Ninh', 't'] and at.selectbox(key='dia_ban_chon').options == ['Việt Yên']
     assert cfg.liet_ke_dia_ban(cfg.DATA_ROOT) == ['bac_ninh/viet_yen', 't/p']
 
 

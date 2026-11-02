@@ -297,6 +297,97 @@ def write_tracker(df, conflicts, path, dau=False):
         raise
 
 
+TEXT_FORMAT_COLS = {'Số CCCD', 'Mã hồ sơ'}     # cột vàng giữ dạng chữ (số 0 đầu) khi ghi ô
+
+
+def _s(v):
+    return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
+
+
+def mo_so(path):
+    """Nạp sổ .xlsx để sửa từng ô (giữ công thức, dropdown, định dạng) → (wb, ws, {tiêu đề: cột}, {Mã tờ-thửa: dòng}, dấu sổ lúc nạp).
+    Dùng chung cho trang Sổ theo dõi (ui/core/tracker_io) và Bước 5 tự đánh dấu Đã thu GCN (danh_dau_da_thu)."""
+    path = Path(path)
+    dau = dau_so(path)
+    wb = openpyxl.load_workbook(path)
+    ws = wb[TRACKER_SHEET]
+    hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
+    row_of = {}
+    for r in range(2, ws.max_row + 1):
+        v = ws.cell(r, hm['Mã tờ-thửa']).value
+        if v not in (None, ''):
+            row_of[chuan_so(v)] = r
+    return wb, ws, hm, row_of, dau
+
+
+def dat_o(ws, hm, r, cot, v):
+    cell = ws.cell(r, hm[cot])
+    cell.value = v if v != '' else None
+    if cot in TEXT_FORMAT_COLS:
+        cell.number_format = '@'
+
+
+def luu_so(wb, path, dau, backup_dir):
+    """Sao lưu sổ hiện có vào backup_dir rồi ghi wb qua file tạm + os.replace. Sổ đổi so với dấu lúc nạp → SoDaDoi, không ghi."""
+    path, backup_dir = Path(path), Path(backup_dir)
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        if dau_so(path) != dau:                    # Bước 2 dòng lệnh / Excel / trang Sổ theo dõi vừa ghi sổ sau lúc nạp: không đè
+            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+DA_THU = 'Đã thu GCN'
+
+
+def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3):
+    """Bước 5 (02/11/2026): đánh dấu sổ theo kết quả OCR. cap_nhat = {Mã tờ-thửa: mã hồ sơ}. Chỉ hai cột:
+    "Đã thu GCN" → "Đã thu GCN" khi ô trống hoặc "Chưa" (không đổi "Không áp dụng"); "Mã hồ sơ" điền khi ô trống (ô đã có mã khác
+    giữ nguyên, ghi xung đột). Không đụng cột khác. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại tối đa lan_thu lần.
+    → {'danh_dau': [khóa], 'da_co': [khóa], 'khong_co': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)], 'khong_ap_dung': [khóa]}."""
+    for lan in range(lan_thu):
+        wb, ws, hm, row_of, dau = mo_so(path)
+        kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
+        sua = False
+        for k, ma in cap_nhat.items():
+            k, ma = chuan_so(k), _s(ma)
+            r = row_of.get(k)
+            if r is None:
+                kq['khong_co'].append(k)
+                continue
+            da_thu = _s(ws.cell(r, hm[DA_THU]).value)
+            ma_so = _s(ws.cell(r, hm['Mã hồ sơ']).value)
+            if da_thu == 'Không áp dụng':
+                kq['khong_ap_dung'].append(k)
+            elif da_thu in ('', 'Chưa'):
+                dat_o(ws, hm, r, DA_THU, DA_THU)
+                kq['danh_dau'].append(k)
+                sua = True
+            else:
+                kq['da_co'].append(k)
+            if ma and not ma_so:
+                dat_o(ws, hm, r, 'Mã hồ sơ', ma)
+                sua = True
+            elif ma and ma_so != ma:
+                kq['xung_dot'].append((k, ma_so, ma))
+        if not sua:
+            wb.close()
+            return kq
+        try:
+            luu_so(wb, path, dau, backup_dir)
+            return kq
+        except SoDaDoi:
+            if lan == lan_thu - 1:
+                raise
+
+
 def cot_sheets():
     """Cột của sổ trên Google Sheets (kho/kieu.Cot): cột xanh của máy (số cho STT, tờ, thửa, diện tích), cột vàng người nhập
     (chuỗi, dropdown như xlsx — ngày vẫn là chữ người gõ như sổ xlsx), Kiểm tra là công thức."""
