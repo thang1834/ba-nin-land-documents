@@ -33,7 +33,7 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px chỉ có biểu tượng trang,
 # rê chuột hiện tên trang; nằm dưới header (z 999990) để nút » mở thanh bên ở góc trên-trái vẫn bấm được.
 # Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
-# không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_c4a_chay_buoc canh).
+# không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_giao_dien.py::TestC4aChayBuoc canh).
 if not config.CHI_RA_SOAT:                      # bản chỉ Rà soát OCR không có danh sách trang: dải biểu tượng sẽ trống
     st.html("""<style>
 section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
