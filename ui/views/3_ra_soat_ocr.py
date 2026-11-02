@@ -70,8 +70,8 @@ div[data-testid="stVerticalBlock"] { gap: .55rem; }
 .vd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 4px; }
 .vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; border-radius: 6px; padding: 2px 8px; font-size: 13px; line-height: 1.35; }
 </style>""", unsafe_allow_html=True)
-# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · 🗑 xóa dòng (điền khi đã chọn dòng)
-s1, s2, s3, s4, s5 = st.columns([2, 2, 3, 4, 0.5], vertical_alignment='bottom')
+# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · ➕ thêm dòng chép / 🗑 xóa dòng (điền khi đã chọn dòng)
+s1, s2, s3, s4, s6, s5 = st.columns([2, 2, 3, 4, 0.5, 0.5], vertical_alignment='bottom')
 batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
 sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
@@ -296,6 +296,38 @@ with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏ
             except OSError as e:
                 st.error(f'Không xóa được dòng: {e}')
 
+# ---- ➕ thêm dòng (ô nhỏ cạnh 🗑): chép giá trị đã lưu của dòng đang xem thành dòng tay mới Chưa kiểm rồi nhảy sang dòng đó để sửa —
+# người thứ hai cùng thửa, thửa thứ hai cùng người. Dòng thừa thì xóa bằng 🗑.
+if s6.button('➕', key='rs_them_chep', width='stretch',
+             help='Thêm dòng mới chép giá trị đã lưu của dòng đang xem (cùng hồ sơ, Chưa kiểm) rồi chuyển sang dòng đó để sửa'):
+    if get_runner().is_running() and batch_id in get_runner().status()['argv']:
+        st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
+    else:
+        moi = ra_soat.dong_chep(row)
+        try:
+            if KHO:
+                _bang_con_cho()
+                kq, _ = review.sua_ra_soat_sheets(b, BangRef(sheet.id, review.SHEET), {}, {}, new_rows=[moi])
+                _rows_kho.clear(sheet.id, mtime, b)
+                st.session_state[CANH_BAO] = [f'Lần thêm dòng cho {row["_ma_ho_so"]} ({ten_bang}, phiên {batch_id}): {c}' for c in kq.canh_bao]
+            else:
+                review.update_review(sheet, {}, new_rows=[moi], backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'], mtime=mtime)
+                _rows.clear()
+            moi_id = ra_soat.id_tay_ke(rows, row['_ma_ho_so'])
+            st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
+            st.session_state[key_cur] = moi_id
+            st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng mới
+            st.session_state['ra_soat_flash'] = f'Đã thêm dòng {moi_id} (chép từ {row["_id"]}) — sửa rồi Lưu'
+            st.rerun()
+        except review.BangDaDoi:
+            st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại rồi bấm ➕ lại.')
+        except PermissionError:
+            st.error('Không thêm được dòng: bảng đang mở trong Excel. Đóng Excel rồi bấm ➕ lại.')
+        except (KhoLoi, ValueError) as e:
+            st.error(f'Không thêm được dòng: {e.args[0] if e.args else e}')
+        except OSError as e:
+            st.error(f'Không thêm được dòng: {e}')
+
 
 with left.container(height=H, border=False):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
@@ -324,15 +356,23 @@ with left.container(height=H, border=False):
                 continue
             label = f'{c} · {name}' + (' 🟨' if c in row['_yellow'] else '')
             w, v = cols[i % 2], ra_soat.gia_tri_widget(c, goc.get(c, ''))
-            if c in review.DATE_COLS:
-                vals[c] = w.date_input(label, value=v, format='DD/MM/YYYY', key=wk(c))
+            if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
+                vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
             elif c in review.NUM_COLS:
                 vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c))
             else:
                 vals[c] = w.text_input(label, value=v, key=wk(c))
     if save or save_next:
-        changes = ra_soat.tinh_thay_doi(goc, vals, status, note)
-        if not changes:
+        loi_ngay = []
+        for c in review.DATE_COLS & vals.keys():
+            try:
+                vals[c] = ra_soat.doc_ngay(vals[c])
+            except ValueError as e:
+                loi_ngay.append(f'{c}: {e}')
+        changes = {} if loi_ngay else ra_soat.tinh_thay_doi(goc, vals, status, note)
+        if loi_ngay:
+            st.error('Chưa lưu — ô ngày sai: ' + '; '.join(loi_ngay) + '. Sửa lại rồi Lưu (các ô đã gõ còn trên form).')
+        elif not changes:
             st.info('Không có gì thay đổi.')
         elif not KHO and sheet.stat().st_mtime != mtime_nap:
             st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.')
@@ -389,10 +429,16 @@ with left.container(height=H, border=False):
             ma = st.text_input('Mã hồ sơ', value=row['_ma_ho_so'])
             h = st.text_input('H · Họ và tên')
             i_ = st.text_input('I · Số định danh / CCCD')
-            j = st.date_input('J · Ngày sinh', value=None, format='DD/MM/YYYY')
+            j_chu = st.text_input('J · Ngày sinh', placeholder='dd/mm/yyyy')
             ghi = st.text_input('Ghi chú người kiểm', value='Thêm tay theo ảnh')
             if st.form_submit_button('Thêm dòng'):
-                if not ma.strip():                       # rào trước khi ghi (cùng rào runner như nút Lưu); form giữ các ô đã gõ
+                try:
+                    j, loi_j = ra_soat.doc_ngay(j_chu), None
+                except ValueError as e:
+                    j, loi_j = None, e
+                if loi_j:
+                    st.error(f'Không thêm được dòng: ô J · Ngày sinh sai — {loi_j}.')
+                elif not ma.strip():                       # rào trước khi ghi (cùng rào runner như nút Lưu); form giữ các ô đã gõ
                     st.error('Không thêm được dòng: ô Mã hồ sơ trống — nhập mã hồ sơ của người/thửa (mặc định là mã dòng đang xem) rồi '
                              'bấm Thêm dòng.')
                 elif not h.strip() and not i_.strip() and j is None:     # dòng không người: không vào bảng (và báo cáo Bước 5) như Đã kiểm

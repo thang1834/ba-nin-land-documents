@@ -1014,6 +1014,37 @@ class TestC4aRaSoatSo:
         them = [r for r in review.read_review(may.p) if r['_id'] == 'HS1#tay1']
         assert them and them[0]['H'] == 'Lê Văn Giả' and them[0]['_trang_thai'] == review.STATUS_DA
 
+    # ---------------------------------------------------------------- 02/11/2026: ➕ thêm dòng chép, ô ngày dạng chữ
+    def test_nut_them_dong_chep_dong_dang_xem_va_chuyen_sang(self, may):
+        """➕ cạnh ô Dòng: thêm '<mã>#tay1' chép mọi ô đã lưu của dòng đang xem, Chưa kiểm, rồi form chuyển sang dòng mới."""
+        at = _run()
+        _nut(at, '➕').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        rows = {r['_id']: r for r in review.read_review(may.p)}
+        moi, goc = rows.get('HS1#tay1'), rows['HS1#1']
+        assert moi and moi['_trang_thai'] == review.STATUS_CHUA and moi['_ghi_chu_kiem'] == 'Chép từ dòng HS1#1'
+        assert all(moi[c] == goc[c] for c, _ in review.DATA_COLUMNS)
+        assert _forms(at).get('form_HS1#tay1') is not None, list(_forms(at))          # form đang hiện là dòng mới
+
+    def test_o_ngay_la_o_chu_dan_duoc_moi_nam_va_bao_sai(self, may):
+        """J · Ngày sinh / D · Ngày cấp GCN là ô chữ: dán '2/11/1935' lưu được ngày 1935 (date_input cũ chỉ ±10 năm); ô sai thì không
+        ghi gì và báo câu có cách sửa."""
+        at = _run()
+        cot_j = review.data_header('J', 'Ngày sinh')
+        assert _o(at, cot_j, 'form_HS1#1').value == '02/11/1974'
+        _o(at, cot_j, 'form_HS1#1').set_value('2/11/1935')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['J'] == date(1935, 11, 2)
+        at = _run()
+        mtime = may.p.stat().st_mtime
+        _o(at, cot_j, 'form_HS1#1').set_value('31/02/1980')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert may.p.stat().st_mtime == mtime and any('ô ngày sai' in e.value for e in at.error), _thong_bao(at)
+
     # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
     def test_t6_108_hai_nut_luu_xuong_dong_khong_cat_chu(self, may):
         """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt
