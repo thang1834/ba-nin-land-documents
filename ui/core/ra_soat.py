@@ -69,18 +69,23 @@ def dong_ke_id(view, idx):
     return view[idx + 1]['_id'] if 0 <= idx + 1 < len(view) else None
 
 
-def doc_ngay(s):
+def doc_ngay(s, nam=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
-    ddmmyyyy, yyyy-mm-dd; mọi năm 1800–2100 (st.date_input cũ chỉ cho ±10 năm quanh giá trị). Sai → ValueError có câu báo."""
+    ddmmyyyy, yyyy-mm-dd; mọi năm 1800–2100 (st.date_input cũ chỉ cho ±10 năm quanh giá trị). nam=True (ô J): nhận cả năm sinh
+    trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026). Sai → ValueError có câu báo."""
     s = unicodedata.normalize('NFC', str(s or '')).strip()
     if not s:
         return None
+    if nam and review.nam_sinh(s):
+        return s
     if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s):
         y, mo, d = map(int, m.groups())
     elif m := re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s):
         d, mo, y = map(int, m.groups())
+    elif nam:
+        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy hay năm sinh yyyy')
     else:
-        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy (chỉ có năm thì để trống ô, ghi năm vào Ghi chú người kiểm)')
+        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy')
     try:
         if not 1800 <= y <= 2100:
             raise ValueError
@@ -302,7 +307,7 @@ def widget_key(col, row_id, mtime):
 def gia_tri_widget(col, v):
     """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy' cho ô chữ, số → float/None, còn lại → str)."""
     if col in review.DATE_COLS:
-        return v.strftime('%d/%m/%Y') if isinstance(v, date) else ''
+        return v.strftime('%d/%m/%Y') if isinstance(v, date) else review.nam_sinh(v)
     if col in review.NUM_COLS:
         return float(v) if v not in ('', None) else None
     return str(v or '')

@@ -833,6 +833,7 @@ TONG_DT_F = re.compile(r'tong\s*dien\s*tich\s*[:.]*\s*(\d[\d.,]*)')
 SO_O_RE = re.compile(r'\d{1,5}[a-z]?')            # ô tờ / thửa
 DT_O_RE = re.compile(r'\d[\d.,]*')                # ô diện tích
 SINH_NAM_F = re.compile(r'sinh\s*n[aă]m\s*[:.]*\s*(\d{4})')
+NGAY_SINH_GCN_F = re.compile(r'(?:sinh\s*ngay|ngay\s*sinh)\s*[:.]*\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{4})')
 # 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
 GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}(\d{12}|\d{9}|\d{3}\s\d{3}\s\d{3})')   # "120 988 444" in cách quãng
 DINH_CHINH_F = re.compile(r'(?:so\s*giay\s*to|cccd|can\s*cuoc|cmnd)\s*cua\s*(?:ong|ba)\s+([^,\n]{3,40}?)\s*(?:,|co\s*sai)'
@@ -968,7 +969,7 @@ def _bang_2009(t, ft):
 
 
 def _owners_from(prx, ftx, amend_pos):
-    """Người sử dụng đất trên một bản text (chính hoặc phụ): tiền tố Ông/Bà/Hộ + tên, kèm năm sinh, số giấy tờ."""
+    """Người sử dụng đất trên một bản text (chính hoặc phụ): tiền tố Ông/Bà/Hộ + tên, kèm năm sinh (ngày sinh đủ nếu GCN in), số giấy tờ."""
     out = []
     for m in OWNER_RE.finditer(prx.text):
         f = field_span(prx, m.start(2), m.end(2), re.sub(r'\s+', ' ', m.group(2).strip()))
@@ -977,6 +978,10 @@ def _owners_from(prx, ftx, amend_pos):
         after = ftx[m.end():min(m.end() + 200, nxt.start() if nxt else len(ftx))]
         sn = SINH_NAM_F.search(after)
         f['sinh_nam'] = sn.group(1) if sn else ''
+        ns = NGAY_SINH_GCN_F.search(after)
+        f['ngay_sinh'] = parse_date(ns.group(1)) if ns else None
+        if f['ngay_sinh'] and not f['sinh_nam']:
+            f['sinh_nam'] = str(f['ngay_sinh'].year)
         idm = GCN_ID_F.search(after)
         f['so_giay_to'] = re.sub(r'\s', '', idm.group(1)) if idm else ''
         f['la_ho'] = m.group(1).lower().startswith('h')
@@ -1232,7 +1237,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 if len(name.split()) < 2 or not name[0].isupper():
                     continue
                 f = field_span(pr, st, st + len(part), name)
-                f.update(tien_to='Hộ ông (bà)', sinh_nam='', so_giay_to='', la_ho=True,
+                f.update(tien_to='Hộ ông (bà)', sinh_nam='', ngay_sinh=None, so_giay_to='', la_ho=True,
                          trong_bien_dong=amend_pos is not None and m.start() > amend_pos)
                 cert['chu'].append(f)
         # Phần biến động (bảng có mã QR) đôi khi bản 'vie' bỏ sót cả đoạn; lấy từ bản phụ 'vie+eng' nếu bản chính không có

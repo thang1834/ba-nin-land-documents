@@ -203,9 +203,10 @@ Người dùng chốt 29/10/2026; giao diện luôn chạy kiểu này (người
   - chủ cùng tên ở trang cấp và biến động mà số khác → dùng trang cấp, cảnh báo;
   - thẻ có số lệch 1 chữ số so với chủ GCN chỉ gợi ý.
 
-### Cột lấy từ đâu (chốt 02/11/2026, `validate.build_rows`)
+### Cột lấy từ đâu (chốt 02/11/2026, H/I/J đổi 03/11/2026, `validate.build_rows`)
 
-- **H/I/J/K** (họ tên, số định danh, ngày sinh, giới tính): người theo GCN, số liệu theo thẻ GT của đúng người đó. Thẻ không có số → I theo số trên GCN; thẻ không có giới tính hoặc không có thẻ → K theo danh xưng trên GCN ("Ông" → Nam, "Bà" → Nữ; "Hộ ông (bà)" để trống). GCN chỉ ghi năm sinh → J trống + ghi chú.
+- **H/I/J** (họ tên, số định danh, ngày sinh): luôn lấy từ GCN — tên chủ trên GCN, số giấy tờ ghi trên GCN (số đính chính nếu có; GCN cũ thường là CMND 9 số), ngày sinh trên GCN. GCN chỉ ghi năm sinh → J là năm (`1965`, ô chữ; Bước 5 coi là chưa đủ ngày, sang *Xem lại thông tin*). GCN không ghi / không đọc được ô nào → ô đó để trống + ghi chú, **không** lấy từ thẻ GT. Người chỉ có trên thẻ (không thấy trên GCN) → H/I/J trống, ghi chú chép tên / số / ngày sinh đọc trên thẻ để người kiểm đối chiếu. Số trên GCN khác thẻ → cảnh báo "nhập theo GCN".
+- **K/L** (giới tính, thường trú): theo thẻ GT của đúng người đó; thẻ không có giới tính hoặc không có thẻ → K theo danh xưng trên GCN ("Ông" → Nam, "Bà" → Nữ; "Hộ ông (bà)" để trống).
 - **O/P** (tên, CCCD người SD hiện tại): GCN có biến động chuyển quyền (thừa kế / tặng cho / chuyển nhượng — lần cuối) → người nhận ghi trên GCN (`validate._nguoi_nhan`, số theo đính chính nếu có); không có → họ tên, số trên thẻ GT của người ở dòng đó; không có thẻ → trống + ghi chú.
 - **Z/AA, AE/AF, AB** theo từng thửa (`validate._loai_dat_thua`):
   - mẫu 2009–2024 có bảng thửa (`Tờ bản đồ số | Thửa đất số | Diện tích | … | Mục đích | Thời hạn | Nguồn gốc`, `extract._bang_2009`): mỗi dòng bảng là một thửa với loại đất, thời hạn, nguồn gốc riêng; chữ lạc trước số tờ ("Thiếu 70") bỏ qua; "Tổng diện tích" khác tổng các dòng → cảnh báo; nhãn "Nguồn gốc sử dụng" ở tiêu đề bảng không bị đọc thành AB;
