@@ -421,11 +421,13 @@ def test_review_page_trang_thai_nfd_va_la(dia_ban_tam):
     assert any('Không có dòng khớp bộ lọc' in i.value for i in at.info)          # mặc định chỉ Chưa kiểm: không dòng nào
     at.multiselect(key='ra_soat_f_status').set_value([]).run()
     assert not at.exception, at.exception
-    assert any('2 / 2 dòng · Đã kiểm 1' in m.value for m in at.markdown)
-    assert at.radio[0].value == review.STATUS_DA                                 # NFD trong file → NFC
+    # thanh trạng thái (03/11/2026): NFD đọc thành Đã kiểm; trạng thái lạ tính Chưa kiểm
+    assert any('Đã xong 1/2' in m.value and '✔ 1</em> đã kiểm' in m.value and '○ 1</em> chưa kiểm' in m.value for m in at.markdown)
+    tt = lambda: next(r for r in at.radio if r.label == 'Trạng thái rà soát')    # noqa: E731 (form có thêm radio K · Giới tính)
+    assert tt().value == review.STATUS_DA                                         # NFD trong file → NFC
     next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(1).run()
     assert not at.exception, at.exception
-    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1' and at.radio[0].value == review.STATUS_CHUA   # "Lạ" → Chưa kiểm
+    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1' and tt().value == review.STATUS_CHUA   # "Lạ" → Chưa kiểm
 
 
 def test_so_theo_doi_tim_khong_dau_nfd(dia_ban_tam):

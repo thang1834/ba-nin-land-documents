@@ -241,7 +241,7 @@ def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
     at.run()
     assert not at.exception, at.exception
     assert [p.title for p in muc[-1]] == ['Rà soát OCR']
-    assert not any('data-collapsed' in h.proto.body for h in at.get('html'))     # không giữ dải biểu tượng trang (sẽ trống)
+    assert any('data-collapsed' in h.proto.body for h in at.get('html'))         # dải thu gọn vẫn giữ, chỉ có nút » (03/11/2026)
     assert any(str(tmp_path / 'data') in i.value and 'dot' in i.value for i in at.info), [i.value for i in at.info]
     assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
 

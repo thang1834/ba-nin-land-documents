@@ -124,6 +124,8 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--upgrade': 'tham số của pip (pip install --upgrade …) trong HUONG_DAN / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
+    '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
 }
 
 
@@ -249,6 +251,7 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'API Keys': 'mục trên dashboard của 9router (tạo khóa OCR), không phải của app',
     'vàng đậm': '"Ô **vàng đậm**" là màu ô trong ra_soat.xlsx, không phải nhãn',
     'ID dòng': 'tên cột A của ra_soat.xlsx (review.META_COLUMNS), người dùng sửa trong Excel',
+    '▸ N vấn đề': 'nhãn mở hàng chip vấn đề trang Rà soát OCR, dựng lúc chạy trong HTML f"<b>{số} vấn đề</b>" (▸ / ▾ là CSS ::before)',
 }
 
 

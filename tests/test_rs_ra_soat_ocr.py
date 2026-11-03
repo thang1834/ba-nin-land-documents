@@ -91,7 +91,13 @@ def _radio(at, form_id):
     return next(w for w in at.radio if w.label == 'Trạng thái rà soát' and w.proto.form_id == form_id)
 
 
+# nút biểu tượng của form dòng (03/11/2026: chỉ có biểu tượng, nhãn rỗng) — test vẫn gọi theo tên cũ
+NUT_FORM = {'Lưu': 'rs_luu', 'Lưu và sang dòng kế': 'rs_luu_ke', '➕ Thêm dòng chép': 'rs_chep'}
+
+
 def _nut(at, nhan):
+    if nhan in NUT_FORM:
+        return at.button(key=NUT_FORM[nhan])
     return next(b for b in at.button if b.label == nhan)
 
 
@@ -172,7 +178,8 @@ class TestC1aRaSoatOcr:
     # ================================================================ TÁI LẬP
     def test_t1_201_phien_ban_kho_doi_do_nguoi_khac_lam_form_nap_lai_mat_o_dang_go(self, kg):
         """T1-201: khóa widget gắn mtime = sheet.phien_ban (Drive version, tăng mỗi khi BẤT KỲ AI sửa Sheet). Người kiểm đang gõ (chưa
-        Lưu), người khác lưu một dòng KHÁC, hết 60 s, một lượt chạy ngoài form (bấm '⛶ Mở rộng') → khóa/id widget mới → giá trị gõ dở bị
+        Lưu), người khác lưu một dòng KHÁC, hết 60 s, một lượt chạy ngoài form (bấm một nút ngoài form — trước '⛶ Mở rộng', nay nút ⇄ khi
+        JS bố cục chưa nạp) → khóa/id widget mới → giá trị gõ dở bị
         bỏ. ĐÚNG: id/khóa widget của dòng không đổi khi người KHÁC sửa dòng KHÁC."""
         k, b, ref = _bang(kg)
         at = _run()
@@ -184,7 +191,7 @@ class TestC1aRaSoatOcr:
         kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(ref.file_id, _o_sheet(kg, ref, COT_C, 4), [['Bình sửa HS2']], 'USER_ENTERED')
         st.cache_data.clear()                                        # = hết TTL 60 s của _phien_kho (không chờ thật)
         at.run()
-        _nut(at, '⛶ Mở rộng').click()                                # lượt chạy ngoài form: chỉ muốn xem ảnh to
+        at.button(key='rs_doi_ben').click()                          # lượt chạy ngoài form (AppTest không chạy JS chặn cú bấm)
         at.run()
         assert not at.exception, [e.message for e in at.exception]
         h2 = _o(at, COT_H, 'form_HS1#1')
@@ -306,7 +313,7 @@ class TestC1aRaSoatOcr:
         _nut(at, 'Lưu').click()
         at.run()
         assert any('Bảng đã bị sửa ngoài' in e.value for e in at.error)
-        _nut(at, '↻ Đọc lại').click()
+        at.button(key='rs_doc_lai').click()
         at.run()
         assert _o(at, COT_H, 'form_HS1#1').value == 'LAN 2'
         _o(at, COT_H, 'form_HS1#1').set_value('LAN 3')
@@ -877,7 +884,7 @@ class TestC2aRaSoatOcr:
         _nap_lai_nhu_app(monkeypatch)
         at.run()
         assert not at.exception, _loi(at)
-        assert any(b.label == 'Lưu' for b in at.button)
+        assert _nut(at, 'Lưu').proto.form_id.startswith('form_')
 
     # ---------------------------------------------------------------- T2-209: lỗi kho lúc đọc bảng / ảnh nằm ngoài try
     def test_t2_209b_ra_soat_kho_loi_doc_bang_traceback(self, kg, monkeypatch):
@@ -1050,47 +1057,31 @@ class TestC4aRaSoatSo:
         at.run()
         assert may.p.stat().st_mtime == mtime and any('ô ngày sai' in e.value for e in at.error), _thong_bao(at)
 
-    def test_o_loai_dat_gioi_tinh_chon_duoc_trang_thai_cuoi_form(self, may):
-        """02/11/2026: Z · Loại đất 1 chọn mã (phổ biến trước) hoặc gõ mã khác, K · Giới tính chọn Nam / Nữ; Trạng thái rà soát và Ghi
-        chú người kiểm nằm cuối form (sau các ô dữ liệu)."""
+    def test_o_loai_dat_chon_hoac_go_va_chip_van_de_mot_hang(self, may):
+        """Z / AE · Loại đất là ô chọn mã (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác của file mẫu — 02/11/2026) cho gõ mã khác
+        (accept_new_options — AppTest chỉ chọn được mục có sẵn; gõ mã mới → chữ hoa: test_ra_soat_core.test_chuan_loai_dat); chọn rồi Lưu
+        ghi vào bảng. Trạng thái rà soát và Ghi chú người kiểm sau các ô dữ liệu. Chip vấn đề nằm trong <details> (một hàng, nhãn
+        'N vấn đề' bấm mở hết — 03/11/2026)."""
         at = _run()
-        sb = {s.label.split(' 🟨')[0]: s for s in at.selectbox if s.proto.form_id == 'form_HS1#1'}
-        z, kk = sb[review.data_header('Z', 'Loại đất 1')], sb[review.data_header('K', 'Giới tính')]
-        assert list(z.options)[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and z.proto.accept_new_options
-        assert list(kk.options) == ['', 'Nam', 'Nữ']
+        o = next(w for w in at.selectbox if w.label.split(' 🟨')[0] == review.data_header('Z', 'Loại đất 1')
+                 and w.proto.form_id == 'form_HS1#1')
+        assert list(o.options)[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and 'TMD' in o.options and o.proto.accept_new_options
+        assert not [w for w in at.text_input if w.label.startswith(('Z ·', 'AE ·'))]
         form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
-        loai = [type(w).__name__ + ':' + getattr(w, 'label', '') for w in form]
+        loai = [type(w).__name__ + ':' + getattr(w, 'label', '').split(' 🟨')[0] for w in form]
         vt = lambda nhan: next(i for i, x in enumerate(loai) if x.endswith(':' + nhan))  # noqa: E731
-        assert vt('Trạng thái rà soát') > vt(review.data_header('AY', 'Phân loại thửa đất')) and vt('Ghi chú người kiểm') > vt('Trạng thái rà soát'), loai
-        z.set_value('TMD')
-        kk.set_value('Nữ')
+        assert vt('Trạng thái rà soát') > vt(review.data_header('AG', 'Nguồn gốc 2')) and vt('Ghi chú người kiểm') > vt('Trạng thái rà soát'), loai
+        chip = next(m.value for m in at.markdown if m.value.startswith('<details class="vd-chips">'))
+        assert '<b>1 vấn đề</b><span>Cột D trống</span>' in chip
+        o.set_value('TMD')
         _nut(at, 'Lưu').click()
         at.run()
         assert not at.exception, [e.message for e in at.exception]
-        r = next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')
-        assert (r['Z'], r['K']) == ('TMD', 'Nữ')
-
-    def test_vw_truoc_tu_nut_luu_cuoi_form(self, may):
-        """03/11/2026: cặp V/W (tờ, thửa BĐĐC) đứng trước cặp T/U (tờ, thửa ghi trên GCN), mỗi cặp chung một hàng; ba nút Lưu / Lưu và
-        sang dòng kế / ➕ Thêm dòng chép dưới cùng form, sau Ghi chú người kiểm. Cột bảng giữ nguyên thứ tự."""
-        assert ra_soat.thu_tu_o_form(['R', 'T', 'U', 'V', 'W', 'X']) == ['R', 'V', 'W', 'T', 'U', 'X']
-        at = _run()
-        form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
-        loai = [type(w).__name__ + ':' + getattr(w, 'label', '') for w in form]
-        vt = lambda nhan: next(i for i, x in enumerate(loai) if x.split(' 🟨')[0].endswith(':' + nhan))  # noqa: E731
-        hd = dict(review.DATA_COLUMNS)
-        v, w, t, u = (vt(review.data_header(c, hd[c])) for c in 'VWTU')
-        assert v < t and w < u, loai          # form duyệt từng cột: cột trái V rồi T, cột phải W rồi U
-        assert min(vt('Lưu'), vt('Lưu và sang dòng kế'), vt('➕ Thêm dòng chép')) > vt('Ghi chú người kiểm'), loai
-        assert [c for c, _ in review.DATA_COLUMNS].index('T') < [c for c, _ in review.DATA_COLUMNS].index('V')
+        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['Z'] == 'TMD'
 
     def test_loai_dat_dien_tich_nguon_goc_mot_hang(self, may):
-        """03/11/2026: Z · Loại đất 1 / AA · Diện tích 1 / AB · Nguồn gốc 1 một hàng ba ô, AE / AF / AG một hàng; X (trước bộ ba) và AY
-        (cuối) một mình một hàng, ô khác vẫn ghép đôi."""
-        hang = ra_soat.hang_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
-        assert ['Z', 'AA', 'AB'] in hang and ['AE', 'AF', 'AG'] in hang and ['X'] in hang and hang[-1] == ['AY'], hang
-        assert ['V', 'W'] in hang and ['T', 'U'] in hang and all(len(h) == 2 for h in hang[:hang.index(['X'])]), hang
-        assert [c for h in hang for c in h] == ra_soat.thu_tu_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
+        """03/11/2026: Z · Loại đất 1 / AA · Diện tích 1 / AB · Nguồn gốc 1 chung một hàng ngang trên form, AE / AF / AG một hàng; T / U /
+        V / W một hàng (bố cục ra_soat.hang_form — test_ra_soat_core.test_hang_form_phan_dat_ba_o_mot_hang)."""
         at = _run()
         form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
         hd = dict(review.DATA_COLUMNS)
@@ -1100,19 +1091,99 @@ class TestC4aRaSoatSo:
 
         hang_ngang = [nhan_trong(k) for k in form.children.values() if getattr(k, 'type', '') == 'flex_container'
                       or type(k).__name__ == 'Block']
-        for bo in (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG')):
+        for bo in (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG'), ('T', 'U', 'V', 'W')):
             can = {review.data_header(c, hd[c]) for c in bo}
             assert any(can <= h for h in hang_ngang), (bo, hang_ngang)
 
-    # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
-    def test_t6_108_hai_nut_luu_xuong_dong_khong_cat_chu(self, may):
-        """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt
-        chiếm chỗ trong nửa cột form). ĐÚNG: hai nút submit cho nhãn xuống dòng (wrap=True) thay vì cắt bằng '…'; nhãn, phím tắt giữ nguyên."""
+    def test_hang_nut_bieu_tuong_ben_phai(self, may):
+        """03/11/2026 (người dùng yêu cầu): hàng dưới ô chọn = thống kê + tiêu đề dòng, rồi bên phải các nút chỉ có biểu tượng theo thứ tự
+        Bộ lọc → 🗑 xóa dòng → ↻ Đọc lại → ⇄ đổi bên → ? hướng dẫn (trước nút chữ ở hai đầu hàng, 🗑 cuối hàng ô chọn); tên ở tooltip,
+        nội dung popover giữ nguyên. Không còn nút '⛶ Mở rộng' dưới khung ảnh (Mở rộng vào thanh công cụ khung ảnh)."""
+        from test_rs_giao_dien import _khoi
         at = _run()
-        nut = {b.label: b.proto for b in at.button if b.proto.form_id == 'form_HS1#1' and b.label.startswith('Lưu')}
-        assert set(nut) == {'Lưu', 'Lưu và sang dòng kế'}
-        assert all(p.wrap for p in nut.values()), {k: p.wrap for k, p in nut.items()}
-        assert nut['Lưu và sang dòng kế'].shortcut == 'ctrl+shift+enter'
+        loc = next(p for p in _khoi(at.main, 'popover') if p.proto.popover.icon == ':material/filter_alt:')
+
+        def tim_cha(node):
+            for c in getattr(node, 'children', {}).values():
+                if loc in getattr(c, 'children', {}).values():
+                    return c
+                if (k := tim_cha(c)) is not None:
+                    return k
+        hang = list(tim_cha(at.main).children.values())
+
+        def ten(n):
+            p = n.proto
+            if type(p).__name__ == 'Block':
+                return p.popover.icon if p.WhichOneof('type') == 'popover' else 'khoi'
+            return p.icon if type(p).__name__ == 'Button' else type(p).__name__
+        assert [ten(n) for n in hang] == ['khoi', ':material/filter_alt:', ':material/delete:', ':material/refresh:',
+                                          ':material/swap_horiz:', ':material/help:']
+        assert loc.proto.popover.help == 'Bộ lọc' and loc.proto.popover.label == ''
+        doi = at.button(key='rs_doi_ben')
+        assert doi.label == '' and 'Đổi bên' in doi.proto.help
+        assert not [b for b in at.button if b.label in ('↻ Đọc lại', 'Bộ lọc', '🗑', '?', '⛶ Mở rộng')]
+        assert next(b for b in at.button if b.label == 'Xóa dòng này')                    # popover 🗑 vẫn vẽ nút xác nhận
+        # thanh trạng thái thẳng hàng với nút: bỏ lề âm của khối markdown, ẩn ô script (cao 0 nhưng thêm khoảng cách), cao 40 px như nút
+        css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
+        assert '[data-testid="stMarkdownContainer"]:has(.rs-tt) { margin-bottom: 0; }' in css and 'min-height: 40px' in css
+        assert '[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] > script) { display: none; }' in css
+
+    def test_bo_cuc_keo_khe_va_doi_ben(self, may):
+        """03/11/2026: trang chèn st.html(BO_CUC_JS, unsafe_allow_javascript=True) — kéo khe giữa cột form và cột ảnh đổi độ rộng (biến
+        --rs-trai 25–70 %, nhớ localStorage, nhấp đúp về mặc định, lúc kéo tắt chuột của iframe; đang đổi bên thì tính từ mép phải);
+        nút ⇄ (key rs_doi_ben) đổi bên bằng lớp html.rs-doi (CSS row-reverse), chặn cú bấm trước React, nhớ localStorage."""
+        sys.path.insert(0, str(ROOT / 'ui'))
+        from core import ra_soat
+        at = _run()
+        h = [e.proto for e in at.get('html') if 'gtdd_rs_trai' in e.proto.body]
+        assert len(h) == 1 and h[0].unsafe_allow_javascript and h[0].body == ra_soat.BO_CUC_JS
+        css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
+        assert 'var(--rs-trai, calc(40% - .5rem))' in css and 'html.rs-keo iframe { pointer-events: none; }' in css
+        assert 'flex-direction: row-reverse' in css and 'right: auto; left: calc(-.5rem - 2px)' in css
+        js = ra_soat.BO_CUC_JS
+        assert 'Math.min(70,Math.max(25' in js and 'localStorage.setItem(K' in js and "'dblclick'" in js and 'window.__gtddBoCuc' in js
+        assert "closest('.st-key-rs_doi_ben button')" in js and 'e.stopPropagation()' in js and "localStorage.setItem(KD" in js
+        assert 'doi?b.right-ev.clientX' in js
+
+    def test_gioi_tinh_radio_nam_nu_giu_gia_tri_la(self, may):
+        """03/11/2026: K · Giới tính là radio Nam / Nữ. Giá trị viết khác kiểu ('nữ') chọn sẵn đúng ô; giá trị lạ ('Khác') thì chưa chọn và
+        Lưu không xóa; chọn Nam rồi Lưu ghi 'Nam'."""
+        review.update_review(may.p, {'HS1#1': {'K': 'nữ'}, 'HS2#1': {'K': 'Khác'}})
+        at = _run()
+        k = lambda: next(r for r in at.radio if r.label.split(' 🟨')[0] == review.data_header('K', 'Giới tính'))     # noqa: E731
+        assert list(k().options) == ['Nam', 'Nữ'] and k().value == 'Nữ' and k().proto.form_id == 'form_HS1#1'
+        assert not [w for w in at.text_input if w.label.startswith('K ·')]
+        k().set_value('Nam')
+        _nut(at, 'Lưu và sang dòng kế').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['K'] == 'Nam'
+        next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(1).run()      # sang HS2#1
+        assert k().proto.form_id == 'form_HS2#1'
+        assert k().value is None
+        _o(at, COT_H, 'form_HS2#1').set_value('TRAN THI GIA 2')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS2#1')['K'] == 'Khác'
+
+    # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
+    def test_t6_108_nut_form_chi_bieu_tuong_khong_cat_chu(self, may):
+        """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' bị cắt thành 'Lưu và s…'). 03/11/2026 (người dùng yêu cầu form đỡ phải cuộn,
+        nút chỉ biểu tượng): ba nút submit của form không còn chữ để cắt — 💾 Lưu (primary, Ctrl+Enter), → Lưu và sang dòng kế
+        (Ctrl+Shift+Enter), ＋ Thêm dòng chép — tên + phím tắt ở tooltip, chung một hàng với ô ghi chú (nhãn thành placeholder); radio trạng
+        thái ẩn nhãn. Gợi ý phím tắt trong nút ẩn bằng CSS."""
+        at = _run()
+        nut = {k: at.button(key=k).proto for k in ('rs_luu', 'rs_luu_ke', 'rs_chep')}
+        assert all(p.label == '' and p.form_id == 'form_HS1#1' for p in nut.values())
+        assert [nut[k].icon for k in ('rs_luu', 'rs_luu_ke', 'rs_chep')] == [':material/save:', ':material/arrow_forward:', ':material/add:']
+        assert nut['rs_luu'].type == 'primary' and nut['rs_luu'].shortcut == 'ctrl+enter' and nut['rs_luu_ke'].shortcut == 'ctrl+shift+enter'
+        assert nut['rs_luu'].help.startswith('Lưu (') and nut['rs_luu_ke'].help.startswith('Lưu và sang dòng kế (')
+        assert nut['rs_chep'].help.startswith('Thêm dòng chép: ')
+        gc = next(t for t in at.text_input if t.label == 'Ghi chú người kiểm')
+        assert gc.proto.placeholder == 'Ghi chú người kiểm' and gc.proto.label_visibility.value == 2         # COLLAPSED
+        assert _radio(at, 'form_HS1#1').proto.label_visibility.value == 2
+        css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
+        assert '[data-testid^="stBaseButton"] kbd { display: none; }' in css
 
     # ---------------------------------------------------------------- T2-309: chữ Anh cố định của Streamlit
     def test_t2_309_bo_loc_trang_thai_co_placeholder_tieng_viet(self, may):
@@ -1131,9 +1202,13 @@ class TestC4aRaSoatSo:
 
     # ---------------------------------------------------------------- T6-103 / T2-310: nút đọc lại và câu nhắc nút
     def test_t6_103_ra_soat_nut_doc_lai(self, may):
-        """T6-103: nút đọc lại của Rà soát OCR tên 'Làm mới', Sổ theo dõi 'Làm mới từ file', trang khác '↻ Đọc lại'… ĐÚNG: '↻ Đọc lại'."""
+        """T6-103: nút đọc lại của Rà soát OCR tên 'Làm mới', Sổ theo dõi 'Làm mới từ file', trang khác '↻ Đọc lại'… ĐÚNG: '↻ Đọc lại'.
+        03/11/2026 (người dùng yêu cầu nút chỉ có biểu tượng): Rà soát OCR là nút biểu tượng mũi tên vòng (↻), tooltip 'Đọc lại …' —
+        câu nhắc 'bấm ↻ Đọc lại' vẫn khớp."""
         at = _run()
-        assert NUT_DOC_LAI in [b.label for b in at.button] and 'Làm mới' not in [b.label for b in at.button]
+        nut = at.button(key='rs_doc_lai')
+        assert nut.label == '' and nut.proto.icon == ':material/refresh:' and nut.proto.help.startswith('Đọc lại bảng')
+        assert not any(b.label.startswith('Làm mới') for b in at.button)
         _o(at, COT_H, 'form_HS1#1').set_value('SỬA')                 # bảng bị sửa ngoài sau khi nạp → câu nhắc đúng nhãn nút
         import os
         st_ = may.p.stat()
@@ -1141,7 +1216,7 @@ class TestC4aRaSoatSo:
         _nut(at, 'Lưu').click()
         at.run()
         assert any(e.value == 'Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.' for e in at.error), [e.value for e in at.error]
-        _nut(at, NUT_DOC_LAI).click()
+        nut.click()
         at.run()
         assert not at.exception, at.exception
 
@@ -1158,7 +1233,9 @@ class TestC4aRaSoatSo:
         for f in ('ui/views/3_ra_soat_ocr.py', 'ui/views/4_so_theo_doi.py', 'ui/core/tracker_io.py', 'ui/core/ra_soat.py'):
             nd = (ROOT / f).read_text(encoding='utf-8')
             assert 'Làm mới' not in nd, f
-            if f.startswith('ui/views'):
+            if f == 'ui/views/3_ra_soat_ocr.py':          # nút biểu tượng ↻ (03/11/2026), tên ở tooltip
+                assert "icon=':material/refresh:', key='rs_doc_lai'" in nd and "help='Đọc lại bảng '" in nd, f
+            elif f.startswith('ui/views'):
                 assert f"'{NUT_DOC_LAI}'" in nd, f
 
     # ---------------------------------------------------------------- T6-204: chú thích Sổ theo dõi

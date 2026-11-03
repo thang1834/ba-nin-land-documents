@@ -61,8 +61,8 @@ def test_widget_key_va_gia_tri():
     assert ra_soat.gia_tri_widget('C', None) == '' and ra_soat.gia_tri_widget('C', 5) == '5'
 
 
-def test_lua_chon_loai_dat_va_gioi_tinh():
-    """Ô Z / AE chọn mã loại đất (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác A–Z), ô K chọn Nam / Nữ (02/11/2026); giá trị
+def test_lua_chon_loai_dat():
+    """Ô Z / AE chọn mã loại đất (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác A–Z) (02/11/2026); giá trị
     đang có ngoài danh sách vẫn hiện để Lưu ô khác không xóa nó."""
     ma = ra_soat.ma_loai_dat_mau()
     assert {'ODT', 'LUC', 'TMD'} <= set(ma)                                       # đọc từ land-classification-codes.json
@@ -70,8 +70,52 @@ def test_lua_chon_loai_dat_va_gioi_tinh():
     assert ds[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and len(ds) == len(set(ds)) and ds.index('BCS') > ds.index('DGT')
     assert ra_soat.lua_chon_loai_dat('ONT+CLN', ma)[:3] == ['', 'ONT+CLN', 'ODT'] and ra_soat.lua_chon_loai_dat('LUC', ma) == ds
     assert ra_soat.lua_chon_loai_dat('', ())[:6] == ds[:6]                         # file mã hỏng: còn mã phổ biến
-    assert ra_soat.lua_chon_gioi_tinh('') == ['', 'Nam', 'Nữ'] == ra_soat.lua_chon_gioi_tinh('Nữ')
-    assert ra_soat.lua_chon_gioi_tinh('nu') == ['', 'Nam', 'Nữ', 'nu']
+    assert ra_soat.COT_LOAI_DAT == ('Z', 'AE') and set(ra_soat.COT_LOAI_DAT) <= {c for c, _ in review.DATA_COLUMNS}
+
+def test_hang_form_phan_dat_ba_o_mot_hang():
+    """Bố cục form (03/11/2026): mỗi ô dữ liệu đúng một lần; ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng cạnh một ô ngắn (10 hàng, trước
+    hai ô một hàng — 13 hàng); phần đất cuối form — X cạnh AY, rồi Loại đất – Diện tích – Nguồn gốc mỗi loại một hàng ba ô."""
+    hang = ra_soat.hang_form()
+    cot = [c for h, _ in hang for c in h]
+    form = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
+    assert sorted(cot) == sorted(form) and len(cot) == len(set(cot))
+    assert all(len(h) == len(tl) for h, tl in hang)
+    assert hang[-3:] == [(('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch'))]
+    assert len(hang) == 10 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
+    assert (('T', 'U', 'V', 'W'), (1, 1, 1, 1)) in hang and cot.index('I') + 1 == cot.index('J')     # C D I J cạnh nhau theo cặp
+
+
+def test_thanh_trang_thai():
+    """Thanh trạng thái đầu trang (03/11/2026): tiến độ trên mọi dòng của bảng (Đã kiểm + Loại bỏ), số từng trạng thái (trạng thái lạ
+    tính Chưa kiểm), số dòng đang lọc chỉ khi bộ lọc bớt dòng, dòng đang xem có escape HTML; bảng xong hết tô xanh chữ Đã xong."""
+    rows = [_row('A#1', _trang_thai=review.STATUS_DA), _row('A#2', _trang_thai=review.STATUS_LOAI), _row('B#1'),
+            _row('B#2', _trang_thai='Đã kiêm'), _row('C#1', _rel='<b>x</b>', _phan_loai='Thiếu I')]
+    h = ra_soat.thanh_trang_thai(rows, rows[2:], rows[4])
+    assert 'Đã xong 2/5</b><span class="rs-tt-pt">40 %' in h and 'style="width:20.0%"' in h
+    assert '✔ 1</em> đã kiểm' in h and '✖ 1</em> loại bỏ' in h and '○ 3</em> chưa kiểm' in h
+    assert 'lọc: 3 dòng' in h and '<b>C#1</b> · &lt;b&gt;x&lt;/b&gt; · Thiếu I' in h and '<b>x</b>' not in h
+    xong = [_row('A#1', _trang_thai=review.STATUS_DA)]
+    h2 = ra_soat.thanh_trang_thai(xong, xong)
+    assert 'rs-tt-xong' in h2 and '100 %' in h2 and 'lọc:' not in h2 and 'rs-tt-dong' not in h2
+    assert 'Đã xong 0/0' in ra_soat.thanh_trang_thai([], [])
+
+
+def test_gioi_tinh_radio():
+    """Ô K · Giới tính (03/11/2026): radio Nam / Nữ — nhận giá trị viết khác kiểu; trống hay giá trị lạ → chưa chọn (trang giữ nguyên)."""
+    assert ra_soat.GIOI_TINH == ('Nam', 'Nữ') and ra_soat.COT_GIOI_TINH == 'K'
+    for v, vt in (('Nam', 0), (' nam ', 0), ('NAM', 0), ('Nữ', 1), ('NỮ', 1), ('Nu', 1), ('nữ', 1), ('', None), (None, None),
+                  ('Khác', None), ('Nam/Nữ', None)):
+        assert ra_soat.vi_tri_gioi_tinh(v) == vt, v
+    import unicodedata
+    assert ra_soat.vi_tri_gioi_tinh(unicodedata.normalize('NFD', 'Nữ')) == 1          # gõ dấu tổ hợp trong Excel
+
+
+def test_chuan_loai_dat():
+    """Giá trị ô chọn Loại đất → chuỗi ghi bảng (03/11/2026): chưa chọn → ''; gõ tay mã thường → chữ hoa; chữ khác giữ nguyên."""
+    assert ra_soat.chuan_loai_dat(None) == '' and ra_soat.chuan_loai_dat('odt') == 'ODT' and ra_soat.chuan_loai_dat(' LUC ') == 'LUC'
+    assert ra_soat.chuan_loai_dat('Đất ở') == 'Đất ở'
+    assert ra_soat.tinh_thay_doi(_row('A#1', Z=''), {'Z': ra_soat.chuan_loai_dat('')}, review.STATUS_CHUA, '') == {}
+
 
 def test_doc_ngay_o_chu_dan_duoc_moi_nam():
     """Ô D / J là ô chữ (02/11/2026): dán / gõ nhiều dạng, mọi năm 1800–2100; sai thì ValueError có câu báo, không đoán."""
