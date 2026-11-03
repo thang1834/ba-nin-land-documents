@@ -886,7 +886,8 @@ def ket_qua_doc(log):
         elif s.startswith('Traceback'):
             traceback = True
         elif traceback and RE_LOI_PY.match(s):
-            loi.append(_loi_doc('Lỗi chương trình', s))
+            from core import thong_bao
+            loi.append(_loi_doc('Lỗi chương trình', thong_bao.cau_chuoi(s)))   # bỏ tên lớp lỗi Python (03/11/2026)
         elif gd == 1 and (m := RE_DOC_FILE.match(s)):
             file_dang, to_dang = m[3], m[4]
         elif gd == 2 and (m := RE_DUNG_TO.match(s)):
@@ -917,7 +918,7 @@ def tom_tat_ket_qua(kq, ma_thoat, kho=False):
     if kq['huy']:
         cau = 'Đã hủy' + (f' — {len(to)} tờ dựng xong trước đó vẫn giữ' if to else '')
     elif not to:
-        cau = 'Không đọc được tờ nào' + (f' (mã thoát {ma_thoat})' if ma_thoat and not so_loi else '')
+        cau = 'Không đọc được tờ nào' + (' — xem Log' if ma_thoat and not so_loi else '')
     elif len(to) == 1 and tong == 1:
         cau = f'Đọc xong tờ {to[0]["to"]}: {thua}'
     else:

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from core import commands, logview, paths, tien_trinh
+from core import commands, logview, paths, thong_bao, tien_trinh
 from core.runner import get_runner
 from trang import nhung
 
@@ -96,7 +96,7 @@ def _tai_len(k, nhan, loai, ham, them=None):
             try:
                 st.session_state[k('tai_len_kq')] = ham([(f.name, f.getvalue()) for f in tep])
             except (KhoLoi, ValueError) as e:
-                st.session_state[k('tai_len_loi')] = f'Không tải lên kho được: {e}'
+                st.session_state[k('tai_len_loi')] = f'Không tải lên kho được: {thong_bao.cau_loi(e)}'
         kho_ui.bo_file_tai_len(tep)
         st.session_state[k('tai_len_n')] = n + 1
         st.rerun()
@@ -189,7 +189,7 @@ def _tai_len_ho_so(k, don_vi, tt, khoa=None):
                 try:
                     st.session_state[k('tai_len_kq')] = _luu_ho_so(don_vi, [(f.name, f.getvalue()) for f in chon])
                 except (KhoLoi, ValueError, OSError) as e:
-                    st.session_state[k('tai_len_loi')] = f'Không tải lên {"kho " if kho_md else ""}được: {e}'
+                    st.session_state[k('tai_len_loi')] = f'Không tải lên {"kho " if kho_md else ""}được: {thong_bao.cau_loi(e)}'
             kho_ui.bo_file_tai_len(chon)
             st.session_state[k('tai_len_n')] = n + 1
             st.rerun()
@@ -519,7 +519,7 @@ def ve(luong):
             script, args, warns = commands.build_argv(stage, p)
             cmd_err = None
         except ValueError as e:
-            script, args, warns, cmd_err = None, [], [], str(e)
+            script, args, warns, cmd_err = None, [], [], thong_bao.cau_loi(e)
         if cmd_err:
             st.error(cmd_err)
         for w in warns:
@@ -542,8 +542,9 @@ def ve(luong):
                        else 'Đang có việc chạy ở trang khác — chờ xong hoặc dừng ở trang đó.')
         elif chan_ocr:
             b2.caption('OCR chỉ chạy ở máy có 9router.')
-        elif not cmd_err:
-            b2.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
+        elif not cmd_err:                        # lệnh dòng lệnh chỉ cho quản trị: thu gọn, không hiện thẳng (03/11/2026)
+            with b2.expander('Chi tiết kỹ thuật (cho quản trị)'):
+                st.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
 
     if run_clicked and kho_md and stage == 1 and _ghi_de_buoc1_moi(p, warns, bao_truoc):
         st.session_state[k('b1_da_bao')] = p['run_id']
@@ -562,7 +563,7 @@ def ve(luong):
                 st.session_state[k('bo_ghi_de4')] = True
             st.rerun()
         except RuntimeError as e:
-            st.error(str(e))
+            st.error(thong_bao.cau_loi(e))
 
     with right:
         with st.container(border=True):
@@ -629,9 +630,9 @@ def ve(luong):
                     st.caption(f'Tiếp theo: chọn **{commands.nhan_buoc(ke, luong)}** trên thanh bước.')
         else:
             with st.container(border=True):
-                st.error(f'{status["label"]} — dừng vì lỗi sau {status["elapsed"]} (mã thoát {status["returncode"]}). Dòng lỗi dưới đây '
-                         'và khối Log nói nguyên nhân — sửa rồi bấm ▶ Chạy lại.')
-                for ln in tt['loi']:
+                st.error(f'{status["label"]} — dừng vì lỗi sau {status["elapsed"]}. Dòng lỗi dưới đây và khối Log nói nguyên '
+                         'nhân — sửa rồi bấm ▶ Chạy lại.')
+                for ln in dict.fromkeys(filter(None, map(thong_bao.dong_log, tt['loi']))):   # bỏ Traceback / tên lỗi Python
                     st.markdown(f'`{ln}`')
     elif status['label'] and vt is None:
         goc = Path(str((status.get('argv') or [''])[0])).stem

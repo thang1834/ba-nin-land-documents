@@ -1174,7 +1174,7 @@ class TestC2cBanDoBaoCaoNgay:
         monkeypatch.setattr(r, 'finished_count', lambda: 0)
         at = _mo('7_bao_cao_ngay.py')
         assert not at.exception, _loi(at)
-        assert any('dừng / có lỗi' in w.value and 'mã thoát 1' in w.value for w in at.warning), [w.value for w in at.warning]
+        assert any('dừng / có lỗi' in w.value and 'mã thoát' not in w.value for w in at.warning), [w.value for w in at.warning]
         assert any(e.value.startswith('Công thức lỗi sau khi điền: #REF! ở B4') for e in at.error), [e.value for e in at.error]
 
 

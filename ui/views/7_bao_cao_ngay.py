@@ -6,7 +6,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from core import paths, tien_trinh
+from core import paths, thong_bao, tien_trinh
 from core.runner import get_runner
 
 cfg = paths.config
@@ -32,8 +32,8 @@ if KHO:
         ng.t = kho_ui.nho(LAN + ('tep',), lambda: ng.t if ng.co_bao_cao() else None)   # trước 29/10/2026 hỏi kho mỗi lượt vẽ
         co = ng.t is not None
     except KhoLoi as e:
-        st.error(f'Không đọc được kho Drive: {e} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập lại" ở '
-                 'thanh bên.')
+        st.error(f'Không đọc được kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập '
+                 'thì bấm "Đăng nhập lại" ở thanh bên.')
         st.stop()
 else:
     ng = BC.NguonMay(cfg.DIA_BAN)
@@ -113,15 +113,14 @@ else:
             runner.start(NHAN, 'bao_cao_ngay.py', ['--dia-ban', cfg.DIA_BAN], extra_env={'GTDD_DIA_BAN': cfg.DIA_BAN})
             st.rerun()
         except RuntimeError as e:
-            st.error(str(e))
+            st.error(thong_bao.cau_loi(e))
     if status['running']:
         c2.caption('Đang có việc khác chạy — chờ xong rồi cập nhật.')
     else:
-        c2.caption('Lịch 2 giờ/lần ở máy quản trị: `python -X utf8 scripts/bao_cao_ngay.py --cai-lich`'
-                   + (' `--vai kho`' if KHO else '') + ' (xem Hướng dẫn).')
+        c2.caption('Máy quản trị có thể đặt lịch tự cập nhật 2 giờ/lần (xem Hướng dẫn).')
     if status['label'] == NHAN and not status['running']:
         (st.success if status['returncode'] == 0 else st.warning)(
-            f'Cập nhật {"xong" if status["returncode"] == 0 else "dừng / có lỗi"} sau {status["elapsed"]} (mã thoát {status["returncode"]}).')
+            f'Cập nhật {"xong" if status["returncode"] == 0 else "dừng / có lỗi"} sau {status["elapsed"]}.')
         with st.expander('Log lần cập nhật', expanded=status['returncode'] != 0):
             st.code(runner.tail(60) or '(không có log)')
 
@@ -164,7 +163,7 @@ with st.expander('Số liệu hiện tại theo tổ dân phố (tính thử, ch
     try:
         sl = _tinh(cfg.DIA_BAN, KHO, runner.finished_count(), ng)
     except LOI as e:
-        st.error(f'Không tính được: {e}')
+        st.error(f'Không tính được: {thong_bao.cau_loi(e)}')
         sl = None
     if sl:
         if sl['tdp']:
