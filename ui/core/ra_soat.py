@@ -1,8 +1,9 @@
 """
-Logic thuần Python của trang Rà soát OCR (điều hướng dòng theo ID, nhãn dòng có mức cảnh báo, so sánh thay đổi,
+Logic thuần Python của trang Rà soát OCR (điều hướng dòng theo ID, nhãn dòng có mức cảnh báo, so sánh thay đổi, bố cục form,
 khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytest.
 """
 
+import html
 import re
 import unicodedata
 from datetime import date
@@ -14,16 +15,19 @@ from ocr import review
 MAU = {'do': '🔴', 'xanh': '🟢', 'vang': '🟡', '': '⚪'}
 
 HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu
-ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **Lưu** / **Lưu và sang dòng kế**. Chip vàng phía trên là vấn đề máy phát hiện.
+ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **💾** Lưu / **→** Lưu và sang dòng kế. Chip vàng phía trên là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng
+(nhấp đúp khe: về như cũ).
 
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
-**➕ Thêm dòng chép** (cuối form, dưới hai nút Lưu): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
-chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm); **K** chọn Nam / Nữ; **Z**, **AE** chọn mã loại đất hoặc gõ mã khác. Hàng **V**/**W** (BĐĐC) trước
-hàng **T**/**U** (ghi trên GCN); **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng; *Trạng thái*, *Ghi chú người kiểm* rồi các nút Lưu ở cuối form.
+**＋ Thêm dòng chép** (nút cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh,
+*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày
+`dd/mm/yyyy` (mọi năm); **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (ODT, ONT, LUK, LUC, RSX… trước) hoặc gõ mã khác.
+**T**/**U**/**V**/**W** một hàng; **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng;
+*Trạng thái*, *Ghi chú người kiểm* và ba nút 💾 → ＋ cùng hàng cuối form.
 
-**🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
+**🗑** (thùng rác, hàng nút bên phải): xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
 
 | Phím (ngoài ảnh) | |
@@ -39,6 +43,7 @@ hàng **T**/**U** (ghi trên GCN); **Z**/**AA**/**AB** (loại đất, diện t�
 | `0` / `1` | Vừa khung / kích thước thật |
 | `R` | Xoay 90° |
 | `T` | Văn bản máy đọc của trang |
+| `M` / nút ⤢ | Mở rộng khung phủ kín cửa sổ (bấm lại / `Esc` để thu) |
 | `F` / `Esc` | Toàn màn hình / thoát |
 
 **Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. **↻ Đọc lại** đọc lại bảng sau khi sửa bằng Excel;
@@ -127,6 +132,29 @@ def nhan_ho_so(ma, rows, dang_xem=False):
     return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
 
 
+def thanh_trang_thai(rows, view, row=None):
+    """HTML thanh trạng thái đầu trang Rà soát (03/11/2026, người dùng yêu cầu — trước một dòng chữ xám "12 / 31 dòng · Đã kiểm …"):
+    thanh tiến độ trên mọi dòng của bảng (xanh = Đã kiểm, xám = Loại bỏ — trạng thái lạ tính như Chưa kiểm), "Đã xong x/n · p %", số
+    từng trạng thái, số dòng đang lọc khi bộ lọc bớt dòng, rồi mã + quan hệ + phân loại của dòng đang xem (row=None: không có dòng)."""
+    n = len(rows)
+    da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
+    loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
+    chua, xong = n - da - loai, da + loai
+    pt = round(100 * xong / n) if n else 0
+    rong = (f'{100 * da / n:.1f}', f'{100 * loai / n:.1f}') if n else ('0', '0')
+    ds = [f'<div class="rs-tt-thanh" title="Đã kiểm {da} · Loại bỏ {loai} · Chưa kiểm {chua}"><i class="da" style="width:{rong[0]}%"></i>'
+          f'<i class="loai" style="width:{rong[1]}%"></i></div>',
+          f'<b class="{"rs-tt-xong" if n and not chua else ""}">Đã xong {xong}/{n}</b><span class="rs-tt-pt">{pt} %</span>',
+          f'<span class="rs-tt-so"><em class="da">✔ {da}</em> đã kiểm · <em class="loai">✖ {loai}</em> loại bỏ · '
+          f'<em class="chua">○ {chua}</em> chưa kiểm</span>']
+    if len(view) != n:
+        ds.append(f'<span class="rs-tt-loc">lọc: {len(view)} dòng</span>')
+    if row is not None:                      # màn hẹp cắt '…' — rê chuột xem đủ
+        ma, mo_ta = html.escape(str(row['_id'])), html.escape(f'{row["_rel"]} · {row["_phan_loai"]}')
+        ds.append(f'<span class="rs-tt-dong" title="{ma} · {mo_ta}"><b>{ma}</b> · {mo_ta}</span>')
+    return '<div class="rs-tt">' + ''.join(ds) + '</div>'
+
+
 def ly_do_khong_xoa(rows, row):
     """Vì sao nút 🗑 không xóa dòng `row` (None = xóa được). rows: mọi dòng của bảng (không lọc). Không xóa: dòng không có ID; dòng
     chờ '<Mã>#0' của hồ sơ lỗi khi OCR (Bước 4 tự đặt Loại bỏ khi OCR lại); dòng máy đọc '<Mã>#<n>' cuối cùng của hồ sơ — bảng không
@@ -172,42 +200,30 @@ def file_anh(row, rows):
     return '', ''
 
 
-def widget_key(col, row_id, mtime):
-    """Khóa widget gắn với mốc nạp form (`mtime`: trang Rà soát truyền bộ đếm rs_nap — tăng khi chính người kiểm Lưu, Thêm dòng,
-    ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
-    bản Drive: người khác sửa bảng sẽ làm mất ô đang gõ."""
-    return f'{col}_{row_id}_{int(mtime)}'
+# Phần đất của form (03/11/2026): Địa chỉ thửa đất (dài) rộng 2/3 hàng cạnh Phân loại thửa đất, rồi Loại đất – Diện tích – Nguồn gốc
+# của mỗi loại đất một hàng ba ô (trước hai ô một hàng: Z | AA, AB | AE…, loại đất và diện tích của nó lệch hàng)
+# Lần hai (người dùng yêu cầu): loại đất (mã 3 chữ cái) và diện tích (5–6 chữ số) chỉ rộng vừa nội dung — px cố định, ô nguồn gốc giãn
+# hết phần còn lại ('stretch'; hàng có 'stretch' vẽ bằng st.container ngang thay vì st.columns tỉ lệ)
+HANG_DAT = ((('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch')))
 
 
-GIOI_TINH = ('Nam', 'Nữ')          # danh sách ô K của mẫu báo cáo (sheet TrangThaiXacThucSoGiayTo)
-# Mã loại đất hay gặp trước (người dùng chốt 02/11/2026), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
+# Ô dữ liệu còn lại (03/11/2026, người dùng yêu cầu form đỡ phải cuộn — trước hai ô một hàng, 13 hàng cả form): ô ngắn ba / bốn ô một
+# hàng, ô dài (họ tên, địa chỉ, tên người SD) 2/3 hàng cạnh một ô ngắn — cả form 10 hàng. Thứ tự hàng là thứ tự phím Tab.
+HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'M'), (1, 1, 1)), (('L', 'N'), (2, 1)),
+              (('O', 'P'), (2, 1)), (('Q', 'R'), (2, 1)), (('T', 'U', 'V', 'W'), (1, 1, 1, 1)))
+
+
+def hang_form():
+    """Bố cục ô dữ liệu của form Rà soát: [(các cột, độ rộng)] — HANG_NGUOI rồi phần đất HANG_DAT; đủ mọi cột của
+    review.DATA_COLUMNS trừ cột '_…' (không có trên form), mỗi cột một lần. Độ rộng: tỉ lệ st.columns, hoặc px / 'stretch' khi hàng
+    có 'stretch' (ô vừa nội dung + ô giãn)."""
+    return list(HANG_NGUOI + HANG_DAT)
+
+
+# Ô Loại đất 1 / 2: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác (st.selectbox accept_new_options)
+COT_LOAI_DAT = ('Z', 'AE')
+# Mã loại đất hay gặp trước, rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
 LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
-
-
-def thu_tu_o_form(cot):
-    """Thứ tự ô dữ liệu trên form (cột của bảng giữ nguyên): cặp V/W (tờ, thửa BĐĐC) đứng trước cặp T/U (tờ, thửa ghi trên GCN) —
-    người dùng chốt 03/11/2026."""
-    cot = list(cot)
-    if {'T', 'U', 'V', 'W'} <= set(cot):
-        i = cot.index('T')
-        cot = [c for c in cot if c not in ('T', 'U', 'V', 'W')]
-        cot[i:i] = ['V', 'W', 'T', 'U']
-    return cot
-
-
-NHOM_BA = (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG'))   # Loại đất / Diện tích / Nguồn gốc cùng một hàng (03/11/2026)
-
-
-def hang_o_form(cot):
-    """Các hàng ô trên form theo thu_tu_o_form: Z/AA/AB và AE/AF/AG mỗi bộ một hàng ba ô, ô còn lại ghép đôi theo thứ tự; ô lẻ
-    trước một bộ ba (X) hay cuối form (AY) đứng một mình một hàng."""
-    cot, out, i = thu_tu_o_form(cot), [], 0
-    la_bo_ba = lambda j: tuple(cot[j:j + 3]) in NHOM_BA  # noqa: E731
-    while i < len(cot):
-        n = 3 if la_bo_ba(i) else 1 if i + 1 >= len(cot) or la_bo_ba(i + 1) else 2
-        out.append(cot[i:i + n])
-        i += n
-    return out
 
 
 def lua_chon_loai_dat(hien='', ma_khac=()):
@@ -230,10 +246,57 @@ def ma_loai_dat_mau():
         return ()
 
 
-def lua_chon_gioi_tinh(hien=''):
-    """Danh sách chọn của ô K: '', Nam, Nữ; giá trị lạ đang có (gõ tay trong Excel) giữ thêm để không mất khi Lưu ô khác."""
-    ds = ['', *GIOI_TINH]
-    return ds if hien in ds else [*ds, hien]
+# Ô K · Giới tính (03/11/2026, người dùng yêu cầu): radio Nam / Nữ thay ô chữ
+COT_GIOI_TINH = 'K'
+GIOI_TINH = ('Nam', 'Nữ')          # danh sách ô K của mẫu báo cáo (sheet TrangThaiXacThucSoGiayTo)
+
+
+def vi_tri_gioi_tinh(v):
+    """Vị trí trong GIOI_TINH của giá trị đang có (nhận cả 'nam', ' NỮ ', 'Nu' gõ tay / máy đọc); trống hay giá trị khác → None: radio
+    chưa chọn — trang giữ nguyên giá trị cũ khi người kiểm không chọn (không xóa giá trị lạ lúc Lưu)."""
+    return {'nam': 0, 'nữ': 1, 'nu': 1}.get(unicodedata.normalize('NFC', str(v or '')).strip().lower())
+
+
+def chuan_loai_dat(v):
+    """Giá trị ô chọn Loại đất → chuỗi ghi bảng: chưa chọn (None) → ''; mã gõ tay viết thường ('odt') → chữ hoa; chữ khác giữ nguyên."""
+    s = str(v or '').strip()
+    return s.upper() if re.fullmatch(r'[A-Za-z]{2,4}', s) else s
+
+
+# Bố cục hai cột form | khung ảnh phía trình duyệt (03/11/2026, người dùng yêu cầu), chạy bằng st.html(unsafe_allow_javascript=True) —
+# chạy lại mỗi lần vẽ (áp lại lựa chọn đã nhớ), cài nghe sự kiện một lần cho cửa sổ:
+# - kéo khe giữa hai cột đổi độ rộng cột form (25–70 %, biến CSS --rs-trai mà CSS của trang dùng làm flex-basis), nhớ localStorage; nhấp
+#   đúp khe → về mặc định. Lúc kéo tắt chuột của iframe (khung ảnh nuốt pointermove) và chọn chữ; thả thì phát resize để ảnh vừa lại;
+# - nút ⇄ (key rs_doi_ben) đổi bên form / khung ảnh: lớp html.rs-doi (CSS row-reverse), nhớ localStorage. Chặn cú bấm ở pha capture của
+#   document trước React nên Streamlit không chạy lại trang (khung ảnh không nạp lại).
+BO_CUC_JS = """<script>(function(){
+ const K='gtdd_rs_trai', KD='gtdd_rs_doi', R=document.documentElement;
+ const dat=p=>{if(p) R.style.setProperty('--rs-trai',p+'%'); else R.style.removeProperty('--rs-trai');};
+ try{const p=parseFloat(localStorage.getItem(K)); if(p>=25&&p<=70) dat(p); R.classList.toggle('rs-doi',localStorage.getItem(KD)==='1');}
+ catch(e){}
+ if(window.__gtddBoCuc) return; window.__gtddBoCuc=true;
+ const khoi=t=>t&&t.matches&&t.matches('[data-testid=stHorizontalBlock]')
+   &&t.querySelector(':scope > [data-testid=stColumn] [class*="st-key-rs_khung_form"]')?t:null;
+ document.addEventListener('pointerdown',e=>{const k=khoi(e.target); if(!k||e.button!==0) return; e.preventDefault();
+   const b=k.getBoundingClientRect(), doi=R.classList.contains('rs-doi'); R.classList.add('rs-keo');
+   const di=ev=>dat(Math.min(70,Math.max(25,((doi?b.right-ev.clientX:ev.clientX-b.left)-8)/b.width*100)).toFixed(1));
+   const tha=()=>{R.classList.remove('rs-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
+     try{const v=parseFloat(R.style.getPropertyValue('--rs-trai')); if(v) localStorage.setItem(K,v);}catch(e){}
+     window.dispatchEvent(new Event('resize'));};
+   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
+ document.addEventListener('dblclick',e=>{if(!khoi(e.target)) return; dat(null); try{localStorage.removeItem(K)}catch(e){}
+   window.dispatchEvent(new Event('resize'));},true);
+ document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('.st-key-rs_doi_ben button'))) return;
+   e.preventDefault(); e.stopPropagation(); const d=!R.classList.contains('rs-doi'); R.classList.toggle('rs-doi',d);
+   try{localStorage.setItem(KD,d?'1':'0')}catch(e){}},true);
+})();</script>"""
+
+
+def widget_key(col, row_id, mtime):
+    """Khóa widget gắn với mốc nạp form (`mtime`: trang Rà soát truyền bộ đếm rs_nap — tăng khi chính người kiểm Lưu, Thêm dòng,
+    ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
+    bản Drive: người khác sửa bảng sẽ làm mất ô đang gõ."""
+    return f'{col}_{row_id}_{int(mtime)}'
 
 
 def gia_tri_widget(col, v):

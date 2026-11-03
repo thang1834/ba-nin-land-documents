@@ -63,15 +63,70 @@ if not batches:
                'tải lại trang (F5).' if paths.config.CHI_RA_SOAT else      # bản chỉ Rà soát OCR: không có trang Chạy bước OCR
                'Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if KHO else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
     st.stop()
-# Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip
+# Gọn phía trên để form + ảnh nằm trọn một màn: bớt đệm trên của trang, khoảng cách khối, vấn đề dạng chip. Khung form cao bằng khung
+# ảnh: khung ảnh tự cao vừa cửa sổ và ghi chiều cao vào biến --rs-cao (image_viewer bien_cao); lớp bọc khung form (Streamlit đặt cao
+# bằng flex-basis H) theo biến đó. Cột form rộng theo --rs-trai (kéo khe giữa hai cột — ra_soat.BO_CUC_JS; chưa kéo: 40 %), khe có
+# vạch nắm và con trỏ ↔; html.rs-doi (nút ⇄) đổi bên bằng row-reverse — thứ tự DOM (và phím Tab) giữ form trước
+# Thanh trạng thái thẳng hàng với nút biểu tượng: bỏ margin-bottom −1rem của khối markdown chứa nó (khung tính thấp hơn 16 px nên căn
+# giữa lệch) và ẩn ô chứa script của st.html (cao 0 nhưng thêm khoảng cách khối) — script đã chạy, ẩn không ảnh hưởng
 st.markdown("""<style>
-.block-container { padding-top: 1.2rem; padding-bottom: .5rem; }
+[data-testid="stMainBlockContainer"].block-container { padding-top: 1.2rem; padding-bottom: .5rem; }
+div[data-testid="stLayoutWrapper"]:has(> [class*="st-key-rs_khung_form"]) { flex: 0 0 var(--rs-cao, 620px) !important;
+    height: var(--rs-cao, 620px) !important; }
 div[data-testid="stVerticalBlock"] { gap: .55rem; }
-.vd-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 4px; }
-.vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; border-radius: 6px; padding: 2px 8px; font-size: 13px; line-height: 1.35; }
+.vd-chips { margin: 0 0 calc(1rem + 6px); }
+[class*="st-key-rs_khung_form"] [data-testid^="stBaseButton"] kbd { display: none; }
+[class*="st-key-rs_khung_form"] [data-testid="stForm"] { padding: 10px 12px; }
+[class*="st-key-rs_khung_form"] [data-testid="stWidgetLabel"] { min-height: 0; margin-bottom: 2px; }
+[class*="st-key-rs_khung_form"] [data-testid="stWidgetLabel"] p { font-size: 13px; line-height: 1.3; }
+[class*="st-key-rs_khung_form"] :is([data-testid="stTextInputField"], [data-testid="stNumberInputField"]) { padding-top: 5px; padding-bottom: 5px; }
+[class*="st-key-rs_khung_form"] [data-testid="stSelectbox"] input { height: 30px; }
+.rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 8px;
+    background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
+[data-testid="stMarkdownContainer"]:has(.rs-tt) { margin-bottom: 0; }
+[data-testid="stElementContainer"]:has(> [data-testid="stHtml"] > script) { display: none; }
+.rs-tt-thanh { flex: none; display: flex; width: 140px; height: 8px; border-radius: 4px; background: #dbe3ef; overflow: hidden; }
+.rs-tt-thanh i { display: block; height: 100%; }
+.rs-tt-thanh i.da { background: #16a34a; }
+.rs-tt-thanh i.loai { background: #9ca3af; }
+.rs-tt b.rs-tt-xong { color: #15803d; }
+.rs-tt-pt { color: #1d4ed8; font-weight: 600; }
+.rs-tt-so { color: #4b5563; font-size: 13px; }
+.rs-tt-so em { font-style: normal; font-weight: 600; }
+.rs-tt-so em.da { color: #15803d; }
+.rs-tt-so em.loai { color: #6b7280; }
+.rs-tt-so em.chua { color: #b45309; }
+.rs-tt-loc { color: #6b7280; font-size: 13px; }
+.rs-tt-dong { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; border-left: 1px solid #cbd5e1; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) { cursor: col-resize; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"] { cursor: auto; min-width: 0; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:first-child {
+    flex: 0 0 var(--rs-trai, calc(40% - .5rem)) !important; position: relative; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:last-child {
+    flex: 1 1 0 !important; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:first-child::after {
+    content: ""; position: absolute; top: 50%; right: calc(-.5rem - 2px); width: 4px; height: 44px; margin-top: -22px; border-radius: 2px;
+    background: #cbd5e1; pointer-events: none; }
+html.rs-keo [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:first-child::after {
+    background: #1d4ed8; }
+html.rs-doi [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) { flex-direction: row-reverse; }
+html.rs-doi [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:first-child::after {
+    right: auto; left: calc(-.5rem - 2px); }
+html.rs-keo, html.rs-keo * { cursor: col-resize !important; user-select: none !important; }
+html.rs-keo iframe { pointer-events: none; }
+.vd-chips summary { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden; list-style: none; cursor: pointer;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.vd-chips summary::-webkit-details-marker { display: none; }
+.vd-chips[open] summary { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
+.vd-chips span, .vd-chips b { flex: none; white-space: nowrap; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; line-height: 1.4; }
+.vd-chips[open] span { white-space: normal; }
+.vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; }
+.vd-chips b { background: #f0d77a; border: 1px solid #e0c35a; color: #4a3400; font-weight: 600; }
+.vd-chips b::before { content: "▸ "; }
+.vd-chips[open] b::before { content: "▾ "; }
 </style>""", unsafe_allow_html=True)
-# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc) · 🗑 xóa dòng (điền khi đã chọn dòng); ➕ thêm dòng chép ở trong form
-s1, s2, s3, s4, s5 = st.columns([2, 2, 3, 4, 0.5], vertical_alignment='bottom')
+# một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc); nút xóa dòng ở hàng nút biểu tượng bên dưới, ➕ thêm dòng chép trong form
+s1, s2, s3, s4 = st.columns([2, 2, 3, 4], vertical_alignment='bottom')
 batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
 sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
@@ -80,7 +135,7 @@ if not sheets:
     st.stop()
 sheet = s2.selectbox('Bảng rà soát', sheets, format_func=ra_soat.ten_bang)
 ten_bang = ra_soat.ten_bang(sheet)
-H = 620                                          # khung ảnh + cột form vừa màn 1080 cùng phần đầu trang; toàn màn hình thật: F / ⛶ trên ảnh
+H = 620                                          # cao lúc vẽ; khung ảnh rồi tự cao vừa cửa sổ, form theo (--rs-cao); toàn màn hình thật: F / ⛶
 bdir = images.batch_dir(batch_id)
 
 
@@ -131,7 +186,7 @@ def _viewer_html(key, row_id, spec):
     anh = _jpeg_kho if KHO else _jpeg
     pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': anh(p, m, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
              for a, b, c, p, m, r, t, f in spec]
-    return image_viewer.render(pages, key, row_id)
+    return image_viewer.render(pages, key, row_id, bien_cao='--rs-cao')
 
 
 mtime = sheet.phien_ban if KHO else sheet.stat().st_mtime        # nhãn phiên bản của bảng: khóa cache
@@ -146,29 +201,34 @@ if not rows:
     st.info('Bảng rà soát trống — Bước 4 không ghi dòng nào cho phiên này; xem log Bước 4 (trang Chạy bước OCR → Lịch sử chạy).')
     st.stop()
 
-# ---- bộ lọc (popover), thống kê, làm mới
+# ---- thống kê + tiêu đề dòng (chiếm phần còn lại) rồi hàng nút biểu tượng bên phải — Bộ lọc · 🗑 xóa dòng · ↻ Đọc lại · ⇄ đổi bên ·
+# ? hướng dẫn (03/11/2026, người dùng yêu cầu: chỉ biểu tượng, tên ở tooltip; trước nút chữ ở hai đầu hàng, 🗑 cuối hàng ô chọn)
 NAP = 'rs_nap'          # bộ đếm nạp form: tăng khi chính người này Lưu / Thêm dòng / ↻ Đọc lại → widget nạp lại giá trị trong bảng
-f0, f1, f2, f3 = st.columns([1, 8, 1, 0.35], vertical_alignment='center')
-with f3.popover('?', help='Hướng dẫn và phím tắt', width='stretch'):
-    st.markdown(ra_soat.HUONG_DAN_NGAN)
-with f0.popover('Bộ lọc', width='stretch'):
+hang_nut = st.container(horizontal=True, gap='small', vertical_alignment='center')
+f1 = hang_nut.container()
+with hang_nut.popover('', icon=':material/filter_alt:', help='Bộ lọc'):
     f_status = st.multiselect('Trạng thái', review.STATUSES, default=[review.STATUS_CHUA], key='ra_soat_f_status',
                               placeholder='Chọn trạng thái')        # không đặt thì bỏ hết lựa chọn hiện chữ Anh 'Choose options'
     f_ma = st.selectbox('Mã hồ sơ', ['(tất cả)'] + sorted({r['_ma_ho_so'] for r in rows}), key='ra_soat_f_ma')
     f_thieu = st.checkbox('Chỉ dòng thiếu C/D/I/J', key='ra_soat_f_thieu')
 view = [r for r in rows if (not f_status or r['_trang_thai'] in f_status) and (f_ma == '(tất cả)' or r['_ma_ho_so'] == f_ma)
         and (not f_thieu or not r['_phan_loai'].startswith('Đủ'))]
-thong_ke = (f'{len(view)} / {len(rows)} dòng · Đã kiểm {sum(r["_trang_thai"] == review.STATUS_DA for r in rows)} · '
-            f'Loại bỏ {sum(r["_trang_thai"] == review.STATUS_LOAI for r in rows)} · Chưa kiểm {sum(r["_trang_thai"] == review.STATUS_CHUA for r in rows)}')
-if f2.button('↻ Đọc lại', help='Đọc lại bảng ' + ('trên kho' if KHO else 'từ file sau khi sửa bằng Excel') + '; bỏ các ô đang gõ chưa lưu',
-             width='stretch'):
+p_xoa = hang_nut.popover('', icon=':material/delete:', disabled=not view,       # nội dung vẽ sau khi chọn dòng (mục 🗑 bên dưới)
+                         help='Xóa hẳn dòng người–thửa đang xem khỏi bảng (dòng thừa, trùng)')
+if hang_nut.button('', icon=':material/refresh:', key='rs_doc_lai',
+                   help='Đọc lại bảng ' + ('trên kho' if KHO else 'từ file sau khi sửa bằng Excel') + '; bỏ các ô đang gõ chưa lưu'):
     for c in ((_rows_kho, _phien_kho, _trang_kho, _ho_so_kho) if KHO else (_rows, _ho_so)):
         c.clear()
     st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
     st.session_state.pop(CANH_BAO, None)
     st.rerun()
+# ⇄ đổi bên form / khung ảnh: BO_CUC_JS chặn cú bấm trước Streamlit và đổi ngay phía trình duyệt (không chạy lại trang, nhớ localStorage);
+# JS chưa nạp thì bấm chỉ chạy lại trang, không đổi gì
+hang_nut.button('', icon=':material/swap_horiz:', key='rs_doi_ben', help='Đổi bên form ↔ khung ảnh (trình duyệt nhớ)')
+with hang_nut.popover('', icon=':material/help:', help='Hướng dẫn và phím tắt'):
+    st.markdown(ra_soat.HUONG_DAN_NGAN)
 if not view:
-    f1.caption(thong_ke)
+    f1.markdown(ra_soat.thanh_trang_thai(rows, view), unsafe_allow_html=True)
     st.info('Không có dòng khớp bộ lọc.')
     st.stop()
 
@@ -203,13 +263,15 @@ idx = s4.selectbox('Dòng người–thửa trong hồ sơ', dong, key=k_dong, f
 st.session_state[key_cur], st.session_state[key_pos] = view[idx]['_id'], idx
 row = view[idx]
 
-# ---- tiêu đề dòng + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
-f1.markdown(f'<span style="color:#808495;font-size:14px">{html.escape(str(thong_ke))} &nbsp;·&nbsp;</span> **{html.escape(str(row["_id"]))}** · '
-            f'{html.escape(str(row["_rel"]))} · {html.escape(str(row["_phan_loai"]))}',
-            unsafe_allow_html=True)
-if row['_issues']:                       # chip gọn, trải ngang (thay hộp warning cao) để form + ảnh nằm trọn màn hình
-    st.markdown('<div class="vd-chips">' + ''.join(f'<span>{html.escape(v)}</span>' for v in row['_issues'].split(' | ')) + '</div>',
-                unsafe_allow_html=True)
+# ---- thanh trạng thái (tiến độ cả bảng + dòng đang xem) + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
+f1.markdown(ra_soat.thanh_trang_thai(rows, view, row), unsafe_allow_html=True)
+f1.html(ra_soat.BO_CUC_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi bên (mã tĩnh, không dữ liệu); cao 0
+# Chip gọn (thay hộp warning cao) để form + ảnh nằm trọn màn hình. 03/11/2026: một hàng, chip tràn mờ dần ở mép phải; bấm "▸ N vấn đề"
+# (<details>, không cần JS) mở hết, bấm lại thu — lề dưới bù margin-bottom −1rem của khối markdown (trước chip dính khung bên dưới)
+if row['_issues']:
+    vd = row['_issues'].split(' | ')
+    st.markdown(f'<details class="vd-chips"><summary title="Bấm để xem hết / thu gọn"><b>{len(vd)} vấn đề</b>'
+                + ''.join(f'<span>{html.escape(v)}</span>' for v in vd) + '</summary></details>', unsafe_allow_html=True)
 
 left, right = st.columns([2, 3], vertical_alignment='top')
 
@@ -233,14 +295,9 @@ with right:
         html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
     except KhoLoi as e:
         _dung_vi_loi_kho(e, 'ảnh trang trên kho Drive')
+    # khung ảnh một mình trong cột (03/11/2026: bỏ hàng ⛶ Mở rộng — hộp thoại st.dialog — và chú thích phím tắt dưới khung; Mở rộng nay
+    # là nút ⤢ trên thanh công cụ của khung, phím tắt ở nút ?)
     nhung.html(html_xem, height=H)
-    v1, v2 = st.columns([1, 4], vertical_alignment='center')
-    if v1.button('⛶ Mở rộng', help='Mở ảnh trong hộp thoại rộng; toàn màn hình thật: bấm vào ảnh rồi F hoặc nút ⛶', width='stretch'):
-        @st.dialog(f'Ảnh {row["_id"]}', width='large')
-        def _mo_rong():
-            nhung.html(html_xem, height=640)     # vừa màn 768 px; muốn lớn hơn dùng F / ⛶ toàn màn hình
-        _mo_rong()
-    v2.caption('Phím tắt ngoài ảnh: Ctrl+Enter lưu · Ctrl+Shift+Enter lưu và sang dòng kế')
 
 # ---- form dòng (cuộn riêng, cao bằng khung ảnh)
 XUNG_DOT = 'rs_xung_dot'                       # ô bị người khác sửa trên Sheet khi lưu (chế độ kho): báo tới khi dòng lưu được sạch
@@ -263,8 +320,9 @@ def _bang_con_cho():
                      'ghi gì; bấm ↻ Đọc lại để mở bảng hiện tại')
 
 
-# ---- 🗑 xóa dòng thừa (ô nhỏ cạnh ô Dòng): hỏi lại trong popover; xóa xong sang dòng kế và nạp lại form — không cần ↻ Đọc lại
-with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏi bảng (dòng thừa, trùng)', width='stretch'):
+# ---- 🗑 xóa dòng thừa (nút thùng rác ở hàng nút biểu tượng): hỏi lại trong popover; xóa xong sang dòng kế và nạp lại form — không cần
+# ↻ Đọc lại
+with p_xoa:
     khong_xoa = ra_soat.ly_do_khong_xoa(rows, row)
     st.markdown(f'Xóa hẳn dòng **{html.escape(row["_id"] or "(không ID)")}** — {html.escape(str(row.get("H") or "(chưa có tên)"))} '
                 'khỏi bảng rà soát?')
@@ -302,7 +360,9 @@ with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏ
             except OSError as e:
                 st.error(f'Không xóa được dòng: {thong_bao.cau_loi(e)}')
 
-with left.container(height=H, border=False):
+# key theo dòng: đổi dòng (Lưu và sang dòng kế, chọn Hồ sơ / Dòng) thì khung dựng mới, cuộn về ô đầu — nút Lưu ở cuối form, không có
+# key khung giữ chỗ cuộn cũ và dòng kế mở ở đáy form; Lưu tại chỗ (cùng dòng) giữ chỗ cuộn
+with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_bang}|{row["_id"]}'):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
         st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên Sheet giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
                    + (f', bạn vừa nhập "{_chu(x["moi"])}"' if 'moi' in x else '') + '. Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu.')
@@ -314,40 +374,52 @@ with left.container(height=H, border=False):
         g = st.session_state[GOC] = ((batch_id, ten_bang, row['_id'], nap), row, mtime)     # widget sắp tạo mới: nhớ dòng + mtime lúc vẽ
     goc, mtime_nap = g[1], g[2]
     with st.form(f'form_{row["_id"]}'):
+        # Ô dữ liệu trước, trạng thái + nút Lưu cuối form (03/11/2026): làm từ trên xuống, xong ô cuối là tới nút; phím tắt vẫn dùng được
         vals = {}
-        ten_cot = dict(review.DATA_COLUMNS)
-        # mỗi hàng một st.columns: hàng đôi, bộ ba Loại đất / Diện tích / Nguồn gốc, ô lẻ (X, AY) cả bề ngang
-        o_form = [(c, w) for hang in ra_soat.hang_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
-                  for c, w in zip(hang, st.columns(len(hang)))]
-        for c, w in o_form:
-            name = ten_cot[c]
-            label = f'{c} · {name}' + (' 🟨' if c in row['_yellow'] else '')
-            v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
-            if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
-                vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
-            elif c in review.NUM_COLS:
-                vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c))
-            elif c in ('Z', 'AE'):          # chọn mã (phổ biến trước) hoặc gõ mã khác — accept_new_options (02/11/2026)
-                ds = ra_soat.lua_chon_loai_dat(v, _ma_loai_dat())
-                vals[c] = w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c)) or ''
-            elif c == 'K':
-                ds = ra_soat.lua_chon_gioi_tinh(v)
-                vals[c] = w.selectbox(label, ds, index=ds.index(v), key=wk(c)) or ''
-            else:
-                vals[c] = w.text_input(label, value=v, key=wk(c))
-        # Trạng thái + Ghi chú cuối form (người dùng yêu cầu 02/11/2026: sửa ô xong mới đặt trạng thái), các nút Lưu dưới cùng (03/11/2026)
+        names = dict(review.DATA_COLUMNS)
+        # ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng (ra_soat.hang_form); phần đất: loại – diện tích – nguồn gốc một hàng ba ô. Mỗi hàng
+        # một st.columns nên Tab đi ngang theo hàng (trước một st.columns(2) chung: Tab đi hết cột trái rồi mới sang cột phải)
+        for cot, ti_le in ra_soat.hang_form():
+            if 'stretch' in ti_le:      # phần đất: loại đất / diện tích rộng vừa nội dung (px), nguồn gốc giãn — container ngang
+                hang = st.container(horizontal=True, gap='small', vertical_alignment='bottom')
+                o = [(hang, rong) for rong in ti_le]
+            else:                       # tỉ lệ; nhãn dài xuống dòng: ô cùng hàng vẫn thẳng (căn đáy)
+                o = [(w, 'stretch') for w in st.columns(ti_le, vertical_alignment='bottom')]
+            for (w, rong), c in zip(o, cot):
+                label = f'{c} · {names[c]}' + (' 🟨' if c in row['_yellow'] else '')
+                v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
+                if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
+                    vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
+                elif c in review.NUM_COLS:
+                    vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c), width=rong)
+                elif c == ra_soat.COT_GIOI_TINH:    # radio Nam / Nữ; chưa chọn (ô trống, giá trị lạ) thì giữ nguyên giá trị cũ
+                    chon = w.radio(label, ra_soat.GIOI_TINH, index=ra_soat.vi_tri_gioi_tinh(v), horizontal=True, key=wk(c))
+                    vals[c] = v if chon is None else chon
+                elif c in ra_soat.COT_LOAI_DAT:     # chọn mã (phổ biến trước, 02/11/2026) hoặc gõ mã khác rồi Enter (accept_new_options)
+                    ds = ra_soat.lua_chon_loai_dat(v, _ma_loai_dat())
+                    vals[c] = ra_soat.chuan_loai_dat(w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c),
+                                                                 width=rong))
+                else:
+                    vals[c] = w.text_input(label, value=v, key=wk(c), width=rong)
         # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
         tt_hien = goc['_trang_thai'] if goc['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
-        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
-        note = st.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'))
-        s1, s2 = st.columns(2)
-        # wrap=True: ở 1366×768 nửa cột form còn ~66 px cho nhãn (gợi ý phím tắt chiếm chỗ) — nhãn xuống dòng thay vì cắt 'Lưu và s…' (T6-108)
-        save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch', wrap=True)
-        save_next = s2.form_submit_button('Lưu và sang dòng kế', shortcut='Ctrl+Shift+Enter', width='stretch', wrap=True)
+        # Cuối form gọn hai hàng (03/11/2026, người dùng yêu cầu form đỡ phải cuộn, nút chỉ biểu tượng — tên + phím tắt ở tooltip, gợi ý
+        # phím tắt trong nút ẩn bằng CSS): radio trạng thái (nhãn ẩn, ba lựa chọn tự nói), rồi ô ghi chú (nhãn thành placeholder) cạnh
+        # 💾 Lưu · → Lưu và sang dòng kế · ＋ Thêm dòng chép. Trước: nhãn riêng dòng, hai nút chữ một hàng (T6-108 wrap) + nút chép một hàng
+        status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'),
+                          label_visibility='collapsed')
+        g1, g2, g3, g4 = st.columns([5, 1, 1, 1], gap='small', vertical_alignment='center')
+        note = g1.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'), label_visibility='collapsed',
+                             placeholder='Ghi chú người kiểm')
+        save = g2.form_submit_button('', icon=':material/save:', type='primary', shortcut='Ctrl+Enter', key='rs_luu', width='stretch',
+                                     help='Lưu (Ctrl / ⌘ + Enter)')
+        save_next = g3.form_submit_button('', icon=':material/arrow_forward:', shortcut='Ctrl+Shift+Enter', key='rs_luu_ke', width='stretch',
+                                          help='Lưu và sang dòng kế (Ctrl / ⌘ + Shift + Enter)')
         # ➕ trong form (02/11/2026): chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ chưa Lưu (nút ngoài form chỉ thấy giá trị đã lưu)
-        them = st.form_submit_button('➕ Thêm dòng chép', width='stretch',
-                                     help='Lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang hiện trên form (cùng hồ sơ, '
-                                          'cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người')
+        them = g4.form_submit_button('', icon=':material/add:', key='rs_chep', width='stretch',
+                                     help='Thêm dòng chép: ' + 'lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang '
+                                          'hiện trên form (cùng hồ sơ, cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai '
+                                          'cùng thửa, thửa thứ hai cùng người')
     if save or save_next or them:
         loi_ngay = []
         for c in review.DATE_COLS & vals.keys():
