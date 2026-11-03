@@ -30,12 +30,21 @@ CA_XA = '(cả xã)'
 # Thanh bên mặc định thu gọn (chưa có địa bàn thì mở để chọn/tạo); thu gọn thì còn dải biểu tượng trang (CSS bên dưới)
 st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
                    initial_sidebar_state='collapsed' if config.DIA_BAN else 'expanded')
-# Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px chỉ có biểu tượng trang,
-# rê chuột hiện tên trang; nằm dưới header (z 999990) để nút » mở thanh bên ở góc trên-trái vẫn bấm được.
+# Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px: nút » mở thanh bên ở trên
+# cùng rồi biểu tượng trang, rê chuột hiện tên trang (bản chỉ Rà soát OCR không có danh sách trang: dải chỉ có »). Dải nằm dưới header
+# (z 999990) — nút » thuộc header, đặt cố định vào giữa dải (03/11/2026; trước nằm ngoài dải, đầu vùng trang).
+# Header của Streamlit nền trắng cao 60 px đè lên hàng đầu trang có đệm trên nhỏ (nhãn Phiên / Bảng rà soát… của Rà soát OCR bị che):
+# trong suốt, không nhận chuột trừ nút » và ô Running/Stop (thanh công cụ con tự bật lại chuột nên tắt cho mọi phần tử con); đệm trang
+# mặc định (6rem trên, 5rem hai bên) bớt cho trang có thêm chỗ.
 # Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
 # không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_giao_dien.py::TestC4aChayBuoc canh).
-if not config.CHI_RA_SOAT:                      # bản chỉ Rà soát OCR không có danh sách trang: dải biểu tượng sẽ trống
-    st.html("""<style>
+st.html("""<style>
+header[data-testid="stHeader"] { background: transparent; }
+header[data-testid="stHeader"], header[data-testid="stHeader"] * { pointer-events: none; }
+header[data-testid="stHeader"] :is([data-testid="stExpandSidebarButton"], [data-testid="stStatusWidget"]),
+header[data-testid="stHeader"] :is([data-testid="stExpandSidebarButton"], [data-testid="stStatusWidget"]) * { pointer-events: auto; }
+[data-testid="stExpandSidebarButton"] { position: fixed; top: 16px; left: 16px; }
+[data-testid="stMainBlockContainer"] { padding: 1.5rem 1.5rem 2rem; }
 section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
     max-width: 60px !important; z-index: 999989; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"] { overflow: visible; padding: 60px 8px 0; }
