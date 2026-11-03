@@ -25,7 +25,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 from ocr import validate
-from ocr.review import sach
+from ocr.review import nam_sinh, sach
 
 SHEET_DATA = 'Data gốc'
 SHEET_FULL = 'Đã quét hoàn chỉnh'
@@ -131,7 +131,7 @@ def _set_value(cell, col_letter, value):
             cell.value = value if isinstance(value, datetime) else datetime(value.year, value.month, value.day)
             cell.number_format = DATE_FORMAT
         else:
-            cell.value = None   # ngày không đầy đủ: để trống, ghi ở DoiChieu
+            cell.value = nam_sinh(value) or None   # chỉ có năm (J theo GCN): ghi năm dạng chữ; ngày không đầy đủ khác: để trống
         return
     if col_letter in NUMBER_COLUMNS:
         cell.value = float(value) if not isinstance(value, (int, float)) else value
