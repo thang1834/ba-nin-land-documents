@@ -440,7 +440,7 @@ def test_ket_qua_doc_va_log_gon():
     huy = BD.ket_qua_doc(loi.split('  [2/2]')[0] + '--- đã dừng theo yêu cầu ---')
     assert BD.tom_tat_ket_qua(huy, 1) == ('Đã hủy — 1 tờ dựng xong trước đó vẫn giữ · 2 lỗi (xem bên dưới)', 'warning')
     tb = BD.ket_qua_doc('GIAI ĐOẠN 1/2: x\nTraceback (most recent call last):\n  File "a.py", line 1\nRuntimeError: hỏng hẳn\n')
-    assert tb['loi'] == [{'ten': 'Lỗi chương trình', 'ly_do': 'RuntimeError: hỏng hẳn', 'goi_y': ''}]
+    assert tb['loi'] == [{'ten': 'Lỗi chương trình', 'ly_do': 'hỏng hẳn', 'goi_y': ''}]       # không hiện tên lớp lỗi Python
     gon = BD.log_gon(LOG_DOC_KHO).splitlines()
     assert '  DXF 1.3 MB sau 2 giây' not in gon and '  MicroStation đã mở file, đang xuất DXF…' not in gon
     assert gon[:4] == LOG_DOC_KHO.splitlines()[:4] and '  khởi động MicroStation (ngầm)…' in gon and gon[-1] == '--- kết thúc, mã thoát 0 ---'

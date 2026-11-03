@@ -41,7 +41,7 @@ from datetime import datetime
 from fnmatch import fnmatch
 from pathlib import Path
 
-from core import paths
+from core import paths, thong_bao
 from core.tien_trinh import gio_may
 
 config = paths.config
@@ -237,7 +237,7 @@ def _an_toan(mac_dinh):
             try:
                 return ham(*a, **kw)
             except KhoLoi as e:
-                _loi['cau'] = str(e)
+                _loi['cau'] = thong_bao.cau_loi(e)
                 return mac_dinh() if callable(mac_dinh) else mac_dinh
         chay.__doc__ = ham.__doc__
         return chay
@@ -536,7 +536,7 @@ def trang_thai_phien(ma):
     try:
         ph = _phien_kho().get(_khoa_phien(ma))
     except Exception as e:  # noqa: BLE001 — lỗi kho: thanh bước để trống, câu lỗi hiện ở đầu trang
-        _loi['cau'] = str(e)
+        _loi['cau'] = thong_bao.cau_loi(e)
         ph = None
     if not ph:
         return out
@@ -849,7 +849,7 @@ def tai_len_ho_so(don_vi, tep):
         try:
             p, ghi_chu = _theo_ten_da_co(dd.chuan_duong_dan(f'{goc}/{dich}'), da_co)
         except ValueError as e:
-            out.append((ten, None, f'tên không dùng được trên kho: {e}'))
+            out.append((ten, None, f'tên không dùng được trên kho: {thong_bao.cau_loi(e)}'))
             continue
         if not ghi_chu and p in md5 and md5[p]:
             ghi_chu = ('đã có file này trên kho (cùng nội dung) — bỏ qua' if md5[p] == hashlib.md5(nd).hexdigest()
@@ -906,7 +906,7 @@ def readiness(stage, luong=None, don_vi=None, ep=False):
     try:
         k, _ = ket_noi()
     except KhoLoi as e:
-        return [(False, f'Chưa đăng nhập kho Drive — bấm "Đăng nhập Google" ở thanh bên ({e})')]
+        return [(False, f'Chưa đăng nhập kho Drive — bấm "Đăng nhập Google" ở thanh bên ({thong_bao.cau_loi(e)})')]
     out = [(True, f'Kho Drive: đăng nhập {k.ai.email}')]
     quyen = {d: sua for d, sua, _ in ds_dia_ban()}
     if config.DIA_BAN not in quyen:
@@ -1044,7 +1044,7 @@ def ve_thanh_ben(runner):
     try:
         tt = tom_tat()
     except KhoLoi as e:
-        st.error(f'Kho Drive: {e}')
+        st.error(f'Kho Drive: {thong_bao.cau_loi(e)}')
         if st.button('Đăng nhập lại', key='kho_dang_nhap_lai', width='stretch', help='Đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày)'):
             _bat_dau_dang_nhap()
             st.rerun()
@@ -1082,7 +1082,8 @@ def ve_thanh_ben(runner):
                     con = len(khoa.khoa_cua_may(ket_noi()[0]))   # khóa của lần chạy còn sống trên máy này (dòng lệnh) được giữ lại
                 except KhoLoi as e:                              # mất mạng / hết hạn đăng nhập giữa chừng: có thể đã bỏ được một phần
                     lam_moi(TOM_TAT)
-                    st.error(f'Không giải phóng được khóa: {e} — kiểm mạng rồi bấm lại (khóa không bỏ được tự hết sau 10 phút).')
+                    st.error(f'Không giải phóng được khóa: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm lại (khóa không bỏ được tự '
+                             'hết sau 10 phút).')
                 else:
                     lam_moi(TOM_TAT)                             # lượt sau đọc ngay (không bản cũ): khóa vừa bỏ không hiện lại
                     st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''),
@@ -1095,7 +1096,7 @@ def ve_thanh_ben(runner):
             try:
                 runner.start('Đẩy tiếp kết quả lên kho', 'chay_tren_kho.py', ['--tiep-tuc'], extra_env=commands.moi_truong_chay())
             except RuntimeError as e:                            # tab khác vừa chạy việc: câu 'Đang chạy: …' phải còn trên màn hình
-                st.error(str(e))
+                st.error(thong_bao.cau_loi(e))
             else:
                 st.rerun()
     db = {d: i for d, _, i in ds_dia_ban()}.get(config.DIA_BAN)

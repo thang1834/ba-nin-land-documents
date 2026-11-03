@@ -350,7 +350,7 @@ class TestC5bMicrostation:
             canh_bao = [w.value for w in at.warning] + [e.value for e in at.error] + [i.value for i in at.info]
             assert nut[0].disabled or any('ngầm' in c or 'dang_chay' in c for c in canh_bao), \
                 f'trang không biết có lần đọc ngầm đang ghi vào bộ: nút mở (disabled={nut[0].disabled}), thông báo={canh_bao}'
-            assert nut[0].disabled and any('ngầm' in c and str(con.pid) in c for c in canh_bao), canh_bao
+            assert nut[0].disabled and any('ngầm' in c and str(con.pid) not in c for c in canh_bao), canh_bao   # không hiện pid (03/11/2026)
             assert not [b for b in at.button if b.key == 'btn_huy'], 'nút Hủy của runner không áp dụng cho lần đọc ngầm'
         finally:
             con.kill()
