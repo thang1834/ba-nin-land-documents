@@ -25,7 +25,7 @@ from branca.element import MacroElement, Template
 from streamlit_folium import st_folium
 
 from core import ban_do as BD
-from core import logview, paths
+from core import logview, paths, thong_bao
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from kho.to_ban_do import CAN_DOC
@@ -759,14 +759,15 @@ def _tj(so_to, ma_bo):
         try:
             return _nap_to_kho(t.id, t.phien_ban)
         except KhoLoi as e:
-            return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({e})'}
+            return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({thong_bao.cau_loi(e)})'}
         except ValueError as e:
-            return {'to': so_to, 'thua': [], 'loi': f'không đọc được JSON tờ trên kho ({e}) — {doc_lai}'}
+            return {'to': so_to, 'thua': [], 'loi': f'không đọc được JSON tờ trên kho ({thong_bao.cau_loi(e)}) — {doc_lai}'}
     p = cfg.thu_muc_bo_ban_do(ma_bo)['JSON'] / f'{so_to}.json'
     try:
         return _nap_to(str(p), p.stat().st_mtime)
     except ValueError as e:
-        return {'to': so_to, 'thua': [], 'loi': f'không đọc được {p.name} ({e}) — file hỏng / chép dở: {doc_lai}'}
+        return {'to': so_to, 'thua': [], 'loi': f'không đọc được {p.name} ({thong_bao.cau_loi(e)}) — file hỏng / chép dở: '
+                                                f'{doc_lai}'}
 
 
 def _dgn_doi_so(tm, ten):
@@ -784,7 +785,7 @@ def _chay_doc(ma_bo, args, cac_file):
         st.session_state['dot_doc'] = (ma_bo, [XB.so_to_tu_ten(n) for n in cac_file])
         return ''
     except RuntimeError as e:
-        return str(e)
+        return thong_bao.cau_loi(e)
 
 
 def _bat_dau_doc():
@@ -813,7 +814,7 @@ def _bat_dau_doc():
             kq = kho_ui.tai_len_dgn(ma_bo, [(f.name, f.getvalue()) for f in files],
                                     tien_do=lambda i, n, ten: thanh.progress(i / n, text=f'Đang tải lên kho {i + 1}/{n}: {ten}'))
         except (KhoLoi, ValueError) as e:
-            st.session_state['loi_doc'] = f'Không tải lên kho được: {e}'
+            st.session_state['loi_doc'] = f'Không tải lên kho được: {thong_bao.cau_loi(e)}'
             return True
         finally:
             kho_ui.bo_file_tai_len(files)   # đã dùng xong: bỏ khỏi bộ nhớ Streamlit (giữ tới khi đóng tab nếu không bỏ — T9-204)
@@ -978,7 +979,7 @@ def _khoi_dgn():
                         st.session_state.pop(k, None)
                     st.rerun()
                 except (ValueError, KhoLoi) as e:
-                    st.error(str(e))
+                    st.error(thong_bao.cau_loi(e))
         if BO['bo']:
             with cb3.popover(f'Bộ chính: {_ten_bo(BO["chinh"])}', disabled=dang_doc, width='stretch'):
                 st.caption('Bộ chính được tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo Mã tờ-thửa của bộ này), dùng cho KML và đối chiếu.')
@@ -990,7 +991,7 @@ def _khoi_dgn():
                         st.session_state.pop('thua_truoc', None)
                         st.rerun()
                     except KhoLoi as e:
-                        st.error(str(e))
+                        st.error(thong_bao.cau_loi(e))
         if not ma_bo:
             return
         # --- bộ đang thao tác: tên/màu, xóa bộ
@@ -1004,7 +1005,7 @@ def _khoi_dgn():
                 BD.doi_bo(ma_bo, ten_sua, mau_sua)
                 st.rerun()
             except KhoLoi as e:
-                st.error(str(e))
+                st.error(thong_bao.cau_loi(e))
         if KHO:
             ct4.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
         else:
@@ -1020,7 +1021,7 @@ def _khoi_dgn():
                         st.session_state.pop('thua_truoc', None)
                         st.rerun()
                     except ValueError as e:
-                        st.error(str(e))
+                        st.error(thong_bao.cau_loi(e))
             if ma_bo == BO['chinh'] and len(BO['bo']) > 1:
                 st.caption('Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.')
 
@@ -1076,8 +1077,8 @@ def _khoi_dgn():
 
             _theo_doi()
         elif ngam:
-            st.warning(f'Đang có lần đọc bản đồ ngầm (xuat_ban_do_ngam, pid {ngam[0]}) — nút Đọc / Bỏ / tải .dgn khóa tới khi xong. Xem '
-                       'tiến độ: `python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai`; dừng: `--dung`.')
+            st.warning('Đang có lần đọc bản đồ ngầm (mở bằng xuat_ban_do_ngam.bat) — nút Đọc / Bỏ / tải .dgn khóa tới khi xong. Tiến '
+                       'độ hiện ở cửa sổ đen của lần đọc đó; cần dừng thì báo quản trị.')
         elif status['label'] == NHAN_DOC:
             kq = BD.ket_qua_doc(runner.tail(5000))
             cau, muc = BD.tom_tat_ket_qua(kq, status['returncode'], kho=KHO)
@@ -1276,7 +1277,7 @@ if dot_list and KHO:
     try:
         gd1 = _nap_gd1_kho(cac, tdp_chon)
     except KhoLoi as e:
-        st.error(f'Không đọc được kết quả Bước 1 trên kho: {e}')
+        st.error(f'Không đọc được kết quả Bước 1 trên kho: {thong_bao.cau_loi(e)}')
 elif dot_list:
     cac = tuple((tdp, str(BD.duong_dan_gd1(m)), BD.duong_dan_gd1(m).stat().st_mtime) for tdp, m in dot_theo_tdp.items())
     gd1 = _nap_gd1(cac, tdp_chon)
@@ -1310,7 +1311,7 @@ if KHO:
         cn_mtime = t_cn.phien_ban if t_cn else 0
         cap_nhat = _nap_cap_nhat_kho(t_cn.id, cn_mtime) if t_cn else {}
     except KhoLoi as e:
-        st.error(f'Không đọc được bảng cập nhật trên kho: {e}')
+        st.error(f'Không đọc được bảng cập nhật trên kho: {thong_bao.cau_loi(e)}')
         st.stop()
     # Thửa tab này vừa tự lưu đè lên bảng đã nạp tới khi phiên bản bảng trên kho đổi (hết 20 s nhớ _tep_cap_nhat thì đọc lại cả bảng):
     # khỏi đọc lại cả bảng sau mỗi ô — rà soát T7-201, trước 29/10/2026 mỗi ô 3 đọc Sheets, nhập nhanh chạm hạn mức 60 đọc/phút/người
@@ -1324,7 +1325,7 @@ else:
     try:
         cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
     except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
-        st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {e}')
+        st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {thong_bao.cau_loi(e)}')
         st.stop()
     nhan_cn = paths.rel(p_cn)
 
@@ -1616,9 +1617,10 @@ with c_the:
                         except PermissionError:
                             st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
                         except OSError as e:
-                            st.error(f'Không ghi được bảng cập nhật: {e} — giá trị vẫn còn trong ô, sửa lại ô để lưu lại.')
+                            st.error(f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa '
+                                     'lại ô để lưu lại.')
                         except KhoLoi as e:
-                            st.error(f'Không lưu được lên kho: {e} (giá trị vẫn còn trong ô)')
+                            st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
                 st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
 
 # ---------------------------------------------------------------- 4. Tờ đang mở: thông tin đọc DGN, KML, đối chiếu Bước 1, so sánh hai bộ

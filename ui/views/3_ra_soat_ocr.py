@@ -10,7 +10,7 @@ from datetime import date
 
 import streamlit as st
 
-from core import image_viewer, images, paths, ra_soat
+from core import image_viewer, images, paths, ra_soat, thong_bao
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from ocr import review
@@ -26,8 +26,8 @@ for _c in st.session_state.get(CANH_BAO, []):  # bền qua st.rerun() tới lầ
 
 def _dung_vi_loi_kho(e, cai='kho Drive'):
     """Lỗi kho (mất mạng, hết hạn đăng nhập…) lúc đọc: một câu có cách xử lý rồi dừng trang, không traceback."""
-    st.error(f'Không đọc được {cai}: {e} — kiểm mạng rồi bấm ↻ Đọc lại hoặc tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập '
-             'lại" ở thanh bên.')
+    st.error(f'Không đọc được {cai}: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm ↻ Đọc lại hoặc tải lại trang (F5); hết hạn '
+             'đăng nhập thì bấm "Đăng nhập lại" ở thanh bên.')
     st.stop()
 
 
@@ -140,7 +140,7 @@ try:
 except KhoLoi as e:
     _dung_vi_loi_kho(e)
 except SystemExit as e:              # bảng cụt / ghi dở / thiếu sheet, cột (review.read_review): báo cách dựng lại, không cụt trang
-    st.error(str(e).removeprefix('✗ '))
+    st.error(thong_bao.cau_loi(e))
     st.stop()
 if not rows:
     st.info('Bảng rà soát trống — Bước 4 không ghi dòng nào cho phiên này; xem log Bước 4 (trang Chạy bước OCR → Lịch sử chạy).')
@@ -300,7 +300,7 @@ with s5.popover('🗑', help='Xóa hẳn dòng người–thửa đang xem khỏ
             except (KhoLoi, ValueError, KeyError) as e:          # ID không còn / trùng; lỗi kho (mất mạng, bảng đổi chỗ dòng lúc xóa…)
                 st.error(f'Không xóa được dòng: {e.args[0] if e.args else e}')
             except OSError as e:
-                st.error(f'Không xóa được dòng: {e}')
+                st.error(f'Không xóa được dòng: {thong_bao.cau_loi(e)}')
 
 with left.container(height=H, border=False):
     for x in st.session_state.get(XUNG_DOT, {}).get(row['_id'], []):
@@ -352,7 +352,7 @@ with left.container(height=H, border=False):
             try:
                 vals[c] = ra_soat.doc_ngay(vals[c])
             except ValueError as e:
-                loi_ngay.append(f'{c}: {e}')
+                loi_ngay.append(f'{c}: {thong_bao.cau_loi(e)}')
         changes = {} if loi_ngay else ra_soat.tinh_thay_doi(goc, vals, status, note)
         if loi_ngay:
             st.error('Chưa lưu — ô ngày sai: ' + '; '.join(loi_ngay) + '. Sửa lại rồi Lưu (các ô đã gõ còn trên form).')
@@ -409,11 +409,11 @@ with left.container(height=H, border=False):
             # lỗi kho (mất mạng, hết hạn đăng nhập…) / dòng không còn trong bảng (KeyError của update_review): báo, giữ nguyên form
             except (KhoLoi, ValueError, KeyError) as e:
                 if KHO:
-                    st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên form)')
+                    st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (thay đổi vẫn còn trên form)')
                 else:
                     st.error(f'Không lưu được: {e.args[0] if e.args else e} — bấm ↻ Đọc lại rồi sửa lại (thay đổi vẫn còn trên form).')
             except OSError as e:
-                st.error(f'Không ghi được bảng: {e} — thay đổi vẫn còn trên form, bấm Lưu lại.')
+                st.error(f'Không ghi được bảng: {thong_bao.cau_loi(e)} — thay đổi vẫn còn trên form, bấm Lưu lại.')
     with st.expander('Thêm dòng tay (người/thửa máy không đọc được)'):
         with st.form('them_dong', enter_to_submit=False):     # Enter trong ô không bấm Thêm dòng (dòng tay mặc định Đã kiểm — T1-206)
             ma = st.text_input('Mã hồ sơ', value=row['_ma_ho_so'])
@@ -456,6 +456,8 @@ with left.container(height=H, border=False):
                     except PermissionError:
                         st.error('Không thêm được dòng: bảng đang mở trong Excel. Đóng Excel rồi bấm Thêm dòng lại.')
                     except (KhoLoi, ValueError) as e:         # lỗi kho (mất mạng, hết hạn đăng nhập…): báo, giữ các ô đã gõ trên form
-                        st.error(f'Không lưu được lên kho: {e} (dòng vẫn còn trên form)' if KHO else f'Không thêm được dòng: {e}')
+                        st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (dòng vẫn còn trên form)' if KHO
+                                 else f'Không thêm được dòng: {thong_bao.cau_loi(e)}')
                     except OSError as e:
-                        st.error(f'Không thêm được dòng: {e} — dòng vẫn còn trên form, bấm Thêm dòng lại.')
+                        st.error(f'Không thêm được dòng: {thong_bao.cau_loi(e)} — dòng vẫn còn trên form, bấm Thêm dòng '
+                                 'lại.')

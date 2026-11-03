@@ -15,7 +15,7 @@ tên bộ. Bước 5 nhận nhiều phiên (p['batch_ids'] — báo cáo gom c�
 import re
 from pathlib import Path
 
-from core import paths, tien_trinh
+from core import paths, thong_bao, tien_trinh
 
 STAGES = {
     0: ('0_kiem_tra.py', 'Bước 0 — Kiểm tra trước khi chạy'),
@@ -277,7 +277,7 @@ def readiness(stage, luong=None, don_vi=None, ep=False, cac_phien=None):
                         and r.get('Đồng sử dụng') == 'Không' and all(r.get(c) for c in ('Chủ sử dụng xác minh', 'Số CCCD', 'Địa chỉ thường trú')))
                 out.append((n > 0, f'{n} thửa đủ điều kiện tạo đơn' if n else 'Chưa có thửa nào đủ điều kiện — nhập cột vàng ở trang Sổ theo dõi trước'))
             except Exception as e:  # noqa: BLE001
-                out.append((False, f'Không đọc được sổ theo dõi: {e}'))
+                out.append((False, f'Không đọc được sổ theo dõi: {thong_bao.cau_loi(e)}'))
     if stage == 4 or (stage == 0 and luong == 'ocr'):
         if don_vi:
             out += dong_don_vi(don_vi, ep)
@@ -299,7 +299,7 @@ def _dong_ra_soat(ma):
     try:                                 # bảng hỏng / thiếu sheet, cột: read_review ném SystemExit — Streamlit coi như st.stop, trang cụt
         rows = [r for r in review.read_review(sheets[0]) if r['_trang_thai'] != review.STATUS_LOAI]
     except (Exception, SystemExit) as e:  # noqa: BLE001 — như Bước 3 ở trên: báo ❌, trang vẫn vẽ
-        loi = str(e).removeprefix('✗ ') if isinstance(e, SystemExit) else f'không đọc được {sheets[0].name} ({type(e).__name__}: {e})'
+        loi = thong_bao.cau_loi(e) if isinstance(e, SystemExit) else f'không đọc được {sheets[0].name} ({thong_bao.cau_loi(e)})'
         return [(False, f'Bảng rà soát của {ma}: {loi}' + ('' if 'Chỉ tạo lại bảng rà soát' in loi else
                  ' — đổi tên file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát", hoặc chọn phiên khác'))]
     # Như Bước 5 (merge_review): mọi trạng thái khác 'Đã kiểm' — kể cả gõ tay ngoài danh mục — là chưa kiểm

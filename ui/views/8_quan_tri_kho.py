@@ -11,7 +11,7 @@ import streamlit as st
 
 import kho
 import kho_nhan_so_huu as VN
-from core import kho_ui, paths, quan_tri_kho as QT, tien_trinh
+from core import kho_ui, paths, quan_tri_kho as QT, thong_bao, tien_trinh
 from core.runner import get_runner
 from kho import chia_se, dung_luong
 from kho.loi import KhoLoi
@@ -23,18 +23,17 @@ NGUON_CHE_DO = {'bien': 'biến môi trường `KHO_BACKEND`', 'cau_hinh': '`dat
                 'mac_dinh': 'mặc định (không đặt gì → `local`)'}
 
 if not kho_ui.tren_kho():
-    st.info('Trang này chỉ dùng ở chế độ kho Drive (`KHO_BACKEND=drive`).')
+    st.info('Trang này chỉ dùng ở chế độ kho Drive.')
     st.stop()
 try:
     if not kho_ui.la_quan_tri():
-        st.info('Trang **Quản trị kho** chỉ dùng được ở **máy quản trị**: máy đã đăng nhập tài khoản kho bằng '
-                '`python -X utf8 scripts/kho_dang_nhap.py --kho`, hoặc Gmail đang đăng nhập chính là tài khoản kho. Máy này là máy '
-                'thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
+        st.info('Trang **Quản trị kho** chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng '
+                'nhập chính là tài khoản kho). Máy này là máy thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
         st.stop()
     kq_email = kho_ui.ket_noi_quan_tri().ai.email                 # tài khoản kho
     nguoi_email = kho_ui.ket_noi()[0].ai.email                    # Gmail đang đăng nhập máy này (có thể chính là tài khoản kho)
 except KhoLoi as e:
-    st.error(f'Không mở được kho bằng tài khoản kho: {e}')
+    st.error(f'Không mở được kho bằng tài khoản kho: {thong_bao.cau_loi(e)}')
     st.stop()
 
 for loai, cau in st.session_state.pop('qt_thong_bao', []):           # kết quả thao tác lượt trước (sau st.rerun)
@@ -50,7 +49,7 @@ def _chay(khoa, script, args):
     try:
         runner.start(QT.NHAN[khoa], script, args)
     except RuntimeError as e:
-        _bao('error', str(e))
+        _bao('error', thong_bao.cau_loi(e))
     st.rerun()
 
 
@@ -89,7 +88,7 @@ if status['running'] and cua_trang:
     _theo_doi()
 elif cua_trang:
     (st.success if status['returncode'] == 0 else st.warning)(
-        f'{status["label"]}: {"xong" if status["returncode"] == 0 else "dừng / có lỗi"} sau {status["elapsed"]} (mã thoát {status["returncode"]}).')
+        f'{status["label"]}: {"xong" if status["returncode"] == 0 else "dừng / có lỗi"} sau {status["elapsed"]}.')
     with st.expander('Log lệnh vừa chạy', expanded=status['returncode'] != 0):
         st.code(runner.tail(80) or '(không có log)')
 elif status['running']:
@@ -98,7 +97,7 @@ elif status['running']:
 try:
     tt = kho_ui.quan_tri_tom_tat()
 except KhoLoi as e:
-    st.error(f'Không đọc được kho bằng tài khoản kho: {e}')
+    st.error(f'Không đọc được kho bằng tài khoản kho: {thong_bao.cau_loi(e)}')
     st.stop()
 BC = paths.load_script('bao_cao_ngay.py')
 khoa_lenh = status['running']
@@ -123,7 +122,7 @@ with tab_tv:
                 try:
                     ma_moi, da_co = kho_ui.lam_yeu_cau_dia_ban(t, d, ng)
                 except (KhoLoi, ValueError) as e:
-                    _bao('error', f'Không làm được yêu cầu `{d.get("ma")}`: {e}')
+                    _bao('error', f'Không làm được yêu cầu `{d.get("ma")}`: {thong_bao.cau_loi(e)}')
                 else:
                     _bao('success', ('Địa bàn đã có từ trước' if da_co else 'Đã tạo') + f' `{ma_moi}`'
                          + ('' if da_co else f' (tên trên Drive "{d.get("dia_ban")}")')
@@ -134,7 +133,7 @@ with tab_tv:
                 try:
                     kho_ui.tu_choi_yeu_cau_dia_ban(t, d)
                 except KhoLoi as e:
-                    _bao('error', f'Không từ chối được yêu cầu `{d.get("ma")}`: {e}')
+                    _bao('error', f'Không từ chối được yêu cầu `{d.get("ma")}`: {thong_bao.cau_loi(e)}')
                 else:
                     _bao('success', f'Đã từ chối yêu cầu `{d.get("ma")}` của {d.get("tu")}; yêu cầu chuyển sang `da_xu_ly/`.')
                 st.rerun()
@@ -161,7 +160,7 @@ with tab_tv:
         try:
             quyen = kho_ui.quan_tri_quyen(db)
         except KhoLoi as e:
-            st.error(f'Không đọc được quyền của {db}: {e}')
+            st.error(f'Không đọc được quyền của {db}: {thong_bao.cau_loi(e)}')
             quyen = []
         st.markdown(f'**Ai có quyền với `{db}`**')
         st.dataframe([{'Gmail': q['email'] or q['loai'], 'Quyền': chia_se.TEN_VAI.get(q['vai'], q['vai']),
@@ -175,7 +174,7 @@ with tab_tv:
                 try:
                     goi = kho_ui.them_nguoi(db, email)
                 except (KhoLoi, ValueError) as e:
-                    _bao('error', f'Không thêm được {email}: {e}')
+                    _bao('error', f'Không thêm được {email}: {thong_bao.cau_loi(e)}')
                 else:
                     _bao('success', f'Đã cấp cho **{email}**: ' + ', '.join(f'{chia_se.TEN_VAI[v]} `{p}`' for p, v in goi) + '.')
                     _bao('warning', f'App Google đang ở chế độ Testing: thêm {email} vào **Test users** (Google Auth Platform → Audience) '
@@ -192,7 +191,7 @@ with tab_tv:
                 try:
                     kq = kho_ui.thu_quyen(db, bo, ca_chung)
                 except KhoLoi as e:
-                    _bao('error', f'Không bỏ được quyền của {bo}: {e}')
+                    _bao('error', f'Không bỏ được quyền của {bo}: {thong_bao.cau_loi(e)}')
                 else:
                     da = [p for p, co in kq if co]
                     khong = [p for p, co in kq if not co]
@@ -275,7 +274,7 @@ with tab_khoa:
         try:
             so = kho_ui.don_khoa_het_han()
         except KhoLoi as e:
-            _bao('error', f'Không dọn được: {e}')
+            _bao('error', f'Không dọn được: {thong_bao.cau_loi(e)}')
         else:
             _bao('success', f'Đã bỏ {so} khóa hết hạn của tài khoản kho{"" if kq_email == nguoi_email else " và của Gmail đang đăng nhập"} vào thùng rác.')
         st.rerun()
