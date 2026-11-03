@@ -1084,6 +1084,26 @@ class TestC4aRaSoatSo:
         assert min(vt('Lưu'), vt('Lưu và sang dòng kế'), vt('➕ Thêm dòng chép')) > vt('Ghi chú người kiểm'), loai
         assert [c for c, _ in review.DATA_COLUMNS].index('T') < [c for c, _ in review.DATA_COLUMNS].index('V')
 
+    def test_loai_dat_dien_tich_nguon_goc_mot_hang(self, may):
+        """03/11/2026: Z · Loại đất 1 / AA · Diện tích 1 / AB · Nguồn gốc 1 một hàng ba ô, AE / AF / AG một hàng; X (trước bộ ba) và AY
+        (cuối) một mình một hàng, ô khác vẫn ghép đôi."""
+        hang = ra_soat.hang_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
+        assert ['Z', 'AA', 'AB'] in hang and ['AE', 'AF', 'AG'] in hang and ['X'] in hang and hang[-1] == ['AY'], hang
+        assert ['V', 'W'] in hang and ['T', 'U'] in hang and all(len(h) == 2 for h in hang[:hang.index(['X'])]), hang
+        assert [c for h in hang for c in h] == ra_soat.thu_tu_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
+        at = _run()
+        form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
+        hd = dict(review.DATA_COLUMNS)
+
+        def nhan_trong(khoi):
+            return {getattr(w, 'label', '').split(' 🟨')[0] for w in khoi}
+
+        hang_ngang = [nhan_trong(k) for k in form.children.values() if getattr(k, 'type', '') == 'flex_container'
+                      or type(k).__name__ == 'Block']
+        for bo in (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG')):
+            can = {review.data_header(c, hd[c]) for c in bo}
+            assert any(can <= h for h in hang_ngang), (bo, hang_ngang)
+
     # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
     def test_t6_108_hai_nut_luu_xuong_dong_khong_cat_chu(self, may):
         """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt
