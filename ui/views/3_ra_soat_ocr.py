@@ -389,7 +389,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                 label = f'{c} · {names[c]}' + (' 🟨' if c in row['_yellow'] else '')
                 v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
                 if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
-                    vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
+                    vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy hoặc yyyy' if c == 'J' else 'dd/mm/yyyy', key=wk(c))
                 elif c in review.NUM_COLS:
                     vals[c] = w.number_input(label, value=v, step=0.1, format='%.1f', key=wk(c), width=rong)
                 elif c == ra_soat.COT_GIOI_TINH:    # radio Nam / Nữ; chưa chọn (ô trống, giá trị lạ) thì giữ nguyên giá trị cũ
@@ -424,7 +424,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
         loi_ngay = []
         for c in review.DATE_COLS & vals.keys():
             try:
-                vals[c] = ra_soat.doc_ngay(vals[c])
+                vals[c] = ra_soat.doc_ngay(vals[c], nam=c == 'J')
             except ValueError as e:
                 loi_ngay.append(f'{c}: {thong_bao.cau_loi(e)}')
         changes = {} if loi_ngay else ra_soat.tinh_thay_doi(goc, vals, status, note)
@@ -493,11 +493,11 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
             ma = st.text_input('Mã hồ sơ', value=row['_ma_ho_so'])
             h = st.text_input('H · Họ và tên')
             i_ = st.text_input('I · Số định danh / CCCD')
-            j_chu = st.text_input('J · Ngày sinh', placeholder='dd/mm/yyyy')
+            j_chu = st.text_input('J · Ngày sinh', placeholder='dd/mm/yyyy hoặc yyyy')
             ghi = st.text_input('Ghi chú người kiểm', value='Thêm tay theo ảnh')
             if st.form_submit_button('Thêm dòng'):
                 try:
-                    j, loi_j = ra_soat.doc_ngay(j_chu), None
+                    j, loi_j = ra_soat.doc_ngay(j_chu, nam=True), None
                 except ValueError as e:
                     j, loi_j = None, e
                 if loi_j:

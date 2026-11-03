@@ -292,7 +292,7 @@ def readiness(stage, luong=None, don_vi=None, ep=False, cac_phien=None):
 
 def _dong_ra_soat(ma):
     """Dòng "Sẵn sàng?" Bước 5 cho bảng rà soát mới nhất của phiên ma: số dòng, đạt chuẩn, chưa đạt."""
-    from ocr import review
+    from ocr import review, validate
     sheets = paths.list_ra_soat(ma)
     if not sheets:
         return []
@@ -304,9 +304,8 @@ def _dong_ra_soat(ma):
                  ' — đổi tên file đó rồi chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát", hoặc chọn phiên khác'))]
     # Như Bước 5 (merge_review): mọi trạng thái khác 'Đã kiểm' — kể cả gõ tay ngoài danh mục — là chưa kiểm
     chua = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA)
-    thieu = sum(1 for r in rows if any(r.get(k) in ('', None) for k in ('C', 'D', 'I', 'J')))
-    chua_dat = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA
-                   or any(r.get(k) in ('', None) for k in ('C', 'D', 'I', 'J')))
+    thieu = sum(1 for r in rows if validate.classify(r) != 'Đủ C, D, I, J')       # J chỉ có năm sinh cũng là thiếu, như Bước 5
+    chua_dat = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_DA or validate.classify(r) != 'Đủ C, D, I, J')
     return [(chua_dat == 0, f'{sheets[0].name} của {ma}: {len(rows)} dòng, {len(rows) - chua_dat} đạt chuẩn'
              + (f', {chua_dat} chưa đạt ({chua} chưa kiểm, {thieu} thiếu C/D/I/J) → cần chế độ tách' if chua_dat else ''))]
 

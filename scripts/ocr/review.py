@@ -69,10 +69,11 @@ GUIDE = [
     'Ô tô vàng: trống hoặc đọc mờ. Dòng không có căn cứ (thẻ rác, trang trắng) → Trạng thái = Loại bỏ.',
     'Trạng thái rà soát: Chưa kiểm (mặc định) / Đã kiểm / Loại bỏ. GĐ 5 chỉ xuất bình thường khi mọi dòng đã kiểm.',
     'Thêm dòng mới cho người/thửa máy không đọc được: để trống ID dòng, điền Mã hồ sơ và các cột dữ liệu, đặt Đã kiểm.',
-    'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; chỉ có năm thì để trống ô và ghi vào Ghi chú. Số định danh/mã là chữ (giữ 0 đầu).',
+    'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; J (ngày sinh) chỉ có năm thì ghi năm (1965). Số định danh/mã là chữ (giữ 0 đầu).',
     'Ký hiệu đất cũ trên GCN (T, Vườn, RT.S, Lúa, Màu, Ao) đã tự quy đổi sang mã hiện hành (ONT, CLN, RSX, LUC, HNK, NTS): '
     'ô Loại đất tô vàng kèm ghi chú ở cột Vấn đề — đối chiếu ảnh, sửa nếu sai (ví dụ Lúa là LUK).',
-    'H/I/J/K lấy từ thẻ GT của người đó (thẻ thiếu thì theo GCN); O/P = người nhận ở biến động chuyển quyền trên GCN, không có thì theo thẻ GT.',
+    'H/I/J lấy từ GCN (GCN chỉ ghi năm sinh thì J là năm; GCN không ghi thì để trống); K/L theo thẻ GT; '
+    'O/P = người nhận ở biến động chuyển quyền trên GCN, không có thì theo thẻ GT.',
     'Mỗi dòng là một cặp người–thửa; nhiều người chung thửa thì lặp thông tin thửa, không cộng diện tích.',
     'GĐ 5 sẽ ghi vào DoiChieu mọi ô người kiểm sửa khác giá trị máy đọc (cũ → mới) cùng Ghi chú người kiểm.',
 ]
@@ -104,13 +105,20 @@ def sach_sau(obj):
 _sach = sach
 
 
+def nam_sinh(v):
+    """Ô ngày chỉ có năm ("1965" — J theo GCN chỉ ghi năm sinh, chốt 03/11/2026) → chuỗi năm; không phải → ''."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer() and 1800 <= v <= 2100:
+        return str(int(v))
+    s = str(v).strip() if isinstance(v, str) else ''
+    return s if re.fullmatch(r'(18|19|20)\d\d', s) else ''
+
 def _cell_value(col, v):
     if v in ('', None):
         return None
     if col in DATE_COLS:
         if isinstance(v, date):
             return datetime(v.year, v.month, v.day)
-        return None
+        return nam_sinh(v) or None
     if col in NUM_COLS:
         try:
             return float(v)
@@ -121,7 +129,8 @@ def _cell_value(col, v):
 
 def o_vang(r):
     """Cột dữ liệu tô vàng của một dòng Bước 4: trống ở cột quan trọng, độ tin cậy thấp, thiếu C/D/I/J (chung xlsx và Sheet)."""
-    missing = {k for k in ('C', 'D', 'I', 'J') if r.get(k) in ('', None)}
+    missing = {k for k in ('C', 'D', 'I', 'J') if r.get(k) in ('', None)
+               or (k == 'J' and not isinstance(r[k], date))}        # J chỉ có năm sinh cũng tô vàng (chưa đủ ngày)
     return [c for c, _ in DATA_COLUMNS if (_cell_value(c, r.get(c)) is None and c in KEY_COLS) or _low_conf(r, c) or c in missing]
 
 
@@ -271,7 +280,7 @@ def _norm_read(col, v):
             return v.date()
         if isinstance(v, date):
             return v
-        return ''          # chuỗi ngày không đầy đủ: để trống, người kiểm ghi chú
+        return nam_sinh(v)          # chỉ có năm: giữ năm; chuỗi ngày không đầy đủ khác: để trống, người kiểm ghi chú
     if col in NUM_COLS:
         try:
             return float(v)
