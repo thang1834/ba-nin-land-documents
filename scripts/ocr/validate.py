@@ -318,12 +318,14 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
             o_ten, o_so = (gt['ho_ten']['value'], gt['so_dinh_danh']) if gt else ('', '')
         for parcel in targets:
             ld = _loai_dat_thua(parcel, muc_dich, md2, nguon_goc, thoi_han)
+            # H/I/J luôn theo GCN (chốt 03/11/2026): tên, số giấy tờ (số đính chính nếu có), ngày sinh — GCN chỉ ghi năm thì J là năm;
+            # GCN không có / không ghi thì để trống, không lấy từ thẻ GT
             r = {
                 'B': None, 'C': serial['value'] if serial else '', 'D': ngay['value'] if ngay and isinstance(ngay['value'], date) else '',
                 'E': so_vao_so,
-                'H': (gt['ho_ten']['value'] if gt else (gcn['value'] if gcn else '')),
-                'I': (gt['so_dinh_danh'] if gt else (gcn.get('so_giay_to', '') if gcn else '')),
-                'J': (gt['ngay_sinh']['value'] if gt and isinstance(gt['ngay_sinh']['value'], date) else ''),
+                'H': gcn['value'] if gcn else '',
+                'I': (gcn.get('so_giay_to_dinh_chinh') or gcn.get('so_giay_to') or '') if gcn else '',
+                'J': (gcn.get('ngay_sinh') or gcn.get('sinh_nam') or '') if gcn else '',
                 'K': (gt['gioi_tinh']['value'] if gt else (_gioi_tinh_gcn(gcn.get('tien_to')) if gcn else '')),
                 'L': (gt['thuong_tru']['value'] if gt else ''),
                 'M': pn, 'N': vai_tro if pn else '',
@@ -340,36 +342,37 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                 '_sinh_nam_gcn': gcn.get('sinh_nam', '') if gcn else '',
                 '_issues': [], '_fields_src': {},
             }
+            if gcn:
+                r['_fields_src']['H'] = gcn.get('src')
+                if gcn.get('status') == 'mo':
+                    r['_issues'].append('Cột H đọc mờ (độ tin cậy thấp), đối chiếu ảnh')
+                if not r['I']:
+                    r['_issues'].append('GCN không ghi / không đọc được số giấy tờ của người này: để trống I')
+                if not r['J']:
+                    r['_issues'].append('GCN không ghi / không đọc được năm sinh của người này: để trống J')
+                elif not isinstance(r['J'], date):
+                    r['_issues'].append(f'GCN chỉ ghi năm sinh: J ghi năm {r["J"]}')
             if gt:
-                for k, fld in (('H', gt['ho_ten']), ('J', gt['ngay_sinh']), ('K', gt['gioi_tinh']), ('L', gt['thuong_tru'])):
+                for k, fld in (('K', gt['gioi_tinh']), ('L', gt['thuong_tru'])):
                     r['_fields_src'][k] = fld.get('src')
                     if fld.get('status') == 'mo':
                         r['_issues'].append(f'Cột {k} đọc mờ (độ tin cậy thấp), đối chiếu ảnh')
                     if fld.get('status') == 'trong':
                         r['_issues'].append(f'Cột {k} trống: không đọc được trên GT')
-                if gt['ngay_sinh']['raw'] and not isinstance(gt['ngay_sinh']['value'], date):
-                    r['_issues'].append(f'Ngày sinh chỉ đọc được "{gt["ngay_sinh"]["raw"]}" (không đủ ngày/tháng/năm): để trống J')
-                if not gt['ho_ten']['value'] and gcn and gcn.get('value'):
-                    r['H'] = gcn['value']
-                    r['_issues'].append(f'Cột H lấy từ GCN ("{gcn["value"]}") vì GT không đọc được tên; đối chiếu ảnh thẻ')
-                if gt['so_dinh_danh'] and len(gt['so_dinh_danh']) != 12:
-                    r['_issues'].append(f'Số giấy tờ {len(gt["so_dinh_danh"])} số (không phải CCCD 12 số)')
                 for iss in gt.get('issues', []):
                     r['_issues'].append(iss)
-                if gcn and gcn.get('so_giay_to') and gt['so_dinh_danh'] and gcn['so_giay_to'] != gt['so_dinh_danh']:
-                    r['_issues'].append(f'Số giấy tờ trên GCN ({gcn["so_giay_to"]}) khác GT ({gt["so_dinh_danh"]}); nhập theo GT')
-                # Người theo GCN, số liệu theo GT; ô GT không đọc được thì lấy phần GCN có (chốt 02/11/2026)
-                if gcn and not gt['so_dinh_danh'] and gcn.get('so_giay_to'):
-                    r['I'] = gcn['so_giay_to']
-                    r['_issues'].append(f'Cột I lấy số giấy tờ trên GCN ({gcn["so_giay_to"]}) vì GT không đọc được số; đối chiếu ảnh thẻ')
+                if not gcn:
+                    the = ', '.join(str(x) for x in (gt['ho_ten']['value'], gt['so_dinh_danh'],
+                                                     gt['ngay_sinh']['value'].strftime('%d/%m/%Y') if isinstance(gt['ngay_sinh']['value'], date)
+                                                     else gt['ngay_sinh']['raw']) if x)
+                    r['_issues'].append(f'Người không có trên GCN: H/I/J (theo GCN) để trống; thẻ GT ghi {the or "(không đọc được)"}')
+                elif r['I'] and gt['so_dinh_danh'] and r['I'] != gt['so_dinh_danh']:
+                    r['_issues'].append(f'Số giấy tờ trên GCN ({r["I"]}) khác GT ({gt["so_dinh_danh"]}); nhập theo GCN')
                 if gcn and not gt['gioi_tinh']['value'] and _gioi_tinh_gcn(gcn.get('tien_to')):
                     r['K'] = _gioi_tinh_gcn(gcn.get('tien_to'))
                     r['_issues'].append(f'Cột K suy từ danh xưng "{gcn.get("tien_to")}" trên GCN vì GT không đọc được giới tính')
-            elif gcn:
-                if gcn.get('sinh_nam'):
-                    r['_issues'].append(f'GCN chỉ ghi năm sinh {gcn["sinh_nam"]}: để trống J (cần ngày đủ trên thẻ GT)')
-                if r['K']:
-                    r['_issues'].append(f'Cột K suy từ danh xưng "{gcn.get("tien_to")}" trên GCN (không có thẻ GT)')
+            elif gcn and r['K']:
+                r['_issues'].append(f'Cột K suy từ danh xưng "{gcn.get("tien_to")}" trên GCN (không có thẻ GT)')
             if nhan:
                 if not r['P']:
                     r['_issues'].append('Biến động chuyển quyền không ghi/đọc được số giấy tờ người nhận: điền P theo GCN')
@@ -485,10 +488,16 @@ def ap_dung_dia_chi_bddc(row):
     return row
 
 
+def _j_chi_nam(row):
+    """J chỉ có năm sinh (GCN không ghi ngày tháng — chốt 03/11/2026): có giá trị nhưng chưa phải ngày đủ."""
+    return row.get('J') not in ('', None) and not isinstance(row['J'], date)
+
 def ly_do_xem_lai(row):
     """Lý do dòng vào sheet "Xem lại thông tin" thay vì "Đã quét hoàn chỉnh" (rỗng = hoàn chỉnh): thiếu C/D/I/J; thiếu địa chỉ
     thửa (X) hoặc chưa chuyển được sang 2 cấp; bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
     out = [f'Thiếu {k}' for k in ('C', 'D', 'I', 'J') if row.get(k) in ('', None)]
+    if _j_chi_nam(row):
+        out.append(f'J chỉ có năm sinh {row["J"]} (GCN không ghi ngày tháng)')
     if row.get('X') in ('', None):
         out.append('Thiếu địa chỉ thửa đất (X)')
     elif row.get('_dia_chi_chua_2_cap'):
@@ -500,6 +509,6 @@ def ly_do_xem_lai(row):
 
 
 def classify(row):
-    """'Đủ C, D, I, J' hoặc 'Thiếu ...' — chỉ xét bốn cột, giá trị rỗng coi là thiếu."""
-    missing = [k for k in ('C', 'D', 'I', 'J') if row.get(k) in ('', None)]
+    """'Đủ C, D, I, J' hoặc 'Thiếu ...' — chỉ xét bốn cột, giá trị rỗng (J chỉ có năm sinh) coi là thiếu."""
+    missing = [k for k in ('C', 'D', 'I', 'J') if row.get(k) in ('', None) or (k == 'J' and _j_chi_nam(row))]
     return 'Đủ C, D, I, J' if not missing else 'Thiếu ' + ', '.join(missing)
