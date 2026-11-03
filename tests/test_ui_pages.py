@@ -161,6 +161,8 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     css = [h.proto.body for h in at.get('html')]
     assert any('[data-collapsed="true"]' in c and 'stSidebarNavLink' in c for c in css)
     assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
+    # nút » mở thanh bên đặt vào dải thu gọn; header trong suốt, không che hàng đầu trang (03/11/2026)
+    assert any('stExpandSidebarButton' in c and 'position: fixed' in c and 'stHeader' in c for c in css)
     # DOMPurify của frontend gỡ cả thẻ <style> khi nội dung (kể cả chú thích) có '<' liền chữ / '/' / '!' — rà soát T6-101
     assert not [s for c in css for s in re.findall(r'<style[^>]*>(.*?)</style>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
 
@@ -529,7 +531,8 @@ def test_review_page_with_fake_batch(dia_ban_tam):
                                              _row('HS2#1', 'HS2', _file_gt='', H='B')], [], {'HS1': (1, 1), 'HS2': (1, 0)})
     at = _run('3_ra_soat_ocr.py')
     assert not at.warning or not any('Chưa có phiên' in w.value for w in at.warning)
-    assert any('2 / 2 dòng' in m.value and 'HS1#1' in m.value for m in at.markdown)   # thống kê + mã dòng trên một dòng
+    # thanh trạng thái (03/11/2026): tiến độ cả bảng + mã dòng trên một hàng; bộ lọc không bớt dòng nào thì không ghi 'lọc:'
+    assert any('Đã xong 0/2' in m.value and '<b>HS1#1</b>' in m.value and 'lọc:' not in m.value for m in at.markdown)
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'
     hs = next(sb for sb in at.selectbox if sb.label == 'Hồ sơ')
     assert hs.options[0].startswith('👉 🟡 HS1 — 1 dòng · 0/1 đã kiểm') and not hs.options[1].startswith('👉')   # 👉 = hồ sơ đang xem
@@ -544,14 +547,14 @@ def test_review_page_with_fake_batch(dia_ban_tam):
     next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(0).run()
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#1'
     next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').set_value('đã xem')
-    next(b for b in at.button if b.label == 'Lưu và sang dòng kế').click().run()
+    at.button(key='rs_luu_ke').click().run()                         # nút biểu tượng → Lưu và sang dòng kế (03/11/2026)
     assert not at.exception, at.exception
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1'
     assert next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').value == 'HS2'
     # 🗑 (02/11/2026): HS2#1 là dòng máy đọc cuối cùng của HS2 → nút khóa; dòng tay thừa xóa được, trang tự nạp lại sang dòng kế
     assert next(b for b in at.button if b.label == 'Xóa dòng này').disabled
     review.update_review(b / 'ra_soat.xlsx', {}, new_rows=[{'_ma_ho_so': 'HS1', 'H': 'Thừa', '_trang_thai': review.STATUS_CHUA}])
-    next(b for b in at.button if b.label == '↻ Đọc lại').click().run()
+    at.button(key='rs_doc_lai').click().run()
     next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(0).run()
     next(sb for sb in at.selectbox if sb.label == 'Dòng người–thửa trong hồ sơ').select_index(1).run()
     assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS1#tay1'

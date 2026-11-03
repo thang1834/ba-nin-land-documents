@@ -411,10 +411,10 @@ def test_ra_soat_luu_khong_liet_ke_lai_phien(mt):
     def luu(gc, nut):
         def f():
             next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
-            next(b for b in at.button if b.label == nut).click().run()
+            at.button(key=nut).click().run()
             assert not at.exception, at.exception
         return f
-    r = mt.dem.luot(luu('đã xem', 'Lưu và sang dòng kế'))
+    r = mt.dem.luot(luu('đã xem', 'rs_luu_ke'))                  # nút biểu tượng → Lưu và sang dòng kế
     assert r.drive == 1 and r.sheets <= 5, r.ds
     ghi = [i for i, x in enumerate(r.ds) if x[0] == 'sheets' and x[1] != 'sheets_doc']
     assert ghi and [x[1] for x in r.ds[ghi[-1] + 1:]] == ['sheets_doc'], r.ds
@@ -422,7 +422,7 @@ def test_ra_soat_luu_khong_liet_ke_lai_phien(mt):
     ref = next(x for x in mt.kg.k.liet_ke(f'{DB}/dot/p0') if dd.ten(x.duong_dan) == 'ra_soat.xlsx')
     rows = review.doc_ra_soat_sheets(mt.kg.b, BangRef(ref.id, review.SHEET), full=True)
     assert any('đã xem' in str(v) for x in rows for v in x.values()), rows
-    luu('xem lại', 'Lưu')()
+    luu('xem lại', 'rs_luu')()
     assert next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').value == 'xem lại'
 
 
@@ -437,7 +437,7 @@ def test_ra_soat_bang_bi_doi_khong_ghi_vao_bang_cu(mt):
 
     def luu(gc):
         next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
-        next(b for b in at.button if b.label == 'Lưu').click().run()
+        at.button(key='rs_luu').click().run()
         assert not at.exception, at.exception
     luu('lần một')
     cu_dir, da = dieu_phoi.chuyen_ket_qua_cu(mt.kg.mo('MAY_B', BINH)[0], dieu_phoi.Phien(DB, 'p0'), luc='20261029_120000')

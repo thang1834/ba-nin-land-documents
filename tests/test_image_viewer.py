@@ -41,3 +41,20 @@ def test_render_html(tmp_path):
     assert 'ROW="A 1#1"' in html and 'data-a="prev"' in html and 'data-a="fs"' in html
     assert 'id="kinds"' in html and 'GT (thẻ)' in html and '<img' not in html      # nút GCN/GT; ảnh nền, không dùng <img>
     assert 'Không có ảnh trang' in image_viewer.render([], 'k', 'r')
+
+
+def test_render_vua_cua_so_va_lan_chuot(tmp_path):
+    """03/11/2026: bien_cao → khung tự cao vừa cửa sổ, ghi chiều cao vào biến CSS của trang cha (kể cả khi không có ảnh trang),
+    chạy trước JS chính để khôi phục zoom đúng cỡ khung; không truyền thì không có. Lăn chuột phóng theo độ lăn (bàn rê Mac gửi
+    nhiều sự kiện nhỏ), không còn ×1.2 cố định mỗi sự kiện."""
+    jpeg = images.thumb_bytes(_png(tmp_path / 'a.png'), max_side=30)
+    pages = [{'label': 'GCN 1/1', 'kind': 'gcn', 'k': 'a#1', 'jpeg': jpeg, 'text': ''}]
+    co = image_viewer.render(pages, 'd/b', 'A#1', bien_cao='--rs-cao')
+    assert 'const BIEN_CAO="--rs-cao"' in co and co.index('BIEN_CAO') < co.index('const PAGES=')
+    assert "fr.closest('[role=dialog]')" in co and "removeEventListener('resize',vua)" in co
+    assert 'BIEN_CAO' not in image_viewer.render(pages, 'd/b', 'A#1')
+    assert 'const BIEN_CAO="--rs-cao"' in image_viewer.render([], 'd/b', 'A#1', bien_cao='--rs-cao')
+    assert 'e.deltaY<0?1.2:1/1.2' not in co and 'e.deltaMode' in co and 'e.ctrlKey' in co
+    # ⤢ Mở rộng trong thanh công cụ (03/11/2026, thay nút '⛶ Mở rộng' + hộp thoại dưới khung): phím M, Esc thu; VUA_JS thôi tính khi mở rộng
+    assert 'data-a="mr"' in co and "m:'mr',M:'mr'" in co and "e.key==='Escape'" in co and 'position:fixed;inset:0' in co
+    assert 'fr.dataset.mr) return' in co and 'M mở rộng' in co
