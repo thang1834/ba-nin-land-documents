@@ -314,21 +314,15 @@ with left.container(height=H, border=False):
         g = st.session_state[GOC] = ((batch_id, ten_bang, row['_id'], nap), row, mtime)     # widget sắp tạo mới: nhớ dòng + mtime lúc vẽ
     goc, mtime_nap = g[1], g[2]
     with st.form(f'form_{row["_id"]}'):
-        s1, s2 = st.columns(2)
-        # wrap=True: ở 1366×768 nửa cột form còn ~66 px cho nhãn (gợi ý phím tắt chiếm chỗ) — nhãn xuống dòng thay vì cắt 'Lưu và s…' (T6-108)
-        save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch', wrap=True)
-        save_next = s2.form_submit_button('Lưu và sang dòng kế', shortcut='Ctrl+Shift+Enter', width='stretch', wrap=True)
-        # ➕ trong form (02/11/2026): chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ chưa Lưu (nút ngoài form chỉ thấy giá trị đã lưu)
-        them = st.form_submit_button('➕ Thêm dòng chép', width='stretch',
-                                     help='Lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang hiện trên form (cùng hồ sơ, '
-                                          'cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người')
         vals = {}
-        cols = st.columns(2)
-        for i, (c, name) in enumerate(review.DATA_COLUMNS):
-            if c.startswith('_'):
-                continue
+        ten_cot = dict(review.DATA_COLUMNS)
+        # mỗi hàng một st.columns: hàng đôi, bộ ba Loại đất / Diện tích / Nguồn gốc, ô lẻ (X, AY) cả bề ngang
+        o_form = [(c, w) for hang in ra_soat.hang_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
+                  for c, w in zip(hang, st.columns(len(hang)))]
+        for c, w in o_form:
+            name = ten_cot[c]
             label = f'{c} · {name}' + (' 🟨' if c in row['_yellow'] else '')
-            w, v = cols[i % 2], ra_soat.gia_tri_widget(c, goc.get(c, ''))
+            v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
             if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
                 vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
             elif c in review.NUM_COLS:
@@ -341,11 +335,19 @@ with left.container(height=H, border=False):
                 vals[c] = w.selectbox(label, ds, index=ds.index(v), key=wk(c)) or ''
             else:
                 vals[c] = w.text_input(label, value=v, key=wk(c))
-        # Trạng thái + Ghi chú cuối form (người dùng yêu cầu 02/11/2026: sửa ô xong mới đặt trạng thái); nút Lưu vẫn ở đầu form
+        # Trạng thái + Ghi chú cuối form (người dùng yêu cầu 02/11/2026: sửa ô xong mới đặt trạng thái), các nút Lưu dưới cùng (03/11/2026)
         # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
         tt_hien = goc['_trang_thai'] if goc['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
         status = st.radio('Trạng thái rà soát', review.STATUSES, index=review.STATUSES.index(tt_hien), horizontal=True, key=wk('_tt'))
         note = st.text_input('Ghi chú người kiểm', value=goc['_ghi_chu_kiem'], key=wk('_gc'))
+        s1, s2 = st.columns(2)
+        # wrap=True: ở 1366×768 nửa cột form còn ~66 px cho nhãn (gợi ý phím tắt chiếm chỗ) — nhãn xuống dòng thay vì cắt 'Lưu và s…' (T6-108)
+        save = s1.form_submit_button('Lưu', type='primary', shortcut='Ctrl+Enter', width='stretch', wrap=True)
+        save_next = s2.form_submit_button('Lưu và sang dòng kế', shortcut='Ctrl+Shift+Enter', width='stretch', wrap=True)
+        # ➕ trong form (02/11/2026): chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ chưa Lưu (nút ngoài form chỉ thấy giá trị đã lưu)
+        them = st.form_submit_button('➕ Thêm dòng chép', width='stretch',
+                                     help='Lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang hiện trên form (cùng hồ sơ, '
+                                          'cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người')
     if save or save_next or them:
         loi_ngay = []
         for c in review.DATE_COLS & vals.keys():
