@@ -1070,6 +1070,20 @@ class TestC4aRaSoatSo:
         r = next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')
         assert (r['Z'], r['K']) == ('TMD', 'Nữ')
 
+    def test_vw_truoc_tu_nut_luu_cuoi_form(self, may):
+        """03/11/2026: cặp V/W (tờ, thửa BĐĐC) đứng trước cặp T/U (tờ, thửa ghi trên GCN), mỗi cặp chung một hàng; ba nút Lưu / Lưu và
+        sang dòng kế / ➕ Thêm dòng chép dưới cùng form, sau Ghi chú người kiểm. Cột bảng giữ nguyên thứ tự."""
+        assert ra_soat.thu_tu_o_form(['R', 'T', 'U', 'V', 'W', 'X']) == ['R', 'V', 'W', 'T', 'U', 'X']
+        at = _run()
+        form = next(n for n in at.main if getattr(n, 'type', '') == 'form' and n.proto.form.form_id == 'form_HS1#1')
+        loai = [type(w).__name__ + ':' + getattr(w, 'label', '') for w in form]
+        vt = lambda nhan: next(i for i, x in enumerate(loai) if x.split(' 🟨')[0].endswith(':' + nhan))  # noqa: E731
+        hd = dict(review.DATA_COLUMNS)
+        v, w, t, u = (vt(review.data_header(c, hd[c])) for c in 'VWTU')
+        assert v < t and w < u, loai          # form duyệt từng cột: cột trái V rồi T, cột phải W rồi U
+        assert min(vt('Lưu'), vt('Lưu và sang dòng kế'), vt('➕ Thêm dòng chép')) > vt('Ghi chú người kiểm'), loai
+        assert [c for c, _ in review.DATA_COLUMNS].index('T') < [c for c, _ in review.DATA_COLUMNS].index('V')
+
     # ---------------------------------------------------------------- T6-108: nút lưu ở 1366×768
     def test_t6_108_hai_nut_luu_xuong_dong_khong_cat_chu(self, may):
         """T6-108 (đo ở 1366×768: nhãn 'Lưu và sang dòng kế' scrollWidth 118 > clientWidth 66, cắt thành 'Lưu và s…' vì gợi ý phím tắt

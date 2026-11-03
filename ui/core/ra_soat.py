@@ -19,9 +19,9 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
-**➕ Thêm dòng chép** (trong form): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
-chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm); **K** chọn Nam / Nữ; **Z**, **AE** chọn mã loại đất hoặc gõ mã khác. *Trạng thái* và
-*Ghi chú người kiểm* ở cuối form.
+**➕ Thêm dòng chép** (cuối form, dưới hai nút Lưu): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
+chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm); **K** chọn Nam / Nữ; **Z**, **AE** chọn mã loại đất hoặc gõ mã khác. Hàng **V**/**W** (BĐĐC) trước
+hàng **T**/**U** (ghi trên GCN); *Trạng thái*, *Ghi chú người kiểm* rồi các nút Lưu ở cuối form.
 
 **🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
@@ -182,6 +182,17 @@ def widget_key(col, row_id, mtime):
 GIOI_TINH = ('Nam', 'Nữ')          # danh sách ô K của mẫu báo cáo (sheet TrangThaiXacThucSoGiayTo)
 # Mã loại đất hay gặp trước (người dùng chốt 02/11/2026), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
 LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
+
+
+def thu_tu_o_form(cot):
+    """Thứ tự ô dữ liệu trên form (cột của bảng giữ nguyên): cặp V/W (tờ, thửa BĐĐC) đứng trước cặp T/U (tờ, thửa ghi trên GCN) —
+    người dùng chốt 03/11/2026."""
+    cot = list(cot)
+    if {'T', 'U', 'V', 'W'} <= set(cot):
+        i = cot.index('T')
+        cot = [c for c in cot if c not in ('T', 'U', 'V', 'W')]
+        cot[i:i] = ['V', 'W', 'T', 'U']
+    return cot
 
 
 def lua_chon_loai_dat(hien='', ma_khac=()):
