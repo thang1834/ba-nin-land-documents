@@ -6,7 +6,7 @@ import hashlib
 
 import streamlit as st
 
-from core import paths, tracker_io
+from core import paths, thong_bao, tracker_io
 from core.runner import get_runner
 
 T = tracker_io.T
@@ -48,8 +48,8 @@ if KHO:
             st.stop()
         (rows, tim), so = _load_kho(t.id, t.phien_ban, b, t), t.id
     except KhoLoi as e:
-        st.error(f'Không đọc được sổ trên kho Drive: {e} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm "Đăng nhập lại" '
-                 'ở thanh bên.')
+        st.error(f'Không đọc được sổ trên kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng '
+                 'nhập thì bấm "Đăng nhập lại" ở thanh bên.')
         st.stop()
     c1, c2 = st.columns([5, 1])
     c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; {CAC_COT} ô người khác vừa sửa trên trình duyệt không bị đè. '
@@ -69,7 +69,7 @@ else:
     try:
         (rows, _, tim), so = _load(str(path), path.stat().st_mtime), str(path)
     except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
-        st.error(str(e))
+        st.error(thong_bao.cau_loi(e))
         st.stop()
     st.caption(f'{paths.rel(path)} — {len(rows)} thửa; {CAC_COT} sao lưu trước mỗi lần ghi.')
 
@@ -159,7 +159,7 @@ if changes:
             try:
                 kq = tracker_io.apply_changes_kho(b, t, changes, {key: {c: g for c, (g, _) in o.items()} for key, o in sua.items()})
             except (KhoLoi, ValueError) as e:
-                st.error(f'Không lưu được lên kho: {e} (thay đổi vẫn còn trên bảng)')
+                st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (thay đổi vẫn còn trên bảng)')
             else:
                 _load_kho.clear()
                 tracker_io.quen_so_kho()
@@ -189,7 +189,7 @@ if changes:
             except (KeyError, ValueError) as e:              # dòng trống Mã tờ-thửa / thửa không còn trong sổ (tracker_io.apply_changes)
                 st.error(f'Không lưu được: {e.args[0] if e.args else e} (chưa ghi gì; thay đổi vẫn còn trên bảng).')
             except OSError as e:
-                st.error(f'Không ghi được sổ: {e} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
+                st.error(f'Không ghi được sổ: {thong_bao.cau_loi(e)} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
 if st.button('↻ Đọc lại', help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu'):
     (_load_kho if KHO else _load).clear()
     if KHO:

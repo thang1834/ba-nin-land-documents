@@ -21,7 +21,7 @@ import streamlit as st
 from core import nap_lai                     # TRƯỚC mọi import core/scripts khác: file đổi → gỡ module cũ, import bên dưới lấy bản mới
 _code_doi = nap_lai.kiem_tra()
 
-from core import paths  # noqa: E402
+from core import paths, thong_bao  # noqa: E402
 from core.runner import get_runner  # noqa: E402
 
 config = paths.config
@@ -55,7 +55,7 @@ section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarN
 </style>""")
 if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
-    st.toast('Đã nạp lại code: ' + ', '.join(_code_doi), icon='♻️')
+    st.toast('Đã cập nhật giao diện bản mới', icon='♻️')       # không liệt kê file code (người dùng chốt 03/11/2026)
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
@@ -87,7 +87,7 @@ def _trang_thai_chay():
     if status['running']:
         st.warning(f'Đang chạy: {status["label"]} ({status["elapsed"]})')
     elif status['label']:
-        st.caption(f'Việc gần nhất: {status["label"]} — mã thoát {status["returncode"]}')
+        st.caption(f'Việc gần nhất: {status["label"]} — {"xong" if status["returncode"] == 0 else "dừng / có lỗi"}')
         if status['label'] == 'Đọc bản đồ' and nav.title != 'Bản đồ':
             _bao_doc_xong(status)
 
@@ -216,7 +216,7 @@ def _hop_them_dia_ban(ds, tren_kho):
                 try:
                     moi = kho_ui.tao_dia_ban(f'{tinh}/{phuong}', [e for e in re.split(r'[\s,;]+', chia) if e])
                 except (KhoLoi, ValueError) as e:
-                    st.error(str(e))
+                    st.error(thong_bao.cau_loi(e))
                 else:
                     st.session_state['dia_ban_tu_doi'] = moi
                     config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
@@ -236,7 +236,8 @@ def _hop_them_dia_ban(ds, tren_kho):
                 try:
                     kho_ui.gui_yeu_cau_dia_ban(f'{tinh}/{phuong}')
                 except (KhoLoi, ValueError) as e:
-                    st.error(f'Không gửi được yêu cầu ({e}) — nhắn quản trị tên địa bàn "{tinh}/{phuong}" và Gmail {email}.')
+                    st.error(f'Không gửi được yêu cầu ({thong_bao.cau_loi(e)}) — nhắn quản trị tên địa bàn "{tinh}/{phuong}" và '
+                             f'Gmail {email}.')
                 else:
                     st.success(f'Đã gửi quản trị yêu cầu tạo "{tinh}/{phuong}" cho Gmail {email}. Quản trị tạo và chia sẻ xong thì '
                                'địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.')
@@ -355,7 +356,7 @@ with st.sidebar:
     else:
         _trang_thai_chay()
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
-        st.caption(f'Mã nguồn: {pb}')
+        st.caption(f'Phiên bản: {pb}')
 
 _doi = st.session_state.pop('dia_ban_bao_doi', None)
 st.session_state['dia_ban_doi_luot_nay'] = _doi     # lượt nạp lại vì tab khác đổi địa bàn: trang bỏ việc chờ của lượt trước
