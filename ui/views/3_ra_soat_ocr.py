@@ -315,12 +315,14 @@ with left.container(height=H, border=False):
     goc, mtime_nap = g[1], g[2]
     with st.form(f'form_{row["_id"]}'):
         vals = {}
-        cols = st.columns(2)
         ten_cot = dict(review.DATA_COLUMNS)
-        for i, c in enumerate(ra_soat.thu_tu_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))):
+        # mỗi hàng một st.columns: hàng đôi, bộ ba Loại đất / Diện tích / Nguồn gốc, ô lẻ (X, AY) cả bề ngang
+        o_form = [(c, w) for hang in ra_soat.hang_o_form(c for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
+                  for c, w in zip(hang, st.columns(len(hang)))]
+        for c, w in o_form:
             name = ten_cot[c]
             label = f'{c} · {name}' + (' 🟨' if c in row['_yellow'] else '')
-            w, v = cols[i % 2], ra_soat.gia_tri_widget(c, goc.get(c, ''))
+            v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
             if c in review.DATE_COLS:       # ô chữ: dán được, gõ được mọi năm (date_input chỉ cho ±10 năm, không dán) — đọc khi Lưu
                 vals[c] = w.text_input(label, value=v, placeholder='dd/mm/yyyy', key=wk(c))
             elif c in review.NUM_COLS:

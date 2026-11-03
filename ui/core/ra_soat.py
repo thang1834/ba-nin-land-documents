@@ -21,7 +21,7 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 
 **➕ Thêm dòng chép** (cuối form, dưới hai nút Lưu): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*) rồi
 chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày `dd/mm/yyyy` (mọi năm); **K** chọn Nam / Nữ; **Z**, **AE** chọn mã loại đất hoặc gõ mã khác. Hàng **V**/**W** (BĐĐC) trước
-hàng **T**/**U** (ghi trên GCN); *Trạng thái*, *Ghi chú người kiểm* rồi các nút Lưu ở cuối form.
+hàng **T**/**U** (ghi trên GCN); **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng; *Trạng thái*, *Ghi chú người kiểm* rồi các nút Lưu ở cuối form.
 
 **🗑** cạnh ô Dòng: xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
@@ -193,6 +193,21 @@ def thu_tu_o_form(cot):
         cot = [c for c in cot if c not in ('T', 'U', 'V', 'W')]
         cot[i:i] = ['V', 'W', 'T', 'U']
     return cot
+
+
+NHOM_BA = (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG'))   # Loại đất / Diện tích / Nguồn gốc cùng một hàng (03/11/2026)
+
+
+def hang_o_form(cot):
+    """Các hàng ô trên form theo thu_tu_o_form: Z/AA/AB và AE/AF/AG mỗi bộ một hàng ba ô, ô còn lại ghép đôi theo thứ tự; ô lẻ
+    trước một bộ ba (X) hay cuối form (AY) đứng một mình một hàng."""
+    cot, out, i = thu_tu_o_form(cot), [], 0
+    la_bo_ba = lambda j: tuple(cot[j:j + 3]) in NHOM_BA  # noqa: E731
+    while i < len(cot):
+        n = 3 if la_bo_ba(i) else 1 if i + 1 >= len(cot) or la_bo_ba(i + 1) else 2
+        out.append(cot[i:i + n])
+        i += n
+    return out
 
 
 def lua_chon_loai_dat(hien='', ma_khac=()):
