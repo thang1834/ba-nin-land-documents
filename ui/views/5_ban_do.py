@@ -643,6 +643,10 @@ class BanDoTuongTac(MacroElement):
                 'html.bdk-full ' + SEL_FR + '{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;' +
                     'z-index:1000000!important;background:#fff!important}' +
                 'html.bdk-full.bdk-full-cot ' + SEL_FR + '{width:calc(100vw - ' + COT_PHAI + ')!important}' +
+                // Lúc trang chạy lại Streamlit làm mờ phần tử "cũ" ([data-stale] → opacity 0.33 sau 0,5 s): opacity dưới 1 tạo tầng xếp
+                // riêng, iframe z 1000000 bị nhốt trong đó nên thanh bên trái (z 999989) nổi lên trên, bản đồ mờ — "nháy" mỗi lần bấm
+                // thửa (04/11/2026, người dùng báo). Toàn màn hình: phần tử chứa bản đồ không mờ.
+                'html.bdk-full [data-stale]:has(' + SEL_FR + '){opacity:1!important;transition:none!important}' +
                 'html.bdk-full:not(.bdk-full-cot) ' + SEL_COT + '{display:none!important}' +
                 'html.bdk-full.bdk-full-cot ' + SEL_COT + '{position:fixed!important;inset:0 0 0 auto!important;width:' + COT_PHAI + '!important;' +
                     'height:100vh!important;overflow:auto!important;padding:40px 16px 12px!important;z-index:1000001!important;' +

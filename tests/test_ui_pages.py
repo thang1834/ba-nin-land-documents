@@ -185,6 +185,8 @@ def test_ban_do_toan_man_hinh_bo_chieu_cao_khung_cot_phai():
     # ghim bằng lớp trên <html> trang cha (không gắn style lên frameElement): iframe mới khi đổi tờ ghim ngay lúc chèn, không lộ
     # thanh bên trái ~0,4 s (04/11/2026)
     assert "GOC.classList.toggle('bdk-full', !!bat)" in src and "fr.style.setProperty('position'" not in src
+    # phần tử chứa bản đồ không mờ khi trang chạy lại: opacity < 1 nhốt iframe trong tầng xếp riêng, thanh bên trái nổi lên (04/11/2026)
+    assert "'html.bdk-full [data-stale]:has(' + SEL_FR + '){opacity:1!important;transition:none!important}'" in src
 
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):
     """Đọc bản đồ xong lúc đang ở trang khác: thông báo nổi một lần + khối nhắc ở thanh bên kèm link sang trang Bản đồ; trang Bản đồ
