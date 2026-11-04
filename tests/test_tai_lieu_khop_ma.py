@@ -156,6 +156,7 @@ HAM_NHAN = {'button', 'form_submit_button', 'link_button', 'download_button', 's
 def _chuan_nhan(s):
     s = unicodedata.normalize('NFC', s).replace('\xa0', ' ').replace('**', '')
     s = re.sub(r'\s+', ' ', s).strip()
+    s = re.sub(r'^:material/\w+:\s*', '', s)                    # biểu tượng Material đầu nhãn (tab Bản đồ ':material/edit: Quy chủ')
     return re.sub(r'^[^\w(«»＋?/\x00]+', '', s).strip()      # bỏ biểu tượng đầu nhãn (▶ ⬇ ⬆ ↻ 📂 ☁ ⛶ ■ ⏹ …)
 
 
