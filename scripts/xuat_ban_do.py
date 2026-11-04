@@ -549,31 +549,34 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
     from concurrent.futures.process import BrokenProcessPool
     xong = 0
     roi = []                                          # việc rơi vì pool vỡ (một tiến trình bị hệ thống ngắt, thường thiếu RAM ở tờ lớn) → dựng lại tuần tự
-    with ProcessPoolExecutor(max_workers=a.song_song) as ex:
-        tuong_lai = {ex.submit(_xu_ly_viec, v): v for v in chon}
-        for fut in as_completed(tuong_lai):
-            v = tuong_lai[fut]
-            xong += 1
-            try:
-                to_j, kq = fut.result()
-            except BrokenProcessPool as e:
-                print(f'  [{xong}/{len(chon)}] tờ {v["to"]} ({v["nguon"]}): pool bị ngắt ({e}); sẽ dựng lại tuần tự')
-                roi.append(v)
-                continue
-            except Exception as e:
-                print(f'  [{xong}/{len(chon)}] ✗ tờ {v["to"]} ({v["nguon"]}): {e}')
-                loi += 1
-                continue
-            tk = kq['thong_ke']
-            print(f'  [{xong}/{len(chon)}] tờ {to_j} ({v["nguon"]}): level "{kq["level_ranh"]}", {tk["so_da_giac"]} thửa, '
-                  f'{tk["co_so_thua"]} có số thửa, {tk["canh_cut"]} đoạn cụt bị bỏ, trùng số {tk["trung_so_thua"] or "không"}, '
-                  f'{sum(1 for t in kq["thua"] if t["canh_bao"])} cảnh báo'
-                  + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else '')
-                  + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else ''))
-            if kq['loi']:
-                print(f'  ✗ {kq["loi"]}')
-                loi += 1
-            _ghi_json(out_dir / f'{to_j}.json', kq)
+    # không có tờ nào thì không mở pool: tiến trình con thừa, và test giả lập macOS (sys.platform = 'darwin' trên Windows) làm
+    # multiprocessing đi nhánh POSIX → ModuleNotFoundError _posixsubprocess (05/11/2026)
+    if chon:
+        with ProcessPoolExecutor(max_workers=a.song_song) as ex:
+            tuong_lai = {ex.submit(_xu_ly_viec, v): v for v in chon}
+            for fut in as_completed(tuong_lai):
+                v = tuong_lai[fut]
+                xong += 1
+                try:
+                    to_j, kq = fut.result()
+                except BrokenProcessPool as e:
+                    print(f'  [{xong}/{len(chon)}] tờ {v["to"]} ({v["nguon"]}): pool bị ngắt ({e}); sẽ dựng lại tuần tự')
+                    roi.append(v)
+                    continue
+                except Exception as e:
+                    print(f'  [{xong}/{len(chon)}] ✗ tờ {v["to"]} ({v["nguon"]}): {e}')
+                    loi += 1
+                    continue
+                tk = kq['thong_ke']
+                print(f'  [{xong}/{len(chon)}] tờ {to_j} ({v["nguon"]}): level "{kq["level_ranh"]}", {tk["so_da_giac"]} thửa, '
+                      f'{tk["co_so_thua"]} có số thửa, {tk["canh_cut"]} đoạn cụt bị bỏ, trùng số {tk["trung_so_thua"] or "không"}, '
+                      f'{sum(1 for t in kq["thua"] if t["canh_bao"])} cảnh báo'
+                      + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else '')
+                      + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else ''))
+                if kq['loi']:
+                    print(f'  ✗ {kq["loi"]}')
+                    loi += 1
+                _ghi_json(out_dir / f'{to_j}.json', kq)
     for i, v in enumerate(roi, 1):
         print(f'  dựng lại tuần tự {i}/{len(roi)}: tờ {v["to"]} ({v["nguon"]})…')
         try:
