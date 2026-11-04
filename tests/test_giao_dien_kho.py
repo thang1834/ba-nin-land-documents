@@ -653,7 +653,7 @@ def test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script(kg, monkeypatch):
     from test_ban_do import LOG_DOC_KHO                                       # đọc xong: câu kết quả thay dòng "XONG … ghi vào <vùng tạm>"
     r.tail, r.status = (lambda n=400: LOG_DOC_KHO), (lambda: {**_RunnerGia.status(r), 'returncode': 0})
     at.run()
-    assert [s.value for s in at.success] == ['Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho · 1 phút 0 giây']
+    assert [s.value for s in at.success] == ['Bộ "Sau QH" — Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho · 1 phút 0 giây']
     assert at.session_state['doc_xong_da_xem'] == 0                          # thanh bên thôi nhắc "Đọc bản đồ xong"
 
 

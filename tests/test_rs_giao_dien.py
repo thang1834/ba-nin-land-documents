@@ -825,7 +825,7 @@ def _chan_runner(monkeypatch):
 
 
 def _chon_dgn(at, ten, nd):
-    next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value((ten, nd, 'application/octet-stream')).run()
+    next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value((ten, nd, 'application/octet-stream')).run()
     assert not at.exception, at.exception
 
 
