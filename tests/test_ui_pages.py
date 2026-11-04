@@ -698,6 +698,62 @@ def test_map_page_with_two_sets(dia_ban_tam):
     assert at.selectbox(key='bo_dgn').value == 'sau_quy_hoach' and 'thu_nghiem_dot_2' not in dia_ban_tam.doc_bo_ban_do()['bo']
 
 
+def _hai_bo_ban_do(dia_ban_tam):
+    import json
+    for ma, cac_to in (('truoc_quy_hoach', (81, 82)), ('sau_quy_hoach', (81,))):
+        tm = dia_ban_tam.thu_muc_bo_ban_do(ma)
+        tm['JSON'].mkdir(parents=True)
+        for so in cac_to:
+            (tm['JSON'] / f'{so}.json').write_text(json.dumps(_to_json(so, [_thua(1, 0)])), encoding='utf-8')
+
+
+def test_ban_do_nhan_o_chon_doi_van_giu_bo_va_to(dia_ban_tam):
+    """04/11/2026: tải 46 file vào bộ Vũ Xá, đọc xong ô chọn bộ hiện Cẩm Lý (bộ chính). Trình duyệt gửi lại NHÃN của mục đã chọn
+    ("Vũ Xá · 0 tờ"); đọc xong số tờ đổi nên nhãn cũ không khớp mục nào → Streamlit trả chuỗi nhãn, trang về bộ chính. Ô Tờ cùng lỗi
+    (nhãn "82 (chỉ …)" đổi khi bộ khác có thêm tờ / đổi TDP). ĐÚNG: giữ bộ / tờ đang chọn. (AppTest không gửi nhãn như trình duyệt và
+    không cho đặt giá trị lạ vào ô đã vẽ — đặt khóa trước lượt chạy đầu: ô mang chuỗi nhãn cũ, bộ / tờ vừa xem ở bo_dgn_nho / to_truoc.)"""
+    _hai_bo_ban_do(dia_ban_tam)
+    at = AppTest.from_file(str(PAGES / '5_ban_do.py'), default_timeout=60)
+    at.session_state['bo_dgn'], at.session_state['bo_dgn_nho'] = 'Trước quy hoạch · 1 tờ', 'truoc_quy_hoach'
+    at.session_state['to_hien'], at.session_state['to_truoc'] = '82 (cả 2 bộ)', '82'
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='bo_dgn').value == 'truoc_quy_hoach' and at.selectbox(key='to_hien').value == '82'
+
+
+def test_ban_do_tai_len_xong_o_trong_va_ket_qua_sap_theo_to(dia_ban_tam, monkeypatch, tmp_path):
+    """04/11/2026: tải xong danh sách file vẫn nằm trong ô tải lên (đổi bộ thì nhãn ghi bộ mới cạnh file của bộ cũ). ĐÚNG: lưu vào bộ
+    đang chọn rồi ô trống (key up_dgn_<n> mới). Kết quả lần đọc ghi tên bộ đã đọc; bảng Chi tiết N tờ tăng dần theo số tờ (log theo thứ
+    tự đọc xong: 11, 4, 15 — trước sắp chuỗi / không sắp)."""
+    from datetime import datetime, timedelta
+    from core import runner as R
+    _hai_bo_ban_do(dia_ban_tam)
+    r = R.JobRunner(log_dir=tmp_path)
+    goi = []
+    monkeypatch.setattr(r, 'start', lambda nhan, script, args, extra_env=None: goi.append(args))
+    monkeypatch.setattr(R, 'get_runner', lambda: r)
+    at = _run('5_ban_do.py')
+    at.selectbox(key='bo_dgn').set_value('truoc_quy_hoach').run()
+    up = next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_'))
+    up.set_value(('DC11.dgn', b'dgn', 'application/octet-stream')).run()
+    assert not at.exception, at.exception
+    assert (dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')['DGN'] / 'DC11.dgn').exists() and goi and 'truoc_quy_hoach' in goi[0]
+    con = [f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')]
+    assert [f.key for f in con] != [up.key] and not con[0].value, 'tải xong mà ô vẫn giữ file vừa tải'
+    # lần đọc xong: tờ theo thứ tự đọc xong
+    dong = [f'  [{i}/3] tờ {t} (DC{t}.dgn): level "Level 10", {t} thửa, {t} có số thửa, trùng số không, 1 cảnh báo'
+            for i, t in enumerate((11, 4, 15), 1)]
+    r.label, r.returncode, r._finished = 'Đọc bản đồ', 0, 1
+    r.argv = ['--bo', 'truoc_quy_hoach', '--dgn', 'DC11.dgn', 'DC4.dgn', 'DC15.dgn']
+    r.started_at, r.ended_at = datetime.now() - timedelta(minutes=1), datetime.now()
+    r._lines.extend(['GIAI ĐOẠN 1/2: đọc 3 file DGN', 'GIAI ĐOẠN 2/2: dựng thửa 3 tờ', *dong, 'XONG: 3/3 tờ ghi vào x'])
+    at.selectbox(key='bo_dgn').set_value('sau_quy_hoach').run()          # đang xem bộ khác: câu kết quả vẫn ghi bộ đã đọc
+    assert not at.exception, at.exception
+    assert any(s.value.startswith('Bộ "Trước quy hoạch" — Đọc xong') for s in at.success), [s.value for s in at.success]
+    bang = next(d.value for d in at.dataframe if 'Có số thửa' in d.value.columns)
+    assert list(bang['Tờ']) == [4, 11, 15]
+
+
 def test_map_card_prefills_owner_from_step1(dia_ban_tam):
     """Thẻ thửa: Bước 1 đã có chủ → ô "Chủ sử dụng xác minh" điền sẵn tên, chỉ mở thẻ không tự lưu; không có chủ → ô trống, cảnh báo cần điền."""
     import json

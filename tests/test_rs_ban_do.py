@@ -1400,7 +1400,7 @@ class TestC4Rv:
         goi = _spy_start(monkeypatch)
         at = _trang()
         at.text_input(key='so_to_nhap').set_value('85')
-        next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value(('dc_x.dgn', b'dgn', 'application/octet-stream')).run()
+        next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value(('dc_x.dgn', b'dgn', 'application/octet-stream')).run()
         assert not at.exception, at.exception
         assert goi and goi[0][goi[0].index('--dgn') + 1].endswith('dc_x.dgn') and goi[0][-2:] == ['--to', '85'], goi
         assert at.text_input(key='so_to_nhap').value == '', 'tải lên đọc xong mà ô Số tờ vẫn giữ số vừa dùng'
