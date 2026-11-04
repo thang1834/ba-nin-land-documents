@@ -721,6 +721,23 @@ def test_ban_do_nhan_o_chon_doi_van_giu_bo_va_to(dia_ban_tam):
     assert at.selectbox(key='bo_dgn').value == 'truoc_quy_hoach' and at.selectbox(key='to_hien').value == '82'
 
 
+def test_ban_do_so_voi_bo_co_khong_so_sanh(dia_ban_tam):
+    """04/11/2026 (người dùng hỏi): ô 'So với bộ' có mục 'Không so sánh' — chỉ bộ chính, không vẽ / ghép bộ phụ. Có từ hai bộ (trước chỉ
+    từ ba bộ); mặc định bộ phụ đầu như trước; lựa chọn nhớ qua phiên mới của trang (bo_phu_nho)."""
+    _hai_bo_ban_do(dia_ban_tam)
+    at = _run('5_ban_do.py')
+    o = at.selectbox(key='bo_phu')
+    assert o.options == ['Không so sánh', 'Trước quy hoạch'] and o.value == 'truoc_quy_hoach'
+    o.set_value('').run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='bo_phu').value == '' and at.session_state['bo_phu_nho'] == ''
+    lai = AppTest.from_file(str(PAGES / '5_ban_do.py'), default_timeout=60)
+    lai.session_state['bo_phu_nho'] = ''                          # sang trang khác rồi quay lại: ô bị dọn, khóa nhớ còn
+    lai.run()
+    assert not lai.exception, lai.exception
+    assert lai.selectbox(key='bo_phu').value == ''
+
+
 def test_ban_do_tai_len_xong_o_trong_va_ket_qua_sap_theo_to(dia_ban_tam, monkeypatch, tmp_path):
     """04/11/2026: tải xong danh sách file vẫn nằm trong ô tải lên (đổi bộ thì nhãn ghi bộ mới cạnh file của bộ cũ). ĐÚNG: lưu vào bộ
     đang chọn rồi ô trống (key up_dgn_<n> mới). Kết quả lần đọc ghi tên bộ đã đọc; bảng Chi tiết N tờ tăng dần theo số tờ (log theo thứ
