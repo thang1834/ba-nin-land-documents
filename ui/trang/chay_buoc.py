@@ -32,6 +32,7 @@ MOI = '＋ Phiên mới…'
 OCR_MOI = 'OCR mới'
 CHE_DO4 = {OCR_MOI: 'Chỉ OCR hồ sơ chưa OCR của đơn vị (đọc bằng AI, tốn hạn mức); dòng mới nối vào bảng rà soát, chỉnh sửa cũ giữ nguyên.',
            'Chỉ tạo lại bảng rà soát': 'Không OCR: dựng bảng rà soát mới từ kết quả đã có của một phiên (bảng hỏng, lỡ xóa).'}
+XUAT_HO_SO5 = {'Không xuất': None, 'Mỗi hồ sơ một thư mục': 'theo-ho-so', 'Chung một thư mục': 'chung'}   # Bước 5 → --xuat-ho-so
 HELP_CU = ('File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
            'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.')
 HELP_DA_XU_LY = ('Bảng tổng hợp các thửa đã xử lý (sheet mặc định BIEU 01, đối chiếu theo số tờ / số thửa): thửa có trong bảng bị bỏ '
@@ -554,9 +555,16 @@ def ve(luong):
                 sheets = paths.list_ra_soat(p['batch_id'])
                 p['ra_soat'] = str(c5b.selectbox('Bảng rà soát', sheets, format_func=lambda x: x.name, key=k('ra_soat5'))) if sheets else None
         if stage == 5:                           # cả hai cách (một thôn / gom): --tach-chua-dat áp trên tập dòng của báo cáo
-            mode5 = st.selectbox('Chế độ xuất', ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng'], key=k('mode5'),
-                                 help='Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet "Chưa đạt chuẩn".')
+            c5c, c5d = st.columns(2)                 # chế độ xuất + xuất kèm hồ sơ một hàng (05/11/2026)
+            mode5 = c5c.selectbox('Chế độ xuất', ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng'], key=k('mode5'),
+                                  help='Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet "Chưa đạt chuẩn".')
             p['tach_chua_dat'] = mode5.startswith('Tách')
+            hs5 = c5d.selectbox('Xuất kèm hồ sơ GCN/GT', list(XUAT_HO_SO5), key=k('xuat_ho_so5'), disabled=kho_md,
+                                help='Chép file GCN, GT của các hồ sơ có trong báo cáo vào thư mục "<tên báo cáo>_ho_so" cạnh file '
+                                     'báo cáo (file gốc giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ '
+                                     '"AA 123456"). Chung một thư mục: tên file mở đầu bằng mã hồ sơ, không đè nhau.'
+                                     + (' Chưa dùng được trên kho Drive.' if kho_md else ''))
+            p['xuat_ho_so'] = None if kho_md else XUAT_HO_SO5[hs5]
 
         if cau4:
             st.caption(cau4)
