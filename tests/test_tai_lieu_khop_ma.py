@@ -653,13 +653,14 @@ def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
     assert '**Xóa hẳn**' in cau and 'không hoàn tác' in cau and 'đọc lại được từ .dgn' not in cau, cau
 
 
-def test_o_so_voi_bo_tai_lieu_noi_tu_ba_bo():
-    """Ô 'So với bộ' (trang Bản đồ) chỉ vẽ khi có hơn một bộ phụ, tức từ ba bộ; hai bộ thì trang tự so bộ chính với bộ kia (đầu trang
-    ghi 'Bộ chính: … · so với …'). Trước: HUONG_DAN tả ô này ngay khi có hai bộ (rà soát C3)."""
-    assert re.search(r"if len\(phu_list\) > 1:\s*\n\s*bo_phu = h3\.selectbox\('So với bộ'", _ban_do_src()), \
+def test_o_so_voi_bo_tai_lieu_noi_tu_hai_bo():
+    """Ô 'So với bộ' (trang Bản đồ) vẽ khi có bộ phụ, tức từ hai bộ, mục đầu 'Không so sánh' (04/11/2026, người dùng yêu cầu; trước
+    chỉ vẽ từ ba bộ, hai bộ thì luôn so — rà soát C3 đã buộc HUONG_DAN nói 'từ ba bộ'). HUONG_DAN phải nói đúng điều kiện và mục mới."""
+    src = _ban_do_src()
+    assert re.search(r"if phu_list:[\s\S]{0,700}?h3\.selectbox\('So với bộ'", src) and "'Không so sánh'" in src, \
         'điều kiện vẽ ô So với bộ đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**So với bộ**')
-    assert 'từ ba bộ' in cau and 'so với …' in cau, cau
+    assert 'từ hai bộ' in cau and 'Không so sánh' in cau and 'từ ba bộ' not in cau, cau
 
 
 def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
