@@ -149,7 +149,7 @@ def test_hoi_dap_trang_tim_nhom_va_huong_dan_chi_tiet():
 
 
 def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
-    """app.py: có địa bàn thì thanh bên mặc định thu gọn; CSS (st.html chỉ có <style>, không chiếm chỗ) giữ dải biểu tượng trang."""
+    """app.py: thanh bên luôn thu gọn khi tải trang (có hay chưa có địa bàn); CSS (st.html chỉ có <style>, không chiếm chỗ) giữ dải biểu tượng trang."""
     import streamlit as st
     goi, goc = [], st.set_page_config
     monkeypatch.setattr(st, 'set_page_config', lambda **kw: (goi.append(kw), goc(**kw)))
@@ -164,6 +164,12 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert any('stExpandSidebarButton' in c and 'position: fixed' in c and 'stHeader' in c for c in css)
     # DOMPurify của frontend gỡ cả thẻ <style> khi nội dung (kể cả chú thích) có '<' liền chữ / '/' / '!' — rà soát T6-101
     assert not [s for c in css for s in re.findall(r'<style[^>]*>(.*?)</style>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
+    # luôn thu gọn khi tải trang dù trình duyệt nhớ lần mở trước (04/11/2026): script ghi đè stSidebarCollapsed-… và bấm « nếu đang mở
+    js = [h for h in at.get('html') if h.proto.unsafe_allow_javascript]
+    assert any('stSidebarCollapsed-' in h.proto.body and 'stSidebarCollapseButton' in h.proto.body for h in js)
+    monkeypatch.setattr(dia_ban_tam, 'DIA_BAN', '')                 # chưa có địa bàn: trước 04/11/2026 mở sẵn, nay cũng thu gọn
+    AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60).run()
+    assert goi[-1]['initial_sidebar_state'] == 'collapsed'
 
 
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):

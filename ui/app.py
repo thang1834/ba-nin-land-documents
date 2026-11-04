@@ -27,9 +27,11 @@ from core.runner import get_runner  # noqa: E402
 config = paths.config
 CA_XA = '(cả xã)'
 
-# Thanh bên mặc định thu gọn (chưa có địa bàn thì mở để chọn/tạo); thu gọn thì còn dải biểu tượng trang (CSS bên dưới)
+# Thanh bên luôn thu gọn khi mở / tải lại trang (04/11/2026, người dùng yêu cầu — trước: chưa có địa bàn thì mở sẵn); thu gọn thì còn
+# dải biểu tượng trang (CSS bên dưới). Streamlit nhớ lần thu/mở gần nhất trong localStorage["stSidebarCollapsed-…"] và ưu tiên nó hơn
+# initial_sidebar_state → THU_GON_JS bên dưới.
 st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
-                   initial_sidebar_state='collapsed' if config.DIA_BAN else 'expanded')
+                   initial_sidebar_state='collapsed')
 # Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px: nút » mở thanh bên ở trên
 # cùng rồi biểu tượng trang, rê chuột hiện tên trang (bản chỉ Rà soát OCR không có danh sách trang: dải chỉ có »). Dải nằm dưới header
 # (z 999990) — nút » thuộc header, đặt cố định vào giữa dải (03/11/2026; trước nằm ngoài dải, đầu vùng trang).
@@ -103,7 +105,25 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
 [data-testid="stToast"] button:hover { color: #fff; background: transparent; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button p { font-size: 15px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] [data-testid="stIconMaterial"] { font-size: 20px; }
+.st-key-thanh_ben_js { display: none; }
 </style>""")
+# Chạy một lần mỗi lần tải trang (cờ window — chuyển trang trong app không tải lại nên giữ lựa chọn của người dùng): ghi "đã thu" vào
+# mọi khóa stSidebarCollapsed-… ngay và lúc rời trang (pagehide) để lần tải sau frontend đọc ra thu gọn ngay, không nháy; thanh bên vẫn
+# đang mở (khóa cũ là "mở") thì bấm nút « của Streamlit. Khối chứa ẩn bằng CSS (.st-key-thanh_ben_js) — script vẫn chạy.
+THU_GON_JS = """<script>(function(){
+ if(window.__gtddThuGon) return; window.__gtddThuGon=true;
+ const P='stSidebarCollapsed-';
+ const ghi=()=>{try{const ks=[P]; for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(k&&k.startsWith(P)) ks.push(k);}
+   ks.forEach(k=>localStorage.setItem(k,'true'));}catch(e){}};
+ ghi(); window.addEventListener('pagehide',ghi);
+ let n=0; const thu=()=>{const s=document.querySelector('section[data-testid=stSidebar]');
+   if(s&&s.getAttribute('data-collapsed')==='true') return;
+   const b=s&&document.querySelector('[data-testid=stSidebarCollapseButton] button'); if(b){b.click(); return;}
+   if(++n<40) setTimeout(thu,50);};
+ thu();
+})();</script>"""
+with st.container(key='thanh_ben_js'):
+    st.html(THU_GON_JS, unsafe_allow_javascript=True)
 if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
     st.toast('Đã cập nhật giao diện bản mới', icon=':material/autorenew:')       # không liệt kê file code (người dùng chốt 03/11/2026)
@@ -439,7 +459,7 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
 if not config.DIA_BAN and nav.title != 'Hỏi đáp':
     st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
             '`<tinh>/<phuong>/dot/<mã phiên>/` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
-            'Chọn địa bàn ở thanh bên, hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+            'Chọn địa bàn ở thanh bên (bấm **»** ở mép trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()
 

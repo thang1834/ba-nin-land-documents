@@ -199,7 +199,7 @@ Kiểm thử 23/10/2026 (bảng cập nhật tới 28/10/2026):
 | Bước 4 Tiếp nhận + OCR + đối chiếu | `scripts/4_ocr_processor.py` | Hoạt động | 5 hồ sơ thật: Tesseract 0/23 dòng đủ C/D/I/J → LLM 10/14 (đọc được ngày cấp, số vào sổ viết tay) |
 | Bước 5 Báo cáo Excel theo mẫu | `scripts/5_export_ocr_report.py` | Hoạt động | Báo cáo đạt kiểm công thức (LibreOffice); chế độ tách dòng chưa đạt chuẩn |
 | Tình trạng toàn trình | `scripts/tinh_trang.py` | Hoạt động | Đọc kết quả thật, ghi `data/_he_thong/tinh_trang/TINH_TRANG_*.md` |
-| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 7 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm Quản trị kho cho máy quản trị), ô Địa bàn ở thanh bên (mặc định thu gọn thành dải biểu tượng); bộ test pytest (số test ở [README](../README.md)) |
+| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 7 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm Quản trị kho cho máy quản trị), ô Địa bàn ở thanh bên (luôn thu gọn thành dải biểu tượng khi tải trang); bộ test pytest (số test ở [README](../README.md)) |
 | Kho dữ liệu chung Google Drive + Sheets | `scripts/kho/`, `scripts/kho_dang_nhap.py`, `kho_chia_se.py`, `kho_nhan_so_huu.py`, `chay_tren_kho.py`, `kho_chuyen_len.py`, `kho_keo_ve.py`, `kho_thu_song.py`, `kho_thu_sheets.py` | Đang xây (giai đoạn 1–6/6 xong phần mã; còn thí điểm trên dữ liệu thật và chuyển hẳn) | Xem danh sách bên dưới |
 
 Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kho-drive.md](kho-drive.md)):
