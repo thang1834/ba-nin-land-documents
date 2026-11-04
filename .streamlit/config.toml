@@ -13,9 +13,16 @@ toolbarMode = "minimal"          # ẩn Deploy / menu lập trình viên trên g
 showErrorDetails = "type"        # lỗi chưa bắt: trình duyệt chỉ hiện tên lỗi + câu chung, traceback và câu lỗi đầy đủ ra cửa sổ lệnh
 
 [theme]
+# Kiểu ChatGPT (04/11/2026, người dùng yêu cầu): đen / trắng / xám trung tính thay xanh dương #1d4ed8; nút bo tròn hẳn (viên thuốc),
+# ô và khung bo 12 px, viền xám nhạt; chữ số st.metric 26 px. Sửa file này phải khởi động lại chay_giao_dien.bat.
 base = "light"
-primaryColor = "#1d4ed8"
+primaryColor = "#0d0d0d"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f3f6fb"
-textColor = "#1f2937"
+secondaryBackgroundColor = "#f4f4f4"
+textColor = "#0d0d0d"
+borderColor = "#e5e5e5"
+linkColor = "#0d0d0d"
+baseRadius = "12px"
+buttonRadius = "full"
+metricValueFontSize = "26px"
 font = "sans serif"

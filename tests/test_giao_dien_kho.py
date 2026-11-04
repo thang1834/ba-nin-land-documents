@@ -259,7 +259,7 @@ def lenh_khi_chay(at, monkeypatch, luong):
 
 
 def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
-    """Trang Chạy bước OCR chế độ kho, OCR theo đơn vị tổ: đầu trang ghi đơn vị (TDP ở thanh bên) + thư mục + phiên ocr_<…>, không ô
+    """Trang Chạy bước OCR chế độ kho, OCR theo đơn vị tổ (TDP ở thanh bên, phiên ocr_<…>; dòng ghi đơn vị bỏ 04/11/2026), không ô
     chọn / gõ mã phiên; tải lên nhiều file + cả thư mục (tên kèm đường dẫn tương đối) vào thẳng <đơn vị>/<Mã>/ trên kho, câu kết quả
     liệt kê hồ sơ nhận và file bỏ qua kèm lý do; chú thích Bước 4 đếm đúng (cả hồ sơ đã OCR ở phiên cũ theo ngày); Bước 4 chỉ hai chế độ (mỗi
     chế độ một dòng giải thích), không còn chữ của chế độ nhiều máy / chấm điểm; lệnh ▶ Chạy có --don-vi, tích Ép chạy lại thì có
@@ -272,27 +272,22 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any(m.value == '**Đơn vị OCR:** Bích Động — hồ sơ ở `dau_vao/ho_so_quet/Bích Động/`, phiên `ocr_bich_dong`'
-               for m in at.markdown), [m.value for m in at.markdown]
     assert not any(s.label == 'Mã phiên đang làm' for s in at.selectbox) and not at.text_input
     assert not any(m.value.startswith(('✅', '❌', '**Địa bàn**', '**Sẵn sàng?**')) for m in at.markdown)       # bỏ 03/11/2026
-    hop = next(e for e in at.expander if e.label == '⬆ Tải hồ sơ quét lên kho — đơn vị Bích Động')
-    assert hop.proto.expanded                                                                     # chưa có hồ sơ: mở sẵn
     assert at.file_uploader(key='ocr_tai_len_0').accept_multiple_files and at.file_uploader(key='ocr_tai_len_tm_0').accept_directory
-    assert at.button(key='ocr_tai_len_nut').disabled
+    assert not any(b.key == 'ocr_tai_len_nut' for b in at.button)                            # chọn xong là tải (04/11/2026)
     at.file_uploader(key='ocr_tai_len_0').set_value([('HS1 - GCN.pdf', b'%PDF 1g', 'application/pdf'),
                                                      ('HS1 - GT.pdf', b'%PDF 1t', 'application/pdf'),
                                                      ('ghi chu.pdf', b'%PDF x', 'application/pdf')])
     at.file_uploader(key='ocr_tai_len_tm_0').set_value([('Đợt 1/HS2/GCN.pdf', b'%PDF 2g', 'application/pdf'),
                                                         ('Đợt 1/HS2/GT 2.pdf', b'%PDF 2t', 'application/pdf')])
-    at.run()
-    at.button(key='ocr_tai_len_nut').click().run()
+    at.run()                                                                     # chọn xong là tải luôn, không còn nút ⬆ Tải lên
     assert not at.exception, at.exception
     assert [s.value for s in at.success] == ['Đã nhận 4 file của 2 hồ sơ vào dau_vao/ho_so_quet/Bích Động/: HS1, HS2']
     assert any(w.value.startswith('Bỏ qua 1 file:\n- `ghi chu.pdf`: tên file không đúng cú pháp') for w in at.warning)
     assert kg.k.thong_tin(f'{nguon}/HS2/HS2 - GCN.pdf') and kg.k.thong_tin(f'{nguon}/HS2/HS2 - GT 2.pdf')
     assert kg.k.thong_tin(f'{nguon}/HS1/HS1 - GT.pdf') and not kg.k.thong_tin(f'{nguon}/ghi chu.pdf')
-    assert at.file_uploader(key='ocr_tai_len_1') and at.button(key='ocr_tai_len_nut').disabled                # hai ô làm trống
+    assert at.file_uploader(key='ocr_tai_len_1').value == [] and at.file_uploader(key='ocr_tai_len_tm_1').value == []   # hai ô làm trống
     assert any(c.value.startswith('Đơn vị có 2 hồ sơ, 0 đã OCR — lần này OCR 2 hồ sơ chưa OCR') for c in at.caption)
     assert lenh_khi_chay(at, monkeypatch, 'ocr').startswith('chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py '
                                                             '--don-vi Bích Động --engine llm')       # luồng OCR mở ở Bước 4
@@ -301,8 +296,8 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     kho_ui.lam_moi()
     at.segmented_control(key='ocr_stage_sel').set_value(4).run()
     assert not at.exception, at.exception
-    che_do = at.radio(key='ocr_mode4')
-    assert list(che_do.options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát'] and len(che_do.proto.captions) == 2
+    che_do = at.selectbox(key='ocr_mode4')                                    # ô chọn thay radio (04/11/2026)
+    assert list(che_do.options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát'] and 'Chỉ tạo lại bảng rà soát: Không OCR' in che_do.help
     chu = chu_tren_trang(at)
     assert not [x for x in CHU_CHE_DO_AN if x in chu], [x for x in CHU_CHE_DO_AN if x in chu]
     assert any(c.value.startswith('Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR · 2 PDF') for c in at.caption)
@@ -314,11 +309,11 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     assert any('Ép chạy lại: OCR lại tất cả 2 hồ sơ (cả 1 đã OCR)' in c.value for c in at.caption)
     assert any(w.value.startswith('Ép chạy lại: kết quả OCR cũ của phiên "ocr_bich_dong"') for w in at.warning)
     assert '--ghi-de' in lenh_khi_chay(at, monkeypatch, 'ocr')
-    at.radio(key='ocr_mode4').set_value('Chỉ tạo lại bảng rà soát').run()
+    at.selectbox(key='ocr_mode4').set_value('Chỉ tạo lại bảng rà soát').run()
     assert not at.exception, at.exception
     assert next(s for s in at.selectbox if s.label == 'Phiên cần dựng lại bảng rà soát').value == 'phien_2026-10-28'
     assert '--dot phien_2026-10-28 --chi-tao-ra-soat' in lenh_khi_chay(at, monkeypatch, 'ocr')
-    assert not any(e.label.startswith('⬆ Tải hồ sơ quét') for e in at.expander)
+    assert not any(f.label == 'Chọn File' for f in at.file_uploader)
 
 
 def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg, monkeypatch):
@@ -330,8 +325,6 @@ def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg, monkeypatch):
     at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any(m.value == '**Đơn vị OCR:** p — hồ sơ ở `dau_vao/ho_so_quet/p/`, phiên `ocr_p`' for m in at.markdown), \
-        [m.value for m in at.markdown]
     assert '--don-vi p ' in lenh_khi_chay(at, monkeypatch, 'ocr')
 
 
