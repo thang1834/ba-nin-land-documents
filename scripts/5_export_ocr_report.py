@@ -29,10 +29,17 @@ BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã t
 dụng"), Mã hồ sơ điền khi ô trống (ô đã có mã khác giữ nguyên, báo xung đột). Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi
 ghi. Chưa có sổ, chế độ kho, sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
 
+Xuất kèm thư mục hồ sơ (05/11/2026, --xuat-ho-so): chép file GCN/GT (theo manifest.json của phiên: mục 'ok', loại GCN/GT, nằm ở
+ho_so/<Mã>/) của mọi hồ sơ có dòng trong Data gốc vào thư mục <tên báo cáo>_ho_so/ cạnh file báo cáo:
+  theo-ho-so  mỗi hồ sơ một thư mục con <Mã hồ sơ>/ (ví dụ "AA 123456/"), giữ tên file gốc
+  chung       mọi file chung một thư mục; tên file chưa mở đầu bằng mã hồ sơ thì thêm "<Mã> - " phía trước
+Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc. Chưa chạy trên kho Drive.
+
 Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21 --tach-chua-dat
   python scripts/5_export_ocr_report.py --ca-xa --tach-chua-dat          # gom mọi thôn đã OCR xong
+  python scripts/5_export_ocr_report.py --dot ocr_an_duc --xuat-ho-so theo-ho-so
 """
 
 import argparse
@@ -41,7 +48,7 @@ import re
 import sys
 import unicodedata
 from datetime import date, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
@@ -339,6 +346,86 @@ def _thu_tu_to_thua(k):
     return [(0, int(x), '') if x.isdigit() else (1, 0, x) for x in str(k).split('_')]
 
 
+XUAT_HO_SO = ('theo-ho-so', 'chung')         # --xuat-ho-so: mỗi hồ sơ một thư mục con / mọi file chung một thư mục
+_KY_TU_CAM = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _ten_an_toan(s):
+    """Tên thư mục / file dùng được trên Windows: ký tự cấm → '_', bỏ dấu chấm / khoảng trắng cuối."""
+    return _KY_TU_CAM.sub('_', unicodedata.normalize('NFC', str(s))).strip().rstrip('. ') or '_'
+
+
+def tep_ho_so(manifest, ho_so_dir, cac_ma, out=None):
+    """File GCN/GT của các hồ sơ cac_ma theo manifest Bước 4 (mục trang_thai 'ok', loai GCN/GT; duong_dan tính từ ho_so_dir) →
+    {mã: [Path]} (cộng dồn vào out khi gom nhiều phiên). Mã so sau NFC (dòng thêm tay gõ mã bằng dấu tổ hợp)."""
+    out = {} if out is None else out
+    can = {unicodedata.normalize('NFC', str(m)): m for m in cac_ma if m}
+    for e in manifest.get('files') or []:
+        ma = can.get(unicodedata.normalize('NFC', str(e.get('ma_ho_so') or '')))
+        if ma and e.get('trang_thai') == 'ok' and e.get('loai') in ('GCN', 'GT') and e.get('duong_dan'):
+            p = Path(ho_so_dir).joinpath(*PureWindowsPath(e['duong_dan']).parts)      # manifest ghi dấu '\' trên Windows
+            if p not in out.setdefault(ma, []):
+                out[ma].append(p)
+    return out
+
+
+def xuat_thu_muc_ho_so(tep, dich, cach):
+    """Chép (không dời, không sửa file gốc) file GCN/GT vào thư mục dich. cach 'theo-ho-so' → dich/<Mã>/<tên file gốc>; 'chung' →
+    dich/<tên file>, tên chưa mở đầu bằng mã hồ sơ thì thêm '<Mã> - '. Trùng tên (không phân biệt hoa thường, như Windows) → thêm
+    ' (2)', ' (3)'… không đè. tep: {mã: [Path]}. → {'ho_so': số hồ sơ đã chép được file, 'file': số file đã chép, 'thieu': [Path không
+    còn trên đĩa]}."""
+    import shutil
+    dich = Path(dich)
+    da_dung, thieu, n_file, n_ho_so = set(), [], 0, 0
+    for ma in sorted(tep, key=lambda m: unicodedata.normalize('NFC', str(m))):
+        ten_ma, co = _ten_an_toan(ma), False
+        for p in tep[ma]:
+            if not p.is_file():
+                thieu.append(p)
+                continue
+            ten = _ten_an_toan(p.name)
+            if cach == 'chung' and not ten.casefold().startswith(ten_ma.casefold()):
+                ten = f'{ten_ma} - {ten}'
+            thu_muc = dich / ten_ma if cach == 'theo-ho-so' else dich
+            goc, duoi, n = Path(ten).stem, Path(ten).suffix, 1
+            while (thu_muc / ten).as_posix().casefold() in da_dung or (thu_muc / ten).exists():
+                n += 1
+                ten = f'{goc} ({n}){duoi}'
+            da_dung.add((thu_muc / ten).as_posix().casefold())
+            thu_muc.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, thu_muc / ten)
+            n_file, co = n_file + 1, True
+        n_ho_so += co
+    return {'ho_so': n_ho_so, 'file': n_file, 'thieu': thieu}
+
+
+def _xuat_ho_so(cach, nguon, out_path):
+    """Bước [6]: chép file GCN/GT của hồ sơ trong Data gốc vào <tên báo cáo>_ho_so/ cạnh báo cáo. nguon: [(ho_so_dir, manifest,
+    [mã hồ sơ])] theo phiên. Lỗi chỉ cảnh báo — báo cáo đã ghi. → (thư mục | None, tóm tắt cho _kiem.json)."""
+    print('\n[6] Xuất kèm thư mục hồ sơ (chép file GCN/GT, không đổi file gốc)...')
+    tep, cac_ma = {}, []
+    for ho_so_dir, manifest, ma in nguon:
+        tep_ho_so(manifest, ho_so_dir, ma, tep)
+        cac_ma += ma
+    khong_file = sorted({m for m in cac_ma if m and not tep.get(m)})
+    dich = out_path.parent / f'{out_path.stem}_ho_so'
+    try:
+        kq = xuat_thu_muc_ho_so(tep, dich, cach)
+    except OSError as e:
+        print(f'   ⚠ Không chép được hồ sơ vào {dich} ({type(e).__name__}: {e}) — ổ đĩa đầy / thư mục bị khóa? Báo cáo vẫn đã ghi')
+        return None, {'cach': cach, 'loi': f'{type(e).__name__}: {e}'}
+    kieu = 'mỗi hồ sơ một thư mục' if cach == 'theo-ho-so' else 'chung một thư mục'
+    print(f'   ✓ Chép {kq["file"]} file GCN/GT của {kq["ho_so"]} hồ sơ ({kieu}) → {dich}')
+    if kq['thieu']:
+        print(f'   ⚠ {len(kq["thieu"])} file trong manifest không còn trên đĩa (ho_so/ bị xóa / dời?) — không chép:')
+        chi_tiet([str(p) for p in kq['thieu']])
+    if khong_file:
+        print(f'   ⚠ {len(khong_file)} hồ sơ trong báo cáo không có file GCN/GT trong manifest của phiên (dòng thêm tay gõ mã khác?):')
+        chi_tiet(khong_file)
+    return (dich if kq['file'] else None), {'cach': cach, 'thu_muc': str(dich), 'ho_so': kq['ho_so'], 'file': kq['file'],
+                                            'thieu': len(kq['thieu']), 'ho_so_khong_file': len(khong_file)}
+
+
 def _cong_stats(cac):
     """Cộng tong_ket.json của nhiều phiên: khóa số cộng dồn, khóa khác lấy của phiên đầu."""
     out = {}
@@ -367,6 +454,10 @@ def main():
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
     parser.add_argument('--khong-cap-nhat-so', action='store_true',
                         help='Không đánh dấu "Đã thu GCN" / Mã hồ sơ vào sổ theo dõi sau khi xuất')
+    parser.add_argument('--xuat-ho-so', choices=XUAT_HO_SO, default=None,
+                        help='Chép kèm file GCN/GT của hồ sơ có dòng trong Data gốc vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
+                             'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
+                             'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
     args = parser.parse_args()
     if not args.cac_dot and not args.ca_xa:
         parser.error('cần --dot <mã phiên> hoặc --ca-xa')
@@ -394,6 +485,8 @@ def main():
         raise SystemExit('✗ --ra-soat chỉ dùng với một phiên; báo cáo gom lấy bảng ra_soat.xlsx của từng phiên')
     if gom and kho.tren_kho():
         raise SystemExit('✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive — xuất từng thôn, hoặc chạy trên máy (KHO_BACKEND=local)')
+    if args.xuat_ho_so and kho.tren_kho():      # PDF hồ sơ nằm trên Drive, bộ chạy không kéo về: chưa hỗ trợ
+        raise SystemExit('✗ Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
     doc = [(ma, *_doc_phien(ma)) for ma in cac_phien]
     template = Path(args.template)
     if not template.exists():
@@ -408,6 +501,7 @@ def main():
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
     all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
+    nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
     for ma, td, stats, manifest in doc:
         thon = manifest.get('don_vi') or ma
         g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
@@ -425,6 +519,8 @@ def main():
         n_json += len(g['json_rows'])
         n_rev += len(g['reviewed'])
         cac_stats.append(stats)
+        nguon_ho_so.append((td['HO_SO'], manifest,
+                            list(dict.fromkeys(r['_ma_ho_so'] for r in g['rows'] if not r.get('_ly_do_chua_dat')))))
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
     print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
@@ -470,6 +566,7 @@ def main():
         print(f'   ✗ {e}')
 
     so = _cap_nhat_so(rows, args.khong_cap_nhat_so)
+    thu_muc_ho_so, xuat_hs = _xuat_ho_so(args.xuat_ho_so, nguon_ho_so, out_path) if args.xuat_ho_so else (None, None)
 
     result = {'batch_id': nhan_phien, 'bao_cao': str(out_path), 'mau': str(template),
               'ra_soat': [str(x) for x in ra_soat_ds] if gom else str(ra_soat_ds[0]),
@@ -477,6 +574,8 @@ def main():
               'thong_ke': {k: v for k, v in stats.items() if k != 'bo_qua'}, 'dong': extra['dong'], 'du_CDIJ': extra['du_CDIJ'],
               'can_bo_sung': extra['can_bo_sung'], 'loai_bo_khi_ra_soat': len(removed), 'chua_kiem': unreviewed,
               'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
+    if xuat_hs:
+        result['xuat_ho_so'] = xuat_hs
     if gom:
         result.update({'phien': cac_phien, 'thon_chua_xong': thon_chua})
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -490,6 +589,8 @@ def main():
     else:
         print(f'⚠ BÁO CÁO CHƯA ĐẠT NGHIỆM THU: xem lỗi ở trên và {"bao_cao_ocr" if gom else "dot/" + nhan_phien}/log/{kiem_path.name}')
     print(f'📁 {out_path}')
+    if thu_muc_ho_so:
+        print(f'📁 Hồ sơ GCN/GT: {thu_muc_ho_so} ({xuat_hs["file"]} file, {xuat_hs["ho_so"]} hồ sơ)')
     if gom:
         print(f'   Gom {len(cac_phien)} phiên: {nhan_phien}' + (f'; thôn chưa OCR xong (không có trong báo cáo): {", ".join(thon_chua)}'
                                                              if thon_chua else ''))
