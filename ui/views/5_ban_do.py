@@ -633,7 +633,10 @@ class BanDoTuongTac(MacroElement):
                 var fr = window.frameElement; if (!fr) return;
                 CAI.full = !!bat; ghi();
                 var hang = fr.closest('[data-testid="stHorizontalBlock"]'), cot = hang && hang.children[1];
-                [fr, cot].forEach(function (el) { if (el) ['position', 'inset', 'width', 'height', 'z-index', 'background', 'overflow', 'padding', 'box-shadow', 'display'].forEach(function (k) { el.style.removeProperty(k); }); });
+                // Khung cuộn 560 px trong cột (st.container(height=560), key cot_phai): toàn màn hình thì bỏ chiều cao cố định — không thì
+                // nội dung cắt ở 560 px và cuộn riêng dù cột cao hết màn hình (04/11/2026, người dùng báo); cột (overflow auto) tự cuộn.
+                var khung = cot && cot.querySelector('.st-key-cot_phai');
+                [fr, cot, khung].forEach(function (el) { if (el) ['position', 'inset', 'width', 'height', 'max-height', 'z-index', 'background', 'overflow', 'padding', 'box-shadow', 'display'].forEach(function (k) { el.style.removeProperty(k); }); });
                 var nutDong = cot && cot.querySelector('.bdk-dong'); if (nutDong) nutDong.remove();
                 var hienCot = !!(cot && CAI.cot);
                 if (bat) {
@@ -652,6 +655,8 @@ class BanDoTuongTac(MacroElement):
                         cot.style.setProperty('overflow', 'auto', 'important'); cot.style.setProperty('padding', '40px 16px 12px', 'important');
                         cot.style.setProperty('z-index', '1000001', 'important'); cot.style.setProperty('box-shadow', '-4px 0 16px rgba(0,0,0,.12)', 'important');
                         cot.style.setProperty('background', getComputedStyle(window.parent.document.body).backgroundColor, 'important');
+                        if (khung) { khung.style.setProperty('height', 'auto', 'important'); khung.style.setProperty('max-height', 'none', 'important');
+                                     khung.style.setProperty('overflow', 'visible', 'important'); }
                     }
                 }
                 map.getContainer().style.height = bat ? '100vh' : CAO_GOC;   // st_folium đặt height cố định (560px) → phủ kín khi toàn màn hình
@@ -1277,8 +1282,8 @@ dot_list = list(dot_theo_tdp.values())
 # hiện ở đầu cột bản đồ. Dòng "TDP … · phiên …" và câu số liệu tờ bỏ 03/11/2026 — TDP đang lọc ở thanh bên, số thửa ở chú giải bản đồ.
 c_map, c_cot = st.columns([7, 3], gap='small')
 # Cột phải cao bằng khung bản đồ (560 px, st_folium bên dưới) và tự cuộn bên trong: bản đồ và thông tin luôn cùng trong tầm mắt, không
-# phải cuộn cả trang (04/11/2026).
-c_the = c_cot.container(height=560, border=False)
+# phải cuộn cả trang (04/11/2026). Key cot_phai: toàn màn hình (datFull trong JS bản đồ) bỏ chiều cao 560 px này để cột cao hết màn hình.
+c_the = c_cot.container(height=560, border=False, key='cot_phai')
 h2, h3 = c_the.columns([3, 2]) if len(phu_list) > 1 else (c_the, c_the)    # Tờ + So với bộ một hàng (04/11/2026)
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
