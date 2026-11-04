@@ -181,7 +181,10 @@ def test_ban_do_toan_man_hinh_bo_chieu_cao_khung_cot_phai():
     bên trong (key cot_phai) phải bỏ chiều cao cố định — không thì nội dung cắt ở 560 px và cuộn riêng dù dưới còn trống (04/11/2026)."""
     src = (ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8')
     assert "container(height=560, border=False, key='cot_phai')" in src
-    assert "querySelector('.st-key-cot_phai')" in src and "khung.style.setProperty('height', 'auto', 'important')" in src
+    assert "html.bdk-full.bdk-full-cot .st-key-cot_phai{height:auto!important;max-height:none!important" in src
+    # ghim bằng lớp trên <html> trang cha (không gắn style lên frameElement): iframe mới khi đổi tờ ghim ngay lúc chèn, không lộ
+    # thanh bên trái ~0,4 s (04/11/2026)
+    assert "GOC.classList.toggle('bdk-full', !!bat)" in src and "fr.style.setProperty('position'" not in src
 
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):
     """Đọc bản đồ xong lúc đang ở trang khác: thông báo nổi một lần + khối nhắc ở thanh bên kèm link sang trang Bản đồ; trang Bản đồ
