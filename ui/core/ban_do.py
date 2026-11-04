@@ -660,7 +660,8 @@ def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
     """
     Một bộ bản đồ (ma_bo, mặc định bộ chính; hoặc hai thư mục truyền thẳng cho test).
     → (danh sách file .dgn, danh sách tờ không rõ nguồn). Mỗi file: ten, kich_thuoc (byte), sua_luc (datetime), to (tờ đọc từ file,
-    theo trường 'nguon' trong JSON tờ), trang_thai: 'Đã đọc' | 'Chưa đọc' | 'Cần đọc lại' (file .dgn mới hơn lần đọc) | 'Lỗi',
+    theo trường 'nguon' trong JSON tờ), trang_thai: 'Đã đọc' | 'Chưa đọc' | 'Cần đọc lại' (nội dung .dgn khác lúc đọc — so sha256 'sha_nguon'
+    của tờ; tờ không ghi sha thì file .dgn mới hơn lần đọc) | 'Lỗi',
     doc_luc (chuỗi ISO lần đọc mới nhất), loi (danh sách thông báo lỗi của các tờ). Tờ không rõ nguồn: JSON tờ mà file nguồn không còn.
     """
     if input_dir is None or ban_do_dir is None:
@@ -675,10 +676,31 @@ def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
             except (OSError, ValueError):
                 continue
             theo_nguon.setdefault(tj.get('nguon') or '', []).append(
-                {'to': pj.stem, 'xuat_luc': tj.get('xuat_luc') or '', 'loi': tj.get('loi') or '', 'so_thua': (tj.get('thong_ke') or {}).get('so_da_giac', 0)})
+                {'to': pj.stem, 'xuat_luc': tj.get('xuat_luc') or '', 'loi': tj.get('loi') or '', 'so_thua': (tj.get('thong_ke') or {}).get('so_da_giac', 0),
+                 'sha': tj.get('sha_nguon') or ''})
     files = sorted(input_dir.glob('*.dgn'), key=lambda p: p.name.lower()) if input_dir.exists() else []
     from kho import to_ban_do as tb                  # luật trạng thái dùng chung với chế độ kho và xuat_ban_do_ngam.py
-    return tb.xep_dgn([(f.name, f.stat().st_size, datetime.fromtimestamp(f.stat().st_mtime), None) for f in files], theo_nguon)
+    from kho.drive_rest import sha256_tep
+
+    def _sha(f, sua_luc):
+        """sha256 của .dgn chỉ khi cần: tờ của nó có ghi sha_nguon (đọc từ 04/11/2026) và file sửa sau lần đọc — chép / kéo dữ liệu về
+        máy đổi giờ sửa mà nội dung giữ nguyên, so sha thì vẫn "Đã đọc" (trước chỉ so giờ: 01/11/2026 kéo Cẩm Lý từ Drive về, cả bộ
+        báo "Cần đọc lại"). Tờ đọc trước đó không có sha_nguon → so giờ như cũ."""
+        ds = theo_nguon.get(f.name) or []
+        if not any(t['sha'] for t in ds):
+            return None
+        try:
+            moi_hon = sua_luc > datetime.fromisoformat(max(t['xuat_luc'] for t in ds))
+        except ValueError:
+            moi_hon = True
+        return sha256_tep(f) if moi_hon else None
+
+    ds_file = []
+    for f in files:
+        st = f.stat()
+        sua_luc = datetime.fromtimestamp(st.st_mtime)
+        ds_file.append((f.name, st.st_size, sua_luc, _sha(f, sua_luc)))
+    return tb.xep_dgn(ds_file, theo_nguon)
 
 
 def danh_sach_dgn_kho(dgn, to):
