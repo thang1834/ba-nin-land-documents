@@ -76,7 +76,8 @@ def bieu_tuong(trang_thai):
 # Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
 # trạng thái → (màu markdown / st.badge, biểu tượng, chữ nhãn cạnh tiêu đề bước). None = Bước 0 (chỉ kiểm, không có kết quả).
 TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
-                   'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('blue', 'checklist', 'Chỉ kiểm tra, không tạo file')}
+                   'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('gray', 'checklist', 'Chỉ kiểm tra, không tạo file')}
+# Bước 0 (chỉ kiểm tra) xám thay xanh dương từ 04/11/2026 — giao diện kiểu ChatGPT chỉ giữ màu cho trạng thái có kết quả / dở dang.
 
 
 def nhan_thanh_buoc(s, trang_thai):

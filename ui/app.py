@@ -45,6 +45,8 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # chữ nhỏ xám, mục trang bo góc 8 px (rê chuột / trang đang mở nền xám),
 # biểu tượng Material nét mảnh (FILL 0, wght 300) màu xám đậm; nhãn ô chọn ở phần dưới cùng cỡ với tiêu đề mục, ô chọn nền trắng viền xám.
 # Thanh bước của trang Chạy bước (key excel_stage_sel / ocr_stage_sel) cao 44 px, chữ 15 px, biểu tượng trạng thái 20 px (03/11/2026).
+# Thanh bước kiểu ChatGPT (04/11/2026): rãnh xám #f4f4f4 bo tròn hẳn, các bước không viền; bước đang chọn là viên trắng có bóng nhẹ.
+# Nút ▶ Chạy của trang Chạy bước (key excel_chay / ocr_chay): viên đen theo theme, cao 40 px, đệm ngang 22 px (04/11/2026).
 # Gợi ý chữ Anh của Streamlit trong ô nhập (InputInstructions: "Press Enter to apply" / "Press Enter to submit form") ẩn mọi trang —
 # đè lên chữ trong ô hẹp (03/11/2026, người dùng yêu cầu); Enter vẫn nhận giá trị / gửi form như cũ.
 # Toast kiểu ChatGPT (03/11/2026, người dùng yêu cầu): nền tối #2f2f2f, chữ trắng 14 px, bo 12 px, bóng nhẹ, sát góc trên phải (cách
@@ -94,7 +96,13 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-test
     color: #8f8f8f; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-baseweb="select"] > div { background: #fff;
     border-color: #e5e5e5; }
-:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 44px; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] div:has(> button) { background: #f4f4f4;
+    border-radius: 999px; padding: 4px; gap: 4px; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 40px; border: none;
+    border-radius: 999px; background: transparent; color: #5d5d5d; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button:hover { background: #ececec; color: #0d0d0d; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button[aria-checked="true"] { background: #fff;
+    color: #0d0d0d; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 [data-testid="InputInstructions"] { display: none; }
 [data-testid="stToastContainer"] { top: 14px; right: 16px; left: auto; bottom: auto; width: auto; max-width: min(420px, 92vw); }
 [data-testid="stToast"] { background: #2f2f2f; border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); padding: 10px 10px 10px 14px;
@@ -105,6 +113,7 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
 [data-testid="stToast"] button:hover { color: #fff; background: transparent; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button p { font-size: 15px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] [data-testid="stIconMaterial"] { font-size: 20px; }
+:is(.st-key-excel_chay, .st-key-ocr_chay) button { min-height: 40px; padding: 8px 22px; font-weight: 500; }
 .st-key-thanh_ben_js { display: none; }
 </style>""")
 # Chạy một lần mỗi lần tải trang (cờ window — chuyển trang trong app không tải lại nên giữ lựa chọn của người dùng): ghi "đã thu" vào

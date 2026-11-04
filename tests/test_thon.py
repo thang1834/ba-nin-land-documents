@@ -95,7 +95,7 @@ def test_ca_xa_khoa_buoc4_canh_bao_ho_so_chua_chia_buoc5_chon_thon(dia_ban_tam, 
     assert not at.exception, at.exception
     assert at.session_state['ocr_stage_sel'] == 4
     assert any(w.value.startswith('1 hồ sơ chưa chia vào thôn') for w in at.warning), [w.value for w in at.warning]
-    assert not any(e.label.startswith('⬆ Tải hồ sơ quét') for e in at.expander)
+    assert not any(f.label == 'Chọn File' for f in at.file_uploader)
     assert at.button(key='ocr_chay').disabled
     at.segmented_control(key='ocr_stage_sel').set_value(5).run()
     assert not at.exception, at.exception
