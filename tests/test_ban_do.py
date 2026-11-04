@@ -190,6 +190,59 @@ def test_xu_ly_ban_ve_gan_nhu_trong():
             assert kq['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
 
 
+def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
+    """04/11/2026 (Cẩm Lý tờ 13: Level 25 cắt Level 10 ở 229 chỗ không có đỉnh chung): đường cắt ngang hình vuông, hai đầu vẽ lố
+    ra ngoài, không có đỉnh ở chỗ cắt → không tách: một mặt (đường bị tỉa); tach_cat: hai mặt, đoạn lố bị tỉa."""
+    vuong = [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]
+    cat = [[(-2, 5), (12, 5)]]
+    assert len(hinh_hoc.dung_da_giac(vuong + cat)[0]) == 1
+    dg, tk = hinh_hoc.dung_da_giac(vuong + cat, tach_cat=True)
+    assert sorted(round(abs(hinh_hoc.dien_tich(p))) for p in dg) == [50, 50] and tk['canh_cut'] == 2
+
+
+def test_ghep_nhieu_so_chon_so_khop_dien_tich():
+    """04/11/2026 (Cẩm Lý tờ 43): đa giác 342,5 m² chứa nhãn "95 / 3.5" (thửa tí hon không có ranh riêng) và "96 / 342.5" — trước
+    chọn số đầu (95), thửa 96 coi như thiếu. ĐÚNG: chọn số có nhãn diện tích đi kèm khớp diện tích tính."""
+    da_giac = [[(0, 0), (10, 0), (10, 34.25), (0, 34.25)]]
+    texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in
+             (('95', 2, 30), ('3.5', 2, 26.7), ('96', 6, 10), ('342.5', 6, 6.7))]
+    t = ghep.ghep(da_giac, texts, MA, 43)[0][0]
+    assert t['so_thua'] == 96 and t['so_khac'] == [95] and t['dien_tich'] == 342.5
+    texts[3] = {**texts[3], 'lines': ['999.0']}                          # không số nào khớp → giữ cách chọn cũ (số đầu)
+    assert ghep.ghep(da_giac, texts, MA, 43)[0][0]['so_thua'] == 95
+    # tờ 44: số đầu "65" không kèm nhãn diện tích → không mượn "342.5" của "51" bên cạnh (ghép 1–1 theo khoảng cách)
+    texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('65', 2, 20), ('51', 6, 10), ('342.5', 6, 6.7))]
+    assert ghep.ghep(da_giac, texts, MA, 44)[0][0]['so_thua'] == 51
+    # tờ 116: "159.2" nằm ngay dưới "70" (3,4 m) nhưng cũng ngay trên "82" (3,2 m) — của 70 (bố cục chuẩn: diện tích dưới số)
+    texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('70', 5, 20), ('342.5', 4.2, 16.6), ('82', 4.1, 13.4),
+                                                                            ('36.7', 3.2, 10))]
+    assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
+
+
+def test_xu_ly_bo_sung_thua_ranh_o_level_khac():
+    """04/11/2026 (Cẩm Lý: 22 % số thửa trên nhãn không dựng được): ranh thửa giao thông / sát mương vẽ ở level khác, ít đường, cắt
+    ranh chính không có đỉnh chung — tham lam không chọn. ĐÚNG: sau khi chọn level, bổ sung thửa có số khớp diện tích nhãn từ level
+    chính + level khác (tách điểm cắt): thửa 4 (chỉ Level 31 khép) được thêm, thửa gộp 2+3 (Level 31 chia đôi) được tách."""
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807
+    def d(level, *pts):
+        return {'level': level, 'kind': 'line', 'pts': [(x0 + x, y0 + y) for x, y in pts]}
+    doan = [d('Level 10', (0, 0), (100, 0)), d('Level 10', (100, 0), (100, 100)), d('Level 10', (100, 100), (0, 100)),
+            d('Level 10', (0, 100), (0, 0)), d('Level 10', (40, 0), (40, 100)),
+            d('Level 31', (35, 50), (60, 50)), d('Level 31', (60, 50), (80, 50)), d('Level 31', (80, 50), (105, 50)),
+            d('Level 31', (100, 20), (130, 20), (130, 80), (100, 80))]
+    texts = [{'level': 'Level 13', 'lines': [s], 'x': x0 + x, 'y': y0 + y} for s, x, y in
+             (('1', 20, 60), ('4000.0', 20, 56.7), ('2', 70, 75), ('3000.0', 70, 71.7), ('3', 70, 25), ('3000.0', 70, 21.7),
+              ('4', 115, 50), ('1800.0', 115, 46.7))]
+    kq = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA)
+    assert kq['level_ranh'] == 'Level 10'
+    so = sorted((t['so_thua'], round(t['dien_tich_tinh'])) for t in kq['thua'] if t['so_thua'] is not None)
+    assert so == [(1, 4000), (2, 3000), (3, 3000), (4, 1800)], so
+    assert kq['thong_ke']['bo_sung'] == 1 and kq['thong_ke']['tach_gop'] == 1 and kq['thong_ke']['trung_so_thua'] == []
+    chi_dinh = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA, level='Level 10')   # --level: đúng level đó, không bổ sung
+    assert sorted(t['so_thua'] for t in chi_dinh['thua'] if t['so_thua'] is not None) == [1, 2]
+
+
 def test_xu_ly_bo_level_ky_hieu_quanh_nhan():
     """Như tờ NN Đan Hội 64/66/70/71 (31/10/2026): Level 11 vẽ hình thoi 1,25 m quanh mỗi số thửa — mỗi hình chứa đúng một nhãn nên
     trước đây điểm cao hơn Level 10 (ranh thật, có nhãn rơi ngoài đa giác) và tờ thành toàn hình thoi 0,8 m². Hình nhỏ hơn 1/10

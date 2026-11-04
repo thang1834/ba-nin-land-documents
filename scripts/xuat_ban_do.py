@@ -82,6 +82,72 @@ def _diem(thua, tk):
             tk['co_so_thua'] - len(co_so))
 
 
+KHOP_DT = 0.02                        # thửa bổ sung: diện tích tính lệch diện tích nhãn tối đa (thửa dựng đúng: 98 % lệch < 0,5 %)
+
+
+def _khop_dt(t):
+    return bool(t['dien_tich']) and abs(t['dien_tich_tinh'] - t['dien_tich']) <= max(1.0, KHOP_DT * t['dien_tich'])
+
+
+def _trong(t, p):
+    return hinh_hoc.diem_trong_da_giac(hinh_hoc.tam(t['vn2000']), p['vn2000'])
+
+
+def _so_cung_level(texts, level_so):
+    """Số thửa (nhãn một dòng toàn chữ số) trên level nhãn số thửa của tờ — để phân biệt thửa gộp thật (hai số cùng hệ) với số
+    hệ cũ / số khác level rơi vào so_khac (Cẩm Lý tờ 13: số thửa Level 13, số cũ 7209… Level 5)."""
+    return {int(t['lines'][0].strip()) for t in nhan.giai_ma_texts([t for t in texts if t.get('level') == level_so])
+            if len(t['lines']) == 1 and (t['lines'][0] or '').strip().isdigit()}
+
+
+def _bo_sung(thua, tap, ung_vien, thu, log, so_he):
+    """Bổ sung thửa thiếu sau khi đã chọn level ranh (04/11/2026, Cẩm Lý: 22 % số thửa trên nhãn không dựng được — ranh của thửa
+    giao thông / thủy lợi / thửa sát mương vẽ ở level khác: Level 25/26/31/60, mà thêm cả level thì sinh hàng trăm mảnh không nhãn,
+    điểm _diem giảm nên tham lam không chọn). Dựng lại với level đã chọn + từng level ứng viên còn lại (rồi + tất cả) và chỉ lấy
+    thửa có số khớp diện tích nhãn (≤ KHOP_DT): (1) số chưa có thửa nào → thêm nếu không đè thửa có số đã có; (2) thửa đang gộp
+    nhiều số (so_khac) → thay bằng các mảnh tách được nếu mọi mảnh đều khớp diện tích. Mảnh không nhãn, mảnh lệch diện tích bỏ
+    qua — bản đồ không thêm rác. Đa giác không nhãn cũ nằm gọn trong thửa bổ sung bị bỏ. so_he: số thửa cùng level nhãn
+    (_so_cung_level) — chỉ chúng trong so_khac mới là gộp; số hệ cũ / level khác trong so_khac không chặn. → (thửa, thêm, tách)."""
+    def gop_that(t):
+        return [s for s in t.get('so_khac') or [] if s in so_he]
+    co_so = {t['so_thua'] for t in thua if t['so_thua'] is not None}
+    gop = [t for t in thua if t['so_thua'] is not None and gop_that(t)]
+    them = [lv for lv in ung_vien if lv not in tap]
+    if not them:
+        return thua, 0, 0
+    tot, to_hop = {}, {}                              # số → thửa khớp diện tích (tổ hợp ít level thêm trước), số → tổ hợp
+    for i, c in enumerate([tap | {lv} for lv in them] + ([tap | set(them)] if len(them) > 1 else [])):
+        for t in thu(c)[4]:
+            if t['so_thua'] is not None and not gop_that(t) and t['so_thua'] not in tot and _khop_dt(t):
+                tot[t['so_thua']] = t
+                to_hop[t['so_thua']] = i
+    giu = list(thua)
+    tach = 0
+    for p in gop:                                     # (2) tách thửa gộp
+        so = [p['so_thua'], *gop_that(p)]
+        manh = [tot.get(s) for s in so]
+        if all(m is not None and _trong(m, p) for m in manh):
+            giu.remove(p)
+            giu += manh
+            co_so |= set(so)
+            tach += 1
+    co_nhan = [t for t in giu if t['so_thua'] is not None]
+    moi = []
+    for s, t in tot.items():                          # (1) số chưa có thửa
+        if s in co_so:
+            continue
+        # thửa cùng một tổ hợp là các mặt của cùng đồ thị phẳng, không chồng nhau — không so (thửa lọt trong thửa khác như đảo:
+        # tâm thửa đảo nằm trong vòng ngoài thửa bao, phép thử tâm báo nhầm là đè; tờ 13: thửa 22 trong thửa 26)
+        if any(_trong(t, p) or _trong(p, t) for p in co_nhan + [m for m in moi if to_hop[m['so_thua']] != to_hop[s]]):
+            continue
+        moi.append(t)
+    if moi:
+        giu = [t for t in giu if t['so_thua'] is not None or not any(_trong(t, m) for m in moi)] + moi
+    if moi or tach:
+        log(f'  bổ sung {len(moi)} thửa, tách {tach} thửa gộp (ranh ở level khác, khớp diện tích nhãn)')
+    return giu, len(moi), tach
+
+
 def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KINH_TUYEN_TRUC,
           khung=config.BAN_DO_KHUNG_WGS84, log=lambda s: None, khung_giu=None):
     """
@@ -96,8 +162,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     doan = [s for s in doan if khung_to._chu_nhat(s['pts']) is None]
     texts = raw['texts']
 
-    def thu(tap):
-        da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap])
+    def thu(tap, tach_cat=False):
+        da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap], tach_cat=tach_cat)
         thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to)
         diem, duy_nhat, ky_hieu = _diem(thua, tk)
         log(f'  level "{"+".join(sorted(tap))}": {tk["so_da_giac"]} đa giác, {tk["co_so_thua"]} có số thửa ({duy_nhat} duy nhất'
@@ -105,6 +171,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         return (diem, tap, da_giac, tk_hinh, thua, tk)
 
     ung_vien = cac_level_ung_vien(doan)                # rỗng: không có đoạn nào làm ranh thửa được
+    level_chi_dinh = bool(level)                       # --level: dùng đúng level đó, không bổ sung
     if level:
         tot = thu(set(level.split('+')))
     else:
@@ -121,6 +188,15 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
             con = [lv for lv in con if lv not in tot[1]]
     _, tap, da_giac, tk_hinh, thua, tk = tot
     level = '+'.join(sorted(tap))
+    if not level_chi_dinh:
+        # bổ sung xét rộng hơn ứng viên chọn level (≥ 20 đoạn): ranh mương / đường có thể chỉ vài đường dài (tờ 13: Level 31 có 12)
+        thua, n_them, n_tach = _bo_sung(thua, tap, cac_level_ung_vien(doan, toi_da=16, it_nhat=3),
+                                        lambda c: thu(c, tach_cat=True), log,
+                                        _so_cung_level(texts, tk.get('level_so_thua')))
+        if n_them or n_tach:
+            co = [t['so_thua'] for t in thua if t['so_thua'] is not None]
+            tk = {**tk, 'so_da_giac': len(thua), 'co_so_thua': len(co), 'bo_sung': n_them, 'tach_gop': n_tach,
+                  'trung_so_thua': sorted({s for s in co if co.count(s) > 1})}
     if khung_giu:
         truoc = len(thua)
         k0, cac_khung = khung_giu
