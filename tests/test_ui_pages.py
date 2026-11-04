@@ -678,6 +678,9 @@ def test_map_page_with_two_sets(dia_ban_tam):
     assert to.options == ['81 (cả 2 bộ)', '82 (chỉ Trước quy hoạch)']   # format_func: ghi tờ có ở bộ nào, gọn (T6-109)
     to.select('82').run()
     assert not at.exception, at.exception
+    # hàng bộ gọn (04/11/2026): ô chọn bộ nhãn ẩn, mục ghi "tên · N tờ · bộ chính" (cạnh là nút ＋ / ⚙ / ? chỉ biểu tượng)
+    bo = at.selectbox(key='bo_dgn')
+    assert bo.proto.label_visibility.value == 2 and sorted(bo.options) == ['Sau quy hoạch · 1 tờ · bộ chính', 'Trước quy hoạch · 2 tờ']
     # tạo bộ mới từ popover "Thêm bộ" (khóa ô chọn 'bo_dgn' chỉ được gán trước khi vẽ → đi qua 'bo_dgn_moi')
     at.text_input(key='bo_moi_ten').set_value('Thử Nghiệm Đợt 2').run()
     at.button(key='btn_tao_bo').click().run()
