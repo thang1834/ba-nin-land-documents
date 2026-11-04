@@ -439,7 +439,7 @@ class BanDoTuongTac(MacroElement):
                             '<label class="hang"><input type="checkbox" id="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>' +
                             '<label class="hang"><input type="checkbox" id="lop-chikhac"> Chỉ thửa khác nhau (<span id="lop-demkhac">0</span>)</label>' +
                             '<label class="hang"><input type="checkbox" id="lop-swipe"> Gạt so sánh: trái ' + esc(BOI.phu.ten) + ', phải ' + esc(BOI.chinh.ten) + ' (W)</label>'
-                            : '<div style="color:#555;margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Thêm bộ ở khối "File bản đồ" cuối trang.</div>') +
+                            : '<div style="color:#555;margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Thêm bộ ở tab "Quản lý bản đồ".</div>') +
                         '</div>';
                     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
                     hopLop = d.querySelector('.lop-hop');
@@ -665,6 +665,8 @@ class BanDoTuongTac(MacroElement):
                 setTimeout(function () { map.invalidateSize(); capNhatSwipe(); }, 50);
             }
             if (CAI.full) datFull(true);
+            // Bản đồ nằm trong tab "Bản đồ" của trang (04/11/2026): iframe vẽ lại lúc tab đang ẩn thì Leaflet đo cỡ 0 — hiện lại thì tính lại.
+            if (window.ResizeObserver) new ResizeObserver(function () { map.invalidateSize(); }).observe(map.getContainer());
             L.control.scale({imperial: false, metric: true}).addTo(map);
             map.on('click', function (e) { diemBam = e.latlng; });
             map.on('moveend', function () { var c = map.getCenter(); CAI.view = {lat: c.lat, lng: c.lng, z: map.getZoom(), to: SO_TO}; ghi(); });
@@ -762,7 +764,7 @@ def _nap_to_kho(file_id, phien_ban):
 
 def _tj(so_to, ma_bo):
     """Tờ của một bộ; đọc lỗi (kho, JSON hỏng — chép dở, sửa tay) → tờ rỗng mang 'loi' để trang hiện st.error, không traceback."""
-    doc_lai = 'đọc lại file .dgn của tờ ở khối "File bản đồ (.dgn)" cuối trang (chọn file → Đọc lại)'
+    doc_lai = 'đọc lại file .dgn của tờ ở tab "Quản lý bản đồ" (chọn file → Đọc lại)'
     if KHO:
         t = kho_ui.tep_to(so_to, ma_bo)
         try:
@@ -948,8 +950,11 @@ def _hang_kho(hang):
 
 def _khoi_dgn():
     tong_to = {ma: len(paths.list_ban_do(ma)) for ma in BO['bo']}
-    with st.expander(f'File bản đồ (.dgn) {"trên kho" if KHO else "của địa bàn"} — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ đã đọc'
-                     + (' · ĐANG ĐỌC' if dang_doc else ''), expanded=not BO['bo'] or dang_doc):
+    # Không còn khối gập (04/11/2026): khối nằm trong tab "Quản lý bản đồ" của trang (hoặc đứng một mình khi chưa có bộ / tờ), dòng
+    # đầu là câu tóm tắt trước là tiêu đề khối gập.
+    with st.container(key='khoi_dgn'):
+        st.caption(f'File bản đồ (.dgn) {"trên kho" if KHO else "của địa bàn"} — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ đã đọc'
+                   + (' · ĐANG ĐỌC' if dang_doc else ''))
         # Bố cục gọn (04/11/2026, người dùng yêu cầu thiết kế lại khối): một hàng — ô chọn bộ (không nhãn, nhãn tự nói "tên · N tờ ·
         # bộ chính") + nút chỉ biểu tượng ＋ Thêm bộ, ⚙ Sửa bộ (tên/màu, bộ chính, bỏ bộ trong một hộp), ? giải thích (đoạn chú thích
         # dài kèm đường dẫn trước đứng đầu khối), chế độ kho thêm ↻ Đọc lại kho + mở thư mục trên Drive. Trước: ba hàng ô / nút có
@@ -1204,7 +1209,7 @@ chinh = BO['chinh']
 phu_list = [m for m in BO['bo'] if m != chinh]
 to_theo_bo = {m: paths.list_ban_do(m) for m in BO['bo']}
 to_list = paths.sap_xep_to({t for ds_ in to_theo_bo.values() for t in ds_})
-if not BO['bo'] or not to_list or dang_doc:
+if not BO['bo'] or not to_list:
     _khoi_dgn()
 if not BO['bo']:              # khối .dgn ở trên đã nói "Chưa có bộ bản đồ nào. Thêm bộ…" — không lặp câu thứ hai (rà soát T6-110)
     st.stop()
@@ -1213,6 +1218,16 @@ if not to_list:
                else f'Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào {paths.rel(cfg.thu_muc_bo_ban_do(chinh)["DGN"])} '
                     'rồi bấm "Đọc … file cần đọc" ở khối trên.')
     st.stop()
+
+# Hai tab của trang (04/11/2026, người dùng yêu cầu): Bản đồ (bản đồ + cột Cần quy chủ / thẻ thửa) và Quản lý bản đồ (bộ bản đồ, tải
+# và đọc file .dgn — trước là khối gập cuối trang, lên đầu trang khi đang đọc). Khối quản lý vẽ trước bản đồ (thứ tự tab trên màn hình
+# theo st.tabs, không theo thứ tự vẽ) nên lỗi đọc bảng cập nhật / Bước 1 dừng trang (st.stop) vẫn còn tab quản lý. Key giữ tab đang
+# xem qua các lượt vẽ lại (tự lưu thửa, đổi bộ…).
+tab_bd, tab_ql = st.tabs([':material/map: Bản đồ', ':material/folder_open: Quản lý bản đồ'], key='trang_ban_do_tab')
+with tab_ql:
+    _khoi_dgn()
+if dang_doc:
+    tab_bd.info('Đang đọc bản đồ — tiến độ và nút dừng ở tab **Quản lý bản đồ**.', icon=':material/hourglass_top:')
 
 # Đọc từng PHAN_LOAI_DAT (nặng: sổ cả xã hàng chục nghìn thửa, trên kho là Google Sheet xuất xlsx) nhớ theo file + phiên bản, tách
 # khỏi bước gộp theo TDP đang chọn (nhẹ, không đọc file): đổi TDP ở thanh bên không tải / đọc lại file nào (trước 29/10/2026 khóa gồm
@@ -1275,7 +1290,7 @@ dot_list = list(dot_theo_tdp.values())
 # Hai bên (04/11/2026, người dùng yêu cầu): trái bản đồ, phải cột thông tin — ô Tờ + So với bộ ở đầu cột phải (trước là hàng riêng
 # trên bản đồ), rồi Cần quy chủ, thẻ thửa. Cột phải rộng 3/10 nên ô Tờ cả cột: nhãn tờ không cắt ở 1366 px (T6-109). Lỗi đọc tờ / bảng
 # hiện ở đầu cột bản đồ. Dòng "TDP … · phiên …" và câu số liệu tờ bỏ 03/11/2026 — TDP đang lọc ở thanh bên, số thửa ở chú giải bản đồ.
-c_map, c_cot = st.columns([7, 3], gap='small')
+c_map, c_cot = tab_bd.columns([7, 3], gap='small')
 # Cột phải cao bằng khung bản đồ (560 px, st_folium bên dưới) và tự cuộn bên trong: bản đồ và thông tin luôn cùng trong tầm mắt, không
 # phải cuộn cả trang (04/11/2026). Key cot_phai: toàn màn hình (datFull trong JS bản đồ) bỏ chiều cao 560 px này để cột cao hết màn hình.
 c_the = c_cot.container(height=560, border=False, key='cot_phai')
@@ -1646,6 +1661,4 @@ with c_the:
 # sánh hai bộ + ⬇ Excel) bỏ 03/11/2026 theo yêu cầu người dùng. scripts/ban_do/kml.py, BD.doi_chieu / so_sanh_bo / dem_trang_thai giữ
 # (có test trong tests/test_ban_do.py) nhưng giao diện không gọi nữa.
 
-# ---------------------------------------------------------------- 5. Khối DGN (cuối trang khi đã có tờ)
-if to_list and not dang_doc:
-    _khoi_dgn()
+# ---------------------------------------------------------------- 5. Khối DGN: tab "Quản lý bản đồ" (vẽ ở trên, ngay sau st.tabs)

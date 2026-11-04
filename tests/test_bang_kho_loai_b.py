@@ -216,7 +216,7 @@ def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_pa
     # thấy qua ô Tờ (cả hai bộ) và khối Cần quy chủ
     assert next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ').options[0].startswith('81')
     assert any(m.value.startswith('**Cần quy chủ** · ') for m in at.markdown), [m.value for m in at.markdown]
-    assert any(e.label == 'File bản đồ (.dgn) trên kho — 2 bộ, 2 tờ đã đọc' for e in at.expander)
+    assert any(c.value == 'File bản đồ (.dgn) trên kho — 2 bộ, 2 tờ đã đọc' for c in at.caption)     # tab Quản lý bản đồ (04/11/2026)
     assert any('kéo .dgn về vùng tạm trên máy này' in c.value for c in at.caption)
     assert not [b.key for b in at.button if (b.key or '').startswith('btn_xoa')]                # thành viên không xóa được file của kho
     kho_ui.lam_moi()
