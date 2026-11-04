@@ -678,9 +678,9 @@ def ve(luong):
     if not status['running']:                    # lượt vẽ cả trang lúc rảnh (cả lượt _tien_do gọi khi việc xong): _log không st.rerun()
         st.session_state[k('was_running')] = False     # thêm một lần nữa (T5-106)
     with st.expander('Log', expanded=bool(status['label']) and cua_trang):
-        l1, l2, l3 = st.columns([2, 2, 1], vertical_alignment='center')
+        # Log Bước 4 luôn gom theo hồ sơ — bỏ ô tích "Gom theo hồ sơ" (04/11/2026, người dùng: mặc định đã gom, không cần ô chọn)
+        l1, l3 = st.columns([4, 1], vertical_alignment='center')
         l1.segmented_control('Hiện', ['Tất cả', 'Chỉ cảnh báo & lỗi'], default='Tất cả', key=k('loc_log'), label_visibility='collapsed')
-        l2.checkbox('Gom theo hồ sơ', value=True, key=k('gom_ho_so'), help='Bước 4: dòng từng trang gom vào một khối, bấm ▸ để xem')
         if status['log_file']:          # hàm: đọc lúc bấm (nút nằm ngoài fragment _log nên giá trị lúc vẽ là log lúc vừa bấm ▶ Chạy)
             l3.download_button('⬇ Tải log (.txt)', functools.partial(_tai_log, runner, status['log_file']),
                                file_name=logview.ten_tai(status['log_file']), mime='text/plain', on_click='ignore', width='stretch',
@@ -691,7 +691,7 @@ def ve(luong):
             text = runner.tail(3000)
             if st.session_state.get(k('loc_log')) == 'Chỉ cảnh báo & lỗi':
                 text = logview.chi_canh_bao(text)
-            nhung.html(logview.render(text, True, st.session_state.get(k('gom_ho_so'), True)), height=520)
+            nhung.html(logview.render(text, True), height=520)
             if not runner.is_running() and st.session_state.get(k('was_running')):
                 st.session_state[k('was_running')] = False
                 st.rerun()
