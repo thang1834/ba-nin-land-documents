@@ -103,7 +103,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1008 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1012 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
@@ -114,6 +114,7 @@ python -X utf8 -m pytest tests/ -q
 | [docs/cac-buoc.md](docs/cac-buoc.md) | Bước 0–5 chi tiết (tham số, quy tắc đã chốt), rà soát OCR, tình trạng toàn trình, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN |
 | [docs/giao-dien.md](docs/giao-dien.md) | Từng trang Streamlit, thanh bên, chế độ kho trên giao diện, nạp lại code |
 | [docs/kho-drive.md](docs/kho-drive.md) | Kho dữ liệu chung: kế hoạch, giai đoạn 1–6, các lần chạy thật, chuyển lên / kéo về, tốc độ, nhớ đệm và số lời gọi kho của giao diện |
+| [docs/phan-tich-level-ban-do.md](docs/phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó |
 | [docs/loi-thuong-gap.md](docs/loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý |
 | [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, kho Drive, khóa API |
 | [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ, giữ mã đóng gói được |
