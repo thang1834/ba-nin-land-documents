@@ -1272,9 +1272,14 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
 tdp_chon = paths.tdp_loc()        # thôn không có phiên Bước 1 riêng (Cẩm Lý: Bước 1 cả xã, thôn chỉ là đơn vị OCR) → cả xã
 dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}   # đợt Bước 1 chạy gần nhất của mỗi TDP
 dot_list = list(dot_theo_tdp.values())
-# Hàng đầu: ô Tờ + So với bộ. Dòng "TDP … · phiên … / Cả xã · N phiên Bước 1" bên trái và câu số liệu tờ bên phải bỏ 03/11/2026 (người
-# dùng yêu cầu) — TDP đang lọc ở thanh bên, số thửa theo trạng thái ở chú giải trên bản đồ.
-h2, h3, _ = st.columns([1.3, 1, 3.7], vertical_alignment='bottom')   # ô Tờ rộng đủ: nhãn tờ không cắt ở 1366 px (T6-109)
+# Hai bên (04/11/2026, người dùng yêu cầu): trái bản đồ, phải cột thông tin — ô Tờ + So với bộ ở đầu cột phải (trước là hàng riêng
+# trên bản đồ), rồi Cần quy chủ, thẻ thửa. Cột phải rộng 3/10 nên ô Tờ cả cột: nhãn tờ không cắt ở 1366 px (T6-109). Lỗi đọc tờ / bảng
+# hiện ở đầu cột bản đồ. Dòng "TDP … · phiên …" và câu số liệu tờ bỏ 03/11/2026 — TDP đang lọc ở thanh bên, số thửa ở chú giải bản đồ.
+c_map, c_cot = st.columns([7, 3], gap='small')
+# Cột phải cao bằng khung bản đồ (560 px, st_folium bên dưới) và tự cuộn bên trong: bản đồ và thông tin luôn cùng trong tầm mắt, không
+# phải cuộn cả trang (04/11/2026).
+c_the = c_cot.container(height=560, border=False)
+h2, h3 = c_the.columns([3, 2]) if len(phu_list) > 1 else (c_the, c_the)    # Tờ + So với bộ một hàng (04/11/2026)
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
 if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_list:
@@ -1287,7 +1292,7 @@ if dot_list and KHO:
     try:
         gd1 = _nap_gd1_kho(cac, tdp_chon)
     except KhoLoi as e:
-        st.error(f'Không đọc được kết quả Bước 1 trên kho: {thong_bao.cau_loi(e)}')
+        c_map.error(f'Không đọc được kết quả Bước 1 trên kho: {thong_bao.cau_loi(e)}')
 elif dot_list:
     cac = tuple((tdp, str(BD.duong_dan_gd1(m)), BD.duong_dan_gd1(m).stat().st_mtime) for tdp, m in dot_theo_tdp.items())
     gd1 = _nap_gd1(cac, tdp_chon)
@@ -1321,7 +1326,7 @@ if KHO:
         cn_mtime = t_cn.phien_ban if t_cn else 0
         cap_nhat = _nap_cap_nhat_kho(t_cn.id, cn_mtime) if t_cn else {}
     except KhoLoi as e:
-        st.error(f'Không đọc được bảng cập nhật trên kho: {thong_bao.cau_loi(e)}')
+        c_map.error(f'Không đọc được bảng cập nhật trên kho: {thong_bao.cau_loi(e)}')
         st.stop()
     # Thửa tab này vừa tự lưu đè lên bảng đã nạp tới khi phiên bản bảng trên kho đổi (hết 20 s nhớ _tep_cap_nhat thì đọc lại cả bảng):
     # khỏi đọc lại cả bảng sau mỗi ô — rà soát T7-201, trước 29/10/2026 mỗi ô 3 đọc Sheets, nhập nhanh chạm hạn mức 60 đọc/phút/người
@@ -1334,18 +1339,18 @@ else:
     try:
         cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
     except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
-        st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {thong_bao.cau_loi(e)}')
+        c_map.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {thong_bao.cau_loi(e)}')
         st.stop()
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}
 if tj.get('loi'):
-    st.error(f'Tờ {so_to} ({_ten_bo(chinh)}): {tj["loi"]}')
+    c_map.error(f'Tờ {so_to} ({_ten_bo(chinh)}): {tj["loi"]}')
 thua = BD.ghep(tj, gd1, cap_nhat, tdp_chon)
 thua_phu = []
 if bo_phu and so_to in to_theo_bo[bo_phu]:
     tj_phu = _tj(so_to, bo_phu)
     if tj_phu.get('loi'):
-        st.error(f'Tờ {so_to} ({_ten_bo(bo_phu)}): {tj_phu["loi"]}')
+        c_map.error(f'Tờ {so_to} ({_ten_bo(bo_phu)}): {tj_phu["loi"]}')
     thua_phu = BD.ghep(tj_phu, {}, {})
     BD.ghep_hai_bo(thua, thua_phu)                 # gắn 'doi_ung' vào thửa bộ chính (ô thông tin thửa, viền "khác" trên bản đồ)
 # ---------------------------------------------------------------- 3. Bản đồ (trái) + thông tin thửa và ô cập nhật (phải)
@@ -1360,7 +1365,6 @@ khung = BD.khung_bao_wgs84(thua) or BD.khung_bao_wgs84(thua_phu)
 tam = [(khung[0][0] + khung[1][0]) / 2, (khung[0][1] + khung[1][1]) / 2] if khung else [21.27, 106.1]
 bo_js = {'chinh': {'ma': chinh, 'ten': _ten_bo(chinh), 'mau': BO['bo'][chinh]['mau']},
          'phu': {'ma': bo_phu, 'ten': _ten_bo(bo_phu), 'mau': BO['bo'][bo_phu]['mau']} if thua_phu else None}
-c_map, c_the = st.columns([7, 3], gap='small')
 with c_map:
     m = folium.Map(location=tam, zoom_start=17, tiles=None, control_scale=False, max_zoom=22, attributionControl=False)
     m._id = 'bando'                                      # id cố định: HTML không đổi giữa các lượt → st_folium không vẽ lại iframe khi bấm thửa
@@ -1451,176 +1455,189 @@ def _bang_dgn(p):
 
 
 with c_the:
+    # Cột phải kiểu ChatGPT (04/11/2026, người dùng yêu cầu làm lại cả cột): hai thẻ viền xám bo 12 px — Cần quy chủ (tiêu đề + công tắc,
+    # thanh tiến độ, ô Tờ / Thửa một hàng không nhãn) và thẻ thửa (tiêu đề + nhãn trạng thái + 📍, các mục Bước 1 / Bản đồ / Cập nhật);
+    # chưa chọn thửa thì thẻ trống có biểu tượng. Dòng thông tin: nhãn xám 13 px, giá trị đen, vạch ngăn #f0f0f0; tên mục chữ hoa 11 px.
     st.markdown("""<style>
-    .tt-chip{display:inline-block;padding:2px 10px;border-radius:10px;color:#fff;font-size:12px;font-weight:600;vertical-align:middle}
-    .tt-dong{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid rgba(128,128,128,.15);font-size:13px}
-    .tt-dong span{color:#777;flex:none}.tt-dong b{font-weight:600;text-align:right;word-break:break-word}
-    .tt-khoi{font-size:12px;color:#777;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 2px}
-    .tt-2c{width:100%;border-collapse:collapse;font-size:13px}.tt-2c th{text-align:right;font-weight:600;padding:2px 4px;border-bottom:1px solid rgba(128,128,128,.3)}
-    .tt-2c td{padding:2px 4px;border-bottom:1px solid rgba(128,128,128,.15);text-align:right;word-break:break-word}.tt-2c td:first-child{color:#777;text-align:left}
-    .tt-2c td.khac{background:rgba(255,213,79,.35);font-weight:600}
+    .tt-chip{display:inline-block;padding:2px 10px;border-radius:999px;color:#fff;font-size:12px;font-weight:500;vertical-align:middle}
+    .tt-dong{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #f0f0f0;font-size:13px}
+    .tt-dong:last-child{border-bottom:none}
+    .tt-dong span{color:#8f8f8f;flex:none}.tt-dong b{font-weight:500;color:#0d0d0d;text-align:right;word-break:break-word}
+    .tt-khoi{font-size:11px;font-weight:600;color:#8f8f8f;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 4px}
+    .tt-2c{width:100%;border-collapse:collapse;font-size:13px}.tt-2c th{text-align:right;font-weight:600;padding:5px 4px;border-bottom:1px solid #e5e5e5}
+    .tt-2c td{padding:5px 4px;border-bottom:1px solid #f0f0f0;text-align:right;word-break:break-word}.tt-2c td:first-child{color:#8f8f8f;text-align:left}
+    .tt-2c td.khac{background:#fff7d6;font-weight:600}
+    .tt-trong{text-align:center;color:#8f8f8f;font-size:14px;padding:22px 8px}
+    .tt-trong .bt{font-family:'Material Symbols Rounded';font-size:34px;line-height:1;display:block;margin-bottom:8px;color:#b4b4b4;
+      font-variation-settings:'FILL' 0,'wght' 300}
     </style>""", unsafe_allow_html=True)
     # ---- Cần quy chủ: thửa Bước 1 chưa có chủ (Đất ở / NN - Chưa có chủ, Đất khác không tên); chọn tờ → thửa để mở trên bản đồ
     ds_qc = BD.danh_sach_quy_chu(gd1, cap_nhat, tdp_chon)
     con_qc = sum(1 for r in ds_qc if not r['Đã quy chủ'])
     if dot_list:
-        q1, q2 = st.columns([3, 2], vertical_alignment='center')
-        q1.markdown(f'**Cần quy chủ** · còn {con_qc}/{len(ds_qc)} thửa')
-        an_xong = q2.checkbox('Ẩn đã quy chủ', value=True, key='qc_an_xong')
-        ds = [r for r in ds_qc if not an_xong or not r['Đã quy chủ']]
-        if not ds:
-            st.success('Không còn thửa nào cần quy chủ.')
-        else:
-            theo_to = {}
-            for r in ds:
-                theo_to.setdefault(str(r['Tờ']), []).append(r)
-            to_qc_ds = paths.sap_xep_to(theo_to)
-            q1, q2 = st.columns([2, 3])
-            # đổi "Tờ bản đồ" → ô Tờ ở đây theo tờ đang xem (T6-303); tự chọn tờ khác ở đây thì giữ tới khi tờ đang xem đổi
-            _theo_goc('qc_to', str(so_to), str(so_to) if str(so_to) in to_qc_ds else to_qc_ds[0], lua_chon=to_qc_ds)
-            to_qc = q1.selectbox('Tờ', to_qc_ds, key='qc_to',
-                                 format_func=lambda t: f'{t} · {len(theo_to[t])} thửa' + ('' if t in to_list else ' (chưa có bản đồ)'))
-            nhan_qc = {r['Mã tờ-thửa']: f"{r['Thửa']} · {r['Loại đất']} · {_m2(r['Diện tích'])} · {r['Sheet']}"
-                                        + (f" · đã quy chủ: {r['Chủ xác minh']}" if r['Đã quy chủ'] else '') for r in theo_to[to_qc]}
-            # format_func trả chính khóa lạ (không phải nhãn 'Chọn thửa…') để Streamlit đặt lại ô khi giá trị cũ của trình duyệt
-            # không còn trong danh sách (thửa vừa quy chủ bị ẩn, đổi tờ); vẫn kiểm `in nhan_qc` cho chắc.
-            khoa_qc = q2.selectbox('Thửa', [''] + list(nhan_qc), key='qc_thua', format_func=lambda k: nhan_qc.get(k, k or 'Chọn thửa…'))
-            if khoa_qc not in nhan_qc:
-                khoa_qc = ''
-            if not khoa_qc:
-                st.session_state.pop('qc_chon_truoc', None)          # về "Chọn thửa…" → chọn lại cùng thửa vẫn mở được
-            elif st.session_state.get('qc_chon_truoc') != khoa_qc:   # chỉ xử lý khi chọn thửa khác
-                st.session_state['qc_chon_truoc'] = khoa_qc
-                tj_qc = _tj(to_qc, chinh) if to_qc in to_theo_bo[chinh] else None
-                if tj_qc is None:
-                    st.warning(f'Tờ {to_qc} chưa được đọc từ file bản đồ ({_ten_bo(chinh)}) nên chưa mở được trên bản đồ.')
-                elif not any(BD.ma_to_thua(tj_qc['to'], t['so_thua']) == khoa_qc for t in tj_qc['thua']):
-                    st.warning(f'Thửa {khoa_qc} có trong Bước 1 nhưng không có trên bản vẽ tờ {to_qc} '
-                               f'(xem đối chiếu "Trong Bước 1, không thấy trên bản đồ" ở cuối trang).')
-                else:
-                    st.session_state['thua_doi'] = {'to': to_qc, 'ma_to_thua': khoa_qc}
-                    st.session_state['tim_thua'] = {'to': to_qc, 'thua': khoa_qc.partition('_')[2]}
-                    if to_qc != str(so_to):
-                        st.session_state['to_doi'] = to_qc
-                    st.rerun()
-        st.divider()
+        with st.container(border=True, key='the_quy_chu'):
+            q1, q2 = st.columns([3, 2], vertical_alignment='center')
+            q1.markdown(f'**Cần quy chủ** · còn {con_qc}')                  # tổng số ở thanh tiến độ dưới
+            an_xong = q2.toggle('Ẩn đã quy chủ', value=True, key='qc_an_xong')
+            if ds_qc:
+                st.progress(1 - con_qc / len(ds_qc), text=f'Đã quy chủ {len(ds_qc) - con_qc}/{len(ds_qc)} thửa')
+            ds = [r for r in ds_qc if not an_xong or not r['Đã quy chủ']]
+            if not ds:
+                st.success('Không còn thửa nào cần quy chủ.')
+            else:
+                theo_to = {}
+                for r in ds:
+                    theo_to.setdefault(str(r['Tờ']), []).append(r)
+                to_qc_ds = paths.sap_xep_to(theo_to)
+                q1, q2 = st.columns([2, 3])            # ô Tờ / Thửa không nhãn: nhãn trong ô tự nói (Tờ 81 · 3 thửa / Chọn thửa…)
+                # đổi "Tờ bản đồ" → ô Tờ ở đây theo tờ đang xem (T6-303); tự chọn tờ khác ở đây thì giữ tới khi tờ đang xem đổi
+                _theo_goc('qc_to', str(so_to), str(so_to) if str(so_to) in to_qc_ds else to_qc_ds[0], lua_chon=to_qc_ds)
+                to_qc = q1.selectbox('Tờ', to_qc_ds, key='qc_to', label_visibility='collapsed',
+                                     format_func=lambda t: f'Tờ {t} · {len(theo_to[t])} thửa' + ('' if t in to_list else ' (chưa có bản đồ)'))
+                nhan_qc = {r['Mã tờ-thửa']: f"{r['Thửa']} · {r['Loại đất']} · {_m2(r['Diện tích'])} · {r['Sheet']}"
+                                            + (f" · đã quy chủ: {r['Chủ xác minh']}" if r['Đã quy chủ'] else '') for r in theo_to[to_qc]}
+                # format_func trả chính khóa lạ (không phải nhãn 'Chọn thửa…') để Streamlit đặt lại ô khi giá trị cũ của trình duyệt
+                # không còn trong danh sách (thửa vừa quy chủ bị ẩn, đổi tờ); vẫn kiểm `in nhan_qc` cho chắc.
+                khoa_qc = q2.selectbox('Thửa', [''] + list(nhan_qc), key='qc_thua', label_visibility='collapsed', format_func=lambda k: nhan_qc.get(k, k or 'Chọn thửa…'))
+                if khoa_qc not in nhan_qc:
+                    khoa_qc = ''
+                if not khoa_qc:
+                    st.session_state.pop('qc_chon_truoc', None)          # về "Chọn thửa…" → chọn lại cùng thửa vẫn mở được
+                elif st.session_state.get('qc_chon_truoc') != khoa_qc:   # chỉ xử lý khi chọn thửa khác
+                    st.session_state['qc_chon_truoc'] = khoa_qc
+                    tj_qc = _tj(to_qc, chinh) if to_qc in to_theo_bo[chinh] else None
+                    if tj_qc is None:
+                        st.warning(f'Tờ {to_qc} chưa được đọc từ file bản đồ ({_ten_bo(chinh)}) nên chưa mở được trên bản đồ.')
+                    elif not any(BD.ma_to_thua(tj_qc['to'], t['so_thua']) == khoa_qc for t in tj_qc['thua']):
+                        st.warning(f'Thửa {khoa_qc} có trong Bước 1 nhưng không có trên bản vẽ tờ {to_qc} '
+                                   f'(xem đối chiếu "Trong Bước 1, không thấy trên bản đồ" ở cuối trang).')
+                    else:
+                        st.session_state['thua_doi'] = {'to': to_qc, 'ma_to_thua': khoa_qc}
+                        st.session_state['tim_thua'] = {'to': to_qc, 'thua': khoa_qc.partition('_')[2]}
+                        if to_qc != str(so_to):
+                            st.session_state['to_doi'] = to_qc
+                        st.rerun()
 
     # ---- thẻ thửa đang chọn
-    if p_phu_rieng:
-        t = p_phu_rieng
-        h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
-        h1_.markdown(f'#### Tờ {so_to} · thửa {t["so_thua"] if t["so_thua"] is not None else "(không số)"} '
-                     f'<span class="tt-chip" style="background:{_esc(BO["bo"][bo_phu]["mau"])}">chỉ có ở {_esc(_ten_bo(bo_phu))}</span>', unsafe_allow_html=True)
-        h2_.link_button('', f'https://www.google.com/maps?q={t["tam"][1]},{t["tam"][0]}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
-        st.caption(f'Không ghép được với thửa nào của {_ten_bo(chinh)} (theo số thửa hay vị trí). Không có thông tin Bước 1 và không cập nhật được ở đây.')
-        dt = ([('Diện tích', _m2(t.get('dien_tich')))] if _dt_gop((t.get('dien_tich'), t.get('dien_tich_tinh')))
-              else [('Diện tích nhãn', _m2(t.get('dien_tich'))), ('Diện tích tính', _m2(t.get('dien_tich_tinh')))])
-        st.markdown('<div class="tt-khoi">Bản đồ · ' + _esc(_ten_bo(bo_phu)) + '</div>' + _dong('Chủ ghi trên bản đồ', t.get('chu')) + _dong('Loại đất', t.get('ma_loai_dat')) +
-                    ''.join(_dong(a, b) for a, b in dt) +
-                    _dong('Địa chỉ', t.get('dia_chi')) + (_dong('Cảnh báo', t.get('canh_bao')) if t.get('canh_bao') else ''), unsafe_allow_html=True)
-    elif not p:
-        st.caption('Bấm vào một thửa trên bản đồ để xem và cập nhật.' + (f' Viền {_ten_bo(bo_phu)} nét đứt dài; bảng lớp (nút ▣ bên trái) để bật/tắt từng bộ, gạt so sánh.' if thua_phu else ''))
-    else:
-        so_thua = p.get('so_thua')
-        h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
-        h1_.markdown(f'#### Tờ {_esc(str(p.get("to")))} · thửa {_esc(str(so_thua)) if so_thua != "" else "(không số)"} '
-                     f'<span class="tt-chip" style="background:{_esc(str(p.get("mau")))}">{_esc(str(p.get("trang_thai")))}</span>', unsafe_allow_html=True)
-        h2_.link_button('', f'https://www.google.com/maps?q={p.get("tam_lat")},{p.get("tam_lon")}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
-        if p.get('ly_do_ra_soat'):
-            st.warning(p['ly_do_ra_soat'])
-        st.markdown('<div class="tt-khoi">Bước 1</div>' + (
-            _dong('Mã tờ-thửa', p.get('ma_to_thua')) + _dong('Chủ', p.get('chu_gd1')) +
-            _dong('Loại đất', ' | '.join(filter(None, [p.get('loai_dat_gd1'), p.get('ten_loai_dat_gd1')]))) +
-            _dong('Diện tích', f'{p["dien_tich_gd1"]} m²' if p.get('dien_tich_gd1') else '') +
-            _dong('Địa chỉ', p.get('dia_chi')) + _dong('Sheet', p.get('sheet_nguon')) +
-            (_dong('Tổ dân phố', p.get('tdp') + (f' (có cả ở {p["trung_tdp"]})' if p.get('trung_tdp') else '')) if p.get('tdp') else '')
-            if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong kết quả Bước 1</span><b></b></div>'),
-            unsafe_allow_html=True)
-        st.markdown(_bang_dgn(p), unsafe_allow_html=True)
-
-        khoa = p.get('ma_to_thua') or ''
-        if not khoa:
-            st.markdown('<div class="tt-khoi">Cập nhật từ thực địa</div>', unsafe_allow_html=True)
-            st.info('Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn.')
-        elif p.get('trang_thai') == 'TDP khác':
-            st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Thôn / TDP* ở thanh bên để cập nhật.')
+    with st.container(border=True, key='the_thua'):
+        if p_phu_rieng:
+            t = p_phu_rieng
+            h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
+            h1_.markdown(f'#### Tờ {so_to} · thửa {t["so_thua"] if t["so_thua"] is not None else "(không số)"} '
+                         f'<span class="tt-chip" style="background:{_esc(BO["bo"][bo_phu]["mau"])}">chỉ có ở {_esc(_ten_bo(bo_phu))}</span>', unsafe_allow_html=True)
+            h2_.link_button('', f'https://www.google.com/maps?q={t["tam"][1]},{t["tam"][0]}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
+            st.caption(f'Không ghép được với thửa nào của {_ten_bo(chinh)} (theo số thửa hay vị trí). Không có thông tin Bước 1 và không cập nhật được ở đây.')
+            dt = ([('Diện tích', _m2(t.get('dien_tich')))] if _dt_gop((t.get('dien_tich'), t.get('dien_tich_tinh')))
+                  else [('Diện tích nhãn', _m2(t.get('dien_tich'))), ('Diện tích tính', _m2(t.get('dien_tich_tinh')))])
+            st.markdown('<div class="tt-khoi">Bản đồ · ' + _esc(_ten_bo(bo_phu)) + '</div>' + _dong('Chủ ghi trên bản đồ', t.get('chu')) + _dong('Loại đất', t.get('ma_loai_dat')) +
+                        ''.join(_dong(a, b) for a, b in dt) +
+                        _dong('Địa chỉ', t.get('dia_chi')) + (_dong('Cảnh báo', t.get('canh_bao')) if t.get('canh_bao') else ''), unsafe_allow_html=True)
+        elif not p:
+            st.markdown('<div class="tt-trong"><span class="bt">touch_app</span>Bấm vào một thửa trên bản đồ để xem và cập nhật.</div>',
+                        unsafe_allow_html=True)
+            if thua_phu:
+                st.caption(f'Viền {_ten_bo(bo_phu)} nét đứt dài; bảng lớp (nút ▣ bên trái) để bật/tắt từng bộ, gạt so sánh.')
         else:
-            cn = cap_nhat.get(khoa, {})
-            chu_gd1 = p.get('chu_gd1') or ''
-            # Bước 1 đã có chủ → chỉ cần xác nhận: ô chủ điền sẵn tên Bước 1, khối cập nhật thu gọn. Chưa có chủ (sheet "Chưa có chủ",
-            # "Đất khác" không tên, không có trong Bước 1) → cần điền từ thực địa, khối mở sẵn.
-            can_dien = not chu_gd1
-            if can_dien:
-                st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
+            so_thua = p.get('so_thua')
+            h1_, h2_ = st.columns([6, 1], vertical_alignment='center')
+            h1_.markdown(f'#### Tờ {_esc(str(p.get("to")))} · thửa {_esc(str(so_thua)) if so_thua != "" else "(không số)"} '
+                         f'<span class="tt-chip" style="background:{_esc(str(p.get("mau")))}">{_esc(str(p.get("trang_thai")))}</span>', unsafe_allow_html=True)
+            h2_.link_button('', f'https://www.google.com/maps?q={p.get("tam_lat")},{p.get("tam_lon")}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
+            if p.get('ly_do_ra_soat'):
+                st.warning(p['ly_do_ra_soat'])
+            st.markdown('<div class="tt-khoi">Bước 1</div>' + (
+                _dong('Mã tờ-thửa', p.get('ma_to_thua')) + _dong('Chủ', p.get('chu_gd1')) +
+                _dong('Loại đất', ' | '.join(filter(None, [p.get('loai_dat_gd1'), p.get('ten_loai_dat_gd1')]))) +
+                _dong('Diện tích', f'{p["dien_tich_gd1"]} m²' if p.get('dien_tich_gd1') else '') +
+                _dong('Địa chỉ', p.get('dia_chi')) + _dong('Sheet', p.get('sheet_nguon')) +
+                (_dong('Tổ dân phố', p.get('tdp') + (f' (có cả ở {p["trung_tdp"]})' if p.get('trung_tdp') else '')) if p.get('tdp') else '')
+                if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong kết quả Bước 1</span><b></b></div>'),
+                unsafe_allow_html=True)
+            st.markdown(_bang_dgn(p), unsafe_allow_html=True)
+
+            khoa = p.get('ma_to_thua') or ''
+            if not khoa:
+                st.markdown('<div class="tt-khoi">Cập nhật từ thực địa</div>', unsafe_allow_html=True)
+                st.info('Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn.')
+            elif p.get('trang_thai') == 'TDP khác':
+                st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Thôn / TDP* ở thanh bên để cập nhật.')
             else:
-                st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chọn *Đã xác minh* để xác nhận; chỉ sửa tên nếu thực địa khác.')
-            # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
-            # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
-            # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
-            # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
-            # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
-            goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
-            k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
-            XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
-            # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
-            # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
-            khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
-            for c, ds in (('Xác minh chủ', XM), ('Tình trạng cấp GCN', GCN)):
-                if khoi_tao[c] not in ds:
-                    st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
-                    khoi_tao[c] = ''
-            # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
-            g = st.session_state.get('cn_goc')
-            if g is None or g[0] != k or k + 'chu' not in st.session_state:
-                g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
-            khoi_tao_ve, cn_ve = g[1], g[2]
-            for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
-                st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
-                           + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
-            with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
-                gia_tri = {
-                    'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
-                    'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao_ve['Xác minh chủ']), key=k + 'xm'),
-                    'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao_ve['Tình trạng cấp GCN']), key=k + 'gcn'),
-                    'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao_ve['Số điện thoại'], key=k + 'dt'),
-                    'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
-                }
-                doi = [c for c in BD.CAP_NHAT_SUA if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
-                if doi:
-                    ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi: giá trị mới nhất, không ghi trả về cũ
-                    loi = BD.kiem_cap_nhat(ghi)
-                    if loi:
-                        for e in loi:
-                            st.error(e + ' — chưa lưu.')
-                    else:
-                        try:
-                            if KHO:
-                                k_kho, b_kho = _ket_noi_kho()
-                                ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
-                                rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong,
-                                                              t=t_cn)      # bảng đã biết (ID không đổi): khỏi hỏi lại kho
-                                if t_cn and not kq.xung_dot:          # ghi đủ: giữ bản vừa lưu, không đọc lại cả bảng
-                                    moc = (t_cn.id, cn_mtime)
-                                    cu = vua_luu[1] if vua_luu and vua_luu[0] == moc else {}
-                                    st.session_state['cn_vua_luu'] = (moc, {**cu, khoa: rec})
-                                else:                                  # bảng vừa tạo / có ô không ghi được → đọc lại
-                                    _tep_cap_nhat.clear()
-                                    _nap_cap_nhat_kho.clear()
-                                st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
-                            else:
-                                BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
-                            st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
-                            st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''),
-                                     icon=':material/error:' if KHO and kq.xung_dot else ':material/check_circle:')
-                            st.rerun()
-                        except PermissionError:
-                            st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
-                        except OSError as e:
-                            st.error(f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa '
-                                     'lại ô để lưu lại.')
-                        except KhoLoi as e:
-                            st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
-                st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
+                cn = cap_nhat.get(khoa, {})
+                chu_gd1 = p.get('chu_gd1') or ''
+                # Bước 1 đã có chủ → chỉ cần xác nhận: ô chủ điền sẵn tên Bước 1, khối cập nhật thu gọn. Chưa có chủ (sheet "Chưa có chủ",
+                # "Đất khác" không tên, không có trong Bước 1) → cần điền từ thực địa, khối mở sẵn.
+                can_dien = not chu_gd1
+                if can_dien:
+                    st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
+                else:
+                    st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chọn *Đã xác minh* để xác nhận; chỉ sửa tên nếu thực địa khác.')
+                # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
+                # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
+                # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
+                # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
+                # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
+                goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
+                k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
+                XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
+                # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
+                # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
+                khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
+                for c, ds in (('Xác minh chủ', XM), ('Tình trạng cấp GCN', GCN)):
+                    if khoi_tao[c] not in ds:
+                        st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
+                        khoi_tao[c] = ''
+                # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
+                g = st.session_state.get('cn_goc')
+                if g is None or g[0] != k or k + 'chu' not in st.session_state:
+                    g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
+                khoi_tao_ve, cn_ve = g[1], g[2]
+                for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
+                    st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
+                               + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
+                with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
+                    gia_tri = {
+                        'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
+                        'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao_ve['Xác minh chủ']), key=k + 'xm', placeholder='Chưa chọn'),
+                        'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao_ve['Tình trạng cấp GCN']), key=k + 'gcn', placeholder='Chưa chọn'),
+                        'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao_ve['Số điện thoại'], key=k + 'dt'),
+                        'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
+                    }
+                    doi = [c for c in BD.CAP_NHAT_SUA if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
+                    if doi:
+                        ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi: giá trị mới nhất, không ghi trả về cũ
+                        loi = BD.kiem_cap_nhat(ghi)
+                        if loi:
+                            for e in loi:
+                                st.error(e + ' — chưa lưu.')
+                        else:
+                            try:
+                                if KHO:
+                                    k_kho, b_kho = _ket_noi_kho()
+                                    ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
+                                    rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong,
+                                                                  t=t_cn)      # bảng đã biết (ID không đổi): khỏi hỏi lại kho
+                                    if t_cn and not kq.xung_dot:          # ghi đủ: giữ bản vừa lưu, không đọc lại cả bảng
+                                        moc = (t_cn.id, cn_mtime)
+                                        cu = vua_luu[1] if vua_luu and vua_luu[0] == moc else {}
+                                        st.session_state['cn_vua_luu'] = (moc, {**cu, khoa: rec})
+                                    else:                                  # bảng vừa tạo / có ô không ghi được → đọc lại
+                                        _tep_cap_nhat.clear()
+                                        _nap_cap_nhat_kho.clear()
+                                    st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
+                                else:
+                                    BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
+                                st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
+                                st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''),
+                                         icon=':material/error:' if KHO and kq.xung_dot else ':material/check_circle:')
+                                st.rerun()
+                            except PermissionError:
+                                st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
+                            except OSError as e:
+                                st.error(f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa '
+                                         'lại ô để lưu lại.')
+                            except KhoLoi as e:
+                                st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
+                    st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
 
 # Khối gập "Tờ N: thông tin đọc từ bản vẽ, tải KML, đối chiếu Bước 1" (nguồn / thống kê đọc DGN, ⬇ Tải KML, bảng đối chiếu Bước 1 và so
 # sánh hai bộ + ⬇ Excel) bỏ 03/11/2026 theo yêu cầu người dùng. scripts/ban_do/kml.py, BD.doi_chieu / so_sanh_bo / dem_trang_thai giữ
