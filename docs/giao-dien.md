@@ -42,11 +42,11 @@ chay_giao_dien.bat
 
 ### 2.1 Thu gọn / mở
 
-- Mặc định `initial_sidebar_state="collapsed"`, mở sẵn khi chưa có địa bàn.
+- Luôn thu gọn mỗi lần mở / tải lại trang (`initial_sidebar_state="collapsed"`, kể cả khi chưa có địa bàn — trước 04/11/2026 chưa có địa bàn thì mở sẵn); chuyển trang trong app không thu lại thanh bên người dùng vừa mở.
 - Thu gọn thì CSS trong `app.py` — `st.html` chỉ có `<style>`, không chiếm chỗ — giữ `section[data-collapsed="true"]` thành dải 60 px: nút » mở thanh bên ở trên cùng rồi biểu tượng trang, rê chuột hiện tên. Dải nằm dưới header (z 999990); nút » (`stExpandSidebarButton`, thuộc header) đặt `position: fixed` giữa dải (03/11/2026 — trước nằm ngoài dải, đầu vùng trang). Bản chỉ Rà soát OCR không có danh sách trang: dải chỉ có » (trước không có dải, » nằm đè mép trang).
 - Header của Streamlit (nền trắng, cao 60 px, nằm đè lên đầu vùng trang) trong suốt và không nhận chuột — kể cả phần tử con (thanh công cụ con tự bật lại chuột) — trừ nút » và ô Running/Stop (`stStatusWidget`); trước 03/11/2026 header che nhãn hàng ô đầu trang Rà soát OCR (*Phiên*, *Bảng rà soát*…, trang đặt đệm trên nhỏ). Đệm vùng trang mọi trang `1.5rem 1.5rem 2rem` (mặc định Streamlit 6rem trên, 5rem hai bên); trang Rà soát OCR đặt riêng đệm trên / dưới nhỏ hơn.
 - `st.html` không bật JavaScript nên frontend lọc nội dung bằng DOMPurify: trong `<style>` (kể cả chú thích CSS) không được có `<` liền chữ, `/` hay `!` — DOMPurify gỡ cả thẻ style, CSS không vào trang. Từ 25/10 tới 29/10/2026 một chú thích `<header data-testid=…>` làm dải 60 px không bao giờ hiện, thanh bên thu gọn chỉ còn nút » (rà soát T6-101; test `test_rs_giao_dien.py::TestC4aChayBuoc` và `test_app_thanh_ben_thu_gon_con_bieu_tuong` canh).
-- Streamlit nhớ lựa chọn thu/mở trong `localStorage["stSidebarCollapsed-"]` và ưu tiên nó hơn mặc định.
+- Streamlit nhớ lựa chọn thu/mở trong `localStorage["stSidebarCollapsed-…"]` và ưu tiên nó hơn mặc định, nên `app.THU_GON_JS` (`st.html(unsafe_allow_javascript=True)` trong khối `st.container(key="thanh_ben_js")` ẩn bằng CSS) chạy một lần mỗi lần tải trang (cờ `window.__gtddThuGon`): ghi `true` vào mọi khóa `stSidebarCollapsed-…` ngay và lúc `pagehide` để lần tải sau thu gọn ngay, không nháy; thanh bên còn mở thì bấm nút « (`stSidebarCollapseButton`) — 04/11/2026, người dùng yêu cầu.
 
 ### 2.2 Dòng Phiên bản
 
