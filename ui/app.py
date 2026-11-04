@@ -110,16 +110,18 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
 # Chạy một lần mỗi lần tải trang (cờ window — chuyển trang trong app không tải lại nên giữ lựa chọn của người dùng): ghi "đã thu" vào
 # mọi khóa stSidebarCollapsed-… ngay và lúc rời trang (pagehide) để lần tải sau frontend đọc ra thu gọn ngay, không nháy; thanh bên vẫn
 # đang mở (khóa cũ là "mở") thì bấm nút « của Streamlit. Khối chứa ẩn bằng CSS (.st-key-thanh_ben_js) — script vẫn chạy.
+# Script st.html qua DOMPurify: có "<" dính liền chữ/số/"/"/"!" (vd. i<n, n<40) là cả thẻ <script> bị xóa, không chạy, không báo lỗi
+# (04/11/2026: bản đầu dính lỗi này nên thanh bên vẫn mở) — không viết "<" như thế trong script (test_ui_pages kiểm).
 THU_GON_JS = """<script>(function(){
  if(window.__gtddThuGon) return; window.__gtddThuGon=true;
  const P='stSidebarCollapsed-';
- const ghi=()=>{try{const ks=[P]; for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(k&&k.startsWith(P)) ks.push(k);}
+ const ghi=()=>{try{const ks=[P, ...Object.keys(localStorage).filter(k=>k.startsWith(P))];
    ks.forEach(k=>localStorage.setItem(k,'true'));}catch(e){}};
  ghi(); window.addEventListener('pagehide',ghi);
- let n=0; const thu=()=>{const s=document.querySelector('section[data-testid=stSidebar]');
+ let n=40; const thu=()=>{const s=document.querySelector('section[data-testid=stSidebar]');
    if(s&&s.getAttribute('data-collapsed')==='true') return;
    const b=s&&document.querySelector('[data-testid=stSidebarCollapseButton] button'); if(b){b.click(); return;}
-   if(++n<40) setTimeout(thu,50);};
+   if(--n) setTimeout(thu,50);};
  thu();
 })();</script>"""
 with st.container(key='thanh_ben_js'):
