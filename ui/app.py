@@ -47,6 +47,8 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # Thanh bước của trang Chạy bước (key excel_stage_sel / ocr_stage_sel) cao 44 px, chữ 15 px, biểu tượng trạng thái 20 px (03/11/2026).
 # Thanh bước kiểu ChatGPT (04/11/2026): rãnh xám #f4f4f4 bo tròn hẳn, các bước không viền; bước đang chọn là viên trắng có bóng nhẹ.
 # Nút ▶ Chạy của trang Chạy bước (key excel_chay / ocr_chay): viên đen theo theme, cao 40 px, đệm ngang 22 px (04/11/2026).
+# Hàng bộ của khối File bản đồ (key hang_bo_dgn, trang Bản đồ): nút biểu tượng ＋ / ⚙ / ? (popover) bỏ mũi tên ▾, cao 40 px bằng ô chọn
+# (04/11/2026). Đặt ở đây, không st.html trong trang: st.html chỉ có style nằm cùng vùng với toast nên lượt vẽ sau "Đã lưu thửa …" sẽ đè toast.
 # Gợi ý chữ Anh của Streamlit trong ô nhập (InputInstructions: "Press Enter to apply" / "Press Enter to submit form") ẩn mọi trang —
 # đè lên chữ trong ô hẹp (03/11/2026, người dùng yêu cầu); Enter vẫn nhận giá trị / gửi form như cũ.
 # Toast kiểu ChatGPT (03/11/2026, người dùng yêu cầu): nền tối #2f2f2f, chữ trắng 14 px, bo 12 px, bóng nhẹ, sát góc trên phải (cách
@@ -114,6 +116,9 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button p { font-size: 15px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] [data-testid="stIconMaterial"] { font-size: 20px; }
 :is(.st-key-excel_chay, .st-key-ocr_chay) button { min-height: 40px; padding: 8px 22px; font-weight: 500; }
+.st-key-hang_bo_dgn [data-testid="stPopoverButton"] div[aria-hidden="true"] { display: none; }
+.st-key-hang_bo_dgn :is([data-testid="stPopoverButton"], [data-testid="stBaseButton-secondary"], [data-testid="stBaseLinkButton-secondary"]) {
+    min-height: 40px; min-width: 40px; padding: 4px 10px; }
 .st-key-thanh_ben_js { display: none; }
 </style>""")
 # Chạy một lần mỗi lần tải trang (cờ window — chuyển trang trong app không tải lại nên giữ lựa chọn của người dùng): ghi "đã thu" vào
