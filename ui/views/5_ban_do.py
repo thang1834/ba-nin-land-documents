@@ -1310,7 +1310,7 @@ c_map, c_cot = tab_bd.columns([7, 3], gap='small')
 # Cột phải cao bằng khung bản đồ (560 px, st_folium bên dưới) và tự cuộn bên trong: bản đồ và thông tin luôn cùng trong tầm mắt, không
 # phải cuộn cả trang (04/11/2026). Key cot_phai: toàn màn hình (datFull trong JS bản đồ) bỏ chiều cao 560 px này để cột cao hết màn hình.
 c_the = c_cot.container(height=560, border=False, key='cot_phai')
-h2, h3 = c_the.columns([3, 2]) if len(phu_list) > 1 else (c_the, c_the)    # Tờ + So với bộ một hàng (04/11/2026)
+h2, h3 = c_the.columns([3, 2]) if phu_list else (c_the, c_the)    # Tờ + So với bộ một hàng (04/11/2026)
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
 if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_list:
@@ -1346,11 +1346,20 @@ if st.session_state.get('to_truoc') != so_to:            # đổi tờ → bỏ 
     st.session_state.pop('thua_truoc', None)
 if 'thua_doi' in st.session_state:                       # bấm dòng ở tab "Cần quy chủ" → mở thửa đó (sau bước bỏ thửa cũ ở trên)
     st.session_state['thua_truoc'] = st.session_state.pop('thua_doi')
-if len(phu_list) > 1:
-    bo_phu = h3.selectbox('So với bộ', phu_list, key='bo_phu', format_func=_ten_bo)
+if phu_list:
+    # Có từ hai bộ: ô chọn bộ so sánh, mục đầu "Không so sánh" (04/11/2026, người dùng yêu cầu — chỉ bộ chính trên bản đồ và thẻ thửa;
+    # trước chỉ có ô khi từ ba bộ, hai bộ thì luôn so). Mặc định bộ phụ đầu như trước; lựa chọn nhớ ở bo_phu_nho (khóa thường) để
+    # sang trang khác rồi quay lại không về mặc định.
+    lua_phu = ['', *phu_list]
+    if st.session_state.get('bo_phu') not in lua_phu:
+        nho = st.session_state.get('bo_phu_nho')
+        st.session_state['bo_phu'] = nho if nho in lua_phu else phu_list[0]
+    bo_phu = h3.selectbox('So với bộ', lua_phu, key='bo_phu', format_func=lambda m: _ten_bo(m) if m else 'Không so sánh')
+    st.session_state['bo_phu_nho'] = bo_phu
+    bo_phu = bo_phu or None
 else:
-    bo_phu = phu_list[0] if phu_list else None
-    h3.caption(f'Bộ chính: **{_ten_bo(chinh)}**' + (f' · so với **{_ten_bo(bo_phu)}**' if bo_phu else ' · chưa có bộ thứ hai'))
+    bo_phu = None
+    h3.caption(f'Bộ chính: **{_ten_bo(chinh)}** · chưa có bộ thứ hai')
 
 if KHO:
     try:
