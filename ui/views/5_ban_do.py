@@ -1542,60 +1542,52 @@ with c_the:
             h1_.markdown(f'#### Tờ {_esc(str(p.get("to")))} · thửa {_esc(str(so_thua)) if so_thua != "" else "(không số)"} '
                          f'<span class="tt-chip" style="background:{_esc(str(p.get("mau")))}">{_esc(str(p.get("trang_thai")))}</span>', unsafe_allow_html=True)
             h2_.link_button('', f'https://www.google.com/maps?q={p.get("tam_lat")},{p.get("tam_lon")}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
-            if p.get('ly_do_ra_soat'):
-                st.warning(p['ly_do_ra_soat'])
-            st.markdown('<div class="tt-khoi">Bước 1</div>' + (
-                _dong('Mã tờ-thửa', p.get('ma_to_thua')) + _dong('Chủ', p.get('chu_gd1')) +
-                _dong('Loại đất', ' | '.join(filter(None, [p.get('loai_dat_gd1'), p.get('ten_loai_dat_gd1')]))) +
-                _dong('Diện tích', f'{p["dien_tich_gd1"]} m²' if p.get('dien_tich_gd1') else '') +
-                _dong('Địa chỉ', p.get('dia_chi')) + _dong('Sheet', p.get('sheet_nguon')) +
-                (_dong('Tổ dân phố', p.get('tdp') + (f' (có cả ở {p["trung_tdp"]})' if p.get('trung_tdp') else '')) if p.get('tdp') else '')
-                if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong kết quả Bước 1</span><b></b></div>'),
-                unsafe_allow_html=True)
-            st.markdown(_bang_dgn(p), unsafe_allow_html=True)
-
-            khoa = p.get('ma_to_thua') or ''
-            if not khoa:
-                st.markdown('<div class="tt-khoi">Cập nhật từ thực địa</div>', unsafe_allow_html=True)
-                st.info('Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn.')
-            elif p.get('trang_thai') == 'TDP khác':
-                st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Thôn / TDP* ở thanh bên để cập nhật.')
-            else:
-                cn = cap_nhat.get(khoa, {})
-                chu_gd1 = p.get('chu_gd1') or ''
-                # Bước 1 đã có chủ → chỉ cần xác nhận: ô chủ điền sẵn tên Bước 1, khối cập nhật thu gọn. Chưa có chủ (sheet "Chưa có chủ",
-                # "Đất khác" không tên, không có trong Bước 1) → cần điền từ thực địa, khối mở sẵn.
-                can_dien = not chu_gd1
-                if can_dien:
-                    st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
+            # Hai tab (04/11/2026, người dùng yêu cầu dễ điền tên khi quy chủ): Quy chủ mở sẵn — ô Chủ sử dụng xác minh ngay đầu thẻ,
+            # không phải cuộn qua Bước 1 / Bản đồ rồi mở khối gập; Thông tin — các mục Bước 1, bảng bản vẽ. Key theo thửa: mở thửa
+            # khác thì về tab Quy chủ, tự lưu (vẽ lại cùng thửa) giữ tab đang xem.
+            t_qc, t_tt = st.tabs([':material/edit: Quy chủ', ':material/info: Thông tin'],
+                                 key=f'the_tab_{p.get("to")}_{so_thua}')
+            with t_qc:
+                khoa = p.get('ma_to_thua') or ''
+                if not khoa:
+                    st.info('Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn.')
+                elif p.get('trang_thai') == 'TDP khác':
+                    st.info(f'Thửa thuộc TDP **{p.get("tdp")}** — ngoài phạm vi đang làm. Đổi *Thôn / TDP* ở thanh bên để cập nhật.')
                 else:
-                    st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chỉ sửa tên nếu thực địa khác.')
-                # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
-                # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
-                # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
-                # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
-                # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
-                goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
-                k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
-                # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
-                # thẻ không tự lưu. Thẻ chỉ hiện Chủ sử dụng xác minh + Ghi chú — bỏ ô Xác minh chủ, Tình trạng cấp GCN, Số điện thoại
-                # (04/11/2026, người dùng yêu cầu); cột vẫn trong CAP_NHAT_THUA, lưu thì ghi lại giá trị đang có (dữ liệu cũ không mất).
-                # Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → trống, không thì kiem_cap_nhat chặn lưu mà không có ô để sửa.
-                khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
-                for c, ds in BD.DROPDOWNS.items():
-                    if khoi_tao[c] not in ds:
-                        khoi_tao[c] = ''
-                # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
-                g = st.session_state.get('cn_goc')
-                if g is None or g[0] != k or k + 'chu' not in st.session_state:
-                    g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
-                khoi_tao_ve, cn_ve = g[1], g[2]
-                for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
-                    st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
-                               + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
-                with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
+                    cn = cap_nhat.get(khoa, {})
+                    chu_gd1 = p.get('chu_gd1') or ''
+                    # Bước 1 đã có chủ → ô chủ điền sẵn tên Bước 1, chỉ sửa khi thực địa khác. Chưa có chủ (sheet "Chưa có chủ", "Đất khác"
+                    # không tên, không có trong Bước 1) → nhắc cần điền từ thực địa.
+                    if not chu_gd1:
+                        st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
+                    else:
+                        st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chỉ sửa tên nếu thực địa khác.')
+                    # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
+                    # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
+                    # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
+                    # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
+                    # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
+                    goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
+                    k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
+                    # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
+                    # thẻ không tự lưu. Thẻ chỉ hiện Chủ sử dụng xác minh + Ghi chú — bỏ ô Xác minh chủ, Tình trạng cấp GCN, Số điện thoại
+                    # (04/11/2026, người dùng yêu cầu); cột vẫn trong CAP_NHAT_THUA, lưu thì ghi lại giá trị đang có (dữ liệu cũ không mất).
+                    # Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → trống, không thì kiem_cap_nhat chặn lưu mà không có ô để sửa.
+                    khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
+                    for c, ds in BD.DROPDOWNS.items():
+                        if khoi_tao[c] not in ds:
+                            khoi_tao[c] = ''
+                    # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
+                    g = st.session_state.get('cn_goc')
+                    if g is None or g[0] != k or k + 'chu' not in st.session_state:
+                        g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
+                    khoi_tao_ve, cn_ve = g[1], g[2]
+                    for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
+                        st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
+                                   + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
                     gia_tri = {
-                        'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
+                        'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu',
+                                                              placeholder='Gõ tên chủ sử dụng rồi Enter'),
                         'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
                     }
                     doi = [c for c in gia_tri if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
@@ -1636,6 +1628,19 @@ with c_the:
                             except KhoLoi as e:
                                 st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
                     st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
+
+            with t_tt:
+                if p.get('ly_do_ra_soat'):
+                    st.warning(p['ly_do_ra_soat'])
+                st.markdown('<div class="tt-khoi">Bước 1</div>' + (
+                    _dong('Mã tờ-thửa', p.get('ma_to_thua')) + _dong('Chủ', p.get('chu_gd1')) +
+                    _dong('Loại đất', ' | '.join(filter(None, [p.get('loai_dat_gd1'), p.get('ten_loai_dat_gd1')]))) +
+                    _dong('Diện tích', f'{p["dien_tich_gd1"]} m²' if p.get('dien_tich_gd1') else '') +
+                    _dong('Địa chỉ', p.get('dia_chi')) + _dong('Sheet', p.get('sheet_nguon')) +
+                    (_dong('Tổ dân phố', p.get('tdp') + (f' (có cả ở {p["trung_tdp"]})' if p.get('trung_tdp') else '')) if p.get('tdp') else '')
+                    if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong kết quả Bước 1</span><b></b></div>'),
+                    unsafe_allow_html=True)
+                st.markdown(_bang_dgn(p), unsafe_allow_html=True)
 
 # Khối gập "Tờ N: thông tin đọc từ bản vẽ, tải KML, đối chiếu Bước 1" (nguồn / thống kê đọc DGN, ⬇ Tải KML, bảng đối chiếu Bước 1 và so
 # sánh hai bộ + ⬇ Excel) bỏ 03/11/2026 theo yêu cầu người dùng. scripts/ban_do/kml.py, BD.doi_chieu / so_sanh_bo / dem_trang_thai giữ
