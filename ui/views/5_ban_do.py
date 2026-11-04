@@ -1542,10 +1542,10 @@ with c_the:
             h1_.markdown(f'#### Tờ {_esc(str(p.get("to")))} · thửa {_esc(str(so_thua)) if so_thua != "" else "(không số)"} '
                          f'<span class="tt-chip" style="background:{_esc(str(p.get("mau")))}">{_esc(str(p.get("trang_thai")))}</span>', unsafe_allow_html=True)
             h2_.link_button('', f'https://www.google.com/maps?q={p.get("tam_lat")},{p.get("tam_lon")}&t=k', icon=':material/location_on:', help='Mở vị trí thửa trong Google Maps (ảnh vệ tinh)')
-            # Hai tab (04/11/2026, người dùng yêu cầu dễ điền tên khi quy chủ): Quy chủ mở sẵn — ô Chủ sử dụng xác minh ngay đầu thẻ,
-            # không phải cuộn qua Bước 1 / Bản đồ rồi mở khối gập; Thông tin — các mục Bước 1, bảng bản vẽ. Key theo thửa: mở thửa
-            # khác thì về tab Quy chủ, tự lưu (vẽ lại cùng thửa) giữ tab đang xem.
-            t_qc, t_tt = st.tabs([':material/edit: Quy chủ', ':material/info: Thông tin'],
+            # Hai tab (04/11/2026, người dùng yêu cầu dễ điền tên khi quy chủ): Thông tin trước (mở sẵn) — các mục Bước 1, bảng bản vẽ;
+            # Quy chủ sau — ô Chủ sử dụng xác minh ngay đầu tab, không phải cuộn qua Bước 1 / Bản đồ rồi mở khối gập (thứ tự Thông tin →
+            # Quy chủ người dùng chốt cùng ngày). Key theo thửa: mở thửa khác thì về tab Thông tin, tự lưu (vẽ lại cùng thửa) giữ tab đang xem.
+            t_tt, t_qc = st.tabs([':material/info: Thông tin', ':material/edit: Quy chủ'],
                                  key=f'the_tab_{p.get("to")}_{so_thua}')
             with t_qc:
                 khoa = p.get('ma_to_thua') or ''
