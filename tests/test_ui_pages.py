@@ -485,6 +485,7 @@ def test_chay_buoc_thanh_buoc_bieu_tuong_va_nut_sang_buoc_ke(dia_ban_tam, monkey
     assert nhan == [':gray[:material/checklist:] 0 · Kiểm tra'] + [f':gray[:material/radio_button_unchecked:] {s} · {t}'
                                                                   for s, t in ((1, 'Phân loại'), (2, 'Sổ theo dõi'), (3, 'Đơn Word'))], nhan
     assert any(m.value == ':gray-badge[:material/checklist: Chỉ kiểm tra, không tạo file]' for m in at.markdown)
+    assert not [c for c in at.checkbox if c.label == 'Gom theo hồ sơ']     # log luôn gom theo hồ sơ, không còn ô tích (04/11/2026)
     assert not any(m.value.startswith('Tiếp theo: chọn') for m in at.caption)
     nut = at.button(key='excel_sang_buoc')
     assert nut.label == 'Sang Bước 2 — Sổ theo dõi' and nut.proto.icon == ':material/arrow_forward:'
@@ -711,7 +712,8 @@ def test_map_card_prefills_owner_from_step1(dia_ban_tam):
     at.run()
     assert not at.exception, at.exception
     assert chu().value == '' and any('chưa có chủ' in w.value for w in at.warning)
-    assert any(m.value == '**Cần quy chủ** · còn 1' for m in at.markdown)          # tổng ở thanh tiến độ (04/11/2026)
+    assert any(m.value == '**Cần quy chủ** · 1/1' for m in at.markdown)            # còn / tổng, không thanh tiến độ (04/11/2026)
+    assert not at.get('progress')
     assert at.selectbox(key='qc_to').options == ['Tờ 81 · 1 thửa']
     nhan = at.selectbox(key='qc_thua').options
     assert nhan[0] == 'Chọn thửa…' and nhan[1].startswith('2 · ') and 'NN - Chưa có chủ' in nhan[1]
