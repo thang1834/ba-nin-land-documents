@@ -705,6 +705,10 @@ class BanDoTuongTac(MacroElement):
 # ---------------------------------------------------------------- 0. bố cục phẳng (trước 24/10/2026) → bộ bản đồ, một lần
 CCT = paths.load_script('chuyen_cau_truc_du_lieu.py')
 XB = paths.load_script('xuat_ban_do.py')
+from ban_do import doc_dgn as _doc_dgn  # noqa: E402  (scripts/ trong sys.path qua core.paths)
+# Đọc .dgn cần Windows có MicroStation V8i (03/11/2026: trên macOS mỗi file một lỗi "Thiếu pywin32"): máy không đọc được thì khóa các nút
+# Đọc, tải lên chỉ lưu file — tờ đã đọc (JSON chép từ máy Windows / kho) vẫn xem và cập nhật được
+DOC_DUOC, LY_DO_KHONG_DOC = _doc_dgn.co_the_doc()
 XBN = paths.load_script('xuat_ban_do_ngam.py')
 _dd = {'INPUT_BAN_DO': cfg.INPUT_BAN_DO, 'BAN_DO_DIR': cfg.BAN_DO_DIR, 'BAN_DO_BO': cfg.BAN_DO_BO}
 _phang = None if KHO else CCT.bo_ban_do_phang(_dd)
@@ -715,7 +719,7 @@ if _phang:
                f'({paths.rel(cfg.INPUT_BAN_DO)}\\{cfg.BAN_DO_BO_MAC_DINH}, {paths.rel(cfg.BAN_DO_DIR)}\\{cfg.BAN_DO_BO_MAC_DINH}) — đổi chỗ file, không chép, vài giây.')
     if st.button(f'Chuyển vào bộ "{ten_md}"', type='primary', key='btn_chuyen_bo'):
         n1, n2 = CCT.chuyen_bo_ban_do_phang(_dd)
-        st.toast(f'Đã chuyển {n1} .dgn, {n2} tờ')
+        st.toast(f'Đã chuyển {n1} .dgn, {n2} tờ', icon=':material/check_circle:')
         st.rerun()
     st.stop()
 
@@ -829,6 +833,9 @@ def _bat_dau_doc():
         for f, ten in zip(files, ten_file):
             (tm['DGN'] / ten).write_bytes(f.getbuffer())
         kho_ui.bo_file_tai_len(files)
+    if not DOC_DUOC:
+        st.session_state['tin_doc'] = f'Đã lưu {len(ten_file)} file .dgn vào bộ "{_ten_bo(ma_bo)}" — chưa đọc: {LY_DO_KHONG_DOC}.'
+        return True
     so_to = (st.session_state.get('so_to_nhap') or '').strip()
     args = ['--dgn', *[_dgn_doi_so(tm, t) for t in ten_file]] + (['--to', so_to] if so_to and len(ten_file) == 1 else [])
     loi = _chay_doc(ma_bo, args, ten_file)
@@ -953,14 +960,15 @@ def _khoi_dgn():
         # --- hàng bộ: chọn bộ đang thao tác, thêm bộ, bộ chính
         cb1, cb2, cb3 = st.columns([3, 1, 1.4], vertical_alignment='bottom')
         if BO['bo']:
-            # 'bo_dgn' là khóa của ô radio: chỉ được gán TRƯỚC khi vẽ, nên tạo/xóa bộ ghi vào 'bo_dgn_moi' rồi áp dụng ở đây
+            # 'bo_dgn' là khóa của ô chọn bộ: chỉ được gán TRƯỚC khi vẽ, nên tạo/xóa bộ ghi vào 'bo_dgn_moi' rồi áp dụng ở đây
             moi = st.session_state.pop('bo_dgn_moi', None)
             if moi in BO['bo']:
                 st.session_state['bo_dgn'] = moi
             if st.session_state.get('bo_dgn') not in BO['bo']:
                 st.session_state['bo_dgn'] = BO['chinh']
-            ma_bo = cb1.radio('Bộ đang thao tác', list(BO['bo']), horizontal=True, key='bo_dgn',
-                              format_func=lambda m: f'{_ten_bo(m)} ({tong_to.get(m, 0)} tờ)' + (' · bộ chính' if m == BO['chinh'] else ''))
+            # ô chọn (03/11/2026, người dùng yêu cầu; trước radio ngang — nhiều bộ thì tràn hàng)
+            ma_bo = cb1.selectbox('Bộ đang thao tác', list(BO['bo']), key='bo_dgn',
+                                  format_func=lambda m: f'{_ten_bo(m)} ({tong_to.get(m, 0)} tờ)' + (' · bộ chính' if m == BO['chinh'] else ''))
         else:
             ma_bo = None
             cb1.info('Chưa có bộ bản đồ nào. Thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.')
@@ -1034,8 +1042,11 @@ def _khoi_dgn():
 
         # --- tải lên: chọn file là đọc ngay vào bộ đang thao tác
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
-        c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}" (chọn là đọc ngay'
-                         f'{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)', type=['dgn'],
+        if not DOC_DUOC:
+            st.info(f'{LY_DO_KHONG_DOC}. Tờ đã đọc vẫn xem và cập nhật được; tải .dgn lên thì chỉ lưu file, đọc ở máy Windows.')
+        c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}" ('
+                         + ((f'chọn là đọc ngay{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)') if DOC_DUOC
+                            else 'máy này chỉ lưu file, không đọc; cùng tên thì thay file cũ)'), type=['dgn'],
                          accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         if st.session_state.pop('so_to_xoa', False):    # lần đọc trước đã dùng số tờ: xóa ô TRƯỚC khi vẽ (docs/bao-tri.md mục 4)
             st.session_state['so_to_nhap'] = ''
@@ -1048,6 +1059,8 @@ def _khoi_dgn():
         loi_doc = st.session_state.pop('loi_doc', None)
         if loi_doc:
             st.error(loi_doc)
+        if tin_doc := st.session_state.pop('tin_doc', None):     # máy không đọc được .dgn: đã lưu file, chưa đọc
+            st.info(tin_doc)
 
         # --- đang đọc: lần này đọc gì, dải pha + câu đang làm gì, tự làm mới; hoặc kết quả lần đọc vừa xong
         viec_bo, viec_file = BD.viec_doc(status['argv']) if status['label'] == NHAN_DOC else (None, None)
@@ -1113,7 +1126,7 @@ def _khoi_dgn():
                                column_config={'Thửa': st.column_config.NumberColumn(format='%d')})
             chon_f = [ds[i]['ten'] for i in (sel.get('selection') or {}).get('rows', [])]
             b1, b2, b3, b4 = st.columns([1.3, 1.3, 1.6, 1])
-            if b1.button(f'Đọc {len(can_doc)} file cần đọc', key='btn_doc_can', disabled=dang_doc or not can_doc,
+            if b1.button(f'Đọc {len(can_doc)} file cần đọc', key='btn_doc_can', disabled=dang_doc or not can_doc or not DOC_DUOC,
                          help='Chưa đọc, cần đọc lại (file mới hơn lần đọc) hoặc lỗi'):
                 loi = _chay_doc(ma_bo, ['--dgn', *[_dgn_doi_so(tm, n) for n in can_doc], '--ghi-de', '--doc-lai'], can_doc)
                 if loi:
@@ -1127,7 +1140,7 @@ def _khoi_dgn():
             if so_to_tay and len(next(f for f in ds if f['ten'] == chon_f[0])['to']) > 1:
                 so_to_tay = ''
             if b2.button(f'Đọc lại 1 file đã chọn thành tờ {so_to_tay}' if so_to_tay else f'Đọc lại {len(chon_f)} file đã chọn',
-                         key='btn_doc_chon', disabled=dang_doc or not chon_f,
+                         key='btn_doc_chon', disabled=dang_doc or not chon_f or not DOC_DUOC,
                          help='Chọn đúng 1 file: dùng cả ô "Số tờ (tùy chọn)" ở trên nếu đã gõ (trừ file tổng nhiều tờ)'):
                 loi = _chay_doc(ma_bo, ['--dgn', *[_dgn_doi_so(tm, n) for n in chon_f], '--ghi-de', '--doc-lai']
                                 + (['--to', so_to_tay] if so_to_tay else []), chon_f)
@@ -1148,9 +1161,10 @@ def _khoi_dgn():
                         da_xoa = [t for n in chon_f for t in BD.xoa_dgn(n, ma_bo=ma_bo)]
                         _nap_to.clear()
                         st.session_state.pop(f'bang_dgn_{ma_bo}', None)
-                        st.toast(f'Đã dời {len(chon_f)} file sang dau_vao/ban_do/_cu_…, bỏ {len(da_xoa)} tờ')
+                        st.toast(f'Đã dời {len(chon_f)} file sang dau_vao/ban_do/_cu_…, bỏ {len(da_xoa)} tờ',
+                                 icon=':material/check_circle:')
                         st.rerun()
-            if b4.button('Đọc lại tất cả', key='btn_doc_tat_ca', disabled=dang_doc, help='Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có'):
+            if b4.button('Đọc lại tất cả', key='btn_doc_tat_ca', disabled=dang_doc or not DOC_DUOC, help='Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có'):
                 loi = _chay_doc(ma_bo, ['--ghi-de', '--doc-lai'], [f['ten'] for f in ds])
                 if loi:
                     st.error(loi)
@@ -1256,15 +1270,11 @@ if KHO:                                 # bảng cập nhật là Google Sheet d
 # Bước 1 theo tổ dân phố (profile ở thanh bên): mỗi TDP lấy đợt mới nhất có Bước 1; "(cả xã)" gộp mọi TDP. Đợt chưa gắn TDP (tdp '')
 # gộp chung, luôn coi là trong phạm vi.
 tdp_chon = paths.tdp_loc()        # thôn không có phiên Bước 1 riêng (Cẩm Lý: Bước 1 cả xã, thôn chỉ là đơn vị OCR) → cả xã
-thon_ca_xa = paths.tdp_hien() if not tdp_chon else ''
 dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}   # đợt Bước 1 chạy gần nhất của mỗi TDP
 dot_list = list(dot_theo_tdp.values())
-phien_tdp = next((m for t, m in dot_theo_tdp.items() if cfg.chuan_tdp(t) == cfg.chuan_tdp(tdp_chon)), None) if tdp_chon else None   # tên TDP so bằng khóa chuan_tdp
-h1, h2, h3, h4 = st.columns([1, 1.3, 1, 2.7], vertical_alignment='bottom')   # ô Tờ rộng hơn: nhãn tờ không cắt ở 1366 px (T6-109)
-h1.markdown(f'**TDP {tdp_chon}** · phiên {phien_tdp}'
-            if tdp_chon else f'**Cả xã** · {len(dot_list)} phiên Bước 1' if dot_list else '**Chưa có kết quả Bước 1**',
-            help=(f'Thôn {thon_ca_xa} chưa có phiên Bước 1 riêng — hiện cả xã. ' if thon_ca_xa else '') +
-                 'Chọn Thôn / TDP ở thanh bên để lọc; thửa của TDP khác tô xám "TDP khác".')
+# Hàng đầu: ô Tờ + So với bộ. Dòng "TDP … · phiên … / Cả xã · N phiên Bước 1" bên trái và câu số liệu tờ bên phải bỏ 03/11/2026 (người
+# dùng yêu cầu) — TDP đang lọc ở thanh bên, số thửa theo trạng thái ở chú giải trên bản đồ.
+h2, h3, _ = st.columns([1.3, 1, 3.7], vertical_alignment='bottom')   # ô Tờ rộng đủ: nhãn tờ không cắt ở 1366 px (T6-109)
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
 if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_list:
@@ -1318,7 +1328,6 @@ if KHO:
     vua_luu = st.session_state.get('cn_vua_luu')
     if t_cn and vua_luu and vua_luu[0] == (t_cn.id, cn_mtime):
         cap_nhat = {**cap_nhat, **vua_luu[1]}
-    nhan_cn = f'Google Sheet {BD.cap_nhat_tren_kho(cfg.DIA_BAN)} trên kho'
 else:
     p_cn = cfg.BAN_DO_CAP_NHAT
     cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
@@ -1327,29 +1336,18 @@ else:
     except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
         st.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {thong_bao.cau_loi(e)}')
         st.stop()
-    nhan_cn = paths.rel(p_cn)
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}
 if tj.get('loi'):
     st.error(f'Tờ {so_to} ({_ten_bo(chinh)}): {tj["loi"]}')
 thua = BD.ghep(tj, gd1, cap_nhat, tdp_chon)
-thua_phu, chi_o_phu, tj_phu = [], [], {}
+thua_phu = []
 if bo_phu and so_to in to_theo_bo[bo_phu]:
     tj_phu = _tj(so_to, bo_phu)
     if tj_phu.get('loi'):
         st.error(f'Tờ {so_to} ({_ten_bo(bo_phu)}): {tj_phu["loi"]}')
     thua_phu = BD.ghep(tj_phu, {}, {})
-    chi_o_phu = BD.ghep_hai_bo(thua, thua_phu)
-dem = BD.dem_trang_thai(thua)
-so_cn_to = sum(1 for t in thua if t['da_cap_nhat'])
-so_khac = (sum(1 for t in thua if t.get('doi_ung') is None or (t.get('doi_ung') or {}).get('khac')) + len(chi_o_phu)) if thua_phu else 0
-dong_so = (f'Tờ {so_to} · {_ten_bo(chinh)}: {len(thua)} thửa, {len(thua) - dem.get("Không có trong Bước 1", 0)} có trong Bước 1, {so_cn_to} đã cập nhật'
-           + (f' · {_ten_bo(bo_phu)}: {len(thua_phu)} thửa, **{so_khac} chỗ khác nhau**' if thua_phu else '')
-           + (f' · Bước 1 có {len(gd1)} thửa' + (f', {dem.get("TDP khác", 0)} thửa tờ này thuộc TDP khác' if tdp_chon else '')
-              if dot_list else ' · **chưa có kết quả Bước 1** → mọi thửa màu xám')
-           + f' · cập nhật ghi vào {nhan_cn} ({len(cap_nhat)} thửa).')
-h4.caption(dong_so)
-
+    BD.ghep_hai_bo(thua, thua_phu)                 # gắn 'doi_ung' vào thửa bộ chính (ô thông tin thửa, viền "khác" trên bản đồ)
 # ---------------------------------------------------------------- 3. Bản đồ (trái) + thông tin thửa và ô cập nhật (phải)
 def _tim_cho_to(so_to):
     """Số thửa cần tô đỏ khi mở bản đồ (chọn ở Cần quy chủ): chỉ áp cho đúng tờ đã chọn, tờ khác không bị tìm nhầm."""
@@ -1612,7 +1610,8 @@ with c_the:
                             else:
                                 BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
                             st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
-                            st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''))
+                            st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''),
+                                     icon=':material/error:' if KHO and kq.xung_dot else ':material/check_circle:')
                             st.rerun()
                         except PermissionError:
                             st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
@@ -1623,76 +1622,9 @@ with c_the:
                             st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
                 st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
 
-# ---------------------------------------------------------------- 4. Tờ đang mở: thông tin đọc DGN, KML, đối chiếu Bước 1, so sánh hai bộ
-from ban_do import kml  # noqa: E402  (scripts/ đã có trong sys.path qua core.paths)
-
-
-def _xlsx(bang_dict, ten_sheet):
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine='openpyxl') as w:
-        for k, ten in ten_sheet:
-            pd.DataFrame(bang_dict[k] or [{'(trống)': ''}]).to_excel(w, sheet_name=ten, index=False)
-    return buf.getvalue()
-
-
-def _tabs_bang(kq, nhan):
-    tabs = st.tabs([f'{n} ({len(kq[k])})' for k, n in nhan])
-    for tab, (k, _) in zip(tabs, nhan):
-        with tab:
-            if kq[k]:
-                st.dataframe(pd.DataFrame(kq[k]), width='stretch', hide_index=True)
-            else:
-                st.caption('Không có.')
-
-
-tieu_de_4 = f'Tờ {so_to}: thông tin đọc từ bản vẽ, tải KML, đối chiếu Bước 1' + (f', so sánh {_ten_bo(bo_phu)} ↔ {_ten_bo(chinh)} ({so_khac} khác)' if thua_phu else '')
-with st.expander(tieu_de_4, expanded=False):
-    tk = tj.get('thong_ke', {})
-    ung_vien = tj.get('to_ung_vien') or []
-    if tj.get('nguon'):
-        st.caption(f'{_ten_bo(chinh)}: nguồn {tj.get("nguon", "?")} · đọc lúc {tj.get("xuat_luc", "?")} · level ranh "{tj.get("level_ranh")}" · '
-                   f'{tk.get("so_da_giac", 0)} thửa, {tk.get("co_so_thua", 0)} có số thửa, {tk.get("canh_cut", 0)} đoạn cụt bị bỏ'
-                   + (f' · số tờ khác có thể là {[x for x in ung_vien if str(x) != str(tj["to"])]} (sai thì gõ ô "Số tờ (tùy chọn)", '
-                      'chọn đúng file này ở bảng file rồi "Đọc lại 1 file đã chọn")'
-                      if len(ung_vien) > 1 else ''))
-    else:
-        st.caption(f'Tờ {so_to} chưa có trong bộ chính {_ten_bo(chinh)}; chỉ có ở {_ten_bo(bo_phu)}.')
-    if thua_phu:
-        tkp = tj_phu.get('thong_ke', {})
-        st.caption(f'{_ten_bo(bo_phu)}: nguồn {tj_phu.get("nguon", "?")} · đọc lúc {tj_phu.get("xuat_luc", "?")} · {tkp.get("so_da_giac", 0)} thửa, '
-                   f'{tkp.get("co_so_thua", 0)} có số thửa.')
-    # Ba nút tải nhận HÀM (Streamlit ≥ 1.52 gọi khi bấm): KML / Excel chỉ dựng lúc bấm tải, không ở mọi lượt chạy lại (bấm thửa, tự lưu
-    # ô, đổi tờ) dù khối đang gập — rà soát T9-102; giá trị gắn qua tham số mặc định.
-    d1, d2, d3 = st.columns(3)
-    if thua:
-        d1.download_button(f'⬇ Tải KML tờ này ({_ten_bo(chinh)})',
-                           data=lambda tj=tj, gd1=gd1, cap_nhat=cap_nhat, thua=thua, so_to=so_to, loc=bool(tdp_chon): kml.tao_kml(
-                               {'to': so_to, 'thua': BD.ghep(tj, gd1, cap_nhat) if loc else thua},   # KML không theo bộ lọc TDP
-                               lambda t: ' | '.join(filter(None, [t['trang_thai'], t['ma_loai_dat'],
-                                                                 f'{t["dien_tich"]} m2' if t['dien_tich'] else '',
-                                                                 t['chu_xac_minh'] or t['chu_gd1'] or t['chu']]))),
-                           file_name=f'to_{so_to}_{chinh}.kml', mime='application/vnd.google-earth.kml+xml', key='dl_kml')
-    if not gd1:
-        st.caption('Chưa có kết quả Bước 1 nên chưa đối chiếu được.')
-    elif thua:
-        kq = BD.doi_chieu(thua, gd1, int(so_to) if str(so_to).isdigit() else so_to, tdp_chon)
-        st.markdown(f'**Đối chiếu {_ten_bo(chinh)} ↔ Bước 1**' + (f' (TDP {tdp_chon})' if tdp_chon else ''))
-        _tabs_bang(kq, [('khong_co_trong_gd1', 'Trên bản đồ, không có trong Bước 1'), ('khong_co_tren_ban_do', 'Trong Bước 1, không thấy trên bản đồ'),
-                        ('lech', 'Lệch loại đất / diện tích'), ('trung_tdp', 'Có trong Bước 1 của nhiều TDP')])
-        d2.download_button('⬇ Tải bảng đối chiếu Bước 1 (Excel)',
-                           data=lambda kq=kq: _xlsx(kq, (('khong_co_trong_gd1', 'Khong co trong Buoc 1'), ('khong_co_tren_ban_do', 'Khong co tren ban do'),
-                                                         ('lech', 'Lech'), ('trung_tdp', 'Trung TDP'))),
-                           file_name=f'doi_chieu_to_{so_to}.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', key='dl_doi_chieu')
-    if thua_phu:
-        ss = BD.so_sanh_bo(thua, chi_o_phu, _ten_bo(chinh), _ten_bo(bo_phu))
-        st.markdown(f'**So sánh {_ten_bo(bo_phu)} → {_ten_bo(chinh)}** (ghép theo số thửa, không khớp số thì theo vị trí; khác khi đổi loại đất, '
-                    f'chủ, diện tích tính lệch > {BD.LECH_DIEN_TICH_M2:g} m² và > {BD.LECH_DIEN_TICH_TY_LE:.0%}, hoặc tâm thửa dịch > {BD.DICH_TAM_M} m)')
-        _tabs_bang(ss, [('khac', 'Khác nhau'), ('chi_o_chinh', f'Chỉ có ở {_ten_bo(chinh)}'), ('chi_o_phu', f'Chỉ có ở {_ten_bo(bo_phu)}')])
-        d3.download_button('⬇ Tải bảng so sánh hai bộ (Excel)',
-                           data=lambda ss=ss, ten=(('khac', 'Khac nhau'), ('chi_o_chinh', f'Chi o {chinh}'[:31]), ('chi_o_phu', f'Chi o {bo_phu}'[:31])):
-                           _xlsx(ss, ten),
-                           file_name=f'so_sanh_to_{so_to}_{bo_phu}_{chinh}.xlsx', mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                           key='dl_so_sanh')
+# Khối gập "Tờ N: thông tin đọc từ bản vẽ, tải KML, đối chiếu Bước 1" (nguồn / thống kê đọc DGN, ⬇ Tải KML, bảng đối chiếu Bước 1 và so
+# sánh hai bộ + ⬇ Excel) bỏ 03/11/2026 theo yêu cầu người dùng. scripts/ban_do/kml.py, BD.doi_chieu / so_sanh_bo / dem_trang_thai giữ
+# (có test trong tests/test_ban_do.py) nhưng giao diện không gọi nữa.
 
 # ---------------------------------------------------------------- 5. Khối DGN (cuối trang khi đã có tờ)
 if to_list and not dang_doc:

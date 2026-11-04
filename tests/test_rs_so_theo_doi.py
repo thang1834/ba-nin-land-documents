@@ -131,6 +131,30 @@ class TestC1aSoTheoDoi:
         tracker_io.gop_sua(sua, [{**rows[0], 'Ghi chú': 'a2'}, rows[1]], hien, hien)       # sổ đã có đúng giá trị mới → hết sửa ô đó
         assert sua == {'1_1': {'Số CCCD': ('1', '2')}}
 
+    # ---------------------------------------------------------------- phân trang dưới bảng (03/11/2026)
+    def test_phan_trang_duoi_bang_doi_trang_va_ve_trang_1_khi_loc(self, dia_ban_tam):
+        """Phân trang ở dưới bảng (03/11/2026, người dùng yêu cầu; trước là ô số "Trang (mỗi trang 500 dòng, N dòng khớp)" trên bảng):
+        sổ 502 thửa → ô "Trang 1 / 2", 500 dòng, nút ⏮ ‹ tắt; bấm › sang trang 2 (2 dòng, "Dòng 501–502 / 502"), › ⏭ tắt; gõ ô
+        Tìm → về trang 1; còn một trang thì không có nút / ô trang, chỉ câu số dòng."""
+        _so_may(dia_ban_tam, *[f'1_{i}' for i in range(1, 503)])
+        at = _mo_trang()
+        assert not at.number_input                                                              # ô số trang cũ trên bảng đã bỏ
+        trang = at.selectbox(key='so_trang')
+        assert trang.value == 1 and list(trang.options) == ['Trang 1 / 2', 'Trang 2 / 2'] and len(at.dataframe[0].value) == 500
+        assert at.button(key='so_trang_dau').disabled and at.button(key='so_trang_truoc').disabled
+        assert any(c.value == 'Dòng 1–500 / 502' for c in at.caption), [c.value for c in at.caption]
+        at.button(key='so_trang_sau').click().run()
+        assert not at.exception, at.exception
+        assert at.selectbox(key='so_trang').value == 2 and len(at.dataframe[0].value) == 2
+        assert any(c.value == 'Dòng 501–502 / 502' for c in at.caption)
+        assert at.button(key='so_trang_sau').disabled and at.button(key='so_trang_cuoi').disabled
+        tim = next(t for t in at.text_input if t.label.startswith('Tìm'))
+        tim.set_value('1_').run()                                                               # vẫn khớp cả 502 dòng: về trang 1
+        assert at.selectbox(key='so_trang').value == 1 and len(at.dataframe[0].value) == 500
+        tim.set_value('1_50').run()                                                             # 1_50, 1_500…1_502: một trang
+        assert not any((b.key or '').startswith('so_trang') for b in at.button) and not any(x.key == 'so_trang' for x in at.selectbox)
+        assert any(c.value == 'Dòng 1–4 / 4' for c in at.caption), [c.value for c in at.caption]
+
     # ---------------------------------------------------------------- T1-101: key editor gồm bộ lọc + ô tìm + trang
     def test_t1_101_go_o_tim_mat_sua_chua_luu(self, dia_ban_tam):
         """T1-101: gõ vào ô Tìm một chuỗi vẫn khớp đúng những dòng đang hiện → key editor đổi → mọi ô vừa sửa mất, không cảnh báo.
@@ -173,7 +197,7 @@ class TestC1aSoTheoDoi:
         at = _mo_trang()
         at = _sua_o(at, {'0': {'Ghi chú': 'bỏ đi'}})
         assert _co_chua_luu(at)
-        _nut(at, '↻ Đọc lại').click().run()
+        at.button(key='so_doc_lai').click().run()                               # nút ↻ góc phải hàng lọc (03/11/2026)
         assert not at.exception, at.exception
         assert not _co_chua_luu(at) and at.dataframe[0].value['Ghi chú'].tolist() == ['', '']
 
@@ -784,7 +808,7 @@ def _trang_so_kho(kg, monkeypatch):
         return giu['kb']
     at = _trang_kho(kg, monkeypatch, mo)
     assert not at.exception, at.exception
-    assert any('2 thửa' in c.value for c in at.caption)
+    assert any(c.value == 'Dòng 1–2 / 2' for c in at.caption)
     return at, giu
 
 
@@ -908,7 +932,7 @@ class TestC2aSoTheoDoi:
         at.run()                                      # F5 / lượt kế tiếp
         try:
             assert not at.exception, f'trang vỡ: {at.exception[0].message if at.exception else ""}'
-            assert any(e.value.startswith('Không đọc được sổ trên kho Drive:') for e in at.error) or any('2 thửa' in c.value for c in at.caption)
+            assert any(e.value.startswith('Không đọc được sổ trên kho Drive:') for e in at.error) or any(c.value == 'Dòng 1–2 / 2' for c in at.caption)
         finally:
             st.cache_resource.clear()
 

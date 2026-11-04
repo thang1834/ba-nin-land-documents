@@ -1,18 +1,19 @@
-"""Thân trang Chạy bước dùng chung cho hai luồng — ve(luong): chọn phiên một lần (luồng Excel), thanh bước của luồng (Excel: 0 · 1 · 2 · 3;
-OCR: 4 · 5 — bỏ Bước 0 từ 02/11/2026) có trạng thái, tham số + Chạy/Dừng bên trái, checklist sẵn sàng bên phải, thanh tiến độ khi đang
-chạy, kết quả + log + lịch sử. Luồng OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / TDP ở ô "Thôn /
-TDP" của thanh bên, hồ sơ ở dau_vao/ho_so_quet/<đơn vị>/, phiên lâu dài ocr_<đơn vị> (config.phien_ocr_cua) — không ô gõ mã phiên hay tên
-bộ. Địa bàn có thon.json mà chọn "(cả xã)": Bước 4 OCR mới bị khóa (chọn một thôn), Bước 5 chọn nhiều thôn → một báo cáo gom. Khung tải
-hồ sơ (nhiều PDF / ảnh / ZIP, hoặc cả thư mục) ở Bước 4, cả chế độ máy lẫn kho; Bước 4 chỉ còn "OCR mới" và "Chỉ tạo lại bảng rà soát"
-(OCR nhiều máy và chấm điểm theo bộ chuẩn chỉ còn ở dòng lệnh). Chế độ kho:
-khung đang chạy thêm pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm), khung kết quả có Mở trên Drive và ⬇ Tải về (đọc từ kho vào RAM).
+"""Thân trang Chạy bước dùng chung cho hai luồng — ve(luong): chọn phiên một lần (luồng Excel), thanh bước của luồng (Excel: 0 · 1 · 2 ·
+3; OCR: 4 · 5 — bỏ Bước 0 từ 02/11/2026) có trạng thái, khung tham số + Chạy/Dừng rộng cả trang (bỏ cột Sẵn sàng? / Bước này làm gì, dòng
+Địa bàn, đường dẫn dưới ô chọn file, lệnh dòng lệnh và Lịch sử chạy — 03/11/2026), thanh tiến độ khi đang chạy, kết quả + log. Luồng OCR
+theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / TDP ở ô "Thôn / TDP" của thanh bên, hồ sơ ở
+dau_vao/ho_so_quet/<đơn vị>/, phiên lâu dài ocr_<đơn vị> (config.phien_ocr_cua) — không ô gõ mã phiên hay tên bộ. Địa bàn có thon.json mà
+chọn "(cả xã)": Bước 4 OCR mới bị khóa (chọn một thôn), Bước 5 chọn nhiều thôn → một báo cáo gom. Khung tải hồ sơ (nhiều PDF / ảnh / ZIP,
+hoặc cả thư mục) ở Bước 4, cả chế độ máy lẫn kho; Bước 4 chỉ còn "OCR mới" và "Chỉ tạo lại bảng rà soát" (OCR nhiều máy và chấm điểm theo
+bộ chuẩn chỉ còn ở dòng lệnh). Chế độ kho: khung đang chạy thêm pha của bộ chạy (Kéo về → Chạy → Đẩy lên → Kiểm), khung kết quả có Mở trên
+Drive và ⬇ Tải về (đọc từ kho vào RAM).
 Trang gọi: ui/views/1_luong_excel.py → ve('excel'); ui/views/2_luong_ocr.py → ve('ocr'). Logic ở ui/core/commands.py (luồng, lệnh),
 ui/core/tien_trinh.py (tiến độ).
 Module sống lâu trong tiến trình (không chạy lại mỗi lượt như file trang) nên mọi giá trị theo lượt (hôm nay, runner, config, trạng thái)
 tính trong ve(); mức module chỉ có hằng chữ và hàm con.
 Key widget đều mang tiền tố luồng ('excel_moi', 'ocr_stage_sel'…): Streamlit bỏ trạng thái widget không được vẽ trong lượt, và hai
 segmented_control cùng key nhưng khác danh sách lựa chọn sẽ giẫm nhau. Trạng thái chung hai trang (không phải widget):
-st.session_state['da_xem'] = {(luồng, bước) đã mở mô tả}; ['viec_cuoi'] = {'luong', 'stage', 'ket_qua', 'chi_tao_ra_soat'} của lần bấm Chạy gần nhất."""
+st.session_state['viec_cuoi'] = {'luong', 'stage', 'ket_qua', 'chi_tao_ra_soat'} của lần bấm Chạy gần nhất."""
 
 import functools
 import os
@@ -57,7 +58,7 @@ def _ten_hien(p, files):
 
 
 def _pick_file(label, files, key, allow_none=True, help=None):
-    """Ô chọn file: hiện tên ngắn, giá trị là đường dẫn tuyệt đối; dưới ô ghi đường dẫn tương đối (xuống dòng được khi dài)."""
+    """Ô chọn file: hiện tên ngắn, giá trị là đường dẫn tuyệt đối (không ghi đường dẫn dưới ô — 03/11/2026)."""
     files = [Path(f) for f in files]
     opts = ([None] if allow_none else []) + files
     cu = st.session_state.get(key)
@@ -66,13 +67,7 @@ def _pick_file(label, files, key, allow_none=True, help=None):
     # placeholder: ô bắt buộc lúc chưa có file nào (danh sách rỗng) — không đặt thì frontend hiện chữ Anh 'No options to select'
     choice = st.selectbox(label, opts, format_func=lambda p: NONE if p is None else _ten_hien(p, files), key=key, help=help,
                           placeholder='(chưa có file)')
-    if choice is not None:
-        choice = Path(choice)                    # session_state có thể giữ str từ lần chạy trước
-        if paths.tren_kho():                     # đường dẫn ảo: bộ chạy kéo từ kho về vùng tạm
-            st.caption(f'☁ `kho:{choice.relative_to(paths.config.DIA_BAN_DIR).as_posix()}`')
-        else:
-            st.caption(f'📄 `{paths.rel(choice)}`' if choice.is_file() else f'📁 `{paths.rel(choice)}`')
-    return None if choice is None else str(choice)
+    return None if choice is None else str(Path(choice))     # session_state có thể giữ str từ lần chạy trước
 
 
 def _ket_qua_tai_len(k):
@@ -196,11 +191,6 @@ def _tai_len_ho_so(k, don_vi, tt, khoa=None):
         _ket_qua_tai_len_ho_so(k, don_vi, tt)
 
 
-def _lenh_ngan(script, args):
-    """Lệnh hiển thị: đường dẫn trong thư mục dự án rút về tương đối cho dễ đọc (lệnh thật vẫn dùng tuyệt đối)."""
-    return commands.display_command(script, [paths.rel(a) if os.path.isabs(str(a)) else a for a in args])
-
-
 def _mo_thu_muc(duong_dan):
     p = paths.ROOT / duong_dan
     p = p if p.is_dir() else p.parent
@@ -218,10 +208,15 @@ def _ten_trang(luong):
     """Tên trang Chạy bước của một luồng để nhắc trong câu: trang OCR có link markdown; trang Excel là trang mặc định (url rỗng,
     link tương đối không trỏ được) nên chỉ ghi chữ."""
     L = commands.LUONG[luong]
-    return f'[{L["trang"]}]({L["url"]})' if luong == 'ocr' else f'{L["trang"]} (biểu tượng 📊 ở thanh bên)'
+    return f'[{L["trang"]}]({L["url"]})' if luong == 'ocr' else f'{L["trang"]} (biểu tượng bảng ở thanh bên)'
 
 
 GHI_DE_B1 = 'đã có kết quả Bước 1'
+
+
+def _sang_buoc(khoa, buoc):
+    """Nút "Sang Bước N" của khung kết quả: đặt thanh bước trong callback (chạy trước khi vẽ lại, nên gán được key của segmented_control)."""
+    st.session_state[khoa] = buoc
 
 
 def _ghi_de_buoc1_moi(p, warns, bao_truoc):
@@ -262,19 +257,16 @@ def ve(luong):
         kho_ui.xoa_loi()
 
     # ==================================================================================================================
-    # 1. Ngữ cảnh: địa bàn (từ thanh bên) + mã phiên đang làm (một lần cho cả trang) — chỉ phiên thuộc luồng này. Luồng OCR: đơn vị
+    # 1. Ngữ cảnh: mã phiên đang làm (một lần cho cả trang) — chỉ phiên thuộc luồng này; địa bàn chỉ ở thanh bên (bỏ dòng Địa bàn ở đây
+    #    03/11/2026), chế độ kho thêm cột nút ↻ Đọc lại kho. Luồng OCR: đơn vị
     #    OCR theo ô Thôn / TDP của thanh bên, phiên ocr_<đơn vị> — không ô chọn / gõ mã phiên. Có thon.json mà chọn "(cả xã)" (ca_xa):
     #    OCR mới bị khóa, Bước 5 gom nhiều thôn
     # ==================================================================================================================
     dots = commands.loc_dot_theo_luong(paths.list_dot(), luong)
     ma_dots = [m for m, _ in dots]
-    if luong == 'ocr':
-        h1, h2 = st.columns([2, 7], vertical_alignment='bottom')
-        h3 = h2
-    else:
-        h1, h2, h3 = st.columns([2, 3, 4], vertical_alignment='bottom')
-    ten_db = paths.ten_hien_dia_ban()                # tên có dấu như ô Địa bàn ở thanh bên; chưa nhớ tên thì mã thư mục
-    h1.markdown('**Địa bàn** ' + (ten_db if ten_db != cfg.DIA_BAN else f'`{ten_db}`') + (' ☁ kho Drive' if kho_md else ''))
+    cot = st.columns(([2] if kho_md else []) + ([7] if luong == 'ocr' else [3, 4]), vertical_alignment='bottom')
+    h1 = cot.pop(0) if kho_md else None
+    h2, h3 = (cot[0], cot[0]) if luong == 'ocr' else cot
     if kho_md:
         if h1.button('↻ Đọc lại kho', key=k('doc_lai_kho'), help='Danh sách lấy từ kho nhớ 60 giây; bấm để đọc lại ngay'):
             kho_ui.doc_lai()
@@ -334,12 +326,13 @@ def ve(luong):
                    + 'Đã có: ' + (da_co or '(trống)'))
 
     def _nhan_buoc(s):
-        return f'{tien_trinh.bieu_tuong(trang_thai[s])} {s} · {tien_trinh.TEN_BUOC[s]}'
+        return tien_trinh.nhan_thanh_buoc(s, trang_thai[s])
 
     # default chỉ ở lượt đầu (key chưa có trong session_state); các lượt sau widget giữ giá trị người dùng chọn
+    # nhãn "Bước" + nút ? ẩn (03/11/2026, người dùng yêu cầu bỏ): màu biểu tượng đã có nhãn trạng thái cạnh tiêu đề khung bước giải thích
     stage = st.segmented_control('Bước', list(L['buoc']), format_func=_nhan_buoc, key=k('stage_sel'),
                                  default=None if k('stage_sel') in st.session_state else L['buoc'][0], width='stretch',
-                                 help='✓ đã có kết quả cho phiên này · ● dở dang · ○ chưa chạy')
+                                 label_visibility='collapsed')
     if stage is None:                            # bỏ chọn hết → bước đầu của luồng
         stage = L['buoc'][0]
     status = runner.status()
@@ -381,16 +374,19 @@ def ve(luong):
         st.warning(f'Đang chạy {status["label"]} — xem/dừng ở trang {_ten_trang(vt[0])}.')
 
     # ==================================================================================================================
-    # 3. Thân trang: trái = tham số + Chạy; phải = sẵn sàng + mô tả bước
+    # 3. Thân trang: khung tham số + Chạy rộng cả trang
     # ==================================================================================================================
-    left, right = st.columns([3, 2], vertical_alignment='top')
     p = {}
     raw = paths.list_raw_excel()
     runs = paths.list_runs()
     batches = paths.list_batches()
 
-    with left, st.container(border=True):
-        st.markdown(f'#### {commands.nhan_buoc(stage, luong)}')
+    with st.container(border=True):
+        t1, t2 = st.columns([5, 2], vertical_alignment='center')
+        t1.markdown(f'#### {commands.nhan_buoc(stage, luong)}')
+        mau, ten_bt, chu = tien_trinh.TRANG_THAI_BUOC.get(trang_thai[stage], tien_trinh.TRANG_THAI_BUOC[None])
+        with t2, st.container(horizontal=True, horizontal_alignment='right'):    # nhãn trạng thái ở góc phải tiêu đề (03/11/2026)
+            st.badge(chu, icon=f':material/{ten_bt}:', color=mau)
         if luong == 'excel' and stage in (0, 1):     # Bước 0 và 1 dùng chung ô Excel: chọn ở Bước 0 giữ sang Bước 1
             if kho_md:
                 _tai_len_excel(k)
@@ -542,9 +538,6 @@ def ve(luong):
                        else 'Đang có việc chạy ở trang khác — chờ xong hoặc dừng ở trang đó.')
         elif chan_ocr:
             b2.caption('OCR chỉ chạy ở máy có 9router.')
-        elif not cmd_err:                        # lệnh dòng lệnh chỉ cho quản trị: thu gọn, không hiện thẳng (03/11/2026)
-            with b2.expander('Chi tiết kỹ thuật (cho quản trị)'):
-                st.caption(f'Lệnh: `{_lenh_ngan(script, args)}`')
 
     if run_clicked and kho_md and stage == 1 and _ghi_de_buoc1_moi(p, warns, bao_truoc):
         st.session_state[k('b1_da_bao')] = p['run_id']
@@ -556,7 +549,6 @@ def ve(luong):
             runner.start(commands.nhan_buoc(stage, luong), script, args, extra_env=commands.moi_truong_chay())
             st.session_state['viec_cuoi'] = {'luong': luong, 'stage': stage, 'ket_qua': commands.ket_qua_duong_dan(stage, p),
                                              'chi_tao_ra_soat': bool(p.get('chi_tao_ra_soat'))}
-            st.session_state.setdefault('da_xem', set()).add((luong, stage))
             if chon == MOI:                      # xong thì ô Mã phiên chuyển sang mã vừa chạy (đầu mục 1)
                 st.session_state[k('chon_dot_sau')] = ma_dot
             if p.get('ghi_de'):                  # Ép chạy lại chỉ cho lần bấm này: lượt sau bỏ tích ô (đầu mục 1, rà soát RV-3)
@@ -564,21 +556,6 @@ def ve(luong):
             st.rerun()
         except RuntimeError as e:
             st.error(thong_bao.cau_loi(e))
-
-    with right:
-        with st.container(border=True):
-            st.markdown('**Sẵn sàng?**')
-            checks = commands.readiness(stage, luong, don_vi=p.get('don_vi'), ep=bool(p.get('ghi_de')), cac_phien=p.get('batch_ids'))
-            for ok, msg in checks:
-                st.markdown(f'{"✅" if ok else "❌"} {msg}')
-            if checks and not all(ok for ok, _ in checks):
-                st.caption('Vẫn bấm Chạy được, nhưng script có thể dừng hoặc cho kết quả rỗng.')
-        info = commands.thong_tin_buoc(stage, luong)
-        with st.expander('Bước này làm gì', expanded=(luong, stage) not in st.session_state.get('da_xem', set())):
-            st.markdown(info['lam_gi'])
-            st.markdown('**Cần làm trước:**\n' + '\n'.join(f'- {x}' for x in info['chuan_bi']))
-            st.markdown(f'**Kết quả:** {info["ket_qua"]}')
-            st.markdown('[❓ Hỏi đáp và hướng dẫn chi tiết](huong_dan)')
 
     # ==================================================================================================================
     # 4. Kết quả lần chạy gần nhất (việc của luồng này); việc của luồng kia / không phải bước chỉ nhắc một dòng
@@ -626,8 +603,9 @@ def ve(luong):
                 elif sc == 5:
                     st.caption('Xong — Bước 5 cũng đánh dấu "Đã thu GCN" vào sổ theo dõi theo mã tờ-thửa (kết quả ở mục [5] của Log). Bàn giao file '
                                'báo cáo và thư mục hồ sơ của phiên (trang Hỏi đáp → Hướng dẫn chi tiết mục 7).')
-                elif ke is not None:
-                    st.caption(f'Tiếp theo: chọn **{commands.nhan_buoc(ke, luong)}** trên thanh bước.')
+                if ke is not None and stage != ke:       # sang bước kế một cú bấm (03/11/2026; trước: câu "chọn … trên thanh bước")
+                    st.button(f'Sang {commands.nhan_buoc(ke, luong)}', icon=':material/arrow_forward:', key=k('sang_buoc'),
+                              on_click=_sang_buoc, args=(k('stage_sel'), ke))
         else:
             with st.container(border=True):
                 st.error(f'{status["label"]} — dừng vì lỗi sau {status["elapsed"]}. Dòng lỗi dưới đây và khối Log nói nguyên '
@@ -644,7 +622,7 @@ def ve(luong):
         st.caption(f'Việc gần nhất là "{status["label"]}" — kết quả và log ở trang {_ten_trang(vt[0])}.')
 
     # ==================================================================================================================
-    # 5. Log + lịch sử
+    # 5. Log
     # ==================================================================================================================
     if not status['running']:                    # lượt vẽ cả trang lúc rảnh (cả lượt _tien_do gọi khi việc xong): _log không st.rerun()
         st.session_state[k('was_running')] = False     # thêm một lần nữa (T5-106)
@@ -670,16 +648,3 @@ def ve(luong):
                 st.session_state[k('was_running')] = True
 
         _log()
-
-    with st.expander('Lịch sử chạy', expanded=False):
-        ls = tien_trinh.lich_su_log(cfg.HE_THONG_LOG_UI)
-        if not ls:
-            st.caption('Chưa có lần chạy nào từ giao diện.')
-        for x in ls:
-            buoc = commands.nhan_buoc(x['buoc'], x['luong']) if x['buoc'] in commands.STAGES else x['script']
-            dau = '✅' if x['ma_thoat'] == 0 else ('❌' if x['ma_thoat'] is not None else '⏳')
-            c1, c2 = st.columns([6, 1], vertical_alignment='center')
-            c1.markdown(f'{dau} {x["luc"]:%d/%m %H:%M} · **{buoc}** — `{x["dong_cuoi"][:90]}`')
-            c2.download_button('⬇ Tải', functools.partial(_tai_log, runner, str(x['file'])), file_name=logview.ten_tai(x['file']),
-                               mime='text/plain', on_click='ignore', key=k(f'ls_{x["file"].name}'),
-                               width='stretch')     # hàm: chỉ đọc khi bấm — vẽ trang không đọc 20 file, log bị xóa giữa chừng không vỡ trang

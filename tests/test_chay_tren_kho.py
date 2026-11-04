@@ -213,14 +213,6 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
         commands.build_argv(1, {**p, 'moi': str(dia_ban_tam.DATA_ROOT.parent / 'ngoai.xlsx')})
 
 
-def test_lich_su_log_nhan_buoc_ben_trong_bo_chay(tmp_path):
-    from core import tien_trinh
-    (tmp_path / '20261026_100000_chay_tren_kho.log').write_text(
-        '[kho] Chạy 1_process_land_data.py trên kho Drive — địa bàn t/p, phiên p1\n[kho] ✓ Đã xóa vùng tạm trên máy\n', encoding='utf-8')
-    ls = tien_trinh.lich_su_log(tmp_path)
-    assert ls[0]['script'] == '1_process_land_data' and ls[0]['buoc'] == 1
-
-
 def test_tien_do_giao_dien_doc_dung_pha_tu_log_bo_chay(mc, capsys):
     """Dải pha Kéo về → Chạy → Đẩy lên → Kiểm của trang Chạy bước (tien_trinh.doc_tien_do) đọc đúng log thật của bộ chạy: đi đủ
     bốn pha rồi dọn, đúng thứ tự, không lùi; lúc script chạy là pha Chạy kèm pha của chính script."""

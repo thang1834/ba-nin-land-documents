@@ -1,5 +1,6 @@
-"""Trang Hỏi đáp (tên file và url `huong_dan` giữ nguyên — các trang khác liên kết tới): ô tìm câu hỏi, câu hỏi thường gặp gộp theo nhóm
-(mỗi câu một expander), bên dưới là Hướng dẫn chi tiết nghiệp vụ Scan OCR và rà soát thu gọn (ô Mục: một mục hoặc toàn bộ).
+"""Trang Hỏi đáp (tên file và url `huong_dan` giữ nguyên — link cũ / đánh dấu của người dùng vẫn mở được): ô tìm câu hỏi, câu hỏi
+thường gặp gộp theo nhóm (mỗi câu một expander), bên dưới là Hướng dẫn chi tiết nghiệp vụ Scan OCR và rà soát thu gọn (ô Mục: một mục
+hoặc toàn bộ).
 Nội dung ở ui/core/huong_dan.py (HOI_DAP, tim_hoi_dap, noi_dung)."""
 
 import streamlit as st

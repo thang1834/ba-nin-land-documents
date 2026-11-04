@@ -211,7 +211,7 @@ class TestC4bBanDo:
         _ghi_to(cfg, 'sau_quy_hoach', 81, [_thua(1, 0)])
         _ghi_to(cfg, 'truoc_quy_hoach', 81, [_thua(1, 0)])
         at = _trang()
-        assert at.radio(key='chon_bo_chinh').value == 'sau_quy_hoach' and at.radio(key='bo_dgn').value == 'sau_quy_hoach'
+        assert at.radio(key='chon_bo_chinh').value == 'sau_quy_hoach' and at.selectbox(key='bo_dgn').value == 'sau_quy_hoach'
         assert at.text_input(key='ten_bo_sau_quy_hoach').value == 'Sau quy hoạch' and at.button(key='btn_doi_bo_sau_quy_hoach').disabled
         BD.dat_bo_chinh('truoc_quy_hoach')                                     # tab khác
         BD.doi_bo('sau_quy_hoach', ten='Sau quy hoạch (bản 2)', mau='#43a047')
@@ -226,8 +226,8 @@ class TestC4bBanDo:
         at.text_input(key='ten_bo_sau_quy_hoach').set_value('Sau QH').run()
         assert at.text_input(key='ten_bo_sau_quy_hoach').value == 'Sau QH' and not at.button(key='btn_doi_bo_sau_quy_hoach').disabled
         # sang bộ khác rồi quay lại (ô của bộ cũ không vẽ một lượt → Streamlit dọn khóa): ô vẫn hiện tên trên đĩa, không trống
-        at.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
-        at.radio(key='bo_dgn').set_value('sau_quy_hoach').run()
+        at.selectbox(key='bo_dgn').set_value('truoc_quy_hoach').run()
+        at.selectbox(key='bo_dgn').set_value('sau_quy_hoach').run()
         assert not at.exception, at.exception
         assert at.text_input(key='ten_bo_sau_quy_hoach').value in ('Sau QH', 'Sau quy hoạch (bản 2)')
 
@@ -295,42 +295,6 @@ class TestC4bBanDo:
         ph = re.search(r'id="bdk-tim" placeholder="([^"]+)"', SRC).group(1)
         assert '145_74' in ph                                                # giữ ví dụ cú pháp tờ_thửa
         assert len(ph) * 7 < rong - 52, (ph, rong)
-
-    def test_t9_102_kml_va_excel_dung_khi_bam_tai(self, dia_ban_tam, monkeypatch):
-        import io
-        import pandas as pd
-        from ban_do import kml
-        from streamlit.delta_generator import DeltaGenerator
-        _hai_bo_co_buoc1(dia_ban_tam)
-        _bat_st_folium(monkeypatch)
-        dem = {'kml': 0, 'xlsx': 0}
-        goc_kml, goc_w = kml.tao_kml, pd.ExcelWriter
-
-        def tao_kml(*a, **kw):
-            dem['kml'] += 1
-            return goc_kml(*a, **kw)
-
-        class Writer(goc_w):
-            def __new__(cls, path, *a, **kw):
-                if isinstance(path, io.BytesIO):
-                    dem['xlsx'] += 1
-                return goc_w(path, *a, **kw)
-        monkeypatch.setattr(kml, 'tao_kml', tao_kml)
-        monkeypatch.setattr(pd, 'ExcelWriter', Writer)
-        nut, goc_nut = {}, DeltaGenerator.download_button
-        monkeypatch.setattr(DeltaGenerator, 'download_button',
-                            lambda self, label, data, **kw: nut.__setitem__(kw.get('key'), data) or goc_nut(self, label, data, **kw))
-        at = _trang(to_truoc='81', thua_truoc={'to': 81, 'ma_to_thua': '81_1'})
-        at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}      # như bấm thửa khác: một lượt chạy lại
-        at.run()
-        assert not at.exception, at.exception
-        assert dem == {'kml': 0, 'xlsx': 0}, dem
-        assert {'dl_kml', 'dl_doi_chieu', 'dl_so_sanh'} <= set(nut) and all(callable(nut[k]) for k in ('dl_kml', 'dl_doi_chieu', 'dl_so_sanh'))
-        k = nut['dl_kml']()                                                  # bấm tải: lúc đó mới dựng
-        assert dem['kml'] == 1 and '<kml' in (k.decode('utf-8') if isinstance(k, bytes) else k)
-        for khoa in ('dl_doi_chieu', 'dl_so_sanh'):
-            assert nut[khoa]()[:2] == b'PK'
-        assert dem['xlsx'] == 2
 
     # ---------------------------------------------------------------- T6-304 / T9-101b: chữ dữ liệu vào st.markdown(unsafe_allow_html) được escape
     def test_t6_304_t9_101b_the_thua_escape_chu_du_lieu(self, dia_ban_tam):
@@ -1466,13 +1430,14 @@ class TestC4Rv:
     @pytest.mark.ma_nguon
     def test_rv3_ban_do_nut_tai_co_mui_ten_xuong(self):
         """RV-3 (T6-104 trang Bản đồ): bốn nút tải (KML, bảng đối chiếu, bảng so sánh, file log) không có ⬇ như các trang khác.
-        ĐÚNG: mọi st.download_button của trang có nhãn bắt đầu '⬇ Tải'."""
+        ĐÚNG: mọi st.download_button của trang có nhãn bắt đầu '⬇ Tải'. Từ 03/11/2026 ba nút đầu bỏ cùng khối "Tờ N: thông tin đọc từ
+        bản vẽ…" — còn nút tải file log."""
         import ast
         cay = ast.parse((ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8'))
         nhan = [n.args[0] for n in ast.walk(cay)
                 if isinstance(n, ast.Call) and getattr(n.func, 'attr', '') == 'download_button' and n.args]
         chu = [a.value if isinstance(a, ast.Constant) else ''.join(v.value for v in a.values if isinstance(v, ast.Constant)) for a in nhan]
-        assert len(chu) == 4 and all(c.startswith('⬇ Tải') for c in chu), chu
+        assert len(chu) == 1 and all(c.startswith('⬇ Tải') for c in chu), chu
 
     @pytest.mark.ma_nguon
     def test_rv3_tai_lieu_va_cau_bao_goi_nut_dung_ban_do(self):

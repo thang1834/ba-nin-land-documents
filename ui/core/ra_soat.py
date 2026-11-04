@@ -3,10 +3,11 @@ Logic thuần Python của trang Rà soát OCR (điều hướng dòng theo ID, 
 khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytest.
 """
 
-import html
+import math
 import re
+from collections import Counter
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
@@ -22,8 +23,8 @@ HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi d
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
 **＋ Thêm dòng chép** (nút cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh,
-*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** gõ / dán ngày
-`dd/mm/yyyy` (mọi năm); **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (ODT, ONT, LUK, LUC, RSX… trước) hoặc gõ mã khác.
+*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** chọn ngày trên
+lịch (gõ được `dd/mm/yyyy`, mọi năm); năm sinh trơn sẵn có (GCN chỉ ghi năm) giữ nguyên khi Lưu; **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.
 **T**/**U**/**V**/**W** một hàng; **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng;
 *Trạng thái*, *Ghi chú người kiểm* và ba nút 💾 → ＋ cùng hàng cuối form.
 
@@ -94,6 +95,66 @@ def doc_ngay(s, nam=False):
         raise ValueError(f'"{s}" không phải ngày có thật (dd/mm/yyyy)') from None
 
 
+NGAY_MIN, NGAY_MAX = date(1800, 1, 1), date(2100, 12, 31)      # ô lịch D / J: mọi năm như doc_ngay (mặc định date_input chỉ ±10 năm)
+
+
+def ngay_cho_lich(v):
+    """Giá trị ô D / J trong bảng → (date cho ô lịch | None, năm sinh trơn 'yyyy' | '', chữ cũ không đọc được thành ngày | ''). Ô lịch
+    thay ô chữ dd/mm/yyyy từ 03/11/2026 (người dùng yêu cầu); năm trơn (GCN chỉ ghi năm sinh) và chữ OCR sai không hiện được trên lịch —
+    giữ ở phần tử thứ hai / ba để Lưu không xóa âm thầm."""
+    if isinstance(v, datetime):
+        v = v.date()
+    if isinstance(v, date):
+        return (v, '', '') if NGAY_MIN <= v <= NGAY_MAX else (None, '', v.isoformat())
+    if review.nam_sinh(v):
+        return None, review.nam_sinh(v), ''
+    s = unicodedata.normalize('NFC', str(v or '')).strip()
+    if not s:
+        return None, '', ''
+    try:
+        d = doc_ngay(s)
+    except ValueError:
+        return None, '', s
+    return d, '', ''
+
+
+def ngay_tu_lich(ngay, dau):
+    """Giá trị ghi bảng của ô D / J từ ô lịch (`ngay`: date | None); `dau` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
+    trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) → giữ nguyên; giá trị cũ là ngày (người kiểm xóa) → None. Ô "Chỉ năm"
+    cạnh J và khung Thêm dòng tay bỏ 03/11/2026 theo yêu cầu người dùng — năm sinh trơn chỉ còn đến từ Bước 4 (GCN chỉ ghi năm)."""
+    _, nam_dau, chu_cu = dau
+    return ngay if ngay is not None else (nam_dau or chu_cu or None)
+
+
+def chuoi_dien_tich(v):
+    """Giá trị ô diện tích (AA, AF) trong bảng → chữ trên ô: dấu chấm thập phân, không nhóm nghìn, bỏ số 0 thừa (95.0 → '95', 3.7606 →
+    '3.7606'); chữ lạ (OCR) giữ nguyên. Ô chữ thay st.number_input từ 03/11/2026 — number_input hiện '3,8' theo ngôn ngữ trình duyệt."""
+    if v in ('', None):
+        return ''
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return f'{float(v):.10g}'
+    return unicodedata.normalize('NFC', str(v)).strip()
+
+
+def dien_tich_tu_o(s, goc):
+    """Ô diện tích (AA / AF) → giá trị ghi bảng. Chữ như lúc hiện (chuoi_dien_tich(goc)) → goc (không đổi, kể cả chữ OCR lạ); trống →
+    None. Phần thập phân bắt buộc dấu chấm (03/11/2026, người dùng yêu cầu): có dấu phẩy, không phải số hay số âm → ValueError có câu báo."""
+    s = unicodedata.normalize('NFC', str(s or '')).strip()
+    if s == chuoi_dien_tich(goc):
+        return goc
+    if not s:
+        return None
+    if ',' in s:
+        raise ValueError(f'"{s}" — dùng dấu chấm . cho phần thập phân (ví dụ 12.5), không dùng dấu phẩy')
+    try:
+        x = float(s)
+    except ValueError:
+        raise ValueError(f'"{s}" không phải số (ví dụ 12.5)') from None
+    if not math.isfinite(x) or x < 0:
+        raise ValueError(f'"{s}" không phải diện tích (số từ 0 trở lên)')
+    return x
+
+
 def tinh_thay_doi(row, vals, status, note):
     """Dict thay đổi gửi review.update_review: chỉ cột khác giá trị đang có (None và '' coi như nhau; chuỗi so và ghi dạng NFC — dán
     chữ gõ dấu tổ hợp vào ô không thành "sửa"), kèm '_trang_thai' / '_ghi_chu' khi đổi."""
@@ -137,10 +198,10 @@ def nhan_ho_so(ma, rows, dang_xem=False):
     return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
 
 
-def thanh_trang_thai(rows, view, row=None):
+def thanh_trang_thai(rows):
     """HTML thanh trạng thái đầu trang Rà soát (03/11/2026, người dùng yêu cầu — trước một dòng chữ xám "12 / 31 dòng · Đã kiểm …"):
     thanh tiến độ trên mọi dòng của bảng (xanh = Đã kiểm, xám = Loại bỏ — trạng thái lạ tính như Chưa kiểm), "Đã xong x/n · p %", số
-    từng trạng thái, số dòng đang lọc khi bộ lọc bớt dòng, rồi mã + quan hệ + phân loại của dòng đang xem (row=None: không có dòng)."""
+    từng trạng thái. Số dòng đang lọc và dòng đang xem bỏ 04/11/2026 (người dùng yêu cầu; dòng đang xem đã có ở ô Dòng người–thửa)."""
     n = len(rows)
     da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
     loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
@@ -152,11 +213,6 @@ def thanh_trang_thai(rows, view, row=None):
           f'<b class="{"rs-tt-xong" if n and not chua else ""}">Đã xong {xong}/{n}</b><span class="rs-tt-pt">{pt} %</span>',
           f'<span class="rs-tt-so"><em class="da">✔ {da}</em> đã kiểm · <em class="loai">✖ {loai}</em> loại bỏ · '
           f'<em class="chua">○ {chua}</em> chưa kiểm</span>']
-    if len(view) != n:
-        ds.append(f'<span class="rs-tt-loc">lọc: {len(view)} dòng</span>')
-    if row is not None:                      # màn hẹp cắt '…' — rê chuột xem đủ
-        ma, mo_ta = html.escape(str(row['_id'])), html.escape(f'{row["_rel"]} · {row["_phan_loai"]}')
-        ds.append(f'<span class="rs-tt-dong" title="{ma} · {mo_ta}"><b>{ma}</b> · {mo_ta}</span>')
     return '<div class="rs-tt">' + ''.join(ds) + '</div>'
 
 
@@ -212,10 +268,11 @@ def file_anh(row, rows):
 HANG_DAT = ((('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch')))
 
 
-# Ô dữ liệu còn lại (03/11/2026, người dùng yêu cầu form đỡ phải cuộn — trước hai ô một hàng, 13 hàng cả form): ô ngắn ba / bốn ô một
-# hàng, ô dài (họ tên, địa chỉ, tên người SD) 2/3 hàng cạnh một ô ngắn — cả form 10 hàng. Thứ tự hàng là thứ tự phím Tab.
+# Ô dữ liệu còn lại (03/11/2026, người dùng yêu cầu form đỡ phải cuộn — trước hai ô một hàng, 13 hàng cả form): ô ngắn ba ô một
+# hàng, ô dài (họ tên, địa chỉ, tên người SD) 2/3 hàng cạnh một ô ngắn; số tờ / số thửa hai ô một hàng — T U · V W (04/11/2026, người
+# dùng yêu cầu; trước bốn ô một hàng, nhãn dài chật) — cả form 11 hàng. Thứ tự hàng là thứ tự phím Tab.
 HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'M'), (1, 1, 1)), (('L', 'N'), (2, 1)),
-              (('O', 'P'), (2, 1)), (('Q', 'R'), (2, 1)), (('T', 'U', 'V', 'W'), (1, 1, 1, 1)))
+              (('O', 'P'), (2, 1)), (('Q', 'R'), (2, 1)), (('T', 'U'), (1, 1)), (('V', 'W'), (1, 1)))
 
 
 def hang_form():
@@ -226,15 +283,35 @@ def hang_form():
 
 
 # Ô Loại đất 1 / 2: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác (st.selectbox accept_new_options)
+# Ô chọn trạng thái rà soát cuối form (03/11/2026, người dùng yêu cầu đẹp hơn; ba ô đều nhau từ 04/11): biểu tượng Material trước chữ; màu khi chọn ở CSS
+# của trang (xám / xanh / đỏ theo thứ tự review.STATUSES)
+BIEU_TUONG_TT = {review.STATUS_CHUA: ':material/schedule:', review.STATUS_DA: ':material/check_circle:', review.STATUS_LOAI: ':material/block:'}
+
+
+def nhan_trang_thai(s):
+    """Nhãn một lựa chọn trạng thái trên form: ':material/check_circle: Đã kiểm' (giá trị radio vẫn là chữ trạng thái)."""
+    return f'{BIEU_TUONG_TT[s]} {s}' if s in BIEU_TUONG_TT else s
+
+
 COT_LOAI_DAT = ('Z', 'AE')
-# Mã loại đất hay gặp trước, rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
+# Mã loại đất hay gặp (sau các mã đã dùng trong bảng — dem_loai_dat), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
 LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
 
 
-def lua_chon_loai_dat(hien='', ma_khac=()):
-    """Danh sách chọn của ô Z / AE (Loại đất) trên form: '' (để trống), mã phổ biến, rồi mã khác của land-classification-codes.json
-    (ma_khac, xếp A–Z); giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau ô trống để form hiện đúng."""
-    ds = ['', *LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
+def dem_loai_dat(rows):
+    """Số lần mỗi giá trị Loại đất (ô Z và AE, đã chuẩn chữ hoa) có trong bảng rà soát đang mở — mã hay chọn lên đầu danh sách chọn."""
+    return Counter(v for r in rows for c in COT_LOAI_DAT if (v := chuan_loai_dat(r.get(c))))
+
+
+def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
+    """Danh sách chọn của ô Z / AE (Loại đất) trên form: '' (để trống); rồi giá trị hay dùng trong bảng (dem = dem_loai_dat(dòng): nhiều
+    trước, bằng nhau theo thứ tự mã phổ biến rồi A–Z — 03/11/2026, người dùng yêu cầu mã hay chọn hiện lên trên); rồi mã phổ biến còn lại,
+    mã khác của land-classification-codes.json (ma_khac, A–Z). Giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau
+    ô trống để form hiện đúng."""
+    goc = [*LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
+    vt = {m: i for i, m in enumerate(goc)}
+    hay = sorted((m for m, n in (dem or {}).items() if m and n > 0), key=lambda m: (-dem[m], vt.get(m, len(goc)), m))
+    ds = ['', *dict.fromkeys([*hay, *goc])]
     return ds if hien in ds else ['', hien, *ds[1:]]
 
 
@@ -305,11 +382,11 @@ def widget_key(col, row_id, mtime):
 
 
 def gia_tri_widget(col, v):
-    """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy' cho ô chữ, số → float/None, còn lại → str)."""
+    """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy', diện tích → chữ dấu chấm thập phân, còn lại → str)."""
     if col in review.DATE_COLS:
         return v.strftime('%d/%m/%Y') if isinstance(v, date) else review.nam_sinh(v)
     if col in review.NUM_COLS:
-        return float(v) if v not in ('', None) else None
+        return chuoi_dien_tich(v)
     return str(v or '')
 
 
