@@ -554,7 +554,7 @@ class TestC1bBanDoXoa:
         assert not at.exception, at.exception
         nhan = [b.label for b in at.button if (b.key or '').startswith('btn_xoa')]
         assert nhan and not any('Xóa hẳn' in n for n in nhan), nhan
-        chu = ' '.join(m.value for m in at.markdown)
+        chu = ' '.join(m.value for m in [*at.markdown, *at.caption])     # câu bỏ bộ là caption trong hộp ⚙ (04/11/2026)
         assert 'Không hoàn tác được' not in chu and '_cu_' in chu
 
 

@@ -933,10 +933,9 @@ def _khung_log(tieu_de, s):
                            key=f'tai_log_{tieu_de}')
 
 
-def _hang_kho():
-    """Chế độ kho: đọc lại danh sách trên kho, mở thư mục bản đồ trên Drive."""
-    c1, c2 = st.columns(2)
-    if c1.button('↻ Đọc lại kho', key='btn_doc_lai_kho', help='Đọc lại bộ, tờ và file .dgn trên kho (tự đọc lại sau 1 phút)'):
+def _hang_kho(hang):
+    """Chế độ kho: đọc lại danh sách trên kho, mở thư mục bản đồ trên Drive — nút chỉ biểu tượng trong hàng bộ (04/11/2026)."""
+    if hang.button('', icon=':material/refresh:', key='btn_doc_lai_kho', help='↻ Đọc lại kho — đọc lại bộ, tờ và file .dgn trên kho (tự đọc lại sau 1 phút)'):
         kho_ui.doc_lai()
         st.rerun()
     try:
@@ -944,26 +943,17 @@ def _hang_kho():
     except KhoLoi:
         url = None
     if url:
-        c2.link_button('Mở ban_do/ trên Drive', url)
+        hang.link_button('', url, icon=':material/folder_open:', help='Mở ban_do/ trên Drive')
 
 
 def _khoi_dgn():
     tong_to = {ma: len(paths.list_ban_do(ma)) for ma in BO['bo']}
     with st.expander(f'File bản đồ (.dgn) {"trên kho" if KHO else "của địa bàn"} — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ đã đọc'
                      + (' · ĐANG ĐỌC' if dang_doc else ''), expanded=not BO['bo'] or dang_doc):
-        if KHO:
-            st.caption('Chế độ kho Drive: file .dgn ở dau_vao/ban_do/<bộ>/ của địa bàn trên kho, tờ đã đọc ở ban_do/<bộ>/. "Đọc" = kéo .dgn '
-                       'về vùng tạm trên máy này, MicroStation V8i (phải có trên máy này) mở ngầm, dựng ranh thửa, rồi đẩy mỗi tờ một JSON '
-                       'lên kho và xóa vùng tạm — mỗi bộ chỉ một máy đọc một lúc. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
-                       'bộ khác chỉ vẽ viền để so sánh. Xóa bộ / file trên kho: nhờ quản trị (Drive).')
-            _hang_kho()
-        else:
-            st.caption(f'Mỗi **bộ bản đồ** (trước / sau quy hoạch…) là một thư mục con: file .dgn ở {paths.rel(cfg.INPUT_BAN_DO)}\\<bộ>, '
-                       f'tờ đã đọc ở {paths.rel(cfg.BAN_DO_DIR)}\\<bộ>. "Đọc" = MicroStation V8i trên máy mở file ngầm, dựng ranh thửa và ghi '
-                       'mỗi tờ một file JSON — bản đồ vẽ từ JSON đó, không ghi gì đi nơi khác. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
-                       'bộ khác chỉ vẽ viền để so sánh.')
-        # --- hàng bộ: chọn bộ đang thao tác, thêm bộ, bộ chính
-        cb1, cb2, cb3 = st.columns([3, 1, 1.4], vertical_alignment='bottom')
+        # Bố cục gọn (04/11/2026, người dùng yêu cầu thiết kế lại khối): một hàng — ô chọn bộ (không nhãn, nhãn tự nói "tên · N tờ ·
+        # bộ chính") + nút chỉ biểu tượng ＋ Thêm bộ, ⚙ Sửa bộ (tên/màu, bộ chính, bỏ bộ trong một hộp), ? giải thích (đoạn chú thích
+        # dài kèm đường dẫn trước đứng đầu khối), chế độ kho thêm ↻ Đọc lại kho + mở thư mục trên Drive. Trước: ba hàng ô / nút có
+        # nhãn bị cắt ("Bộ chính: Đan H…", "Bỏ bộ Đan H…") và một câu chú thích lẻ.
         if BO['bo']:
             # 'bo_dgn' là khóa của ô chọn bộ: chỉ được gán TRƯỚC khi vẽ, nên tạo/xóa bộ ghi vào 'bo_dgn_moi' rồi áp dụng ở đây
             moi = st.session_state.pop('bo_dgn_moi', None)
@@ -971,13 +961,15 @@ def _khoi_dgn():
                 st.session_state['bo_dgn'] = moi
             if st.session_state.get('bo_dgn') not in BO['bo']:
                 st.session_state['bo_dgn'] = BO['chinh']
-            # ô chọn (03/11/2026, người dùng yêu cầu; trước radio ngang — nhiều bộ thì tràn hàng)
-            ma_bo = cb1.selectbox('Bộ đang thao tác', list(BO['bo']), key='bo_dgn',
-                                  format_func=lambda m: f'{_ten_bo(m)} ({tong_to.get(m, 0)} tờ)' + (' · bộ chính' if m == BO['chinh'] else ''))
+        # nút biểu tượng của hàng: CSS bỏ mũi tên ▾, cao bằng ô chọn ở app.py (.st-key-hang_bo_dgn — st.html ở đây sẽ đè toast lưu thửa)
+        hang = st.container(horizontal=True, vertical_alignment='center', key='hang_bo_dgn')
+        if BO['bo']:
+            ma_bo = hang.selectbox('Bộ đang thao tác', list(BO['bo']), key='bo_dgn', label_visibility='collapsed', width='stretch',
+                                   format_func=lambda m: f'{_ten_bo(m)} · {tong_to.get(m, 0)} tờ' + (' · bộ chính' if m == BO['chinh'] else ''))
         else:
             ma_bo = None
-            cb1.info('Chưa có bộ bản đồ nào. Thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.')
-        with cb2.popover('Thêm bộ', disabled=dang_doc, width='stretch'):
+            hang.info('Chưa có bộ bản đồ nào. Bấm ＋ để thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.', width='stretch')
+        with hang.popover('', icon=':material/add:', help='Thêm bộ', disabled=dang_doc):
             # gợi ý theo bộ đã có: tạo xong bộ trước thì hai ô sang gợi ý bộ kế tiếp (tên + màu khác), không giữ chữ vừa dùng (T6-302)
             _theo_goc('bo_moi_ten', next((t for m, t in cfg.BAN_DO_BO_TEN.items() if m not in BO['bo']), ''))
             _theo_goc('bo_moi_mau', cfg.BAN_DO_BO_MAU[len(BO['bo']) % len(cfg.BAN_DO_BO_MAU)])
@@ -993,8 +985,21 @@ def _khoi_dgn():
                     st.rerun()
                 except (ValueError, KhoLoi) as e:
                     st.error(thong_bao.cau_loi(e))
-        if BO['bo']:
-            with cb3.popover(f'Bộ chính: {_ten_bo(BO["chinh"])}', disabled=dang_doc, width='stretch'):
+        if ma_bo:
+            with hang.popover('', icon=':material/settings:', help=f'Sửa bộ "{_ten_bo(ma_bo)}": tên, màu viền, bộ chính, bỏ bộ',
+                              disabled=dang_doc):
+                _theo_goc(f'ten_bo_{ma_bo}', _ten_bo(ma_bo))                     # tên / màu đổi ở tab / máy khác → ô theo, nút Lưu khóa
+                _theo_goc(f'mau_bo_{ma_bo}', BO['bo'][ma_bo]['mau'])
+                ct1, ct2 = st.columns([4, 1], vertical_alignment='bottom')
+                ten_sua = ct1.text_input('Tên hiển thị của bộ', key=f'ten_bo_{ma_bo}')
+                mau_sua = ct2.color_picker('Màu viền', key=f'mau_bo_{ma_bo}')
+                if st.button('Lưu tên/màu', key=f'btn_doi_bo_{ma_bo}', disabled=(ten_sua == _ten_bo(ma_bo) and mau_sua == BO['bo'][ma_bo]['mau'])):
+                    try:
+                        BD.doi_bo(ma_bo, ten_sua, mau_sua)
+                        st.rerun()
+                    except KhoLoi as e:
+                        st.error(thong_bao.cau_loi(e))
+                st.divider()
                 st.caption('Bộ chính được tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo Mã tờ-thửa của bộ này), dùng cho KML và đối chiếu.')
                 _theo_goc('chon_bo_chinh', BO['chinh'], lua_chon=list(BO['bo']))     # bộ chính đổi (tab / máy khác, tạo bộ) → radio theo
                 bc = st.radio('Chọn bộ chính', list(BO['bo']), format_func=_ten_bo, key='chon_bo_chinh')
@@ -1005,38 +1010,39 @@ def _khoi_dgn():
                         st.rerun()
                     except KhoLoi as e:
                         st.error(thong_bao.cau_loi(e))
+                st.divider()
+                if KHO:
+                    st.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
+                elif ma_bo == BO['chinh'] and len(BO['bo']) > 1:
+                    st.caption('Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.')
+                else:
+                    st.caption(f'Bỏ bộ: dời **toàn bộ** file .dgn của bộ sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa — chép về '
+                               f'`dau_vao/ban_do/<bộ>/` là dùng lại) và bỏ {tong_to.get(ma_bo, 0)} tờ đã đọc (đọc lại được từ .dgn).'
+                               + (' CAP_NHAT_THUA.xlsx (theo địa bàn) giữ nguyên.' if ma_bo == BO['chinh'] else ''))
+                    if st.button('Bỏ bộ, dời .dgn sang _cu_', key=f'btn_xoa_bo_{ma_bo}'):
+                        try:
+                            cfg_moi = BD.xoa_bo(ma_bo)
+                            _nap_to.clear()
+                            st.session_state['bo_dgn_moi'] = cfg_moi['chinh']
+                            st.session_state.pop('thua_truoc', None)
+                            st.rerun()
+                        except ValueError as e:
+                            st.error(thong_bao.cau_loi(e))
+        with hang.popover('', icon=':material/help:', help='Bộ bản đồ là gì, file nằm ở đâu'):
+            if KHO:
+                st.caption('Chế độ kho Drive: file .dgn ở dau_vao/ban_do/<bộ>/ của địa bàn trên kho, tờ đã đọc ở ban_do/<bộ>/. "Đọc" = kéo .dgn '
+                           'về vùng tạm trên máy này, MicroStation V8i (phải có trên máy này) mở ngầm, dựng ranh thửa, rồi đẩy mỗi tờ một JSON '
+                           'lên kho và xóa vùng tạm — mỗi bộ chỉ một máy đọc một lúc. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
+                           'bộ khác chỉ vẽ viền để so sánh. Xóa bộ / file trên kho: nhờ quản trị (Drive).')
+            else:
+                st.caption(f'Mỗi **bộ bản đồ** (trước / sau quy hoạch…) là một thư mục con: file .dgn ở {paths.rel(cfg.INPUT_BAN_DO)}\\<bộ>, '
+                           f'tờ đã đọc ở {paths.rel(cfg.BAN_DO_DIR)}\\<bộ>. "Đọc" = MicroStation V8i trên máy mở file ngầm, dựng ranh thửa và ghi '
+                           'mỗi tờ một file JSON — bản đồ vẽ từ JSON đó, không ghi gì đi nơi khác. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
+                           'bộ khác chỉ vẽ viền để so sánh.')
+        if KHO:
+            _hang_kho(hang)
         if not ma_bo:
             return
-        # --- bộ đang thao tác: tên/màu, xóa bộ
-        ct1, ct2, ct3, ct4 = st.columns([2, 1, 1, 1.2], vertical_alignment='bottom')
-        _theo_goc(f'ten_bo_{ma_bo}', _ten_bo(ma_bo))                         # tên / màu đổi ở tab / máy khác → ô theo, nút Lưu khóa
-        _theo_goc(f'mau_bo_{ma_bo}', BO['bo'][ma_bo]['mau'])
-        ten_sua = ct1.text_input('Tên hiển thị của bộ', key=f'ten_bo_{ma_bo}')
-        mau_sua = ct2.color_picker('Màu viền', key=f'mau_bo_{ma_bo}')
-        if ct3.button('Lưu tên/màu', key=f'btn_doi_bo_{ma_bo}', disabled=(ten_sua == _ten_bo(ma_bo) and mau_sua == BO['bo'][ma_bo]['mau'])):
-            try:
-                BD.doi_bo(ma_bo, ten_sua, mau_sua)
-                st.rerun()
-            except KhoLoi as e:
-                st.error(thong_bao.cau_loi(e))
-        if KHO:
-            ct4.caption('Xóa bộ trên kho: nhờ quản trị (Drive).')
-        else:
-            with ct4.popover(f'Bỏ bộ {_ten_bo(ma_bo)}', disabled=dang_doc or (ma_bo == BO['chinh'] and len(BO['bo']) > 1), width='stretch'):
-                st.markdown(f'Dời **toàn bộ** file .dgn của bộ "{_ten_bo(ma_bo)}" sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa — chép về '
-                            f'`dau_vao/ban_do/<bộ>/` là dùng lại) và bỏ {tong_to.get(ma_bo, 0)} tờ đã đọc (đọc lại được từ .dgn).'
-                            + (' CAP_NHAT_THUA.xlsx (theo địa bàn) giữ nguyên.' if ma_bo == BO['chinh'] else ''))
-                if st.button('Bỏ bộ, dời .dgn sang _cu_', type='primary', key=f'btn_xoa_bo_{ma_bo}'):
-                    try:
-                        cfg_moi = BD.xoa_bo(ma_bo)
-                        _nap_to.clear()
-                        st.session_state['bo_dgn_moi'] = cfg_moi['chinh']
-                        st.session_state.pop('thua_truoc', None)
-                        st.rerun()
-                    except ValueError as e:
-                        st.error(thong_bao.cau_loi(e))
-            if ma_bo == BO['chinh'] and len(BO['bo']) > 1:
-                st.caption('Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.')
 
         tm = cfg.thu_muc_bo_ban_do(ma_bo)
         if KHO:                                  # nguồn / số thửa / lỗi / lúc đọc lấy từ thuộc tính tờ trên kho, không tải tờ
@@ -1049,9 +1055,10 @@ def _khoi_dgn():
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
         if not DOC_DUOC:
             st.info(f'{LY_DO_KHONG_DOC}. Tờ đã đọc vẫn xem và cập nhật được; tải .dgn lên thì chỉ lưu file, đọc ở máy Windows.')
-        c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}" ('
-                         + ((f'chọn là đọc ngay{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại)') if DOC_DUOC
-                            else 'máy này chỉ lưu file, không đọc; cùng tên thì thay file cũ)'), type=['dgn'],
+        # nhãn ngắn, phần giải thích ở dấu ? (04/11/2026, bố cục gọn)
+        c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}"', type=['dgn'],
+                         help=((f'Chọn là đọc ngay{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại.') if DOC_DUOC
+                               else 'Máy này chỉ lưu file, không đọc; cùng tên thì thay file cũ.'),
                          accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         if st.session_state.pop('so_to_xoa', False):    # lần đọc trước đã dùng số tờ: xóa ô TRƯỚC khi vẽ (docs/bao-tri.md mục 4)
             st.session_state['so_to_nhap'] = ''
@@ -1130,9 +1137,11 @@ def _khoi_dgn():
                                on_select='rerun', selection_mode='multi-row', key=f'bang_dgn_{ma_bo}',
                                column_config={'Thửa': st.column_config.NumberColumn(format='%d')})
             chon_f = [ds[i]['ten'] for i in (sel.get('selection') or {}).get('rows', [])]
-            b1, b2, b3, b4 = st.columns([1.3, 1.3, 1.6, 1])
+            # Hàng nút vừa chữ (04/11/2026, bố cục gọn; trước bốn cột chia đều): nút chính là Đọc … file cần đọc
+            hang_nut = st.container(horizontal=True, vertical_alignment='center', key='hang_nut_dgn')
+            b1 = b2 = b4 = hang_nut
             if b1.button(f'Đọc {len(can_doc)} file cần đọc', key='btn_doc_can', disabled=dang_doc or not can_doc or not DOC_DUOC,
-                         help='Chưa đọc, cần đọc lại (file mới hơn lần đọc) hoặc lỗi'):
+                         type='primary', icon=':material/play_arrow:', help='Chưa đọc, cần đọc lại (file mới hơn lần đọc) hoặc lỗi'):
                 loi = _chay_doc(ma_bo, ['--dgn', *[_dgn_doi_so(tm, n) for n in can_doc], '--ghi-de', '--doc-lai'], can_doc)
                 if loi:
                     st.error(loi)
@@ -1154,21 +1163,7 @@ def _khoi_dgn():
                 else:
                     st.session_state['so_to_xoa'] = bool(so_to_tay)
                     st.rerun()
-            if KHO:
-                b3.caption('Xóa file trên kho: nhờ quản trị (Drive).')
-            else:
-                with b3.popover(f'Bỏ {len(chon_f)} file đã chọn', disabled=dang_doc or not chon_f):
-                    so_to_xoa = sum(len(f['to']) for f in ds if f['ten'] in chon_f)
-                    st.markdown(f'Dời **{len(chon_f)} file .dgn** sang `dau_vao/ban_do/_cu_<giờ>/` (không xóa) và bỏ **{so_to_xoa} tờ** đọc từ '
-                                f'chúng (JSON + dữ liệu thô, đọc lại được) trong bộ "{_ten_bo(ma_bo)}". Cập nhật thực địa trong '
-                                'CAP_NHAT_THUA.xlsx giữ nguyên.')
-                    if st.button('Dời sang _cu_', type='primary', key='btn_xoa_ok'):
-                        da_xoa = [t for n in chon_f for t in BD.xoa_dgn(n, ma_bo=ma_bo)]
-                        _nap_to.clear()
-                        st.session_state.pop(f'bang_dgn_{ma_bo}', None)
-                        st.toast(f'Đã dời {len(chon_f)} file sang dau_vao/ban_do/_cu_…, bỏ {len(da_xoa)} tờ',
-                                 icon=':material/check_circle:')
-                        st.rerun()
+            # Nút "Bỏ N file đã chọn" (dời .dgn sang _cu_, BD.xoa_dgn) bỏ 04/11/2026 theo yêu cầu người dùng; bỏ cả bộ vẫn ở nút ⚙.
             if b4.button('Đọc lại tất cả', key='btn_doc_tat_ca', disabled=dang_doc or not DOC_DUOC, help='Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có'):
                 loi = _chay_doc(ma_bo, ['--ghi-de', '--doc-lai'], [f['ten'] for f in ds])
                 if loi:
