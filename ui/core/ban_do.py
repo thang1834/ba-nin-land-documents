@@ -39,7 +39,7 @@ TRANG_THAI = {
     'Đất UBND': '#aa00ff',
     'Cần rà soát': '#e91e63',
     'Khác': '#8d6e63',
-    'Không có trong Bước 1': '#9e9e9e',
+    'Không có trong danh sách phân loại': '#9e9e9e',          # trước 04/11/2026 'Không có trong Bước 1' (người dùng đổi chữ)
     'TDP khác': '#cfd8dc',          # thửa có trong Bước 1 của TỔ DÂN PHỐ khác với TDP đang chọn ở thanh bên (ngoài phạm vi làm việc)
 }
 LECH_DIEN_TICH_M2 = 1.0
@@ -417,7 +417,7 @@ def trang_thai(rec, cn=None, tdp_chon=''):
     if cn and T.chuan_so(cn.get('Xác minh chủ')) == 'Đã xác minh':
         return 'Đã xác minh'
     if rec is None:
-        return 'Không có trong Bước 1'
+        return 'Không có trong danh sách phân loại'
     if rec.get('Lý do rà soát'):
         return 'Cần rà soát'
     nguon = rec.get('Sheet nguồn') or ''
