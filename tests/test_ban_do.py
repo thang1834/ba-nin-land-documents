@@ -48,6 +48,34 @@ def test_tcvn3():
     assert nhan.tcvn3_sang_unicode('Phè III', 'tcvn3') == 'Phố III'       # mập mờ, theo mặc định nhóm
 
 
+def test_chu_chuyen_ma_hai_lan():
+    """04/11/2026: bộ Vũ Xá, Đan Hội-Ở (Cẩm Lý) hiện "ùằ¿VèÊ TrÃ¯ LÂàng" — chữ TCVN3 bị đọc nhầm Windows-1258 rồi lưu UTF-8 có BOM
+    vào .dgn, MicroStation trả theo cp1252. ĐÚNG: gỡ từng lớp rồi chuyển TCVN3; byte cp1252 không có (0x90…) và ký tự riêng U+E001
+    của MicroStation; chữ TCVN3 / Unicode thường giữ nguyên như trước."""
+    def g(s):
+        return nhan.giai_ma_texts([{'level': 'L7', 'lines': [s]}])[0]['lines'][0]
+    assert g('ï»¿ThÂ«n VÌ£ TrÃ¯ TrÂ¹i') == 'Thôn Vũ Trù Trại'
+    assert g('ï»¿RÃ©c Soi, thÂ«n VÌ£ TrÃ¯ LÂµng') == 'Rộc Soi, thôn Vũ Trù Làng'
+    assert g('TrÂ\xadÂ¬ng VÂ¨n CÂ\xadÃªng') == 'Trương Văn Cường'                 # không BOM
+    assert g('KÄ\x90o chÂ¶o') == 'Kéo chảo'                                    # 0x90: cp1252 không có
+    assert g('XÂ· CÂm LÃ½') == 'Xã Cẩm Lý' and g('cÃa thÃ¶a') == 'của thửa'
+    assert g('Nguyá»…n VÄƒn A') == 'Nguyễn Văn A'                             # Unicode thật bị đọc theo cp1252
+    for s in ('NguyÔn V¨n Dòng', 'BẢN ĐỒ ĐỊA CHÍNH XÃ CẨM LÝ', 'Thôn', '¢n V¨n Vinh', 'UBND x·', ''):
+        assert nhan.go_ma_kep(s) == s, s                                   # TCVN3 / Unicode thường: không đụng
+
+
+def test_ky_tu_microstation_thay_trong_tcvn3():
+    """04/11/2026, mọi bộ của Cẩm Lý: MicroStation trả "∅" thay byte TCVN3 "Ø" (ỉ) và "~" thay "Þ" (ị) → chuỗi có "∅" bị coi là
+    Unicode, không chuyển ("NguyÔn V¨n Ch∅nh"). ĐÚNG: đổi lại khi đứng sau chữ / ký tự TCVN3; "∅", "~" đứng riêng giữ nguyên; Unicode
+    gõ "Ð" (Eth) thay "Đ" → "Đ"."""
+    def g(s):
+        return nhan.giai_ma_texts([{'level': 'L1', 'lines': [s]}])[0]['lines'][0]
+    assert g('NguyÔn H÷u S∅nh') == 'Nguyễn Hữu Sỉnh' and g('Ph¹m ThÞ §∅nh') == 'Phạm Thị Đỉnh'
+    assert g('§Æng Th~ T∅nh') == 'Đặng Thị Tỉnh' and g('§¬n v~ ®o ®¹c') == 'Đơn vị đo đạc' and g('T∅ lÖ 1:1000') == 'Tỉ lệ 1:1000'
+    assert g('∅ 100') == '∅ 100' and g('a ~ b') == 'a ~ b'
+    assert g('Ðào Đăng Nghĩa') == 'Đào Đăng Nghĩa'
+
+
 def test_giai_ma_theo_nhom():
     texts = [{'level': 'L2', 'lines': ['Hoµng Kh¾c Kh\xad¬ng']}, {'level': 'L2', 'lines': ['Phè III']},
              {'level': 'L1', 'lines': ['81', 'Tạ Thị Thanh', 'UBND xã']}]
