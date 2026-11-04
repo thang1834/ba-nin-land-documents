@@ -1455,8 +1455,8 @@ def _bang_dgn(p):
 
 
 with c_the:
-    # Cột phải kiểu ChatGPT (04/11/2026, người dùng yêu cầu làm lại cả cột): hai thẻ viền xám bo 12 px — Cần quy chủ (tiêu đề + công tắc,
-    # thanh tiến độ, ô Tờ / Thửa một hàng không nhãn) và thẻ thửa (tiêu đề + nhãn trạng thái + 📍, các mục Bước 1 / Bản đồ / Cập nhật);
+    # Cột phải kiểu ChatGPT (04/11/2026, người dùng yêu cầu làm lại cả cột): hai thẻ viền xám bo 12 px — Cần quy chủ (tiêu đề "còn/tổng" + công tắc,
+    # ô Tờ / Thửa một hàng không nhãn) và thẻ thửa (tiêu đề + nhãn trạng thái + 📍, các mục Bước 1 / Bản đồ / Cập nhật);
     # chưa chọn thửa thì thẻ trống có biểu tượng. Dòng thông tin: nhãn xám 13 px, giá trị đen, vạch ngăn #f0f0f0; tên mục chữ hoa 11 px.
     st.markdown("""<style>
     .tt-chip{display:inline-block;padding:2px 10px;border-radius:999px;color:#fff;font-size:12px;font-weight:500;vertical-align:middle}
@@ -1477,10 +1477,9 @@ with c_the:
     if dot_list:
         with st.container(border=True, key='the_quy_chu'):
             q1, q2 = st.columns([3, 2], vertical_alignment='center')
-            q1.markdown(f'**Cần quy chủ** · còn {con_qc}')                  # tổng số ở thanh tiến độ dưới
+            # còn cần quy chủ / tổng thửa cần quy chủ — bỏ thanh tiến độ "Đã quy chủ X/Y thửa" (04/11/2026, người dùng yêu cầu)
+            q1.markdown(f'**Cần quy chủ** · {con_qc}/{len(ds_qc)}')
             an_xong = q2.toggle('Ẩn đã quy chủ', value=True, key='qc_an_xong')
-            if ds_qc:
-                st.progress(1 - con_qc / len(ds_qc), text=f'Đã quy chủ {len(ds_qc) - con_qc}/{len(ds_qc)} thửa')
             ds = [r for r in ds_qc if not an_xong or not r['Đã quy chủ']]
             if not ds:
                 st.success('Không còn thửa nào cần quy chủ.')
