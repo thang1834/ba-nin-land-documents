@@ -3,6 +3,7 @@ Nhãn chữ trên bản đồ: chuyển mã TCVN3 (font ABC .VnTime…) sang Uni
 
 Bản đồ gCadas/Famis ghi chữ bằng font TCVN3: MicroStation trả về chuỗi cp1252 kiểu "NguyÔn V¨n Dòng" (= Nguyễn Văn Dũng).
 Một số tờ đã có chữ Unicode sẵn → chỉ chuyển khi chuỗi chứa ký tự TCVN3 và không có ký tự ngoài Latin-1.
+Chữ chuyển mã hai lần (bộ Vũ Xá, Đan Hội-Ở của Cẩm Lý, 04/11/2026: "ï»¿ThÂ«n VÌ£ TrÃ¯" = "Thôn Vũ Trù") gỡ trước bằng go_ma_kep.
 """
 
 import re
@@ -41,6 +42,67 @@ def bang_ma(s):
     return None
 
 
+def _byte_cp1252(s):
+    """Chuỗi MicroStation / ezdxf trả (đọc DXF theo cp1252) → byte gốc; ký tự U+0080–U+00FF không có trong cp1252 (0x81, 0x8D, 0x8F,
+    0x90, 0x9D) là chính byte đó. Ký tự ngoài → None (chuỗi Unicode thật)."""
+    b = bytearray()
+    for c in s:
+        try:
+            b += c.encode('cp1252')
+        except UnicodeEncodeError:
+            if ord(c) > 0xFF:
+                return None
+            b.append(ord(c))
+    return bytes(b)
+
+
+def _chu_cp1252(b):
+    """Byte → chuỗi như MicroStation trả (cp1252; byte cp1252 không có giữ nguyên mã)."""
+    return ''.join(bytes([x]).decode('cp1252', errors='ignore') or chr(x) for x in b)
+
+
+def go_ma_kep(s):
+    """Gỡ chữ bị chuyển mã hai lần: chữ TCVN3 bị một công cụ đọc nhầm theo bảng Windows-1258 rồi lưu UTF-8 (thường kèm BOM) vào .dgn,
+    MicroStation lại trả theo cp1252 → "ï»¿ThÂ«n VÌ£ TrÃ¯ TrÂ¹i". Ngược lại từng lớp: byte cp1252 → giải UTF-8 → bỏ BOM → mã lại
+    Windows-1258 = byte TCVN3 → chuỗi cp1252 như chữ TCVN3 thường ("Th«n Vò Trï Tr¹i"), để tcvn3_sang_unicode làm nốt. Kết quả UTF-8
+    là Unicode thật (có chữ ngoài Windows-1258, ví dụ "ễ") thì trả luôn. Chuỗi không giải được UTF-8 (TCVN3 / Unicode thường — mọi
+    dòng của bộ Cẩm Lý, Đan Hội-NN) giữ nguyên. Ký tự riêng U+E001 MicroStation trả thay một byte không ánh xạ được: theo các tờ đã
+    gặp "Â" + U+E001 là "ẩ" (Cẩm, phẩm, Cẩn), "Ã" + U+E001 là "ủ" (của, Thủy, Sủng); U+E000 chưa rõ, giữ nguyên."""
+    if not s or s.isascii():
+        return s
+    b = _byte_cp1252(s.replace('Â\ue001', 'Ãˆ').replace('Ã\ue001', 'Ã±'))
+    if b is None:
+        return s
+    try:
+        u = b.decode('utf-8').lstrip('﻿')
+    except UnicodeDecodeError:
+        return s
+    t3 = bytearray()
+    for c in u:
+        try:
+            t3 += c.encode('cp1258')
+        except UnicodeEncodeError:
+            if ord(c) > 0xFF:
+                return u
+            t3.append(ord(c))
+    return _chu_cp1252(t3)
+
+
+_SAU_CHU = re.compile(r'(?<=[A-Za-z\xa1-\xfe])[~∅]')             # sau chữ cái hoặc ký tự TCVN3 ("§∅nh" = Đỉnh)
+
+
+def sua_ky_tu_thay(s):
+    """MicroStation trả ký tự khác thay cho vài byte TCVN3 (04/11/2026, mọi bộ của Cẩm Lý): "∅" (ký hiệu đường kính) thay "Ø" = ỉ
+    ("t∅nh Bắc Ninh", "T∅ lệ", "ch∅nh lý" — "Ø" thường gần như không còn; sổ Cẩm Lý: Nguyễn Hữu Sỉnh 72 / Sính 12, Vũ Trí Chỉnh
+    100 / Chính 4), "~" thay "Þ" = ị ("Đơn v~", "Phạm Th~"). Chỉ đổi khi ký tự đứng ngay sau chữ cái / ký tự TCVN3 và chuỗi là 8-bit
+    (không có chữ ngoài Latin-1 trừ "∅") — "∅", "~" đứng riêng (ký hiệu thật) giữ nguyên. Chuỗi Unicode gõ "Ð" (Eth) thay "Đ" ("Ðào", "Ðường") → "Đ"."""
+    if not s or s.isascii() and '~' not in s:
+        return s
+    if any(ord(c) > 0xFF and c != '∅' for c in s):
+        return s.replace('Ð', 'Đ').replace('ð', 'đ')
+    return _SAU_CHU.sub(lambda m: 'Ø' if m.group() == '∅' else 'Þ', s)
+
+
 def tcvn3_sang_unicode(s, mac_dinh=None):
     """Chuyển nếu chuỗi là TCVN3; chuỗi mập mờ (chỉ dấu Latin-1 như 'Phè'/'xã') theo mac_dinh ('tcvn3' thì chuyển)."""
     ma = bang_ma(s) or mac_dinh
@@ -54,6 +116,7 @@ def giai_ma_texts(texts):
     cả tờ không có mẫu thì giữ nguyên. Cùng một tờ có thể trộn hai bảng mã (nhãn gCadas Unicode, chữ cũ TCVN3).
     """
     from collections import Counter
+    texts = [{**t, 'lines': [sua_ky_tu_thay(go_ma_kep(ln or '')) for ln in t['lines']]} for t in texts]
     dem = {}
     tong = Counter()
     for t in texts:
