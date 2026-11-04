@@ -55,9 +55,10 @@ def _tim_da_giac(p, da_giac, khung, dien_tich):
     return min(chua, key=dien_tich.__getitem__) if chua else None
 
 
-def ghep(da_giac, texts, ma_loai_dat, so_to=None):
+def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
     """
-    da_giac: [[(x, y), ...]]; texts: [{'level', 'lines', 'x', 'y'}]; ma_loai_dat: tập mã hợp lệ; so_to: số tờ (để loại).
+    da_giac: [[(x, y), ...]]; texts: [{'level', 'lines', 'x', 'y'}]; ma_loai_dat: tập mã hợp lệ; so_to: số tờ (để loại);
+    tong_so_thua: "Tổng số thửa" ghi dưới khung tờ — chọn level chủ đạo chỉ đếm số ≤ từng này (số hiện hành đánh 1…N theo tờ).
     → (thua: [dict], thong_ke: dict). Mỗi thửa: so_thua, so_khac, ma_loai_dat, dien_tich, dien_tich_tinh, chu, dia_chi,
       ghi_chu, vn2000, canh_bao (chuỗi, '' nếu ổn).
     """
@@ -92,7 +93,9 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None):
     dem_level = Counter()
     so_cua = defaultdict(list)
     for g in gom:
-        for lv in {lv for v, lv, _ in g['so'] if v != so_to}:
+        # tờ ghi tổng số thửa N: số hệ cũ (đánh cả xã, 4 000+) không tính — đa giác dựng từ mọi level chứa nhiều số cũ hơn số hiện
+        # hành (Cẩm Lý tờ 30 05/11/2026: 2 606 số cũ Level 5, 762 số mới Level 13 → chọn nhầm Level 5)
+        for lv in {lv for v, lv, _ in g['so'] if v != so_to and (not tong_so_thua or v <= tong_so_thua)}:
             dem_level[lv] += 1
         for v, lv, _ in g['so']:
             so_cua[lv].append(v)
@@ -108,7 +111,8 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None):
         uu_tien = [v for v, lv, dau in so if dau]
         if not uu_tien:
             khac_to = [v for v, lv, dau in so if v != so_to]
-            uu_tien = [v for v, lv, dau in so if lv == level_chu_dao and v in khac_to] or khac_to
+            # số trùng số tờ chỉ là số thửa khi đa giác không còn số nào khác (tờ 1 Cẩm Lý: thửa 1 — trước 05/11/2026 thửa không số)
+            uu_tien = [v for v, lv, dau in so if lv == level_chu_dao and v in khac_to] or khac_to or [v for v, lv, dau in so]
         so_thua = uu_tien[0] if uu_tien else None
         # ứng viên chọn theo diện tích gồm cả số trên level chủ đạo: khối chữ nhiều dòng của thửa tí hon đặt trong thửa bên cạnh
         # chiếm ưu tiên "dòng đầu" (tờ 44: khối "65 / 8.6 / BCS" trong thửa "51 / 685.4" 685 m²)

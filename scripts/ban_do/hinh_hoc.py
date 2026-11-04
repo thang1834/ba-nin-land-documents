@@ -196,8 +196,8 @@ def dung_da_giac(doan, dung_sai=DUNG_SAI, dung_sai_noi=DUNG_SAI_NOI, tach_cat=Fa
     Thuật toán mặt của đồ thị phẳng: tại mỗi đỉnh sắp cạnh theo góc; đi theo cạnh có hướng, ở đỉnh tới luôn rẽ
     trái nhất (cạnh kế tiếp cạnh ngược chiều theo thứ tự ngược kim đồng hồ) → mỗi vòng là một mặt. Mặt có diện tích
     dương là thửa; mặt ngoài cùng của mỗi cụm có diện tích âm nên tự bị loại. Cạnh cụt (đầu mút bậc 1) được tỉa trước.
-    tach_cat: tách đường tại chỗ cắt chéo không có đỉnh chung (tach_giao_cat) — chỉ bước bổ sung thửa của xuat_ban_do dùng; bật cho
-    cả bước chọn level thì vài tờ đổi level, mất hàng trăm thửa (Cẩm Lý tờ 9, 23, 37, 45, 85, 106 — đo 04/11/2026).
+    tach_cat: tách đường tại chỗ cắt chéo không có đỉnh chung (tach_giao_cat) — xuat_ban_do dựng thửa luôn bật (05/11/2026: dựng từ
+    mọi level, ranh mương Level 31 cắt ranh Level 10 không có đỉnh chung).
     """
     diem = {}        # khóa → (x, y) đại diện
     ke = defaultdict(set)

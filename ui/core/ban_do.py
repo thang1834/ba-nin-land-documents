@@ -777,7 +777,8 @@ def tien_do_doc(log):
 # hiện lên giao diện được viết lại thành câu thường.
 PHA_DOC = (('keo', 'Kéo về'), ('doc', 'Đọc (MicroStation)'), ('dung', 'Dựng thửa'), ('luu', 'Lưu lên kho'))
 RE_DOC_FILE = re.compile(r'^\[(\d+)/(\d+)\] \[(.+?)\] tờ (\S+)')                      # giai đoạn 1: "[i/n] [dc79.dgn] tờ 79 (ứng viên …)"
-RE_DUNG_TO = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*", (\d+) thửa, (\d+) có số thửa(?:.*?, (\d+) cảnh báo)?')
+RE_DUNG_TO = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*", (\d+) thửa, (\d+) có số thửa(?:.*?, (\d+) cảnh báo)?'
+                        r'(?:.*?, tờ ghi (\d+) thửa)?')
 RE_DUNG_LOI = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$')
 RE_XONG = re.compile(r'^XONG: (\d+)/(\d+) tờ')
 CAU_LUU_KHO = {'day': 'Đang lưu tờ vừa đọc lên kho…', 'kiem': 'Đang kiểm tờ vừa lưu trên kho…', 'nhat_ky': 'Đang ghi nhật ký trên kho…',
@@ -882,7 +883,8 @@ def _loi_doc(ten, ly_do):
 
 
 def ket_qua_doc(log):
-    """Log lần đọc → {'to': [{'to', 'file', 'so_thua', 'co_so', 'canh_bao', 'loi'}] (tờ dựng xong, theo thứ tự xong), 'loi': [{'ten',
+    """Log lần đọc → {'to': [{'to', 'file', 'so_thua', 'co_so', 'canh_bao', 'tong_ghi', 'loi'}] (tờ dựng xong, theo thứ tự xong;
+    tong_ghi: "Tổng số thửa" ghi dưới khung tờ, None nếu tờ không ghi), 'loi': [{'ten',
     'ly_do', 'goi_y'}] (file / tờ lỗi, lỗi bộ chạy kho, dòng cuối traceback), 'ok', 'tong' (dòng XONG; None khi script chưa tới đó),
     'luu_kho': dòng "Đẩy lên: …" của bộ chạy kho ('' nếu chưa đẩy), 'xung_dot': bool, 'huy': bool (Hủy ở chế độ máy)}."""
     from core.tien_trinh import RE_LOI_PY
@@ -917,7 +919,8 @@ def ket_qua_doc(log):
         elif gd == 1 and (m := RE_DOC_FILE.match(s)):
             file_dang, to_dang = m[3], m[4]
         elif gd == 2 and (m := RE_DUNG_TO.match(s)):
-            to.append({'to': m[1], 'file': m[2], 'so_thua': int(m[3]), 'co_so': int(m[4]), 'canh_bao': int(m[5] or 0), 'loi': ''})
+            to.append({'to': m[1], 'file': m[2], 'so_thua': int(m[3]), 'co_so': int(m[4]), 'canh_bao': int(m[5] or 0),
+                       'tong_ghi': int(m[6]) if m[6] else None, 'loi': ''})
             if '✗' in s:                                # dựng lại tuần tự: lỗi in cùng dòng
                 to[-1]['loi'] = s.split('✗', 1)[1].strip()
                 loi.append(_loi_doc(f'Tờ {m[1]} ({m[2]})', to[-1]['loi']))
