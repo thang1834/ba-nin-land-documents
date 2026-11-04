@@ -87,6 +87,11 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
             dau_mut.append(tuple(duong[0]))
             dau_mut.append(tuple(duong[-1]))
     dinh = {_khoa(p, dung_sai) for duong in doan for p in duong}
+    # Lưới ô O_LUOI: mỗi đoạn chỉ xét đầu mút trong các ô phủ khung bao của nó (04/11/2026 — trước so mọi đầu mút với mọi đoạn,
+    # tờ 15 000 đoạn mất ~15 s mỗi lượt dựng; kết quả không đổi: đầu mút ngoài khung bao đã bị bỏ qua ngay ở phép thử dưới).
+    o_dau = defaultdict(list)
+    for p in dau_mut:
+        o_dau[(math.floor(p[0] / O_LUOI), math.floor(p[1] / O_LUOI))].append(p)
     ket_qua = []
     for duong in doan:
         moi = [tuple(duong[0])] if duong else []
@@ -95,7 +100,10 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
             x0, x1 = sorted((a[0], b[0]))
             y0, y1 = sorted((a[1], b[1]))
             chen = []
-            for p in dau_mut:
+            gan = [p for gx in range(math.floor((x0 - dung_sai_noi) / O_LUOI), math.floor((x1 + dung_sai_noi) / O_LUOI) + 1)
+                   for gy in range(math.floor((y0 - dung_sai_noi) / O_LUOI), math.floor((y1 + dung_sai_noi) / O_LUOI) + 1)
+                   for p in o_dau.get((gx, gy), ())]
+            for p in gan:
                 if p[0] < x0 - dung_sai_noi or p[0] > x1 + dung_sai_noi or p[1] < y0 - dung_sai_noi or p[1] > y1 + dung_sai_noi:
                     continue
                 kp = _khoa(p, dung_sai)
@@ -113,7 +121,74 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
     return ket_qua
 
 
-def dung_da_giac(doan, dung_sai=DUNG_SAI, dung_sai_noi=DUNG_SAI_NOI):
+O_LUOI = 25.0          # m: cạnh ô lưới khi tìm cặp đoạn cắt nhau (chỉ so đoạn chung ô)
+
+
+def tach_giao_cat(doan, dung_sai=DUNG_SAI, o=O_LUOI):
+    """
+    Hai đoạn (của hai đường, hay hai đoạn không liền nhau của một đường) cắt chéo nhau mà không có đỉnh chung → chèn điểm giao
+    vào cả hai. Ranh thửa thường vẽ trên nhiều level: bờ mương / mép đường (đường cong hàng chục đỉnh) cắt ngang ranh thửa mà không
+    có đỉnh ở chỗ cắt — đồ thị phẳng không khép được mặt, thửa bị gộp hoặc mất (04/11/2026, Cẩm Lý tờ 13: Level 10 + Level 25 có
+    229 chỗ cắt chéo không đỉnh, thiếu 13/36 thửa). Đoạn thừa vẽ lố qua ranh sau khi tách thành cạnh cụt, bị tỉa như cũ.
+    Trả về danh sách đường mới (không sửa đầu vào).
+    """
+    ds = [[tuple(p) for p in duong] for duong in doan]
+    canh = [(i, j) for i, duong in enumerate(ds) for j in range(len(duong) - 1) if duong[j] != duong[j + 1]]
+    o_cua = defaultdict(list)
+    for c, (i, j) in enumerate(canh):
+        (ax, ay), (bx, by) = ds[i][j], ds[i][j + 1]
+        for gx in range(int(math.floor(min(ax, bx) / o)), int(math.floor(max(ax, bx) / o)) + 1):
+            for gy in range(int(math.floor(min(ay, by) / o)), int(math.floor(max(ay, by) / o)) + 1):
+                o_cua[(gx, gy)].append(c)
+    chen = defaultdict(list)          # (đường, đoạn) → [(t, điểm)]
+    da_xet = set()
+    for cac in o_cua.values():
+        for x in range(len(cac)):
+            c1 = cac[x]
+            i1, j1 = canh[c1]
+            a, b = ds[i1][j1], ds[i1][j1 + 1]
+            for y in range(x + 1, len(cac)):
+                c2 = cac[y]
+                i2, j2 = canh[c2]
+                if i1 == i2 and abs(j1 - j2) <= 1:
+                    continue                                  # hai đoạn liền nhau của cùng đường
+                cap = (c1, c2) if c1 < c2 else (c2, c1)
+                if cap in da_xet:
+                    continue
+                da_xet.add(cap)
+                c, d = ds[i2][j2], ds[i2][j2 + 1]
+                if max(a[0], b[0]) < min(c[0], d[0]) or max(c[0], d[0]) < min(a[0], b[0]) \
+                        or max(a[1], b[1]) < min(c[1], d[1]) or max(c[1], d[1]) < min(a[1], b[1]):
+                    continue
+                rx, ry = b[0] - a[0], b[1] - a[1]
+                sx, sy = d[0] - c[0], d[1] - c[1]
+                den = rx * sy - ry * sx
+                if abs(den) < 1e-12:
+                    continue                                  # song song / trùng phương
+                t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den
+                u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den
+                if not (0.0 < t < 1.0 and 0.0 < u < 1.0):
+                    continue
+                p = (a[0] + t * rx, a[1] + t * ry)
+                k = _khoa(p, dung_sai)
+                if k in (_khoa(a, dung_sai), _khoa(b, dung_sai), _khoa(c, dung_sai), _khoa(d, dung_sai)):
+                    continue                                  # đã có đỉnh ở đó
+                chen[(i1, j1)].append((t, p))
+                chen[(i2, j2)].append((u, p))
+    if not chen:
+        return ds
+    ket_qua = []
+    for i, duong in enumerate(ds):
+        moi = duong[:1]
+        for j in range(len(duong) - 1):
+            for _, p in sorted(chen.get((i, j), ())):
+                moi.append(p)
+            moi.append(duong[j + 1])
+        ket_qua.append(moi)
+    return ket_qua
+
+
+def dung_da_giac(doan, dung_sai=DUNG_SAI, dung_sai_noi=DUNG_SAI_NOI, tach_cat=False):
     """
     doan: danh sách đường gấp khúc [[(x, y), ...], ...] (đoạn thẳng, linestring, hoặc shape đã khép kín).
     → (danh sách đa giác [[(x, y), ...]], thống kê {'dinh', 'canh', 'canh_cut'}).
@@ -121,10 +196,14 @@ def dung_da_giac(doan, dung_sai=DUNG_SAI, dung_sai_noi=DUNG_SAI_NOI):
     Thuật toán mặt của đồ thị phẳng: tại mỗi đỉnh sắp cạnh theo góc; đi theo cạnh có hướng, ở đỉnh tới luôn rẽ
     trái nhất (cạnh kế tiếp cạnh ngược chiều theo thứ tự ngược kim đồng hồ) → mỗi vòng là một mặt. Mặt có diện tích
     dương là thửa; mặt ngoài cùng của mỗi cụm có diện tích âm nên tự bị loại. Cạnh cụt (đầu mút bậc 1) được tỉa trước.
+    tach_cat: tách đường tại chỗ cắt chéo không có đỉnh chung (tach_giao_cat) — chỉ bước bổ sung thửa của xuat_ban_do dùng; bật cho
+    cả bước chọn level thì vài tờ đổi level, mất hàng trăm thửa (Cẩm Lý tờ 9, 23, 37, 45, 85, 106 — đo 04/11/2026).
     """
     diem = {}        # khóa → (x, y) đại diện
     ke = defaultdict(set)
     doan = noi_dau_mut(doan, dung_sai_noi, dung_sai)
+    if tach_cat:
+        doan = tach_giao_cat(doan, dung_sai)
     for duong in doan:
         truoc = None
         for p in duong:
