@@ -42,7 +42,7 @@ def thuoc_tinh(p, f):
     except (OSError, ValueError):
         return None
     dgn = _dgn_nguon(p, f, tj['nguon']) if tj.get('nguon') else None
-    d = {NGUON: tj.get('nguon') or '', SHA_NGUON: sha256_tep(dgn) if dgn else '', DOC_LUC: tj.get('xuat_luc') or '',
+    d = {NGUON: tj.get('nguon') or '', SHA_NGUON: tj.get('sha_nguon') or (sha256_tep(dgn) if dgn else ''), DOC_LUC: tj.get('xuat_luc') or '',
          SO_THUA: str((tj.get('thong_ke') or {}).get('so_da_giac', 0)), LOI: '1' if tj.get('loi') else '0'}
     return {k: dd.cat_byte(v, dd.TOI_DA_THUOC_TINH - len(k)) for k, v in d.items() if v}
 
