@@ -63,13 +63,11 @@ def test_noi_dung_tai_doc_luc_bam_utf8_bom_va_ten_txt(tmp_path):
 
 
 def test_nut_tai_log_chay_buoc_la_ham_doc_luc_bam(dia_ban_tam, monkeypatch, tmp_path):
-    """Khối Log và Lịch sử chạy: download_button nhận HÀM (vẽ trang không đọc file), on_click='ignore', tên .txt; gọi hàm ra đúng nội dung
+    """Khối Log: download_button nhận HÀM (vẽ trang không đọc file), on_click='ignore', tên .txt; gọi hàm ra đúng nội dung
     file hiện tại — ghi thêm vào log sau khi vẽ trang vẫn ra bản mới (trước 31/10/2026: bấm ▶ Chạy xong tải ngay ra file trắng)."""
     from core.runner import get_runner
     d = dia_ban_tam.HE_THONG_LOG_UI
     d.mkdir(parents=True, exist_ok=True)
-    cu = d / '20261030_080000_4_ocr_processor.log'
-    cu.write_text('✓ xong lần trước\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
     f = d / '20261031_090000_4_ocr_processor.log'
     f.write_text('', encoding='utf-8')                                     # vừa bấm ▶ Chạy: log còn rỗng
     r = get_runner()
@@ -84,13 +82,11 @@ def test_nut_tai_log_chay_buoc_la_ham_doc_luc_bam(dia_ban_tam, monkeypatch, tmp_
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     log = [(data, kw) for label, data, kw in nut if label == '⬇ Tải log (.txt)']
-    ls = {kw['file_name']: data for label, data, kw in nut if label == '⬇ Tải'}
     assert log and all(callable(x) and kw['on_click'] == 'ignore' for x, kw in log), nut
     assert {kw['file_name'] for _, kw in log} == {'20261031_090000_4_ocr_processor.txt'}
-    assert set(ls) == {'20261030_080000_4_ocr_processor.txt', '20261031_090000_4_ocr_processor.txt'} and all(map(callable, ls.values()))
+    assert not [label for label, _, _ in nut if label == '⬇ Tải']             # khối Lịch sử chạy bỏ 03/11/2026
     f.write_text('[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n', encoding='utf-8')   # ghi sau khi vẽ
     assert log[-1][0]().decode('utf-8-sig') == '[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n'
-    assert ls['20261030_080000_4_ocr_processor.txt']().decode('utf-8-sig').startswith('✓ xong lần trước')
     monkeypatch.setattr(r, 'tail', lambda n=400: '[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n[1] Đối chiếu')
     assert log[-1][0]().decode('utf-8-sig').endswith('[1] Đối chiếu\n')       # file chậm hơn bộ nhớ (bộ đệm ghi đĩa): lấy bộ nhớ
 

@@ -5,8 +5,6 @@ Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân 
   việc chạy qua bộ chạy kho thêm pha Kéo về / Chạy / Đẩy lên / Kiểm (dòng mốc "[kho] …"), thanh_pha_kho vẽ dải pha đó.
 - tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; tom_tat_ocr_don_vi / cau_ket_qua_ocr_don_vi: Bước 4 theo đơn
   vị OCR thêm bao nhiêu hồ sơ, bỏ qua bao nhiêu hồ sơ đã có.
-- lich_su_log(thu_muc): các lần chạy trước từ data/_he_thong/log_giao_dien/<yyyymmdd_HHMMSS>_<script>.log (Bước 0 kèm luồng
-  đọc từ tiêu đề log "— LUỒNG EXCEL ĐẤT ĐAI" / "— LUỒNG HỒ SƠ QUÉT").
 - uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
 - gio_may(luc): mốc giờ ISO (giờ Drive UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
 """
@@ -20,8 +18,6 @@ from core import paths
 RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4: hồ sơ thứ i / N xong
 RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
-RE_TEN_LOG = re.compile(r'^(\d{8}_\d{6})_(.+)\.log$')
-RE_KHO = re.compile(r'\[kho\] Chạy (\S+?)\.py')                       # dòng đầu log của bộ chạy kho (scripts/chay_tren_kho.py)
 # Dòng mốc của bộ chạy kho → pha bắt đầu SAU dòng đó: "Chạy …" in lúc mở đầu (rồi giữ khóa, kéo đầu vào), "✓ Kéo về N file" lúc kéo
 # xong (script chạy ngay sau), "Script xong" (rồi đẩy), "✓ Đẩy lên: …" (rồi kiểm sha256), "✓ Kiểm trên kho: khớp" (rồi ghi
 # TRANG_THAI, đề nghị chuyển sở hữu, xóa vùng tạm).
@@ -30,9 +26,7 @@ PHA_THEO_DONG_KHO = {'Chạy': 'keo', 'Kéo về': 'chay', 'Script xong': 'day',
 PHA_KHO = (('keo', 'Kéo về'), ('chay', 'Chạy'), ('day', 'Đẩy lên'), ('kiem', 'Kiểm'))     # 'don': cả bốn xong, bộ chạy đang dọn
 MO_TA_PHA_KHO = {'keo': 'kéo đầu vào từ kho về máy', 'day': 'đẩy kết quả lên kho', 'kiem': 'kiểm kết quả trên kho',
                  'don': 'ghi trạng thái phiên, dọn vùng tạm'}
-RE_LUONG = re.compile(r'LUỒNG (EXCEL|HỒ SƠ QUÉT)')                  # tiêu đề log Bước 0 chạy cho một luồng (0_kiem_tra.py --luong)
 RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
-LUONG_THEO_TIEU_DE = {'EXCEL': 'excel', 'HỒ SƠ QUÉT': 'ocr'}
 GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
 
@@ -77,6 +71,18 @@ def trang_thai_dot(ma_dot):
 
 def bieu_tuong(trang_thai):
     return {'xong': '✓', 'dang': '●', 'chua': '○'}.get(trang_thai, '·')
+
+
+# Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
+# trạng thái → (màu markdown / st.badge, biểu tượng, chữ nhãn cạnh tiêu đề bước). None = Bước 0 (chỉ kiểm, không có kết quả).
+TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
+                   'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('blue', 'checklist', 'Chỉ kiểm tra, không tạo file')}
+
+
+def nhan_thanh_buoc(s, trang_thai):
+    """Nhãn một bước trên thanh bước (markdown): biểu tượng trạng thái có màu + 'số · tên' — ':green[:material/check_circle:] 1 · Phân loại'."""
+    mau, ten_bt, _ = TRANG_THAI_BUOC.get(trang_thai, TRANG_THAI_BUOC[None])
+    return f':{mau}[:material/{ten_bt}:] {s} · {TEN_BUOC[s]}'
 
 
 def dinh_dang_giay(s):
@@ -213,36 +219,6 @@ def cau_ket_qua_ocr_don_vi(kq):
         return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + thay + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
                 'lần nữa (chỉ hồ sơ chưa OCR được làm).')
     return f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có{phien}.' + lai + thay
-
-
-def lich_su_log(thu_muc, n=20):
-    """Các lần chạy gần nhất (mới trước): [{'file', 'luc', 'script', 'buoc', 'luong', 'ma_thoat', 'dong_cuoi'}].
-    'luong' = 'excel' | 'ocr' khi tiêu đề log Bước 0 ghi luồng (chạy từ trang Chạy bước), None với bước khác / kiểm cả hai."""
-    d = Path(thu_muc)
-    if not d.exists():
-        return []
-    out = []
-    for f in sorted(d.glob('*.log'), key=lambda p: p.name, reverse=True)[:n]:
-        m = RE_TEN_LOG.match(f.name)
-        luc, script = (datetime.strptime(m.group(1), '%Y%m%d_%H%M%S'), m.group(2)) if m else (datetime.fromtimestamp(f.stat().st_mtime), f.stem)
-        try:
-            text = f.read_text(encoding='utf-8', errors='replace')
-        except OSError:
-            text = ''
-        duoi = text.rstrip().split('\n')[-3:] if text.strip() else []
-        ma_thoat = None
-        for ln in duoi:
-            mm = RE_KET_THUC.search(ln)
-            if mm:
-                ma_thoat = int(mm.group(1))
-        mk = RE_KHO.search(text[:400]) if script == 'chay_tren_kho' else None
-        if mk:                                                     # chạy trên kho: ghi theo script bên trong
-            script = mk.group(1)
-        ml = RE_LUONG.search(text[:600])
-        out.append({'file': f, 'luc': luc, 'script': script, 'buoc': SCRIPT_BUOC.get(script),
-                    'luong': LUONG_THEO_TIEU_DE.get(ml.group(1)) if ml else None, 'ma_thoat': ma_thoat,
-                    'dong_cuoi': duoi[-1].strip() if duoi else ''})
-    return out
 
 
 def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=GIAY_MOI_TRANG, trang_song_song=TRANG_SONG_SONG):

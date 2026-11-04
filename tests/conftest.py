@@ -24,6 +24,7 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
+    config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')
 
 
 def pytest_collection_modifyitems(config, items):
@@ -81,6 +82,17 @@ def _ho_so_lo_rieng(request, monkeypatch, _ho_so_lo_phien):
         return
     import excel_io
     monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: _ho_so_lo_phien)
+
+
+@pytest.fixture(autouse=True)
+def _doc_dgn_duoc(request, monkeypatch):
+    """Trang Bản đồ / xuat_ban_do khóa việc đọc .dgn khi máy không phải Windows có pywin32 (doc_dgn.co_the_doc, 03/11/2026): test đọc
+    bằng MicroStation giả nên mọi test coi như máy đọc được — chạy bộ test trên macOS / Linux như trên Windows. Test gắn
+    `doc_dgn_that` thử chính nhánh "không đọc được"."""
+    if request.node.get_closest_marker('doc_dgn_that'):
+        return
+    from ban_do import doc_dgn
+    monkeypatch.setattr(doc_dgn, 'co_the_doc', lambda: (True, ''))
 
 
 @pytest.fixture(autouse=True)

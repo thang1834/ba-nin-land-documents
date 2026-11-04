@@ -212,9 +212,10 @@ def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_pa
     at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    cap = ' '.join(c.value for c in at.caption)
-    assert 'Tờ 81 · Sau QH: 2 thửa, 1 có trong Bước 1, 1 đã cập nhật · Trước quy hoạch: 1 thửa' in cap
-    assert 'Bước 1 có 1 thửa' in cap and 'cập nhật ghi vào Google Sheet t/p/ban_do/CAP_NHAT_THUA.xlsx trên kho (1 thửa)' in cap
+    # dòng số liệu tờ ("Tờ 81 · Sau QH: 2 thửa, 1 có trong Bước 1, 1 đã cập nhật …") bỏ 03/11/2026: tờ, Bước 1 và bảng cập nhật đọc từ kho
+    # thấy qua ô Tờ (cả hai bộ) và khối Cần quy chủ
+    assert next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ').options[0].startswith('81')
+    assert any(m.value.startswith('**Cần quy chủ** · còn') for m in at.markdown), [m.value for m in at.markdown]
     assert any(e.label == 'File bản đồ (.dgn) trên kho — 2 bộ, 2 tờ đã đọc' for e in at.expander)
     assert any('kéo .dgn về vùng tạm trên máy này' in c.value for c in at.caption)
     assert not [b.key for b in at.button if (b.key or '').startswith('btn_xoa')]                # thành viên không xóa được file của kho

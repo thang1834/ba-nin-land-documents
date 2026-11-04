@@ -82,7 +82,7 @@ def test_dinh_dang_giay_va_uoc():
     assert tien_trinh.uoc_thoi_gian_ocr(287, 16) == 287 * 12 / 64 and tien_trinh.uoc_thoi_gian_ocr(0, 4) == 0
 
 
-def test_trang_thai_dot_va_lich_su(dia_ban_tam, tmp_path):
+def test_trang_thai_dot(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
     assert tien_trinh.trang_thai_dot('d1') == {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
     td = cfg.thu_muc_dot('d1')
@@ -94,15 +94,3 @@ def test_trang_thai_dot_va_lich_su(dia_ban_tam, tmp_path):
     assert tt[1] == 'xong' and tt[2] == 'xong' and tt[3] == 'chua' and tt[4] == 'dang' and tt[5] == 'xong'
     td['TONG_KET'].write_text('{}')
     assert tien_trinh.trang_thai_dot('d1')[4] == 'xong' and tien_trinh.bieu_tuong('xong') == '✓'
-    # lịch sử log
-    d = tmp_path / 'logs'
-    d.mkdir()
-    (d / '20261024_001337_4_ocr_processor.log').write_text('a\n--- kết thúc, mã thoát 1 ---\n', encoding='utf-8')
-    (d / '20261024_002417_0_kiem_tra.log').write_text('✅ ok\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
-    (d / '20261024_003000_0_kiem_tra.log').write_text('=' * 20 + '\nBƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)\n'
-                                                      + '=' * 20 + '\n✅ ok\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
-    ls = tien_trinh.lich_su_log(d)
-    assert [x['script'] for x in ls] == ['0_kiem_tra', '0_kiem_tra', '4_ocr_processor'] and [x['ma_thoat'] for x in ls] == [0, 0, 1]
-    assert [x['luong'] for x in ls] == ['ocr', None, None]           # luồng chỉ đọc được từ tiêu đề log Bước 0 chạy theo luồng
-    assert ls[1]['buoc'] == 0 and ls[1]['luc'].hour == 0 and ls[1]['luc'].minute == 24
-    assert tien_trinh.lich_su_log(tmp_path / 'khong') == []

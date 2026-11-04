@@ -351,12 +351,12 @@ def test_rv8_ocr_lai_xong_ma_noi_bang_hong_lan_sau_van_dat_loai_bo(b4, dia_ban_t
 
 
 def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, capsys):
-    """RV-6: hồ sơ đã OCR chỉ với GCN, tải thêm GT → tinh_trang_don_vi có 'thay' (Sẵn sàng? báo trước); chạy OCR mới: không OCR, câu kết
+    """RV-6: hồ sơ đã OCR chỉ với GCN, tải thêm GT → tinh_trang_don_vi có 'thay'; chạy OCR mới: không OCR, câu kết
     quả của giao diện nói rõ hồ sơ có PDF khác bị bỏ qua và cách OCR lại — cả khi phiên đã có (HOÀN THÀNH … 0 hồ sơ mới) lẫn khi
     phiên chưa có (KHÔNG CÓ HỒ SƠ MỚI)."""
     if str(config.PROJECT_ROOT / 'ui') not in sys.path:
         sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
-    from core import commands, paths, tien_trinh
+    from core import tien_trinh
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
@@ -366,10 +366,6 @@ def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, 
     ingest.luu_tai_len([('HS1 - GT.pdf', P('1t'))], nguon)
     tt = config.tinh_trang_don_vi(DV)
     assert tt['thay'] == {'HS1': ['HS1/HS1 - GT.pdf']} and tt['chua_ocr'] == []
-    monkeypatch.setattr(paths, 'tren_kho', lambda: False)
-    dong = commands.dong_don_vi(DV)
-    assert any(not ok and 'HS1 (HS1 - GT.pdf)' in m and 'Ép chạy lại' in m for ok, m in dong), dong
-    assert not any('PDF mới' in m for _, m in commands.dong_don_vi(DV, ep=True))
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     cau = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(out))

@@ -20,6 +20,7 @@ xong hay lỗi; file sót của lần bị Hủy (quá 1 giờ) dọn ở lần 
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -38,6 +39,23 @@ def file_pid(pid_dir, pid):
 
 class LoiMicroStation(RuntimeError):
     pass
+
+
+KHONG_WINDOWS = 'Máy này không phải Windows — đọc .dgn cần máy Windows có MicroStation V8i'
+THIEU_PYWIN32 = 'Máy này thiếu thư viện pywin32 (cần để điều khiển MicroStation) — nhờ quản trị cài lại môi trường của app'
+
+
+def co_the_doc():
+    """(máy này đọc .dgn được không, lý do) — đọc .dgn cần Windows có MicroStation V8i, điều khiển qua COM (pywin32). Gọi trước khi đọc
+    để báo một câu thay vì mỗi file một lỗi (03/11/2026: chạy trên macOS ra 25 dòng "Thiếu pywin32 (pip install pywin32)"); câu không
+    có lệnh dòng lệnh. Có pywin32 chưa nói MicroStation đã cài — PhienMicroStation vẫn báo khi không khởi động được."""
+    if sys.platform != 'win32':
+        return False, KHONG_WINDOWS
+    try:
+        import win32com.client  # noqa: F401
+    except ImportError:
+        return False, THIEU_PYWIN32
+    return True, ''
 
 
 class MicroStationDangMo(LoiMicroStation):
@@ -192,10 +210,13 @@ class PhienMicroStation:
         self.dgn = None
 
     def __enter__(self):
+        ok, ly_do = co_the_doc()
+        if not ok:
+            raise LoiMicroStation(ly_do)
         try:
             import win32com.client
         except ImportError as e:
-            raise LoiMicroStation('Thiếu pywin32 (pip install pywin32)') from e
+            raise LoiMicroStation(THIEU_PYWIN32 if sys.platform == 'win32' else KHONG_WINDOWS) from e
         if self.pid_dir and _tat_mo_coi(self.pid_dir):
             self.log('  đã tắt MicroStation ngầm còn sót của lần đọc trước (giao diện bị đóng giữa lúc đọc)')
         truoc = _pid_ustation()

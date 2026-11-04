@@ -153,9 +153,7 @@ def test_rv4_van_loi_thi_lan_sau_thu_lai_va_dem_so_lan(b4, dia_ban_tam, monkeypa
     commands, paths, tien_trinh = _ui()
     tt = config.tinh_trang_don_vi(DV)
     assert tt['chua_xong'] == {'HS1': 1} and tt['chua_ocr'] == [] and tt['thay'] == {}, tt
-    monkeypatch.setattr(paths, 'tren_kho', lambda: False)
-    dong = commands.dong_don_vi(DV)
-    assert (True, 'Đơn vị có 2 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 0 hồ sơ chưa OCR + 1 hồ sơ OCR lại') in dong, dong
+    assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 0 hồ sơ chưa OCR + 1 hồ sơ OCR lại'
     monkeypatch.setattr(dia_ban_tam, 'find_libreoffice', lambda: None)                 # Bước 0 cũng báo trước
     capsys.readouterr()
     load_script('0_kiem_tra.py').main(['--don-vi', DV, '--dia-ban', 't/p'])
@@ -421,7 +419,7 @@ def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monk
 
 # ---------------------------------------------------------------- kho Drive / Sheets giả
 def test_rv4_kho_ocr_lai_ho_so_chua_xong_khong_xung_dot(b4, kgu, monkeypatch, capsys):
-    """Trên kho: Sẵn sàng? biết hồ sơ chưa OCR xong qua tong_ket (không tải JSON); bộ chạy kéo PDF nguồn của hồ sơ OCR lại (bản vừa thay
+    """Trên kho: tinh_trang_don_vi biết hồ sơ chưa OCR xong qua tong_ket (không tải JSON); bộ chạy kéo PDF nguồn của hồ sơ OCR lại (bản vừa thay
     trên Drive), dời ho_so/<Mã>/ cũ trên Drive vào _cu_<giờ>/ho_so/, không sinh bản xung_dot; Sheet: dòng cũ Loại bỏ, dòng mới đánh số
     tiếp, dòng đã rà soát giữ chỉnh sửa; tong_ket trên kho bỏ hồ sơ khỏi 'ho_so_chua_xong'."""
     import chay_tren_kho
@@ -513,7 +511,7 @@ def test_r44_kho_dong_cu_sua_tren_trinh_duyet_khong_bi_loai_bo(b4, kgu, monkeypa
 
 # ---------------------------------------------------------------- giao diện
 def test_rv4_giao_dien_san_sang_dem_chua_ocr_xong_va_cau_ket_qua(dia_ban_tam, monkeypatch):
-    """Trang Chạy bước OCR: Sẵn sàng? và chú thích Bước 4 đếm hồ sơ chưa OCR xong (ước thời gian tính cả hồ sơ OCR lại); câu tải lên không
+    """Trang Chạy bước OCR: chú thích Bước 4 đếm hồ sơ chưa OCR xong (ước thời gian tính cả hồ sơ OCR lại); câu tải lên không
     bảo hồ sơ chưa OCR xong là "không OCR lại"; xong thì câu kết quả nói số hồ sơ OCR lại, bao nhiêu xong hẳn, bao nhiêu còn trang lỗi (đã
     OCR lại mấy lần, lần sau thử lại)."""
     commands, paths, tien_trinh = _ui()
@@ -533,7 +531,6 @@ def test_rv4_giao_dien_san_sang_dem_chua_ocr_xong_va_cau_ket_qua(dia_ban_tam, mo
     at.segmented_control(key='ocr_stage_sel').set_value(4).run()
     assert not at.exception, at.exception
     cau = 'Đơn vị có 3 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 1 hồ sơ chưa OCR + 1 hồ sơ OCR lại'
-    assert any(m.value == f'✅ {cau}' for m in at.markdown), [m.value for m in at.markdown]
     assert any(c.value.startswith(f'{cau} · 3 PDF') for c in at.caption), [c.value for c in at.caption]
 
     from core.runner import get_runner

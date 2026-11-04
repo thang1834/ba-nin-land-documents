@@ -1100,6 +1100,21 @@ class TestC6TienTrinh:
             con.kill()
             con.wait(10)
 
+    def test_khong_co_tasklist_coi_nhu_khong_chay_ngam(self, dia_ban_tam, tmp_path, monkeypatch, capsys):
+        """Máy không có tasklist (macOS, data/ chép từ máy Windows kèm dang_chay.pid): dang_doc_ngam() → None thay vì FileNotFoundError
+        (trang Bản đồ vỡ khi mở); --trang-thai báo ĐÃ KẾT THÚC."""
+        XBN, he = _xuat_ngam(tmp_path, monkeypatch)
+        (he / 'dang_chay.pid').write_text(f'16964\t{he / "xuat_cu.log"}\n', encoding='utf-8')
+        that = subprocess.run
+
+        def run_khong_tasklist(cmd, *a, **kw):
+            if cmd[0] == 'tasklist':
+                raise FileNotFoundError(2, 'No such file or directory', 'tasklist')
+            return that(cmd, *a, **kw)
+        monkeypatch.setattr(subprocess, 'run', run_khong_tasklist)
+        assert XBN.dang_doc_ngam() is None
+        assert XBN.trang_thai() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
+
     def test_t4_202_che_do_kho_dung_khong_taskkill_pid_cu(self, dia_ban_tam, tmp_path, monkeypatch, capsys):
         """T4-202 ở chế độ kho (PR #37: --dung đi nhánh _dung_kho, tắt theo vùng tạm của bộ chạy): dang_chay.pid cũ mang PID nay là một
         python khác → không taskkill gì, báo không có lần chạy ngầm, xóa file — _dung_kho nhận PID qua dang_doc_ngam như chế độ máy."""

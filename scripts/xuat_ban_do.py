@@ -216,19 +216,16 @@ def main(argv=None):
 
     def in_dong(f, so_to, ung_vien, them=''):
         dem[0] += 1
-        print(f'[{dem[0]}/{n}] [{f.name}] tờ {so_to} (ứng viên {ung_vien}){them}')
+        print(f'[{dem[0]}/{n}] [{f.name}] tờ {"?" if so_to is None else so_to} (ứng viên {ung_vien}){them}')
 
     # ---- 1a. xét từng file: số tờ, raw còn mới hơn DGN thì dùng lại ngay; còn lại xếp hàng đọc qua MicroStation
     can_ms = []                                       # [(f, so_to, ung_vien, raw_path)]
     for f in files:
         ung_vien = so_to_tu_ten(f.name)
         so_to = a.to if a.to is not None else (ung_vien[0] if ung_vien else None)
-        if so_to is None:
-            in_dong(f, so_to, ung_vien)
-            print('  ✗ không đoán được số tờ từ tên file, dùng --to')
-            loi += 1
-            continue
-        raw_path = raw_dir / f'{so_to}.raw.json'
+        # Tên không có số (tong.dgn): có thể là file tổng (khung "TỜ SỐ N") — đọc rồi mới biết (_them_viec); trước 03/11/2026 báo lỗi ngay
+        # nên file tổng đặt tên không số không bao giờ được đọc. Dữ liệu thô của nó lưu theo tên file.
+        raw_path = raw_dir / (f'{so_to}.raw.json' if so_to is not None else f'_tong_{config.chuan_hoa_ten(f.stem) or "file"}.raw.json')
         dung_raw = a.tu_raw or (not a.doc_lai and raw_path.exists() and raw_path.stat().st_mtime >= f.stat().st_mtime)
         if not dung_raw:
             can_ms.append((f, so_to, ung_vien, raw_path))
@@ -241,17 +238,21 @@ def main(argv=None):
         if not a.tu_raw:
             print('  dùng lại dữ liệu thô đã đọc (mới hơn file DGN; --doc-lai để đọc lại)')
         raw = json.loads(raw_path.read_text(encoding='utf-8'))
-        _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
+        loi += _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
 
     # ---- 1b. đọc qua MicroStation: K phiên ngầm song song (mỗi phiên một tiến trình con, chia file vòng tròn);
     #          phiên nào không mở được MicroStation (giấy phép, bộ nhớ) thì file của nó đọc tuần tự bằng một phiên ở đây
+    if can_ms and not (doc_duoc := doc_dgn.co_the_doc())[0]:       # macOS / thiếu pywin32: một dòng thay vì mỗi file một lỗi
+        print(f'✗ {doc_duoc[1]} — {len(can_ms)} file cần đọc qua MicroStation chưa đọc')
+        loi += len(can_ms)
+        can_ms = []
     con_lai = can_ms
     if can_ms and a.phien_ms > 1 and len(can_ms) > 1:
         con_lai, xong_ms, loi_ms = _doc_song_song(can_ms, a, out_dir, in_dong)
         loi += loi_ms
         for f, so_to, ung_vien, raw_path in xong_ms:
             raw = json.loads(raw_path.read_text(encoding='utf-8'))
-            _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
+            loi += _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
         if con_lai:
             print(f'  → {len(con_lai)} file còn lại đọc tuần tự bằng một phiên')
     if con_lai:
@@ -268,7 +269,7 @@ def main(argv=None):
                     loi += 1
                     continue
                 _ghi_json(raw_path, raw)                  # để chạy lại (--tu-raw) không cần MicroStation
-                _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
+                loi += _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat)
         finally:
             if phien is not None:
                 phien.__exit__(None, None, None)
@@ -388,7 +389,8 @@ def _doc_song_song(can_ms, a, out_dir, in_dong):
 
 
 def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
-    """Một file đã đọc → một việc (tờ riêng) hoặc nhiều việc (file tổng tách theo khung tờ)."""
+    """Một file đã đọc → một việc (tờ riêng) hoặc nhiều việc (file tổng tách theo khung tờ). → số lỗi (1: tên không có số tờ mà file không
+    phải file tổng)."""
     if True:
         khung = khung_to.tim_khung_to(raw) if a.to is None else []
         if len(khung) >= 2:
@@ -397,10 +399,14 @@ def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
             for k in khung:
                 viec.append({'raw_path': str(raw_path), 'to': k['to'], 'ma_loai_dat': ma_loai_dat, 'level': a.level,
                              'khung': k['khung'], 'cac_khung': cac_khung, 'nguon': f.name, 'to_ung_vien': [k['to']], 'tong': True})
+        elif so_to is None:
+            print('  ✗ không đoán được số tờ: tên file không có số tờ và file không có khung "TỜ SỐ N" của file tổng')
+            return 1
         else:
             viec.append({'raw_path': str(raw_path), 'to': so_to, 'ma_loai_dat': ma_loai_dat, 'level': a.level,
                          'khung': None, 'cac_khung': None, 'nguon': f.name, 'to_ung_vien': ung_vien, 'tong': False})
             da_dat[so_to] = f.name
+    return 0
 
 
 def _giai_doan_2(a, viec, da_dat, out_dir, loi):
