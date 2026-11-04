@@ -815,10 +815,11 @@ class Dem:
                                chi_tiet=Counter(f'{l}.{t}' for l, t, _ in ds))
 
 
-GT0 = {'Chủ sử dụng xác minh': '', 'Xác minh chủ': '', 'Tình trạng cấp GCN': '', 'Số điện thoại': '', 'Ghi chú': 'a'}
+GT0 = {'Chủ sử dụng xác minh': '', 'Xác minh chủ': '', 'Tình trạng cấp GCN': '', 'Số điện thoại': '0900000000', 'Ghi chú': 'a'}
 
 
-DOI = [('Số điện thoại', '0900000000'), ('Chủ sử dụng xác minh', 'NGUYEN VAN GIA'), ('Ghi chú', 'b'), ('Ghi chú', 'c')]
+# Thẻ thửa chỉ còn ô Chủ sử dụng xác minh + Ghi chú (04/11/2026); Số điện thoại có sẵn trong GT0 phải còn nguyên sau các lần lưu
+DOI = [('Chủ sử dụng xác minh', 'NGUYEN VAN GIA'), ('Ghi chú', 'b'), ('Ghi chú', 'c')]
 
 
 def _o(at, nhan):
@@ -1071,13 +1072,31 @@ class TestC2cBanDoBaoCaoNgay:
         assert any('CAP NHAT' in e.value and 'CAP_NHAT_THUA.xlsx' in e.value for e in at.error), [e.value for e in at.error]
 
     def test_t2_205_control_dropdown_ngoai_danh_muc_khong_vo_trang(self, dia_ban_tam):
-        """Control (xanh trước và sau): file đúng tên sheet nhưng giá trị gõ tay ngoài danh mục → thẻ thửa mở, ô trống + ⚠ 'ngoài danh mục'."""
+        """Control (xanh trước và sau): file đúng tên sheet nhưng giá trị gõ tay ngoài danh mục → thẻ thửa mở. Thẻ không còn ô Xác minh
+        chủ / Tình trạng cấp GCN / Số điện thoại (04/11/2026): lưu ô Ghi chú thì giá trị ngoài danh mục thành trống (không chặn lưu),
+        giá trị hợp lệ của các cột không hiện giữ nguyên."""
         _to_81(dia_ban_tam)
-        _cap_nhat_xlsx(dia_ban_tam, BD.CAP_NHAT_SHEET, [['81_1', '81', '1', 'Anh A', 'Đã XM', 'Chưa cấp', '', '', '2026-10-28 08:00:00']])
+        _cap_nhat_xlsx(dia_ban_tam, BD.CAP_NHAT_SHEET, [['81_1', '81', '1', 'Anh A', 'Đã XM', 'Chưa cấp', '0912', '', '2026-10-28 08:00:00']])
         at = _mo('5_ban_do.py', to_truoc='81', thua_truoc={'to': 81, 'ma_to_thua': '81_1'})
         assert not at.exception, _loi(at)
-        assert any('ngoài danh mục' in w.value and 'Đã XM' in w.value for w in at.warning), [w.value for w in at.warning]
-        assert next(s for s in at.selectbox if s.label == 'Xác minh chủ').value == ''
+        assert not [s for s in at.selectbox if s.label in ('Xác minh chủ', 'Tình trạng cấp GCN')]
+        assert not [o for o in at.text_input if o.label == 'Số điện thoại']
+        next(o for o in at.text_area if o.label == 'Ghi chú').input('đã gặp').run()
+        assert not at.exception, _loi(at)
+        r = BD.nap_cap_nhat(dia_ban_tam.BAN_DO_CAP_NHAT)['81_1']
+        assert (r['Ghi chú'], r['Xác minh chủ'], r['Tình trạng cấp GCN'], r['Số điện thoại'], r['Chủ sử dụng xác minh']) ==             ('đã gặp', '', 'Chưa cấp', '0912', 'Anh A'), r
+
+    def test_the_thua_xoa_chu_cua_thua_da_xac_minh_thi_bo_xac_minh(self, dia_ban_tam):
+        """Thẻ không còn ô Xác minh chủ (04/11/2026): thửa cũ "Đã xác minh" mà xóa tên chủ → vẫn lưu (không kẹt lỗi "Đã xác minh nhưng
+        trống chủ sử dụng" vì không còn ô để chọn lại), "Xác minh chủ" về trống; cột khác giữ nguyên."""
+        _to_81(dia_ban_tam)
+        _cap_nhat_xlsx(dia_ban_tam, BD.CAP_NHAT_SHEET, [['81_1', '81', '1', 'Anh A', 'Đã xác minh', 'Đã cấp', '0912', 'x', '2026-10-28 08:00:00']])
+        at = _mo('5_ban_do.py', to_truoc='81', thua_truoc={'to': 81, 'ma_to_thua': '81_1'})
+        next(o for o in at.text_input if o.label == 'Chủ sử dụng xác minh').input('').run()
+        assert not at.exception, _loi(at)
+        assert not [e.value for e in at.error], [e.value for e in at.error]
+        r = BD.nap_cap_nhat(dia_ban_tam.BAN_DO_CAP_NHAT)['81_1']
+        assert (r['Chủ sử dụng xác minh'], r['Xác minh chủ'], r['Tình trạng cấp GCN'], r['Số điện thoại'], r['Ghi chú']) ==             ('', '', 'Đã cấp', '0912', 'x'), r
 
     # ---------------------------------------------------------------- Báo cáo ngày
     def test_t2_205b_bao_cao_ngay_cap_nhat_thieu_sheet_traceback(self, dia_ban_tam):
@@ -1287,14 +1306,14 @@ class TestC1Rv:
         st.cache_data.clear()
 
     def test_rv_2_kho_may_khac_luu_o_khac_cung_thua_thi_o_minh_doi_van_luu(self, kg_bd):
-        """RV-2 chế độ kho: khóa ô thẻ chứa phiên bản Drive của CAP_NHAT_THUA → Bình lưu 'Ghi chú' của 81_1 xong, An đổi 'Số điện thoại'
-        thì ô bị bỏ lặng lẽ. ĐÚNG: Sheet có cả số điện thoại của An lẫn ghi chú của Bình, không báo trùng."""
+        """RV-2 chế độ kho: khóa ô thẻ chứa phiên bản Drive của CAP_NHAT_THUA → Bình lưu 'Ghi chú' của 81_1 xong, An đổi chủ sử dụng
+        thì ô bị bỏ lặng lẽ. ĐÚNG: Sheet có cả tên chủ của An lẫn ghi chú của Bình, không báo trùng (ô Số điện thoại bỏ 04/11/2026)."""
         at = _mo_the('81_1')
         _binh_luu(kg_bd, {'Ghi chú': 'Bình ghi'})
-        _o_the(at, 'Số điện thoại').set_value('0912345678').run()
+        _o_the(at, CHU).set_value('NGUYEN VAN B').run()
         assert not at.exception, at.exception
         r = _sheet_81_1(kg_bd)
-        assert r['Số điện thoại'] == '0912345678' and r['Ghi chú'] == 'Bình ghi' and r[CHU] == 'NGUYEN VAN A', r
+        assert r[CHU] == 'NGUYEN VAN B' and r['Ghi chú'] == 'Bình ghi' and r['Xác minh chủ'] == 'Đã xác minh', r
         assert not at.warning, [w.value for w in at.warning]
 
     def test_rv_2_kho_may_khac_sua_cung_o_thi_bao_trung_khong_de(self, kg_bd):
