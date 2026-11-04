@@ -1569,7 +1569,7 @@ with c_the:
                 if can_dien:
                     st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
                 else:
-                    st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chọn *Đã xác minh* để xác nhận; chỉ sửa tên nếu thực địa khác.')
+                    st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chỉ sửa tên nếu thực địa khác.')
                 # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
                 # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
                 # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
@@ -1577,13 +1577,13 @@ with c_the:
                 # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
                 goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
                 k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
-                XM, GCN = [''] + BD.DROPDOWNS['Xác minh chủ'], [''] + BD.DROPDOWNS['Tình trạng cấp GCN']
                 # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
-                # thẻ không tự lưu. Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → ô trống + cảnh báo thay vì vỡ trang (ValueError).
+                # thẻ không tự lưu. Thẻ chỉ hiện Chủ sử dụng xác minh + Ghi chú — bỏ ô Xác minh chủ, Tình trạng cấp GCN, Số điện thoại
+                # (04/11/2026, người dùng yêu cầu); cột vẫn trong CAP_NHAT_THUA, lưu thì ghi lại giá trị đang có (dữ liệu cũ không mất).
+                # Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → trống, không thì kiem_cap_nhat chặn lưu mà không có ô để sửa.
                 khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
-                for c, ds in (('Xác minh chủ', XM), ('Tình trạng cấp GCN', GCN)):
+                for c, ds in BD.DROPDOWNS.items():
                     if khoi_tao[c] not in ds:
-                        st.warning(f'"{c}" của thửa đang là "{khoi_tao[c]}" — ngoài danh mục, ô hiện trống; chọn lại rồi lưu nếu cần.')
                         khoi_tao[c] = ''
                 # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
                 g = st.session_state.get('cn_goc')
@@ -1596,14 +1596,13 @@ with c_the:
                 with st.expander('Cập nhật từ thực địa', expanded=can_dien or bool(cn)):
                     gia_tri = {
                         'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu'),
-                        'Xác minh chủ': st.selectbox('Xác minh chủ', XM, index=XM.index(khoi_tao_ve['Xác minh chủ']), key=k + 'xm', placeholder='Chưa chọn'),
-                        'Tình trạng cấp GCN': st.selectbox('Tình trạng cấp GCN', GCN, index=GCN.index(khoi_tao_ve['Tình trạng cấp GCN']), key=k + 'gcn', placeholder='Chưa chọn'),
-                        'Số điện thoại': st.text_input('Số điện thoại', value=khoi_tao_ve['Số điện thoại'], key=k + 'dt'),
                         'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
                     }
-                    doi = [c for c in BD.CAP_NHAT_SUA if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
+                    doi = [c for c in gia_tri if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
                     if doi:
-                        ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi: giá trị mới nhất, không ghi trả về cũ
+                        ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi / không hiện: giá trị mới nhất
+                        if not BD.T.chuan_so(ghi['Chủ sử dụng xác minh']) and ghi['Xác minh chủ'] == 'Đã xác minh':
+                            ghi['Xác minh chủ'] = ''    # xóa tên chủ của thửa đã xác minh (dữ liệu cũ): bỏ luôn xác minh, không còn ô để chọn lại
                         loi = BD.kiem_cap_nhat(ghi)
                         if loi:
                             for e in loi:

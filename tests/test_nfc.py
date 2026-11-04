@@ -360,8 +360,8 @@ def test_app_tdp_nfd_trong_log_khong_lap_va_luu_nfc(dia_ban_tam):
 
 
 def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
-    """CAP_NHAT_THUA.xlsx sửa tay: giá trị dropdown gõ dấu rời → thẻ thửa hiện đúng, mở thẻ không tự ghi file; giá trị ngoài danh mục →
-    ô trống + cảnh báo thay vì ValueError vỡ trang, cũng không tự ghi."""
+    """CAP_NHAT_THUA.xlsx sửa tay: giá trị gõ dấu rời → thẻ thửa hiện đúng, mở thẻ không tự ghi file; giá trị dropdown ngoài danh mục
+    → không vỡ trang (ValueError), không cảnh báo (ô Xác minh chủ bỏ khỏi thẻ 04/11/2026), cũng không tự ghi."""
     AppTest = _app_test()
     from core import ban_do as BD
     from test_ui_pages import _thua, _to_json
@@ -384,14 +384,13 @@ def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
     at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_1'}
     at.run()
     assert not at.exception, at.exception
-    xm = lambda: next(s for s in at.selectbox if s.label == 'Xác minh chủ')  # noqa: E731
     chu = lambda: next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh')  # noqa: E731
-    assert xm().value == 'Đã xác minh' and chu().value == 'Phạm Văn Sắc' and not at.warning
+    assert chu().value == 'Phạm Văn Sắc' and not at.warning
     assert p.read_bytes() == truoc                                       # mở thẻ không tự lưu
     at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
     at.run()
     assert not at.exception, at.exception
-    assert xm().value == '' and chu().value == 'B' and any('ngoài danh mục' in w.value for w in at.warning)
+    assert chu().value == 'B' and not any('ngoài danh mục' in w.value for w in at.warning)
     assert p.read_bytes() == truoc
 
 
