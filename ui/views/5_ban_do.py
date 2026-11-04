@@ -1136,11 +1136,14 @@ def _khoi_dgn():
                 so = all(t['to'].isdigit() for t in kq['to'])
                 with st.expander(f'Chi tiết {len(kq["to"])} tờ', expanded=False):
                     st.dataframe(pd.DataFrame([{'Tờ': int(t['to']) if so else t['to'], 'File': t['file'], 'Thửa': t['so_thua'],
-                                                'Có số thửa': t['co_so'], 'Cảnh báo': t['canh_bao'], 'Lỗi': t['loi']}
+                                                'Có số thửa': t['co_so'], 'Tờ ghi': t.get('tong_ghi'), 'Cảnh báo': t['canh_bao'],
+                                                'Lỗi': t['loi']}
                                                for t in sorted(kq['to'], key=lambda t: (not t['to'].isdigit(),
                                                                                        int(t['to']) if t['to'].isdigit() else 0, t['to']))]),
                                  hide_index=True, width='stretch',
-                                 column_config={'Tờ': st.column_config.NumberColumn(format='%d')} if so else None)
+                                 column_config={'Tờ': st.column_config.NumberColumn(format='%d') if so else None,
+                                                'Tờ ghi': st.column_config.NumberColumn(
+                                                    format='%d', help='"Tổng số thửa" ghi dưới khung tờ — đối chiếu với cột Có số thửa')})
             _khung_log('Log lần đọc vừa rồi', status)
 
         # --- bảng file: chọn dòng rồi Đọc lại / Xóa

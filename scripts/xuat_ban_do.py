@@ -1,8 +1,8 @@
 """
 Xuất thửa đất từ bản đồ địa chính DGN (MicroStation V8) ra JSON cho trang Bản đồ.
 
-Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (level ranh
-tự chọn = level dựng được nhiều thửa có số nhất, bỏ hình ký hiệu quanh nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
+Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (mọi
+level có nét, trừ ký hiệu / đồng mức / cạnh khung, bảng / level cắt ngang thửa; giữ cả thửa không nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
 chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<bộ>/<tờ>.json.
 
 Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ truoc_quy_hoach; bỏ --bo = bộ chính
@@ -19,12 +19,14 @@ lên kho. Tờ và raw ghi qua file .tmp rồi đổi tên: bị Hủy giữa ch
 import argparse
 import hashlib
 import json
+import math
 import os
 import queue
 import re
 import sys
 import time
-from collections import Counter
+import unicodedata
+from collections import defaultdict
 from datetime import datetime
 
 from pathlib import Path
@@ -57,146 +59,168 @@ def la_luoi(pts, buoc=100.0, dung_sai=0.001):
     return (abs(x1 - x2) < dung_sai and tron(x1)) or (abs(y1 - y2) < dung_sai and tron(y1))
 
 
-def cac_level_ung_vien(doan, toi_da=8, it_nhat=20):
-    """Các level nhiều đoạn nhất (ứng viên ranh thửa), nhiều đoạn trước."""
-    dem = Counter(s['level'] for s in doan if s['kind'] == 'line' or len(s['pts']) >= 3)
-    return [lv for lv, n in dem.most_common(toi_da) if n >= it_nhat] or [lv for lv, n in dem.most_common(1)]
+DAI_KY_HIEU = 2.0                     # m: nét ngắn hơn từng này là nét ký hiệu (lúa, cây, hình thoi quanh nhãn, gạch rào)
+TY_LE_KY_HIEU = 0.8                   # level có từng này phần nét ngắn (≥ 5 nét) là level ký hiệu, không phải ranh
+LEVEL_DONG_MUC = ('25', '26')         # số level đường đồng mức (cái / con) trong bộ Cẩm Lý, nhãn độ cao ở Level 27
+DINH_DONG_MUC = 10                    # đường đồng mức: trung vị số đỉnh mỗi nét ≥ từng này (ranh / mép đường cùng số level: 2–5 đỉnh)
 
 
-TY_LE_KY_HIEU = 0.1                   # đa giác nhỏ hơn từng này lần diện tích ghi trên nhãn của nó: ký hiệu quanh nhãn, không phải thửa
+def so_level(ten):
+    """'Level 25' / '25' → '25'; tên level không phải số (_0, KHUNGTEN…) → None."""
+    m = re.fullmatch(r'\s*(?:level\s*)?(\d+)\s*', ten or '', re.I)
+    return m.group(1) if m else None
 
 
-def _ky_hieu(t):
-    return bool(t['dien_tich']) and t['dien_tich_tinh'] < TY_LE_KY_HIEU * t['dien_tich']
+def level_khong_ranh(doan):
+    """Level nào của tờ không phải ranh thửa → {level: lý do}. Mọi level còn lại đều dùng làm ranh (05/11/2026: giữ nguyên hình
+    vẽ — thửa không nhãn là thửa chưa quy chủ, không phải rác; trước đó chọn tham lam vài level theo số thửa có nhãn, bỏ sót ranh vẽ ở
+    level khác như Level 58 tờ 1 Cẩm Lý). Hai loại bỏ đi, vì đưa vào sẽ cắt thửa thật thành mảnh:
+    - ký hiệu: ≥ TY_LE_KY_HIEU nét ngắn hơn DAI_KY_HIEU m (ký hiệu loại đất Level 11, gạch Level 4, hình thoi quanh nhãn);
+    - đồng mức: số level trong LEVEL_DONG_MUC và nét nhiều đỉnh (tờ 1 Cẩm Lý: 195 đường đồng mức Level 25/26 cắt 3 thửa rừng).
+    Lưới km và khung tờ đã bỏ trước theo hình (la_luoi, khung_to._chu_nhat); khung, lưới, bảng vẽ rời bỏ ở bo_net_khung."""
+    nhom = defaultdict(list)
+    for s in doan:
+        nhom[s['level']].append(s['pts'])
+    loai = {}
+    for lv, ds in nhom.items():
+        dai = [sum(math.dist(a, b) for a, b in zip(p, p[1:])) for p in ds]
+        if len(ds) >= 5 and sum(d < DAI_KY_HIEU for d in dai) >= TY_LE_KY_HIEU * len(ds):
+            loai[lv] = 'ký hiệu'
+        elif so_level(lv) in LEVEL_DONG_MUC and sorted(len(p) for p in ds)[len(ds) // 2] >= DINH_DONG_MUC:
+            loai[lv] = 'đồng mức'
+    return loai
 
 
-def _diem(thua, tk):
-    """Điểm = số thửa duy nhất − 0,3 × đa giác không nhãn − 1 × thửa trùng số (so với sổ theo dõi trên 3 tờ khó 92/117/153,
-    công thức này chọn đúng level khớp sổ nhất; chỉ đếm "có số thửa" thì chọn nhầm lưới/khung). Đa giác có số thửa mà diện tích
-    tính nhỏ hơn TY_LE_KY_HIEU × diện tích nhãn của nó tính như đa giác không nhãn: đó là ký hiệu vẽ quanh nhãn, không phải ranh
-    (tờ NN Đan Hội 64/66/70/71: hình thoi 0,8 m² quanh mỗi số thửa ở Level 11 — mỗi hình chứa đúng một số nên trước 31/10/2026
-    level đó điểm cao nhất, trang Bản đồ hiện toàn hình thoi tí hon thay cho thửa). → (điểm, số thửa duy nhất, số đa giác ký hiệu)."""
-    co_so = [t['so_thua'] for t in thua if t['so_thua'] is not None and not _ky_hieu(t)]
-    duy_nhat = len(set(co_so))
-    return (duy_nhat - 0.3 * (tk['so_da_giac'] - len(co_so)) - 1.0 * (len(co_so) - duy_nhat), duy_nhat,
-            tk['co_so_thua'] - len(co_so))
-
-
-KHOP_DT = 0.02                        # thửa bổ sung: diện tích tính lệch diện tích nhãn tối đa (thửa dựng đúng: 98 % lệch < 0,5 %)
+DT_VUN = 1.0                          # m²: đa giác không nhãn nhỏ hơn từng này là mảnh vụn giữa hai nét gần trùng — bỏ
+NGUONG_CAT = 3                        # bỏ một level mà thêm từng này thửa khớp diện tích nhãn → level cắt ngang thửa, không phải ranh
+KHOP_DT = 0.02                        # thửa "khớp diện tích nhãn": lệch ≤ 2 % (thửa dựng đúng: 98 % lệch < 0,5 %)
 
 
 def _khop_dt(t):
     return bool(t['dien_tich']) and abs(t['dien_tich_tinh'] - t['dien_tich']) <= max(1.0, KHOP_DT * t['dien_tich'])
 
 
-def _trong(t, p):
-    return hinh_hoc.diem_trong_da_giac(hinh_hoc.tam(t['vn2000']), p['vn2000'])
+def level_nhan_do_cao(texts):
+    """Level chữ ghi độ cao (tờ có đường đồng mức) → tập level, bỏ khỏi ghép nhãn — không thì "300" thành số thửa, "429,2" thành
+    diện tích (05/11/2026: tờ 1 Cẩm Lý ra thửa 300, 350 thay cho 1, 2, 3). Hai kiểu (≥ 2 nhãn mỗi level):
+    - độ cao đường đồng mức: mọi nhãn là số nguyên chia hết cho 25 (Level 27: 250, 300, 350, 400);
+    - điểm độ cao: mọi nhãn là số thập phân dấu phẩy một chữ số hoặc dấu chấm đánh dấu điểm (Level 28: "256,9", ".")."""
+    nhom = defaultdict(list)
+    for t in texts:
+        nhom[t['level']].append(' '.join(t['lines']).strip())
+    return {lv for lv, ds in nhom.items() if len(ds) >= 2 and (
+        all(d.isdigit() and int(d) % 25 == 0 for d in ds)
+        or (all(d == '.' or re.fullmatch(r'\d+,\d', d) for d in ds) and any(d != '.' for d in ds)))}
 
 
-def _so_cung_level(texts, level_so):
-    """Số thửa (nhãn một dòng toàn chữ số) trên level nhãn số thửa của tờ — để phân biệt thửa gộp thật (hai số cùng hệ) với số
-    hệ cũ / số khác level rơi vào so_khac (Cẩm Lý tờ 13: số thửa Level 13, số cũ 7209… Level 5)."""
-    return {int(t['lines'][0].strip()) for t in nhan.giai_ma_texts([t for t in texts if t.get('level') == level_so])
-            if len(t['lines']) == 1 and (t['lines'][0] or '').strip().isdigit()}
+_TONG_SO_THUA = re.compile(r'tổng\s*số\s*thửa\s*:?\s*(\d+)', re.I)
 
 
-def _bo_sung(thua, tap, ung_vien, thu, log, so_he):
-    """Bổ sung thửa thiếu sau khi đã chọn level ranh (04/11/2026, Cẩm Lý: 22 % số thửa trên nhãn không dựng được — ranh của thửa
-    giao thông / thủy lợi / thửa sát mương vẽ ở level khác: Level 25/26/31/60, mà thêm cả level thì sinh hàng trăm mảnh không nhãn,
-    điểm _diem giảm nên tham lam không chọn). Dựng lại với level đã chọn + từng level ứng viên còn lại (rồi + tất cả) và chỉ lấy
-    thửa có số khớp diện tích nhãn (≤ KHOP_DT): (1) số chưa có thửa nào → thêm nếu không đè thửa có số đã có; (2) thửa đang gộp
-    nhiều số (so_khac) → thay bằng các mảnh tách được nếu mọi mảnh đều khớp diện tích. Mảnh không nhãn, mảnh lệch diện tích bỏ
-    qua — bản đồ không thêm rác. Đa giác không nhãn cũ nằm gọn trong thửa bổ sung bị bỏ. so_he: số thửa cùng level nhãn
-    (_so_cung_level) — chỉ chúng trong so_khac mới là gộp; số hệ cũ / level khác trong so_khac không chặn. → (thửa, thêm, tách)."""
-    def gop_that(t):
-        return [s for s in t.get('so_khac') or [] if s in so_he]
-    co_so = {t['so_thua'] for t in thua if t['so_thua'] is not None}
-    gop = [t for t in thua if t['so_thua'] is not None and gop_that(t)]
-    them = [lv for lv in ung_vien if lv not in tap]
-    if not them:
-        return thua, 0, 0
-    tot, to_hop = {}, {}                              # số → thửa khớp diện tích (tổ hợp ít level thêm trước), số → tổ hợp
-    for i, c in enumerate([tap | {lv} for lv in them] + ([tap | set(them)] if len(them) > 1 else [])):
-        for t in thu(c)[4]:
-            if t['so_thua'] is not None and not gop_that(t) and t['so_thua'] not in tot and _khop_dt(t):
-                tot[t['so_thua']] = t
-                to_hop[t['so_thua']] = i
-    giu = list(thua)
-    tach = 0
-    for p in gop:                                     # (2) tách thửa gộp
-        so = [p['so_thua'], *gop_that(p)]
-        manh = [tot.get(s) for s in so]
-        if all(m is not None and _trong(m, p) for m in manh):
-            giu.remove(p)
-            giu += manh
-            co_so |= set(so)
-            tach += 1
-    co_nhan = [t for t in giu if t['so_thua'] is not None]
+def tong_so_thua_ghi(texts):
+    """Số thửa ghi dưới khung tờ ("Tổng số thửa : 37") → int hoặc None — để đối chiếu số thửa đọc được."""
+    for t in nhan.giai_ma_texts(texts):
+        m = _TONG_SO_THUA.search(unicodedata.normalize('NFC', ' '.join(t['lines'])))
+        if m:
+            return int(m.group(1))
+    return None
+
+
+TRUC_LAN = 0.3                        # level có từng này phần cạnh đứng / ngang tuyệt đối (≥ 20 cạnh): có khung / lưới / bảng — bỏ các cạnh đó
+
+
+def _la_truc(a, b):
+    return abs(a[0] - b[0]) < 0.01 or abs(a[1] - b[1]) < 0.01
+
+
+def bo_net_khung(doan, bo_level):
+    """Khung tờ, lưới, bảng (ghi chú thửa nhỏ, tọa độ đỉnh, chỉnh lý), sơ đồ phân mảnh, gạch phân số nhãn vẽ bằng cạnh thẳng đứng /
+    nằm ngang tuyệt đối (lệch < 1 cm); ranh thửa đo đạc gần như không có cạnh như vậy. Level có ≥ TRUC_LAN cạnh như thế (Cẩm Lý tờ 9
+    Level 55: bảng 219 ô, trước đây thành 208 "thửa"; "_0", Level 63: khung + bảng + mép đường) → bỏ riêng các cạnh đó, nét còn lại
+    tách thành đoạn; level không còn nét nào ghi vào bo_level 'khung, lưới, bảng'. Không còn bảng thì không cần cắt theo khung tờ —
+    thửa vắt mép khung giữ nguyên. → (doan mới, {level: số cạnh bỏ} của level còn nét)."""
+    dem = defaultdict(lambda: [0, 0])
+    for s in doan:
+        if s['level'] not in bo_level:
+            for a, b in zip(s['pts'], s['pts'][1:]):
+                dem[s['level']][0] += _la_truc(a, b)
+                dem[s['level']][1] += 1
+    lan = {lv for lv, (truc, n) in dem.items() if n >= 20 and truc >= TRUC_LAN * n}
     moi = []
-    for s, t in tot.items():                          # (1) số chưa có thửa
-        if s in co_so:
+    for s in doan:
+        if s['level'] not in lan:
+            moi.append(s)
             continue
-        # thửa cùng một tổ hợp là các mặt của cùng đồ thị phẳng, không chồng nhau — không so (thửa lọt trong thửa khác như đảo:
-        # tâm thửa đảo nằm trong vòng ngoài thửa bao, phép thử tâm báo nhầm là đè; tờ 13: thửa 22 trong thửa 26)
-        if any(_trong(t, p) or _trong(p, t) for p in co_nhan + [m for m in moi if to_hop[m['so_thua']] != to_hop[s]]):
-            continue
-        moi.append(t)
-    if moi:
-        giu = [t for t in giu if t['so_thua'] is not None or not any(_trong(t, m) for m in moi)] + moi
-    if moi or tach:
-        log(f'  bổ sung {len(moi)} thửa, tách {tach} thửa gộp (ranh ở level khác, khớp diện tích nhãn)')
-    return giu, len(moi), tach
+        doan_con = [s['pts'][0]]
+        for a, b in zip(s['pts'], s['pts'][1:]):
+            if _la_truc(a, b):
+                if len(doan_con) > 1:
+                    moi.append({**s, 'pts': doan_con})
+                doan_con = [b]
+            else:
+                doan_con.append(b)
+        if len(doan_con) > 1:
+            moi.append({**s, 'pts': doan_con})
+    con = {s['level'] for s in moi}
+    for lv in lan - con:
+        bo_level[lv] = 'khung, lưới, bảng'
+    return moi, {lv: dem[lv][0] for lv in sorted(lan & con)}
 
 
 def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KINH_TUYEN_TRUC,
           khung=config.BAN_DO_KHUNG_WGS84, log=lambda s: None, khung_giu=None):
     """
     raw từ doc_dgn.doc → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
-    Level ranh: nếu không chỉ định thì thử các level nhiều đoạn nhất, chọn level cho nhiều thửa có số thửa nhất
-    (tên level khác nhau giữa các tờ / phần mềm: Level 10, Level 11, Level 63, KHUNGTEN…).
+    Level ranh: không chỉ định thì dùng MỌI level có nét (05/11/2026), trừ level ký hiệu / đồng mức (level_khong_ranh), cạnh khung /
+    lưới / bảng (bo_net_khung) và level cắt ngang thửa khớp diện tích nhãn (NGUONG_CAT); tách nét tại chỗ cắt chéo; giữ mọi đa giác kể cả
+    không nhãn (thửa chưa quy chủ). Nhãn độ cao (tờ có đồng mức) không ghép vào thửa. --level "A+B": chỉ dùng đúng các level đó.
     khung_giu: (khung tờ, [mọi khung tờ]) VN-2000 — chỉ giữ thửa có tâm trong khung và gần tâm khung này nhất (tách từ file tổng).
     Bản vẽ không có đoạn nào làm ranh được (trống, chỉ còn lưới km / khung tờ) → tờ không có thửa, 'loi' nói rõ lý do.
     """
     doan = [s for s in raw['doan'] if not la_luoi(s['pts'])]
     # khung tờ (hình chữ nhật lớn) không phải ranh thửa: bỏ để không cắt thửa vắt mép và không tạo "thửa" là cả tờ
     doan = [s for s in doan if khung_to._chu_nhat(s['pts']) is None]
-    texts = raw['texts']
+    bo_level = {} if level else level_khong_ranh(doan)
+    net_khung = {}
+    if not level:
+        doan, net_khung = bo_net_khung(doan, bo_level)
+    do_cao = level_nhan_do_cao(raw['texts']) if 'đồng mức' in bo_level.values() else set()
+    texts = [t for t in raw['texts'] if t['level'] not in do_cao]
+    tong = tong_so_thua_ghi(raw['texts'])
+    co_net = {s['level'] for s in doan if s['kind'] == 'line' or len(s['pts']) >= 3}   # shape hai điểm không làm ranh được
+    tap = set(level.split('+')) if level else co_net - set(bo_level)
+    if do_cao:
+        log(f'  bỏ nhãn độ cao đồng mức ở level {", ".join(sorted(do_cao))}')
 
-    def thu(tap, tach_cat=False):
-        da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap], tach_cat=tach_cat)
-        thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to)
-        diem, duy_nhat, ky_hieu = _diem(thua, tk)
-        log(f'  level "{"+".join(sorted(tap))}": {tk["so_da_giac"]} đa giác, {tk["co_so_thua"]} có số thửa ({duy_nhat} duy nhất'
-            + (f', {ky_hieu} là ký hiệu quanh nhãn' if ky_hieu else '') + f') → điểm {diem:.1f}')
-        return (diem, tap, da_giac, tk_hinh, thua, tk)
+    def dung(tap):
+        da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap], tach_cat=True)
+        thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to, tong)
+        return thua, {**tk_hinh, **tk}, sum(1 for t in thua if t['so_thua'] is not None and _khop_dt(t))
 
-    ung_vien = cac_level_ung_vien(doan)                # rỗng: không có đoạn nào làm ranh thửa được
-    level_chi_dinh = bool(level)                       # --level: dùng đúng level đó, không bổ sung
-    if level:
-        tot = thu(set(level.split('+')))
-    else:
-        # Chọn tham lam: level đơn tốt nhất, rồi lần lượt thêm level nào làm điểm tăng (ranh thửa thường chia trên nhiều
-        # level: ranh thửa + mép đường + mép thủy hệ; tờ 117 cần Level 10+32, file tổng cần Level 10+14+22+23…).
-        log(f'  dựng thửa: {len(ung_vien)} level ứng viên, chọn tham lam…')
-        tot = max((thu({lv}) for lv in ung_vien), key=lambda r: r[0]) if ung_vien else thu(set())
-        con = [lv for lv in ung_vien if lv not in tot[1]]
-        while con:
-            thu_them = max((thu(tot[1] | {lv}) for lv in con), key=lambda r: r[0])
-            if thu_them[0] <= tot[0] + 0.5:
-                break
-            tot = thu_them
-            con = [lv for lv in con if lv not in tot[1]]
-    _, tap, da_giac, tk_hinh, thua, tk = tot
+    thua, tk, khop = dung(tap)
+    # level cắt ngang thửa: bỏ nó thì thêm ≥ NGUONG_CAT thửa khớp diện tích nhãn → không phải ranh thửa (ranh xứ đồng Level 45 tờ
+    # 44, đường thẳng 1 km Level 60 tờ 71, lưới ô Level 28 tờ 55). Bỏ từng level một, level làm khớp thêm nhiều nhất trước; vòng sau
+    # chỉ thử lại các level vòng trước cũng đạt ngưỡng (thử lại cả tờ mỗi vòng: tờ 113 mất 2 phút).
+    thu_lai = sorted(tap) if not level else []
+    while len(tap) > 1 and thu_lai:
+        thu = [(lv, dung(tap - {lv})) for lv in thu_lai]
+        lv, (thua2, tk2, khop2) = max(thu, key=lambda x: x[1][2])
+        if khop2 - khop < NGUONG_CAT:
+            break
+        bo_level[lv] = f'cắt ngang {khop2 - khop} thửa khớp diện tích nhãn'
+        tap.discard(lv)
+        thu_lai = [l for l, kq in thu if l != lv and kq[2] - khop >= NGUONG_CAT]
+        thua, tk, khop = thua2, tk2, khop2
+    if net_khung:
+        log('  bỏ cạnh khung / bảng (đứng, ngang tuyệt đối): ' + ', '.join(f'"{lv}" {n}' for lv, n in net_khung.items()))
+    if bo_level:
+        log('  bỏ level không phải ranh: ' + ', '.join(f'"{lv}" ({ly_do})' for lv, ly_do in sorted(bo_level.items())))
+    # mảnh vụn: đa giác không nhãn < DT_VUN m² là khe giữa hai nét gần trùng (ranh vẽ lại ở level khác lệch vài cm), không phải thửa
+    vun = sum(1 for t in thua if t['so_thua'] is None and t['dien_tich_tinh'] < DT_VUN)
+    thua = [t for t in thua if t['so_thua'] is not None or t['dien_tich_tinh'] >= DT_VUN]
+    tk_hinh = {k: tk[k] for k in ('dinh', 'canh', 'canh_cut')}
+    tk = {**{k: v for k, v in tk.items() if k not in tk_hinh}, 'so_da_giac': len(thua), 'bo_manh_vun': vun, 'bo_level': bo_level,
+          'bo_canh_khung': net_khung, 'tong_so_thua_ghi': tong}
     level = '+'.join(sorted(tap))
-    if not level_chi_dinh:
-        # bổ sung xét rộng hơn ứng viên chọn level (≥ 20 đoạn): ranh mương / đường có thể chỉ vài đường dài (tờ 13: Level 31 có 12)
-        thua, n_them, n_tach = _bo_sung(thua, tap, cac_level_ung_vien(doan, toi_da=16, it_nhat=3),
-                                        lambda c: thu(c, tach_cat=True), log,
-                                        _so_cung_level(texts, tk.get('level_so_thua')))
-        if n_them or n_tach:
-            co = [t['so_thua'] for t in thua if t['so_thua'] is not None]
-            tk = {**tk, 'so_da_giac': len(thua), 'co_so_thua': len(co), 'bo_sung': n_them, 'tach_gop': n_tach,
-                  'trung_so_thua': sorted({s for s in co if co.count(s) > 1})}
     if khung_giu:
         truoc = len(thua)
         k0, cac_khung = khung_giu
@@ -212,7 +236,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         lo, la = toa_do.vn2000_sang_wgs84([cx], [cy], kinh_tuyen_truc)
         t['tam'] = (round(lo[0], 7), round(la[0], 7))
     loi = ''
-    if not ung_vien:
+    if not co_net:
         loi = ('Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải '
                'bản đồ địa chính')
     elif thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
@@ -544,7 +568,8 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
             print(f'  [{xong}/{len(chon)}] tờ {to_j} ({v["nguon"]}): level "{kq["level_ranh"]}", {tk["so_da_giac"]} thửa, '
                   f'{tk["co_so_thua"]} có số thửa, {tk["canh_cut"]} đoạn cụt bị bỏ, trùng số {tk["trung_so_thua"] or "không"}, '
                   f'{sum(1 for t in kq["thua"] if t["canh_bao"])} cảnh báo'
-                  + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else ''))
+                  + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else '')
+                  + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else ''))
             if kq['loi']:
                 print(f'  ✗ {kq["loi"]}')
                 loi += 1
@@ -559,7 +584,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
             continue
         tk = kq['thong_ke']
         print(f'  tờ {to_j} ({v["nguon"]}): level "{kq["level_ranh"]}", {tk["so_da_giac"]} thửa, {tk["co_so_thua"]} có số thửa'
-              + (f'  ✗ {kq["loi"]}' if kq['loi'] else ''))
+              + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else '') + (f'  ✗ {kq["loi"]}' if kq['loi'] else ''))
         if kq['loi']:
             loi += 1
         _ghi_json(out_dir / f'{to_j}.json', kq)
