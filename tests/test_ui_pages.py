@@ -176,6 +176,13 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert goi[-1]['initial_sidebar_state'] == 'collapsed'
 
 
+def test_ban_do_toan_man_hinh_bo_chieu_cao_khung_cot_phai():
+    """Toàn màn hình (datFull trong JS bản đồ, không chạy được trong AppTest): cột phải ghim cao 100vh, khung st.container(height=560)
+    bên trong (key cot_phai) phải bỏ chiều cao cố định — không thì nội dung cắt ở 560 px và cuộn riêng dù dưới còn trống (04/11/2026)."""
+    src = (ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8')
+    assert "container(height=560, border=False, key='cot_phai')" in src
+    assert "querySelector('.st-key-cot_phai')" in src and "khung.style.setProperty('height', 'auto', 'important')" in src
+
 def test_app_bao_doc_ban_do_xong_o_trang_khac(dia_ban_tam, monkeypatch, tmp_path):
     """Đọc bản đồ xong lúc đang ở trang khác: thông báo nổi một lần + khối nhắc ở thanh bên kèm link sang trang Bản đồ; trang Bản đồ
     đã hiện kết quả (doc_xong_da_xem) thì thôi; việc xong quá 30 phút trước thì không nhắc."""
