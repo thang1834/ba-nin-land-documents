@@ -712,7 +712,8 @@ def test_map_card_prefills_owner_from_step1(dia_ban_tam):
     at.run()
     assert not at.exception, at.exception
     assert chu().value == '' and any('chưa có chủ' in w.value for w in at.warning)
-    assert any(m.value == '**Cần quy chủ** · còn 1' for m in at.markdown)          # tổng ở thanh tiến độ (04/11/2026)
+    assert any(m.value == '**Cần quy chủ** · 1/1' for m in at.markdown)            # còn / tổng, không thanh tiến độ (04/11/2026)
+    assert not at.get('progress')
     assert at.selectbox(key='qc_to').options == ['Tờ 81 · 1 thửa']
     nhan = at.selectbox(key='qc_thua').options
     assert nhan[0] == 'Chọn thửa…' and nhan[1].startswith('2 · ') and 'NN - Chưa có chủ' in nhan[1]
