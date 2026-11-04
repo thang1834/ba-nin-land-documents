@@ -10,12 +10,14 @@ trong bo_ban_do.json — tờ ghi vào bộ theo --bo, không theo thư mục c�
   python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<bộ>/DC81.dgn" [--bo <bộ>] [--to 81] [--level "Level 10"]
   python -X utf8 scripts/xuat_ban_do.py [--bo <bộ>]     # mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/<bộ>/
 Số tờ mặc định = số đầu tiên trong tên file (DC81.dgn → 81, dc85-4.dgn → 85); tên dạng "dc85-4" có hai số → ghi cả hai
-vào JSON (to_ung_vien) để trang Bản đồ cho chọn lại.
+vào JSON (to_ung_vien) để trang Bản đồ cho chọn lại. JSON tờ ghi sha256 của .dgn lúc đọc (sha_nguon): trang Bản đồ so nội dung
+để báo "Cần đọc lại", không so giờ sửa (chép / kéo dữ liệu về máy đổi giờ sửa mà không đổi file).
 Chế độ kho Drive: chạy qua bộ chạy (chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> …) — .dgn kéo về vùng tạm, tờ đẩy
 lên kho. Tờ và raw ghi qua file .tmp rồi đổi tên: bị Hủy giữa chừng không để lại file cụt.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import queue
@@ -161,6 +163,7 @@ def _xu_ly_viec(viec):
         khung_giu = (viec['khung'], viec['cac_khung'])
     kq = xu_ly(raw, viec['to'], viec['ma_loai_dat'], viec['level'], khung_giu=khung_giu)
     kq['nguon'] = viec['nguon']
+    kq['sha_nguon'] = viec.get('sha_nguon') or ''
     kq['to_ung_vien'] = viec['to_ung_vien']
     if viec['khung']:
         kq['khung_vn2000'] = list(viec['khung'])
@@ -388,23 +391,37 @@ def _doc_song_song(can_ms, a, out_dir, in_dong):
     return con_lai, xong, loi
 
 
+def _sha256(f):
+    """sha256 của file .dgn; không còn file (--tu-raw chỉ với dữ liệu thô) → '' (trang so giờ như tờ đọc trước 04/11/2026)."""
+    h = hashlib.sha256()
+    try:
+        with open(f, 'rb') as tep:
+            for khoi in iter(lambda: tep.read(1 << 20), b''):
+                h.update(khoi)
+    except OSError:
+        return ''
+    return h.hexdigest()
+
+
 def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
     """Một file đã đọc → một việc (tờ riêng) hoặc nhiều việc (file tổng tách theo khung tờ). → số lỗi (1: tên không có số tờ mà file không
     phải file tổng)."""
     if True:
         khung = khung_to.tim_khung_to(raw) if a.to is None else []
+        sha = _sha256(f)                              # ghi vào tờ (sha_nguon): trang Bản đồ so nội dung .dgn, không so giờ sửa
         if len(khung) >= 2:
             print(f'  file tổng: {len(khung)} khung tờ có tiêu đề ({khung[0]["to"]}…{khung[-1]["to"]}, level "{khung[0]["level"]}")')
             cac_khung = [k['khung'] for k in khung]
             for k in khung:
                 viec.append({'raw_path': str(raw_path), 'to': k['to'], 'ma_loai_dat': ma_loai_dat, 'level': a.level,
-                             'khung': k['khung'], 'cac_khung': cac_khung, 'nguon': f.name, 'to_ung_vien': [k['to']], 'tong': True})
+                             'khung': k['khung'], 'cac_khung': cac_khung, 'nguon': f.name, 'sha_nguon': sha, 'to_ung_vien': [k['to']],
+                             'tong': True})
         elif so_to is None:
             print('  ✗ không đoán được số tờ: tên file không có số tờ và file không có khung "TỜ SỐ N" của file tổng')
             return 1
         else:
             viec.append({'raw_path': str(raw_path), 'to': so_to, 'ma_loai_dat': ma_loai_dat, 'level': a.level,
-                         'khung': None, 'cac_khung': None, 'nguon': f.name, 'to_ung_vien': ung_vien, 'tong': False})
+                         'khung': None, 'cac_khung': None, 'nguon': f.name, 'sha_nguon': sha, 'to_ung_vien': ung_vien, 'tong': False})
             da_dat[so_to] = f.name
     return 0
 

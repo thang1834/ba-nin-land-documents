@@ -384,5 +384,5 @@ python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<
 
 - Nhãn gom theo đa giác chứa nó và phân loại theo nội dung (`ban_do/nhan.py`, `ban_do/ghep.py`): số thửa (bỏ số trùng số tờ; nhiều hệ đánh số thì ưu tiên level chủ đạo, số còn lại vào `so_khac`), diện tích, loại đất (mã trong `land-classification-codes.json`), tên chủ, địa chỉ; chữ TCVN3 chuyển Unicode (chuỗi mập mờ như "Phè" theo đa số cùng level).
 - Tọa độ VN-2000 (kinh tuyến trục `config.VN2000_KINH_TUYEN_TRUC`, Bắc Giang 107°) → WGS84 bằng pyproj.
-- Kết quả `data/<địa bàn>/ban_do/<bộ>/<tờ>.json` kèm thống kê và cảnh báo từng thửa (không số, trùng số, nhiều số trong một thửa, diện tích nhãn lệch diện tích tính > 1 m² và > 1 % — thường do ranh chưa nối hoặc nhãn cũ chưa cập nhật).
+- Kết quả `data/<địa bàn>/ban_do/<bộ>/<tờ>.json` kèm thống kê và cảnh báo từng thửa (không số, trùng số, nhiều số trong một thửa, diện tích nhãn lệch diện tích tính > 1 m² và > 1 % — thường do ranh chưa nối hoặc nhãn cũ chưa cập nhật), file nguồn `nguon` và sha256 của nó lúc đọc `sha_nguon` (từ 04/11/2026; trang Bản đồ so sha này để báo *Cần đọc lại*, chế độ kho lấy làm thuộc tính `bs` của tờ).
 - Số tờ mặc định là số đầu trong tên file (`dc85-4.dgn` → 85, các số khác ghi `to_ung_vien`); sai thì đọc lại với `--to`.

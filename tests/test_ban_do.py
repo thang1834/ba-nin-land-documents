@@ -235,6 +235,7 @@ def test_file_tong_ten_khong_co_so_van_tach_theo_khung(tmp_path, capsys):
     """03/11/2026: file tổng đặt tên không có số ("tong.dgn") trước đây bị loại trước khi đọc ("không đoán được số tờ từ tên file, dùng
     --to") nên không bao giờ được tách; nay đọc trước (dữ liệu thô lưu theo tên file: raw/_tong_<tên>.raw.json) rồi tách theo khung
     "TỜ SỐ N" như file tổng có số. File không số mà không phải file tổng → một lỗi, câu không có cờ dòng lệnh."""
+    import hashlib
     import json
     import xuat_ban_do as X
     x0, y0 = 406503, 2351807                                         # VN-2000 Bắc Giang để qua kiểm tra khung
@@ -257,6 +258,7 @@ def test_file_tong_ten_khong_co_so_van_tach_theo_khung(tmp_path, capsys):
     for so in (81, 82):
         tj = json.loads((out / f'{so}.json').read_text(encoding='utf-8'))
         assert tj['nguon'] == 'tong.dgn' and len(tj['thua']) == 1, (so, tj.get('loi'))
+        assert tj['sha_nguon'] == hashlib.sha256(b'').hexdigest()            # sha256 .dgn lúc đọc (04/11/2026)
     (out / 'raw' / '_tong_le.raw.json').write_text(json.dumps({'doan': doan[1:5], 'texts': []}), encoding='utf-8')
     (tmp_path / 'le.dgn').write_bytes(b'')
     assert X.main(['--dgn', str(tmp_path / 'le.dgn'), '--out', str(out), '--tu-raw', '--song-song', '1']) == 1
@@ -503,6 +505,28 @@ def test_ket_qua_doc_va_log_gon():
     gon = BD.log_gon(LOG_DOC_KHO).splitlines()
     assert '  DXF 1.3 MB sau 2 giây' not in gon and '  MicroStation đã mở file, đang xuất DXF…' not in gon
     assert gon[:4] == LOG_DOC_KHO.splitlines()[:4] and '  khởi động MicroStation (ngầm)…' in gon and gon[-1] == '--- kết thúc, mã thoát 0 ---'
+
+
+def test_danh_sach_dgn_so_sha_khong_so_gio(tmp_path):
+    """04/11/2026: 01/11 kéo dữ liệu Cẩm Lý từ Drive về máy → mọi .dgn mang giờ chép (mới hơn lần đọc 31/10) → cả bộ "Cần đọc lại" dù
+    file không đổi. ĐÚNG: tờ ghi sha256 .dgn lúc đọc (sha_nguon) thì so nội dung — chép lại nguyên file vẫn "Đã đọc", sửa nội dung
+    mới "Cần đọc lại"; tờ đọc trước khi có sha_nguon vẫn so giờ như cũ."""
+    import hashlib
+    import json
+    from datetime import datetime, timedelta
+    from core import ban_do as BD
+    inp, out = tmp_path / 'dau_vao', tmp_path / 'ban_do'
+    inp.mkdir()
+    out.mkdir()
+    doc_luc = (datetime.now() - timedelta(days=1)).isoformat(timespec='seconds')
+    for ten, nd in (('DC1.dgn', b'mot'), ('DC2.dgn', b'hai'), ('DC3.dgn', b'ba')):
+        (inp / ten).write_bytes(nd)                                      # vừa chép: giờ sửa = bây giờ, mới hơn lần đọc
+        sha = hashlib.sha256(nd).hexdigest() if ten != 'DC3.dgn' else ''  # DC3: tờ đọc trước 04/11/2026, không có sha
+        (out / f'{ten[2]}.json').write_text(json.dumps({'to': int(ten[2]), 'nguon': ten, 'sha_nguon': sha, 'xuat_luc': doc_luc,
+                                                        'loi': '', 'thong_ke': {'so_da_giac': 1}, 'thua': []}), encoding='utf-8')
+    (inp / 'DC2.dgn').write_bytes(b'hai da sua')
+    tt = {f['ten']: f['trang_thai'] for f in BD.danh_sach_dgn(inp, out)[0]}
+    assert tt == {'DC1.dgn': 'Đã đọc', 'DC2.dgn': 'Cần đọc lại', 'DC3.dgn': 'Cần đọc lại'}, tt
 
 
 def test_danh_sach_dgn_kho_tu_thuoc_tinh_to():
