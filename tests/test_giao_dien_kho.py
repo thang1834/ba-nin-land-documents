@@ -1,5 +1,5 @@
 """Giao diện ở chế độ kho Drive (giai đoạn 5) trên Drive + Sheets giả: danh sách lấy từ kho (Excel, hồ sơ của đơn vị OCR, phiên, bảng
-rà soát) thành đường dẫn ảo mà commands.build_argv đổi ra kho:…, tải file lên kho, "Sẵn sàng?" trên kho, lệnh Bước 0 / 4 theo đơn vị,
+rà soát) thành đường dẫn ảo mà commands.build_argv đổi ra kho:…, tải file lên kho, hồ sơ của đơn vị trên kho, lệnh Bước 0 / 4 theo đơn vị,
 bảng điều phối (kho/dieu_phoi — giao diện đã bỏ chế độ nhiều máy), khối Kho Drive ở thanh bên và trang Chạy bước chế độ kho (AppTest:
 OCR theo đơn vị — tải lên nhiều file + thư mục, hai chế độ Bước 4; tiến độ theo pha của bộ chạy, ⬇ Tải về kết quả)."""
 
@@ -83,8 +83,8 @@ def test_excel_tren_kho_tai_len_chon_va_lenh(kg):
 
 
 def test_trang_chay_buoc_excel_che_do_kho(kg):
-    """Trang Chạy bước Excel chế độ kho: chưa có Excel → khung tải lên, nhắc tải lên kho (không chỉ thư mục trên máy); có rồi → ô chọn
-    ghi đường dẫn trên kho."""
+    """Trang Chạy bước Excel chế độ kho: chưa có Excel → khung tải lên, nhắc tải lên kho (không chỉ thư mục trên máy); có rồi → ô File TDP
+    mới chọn sẵn file đó (dưới ô không ghi đường dẫn — 03/11/2026)."""
     at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
@@ -94,12 +94,13 @@ def test_trang_chay_buoc_excel_che_do_kho(kg):
     at.run()
     assert not at.exception, at.exception
     assert not any('Chưa có Excel' in w.value for w in at.warning)
-    assert any(c.value == '☁ `kho:dau_vao/excel/TDP A.xlsx`' for c in at.caption), [c.value for c in at.caption]
+    assert Path(str(at.selectbox(key='excel_moi').value)).name == 'TDP A.xlsx'
+    assert not any('kho:' in c.value for c in at.caption), [c.value for c in at.caption]
 
 
 def test_ho_so_quet_tren_kho_tai_len_va_tinh_trang_don_vi(kg):
-    """Tải lên vào thẳng <đơn vị>/<Mã>/ trên kho; "Sẵn sàng?" đếm hồ sơ của đơn vị trên kho (paths.tinh_trang_don_vi → kho_ui), báo
-    file sẽ bị bỏ qua (ZIP đặt thẳng qua web vào thư mục đơn vị); thư mục <Mã>/ chỉ có "GCN.pdf" tính theo mã của thư mục."""
+    """Tải lên vào thẳng <đơn vị>/<Mã>/ trên kho; đếm hồ sơ của đơn vị trên kho (paths.tinh_trang_don_vi → kho_ui) cho chú thích Bước 4,
+    biết file sẽ bị bỏ qua (ZIP đặt thẳng qua web vào thư mục đơn vị); thư mục <Mã>/ chỉ có "GCN.pdf" tính theo mã của thư mục."""
     kq = {t: (d, g) for t, d, g in kho_ui.tai_len_ho_so('bo1', [
         ('HS1-GCN.pdf', b'%PDF 1'), ('HS1-GT.pdf', b'%PDF 2'), ('HS2-GCN.pdf', b'%PDF 3'), ('ghi chu.pdf', b'x'), ('hong.zip', b'PK'),
         ('a.txt', b'')])}
@@ -111,9 +112,7 @@ def test_ho_so_quet_tren_kho_tai_len_va_tinh_trang_don_vi(kg):
     kho_ui.lam_moi()
     tt = paths.tinh_trang_don_vi('bo1')
     assert sorted(tt['ho_so']) == ['HS1', 'HS2', 'HS9'] and tt['zip'] == ['bo2.zip'] and tt['phien'] == 'ocr_bo1'
-    r = commands.readiness(4, 'ocr', don_vi='bo1')
-    assert (True, 'Đơn vị có 3 hồ sơ, 0 đã OCR — lần này OCR 3 hồ sơ chưa OCR') in r, r
-    assert any(not ok and 'bo2.zip (ZIP đặt thẳng trong thư mục' in m for ok, m in r), r
+    assert commands.cau_don_vi(tt) == 'Đơn vị có 3 hồ sơ, 0 đã OCR — lần này OCR 3 hồ sơ chưa OCR'
     with pytest.raises(ValueError):
         kho_ui.tai_len_ho_so('a:b', [('HS1-GCN.pdf', b'x')])
 
@@ -146,21 +145,12 @@ def test_phien_tren_kho_trang_thai_bang_ra_soat_it_truy_van(kg, monkeypatch):
     assert args[args.index('--ra-soat') + 1] == 'ra_soat_moi_20261027_090000.xlsx'           # Bước 5 đọc thẳng Google Sheet theo tên
 
 
-def test_san_sang_tren_kho_va_loi_kho_khong_vo_trang(kg, monkeypatch):
-    from ocr import llm_ocr
-    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [])
-    r = commands.readiness(4, 'ocr', don_vi='Bích Động')
-    assert r[0] == (True, f'Kho Drive: đăng nhập {AN}') and any('Bích Động chưa có hồ sơ nào' in m for _, m in r)
-    assert any('không gọi được model OCR' in m for _, m in r)
-    monkeypatch.setattr(paths.config, 'DIA_BAN', 'x/y')
-    assert any('chưa được chia sẻ địa bàn x/y' in m for ok, m in commands.readiness(1, 'excel') if not ok)
-
+def test_loi_kho_khong_vo_trang(kg, monkeypatch):
     def hong():
         raise KhoChuaDangNhap('Máy này chưa đăng nhập Gmail của bạn')
     monkeypatch.setattr(kho_ui, 'ket_noi', hong)
     kho_ui.lam_moi()
     assert paths.list_dot() == [] and 'chưa đăng nhập' in kho_ui.loi_gan_nhat()
-    assert commands.readiness(1, 'excel')[0][0] is False
 
 
 def test_buoc1_tren_kho_canh_bao_ghi_de_phien_da_co(kg, monkeypatch):
@@ -256,10 +246,22 @@ def chu_tren_trang(at):
     return '\n'.join(str(x) for x in chu)
 
 
+def lenh_khi_chay(at, monkeypatch, luong):
+    """Bấm ▶ Chạy với runner.start giả → lệnh trang chạy ('<script> <tham số…>', nối bằng dấu cách, không bọc nháy). Thay cho đọc caption
+    "Lệnh: …" (khung Chi tiết kỹ thuật bỏ 03/11/2026). Lần bấm có Ép chạy lại thì lượt sau ô tự bỏ tích (RV-3)."""
+    from core.runner import get_runner
+    goi = []
+    monkeypatch.setattr(get_runner(), 'start', lambda nhan, script, args, extra_env=None: goi.append([script, *map(str, args)]))
+    at.button(key=f'{luong}_chay').click().run()
+    assert not at.exception, at.exception
+    assert len(goi) == 1, goi
+    return ' '.join(goi[0])
+
+
 def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     """Trang Chạy bước OCR chế độ kho, OCR theo đơn vị tổ: đầu trang ghi đơn vị (TDP ở thanh bên) + thư mục + phiên ocr_<…>, không ô
     chọn / gõ mã phiên; tải lên nhiều file + cả thư mục (tên kèm đường dẫn tương đối) vào thẳng <đơn vị>/<Mã>/ trên kho, câu kết quả
-    liệt kê hồ sơ nhận và file bỏ qua kèm lý do; Sẵn sàng? đếm đúng (cả hồ sơ đã OCR ở phiên cũ theo ngày); Bước 4 chỉ hai chế độ (mỗi
+    liệt kê hồ sơ nhận và file bỏ qua kèm lý do; chú thích Bước 4 đếm đúng (cả hồ sơ đã OCR ở phiên cũ theo ngày); Bước 4 chỉ hai chế độ (mỗi
     chế độ một dòng giải thích), không còn chữ của chế độ nhiều máy / chấm điểm; lệnh ▶ Chạy có --don-vi, tích Ép chạy lại thì có
     --ghi-de và câu nói OCR lại tất cả."""
     from ocr import llm_ocr
@@ -273,8 +275,7 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     assert any(m.value == '**Đơn vị OCR:** Bích Động — hồ sơ ở `dau_vao/ho_so_quet/Bích Động/`, phiên `ocr_bich_dong`'
                for m in at.markdown), [m.value for m in at.markdown]
     assert not any(s.label == 'Mã phiên đang làm' for s in at.selectbox) and not at.text_input
-    assert any(m.value == f'✅ Kho Drive: đăng nhập {AN}' for m in at.markdown)
-    assert any(m.value.startswith('❌ Đơn vị Bích Động chưa có hồ sơ nào') for m in at.markdown)
+    assert not any(m.value.startswith(('✅', '❌', '**Địa bàn**', '**Sẵn sàng?**')) for m in at.markdown)       # bỏ 03/11/2026
     hop = next(e for e in at.expander if e.label == '⬆ Tải hồ sơ quét lên kho — đơn vị Bích Động')
     assert hop.proto.expanded                                                                     # chưa có hồ sơ: mở sẵn
     assert at.file_uploader(key='ocr_tai_len_0').accept_multiple_files and at.file_uploader(key='ocr_tai_len_tm_0').accept_directory
@@ -292,9 +293,9 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     assert kg.k.thong_tin(f'{nguon}/HS2/HS2 - GCN.pdf') and kg.k.thong_tin(f'{nguon}/HS2/HS2 - GT 2.pdf')
     assert kg.k.thong_tin(f'{nguon}/HS1/HS1 - GT.pdf') and not kg.k.thong_tin(f'{nguon}/ghi chu.pdf')
     assert at.file_uploader(key='ocr_tai_len_1') and at.button(key='ocr_tai_len_nut').disabled                # hai ô làm trống
-    assert any(m.value == '✅ Đơn vị có 2 hồ sơ, 0 đã OCR — lần này OCR 2 hồ sơ chưa OCR' for m in at.markdown)
-    assert any(c.value.startswith('Lệnh: `python -X utf8 scripts/chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py '
-                                  "--don-vi 'Bích Động' --engine llm") for c in at.caption), [c.value for c in at.caption]   # luồng OCR mở ở Bước 4
+    assert any(c.value.startswith('Đơn vị có 2 hồ sơ, 0 đã OCR — lần này OCR 2 hồ sơ chưa OCR') for c in at.caption)
+    assert lenh_khi_chay(at, monkeypatch, 'ocr').startswith('chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py '
+                                                            '--don-vi Bích Động --engine llm')       # luồng OCR mở ở Bước 4
 
     kg.k.ghi_bytes(f'{DB}/dot/phien_2026-10-28/ho_so/HS1/HS1.json', b'{}')                         # HS1 đã OCR ở phiên cũ theo ngày
     kho_ui.lam_moi()
@@ -304,26 +305,26 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     assert list(che_do.options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát'] and len(che_do.proto.captions) == 2
     chu = chu_tren_trang(at)
     assert not [x for x in CHU_CHE_DO_AN if x in chu], [x for x in CHU_CHE_DO_AN if x in chu]
-    assert any(m.value == '✅ Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR' for m in at.markdown)
     assert any(c.value.startswith('Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR · 2 PDF') for c in at.caption)
-    lenh = next(c.value for c in at.caption if c.value.startswith('Lệnh: '))
-    assert "chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py --don-vi 'Bích Động' --engine llm" in lenh
+    lenh = lenh_khi_chay(at, monkeypatch, 'ocr')
+    assert 'chay_tren_kho.py --buoc 4 --dot ocr_bich_dong -- 4_ocr_processor.py --don-vi Bích Động --engine llm' in lenh
     assert '--ghi-de' not in lenh
     at.checkbox(key='ocr_ghi_de4_ocr_bich_dong').check().run()
     assert not at.exception, at.exception
-    assert '--ghi-de' in next(c.value for c in at.caption if c.value.startswith('Lệnh: '))
-    assert any('Ép chạy lại: OCR lại tất cả 2 hồ sơ (cả 1 đã OCR)' in m.value and m.value.startswith('✅') for m in at.markdown)
+    assert any('Ép chạy lại: OCR lại tất cả 2 hồ sơ (cả 1 đã OCR)' in c.value for c in at.caption)
     assert any(w.value.startswith('Ép chạy lại: kết quả OCR cũ của phiên "ocr_bich_dong"') for w in at.warning)
+    assert '--ghi-de' in lenh_khi_chay(at, monkeypatch, 'ocr')
     at.radio(key='ocr_mode4').set_value('Chỉ tạo lại bảng rà soát').run()
     assert not at.exception, at.exception
     assert next(s for s in at.selectbox if s.label == 'Phiên cần dựng lại bảng rà soát').value == 'phien_2026-10-28'
-    assert any('--dot phien_2026-10-28 --chi-tao-ra-soat' in c.value for c in at.caption)
+    assert '--dot phien_2026-10-28 --chi-tao-ra-soat' in lenh_khi_chay(at, monkeypatch, 'ocr')
     assert not any(e.label.startswith('⬆ Tải hồ sơ quét') for e in at.expander)
 
 
-def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg):
+def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg, monkeypatch):
     """Ô Tổ dân phố "(cả xã)": đơn vị OCR là tên thư mục phường (config.don_vi_ocr) — KHÔNG lấy tên có dấu nhớ trong cau_hinh.json
     riêng của máy này (máy chỉ mở địa bàn từ kho không có tên đó → hai thư mục nguồn cho một phiên, rà soát RV-2)."""
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))                              # máy có 9router
     config.luu_ten_dia_ban(DB, 'Tỉnh Thử', 'Phường Cẩm Lý')
     config.luu_tdp(DB, '')
     at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
@@ -331,7 +332,7 @@ def test_trang_chay_buoc_ocr_ca_xa_la_don_vi_phuong(kg):
     assert not at.exception, at.exception
     assert any(m.value == '**Đơn vị OCR:** p — hồ sơ ở `dau_vao/ho_so_quet/p/`, phiên `ocr_p`' for m in at.markdown), \
         [m.value for m in at.markdown]
-    assert any('--don-vi p ' in c.value for c in at.caption)
+    assert '--don-vi p ' in lenh_khi_chay(at, monkeypatch, 'ocr')
 
 
 ARGV_B3 = ['chay_tren_kho.py', '--buoc', '3', '--dot', 'p1', '--', '3_generate_forms.py', '--run-id', 'p1']

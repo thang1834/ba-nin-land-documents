@@ -38,6 +38,15 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # mặc định (6rem trên, 5rem hai bên) bớt cho trang có thêm chỗ.
 # Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
 # không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_giao_dien.py::TestC4aChayBuoc canh).
+# Thanh bên mở kiểu ChatGPT (03/11/2026): đầu thanh bên (stSidebarHeader — ô logo trống + nút «, cao 60 px + lề 16 px) nổi ở góc phải
+# trên, không chiếm chỗ, danh sách trang bắt đầu sát đầu (đệm 12 px; tiêu đề mục chừa 36 px bên phải cho nút «); nền xám nhạt, tiêu đề mục
+# chữ nhỏ xám, mục trang bo góc 8 px (rê chuột / trang đang mở nền xám),
+# biểu tượng Material nét mảnh (FILL 0, wght 300) màu xám đậm; nhãn ô chọn ở phần dưới cùng cỡ với tiêu đề mục, ô chọn nền trắng viền xám.
+# Thanh bước của trang Chạy bước (key excel_stage_sel / ocr_stage_sel) cao 44 px, chữ 15 px, biểu tượng trạng thái 20 px (03/11/2026).
+# Gợi ý chữ Anh của Streamlit trong ô nhập (InputInstructions: "Press Enter to apply" / "Press Enter to submit form") ẩn mọi trang —
+# đè lên chữ trong ô hẹp (03/11/2026, người dùng yêu cầu); Enter vẫn nhận giá trị / gửi form như cũ.
+# Toast kiểu ChatGPT (03/11/2026, người dùng yêu cầu): nền tối #2f2f2f, chữ trắng 14 px, bo 12 px, bóng nhẹ, sát góc trên phải (cách
+# mép 14 px — trước nền trắng, cách mép trên 60 px dưới header); biểu tượng Material trắng nét mảnh thay emoji (♻️ ✅ ⚠️ 🔓) ở mọi st.toast.
 st.html("""<style>
 header[data-testid="stHeader"] { background: transparent; }
 header[data-testid="stHeader"], header[data-testid="stHeader"] * { pointer-events: none; }
@@ -55,37 +64,75 @@ section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stNavSecti
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNav"] { padding: 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] { position: relative; justify-content: center; padding: 8px 0; gap: 0; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] > span:first-child { width: auto; }
-section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] [data-testid="stIconEmoji"] { font-size: 20px; width: auto; }
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] { font-size: 20px; width: auto; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"] > span:last-child { display: none; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"]:hover > span:last-child {
     display: block; position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 4px 10px;
     border-radius: 6px; background: #1f2937; white-space: nowrap; pointer-events: none; z-index: 1; }
 section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarNavLink"]:hover > span:last-child p { color: #fff; }
+section[data-testid="stSidebar"] { background: #f9f9f9; border-right: 1px solid #ececec; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarContent"] { padding-top: 12px; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarHeader"] { position: absolute; top: 6px; right: 6px;
+    height: auto; margin: 0; z-index: 2; }
+section[data-testid="stSidebar"] [data-testid="stNavSectionHeader"] { padding-right: 36px; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNav"] { padding-top: 4px; }
+section[data-testid="stSidebar"] [data-testid="stNavSectionHeader"] { padding: 14px 10px 4px; min-height: 0; }
+section[data-testid="stSidebar"] [data-testid="stNavSectionHeader"] p { font-size: 12px; font-weight: 500; color: #8f8f8f; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] { gap: 10px; padding: 6px 10px; margin: 1px 0; border-radius: 8px;
+    background: transparent; min-height: 0; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"]:hover { background: #ececec; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] { background: #e6e6e6; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] p { font-size: 14px; color: #0d0d0d; font-weight: 400; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] p { font-weight: 500; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] { font-size: 18px; color: #5d5d5d;
+    font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] { color: #0d0d0d; }
+section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] { border-color: #ececec; }
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-testid="stWidgetLabel"] p { font-size: 12px; font-weight: 500;
+    color: #8f8f8f; }
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-baseweb="select"] > div { background: #fff;
+    border-color: #e5e5e5; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 44px; }
+[data-testid="InputInstructions"] { display: none; }
+[data-testid="stToastContainer"] { top: 14px; right: 16px; left: auto; bottom: auto; width: auto; max-width: min(420px, 92vw); }
+[data-testid="stToast"] { background: #2f2f2f; border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); padding: 10px 10px 10px 14px;
+    min-height: 0; width: auto; gap: 10px; align-items: center; }
+[data-testid="stToast"] [data-testid="stToastText"] p { color: #fff; font-size: 14px; line-height: 1.45; margin: 0; }
+[data-testid="stToast"] [data-testid="stToastDynamicIcon"] { color: #fff; font-size: 18px; font-variation-settings: 'FILL' 0, 'wght' 400; }
+[data-testid="stToast"] button { color: #b4b4b4; }
+[data-testid="stToast"] button:hover { color: #fff; background: transparent; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button p { font-size: 15px; }
+:is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] [data-testid="stIconMaterial"] { font-size: 20px; }
 </style>""")
 if _code_doi:
     st.cache_data.clear()                     # kết quả cache tính bằng code cũ
-    st.toast('Đã cập nhật giao diện bản mới', icon='♻️')       # không liệt kê file code (người dùng chốt 03/11/2026)
+    st.toast('Đã cập nhật giao diện bản mới', icon=':material/autorenew:')       # không liệt kê file code (người dùng chốt 03/11/2026)
+
+# Biểu tượng trang ở thanh bên: Material Symbols đơn sắc nét mảnh kiểu ChatGPT (03/11/2026, người dùng yêu cầu; trước là emoji 📊 📒 🗺️ …).
+ICON = {'excel': ':material/table_chart:', 'so_theo_doi': ':material/menu_book:', 'ban_do': ':material/map:',
+        'bao_cao_ngay': ':material/bar_chart:', 'ocr': ':material/document_scanner:', 'ra_soat': ':material/fact_check:',
+        'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:'}
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
 # url của trang suy từ tên file bỏ số đầu (1_luong_excel.py → luong_excel; trang mặc định có url rỗng) — link markdown trong trang dựa vào đó.
 pages = {
     'Luồng Excel đất đai': [
-        st.Page('views/1_luong_excel.py', title='Chạy bước Excel', icon='📊', default=True),
-        st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon='📒'),
-        st.Page('views/5_ban_do.py', title='Bản đồ', icon='🗺️'),
-        st.Page('views/7_bao_cao_ngay.py', title='Báo cáo ngày', icon='📈'),
+        st.Page('views/1_luong_excel.py', title='Chạy bước Excel', icon=ICON['excel'], default=True),
+        st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon=ICON['so_theo_doi']),
+        st.Page('views/5_ban_do.py', title='Bản đồ', icon=ICON['ban_do']),
+        st.Page('views/7_bao_cao_ngay.py', title='Báo cáo ngày', icon=ICON['bao_cao_ngay']),
     ],
     'Luồng hồ sơ quét (OCR)': [
-        st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon='📄'),
-        st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍'),
+        st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon=ICON['ocr']),
+        st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat']),
     ],
 }
 if paths.tren_kho() and not config.BAN_PHAT_HANH:  # chế độ kho: trang quản trị (chỉ máy quản trị dùng được, máy khác thấy lời
-    pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon='🛠️')]   # nhắc); bản đóng gói không có trang
-pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon='❓')]   # tên file giữ: url huong_dan được các trang liên kết
+    pages['Quản trị'] = [st.Page('views/8_quan_tri_kho.py', title='Quản trị kho', icon=ICON['quan_tri'])]   # nhắc); bản đóng gói không có trang
+pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon=ICON['hoi_dap'])]   # tên file giữ: url huong_dan (link cũ / đánh dấu)
 if config.CHI_RA_SOAT:      # bản chỉ Rà soát OCR (dong_goi --chi-ra-soat): một trang nên Streamlit không vẽ danh sách trang
-    pages = [st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon='🔍', default=True)]
+    pages = [st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat'], default=True)]
 nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
@@ -111,10 +158,10 @@ def _bao_doc_xong(status):
     from core import ban_do as BD
     cau, muc = BD.tom_tat_ket_qua(BD.ket_qua_doc(runner.tail(5000)), status['returncode'], kho=paths.tren_kho())
     if st.session_state.get('doc_xong_toast') != n:
-        st.toast(f'Đọc bản đồ xong — {cau}', icon='✅' if muc == 'success' else '⚠️')
+        st.toast(f'Đọc bản đồ xong — {cau}', icon=':material/check_circle:' if muc == 'success' else ':material/error:')
         st.session_state['doc_xong_toast'] = n
     (st.success if muc == 'success' else st.warning)(f'Đọc bản đồ xong: {cau}')
-    st.page_link('views/5_ban_do.py', label='Xem kết quả ở trang Bản đồ', icon='🗺️')
+    st.page_link('views/5_ban_do.py', label='Xem kết quả ở trang Bản đồ', icon=ICON['ban_do'])
 
 
 # Đang chạy việc thì khối trạng thái tự làm mới 3 giây/lần (fragment); rảnh thì vẽ một lần như thường
@@ -267,11 +314,11 @@ def _hop_them_dia_ban(ds, tren_kho):
 
 
 def _chon_dia_ban(tren_kho=False):
-    """Ô chọn địa bàn ở thanh bên (nhãn là tên có dấu nếu đã nhớ — config.ten_dia_ban) và nút ＋ mở hộp Thêm địa bàn: đổi là cập nhật
-    config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc. Gốc cây data/ là config.DATA_ROOT (= thư mục dự án khi
-    chạy thật; test trỏ sang thư mục tạm). Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên kho — liệt kê lỗi
-    (mất mạng, hết hạn đăng nhập) thì báo đúng lỗi kho, không nói 'chưa được chia sẻ'. → False khi địa bàn đang làm không nằm trong
-    danh sách địa bàn Gmail này được chia sẻ (đổi Gmail, quản trị vừa thu quyền): app chặn trang như chưa đăng nhập."""
+    """Ô chọn địa bàn ở thanh bên (nhãn là tên có dấu — config.ten_co_dau: tên đã nhớ, không có thì bảng tên chuẩn) và nút ＋ mở hộp Thêm
+    địa bàn: đổi là cập nhật config của tiến trình và ghi data/cau_hinh.json. Khóa khi đang chạy việc. Gốc cây data/ là config.DATA_ROOT
+    (= thư mục dự án khi chạy thật; test trỏ sang thư mục tạm). Chế độ kho: danh sách là địa bàn Gmail đang đăng nhập được chia sẻ trên
+    kho — liệt kê lỗi (mất mạng, hết hạn đăng nhập) thì báo đúng lỗi kho, không nói 'chưa được chia sẻ'. → False khi địa bàn đang làm
+    không nằm trong danh sách địa bàn Gmail này được chia sẻ (đổi Gmail, quản trị vừa thu quyền): app chặn trang như chưa đăng nhập."""
     loi = ''
     if tren_kho:
         from core import kho_ui
@@ -287,9 +334,10 @@ def _chon_dia_ban(tren_kho=False):
     if ds:
         # Hai ô nối nhau (người dùng chốt 02/11/2026): Tỉnh / thành phố → Phường / xã; ô Phường / xã (dia_ban_chon) vẫn mang giá trị
         # 'tinh/xa' nhưng chỉ liệt kê địa bàn của tỉnh đang chọn. Đổi tỉnh → địa bàn đầu tiên của tỉnh đó.
-        ten = config.ten_dia_ban(config.DATA_ROOT)
+        da_nho = config.ten_dia_ban(config.DATA_ROOT)
+        ten = {d: config.ten_co_dau(d, da_nho) for d in ds}      # tên đã nhớ, không có thì bảng tên chuẩn (Bắc Ninh › Cẩm Lý)
         cac_tinh = list(dict.fromkeys(d.split('/')[0] for d in ds))
-        ten_tinh = {t: next((ten[d][0] for d in ds if d.split('/')[0] == t and d in ten), t) for t in cac_tinh}
+        ten_tinh = {t: next(ten[d][0] for d in ds if d.split('/')[0] == t) for t in cac_tinh}
         tinh_hien = (hien if hien in ds else ds[0]).split('/')[0]
         if st.session_state.get('tinh_chon') not in cac_tinh or st.session_state.get('dia_ban_chon_cua') != hien:
             st.session_state['tinh_chon'] = tinh_hien
@@ -301,7 +349,7 @@ def _chon_dia_ban(tren_kho=False):
         st.session_state['dia_ban_chon_cua'] = hien
         o_chon, o_them = st.columns([5, 1], vertical_alignment='bottom')
         chon = o_chon.selectbox('Phường / xã', ds_xa, key='dia_ban_chon', disabled=runner.is_running(),
-                                format_func=lambda d: ten[d][1] if d in ten else d.split('/', 1)[-1],
+                                format_func=lambda d: ten[d][1],
                                 help=(f'Kho Drive, thư mục {hien}/' if tren_kho else f'Thư mục data/{hien}/') +
                                      ' — mọi trang và mọi bước làm việc trên địa bàn này; chung cho mọi tab của giao diện (tab '
                                      'khác đổi thì tab này nạp lại theo). Nút ＋ thêm địa bàn.')
@@ -372,7 +420,7 @@ st.session_state['dia_ban_doi_luot_nay'] = _doi     # lượt nạp lại vì ta
 if _doi:
     _ten = config.ten_dia_ban(config.DATA_ROOT)
     st.warning('Địa bàn vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo địa bàn mới — thao tác vừa bấm KHÔNG được thực hiện; '
-               'kiểm lại rồi làm lại nếu cần.'.format(*(' › '.join(_ten[d]) if d in _ten else d for d in _doi)))
+               'kiểm lại rồi làm lại nếu cần.'.format(*(' › '.join(config.ten_co_dau(d, _ten)) if d else d for d in _doi)))
 _tdp_doi = st.session_state.pop('tdp_bao_doi', None)
 if _tdp_doi:                                        # _chon_tdp: tab khác vừa đổi Thôn / TDP (cũng là đơn vị OCR)
     st.warning('Thôn / TDP vừa được đổi ở tab khác: {} → {}. Trang đã nạp lại theo thôn mới — thao tác vừa bấm KHÔNG được thực hiện; '

@@ -191,7 +191,7 @@ class TestC1aKetNoiKho:
             at.run()
             assert not at.exception, at.exception
             assert any(f'Gmail: **{BINH}**' in c.value for c in at.sidebar.caption)    # thanh bên: đúng Gmail mới
-            assert any('2 thửa' in c.value for c in at.caption)                       # trang Sổ theo dõi vẽ bình thường
+            assert any(c.value == 'Dòng 1–2 / 2' for c in at.caption)                       # trang Sổ theo dõi vẽ bình thường
             assert dung[-1] == BINH, (f'Thanh bên ghi Gmail {BINH} nhưng trang Sổ theo dõi đọc sổ bằng kết nối của {dung[-1]} '
                                       f'(các lượt: {dung})')
         finally:
@@ -238,7 +238,7 @@ class TestC1aKetNoiKho:
             at.run()
             assert not at.exception, at.exception
             assert any(f'Gmail: **{CHI}**' in c.value for c in at.sidebar.caption)
-            hien = [c.value for c in at.main.caption if '2 thửa' in c.value]
+            hien = [c.value for c in at.main.caption if c.value == 'Dòng 1–2 / 2']
             assert not hien, f'Gmail {CHI} không được chia sẻ {DB} nhưng trang Sổ theo dõi hiện sổ: {hien} (kết nối của {dung[-1]})'
         finally:
             _xoa_cache()
@@ -857,7 +857,7 @@ class TestC5bHaiTab:
         tab_b = _app()
         tab_b.switch_page('views/5_ban_do.py').run()
         assert not tab_b.exception, tab_b.exception
-        tab_b.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
+        tab_b.selectbox(key='bo_dgn').set_value('truoc_quy_hoach').run()
         assert not tab_b.exception, tab_b.exception
         assert tab_b.button(key='btn_xoa_bo_truoc_quy_hoach').label == 'Bỏ bộ, dời .dgn sang _cu_'        # popover xóa vẽ cho t/p
         assert tab_b.selectbox(key='dia_ban_chon').value == 't/p'
@@ -906,7 +906,7 @@ class TestC5bHaiTab:
         tab_b = _app()
         tab_b.switch_page('views/5_ban_do.py').run()
         assert not tab_b.exception, tab_b.exception
-        tab_b.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
+        tab_b.selectbox(key='bo_dgn').set_value('truoc_quy_hoach').run()
         assert not tab_b.exception, tab_b.exception
 
         tab_a = _app()
@@ -931,7 +931,7 @@ class TestC5bHaiTab:
         goi = _chan_runner(monkeypatch)
         tab = _app()
         tab.switch_page('views/5_ban_do.py').run()
-        tab.radio(key='bo_dgn').set_value('truoc_quy_hoach').run()
+        tab.selectbox(key='bo_dgn').set_value('truoc_quy_hoach').run()
         assert not tab.exception, tab.exception
         _chon_dgn(tab, 'DC81.dgn', b'dgn moi')
         assert dgn['t/p'].read_bytes() == b'dgn moi' and dgn['t/q'].read_bytes() == b'dgn'
@@ -945,8 +945,8 @@ PAGES = ROOT / 'ui' / 'views'
 
 @CAN_APPTEST
 class TestC2cChayBuoc:
-    """Rà soát C2c — trang Chạy bước (ui/trang/chay_buoc.py, ui/core/commands.py): máy 1 nhân (T2-101), khối Sẵn sàng? Bước 5 với bảng
-    rà soát hỏng (T2-102), Lịch sử chạy khi log bị xóa giữa lúc liệt kê và lúc đọc (T2-108), ô Mã phiên mới (T8-105). Dữ liệu giả trên
+    """Rà soát C2c — trang Chạy bước (ui/trang/chay_buoc.py, ui/core/commands.py): máy 1 nhân (T2-101), Bước 5 với bảng rà soát hỏng
+    (T2-102), nút tải log khi file log đã bị xóa (T2-108 — khối Lịch sử chạy bỏ 03/11/2026), ô Mã phiên mới (T8-105). Dữ liệu giả trên
     thư mục tạm (dia_ban_tam)."""
 
     @pytest.mark.parametrize('n_cpu', [1, None])
@@ -964,9 +964,9 @@ class TestC2cChayBuoc:
 
     @pytest.mark.parametrize('kieu_hong', ['nua_file', 'thieu_sheet'])
     def test_t2_102_san_sang_buoc5_bang_ra_soat_hong_khong_vo_trang(self, dia_ban_tam, kieu_hong):
-        """T2-102: phiên Bước 4 đã xong nhưng ra_soat.xlsx hỏng (ghi dở) hoặc bị lưu đè bằng file không có sheet 'Rà soát'. ĐÚNG: khối
-        "Sẵn sàng?" của Bước 5 báo ❌ không đọc được bảng rà soát kèm cách dựng lại, trang vẫn vẽ (trước: traceback BadZipFile, hoặc
-        SystemExit của read_review làm trang cụt sau 'Sẵn sàng?')."""
+        """T2-102: phiên Bước 4 đã xong nhưng ra_soat.xlsx hỏng (ghi dở) hoặc bị lưu đè bằng file không có sheet 'Rà soát'. ĐÚNG: trang
+        Bước 5 vẫn vẽ tới khối Log (trước: traceback BadZipFile, hoặc SystemExit của read_review làm trang cụt). Khung Sẵn sàng? — nơi
+        từng đọc bảng — bỏ 03/11/2026; Bước 5 tự báo bảng hỏng khi chạy."""
         td = dia_ban_tam.thu_muc_dot('p1')
         td['HO_SO'].mkdir(parents=True)
         td['MANIFEST'].write_text('{}', encoding='utf-8')
@@ -984,26 +984,6 @@ class TestC2cChayBuoc:
         at.segmented_control(key='ocr_stage_sel').set_value(5).run()
         assert not at.exception, _loi(at)
         assert any(e.label == 'Log' for e in at.expander), ('trang cụt, không báo lỗi', [m.value for m in at.markdown])
-        loi = [m.value for m in at.markdown if m.value.startswith('❌') and 'rà soát' in m.value]
-        assert loi and 'Chỉ tạo lại bảng rà soát' in loi[0], [m.value for m in at.markdown]
-
-    def test_t2_108_lich_su_chay_log_bi_xoa_giua_liet_ke_va_doc(self, dia_ban_tam, monkeypatch):
-        """T2-108: mục Lịch sử chạy đọc read_bytes() cho tới 20 file log ở MỌI lượt vẽ; file bị xóa / dọn giữa lúc liệt kê và lúc đọc →
-        FileNotFoundError. ĐÚNG: nút Tải chỉ đọc file khi bấm (truyền hàm cho download_button), trang vẫn vẽ."""
-        d = dia_ban_tam.HE_THONG_LOG_UI
-        d.mkdir(parents=True, exist_ok=True)
-        (d / '20261029_100000_1_process_land_data.log').write_text('[1] x\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
-        goc = tien_trinh.lich_su_log
-
-        def liet_ke_roi_mat_file(thu_muc, n=20):
-            ls = goc(thu_muc, n)
-            for x in ls:
-                x['file'].unlink()                  # dọn log đúng giữa liệt kê và read_bytes
-            return ls
-        monkeypatch.setattr(tien_trinh, 'lich_su_log', liet_ke_roi_mat_file)
-        at = AppTest.from_file(str(PAGES / '1_luong_excel.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, _loi(at)
 
     def test_t2_108_control_tai_log_hien_tai_file_mat_khong_vo(self, dia_ban_tam, monkeypatch, tmp_path):
         """Control (xanh trước và sau): status['log_file'] trỏ file đã bị xóa → nút ⬇ Tải .log bị bỏ (except OSError), trang vẫn vẽ."""
@@ -1130,20 +1110,15 @@ class _RunnerBuoc1:
         self.chay = False
 
 
-# ---------------------------------------------------------------- T4-206: lệnh hiển thị bọc nháy đúng cho PowerShell
-KY_TU_VO = ['A&B(1).xlsx', "A'B.xlsx", 'A|B.xlsx', 'A;B.xlsx', 'TDP_A(1).xlsx', 'A$B.xlsx', 'A{B}.xlsx', 'A`B.xlsx', 'A,B.xlsx',
-            'TDP Bích Động (1).xlsx']
-
-
 @CAN_APPTEST
 class TestC4aChayBuoc:
-    """Rà soát C4a — trang Chạy bước (ui/trang/chay_buoc.py), thanh bên / app.py và lệnh hiển thị (ui/core/commands.py): dải biểu tượng thanh
-    bên thu gọn bị DOMPurify gỡ vì chú thích CSS có '<header…>' (T6-101); vừa chạy xong với '＋ Phiên mới…' thì cảnh báo 'sẽ bị ghi đè' về
-    chính phiên vừa tạo (T6-202); việc xong vẽ lại cả trang hai lần (T5-106); thiếu help ở hai ô Excel (T6-106); cảnh báo Bước 1 nhắc
-    '--cu' / '--da-xu-ly' (T6-107); đầu trang / tiêu đề tab hiện mã địa bàn không dấu (T6-111); ô bắt buộc rỗng hiện chữ Anh 'No options to
-    select' (T6-203); nút dừng và nút tải lệch nhãn (T6-102, T6-104); câu không nói bước tiếp (T2-310); lệnh 'chép chạy tay trong PowerShell'
-    không bọc nháy ký tự PowerShell hiểu khác (T4-206). Chép / viết lại từ bộ test tái lập của đợt rà soát (test_rs_t6_giao_dien_mat.py,
-    test_rs_t6_tham_dinh_anh.py, test_rs_t5_hai_tab_cache.py, test_rs_t4b_tien_trinh_ngoai.py), giữ ID trong tên hàm. Chỉ dữ liệu giả."""
+    """Rà soát C4a — trang Chạy bước (ui/trang/chay_buoc.py), thanh bên / app.py: dải biểu tượng thanh bên thu gọn bị DOMPurify gỡ vì
+    chú thích CSS có '<header…>' (T6-101); vừa chạy xong với '＋ Phiên mới…' thì cảnh báo 'sẽ bị ghi đè' về chính phiên vừa tạo
+    (T6-202); việc xong vẽ lại cả trang hai lần (T5-106); thiếu help ở hai ô Excel (T6-106); cảnh báo Bước 1 nhắc '--cu' / '--da-xu-ly'
+    (T6-107); tiêu đề tab hiện mã địa bàn không dấu (T6-111); ô bắt buộc rỗng hiện chữ Anh 'No options to select' (T6-203); nút dừng lệch
+    nhãn (T6-102); câu không nói bước tiếp (T2-310). Chép / viết lại từ bộ test tái lập của đợt rà soát
+    (test_rs_t6_giao_dien_mat.py, test_rs_t6_tham_dinh_anh.py, test_rs_t5_hai_tab_cache.py, test_rs_t4b_tien_trinh_ngoai.py), giữ ID trong
+    tên hàm. Chỉ dữ liệu giả."""
 
     @pytest.mark.ma_nguon
     def test_t6_101_css_st_html_khong_co_chuoi_giong_the(self):
@@ -1256,13 +1231,7 @@ class TestC4aChayBuoc:
         sb = at.selectbox(key='excel_moi')
         assert list(sb.options) == [] and sb.proto.placeholder == '(chưa có file)'
 
-    # ---------------------------------------------------------------- T6-111: tên địa bàn có dấu ở đầu trang và tiêu đề tab
-    def test_t6_111_dau_trang_chay_buoc_hien_ten_dia_ban_co_dau(self, dia_ban_tam):
-        """T6-111: thanh bên hiện 'Tỉnh Giả › Phường Giả' nhưng đầu trang Chạy bước hiện mã thư mục 't/p'. ĐÚNG: cùng tên có dấu."""
-        dia_ban_tam.luu_ten_dia_ban('t/p', 'Tỉnh Giả', 'Phường Giả', root=dia_ban_tam.DATA_ROOT)
-        at = _run('1_luong_excel.py')
-        assert any(m.value.startswith('**Địa bàn** Tỉnh Giả › Phường Giả') for m in at.markdown), [m.value for m in at.markdown][:3]
-
+    # ---------------------------------------------------------------- T6-111: tên địa bàn có dấu ở tiêu đề tab
     def test_t6_111_tieu_de_tab_ten_dia_ban_co_dau(self, dia_ban_tam, monkeypatch):
         """T6-111: tiêu đề tab 'GTDD — t/p'. ĐÚNG: 'GTDD — Tỉnh Giả › Phường Giả'; địa bàn chưa nhớ tên có dấu thì mã thư mục."""
         import streamlit as st
@@ -1276,16 +1245,6 @@ class TestC4aChayBuoc:
         assert not at.exception, at.exception
         assert goi[-1]['page_title'] == 'GTDD — Tỉnh Giả › Phường Giả'
 
-    # ---------------------------------------------------------------- T6-104: nút tải '⬇ Tải …'
-    def test_t6_104_lich_su_chay_nut_tai_co_mui_ten(self, dia_ban_tam):
-        """T6-104: nút tải log ở Lịch sử chạy là 'Tải' trơn (khối Log là '⬇ Tải .log'). ĐÚNG: mọi nút tải bắt đầu '⬇ Tải'."""
-        d = dia_ban_tam.HE_THONG_LOG_UI
-        d.mkdir(parents=True, exist_ok=True)
-        (d / '20261029_080000_1_process_land_data.log').write_text('✓ xong\n--- kết thúc, mã thoát 0 ---\n', encoding='utf-8')
-        at = _run('1_luong_excel.py')
-        nhan = [b.proto.label for b in at.get('download_button')]
-        assert nhan and all(n.startswith('⬇ Tải') for n in nhan), nhan
-
     # ---------------------------------------------------------------- T2-310 (c): câu báo nói bước tiếp
     def test_t2_310_chay_buoc_canh_bao_trong_noi_buoc_tiep(self, dia_ban_tam):
         """T2-310: 'Chưa có phiên nào chạy Bước 1.' / 'Chưa có phiên OCR (Bước 4) nào xong.' không nói làm gì tiếp. ĐÚNG: kèm việc cần làm."""
@@ -1295,20 +1254,6 @@ class TestC4aChayBuoc:
         at = _run('2_luong_ocr.py')
         at.segmented_control(key='ocr_stage_sel').set_value(5).run()
         assert any(w.value.startswith('Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4') for w in at.warning), [w.value for w in at.warning]
-
-    @pytest.mark.parametrize('ten', KY_TU_VO)
-    def test_t4_206_display_command_boc_nhay_don_powershell(self, ten):
-        """T4-206: lệnh 'chép chạy tay trong PowerShell' chỉ bọc nháy kép khi có dấu cách; & ' | ; ( ) $ { } ` , làm PowerShell lỗi cú pháp,
-        tách lệnh, cắt tên hay mở rộng biến. ĐÚNG: tham số có ký tự ngoài chữ / số / _ . / : \\ = + - bọc nháy đơn (PowerShell không mở rộng gì
-        trong nháy đơn), nháy đơn trong tên nhân đôi. (Bản hunter còn dán lệnh vào PowerShell thật — test_t4_206b — không chép vào bộ
-        test: bộ test không chạy PowerShell.)"""
-        lenh = commands.display_command('1_process_land_data.py', ['--moi', f'data/x/{ten}'])
-        assert lenh.endswith(" --moi '" + 'data/x/' + ten.replace("'", "''") + "'"), lenh
-
-    def test_t4_206_control_tham_so_thuong_khong_boc(self):
-        """Tham số chỉ có chữ (cả chữ có dấu), số, _ . / : \\ = + - giữ nguyên, lệnh dễ đọc."""
-        lenh = commands.display_command('1_process_land_data.py', ['--moi', 'dau_vao/excel/TDP_BíchĐộng_1.xlsx', '--dot', 'phien_2026-10-29'])
-        assert lenh == 'python -X utf8 scripts/1_process_land_data.py --moi dau_vao/excel/TDP_BíchĐộng_1.xlsx --dot phien_2026-10-29'
 
 
 # ======================================================================== từ test_rs_c4_rv.py (phần A: test_rv1_…)
@@ -1401,7 +1346,7 @@ class TestC3ChuGiaoDien:
     T2-106  ô Mã phiên mới mặc định phien_<ngày> (trang Excel); từ 29/10/2026 luồng hồ sơ quét không dùng mã này (phiên ocr_<đơn vị>
             theo ô Tổ dân phố) — help và tài liệu nói rõ hai luồng không đè nhau (trước: help "không trùng phiên đã có").
     T2-107  cảnh báo Bước 4 Ép chạy lại nói "dời … _cu_ (không xóa)" (trước: "tích Ép chạy lại để xóa kết quả cũ" — trái help ô tích).
-    T10-112 khung "Bước này làm gì" và HUONG_DAN trỏ quy tắc cột sang câu Hỏi đáp (trước: README trong dau_vao/excel/ — không ai tạo).
+    T10-112 HUONG_DAN trỏ quy tắc cột sang câu Hỏi đáp (trước: README trong dau_vao/excel/ — không ai tạo).
     T8-903  --phan-tich-lai tạo ra_soat_moi_<giờ>, bảng cũ không đổi: lệnh in nhắc chọn bảng mới; Bước 5 trên bảng cũ in ⚠.
     """
 
@@ -1436,15 +1381,6 @@ class TestC3ChuGiaoDien:
         assert not [x for x in commands.build_argv(4, {'don_vi': 'Bích Động'})[2] if 'script sẽ từ chối' in x]   # theo đơn vị: không từ chối
 
     # ---------------------------------------------------------------- T10-112: không trỏ README trong dau_vao/
-    def test_t10_112_bay_buoc_nay_lam_gi_tro_cau_hoi_dap(self):
-        """Khung 'Bước này làm gì' (commands.STAGE_INFO / KIEM_TRA_INFO) không trỏ README trong thư mục dữ liệu (config.tao_dia_ban chỉ ghi
-        README cấp địa bàn — người dùng chốt không tạo thêm); câu Hỏi đáp được trỏ tới phải có thật."""
-        chuan_bi = [x for d in (*commands.STAGE_INFO.values(), *commands.KIEM_TRA_INFO.values()) for x in d.get('chuan_bi', [])]
-        assert not [x for x in chuan_bi if 'README' in x], chuan_bi
-        cau_hoi = {q for _, q, _ in huong_dan.HOI_DAP}
-        tro = [x for x in chuan_bi if 'Hỏi đáp' in x]
-        assert tro and all('Excel của tổ cần những gì?' in x for x in tro) and 'Excel của tổ cần những gì?' in cau_hoi
-
     def test_t10_112_huong_dan_khong_tro_readme_dau_vao(self):
         md = HD.read_text(encoding='utf-8')
         assert 'dau_vao/excel/README' not in md and 'README của thư mục đó' not in md
@@ -1521,7 +1457,6 @@ class TestC3ChuGiaoDien:
 CAU = (
     'Không đọc được tong_ket.json',                        # Bước 5, T8-204
     'Không đọc được manifest.json',                        # Bước 5, T8-204
-    'Không thêm được dòng: bảng đang mở trong Excel',      # Rà soát OCR, form Thêm dòng tay (C2a)
 )
 
 

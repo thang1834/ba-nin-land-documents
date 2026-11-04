@@ -898,41 +898,6 @@ def tai_len_dgn(ma_bo, tep, tien_do=None):
     return out
 
 
-# ---------------------------------------------------------------- "Sẵn sàng?" của trang Chạy bước
-def readiness(stage, luong=None, don_vi=None, ep=False):
-    """Như commands.readiness nhưng xét trên kho: đăng nhập, quyền với địa bàn, đầu vào / phiên trên kho → [(đạt, thông điệp)];
-    don_vi / ep: hồ sơ của đơn vị OCR trên kho (commands.dong_don_vi)."""
-    from kho.loi import KhoLoi
-    try:
-        k, _ = ket_noi()
-    except KhoLoi as e:
-        return [(False, f'Chưa đăng nhập kho Drive — bấm "Đăng nhập Google" ở thanh bên ({thong_bao.cau_loi(e)})')]
-    out = [(True, f'Kho Drive: đăng nhập {k.ai.email}')]
-    quyen = {d: sua for d, sua, _ in ds_dia_ban()}
-    if config.DIA_BAN not in quyen:
-        out.append((False, f'Gmail này chưa được chia sẻ địa bàn {config.DIA_BAN} — nhờ quản trị cấp quyền'))
-    elif not quyen[config.DIA_BAN]:
-        out.append((False, f'Chỉ có quyền xem địa bàn {config.DIA_BAN} — không chạy bước được'))
-    if stage == 1 or (stage == 0 and luong != 'ocr'):
-        raw = ds_excel()
-        out.append((bool(raw), f'Excel trên kho (dau_vao/excel): {len(raw)} file' if raw else 'Chưa có Excel trong dau_vao/excel/ trên kho — tải lên ở ô bên trái'))
-    runs = [m for m, i in ds_phien() if i['phan_loai']]
-    if stage == 2:
-        out.append((bool(runs), f'Kết quả Bước 1 mới nhất: mã phiên {runs[0]}' if runs else 'Chưa chạy Bước 1 lần nào'))
-        out.append((True, 'Sổ theo dõi đã có trên kho → sẽ cập nhật, giữ dữ liệu nhập tay' if co_so_theo_doi() else 'Chưa có sổ → sẽ tạo mới'))
-    if stage == 3:
-        out.append((co_so_theo_doi(), 'Có sổ theo dõi trên kho' if co_so_theo_doi() else 'Chưa có sổ theo dõi (chạy Bước 2)'))
-    if stage == 4 or (stage == 0 and luong == 'ocr'):
-        from core import commands
-        if don_vi:
-            out += commands.dong_don_vi(don_vi, ep)
-        out.append(commands.dong_model_ocr())
-    if stage == 5:
-        done = [m for m, i in ds_phien() if i['ocr_xong']]
-        out.append((bool(done), f'Phiên OCR đã tổng hợp xong: {", ".join(done[:3])}' if done else 'Chưa có phiên OCR (Bước 4) nào xong'))
-    return out
-
-
 # ---------------------------------------------------------------- thanh bên
 def tom_tat():
     """Số liệu khối Kho Drive ở thanh bên: Gmail, dung lượng của mình và của kho (bản ghi máy quản trị — 'kho_hong' True khi bản ghi có
@@ -1087,7 +1052,7 @@ def ve_thanh_ben(runner):
                 else:
                     lam_moi(TOM_TAT)                             # lượt sau đọc ngay (không bản cũ): khóa vừa bỏ không hiện lại
                     st.toast(f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else ''),
-                             icon='🔓')
+                             icon=':material/lock_open:')
                     st.rerun()
     if tt['vung_tam']:
         st.warning(f'{len(tt["vung_tam"])} lần chạy trên máy này chưa đẩy xong kết quả lên kho.')

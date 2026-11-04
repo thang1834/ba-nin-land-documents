@@ -41,7 +41,10 @@ def _tren_kho():
 
 
 def _dang_chay(pid):
-    out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace').stdout
+    try:
+        out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace').stdout
+    except OSError:              # không có tasklist (macOS): xuất ngầm chỉ chạy trên Windows (MicroStation) — dang_chay.pid chép theo
+        return False             #   data/ từ máy Windows sang không ứng tiến trình nào ở máy này; trước đây trang Bản đồ vỡ FileNotFoundError
     return 'python' in out.lower()
 
 

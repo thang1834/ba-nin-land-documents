@@ -205,6 +205,65 @@ def test_doc_ban_ve_gan_nhu_trong_ghi_to_kem_loi(tmp_path, capsys):
     assert 'max() iterable argument is empty' not in o and 'XONG: 0/1 tờ' in o
 
 
+@pytest.mark.doc_dgn_that
+def test_may_khong_doc_duoc_dgn_mot_loi_khong_lo_lenh(tmp_path, monkeypatch, capsys):
+    """03/11/2026 (chạy trên macOS: mỗi file một dòng "Thiếu pywin32 (pip install pywin32)"): máy không phải Windows → lượt đọc in MỘT
+    dòng lỗi chung, không mở MicroStation, câu không có lệnh dòng lệnh; trang Bản đồ (core.ban_do.ket_qua_doc) gom thành một lỗi
+    "Đọc bản đồ" có gợi ý đọc ở máy Windows. Windows mà thiếu pywin32 → câu riêng, cũng không có lệnh pip."""
+    import sys
+    import xuat_ban_do as X
+    from ban_do import doc_dgn
+    from core import ban_do as BD
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    assert doc_dgn.co_the_doc() == (False, doc_dgn.KHONG_WINDOWS)
+    ten = ('DC81.dgn', 'DC82.dgn', 'tong.dgn')
+    for t in ten:
+        (tmp_path / t).write_bytes(b'')
+    out = tmp_path / 'ban_do'
+    assert X.main(['--dgn', *[str(tmp_path / t) for t in ten], '--out', str(out), '--song-song', '1', '--phien-ms', '1']) == 1
+    o = capsys.readouterr().out
+    assert [d for d in o.splitlines() if '✗' in d] == [f'✗ {doc_dgn.KHONG_WINDOWS} — 3 file cần đọc qua MicroStation chưa đọc'], o
+    assert 'pip' not in o and 'pywin32' not in o
+    kq = BD.ket_qua_doc(o)
+    assert len(kq['loi']) == 1 and kq['loi'][0]['ten'] == 'Đọc bản đồ' and 'máy Windows' in kq['loi'][0]['goi_y'], kq['loi']
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    monkeypatch.setitem(sys.modules, 'win32com', None)               # import win32com.client → ImportError
+    assert doc_dgn.co_the_doc() == (False, doc_dgn.THIEU_PYWIN32) and 'pip' not in doc_dgn.THIEU_PYWIN32
+
+
+def test_file_tong_ten_khong_co_so_van_tach_theo_khung(tmp_path, capsys):
+    """03/11/2026: file tổng đặt tên không có số ("tong.dgn") trước đây bị loại trước khi đọc ("không đoán được số tờ từ tên file, dùng
+    --to") nên không bao giờ được tách; nay đọc trước (dữ liệu thô lưu theo tên file: raw/_tong_<tên>.raw.json) rồi tách theo khung
+    "TỜ SỐ N" như file tổng có số. File không số mà không phải file tổng → một lỗi, câu không có cờ dòng lệnh."""
+    import json
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807                                         # VN-2000 Bắc Giang để qua kiểm tra khung
+    doan, texts = [], []
+    for k, so in enumerate((81, 82)):
+        a = x0 + 700 * k
+        doan.append({'level': 'Level 63', 'kind': 'shape', 'pts': [[a, y0], [a + 700, y0], [a + 700, y0 + 700], [a, y0 + 700], [a, y0]]})
+        texts.append({'level': 'Level 63', 'lines': [f'TỜ SỐ {so}'], 'x': a + 350, 'y': y0 - 20})
+        b, c = a + 300, y0 + 300                                     # một thửa 10 m trong mỗi khung
+        doan += [{'level': 'Level 10', 'kind': 'line', 'pts': p} for p in
+                 ([[b, c], [b + 10, c]], [[b + 10, c], [b + 10, c + 10]], [[b + 10, c + 10], [b, c + 10]], [[b, c + 10], [b, c]])]
+        texts.append({'level': 'L1', 'lines': ['5', '100', 'ODT', 'Lê Văn C', 'TDP 1'], 'x': b + 5, 'y': c + 5})
+    out = tmp_path / 'ban_do'
+    (out / 'raw').mkdir(parents=True)
+    (out / 'raw' / '_tong_tong.raw.json').write_text(json.dumps({'doan': doan, 'texts': texts}), encoding='utf-8')
+    (tmp_path / 'tong.dgn').write_bytes(b'')
+    assert X.main(['--dgn', str(tmp_path / 'tong.dgn'), '--out', str(out), '--tu-raw', '--song-song', '1']) == 0, capsys.readouterr().out
+    o = capsys.readouterr().out
+    assert 'file tổng: 2 khung tờ' in o and 'không đoán được số tờ' not in o, o
+    for so in (81, 82):
+        tj = json.loads((out / f'{so}.json').read_text(encoding='utf-8'))
+        assert tj['nguon'] == 'tong.dgn' and len(tj['thua']) == 1, (so, tj.get('loi'))
+    (out / 'raw' / '_tong_le.raw.json').write_text(json.dumps({'doan': doan[1:5], 'texts': []}), encoding='utf-8')
+    (tmp_path / 'le.dgn').write_bytes(b'')
+    assert X.main(['--dgn', str(tmp_path / 'le.dgn'), '--out', str(out), '--tu-raw', '--song-song', '1']) == 1
+    o = capsys.readouterr().out
+    assert '✗ không đoán được số tờ: tên file không có số tờ' in o and '--to' not in o, o
+
+
 # ---------------------------------------------------------------- ui/core/ban_do
 def _to_json():
     return {'to': 81, 'thua': [

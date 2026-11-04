@@ -52,7 +52,7 @@ from ocr import ingest  # noqa: E402
 
 OK, WARN, ERR = '✓', '⚠', '✗'
 
-# Phần nối vào tiêu đề khi kiểm cho một luồng — ui/core/tien_trinh.lich_su_log nhận diện luồng bằng chữ "LUỒNG EXCEL" / "LUỒNG HỒ SƠ QUÉT"
+# Phần nối vào tiêu đề khi kiểm cho một luồng
 TIEU_DE_LUONG = {
     None: '',
     'excel': ' — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2 → 3)',

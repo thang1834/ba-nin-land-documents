@@ -680,6 +680,32 @@ def ten_dia_ban(root=None):
         return {}
 
 
+# Tên có dấu chuẩn khi data/cau_hinh.json chưa nhớ tên của địa bàn (tạo bằng tên không dấu, data/ chép từ máy khác) — 03/11/2026:
+# tỉnh / thành phố theo đơn vị hành chính từ 01/7/2025 kèm tên tỉnh cũ (thư mục tạo trước sáp nhập); xã / phường đã gặp trong dự án.
+TEN_TINH_CHUAN = {chuan_hoa_ten(t): t for t in (
+    'Hà Nội', 'Huế', 'Lai Châu', 'Điện Biên', 'Sơn La', 'Lạng Sơn', 'Quảng Ninh', 'Thanh Hóa', 'Nghệ An', 'Hà Tĩnh', 'Cao Bằng',
+    'Tuyên Quang', 'Lào Cai', 'Thái Nguyên', 'Phú Thọ', 'Bắc Ninh', 'Hưng Yên', 'Hải Phòng', 'Ninh Bình', 'Quảng Trị', 'Đà Nẵng',
+    'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa', 'Lâm Đồng', 'Đắk Lắk', 'Hồ Chí Minh', 'Đồng Nai', 'Tây Ninh', 'Cần Thơ', 'Vĩnh Long',
+    'Đồng Tháp', 'Cà Mau', 'An Giang',
+    'Hà Giang', 'Yên Bái', 'Bắc Kạn', 'Hòa Bình', 'Vĩnh Phúc', 'Bắc Giang', 'Thái Bình', 'Hải Dương', 'Hà Nam', 'Nam Định',
+    'Quảng Bình', 'Thừa Thiên Huế', 'Quảng Nam', 'Kon Tum', 'Bình Định', 'Phú Yên', 'Ninh Thuận', 'Đắk Nông', 'Bình Thuận',
+    'Bình Phước', 'Bình Dương', 'Bà Rịa - Vũng Tàu', 'Long An', 'Tiền Giang', 'Bến Tre', 'Trà Vinh', 'Hậu Giang', 'Sóc Trăng',
+    'Bạc Liêu', 'Kiên Giang')}
+TEN_XA_CHUAN = {f'{chuan_hoa_ten(t)}/{chuan_hoa_ten(x)}': x for t, ds in {
+    'Bắc Ninh': ('Cẩm Lý', 'Việt Yên', 'Tự Lạn', 'Nếnh', 'Vân Hà'),
+}.items() for x in ds}
+
+
+def ten_co_dau(dia_ban, ten=None, root=None):
+    """(tỉnh, phường) để giao diện hiện cho 'bac_ninh/cam_ly': tên gõ lúc tạo (ten_dia_ban — truyền sẵn qua ten khi gọi nhiều lần), không
+    có thì bảng tên chuẩn (TEN_TINH_CHUAN / TEN_XA_CHUAN) → ('Bắc Ninh', 'Cẩm Lý'); phần không có trong bảng giữ mã thư mục."""
+    ten = ten_dia_ban(root) if ten is None else ten
+    if dia_ban in ten:
+        return ten[dia_ban]
+    tinh, _, xa = str(dia_ban).partition('/')
+    return TEN_TINH_CHUAN.get(tinh, tinh), TEN_XA_CHUAN.get(dia_ban, xa)
+
+
 def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
     """Ghi tên có dấu của địa bàn vào data/cau_hinh.json (khóa "ten_dia_ban": {địa bàn: [tỉnh, phường]})."""
     import json

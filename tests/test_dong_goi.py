@@ -241,7 +241,10 @@ def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
     at.run()
     assert not at.exception, at.exception
     assert [p.title for p in muc[-1]] == ['Rà soát OCR']
-    assert any('data-collapsed' in h.proto.body for h in at.get('html'))         # dải thu gọn vẫn giữ, chỉ có nút » (03/11/2026)
+    # thanh bên thu gọn: dải 60 px chỉ có nút » (03/11/2026 — người dùng yêu cầu » nằm trong thanh bên; trước bản này không có dải vì
+    # dải chỉ có biểu tượng trang sẽ trống); không có danh sách trang
+    assert any('data-collapsed' in h.proto.body and 'stExpandSidebarButton' in h.proto.body for h in at.get('html'))
+    assert not any(getattr(e, 'type', '') == 'page_link' for e in at.main)
     assert any(str(tmp_path / 'data') in i.value and 'dot' in i.value for i in at.info), [i.value for i in at.info]
     assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
 
@@ -253,6 +256,7 @@ def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
     at.run()
     assert not at.exception, at.exception
     assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
+    assert at.selectbox(key='dia_ban_chon').options == ['Cẩm Lý']                # chưa nhớ tên có dấu: bảng tên chuẩn (03/11/2026)
     assert not any(s.key == 'tdp_chon' for s in at.selectbox)
     assert [s.options for s in at.selectbox if s.label == 'Phiên'] == [['ocr_to_1']]
     assert any(t.value == 'NGUYEN VAN A' for t in at.text_input)

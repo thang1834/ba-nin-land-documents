@@ -57,7 +57,7 @@ def test_nhan_dong_mau_canh_bao():
 def test_widget_key_va_gia_tri():
     assert ra_soat.widget_key('C', 'A#1', 1700000000.7) == 'C_A#1_1700000000'
     assert ra_soat.gia_tri_widget('D', '') == '' and ra_soat.gia_tri_widget('D', date(2003, 1, 1)) == '01/01/2003'    # ô chữ
-    assert ra_soat.gia_tri_widget('AA', '') is None and ra_soat.gia_tri_widget('AA', '86.3') == 86.3
+    assert ra_soat.gia_tri_widget('AA', '') == '' and ra_soat.gia_tri_widget('AA', 86.3) == '86.3'      # ô chữ dấu chấm (03/11/2026)
     assert ra_soat.gia_tri_widget('C', None) == '' and ra_soat.gia_tri_widget('C', 5) == '5'
 
 
@@ -72,32 +72,69 @@ def test_lua_chon_loai_dat():
     assert ra_soat.lua_chon_loai_dat('', ())[:6] == ds[:6]                         # file mã hỏng: còn mã phổ biến
     assert ra_soat.COT_LOAI_DAT == ('Z', 'AE') and set(ra_soat.COT_LOAI_DAT) <= {c for c, _ in review.DATA_COLUMNS}
 
+
+def test_o_dien_tich_dau_cham():
+    """Ô diện tích AA / AF là ô chữ (03/11/2026, người dùng yêu cầu phần thập phân bắt buộc dấu chấm — number_input hiện "3,8" theo ngôn
+    ngữ trình duyệt): hiện số với dấu chấm, bỏ số 0 thừa; Lưu: chữ không đổi giữ nguyên giá trị cũ (kể cả chữ OCR lạ), gõ dấu phẩy / chữ /
+    số âm → ValueError có câu báo, trống → None."""
+    import pytest
+    c = ra_soat.chuoi_dien_tich
+    assert (c(3.8), c(95.0), c(3.7606), c(1436.3), c(123456.5), c(''), c(None), c('3,8')) == \
+        ('3.8', '95', '3.7606', '1436.3', '123456.5', '', '', '3,8')
+    t = ra_soat.dien_tich_tu_o
+    assert t('12.5', 3.8) == 12.5 and t(' 7 ', None) == 7.0 and t('', 3.8) is None and t('0', '') == 0.0
+    assert t('3.8', 3.8) == 3.8 and t('3,8', '3,8') == '3,8'                     # không sửa: giữ nguyên (kể cả chữ lạ)
+    for sai, cau in (('12,5', 'dấu chấm'), ('1.234,5', 'dấu chấm'), ('abc', 'không phải số'), ('-2', 'số từ 0'), ('nan', 'số từ 0')):
+        with pytest.raises(ValueError, match=cau):
+            t(sai, 3.8)
+
+
+def test_nhan_trang_thai_co_bieu_tuong():
+    """Thanh chọn trạng thái (03/11/2026): mỗi trạng thái một biểu tượng Material trước chữ; giá trị lạ giữ nguyên chữ."""
+    assert [ra_soat.nhan_trang_thai(s) for s in review.STATUSES] == [
+        ':material/schedule: Chưa kiểm', ':material/check_circle: Đã kiểm', ':material/block: Loại bỏ']
+    assert ra_soat.nhan_trang_thai('đã kiểm') == 'đã kiểm'
+
+
+def test_lua_chon_loai_dat_ma_hay_chon_len_dau():
+    """03/11/2026 (người dùng yêu cầu): mã hay dùng ở ô Z + AE của bảng lên đầu danh sách (sau ô trống), nhiều trước; bằng nhau theo thứ
+    tự mã phổ biến; mã chưa dùng giữ thứ tự cũ; mã gõ tay viết thường đếm chung với chữ hoa; giá trị ghép đã dùng cũng được đưa lên."""
+    ma = ra_soat.ma_loai_dat_mau()
+    rows = [_row('A#1', Z='ONT', AE='cln'), _row('A#2', Z='ONT', AE=''), _row('A#3', Z='LUC', AE='CLN'), _row('A#4', Z='ONT+CLN', AE='ONT')]
+    dem = ra_soat.dem_loai_dat(rows)
+    assert dem == {'ONT': 3, 'CLN': 2, 'LUC': 1, 'ONT+CLN': 1}
+    ds = ra_soat.lua_chon_loai_dat('', ma, dem)
+    assert ds[:7] == ['', 'ONT', 'CLN', 'LUC', 'ONT+CLN', 'ODT', 'LUK'] and len(ds) == len(set(ds)), ds[:8]
+    assert ra_soat.lua_chon_loai_dat('ONT+CLN', ma, dem) == ds                                   # đã có trong danh sách: không chèn lại
+    assert ra_soat.lua_chon_loai_dat('', ma, {}) == ra_soat.lua_chon_loai_dat('', ma)             # bảng chưa có loại đất: như cũ
+
 def test_hang_form_phan_dat_ba_o_mot_hang():
-    """Bố cục form (03/11/2026): mỗi ô dữ liệu đúng một lần; ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng cạnh một ô ngắn (10 hàng, trước
-    hai ô một hàng — 13 hàng); phần đất cuối form — X cạnh AY, rồi Loại đất – Diện tích – Nguồn gốc mỗi loại một hàng ba ô."""
+    """Bố cục form (03/11/2026): mỗi ô dữ liệu đúng một lần; ô ngắn ba ô một hàng, ô dài 2/3 hàng cạnh một ô ngắn, số tờ / số thửa
+    hai ô một hàng T U · V W (04/11/2026; trước bốn ô một hàng) — 11 hàng (trước hai ô một hàng — 13 hàng); phần đất cuối form — X cạnh
+    AY, rồi Loại đất – Diện tích – Nguồn gốc mỗi loại một hàng ba ô."""
     hang = ra_soat.hang_form()
     cot = [c for h, _ in hang for c in h]
     form = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
     assert sorted(cot) == sorted(form) and len(cot) == len(set(cot))
     assert all(len(h) == len(tl) for h, tl in hang)
     assert hang[-3:] == [(('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch'))]
-    assert len(hang) == 10 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
-    assert (('T', 'U', 'V', 'W'), (1, 1, 1, 1)) in hang and cot.index('I') + 1 == cot.index('J')     # C D I J cạnh nhau theo cặp
+    assert len(hang) == 11 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
+    assert hang[6:8] == [(('T', 'U'), (1, 1)), (('V', 'W'), (1, 1))] and cot.index('I') + 1 == cot.index('J')     # C D I J cạnh nhau theo cặp
 
 
 def test_thanh_trang_thai():
     """Thanh trạng thái đầu trang (03/11/2026): tiến độ trên mọi dòng của bảng (Đã kiểm + Loại bỏ), số từng trạng thái (trạng thái lạ
-    tính Chưa kiểm), số dòng đang lọc chỉ khi bộ lọc bớt dòng, dòng đang xem có escape HTML; bảng xong hết tô xanh chữ Đã xong."""
+    tính Chưa kiểm); bảng xong hết tô xanh chữ Đã xong. Từ 04/11/2026 không còn số dòng đang lọc và dòng đang xem (người dùng yêu cầu)."""
     rows = [_row('A#1', _trang_thai=review.STATUS_DA), _row('A#2', _trang_thai=review.STATUS_LOAI), _row('B#1'),
             _row('B#2', _trang_thai='Đã kiêm'), _row('C#1', _rel='<b>x</b>', _phan_loai='Thiếu I')]
-    h = ra_soat.thanh_trang_thai(rows, rows[2:], rows[4])
+    h = ra_soat.thanh_trang_thai(rows)
     assert 'Đã xong 2/5</b><span class="rs-tt-pt">40 %' in h and 'style="width:20.0%"' in h
     assert '✔ 1</em> đã kiểm' in h and '✖ 1</em> loại bỏ' in h and '○ 3</em> chưa kiểm' in h
-    assert 'lọc: 3 dòng' in h and '<b>C#1</b> · &lt;b&gt;x&lt;/b&gt; · Thiếu I' in h and '<b>x</b>' not in h
+    assert 'lọc:' not in h and 'rs-tt-dong' not in h and 'C#1' not in h
     xong = [_row('A#1', _trang_thai=review.STATUS_DA)]
-    h2 = ra_soat.thanh_trang_thai(xong, xong)
-    assert 'rs-tt-xong' in h2 and '100 %' in h2 and 'lọc:' not in h2 and 'rs-tt-dong' not in h2
-    assert 'Đã xong 0/0' in ra_soat.thanh_trang_thai([], [])
+    h2 = ra_soat.thanh_trang_thai(xong)
+    assert 'rs-tt-xong' in h2 and '100 %' in h2
+    assert 'Đã xong 0/0' in ra_soat.thanh_trang_thai([])
 
 
 def test_gioi_tinh_radio():
@@ -137,6 +174,26 @@ def test_doc_ngay_j_nhan_nam_sinh():
         ra_soat.doc_ngay('19', nam=True)
     assert ra_soat.gia_tri_widget('J', '1974') == '1974' and ra_soat.gia_tri_widget('J', date(1974, 11, 2)) == '02/11/1974'
     assert ra_soat.gia_tri_widget('J', 'abc') == ''
+
+
+def test_o_lich_ngay_giu_nam_va_chu_cu():
+    """Ô D / J là ô lịch (03/11/2026): ngay_cho_lich tách giá trị trong bảng thành (ngày, năm sinh trơn, chữ cũ không đọc được);
+    ngay_tu_lich khi Lưu — chọn ngày thì ghi ngày; lịch trống mà giá trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) thì
+    giữ nguyên, giá trị cũ là ngày thì xóa ô. Ô "Chỉ năm" cạnh J bỏ cùng ngày theo yêu cầu người dùng."""
+    from datetime import datetime
+    d = date(1974, 11, 2)
+    assert ra_soat.ngay_cho_lich(d) == (d, '', '') and ra_soat.ngay_cho_lich(datetime(1974, 11, 2, 0, 0)) == (d, '', '')
+    assert ra_soat.ngay_cho_lich('1965') == (None, '1965', '') and ra_soat.ngay_cho_lich(1965) == (None, '1965', '')
+    assert ra_soat.ngay_cho_lich('2/11/1974') == (d, '', '') and ra_soat.ngay_cho_lich('') == (None, '', '')
+    assert ra_soat.ngay_cho_lich('29/10/20l9') == (None, '', '29/10/20l9')                    # chữ OCR sai
+    assert ra_soat.ngay_cho_lich(date(1700, 1, 1)) == (None, '', '1700-01-01')                # ngoài NGAY_MIN..NGAY_MAX
+    ngay, nam, sai = ra_soat.ngay_cho_lich(d), ra_soat.ngay_cho_lich('1965'), ra_soat.ngay_cho_lich('29/10/20l9')
+    assert ra_soat.ngay_tu_lich(d, ngay) == d and ra_soat.ngay_tu_lich(date(1975, 1, 1), ngay) == date(1975, 1, 1)
+    assert ra_soat.ngay_tu_lich(None, ngay) is None                                            # xóa ngày
+    assert ra_soat.ngay_tu_lich(None, nam) == '1965' and ra_soat.ngay_tu_lich(d, nam) == d     # năm trơn giữ, chọn ngày thì thay
+    assert ra_soat.ngay_tu_lich(None, sai) == '29/10/20l9' and ra_soat.ngay_tu_lich(d, sai) == d
+    assert ra_soat.ngay_tu_lich(None, ra_soat.ngay_cho_lich('')) is None
+
 
 def test_dong_chep_va_id_tay_ke():
     """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu, cùng mã hồ sơ và ảnh (File GCN / GT), Chưa kiểm; ID = số tay lớn nhất + 1."""

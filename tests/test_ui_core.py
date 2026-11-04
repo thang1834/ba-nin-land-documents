@@ -85,7 +85,6 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert '--ra-soat' in a and '--tach-chua-dat' in a and any('Chưa đạt chuẩn' in x for x in w)
     s, a, _ = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat.xlsx')})
     assert '--ra-soat' not in a
-    assert commands.display_command('1_process_land_data.py', ['--moi', 'data/input/excel/TDP a.xlsx']).endswith("--moi 'data/input/excel/TDP a.xlsx'")
 
 
 def test_runner_streams_log_and_rejects_parallel(tmp_path, monkeypatch):
@@ -122,50 +121,23 @@ def test_runner_stop_kills_child_tree(tmp_path, monkeypatch):
     assert r.status()['running'] is False and 'đã dừng' in r.tail()
 
 
-def test_stage_info_and_readiness(dia_ban_tam, tmp_path, monkeypatch):
+def test_cau_don_vi(dia_ban_tam):
+    """Câu chú thích Bước 4 (commands.cau_don_vi trên paths.tinh_trang_don_vi): số hồ sơ, đã OCR (cả ở phiên cũ theo ngày), lần này OCR;
+    Ép chạy lại → OCR lại tất cả, kết quả cũ dời vào _cu_<giờ>/. Khung Sẵn sàng? bỏ 03/11/2026 — câu này chỉ còn dưới các ô Bước 4."""
+    from core import paths
     cfg = dia_ban_tam
-    assert set(commands.STAGE_INFO) == set(commands.STAGES)
-    for s in commands.STAGES:
-        info = commands.STAGE_INFO[s]
-        assert info['lam_gi'] and info['chuan_bi'] and info['ket_qua']
-        checks = commands.readiness(s)
-        assert all(isinstance(ok, bool) and msg for ok, msg in checks)
-    for luong, L in commands.LUONG.items():                 # mô tả + điều kiện cho từng bước của từng luồng
-        for s in L['buoc']:
-            info = commands.thong_tin_buoc(s, luong)
-            assert info['lam_gi'] and info['chuan_bi'] and info['ket_qua']
-            assert all(isinstance(ok, bool) and msg for ok, msg in commands.readiness(s, luong))
-    assert commands.thong_tin_buoc(0, 'excel') is commands.KIEM_TRA_INFO['excel'] and commands.thong_tin_buoc(0) is commands.STAGE_INFO[0]
-    assert commands.thong_tin_buoc(4, 'ocr') is commands.STAGE_INFO[4]
-    assert commands.readiness(1)[0][0] is False            # chưa có Excel
-    assert commands.readiness(0, 'excel')[0][0] is False and 'Excel' in commands.readiness(0, 'excel')[0][1]
-    (cfg.INPUT_EXCEL / 'a.xlsx').write_bytes(b'')
-    assert commands.readiness(1)[0][0] is True and commands.readiness(0, 'excel')[0][0] is True
-    assert commands.readiness(3)[0][0] is False            # chưa có sổ theo dõi
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'x (m @ http://localhost:20128/v1)'))
-    assert (True, 'Model OCR: x (m @ http://localhost:20128/v1) — mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR') in commands.readiness(4)          # gọi được model: báo đạt
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'không kết nối được http://localhost:20128/v1'))
-    assert any(not ok and 'không gọi được model OCR' in m and 'chỉ chạy ở máy có 9router' in m for ok, m in commands.readiness(4))
-    assert any('model OCR' in m for _, m in commands.readiness(0, 'ocr'))              # Bước 0 luồng OCR nhắc model
-    assert not any('model OCR' in m for _, m in commands.readiness(0, 'excel'))        # luồng Excel không cần model
-    assert not any('model OCR' in m for _, m in commands.readiness(0))                 # kiểm cả hai: như trước, chỉ Excel
-    # hồ sơ của đơn vị OCR: chưa có → ❌ nhắc tải lên; có → "Đơn vị có N hồ sơ, M đã OCR — lần này OCR K hồ sơ chưa OCR"
-    r = commands.readiness(0, 'ocr', don_vi='Bích Động')
-    assert not r[0][0] and 'chưa có hồ sơ nào trong dau_vao/ho_so_quet/Bích Động/' in r[0][1] and 'Excel' not in r[0][1]
     nguon = cfg.thu_muc_nguon_ocr('Bích Động')
     (nguon / 'CV 318011').mkdir(parents=True); (nguon / 'CV 318011' / 'CV 318011 - GT.pdf').write_bytes(b'x')
     (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
     da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
-    r = commands.readiness(4, 'ocr', don_vi='Bích Động')
-    assert (True, 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR') in r, r
-    assert any(not ok and m.startswith('1 file trong thư mục đơn vị sẽ bị bỏ qua: ghi chu.pdf') for ok, m in r), r
-    r = commands.readiness(4, 'ocr', don_vi='Bích Động', ep=True)
-    assert any(ok and 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in m and 'dot/ocr_bich_dong/_cu_<giờ>/' in m for ok, m in r), r
-    da2 =cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 318011'
+    tt = paths.tinh_trang_don_vi('Bích Động')
+    assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
+    ep = commands.cau_don_vi(tt, ep=True)
+    assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
+    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 318011'
     da2.mkdir(parents=True); (da2 / 'CV 318011.json').write_text('{}', encoding='utf-8')
-    r = commands.readiness(4, 'ocr', don_vi='Bích Động')
-    assert (False, 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR') in r, r
+    assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR'
 
 
 def test_luong_buoc_ke_nhan_viec_thuoc():

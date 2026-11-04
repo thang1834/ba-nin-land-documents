@@ -163,7 +163,7 @@ Ra `dist/BaNin_RaSoat_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_RaSoat/`
 Khác bản đầy đủ:
 - Mã biên dịch như nhau. Gói không kèm `.secrets/google_client.json` và `xuat_ban_do_ngam.bat` (`dong_goi.BO_QUA_RA_SOAT`).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Rà soát OCR …` (`dong_goi.DAU_CHI_RA_SOAT`) → `config.CHI_RA_SOAT` bật:
-  - app chỉ có trang **Rà soát OCR**. Một trang nên Streamlit không vẽ danh sách trang; không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang);
+  - app chỉ có trang **Rà soát OCR**. Một trang nên Streamlit không vẽ danh sách trang; không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang); thanh bên thu gọn còn dải 60 px chỉ có nút » mở thanh bên (03/11/2026, như bản đầy đủ — trước bản này không có dải);
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive` hay `data/cau_hinh.json["kho"]` từ bản cài trước;
   - thanh bên không có ô Tổ dân phố (trang Rà soát OCR liệt kê mọi phiên của địa bàn);
   - ô Địa bàn nhận cả thư mục `data/<tinh>/<phuong>/` chỉ có `dot/`, không cần `dau_vao/` (`config.liet_ke_dia_ban`);
