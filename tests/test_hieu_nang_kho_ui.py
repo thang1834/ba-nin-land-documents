@@ -309,7 +309,7 @@ def test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac(mt):
     tren_kho = json.loads(mt.kg.k.doc_bytes(BO_FILE))['bo']
     assert {'sau_quy_hoach', 'hien_trang', 'bo_thu'} <= set(tren_kho)
     assert {'sau_quy_hoach', 'hien_trang', 'bo_thu'} <= set(kho_ui.ban_do_kho()[0]['bo'])        # nhớ = bản vừa ghi
-    assert at.radio(key='bo_dgn').value == 'bo_thu'
+    assert at.selectbox(key='bo_dgn').value == 'bo_thu'
     r = mt.dem.luot(_chay(at))
     assert r.drive == 0 and r.sheets == 0, r.ds
 
@@ -471,7 +471,7 @@ def test_doi_tdp_khong_tai_lai_ket_qua_buoc1(mt):
     r = mt.dem.luot(lambda: at.selectbox(key='tdp_chon').set_value(tdp).run())
     assert not at.exception, at.exception
     assert r.drive == 0 and r.sheets == 0, r.ds
-    assert any(m.value.startswith(f'**TDP {tdp}**') for m in at.markdown)
+    assert at.selectbox(key='tdp_chon').value == tdp and any(m.value.startswith('**Cần quy chủ**') for m in at.markdown)   # dòng **TDP …** bỏ 03/11/2026
     r = mt.dem.luot(lambda: at.selectbox(key='tdp_chon').set_value('(cả xã)').run())
     assert r.drive == 0 and r.sheets == 0, r.ds
     r = mt.dem.luot(lambda: at.switch_page('views/4_so_theo_doi.py').run())
@@ -481,15 +481,19 @@ def test_doi_tdp_khong_tai_lai_ket_qua_buoc1(mt):
 def test_doi_dia_ban_khong_xoa_dem_van_dung_dia_ban(mt):
     """Đổi địa bàn không xóa nhớ đệm (khóa đã có đường dẫn / ID của địa bàn) mà trang vẫn hiện đúng dữ liệu địa bàn mới, và quay lại
     địa bàn cũ không đọc lại Excel đã nhớ."""
+    def excel(at):                                              # ô File TDP mới (dưới ô không còn ghi đường dẫn kho: — 03/11/2026)
+        sb = at.selectbox(key='excel_moi')
+        return str(sb.value).replace('\\', '/').rsplit('/', 1)[-1], list(sb.options)
+
     at = _app()
-    assert any(c.value == '☁ `kho:dau_vao/excel/TDP Bích Động.xlsx`' for c in at.caption)
+    assert excel(at)[0] == 'TDP Bích Động.xlsx'
     at.selectbox(key='dia_ban_chon').set_value('t/q').run()
     assert not at.exception, at.exception
-    cap = [c.value for c in at.caption]
-    assert '☁ `kho:dau_vao/excel/TDP Q.xlsx`' in cap and not any('Bích Động' in c for c in cap), cap
+    ten, ds = excel(at)
+    assert ten == 'TDP Q.xlsx' and not any('Bích Động' in x for x in ds), ds
     r = mt.dem.luot(lambda: at.selectbox(key='dia_ban_chon').set_value('t/p').run())
     assert not at.exception, at.exception
-    assert any(c.value == '☁ `kho:dau_vao/excel/TDP Bích Động.xlsx`' for c in at.caption)
+    assert excel(at)[0] == 'TDP Bích Động.xlsx'
     assert r.drive <= 6, r.ds                                   # trước 5 (cùng số: danh sách Excel đã nhớ, thêm kiểm ID thư mục)
 
 

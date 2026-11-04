@@ -37,6 +37,16 @@ def test_thu_muc_dot_va_chuan_hoa_ten(tmp_path):
     assert config.chuan_hoa_ten('Đông Anh') == 'dong_anh'
 
 
+def test_ten_co_dau_bang_ten_chuan():
+    """Địa bàn chưa nhớ tên có dấu (tạo bằng tên không dấu, data/ chép từ máy khác): giao diện hiện tên chuẩn (03/11/2026); tên gõ lúc
+    tạo luôn ưu tiên; phần không có trong bảng giữ mã thư mục."""
+    assert config.ten_co_dau('bac_ninh/cam_ly', {}) == ('Bắc Ninh', 'Cẩm Lý')
+    assert config.ten_co_dau('bac_ninh/viet_yen', {}) == ('Bắc Ninh', 'Việt Yên')
+    assert config.ten_co_dau('ha_noi/xyz', {}) == ('Hà Nội', 'xyz') and config.ten_co_dau('t/p', {}) == ('t', 'p')
+    assert config.ten_co_dau('bac_ninh/cam_ly', {'bac_ninh/cam_ly': ('Bắc Ninh', 'Xã Cẩm Lý')}) == ('Bắc Ninh', 'Xã Cẩm Lý')
+    assert config.TEN_TINH_CHUAN['ba_ria_vung_tau'] == 'Bà Rịa - Vũng Tàu' and config.TEN_TINH_CHUAN['dak_lak'] == 'Đắk Lắk'
+
+
 def test_chon_dat_liet_ke_dia_ban(tmp_path, monkeypatch):
     monkeypatch.delenv('GTDD_DIA_BAN', raising=False)
     cu = (config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN)

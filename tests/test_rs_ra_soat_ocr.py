@@ -719,13 +719,12 @@ def _phien_bang_cut(cfg, ma='dot1'):
 
 @CAN_APPTEST
 class TestC2aRaSoatOcr:
-    """Rà soát C2a — trang Rà soát OCR (ui/views/3_ra_soat_ocr.py, scripts/ocr/review.py) và khung Sẵn sàng? Bước 5 (ui/core/commands.py)
-    không traceback, báo một câu có nguyên nhân + cách xử lý: form Thêm dòng tay chỉ bắt PermissionError (T1-205, T2-203, T2-307) và không có
-    rào runner như nút Lưu (T1-207); kết nối kho cũ sau nạp lại code làm _phien_kho không pickle được TepKho (T2-202); lỗi kho lúc đọc bảng /
-    ảnh nằm ngoài try (T2-209); bảng rà soát cụt (T8-203); cảnh báo 'ghi nhầm' của lớp bảng bị bỏ qua khi Thêm dòng (T1-202 — nút Lưu ở
-    test_rs_ra_soat_ocr.py::TestC5aBangRaSoat); Sẵn sàng? Bước 5 đếm trạng thái gõ tay ngoài danh mục là đạt chuẩn (T2-206).
-    Chép từ bộ test tái lập của đợt rà soát (test_rs_t1b_ra_soat_ocr.py, test_rs_t2b_trang_vo.py, test_rs_t2_thong_bao.py,
-    test_rs_t8b_buoc4.py), giữ ID trong tên hàm. Chỉ dữ liệu giả, Drive giả + Sheets giả, không mạng."""
+    """Rà soát C2a — trang Rà soát OCR (ui/views/3_ra_soat_ocr.py, scripts/ocr/review.py) không traceback, báo một câu có nguyên nhân +
+    cách xử lý: kết nối kho cũ sau nạp lại code làm _phien_kho không pickle được TepKho (T2-202); lỗi kho lúc đọc bảng / ảnh nằm ngoài
+    try (T2-209); bảng rà soát cụt (T8-203); trạng thái gõ tay ngoài danh mục là Chưa kiểm (T2-201). Test của form Thêm dòng tay (T1-205,
+    T2-203, T2-307, T1-207, T1-202 nhánh Thêm dòng) bỏ cùng khung đó 03/11/2026; cảnh báo 'ghi nhầm' của nút Lưu ở TestC5aBangRaSoat. Chép từ bộ test tái lập của đợt rà
+    soát (test_rs_t1b_ra_soat_ocr.py, test_rs_t2b_trang_vo.py, test_rs_t2_thong_bao.py, test_rs_t8b_buoc4.py), giữ ID trong tên hàm. Chỉ
+    dữ liệu giả, Drive giả + Sheets giả, không mạng."""
 
     giu_module_kho = test_rs_giao_dien.TestC2bKhoiDongLai.giu_module_kho
     kg = TestC5aBangRaSoat.kg
@@ -740,130 +739,6 @@ class TestC2aRaSoatOcr:
         p = td['DOT'] / 'ra_soat.xlsx'
         review.write_review(p, _dong(), BO_QUA, SO_HS)
         return SimpleNamespace(cfg=dia_ban_tam, p=p, dot=td['DOT'])
-
-    # ---------------------------------------------------------------- T1-205 / T2-203 / T2-307: Thêm dòng tay chỉ bắt PermissionError
-    def test_t1_205_them_dong_tay_thieu_ma_ho_so_vo_trang_che_do_may(self, may):
-        """T1-205: xóa ô 'Mã hồ sơ' rồi bấm 'Thêm dòng' → update_review ném ValueError('Dòng thêm tay phải có Mã hồ sơ'); form chỉ bắt
-        PermissionError → traceback thô trên trang. ĐÚNG: st.error nêu thiếu Mã hồ sơ, không traceback, không ghi gì."""
-        at = _run()
-        n0 = len(review.read_review(may.p))
-        _o(at, 'Mã hồ sơ', 'them_dong').set_value('')
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')
-        _nut(at, 'Thêm dòng').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        assert any('Mã hồ sơ' in e.value for e in at.error)
-        assert len(review.read_review(may.p)) == n0
-
-    def test_t1_205b_them_dong_tay_loi_kho_vo_trang_che_do_kho(self, kg, monkeypatch):
-        """T1-205b: chế độ kho, 'Thêm dòng' gặp KhoLoi (mất mạng, hết hạn đăng nhập) → không được bắt như nút Lưu → traceback.
-        ĐÚNG: st.error 'Không lưu được lên kho: …', giữ form."""
-        _bang(kg)
-        at = _run()
-
-        def hong(*a, **k):
-            raise KhoLoi('Drive không phản hồi sau 8 lần thử')
-        monkeypatch.setattr(review, 'sua_ra_soat_sheets', hong)
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')
-        _nut(at, 'Thêm dòng').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        assert any('Không lưu được lên kho' in e.value for e in at.error)
-        assert _o(at, COT_H, 'them_dong').value == 'Lê Văn Giả'
-
-    def test_t2_203_ra_soat_them_dong_tay_ma_trong_traceback(self, dia_ban_tam):
-        """T2-203: form 'Thêm dòng tay' chỉ bắt PermissionError. Người kiểm xóa ô 'Mã hồ sơ' rồi bấm Thêm dòng (hay Enter trong ô) →
-        ValueError → traceback. ĐÚNG: st.error báo thiếu Mã hồ sơ, form giữ nguyên."""
-        _phien_gia(dia_ban_tam)
-        at = AppTest.from_file(str(TRANG), default_timeout=60)
-        at.run()
-        assert not at.exception, _loi(at)
-        next(t for t in at.text_input if t.label == 'Mã hồ sơ').set_value('')
-        next(b for b in at.button if b.label == 'Thêm dòng').click().run()
-        assert not at.exception, _loi(at)
-        assert any('Mã hồ sơ' in e.value for e in at.error), [e.value for e in at.error]
-
-    def test_t2_203b_ra_soat_kho_them_dong_tay_loi_kho_traceback(self, kg, monkeypatch):
-        """T2-203 (kho): cùng form 'Thêm dòng tay', lỗi kho khi ghi Sheet → KhoLoi không được bắt (form Lưu chính bắt) → traceback.
-        ĐÚNG: st.error 'Không lưu được lên kho: …'."""
-        _bang(kg)
-        at = _run()
-
-        def mat_mang(*a, **kw):
-            raise KhoMatKetNoi('Mất mạng khi ghi Sheet')
-        monkeypatch.setattr(review, 'sua_ra_soat_sheets', mat_mang)
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')       # dòng không tên / CCCD / ngày sinh bị từ chối trước khi ghi (T1-206)
-        next(b for b in at.button if b.label == 'Thêm dòng').click().run()
-        assert not at.exception, _loi(at)
-        assert any('Không lưu được lên kho' in e.value for e in at.error), [e.value for e in at.error]
-
-    def test_t2_307_them_dong_tay_thieu_ma_ho_so_vo_trang(self, dia_ban_tam):
-        """T2-307: để trống 'Mã hồ sơ' thì review.update_review ném ValueError → traceback đỏ thay cho một câu báo. ĐÚNG: st.error về Mã hồ
-        sơ, không có ngoại lệ chưa bắt."""
-        td = dia_ban_tam.thu_muc_dot('dot1')
-        b = td['DOT']
-        (b / 'ho_so' / 'HS1').mkdir(parents=True)
-        for name in ('HS1-GCN_p1.png', 'HS1-GT_p1.png'):
-            Image.new('RGB', (60, 40), 'white').save(b / 'ho_so' / 'HS1' / name)
-        (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
-        (b / 'ho_so' / 'HS1' / 'HS1.json').write_text(json.dumps({'documents': [
-            {'file': 'HS1-GCN.pdf', 'pages': [{'page': 1, 'rotation': 0, 'text': 'GCN trang 1'}]},
-            {'file': 'HS1-GT.pdf', 'pages': [{'page': 1, 'rotation': 0, 'text': 'thẻ'}]}]}), encoding='utf-8')
-        r = {c: '' for c, _ in review.DATA_COLUMNS}
-        r.update({'AY': 'Loại 4', '_id': 'HS1#1', '_ma_ho_so': 'HS1', '_file_gcn': 'HS1-GCN.pdf', '_file_gt': 'HS1-GT.pdf', '_rel': 'Chủ trên GCN',
-                  '_so_trang': '1 / 1', '_phan_loai': 'Thiếu D', '_issues': ['Cột D trống'], '_fields_src': {},
-                  'C': 'AB 1', 'H': 'A', 'I': '012345678901', 'J': date(1970, 1, 1), 'AA': 10.0})
-        review.write_review(b / 'ra_soat.xlsx', [r], [], {'HS1': (1, 1)})
-        at = AppTest.from_file(str(TRANG), default_timeout=60)
-        at.run()
-        assert not at.exception, _loi(at)
-        next(t for t in at.text_input if t.label == 'Mã hồ sơ').set_value('')       # người kiểm xóa mã rồi bấm Thêm dòng
-        next(bt for bt in at.button if bt.label == 'Thêm dòng').click().run()
-        assert not at.exception, [e.value for e in at.exception]
-        assert any('Mã hồ sơ' in e.value for e in at.error), [e.value for e in at.error]
-
-    # ---------------------------------------------------------------- T1-207: Thêm dòng không có rào runner như nút Lưu
-    def test_t1_207_them_dong_tay_khong_chan_khi_runner_dang_chay_phien(self, may, monkeypatch):
-        """T1-207: nút Lưu từ chối khi runner đang chạy Bước 4/5 trên phiên này ('Đang có việc chạy trên phiên này'), nút 'Thêm dòng' thì
-        ghi luôn. ĐÚNG: cùng một rào cho hai nút."""
-        from core.runner import get_runner       # đúng đối tượng trang dùng (sys.modules['core.runner']), như test_kiem_soat_rao_runner_*
-        r = get_runner()
-        monkeypatch.setattr(r, 'is_running', lambda: True)
-        monkeypatch.setattr(r, 'status', lambda: {'running': True, 'label': 'Bước 5', 'argv': ['5_export_ocr_report.py', '--dot', 'p1'],
-                                                  'elapsed': '', 'returncode': None, 'log_file': ''})
-        at = _run()
-        _o(at, COT_H, 'form_HS1#1').set_value('SUA')
-        _nut(at, 'Lưu').click()
-        at.run()
-        assert any('Đang có việc chạy trên phiên này' in e.value for e in at.error)          # rào của nút Lưu (có sẵn)
-        n0 = len(review.read_review(may.p))
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')
-        _nut(at, 'Thêm dòng').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        assert len(review.read_review(may.p)) == n0 and any('Đang có việc chạy' in e.value for e in at.error), \
-            f'Thêm dòng tay ghi {len(review.read_review(may.p)) - n0} dòng trong lúc Bước 5 đang chạy phiên p1; thông báo: {_thong_bao(at)}'
-
-    # ---------------------------------------------------------------- T1-202 (phần trang, nhánh Thêm dòng): cảnh báo lớp bảng
-    def test_t1_202_them_dong_tay_kho_hien_canh_bao_lop_bang_ben_qua_rerun(self, kg, monkeypatch):
-        """T1-202 / RV-2 (nhánh Thêm dòng tay): kq.canh_bao của lớp bảng (dòng bị ghi nhầm vì có người dời dòng trên web lúc ghi…) phải hiện
-        bằng st.warning sau st.rerun và còn ở lượt chạy lại kế tiếp — không chỉ toast 'Đã thêm dòng'."""
-        _bang(kg)
-        at = _run()
-        goc = review.sua_ra_soat_sheets
-
-        def co_canh_bao(*a, **kw):
-            kq, n = goc(*a, **kw)
-            kq.canh_bao.append('Dòng 3 của "Rà soát" đổi chỗ trong lúc ghi nên bị ghi nhầm — xem lịch sử phiên bản của Sheet')
-            return kq, n
-        monkeypatch.setattr(review, 'sua_ra_soat_sheets', co_canh_bao)
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')
-        _nut(at, 'Thêm dòng').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        assert any('ghi nhầm' in w.value for w in at.warning), _thong_bao(at)
-        at.run()                                                     # lượt bất kỳ sau đó: cảnh báo vẫn còn
-        assert any('ghi nhầm' in w.value for w in at.warning), _thong_bao(at)
 
     # ---------------------------------------------------------------- T2-202: kết nối kho cũ sau nạp lại code + F5
     @pytest.mark.ma_nguon
@@ -946,19 +821,8 @@ class TestC2aRaSoatOcr:
             review.write_review(p, [_dong_b4('HS2')], [], {'HS2': (1, 0)})
         assert p.read_bytes() == truoc and sorted(x.name for x in tmp_path.iterdir()) == ['ra_soat.xlsx']
 
-    # ---------------------------------------------------------------- T2-206: Sẵn sàng? Bước 5 đếm trạng thái lạ là đạt chuẩn
-    def test_t2_206_readiness_buoc5_dem_trang_thai_la_la_dat_chuan(self, dia_ban_tam):
-        """T2-206: dòng có 'Trạng thái rà soát' gõ tay 'đã kiểm' (ngoài danh mục), đủ C/D/I/J. ĐÚNG: dòng "Sẵn sàng?" Bước 5 đếm dòng đó là
-        CHƯA đạt — Bước 5 coi mọi dòng != 'Đã kiểm' là chưa đạt và trang Rà soát coi trạng thái lạ là Chưa kiểm."""
-        _phien_gia(dia_ban_tam, tt={'HS1#1': 'đã kiểm', 'HS2#1': review.STATUS_DA})
-        ds = commands.readiness(5)
-        dong = [(dat, m) for dat, m in ds if 'đạt chuẩn' in m]
-        assert dong, ds
-        dat, m = dong[0]
-        assert not dat and '1 chưa đạt' in m, m
-
     def test_an_toan_t2_201_ra_soat_trang_thai_ngoai_danh_muc_khong_vo_trang(self, dia_ban_tam):
-        """Control T2-201 (trang Rà soát coi trạng thái lạ là Chưa kiểm — cùng quy tắc T2-206 đòi ở Sẵn sàng?): ô gõ tay 'đã kiểm' → trang
+        """Control T2-201 (trang Rà soát coi trạng thái lạ là Chưa kiểm — như Bước 5): ô gõ tay 'đã kiểm' → trang
         vẫn vẽ, radio là Chưa kiểm."""
         _phien_gia(dia_ban_tam, tt={'HS1#1': 'đã kiểm'})
         at = AppTest.from_file(str(TRANG), default_timeout=60)
@@ -977,8 +841,8 @@ NUT_DOC_LAI = '↻ Đọc lại'
 
 @CAN_APPTEST
 class TestC4aRaSoatSo:
-    """Rà soát C4a — trang Rà soát OCR (ui/views/3_ra_soat_ocr.py) và Sổ theo dõi (ui/views/4_so_theo_doi.py): form Thêm dòng tay nhận Enter
-    và không kiểm ô trống (T1-206); nút 'Lưu và sang dòng kế' bị cắt ở 1366×768 (T6-108); bộ lọc Trạng thái bỏ hết hiện chữ Anh 'Choose
+    """Rà soát C4a — trang Rà soát OCR (ui/views/3_ra_soat_ocr.py) và Sổ theo dõi (ui/views/4_so_theo_doi.py): (T1-206 — form Thêm dòng tay
+    — bỏ cùng khung đó 03/11/2026); nút 'Lưu và sang dòng kế' bị cắt ở 1366×768 (T6-108); bộ lọc Trạng thái bỏ hết hiện chữ Anh 'Choose
     options' (T2-309); nút làm mới mỗi trang một tên, câu báo nhắc nút không tồn tại (T6-103, T2-310); chú thích Sổ theo dõi nói 'cột xanh /
     cột vàng' trong khi bảng trên trang không tô màu (T6-204). Chép / viết lại từ bộ test tái lập của đợt rà soát (test_rs_t1b_ra_soat_ocr.py)
     và ảnh T6a, giữ ID trong tên hàm. Chỉ dữ liệu giả."""
@@ -993,33 +857,6 @@ class TestC4aRaSoatSo:
         p = td['DOT'] / 'ra_soat.xlsx'
         review.write_review(p, _dong(), BO_QUA, SO_HS)
         return SimpleNamespace(cfg=dia_ban_tam, p=p, dot=td['DOT'])
-
-    # ---------------------------------------------------------------- T1-206: Thêm dòng tay
-    def test_t1_206_them_dong_tay_khong_nhan_enter_va_tu_choi_dong_trong(self, may):
-        """T1-206: form 'Thêm dòng tay' để enter_to_submit mặc định — Enter trong ô Mã hồ sơ (điền sẵn) hay ô Họ tên là bấm 'Thêm dòng'; không
-        kiểm ô trống nên thêm '<mã>#tay1' không tên / CCCD / ngày sinh, trạng thái 'Đã kiểm' (mặc định dòng tay), ẩn khỏi bộ lọc 'Chưa kiểm'
-        và vào thẳng báo cáo Bước 5. ĐÚNG: Enter không thêm dòng; H, I, J đều trống thì báo lỗi, không ghi."""
-        at = _run()
-        assert _forms(at)['them_dong'] is False                                 # Enter trong ô không bấm Thêm dòng
-        n0 = len(review.read_review(may.p))
-        _nut(at, 'Thêm dòng').click()                                           # không gõ gì
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        rows = review.read_review(may.p)
-        out, _, _ = load_script('5_export_ocr_report.py').merge_review(_dong(), rows)
-        assert len(rows) == n0 and not [r for r in out if r['_id'] == 'HS1#tay1'], 'dòng tay trống vẫn được thêm và vào báo cáo Bước 5'
-        assert any(e.value.startswith('Không thêm được dòng: chưa có Họ tên, Số định danh hay Ngày sinh') for e in at.error), \
-            [e.value for e in at.error]
-
-    def test_t1_206_control_co_ho_ten_thi_them_duoc(self, may):
-        """Rào chắn: có Họ tên thì vẫn thêm dòng như trước (trạng thái mặc định của dòng tay giữ là 'Đã kiểm' — chủ ý, HUONG_DAN)."""
-        at = _run()
-        _o(at, COT_H, 'them_dong').set_value('Lê Văn Giả')
-        _nut(at, 'Thêm dòng').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        them = [r for r in review.read_review(may.p) if r['_id'] == 'HS1#tay1']
-        assert them and them[0]['H'] == 'Lê Văn Giả' and them[0]['_trang_thai'] == review.STATUS_DA
 
     # ---------------------------------------------------------------- 02/11/2026: ➕ thêm dòng chép, ô ngày dạng chữ
     def test_nut_them_dong_chep_dong_dang_xem_va_chuyen_sang(self, may):
@@ -1039,23 +876,31 @@ class TestC4aRaSoatSo:
         assert (moi['_file_gcn'], moi['_file_gt']) == (goc['_file_gcn'], goc['_file_gt']) != ('', '')
         assert _forms(at).get('form_HS1#tay1') is not None, list(_forms(at))          # form đang hiện là dòng mới
 
-    def test_o_ngay_la_o_chu_dan_duoc_moi_nam_va_bao_sai(self, may):
-        """J · Ngày sinh / D · Ngày cấp GCN là ô chữ: dán '2/11/1935' lưu được ngày 1935 (date_input cũ chỉ ±10 năm); ô sai thì không
-        ghi gì và báo câu có cách sửa."""
+    def test_o_ngay_la_o_lich_moi_nam_giu_nam_trong(self, may):
+        """D · Ngày cấp GCN / J · Ngày sinh là ô lịch (03/11/2026, người dùng yêu cầu; trước là ô chữ dd/mm/yyyy): khoảng năm 1800–2100
+        (date_input mặc định chỉ ±10 năm), chọn ngày 1935 lưu được; không có ô "Chỉ năm" (bỏ cùng ngày). J đang là năm trơn (GCN chỉ ghi
+        năm) thì lịch trống, tooltip nhắc năm, Lưu ô khác không xóa năm đó; chọn ngày thì thay."""
         at = _run()
         cot_j = review.data_header('J', 'Ngày sinh')
-        assert _o(at, cot_j, 'form_HS1#1').value == '02/11/1974'
-        _o(at, cot_j, 'form_HS1#1').set_value('2/11/1935')
+        lich = lambda nhan: next(w for w in at.date_input if w.label.split(' 🟨')[0] == nhan and w.proto.form_id == 'form_HS1#1')  # noqa: E731
+        o = lich(cot_j)
+        assert o.value == date(1974, 11, 2) and o.min == date(1800, 1, 1) and o.max == date(2100, 12, 31)
+        assert lich(review.data_header('D', 'Ngày cấp GCN'))
+        assert not [w for w in at.text_input if w.label.startswith(('D ·', 'J ·', 'Chỉ năm')) and w.proto.form_id == 'form_HS1#1']
+        o.set_value(date(1935, 11, 2))
         _nut(at, 'Lưu').click()
         at.run()
         assert not at.exception, [e.message for e in at.exception]
         assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['J'] == date(1935, 11, 2)
+        review.update_review(may.p, {'HS1#1': {'J': '1965'}})                                      # GCN chỉ ghi năm sinh
         at = _run()
-        mtime = may.p.stat().st_mtime
-        _o(at, cot_j, 'form_HS1#1').set_value('31/02/1980')
+        assert lich(cot_j).value is None and '1965' in lich(cot_j).help
+        _o(at, review.data_header('E', 'Số vào sổ GCN'), 'form_HS1#1').set_value('CH 1')
         _nut(at, 'Lưu').click()
         at.run()
-        assert may.p.stat().st_mtime == mtime and any('ô ngày sai' in e.value for e in at.error), _thong_bao(at)
+        assert not at.exception, [e.message for e in at.exception]
+        dong = next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')
+        assert dong['J'] == '1965' and dong['E'] == 'CH 1'
 
     def test_o_loai_dat_chon_hoac_go_va_chip_van_de_mot_hang(self, may):
         """Z / AE · Loại đất là ô chọn mã (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác của file mẫu — 02/11/2026) cho gõ mã khác
@@ -1079,6 +924,25 @@ class TestC4aRaSoatSo:
         assert not at.exception, [e.message for e in at.exception]
         assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['Z'] == 'TMD'
 
+    def test_o_dien_tich_bat_buoc_dau_cham(self, may):
+        """AA / AF · Diện tích là ô chữ (03/11/2026, người dùng yêu cầu phần thập phân bắt buộc dấu chấm): hiện số với dấu chấm; gõ "12,5"
+        thì không ghi gì và báo câu có cách sửa; "12.5" lưu được số 12.5. Ô không có placeholder."""
+        at = _run()
+        cot = review.data_header('AA', 'Diện tích 1')
+        assert not at.number_input
+        o = _o(at, cot, 'form_HS1#1')
+        assert ',' not in o.value and not o.placeholder          # không placeholder (04/11/2026, người dùng yêu cầu)
+        mtime = may.p.stat().st_mtime
+        o.set_value('12,5')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert may.p.stat().st_mtime == mtime and any('ô diện tích sai' in e.value and 'dấu chấm' in e.value for e in at.error), _thong_bao(at)
+        _o(at, cot, 'form_HS1#1').set_value('12.5')
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['AA'] == 12.5
+
     def test_loai_dat_dien_tich_nguon_goc_mot_hang(self, may):
         """03/11/2026: Z · Loại đất 1 / AA · Diện tích 1 / AB · Nguồn gốc 1 chung một hàng ngang trên form, AE / AF / AG một hàng; T / U /
         V / W một hàng (bố cục ra_soat.hang_form — test_ra_soat_core.test_hang_form_phan_dat_ba_o_mot_hang)."""
@@ -1091,7 +955,7 @@ class TestC4aRaSoatSo:
 
         hang_ngang = [nhan_trong(k) for k in form.children.values() if getattr(k, 'type', '') == 'flex_container'
                       or type(k).__name__ == 'Block']
-        for bo in (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG'), ('T', 'U', 'V', 'W')):
+        for bo in (('Z', 'AA', 'AB'), ('AE', 'AF', 'AG'), ('T', 'U'), ('V', 'W')):
             can = {review.data_header(c, hd[c]) for c in bo}
             assert any(can <= h for h in hang_ngang), (bo, hang_ngang)
 
@@ -1185,6 +1049,17 @@ class TestC4aRaSoatSo:
         css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
         assert '[data-testid^="stBaseButton"] kbd { display: none; }' in css
 
+    def test_trang_thai_ba_o_rong_het_hang(self, may):
+        """Ô Trạng thái rà soát (04/11/2026, người dùng không chọn thanh xám nhỏ 03/11): vẫn st.radio — giá trị là chữ trạng thái, nhãn có
+        biểu tượng; CSS vẽ ba ô đều nhau rộng hết hàng (lưới 3 cột), cao 40 px, ô đang chọn tô đặc xám / xanh / đỏ."""
+        at = _run()
+        r = _radio(at, 'form_HS1#1')
+        assert list(r.options) == [ra_soat.nhan_trang_thai(s) for s in review.STATUSES] and r.value == review.STATUS_CHUA
+        css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
+        assert 'grid-template-columns: repeat(3, 1fr)' in css and 'height: 38px' in css
+        for i, mau in enumerate(('#64748b', '#16a34a', '#dc2626'), 1):
+            assert f'> div:nth-child({i}) [data-testid="stRadioOption"][data-selected="true"] {{ background: {mau}; }}' in css
+
     # ---------------------------------------------------------------- T2-309: chữ Anh cố định của Streamlit
     def test_t2_309_bo_loc_trang_thai_co_placeholder_tieng_viet(self, may):
         """T2-309: bỏ hết lựa chọn ở bộ lọc Trạng thái thì multiselect hiện chữ Anh 'Choose options'. ĐÚNG: placeholder tiếng Việt."""
@@ -1224,7 +1099,9 @@ class TestC4aRaSoatSo:
         """T6-103 / T2-310: Sổ theo dõi 'Làm mới từ file' trong khi câu báo nhắc 'bấm Làm mới'. ĐÚNG: nút '↻ Đọc lại', câu nhắc đúng nhãn."""
         _so_may(dia_ban_tam, '1_1', '1_2')
         at = _mo_so()
-        assert NUT_DOC_LAI in [b.label for b in at.button] and not any(b.label.startswith('Làm mới') for b in at.button)
+        nut = at.button(key='so_doc_lai')                       # từ 03/11/2026 chỉ biểu tượng ↻ ở góc phải hàng lọc, tên ở tooltip
+        assert nut.label == '' and nut.proto.icon == ':material/refresh:' and nut.help.startswith('Đọc lại sổ')
+        assert not any(b.label.startswith('Làm mới') for b in at.button)
 
     @pytest.mark.ma_nguon
     def test_t2_310_cau_nhac_nut_dung_nhan_that(self):
@@ -1235,31 +1112,30 @@ class TestC4aRaSoatSo:
             assert 'Làm mới' not in nd, f
             if f == 'ui/views/3_ra_soat_ocr.py':          # nút biểu tượng ↻ (03/11/2026), tên ở tooltip
                 assert "icon=':material/refresh:', key='rs_doc_lai'" in nd and "help='Đọc lại bảng '" in nd, f
-            elif f.startswith('ui/views'):
-                assert f"'{NUT_DOC_LAI}'" in nd, f
+            elif f == 'ui/views/4_so_theo_doi.py':        # như trên (03/11/2026); câu nhắc vẫn "↻ Đọc lại"
+                assert "icon=':material/refresh:', key='so_doc_lai'" in nd and "help='Đọc lại sổ '" in nd and NUT_DOC_LAI in nd, f
 
     # ---------------------------------------------------------------- T6-204: chú thích Sổ theo dõi
     def test_t6_204_chu_thich_so_khong_noi_mau_tren_trang(self, dia_ban_tam):
         """T6-204: chú thích trên bảng ghi 'cột xanh từ Bước 1 (khóa), cột vàng sửa được' nhưng data_editor không tô màu cột nào (màu chỉ có
-        trong file Excel). ĐÚNG: nói cột nào khóa / sửa được, màu là của file Excel."""
+        trong file Excel). Sửa 29/10/2026 thành câu nói cột nào khóa; 03/11/2026 người dùng bỏ hẳn dòng chú thích. ĐÚNG: trên trang không
+        còn câu nào nói màu cột."""
         _so_may(dia_ban_tam, '1_1')
         at = _mo_so()
-        cap = next(c.value for c in at.caption if 'thửa' in c.value)
-        assert 'cột xanh' not in cap and 'cột vàng' not in cap, cap
-        assert 'khóa' in cap and 'trong file Excel' in cap, cap
+        chu = [c.value for c in at.caption] + [m.value for m in at.markdown]
+        assert not any('cột xanh' in x or 'cột vàng' in x or 'thửa;' in x for x in chu), chu
 
     # ---------------------------------------------------------------- tài liệu đi cùng nhãn mới
     def test_t6_103_hai_ban_huong_dan_cung_nhan_nut_moi(self):
         """Đổi nhãn nút thì sửa mọi chỗ tài liệu nhắc nhãn cũ: HUONG_DAN_SU_DUNG.md và trang Hướng dẫn trong app (ui/core/huong_dan.py) cùng
-        nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng', 'Mở bản xem (Sheet)', chữ Anh cố định của Streamlit (T2-309) và câu Thêm dòng tay mới
-        (T1-206); không còn 'Làm mới', '■ Dừng', '**Bản xem (Sheet)**'."""
+        nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng', 'Mở bản xem (Sheet)', chữ Anh cố định của Streamlit (T2-309); không còn 'Làm mới',
+        '■ Dừng', '**Bản xem (Sheet)**', và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
         from core import huong_dan
         md = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.noi_dung('t/p'))):
-            for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng', 'Mở bản xem (Sheet)', 'Drag and drop files here',
-                      'Không thêm được dòng: chưa có Họ tên, Số định danh hay Ngày sinh'):
+            for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng', 'Mở bản xem (Sheet)', 'Drag and drop files here'):
                 assert y in nd, (ten, y)
-            for cu in ('Làm mới', '■ Dừng', '**Bản xem (Sheet)**'):
+            for cu in ('Làm mới', '■ Dừng', '**Bản xem (Sheet)**', 'Không thêm được dòng', 'Thêm dòng tay'):
                 assert cu not in nd, (ten, cu)
 
 

@@ -766,6 +766,8 @@ GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số
              ('Đang có người giữ', 'máy khác đang đọc bộ này — chờ họ xong rồi đọc lại'),
              ('Mất khóa', 'máy ngủ hoặc mất mạng lúc đọc — đọc lại'),
              ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationDangMo đã nói cách đóng / Hủy / Task Manager
+             ('không phải Windows', 'đọc ở máy Windows có MicroStation V8i (tờ đọc xong chép thư mục ban_do/<bộ>/ sang, hoặc dùng kho Drive)'),
+             ('thiếu thư viện pywin32', ''),
              ('MicroStation', 'kiểm MicroStation V8i trên máy này (mở tay được không, còn giấy phép không) rồi đọc lại'),
              ('Không có file .dgn', 'tải file .dgn lên bộ này trước'))
 
@@ -883,6 +885,8 @@ def ket_qua_doc(log):
             huy = True
         elif s.startswith('Không có file .dgn'):
             loi.append(_loi_doc('Đọc bản đồ', s))
+        elif s.startswith('✗ Máy này'):                 # doc_dgn.co_the_doc: lỗi chung của lượt đọc, không gắn vào file nào
+            loi.append(_loi_doc('Đọc bản đồ', s[2:]))
         elif s.startswith('Traceback'):
             traceback = True
         elif traceback and RE_LOI_PY.match(s):

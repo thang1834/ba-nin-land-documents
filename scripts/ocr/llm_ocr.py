@@ -10,7 +10,8 @@ Nhà cung cấp cấu hình trong config.LLM_PROVIDERS (danh sách dict, thứ t
 Nhà cung cấp nào lỗi quota/hết hạn mức/5xx thì chuyển sang mục kế tiếp; tất cả lỗi → trả None để nơi gọi dùng Tesseract.
 Lỗi HTTP đọc cả thông điệp trong thân (thong_diep_loi): thân cho thấy tài khoản phía sau combo 9router mất đăng nhập ('[401]',
 'invalidated oauth token'… — 9router vẫn trả 503) là loại riêng 'tai_khoan_9router', không ngủ thử lại (31/10/2026).
-kiem_ket_noi chỉ kiểm kết nối (GET /models, khung Sẵn sàng?); thu_model gửi một yêu cầu chữ rất nhỏ — Bước 4 gọi trước khi chạy.
+kiem_ket_noi chỉ kiểm kết nối (GET /models — trang Chạy bước OCR khóa ▶ Chạy khi không gọi được); thu_model gửi một yêu cầu chữ rất
+nhỏ — Bước 4 gọi trước khi chạy.
 
 Cách dùng: transcribe(image_path) → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do).
 """

@@ -160,8 +160,12 @@ def test_trang_so_theo_doi_che_do_kho(kg, monkeypatch):
     at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '4_so_theo_doi.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any('Google Sheet t/p/theo_doi/THEO_DOI_GCN.xlsx' in c.value and '2 thửa' in c.value for c in at.caption)
-    assert any(b.label == '↻ Đọc lại' and 'trên kho' in b.help for b in at.button)
+    assert not any('thửa;' in c.value for c in at.caption)                       # dòng chú thích trên bảng bỏ 03/11/2026
+    nut = at.button(key='so_doc_lai')                                              # ↻ chỉ biểu tượng, góc phải hàng lọc
+    assert nut.label == '' and nut.proto.icon == ':material/refresh:' and 'trên kho' in nut.help
+    lien_ket = at.get('link_button')
+    assert len(lien_ket) == 1 and lien_ket[0].proto.icon == ':material/open_in_new:' and 'docs.google.com/spreadsheets' in lien_ket[0].proto.url
+    assert 'Mở Google Sheet t/p/theo_doi/THEO_DOI_GCN.xlsx' in lien_ket[0].proto.help
     st.cache_resource.clear()
 
 

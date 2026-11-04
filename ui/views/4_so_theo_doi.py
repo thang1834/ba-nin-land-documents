@@ -15,10 +15,9 @@ KHO = tracker_io.tren_kho()
 BAO = 'so_theo_doi_bao'
 SUA = 'so_sua_cho'      # {sổ: đệm tracker_io.gop_sua} — ô vàng đã sửa chưa lưu, giữ qua lọc / tìm / trang / nạp lại tới khi Lưu, ↻ Đọc lại
 NAP = 'so_nap'          # số lần Lưu / ↻ Đọc lại: nằm trong key bảng → bảng vẽ mới, bỏ ô sửa của bảng cũ (đệm đã ghi hoặc đã bỏ)
-# bảng trên trang không tô màu cột (column_config của Streamlit không có màu nền): nói cột nào khóa, màu là của file Excel (T6-204)
-CAC_COT = ('cột từ Bước 1 (STT … Sheet nguồn) và cột Kiểm tra bị khóa — xanh trong file Excel; cột nhập tay (Đồng sử dụng … Ghi chú, '
-           'vàng trong file Excel) sửa ngay trên bảng;')
 BANG = 'so_bang_truoc'  # {sổ: (so_nap, key bảng, Mã tờ-thửa theo vị trí dòng)} của bảng vẽ lượt trước — đọc ô sửa khi tập dòng đổi
+TRANG = 'so_trang'      # trang đang xem (ô chọn của thanh phân trang dưới bảng)
+LOC = 'so_loc_truoc'    # bộ lọc + ô Tìm của lượt trước: đổi → về trang 1
 
 if KHO:
     from core import kho_ui
@@ -51,10 +50,6 @@ if KHO:
         st.error(f'Không đọc được sổ trên kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng '
                  'nhập thì bấm "Đăng nhập lại" ở thanh bên.')
         st.stop()
-    c1, c2 = st.columns([5, 1])
-    c1.caption(f'Google Sheet {t.duong_dan} trên kho — {len(rows)} thửa; {CAC_COT} ô người khác vừa sửa trên trình duyệt không bị đè. '
-               'Lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet.')
-    c2.link_button('Mở Google Sheet', f'https://docs.google.com/spreadsheets/d/{t.id}/edit')
 else:
     path = paths.tracker_path()
     if not path.exists():
@@ -71,30 +66,83 @@ else:
     except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
         st.error(thong_bao.cau_loi(e))
         st.stop()
-    st.caption(f'{paths.rel(path)} — {len(rows)} thửa; {CAC_COT} sao lưu trước mỗi lần ghi.')
 
-khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
-
-# ---- bộ lọc
-c1, c2, c3, c4 = st.columns([1, 1, 2, 1])
-f_xm = c1.selectbox('Xác minh chủ', ['(tất cả)'] + T.DROPDOWNS['Xác minh chủ'])
-f_gcn = c2.selectbox('Tình trạng cấp GCN', ['(tất cả)'] + T.DROPDOWNS['Tình trạng cấp GCN'])
-f_txt = c3.text_input('Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ', help='Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
-f_canh_bao = c4.checkbox('Chỉ dòng có cảnh báo')
-tim_go = paths.config.khong_dau(f_txt.strip())              # gấp dấu hai phía như tracker_io.khoa_tim
-view = [r for r, khoa in zip(rows, tim)
-        if (f_xm == '(tất cả)' or r['Xác minh chủ'] == f_xm) and (f_gcn == '(tất cả)' or r['Tình trạng cấp GCN'] == f_gcn)
-        and (not tim_go or tim_go in khoa)
-        and (not f_canh_bao or r[T.CHECK_COLUMN])]
-n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
-page = st.number_input(f'Trang (mỗi trang {PAGE} dòng, {len(view)} dòng khớp)', 1, n_pages, 1) if n_pages > 1 else 1
-chunk = view[(page - 1) * PAGE: page * PAGE]
+# Dòng chú thích trên bảng (đường dẫn sổ — N thửa; cột nào khóa / sửa được; sao lưu…) bỏ 03/11/2026 theo yêu cầu người dùng: cột từ
+# Bước 1 và cột Kiểm tra vẫn khóa trên bảng (column_config disabled), số dòng ở thanh phân trang dưới bảng.
 
 
 def _bo_dem():
     """Lưu xong / ↻ Đọc lại: bỏ đệm sửa của sổ này, bảng vẽ mới."""
     st.session_state[SUA].pop(so, None)
     st.session_state[NAP] = st.session_state.get(NAP, 0) + 1
+
+
+def _doc_lai():
+    """Nút ↻ (góc phải hàng lọc): đọc lại sổ (file / kho), bỏ các ô chưa lưu và câu kết quả Lưu — callback, lượt sau vẽ bảng mới."""
+    (_load_kho if KHO else _load).clear()
+    if KHO:
+        tracker_io.quen_so_kho()
+    st.session_state.setdefault(SUA, {})
+    _bo_dem()
+    st.session_state.pop(BAO, None)
+
+
+khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
+
+# ---- bộ lọc; góc phải: nút ↻ Đọc lại (chỉ biểu tượng, tên ở tooltip — 03/11/2026), chế độ kho thêm ↗ Mở Google Sheet
+c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 1.3, 0.3], vertical_alignment='bottom')
+f_xm = c1.selectbox('Xác minh chủ', ['(tất cả)'] + T.DROPDOWNS['Xác minh chủ'])
+f_gcn = c2.selectbox('Tình trạng cấp GCN', ['(tất cả)'] + T.DROPDOWNS['Tình trạng cấp GCN'])
+f_txt = c3.text_input('Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ', help='Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
+f_canh_bao = c4.checkbox('Chỉ dòng có cảnh báo')
+with c5, st.container(horizontal=True, horizontal_alignment='right'):
+    if KHO:
+        st.link_button('', f'https://docs.google.com/spreadsheets/d/{t.id}/edit', icon=':material/open_in_new:',
+                       help=f'Mở Google Sheet {t.duong_dan} trên kho (lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet)')
+    st.button('', icon=':material/refresh:', key='so_doc_lai', on_click=_doc_lai,
+              help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu')
+tim_go = paths.config.khong_dau(f_txt.strip())              # gấp dấu hai phía như tracker_io.khoa_tim
+view = [r for r, khoa in zip(rows, tim)
+        if (f_xm == '(tất cả)' or r['Xác minh chủ'] == f_xm) and (f_gcn == '(tất cả)' or r['Tình trạng cấp GCN'] == f_gcn)
+        and (not tim_go or tim_go in khoa)
+        and (not f_canh_bao or r[T.CHECK_COLUMN])]
+n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
+# Phân trang ở DƯỚI bảng (03/11/2026, người dùng yêu cầu; trước là ô số "Trang (mỗi trang 500 dòng, N dòng khớp)" trên bảng): trang đọc
+# từ session_state trước khi vẽ bảng, thanh phân trang vẽ sau bảng (ô chọn key TRANG, nút ⏮ ‹ › ⏭ đổi trang trong callback). Đổi lọc /
+# ô Tìm → về trang 1 (như ô cũ: nhãn mang số dòng khớp nên đổi lọc là ô mới); trang vượt số trang (lọc bớt dòng) → trang cuối.
+loc = (f_xm, f_gcn, tim_go, f_canh_bao)
+if st.session_state.get(LOC) != loc:
+    st.session_state[LOC] = loc
+    st.session_state[TRANG] = 1
+page = min(max(1, st.session_state.get(TRANG) or 1), n_pages)
+st.session_state[TRANG] = page
+chunk = view[(page - 1) * PAGE: page * PAGE]
+
+
+def _sang_trang(p):
+    st.session_state[TRANG] = p
+
+
+def _thanh_trang():
+    """Thanh phân trang dưới bảng: ⏮ ‹ [Trang p / n] › ⏭ bên trái, "Dòng a–b / N" (N = số dòng khớp lọc) bên phải; một trang thì chỉ
+    câu số dòng."""
+    def ng(x):                                               # 28 631 — nhóm nghìn bằng dấu cách
+        return f'{x:,}'.replace(',', ' ')
+    with st.container(horizontal=True, vertical_alignment='center'):
+        if n_pages > 1:
+            for icon, khoa, goi_y, toi, tat in ((':material/first_page:', 'so_trang_dau', 'Trang đầu', 1, page <= 1),
+                                                (':material/chevron_left:', 'so_trang_truoc', 'Trang trước', page - 1, page <= 1)):
+                st.button('', icon=icon, key=khoa, help=goi_y, disabled=tat, on_click=_sang_trang, args=(toi,))
+            st.selectbox('Trang', range(1, n_pages + 1), key=TRANG, format_func=lambda x: f'Trang {x} / {n_pages}',
+                         label_visibility='collapsed', width=170)
+            for icon, khoa, goi_y, toi, tat in ((':material/chevron_right:', 'so_trang_sau', 'Trang sau', page + 1, page >= n_pages),
+                                                (':material/last_page:', 'so_trang_cuoi', 'Trang cuối', n_pages, page >= n_pages)):
+                st.button('', icon=icon, key=khoa, help=goi_y, disabled=tat, on_click=_sang_trang, args=(toi,))
+        st.space('stretch')
+        if view:
+            st.caption(f'Dòng {ng((page - 1) * PAGE + 1)}–{ng((page - 1) * PAGE + len(chunk))} / {ng(len(view))}', width='content')
+        else:
+            st.caption('Không có dòng nào khớp bộ lọc.', width='content')
 
 
 # ---- bảng: ô đã sửa chưa lưu (đệm) phủ lên dòng đang hiện
@@ -123,8 +171,17 @@ for c in T.MANUAL_COLUMNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)
+# Bảng cao lấp hết khung nhìn tới thanh phân trang (03/11/2026, người dùng yêu cầu; trước cố định 560 px để trống nửa dưới màn hình):
+# key bảng đổi theo lượt nên chọn theo tiền tố st-key-editor_; khối bao cao theo nội dung, khung bảng + vùng vẽ lưới = khung nhìn trừ
+# 200 px (hàng lọc ~108 px + thanh phân trang ~56 px + đệm dưới), tối thiểu 320 px. Lưới (glide) tự vẽ lại theo chiều cao mới.
+st.html("""<style>
+[class*="st-key-editor_"] { height: auto !important; }
+[class*="st-key-editor_"] :is([data-testid="stFullScreenFrame"], [data-testid="stDataFrame"], [data-testid="stDataFrameResizable"]) {
+    height: max(320px, calc(100vh - 200px)) !important; }
+</style>""")
 edited = st.data_editor(hien, column_config=col_cfg, num_rows='fixed', width='stretch', height=560, key=key_bang)
 st.session_state[BANG][so] = (nap, key_bang, [r['Mã tờ-thửa'] for r in chunk])
+_thanh_trang()
 tracker_io.gop_sua(sua, rows, hien, edited)
 changes = {key: {c: m for c, (_, m) in o.items()} for key, o in sua.items()}
 if changes:
@@ -190,10 +247,3 @@ if changes:
                 st.error(f'Không lưu được: {e.args[0] if e.args else e} (chưa ghi gì; thay đổi vẫn còn trên bảng).')
             except OSError as e:
                 st.error(f'Không ghi được sổ: {thong_bao.cau_loi(e)} — thay đổi vẫn còn trên bảng, bấm Lưu lại.')
-if st.button('↻ Đọc lại', help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu'):
-    (_load_kho if KHO else _load).clear()
-    if KHO:
-        tracker_io.quen_so_kho()
-    _bo_dem()
-    st.session_state.pop(BAO, None)
-    st.rerun()
