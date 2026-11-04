@@ -299,14 +299,14 @@ def _cap_nhat():
 def test_ghep_trang_thai_geojson_khung():
     from core import ban_do as BD
     thua = BD.ghep(_to_json(), _gd1(), _cap_nhat())
-    assert [t['trang_thai'] for t in thua] == ['Đã xác minh', 'Chưa có chủ', 'Không có trong Bước 1']
+    assert [t['trang_thai'] for t in thua] == ['Đã xác minh', 'Chưa có chủ', 'Không có trong danh sách phân loại']
     assert thua[0]['chu_gd1'] == 'Anh A' and thua[0]['chu_xac_minh'] == 'Nguyễn Văn A' and thua[0]['ma_to_thua'] == '81_1'
     assert thua[0]['da_cap_nhat'] and not thua[1]['da_cap_nhat']
     assert BD.ghep(_to_json(), _gd1())[0]['trang_thai'] == 'Có chủ'                 # không có cập nhật → theo sheet Bước 1
     assert BD.trang_thai({'Sheet nguồn': 'Đất UBND'}) == 'Đất UBND' and BD.trang_thai({'Sheet nguồn': 'Đất khác'}) == 'Khác'
     assert BD.trang_thai({'Sheet nguồn': 'Đất ở - Có chủ', 'Lý do rà soát': 'mã ghép'}) == 'Cần rà soát'
     assert BD.trang_thai(None, {'Xác minh chủ': 'Đã xác minh'}) == 'Đã xác minh'   # cập nhật thửa ngoài Bước 1 vẫn tính
-    assert BD.dem_trang_thai(thua)['Không có trong Bước 1'] == 1
+    assert BD.dem_trang_thai(thua)['Không có trong danh sách phân loại'] == 1
     fc = BD.geojson(thua)
     assert len(fc['features']) == 3 and fc['features'][0]['properties']['mau'] == BD.TRANG_THAI['Đã xác minh']
     assert fc['features'][0]['properties']['chu'] == 'Nguyễn Văn A' and fc['features'][2]['properties']['chu'] == 'C'

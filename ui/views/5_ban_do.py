@@ -965,8 +965,8 @@ def _khoi_dgn():
         st.caption(f'File bản đồ (.dgn) {"trên kho" if KHO else "của địa bàn"} — {len(BO["bo"])} bộ, {sum(tong_to.values())} tờ đã đọc'
                    + (' · ĐANG ĐỌC' if dang_doc else ''))
         # Bố cục gọn (04/11/2026, người dùng yêu cầu thiết kế lại khối): một hàng — ô chọn bộ (không nhãn, nhãn tự nói "tên · N tờ ·
-        # bộ chính") + nút chỉ biểu tượng ＋ Thêm bộ, ⚙ Sửa bộ (tên/màu, bộ chính, bỏ bộ trong một hộp), ? giải thích (đoạn chú thích
-        # dài kèm đường dẫn trước đứng đầu khối), chế độ kho thêm ↻ Đọc lại kho + mở thư mục trên Drive. Trước: ba hàng ô / nút có
+        # bộ chính") + nút chỉ biểu tượng ＋ Thêm bộ, ⚙ Sửa bộ (tên/màu, bộ chính, bỏ bộ trong một hộp), chế độ kho thêm ↻ Đọc lại
+        # kho + mở thư mục trên Drive (đoạn chú thích dài kèm đường dẫn đầu khối bỏ hẳn 04/11/2026). Trước: ba hàng ô / nút có
         # nhãn bị cắt ("Bộ chính: Đan H…", "Bỏ bộ Đan H…") và một câu chú thích lẻ.
         if BO['bo']:
             # 'bo_dgn' là khóa của ô chọn bộ: chỉ được gán TRƯỚC khi vẽ, nên tạo/xóa bộ ghi vào 'bo_dgn_moi' rồi áp dụng ở đây
@@ -1014,7 +1014,6 @@ def _khoi_dgn():
                     except KhoLoi as e:
                         st.error(thong_bao.cau_loi(e))
                 st.divider()
-                st.caption('Bộ chính được tô màu Bước 1, nhận cập nhật thực địa (CAP_NHAT_THUA.xlsx theo Mã tờ-thửa của bộ này), dùng cho KML và đối chiếu.')
                 _theo_goc('chon_bo_chinh', BO['chinh'], lua_chon=list(BO['bo']))     # bộ chính đổi (tab / máy khác, tạo bộ) → radio theo
                 bc = st.radio('Chọn bộ chính', list(BO['bo']), format_func=_ten_bo, key='chon_bo_chinh')
                 if bc != BO['chinh'] and st.button('Đặt làm bộ chính', type="primary", key='btn_bo_chinh'):
@@ -1042,17 +1041,7 @@ def _khoi_dgn():
                             st.rerun()
                         except ValueError as e:
                             st.error(thong_bao.cau_loi(e))
-        with hang.popover('', icon=':material/help:', help='Bộ bản đồ là gì, file nằm ở đâu'):
-            if KHO:
-                st.caption('Chế độ kho Drive: file .dgn ở dau_vao/ban_do/<bộ>/ của địa bàn trên kho, tờ đã đọc ở ban_do/<bộ>/. "Đọc" = kéo .dgn '
-                           'về vùng tạm trên máy này, MicroStation V8i (phải có trên máy này) mở ngầm, dựng ranh thửa, rồi đẩy mỗi tờ một JSON '
-                           'lên kho và xóa vùng tạm — mỗi bộ chỉ một máy đọc một lúc. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
-                           'bộ khác chỉ vẽ viền để so sánh. Xóa bộ / file trên kho: nhờ quản trị (Drive).')
-            else:
-                st.caption(f'Mỗi **bộ bản đồ** (trước / sau quy hoạch…) là một thư mục con: file .dgn ở {paths.rel(cfg.INPUT_BAN_DO)}\\<bộ>, '
-                           f'tờ đã đọc ở {paths.rel(cfg.BAN_DO_DIR)}\\<bộ>. "Đọc" = MicroStation V8i trên máy mở file ngầm, dựng ranh thửa và ghi '
-                           'mỗi tờ một file JSON — bản đồ vẽ từ JSON đó, không ghi gì đi nơi khác. Bộ chính là bộ tô màu Bước 1 và nhận cập nhật thực địa; '
-                           'bộ khác chỉ vẽ viền để so sánh.')
+        # Nút ? (giải thích bộ bản đồ, đường dẫn file) bỏ 04/11/2026 theo yêu cầu người dùng — giải thích ở Hướng dẫn / docs.
         if KHO:
             _hang_kho(hang)
         if not ma_bo:
@@ -1662,7 +1651,7 @@ with c_the:
                     _dong('Diện tích', f'{p["dien_tich_gd1"]} m²' if p.get('dien_tich_gd1') else '') +
                     _dong('Địa chỉ', p.get('dia_chi')) + _dong('Sheet', p.get('sheet_nguon')) +
                     (_dong('Tổ dân phố', p.get('tdp') + (f' (có cả ở {p["trung_tdp"]})' if p.get('trung_tdp') else '')) if p.get('tdp') else '')
-                    if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong kết quả Bước 1</span><b></b></div>'),
+                    if p.get('sheet_nguon') else '<div class="tt-dong"><span>Không có trong danh sách phân loại</span><b></b></div>'),
                     unsafe_allow_html=True)
                 st.markdown(_bang_dgn(p), unsafe_allow_html=True)
 
