@@ -596,7 +596,7 @@ class TestC5fKhoDayTaiLen:
         at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
         at.run()
         assert not at.exception, at.exception
-        next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value(('DC81.dgn', b'dgn', 'application/octet-stream')).run()
+        next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value(('DC81.dgn', b'dgn', 'application/octet-stream')).run()
         assert not at.exception, at.exception
         loi = [e.value for e in at.error if 'Không tải lên kho được' in e.value]
         assert loi and CHAN in loi[0], [e.value for e in at.error]
@@ -1957,7 +1957,7 @@ class TestC5bTaiLen:
         at.run()
         assert not at.exception, at.exception
         nd = bytes(5 * MB)
-        next(f for f in at.get('file_uploader') if f.key == 'up_dgn').set_value(('DC81.dgn', nd, 'application/octet-stream')).run()
+        next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value(('DC81.dgn', nd, 'application/octet-stream')).run()
         assert not at.exception, at.exception
         print(f'\nsau khi tải .dgn lên kho: trình quản lý còn {_con_giu(mgr_chung) / MB:.1f} MB | lệnh: {r.goi}')
         assert kg.k.doc_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn') == nd

@@ -808,14 +808,20 @@ def _chay_doc(ma_bo, args, cac_file):
         return thong_bao.cau_loi(e)
 
 
+def _khoa_up():
+    """Key hiện hành của ô tải .dgn (up_dgn_<n>): n tăng sau mỗi lần dùng file đã chọn để ô trống lại."""
+    return f'up_dgn_{st.session_state.get("up_dgn_n", 0)}'
+
+
 def _bat_dau_doc():
     """Chạy ngay dưới ô tải lên ở lượt vẽ sau khi chọn file (không trong callback, để thanh tiến độ tải lên kho hiện được): lưu vào
     dau_vao/ban_do/<bộ đang chọn>/ (tên trùng ghi đè; chế độ kho: tải lên kho từng file) rồi đọc ngay, không cần nút.
     → False khi bỏ vì tab khác vừa đổi địa bàn (giữ nguyên lượt vẽ để còn thấy cảnh báo), True khi trang cần vẽ lại."""
     from core import kho_ui
-    files = st.session_state.get('up_dgn') or []
+    files = st.session_state.get(_khoa_up()) or []
     if not files:
         return True
+    st.session_state['up_dgn_n'] = st.session_state.get('up_dgn_n', 0) + 1     # lượt vẽ sau ô tải lên trống (dù lưu được hay không)
     if st.session_state.get('dia_ban_doi_luot_nay') or st.session_state.get('dia_ban_chon_cua') not in (None, cfg.DIA_BAN):
         # Tab khác vừa đổi địa bàn (biến cả tiến trình) giữa lượt chọn file và lượt chạy này — app.py đã nạp lại trang theo địa bàn mới
         # (dia_ban_doi_luot_nay) nhưng file vẫn còn trong ô tải lên: không ghi .dgn / đọc trên địa bàn mới (rà soát RV-1 của T5-101)
@@ -825,6 +831,7 @@ def _bat_dau_doc():
         return False
     if runner.is_running():
         st.session_state['loi_doc'] = f'Đang chạy "{runner.label}", chờ xong hoặc bấm ⏹ Dừng rồi chọn file lại.'
+        kho_ui.bo_file_tai_len(files)       # ô đã trống, phải chọn lại: không giữ bytes trong bộ nhớ
         return True
     ma_bo = st.session_state.get('bo_dgn') or BO['chinh']
     tm = cfg.thu_muc_bo_ban_do(ma_bo)
@@ -973,13 +980,18 @@ def _khoi_dgn():
             moi = st.session_state.pop('bo_dgn_moi', None)
             if moi in BO['bo']:
                 st.session_state['bo_dgn'] = moi
+            # Mục ô chọn ghi "tên · N tờ": trình duyệt gửi lại NHÃN chữ của mục đã chọn, đọc xong số tờ đổi thì nhãn cũ ("Vũ Xá · 0 tờ")
+            # không khớp mục nào và ô về bộ chính (04/11/2026: tải 46 file vào Vũ Xá, đọc xong ô hiện Cẩm Lý) → lấy lại bộ vừa chọn
+            # từ bo_dgn_nho (khóa thường, không phải khóa ô)
             if st.session_state.get('bo_dgn') not in BO['bo']:
-                st.session_state['bo_dgn'] = BO['chinh']
+                nho = st.session_state.get('bo_dgn_nho')
+                st.session_state['bo_dgn'] = nho if nho in BO['bo'] else BO['chinh']
         # nút biểu tượng của hàng: CSS bỏ mũi tên ▾, cao bằng ô chọn ở app.py (.st-key-hang_bo_dgn — st.html ở đây sẽ đè toast lưu thửa)
         hang = st.container(horizontal=True, vertical_alignment='center', key='hang_bo_dgn')
         if BO['bo']:
             ma_bo = hang.selectbox('Bộ đang thao tác', list(BO['bo']), key='bo_dgn', label_visibility='collapsed', width='stretch',
                                    format_func=lambda m: f'{_ten_bo(m)} · {tong_to.get(m, 0)} tờ' + (' · bộ chính' if m == BO['chinh'] else ''))
+            st.session_state['bo_dgn_nho'] = ma_bo
         else:
             ma_bo = None
             hang.info('Chưa có bộ bản đồ nào. Bấm ＋ để thêm bộ (ví dụ "Trước quy hoạch" / "Sau quy hoạch") rồi tải .dgn vào.', width='stretch')
@@ -1058,11 +1070,12 @@ def _khoi_dgn():
         c1, c2 = st.columns([3, 1], vertical_alignment='bottom')
         if not DOC_DUOC:
             st.info(f'{LY_DO_KHONG_DOC}. Tờ đã đọc vẫn xem và cập nhật được; tải .dgn lên thì chỉ lưu file, đọc ở máy Windows.')
-        # nhãn ngắn, phần giải thích ở dấu ? (04/11/2026, bố cục gọn)
+        # nhãn ngắn, phần giải thích ở dấu ? (04/11/2026, bố cục gọn). Key đổi sau mỗi lần dùng (_bat_dau_doc) để ô trống lại: trước
+        # 04/11/2026 danh sách file vừa tải còn nằm trong ô, đổi bộ thì nhãn ghi bộ mới cạnh file của bộ cũ
         c1.file_uploader(f'Tải file .dgn {"lên kho " if KHO else ""}vào bộ "{_ten_bo(ma_bo)}"', type=['dgn'],
                          help=((f'Chọn là đọc ngay{" trên máy này" if KHO else ""}; cùng tên thì thay file cũ và đọc lại.') if DOC_DUOC
                                else 'Máy này chỉ lưu file, không đọc; cùng tên thì thay file cũ.'),
-                         accept_multiple_files=True, key='up_dgn', on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
+                         accept_multiple_files=True, key=_khoa_up(), on_change=lambda: st.session_state.update(doc_cho=True), disabled=dang_doc)
         if st.session_state.pop('so_to_xoa', False):    # lần đọc trước đã dùng số tờ: xóa ô TRƯỚC khi vẽ (docs/bao-tri.md mục 4)
             st.session_state['so_to_nhap'] = ''
         c2.text_input('Số tờ (tùy chọn)', key='so_to_nhap', disabled=dang_doc,
@@ -1110,7 +1123,7 @@ def _khoi_dgn():
         elif status['label'] == NHAN_DOC:
             kq = BD.ket_qua_doc(runner.tail(5000))
             cau, muc = BD.tom_tat_ket_qua(kq, status['returncode'], kho=KHO)
-            getattr(st, muc)(f'{cau} · {status["elapsed"]}')
+            getattr(st, muc)(f'Bộ "{_ten_bo(viec_bo or ma_bo)}" — {cau} · {status["elapsed"]}')   # ô chọn có thể đang ở bộ khác
             st.session_state['doc_xong_da_xem'] = runner.finished_count()     # thanh bên thôi nhắc "Đọc bản đồ xong"
             for l in kq['loi'][:20]:
                 st.markdown(f'- **{l["ten"]}**: {l["ly_do"]}' + (f' — *cách xử lý:* {l["goi_y"]}' if l['goi_y'] else ''))
@@ -1119,10 +1132,15 @@ def _khoi_dgn():
             if KHO and kq['xung_dot']:
                 st.warning(f'Lưu lên kho: {kq["luu_kho"]} — xem log để biết file nào.')
             if len(kq['to']) > 1:
+                # tăng dần theo số tờ (log ghi theo thứ tự đọc xong); cột Tờ là số để bấm tiêu đề cột cũng sắp 2 < 10 (04/11/2026)
+                so = all(t['to'].isdigit() for t in kq['to'])
                 with st.expander(f'Chi tiết {len(kq["to"])} tờ', expanded=False):
-                    st.dataframe(pd.DataFrame([{'Tờ': t['to'], 'File': t['file'], 'Thửa': t['so_thua'], 'Có số thửa': t['co_so'],
-                                                'Cảnh báo': t['canh_bao'], 'Lỗi': t['loi']} for t in kq['to']]),
-                                 hide_index=True, width='stretch')
+                    st.dataframe(pd.DataFrame([{'Tờ': int(t['to']) if so else t['to'], 'File': t['file'], 'Thửa': t['so_thua'],
+                                                'Có số thửa': t['co_so'], 'Cảnh báo': t['canh_bao'], 'Lỗi': t['loi']}
+                                               for t in sorted(kq['to'], key=lambda t: (not t['to'].isdigit(),
+                                                                                       int(t['to']) if t['to'].isdigit() else 0, t['to']))]),
+                                 hide_index=True, width='stretch',
+                                 column_config={'Tờ': st.column_config.NumberColumn(format='%d')} if so else None)
             _khung_log('Log lần đọc vừa rồi', status)
 
         # --- bảng file: chọn dòng rồi Đọc lại / Xóa
@@ -1296,7 +1314,8 @@ h2, h3 = c_the.columns([3, 2]) if len(phu_list) > 1 else (c_the, c_the)    # T�
 if st.session_state.get('to_doi') in to_list:                   # ô "Tờ" trên bản đồ gửi lên ở lượt trước (xem sau st_folium)
     st.session_state['to_hien'] = st.session_state.pop('to_doi')
 if 'to_hien' not in st.session_state or st.session_state['to_hien'] not in to_list:
-    st.session_state['to_hien'] = to_list[0]
+    # nhãn tờ đổi (đọc thêm bộ, đổi TDP) thì trình duyệt gửi nhãn cũ không khớp — giữ tờ đang xem (to_truoc), như ô chọn bộ
+    st.session_state['to_hien'] = st.session_state['to_truoc'] if st.session_state.get('to_truoc') in to_list else to_list[0]
 
 
 gd1 = {}
