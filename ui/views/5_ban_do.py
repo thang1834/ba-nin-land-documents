@@ -624,47 +624,52 @@ class BanDoTuongTac(MacroElement):
             map.addControl(new LopBo());
             map.addControl(new LoaiBanDo());
             map.addControl(new HuongDan());
-            // Toàn màn hình = iframe của bản đồ phủ kín cửa sổ trình duyệt (cùng origin nên sửa được style của frameElement). Không dùng
-            // Fullscreen API vì đổi tờ làm Streamlit vẽ lại iframe → mất toàn màn hình; cách này đọc CAI.full ở localStorage và bật lại.
+            // Toàn màn hình = iframe của bản đồ phủ kín cửa sổ trình duyệt (cùng origin nên với được trang cha). Không dùng Fullscreen API
+            // vì đổi tờ làm Streamlit vẽ lại iframe → mất toàn màn hình; cách này đọc CAI.full ở localStorage và bật lại.
+            // Cột phải (Cần quy chủ + thẻ thửa, widget Streamlit ở trang cha) cũng ghim cố định bên phải để bấm thửa vẫn sửa được.
+            // Ghim bằng LỚP trên <html> của trang cha + CSS chèn một lần vào <head> trang cha (04/11/2026, người dùng báo thanh bên trái
+            // "hiện ra rồi ẩn đi"): đổi tờ / bộ thì key st_folium đổi, Streamlit thay iframe mới — trước đây style gắn thẳng lên
+            // frameElement nên iframe mới nằm ở chỗ thường ~0,4 s (thanh bên trái, đầu trang lộ ra) tới khi script của nó chạy datFull;
+            // lớp trên <html> còn nguyên qua lần thay đó nên iframe mới ghim ngay lúc chèn. Khung cuộn 560 px trong cột (st.container
+            // height=560, key cot_phai) bỏ chiều cao cố định khi toàn màn hình — không thì nội dung cắt ở 560 px và cuộn riêng.
             var CAO_GOC = map.getContainer().style.height;
-            // Cột phải (thông tin thửa + ô cập nhật, là widget Streamlit ở trang cha) cũng ghim cố định bên phải để bấm thửa vẫn sửa được.
             var COT_PHAI = '30vw';
+            var TRANG = window.parent.document, GOC = TRANG.documentElement;
+            var SEL_FR = 'iframe[title="streamlit_folium.st_folium"]', SEL_COT = '[data-testid="stColumn"]:has(.st-key-cot_phai)';
+            function datCssFull() {                              // chèn / làm mới CSS ở <head> trang cha, lần đầu bật toàn màn hình
+                var cssFull = TRANG.getElementById('bdk-full-css');
+                if (!cssFull) { cssFull = TRANG.createElement('style'); cssFull.id = 'bdk-full-css'; TRANG.head.appendChild(cssFull); }
+                cssFull.textContent =     // dưới #portal (menu chọn) 1000110, trên header 999990
+                'html.bdk-full ' + SEL_FR + '{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;' +
+                    'z-index:1000000!important;background:#fff!important}' +
+                'html.bdk-full.bdk-full-cot ' + SEL_FR + '{width:calc(100vw - ' + COT_PHAI + ')!important}' +
+                'html.bdk-full:not(.bdk-full-cot) ' + SEL_COT + '{display:none!important}' +
+                'html.bdk-full.bdk-full-cot ' + SEL_COT + '{position:fixed!important;inset:0 0 0 auto!important;width:' + COT_PHAI + '!important;' +
+                    'height:100vh!important;overflow:auto!important;padding:40px 16px 12px!important;z-index:1000001!important;' +
+                    'box-shadow:-4px 0 16px rgba(0,0,0,.12)!important;background:#fff!important}' +
+                'html.bdk-full.bdk-full-cot .st-key-cot_phai{height:auto!important;max-height:none!important;overflow:visible!important}';
+            }
             function datFull(bat) {
-                var fr = window.frameElement; if (!fr) return;
+                if (!window.frameElement) return;
                 CAI.full = !!bat; ghi();
-                var hang = fr.closest('[data-testid="stHorizontalBlock"]'), cot = hang && hang.children[1];
-                // Khung cuộn 560 px trong cột (st.container(height=560), key cot_phai): toàn màn hình thì bỏ chiều cao cố định — không thì
-                // nội dung cắt ở 560 px và cuộn riêng dù cột cao hết màn hình (04/11/2026, người dùng báo); cột (overflow auto) tự cuộn.
-                var khung = cot && cot.querySelector('.st-key-cot_phai');
-                [fr, cot, khung].forEach(function (el) { if (el) ['position', 'inset', 'width', 'height', 'max-height', 'z-index', 'background', 'overflow', 'padding', 'box-shadow', 'display'].forEach(function (k) { el.style.removeProperty(k); }); });
+                if (bat) datCssFull();
+                var cot = TRANG.querySelector(SEL_COT), hienCot = !!(cot && CAI.cot);
+                GOC.classList.toggle('bdk-full', !!bat); GOC.classList.toggle('bdk-full-cot', !!(bat && hienCot));
+                // nút × luôn tạo lại: cột phải còn nguyên khi iframe bị thay (đổi tờ) nên nút cũ mang hàm của iframe đã bỏ — bấm không ăn
                 var nutDong = cot && cot.querySelector('.bdk-dong'); if (nutDong) nutDong.remove();
-                var hienCot = !!(cot && CAI.cot);
-                if (bat) {
-                    fr.style.setProperty('position', 'fixed', 'important'); fr.style.setProperty('inset', '0', 'important');
-                    fr.style.setProperty('width', hienCot ? 'calc(100vw - ' + COT_PHAI + ')' : '100vw', 'important'); fr.style.setProperty('height', '100vh', 'important');
-                    fr.style.setProperty('z-index', '1000000', 'important'); fr.style.setProperty('background', '#fff', 'important');   // dưới #portal (menu chọn) 1000110, trên header 999990
-                    if (cot && !hienCot) cot.style.setProperty('display', 'none', 'important');
-                    if (hienCot) {
-                        nutDong = window.parent.document.createElement('button');
-                        nutDong.className = 'bdk-dong'; nutDong.title = 'Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại'; nutDong.textContent = '×';
-                        nutDong.style.cssText = 'position:absolute;top:6px;right:10px;width:30px;height:30px;border:none;border-radius:50%;background:rgba(128,128,128,.15);font:20px/30px sans-serif;cursor:pointer;z-index:1';
-                        nutDong.onclick = function () { CAI.cot = false; ghi(); datFull(true); };
-                        cot.appendChild(nutDong);
-                        cot.style.setProperty('position', 'fixed', 'important'); cot.style.setProperty('inset', '0 0 0 auto', 'important');
-                        cot.style.setProperty('width', COT_PHAI, 'important'); cot.style.setProperty('height', '100vh', 'important');
-                        cot.style.setProperty('overflow', 'auto', 'important'); cot.style.setProperty('padding', '40px 16px 12px', 'important');
-                        cot.style.setProperty('z-index', '1000001', 'important'); cot.style.setProperty('box-shadow', '-4px 0 16px rgba(0,0,0,.12)', 'important');
-                        cot.style.setProperty('background', getComputedStyle(window.parent.document.body).backgroundColor, 'important');
-                        if (khung) { khung.style.setProperty('height', 'auto', 'important'); khung.style.setProperty('max-height', 'none', 'important');
-                                     khung.style.setProperty('overflow', 'visible', 'important'); }
-                    }
+                if (bat && hienCot) {
+                    nutDong = TRANG.createElement('button');
+                    nutDong.className = 'bdk-dong'; nutDong.title = 'Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại'; nutDong.textContent = '×';
+                    nutDong.style.cssText = 'position:absolute;top:6px;right:10px;width:30px;height:30px;border:none;border-radius:50%;background:rgba(128,128,128,.15);font:20px/30px sans-serif;cursor:pointer;z-index:1';
+                    nutDong.onclick = function () { CAI.cot = false; ghi(); datFull(true); };
+                    cot.appendChild(nutDong);
                 }
                 map.getContainer().style.height = bat ? '100vh' : CAO_GOC;   // st_folium đặt height cố định (560px) → phủ kín khi toàn màn hình
                 document.querySelector('.leaflet-bar a[title^="Toàn màn hình"]').classList.toggle('bat', !!bat);
                 document.querySelector('.leaflet-bar a[title^="Bảng thửa"]').classList.toggle('bat', !!(bat && hienCot));
                 setTimeout(function () { map.invalidateSize(); capNhatSwipe(); }, 50);
             }
-            if (CAI.full) datFull(true);
+            if (CAI.full) datFull(true); else if (GOC) GOC.classList.remove('bdk-full', 'bdk-full-cot');   // lớp sót lại (tab khác tắt)
             // Bản đồ nằm trong tab "Bản đồ" của trang (04/11/2026): iframe vẽ lại lúc tab đang ẩn thì Leaflet đo cỡ 0 — hiện lại thì tính lại.
             if (window.ResizeObserver) new ResizeObserver(function () { map.invalidateSize(); }).observe(map.getContainer());
             L.control.scale({imperial: false, metric: true}).addTo(map);
