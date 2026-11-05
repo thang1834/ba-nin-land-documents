@@ -410,5 +410,7 @@ Snapshot riêng `scan-ai-codex-desk-session-5c9vi4zy`, có `source-hashes.json`:
 
 **Test mới:** `settingsAreFixedWhenShutterIsPressed` ở core; `review-tests/AppDeskLifecycleTests.swift` 5 ca chạy trong harness, tiền tố `SMARTDOC_ROOT` là `CodexDeskApp-`, dùng câu trả lời quyền giả và ảnh giả, không chạm camera. Đã thử gỡ guard `generation` và gỡ `prepare` trên bản chép harness: test đỏ đúng chỗ, sau đó trả lại. Mọi suite harness PASS: lifecycle 5/5, `CodexDeskAppModelTests` 3/3, `AppViewedKindTests` 5/5, routing 3/3, recovery 1/1, scan routing 1/1.
 
+**Gói mới:** `build/candidate-1.0.6-b24/`, build 24, 14/14 kiểm tra gói, `update-check` NHẬN. Bản build 22 và `release/` không bị đụng tới, nên GUI đang chạy của Codex không bị ảnh hưởng. Bản này gồm cả khóa nút; kiểm GUI phần khóa trên bản này.
+
 **Đúng phạm vi đã nói:** chưa mô phỏng phần cứng; phần `AVCaptureSession` thật vẫn NOT RUN.
 
