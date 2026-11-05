@@ -10,6 +10,8 @@ Bước 5: Xuất báo cáo thu thập theo mẫu Excel từ kết quả OCR Đ�
          LibreOffice để đối chiếu).
 
 Giá trị trong ra_soat.xlsx là giá trị nhập; ô khác giá trị máy đọc được ghi cũ → mới vào DoiChieu.
+Mẫu (05/11/2026): template BIEU 01 người dùng gửi (bản trắng ở data/templates/excel), cột theo quy định nhập cachnhap.txt — giữ công thức
+của mẫu ở Y, AC, AD, AH, AI, AM, AN, AX, BA, BC, BD, BG, BI, BJ (BC/BD chỉ khi I là CCCD 12 số); báo cáo thêm sheet DoiChieu.
 
 Chạy trên kho Drive (bộ chạy chay_tren_kho.py): đọc bảng rà soát thẳng trên Google Sheet dot/<mã phiên>/ra_soat (--ra-soat <tên bảng>
 chọn bảng khác của phiên, ví dụ ra_soat_moi_20261026_101500); JSON hồ sơ, manifest, tong_ket do bộ chạy kéo về (không kéo ảnh trang).
@@ -17,8 +19,8 @@ Dòng "Loại bỏ" không vào báo cáo (liệt kê ở DoiChieu, STT trống)
 
 Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn cột C, D, I, J (chốt 23/10/2026). Hai chế độ:
   mặc định        chỉ xuất khi mọi dòng đạt chuẩn; còn dòng chưa đạt thì dừng, không tạo file.
-  --tach-chua-dat xuất dòng đạt chuẩn vào Data gốc / Đã quét hoàn chỉnh (Xem lại thông tin trống); dòng chưa đạt
-                  (chưa kiểm hoặc thiếu C/D/I/J) sang sheet "Chưa đạt chuẩn" cùng cột với Data gốc + cột lý do.
+  --tach-chua-dat xuất dòng đạt chuẩn vào BIEU 01; dòng chưa đạt (chưa kiểm hoặc thiếu C/D/I/J) sang sheet "Chưa đạt chuẩn"
+                  cùng cột với BIEU 01 + cột lý do.
 
 Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
@@ -30,7 +32,7 @@ dụng"), Mã hồ sơ điền khi ô trống (ô đã có mã khác giữ nguy�
 ghi. Chưa có sổ, chế độ kho, sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
 
 Xuất kèm thư mục hồ sơ (05/11/2026, --xuat-ho-so): chép file GCN/GT (theo manifest.json của phiên: mục 'ok', loại GCN/GT, nằm ở
-ho_so/<Mã>/) của mọi hồ sơ có dòng trong Data gốc vào thư mục <tên báo cáo>_ho_so/ cạnh file báo cáo:
+ho_so/<Mã>/) của mọi hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh file báo cáo:
   theo-ho-so  mỗi hồ sơ một thư mục con <Mã hồ sơ>/ (ví dụ "AA 123456/"), giữ tên file gốc
   chung       mọi file chung một thư mục; tên file chưa mở đầu bằng mã hồ sơ thì thêm "<Mã> - " phía trước
 Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc. Chưa chạy trên kho Drive.
@@ -148,8 +150,10 @@ def merge_review(json_rows, reviewed, lech=None):
         base['_issues'] = notes + base['_issues']     # ghi chú người kiểm đứng trước cảnh báo máy
         base['_phan_loai'] = validate.classify(base)
         validate.ap_dung_dia_chi_bddc(base)           # X/B/V/W tính lại theo giá trị sau rà soát
-        if base['_dia_chi_chua_2_cap'] and not any(i.startswith('Địa chỉ thửa chưa chuyển') for i in base['_issues']):
-            base['_issues'].append('Địa chỉ thửa chưa chuyển được sang 2 cấp: ' + base['_dia_chi_chua_2_cap'])
+        # AB/AG/AL phải đúng chữ danh sách chọn của mẫu: ô trống / ngoài danh sách (bảng rà soát trước 05/11/2026 ghi nguyên văn GCN)
+        # → tính theo sổ đỏ/sổ hồng + loại đất; ô người kiểm chọn đúng danh sách giữ nguyên
+        for c, cu, moi in validate.ap_dung_nguon_goc(base, giu_trong_danh_sach=True):
+            base['_issues'].append(f'{c} tính theo sổ đỏ/sổ hồng (ngày cấp) và loại đất: {_fmt(cu)} → {moi}')
         # Lý do chưa đạt chuẩn: chưa kiểm (giá trị máy đọc, chưa đối chiếu ảnh) và/hoặc thiếu C/D/I/J
         ly_do = []
         if rec['_trang_thai'] != review.STATUS_DA:
@@ -400,7 +404,7 @@ def xuat_thu_muc_ho_so(tep, dich, cach):
 
 
 def _xuat_ho_so(cach, nguon, out_path):
-    """Bước [6]: chép file GCN/GT của hồ sơ trong Data gốc vào <tên báo cáo>_ho_so/ cạnh báo cáo. nguon: [(ho_so_dir, manifest,
+    """Bước [6]: chép file GCN/GT của hồ sơ trong BIEU 01 vào <tên báo cáo>_ho_so/ cạnh báo cáo. nguon: [(ho_so_dir, manifest,
     [mã hồ sơ])] theo phiên. Lỗi chỉ cảnh báo — báo cáo đã ghi. → (thư mục | None, tóm tắt cho _kiem.json)."""
     print('\n[6] Xuất kèm thư mục hồ sơ (chép file GCN/GT, không đổi file gốc)...')
     tep, cac_ma = {}, []
@@ -450,12 +454,12 @@ def main():
     parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx; trên kho: tên bảng của phiên) — '
                                                         'chỉ với một phiên; báo cáo gom dùng ra_soat.xlsx của từng phiên')
     parser.add_argument('--tach-chua-dat', action='store_true',
-                        help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J); dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
+                        help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J) vào BIEU 01; dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
     parser.add_argument('--khong-cap-nhat-so', action='store_true',
                         help='Không đánh dấu "Đã thu GCN" / Mã hồ sơ vào sổ theo dõi sau khi xuất')
     parser.add_argument('--xuat-ho-so', choices=XUAT_HO_SO, default=None,
-                        help='Chép kèm file GCN/GT của hồ sơ có dòng trong Data gốc vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
+                        help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
                              'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
     args = parser.parse_args()
@@ -496,8 +500,8 @@ def main():
     info, problems = excel_report.check_template(template)
     if problems:
         raise SystemExit('✗ Mẫu không đạt:\n  - ' + '\n  - '.join(problems))
-    print(f'   ✓ 6 sheet đúng, cột B/C/D/I/J đúng vị trí; công thức mẫu ở {len(info["formulas"])} cột; '
-          f'dữ liệu phiên cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
+    print(f'   ✓ Sheet {excel_report.SHEET_DATA}, tiêu đề cột đúng vị trí; công thức mẫu ở {len(info["formulas"])} cột '
+          f'({", ".join(info["formulas"])}); dòng dữ liệu cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
     all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
@@ -555,7 +559,7 @@ def main():
     out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
-    print(f'   ✓ Data gốc {extra["dong"]} dòng; Đã quét hoàn chỉnh {extra["du_CDIJ"]}; Xem lại thông tin {extra["can_bo_sung"]}'
+    print(f'   ✓ {excel_report.SHEET_DATA} {extra["dong"]} dòng ({extra["du_CDIJ"]} hoàn chỉnh; {extra["can_bo_sung"]} cần bổ sung, tô vàng)'
           + (f'; Chưa đạt chuẩn {extra["chua_dat"]} (sheet riêng)' if chua_dat else ''))
 
     print('\n[4] Tính lại công thức trên bản sao (LibreOffice) và kiểm...')
@@ -598,7 +602,7 @@ def main():
           f'dòng đạt chuẩn {extra["dong"]} (loại bỏ khi rà soát {len(removed)}); có ghi chú phải kiểm {stats["dong_co_van_de"]}')
     if chua_dat:
         print(f'   ⚠ {len(chua_dat)} dòng chưa đạt chuẩn (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}) nằm ở sheet "Chưa đạt chuẩn", '
-              'KHÔNG có trong Data gốc: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
+              f'KHÔNG có trong {excel_report.SHEET_DATA}: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
     print('=' * 80)
 
 

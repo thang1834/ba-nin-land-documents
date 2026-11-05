@@ -233,7 +233,7 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
                                              for i in _bang(td['RA_SOAT'])})        # Chợ Sa: không V/W, không T/U để suy
     so = _so(dia_ban_tam, '5_12', '5_13')
     out = _b5(monkeypatch, capsys, '--ca-xa')
-    assert 'Thôn chưa có phiên OCR xong, không có trong báo cáo: Tứ Sơn' in out and 'Data gốc 2 dòng' in out, out[-2500:]
+    assert 'Thôn chưa có phiên OCR xong, không có trong báo cáo: Tứ Sơn' in out and 'BIEU 01 2 dòng' in out, out[-2500:]
     bc = list(config.BAO_CAO_OCR_DIR.glob('BaoCao_ThuThap_OCR_p_*.xlsx'))
     assert len(bc) == 1, list(config.BAO_CAO_OCR_DIR.iterdir())
     kiem = json.loads(next((config.BAO_CAO_OCR_DIR / 'log').glob('*_kiem.json')).read_text(encoding='utf-8'))

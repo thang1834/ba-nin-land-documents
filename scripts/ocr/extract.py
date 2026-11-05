@@ -757,7 +757,7 @@ def merge_cards(cards):
 # GCN: giấy chứng nhận (tìm nhãn trên text đã bỏ dấu, lấy nguyên văn từ text gốc)
 # ----------------------------------------------------------------------------
 SERIAL_LABEL_F = re.compile(r'(?:so\s*)?phat\s*han[hk]\s*[:.\-\s]*([a-z]{1,2}\s?[a-z0-9]{2,3}\s?\d{3,6})')
-SERIAL_RE = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2}\s?\d{6,8})(?![0-9]|\.\d)')   # bỏ tọa độ "X 2355053.74" ở sơ đồ thửa
+SERIAL_RE = re.compile(r'(?<![A-ZĐ0-9])([A-ZĐ]{1,2}\s?\d{6,8})(?![0-9]|\.\d)')   # bỏ tọa độ "X 2355053.74" ở sơ đồ thửa; "Đ 790801"
 SO_VAO_SO_F = re.compile(r'vao\s*so.{0,80}?(?<![a-z0-9])([a-z]{1,2}\s?\d{3,6}(?:/[a-z]+)?|\d{4,6})', re.DOTALL)
 # Số vào sổ viết tay đè lên dòng chấm: "CN. 1929", "CN...1930", "CH..6.5.1" → chữ + số, bỏ dấu chấm/khoảng trắng xen giữa
 SO_VAO_SO_DOT_F = re.compile(r'vao\s*so[^\n]{0,60}?(?<![a-z0-9])([a-z]{1,2})[\s.]{0,6}(\d(?:[\s.]?\d){2,5})(?!\d)')
@@ -799,9 +799,28 @@ THOI_HAN_F = re.compile(r'thoi\s*han\s*s[a-z]{1,3}\s*dung\s*[:.]*\s*([^\n]+)')
 NGUON_GOC_F = re.compile(r'nguon\s*goc\s*su\s*dung\s*[:.]*\s*([^\n]+)')
 # Địa chỉ THỬA ĐẤT: không lấy "Địa chỉ thường trú" của chủ (chuẩn hóa 2 cấp cần địa chỉ thửa) và không dính "Sổ địa chính: Trang…"
 DIA_CHI_F = re.compile(r'dia\s*chi(?!nh)\s*(?!thuong\s*tru)(?:thua\s*dat)?\s*[:.]+\s*([^\n]+)')
-OWNER_RE = re.compile(r'(?<![A-Za-zĐđÀ-ỹ])([Hh][ộo]\s+[ôoÔO]ng|[Hh][ộo]\s+[bB][àa]|[ÔOôo]ng|[Bb][àa])\s*[:.]?\s*'
+OWNER_RE = re.compile(r'(?<![A-Za-zĐđÀ-ỹ])([Hh][ộo]\s+[ôoÔO]ng|[Hh][ộo]\s+[bB][àa]|[ÔOôo]ng|[Bb][àa])\s*[:.]?[ \t]*\|?[ \t]*'
                       r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
-# tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Sơn") vẫn nhận
+# tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Sơn") vẫn nhận; mẫu 2006 LLM chép dạng bảng
+# "Hộ ông: | Ngô Văn Lộc | Sinh năm: 1962" → cho phép một dấu "|" giữa danh xưng và tên (05/11/2026)
+# Dòng chủ ghi "Hộ gia đình: Ông A ..." (cachnhap 05/11/2026: M = Hộ gia đình) — chỉ tính khi ngay sau là Ông/Bà, không tính "hộ gia
+# đình" trong ghi chú / nguồn gốc / biến động ("phân chia QSD đất chung của hộ gia đình cho ông …")
+HO_GIA_DINH_F = re.compile(r'(?<![a-z])ho\s*gia\s*dinh\s*[:.,]?[ \t]*\|?[ \t]*(?:gom\s*[:.]?\s*)?(?:ong|ba)\b')
+HO_GIA_DINH_LOAI_F = re.compile(r'(?:chung\s*cua|phan\s*chia|tai\s*san|cho)\s*$')
+# Địa chỉ thường trú của chủ trên GCN (cột L, giữ nguyên như GCN): "Địa chỉ thường trú: Thôn Triệu - Đan Hội - Huyện Lục Nam - …"
+THUONG_TRU_F = re.compile(r'(?:dia\s*chi\s*)?(?:thuong\s*tru|noi\s*thuong\s*tru)(?:\s*tai)?\s*[:.]+[ \t]*\|?[ \t]*([^\n|;]+)')
+# Địa chỉ người nhận trong dòng biến động: "…, Địa chỉ thường trú: thôn Triệu, xã Đan Hội, …; tại mã hồ sơ …" / "Địa chỉ tại thôn …"
+DIA_CHI_NHAN_F = re.compile(r'(?:dia\s*chi(?:\s*thuong\s*tru)?|thuong\s*tru)(?:\s*tai)?\s*[:.]?\s*'
+                            r'((?:thon|xom|tdp|to\s*dan\s*pho|khu|so\s*nha|ap|lang)\b[^;|\n]*?)'
+                            r'(?=\s*(?:[;|]|$|\.(?:\s|$)|,?\s*(?:tai|theo)\s*(?:ma\s*)?ho\s*so))')
+# Đính chính HỌ TÊN ở trang Những thay đổi (cột H lấy tên đã đính chính): "Nội dung tên đệm của chủ sử dụng đất … là: ông Trịnh Văn Lạn
+# có sai sót. Nay đính chính lại là: ông Trịnh Xuân Lạn", "Đính chính nội dung họ tên của bà … từ bà A thành bà B"
+DINH_CHINH_TEN_KW_F = re.compile(r'ten\s*ho|ho\s*(?:va\s*)?ten|ten\s*dem|ten\s*goi|noi\s*dung\s*ten')
+DINH_CHINH_TEN_SEP_F = re.compile(r'(?:dinh\s*chinh(?:\s*lai)?\s*(?:la|thanh)|(?<![a-z])thanh(?![a-z]))\s*[:.]?\s*')
+TEN_SAU_F = re.compile(r'(?:(?:[Hh][ộo]\s+)?(?:[ÔOôo]ng|[Bb][àa])\s*[:.]?\s*)?'
+                       r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
+# GCN mẫu mới ghi "Mảnh trích đo (số) 09-2016" thay cho tờ bản đồ: không phải số tờ → T trống, U vẫn là số thửa (cachnhap 05/11/2026)
+MANH_TRICH_DO_F = re.compile(r'manh\s*trich\s*do')
 # Mẫu 2003 (UBND huyện cấp): "Hộ ông (bà) : Tống Văn Thu+Vũ Thị Điểm" — nhiều tên nối bằng "+", "và" hoặc ","
 HO_ONG_BA_F = re.compile(r'ho\s*ong\s*\(\s*ba\s*\)\s*[:.]?\s*([^\n]+)')
 # Mẫu 2003: bảng "Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm",
@@ -832,15 +851,40 @@ BANG_2009_COT = (('to', r'to\s*ban\s*do'), ('thua', r'thua'), ('dt', r'dien\s*ti
 TONG_DT_F = re.compile(r'tong\s*dien\s*tich\s*[:.]*\s*(\d[\d.,]*)')
 SO_O_RE = re.compile(r'\d{1,5}[a-z]?')            # ô tờ / thửa
 DT_O_RE = re.compile(r'\d[\d.,]*')                # ô diện tích
-SINH_NAM_F = re.compile(r'sinh\s*n[aă]m\s*[:.]*\s*(\d{4})')
+SINH_NAM_F = re.compile(r'(?:sinh\s*n[aă]m|n[aă]m\s*sinh)\s*[:.]*\s*\|?\s*(\d{4})')   # "Sinh năm: 1962" / mẫu 2006 "Năm sinh: 1964"
 NGAY_SINH_GCN_F = re.compile(r'(?:sinh\s*ngay|ngay\s*sinh)\s*[:.]*\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{4})')
 # 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
 GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}(\d{12}|\d{9}|\d{3}\s\d{3}\s\d{3})')   # "120 988 444" in cách quãng
 DINH_CHINH_F = re.compile(r'(?:so\s*giay\s*to|cccd|can\s*cuoc|cmnd)\s*cua\s*(?:ong|ba)\s+([^,\n]{3,40}?)\s*(?:,|co\s*sai)'
                           r'.{0,80}?dinh\s*chinh.{0,60}?(\d{12}|\d{9})', re.DOTALL)
 AMEND_HEAD_F = re.compile(r'nhung\s*thay\s*do[iu]\s*sau\s*khi\s*cap')
+# Phần Những thay đổi hết ở dòng cuối trang IV "Người được cấp Giấy chứng nhận không được sửa chữa, tẩy xóa…" hoặc ở quốc hiệu của trang
+# kế: GCN mẫu 2009 quét trang đôi (bìa sau IV + bìa trước I) LLM chép thành một trang "IV … CỘNG HÒA … I. Tên người sử dụng đất: Bà …" —
+# chủ ở bìa trước không phải người trong biến động (05/11/2026; trước đó 87/368 hồ sơ An Đức mất tên chủ trên GCN)
+AMEND_FOOTER_F = re.compile(r'nguoi\s*duoc\s*cap\s*giay\s*chung\s*nhan\s*khong\s*duoc\s*sua\s*chua[^\n]*')
+QUOC_HIEU_F = re.compile(r'cong\s*hoa\s*xa\s*hoi\s*chu\s*nghia')
+
+
+def vung_bien_dong(ft):
+    """(đầu, cuối) của phần Những thay đổi trên text đã fold (từ tiêu đề tới hết dòng "Người được cấp … không được sửa chữa…" hoặc tới
+    quốc hiệu kế tiếp), hoặc None khi trang không có phần đó."""
+    m = AMEND_HEAD_F.search(ft)
+    if not m:
+        return None
+    het = [len(ft)]
+    if (x := AMEND_FOOTER_F.search(ft, m.end())):
+        het.append(x.end())
+    if (x := QUOC_HIEU_F.search(ft, m.end())):
+        het.append(x.start())
+    return m.start(), min(het)
+
+
+def _trong_bd(vung, pos):
+    """Vị trí pos nằm trong phần Những thay đổi (vung_bien_dong)."""
+    return vung is not None and vung[0] < pos < vung[1]
 # Câu chuyển quyền trong phần biến động (khi LLM bỏ dòng ngày, vẫn tách được từng sự kiện theo thứ tự in)
-TRANSFER_KW_RE = re.compile(r'tang\s*cho|(?:de\s*)?thua\s*ke\s*cho|chuyen\s*nhuong\s*cho|nhan\s*chuyen\s*nhuong|thanh\s*tai\s*san\s*rieng\s*cua')
+TRANSFER_KW_RE = re.compile(r'tang\s*cho|(?:de\s*)?thua\s*ke(?:\s*quyen\s*su\s*dung\s*dat)?\s*cho|chuyen\s*nhuong\s*cho|nhan\s*chuyen\s*nhuong'
+                            r'|thanh\s*tai\s*san\s*rieng\s*cua|phan\s*chia[^|\n]{0,60}?(?<![a-z])cho(?![a-z])')
 AMEND_DATE_RE = re.compile(r'(?<!\d)(\d{1,2}\s?/\s?\d{1,2}\s?/\s?\d{4})(?!\d)')
 LAND_CODE_RE = re.compile(r'\b(ONT|ODT|CLN|LUC|LUK|BHK|NTS|HNK|RSX|CHN|LUA|NKH|DGT|SKC|LNQ)\b')
 MDSD_TO_CODE = {'dat o tai nong thon': 'ONT', 'dat o tai do thi': 'ODT', 'dat trong cay lau nam': 'CLN',
@@ -968,9 +1012,21 @@ def _bang_2009(t, ft):
     return out, (hm.start(), hm.end())
 
 
-def _owners_from(prx, ftx, amend_pos):
-    """Người sử dụng đất trên một bản text (chính hoặc phụ): tiền tố Ông/Bà/Hộ + tên, kèm năm sinh (ngày sinh đủ nếu GCN in), số giấy tờ."""
+def _ho_gia_dinh_pos(ftx, vung):
+    """Vị trí nhãn "Hộ gia đình: Ông/Bà …" ở phần cấp (trước Những thay đổi); bỏ "… chung của hộ gia đình cho ông …"."""
+    return [m.start() for m in HO_GIA_DINH_F.finditer(ftx)
+            if not _trong_bd(vung, m.start()) and not HO_GIA_DINH_LOAI_F.search(ftx[max(0, m.start() - 25):m.start()])]
+
+
+THUA_DAT_HEAD_F = re.compile(r'thua\s*dat')
+
+
+def _owners_from(prx, ftx, vung):
+    """Người sử dụng đất trên một bản text (chính hoặc phụ): tiền tố Ông/Bà/Hộ + tên, kèm năm sinh (ngày sinh đủ nếu GCN in), số giấy tờ,
+    địa chỉ thường trú (chủ ở trang cấp: dòng "Địa chỉ thường trú" đứng sau gần nhất, trước phần thửa đất — mẫu 2006/2019 ghi một dòng
+    chung sau các chủ) và cờ ho_gia_dinh (đứng sau nhãn "Hộ gia đình: Ông/Bà …")."""
     out = []
+    ho_gd = _ho_gia_dinh_pos(ftx, vung)
     for m in OWNER_RE.finditer(prx.text):
         f = field_span(prx, m.start(2), m.end(2), re.sub(r'\s+', ' ', m.group(2).strip()))
         f['tien_to'] = m.group(1)
@@ -985,7 +1041,15 @@ def _owners_from(prx, ftx, amend_pos):
         idm = GCN_ID_F.search(after)
         f['so_giay_to'] = re.sub(r'\s', '', idm.group(1)) if idm else ''
         f['la_ho'] = m.group(1).lower().startswith('h')
-        f['trong_bien_dong'] = amend_pos is not None and m.start() > amend_pos
+        f['trong_bien_dong'] = _trong_bd(vung, m.start())
+        f['ho_gia_dinh'] = not f['trong_bien_dong'] and any(p <= m.start() for p in ho_gd)
+        f['dia_chi'] = ''
+        if not f['trong_bien_dong']:
+            stop = THUA_DAT_HEAD_F.search(ftx, m.end())
+            het = min(stop.start() if stop else len(ftx), vung[0] if vung and vung[0] > m.end() else len(ftx), m.end() + 700)
+            tm = THUONG_TRU_F.search(ftx, m.end(), max(het, m.end()))
+            if tm:
+                f['dia_chi'] = re.sub(r'\s+', ' ', prx.text[tm.start(1):tm.end(1)]).strip(' .,')
         out.append(f)
     return out
 
@@ -1027,9 +1091,9 @@ def _all_f(pr, ft, regex, group=1, conv=None, bo=()):
 
 
 def _chuan_serial(raw):
-    """Số phát hành về dạng "CV 318011": chữ hoa + một dấu cách + số (LLM có lúc chép "Y945044", "cv 318011")."""
+    """Số phát hành về dạng "CV 318011": chữ hoa + một dấu cách + số (LLM có lúc chép "Y945044", "cv 318011"); chữ Đ giữ ("Đ 790801")."""
     v = re.sub(r'\s+', ' ', (raw or '').strip().upper())
-    return re.sub(r'^([A-Z]{1,2})\s*(\d+)$', r'\1 \2', v)
+    return re.sub(r'^([A-ZĐ]{1,2})\s*(\d+)$', r'\1 \2', v)
 
 
 def _digits_close(a, b):
@@ -1048,6 +1112,34 @@ def _ten_sau_chuyen_quyen_cuoi(content):
     if not marks:
         return []
     return [re.sub(r'\s+', ' ', m.group(2)) for m in OWNER_RE.finditer(content[marks[-1].start():])]
+
+
+def _dinh_chinh_ten(pr, base, het=None):
+    """Đính chính họ tên trong phần Những thay đổi (text từ vị trí base) → [{'cu', 'moi', 'src'}]: sau nhãn tên ("họ tên", "tên đệm",
+    "tên họ"…) có "đính chính (lại) là/thành" hoặc "thành" rồi một tên viết hoa (có thể kèm Ông/Bà) — tên mới; tên cũ là người Ông/Bà
+    nhắc cuối cùng trước đó (có thể trống: "đính chính lại là Lê Thị Minh Hưng"). Đính chính năm sinh / số giấy tờ không có nhãn tên
+    nên không vào đây."""
+    t = pr.text
+    ft = fold(t)
+    out = []
+    cuoi = len(ft) if het is None else het
+    for kw in DINH_CHINH_TEN_KW_F.finditer(ft, base, cuoi):
+        het = min(cuoi, kw.end() + 260)
+        if 'dinh chinh' not in re.sub(r'\s+', ' ', ft[max(base, kw.start() - 120):het]):
+            continue
+        for sep in DINH_CHINH_TEN_SEP_F.finditer(ft, kw.end(), het):
+            sau = TEN_SAU_F.match(t, sep.end())
+            if not sau:
+                continue
+            moi = re.sub(r'\s+', ' ', sau.group(1)).strip()
+            truoc = [re.sub(r'\s+', ' ', x.group(2)).strip() for x in OWNER_RE.finditer(t[kw.start():sep.start()])]
+            cu = truoc[-1] if truoc else ''
+            if ' '.join(unicodedata.normalize('NFC', cu).casefold().split()) == ' '.join(unicodedata.normalize('NFC', moi).casefold().split()):
+                continue                  # so có dấu: "Thủy" → "Thúy" là đính chính
+            if not any(norm_name(moi) == norm_name(x['moi']) for x in out):
+                out.append({'cu': cu, 'moi': moi, 'src': span_source(pr, sau.start(1), sau.end(1))})
+            break
+    return out
 
 
 def _apply_focus(pr, cert):
@@ -1145,6 +1237,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
     cert = {
         'so_phat_hanh': [], 'so_vao_so': [], 'ngay_cap': [], 'chu': [], 'thua': [], 'dia_chi_thua': [],
         'muc_dich': [], 'thoi_han': [], 'nguon_goc': [], 'bien_dong': [], 'trang': [], 'issues': [], 'dinh_chinh': [],
+        'dinh_chinh_ten': [],
     }
     for pr in pages:
         cert['trang'].append({'page': pr.page, 'status': pr.status, 'engine': pr.engine, 'mean_conf': pr.mean_conf,
@@ -1155,7 +1248,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
         t = pr.text
         ft = fold(t)
         amend_at = AMEND_HEAD_F.search(ft)
-        amend_pos = amend_at.start() if amend_at else None
+        vung = vung_bien_dong(ft)
 
         for m in SERIAL_LABEL_F.finditer(ft):
             f = field_span(pr, m.start(1), m.end(1), _chuan_serial(t[m.start(1):m.end(1)]))
@@ -1206,12 +1299,12 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 d = None
             f = field_span(pr, m.start(), m.end(), d)
             f['ngu_canh'] = t[max(0, m.start() - 60):m.start()].replace('\n', ' ').strip()[-60:]
-            f['trong_bien_dong'] = amend_pos is not None and m.start() > amend_pos
+            f['trong_bien_dong'] = _trong_bd(vung, m.start())
             cert['ngay_cap'].append(f)
         if not cert['ngay_cap']:
             # Ngày/tháng viết tay thường không đọc được, chỉ còn năm in sẵn → ghi gợi ý cho người kiểm, không điền D
             pm = next((m for m in NGAY_CAP_PART_F.finditer(ft) if '[' in m.group(0)
-                       and not (amend_pos is not None and m.start() > amend_pos)), None)
+                       and not _trong_bd(vung, m.start())), None)
             if pm:
                 phan = [f'{nhan} {g}' for nhan, g in (('ngày', pm.group(1)), ('tháng', pm.group(2)), ('năm', pm.group(3))) if '[' not in g]
                 thieu = [nhan for nhan, g in (('ngày', pm.group(1)), ('tháng', pm.group(2)), ('năm', pm.group(3))) if '[' in g]
@@ -1220,13 +1313,13 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             for m in NGAY_CAP_NAM_F.finditer(ft):
                 if pm:
                     break
-                if amend_pos is not None and m.start() > amend_pos:
+                if _trong_bd(vung, m.start()):
                     continue
                 raw = t[m.start():m.end()].replace('\n', ' ').strip()
                 cert['issues'].append(f'Ngày cấp: chỉ đọc được năm {m.group(3)} ở trang {pr.page} ("{raw[:40]}"), '
                                       f'ngày/tháng có thể viết tay — xem ảnh để điền D')
                 break
-        page_owners = _owners_from(pr, ft, amend_pos)
+        page_owners = _owners_from(pr, ft, vung)
         cert['chu'] += page_owners
         for m in HO_ONG_BA_F.finditer(ft):
             for part in re.split(r'\s*(?:\+|,|\bva\b)\s*', ft[m.start(1):m.end(1)]):
@@ -1237,16 +1330,21 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 if len(name.split()) < 2 or not name[0].isupper():
                     continue
                 f = field_span(pr, st, st + len(part), name)
-                f.update(tien_to='Hộ ông (bà)', sinh_nam='', ngay_sinh=None, so_giay_to='', la_ho=True,
-                         trong_bien_dong=amend_pos is not None and m.start() > amend_pos)
+                f.update(tien_to='Hộ ông (bà)', sinh_nam='', ngay_sinh=None, so_giay_to='', la_ho=True, ho_gia_dinh=False,
+                         trong_bien_dong=_trong_bd(vung, m.start()), dia_chi='')
+                if not f['trong_bien_dong']:
+                    stop = THUA_DAT_HEAD_F.search(ft, m.end())
+                    tm = THUONG_TRU_F.search(ft, m.end(), max(m.end(), min(stop.start() if stop else len(ft), m.end() + 700)))
+                    if tm:
+                        f['dia_chi'] = re.sub(r'\s+', ' ', t[tm.start(1):tm.end(1)]).strip(' .,')
                 cert['chu'].append(f)
         # Phần biến động (bảng có mã QR) đôi khi bản 'vie' bỏ sót cả đoạn; lấy từ bản phụ 'vie+eng' nếu bản chính không có
         alt0 = pr.alt if getattr(pr, 'alt', None) and pr.alt.text else None
         if alt0:
             fa0 = fold(alt0.text)
-            am_alt = AMEND_HEAD_F.search(fa0)
-            if am_alt and not any(o['trong_bien_dong'] for o in page_owners):
-                extra = [o for o in _owners_from(alt0, fa0, am_alt.start()) if o['trong_bien_dong']]
+            vung_alt = vung_bien_dong(fa0)
+            if vung_alt and not any(o['trong_bien_dong'] for o in page_owners):
+                extra = [o for o in _owners_from(alt0, fa0, vung_alt) if o['trong_bien_dong']]
                 for o in extra:
                     o['nguon_doc'] = 'vie+eng'
                 cert['chu'] += extra
@@ -1421,7 +1519,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
         # Biến động / đính chính: từng mốc ngày sau tiêu đề
         if amend_at:
             base = amend_at.end()
-            body = t[base:]
+            body = t[base:vung[1]]                  # tới hết phần Những thay đổi (trang đôi: bìa trước nằm sau)
             dates = list(AMEND_DATE_RE.finditer(body))
             for i, dm in enumerate(dates):
                 end = dates[i + 1].start() if i + 1 < len(dates) else len(body)
@@ -1449,6 +1547,9 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                     ev['so_giay_to'] = [re.sub(r'\s', '', m.group(1)) for m in GCN_ID_F.finditer(fold(content))]
                     ev['ten_cuoi'] = _ten_sau_chuyen_quyen_cuoi(content)
                     cert['bien_dong'].append(ev)
+            cert['dinh_chinh_ten'] += _dinh_chinh_ten(pr, base, vung[1])
+        if MANH_TRICH_DO_F.search(ft) and not to:
+            cert['issues'].append(f'Trang {pr.page}: GCN ghi "Mảnh trích đo" thay cho tờ bản đồ — không phải số tờ, để trống T (U vẫn là số thửa)')
         _apply_focus(pr, cert)
         _check_so_do(pr, ft, cert)
     for dc in cert['dinh_chinh']:
