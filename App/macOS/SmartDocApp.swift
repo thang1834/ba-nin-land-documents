@@ -47,6 +47,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) { ContinuityMenu.install() }
 
+    /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, nên hỏi trước khi thoát.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let waiting = MainActor.assumeIsolated { AppModel.shared.failedScans.count }
+        guard waiting > 0 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Còn \(waiting) bản quét chưa lưu"
+        alert.informativeText = "Thoát bây giờ sẽ mất các bản quét này."
+        alert.addButton(withTitle: "Ở lại")
+        alert.addButton(withTitle: "Vẫn thoát")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     /// Mở bằng app từ Finder hoặc lệnh `open`: PDF/ảnh là bản quét, ZIP/thư mục là lô cần kiểm tra.

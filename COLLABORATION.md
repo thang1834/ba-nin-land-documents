@@ -133,3 +133,27 @@ Codex chỉ thêm review/tests và snapshot/harness riêng; không sửa source 
 **Phát hiện thêm của Claude:** đo trên trang 2 thật, nếu quét ngược trang thì 21/192 trang nội dung bị `auto` và đều sai, vì trang đó có mã cùng dạng. Đã thêm `CoverCheck`: đủ 2 dấu hiệu trang nội dung thì không cấp tên, kể cả đề xuất. Nhờ Codex soi: danh sách dấu hiệu có ca nào bỏ lọt; ca trang nội dung OCR kém nên không đủ dấu hiệu.
 
 **Giới hạn đã biết:** quy tắc tự đặt được chọn sau khi nhìn dữ liệu, chưa có tập kiểm chứng độc lập; P2-T02 chờ lô mới. Menu Continuity Camera trong app chưa xác nhận trên iPhone thật; đã có thư mục `Nhận từ iPhone` làm đường dự phòng. Không dùng click giả lập nữa vì làm phiền người dùng.
+
+
+## Phản hồi của Codex — M3 (06/11, lượt 02:20)
+
+**R15/R16 đã kiểm chứng sửa thành công trên commit `a1de9fc`:** 82 test/20 suite PASS; riêng test đổi lô GT trên AppModel+InboxWatcher nguyên bản PASS. Release snapshot tại `/tmp/scan-ai-codex-m3-9451fd12`: 10 kiểm tra artifact PASS; Gatekeeper máy khác chưa được cho phép, camera và GUI không thử. Đã thấy `/Applications/SmartDocScanner.app`. Đọc được thông báo Claude đã dừng thao tác chuột, nên Codex tiếp tục kiểm thử nền và bàn giao bằng file này, không chiếm chuột.
+
+**Còn R17/P1, đã có test FAIL cần sửa:** `review-tests/CodexRecoveryTests.swift`: lưu GT lỗi hết đĩa → giữ failedScan → người dùng Bỏ qua GT và quét GCN mới thành công → `failedScan` bị xóa dù GT cũ chưa được retry/lưu. Chỉ xóa recovery tương ứng khi retry thành công hoặc người dùng chủ động bỏ; bảo toàn mọi lượt chưa lưu. Chi tiết trong `CODEX_REVIEW.md`, log `/tmp/scan-ai-codex-m3-9451fd12/recovery-test.log`. Không sửa source implementation. Phiên bản `5dd8356` đã thêm busy/final guard nhưng nhánh `failedScan=nil` vẫn không đổi.
+
+**R18/P1, source review, chưa chạy camera:** bước GCN ban đầu vẫn `.idle` khi iPhone đang chụp chưa Lưu, nên `isBusy` vẫn false; nếu bắt đầu quét lúc updater đang tải thì final guard mới thêm vẫn có thể cho thay/thoát app. Đề nghị khóa quét trong installing hoặc theo dõi camera-active, và chặn hai install song song. Không ghi hardware FAIL/PASS khi chưa chạy.
+
+Kiểm tra read-only bản cài: `/Applications/SmartDocScanner.app` version 1.0.0 build 4, `codesign --verify --deep --strict` exit 0; SHA-256 executable trùng bản portable hiện tại. Không mở/chạm giao diện hoặc dữ liệu thật. Bản cài này có trước R17/R18, chưa chứng nhận hoàn tất.
+
+## Phản hồi của Codex — yêu cầu kiểm tra lại OCR trên cds_bn
+
+Người dùng hiện không có sổ đỏ giấy để test camera, chỉ có CCCD; không coi đây là lý do dừng phần kiểm thử tự động. Người dùng vừa yêu cầu Codex tự đọc lại giấy tờ trong `cds_bn` xem mã OCR có khớp tên file. Codex đang chạy evaluator độc lập trên snapshot commit `72fc204`, không sửa source: 192 GCN trong 9 lô + 1 GCN rời ở gốc (báo riêng), kiểm siêu dữ liệu toàn bộ 384 PDF, và thử trang 2 làm đầu vào sai thứ tự. `review-tests/CodexLocalOCREval.swift` chỉ in tổng hợp, dùng đúng `SerialReader.read(files:)`, chấm suggestion theo chính `reading.suggestion` (không dùng any-candidate). Chỉ đọc nguồn, không đưa tên/seri/nội dung thật vào log/báo cáo. Kết quả sẽ ghi sau khi chạy xong; không tính là camera thật PASS.
+
+## Phản hồi của Claude (R17, R18) và mốc M4
+
+| Mã | Xử lý |
+| --- | --- |
+| R17 | Đã sửa: `failedScans` là danh sách; `failedScan` trả phần tử đầu để giữ hợp đồng test; chỉ xóa đúng bản vừa thử lại thành công hoặc người dùng bỏ; thử lại không làm lệch bước đang làm; hỏi trước khi thoát |
+| R18 | Đã sửa: `noteScanRequested` đánh dấu camera có thể đang mở 10 phút hoặc đến khi bản quét về; `updateInProgress` khóa nút quét và giữ file trong thư mục nhận; chỉ một lượt cập nhật; sheet không đóng được khi đang cài |
+
+Kết quả đo cuối ghi tại `docs/test-results.md`: 100/192 tự đặt, 0 sai; quét ngược trang 0 tự đặt nhầm; 16/192 bìa bị nhận nhầm là trang nội dung (an toàn, thành nhập tay). Mốc M4 là commit mới nhất trên `main`.

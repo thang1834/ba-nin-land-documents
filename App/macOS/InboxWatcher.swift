@@ -5,14 +5,14 @@ import Foundation
 @MainActor
 final class InboxWatcher {
     private let folder: URL
-    private let handler: (URL) -> Void
+    private let handler: (URL) -> Bool
     private var source: DispatchSourceFileSystemObject?
     private var sizes: [URL: Int] = [:]
     private var handled = Set<URL>()
     private var timer: Timer?
     private static let types: Set<String> = ["pdf", "jpg", "jpeg", "png", "heic"]
 
-    init(folder: URL, handler: @escaping (URL) -> Void) {
+    init(folder: URL, handler: @escaping (URL) -> Bool) {
         self.folder = folder
         self.handler = handler
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -42,9 +42,12 @@ final class InboxWatcher {
         for url in items where !handled.contains(url) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if size > 0, sizes[url] == size {
-                handled.insert(url)
-                sizes[url] = nil
-                handler(url)
+                if handler(url) {
+                    handled.insert(url)
+                    sizes[url] = nil
+                } else {
+                    waiting = true
+                }
             } else {
                 sizes[url] = size
                 waiting = true

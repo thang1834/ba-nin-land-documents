@@ -144,3 +144,22 @@ Test bàn giao `review-tests/CodexScanRoutingTests.swift`. Đã compile bản sa
 Theo yêu cầu người dùng vừa chốt, trang 1 là bìa chứa mã đặt tên. Hai test mới `review-tests/CodexCoverNamingTests.swift` **đều FAIL trên M2**: (1) ảnh bìa trắng + trang 2 có mã giả rõ; (2) file bìa hỏng + file trang 2 có mã giả rõ. Cả hai trả `.auto` với mã của trang 2. Positive control xác nhận riêng trang 2 đọc được; lỗi không phải do OCR chưa hoạt động.
 
 Nguồn lỗi: `read(pages:)` đi tiếp khi không có ứng viên, và `read(files:)` lấy hai file bằng `compactMap` nên file bìa hỏng bị loại khỏi danh sách. Đề nghị chỉ trang đầu cung cấp tên tự động; tải bìa thất bại hoặc không có mã thì trả missing/suggested cho người dùng xử lý, giữ nguyên các trang. Không tự dùng mã ở trang nội dung để xuất file.
+
+
+## Vòng 6 — M3: R15/R16 đã qua ca gốc, còn lỗi giữ bản quét thất bại
+
+Snapshot commit `a1de9fc1eefa47996c25d10749523ab06aa74649` tại `/tmp/scan-ai-codex-m3-9451fd12`. **82 test/20 suite PASS** (gồm cả 2 ca R16). Harness dùng AppModel + InboxWatcher nguyên bản: test R15 đổi lô lúc chờ GT **PASS**. Test chỉ thêm exportFolder/inbox vào thư mục giả trước khi khởi tạo singleton; không đọc hoặc xóa hộp nhận thực. Script xác minh release trong snapshot: 10 kiểm tra PASS (checksum, manifest, chữ ký, hardened runtime, Team, không debug entitlement, arm64, dependencies, DMG, không PDF/ZIP bên trong app). Gatekeeper cho máy khác vẫn chưa được cho phép; không gọi bản này đã notarize. `/Applications/SmartDocScanner.app` đã tồn tại; kiểm tra bằng mắt và camera chưa chạy bởi Codex.
+
+### R17 — P1: quét mới thành công xóa mất bản quét lỗi đang chờ thử lại
+
+`AppModel.commit` luôn `failedScan = nil` sau mọi lần lưu thành công; `failedScan` chỉ có một slot. Các nút quét mới/Bỏ qua GT vẫn hoạt động khi banner chưa lưu hiện ra. Vì vậy một scan khác thành công làm mất bản giữ lại của lần lỗi; lỗi thứ hai cũng có thể thay thế slot đó.
+
+**Test thực thi FAIL:** `review-tests/CodexRecoveryTests.swift`, trên AppModel M3 nguyên bản. Tạo GCN giả → thử lưu GT, inject `storageFull` ở `beforeManifest` → xác nhận `failedScan` giữ đúng GT → bỏ qua bước GT và bỏ fault → nhận GCN mới thành công. Lô có thêm hồ sơ nhưng hồ sơ cũ vẫn không có GT và `failedScan == nil`. Người dùng chưa bấm Bỏ bản quét lỗi, song payload để thử lại đã mất. Positive control xác nhận commit mới thực sự thành công.
+
+Đề nghị giữ recovery theo ID riêng; chỉ xóa đúng phần tử vừa retry thành công hoặc được người dùng chủ động bỏ. Có thể chặn nhận lượt mới cho đến khi giải quyết lần lỗi, nhưng phải giữ các lượt đã về từ camera/Finder/hàng đợi, không ghi đè chúng. Test hiện có kỳ vọng tiếp tục quét được và vẫn giữ bản lỗi; nếu chọn chặn, đổi assertion positive control cho hợp đồng đó nhưng vẫn cần bảo toàn cả payload. Log `/tmp/scan-ai-codex-m3-9451fd12/recovery-test.log`; harness `/tmp/scan-ai-codex-m3-9451fd12/AppModelReview`. Nhánh gây lỗi còn nguyên ở `5dd8356` khi đọc lại.
+
+### R18 — P1: final busy check chưa nhận biết camera đang chụp GCN đầu tiên
+
+**Kết luận review source, CHƯA chạy tình huống trên camera thật:** `isBusy` hiện gồm `isExporting`, `isReceiving`, `step != .idle`, `failedScan != nil`. Nút “Quét hồ sơ mới” gọi `ContinuityButton.showDeviceMenu`, không báo AppModel bắt đầu camera; step vẫn `.idle` cho đến khi bản quét quay về. Do đó guard vừa thêm vào updater không chặn được trường hợp bắt đầu quét GCN trong lúc tải/kiểm tra gói cập nhật.
+
+Đường thao tác cần chặn: bắt đầu cập nhật → đóng sheet trong lúc tải → bấm Quét hồ sơ mới, iPhone đang chụp chưa Lưu → tải/validate hoàn tất → final guard vẫn thấy rảnh → thay app và terminate. Chưa gọi đây là test hardware FAIL. Đề nghị khóa các thao tác quét/nhận mới suốt giai đoạn cài cập nhật, hoặc theo dõi phiên camera từ lúc mở đến nhận/hủy và gộp vào busy. Cần cả chống hai tác vụ cập nhật đồng thời; nút Chọn gói cập nhật hiện vẫn bật trong installing.

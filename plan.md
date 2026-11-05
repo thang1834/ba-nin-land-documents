@@ -205,13 +205,18 @@ scan_ai/
 
 **Đã đo trên 192 GCN thật có tên sẵn** (Vision trên MacBook, đọc từ PDF đã qua CamScanner):
 
-| Cách đọc | Có tên | Đúng | Sai |
+| Cách đọc | Tự đặt | Đúng | Sai |
 | --- | --- | --- | --- |
 | Đọc một lần, lấy kết quả đầu tiên | 168/192 | 158 | 10 |
-| Đọc 8 biến thể, lấy phiếu cao nhất | 186/192 | 171 | 15 |
-| **8 biến thể, chỉ 1 ứng viên, ≥2 phiếu, độ tin cậy tối đa** | **150/192 (78%)** | **150** | **0** |
+| 8 biến thể, 1 ứng viên, ≥2 phiếu, độ tin cậy tối đa | 146/192 | 145 | 1 |
+| Như trên, chỉ tiền tố hai chữ, chỉ trang 1 | 115/192 | 115 | 0 |
+| **Như trên, thêm chặn trang nội dung (quy tắc đang dùng)** | **100/192 (52%)** | **100** | **0** |
 
-Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xuôi và ngược; kênh màu đỏ xuôi và ngược; toàn trang xoay trái và phải. Kênh đỏ giúp đọc chữ tối trên bìa đỏ. Phần số đọc đúng ở 186/192 hồ sơ; lỗi chủ yếu ở tiền tố một chữ cái.
+Còn lại: 62 hồ sơ điền sẵn chờ xác nhận (57 đề xuất đúng), 30 hồ sơ nhập tay. Số đọc được sẽ khác trên bản quét trực tiếp, chưa đo.
+
+**Quét ngược trang:** nếu trang nội dung nằm đầu, trước khi chặn có 21/192 ca tự đặt sai vì trang đó có mã cùng dạng. Trang có từ 2 dấu hiệu nội dung trở lên (thửa đất, tờ bản đồ, diện tích…) không được cấp tên, kể cả đề xuất. Kết quả: nhận ra 192/192 trang nội dung, 0 tự đặt nhầm; đổi lại 16/192 bìa bị nhận nhầm và chuyển sang nhập tay.
+
+Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xuôi và ngược; kênh màu đỏ xuôi và ngược; toàn trang xoay trái và phải. Kênh đỏ giúp đọc chữ tối trên bìa đỏ.
 
 **Định nghĩa phiếu:** mỗi biến thể ảnh góp tối đa một phiếu cho một ứng viên; `topCandidates` trong cùng một lần đọc không cộng thêm phiếu. Các biến thể cùng đi từ một ảnh và một engine nên không độc lập thật sự; “2 phiếu” không có nghĩa là hai bằng chứng độc lập. Tỷ lệ tự đặt sai (false-accept) được tính riêng: số hồ sơ tự đặt sai chia cho số hồ sơ được tự đặt.
 
@@ -219,11 +224,11 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 
 | Trạng thái | Điều kiện | App làm gì |
 | --- | --- | --- |
-| Xanh, `auto` | Đạt quy tắc in đậm ở trên | Tự đặt tên, không hỏi, hiện số seri kèm nút Sửa |
-| Vàng, `suggested` | Có ứng viên nhưng chưa đạt | Hiện đề xuất và ảnh vùng seri, một chạm để xác nhận |
+| Xanh, `auto` | Đạt quy tắc đang dùng | Tự đặt tên, không hỏi, hiện số seri, sửa được |
+| Vàng, `suggested` | Có ứng viên nhưng chưa đạt, gồm mọi tiền tố một chữ | Điền sẵn đề xuất cạnh ảnh trang 1, một bước để xác nhận |
 | Đỏ, `missing` | Không có ứng viên | Lưu dưới dạng Chưa có tên, nhập tay sau; không chặn việc chụp tiếp |
 
-- **Không hứa đúng 100%.** Quy tắc được chọn trên chính 192 mẫu này; 0 sai trên 150 vẫn cho phép tỷ lệ sai thật tới khoảng 2%. Phải đo lại trên lô mới và ảnh chụp trực tiếp ở Phase 2.
+- **Không hứa đúng 100%.** Quy tắc được chọn trên chính 192 mẫu này; 0 sai trên 100 vẫn cho phép tỷ lệ sai thật tới khoảng 3%. Phải đo lại trên lô mới và ảnh chụp trực tiếp ở Phase 2.
 - **Lưới an toàn:** số seri luôn hiện ngay sau khi đặt; seri trùng trong lô bị chặn; app Mac đọc lại lần hai và cảnh báo nếu khác tên file; không xuất được khi còn hồ sơ Chưa có tên.
 - 8 biến thể mất khoảng 1,2 giây/file ở 6 luồng trên M3 Pro, chạy nền nên không chặn bước tiếp theo.
 - GT nhận seri từ GCN cùng hồ sơ, không đọc gì trên căn cước.
@@ -339,7 +344,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 
 | ID | Ca kiểm thử | Đạt khi |
 | --- | --- | --- |
-| P2-T01 | 192 GCN có tên sẵn | ≥75% tự đặt, 0 sai |
+| P2-T01 | 192 GCN có tên sẵn | ≥50% tự đặt, 0 sai |
 | P2-T02 | Lô mới ≥50 hồ sơ, chưa dùng để chọn ngưỡng | 0 sai trong nhóm tự đặt; ghi tỷ lệ |
 | P2-T03 | ≥30 lần quét trực tiếp seri giả qua iPhone | 0 sai trong nhóm tự đặt; ghi tỷ lệ |
 | P2-T04 | GCN xoay ngược hoặc 90° | Vẫn đọc được hoặc về Vàng/Đỏ, không ra tên sai |
@@ -490,7 +495,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 - [ ] Tải về hoặc chọn gói cục bộ; kiểm SHA-256; giải nén vào thư mục tạm.
 - [ ] Xác thực bundle ID, Team ID, chữ ký, kiến trúc, phiên bản.
 - [ ] Thay app có khôi phục khi lỗi; mở lại; xóa bản sao lưu.
-- [ ] Chặn khi đang quét, xuất hoặc còn bản quét chưa lưu; kiểm tra lại ngay trước khi thay app; báo khi không có quyền ghi hoặc đang chạy từ ổ chỉ đọc.
+- [ ] Chặn khi đang quét, xuất hoặc còn bản quét chưa lưu; trong lúc cập nhật không mở lượt quét mới; kiểm tra lại ngay trước khi thay app; báo khi không có quyền ghi hoặc đang chạy từ ổ chỉ đọc.
 
 ### Kiểm thử
 
@@ -638,7 +643,7 @@ Máy tham chiếu ở mục 1.1. Ngưỡng dưới đây là mục tiêu nghiệ
 | --- | --- |
 | Một hồ sơ GCN 2 + GT 2, nhấn đến lưu | Không chậm hơn mốc CamScanner |
 | Đọc seri một GCN trên Mac | p95 ≤5 giây, chạy nền |
-| Tự đặt tên, không hỏi | ≥75% hồ sơ, 0 sai |
+| Tự đặt tên, không hỏi | ≥50% hồ sơ, 0 sai |
 | Lưu một trang | p95 ≤1 giây |
 | Xuất lô 200 trang | ≤60 giây |
 | Mở lô 84 file | ≤5 giây, đọc lại seri chạy nền |
@@ -714,7 +719,7 @@ Không ghi số seri, tên người, số căn cước hay ảnh nhạy cảm tr
 | Scan Documents cho ảnh thấp hơn GCN hiện tại | Đo ở P0-T01; chuyển sang Take Photo + cắt nắn trên Mac |
 | App chỉ nhận được một trang | Đọc PDF trực tiếp, không qua `NSImage`; test 2/3/4 trang; đo thật ở P0-T03 |
 | Tự đặt sai tên mà không ai biết | Quy tắc chặt, hiện số seri ngay, chặn trùng, đo trên dữ liệu mới |
-| Tỷ lệ tự đặt trên bản quét trực tiếp khác số đã đo | Số 78% đo trên PDF đã qua CamScanner; đo lại ở P2-T03, không công bố trước |
+| Tỷ lệ tự đặt trên bản quét trực tiếp khác số đã đo | Số 52% đo trên PDF đã qua CamScanner; đo lại ở P2-T03, không công bố trước |
 | Tiền tố một chữ cái đọc kém | Không bao giờ tự đặt, luôn về Vàng để xác nhận |
 | Quét ngược thứ tự trang | Chỉ trang 1 cấp tên; hướng dẫn quét mặt ngoài trước; đo ở P2-T11 |
 | Menu trong app không hiện iPhone | Thư mục `Nhận từ iPhone` qua Finder; nhật ký `continuity.log`; xác nhận ở P0-T03 |

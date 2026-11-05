@@ -26,6 +26,22 @@ final class UpdateManager: ObservableObject {
 
     private static let session = URLSession(configuration: .ephemeral)
 
+    /// Chỉ một lượt cập nhật tại một thời điểm; trong lúc đó không mở lượt quét mới.
+    private var isInstalling = false {
+        didSet { AppModel.shared.updateInProgress = isInstalling }
+    }
+
+    /// Giữ chỗ cho một lượt cập nhật, trả false nếu không được bắt đầu.
+    private func beginInstall() -> Bool {
+        guard !isInstalling else { return false }
+        guard !AppModel.shared.isBusy else {
+            phase = .failed(UpdateError.busy.localizedDescription)
+            return false
+        }
+        isInstalling = true
+        return true
+    }
+
     var identity: AppIdentity {
         let info = Bundle.main.infoDictionary ?? [:]
         return AppIdentity(bundleID: Bundle.main.bundleIdentifier ?? "",
@@ -89,12 +105,9 @@ final class UpdateManager: ObservableObject {
     }
 
     func installAvailable() {
-        guard case .available(let manifest, let feed) = phase else { return }
-        guard !AppModel.shared.isBusy else {
-            phase = .failed(UpdateError.busy.localizedDescription)
-            return
-        }
+        guard case .available(let manifest, let feed) = phase, beginInstall() else { return }
         Task {
+            defer { isInstalling = false }
             do {
                 phase = .installing("Đang tải gói cập nhật…")
                 let package = try AppUpdater.packageURL(feed: feed, manifest: manifest)
@@ -117,15 +130,16 @@ final class UpdateManager: ObservableObject {
 
     /// Gói cục bộ: không có checksum đi kèm, niềm tin nằm ở chữ ký.
     func chooseLocalPackage() {
-        guard !AppModel.shared.isBusy else {
-            phase = .failed(UpdateError.busy.localizedDescription)
-            return
-        }
+        guard beginInstall() else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.zip]
         panel.prompt = "Cập nhật"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            isInstalling = false
+            return
+        }
         Task {
+            defer { isInstalling = false }
             do {
                 let work = try Self.workspace()
                 try await install(package: url, work: work)
@@ -189,22 +203,28 @@ struct UpdateSheet: View {
     @EnvironmentObject private var updater: UpdateManager
     @Environment(\.dismiss) private var dismiss
 
+    private var installing: Bool {
+        if case .installing = updater.phase { return true }
+        return false
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Cập nhật app", systemImage: "arrow.down.circle").font(.title2)
             Text("Phiên bản đang dùng: \(updater.versionText)").foregroundStyle(.secondary)
             content
             HStack {
-                Button("Chọn gói cập nhật…") { updater.chooseLocalPackage() }
+                Button("Chọn gói cập nhật…") { updater.chooseLocalPackage() }.disabled(installing)
                 Spacer()
                 if case .available = updater.phase {
                     Button("Cập nhật ngay") { updater.installAvailable() }.keyboardShortcut(.defaultAction)
                 }
-                Button("Đóng") { dismiss() }
+                Button("Đóng") { dismiss() }.disabled(installing)
             }
         }
         .padding(22)
         .frame(width: 440)
+        .interactiveDismissDisabled(installing)
     }
 
     @ViewBuilder private var content: some View {

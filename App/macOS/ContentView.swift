@@ -204,18 +204,19 @@ struct ScanBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.failedScan != nil {
+            if !model.failedScans.isEmpty {
                 HStack {
-                    Label("Bản quét vừa nhận chưa lưu được", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Label("\(model.failedScans.count) bản quét chưa lưu được", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     Spacer()
                     Button("Thử lại") { model.retryFailedScan() }
-                    Button("Bỏ") { model.discardFailedScan() }
+                    Button("Bỏ một bản") { model.discardFailedScan() }
                 }
             }
             switch model.step {
             case .idle:
                 Text("Bước 1/2: Quét GCN").font(.headline)
-                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
+                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                    .disabled(model.updateInProgress)
                 Text("Quét mặt ngoài GCN trước để app đọc số seri. Quét xong nhấn Lưu trên iPhone.")
                     .font(.callout).foregroundStyle(.secondary)
                 Button("Không thấy iPhone trong menu?") { model.showInboxInFinder() }
@@ -223,13 +224,15 @@ struct ScanBanner: View {
             case .gt:
                 Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
+                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                    .disabled(model.updateInProgress)
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
             case .recapture:
                 Text("Quét lại một trang").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
+                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                    .disabled(model.updateInProgress)
                     Button("Hủy") { model.cancelStep() }.controlSize(.large)
                 }
             }
