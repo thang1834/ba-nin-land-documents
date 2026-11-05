@@ -399,9 +399,10 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
         lich, dau = {}, {}                       # ô ngày D / J: giá trị ô lịch, ngay_cho_lich(giá trị cũ) — tính khi Lưu
         dem_ld = ra_soat.dem_loai_dat(rows)      # số lần mỗi mã loại đất đã có ở Z / AE / AJ của bảng: mã hay chọn lên đầu ô chọn
         names = dict(review.DATA_COLUMNS)
+        la_don = ra_soat.la_dong_don(goc)        # dòng đơn ĐKĐĐ chưa có GCN (05/11/2026): bố cục ngắn, ô C khóa (tự tính từ T/U khi Lưu)
         # ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng (ra_soat.hang_form); phần đất: loại – diện tích – nguồn gốc một hàng ba ô. Mỗi hàng
         # một st.columns nên Tab đi ngang theo hàng (trước một st.columns(2) chung: Tab đi hết cột trái rồi mới sang cột phải)
-        for cot, ti_le in ra_soat.hang_form():
+        for cot, ti_le in ra_soat.hang_form(la_don):
             if 'stretch' in ti_le:      # phần đất: loại đất / diện tích rộng vừa nội dung (px), nguồn gốc giãn — container ngang
                 hang = st.container(horizontal=True, gap='small', vertical_alignment='bottom')
                 o = [(hang, rong) for rong in ti_le]
@@ -423,6 +424,9 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                 elif c == ra_soat.COT_GIOI_TINH:    # radio Nam / Nữ; chưa chọn (ô trống, giá trị lạ) thì giữ nguyên giá trị cũ
                     chon = w.radio(label, ra_soat.GIOI_TINH, index=ra_soat.vi_tri_gioi_tinh(v), horizontal=True, key=wk(c))
                     vals[c] = v if chon is None else chon
+                elif c == 'C' and la_don:           # mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>: không gõ, tính lại từ T/U khi Lưu
+                    vals[c] = w.text_input(label, value=v, key=wk(c), width=rong, disabled=True,
+                                           help='Tự tính từ mã xã của địa bàn + T + U khi Lưu (sửa T/U là C đổi theo)')
                 elif c in ra_soat.COT_LOAI_DAT:     # chọn mã (phổ biến trước, 02/11/2026) hoặc gõ mã khác rồi Enter (accept_new_options)
                     ds = ra_soat.lua_chon_loai_dat(v, _ma_loai_dat(), dem_ld)     # mã hay dùng trong bảng lên đầu (03/11/2026)
                     vals[c] = ra_soat.chuan_loai_dat(w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c),
@@ -457,6 +461,8 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                 vals[c] = ra_soat.dien_tich_tu_o(vals[c], goc.get(c))
             except ValueError as e:
                 loi_so.append(f'{c}: {e}')
+        if la_don and not loi_so:
+            vals['C'] = ra_soat.c_dong_don(vals, goc)        # C theo T/U vừa sửa (mã tạm DDK_CHUA_RO_… điền T/U xong là có C)
         changes = {} if loi_so else ra_soat.tinh_thay_doi(goc, vals, status, note)
         if loi_so:
             st.error('Chưa lưu — ô diện tích sai: ' + '; '.join(loi_so) + '. Sửa lại rồi Lưu (các ô đã gõ còn trên form).')
@@ -500,7 +506,8 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id
                 st.session_state['rs_nhay'] = True                # lượt sau đặt ô Hồ sơ/Dòng theo dòng hiện tại (➕: dòng mới)
-                st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else '')
+                st.session_state['ra_soat_flash'] = f'Đã lưu {row["_id"]}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else '') \
+                    + (f' — C thành {changes["C"] or "(trống: thiếu tờ / thửa)"}' if la_don and 'C' in changes else '')
                 if them:
                     moi_id = st.session_state[key_cur] = ra_soat.id_tay_ke(rows, row['_ma_ho_so'])
                     st.session_state['ra_soat_flash'] = (f'Đã thêm dòng {moi_id} (chép đủ các ô của {row["_id"]}' +

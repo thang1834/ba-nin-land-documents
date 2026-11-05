@@ -674,11 +674,17 @@ def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
 def ap_dung_dia_chi_bddc(row):
     """X giữ địa chỉ thửa như GCN (cachnhap 05/11/2026 — không đổi sang 2 cấp; chỉ bỏ nhãn "Địa chỉ:" và dấu câu cuối), B = mã ĐVHC cấp
     xã (ocr/dia_chi.ma_xa); V/W từ T/U khi còn trống (to_thua_bddc — xã cũ lấy từ địa chỉ thửa máy đọc '_dia_chi_goc'; lý do V không
-    tính được ở '_ly_do_vw'). Gọi ở Bước 4 (dòng máy đọc) và gọi lại ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa)."""
+    tính được ở '_ly_do_vw'). Gọi ở Bước 4 (dòng máy đọc) và gọi lại ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa).
+    Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk, 05/11/2026): tờ/thửa trên đơn đã là bản đồ địa chính nên KHÔNG quy đổi V/W (giữ ô người
+    kiểm điền, máy để trống); C tính lại từ mã xã + T + U (người kiểm sửa tờ/thửa → C đổi theo; thiếu → C trống)."""
+    from ocr import don_dkdd
     row.setdefault('_dia_chi_goc', row.get('X') or '')
     row['X'] = dia_chi.goc(row.get('X'))
     row['B'] = dia_chi.ma_xa(row['X'] or row['_dia_chi_goc'])
     row['_ly_do_vw'] = ''
+    if don_dkdd.la_dong_ddk(row):
+        row['C'] = don_dkdd.c_tu_to_thua(row['B'], row.get('T'), row.get('U'))
+        return row
     if row.get('V') in ('', None) and row.get('W') in ('', None):
         row['V'], row['W'], row['_ly_do_vw'] = to_thua_bddc(row.get('T'), row.get('U'), row['_dia_chi_goc'])
     return row
@@ -688,10 +694,17 @@ def _j_chi_nam(row):
     """J chỉ có năm sinh (GCN không ghi ngày tháng — chốt 03/11/2026): có giá trị nhưng chưa phải ngày đủ."""
     return row.get('J') not in ('', None) and not isinstance(row['J'], date)
 
+
+def cot_bat_buoc(row):
+    """Cột bắt buộc để dòng "Đủ": GCN → C, D, I, J; dòng đơn ĐKĐĐ (không có ngày cấp) → C, I, J, T, U (05/11/2026)."""
+    from ocr import don_dkdd
+    return ('C', 'I', 'J', 'T', 'U') if don_dkdd.la_dong_ddk(row) else ('C', 'D', 'I', 'J')
+
+
 def ly_do_xem_lai(row):
-    """Lý do dòng báo cáo cần bổ sung (tô vàng trong BIEU 01; rỗng = hoàn chỉnh): thiếu C/D/I/J; J chỉ có năm; thiếu địa chỉ thửa (X);
-    bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
-    out = [f'Thiếu {k}' for k in ('C', 'D', 'I', 'J') if row.get(k) in ('', None)]
+    """Lý do dòng báo cáo cần bổ sung (tô vàng trong BIEU 01; rỗng = hoàn chỉnh): thiếu C/D/I/J (dòng đơn: C/I/J/T/U); J chỉ có năm;
+    thiếu địa chỉ thửa (X); bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
+    out = [f'Thiếu {k}' for k in cot_bat_buoc(row) if row.get(k) in ('', None)]
     if _j_chi_nam(row):
         out.append(f'J chỉ có năm sinh {row["J"]} (GCN không ghi ngày tháng)')
     if row.get('X') in ('', None):
@@ -703,6 +716,8 @@ def ly_do_xem_lai(row):
 
 
 def classify(row):
-    """'Đủ C, D, I, J' hoặc 'Thiếu ...' — chỉ xét bốn cột, giá trị rỗng (J chỉ có năm sinh) coi là thiếu."""
-    missing = [k for k in ('C', 'D', 'I', 'J') if row.get(k) in ('', None) or (k == 'J' and _j_chi_nam(row))]
-    return 'Đủ C, D, I, J' if not missing else 'Thiếu ' + ', '.join(missing)
+    """'Đủ C, D, I, J' hoặc 'Thiếu ...' — chỉ xét các cột bắt buộc (cot_bat_buoc; dòng đơn ĐKĐĐ: 'Đủ C, I, J, T, U'), giá trị rỗng (J chỉ
+    có năm sinh) coi là thiếu. Mọi chuỗi "Đủ" đều bắt đầu bằng 'Đủ' (bộ lọc trang Rà soát, tong_ket)."""
+    cot = cot_bat_buoc(row)
+    missing = [k for k in cot if row.get(k) in ('', None) or (k == 'J' and _j_chi_nam(row))]
+    return 'Đủ ' + ', '.join(cot) if not missing else 'Thiếu ' + ', '.join(missing)

@@ -345,12 +345,14 @@ def luu_so(wb, path, dau, backup_dir):
 
 
 DA_THU = 'Đã thu GCN'
+DA_THU_CCCD = 'Đã thu CCCD'                     # hồ sơ đơn ĐKĐĐ chưa có GCN (Bước 5 --loai ddk, 05/11/2026)
 
 
-def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3):
+def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, cot_da_thu=DA_THU):
     """Bước 5 (02/11/2026): đánh dấu sổ theo kết quả OCR. cap_nhat = {Mã tờ-thửa: mã hồ sơ}. Chỉ hai cột:
     "Đã thu GCN" → "Đã thu GCN" khi ô trống hoặc "Chưa" (không đổi "Không áp dụng"); "Mã hồ sơ" điền khi ô trống (ô đã có mã khác
     giữ nguyên, ghi xung đột). Không đụng cột khác. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại tối đa lan_thu lần.
+    cot_da_thu: cột đánh dấu (mặc định "Đã thu GCN"; hồ sơ đơn ĐKĐĐ chưa có GCN dùng "Đã thu CCCD" — giá trị ghi = tên cột).
     → {'danh_dau': [khóa], 'da_co': [khóa], 'khong_co': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)], 'khong_ap_dung': [khóa]}."""
     for lan in range(lan_thu):
         wb, ws, hm, row_of, dau = mo_so(path)
@@ -362,12 +364,12 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3):
             if r is None:
                 kq['khong_co'].append(k)
                 continue
-            da_thu = _s(ws.cell(r, hm[DA_THU]).value)
+            da_thu = _s(ws.cell(r, hm[cot_da_thu]).value)
             ma_so = _s(ws.cell(r, hm['Mã hồ sơ']).value)
             if da_thu == 'Không áp dụng':
                 kq['khong_ap_dung'].append(k)
             elif da_thu in ('', 'Chưa'):
-                dat_o(ws, hm, r, DA_THU, DA_THU)
+                dat_o(ws, hm, r, cot_da_thu, cot_da_thu)
                 kq['danh_dau'].append(k)
                 sua = True
             else:

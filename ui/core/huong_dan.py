@@ -63,6 +63,7 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
   dia_ban.json       mã xã — mã đơn vị hành chính cấp xã, 5 chữ số (sửa bằng nút ✎ Sửa ở dòng Mã xã của thanh bên)
   dau_vao/
     excel/           Excel TDP (luồng Excel đất đai — trang Chạy bước Excel)
+    bieu_mau_da_ky/<thôn>/<hồ sơ>/  đơn đăng ký đã ký + CCCD của thửa chưa có GCN, mỗi hồ sơ một thư mục con (chế độ OCR đơn ĐKĐĐ)
     ho_so_quet/      PDF quét: <thôn>/<Mã hồ sơ>/<Mã> - GCN.pdf, <Mã> - GT.pdf   ← tải lên / chép file quét vào đây
                      (ảnh chụp đã ghép thành PDF: ảnh gốc vào <Mã>/_anh_da_ghep/)
     ban_do/<bộ>/     file bản đồ .dgn theo bộ (trước / sau quy hoạch)
@@ -136,6 +137,8 @@ Trang nào AI không đọc được (hết hạn mức, hết giờ) thì hồ 
 
 OCR nhiều máy cùng một phiên và chấm điểm theo bộ chuẩn không còn trên giao diện (người dùng chốt 29/10/2026) — chỉ người bảo trì chạy bằng dòng lệnh.
 
+**Đơn đăng ký chưa có GCN** (chế độ *OCR đơn ĐKĐĐ (chưa có GCN)* ở ô *Chế độ*): thửa chưa có GCN thì hồ sơ là **đơn đăng ký đất đai đã ký** (in từ Bước 3) + **CCCD**; báo cáo nhập C = `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`, *Loại 5*. Khai **mã xã** một lần ở thanh bên (dòng *Mã xã* → **✎ Sửa**, 5 chữ số — chưa khai thì nút Chạy khóa). Đặt mỗi hồ sơ vào **một thư mục con** trong `dau_vao/bieu_mau_da_ky/<thôn>/` (tên tùy ý, PDF hoặc ảnh, tên file tùy ý) rồi **▶ Chạy**: máy tự nhận trang đơn / trang CCCD, đọc tờ và thửa trên đơn, đổi tên thư mục và file thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`… - GCN.pdf` là đơn, `… - GT.pdf` là CCCD, file gốc trong `_goc/`), kết quả vào phiên riêng `ddk_<thôn>`; mỗi thửa trên đơn một dòng (họ tên / CCCD / ngày sinh / thường trú theo thẻ; tờ, thửa, địa chỉ, loại đất, diện tích theo đơn; lệch tên / số → hàng xanh). Không đọc được tờ/thửa → mã tạm `DDK_CHUA_RO_<tên thư mục>` (hàng đỏ): ở trang Rà soát điền **T**/**U** rồi Lưu, ô **C** tự tính. Trùng tờ-thửa → mã thêm ` (2)`, kiểm rồi *Loại bỏ* bản thừa. Lần sau chỉ làm thư mục mới; chưa chạy trên kho Drive.
+
 ## 5. Rà soát kết quả OCR
 
 Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ *Chưa kiểm*) → mỗi dòng là một cặp **người – GCN/thửa**.
@@ -203,6 +206,9 @@ Không sửa `ra_soat.xlsx` bằng Excel trong lúc đang sửa trên web; sửa
 | Log Bước 4 có `✗ [i/N] <Mã>: lỗi khi OCR — …`, cuối log `✗ N hồ sơ lỗi khi OCR (…)` | Một hồ sơ không OCR được; hồ sơ khác vẫn có dòng trong bảng rà soát, hồ sơ lỗi có dòng đỏ *Chưa OCR xong*: thay PDF hỏng trong thư mục hồ sơ của đơn vị (chế độ kho: nhờ quản trị thay trên Drive) rồi bấm *OCR mới* lần nữa — hồ sơ lỗi chưa có kết quả nên được OCR lại, dòng *Chưa OCR xong* cũ tự đặt *Loại bỏ*. Nhiều hồ sơ cùng ghi `BrokenProcessPool: tiến trình con bị ngắt …` (chạy song song): máy thiếu RAM hoặc một tiến trình con sập làm mọi hồ sơ còn chờ cùng rơi — thường không phải lỗi file: giảm *Hồ sơ xử lý song song* rồi bấm *OCR mới* lần nữa; hồ sơ nào vẫn lỗi mới là PDF hỏng |
 | Log Bước 4 có `⚠ <Mã> đã OCR ở phiên … nhưng nguồn có PDF khác bản đã OCR …` | Hồ sơ đã OCR mà thư mục của đơn vị có PDF mới / khác cùng mã: không OCR lại hồ sơ đó. Muốn OCR lại: *Ép chạy lại* (cả đơn vị), hoặc nhờ người bảo trì chạy riêng hồ sơ đó |
 | Bước 4 xong với `✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR` | Mọi hồ sơ của đơn vị đã OCR (ở phiên của đơn vị hay phiên theo ngày trước đây): tải thêm hồ sơ rồi bấm lại, hoặc *Ép chạy lại* nếu muốn OCR lại tất cả |
+| Chế độ *OCR đơn ĐKĐĐ* báo đỏ `Địa bàn chưa khai mã xã …` (nút Chạy khóa) | Bấm **✎ Sửa** ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên, gõ 5 chữ số (Cẩm Lý `07519`), **Lưu** rồi chạy lại |
+| Log Bước 4 (đơn ĐKĐĐ): `⚠ N hồ sơ chưa đọc được tờ / thửa trên đơn (mã tạm, C trống): DDK_CHUA_RO_…` | Ở trang Rà soát OCR (phiên `ddk_<thôn>`) mở hồ sơ mã tạm, xem ảnh đơn, điền **T**/**U** rồi Lưu — C tự thành `CHUACOGIAY_…` |
+| Log Bước 4 (đơn ĐKĐĐ): `⚠ N file nằm rời ngay trong thư mục đơn vị … bỏ qua` | Mỗi hồ sơ (đơn + CCCD) phải nằm trong một thư mục con của `dau_vao/bieu_mau_da_ky/<thôn>/`: tạo thư mục cho từng hồ sơ rồi chuyển file vào, chạy lại |
 | `Mã phiên "…" không dùng được: …` (đỏ dưới ô *Mã phiên mới*) | Mã có `/ \\ : * ? " < > \\|`, là `.` / `..` hoặc để trống: gõ lại chỉ chữ, số, gạch dưới, gạch ngang (ngày `29-10`, không `29/10`) |
 | Bước 5: `⚠ Bảng rà soát có N ID dòng trùng …` (bấm ▸ để xem ID, số dòng, họ tên) | Dòng chép trong Excel giữ nguyên ô *ID dòng*: chép để thêm người thì xóa ô ID của dòng chép, dán trùng thì xóa dòng thừa |
 | Bước 5: `✗ Không đọc được tong_ket.json …` / `✗ Không đọc được manifest.json …` | File nội bộ của phiên bị hỏng hoặc bị xóa / dời: tong_ket hỏng → đổi tên file đó rồi chạy Bước 4 chế độ *Chỉ tạo lại bảng rà soát*; manifest mất → chép lại từ bản sao (`_cu_…` của phiên) hoặc *Ép chạy lại* Bước 4 |
