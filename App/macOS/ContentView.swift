@@ -186,10 +186,18 @@ struct SidebarView: View {
 // MARK: Lô đang làm
 
 struct StatusBadge: View {
-    let status: SerialStatus
+    let record: CaseRecord
 
     var body: some View {
-        switch status {
+        if record.awaitsCover {
+            Image(systemName: "clock").foregroundStyle(.secondary).help("Chờ GCN")
+        } else {
+            icon
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch record.serialStatus {
         case .pending: ProgressView().controlSize(.small).help("Đang đọc số seri")
         case .auto: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Tự đặt tên")
         case .confirmed: Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).help("Đã xác nhận")
@@ -329,13 +337,17 @@ struct BatchView: View {
     }
 
     private func footer(_ batch: Batch) -> some View {
-        let waiting = batch.cases.filter { !$0.serialStatus.isNamed }.count
+        let awaiting = batch.cases.filter(\.awaitsCover).count
+        let unnamed = batch.cases.filter { !$0.serialStatus.isNamed && !$0.awaitsCover }.count
         return HStack {
             Text("\(batch.cases.count) hồ sơ, \(batch.pageCount) trang").monospacedDigit()
             Spacer()
-            if waiting > 0 {
-                Label("Cần xử lý tên: \(waiting)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
-            } else {
+            if awaiting > 0 {
+                Label("Chờ GCN: \(awaiting)", systemImage: "clock").foregroundStyle(.secondary)
+            }
+            if unnamed > 0 {
+                Label("Cần xử lý tên: \(unnamed)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            } else if awaiting == 0 {
                 Label("Đã có đủ tên", systemImage: "checkmark.circle").foregroundStyle(.green)
             }
         }
@@ -350,7 +362,7 @@ struct CaseRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            StatusBadge(status: record.serialStatus).frame(width: 20)
+            StatusBadge(record: record).frame(width: 20)
             Text(record.displayName).font(.body.monospaced()).lineLimit(1)
             Spacer()
             count("GCN", record.gcnPages.count, normal: record.gcnPages.count == 2)
@@ -414,7 +426,6 @@ struct PDFKitView: NSViewRepresentable {
 
 struct CaseDetailView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var kind: DocumentKind = .gcn
     @State private var serialText = ""
     @State private var document: PDFDocument?
     @State private var pageIndex = 0
@@ -423,12 +434,21 @@ struct CaseDetailView: View {
     @State private var confirmClearGT = false
     @FocusState private var serialFocused: Bool
 
+    private var kind: DocumentKind { model.viewedKind }
+
     var body: some View {
+        // Đặt ngoài nhánh có hồ sơ: bản quét đầu tiên của lô về khi nhánh đó chưa hiện.
+        detail
+            .onChange(of: model.selectedCase) { pageIndex = 0 }
+            .onChange(of: model.viewedKind) { pageIndex = 0 }
+    }
+
+    @ViewBuilder private var detail: some View {
         if let record = model.currentCase {
             VStack(spacing: 0) {
                 serialBar(record)
                 Divider()
-                Picker("", selection: $kind) {
+                Picker("", selection: $model.viewedKind) {
                     Text("GCN (\(record.gcnPages.count))").tag(DocumentKind.gcn)
                     Text("GT (\(record.gtPages.count))").tag(DocumentKind.gt)
                 }
@@ -456,11 +476,11 @@ struct CaseDetailView: View {
             }
             .task(id: "\(record.id)-\(kind.rawValue)-\(model.previewVersion)") {
                 serialText = record.serial?.description ?? record.suggestion?.description ?? ""
-                document = await model.previewDocument(for: record, kind: kind)
+                let preview = await model.previewDocument(for: record, kind: kind)
+                guard !Task.isCancelled else { return }
+                document = preview
                 pageIndex = min(pageIndex, max((document?.pageCount ?? 1) - 1, 0))
             }
-            .onChange(of: model.selectedCase) { pageIndex = 0; kind = .gcn }
-            .onChange(of: model.focusGTRequest) { pageIndex = 0; kind = .gt }
             .confirmationDialog("Bỏ GT của hồ sơ này?", isPresented: $confirmClearGT) {
                 Button("Bỏ GT", role: .destructive) { model.clearGT(record) }
                 Button("Hủy", role: .cancel) {}
@@ -489,9 +509,9 @@ struct CaseDetailView: View {
 
     private func serialBar(_ record: CaseRecord) -> some View {
         HStack(spacing: 10) {
-            StatusBadge(status: record.serialStatus)
+            StatusBadge(record: record)
             VStack(alignment: .leading, spacing: 2) {
-                Text(statusText(record.serialStatus)).font(.callout).foregroundStyle(.secondary)
+                Text(statusText(record)).font(.callout).foregroundStyle(.secondary)
                 TextField("Số seri, ví dụ AB 123456", text: $serialText)
                     .textFieldStyle(.roundedBorder)
                     .font(.title3.monospaced())
@@ -505,8 +525,9 @@ struct CaseDetailView: View {
         .padding(12)
     }
 
-    private func statusText(_ status: SerialStatus) -> String {
-        switch status {
+    private func statusText(_ record: CaseRecord) -> String {
+        if record.awaitsCover { return "Chờ GCN. Số seri sẽ đọc từ bìa GCN." }
+        switch record.serialStatus {
         case .pending: return "Đang đọc số seri…"
         case .auto: return "Tự đặt tên. Kiểm tra lại nếu cần."
         case .confirmed: return "Đã xác nhận."

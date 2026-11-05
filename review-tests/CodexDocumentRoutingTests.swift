@@ -36,6 +36,23 @@ import Testing
         return data as Data
     }
 
+    // PDFKit rewrites PDF IDs when splitting a pasteboard document. Compare the
+    // rendered synthetic color, not byte identity across two independent splits.
+    private func gray(_ data: Data) -> CGFloat? {
+        guard let document = PDFDocument(data: data), let page = document.page(at: 0) else { return nil }
+        return withExtendedLifetime(document) {
+            guard let bytes = page.thumbnail(of: CGSize(width: 24, height: 32), for: .mediaBox).tiffRepresentation,
+                  let image = NSBitmapImageRep(data: bytes),
+                  let color = image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.deviceGray) else { return nil }
+            return color.whiteComponent
+        }
+    }
+
+    private func sameSyntheticPage(_ data: Data, _ expected: Data) -> Bool {
+        guard let a = gray(data), let b = gray(expected) else { return false }
+        return abs(a - b) < 0.01
+    }
+
     @MainActor private func deliver(_ data: Data, to model: AppModel) async throws {
         let board = NSPasteboard(name: .init("CodexDocumentKind-" + UUID().uuidString))
         defer { board.releaseGlobally() }
@@ -85,6 +102,9 @@ import Testing
         }
         let incoming = try pdf(gray: 0.8)
         let expectedPage = try #require(ScanImport.payloads(fromPDF: incoming).first)
+        #expect(sameSyntheticPage(expectedPage.data, incoming))
+        #expect(!sameSyntheticPage(sourcePayload[0].data, incoming), "The visual comparison must distinguish the copied GT from the late scan")
+        #expect(!sameSyntheticPage(gcnPayload[0].data, incoming))
         try await deliver(incoming, to: model)
         let saved = try await model.store.batch(batch.id)
         #expect(saved.cases.count == 2, "Late GT must never create another GCN case after reuse changes the step")
@@ -93,10 +113,10 @@ import Testing
         var foundInCorrectGT = false
         for page in savedTarget.gtPages {
             let url = await model.store.pageURL(batchID: batch.id, page: page)
-            if try Data(contentsOf: url) == expectedPage.data { foundInCorrectGT = true }
+            if try sameSyntheticPage(Data(contentsOf: url), expectedPage.data) { foundInCorrectGT = true }
         }
         let retainedForCorrectGT = model.failedScans.contains {
-            $0.target == .gt(batchID: batch.id, caseID: targetID) && $0.pages.contains { $0.data == expectedPage.data }
+            $0.target == .gt(batchID: batch.id, caseID: targetID) && $0.pages.contains { sameSyntheticPage($0.data, expectedPage.data) }
         }
         #expect(foundInCorrectGT || retainedForCorrectGT, "Accepted GT must be saved to its original case or retained for explicit recovery")
     }

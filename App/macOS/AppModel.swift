@@ -75,7 +75,11 @@ final class AppModel: ObservableObject {
     @Published var damagedCount = 0
     @Published var lots: [OpenedLot] = []
     @Published var selection: SidebarItem?
-    @Published var selectedCase: UUID?
+    @Published var selectedCase: UUID? {
+        didSet { if selectedCase != oldValue { viewedKind = currentCase?.preferredKind ?? .gcn } }
+    }
+    /// Nằm ở đây vì trang chi tiết chưa tồn tại khi bản quét đầu tiên của lô về tới.
+    @Published var viewedKind: DocumentKind = .gcn
     @Published var selectedReportCase: String?
     @Published var step: ScanStep = .idle
     @Published var notice: String?
@@ -92,7 +96,6 @@ final class AppModel: ObservableObject {
     @Published var uploadInProgress = false
     @Published var previewVersion = 0
     /// Tăng để cửa sổ chi tiết chuyển sang xem GT.
-    @Published var focusGTRequest = 0
 
     let store: BatchStore
     private let openedRoot: URL
@@ -328,6 +331,7 @@ final class AppModel: ObservableObject {
             if let retrying { failedScans.removeAll { $0.id == retrying } }
             selection = .batch(target.batchID)
             selectedCase = result.caseID
+            viewedKind = target.kind
             advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
@@ -429,8 +433,7 @@ final class AppModel: ObservableObject {
                 selectedCase = caseID
                 // Không xóa đích đã chốt: nếu camera còn mở, bản quét về sau vẫn đi đúng hồ sơ này.
                 if step == .gt(batchID: batchID, caseID: caseID) { step = .idle }
-                await Task.yield()
-                focusGTRequest += 1
+                viewedKind = .gt
                 say("Đã dùng GT của \(source.name). Hãy kiểm tra đúng người.")
             } catch { show(error) }
         }
@@ -542,12 +545,12 @@ final class AppModel: ObservableObject {
         guard let batch = currentBatch else { return }
         Task {
             do {
-                var updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
-                if kind == .gcn, record.gcnPages.first?.id == page.id {
-                    updated = try await store.markPending(batchID: batch.id, caseID: record.id)
+                let updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+                replace(updated)
+                // Trang GCN đổi làm kết quả đọc dở bị bỏ, nên còn chờ đọc thì phải đọc lại.
+                if kind == .gcn, updated.cases.first(where: { $0.id == record.id })?.serialStatus == .pending {
                     startReading(batchID: batch.id, caseID: record.id)
                 }
-                replace(updated)
             } catch { show(error) }
         }
     }

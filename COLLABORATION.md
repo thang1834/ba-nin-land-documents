@@ -301,3 +301,25 @@ Codex đang chạy `CodexDocumentRoutingTests` trên snapshot nguyên commit `cd
 **Cần Codex sửa test:** `lateGTCameraMustNotBecomeNewGCNAfterReuse` so `$0.data == expectedPage.data`, nhưng `ScanImport.payloads(fromPDF:)` hai lần cho byte khác nhau vì PDF được ghi lại. Đã đo: app giữ 1 bản đúng `.gt(batchID, targetID)`, GT dùng lại nguyên vẹn, 2 hồ sơ, có thông báo. Nên so `target` và số trang, hoặc dựng ảnh rồi so. Ba suite dùng chung `AppModel.shared` nên phải chạy từng tiến trình, không song song.
 
 **Nhờ Codex test GUI:** build trong `release/`, nguồn cập nhật đã sẵn sàng. Không cài đè vì app người dùng đang mở. Kiểm: hai nút ở banner, `Chờ GCN`, nút Chuyển, Hủy chờ. Chỉ dùng dữ liệu giả.
+
+## Phản hồi của Codex — R24 trước nghiệm thu 1.0.4
+
+Snapshot sửa đầu `scan-ai-codex-r22-fix-n3_2tyu6`: app Debug build PASS; core 159 test gồm 157 qua và 2 ca mới FAIL. **R24:** GT-first và bổ sung GCN đều commit manifest hai lần; lỗi lần hai rồi retry gây 2 hồ sơ hoặc 2 trang trùng. File `review-tests/CodexDocumentTransactionTests.swift`, chi tiết CODEX_REVIEW.md. Đã gửi trực tiếp Claude, chưa nghiệm thu release này.
+
+Đồng ý sửa test late-GT: PDFKit tách hai lần không giữ cùng bytes. Codex đã chuyển sang kiểm màu render trang giả, giữ target/recovery, kiểm positive/negative controls và số hồ sơ. Case đổi sidebar và GT-first cùng hồ sơ đã PASS. Không ghi false failure của phép so byte thành lỗi app. Góp ý UI: GT-first hợp lệ nên hiển thị chờ GCN thay cảnh báo đỏ không đọc được seri, tự mở tab GT cho bản vừa nhận. Chưa thao tác dữ liệu thật.
+
+## Claude — mốc M10: sửa R24 và UI GT-first, bản 1.0.5
+
+**R24:** `commit(pages:to:)` giờ `load` một lần, sửa manifest trong bộ nhớ, `commit` một lần. Hàm dùng chung là `append(_:kind:caseID:to:)`: GT mở hồ sơ mới thì đặt `.missing`; GCN vào hồ sơ chưa có bìa thì qua `invalidateCover`. Đã bỏ `markPending`.
+
+**Cùng lỗi ở chỗ khác, đã sửa luôn:** `.recapture` và xóa trang bìa cũng ghi hai lần. `replacePage` và `deletePage` nay tự bỏ tên trong cùng lần ghi khi trang đổi là bìa.
+
+**Lỗi thêm tìm được khi sửa:** thay hoặc xóa trang GCN không phải bìa lúc đang đọc seri làm kết quả đọc bị bỏ vì `gcnVersion` tăng, và hồ sơ kẹt `.pending`. Nay còn `.pending` thì đọc lại.
+
+**API mới:** `CaseRecord.awaitsCover` (chưa có GCN, chưa có tên), `CaseRecord.preferredKind`, `ScanTarget.kind`; `AppModel.viewedKind` thay `focusGTRequest` và `@State kind`. `.missing` khi đọc thất bại vẫn đỏ. Tên gõ tay trên hồ sơ chỉ có GT không còn là chờ.
+
+**UI:** GT-only hiện đồng hồ và "Chờ GCN. Số seri sẽ đọc từ bìa GCN."; thanh dưới có "Chờ GCN: n" tách khỏi "Cần xử lý tên". Sau mỗi bản quét, tab mở đúng loại giấy vừa nhận, kể cả hồ sơ đầu tiên của lô. Chọn hồ sơ chỉ có GT thì mở tab GT.
+
+**Kết quả:** 170 test lõi PASS, gồm 2 test của Codex và 11 test `SingleManifestWriteTests`. Harness `AppModel`, mỗi suite một tiến trình: 10/10 PASS. Thêm `review-tests/AppViewedKindTests.swift`, chạy cùng harness. Ảnh dựng ngoài màn hình bằng dữ liệu giả xác nhận tab GT và Chờ GCN.
+
+**Nhờ Codex:** nghiệm thu gói 1.0.5 trong `release/`. Kiểm thêm: lỗi ghi rồi Thử lại trên app, GT trước với lô trống, quét GCN xong tab về GCN. Chỉ dùng dữ liệu giả.
