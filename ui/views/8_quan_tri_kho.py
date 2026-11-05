@@ -5,7 +5,7 @@ mới của thành viên: Tạo và chia sẻ / Từ chối; ai có quyền gì,
 ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), Khóa (khóa trên toàn kho, dọn khóa hết hạn), Lịch báo cáo ngày
 (bao_cao_ngay.py --cai-lich --vai kho), Chế độ kho của máy này. Mọi thao tác ghi có bước xác nhận (popover); lệnh chạy qua JobRunner nên
 log hiện ngay trên trang. Số liệu từ kho nhớ 30 s (kho_ui.quan_tri_tom_tat) — nút ↻ đọc lại. Tạo địa bàn mới: hộp Thêm địa bàn
-(nút ＋ cạnh ô Địa bàn ở thanh bên) hoặc từ yêu cầu của thành viên. Phần thuần Python: core/quan_tri_kho.py."""
+(nút ＋ Thêm ở ô Phường / xã của thanh bên) hoặc từ yêu cầu của thành viên. Phần thuần Python: core/quan_tri_kho.py."""
 
 import streamlit as st
 
@@ -67,7 +67,7 @@ def _xac_nhan(nhan, key, cau, ham, disabled=False, canh_bao=''):
 cua_trang = status['label'] in QT.NHAN.values()
 kho_ui.lam_moi_sau_viec(runner)                             # lệnh vừa xong: đọc lại số liệu kho và lịch (app.py làm trước thanh bên)
 c_tieu_de, c_lam_moi = st.columns([6, 1], vertical_alignment='center')
-c_tieu_de.caption(f'Máy quản trị — tài khoản kho **{kq_email}**. Tạo địa bàn mới: nút **＋** cạnh ô Địa bàn ở thanh bên, hoặc từ yêu cầu '
+c_tieu_de.caption(f'Máy quản trị — tài khoản kho **{kq_email}**. Tạo địa bàn mới: nút **Thêm** (＋) ở ô Phường / xã của thanh bên, hoặc từ yêu cầu '
                   'của thành viên ở tab Địa bàn & thành viên.')
 if c_lam_moi.button('↻ Đọc lại', key='qt_lam_moi', help='Đọc lại số liệu từ kho (bình thường nhớ 30 giây)'):
     kho_ui.doc_lai()
@@ -148,7 +148,7 @@ with tab_tv:
         st.divider()
     ds = tt['dia_ban']
     if not ds:
-        st.warning('Kho chưa có địa bàn nào — tạo bằng nút **＋** cạnh ô Địa bàn ở thanh bên.')
+        st.warning('Kho chưa có địa bàn nào — tạo bằng nút **Thêm** (＋) ở ô Phường / xã của thanh bên.')
     else:
         st.dataframe([{'Địa bàn': t.duong_dan, 'Tên trên Drive': t.ten_drive, 'Drive': f'https://drive.google.com/drive/folders/{t.id}'}
                       for t in ds], hide_index=True, width='stretch',

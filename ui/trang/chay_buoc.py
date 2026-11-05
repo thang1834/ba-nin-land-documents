@@ -317,7 +317,7 @@ def ve(luong):
         if trung:
             st.warning(f'Đơn vị {", ".join(trung)} cũng ra mã phiên `{ma_dot}` (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở thư mục '
                        f'khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. '
-                       'Đổi tên một thôn / tổ cho khác chữ (nút ✎ cạnh ô Thôn / TDP của thanh bên, hoặc ô Tổ dân phố của phiên Bước 1).')
+                       'Đổi tên một thôn / tổ cho khác chữ (nút ✎ Sửa danh sách ở ô Thôn / TDP của thanh bên, hoặc ô Tổ dân phố của phiên Bước 1).')
         if st.session_state.pop(k('bo_ghi_de4'), False):     # vừa chạy với Ép chạy lại: bỏ tích TRƯỚC khi vẽ ô (rà soát RV-3) — lần
             st.session_state[k(f'ghi_de4_{ma_dot}')] = False  # ▶ Chạy sau (tải thêm rồi chạy) không dời bảng đã kiểm, không OCR lại cả đơn vị
     else:

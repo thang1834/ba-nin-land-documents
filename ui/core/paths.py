@@ -133,6 +133,32 @@ def list_thon():
     return config.doc_thon() if config.DIA_BAN else []
 
 
+def so_ho_so_thon(ten):
+    """Số hồ sơ (thư mục <Mã>/) đã có trong dau_vao/ho_so_quet/<thôn>/ — cột Hồ sơ của hộp sửa danh sách thôn; tên sai / chưa có → 0."""
+    if not config.DIA_BAN or config.loi_don_vi(ten):
+        return 0
+    d = config.thu_muc_nguon_ocr(ten)
+    return sum(1 for p in d.iterdir() if p.is_dir()) if d.is_dir() else 0
+
+
+def goi_y_thon():
+    """Tên gợi ý cho hộp sửa danh sách thôn (05/11/2026): thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ (chia thôn bằng
+    Explorer) và TDP của các phiên Bước 1 — bỏ tên đã có trong thon.json, tên trùng thư mục phường/xã (thư mục cả xã), thư mục bắt
+    đầu bằng '_' (_cu_…) và tên không dùng được làm đơn vị OCR."""
+    if not config.DIA_BAN:
+        return []
+    base, xa = config.INPUT_HO_SO, config.DIA_BAN.split('/')[-1]
+    ten = [p.name for p in sorted(base.iterdir()) if p.is_dir() and not p.name.startswith('_')
+           and any(c.is_dir() for c in p.iterdir())] if base.is_dir() else []
+    da, out = {config.chuan_tdp(t) for t in list_thon()}, []
+    for t in ten + list(list_tdp()):
+        t = config.ten_don_vi(t)
+        if t and not config.loi_don_vi(t) and config.chuan_hoa_ten(t) != xa and config.chuan_tdp(t) not in da:
+            da.add(config.chuan_tdp(t))
+            out.append(t)
+    return out
+
+
 def tdp_loc():
     """TDP dùng để LỌC THỬA ở các trang Excel (Bản đồ…): TDP đang chọn nếu nó có phiên Bước 1 riêng (list_tdp), không thì '' = cả xã —
     thôn của thon.json chỉ là đơn vị OCR, Bước 1 có thể chạy một lần cho cả xã (Cẩm Lý)."""
