@@ -397,7 +397,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
         # Ô dữ liệu trước, trạng thái + nút Lưu cuối form (03/11/2026): làm từ trên xuống, xong ô cuối là tới nút; phím tắt vẫn dùng được
         vals = {}
         lich, dau = {}, {}                       # ô ngày D / J: giá trị ô lịch, ngay_cho_lich(giá trị cũ) — tính khi Lưu
-        dem_ld = ra_soat.dem_loai_dat(rows)      # số lần mỗi mã loại đất đã có ở Z / AE của bảng: mã hay chọn lên đầu ô chọn
+        dem_ld = ra_soat.dem_loai_dat(rows)      # số lần mỗi mã loại đất đã có ở Z / AE / AJ của bảng: mã hay chọn lên đầu ô chọn
         names = dict(review.DATA_COLUMNS)
         # ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng (ra_soat.hang_form); phần đất: loại – diện tích – nguồn gốc một hàng ba ô. Mỗi hàng
         # một st.columns nên Tab đi ngang theo hàng (trước một st.columns(2) chung: Tab đi hết cột trái rồi mới sang cột phải)
