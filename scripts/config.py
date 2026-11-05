@@ -58,6 +58,7 @@ BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
 BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, chế độ máy: sửa gì, ở đâu (scripts/quy_chu.py)
 BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)
 THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
+DIA_BAN_FILE = 'dia_ban.json'                     # thuộc tính địa bàn người dùng tự khai: {"ma_xa": "07519"} (doc_ma_xa / luu_ma_xa)
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
 BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
 BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
@@ -75,9 +76,10 @@ QUY_DOI_TO = {
         {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230, 231, 232, 234]},
     ]},
 }
-# Địa chỉ 2 cấp theo địa bàn (cachnhap.txt 05/11/2026) — ocr/dia_chi.hai_cap / ma_xa: cột B = 'ma_xa' (mã ĐVHC cấp xã cố định của địa bàn);
-# cột Q (địa chỉ người sử dụng hiện tại) thuộc một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xa_moi>, <tinh_moi>", thôn mới theo 'thon_doi'
-# (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
+# Địa chỉ 2 cấp theo địa bàn (cachnhap.txt 05/11/2026) — ocr/dia_chi.hai_cap / ma_xa: cột B = mã ĐVHC cấp xã của địa bàn — nguồn ưu tiên là
+# data/<tỉnh>/<xã>/dia_ban.json "ma_xa" (người dùng khai ở thanh bên, 05/11/2026 — doc_ma_xa), 'ma_xa' ở đây chỉ còn là dự phòng cho địa bàn
+# chưa có file; cột Q (địa chỉ người sử dụng hiện tại) thuộc một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xa_moi>, <tinh_moi>", thôn mới theo
+# 'thon_doi' (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
 DIA_CHI_2_CAP = {
     'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Tỉnh Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
                         'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức'}},
@@ -273,7 +275,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
                     'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
-                    'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'BAO_CAO_OCR_DIR')
+                    'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -298,6 +300,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'BAO_CAO_NGAY_DIR': db / 'bao_cao_ngay',         # báo cáo ngày theo mẫu phường (scripts/bao_cao_ngay.py) + bao_cao_ngay.json
             'BAO_CAO_NGAY_PATH': db / 'bao_cao_ngay' / BAO_CAO_NGAY_FILE,
             'THON_PATH': db / THON_FILE,                     # {"thon": [...]}: thôn / TDP ở thanh bên, mỗi thôn một đơn vị OCR
+            'DIA_BAN_PATH': db / DIA_BAN_FILE,               # {"ma_xa": "07519"}: mã ĐVHC cấp xã (cột B báo cáo, mã CHUACOGIAY)
             'BAO_CAO_OCR_DIR': db / 'bao_cao_ocr',           # báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot)
         })
     else:
@@ -430,6 +433,53 @@ def luu_thon(ds, thon_path=None, input_ho_so=None):
     for t in out:
         (base / t).mkdir(parents=True, exist_ok=True)
     return out
+
+
+def loi_ma_xa(ma):
+    """'' khi mã ĐVHC cấp xã dùng được (đúng 5 chữ số, giữ số 0 đầu — Cẩm Lý 07519); ngược lại câu lỗi. Rỗng cũng là lỗi."""
+    s = str(ma or '').strip()
+    if not s:
+        return 'Chưa có mã xã'
+    if not (s.isdigit() and len(s) == 5):
+        return f'Mã xã "{s}" không đúng: cần đúng 5 chữ số theo danh mục đơn vị hành chính cấp xã (ví dụ 07519)'
+    return ''
+
+
+def _doc_dia_ban_json(f):
+    try:
+        d = json.loads(Path(f).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def doc_ma_xa(dia_ban_path=None, dia_ban=None):
+    """Mã ĐVHC cấp xã của địa bàn (cột B báo cáo, mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>): data/<tỉnh>/<xã>/dia_ban.json "ma_xa" (người dùng
+    khai bằng nút ✎ Mã xã ở thanh bên, 05/11/2026) → dự phòng DIA_CHI_2_CAP[địa bàn]['ma_xa'] (Cẩm Lý 07519 chạy tiếp không cần tạo
+    file) → ''. Mã trong file sai (loi_ma_xa) coi như chưa có."""
+    f = Path(dia_ban_path) if dia_ban_path is not None else can_dia_ban()['DIA_BAN_PATH']
+    s = str(_doc_dia_ban_json(f).get('ma_xa') or '').strip()
+    if s and not loi_ma_xa(s):
+        return s
+    db = dia_ban or globals().get('DIA_BAN')
+    return str((DIA_CHI_2_CAP.get(db) or {}).get('ma_xa') or '')
+
+
+def luu_ma_xa(ma, dia_ban_path=None):
+    """Ghi "ma_xa" vào dia_ban.json của địa bàn (giữ các khóa khác của file; ghi tạm + os.replace). Mã sai → ValueError (loi_ma_xa),
+    không ghi gì. Trả mã đã ghi."""
+    s = str(ma or '').strip()
+    loi = loi_ma_xa(s)
+    if loi:
+        raise ValueError(loi)
+    f = Path(dia_ban_path) if dia_ban_path is not None else can_dia_ban()['DIA_BAN_PATH']
+    d = _doc_dia_ban_json(f) if f.exists() else {}
+    d['ma_xa'] = s
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
+    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(tam, f)
+    return s
 
 
 def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
@@ -663,7 +713,7 @@ def can_dia_ban():
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
-                               'THON_PATH', 'BAO_CAO_OCR_DIR')}
+                               'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR')}
 
 
 def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
@@ -731,18 +781,23 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
         _ghi_cau_hinh(f, d)
 
 
-def tao_dia_ban(tinh, phuong, root=None):
+def tao_dia_ban(tinh, phuong, root=None, ma_xa=''):
     """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'.
-    Gõ tên có dấu ('Bắc Ninh', 'Cẩm Lý') thì nhớ tên đó (luu_ten_dia_ban) để giao diện hiện — cả khi địa bàn đã có."""
+    Gõ tên có dấu ('Bắc Ninh', 'Cẩm Lý') thì nhớ tên đó (luu_ten_dia_ban) để giao diện hiện — cả khi địa bàn đã có.
+    ma_xa (5 chữ số) → ghi dia_ban.json luôn (luu_ma_xa); sai → ValueError trước khi tạo thư mục."""
     import unicodedata
     co_dau = tuple(' '.join(unicodedata.normalize('NFC', str(x)).split()) for x in (tinh, phuong))
     tinh, phuong = chuan_hoa_ten(tinh), chuan_hoa_ten(phuong)
     if not tinh or not phuong:
         raise ValueError('Tên tỉnh/phường không được rỗng')
+    if str(ma_xa or '').strip() and loi_ma_xa(ma_xa):
+        raise ValueError(loi_ma_xa(ma_xa))
     r = Path(root) if root else PROJECT_ROOT
     dd = duong_dan(r, f'{tinh}/{phuong}')
     for ten in THU_MUC_DAU_VAO:
         (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
+    if str(ma_xa or '').strip():
+        luu_ma_xa(ma_xa, dd['DIA_BAN_PATH'])
     rd = dd['DIA_BAN_DIR'] / 'README.md'
     if not rd.exists():
         rd.write_text(f'# Địa bàn {tinh}/{phuong}\n\n- `dau_vao/`: Excel TDP, PDF quét (`ho_so_quet/<đơn vị>/<Mã>/`), bản đồ DGN, đơn đã ký — '

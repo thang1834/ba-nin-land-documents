@@ -105,3 +105,43 @@ def test_chon_luu_tdp(tmp_path, monkeypatch):
     assert config.chon_tdp('t/p', root=tmp_path) == ''
     monkeypatch.setenv('GTDD_TDP', 'Dục Quang')
     assert config.chon_tdp('t/p', root=tmp_path) == 'Dục Quang'
+
+
+def test_ma_xa_doc_luu_loi(dia_ban_tam):
+    """Mã ĐVHC cấp xã theo địa bàn (05/11/2026): data/<tỉnh>/<xã>/dia_ban.json "ma_xa" — 5 chữ số, giữ số 0 đầu; chưa có file thì
+    dự phòng config.DIA_CHI_2_CAP (Cẩm Lý 07519); mã sai → ValueError, không ghi; file giữ khóa khác."""
+    cfg = dia_ban_tam
+    assert cfg.DIA_BAN_PATH == cfg.DIA_BAN_DIR / 'dia_ban.json' and not cfg.DIA_BAN_PATH.exists()
+    assert cfg.doc_ma_xa() == ''                                   # 't/p' không có trong DIA_CHI_2_CAP
+    assert cfg.doc_ma_xa(dia_ban='bac_ninh/cam_ly') == '07519'     # dự phòng hằng khi địa bàn chưa có file
+    assert cfg.loi_ma_xa('') == 'Chưa có mã xã' and cfg.loi_ma_xa('7519') and cfg.loi_ma_xa('0751a') and cfg.loi_ma_xa('075190')
+    assert cfg.loi_ma_xa('07519') == '' and cfg.loi_ma_xa(' 07519 ') == ''
+    for sai in ('', '7519', 'abcde'):
+        with pytest.raises(ValueError):
+            cfg.luu_ma_xa(sai)
+    assert not cfg.DIA_BAN_PATH.exists()
+    cfg.DIA_BAN_PATH.write_text(json.dumps({'khac': 1}), encoding='utf-8')
+    assert cfg.luu_ma_xa(' 07519 ') == '07519'
+    assert json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8')) == {'khac': 1, 'ma_xa': '07519'}
+    assert cfg.doc_ma_xa() == '07519'
+    cfg.DIA_BAN_PATH.write_text(json.dumps({'ma_xa': 7519}), encoding='utf-8')   # file sai (số, mất 0 đầu) → coi như chưa có
+    assert cfg.doc_ma_xa() == ''
+    cfg.DIA_BAN_PATH.write_text('hỏng', encoding='utf-8')
+    assert cfg.doc_ma_xa() == ''
+    # tao_dia_ban với mã: ghi luôn; mã sai: không tạo gì
+    root = cfg.DATA_ROOT
+    assert cfg.tao_dia_ban('t', 'q', root=root, ma_xa='01234') == 't/q'
+    assert json.loads(cfg.duong_dan(root, 't/q')['DIA_BAN_PATH'].read_text(encoding='utf-8')) == {'ma_xa': '01234'}
+    with pytest.raises(ValueError):
+        cfg.tao_dia_ban('t', 'r', root=root, ma_xa='12')
+    assert not cfg.duong_dan(root, 't/r')['DIA_BAN_DIR'].exists()
+
+
+def test_ma_xa_cot_b_theo_dia_ban_json(dia_ban_tam):
+    """ocr/dia_chi.ma_xa (cột B): ưu tiên dia_ban.json, không có thì DIA_CHI_2_CAP, không có nữa mới tra bảng Việt Yên."""
+    from ocr import dia_chi
+    cfg = dia_ban_tam
+    cfg.luu_ma_xa('01234')
+    assert dia_chi.ma_xa('Thôn X, xã Y') == '01234'
+    cfg.DIA_BAN_PATH.unlink()
+    assert dia_chi.ma_xa('Bích Động, Việt Yên, Bắc Giang') == dia_chi.chuan_hoa('Bích Động, Việt Yên, Bắc Giang')['ma_xa']
