@@ -179,15 +179,19 @@ final class UpdateManager: ObservableObject {
         phase = .installing("Đang thay app…")
         try AppUpdater.replace(app: current, with: fresh)
         UserDefaults.standard.set(true, forKey: Self.cleanupKey)
-        Self.relaunch(current)
+        relaunch(current)
     }
 
-    private static func relaunch(_ app: URL) {
+    /// AppKit từ chối thoát khi còn sheet đang mở, nên đóng sheet trước.
+    /// Script mở lại chờ tiến trình cũ thoát hẳn, nếu không `open` chỉ kích hoạt lại bản cũ.
+    private func relaunch(_ app: URL) {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", app.path]
+        let script = "for i in $(seq 1 100); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; /usr/bin/open \"$0\""
+        task.arguments = ["-c", script, app.path, String(ProcessInfo.processInfo.processIdentifier)]
         try? task.run()
-        NSApp.terminate(nil)
+        sheet = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
     }
 
     private nonisolated static let cleanupKey = "pendingBackupCleanup"
