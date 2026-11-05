@@ -85,8 +85,12 @@ final class DeskCameraController: ObservableObject {
     private var suspended: NSKeyValueObservation?
     private var requests: [PhotoRequest] = []
     private var started = false
+    /// Tăng mỗi lần mở và đóng. Việc chờ từ lượt trước không được tác động lên lượt sau.
+    private var generation = 0
+    private let askForAccess: @MainActor () async -> Bool
 
-    init() {
+    init(askForAccess: (@MainActor () async -> Bool)? = nil) {
+        self.askForAccess = askForAccess ?? Self.systemAccess
         rotation = UserDefaults.standard.integer(forKey: "deskRotation")
         autoCrop = UserDefaults.standard.object(forKey: "deskAutoCrop") as? Bool ?? true
     }
@@ -94,7 +98,13 @@ final class DeskCameraController: ObservableObject {
     func start() async {
         guard !started else { return }
         started = true
-        guard await requestAccess() else { return }
+        generation += 1
+        let current = generation
+        let granted = await askForAccess()
+        // Cửa sổ có thể đã đóng trong lúc macOS hỏi quyền: không mở lại camera đã đóng.
+        guard current == generation else { return }
+        access = granted ? .granted : .denied
+        guard granted else { return }
         observe()
         refreshDevices()
         let remembered = UserDefaults.standard.string(forKey: "deskCamera")
@@ -103,6 +113,7 @@ final class DeskCameraController: ObservableObject {
 
     func stop() {
         started = false
+        generation += 1
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         suspended = nil
@@ -116,14 +127,12 @@ final class DeskCameraController: ObservableObject {
         queue.async { if session.isRunning { session.stopRunning() } }
     }
 
-    private func requestAccess() async -> Bool {
-        var status = AVCaptureDevice.authorizationStatus(for: .video)
-        if status == .notDetermined {
-            let granted = await AVCaptureDevice.requestAccess(for: .video)
-            status = granted ? .authorized : .denied
+    private static func systemAccess() async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return true
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video)
+        default: return false
         }
-        access = status == .authorized ? .granted : .denied
-        return status == .authorized
     }
 
     func openPrivacySettings() {
@@ -143,7 +152,7 @@ final class DeskCameraController: ObservableObject {
 
     /// Chỉ gọi khi người dùng chọn, hoặc khi đúng iPhone quay lại.
     func select(_ id: String) {
-        guard let chosen = discover().first(where: { $0.uniqueID == id }) else { return }
+        guard started, let chosen = discover().first(where: { $0.uniqueID == id }) else { return }
         selectedID = id
         if chosen.isContinuityCamera { UserDefaults.standard.set(id, forKey: "deskCamera") }
         device = chosen
@@ -151,19 +160,19 @@ final class DeskCameraController: ObservableObject {
         updateLive(false)
         failedToOpen = false
         photoSize = nil
-        let session = session, output = output, queue = queue
+        let session = session, output = output, queue = queue, current = generation
         queue.async { [weak self] in
             let result = Self.configure(session, output: output, device: chosen)
             if !session.isRunning { session.startRunning() }
             let running = session.isRunning
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.didConfigure(id: id, photo: result, running: running) }
+                MainActor.assumeIsolated { self?.didConfigure(id: id, generation: current, photo: result, running: running) }
             }
         }
     }
 
-    private func didConfigure(id: String, photo: CGSize?, running: Bool) {
-        guard selectedID == id else { return }
+    private func didConfigure(id: String, generation: Int, photo: CGSize?, running: Bool) {
+        guard generation == self.generation, selectedID == id else { return }
         photoSize = photo
         failedToOpen = photo == nil
         applyRotation()
@@ -282,7 +291,7 @@ final class DeskCameraController: ObservableObject {
         }
     }
 
-    /// Xử lý ảnh ngoài luồng chính, theo độ xoay và tùy chọn cắt lúc gọi.
+    /// Chốt độ xoay và tùy chọn cắt ngay lúc đọc. Việc xử lý chạy ngoài luồng chính.
     var processor: DeskSession.Process {
         let crop = autoCrop, turn = rotation
         return { data in

@@ -10,7 +10,7 @@ TEAM="${SMARTDOC_TEAM:-N8S6Z3634C}"
 OUT="${SMARTDOC_OUT:-$ROOT/release}"
 FEED="file://$ROOT/release/latest.json"
 NAME="SmartDocScanner-$VERSION-macos-arm64"
-DERIVED="$ROOT/build/release"
+DERIVED="${SMARTDOC_DERIVED:-$ROOT/build/release}"
 
 mkdir -p "$OUT"
 xcodebuild -project "$ROOT/App/SmartDocScanner.xcodeproj" -scheme SmartDocScanner -configuration Release \

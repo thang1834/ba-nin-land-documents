@@ -69,6 +69,7 @@ public final class DeskSession: ObservableObject {
     public typealias Capture = @MainActor () async throws -> Data
     public typealias Process = @Sendable (Data) async throws -> PagePayload
     public typealias Save = @MainActor (PagePayload, ScanTarget) async throws -> ScanCommit
+    public typealias Prepare = @MainActor () -> Process
     public typealias Abandon = @MainActor (DeskPendingShot) -> Void
 
     @Published public private(set) var plan: DeskPlan
@@ -79,21 +80,30 @@ public final class DeskSession: ObservableObject {
     @Published public private(set) var notice: String?
 
     private let capture: Capture
-    private let process: Process
+    private let prepare: Prepare
     private let save: Save
     private let abandon: Abandon
     private var inFlight: Task<Void, Never>?
     private var cameraAway = false
     private var closing = false
 
-    public init(plan: DeskPlan, capture: @escaping Capture, process: @escaping Process,
+    public convenience init(plan: DeskPlan, capture: @escaping Capture, process: @escaping Process,
+                            save: @escaping Save, abandon: @escaping Abandon) {
+        self.init(plan: plan, capture: capture, prepare: { process }, save: save, abandon: abandon)
+    }
+
+    /// `prepare` chạy ngay lúc bấm chụp, để ảnh dùng đúng lựa chọn tại thời điểm đó.
+    public init(plan: DeskPlan, capture: @escaping Capture, prepare: @escaping Prepare,
                 save: @escaping Save, abandon: @escaping Abandon) {
         self.plan = plan
         self.capture = capture
-        self.process = process
+        self.prepare = prepare
         self.save = save
         self.abandon = abandon
     }
+
+    /// Ảnh đang được lấy hoặc lưu.
+    public var isShotInFlight: Bool { phase == .capturing || phase == .saving }
 
     public var canShoot: Bool { phase == .ready && !closing }
 
@@ -107,11 +117,12 @@ public final class DeskSession: ObservableObject {
         phase = .capturing
         notice = nil
         let target = plan.target
-        inFlight = Task { await run(target) }
+        let process = prepare()
+        inFlight = Task { await run(target, process) }
         return true
     }
 
-    private func run(_ target: ScanTarget) async {
+    private func run(_ target: ScanTarget, _ process: @escaping Process) async {
         let data: Data
         do {
             data = try await capture()
