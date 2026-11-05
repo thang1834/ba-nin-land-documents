@@ -72,7 +72,10 @@ final class ContinuityButton: NSButton {
 
     required init?(coder: NSCoder) { fatalError("Không dùng") }
 
+    var onOpen: (() -> Void)?
+
     @objc func showDeviceMenu() {
+        onOpen?()
         window?.makeFirstResponder(receiver)
         let menu = NSMenu()
         let item = NSMenuItem(title: "Quét từ iPhone", action: nil, keyEquivalent: "")
@@ -139,6 +142,7 @@ struct ContinuityScanButton: NSViewRepresentable {
     let prominent: Bool
     let onReceive: (NSPasteboard) -> Bool
     let onFile: (Data, String) -> Void
+    let onOpen: () -> Void
 
     func makeNSView(context: Context) -> ContinuityButton {
         let button = ContinuityButton(frame: .zero)
@@ -151,7 +155,10 @@ struct ContinuityScanButton: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_ button: ContinuityButton, context: Context) { update(button) }
+    func updateNSView(_ button: ContinuityButton, context: Context) {
+        update(button)
+        button.isEnabled = context.environment.isEnabled
+    }
 
     private func update(_ button: ContinuityButton) {
         button.title = title
@@ -159,6 +166,7 @@ struct ContinuityScanButton: NSViewRepresentable {
         button.keyEquivalent = prominent ? "\r" : ""
         button.receiver.onReceive = onReceive
         button.receiver.onFile = onFile
+        button.onOpen = onOpen
         button.setAccessibilityLabel(title)
     }
 

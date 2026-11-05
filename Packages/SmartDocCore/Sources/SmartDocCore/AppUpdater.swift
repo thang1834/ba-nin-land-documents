@@ -54,7 +54,7 @@ public enum UpdateError: LocalizedError, Equatable {
         case .wrongTeam: return "Gói được ký bởi người khác."
         case .noTrustAnchor: return "Bản đang chạy chưa được ký nên không xác thực được gói cập nhật."
         case .notWritable: return "Không có quyền thay app ở vị trí hiện tại. Hãy chuyển app vào thư mục Applications."
-        case .busy: return "Đang quét hoặc xuất lô. Hãy chờ xong rồi cập nhật."
+        case .busy: return "Đang quét hoặc xuất lô. Hãy làm xong rồi cập nhật. Nếu vừa hủy quét trên iPhone, hãy thử lại sau 10 phút."
         case .installFailed(let reason): return "Không thay được app: \(reason). Bản cũ vẫn giữ nguyên."
         }
     }

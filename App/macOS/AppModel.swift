@@ -66,7 +66,10 @@ final class AppModel: ObservableObject {
     @Published var isExporting = false
     @Published var exportProgress = 0.0
     @Published var isReceiving = false
-    @Published var failedScan: FailedScan?
+    /// Bản quét chưa lưu được, theo thứ tự về. Chỉ bị bỏ khi thử lại thành công hoặc người dùng bỏ.
+    @Published var failedScans: [FailedScan] = []
+    /// Đang cài cập nhật: không mở lượt quét mới và tạm giữ file trong thư mục nhận.
+    @Published var updateInProgress = false
     @Published var previewVersion = 0
 
     let store: BatchStore
@@ -76,9 +79,20 @@ final class AppModel: ObservableObject {
     private var receiveChain: Task<Void, Never>?
     private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
     private var inbox: InboxWatcher?
+    private var scanRequestedAt: Date?
 
     /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
-    var isBusy: Bool { isExporting || isReceiving || step != .idle || failedScan != nil }
+    var isBusy: Bool { isExporting || isReceiving || step != .idle || !failedScans.isEmpty || cameraMayBeOpen }
+
+    var failedScan: FailedScan? { failedScans.first }
+
+    /// App không biết khi nào người dùng hủy trên iPhone, nên sau khi mở menu quét thì coi camera
+    /// có thể đang mở trong 10 phút, hoặc đến khi bản quét về.
+    private var cameraMayBeOpen: Bool {
+        scanRequestedAt.map { Date().timeIntervalSince($0) < 600 } ?? false
+    }
+
+    func noteScanRequested() { scanRequestedAt = Date() }
 
     private static var supportRoot: URL {
         if let custom = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] {
@@ -197,7 +211,10 @@ final class AppModel: ObservableObject {
 
     // MARK: Nhận bản quét
 
-    func cancelStep() { step = .idle }
+    func cancelStep() {
+        step = .idle
+        scanRequestedAt = nil
+    }
 
     /// Nhận từ Continuity Camera. Pasteboard phải đọc ngay trong lời gọi.
     func receive(pasteboard: NSPasteboard) -> Bool {
@@ -259,48 +276,65 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL]) async {
+    /// `retrying` là bản lỗi đang thử lại. Lần lưu khác thành công không được đụng tới các bản lỗi.
+    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL], retrying: UUID? = nil) async {
         do {
             let result = try await store.commit(pages: pages, to: target)
             replace(result.batch)
             for url in sources { try? FileManager.default.removeItem(at: url) }
-            failedScan = nil
+            scanRequestedAt = nil
+            if let retrying { failedScans.removeAll { $0.id == retrying } }
             selection = .batch(target.batchID)
             selectedCase = result.caseID
-            switch target {
-            case .newCase:
-                step = .gt(batchID: target.batchID, caseID: result.caseID)
-            case .gt:
-                step = .idle
-                say("Đã lưu GT \(pages.count) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
-            case .recapture:
-                step = .idle
-                say(pages.count > 1 ? "Đã thay trang bằng trang đầu của lượt quét." : "Đã thay trang.")
-            }
+            advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
-            failedScan = FailedScan(pages: pages, target: target, sources: sources)
+            if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources)) }
             show(error)
         }
     }
 
-    func retryFailedScan() {
-        guard let failed = failedScan else { return }
-        pendingReceives += 1
-        let previous = receiveChain
-        receiveChain = Task {
-            await previous?.value
-            await commit(failed.pages, to: failed.target, sources: failed.sources)
-            pendingReceives -= 1
+    private func advanceStep(after target: ScanTarget, caseID: UUID, pageCount: Int, retrying: Bool) {
+        // Thử lại một bản cũ không được làm lệch bước đang làm dở.
+        if retrying, step != .idle {
+            say("Đã lưu bản quét.")
+            return
+        }
+        switch target {
+        case .newCase:
+            step = .gt(batchID: target.batchID, caseID: caseID)
+        case .gt:
+            step = .idle
+            say("Đã lưu GT \(pageCount) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
+        case .recapture:
+            step = .idle
+            say(pageCount > 1 ? "Đã thay trang bằng trang đầu của lượt quét." : "Đã thay trang.")
         }
     }
 
-    func discardFailedScan() { failedScan = nil }
+    func retryFailedScan() {
+        for failed in failedScans {
+            pendingReceives += 1
+            let previous = receiveChain
+            receiveChain = Task {
+                await previous?.value
+                await commit(failed.pages, to: failed.target, sources: failed.sources, retrying: failed.id)
+                pendingReceives -= 1
+            }
+        }
+    }
 
-    private func receiveFromInbox(_ url: URL) {
+    func discardFailedScan() {
+        if !failedScans.isEmpty { failedScans.removeFirst() }
+    }
+
+    /// Trả false để thư mục nhận giữ file lại và thử sau.
+    private func receiveFromInbox(_ url: URL) -> Bool {
+        guard !updateInProgress else { return false }
         do {
             receive(pages: try ScanImport.payloads(fromFile: url), sources: [url])
         } catch { show(error) }
+        return true
     }
 
     func showInboxInFinder() {

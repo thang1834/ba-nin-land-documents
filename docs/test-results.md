@@ -1,0 +1,70 @@
+# Kết quả kiểm thử
+
+Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số liệu trên hồ sơ thật chỉ ghi dạng thống kê. Mọi kết quả dưới đây chưa có iPhone quét thật.
+
+## Tự động
+
+| Hạng mục | Lệnh | Kết quả |
+| --- | --- | --- |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 85 test |
+| Build app Mac | `xcodebuild` | PASS |
+| Kiểm tra gói | `scripts/verify-release.sh` | PASS |
+
+## Trên dữ liệu thật trong `cds_bn`
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Mở 9 ZIP cũ | 9/9, đủ 383 PDF |
+| Kiểm tra 192 hồ sơ | Đúng 1 hồ sơ thiếu GT, 1 GCN 3 trang, 181 file tên kiểu cũ |
+
+### Đọc số seri (192 GCN có tên sẵn, chỉ dùng trang 1)
+
+| Trạng thái | Hồ sơ | Ghi chú |
+| --- | --- | --- |
+| Tự đặt tên, không hỏi | 100 (52,1%) | 100 đúng, 0 sai |
+| Điền sẵn, chờ xác nhận | 62 (32,3%) | 57 đề xuất đúng |
+| Không đọc được, nhập tay | 30 (15,6%) | |
+
+- Theo dạng seri: chỉ tiền tố hai chữ được tự đặt. Tiền tố một chữ (63 hồ sơ) luôn cần xác nhận.
+- 0 sai trên 100 vẫn cho phép tỷ lệ sai thật tới khoảng 3%. Quy tắc được chọn sau khi nhìn dữ liệu, nên chưa phải kiểm chứng độc lập.
+- Số đo trên PDF đã qua CamScanner, không phải bản quét trực tiếp.
+
+### Quét ngược trang (trang nội dung nằm đầu)
+
+| | Trước khi chặn | Sau khi chặn |
+| --- | --- | --- |
+| Tự đặt nhầm | 21/192, đều sai | 0/192 |
+| Trang nội dung được nhận ra | | 192/192 |
+| Bìa bị nhận nhầm là trang nội dung | | 16/192, chuyển sang nhập tay |
+
+## Cập nhật app, chạy trên app đã ký
+
+| Ca | Kết quả |
+| --- | --- |
+| Bản mới ký đúng | Nhận |
+| Cùng phiên bản | Từ chối |
+| Ký ad-hoc giả | Từ chối |
+| Bị sửa sau khi ký | Từ chối |
+| Sai bundle ID | Từ chối |
+| Sai SHA-256 | Từ chối, bản cũ giữ nguyên |
+| Thay app thật 1.0.0 lên 1.0.1 | Thay xong, chữ ký hợp lệ, mở được, bản sao lưu tự dọn |
+
+Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
+
+## Trạng thái phần cứng và người thật
+
+| ID | Ca | Trạng thái | Lý do |
+| --- | --- | --- | --- |
+| P0-T01, P0-T02 | Độ phân giải Scan Documents | NOT RUN | Cần quét bằng iPhone |
+| P0-T03 | App nhận bản quét thật | NOT RUN | Xem mục bên dưới |
+| P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
+| P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
+| P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
+| P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
+| P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |
+
+## Vấn đề mở: menu iPhone trong app
+
+Menu hiện ra nhưng mục iPhone còn bị xám ở bản build thử (ký ad-hoc, chạy trực tiếp). TextEdit trên cùng máy có mục này, nên macOS đã thấy iPhone. Bản ký thật mở qua LaunchServices chưa thử được vì lần thử đó bị dừng. Đường dự phòng đã chạy: thư mục `Nhận từ iPhone` với file giả, GCN và GT vào đúng một hồ sơ, file nguồn bị xóa sau khi lưu.
+
+`~/Library/Logs/SmartDocScanner/continuity.log` ghi trạng thái menu và kiểu dữ liệu nhận được, không có nội dung hồ sơ.
