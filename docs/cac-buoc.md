@@ -9,6 +9,7 @@ Mục lục
 3. [Bước 2 — sổ theo dõi](#3-bước-2--sổ-theo-dõi)
 4. [Bước 3 — đơn Word](#4-bước-3--đơn-word)
 5. [Bước 4 — tiếp nhận và OCR](#5-bước-4--tiếp-nhận-và-ocr)
+5b. [Bước 4 — OCR đơn đăng ký đất đai chưa có GCN (`--loai ddk`)](#5b-bước-4--ocr-đơn-đăng-ký-đất-đai-chưa-có-gcn---loai-ddk)
 6. [Rà soát kết quả OCR (bắt buộc trước Bước 5)](#6-rà-soát-kết-quả-ocr-bắt-buộc-trước-bước-5)
 7. [Bước 5 — báo cáo Excel](#7-bước-5--báo-cáo-excel)
 8. [Tình trạng toàn trình](#8-tình-trạng-toàn-trình)
@@ -271,6 +272,50 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*, 
 
 ---
 
+## 5b. Bước 4 — OCR đơn đăng ký đất đai chưa có GCN (`--loai ddk`)
+
+```bash
+python -X utf8 scripts/4_ocr_processor.py --don-vi "An Đức" --loai ddk              # phiên ddk_an_duc, nguồn dau_vao/bieu_mau_da_ky/An Đức/
+python -X utf8 scripts/4_ocr_processor.py --don-vi "An Đức" --loai ddk --ghi-de     # Ép chạy lại cả thôn
+```
+
+Người dùng chốt 05/11/2026 theo sheet *CachNhap* của mẫu báo cáo: thửa **chưa có GCN** nhập BIEU 01 với cột C = `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`
+(ví dụ `CHUACOGIAY_27625_23_67`), AY = *Loại 5* (thửa loại E), tên file quét (công thức AX) `<C>-GCN.pdf, <C>-GT.pdf` — "GCN" là **đơn đăng ký
+đất đai đã ký** (in từ 3 mẫu Word của Bước 3: đất ở, nông nghiệp 1 thửa, nông nghiệp nhiều thửa có bảng danh sách), "GT" là CCCD. Mã xã lấy
+từ `data/<tỉnh>/<xã>/dia_ban.json` (nút ✎ Sửa ở dòng *Mã xã* thanh bên; `config.doc_ma_xa`) — thiếu thì dừng `✗ Địa bàn chưa khai mã xã …`.
+Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trên kho Drive …`). Mô-đun `scripts/ocr/don_dkdd.py`; hàm `ocr_don_dkdd` trong
+`4_ocr_processor.py`.
+
+- **Nguồn**: `dau_vao/bieu_mau_da_ky/<thôn>/` (`config.thu_muc_nguon_ddk`), **mỗi hồ sơ một thư mục con tên tùy ý** chứa đơn + CCCD (PDF hoặc
+  ảnh `.jpg .png .tif`, tên file tùy ý — không cần quy ước GCN/GT). File nằm rời ngay trong thư mục thôn và thư mục không có file bị bỏ qua (⚠).
+  Phiên riêng `dot/ddk_<thôn>/` (`config.phien_ddk_cua`), tách khỏi phiên GCN `ocr_<thôn>`.
+- **[0]–[1]** liệt kê thư mục con; thư mục đã mang mã (`CHUACOGIAY_…` hoặc mã tạm `DDK_CHUA_RO_…`) và đã có JSON ở phiên nào của địa bàn
+  (`config.ho_so_da_ocr`) thì bỏ qua (`• N hồ sơ đã OCR ở phiên …`); `--ghi-de` làm lại hết (kết quả cũ của phiên dời vào `_cu_<giờ>/`).
+- **[2] từng hồ sơ** (`_ocr_mot_ho_so_ddk`): ảnh → một PDF `anh_ghep.pdf` (`ingest._ghep_pdf`, ảnh gốc vào `_anh_da_ghep/`); OCR mọi trang
+  (`extract.read_pdf` — PDF in từ Bước 3 có text layer thì không gọi LLM; bản quét gọi LLM như hồ sơ GCN; ảnh tạm ở `ho_so/_tam_ddk/`);
+  **nhận trang theo nội dung** (`don_dkdd.loai_trang`: "ĐƠN ĐĂNG KÝ ĐẤT ĐAI" / "DANH SÁCH CÁC THỬA ĐẤT" / "Người kê khai" → đơn; tiêu đề thẻ
+  căn cước, MRZ → CCCD; trang không rõ đi theo trang rõ liền trước); đọc tờ / thửa của thửa đầu (`parse_don_pages`) → mã
+  `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`c_tu_to_thua`, T/U qua `validate.so_to_thua`); **tách PDF** bằng pypdf thành `<Mã> - GCN.pdf` (trang đơn)
+  và `<Mã> - GT.pdf` (trang CCCD) ngay trong thư mục nguồn, file gốc dời vào `<Mã>/_goc/`, **đổi tên thư mục** thành `<Mã>`; tiếp nhận vào
+  `ho_so/<Mã>/` (`ingest.ingest_bo_sung`), dựng lại ảnh trang từ PDF mới (văn bản OCR dùng lại, không gọi LLM lần hai), `<Mã>.json` như hồ sơ
+  GCN thêm khóa `loai_ho_so` `DDK`, `ma_xa`, `thu_muc_nguon`, `don`, `khop_so`. Không đọc được tờ/thửa → **mã tạm** `DDK_CHUA_RO_<tên thư mục>`
+  (thư mục cũng đổi theo mã tạm để lần sau không OCR lại; C trống, hàng đỏ — người kiểm điền T/U ở trang Rà soát, C tự tính). Trùng tờ-thửa
+  với hồ sơ đã có → mã thêm ` (2)`, vấn đề *Trùng tờ-thửa với hồ sơ …*. Một hồ sơ lỗi (`✗ [i/N] <tên>: lỗi khi OCR`) không dừng lượt: thư mục
+  giữ tên cũ, lần sau làm lại; cuối lượt mã thoát 1.
+- **Dòng rà soát** (`don_dkdd.build_rows_don`, mỗi thửa trên đơn một dòng — đơn nhiều thửa: bảng 8 cột `STT | Thửa | Tờ | Địa chỉ | Diện tích |
+  Mục đích | Thời hạn | Nguồn gốc`, LLM chép bằng `|` hoặc text layer in phẳng): B mã xã; C theo T/U của dòng; D/E trống; H/I/J/K/L theo
+  **thẻ CCCD** (chọn thẻ cùng số với đơn, không thì cùng tên / tên gần giống, không thì thẻ duy nhất) — đơn chỉ để đối chiếu: tên / số lệch →
+  vấn đề + `_rel` *Đơn ĐKĐĐ và thẻ CCCD lệch tên / số* (hàng xanh); không có thẻ → H/I theo đơn, hàng đỏ; M = N = *Cá nhân*; O–R trống;
+  T/U tờ / thửa trên đơn (đã là bản đồ địa chính), **cột V, W trống** (không quy đổi tờ — `ap_dung_dia_chi_bddc` bỏ qua dòng đơn); X địa chỉ thửa
+  trên đơn (`dia_chi.goc`); Z mã loại đất (`Đất ở (ONT)` → `ONT`), AA diện tích, AB nguồn gốc ghi trên đơn (nếu có), `_thoi_han`,
+  `_thoi_diem`; AY *Loại 5*. Phân loại dòng `Đủ C, I, J, T, U` (không xét D — `validate.cot_bat_buoc`; màu hàng `review.muc_canh_bao` bỏ D).
+  **Đối chiếu sổ theo dõi** Bước 2 (`doi_chieu_so`, chỉ máy, bỏ qua nếu chưa có sổ): tờ-thửa không có trong sổ, hoặc chủ / CCCD khác sổ →
+  vấn đề; khớp → `_rel` thêm *khớp sổ theo dõi*.
+- **[3]–[4]**: `manifest.json` / `tong_ket.json` gộp như OCR theo đơn vị (thêm `loai` `DDK`, `ma_xa`); dòng nối vào `ra_soat.xlsx` của phiên
+  (`review.noi_review`). Kết thúc `✅ HOÀN THÀNH OCR ĐƠN ĐKĐĐ ĐƠN VỊ …`, liệt kê hồ sơ mã tạm và trùng tờ-thửa.
+- **Rà soát / Bước 5**: trang Rà soát OCR hiện ảnh *Đơn ĐKĐĐ* / *CCCD*, ô C khóa và tự tính lại từ T/U khi Lưu ([giao-dien.md](giao-dien.md)
+  mục 4); Bước 5 (mục 7): báo cáo `…_<thôn>_ddk_…`, AY *Loại 5*, thư mục hồ sơ đặt tên theo C của từng dòng, sổ theo dõi đánh dấu *Đã thu CCCD*.
+
 ## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
 
 Xem [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kết quả OCR* — mục không mang số bước, giữa Bước 4 và Bước 5 (thanh bước giao diện `4 · OCR → 5 · Báo cáo` — từ 02/11/2026 luồng OCR không còn Bước 0; người dùng chốt 29/10/2026 không có "Bước 6"). Tóm tắt:
@@ -297,6 +342,7 @@ Tham số:
 - `--dot` / `--phien` nhận một hay nhiều mã phiên (02/11/2026). Một phiên: báo cáo của phiên như dưới. Nhiều phiên, hoặc `--ca-xa` (mọi phiên `ocr_<thôn>` của `thon.json` đã có `tong_ket.json`; thôn chưa xong in `⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: …`, không dừng) → **báo cáo gom**: mỗi phiên ghép `ra_soat.xlsx` của nó (`merge_review` riêng) rồi nối dòng, ghi chú DoiChieu mở đầu `Thôn: <tên>`, `--tach-chua-dat` áp dụng trên tập đã gom. Ghi ở `data/<địa bàn>/bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<ngày>_<giờ>.xlsx` (`config.BAO_CAO_OCR_DIR`), file kiểm ở `bao_cao_ocr/log/<tên>_kiem.json` (thêm khóa `phien`, `thon_chua_xong`). Lỗi: `✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) …`, `✗ --ca-xa: chưa thôn nào OCR xong …`, `✗ --ra-soat chỉ dùng với một phiên …`; trên kho Drive báo cáo gom chưa chạy (`✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive …`) — xuất từng thôn.
 - `--khong-cap-nhat-so`: tắt bước `[5]` cập nhật sổ theo dõi (mục dưới).
 - `--xuat-ho-so theo-ho-so|chung` (05/11/2026): bước `[6]` chép kèm file GCN/GT của mọi hồ sơ có dòng trong *BIEU 01* (dòng đạt chuẩn; hồ sơ chỉ có dòng *Loại bỏ* / *Chưa đạt chuẩn* không chép) vào thư mục `<tên báo cáo>_ho_so/` cạnh file báo cáo. File lấy theo `manifest.json` của phiên (mục `trang_thai` `ok`, `loai` GCN/GT, `ho_so/<duong_dan>` — file *bỏ qua* như bản `(2)` khác bản đã OCR không chép; `tep_ho_so`). `theo-ho-so`: mỗi hồ sơ một thư mục con đặt theo mã hồ sơ (`AA 123456/`), giữ tên file gốc. `chung`: mọi file chung một thư mục, tên file chưa mở đầu bằng mã hồ sơ thì thêm `<Mã> - ` phía trước. Trùng tên (không phân biệt hoa thường) thêm ` (2)`, ` (3)`… — không đè; ký tự Windows cấm trong mã (`/ \ : * ? " < > |`) đổi thành `_` (`xuat_thu_muc_ho_so`). Chỉ chép (`shutil.copy2`), không dời / sửa file gốc. Báo cáo gom: file của mọi phiên vào chung một thư mục. Log in `✓ Chép N file GCN/GT của M hồ sơ … → <thư mục>`, cuối log thêm dòng `📁 Hồ sơ GCN/GT: <thư mục> (N file, M hồ sơ)`; file manifest ghi mà không còn trên đĩa, hồ sơ không có file trong manifest (dòng thêm tay gõ mã khác) → `⚠` kèm danh sách `↳`; lỗi ghi đĩa chỉ cảnh báo (báo cáo đã ghi). `_kiem.json` thêm khóa `xuat_ho_so` (`cach`, `thu_muc`, `ho_so`, `file`, `thieu`, `ho_so_khong_file`). Chọn thư mục thay cho file ZIP: một thôn ~1 GB PDF, thư mục mở ngay bằng 📂 Mở thư mục. Trên kho Drive chưa chạy (`✗ Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive …`): PDF hồ sơ nằm trên Drive, bộ chạy không kéo về.
+- **Phiên đơn ĐKĐĐ chưa có GCN** (`ddk_<thôn>`, mục 5b; 05/11/2026): tên báo cáo `BaoCao_ThuThap_OCR_<thôn>_ddk_<ngày>_<giờ>.xlsx`; dòng đơn (`don_dkdd.la_dong_ddk`) B mã xã, C tính lại từ T/U của bảng rà soát (`ap_dung_dia_chi_bddc` — người kiểm sửa tờ/thửa thì C và tên file đổi theo), cột V, W giữ trống, D/E trống không tô vàng (`ly_do_xem_lai` theo `cot_bat_buoc`), AY *Loại 5* (dòng thêm tay trong phiên đơn cũng mặc định *Loại 5*; danh sách chọn AY của mẫu chỉ phủ Loại 1–2 nên `excel_report._extend_validations` mở tới `$A$60`). `--xuat-ho-so`: hồ sơ đơn chép theo **cột C của từng dòng** (`tep_theo_c`, `xuat_ho_so_theo_c`): `<C>-GCN.pdf` (đơn), `<C>-GT.pdf` (CCCD) — khớp công thức AX; đơn nhiều thửa chép nhiều bản; `theo-ho-so` → thư mục con `<C>/`; dòng C trống (chưa rõ tờ/thửa) không chép (⚠ liệt kê). Bước `[5]` sổ theo dõi: khóa theo T/U, đánh dấu cột **Đã thu CCCD** (`2_gcn_tracker.danh_dau_da_thu(cot_da_thu=DA_THU_CCCD)`), *Mã hồ sơ* = C.
 - `--ra-soat <file>` (mặc định `ra_soat.xlsx` của phiên; chạy trên kho: tên bảng Google Sheet của phiên — báo cáo lên kho giữ nguyên file xlsx và thêm bản Google Sheet `<tên>_xem` để xem), `--template`, `--out-dir`, `--tach-chua-dat`.
 - Bảng đang dùng là `ra_soat.xlsx` (hay một `ra_soat_moi_<giờ>`) mà phiên có `ra_soat_moi_<giờ>` tạo sau (`4_ocr_processor.py --phan-tich-lai` / `--chi-tao-ra-soat` không ghi đè bảng cũ) → in `⚠ Phiên có bảng rà soát tạo sau bảng đang dùng (…)`: sau `--phan-tich-lai` bảng cũ giữ giá trị máy đọc cũ, ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" trong `DoiChieu` — chọn bảng mới (`bang_tao_sau`, so theo giờ trong tên, `ra_soat.xlsx` coi là bảng đầu — tạo lại sau khi đổi tên bảng hỏng thì câu cảnh báo dặn bỏ qua; chạy trên kho liệt kê bảng của phiên một lượt, lỗi kho thì bỏ qua cảnh báo). `--phan-tich-lai` cũng in nhắc chọn bảng mới (29/10/2026, rà soát T8-903).
 - Dòng đạt chuẩn = Đã kiểm và đủ C/D/I/J (trạng thái khác *Đã kiểm* — kể cả gõ tay ngoài danh mục như "đã kiểm" — là chưa kiểm); mặc định còn dòng chưa đạt thì dừng, không tạo file; với `--tach-chua-dat` dòng đạt chuẩn vào BIEU 01, dòng chưa đạt (chưa kiểm / thiếu C/D/I/J) sang sheet `Chưa đạt chuẩn` (cùng cột BIEU 01 + cột lý do), không có trong BIEU 01 và DoiChieu.

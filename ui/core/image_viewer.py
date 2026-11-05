@@ -15,6 +15,7 @@ import base64
 import json
 
 from core import images
+from ocr import don_dkdd
 
 SIDE = 2200            # cạnh dài JPEG nhúng: zoom 2–3 lần vẫn đọc được chữ viết tay (~400–600 KB/trang)
 
@@ -25,14 +26,23 @@ def tach_file(s):
 
 def danh_sach_trang(bdir, row):
     """Trang ảnh của một dòng theo thứ tự GCN rồi GT:
-    [{'kind': 'gcn'|'gt', 'file': tên PDF, 'path': Path ảnh, 'page': n, 'label': 'GCN 1/2', 'k': 'file#n'}]."""
+    [{'kind': 'gcn'|'gt', 'file': tên PDF, 'path': Path ảnh, 'page': n, 'label': 'GCN 1/2', 'k': 'file#n'}].
+    Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk): file "GCN" là đơn → nhãn 'Đơn ĐKĐĐ 1/2', file GT là CCCD → 'CCCD 1/2'."""
     out = []
     for kind, field in (('gcn', '_file_gcn'), ('gt', '_file_gt')):
         pgs = [(f, p) for f in tach_file(row.get(field, '')) for p in images.page_images(bdir, f, row.get('_ma_ho_so'))]
+        ten = nhan_loai(row, kind)
         for n, (f, p) in enumerate(pgs, 1):
             page = int(p.stem.rsplit('_p', 1)[1])
-            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{kind.upper()} {n}/{len(pgs)}', 'k': f'{f}#{page}'})
+            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{ten} {n}/{len(pgs)}', 'k': f'{f}#{page}'})
     return out
+
+
+def nhan_loai(row, kind):
+    """Nhãn loại tài liệu trên khung ảnh: 'GCN' / 'GT'; dòng đơn ĐKĐĐ → 'Đơn ĐKĐĐ' / 'CCCD'."""
+    if don_dkdd.la_dong_ddk(row):
+        return 'Đơn ĐKĐĐ' if kind == 'gcn' else 'CCCD'
+    return kind.upper()
 
 
 def _js(o):

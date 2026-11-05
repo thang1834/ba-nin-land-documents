@@ -25,6 +25,9 @@ Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn
 Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
 Ghi ở data/<địa bàn>/bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx, file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
+Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
+từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
+công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + Mã hồ sơ = C theo T/U.
 
 Cập nhật sổ theo dõi (02/11/2026, mặc định; --khong-cap-nhat-so để tắt): sau khi ghi báo cáo, mỗi dòng đạt chuẩn có Số tờ / Số thửa
 BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã thu GCN" = Đã thu GCN khi ô trống / "Chưa" (không đổi "Không áp
@@ -54,7 +57,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from ocr import excel_report, review, validate  # noqa: E402
+from ocr import don_dkdd, excel_report, review, validate  # noqa: E402
 
 REPORT_KEYS = [c for c, _ in review.DATA_COLUMNS]
 
@@ -113,7 +116,7 @@ def merge_review(json_rows, reviewed, lech=None):
             if not rec['_ma_ho_so']:
                 continue
             base = {k: '' for k in REPORT_KEYS}
-            base.update({'AY': rec.get('AY') or 'Loại 4', '_ma_ho_so': rec['_ma_ho_so'], '_file_gcn': '', '_file_gt': '',
+            base.update({'AY': rec.get('AY') or (don_dkdd.PHAN_LOAI_AY if don_dkdd.la_dong_ddk(rec) else 'Loại 4'), '_ma_ho_so': rec['_ma_ho_so'], '_file_gcn': '', '_file_gt': '',
                          '_rel': 'Dòng người kiểm thêm tay', '_so_trang': '', '_issues': ['Dòng thêm tay khi rà soát, không có giá trị máy đọc'],
                          '_fields_src': {}, '_id': rec['_id'] or f"{rec['_ma_ho_so']}#tay"})
             if mat_json:
@@ -163,7 +166,7 @@ def merge_review(json_rows, reviewed, lech=None):
             else:
                 lech['trang_thai_la'].append((rec['_id'] or rec['_ma_ho_so'], rec['_trang_thai']))
                 ly_do.append(f'Trạng thái "{rec["_trang_thai"]}" không hợp lệ (chỉ nhận {" / ".join(review.STATUSES)})')
-        if base['_phan_loai'] != 'Đủ C, D, I, J':
+        if not str(base.get('_phan_loai') or '').startswith('Đủ'):
             ly_do.append(base['_phan_loai'])
         base['_ly_do_chua_dat'] = '; '.join(ly_do)
         rows.append(base)
@@ -257,19 +260,33 @@ def phien_ca_xa():
     return xong, chua
 
 
+def khoa_dong(r):
+    """Mã tờ-thửa của sổ cho một dòng báo cáo: V/W (tờ/thửa BĐĐC); dòng đơn ĐKĐĐ → T/U (tờ/thửa trên đơn đã là BĐĐC, V/W trống)."""
+    return khoa_to_thua(r.get('T'), r.get('U')) if don_dkdd.la_dong_ddk(r) else khoa_to_thua(r.get('V'), r.get('W'))
+
+
 def cap_nhat_so(rows, so_path, backup_dir):
     """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W) đánh dấu thửa make_key(V, W)
-    của sổ là "Đã thu GCN" và điền Mã hồ sơ còn trống (2_gcn_tracker.danh_dau_da_thu). → (kết quả, [mã hồ sơ của dòng thiếu V/W])."""
+    của sổ là "Đã thu GCN" và điền Mã hồ sơ còn trống (2_gcn_tracker.danh_dau_da_thu). Dòng đơn ĐKĐĐ (05/11/2026): khóa theo T/U, đánh
+    dấu "Đã thu CCCD" (không có GCN), Mã hồ sơ = C (CHUACOGIAY_…). → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
     import importlib
     T = importlib.import_module('2_gcn_tracker')
-    cap_nhat, thieu = {}, []
+    cap_nhat, cap_nhat_don, thieu = {}, {}, []
     for r in rows:
-        k = khoa_to_thua(r.get('V'), r.get('W'))
+        k = khoa_dong(r)
         if not k:
             thieu.append(str(r.get('_ma_ho_so') or ''))
             continue
-        cap_nhat.setdefault(k, str(r.get('_ma_ho_so') or ''))
-    return T.danh_dau_da_thu(so_path, cap_nhat, backup_dir), thieu
+        if don_dkdd.la_dong_ddk(r):
+            cap_nhat_don.setdefault(k, str(r.get('C') or r.get('_ma_ho_so') or ''))
+        else:
+            cap_nhat.setdefault(k, str(r.get('_ma_ho_so') or ''))
+    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir) if cap_nhat else {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
+    if cap_nhat_don:
+        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, cot_da_thu=T.DA_THU_CCCD)
+        for k in kq:
+            kq[k] = kq[k] + kq2[k]
+    return kq, thieu
 
 
 def khoa_to_thua(to, thua):
@@ -314,14 +331,14 @@ def _cap_nhat_so(rows, khong_cap_nhat):
 
     ho_so_cua = {}                            # mã tờ-thửa → mọi hồ sơ có dòng ở thửa đó (cap_nhat_so chỉ giữ hồ sơ đầu)
     for r in rows:
-        if k := khoa_to_thua(r.get('V'), r.get('W')):
+        if k := khoa_dong(r):
             ho_so_cua.setdefault(k, [])
             if (ma := str(r.get('_ma_ho_so') or '')) not in ho_so_cua[k]:
                 ho_so_cua[k].append(ma)
 
     def hs(k):
         return ', '.join(ho_so_cua.get(k, []))
-    print(f'   ✓ Đánh dấu {len(kq["danh_dau"])} thửa "Đã thu GCN"; {len(kq["da_co"])} thửa đã đánh dấu từ trước'
+    print(f'   ✓ Đánh dấu {len(kq["danh_dau"])} thửa "Đã thu GCN" (hồ sơ đơn ĐKĐĐ: "Đã thu CCCD"); {len(kq["da_co"])} thửa đã đánh dấu từ trước'
           + (' (bản trước khi ghi ở theo_doi/sao_luu/)' if kq['danh_dau'] else ''))
     if kq['khong_co']:
         print(f'   ⚠ {len(kq["khong_co"])} mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):')
@@ -330,7 +347,7 @@ def _cap_nhat_so(rows, khong_cap_nhat):
         print(f'   ⚠ {len(thieu)} dòng không có Số tờ / Số thửa BĐĐC (V/W), không đánh dấu được:')
         chi_tiet([f'{r.get("_ma_ho_so") or ""} ({r.get("_id") or "thêm tay"}) {_fmt(r.get("H"))} — tờ/thửa trên GCN (T/U): '
                   f'{_fmt(r.get("T"))} / {_fmt(r.get("U"))}' + (f' — {r["_ly_do_vw"]}' if r.get('_ly_do_vw') else '')
-                  for r in rows if not khoa_to_thua(r.get('V'), r.get('W'))])
+                  for r in rows if not khoa_dong(r)])
     if kq['khong_ap_dung']:
         print(f'   - {len(kq["khong_ap_dung"])} thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):')
         chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['khong_ap_dung'], key=_thu_tu_to_thua)])
@@ -403,23 +420,75 @@ def xuat_thu_muc_ho_so(tep, dich, cach):
     return {'ho_so': n_ho_so, 'file': n_file, 'thieu': thieu}
 
 
+def tep_theo_c(tep, c_don):
+    """Hồ sơ đơn ĐKĐĐ (c_don {mã: [C từng dòng]}): tách khỏi tep → {C: {'GCN': Path đơn, 'GT': Path CCCD}} — mỗi dòng một bộ file mang
+    tên C (đơn nhiều thửa: nhiều bản của cùng file); dòng C trống (chưa rõ tờ/thửa) không xuất → danh sách mã. → (tep_c, [mã không C])."""
+    tep_c, khong_c = {}, []
+    for ma, cs in c_don.items():
+        paths = tep.pop(ma, [])
+        theo_loai = {}
+        for p in paths:
+            loai = 'GT' if re.search(r'[-_ ]\s*GT\b', p.stem, re.IGNORECASE) else 'GCN'
+            theo_loai.setdefault(loai, p)
+        for c in dict.fromkeys(cs):
+            if not c:
+                khong_c.append(ma)
+            elif theo_loai:
+                tep_c.setdefault(c, theo_loai)
+    return tep_c, sorted(set(khong_c))
+
+
+def xuat_ho_so_theo_c(tep_c, dich, cach):
+    """Chép file của hồ sơ đơn ĐKĐĐ theo cột C (công thức AX của mẫu: <C>-GCN.pdf, <C>-GT.pdf): 'theo-ho-so' → dich/<C>/<C>-GCN.pdf;
+    'chung' → dich/<C>-GCN.pdf. Trùng tên → thêm ' (2)'… → {'ho_so', 'file', 'thieu'} như xuat_thu_muc_ho_so."""
+    import shutil
+    dich = Path(dich)
+    thieu, n_file, n_ho_so = [], 0, 0
+    for c in sorted(tep_c):
+        ten_c, co = _ten_an_toan(c), False
+        for loai, p in sorted(tep_c[c].items()):
+            if not p.is_file():
+                thieu.append(p)
+                continue
+            thu_muc = dich / ten_c if cach == 'theo-ho-so' else dich
+            ten, n = f'{ten_c}-{loai}.pdf', 1
+            while (thu_muc / ten).exists():
+                n += 1
+                ten = f'{ten_c}-{loai} ({n}).pdf'
+            thu_muc.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, thu_muc / ten)
+            n_file, co = n_file + 1, True
+        n_ho_so += co
+    return {'ho_so': n_ho_so, 'file': n_file, 'thieu': thieu}
+
+
 def _xuat_ho_so(cach, nguon, out_path):
     """Bước [6]: chép file GCN/GT của hồ sơ trong BIEU 01 vào <tên báo cáo>_ho_so/ cạnh báo cáo. nguon: [(ho_so_dir, manifest,
-    [mã hồ sơ])] theo phiên. Lỗi chỉ cảnh báo — báo cáo đã ghi. → (thư mục | None, tóm tắt cho _kiem.json)."""
+    [mã hồ sơ], {mã đơn ĐKĐĐ: [C từng dòng]})] theo phiên; hồ sơ đơn ĐKĐĐ chép theo C (xuat_ho_so_theo_c), hồ sơ GCN theo mã
+    (xuat_thu_muc_ho_so). Lỗi chỉ cảnh báo — báo cáo đã ghi. → (thư mục | None, tóm tắt cho _kiem.json)."""
     print('\n[6] Xuất kèm thư mục hồ sơ (chép file GCN/GT, không đổi file gốc)...')
-    tep, cac_ma = {}, []
-    for ho_so_dir, manifest, ma in nguon:
+    tep, cac_ma, c_don = {}, [], {}
+    for ho_so_dir, manifest, ma, *con in nguon:
         tep_ho_so(manifest, ho_so_dir, ma, tep)
         cac_ma += ma
+        c_don.update(con[0] if con else {})
     khong_file = sorted({m for m in cac_ma if m and not tep.get(m)})
+    tep_c, khong_c = tep_theo_c(tep, c_don)
     dich = out_path.parent / f'{out_path.stem}_ho_so'
     try:
         kq = xuat_thu_muc_ho_so(tep, dich, cach)
+        if tep_c:
+            kq_c = xuat_ho_so_theo_c(tep_c, dich, cach)
+            kq = {'ho_so': kq['ho_so'] + kq_c['ho_so'], 'file': kq['file'] + kq_c['file'], 'thieu': kq['thieu'] + kq_c['thieu']}
     except OSError as e:
         print(f'   ⚠ Không chép được hồ sơ vào {dich} ({type(e).__name__}: {e}) — ổ đĩa đầy / thư mục bị khóa? Báo cáo vẫn đã ghi')
         return None, {'cach': cach, 'loi': f'{type(e).__name__}: {e}'}
     kieu = 'mỗi hồ sơ một thư mục' if cach == 'theo-ho-so' else 'chung một thư mục'
-    print(f'   ✓ Chép {kq["file"]} file GCN/GT của {kq["ho_so"]} hồ sơ ({kieu}) → {dich}')
+    print(f'   ✓ Chép {kq["file"]} file GCN/GT của {kq["ho_so"]} hồ sơ ({kieu}) → {dich}'
+          + (f'; {len(tep_c)} bộ đơn ĐKĐĐ + CCCD đặt tên theo cột C (<C>-GCN.pdf, <C>-GT.pdf)' if tep_c else ''))
+    if khong_c:
+        print(f'   ⚠ {len(khong_c)} hồ sơ đơn ĐKĐĐ có dòng chưa có C (chưa rõ tờ/thửa) — không chép file cho dòng đó:')
+        chi_tiet(khong_c)
     if kq['thieu']:
         print(f'   ⚠ {len(kq["thieu"])} file trong manifest không còn trên đĩa (ho_so/ bị xóa / dời?) — không chép:')
         chi_tiet([str(p) for p in kq['thieu']])
@@ -427,7 +496,8 @@ def _xuat_ho_so(cach, nguon, out_path):
         print(f'   ⚠ {len(khong_file)} hồ sơ trong báo cáo không có file GCN/GT trong manifest của phiên (dòng thêm tay gõ mã khác?):')
         chi_tiet(khong_file)
     return (dich if kq['file'] else None), {'cach': cach, 'thu_muc': str(dich), 'ho_so': kq['ho_so'], 'file': kq['file'],
-                                            'thieu': len(kq['thieu']), 'ho_so_khong_file': len(khong_file)}
+                                            'thieu': len(kq['thieu']), 'ho_so_khong_file': len(khong_file), 'theo_c': len(tep_c),
+                                            'khong_c': len(khong_c)}
 
 
 def _cong_stats(cac):
@@ -523,10 +593,14 @@ def main():
         n_json += len(g['json_rows'])
         n_rev += len(g['reviewed'])
         cac_stats.append(stats)
-        nguon_ho_so.append((td['HO_SO'], manifest,
-                            list(dict.fromkeys(r['_ma_ho_so'] for r in g['rows'] if not r.get('_ly_do_chua_dat')))))
+        dat = [r for r in g['rows'] if not r.get('_ly_do_chua_dat')]
+        c_don = {}                            # hồ sơ đơn ĐKĐĐ: file xuất đặt tên theo C của TỪNG dòng (<C>-GCN.pdf / -GT.pdf, 05/11/2026)
+        for r in dat:
+            if don_dkdd.la_dong_ddk(r):
+                c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
+        nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys(r['_ma_ho_so'] for r in dat)), c_don))
     rows, chua_dat = tach_dat_chuan(all_rows)
-    thieu = sum(1 for r in chua_dat if r['_phan_loai'] != 'Đủ C, D, I, J')
+    thieu = sum(1 for r in chua_dat if not str(r.get('_phan_loai') or '').startswith('Đủ'))
     print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
           f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
     la = ' · '.join(la)
@@ -556,6 +630,8 @@ def main():
         out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
         log_dir = td['LOG']
         ten = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
+    if all(str(m.get('loai') or '').upper() == don_dkdd.LOAI_HO_SO for *_, m in doc):   # phiên đơn ĐKĐĐ: thêm "ddk" (05/11/2026)
+        ten = f'{ten}_ddk' if ten else 'ddk'
     out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
