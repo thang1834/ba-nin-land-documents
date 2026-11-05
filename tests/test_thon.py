@@ -273,3 +273,41 @@ def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):
     config.luu_thon(['An Đức'])
     with pytest.raises(SystemExit, match='chưa thôn nào OCR xong'):
         _b5(monkeypatch, capsys, '--ca-xa')
+
+
+# ---------------------------------------------------------------- dia_ban.json: mã xã (05/11/2026)
+def test_thanh_ben_hop_ma_xa(dia_ban_tam):
+    """Dòng "Mã xã: …" + nút ✎ Sửa dưới ô Phường / xã mở hộp Mã xã: mã sai báo đỏ và khóa Lưu; Lưu ghi dia_ban.json; hộp Thêm địa bàn
+    có ô Mã xã (bỏ trống được) → tạo địa bàn kèm mã."""
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    assert any(c.value == 'Mã xã: chưa khai' for c in at.caption) and at.button(key='ma_xa_mo').label == 'Sửa'
+    at.button(key='ma_xa_mo').click().run()
+    assert not at.exception, at.exception
+    at.text_input(key='ma_xa_o').set_value('7519')
+    at.button(key='ma_xa_mo').click().run()                       # AppTest chạy lại cả trang: bấm lại ✎ để hộp còn mở
+    assert any('Mã xã "7519" không đúng' in e.value for e in at.error) and at.button(key='ma_xa_luu').disabled
+    at.text_input(key='ma_xa_o').set_value('07519')
+    at.button(key='ma_xa_mo').click().run()
+    assert not at.error and not at.button(key='ma_xa_luu').disabled
+    at.button(key='ma_xa_mo').click()
+    at.button(key='ma_xa_luu').click().run()
+    assert not at.exception, at.exception
+    assert config.doc_ma_xa() == '07519' and json.loads(config.DIA_BAN_PATH.read_text(encoding='utf-8')) == {'ma_xa': '07519'}
+    assert any(c.value == 'Mã xã: 07519' for c in at.caption)
+    # Thêm địa bàn kèm mã xã
+    at.button(key='dia_ban_them').click().run()
+    at.text_input(key='dia_ban_tinh').set_value('t')
+    at.text_input(key='dia_ban_phuong').set_value('Xã Mới')
+    at.text_input(key='dia_ban_ma_xa').set_value('12')
+    at.button(key='dia_ban_them').click().run()
+    assert any('Mã xã "12" không đúng' in e.value for e in at.error) and at.button(key='dia_ban_tao').disabled
+    at.text_input(key='dia_ban_ma_xa').set_value('01234')
+    at.button(key='dia_ban_them').click().run()
+    assert not at.error and not at.button(key='dia_ban_tao').disabled
+    at.button(key='dia_ban_them').click()
+    at.button(key='dia_ban_tao').click().run()
+    assert not at.exception, at.exception
+    assert config.DIA_BAN == 't/xa_moi' and config.doc_ma_xa() == '01234'
+    assert any(c.value == 'Mã xã: 01234' for c in at.caption)
