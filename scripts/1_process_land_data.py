@@ -715,6 +715,15 @@ def main():
                 data_sheets.append(ws)
         add_sheet_dropdowns(writer.book, data_sheets)
     os.replace(tam, output_file)
+    # Quy chủ trên trang Bản đồ (chế độ máy) ghi thẳng cột Tên chủ / Ghi chú của file này kèm nhật ký: dựng lại file thì áp lại từ
+    # nhật ký, tên đã quy chủ không mất (người dùng chốt 05/11/2026 — scripts/quy_chu.py)
+    if config.BAN_DO_NHAT_KY and Path(config.BAN_DO_NHAT_KY).exists():
+        import quy_chu
+        kq = quy_chu.ap_dung(output_file, config.BAN_DO_NHAT_KY, tdp)
+        print(f'   ✓ Áp lại quy chủ trên bản đồ ({Path(config.BAN_DO_NHAT_KY).name}): {kq["o"]} ô của {kq["thua"]} thửa')
+        if kq['thieu']:
+            print(f'   ⚠ {len(kq["thieu"])} thửa đã quy chủ trên bản đồ không có trong kết quả mới (không áp): '
+                  + ', '.join(kq['thieu'][:20]) + (' …' if len(kq['thieu']) > 20 else ''))
 
     log['ket_qua'] ={'file': str(output_file), 'tong_hop': len(df), 'ubnd': len(df_ubnd), 'can_ra_soat': len(review_rows)}
     with open(log_dir / 'phan_loai.json', 'w', encoding='utf-8') as f:

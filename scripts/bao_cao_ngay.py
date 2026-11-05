@@ -105,9 +105,10 @@ def dem_thu_thap(nguon):
         wb.close()
 
 
-def so_lieu_tdp(gd1, cap_nhat, thu_thap):
-    """{'thu_thap', 'can_quy_chu', 'da_quy_chu'} của một TDP: cần / đã quy chủ theo ban_do.danh_sach_quy_chu (tab Cần quy chủ)."""
-    ds = _ban_do().danh_sach_quy_chu(gd1, cap_nhat)
+def so_lieu_tdp(gd1, cap_nhat, thu_thap, tu_ban_do=None):
+    """{'thu_thap', 'can_quy_chu', 'da_quy_chu'} của một TDP: cần / đã quy chủ theo ban_do.danh_sach_quy_chu (tab Cần quy chủ);
+    tu_ban_do: chế độ máy, tập thửa đã sửa Tên chủ trên bản đồ (gd1 đã phủ nhật ký quy chủ)."""
+    ds = _ban_do().danh_sach_quy_chu(gd1, cap_nhat, tu_ban_do=tu_ban_do)
     return {'thu_thap': int(thu_thap), 'can_quy_chu': len(ds), 'da_quy_chu': sum(1 for r in ds if r['Đã quy chủ'])}
 
 
@@ -264,8 +265,13 @@ class NguonMay:
     def doc_gd1(self, nguon):
         return Path(nguon).read_bytes()
 
+    def doc_nhat_ky(self):
+        """Quy chủ trên bản đồ, chế độ máy (05/11/2026): giá trị mới nhất theo thửa trong ban_do/nhat_ky_quy_chu.xlsx."""
+        import quy_chu
+        return quy_chu.moi_nhat(quy_chu.doc_nhat_ky(self.d['BAN_DO_NHAT_KY']))
+
     def doc_cap_nhat(self):
-        return _ban_do().nap_cap_nhat(self.d['BAN_DO_CAP_NHAT'])
+        return _ban_do().cap_nhat_tu_nhat_ky(self.doc_nhat_ky())
 
     def co_bao_cao(self):
         return self.tep.exists()
@@ -345,6 +351,9 @@ class NguonKho:
         from kho import dinh_danh as dd
         return self.k.dr.doc_noi_dung(t.id, xuat_mime=dd.MIME_XLSX if t.kieu == dd.SHEET else None)
 
+    def doc_nhat_ky(self):
+        return None                      # trên kho quy chủ nằm ở bảng CAP_NHAT_THUA (doc_cap_nhat), không ghi vào file phân loại
+
     def doc_cap_nhat(self):
         BD = _ban_do()
         t = self.k.thong_tin(BD.cap_nhat_tren_kho(self.dia_ban))
@@ -401,6 +410,7 @@ def so_lieu_hien_tai(ng, wb=None):
     phien = ng.phien_buoc1()
     out = {'tdp': {}, 'bo_qua': [], 'canh_bao': canh_bao}
     cap_nhat = ng.doc_cap_nhat() if any(k in phien for k in khop) else {}
+    moi_nk = ng.doc_nhat_ky() if any(k in phien for k in khop) else None     # chế độ máy: quy chủ ghi thẳng file phân loại
     for k, ten in khop.items():
         if k not in phien:
             out['bo_qua'].append(ten)
@@ -409,12 +419,15 @@ def so_lieu_hien_tai(ng, wb=None):
         nd = ng.doc_gd1(nguon)
         tt = dem_thu_thap(io.BytesIO(nd))
         gd1 = BD.nap_gd1(io.BytesIO(nd))
+        if moi_nk is not None:                   # phủ ô quy chủ chưa kịp ghi vào file phân loại (như trang Bản đồ)
+            gd1 = BD.phu_nhat_ky({m: dict(r, TDP=tdp) for m, r in gd1.items()}, moi_nk)
         if tt is None:
             canh_bao.append(f'{ten}: phiên {ma} không có sheet {SHEET_TONG_HOP} — đếm theo các sheet phân loại')
             tt = len(gd1)
         tong = wb[ten]['B4'].value
         out['tdp'][ten] = {'tdp': tdp, 'phien': ma, 'tong': int(tong) if isinstance(tong, (int, float)) else None,
-                           **so_lieu_tdp(gd1, cap_nhat, tt)}
+                           **so_lieu_tdp(gd1, cap_nhat, tt, None if moi_nk is None else
+                                         {m for m, d in moi_nk.items() if 'Tên chủ' in d})}
     for k, (tdp, ma, _, _) in phien.items():
         if k not in khop:
             canh_bao.append(f'phiên {ma} (TDP "{tdp}") không có sheet trong mẫu')
