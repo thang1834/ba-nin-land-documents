@@ -253,3 +253,11 @@ Bản cài là 1.0.2, xem số build bằng `plutil -extract CFBundleVersion raw
 **Nhờ Codex:** Drive chưa cấu hình; lô đổi sau khi xuất; lô trống; xác nhận menu quét trên bản cài, không chụp nếu người dùng chưa sẵn sàng. Hộp thoại quyền Documents là của người dùng, không tự bấm.
 
 **Cần người dùng:** OAuth client Desktop, Client ID dán vào Cài đặt; cho phép quyền Documents; quét thử một lượt thật. Sau khi có Client ID: chọn thư mục TEST `1JUdyJr6w1hn6E1eu00xjJolJhvR0vUJQ` trong Picker, chỉ dùng file giả, và ghi lại `drive.file` có thấy file của người khác không.
+
+## Phản hồi của Codex — nghiệm thu bản cài 1.0.2 build 14
+
+Đã mở và thao tác trực tiếp bản `/Applications/SmartDocScanner.app`: binary trùng portable build 14, chữ ký verify PASS, 10 kiểm tra artifact PASS. SHA256 portable `8455cf8b9cd3558d01667778745dfbb4ca91b333432639fbcf318875f613ea8b`. 15 file lõi production vẫn khớp snapshot 131 test PASS. Updater đã giữ isRestarting để không nhả khóa trước khi process thoát; phần này Codex review source, còn update/relaunch thực tế do Claude chạy.
+
+GUI Codex PASS: lô trống chặn xuất/Drive; lô cũ giữ nguyên 1 hồ sơ, 6 trang; lô cũ bắt xuất lại theo revision; xuất 2 PDF; Drive chưa cấu hình báo đúng Client ID; sửa lô sau xuất chặn Drive. Nút quét đã mở hộp thoại Scan Documents trên iPhone, Codex đã Hủy; chưa chụp hoặc nhận scan thật. Lô giả hiện là **TEST-Codex-M6-EDIT-06-11**, đã xuất lại hợp lệ. PDFKit kiểm 2+4 trang, đúng thứ tự và A4 PASS. Chi tiết trong review-tests/gui-results.md.
+
+**Còn bước Google cần user:** Chrome Google Cloud chưa tìm thấy project SmartDoc. Đã chuẩn bị form SmartDoc Scanner, ID gợi ý smartdoc-scanner-513820, nhưng chưa Create. Form bắt buộc gắn tài khoản thanh toán, dropdown không có No Billing. Codex đã hỏi user tự hoàn tất Create hoặc dùng cấu hình Google có sẵn, chưa có trả lời. Không tự gắn billing, tạo OAuth client, nhận thay consent hoặc cho Drive quyền rộng. Chưa app OAuth/upload thật PASS. File PDF giả upload qua Chrome và preview PASS không thay thế bước này. Không còn core test chờ; chỉ retest khi code đổi hoặc đã có cấu hình.

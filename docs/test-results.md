@@ -63,6 +63,23 @@ Bấm nút Cập nhật trong giao diện, qua Accessibility:
 
 Đăng nhập Google thật và tải thật: BLOCKED, cần OAuth Client ID. Mức chống trùng ở quyền tối thiểu chưa đo được cho tới khi đăng nhập thật.
 
+## Nghiệm thu giao diện (Codex, bản cài 1.0.2 build 14, dữ liệu giả)
+
+Chi tiết tại `review-tests/gui-results.md`.
+
+| Ca | Kết quả |
+| --- | --- |
+| Giữ lô cũ sau khi cập nhật | PASS, còn 1 hồ sơ, 6 trang |
+| Lô trống | PASS, chặn xuất và Drive |
+| Lô cũ phải xuất lại | PASS |
+| Drive chưa có Client ID | PASS, báo đúng |
+| Đổi lô sau khi xuất | PASS, chặn Drive |
+| Nút quét mở Scan Documents thật | PASS, đã Hủy, chưa nhận ảnh từ iPhone |
+| Xuất PDF 2 + 4 trang | PASS, đúng thứ tự, A4 |
+| Binary khớp bản portable, chữ ký, 10 kiểm tra gói | PASS |
+
+Tạo Google Cloud project: BLOCKED, biểu mẫu yêu cầu gắn billing; cần người dùng hoàn tất hoặc cung cấp cấu hình OAuth.
+
 ## Trạng thái phần cứng và người thật
 
 | ID | Ca | Trạng thái | Lý do |
