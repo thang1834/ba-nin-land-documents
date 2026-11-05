@@ -69,11 +69,13 @@ Không có backend, không cổng mạng, không Python/Node/OpenCV và không t
 
 1. Mở app trên MacBook. Lô hiện tại tự có tên theo ngày và buổi, ví dụ `6.11.26am`.
 2. Nhấn **Quét hồ sơ mới** → chọn Quét tài liệu trong menu → camera mở trên iPhone.
-3. Quét hai mặt GCN, nhấn **Lưu** trên iPhone → PDF về Mac.
-4. App tự đọc số seri và đặt tên. Nếu chắc chắn, hiện `AB 123456` kèm nút Sửa, không hỏi gì.
+3. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn **Lưu** trên iPhone → PDF về Mac.
+4. App đọc số seri trên trang 1 và đặt tên. Nếu chắc chắn, hiện `AB 123456`, không hỏi gì. Tên chỉ hiện sau khi nhấn Lưu vì Scan Documents trả cả lượt quét một lần.
 5. App chuyển sang bước GT → quét → Lưu. GT tự nhận cùng số seri.
 6. Hồ sơ hiện trong danh sách. Quay lại bước 2.
 7. Hết buổi: nhấn **Xuất lô** → app ghi thư mục và ZIP đúng chuẩn.
+
+**Dự phòng khi menu không có iPhone:** trong Finder, vào thư mục `Nhận từ iPhone`, dùng Insert from iPhone → Scan Documents. File về thư mục này tự vào app như một lần quét, và bị xóa khỏi thư mục sau khi lưu xong.
 
 **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ. App báo thiếu cặp, sai tên, số trang lạ, ảnh mờ; không sửa file nguồn.
 
@@ -98,7 +100,7 @@ Nguyên tắc: mỗi màn hình có một nút chính; trạng thái dùng cả 
 
 - [ ] Giao diện tiếng Việt theo mục 0.5.
 - [ ] Quét GCN và GT từ iPhone qua Continuity Camera; nhận đủ mọi trang.
-- [ ] Tự đặt tên `<seri>-GCN.pdf`, `<seri>-GT.pdf` ngay sau khi quét theo chính sách mục 1.6.
+- [ ] Tự đặt tên `<seri>-GCN.pdf`, `<seri>-GT.pdf` từ trang 1 GCN ngay khi bản quét về Mac, theo chính sách mục 1.6.
 - [ ] Lô tự đặt tên theo ngày và buổi; xuất thư mục và ZIP phẳng cùng tên.
 - [ ] PDF A4, ảnh giữ tỷ lệ, không logo, chất lượng không thấp hơn file hiện tại.
 - [ ] Chặn seri trùng trong lô; cảnh báo thiếu GCN/GT và số trang lạ.
@@ -226,7 +228,8 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 - 8 biến thể mất khoảng 1,2 giây/file ở 6 luồng trên M3 Pro, chạy nền nên không chặn bước tiếp theo.
 - GT nhận seri từ GCN cùng hồ sơ, không đọc gì trên căn cước.
 - Luôn chạy đủ 8 biến thể; không dừng sớm, vì ứng viên mâu thuẫn ở biến thể cuối phải chặn được `auto`. Biến thể lỗi tính là thiếu bằng chứng và không được `auto`.
-- Tiền tố một chữ đọc kém hơn nên cần ≥3 phiếu mới `auto`.
+- Tiền tố một chữ không bao giờ `auto`, vì mọi ca sai đều ở nhóm này và số phiếu không tách được.
+- Chỉ trang 1 (mặt ngoài GCN) cấp tên. Không tải được trang 1 hoặc không có ứng viên thì về Đỏ, không xét trang sau, vì trang nội dung có mã khác.
 
 ### 1.7. Chuẩn PDF và ZIP
 
@@ -327,9 +330,8 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 
 ### Công việc
 
-- [ ] Đưa 8 biến thể và quy tắc mục 1.6 vào `SmartDocCore`; luôn chạy đủ 8 biến thể.
-- [ ] Nhận Đ trong mẫu seri; thử sửa nhầm lẫn tiền tố một chữ cái.
-- [ ] Thử dùng các seri gần nhau trong lô làm gợi ý; chỉ áp dụng nếu số đo tốt hơn và không tăng số sai.
+- [ ] Đưa 8 biến thể và quy tắc mục 1.6 vào `SmartDocCore`; luôn chạy đủ 8 biến thể, chỉ trên trang 1.
+- [ ] Nhận Đ trong mẫu seri; tiền tố một chữ luôn về Vàng.
 - [ ] Trả về trạng thái, ứng viên và ảnh cắt vùng seri cho bước xác nhận.
 - [ ] Chạy nền, không chặn giao diện.
 
@@ -346,8 +348,10 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 | P2-T07 | Tắt Wi-Fi | Đọc seri vẫn chạy |
 | P2-T08 | Thời gian trên Mac | p95 ≤5 giây, giao diện không đứng |
 | P2-T09 | Biến thể lỗi hoặc ứng viên mâu thuẫn ở biến thể cuối | Không `auto`; kết quả không phụ thuộc thứ tự |
+| P2-T10 | Bìa trắng hoặc hỏng, trang 2 có mã rõ | Không lấy mã trang 2; về Đỏ để xử lý |
+| P2-T11 | Quét ngược, trang nội dung nằm đầu | Không tự đặt tên |
 
-**DoD:** P2-T01..09 PASS. Có một ca sai trong nhóm tự đặt thì siết quy tắc và chạy lại, không hạ tiêu chí.
+**DoD:** P2-T01..11 PASS. Có một ca sai trong nhóm tự đặt thì siết quy tắc và chạy lại, không hạ tiêu chí.
 
 ---
 
@@ -394,7 +398,8 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 - [ ] Thông báo tên vừa đặt kèm nút Sửa; ô xác nhận khi Vàng/Đỏ.
 - [ ] Chặn seri trùng; cảnh báo GT số trang lẻ hoặc GCN khác 2 trang, không chặn.
 - [ ] Hiện điều kiện khi không thấy iPhone: cùng Apple Account có xác thực hai yếu tố, bật Wi-Fi và Bluetooth, trong khoảng 10 m.
-- [ ] Nhận thêm file PDF/ảnh bằng kéo thả, dùng được khi quét qua Finder.
+- [ ] Nhận thêm file PDF/ảnh bằng kéo thả; thư mục `Nhận từ iPhone` tự nhận file quét qua Finder.
+- [ ] Đích quét (lô + hồ sơ) chốt lúc bắt đầu, không theo lô đang chọn; lưu lỗi thì giữ bản quét để thử lại.
 
 ### Kiểm thử
 
@@ -409,8 +414,10 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 | P4-T07 | iPhone tắt Bluetooth, ở xa, hoặc hủy trên iPhone | Thông báo rõ, không treo, quay lại trạng thái chờ |
 | P4-T08 | Không có Internet, vẫn bật Wi-Fi/Bluetooth | Ghi rõ chạy được hay không |
 | P4-T09 | 10 hồ sơ giả liên tục | Không chậm hơn mốc CamScanner |
+| P4-T10 | Đổi lô khi đang chờ GT rồi nhận bản quét | GT vào đúng hồ sơ ban đầu, không mất |
+| P4-T11 | File vào thư mục nhận | Vào đúng bước quét, file nguồn bị xóa sau khi lưu |
 
-**DoD:** P4-T01..09 PASS với iPhone thật; đường nhận file giả được test tự động.
+**DoD:** P4-T01..11 PASS với iPhone thật; đường nhận file giả được test tự động.
 
 ---
 
@@ -483,7 +490,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 - [ ] Tải về hoặc chọn gói cục bộ; kiểm SHA-256; giải nén vào thư mục tạm.
 - [ ] Xác thực bundle ID, Team ID, chữ ký, kiến trúc, phiên bản.
 - [ ] Thay app có khôi phục khi lỗi; mở lại; xóa bản sao lưu.
-- [ ] Chặn khi đang quét hoặc xuất; báo khi không có quyền ghi hoặc đang chạy từ ổ chỉ đọc.
+- [ ] Chặn khi đang quét, xuất hoặc còn bản quét chưa lưu; kiểm tra lại ngay trước khi thay app; báo khi không có quyền ghi hoặc đang chạy từ ổ chỉ đọc.
 
 ### Kiểm thử
 
@@ -708,7 +715,9 @@ Không ghi số seri, tên người, số căn cước hay ảnh nhạy cảm tr
 | App chỉ nhận được một trang | Đọc PDF trực tiếp, không qua `NSImage`; test 2/3/4 trang; đo thật ở P0-T03 |
 | Tự đặt sai tên mà không ai biết | Quy tắc chặt, hiện số seri ngay, chặn trùng, đo trên dữ liệu mới |
 | Tỷ lệ tự đặt trên bản quét trực tiếp khác số đã đo | Số 78% đo trên PDF đã qua CamScanner; đo lại ở P2-T03, không công bố trước |
-| Tiền tố một chữ cái đọc kém | Cần ≥3 phiếu; còn lại vào Vàng để xác nhận |
+| Tiền tố một chữ cái đọc kém | Không bao giờ tự đặt, luôn về Vàng để xác nhận |
+| Quét ngược thứ tự trang | Chỉ trang 1 cấp tên; hướng dẫn quét mặt ngoài trước; đo ở P2-T11 |
+| Menu trong app không hiện iPhone | Thư mục `Nhận từ iPhone` qua Finder; nhật ký `continuity.log`; xác nhận ở P0-T03 |
 | Kết quả OCR cũ ghi đè thao tác mới | Kiểm tra phiên bản và trạng thái trước khi áp |
 | Không có ảnh gốc từ Scan Documents | Chỉnh góc trên iPhone trước khi lưu; sau đó quét lại |
 | Nơi nhận yêu cầu đúng dạng cũ | Hỏi ở P0-T06; mẫu tên để trong cấu hình |

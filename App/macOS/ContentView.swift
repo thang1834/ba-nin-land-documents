@@ -104,6 +104,12 @@ struct SidebarView: View {
     @State private var newName = ""
     @State private var deleting: Batch?
 
+    /// Chỉ nhắc, không tự xóa: mất hồ sơ nghiêm trọng hơn giữ thêm vài ngày.
+    private func isDueForCleanup(_ batch: Batch) -> Bool {
+        guard let exported = batch.exportedAt else { return false }
+        return Date().timeIntervalSince(exported) > 7 * 24 * 3600
+    }
+
     var body: some View {
         List(selection: $model.selection) {
             Section("Lô đang làm") {
@@ -111,6 +117,10 @@ struct SidebarView: View {
                     HStack {
                         Label(batch.name, systemImage: batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
                         Spacer()
+                        if isDueForCleanup(batch) {
+                            Image(systemName: "trash.circle").foregroundStyle(.orange)
+                                .help("Lô đã xuất hơn 7 ngày. Hãy xóa nếu không cần nữa.")
+                        }
                         Text("\(batch.cases.count)").foregroundStyle(.secondary).monospacedDigit()
                     }
                     .tag(SidebarItem.batch(batch.id))

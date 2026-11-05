@@ -11,6 +11,12 @@ import Testing
     @MainActor @Test func changingBatchMustNotDiscardReceivedGT() async throws {
         let configured = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
         #expect(configured.contains("CodexRouting-"))
+        let previousExport = UserDefaults.standard.object(forKey: "exportFolder")
+        UserDefaults.standard.set(configured + "/Export", forKey: "exportFolder")
+        defer {
+            if let previousExport { UserDefaults.standard.set(previousExport, forKey: "exportFolder") }
+            else { UserDefaults.standard.removeObject(forKey: "exportFolder") }
+        }
         let model = AppModel.shared
         for _ in 0..<400 {
             if !model.batches.isEmpty { break }

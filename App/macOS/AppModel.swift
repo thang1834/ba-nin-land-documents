@@ -77,8 +77,8 @@ final class AppModel: ObservableObject {
     private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
     private var inbox: InboxWatcher?
 
-    /// Đang nhận bản quét hoặc xuất lô: không được cập nhật app lúc này.
-    var isBusy: Bool { isExporting || isReceiving || step != .idle }
+    /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
+    var isBusy: Bool { isExporting || isReceiving || step != .idle || failedScan != nil }
 
     private static var supportRoot: URL {
         if let custom = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] {
