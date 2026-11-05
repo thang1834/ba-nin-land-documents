@@ -68,6 +68,12 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
         kind == .gcn ? gcnPages : gtPages
     }
 
+    /// Đã có GT mà chưa có bìa GCN là trạng thái chờ hợp lệ, khác với đọc seri thất bại.
+    public var awaitsCover: Bool { gcnPages.isEmpty && !serialStatus.isNamed }
+
+    /// Loại giấy mở ra khi chọn hồ sơ: mục trống không có gì để xem.
+    public var preferredKind: DocumentKind { gcnPages.isEmpty && !gtPages.isEmpty ? .gt : .gcn }
+
     public mutating func setPages(_ pages: [PageRecord], kind: DocumentKind) {
         if kind == .gcn { gcnPages = pages } else { gtPages = pages }
     }
@@ -177,6 +183,14 @@ public enum ScanTarget: Equatable, Sendable {
         switch self {
         case .newCase(let id), .newCaseFromGT(let id), .gt(let id, _), .gcn(let id, _), .recapture(let id, _, _, _):
             return id
+        }
+    }
+
+    public var kind: DocumentKind {
+        switch self {
+        case .newCase, .gcn: return .gcn
+        case .newCaseFromGT, .gt: return .gt
+        case .recapture(_, _, let kind, _): return kind
         }
     }
 }

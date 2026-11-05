@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 157 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 170 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -61,7 +61,11 @@ Bấm nút Cập nhật trong giao diện, qua Accessibility:
 
 Test lõi đều PASS: GT trước rồi GCN vào một hồ sơ; xuất đúng tên chung; chuyển trang giữ file, thứ tự, độ xoay; bìa đổi thì bỏ tên và đọc lại; kết quả đọc cũ bị bỏ; đổi chỗ GCN và GT; tên đã xác nhận được giữ; app chết trước khi ghi manifest.
 
-Chạy `CodexDocumentRoutingTests`, `CodexRecoveryTests`, `CodexScanRoutingTests` trên `AppModel` bằng harness riêng, mỗi suite một tiến trình: 3/4 ca PASS. Ca còn lại so PDF từng byte, trong khi hai lần tách cùng PDF không giống nhau từng byte; app giữ đúng bản quét, đúng đích, không trộn GT. Giao diện bản 1.0.4 và quét thật: NOT RUN.
+Chạy `CodexDocumentRoutingTests`, `CodexRecoveryTests`, `CodexScanRoutingTests`, `AppViewedKindTests` trên `AppModel` bằng harness riêng, mỗi suite một tiến trình: 10/10 ca PASS. Giao diện dựng ngoài màn hình với dữ liệu giả: bản quét GT đầu tiên của lô mở tab GT, hồ sơ và thanh dưới hiện Chờ GCN, không báo đỏ.
+
+Một lượt quét ghi manifest đúng một lần, gồm cả trang và trạng thái tên. Test đếm số lần ghi cho mọi đích quét; thay trang và xóa trang bìa cũng vậy. Lỗi ghi rồi Thử lại không tạo hồ sơ hay trang trùng.
+
+Bản 1.0.5 đóng gói chưa bấm thử trong giao diện. Quét thật: NOT RUN.
 
 ## Dùng lại GT
 

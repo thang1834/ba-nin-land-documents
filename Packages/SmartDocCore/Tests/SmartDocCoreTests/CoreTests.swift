@@ -1435,3 +1435,140 @@ enum VNRecognizeTextRequestProbe {
         #expect(try record(try await store.batch(batch.id), target.caseID).gtPages.count == 1)
     }
 }
+
+/// Mỗi thao tác đổi trang chỉ được ghi manifest một lần: lỗi giữa hai lần ghi sẽ báo thất bại cho thay đổi đã lưu.
+@Suite struct SingleManifestWriteTests {
+    final class Writes: @unchecked Sendable {
+        let lock = NSLock()
+        var count = 0
+        func note(_ phase: String) {
+            guard phase == "beforeManifest" else { return }
+            lock.lock(); count += 1; lock.unlock()
+        }
+    }
+
+    private func page() -> PagePayload { PagePayload(jpeg: Data([0xff, 0xd8, 0xff, 0xd9]), width: 30, height: 40) }
+
+    private func writes(_ store: BatchStore, _ body: () async throws -> Void) async throws -> Int {
+        let counter = Writes()
+        await store.setFaultInjector { counter.note($0) }
+        try await body()
+        await store.setFaultInjector(nil)
+        return counter.count
+    }
+
+    private func fixture() async throws -> (BatchStore, UUID, UUID, CaseRecord) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SingleWrite-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let made = try await store.commit(pages: [page(), page()], to: .newCase(batchID: batch.id))
+        _ = try await store.setSerial(batchID: batch.id, caseID: made.caseID, serial: Serial("AB 111111"), status: .auto)
+        let record = try #require(try await store.batch(batch.id).cases.first)
+        return (store, batch.id, made.caseID, record)
+    }
+
+    @Test func everyScanTargetWritesOnce() async throws {
+        let (store, b, c, record) = try await fixture()
+        let cover = record.gcnPages[0].id
+        let targets: [ScanTarget] = [.newCase(batchID: b), .newCaseFromGT(batchID: b), .gt(batchID: b, caseID: c),
+                                     .gcn(batchID: b, caseID: c), .recapture(batchID: b, caseID: c, kind: .gcn, pageID: cover)]
+        for target in targets {
+            let count = try await writes(store) { _ = try await store.commit(pages: [page()], to: target) }
+            #expect(count == 1, "\(target)")
+        }
+    }
+
+    @Test func recaptureOfCoverDropsNameInOneWrite() async throws {
+        let (store, b, c, record) = try await fixture()
+        var result: ScanCommit?
+        let count = try await writes(store) {
+            result = try await store.commit(pages: [page()], to: .recapture(batchID: b, caseID: c, kind: .gcn, pageID: record.gcnPages[0].id))
+        }
+        #expect(count == 1)
+        #expect(result?.needsReading == true)
+        let saved = try #require(try await store.batch(b).cases.first)
+        #expect(saved.serial == nil && saved.serialStatus == .pending)
+    }
+
+    @Test func recaptureOfOtherPageKeepsName() async throws {
+        let (store, b, c, record) = try await fixture()
+        let result = try await store.commit(pages: [page()], to: .recapture(batchID: b, caseID: c, kind: .gcn, pageID: record.gcnPages[1].id))
+        #expect(!result.needsReading)
+        #expect(try await store.batch(b).cases.first?.serial == Serial("AB 111111"))
+    }
+
+    @Test func recaptureDuringReadingReadsAgain() async throws {
+        // Trang GCN đổi làm kết quả đọc dở bị bỏ; không đọc lại thì hồ sơ kẹt ở trạng thái đang đọc.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SingleWrite-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let made = try await store.commit(pages: [page(), page()], to: .newCase(batchID: batch.id))
+        let second = try #require(made.batch.cases.first?.gcnPages[1].id)
+        let result = try await store.commit(pages: [page()], to: .recapture(batchID: batch.id, caseID: made.caseID, kind: .gcn, pageID: second))
+        #expect(result.needsReading)
+    }
+
+    @Test func deletingCoverDropsNameInOneWrite() async throws {
+        let (store, b, c, record) = try await fixture()
+        let count = try await writes(store) {
+            _ = try await store.deletePage(batchID: b, caseID: c, kind: .gcn, pageID: record.gcnPages[0].id)
+        }
+        #expect(count == 1)
+        let saved = try #require(try await store.batch(b).cases.first)
+        #expect(saved.serial == nil && saved.serialStatus == .pending && saved.gcnPages.count == 1)
+    }
+
+    @Test func deletingLastGCNPageWaitsForCover() async throws {
+        let (store, b, c, record) = try await fixture()
+        _ = try await store.commit(pages: [page()], to: .gt(batchID: b, caseID: c))
+        for item in record.gcnPages { _ = try await store.deletePage(batchID: b, caseID: c, kind: .gcn, pageID: item.id) }
+        let saved = try #require(try await store.batch(b).cases.first)
+        #expect(saved.serialStatus == .missing && saved.awaitsCover)
+        #expect(saved.preferredKind == .gt)
+    }
+
+    @Test func confirmedNameSurvivesDeletingCover() async throws {
+        let (store, b, c, record) = try await fixture()
+        _ = try await store.setSerial(batchID: b, caseID: c, serial: Serial("AB 222222"), status: .confirmed)
+        _ = try await store.deletePage(batchID: b, caseID: c, kind: .gcn, pageID: record.gcnPages[0].id)
+        #expect(try await store.batch(b).cases.first?.serial == Serial("AB 222222"))
+    }
+
+    @Test func gtFirstWaitsForCoverUntilGCNArrives() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SingleWrite-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let first = try await store.commit(pages: [page()], to: .newCaseFromGT(batchID: batch.id))
+        let waiting = try #require(first.batch.cases.first)
+        #expect(!first.needsReading)
+        #expect(waiting.awaitsCover && waiting.serialStatus == .missing && waiting.preferredKind == .gt)
+        let second = try await store.commit(pages: [page()], to: .gcn(batchID: batch.id, caseID: first.caseID))
+        let covered = try #require(second.batch.cases.first)
+        #expect(second.needsReading)
+        #expect(!covered.awaitsCover && covered.serialStatus == .pending && covered.preferredKind == .gcn)
+    }
+
+    @Test func failedReadingIsNotWaitingForCover() async throws {
+        let (store, b, c, _) = try await fixture()
+        let updated = try await store.setSerial(batchID: b, caseID: c, serial: nil, status: .missing)
+        #expect(updated.cases.first?.awaitsCover == false)
+    }
+
+    @Test func typedNameOnGTOnlyCaseIsNotWaiting() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SingleWrite-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let made = try await store.commit(pages: [page()], to: .newCaseFromGT(batchID: batch.id))
+        let updated = try await store.setSerial(batchID: batch.id, caseID: made.caseID, serial: Serial("AB 333333"), status: .confirmed)
+        #expect(updated.cases.first?.awaitsCover == false)
+    }
+
+    @Test func scanTargetKnowsItsKind() {
+        let id = UUID()
+        #expect(ScanTarget.newCase(batchID: id).kind == .gcn)
+        #expect(ScanTarget.newCaseFromGT(batchID: id).kind == .gt)
+        #expect(ScanTarget.gt(batchID: id, caseID: id).kind == .gt)
+        #expect(ScanTarget.gcn(batchID: id, caseID: id).kind == .gcn)
+        #expect(ScanTarget.recapture(batchID: id, caseID: id, kind: .gt, pageID: id).kind == .gt)
+    }
+}

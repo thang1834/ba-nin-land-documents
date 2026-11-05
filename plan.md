@@ -71,7 +71,7 @@ Không có backend, không cổng mạng, không Python/Node/OpenCV và không t
 2. Chọn giấy quét trước: **Quét GCN** hoặc **Quét GT trước** → camera mở trên iPhone. Có nhiều thiết bị thì chọn trong menu.
 3. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn **Lưu** trên iPhone → PDF về Mac.
 4. App đọc số seri trên trang 1 và đặt tên. Nếu chắc chắn, hiện `AB 123456`, không hỏi gì. Tên chỉ hiện sau khi nhấn Lưu vì Scan Documents trả cả lượt quét một lần.
-5. App chuyển sang bước còn lại → quét → Lưu. Quét GT trước thì hồ sơ chờ GCN, tên chỉ có sau khi quét GCN. GT luôn dùng chung số seri của hồ sơ. Nếu người này vừa có hồ sơ khác, nhấn **Dùng GT của …** thay vì quét lại.
+5. App chuyển sang bước còn lại → quét → Lưu. Quét GT trước thì app mở tab GT, hồ sơ hiện Chờ GCN thay vì báo lỗi, tên chỉ có sau khi quét GCN. GT luôn dùng chung số seri của hồ sơ. Nếu người này vừa có hồ sơ khác, nhấn **Dùng GT của …** thay vì quét lại.
 6. Hồ sơ hiện trong danh sách. Quay lại bước 2.
 7. Hết buổi: nhấn **Xuất lô** → app ghi thư mục và ZIP đúng chuẩn.
 
@@ -443,6 +443,7 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T12 | Dùng lại GT của hồ sơ trước và hồ sơ ở lô khác | File riêng, đúng thứ tự và độ xoay; mỗi hồ sơ xuất GT riêng |
 | P4-T13 | Xóa hồ sơ gốc, app chết giữa lúc chép, hồ sơ đích đã có GT | Bản chép còn nguyên; hồ sơ đích không dở dang; không ghi đè |
 | P4-T14 | Quét GT trước rồi GCN | Một hồ sơ, tên đọc từ bìa GCN, GT dùng chung số |
+| P4-T15 | Lỗi ghi khi lưu GT trước hoặc GCN bổ sung, rồi Thử lại | Không tạo hồ sơ hay trang trùng, không báo lỗi cho lượt đã lưu |
 | P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
 | P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
 | P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |

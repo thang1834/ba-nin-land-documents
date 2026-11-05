@@ -207,3 +207,14 @@ Ca nhận lại cần kiểm: GT trước → khởi động lại → bổ sung
 2. `lateGTCameraMustNotBecomeNewGCNAfterReuse`: mở camera GT cho hồ sơ đích → dùng lại GT của hồ sơ nguồn → callback bản GT về. Reuse đổi bước thành idle; bản GT về thành **hồ sơ GCN thứ 3** thay vì thuộc GT hoặc recovery của hồ sơ đích. Positive control: 2 hồ sơ đã tạo, bản camera được nhận, data trang khác source reuse.
 
 Đề nghị chốt target ở thời điểm yêu cầu camera, giữ qua thay đổi sidebar/bước và hàng đợi. Có thể chặn reuse khi camera đang mở; kiểm trong model ngoài khóa nút. Test cho phép append đúng GT hoặc giữ recovery đúng target, không ép một chính sách xử lý xung đột duy nhất. Đã gửi Claude; message đã queue, không gửi lặp.
+
+### R24 — P1: GT-first và bổ sung GCN có hai lần commit, lỗi lần hai khiến retry sinh bản trùng
+
+Snapshot bản sửa R22/R23 `scan-ai-codex-r22-fix-n3_2tyu6`, source hashes lưu trong snapshot, sau đó source được commit là `de85206`. **Đã chạy 159 test lõi: 157 qua, 2 test mới FAIL với 4 assertion**. `review-tests/CodexDocumentTransactionTests.swift` fault-inject trước lần ghi manifest thứ hai của một `commit(pages:to:)`:
+
+- `.newCaseFromGT`: `addPages` đã tạo case, `setSerial` bị lỗi. Caller nhận lỗi rồi retry cùng lượt → có **2 case GT**.
+- `.gcn`: `addPages` đã nối GCN, `markPending` bị lỗi. Retry cùng lượt → có **2 trang GCN trùng** thay vì 1.
+
+Kiểm persisted state bằng BatchStore mở mới trước retry; fixture bytes giả chỉ dùng storage, không OCR hoặc app thật. Cần dữ liệu trang và trạng thái tên được commit một lần; tránh báo lỗi cho lượt đã lưu một phần. Log `core-test.log` trong snapshot. Đã gửi trực tiếp Claude để sửa trước nghiệm thu gói.
+
+**Đính chính test routing:** PDFKit ghi lại ID mỗi lần tách PDF nên so bytes giữa hai lượt tách gây false failure ở nhánh recovery bản sửa. Đã đổi sang so màu trang giả khi render, giữ kiểm đúng target, số hồ sơ và bổ sung control phân biệt GT nguồn/GCN/GT đến muộn. Giữ PDFDocument sống trong suốt render. Không nới kỳ vọng bản quét đến muộn phải còn ở đúng GT hoặc recovery.
