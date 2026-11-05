@@ -15,8 +15,15 @@ final class InboxWatcher {
     init(folder: URL, handler: @escaping (URL) -> Bool) {
         self.folder = folder
         self.handler = handler
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let descriptor = open(folder.path, O_EVTONLY)
+        // Mở thư mục ngoài luồng chính: lần đầu macOS có thể hỏi quyền Documents, cửa sổ không được treo chờ.
+        Task.detached { [weak self] in
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let descriptor = open(folder.path, O_EVTONLY)
+            await self?.attach(descriptor)
+        }
+    }
+
+    private func attach(_ descriptor: Int32) {
         guard descriptor >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.schedule() } }
