@@ -49,6 +49,9 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # Nút ▶ Chạy của trang Chạy bước (key excel_chay / ocr_chay): viên đen theo theme, cao 40 px, đệm ngang 22 px (04/11/2026).
 # Hàng bộ của khối File bản đồ (key hang_bo_dgn, trang Bản đồ): nút biểu tượng ＋ / ⚙ / ? (popover) bỏ mũi tên ▾, cao 40 px bằng ô chọn
 # (04/11/2026). Đặt ở đây, không st.html trong trang: st.html chỉ có style nằm cùng vùng với toast nên lượt vẽ sau "Đã lưu thửa …" sẽ đè toast.
+# Khối "Địa bàn làm việc" ở thanh bên (key khoi_dia_ban, 05/11/2026 — trước: nút ＋ / ✎ đứng lệch cạnh ô chọn, ? lơ lửng cạnh nhãn,
+# chú thích nổi "Thêm địa bàn" che nhãn): tiêu đề đậm 13 px có biểu tượng; ba ô chọn rộng hết thanh, không nút ?; nút chữ nhỏ "Thêm" /
+# "Sửa danh sách" (tertiary) ghim góc phải hàng nhãn của ô Phường / xã / Thôn / TDP (container o_xa / o_thon), rê chuột nền xám viên thuốc.
 # Gợi ý chữ Anh của Streamlit trong ô nhập (InputInstructions: "Press Enter to apply" / "Press Enter to submit form") ẩn mọi trang —
 # đè lên chữ trong ô hẹp (03/11/2026, người dùng yêu cầu); Enter vẫn nhận giá trị / gửi form như cũ.
 # Toast kiểu ChatGPT (03/11/2026, người dùng yêu cầu): nền tối #2f2f2f, chữ trắng 14 px, bo 12 px, bóng nhẹ, sát góc trên phải (cách
@@ -98,6 +101,18 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-test
     color: #8f8f8f; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-baseweb="select"] > div { background: #fff;
     border-color: #e5e5e5; }
+.st-key-khoi_dia_ban { gap: 12px; }
+.st-key-khoi_dia_ban > [data-testid="stElementContainer"]:first-child [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-khoi_dia_ban > [data-testid="stElementContainer"]:first-child p { font-size: 13px; font-weight: 600; color: #0d0d0d; margin: 0; }
+.st-key-khoi_dia_ban > [data-testid="stElementContainer"]:first-child [data-testid="stIconMaterial"] { font-size: 16px; color: #5d5d5d;
+    vertical-align: -3px; font-variation-settings: 'FILL' 0, 'wght' 300; }
+:is(.st-key-o_xa, .st-key-o_thon) { position: relative; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) { position: absolute; top: -3px; right: 0; width: auto; z-index: 1; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button { min-height: 0; height: 24px; padding: 0 8px 0 6px;
+    border-radius: 999px; color: #5d5d5d; gap: 2px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button p { font-size: 12px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) [data-testid="stIconMaterial"] { font-size: 15px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button:hover { background: #ececec; color: #0d0d0d; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] div:has(> button) { background: #f4f4f4;
     border-radius: 999px; padding: 4px; gap: 4px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 40px; border: none;
@@ -210,20 +225,44 @@ _trang_thai_tu_cap_nhat = st.fragment(run_every='3s')(_trang_thai_chay)
 # trong lượt (Streamlit chỉ cấm gán sau khi ô đã vẽ) mỗi khi giá trị "đang làm" đổi so với lúc vẽ ô lần trước; không truyền index.
 
 
+COT_THON = 'Thôn / TDP'
+
+
 @st.dialog('Danh sách thôn / TDP', icon=':material/edit:')
 def _hop_sua_thon():
-    """Hộp thoại mở từ nút ✎ cạnh ô Thôn / TDP: mỗi dòng một thôn → data/<tỉnh>/<xã>/thon.json (config.luu_thon — tạo sẵn
-    dau_vao/ho_so_quet/<thôn>/). Xóa hết các dòng = bỏ danh sách, ô quay về theo phiên Bước 1."""
-    st.caption('Mỗi dòng một thôn / tổ dân phố — là đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. '
-               'Bỏ một thôn khỏi danh sách không xóa thư mục hay phiên của nó.')
-    vb = st.text_area('Thôn / TDP', value='\n'.join(paths.list_thon()), height=240, key='thon_sua')
-    ds = [x for x in vb.splitlines() if x.strip()]
-    loi = [f'"{x.strip()}": {e}' for x in ds if (e := config.loi_don_vi(config.ten_don_vi(x)))]
+    """Hộp thoại mở từ nút "Sửa danh sách" ở ô Thôn / TDP: bảng mỗi dòng một thôn (thêm dòng ở cuối, chọn dòng rồi bấm thùng rác để
+    bỏ, bấm đúp ô để đổi tên; cột Hồ sơ chỉ đọc — paths.so_ho_so_thon) và nút gợi ý (paths.goi_y_thon) → data/<tỉnh>/<xã>/thon.json
+    (config.luu_thon — tạo sẵn dau_vao/ho_so_quet/<thôn>/). Bỏ / đổi tên thôn đã có hồ sơ thì báo trước: thư mục và phiên OCR của tên
+    cũ giữ nguyên. Xóa hết các dòng = bỏ danh sách, ô quay về theo phiên Bước 1. Trước 05/11/2026 là ô dán văn bản mỗi dòng một thôn."""
+    import pandas as pd
+    goc = paths.list_thon()
+    so_hs = {t: paths.so_ho_so_thon(t) for t in goc}
+    st.caption('Mỗi thôn là một đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. Thêm ở dòng cuối '
+               'bảng, bấm đúp để đổi tên, tích ô đầu dòng rồi bấm thùng rác để bỏ.')
+    bang = st.data_editor(
+        pd.DataFrame({COT_THON: pd.Series(goc, dtype=object), 'Hồ sơ': pd.Series([so_hs[t] for t in goc], dtype='Int64')}),
+        key='thon_bang', num_rows='dynamic',
+        hide_index=True, width='stretch',
+        column_config={COT_THON: st.column_config.TextColumn(COT_THON, required=True, width=230),
+                       'Hồ sơ': st.column_config.NumberColumn('Hồ sơ', disabled=True, width=70, default=0,
+                                                              help='Số hồ sơ đã có trong thư mục của thôn')})
+    goi_y = paths.goi_y_thon()
+    them = st.pills('Gợi ý — bấm để thêm', goi_y, selection_mode='multi', key='thon_goi_y') if goi_y else []
+    ten = [config.ten_don_vi(x) for x in bang[COT_THON].tolist() if isinstance(x, str) and x.strip()] + list(them or [])
+    loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))]
+    con = {config.chuan_tdp(t) for t in ten}
+    trung = [t for i, t in enumerate(ten) if config.chuan_tdp(t) in {config.chuan_tdp(x) for x in ten[:i]}]
     for x in loi:
         st.error(x)
+    if trung:
+        st.warning('Trùng tên (chỉ giữ một): ' + ', '.join(dict.fromkeys(trung)))
+    for t in goc:
+        if config.chuan_tdp(t) not in con and so_hs[t]:
+            st.warning(f'Bỏ / đổi tên "{t}": {so_hs[t]} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của thôn vẫn giữ nguyên, '
+                       'chỉ không còn trong ô Thôn / TDP.')
     o_luu, o_huy = st.columns(2)
     if o_luu.button('Lưu', key='thon_luu', type='primary', width='stretch', disabled=bool(loi) or runner.is_running()):
-        config.luu_thon(ds)
+        config.luu_thon(ten)
         st.rerun()
     if o_huy.button('Hủy', key='thon_huy', width='stretch'):
         st.rerun()
@@ -251,13 +290,10 @@ def _chon_tdp():
     if st.session_state.get('tdp_chon_cua') != config.DIA_BAN or st.session_state.get('tdp_chon') not in ds:
         st.session_state['tdp_chon'] = hien if hien in ds else CA_XA        # địa bàn vừa đổi / lần đầu / TDP biến mất → theo cấu hình
     st.session_state['tdp_chon_cua'] = config.DIA_BAN
-    o_chon, o_sua = st.columns([5, 1], vertical_alignment='bottom')
-    chon = o_chon.selectbox('Thôn / TDP', ds, key='tdp_chon', disabled=runner.is_running(),
-                            help='Đơn vị OCR: hồ sơ quét ở dau_vao/ho_so_quet/<thôn>/, mỗi thôn một phiên ocr_<thôn>; "(cả xã)" chỉ để '
-                                 'xuất báo cáo OCR gom các thôn (có danh sách thôn thì Bước 4 phải chọn một thôn). Nút ✎ sửa danh sách thôn. '
-                                 'Phạm vi làm việc: bản đồ, danh sách Cần quy chủ và đối chiếu chỉ tính thửa của TDP này khi nó có phiên '
-                                 'Bước 1 riêng (gắn TDP cho phiên ở Bước 1), không thì cả xã; Bước 2 chỉ xét dòng cùng TDP.')
-    if o_sua.button('', icon=':material/edit:', key='thon_mo', help='Sửa danh sách thôn / TDP', disabled=runner.is_running()):
+    with st.container(key='o_thon'):           # nút "Sửa danh sách" nằm trên hàng nhãn, góc phải (CSS .st-key-o_thon)
+        chon = st.selectbox('Thôn / TDP', ds, key='tdp_chon', disabled=runner.is_running())
+        sua = st.button('Sửa danh sách', icon=':material/edit:', key='thon_mo', type='tertiary', disabled=runner.is_running())
+    if sua:
         _hop_sua_thon()
     # So bằng khóa chuan_tdp và lưu dạng NFC: tên chọn và tên đã lưu chỉ khác cách gõ dấu / hoa thường thì không lưu lại — trước
     # 28/10/2026 TDP dạng NFD trong phan_loai.json làm "chọn ≠ đã lưu" mãi → st.rerun() vô hạn
@@ -280,7 +316,7 @@ def _ten_go(s):
 
 @st.dialog('Thêm địa bàn', icon=':material/add_location_alt:')
 def _hop_them_dia_ban(ds, tren_kho):
-    """Hộp thoại mở từ nút ＋ cạnh ô Địa bàn. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
+    """Hộp thoại mở từ nút ＋ Thêm ở hàng nhãn ô Phường / xã. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
     chuyển sang địa bàn đó và nhớ tên có dấu. Kho: máy quản trị (kho_ui.la_quan_tri) tạo luôn trên kho và chia sẻ cho các Gmail
     trong ô Chia sẻ cho; máy thành viên bấm Gửi yêu cầu cho quản trị (kho_ui.gui_yeu_cau_dia_ban — yêu cầu nằm trên kho, quản trị
     làm ở trang Quản trị kho), đã gửi rồi thì báo đang chờ; không gửi được (Gmail chưa được chia sẻ kho) thì ghi điều cần nhắn."""
@@ -383,13 +419,10 @@ def _chon_dia_ban(tren_kho=False):
         if st.session_state.get('dia_ban_chon') not in ds_xa or st.session_state.get('dia_ban_chon_cua') != hien:
             st.session_state['dia_ban_chon'] = hien if hien in ds_xa else ds_xa[0]   # vừa tạo địa bàn / lần đầu / đổi tỉnh → theo đang làm
         st.session_state['dia_ban_chon_cua'] = hien
-        o_chon, o_them = st.columns([5, 1], vertical_alignment='bottom')
-        chon = o_chon.selectbox('Phường / xã', ds_xa, key='dia_ban_chon', disabled=runner.is_running(),
-                                format_func=lambda d: ten[d][1],
-                                help=(f'Kho Drive, thư mục {hien}/' if tren_kho else f'Thư mục data/{hien}/') +
-                                     ' — mọi trang và mọi bước làm việc trên địa bàn này; chung cho mọi tab của giao diện (tab '
-                                     'khác đổi thì tab này nạp lại theo). Nút ＋ thêm địa bàn.')
-        them = o_them.button('', icon=':material/add:', key='dia_ban_them', help='Thêm địa bàn', disabled=runner.is_running())
+        with st.container(key='o_xa'):         # nút "Thêm" nằm trên hàng nhãn, góc phải (CSS .st-key-o_xa)
+            chon = st.selectbox('Phường / xã', ds_xa, key='dia_ban_chon', disabled=runner.is_running(),
+                                format_func=lambda d: ten[d][1])
+            them = st.button('Thêm', icon=':material/add:', key='dia_ban_them', type='tertiary', disabled=runner.is_running())
         if loi:
             st.warning(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
                        '"Đăng nhập lại".')
@@ -437,19 +470,20 @@ if _tren_kho:                                   # việc vừa xong: bỏ nhớ 
     kho_ui.lam_moi_sau_viec(runner)             # cùng thấy danh sách mới ngay lượt này, không đọc thanh bên hai lần
 _kho_ok = _dia_ban_ok = None
 with st.sidebar:
-    st.markdown('**GTDD** — giao diện cục bộ')
     if _tren_kho:
         _kho_ok = kho_ui.ve_thanh_ben(runner)
     if _kho_ok is not False:
-        _dia_ban_ok = _chon_dia_ban(_tren_kho)
-    if config.DIA_BAN and _kho_ok is not False and not config.CHI_RA_SOAT:     # Rà soát OCR không lọc phiên theo tổ
-        _chon_tdp()
+        with st.container(key='khoi_dia_ban'):  # tiêu đề như tiêu đề mục trang; nút Thêm / Sửa danh sách trên hàng nhãn (CSS đầu file)
+            st.markdown(':material/location_on: Địa bàn làm việc')
+            _dia_ban_ok = _chon_dia_ban(_tren_kho)
+            if config.DIA_BAN and not config.CHI_RA_SOAT:     # Rà soát OCR không lọc phiên theo tổ
+                _chon_tdp()
     if runner.is_running():
         _trang_thai_tu_cap_nhat()
     else:
         _trang_thai_chay()
     if pb := paths.phien_ban_ma():              # bản mã đang chạy — sau git pull + khởi động lại, dòng này phải đổi
-        st.caption(f'Phiên bản: {pb}')
+        st.caption(f'GTDD · phiên bản {pb}')
 
 _doi = st.session_state.pop('dia_ban_bao_doi', None)
 st.session_state['dia_ban_doi_luot_nay'] = _doi     # lượt nạp lại vì tab khác đổi địa bàn: trang bỏ việc chờ của lượt trước

@@ -56,28 +56,70 @@ def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
 
 
 # ---------------------------------------------------------------- thanh bên
+def _sua_bang_thon(at, edited_rows=None, added_rows=None, deleted_rows=None, luu=False):
+    """Hộp sửa danh sách thôn (st.dialog, mở bằng nút "Sửa danh sách"): AppTest chạy lại cả trang nên bấm lại nút mở để hộp còn
+    mở, gửi WidgetStates của bảng thôn (data_editor) như trình duyệt; luu=True bấm Lưu trong cùng lượt."""
+    import json as _json
+    at.button(key='thon_mo').click()
+    if luu:
+        at.button(key='thon_luu').click()
+    ws = at._tree.get_widget_states()
+    w = ws.widgets.add()
+    w.id = next(d for d in at.dataframe).proto.id
+    w.string_value = _json.dumps({'edited_rows': edited_rows or {}, 'added_rows': added_rows or [],
+                                  'deleted_rows': deleted_rows or []})
+    at._run(ws)
+    assert not at.exception, at.exception
+    return at
+
+
 def test_thanh_ben_ba_cap_va_hop_sua_thon(dia_ban_tam):
     config.luu_thon(['An Đức', 'Chợ Sa'])
+    (config.INPUT_HO_SO / 'An Đức' / 'HS1').mkdir(parents=True)                 # An Đức đã có 1 hồ sơ
+    (config.INPUT_HO_SO / 'Bích Động' / 'HS2').mkdir(parents=True)              # thư mục chia thôn bằng Explorer → gợi ý
     at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
     assert at.selectbox(key='tinh_chon').value == 't' and at.selectbox(key='dia_ban_chon').value == 't/p'
     assert at.selectbox(key='tdp_chon').options == ['(cả xã)', 'An Đức', 'Chợ Sa']
+    assert at.button(key='thon_mo').label == 'Sửa danh sách' and at.button(key='dia_ban_them').label == 'Thêm'
     at.selectbox(key='tdp_chon').select('Chợ Sa').run()
     assert not at.exception, at.exception
     assert config.chon_tdp('t/p') == 'Chợ Sa'
-    at.button(key='thon_mo').click().run()                                     # ✎ → hộp sửa danh sách
-    assert at.text_area(key='thon_sua').value == 'An Đức\nChợ Sa'
-    at.text_area(key='thon_sua').set_value('An Đức\nXóm 1/2')
-    at.button(key='thon_mo').click().run()                                     # AppTest chạy lại cả trang: bấm lại ✎ để hộp còn mở
-    assert any('"Xóm 1/2"' in e.value for e in at.error) and at.button(key='thon_luu').disabled
-    at.text_area(key='thon_sua').set_value('An Đức\nChợ Sa\nTứ Sơn')
-    at.button(key='thon_mo').click().run()
-    assert not at.button(key='thon_luu').disabled
-    at.button(key='thon_luu').click()
-    at.button(key='thon_mo').click().run()
+    at.button(key='thon_mo').click().run()                                     # → hộp sửa danh sách: bảng, không còn ô dán văn bản
     assert not at.exception, at.exception
-    assert config.doc_thon() == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] and (config.INPUT_HO_SO / 'Tứ Sơn').is_dir()
+    assert not any(t.key == 'thon_sua' for t in at.text_area)
+    df = at.dataframe[0].value
+    assert df['Thôn / TDP'].tolist() == ['An Đức', 'Chợ Sa'] and df['Hồ sơ'].tolist() == [1, 0]
+    assert at.button_group(key='thon_goi_y').options == ['Bích Động']
+    _sua_bang_thon(at, added_rows=[{'Thôn / TDP': 'Xóm 1/2'}])                           # tên sai: báo lỗi, nút Lưu khóa
+    assert any('"Xóm 1/2"' in e.value for e in at.error) and at.button(key='thon_luu').disabled
+    _sua_bang_thon(at, edited_rows={0: {'Thôn / TDP': 'An Đức mới'}}, added_rows=[{'Thôn / TDP': 'chợ  sa'}])
+    assert any('Bỏ / đổi tên "An Đức": 1 hồ sơ' in w.value for w in at.warning)   # đổi tên thôn có hồ sơ: báo trước khi lưu
+    assert any(w.value.startswith('Trùng tên') and 'chợ sa' in w.value for w in at.warning)
+    assert not at.button(key='thon_luu').disabled
+    _sua_bang_thon(at, added_rows=[{'Thôn / TDP': 'Tứ Sơn'}], deleted_rows=[1], luu=True)
+    assert config.doc_thon() == ['An Đức', 'Tứ Sơn'] and (config.INPUT_HO_SO / 'Tứ Sơn').is_dir()
+    assert (config.INPUT_HO_SO / 'Chợ Sa').is_dir()                             # bỏ khỏi danh sách: thư mục vẫn giữ
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key='tdp_chon').options == ['(cả xã)', 'An Đức', 'Tứ Sơn', 'Chợ Sa']   # thôn đang chọn vẫn hiện tới khi đổi
+
+
+def test_goi_y_va_so_ho_so_thon(dia_ban_tam):
+    td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
+    td['PHAN_LOAI'].mkdir(parents=True)
+    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
+    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    base = config.INPUT_HO_SO
+    for d in ('An Đức/HS1', 'An Đức/HS2', 'P/HS3', '_cu_20261105/HS4', 'Rỗng', 'Chợ Sa/HS5'):
+        (base / d).mkdir(parents=True)
+    (base / 'HS9').mkdir()                                # thư mục hồ sơ để thẳng (chỉ có file) → không gợi ý
+    (base / 'HS9' / 'GCN.pdf').write_bytes(b'%PDF')
+    config.luu_thon(['Chợ Sa'])
+    assert paths.so_ho_so_thon('An Đức') == 2 and paths.so_ho_so_thon('Không Có') == 0 and paths.so_ho_so_thon('Xóm 1/2') == 0
+    # thư mục có hồ sơ con, rồi TDP của Bước 1; bỏ thôn đã có, thư mục cả xã (P → p), _cu_…, thư mục rỗng / chỉ có file
+    assert paths.goi_y_thon() == ['An Đức', 'Bích Động']
 
 
 def test_ca_xa_khoa_buoc4_canh_bao_ho_so_chua_chia_buoc5_chon_thon(dia_ban_tam, monkeypatch):
