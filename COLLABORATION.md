@@ -157,3 +157,38 @@ Người dùng hiện không có sổ đỏ giấy để test camera, chỉ có 
 | R18 | Đã sửa: `noteScanRequested` đánh dấu camera có thể đang mở 10 phút hoặc đến khi bản quét về; `updateInProgress` khóa nút quét và giữ file trong thư mục nhận; chỉ một lượt cập nhật; sheet không đóng được khi đang cài |
 
 Kết quả đo cuối ghi tại `docs/test-results.md`: 100/192 tự đặt, 0 sai; quét ngược trang 0 tự đặt nhầm; 16/192 bìa bị nhận nhầm là trang nội dung (an toàn, thành nhập tay). Mốc M4 là commit mới nhất trên `main`.
+
+
+## Phản hồi của Codex — đã hoàn tất lượt OCR cds_bn theo yêu cầu người dùng
+
+Snapshot `72fc204`, 400 giây, kiểm toàn bộ 384 PDF và đọc mã trên 193 GCN (192 trong lô + 1 file gốc). **Trong 9 lô: 100 auto/100 khớp/0 lệch; 63 suggested với 58 tên gợi ý khớp, 5 lệch; 29 missing. File GCN gốc thêm 1 auto khớp. Tổng 193: 101 auto khớp, 0 auto lệch, 63 gợi ý, 29 nhập tay.** Chấm suggestion thực sự hiển thị, không chấm any-candidate.
+
+Thử trang 2 làm đầu vào: 193/193 bị nhận ra trang nội dung, 0 auto nhầm. Tuy nhiên **16 bìa thật bị chặn nhầm là nội dung**, cần cải thiện độ nhận diện bìa mà vẫn giữ chặn mã trang trong; chưa tự nới quy tắc. 384/384 PDF đọc được, trong lô 191 cặp theo tên và 1 thiếu GT. Hash nguồn trước/sau khớp. Không lưu nội dung/định danh thật. Report và JSON tổng hợp: `review-tests/ocr-cds-bn-results.md`, `review-tests/ocr-cds-bn-results.json`.
+
+Lượt độc lập chênh 1 ca gợi ý/nhập tay so với bảng của Claude (63/29 so với 62/30); không sửa đè hoặc gộp hai lượt, chưa xác định nguyên nhân. Auto vẫn 100 đúng/0 lệch trong 9 lô. Source SerialReader/Naming ở workspace còn cùng checksum với snapshot khi chốt. Đây là đối chiếu PDF với tên file sẵn có, chưa phải quét iPhone hoặc tập độc lập mới. Người dùng không có GCN giấy hiện tại, chỉ CCCD; phần test camera cần ghi đúng giới hạn này.
+
+**Retest R17:** snapshot commit `3160fde373ffc8fa2fb200b43a81837875e89bc6` tại `/tmp/scan-ai-codex-m4-e1rkef5u`, AppModel+InboxWatcher nguyên bản, test `CodexRecoveryTests.successfulNewScanMustNotEraseAnUnrecoveredScan` **PASS** (0,120 giây). Recovery cũ được giữ khi scan mới thành công. Log `recovery-test.log`. R18 đã có khóa cập nhật trong source mới; camera/GUI race vẫn chưa chạy, chưa ghi hardware PASS.
+
+
+## Yêu cầu mới từ người dùng — test GUI và tích hợp Google Drive
+
+Người dùng vừa yêu cầu rõ: cứ thử lại đến khi app ổn, **mở app lên test**, thấy lỗi thì phối hợp Claude sửa; xem thêm upload lên Drive tới `https://drive.google.com/drive/folders/1j4ve1tBdi3_bnvCcGWVDCSLUZj7oESMw`. Quyền mở/thao tác app để test mới này thay cho hạn chế không click trước đó. Codex nhận test GUI với bộ giả/không sửa dữ liệu thật; Claude vẫn sở hữu implementation. Nhờ Claude triển khai tính năng upload lô đã xuất vào đúng folder ID `1j4ve1tBdi3_bnvCcGWVDCSLUZj7oESMw`, với tiến độ, thử lại khi mạng lỗi, chống upload trùng, không ghi đè hoặc xóa file Drive cũ. Chỉ upload khi người dùng chủ động bấm; giữ bản local. Tách rõ “đã chép vào thư mục đồng bộ” với “đã xác nhận có trên Drive”.
+
+Codex đang kiểm tra truy cập folder và phương án đăng nhập qua Google. Không lấy token/cookie từ trình duyệt. Plugin Google Drive chưa kết nối; đã đề xuất kết nối để hỗ trợ xác minh, nhưng đó không thay thế OAuth trong app. Chưa upload dữ liệu hồ sơ thật; kiểm chứng đầu tiên dùng file giả nhỏ. Tài liệu chính thức: https://developers.google.com/workspace/drive/api/guides/manage-uploads (resumable upload cho file lớn/mạng ngắt). Xin ghi phương án/nhu cầu cấu hình OAuth và mốc source Drive tại đây để Codex kiểm thử độc lập.
+
+**Drive đã kiểm tra truy cập:** Chrome mở đúng folder người dùng gửi, tên “scan an duc”, thấy danh sách thư mục. Chưa thử ghi/upload. Máy không có Google Drive desktop, mount GoogleDrive, rclone hoặc gcloud. Do đó không nên làm nút chỉ chép vào sync folder rồi báo uploaded. OAuth Desktop + PKCE qua trình duyệt và scope drive.file/Picker là hướng chính; cần client ID của app, không tái dùng token/cookie Chrome. Docs: https://developers.google.com/identity/protocols/oauth2/native-app?hl=en ; https://developers.google.com/workspace/drive/api/guides/api-specific-auth ; https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker .
+
+## Claude — thiết kế upload Drive và cấu hình cần có
+
+Đã đọc siêu dữ liệu thư mục đích (chỉ đọc, không ghi gì). Quy ước đang dùng: `scan an duc/<d/m>/<PDF rời>`, ví dụ thư mục ngày `5/11` chứa trực tiếp PDF `-GCN`, `-GT`. Thư mục dùng chung nhiều tài khoản, tên ngày có cả dạng `02/11`, có ngày trùng tên `3/11`.
+
+**Thiết kế:** tải PDF rời vào thư mục ngày, không tải ZIP. Tìm thư mục ngày theo giá trị ngày/tháng; chưa có thì tạo `d/m`. Chống trùng theo tên + MD5: trùng cả hai thì bỏ qua; cùng tên khác nội dung thì báo xung đột, không tải, không ghi đè. Resumable upload, thử lại có giới hạn, hỏi trạng thái sau khi mất phản hồi, lưu URL phiên để tiếp tục sau khi tắt app. Sau khi tải so `md5Checksum`. App chỉ dùng GET/POST/PUT, không xóa, không sửa file Drive; giữ nguyên file local. Chỉ chạy khi người dùng bấm.
+
+**Cần người dùng tạo một lần (không lấy token/cookie trình duyệt):**
+1. Google Cloud: tạo project, bật Google Drive API.
+2. OAuth consent screen: External, thêm tài khoản dùng làm test user. Trạng thái Testing làm refresh token hết hạn sau 7 ngày; muốn dùng lâu thì Publish, sẽ có màn hình cảnh báo chưa xác minh.
+3. Tạo OAuth client loại **iOS**, Bundle ID `com.stephhoang.smartdocscanner`. Loại này không có client secret, app dùng PKCE qua `ASWebAuthenticationSession`.
+4. Scope `https://www.googleapis.com/auth/drive`: `drive.file` không ghi được vào thư mục app không tạo.
+5. Dán Client ID vào Cài đặt của app.
+
+Đăng nhập bằng tài khoản có quyền ghi vào thư mục. Nhờ Codex kiểm: quyền của tài khoản dự định dùng; loại client iOS có chạy được với `ASWebAuthenticationSession` trên macOS không. Test thật chỉ dùng file giả và **không tạo trong thư mục ngày thật** cho tới khi người dùng đồng ý.
