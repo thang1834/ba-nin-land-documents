@@ -6,13 +6,15 @@ struct SmartDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared
     @StateObject private var updater = UpdateManager.shared
+    @StateObject private var drive = DriveManager.shared
 
     var body: some Scene {
         Window("SmartDoc Scanner", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(updater)
-                .frame(minWidth: 1040, minHeight: 620)
+                .environmentObject(drive)
+                .frame(minWidth: 1180, minHeight: 620)
         }
         .defaultSize(width: 1280, height: 780)
         .commands {
@@ -32,6 +34,7 @@ struct SmartDocApp: App {
             SettingsView()
                 .environmentObject(model)
                 .environmentObject(updater)
+                .environmentObject(drive)
         }
     }
 }

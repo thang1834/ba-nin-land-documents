@@ -89,6 +89,8 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public let createdAt: Date
     public var updatedAt: Date
     public var exportedAt: Date?
+    /// Lần cuối mọi file của lô đã có trên Drive đúng nội dung.
+    public var driveUploadedAt: Date?
     public var cases: [CaseRecord]
 
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
@@ -102,6 +104,12 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var pageCount: Int { cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count } }
+
+    /// Hồ sơ đã đổi sau lần xuất, nên file đã xuất không còn đúng.
+    public var changedSinceExport: Bool {
+        guard let exportedAt else { return true }
+        return updatedAt > exportedAt
+    }
 }
 
 /// Một trang chờ lưu: JPEG, hoặc PDF một trang giữ nguyên dữ liệu ảnh từ iPhone.

@@ -36,6 +36,22 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 - Báo gói không hợp lệ: gói bị hỏng hoặc không phải bản do bạn phát hành. App cũ vẫn giữ nguyên.
 - Dữ liệu nằm ngoài app nên không bị ảnh hưởng.
 
+## Không tải được lên Drive
+
+- **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
+- **Không có quyền ghi:** đăng xuất trong Cài đặt rồi đăng nhập tài khoản có quyền ghi vào thư mục.
+- **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing.
+- **Mất mạng:** nhấn Thử lại, app đi tiếp từ chỗ dừng và không tạo file trùng.
+
+## Kết nối Google Drive
+
+Làm một lần trong Google Cloud Console:
+
+1. Tạo project, bật **Google Drive API**.
+2. Tạo OAuth consent screen loại External, thêm tài khoản của bạn làm test user. Muốn đăng nhập không hết hạn sau 7 ngày thì Publish.
+3. Tạo OAuth client loại **iOS**, Bundle ID `com.stephhoang.smartdocscanner`.
+4. Dán Client ID vào Cài đặt của app.
+
 ## Ở đâu lưu gì
 
 | Dữ liệu | Vị trí |
@@ -44,5 +60,7 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 | Lô đã xuất | `~/Documents/SmartDoc` |
 | Thư mục nhận từ Finder | `~/Documents/SmartDoc/Nhận từ iPhone` |
 | Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |
+| Phiên tải lên dở | `~/Library/Application Support/SmartDocScanner/Drive` |
+| Quyền đăng nhập Google | Keychain |
 
 Thư mục lô đang làm không vào Time Machine.

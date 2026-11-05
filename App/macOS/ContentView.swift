@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
+    @EnvironmentObject private var drive: DriveManager
     @State private var dropTargeted = false
 
     var body: some View {
@@ -39,6 +40,10 @@ struct ContentView: View {
                     Label("Xuất lô", systemImage: "square.and.arrow.up")
                 }
                 .disabled(model.currentBatch == nil || model.isExporting)
+                Button { drive.requestUpload() } label: {
+                    Label("Tải lên Drive", systemImage: "icloud.and.arrow.up")
+                }
+                .disabled(model.currentBatch?.exportedAt == nil || drive.isUploading || model.isExporting)
                 Button { updater.check() } label: {
                     Label("Cập nhật app", systemImage: "arrow.down.circle")
                 }
@@ -83,6 +88,7 @@ struct ContentView: View {
             Text(prompt.message)
         }
         .sheet(item: $updater.sheet) { _ in UpdateSheet() }
+        .sheet(item: $drive.result) { _ in DriveResultSheet() }
         .overlay {
             if model.isExporting {
                 VStack(spacing: 10) {
@@ -92,6 +98,7 @@ struct ContentView: View {
                 .padding(24)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
+            if drive.isUploading { DriveProgressView() }
         }
     }
 }
@@ -115,7 +122,8 @@ struct SidebarView: View {
             Section("Lô đang làm") {
                 ForEach(model.batches) { batch in
                     HStack {
-                        Label(batch.name, systemImage: batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
+                        Label(batch.name, systemImage: batch.driveUploadedAt != nil ? "checkmark.icloud"
+                              : batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
                         Spacer()
                         if isDueForCleanup(batch) {
                             Image(systemName: "trash.circle").foregroundStyle(.orange)

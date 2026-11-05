@@ -108,12 +108,13 @@ Nguyên tắc: mỗi màn hình có một nút chính; trạng thái dùng cả 
 - [ ] Mở ZIP hoặc thư mục để kiểm tra lô, gồm cả ZIP cũ của CamScanner.
 - [ ] Có `.dmg` và bản portable; không cần cài thêm gì.
 - [ ] Có nút **Cập nhật app** theo mục 1.9.
-- [ ] Không cần Internet để đọc seri và xuất PDF; ảnh hồ sơ không rời máy.
+- [ ] Có nút **Tải lên Drive** cho lô đã xuất theo mục 1.10.
+- [ ] Không cần Internet để đọc seri và xuất PDF; ảnh hồ sơ chỉ rời máy khi người dùng bấm Tải lên Drive.
 - [ ] Có hướng dẫn bắt đầu nhanh, xử lý sự cố và chính sách dữ liệu.
 
 ### 0.7. Ngoài MVP
 
-App iPhone; Android; Windows; camera USB; xem trực tiếp camera trên Mac; OCR toàn văn; lớp tìm kiếm chữ trong PDF; đọc trường dữ liệu hoặc QR trên căn cước; đồng bộ iCloud; tải lên hệ thống của nơi nhận; đọc file `.dgn` bản đồ; lưu lịch sử hồ sơ lâu dài.
+App iPhone; Android; Windows; camera USB; xem trực tiếp camera trên Mac; OCR toàn văn; lớp tìm kiếm chữ trong PDF; đọc trường dữ liệu hoặc QR trên căn cước; đồng bộ iCloud; tải lên hệ thống khác ngoài thư mục Drive đã chốt; đọc file `.dgn` bản đồ; lưu lịch sử hồ sơ lâu dài.
 
 ### 0.8. Điều kiện gọi là “dùng được ngay”
 
@@ -247,7 +248,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 
 ### 1.8. Dữ liệu và bảo mật
 
-- Căn cước và GCN là dữ liệu cá nhân. Ảnh chỉ nằm trên Mac của người dùng; theo Apple bản scan không lưu trên iPhone. Luồng tài liệu không có code gọi mạng.
+- Căn cước và GCN là dữ liệu cá nhân. Ảnh nằm trên Mac của người dùng; theo Apple bản scan không lưu trên iPhone. Quét, đặt tên, xuất không gọi mạng. PDF chỉ rời máy khi người dùng bấm Tải lên Drive và xác nhận.
 - Thư mục trạng thái đặt `isExcludedFromBackup`, nên không vào Time Machine.
 - Không log ảnh, số seri, tên người. Log chỉ có mã lỗi, thời gian, số lượng.
 - Không đọc trường dữ liệu hay QR trên căn cước.
@@ -262,6 +263,18 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 - **Thay app:** kiểm tra quyền ghi trước; đổi tên app cũ sang bản sao lưu, chuyển app mới vào, lỗi thì khôi phục; mở lại rồi mới xóa bản sao lưu. Không báo thành công nếu chưa thay được. Không cập nhật khi đang quét hoặc xuất.
 - **Không mất dữ liệu:** dữ liệu nằm ngoài `.app`.
 - **iPhone:** không có app nên không cần cập nhật.
+
+### 1.10. Tải lên Google Drive
+
+Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `scan an duc` (ID `1j4ve1tBdi3_bnvCcGWVDCSLUZj7oESMw`).
+
+- **Quy ước theo thư mục thật:** `scan an duc/<d/m>/<PDF rời>`, ví dụ `5/11/AB 123456-GCN.pdf`. Không tải ZIP. Lô `5.11.26pm` vào `5/11`; hai buổi cùng ngày chung một thư mục.
+- **Thư mục ngày:** khớp theo giá trị ngày/tháng nên `02/11` và `2/11` là một. Nhiều thư mục cùng ngày thì ưu tiên của tài khoản đang dùng rồi tới thư mục cũ nhất. Chưa có thì tạo `d/m`.
+- **Chống trùng:** đối chiếu với mọi thư mục cùng ngày, vì nhiều người cùng ghi. Trùng tên và MD5 thì bỏ qua. Trùng tên khác MD5 thì báo xung đột, không tải, không ghi đè.
+- **An toàn:** chỉ dùng GET, POST, PUT nên không sửa hay xóa file Drive. File trên máy giữ nguyên. Lô đã đổi sau lần xuất thì phải xuất lại.
+- **Mạng lỗi:** resumable upload, thử lại có giới hạn với lỗi mạng, 429, 5xx. Mất phản hồi thì hỏi trạng thái phiên, không tải lại. URL phiên ghi vào `Drive/uploads.json` để đi tiếp sau khi tắt app; phiên hết hạn thì mở phiên mới. Sau khi tải so `md5Checksum`.
+- **Đăng nhập:** OAuth PKCE qua `ASWebAuthenticationSession`, client loại iOS, không có client secret. Refresh token nằm trong Keychain. Scope `drive` vì `drive.file` không ghi được vào thư mục app không tạo.
+- **Luôn hỏi lại:** hộp xác nhận nêu số file, tên thư mục đọc từ Drive, thư mục ngày và tài khoản.
 
 ---
 
@@ -514,6 +527,34 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 
 ---
 
+## 9A. PHASE 7A — Tải lô lên Google Drive
+
+**Phụ thuộc:** Phase 0–1 và Phase 5.
+**Đầu ra:** Nút Tải lên Drive theo mục 1.10.
+
+### Công việc
+
+- [ ] Lõi: OAuth PKCE, Keychain, Drive API, resumable upload, chống trùng, nhật ký phiên.
+- [ ] App: đăng nhập, cài đặt, xác nhận, tiến độ, dừng, kết quả, thử lại.
+- [ ] Người dùng tạo OAuth client và dán Client ID vào Cài đặt.
+
+### Kiểm thử
+
+| ID | Ca kiểm thử | Đạt khi |
+| --- | --- | --- |
+| P7A-T01 | Máy chủ giả: tạo và dùng lại thư mục ngày, `02/11` khớp `2/11` | Đúng thư mục, không tạo trùng |
+| P7A-T02 | Máy chủ giả: trùng nội dung, trùng tên khác nội dung | Bỏ qua, hoặc báo xung đột và không tải |
+| P7A-T03 | Máy chủ giả: rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng | Không tải trùng, không gửi lại phần đã có |
+| P7A-T04 | Máy chủ giả: token hết hạn, bị thu hồi, không có quyền ghi, hết dung lượng | Xử lý đúng, thông báo rõ |
+| P7A-T05 | Chỉ dùng GET, POST, PUT; file trên máy không đổi | Không có DELETE, PATCH |
+| P7A-T06 | Đăng nhập Google thật | Lấy được token, hiện đúng tài khoản |
+| P7A-T07 | Tải file giả vào thư mục thử trên Drive thật | Đúng thư mục, MD5 khớp, chạy lại không trùng |
+| P7A-T08 | Tải một lô thật | Người dùng xác nhận trên Drive |
+
+**DoD:** P7A-T01..08 PASS.
+
+---
+
 ## 10. PHASE 8 — Chất lượng, hiệu năng và độ bền
 
 **Phụ thuộc:** Phase 0–7.
@@ -536,7 +577,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 | P8-T03 | Xuất 200 trang | ≤60 giây, có tiến độ, giao diện không đứng |
 | P8-T04 | Ánh sáng yếu, lóa, bóng tay | Có cách quét lại; không hứa khôi phục chữ |
 | P8-T05 | Tắt Internet | Đọc seri, xuất ZIP đều chạy |
-| P8-T06 | Rà mạng và log | Chỉ updater có kết nối, log không có dữ liệu nhạy cảm |
+| P8-T06 | Rà mạng và log | Chỉ updater và Tải lên Drive có kết nối, log không có dữ liệu nhạy cảm |
 | P8-T07 | Giao diện | Dark Mode, 1440×900 điểm không vỡ bố cục |
 
 **DoD:** P8-T01..07 PASS; không còn lỗi mất dữ liệu hoặc sai tên.
@@ -614,6 +655,7 @@ Tám biến thể: toàn trang xuôi và ngược; vùng góc dưới phải xu�
 | 5 | Danh sách, xuất | Lô 42 hồ sơ đạt |
 | 6 | Mở, kiểm tra lô | Mở lô thật và báo đúng lỗi |
 | 7 | Cập nhật app | Cập nhật an toàn, lỗi không hỏng app |
+| 7A | Tải lên Drive | Đúng thư mục, không trùng, không ghi đè |
 | 8 | Độ ổn định | Hiệu năng, không mạng PASS |
 | 9 | Đóng gói, buổi thật | `.dmg`, portable, buổi thật PASS |
 | 10 | Bàn giao | Gói, checksum, tài liệu khớp |
@@ -678,6 +720,7 @@ swift test --package-path Packages/SmartDocCore
 - [ ] Hành trình quét: quét, tự đặt tên, sửa, quét lại, xuất PASS.
 - [ ] Hành trình kiểm tra: mở lô, phát hiện lỗi PASS.
 - [ ] Cập nhật app: hợp lệ, gói xấu, lỗi giữa chừng PASS.
+- [ ] Tải lên Drive: mạng lỗi, trùng, xung đột, hết phiên PASS; không ghi đè file Drive.
 - [ ] Tắt app, hết dung lượng, xuất lỗi không mất dữ liệu.
 - [ ] Không Internet: quét, đọc seri, xuất PASS.
 - [ ] Không có dữ liệu thật trong source, log, artifact, báo cáo.
@@ -729,6 +772,9 @@ Không ghi số seri, tên người, số căn cước hay ảnh nhạy cảm tr
 | Mac không thấy iPhone | Hướng dẫn điều kiện kết nối; dự phòng bằng Files/Notes rồi kéo PDF vào app |
 | ZIP độc hại hoặc hỏng | Hợp đồng đọc riêng, từ chối cả ZIP, không để lại file |
 | Gói cập nhật giả | Xác thực bằng chữ ký, không chỉ checksum |
+| Tải nhầm chỗ hoặc ghi đè file đồng nghiệp | Thư mục đích hiện trong hộp xác nhận; chỉ tạo mới, không sửa, không xóa |
+| Hai người tải cùng hồ sơ | So tên và MD5 trên mọi thư mục cùng ngày; khác nội dung thì báo xung đột |
+| OAuth ở trạng thái Testing, token hết hạn sau 7 ngày | Publish ứng dụng; app báo đăng nhập lại khi token hết hạn |
 | Mở `.dmg` trên máy khác bị Gatekeeper chặn | Cần Developer ID nếu phát hành cho người khác |
 | Lộ dữ liệu cá nhân | Luồng tài liệu không mạng, không backup, không log; giữ quy tắc dữ liệu thật |
 

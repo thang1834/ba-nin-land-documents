@@ -162,8 +162,9 @@ public actor BatchStore {
 
     // MARK: Ghi
 
-    private func commit(_ batch: inout Batch) throws {
-        batch.updatedAt = Date()
+    /// `touch` là false với dấu mốc xuất và tải lên: chúng không phải thay đổi nội dung.
+    private func commit(_ batch: inout Batch, touch: Bool = true) throws {
+        if touch { batch.updatedAt = Date() }
         let data = try Self.encoder.encode(batch)
         try inject("beforeManifest")
         try AtomicFile.write(data, to: manifest(batch.id))
@@ -354,7 +355,14 @@ public actor BatchStore {
     public func markExported(_ id: UUID, at date: Date = Date()) throws -> Batch {
         var batch = try load(id)
         batch.exportedAt = date
-        try commit(&batch)
+        try commit(&batch, touch: false)
+        return batch
+    }
+
+    public func markUploaded(_ id: UUID, at date: Date = Date()) throws -> Batch {
+        var batch = try load(id)
+        batch.driveUploadedAt = date
+        try commit(&batch, touch: false)
         return batch
     }
 

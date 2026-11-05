@@ -251,6 +251,7 @@ struct UpdateSheet: View {
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
+    @EnvironmentObject private var drive: DriveManager
 
     var body: some View {
         Form {
@@ -270,6 +271,21 @@ struct SettingsView: View {
             TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
                       prompt: Text("Đường dẫn tới latest.json"))
             LabeledContent("Phiên bản", value: updater.versionText)
+            Section("Google Drive") {
+                TextField("Google Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
+                          prompt: Text("….apps.googleusercontent.com"))
+                TextField("Thư mục Drive", text: Binding(get: { drive.folderID }, set: { drive.folderID = $0 }))
+                LabeledContent("Tài khoản") {
+                    HStack {
+                        Text(drive.account ?? "Chưa đăng nhập").lineLimit(1)
+                        if drive.isSignedIn {
+                            Button("Đăng xuất") { drive.signOut() }
+                        } else {
+                            Button("Đăng nhập") { drive.signIn() }
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 520)

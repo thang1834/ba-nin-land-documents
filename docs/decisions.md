@@ -18,3 +18,7 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Nguồn cập nhật mặc định là `release/` trên máy | Không có gì được phát hành lên Internet khi chưa được yêu cầu |
 | Ký Apple Development | Đủ cho máy này. Máy khác cần Developer ID, chưa có |
 | Xác thực cập nhật bằng Team ID | SHA-256 chỉ phát hiện hỏng, không chứng minh nguồn gốc |
+| Tải PDF rời vào thư mục ngày, không tải ZIP | Theo đúng quy ước đang có trên Drive |
+| Scope `drive` đầy đủ | `drive.file` không ghi được vào thư mục app không tạo |
+| Client OAuth loại iOS + PKCE | Không có client secret trong app |
+| Không ghi đè, không xóa trên Drive | Thư mục dùng chung nhiều người |

@@ -1037,3 +1037,21 @@ enum VNRecognizeTextRequestProbe {
         #expect(reading.status == .missing && reading.serial == nil)
     }
 }
+
+
+@Suite struct ExportFreshnessTests {
+    @Test func marksDoNotCountAsChanges() async throws {
+        let store = try BatchStore(root: tempDir())
+        var batch = try await store.createBatch(name: "a")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        batch = try await store.batch(batch.id)
+        #expect(batch.changedSinceExport)
+        batch = try await store.markExported(batch.id)
+        #expect(!batch.changedSinceExport)
+        batch = try await store.markUploaded(batch.id)
+        #expect(!batch.changedSinceExport)
+        try await Task.sleep(for: .milliseconds(20))
+        batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed)
+        #expect(batch.changedSinceExport)
+    }
+}

@@ -4,6 +4,8 @@
 <dict>
 	<key>SDUpdateFeedURL</key>
 	<string>$(SD_UPDATE_FEED)</string>
+	<key>SDGoogleClientID</key>
+	<string>$(SD_GOOGLE_CLIENT_ID)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

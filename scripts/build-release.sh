@@ -16,6 +16,7 @@ mkdir -p "$OUT"
 xcodebuild -project "$ROOT/App/SmartDocScanner.xcodeproj" -scheme SmartDocScanner -configuration Release \
   -derivedDataPath "$DERIVED" clean build \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" SD_UPDATE_FEED="$FEED" \
+  SD_GOOGLE_CLIENT_ID="${SMARTDOC_GOOGLE_CLIENT_ID:-}" \
   CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Manual \
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
   | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" | sort -u
