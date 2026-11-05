@@ -1,8 +1,8 @@
 """
 Trang Bản đồ: đọc tờ đã đọc từ DGN (data/<địa bàn>/ban_do/<bộ>/<tờ>.json; nhiều BỘ bản đồ: trước/sau quy hoạch, bộ chính là bộ
 gắn Bước 1 + cập nhật), ghép với KẾT QUẢ BƯỚC 1 (PHAN_LOAI_DAT.xlsx của một đợt)
-theo "Mã tờ-thửa", phủ thêm CẬP NHẬT nhập từ bản đồ (ban_do/CAP_NHAT_THUA.xlsx — file riêng, không bị Bước 1 chạy lại ghi đè),
-gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu bản đồ ↔ Bước 1. Python thuần, có test.
+theo "Mã tờ-thửa", phủ thêm quy chủ nhập từ bản đồ — chế độ máy: ghi thẳng cột Tên chủ / Ghi chú của file phân loại Bước 1, nhật ký
+ban_do/nhat_ky_quy_chu.xlsx (scripts/quy_chu.py, từ 05/11/2026; phu_nhat_ky phủ giá trị chưa kịp ghi vào file), gán trạng thái + màu, dựng GeoJSON cho folium và bảng đối chiếu bản đồ ↔ Bước 1. Python thuần, có test.
 Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
 Chế độ kho Drive (KHO_BACKEND=drive): bảng cập nhật là Google Sheet ban_do/CAP_NHAT_THUA trên kho, dùng chung cả nhóm
 (nap_cap_nhat_kho / luu_cap_nhat_kho); bộ, tờ bản đồ và kết quả Bước 1 cũng đọc từ kho (paths.bo_ban_do / list_ban_do → core/kho_ui,
@@ -49,7 +49,7 @@ LECH_DIEN_TICH_TY_LE = 0.01
 GD1_SHEETS = ['Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có chủ', 'NN - Chưa có chủ', 'Đất UBND', 'Đất khác']
 GD1_RA_SOAT_SHEET = 'Cần rà soát'
 GD1_COT = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
-           'Diện tích', 'Mã loại đất', 'Tên loại đất']
+           'Diện tích', 'Mã loại đất', 'Tên loại đất', 'Ghi chú']
 
 # File cập nhật từ bản đồ
 CAP_NHAT_SHEET = 'CAP NHAT'
@@ -251,7 +251,28 @@ def ngoai_pham_vi(rec, tdp_chon=''):
     return bool(tdp_chon and rec and rec.get('TDP') and cfg.chuan_tdp(rec['TDP']) != cfg.chuan_tdp(tdp_chon))
 
 
-# ---------------------------------------------------------------- cập nhật từ bản đồ
+# ---------------------------------------------------------------- quy chủ chế độ máy: nhật ký → file phân loại (scripts/quy_chu.py)
+def phu_nhat_ky(gd1, moi):
+    """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú của thửa cùng TDP (dòng nhật
+    ký hay thửa chưa gắn TDP coi là khớp) — trang thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không sửa gd1."""
+    cfg = paths.config
+    out = dict(gd1)
+    for khoa, d in moi.items():
+        r = out.get(khoa)
+        if r is None or (d.get('TDP') and r.get('TDP') and cfg.chuan_tdp(d['TDP']) != cfg.chuan_tdp(r['TDP'])):
+            continue
+        out[khoa] = {**r, **{c: d[c] for c in ('Tên chủ', 'Ghi chú') if c in d}}
+    return out
+
+
+def cap_nhat_tu_nhat_ky(moi):
+    """Nhật ký quy chủ (quy_chu.moi_nhat) → dạng bảng cập nhật của ghep / danh_sach_quy_chu ({Mã tờ-thửa: {'Chủ sử dụng xác minh',
+    'Ghi chú', 'Cập nhật lúc'}}): thửa đã sửa trên bản đồ có viền nét đứt, lọc "chưa cập nhật" như trước."""
+    return {khoa: {'Chủ sử dụng xác minh': d.get('Tên chủ', ''), 'Ghi chú': d.get('Ghi chú', ''), 'Cập nhật lúc': d.get('Thời điểm', '')}
+            for khoa, d in moi.items()}
+
+
+# ---------------------------------------------------------------- cập nhật từ bản đồ (bảng CAP_NHAT_THUA — chế độ kho Drive)
 def nap_cap_nhat(path):
     """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}. Không có sheet "CAP NHAT" (đổi tên / xóa
     khi mở trong Excel) → ValueError nêu file + cách sửa (trang Bản đồ, Báo cáo ngày bắt được; trước 29/10/2026 KeyError của openpyxl)."""
@@ -464,17 +485,21 @@ def _khoa_sap(k):
     return (int(a) if a.isdigit() else 10**9, a, int(b) if b.isdigit() else 10**9, b)
 
 
-def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon=''):
+def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=None):
     """Thửa Bước 1 cần quy chủ ở thực địa: sheet "Đất ở / NN - Chưa có chủ", và "Đất khác" không có Tên chủ lẫn Thông tin chủ;
-    chỉ thửa trong phạm vi tdp_chon. → danh sách dict phẳng theo tờ, thửa; 'Đã quy chủ' = đã có "Chủ sử dụng xác minh" trong CAP_NHAT_THUA.xlsx."""
+    chỉ thửa trong phạm vi tdp_chon. → danh sách dict phẳng theo tờ, thửa. Chế độ kho: 'Đã quy chủ' = đã có "Chủ sử dụng xác minh" trong
+    bảng CAP_NHAT_THUA. Chế độ máy (tu_ban_do = tập mã đã sửa Tên chủ trên bản đồ; gd1 đã phủ nhật ký — phu_nhat_ky): 'Đã quy chủ' =
+    cột Tên chủ có tên; thửa "Đất khác" quy chủ trên bản đồ vẫn trong danh sách dù file phân loại giờ đã có Tên chủ."""
     cap_nhat = cap_nhat or {}
     out = []
     for khoa, r in gd1.items():
         sheet = r.get('Sheet nguồn') or ''
-        if sheet not in QUY_CHU_SHEETS or (sheet == 'Đất khác' and (r.get('Tên chủ') or r.get('Thông tin chủ'))) or ngoai_pham_vi(r, tdp_chon):
+        sua_ban_do = tu_ban_do is not None and khoa in tu_ban_do
+        if (sheet not in QUY_CHU_SHEETS or ngoai_pham_vi(r, tdp_chon)
+                or (sheet == 'Đất khác' and (r.get('Tên chủ') or r.get('Thông tin chủ')) and not sua_ban_do)):
             continue
         cn = cap_nhat.get(khoa) or {}
-        chu = cn.get('Chủ sử dụng xác minh') or ''
+        chu = (r.get('Tên chủ') or '') if tu_ban_do is not None else (cn.get('Chủ sử dụng xác minh') or '')
         out.append({'Mã tờ-thửa': khoa, 'Tờ': r.get('Số tờ bản đồ', ''), 'Thửa': r.get('Số thứ tự thửa đất', ''), 'TDP': r.get('TDP', ''),
                     'Loại đất': r.get('Mã loại đất', ''), 'Diện tích': r.get('Diện tích', ''), 'Sheet': sheet,
                     'Chủ xác minh': chu, 'Xác minh': cn.get('Xác minh chủ') or '', 'Cập nhật lúc': cn.get('Cập nhật lúc') or '',

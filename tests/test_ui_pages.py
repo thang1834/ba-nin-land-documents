@@ -793,7 +793,7 @@ def test_map_card_prefills_owner_from_step1(dia_ban_tam):
     at.run()
     assert not at.exception, at.exception
     chu = lambda: next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh')   # key gồm địa bàn/TDP/thửa/lần lưu
-    assert chu().value == 'Anh A' and chu().key.startswith('cn_t/p__81_1_')
+    assert chu().value == 'Anh A' and chu().key.startswith('qc_t/p__81_1_')         # chế độ máy: ghi file phân loại (05/11/2026)
     # thẻ hai tab (04/11/2026): Thông tin trước (mục Bước 1), Quy chủ sau — ô chủ + ghi chú nằm ngay trong đó
     # trang hai tab (04/11/2026): Bản đồ (bản đồ + thẻ thửa) / Quản lý bản đồ (khối File bản đồ .dgn, không còn khối gập)
     trang = [t for t in at.tabs if t.label in (':material/map: Bản đồ', ':material/folder_open: Quản lý bản đồ')]
@@ -805,7 +805,7 @@ def test_map_card_prefills_owner_from_step1(dia_ban_tam):
     assert [o.label for o in the[1].text_input] == ['Chủ sử dụng xác minh'] and [o.label for o in the[1].text_area] == ['Ghi chú']
     assert not the[0].text_input and not [e for e in at.expander if e.label == 'Cập nhật từ thực địa']      # không còn khối gập
     assert any('Bước 1 đã có chủ' in c.value for c in at.caption)
-    assert not dia_ban_tam.BAN_DO_CAP_NHAT.exists()                      # mở thẻ không tự lưu
+    assert not dia_ban_tam.BAN_DO_NHAT_KY.exists() and not dia_ban_tam.BAN_DO_CAP_NHAT.exists()   # mở thẻ không tự lưu
     at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
     at.run()
     assert not at.exception, at.exception
