@@ -55,6 +55,7 @@ load_local_secrets()
 THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
 BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
+BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, chế độ máy: sửa gì, ở đâu (scripts/quy_chu.py)
 BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)
 THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
@@ -271,8 +272,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'BO_CHUAN_JSON': d['CHUAN_DIR'] / 'bo_chuan.json',
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
-                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR', 'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR',
-                    'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'BAO_CAO_OCR_DIR')
+                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
+                    'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'BAO_CAO_OCR_DIR')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -289,6 +290,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'BAN_DO_BO': db / 'ban_do' / BAN_DO_BO_FILE,     # danh sách bộ bản đồ + bộ chính
             'BAN_DO_CAP_NHAT': db / 'ban_do' / BAN_DO_CAP_NHAT_FILE,   # cập nhật thửa nhập từ trang Bản đồ (Bước 1 là nguồn, file này riêng)
             'BAN_DO_BACKUP': db / 'ban_do' / 'sao_luu',      # sao lưu file cập nhật trước mỗi lần ghi
+            'BAN_DO_NHAT_KY': db / 'ban_do' / BAN_DO_NHAT_KY_FILE,   # nhật ký quy chủ trên bản đồ (chế độ máy ghi thẳng file phân loại)
             'THEO_DOI_DIR': db / 'theo_doi',                 # sổ theo dõi Bước 2 (dùng chung mọi đợt)
             'THEO_DOI_PATH': db / 'theo_doi' / THEO_DOI_FILE,
             'THEO_DOI_BACKUP': db / 'theo_doi' / 'sao_luu',  # sao lưu sổ theo dõi trước mỗi lần ghi
@@ -659,7 +661,7 @@ def can_dia_ban():
         raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong> (ví dụ bac_ninh/viet_yen), đặt biến GTDD_DIA_BAN, '
                          f'hoặc chọn ở thanh bên giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
-                               'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'THEO_DOI_DIR',
+                               'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
                                'THON_PATH', 'BAO_CAO_OCR_DIR')}
 
@@ -791,7 +793,7 @@ MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates (mẫu Word, b�
 globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT))
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
-# INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP,
+# INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP, BAN_DO_NHAT_KY,
 # THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH, THON_PATH, BAO_CAO_OCR_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
 # Thư mục của một đợt: thu_muc_dot(ma_dot).
 

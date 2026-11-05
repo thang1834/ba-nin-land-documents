@@ -461,11 +461,13 @@ class TestC4bBanDoJs:
         assert any('Lê Văn Giả &lt;chua ro&gt;' in s for s in tip)                 # chữ trong ngoặc nhọn vẫn hiện, không bị nuốt
         assert any('QH &lt;b&gt;cũ&lt;/b&gt; &amp; mới' in s for loai, s in sinks if loai == 'innerHTML')
 
-    def test_t9_101c_chu_xac_minh_go_tay_hien_dung_trong_tooltip(self, ban_do, tmp_path, monkeypatch):
+    def test_t9_101c_chu_xac_minh_go_tay_hien_dung_trong_tooltip(self, ban_do, tmp_path, monkeypatch, dia_ban_tam):
         at, _ = ban_do
         import streamlit_folium
         ve = []
         monkeypatch.setattr(streamlit_folium, 'st_folium', lambda fig, **kw: ve.append(fig) or {})
+        _b1_chua_chu(dia_ban_tam, ['81_1'])            # chế độ máy ghi thẳng file phân loại: thửa phải có dòng Bước 1 (05/11/2026)
+        at.run()
         next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh').set_value('Nguyễn Thị Giả <chua ro>').run()
         assert not at.exception, at.exception
         tip = [s for loai, s in _chay(ve[-1], tmp_path)['sinks'] if loai == 'tooltip' and 'Nguyễn Thị Giả' in s]
@@ -743,7 +745,8 @@ class TestC1bCapNhatThua:
 
         def nem(*a, **k):
             raise FileNotFoundError(2, 'không thấy file tạm')
-        monkeypatch.setattr(BD, 'luu_cap_nhat', nem)
+        import quy_chu
+        monkeypatch.setattr(quy_chu, 'ghi_nhat_ky', nem)        # chế độ máy: tự lưu = ghi nhật ký quy chủ (05/11/2026)
         at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
         at.session_state['to_truoc'] = '81'
         at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
@@ -751,7 +754,7 @@ class TestC1bCapNhatThua:
         assert not at.exception, at.exception
         next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh').set_value('Chủ Giả').run()
         assert not at.exception, at.exception
-        assert any('Không ghi được bảng cập nhật' in e.value for e in at.error), [e.value for e in at.error]
+        assert any('Không ghi được nhật ký quy chủ' in e.value for e in at.error), [e.value for e in at.error]
         assert next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh').value == 'Chủ Giả'
 
     # ---------------------------------------------------------------- T1-310: bộ bản đồ tên trùng thư mục hệ thống
@@ -1016,16 +1019,24 @@ def _loi(at):
     return ' | '.join(f'{getattr(e, "type", "")}: {e.value}' for e in at.exception)
 
 
-def _cap_nhat_xlsx(cfg, ten_sheet, dong=()):
-    """Ghi CAP_NHAT_THUA.xlsx bằng openpyxl thẳng (không qua luu_cap_nhat để đặt được tên sheet / giá trị ngoài danh mục)."""
-    cfg.BAN_DO_CAP_NHAT.parent.mkdir(parents=True, exist_ok=True)
+def _nhat_ky_xlsx(cfg, ten_sheet):
+    """nhat_ky_quy_chu.xlsx đúng cột nhưng tên sheet ten_sheet (sửa tay trong Excel)."""
+    import quy_chu
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = ten_sheet
-    ws.append(BD.CAP_NHAT_COT)
-    for d in dong:
-        ws.append(list(d))
-    wb.save(cfg.BAN_DO_CAP_NHAT)
+    wb.active.title = ten_sheet
+    wb.active.append(quy_chu.COT)
+    cfg.BAN_DO_NHAT_KY.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(cfg.BAN_DO_NHAT_KY)
+
+
+def _b1_chua_chu(cfg, ma, ma_dot='dot1'):
+    """Kết quả Bước 1 giả: các thửa ma (tờ 81) ở sheet 'NN - Chưa có chủ' của phiên ma_dot."""
+    td = cfg.thu_muc_dot(ma_dot)
+    td['PHAN_LOAI'].mkdir(parents=True, exist_ok=True)
+    cot = ['STT', 'Mã tờ-thửa', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Diện tích', 'Mã loại đất', 'Ghi chú']
+    with pd.ExcelWriter(td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE) as w:
+        pd.DataFrame([[''] * len(cot), cot] + [[i, m, None, 81, int(m.split('_')[1]), None, 80.0, 'LUC', None] for i, m in enumerate(ma, 1)]
+                     ).to_excel(w, sheet_name='NN - Chưa có chủ', index=False, header=False)
 
 
 def _to_81(cfg):
@@ -1048,8 +1059,9 @@ class TestC2cBanDoBaoCaoNgay:
     """Rà soát C2c — trang Bản đồ và Báo cáo ngày với file hỏng (chế độ máy, thư mục tạm dia_ban_tam).
 
     T2-204  ban_do/<bộ>/<tờ>.json hỏng → st.error 'Tờ N (…): không đọc được …' thay traceback JSONDecodeError.
-    T2-205  CAP_NHAT_THUA.xlsx thiếu / đổi tên sheet 'CAP NHAT' → câu nêu tên file + sheet ở trang Bản đồ và khối 'Số liệu hiện tại' của
-            Báo cáo ngày (trước: KeyError của openpyxl).
+    T2-205  file cập nhật thửa thiếu / đổi tên sheet → câu nêu tên file + sheet ở trang Bản đồ và khối 'Số liệu hiện tại' của Báo cáo
+            ngày (trước: KeyError của openpyxl). Từ 05/11/2026 chế độ máy đọc nhật ký quy chủ ban_do/nhat_ky_quy_chu.xlsx (sheet NHAT KY)
+            thay CAP_NHAT_THUA.xlsx.
     T2-207 / T2-302  bao_cao_ngay.json hỏng → st.warning nêu file, không nói 'Chưa cập nhật lần nào'.
     """
 
@@ -1063,50 +1075,28 @@ class TestC2cBanDoBaoCaoNgay:
         assert not at.exception, _loi(at)
         assert any('81' in e.value and 'không đọc được' in e.value and 'Đọc lại' in e.value for e in at.error), [e.value for e in at.error]
 
-    def test_t2_205_ban_do_cap_nhat_thieu_sheet_traceback(self, dia_ban_tam):
-        """T2-205: CAP_NHAT_THUA.xlsx bị đổi tên sheet 'CAP NHAT' → st.error nêu file và sheet bắt buộc, không traceback KeyError."""
+    def test_t2_205_ban_do_nhat_ky_quy_chu_hong_traceback(self, dia_ban_tam):
+        """T2-205 (chế độ máy, từ 05/11/2026 là nhật ký quy chủ): nhat_ky_quy_chu.xlsx bị đổi tên sheet 'NHAT KY' / hỏng → st.error nêu
+        file và sheet bắt buộc, không traceback KeyError / BadZipFile."""
         _to_81(dia_ban_tam)
-        _cap_nhat_xlsx(dia_ban_tam, 'Sheet1')
+        _nhat_ky_xlsx(dia_ban_tam, 'Sheet1')
         at = _mo('5_ban_do.py')
         assert not at.exception, _loi(at)
-        assert any('CAP NHAT' in e.value and 'CAP_NHAT_THUA.xlsx' in e.value for e in at.error), [e.value for e in at.error]
-
-    def test_t2_205_control_dropdown_ngoai_danh_muc_khong_vo_trang(self, dia_ban_tam):
-        """Control (xanh trước và sau): file đúng tên sheet nhưng giá trị gõ tay ngoài danh mục → thẻ thửa mở. Thẻ không còn ô Xác minh
-        chủ / Tình trạng cấp GCN / Số điện thoại (04/11/2026): lưu ô Ghi chú thì giá trị ngoài danh mục thành trống (không chặn lưu),
-        giá trị hợp lệ của các cột không hiện giữ nguyên."""
-        _to_81(dia_ban_tam)
-        _cap_nhat_xlsx(dia_ban_tam, BD.CAP_NHAT_SHEET, [['81_1', '81', '1', 'Anh A', 'Đã XM', 'Chưa cấp', '0912', '', '2026-10-28 08:00:00']])
-        at = _mo('5_ban_do.py', to_truoc='81', thua_truoc={'to': 81, 'ma_to_thua': '81_1'})
+        assert any('NHAT KY' in e.value and 'nhat_ky_quy_chu.xlsx' in e.value for e in at.error), [e.value for e in at.error]
+        dia_ban_tam.BAN_DO_NHAT_KY.write_bytes(b'khong phai excel')
+        at = _mo('5_ban_do.py')
         assert not at.exception, _loi(at)
-        assert not [s for s in at.selectbox if s.label in ('Xác minh chủ', 'Tình trạng cấp GCN')]
-        assert not [o for o in at.text_input if o.label == 'Số điện thoại']
-        next(o for o in at.text_area if o.label == 'Ghi chú').input('đã gặp').run()
-        assert not at.exception, _loi(at)
-        r = BD.nap_cap_nhat(dia_ban_tam.BAN_DO_CAP_NHAT)['81_1']
-        assert (r['Ghi chú'], r['Xác minh chủ'], r['Tình trạng cấp GCN'], r['Số điện thoại'], r['Chủ sử dụng xác minh']) ==             ('đã gặp', '', 'Chưa cấp', '0912', 'Anh A'), r
-
-    def test_the_thua_xoa_chu_cua_thua_da_xac_minh_thi_bo_xac_minh(self, dia_ban_tam):
-        """Thẻ không còn ô Xác minh chủ (04/11/2026): thửa cũ "Đã xác minh" mà xóa tên chủ → vẫn lưu (không kẹt lỗi "Đã xác minh nhưng
-        trống chủ sử dụng" vì không còn ô để chọn lại), "Xác minh chủ" về trống; cột khác giữ nguyên."""
-        _to_81(dia_ban_tam)
-        _cap_nhat_xlsx(dia_ban_tam, BD.CAP_NHAT_SHEET, [['81_1', '81', '1', 'Anh A', 'Đã xác minh', 'Đã cấp', '0912', 'x', '2026-10-28 08:00:00']])
-        at = _mo('5_ban_do.py', to_truoc='81', thua_truoc={'to': 81, 'ma_to_thua': '81_1'})
-        next(o for o in at.text_input if o.label == 'Chủ sử dụng xác minh').input('').run()
-        assert not at.exception, _loi(at)
-        assert not [e.value for e in at.error], [e.value for e in at.error]
-        r = BD.nap_cap_nhat(dia_ban_tam.BAN_DO_CAP_NHAT)['81_1']
-        assert (r['Chủ sử dụng xác minh'], r['Xác minh chủ'], r['Tình trạng cấp GCN'], r['Số điện thoại'], r['Ghi chú']) ==             ('', '', 'Đã cấp', '0912', 'x'), r
+        assert any('nhat_ky_quy_chu.xlsx hỏng' in e.value for e in at.error), [e.value for e in at.error]
 
     # ---------------------------------------------------------------- Báo cáo ngày
-    def test_t2_205b_bao_cao_ngay_cap_nhat_thieu_sheet_traceback(self, dia_ban_tam):
-        """T2-205b: khối 'Số liệu hiện tại' đi qua ban_do.nap_cap_nhat; LOI ở chế độ máy là (ValueError,) → nay bắt được, st.error
-        'Không tính được: …' nêu sheet thiếu."""
+    def test_t2_205b_bao_cao_ngay_nhat_ky_thieu_sheet_traceback(self, dia_ban_tam):
+        """T2-205b: khối 'Số liệu hiện tại' đọc nhật ký quy chủ (chế độ máy, 05/11/2026); LOI ở chế độ máy là (ValueError,) → bắt được,
+        st.error 'Không tính được: …' nêu sheet thiếu."""
         _bao_cao_gia(dia_ban_tam)
-        _cap_nhat_xlsx(dia_ban_tam, 'Sheet1')
+        _nhat_ky_xlsx(dia_ban_tam, 'Sheet1')
         at = _mo('7_bao_cao_ngay.py')
         assert not at.exception, _loi(at)
-        assert any(e.value.startswith('Không tính được') and 'CAP NHAT' in e.value for e in at.error), [e.value for e in at.error]
+        assert any(e.value.startswith('Không tính được') and 'NHAT KY' in e.value for e in at.error), [e.value for e in at.error]
 
     def test_t2_207_bao_cao_ngay_json_hong_bao_sai_nguyen_nhan(self, dia_ban_tam):
         """T2-207: bao_cao_ngay.json hỏng → st.warning nêu file, không nói 'Chưa cập nhật lần nào' (file báo cáo đã có dòng hôm nay)."""
@@ -1170,7 +1160,7 @@ CHU = 'Chủ sử dụng xác minh'
 
 
 def _the_may(cfg):
-    """Tờ 81 (thửa 1, 2), Bước 1 có 81_1 và 81_2 chưa có chủ; CAP_NHAT_THUA.xlsx đã có 81_9."""
+    """Tờ 81 (thửa 1, 2), Bước 1 có 81_1 và 81_2 chưa có chủ; nhật ký quy chủ đã có 81_9 (chế độ máy, 05/11/2026). → đường dẫn nhật ký."""
     from test_ui_pages import _thua, _to_json
     tm = cfg.thu_muc_bo_ban_do('sau_quy_hoach')
     tm['JSON'].mkdir(parents=True)
@@ -1183,8 +1173,19 @@ def _the_may(cfg):
         pd.DataFrame([[''] * len(cot), cot, [1, '81_2', None, None, 81, 2, None, '', 80.0, 'LUC', ''],
                       [2, '81_1', None, None, 81, 1, None, '', 80.0, 'LUC', '']]).to_excel(
             w, sheet_name='NN - Chưa có chủ', index=False, header=False)
-    BD.luu_cap_nhat(cfg.BAN_DO_CAP_NHAT, '81_9', 81, 9, {CHU: 'Có sẵn'})
-    return cfg.BAN_DO_CAP_NHAT
+    _nk_luu(cfg.BAN_DO_NHAT_KY, '81_9', 'Tên chủ', 'Có sẵn')
+    return cfg.BAN_DO_NHAT_KY
+
+
+def _nk_luu(p, ma, cot, moi):
+    """Một tab khác tự lưu một ô của thửa ma (chế độ máy: một dòng nhật ký quy chủ)."""
+    import quy_chu
+    quy_chu.ghi_nhat_ky(p, [{'TDP': '', 'Phiên': 'dot1', 'Sheet': 'NN - Chưa có chủ', 'Mã tờ-thửa': ma, 'Cột': cot, 'Cũ': '', 'Mới': moi}])
+
+
+def _nk(p):
+    import quy_chu
+    return quy_chu.moi_nhat(quy_chu.doc_nhat_ky(p))
 
 
 def _mo_the(ma, so=None):
@@ -1222,18 +1223,19 @@ class TestC1Rv:
     bị xóa khỏi sổ. Chỉ dữ liệu giả, Drive giả + Sheets giả."""
 
     def test_rv_2_tab_khac_vua_luu_thua_khac_thi_o_vua_doi_van_luu(self, dia_ban_tam):
-        """RV-2: khóa ô thẻ thửa chứa mtime CAP_NHAT_THUA.xlsx → tab A tự lưu thửa 81_1 xong, tab B (đang mở 81_2) đổi ô 'Chủ sử dụng xác
+        """RV-2: khóa ô thẻ thửa chứa mtime file cập nhật → tab A tự lưu thửa 81_1 xong, tab B (đang mở 81_2) đổi ô 'Chủ sử dụng xác
         minh' thì lượt chạy đổi key: ô hiện lại '', không lưu, không báo. ĐÚNG (docs/giao-dien.md: hai tab tự lưu hai thửa đều còn):
-        81_2 được lưu với giá trị tab B vừa gõ, 81_1 và 81_9 vẫn còn, có toast 'Đã lưu thửa 81_2'."""
+        81_2 được lưu với giá trị tab B vừa gõ, 81_1 và 81_9 vẫn còn, có toast 'Đã lưu thửa 81_2'. Từ 05/11/2026 chế độ máy lưu vào nhật
+        ký quy chủ (cột Tên chủ của file phân loại)."""
         p = _the_may(dia_ban_tam)
         at = _mo_the('81_2')
         time.sleep(0.05)
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {CHU: 'Tab A lưu'})                         # tab A tự lưu thửa khác
+        _nk_luu(p, '81_1', 'Tên chủ', 'Tab A lưu')                                    # tab A tự lưu thửa khác
         _o_the(at, CHU).set_value('Tab B gõ').run()                                   # tab B rời ô thửa 81_2
         assert not at.exception, at.exception
-        d = BD.nap_cap_nhat(p)
+        d = _nk(p)
         assert sorted(d) == ['81_1', '81_2', '81_9'], f'ô tab B vừa đổi không được lưu: {sorted(d)}'
-        assert d['81_2'][CHU] == 'Tab B gõ' and d['81_1'][CHU] == 'Tab A lưu'
+        assert d['81_2']['Tên chủ'] == 'Tab B gõ' and d['81_1']['Tên chủ'] == 'Tab A lưu'
         assert any('Đã lưu thửa 81_2' in t.value for t in at.toast)
         assert _o_the(at, CHU).value == 'Tab B gõ'
 
@@ -1243,11 +1245,11 @@ class TestC1Rv:
         p = _the_may(dia_ban_tam)
         at = _mo_the('81_2')
         time.sleep(0.05)
-        BD.luu_cap_nhat(p, '81_2', 81, 2, {CHU: '', 'Ghi chú': 'Tab A ghi'})
+        _nk_luu(p, '81_2', 'Ghi chú', 'Tab A ghi')
         _o_the(at, CHU).set_value('Tab B gõ').run()
         assert not at.exception, at.exception
-        d = BD.nap_cap_nhat(p)
-        assert d['81_2'][CHU] == 'Tab B gõ' and d['81_2']['Ghi chú'] == 'Tab A ghi', d.get('81_2')
+        d = _nk(p)
+        assert d['81_2']['Tên chủ'] == 'Tab B gõ' and d['81_2']['Ghi chú'] == 'Tab A ghi', d.get('81_2')
         assert _o_the(at, 'Ghi chú').value == 'Tab A ghi'                         # lưu xong (bộ đếm lần lưu đổi) → ô nạp lại từ file
 
     @pytest.fixture
@@ -1315,6 +1317,17 @@ class TestC1Rv:
         r = _sheet_81_1(kg_bd)
         assert r[CHU] == 'NGUYEN VAN B' and r['Ghi chú'] == 'Bình ghi' and r['Xác minh chủ'] == 'Đã xác minh', r
         assert not at.warning, [w.value for w in at.warning]
+
+    def test_kho_xoa_chu_cua_thua_da_xac_minh_thi_bo_xac_minh(self, kg_bd):
+        """Thẻ không còn ô Xác minh chủ (04/11/2026): thửa "Đã xác minh" mà xóa tên chủ → vẫn lưu (không kẹt lỗi "Đã xác minh nhưng
+        trống chủ sử dụng" vì không còn ô để chọn lại), "Xác minh chủ" về trống. Từ 05/11/2026 bảng CAP_NHAT_THUA chỉ còn ở chế độ kho
+        (chế độ máy ghi thẳng file phân loại) nên test chạy trên kho giả."""
+        at = _mo_the('81_1')
+        _o_the(at, CHU).input('').run()
+        assert not at.exception, at.exception
+        assert not [e.value for e in at.error], [e.value for e in at.error]
+        r = _sheet_81_1(kg_bd)
+        assert (r[CHU], r['Xác minh chủ']) == ('', ''), r
 
     def test_rv_2_kho_may_khac_sua_cung_o_thi_bao_trung_khong_de(self, kg_bd):
         """RV-2 chế độ kho: Bình sửa 'Chủ sử dụng xác minh' của 81_1 sau khi An mở thẻ; An đổi chính ô đó → không đè ô của Bình mà báo

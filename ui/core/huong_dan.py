@@ -66,7 +66,8 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
                      (ảnh chụp đã ghép thành PDF: ảnh gốc vào <Mã>/_anh_da_ghep/)
     ban_do/<bộ>/     file bản đồ .dgn theo bộ (trước / sau quy hoạch)
   ban_do/<bộ>/       JSON tờ bản đồ đã đọc từ file .dgn, theo bộ (truoc_quy_hoach, sau_quy_hoach…); bo_ban_do.json: bộ chính
-                     + CAP_NHAT_THUA.xlsx: cập nhật thửa nhập từ trang Bản đồ theo bộ chính (Bước 1 là nguồn; Bước 2, 3 không bắt buộc)
+                     + nhat_ky_quy_chu.xlsx: nhật ký quy chủ trên trang Bản đồ (tên chủ / ghi chú ghi thẳng file phân loại Bước 1;
+                       kho Drive: bảng CAP_NHAT_THUA)
   theo_doi/          THEO_DOI_GCN.xlsx (dùng chung mọi phiên)
   dot/<mã phiên>/    MỌI kết quả của phiên (luồng hồ sơ quét: dot/ocr_<đơn vị>/, gom mọi lần tải thêm của đơn vị):
     ho_so/<Mã>/        bản sao PDF + ảnh từng trang + <Mã>.json của hồ sơ đó
@@ -278,7 +279,7 @@ HOI_DAP = [
 | **3 · Đơn Word** | Sổ theo dõi đã nhập cột vàng | `dot/<mã phiên>/bieu_mau/`: `dat_o/`, `nong_nghiep_1chu1thua/`, `nong_nghiep_1chunhieuthua/` + `LY_DO_CHUA_TAO_<mã phiên>.xlsx` | Có sổ theo dõi; thửa chưa đủ điều kiện không in mà ghi lý do vào `LY_DO_CHUA_TAO` |
 | **4 · OCR** | `<Mã> - GCN.pdf`, `<Mã> - GT.pdf` (hoặc thư mục `<Mã>/`, ZIP, ảnh chụp — tự ghép thành PDF) trong `dau_vao/ho_so_quet/<thôn>/` — thôn chọn ở ô *Thôn / TDP*, tải lên ở nút **📎** cạnh ô *Chế độ* | `dot/ocr_<đơn vị>/`: `ho_so/<Mã>/` (bản sao PDF, ảnh từng trang, dữ liệu máy đọc), `ra_soat.xlsx` (hồ sơ mới nối thêm dòng), `manifest.json`, `tong_ket.json` | Đã chọn một thôn (không phải *(cả xã)*), thôn có hồ sơ, máy có 9router và khóa OCR; chỉ OCR hồ sơ chưa OCR (*Ép chạy lại*: OCR lại tất cả) |
 | **5 · Báo cáo** | Phiên Bước 4 đã rà soát (mặc định phiên của thôn; *(cả xã)*: các thôn đã OCR xong); mẫu báo cáo trong `data/templates/excel/`; LibreOffice | `dot/<mã phiên>/bao_cao/BaoCao_ThuThap_OCR_<đơn vị>_<ngày>_<giờ>.xlsx` + `dot/<mã phiên>/log/<tên báo cáo>_kiem.json` (gom nhiều thôn: `bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<ngày>_<giờ>.xlsx`); sổ theo dõi được đánh dấu *Đã thu GCN* + *Mã hồ sơ* | Mọi dòng đạt chuẩn, hoặc chọn chế độ *Tách* |
-| **Bản đồ** | File `.dgn` bản đồ địa chính: chọn ở trang Bản đồ, hoặc chép vào `dau_vao/ban_do/<bộ>/` | `ban_do/<bộ>/<tờ>.json`; cập nhật thửa nhập trên trang ghi vào `ban_do/CAP_NHAT_THUA.xlsx` | Máy có MicroStation V8i (chỉ để đọc .dgn; xem tờ đã đọc thì không cần) |'''),
+| **Bản đồ** | File `.dgn` bản đồ địa chính: chọn ở trang Bản đồ, hoặc chép vào `dau_vao/ban_do/<bộ>/` | `ban_do/<bộ>/<tờ>.json`; quy chủ trên trang ghi thẳng cột Tên chủ / Ghi chú của file phân loại Bước 1 + nhật ký `ban_do/nhat_ky_quy_chu.xlsx` (kho Drive: bảng `CAP_NHAT_THUA`) | Máy có MicroStation V8i (chỉ để đọc .dgn; xem tờ đã đọc thì không cần) |'''),
     ('Chung',
      'Hai luồng là gì, bắt đầu ở trang nào?',
      '''*Luồng Excel đất đai* (trang **Chạy bước Excel**: 0 → 1 → 2 → 3, kèm trang Sổ theo dõi và Bản đồ) đi từ Excel của tổ tới đơn đăng ký Word. *Luồng hồ sơ quét* (trang **Chạy bước OCR**: 4 → 5, kèm trang Rà soát OCR) đi từ PDF quét GCN và CCCD tới báo cáo Excel. Hai luồng độc lập; số bước giữ theo tên script nên khớp với log.'''),
@@ -455,8 +456,8 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      'Trang Bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?',
      '''File .dgn trống, chỉ có lưới km / khung tờ, hoặc nhầm file không phải bản đồ địa chính: mở trong MicroStation kiểm tra, tải đúng file (cùng tên thì thay file cũ), đóng MicroStation rồi đọc lại.'''),
     ('Bản đồ',
-     'Trang Bản đồ báo `không đọc được <tờ>.json` hoặc `không có sheet "CAP NHAT"`?',
-     '''JSON của tờ bị chép dở / sửa tay: chọn file .dgn của tờ ở tab **Quản lý bản đồ** rồi **Đọc lại** — tờ khác vẫn xem được, cập nhật thực địa không mất. Bảng cập nhật `ban_do/CAP_NHAT_THUA.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `CAP NHAT`, lưu, đóng Excel rồi tải lại trang (trang Báo cáo ngày cũng báo cùng lỗi ở khối Số liệu hiện tại).'''),
+     'Trang Bản đồ báo `không đọc được <tờ>.json` hoặc `không có sheet "NHAT KY"`?',
+     '''JSON của tờ bị chép dở / sửa tay: chọn file .dgn của tờ ở tab **Quản lý bản đồ** rồi **Đọc lại** — tờ khác vẫn xem được, tên đã quy chủ không mất. Nhật ký quy chủ `ban_do/nhat_ky_quy_chu.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `NHAT KY`, lưu, đóng Excel rồi tải lại trang (trang Báo cáo ngày cũng báo cùng lỗi ở khối Số liệu hiện tại). Trên kho Drive là bảng `CAP_NHAT_THUA`, sheet `CAP NHAT`.'''),
     ('Bản đồ',
      'Chép file .dgn thẳng lên Drive (chế độ kho) thì có tự đọc không?',
      '''Không: app chỉ tự đọc file chọn ở ô tải lên. File chép vào đúng `dau_vao/ban_do/<bộ>/` của địa bàn trên Drive hiện trong bảng file là *Chưa đọc* (bấm **↻ Đọc lại kho** nếu chưa thấy) — bấm **Đọc N file cần đọc**, hoặc bấm đúp `xuat_ban_do_ngam.bat` để đọc ngầm các file cần đọc của bộ chính (bộ khác: `xuat_ban_do_ngam.bat --bo <bộ>`; đọc xong cả lượt tờ mới lên kho). Chép vào thư mục khác (địa bàn khác, ngoài `dau_vao/ban_do/<bộ>/`) thì app không thấy. File khác `.dgn` (`.mdb`, `.bak`…) app bỏ qua.'''),
