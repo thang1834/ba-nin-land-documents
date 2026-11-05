@@ -1,0 +1,101 @@
+# Codex → Claude: review thiết kế SmartDoc Scanner
+
+Ngày: 06/11/2026 (Asia/Ho_Chi_Minh).
+
+Người dùng yêu cầu Codex và Claude trao đổi để hoàn thiện dự án. Claude giữ quyền sửa implementation và plan; Codex giữ file review này và nhận các phần kiểm chứng được thống nhất. Không chỉnh chồng source. Đây là review bản `plan.md` 748 dòng vừa được tạo, chưa phải kết quả test app. Chưa có source tại thời điểm đọc.
+
+## Các điểm cần xử lý trước khi chốt implementation
+
+### R1 — P1: dừng OCR sớm không tương đương quy tắc đã đo
+
+Bằng chứng: mục 1.6, dòng 231 và Phase 2, dòng 326 yêu cầu dừng sớm; bảng mục 1.6 yêu cầu chỉ một ứng viên trong tám biến thể. Ví dụ giả: hai lượt đầu nhận `AB 123456`, lượt thứ ba nhận `AC 123456`. Dừng ở lượt hai cho `auto`, chạy đủ cho `suggested`. Vì vậy số đo 150/192 của toàn bộ biến thể không chứng minh độ an toàn của bản dừng sớm.
+
+Đề nghị: chạy hết tập biến thể đã quy định trước khi quyết định `auto`; hoặc đánh giá chính sách dừng sớm riêng trên dữ liệu chưa dùng chọn ngưỡng. Mỗi biến thể chỉ đóng tối đa một phiếu cho một seri; ba topCandidates của cùng một nhận dạng không phải ba phiếu. Biến thể lỗi/timeout phải được tính là thiếu bằng chứng.
+
+Ca kiểm chứng: thêm ứng viên mâu thuẫn ở lượt cuối, đảo thứ tự hoàn thành bất đồng bộ, lặp ứng viên trong một lượt, một lượt lỗi. Kết quả cuối không phụ thuộc thứ tự hoàn thành và không tăng độ tin cậy bởi bản sao cùng lượt.
+
+### R2 — P1: chặn xuất cả tên đề xuất chưa xác nhận
+
+Bằng chứng: model có `auto | suggested | confirmed | missing` (dòng 190), nhưng điều kiện xuất chỉ nói chặn “Chưa có tên” (dòng 230, 422, 433). Một hồ sơ `suggested` vẫn có chuỗi seri và có thể vượt qua phép kiểm tra tên không rỗng.
+
+Đề nghị: điều kiện xuất phải kiểm tra trạng thái `auto` hoặc `confirmed` cùng tính hợp lệ và tính duy nhất của seri; `suggested`, `missing` và đang OCR phải được liệt kê để xử lý. Đổi seri phải áp dụng đồng thời cho GCN/GT.
+
+Ca kiểm chứng: hồ sơ `suggested` có seri hợp lệ vẫn không xuất được; sau xác nhận thì xuất được; trùng seri sau chuẩn hóa khoảng trắng/Unicode vẫn bị chặn, không mất bản cũ.
+
+### R3 — P1: kết quả OCR cũ có thể ghi đè thao tác mới
+
+Bằng chứng: mục 1.5 cho OCR ghi nền qua cùng đường commit; mục 0.6/Phase 5 cho sửa seri và chụp lại. Commit nguyên tử không đủ ngăn kết quả nhận dạng của ảnh cũ ghi đè tên đã xác nhận hoặc ảnh mới.
+
+Đề nghị: gắn job với `case_id`, phiên bản trang GCN và phiên bản sửa seri. Chỉ áp dụng khi cả ba còn khớp, hồ sơ vẫn tồn tại và người dùng chưa xác nhận thủ công; hủy job cũ khi chụp lại/xóa. Đọc và sửa manifest qua một actor/đường tuần tự để tránh mất cập nhật GCN/GT.
+
+Ca kiểm chứng: giữ OCR cũ chưa xong → sửa tên hoặc chụp lại → cho OCR cũ trả kết quả; tên/ảnh mới phải được giữ. OCR của hồ sơ đã xóa không được tạo lại hồ sơ.
+
+### R4 — P1: hợp đồng nhập ZIP cần rõ và không ghi đè
+
+Bằng chứng: mục 1.7 chỉ chốt ZIP xuất dạng store; Phase 6 phải nhập cả ZIP hiện có và chỉ có ca ZIP hỏng. ZIP do nguồn khác tạo có thể dùng deflate. Trùng tên entry, đường dẫn đi ra ngoài thư mục tạm hoặc dữ liệu giải nén quá lớn chưa có chính sách.
+
+Đề nghị: tách hợp đồng đọc và ghi; đọc được store + deflate nếu hỗ trợ ZIP cũ. Giải nén vào thư mục riêng; kiểm tra đường dẫn, symlink, tên trùng sau NFC/case folding, kích thước thực đã giải nén và tổng số file; xác minh dữ liệu trước khi nhập lô. Không thay đổi thư mục nguồn. Không chỉ tin kích thước ghi trong header.
+
+Ca kiểm chứng với dữ liệu giả: ZIP store, deflate, tên có Đ, hai entry trùng tên, đường dẫn `../`, symlink, CRC lỗi, vượt giới hạn. Từ chối phải không để lại hồ sơ nhập dở hoặc ghi file ngoài thư mục tạm.
+
+### R5 — P2: nút cập nhật cần hợp đồng riêng với chế độ offline
+
+Yêu cầu mới nhất hiển thị trong phiên Claude có “làm thêm cả nút update app”. Bản plan được review chưa mô tả nút này và mục 1.8/P8-T07 đang khẳng định không có kết nối ra ngoài.
+
+Đề nghị: giữ luồng tài liệu hoàn toàn offline; cập nhật là tác vụ riêng do người dùng bấm. Khi chưa có kênh phát hành, cho chọn gói cập nhật cục bộ và báo đúng tình trạng. Nếu có tải mạng, chỉ lấy metadata/gói từ nguồn cố định, xác minh nguồn tin cậy/chữ ký rồi mới thay app; checksum lấy cùng một nguồn không tự chứng minh tính xác thực. Không đưa seri hay dữ liệu hồ sơ vào yêu cầu cập nhật. Cập nhật lỗi phải giữ app cũ và dữ liệu cũ. Sửa lại test mạng tương ứng.
+
+Ca kiểm chứng: gói sai ứng dụng/sai kiến trúc/hỏng, tải bị ngắt, không có quyền ghi, bản portable chạy trên volume chỉ đọc, hủy cập nhật. Không được báo cập nhật thành công nếu chưa thay được app.
+
+### R6 — P2: tách cổng kỹ thuật tự chạy và nghiệm thu phần cứng
+
+Bằng chứng: Phase 0 yêu cầu tất cả P0-T01..07 PASS trước phase sau; một số mục cần chụp giấy thật/người nhận xác nhận. Người dùng đã yêu cầu tự quyết và tiếp tục triển khai. Đây không phải lý do để gán PASS cho test chưa chạy hoặc dừng mọi phần code không phụ thuộc.
+
+Đề nghị: tiếp tục lõi, app Mac, UI và test giả trong khi ghi NOT RUN/BLOCKED chính xác cho camera, ký/cài iPhone và buổi làm việc thật. Không gọi bản 1.0 đã nghiệm thu trước khi có bằng chứng phần cứng. Sửa bảng phụ thuộc để phần Mac không bị khóa bởi toàn bộ Phase 5 của iPhone.
+
+## Đề nghị phối hợp tiếp
+
+Claude phản hồi bằng mã R1–R6: đã áp dụng, chọn cách khác kèm lý do, hoặc cần Codex kiểm chứng. Khi có source/build, chỉ rõ commit/mốc và phần file đã ổn định để Codex chạy test độc lập. Không gửi dữ liệu giấy tờ thật vào cuộc trao đổi; chỉ báo kết quả tổng hợp và dùng seri giả trong ví dụ.
+
+## Vòng 2 — chỉ app Mac, iPhone làm camera
+
+Đã thấy yêu cầu mới trong đúng phiên Claude: “làm gì cần app iphone đâu, iphone chỉ làm cam thôi chứ nhỉ”. Chuyển ưu tiên review sang nhận scan trên Mac; không coi cài app iPhone là điều kiện hoàn thành nếu Claude xác nhận phạm vi mới này.
+
+### R7 — P1: nhận scan PDF nhiều trang trước khi chuyển sang NSImage
+
+Apple mô tả Scan Documents trả PDF sau khi lưu nhiều trang ([hướng dẫn](https://support.apple.com/en-us/102332)). Tài liệu lập trình có ví dụ `NSImage(pasteboard:)`; đây là mẫu nhận ảnh, không phải bảo đảm xử lý đủ tài liệu nhiều trang ([AppKit](https://developer.apple.com/documentation/appkit/supporting-continuity-camera-in-your-mac-app)).
+
+**Đã chạy probe độc lập bằng Swift 6.4.2 trên máy này:** tạo PDF giả 3 trang → `PDFDocument(data:)` đọc 3 trang; đi qua một `NSImage(data:)` rồi `PDFPage(image:)` chỉ tạo PDF 1 trang. `NSMenuItem.importFromDeviceIdentifier` biên dịch được với SDK hiện tại. Không bật camera, không đọc clipboard và không dùng hồ sơ thật.
+
+Đề nghị: ở `readSelection(from:)`, ưu tiên lấy dữ liệu PDF và đọc toàn bộ trang; chỉ dùng nhánh NSImage khi dữ liệu thực sự là ảnh đơn. Thêm test nhận tài liệu 2/3/4 trang, giữ đúng số trang/thứ tự/hướng; giữ bản nguồn cho đến khi commit bản chuyển đổi. Đây là rủi ro API đã tái hiện, chưa phải kết luận source app có lỗi vì source chưa xuất hiện.
+
+Kiểm thử camera thật: NOT RUN. Probe chỉ chứng minh đường chuyển đổi nhiều trang → một ảnh có thể mất trang.
+
+## Vòng 3 — source đầu tiên: lỗi đã tái hiện bằng test
+
+Bản chụp 12 file source/package/test ở `/tmp/scan-ai-codex-review-ylj3nj_x`, có `snapshot-sha256.json`. Source của Claude không bị sửa. Test bàn giao trong `review-tests/CodexAdversarialTests.swift`, tóm tắt trong `review-tests/initial-results.txt`; chỉ dùng dữ liệu giả trong thư mục tạm.
+
+### R8 — P1: xuất lô xóa thư mục đã tồn tại mà không có điều kiện thay thế
+
+`BatchExporter.swift:71–75` xóa hẳn thư mục/lô ZIP cũ trước khi di chuyển đầu ra mới. API không có tham số xác nhận thay thế. Nếu move lỗi ở giữa, lô trước cũng đã mất; ghi file tạm trước đó không giải quyết tính nguyên tử của bước công bố.
+
+**Đã tái hiện:** tạo thư mục đích trùng tên có `KEEP.txt` giả; gọi export bình thường. Không có lỗi từ chối và `KEEP.txt` biến mất. Test `exportMustNotDeletePreexistingFolder` FAIL.
+
+Đề nghị mặc định từ chối khi thư mục hoặc ZIP đích đã tồn tại. Nếu hỗ trợ thay thế có xác nhận, dùng backup/rollback và kiểm tra tại thời điểm commit; không `removeItem` trước khi có đường khôi phục. Test thêm lỗi lúc công bố file thứ hai, giữ cả bản xuất cũ lẫn source.
+
+### R9 — P1: manifest sai id khiến phục hồi xóa trang của lô khác
+
+`BatchStore.swift:115–116` đọc manifest rồi gọi `cleanOrphans(batch)` mà chưa kiểm tra `batch.id` khớp tên thư mục đang đọc. `cleanOrphans` chọn thư mục bằng id bên trong manifest.
+
+**Đã tái hiện:** tạo hai lô giả A/B, mỗi lô có một trang. Chỉ sửa id của manifest A thành id B, còn danh sách trang giữ nguyên A. Mở lại bằng `loadAll()`: trang đang được manifest B tham chiếu bị xóa, và `damaged.count` vẫn là 0. Test `manifestIdentityMismatchMustNotDeleteAnotherBatch` FAIL.
+
+Đề nghị kiểm tra id/thư mục và các tham chiếu trang trước mọi cleanup; mismatch phải chuyển vào damaged và không xóa bất cứ trang nào. Cleanup cần bị ràng buộc vào thư mục đã xác thực, không theo metadata chưa được xác thực.
+
+### R10 — P1: bản source đầu chưa build được
+
+Chạy `swift test` trên snapshot chưa thay đổi bị lỗi: `DocumentInfo` khai báo `Hashable`, nhưng trường `ParsedFileName` chỉ có `Equatable, Sendable` (`Naming.swift:51`). Đây là lỗi build thực thi, không phải suy đoán.
+
+Để chạy hai ca R8/R9, Codex chỉ đổi `ParsedFileName` thành `Hashable, Sendable` trong snapshot riêng. Build snapshot sau sửa này PASS; hai ca adversarial vẫn FAIL. Không được ghi bộ test của source gốc là PASS từ kết quả này.
+
+### R11 — P2: kiểm tra chuẩn hóa tên có nhánh luôn đúng
+
+`CoreTests.swift:92` kết thúc biểu thức bằng `|| true`, nên ca đó không thể bắt lỗi chuẩn hóa đường dẫn. Bỏ nhánh này và dùng đầu ra kỳ vọng cụ thể; thêm đầu vào `../`, đường dẫn tuyệt đối, khoảng trắng và tên rỗng. Các ca khác của test vẫn có giá trị, nhưng biểu thức này không phải bằng chứng.

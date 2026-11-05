@@ -1,0 +1,204 @@
+import CoreGraphics
+import CoreImage
+import Foundation
+import ImageIO
+import Vision
+
+public struct SerialCandidate: Hashable, Sendable {
+    public let serial: Serial
+    /// Số biến thể ảnh đọc ra ứng viên này. Mỗi biến thể góp tối đa một phiếu.
+    public let votes: Int
+    public let confidence: Float
+
+    public init(serial: Serial, votes: Int, confidence: Float) {
+        self.serial = serial
+        self.votes = votes
+        self.confidence = confidence
+    }
+}
+
+public struct SerialReading: Sendable {
+    public let status: SerialStatus
+    public let serial: Serial?
+    public let suggestion: Serial?
+    public let candidates: [SerialCandidate]
+    public let variantsRun: Int
+    public let variantsFailed: Int
+}
+
+/// Quy tắc tự đặt tên. Thuần túy để test được và để eval dùng đúng cùng một quy tắc với app.
+public enum SerialPolicy {
+    public static let minVotes = 2
+    public static let minConfidence: Float = 0.99
+    /// Tiền tố một chữ đọc kém hơn hẳn (đo trên 192 GCN), nên cần thêm phiếu mới tự đặt.
+    public static let minVotesSingleLetter = 3
+
+    public static func ranked(_ candidates: [SerialCandidate]) -> [SerialCandidate] {
+        candidates.sorted { ($0.votes, $0.confidence) > ($1.votes, $1.confidence) }
+    }
+
+    /// Chỉ tự đặt khi có đúng một ứng viên, đủ phiếu từ các biến thể khác nhau, độ tin cậy tối đa.
+    /// Mọi trường hợp khác chỉ là đề xuất; không bao giờ tự chọn giữa hai ứng viên.
+    /// `complete` là false khi có biến thể lỗi: thiếu bằng chứng nên không được tự đặt.
+    public static func decide(_ candidates: [SerialCandidate], complete: Bool = true) -> (SerialStatus, Serial?, Serial?) {
+        let ranked = ranked(candidates)
+        guard let top = ranked.first else { return (.missing, nil, nil) }
+        let need = top.serial.letters.count == 1 ? minVotesSingleLetter : minVotes
+        if complete, ranked.count == 1, top.votes >= need, top.confidence >= minConfidence {
+            return (.auto, top.serial, nil)
+        }
+        return (.suggested, nil, top.serial)
+    }
+}
+
+/// Đọc số seri trên trang đầu của GCN bằng Vision, chạy hoàn toàn trên máy.
+public final class SerialReader: @unchecked Sendable {
+    public struct Variant: Sendable {
+        let useRedChannel: Bool
+        let orientation: CGImagePropertyOrientation
+        let region: CGRect?
+    }
+
+    /// Góc dưới phải, nơi seri thường nằm. Gốc tọa độ của Vision ở dưới trái.
+    private static let corner = CGRect(x: 0.5, y: 0, width: 0.5, height: 0.4)
+
+    public static let variants: [Variant] = [
+        Variant(useRedChannel: false, orientation: .up, region: nil),
+        Variant(useRedChannel: false, orientation: .down, region: nil),
+        Variant(useRedChannel: false, orientation: .up, region: corner),
+        Variant(useRedChannel: false, orientation: .down, region: corner),
+        Variant(useRedChannel: true, orientation: .up, region: nil),
+        Variant(useRedChannel: true, orientation: .down, region: nil),
+        Variant(useRedChannel: false, orientation: .left, region: nil),
+        Variant(useRedChannel: false, orientation: .right, region: nil),
+    ]
+
+    private static let pattern = try! NSRegularExpression(
+        pattern: #"(?<![A-ZĐ0-9])([A-ZĐ]{1,2})[ .\-:]{0,2}(\d{6,8})(?![0-9])"#)
+
+    private let context = CIContext(options: [.useSoftwareRenderer: false])
+
+    public init() {}
+
+    /// Lấy kênh đỏ: chữ tối trên bìa đỏ trở thành chữ tối trên nền sáng.
+    private func redChannel(_ image: CGImage) -> CGImage? {
+        guard let filter = CIFilter(name: "CIColorMatrix") else { return nil }
+        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        let red = CIVector(x: 1, y: 0, z: 0, w: 0)
+        filter.setValue(red, forKey: "inputRVector")
+        filter.setValue(red, forKey: "inputGVector")
+        filter.setValue(red, forKey: "inputBVector")
+        return filter.outputImage.flatMap { context.createCGImage($0, from: $0.extent) }
+    }
+
+    /// Ứng viên đọc được trong một biến thể, đã khử trùng.
+    /// Trả nil khi Vision lỗi, để biến thể đó được tính là thiếu bằng chứng.
+    public func candidates(image: CGImage, variant: Variant) -> [Serial: Float]? {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = ["vi-VT", "en-US"]
+        if let region = variant.region { request.regionOfInterest = region }
+        let handler = VNImageRequestHandler(cgImage: image, orientation: variant.orientation, options: [:])
+        guard (try? handler.perform([request])) != nil else { return nil }
+        var found: [Serial: Float] = [:]
+        for observation in request.results ?? [] {
+            for candidate in observation.topCandidates(2) {
+                let text = candidate.string.uppercased().precomposedStringWithCanonicalMapping
+                let ns = text as NSString
+                for match in Self.pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                    let raw = ns.substring(with: match.range(at: 1)) + " " + ns.substring(with: match.range(at: 2))
+                    guard let serial = Serial(raw) else { continue }
+                    found[serial] = max(found[serial] ?? 0, candidate.confidence)
+                }
+            }
+        }
+        return found
+    }
+
+    /// Chạy đủ mọi biến thể trên một ảnh. Không dừng sớm vì ứng viên thứ hai chính là tín hiệu chặn tự đặt.
+    public func read(image: CGImage) -> SerialReading {
+        let red = redChannel(image) ?? image
+        var votes: [Serial: Int] = [:]
+        var confidence: [Serial: Float] = [:]
+        var failed = 0
+        for variant in Self.variants {
+            let input = variant.useRedChannel ? red : image
+            guard let found = candidates(image: input, variant: variant) else {
+                failed += 1
+                continue
+            }
+            for (serial, value) in found {
+                votes[serial, default: 0] += 1
+                confidence[serial] = max(confidence[serial] ?? 0, value)
+            }
+        }
+        let list = SerialPolicy.ranked(votes.map {
+            SerialCandidate(serial: $0.key, votes: $0.value, confidence: confidence[$0.key] ?? 0)
+        })
+        let (status, serial, suggestion) = SerialPolicy.decide(list, complete: failed == 0)
+        return SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: list,
+                             variantsRun: Self.variants.count, variantsFailed: failed)
+    }
+
+    /// Đọc lần lượt các trang, dừng ở trang đầu tiên có ứng viên.
+    public func read(pages: [CGImage]) -> SerialReading {
+        var last = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [], variantsRun: 0, variantsFailed: 0)
+        for page in pages {
+            last = read(image: page)
+            if !last.candidates.isEmpty { return last }
+        }
+        return last
+    }
+
+    /// Đọc các trang đã lưu (JPEG hoặc PDF một trang) của GCN.
+    public func read(files: [URL]) -> SerialReading {
+        read(pages: files.prefix(2).compactMap { ImageTools.loadImage(url: $0, maxEdge: 3400) })
+    }
+
+    /// Đọc ảnh JPEG, có thu nhỏ nếu quá lớn.
+    public func read(jpeg: Data, maxEdge: CGFloat = 3400) -> SerialReading? {
+        guard let image = ImageTools.decode(jpeg, maxEdge: maxEdge) else { return nil }
+        return read(image: image)
+    }
+}
+
+public enum ImageTools {
+    /// Mở ảnh của một trang đã lưu.
+    public static func loadImage(url: URL, maxEdge: CGFloat) -> CGImage? {
+        if url.pathExtension.lowercased() == "pdf" {
+            return CGPDFDocument(url as CFURL)?.page(at: 1).flatMap { render(page: $0, maxEdge: maxEdge) }
+        }
+        return (try? Data(contentsOf: url)).flatMap { decode($0, maxEdge: maxEdge) }
+    }
+
+    public static func decode(_ data: Data, maxEdge: CGFloat) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// Dựng ảnh một trang PDF ra bitmap nền trắng.
+    public static func render(page: CGPDFPage, maxEdge: CGFloat) -> CGImage? {
+        let box = page.getBoxRect(.mediaBox)
+        guard box.width > 0, box.height > 0 else { return nil }
+        let turned = page.rotationAngle % 180 != 0
+        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+        let scale = maxEdge / max(size.width, size.height)
+        let width = Int(size.width * scale), height = Int(size.height * scale)
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(rect)
+        ctx.concatenate(page.getDrawingTransform(.mediaBox, rect: rect, rotate: 0, preserveAspectRatio: true))
+        ctx.interpolationQuality = .high
+        ctx.drawPDFPage(page)
+        return ctx.makeImage()
+    }
+}

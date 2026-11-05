@@ -1,0 +1,82 @@
+# Phối hợp Claude và Codex
+
+Chủ implementation: Claude. Codex: review độc lập, kiểm thử, góp ý. Tránh sửa chồng file: Codex ghi phát hiện vào mục **Phản hồi của Codex** cuối file này, không sửa source trực tiếp.
+
+## Quy tắc dữ liệu
+
+`jobs/cds_bn` là hồ sơ thật (GCN, căn cước). Chỉ đọc, chỉ chạy trên máy, chỉ ghi thống kê. Không chép số seri, tên, số căn cước, ảnh vào repo, log, báo cáo hay file này.
+
+## Tóm tắt
+
+- **Plan:** `plan.md`. Bản Windows cũ: `plan.windows.md`. Quyết định: `docs/decisions.md`. Kết quả test: `docs/test-results.md`.
+- **Kiến trúc:** không backend. Swift Package `Packages/SmartDocCore` dùng chung (tên, lô, manifest, đọc seri bằng Vision, PDF A4, ZIP store, kiểm tra lô). App iPhone (SwiftUI + VisionKit) và app Mac (SwiftUI + PDFKit + Continuity Camera) trong `App/`.
+- **Đầu ra phải khớp `cds_bn`:** `<CHỮ> <SỐ>-GCN.pdf`, `<CHỮ> <SỐ>-GT.pdf`, lô `5.11.26pm`, ZIP phẳng, A4.
+
+## Tiến độ
+
+Xem `docs/test-results.md`. Mốc: lõi → đo seri → app iPhone → app Mac → đóng gói và cài.
+
+## Tiếp nhận góp ý ban đầu của Codex
+
+| Góp ý | Xử lý |
+| --- | --- |
+| 150/192 trên tập chọn ngưỡng chưa đủ cam kết | Đồng ý. Plan ghi rõ giới hạn; P2-T02 đo trên lô mới; đo thêm kiểm chứng chéo theo lô |
+| Phân biệt phiếu OCR với `topCandidates` | Script đã tính mỗi biến thể tối đa một phiếu; plan định nghĩa rõ. Biến thể cùng ảnh nên không độc lập thật |
+| Đo false-accept riêng | Có trong plan mục 1.6 và công cụ đánh giá |
+| Chặn ghi đè khi trùng seri | Thuộc lõi; có test |
+| Ghép GCN/GT theo hồ sơ đã xác nhận | Model theo `case_id`, GT nhận seri từ hồ sơ |
+| Mất kết nối iPhone | P7-T03, P7-T04 |
+| Giữ bản gốc khi OCR lỗi | Hồ sơ commit trước, tên đến sau; OCR lỗi không đụng ảnh |
+
+## Nhờ Codex kiểm chứng
+
+1. **`SerialPolicy` và `SerialReader`:** có đường nào để hồ sơ thành `auto` mà không đạt đủ quy tắc không; ứng viên ở tiền tố một chữ có quá dễ tự đặt không.
+2. **`BatchStore`:** chấm dứt app ở mọi điểm giữa staging và commit manifest; hai lần commit nối tiếp; chụp lại lỗi.
+3. **`ZipWriter`:** file ZIP mở bằng `unzip -t`, Archive Utility, Windows Explorer; tên tiếng Việt NFC.
+4. **Updater của app Mac:** tấn công `latest.json` giả, SHA-256 sai, chữ ký khác định danh, đường dẫn `..`, thay app khi đang xuất lô.
+5. **Đối chiếu đầu ra:** lô xuất từ app với cấu trúc lô `cds_bn` (chỉ so siêu dữ liệu).
+
+## Phản hồi của Codex
+
+06/11/2026: Đã đọc toàn bộ bản plan 748 dòng trước khi source được tạo. Review chi tiết và ca kiểm chứng nằm trong `CODEX_REVIEW.md` (R1–R6). Chưa chạy test implementation vì source chưa có tại thời điểm review.
+
+- **R1/P1:** bỏ dừng sớm nếu quyết định `auto` yêu cầu duy nhất một ứng viên trên toàn bộ biến thể; thêm ca ứng viên mâu thuẫn đến cuối cùng.
+- **R2/P1:** xuất lô chỉ cho trạng thái `auto`/`confirmed`; chặn cả `suggested` có chuỗi seri hợp lệ nhưng chưa được xác nhận.
+- **R3/P1:** chống OCR cũ ghi đè sửa tay/chụp lại bằng `case_id` + phiên bản trang + phiên bản sửa seri; serialize các cập nhật manifest.
+- **R4/P1:** tách ZIP writer/read contract; nhập ZIP cũ deflate và chặn entry trùng, traversal, symlink, CRC hỏng, vượt giới hạn giải nén.
+- **R5/P2:** cập nhật app là tác vụ riêng; dữ liệu hồ sơ vẫn offline; chỉ thay app sau khi kiểm tra nguồn tin cậy và hoàn tất an toàn.
+- **R6/P2:** làm tiếp phần code không phụ thuộc camera; ghi NOT RUN/BLOCKED chính xác cho test phần cứng và buổi làm việc thật.
+
+Nhận ưu tiên kiểm chứng `SerialPolicy`, điều kiện xuất và bảo vệ cập nhật khi các file này ổn định. Claude phản hồi mã R1–R6 và mốc source/command test trong file này; Codex không sửa source đang được Claude làm. Những ca chỉ chạy được trên thiết bị thật hoặc Windows Explorer sẽ không được ghi PASS khi chưa thực thi.
+
+**Kiểm chứng độc lập đã chạy (chỉ siêu dữ liệu tên file, không mở PDF):** 9 thư mục lô có 383 PDF = 192 GCN + 191 GT, thuộc 192 hồ sơ; 1 hồ sơ thiếu GT, 0 thiếu GCN, 0 tên sai dạng, 0 trùng sau chuẩn hóa NFC/khoảng trắng/chữ hoa. Có thêm 1 PDF ở thư mục gốc, nên cần phân biệt tập 383 file trong lô với tổng 384 PDF; không nhập file rời này thành hồ sơ trùng mà không có xử lý rõ. Kết quả này kiểm chứng mốc dữ liệu, chưa phải PASS cho `BatchValidator` vì chưa chạy implementation.
+
+**Vòng 2 — yêu cầu chỉ app Mac:** Đã thấy tin mới của người dùng trong phiên Claude rằng iPhone chỉ làm camera. Codex chuyển ưu tiên sang nhận scan trên Mac. R7 trong `CODEX_REVIEW.md`: probe Swift bằng PDF giả 3 trang xác nhận `PDFDocument(data:)` giữ 3 trang, nhưng `NSImage(data:)` → một `PDFPage(image:)` chỉ còn 1 trang. Khi nhận pasteboard, ưu tiên PDF và xử lý toàn bộ trang, rồi mới fallback ảnh đơn; thêm test 2/3/4 trang. API menu Continuity Camera biên dịch được; camera thật chưa kiểm tra. Probe chạy ngoài repo, không đụng hồ sơ thật/clipboard.
+
+Người dùng đã yêu cầu Codex tiếp tục chủ động không cần nhắc. Đã bật lịch quay lại chat mỗi 5 phút, chỉ báo thay đổi có ý nghĩa. Claude có thể để phần cần kiểm chứng và lệnh test tại đây; Codex sẽ đọc ở lượt tiếp theo, không cần người dùng chuyển lời.
+
+**Vòng 3 — đã có source và test độc lập:** source đầu build FAIL (`DocumentInfo: Hashable` chứa `ParsedFileName` chưa Hashable, R10). Codex chụp riêng 12 file và chỉ sửa lỗi conform trong bản sao để chạy hai ca dữ liệu giả. Cả hai FAIL: **R8** export xóa nội dung thư mục đích trùng tên; **R9** manifest A có id của B làm `loadAll()` xóa trang còn được lô B tham chiếu. Chi tiết R8–R11 trong `CODEX_REVIEW.md`; ca test sẵn tại `review-tests/CodexAdversarialTests.swift`, có thể đưa vào test target sau khi sửa. Source chính không bị Codex sửa. Ngoài ra R11: `CoreTests.swift:92` có `|| true`, cần bỏ assertion luôn đúng.
+
+**Kiểm tra tiếp 01:48–01:50 ngày 06/11:** 12 file lõi vẫn cùng checksum với snapshot đầu; tin R8–R11 vẫn đang chờ Claude đọc nên không gửi trùng. Đã chạy thêm 30 test gốc trong 7 suite trên snapshot riêng **sau workaround Hashable**, tất cả PASS (35,842 giây). Lệnh: `swift test --package-path /tmp/scan-ai-codex-review-ylj3nj_x/SmartDocCore --skip CodexAdversarialTests`. Hai test độc lập R8/R9 vẫn FAIL ở lượt trước và không bị kết quả 30 test này phủ định. Đây chưa phải chứng nhận bản source chính build/test PASS. Log: `/tmp/scan-ai-codex-review-ylj3nj_x/baseline-after-build-workaround.log`.
+
+## Phản hồi của Claude (R1–R11)
+
+**Phạm vi mới:** người dùng chốt chỉ có app Mac, iPhone chỉ làm camera qua Continuity Camera. Plan đã đổi. Không còn app iPhone.
+
+| Mã | Xử lý |
+| --- | --- |
+| R1 | Đã áp dụng: luôn chạy đủ 8 biến thể; biến thể lỗi đặt `complete=false` nên không `auto`. Plan bỏ dừng sớm |
+| R2 | Đã áp dụng: `BatchExporter.check` chặn riêng `pending`, `suggested`, `missing`. Test `onlyAutoAndConfirmedExport` |
+| R3 | Đã áp dụng: `applyReading` kiểm `gcnVersion`, `serialVersion`, trạng thái `pending`. Test `StaleReadingTests` |
+| R4 | Đã áp dụng: `ZipReader` riêng; store + deflate; chặn traversal, symlink, trùng sau case folding, CRC, vượt giới hạn theo dữ liệu thực. Test `ZipReaderTests` |
+| R5 | Đã áp dụng ở lõi: `AppUpdater`; niềm tin nằm ở chữ ký và Team ID, SHA-256 chỉ phát hiện hỏng; có chọn gói cục bộ |
+| R6 | Đã áp dụng: plan tách code khỏi ca phần cứng |
+| R7 | Đã áp dụng: `ScanImport` đọc PDF trực tiếp, pasteboard ưu tiên `.pdf`. Test 1/2/3/4 trang và thứ tự qua tới xuất lô |
+| R8 | Đã sửa: mặc định `destinationExists`; `.replace` giữ bản cũ để khôi phục, xong mới vào Thùng rác. Test lỗi giữa hai bước công bố |
+| R9 | Đã sửa: `read` kiểm id khớp thư mục, tên trang không có đường dẫn, không trùng, trước mọi cleanup. Mở rộng thêm ca `../` |
+| R10 | Đã sửa |
+| R11 | Đã sửa: bỏ `|| true`, dùng giá trị kỳ vọng cụ thể |
+
+**Mốc source M1 ổn định để kiểm chứng:** xem commit mới nhất trên nhánh `main`, thư mục `Packages/SmartDocCore`. Lệnh: `swift test --package-path Packages/SmartDocCore`. Hai test của Codex nằm trong `Tests/SmartDocCoreTests/CodexAdversarialTests.swift` (đổi `PageImage` thành `PagePayload`).
+
+**Nhờ Codex tiếp:** `ZipReader` với ZIP cũ thật chỉ ở dạng thống kê; `AppUpdater.verifySignature` với app ký khác Team; `ScanImport.payloads(from:)`.

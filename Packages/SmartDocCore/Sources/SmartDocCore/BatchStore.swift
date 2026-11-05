@@ -1,0 +1,346 @@
+import Foundation
+
+/// Ghi file bền vững: flush xuống ổ rồi mới đổi tên nguyên tử.
+enum AtomicFile {
+    static func write(_ data: Data, to url: URL) throws {
+        let tmp = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        do {
+            try durableWrite(data, to: tmp)
+            guard rename(tmp.path, url.path) == 0 else { throw posixError() }
+        } catch {
+            try? FileManager.default.removeItem(at: tmp)
+            throw error
+        }
+    }
+
+    static func durableWrite(_ data: Data, to url: URL) throws {
+        let fd = open(url.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        guard fd >= 0 else { throw posixError() }
+        defer { close(fd) }
+        try data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+            var offset = 0
+            while offset < buf.count {
+                let n = Darwin.write(fd, buf.baseAddress! + offset, buf.count - offset)
+                guard n > 0 else { throw posixError() }
+                offset += n
+            }
+        }
+        // Trên hệ Apple, fsync chưa bảo đảm dữ liệu đã xuống ổ; F_FULLFSYNC mới bảo đảm.
+        if fcntl(fd, F_FULLFSYNC) != 0 {
+            guard fsync(fd) == 0 else { throw posixError() }
+        }
+    }
+
+    private static func posixError() -> Error {
+        if errno == ENOSPC { return SmartDocError.storageFull }
+        return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+}
+
+public struct StoreLoadResult: Sendable {
+    public let batches: [Batch]
+    /// Thư mục có manifest hỏng; được giữ nguyên để phục hồi.
+    public let damaged: [URL]
+}
+
+/// Lưu lô dưới dạng file + `manifest.json`.
+///
+/// Mọi thay đổi: ghi file mới trước, thay manifest nguyên tử sau, xóa file cũ cuối cùng.
+/// Crash ở bất kỳ điểm nào đều để lại một manifest hợp lệ; file thừa được dọn khi mở lại.
+public actor BatchStore {
+    public typealias Fault = @Sendable (String) throws -> Void
+
+    public let root: URL
+    private let fm = FileManager.default
+    private var fault: Fault?
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+
+    public init(root: URL) throws {
+        self.root = root
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var url = root
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+    }
+
+    /// Chỉ dùng trong test: mô phỏng app chết tại một điểm.
+    public func setFaultInjector(_ fault: Fault?) { self.fault = fault }
+
+    private func inject(_ point: String) throws { try fault?(point) }
+
+    // MARK: Đường dẫn
+
+    private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString) }
+    private func manifest(_ id: UUID) -> URL { folder(id).appendingPathComponent("manifest.json") }
+    private func staging(_ id: UUID) -> URL { folder(id).appendingPathComponent("staging") }
+    private func pagesDir(_ id: UUID) -> URL { folder(id).appendingPathComponent("pages") }
+
+    public func pageURL(batchID: UUID, page: PageRecord) -> URL {
+        pagesDir(batchID).appendingPathComponent(page.file)
+    }
+
+    public func exportsDir(batchID: UUID) -> URL { folder(batchID).appendingPathComponent("exports") }
+
+    // MARK: Đọc và khôi phục
+
+    /// Đọc mọi lô, dọn file thừa, hoàn tất các lần xóa dở.
+    public func loadAll() -> StoreLoadResult {
+        var batches: [Batch] = []
+        var damaged: [URL] = []
+        let entries = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        for dir in entries {
+            if dir.lastPathComponent.hasPrefix(".trash-") {
+                try? fm.removeItem(at: dir)
+                continue
+            }
+            guard UUID(uuidString: dir.lastPathComponent) != nil else { continue }
+            do {
+                let batch = try read(url: dir.appendingPathComponent("manifest.json"))
+                cleanOrphans(batch)
+                batches.append(batch)
+            } catch {
+                damaged.append(dir)
+            }
+        }
+        return StoreLoadResult(batches: batches.sorted { $0.createdAt > $1.createdAt }, damaged: damaged)
+    }
+
+    private func read(url: URL) throws -> Batch {
+        let data = try Data(contentsOf: url)
+        let batch = try Self.decoder.decode(Batch.self, from: data)
+        guard batch.schemaVersion <= Batch.currentSchema else {
+            throw SmartDocError.unsupportedSchema(batch.schemaVersion)
+        }
+        // Xác thực trước mọi thao tác dọn file: id sai sẽ trỏ việc dọn sang lô khác,
+        // tên trang có đường dẫn sẽ thoát khỏi thư mục lô.
+        guard batch.id.uuidString == url.deletingLastPathComponent().lastPathComponent else {
+            throw SmartDocError.damagedManifest
+        }
+        let files = batch.cases.flatMap { $0.gcnPages + $0.gtPages }.map(\.file)
+        guard files.allSatisfy(Self.isPlainFileName), Set(files).count == files.count else {
+            throw SmartDocError.damagedManifest
+        }
+        return batch
+    }
+
+    private static func isPlainFileName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
+    }
+
+    private func load(_ id: UUID) throws -> Batch {
+        guard fm.fileExists(atPath: manifest(id).path) else { throw SmartDocError.batchNotFound }
+        return try read(url: manifest(id))
+    }
+
+    private func cleanOrphans(_ batch: Batch) {
+        let stagingDir = staging(batch.id)
+        for f in (try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: f)
+        }
+        let known = Set(batch.cases.flatMap { $0.gcnPages + $0.gtPages }.map(\.file))
+        for f in (try? fm.contentsOfDirectory(at: pagesDir(batch.id), includingPropertiesForKeys: nil)) ?? []
+        where !known.contains(f.lastPathComponent) {
+            try? fm.removeItem(at: f)
+        }
+    }
+
+    public func batch(_ id: UUID) throws -> Batch { try load(id) }
+
+    // MARK: Ghi
+
+    private func commit(_ batch: inout Batch) throws {
+        batch.updatedAt = Date()
+        let data = try Self.encoder.encode(batch)
+        try inject("beforeManifest")
+        try AtomicFile.write(data, to: manifest(batch.id))
+        try inject("afterManifest")
+    }
+
+    public func createBatch(name: String, date: Date = Date()) throws -> Batch {
+        var batch = Batch(name: Naming.sanitizedBatchName(name), createdAt: date)
+        for dir in [folder(batch.id), staging(batch.id), pagesDir(batch.id), exportsDir(batchID: batch.id)] {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try commit(&batch)
+        return batch
+    }
+
+    /// Ghi ảnh vào staging rồi chuyển vào `pages`. Trả về danh sách trang chưa commit.
+    private func stage(_ images: [PagePayload], batchID: UUID) throws -> [PageRecord] {
+        var staged: [(URL, PageRecord)] = []
+        for image in images {
+            guard !image.data.isEmpty, image.width > 0, image.height > 0 else { throw SmartDocError.invalidImage }
+            guard image.fileExtension == "jpg" || image.fileExtension == "pdf" else { throw SmartDocError.invalidImage }
+            let name = "\(UUID().uuidString).\(image.fileExtension)"
+            let url = staging(batchID).appendingPathComponent(name)
+            try AtomicFile.durableWrite(image.data, to: url)
+            staged.append((url, PageRecord(file: name, width: image.width, height: image.height)))
+        }
+        try inject("afterStaging")
+        for (url, page) in staged {
+            try fm.moveItem(at: url, to: pagesDir(batchID).appendingPathComponent(page.file))
+        }
+        try inject("afterMove")
+        return staged.map(\.1)
+    }
+
+    /// Tạo hồ sơ mới nếu `caseID` nil. Ảnh được commit trước khi có tên, nên lỗi đọc seri không làm mất ảnh.
+    public func addPages(batchID: UUID, caseID: UUID?, kind: DocumentKind, images: [PagePayload]) throws -> (Batch, UUID) {
+        var batch = try load(batchID)
+        let pages = try stage(images, batchID: batchID)
+        let id: UUID
+        if let caseID {
+            guard let i = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+            batch.cases[i].setPages(batch.cases[i].pages(kind) + pages, kind: kind)
+            if kind == .gcn { batch.cases[i].gcnVersion += 1 }
+            id = caseID
+        } else {
+            var record = CaseRecord()
+            record.setPages(pages, kind: kind)
+            if kind == .gcn { record.gcnVersion += 1 }
+            batch.cases.append(record)
+            id = record.id
+        }
+        try commit(&batch)
+        return (batch, id)
+    }
+
+    /// Chụp lại: file mới và manifest trước, xóa file cũ sau.
+    public func replacePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, image: PagePayload) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var pages = batch.cases[c].pages(kind)
+        guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        let old = pages[p]
+        let fresh = try stage([image], batchID: batchID)[0]
+        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height)
+        batch.cases[c].setPages(pages, kind: kind)
+        if kind == .gcn { batch.cases[c].gcnVersion += 1 }
+        try commit(&batch)
+        try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        return batch
+    }
+
+    public func rotatePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, degrees: Int = 90) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var pages = batch.cases[c].pages(kind)
+        guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        pages[p].rotation = ((pages[p].rotation + degrees) % 360 + 360) % 360
+        batch.cases[c].setPages(pages, kind: kind)
+        try commit(&batch)
+        return batch
+    }
+
+    public func deletePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var pages = batch.cases[c].pages(kind)
+        guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        let old = pages.remove(at: p)
+        batch.cases[c].setPages(pages, kind: kind)
+        if kind == .gcn { batch.cases[c].gcnVersion += 1 }
+        try commit(&batch)
+        try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        return batch
+    }
+
+    public func deleteCase(batchID: UUID, caseID: UUID) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        let removed = batch.cases.remove(at: c)
+        try commit(&batch)
+        for page in removed.gcnPages + removed.gtPages {
+            try? fm.removeItem(at: pageURL(batchID: batchID, page: page))
+        }
+        return batch
+    }
+
+    /// Đặt seri. Chặn trùng trong lô để không bao giờ có hai hồ sơ cùng tên file.
+    public func setSerial(batchID: UUID, caseID: UUID, serial: Serial?, status: SerialStatus, suggestion: Serial? = nil) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        if let serial, batch.cases.contains(where: { $0.id != caseID && $0.serial == serial }) {
+            throw SmartDocError.duplicateSerial(serial.description)
+        }
+        batch.cases[c].serial = serial
+        batch.cases[c].serialStatus = status
+        batch.cases[c].suggestion = suggestion
+        batch.cases[c].serialVersion += 1
+        try commit(&batch)
+        return batch
+    }
+
+    /// Đưa hồ sơ về trạng thái chờ đọc, dùng sau khi quét lại trang GCN.
+    public func markPending(batchID: UUID, caseID: UUID) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        guard batch.cases[c].serialStatus != .confirmed else { return batch }
+        batch.cases[c].serial = nil
+        batch.cases[c].suggestion = nil
+        batch.cases[c].serialStatus = .pending
+        try commit(&batch)
+        return batch
+    }
+
+    /// Áp kết quả OCR nếu vẫn còn hiệu lực. Trả về nil khi kết quả đã cũ và bị bỏ.
+    ///
+    /// Job OCR mang phiên bản lúc bắt đầu. Hồ sơ đã xóa, GCN đã đổi, người dùng đã sửa tên
+    /// hoặc hồ sơ không còn chờ đọc thì kết quả không được ghi.
+    public func applyReading(batchID: UUID, caseID: UUID, gcnVersion: Int, serialVersion: Int,
+                             status: SerialStatus, serial: Serial?, suggestion: Serial?) throws -> Batch? {
+        guard fm.fileExists(atPath: manifest(batchID).path) else { return nil }
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { return nil }
+        let record = batch.cases[c]
+        guard record.serialStatus == .pending, record.gcnVersion == gcnVersion,
+              record.serialVersion == serialVersion else { return nil }
+        var status = status, serial = serial, suggestion = suggestion
+        // Tự đặt trùng hồ sơ khác trong lô: hạ xuống đề xuất để người dùng xử lý.
+        if let s = serial, batch.cases.contains(where: { $0.id != caseID && $0.serial == s }) {
+            status = .suggested
+            suggestion = s
+            serial = nil
+        }
+        batch.cases[c].serial = serial
+        batch.cases[c].serialStatus = status
+        batch.cases[c].suggestion = suggestion
+        try commit(&batch)
+        return batch
+    }
+
+    public func renameBatch(_ id: UUID, name: String) throws -> Batch {
+        var batch = try load(id)
+        batch.name = Naming.sanitizedBatchName(name)
+        try commit(&batch)
+        return batch
+    }
+
+    public func markExported(_ id: UUID, at date: Date = Date()) throws -> Batch {
+        var batch = try load(id)
+        batch.exportedAt = date
+        try commit(&batch)
+        return batch
+    }
+
+    /// Đổi tên thư mục trước để crash giữa chừng không để lại lô dở; lần mở sau dọn tiếp.
+    public func deleteBatch(_ id: UUID) throws {
+        let trash = root.appendingPathComponent(".trash-\(id.uuidString)")
+        try fm.moveItem(at: folder(id), to: trash)
+        try? fm.removeItem(at: trash)
+    }
+}

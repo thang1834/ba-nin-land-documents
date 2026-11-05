@@ -1,0 +1,12 @@
+2026-11-06, independent Codex review
+Snapshot: /tmp/scan-ai-codex-review-ylj3nj_x
+Original swift test: BUILD FAIL; DocumentInfo requires ParsedFileName to conform to Hashable.
+Snapshot-only workaround: ParsedFileName Equatable -> Hashable; production source unchanged.
+Command: swift test --package-path /tmp/scan-ai-codex-review-ylj3nj_x/SmartDocCore --filter CodexAdversarialTests
+Build: PASS after workaround
+exportMustNotDeletePreexistingFolder: FAIL; export was not refused and KEEP.txt disappeared.
+manifestIdentityMismatchMustNotDeleteAnotherBatch: FAIL; another batch page disappeared and damaged count was 0.
+Only synthetic files in temporary directories were used; no real records were modified.
+Follow-up 2026-11-06 01:48-01:50 local: all 12 production source hashes still match the initial snapshot.
+Baseline command after snapshot-only Hashable workaround: swift test --package-path /tmp/scan-ai-codex-review-ylj3nj_x/SmartDocCore --skip CodexAdversarialTests
+Result: 30 tests in 7 suites PASS, 35.842 seconds. This excludes the two independently failing adversarial tests and does not certify the unmodified production source.

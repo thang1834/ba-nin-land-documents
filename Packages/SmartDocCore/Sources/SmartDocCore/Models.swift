@@ -1,0 +1,158 @@
+import Foundation
+
+/// Trạng thái tên của một hồ sơ.
+public enum SerialStatus: String, Codable, Sendable {
+    /// Chưa đọc xong.
+    case pending
+    /// Đạt quy tắc, app tự đặt.
+    case auto
+    /// Có đề xuất, chờ người dùng xác nhận.
+    case suggested
+    /// Người dùng đã xác nhận hoặc tự nhập.
+    case confirmed
+    /// Không đọc được.
+    case missing
+
+    /// Hồ sơ đã có tên dùng được để xuất.
+    public var isNamed: Bool { self == .auto || self == .confirmed }
+}
+
+public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var file: String
+    public var width: Int
+    public var height: Int
+    /// Độ xoay theo chiều kim đồng hồ: 0, 90, 180, 270.
+    public var rotation: Int
+
+    public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0) {
+        self.id = id
+        self.file = file
+        self.width = width
+        self.height = height
+        self.rotation = rotation
+    }
+
+    public var megapixels: Double { Double(width * height) / 1_000_000 }
+}
+
+public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
+    public let id: UUID
+    public var serial: Serial?
+    public var serialStatus: SerialStatus
+    /// Đề xuất khi chưa đủ chắc để tự đặt; chỉ hiển thị, không dùng để đặt tên.
+    public var suggestion: Serial?
+    public var gcnPages: [PageRecord]
+    public var gtPages: [PageRecord]
+    public let createdAt: Date
+    /// Tăng khi trang GCN đổi; kết quả OCR của phiên bản cũ bị bỏ.
+    public var gcnVersion: Int
+    /// Tăng khi người dùng sửa tên; kết quả OCR đến sau bị bỏ.
+    public var serialVersion: Int
+
+    public init(id: UUID = UUID(), createdAt: Date = Date()) {
+        self.id = id
+        self.createdAt = createdAt
+        gcnVersion = 0
+        serialVersion = 0
+        serial = nil
+        serialStatus = .pending
+        suggestion = nil
+        gcnPages = []
+        gtPages = []
+    }
+
+    public func pages(_ kind: DocumentKind) -> [PageRecord] {
+        kind == .gcn ? gcnPages : gtPages
+    }
+
+    public mutating func setPages(_ pages: [PageRecord], kind: DocumentKind) {
+        if kind == .gcn { gcnPages = pages } else { gtPages = pages }
+    }
+
+    public var displayName: String {
+        if let serial, serialStatus.isNamed { return serial.description }
+        switch serialStatus {
+        case .pending: return "Đang đọc số seri…"
+        case .suggested: return suggestion.map { "\($0.description)?" } ?? "Chưa có tên"
+        default: return "Chưa có tên"
+        }
+    }
+}
+
+public struct Batch: Codable, Identifiable, Hashable, Sendable {
+    public static let currentSchema = 1
+
+    public var schemaVersion: Int
+    public let id: UUID
+    public var name: String
+    public let createdAt: Date
+    public var updatedAt: Date
+    public var exportedAt: Date?
+    public var cases: [CaseRecord]
+
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
+        schemaVersion = Self.currentSchema
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        updatedAt = createdAt
+        exportedAt = nil
+        cases = []
+    }
+
+    public var pageCount: Int { cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count } }
+}
+
+/// Một trang chờ lưu: JPEG, hoặc PDF một trang giữ nguyên dữ liệu ảnh từ iPhone.
+public struct PagePayload: Sendable {
+    public let data: Data
+    public let fileExtension: String
+    public let width: Int
+    public let height: Int
+
+    public init(data: Data, fileExtension: String, width: Int, height: Int) {
+        self.data = data
+        self.fileExtension = fileExtension
+        self.width = width
+        self.height = height
+    }
+
+    public init(jpeg: Data, width: Int, height: Int) {
+        self.init(data: jpeg, fileExtension: "jpg", width: width, height: height)
+    }
+}
+
+public enum SmartDocError: LocalizedError, Equatable {
+    case batchNotFound
+    case caseNotFound
+    case pageNotFound
+    case duplicateSerial(String)
+    case unsupportedSchema(Int)
+    case exportBlocked(String)
+    case emptyBatch
+    case invalidImage
+    case storageFull
+    case zipTooLarge
+    case noScanData
+    case damagedManifest
+    case destinationExists(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .batchNotFound: return "Không tìm thấy lô."
+        case .caseNotFound: return "Không tìm thấy hồ sơ."
+        case .pageNotFound: return "Không tìm thấy trang."
+        case .duplicateSerial(let s): return "Số seri \(s) đã có trong lô này."
+        case .unsupportedSchema(let v): return "Dữ liệu được tạo bởi phiên bản mới hơn (schema \(v))."
+        case .exportBlocked(let reason): return reason
+        case .emptyBatch: return "Lô chưa có hồ sơ."
+        case .invalidImage: return "Ảnh không hợp lệ."
+        case .storageFull: return "Bộ nhớ đã đầy."
+        case .zipTooLarge: return "Lô quá lớn để nén ZIP."
+        case .noScanData: return "Không nhận được dữ liệu quét."
+        case .damagedManifest: return "Dữ liệu của lô bị hỏng."
+        case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
+        }
+    }
+}
