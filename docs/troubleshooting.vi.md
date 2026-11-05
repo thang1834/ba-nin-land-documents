@@ -2,7 +2,7 @@
 
 ## Menu không có iPhone, hoặc mục quét bị xám
 
-1. Kiểm tra cùng Apple Account, bật Wi-Fi và Bluetooth, iPhone ở gần Mac.
+1. Kiểm tra cùng Apple Account, bật Wi-Fi và Bluetooth, iPhone ở gần Mac. Giữ phím Option khi bấm nút để xem đủ menu.
 2. Trong app, nhấn **Không thấy iPhone trong menu?**. Finder mở thư mục `Nhận từ iPhone`.
 3. Trong thư mục đó, bấm chuột phải vào vùng trống → **Insert from iPhone** → **Scan Documents**.
 4. Nhấn Lưu trên iPhone. File về thư mục này sẽ tự vào app, đúng như quét bằng nút.
@@ -49,8 +49,15 @@ Làm một lần trong Google Cloud Console:
 
 1. Tạo project, bật **Google Drive API**.
 2. Tạo OAuth consent screen loại External, thêm tài khoản của bạn làm test user. Muốn đăng nhập không hết hạn sau 7 ngày thì Publish.
-3. Tạo OAuth client loại **iOS**, Bundle ID `com.stephhoang.smartdocscanner`.
-4. Dán Client ID vào Cài đặt của app.
+3. Tạo OAuth client loại **Desktop app**.
+4. Dán Client ID vào Cài đặt của app. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
+
+Mức quyền trong Cài đặt:
+
+| Mức | App thấy gì | Đánh đổi |
+| --- | --- | --- |
+| Tối thiểu (mặc định) | Thư mục bạn chọn trong Google Picker và file app tạo | Có thể không thấy file đồng nghiệp tải lên, nên có thể không phát hiện được trùng với họ |
+| Toàn bộ Drive | Mọi file của tài khoản | So trùng được với đồng nghiệp, nhưng cấp quyền rộng hơn nhiều |
 
 ## Ở đâu lưu gì
 

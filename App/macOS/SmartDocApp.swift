@@ -45,10 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Không đăng ký thì AppKit không hỏi responder về ảnh và mục Continuity Camera không bật.
         let accepted = NSImage.imageTypes.map { NSPasteboard.PasteboardType(rawValue: $0) } + ScanImport.pasteboardTypes
         NSApp.registerServicesMenuSendTypes([], returnTypes: accepted)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ContinuityMenu.install() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { ContinuityMenu.shared.register() }
     }
-
-    func applicationDidBecomeActive(_ notification: Notification) { ContinuityMenu.install() }
 
     /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, nên hỏi trước khi thoát.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

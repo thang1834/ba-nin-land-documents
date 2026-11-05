@@ -11,7 +11,8 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Tiền tố một chữ luôn cần xác nhận | Mọi ca đọc sai đều ở nhóm này, số phiếu không tách được |
 | Tên chuẩn `<CHỮ> <SỐ>-GCN.pdf` | Theo các lô mới nhất 04–05/11 |
 | Đích quét chốt lúc bắt đầu | Đổi lô trong lúc chờ GT không được làm mất bản quét |
-| Giữ `NSTextView` ẩn làm bộ nhận | Apple nêu `NSTextView` được hỗ trợ sẵn Continuity Camera |
+| Gán tạm `mainMenu` để AppKit nhận mục Continuity Camera | Đo bằng app tối giản: pop-up và mục chèn muộn đều bị xám; mục có mặt lúc gán `mainMenu` mới được mở rộng |
+| Một thiết bị thì vào thẳng Scan Documents | Quét hàng chục hồ sơ mỗi buổi; giữ Option để xem đủ menu |
 | Có thư mục nhận từ Finder | Đường dự phòng nếu menu trong app không hiện iPhone |
 | Không tự xóa lô theo thời gian | Mất hồ sơ nghiêm trọng hơn giữ thêm vài ngày |
 | Xuất đè cần xác nhận, bản cũ vào Thùng rác | Không bao giờ xóa bản xuất cũ mà không có đường khôi phục |
@@ -19,6 +20,7 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Ký Apple Development | Đủ cho máy này. Máy khác cần Developer ID, chưa có |
 | Xác thực cập nhật bằng Team ID | SHA-256 chỉ phát hiện hỏng, không chứng minh nguồn gốc |
 | Tải PDF rời vào thư mục ngày, không tải ZIP | Theo đúng quy ước đang có trên Drive |
-| Scope `drive` đầy đủ | `drive.file` không ghi được vào thư mục app không tạo |
-| Client OAuth loại iOS + PKCE | Không có client secret trong app |
+| Mặc định `drive.file` + Google Picker, `drive` chỉ bật khi người dùng tự chọn | `drive.file` không nhạy cảm, `drive` là restricted scope. Google không nêu Picker có cho thấy file của người khác không, nên mức chống trùng phải đo thật |
+| Client OAuth Desktop, loopback, PKCE | Google khuyến nghị cho macOS. Secret là tùy chọn |
+| Đánh dấu xuất và tải lên theo revision | Thời gian không cho biết file trên đĩa ứng với bản nào, và mất phần lẻ giây khi lưu |
 | Không ghi đè, không xóa trên Drive | Thư mục dùng chung nhiều người |

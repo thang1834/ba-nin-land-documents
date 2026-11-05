@@ -79,11 +79,14 @@ public struct DriveUploader: Sendable {
     let client: DriveClient
     let rootFolderID: String
     let journalURL: URL
+    let sleeper: DriveClient.Sleeper
 
-    public init(client: DriveClient, rootFolderID: String, journalURL: URL) {
+    public init(client: DriveClient, rootFolderID: String, journalURL: URL,
+                sleeper: @escaping DriveClient.Sleeper = { try await Task.sleep(for: .seconds($0)) }) {
         self.client = client
         self.rootFolderID = rootFolderID
         self.journalURL = journalURL
+        self.sleeper = sleeper
     }
 
     public static func md5(of url: URL) throws -> String {
@@ -120,18 +123,34 @@ public struct DriveUploader: Sendable {
             .sorted { ($0.ownedByMe == true ? 0 : 1, $0.createdTime ?? "") < ($1.ownedByMe == true ? 0 : 1, $1.createdTime ?? "") }
     }
 
+    /// Tìm hoặc tạo thư mục ngày. Tạo mới không lặp lại được an toàn: phản hồi mất thì máy chủ có thể
+    /// đã tạo rồi, nên luôn đọc lại trước khi tạo lần nữa.
+    private func ensureDayFolder(name: String) async throws -> [DriveItem] {
+        var lastError: Error = DriveError.folderNotFound
+        for attempt in 0..<3 {
+            let found = try await dayFolders(name: name)
+            if !found.isEmpty { return found }
+            do {
+                _ = try await client.createFolder(name: name, parent: rootFolderID)
+                // Người khác có thể tạo cùng lúc: đọc lại rồi mới chọn.
+                return try await dayFolders(name: name)
+            } catch DriveError.network {
+                lastError = DriveError.network
+            } catch let DriveError.server(code) where code >= 500 || code == 429 {
+                lastError = DriveError.server(code)
+            }
+            try await sleeper(Double(attempt + 1))
+        }
+        throw lastError
+    }
+
     public func upload(files: [URL], dayName: String,
                        progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport {
         _ = try await checkAccess()
         var report = UploadReport()
         report.dayFolderName = dayName
 
-        var folders = try await dayFolders(name: dayName)
-        if folders.isEmpty {
-            _ = try await client.createFolder(name: dayName, parent: rootFolderID)
-            // Người khác có thể tạo cùng lúc: đọc lại rồi mới chọn.
-            folders = try await dayFolders(name: dayName)
-        }
+        let folders = try await ensureDayFolder(name: dayName)
         guard let target = folders.first else { throw DriveError.folderNotFound }
 
         var existing: [String: [DriveItem]] = [:]

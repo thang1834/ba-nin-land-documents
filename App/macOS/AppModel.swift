@@ -231,14 +231,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Bản quét đến dưới dạng attachment.
-    func receive(data: Data, name: String) {
-        do {
-            let isPDF = name.lowercased().hasSuffix(".pdf") || data.starts(with: Data("%PDF".utf8))
-            receive(pages: isPDF ? try ScanImport.payloads(fromPDF: data) : [try ScanImport.payload(fromImage: data)])
-        } catch { show(error) }
-    }
-
     func receive(files: [URL]) {
         do {
             receive(pages: try files.flatMap { try ScanImport.payloads(fromFile: $0) })
@@ -457,14 +449,20 @@ final class AppModel: ObservableObject {
 
     // MARK: Xuất lô
 
-    func noteUploaded(_ id: UUID) {
+    /// `revision` là bản đã tải lên, không phải bản hiện tại.
+    func noteUploaded(_ id: UUID, revision: Int) {
         Task {
-            do { replace(try await store.markUploaded(id)) } catch { show(error) }
+            do { replace(try await store.markUploaded(id, revision: revision)) } catch { show(error) }
         }
     }
 
     func exportCurrent() {
         guard let batch = currentBatch else { return }
+        // Xuất lại sẽ thay file đang được đọc để tải lên.
+        guard !uploadInProgress else {
+            alert = AppAlert(title: "Đang tải lên Drive", message: "Hãy chờ tải xong rồi xuất lại.")
+            return
+        }
         let check = BatchExporter.check(batch)
         guard check.canExport else {
             alert = AppAlert(title: "Chưa xuất được lô \(batch.name)", message: check.blockers.joined(separator: "\n"))
@@ -489,7 +487,8 @@ final class AppModel: ObservableObject {
                 let result = try await BatchExporter.export(batch: batch, store: store, destination: destination, conflict: conflict, progress: { value in
                     Task { @MainActor in AppModel.shared.exportProgress = value }
                 })
-                replace(try await store.markExported(batch.id))
+                // Chốt theo bản đã đem đi xuất: hồ sơ sửa trong lúc xuất vẫn được báo là đã đổi.
+                replace(try await store.markExported(batch.id, revision: batch.revision))
                 say("Đã xuất \(result.fileCount) file vào \(destination.lastPathComponent).")
                 if let kept = result.keptBackup {
                     alert = AppAlert(title: "Bản xuất cũ chưa vào được Thùng rác", message: "Bản cũ vẫn được giữ tại:\n\(kept.path)")

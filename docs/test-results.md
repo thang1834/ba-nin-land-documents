@@ -55,14 +55,14 @@ Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
 
 Đã chạy với máy chủ giả trong bộ nhớ: tạo và dùng lại thư mục ngày, chống trùng, xung đột, rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng, token hết hạn, thiếu quyền, hết dung lượng, MD5 sai. Đều PASS.
 
-Đăng nhập Google thật và tải thật: BLOCKED, cần OAuth Client ID.
+Đăng nhập Google thật và tải thật: BLOCKED, cần OAuth Client ID. Mức chống trùng ở quyền tối thiểu chưa đo được cho tới khi đăng nhập thật.
 
 ## Trạng thái phần cứng và người thật
 
 | ID | Ca | Trạng thái | Lý do |
 | --- | --- | --- | --- |
 | P0-T01, P0-T02 | Độ phân giải Scan Documents | NOT RUN | Cần quét bằng iPhone |
-| P0-T03 | App nhận bản quét thật | NOT RUN | Xem mục bên dưới |
+| P0-T03 | App nhận bản quét thật | NOT RUN | Đã gọi được máy quét, chưa có ai quét trên iPhone |
 | P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
 | P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
 | P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
@@ -70,8 +70,12 @@ Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
 | P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
 | P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |
 
-## Vấn đề mở: menu iPhone trong app
+## Menu iPhone trong app
 
-Menu hiện ra nhưng mục iPhone còn bị xám ở bản build thử (ký ad-hoc, chạy trực tiếp). TextEdit trên cùng máy có mục này, nên macOS đã thấy iPhone. Bản ký thật mở qua LaunchServices chưa thử được vì lần thử đó bị dừng. Đường dự phòng đã chạy: thư mục `Nhận từ iPhone` với file giả, GCN và GT vào đúng một hồ sơ, file nguồn bị xóa sau khi lưu.
+Đã sửa. Đo bằng app AppKit tối giản: AppKit chỉ mở rộng mục Continuity Camera nếu mục có mặt lúc gán `NSApp.mainMenu`; pop-up và mục chèn muộn đều bị xám.
+
+Trên app thật: bấm Quét hồ sơ mới, macOS hiện hộp thoại quét tài liệu bằng iPhone. Chưa có ai quét trên iPhone nên phần nhận bản quét thật vẫn NOT RUN.
+
+Đường dự phòng đã chạy với file giả: thư mục `Nhận từ iPhone`, GCN và GT vào đúng một hồ sơ, file nguồn bị xóa sau khi lưu.
 
 `~/Library/Logs/SmartDocScanner/continuity.log` ghi trạng thái menu và kiểu dữ liệu nhận được, không có nội dung hồ sơ.

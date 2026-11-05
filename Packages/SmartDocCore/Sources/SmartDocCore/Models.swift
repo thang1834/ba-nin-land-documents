@@ -91,6 +91,11 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public var exportedAt: Date?
     /// Lần cuối mọi file của lô đã có trên Drive đúng nội dung.
     public var driveUploadedAt: Date?
+    /// Tăng mỗi lần nội dung lô đổi. Không dùng thời gian vì không biết file trên đĩa ứng với bản nào.
+    public var revision: Int
+    /// Revision của đúng bản đã đem đi xuất, chốt lúc bắt đầu xuất.
+    public var exportedRevision: Int?
+    public var uploadedRevision: Int?
     public var cases: [CaseRecord]
 
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
@@ -100,16 +105,38 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         updatedAt = createdAt
         exportedAt = nil
+        revision = 0
         cases = []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, id, name, createdAt, updatedAt, exportedAt, driveUploadedAt
+        case revision, exportedRevision, uploadedRevision, cases
+    }
+
+    /// Lô tạo trước khi có revision vẫn đọc được; chúng được coi là chưa xuất bản hiện tại.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        exportedAt = try c.decodeIfPresent(Date.self, forKey: .exportedAt)
+        driveUploadedAt = try c.decodeIfPresent(Date.self, forKey: .driveUploadedAt)
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+        exportedRevision = try c.decodeIfPresent(Int.self, forKey: .exportedRevision)
+        uploadedRevision = try c.decodeIfPresent(Int.self, forKey: .uploadedRevision)
+        cases = try c.decode([CaseRecord].self, forKey: .cases)
     }
 
     public var pageCount: Int { cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count } }
 
-    /// Hồ sơ đã đổi sau lần xuất, nên file đã xuất không còn đúng.
-    public var changedSinceExport: Bool {
-        guard let exportedAt else { return true }
-        return updatedAt > exportedAt
-    }
+    /// Hồ sơ đã đổi so với bản đã xuất, nên file trên đĩa không còn đúng.
+    public var changedSinceExport: Bool { exportedRevision != revision }
+
+    /// Bản hiện tại đã có đủ trên Drive.
+    public var isUploaded: Bool { uploadedRevision == revision }
 }
 
 /// Một trang chờ lưu: JPEG, hoặc PDF một trang giữ nguyên dữ liệu ảnh từ iPhone.

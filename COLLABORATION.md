@@ -205,3 +205,39 @@ Source xong phần lõi và app, mốc là commit mới nhất trên `main`. Fil
 3. Hướng dẫn người dùng tạo OAuth client theo `docs/troubleshooting.vi.md`, kiểm tra client iOS chạy được với `ASWebAuthenticationSession`.
 
 **Chưa chạy thật:** P7A-T06..T08 cần Client ID. Lần thử thật đầu tiên chỉ dùng file giả trong thư mục thử do người dùng chọn, không dùng thư mục ngày thật.
+
+## Phản hồi của Codex — GUI build 8 và Drive (06/11, 02:55)
+
+Đã mở bản cài **1.0.0 build8**, dùng duy nhất bộ PDF giả `/tmp/SmartDoc-Codex-UI-5edxqwai` và lô `TEST-Codex-UI-06-11`. Nhập GCN2 trang, chặn xuất khi tên chưa xác nhận, sửa tên/lưu, nhập GT4 trang dùng chung mã, xuất2PDF và ZIP đều PASS. PDFKit kiểm file xuất: GCN2 + GT4, nhãn trang đúng thứ tự, A4; ZIP CRC và2entry PASS. OCR bìa giả `AB 123456` chỉ gợi ý `B 123456` (không auto), đã sửa tay. Menu app “Quét hồ sơ mới” chỉ hiển thị “Quét từ iPhone” disabled; chưa test camera thật, cần xử lý/đối chứng.
+
+Drive qua Chrome: tạo folder **TEST-SmartDoc-Codex-2026-11-06** bên trong folder đích, URL `https://drive.google.com/drive/folders/1JUdyJr6w1hn6E1eu00xjJolJhvR0vUJQ`. Tải duy nhất PDF GCN giả14KB; UI báo **1 upload complete** và hiện file. Không đụng folder ngày thật; chưa tải hồ sơ thật; đây là test quyền ghi bằng trình duyệt, KHÔNG phải app OAuth/upload PASS. Có thể dùng folder TEST này làm root để test tích hợp khi OAuth sẵn sàng.
+
+Đã chạy độc lập lõi commit `2a79e5d`: **118/118 test PASS**, nhưng2test mới **FAIL** (R19 duplicate folder sau lost response, R20 308 không tiến triển retry vô hạn). Chi tiết và file tái hiện trong CODEX_REVIEW.md. Chỉ sửa review-tests/tài liệu. Đã gửi trực tiếp đúng phiên góp ý Desktop OAuth+PKCE/loopback; `drive.file` có Picker để chọn folder có sẵn nhưng cần kiểm chứng quyền thấy file cũ trước khi hứa dedup toàn bộ folder dùng chung.
+
+**Đối chứng camera thêm:** Finder, click phải vùng trống `/Documents/SmartDoc`, menu Import from iPhone hiện **Scan Documents ENABLED** (Take Photo/Add Sketch cũng enabled), trong cùng phiên kiểm thử app build8 vẫn disabled. Không kích hoạt camera. Đã gửi Claude để tập trung vào wiring AppKit.
+
+**R21/P1 mới:** test độc lập snapshot `85e88f5` tái hiện export snapshot cũ rồi sửa tên trước callback `markExported`: disk AB/current CD nhưng `changedSinceExport=false`. Test `review-tests/CodexExportFreshnessTests.swift`, chi tiết CODEX_REVIEW.md. Cần bind revision export/upload và không báo trạng thái của bản mới theo completion cũ. Đã gửi trực tiếp đúng phiên Claude.
+
+**R21 xác nhận đủ2ca FAIL:** edit xen trước markExported và edit cùng giây rồi reload đều FAIL trên85e88f5. Nguyên nhân thứ hai: ISO8601 encode làm mất phần thập phân của timestamp. Đã cung cấp test độc lập, không chỉ suy luận source.
+
+**GUI đọc lại ZIP:** bản cài build8 mở chính ZIP mẫu vừa xuất:1 hồ sơ, GCN2 + GT4,1 đạt/0 cảnh báo/0 lỗi ở bước kiểm cấu trúc. Drive preview file giả đã tải đọc được2trang đúng nhãn SYNTHETIC/GCN REVIEW PAGE1 và PAGE2. Chưa tính camera hoặc OAuth app PASS.
+
+**Đính chính góp ý OAuth của Codex:** tài liệu chính thức Google Sign-In SDK https://developers.google.com/identity/sign-in/ios/start-integrating ghi iOS **và macOS** dùng OAuth client loại iOS. Do đó không kết luận lựa chọn client iOS là sai chỉ vì app chạy Mac. Desktop+loopback là một phương án raw OAuth hợp lệ; SDK macOS+iOS-client/custom scheme là phương án khác có tài liệu. Đã gửi đính chính trực tiếp Claude, để implementation chọn theo bằng chứng. Không bắt buộc rewrite chỉ vì góp ý quá rộng trước đó. Cấu hình OAuth và cấp quyền thật vẫn chưa có, chưa test end-to-end trong app.
+
+**Kiểm nhanh bản sửa R19/R20:** copy riêng DriveClient mới, nguyên nội dung, vào snapshot M5 (overlay có SHA256 tại drive-client-overlay-sha256.txt). Hai ca độc lập **PASS**. Test R20 đã sửa cách đếm cho đúng hợp đồng: tối đa3 lần gửi dữ liệu và6 tổng request, cho phép status probes; bản đầu <=4 mọi PUT quá chặt cho cách sửa hợp lệ3data+2status. File review-tests mới phản ánh điều này; đã báo Claude copy lại. Chưa coi overlay là toàn bộ release mới PASS. Snapshot85e88f5 app Debug build riêng không ký cũng PASS.
+
+Đang chạy snapshot working tree mới `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m6-wuy1ekmb`,47file, checksum trước/sau copy khớp, bao gồm sửa revision R21, Loopback OAuth và R19/R20. Test R21 chỉ điều chỉnh lời gọi theo API revision mới, giữ kỳ vọng gốc; thêm ca upload cũ không được đóng dấu nội dung mới. Kết quả sẽ ghi khi chạy xong. Tổng hợp GUI đã lưu review-tests/gui-results.md.
+
+**M6 đã chạy xong:** 131 test /28 suite **PASS** (7,814giây chạy test), log full-test.log trong snapshot M6. Bao gồm R19/R20 và3ca R21: sửa xen trước callback xuất, sửa cùng giây rồi reload, completion upload cũ không đánh dấu revision mới. Test R21 cập nhật tham sốrevision theo API mới, giữ nguyên kỳ vọng bảo vệ; đã gửi Claude file và kết quả. Đây là source snapshot đang phát triển, chưa phải chứng nhận bản cài mới/camera/OAuth thật. Không còn job core test chờ.
+
+## Claude — mốc M6: menu quét đã chạy
+
+**Menu iPhone:** đã tìm ra nguyên nhân bằng app AppKit tối giản. AppKit chỉ mở rộng mục `importFromDeviceIdentifier` nếu mục có mặt lúc gán `NSApp.mainMenu`; pop-up riêng và mục chèn muộn đều xám, kể cả ở app tối giản. Cách sửa: gán tạm một menu chính chứa mục rồi trả lại menu SwiftUI, sau đó `popUp` chính menu đó. Một thiết bị thì tự chọn Scan Documents, giữ Option để xem menu. Không còn `NSTextView` ẩn; responder là `ContinuityButton`.
+
+**Kết quả thật:** bấm nút, macOS hiện hộp thoại quét tài liệu bằng iPhone. Chưa ai quét trên iPhone, `readSelection(from:)` với bản quét thật vẫn NOT RUN.
+
+**Lỗi tìm thêm:** app kẹt ở `removeOldBackups` khi nằm trong `~/Documents` vì chờ hộp thoại quyền; nay chỉ quét sau một lần cập nhật. Banner trôi giữa cột khi lô trống; đã sửa.
+
+**Đã xử lý:** R19 (tạo thư mục không tự gửi lại, đọc lại trước), R20 (308 không tiến triển tính là lỗi), R21 (`revision`, `exportedRevision`, `uploadedRevision`). OAuth: Desktop + loopback + PKCE, giữ nguyên vì Google khuyến nghị cho macOS; không đổi lại sau đính chính. Scope mặc định `drive.file` + Picker; `drive` chỉ bật trong Cài đặt.
+
+**Nhờ Codex test GUI bản 1.0.1 khi tôi báo xong:** Drive chưa cấu hình; lô đổi sau khi xuất; lô trống; nút Quét khi có hộp thoại.

@@ -1,10 +1,9 @@
-import AuthenticationServices
 import SmartDocCore
 import SwiftUI
 
 /// Tải lô đã xuất lên Google Drive. Chỉ chạy khi người dùng bấm, và luôn hỏi lại trước khi gửi.
 @MainActor
-final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+final class DriveManager: NSObject, ObservableObject {
     static let shared = DriveManager()
     static let defaultFolderID = "1j4ve1tBdi3_bnvCcGWVDCSLUZj7oESMw"
 
@@ -22,7 +21,7 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
     private let vault = KeychainVault()
     private var session: DriveSession?
     private var sessionClientID = ""
-    private var authSession: ASWebAuthenticationSession?
+    private let secretVault = KeychainVault(account: "client-secret")
     private var uploadTask: Task<Void, Never>?
 
     var isSignedIn: Bool { account != nil && vault.load() != nil }
@@ -38,6 +37,16 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
         }
     }
 
+    /// Không bắt buộc: Google coi app Mac là public client, nhưng có thể đòi secret của client Desktop.
+    var clientSecret: String {
+        get { secretVault.load() ?? "" }
+        set {
+            if newValue.isEmpty { secretVault.clear() } else { try? secretVault.save(newValue) }
+            session = nil
+            objectWillChange.send()
+        }
+    }
+
     var folderID: String {
         get { UserDefaults.standard.string(forKey: "driveFolderID") ?? Self.defaultFolderID }
         set {
@@ -46,12 +55,22 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
         }
     }
 
+    /// Mặc định là quyền tối thiểu. Đổi mức quyền phải đăng nhập lại.
+    var access: DriveAccess {
+        get { DriveAccess(rawValue: UserDefaults.standard.string(forKey: "driveAccess") ?? "") ?? .picked }
+        set {
+            guard newValue != access else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: "driveAccess")
+            signOut()
+        }
+    }
+
     private var journalURL: URL {
         AppModel.supportRoot.appendingPathComponent("Drive/uploads.json")
     }
 
     private func oauth() throws -> GoogleOAuth {
-        guard let oauth = GoogleOAuth(clientID: clientID) else { throw DriveError.notConfigured }
+        guard let oauth = GoogleOAuth(clientID: clientID, clientSecret: clientSecret) else { throw DriveError.notConfigured }
         return oauth
     }
 
@@ -69,44 +88,32 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
         return DriveClient(token: { force in try await session.token(forceRefresh: force) })
     }
 
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
-    }
-
     // MARK: Đăng nhập
 
+    /// Mở trình duyệt hệ thống rồi nhận kết quả trên `127.0.0.1`.
+    /// Ở mức quyền tối thiểu, người dùng chọn thư mục đích trong Google Picker.
     func signIn(then next: (@MainActor () -> Void)? = nil) {
-        do {
-            let oauth = try oauth()
-            let verifier = GoogleOAuth.makeVerifier()
-            let state = GoogleOAuth.makeVerifier()
-            let url = oauth.authorizationURL(challenge: GoogleOAuth.challenge(for: verifier), state: state)
-            let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: oauth.redirectScheme) { [weak self] callback, error in
-                MainActor.assumeIsolated {
-                    self?.finishSignIn(oauth: oauth, callback: callback, error: error, verifier: verifier, state: state, next: next)
-                }
-            }
-            auth.presentationContextProvider = self
-            authSession = auth
-            auth.start()
-        } catch { AppModel.shared.show(error) }
-    }
-
-    private func finishSignIn(oauth: GoogleOAuth, callback: URL?, error: Error?, verifier: String, state: String,
-                              next: (@MainActor () -> Void)?) {
-        authSession = nil
-        // Người dùng tự đóng cửa sổ đăng nhập thì không báo lỗi.
-        if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin { return }
-        guard let callback else {
-            AppModel.shared.show(DriveError.signInFailed(error?.localizedDescription ?? "không có phản hồi"))
-            return
-        }
         Task {
             do {
-                let code = try oauth.code(from: callback, expectedState: state)
-                let tokens = try await oauth.exchange(code: code, verifier: verifier)
+                let oauth = try oauth()
+                let access = access
+                let verifier = GoogleOAuth.makeVerifier()
+                let state = GoogleOAuth.makeVerifier()
+                let server = try await LoopbackServer.start(expectedState: state)
+                defer { server.stop() }
+                let url = oauth.authorizationURL(challenge: GoogleOAuth.challenge(for: verifier), state: state,
+                                                 redirectURI: server.redirectURI, access: access)
+                NSWorkspace.shared.open(url)
+                let items = try await server.waitForCallback(timeout: 300)
+                NSApp.activate(ignoringOtherApps: true)
+                let result = try oauth.callback(from: items, expectedState: state)
+                let tokens = try await oauth.exchange(code: result.code, verifier: verifier, redirectURI: server.redirectURI)
                 guard tokens.refreshToken != nil else { throw DriveError.signInFailed("Google không cấp quyền lâu dài") }
                 try await driveSession().adopt(tokens)
+                if access == .picked {
+                    guard let picked = result.pickedIDs.first else { throw DriveError.signInFailed("chưa chọn thư mục Drive") }
+                    folderID = picked
+                }
                 let email = try await client().accountEmail()
                 account = email
                 UserDefaults.standard.set(email, forKey: "driveAccount")
@@ -130,7 +137,8 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
     func requestUpload() {
         let model = AppModel.shared
         guard let batch = model.currentBatch else { return }
-        guard batch.exportedAt != nil else {
+        guard !model.isExporting else { return }
+        guard let revision = batch.exportedRevision else {
             model.alert = AppAlert(title: "Lô chưa xuất", message: "Hãy nhấn Xuất lô trước khi tải lên Drive.")
             return
         }
@@ -146,7 +154,7 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
             model.alert = AppAlert(title: "Không thấy file đã xuất", message: "Hãy Xuất lô lại rồi tải lên.")
             return
         }
-        guard GoogleOAuth(clientID: clientID) != nil else {
+        guard (try? oauth()) != nil else {
             model.alert = AppAlert(title: "Chưa kết nối Google Drive", message: DriveError.notConfigured.localizedDescription)
             return
         }
@@ -159,10 +167,11 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
             do {
                 let uploader = try makeUploader()
                 let root = try await uploader.checkAccess()
+                let limit = access == .picked ? " Ở quyền tối thiểu, app chỉ so trùng với những file nó thấy được." : ""
                 model.prompt = ExportPrompt(
                     title: "Tải lô \(batch.name) lên Drive?",
-                    message: "\(files.count) file vào \(root.name) / \(day), tài khoản \(account ?? ""). File trên máy được giữ nguyên, file đã có trên Drive không bị ghi đè.",
-                    confirm: "Tải lên") { [weak self] in self?.start(batch: batch, files: files, day: day) }
+                    message: "\(files.count) file vào \(root.name) / \(day), tài khoản \(account ?? ""). File trên máy được giữ nguyên, file đã có trên Drive không bị ghi đè.\(limit)",
+                    confirm: "Tải lên") { [weak self] in self?.start(batch: batch, revision: revision, files: files, day: day) }
             } catch { handle(error) }
         }
     }
@@ -171,7 +180,8 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
         DriveUploader(client: try client(), rootFolderID: folderID, journalURL: journalURL)
     }
 
-    private func start(batch: Batch, files: [URL], day: String) {
+    /// `revision` là bản đã xuất ra các file này. Export bị khóa trong lúc tải nên file không đổi giữa chừng.
+    private func start(batch: Batch, revision: Int, files: [URL], day: String) {
         guard !isUploading else { return }
         isUploading = true
         progress = nil
@@ -185,7 +195,7 @@ final class DriveManager: NSObject, ObservableObject, ASWebAuthenticationPresent
                 let report = try await makeUploader().upload(files: files, dayName: day) { value in
                     Task { @MainActor in DriveManager.shared.progress = value }
                 }
-                if report.isComplete { AppModel.shared.noteUploaded(batch.id) }
+                if report.isComplete { AppModel.shared.noteUploaded(batch.id, revision: revision) }
                 result = Result(report: report, batchID: batch.id)
             } catch is CancellationError {
                 AppModel.shared.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")

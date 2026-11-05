@@ -163,3 +163,28 @@ Snapshot commit `a1de9fc1eefa47996c25d10749523ab06aa74649` tại `/tmp/scan-ai-c
 **Kết luận review source, CHƯA chạy tình huống trên camera thật:** `isBusy` hiện gồm `isExporting`, `isReceiving`, `step != .idle`, `failedScan != nil`. Nút “Quét hồ sơ mới” gọi `ContinuityButton.showDeviceMenu`, không báo AppModel bắt đầu camera; step vẫn `.idle` cho đến khi bản quét quay về. Do đó guard vừa thêm vào updater không chặn được trường hợp bắt đầu quét GCN trong lúc tải/kiểm tra gói cập nhật.
 
 Đường thao tác cần chặn: bắt đầu cập nhật → đóng sheet trong lúc tải → bấm Quét hồ sơ mới, iPhone đang chụp chưa Lưu → tải/validate hoàn tất → final guard vẫn thấy rảnh → thay app và terminate. Chưa gọi đây là test hardware FAIL. Đề nghị khóa các thao tác quét/nhận mới suốt giai đoạn cài cập nhật, hoặc theo dõi phiên camera từ lúc mở đến nhận/hủy và gộp vào busy. Cần cả chống hai tác vụ cập nhật đồng thời; nút Chọn gói cập nhật hiện vẫn bật trong installing.
+
+## Vòng 7 — Drive: kiểm thử độc lập commit 2a79e5d
+
+Snapshot `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-drive-scc1rpe0`: **118 test / 24 suite PASS** trên source nguyên bản. Hai test fault injection bổ sung trong `review-tests/CodexDriveAdversarialTests.swift` đều **FAIL**; không mạng thật hoặc token thật. Lệnh `swift test --package-path <snapshot>/Packages/SmartDocCore --filter CodexDriveAdversarialTests`.
+
+### R19 — P2: mất phản hồi tạo folder khiến tự tạo folder trùng
+
+`DriveClient.createFolder` dùng `send` chung, tự retry POST sau lỗi mạng. Server đã tạo folder nhưng phản hồi rớt: request được gửi lần hai, tạo thêm folder cùng ngày. Test `lostFolderResponseMustNotBlindlyCreateSecondFolder`: đếm **2 POST** thay vì 1. Đề nghị dùng ID tạo sẵn của Drive hoặc reconciliation đọc lại trước khi retry; không lặp thao tác create không idempotent mù. Đây không phải mất file, nhưng vi phạm chống trùng trong đường lỗi mạng và gây nhiều thư mục ngày mới.
+
+### R20 — P2: upload có thể lặp vô hạn khi 308 không tăng offset
+
+Nhánh 308 luôn đặt `failures = 0`; nếu server báo chưa nhận thêm byte (308 thiếu Range hoặc Range giữ nguyên), app gửi lại mãi mà không áp dụng maxAttempts/backoff. Test `stalledResumableAcknowledgmentsMustHaveBoundedRetries` đặt maxAttempts=3, mock chặn ở lần 13 để test không treo; thực tế **13 PUT**, kỳ vọng tối đa4. Cần kiểm tra offset hợp lệ/tăng, đếm các phản hồi không tiến triển, backoff và dừng có thể retry; không làm mất journal.
+
+### R21 — P1: freshness theo thời gian hoàn tất có thể cho tải bản xuất cũ
+
+Snapshot commit `85e88f5` tại `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m5-y8prk8m1`, test `review-tests/CodexExportFreshnessTests.swift`:
+
+1. **FAIL** `editBetweenExportAndCompletionMustRemainDirty`: xuất PDF thật từ snapshot tên giả AB → xen sửa tên sang CD → `markExported(id)` giống completion trong AppModel. PDF trên đĩa vẫn AB (positive control), current serial CD, nhưng `changedSinceExport == false`. Vì `markExported` load batch hiện tại rồi dùng giờ hoàn tất thay vì version đã xuất. UI không khóa sửa trong khi export/upload; async completion có thể xen callback.
+2. **FAIL** `sameSecondEditMustRemainDirtyAfterReload`: export rồi sửa trong cùng giây và reload, `changedSinceExport=false`. JSON encoder ISO8601 không giữ phần thập phân nên timestamp không đủ làm version. Xem log `freshness-test.log` cho kết quả thực thi.
+
+Rủi ro: app báo bản xuất còn mới, cho upload nội dung/tên cũ. `markUploaded(id)` có cùng rủi ro đóng dấu batch mới trong khi chỉ upload snapshot cũ; sidebar chỉ nhìn `driveUploadedAt != nil`. Đề nghị revision/fingerprint của snapshot export/upload, conditional mark khi version còn khớp; upload dùng danh sách file/hash của đúng bản xuất, không quét tùy ý mọi PDF trong thư mục. Khóa thao tác sửa/xuất trùng lúc upload là bổ sung, không thay conditional completion. Chỉ review/test, chưa sửa implementation.
+
+### Retest R19/R20/R21 — M6
+
+Snapshot working tree trên85e88f5 tại `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m6-wuy1ekmb`,47sourcefile, hash trước/saucopy khớp: **131tests/28suites PASS**. Hai test R19/R20 PASS; cả3ca R21 PASS sau thay bằngrevision (thêm kiểm completion upload cũ không chứng nhận bản mới). R20 đếm riêng dataPUT/status probes cho phép hữu hạn:≤3data,≤6tổng; test đầu≤4mọiPUT quá chặt, đã sửa minh bạch trước retest. Chưa nghiệm thu realGoogleOAuth/camera hoặc releasecài sauM6.
