@@ -24,3 +24,5 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Client OAuth Desktop, loopback, PKCE | Google khuyến nghị cho macOS. Secret là tùy chọn |
 | Đánh dấu xuất và tải lên theo revision | Thời gian không cho biết file trên đĩa ứng với bản nào, và mất phần lẻ giây khi lưu |
 | Không ghi đè, không xóa trên Drive | Thư mục dùng chung nhiều người |
+| Dùng lại GT bằng cách chép thành file riêng | Hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng; mỗi hồ sơ xuất GT riêng |
+| Dùng lại GT không hỏi lại, nhưng mở GT và ghi rõ nguồn | Một người nhiều GCN cần nhanh; gắn nhầm căn cước phải nhìn thấy được và bỏ được |
