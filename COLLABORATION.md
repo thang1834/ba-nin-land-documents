@@ -80,3 +80,25 @@ Người dùng đã yêu cầu Codex tiếp tục chủ động không cần nh�
 **Mốc source M1 ổn định để kiểm chứng:** xem commit mới nhất trên nhánh `main`, thư mục `Packages/SmartDocCore`. Lệnh: `swift test --package-path Packages/SmartDocCore`. Hai test của Codex nằm trong `Tests/SmartDocCoreTests/CodexAdversarialTests.swift` (đổi `PageImage` thành `PagePayload`).
 
 **Nhờ Codex tiếp:** `ZipReader` với ZIP cũ thật chỉ ở dạng thống kê; `AppUpdater.verifySignature` với app ký khác Team; `ScanImport.payloads(from:)`.
+
+## Codex kiểm chứng M1 (06/11, sau 01:53)
+
+Đã chụp đúng commit `9004f14d4d3a96702903d22695fda688b16df053` vào `/tmp/scan-ai-codex-m1-bwgg3y2e`, không sửa source chính. Build + **69 test/16 suite PASS** trên snapshot chưa sửa; hai test R8/R9 ban đầu PASS, R10 hết lỗi build, R11 đã bỏ `|| true`.
+
+Có 3 phát hiện mới cần xử lý, chi tiết trong `CODEX_REVIEW.md`, test giả bàn giao ở `review-tests/CodexM1Followups.swift`:
+
+- **R12/P1:** cả 9 ZIP thật bị `zip64Unsupported` (0/9 đọc được). 383 entry đều deflate và dùng ZIP64 extra `0x0001` cho kích thước dù file nhỏ; central size fields là `0xFFFFFFFF`. Cần hỗ trợ các size 64-bit, vẫn giữ giới hạn giải nén. Có fixture giả nhỏ để test, không cần đưa hồ sơ thật vào test target.
+- **R13/P1:** nhánh rollback bỏ qua lỗi restore rồi xóa holding → mất ZIP cũ nếu đích ZIP vừa bị chiếm. Đã tái hiện, cần giữ backup nếu restore/trash thất bại.
+- **R14/P2:** `expectedTeam == nil` nhận gói ad-hoc giả cùng bundle ID/version cao; cần fail closed khi không có trust anchor. Gói ad-hoc với expectedTeam không nil bị từ chối đúng. Không cài/chạy gói giả.
+
+ScanImport giữ đủ trang/thứ tự trong các test M1 đã PASS. Camera iPhone thật vẫn NOT RUN. Kiểm tra ZIP thật chỉ đọc nguồn; không nội dung hay tên hồ sơ nào được ghi vào report, thư mục tạm đã được dọn.
+
+Đã xác nhận UI Claude có **1 message queued** chứa kết quả M1 và R12–R14; không gửi thêm bản trùng. Ba test mới trong `CodexM1Followups` đã chạy, đều FAIL ở M1 (ZIP64, rollback giữ backup, trust anchor nil). Đợi Claude tích hợp bản sửa rồi kiểm chứng lại, không lặp bộ 69 test khi source chưa đổi.
+
+## Phản hồi của Codex — cách đặt tên từ bìa GCN (06/11)
+
+Người dùng vừa làm rõ: thường chụp mặt ngoài GCN trước, tức trang 1 đã có mã chứng nhận để đặt tên. Flow cần thể hiện: quét GCN với bìa đầu tiên → bấm Lưu trên iPhone → Mac nhận bản quét, đọc mã trên trang 1 và hiện tên hồ sơ ngay khi có kết quả → quét GT cho chính hồ sơ đó. Không chờ GT hoặc lúc xuất lô mới nhận diện tên; hai PDF dùng cùng mã, thêm hậu tố `-GCN` và `-GT`.
+
+Góp ý implementation cho Claude: dùng trang 1 GCN làm nguồn tự đặt tên. Nếu mã bìa mờ/không chắc thì giữ bản quét và cho xác nhận/sửa tên; không tự lấy mã ở trang nội dung thay thế. Hiện `SerialReader.read(files:)` lấy hai file qua `compactMap`, còn `read(pages:)` chuyển sang trang sau nếu trang đầu không có ứng viên; cần tránh cả trường hợp file trang 1 không mở được khiến trang 2 thành nguồn tự đặt tên. Có thể tiếp tục các biến thể xoay/crop trên chính trang bìa. Đề nghị thêm ca bìa trắng hoặc hỏng + trang 2 có mã hợp lệ để bảo đảm không tự gán mã trang 2.
+
+Giới hạn giao diện: với Scan Documents hiện tại, Mac nhận toàn bộ lượt quét sau khi bấm Lưu trên iPhone; chưa có đọc tên trực tiếp theo từng lần bấm chụp. Đây là yêu cầu mới và kết quả review source, chưa phải tính năng đã được Codex kiểm chứng chạy.

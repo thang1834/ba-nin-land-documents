@@ -99,3 +99,29 @@ Chạy `swift test` trên snapshot chưa thay đổi bị lỗi: `DocumentInfo` 
 ### R11 — P2: kiểm tra chuẩn hóa tên có nhánh luôn đúng
 
 `CoreTests.swift:92` kết thúc biểu thức bằng `|| true`, nên ca đó không thể bắt lỗi chuẩn hóa đường dẫn. Bỏ nhánh này và dùng đầu ra kỳ vọng cụ thể; thêm đầu vào `../`, đường dẫn tuyệt đối, khoảng trắng và tên rỗng. Các ca khác của test vẫn có giá trị, nhưng biểu thức này không phải bằng chứng.
+
+## Vòng 4 — xác minh mốc M1 và kiểm tra mở rộng
+
+Commit `9004f14d4d3a96702903d22695fda688b16df053`, snapshot `/tmp/scan-ai-codex-m1-bwgg3y2e`, 16 file. **Build và toàn bộ 69 test/16 suite PASS trên snapshot chưa sửa.** Hai test tái hiện R8/R9 ban đầu nay PASS; R10 đã hết lỗi build; assertion `|| true` của R11 đã được thay. Test bổ sung bên dưới nằm trong `review-tests/CodexM1Followups.swift`; dữ liệu giả hoàn toàn. Không coi 69 test là bằng chứng đã hoàn thành app hoặc mọi nhánh lỗi.
+
+### R12 — P1: cả 9 ZIP thật đều bị từ chối vì dùng kích thước ZIP64
+
+**Đã chạy `ZipReader.extractPDFs` trên 9 ZIP nguồn ở `cds_bn`, chỉ thống kê:** 0 thành công, 9 lỗi `zip64Unsupported`, chưa giải nén PDF nào. Kiểm tra độc lập bằng Python xác nhận có 383 entry PDF, phương thức deflate, tổng 1.068.512.834 byte; không mã hóa, không symlink, không đường dẫn thoát.
+
+Tất cả 383 entry dùng `0xFFFFFFFF` cho hai trường kích thước trong central directory; kích thước thật nằm trong extra field ZIP64 `0x0001`. Đây là ZIP64 được dùng cho file nhỏ, không phải archive vượt giới hạn sản phẩm. Bộ đọc hiện từ chối chúng ngay trong `entries`, nên không đáp ứng yêu cầu mở lô hiện tại.
+
+Đề nghị đọc extra ZIP64 theo các trường sentinel và thứ tự chuẩn, vẫn áp giới hạn entry/tổng byte vào giá trị 64-bit thực; xử lý overflow trước khi chuyển sang Int. Có fixture giả rất nhỏ trong test `readsSmallArchiveWithZIP64Sizes`, đã được Python `zipfile` đọc và kiểm CRC độc lập. Khi sửa, chạy lại cả fixture lẫn 9 ZIP nguồn, chỉ in tổng hợp và xóa bản giải nén tạm.
+
+### R13 — P1: rollback không thành công vẫn xóa bản sao lưu
+
+R8 cơ bản đã sửa, nhưng `BatchExporter.publish` hiện bỏ qua lỗi khôi phục (`try? moveItem`) rồi luôn xóa thư mục `holding`. Nếu đường dẫn ZIP đích bị một tác vụ khác chiếm trong khoảng công bố, move trả bản cũ thất bại và cleanup xóa luôn ZIP cũ.
+
+**Đã tái hiện bằng `publishFault`:** tạo lô/ZIP cũ giả, xuất với `.replace`, cho callback tạo file ZIP tại đích rồi ném lỗi. Export báo lỗi nhưng không còn byte của ZIP cũ ở bất kỳ nơi nào trong thư mục đầu ra. `rollbackMustRetainBackupIfRestoreIsBlocked` FAIL.
+
+Đề nghị chỉ dọn holding khi xác minh mọi file đã khôi phục/đưa vào Thùng rác thành công; nếu không, giữ recovery folder và báo đường dẫn. Nhánh sau thành công cũng không được `try? trashItem` rồi xóa backup chưa chuyển vào Thùng rác được.
+
+### R14 — P2: hai Team ID nil không chứng minh cùng nhà phát hành
+
+`AppUpdater.verifySignature(expectedTeam: nil)` không đặt requirement, rồi chấp nhận gói bất kỳ có `teamID == nil`. Đã tạo app giả trong thư mục tạm (bundle ID giả, version 999), tự ký ad-hoc bằng `codesign -s -`; `AppUpdater.validate` chấp nhận khi danh tính hiện tại có cùng bundle ID và Team nil. Với expectedTeam khác và không nil, gói bị từ chối đúng. Không chạy hay cài app giả.
+
+Điều kiện xảy ra: app hiện tại ký ad-hoc/không có publisher Team và vẫn cho đi qua updater; bản phát hành Apple Development có Team không nil không đi qua nhánh này. Đề nghị từ chối cập nhật tự động khi không có trust anchor, hoặc dùng khóa xác minh release được ghim độc lập. Không coi nil/nil hoặc checksum từ cùng nguồn tải là xác thực nhà phát hành. Test `adHocSignatureDoesNotEstablishPublisherTrust` FAIL ở M1.

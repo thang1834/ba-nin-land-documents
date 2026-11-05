@@ -1,0 +1,547 @@
+import PDFKit
+import SmartDocCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ContentView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updater: UpdateManager
+    @State private var dropTargeted = false
+
+    var body: some View {
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+        } content: {
+            Group {
+                if model.currentBatch != nil {
+                    BatchView()
+                } else if model.currentLotIndex != nil {
+                    LotView()
+                } else {
+                    ContentUnavailableView("Chọn một lô", systemImage: "tray.2")
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 420, ideal: 500)
+        } detail: {
+            if model.currentBatch != nil {
+                CaseDetailView()
+            } else {
+                LotDetailView()
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { model.showOpenPanel() } label: {
+                    Label("Mở ZIP hoặc thư mục", systemImage: "folder")
+                }
+                Button { model.exportCurrent() } label: {
+                    Label("Xuất lô", systemImage: "square.and.arrow.up")
+                }
+                .disabled(model.currentBatch == nil || model.isExporting)
+                Button { updater.check() } label: {
+                    Label("Cập nhật app", systemImage: "arrow.down.circle")
+                }
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .overlay(alignment: .bottom) {
+            if let notice = model.notice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(radius: 4)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.notice)
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { Task { @MainActor in model.open([url]) } }
+                }
+            }
+            return true
+        }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                    .padding(6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .alert(item: $model.alert) { item in
+            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("Đóng")))
+        }
+        .confirmationDialog(model.prompt?.title ?? "", isPresented: Binding(get: { model.prompt != nil }, set: { if !$0 { model.prompt = nil } }), presenting: model.prompt) { prompt in
+            Button(prompt.confirm) { prompt.action() }
+            Button("Hủy", role: .cancel) {}
+        } message: { prompt in
+            Text(prompt.message)
+        }
+        .sheet(item: $updater.sheet) { _ in UpdateSheet() }
+        .overlay {
+            if model.isExporting {
+                VStack(spacing: 10) {
+                    ProgressView(value: model.exportProgress).frame(width: 220)
+                    Text("Đang xuất lô…")
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+}
+
+// MARK: Thanh bên
+
+struct SidebarView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var renaming: Batch?
+    @State private var newName = ""
+    @State private var deleting: Batch?
+
+    var body: some View {
+        List(selection: $model.selection) {
+            Section("Lô đang làm") {
+                ForEach(model.batches) { batch in
+                    HStack {
+                        Label(batch.name, systemImage: batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
+                        Spacer()
+                        Text("\(batch.cases.count)").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .tag(SidebarItem.batch(batch.id))
+                    .contextMenu {
+                        Button("Đổi tên lô…") {
+                            newName = batch.name
+                            renaming = batch
+                        }
+                        Button("Xóa lô…", role: .destructive) { deleting = batch }
+                    }
+                }
+            }
+            if !model.lots.isEmpty {
+                Section("Đã mở để kiểm tra") {
+                    ForEach(model.lots) { lot in
+                        HStack {
+                            Label(lot.name, systemImage: "doc.text.magnifyingglass")
+                            Spacer()
+                            if lot.report.errorCount > 0 {
+                                Text("\(lot.report.errorCount)").foregroundStyle(.red).monospacedDigit()
+                            }
+                        }
+                        .tag(SidebarItem.report(lot.folder))
+                        .contextMenu { Button("Đóng") { model.close(lot: lot) } }
+                    }
+                }
+            }
+            if model.damagedCount > 0 {
+                Section {
+                    Label("\(model.damagedCount) lô bị hỏng, chưa mở được", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button { model.newBatch() } label: {
+                Label("Lô mới", systemImage: "plus").frame(maxWidth: .infinity)
+            }
+            .padding(10)
+        }
+        .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Tên lô", text: $newName)
+            Button("Lưu") { if let renaming { model.rename(batch: renaming, to: newName) } }
+            Button("Hủy", role: .cancel) {}
+        }
+        .confirmationDialog("Xóa lô \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Xóa lô", role: .destructive) { if let deleting { model.delete(batch: deleting) } }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text("Ảnh trong lô sẽ bị xóa. File đã xuất không bị ảnh hưởng.")
+        }
+    }
+}
+
+// MARK: Lô đang làm
+
+struct StatusBadge: View {
+    let status: SerialStatus
+
+    var body: some View {
+        switch status {
+        case .pending: ProgressView().controlSize(.small).help("Đang đọc số seri")
+        case .auto: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Tự đặt tên")
+        case .confirmed: Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).help("Đã xác nhận")
+        case .suggested: Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange).help("Chờ xác nhận tên")
+        case .missing: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help("Chưa có tên")
+        }
+    }
+}
+
+struct ScanBanner: View {
+    @EnvironmentObject private var model: AppModel
+
+    private var caseName: String {
+        guard case .gt(let id) = model.step else { return "" }
+        return model.currentBatch?.cases.first { $0.id == id }?.displayName ?? ""
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch model.step {
+            case .idle:
+                Text("Bước 1/2: Quét GCN").font(.headline)
+                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true) { model.receive(pasteboard: $0) }
+                Text("Chọn Quét tài liệu trong menu. Camera sẽ mở trên iPhone, quét xong nhấn Lưu.")
+                    .font(.callout).foregroundStyle(.secondary)
+            case .gt:
+                Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
+                HStack {
+                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true) { model.receive(pasteboard: $0) }
+                    Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
+                }
+            case .recapture:
+                Text("Quét lại một trang").font(.headline)
+                HStack {
+                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true) { model.receive(pasteboard: $0) }
+                    Button("Hủy") { model.cancelStep() }.controlSize(.large)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.quaternary.opacity(0.5))
+    }
+}
+
+struct BatchView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScanBanner()
+            Divider()
+            if let batch = model.currentBatch {
+                if batch.cases.isEmpty {
+                    ContentUnavailableView {
+                        Label("Lô \(batch.name) chưa có hồ sơ", systemImage: "doc.viewfinder")
+                    } description: {
+                        Text("Nhấn Quét hồ sơ mới. Bạn cũng có thể kéo PDF vào đây.")
+                    }
+                } else {
+                    List(batch.cases.reversed(), selection: $model.selectedCase) { record in
+                        CaseRow(record: record).tag(record.id)
+                    }
+                    Divider()
+                    footer(batch)
+                }
+            }
+        }
+        .navigationTitle(model.currentBatch?.name ?? "")
+    }
+
+    private func footer(_ batch: Batch) -> some View {
+        let waiting = batch.cases.filter { !$0.serialStatus.isNamed }.count
+        return HStack {
+            Text("\(batch.cases.count) hồ sơ, \(batch.pageCount) trang").monospacedDigit()
+            Spacer()
+            if waiting > 0 {
+                Label("Cần xử lý tên: \(waiting)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            } else {
+                Label("Đã có đủ tên", systemImage: "checkmark.circle").foregroundStyle(.green)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}
+
+struct CaseRow: View {
+    let record: CaseRecord
+
+    var body: some View {
+        HStack(spacing: 10) {
+            StatusBadge(status: record.serialStatus).frame(width: 20)
+            Text(record.displayName).font(.body.monospaced()).lineLimit(1)
+            Spacer()
+            count("GCN", record.gcnPages.count, normal: record.gcnPages.count == 2)
+            count("GT", record.gtPages.count, normal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func count(_ label: String, _ value: Int, normal: Bool) -> some View {
+        Text("\(label) \(value == 0 ? "–" : String(value))")
+            .font(.callout.monospacedDigit())
+            .foregroundStyle(normal ? Color.secondary : Color.orange)
+            .frame(width: 58, alignment: .trailing)
+    }
+}
+
+// MARK: Chi tiết hồ sơ
+
+struct PDFKitView: NSViewRepresentable {
+    let document: PDFDocument?
+    @Binding var pageIndex: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePage
+        view.displaysPageBreaks = false
+        view.backgroundColor = .underPageBackgroundColor
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.pageChanged(_:)),
+                                               name: .PDFViewPageChanged, object: view)
+        return view
+    }
+
+    func updateNSView(_ view: PDFView, context: Context) {
+        context.coordinator.parent = self
+        if view.document !== document {
+            view.document = document
+            view.autoScales = true
+        }
+        if let document, let page = document.page(at: min(pageIndex, max(document.pageCount - 1, 0))), view.currentPage !== page {
+            view.go(to: page)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        var parent: PDFKitView
+        init(_ parent: PDFKitView) { self.parent = parent }
+
+        @objc func pageChanged(_ note: Notification) {
+            guard let view = note.object as? PDFView, let page = view.currentPage, let doc = view.document else { return }
+            let index = doc.index(for: page)
+            if parent.pageIndex != index { DispatchQueue.main.async { self.parent.pageIndex = index } }
+        }
+    }
+}
+
+struct CaseDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var kind: DocumentKind = .gcn
+    @State private var serialText = ""
+    @State private var document: PDFDocument?
+    @State private var pageIndex = 0
+    @State private var confirmDelete = false
+    @State private var confirmDeletePage = false
+    @FocusState private var serialFocused: Bool
+
+    var body: some View {
+        if let record = model.currentCase {
+            VStack(spacing: 0) {
+                serialBar(record)
+                Divider()
+                Picker("", selection: $kind) {
+                    Text("GCN (\(record.gcnPages.count))").tag(DocumentKind.gcn)
+                    Text("GT (\(record.gtPages.count))").tag(DocumentKind.gt)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 240)
+                .padding(10)
+                if document == nil {
+                    ContentUnavailableView {
+                        Label("Chưa có \(kind.rawValue)", systemImage: "doc")
+                    } actions: {
+                        if kind == .gt { Button("Quét GT") { model.beginGT(for: record) } }
+                    }
+                } else {
+                    PDFKitView(document: document, pageIndex: $pageIndex)
+                }
+                Divider()
+                toolbar(record)
+            }
+            .task(id: "\(record.id)-\(kind.rawValue)-\(model.previewVersion)") {
+                serialText = record.serial?.description ?? record.suggestion?.description ?? ""
+                document = await model.previewDocument(for: record, kind: kind)
+                pageIndex = min(pageIndex, max((document?.pageCount ?? 1) - 1, 0))
+            }
+            .onChange(of: model.selectedCase) { pageIndex = 0; kind = .gcn }
+            .confirmationDialog("Xóa hồ sơ \(record.displayName)?", isPresented: $confirmDelete) {
+                Button("Xóa hồ sơ", role: .destructive) { model.delete(record) }
+                Button("Hủy", role: .cancel) {}
+            }
+            .confirmationDialog("Xóa trang này?", isPresented: $confirmDeletePage) {
+                Button("Xóa trang", role: .destructive) {
+                    if let page = currentPage(record) { model.delete(record, kind: kind, page: page) }
+                }
+                Button("Hủy", role: .cancel) {}
+            }
+        } else {
+            ContentUnavailableView("Chọn một hồ sơ để xem", systemImage: "doc.text")
+        }
+    }
+
+    private func currentPage(_ record: CaseRecord) -> PageRecord? {
+        let pages = record.pages(kind)
+        return pages.indices.contains(pageIndex) ? pages[pageIndex] : nil
+    }
+
+    private func serialBar(_ record: CaseRecord) -> some View {
+        HStack(spacing: 10) {
+            StatusBadge(status: record.serialStatus)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(statusText(record.serialStatus)).font(.callout).foregroundStyle(.secondary)
+                TextField("Số seri, ví dụ AB 123456", text: $serialText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.title3.monospaced())
+                    .focused($serialFocused)
+                    .onSubmit { model.setSerial(serialText, for: record) }
+            }
+            Button(record.serialStatus == .suggested ? "Xác nhận" : "Lưu tên") { model.setSerial(serialText, for: record) }
+                .keyboardShortcut(record.serialStatus == .suggested ? .defaultAction : nil)
+                .disabled(serialText.isEmpty || (record.serial?.description == serialText && record.serialStatus.isNamed))
+        }
+        .padding(12)
+    }
+
+    private func statusText(_ status: SerialStatus) -> String {
+        switch status {
+        case .pending: return "Đang đọc số seri…"
+        case .auto: return "Tự đặt tên. Kiểm tra lại nếu cần."
+        case .confirmed: return "Đã xác nhận."
+        case .suggested: return "Chưa chắc chắn. Đối chiếu với GCN rồi xác nhận."
+        case .missing: return "Không đọc được. Hãy nhập số seri."
+        }
+    }
+
+    private func toolbar(_ record: CaseRecord) -> some View {
+        HStack(spacing: 8) {
+            Button { if let page = currentPage(record) { model.rotate(record, kind: kind, page: page) } } label: {
+                Label("Xoay", systemImage: "rotate.right")
+            }
+            Button { if let page = currentPage(record) { model.beginRecapture(record, kind: kind, page: page) } } label: {
+                Label("Quét lại trang", systemImage: "arrow.clockwise")
+            }
+            Button(role: .destructive) { confirmDeletePage = true } label: {
+                Label("Xóa trang", systemImage: "trash")
+            }
+            Spacer()
+            if document != nil {
+                Text("Trang \(pageIndex + 1)/\(record.pages(kind).count)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Button(role: .destructive) { confirmDelete = true } label: { Text("Xóa hồ sơ") }
+        }
+        .disabled(document == nil)
+        .padding(10)
+    }
+}
+
+// MARK: Lô đã mở để kiểm tra
+
+struct LotView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let index = model.currentLotIndex {
+            let lot = model.lots[index]
+            VStack(spacing: 0) {
+                summary(lot)
+                Divider()
+                List(lot.report.cases, selection: $model.selectedReportCase) { item in
+                    ReportRow(item: item).tag(item.id)
+                }
+            }
+            .navigationTitle(lot.name)
+        }
+    }
+
+    private func summary(_ lot: OpenedLot) -> some View {
+        let report = lot.report
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 14) {
+                Label("\(report.okCount) đạt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("\(report.warningCount) cảnh báo", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                Label("\(report.errorCount) lỗi", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+            }
+            .font(.headline.monospacedDigit())
+            if lot.verifying {
+                ProgressView("Đang đọc lại số seri \(lot.verified)/\(report.cases.count)", value: Double(lot.verified), total: Double(max(report.cases.count, 1)))
+                    .font(.callout)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.quaternary.opacity(0.5))
+    }
+}
+
+struct ReportRow: View {
+    let item: CaseReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                Image(systemName: item.hasError ? "xmark.octagon.fill" : item.hasWarning ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(item.hasError ? Color.red : item.hasWarning ? Color.orange : Color.green)
+                    .frame(width: 20)
+                Text(item.displayName).font(.body.monospaced()).lineLimit(1)
+                Spacer()
+                Text("GCN \(item.gcn.map { String($0.pageCount) } ?? "–")").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text("GT \(item.gt.map { String($0.pageCount) } ?? "–")").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            ForEach(item.issues, id: \.self) { issue in
+                Text(issue.message).font(.callout).foregroundStyle(issue.isError ? Color.red : Color.secondary).padding(.leading, 30)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct LotDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var kind: DocumentKind = .gcn
+    @State private var pageIndex = 0
+    @State private var document: PDFDocument?
+
+    private var item: CaseReport? {
+        guard let index = model.currentLotIndex else { return nil }
+        return model.lots[index].report.cases.first { $0.id == model.selectedReportCase }
+    }
+
+    private var url: URL? { kind == .gcn ? item?.gcn?.url : item?.gt?.url }
+
+    var body: some View {
+        if let item {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(item.displayName).font(.title3.monospaced())
+                    Spacer()
+                    Picker("", selection: $kind) {
+                        Text("GCN").tag(DocumentKind.gcn)
+                        Text("GT").tag(DocumentKind.gt)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 160)
+                    if let url {
+                        Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+                            Label("Hiện trong Finder", systemImage: "folder")
+                        }
+                    }
+                }
+                .padding(12)
+                Divider()
+                if document == nil {
+                    ContentUnavailableView("Không có \(kind.rawValue)", systemImage: "doc")
+                } else {
+                    PDFKitView(document: document, pageIndex: $pageIndex)
+                }
+            }
+            .task(id: url) {
+                pageIndex = 0
+                document = url.flatMap { PDFDocument(url: $0) }
+            }
+        } else {
+            ContentUnavailableView("Chọn một hồ sơ để xem", systemImage: "doc.text")
+        }
+    }
+}

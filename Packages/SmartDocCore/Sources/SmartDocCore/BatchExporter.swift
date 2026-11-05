@@ -4,6 +4,8 @@ public struct ExportResult: Sendable {
     public let folder: URL
     public let zip: URL
     public let fileCount: Int
+    /// Bản xuất cũ chưa chuyển được vào Thùng rác; vẫn còn nguyên tại đây.
+    public let keptBackup: URL?
 }
 
 public struct ExportCheck: Sendable {
@@ -90,10 +92,10 @@ public enum BatchExporter {
 
         let zipTmp = working.appendingPathComponent("out.zip.part")
         try ZipWriter.write(files: files, to: zipTmp)
-        try publish(staged: staged, zipTmp: zipTmp, folder: folder, zip: zip, destination: destination,
-                    conflict: conflict, fault: publishFault)
+        let kept = try publish(staged: staged, zipTmp: zipTmp, folder: folder, zip: zip, destination: destination,
+                               conflict: conflict, fault: publishFault)
         progress?(1)
-        return ExportResult(folder: folder, zip: zip, fileCount: files.count)
+        return ExportResult(folder: folder, zip: zip, fileCount: files.count, keptBackup: kept)
     }
 
     private static func refuseExisting(_ folder: URL, _ zip: URL) throws {
@@ -104,8 +106,9 @@ public enum BatchExporter {
 
     /// Công bố thư mục rồi ZIP. `moveItem` không ghi đè nên vẫn an toàn nếu đích vừa xuất hiện.
     /// Lỗi ở bất kỳ bước nào: gỡ phần mới đã đặt và trả bản cũ về chỗ.
+    /// Bản cũ chỉ bị bỏ khi đã biết chắc nó ở nơi an toàn; không thì giữ thư mục sao lưu và báo đường dẫn.
     private static func publish(staged: URL, zipTmp: URL, folder: URL, zip: URL, destination: URL,
-                                conflict: ExportConflict, fault: (@Sendable () throws -> Void)?) throws {
+                                conflict: ExportConflict, fault: (@Sendable () throws -> Void)?) throws -> URL? {
         let fm = FileManager.default
         var moved: [(from: URL, backup: URL)] = []
         var placed: [URL] = []
@@ -128,12 +131,21 @@ public enum BatchExporter {
             placed.append(zip)
         } catch {
             for url in placed { try? fm.removeItem(at: url) }
-            for item in moved.reversed() { try? fm.moveItem(at: item.backup, to: item.from) }
-            try? fm.removeItem(at: holding)
+            var restored = true
+            for item in moved.reversed() {
+                do { try fm.moveItem(at: item.backup, to: item.from) } catch { restored = false }
+            }
+            guard restored else { throw SmartDocError.exportRollbackIncomplete(holding.path) }
+            if !moved.isEmpty { try? fm.removeItem(at: holding) }
             throw error
         }
-        guard !moved.isEmpty else { return }
-        for item in moved { try? fm.trashItem(at: item.backup, resultingItemURL: nil) }
+        guard !moved.isEmpty else { return nil }
+        var trashed = true
+        for item in moved {
+            do { try fm.trashItem(at: item.backup, resultingItemURL: nil) } catch { trashed = false }
+        }
+        guard trashed else { return holding }
         try? fm.removeItem(at: holding)
+        return nil
     }
 }

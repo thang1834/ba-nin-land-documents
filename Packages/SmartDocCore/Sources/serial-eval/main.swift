@@ -23,7 +23,7 @@ for dir in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.
     }
 }
 
-struct Row { let batch: String; let pattern: String; let status: SerialStatus; let correct: Bool; let inCandidates: Bool; let topVotes: Int; let candidateCount: Int; let singleLetter: Bool }
+struct Row { let candidates: [SerialCandidate]; let truth: Serial; let complete: Bool; let batch: String; let pattern: String; let status: SerialStatus; let correct: Bool; let inCandidates: Bool; let topVotes: Int; let candidateCount: Int; let singleLetter: Bool }
 let lock = NSLock()
 var rows: [Row] = []
 let queue = OperationQueue()
@@ -41,7 +41,7 @@ for item in items {
             let pattern = "\(item.truth.letters.count) chữ + \(item.truth.digits.count) số"
             let chosen = r.serial
             lock.lock()
-            rows.append(Row(batch: item.batch, pattern: pattern, status: r.status,
+            rows.append(Row(candidates: r.candidates, truth: item.truth, complete: r.variantsFailed == 0, batch: item.batch, pattern: pattern, status: r.status,
                             correct: chosen == item.truth,
                             inCandidates: r.candidates.contains { $0.serial == item.truth },
                             topVotes: r.candidates.first?.votes ?? 0, candidateCount: r.candidates.count,
