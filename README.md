@@ -17,7 +17,7 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
 | **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, bảy trang gom theo luồng (Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
-Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ ở thanh bên) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
+Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ Sửa danh sách ở thanh bên) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
 ## Cài đặt nhanh (Windows)
 
@@ -29,7 +29,7 @@ pip install -r requirements.txt
 - **LibreOffice** (`C:\Program Files\LibreOffice\program\soffice.exe`): tính lại công thức báo cáo, đọc .xls/.ods.
 - **MicroStation V8i**: chỉ cho trang Bản đồ (đọc .dgn); không có thì các phần khác vẫn chạy.
 - **9router** chạy trên máy OCR (`http://localhost:20128`); khóa đặt trong `.secrets/khoa_api.env` một dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx`). OCR chỉ chạy ở máy có 9router; Tesseract đang tắt.
-- Sau khi clone: tạo địa bàn bằng nút ＋ ở thanh bên giao diện, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
+- Sau khi clone: tạo địa bàn bằng nút ＋ Thêm (ô Phường / xã) ở thanh bên giao diện, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
 
 Đầy đủ (Tesseract tùy chọn, client OAuth của kho): [docs/cai-dat.md](docs/cai-dat.md).
 
@@ -103,7 +103,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1018 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1019 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
