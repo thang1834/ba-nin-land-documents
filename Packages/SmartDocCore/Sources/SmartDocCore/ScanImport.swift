@@ -47,10 +47,12 @@ public enum ScanImport {
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
 
-    /// Ảnh đơn (Take Photo, kéo thả). Ảnh chụp có nền được cắt và nắn; không tìm thấy tài liệu thì giữ nguyên.
-    public static func payload(fromImage data: Data, crop: Bool = true) throws -> PagePayload {
+    /// Ảnh đơn (Take Photo, kéo thả, Camera trên bàn). Ảnh chụp có nền được cắt và nắn; không chắc thì giữ toàn ảnh.
+    /// `rotation` tính theo chiều kim đồng hồ, áp dụng trước khi cắt để đọc seri thấy đúng chiều.
+    public static func payload(fromImage data: Data, crop: Bool = true, rotation: Int = 0) throws -> PagePayload {
         guard let decoded = ImageTools.decode(data, maxEdge: 8192) else { throw SmartDocError.invalidImage }
-        let image = crop ? (DocumentCrop.crop(decoded) ?? decoded) : decoded
+        guard let turned = ImageTools.rotated(decoded, degrees: rotation) else { throw SmartDocError.invalidImage }
+        let image = crop ? (DocumentCrop.crop(turned) ?? turned) : turned
         guard let jpeg = jpegData(image) else { throw SmartDocError.invalidImage }
         return PagePayload(jpeg: jpeg, width: image.width, height: image.height)
     }
@@ -94,8 +96,7 @@ public enum DocumentCrop {
         let request = VNDetectDocumentSegmentationRequest()
         try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
         guard let quad = request.results?.first, quad.confidence >= 0.8 else { return nil }
-        let area = quadArea(quad)
-        guard area > 0.1, area < 0.9 else { return nil }
+        guard isSafe(corners: [quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft]) else { return nil }
         let w = CGFloat(image.width), h = CGFloat(image.height)
         func point(_ p: CGPoint) -> CIVector { CIVector(x: p.x * w, y: p.y * h) }
         guard let filter = CIFilter(name: "CIPerspectiveCorrection") else { return nil }
@@ -107,11 +108,36 @@ public enum DocumentCrop {
         return filter.outputImage.flatMap { context.createCGImage($0, from: $0.extent) }
     }
 
-    private static func quadArea(_ q: VNRectangleObservation) -> CGFloat {
-        let pts = [q.topLeft, q.topRight, q.bottomRight, q.bottomLeft]
+    /// Góc theo thứ tự quanh tứ giác, tọa độ 0...1. Chỉ cắt khi chắc không mất nội dung:
+    /// góc sát mép ảnh thường là giấy nằm ngoài khung, tứ giác méo mạnh thường là nhận sai.
+    public static func isSafe(corners: [CGPoint]) -> Bool {
+        guard corners.count == 4 else { return false }
+        let margin: CGFloat = 0.01
+        guard corners.allSatisfy({ $0.x >= margin && $0.x <= 1 - margin && $0.y >= margin && $0.y <= 1 - margin }) else { return false }
+        let area = quadArea(corners)
+        guard area > 0.1, area < 0.9, isConvex(corners) else { return false }
+        func length(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+        let top = length(corners[0], corners[1]), bottom = length(corners[3], corners[2])
+        let left = length(corners[0], corners[3]), right = length(corners[1], corners[2])
+        guard max(top, bottom) > 0, max(left, right) > 0 else { return false }
+        return min(top, bottom) / max(top, bottom) >= 0.6 && min(left, right) / max(left, right) >= 0.6
+    }
+
+    private static func isConvex(_ pts: [CGPoint]) -> Bool {
+        var sign: CGFloat = 0
+        for i in 0..<pts.count {
+            let a = pts[i], b = pts[(i + 1) % pts.count], c = pts[(i + 2) % pts.count]
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            guard cross != 0 else { return false }
+            if sign == 0 { sign = cross } else if (sign > 0) != (cross > 0) { return false }
+        }
+        return true
+    }
+
+    private static func quadArea(_ pts: [CGPoint]) -> CGFloat {
         var sum: CGFloat = 0
-        for i in 0..<4 {
-            let a = pts[i], b = pts[(i + 1) % 4]
+        for i in 0..<pts.count {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
             sum += a.x * b.y - b.x * a.y
         }
         return abs(sum) / 2

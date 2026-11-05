@@ -1,0 +1,263 @@
+import Combine
+import Foundation
+
+/// Nơi đợt chụp đang ghi vào. Hồ sơ mới chưa có `caseID` cho tới khi trang đầu lưu xong.
+public struct DeskPlan: Equatable, Sendable {
+    public let batchID: UUID
+    public private(set) var caseID: UUID?
+    public private(set) var kind: DocumentKind
+    /// Loại giấy mở đầu của mỗi hồ sơ mới, gồm cả GT trước.
+    public let firstKind: DocumentKind
+
+    public init(batchID: UUID, first kind: DocumentKind = .gcn) {
+        self.batchID = batchID
+        self.kind = kind
+        firstKind = kind
+    }
+
+    /// Chụp tiếp cho hồ sơ đã có, ví dụ hồ sơ đang chờ GCN.
+    public init(batchID: UUID, caseID: UUID, kind: DocumentKind) {
+        self.batchID = batchID
+        self.caseID = caseID
+        self.kind = kind
+        firstKind = .gcn
+    }
+
+    public var target: ScanTarget {
+        guard let caseID else {
+            return kind == .gcn ? .newCase(batchID: batchID) : .newCaseFromGT(batchID: batchID)
+        }
+        return kind == .gcn ? .gcn(batchID: batchID, caseID: caseID) : .gt(batchID: batchID, caseID: caseID)
+    }
+
+    mutating func didSave(caseID: UUID) { self.caseID = caseID }
+    mutating func show(_ kind: DocumentKind) { self.kind = kind }
+
+    mutating func nextCase() {
+        caseID = nil
+        kind = firstKind
+    }
+}
+
+/// Ảnh đã chụp nhưng chưa lưu được, luôn đi kèm đích đã chốt lúc bấm chụp.
+public struct DeskPendingShot: Identifiable, Sendable {
+    public let id = UUID()
+    public let page: PagePayload
+    public let target: ScanTarget
+}
+
+public enum DeskPhase: Equatable, Sendable {
+    case ready
+    case capturing
+    case saving
+    /// Khóa chụp cho tới khi Thử lại hoặc Bỏ: chụp tiếp sẽ đảo thứ tự trang, hoặc tạo thêm hồ sơ khi trang đầu lỗi.
+    case unsaved
+    /// Không có ảnh từ camera đã chọn. Không tự đổi sang camera khác.
+    case cameraLost
+    case finished
+}
+
+/// Một đợt chụp trên bàn. Mỗi ảnh được lưu riêng ngay sau khi chụp, nên đóng cửa sổ hay mất iPhone
+/// không ảnh hưởng các trang đã báo lưu.
+@MainActor
+public final class DeskSession: ObservableObject {
+    public typealias Capture = @MainActor () async throws -> Data
+    public typealias Process = @Sendable (Data) async throws -> PagePayload
+    public typealias Save = @MainActor (PagePayload, ScanTarget) async throws -> ScanCommit
+    public typealias Abandon = @MainActor (DeskPendingShot) -> Void
+
+    @Published public private(set) var plan: DeskPlan
+    @Published public private(set) var phase: DeskPhase = .ready
+    @Published public private(set) var pending: DeskPendingShot?
+    /// Số trang đã lưu thật trong đợt này.
+    @Published public private(set) var savedCount = 0
+    @Published public private(set) var notice: String?
+
+    private let capture: Capture
+    private let process: Process
+    private let save: Save
+    private let abandon: Abandon
+    private var inFlight: Task<Void, Never>?
+    private var cameraAway = false
+    private var closing = false
+
+    public init(plan: DeskPlan, capture: @escaping Capture, process: @escaping Process,
+                save: @escaping Save, abandon: @escaping Abandon) {
+        self.plan = plan
+        self.capture = capture
+        self.process = process
+        self.save = save
+        self.abandon = abandon
+    }
+
+    public var canShoot: Bool { phase == .ready && !closing }
+
+    /// Đổi đích chỉ khi không có ảnh đang đi, để ảnh luôn vào đúng đích lúc bấm chụp.
+    private var canChangePlan: Bool { (phase == .ready || phase == .cameraLost) && !closing }
+
+    /// Trả false nếu lần bấm bị bỏ qua vì đang lấy hoặc lưu ảnh.
+    @discardableResult
+    public func shoot() -> Bool {
+        guard canShoot else { return false }
+        phase = .capturing
+        notice = nil
+        let target = plan.target
+        inFlight = Task { await run(target) }
+        return true
+    }
+
+    private func run(_ target: ScanTarget) async {
+        let data: Data
+        do {
+            data = try await capture()
+        } catch {
+            notice = "Không chụp được, trang này chưa được lưu. \(error.localizedDescription)"
+            settle()
+            return
+        }
+        phase = .saving
+        let page: PagePayload
+        do {
+            page = try await process(data)
+        } catch {
+            notice = "Không đọc được ảnh vừa chụp, trang này chưa được lưu."
+            settle()
+            return
+        }
+        await store(page, to: target)
+    }
+
+    private func store(_ page: PagePayload, to target: ScanTarget) async {
+        do {
+            let result = try await save(page, target)
+            pending = nil
+            plan.didSave(caseID: result.caseID)
+            savedCount += 1
+            let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
+            notice = "Đã lưu trang \(count) của \(target.kind.rawValue)."
+        } catch {
+            pending = DeskPendingShot(page: page, target: target)
+            notice = "Chưa lưu được trang vừa chụp. \(error.localizedDescription)"
+        }
+        settle()
+    }
+
+    private func settle() {
+        phase = pending != nil ? .unsaved : cameraAway ? .cameraLost : .ready
+    }
+
+    public func retry() {
+        guard let pending, phase == .unsaved, !closing else { return }
+        phase = .saving
+        inFlight = Task { await store(pending.page, to: pending.target) }
+    }
+
+    /// Chỉ khi người dùng chủ động bỏ ảnh.
+    public func discardPending() {
+        guard phase == .unsaved, !closing else { return }
+        pending = nil
+        notice = "Đã bỏ ảnh chưa lưu."
+        settle()
+    }
+
+    /// Sang loại giấy khác của cùng hồ sơ.
+    @discardableResult
+    public func show(_ kind: DocumentKind) -> Bool {
+        guard canChangePlan else { return false }
+        plan.show(kind)
+        return true
+    }
+
+    /// Kết thúc hồ sơ này. Trang sau mở hồ sơ mới.
+    @discardableResult
+    public func nextCase() -> Bool {
+        guard canChangePlan else { return false }
+        plan.nextCase()
+        notice = nil
+        return true
+    }
+
+    public func cameraDidDisappear() {
+        cameraAway = true
+        if phase == .ready { settle() }
+    }
+
+    public func cameraDidReturn() {
+        cameraAway = false
+        if phase == .cameraLost { settle() }
+    }
+
+    /// Đợi ảnh đang đi lưu xong. Ảnh không lưu được được chuyển ra ngoài qua `abandon`, không bị bỏ.
+    public func finish() async {
+        closing = true
+        await inFlight?.value
+        if let pending {
+            abandon(pending)
+            self.pending = nil
+        }
+        phase = .finished
+    }
+}
+
+/// Phím chụp. Tách khỏi AppKit để kiểm được mọi nhánh.
+public enum ShutterKey {
+    public static let spaceKeyCode: UInt16 = 49
+
+    public enum Decision: Equatable, Sendable {
+        /// Chụp, và không chuyển phím đi tiếp.
+        case shoot
+        /// Nuốt phím: không chụp, cũng không để nút đang focus nhận Space.
+        case swallow
+        /// Để hệ thống xử lý như thường.
+        case pass
+    }
+
+    public static func decide(keyCode: UInt16, isRepeat: Bool, hasModifiers: Bool,
+                              cameraWindowActive: Bool, isEnteringText: Bool) -> Decision {
+        guard keyCode == spaceKeyCode, cameraWindowActive, !isEnteringText, !hasModifiers else { return .pass }
+        return isRepeat ? .swallow : .shoot
+    }
+}
+
+public struct DeskDevice: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    /// iPhone dùng camera chính, không tính Desk View.
+    public let isIPhone: Bool
+
+    public init(id: String, name: String, isIPhone: Bool) {
+        self.id = id
+        self.name = name
+        self.isIPhone = isIPhone
+    }
+
+    /// Không có iPhone thì trả nil: camera khác chỉ dùng khi người dùng tự chọn trong đúng cửa sổ này.
+    public static func preferred(in devices: [DeskDevice], remembered: String?) -> DeskDevice? {
+        let phones = devices.filter(\.isIPhone)
+        return phones.first { $0.id == remembered } ?? phones.first
+    }
+}
+
+public struct DeskFormat: Equatable, Sendable {
+    public let index: Int
+    public let photoWidth: Int
+    public let photoHeight: Int
+    public let maxFrameRate: Double
+
+    public init(index: Int, photoWidth: Int, photoHeight: Int, maxFrameRate: Double) {
+        self.index = index
+        self.photoWidth = photoWidth
+        self.photoHeight = photoHeight
+        self.maxFrameRate = maxFrameRate
+    }
+
+    public var pixels: Int { photoWidth * photoHeight }
+
+    /// Lấy kích thước ảnh lớn nhất trên mọi format, không đoán theo tên thiết bị.
+    /// Cùng kích thước thì lấy tốc độ khung thấp hơn cho máy đỡ nóng khi đặt cố định lâu.
+    public static func best(_ formats: [DeskFormat]) -> DeskFormat? {
+        formats.min { a, b in
+            a.pixels != b.pixels ? a.pixels > b.pixels : a.maxFrameRate < b.maxFrameRate
+        }
+    }
+}

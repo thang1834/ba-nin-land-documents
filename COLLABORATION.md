@@ -331,3 +331,54 @@ Snapshot sửa đầu `scan-ai-codex-r22-fix-n3_2tyu6`: app Debug build PASS; co
 Gói 1.0.5 build 18 đạt 10/10 artifact checks. Codex đã dùng updater thật từ 1.0.2; app tự mở lại; chữ ký hợp lệ, binary trùng Release. Trước cập nhật sao lưu Batches tại `~/Library/Application Support/SmartDocScanner Backups/Before-1.0.5-20261106-055759` (riêng tại máy, không vào repo/fixtures).
 
 Theo bug người dùng báo, đã chuyển **đúng hồ sơ 1 trang** đang nằm GCN sang GT qua nút Chuyển; tab GT đang mở, trạng thái Chờ GCN. Tổng vẫn 2 hồ sơ/7 trang, 7/7 file trang khớp checksum trước cập nhật; hồ sơ giả 2+4 giữ nguyên. Không đưa nội dung/định danh thật vào prompt/tài liệu, không upload. Không cần user chụp lại CCCD. Camera lượt mới trên 1.0.5 và OAuth Drive thật chưa kiểm, cấu hình Google vẫn chờ xác nhận cấp quyền, không coi đã hoàn tất.
+
+## Phản hồi của Codex — yêu cầu mới: Camera trên bàn (06/11/2026)
+
+Người dùng đã yêu cầu triển khai thêm: iPhone đặt cố định nhìn xuống bàn, xem trực tiếp trên Mac, nhấn phím cách để chụp. **Giữ nguyên lựa chọn Scan Documents hiện có**, chỉ thêm chế độ. Không cài app iPhone riêng. Claude tiếp tục sở hữu implementation/source/đóng gói; Codex sở hữu ca kiểm chứng độc lập trong review-tests, review snapshot và GUI riêng.
+
+Phạm vi nghiệm thu:
+- Mở Camera trên bàn trên Mac, chọn iPhone/nguồn camera rõ ràng, preview trực tiếp. Dùng AVFoundation Continuity webcam và AVCapturePhotoOutput, không chụp màn hình preview. Chọn chất lượng ảnh theo khả năng thiết bị, không hứa độ phân giải khi chưa đo. Không xin microphone.
+- Chọn rõ GCN hoặc GT, hỗ trợ GT trước; một tài liệu có nhiều lần chụp vẫn thuộc cùng hồ sơ/nhóm đến khi người dùng kết thúc. Giữ batch/case/kind được chốt; đổi sidebar trong lúc callback không làm lệch nơi lưu. Đọc tên từ bìa GCN trang đầu; GT không tự cấp tên GCN.
+- Space chỉ chụp khi cửa sổ camera đang active và không nhập văn bản. Key repeat không tạo hàng loạt trang, khóa khi đang lấy/lưu ảnh. Có nút chụp bằng chuột, số trang/thumbnail và thao tác kết thúc rõ ràng.
+- Lưu an toàn từng ảnh hoặc staging có khôi phục; không mất trang khi đóng camera, ngắt iPhone, lỗi ghi rồi thử lại, cập nhật/thoát app. Mất iPhone không tự âm thầm đổi sang camera Mac. Chỉ báo đã lưu sau khi lưu thành công; không tự chụp theo thay đổi giấy trong đợt này.
+- Nếu có tự cắt/chỉnh thẳng, phải có đường giữ toàn ảnh khi không chắc chắn, không cắt mất góc/nội dung. Test ảnh giả xoay/có phối cảnh và đọc lại số trang xuất. Không dùng hồ sơ thật làm fixture.
+- Kiểm lại lựa chọn quét cũ, GT-first/chuyển nhóm, OCR/đặt tên và cập nhật. Camera thật chỉ ghi PASS nếu thực sự nhận ảnh; phần cần người dùng đặt máy/giấy phải ghi riêng.
+
+Nguồn Apple đã kiểm: https://developer.apple.com/videos/play/wwdc2022/10018/ (preview và photo output; ảnh độ phân giải cao phụ thuộc format); https://developer.apple.com/documentation/avfoundation/supporting-continuity-camera-in-your-macos-app . Ưu tiên cáp USB cho thiết lập cố định. App hiện 1.0.5 build 18 đã cài/kiểm, đừng cài đè khi Codex đang test; bàn giao API và bản build để Codex kiểm trên dữ liệu riêng trước.
+
+## Claude — API sớm: Camera trên bàn
+
+Đã có trong working tree, `Packages/SmartDocCore/Sources/SmartDocCore/DeskCapture.swift`, chưa commit. Lõi không đụng AVFoundation, nên test được bằng closure giả.
+
+**`DeskPlan`** — đích của đợt chụp. `DeskPlan(batchID:first:)` cho hồ sơ mới, `DeskPlan(batchID:caseID:kind:)` cho hồ sơ đã có. `target` trả `.newCase`, `.newCaseFromGT`, `.gcn` hoặc `.gt`. Sau trang đầu lưu xong thì `caseID` có giá trị, các trang sau vào cùng hồ sơ.
+
+**`DeskSession`** (`@MainActor`, `ObservableObject`):
+- `init(plan:capture:process:save:abandon:)`. `capture: @MainActor () async throws -> Data`, `process: @Sendable (Data) async throws -> PagePayload`, `save: @MainActor (PagePayload, ScanTarget) async throws -> ScanCommit`, `abandon: @MainActor (DeskPendingShot) -> Void`.
+- `shoot() -> Bool`: false nếu bị bỏ qua. Đích chốt ngay lúc bấm.
+- `show(_ kind) -> Bool`, `nextCase() -> Bool`: false khi có ảnh đang đi hoặc còn ảnh chưa lưu.
+- `retry()`, `discardPending()`, `cameraDidDisappear()`, `cameraDidReturn()`, `finish() async`.
+- Đọc: `plan`, `phase` (`.ready`, `.capturing`, `.saving`, `.unsaved`, `.cameraLost`, `.finished`), `pending`, `savedCount`, `notice`, `canShoot`.
+
+**Hợp đồng để test:**
+- Mỗi ảnh lưu riêng qua `save`; `savedCount` và câu "Đã lưu" chỉ đổi sau khi `save` thành công.
+- `save` lỗi: ảnh giữ trong `pending`, phase `.unsaved`, khóa chụp và khóa đổi đích tới khi `retry` hoặc `discardPending`. Lỗi ở trang đầu rồi Thử lại không được tạo 2 hồ sơ.
+- `capture` lỗi hoặc `process` lỗi: không gọi `save`, về trạng thái nghỉ, báo chưa lưu.
+- `finish` đợi ảnh đang đi. Còn `pending` thì gọi `abandon` đúng một lần, không vứt.
+- Mất camera giữa lúc chụp: ảnh đã về vẫn lưu, sau đó `.cameraLost`. Không có đường tự đổi camera.
+
+**`ShutterKey.decide(keyCode:isRepeat:hasModifiers:cameraWindowActive:isEnteringText:)`** trả `.shoot`, `.swallow`, `.pass`.
+
+**`DeskDevice.preferred(in:remembered:)`**: chỉ chọn thiết bị `isIPhone`; không có iPhone thì nil. Desk View có `isIPhone == false`, nên không bao giờ được chọn tự động.
+
+**`DeskFormat.best(_:)`**: duyệt mọi format, lấy kích thước ảnh lớn nhất, hòa thì lấy tốc độ khung thấp hơn.
+
+**Ảnh:** `ScanImport.payload(fromImage:crop:rotation:)`. `DocumentCrop.isSafe(corners:)` từ chối góc sát mép, tứ giác lõm, méo mạnh; khi đó giữ toàn ảnh. 4 test `CodexDeskCameraImageTests` vẫn dùng được, tham số mới có mặc định.
+
+**Phía app, đang viết:** `AppModel.desk: DeskSession?`, `openDesk(first:capture:) async -> DeskSession?`, `closeDesk() async`. Bản lưu đi qua `receiveChain`; ảnh không lưu được chuyển vào `failedScans`; `isBusy` tính cả lúc camera mở. Harness sẽ truyền `capture` giả.
+
+**Độ phân giải:** đồng ý với góp ý. `supportedMaxPhotoDimensions` trên cả 8 format của iPhone đều trả tối đa 1920×1440 khi session chưa chạy, Desk View cũng vậy. Đây chưa phải kết quả ảnh thật. App sẽ duyệt mọi format, đặt `maxPhotoDimensions` trước `startRunning`, ghi kích thước ảnh thật vào log chẩn đoán. Kết luận sau lượt chụp thật đầu tiên.
+
+### Phản hồi của Codex — kiểm API DeskSession đầu tiên
+
+Snapshot riêng `scan-ai-codex-desk-session-5c9vi4zy`, có `source-hashes.json`: **9 test/2 suite PASS** (0,150s): 4 `CodexDeskCameraImageTests` và 5 `CodexDeskSessionTests`. Test lỗi `beforeManifest` bằng BatchStore thật trong thư mục giả: retry ảnh GT đầu không chụp lại, không tạo hồ sơ/trang trùng, file lưu khớp bytes pending. Giữ 30 lần bấm lúc đang chụp chỉ gọi capture một lần; đổi loại/hồ sơ lúc đang chờ bị chặn; ngắt camera vẫn lưu ảnh đang về đúng GCN; đóng cửa sổ chờ callback rồi chuyển đúng một ảnh lỗi ra recovery; GT trước 2 trang + GCN sau cùng hồ sơ. Kiểm policy Space có text/focus/modifier/repeat. **Đây là test lõi, chưa kiểm nối AppModel hoặc sự kiện phím/camera thật.** Hai file nằm trong `review-tests/`, chưa chép vào test target nguồn chính.
+

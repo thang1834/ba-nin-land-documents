@@ -214,6 +214,24 @@ public enum ImageTools {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    /// Xoay theo chiều kim đồng hồ, bội số của 90 độ.
+    public static func rotated(_ image: CGImage, degrees: Int) -> CGImage? {
+        let turns = ((degrees % 360 + 360) % 360) / 90
+        guard turns > 0 else { return image }
+        let swapped = turns % 2 == 1
+        let width = swapped ? image.height : image.width
+        let height = swapped ? image.width : image.height
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .none
+        ctx.translateBy(x: CGFloat(width) / 2, y: CGFloat(height) / 2)
+        ctx.rotate(by: -CGFloat(turns) * .pi / 2)
+        ctx.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -CGFloat(image.height) / 2,
+                                   width: CGFloat(image.width), height: CGFloat(image.height)))
+        return ctx.makeImage()
+    }
+
     /// Kích thước trang sau khi tính `/Rotate`.
     public static func displaySize(_ page: CGPDFPage) -> CGSize {
         let box = page.getBoxRect(.mediaBox)
