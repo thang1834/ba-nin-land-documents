@@ -43,3 +43,16 @@ Google Cloud: chưa có project SmartDoc trong kết quả tìm. Đã chuẩn b�
 - Gói 1.0.5: 10/10 artifact checks PASS. Codex bấm Cập nhật ngay trong bản cài 1.0.2; app tự thoát/mở lại 1.0.5 build 18. Chữ ký verify PASS, binary trùng Release.
 - Dữ liệu app thật đã sao lưu trước cập nhật. Theo bug người dùng báo, chuyển đúng hồ sơ 1 trang từ GCN sang GT. App còn 2 hồ sơ/7 trang; 7/7 file trang nguyên checksum, hồ sơ giả GCN 2+GT 4 không đổi. Để sẵn tab GT(1), trạng thái Chờ GCN. Không lưu ảnh/định danh thật và không upload.
 - Kiểm tự động độc lập: 171 core test/33 suite + 5 AppModel test PASS. Không coi fault-injection ở core là test ổ đầy qua GUI; chưa quét lượt camera mới trên 1.0.5 hoặc OAuth Drive thật.
+
+## 1.0.6 — Camera trên bàn, đang nghiệm thu
+
+Bản UI riêng `SmartDoc-Codex-Desk-UI-dp14id8k` dùng nguồn ảnh giả trễ 700 ms, giữ nguyên DeskView/AppModel, chỉ thay bootstrap để không bật camera. Dữ liệu hoàn toàn riêng.
+
+- Space một lần lưu GT 1; giữ Space 1,8 giây chỉ thêm một trang, GT 2 — PASS.
+- Chuyển GCN, chụp 2 lần: cùng hồ sơ có GCN 2 + GT 2; đọc mã giả AB 123456 — PASS.
+- Hồ sơ tiếp theo trở về GT theo lựa chọn đầu tiên — PASS.
+- Space rồi bấm Kết thúc khi ảnh đang về: vẫn lưu GT 1 cho hồ sơ thứ hai. Manifest và UI đều có 2 hồ sơ/5 trang — PASS.
+- Quay về cửa sổ chính còn cả Quét GCN, Quét GT trước và Camera trên bàn — PASS.
+- Đây là sự kiện phím và lưu ảnh giả qua UI thật; không chứng nhận chất lượng ảnh iPhone.
+
+Portable **build 24**, bản chép `SmartDoc-Codex-Camera-Live-f34r1a0q` (bundle ID/root riêng): preview iPhone thật hiện được; chụp GT bằng Space làm app SIGABRT vì kích thước ảnh không khớp active format. Chưa có ảnh lưu. **R25 đang chặn phát hành**, chi tiết CODEX_REVIEW.md. Không sửa dữ liệu app đang cài, không đưa hình camera vào tài liệu/fixture.

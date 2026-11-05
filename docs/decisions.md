@@ -10,6 +10,7 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Mỗi ảnh camera lưu ngay một lần | Đóng cửa sổ hay mất iPhone không ảnh hưởng trang đã báo lưu |
 | Ảnh chưa lưu được thì khóa chụp | Chụp tiếp sẽ đảo trang, hoặc tạo thêm hồ sơ khi trang đầu lỗi |
 | Không tự chọn camera ngoài iPhone | Mất iPhone mà đổi âm thầm sang camera Mac sẽ tạo ảnh sai |
+| Kích thước ảnh lấy từ format đang chạy ngay lúc chụp | Phiên chụp có thể tự đổi format; yêu cầu sai kích thước làm framework dừng app |
 | Không tự chụp khi giấy đổi | Chưa cần trong đợt này; người dùng chủ động bấm |
 | Không backend, không Python/OpenCV | Framework Apple đã đủ; luồng tài liệu không cần mạng |
 | Chỉ trang 1 GCN cấp tên | Người dùng chốt. Trang nội dung có mã khác |

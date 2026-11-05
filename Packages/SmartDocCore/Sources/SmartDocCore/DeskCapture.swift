@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import ObjCGuard
 
 /// Nơi đợt chụp đang ghi vào. Hồ sơ mới chưa có `caseID` cho tới khi trang đầu lưu xong.
 public struct DeskPlan: Equatable, Sendable {
@@ -251,6 +252,40 @@ public struct DeskDevice: Identifiable, Equatable, Sendable {
     public static func preferred(in devices: [DeskDevice], remembered: String?) -> DeskDevice? {
         let phones = devices.filter(\.isIPhone)
         return phones.first { $0.id == remembered } ?? phones.first
+    }
+}
+
+/// Lỗi framework ném ra dưới dạng NSException.
+public struct ObjCFailure: LocalizedError, Equatable {
+    public let name: String
+    public let reason: String
+
+    public var errorDescription: String? { "Camera từ chối yêu cầu chụp." }
+}
+
+public enum ObjCExceptions {
+    public static func catching(_ body: () -> Void) throws {
+        if let exception = SDCatchException(body) {
+            throw ObjCFailure(name: exception.name.rawValue, reason: exception.reason ?? "")
+        }
+    }
+}
+
+public struct DeskPhotoSize: Equatable, Sendable {
+    public let width: Int
+    public let height: Int
+
+    public init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+    }
+
+    public var pixels: Int { width * height }
+
+    /// Kích thước được phép yêu cầu là của format đang hoạt động ngay lúc này.
+    /// Phiên chụp có thể tự đổi format, nên không được dùng lại số đã chọn trước đó.
+    public static func largest(of sizes: [DeskPhotoSize]) -> DeskPhotoSize? {
+        sizes.max { $0.pixels < $1.pixels }
     }
 }
 

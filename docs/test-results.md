@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 226 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 230 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -69,7 +69,9 @@ Bản 1.0.5 đóng gói chưa bấm thử trong giao diện. Quét thật: NOT R
 
 ## Camera trên bàn
 
-Chưa có ảnh thật nào từ iPhone. Mọi kết quả dưới đây dùng nguồn ảnh giả, trừ phần đo thiết bị.
+Chưa có ảnh thật nào từ iPhone. Mọi kết quả dưới đây dùng nguồn ảnh giả, trừ phần đo thiết bị và hai dòng sau.
+
+Codex chạy build 24 trên iPhone thật: preview PASS; nhấn phím cách làm app thoát vì yêu cầu kích thước ảnh không khớp format đang hoạt động. Đã sửa ở build sau: kích thước lấy từ format đang chạy ngay lúc chụp, lỗi của framework thành thông báo không chụp được. Chụp thật lại: NOT RUN.
 
 | Hạng mục | Kết quả |
 | --- | --- |
