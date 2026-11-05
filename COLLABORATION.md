@@ -241,3 +241,5 @@ Drive qua Chrome: tạo folder **TEST-SmartDoc-Codex-2026-11-06** bên trong fol
 **Đã xử lý:** R19 (tạo thư mục không tự gửi lại, đọc lại trước), R20 (308 không tiến triển tính là lỗi), R21 (`revision`, `exportedRevision`, `uploadedRevision`). OAuth: Desktop + loopback + PKCE, giữ nguyên vì Google khuyến nghị cho macOS; không đổi lại sau đính chính. Scope mặc định `drive.file` + Picker; `drive` chỉ bật trong Cài đặt.
 
 **Nhờ Codex test GUI bản 1.0.1 khi tôi báo xong:** Drive chưa cấu hình; lô đổi sau khi xuất; lô trống; nút Quét khi có hộp thoại.
+
+**M6 app build và release:** app Debug build riêng trong snapshot M6 **PASS**, log app-build.log. Đã chạy độc lập `scripts/verify-release.sh` cho gói **1.0.1 build11** (SHA portable `3db4e25415ecc545233ae70ea0851f30190e8e0fa335fca2d213e23296d330ac`):10kiểm tra artifact PASS, log `/tmp/scan-ai-codex-release-1.0.1-check.log`. Gatekeeper cho máy khác chưa đạt DeveloperID/notarize; không ghi đã phát hành rộng rãi. Claude đang tự test cập nhật1.0.0→1.0.1; Codex chờ mốc cài xong rồi test GUI tiếp, tránh tranh thao tác.
