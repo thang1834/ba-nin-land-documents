@@ -360,8 +360,8 @@ def test_app_tdp_nfd_trong_log_khong_lap_va_luu_nfc(dia_ban_tam):
 
 
 def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
-    """CAP_NHAT_THUA.xlsx sửa tay: giá trị gõ dấu rời → thẻ thửa hiện đúng, mở thẻ không tự ghi file; giá trị dropdown ngoài danh mục
-    → không vỡ trang (ValueError), không cảnh báo (ô Xác minh chủ bỏ khỏi thẻ 04/11/2026), cũng không tự ghi."""
+    """Nhật ký quy chủ (chế độ máy, 05/11/2026 — trước là CAP_NHAT_THUA.xlsx) sửa tay: giá trị và tên cột gõ dấu rời → thẻ thửa hiện
+    đúng (NFC), mở thẻ không tự ghi file."""
     AppTest = _app_test()
     from core import ban_do as BD
     from test_ui_pages import _thua, _to_json
@@ -369,14 +369,13 @@ def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
     tm['JSON'].mkdir(parents=True)
     (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])), encoding='utf-8')
     _gd1_xlsx(dia_ban_tam)
-    p = dia_ban_tam.BAN_DO_CAP_NHAT
-    BD.luu_cap_nhat(p, '81_1', 81, 1, {'Chủ sử dụng xác minh': 'Phạm Văn Sắc', 'Xác minh chủ': 'Đã xác minh'})
-    BD.luu_cap_nhat(p, '81_2', 81, 2, {'Chủ sử dụng xác minh': 'B', 'Xác minh chủ': 'Đã xác minh'})
+    import quy_chu
+    p = dia_ban_tam.BAN_DO_NHAT_KY
+    quy_chu.ghi_nhat_ky(p, [{'Mã tờ-thửa': m, 'Cột': 'Tên chủ', 'Mới': v} for m, v in (('81_1', 'Phạm Văn Sắc'), ('81_2', 'B'))])
     wb = openpyxl.load_workbook(p)
-    ws = wb[BD.CAP_NHAT_SHEET]
-    ws.cell(2, 4, nfd('Phạm Văn Sắc'))
-    ws.cell(2, 5, nfd('Đã xác minh'))
-    ws.cell(3, 5, 'Xác minh rồi')
+    ws = wb[quy_chu.SHEET]
+    ws.cell(2, 9, nfd('Phạm Văn Sắc'))
+    ws.cell(3, 7, nfd('Tên chủ'))
     wb.save(p)
     truoc = p.read_bytes()
     at = AppTest.from_file(str(PAGES / '5_ban_do.py'), default_timeout=60)
@@ -390,7 +389,7 @@ def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
     at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
     at.run()
     assert not at.exception, at.exception
-    assert chu().value == 'B' and not any('ngoài danh mục' in w.value for w in at.warning)
+    assert chu().value == 'B'
     assert p.read_bytes() == truoc
 
 

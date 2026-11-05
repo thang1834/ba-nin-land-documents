@@ -29,6 +29,7 @@ from core import logview, paths, thong_bao
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from kho.to_ban_do import CAN_DOC
+import quy_chu as QC                  # scripts/ trong sys.path qua core.paths
 
 runner = get_runner()
 cfg = paths.config
@@ -1275,8 +1276,9 @@ def _nap_gd1_kho(cac, tdp_chon):
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def _nap_cap_nhat(path_str, mtime):
-    return BD.nap_cap_nhat(path_str)
+def _nap_nhat_ky(path_str, mtime):
+    """Nhật ký quy chủ (chế độ máy) → giá trị mới nhất theo thửa (quy_chu.moi_nhat, mọi TDP); mtime chỉ để đổi khóa cache."""
+    return QC.moi_nhat(QC.doc_nhat_ky(path_str))
 
 
 if KHO:                                 # bảng cập nhật là Google Sheet dùng chung trên kho
@@ -1329,7 +1331,9 @@ if dot_list and KHO:
     except KhoLoi as e:
         c_map.error(f'Không đọc được kết quả Bước 1 trên kho: {thong_bao.cau_loi(e)}')
 elif dot_list:
-    cac = tuple((tdp, str(BD.duong_dan_gd1(m)), BD.duong_dan_gd1(m).stat().st_mtime) for tdp, m in dot_theo_tdp.items())
+    # khóa nhớ = mtime, trừ khi file vừa do luồng quy chủ ghi (quy_chu.moc_doc): trang đã phủ nhật ký, khỏi đọc lại cả file phân loại
+    cac = tuple((tdp, str(BD.duong_dan_gd1(m)), QC.moc_doc(BD.duong_dan_gd1(m), BD.duong_dan_gd1(m).stat().st_mtime))
+                for tdp, m in dot_theo_tdp.items())
     gd1 = _nap_gd1(cac, tdp_chon)
 so_thua_to = Counter(str(r.get('Số tờ bản đồ', '')) for r in gd1.values() if not BD.ngoai_pham_vi(r, tdp_chon)) if tdp_chon else {}
 
@@ -1378,13 +1382,16 @@ if KHO:
     if t_cn and vua_luu and vua_luu[0] == (t_cn.id, cn_mtime):
         cap_nhat = {**cap_nhat, **vua_luu[1]}
 else:
-    p_cn = cfg.BAN_DO_CAP_NHAT
-    cn_mtime = p_cn.stat().st_mtime_ns if p_cn.exists() else 0
+    # Chế độ máy (05/11/2026, người dùng chốt): quy chủ ghi thẳng file phân loại Bước 1, nhật ký ban_do/nhat_ky_quy_chu.xlsx
+    # (scripts/quy_chu.py). Giá trị mới nhất trong nhật ký phủ lên Bước 1 — trang thấy ngay ô vừa sửa dù luồng nền chưa ghi xong file.
+    p_nk = cfg.BAN_DO_NHAT_KY
     try:
-        cap_nhat = _nap_cap_nhat(str(p_cn), cn_mtime)
-    except ValueError as e:                     # thiếu sheet "CAP NHAT" (đổi tên / xóa trong Excel): như lỗi kho ở nhánh trên
-        c_map.error(f'Không đọc được bảng cập nhật {paths.rel(p_cn)}: {thong_bao.cau_loi(e)}')
+        moi_nk = _nap_nhat_ky(str(p_nk), p_nk.stat().st_mtime_ns if p_nk.exists() else 0)
+    except (OSError, ValueError) as e:       # file nhật ký hỏng / sửa tay mất sheet (quy_chu báo ValueError nêu tên file)
+        c_map.error(f'Không đọc được nhật ký quy chủ {paths.rel(p_nk)}: {thong_bao.cau_loi(e)}')
         st.stop()
+    gd1 = BD.phu_nhat_ky(gd1, moi_nk)
+    cap_nhat = BD.cap_nhat_tu_nhat_ky(moi_nk)
 
 tj = _tj(so_to, chinh) if so_to in to_theo_bo[chinh] else {'to': int(so_to) if str(so_to).isdigit() else so_to, 'thua': [], 'loi': ''}
 if tj.get('loi'):
@@ -1498,6 +1505,51 @@ def _bang_dgn(p):
     return ''.join(html)
 
 
+def _quy_chu_may(khoa):
+    """Tab Quy chủ, chế độ máy (05/11/2026, người dùng chốt): ô Chủ sử dụng xác minh / Ghi chú ghi thẳng cột Tên chủ / Ghi chú của file
+    phân loại Bước 1 — phiên Bước 1 mới nhất của TDP của thửa, dòng giữ nguyên sheet (cả sheet TỔNG HỢP). Mỗi ô đổi ghi NGAY một dòng
+    nhật ký ban_do/nhat_ky_quy_chu.xlsx (quy_chu.ghi_nhat_ky: sửa gì, ở đâu, máy nào, lúc nào); file phân loại được ghi ở nền
+    (quy_chu.xep_ghi — ~15 giây với file lớn, gom các ô sửa liền nhau). Thửa không có trong file phân loại thì không có dòng để ghi."""
+    r = gd1.get(khoa)
+    if r is None:
+        st.info('Thửa không có trong file phân loại Bước 1 nên không có dòng để ghi tên chủ — thêm thửa vào Excel TDP rồi chạy lại Bước 1.')
+        return
+    tdp, sheet = r.get('TDP', ''), r.get('Sheet nguồn', '')
+    phien = dot_theo_tdp.get(tdp, '')
+    k = f'qc_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
+    # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi (cn_nap tăng sau mỗi lần lưu): so với giá trị lúc đó, nên tab khác vừa sửa cùng thửa thì
+    # ô không đổi ở tab này không ghi đè ngược (như rà soát RV-2 của chế độ kho)
+    g = st.session_state.get('qc_goc')
+    if g is None or g[0] != k or k + 'chu' not in st.session_state:
+        g = st.session_state['qc_goc'] = (k, {c: BD.T.chuan_so(r.get(c)) for c in QC.COT_SUA})
+    goc = g[1]
+    noi = f'sheet "{sheet}" (và TỔNG HỢP) của file phân loại phiên {phien}'
+    gia_tri = {'Tên chủ': st.text_input('Chủ sử dụng xác minh', value=goc['Tên chủ'], key=k + 'chu', placeholder='Gõ tên chủ sử dụng rồi Enter',
+                                        help=f'Ghi vào cột Tên chủ — {noi}'),
+               'Ghi chú': st.text_area('Ghi chú', value=goc['Ghi chú'], height=70, key=k + 'gc', help=f'Ghi vào cột Ghi chú — {noi}')}
+    doi = [c for c in gia_tri if BD.T.chuan_so(gia_tri[c]) != goc[c]]       # so sau khi chuẩn hóa như lúc ghi
+    if doi:
+        try:
+            QC.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'TDP': tdp, 'Phiên': phien, 'Sheet': sheet, 'Mã tờ-thửa': khoa, 'Cột': c,
+                                                 'Cũ': goc[c], 'Mới': BD.T.chuan_so(gia_tri[c])} for c in doi])
+        except PermissionError:
+            st.error(f'Không ghi được: {cfg.BAN_DO_NHAT_KY.name} đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
+            return
+        except (OSError, ValueError) as e:              # ValueError: file nhật ký hỏng / sửa tay mất sheet
+            st.error(f'Không ghi được nhật ký quy chủ: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa lại ô để lưu lại.')
+            return
+        if phien:
+            QC.xep_ghi(BD.duong_dan_gd1(phien), cfg.BAN_DO_NHAT_KY, tdp)
+        st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
+        st.toast(f'Đã lưu thửa {khoa} — đang ghi vào file phân loại', icon=':material/check_circle:')
+        st.rerun()
+    tt, cn = QC.trang_thai(), cap_nhat.get(khoa)
+    if tt['loi']:
+        st.warning(tt['loi'])
+    st.caption(('Đang ghi vào file phân loại… · ' if tt['cho'] or tt['dang'] else '') + 'Tự lưu khi đổi ô · '
+               + (f'sửa lần cuối lúc {cn["Cập nhật lúc"]}' if cn else 'chưa sửa trên bản đồ'))
+
+
 with c_the:
     # Cột phải kiểu ChatGPT (04/11/2026, người dùng yêu cầu làm lại cả cột): hai thẻ viền xám bo 12 px — Cần quy chủ (tiêu đề "còn/tổng" + công tắc,
     # ô Tờ / Thửa một hàng không nhãn) và thẻ thửa (tiêu đề + nhãn trạng thái + 📍, các mục Bước 1 / Bản đồ / Cập nhật);
@@ -1516,7 +1568,8 @@ with c_the:
       font-variation-settings:'FILL' 0,'wght' 300}
     </style>""", unsafe_allow_html=True)
     # ---- Cần quy chủ: thửa Bước 1 chưa có chủ (Đất ở / NN - Chưa có chủ, Đất khác không tên); chọn tờ → thửa để mở trên bản đồ
-    ds_qc = BD.danh_sach_quy_chu(gd1, cap_nhat, tdp_chon)
+    ds_qc = BD.danh_sach_quy_chu(gd1, cap_nhat, tdp_chon,
+                                 tu_ban_do=None if KHO else {m for m, d in moi_nk.items() if 'Tên chủ' in d})
     con_qc = sum(1 for r in ds_qc if not r['Đã quy chủ'])
     if dot_list:
         with st.container(border=True, key='the_quy_chu'):
@@ -1606,46 +1659,48 @@ with c_the:
                         st.warning('Bước 1 chưa có chủ — cần điền từ thực địa.')
                     else:
                         st.caption(f'Bước 1 đã có chủ **{chu_gd1}** (sheet {p.get("sheet_nguon")}) — chỉ sửa tên nếu thực địa khác.')
-                    # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
-                    # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
-                    # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
-                    # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
-                    # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
-                    goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
-                    k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
-                    # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
-                    # thẻ không tự lưu. Thẻ chỉ hiện Chủ sử dụng xác minh + Ghi chú — bỏ ô Xác minh chủ, Tình trạng cấp GCN, Số điện thoại
-                    # (04/11/2026, người dùng yêu cầu); cột vẫn trong CAP_NHAT_THUA, lưu thì ghi lại giá trị đang có (dữ liệu cũ không mất).
-                    # Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → trống, không thì kiem_cap_nhat chặn lưu mà không có ô để sửa.
-                    khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
-                    for c, ds in BD.DROPDOWNS.items():
-                        if khoi_tao[c] not in ds:
-                            khoi_tao[c] = ''
-                    # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
-                    g = st.session_state.get('cn_goc')
-                    if g is None or g[0] != k or k + 'chu' not in st.session_state:
-                        g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
-                    khoi_tao_ve, cn_ve = g[1], g[2]
-                    for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
-                        st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
-                                   + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
-                    gia_tri = {
-                        'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu',
-                                                              placeholder='Gõ tên chủ sử dụng rồi Enter'),
-                        'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
-                    }
-                    doi = [c for c in gia_tri if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
-                    if doi:
-                        ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi / không hiện: giá trị mới nhất
-                        if not BD.T.chuan_so(ghi['Chủ sử dụng xác minh']) and ghi['Xác minh chủ'] == 'Đã xác minh':
-                            ghi['Xác minh chủ'] = ''    # xóa tên chủ của thửa đã xác minh (dữ liệu cũ): bỏ luôn xác minh, không còn ô để chọn lại
-                        loi = BD.kiem_cap_nhat(ghi)
-                        if loi:
-                            for e in loi:
-                                st.error(e + ' — chưa lưu.')
-                        else:
-                            try:
-                                if KHO:
+                    if not KHO:                  # chế độ máy: ghi thẳng file phân loại Bước 1 + nhật ký (05/11/2026)
+                        _quy_chu_may(khoa)
+                    else:                        # chế độ kho: bảng CAP_NHAT_THUA trên kho (nhật ký _NHAT_KY của Sheet)
+                        # Tự lưu: đổi ô nào (rời ô nhập / chọn xong) là ghi ngay, không có nút Lưu (người dùng chốt 24/10/2026).
+                        # Khóa widget gồm địa bàn + TDP + thửa + số lần lưu của chính phiên này (cn_nap): Streamlit giữ giá trị theo key, nên đổi
+                        # địa bàn/TDP hay vừa lưu xong là ô được tạo lại từ giá trị gốc mới. Không đưa mtime file / phiên bản Drive vào key: tab
+                        # hay máy khác lưu một thửa sẽ làm mất ô vừa đổi ở đây.
+                        # Chưa có bản ghi cập nhật → giá trị gốc = tên Bước 1 điền sẵn; so với gốc này nên mở thẻ không tự lưu gì.
+                        goc = cn if cn else {'Chủ sử dụng xác minh': chu_gd1}
+                        k = f'cn_{cfg.DIA_BAN}_{tdp_chon}_{khoa}_{st.session_state.get("cn_nap", 0)}_'
+                        # Giá trị khởi tạo ô = giá trị gốc chuẩn hóa như lúc ghi (NFC, bỏ khoảng trắng); ô so với chính giá trị khởi tạo này nên mở
+                        # thẻ không tự lưu. Thẻ chỉ hiện Chủ sử dụng xác minh + Ghi chú — bỏ ô Xác minh chủ, Tình trạng cấp GCN, Số điện thoại
+                        # (04/11/2026, người dùng yêu cầu); cột vẫn trong CAP_NHAT_THUA, lưu thì ghi lại giá trị đang có (dữ liệu cũ không mất).
+                        # Giá trị dropdown ngoài danh mục (sửa tay trong Excel) → trống, không thì kiem_cap_nhat chặn lưu mà không có ô để sửa.
+                        khoi_tao = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
+                        for c, ds in BD.DROPDOWNS.items():
+                            if khoi_tao[c] not in ds:
+                                khoi_tao[c] = ''
+                        # Ô giữ giá trị lúc vẽ thẻ tới khi key đổi: nhớ (key, giá trị khởi tạo, bản ghi) lúc đó để so ô đã đổi và làm kỳ vọng trên kho
+                        g = st.session_state.get('cn_goc')
+                        if g is None or g[0] != k or k + 'chu' not in st.session_state:
+                            g = st.session_state['cn_goc'] = (k, khoi_tao, dict(cn))
+                        khoi_tao_ve, cn_ve = g[1], g[2]
+                        for x in st.session_state.get(f'cn_xung_dot_{khoa}', []):        # lần lưu trước trên kho có ô người khác vừa sửa
+                            st.warning(f'Không lưu "{x["cot"]}": {x["ly_do"]}' + (f' — trên kho giờ là "{x.get("hien_tai")}"' if 'hien_tai' in x else '')
+                                       + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
+                        gia_tri = {
+                            'Chủ sử dụng xác minh': st.text_input('Chủ sử dụng xác minh', value=khoi_tao_ve['Chủ sử dụng xác minh'], key=k + 'chu',
+                                                                  placeholder='Gõ tên chủ sử dụng rồi Enter'),
+                            'Ghi chú': st.text_area('Ghi chú', value=khoi_tao_ve['Ghi chú'], height=70, key=k + 'gc'),
+                        }
+                        doi = [c for c in gia_tri if BD.T.chuan_so(gia_tri[c]) != khoi_tao_ve[c]]   # so sau khi chuẩn hóa như lúc ghi
+                        if doi:
+                            ghi = {c: gia_tri[c] if c in doi else khoi_tao[c] for c in BD.CAP_NHAT_SUA}   # ô không đổi / không hiện: giá trị mới nhất
+                            if not BD.T.chuan_so(ghi['Chủ sử dụng xác minh']) and ghi['Xác minh chủ'] == 'Đã xác minh':
+                                ghi['Xác minh chủ'] = ''    # xóa tên chủ của thửa đã xác minh (dữ liệu cũ): bỏ luôn xác minh, không còn ô để chọn lại
+                            loi = BD.kiem_cap_nhat(ghi)
+                            if loi:
+                                for e in loi:
+                                    st.error(e + ' — chưa lưu.')
+                            else:
+                                try:
                                     k_kho, b_kho = _ket_noi_kho()
                                     ky_vong = {**cn, **{c: cn_ve.get(c, '') for c in doi}}       # ô đã đổi: kỳ vọng giá trị lúc vẽ thẻ
                                     rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, cfg.DIA_BAN, khoa, p.get('to'), so_thua, ghi, ky_vong,
@@ -1658,20 +1713,16 @@ with c_the:
                                         _tep_cap_nhat.clear()
                                         _nap_cap_nhat_kho.clear()
                                     st.session_state[f'cn_xung_dot_{khoa}'] = kq.xung_dot    # báo tới lần lưu sau của thửa này
-                                else:
-                                    BD.luu_cap_nhat(p_cn, khoa, p.get('to'), so_thua, ghi)
-                                st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
-                                st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if KHO and kq.xung_dot else ''),
-                                         icon=':material/error:' if KHO and kq.xung_dot else ':material/check_circle:')
-                                st.rerun()
-                            except PermissionError:
-                                st.error('Không ghi được: file đang mở trong Excel. Đóng Excel rồi sửa lại ô.')
-                            except OSError as e:
-                                st.error(f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa '
-                                         'lại ô để lưu lại.')
-                            except KhoLoi as e:
-                                st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
-                    st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
+                                    st.session_state['cn_nap'] = st.session_state.get('cn_nap', 0) + 1   # key đổi → ô nạp lại giá trị vừa lưu
+                                    st.toast(f'Đã lưu thửa {khoa}' + (' (có ô không lưu — xem cảnh báo)' if kq.xung_dot else ''),
+                                             icon=':material/error:' if kq.xung_dot else ':material/check_circle:')
+                                    st.rerun()
+                                except OSError as e:
+                                    st.error(f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa '
+                                             'lại ô để lưu lại.')
+                                except KhoLoi as e:
+                                    st.error(f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)')
+                        st.caption(f'Tự lưu khi đổi ô · cập nhật lúc {cn["Cập nhật lúc"]}' if cn else 'Tự lưu khi đổi ô · chưa cập nhật')
 
             with t_tt:
                 if p.get('ly_do_ra_soat'):

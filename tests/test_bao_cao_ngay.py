@@ -167,8 +167,8 @@ def test_chay_tren_may_thieu_file_mau_chay_lai_va_json(dia_ban_tam, capsys, monk
     tt = json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))
     assert tt['tdp']['Bích Động']['luy_ke'] == {'thu_thap': 4, 'can_quy_chu': 2, 'da_quy_chu': 0} and tt['bo_qua'] == ['TDP Minh Đức', 'Mỏ Thổ ']
     assert tt['tdp']['Bích Động']['dong'] == dong[0] and tt['ngay'] == date.today().isoformat() and tt['tinh_lai'] is None
-    BD.luu_cap_nhat(cfg.BAN_DO_CAP_NHAT, '1_2', 1, 2, {'Chủ sử dụng xác minh': 'TRAN B', 'Xác minh chủ': 'Đã xác minh'},
-                    backup_dir=cfg.BAN_DO_BACKUP)
+    import quy_chu                                       # chế độ máy: quy chủ trên bản đồ = nhật ký quy chủ (05/11/2026)
+    quy_chu.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'Mã tờ-thửa': '1_2', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
     assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
     ws = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)['Bích Động']
     assert [ws.cell(dong[0], c).value for c in (2, 3, 4)] == [1, 0, 1] and ws.cell(dong[0] + 1, 1).value is None

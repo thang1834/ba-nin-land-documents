@@ -81,7 +81,9 @@ data/
       bieu_mau_da_ky/           đơn đã ký
     ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
     ban_do/bo_ban_do.json       danh sách bộ + bộ chính ({"chinh", "bo": {mã: {ten, mau}}})
-    ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ, theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
+    ban_do/nhat_ky_quy_chu.xlsx nhật ký quy chủ trên trang Bản đồ (chế độ máy, 05/11/2026): sửa gì, ở đâu — ô sửa ghi thẳng cột
+                                Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (scripts/quy_chu.py)
+    ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ tới 05/11/2026 (nay chỉ chế độ kho), theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     thon.json                   danh sách thôn / TDP ({"thon": [...]}; config.THON_PATH, doc_thon / luu_thon) — đơn vị OCR ở thanh bên
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2; Bước 5 tự đánh dấu Đã thu GCN + Mã hồ sơ) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
@@ -124,7 +126,7 @@ ui/
   core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
-  core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, CAP_NHAT_THUA.xlsx (ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
+  core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
 scripts/
   config.py                 # Cây thư mục theo địa bàn (duong_dan(root, dia_ban), thu_muc_dot, chon/dat/liet_ke_dia_ban), tên có dấu của địa bàn (ten_co_dau), hằng số nghiệp vụ, công cụ ngoài, cấu hình OCR/LLM
@@ -132,8 +134,9 @@ scripts/
   0_kiem_tra.py             # Bước 0: kiểm tra công cụ, khóa API, Excel đầu vào, hồ sơ quét, mã phiên, dung lượng; --luong excel|ocr chỉ kiểm phần của một luồng (không truyền: cả hai); --sap-xep gom mỗi hồ sơ vào thư mục <Mã>/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
+  quy_chu.py                # Quy chủ trên trang Bản đồ, chế độ máy (05/11/2026): nhật ký ban_do/nhat_ky_quy_chu.xlsx ghi ngay, luồng nền ghi cột Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (ap_dung — gọi lại bao nhiêu lần cũng vậy)
   bao_cao_ngay.py           # Báo cáo ngày cho phường: điền số liệu hôm nay của từng TDP vào file mẫu Excel BÁO CÁO HẰNG NGÀY (trang Báo cáo ngày; --cai-lich 2 giờ/lần; chế độ kho đọc / ghi thẳng trên kho)
-  1_process_land_data.py    # Bước 1
+  1_process_land_data.py    # Bước 1 (ghi xong PHAN_LOAI_DAT.xlsx thì áp lại nhật ký quy chủ trên bản đồ — quy_chu.ap_dung)
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
   4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp)
