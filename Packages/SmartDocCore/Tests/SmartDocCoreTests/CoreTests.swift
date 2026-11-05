@@ -1098,3 +1098,161 @@ enum VNRecognizeTextRequestProbe {
         #expect(result.damaged.isEmpty && result.batches.count == 1)
     }
 }
+
+/// Một người có nhiều GCN: dùng lại GT thay vì quét lại.
+@Suite struct GTReuseTests {
+    enum Crash: Error { case now }
+
+    private func setup(root: URL? = nil) async throws -> (BatchStore, Batch, UUID, UUID) {
+        let store = try BatchStore(root: root ?? tempDir())
+        let batch = try await store.createBatch(name: "a")
+        let (_, a) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        _ = try await store.addPages(batchID: batch.id, caseID: a, kind: .gt, images: [jpeg(width: 500), jpeg(width: 600)])
+        let (_, b) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        return (store, try await store.batch(batch.id), a, b)
+    }
+
+    private func record(_ batch: Batch, _ id: UUID) throws -> CaseRecord { try #require(batch.cases.first { $0.id == id }) }
+
+    @Test func copiesIntoSeparateFilesKeepingOrderAndRotation() async throws {
+        let (store, batch, a, b) = try await setup()
+        let source = try record(batch, a)
+        _ = try await store.rotatePage(batchID: batch.id, caseID: a, kind: .gt, pageID: source.gtPages[1].id)
+        let updated = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let target = try record(updated, b)
+        let original = try record(updated, a)
+        #expect(target.gtPages.map(\.width) == [500, 600])
+        #expect(target.gtPages.map(\.rotation) == [0, 90])
+        #expect(target.gtCopiedFrom == a)
+        #expect(Set(target.gtPages.map(\.file)).isDisjoint(with: original.gtPages.map(\.file)))
+        #expect(Set(target.gtPages.map(\.id)).isDisjoint(with: original.gtPages.map(\.id)))
+        for (x, y) in zip(original.gtPages, target.gtPages) {
+            let left = await store.pageURL(batchID: batch.id, page: x)
+            let right = await store.pageURL(batchID: batch.id, page: y)
+            #expect(try Data(contentsOf: left) == Data(contentsOf: right))
+        }
+    }
+
+    @Test func worksAcrossBatches() async throws {
+        let (store, batch, a, _) = try await setup()
+        let other = try await store.createBatch(name: "b")
+        let (_, c) = try await store.addPages(batchID: other.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let updated = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: other.id, toCase: c)
+        #expect(try record(updated, c).gtPages.count == 2)
+        for page in try record(updated, c).gtPages {
+            let url = await store.pageURL(batchID: other.id, page: page)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    @Test func deletingSourceLeavesCopyIntact() async throws {
+        let (store, batch, a, b) = try await setup()
+        _ = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let after = try await store.deleteCase(batchID: batch.id, caseID: a)
+        for page in try record(after, b).gtPages {
+            let url = await store.pageURL(batchID: batch.id, page: page)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    @Test func neverOverwritesExistingGT() async throws {
+        let (store, batch, a, b) = try await setup()
+        _ = try await store.addPages(batchID: batch.id, caseID: b, kind: .gt, images: [jpeg(width: 700)])
+        await #expect(throws: SmartDocError.gtAlreadyExists) {
+            _ = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        }
+        #expect(try record(try await store.batch(batch.id), b).gtPages.map(\.width) == [700])
+    }
+
+    @Test func refusesEmptySourceAndSameCase() async throws {
+        let (store, batch, a, b) = try await setup()
+        await #expect(throws: SmartDocError.noGTToCopy) {
+            _ = try await store.copyGT(fromBatch: batch.id, fromCase: b, toBatch: batch.id, toCase: a)
+        }
+        await #expect(throws: SmartDocError.sameCase) {
+            _ = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: a)
+        }
+        await #expect(throws: SmartDocError.caseNotFound) {
+            _ = try await store.copyGT(fromBatch: batch.id, fromCase: UUID(), toBatch: batch.id, toCase: b)
+        }
+    }
+
+    @Test func missingSourceFileChangesNothing() async throws {
+        let (store, batch, a, b) = try await setup()
+        let page = try record(batch, a).gtPages[1]
+        try FileManager.default.removeItem(at: await store.pageURL(batchID: batch.id, page: page))
+        await #expect(throws: SmartDocError.pageNotFound) {
+            _ = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        }
+        #expect(try record(try await store.batch(batch.id), b).gtPages.isEmpty)
+    }
+
+    @Test func crashWhileCopyingLeavesTargetEmptyAndNoOrphans() async throws {
+        for point in ["afterStaging", "afterMove", "beforeManifest"] {
+            let root = try tempDir()
+            let (store, batch, a, b) = try await setup(root: root)
+            await store.setFaultInjector { if $0 == point { throw Crash.now } }
+            await #expect(throws: Crash.self) {
+                _ = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+            }
+            let loaded = try #require(await (try BatchStore(root: root)).loadAll().batches.first)
+            let target = try record(loaded, b)
+            #expect(target.gtPages.isEmpty && target.gtCopiedFrom == nil, "\(point)")
+            let pages = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("pages")
+            #expect(try FileManager.default.contentsOfDirectory(atPath: pages.path).count == 4, "\(point)")
+        }
+    }
+
+    @Test func exportWritesOneGTFilePerCase() async throws {
+        let (store, batch, a, b) = try await setup()
+        _ = try await store.setSerial(batchID: batch.id, caseID: a, serial: Serial("AB 111111"), status: .confirmed)
+        _ = try await store.setSerial(batchID: batch.id, caseID: b, serial: Serial("AB 222222"), status: .confirmed)
+        let ready = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let result = try await BatchExporter.export(batch: ready, store: store, destination: tempDir())
+        #expect(result.fileCount == 4)
+        let doc = try #require(CGPDFDocument(result.folder.appendingPathComponent("AB 222222-GT.pdf") as CFURL))
+        #expect(doc.numberOfPages == 2)
+    }
+
+    @Test func copyCountsAsChangeAfterExport() async throws {
+        let (store, batch, a, b) = try await setup()
+        _ = try await store.markExported(batch.id, revision: batch.revision)
+        let updated = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        #expect(updated.changedSinceExport)
+    }
+
+    @Test func noteClearsWhenGTChanges() async throws {
+        let (store, batch, a, b) = try await setup()
+        var updated = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let first = try record(updated, b).gtPages[0]
+        updated = try await store.replacePage(batchID: batch.id, caseID: b, kind: .gt, pageID: first.id, image: jpeg(width: 800))
+        #expect(try record(updated, b).gtCopiedFrom == nil)
+        updated = try await store.clearGT(batchID: batch.id, caseID: b)
+        updated = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let (again, _) = try await store.addPages(batchID: batch.id, caseID: b, kind: .gt, images: [jpeg()])
+        #expect(try record(again, b).gtCopiedFrom == nil)
+    }
+
+    @Test func clearRemovesOnlyThisCaseFiles() async throws {
+        let (store, batch, a, b) = try await setup()
+        let copied = try await store.copyGT(fromBatch: batch.id, fromCase: a, toBatch: batch.id, toCase: b)
+        let gone = try record(copied, b).gtPages
+        let cleared = try await store.clearGT(batchID: batch.id, caseID: b)
+        #expect(try record(cleared, b).gtPages.isEmpty && record(cleared, b).gtCopiedFrom == nil)
+        for page in gone {
+            let url = await store.pageURL(batchID: batch.id, page: page)
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+        }
+        #expect(try record(cleared, a).gtPages.count == 2)
+    }
+
+    @Test func manifestWithoutTheFieldStillLoads() async throws {
+        let root = try tempDir()
+        let (_, batch, _, _) = try await setup(root: root)
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        let text = String(decoding: try Data(contentsOf: manifest), as: UTF8.self)
+        #expect(!text.contains("gtCopiedFrom"))
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.damaged.isEmpty && result.batches.first?.cases.count == 2)
+    }
+}

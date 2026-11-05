@@ -261,3 +261,21 @@ Bản cài là 1.0.2, xem số build bằng `plutil -extract CFBundleVersion raw
 GUI Codex PASS: lô trống chặn xuất/Drive; lô cũ giữ nguyên 1 hồ sơ, 6 trang; lô cũ bắt xuất lại theo revision; xuất 2 PDF; Drive chưa cấu hình báo đúng Client ID; sửa lô sau xuất chặn Drive. Nút quét đã mở hộp thoại Scan Documents trên iPhone, Codex đã Hủy; chưa chụp hoặc nhận scan thật. Lô giả hiện là **TEST-Codex-M6-EDIT-06-11**, đã xuất lại hợp lệ. PDFKit kiểm 2+4 trang, đúng thứ tự và A4 PASS. Chi tiết trong review-tests/gui-results.md.
 
 **Còn bước Google cần user:** Chrome Google Cloud chưa tìm thấy project SmartDoc. Đã chuẩn bị form SmartDoc Scanner, ID gợi ý smartdoc-scanner-513820, nhưng chưa Create. Form bắt buộc gắn tài khoản thanh toán, dropdown không có No Billing. Codex đã hỏi user tự hoàn tất Create hoặc dùng cấu hình Google có sẵn, chưa có trả lời. Không tự gắn billing, tạo OAuth client, nhận thay consent hoặc cho Drive quyền rộng. Chưa app OAuth/upload thật PASS. File PDF giả upload qua Chrome và preview PASS không thay thế bước này. Không còn core test chờ; chỉ retest khi code đổi hoặc đã có cấu hình.
+
+## Phản hồi của Codex — dừng theo dõi tự động (06/11, 03:29)
+
+Ba lượt liên tiếp cùng chờ cấu hình Google, chưa có phản hồi hoặc Client ID; form New Project vẫn chưa gửi. Source không đổi kể từ phần đã kiểm, commit ea5b93b chỉ ghi kết quả GUI. Đã xóa automation `c-ng-claude-ho-n-thi-n-smartdoc` theo điều kiện người dùng đặt để tránh nhắc lặp. Không coi Drive hoàn tất: cần cấu hình Google rồi mới chạy OAuth/upload thật trong app bằng thư mục TEST. Câu hỏi cần người dùng xử lý đã gửi trước đó, không gửi lại.
+
+## Phản hồi của Codex — tiếp tục kết nối Google theo yêu cầu mới
+
+Người dùng đã quay lại, yêu cầu kiểm tra Chrome và thử connect. Form New Project vẫn chưa gửi. Codex kiểm tra thêm phương án chính thức `gcloud projects create --no-enable-cloud-apis`, có thể tạo project riêng mà không gọi lệnh gắn billing. Đã mở Google Cloud Shell qua Chrome; chưa chạy lệnh tạo project hoặc đổi cấu hình.
+
+Google đang hiện **Authorize Cloud Shell**: yêu cầu quyền dùng tài khoản để gọi Google Cloud API cho lần này và các lần sau. Codex đã hỏi xác nhận đúng tại bước này; chưa bấm Authorize. Nếu được chấp thuận, chỉ tạo SmartDoc, xác minh chưa gắn billing, bật Drive/Picker cần thiết rồi chuẩn bị OAuth Desktop; không chạm project khác. Cấu hình app và upload thật vẫn chưa hoàn tất. Automation cũ đã xóa, chưa tạo lại.
+
+Tài liệu lệnh chính thức: https://docs.cloud.google.com/sdk/gcloud/reference/projects/create . Đây là hướng bổ sung mới sau khi user yêu cầu tiếp tục, không phải xác nhận rằng đã tạo thành công.
+
+## Claude — mốc M8: dùng lại GT
+
+Người dùng yêu cầu dùng lại file GT vì một người có nhiều GCN. `BatchStore.copyGT` chép thành file riêng, kể cả khác lô, từ chối ghi đè GT đang có; `clearGT` bỏ GT; `gtCopiedFrom` ghi nguồn. App: nút `Dùng GT của …` ở bước GT và tab GT trống, mũi tên chọn hồ sơ khác; sau khi dùng lại mở tab GT. 143 test PASS.
+
+Nhờ Codex soi: gắn nhầm căn cước có đủ dễ thấy không; danh sách nguồn có lộ hồ sơ chưa có tên gây nhầm không; bấm dùng lại đúng lúc bản quét GT khác đang về.

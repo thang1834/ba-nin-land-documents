@@ -27,6 +27,12 @@ Trên chính máy đã build, app đã nằm sẵn trong Applications.
 5. App chuyển sang bước GT. Nhấn **Quét GT**, quét, nhấn **Lưu**. GT tự nhận cùng số seri.
 6. Lặp lại với hồ sơ tiếp theo.
 
+## Một người có nhiều GCN
+
+Không cần quét lại căn cước. Ở bước GT, nhấn **Dùng GT của AB 123456** để lấy GT của hồ sơ gần nhất. Bấm mũi tên trên nút để chọn hồ sơ khác, kể cả ở lô trước. Hồ sơ đã lưu cũng làm được: chọn hồ sơ, mở tab GT.
+
+App chép GT thành file riêng, nên mỗi hồ sơ vẫn có `<seri>-GT.pdf` của mình. Sau khi dùng lại, app mở GT để bạn kiểm tra đúng người. Chọn nhầm thì nhấn **Bỏ GT**.
+
 ## Ý nghĩa trạng thái
 
 | Biểu tượng | Ý nghĩa | Việc cần làm |

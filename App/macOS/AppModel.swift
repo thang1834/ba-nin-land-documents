@@ -35,6 +35,22 @@ struct OpenedLot: Identifiable {
     var verifying = false
 }
 
+/// Hồ sơ có GT dùng lại được.
+struct GTSource: Identifiable, Hashable {
+    var id: UUID { caseID }
+    let batchID: UUID
+    let caseID: UUID
+    let name: String
+    let pageCount: Int
+    /// Tên lô, chỉ có khi nguồn ở lô khác.
+    let otherBatch: String?
+
+    var title: String {
+        let base = "\(name) (GT \(pageCount) trang)"
+        return otherBatch.map { "\(base), lô \($0)" } ?? base
+    }
+}
+
 struct AppAlert: Identifiable {
     let id = UUID()
     let title: String
@@ -73,6 +89,8 @@ final class AppModel: ObservableObject {
     /// Đang tải lên Drive: không thay app giữa chừng.
     @Published var uploadInProgress = false
     @Published var previewVersion = 0
+    /// Tăng để cửa sổ chi tiết chuyển sang xem GT.
+    @Published var focusGTRequest = 0
 
     let store: BatchStore
     private let openedRoot: URL
@@ -338,6 +356,56 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.open(inboxFolder)
         alert = AppAlert(title: "Quét bằng Finder",
                          message: "Trong cửa sổ Finder vừa mở, bấm chuột phải vào vùng trống → Insert from iPhone → Scan Documents. Khi bạn nhấn Lưu trên iPhone, file sẽ tự vào app.")
+    }
+
+    // MARK: Dùng lại GT
+
+    /// Hồ sơ có GT, gần nhất trước: lô của hồ sơ đích, rồi tới các lô khác.
+    func gtSources(for caseID: UUID, in batchID: UUID) -> [GTSource] {
+        func sources(_ batch: Batch, other: Bool) -> [GTSource] {
+            batch.cases.reversed().filter { $0.id != caseID && !$0.gtPages.isEmpty }.map {
+                GTSource(batchID: batch.id, caseID: $0.id, name: $0.displayName, pageCount: $0.gtPages.count,
+                         otherBatch: other ? batch.name : nil)
+            }
+        }
+        let own = batches.first { $0.id == batchID }.map { sources($0, other: false) } ?? []
+        let others = batches.filter { $0.id != batchID }.flatMap { sources($0, other: true) }
+        return Array((own + others).prefix(30))
+    }
+
+    func gtSourceName(_ caseID: UUID) -> String? {
+        batches.lazy.flatMap(\.cases).first { $0.id == caseID }?.displayName
+    }
+
+    /// Đi cùng hàng đợi nhận bản quét để không chen vào giữa một lượt quét đang lưu.
+    func reuseGT(from source: GTSource, for caseID: UUID, in batchID: UUID) {
+        let previous = receiveChain
+        pendingReceives += 1
+        receiveChain = Task {
+            defer { pendingReceives -= 1 }
+            await previous?.value
+            do {
+                let updated = try await store.copyGT(fromBatch: source.batchID, fromCase: source.caseID,
+                                                     toBatch: batchID, toCase: caseID)
+                replace(updated)
+                selection = .batch(batchID)
+                selectedCase = caseID
+                if step == .gt(batchID: batchID, caseID: caseID) {
+                    step = .idle
+                    scanRequestedAt = nil
+                }
+                await Task.yield()
+                focusGTRequest += 1
+                say("Đã dùng GT của \(source.name). Hãy kiểm tra đúng người.")
+            } catch { show(error) }
+        }
+    }
+
+    func clearGT(_ record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do { replace(try await store.clearGT(batchID: batch.id, caseID: record.id)) } catch { show(error) }
+        }
     }
 
     // MARK: Đọc seri

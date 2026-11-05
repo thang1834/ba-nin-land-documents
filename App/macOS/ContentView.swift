@@ -199,6 +199,32 @@ struct StatusBadge: View {
     }
 }
 
+/// Nút dùng lại GT. Bấm là lấy hồ sơ gần nhất; mũi tên mở danh sách hồ sơ khác.
+struct ReuseGTMenu: View {
+    @EnvironmentObject private var model: AppModel
+    let caseID: UUID
+    let batchID: UUID
+
+    var body: some View {
+        let sources = model.gtSources(for: caseID, in: batchID)
+        if let first = sources.first {
+            Menu {
+                ForEach(sources) { source in
+                    Button(source.title) { model.reuseGT(from: source, for: caseID, in: batchID) }
+                }
+            } label: {
+                Label("Dùng GT của \(first.name)", systemImage: "doc.on.doc")
+            } primaryAction: {
+                model.reuseGT(from: first, for: caseID, in: batchID)
+            }
+            .controlSize(.large)
+            .fixedSize()
+            .help("Dùng khi cùng một người có nhiều GCN. Mũi tên để chọn hồ sơ khác.")
+            .disabled(model.updateInProgress)
+        }
+    }
+}
+
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
 
@@ -229,11 +255,12 @@ struct ScanBanner: View {
                     .font(.callout).foregroundStyle(.secondary)
                 Button("Không thấy iPhone trong menu?") { model.showInboxInFinder() }
                     .buttonStyle(.link).font(.callout)
-            case .gt:
+            case .gt(let batchID, let caseID):
                 Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
                 HStack {
                     ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
                     .disabled(model.updateInProgress)
+                    ReuseGTMenu(caseID: caseID, batchID: batchID)
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
             case .recapture:
@@ -305,6 +332,9 @@ struct CaseRow: View {
             Text(record.displayName).font(.body.monospaced()).lineLimit(1)
             Spacer()
             count("GCN", record.gcnPages.count, normal: record.gcnPages.count == 2)
+            if record.gtCopiedFrom != nil {
+                Image(systemName: "doc.on.doc").foregroundStyle(.secondary).help("GT dùng lại từ hồ sơ khác")
+            }
             count("GT", record.gtPages.count, normal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0)
         }
         .padding(.vertical, 3)
@@ -368,6 +398,7 @@ struct CaseDetailView: View {
     @State private var pageIndex = 0
     @State private var confirmDelete = false
     @State private var confirmDeletePage = false
+    @State private var confirmClearGT = false
     @FocusState private var serialFocused: Bool
 
     var body: some View {
@@ -383,11 +414,15 @@ struct CaseDetailView: View {
                 .labelsHidden()
                 .frame(width: 240)
                 .padding(10)
+                if kind == .gt, let source = record.gtCopiedFrom { copiedNote(source) }
                 if document == nil {
                     ContentUnavailableView {
                         Label("Chưa có \(kind.rawValue)", systemImage: "doc")
                     } actions: {
-                        if kind == .gt { Button("Quét GT") { model.beginGT(for: record) } }
+                        if kind == .gt {
+                            Button("Quét GT") { model.beginGT(for: record) }
+                            if let batch = model.currentBatch { ReuseGTMenu(caseID: record.id, batchID: batch.id) }
+                        }
                     }
                 } else {
                     PDFKitView(document: document, pageIndex: $pageIndex)
@@ -401,6 +436,13 @@ struct CaseDetailView: View {
                 pageIndex = min(pageIndex, max((document?.pageCount ?? 1) - 1, 0))
             }
             .onChange(of: model.selectedCase) { pageIndex = 0; kind = .gcn }
+            .onChange(of: model.focusGTRequest) { pageIndex = 0; kind = .gt }
+            .confirmationDialog("Bỏ GT của hồ sơ này?", isPresented: $confirmClearGT) {
+                Button("Bỏ GT", role: .destructive) { model.clearGT(record) }
+                Button("Hủy", role: .cancel) {}
+            } message: {
+                Text("GT của hồ sơ khác không bị ảnh hưởng.")
+            }
             .confirmationDialog("Xóa hồ sơ \(record.displayName)?", isPresented: $confirmDelete) {
                 Button("Xóa hồ sơ", role: .destructive) { model.delete(record) }
                 Button("Hủy", role: .cancel) {}
@@ -449,6 +491,15 @@ struct CaseDetailView: View {
         }
     }
 
+    private func copiedNote(_ source: UUID) -> some View {
+        Label("GT dùng lại từ \(model.gtSourceName(source) ?? "hồ sơ đã xóa"). Hãy kiểm tra đúng người.", systemImage: "doc.on.doc")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+    }
+
     private func toolbar(_ record: CaseRecord) -> some View {
         HStack(spacing: 8) {
             Button { if let page = currentPage(record) { model.rotate(record, kind: kind, page: page) } } label: {
@@ -459,6 +510,9 @@ struct CaseDetailView: View {
             }
             Button(role: .destructive) { confirmDeletePage = true } label: {
                 Label("Xóa trang", systemImage: "trash")
+            }
+            if kind == .gt {
+                Button(role: .destructive) { confirmClearGT = true } label: { Text("Bỏ GT") }
             }
             Spacer()
             if document != nil {

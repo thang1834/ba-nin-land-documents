@@ -71,7 +71,7 @@ Không có backend, không cổng mạng, không Python/Node/OpenCV và không t
 2. Nhấn **Quét hồ sơ mới** → camera mở trên iPhone. Có nhiều thiết bị thì chọn trong menu.
 3. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn **Lưu** trên iPhone → PDF về Mac.
 4. App đọc số seri trên trang 1 và đặt tên. Nếu chắc chắn, hiện `AB 123456`, không hỏi gì. Tên chỉ hiện sau khi nhấn Lưu vì Scan Documents trả cả lượt quét một lần.
-5. App chuyển sang bước GT → quét → Lưu. GT tự nhận cùng số seri.
+5. App chuyển sang bước GT → quét → Lưu. GT tự nhận cùng số seri. Nếu người này vừa có hồ sơ khác, nhấn **Dùng GT của …** thay vì quét lại.
 6. Hồ sơ hiện trong danh sách. Quay lại bước 2.
 7. Hết buổi: nhấn **Xuất lô** → app ghi thư mục và ZIP đúng chuẩn.
 
@@ -105,6 +105,7 @@ Nguyên tắc: mỗi màn hình có một nút chính; trạng thái dùng cả 
 - [ ] PDF A4, ảnh giữ tỷ lệ, không logo, chất lượng không thấp hơn file hiện tại.
 - [ ] Chặn seri trùng trong lô; cảnh báo thiếu GCN/GT và số trang lạ.
 - [ ] Sửa tên, xoay, quét lại, xóa trang, xóa hồ sơ; không mất hồ sơ đã lưu khi app bị tắt.
+- [ ] Một người có nhiều GCN: dùng lại GT của hồ sơ khác, kể cả ở lô khác, không cần quét lại.
 - [ ] Mở ZIP hoặc thư mục để kiểm tra lô, gồm cả ZIP cũ của CamScanner.
 - [ ] Có `.dmg` và bản portable; không cần cài thêm gì.
 - [ ] Có nút **Cập nhật app** theo mục 1.9.
@@ -179,7 +180,7 @@ scan_ai/
 ### 1.4. Mô hình dữ liệu
 
 - Lô: `schemaVersion, id, name, createdAt, updatedAt, exportedAt, cases`.
-- Hồ sơ: `id, serial, serialStatus, suggestion, gcnVersion, serialVersion, gcnPages, gtPages, createdAt`.
+- Hồ sơ: `id, serial, serialStatus, suggestion, gcnVersion, serialVersion, gtCopiedFrom, gcnPages, gtPages, createdAt`.
 - `serialStatus = pending | auto | suggested | confirmed | missing`; chỉ `auto` và `confirmed` được coi là có tên.
 - Trang: `id, file, width, height, rotation`; `file` là JPEG hoặc PDF một trang.
 - Tên lô lấy theo thời điểm tạo: trước 12:00 là `am`, từ 12:00 là `pm`; ngày và tháng không có số 0 đầu; người dùng đổi được.
@@ -419,6 +420,7 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 - [ ] Hiện điều kiện khi không thấy iPhone: cùng Apple Account có xác thực hai yếu tố, bật Wi-Fi và Bluetooth, trong khoảng 10 m.
 - [ ] Nhận thêm file PDF/ảnh bằng kéo thả; thư mục `Nhận từ iPhone` tự nhận file quét qua Finder.
 - [ ] Đích quét (lô + hồ sơ) chốt lúc bắt đầu, không theo lô đang chọn; lưu lỗi thì giữ bản quét để thử lại.
+- [ ] Dùng lại GT: chép thành file riêng, không ghi đè GT đang có; nút ở bước GT lấy hồ sơ gần nhất, có danh sách hồ sơ khác; ghi rõ nguồn và cho bỏ.
 
 ### Kiểm thử
 
@@ -435,8 +437,10 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T09 | 10 hồ sơ giả liên tục | Không chậm hơn mốc CamScanner |
 | P4-T10 | Đổi lô khi đang chờ GT rồi nhận bản quét | GT vào đúng hồ sơ ban đầu, không mất |
 | P4-T11 | File vào thư mục nhận | Vào đúng bước quét, file nguồn bị xóa sau khi lưu |
+| P4-T12 | Dùng lại GT của hồ sơ trước và hồ sơ ở lô khác | File riêng, đúng thứ tự và độ xoay; mỗi hồ sơ xuất GT riêng |
+| P4-T13 | Xóa hồ sơ gốc, app chết giữa lúc chép, hồ sơ đích đã có GT | Bản chép còn nguyên; hồ sơ đích không dở dang; không ghi đè |
 
-**DoD:** P4-T01..11 PASS với iPhone thật; đường nhận file giả được test tự động.
+**DoD:** P4-T01..13 PASS với iPhone thật; đường nhận file giả được test tự động.
 
 ---
 

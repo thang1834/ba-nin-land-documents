@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 131 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 143 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -56,6 +56,12 @@ Bấm nút Cập nhật trong giao diện, qua Accessibility:
 | Sheet hiện phiên bản và ghi chú | PASS |
 | 1.0.0 lên 1.0.1 trên bản cài | Thay được, nhưng không tự mở lại vì AppKit không thoát khi còn sheet. Đã sửa |
 | 1.0.2 lên 1.0.3 trên bản sao thử | Thay xong, mở lại sau 1 giây với tiến trình mới, bản sao lưu tự dọn |
+
+## Dùng lại GT
+
+Test lõi đều PASS: file riêng, đúng thứ tự và độ xoay; khác lô; xóa hồ sơ gốc; không ghi đè GT đang có; thiếu file nguồn; app chết giữa lúc chép; mỗi hồ sơ xuất GT riêng; bản đã xuất được báo cần xuất lại.
+
+Trên app với file giả, bản chạy riêng: nút Dùng GT ở bước 2 chép đủ 2 trang vào hồ sơ mới, tên file khác bản gốc, ghi nguồn, quay về bước quét hồ sơ mới. Bản 1.0.3 đã đóng gói chưa bấm thử trong giao diện.
 
 ## Tải lên Drive
 

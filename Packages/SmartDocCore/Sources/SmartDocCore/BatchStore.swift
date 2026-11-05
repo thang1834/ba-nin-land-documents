@@ -211,6 +211,7 @@ public actor BatchStore {
             guard let i = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
             batch.cases[i].setPages(batch.cases[i].pages(kind) + pages, kind: kind)
             if kind == .gcn { batch.cases[i].gcnVersion += 1 }
+            if kind == .gt { batch.cases[i].gtCopiedFrom = nil }
             id = caseID
         } else {
             var record = CaseRecord()
@@ -234,6 +235,7 @@ public actor BatchStore {
         pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height)
         batch.cases[c].setPages(pages, kind: kind)
         if kind == .gcn { batch.cases[c].gcnVersion += 1 }
+        if kind == .gt { batch.cases[c].gtCopiedFrom = nil }
         try commit(&batch)
         try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
         return batch
@@ -258,8 +260,49 @@ public actor BatchStore {
         let old = pages.remove(at: p)
         batch.cases[c].setPages(pages, kind: kind)
         if kind == .gcn { batch.cases[c].gcnVersion += 1 }
+        if kind == .gt { batch.cases[c].gtCopiedFrom = nil }
         try commit(&batch)
         try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        return batch
+    }
+
+    /// Dùng lại GT của hồ sơ khác, ví dụ một người có nhiều GCN.
+    ///
+    /// Mỗi trang được chép thành file riêng, nên hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng.
+    /// Nguồn có thể ở lô khác. Hồ sơ đã có GT thì từ chối, không ghi đè giấy tờ đang có.
+    public func copyGT(fromBatch sourceBatchID: UUID, fromCase sourceCaseID: UUID,
+                       toBatch batchID: UUID, toCase caseID: UUID) throws -> Batch {
+        guard sourceCaseID != caseID else { throw SmartDocError.sameCase }
+        let sourceBatch = try load(sourceBatchID)
+        guard let source = sourceBatch.cases.first(where: { $0.id == sourceCaseID }) else { throw SmartDocError.caseNotFound }
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        guard !source.gtPages.isEmpty else { throw SmartDocError.noGTToCopy }
+        guard batch.cases[c].gtPages.isEmpty else { throw SmartDocError.gtAlreadyExists }
+        var images: [PagePayload] = []
+        for page in source.gtPages {
+            let url = pageURL(batchID: sourceBatchID, page: page)
+            guard let data = try? Data(contentsOf: url) else { throw SmartDocError.pageNotFound }
+            images.append(PagePayload(data: data, fileExtension: url.pathExtension.lowercased(),
+                                      width: page.width, height: page.height))
+        }
+        var pages = try stage(images, batchID: batchID)
+        for i in pages.indices { pages[i].rotation = source.gtPages[i].rotation }
+        batch.cases[c].gtPages = pages
+        batch.cases[c].gtCopiedFrom = sourceCaseID
+        try commit(&batch)
+        return batch
+    }
+
+    /// Bỏ toàn bộ GT của hồ sơ, ví dụ khi dùng lại nhầm.
+    public func clearGT(batchID: UUID, caseID: UUID) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        let old = batch.cases[c].gtPages
+        batch.cases[c].gtPages = []
+        batch.cases[c].gtCopiedFrom = nil
+        try commit(&batch)
+        for page in old { try? fm.removeItem(at: pageURL(batchID: batchID, page: page)) }
         return batch
     }
 

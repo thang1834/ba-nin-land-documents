@@ -49,6 +49,8 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     public var gcnVersion: Int
     /// Tăng khi người dùng sửa tên; kết quả OCR đến sau bị bỏ.
     public var serialVersion: Int
+    /// Hồ sơ gốc khi GT được dùng lại, ví dụ một người có nhiều GCN.
+    public var gtCopiedFrom: UUID?
 
     public init(id: UUID = UUID(), createdAt: Date = Date()) {
         self.id = id
@@ -190,6 +192,9 @@ public enum SmartDocError: LocalizedError, Equatable {
     case storageFull
     case zipTooLarge
     case noScanData
+    case noGTToCopy
+    case gtAlreadyExists
+    case sameCase
     case damagedManifest
     case destinationExists(String)
     case exportRollbackIncomplete(String)
@@ -207,6 +212,9 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .storageFull: return "Bộ nhớ đã đầy."
         case .zipTooLarge: return "Lô quá lớn để nén ZIP."
         case .noScanData: return "Không nhận được dữ liệu quét."
+        case .noGTToCopy: return "Hồ sơ này chưa có GT để dùng lại."
+        case .gtAlreadyExists: return "Hồ sơ đã có GT. Hãy bỏ GT hiện có trước khi dùng GT khác."
+        case .sameCase: return "Không thể dùng lại GT của chính hồ sơ này."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
         case .exportRollbackIncomplete(let p): return "Xuất lô lỗi và chưa trả được bản cũ về chỗ. Bản cũ vẫn còn tại: \(p)"
