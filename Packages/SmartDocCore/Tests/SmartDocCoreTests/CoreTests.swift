@@ -1256,3 +1256,182 @@ enum VNRecognizeTextRequestProbe {
         #expect(result.damaged.isEmpty && result.batches.first?.cases.count == 2)
     }
 }
+
+/// Quét GT trước GCN và sửa trang xếp nhầm. Mọi trang đều là dữ liệu giả.
+@Suite struct DocumentOrderTests {
+    enum Crash: Error { case now }
+
+    private func store() async throws -> (BatchStore, Batch) {
+        let store = try BatchStore(root: tempDir())
+        return (store, try await store.createBatch(name: "a"))
+    }
+
+    private func record(_ batch: Batch, _ id: UUID) throws -> CaseRecord { try #require(batch.cases.first { $0.id == id }) }
+
+    @Test func gtFirstCreatesCaseWaitingForGCN() async throws {
+        let (store, batch) = try await store()
+        let result = try await store.commit(pages: [jpeg(), jpeg()], to: .newCaseFromGT(batchID: batch.id))
+        let saved = try record(result.batch, result.caseID)
+        #expect(!result.needsReading)
+        #expect(saved.gtPages.count == 2 && saved.gcnPages.isEmpty)
+        #expect(saved.serialStatus == .missing && saved.serial == nil)
+        #expect(saved.displayName == "Chờ GCN")
+        #expect(!BatchExporter.check(result.batch).canExport)
+    }
+
+    @Test func gcnJoinsTheSameCaseAndIsRead() async throws {
+        let (store, batch) = try await store()
+        let first = try await store.commit(pages: [jpeg()], to: .newCaseFromGT(batchID: batch.id))
+        let second = try await store.commit(pages: [jpeg(), jpeg()], to: .gcn(batchID: batch.id, caseID: first.caseID))
+        #expect(second.caseID == first.caseID && second.needsReading)
+        #expect(second.batch.cases.count == 1)
+        let saved = try record(second.batch, first.caseID)
+        #expect(saved.gcnPages.count == 2 && saved.gtPages.count == 1 && saved.serialStatus == .pending)
+    }
+
+    @Test func gtFirstExportsSharedSerial() async throws {
+        let (store, batch) = try await store()
+        let first = try await store.commit(pages: [jpeg()], to: .newCaseFromGT(batchID: batch.id))
+        let second = try await store.commit(pages: [jpeg()], to: .gcn(batchID: batch.id, caseID: first.caseID))
+        let saved = try record(second.batch, first.caseID)
+        let named = try #require(try await store.applyReading(batchID: batch.id, caseID: first.caseID, gcnVersion: saved.gcnVersion,
+                                                              serialVersion: saved.serialVersion, status: .auto,
+                                                              serial: Serial("AB 123456"), suggestion: nil))
+        let result = try await BatchExporter.export(batch: named, store: store, destination: tempDir())
+        let names = try FileManager.default.contentsOfDirectory(atPath: result.folder.path).sorted()
+        #expect(names == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
+    }
+
+    @Test func movedPageKeepsFileRotationAndOrder() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(width: 400), jpeg(width: 500), jpeg(width: 600)], to: .newCase(batchID: batch.id))
+        let id = start.caseID
+        let pages = try record(start.batch, id).gcnPages
+        _ = try await store.rotatePage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[2].id)
+        let moved = try await store.movePages(batchID: batch.id, caseID: id, pageIDs: [pages[2].id, pages[1].id], from: .gcn)
+        let saved = try record(moved.batch, id)
+        #expect(saved.gcnPages.map(\.width) == [400])
+        #expect(saved.gtPages.map(\.width) == [500, 600], "Giữ thứ tự gốc, không theo thứ tự chọn")
+        #expect(saved.gtPages[1].rotation == 90)
+        #expect(saved.gtPages.map(\.file) == [pages[1].file, pages[2].file])
+        for page in saved.gtPages {
+            let url = await store.pageURL(batchID: batch.id, page: page)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    @Test func movingInnerPageKeepsNameAndCover() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(), jpeg()], to: .newCase(batchID: batch.id))
+        let named = try await store.setSerial(batchID: batch.id, caseID: start.caseID, serial: Serial("AB 123456"), status: .auto)
+        let before = try record(named, start.caseID)
+        let moved = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [before.gcnPages[1].id], from: .gcn)
+        let saved = try record(moved.batch, start.caseID)
+        #expect(!moved.needsReading && saved.serialStatus == .auto && saved.gcnVersion == before.gcnVersion)
+    }
+
+    @Test func movingCoverDropsNameReadFromIt() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(), jpeg()], to: .newCase(batchID: batch.id))
+        let named = try await store.setSerial(batchID: batch.id, caseID: start.caseID, serial: Serial("AB 123456"), status: .auto)
+        let before = try record(named, start.caseID)
+        let moved = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [before.gcnPages[0].id], from: .gcn)
+        let saved = try record(moved.batch, start.caseID)
+        #expect(moved.needsReading && saved.serial == nil && saved.serialStatus == .pending)
+        #expect(saved.gcnVersion == before.gcnVersion + 1)
+        #expect(moved.batch.revision > named.revision)
+    }
+
+    @Test func staleReadingIsRejectedAfterCoverMoves() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(), jpeg()], to: .newCase(batchID: batch.id))
+        let before = try record(start.batch, start.caseID)
+        _ = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [before.gcnPages[0].id], from: .gcn)
+        let result = try await store.applyReading(batchID: batch.id, caseID: start.caseID, gcnVersion: before.gcnVersion,
+                                                  serialVersion: before.serialVersion, status: .auto,
+                                                  serial: Serial("AB 123456"), suggestion: nil)
+        #expect(result == nil)
+    }
+
+    @Test func movingAllOutOfGCNWaitsForGCN() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(), jpeg()], to: .newCase(batchID: batch.id))
+        let pages = try record(start.batch, start.caseID).gcnPages.map(\.id)
+        let moved = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: pages, from: .gcn)
+        let saved = try record(moved.batch, start.caseID)
+        #expect(!moved.needsReading && saved.serialStatus == .missing && saved.displayName == "Chờ GCN")
+    }
+
+    @Test func swapFixesScanningInTheWrongOrder() async throws {
+        let (store, batch) = try await store()
+        let first = try await store.commit(pages: [jpeg(width: 400), jpeg(width: 410)], to: .newCase(batchID: batch.id))
+        let both = try await store.commit(pages: [jpeg(width: 500)], to: .gt(batchID: batch.id, caseID: first.caseID))
+        let before = try record(both.batch, first.caseID)
+        let swapped = try await store.swapDocuments(batchID: batch.id, caseID: first.caseID)
+        let saved = try record(swapped.batch, first.caseID)
+        #expect(swapped.needsReading)
+        #expect(saved.gcnPages == before.gtPages && saved.gtPages == before.gcnPages)
+        #expect(saved.gcnVersion == before.gcnVersion + 1)
+    }
+
+    @Test func confirmedNameSurvivesCoverChange() async throws {
+        let (store, batch) = try await store()
+        let first = try await store.commit(pages: [jpeg()], to: .newCase(batchID: batch.id))
+        _ = try await store.commit(pages: [jpeg()], to: .gt(batchID: batch.id, caseID: first.caseID))
+        _ = try await store.setSerial(batchID: batch.id, caseID: first.caseID, serial: Serial("AB 123456"), status: .confirmed)
+        let swapped = try await store.swapDocuments(batchID: batch.id, caseID: first.caseID)
+        #expect(!swapped.needsReading)
+        #expect(try record(swapped.batch, first.caseID).serial == Serial("AB 123456"))
+    }
+
+    @Test func movingClearsCopiedNote() async throws {
+        let (store, batch) = try await store()
+        let source = try await store.commit(pages: [jpeg()], to: .newCaseFromGT(batchID: batch.id))
+        let target = try await store.commit(pages: [jpeg()], to: .newCase(batchID: batch.id))
+        let copied = try await store.copyGT(fromBatch: batch.id, fromCase: source.caseID, toBatch: batch.id, toCase: target.caseID)
+        let page = try record(copied, target.caseID).gtPages[0]
+        let moved = try await store.movePages(batchID: batch.id, caseID: target.caseID, pageIDs: [page.id], from: .gt)
+        #expect(try record(moved.batch, target.caseID).gtCopiedFrom == nil)
+    }
+
+    @Test func wrongPageChangesNothing() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg()], to: .newCase(batchID: batch.id))
+        await #expect(throws: SmartDocError.pageNotFound) {
+            _ = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [UUID()], from: .gcn)
+        }
+        let page = try record(start.batch, start.caseID).gcnPages[0]
+        await #expect(throws: SmartDocError.pageNotFound) {
+            _ = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [page.id, UUID()], from: .gcn)
+        }
+        #expect(try await store.batch(batch.id).revision == start.batch.revision)
+    }
+
+    @Test func crashBeforeManifestLeavesEverythingInPlace() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let start = try await store.commit(pages: [jpeg(), jpeg()], to: .newCase(batchID: batch.id))
+        let page = try record(start.batch, start.caseID).gcnPages[0]
+        await store.setFaultInjector { if $0 == "beforeManifest" { throw Crash.now } }
+        await #expect(throws: Crash.self) {
+            _ = try await store.movePages(batchID: batch.id, caseID: start.caseID, pageIDs: [page.id], from: .gcn)
+        }
+        let loaded = try #require(await (try BatchStore(root: root)).loadAll().batches.first)
+        #expect(loaded.cases[0].gcnPages.count == 2 && loaded.cases[0].gtPages.isEmpty)
+        let url = await store.pageURL(batchID: batch.id, page: page)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// Bản GT về muộn sau khi đã dùng lại GT không được trộn với GT dùng lại.
+    @Test func lateScanDoesNotMixWithCopiedGT() async throws {
+        let (store, batch) = try await store()
+        let source = try await store.commit(pages: [jpeg()], to: .newCaseFromGT(batchID: batch.id))
+        let target = try await store.commit(pages: [jpeg()], to: .newCase(batchID: batch.id))
+        _ = try await store.copyGT(fromBatch: batch.id, fromCase: source.caseID, toBatch: batch.id, toCase: target.caseID)
+        await #expect(throws: SmartDocError.gtAlreadyExists) {
+            _ = try await store.commit(pages: [jpeg()], to: .gt(batchID: batch.id, caseID: target.caseID))
+        }
+        #expect(try record(try await store.batch(batch.id), target.caseID).gtPages.count == 1)
+    }
+}

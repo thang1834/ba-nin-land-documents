@@ -9,6 +9,10 @@
 
 Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.log`. File chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
 
+## Quét căn cước mà app xếp vào GCN
+
+Bấm **Quét GCN** rồi quét căn cước thì trang vào mục GCN. Chọn hồ sơ, nhấn **Chuyển** để chuyển sang GT hoặc đổi chỗ hai loại. Lần sau chọn **Quét GT trước**.
+
 ## Hồ sơ không có tên
 
 - Mặt ngoài GCN phải là trang đầu tiên của lượt quét. Nếu quét ngược thứ tự, nhấn **Quét lại trang** ở trang 1 hoặc nhập số seri.

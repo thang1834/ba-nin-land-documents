@@ -220,7 +220,8 @@ struct ReuseGTMenu: View {
             .controlSize(.large)
             .fixedSize()
             .help("Dùng khi cùng một người có nhiều GCN. Mũi tên để chọn hồ sơ khác.")
-            .disabled(model.updateInProgress)
+            // Camera đang mở thì chờ bản quét về, tránh có hai nguồn GT cho một hồ sơ.
+            .disabled(model.updateInProgress || model.awaitingScan)
         }
     }
 }
@@ -228,12 +229,18 @@ struct ReuseGTMenu: View {
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
 
-    /// Hồ sơ đang chờ GT có thể thuộc lô khác lô đang xem.
-    private var caseName: String {
-        guard case .gt(let batchID, let caseID) = model.step,
-              let batch = model.batches.first(where: { $0.id == batchID }) else { return "" }
+    /// Hồ sơ đang chờ quét có thể thuộc lô khác lô đang xem.
+    private func caseName(_ batchID: UUID, _ caseID: UUID) -> String {
+        guard let batch = model.batches.first(where: { $0.id == batchID }) else { return "" }
         let name = batch.cases.first { $0.id == caseID }?.displayName ?? ""
         return batch.id == model.currentBatch?.id ? name : "\(name) (lô \(batch.name))"
+    }
+
+    private func scanButton(_ title: String, symbol: String, prominent: Bool = true, first: DocumentKind = .gcn) -> some View {
+        ContinuityScanButton(title: title, symbol: symbol, prominent: prominent,
+                             onReceive: { model.receive(pasteboard: $0) },
+                             onOpen: { model.noteScanRequested(first: first) })
+            .disabled(model.updateInProgress)
     }
 
     var body: some View {
@@ -248,27 +255,42 @@ struct ScanBanner: View {
             }
             switch model.step {
             case .idle:
-                Text("Bước 1/2: Quét GCN").font(.headline)
-                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
-                    .disabled(model.updateInProgress)
-                Text("Quét mặt ngoài GCN trước để app đọc số seri. Quét xong nhấn Lưu trên iPhone.")
+                Text("Hồ sơ mới: chọn giấy quét trước").font(.headline)
+                HStack {
+                    scanButton("Quét GCN", symbol: "doc.viewfinder")
+                    scanButton("Quét GT trước", symbol: "person.text.rectangle", prominent: false, first: .gt)
+                }
+                Text("Số seri lấy từ mặt ngoài GCN. Quét xong nhấn Lưu trên iPhone.")
                     .font(.callout).foregroundStyle(.secondary)
                 Button("Không thấy iPhone trong menu?") { model.showInboxInFinder() }
                     .buttonStyle(.link).font(.callout)
             case .gt(let batchID, let caseID):
-                Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
+                Text("Bước 2/2: Quét GT của \(caseName(batchID, caseID))").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
-                    .disabled(model.updateInProgress)
+                    scanButton("Quét GT", symbol: "person.text.rectangle")
                     ReuseGTMenu(caseID: caseID, batchID: batchID)
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
+            case .gcn:
+                Text("Bước 2/2: Quét GCN cho hồ sơ này").font(.headline)
+                HStack {
+                    scanButton("Quét GCN", symbol: "doc.viewfinder")
+                    Button("Để sau") { model.cancelStep() }.controlSize(.large)
+                }
+                Text("Quét mặt ngoài GCN trước. App đọc số seri trên bìa, GT dùng chung số này.")
+                    .font(.callout).foregroundStyle(.secondary)
             case .recapture:
                 Text("Quét lại một trang").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
-                    .disabled(model.updateInProgress)
+                    scanButton("Quét lại", symbol: "arrow.clockwise")
                     Button("Hủy") { model.cancelStep() }.controlSize(.large)
+                }
+            }
+            if model.awaitingScan {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Đang chờ bản quét từ iPhone").font(.callout).foregroundStyle(.secondary)
+                    Button("Hủy chờ") { model.cancelWaiting() }.buttonStyle(.link).font(.callout)
                 }
             }
         }
@@ -422,6 +444,8 @@ struct CaseDetailView: View {
                         if kind == .gt {
                             Button("Quét GT") { model.beginGT(for: record) }
                             if let batch = model.currentBatch { ReuseGTMenu(caseID: record.id, batchID: batch.id) }
+                        } else {
+                            Button("Quét GCN") { model.beginGCN(for: record) }
                         }
                     }
                 } else {
@@ -500,6 +524,22 @@ struct CaseDetailView: View {
             .padding(.bottom, 8)
     }
 
+    /// Sửa trang xếp nhầm, ví dụ quét căn cước khi app đang chờ GCN.
+    private func moveMenu(_ record: CaseRecord) -> some View {
+        let other = kind == .gcn ? "GT" : "GCN"
+        return Menu {
+            Button("Chuyển trang này sang \(other)") {
+                if let page = currentPage(record) { model.move(record, kind: kind, pages: [page]) }
+            }
+            Button("Chuyển tất cả sang \(other)") { model.move(record, kind: kind, pages: record.pages(kind)) }
+            Divider()
+            Button("Đổi chỗ GCN và GT") { model.swapDocuments(record) }
+        } label: {
+            Label("Chuyển", systemImage: "arrow.left.arrow.right")
+        }
+        .fixedSize()
+    }
+
     private func toolbar(_ record: CaseRecord) -> some View {
         HStack(spacing: 8) {
             Button { if let page = currentPage(record) { model.rotate(record, kind: kind, page: page) } } label: {
@@ -514,6 +554,7 @@ struct CaseDetailView: View {
             if kind == .gt {
                 Button(role: .destructive) { confirmClearGT = true } label: { Text("Bỏ GT") }
             }
+            moveMenu(record)
             Spacer()
             if document != nil {
                 Text("Trang \(pageIndex + 1)/\(record.pages(kind).count)").font(.callout).foregroundStyle(.secondary).monospacedDigit()

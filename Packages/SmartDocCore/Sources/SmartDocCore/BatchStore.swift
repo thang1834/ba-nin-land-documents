@@ -338,9 +338,25 @@ public actor BatchStore {
         case .newCase(let batchID):
             let (batch, id) = try addPages(batchID: batchID, caseID: nil, kind: .gcn, images: pages)
             return ScanCommit(batch: batch, caseID: id, needsReading: true)
+        case .newCaseFromGT(let batchID):
+            var (batch, id) = try addPages(batchID: batchID, caseID: nil, kind: .gt, images: pages)
+            // Chưa có bìa thì chưa có gì để đọc.
+            batch = try setSerial(batchID: batchID, caseID: id, serial: nil, status: .missing)
+            return ScanCommit(batch: batch, caseID: id, needsReading: false)
         case .gt(let batchID, let caseID):
+            // GT dùng lại đang có mặt: không trộn với bản quét về muộn. Bản quét được giữ để người dùng xử lý.
+            let before = try load(batchID)
+            if before.cases.first(where: { $0.id == caseID })?.gtCopiedFrom != nil { throw SmartDocError.gtAlreadyExists }
             let (batch, id) = try addPages(batchID: batchID, caseID: caseID, kind: .gt, images: pages)
             return ScanCommit(batch: batch, caseID: id, needsReading: false)
+        case .gcn(let batchID, let caseID):
+            let before = try load(batchID)
+            guard let record = before.cases.first(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+            var (batch, id) = try addPages(batchID: batchID, caseID: caseID, kind: .gcn, images: pages)
+            // Trang đầu của hồ sơ chưa có GCN chính là bìa, nguồn duy nhất của số seri.
+            if record.gcnPages.isEmpty { batch = try markPending(batchID: batchID, caseID: caseID) }
+            let pending = batch.cases.first { $0.id == caseID }?.serialStatus == .pending
+            return ScanCommit(batch: batch, caseID: id, needsReading: pending)
         case .recapture(let batchID, let caseID, let kind, let pageID):
             guard let page = pages.first else { throw SmartDocError.noScanData }
             let before = try load(batchID)
@@ -351,6 +367,48 @@ public actor BatchStore {
             let pending = batch.cases.first { $0.id == caseID }?.serialStatus == .pending
             return ScanCommit(batch: batch, caseID: caseID, needsReading: isCover && pending)
         }
+    }
+
+    /// Bìa đổi thì tên đọc từ bìa cũ không còn giá trị. Tên người dùng đã xác nhận được giữ.
+    private func invalidateCover(_ record: inout CaseRecord) {
+        record.gcnVersion += 1
+        guard record.serialStatus != .confirmed else { return }
+        record.serial = nil
+        record.suggestion = nil
+        record.serialStatus = record.gcnPages.isEmpty ? .missing : .pending
+    }
+
+    /// Chuyển trang bị xếp nhầm sang loại kia, nối vào cuối. Chỉ đổi manifest nên file và độ xoay giữ nguyên.
+    public func movePages(batchID: UUID, caseID: UUID, pageIDs: [UUID], from source: DocumentKind) throws -> PageMove {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var record = batch.cases[c]
+        let wanted = Set(pageIDs)
+        let moving = record.pages(source).filter { wanted.contains($0.id) }
+        guard !moving.isEmpty, moving.count == wanted.count else { throw SmartDocError.pageNotFound }
+        let cover = record.gcnPages.first?.id
+        let destination: DocumentKind = source == .gcn ? .gt : .gcn
+        record.setPages(record.pages(source).filter { !wanted.contains($0.id) }, kind: source)
+        record.setPages(record.pages(destination) + moving, kind: destination)
+        record.gtCopiedFrom = nil
+        if record.gcnPages.first?.id != cover { invalidateCover(&record) }
+        batch.cases[c] = record
+        try commit(&batch)
+        return PageMove(batch: batch, needsReading: record.serialStatus == .pending && !record.gcnPages.isEmpty)
+    }
+
+    /// Đổi chỗ GCN và GT của một hồ sơ, dùng khi quét nhầm thứ tự.
+    public func swapDocuments(batchID: UUID, caseID: UUID) throws -> PageMove {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var record = batch.cases[c]
+        let cover = record.gcnPages.first?.id
+        (record.gcnPages, record.gtPages) = (record.gtPages, record.gcnPages)
+        record.gtCopiedFrom = nil
+        if record.gcnPages.first?.id != cover { invalidateCover(&record) }
+        batch.cases[c] = record
+        try commit(&batch)
+        return PageMove(batch: batch, needsReading: record.serialStatus == .pending && !record.gcnPages.isEmpty)
     }
 
     /// Đưa hồ sơ về trạng thái chờ đọc, dùng sau khi bìa GCN đổi. Tên người dùng đã xác nhận được giữ.

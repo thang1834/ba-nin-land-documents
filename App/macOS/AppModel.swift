@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 enum ScanStep: Equatable {
     case idle
     case gt(batchID: UUID, caseID: UUID)
+    /// Đã có GT, chờ quét GCN.
+    case gcn(batchID: UUID, caseID: UUID)
     case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
 }
 
@@ -100,6 +102,8 @@ final class AppModel: ObservableObject {
     private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
     private var inbox: InboxWatcher?
     private var scanRequestedAt: Date?
+    /// Đích chốt lúc mở camera. Đổi lô hay đổi bước sau đó không chuyển hướng bản quét đang về.
+    @Published private(set) var armed: ScanTarget?
 
     /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
     var isBusy: Bool {
@@ -114,7 +118,28 @@ final class AppModel: ObservableObject {
         scanRequestedAt.map { Date().timeIntervalSince($0) < 600 } ?? false
     }
 
-    func noteScanRequested() { scanRequestedAt = Date() }
+    /// Đang chờ bản quét từ iPhone. App không biết khi nào người dùng hủy trên iPhone, nên có nút Hủy chờ.
+    var awaitingScan: Bool { armed != nil && cameraMayBeOpen }
+
+    /// Gọi lúc mở camera. `first` là loại giấy quét trước của hồ sơ mới.
+    func noteScanRequested(first kind: DocumentKind = .gcn) {
+        scanRequestedAt = Date()
+        switch step {
+        case .idle:
+            armed = currentBatch.map { kind == .gt ? .newCaseFromGT(batchID: $0.id) : .newCase(batchID: $0.id) }
+        case .gt(let batchID, let caseID):
+            armed = .gt(batchID: batchID, caseID: caseID)
+        case .gcn(let batchID, let caseID):
+            armed = .gcn(batchID: batchID, caseID: caseID)
+        case .recapture(let batchID, let caseID, let kind, let pageID):
+            armed = .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+        }
+    }
+
+    func cancelWaiting() {
+        armed = nil
+        scanRequestedAt = nil
+    }
 
     static var supportRoot: URL {
         if let custom = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] {
@@ -224,7 +249,7 @@ final class AppModel: ObservableObject {
                 batches.removeAll { $0.id == batch.id }
                 if case .batch(batch.id) = selection { selection = batches.first.map { .batch($0.id) } }
                 switch step {
-                case .gt(batch.id, _), .recapture(batch.id, _, _, _): step = .idle
+                case .gt(batch.id, _), .gcn(batch.id, _), .recapture(batch.id, _, _, _): step = .idle
                 default: break
                 }
             } catch { show(error) }
@@ -235,7 +260,7 @@ final class AppModel: ObservableObject {
 
     func cancelStep() {
         step = .idle
-        scanRequestedAt = nil
+        cancelWaiting()
     }
 
     /// Nhận từ Continuity Camera. Pasteboard phải đọc ngay trong lời gọi.
@@ -268,12 +293,15 @@ final class AppModel: ObservableObject {
 
     /// Tạo đích theo bước hiện tại. Các bản quét xử lý tuần tự nên bước luôn đúng thứ tự về.
     private func target() async -> ScanTarget? {
+        if let armed, cameraMayBeOpen { return armed }
         switch step {
         case .idle:
             guard let batch = await ensureBatch() else { return nil }
             return .newCase(batchID: batch.id)
         case .gt(let batchID, let caseID):
             return .gt(batchID: batchID, caseID: caseID)
+        case .gcn(let batchID, let caseID):
+            return .gcn(batchID: batchID, caseID: caseID)
         case .recapture(let batchID, let caseID, let kind, let pageID):
             return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
         }
@@ -296,14 +324,17 @@ final class AppModel: ObservableObject {
             let result = try await store.commit(pages: pages, to: target)
             replace(result.batch)
             for url in sources { try? FileManager.default.removeItem(at: url) }
-            scanRequestedAt = nil
+            if retrying == nil { cancelWaiting() }
             if let retrying { failedScans.removeAll { $0.id == retrying } }
             selection = .batch(target.batchID)
             selectedCase = result.caseID
             advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
-            if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources)) }
+            if retrying == nil {
+                failedScans.append(FailedScan(pages: pages, target: target, sources: sources))
+                cancelWaiting()
+            }
             show(error)
         }
     }
@@ -317,9 +348,15 @@ final class AppModel: ObservableObject {
         switch target {
         case .newCase:
             step = .gt(batchID: target.batchID, caseID: caseID)
+        case .newCaseFromGT:
+            step = .gcn(batchID: target.batchID, caseID: caseID)
+            say("Đã lưu GT \(pageCount) trang. Quét GCN của hồ sơ này để có tên.")
         case .gt:
             step = .idle
             say("Đã lưu GT \(pageCount) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
+        case .gcn:
+            step = .idle
+            say("Đã lưu GCN \(pageCount) trang. Đang đọc số seri trên bìa.")
         case .recapture:
             step = .idle
             say(pageCount > 1 ? "Đã thay trang bằng trang đầu của lượt quét." : "Đã thay trang.")
@@ -390,13 +427,52 @@ final class AppModel: ObservableObject {
                 replace(updated)
                 selection = .batch(batchID)
                 selectedCase = caseID
-                if step == .gt(batchID: batchID, caseID: caseID) {
-                    step = .idle
-                    scanRequestedAt = nil
-                }
+                // Không xóa đích đã chốt: nếu camera còn mở, bản quét về sau vẫn đi đúng hồ sơ này.
+                if step == .gt(batchID: batchID, caseID: caseID) { step = .idle }
                 await Task.yield()
                 focusGTRequest += 1
                 say("Đã dùng GT của \(source.name). Hãy kiểm tra đúng người.")
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Chuyển trang
+
+    private func apply(_ move: PageMove, batchID: UUID, caseID: UUID) {
+        replace(move.batch)
+        if move.needsReading { startReading(batchID: batchID, caseID: caseID) }
+        guard let record = move.batch.cases.first(where: { $0.id == caseID }) else { return }
+        // Đang chờ một loại giấy mà hồ sơ đã đổi thì bước phải đổi theo.
+        let waitingHere = step == .gt(batchID: batchID, caseID: caseID) || step == .gcn(batchID: batchID, caseID: caseID)
+        guard waitingHere else { return }
+        if !record.gcnPages.isEmpty, !record.gtPages.isEmpty {
+            step = .idle
+        } else if record.gcnPages.isEmpty, !record.gtPages.isEmpty {
+            step = .gcn(batchID: batchID, caseID: caseID)
+        } else if !record.gcnPages.isEmpty {
+            step = .gt(batchID: batchID, caseID: caseID)
+        }
+    }
+
+    /// Chuyển trang xếp nhầm sang loại kia. File, độ xoay và thứ tự giữ nguyên.
+    func move(_ record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                let result = try await store.movePages(batchID: batch.id, caseID: record.id, pageIDs: pages.map(\.id), from: kind)
+                apply(result, batchID: batch.id, caseID: record.id)
+                say("Đã chuyển \(pages.count) trang sang \(kind == .gcn ? "GT" : "GCN").")
+            } catch { show(error) }
+        }
+    }
+
+    func swapDocuments(_ record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                let result = try await store.swapDocuments(batchID: batch.id, caseID: record.id)
+                apply(result, batchID: batch.id, caseID: record.id)
+                say("Đã đổi chỗ GCN và GT.")
             } catch { show(error) }
         }
     }
@@ -482,7 +558,7 @@ final class AppModel: ObservableObject {
             do {
                 replace(try await store.deleteCase(batchID: batch.id, caseID: record.id))
                 if selectedCase == record.id { selectedCase = nil }
-                if step == .gt(batchID: batch.id, caseID: record.id) { step = .idle }
+                if step == .gt(batchID: batch.id, caseID: record.id) || step == .gcn(batchID: batch.id, caseID: record.id) { step = .idle }
             } catch { show(error) }
         }
     }
@@ -490,6 +566,11 @@ final class AppModel: ObservableObject {
     func beginGT(for record: CaseRecord) {
         guard let batch = currentBatch else { return }
         step = .gt(batchID: batch.id, caseID: record.id)
+    }
+
+    func beginGCN(for record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        step = .gcn(batchID: batch.id, caseID: record.id)
     }
 
     func beginRecapture(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
