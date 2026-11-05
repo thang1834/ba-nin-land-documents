@@ -33,6 +33,7 @@ public enum UpdateError: LocalizedError, Equatable {
     case notNewer
     case badSignature
     case wrongTeam
+    case noTrustAnchor
     case notWritable
     case busy
     case installFailed(String)
@@ -51,6 +52,7 @@ public enum UpdateError: LocalizedError, Equatable {
         case .notNewer: return "Gói không mới hơn bản đang chạy."
         case .badSignature: return "Chữ ký của gói không hợp lệ."
         case .wrongTeam: return "Gói được ký bởi người khác."
+        case .noTrustAnchor: return "Bản đang chạy chưa được ký nên không xác thực được gói cập nhật."
         case .notWritable: return "Không có quyền thay app ở vị trí hiện tại. Hãy chuyển app vào thư mục Applications."
         case .busy: return "Đang quét hoặc xuất lô. Hãy chờ xong rồi cập nhật."
         case .installFailed(let reason): return "Không thay được app: \(reason). Bản cũ vẫn giữ nguyên."
@@ -62,7 +64,7 @@ public struct AppIdentity: Sendable {
     public let bundleID: String
     public let version: String
     public let build: Int
-    /// Trống khi app chỉ ký ad-hoc; khi đó chỉ nhận gói cùng là ad-hoc.
+    /// Trống khi app chỉ ký ad-hoc; khi đó không có gì để xác thực gói nên không cập nhật được.
     public let teamID: String?
 
     public init(bundleID: String, version: String, build: Int, teamID: String?) {
@@ -132,17 +134,17 @@ public enum AppUpdater {
     }
 
     /// SHA-256 chỉ phát hiện file hỏng; niềm tin nằm ở chữ ký đúng Team với bản đang chạy.
+    /// Không có Team để đối chiếu thì từ chối: hai app ad-hoc không chứng minh cùng nhà phát hành.
     public static func verifySignature(of app: URL, expectedTeam: String?) throws {
+        guard let expectedTeam, !expectedTeam.isEmpty else { throw UpdateError.noTrustAnchor }
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else {
             throw UpdateError.badSignature
         }
         var requirement: SecRequirement?
-        if let expectedTeam {
-            let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(expectedTeam)\""
-            guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else {
-                throw UpdateError.badSignature
-            }
+        let text = "anchor apple generic and certificate leaf[subject.OU] = \"\(expectedTeam)\""
+        guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else {
+            throw UpdateError.badSignature
         }
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
         let status = SecStaticCodeCheckValidity(code, flags, requirement)

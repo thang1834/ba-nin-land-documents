@@ -1,0 +1,489 @@
+import AppKit
+import PDFKit
+import SmartDocCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum ScanStep: Equatable {
+    case idle
+    case gt(UUID)
+    case recapture(caseID: UUID, kind: DocumentKind, pageID: UUID)
+}
+
+enum SidebarItem: Hashable {
+    case batch(UUID)
+    case report(URL)
+}
+
+struct OpenedLot: Identifiable {
+    var id: URL { folder }
+    let folder: URL
+    var name: String
+    var report: BatchReport
+    /// Thư mục giải nén tạm từ ZIP; nil nếu mở trực tiếp thư mục của người dùng.
+    var temporary: Bool
+    var verified = 0
+    var verifying = false
+}
+
+struct AppAlert: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+}
+
+struct ExportPrompt: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let confirm: String
+    let action: () -> Void
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    @Published var batches: [Batch] = []
+    @Published var damagedCount = 0
+    @Published var lots: [OpenedLot] = []
+    @Published var selection: SidebarItem?
+    @Published var selectedCase: UUID?
+    @Published var selectedReportCase: String?
+    @Published var step: ScanStep = .idle
+    @Published var notice: String?
+    @Published var alert: AppAlert?
+    @Published var prompt: ExportPrompt?
+    @Published var isExporting = false
+    @Published var exportProgress = 0.0
+    @Published var isReceiving = false
+    @Published var previewVersion = 0
+
+    let store: BatchStore
+    private let openedRoot: URL
+    private let ocrQueue = OperationQueue()
+    private var noticeTask: Task<Void, Never>?
+
+    /// Đang nhận bản quét hoặc xuất lô: không được cập nhật app lúc này.
+    var isBusy: Bool { isExporting || isReceiving || step != .idle }
+
+    private static var supportRoot: URL {
+        if let custom = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] {
+            return URL(fileURLWithPath: custom)
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SmartDocScanner")
+    }
+
+    private init() {
+        let root = Self.supportRoot
+        openedRoot = root.appendingPathComponent("Opened")
+        store = try! BatchStore(root: root.appendingPathComponent("Batches"))
+        ocrQueue.maxConcurrentOperationCount = 2
+        ocrQueue.qualityOfService = .userInitiated
+        // Bản giải nén tạm của ZIP không giữ qua lần mở sau.
+        try? FileManager.default.removeItem(at: openedRoot)
+        try? FileManager.default.createDirectory(at: openedRoot, withIntermediateDirectories: true)
+        var url = openedRoot
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        Task { await self.reload(selectCurrent: true) }
+    }
+
+    // MARK: Lô
+
+    var exportFolder: URL {
+        get {
+            if let path = UserDefaults.standard.string(forKey: "exportFolder") { return URL(fileURLWithPath: path) }
+            return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("SmartDoc")
+        }
+        set {
+            UserDefaults.standard.set(newValue.path, forKey: "exportFolder")
+            objectWillChange.send()
+        }
+    }
+
+    var currentBatch: Batch? {
+        guard case .batch(let id) = selection else { return nil }
+        return batches.first { $0.id == id }
+    }
+
+    var currentLotIndex: Int? {
+        guard case .report(let url) = selection else { return nil }
+        return lots.firstIndex { $0.folder == url }
+    }
+
+    var currentCase: CaseRecord? {
+        currentBatch?.cases.first { $0.id == selectedCase }
+    }
+
+    func reload(selectCurrent: Bool = false) async {
+        let result = await store.loadAll()
+        batches = result.batches
+        damagedCount = result.damaged.count
+        if selectCurrent {
+            let name = Naming.batchName(for: Date())
+            if let today = batches.first(where: { $0.name == name }) {
+                selection = .batch(today.id)
+            } else {
+                await createBatch(name: name)
+            }
+            resumePendingReadings()
+        }
+    }
+
+    private func createBatch(name: String) async {
+        do {
+            let batch = try await store.createBatch(name: name)
+            batches.insert(batch, at: 0)
+            selection = .batch(batch.id)
+        } catch { show(error) }
+    }
+
+    func newBatch() {
+        Task {
+            var name = Naming.batchName(for: Date())
+            if batches.contains(where: { $0.name == name }) {
+                var n = 2
+                while batches.contains(where: { $0.name == "\(name)-\(n)" }) { n += 1 }
+                name = "\(name)-\(n)"
+            }
+            await createBatch(name: name)
+        }
+    }
+
+    private func replace(_ batch: Batch) {
+        if let i = batches.firstIndex(where: { $0.id == batch.id }) { batches[i] = batch }
+        previewVersion += 1
+    }
+
+    func rename(batch: Batch, to name: String) {
+        Task {
+            do { replace(try await store.renameBatch(batch.id, name: name)) } catch { show(error) }
+        }
+    }
+
+    func delete(batch: Batch) {
+        Task {
+            do {
+                try await store.deleteBatch(batch.id)
+                batches.removeAll { $0.id == batch.id }
+                if case .batch(batch.id) = selection { selection = batches.first.map { .batch($0.id) } }
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Nhận bản quét
+
+    func cancelStep() { step = .idle }
+
+    /// Nhận từ Continuity Camera. Pasteboard phải đọc ngay trong lời gọi.
+    func receive(pasteboard: NSPasteboard) -> Bool {
+        do {
+            receive(pages: try ScanImport.payloads(from: pasteboard))
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
+    func receive(files: [URL]) {
+        do {
+            receive(pages: try files.flatMap { try ScanImport.payloads(fromFile: $0) })
+        } catch { show(error) }
+    }
+
+    private func ensureBatch() async -> Batch? {
+        if let batch = currentBatch { return batch }
+        let name = Naming.batchName(for: Date())
+        if let today = batches.first(where: { $0.name == name }) {
+            selection = .batch(today.id)
+            return today
+        }
+        await createBatch(name: name)
+        return currentBatch
+    }
+
+    private func receive(pages: [PagePayload]) {
+        guard !pages.isEmpty else { return }
+        isReceiving = true
+        Task {
+            defer { isReceiving = false }
+            guard let batch = await ensureBatch() else { return }
+            do {
+                switch step {
+                case .gt(let caseID):
+                    let (updated, _) = try await store.addPages(batchID: batch.id, caseID: caseID, kind: .gt, images: pages)
+                    replace(updated)
+                    selectedCase = caseID
+                    step = .idle
+                    say("Đã lưu GT \(pages.count) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
+                case .recapture(let caseID, let kind, let pageID):
+                    let updated = try await store.replacePage(batchID: batch.id, caseID: caseID, kind: kind,
+                                                              pageID: pageID, image: pages[0])
+                    step = .idle
+                    if kind == .gcn {
+                        replace(try await store.markPending(batchID: batch.id, caseID: caseID))
+                        startReading(batchID: batch.id, caseID: caseID)
+                    } else {
+                        replace(updated)
+                    }
+                    say("Đã thay trang.")
+                case .idle:
+                    let (updated, caseID) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: pages)
+                    replace(updated)
+                    selectedCase = caseID
+                    step = .gt(caseID)
+                    startReading(batchID: batch.id, caseID: caseID)
+                }
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Đọc seri
+
+    private func resumePendingReadings() {
+        for batch in batches {
+            for record in batch.cases where record.serialStatus == .pending { startReading(batchID: batch.id, caseID: record.id) }
+        }
+    }
+
+    private func startReading(batchID: UUID, caseID: UUID) {
+        let store = store
+        Task {
+            guard let batch = try? await store.batch(batchID), let record = batch.cases.first(where: { $0.id == caseID }) else { return }
+            var files: [URL] = []
+            for page in record.gcnPages { files.append(await store.pageURL(batchID: batchID, page: page)) }
+            let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
+            let reading: SerialReading = await withCheckedContinuation { continuation in
+                ocrQueue.addOperation { continuation.resume(returning: SerialReader().read(files: files)) }
+            }
+            do {
+                guard let updated = try await store.applyReading(batchID: batchID, caseID: caseID, gcnVersion: gcnVersion,
+                                                                 serialVersion: serialVersion, status: reading.status,
+                                                                 serial: reading.serial, suggestion: reading.suggestion) else { return }
+                replace(updated)
+                if let saved = updated.cases.first(where: { $0.id == caseID }), saved.serialStatus == .auto, let serial = saved.serial {
+                    say("Đã tự đặt tên \(serial.description).")
+                }
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Sửa
+
+    func setSerial(_ text: String, for record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        guard let serial = Serial(text) else {
+            alert = AppAlert(title: "Số seri chưa đúng dạng", message: "Cần 1–2 chữ cái và 6–8 chữ số, ví dụ AB 123456.")
+            return
+        }
+        Task {
+            do {
+                replace(try await store.setSerial(batchID: batch.id, caseID: record.id, serial: serial, status: .confirmed))
+                say("Đã đặt tên \(serial.description).")
+            } catch { show(error) }
+        }
+    }
+
+    func rotate(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do { replace(try await store.rotatePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)) } catch { show(error) }
+        }
+    }
+
+    func delete(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                let updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+                replace(updated)
+            } catch { show(error) }
+        }
+    }
+
+    func delete(_ record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                replace(try await store.deleteCase(batchID: batch.id, caseID: record.id))
+                if selectedCase == record.id { selectedCase = nil }
+                if step == .gt(record.id) { step = .idle }
+            } catch { show(error) }
+        }
+    }
+
+    func beginGT(for record: CaseRecord) { step = .gt(record.id) }
+
+    func beginRecapture(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
+        step = .recapture(caseID: record.id, kind: kind, pageID: page.id)
+    }
+
+    /// Dựng PDF xem trước đúng như lúc xuất, không để lại file.
+    func previewDocument(for record: CaseRecord, kind: DocumentKind) async -> PDFDocument? {
+        guard let batch = currentBatch else { return nil }
+        let pages = record.pages(kind)
+        guard !pages.isEmpty else { return nil }
+        var sources: [PDFComposer.Source] = []
+        for page in pages {
+            sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation))
+        }
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let list = sources
+        return await Task.detached {
+            guard (try? PDFComposer.write(list, to: tmp)) != nil, let data = try? Data(contentsOf: tmp) else { return nil }
+            return PDFDocument(data: data)
+        }.value
+    }
+
+    // MARK: Xuất lô
+
+    func exportCurrent() {
+        guard let batch = currentBatch else { return }
+        let check = BatchExporter.check(batch)
+        guard check.canExport else {
+            alert = AppAlert(title: "Chưa xuất được lô \(batch.name)", message: check.blockers.joined(separator: "\n"))
+            return
+        }
+        if check.warnings.isEmpty {
+            export(batch, conflict: .refuse)
+        } else {
+            prompt = ExportPrompt(title: "Xuất lô \(batch.name)?", message: check.warnings.joined(separator: "\n"), confirm: "Vẫn xuất") { [weak self] in
+                self?.export(batch, conflict: .refuse)
+            }
+        }
+    }
+
+    private func export(_ batch: Batch, conflict: ExportConflict) {
+        isExporting = true
+        exportProgress = 0
+        let destination = exportFolder
+        Task {
+            defer { isExporting = false }
+            do {
+                let result = try await BatchExporter.export(batch: batch, store: store, destination: destination, conflict: conflict, progress: { value in
+                    Task { @MainActor in AppModel.shared.exportProgress = value }
+                })
+                replace(try await store.markExported(batch.id))
+                say("Đã xuất \(result.fileCount) file vào \(destination.lastPathComponent).")
+                if let kept = result.keptBackup {
+                    alert = AppAlert(title: "Bản xuất cũ chưa vào được Thùng rác", message: "Bản cũ vẫn được giữ tại:\n\(kept.path)")
+                }
+                NSWorkspace.shared.activateFileViewerSelecting([result.zip])
+            } catch SmartDocError.destinationExists {
+                prompt = ExportPrompt(title: "Đã có lô \(batch.name) ở thư mục xuất",
+                                      message: "Thay bằng bản mới? Bản cũ sẽ được chuyển vào Thùng rác.",
+                                      confirm: "Thay thế") { [weak self] in self?.export(batch, conflict: .replace) }
+            } catch { show(error) }
+        }
+    }
+
+    // MARK: Mở lô để kiểm tra
+
+    func open(_ urls: [URL]) {
+        var scans: [URL] = []
+        for url in urls {
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            if isDir.boolValue || url.pathExtension.lowercased() == "zip" {
+                openLot(url)
+            } else if ["pdf", "jpg", "jpeg", "png", "heic", "tif", "tiff"].contains(url.pathExtension.lowercased()) {
+                scans.append(url)
+            }
+        }
+        if !scans.isEmpty {
+            if currentBatch == nil, let batch = batches.first { selection = .batch(batch.id) }
+            receive(files: scans)
+        }
+    }
+
+    func showOpenPanel() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.zip, .folder]
+        panel.prompt = "Mở"
+        if panel.runModal() == .OK { panel.urls.forEach(openLot) }
+    }
+
+    func showAddScanPanel() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.pdf, .jpeg, .png, .heic, .tiff]
+        panel.prompt = "Thêm"
+        if panel.runModal() == .OK { receive(files: panel.urls) }
+    }
+
+    private func openLot(_ url: URL) {
+        let isZip = url.pathExtension.lowercased() == "zip"
+        let openedRoot = openedRoot
+        Task {
+            do {
+                let (folder, name): (URL, String) = try await Task.detached {
+                    if isZip {
+                        let result = try ZipReader.extractPDFs(zip: url, into: openedRoot)
+                        return (result.folder, url.deletingPathExtension().lastPathComponent)
+                    }
+                    return (url, url.lastPathComponent)
+                }.value
+                let report = try await Task.detached { try BatchValidator.validate(folder: folder) }.value
+                guard !report.cases.isEmpty else {
+                    alert = AppAlert(title: "Không có hồ sơ", message: "Trong \(name) không có file -GCN.pdf hoặc -GT.pdf.")
+                    return
+                }
+                lots.removeAll { $0.folder == folder }
+                lots.insert(OpenedLot(folder: folder, name: name, report: report, temporary: isZip), at: 0)
+                selection = .report(folder)
+                selectedReportCase = nil
+                verifySerials(folder: folder, report: report)
+            } catch { show(error) }
+        }
+    }
+
+    /// Đọc lại seri trên GCN để so với tên file. Chỉ thêm cảnh báo, không sửa gì.
+    private func verifySerials(folder: URL, report: BatchReport) {
+        guard let index = lots.firstIndex(where: { $0.folder == folder }) else { return }
+        lots[index].verifying = true
+        Task {
+            for item in report.cases where item.gcn != nil && item.serial != nil {
+                let issue: BatchIssue? = await withCheckedContinuation { continuation in
+                    ocrQueue.addOperation {
+                        continuation.resume(returning: BatchValidator.verifySerial(item, reader: SerialReader()))
+                    }
+                }
+                guard let i = lots.firstIndex(where: { $0.folder == folder }) else { return }
+                lots[i].verified += 1
+                if let issue, let c = lots[i].report.cases.firstIndex(where: { $0.key == item.key }) {
+                    lots[i].report.cases[c].issues.append(issue)
+                }
+            }
+            if let i = lots.firstIndex(where: { $0.folder == folder }) { lots[i].verifying = false }
+        }
+    }
+
+    func close(lot: OpenedLot) {
+        lots.removeAll { $0.folder == lot.folder }
+        if lot.temporary { try? FileManager.default.removeItem(at: lot.folder) }
+        if case .report(lot.folder) = selection { selection = batches.first.map { .batch($0.id) } }
+    }
+
+    // MARK: Thông báo
+
+    func say(_ text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { notice = nil }
+        }
+    }
+
+    func show(_ error: Error) {
+        alert = AppAlert(title: "Có lỗi", message: error.localizedDescription)
+    }
+}

@@ -120,9 +120,10 @@ private func run(_ path: String, _ args: [String]) throws -> (Int32, String) {
         #expect(suggestion?.compact == "AB123456")
     }
 
-    @Test func singleLetterNeedsMoreVotes() {
-        #expect(SerialPolicy.decide([c("Q 123456", 2)]).0 == .suggested)
-        #expect(SerialPolicy.decide([c("Q 123456", 3)]).0 == .auto)
+    @Test func singleLetterIsNeverAuto() {
+        #expect(SerialPolicy.decide([c("Q 123456", 8)]).0 == .suggested)
+        #expect(SerialPolicy.decide([c("Q 123456", 8)]).2?.compact == "Q123456")
+        #expect(SerialPolicy.decide([c("AB 123456", 2)]).0 == .auto)
     }
 
     @Test func suggestionNeverNamesTheCase() {
@@ -904,5 +905,58 @@ enum VNRecognizeTextRequestProbe {
         try tamper(manifest) { $0["id"] = UUID().uuidString }
         _ = await (try BatchStore(root: root)).loadAll()
         #expect(FileManager.default.fileExists(atPath: page.path))
+    }
+}
+
+
+/// Hồi quy: trang PDF nhỏ phải được phóng lên kín khung, không nằm bé trong góc.
+@Suite struct RenderScaleTests {
+    private func blackPagePDF(width: CGFloat, height: CGFloat) throws -> URL {
+        let url = try tempDir().appendingPathComponent("den.pdf")
+        var box = CGRect(x: 0, y: 0, width: width, height: height)
+        let ctx = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        ctx.beginPDFPage(nil)
+        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        ctx.fill(box)
+        ctx.endPDFPage()
+        ctx.closePDF()
+        return url
+    }
+
+    /// Tỷ lệ điểm tối trong ảnh.
+    private func darkShare(_ image: CGImage) throws -> Double {
+        let w = 64, h = 64
+        var data = [UInt8](repeating: 255, count: w * h)
+        let ctx = try #require(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return Double(data.filter { $0 < 128 }.count) / Double(w * h)
+    }
+
+    @Test func renderFillsCanvasWhenPageIsSmall() throws {
+        let url = try blackPagePDF(width: 300, height: 200)
+        let page = try #require(CGPDFDocument(url as CFURL)?.page(at: 1))
+        let image = try #require(ImageTools.render(page: page, maxEdge: 3000))
+        #expect(image.width == 3000 && image.height == 2000)
+        #expect(try darkShare(image) > 0.99)
+    }
+
+    @Test func smallScanPageFillsA4OnExport() throws {
+        let source = try blackPagePDF(width: 300, height: 200)
+        let out = try tempDir().appendingPathComponent("out.pdf")
+        try PDFComposer.write([.pdf(url: source, rotation: 0)], to: out)
+        let page = try #require(CGPDFDocument(out as CFURL)?.page(at: 1))
+        let image = try #require(ImageTools.render(page: page, maxEdge: 1600))
+        #expect(try darkShare(image) > 0.85)
+    }
+
+    @Test func largeScanPageShrinksToA4() throws {
+        let source = try blackPagePDF(width: 2000, height: 1500)
+        let out = try tempDir().appendingPathComponent("out.pdf")
+        try PDFComposer.write([.pdf(url: source, rotation: 90)], to: out)
+        let page = try #require(CGPDFDocument(out as CFURL)?.page(at: 1))
+        #expect(page.getBoxRect(.mediaBox).height > page.getBoxRect(.mediaBox).width)
+        let image = try #require(ImageTools.render(page: page, maxEdge: 1600))
+        #expect(try darkShare(image) > 0.85)
     }
 }

@@ -67,11 +67,8 @@ public enum PDFComposer {
                         }
                     case .pdf(let file, let rotation):
                         guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
-                        let box = page.getBoxRect(.mediaBox)
-                        let size = page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
-                        try draw(size: size, rotation: rotation, ctx: ctx) { rect in
-                            ctx.concatenate(page.getDrawingTransform(.mediaBox, rect: rect, rotate: 0, preserveAspectRatio: true))
-                            ctx.drawPDFPage(page)
+                        try draw(size: ImageTools.displaySize(page), rotation: rotation, ctx: ctx) { rect in
+                            ImageTools.draw(page, in: rect, context: ctx)
                         }
                     }
                 }

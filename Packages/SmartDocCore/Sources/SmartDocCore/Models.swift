@@ -137,6 +137,7 @@ public enum SmartDocError: LocalizedError, Equatable {
     case noScanData
     case damagedManifest
     case destinationExists(String)
+    case exportRollbackIncomplete(String)
 
     public var errorDescription: String? {
         switch self {
@@ -153,6 +154,7 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .noScanData: return "Không nhận được dữ liệu quét."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
+        case .exportRollbackIncomplete(let p): return "Xuất lô lỗi và chưa trả được bản cũ về chỗ. Bản cũ vẫn còn tại: \(p)"
         }
     }
 }

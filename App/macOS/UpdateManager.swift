@@ -1,0 +1,254 @@
+import AppKit
+import SmartDocCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Cập nhật app. Tách hẳn khỏi luồng tài liệu: chỉ chạy khi người dùng bấm, không gửi dữ liệu hồ sơ.
+@MainActor
+final class UpdateManager: ObservableObject {
+    static let shared = UpdateManager()
+
+    enum Phase: Equatable {
+        case checking
+        case upToDate
+        case available(UpdateManifest, feed: URL)
+        case installing(String)
+        case failed(String)
+        case noFeed
+    }
+
+    struct Sheet: Identifiable {
+        let id = UUID()
+    }
+
+    @Published var sheet: Sheet?
+    @Published var phase: Phase = .checking
+
+    private static let session = URLSession(configuration: .ephemeral)
+
+    var identity: AppIdentity {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return AppIdentity(bundleID: Bundle.main.bundleIdentifier ?? "",
+                           version: info["CFBundleShortVersionString"] as? String ?? "0",
+                           build: Int(info["CFBundleVersion"] as? String ?? "") ?? 0,
+                           teamID: (try? AppUpdater.teamID(of: Bundle.main.bundleURL)) ?? nil)
+    }
+
+    var versionText: String { "\(identity.version) (\(identity.build))" }
+
+    /// Trong Cài đặt người dùng đặt được nguồn khác; mặc định lấy từ lúc build.
+    var feedText: String {
+        get {
+            UserDefaults.standard.string(forKey: "updateFeed")
+                ?? (Bundle.main.object(forInfoDictionaryKey: "SDUpdateFeedURL") as? String) ?? ""
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "updateFeed")
+            objectWillChange.send()
+        }
+    }
+
+    private var feedURL: URL? {
+        let text = feedText.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : URL(string: text)
+    }
+
+    func check() {
+        phase = .checking
+        sheet = Sheet()
+        Task { await performCheck() }
+    }
+
+    private func read(_ url: URL) async throws -> Data {
+        if url.isFileURL { return try Data(contentsOf: url) }
+        guard url.scheme?.lowercased() == "https" else { throw UpdateError.badScheme }
+        let (data, response) = try await Self.session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
+        return data
+    }
+
+    private func performCheck() async {
+        guard let feed = feedURL else {
+            phase = .noFeed
+            return
+        }
+        do {
+            let data: Data
+            do { data = try await read(feed) } catch let e as UpdateError { throw e } catch { throw UpdateError.feedUnreachable }
+            let manifest = try AppUpdater.parse(data)
+            _ = try AppUpdater.packageURL(feed: feed, manifest: manifest)
+            let me = identity
+            if AppUpdater.isNewer(version: manifest.version, build: manifest.build, than: me.version, build: me.build) {
+                phase = .available(manifest, feed: feed)
+            } else {
+                phase = .upToDate
+            }
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    func installAvailable() {
+        guard case .available(let manifest, let feed) = phase else { return }
+        guard !AppModel.shared.isBusy else {
+            phase = .failed(UpdateError.busy.localizedDescription)
+            return
+        }
+        Task {
+            do {
+                phase = .installing("Đang tải gói cập nhật…")
+                let package = try AppUpdater.packageURL(feed: feed, manifest: manifest)
+                let work = try Self.workspace()
+                let local = work.appendingPathComponent("package.zip")
+                if package.isFileURL {
+                    try FileManager.default.copyItem(at: package, to: local)
+                } else {
+                    let (tmp, response) = try await Self.session.download(from: package)
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
+                    try FileManager.default.moveItem(at: tmp, to: local)
+                }
+                try AppUpdater.verifyChecksum(of: local, expected: manifest.sha256)
+                try await install(package: local, work: work)
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Gói cục bộ: không có checksum đi kèm, niềm tin nằm ở chữ ký.
+    func chooseLocalPackage() {
+        guard !AppModel.shared.isBusy else {
+            phase = .failed(UpdateError.busy.localizedDescription)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.zip]
+        panel.prompt = "Cập nhật"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let work = try Self.workspace()
+                try await install(package: url, work: work)
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private static func workspace() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("smartdoc-update-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func install(package: URL, work: URL) async throws {
+        phase = .installing("Đang kiểm tra gói…")
+        let unpacked = work.appendingPathComponent("unpacked")
+        let identity = identity
+        let current = Bundle.main.bundleURL
+        guard AppUpdater.canReplace(app: current) else { throw UpdateError.notWritable }
+        let fresh: URL = try await Task.detached {
+            let tool = Process()
+            tool.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            tool.arguments = ["-x", "-k", package.path, unpacked.path]
+            try tool.run()
+            tool.waitUntilExit()
+            guard tool.terminationStatus == 0 else { throw UpdateError.packageHasNoApp }
+            let app = try AppUpdater.findApp(in: unpacked)
+            try AppUpdater.validate(app: app, running: identity)
+            return app
+        }.value
+        phase = .installing("Đang thay app…")
+        try AppUpdater.replace(app: current, with: fresh)
+        Self.relaunch(current)
+    }
+
+    private static func relaunch(_ app: URL) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", app.path]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
+    /// Bản sao lưu của lần cập nhật trước; xóa khi app mới đã mở được.
+    nonisolated static func removeOldBackups() {
+        let parent = Bundle.main.bundleURL.deletingLastPathComponent()
+        let name = Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
+        for item in (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
+        where item.hasPrefix(".\(name)-old-") && item.hasSuffix(".app") {
+            try? FileManager.default.removeItem(at: parent.appendingPathComponent(item))
+        }
+    }
+}
+
+struct UpdateSheet: View {
+    @EnvironmentObject private var updater: UpdateManager
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Cập nhật app", systemImage: "arrow.down.circle").font(.title2)
+            Text("Phiên bản đang dùng: \(updater.versionText)").foregroundStyle(.secondary)
+            content
+            HStack {
+                Button("Chọn gói cập nhật…") { updater.chooseLocalPackage() }
+                Spacer()
+                if case .available = updater.phase {
+                    Button("Cập nhật ngay") { updater.installAvailable() }.keyboardShortcut(.defaultAction)
+                }
+                Button("Đóng") { dismiss() }
+            }
+        }
+        .padding(22)
+        .frame(width: 440)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch updater.phase {
+        case .checking:
+            ProgressView("Đang kiểm tra…")
+        case .upToDate:
+            Label("Bạn đang dùng bản mới nhất.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .available(let manifest, _):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Có bản mới: \(manifest.version) (\(manifest.build))").font(.headline)
+                if let notes = manifest.notes { Text(notes).font(.callout) }
+            }
+        case .installing(let text):
+            ProgressView(text)
+        case .failed(let text):
+            Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+        case .noFeed:
+            Text(UpdateError.noFeed.localizedDescription).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updater: UpdateManager
+
+    var body: some View {
+        Form {
+            LabeledContent("Thư mục xuất lô") {
+                HStack {
+                    Text(model.exportFolder.path).lineLimit(1).truncationMode(.middle)
+                    Button("Chọn…") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true
+                        panel.canChooseFiles = false
+                        panel.canCreateDirectories = true
+                        panel.prompt = "Chọn"
+                        if panel.runModal() == .OK, let url = panel.url { model.exportFolder = url }
+                    }
+                }
+            }
+            TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
+                      prompt: Text("Đường dẫn tới latest.json"))
+            LabeledContent("Phiên bản", value: updater.versionText)
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+    }
+}

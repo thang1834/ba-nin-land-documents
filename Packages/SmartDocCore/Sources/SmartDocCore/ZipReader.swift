@@ -69,6 +69,38 @@ public enum ZipReader {
         UInt32(u16(d, i)) | UInt32(u16(d, i + 2)) << 16
     }
 
+    private static func u64(_ d: Data, _ i: Int) -> UInt64 {
+        UInt64(u32(d, i)) | UInt64(u32(d, i + 4)) << 32
+    }
+
+    /// Đọc kích thước thật từ extra ZIP64 `0x0001`. Chỉ trường đang là sentinel mới có mặt, theo thứ tự chuẩn.
+    private static func zip64Sizes(_ data: Data, extraStart: Int, extraLength: Int, size: inout UInt64,
+                                   compressed: inout UInt64, offset: inout UInt64, sizeIs64: Bool,
+                                   compressedIs64: Bool, offsetIs64: Bool) throws {
+        var p = extraStart
+        let end = extraStart + extraLength
+        while p + 4 <= end {
+            let id = u16(data, p)
+            let length = Int(u16(data, p + 2))
+            guard p + 4 + length <= end else { throw ZipError.corrupted }
+            if id == 0x0001 {
+                var q = p + 4
+                let stop = q + length
+                func next() throws -> UInt64 {
+                    guard q + 8 <= stop else { throw ZipError.corrupted }
+                    defer { q += 8 }
+                    return u64(data, q)
+                }
+                if sizeIs64 { size = try next() }
+                if compressedIs64 { compressed = try next() }
+                if offsetIs64 { offset = try next() }
+                return
+            }
+            p += 4 + length
+        }
+        throw ZipError.corrupted
+    }
+
     private static func isSafe(_ name: String) -> Bool {
         if name.isEmpty || name.hasPrefix("/") || name.contains("\\") || name.contains("\0") { return false }
         return !name.split(separator: "/", omittingEmptySubsequences: false).contains("..")
@@ -112,15 +144,24 @@ public enum ZipReader {
             let external = u32(data, p + 38)
             let offset = u32(data, p + 42)
             guard p + 46 + nameLen <= data.count else { throw ZipError.corrupted }
-            if compressed == 0xFFFF_FFFF || size == 0xFFFF_FFFF || offset == 0xFFFF_FFFF { throw ZipError.zip64Unsupported }
             if flags & 1 != 0 { throw ZipError.encrypted }
             let nameData = data.subdata(in: (data.startIndex + p + 46)..<(data.startIndex + p + 46 + nameLen))
             let name = String(decoding: nameData, as: UTF8.self).precomposedStringWithCanonicalMapping
             guard isSafe(name) else { throw ZipError.unsafePath }
             // Máy tạo là Unix: 4 bit cao của external attributes là kiểu file.
             if madeBy >> 8 == 3, (external >> 16) & 0o170000 == 0o120000 { throw ZipError.symlink }
-            list.append(Entry(name: name, method: method, crc: crc, compressedSize: UInt64(compressed),
-                              size: UInt64(size), localOffset: UInt64(offset)))
+            var realSize = UInt64(size), realCompressed = UInt64(compressed), realOffset = UInt64(offset)
+            let sizeIs64 = size == 0xFFFF_FFFF, compressedIs64 = compressed == 0xFFFF_FFFF, offsetIs64 = offset == 0xFFFF_FFFF
+            if sizeIs64 || compressedIs64 || offsetIs64 {
+                guard p + 46 + nameLen + extraLen <= data.count else { throw ZipError.corrupted }
+                try zip64Sizes(data, extraStart: p + 46 + nameLen, extraLength: extraLen, size: &realSize,
+                               compressed: &realCompressed, offset: &realOffset, sizeIs64: sizeIs64,
+                               compressedIs64: compressedIs64, offsetIs64: offsetIs64)
+            }
+            // Giữ trong miền Int trước khi tính vị trí, tránh tràn số với giá trị giả.
+            guard realCompressed <= UInt64(data.count), realOffset <= UInt64(data.count) else { throw ZipError.corrupted }
+            list.append(Entry(name: name, method: method, crc: crc, compressedSize: realCompressed,
+                              size: realSize, localOffset: realOffset))
             p += 46 + nameLen + extraLen + commentLen
         }
         return list

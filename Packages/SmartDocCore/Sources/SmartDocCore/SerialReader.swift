@@ -30,8 +30,9 @@ public struct SerialReading: Sendable {
 public enum SerialPolicy {
     public static let minVotes = 2
     public static let minConfidence: Float = 0.99
-    /// Tiền tố một chữ đọc kém hơn hẳn (đo trên 192 GCN), nên cần thêm phiếu mới tự đặt.
-    public static let minVotesSingleLetter = 3
+    /// Chỉ tiền tố đủ dài mới được tự đặt. Đo trên 192 GCN: mọi ca sai đều ở tiền tố một chữ,
+    /// và số phiếu không tách được ca sai (≥5 phiếu vẫn còn sai). Ca này luôn cần xác nhận.
+    public static let minLettersForAuto = 2
 
     public static func ranked(_ candidates: [SerialCandidate]) -> [SerialCandidate] {
         candidates.sorted { ($0.votes, $0.confidence) > ($1.votes, $1.confidence) }
@@ -43,8 +44,8 @@ public enum SerialPolicy {
     public static func decide(_ candidates: [SerialCandidate], complete: Bool = true) -> (SerialStatus, Serial?, Serial?) {
         let ranked = ranked(candidates)
         guard let top = ranked.first else { return (.missing, nil, nil) }
-        let need = top.serial.letters.count == 1 ? minVotesSingleLetter : minVotes
-        if complete, ranked.count == 1, top.votes >= need, top.confidence >= minConfidence {
+        if complete, ranked.count == 1, top.serial.letters.count >= minLettersForAuto,
+           top.votes >= minVotes, top.confidence >= minConfidence {
             return (.auto, top.serial, nil)
         }
         return (.suggested, nil, top.serial)
@@ -182,23 +183,42 @@ public enum ImageTools {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    /// Dựng ảnh một trang PDF ra bitmap nền trắng.
-    public static func render(page: CGPDFPage, maxEdge: CGFloat) -> CGImage? {
+    /// Kích thước trang sau khi tính `/Rotate`.
+    public static func displaySize(_ page: CGPDFPage) -> CGSize {
         let box = page.getBoxRect(.mediaBox)
-        guard box.width > 0, box.height > 0 else { return nil }
-        let turned = page.rotationAngle % 180 != 0
-        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+        return page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+    }
+
+    /// Vẽ trang vừa khung, giữ tỷ lệ, có phóng to.
+    /// Không dùng `getDrawingTransform`: hàm đó chỉ thu nhỏ, trang nhỏ hơn khung sẽ bị vẽ bé.
+    public static func draw(_ page: CGPDFPage, in rect: CGRect, context ctx: CGContext) {
+        let box = page.getBoxRect(.mediaBox)
+        let size = displaySize(page)
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        ctx.saveGState()
+        ctx.translateBy(x: rect.midX, y: rect.midY)
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.rotate(by: -CGFloat(page.rotationAngle) * .pi / 180)
+        ctx.translateBy(x: -box.midX, y: -box.midY)
+        ctx.drawPDFPage(page)
+        ctx.restoreGState()
+    }
+
+    /// Dựng ảnh một trang PDF ra bitmap nền trắng, cạnh dài bằng `maxEdge`.
+    public static func render(page: CGPDFPage, maxEdge: CGFloat) -> CGImage? {
+        let size = displaySize(page)
+        guard size.width > 0, size.height > 0 else { return nil }
         let scale = maxEdge / max(size.width, size.height)
-        let width = Int(size.width * scale), height = Int(size.height * scale)
+        let width = Int((size.width * scale).rounded()), height = Int((size.height * scale).rounded())
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         ctx.fill(rect)
-        ctx.concatenate(page.getDrawingTransform(.mediaBox, rect: rect, rotate: 0, preserveAspectRatio: true))
         ctx.interpolationQuality = .high
-        ctx.drawPDFPage(page)
+        draw(page, in: rect, context: ctx)
         return ctx.makeImage()
     }
 }

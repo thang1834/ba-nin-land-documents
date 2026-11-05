@@ -38,3 +38,21 @@ for dir in ((try? FileManager.default.contentsOfDirectory(at: root, includingPro
 }
 print("tổng hồ sơ:", total)
 for (k, v) in tally.sorted(by: { $0.key < $1.key }) { print(" ", k, v) }
+
+// Thử mở mọi ZIP bằng ZipReader; giải nén vào thư mục tạm rồi xóa, chỉ in số lượng.
+let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("smartdoc-zipcheck-\(UUID().uuidString)")
+defer { try? FileManager.default.removeItem(at: scratch) }
+var opened = 0, failed = 0, pdfs = 0
+var reasons: [String: Int] = [:]
+for zip in ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []) where zip.pathExtension.lowercased() == "zip" {
+    do {
+        let out = try ZipReader.extractPDFs(zip: zip, into: scratch)
+        opened += 1
+        pdfs += out.pdfFiles.count
+        try? FileManager.default.removeItem(at: out.folder)
+    } catch {
+        failed += 1
+        reasons[error.localizedDescription, default: 0] += 1
+    }
+}
+print("ZIP mở được:", opened, "| lỗi:", failed, "| PDF:", pdfs, reasons)
