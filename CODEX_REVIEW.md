@@ -218,3 +218,13 @@ Snapshot bản sửa R22/R23 `scan-ai-codex-r22-fix-n3_2tyu6`, source hashes lư
 Kiểm persisted state bằng BatchStore mở mới trước retry; fixture bytes giả chỉ dùng storage, không OCR hoặc app thật. Cần dữ liệu trang và trạng thái tên được commit một lần; tránh báo lỗi cho lượt đã lưu một phần. Log `core-test.log` trong snapshot. Đã gửi trực tiếp Claude để sửa trước nghiệm thu gói.
 
 **Đính chính test routing:** PDFKit ghi lại ID mỗi lần tách PDF nên so bytes giữa hai lượt tách gây false failure ở nhánh recovery bản sửa. Đã đổi sang so màu trang giả khi render, giữ kiểm đúng target, số hồ sơ và bổ sung control phân biệt GT nguồn/GCN/GT đến muộn. Giữ PDFDocument sống trong suốt render. Không nới kỳ vọng bản quét đến muộn phải còn ở đúng GT hoặc recovery.
+
+### Retest R22/R23/R24 — 1.0.5 build 18, đã cài
+
+Snapshot `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-r24-zqo0e3pn`: **171 test lõi/33 suite PASS**, gồm 2 fault-injection R24 và ca chuyển GT → mở lại → bổ sung GCN → xuất 2 PDF đúng nhóm/thứ tự, giữ bytes gốc. **5 test AppModel PASS**: 3 DocumentRouting, R15, R17; mỗi suite tiến trình/thư mục riêng. App Debug build PASS. Hash mọi source snapshot vẫn khớp workspace sau commit `2becbbf`/`9f5de17`. Logs `core-test.log`, `routing-test.log`, `prior-routing.log`, `prior-recovery.log`, `app-build.log`.
+
+GUI bản riêng `com.stephhoang.smartdocscanner.codexrouting`: chuyển 1 trang GCN→GT, đổi chỗ rồi chuyển lại, mở lại giữ trang; GT-only tự mở tab GT, có đồng hồ/Chờ GCN, chặn xuất thiếu GCN — PASS. Bản riêng đã đóng.
+
+Gói **1.0.5 build 18**: 10/10 kiểm tra artifact PASS, log `/tmp/scan-ai-codex-release-1.0.5-check.log`; portable SHA256 `57e9d10ca503c5f539a92f8f5354808abe343c6a06548d16316b34ca8339ac63`. Codex đã bấm updater thật từ 1.0.2→1.0.5 và quan sát app tự mở lại. Bản cài chữ ký verify PASS, executable hash trùng bản Release (`3136de503410f981bdd2382b61d3c65baa66c145c2cff049ef5f76b545be6241`).
+
+Sau sao lưu, đã chuyển đúng hồ sơ 1 trang người dùng báo từ GCN sang GT qua GUI. App hiển thị Chờ GCN, GT(1), tổng vẫn 2 hồ sơ/7 trang; **7/7 file trang giữ nguyên SHA256 so với trước cập nhật**, hồ sơ giả còn 2+4 trang. Không ghi định danh/nội dung thật, không upload. Camera mới trên 1.0.5 và OAuth Drive thật vẫn chưa được Codex thực thi. Không suy rộng PASS cho mọi tình huống hủy camera hoặc hết thời gian chờ.

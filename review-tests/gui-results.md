@@ -35,3 +35,11 @@ Lỗi tìm thêm khi review Drive có ca tái hiện: R19/R20/R21 tại CODEX_RE
 - Đã xuất lại TEST-Codex-M6-EDIT-06-11, để lô mẫu kết thúc hợp lệ. PDFKit kiểm GCN 2 / GT 4 trang, đúng thứ tự và A4 — PASS.
 
 Google Cloud: chưa có project SmartDoc trong kết quả tìm. Đã chuẩn bị form New Project tên SmartDoc Scanner, ID gợi ý smartdoc-scanner-513820. **Chưa bấm Create**, chưa tạo client/token hoặc cấp quyền. Form bắt buộc chọn tài khoản thanh toán và không có lựa chọn No Billing; đã hỏi user tự hoàn tất bước này hoặc cung cấp cấu hình có sẵn. Không đụng project khác. Upload từ app vẫn chưa được nghiệm thu.
+
+## 1.0.5 build 18 — sửa giấy tờ quét trước GCN
+
+- Bản thử riêng, dữ liệu giả: hai nút Quét GCN/Quét GT trước hiện đúng; chuyển 1 trang GCN sang GT và đổi chỗ hai nhóm bằng menu Chuyển thành công; mở lại giữ đúng trang.
+- Bản sửa R24: chọn hồ sơ GT-only tự mở GT, hiển thị đồng hồ và Chờ GCN, không báo lỗi OCR; xuất khi thiếu GCN bị chặn.
+- Gói 1.0.5: 10/10 artifact checks PASS. Codex bấm Cập nhật ngay trong bản cài 1.0.2; app tự thoát/mở lại 1.0.5 build 18. Chữ ký verify PASS, binary trùng Release.
+- Dữ liệu app thật đã sao lưu trước cập nhật. Theo bug người dùng báo, chuyển đúng hồ sơ 1 trang từ GCN sang GT. App còn 2 hồ sơ/7 trang; 7/7 file trang nguyên checksum, hồ sơ giả GCN 2+GT 4 không đổi. Để sẵn tab GT(1), trạng thái Chờ GCN. Không lưu ảnh/định danh thật và không upload.
+- Kiểm tự động độc lập: 171 core test/33 suite + 5 AppModel test PASS. Không coi fault-injection ở core là test ổ đầy qua GUI; chưa quét lượt camera mới trên 1.0.5 hoặc OAuth Drive thật.

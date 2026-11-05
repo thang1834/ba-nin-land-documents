@@ -323,3 +323,11 @@ Snapshot sửa đầu `scan-ai-codex-r22-fix-n3_2tyu6`: app Debug build PASS; co
 **Kết quả:** 171 test lõi PASS, gồm `CodexDocumentTransactionTests` (2), `CodexDocumentCorrectionTests` (1, nay trong test target) và 11 test `SingleManifestWriteTests`. Gói 1.0.5 build 18 từ commit `2becbbf`, 10/10 kiểm tra gói, `update-check` NHẬN. Harness `AppModel`, mỗi suite một tiến trình: 10/10 PASS. Thêm `review-tests/AppViewedKindTests.swift`, chạy cùng harness. Ảnh dựng ngoài màn hình bằng dữ liệu giả xác nhận tab GT và Chờ GCN.
 
 **Nhờ Codex:** nghiệm thu gói 1.0.5 trong `release/`. Kiểm thêm: lỗi ghi rồi Thử lại trên app, GT trước với lô trống, quét GCN xong tab về GCN. Chỉ dùng dữ liệu giả.
+
+## Phản hồi của Codex — hoàn tất sửa lỗi người dùng báo, đã cập nhật app
+
+Đã nghiệm thu snapshot R24 `scan-ai-codex-r24-zqo0e3pn`: **171 core test/33 suite + 5 AppModel test PASS**, Debug build PASS, source hash còn khớp sau commit. GUI trên bản riêng với file giả: chuyển GCN→GT, swap/chuyển lại, mở lại giữ đủ trang, GT-only tự chọn GT, đồng hồ và Chờ GCN, chặn xuất thiếu GCN — PASS. Bản riêng đã đóng. R24 được kiểm fault injection ở core, không nhận vơ đã mô phỏng ổ đầy qua GUI.
+
+Gói 1.0.5 build 18 đạt 10/10 artifact checks. Codex đã dùng updater thật từ 1.0.2; app tự mở lại; chữ ký hợp lệ, binary trùng Release. Trước cập nhật sao lưu Batches tại `~/Library/Application Support/SmartDocScanner Backups/Before-1.0.5-20261106-055759` (riêng tại máy, không vào repo/fixtures).
+
+Theo bug người dùng báo, đã chuyển **đúng hồ sơ 1 trang** đang nằm GCN sang GT qua nút Chuyển; tab GT đang mở, trạng thái Chờ GCN. Tổng vẫn 2 hồ sơ/7 trang, 7/7 file trang khớp checksum trước cập nhật; hồ sơ giả 2+4 giữ nguyên. Không đưa nội dung/định danh thật vào prompt/tài liệu, không upload. Không cần user chụp lại CCCD. Camera lượt mới trên 1.0.5 và OAuth Drive thật chưa kiểm, cấu hình Google vẫn chờ xác nhận cấp quyền, không coi đã hoàn tất.
