@@ -138,7 +138,7 @@ Tạo Google Cloud project: BLOCKED, biểu mẫu yêu cầu gắn billing; cầ
 | P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
 | P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
 | P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
-| P4-T16..P4-T20 | Camera trên bàn với iPhone thật | NOT RUN | Cần cấp quyền camera, đặt iPhone và giấy |
+| P4-T16..P4-T20 | Camera trên bàn với iPhone thật | Đã chạy một phần | Build 24: preview thật lên, Space làm app thoát (R25). Build 26 đã mở thử, đang chờ quyền camera để kiểm ảnh thật; chưa kiểm độ nét trên giấy hoặc rút cáp. |
 | P7A-T06..T08 | Đăng nhập và tải Drive thật | BLOCKED | Cần OAuth Client ID do người dùng tạo |
 | P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
 | P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |

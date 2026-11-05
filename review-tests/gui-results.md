@@ -56,3 +56,7 @@ Bản UI riêng `SmartDoc-Codex-Desk-UI-dp14id8k` dùng nguồn ảnh giả tr�
 - Đây là sự kiện phím và lưu ảnh giả qua UI thật; không chứng nhận chất lượng ảnh iPhone.
 
 Portable **build 24**, bản chép `SmartDoc-Codex-Camera-Live-f34r1a0q` (bundle ID/root riêng): preview iPhone thật hiện được; chụp GT bằng Space làm app SIGABRT vì kích thước ảnh không khớp active format. Chưa có ảnh lưu. **R25 đang chặn phát hành**, chi tiết CODEX_REVIEW.md. Không sửa dữ liệu app đang cài, không đưa hình camera vào tài liệu/fixture.
+
+**Bản sửa build 26, commit `0690207`:** GUI từ đúng source, `SmartDoc-Codex-UI-B26-_swwa7zy`, chỉ thay bootstrap bằng ảnh giả trễ 2,5 s. Khi bấm Space, bộ chọn camera/Xoay/Cắt và nút Chụp đều disabled trong lúc chụp, mở lại sau lưu. Khi camera vẫn mở, chuyển sang cửa sổ chính, gõ `AB`, Space, `123456` trong ô seri: hiện `AB 123456`, manifest vẫn 1 GT/0 GCN, không chụp thêm. Chọn gói cập nhật lúc camera đang mở: báo bận và không cài — PASS. Bản GUI giả đã đóng.
+
+Retest thật build 26 đã mở đúng portable trong vùng dữ liệu riêng. macOS đang chờ người dùng cho phép camera cho build mới; **chưa có callback ảnh thật hoặc số đo độ phân giải cho build 26**. Không phát hành chỉ dựa trên test giả.
