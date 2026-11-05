@@ -242,6 +242,13 @@ def _build_argv(stage, p):
         if cfg.loi_don_vi(don_vi):
             raise ValueError(cfg.loi_don_vi(don_vi))
         _opt(args, '--don-vi', don_vi)
+        ddk = p.get('loai') == 'ddk'              # đơn ĐKĐĐ chưa có GCN (05/11/2026): phiên ddk_<đơn vị>, nguồn bieu_mau_da_ky/<đơn vị>/
+        if ddk:
+            if _che_do_kho() == 'drive':
+                raise ValueError('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
+            if not cfg.doc_ma_xa():
+                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm ✎ Sửa ở dòng "Mã xã" dưới ô Phường / xã của thanh bên')
+            args += ['--loai', 'ddk']
         engine = p.get('engine') or 'llm'
         if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
             raise ValueError('Tesseract đang tắt (config.TESSERACT_ENABLED = False): chỉ dùng engine llm')
@@ -250,7 +257,7 @@ def _build_argv(stage, p):
         if p.get('sap_xep') is False:
             args.append('--khong-sap-xep')
         if p.get('ghi_de'):
-            phien = cfg.phien_ocr_cua(don_vi)
+            phien = cfg.phien_ddk_cua(don_vi) if ddk else cfg.phien_ocr_cua(don_vi)
             args.append('--ghi-de')
             warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{phien}" (nếu có) được dời vào dot/{phien}/_cu_<thời gian>/ (không xóa)'
                         + (' ngay trên Drive' if _che_do_kho() == 'drive' else '') + f' rồi OCR lại tất cả hồ sơ của đơn vị {don_vi} '

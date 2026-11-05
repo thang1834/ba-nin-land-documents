@@ -170,7 +170,10 @@ def _extend_validations(ws, last_row):
                 ranges.append(f'{m.group(1)}{m.group(2)}:{m.group(3)}{max(int(m.group(4)), last_row)}')
             else:
                 ranges.append(rng)
-        ndv = DataValidation(type=dv.type, formula1=dv.formula1, formula2=dv.formula2, allow_blank=dv.allow_blank,
+        f1 = dv.formula1
+        if f1 and '$A$56:$A$57' in f1:          # AY: mẫu chỉ liệt kê Loại 1–2, danh mục có tới Loại 5 (đơn ĐKĐĐ chưa có GCN, 05/11/2026)
+            f1 = f1.replace('$A$56:$A$57', '$A$56:$A$60')
+        ndv = DataValidation(type=dv.type, formula1=f1, formula2=dv.formula2, allow_blank=dv.allow_blank,
                              showDropDown=dv.showDropDown, operator=dv.operator)
         ndv.showErrorMessage, ndv.error, ndv.errorTitle = dv.showErrorMessage, dv.error, dv.errorTitle
         ndv.showInputMessage, ndv.prompt, ndv.promptTitle = dv.showInputMessage, dv.prompt, dv.promptTitle

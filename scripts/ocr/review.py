@@ -23,7 +23,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from ocr.extract import fold
-from ocr.validate import TRANSFER_RE
+from ocr.validate import TRANSFER_RE, cot_bat_buoc
 
 SHEET = 'Rà soát'
 STATUS_CHUA = 'Chưa kiểm'
@@ -58,7 +58,7 @@ ROW_GREEN = PatternFill('solid', fgColor='FFC6EFCE')
 ROW_YELLOW = PatternFill('solid', fgColor='FFFFEB9C')
 KEY_COLS = ('C', 'D', 'H', 'I', 'J', 'T', 'U', 'AA')
 REL_DO = ('Trên GCN, thiếu GT', 'Không đọc được người nào', 'Thẻ không đọc được số định danh')
-REL_XANH = ('Chủ trên GCN (', 'Chỉ có GT, chưa thấy tên trên GCN')
+REL_XANH = ('Chủ trên GCN (', 'Chỉ có GT, chưa thấy tên trên GCN', 'Đơn ĐKĐĐ và thẻ CCCD lệch')   # mục cuối: ocr/don_dkdd.REL_LECH
 SO_KHAC_RE = re.compile(r'Số giấy tờ trên GCN \((\d+)\) khác GT \((\d+)\)')
 ISSUE_VANG = ('mờ', 'viết tay', 'không đọc được', 'hai lượt đọc', 'không chuẩn hóa', 'không đủ ngày', 'suy ra từ dòng thôn')
 HEAD_META = PatternFill('solid', fgColor='D6E4F0')
@@ -135,11 +135,18 @@ def _cell_value(col, v):
     return str(v)
 
 
+def _key_cols(r):
+    """Cột quan trọng của dòng: dòng đơn ĐKĐĐ không có ngày cấp D (ocr/don_dkdd, 05/11/2026)."""
+    from ocr import don_dkdd
+    return tuple(c for c in KEY_COLS if c != 'D') if don_dkdd.la_dong_ddk(r) else KEY_COLS
+
+
 def o_vang(r):
-    """Cột dữ liệu tô vàng của một dòng Bước 4: trống ở cột quan trọng, độ tin cậy thấp, thiếu C/D/I/J (chung xlsx và Sheet)."""
-    missing = {k for k in ('C', 'D', 'I', 'J') if r.get(k) in ('', None)
+    """Cột dữ liệu tô vàng của một dòng Bước 4: trống ở cột quan trọng, độ tin cậy thấp, thiếu C/D/I/J (dòng đơn ĐKĐĐ: C/I/J/T/U —
+    validate.cot_bat_buoc) (chung xlsx và Sheet)."""
+    missing = {k for k in cot_bat_buoc(r) if r.get(k) in ('', None)
                or (k == 'J' and not isinstance(r[k], date))}        # J chỉ có năm sinh cũng tô vàng (chưa đủ ngày)
-    return [c for c, _ in DATA_COLUMNS if (_cell_value(c, r.get(c)) is None and c in KEY_COLS) or _low_conf(r, c) or c in missing]
+    return [c for c, _ in DATA_COLUMNS if (_cell_value(c, r.get(c)) is None and c in _key_cols(r)) or _low_conf(r, c) or c in missing]
 
 
 def _low_conf(r, c):
@@ -165,8 +172,9 @@ def muc_canh_bao(r):
     Đỏ: hồ sơ không có GCN hoặc GT, có trang chưa OCR xong, người không có thẻ GT / thẻ không đọc được số, hoặc quét được
     trang nhưng không ra thông tin nào (GCN trống cả C, T, U; người trống cả H, I, J).
     Xanh: GCN/GT không khớp hoặc có chuyển quyền (_khong_khop_hoac_chuyen_quyen).
-    Vàng: thiếu một trường quan trọng (KEY_COLS), ô độ tin cậy thấp, hoặc vấn đề tự phát hiện nói đọc mờ / viết tay."""
-    empty = {c for c in KEY_COLS if r.get(c) in ('', None)}
+    Vàng: thiếu một trường quan trọng (KEY_COLS), ô độ tin cậy thấp, hoặc vấn đề tự phát hiện nói đọc mờ / viết tay.
+    Dòng đơn ĐKĐĐ: không xét D; '_file_gcn' là file đơn; đơn và thẻ CCCD lệch tên / số → xanh (REL_XANH)."""
+    empty = {c for c in _key_cols(r) if r.get(c) in ('', None)}
     rel = r.get('_rel') or ''
     if (r.get('_phan_loai') == 'Chưa OCR xong' or not r.get('_file_gcn') or not r.get('_file_gt')
             or rel.startswith(REL_DO) or {'C', 'T', 'U'} <= empty or {'H', 'I', 'J'} <= empty):

@@ -297,7 +297,7 @@ def test_trang_chay_buoc_ocr_che_do_kho_theo_don_vi(kg, monkeypatch):
     at.segmented_control(key='ocr_stage_sel').set_value(4).run()
     assert not at.exception, at.exception
     che_do = at.selectbox(key='ocr_mode4')                                    # ô chọn thay radio (04/11/2026)
-    assert list(che_do.options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát'] and 'Chỉ tạo lại bảng rà soát: Không OCR' in che_do.help
+    assert list(che_do.options) == ['OCR mới', 'OCR đơn ĐKĐĐ (chưa có GCN)', 'Chỉ tạo lại bảng rà soát'] and 'Chỉ tạo lại bảng rà soát: Không OCR' in che_do.help
     chu = chu_tren_trang(at)
     assert not [x for x in CHU_CHE_DO_AN if x in chu], [x for x in CHU_CHE_DO_AN if x in chu]
     assert any(c.value.startswith('Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR · 2 PDF') for c in at.caption)

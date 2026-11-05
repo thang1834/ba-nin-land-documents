@@ -1,0 +1,217 @@
+"""Đơn đăng ký đất đai chưa có GCN (05/11/2026): mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, nhận dạng trang, tách trường từ 3 mẫu Word,
+dòng BIEU 01 (ocr/don_dkdd.py), đối chiếu sổ theo dõi, tách PDF — dữ liệu giả lập."""
+
+from datetime import date
+
+import openpyxl
+import pytest
+from PIL import Image
+
+from ocr import don_dkdd, extract, review, validate
+from test_cachnhap import _gt
+from test_ocr_modules import CCCD_FRONT, page_from_text
+
+MA_XA = '07519'
+DON_DAT_O = """CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+ĐƠN ĐĂNG KÝ ĐẤT ĐAI
+Kính gửi: Ủy ban nhân dân xã Cẩm Lý
+1. Người sử dụng đất, người quản lý đất:
+a) Họ và tên (2): NGUYỄN VĂN GIẢ.
+b) Giấy tờ nhân thân/pháp nhân (3): CCCD 012345678901.
+c) Địa chỉ (4): Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh.
+d) Điện thoại liên hệ (nếu có): 0912345678 Hộp thư điện tử (nếu có):
+2. Thửa đất đăng ký:
+a) Thửa đất số: 67; Tờ bản đồ số: 23
+b) Địa chỉ (5): Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh.
+c) Diện tích (6): 123,4 m²; sử dụng chung: ....... m²; sử dụng riêng: 123,4 m².
+    Diện tích quản lý: 123,4 m²
+d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ONT), từ thời điểm 1995
+d) Thời hạn để nghị được sử dụng đất (8): Lâu dài
+e) Nguồn gốc sử dụng đất (9): ..........................
+3. Những giấy tờ nộp kèm theo :
+(1) CCCD
+Tôi/chúng tôi xin cam đoan nội dung kê khai trên đơn là đúng sự thật.
+Cẩm Lý, ngày 05 tháng 11 năm 2026
+Người kê khai
+"""
+DON_NHIEU_THUA = """ĐƠN ĐĂNG KÝ ĐẤT ĐAI
+1. Người sử dụng đất, người quản lý đất:
+a) Họ và tên (2): NGUYỄN VĂN GIẢ.
+b) Giấy tờ nhân thân/pháp nhân (3): CCCD 012345678901.
+c) Địa chỉ (4): Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh.
+2. Thửa đất đăng ký:
+    Tổng số thửa đất: 2.
+DANH SÁCH CÁC THỬA ĐẤT
+| STT | Thửa đất số | Tờ bản đồ số | Địa chỉ thửa đất | Diện tích (m²) | Mục đích sử dụng | Thời hạn | Nguồn gốc |
+| (1) | (2) | (3) | (4) | (5) | (6) | (7) | (8) |
+| 1 | 67 | 23 | Thôn An Đức, xã Cẩm Lý | 1.250,5 | LUC | đến 2043 | |
+| 2 | 68 | 23 | Thôn An Đức, xã Cẩm Lý | 300 | BHK | | [không đọc được] |
+"""
+FILES = {'GCN': ['CHUACOGIAY_07519_23_67 - GCN.pdf'], 'GT': ['CHUACOGIAY_07519_23_67 - GT.pdf'], '_gt_pages': 2}
+
+
+# ---------------------------------------------------------------- mã
+def test_ma_ho_so_va_nhan_dang():
+    assert don_dkdd.ma_ho_so('07519', '23', '67') == 'CHUACOGIAY_07519_23_67'
+    assert don_dkdd.la_ma_ddk('CHUACOGIAY_07519_23_67') and don_dkdd.la_ma_ddk('CHUACOGIAY_07519_23_67 (2)')
+    assert not don_dkdd.la_ma_ddk('CHUACOGIAY_7519_23_67') and not don_dkdd.la_ma_ddk('CV 318011') and not don_dkdd.la_ma_ddk('')
+    assert don_dkdd.tach_ma('CHUACOGIAY_07519_23_67 (2)') == ('07519', '23', '67') and don_dkdd.tach_ma('x') is None
+    assert don_dkdd.ma_tam('quét 01:/a') == 'DDK_CHUA_RO_quét 01a' and don_dkdd.ma_tam('') == 'DDK_CHUA_RO_khong_ten'
+    assert don_dkdd.la_dong_ddk({'C': 'CHUACOGIAY_07519_23_67'}) and don_dkdd.la_dong_ddk({'C': '', '_ma_ho_so': 'DDK_CHUA_RO_01'})
+    assert don_dkdd.la_dong_ddk({'_loai_ho_so': 'DDK'}) and not don_dkdd.la_dong_ddk({'C': 'DH 123456', '_ma_ho_so': 'CV 318011'})
+    assert don_dkdd.c_tu_to_thua('07519', '23', '67') == 'CHUACOGIAY_07519_23_67'
+    assert don_dkdd.c_tu_to_thua('07519', '', '67') == '' and don_dkdd.c_tu_to_thua('', '23', '67') == ''
+    assert don_dkdd.c_tu_to_thua('07519', '0', '67') == ''                   # tờ 0 không phải số tờ (validate.so_to_thua)
+
+
+def test_loai_trang():
+    assert don_dkdd.loai_trang(DON_DAT_O) == 'DON' and don_dkdd.loai_trang('DANH SÁCH CÁC THỬA ĐẤT\n| 1 | 67 |') == 'DON'
+    assert don_dkdd.loai_trang(CCCD_FRONT) == 'GT'
+    assert don_dkdd.loai_trang('IDVNM0123456789012<<\nNGUYEN<<VAN<<A') == 'GT'
+    assert don_dkdd.loai_trang('') == '' and don_dkdd.loai_trang('trang trắng') == ''
+
+
+# ---------------------------------------------------------------- tách trường
+def test_parse_don_mot_thua():
+    don = don_dkdd.parse_don_pages([page_from_text(DON_DAT_O, file='01.pdf')])
+    assert don['ho_ten']['value'] == 'NGUYỄN VĂN GIẢ' and don['so_cccd']['value'] == '012345678901'
+    assert don['dia_chi_chu']['value'] == 'Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh' and don['dien_thoai']['value'] == '0912345678'
+    assert len(don['thua']) == 1
+    t = don['thua'][0]
+    assert t['so_thua']['value'] == '67' and t['so_to']['value'] == '23' and t['dien_tich']['value'] == 123.4
+    assert t['loai_dat']['value'] == 'ONT' and t['dia_chi']['value'] == 'Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh'
+    assert t['thoi_han']['value'] == 'Lâu dài' and t['nguon_goc']['value'] == ''      # dòng kẻ chấm = trống
+    assert don['thoi_diem']['value'] == '1995' and don['ngay_ky']['value'] == '05/11/2026'
+    assert t['so_to']['src'] == {'file': '01.pdf', 'page': 1, 'bbox': None, 'conf': None} and don['issues'] == []
+
+
+def test_parse_don_nhieu_thua_bang_ong_va_bang_phang():
+    don = don_dkdd.parse_don_pages([page_from_text(DON_NHIEU_THUA, file='01.pdf')])
+    assert don['so_luong_thua']['value'] == 2 and len(don['thua']) == 2 and don['issues'] == []
+    a, b = don['thua']
+    assert (a['so_thua']['value'], a['so_to']['value'], a['dien_tich']['value'], a['loai_dat']['value'], a['thoi_han']['value']) == ('67', '23', 1250.5, 'LUC', 'đến 2043')
+    assert (b['so_thua']['value'], b['so_to']['value'], b['dien_tich']['value'], b['loai_dat']['value']) == ('68', '23', 300.0, 'BHK')
+    assert b['nguon_goc']['value'] == '[không đọc được]'
+    # PDF có text layer: bảng in phẳng từng dòng; tổng số thửa lệch số hàng → ghi chú
+    phang = DON_NHIEU_THUA.split('DANH SÁCH')[0].replace('Tổng số thửa đất: 2', 'Tổng số thửa đất: 3') + \
+        'DANH SÁCH CÁC THỬA ĐẤT\nSTT Thửa Tờ Địa chỉ Diện tích Mục đích Thời hạn Nguồn gốc\n1 67 23 Thôn An Đức 1250.5 LUC\n2 68 23 Thôn An Đức 300 BHK đến 2043\n'
+    don = don_dkdd.parse_don_pages([page_from_text(phang, file='01.pdf')])
+    assert [t['so_thua']['value'] for t in don['thua']] == ['67', '68'] and don['thua'][1]['thoi_han']['value'] == 'đến 2043'
+    assert any('tổng số thửa 3' in i and '2 hàng' in i for i in don['issues'])
+
+
+def test_parse_don_khong_doc_duoc_thua():
+    don = don_dkdd.parse_don_pages([page_from_text('ĐƠN ĐĂNG KÝ ĐẤT ĐAI\na) Họ và tên (2): TRẦN B.\n', file='01.pdf')])
+    assert don['thua'] == [] and any('Không đọc được thửa' in i for i in don['issues'])
+    assert don_dkdd.parse_don_pages([])['issues'] == ['Không có trang đơn ĐKĐĐ đọc được']
+
+
+# ---------------------------------------------------------------- dòng BIEU 01
+def _don(text=DON_DAT_O):
+    return don_dkdd.parse_don_pages([page_from_text(text, file='CHUACOGIAY_07519_23_67 - GCN.pdf')])
+
+
+def test_build_rows_don_khop_cccd():
+    persons = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    rows, issues = don_dkdd.build_rows_don('CHUACOGIAY_07519_23_67', _don(), persons, [], FILES, MA_XA)
+    assert len(rows) == 1 and issues == []
+    r = rows[0]
+    assert r['C'] == 'CHUACOGIAY_07519_23_67' and r['B'] == '07519' and r['D'] == '' and r['E'] == ''
+    assert r['H'] == 'NGUYỄN VĂN GIẢ' and r['I'] == '012345678901' and r['J'] == date(1974, 11, 2) and r['K'] == 'Nam'
+    assert r['L'] == 'Thôn C, Xã D, Tỉnh E' and r['M'] == r['N'] == 'Cá nhân'
+    assert (r['T'], r['U'], r['V'], r['W']) == ('23', '67', '', '')
+    assert r['X'] == 'Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh' and r['Z'] == 'ONT' and r['AA'] == 123.4 and r['AB'] == ''
+    assert r['AY'] == 'Loại 5' and r['_loai_ho_so'] == 'DDK' and r['_rel'] == don_dkdd.REL_KHOP and r['_thoi_han'] == 'Lâu dài'
+    assert r['_file_gcn'] == FILES['GCN'][0] and r['_file_gt'] == FILES['GT'][0] and r['_so_trang'] == '1 / 2'
+    assert r['_issues'] == [] and r['_fields_src']['T']['page'] == 1
+    assert don_dkdd.la_dong_ddk(r) and validate.classify(r).startswith('Đủ') and review.muc_canh_bao(r) == ''
+
+
+def test_build_rows_don_lech_ten_va_thieu_cccd():
+    persons = _gt(('TRẦN VĂN KHÁC', '999999999999', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    rows, _ = don_dkdd.build_rows_don('CHUACOGIAY_07519_23_67', _don(), persons, [], FILES, MA_XA)
+    r = rows[0]
+    assert r['H'] == 'TRẦN VĂN KHÁC' and r['I'] == '999999999999' and r['_rel'] == don_dkdd.REL_LECH
+    assert any('khác thẻ CCCD' in i for i in r['_issues']) and any('khác thẻ 999999999999' in i for i in r['_issues'])
+    assert review.muc_canh_bao(r) == 'xanh'
+    # không có thẻ: H/I theo đơn, hàng đỏ vì thiếu file GT
+    rows, issues = don_dkdd.build_rows_don('CHUACOGIAY_07519_23_67', _don(), [], [], {'GCN': ['a'], 'GT': [], '_gt_pages': 0}, MA_XA)
+    r = rows[0]
+    assert r['H'] == 'NGUYỄN VĂN GIẢ' and r['I'] == '012345678901' and r['J'] == '' and r['_rel'] == don_dkdd.REL_THIEU_GT
+    assert any('Không có thẻ CCCD' in i for i in issues) and review.muc_canh_bao(r) == 'do'
+    assert validate.classify(r) == 'Thiếu J'
+
+
+def test_build_rows_don_nhieu_thua_moi_thua_mot_dong():
+    persons = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    rows, _ = don_dkdd.build_rows_don('CHUACOGIAY_07519_23_67', _don(DON_NHIEU_THUA), persons, [], FILES, MA_XA)
+    assert [r['C'] for r in rows] == ['CHUACOGIAY_07519_23_67', 'CHUACOGIAY_07519_23_68']
+    assert [(r['T'], r['U'], r['Z'], r['AA']) for r in rows] == [('23', '67', 'LUC', 1250.5), ('23', '68', 'BHK', 300.0)]
+    assert all(r['_ma_ho_so'] == 'CHUACOGIAY_07519_23_67' and r['H'] == 'NGUYỄN VĂN GIẢ' for r in rows)
+
+
+def test_build_rows_don_chua_ro_to_thua(monkeypatch, tmp_path):
+    import config
+    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'DIA_BAN_PATH', tmp_path / 'dia_ban.json', raising=False)
+    persons = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    don = don_dkdd.parse_don_pages([page_from_text('ĐƠN ĐĂNG KÝ ĐẤT ĐAI\na) Họ và tên (2): NGUYỄN VĂN GIẢ.\n', file='x.pdf')])
+    rows, _ = don_dkdd.build_rows_don('DDK_CHUA_RO_01', don, persons, [], FILES, MA_XA)
+    r = rows[0]
+    assert r['C'] == '' and r['T'] == '' and r['U'] == '' and r['H'] == 'NGUYỄN VĂN GIẢ'
+    assert any('Chưa có mã CHUACOGIAY' in i for i in r['_issues']) and validate.classify(r) == 'Thiếu C, T, U'
+    assert review.muc_canh_bao(r) == 'do' and don_dkdd.la_dong_ddk(r)
+    # người kiểm điền T/U → C tự tính (Bước 5 / trang Rà soát gọi ap_dung_dia_chi_bddc)
+    r['T'], r['U'] = '5', '12'
+    validate.ap_dung_dia_chi_bddc(r)
+    assert r['C'] == 'CHUACOGIAY_07519_5_12' and r['V'] == '' and r['W'] == '' and r['B'] == '07519'
+
+
+# ---------------------------------------------------------------- nhánh đơn trong validate / review
+def test_dong_don_khong_doi_thieu_d_va_khong_quy_doi_to(monkeypatch, tmp_path):
+    import config
+    r = {'C': 'CHUACOGIAY_07519_23_67', 'D': '', 'E': '', 'H': 'A', 'I': '012345678901', 'J': date(1974, 11, 2), 'T': '23', 'U': '67',
+         'V': '', 'W': '', 'X': 'Thôn An Đức', 'Z': 'ONT', 'AA': 100.0, '_ma_ho_so': 'CHUACOGIAY_07519_23_67', '_file_gcn': 'a', '_file_gt': 'b',
+         '_issues': [], '_rel': don_dkdd.REL_KHOP}
+    assert validate.classify(r) == 'Đủ C, I, J, T, U' and validate.ly_do_xem_lai(r) == []
+    assert 'D' not in review.o_vang(r) and review.muc_canh_bao(r) == ''
+    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'DIA_BAN_PATH', tmp_path / 'dia_ban.json', raising=False)
+    validate.ap_dung_dia_chi_bddc(dict(r))
+    r2 = validate.ap_dung_dia_chi_bddc(dict(r, T='5', U='12'))
+    assert (r2['C'], r2['V'], r2['W'], r2['B']) == ('CHUACOGIAY_07519_5_12', '', '', '07519')     # không quy đổi tờ, không W = U
+    g = {'C': 'DH 1', 'D': '', 'H': 'A', 'I': '1', 'J': '', 'T': '5', 'U': '12', 'V': '', 'W': '', 'X': 'x', '_ma_ho_so': 'DH 1', '_issues': []}
+    assert validate.classify(g) == 'Thiếu D, J'                                             # dòng GCN giữ quy tắc cũ
+
+
+# ---------------------------------------------------------------- sổ theo dõi
+def test_doi_chieu_so(tmp_path):
+    so = tmp_path / 'THEO_DOI_GCN.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'THEO DÕI'
+    ws.append(['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Chủ sử dụng xác minh', 'Số CCCD'])
+    ws.append(['23_67', '23', '67', 'Nguyễn Văn Giả', '012345678901'])
+    ws.append(['23_68', '23', '68', 'Trần Khác', ''])
+    wb.save(so)
+    rows = [{'T': '23', 'U': '67', 'H': 'NGUYỄN VĂN GIẢ', 'I': '012345678901', '_rel': don_dkdd.REL_KHOP, '_issues': []},
+            {'T': '23', 'U': '68', 'H': 'NGUYỄN VĂN GIẢ', 'I': '012345678901', '_rel': don_dkdd.REL_KHOP, '_issues': []},
+            {'T': '9', 'U': '9', 'H': 'X', 'I': '', '_rel': '', '_issues': []},
+            {'T': '', 'U': '', 'H': 'X', 'I': '', '_rel': '', '_issues': []}]
+    assert don_dkdd.doi_chieu_so(rows, so) == 1
+    assert rows[0]['_rel'].endswith('khớp sổ theo dõi') and rows[0]['_issues'] == []
+    assert any('lệch sổ theo dõi' in i and 'Trần Khác' in i for i in rows[1]['_issues'])
+    assert any('không có trong sổ theo dõi' in i for i in rows[2]['_issues']) and rows[3]['_issues'] == []
+    assert don_dkdd.doi_chieu_so(rows, tmp_path / 'khong_co.xlsx') == 0
+
+
+# ---------------------------------------------------------------- tách PDF
+def test_ghi_pdf_trang(tmp_path):
+    from pypdf import PdfReader
+    src = tmp_path / 'quet.pdf'
+    imgs = [Image.new('RGB', (120, 80), c) for c in ('white', 'red', 'blue')]
+    imgs[0].save(src, save_all=True, append_images=imgs[1:])
+    assert don_dkdd.ghi_pdf_trang([(src, 1), (src, 3)], tmp_path / 'ra' / 'X - GCN.pdf') == 2
+    assert don_dkdd.ghi_pdf_trang([(src, 2)], tmp_path / 'ra' / 'X - GT.pdf') == 1
+    assert len(PdfReader(str(tmp_path / 'ra' / 'X - GCN.pdf')).pages) == 2 and len(PdfReader(str(tmp_path / 'ra' / 'X - GT.pdf')).pages) == 1

@@ -172,7 +172,7 @@ def tom_tat_log(lines, so_loi=3):
     return {'loi': loi[-so_loi:], 'ket_qua': ket_qua[:4], 'ma_thoat': ma_thoat}
 
 
-RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR ĐƠN VỊ .+?: (\d+) hồ sơ mới')
+RE_OCR_DON_VI = re.compile(r'✅ HOÀN THÀNH OCR (?:ĐƠN ĐKĐĐ )?ĐƠN VỊ .+?: (\d+) hồ sơ mới')   # cả --loai ddk (05/11/2026)
 RE_OCR_DON_VI_BO_QUA = re.compile(r'Bỏ qua (\d+) hồ sơ đã OCR(?: \((\d+) có file khác bản đã OCR\))?; phiên (\S+) có (\d+) hồ sơ')
 RE_DA_OCR_O_PHIEN = re.compile(r'• (\d+) hồ sơ đã OCR ở phiên ')
 RE_KHONG_MOI_THAY = re.compile(r'(\d+) hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua')

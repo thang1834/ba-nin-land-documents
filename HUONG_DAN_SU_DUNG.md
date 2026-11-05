@@ -122,7 +122,7 @@ Mọi dữ liệu nằm theo **địa bàn** (chọn ở thanh bên giao diện;
 | `data/<địa bàn>/dau_vao/excel/` | Excel gốc của tổ (giữ nguyên tên) | — |
 | `data/<địa bàn>/dau_vao/ho_so_quet/<thôn>/` | PDF quét tên `<Số GCN> - GCN.pdf`, `<Số GCN> - GT.pdf` (hoặc thư mục `<Số GCN>/` chứa `GCN.pdf` / `GT.pdf`, hoặc ảnh chụp `GCN 1.jpg`…), mỗi đơn vị OCR (thôn / tổ) một thư mục con — tải lên ở trang Chạy bước OCR (ZIP được mở ra) hoặc chép vào | Tải lên và Bước 4 gom mỗi hồ sơ vào thư mục `<Số GCN>/`, ghép ảnh thành PDF (ảnh gốc vào `<Số GCN>/_anh_da_ghep/`) |
 | `data/<địa bàn>/dau_vao/ban_do/<bộ>/` | File `.dgn` từng tờ bản đồ địa chính, mỗi bộ bản đồ (trước / sau quy hoạch…) một thư mục con (hoặc tải lên từ trang Bản đồ) | Trang Bản đồ đọc thành `data/<địa bàn>/ban_do/<bộ>/<tờ>.json` |
-| `data/<địa bàn>/dau_vao/bieu_mau_da_ky/` | Đơn đã ký (tự lưu, đặt tên theo tờ-thửa) | — |
+| `data/<địa bàn>/dau_vao/bieu_mau_da_ky/<thôn>/<hồ sơ>/` | Đơn đăng ký đất đai đã ký + CCCD quét của thửa **chưa có GCN** — mỗi hồ sơ **một thư mục con** (tên tùy ý; PDF hoặc ảnh, tên file tùy ý) | Bước 4 chế độ *OCR đơn ĐKĐĐ* đổi thư mục và file thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`… - GCN.pdf` là đơn, `… - GT.pdf` là CCCD; file gốc vào `_goc/`) |
 | `data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx` | **nhập tay cột vàng** | Sổ theo dõi (Bước 2), sao lưu ở `sao_luu/` |
 | `data/<địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx` | **File mẫu BÁO CÁO HẰNG NGÀY của phường** (tải lên lần đầu ở trang Báo cáo ngày); nhập tay *Tổng số hồ sơ* (ô B4) và cột *Không sử dụng* | Trang Báo cáo ngày / lịch 2 giờ điền dòng hôm nay cho từng tổ; `bao_cao_ngay.json` tóm tắt lần cập nhật |
 | `data/<địa bàn>/dot/<mã phiên>/phan_loai/` | — | Kết quả phân loại (Bước 1) |
@@ -224,6 +224,30 @@ Dòng đầu phải in "OCR bằng LLM: combo-9router (bat-lin …)"; nếu dừ
 
 OCR nhiều máy cùng một phiên và chấm điểm theo bộ chuẩn không còn trên giao diện (người dùng chốt 29/10/2026): người bảo trì chạy bằng dòng lệnh — `docs/cac-buoc.md`.
 
+### Đơn đăng ký chưa có GCN (Bước 4, chế độ *OCR đơn ĐKĐĐ*)
+
+Thửa **chưa có GCN** không có sổ để quét: hồ sơ là **đơn đăng ký đất đai đã ký** (in từ Bước 3) và **CCCD** của người kê khai. Báo cáo BIEU 01
+nhập cột C = `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (ví dụ `CHUACOGIAY_07519_23_67`), phân loại *Loại 5*; tên file quét `<C>-GCN.pdf` (đơn) và
+`<C>-GT.pdf` (CCCD). Cách làm:
+
+1. **Khai mã xã** một lần cho địa bàn: thanh bên, dòng *Mã xã* dưới ô *Phường / xã* → **✎ Sửa** → gõ 5 chữ số (Cẩm Lý `07519`) → **Lưu**.
+   Chưa khai thì chế độ này báo đỏ và nút **▶ Chạy** khóa.
+2. **Đặt hồ sơ**: trong `dau_vao/bieu_mau_da_ky/<thôn>/` tạo **một thư mục con cho mỗi hồ sơ** (tên tùy ý, ví dụ `quet 01`), chép đơn đã ký và
+   CCCD vào đó (PDF hoặc ảnh `.jpg .png`; tên file tùy ý; đơn nhiều thửa chép đủ các trang). Không để file rời ngay trong thư mục thôn.
+3. Trang **Chạy bước OCR**, chọn thôn ở ô *Thôn / TDP*, Bước 4 ô *Chế độ* → **OCR đơn ĐKĐĐ (chưa có GCN)** → ba ô *Hồ sơ* · *Đã OCR* · *Chờ OCR* →
+   **▶ Chạy**. Máy đọc mọi trang, tự nhận trang nào là đơn / là CCCD, đọc tờ và thửa trên đơn rồi **đổi tên thư mục và file** thành
+   `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (file gốc giữ trong `_goc/`); kết quả vào phiên riêng `ddk_<thôn>` (không lẫn với phiên GCN `ocr_<thôn>`).
+   Mỗi thửa trên đơn một dòng rà soát: họ tên, CCCD, ngày sinh, giới tính, thường trú theo **thẻ CCCD**; tờ, thửa, địa chỉ thửa, loại đất, diện
+   tích theo **đơn**; đơn và thẻ lệch tên / số thì hàng xanh kèm ghi chú. Máy cũng đối chiếu tờ-thửa và chủ với sổ theo dõi (ghi chú nếu lệch).
+4. **Rà soát** ở trang Rà soát OCR (chọn phiên `ddk_<thôn>`): ảnh gọi là *Đơn ĐKĐĐ* và *CCCD*; ô **C** khóa, **tự tính từ T/U khi Lưu** — máy đọc
+   sai tờ/thửa thì sửa **T**/**U** rồi Lưu, C đổi theo. Hồ sơ máy **không đọc được tờ/thửa** mang mã tạm `DDK_CHUA_RO_<tên thư mục>` (hàng đỏ, C
+   trống): xem ảnh đơn, điền T/U rồi Lưu. Hai hồ sơ **trùng tờ-thửa** → mã thêm ` (2)`, kiểm rồi đặt *Loại bỏ* cho bản thừa.
+5. **Bước 5** chọn phiên `ddk_<thôn>`: báo cáo `BaoCao_ThuThap_OCR_<thôn>_ddk_….xlsx` (cột B mã xã, C `CHUACOGIAY_…`, AY *Loại 5*); *Xuất kèm hồ
+   sơ* đặt tên file theo C của từng dòng (`<C>-GCN.pdf`, `<C>-GT.pdf`); sổ theo dõi được đánh dấu **Đã thu CCCD** + *Mã hồ sơ* theo tờ/thửa.
+
+Lần chạy sau chỉ làm thư mục mới (thư mục đã mang mã `CHUACOGIAY_…` / `DDK_CHUA_RO_…` và đã có kết quả bị bỏ qua); *Ép chạy lại* trong **Tùy chọn**
+làm lại cả thôn. Chế độ này chưa chạy trên kho Drive.
+
 ### Rà soát kết quả OCR (bắt buộc, giữa Bước 4 và Bước 5)
 Rà soát không mang số bước (trên thanh bước và trong log chỉ có Bước 4 OCR rồi Bước 5 Báo cáo). Mở `data/<địa bàn>/dot/<mã phiên>/ra_soat.xlsx`, sheet `Rà soát`, cùng ảnh trang trong `ho_so/<Mã>/` (`<file>_p<trang>.png`) — hoặc dùng trang Rà soát OCR. Mỗi dòng là một cặp người–thửa:
 
@@ -282,6 +306,9 @@ Xuất xong Bước 5 tự đánh dấu sổ theo dõi `theo_doi/THEO_DOI_GCN.xl
 | Tải hồ sơ: `đã có … KHÁC nội dung — không đè …` | Đã có file cùng tên khác nội dung trong hồ sơ đó: đúng là bản bổ sung thì đổi tên có hậu tố (ví dụ `<Mã> - GT_2.pdf`) rồi tải lại; cùng nội dung thì app chỉ báo đã có |
 | Log Bước 4 có `⚠ <Mã> đã OCR ở phiên … nhưng nguồn có PDF khác bản đã OCR …` | Hồ sơ đã OCR mà thư mục của đơn vị có PDF mới / khác cùng mã: không OCR lại hồ sơ đó. Muốn OCR lại: *Ép chạy lại* (cả đơn vị), hoặc nhờ người bảo trì chạy riêng hồ sơ đó |
 | Bước 4 xong với `✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR` | Mọi hồ sơ của đơn vị đã OCR (ở phiên của đơn vị hay phiên theo ngày trước đây): tải thêm hồ sơ rồi bấm lại, hoặc *Ép chạy lại* nếu muốn OCR lại tất cả |
+| Chế độ *OCR đơn ĐKĐĐ* báo đỏ `Địa bàn chưa khai mã xã …` (nút Chạy khóa) | Bấm **✎ Sửa** ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên, gõ 5 chữ số (Cẩm Lý `07519`), **Lưu** rồi chạy lại |
+| Log Bước 4 (đơn ĐKĐĐ): `⚠ N hồ sơ chưa đọc được tờ / thửa trên đơn (mã tạm, C trống): DDK_CHUA_RO_…` | Ở trang Rà soát OCR (phiên `ddk_<thôn>`) mở hồ sơ mã tạm, xem ảnh đơn, điền **T**/**U** rồi Lưu — C tự thành `CHUACOGIAY_…` |
+| Log Bước 4 (đơn ĐKĐĐ): `⚠ N file nằm rời ngay trong thư mục đơn vị … bỏ qua` | Mỗi hồ sơ (đơn + CCCD) phải nằm trong một thư mục con của `dau_vao/bieu_mau_da_ky/<thôn>/`: tạo thư mục cho từng hồ sơ rồi chuyển file vào, chạy lại |
 | `Còn N dòng chưa đạt chuẩn` (Bước 5) | Rà soát nốt trong `ra_soat.xlsx` (đặt Đã kiểm, điền đủ C/D/I/J), hoặc xuất ở chế độ *Tách* để dòng đó sang sheet `Chưa đạt chuẩn` |
 | `Permission denied` | File đang mở trong Excel; đóng rồi chạy lại |
 | Bước 0 / Bước 1 đứng mãi ở `Đọc file nguồn` | Nhìn dòng cuối log: `đang đọc…` là đang nạp file Excel (file có rất nhiều ô chỉ kẻ khung nạp lâu hơn); `LibreOffice đang chuyển …` là file `.xls`/`.ods` hoặc công thức chưa có giá trị, máy chờ tối đa 5 phút rồi báo ✗ "LibreOffice không trả lời". Khi đó mở Task Manager kết thúc `soffice.exe` còn treo rồi chạy lại; cách nhanh nhất là mở file bằng Excel, **Lưu dưới dạng .xlsx** rồi chạy lại |
