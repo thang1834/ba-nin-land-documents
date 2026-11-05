@@ -1,0 +1,33 @@
+#!/bin/bash
+# Kiểm tra artifact trong release/. Mỗi dòng ghi PASS, FAIL hoặc thông tin.
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${SMARTDOC_OUT:-$ROOT/release}"
+fail=0
+check() { if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
+
+PORTABLE="$(ls "$OUT"/*-portable.zip | tail -1)"
+DMG="$(ls "$OUT"/*.dmg | tail -1)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+/usr/bin/ditto -x -k "$PORTABLE" "$WORK"
+APP="$WORK/SmartDocScanner.app"
+
+check "checksum khớp SHA256SUMS" "cd '$OUT' && shasum -a 256 -c SHA256SUMS.txt"
+check "latest.json trỏ đúng gói và SHA-256" "python3 -I -c \"import json,hashlib,sys;m=json.load(open('$OUT/latest.json'));sys.exit(0 if hashlib.sha256(open('$OUT/'+m['file'],'rb').read()).hexdigest()==m['sha256'] else 1)\""
+check "chữ ký hợp lệ" "codesign --verify --deep --strict '$APP'"
+SIGN="$(codesign -dv "$APP" 2>&1)"
+check "hardened runtime" "echo '$SIGN' | grep 'runtime'"
+check "có Team ID" "echo '$SIGN' | grep 'TeamIdentifier=[A-Z0-9]'"
+check "không có quyền gỡ lỗi" "! codesign -d --entitlements - '$APP' 2>/dev/null | grep 'get-task-allow'"
+check "kiến trúc arm64" "lipo -archs '$APP/Contents/MacOS/SmartDocScanner' | grep -q arm64"
+check "không phụ thuộc ngoài hệ thống" "! otool -L '$APP/Contents/MacOS/SmartDocScanner' | grep -E '/opt/homebrew|/usr/local|/Users/'"
+check "DMG hợp lệ" "hdiutil verify -quiet '$DMG'"
+check "gói không chứa dữ liệu hồ sơ" "! find '$APP' -iname '*.pdf' -o -iname '*.zip' | grep -q ."
+echo "INFO  $(codesign -dv "$APP" 2>&1 | grep -E 'Authority=Apple|TeamIdentifier' | head -2 | tr '\n' ' ')"
+if spctl --assess --type execute "$APP" >/dev/null 2>&1; then
+  echo "INFO  Gatekeeper: cho phép"
+else
+  echo "INFO  Gatekeeper: chưa cho phép trên máy khác (cần Developer ID và notarize)"
+fi
+exit $fail
