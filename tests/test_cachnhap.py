@@ -1,0 +1,302 @@
+"""Quy định nhập cachnhap.txt (05/11/2026): mỗi quy tắc cột của phần OCR một test — dữ liệu giả lập, không dùng hồ sơ thật."""
+
+from datetime import date
+
+import pytest
+
+import config
+from ocr import dia_chi, extract, validate
+from test_ocr_modules import CCCD_FRONT, page_from_text
+
+FILES = {'GCN': ['a'], 'GT': [], '_gt_pages': 0}
+
+
+def _gt(*the):
+    """Thẻ GT giả: [(họ tên in hoa, số CCCD, ngày sinh dd/mm/yyyy, giới tính, thường trú)] → persons."""
+    cards = []
+    for i, (ten, so, ns, gt, tt) in enumerate(the, 1):
+        text = (CCCD_FRONT.replace('NGUYỄN VĂN GIẢ Ã', ten).replace('012345678901', so).replace('02/11/1974', ns)
+                .replace('Sex: Nam', f'Sex: {gt}').replace('Thôn C\nXã D, Tỉnh E', tt))
+        cards += extract.parse_gt_page(page_from_text(text, page=i, file='HS-GT.pdf'))
+    return extract.merge_cards(cards)[0]
+
+
+def _rows(text, gt=(), files=None):
+    cert = extract.parse_gcn_pages([page_from_text(text, file='HS-GCN.pdf')], 'HS')
+    return validate.build_rows('HS', list(gt), [], cert, files or FILES)
+
+
+@pytest.fixture
+def cam_ly(monkeypatch, tmp_path):
+    """Địa bàn Cẩm Lý (bảng quy đổi tờ, địa chỉ 2 cấp) với danh sách thôn giả."""
+    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'doc_thon', lambda *a, **k: ['An Đức', 'Chợ Sa', 'Vũ Xá', 'Đan Hội'])
+
+
+# ---------------------------------------------------------------- THÔNG TIN GCN: C, D, E
+def test_c_so_phat_hanh_chu_cai_dau_cach_so():
+    assert extract._chuan_serial('Đ790801') == 'Đ 790801' and extract._chuan_serial('aa079421') == 'AA 079421'
+    cert = extract.parse_gcn_pages([page_from_text('Số phát hành: Đ 790801\n', file='x')], 'Đ 790801')
+    assert [f['value'] for f in cert['so_phat_hanh']] == ['Đ 790801'] and cert['so_phat_hanh'][0]['khop_ma_ho_so']
+
+
+@pytest.mark.parametrize('raw, want', [('CH 00203', 'CH 00203'), ('CH00203', 'CH 00203'), ('00918 QSDĐ', '00918'),
+                                       ('H00207 / 4654 / QĐ-UBND', 'H 00207'), ('CH 04490/QSDĐ', 'CH 04490'), ('CN 3439', 'CN 3439'),
+                                       ('', '')])
+def test_e_so_vao_so_bo_tu_qs(raw, want):
+    assert validate.chuan_so_vao_so(raw) == want
+
+
+# ---------------------------------------------------------------- CHỦ SỬ DỤNG: H … N
+MAU_2006 = ('I- Tên người sử dụng đất\nHộ ông: | Ngô Văn Lộc | Sinh năm: 1962\nSố CMTND: | 120359635 | Cấp ngày: | 15/9/1999\n'
+            'Bà: | Trương Thị Chung | Năm sinh: 1964\nSố CMTND: | 121788318 | Cấp ngày: | 03/5/2005\n'
+            'Địa chỉ thường trú: Thôn Triệu - Đan Hội - Huyện Lục Nam - Tỉnh Bắc Giang\nII- Thửa đất được quyền sử dụng\n'
+            '1. Thửa đất số: 00 2. Tờ bản đồ số: 00\n3. Địa chỉ thửa đất: Thôn Bưởi, Xã Đan Hội, Huyện Lục Nam - Tỉnh Bắc Giang\n'
+            '4. Diện tích: 740,0 m²\n6. Mục đích sử dụng đất: Đất ở tại nông thôn "ONT"\nNgày 25 Tháng 12 năm 2006\n'
+            'Số vào sổ cấp giấy chứng nhận quyền sử dụng đất: H00207 / 4654 / QĐ-UBND\n')
+
+
+def test_mau_2006_bang_ho_ong_ba_dia_chi_thuong_tru_va_to_thua_00():
+    """GCN 2006 LLM chép dạng bảng "Hộ ông: | Ngô Văn Lộc |": vẫn đọc ra chủ; "Năm sinh"; L = địa chỉ thường trú như GCN; M/N theo hộ;
+    T/U "00" → trống; X giữ như GCN; E bỏ phần sau số."""
+    rows, _ = _rows(MAU_2006)
+    got = [(r['H'], r['I'], r['J'], r['K'], r['M'], r['N'], r['AZ']) for r in rows]
+    assert got == [('Ngô Văn Lộc', '120359635', '1962', 'Nam', 'Hộ gia đình', 'Chủ hộ', '120359635'),
+                   ('Trương Thị Chung', '121788318', '1964', 'Nữ', 'Hộ gia đình', 'Vợ', '121788318')]
+    assert {r['L'] for r in rows} == {'Thôn Triệu - Đan Hội - Huyện Lục Nam - Tỉnh Bắc Giang'}
+    r = rows[0]
+    assert (r['T'], r['U'], r['V'], r['W'], r['E']) == ('', '', '', '', 'H 00207')
+    assert r['X'] == 'Thôn Bưởi, Xã Đan Hội, Huyện Lục Nam - Tỉnh Bắc Giang'
+    assert any('Cột T: GCN ghi "00"' in i for i in r['_issues']) and any('Cột U: GCN ghi "00"' in i for i in r['_issues'])
+
+
+def test_trang_doi_bia_sau_iv_roi_bia_truoc_van_doc_chu():
+    """GCN mẫu 2009 quét trang đôi: LLM chép "IV. Những thay đổi …" (bìa sau) rồi bìa trước "I. Tên người sử dụng đất: Bà …" trên cùng
+    một trang — phần Những thay đổi hết ở dòng "Người được cấp … không được sửa chữa…" / quốc hiệu, chủ ở bìa trước vẫn là H."""
+    text = ('IV. Những thay đổi sau khi cấp giấy chứng nhận\nNội dung thay đổi và cơ sở pháp lý | Xác nhận của cơ quan có thẩm quyền\n'
+            'Người sử dụng đất: Ông Nguyễn Văn Giả thay đổi giấy tờ nhân thân từ CMND: 121000001 thành CCCD: 024071000001 theo hồ sơ số 1.\n'
+            '05/5/2025\nPHÓ GIÁM ĐỐC\nNGUYỄN VĂN KÝ\n'
+            'Người được cấp Giấy chứng nhận không được sửa chữa, tẩy xóa hoặc bổ sung bất kỳ nội dung nào trong Giấy chứng nhận; khi bị '
+            'mất hoặc hư hỏng Giấy chứng nhận phải khai báo ngay với cơ quan cấp Giấy.\n'
+            'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nĐộc lập - Tự do - Hạnh phúc\nGIẤY CHỨNG NHẬN\n'
+            'I. Tên người sử dụng đất, chủ sở hữu nhà ở và tài sản khác gắn liền với đất:\nÔng: Nguyễn Văn Giả, sinh năm: 1971\n'
+            'Số CMND: 121000001\nBà: Lê Thị Giả, sinh năm: 1972\nĐịa chỉ thường trú: thôn Triệu, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang,\n'
+            'II. Thửa đất\na) Thửa đất số: 278 , tờ bản đồ số: 58\nngày 12 tháng 3 năm 2012\n')
+    cert = extract.parse_gcn_pages([page_from_text(text, file='HS-GCN.pdf')], 'HS')
+    assert [(o['value'], o['trong_bien_dong']) for o in cert['chu']] == [
+        ('Nguyễn Văn Giả', True), ('Nguyễn Văn Giả', False), ('Lê Thị Giả', False)]
+    rows, _ = validate.build_rows('HS', [], [], cert, FILES)
+    assert [(r['H'], r['M'], r['N'], r['AZ'], r['O']) for r in rows] == [
+        ('Nguyễn Văn Giả', 'Vợ chồng', 'Chồng', '121000001', ''), ('Lê Thị Giả', 'Vợ chồng', 'Vợ', '', '')]
+    assert rows[0]['L'] == 'thôn Triệu, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang' and rows[0]['D'] == date(2012, 3, 12)
+
+
+def test_h_lay_ten_da_dinh_chinh():
+    text = ('Ông: Trịnh Văn Lạn, sinh năm 1941, CMND số 120111222\nThửa đất số: 5\nTờ bản đồ số: 3\nDiện tích: 100,0 m2\n'
+            'IV. NHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '3/2/2023 | Nội dung tên đệm của chủ sử dụng đất thể hiện trên giấy chứng nhận QSD đất này là: ông Trịnh Văn Lạn có sai '
+            'sót. Nay đính chính lại là: ông Trịnh Xuân Lạn (sinh năm 1941, số CCCD 024041002811)\n')
+    rows, issues = _rows(text)
+    assert [r['H'] for r in rows] == ['Trịnh Xuân Lạn'] and any('"Trịnh Văn Lạn" → "Trịnh Xuân Lạn"' in i for i in issues)
+    assert rows[0]['O'] == '' and rows[0]['AZ'] == '120111222'          # đính chính không phải chuyển quyền
+    # "từ … thành …"; thẻ GT mang tên mới vẫn khớp chủ → I/J theo thẻ
+    text2 = ('Bà: Trần Thị Thủy, sinh năm 1960\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+             '06/10/2022 Đính chính nội dung tên họ của bà Thủy từ bà Trần Thị Thủy thành bà Trần Thị Thúy theo hồ sơ số 1\n')
+    rows2, _ = _rows(text2, _gt(('TRẦN THỊ THÚY', '024160000001', '05/05/1960', 'Nữ', 'Thôn C\nXã D, Tỉnh E')))
+    assert [(r['H'], r['I'], r['J'], r['_rel']) for r in rows2] == [('Trần Thị Thúy', '024160000001', date(1960, 5, 5), 'Chủ trên GCN')]
+    # Đính chính năm sinh (không có nhãn tên) không đổi H
+    text3 = text2.replace('Đính chính nội dung tên họ của bà Thủy từ bà Trần Thị Thủy thành bà Trần Thị Thúy',
+                          'Đính chính nội dung năm sinh của bà Trần Thị Thủy từ năm 1963 thành sinh năm 1960')
+    assert [r['H'] for r in _rows(text3)[0]] == ['Trần Thị Thủy']
+
+
+def test_k_theo_danh_xung_gcn_khong_theo_the():
+    """K: "Ông" → Nam, "Bà" → Nữ theo GCN, kể cả khi thẻ GT ghi khác; "Hộ ông (bà)" không rõ → theo thẻ GT + ghi chú."""
+    rows, _ = _rows('Bà: Nguyễn Thị Giả, sinh năm 1970\nThửa đất số: 1\n',
+                    _gt(('NGUYỄN THỊ GIẢ', '024170000001', '01/01/1970', 'Nam', 'Thôn C\nXã D, Tỉnh E')))
+    assert rows[0]['K'] == 'Nữ'
+    rows2, _ = _rows('Hộ ông (bà): Tống Văn Sinh\nThửa đất số: 1\n',
+                     _gt(('TỐNG VĂN SINH', '024170000002', '01/01/1970', 'Nam', 'Thôn C\nXã D, Tỉnh E')))
+    assert rows2[0]['K'] == 'Nam' and any('Cột K theo thẻ GT' in i for i in rows2[0]['_issues'])
+
+
+@pytest.mark.parametrize('chu, m, n', [
+    ('Ông: Nguyễn Văn An, sinh năm 1960', 'Cá nhân', ['Cá nhân']),
+    ('Ông: Nguyễn Văn An, sinh năm 1960\nVà vợ: Bà Lê Thị Bình, sinh năm 1962', 'Vợ chồng', ['Chồng', 'Vợ']),
+    ('Bà: Lê Thị Bình, sinh năm 1962\nÔng: Nguyễn Văn An, sinh năm 1960', 'Vợ chồng', ['Vợ', 'Chồng']),
+    ('Hộ bà: Lê Thị Bình, sinh năm 1962\nÔng: Nguyễn Văn An, sinh năm 1960', 'Hộ gia đình', ['Chủ hộ', 'Chồng']),
+    ('Hộ ông: Nguyễn Văn An, sinh năm 1960\nBà: Lê Thị Bình, sinh năm 1962\nÔng: Nguyễn Văn Cường, sinh năm 1985\n'
+     'Bà: Nguyễn Thị Dung, sinh năm 1988', 'Hộ gia đình', ['Chủ hộ', 'Vợ', 'Thành viên', 'Thành viên']),
+    ('Hộ gia đình: Ông Nguyễn Văn An, sinh năm 1960\nBà Lê Thị Bình, sinh năm 1962', 'Hộ gia đình', ['Chủ hộ', 'Vợ']),
+    ('Hộ ông: Nguyễn Văn An, sinh năm 1960', 'Hộ gia đình', ['Chủ hộ']),
+])
+def test_m_n_phap_nhan_vai_tro(chu, m, n):
+    rows, _ = _rows(chu + '\nThửa đất số: 1\nTờ bản đồ số: 2\n')
+    assert [(r['M'], r['N']) for r in rows] == [(m, x) for x in n]
+
+
+def test_m_chu_ho_trong_ghi_chu_nguon_goc_bien_dong_khong_tinh():
+    text = ('Ông: Nguyễn Văn An, sinh năm 1960\nVà vợ: Bà Lê Thị Bình, sinh năm 1962\nThửa đất số: 1\n'
+            'Nguồn gốc sử dụng: Thoả thuận phân chia tài sản chung hộ gia đình đất được Công nhận QSDĐ\nGhi chú: tách hộ, hộ khẩu số 12\n'
+            'NHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n25/05/2023 Đính chính địa chỉ hộ gia đình tại hồ sơ số 1\n')
+    assert {r['M'] for r in _rows(text)[0]} == {'Vợ chồng'}
+
+
+# ---------------------------------------------------------------- NGƯỜI SỬ DỤNG HIỆN TẠI: O, P, Q, R
+BIEN_DONG = ('Ông: Nguyễn Văn Hà, CCCD: 024071004748\nVà vợ: Bà Ngô Thị Loan, CCCD: 024179007007\na. Thửa đất số: 1009; tờ bản đồ số: 56,\n'
+             'e. Địa chỉ: Thôn Triệu, Xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang.\nLục Nam, ngày 27 tháng 5 năm 2025\n'
+             'NHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+             '04/4/2025 | Tặng cho bà Vũ Thị Nụ, sinh năm 1962, Số CMND: 120 359 538, Địa chỉ thường trú: thôn Bưởi, xã Đan Hội, huyện '
+             'Lục Nam, tỉnh Bắc Giang; tại mã hồ sơ: 008.07\n'
+             '10/6/2025 | Chuyển nhượng cho Ông Ngô Minh Hải, năm sinh 1982, CCCD: 024082012448. Địa chỉ thường trú: thôn Triệu, xã Đan '
+             'Hội, huyện Lục Nam, tỉnh Bắc Giang; tại mã hồ sơ: 008.08\n')
+
+
+def test_o_p_q_r_nguoi_nhan_lan_thay_doi_cuoi(cam_ly):
+    rows, _ = _rows(BIEN_DONG)
+    assert [(r['H'], r['O'], r['P'], r['Q'], r['R']) for r in rows] == [
+        ('Nguyễn Văn Hà', 'Ngô Minh Hải', '024082012448', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Chuyển nhượng'),
+        ('Ngô Thị Loan', 'Ngô Minh Hải', '024082012448', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Chuyển nhượng')]
+    assert {r['M'] for r in rows} == {'Vợ chồng'}            # M xét theo GCN gốc dù đã chuyển nhượng
+    # P theo CCCD trên thẻ GT cùng tên người nhận (thẻ không khớp chủ nào vẫn dùng cho P/Q, không lập dòng)
+    rows2, issues2 = _rows(BIEN_DONG.replace('CCCD: 024082012448', 'CMND: 121000001'),
+                           _gt(('NGÔ MINH HẢI', '024082099999', '10/11/1982', 'Nam', 'TDP Hai Mươi\nThị trấn Đồi Ngô, Lục Nam, Bắc Giang')))
+    assert {r['P'] for r in rows2} == {'024082099999'} and len(rows2) == 2 and not any('không khớp' in i for i in issues2)
+
+
+def test_o_trung_h_de_trong_va_khong_chuyen_quyen(cam_ly):
+    text = BIEN_DONG.replace('Chuyển nhượng cho Ông Ngô Minh Hải, năm sinh 1982, CCCD: 024082012448',
+                             'Tặng cho Ông Nguyễn Văn Hà, năm sinh 1971, CCCD: 024071004748')
+    rows, _ = _rows(text)
+    got = {r['H']: (r['O'], r['P'], r['Q'], r['R']) for r in rows}
+    assert got['Nguyễn Văn Hà'] == ('', '', '', '')
+    assert got['Ngô Thị Loan'] == ('Nguyễn Văn Hà', '024071004748', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Tặng cho')
+    khong, _ = _rows(BIEN_DONG.split('NHỮNG THAY ĐỔI')[0])
+    assert all((r['O'], r['P'], r['Q'], r['R']) == ('', '', '', '') for r in khong)
+
+
+def test_q_dia_chi_2_cap(cam_ly):
+    assert dia_chi.hai_cap('Thôn Triệu, Đan Hội, Lục Nam, Bắc Giang')['X'] == 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
+    assert dia_chi.hai_cap('Thôn: Chợ Sa - Cẩm Lý - Huyện Lục Nam - Tỉnh Bắc Giang')['X'] == 'Thôn Chợ Sa, Xã Cẩm Lý, Tỉnh Bắc Ninh'
+    assert dia_chi.hai_cap('Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh') == {'X': 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'ok': True, 'ly_do': ''}
+    la = dia_chi.hai_cap('Thôn Lạ, xã Vũ Xá, huyện Lục Nam')
+    assert not la['ok'] and la['X'] == 'Thôn Lạ, xã Vũ Xá, huyện Lục Nam' and 'Lạ' in la['ly_do']
+    ngoai = dia_chi.hai_cap('TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang')
+    assert not ngoai['ok'] and ngoai['X'] == 'TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang'
+    assert dia_chi.ma_xa('bất kỳ') == '07519'
+
+
+# ---------------------------------------------------------------- THỬA ĐẤT: T … X
+@pytest.mark.parametrize('v, want', [('70', '70'), ('02', '02'), ('152a', '152a'), ('0', ''), ('00', ''), ('—', ''), ('Triệu', ''),
+                                     ('Thôn Bưởi', ''), ('', ''), (None, '')])
+def test_t_u_chi_nhan_so(v, want):
+    assert validate.so_to_thua(v) == want
+
+
+def test_t_trong_khi_manh_trich_do():
+    rows, issues = _rows('Ông: Nguyễn Văn An, sinh năm 1960\na) Thửa đất số: 3 Mảnh trích đo: 09-2016\nb) Diện tích: 100,0 m2\n')
+    assert (rows[0]['T'], rows[0]['U'], rows[0]['V'], rows[0]['W']) == ('', '3', '', '3')
+    assert any('Mảnh trích đo' in i for i in issues)
+
+
+@pytest.mark.parametrize('t, xa, v', [('70', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '246'),
+                                      ('47', 'Xóm Bến, xã Vũ Xá, huyện Lục Nam', '176'),
+                                      ('129', 'thôn Hố Mỵ, xã Cẩm Lý, huyện Lục Nam', '129'),
+                                      ('231', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '231'),      # GCN mẫu mới: số tờ mới, giữ
+                                      ('75', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '75'),        # ngoài khoảng 1–74: giữ
+                                      ('', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '')])
+def test_v_quy_doi_to_cam_ly_w_bang_u(cam_ly, t, xa, v):
+    row = validate.ap_dung_dia_chi_bddc({'T': t, 'U': '152', 'X': xa})
+    assert (row['V'], row['W'], row['B']) == (v, '152', '07519')
+
+
+def test_x_giu_dia_chi_nhu_gcn(cam_ly):
+    rows, _ = _rows(BIEN_DONG)
+    assert rows[0]['X'] == 'Thôn Triệu, Xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang' and rows[0]['V'] == '232' and rows[0]['W'] == '1009'
+
+
+def test_gcn_nhieu_thua_so_thua_nhan_so_nguoi():
+    text = ('Ông: Nguyễn Văn An, sinh năm 1960\nVà vợ: Bà Lê Thị Bình, sinh năm 1962\n'
+            'Tờ bản đồ số | Thửa đất số | Diện tích (m²) | Hình thức sử dụng | Mục đích sử dụng | Thời hạn sử dụng | Nguồn gốc sử dụng\n'
+            '73 | 9 | 193.1 | Sử dụng riêng | Đất chuyên trồng lúa nước | Đến ngày 15/10/2063 | NTC\n'
+            '73 | 15 | 1415.6 | Sử dụng riêng | Đất chuyên trồng lúa nước | Đến ngày 15/10/2063 | NTC\n'
+            '73 | 45 | 1946.3 | Sử dụng riêng | Đất trồng cây lâu năm | Lâu dài | NTC\nNgày 25 tháng 10 năm 2016\n')
+    rows, _ = _rows(text)
+    assert len(rows) == 6 and sorted({(r['H'], r['U']) for r in rows}) == sorted(
+        (h, u) for h in ('Nguyễn Văn An', 'Lê Thị Bình') for u in ('9', '15', '45'))
+
+
+# ---------------------------------------------------------------- LOẠI ĐẤT, NGUỒN GỐC: Z … AL
+def test_ba_loai_dat_va_nguon_goc_so_hong():
+    text = ('Ông: Nguyễn Văn An, CCCD: 024060000001\na. Thửa đất số: 10; tờ bản đồ số: 5, | b. Diện tích: 300,0m²,\n'
+            'c. Loại đất: Đất ở tại nông thôn 100,0m²; Đất trồng cây lâu năm 150,0m²; Đất nuôi trồng thủy sản 50,0m²,\n'
+            'Lục Nam, ngày 27 tháng 5 năm 2025\n')
+    r, = _rows(text)[0]
+    assert (r['Z'], r['AA'], r['AE'], r['AF'], r['AJ'], r['AK']) == ('ONT', 100.0, 'CLN', 150.0, 'NTS', 50.0)
+    assert (r['AB'], r['AG'], r['AL']) == (
+        'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất',
+        'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất',
+        'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất')
+    assert all(x in validate.NGUON_GOC_DANH_SACH for x in (r['AB'], r['AG'], r['AL']))
+
+
+@pytest.mark.parametrize('ma, ngay, want', [
+    ('ONT', date(2009, 12, 9), 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'),
+    ('LUC', date(2006, 12, 25), 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất'),
+    ('ONT', date(2009, 12, 10), 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'),
+    ('CLN', '29/10/2019', 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'),
+    ('ONT', '', ''), ('', date(2019, 1, 1), '')])
+def test_nguon_goc_so_do_so_hong_theo_ngay_cap(ma, ngay, want):
+    assert validate.nguon_goc(ma, ngay) == want
+
+
+def test_ky_hieu_cu_t_vuon_va_ma_ngoai_danh_sach():
+    text = ('Hộ ông (bà): Trần Văn A + Lê Thị B\n'
+            'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n'
+            '9 | 108 | 400 | T | Lâu dài |\n9 | 108 | 536 | Vườn | 12/2053 |\n9 | 108 | 20 | Màu | 12/2053 |\nNgày 22 tháng 12 năm 2003\n')
+    r = _rows(text)[0][0]
+    assert (r['Z'], r['AE'], r['AJ']) == ('ONT', 'CLN', 'HNK')
+    assert any('AJ = HNK không có trong danh sách chọn' in i for i in r['_issues'])
+    assert r['AB'] == 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'          # sổ đỏ (2003), đất ở
+
+
+def test_buoc5_tinh_lai_nguon_goc_ngoai_danh_sach():
+    row = {'D': date(2019, 10, 29), 'Z': 'LUC', 'AB': 'Nhà nước công nhận quyền sử dụng đất', 'AE': 'ONT',
+           'AG': 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'AJ': '', 'AL': ''}
+    doi = validate.ap_dung_nguon_goc(row, giu_trong_danh_sach=True)
+    assert doi == [('AB', 'Nhà nước công nhận quyền sử dụng đất',
+                    'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất')]
+    assert row['AG'] == 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'   # người kiểm chọn đúng danh sách: giữ
+
+
+# ---------------------------------------------------------------- GIẤY TỜ: AZ, BB, BE
+def test_az_bb_be():
+    assert validate.cot_giay_to({'AZ': '120359635', 'I': '024058004684'}) == {'BB': '1', 'BE': '2'}
+    assert validate.cot_giay_to({'AZ': '', 'I': '120359635'}) == {'BB': '', 'BE': ''}
+    rows, _ = _rows('Ông: Nguyễn Văn An, CCCD: 024060000001\nThửa đất số: 1\n')
+    assert rows[0]['AZ'] == '' and rows[0]['I'] == '024060000001'                # GCN ghi CCCD → không phải CMND
+    text = ('Ông: Vũ Văn Luận, sinh năm 1975\nThửa đất số: 1\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '15/11/2017 | Đính chính năm sinh của chủ sử dụng đất, nay là ông Vũ Văn Luận, sinh năm 1975, theo CMND số 120 177 993\n')
+    assert _rows(text)[0][0]['AZ'] == '120177993'                                 # CMND trong trang Những thay đổi
+
+
+def test_bang_ra_soat_cu_them_cot_moi_khi_luu(tmp_path):
+    """Bảng rà soát tạo trước 05/11/2026 không có cột AJ/AK/AL/AZ: lưu từ form có giá trị ở các ô đó → thêm cột vào cuối bảng, không bỏ
+    lặng lẽ; ô trống thì không thêm cột."""
+    import openpyxl
+    from ocr import review
+    r = {c: '' for c, _ in review.DATA_COLUMNS}
+    r.update({'_id': 'HS#1', '_ma_ho_so': 'HS', '_issues': [], 'C': 'AA 1', 'H': 'Nguyễn Văn Giả'})
+    p = tmp_path / 'ra_soat.xlsx'
+    review.write_review(p, [r], [], {'HS': (1, 0)})
+    wb = openpyxl.load_workbook(p)
+    ws = wb[review.SHEET]
+    for c in ('AZ', 'AL', 'AK', 'AJ'):                                        # bảng kiểu cũ: xóa bốn cột mới
+        hm = {ws.cell(1, i).value: i for i in range(1, ws.max_column + 1)}
+        ws.delete_cols(hm[review.data_header(c, dict(review.DATA_COLUMNS)[c])])
+    wb.save(p)
+    review.update_review(p, {'HS#1': {'H': 'Nguyễn Văn Giả', 'AJ': '', 'AZ': '120000001', 'AK': 12.5}})
+    doc = {x['_id']: x for x in review.read_review(p)}['HS#1']
+    assert (doc['AZ'], doc['AK'], doc.get('AJ', '')) == ('120000001', 12.5, '')
+    tieu_de = [c.value for c in openpyxl.load_workbook(p)[review.SHEET][1]]
+    assert review.data_header('AZ', 'Số CMND trên GCN') in tieu_de and review.data_header('AJ', 'Loại đất 3') not in tieu_de

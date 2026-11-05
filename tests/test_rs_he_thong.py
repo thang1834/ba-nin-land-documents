@@ -1383,8 +1383,7 @@ class TestC6SauReview:
         lenh.clear()
         bc = tmp_path / 'bao_cao.xlsx'
         wb = openpyxl.Workbook()
-        for ten in (excel_report.SHEET_DATA, excel_report.SHEET_FULL, excel_report.SHEET_REVIEW):
-            wb.create_sheet(ten)
+        wb.create_sheet(excel_report.SHEET_DATA)
         wb.save(bc)
         kq = excel_report.recalc_check(bc, 0, tmp_path / 'log')
         assert len(lenh) == 2 and not any('LibreOffice không tạo file' in x for x in kq['loi']), kq['loi']

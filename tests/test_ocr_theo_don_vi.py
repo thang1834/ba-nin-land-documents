@@ -249,7 +249,7 @@ def test_tai_them_chi_ocr_ho_so_moi_giu_chinh_sua_va_buoc5_xuat_du(b4, dia_ban_t
     capsys.readouterr()
     b5.main()
     out = capsys.readouterr().out
-    assert 'Data gốc 5 dòng' in out, out[-1500:]
+    assert 'BIEU 01 5 dòng' in out, out[-1500:]
     assert list(td['BAO_CAO'].glob('BaoCao_ThuThap_OCR_to_a_*.xlsx')), list(td['BAO_CAO'].iterdir())
 
 
