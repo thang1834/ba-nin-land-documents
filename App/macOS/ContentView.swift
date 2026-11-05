@@ -236,6 +236,7 @@ struct ReuseGTMenu: View {
 
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     /// Hồ sơ đang chờ quét có thể thuộc lô khác lô đang xem.
     private func caseName(_ batchID: UUID, _ caseID: UUID) -> String {
@@ -248,7 +249,18 @@ struct ScanBanner: View {
         ContinuityScanButton(title: title, symbol: symbol, prominent: prominent,
                              onReceive: { model.receive(pasteboard: $0) },
                              onOpen: { model.noteScanRequested(first: first) })
-            .disabled(model.updateInProgress)
+            .disabled(model.updateInProgress || model.desk != nil)
+    }
+
+    private func deskButton(first: DocumentKind = .gcn) -> some View {
+        Button {
+            Task { if await model.openDesk(first: first) != nil { openWindow(id: "desk") } }
+        } label: {
+            Label("Camera trên bàn", systemImage: "camera.viewfinder")
+        }
+        .controlSize(.large)
+        .disabled(model.updateInProgress || model.awaitingScan)
+        .help("iPhone đặt cố định nhìn xuống giấy, xem trực tiếp trên Mac, nhấn phím cách để chụp.")
     }
 
     var body: some View {
@@ -267,6 +279,7 @@ struct ScanBanner: View {
                 HStack {
                     scanButton("Quét GCN", symbol: "doc.viewfinder")
                     scanButton("Quét GT trước", symbol: "person.text.rectangle", prominent: false, first: .gt)
+                    deskButton()
                 }
                 Text("Số seri lấy từ mặt ngoài GCN. Quét xong nhấn Lưu trên iPhone.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -276,6 +289,7 @@ struct ScanBanner: View {
                 Text("Bước 2/2: Quét GT của \(caseName(batchID, caseID))").font(.headline)
                 HStack {
                     scanButton("Quét GT", symbol: "person.text.rectangle")
+                    deskButton()
                     ReuseGTMenu(caseID: caseID, batchID: batchID)
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
@@ -283,6 +297,7 @@ struct ScanBanner: View {
                 Text("Bước 2/2: Quét GCN cho hồ sơ này").font(.headline)
                 HStack {
                     scanButton("Quét GCN", symbol: "doc.viewfinder")
+                    deskButton()
                     Button("Để sau") { model.cancelStep() }.controlSize(.large)
                 }
                 Text("Quét mặt ngoài GCN trước. App đọc số seri trên bìa, GT dùng chung số này.")
@@ -293,6 +308,10 @@ struct ScanBanner: View {
                     scanButton("Quét lại", symbol: "arrow.clockwise")
                     Button("Hủy") { model.cancelStep() }.controlSize(.large)
                 }
+            }
+            if model.desk != nil {
+                Label("Camera trên bàn đang mở", systemImage: "camera.viewfinder")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             if model.awaitingScan {
                 HStack(spacing: 8) {

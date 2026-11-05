@@ -9,6 +9,14 @@
 
 Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.log`. File chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
 
+## Camera trên bàn không có hình
+
+- **Chưa thấy iPhone:** khóa iPhone, đặt cố định gần Mac, tốt nhất cắm cáp USB. Cùng Apple Account, bật Wi-Fi và Bluetooth.
+- **Chưa có quyền camera:** bật SmartDoc Scanner trong System Settings → Privacy & Security → Camera.
+- **Mất hình giữa chừng:** các trang đã báo lưu vẫn an toàn. Mở khóa iPhone có thể làm camera tạm dừng; khóa lại hoặc kiểm tra cáp, app nối lại đúng thiết bị đó. App không tự đổi sang camera khác.
+- **Ảnh chưa lưu được:** nút Chụp khóa lại để giữ đúng thứ tự trang. Nhấn **Thử lại**. Đóng cửa sổ thì ảnh chuyển sang thông báo đỏ ở cửa sổ chính.
+- **Ảnh mờ hoặc báo ảnh thấp:** chiếu sáng đều, đưa giấy kín khung hơn, hoặc dùng Scan Documents cho GCN.
+
 ## Quét căn cước mà app xếp vào GCN
 
 Bấm **Quét GCN** rồi quét căn cước thì trang vào mục GCN. Chọn hồ sơ, nhấn **Chuyển** để chuyển sang GT hoặc đổi chỗ hai loại. Lần sau chọn **Quét GT trước**.

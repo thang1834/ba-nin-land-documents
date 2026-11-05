@@ -95,9 +95,13 @@ final class AppModel: ObservableObject {
     /// Đang tải lên Drive: không thay app giữa chừng.
     @Published var uploadInProgress = false
     @Published var previewVersion = 0
-    /// Tăng để cửa sổ chi tiết chuyển sang xem GT.
+    /// Đợt chụp trên bàn đang mở.
+    @Published private(set) var desk: DeskSession?
+    /// False khi kiểm thử truyền nguồn ảnh giả: không mở camera, không hỏi quyền.
+    private(set) var deskUsesCamera = true
 
     let store: BatchStore
+    lazy var deskCamera = DeskCameraController()
     private let openedRoot: URL
     private let ocrQueue = OperationQueue()
     private var noticeTask: Task<Void, Never>?
@@ -110,7 +114,7 @@ final class AppModel: ObservableObject {
 
     /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
     var isBusy: Bool {
-        isExporting || isReceiving || uploadInProgress || step != .idle || !failedScans.isEmpty || cameraMayBeOpen
+        isExporting || isReceiving || uploadInProgress || step != .idle || !failedScans.isEmpty || cameraMayBeOpen || desk != nil
     }
 
     var failedScan: FailedScan? { failedScans.first }
@@ -399,6 +403,85 @@ final class AppModel: ObservableObject {
                          message: "Trong cửa sổ Finder vừa mở, bấm chuột phải vào vùng trống → Insert from iPhone → Scan Documents. Khi bạn nhấn Lưu trên iPhone, file sẽ tự vào app.")
     }
 
+    // MARK: Camera trên bàn
+
+    private func deskPlan(first kind: DocumentKind) async -> DeskPlan? {
+        switch step {
+        case .idle:
+            return await ensureBatch().map { DeskPlan(batchID: $0.id, first: kind) }
+        case .gt(let batchID, let caseID):
+            return DeskPlan(batchID: batchID, caseID: caseID, kind: .gt)
+        case .gcn(let batchID, let caseID):
+            return DeskPlan(batchID: batchID, caseID: caseID, kind: .gcn)
+        case .recapture:
+            return nil
+        }
+    }
+
+    /// Mở đợt chụp. Đích theo bước đang làm, hoặc hồ sơ mới của lô đang chọn. `capture` và `process` thay được khi kiểm thử.
+    @discardableResult
+    func openDesk(first kind: DocumentKind = .gcn, capture: DeskSession.Capture? = nil,
+                  process: DeskSession.Process? = nil) async -> DeskSession? {
+        if let desk { return desk }
+        guard !updateInProgress, !awaitingScan, let plan = await deskPlan(first: kind) else { return nil }
+        let camera = deskCamera
+        deskUsesCamera = capture == nil
+        let session = DeskSession(
+            plan: plan,
+            capture: capture ?? { try await camera.capturePhoto() },
+            process: process ?? { data in try await camera.processor(data) },
+            save: { [unowned self] page, target in try await saveDeskPage(page, to: target) },
+            abandon: { [unowned self] shot in
+                failedScans.append(FailedScan(pages: [shot.page], target: shot.target, sources: []))
+            })
+        desk = session
+        return session
+    }
+
+    /// Đợi ảnh đang đi. Ảnh chưa lưu được chuyển sang danh sách bản quét chưa lưu, không bị mất.
+    func closeDesk() async {
+        guard let session = desk else { return }
+        await session.finish()
+        deskCamera.stop()
+        if desk === session { desk = nil }
+    }
+
+    var deskRecord: CaseRecord? {
+        guard let plan = desk?.plan, let caseID = plan.caseID else { return nil }
+        return batches.first { $0.id == plan.batchID }?.cases.first { $0.id == caseID }
+    }
+
+    /// Đi cùng hàng đợi lưu của mọi bản quét. Lỗi được trả về để đợt chụp giữ ảnh.
+    private func saveDeskPage(_ page: PagePayload, to target: ScanTarget) async throws -> ScanCommit {
+        let store = store
+        let previous = receiveChain
+        pendingReceives += 1
+        let work = Task { () throws -> ScanCommit in
+            defer { pendingReceives -= 1 }
+            await previous?.value
+            return try await store.commit(pages: [page], to: target)
+        }
+        receiveChain = Task { _ = await work.result }
+        let result = try await work.value
+        replace(result.batch)
+        // Người dùng đang xem nơi khác thì không kéo màn hình đi.
+        if case .batch(target.batchID) = selection {
+            selectedCase = result.caseID
+            viewedKind = target.kind
+        }
+        if stepTarget == target { step = .idle }
+        if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+        return result
+    }
+
+    private var stepTarget: ScanTarget? {
+        switch step {
+        case .gt(let batchID, let caseID): return .gt(batchID: batchID, caseID: caseID)
+        case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
+        default: return nil
+        }
+    }
+
     // MARK: Dùng lại GT
 
     /// Hồ sơ có GT, gần nhất trước: lô của hồ sơ đích, rồi tới các lô khác.
@@ -543,13 +626,18 @@ final class AppModel: ObservableObject {
 
     func delete(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
         guard let batch = currentBatch else { return }
+        delete(record, inBatch: batch.id, kind: kind, page: page)
+    }
+
+    /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn.
+    func delete(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, page: PageRecord) {
         Task {
             do {
-                let updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+                let updated = try await store.deletePage(batchID: batchID, caseID: record.id, kind: kind, pageID: page.id)
                 replace(updated)
                 // Trang GCN đổi làm kết quả đọc dở bị bỏ, nên còn chờ đọc thì phải đọc lại.
                 if kind == .gcn, updated.cases.first(where: { $0.id == record.id })?.serialStatus == .pending {
-                    startReading(batchID: batch.id, caseID: record.id)
+                    startReading(batchID: batchID, caseID: record.id)
                 }
             } catch { show(error) }
         }

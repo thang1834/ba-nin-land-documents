@@ -30,6 +30,13 @@ struct SmartDocApp: App {
             }
         }
 
+        Window("Camera trên bàn", id: "desk") {
+            DeskWindow().environmentObject(model)
+        }
+        .defaultSize(width: 1120, height: 720)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environmentObject(model)
@@ -48,8 +55,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { ContinuityMenu.shared.register() }
     }
 
-    /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, nên hỏi trước khi thoát.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let cameraOpen = MainActor.assumeIsolated { AppModel.shared.desk != nil }
+        guard cameraOpen else { return confirmUnsavedScans() }
+        // Đợi ảnh đang chụp lưu xong, ảnh chưa lưu được chuyển vào danh sách rồi mới hỏi.
+        Task { @MainActor in
+            await AppModel.shared.closeDesk()
+            sender.reply(toApplicationShouldTerminate: confirmUnsavedScans() == .terminateNow)
+        }
+        return .terminateLater
+    }
+
+    /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, nên hỏi trước khi thoát.
+    private func confirmUnsavedScans() -> NSApplication.TerminateReply {
         let waiting = MainActor.assumeIsolated { AppModel.shared.failedScans.count }
         guard waiting > 0 else { return .terminateNow }
         let alert = NSAlert()

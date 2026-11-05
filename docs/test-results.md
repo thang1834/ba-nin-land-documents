@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 171 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 225 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -67,6 +67,35 @@ Một lượt quét ghi manifest đúng một lần, gồm cả trang và trạn
 
 Bản 1.0.5 đóng gói chưa bấm thử trong giao diện. Quét thật: NOT RUN.
 
+## Camera trên bàn
+
+Chưa có ảnh thật nào từ iPhone. Mọi kết quả dưới đây dùng nguồn ảnh giả, trừ phần đo thiết bị.
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Đích ghim khi đổi sidebar, nhiều ảnh cùng hồ sơ, GT trước | PASS |
+| Lỗi ghi: giữ ảnh, khóa chụp, Thử lại không tạo hồ sơ trùng | PASS |
+| Đóng cửa sổ khi đang lưu, hoặc còn ảnh chưa lưu | PASS, ảnh chuyển vào danh sách bản quét chưa lưu |
+| Mất camera giữa lúc chụp | PASS, ảnh đã về vẫn lưu, không đổi camera |
+| Phím cách: giữ phím, đang gõ chữ, cửa sổ khác, có phím bổ trợ | PASS |
+| Không có iPhone | PASS, không tự chọn camera của Mac hay Desk View |
+| Cắt theo giấy trên ảnh giả thẳng, nghiêng, phối cảnh | PASS, còn đủ 4 góc |
+| Giấy ra ngoài khung | PASS, giữ toàn ảnh |
+| Cửa sổ dựng ngoài màn hình với nguồn giả | PASS, có thumbnail, số trang, thông báo đã lưu |
+| Cập nhật khi đang mở camera | PASS, bị chặn |
+
+Đo thiết bị bằng AVFoundation, phiên chụp chưa chạy: cả 8 format của iPhone và Desk View đều công bố tối đa 1920×1440 (2,8 MP), không format nào hỗ trợ ảnh chất lượng cao. Kích thước ảnh thật ghi vào `continuity.log` sau lần chụp đầu tiên. Kết luận độ phân giải: NOT RUN.
+
+Mô phỏng đọc seri trên 192 bìa GCN, dựng lại ở độ phân giải thấp hơn, chỉ thống kê:
+
+| Cạnh dài | Tự đặt | Sai | Gợi ý (đúng) | Nhập tay |
+| --- | --- | --- | --- | --- |
+| 3400 px | 100 | 0 | 63 (57) | 29 |
+| 1920 px | 101 | 0 | 62 (56) | 29 |
+| 1500 px | 101 | 0 | 63 (53) | 28 |
+
+Đây là cận trên: bản quét đã qua CamScanner được thu nhỏ sạch, không có ống kính, ánh sáng hay phối cảnh như ảnh chụp thật.
+
 ## Dùng lại GT
 
 Test lõi đều PASS: file riêng, đúng thứ tự và độ xoay; khác lô; xóa hồ sơ gốc; không ghi đè GT đang có; thiếu file nguồn; app chết giữa lúc chép; mỗi hồ sơ xuất GT riêng; bản đã xuất được báo cần xuất lại.
@@ -105,6 +134,7 @@ Tạo Google Cloud project: BLOCKED, biểu mẫu yêu cầu gắn billing; cầ
 | P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
 | P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
 | P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
+| P4-T16..P4-T20 | Camera trên bàn với iPhone thật | NOT RUN | Cần cấp quyền camera, đặt iPhone và giấy |
 | P7A-T06..T08 | Đăng nhập và tải Drive thật | BLOCKED | Cần OAuth Client ID do người dùng tạo |
 | P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
 | P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |
