@@ -265,13 +265,15 @@ def file_anh(row, rows):
 # của mỗi loại đất một hàng ba ô (trước hai ô một hàng: Z | AA, AB | AE…, loại đất và diện tích của nó lệch hàng)
 # Lần hai (người dùng yêu cầu): loại đất (mã 3 chữ cái) và diện tích (5–6 chữ số) chỉ rộng vừa nội dung — px cố định, ô nguồn gốc giãn
 # hết phần còn lại ('stretch'; hàng có 'stretch' vẽ bằng st.container ngang thay vì st.columns tỉ lệ)
-HANG_DAT = ((('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch')))
+HANG_DAT = ((('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch')),
+            (('AJ', 'AK', 'AL'), (100, 116, 'stretch')))          # loại đất 3 (cachnhap 05/11/2026)
 
 
 # Ô dữ liệu còn lại (03/11/2026, người dùng yêu cầu form đỡ phải cuộn — trước hai ô một hàng, 13 hàng cả form): ô ngắn ba ô một
 # hàng, ô dài (họ tên, địa chỉ, tên người SD) 2/3 hàng cạnh một ô ngắn; số tờ / số thửa hai ô một hàng — T U · V W (04/11/2026, người
 # dùng yêu cầu; trước bốn ô một hàng, nhãn dài chật) — cả form 11 hàng. Thứ tự hàng là thứ tự phím Tab.
-HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'M'), (1, 1, 1)), (('L', 'N'), (2, 1)),
+# 05/11/2026 (cachnhap): thêm AZ (số CMND trên GCN) cạnh I / J; M về hàng L · M · N
+HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'AZ'), (1, 1, 1)), (('L', 'M', 'N'), (2, 1, 1)),
               (('O', 'P'), (2, 1)), (('Q', 'R'), (2, 1)), (('T', 'U'), (1, 1)), (('V', 'W'), (1, 1)))
 
 
@@ -293,18 +295,18 @@ def nhan_trang_thai(s):
     return f'{BIEU_TUONG_TT[s]} {s}' if s in BIEU_TUONG_TT else s
 
 
-COT_LOAI_DAT = ('Z', 'AE')
+COT_LOAI_DAT = ('Z', 'AE', 'AJ')
 # Mã loại đất hay gặp (sau các mã đã dùng trong bảng — dem_loai_dat), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
 LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
 
 
 def dem_loai_dat(rows):
-    """Số lần mỗi giá trị Loại đất (ô Z và AE, đã chuẩn chữ hoa) có trong bảng rà soát đang mở — mã hay chọn lên đầu danh sách chọn."""
+    """Số lần mỗi giá trị Loại đất (ô Z, AE, AJ — đã chuẩn chữ hoa) có trong bảng rà soát đang mở — mã hay chọn lên đầu danh sách chọn."""
     return Counter(v for r in rows for c in COT_LOAI_DAT if (v := chuan_loai_dat(r.get(c))))
 
 
 def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
-    """Danh sách chọn của ô Z / AE (Loại đất) trên form: '' (để trống); rồi giá trị hay dùng trong bảng (dem = dem_loai_dat(dòng): nhiều
+    """Danh sách chọn của ô Z / AE / AJ (Loại đất) trên form: '' (để trống); rồi giá trị hay dùng trong bảng (dem = dem_loai_dat(dòng): nhiều
     trước, bằng nhau theo thứ tự mã phổ biến rồi A–Z — 03/11/2026, người dùng yêu cầu mã hay chọn hiện lên trên); rồi mã phổ biến còn lại,
     mã khác của land-classification-codes.json (ma_khac, A–Z). Giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau
     ô trống để form hiện đúng."""

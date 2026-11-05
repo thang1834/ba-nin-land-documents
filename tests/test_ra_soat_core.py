@@ -70,7 +70,7 @@ def test_lua_chon_loai_dat():
     assert ds[:6] == ['', 'ODT', 'ONT', 'LUK', 'LUC', 'RSX'] and len(ds) == len(set(ds)) and ds.index('BCS') > ds.index('DGT')
     assert ra_soat.lua_chon_loai_dat('ONT+CLN', ma)[:3] == ['', 'ONT+CLN', 'ODT'] and ra_soat.lua_chon_loai_dat('LUC', ma) == ds
     assert ra_soat.lua_chon_loai_dat('', ())[:6] == ds[:6]                         # file mã hỏng: còn mã phổ biến
-    assert ra_soat.COT_LOAI_DAT == ('Z', 'AE') and set(ra_soat.COT_LOAI_DAT) <= {c for c, _ in review.DATA_COLUMNS}
+    assert ra_soat.COT_LOAI_DAT == ('Z', 'AE', 'AJ') and set(ra_soat.COT_LOAI_DAT) <= {c for c, _ in review.DATA_COLUMNS}
 
 
 def test_o_dien_tich_dau_cham():
@@ -117,8 +117,10 @@ def test_hang_form_phan_dat_ba_o_mot_hang():
     form = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
     assert sorted(cot) == sorted(form) and len(cot) == len(set(cot))
     assert all(len(h) == len(tl) for h, tl in hang)
-    assert hang[-3:] == [(('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch'))]
-    assert len(hang) == 11 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
+    assert hang[-4:] == [(('X', 'AY'), (2, 1)), (('Z', 'AA', 'AB'), (100, 116, 'stretch')), (('AE', 'AF', 'AG'), (100, 116, 'stretch')),
+                         (('AJ', 'AK', 'AL'), (100, 116, 'stretch'))]          # loại đất 3 (cachnhap 05/11/2026)
+    assert len(hang) == 12 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
+    assert (('I', 'J', 'AZ'), (1, 1, 1)) in hang and (('L', 'M', 'N'), (2, 1, 1)) in hang
     assert hang[6:8] == [(('T', 'U'), (1, 1)), (('V', 'W'), (1, 1))] and cot.index('I') + 1 == cot.index('J')     # C D I J cạnh nhau theo cặp
 
 

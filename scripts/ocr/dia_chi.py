@@ -9,7 +9,8 @@ Bảng tra ở data/templates/reference (config.TDP_SAP_NHAP_XLSX, DIA_CHI_2_CAP
   1996/2003/2024, cột E phường sau sáp nhập 2025. Tên cũ có ở nhiều mốc đều tra được; một tên cũ ứng với hai phường
   mới (Quảng Minh) thì không đoán, để người kiểm.
 Phần thôn/xứ đồng (trước TDP) giữ nguyên văn. Không chuyển được (thiếu TDP/xã, tên không có trong bảng) → giữ địa chỉ
-đã bỏ nhãn, báo lý do để đưa vào "Xem lại thông tin". Địa chỉ đã ở dạng 2 cấp chuẩn hóa lại không đổi.
+đã bỏ nhãn, báo lý do. Địa chỉ đã ở dạng 2 cấp chuẩn hóa lại không đổi.
+Từ 05/11/2026 (cachnhap.txt) cột X giữ địa chỉ như GCN (goc); chuan_hoa / hai_cap dùng cho cột Q và mã xã cột B (ma_xa).
 """
 
 import re
@@ -112,3 +113,76 @@ def chuan_hoa(dia_chi):
         return {'X': goc, 'ma_xa': ma_xa, 'ok': False,
                 'ly_do': 'Không nhận ra tổ dân phố trong địa chỉ' if parts else 'Địa chỉ không có tổ dân phố'}
     return {'X': ', '.join(thon + [tdp_moi, phuong, TINH_MOI]), 'ma_xa': ma_xa, 'ok': True, 'ly_do': ''}
+
+
+# ----------------------------------------------------------------------------
+# Quy định nhập cachnhap.txt (05/11/2026): X giữ địa chỉ như GCN; Q (địa chỉ người sử dụng hiện tại) ghi theo 2 cấp mới; B theo địa bàn
+# ----------------------------------------------------------------------------
+TACH_PHAN_RE = re.compile(r'\s*(?:,|\s-\s|\s–\s)\s*')
+PREFIX_THON = re.compile(r'^(?:thon|xom|lang|khu|tdp|to dan pho)\s*[:.]?\s*')
+
+
+def goc(dia_chi):
+    """Địa chỉ như GCN: bỏ nhãn đầu ("Địa chỉ thửa đất:"), gộp khoảng trắng, bỏ dấu câu cuối — không đổi cấp hành chính."""
+    s = str(dia_chi or '').strip()
+    m = re.match(r'^([^:]{0,40}):\s*', s)
+    if m and ('dia chi' in _f(m.group(1)) or 'thuong tru' in _f(m.group(1))):
+        s = s[m.end():]
+    return re.sub(r'\s+', ' ', s).strip(' .,;')
+
+
+def _cau_hinh():
+    """Cấu hình địa chỉ 2 cấp của địa bàn đang chọn (config.DIA_CHI_2_CAP) hoặc None."""
+    return getattr(config, 'DIA_CHI_2_CAP', {}).get(getattr(config, 'DIA_BAN', None))
+
+
+def ma_xa(dia_chi):
+    """Mã ĐVHC cấp xã (cột B): địa bàn có mã cố định (config.DIA_CHI_2_CAP, ví dụ Cẩm Lý 07519) → mã đó; không thì tra theo phường
+    trong địa chỉ (chuan_hoa — bảng 2 cấp Việt Yên); không tra được → ''."""
+    cfg = _cau_hinh()
+    if cfg and cfg.get('ma_xa'):
+        return str(cfg['ma_xa'])
+    try:
+        return chuan_hoa(dia_chi)['ma_xa']
+    except (OSError, KeyError, ValueError):
+        return ''
+
+
+def _thon_dia_ban():
+    try:
+        return list(config.doc_thon())
+    except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
+        return []
+
+
+def hai_cap(dia_chi):
+    """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.DIA_CHI_2_CAP, Cẩm Lý): địa chỉ thuộc
+    một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xã mới>, <tỉnh mới>"; thôn mới = 'thon_doi' (Triệu, Bưởi → An Đức) hoặc tên thôn trùng
+    danh sách thôn của địa bàn (thon.json). Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do."""
+    g = goc(dia_chi)
+    if not g:
+        return {'X': '', 'ok': False, 'ly_do': 'Không có địa chỉ thường trú'}
+    cfg = _cau_hinh()
+    if cfg:
+        parts = [p for p in TACH_PHAN_RE.split(g) if p.strip()]
+        xa = {_f(x) for x in [*cfg.get('xa_cu', []), PREFIX_XA.sub('', _f(cfg.get('xa_moi', '')))]}
+        vt = next((i for i, p in enumerate(parts) if PREFIX_XA.sub('', _f(p)) in xa), None)
+        if vt is not None:
+            truoc = parts[:vt]
+            thon = next((p for p in truoc if PREFIX_THON.match(_f(p))), truoc[-1] if truoc else '')
+            ten = re.sub(r'^\s*(?:thôn|thon|xóm|xom|làng|lang|khu|tdp|tổ dân phố)\s*[:.]?\s*', '', thon.strip(), flags=re.IGNORECASE).strip()
+            doi = {_f(k): v for k, v in (cfg.get('thon_doi') or {}).items()}
+            ds = {_f(x): x for x in _thon_dia_ban()}
+            moi = doi.get(_f(ten)) or ds.get(_f(ten))
+            if moi:
+                return {'X': f'Thôn {moi}, {cfg["xa_moi"]}, {cfg["tinh_moi"]}', 'ok': True, 'ly_do': ''}
+            return {'X': g, 'ok': False,
+                    'ly_do': (f'thôn "{ten}" chưa có trong bảng đổi thôn (config.DIA_CHI_2_CAP) hay danh sách thôn của địa bàn'
+                              if ten else 'địa chỉ không ghi thôn')}
+    try:
+        kq = chuan_hoa(g)
+    except (OSError, KeyError, ValueError):
+        kq = {'ok': False, 'ly_do': 'không đọc được bảng tra địa chỉ 2 cấp'}
+    if kq['ok']:
+        return {'X': kq['X'], 'ok': True, 'ly_do': ''}
+    return {'X': g, 'ok': False, 'ly_do': f'{kq["ly_do"]} — sửa tay theo 2 cấp mới (Thôn, Xã, Tỉnh)'}

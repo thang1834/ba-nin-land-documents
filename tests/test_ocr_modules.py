@@ -198,15 +198,17 @@ def test_parse_gcn_and_validate_rows():
     persons, orphans = extract.merge_cards(extract.parse_gt_page(gt))
     rows, issues = validate.build_rows('AB 123456', persons, orphans, cert,
                                        {'GCN': ['AB 123456-GCN.pdf'], 'GT': ['AB 123456-GT.pdf'], '_gt_pages': 1})
-    # Người GT khớp người nhận ở biến động chuyển quyền → chủ ban đầu là chủ cũ: không lập dòng, chỉ ghi chú
+    # cachnhap 05/11/2026: H = chủ trên GCN (trang cấp), người nhận ở lần thay đổi cuối vào O/P/Q/R; thẻ GT của người nhận cho P
     rels = {r['H']: r['_rel'] for r in rows}
-    assert rels == {'Trần Văn Giả': 'Chủ trên GCN'}                # H/I/J luôn theo GCN (chốt 03/11/2026), không theo thẻ GT
-    assert any('Chủ cũ trên GCN' in i and 'Nguyễn Văn Giả' in i and 'Phạm Thị Giả' in i for i in issues)
-    r = next(x for x in rows if x['H'] == 'Trần Văn Giả')
-    assert r['C'] == 'AB 123456' and r['D'] == date(2003, 10, 6) and r['I'] == '012345678901' and r['J'] == '1976'
+    assert rels == {'Nguyễn Văn Giả': 'Trên GCN, thiếu GT'}
+    r = rows[0]
+    assert r['C'] == 'AB 123456' and r['D'] == date(2003, 10, 6) and r['I'] == '123456789' and r['J'] == '1974'
+    assert (r['K'], r['L'], r['M'], r['N'], r['AZ']) == ('Nam', 'Thôn C, xã D', 'Cá nhân', 'Cá nhân', '123456789')
+    assert (r['O'], r['P'], r['R']) == ('Trần Văn Giả', '012345678901', 'Tặng cho')
     assert r['T'] == '3' and r['U'] == '32' and r['AA'] == 86.3 and r['Z'] == 'ONT'
-    assert validate.classify(r) == 'Thiếu J'                    # GCN chỉ ghi năm sinh → Bước 5 đưa vào Xem lại
-    assert any('chỉ có năm sinh 1976' in x for x in validate.ly_do_xem_lai(r))
+    assert r['AB'] == 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'     # sổ đỏ (cấp 2003), đất ở
+    assert validate.classify(r) == 'Thiếu J'                    # GCN chỉ ghi năm sinh, không có thẻ GT cùng tên
+    assert any('chỉ có năm sinh 1974' in x for x in validate.ly_do_xem_lai(r))
     assert any('biến động' in i for i in issues)
 
 
@@ -222,26 +224,37 @@ def test_serial_mismatch_is_flagged():
 # excel_report
 # ----------------------------------------------------------------------------
 def test_mau_bao_cao_trang():
-    """Mẫu theo kho mã là bản trắng: sheet dữ liệu chỉ còn dòng 4 công thức, DoiChieu không còn dòng đối chiếu nào."""
+    """Mẫu theo kho mã là bản trắng của template BIEU 01 (05/11/2026): dòng 5 chỉ còn công thức (đủ 14 cột công thức của cachnhap),
+    không còn dòng dữ liệu người dân nào; đủ sheet danh sách chọn, CachNhap, danh mục."""
     wb = openpyxl.load_workbook(config.EXCEL_OCR_TEMPLATE)
-    for s in (excel_report.SHEET_DATA, excel_report.SHEET_FULL, excel_report.SHEET_REVIEW):
-        ws = wb[s]
-        assert ws.max_row == excel_report.DATA_FIRST_ROW, s
-        assert all(c.value is None or str(c.value).startswith('=') for c in ws[excel_report.DATA_FIRST_ROW]), s
-    dc = wb[excel_report.SHEET_DOI_CHIEU]
-    assert dc.max_row <= excel_report.DOI_CHIEU_FIRST_ROW and dc['A2'].value is None and dc['A3'].value is None
-    assert all(c.value is None for c in dc[excel_report.DOI_CHIEU_FIRST_ROW])
+    assert wb.sheetnames == [excel_report.SHEET_DATA, excel_report.SHEET_TRANG_THAI, excel_report.SHEET_CACH_NHAP,
+                             *excel_report.SHEET_DANH_MUC]
+    ws = wb[excel_report.SHEET_DATA]
+    assert ws.max_row == excel_report.DATA_FIRST_ROW
+    dong5 = {c.column_letter: c.value for c in ws[excel_report.DATA_FIRST_ROW] if c.value is not None}
+    assert all(str(v).startswith('=') for v in dong5.values()) and set(dong5) == set(excel_report.COT_CONG_THUC)
+    assert dong5['BC'] == '=I5' and dong5['Y'] == '=AA5+AF5+AK5'
+    assert wb.properties.creator in (None, 'openpyxl') and not wb.properties.lastModifiedBy      # không giữ tên người soạn mẫu
+    info, problems = excel_report.check_template(config.EXCEL_OCR_TEMPLATE)
+    assert problems == [] and info['old_rows'] == 0
+
+
+def _dong_bao_cao(**kw):
+    r = {'C': 'AB 000001', 'D': date(2025, 1, 14), 'E': 'CN 1', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': date(1990, 5, 30),
+         'K': 'Nam', 'L': 'Thôn C', 'M': 'Cá nhân', 'N': 'Cá nhân', 'T': '84', 'U': '15', 'V': '84', 'W': '15', 'X': 'Thôn D, xã E',
+         'B': '07519', 'Z': 'ONT', 'AA': 300.0, 'AB': 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất',
+         'AY': 'Loại 4', 'AZ': '123456789', '_ma_ho_so': 'AB 000001', '_file_gcn': 'AB 000001-GCN.pdf', '_file_gt': 'AB 000001-GT.pdf',
+         '_rel': 'Chủ trên GCN', '_so_trang': '2 / 2', '_thoi_han': 'Lâu dài', '_phan_loai': 'Đủ C, D, I, J', '_issues': []}
+    r.update(kw)
+    return r
 
 
 def test_write_report_structure(tmp_path):
     rows = [
-        {'C': 'AB 000001', 'D': date(2025, 1, 14), 'E': 'CN 1', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': date(1990, 5, 30),
-         'K': 'Nam', 'L': 'Thôn C', 'M': 'Cá nhân', 'N': 'Cá nhân', 'T': '84', 'U': '15', 'X': 'TDP X', 'B': '07777', 'Z': 'ODT', 'AA': 300.0,
-         'AB': '', 'AY': 'Loại 4', '_ma_ho_so': 'AB 000001', '_file_gcn': 'AB 000001-GCN.pdf', '_file_gt': 'AB 000001-GT.pdf',
-         '_rel': 'Chủ trên GCN', '_so_trang': '2 / 2', '_thoi_han': 'Lâu dài', '_phan_loai': 'Đủ C, D, I, J', '_issues': []},
-        {'C': '=SUM(1)', 'D': '', 'E': '', 'H': 'Trần Thị Giả', 'I': '000000000002', 'J': '', 'K': 'Nữ', 'L': '', 'M': '', 'N': '',
-         'T': '', 'U': '', 'X': '', 'Z': '', 'AA': '', 'AB': '', 'AY': 'Loại 4', '_ma_ho_so': 'HS2', '_file_gcn': '', '_file_gt': 'HS2-GT.pdf',
-         '_rel': 'Chỉ có GT', '_so_trang': '0 / 1', '_thoi_han': '', '_phan_loai': 'Thiếu D, J', '_issues': ['Ngày sinh chỉ đọc được "1960"']},
+        _dong_bao_cao(),
+        _dong_bao_cao(C='=SUM(1)', D='', E='', H='Trần Thị Giả', I='025469859', J='1960', K='Nữ', L='', M='', N='', T='', U='', V='', W='',
+                      X='', B='', Z='', AA='', AB='', AZ='', _ma_ho_so='HS2', _file_gcn='', _file_gt='HS2-GT.pdf', _rel='Chỉ có GT',
+                      _so_trang='0 / 1', _thoi_han='', _phan_loai='Thiếu D, J', _issues=['Ngày sinh chỉ đọc được "1960"']),
     ]
     out = tmp_path / 'bc' / 'BaoCao_test.xlsx'
     mau_truoc = config.EXCEL_OCR_TEMPLATE.read_bytes()
@@ -250,23 +263,30 @@ def test_write_report_structure(tmp_path):
                                              'bo_qua': [{'ma_ho_so': '', 'ten_file': 'x.pdf', 'loai': '', 'ly_do': 'Sai cú pháp'}]})
     assert extra == {'dong': 2, 'du_CDIJ': 1, 'can_bo_sung': 1, 'chua_dat': 0, 'mau': extra['mau']}
     wb = openpyxl.load_workbook(path)
-    ws = wb['Data gốc']
-    assert ws.max_row == 5 and ws['A4'].value == 1 and ws['A5'].value == 2
-    assert ws['B4'].value == '07777' and ws['B4'].number_format == '@' and ws['B5'].value is None   # B theo dòng; chưa tra được → trống
-    assert ws['I5'].value == '000000000002' and ws['I5'].number_format == '@'   # giữ 0 đầu
-    assert ws['C5'].value == "'=SUM(1)"                                          # không thành công thức
-    assert ws['D4'].value.date() == date(2025, 1, 14) and ws['D4'].number_format == 'dd/mm/yyyy'
-    assert ws['J5'].value is None                                                 # ngày một phần: để trống
-    assert ws['Y5'].value == '=AA5+AF5+AK5' and ws['AX5'].value.startswith('=IF(C5>0')
-    assert ws['A5'].fill.fgColor.rgb == 'FFFFFF00' and ws['A4'].fill.fgColor.rgb != 'FFFFFF00'
-    assert ws['H4'].font.name == 'Times New Roman' and ws.row_dimensions[4].height == 20.25
-    assert wb['Đã quét hoàn chỉnh']['A4'].value == 1 and wb['Đã quét hoàn chỉnh'].max_row == 4
-    assert wb['Xem lại thông tin']['A4'].value == 2 and wb['Xem lại thông tin'].max_row == 4
-    assert 'CachNhap' in wb.sheetnames and 'TrangThaiXacThucSoGiayTo' in wb.sheetnames
-    assert ws.data_validations.dataValidation, 'mất dropdown'
+    ws = wb['BIEU 01']
+    assert ws.max_row == 6 and ws['A5'].value == 1 and ws['A6'].value == 2
+    assert ws['B5'].value == '07519' and ws['B5'].number_format == '@' and ws['B6'].value is None   # B theo dòng; chưa tra được → trống
+    assert ws['I6'].value == '025469859' and ws['I6'].number_format == '@'                          # giữ 0 đầu
+    assert ws['C6'].value == "'=SUM(1)"                                                             # không thành công thức
+    # C, D, E, I, J, T, U, V, W dạng chữ; ngày dd/mm/yyyy; J chỉ có năm → năm
+    assert (ws['D5'].value, ws['J5'].value, ws['J6'].value) == ('14/01/2025', '30/05/1990', '1960')
+    assert all(ws[f'{c}5'].number_format == '@' for c in ('C', 'D', 'E', 'I', 'J', 'T', 'U', 'V', 'W'))
+    assert ws['AA5'].value == 300.0 and ws['AA5'].number_format == '0.0'
+    # Công thức của mẫu ở mọi dòng; BC/BD chỉ khi I là CCCD 12 số (dòng 6: CMND 9 số → BC, BD, BE trống)
+    assert ws['Y5'].value == '=AA5+AF5+AK5' and ws['AX6'].value.startswith('=IF(C6>0') and ws['BG6'].value.startswith('=IF(D6=""')
+    assert (ws['BC5'].value, ws['BD5'].value, ws['BE5'].value) == ('=I5', '=IF(BC5>0,"Căn cước công dân",0)', '2')
+    assert (ws['BC6'].value, ws['BD6'].value, ws['BE6'].value) == (None, None, None)
+    assert (ws['AZ5'].value, ws['BA5'].value, ws['BB5'].value) == ('123456789', '=IF(AZ5>0,"Chứng minh nhân dân",0)', '1')
+    assert ws['BB6'].value is None and ws['BA6'].value.startswith('=IF(AZ6>0')
+    assert ws['BI5'].value.startswith('=IF(AND(BB5="",BE5="")') and ws['BJ6'].value.startswith('=IF(AND(S6=""')
+    assert ws['A6'].fill.fgColor.rgb == 'FFFFFF00' and ws['A5'].fill.fgColor.rgb != 'FFFFFF00'     # cần bổ sung: tô vàng
+    assert ws.row_dimensions[5].height == 20.25 and ws['BI4'].value.startswith('=IF(')            # dòng 4 của mẫu giữ nguyên
+    assert 'CachNhap' in wb.sheetnames and 'TrangThaiXacThucSoGiayTo' in wb.sheetnames and 'LOAIMUCDICHSUDUNG' in wb.sheetnames
+    assert ws.data_validations.dataValidation, 'mất danh sách chọn'
+    assert any('Z5:Z538' in str(dv.sqref) and 'AJ5:AJ538' in str(dv.sqref) for dv in ws.data_validations.dataValidation)
     dc = wb['DoiChieu']
-    assert dc['A6'].value == 1 and dc['B6'].value == 'AB 000001' and dc['L7'].value == 'Thiếu D; Thiếu J; Thiếu địa chỉ thửa đất (X)'
-    assert dc['A8'].value is None and dc['M8'].value == 'Sai cú pháp'                # file bỏ qua: STT trống
+    assert dc['A6'].value == 1 and dc['B6'].value == 'AB 000001' and dc['L7'].value == 'Thiếu D; J chỉ có năm sinh 1960 (GCN không ghi ngày tháng); Thiếu địa chỉ thửa đất (X)'
+    assert dc['F6'].value == '14/01/2025' and dc['A8'].value is None and dc['M8'].value == 'Sai cú pháp'   # file bỏ qua: STT trống
     # Mẫu nguồn không đổi
     assert config.EXCEL_OCR_TEMPLATE.read_bytes() == mau_truoc
     with pytest.raises(SystemExit):
@@ -274,6 +294,11 @@ def test_write_report_structure(tmp_path):
     if config.find_libreoffice():
         check = excel_report.recalc_check(path, 2, tmp_path / 'logs')
         assert check['dat'], check['loi']
+        tinh = openpyxl.load_workbook(check['ban_tinh_lai'], data_only=True)['BIEU 01']
+        assert tinh['Y5'].value == 300 and tinh['AX5'].value == 'AB 000001-GCN.pdf, AB 000001-GT.pdf'
+        assert tinh['BC5'].value == '012345678901' and tinh['BD5'].value == 'Căn cước công dân'
+        assert tinh['BA5'].value == 'Chứng minh nhân dân' and tinh['AC5'].value == 'Sử dụng riêng' and tinh['AD5'].value == 'Lâu dài'
+        assert tinh['BG5'].value == 'Giấy chứng nhận TT23/2025'
 
 
 def test_gcn_ocr_noise_so_and_12_digit_cccd():
@@ -377,8 +402,9 @@ def test_gcn_id_correction_in_amendment_matches_card():
     # số lệch 1 chữ số chỉ gợi ý, không ghép
     front2 = page_from_text(CCCD_FRONT.replace('012345678901', '024157002776').replace('NGUYỄN VĂN GIẢ', 'LÊ VĂN KHÁC'))
     persons2, _ = extract.merge_cards(extract.parse_gt_page(front2))
-    rows2, _ = validate.build_rows('AA 00308236', persons2, [], cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
-    assert any('lệch 1 chữ số' in r['_rel'] for r in rows2 if r['_rel'].startswith('Chỉ có GT'))
+    rows2, issues2 = validate.build_rows('AA 00308236', persons2, [], cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
+    assert [r['H'] for r in rows2] == ['Tạ Thị Vòng'] and rows2[0]['_rel'] == 'Trên GCN, thiếu GT'   # thẻ không khớp: không lập dòng
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'lệch 1 chữ số' in i for i in issues2)
 
 
 def test_gcn_amendment_owners_from_alt_text_when_main_misses():
@@ -502,8 +528,9 @@ def test_gcn_mau_2003_table_household_registry_and_handwritten_year():
     assert sv['value'] == '00907 QSDĐ'
     rows, issues = validate.build_rows('Y 945044', [], [], cert, {'GCN': ['Y 945044-GCN.pdf'], 'GT': [], '_gt_pages': 0})
     r = rows[0]
-    # Ký hiệu cũ tự quy đổi (chốt 02/11/2026): T → ONT, Vườn → CLN; ô Z/AE tô vàng + ghi chú để người kiểm xem lại
-    assert (r['T'], r['U'], r['AA'], r['Z'], r['AE'], r['AF'], r['E']) == ('9', '108', 300.0, 'ONT', 'CLN', 107.4, '00907 QSDĐ')
+    # Ký hiệu cũ tự quy đổi (chốt 02/11/2026): T → ONT, Vườn → CLN; ô Z/AE tô vàng + ghi chú để người kiểm xem lại; E bỏ từ "QS" trở đi
+    assert (r['T'], r['U'], r['AA'], r['Z'], r['AE'], r['AF'], r['E']) == ('9', '108', 300.0, 'ONT', 'CLN', 107.4, '00907')
+    assert [(x['H'], x['M'], x['N']) for x in rows] == [('Tống Văn Sinh', 'Hộ gia đình', 'Chủ hộ'), ('Đỗ Thị Phương', 'Hộ gia đình', '')]
     assert any('ký hiệu cũ' in i for i in issues)
     assert review._low_conf(r, 'Z') and review._low_conf(r, 'AE')
     assert any('quy đổi từ ký hiệu cũ "T"' in i for i in r['_issues']) and any('"Vườn"' in i for i in r['_issues'])
@@ -511,9 +538,9 @@ def test_gcn_mau_2003_table_household_registry_and_handwritten_year():
     assert not any('người sử dụng khu' in i or 'Phần ghi thêm' in i for i in issues)
 
 
-def test_gcn_amendment_lowercase_middle_name_and_former_owners_not_rowed():
-    """"Ông Nguyễn văn Sơn" (đệm viết thường) nhận thừa kế → là chủ hiện tại; chủ cấp lần đầu và người nhận ở biến động cũ hơn
-    là chủ cũ: không lập dòng, chỉ ghi chú."""
+def test_gcn_amendment_lowercase_middle_name_nguoi_nhan_cuoi_vao_o():
+    """"Ông Nguyễn văn Sơn" (đệm viết thường) nhận thừa kế ở lần thay đổi cuối → O/P/R (cachnhap 05/11/2026); H là chủ ở trang cấp;
+    người nhận ở biến động cũ hơn không lập dòng."""
     gcn = page_from_text('Ông: Nguyễn Văn Dậu, Năm sinh: 1930.\nSố CMTND: 120 190 419\nSố phát hành: CV 318045\n'
                          'a. Thửa đất số: 251 Tờ bản đồ: 17\nc) Diện tích: 381 m²\nBắc Giang, ngày 19 tháng 02 năm 2020\n'
                          'IV. Những thay đổi sau khi cấp giấy chứng nhận\n'
@@ -526,8 +553,10 @@ def test_gcn_amendment_lowercase_middle_name_and_former_owners_not_rowed():
     persons, orphans = extract.merge_cards(extract.parse_gt_page(gt))
     rows, issues = validate.build_rows('CV 318045', persons, orphans, cert,
                                        {'GCN': ['CV 318045-GCN.pdf'], 'GT': ['CV 318045-GT.pdf'], '_gt_pages': 1})
-    assert [r['H'] for r in rows] == ['Nguyễn văn Sơn'] and rows[0]['_rel'] == 'Chủ trên GCN' and rows[0]['T'] == '17'
-    assert any('Chủ cũ trên GCN' in i and 'Nguyễn Văn Dậu' in i and 'Nguyễn Văn Long' in i for i in issues)
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['AZ'], r['T']) == ('Nguyễn Văn Dậu', '120190419', '1930', '120190419', '17')
+    assert (r['O'], r['P'], r['R']) == ('Nguyễn văn Sơn', '012345678901', 'Thừa kế')      # P: CCCD trên thẻ GT cùng tên người nhận
+    assert not any('Thẻ GT không khớp' in i for i in issues)
 
 
 def test_render_pdf_caps_huge_pages(tmp_path):
@@ -593,43 +622,47 @@ def test_gcn_2009_bang_nhieu_thua_loai_dat_theo_dong():
     chữ lạc trước số tờ ("Thiếu 73") bỏ qua; tổng diện tích lệch tổng dòng → cảnh báo."""
     cert = extract.parse_gcn_pages([page_from_text(GCN_2009_BANG, file='CU 677078-GCN.pdf')], 'CU 677078')
     rows, issues = validate.build_rows('CU 677078', [], [], cert, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
-    got = [(r['T'], r['U'], r['AA'], r['Z'], r['AB'], r['_thoi_han']) for r in rows]
+    got = [(r['T'], r['U'], r['AA'], r['Z'], r['_nguon_goc_gcn'], r['_thoi_han']) for r in rows]
     assert got == [('73', '9', 193.1, 'LUC', 'NTC,DG-KTT', 'Đến ngày 15/10/2063'),
                    ('73', '15', 1415.6, 'LUC', 'NTC,DG-KTT', 'Đến ngày 15/10/2063'),
                    ('73', '45', 1946.3, 'HNK', 'Công nhận QSDĐ', 'Lâu dài')]
+    assert all(r['AB'] == '' for r in rows)        # không có ngày cấp → chưa biết sổ đỏ / sổ hồng: AB trống + ghi chú
+    assert all(any('sổ đỏ / sổ hồng' in i for i in r['_issues']) for r in rows)
     assert not any('KHÁC tổng các dòng' in i for i in cert['issues'])           # 193,1 + 1415,6 + 1946,3 = 3555
     lech = extract.parse_gcn_pages([page_from_text(GCN_2009_BANG.replace('3,555.0', '3,600.0'), file='x')], 'CU 677078')
     assert any('Tổng diện tích 3,600.0' in i and 'KHÁC tổng các dòng 3555' in i for i in lech['issues'])
 
 
-def test_hij_theo_gcn_k_va_o_p():
-    """H/I/J luôn theo GCN (03/11/2026: J ghi năm nếu GCN chỉ có năm, GCN không ghi thì để trống — không lấy thẻ GT);
-    K theo thẻ GT; O/P: không có chuyển quyền → người trên GT, có chuyển quyền → người nhận ghi trên GCN."""
+def test_ij_theo_gt_cung_ten_h_k_l_theo_gcn():
+    """cachnhap 05/11/2026 (thay quyết định 03/11): thẻ GT cùng tên H → I = CCCD 12 số, J = ngày sinh trên GT; không có → số giấy tờ /
+    năm sinh (ngày sinh nếu in đủ) trên GCN; không có → trống. K theo danh xưng GCN; L theo GCN (GCN không ghi → thẻ GT + ghi chú);
+    O/P/Q/R trống khi không có chuyển quyền; AZ = CMND 9 số trên GCN."""
     gcn = page_from_text('Ông: Nguyễn Văn Giả, sinh năm 1974, CMND số 123456789\nThửa đất số: 32\nTờ bản đồ số: 3\n'
                          'Diện tích: 86,3 m2\nMục đích sử dụng: Đất ở tại nông thôn\nSố phát hành: AB 123456\n', file='a')
     cert = extract.parse_gcn_pages([gcn], 'AB 123456')
     persons, orphans = extract.merge_cards(extract.parse_gt_page(page_from_text(CCCD_FRONT.replace(' Ã', ''), file='b')))
     rows, _ = validate.build_rows('AB 123456', persons, orphans, cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
     r, = rows
-    assert (r['H'], r['I'], r['J'], r['K']) == ('Nguyễn Văn Giả', '123456789', '1974', 'Nam')
-    assert (r['O'], r['P']) == ('NGUYỄN VĂN GIẢ', '012345678901')
-    assert any('GCN chỉ ghi năm sinh' in i for i in r['_issues'])
-    # GCN không ghi số giấy tờ / năm sinh → I/J trống, không lấy từ thẻ GT
-    cert_t = extract.parse_gcn_pages([page_from_text('Ông: Nguyễn Văn Giả\nThửa đất số: 32\nTờ bản đồ số: 3\nSố phát hành: AB 123456\n',
-                                                     file='a')], 'AB 123456')
-    r_t, = validate.build_rows('AB 123456', persons, orphans, cert_t, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})[0]
-    assert (r_t['H'], r_t['I'], r_t['J']) == ('Nguyễn Văn Giả', '', '')
-    assert any('để trống I' in i for i in r_t['_issues']) and any('để trống J' in i for i in r_t['_issues'])
-    # GCN ghi ngày sinh đầy đủ → J là ngày
+    assert (r['H'], r['I'], r['J'], r['K'], r['AZ']) == ('Nguyễn Văn Giả', '012345678901', date(1974, 11, 2), 'Nam', '123456789')
+    assert (r['O'], r['P'], r['Q'], r['R']) == ('', '', '', '')
+    assert r['L'] == 'Thôn C, Xã D, Tỉnh E' and any('L lấy theo thẻ GT' in i for i in r['_issues'])
+    assert any('I theo CCCD trên thẻ GT (012345678901); GCN ghi 123456789' in i for i in r['_issues'])
+    # Thẻ GT tên khác H → I/J theo GCN
+    khac, _ = extract.merge_cards(extract.parse_gt_page(page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ Ã', 'LÊ THỊ KHÁC'), file='b')))
+    r_k, = validate.build_rows('AB 123456', khac, [], cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})[0]
+    assert (r_k['I'], r_k['J'], r_k['_rel']) == ('123456789', '1974', 'Trên GCN, thiếu GT')
+    assert any('GCN chỉ ghi năm sinh' in i for i in r_k['_issues'])
+    # GCN ghi ngày sinh đầy đủ, không có thẻ GT → J là ngày theo GCN
     cert_n = extract.parse_gcn_pages([page_from_text('Ông: Nguyễn Văn Giả, sinh ngày 02/11/1974, CMND số 123456789\nThửa đất số: 32\n'
                                                      'Tờ bản đồ số: 3\nSố phát hành: AB 123456\n', file='a')], 'AB 123456')
-    r_n, = validate.build_rows('AB 123456', persons, orphans, cert_n, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})[0]
+    r_n, = validate.build_rows('AB 123456', [], [], cert_n, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})[0]
     assert r_n['J'] == date(1974, 11, 2) and not any('J chỉ có năm' in x for x in validate.ly_do_xem_lai(r_n))
-    # Không có thẻ GT: K suy từ danh xưng "Ông", I theo GCN, O/P trống + ghi chú
-    rows2, _ = validate.build_rows('AB 123456', [], [], cert, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
-    r2 = rows2[0]
-    assert (r2['K'], r2['I'], r2['O'], r2['P']) == ('Nam', '123456789', '', '')
-    assert any('O/P' in i for i in r2['_issues'])
+    # Không có thẻ GT, GCN không ghi số / năm sinh → I/J trống + ghi chú
+    cert_t = extract.parse_gcn_pages([page_from_text('Ông: Nguyễn Văn Giả\nThửa đất số: 32\nTờ bản đồ số: 3\nSố phát hành: AB 123456\n',
+                                                     file='a')], 'AB 123456')
+    r_t, = validate.build_rows('AB 123456', [], [], cert_t, {'GCN': ['a'], 'GT': [], '_gt_pages': 0})[0]
+    assert (r_t['H'], r_t['I'], r_t['J'], r_t['K'], r_t['AZ']) == ('Nguyễn Văn Giả', '', '', 'Nam', '')
+    assert any('để trống I' in i for i in r_t['_issues']) and any('để trống J' in i for i in r_t['_issues'])
     # Có tặng cho → O/P là người nhận trên GCN
     cert3 = extract.parse_gcn_pages([page_from_text(GCN_TEXT, file='AB 123456-GCN.pdf')], 'AB 123456')
     gt = page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ', 'TRẦN VĂN GIẢ'), file='b')
@@ -702,9 +735,13 @@ def test_ngay_cap_dotted_line_and_spaced_year_and_amendment_without_dates():
     gt2 = page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ Ã', 'TỐNG THỊ LÝ').replace('012345678901', '012345678902'), page=2, file='Y 945045-GT.pdf')
     persons, orphans = extract.merge_cards(extract.parse_gt_page(gt1) + extract.parse_gt_page(gt2))
     rows, issues = validate.build_rows('Y 945045', persons, orphans, cert, {'GCN': ['Y 945045-GCN.pdf'], 'GT': ['Y 945045-GT.pdf'], '_gt_pages': 2})
-    assert sorted(r['H'] for r in rows) == ['Tống Thị Ly', 'Võ Văn Huấn']           # Võ/Vũ, Ly/Lý: tên gần giống vẫn ghép, H theo GCN
-    assert all(r['_rel'].startswith('Chủ trên GCN') for r in rows)
-    assert any('Chủ cũ trên GCN' in i and 'Dương Thị Sửu' in i for i in issues)
+    # H = chủ ở trang cấp ("Hộ ông (bà)"); lần thay đổi cuối có 2 người nhận → mỗi chủ × mỗi người nhận một dòng; P theo thẻ GT
+    # (Võ/Vũ: tên gần giống vẫn ghép; Ly/Lý: cùng tên sau khi bỏ dấu)
+    assert sorted((r['H'], r['O'], r['P']) for r in rows) == [
+        ('Dương Thị Sửu', 'Tống Thị Ly', '012345678902'), ('Dương Thị Sửu', 'Võ Văn Huấn', '012345678901'),
+        ('Vũ Văn Hùng', 'Tống Thị Ly', '012345678902'), ('Vũ Văn Hùng', 'Võ Văn Huấn', '012345678901')]
+    assert {r['R'] for r in rows} == {'Tặng cho'} and {r['M'] for r in rows} == {'Hộ gia đình'}
+    assert not any('Thẻ GT không khớp' in i for i in issues)
 
 
 def test_focus_reread_overrides_handwritten_date_and_registry():
@@ -819,12 +856,8 @@ def test_sap_xep_cay_de_quy(tmp_path):
 
 
 def test_write_report_tach_chua_dat(tmp_path):
-    """--tach-chua-dat: Data gốc chỉ có dòng đạt chuẩn; dòng chưa đạt sang sheet riêng cùng cột + cột lý do."""
-    dat = {'C': 'AB 000001', 'D': date(2025, 1, 14), 'E': 'CN 1', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': date(1990, 5, 30),
-           'K': 'Nam', 'L': 'Thôn C', 'T': '84', 'U': '15', 'X': 'TDP Đông Lương, Phường Việt Yên, TP. Bắc Ninh', 'B': '07777',
-           'Z': 'ODT', 'AA': 300.0, 'AY': 'Loại 4', '_ma_ho_so': 'AB 000001',
-           '_file_gcn': 'AB 000001-GCN.pdf', '_file_gt': 'AB 000001-GT.pdf', '_rel': 'Chủ trên GCN', '_so_trang': '2 / 2',
-           '_thoi_han': 'Lâu dài', '_phan_loai': 'Đủ C, D, I, J', '_issues': [], '_ly_do_chua_dat': ''}
+    """--tach-chua-dat: BIEU 01 chỉ có dòng đạt chuẩn; dòng chưa đạt sang sheet riêng cùng cột + cột lý do."""
+    dat = _dong_bao_cao(_ly_do_chua_dat='')
     chua = [dict(dat, _ma_ho_so='HS2', H='Trần Thị Giả', I='000000000002', D='', _phan_loai='Thiếu D', _issues=['Ngày cấp viết tay không đọc được'],
                  _ly_do_chua_dat='Chưa kiểm; Thiếu D'),
             dict(dat, _ma_ho_so='HS3', H='Lê Văn Giả', _issues=[], _ly_do_chua_dat='Chưa kiểm')]
@@ -833,15 +866,15 @@ def test_write_report_tach_chua_dat(tmp_path):
                                             {'pdf_hop_le': 3, 'pdf_bo_qua': 0, 'pdf_loi': 0, 'ho_so': 3, 'bo_qua': []}, chua)
     assert extra['dong'] == 1 and extra['du_CDIJ'] == 1 and extra['can_bo_sung'] == 0 and extra['chua_dat'] == 2
     wb = openpyxl.load_workbook(path)
-    ws, cd = wb['Data gốc'], wb[excel_report.SHEET_CHUA_DAT]
-    assert ws.max_row == 4 and ws['H4'].value == 'Nguyễn Văn Giả' and wb['Xem lại thông tin'].max_row == 3
+    ws, cd = wb['BIEU 01'], wb[excel_report.SHEET_CHUA_DAT]
+    assert ws.max_row == 5 and ws['H5'].value == 'Nguyễn Văn Giả'
     n = ws.max_column
-    assert [cd.cell(1, c).value for c in range(1, n + 1)] == [ws.cell(1, c).value for c in range(1, n + 1)]   # cùng header
-    assert cd.cell(1, n + 1).value == excel_report.CHUA_DAT_HEADER
-    assert cd['A4'].value == 1 and cd['H4'].value == 'Trần Thị Giả' and cd['D4'].value is None and cd['Y4'].value == '=AA4+AF4+AK4'
-    assert cd.cell(4, n + 1).value == 'Chưa kiểm; Thiếu D | Ngày cấp viết tay không đọc được'
-    assert cd.cell(5, n + 1).value == 'Chưa kiểm' and cd['H5'].value == 'Lê Văn Giả'
-    assert cd['A4'].fill.fgColor.rgb == 'FFFFFF00' and cd['A5'].fill.fgColor.rgb != 'FFFFFF00'   # thiếu cột vẫn tô vàng
+    assert [cd.cell(2, c).value for c in range(1, n + 1)] == [ws.cell(2, c).value for c in range(1, n + 1)]   # cùng header
+    assert cd.cell(2, n + 1).value == excel_report.CHUA_DAT_HEADER
+    assert cd['A5'].value == 1 and cd['H5'].value == 'Trần Thị Giả' and cd['D5'].value is None and cd['Y5'].value == '=AA5+AF5+AK5'
+    assert cd.cell(5, n + 1).value == 'Chưa kiểm; Thiếu D | Ngày cấp viết tay không đọc được'
+    assert cd.cell(6, n + 1).value == 'Chưa kiểm' and cd['H6'].value == 'Lê Văn Giả'
+    assert cd['A5'].fill.fgColor.rgb == 'FFFFFF00' and cd['A6'].fill.fgColor.rgb != 'FFFFFF00'   # thiếu cột vẫn tô vàng
     dc = wb['DoiChieu']
     assert dc['A6'].value == 1 and dc['A7'].value is None and 'chưa đạt chuẩn' in dc['A2'].value        # DoiChieu chỉ dòng đạt
     # Không truyền chua_dat → không có sheet thêm
@@ -884,17 +917,18 @@ def test_to_thua_bddc_theo_dia_ban(monkeypatch):
     assert validate.to_thua_bddc('', '2', bang=vy) == ('', '2', '') and validate.to_thua_bddc('5a', '2', bang=vy) == ('', '2', '')
     dh = 'Thôn Triệu, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang'
     assert validate.to_thua_bddc('70', '265', dh, cl) == ('246', '265', '')              # Đan Hội cũ + 176, tờ chưa đổi số thửa
-    v, w, ly_do = validate.to_thua_bddc('56', '222', dh, cl)                               # tờ 232 đã đánh lại số thửa → W trống
-    assert (v, w) == ('232', '') and 'đánh lại số thửa' in ly_do
+    assert validate.to_thua_bddc('56', '222', dh, cl) == ('232', '222', '')          # W luôn = U (cachnhap 05/11/2026)
     assert validate.to_thua_bddc('232', '1017', 'thôn Triệu, xã Cẩm Lý, tỉnh Bắc Ninh', cl)[:2] == ('232', '1017')   # GCN mới: số mới
     assert validate.to_thua_bddc('232', '5', dh, cl)[:2] == ('232', '5')                  # Đan Hội nhưng GCN đã ghi tờ mới
     assert validate.to_thua_bddc('12', '7', 'Xóm Bến, xã Vũ Xá, huyện Lục Nam', cl)[:2] == ('141', '7')
     assert validate.to_thua_bddc('5', '7', 'Thôn Vũ Xá, xã Cẩm Lý, tỉnh Bắc Ninh', cl)[:2] == ('5', '7')   # thôn trùng tên xã cũ
     assert validate.to_thua_bddc('12', '7', 'thôn Hố Mỵ, xã Cẩm Lý, huyện Lục Nam', cl)[:2] == ('12', '7')
-    for t, dc in (('80', dh), ('12', 'Thôn Giếng, xã Khám Lạng'), ('12', '')):
+    assert validate.to_thua_bddc('80', '7', dh, cl) == ('80', '7', '')            # ngoài khoảng Đan Hội cũ 1–74 → giữ nguyên
+    assert validate.to_thua_bddc('100', '7', '', cl) == ('100', '7', '')           # không rõ xã nhưng mọi xã cũ cho cùng số
+    for t, dc in (('12', 'Thôn Giếng, xã Khám Lạng'), ('12', '')):
         v, w, ly_do = validate.to_thua_bddc(t, '7', dc, cl)
-        assert (v, w) == ('', '') and 'điền tay V/W' in ly_do, (t, dc, ly_do)
-    assert validate.to_thua_bddc('12', '7', dh, {})[2].startswith('Địa bàn chưa có bảng quy đổi tờ')
+        assert (v, w) == ('', '7') and 'điền tay V' in ly_do and '12, 141, 188' in ly_do, (t, dc, ly_do)
+    assert validate.to_thua_bddc('12', '7', dh, {})[1] == '7' and validate.to_thua_bddc('12', '7', dh, {})[2].startswith('Địa bàn chưa có bảng')
     monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
     row = validate.ap_dung_dia_chi_bddc({'T': '70', 'U': '265', 'X': dh})
     assert (row['V'], row['W'], row['_dia_chi_goc'], row['_ly_do_vw']) == ('246', '265', dh, '')
@@ -908,7 +942,8 @@ def test_to_thua_bddc_va_xem_lai(monkeypatch):
     row = {'C': 'a', 'D': date(2020, 1, 1), 'I': 'b', 'J': date(1990, 1, 1), 'T': '08', 'U': '128',
            'X': 'thường trú: Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang.', 'Z': 'ODT', 'AA': 94.0}
     validate.ap_dung_dia_chi_bddc(row)
-    assert (row['X'], row['B'], row['V'], row['W']) == ('TDP Đông Lương, Phường Việt Yên, TP. Bắc Ninh', '07777', '108', '128')
+    # X giữ địa chỉ như GCN (cachnhap 05/11/2026), chỉ bỏ nhãn / dấu chấm cuối; B vẫn tra theo phường
+    assert (row['X'], row['B'], row['V'], row['W']) == ('Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang', '07777', '108', '128')
     assert validate.ly_do_xem_lai(row) == []
     row.update(V='9', W='9', T='01')                      # người kiểm đã điền V/W → giữ, không tính lại
     validate.ap_dung_dia_chi_bddc(row)
@@ -919,7 +954,7 @@ def test_to_thua_bddc_va_xem_lai(monkeypatch):
     assert validate.ly_do_xem_lai({**row, 'AJ': '', 'AK': ''}) == []               # cả hai trống: không xem lại
     assert validate.ly_do_xem_lai({**row, 'D': ''})[0] == 'Thiếu D'
     bad = validate.ap_dung_dia_chi_bddc({**row, 'X': 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang', 'V': '', 'W': ''})
-    assert bad['B'] == '' and validate.ly_do_xem_lai(bad)[0].startswith('Địa chỉ thửa chưa chuyển được sang 2 cấp')
+    assert bad['B'] == '' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' and validate.ly_do_xem_lai(bad) == []
 
 
 def test_dia_chi_thua_khong_lay_thuong_tru():
@@ -953,8 +988,9 @@ def test_build_rows_gt_only_without_gcn():
     gt = page_from_text(CCCD_FRONT, file='AB 123456-GT.pdf')
     persons, orphans = extract.merge_cards(extract.parse_gt_page(gt))
     rows, issues = validate.build_rows('AB 123456', persons, orphans, None, {'GCN': [], 'GT': ['AB 123456-GT.pdf'], '_gt_pages': 1})
-    assert len(rows) == 1 and rows[0]['H'] == '' and rows[0]['C'] == '' and rows[0]['E'] == ''   # H/I/J theo GCN: không GCN thì trống
-    assert (rows[0]['I'], rows[0]['J']) == ('', '') and any('Người không có trên GCN' in i for i in rows[0]['_issues'])
+    assert len(rows) == 1 and rows[0]['H'] == '' and rows[0]['C'] == '' and rows[0]['E'] == ''   # H theo GCN: không GCN thì trống
+    assert (rows[0]['I'], rows[0]['J']) == ('', '') and any('Không đọc được tên chủ trên GCN' in i for i in rows[0]['_issues'])
+    assert not any('Thẻ GT không khớp' in i for i in issues)
     assert 'E' not in rows[0]['_fields_src']
 
 
