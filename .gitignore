@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+release/
+*.ipa
+*.dmg
+# Không bao giờ commit dữ liệu hồ sơ thật
+*.pdf
+*.zip
+!Packages/SmartDocCore/Tests/**/*.pdf

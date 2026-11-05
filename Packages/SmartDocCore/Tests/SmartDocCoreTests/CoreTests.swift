@@ -1,0 +1,908 @@
+import AppKit
+import CoreGraphics
+import CoreText
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+import Vision
+@testable import SmartDocCore
+
+// Mọi dữ liệu trong test đều giả.
+
+private func tempDir() throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("smartdoc-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+private func jpeg(width: Int = 400, height: Int = 300, text: String? = nil, scale: CGFloat = 60,
+                  background: CGColor = CGColor(red: 1, green: 1, blue: 1, alpha: 1)) -> PagePayload {
+    let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setFillColor(background)
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    if let text {
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, scale, nil)
+        let attrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1),
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
+        ctx.textPosition = CGPoint(x: CGFloat(width) * 0.08, y: CGFloat(height) * 0.45)
+        CTLineDraw(line, ctx)
+    }
+    let data = NSMutableData()
+    let dest = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+    CGImageDestinationFinalize(dest)
+    return PagePayload(jpeg: data as Data, width: width, height: height)
+}
+
+private func run(_ path: String, _ args: [String]) throws -> (Int32, String) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: path)
+    p.arguments = args
+    let pipe = Pipe()
+    p.standardOutput = pipe
+    p.standardError = pipe
+    try p.run()
+    let out = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return (p.terminationStatus, String(decoding: out, as: UTF8.self))
+}
+
+@Suite struct NamingTests {
+    @Test func canonicalNames() {
+        let s = Serial("ab123456")!
+        #expect(s.description == "AB 123456")
+        #expect(Naming.fileName(serial: s, kind: .gcn) == "AB 123456-GCN.pdf")
+        #expect(Naming.fileName(serial: Serial("Q 616000")!, kind: .gt) == "Q 616000-GT.pdf")
+        #expect(Serial("AB 12345678")?.digits == "12345678")
+        #expect(Serial("đa 123456")?.letters == "ĐA")
+    }
+
+    @Test func rejectsBadSerials() {
+        for bad in ["", "123456", "ABC 123456", "AB 12345", "AB 123456789", "AB", "A B 123456"] {
+            #expect(Serial(bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func parsesBothStyles() {
+        let new = Naming.parse(fileName: "AB 123456-GCN.pdf")!
+        #expect(new.isCanonical && new.kind == .gcn && new.serial?.compact == "AB123456")
+        let old = Naming.parse(fileName: "AB 123456 - GT.pdf")!
+        #expect(!old.isCanonical && old.kind == .gt && old.serial?.compact == "AB123456")
+        #expect(Naming.parse(fileName: "ghi chu.pdf") == nil)
+        #expect(Naming.parse(fileName: "AB 123456-GCN.jpg") == nil)
+    }
+
+    @Test func batchNames() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 7 * 3600)!
+        func at(_ d: Int, _ m: Int, _ h: Int) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: m, day: d, hour: h))!
+        }
+        #expect(Naming.batchName(for: at(6, 11, 8), calendar: cal) == "6.11.26am")
+        #expect(Naming.batchName(for: at(6, 11, 14), calendar: cal) == "6.11.26pm")
+        #expect(Naming.batchName(for: at(30, 10, 11), calendar: cal) == "30.10.26am")
+        #expect(Naming.batchName(for: at(6, 11, 12), calendar: cal) == "6.11.26pm")
+    }
+
+    @Test func sanitizesBatchName() {
+        #expect(Naming.sanitizedBatchName("../x") == "-x")
+        #expect(Naming.sanitizedBatchName("/etc/x") == "-etc-x")
+        #expect(Naming.sanitizedBatchName("a:b") == "a-b")
+        #expect(Naming.sanitizedBatchName(".an") == "an")
+        #expect(Naming.sanitizedBatchName("  6.11.26am ") == "6.11.26am")
+        #expect(Naming.sanitizedBatchName("   ") == "lo-chua-dat-ten")
+        #expect(Naming.sanitizedBatchName("") == "lo-chua-dat-ten")
+    }
+}
+
+@Suite struct PolicyTests {
+    private func c(_ s: String, _ v: Int, _ conf: Float = 1) -> SerialCandidate {
+        SerialCandidate(serial: Serial(s)!, votes: v, confidence: conf)
+    }
+
+    @Test func autoOnlyWhenUniqueStrongConfident() {
+        #expect(SerialPolicy.decide([c("AB 123456", 2)]).0 == .auto)
+        #expect(SerialPolicy.decide([c("AB 123456", 1)]).0 == .suggested)
+        #expect(SerialPolicy.decide([c("AB 123456", 3, 0.5)]).0 == .suggested)
+        #expect(SerialPolicy.decide([]).0 == .missing)
+    }
+
+    @Test func twoCandidatesNeverAuto() {
+        let (status, serial, suggestion) = SerialPolicy.decide([c("AB 123456", 6), c("AB 123457", 1)])
+        #expect(status == .suggested)
+        #expect(serial == nil)
+        #expect(suggestion?.compact == "AB123456")
+    }
+
+    @Test func singleLetterNeedsMoreVotes() {
+        #expect(SerialPolicy.decide([c("Q 123456", 2)]).0 == .suggested)
+        #expect(SerialPolicy.decide([c("Q 123456", 3)]).0 == .auto)
+    }
+
+    @Test func suggestionNeverNamesTheCase() {
+        #expect(SerialPolicy.decide([c("AB 123456", 1)]).1 == nil)
+        #expect(!SerialStatus.suggested.isNamed && !SerialStatus.missing.isNamed && !SerialStatus.pending.isNamed)
+    }
+}
+
+@Suite struct ReaderTests {
+    @Test func readsFakeSerialEndToEnd() throws {
+        let page = jpeg(width: 1800, height: 1200, text: "AB 123456", scale: 150)
+        let reading = try #require(SerialReader().read(jpeg: page.data))
+        #expect(reading.candidates.contains { $0.serial == Serial("AB 123456") })
+        #expect(reading.variantsRun == SerialReader.variants.count)
+    }
+
+    @Test func noSerialMeansMissing() throws {
+        let page = jpeg(width: 1200, height: 800, text: "HELLO", scale: 120)
+        let reading = try #require(SerialReader().read(jpeg: page.data))
+        #expect(reading.status == .missing)
+        #expect(reading.serial == nil)
+    }
+}
+
+@Suite struct StoreTests {
+    enum Crash: Error { case now }
+
+    @Test func persistsAcrossReopen() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "6.11.26am")
+        let (b, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg(), jpeg()])
+        #expect(b.cases.count == 1)
+        _ = try await store.addPages(batchID: batch.id, caseID: id, kind: .gt, images: [jpeg()])
+        let reopened = await (try BatchStore(root: root)).loadAll()
+        #expect(reopened.batches.first?.cases.first?.gcnPages.count == 2)
+        #expect(reopened.batches.first?.cases.first?.gtPages.count == 1)
+    }
+
+    @Test func crashAtEveryPointLeavesValidBatch() async throws {
+        for point in ["afterStaging", "afterMove", "beforeManifest"] {
+            let root = try tempDir()
+            let store = try BatchStore(root: root)
+            let batch = try await store.createBatch(name: "a")
+            let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+            await store.setFaultInjector { if $0 == point { throw Crash.now } }
+            await #expect(throws: Crash.self) {
+                _ = try await store.addPages(batchID: batch.id, caseID: id, kind: .gt, images: [jpeg(), jpeg()])
+            }
+            let reopened = try BatchStore(root: root)
+            let result = await reopened.loadAll()
+            let loaded = try #require(result.batches.first)
+            #expect(result.damaged.isEmpty)
+            #expect(loaded.cases[0].gcnPages.count == 1)
+            #expect(loaded.cases[0].gtPages.isEmpty)
+            let pages = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("pages")
+            #expect(try FileManager.default.contentsOfDirectory(atPath: pages.path).count == 1, "\(point)")
+            let staged = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("staging")
+            #expect(try FileManager.default.contentsOfDirectory(atPath: staged.path).isEmpty)
+        }
+    }
+
+    @Test func crashAfterManifestKeepsNewPages() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        await store.setFaultInjector { if $0 == "afterManifest" { throw Crash.now } }
+        await #expect(throws: Crash.self) {
+            _ = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        }
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.batches.first?.cases.count == 1)
+    }
+
+    @Test func failedRecaptureKeepsOldPage() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let (b, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let old = b.cases[0].gcnPages[0]
+        await store.setFaultInjector { if $0 == "beforeManifest" { throw Crash.now } }
+        await #expect(throws: Crash.self) {
+            _ = try await store.replacePage(batchID: batch.id, caseID: id, kind: .gcn, pageID: old.id, image: jpeg(width: 800, height: 600))
+        }
+        let result = await (try BatchStore(root: root)).loadAll()
+        let page = try #require(result.batches.first?.cases.first?.gcnPages.first)
+        #expect(page.file == old.file)
+        let url = await store.pageURL(batchID: batch.id, page: page)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func recaptureReplacesFileAndKeepsPosition() async throws {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await store.createBatch(name: "a")
+        let (b, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg(), jpeg()])
+        let first = b.cases[0].gcnPages[0]
+        let after = try await store.replacePage(batchID: batch.id, caseID: id, kind: .gcn, pageID: first.id, image: jpeg(width: 800, height: 600))
+        #expect(after.cases[0].gcnPages[0].id == first.id)
+        #expect(after.cases[0].gcnPages[0].width == 800)
+        let oldURL = await store.pageURL(batchID: batch.id, page: first)
+        #expect(!FileManager.default.fileExists(atPath: oldURL.path))
+    }
+
+    @Test func blocksDuplicateSerial() async throws {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await store.createBatch(name: "a")
+        let (_, a) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let (_, b) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let serial = Serial("AB 123456")
+        _ = try await store.setSerial(batchID: batch.id, caseID: a, serial: serial, status: .auto)
+        await #expect(throws: SmartDocError.duplicateSerial("AB 123456")) {
+            _ = try await store.setSerial(batchID: batch.id, caseID: b, serial: serial, status: .confirmed)
+        }
+        let loaded = try await store.batch(batch.id)
+        #expect(loaded.cases.first { $0.id == b }?.serial == nil)
+    }
+
+    @Test func damagedManifestIsKeptNotOverwritten() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        try Data("hỏng".utf8).write(to: manifest)
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.batches.isEmpty)
+        #expect(result.damaged.count == 1)
+        #expect(String(decoding: try Data(contentsOf: manifest), as: UTF8.self) == "hỏng")
+    }
+
+    @Test func newerSchemaIsRefused() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        var text = String(decoding: try Data(contentsOf: manifest), as: UTF8.self)
+        text = text.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 99")
+        try Data(text.utf8).write(to: manifest)
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.damaged.count == 1)
+    }
+
+    @Test func deleteInterruptedIsFinishedOnReopen() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        try FileManager.default.moveItem(at: root.appendingPathComponent(batch.id.uuidString),
+                                         to: root.appendingPathComponent(".trash-\(batch.id.uuidString)"))
+        _ = await (try BatchStore(root: root)).loadAll()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    }
+
+    @Test func rootExcludedFromBackup() throws {
+        let root = try tempDir()
+        _ = try BatchStore(root: root)
+        #expect(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+}
+
+@Suite struct PDFAndZipTests {
+    @Test func layoutKeepsAspectAndOrientation() {
+        let (page, frame) = PDFComposer.layout(contentSize: CGSize(width: 4000, height: 3000))
+        #expect(page.width > page.height)
+        #expect(abs(frame.width / frame.height - 4.0 / 3.0) < 0.001)
+        let (tall, _) = PDFComposer.layout(contentSize: CGSize(width: 3000, height: 4000))
+        #expect(tall.height > tall.width)
+        #expect(frame.minX >= PDFComposer.margin - 0.01 && frame.minY >= PDFComposer.margin - 0.01)
+    }
+
+    @Test func writesA4PdfWithoutTextLayer() throws {
+        let dir = try tempDir()
+        let image = dir.appendingPathComponent("a.jpg")
+        try jpeg(width: 800, height: 600).data.write(to: image)
+        let portrait = dir.appendingPathComponent("b.jpg")
+        try jpeg(width: 600, height: 800).data.write(to: portrait)
+        let out = dir.appendingPathComponent("AB 123456-GCN.pdf")
+        try PDFComposer.write([.jpeg(url: image, rotation: 0), .jpeg(url: portrait, rotation: 0), .jpeg(url: image, rotation: 90)], to: out)
+        let doc = try #require(CGPDFDocument(out as CFURL))
+        #expect(doc.numberOfPages == 3)
+        #expect(doc.page(at: 1)!.getBoxRect(.mediaBox).width > doc.page(at: 1)!.getBoxRect(.mediaBox).height)
+        #expect(doc.page(at: 2)!.getBoxRect(.mediaBox).height > doc.page(at: 2)!.getBoxRect(.mediaBox).width)
+        #expect(doc.page(at: 3)!.getBoxRect(.mediaBox).height > doc.page(at: 3)!.getBoxRect(.mediaBox).width)
+    }
+
+    @Test func zipIsFlatValidAndKeepsVietnamese() throws {
+        let dir = try tempDir()
+        var files: [URL] = []
+        for name in ["AB 123456-GCN.pdf", "ĐA 123456-GT.pdf", "Hồ sơ.pdf"] {
+            let f = dir.appendingPathComponent(name)
+            try Data(repeating: 7, count: 2_500_000).write(to: f)
+            files.append(f)
+        }
+        let zip = dir.appendingPathComponent("6.11.26am.zip")
+        try ZipWriter.write(files: files, to: zip)
+        let (code, output) = try run("/usr/bin/unzip", ["-t", zip.path])
+        #expect(code == 0, "\(output)")
+        let out = dir.appendingPathComponent("x")
+        let (dcode, doutput) = try run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path])
+        #expect(dcode == 0, "\(doutput)")
+        let names = try FileManager.default.contentsOfDirectory(atPath: out.path).map(\.precomposedStringWithCanonicalMapping).sorted()
+        #expect(names == ["AB 123456-GCN.pdf", "Hồ sơ.pdf", "ĐA 123456-GT.pdf"].map(\.precomposedStringWithCanonicalMapping).sorted())
+    }
+
+    @Test func emptyZipIsValid() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("rong.zip")
+        try ZipWriter.write(files: [], to: zip)
+        #expect(FileManager.default.fileExists(atPath: zip.path))
+    }
+}
+
+@Suite struct ExportTests {
+    private func makeBatch(_ store: BatchStore, named: Bool = true, gt: Bool = true) async throws -> Batch {
+        let batch = try await store.createBatch(name: "6.11.26am")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg(), jpeg()])
+        if gt { _ = try await store.addPages(batchID: batch.id, caseID: id, kind: .gt, images: [jpeg(), jpeg()]) }
+        if named { _ = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .auto) }
+        return try await store.batch(batch.id)
+    }
+
+    @Test func exportsCanonicalBatch() async throws {
+        let dest = try tempDir()
+        let store = try BatchStore(root: tempDir())
+        let batch = try await makeBatch(store)
+        let result = try await BatchExporter.export(batch: batch, store: store, destination: dest)
+        #expect(result.fileCount == 2)
+        #expect(result.folder.lastPathComponent == "6.11.26am")
+        #expect(result.zip.lastPathComponent == "6.11.26am.zip")
+        let names = try FileManager.default.contentsOfDirectory(atPath: result.folder.path).sorted()
+        #expect(names == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
+        let (code, _) = try run("/usr/bin/unzip", ["-t", result.zip.path])
+        #expect(code == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path).filter { $0.hasPrefix(".") }.isEmpty)
+        let report = try BatchValidator.validate(folder: result.folder)
+        #expect(report.cases.count == 1)
+        #expect(report.cases[0].issues.filter { if case .lowResolution = $0 { return false } else { return true } }.isEmpty)
+    }
+
+    @Test func unnamedBlocksExport() async throws {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await makeBatch(store, named: false)
+        #expect(!BatchExporter.check(batch).canExport)
+        await #expect(throws: SmartDocError.self) {
+            _ = try await BatchExporter.export(batch: batch, store: store, destination: try tempDir())
+        }
+    }
+
+    @Test func suggestedDoesNotCountAsNamed() async throws {
+        let store = try BatchStore(root: tempDir())
+        var batch = try await makeBatch(store, named: false)
+        batch = try await store.setSerial(batchID: batch.id, caseID: batch.cases[0].id, serial: nil, status: .suggested, suggestion: Serial("AB 123456"))
+        #expect(!BatchExporter.check(batch).canExport)
+    }
+
+    @Test func missingGTOnlyWarns() async throws {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await makeBatch(store, gt: false)
+        let check = BatchExporter.check(batch)
+        #expect(check.canExport)
+        #expect(check.warnings.contains { $0.contains("GT") })
+    }
+}
+
+@Suite struct ValidatorTests {
+    @Test func findsMissingPairAndOldNames() throws {
+        let dir = try tempDir()
+        let image = dir.appendingPathComponent("a.jpg")
+        try jpeg().data.write(to: image)
+        let two: [PDFComposer.Source] = [.jpeg(url: image, rotation: 0), .jpeg(url: image, rotation: 0)]
+        let lot = dir.appendingPathComponent("lot")
+        try FileManager.default.createDirectory(at: lot, withIntermediateDirectories: true)
+        try PDFComposer.write(two, to: lot.appendingPathComponent("AB 123456-GCN.pdf"))
+        try PDFComposer.write(two, to: lot.appendingPathComponent("AB 123456-GT.pdf"))
+        try PDFComposer.write(two, to: lot.appendingPathComponent("AB 123457-GCN.pdf"))
+        try PDFComposer.write(two, to: lot.appendingPathComponent("AB 123458 - GCN.pdf"))
+        try PDFComposer.write(two, to: lot.appendingPathComponent("AB 123458 - GT.pdf"))
+        try Data("không phải pdf".utf8).write(to: lot.appendingPathComponent("AB 123459-GT.pdf"))
+        let report = try BatchValidator.validate(folder: lot)
+        #expect(report.cases.count == 4)
+        let byKey = Dictionary(uniqueKeysWithValues: report.cases.map { ($0.key, $0) })
+        #expect(byKey["AB123457"]?.issues.contains(.missing(.gt)) == true)
+        #expect(byKey["AB123458"]?.issues.contains(.nonCanonicalName(.gcn)) == true)
+        #expect(byKey["AB123459"]?.hasError == true)
+    }
+}
+
+@Suite struct StaleReadingTests {
+    private func setup() async throws -> (BatchStore, UUID, UUID) {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await store.createBatch(name: "a")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        return (store, batch.id, id)
+    }
+
+    @Test func manualEditWinsOverLateOCR() async throws {
+        let (store, b, c) = try await setup()
+        let v = try await store.batch(b).cases[0]
+        _ = try await store.setSerial(batchID: b, caseID: c, serial: Serial("AB 111111"), status: .confirmed)
+        let result = try await store.applyReading(batchID: b, caseID: c, gcnVersion: v.gcnVersion, serialVersion: v.serialVersion,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        #expect(result == nil)
+        #expect(try await store.batch(b).cases[0].serial == Serial("AB 111111"))
+    }
+
+    @Test func recaptureWinsOverLateOCR() async throws {
+        let (store, b, c) = try await setup()
+        let v = try await store.batch(b).cases[0]
+        _ = try await store.replacePage(batchID: b, caseID: c, kind: .gcn, pageID: v.gcnPages[0].id, image: jpeg(width: 500, height: 400))
+        let result = try await store.applyReading(batchID: b, caseID: c, gcnVersion: v.gcnVersion, serialVersion: v.serialVersion,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        #expect(result == nil)
+        #expect(try await store.batch(b).cases[0].serial == nil)
+    }
+
+    @Test func deletedCaseIsNotRecreated() async throws {
+        let (store, b, c) = try await setup()
+        let v = try await store.batch(b).cases[0]
+        _ = try await store.deleteCase(batchID: b, caseID: c)
+        let result = try await store.applyReading(batchID: b, caseID: c, gcnVersion: v.gcnVersion, serialVersion: v.serialVersion,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        #expect(result == nil)
+        #expect(try await store.batch(b).cases.isEmpty)
+    }
+
+    @Test func deletedBatchIsNotRecreated() async throws {
+        let (store, b, c) = try await setup()
+        try await store.deleteBatch(b)
+        let result = try await store.applyReading(batchID: b, caseID: c, gcnVersion: 1, serialVersion: 0,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        #expect(result == nil)
+    }
+
+    @Test func freshReadingApplies() async throws {
+        let (store, b, c) = try await setup()
+        let v = try await store.batch(b).cases[0]
+        let result = try await store.applyReading(batchID: b, caseID: c, gcnVersion: v.gcnVersion, serialVersion: v.serialVersion,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        #expect(result?.cases[0].serialStatus == .auto)
+    }
+
+    @Test func autoDuplicateBecomesSuggestion() async throws {
+        let (store, b, c) = try await setup()
+        _ = try await store.setSerial(batchID: b, caseID: c, serial: Serial("AB 222222"), status: .confirmed)
+        let (_, other) = try await store.addPages(batchID: b, caseID: nil, kind: .gcn, images: [jpeg()])
+        let v = try await store.batch(b).cases.first { $0.id == other }!
+        let result = try await store.applyReading(batchID: b, caseID: other, gcnVersion: v.gcnVersion, serialVersion: v.serialVersion,
+                                                  status: .auto, serial: Serial("AB 222222"), suggestion: nil)
+        let saved = result?.cases.first { $0.id == other }
+        #expect(saved?.serialStatus == .suggested)
+        #expect(saved?.serial == nil)
+    }
+}
+
+@Suite struct PolicyEvidenceTests {
+    private func c(_ s: String, _ v: Int) -> SerialCandidate { SerialCandidate(serial: Serial(s)!, votes: v, confidence: 1) }
+
+    @Test func failedVariantBlocksAuto() {
+        #expect(SerialPolicy.decide([c("AB 123456", 7)], complete: false).0 == .suggested)
+    }
+
+    @Test func orderDoesNotMatter() {
+        let a = SerialPolicy.decide([c("AB 123456", 3), c("AC 123456", 1)])
+        let b = SerialPolicy.decide([c("AC 123456", 1), c("AB 123456", 3)])
+        #expect(a.0 == b.0 && a.2 == b.2 && a.0 == .suggested)
+    }
+}
+
+@Suite struct ExportStatusTests {
+    @Test func onlyAutoAndConfirmedExport() async throws {
+        let store = try BatchStore(root: tempDir())
+        var batch = try await store.createBatch(name: "a")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg(), jpeg()])
+        batch = try await store.batch(batch.id)
+        #expect(!BatchExporter.check(batch).canExport, "pending")
+        batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: nil, status: .suggested, suggestion: Serial("AB 123456"))
+        #expect(!BatchExporter.check(batch).canExport, "suggested")
+        batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: nil, status: .missing)
+        #expect(!BatchExporter.check(batch).canExport, "missing")
+        batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed)
+        #expect(BatchExporter.check(batch).canExport)
+    }
+}
+
+@Suite struct ScanImportTests {
+    private func pdf(pages: Int, landscape: Bool = true) throws -> Data {
+        let dir = try tempDir()
+        var sources: [PDFComposer.Source] = []
+        for i in 0..<pages {
+            let f = dir.appendingPathComponent("\(i).jpg")
+            try jpeg(width: landscape ? 800 : 600, height: landscape ? 600 : 800, text: "TRANG \(i + 1)", scale: 50).data.write(to: f)
+            sources.append(.jpeg(url: f, rotation: 0))
+        }
+        let out = dir.appendingPathComponent("scan.pdf")
+        try PDFComposer.write(sources, to: out)
+        return try Data(contentsOf: out)
+    }
+
+    @Test(arguments: [1, 2, 3, 4]) func keepsEveryPage(count: Int) throws {
+        let payloads = try ScanImport.payloads(fromPDF: pdf(pages: count))
+        #expect(payloads.count == count)
+        #expect(payloads.allSatisfy { $0.fileExtension == "pdf" })
+    }
+
+    @Test func keepsOrderAndContentThroughExport() async throws {
+        let payloads = try ScanImport.payloads(fromPDF: pdf(pages: 3))
+        let store = try BatchStore(root: tempDir())
+        var batch = try await store.createBatch(name: "a")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: payloads)
+        batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .auto)
+        let result = try await BatchExporter.export(batch: batch, store: store, destination: tempDir())
+        let doc = try #require(CGPDFDocument(result.folder.appendingPathComponent("AB 123456-GCN.pdf") as CFURL))
+        #expect(doc.numberOfPages == 3)
+        for i in 1...3 {
+            let image = try #require(ImageTools.render(page: doc.page(at: i)!, maxEdge: 1600))
+            var texts: [String] = []
+            let request = VNRecognizeTextRequestProbe.run(image)
+            texts = request
+            #expect(texts.contains { $0.contains("TRANG \(i)") }, "trang \(i)")
+        }
+    }
+
+    @Test func pasteboardPrefersPDFAndKeepsAllPages() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("smartdoc-test-\(UUID().uuidString)"))
+        board.clearContents()
+        let item = NSPasteboardItem()
+        item.setData(try pdf(pages: 3), forType: .pdf)
+        item.setData(jpeg().data, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+        board.writeObjects([item])
+        #expect(try ScanImport.payloads(from: board).count == 3)
+        board.releaseGlobally()
+    }
+
+    @Test func pasteboardImageItemsKeepOrder() throws {
+        let board = NSPasteboard(name: NSPasteboard.Name("smartdoc-test-\(UUID().uuidString)"))
+        board.clearContents()
+        var items: [NSPasteboardItem] = []
+        for w in [400, 500] {
+            let item = NSPasteboardItem()
+            item.setData(jpeg(width: w, height: 300).data, forType: NSPasteboard.PasteboardType(UTType.jpeg.identifier))
+            items.append(item)
+        }
+        board.writeObjects(items)
+        let pages = try ScanImport.payloads(from: board)
+        #expect(pages.map(\.width) == [400, 500])
+        board.releaseGlobally()
+    }
+
+    @Test func emptyPasteboardIsAnError() {
+        let board = NSPasteboard(name: NSPasteboard.Name("smartdoc-test-\(UUID().uuidString)"))
+        board.clearContents()
+        #expect(throws: SmartDocError.noScanData) { try ScanImport.payloads(from: board) }
+        board.releaseGlobally()
+    }
+}
+
+enum VNRecognizeTextRequestProbe {
+    static func run(_ image: CGImage) -> [String] {
+        let r = VNRecognizeTextRequest()
+        r.recognitionLevel = .accurate
+        try? VNImageRequestHandler(cgImage: image, options: [:]).perform([r])
+        return (r.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    }
+}
+
+@Suite struct ZipReaderTests {
+    private func sample(_ dir: URL, _ name: String = "a.pdf", bytes: Int = 2000) throws -> URL {
+        let f = dir.appendingPathComponent(name)
+        try Data(repeating: 65, count: bytes).write(to: f)
+        return f
+    }
+
+    private func leftovers(_ dir: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    }
+
+    @Test func readsStore() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("6.11.26am.zip")
+        try ZipWriter.write(files: [sample(dir, "AB 123456-GCN.pdf"), sample(dir, "ĐA 123456-GT.pdf")], to: zip)
+        let out = try tempDir()
+        let result = try ZipReader.extractPDFs(zip: zip, into: out)
+        #expect(result.pdfFiles.count == 2)
+        #expect(result.folder.lastPathComponent == "6.11.26am")
+        #expect(try Data(contentsOf: result.pdfFiles[0]).count == 2000)
+    }
+
+    @Test func readsDeflateAndIgnoresJunk() throws {
+        let dir = try tempDir()
+        _ = try sample(dir, "AB 123456 - GCN.pdf", bytes: 500_000)
+        _ = try sample(dir, "ghi-chu.txt")
+        let zip = dir.appendingPathComponent("cu.zip")
+        let (code, text) = try run("/usr/bin/zip", ["-q", "-j", zip.path, dir.appendingPathComponent("AB 123456 - GCN.pdf").path, dir.appendingPathComponent("ghi-chu.txt").path])
+        #expect(code == 0, "\(text)")
+        let result = try ZipReader.extractPDFs(zip: zip, into: try tempDir())
+        #expect(result.pdfFiles.count == 1)
+        #expect(result.ignored == 1)
+        #expect(try Data(contentsOf: result.pdfFiles[0]).count == 500_000)
+    }
+
+    @Test func rejectsTraversalAndLeavesNothing() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("xau.zip")
+        try ZipWriter.write(entries: [("../thoat.pdf", sample(dir))], to: zip)
+        let out = try tempDir()
+        #expect(throws: ZipError.unsafePath) { try ZipReader.extractPDFs(zip: zip, into: out) }
+        #expect(try leftovers(out).isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: out.deletingLastPathComponent().appendingPathComponent("thoat.pdf").path))
+    }
+
+    @Test func rejectsAbsoluteAndBackslash() throws {
+        let dir = try tempDir()
+        for bad in ["/tmp/thoat.pdf", "..\\thoat.pdf"] {
+            let zip = dir.appendingPathComponent("\(UUID().uuidString).zip")
+            try ZipWriter.write(entries: [(bad, sample(dir))], to: zip)
+            #expect(throws: ZipError.unsafePath) { try ZipReader.extractPDFs(zip: zip, into: try tempDir()) }
+        }
+    }
+
+    @Test func rejectsDuplicateAfterFolding() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("trung.zip")
+        try ZipWriter.write(entries: [("a/AB 123456-GCN.pdf", sample(dir)), ("b/ab 123456-gcn.PDF", sample(dir))], to: zip)
+        let out = try tempDir()
+        #expect(throws: ZipError.duplicateEntry) { try ZipReader.extractPDFs(zip: zip, into: out) }
+        #expect(try leftovers(out).isEmpty)
+    }
+
+    @Test func rejectsSymlink() throws {
+        let dir = try tempDir()
+        let target = try sample(dir, "that.pdf")
+        let link = dir.appendingPathComponent("lien-ket.pdf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let zip = dir.appendingPathComponent("link.zip")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        p.currentDirectoryURL = dir
+        p.arguments = ["-q", "-y", zip.path, "lien-ket.pdf"]
+        try p.run()
+        p.waitUntilExit()
+        #expect(throws: ZipError.symlink) { try ZipReader.extractPDFs(zip: zip, into: try tempDir()) }
+    }
+
+    @Test func rejectsCorruptedData() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("hong.zip")
+        try ZipWriter.write(files: [sample(dir)], to: zip)
+        var bytes = try Data(contentsOf: zip)
+        bytes[100] ^= 0xFF
+        try bytes.write(to: zip)
+        let out = try tempDir()
+        #expect(throws: ZipError.crcMismatch) { try ZipReader.extractPDFs(zip: zip, into: out) }
+        #expect(try leftovers(out).isEmpty)
+    }
+
+    @Test func enforcesLimitsOnRealData() throws {
+        let dir = try tempDir()
+        let zip = dir.appendingPathComponent("lon.zip")
+        try ZipWriter.write(files: [sample(dir, bytes: 5000)], to: zip)
+        var small = ZipLimits()
+        small.maxEntryBytes = 1000
+        #expect(throws: ZipError.tooLarge) { try ZipReader.extractPDFs(zip: zip, into: try tempDir(), limits: small) }
+        var few = ZipLimits()
+        few.maxEntries = 0
+        #expect(throws: ZipError.tooManyEntries) { try ZipReader.extractPDFs(zip: zip, into: try tempDir(), limits: few) }
+    }
+
+    /// Header khai nhỏ nhưng dữ liệu thực bung ra lớn hơn: phải bị chặn theo dữ liệu thực.
+    @Test func headerLyingAboutSizeIsCaught() throws {
+        let dir = try tempDir()
+        _ = try sample(dir, "bom.pdf", bytes: 3_000_000)
+        let zip = dir.appendingPathComponent("bom.zip")
+        let (code, _) = try run("/usr/bin/zip", ["-q", "-j", zip.path, dir.appendingPathComponent("bom.pdf").path])
+        #expect(code == 0)
+        var bytes = try Data(contentsOf: zip)
+        let sig = Data([0x50, 0x4B, 0x01, 0x02])
+        let at = try #require(bytes.range(of: sig)?.lowerBound)
+        for i in 0..<4 { bytes[at + 24 + i] = [0xE8, 0x03, 0, 0][i] } // khai 1000 byte
+        try bytes.write(to: zip)
+        var limits = ZipLimits()
+        limits.maxEntryBytes = 100_000
+        let out = try tempDir()
+        #expect(throws: ZipError.tooLarge) { try ZipReader.extractPDFs(zip: zip, into: out, limits: limits) }
+        #expect(try leftovers(out).isEmpty)
+    }
+
+    @Test func notAZip() throws {
+        let dir = try tempDir()
+        let f = dir.appendingPathComponent("x.zip")
+        try Data("không phải zip".utf8).write(to: f)
+        #expect(throws: ZipError.self) { try ZipReader.extractPDFs(zip: f, into: try tempDir()) }
+    }
+}
+
+@Suite struct UpdaterTests {
+    private let digest = String(repeating: "a", count: 64)
+
+    @Test func versionComparison() {
+        #expect(AppUpdater.isNewer(version: "1.0.10", build: 1, than: "1.0.9", build: 9))
+        #expect(!AppUpdater.isNewer(version: "1.0.0", build: 1, than: "1.0.0", build: 1))
+        #expect(AppUpdater.isNewer(version: "1.0.0", build: 2, than: "1.0.0", build: 1))
+        #expect(!AppUpdater.isNewer(version: "0.9.9", build: 99, than: "1.0.0", build: 1))
+    }
+
+    @Test func parsesManifest() throws {
+        let json = #"{"version":"1.0.1","build":2,"file":"a.zip","sha256":"\#(digest)","notes":"x"}"#
+        #expect(try AppUpdater.parse(Data(json.utf8)).version == "1.0.1")
+        #expect(throws: UpdateError.badManifest) { try AppUpdater.parse(Data("{}".utf8)) }
+        let short = #"{"version":"1.0.1","build":2,"file":"a.zip","sha256":"abc","notes":null}"#
+        #expect(throws: UpdateError.badManifest) { try AppUpdater.parse(Data(short.utf8)) }
+    }
+
+    @Test func packageMustSitBesideFeed() throws {
+        let feed = URL(fileURLWithPath: "/tmp/r/latest.json")
+        func m(_ f: String) -> UpdateManifest { UpdateManifest(version: "1", build: 1, file: f, sha256: digest, notes: nil) }
+        #expect(try AppUpdater.packageURL(feed: feed, manifest: m("a.zip")).path == "/tmp/r/a.zip")
+        for bad in ["../a.zip", "/etc/a.zip", "b/a.zip", "..", "a.dmg", "", "%2e%2e/a.zip", "a.zip?x=1", "https://evil.example/a.zip"] {
+            #expect(throws: UpdateError.unsafePackagePath, "\(bad)") { try AppUpdater.packageURL(feed: feed, manifest: m(bad)) }
+        }
+        let http = URL(string: "http://example.com/latest.json")!
+        #expect(throws: UpdateError.badScheme) { try AppUpdater.packageURL(feed: http, manifest: m("a.zip")) }
+        #expect(throws: UpdateError.badScheme) { try AppUpdater.packageURL(feed: URL(string: "ftp://x/latest.json")!, manifest: m("a.zip")) }
+    }
+
+    @Test func checksum() throws {
+        let dir = try tempDir()
+        let f = dir.appendingPathComponent("a.zip")
+        try Data("abc".utf8).write(to: f)
+        let good = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        try AppUpdater.verifyChecksum(of: f, expected: good)
+        try AppUpdater.verifyChecksum(of: f, expected: good.uppercased())
+        #expect(throws: UpdateError.checksumMismatch) { try AppUpdater.verifyChecksum(of: f, expected: digest) }
+    }
+
+    private func fakeApp(_ dir: URL, name: String, marker: String) throws -> URL {
+        let app = dir.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        try Data(marker.utf8).write(to: app.appendingPathComponent("Contents/marker"))
+        return app
+    }
+
+    private func marker(_ app: URL) throws -> String {
+        String(decoding: try Data(contentsOf: app.appendingPathComponent("Contents/marker")), as: UTF8.self)
+    }
+
+    @Test func replacesAndKeepsBackup() throws {
+        let dir = try tempDir()
+        let current = try fakeApp(dir, name: "A.app", marker: "cu")
+        let fresh = try fakeApp(tempDir(), name: "A.app", marker: "moi")
+        let backup = try AppUpdater.replace(app: current, with: fresh)
+        #expect(try marker(current) == "moi")
+        #expect(try marker(backup) == "cu")
+    }
+
+    @Test func failureRestoresOldApp() throws {
+        struct Boom: Error {}
+        let dir = try tempDir()
+        let current = try fakeApp(dir, name: "A.app", marker: "cu")
+        let fresh = try fakeApp(tempDir(), name: "A.app", marker: "moi")
+        #expect(throws: UpdateError.self) { try AppUpdater.replace(app: current, with: fresh, afterBackup: { throw Boom() }) }
+        #expect(try marker(current) == "cu")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["A.app"])
+    }
+
+    @Test func readOnlyFolderIsRefused() throws {
+        let dir = try tempDir()
+        let current = try fakeApp(dir, name: "A.app", marker: "cu")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+        #expect(!AppUpdater.canReplace(app: current))
+        let fresh = try fakeApp(tempDir(), name: "A.app", marker: "moi")
+        #expect(throws: UpdateError.notWritable) { try AppUpdater.replace(app: current, with: fresh) }
+        #expect(try marker(current) == "cu")
+    }
+}
+
+
+@Suite struct ExportConflictTests {
+    private func ready() async throws -> (BatchStore, Batch) {
+        let store = try BatchStore(root: tempDir())
+        let batch = try await store.createBatch(name: "6.11.26am")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        return (store, try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed))
+    }
+
+    private func priorExport(in dest: URL) throws -> (keep: URL, zip: URL) {
+        let folder = dest.appendingPathComponent("6.11.26am")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let keep = folder.appendingPathComponent("KEEP.txt")
+        try Data("cu".utf8).write(to: keep)
+        let zip = dest.appendingPathComponent("6.11.26am.zip")
+        try Data("zip cu".utf8).write(to: zip)
+        return (keep, zip)
+    }
+
+    @Test func refusesWhenOnlyZipExists() async throws {
+        let (store, batch) = try await ready()
+        let dest = try tempDir()
+        let zip = dest.appendingPathComponent("6.11.26am.zip")
+        try Data("zip cu".utf8).write(to: zip)
+        await #expect(throws: SmartDocError.destinationExists("6.11.26am.zip")) {
+            _ = try await BatchExporter.export(batch: batch, store: store, destination: dest)
+        }
+        #expect(String(decoding: try Data(contentsOf: zip), as: UTF8.self) == "zip cu")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path) == ["6.11.26am.zip"])
+    }
+
+    @Test func confirmedReplacePublishesNew() async throws {
+        let (store, batch) = try await ready()
+        let dest = try tempDir()
+        let prior = try priorExport(in: dest)
+        let result = try await BatchExporter.export(batch: batch, store: store, destination: dest, conflict: .replace)
+        #expect(!FileManager.default.fileExists(atPath: prior.keep.path))
+        #expect(FileManager.default.fileExists(atPath: result.folder.appendingPathComponent("AB 123456-GCN.pdf").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path).filter { $0.hasPrefix(".") }.isEmpty)
+    }
+
+    /// Lỗi giữa hai bước công bố: bản xuất cũ và dữ liệu lô đều còn nguyên.
+    @Test func failureBetweenPublishStepsRestoresOldExport() async throws {
+        struct Boom: Error {}
+        let (store, batch) = try await ready()
+        let dest = try tempDir()
+        let prior = try priorExport(in: dest)
+        await #expect(throws: Boom.self) {
+            _ = try await BatchExporter.export(batch: batch, store: store, destination: dest, conflict: .replace,
+                                               publishFault: { throw Boom() })
+        }
+        #expect(FileManager.default.fileExists(atPath: prior.keep.path))
+        #expect(String(decoding: try Data(contentsOf: prior.zip), as: UTF8.self) == "zip cu")
+        #expect(!FileManager.default.fileExists(atPath: dest.appendingPathComponent("6.11.26am/AB 123456-GCN.pdf").path))
+        #expect(try await store.batch(batch.id).cases.count == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path).filter { $0.hasPrefix(".") }.isEmpty)
+    }
+
+    @Test func failureWithoutPriorLeavesNothing() async throws {
+        struct Boom: Error {}
+        let (store, batch) = try await ready()
+        let dest = try tempDir()
+        await #expect(throws: Boom.self) {
+            _ = try await BatchExporter.export(batch: batch, store: store, destination: dest, publishFault: { throw Boom() })
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dest.path).isEmpty)
+    }
+}
+
+@Suite struct ManifestIdentityTests {
+    private func tamper(_ url: URL, _ edit: (inout [String: Any]) -> Void) throws {
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+        edit(&object)
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+    }
+
+    @Test func pagePathEscapeIsQuarantined() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        _ = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let outside = root.appendingPathComponent("outside.jpg")
+        try Data("x".utf8).write(to: outside)
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        try tamper(manifest) { object in
+            var cases = object["cases"] as! [[String: Any]]
+            var pages = cases[0]["gcnPages"] as! [[String: Any]]
+            pages[0]["file"] = "../../outside.jpg"
+            cases[0]["gcnPages"] = pages
+            object["cases"] = cases
+        }
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.damaged.count == 1)
+        #expect(result.batches.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: outside.path))
+    }
+
+    @Test func damagedBatchKeepsItsOwnPages() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let (b, _) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        let page = await store.pageURL(batchID: batch.id, page: b.cases[0].gcnPages[0])
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        try tamper(manifest) { $0["id"] = UUID().uuidString }
+        _ = await (try BatchStore(root: root)).loadAll()
+        #expect(FileManager.default.fileExists(atPath: page.path))
+    }
+}

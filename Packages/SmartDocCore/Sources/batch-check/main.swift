@@ -1,0 +1,40 @@
+import Foundation
+import SmartDocCore
+
+// Kiểm tra các lô đã có trên ổ đĩa. Chỉ đọc; chỉ in thống kê, không in tên hồ sơ.
+// Dùng: batch-check <thư mục chứa các lô>
+
+guard CommandLine.arguments.count > 1 else {
+    print("Dùng: batch-check <thư mục chứa các lô>")
+    exit(2)
+}
+let root = URL(fileURLWithPath: CommandLine.arguments[1])
+var total = 0
+var tally: [String: Int] = [:]
+for dir in ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+    .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+    guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true, !dir.lastPathComponent.hasPrefix("Bản đồ") else { continue }
+    guard let report = try? BatchValidator.validate(folder: dir), !report.cases.isEmpty else { continue }
+    total += report.cases.count
+    print(report.name, "| hồ sơ", report.cases.count, "| đạt", report.okCount, "| cảnh báo", report.warningCount, "| lỗi", report.errorCount)
+    for c in report.cases {
+        for issue in c.issues {
+            let label: String
+            switch issue {
+            case .missing(let k): label = "thiếu \(k.rawValue)"
+            case .duplicate(let k): label = "trùng \(k.rawValue)"
+            case .nonCanonicalName(let k): label = "tên kiểu cũ \(k.rawValue)"
+            case .invalidSerial: label = "seri sai dạng"
+            case .unusualPageCount(let k, let n): label = "\(k.rawValue) \(n) trang"
+            case .notA4(let k): label = "\(k.rawValue) không A4"
+            case .lowResolution(let k, _): label = "ảnh thấp \(k.rawValue)"
+            case .unreadable: label = "không đọc được"
+            case .serialMismatch: label = "seri khác tên"
+            case .serialUnverified: label = "không đọc lại được"
+            }
+            tally[label, default: 0] += 1
+        }
+    }
+}
+print("tổng hồ sơ:", total)
+for (k, v) in tally.sorted(by: { $0.key < $1.key }) { print(" ", k, v) }

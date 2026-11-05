@@ -1,0 +1,104 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+
+/// Dựng PDF A4 đúng chuẩn file đang dùng: ảnh ngang ra A4 ngang, ảnh dọc ra A4 dọc,
+/// giữ tỷ lệ, lề trắng 3 mm, không logo, không lớp chữ.
+public enum PDFComposer {
+    public static let a4Short: CGFloat = 595.28
+    public static let a4Long: CGFloat = 841.89
+    public static let margin: CGFloat = 3 / 25.4 * 72
+
+    public enum Source {
+        case jpeg(url: URL, rotation: Int)
+        /// PDF một trang; dữ liệu ảnh được giữ nguyên, không nén lại.
+        case pdf(url: URL, rotation: Int)
+
+        public static func page(url: URL, rotation: Int) -> Source {
+            url.pathExtension.lowercased() == "pdf" ? .pdf(url: url, rotation: rotation) : .jpeg(url: url, rotation: rotation)
+        }
+    }
+
+    /// Khổ trang và khung ảnh cho một ảnh sau khi đã xoay.
+    public static func layout(contentSize: CGSize) -> (page: CGSize, frame: CGRect) {
+        let landscape = contentSize.width >= contentSize.height
+        let page = landscape ? CGSize(width: a4Long, height: a4Short) : CGSize(width: a4Short, height: a4Long)
+        let box = CGRect(origin: .zero, size: page).insetBy(dx: margin, dy: margin)
+        let scale = min(box.width / contentSize.width, box.height / contentSize.height)
+        let size = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
+        let frame = CGRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2,
+                           width: size.width, height: size.height)
+        return (page, frame)
+    }
+
+    private static func jpegImage(_ url: URL) throws -> CGImage {
+        guard let provider = CGDataProvider(url: url as CFURL),
+              let image = CGImage(jpegDataProviderSource: provider, decode: nil,
+                                  shouldInterpolate: true, intent: .defaultIntent)
+        else { throw SmartDocError.invalidImage }
+        return image
+    }
+
+    /// Xoay `degrees` theo chiều kim đồng hồ quanh tâm khung đích.
+    private static func apply(rotation degrees: Int, to frame: CGRect, ctx: CGContext) -> CGRect {
+        guard degrees % 360 != 0 else { return frame }
+        ctx.translateBy(x: frame.midX, y: frame.midY)
+        ctx.rotate(by: -CGFloat(degrees) * .pi / 180)
+        let turned = degrees % 180 != 0
+        let w = turned ? frame.height : frame.width
+        let h = turned ? frame.width : frame.height
+        return CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
+    }
+
+    /// Ghi file tạm rồi đổi tên, nên lỗi giữa chừng không để lại PDF dở.
+    public static func write(_ sources: [Source], to url: URL) throws {
+        guard !sources.isEmpty else { throw SmartDocError.emptyBatch }
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).pdf")
+        var box = CGRect(x: 0, y: 0, width: a4Long, height: a4Short)
+        guard let ctx = CGContext(tmp as CFURL, mediaBox: &box, nil) else { throw SmartDocError.invalidImage }
+        do {
+            for source in sources {
+                try autoreleasepool {
+                    switch source {
+                    case .jpeg(let file, let rotation):
+                        let image = try jpegImage(file)
+                        try draw(size: CGSize(width: image.width, height: image.height), rotation: rotation, ctx: ctx) { rect in
+                            ctx.draw(image, in: rect)
+                        }
+                    case .pdf(let file, let rotation):
+                        guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
+                        let box = page.getBoxRect(.mediaBox)
+                        let size = page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+                        try draw(size: size, rotation: rotation, ctx: ctx) { rect in
+                            ctx.concatenate(page.getDrawingTransform(.mediaBox, rect: rect, rotate: 0, preserveAspectRatio: true))
+                            ctx.drawPDFPage(page)
+                        }
+                    }
+                }
+            }
+            ctx.closePDF()
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.moveItem(at: tmp, to: url)
+        } catch {
+            ctx.closePDF()
+            try? FileManager.default.removeItem(at: tmp)
+            throw error
+        }
+    }
+
+    private static func draw(size: CGSize, rotation: Int, ctx: CGContext, content: (CGRect) -> Void) throws {
+        let turned = rotation % 180 != 0
+        let shown = turned ? CGSize(width: size.height, height: size.width) : size
+        let (page, frame) = layout(contentSize: shown)
+        var media = CGRect(origin: .zero, size: page)
+        let info = [kCGPDFContextMediaBox as String: NSData(bytes: &media, length: MemoryLayout<CGRect>.size)]
+        ctx.beginPDFPage(info as CFDictionary)
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(media)
+        ctx.saveGState()
+        let rect = apply(rotation: rotation, to: frame, ctx: ctx)
+        content(rect)
+        ctx.restoreGState()
+        ctx.endPDFPage()
+    }
+}

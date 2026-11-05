@@ -1,0 +1,19 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "SmartDocCore",
+    platforms: [.macOS(.v15)],
+    products: [
+        .library(name: "SmartDocCore", targets: ["SmartDocCore"]),
+        .executable(name: "serial-eval", targets: ["serial-eval"]),
+        .executable(name: "batch-check", targets: ["batch-check"]),
+    ],
+    targets: [
+        .target(name: "SmartDocCore"),
+        .executableTarget(name: "serial-eval", dependencies: ["SmartDocCore"]),
+        .executableTarget(name: "batch-check", dependencies: ["SmartDocCore"]),
+        .testTarget(name: "SmartDocCoreTests", dependencies: ["SmartDocCore"]),
+    ],
+    swiftLanguageModes: [.v5]
+)
