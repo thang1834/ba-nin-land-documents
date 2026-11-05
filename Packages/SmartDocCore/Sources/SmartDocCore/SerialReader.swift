@@ -24,6 +24,28 @@ public struct SerialReading: Sendable {
     public let candidates: [SerialCandidate]
     public let variantsRun: Int
     public let variantsFailed: Int
+    /// Trang đọc được là trang nội dung, không phải mặt ngoài GCN.
+    public let isContentPage: Bool
+    /// Số dấu hiệu trang nội dung khác nhau tìm thấy.
+    public let contentMarkers: Int
+}
+
+/// Nhận ra trang nội dung của GCN. Trang này có mã khác cùng dạng với số seri,
+/// nên nếu bị quét lên đầu thì không được dùng để đặt tên.
+public enum CoverCheck {
+    public static let contentMarkers = ["thua dat", "to ban do", "dien tich", "muc dich su dung",
+                                        "thoi han su dung", "nguon goc su dung", "so vao so", "hinh thuc su dung"]
+    public static let minMarkers = 2
+
+    public static func normalized(_ text: String) -> String {
+        text.replacingOccurrences(of: "Đ", with: "D").replacingOccurrences(of: "đ", with: "d")
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    public static func markers(in text: String) -> Set<String> {
+        let plain = normalized(text)
+        return Set(contentMarkers.filter { plain.contains($0) })
+    }
 }
 
 /// Quy tắc tự đặt tên. Thuần túy để test được và để eval dùng đúng cùng một quy tắc với app.
@@ -41,7 +63,10 @@ public enum SerialPolicy {
     /// Chỉ tự đặt khi có đúng một ứng viên, đủ phiếu từ các biến thể khác nhau, độ tin cậy tối đa.
     /// Mọi trường hợp khác chỉ là đề xuất; không bao giờ tự chọn giữa hai ứng viên.
     /// `complete` là false khi có biến thể lỗi: thiếu bằng chứng nên không được tự đặt.
-    public static func decide(_ candidates: [SerialCandidate], complete: Bool = true) -> (SerialStatus, Serial?, Serial?) {
+    /// `contentPage` là true khi trang đầu là trang nội dung: mã trên đó không phải số seri nên không dùng cả làm đề xuất.
+    public static func decide(_ candidates: [SerialCandidate], complete: Bool = true,
+                              contentPage: Bool = false) -> (SerialStatus, Serial?, Serial?) {
+        guard !contentPage else { return (.missing, nil, nil) }
         let ranked = ranked(candidates)
         guard let top = ranked.first else { return (.missing, nil, nil) }
         if complete, ranked.count == 1, top.serial.letters.count >= minLettersForAuto,
@@ -94,7 +119,7 @@ public final class SerialReader: @unchecked Sendable {
 
     /// Ứng viên đọc được trong một biến thể, đã khử trùng.
     /// Trả nil khi Vision lỗi, để biến thể đó được tính là thiếu bằng chứng.
-    public func candidates(image: CGImage, variant: Variant) -> [Serial: Float]? {
+    public func recognize(image: CGImage, variant: Variant) -> (found: [Serial: Float], text: String)? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
@@ -103,7 +128,9 @@ public final class SerialReader: @unchecked Sendable {
         let handler = VNImageRequestHandler(cgImage: image, orientation: variant.orientation, options: [:])
         guard (try? handler.perform([request])) != nil else { return nil }
         var found: [Serial: Float] = [:]
+        var lines: [String] = []
         for observation in request.results ?? [] {
+            if let best = observation.topCandidates(1).first { lines.append(best.string) }
             for candidate in observation.topCandidates(2) {
                 let text = candidate.string.uppercased().precomposedStringWithCanonicalMapping
                 let ns = text as NSString
@@ -114,7 +141,7 @@ public final class SerialReader: @unchecked Sendable {
                 }
             }
         }
-        return found
+        return (found, lines.joined(separator: " "))
     }
 
     /// Chạy đủ mọi biến thể trên một ảnh. Không dừng sớm vì ứng viên thứ hai chính là tín hiệu chặn tự đặt.
@@ -123,13 +150,15 @@ public final class SerialReader: @unchecked Sendable {
         var votes: [Serial: Int] = [:]
         var confidence: [Serial: Float] = [:]
         var failed = 0
+        var markers = Set<String>()
         for variant in Self.variants {
             let input = variant.useRedChannel ? red : image
-            guard let found = candidates(image: input, variant: variant) else {
+            guard let result = recognize(image: input, variant: variant) else {
                 failed += 1
                 continue
             }
-            for (serial, value) in found {
+            markers.formUnion(CoverCheck.markers(in: result.text))
+            for (serial, value) in result.found {
                 votes[serial, default: 0] += 1
                 confidence[serial] = max(confidence[serial] ?? 0, value)
             }
@@ -137,13 +166,15 @@ public final class SerialReader: @unchecked Sendable {
         let list = SerialPolicy.ranked(votes.map {
             SerialCandidate(serial: $0.key, votes: $0.value, confidence: confidence[$0.key] ?? 0)
         })
-        let (status, serial, suggestion) = SerialPolicy.decide(list, complete: failed == 0)
+        let isContent = markers.count >= CoverCheck.minMarkers
+        let (status, serial, suggestion) = SerialPolicy.decide(list, complete: failed == 0, contentPage: isContent)
         return SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: list,
-                             variantsRun: Self.variants.count, variantsFailed: failed)
+                             variantsRun: Self.variants.count, variantsFailed: failed,
+                             isContentPage: isContent, contentMarkers: markers.count)
     }
 
     private static let unread = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [],
-                                              variantsRun: 0, variantsFailed: 0)
+                                              variantsRun: 0, variantsFailed: 0, isContentPage: false, contentMarkers: 0)
 
     /// Chỉ trang đầu (mặt ngoài GCN) mới cấp tên. Trang nội dung có mã khác nên không bao giờ
     /// được dùng thay: bìa trắng hoặc hỏng thì trả về chưa có tên để người dùng xử lý.
