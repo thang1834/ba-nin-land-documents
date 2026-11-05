@@ -271,7 +271,7 @@ def _build_argv(stage, p):
                 _opt(args, '--ra-soat', rs)
         if p.get('tach_chua_dat'):
             args.append('--tach-chua-dat')
-            warn.append('Dòng chưa đạt chuẩn (chưa kiểm hoặc thiếu C/D/I/J) sẽ nằm ở sheet "Chưa đạt chuẩn", không có trong Data gốc')
+            warn.append('Dòng chưa đạt chuẩn (chưa kiểm hoặc thiếu C/D/I/J) sẽ nằm ở sheet "Chưa đạt chuẩn", không có trong BIEU 01')
         if p.get('xuat_ho_so'):                   # 'theo-ho-so' | 'chung' (05/11/2026): chép file GCN/GT cạnh báo cáo
             if _che_do_kho() == 'drive':
                 raise ValueError('Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — chọn "Không xuất", hoặc chạy trên máy')

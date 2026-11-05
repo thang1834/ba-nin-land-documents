@@ -63,8 +63,9 @@ BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sa
 
 # Quy đổi tờ ghi trên GCN (T) → tờ bản đồ địa chính hiện hành (V) theo địa bàn — validate.to_thua_bddc. Người dùng chốt 02/11/2026:
 # "tờ < 55 cộng 100" (chốt 23/10/2026) chỉ đúng với Việt Yên; Cẩm Lý theo bảng "Quy đổi tờ bản đồ" của xã (tờ 1–129 Cẩm Lý cũ giữ số,
-# 130–176 = Vũ Xá cũ 1–47, 177–250 = Đan Hội cũ 1–74). "xa_cu": chọn mục theo tên xã cũ trong địa chỉ thửa trên GCN; "to_doi_thua":
-# tờ mới đã đánh lại số thửa (bảng ghi "đã đổi") — thửa trên GCN là số cũ, W để người kiểm điền. Địa bàn không có ở đây → V/W để trống.
+# 130–176 = Vũ Xá cũ 1–47, 177–250 = Đan Hội cũ 1–74). "xa_cu": chọn mục theo tên xã cũ trong địa chỉ thửa trên GCN; tờ ngoài khoảng của
+# xã cũ → giữ nguyên. W luôn = U (cachnhap 05/11/2026); "to_doi_thua" (tờ đã đánh lại số thửa) chỉ còn để tham khảo. Địa bàn không có ở
+# đây → V để trống.
 QUY_DOI_TO = {
     'bac_ninh/viet_yen': {'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 9999, 'cong': 0}]},
     'bac_ninh/cam_ly': {'xa_cu': [
@@ -72,6 +73,13 @@ QUY_DOI_TO = {
         {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129, 'to_doi_thua': [*range(130, 139), 147]},
         {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230, 231, 232, 234]},
     ]},
+}
+# Địa chỉ 2 cấp theo địa bàn (cachnhap.txt 05/11/2026) — ocr/dia_chi.hai_cap / ma_xa: cột B = 'ma_xa' (mã ĐVHC cấp xã cố định của địa bàn);
+# cột Q (địa chỉ người sử dụng hiện tại) thuộc một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xa_moi>, <tinh_moi>", thôn mới theo 'thon_doi'
+# (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
+DIA_CHI_2_CAP = {
+    'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Tỉnh Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
+                        'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức'}},
 }
 BAN_DO_BO_MAU = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']   # màu viền gợi ý cho bộ 1, 2, 3…
 CAU_HINH_FILE_NAME = 'cau_hinh.json'

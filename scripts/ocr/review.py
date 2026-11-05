@@ -11,6 +11,7 @@ Chế độ kho Drive: bảng là Google Sheet cùng cột (tao_ra_soat_sheets /
 
 import re
 import threading
+from copy import copy
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -40,12 +41,14 @@ DATA_COLUMNS = [
     ('O', 'Tên người SD hiện tại'), ('P', 'CCCD người SD hiện tại'), ('Q', 'Địa chỉ người SD hiện tại (2 cấp)'), ('R', 'Lý do thay đổi'),
     ('T', 'Số tờ ghi trên GCN'), ('U', 'Số thửa ghi trên GCN'), ('V', 'Số tờ BĐĐC'), ('W', 'Số thửa BĐĐC'),
     ('X', 'Địa chỉ thửa đất'), ('Z', 'Loại đất 1'), ('AA', 'Diện tích 1'), ('AB', 'Nguồn gốc 1'),
-    ('AE', 'Loại đất 2'), ('AF', 'Diện tích 2'), ('AG', 'Nguồn gốc 2'), ('AY', 'Phân loại thửa đất'),
+    ('AE', 'Loại đất 2'), ('AF', 'Diện tích 2'), ('AG', 'Nguồn gốc 2'),
+    ('AJ', 'Loại đất 3'), ('AK', 'Diện tích 3'), ('AL', 'Nguồn gốc 3'), ('AY', 'Phân loại thửa đất'),
+    ('AZ', 'Số CMND trên GCN'),
     ('_thoi_han', 'Thời hạn trên GCN (ghi chú, không vào báo cáo)'),
 ]
 DATE_COLS = {'D', 'J'}
-NUM_COLS = {'AA', 'AF'}
-TEXT_COLS = {'C', 'E', 'I', 'P', 'T', 'U', 'V', 'W'}
+NUM_COLS = {'AA', 'AF', 'AK'}
+TEXT_COLS = {'C', 'E', 'I', 'P', 'T', 'U', 'V', 'W', 'AZ'}
 YELLOW = PatternFill('solid', fgColor='FFFFFF00')
 # Màu cả hàng (nhạt hơn ô vàng FFFF00 để read_review vẫn nhận đúng ô vàng): đỏ = thiếu/không quét được GCN hoặc GT,
 # xanh lục = GCN/GT không khớp nhau (tên/số giấy tờ) hoặc có chuyển nhượng/thừa kế/tặng cho,
@@ -72,9 +75,14 @@ GUIDE = [
     'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; J (ngày sinh) chỉ có năm thì ghi năm (1965). Số định danh/mã là chữ (giữ 0 đầu).',
     'Ký hiệu đất cũ trên GCN (T, Vườn, RT.S, Lúa, Màu, Ao) đã tự quy đổi sang mã hiện hành (ONT, CLN, RSX, LUC, HNK, NTS): '
     'ô Loại đất tô vàng kèm ghi chú ở cột Vấn đề — đối chiếu ảnh, sửa nếu sai (ví dụ Lúa là LUK).',
-    'H/I/J lấy từ GCN (GCN chỉ ghi năm sinh thì J là năm; GCN không ghi thì để trống); K/L theo thẻ GT; '
-    'O/P = người nhận ở biến động chuyển quyền trên GCN, không có thì theo thẻ GT.',
-    'Mỗi dòng là một cặp người–thửa; nhiều người chung thửa thì lặp thông tin thửa, không cộng diện tích.',
+    'H = tên trên GCN (tên đã đính chính nếu trang Những thay đổi có đính chính). I/J: thẻ GT cùng tên với H → CCCD 12 số / ngày sinh '
+    'trên GT; không có → số giấy tờ / năm sinh trên GCN; không có → để trống. K theo danh xưng GCN (Ông = Nam, Bà = Nữ); L = địa chỉ '
+    'thường trú ghi trên GCN. M/N theo dòng tên chủ trên GCN (Hộ gia đình: Chủ hộ, Vợ/Chồng, Thành viên; Cá nhân; Vợ chồng).',
+    'O/P/Q/R chỉ khi trang Những thay đổi có chuyển nhượng / tặng cho / thừa kế…: O = người nhận ở lần thay đổi cuối (trùng H thì để '
+    'trống), P = CCCD người đó, Q = địa chỉ thường trú theo 2 cấp mới, R = lý do theo GCN.',
+    'T/U theo GCN ("—", "0", "00", tên thôn, "Mảnh trích đo" → để trống); V quy đổi từ T theo bảng của xã, W = U. X giữ địa chỉ như GCN. '
+    'AB/AG/AL tính theo sổ đỏ (cấp trước 10/12/2009) / sổ hồng và loại đất ở — màu bìa khác thì sửa. AZ = số CMND ghi trên GCN.',
+    'Mỗi người trên GCN một dòng × mỗi thửa (× mỗi người nhận ở lần thay đổi cuối); lặp thông tin thửa, không cộng diện tích.',
     'GĐ 5 sẽ ghi vào DoiChieu mọi ô người kiểm sửa khác giá trị máy đọc (cũ → mới) cùng Ghi chú người kiểm.',
 ]
 
@@ -388,6 +396,17 @@ def _ghi_review(path, changes, new_rows, backup_dir):
     hm = _header_map(ws)
     col_of = {'_trang_thai': hm['Trạng thái rà soát'], '_ghi_chu': hm['Ghi chú người kiểm']}
     col_of.update({c: hm[data_header(c, name)] for c, name in DATA_COLUMNS if data_header(c, name) in hm})
+    # Bảng tạo trước 05/11/2026 chưa có cột mới của DATA_COLUMNS (AJ/AK/AL, AZ — cachnhap): có giá trị cần ghi thì thêm cột vào cuối
+    # bảng (tiêu đề cùng kiểu cột dữ liệu), không bỏ lặng lẽ giá trị người kiểm nhập trên form
+    can = {k for vals in [*changes.values(), *new_rows] for k, v in vals.items() if v not in ('', None)}
+    mau_td = ws.cell(1, col_of['C']) if 'C' in col_of else None
+    for c, name in DATA_COLUMNS:
+        if c in can and c not in col_of and not c.startswith('_'):
+            col_of[c] = ws.max_column + 1
+            o = ws.cell(1, col_of[c])
+            o.value = data_header(c, name)
+            if mau_td is not None:
+                o.font, o.fill, o.alignment, o.border = (copy(mau_td.font), copy(mau_td.fill), copy(mau_td.alignment), copy(mau_td.border))
     id_col = hm['ID dòng']
     rows_by_id = {}
     for r in range(2, ws.max_row + 1):
