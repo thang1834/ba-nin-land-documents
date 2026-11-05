@@ -285,7 +285,28 @@ public actor BatchStore {
         return batch
     }
 
-    /// Đưa hồ sơ về trạng thái chờ đọc, dùng sau khi quét lại trang GCN.
+    /// Lưu một lượt quét vào đúng đích đã chốt.
+    public func commit(pages: [PagePayload], to target: ScanTarget) throws -> ScanCommit {
+        switch target {
+        case .newCase(let batchID):
+            let (batch, id) = try addPages(batchID: batchID, caseID: nil, kind: .gcn, images: pages)
+            return ScanCommit(batch: batch, caseID: id, needsReading: true)
+        case .gt(let batchID, let caseID):
+            let (batch, id) = try addPages(batchID: batchID, caseID: caseID, kind: .gt, images: pages)
+            return ScanCommit(batch: batch, caseID: id, needsReading: false)
+        case .recapture(let batchID, let caseID, let kind, let pageID):
+            guard let page = pages.first else { throw SmartDocError.noScanData }
+            let before = try load(batchID)
+            let cover = before.cases.first { $0.id == caseID }?.gcnPages.first?.id
+            var batch = try replacePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID, image: page)
+            let isCover = kind == .gcn && cover == pageID
+            if isCover { batch = try markPending(batchID: batchID, caseID: caseID) }
+            let pending = batch.cases.first { $0.id == caseID }?.serialStatus == .pending
+            return ScanCommit(batch: batch, caseID: caseID, needsReading: isCover && pending)
+        }
+    }
+
+    /// Đưa hồ sơ về trạng thái chờ đọc, dùng sau khi bìa GCN đổi. Tên người dùng đã xác nhận được giữ.
     public func markPending(batchID: UUID, caseID: UUID) throws -> Batch {
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }

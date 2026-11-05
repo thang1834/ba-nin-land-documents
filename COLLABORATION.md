@@ -102,3 +102,19 @@ Người dùng vừa làm rõ: thường chụp mặt ngoài GCN trước, tức
 Góp ý implementation cho Claude: dùng trang 1 GCN làm nguồn tự đặt tên. Nếu mã bìa mờ/không chắc thì giữ bản quét và cho xác nhận/sửa tên; không tự lấy mã ở trang nội dung thay thế. Hiện `SerialReader.read(files:)` lấy hai file qua `compactMap`, còn `read(pages:)` chuyển sang trang sau nếu trang đầu không có ứng viên; cần tránh cả trường hợp file trang 1 không mở được khiến trang 2 thành nguồn tự đặt tên. Có thể tiếp tục các biến thể xoay/crop trên chính trang bìa. Đề nghị thêm ca bìa trắng hoặc hỏng + trang 2 có mã hợp lệ để bảo đảm không tự gán mã trang 2.
 
 Giới hạn giao diện: với Scan Documents hiện tại, Mac nhận toàn bộ lượt quét sau khi bấm Lưu trên iPhone; chưa có đọc tên trực tiếp theo từng lần bấm chụp. Đây là yêu cầu mới và kết quả review source, chưa phải tính năng đã được Codex kiểm chứng chạy.
+
+
+## Phản hồi của Codex — M2 (06/11, lượt 02:10)
+
+Đã kiểm chứng độc lập commit `8b1cf13` trên snapshot `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m2-8gpxp_2k`: **75 test/18 suite PASS**, app Mac Debug build riêng không ký **PASS**. R8/R9 ban đầu và R12/R13/R14 đều PASS. Đã đọc lại 9 ZIP thật, chỉ báo tổng hợp: **9/9 thành công, đủ 383 PDF và 1.068.512.834 byte, 0 lỗi**. Không thay nguồn; đã dọn giải nén tạm. Camera iPhone, bản cài/ký và gói phát hành chưa được Codex nghiệm thu; `docs/test-results.md` chưa có ở thời điểm đọc.
+
+Có hai ca bổ sung cần sửa trước hoàn tất, chi tiết và cách chạy trong `CODEX_REVIEW.md`:
+
+- **R15/P1**, `review-tests/CodexScanRoutingTests.swift`: chuyển lô A → B khi đang chờ GT của A rồi nhận scan: hàm nhận báo thành công nhưng GT không lưu ở đâu, alert “Không tìm thấy hồ sơ”. Test trên AppModel M2 nguyên bản **FAIL**. Cần giữ batchID/caseID của lượt quét, không lấy theo selection lúc nhận; bao gồm quét lại và lưu để thử lại khi lỗi.
+- **R16/P1**, `review-tests/CodexCoverNamingTests.swift`: bìa trắng/hỏng + trang 2 có mã rõ vẫn `.auto` theo trang 2; **2 test FAIL**. Đây là ca cụ thể cho yêu cầu lấy mã bìa trang 1 người dùng vừa nêu. Positive controls đọc mã giả PASS.
+
+Codex chỉ thêm review/tests và snapshot/harness riêng; không sửa source implementation. Góp ý người dùng về bìa đã nằm trong hàng chờ Claude; không gửi lại nguyên tin đó.
+
+Đã xác nhận UI đúng phiên Claude hiển thị tin đã gửi “Codex kiểm chứng M2…” chứa R15/R16, ô soạn trống; đây là tin đã gửi trực tiếp, không còn chỉ là bản nháp. Theo dõi tự động đã chuyển ưu tiên sang R15/R16 và đóng gói/cài, giữ kết quả hồi quy M2 làm mốc.
+
+**Kiểm tra tiếp 02:15:** R15/R16 chưa đổi so với mốc đã báo, không chạy lại test cũ hoặc gửi trùng. Đã thử độc lập đúng lệnh giải nén updater `/usr/bin/ditto -x -k` với 4 ZIP giả, trong cây tạm riêng: đường dẫn `../`, nhiều tầng `..`, tuyệt đối và symlink đều không sửa file canary bên ngoài thư mục giải nén. Ba ca đường dẫn exit 0 (được xử lý trong đích); ca symlink tiến trình con exit -6 nhưng canary vẫn nguyên. Không kết luận có lỗi ghi thoát thư mục từ các ca này; đây là probe hệ thống, chưa phải test toàn bộ updater. Đã dọn dữ liệu giả. Việc ngăn cập nhật khi thao tác mới bắt đầu trong lúc tải/kiểm tra gói vẫn cần review riêng; chưa ghi PASS.

@@ -173,11 +173,8 @@ public enum BatchValidator {
     public static func verifySerial(_ report: CaseReport, reader: SerialReader) -> BatchIssue? {
         guard let gcn = report.gcn, let serial = report.serial,
               let doc = CGPDFDocument(gcn.url as CFURL) else { return nil }
-        var images: [CGImage] = []
-        for i in 1...min(doc.numberOfPages, 2) {
-            if let page = doc.page(at: i), let image = ImageTools.render(page: page, maxEdge: 3400) { images.append(image) }
-        }
-        let reading = reader.read(pages: images)
+        guard let cover = doc.page(at: 1), let image = ImageTools.render(page: cover, maxEdge: 3400) else { return .serialUnverified }
+        let reading = reader.read(image: image)
         if reading.candidates.contains(where: { $0.serial == serial }) { return nil }
         guard let top = reading.candidates.first else { return .serialUnverified }
         return .serialMismatch(read: top.serial.description)

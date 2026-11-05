@@ -23,6 +23,7 @@ for dir in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.
     }
 }
 
+var swappedAuto = 0, swappedAutoWrong = 0, swappedTotal = 0
 struct Row { let candidates: [SerialCandidate]; let truth: Serial; let complete: Bool; let batch: String; let pattern: String; let status: SerialStatus; let correct: Bool; let inCandidates: Bool; let topVotes: Int; let candidateCount: Int; let singleLetter: Bool }
 let lock = NSLock()
 var rows: [Row] = []
@@ -40,7 +41,17 @@ for item in items {
             let r = SerialReader().read(pages: images)
             let pattern = "\(item.truth.letters.count) chữ + \(item.truth.digits.count) số"
             let chosen = r.serial
+            // Ca quét ngược trang: nếu trang nội dung nằm đầu thì có tự đặt nhầm không.
+            var inner: SerialReading?
+            if images.count > 1 { inner = SerialReader().read(image: images[1]) }
             lock.lock()
+            if let inner {
+                swappedTotal += 1
+                if inner.status == .auto {
+                    swappedAuto += 1
+                    if inner.serial != item.truth { swappedAutoWrong += 1 }
+                }
+            }
             rows.append(Row(candidates: r.candidates, truth: item.truth, complete: r.variantsFailed == 0, batch: item.batch, pattern: pattern, status: r.status,
                             correct: chosen == item.truth,
                             inCandidates: r.candidates.contains { $0.serial == item.truth },
@@ -80,3 +91,6 @@ for v in 2...5 {
     let c = rows.filter { $0.singleLetter && $0.candidateCount == 1 && $0.topVotes >= v }
     print("  >=\(v) phiếu: \(c.count) hồ sơ, trong đó đúng \(c.filter(\.inCandidates).count)")
 }
+
+print("\nquét ngược trang (trang nội dung nằm đầu):")
+print("  đánh giá \(swappedTotal) | tự đặt \(swappedAuto) | trong đó sai \(swappedAutoWrong)")

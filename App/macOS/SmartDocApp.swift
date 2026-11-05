@@ -36,22 +36,16 @@ struct SmartDocApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSServicesMenuRequestor {
-    /// Cuối chuỗi responder: nhận scan cả khi người dùng chọn từ menu Tệp, không qua nút quét.
-    @objc func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
-                              returnType: NSPasteboard.PasteboardType?) -> Any? {
-        guard let returnType, ScanImport.pasteboardTypes.contains(returnType) || NSImage.imageTypes.contains(returnType.rawValue) else { return nil }
-        return self
-    }
-
-    func readSelection(from pasteboard: NSPasteboard) -> Bool {
-        MainActor.assumeIsolated { AppModel.shared.receive(pasteboard: pasteboard) }
-    }
-
+final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UpdateManager.removeOldBackups()
-        ContinuityMenu.keepInstalled()
+        // Không đăng ký thì AppKit không hỏi responder về ảnh và mục Continuity Camera không bật.
+        let accepted = NSImage.imageTypes.map { NSPasteboard.PasteboardType(rawValue: $0) } + ScanImport.pasteboardTypes
+        NSApp.registerServicesMenuSendTypes([], returnTypes: accepted)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ContinuityMenu.install() }
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { ContinuityMenu.install() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

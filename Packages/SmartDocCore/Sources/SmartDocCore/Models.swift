@@ -123,6 +123,26 @@ public struct PagePayload: Sendable {
     }
 }
 
+/// Đích của một lượt quét, chốt lúc bắt đầu. Không phụ thuộc lô đang chọn lúc bản quét về tới.
+public enum ScanTarget: Equatable, Sendable {
+    case newCase(batchID: UUID)
+    case gt(batchID: UUID, caseID: UUID)
+    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
+
+    public var batchID: UUID {
+        switch self {
+        case .newCase(let id), .gt(let id, _), .recapture(let id, _, _, _): return id
+        }
+    }
+}
+
+public struct ScanCommit: Sendable {
+    public let batch: Batch
+    public let caseID: UUID
+    /// Bìa GCN đổi nên cần đọc lại số seri.
+    public let needsReading: Bool
+}
+
 public enum SmartDocError: LocalizedError, Equatable {
     case batchNotFound
     case caseNotFound

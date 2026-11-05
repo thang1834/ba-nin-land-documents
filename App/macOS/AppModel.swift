@@ -4,10 +4,19 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Bước quét hiện tại. Đích được chốt ngay lúc bắt đầu, không theo lô đang chọn.
 enum ScanStep: Equatable {
     case idle
-    case gt(UUID)
-    case recapture(caseID: UUID, kind: DocumentKind, pageID: UUID)
+    case gt(batchID: UUID, caseID: UUID)
+    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
+}
+
+/// Bản quét đã nhận nhưng chưa lưu được; giữ lại để thử lại.
+struct FailedScan: Identifiable {
+    let id = UUID()
+    let pages: [PagePayload]
+    let target: ScanTarget
+    let sources: [URL]
 }
 
 enum SidebarItem: Hashable {
@@ -57,12 +66,16 @@ final class AppModel: ObservableObject {
     @Published var isExporting = false
     @Published var exportProgress = 0.0
     @Published var isReceiving = false
+    @Published var failedScan: FailedScan?
     @Published var previewVersion = 0
 
     let store: BatchStore
     private let openedRoot: URL
     private let ocrQueue = OperationQueue()
     private var noticeTask: Task<Void, Never>?
+    private var receiveChain: Task<Void, Never>?
+    private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
+    private var inbox: InboxWatcher?
 
     /// Đang nhận bản quét hoặc xuất lô: không được cập nhật app lúc này.
     var isBusy: Bool { isExporting || isReceiving || step != .idle }
@@ -89,6 +102,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
         Task { await self.reload(selectCurrent: true) }
+        inbox = InboxWatcher(folder: inboxFolder) { [weak self] url in self?.receiveFromInbox(url) }
     }
 
     // MARK: Lô
@@ -103,6 +117,9 @@ final class AppModel: ObservableObject {
             objectWillChange.send()
         }
     }
+
+    /// Thư mục dự phòng: quét bằng menu Finder vào đây, file tự vào app.
+    var inboxFolder: URL { exportFolder.appendingPathComponent("Nhận từ iPhone") }
 
     var currentBatch: Batch? {
         guard case .batch(let id) = selection else { return nil }
@@ -170,6 +187,10 @@ final class AppModel: ObservableObject {
                 try await store.deleteBatch(batch.id)
                 batches.removeAll { $0.id == batch.id }
                 if case .batch(batch.id) = selection { selection = batches.first.map { .batch($0.id) } }
+                switch step {
+                case .gt(batch.id, _), .recapture(batch.id, _, _, _): step = .idle
+                default: break
+                }
             } catch { show(error) }
         }
     }
@@ -189,6 +210,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Bản quét đến dưới dạng attachment.
+    func receive(data: Data, name: String) {
+        do {
+            let isPDF = name.lowercased().hasSuffix(".pdf") || data.starts(with: Data("%PDF".utf8))
+            receive(pages: isPDF ? try ScanImport.payloads(fromPDF: data) : [try ScanImport.payload(fromImage: data)])
+        } catch { show(error) }
+    }
+
     func receive(files: [URL]) {
         do {
             receive(pages: try files.flatMap { try ScanImport.payloads(fromFile: $0) })
@@ -206,40 +235,79 @@ final class AppModel: ObservableObject {
         return currentBatch
     }
 
-    private func receive(pages: [PagePayload]) {
-        guard !pages.isEmpty else { return }
-        isReceiving = true
-        Task {
-            defer { isReceiving = false }
-            guard let batch = await ensureBatch() else { return }
-            do {
-                switch step {
-                case .gt(let caseID):
-                    let (updated, _) = try await store.addPages(batchID: batch.id, caseID: caseID, kind: .gt, images: pages)
-                    replace(updated)
-                    selectedCase = caseID
-                    step = .idle
-                    say("Đã lưu GT \(pages.count) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
-                case .recapture(let caseID, let kind, let pageID):
-                    let updated = try await store.replacePage(batchID: batch.id, caseID: caseID, kind: kind,
-                                                              pageID: pageID, image: pages[0])
-                    step = .idle
-                    if kind == .gcn {
-                        replace(try await store.markPending(batchID: batch.id, caseID: caseID))
-                        startReading(batchID: batch.id, caseID: caseID)
-                    } else {
-                        replace(updated)
-                    }
-                    say("Đã thay trang.")
-                case .idle:
-                    let (updated, caseID) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: pages)
-                    replace(updated)
-                    selectedCase = caseID
-                    step = .gt(caseID)
-                    startReading(batchID: batch.id, caseID: caseID)
-                }
-            } catch { show(error) }
+    /// Tạo đích theo bước hiện tại. Các bản quét xử lý tuần tự nên bước luôn đúng thứ tự về.
+    private func target() async -> ScanTarget? {
+        switch step {
+        case .idle:
+            guard let batch = await ensureBatch() else { return nil }
+            return .newCase(batchID: batch.id)
+        case .gt(let batchID, let caseID):
+            return .gt(batchID: batchID, caseID: caseID)
+        case .recapture(let batchID, let caseID, let kind, let pageID):
+            return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
         }
+    }
+
+    private func receive(pages: [PagePayload], sources: [URL] = []) {
+        guard !pages.isEmpty else { return }
+        let previous = receiveChain
+        pendingReceives += 1
+        receiveChain = Task {
+            await previous?.value
+            if let target = await target() { await commit(pages, to: target, sources: sources) }
+            pendingReceives -= 1
+        }
+    }
+
+    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL]) async {
+        do {
+            let result = try await store.commit(pages: pages, to: target)
+            replace(result.batch)
+            for url in sources { try? FileManager.default.removeItem(at: url) }
+            failedScan = nil
+            selection = .batch(target.batchID)
+            selectedCase = result.caseID
+            switch target {
+            case .newCase:
+                step = .gt(batchID: target.batchID, caseID: result.caseID)
+            case .gt:
+                step = .idle
+                say("Đã lưu GT \(pages.count) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
+            case .recapture:
+                step = .idle
+                say(pages.count > 1 ? "Đã thay trang bằng trang đầu của lượt quét." : "Đã thay trang.")
+            }
+            if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+        } catch {
+            failedScan = FailedScan(pages: pages, target: target, sources: sources)
+            show(error)
+        }
+    }
+
+    func retryFailedScan() {
+        guard let failed = failedScan else { return }
+        pendingReceives += 1
+        let previous = receiveChain
+        receiveChain = Task {
+            await previous?.value
+            await commit(failed.pages, to: failed.target, sources: failed.sources)
+            pendingReceives -= 1
+        }
+    }
+
+    func discardFailedScan() { failedScan = nil }
+
+    private func receiveFromInbox(_ url: URL) {
+        do {
+            receive(pages: try ScanImport.payloads(fromFile: url), sources: [url])
+        } catch { show(error) }
+    }
+
+    func showInboxInFinder() {
+        try? FileManager.default.createDirectory(at: inboxFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(inboxFolder)
+        alert = AppAlert(title: "Quét bằng Finder",
+                         message: "Trong cửa sổ Finder vừa mở, bấm chuột phải vào vùng trống → Insert from iPhone → Scan Documents. Khi bạn nhấn Lưu trên iPhone, file sẽ tự vào app.")
     }
 
     // MARK: Đọc seri
@@ -254,8 +322,9 @@ final class AppModel: ObservableObject {
         let store = store
         Task {
             guard let batch = try? await store.batch(batchID), let record = batch.cases.first(where: { $0.id == caseID }) else { return }
+            // Chỉ trang đầu cấp tên.
             var files: [URL] = []
-            for page in record.gcnPages { files.append(await store.pageURL(batchID: batchID, page: page)) }
+            if let cover = record.gcnPages.first { files.append(await store.pageURL(batchID: batchID, page: cover)) }
             let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
             let reading: SerialReading = await withCheckedContinuation { continuation in
                 ocrQueue.addOperation { continuation.resume(returning: SerialReader().read(files: files)) }
@@ -299,7 +368,11 @@ final class AppModel: ObservableObject {
         guard let batch = currentBatch else { return }
         Task {
             do {
-                let updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+                var updated = try await store.deletePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+                if kind == .gcn, record.gcnPages.first?.id == page.id {
+                    updated = try await store.markPending(batchID: batch.id, caseID: record.id)
+                    startReading(batchID: batch.id, caseID: record.id)
+                }
                 replace(updated)
             } catch { show(error) }
         }
@@ -311,15 +384,19 @@ final class AppModel: ObservableObject {
             do {
                 replace(try await store.deleteCase(batchID: batch.id, caseID: record.id))
                 if selectedCase == record.id { selectedCase = nil }
-                if step == .gt(record.id) { step = .idle }
+                if step == .gt(batchID: batch.id, caseID: record.id) { step = .idle }
             } catch { show(error) }
         }
     }
 
-    func beginGT(for record: CaseRecord) { step = .gt(record.id) }
+    func beginGT(for record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        step = .gt(batchID: batch.id, caseID: record.id)
+    }
 
     func beginRecapture(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
-        step = .recapture(caseID: record.id, kind: kind, pageID: page.id)
+        guard let batch = currentBatch else { return }
+        step = .recapture(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
     }
 
     /// Dựng PDF xem trước đúng như lúc xuất, không để lại file.
