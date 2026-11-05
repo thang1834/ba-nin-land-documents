@@ -116,7 +116,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
         Task { await self.reload(selectCurrent: true) }
-        inbox = InboxWatcher(folder: inboxFolder) { [weak self] url in self?.receiveFromInbox(url) }
+        inbox = InboxWatcher(folder: inboxFolder) { [weak self] url in self?.receiveFromInbox(url) ?? false }
     }
 
     // MARK: Lô
