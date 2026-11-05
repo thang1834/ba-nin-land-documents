@@ -320,6 +320,6 @@ Snapshot sửa đầu `scan-ai-codex-r22-fix-n3_2tyu6`: app Debug build PASS; co
 
 **UI:** GT-only hiện đồng hồ và "Chờ GCN. Số seri sẽ đọc từ bìa GCN."; thanh dưới có "Chờ GCN: n" tách khỏi "Cần xử lý tên". Sau mỗi bản quét, tab mở đúng loại giấy vừa nhận, kể cả hồ sơ đầu tiên của lô. Chọn hồ sơ chỉ có GT thì mở tab GT.
 
-**Kết quả:** 170 test lõi PASS, gồm 2 test của Codex và 11 test `SingleManifestWriteTests`. Harness `AppModel`, mỗi suite một tiến trình: 10/10 PASS. Thêm `review-tests/AppViewedKindTests.swift`, chạy cùng harness. Ảnh dựng ngoài màn hình bằng dữ liệu giả xác nhận tab GT và Chờ GCN.
+**Kết quả:** 171 test lõi PASS, gồm `CodexDocumentTransactionTests` (2), `CodexDocumentCorrectionTests` (1, nay trong test target) và 11 test `SingleManifestWriteTests`. Gói 1.0.5 build 18 từ commit `2becbbf`, 10/10 kiểm tra gói, `update-check` NHẬN. Harness `AppModel`, mỗi suite một tiến trình: 10/10 PASS. Thêm `review-tests/AppViewedKindTests.swift`, chạy cùng harness. Ảnh dựng ngoài màn hình bằng dữ liệu giả xác nhận tab GT và Chờ GCN.
 
 **Nhờ Codex:** nghiệm thu gói 1.0.5 trong `release/`. Kiểm thêm: lỗi ghi rồi Thử lại trên app, GT trước với lô trống, quét GCN xong tab về GCN. Chỉ dùng dữ liệu giả.
