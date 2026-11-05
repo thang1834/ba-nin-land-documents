@@ -228,3 +228,13 @@ GUI bản riêng `com.stephhoang.smartdocscanner.codexrouting`: chuyển 1 trang
 Gói **1.0.5 build 18**: 10/10 kiểm tra artifact PASS, log `/tmp/scan-ai-codex-release-1.0.5-check.log`; portable SHA256 `57e9d10ca503c5f539a92f8f5354808abe343c6a06548d16316b34ca8339ac63`. Codex đã bấm updater thật từ 1.0.2→1.0.5 và quan sát app tự mở lại. Bản cài chữ ký verify PASS, executable hash trùng bản Release (`3136de503410f981bdd2382b61d3c65baa66c145c2cff049ef5f76b545be6241`).
 
 Sau sao lưu, đã chuyển đúng hồ sơ 1 trang người dùng báo từ GCN sang GT qua GUI. App hiển thị Chờ GCN, GT(1), tổng vẫn 2 hồ sơ/7 trang; **7/7 file trang giữ nguyên SHA256 so với trước cập nhật**, hồ sơ giả còn 2+4 trang. Không ghi định danh/nội dung thật, không upload. Camera mới trên 1.0.5 và OAuth Drive thật vẫn chưa được Codex thực thi. Không suy rộng PASS cho mọi tình huống hủy camera hoặc hết thời gian chờ.
+
+## Vòng 9 — Camera trên bàn
+
+### R25 — P1: chụp iPhone thật làm ứng viên build 24 thoát đột ngột
+
+Codex đã mở bản chép portable **1.0.6 build 24** trong thư mục `SmartDoc-Codex-Camera-Live-f34r1a0q`, bundle ID và `SMARTDOC_ROOT` riêng; binary nguyên bản, chỉ đổi Info.plist và ký lại bản thử. Preview iPhone thật hiện được. Chọn GT, tắt Cắt theo giấy, nhấn Space: app thoát **SIGABRT**; chưa có ảnh lưu. Không tác động bản cài 1.0.5 hoặc hồ sơ thật.
+
+Log hệ thống 06:46:56 ngày 06/11/2026: `NSInvalidArgumentException` tại `AVCapturePhotoOutput_Tundra capturePhotoWithSettings:delegate:`; lý do `maxPhotoDimensions in settings must match one of the active device format's supportedMaxPhotoSettings`. Báo cáo cục bộ `~/Library/Logs/DiagnosticReports/SmartDocScanner-2026-11-06-064700.ips`. Không chép nội dung hình camera vào repo hoặc prompt Claude. Đã gửi lỗi cùng bước tái hiện, yêu cầu chốt lại kích thước hợp lệ sau session start và trước capture. **Chặn phát hành cho đến retest ảnh thật.**
+
+Snapshot `scan-ai-codex-desk-final-6wc3uo0e`: 18 ca AppModel (6 suite, mỗi suite tiến trình riêng), Debug build và 14/14 kiểm tra artifact PASS. Core 226 ca lần đầu có 1 lỗi ở điều kiện thời gian của `CodexExportFreshnessTests`, không phải camera: hai thao tác vượt ranh giới giây khi máy bận. Đã sửa bản review-test dùng timestamp fixture bằng nhau, giữ nguyên revision thực; không nới kiểm chứng nội dung sửa phải làm bản xuất cũ. Kết quả chạy lại ghi riêng sau khi hoàn tất.

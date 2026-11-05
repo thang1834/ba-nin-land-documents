@@ -162,8 +162,7 @@ final class DeskCameraController: ObservableObject {
         photoSize = nil
         let session = session, output = output, queue = queue, current = generation
         queue.async { [weak self] in
-            let result = Self.configure(session, output: output, device: chosen)
-            if !session.isRunning { session.startRunning() }
+            let result = Self.open(session, output: output, device: chosen)
             let running = session.isRunning
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.didConfigure(id: id, generation: current, photo: result, running: running) }
@@ -179,18 +178,50 @@ final class DeskCameraController: ObservableObject {
         updateLive(running && photo != nil)
     }
 
-    /// Duyệt mọi format, đặt kích thước ảnh trước `startRunning`. Trả nil nếu không dùng được thiết bị.
-    private nonisolated static func configure(_ session: AVCaptureSession, output: AVCapturePhotoOutput,
-                                              device: AVCaptureDevice) -> CGSize? {
+    /// Mở thiết bị với format cho ảnh lớn nhất. Trả về kích thước ảnh đang dùng được, nil nếu không mở được.
+    private nonisolated static func open(_ session: AVCaptureSession, output: AVCapturePhotoOutput,
+                                         device: AVCaptureDevice) -> CGSize? {
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
+        let attached = attach(session, output: output, device: device)
+        // Giữ khóa qua `startRunning`: thả sớm thì phiên chụp đặt lại format theo preset của nó.
+        let locked = attached && (try? device.lockForConfiguration()) != nil
+        defer { if locked { device.unlockForConfiguration() } }
+        if locked, let best = bestFormat(of: device) {
+            do { try ObjCExceptions.catching { device.activeFormat = device.formats[best.index] } } catch { note(error) }
+            ContinuityMenu.note("camera tren ban: \(device.formats.count) format, chon \(best.photoWidth)x\(best.photoHeight)")
+        }
+        var size: DeskPhotoSize?
+        if attached {
+            do {
+                try ObjCExceptions.catching {
+                    size = matchOutput(output, to: device)
+                    output.maxPhotoQualityPrioritization = .quality
+                }
+            } catch { note(error) }
+        }
+        session.commitConfiguration()
+        guard attached else { return nil }
+        if !session.isRunning { session.startRunning() }
+        // Đọc lại sau khi chạy: chỉ tin format đang hoạt động thật.
+        do { try ObjCExceptions.catching { size = matchOutput(output, to: device) } } catch { note(error) }
+        let active = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        ContinuityMenu.note("camera tren ban: dang chay \(active.width)x\(active.height), anh toi da \(size?.width ?? 0)x\(size?.height ?? 0)")
+        return size.map { CGSize(width: $0.width, height: $0.height) }
+    }
+
+    private nonisolated static func attach(_ session: AVCaptureSession, output: AVCapturePhotoOutput,
+                                           device: AVCaptureDevice) -> Bool {
         session.inputs.forEach(session.removeInput)
-        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return nil }
+        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return false }
         session.addInput(input)
         if !session.outputs.contains(output) {
-            guard session.canAddOutput(output) else { return nil }
+            guard session.canAddOutput(output) else { return false }
             session.addOutput(output)
         }
+        return true
+    }
+
+    private nonisolated static func bestFormat(of device: AVCaptureDevice) -> DeskFormat? {
         var options: [DeskFormat] = []
         for (index, format) in device.formats.enumerated() {
             let rate = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0
@@ -198,16 +229,24 @@ final class DeskCameraController: ObservableObject {
                 options.append(DeskFormat(index: index, photoWidth: Int(size.width), photoHeight: Int(size.height), maxFrameRate: rate))
             }
         }
-        guard let best = DeskFormat.best(options) else { return nil }
-        ContinuityMenu.note("camera tren ban: \(device.formats.count) format, lon nhat \(best.photoWidth)x\(best.photoHeight)")
-        do {
-            try device.lockForConfiguration()
-            device.activeFormat = device.formats[best.index]
-            device.unlockForConfiguration()
-        } catch { return nil }
-        output.maxPhotoDimensions = CMVideoDimensions(width: Int32(best.photoWidth), height: Int32(best.photoHeight))
-        output.maxPhotoQualityPrioritization = .quality
-        return CGSize(width: best.photoWidth, height: best.photoHeight)
+        return DeskFormat.best(options)
+    }
+
+    /// Đưa output về kích thước lớn nhất của format đang hoạt động.
+    @discardableResult
+    private nonisolated static func matchOutput(_ output: AVCapturePhotoOutput, to device: AVCaptureDevice) -> DeskPhotoSize? {
+        let sizes = device.activeFormat.supportedMaxPhotoDimensions.map { DeskPhotoSize(width: Int($0.width), height: Int($0.height)) }
+        guard let largest = DeskPhotoSize.largest(of: sizes) else { return nil }
+        if Int(output.maxPhotoDimensions.width) != largest.width || Int(output.maxPhotoDimensions.height) != largest.height {
+            output.maxPhotoDimensions = CMVideoDimensions(width: Int32(largest.width), height: Int32(largest.height))
+        }
+        return largest
+    }
+
+    /// Lý do là thông điệp của framework, không có nội dung hồ sơ.
+    private nonisolated static func note(_ error: Error) {
+        guard let failure = error as? ObjCFailure else { return }
+        ContinuityMenu.note("camera tren ban: loi \(failure.name): \(failure.reason)")
     }
 
     private func applyRotation() {
@@ -272,10 +311,6 @@ final class DeskCameraController: ObservableObject {
     /// Lấy một ảnh từ photo output, không chụp màn hình preview.
     func capturePhoto() async throws -> Data {
         guard isLive, let device, device.isConnected, !device.isSuspended else { throw DeskCameraError.unavailable }
-        let settings = AVCapturePhotoSettings()
-        settings.maxPhotoDimensions = output.maxPhotoDimensions
-        settings.flashMode = .off
-        settings.photoQualityPrioritization = device.activeFormat.isHighPhotoQualitySupported ? .quality : .balanced
         let output = output, queue = queue
         return try await withCheckedThrowingContinuation { continuation in
             let request = PhotoRequest(continuation)
@@ -285,9 +320,33 @@ final class DeskCameraController: ObservableObject {
                 }
             }
             requests.append(request)
-            queue.async { output.capturePhoto(with: settings, delegate: request) }
+            queue.async { Self.capture(output, device: device, request: request) }
             // Thiết bị mất giữa chừng có thể không bao giờ gọi lại; không được khóa nút chụp mãi.
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { request.finish(.failure(DeskCameraError.timedOut)) }
+        }
+    }
+
+    /// Dựng settings từ format đang hoạt động ngay trước khi chụp, trên cùng hàng đợi với phiên chụp.
+    private nonisolated static func capture(_ output: AVCapturePhotoOutput, device: AVCaptureDevice, request: PhotoRequest) {
+        guard output.connection(with: .video)?.isActive == true else {
+            return request.finish(.failure(DeskCameraError.unavailable))
+        }
+        do {
+            var issued = false
+            try ObjCExceptions.catching {
+                guard let size = matchOutput(output, to: device) else { return }
+                let settings = AVCapturePhotoSettings()
+                settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(size.width), height: Int32(size.height))
+                let wanted: AVCapturePhotoOutput.QualityPrioritization = device.activeFormat.isHighPhotoQualitySupported ? .quality : .balanced
+                settings.photoQualityPrioritization = wanted.rawValue <= output.maxPhotoQualityPrioritization.rawValue
+                    ? wanted : output.maxPhotoQualityPrioritization
+                output.capturePhoto(with: settings, delegate: request)
+                issued = true
+            }
+            if !issued { request.finish(.failure(DeskCameraError.noPhoto)) }
+        } catch {
+            note(error)
+            request.finish(.failure(error))
         }
     }
 

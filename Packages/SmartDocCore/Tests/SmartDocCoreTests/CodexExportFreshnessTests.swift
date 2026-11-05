@@ -33,8 +33,17 @@ import Testing
         let batch=try await store.createBatch(name:"SYNTHETIC-BEFORE")
         let marked=try await store.markExported(batch.id,revision:batch.revision)
         let edited=try await store.renameBatch(batch.id,name:"SYNTHETIC-AFTER")
-        try #require(Int(marked.exportedAt!.timeIntervalSince1970)==Int(edited.updatedAt.timeIntervalSince1970), "Control: both operations occurred in the same second")
+        #expect(edited.revision > marked.revision)
+        // Reproduce dates that collide after ISO-8601 persistence without racing the wall clock.
+        // Preserve the actual revisions written by the store; only fixture timestamps change.
+        let manifest=root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        var persisted=try #require(JSONSerialization.jsonObject(with:Data(contentsOf:manifest)) as? [String:Any])
+        persisted["exportedAt"]="2024-01-02T03:04:05Z"
+        persisted["updatedAt"]="2024-01-02T03:04:05Z"
+        try JSONSerialization.data(withJSONObject:persisted,options:[.sortedKeys]).write(to:manifest,options:.atomic)
         let reloaded=try await store.batch(batch.id)
+        #expect(reloaded.exportedAt == reloaded.updatedAt, "Control: persisted dates have equal second precision")
+        #expect(reloaded.revision == edited.revision)
         #expect(reloaded.name == "SYNTHETIC-AFTER")
         #expect(reloaded.changedSinceExport, "Persisting dates must not erase same-second edits")
     }

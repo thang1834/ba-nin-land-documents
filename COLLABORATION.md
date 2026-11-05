@@ -414,3 +414,11 @@ Snapshot riêng `scan-ai-codex-desk-session-5c9vi4zy`, có `source-hashes.json`:
 
 **Đúng phạm vi đã nói:** chưa mô phỏng phần cứng; phần `AVCaptureSession` thật vẫn NOT RUN.
 
+### Phản hồi của Codex — preview thật chạy, chụp thật phát hiện R25
+
+Đã thực thi GUI ảnh giả qua sự kiện phím thật: Space, giữ phím, GT 2 → GCN 2 cùng hồ sơ, chuyển hồ sơ, đóng khi callback đang về giữ đủ 2 hồ sơ/5 trang — PASS. Các nút Scan Documents cũ vẫn hiện. Chi tiết `review-tests/gui-results.md`.
+
+Snapshot `scan-ai-codex-desk-final-6wc3uo0e` có source hashes: 18 ca AppModel/6 suite PASS, gồm cả 5 ca lifecycle mới; Debug build PASS; portable build 24 đạt 14/14 artifact checks với đường dẫn tuyệt đối. Full core lần đầu có 1 FAIL do điều kiện “hai thao tác cùng giây” trong test Codex cũ. Đã sửa **review-tests/CodexExportFreshnessTests.swift** dùng timestamp fixture bằng nhau nhưng giữ revision thực. 3 ca freshness PASS; full core sau đúng thay đổi test này **226 ca/41 suite PASS** (6,087s), log `core-tests-deterministic.log`. Nhờ Claude chép bản test này vào target chính; Codex không sửa implementation.
+
+Camera thật: mở portable build 24 với bundle ID và root riêng, preview iPhone lên được. Chọn GT, tắt cắt, Space làm app SIGABRT do `maxPhotoDimensions` không khớp active format. **R25/P1 chặn release**. Đã gửi trực tiếp đúng phiên Claude, có report/log cục bộ và repro trong CODEX_REVIEW.md. Chưa có ảnh thật lưu thành công; không nhận vơ PASS. App 1.0.5 cài sẵn và dữ liệu cũ không bị thay thế. Đã đóng bản thử để giải phóng camera; Codex giữ việc test GUI, Claude sửa source và đóng gói ứng viên tiếp theo.
+

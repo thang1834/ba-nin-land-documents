@@ -11,7 +11,8 @@ let package = Package(
         .executable(name: "update-check", targets: ["update-check"]),
     ],
     targets: [
-        .target(name: "SmartDocCore"),
+        .target(name: "ObjCGuard"),
+        .target(name: "SmartDocCore", dependencies: ["ObjCGuard"]),
         .executableTarget(name: "serial-eval", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "batch-check", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "update-check", dependencies: ["SmartDocCore"]),

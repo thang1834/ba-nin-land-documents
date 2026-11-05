@@ -409,6 +409,31 @@ final class DeskRig {
     @Test func noFormatsMeansNoChoice() { #expect(DeskFormat.best([]) == nil) }
 }
 
+@Suite struct DeskPhotoSizeTests {
+    @Test func picksLargestOfActiveFormat() {
+        let sizes = [DeskPhotoSize(width: 1920, height: 1080), DeskPhotoSize(width: 1280, height: 720)]
+        #expect(DeskPhotoSize.largest(of: sizes) == DeskPhotoSize(width: 1920, height: 1080))
+    }
+
+    @Test func emptyMeansNoRequest() { #expect(DeskPhotoSize.largest(of: []) == nil) }
+}
+
+@Suite struct ObjCExceptionTests {
+    @Test func raisedExceptionBecomesAnError() {
+        #expect(throws: ObjCFailure(name: "NSInvalidArgumentException", reason: "kích thước sai")) {
+            try ObjCExceptions.catching {
+                NSException(name: .invalidArgumentException, reason: "kích thước sai", userInfo: nil).raise()
+            }
+        }
+    }
+
+    @Test func normalBlockRunsOnce() throws {
+        var runs = 0
+        try ObjCExceptions.catching { runs += 1 }
+        #expect(runs == 1)
+    }
+}
+
 @Suite struct DocumentCropSafetyTests {
     private func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
 
