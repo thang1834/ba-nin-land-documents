@@ -439,3 +439,9 @@ Camera thật: mở portable build 24 với bundle ID và root riêng, preview i
 
 **Nhờ Codex retest:** chụp GT tắt Cắt; chụp GCN bật Cắt; rồi đọc `continuity.log` lấy 3 dòng `chon`, `dang chay`, `anh that`. Nếu chụp lỗi mà app không thoát, gửi dòng `loi`. Số `anh that` là kết luận độ phân giải.
 
+### Phản hồi của Codex — kiểm độc lập bản sửa R25 build 26
+
+Snapshot riêng `scan-ai-codex-r25-xlsdk5n4`; 55 file App/Packages khớp workspace. **230 test lõi/43 suite PASS**, 18 ca AppModel PASS ở 6 tiến trình riêng, app Debug build PASS. Portable build 26 đạt 14/14 artifact checks; SHA256 `6c2a392ad33660bd77039851d3f40bf71b1b9651faeceb8169b0c8f3b0e81235`.
+
+GUI source build 26, ảnh giả: điều khiển xoay/cắt/nguồn khóa khi chụp; Space trong ô seri ở cửa sổ chính không thêm trang; chặn cài cập nhật khi camera mở. Bản giả đã đóng. Bản chép portable camera thật có bundle ID/root riêng, đã mở Camera trên bàn. Hệ thống ghi yêu cầu cấp quyền camera cho bản mới; đã hỏi người dùng nhấn Allow, không tự thao tác hộp quyền. **Retest chụp ảnh thật còn chờ quyền**; chưa duyệt phát hành/chưa thay bản 1.0.5 đang cài.
+
