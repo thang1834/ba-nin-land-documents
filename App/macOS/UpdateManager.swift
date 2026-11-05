@@ -76,7 +76,8 @@ final class UpdateManager: ObservableObject {
     }
 
     private func read(_ url: URL) async throws -> Data {
-        if url.isFileURL { return try Data(contentsOf: url) }
+        // Đọc ngoài luồng chính: file trong Documents có thể phải chờ hộp thoại quyền của macOS.
+        if url.isFileURL { return try await Task.detached { try Data(contentsOf: url) }.value }
         guard url.scheme?.lowercased() == "https" else { throw UpdateError.badScheme }
         let (data, response) = try await Self.session.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
@@ -114,7 +115,7 @@ final class UpdateManager: ObservableObject {
                 let work = try Self.workspace()
                 let local = work.appendingPathComponent("package.zip")
                 if package.isFileURL {
-                    try FileManager.default.copyItem(at: package, to: local)
+                    try await Task.detached { try FileManager.default.copyItem(at: package, to: local) }.value
                 } else {
                     let (tmp, response) = try await Self.session.download(from: package)
                     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
