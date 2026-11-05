@@ -1014,3 +1014,26 @@ enum VNRecognizeTextRequestProbe {
         #expect(try await store.batch(a.id).cases.count == 1)
     }
 }
+
+
+/// Trang nội dung bị quét lên đầu không được cấp tên, kể cả khi đọc rõ một mã đúng dạng.
+@Suite struct CoverCheckTests {
+    @Test func foldsVietnamese() {
+        #expect(CoverCheck.markers(in: "Thửa đất số 12, Tờ bản đồ số 5") == ["thua dat", "to ban do"])
+        #expect(CoverCheck.markers(in: "GIẤY CHỨNG NHẬN QUYỀN SỬ DỤNG ĐẤT").isEmpty)
+    }
+
+    @Test func policyRefusesContentPage() {
+        let list = [SerialCandidate(serial: Serial("AB 123456")!, votes: 8, confidence: 1)]
+        let (status, serial, suggestion) = SerialPolicy.decide(list, contentPage: true)
+        #expect(status == .missing && serial == nil && suggestion == nil)
+        #expect(SerialPolicy.decide(list).0 == .auto)
+    }
+
+    @Test func fakeContentPageIsNotNamed() throws {
+        let page = jpeg(width: 2400, height: 1600, text: "THUA DAT TO BAN DO DIEN TICH AB 123456", scale: 90)
+        let reading = try #require(SerialReader().read(jpeg: page.data))
+        #expect(reading.isContentPage)
+        #expect(reading.status == .missing && reading.serial == nil)
+    }
+}
