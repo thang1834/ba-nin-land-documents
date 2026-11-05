@@ -429,7 +429,7 @@ final class AppModel: ObservableObject {
         let session = DeskSession(
             plan: plan,
             capture: capture ?? { try await camera.capturePhoto() },
-            process: process ?? { data in try await camera.processor(data) },
+            prepare: { process ?? camera.processor },
             save: { [unowned self] page, target in try await saveDeskPage(page, to: target) },
             abandon: { [unowned self] shot in
                 failedScans.append(FailedScan(pages: [shot.page], target: shot.target, sources: []))
@@ -439,11 +439,13 @@ final class AppModel: ObservableObject {
     }
 
     /// Đợi ảnh đang đi. Ảnh chưa lưu được chuyển sang danh sách bản quét chưa lưu, không bị mất.
-    func closeDesk() async {
-        guard let session = desk else { return }
-        await session.finish()
+    /// Cửa sổ cũ đóng muộn truyền đợt của nó, để không đóng nhầm đợt vừa mở.
+    func closeDesk(_ session: DeskSession? = nil) async {
+        guard let current = session ?? desk, desk === current else { return }
+        await current.finish()
+        guard desk === current else { return }
         deskCamera.stop()
-        if desk === session { desk = nil }
+        desk = nil
     }
 
     var deskRecord: CaseRecord? {

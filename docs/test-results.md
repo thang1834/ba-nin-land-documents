@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 225 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 226 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -83,6 +83,8 @@ Chưa có ảnh thật nào từ iPhone. Mọi kết quả dưới đây dùng n
 | Giấy ra ngoài khung | PASS, giữ toàn ảnh |
 | Cửa sổ dựng ngoài màn hình với nguồn giả | PASS, có thumbnail, số trang, thông báo đã lưu |
 | Cập nhật khi đang mở camera | PASS, bị chặn |
+| Đóng cửa sổ khi macOS đang hỏi quyền camera | PASS, không mở lại camera |
+| Đổi xoay hoặc cắt sau khi bấm chụp | PASS, ảnh đó giữ lựa chọn lúc bấm |
 
 Đo thiết bị bằng AVFoundation, phiên chụp chưa chạy: cả 8 format của iPhone và Desk View đều công bố tối đa 1920×1440 (2,8 MP), không format nào hỗ trợ ảnh chất lượng cao. Kích thước ảnh thật ghi vào `continuity.log` sau lần chụp đầu tiên. Kết luận độ phân giải: NOT RUN.
 

@@ -60,10 +60,15 @@ final class DeskRig {
             abandon: { [unowned self] in abandoned.append($0) })
     }
 
+    /// Đợi theo đồng hồ thật: máy bận thì đếm vòng lặp sẽ thoát trước khi ảnh lưu xong.
     func idle() async {
-        for _ in 0..<2000 {
-            if session.phase != .capturing && session.phase != .saving { return }
-            await Task.yield()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while session.phase == .capturing || session.phase == .saving {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("Lượt chụp không xong sau 10 giây, phase \(session.phase)")
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(1))
         }
     }
 
@@ -72,6 +77,7 @@ final class DeskRig {
     @discardableResult
     func shot() async -> Bool {
         let started = session.shoot()
+        #expect(started, "Nút chụp phải sẵn sàng, phase \(session.phase)")
         await idle()
         return started
     }
@@ -105,6 +111,33 @@ final class DeskRig {
         chosen.show(.gcn)
         chosen.nextCase()
         #expect(chosen.target == .newCaseFromGT(batchID: b), "Choosing GT before the first page sticks for later cases")
+    }
+
+    @Test func settingsAreFixedWhenShutterIsPressed() async throws {
+        // Đổi xoay hoặc cắt khi ảnh đang về không được ảnh hưởng ảnh đó.
+        let rig = try await DeskRig()
+        var rotation = 0
+        var used: [Int] = []
+        let camera = rig.camera
+        let store = rig.store
+        let session = DeskSession(
+            plan: DeskPlan(batchID: rig.batchID),
+            capture: { try await camera.capture() },
+            prepare: {
+                let chosen = rotation
+                return { @MainActor _ in
+                    used.append(chosen)
+                    return PagePayload(jpeg: Data([1]), width: 3, height: 4)
+                }
+            },
+            save: { try await store.commit(pages: [$0], to: $1) },
+            abandon: { _ in })
+        camera.heldBack = true
+        #expect(session.shoot())
+        rotation = 90
+        camera.release()
+        await session.finish()
+        #expect(used == [0])
     }
 
     @Test func severalShotsStayInOneCaseUntilNextCase() async throws {

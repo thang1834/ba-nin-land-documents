@@ -135,14 +135,14 @@ struct DeskView: View {
         }
         .background(DeskKeyCatcher { session.shoot() })
         .task {
-            guard model.deskUsesCamera else { return }
+            guard model.deskUsesCamera, model.desk === session else { return }
             camera.onAvailability = { [weak session] live in
                 if live { session?.cameraDidReturn() } else { session?.cameraDidDisappear() }
             }
             session.cameraDidDisappear()
             await camera.start()
         }
-        .onDisappear { Task { await model.closeDesk() } }
+        .onDisappear { Task { await model.closeDesk(session) } }
         .onChange(of: session.savedCount) { NSSound(named: "Tink")?.play() }
         .onChange(of: session.phase) { _, phase in
             if phase == .unsaved { NSSound.beep() }
@@ -156,8 +156,11 @@ struct DeskView: View {
                 ForEach(camera.devices) { Text($0.name).tag($0.id) }
             }
             .frame(maxWidth: 300)
+            .disabled(session.isShotInFlight)
             Button { camera.turn() } label: { Label("Xoay", systemImage: "rotate.right") }
+                .disabled(session.isShotInFlight)
             Toggle("Cắt theo giấy", isOn: $camera.autoCrop)
+                .disabled(session.isShotInFlight)
                 .help("Tắt để giữ toàn bộ khung hình. Khi không chắc, app luôn giữ toàn ảnh.")
             Spacer()
             if let size = camera.photoSize {
@@ -254,14 +257,14 @@ struct DeskView: View {
                 Button("Xóa trang \(pages.count)", role: .destructive) {
                     model.delete(record, inBatch: session.plan.batchID, kind: session.plan.kind, page: last)
                 }
-                .disabled(session.phase == .capturing || session.phase == .saving)
+                .disabled(session.isShotInFlight)
             }
             Divider()
             Button { session.nextCase() } label: {
                 Label("Hồ sơ tiếp theo", systemImage: "arrow.right.circle").frame(maxWidth: .infinity)
             }
             .controlSize(.large)
-            .disabled(record == nil || session.phase == .capturing || session.phase == .saving || session.phase == .unsaved)
+            .disabled(record == nil || session.isShotInFlight || session.phase == .unsaved)
             Button { Task { await model.closeDesk() } } label: {
                 Text("Kết thúc").frame(maxWidth: .infinity)
             }

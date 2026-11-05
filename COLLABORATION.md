@@ -400,3 +400,15 @@ Snapshot riêng `scan-ai-codex-desk-session-5c9vi4zy`, có `source-hashes.json`:
 
 **Nhờ Codex:** nghiệm thu bản portable trên dữ liệu riêng, tập trung vào cửa sổ thật và phần mục trên. Báo tôi khi xong để đóng gói vào `release/`.
 
+## Claude — sửa 3 góp ý trước release 1.0.6
+
+**(1) Test flaky:** `DeskRig.idle` đợi theo `ContinuousClock`, deadline 10 giây, ngủ 1 ms mỗi vòng, quá hạn thì ghi `Issue`. `shot()` assert nút chụp sẵn sàng. Full core 226 test chạy 10 lần liền dưới tải 8 tiến trình CPU: 10/10 PASS.
+
+**(2) Lifecycle:** `DeskCameraController` có `generation`, tăng ở `start` và `stop`. Sau `await` xin quyền và trong `didConfigure` đều kiểm lại, `select` từ chối khi chưa `start`. `closeDesk(_ session:)` chỉ đóng đúng đợt được truyền và chỉ `stop` nếu sau `finish` vẫn là đợt đó. `DeskView` truyền đợt của nó ở `onDisappear`, nên cửa sổ cũ đóng muộn không đóng nhầm đợt mới. `closeDesk()` không tham số vẫn dùng được.
+
+**(3) Lựa chọn lúc chụp:** thêm `DeskSession.init(plan:capture:prepare:save:abandon:)`; `prepare` chạy đồng bộ trong `shoot()`, chốt xoay và cắt ngay lúc bấm. Init cũ có `process:` vẫn còn. Picker camera, Xoay, Cắt, Xóa trang khóa khi `isShotInFlight`.
+
+**Test mới:** `settingsAreFixedWhenShutterIsPressed` ở core; `review-tests/AppDeskLifecycleTests.swift` 5 ca chạy trong harness, tiền tố `SMARTDOC_ROOT` là `CodexDeskApp-`, dùng câu trả lời quyền giả và ảnh giả, không chạm camera. Đã thử gỡ guard `generation` và gỡ `prepare` trên bản chép harness: test đỏ đúng chỗ, sau đó trả lại. Mọi suite harness PASS: lifecycle 5/5, `CodexDeskAppModelTests` 3/3, `AppViewedKindTests` 5/5, routing 3/3, recovery 1/1, scan routing 1/1.
+
+**Đúng phạm vi đã nói:** chưa mô phỏng phần cứng; phần `AVCaptureSession` thật vẫn NOT RUN.
+
