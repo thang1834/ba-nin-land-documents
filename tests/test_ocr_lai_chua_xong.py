@@ -133,7 +133,7 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     capsys.readouterr()
     b5.main()
     out = capsys.readouterr().out
-    assert 'Data gốc 5 dòng' in out and 'loại bỏ 2' in out and 'không thấy JSON' not in out, out[-1500:]
+    assert 'BIEU 01 5 dòng' in out and 'loại bỏ 2' in out and 'không thấy JSON' not in out, out[-1500:]
 
     monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dia-ban', 't/p', '--dot', PHIEN, '--phan-tich-lai'])
     b4.main()                                                                          # phân tích lại giữ số dòng đã đánh tiếp
@@ -204,7 +204,7 @@ def test_rv4_dong_cu_da_ra_soat_thi_giu_va_canh_bao(b4, dia_ban_tam, monkeypatch
     b5.main()
     out = capsys.readouterr().out
     assert '3 dòng của lần OCR trước của hồ sơ đã OCR lại vẫn được xuất' in out and all(f'↳ HS1#{i}' in out for i in (1, 2, 3)) and 'không thấy JSON' not in out, out
-    assert 'Data gốc 7 dòng' in out, out[-800:]
+    assert 'BIEU 01 7 dòng' in out, out[-800:]
 
 
 def test_rv4_ocr_lai_xong_ma_noi_bang_hong_lan_sau_bu_dong_moi_giu_dong_cu(b4, dia_ban_tam, monkeypatch, capsys):
