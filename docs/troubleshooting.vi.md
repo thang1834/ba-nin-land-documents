@@ -1,0 +1,48 @@
+# Xử lý sự cố
+
+## Menu không có iPhone, hoặc mục quét bị xám
+
+1. Kiểm tra cùng Apple Account, bật Wi-Fi và Bluetooth, iPhone ở gần Mac.
+2. Trong app, nhấn **Không thấy iPhone trong menu?**. Finder mở thư mục `Nhận từ iPhone`.
+3. Trong thư mục đó, bấm chuột phải vào vùng trống → **Insert from iPhone** → **Scan Documents**.
+4. Nhấn Lưu trên iPhone. File về thư mục này sẽ tự vào app, đúng như quét bằng nút.
+
+Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.log`. File chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
+
+## Hồ sơ không có tên
+
+- Mặt ngoài GCN phải là trang đầu tiên của lượt quét. Nếu quét ngược thứ tự, nhấn **Quét lại trang** ở trang 1 hoặc nhập số seri.
+- App không lấy số từ trang nội dung, vì trang đó có các mã khác.
+
+## Quét lên nhầm hồ sơ
+
+Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
+
+## Bản quét chưa lưu được
+
+App hiện thông báo đỏ phía trên và vẫn giữ bản quét. Nhấn **Thử lại**. Nếu ổ đầy, giải phóng dung lượng trước.
+
+## Không xuất được lô
+
+Hộp thoại nêu rõ lý do. Mở từng hồ sơ có dấu cam hoặc đỏ để xử lý. Nếu đã có lô cùng tên ở thư mục xuất, app hỏi trước khi thay; bản cũ vào Thùng rác.
+
+## macOS chặn app trên máy khác
+
+App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **System Settings → Privacy & Security → Open Anyway**. Muốn mở thẳng, cần Developer ID và notarize. Không cần tắt Gatekeeper.
+
+## Không cập nhật được
+
+- Báo không có quyền ghi: chuyển app vào Applications rồi thử lại.
+- Báo gói không hợp lệ: gói bị hỏng hoặc không phải bản do bạn phát hành. App cũ vẫn giữ nguyên.
+- Dữ liệu nằm ngoài app nên không bị ảnh hưởng.
+
+## Ở đâu lưu gì
+
+| Dữ liệu | Vị trí |
+| --- | --- |
+| Lô đang làm | `~/Library/Application Support/SmartDocScanner/Batches` |
+| Lô đã xuất | `~/Documents/SmartDoc` |
+| Thư mục nhận từ Finder | `~/Documents/SmartDoc/Nhận từ iPhone` |
+| Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |
+
+Thư mục lô đang làm không vào Time Machine.

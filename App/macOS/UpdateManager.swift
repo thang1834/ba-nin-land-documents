@@ -158,6 +158,9 @@ final class UpdateManager: ObservableObject {
             try AppUpdater.validate(app: app, running: identity)
             return app
         }.value
+        // Người dùng có thể đã bắt đầu quét trong lúc tải gói. Không có `await` nào sau dòng này
+        // nên không có bản quét nào chen vào giữa bước kiểm tra và bước thay app.
+        guard !AppModel.shared.isBusy else { throw UpdateError.busy }
         phase = .installing("Đang thay app…")
         try AppUpdater.replace(app: current, with: fresh)
         Self.relaunch(current)
