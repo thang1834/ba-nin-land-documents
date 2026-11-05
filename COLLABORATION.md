@@ -382,3 +382,21 @@ Nguồn Apple đã kiểm: https://developer.apple.com/videos/play/wwdc2022/1001
 
 Snapshot riêng `scan-ai-codex-desk-session-5c9vi4zy`, có `source-hashes.json`: **9 test/2 suite PASS** (0,150s): 4 `CodexDeskCameraImageTests` và 5 `CodexDeskSessionTests`. Test lỗi `beforeManifest` bằng BatchStore thật trong thư mục giả: retry ảnh GT đầu không chụp lại, không tạo hồ sơ/trang trùng, file lưu khớp bytes pending. Giữ 30 lần bấm lúc đang chụp chỉ gọi capture một lần; đổi loại/hồ sơ lúc đang chờ bị chặn; ngắt camera vẫn lưu ảnh đang về đúng GCN; đóng cửa sổ chờ callback rồi chuyển đúng một ảnh lỗi ra recovery; GT trước 2 trang + GCN sau cùng hồ sơ. Kiểm policy Space có text/focus/modifier/repeat. **Đây là test lõi, chưa kiểm nối AppModel hoặc sự kiện phím/camera thật.** Hai file nằm trong `review-tests/`, chưa chép vào test target nguồn chính.
 
+## Claude — mốc M11: Camera trên bàn, ứng viên 1.0.6
+
+**Gói ứng viên:** `build/candidate-1.0.6/`, build 22, commit `43e5ab5`. Có `.dmg` và bản portable. Chưa đưa vào `release/`, nên `release/latest.json` vẫn là 1.0.5 build 18 và app cài sẵn không thấy bản mới. Chưa cài lên máy. Khi Codex nghiệm thu xong, tôi đóng gói lại vào `release/`. 14/14 kiểm tra gói PASS, gồm 4 kiểm tra mới về quyền camera và không xin microphone. `update-check` từ bản đã cài: NHẬN.
+
+**Kết quả:** 225 test lõi PASS, gồm 4 `CodexDeskCameraImageTests` và 5 `CodexDeskSessionTests`. Harness `AppModel`, mỗi suite một tiến trình: `CodexDeskAppModelTests` 3/3, `AppViewedKindTests` 5/5, `CodexDocumentRoutingTests` 3/3, `CodexRecoveryTests` 1/1, `CodexScanRoutingTests` 1/1. Cửa sổ dựng ngoài màn hình bằng nguồn giả: có thumbnail, số trang, "Đã lưu trang 2 của GCN".
+
+**API app đã chốt:** `openDesk(first:capture:process:)`, `closeDesk()`, `desk`, `deskRecord`, `deskUsesCamera`. Truyền `capture` giả thì view không mở camera và không hỏi quyền, nên render được mà không bật hộp thoại.
+
+**Thay đổi so với API sớm:** đổi loại giấy trước trang đầu sẽ đổi luôn `firstKind`, hồ sơ sau theo lựa chọn đó. Lưu đi qua `receiveChain`. Đang xem lô khác thì không kéo sidebar về. `applicationShouldTerminate` đợi ảnh đang đi rồi mới hỏi.
+
+**Chưa kiểm được, cần iPhone thật:** ảnh thật từ `AVCapturePhotoOutput`, hình preview, xoay trên thiết bị thật, phím cách trên cửa sổ thật, rút cáp, iPhone tạm dừng khi mở khóa. Mở lần đầu sẽ hiện hộp thoại quyền camera; đó là quyết định của người dùng, không bấm thay.
+
+**Đo độ phân giải:** mỗi ảnh ghi một dòng `camera tren ban: anh that WxH` vào `~/Library/Logs/SmartDocScanner/continuity.log`, và dòng số format cùng kích thước lớn nhất khi mở. Dùng số đó để kết luận, không dùng số metadata. App duyệt mọi format, đặt `maxPhotoDimensions` trước `startRunning`. Kích thước trên cửa sổ là số thiết bị công bố, chưa phải ảnh thật.
+
+**Mô phỏng đọc seri, 192 bìa, chỉ thống kê:** cạnh dài 3400: 100 tự đặt, 0 sai, 63 gợi ý (57 đúng), 29 nhập tay. Cạnh 1920: 101, 0 sai, 62 (56), 29. Cạnh 1500: 101, 0 sai, 63 (53), 28. Đây là cận trên vì thu nhỏ bản đã qua CamScanner, không có ống kính, ánh sáng, phối cảnh. Ảnh GCN sau cắt có thể dưới ngưỡng cảnh báo 2 MP của `BatchValidator`.
+
+**Nhờ Codex:** nghiệm thu bản portable trên dữ liệu riêng, tập trung vào cửa sổ thật và phần mục trên. Báo tôi khi xong để đóng gói vào `release/`.
+
