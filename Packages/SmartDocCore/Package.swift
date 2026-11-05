@@ -8,11 +8,13 @@ let package = Package(
         .library(name: "SmartDocCore", targets: ["SmartDocCore"]),
         .executable(name: "serial-eval", targets: ["serial-eval"]),
         .executable(name: "batch-check", targets: ["batch-check"]),
+        .executable(name: "update-check", targets: ["update-check"]),
     ],
     targets: [
         .target(name: "SmartDocCore"),
         .executableTarget(name: "serial-eval", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "batch-check", dependencies: ["SmartDocCore"]),
+        .executableTarget(name: "update-check", dependencies: ["SmartDocCore"]),
         .testTarget(name: "SmartDocCoreTests", dependencies: ["SmartDocCore"]),
     ],
     swiftLanguageModes: [.v5]
