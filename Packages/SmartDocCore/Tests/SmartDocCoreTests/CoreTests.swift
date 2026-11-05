@@ -960,3 +960,57 @@ enum VNRecognizeTextRequestProbe {
         #expect(try darkShare(image) > 0.85)
     }
 }
+
+
+@Suite struct ScanTargetTests {
+    private func setup() async throws -> (BatchStore, Batch, Batch, UUID) {
+        let store = try BatchStore(root: tempDir())
+        let a = try await store.createBatch(name: "A")
+        let (updated, id) = try await store.addPages(batchID: a.id, caseID: nil, kind: .gcn, images: [jpeg(), jpeg()])
+        let b = try await store.createBatch(name: "B")
+        return (store, updated, b, id)
+    }
+
+    @Test func gtStaysWithItsCaseWhateverIsSelected() async throws {
+        let (store, a, b, id) = try await setup()
+        let result = try await store.commit(pages: [jpeg()], to: .gt(batchID: a.id, caseID: id))
+        #expect(result.caseID == id && !result.needsReading)
+        #expect(try await store.batch(a.id).cases[0].gtPages.count == 1)
+        #expect(try await store.batch(b.id).cases.isEmpty)
+    }
+
+    @Test func recapturingCoverRereads() async throws {
+        let (store, a, _, id) = try await setup()
+        _ = try await store.setSerial(batchID: a.id, caseID: id, serial: Serial("AB 123456"), status: .auto)
+        let cover = a.cases[0].gcnPages[0]
+        let result = try await store.commit(pages: [jpeg()], to: .recapture(batchID: a.id, caseID: id, kind: .gcn, pageID: cover.id))
+        #expect(result.needsReading)
+        #expect(try await store.batch(a.id).cases[0].serial == nil)
+    }
+
+    @Test func recapturingCoverKeepsConfirmedName() async throws {
+        let (store, a, _, id) = try await setup()
+        _ = try await store.setSerial(batchID: a.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed)
+        let cover = a.cases[0].gcnPages[0]
+        let result = try await store.commit(pages: [jpeg()], to: .recapture(batchID: a.id, caseID: id, kind: .gcn, pageID: cover.id))
+        #expect(!result.needsReading)
+        #expect(try await store.batch(a.id).cases[0].serial == Serial("AB 123456"))
+    }
+
+    @Test func recapturingInnerPageDoesNotTouchName() async throws {
+        let (store, a, _, id) = try await setup()
+        _ = try await store.setSerial(batchID: a.id, caseID: id, serial: Serial("AB 123456"), status: .auto)
+        let inner = a.cases[0].gcnPages[1]
+        let result = try await store.commit(pages: [jpeg()], to: .recapture(batchID: a.id, caseID: id, kind: .gcn, pageID: inner.id))
+        #expect(!result.needsReading)
+        #expect(try await store.batch(a.id).cases[0].serialStatus == .auto)
+    }
+
+    @Test func missingCaseFailsWithoutSideEffects() async throws {
+        let (store, a, _, _) = try await setup()
+        await #expect(throws: SmartDocError.caseNotFound) {
+            _ = try await store.commit(pages: [jpeg()], to: .gt(batchID: a.id, caseID: UUID()))
+        }
+        #expect(try await store.batch(a.id).cases.count == 1)
+    }
+}

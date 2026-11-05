@@ -142,19 +142,19 @@ public final class SerialReader: @unchecked Sendable {
                              variantsRun: Self.variants.count, variantsFailed: failed)
     }
 
-    /// Đọc lần lượt các trang, dừng ở trang đầu tiên có ứng viên.
+    private static let unread = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [],
+                                              variantsRun: 0, variantsFailed: 0)
+
+    /// Chỉ trang đầu (mặt ngoài GCN) mới cấp tên. Trang nội dung có mã khác nên không bao giờ
+    /// được dùng thay: bìa trắng hoặc hỏng thì trả về chưa có tên để người dùng xử lý.
     public func read(pages: [CGImage]) -> SerialReading {
-        var last = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [], variantsRun: 0, variantsFailed: 0)
-        for page in pages {
-            last = read(image: page)
-            if !last.candidates.isEmpty { return last }
-        }
-        return last
+        pages.first.map { read(image: $0) } ?? Self.unread
     }
 
-    /// Đọc các trang đã lưu (JPEG hoặc PDF một trang) của GCN.
+    /// Đọc trang bìa đã lưu (JPEG hoặc PDF một trang). Không tải được bìa thì không xét trang sau.
     public func read(files: [URL]) -> SerialReading {
-        read(pages: files.prefix(2).compactMap { ImageTools.loadImage(url: $0, maxEdge: 3400) })
+        guard let cover = files.first, let image = ImageTools.loadImage(url: cover, maxEdge: 3400) else { return Self.unread }
+        return read(image: image)
     }
 
     /// Đọc ảnh JPEG, có thu nhỏ nếu quá lớn.

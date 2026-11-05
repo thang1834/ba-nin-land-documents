@@ -184,29 +184,42 @@ struct StatusBadge: View {
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
 
+    /// Hồ sơ đang chờ GT có thể thuộc lô khác lô đang xem.
     private var caseName: String {
-        guard case .gt(let id) = model.step else { return "" }
-        return model.currentBatch?.cases.first { $0.id == id }?.displayName ?? ""
+        guard case .gt(let batchID, let caseID) = model.step,
+              let batch = model.batches.first(where: { $0.id == batchID }) else { return "" }
+        let name = batch.cases.first { $0.id == caseID }?.displayName ?? ""
+        return batch.id == model.currentBatch?.id ? name : "\(name) (lô \(batch.name))"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.failedScan != nil {
+                HStack {
+                    Label("Bản quét vừa nhận chưa lưu được", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    Spacer()
+                    Button("Thử lại") { model.retryFailedScan() }
+                    Button("Bỏ") { model.discardFailedScan() }
+                }
+            }
             switch model.step {
             case .idle:
                 Text("Bước 1/2: Quét GCN").font(.headline)
-                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true) { model.receive(pasteboard: $0) }
-                Text("Chọn Quét tài liệu trong menu. Camera sẽ mở trên iPhone, quét xong nhấn Lưu.")
+                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
+                Text("Quét mặt ngoài GCN trước để app đọc số seri. Quét xong nhấn Lưu trên iPhone.")
                     .font(.callout).foregroundStyle(.secondary)
+                Button("Không thấy iPhone trong menu?") { model.showInboxInFinder() }
+                    .buttonStyle(.link).font(.callout)
             case .gt:
                 Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true) { model.receive(pasteboard: $0) }
+                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
             case .recapture:
                 Text("Quét lại một trang").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true) { model.receive(pasteboard: $0) }
+                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) })
                     Button("Hủy") { model.cancelStep() }.controlSize(.large)
                 }
             }
@@ -409,7 +422,7 @@ struct CaseDetailView: View {
         case .auto: return "Tự đặt tên. Kiểm tra lại nếu cần."
         case .confirmed: return "Đã xác nhận."
         case .suggested: return "Chưa chắc chắn. Đối chiếu với GCN rồi xác nhận."
-        case .missing: return "Không đọc được. Hãy nhập số seri."
+        case .missing: return "Không đọc được số seri trên trang 1. Hãy nhập tay, hoặc quét lại với mặt ngoài GCN trước."
         }
     }
 

@@ -2,36 +2,87 @@ import AppKit
 import SmartDocCore
 import SwiftUI
 
-/// Nút mở menu Continuity Camera. iPhone chỉ làm camera; không cần cài app.
-///
-/// AppKit thay `importFromDeviceIdentifier` bằng các lựa chọn của iPhone và gọi
-/// `readSelection(from:)` trên responder này khi người dùng nhấn Lưu trên iPhone.
-final class ContinuityButton: NSButton, NSServicesMenuRequestor {
+/// Bộ nhận bản quét. AppKit chỉ bật Continuity Camera cho `NSTextView`, nên dùng một text view
+/// ẩn làm responder. App không hiển thị nội dung của nó; bản quét được lấy ra ngay.
+final class ScanReceiverTextView: NSTextView, NSTextStorageDelegate {
     var onReceive: ((NSPasteboard) -> Bool)?
-
-    override var acceptsFirstResponder: Bool { true }
+    var onFile: ((Data, String) -> Void)?
 
     override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
                                  returnType: NSPasteboard.PasteboardType?) -> Any? {
-        if let returnType, ScanImport.pasteboardTypes.contains(returnType) || NSImage.imageTypes.contains(returnType.rawValue) {
+        if sendType == nil, let returnType, ScanImport.pasteboardTypes.contains(returnType) || NSImage.imageTypes.contains(returnType.rawValue) {
             return self
         }
         return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
 
-    func readSelection(from pasteboard: NSPasteboard) -> Bool {
-        onReceive?(pasteboard) ?? false
+    func prepare() {
+        isRichText = true
+        importsGraphics = true
+        allowsImageEditing = false
+        isEditable = true
+        isSelectable = true
+        drawsBackground = false
+        textStorage?.delegate = self
+        setAccessibilityElement(false)
     }
 
+    override func readSelection(from pboard: NSPasteboard) -> Bool {
+        ContinuityMenu.note("readSelection types=\(pboard.types?.map(\.rawValue) ?? [])")
+        return onReceive?(pboard) ?? false
+    }
+
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        ContinuityMenu.note("readSelection type=\(type.rawValue)")
+        return onReceive?(pboard) ?? false
+    }
+
+    /// Đường dự phòng: bản quét được chèn thành attachment.
+    func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                     range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedAttributes) || editedMask.contains(.editedCharacters), textStorage.length > 0 else { return }
+        var found: [(Data, String)] = []
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, _, _ in
+            guard let attachment = value as? NSTextAttachment else { return }
+            if let wrapper = attachment.fileWrapper, let data = wrapper.regularFileContents {
+                found.append((data, wrapper.preferredFilename ?? "scan"))
+            } else if let data = attachment.image?.tiffRepresentation {
+                found.append((data, "scan.tiff"))
+            }
+        }
+        ContinuityMenu.note("attachment \(found.map(\.0.count))")
+        guard !found.isEmpty else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.textStorage?.setAttributedString(NSAttributedString())
+            found.forEach { self?.onFile?($0.0, $0.1) }
+        }
+    }
+}
+
+/// Nút mở menu Continuity Camera. iPhone chỉ làm camera; không cần cài app.
+final class ContinuityButton: NSButton {
+    let receiver = ScanReceiverTextView(frame: NSRect(x: 0, y: 0, width: 4, height: 4))
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        receiver.prepare()
+        receiver.alphaValue = 0.01
+        addSubview(receiver)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Không dùng") }
+
     @objc func showDeviceMenu() {
-        window?.makeFirstResponder(self)
+        window?.makeFirstResponder(receiver)
         let menu = NSMenu()
         let item = NSMenuItem(title: "Quét từ iPhone", action: nil, keyEquivalent: "")
         item.identifier = NSMenuItem.importFromDeviceIdentifier
         menu.addItem(item)
         menu.delegate = ContinuityMenu.shared
-        if let event = NSApp.currentEvent {
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        if let event = NSApp.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown {
+            NSMenu.popUpContextMenu(menu, with: event, for: receiver)
+        } else {
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 6), in: self)
         }
         ContinuityMenu.log("sau-popup", menu)
     }
@@ -41,33 +92,38 @@ final class ContinuityButton: NSButton, NSServicesMenuRequestor {
 final class ContinuityMenu: NSObject, NSMenuDelegate {
     static let shared = ContinuityMenu()
 
-    static func log(_ tag: String, _ menu: NSMenu) {
-        guard ProcessInfo.processInfo.environment["SMARTDOC_DIAG"] != nil else { return }
-        let items = menu.items.map { item -> String in
-            let subs = item.submenu?.items.map { "\($0.title)[\($0.isEnabled),\($0.action.map { NSStringFromSelector($0) } ?? "-")]" } ?? []
-            return "\(item.title)|id=\(item.identifier?.rawValue ?? "-")|on=\(item.isEnabled)|subs=\(subs)"
+    /// Nhật ký chẩn đoán Continuity Camera. Chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
+    private static let logURL: URL = {
+        let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Logs/SmartDocScanner")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("continuity.log")
+    }()
+
+    static func note(_ text: String) {
+        let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(text)\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: logURL) {
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+            try? handle.close()
+        } else {
+            try? line.write(to: logURL)
         }
-        FileHandle.standardError.write(Data("[diag] \(tag): \(items)\n".utf8))
+    }
+
+    static func log(_ tag: String, _ menu: NSMenu) {
+        let items = menu.items.map { item in "\(item.identifier?.rawValue ?? "-")|on=\(item.isEnabled)|sub=\(item.submenu?.items.count ?? 0)" }
+        note("\(tag): \(items)")
     }
 
     func menuWillOpen(_ menu: NSMenu) { Self.log("mo-menu", menu) }
-    func menuNeedsUpdate(_ menu: NSMenu) { Self.log("cap-nhat", menu) }
-
-    /// SwiftUI dựng lại menu chính nhiều lần, nên kiểm tra lại mỗi khi app cập nhật.
-    static func keepInstalled() {
-        NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { install() }
-        }
-    }
-
-    @MainActor private static func install() {
+    /// Thêm vào menu Tệp. SwiftUI có thể dựng lại menu, nên gọi lại mỗi khi app được kích hoạt.
+    @MainActor static func install() {
         guard let file = NSApp.mainMenu?.items.compactMap(\.submenu).first(where: { $0.items.contains { $0.title == "Lô mới" } }) else { return }
         guard file.item(withIdentifier: NSMenuItem.importFromDeviceIdentifier) == nil else { return }
         let item = NSMenuItem(title: "Quét từ iPhone", action: nil, keyEquivalent: "")
         item.identifier = NSMenuItem.importFromDeviceIdentifier
-        file.insertItem(item, at: 3)
-        file.delegate = shared
-        log("cai-menu-chinh", file)
+        file.insertItem(item, at: min(3, file.numberOfItems))
     }
 }
 
@@ -82,9 +138,10 @@ struct ContinuityScanButton: NSViewRepresentable {
     let symbol: String
     let prominent: Bool
     let onReceive: (NSPasteboard) -> Bool
+    let onFile: (Data, String) -> Void
 
     func makeNSView(context: Context) -> ContinuityButton {
-        let button = ContinuityButton()
+        let button = ContinuityButton(frame: .zero)
         button.bezelStyle = .push
         button.controlSize = .large
         button.imagePosition = .imageLeading
@@ -100,7 +157,8 @@ struct ContinuityScanButton: NSViewRepresentable {
         button.title = title
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         button.keyEquivalent = prominent ? "\r" : ""
-        button.onReceive = onReceive
+        button.receiver.onReceive = onReceive
+        button.receiver.onFile = onFile
         button.setAccessibilityLabel(title)
     }
 

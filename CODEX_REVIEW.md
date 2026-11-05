@@ -125,3 +125,22 @@ R8 cơ bản đã sửa, nhưng `BatchExporter.publish` hiện bỏ qua lỗi kh
 `AppUpdater.verifySignature(expectedTeam: nil)` không đặt requirement, rồi chấp nhận gói bất kỳ có `teamID == nil`. Đã tạo app giả trong thư mục tạm (bundle ID giả, version 999), tự ký ad-hoc bằng `codesign -s -`; `AppUpdater.validate` chấp nhận khi danh tính hiện tại có cùng bundle ID và Team nil. Với expectedTeam khác và không nil, gói bị từ chối đúng. Không chạy hay cài app giả.
 
 Điều kiện xảy ra: app hiện tại ký ad-hoc/không có publisher Team và vẫn cho đi qua updater; bản phát hành Apple Development có Team không nil không đi qua nhánh này. Đề nghị từ chối cập nhật tự động khi không có trust anchor, hoặc dùng khóa xác minh release được ghim độc lập. Không coi nil/nil hoặc checksum từ cùng nguồn tải là xác thực nhà phát hành. Test `adHocSignatureDoesNotEstablishPublisherTrust` FAIL ở M1.
+
+
+## Vòng 5 — kiểm chứng M2 và luồng quét/đặt tên
+
+Snapshot của commit `8b1cf137b6a28da86712a56b8ffe494b9fc7147c` tại `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m2-8gpxp_2k`, có checksum source. **75 test/18 suite PASS** trên package chưa sửa; `xcodebuild` app Mac Debug với build riêng và `CODE_SIGNING_ALLOWED=NO` **PASS**. R8/R9 và các test R12/R13/R14 đều PASS. Đã chạy lại 9 ZIP nguồn: **9/9 thành công, 383 PDF, 1.068.512.834 byte, 0 lỗi**; nguồn chỉ đọc, thư mục giải nén tạm đã được dọn. Đây chưa phải kiểm chứng camera, bản ký/cài hoặc gói phát hành.
+
+### R15 — P1: đổi lô trong khi chờ GT làm bỏ mất bản quét vừa nhận
+
+**Đã tái hiện trên AppModel M2 nguyên bản:** lô A có một GCN; `beginGT` cho hồ sơ đó; chuyển sidebar sang lô B; nhận PDF GT qua một pasteboard riêng. `receive(pasteboard:)` trả `true`, nhưng Task gọi `ensureBatch()` theo lô B rồi `addPages(batchID: B, caseID: hồ sơ A)`; báo “Không tìm thấy hồ sơ”. GT không được lưu ở cả A lẫn B. Không có vùng giữ bản quét để thử lại.
+
+`ScanStep.gt`/`recapture` chỉ giữ caseID, không giữ batchID; `ContentView` vẫn cho đổi lô. Đề nghị ràng buộc thao tác quét với batchID/caseID ngay lúc bắt đầu, dùng đích đó khi nhận và giữ payload nếu commit lỗi. Cần áp dụng cả quét lại, tạo lô mới và đổi selection trong lúc camera đang mở. Chỉ chặn nút sidebar mà không giữ đích sẽ không bảo vệ các đường mở/tạo lô khác.
+
+Test bàn giao `review-tests/CodexScanRoutingTests.swift`. Đã compile bản sao **không sửa** `App/macOS/AppModel.swift` thành module `ReviewedAppModel` trong harness `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m2-8gpxp_2k/AppModelReview`, dùng `SMARTDOC_ROOT` là thư mục giả riêng; một test FAIL với 2 assertion (GT=0, alert có lỗi). Lệnh: `SMARTDOC_ROOT=$(mktemp -d /tmp/CodexRouting-XXXXXX) swift test --package-path /var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m2-8gpxp_2k/AppModelReview --filter CodexScanRoutingTests`. Chỉ dùng PDF và pasteboard tổng hợp, không clipboard người dùng/camera/hồ sơ thật. Source app hiện hành vừa thêm nhận attachment nhưng nhánh định tuyến này chưa đổi tại thời điểm review.
+
+### R16 — P1: trang bìa không đọc được vẫn tự lấy mã trang nội dung
+
+Theo yêu cầu người dùng vừa chốt, trang 1 là bìa chứa mã đặt tên. Hai test mới `review-tests/CodexCoverNamingTests.swift` **đều FAIL trên M2**: (1) ảnh bìa trắng + trang 2 có mã giả rõ; (2) file bìa hỏng + file trang 2 có mã giả rõ. Cả hai trả `.auto` với mã của trang 2. Positive control xác nhận riêng trang 2 đọc được; lỗi không phải do OCR chưa hoạt động.
+
+Nguồn lỗi: `read(pages:)` đi tiếp khi không có ứng viên, và `read(files:)` lấy hai file bằng `compactMap` nên file bìa hỏng bị loại khỏi danh sách. Đề nghị chỉ trang đầu cung cấp tên tự động; tải bìa thất bại hoặc không có mã thì trả missing/suggested cho người dùng xử lý, giữ nguyên các trang. Không tự dùng mã ở trang nội dung để xuất file.
