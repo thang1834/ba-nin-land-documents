@@ -137,11 +137,15 @@ def _cau_hinh():
 
 
 def ma_xa(dia_chi):
-    """Mã ĐVHC cấp xã (cột B): địa bàn có mã cố định (config.DIA_CHI_2_CAP, ví dụ Cẩm Lý 07519) → mã đó; không thì tra theo phường
-    trong địa chỉ (chuan_hoa — bảng 2 cấp Việt Yên); không tra được → ''."""
-    cfg = _cau_hinh()
-    if cfg and cfg.get('ma_xa'):
-        return str(cfg['ma_xa'])
+    """Mã ĐVHC cấp xã (cột B): địa bàn đã khai mã (data/<tỉnh>/<xã>/dia_ban.json, nút ✎ Mã xã ở thanh bên; dự phòng
+    config.DIA_CHI_2_CAP — config.doc_ma_xa, ví dụ Cẩm Lý 07519) → mã đó; không thì tra theo phường trong địa chỉ (chuan_hoa — bảng
+    2 cấp Việt Yên); không tra được → ''."""
+    try:
+        ma = config.doc_ma_xa()
+    except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
+        ma = ''
+    if ma:
+        return ma
     try:
         return chuan_hoa(dia_chi)['ma_xa']
     except (OSError, KeyError, ValueError):
