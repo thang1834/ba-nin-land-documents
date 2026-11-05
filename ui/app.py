@@ -108,11 +108,16 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
     vertical-align: -3px; font-variation-settings: 'FILL' 0, 'wght' 300; }
 :is(.st-key-o_xa, .st-key-o_thon) { position: relative; }
 :is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) { position: absolute; top: -3px; right: 0; width: auto; z-index: 1; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button { min-height: 0; height: 24px; padding: 0 8px 0 6px;
-    border-radius: 999px; color: #5d5d5d; gap: 2px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button p { font-size: 12px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) [data-testid="stIconMaterial"] { font-size: 15px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) button:hover { background: #ececec; color: #0d0d0d; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button { min-height: 0;
+    height: 24px; padding: 0 8px 0 6px; border-radius: 999px; color: #5d5d5d; gap: 2px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button p { font-size: 12px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) [data-testid="stIconMaterial"] {
+    font-size: 15px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button:hover { background: #ececec;
+    color: #0d0d0d; }
+.st-key-o_ma_xa { margin-top: -8px; gap: 4px; }
+.st-key-o_ma_xa [data-testid="stCaptionContainer"] p { font-size: 12px; color: #8f8f8f; margin: 0; }
+.st-key-o_ma_xa .st-key-ma_xa_mo { width: auto; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] div:has(> button) { background: #f4f4f4;
     border-radius: 999px; padding: 4px; gap: 4px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 40px; border: none;
@@ -314,6 +319,33 @@ def _ten_go(s):
     return s, all(c.isalnum() or c in KY_TU_TEN for c in s)
 
 
+@st.dialog('Mã xã', icon=':material/edit:')
+def _hop_ma_xa():
+    """Hộp thoại mở từ nút ✎ Sửa ở dòng "Mã xã" dưới ô Phường / xã (05/11/2026): một ô mã đơn vị hành chính cấp xã (5 chữ số, giữ số 0
+    đầu — Cẩm Lý 07519) → data/<tỉnh>/<xã>/dia_ban.json (config.luu_ma_xa). Máy dùng mã này điền cột B báo cáo BIEU 01 và đặt mã hồ sơ
+    CHUACOGIAY_<mã xã>_<tờ>_<thửa> cho đơn đăng ký chưa có GCN. Chế độ kho cũng ghi file trên máy (như thon.json)."""
+    hien = config.doc_ma_xa()
+    st.caption('Mã đơn vị hành chính cấp xã sau sáp nhập, đúng 5 chữ số (Cẩm Lý `07519`). Máy điền vào cột B *Mã ĐVHC cấp xã* của báo cáo '
+               'BIEU 01 và dùng đặt mã hồ sơ `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` cho đơn đăng ký chưa có GCN.')
+    if st.session_state.get('ma_xa_o_cua') != (config.DIA_BAN, hien):     # gán trước khi vẽ ô (chú thích ở _chon_tdp); mở lại hộp → mã đang có
+        st.session_state['ma_xa_o'] = hien
+        st.session_state['ma_xa_o_cua'] = (config.DIA_BAN, hien)
+    ma = (st.text_input('Mã xã', key='ma_xa_o', placeholder='', max_chars=5) or '').strip()
+    loi = config.loi_ma_xa(ma) if ma else ''
+    if loi:
+        st.error(loi)
+    o_luu, o_huy = st.columns(2)
+    if o_luu.button('Lưu', key='ma_xa_luu', type='primary', width='stretch', disabled=not ma or bool(loi) or runner.is_running()):
+        try:
+            config.luu_ma_xa(ma)
+        except (ValueError, OSError) as e:
+            st.error(thong_bao.cau_loi(e))
+        else:
+            st.rerun()
+    if o_huy.button('Hủy', key='ma_xa_huy', width='stretch'):
+        st.rerun()
+
+
 @st.dialog('Thêm địa bàn', icon=':material/add_location_alt:')
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ Thêm ở hàng nhãn ô Phường / xã. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
@@ -322,9 +354,13 @@ def _hop_them_dia_ban(ds, tren_kho):
     làm ở trang Quản trị kho), đã gửi rồi thì báo đang chờ; không gửi được (Gmail chưa được chia sẻ kho) thì ghi điều cần nhắn."""
     tinh, ok_tinh = _ten_go(st.text_input('Tỉnh / thành phố', placeholder='Bắc Ninh', key='dia_ban_tinh'))
     phuong, ok_phuong = _ten_go(st.text_input('Phường / xã', placeholder='Việt Yên', key='dia_ban_phuong'))
+    ma_xa_moi = (st.text_input('Mã xã (5 chữ số, bỏ trống nếu chưa biết)', placeholder='', key='dia_ban_ma_xa', max_chars=5) or '').strip()
     if not (ok_tinh and ok_phuong):
         st.error('Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )')
-    du = ok_tinh and ok_phuong and bool(config.chuan_hoa_ten(tinh) and config.chuan_hoa_ten(phuong))
+    loi_ma = config.loi_ma_xa(ma_xa_moi) if ma_xa_moi else ''
+    if loi_ma:
+        st.error(loi_ma)
+    du = ok_tinh and ok_phuong and not loi_ma and bool(config.chuan_hoa_ten(tinh) and config.chuan_hoa_ten(phuong))
     moi = f'{config.chuan_hoa_ten(tinh)}/{config.chuan_hoa_ten(phuong)}'
     co_san = du and moi in ds
     if tren_kho:
@@ -348,6 +384,8 @@ def _hop_them_dia_ban(ds, tren_kho):
                 else:
                     st.session_state['dia_ban_tu_doi'] = moi
                     config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
+                    if ma_xa_moi:
+                        config.luu_ma_xa(ma_xa_moi)       # file trên máy, như thon.json
                     st.rerun()
         else:
             email = kho_ui.ket_noi()[0].ai.email
@@ -377,7 +415,7 @@ def _hop_them_dia_ban(ds, tren_kho):
     o_tao, o_huy = st.columns(2)
     if o_tao.button('Chuyển sang' if co_san else 'Tạo địa bàn', key='dia_ban_tao', type='primary', width='stretch',
                     disabled=not du or runner.is_running()):
-        moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT)
+        moi = config.tao_dia_ban(tinh, phuong, root=config.DATA_ROOT, ma_xa=ma_xa_moi)
         st.session_state['dia_ban_tu_doi'] = moi
         config.dat_dia_ban(moi, root=config.DATA_ROOT, root_mau=config.MAU_ROOT, luu=True)
         st.rerun()
@@ -423,6 +461,12 @@ def _chon_dia_ban(tren_kho=False):
             chon = st.selectbox('Phường / xã', ds_xa, key='dia_ban_chon', disabled=runner.is_running(),
                                 format_func=lambda d: ten[d][1])
             them = st.button('Thêm', icon=':material/add:', key='dia_ban_them', type='tertiary', disabled=runner.is_running())
+        with st.container(key='o_ma_xa', horizontal=True, vertical_alignment='center'):   # dòng mã ĐVHC cấp xã + nút ✎ Sửa (05/11/2026)
+            ma = config.doc_ma_xa() if hien and hien == chon else ''
+            st.caption(f'Mã xã: {ma}' if ma else 'Mã xã: chưa khai')
+            sua_ma = st.button('Sửa', icon=':material/edit:', key='ma_xa_mo', type='tertiary', disabled=runner.is_running() or not hien)
+        if sua_ma:
+            _hop_ma_xa()
         if loi:
             st.warning(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
                        '"Đăng nhập lại".')

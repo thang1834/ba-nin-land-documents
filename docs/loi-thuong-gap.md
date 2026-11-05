@@ -116,6 +116,7 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 |---|---|
 | `Còn N dòng chưa đạt chuẩn` (Bước 5) | Còn dòng Chưa kiểm hoặc thiếu C/D/I/J; rà soát nốt hoặc chạy `--tach-chua-dat`. Câu có thêm `Trạng thái rà soát không hợp lệ: "Da kiem" ở HS1#1 — chỉ nhận Chưa kiểm / Đã kiểm / Loại bỏ` → ô trạng thái bị dán đè / gõ ngoài danh mục: chọn lại trong ô (trang Rà soát OCR hiện dòng đó như *Chưa kiểm*) |
 | `Mẫu không đạt cổng kiểm` | Mẫu Excel bị đổi sheet/header/công thức dòng 4; dùng mẫu gốc |
+| Cột B *Mã ĐVHC cấp xã* của báo cáo trống; thanh bên ghi *Mã xã: chưa khai* | Địa bàn chưa khai mã xã (và không có trong bảng 2 cấp Việt Yên): bấm **✎ Sửa** ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên, gõ 5 chữ số (Cẩm Lý `07519`) → **Lưu** (ghi `data/<tỉnh>/<xã>/dia_ban.json`), xuất lại Bước 5. Hộp báo `Mã xã "…" không đúng: cần đúng 5 chữ số` → gõ đủ 5 số, giữ số 0 đầu |
 | `✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — thêm thôn bằng nút ✎ Sửa danh sách ở ô Thôn / TDP ở thanh bên` | Báo cáo gom cả xã cần danh sách thôn: thêm ở hộp *Danh sách thôn / TDP*, hoặc liệt kê phiên bằng nhiều `--dot` |
 | `✗ --ca-xa: chưa thôn nào OCR xong — chọn một thôn ở thanh bên và chạy Bước 4 trước` / giao diện `Chưa thôn nào OCR xong — …` | Chưa phiên `ocr_<thôn>` nào có `tong_ket.json`: OCR ít nhất một thôn rồi xuất |
 | `⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: …` (Bước 5 gom) | Không phải lỗi: thôn đó chưa OCR (hoặc Bước 4 chưa chạy xong lần nào); báo cáo gom vẫn xuất các thôn còn lại vào `bao_cao_ocr/` |
