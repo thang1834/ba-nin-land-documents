@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 119 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 131 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -49,7 +49,13 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 | Sai SHA-256 | Từ chối, bản cũ giữ nguyên |
 | Thay app thật 1.0.0 lên 1.0.1 | Thay xong, chữ ký hợp lệ, mở được, bản sao lưu tự dọn |
 
-Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
+Bấm nút Cập nhật trong giao diện, qua Accessibility:
+
+| Ca | Kết quả |
+| --- | --- |
+| Sheet hiện phiên bản và ghi chú | PASS |
+| 1.0.0 lên 1.0.1 trên bản cài | Thay được, nhưng không tự mở lại vì AppKit không thoát khi còn sheet. Đã sửa |
+| 1.0.2 lên 1.0.3 trên bản sao thử | Thay xong, mở lại sau 1 giây với tiến trình mới, bản sao lưu tự dọn |
 
 ## Tải lên Drive
 
