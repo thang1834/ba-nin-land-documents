@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 85 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 119 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -51,6 +51,12 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
 
+## Tải lên Drive
+
+Đã chạy với máy chủ giả trong bộ nhớ: tạo và dùng lại thư mục ngày, chống trùng, xung đột, rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng, token hết hạn, thiếu quyền, hết dung lượng, MD5 sai. Đều PASS.
+
+Đăng nhập Google thật và tải thật: BLOCKED, cần OAuth Client ID.
+
 ## Trạng thái phần cứng và người thật
 
 | ID | Ca | Trạng thái | Lý do |
@@ -60,6 +66,7 @@ Thao tác bấm nút Cập nhật trong giao diện: NOT RUN.
 | P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
 | P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
 | P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
+| P7A-T06..T08 | Đăng nhập và tải Drive thật | BLOCKED | Cần OAuth Client ID do người dùng tạo |
 | P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
 | P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |
 

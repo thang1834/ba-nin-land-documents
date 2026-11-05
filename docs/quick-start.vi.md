@@ -47,6 +47,21 @@ Nhấn **Xuất lô**. App ghi thư mục và ZIP cùng tên lô vào `Documents
 
 App không cho xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận.
 
+## Tải lên Drive
+
+Sau khi Xuất lô, nhấn **Tải lên Drive**. Lần đầu app mở trang đăng nhập Google; hãy chọn tài khoản có quyền ghi vào thư mục. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
+
+PDF được tải rời vào thư mục ngày, ví dụ lô `5.11.26pm` vào `scan an duc / 5/11`. File trên máy được giữ nguyên.
+
+| Kết quả | Ý nghĩa |
+| --- | --- |
+| Tải mới | Đã tải và đối chiếu nội dung |
+| Đã có sẵn | Drive đã có đúng file này, không tải lại |
+| Trùng tên khác nội dung | Chưa tải, không ghi đè. Hãy xem file nào đúng |
+| Lỗi | Nhấn Thử lại, app đi tiếp từ chỗ dừng |
+
+Nếu sửa hồ sơ sau khi xuất, hãy Xuất lô lại rồi mới tải lên.
+
 ## Kiểm tra lô cũ
 
 Kéo ZIP hoặc thư mục vào cửa sổ app. App báo thiếu cặp, tên sai, số trang lạ và đọc lại số seri. File gốc không bị đổi.

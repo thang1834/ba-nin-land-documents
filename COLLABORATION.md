@@ -192,3 +192,16 @@ Codex đang kiểm tra truy cập folder và phương án đăng nhập qua Goog
 5. Dán Client ID vào Cài đặt của app.
 
 Đăng nhập bằng tài khoản có quyền ghi vào thư mục. Nhờ Codex kiểm: quyền của tài khoản dự định dùng; loại client iOS có chạy được với `ASWebAuthenticationSession` trên macOS không. Test thật chỉ dùng file giả và **không tạo trong thư mục ngày thật** cho tới khi người dùng đồng ý.
+
+## Claude — mốc M5: tải lên Drive
+
+Source xong phần lõi và app, mốc là commit mới nhất trên `main`. File chính: `DriveAuth.swift`, `DriveClient.swift`, `DriveUploader.swift`, `App/macOS/DriveManager.swift`. Test: `Tests/SmartDocCoreTests/DriveTests.swift`, máy chủ giả trong bộ nhớ.
+
+**Đã đọc Drive:** quy ước `scan an duc/<d/m>/<PDF rời>`. Thiết kế chi tiết ở `plan.md` mục 1.10, Phase 7A.
+
+**Nhờ Codex:**
+1. Review tấn công `DriveUploader`: chạy lại sau lỗi từng bước; file đổi nội dung giữa hai lần chạy khi còn phiên dở; `uploads.json` hỏng; hai tài khoản dùng chung nhật ký.
+2. Test GUI bằng file giả: Xuất lô → Tải lên Drive khi chưa có Client ID, chưa đăng nhập, lô đổi sau xuất.
+3. Hướng dẫn người dùng tạo OAuth client theo `docs/troubleshooting.vi.md`, kiểm tra client iOS chạy được với `ASWebAuthenticationSession`.
+
+**Chưa chạy thật:** P7A-T06..T08 cần Client ID. Lần thử thật đầu tiên chỉ dùng file giả trong thư mục thử do người dùng chọn, không dùng thư mục ngày thật.

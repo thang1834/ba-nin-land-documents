@@ -70,6 +70,8 @@ final class AppModel: ObservableObject {
     @Published var failedScans: [FailedScan] = []
     /// Đang cài cập nhật: không mở lượt quét mới và tạm giữ file trong thư mục nhận.
     @Published var updateInProgress = false
+    /// Đang tải lên Drive: không thay app giữa chừng.
+    @Published var uploadInProgress = false
     @Published var previewVersion = 0
 
     let store: BatchStore
@@ -82,7 +84,9 @@ final class AppModel: ObservableObject {
     private var scanRequestedAt: Date?
 
     /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
-    var isBusy: Bool { isExporting || isReceiving || step != .idle || !failedScans.isEmpty || cameraMayBeOpen }
+    var isBusy: Bool {
+        isExporting || isReceiving || uploadInProgress || step != .idle || !failedScans.isEmpty || cameraMayBeOpen
+    }
 
     var failedScan: FailedScan? { failedScans.first }
 
@@ -94,7 +98,7 @@ final class AppModel: ObservableObject {
 
     func noteScanRequested() { scanRequestedAt = Date() }
 
-    private static var supportRoot: URL {
+    static var supportRoot: URL {
         if let custom = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] {
             return URL(fileURLWithPath: custom)
         }
@@ -452,6 +456,12 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Xuất lô
+
+    func noteUploaded(_ id: UUID) {
+        Task {
+            do { replace(try await store.markUploaded(id)) } catch { show(error) }
+        }
+    }
 
     func exportCurrent() {
         guard let batch = currentBatch else { return }
