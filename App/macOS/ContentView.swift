@@ -34,18 +34,18 @@ struct ContentView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { model.showOpenPanel() } label: {
-                    Label("Mở ZIP hoặc thư mục", systemImage: "folder")
+                    Label("Mở lô", systemImage: "folder")
                 }
                 Button { model.exportCurrent() } label: {
                     Label("Xuất lô", systemImage: "square.and.arrow.up")
                 }
-                .disabled(model.currentBatch == nil || model.isExporting)
+                .disabled(model.currentBatch == nil || model.isExporting || drive.isUploading)
                 Button { drive.requestUpload() } label: {
                     Label("Tải lên Drive", systemImage: "icloud.and.arrow.up")
                 }
                 .disabled(model.currentBatch?.exportedAt == nil || drive.isUploading || model.isExporting)
                 Button { updater.check() } label: {
-                    Label("Cập nhật app", systemImage: "arrow.down.circle")
+                    Label("Cập nhật", systemImage: "arrow.down.circle")
                 }
             }
         }
@@ -122,7 +122,7 @@ struct SidebarView: View {
             Section("Lô đang làm") {
                 ForEach(model.batches) { batch in
                     HStack {
-                        Label(batch.name, systemImage: batch.driveUploadedAt != nil ? "checkmark.icloud"
+                        Label(batch.name, systemImage: batch.isUploaded ? "checkmark.icloud"
                               : batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
                         Spacer()
                         if isDueForCleanup(batch) {
@@ -223,7 +223,7 @@ struct ScanBanner: View {
             switch model.step {
             case .idle:
                 Text("Bước 1/2: Quét GCN").font(.headline)
-                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                ContinuityScanButton(title: "Quét hồ sơ mới", symbol: "doc.viewfinder", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
                     .disabled(model.updateInProgress)
                 Text("Quét mặt ngoài GCN trước để app đọc số seri. Quét xong nhấn Lưu trên iPhone.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -232,14 +232,14 @@ struct ScanBanner: View {
             case .gt:
                 Text("Bước 2/2: Quét GT của \(caseName)").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                    ContinuityScanButton(title: "Quét GT", symbol: "person.text.rectangle", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
                     .disabled(model.updateInProgress)
                     Button("Bỏ qua GT") { model.cancelStep() }.controlSize(.large)
                 }
             case .recapture:
                 Text("Quét lại một trang").font(.headline)
                 HStack {
-                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onFile: { model.receive(data: $0, name: $1) }, onOpen: { model.noteScanRequested() })
+                    ContinuityScanButton(title: "Quét lại", symbol: "arrow.clockwise", prominent: true, onReceive: { model.receive(pasteboard: $0) }, onOpen: { model.noteScanRequested() })
                     .disabled(model.updateInProgress)
                     Button("Hủy") { model.cancelStep() }.controlSize(.large)
                 }
@@ -265,6 +265,7 @@ struct BatchView: View {
                     } description: {
                         Text("Nhấn Quét hồ sơ mới. Bạn cũng có thể kéo PDF vào đây.")
                     }
+                    .frame(maxHeight: .infinity)
                 } else {
                     List(batch.cases.reversed(), selection: $model.selectedCase) { record in
                         CaseRow(record: record).tag(record.id)
@@ -274,6 +275,7 @@ struct BatchView: View {
                 }
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(model.currentBatch?.name ?? "")
     }
 

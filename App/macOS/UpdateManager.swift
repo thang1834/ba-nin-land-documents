@@ -177,6 +177,7 @@ final class UpdateManager: ObservableObject {
         guard !AppModel.shared.isBusy else { throw UpdateError.busy }
         phase = .installing("Đang thay app…")
         try AppUpdater.replace(app: current, with: fresh)
+        UserDefaults.standard.set(true, forKey: Self.cleanupKey)
         Self.relaunch(current)
     }
 
@@ -188,8 +189,13 @@ final class UpdateManager: ObservableObject {
         NSApp.terminate(nil)
     }
 
+    private nonisolated static let cleanupKey = "pendingBackupCleanup"
+
     /// Bản sao lưu của lần cập nhật trước; xóa khi app mới đã mở được.
+    /// Chỉ quét sau một lần cập nhật: đọc thư mục chứa app có thể bật hộp thoại xin quyền của macOS.
     nonisolated static func removeOldBackups() {
+        guard UserDefaults.standard.bool(forKey: cleanupKey) else { return }
+        UserDefaults.standard.removeObject(forKey: cleanupKey)
         let parent = Bundle.main.bundleURL.deletingLastPathComponent()
         let name = Bundle.main.bundleURL.deletingPathExtension().lastPathComponent
         for item in (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
@@ -274,7 +280,12 @@ struct SettingsView: View {
             Section("Google Drive") {
                 TextField("Google Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
                           prompt: Text("….apps.googleusercontent.com"))
+                SecureField("Client secret (nếu Google yêu cầu)", text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
                 TextField("Thư mục Drive", text: Binding(get: { drive.folderID }, set: { drive.folderID = $0 }))
+                Picker("Mức quyền", selection: Binding(get: { drive.access }, set: { drive.access = $0 })) {
+                    Text("Tối thiểu: chỉ thư mục bạn chọn").tag(DriveAccess.picked)
+                    Text("Toàn bộ Drive: so trùng với file đồng nghiệp").tag(DriveAccess.full)
+                }
                 LabeledContent("Tài khoản") {
                     HStack {
                         Text(drive.account ?? "Chưa đăng nhập").lineLimit(1)

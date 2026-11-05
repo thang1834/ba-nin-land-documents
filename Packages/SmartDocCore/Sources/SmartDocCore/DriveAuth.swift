@@ -5,6 +5,8 @@ import Security
 public enum DriveError: LocalizedError, Equatable {
     case notConfigured
     case needsSignIn
+    case needsClientSecret
+    case signInTimedOut
     case signInFailed(String)
     case folderNotFound
     case noWriteAccess
@@ -21,6 +23,8 @@ public enum DriveError: LocalizedError, Equatable {
         switch self {
         case .notConfigured: return "Chưa có Google Client ID. Hãy nhập trong Cài đặt."
         case .needsSignIn: return "Cần đăng nhập Google."
+        case .needsClientSecret: return "Google yêu cầu client secret. Hãy nhập trong Cài đặt."
+        case .signInTimedOut: return "Quá thời gian đăng nhập. Hãy thử lại."
         case .signInFailed(let r): return "Đăng nhập Google không thành công: \(r)."
         case .folderNotFound: return "Không tìm thấy thư mục Drive, hoặc tài khoản này không có quyền xem."
         case .noWriteAccess: return "Tài khoản này không có quyền ghi vào thư mục Drive."
@@ -48,28 +52,45 @@ public struct OAuthTokens: Codable, Equatable, Sendable {
     }
 }
 
-/// OAuth cho ứng dụng cài trên máy: PKCE, không có client secret.
+/// Mức quyền Drive. Mặc định là tối thiểu; quyền toàn bộ Drive chỉ bật khi người dùng tự chọn.
+public enum DriveAccess: String, Codable, CaseIterable, Sendable {
+    /// `drive.file`: chỉ thư mục chọn qua Google Picker và file do app tạo.
+    case picked
+    /// `drive`: toàn bộ Drive, cần khi muốn so trùng với file của đồng nghiệp.
+    case full
+
+    public var scope: String {
+        switch self {
+        case .picked: return "https://www.googleapis.com/auth/drive.file"
+        case .full: return "https://www.googleapis.com/auth/drive"
+        }
+    }
+}
+
+public struct OAuthCallback: Equatable, Sendable {
+    public let code: String
+    /// ID người dùng chọn trong Google Picker.
+    public let pickedIDs: [String]
+}
+
+/// OAuth cho app Mac theo hướng dẫn của Google: client Desktop, trình duyệt hệ thống,
+/// chuyển hướng về `127.0.0.1`, luôn dùng PKCE. App Mac là public client nên secret chỉ là tùy chọn.
 public struct GoogleOAuth: Sendable {
-    public static let scope = "https://www.googleapis.com/auth/drive"
     static let authURL = URL(string: "https://accounts.google.com/o/oauth2/v2/auth")!
     static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
 
     public let clientID: String
+    public let clientSecret: String?
     let session: URLSession
 
-    public init?(clientID: String, session: URLSession = URLSession(configuration: .ephemeral)) {
+    public init?(clientID: String, clientSecret: String? = nil, session: URLSession = URLSession(configuration: .ephemeral)) {
         let trimmed = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasSuffix(".apps.googleusercontent.com"), trimmed.count > 28 else { return nil }
         self.clientID = trimmed
+        let secret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.clientSecret = secret?.isEmpty == false ? secret : nil
         self.session = session
     }
-
-    /// `com.googleusercontent.apps.<phần đầu>`, theo quy định của client loại iOS.
-    public var redirectScheme: String {
-        "com.googleusercontent.apps." + clientID.replacingOccurrences(of: ".apps.googleusercontent.com", with: "")
-    }
-
-    public var redirectURI: String { "\(redirectScheme):/oauth2redirect" }
 
     public static func makeVerifier() -> String {
         var bytes = [UInt8](repeating: 0, count: 48)
@@ -86,36 +107,40 @@ public struct GoogleOAuth: Sendable {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    public func authorizationURL(challenge: String, state: String) -> URL {
+    public func authorizationURL(challenge: String, state: String, redirectURI: String, access: DriveAccess) -> URL {
         var c = URLComponents(url: Self.authURL, resolvingAgainstBaseURL: false)!
-        c.queryItems = [
+        var items: [URLQueryItem] = [
             .init(name: "client_id", value: clientID),
             .init(name: "redirect_uri", value: redirectURI),
             .init(name: "response_type", value: "code"),
-            .init(name: "scope", value: Self.scope),
+            .init(name: "scope", value: access.scope),
             .init(name: "code_challenge", value: challenge),
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "state", value: state),
             .init(name: "access_type", value: "offline"),
             .init(name: "prompt", value: "consent"),
         ]
+        if access == .picked {
+            items.append(.init(name: "trigger_onepick", value: "true"))
+            items.append(.init(name: "allow_folder_selection", value: "true"))
+        }
+        c.queryItems = items
         return c.url!
     }
 
-    /// Lấy `code` từ URL chuyển hướng. Sai `state` thì từ chối.
-    public func code(from callback: URL, expectedState: String) throws -> String {
-        guard callback.scheme == redirectScheme,
-              let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems else {
-            throw DriveError.signInFailed("phản hồi không hợp lệ")
-        }
+    /// Đọc kết quả chuyển hướng. Sai `state` thì từ chối.
+    public func callback(from items: [URLQueryItem], expectedState: String) throws -> OAuthCallback {
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         guard value("state") == expectedState else { throw DriveError.signInFailed("sai mã kiểm tra") }
         if let error = value("error") { throw DriveError.signInFailed(error) }
         guard let code = value("code"), !code.isEmpty else { throw DriveError.signInFailed("thiếu mã") }
-        return code
+        let picked = (value("picked_file_ids") ?? "").split(separator: ",").map(String.init)
+        return OAuthCallback(code: code, pickedIDs: picked)
     }
 
     private func token(_ fields: [String: String]) async throws -> OAuthTokens {
+        var fields = fields
+        if let clientSecret { fields["client_secret"] = clientSecret }
         var request = URLRequest(url: Self.tokenURL)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -125,14 +150,18 @@ public struct GoogleOAuth: Sendable {
         let data: Data, response: URLResponse
         do { (data, response) = try await session.data(for: request) } catch { throw DriveError.network }
         guard let http = response as? HTTPURLResponse else { throw DriveError.badResponse }
-        if http.statusCode == 400 || http.statusCode == 401 { throw DriveError.needsSignIn }
+        if http.statusCode == 400 || http.statusCode == 401 {
+            // Client Desktop có thể đòi secret: nói rõ để người dùng biết cần nhập thêm.
+            if String(decoding: data, as: UTF8.self).contains("client_secret") { throw DriveError.needsClientSecret }
+            throw DriveError.needsSignIn
+        }
         guard http.statusCode == 200, let tokens = try? JSONDecoder().decode(OAuthTokens.self, from: data) else {
             throw DriveError.server(http.statusCode)
         }
         return tokens
     }
 
-    public func exchange(code: String, verifier: String) async throws -> OAuthTokens {
+    public func exchange(code: String, verifier: String, redirectURI: String) async throws -> OAuthTokens {
         try await token(["client_id": clientID, "code": code, "code_verifier": verifier,
                          "grant_type": "authorization_code", "redirect_uri": redirectURI])
     }
@@ -151,12 +180,16 @@ public protocol TokenVault: Sendable {
 /// Refresh token nằm trong Keychain của người dùng, không ghi ra file hay log.
 public struct KeychainVault: TokenVault {
     let service: String
+    let account: String
 
-    public init(service: String = "com.stephhoang.smartdocscanner.drive") { self.service = service }
+    public init(service: String = "com.stephhoang.smartdocscanner.drive", account: String = "refresh-token") {
+        self.service = service
+        self.account = account
+    }
 
     private var base: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-         kSecAttrAccount as String: "refresh-token"]
+         kSecAttrAccount as String: account]
     }
 
     public func load() -> String? {

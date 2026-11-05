@@ -56,7 +56,7 @@ Tình trạng trên máy này: macOS đã thấy iPhone làm camera ngoài nên 
 | Nhu cầu | Tính năng Apple | Thay cho |
 | --- | --- | --- |
 | iPhone làm camera, tìm mép, tự chụp, nắn phối cảnh, nhiều trang | Continuity Camera → Scan Documents | App camera, OpenCV, overlay tự viết |
-| Đưa bản quét vào app | `NSMenuItem.importFromDeviceIdentifier`, `readSelection(from:)` | Server, cáp, cloud |
+| Đưa bản quét vào app | `NSMenuItem.importFromDeviceIdentifier`, `readSelection(from:)`. Mục chỉ được AppKit mở rộng nếu có mặt lúc gán `NSApp.mainMenu` | Server, cáp, cloud |
 | Dự phòng ảnh chụp | Take Photo + `VNDetectDocumentSegmentationRequest` + `CIPerspectiveCorrection` | OpenCV |
 | Đọc số seri trên máy | Vision `VNRecognizeTextRequest` (macOS 27 có `vi-VT`) | Gõ tay, OCR ngoài |
 | Tạo và xem PDF | Core Graphics, PDFKit | img2pdf, PDF.js |
@@ -68,7 +68,7 @@ Không có backend, không cổng mạng, không Python/Node/OpenCV và không t
 ### 0.4. Luồng sử dụng
 
 1. Mở app trên MacBook. Lô hiện tại tự có tên theo ngày và buổi, ví dụ `6.11.26am`.
-2. Nhấn **Quét hồ sơ mới** → chọn Quét tài liệu trong menu → camera mở trên iPhone.
+2. Nhấn **Quét hồ sơ mới** → camera mở trên iPhone. Có nhiều thiết bị thì chọn trong menu.
 3. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn **Lưu** trên iPhone → PDF về Mac.
 4. App đọc số seri trên trang 1 và đặt tên. Nếu chắc chắn, hiện `AB 123456`, không hỏi gì. Tên chỉ hiện sau khi nhấn Lưu vì Scan Documents trả cả lượt quét một lần.
 5. App chuyển sang bước GT → quét → Lưu. GT tự nhận cùng số seri.
@@ -270,10 +270,11 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 
 - **Quy ước theo thư mục thật:** `scan an duc/<d/m>/<PDF rời>`, ví dụ `5/11/AB 123456-GCN.pdf`. Không tải ZIP. Lô `5.11.26pm` vào `5/11`; hai buổi cùng ngày chung một thư mục.
 - **Thư mục ngày:** khớp theo giá trị ngày/tháng nên `02/11` và `2/11` là một. Nhiều thư mục cùng ngày thì ưu tiên của tài khoản đang dùng rồi tới thư mục cũ nhất. Chưa có thì tạo `d/m`.
-- **Chống trùng:** đối chiếu với mọi thư mục cùng ngày, vì nhiều người cùng ghi. Trùng tên và MD5 thì bỏ qua. Trùng tên khác MD5 thì báo xung đột, không tải, không ghi đè.
-- **An toàn:** chỉ dùng GET, POST, PUT nên không sửa hay xóa file Drive. File trên máy giữ nguyên. Lô đã đổi sau lần xuất thì phải xuất lại.
+- **Chống trùng:** đối chiếu với mọi file app thấy được trong các thư mục cùng ngày. Trùng tên và MD5 thì bỏ qua. Trùng tên khác MD5 thì báo xung đột, không tải, không ghi đè.
+- **An toàn:** chỉ dùng GET, POST, PUT nên không sửa hay xóa file Drive. File trên máy giữ nguyên. Lô đã đổi so với bản đã xuất thì phải xuất lại; so bằng revision, không so thời gian. Không xuất lại trong lúc đang tải.
 - **Mạng lỗi:** resumable upload, thử lại có giới hạn với lỗi mạng, 429, 5xx. Mất phản hồi thì hỏi trạng thái phiên, không tải lại. URL phiên ghi vào `Drive/uploads.json` để đi tiếp sau khi tắt app; phiên hết hạn thì mở phiên mới. Sau khi tải so `md5Checksum`.
-- **Đăng nhập:** OAuth PKCE qua `ASWebAuthenticationSession`, client loại iOS, không có client secret. Refresh token nằm trong Keychain. Scope `drive` vì `drive.file` không ghi được vào thư mục app không tạo.
+- **Đăng nhập:** client Desktop, trình duyệt hệ thống, chuyển hướng về `127.0.0.1` cổng ngẫu nhiên, PKCE. Secret là tùy chọn. Refresh token nằm trong Keychain. Tạo thư mục không tự gửi lại khi mất phản hồi, mà đọc lại trước.
+- **Mức quyền:** mặc định `drive.file` + Google Picker (`trigger_onepick`, `allow_folder_selection`). Tài liệu Google không nói việc chọn thư mục có cho thấy file của người khác không, nên ở mức này app chỉ cam kết so trùng với file nó thấy, và có thể tạo thêm thư mục ngày nếu không thấy thư mục của đồng nghiệp. Muốn so trùng đầy đủ thì người dùng tự chọn mức `drive` trong Cài đặt; đây là restricted scope, cho app thấy toàn bộ Drive.
 - **Luôn hỏi lại:** hộp xác nhận nêu số file, tên thư mục đọc từ Drive, thư mục ngày và tài khoản.
 
 ---
@@ -547,8 +548,8 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P7A-T03 | Máy chủ giả: rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng | Không tải trùng, không gửi lại phần đã có |
 | P7A-T04 | Máy chủ giả: token hết hạn, bị thu hồi, không có quyền ghi, hết dung lượng | Xử lý đúng, thông báo rõ |
 | P7A-T05 | Chỉ dùng GET, POST, PUT; file trên máy không đổi | Không có DELETE, PATCH |
-| P7A-T06 | Đăng nhập Google thật | Lấy được token, hiện đúng tài khoản |
-| P7A-T07 | Tải file giả vào thư mục thử trên Drive thật | Đúng thư mục, MD5 khớp, chạy lại không trùng |
+| P7A-T06 | Đăng nhập Google thật, chọn thư mục qua Picker | Lấy được token, hiện đúng tài khoản và thư mục |
+| P7A-T07 | Tải file giả vào thư mục TEST trên Drive thật | Đúng thư mục, MD5 khớp, chạy lại không trùng; ghi rõ `drive.file` thấy được file của người khác không |
 | P7A-T08 | Tải một lô thật | Người dùng xác nhận trên Drive |
 
 **DoD:** P7A-T01..08 PASS.
@@ -765,7 +766,7 @@ Không ghi số seri, tên người, số căn cước hay ảnh nhạy cảm tr
 | Tỷ lệ tự đặt trên bản quét trực tiếp khác số đã đo | Số 52% đo trên PDF đã qua CamScanner; đo lại ở P2-T03, không công bố trước |
 | Tiền tố một chữ cái đọc kém | Không bao giờ tự đặt, luôn về Vàng để xác nhận |
 | Quét ngược thứ tự trang | Chỉ trang 1 cấp tên; hướng dẫn quét mặt ngoài trước; đo ở P2-T11 |
-| Menu trong app không hiện iPhone | Thư mục `Nhận từ iPhone` qua Finder; nhật ký `continuity.log`; xác nhận ở P0-T03 |
+| Cách đăng ký mục Continuity Camera đổi theo macOS | Dựa vào hành vi đã đo; dự phòng bằng thư mục `Nhận từ iPhone` qua Finder; nhật ký `continuity.log` |
 | Kết quả OCR cũ ghi đè thao tác mới | Kiểm tra phiên bản và trạng thái trước khi áp |
 | Không có ảnh gốc từ Scan Documents | Chỉnh góc trên iPhone trước khi lưu; sau đó quét lại |
 | Nơi nhận yêu cầu đúng dạng cũ | Hỏi ở P0-T06; mẫu tên để trong cấu hình |

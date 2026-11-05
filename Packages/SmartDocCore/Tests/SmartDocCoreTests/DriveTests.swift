@@ -220,7 +220,7 @@ private final class MemoryVault: TokenVault, @unchecked Sendable {
         config.protocolClasses = [FakeProtocol.self]
         let client = DriveClient(session: URLSession(configuration: config), token: token, maxAttempts: attempts, sleeper: { _ in })
         let dir = try tempDir()
-        return (server, DriveUploader(client: client, rootFolderID: FakeDrive.root, journalURL: dir.appendingPathComponent("journal.json")), dir)
+        return (server, DriveUploader(client: client, rootFolderID: FakeDrive.root, journalURL: dir.appendingPathComponent("journal.json"), sleeper: { _ in }), dir)
     }
 
     private func file(_ dir: URL, _ name: String, bytes: Int = 4000, fill: UInt8 = 7) throws -> URL {
@@ -452,6 +452,31 @@ private final class MemoryVault: TokenVault, @unchecked Sendable {
 }
 
 /// Máy chủ token riêng, để không dùng chung trạng thái với suite tải lên.
+@Suite struct LoopbackTests {
+    private func get(_ url: String) async throws -> Int {
+        let (_, response) = try await URLSession(configuration: .ephemeral).data(from: URL(string: url)!)
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    @Test func acceptsOnlyTheMatchingState() async throws {
+        let server = try await LoopbackServer.start(expectedState: "ST")
+        defer { server.stop() }
+        #expect(server.redirectURI.hasPrefix("http://127.0.0.1:"))
+        #expect(try await get("\(server.redirectURI)/favicon.ico") == 404)
+        #expect(try await get("\(server.redirectURI)/?state=KHAC&code=x") == 400)
+        async let items = server.waitForCallback(timeout: 5)
+        #expect(try await get("\(server.redirectURI)/?state=ST&code=C1&picked_file_ids=F1") == 200)
+        let value = Dictionary(uniqueKeysWithValues: try await items.map { ($0.name, $0.value ?? "") })
+        #expect(value["code"] == "C1" && value["picked_file_ids"] == "F1")
+    }
+
+    @Test func timesOut() async throws {
+        let server = try await LoopbackServer.start(expectedState: "ST")
+        defer { server.stop() }
+        await #expect(throws: DriveError.signInTimedOut) { _ = try await server.waitForCallback(timeout: 0.2) }
+    }
+}
+
 final class TokenOnlyProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -494,11 +519,6 @@ final class ProgressBox: @unchecked Sendable {
         #expect(GoogleOAuth(clientID: " 123-abc.apps.googleusercontent.com\n") != nil)
     }
 
-    @Test func redirectFollowsClientID() {
-        #expect(oauth.redirectScheme == "com.googleusercontent.apps.123-abc")
-        #expect(oauth.redirectURI == "com.googleusercontent.apps.123-abc:/oauth2redirect")
-    }
-
     @Test func pkceMatchesRFC7636Vector() {
         #expect(GoogleOAuth.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
     }
@@ -508,22 +528,37 @@ final class ProgressBox: @unchecked Sendable {
         #expect(a != b && a.count >= 43)
     }
 
-    @Test func authorizationURLCarriesPKCEAndScope() {
-        let url = oauth.authorizationURL(challenge: "CH", state: "ST")
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
-        func v(_ n: String) -> String? { items.first { $0.name == n }?.value }
-        #expect(url.host == "accounts.google.com")
-        #expect(v("code_challenge") == "CH" && v("code_challenge_method") == "S256" && v("state") == "ST")
-        #expect(v("scope") == "https://www.googleapis.com/auth/drive")
-        #expect(v("client_secret") == nil)
+    private func query(_ url: URL) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value ?? "") })
+    }
+
+    @Test func defaultAccessIsMinimalWithPicker() {
+        let q = query(oauth.authorizationURL(challenge: "CH", state: "ST", redirectURI: "http://127.0.0.1:9004", access: .picked))
+        #expect(q["scope"] == "https://www.googleapis.com/auth/drive.file")
+        #expect(q["trigger_onepick"] == "true" && q["allow_folder_selection"] == "true" && q["prompt"] == "consent")
+        #expect(q["code_challenge"] == "CH" && q["code_challenge_method"] == "S256" && q["state"] == "ST")
+        #expect(q["redirect_uri"] == "http://127.0.0.1:9004")
+        #expect(q["client_secret"] == nil)
+    }
+
+    @Test func fullAccessHasNoPicker() {
+        let q = query(oauth.authorizationURL(challenge: "CH", state: "ST", redirectURI: "http://127.0.0.1:9004", access: .full))
+        #expect(q["scope"] == "https://www.googleapis.com/auth/drive")
+        #expect(q["trigger_onepick"] == nil)
     }
 
     @Test func callbackIsValidated() throws {
-        let scheme = oauth.redirectScheme
-        #expect(try oauth.code(from: URL(string: "\(scheme):/oauth2redirect?code=C1&state=ST")!, expectedState: "ST") == "C1")
-        #expect(throws: DriveError.self) { try oauth.code(from: URL(string: "\(scheme):/oauth2redirect?code=C1&state=KHAC")!, expectedState: "ST") }
-        #expect(throws: DriveError.self) { try oauth.code(from: URL(string: "other:/oauth2redirect?code=C1&state=ST")!, expectedState: "ST") }
-        #expect(throws: DriveError.self) { try oauth.code(from: URL(string: "\(scheme):/oauth2redirect?error=access_denied&state=ST")!, expectedState: "ST") }
+        func items(_ text: String) -> [URLQueryItem] { URLComponents(string: "http://x/?\(text)")!.queryItems! }
+        let ok = try oauth.callback(from: items("code=C1&state=ST&picked_file_ids=A,B"), expectedState: "ST")
+        #expect(ok == OAuthCallback(code: "C1", pickedIDs: ["A", "B"]))
+        #expect(throws: DriveError.self) { try oauth.callback(from: items("code=C1&state=KHAC"), expectedState: "ST") }
+        #expect(throws: DriveError.self) { try oauth.callback(from: items("error=access_denied&state=ST"), expectedState: "ST") }
+        #expect(throws: DriveError.self) { try oauth.callback(from: items("state=ST"), expectedState: "ST") }
+    }
+
+    @Test func secretIsOptionalAndTrimmed() {
+        #expect(GoogleOAuth(clientID: "123-abc.apps.googleusercontent.com", clientSecret: "  ")?.clientSecret == nil)
+        #expect(GoogleOAuth(clientID: "123-abc.apps.googleusercontent.com", clientSecret: " s ")?.clientSecret == "s")
     }
 
     @Test func sessionRefreshesFromVault() async throws {

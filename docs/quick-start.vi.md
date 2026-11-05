@@ -9,6 +9,8 @@ SmartDoc Scanner chạy trên MacBook. iPhone chỉ làm camera qua tính năng 
 
 ## Cài app
 
+Lần đầu mở, macOS có thể hỏi quyền truy cập thư mục Documents, vì lô xuất nằm trong `Documents/SmartDoc`. Hãy cho phép.
+
 Chọn một trong hai cách:
 
 - **Bản cài:** mở file `.dmg`, kéo SmartDocScanner vào Applications.
@@ -19,7 +21,7 @@ Trên chính máy đã build, app đã nằm sẵn trong Applications.
 ## Quét một hồ sơ
 
 1. Mở app. Lô hiện tại tự có tên theo ngày và buổi, ví dụ `6.11.26am`.
-2. Nhấn **Quét hồ sơ mới**, chọn quét tài liệu trong menu. Camera mở trên iPhone.
+2. Nhấn **Quét hồ sơ mới**. Camera mở trên iPhone. Nếu có nhiều thiết bị, chọn iPhone trong menu; giữ phím Option khi bấm để luôn xem menu.
 3. Quét **mặt ngoài GCN trước**, rồi các mặt còn lại. Nhấn **Lưu** trên iPhone.
 4. Bản quét về Mac, app đọc số seri trên trang 1 rồi đặt tên. Tên hiện sau khi nhấn Lưu, không hiện trong lúc đang chụp.
 5. App chuyển sang bước GT. Nhấn **Quét GT**, quét, nhấn **Lưu**. GT tự nhận cùng số seri.
@@ -49,7 +51,7 @@ App không cho xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận.
 
 ## Tải lên Drive
 
-Sau khi Xuất lô, nhấn **Tải lên Drive**. Lần đầu app mở trang đăng nhập Google; hãy chọn tài khoản có quyền ghi vào thư mục. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
+Sau khi Xuất lô, nhấn **Tải lên Drive**. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi và chọn thư mục đích. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
 
 PDF được tải rời vào thư mục ngày, ví dụ lô `5.11.26pm` vào `scan an duc / 5/11`. File trên máy được giữ nguyên.
 

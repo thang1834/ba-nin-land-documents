@@ -1040,18 +1040,61 @@ enum VNRecognizeTextRequestProbe {
 
 
 @Suite struct ExportFreshnessTests {
-    @Test func marksDoNotCountAsChanges() async throws {
+    private func setup() async throws -> (BatchStore, Batch, UUID) {
         let store = try BatchStore(root: tempDir())
         var batch = try await store.createBatch(name: "a")
         let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
-        batch = try await store.batch(batch.id)
-        #expect(batch.changedSinceExport)
-        batch = try await store.markExported(batch.id)
-        #expect(!batch.changedSinceExport)
-        batch = try await store.markUploaded(batch.id)
-        #expect(!batch.changedSinceExport)
-        try await Task.sleep(for: .milliseconds(20))
         batch = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed)
+        return (store, batch, id)
+    }
+
+    @Test func marksDoNotCountAsChanges() async throws {
+        let (store, batch, _) = try await setup()
         #expect(batch.changedSinceExport)
+        var marked = try await store.markExported(batch.id, revision: batch.revision)
+        #expect(!marked.changedSinceExport)
+        marked = try await store.markUploaded(batch.id, revision: batch.revision)
+        #expect(!marked.changedSinceExport && marked.isUploaded)
+    }
+
+    /// Sửa tên trong lúc xuất: PDF trên đĩa vẫn là tên cũ nên phải báo đã đổi.
+    @Test func editDuringExportStaysVisible() async throws {
+        let (store, snapshot, id) = try await setup()
+        _ = try await store.setSerial(batchID: snapshot.id, caseID: id, serial: Serial("CD 123456"), status: .confirmed)
+        let marked = try await store.markExported(snapshot.id, revision: snapshot.revision)
+        #expect(marked.changedSinceExport)
+    }
+
+    /// Sửa trong cùng một giây vẫn nhận ra, cả sau khi đọc lại từ đĩa.
+    @Test func sameSecondEditSurvivesReload() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        var batch = try await store.createBatch(name: "a")
+        let (_, id) = try await store.addPages(batchID: batch.id, caseID: nil, kind: .gcn, images: [jpeg()])
+        batch = try await store.batch(batch.id)
+        batch = try await store.markExported(batch.id, revision: batch.revision)
+        _ = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 123456"), status: .confirmed)
+        let reloaded = try #require(await (try BatchStore(root: root)).loadAll().batches.first)
+        #expect(reloaded.changedSinceExport)
+    }
+
+    @Test func uploadOfOldRevisionIsNotCurrent() async throws {
+        let (store, batch, id) = try await setup()
+        _ = try await store.markExported(batch.id, revision: batch.revision)
+        _ = try await store.setSerial(batchID: batch.id, caseID: id, serial: Serial("CD 123456"), status: .confirmed)
+        let marked = try await store.markUploaded(batch.id, revision: batch.revision)
+        #expect(!marked.isUploaded)
+    }
+
+    @Test func oldManifestStillLoads() async throws {
+        let root = try tempDir()
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "a")
+        let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
+        var object = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as! [String: Any]
+        object["revision"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: manifest)
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.damaged.isEmpty && result.batches.count == 1)
     }
 }

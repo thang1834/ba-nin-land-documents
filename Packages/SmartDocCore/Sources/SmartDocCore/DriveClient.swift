@@ -68,7 +68,9 @@ public final class DriveClient: Sendable {
     }
 
     /// Gửi yêu cầu có thử lại giới hạn khi mạng lỗi, 429, 5xx và token hết hạn.
-    private func send(_ request: URLRequest, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+    /// `idempotent` là false với thao tác tạo mới: máy chủ có thể đã làm xong dù phản hồi bị mất,
+    /// nên không gửi lại mù mà để người gọi đọc lại trạng thái.
+    private func send(_ request: URLRequest, body: Data? = nil, idempotent: Bool = true) async throws -> (Data, HTTPURLResponse) {
         var refreshed = false
         var attempt = 0
         while true {
@@ -92,12 +94,12 @@ public final class DriveClient: Sendable {
                 case 403 where !isRateLimited(data):
                     throw classify403(data)
                 case 403, 429, 500, 502, 503, 504:
-                    guard attempt + 1 < maxAttempts else { throw DriveError.server(http.statusCode) }
+                    guard idempotent, attempt + 1 < maxAttempts else { throw DriveError.server(http.statusCode) }
                 default:
                     return (data, http)
                 }
             } catch let error as URLError where error.code != .cancelled {
-                guard attempt + 1 < maxAttempts else { throw DriveError.network }
+                guard idempotent, attempt + 1 < maxAttempts else { throw DriveError.network }
             }
             try await backoff(attempt)
             attempt += 1
@@ -166,7 +168,7 @@ public final class DriveClient: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
         let body = try JSONSerialization.data(withJSONObject: ["name": name, "mimeType": Self.folderType, "parents": [parent]])
-        let (data, http) = try await send(request, body: body)
+        let (data, http) = try await send(request, body: body, idempotent: false)
         guard http.statusCode == 200 else { throw DriveError.server(http.statusCode) }
         return try decode(DriveItem.self, data)
     }
@@ -225,6 +227,7 @@ public final class DriveClient: Sendable {
             switch try await status(of: sessionURL, total: total) {
             case .complete(let item): return item
             case .incomplete(let next):
+                guard next <= total else { throw DriveError.badResponse }
                 offset = next
                 return nil
             }
@@ -247,9 +250,19 @@ public final class DriveClient: Sendable {
                     progress(total)
                     return try decode(DriveItem.self, data)
                 case 308:
-                    offset = self.offset(from: http)
-                    failures = 0
-                    progress(offset)
+                    let next = self.offset(from: http)
+                    guard next <= total else { throw DriveError.badResponse }
+                    if next > offset {
+                        offset = next
+                        failures = 0
+                        progress(offset)
+                    } else {
+                        // Máy chủ không nhận thêm byte nào. 308 đã là trạng thái mới nhất nên không cần hỏi lại;
+                        // tính là lỗi để không lặp vô hạn. Nhật ký phiên được giữ để lần sau đi tiếp.
+                        failures += 1
+                        guard failures < maxAttempts else { throw DriveError.network }
+                        try await backoff(failures)
+                    }
                 case 401 where !refreshed:
                     refreshed = true
                     _ = try await token(true)
