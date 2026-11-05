@@ -31,6 +31,14 @@ final class UpdateManager: ObservableObject {
         didSet { AppModel.shared.updateInProgress = isInstalling }
     }
 
+    /// App đã được thay và đang chờ thoát: khóa quét giữ nguyên tới khi tiến trình kết thúc.
+    private var isRestarting = false
+
+    /// Chỉ nhả khóa khi cập nhật không đi tới bước thay app.
+    private func finishInstall() {
+        if !isRestarting { isInstalling = false }
+    }
+
     /// Giữ chỗ cho một lượt cập nhật, trả false nếu không được bắt đầu.
     private func beginInstall() -> Bool {
         guard !isInstalling else { return false }
@@ -108,7 +116,7 @@ final class UpdateManager: ObservableObject {
     func installAvailable() {
         guard case .available(let manifest, let feed) = phase, beginInstall() else { return }
         Task {
-            defer { isInstalling = false }
+            defer { finishInstall() }
             do {
                 phase = .installing("Đang tải gói cập nhật…")
                 let package = try AppUpdater.packageURL(feed: feed, manifest: manifest)
@@ -140,7 +148,7 @@ final class UpdateManager: ObservableObject {
             return
         }
         Task {
-            defer { isInstalling = false }
+            defer { finishInstall() }
             do {
                 let work = try Self.workspace()
                 try await install(package: url, work: work)
@@ -190,8 +198,12 @@ final class UpdateManager: ObservableObject {
         let script = "for i in $(seq 1 100); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; /usr/bin/open \"$0\""
         task.arguments = ["-c", script, app.path, String(ProcessInfo.processInfo.processIdentifier)]
         try? task.run()
+        isRestarting = true
         sheet = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+        // Phương án cuối nếu AppKit vẫn từ chối thoát. Lúc này không có việc nào đang chạy,
+        // và mọi dữ liệu đã nằm trên đĩa.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { exit(0) }
     }
 
     private nonisolated static let cleanupKey = "pendingBackupCleanup"

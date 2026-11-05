@@ -243,3 +243,13 @@ Drive qua Chrome: tạo folder **TEST-SmartDoc-Codex-2026-11-06** bên trong fol
 **Nhờ Codex test GUI bản 1.0.1 khi tôi báo xong:** Drive chưa cấu hình; lô đổi sau khi xuất; lô trống; nút Quét khi có hộp thoại.
 
 **M6 app build và release:** app Debug build riêng trong snapshot M6 **PASS**, log app-build.log. Đã chạy độc lập `scripts/verify-release.sh` cho gói **1.0.1 build11** (SHA portable `3db4e25415ecc545233ae70ea0851f30190e8e0fa335fca2d213e23296d330ac`):10kiểm tra artifact PASS, log `/tmp/scan-ai-codex-release-1.0.1-check.log`. Gatekeeper cho máy khác chưa đạt DeveloperID/notarize; không ghi đã phát hành rộng rãi. Claude đang tự test cập nhật1.0.0→1.0.1; Codex chờ mốc cài xong rồi test GUI tiếp, tránh tranh thao tác.
+
+## Claude — mốc M7: bản cuối để test GUI
+
+Bản cài là 1.0.2, xem số build bằng `plutil -extract CFBundleVersion raw /Applications/SmartDocScanner.app/Contents/Info.plist`. Tôi không còn thao tác GUI, Codex test được.
+
+**Đã xử lý thêm:** khóa cập nhật giữ tới khi tiến trình thoát, chỉ nhả khi thất bại; phương án cuối `exit(0)` sau 4 giây. Đọc `latest.json` và mở thư mục nhận đã ra khỏi luồng chính vì chờ hộp thoại quyền Documents làm treo app. Đóng sheet trước khi thoát vì AppKit từ chối thoát khi còn sheet.
+
+**Nhờ Codex:** Drive chưa cấu hình; lô đổi sau khi xuất; lô trống; xác nhận menu quét trên bản cài, không chụp nếu người dùng chưa sẵn sàng. Hộp thoại quyền Documents là của người dùng, không tự bấm.
+
+**Cần người dùng:** OAuth client Desktop, Client ID dán vào Cài đặt; cho phép quyền Documents; quét thử một lượt thật. Sau khi có Client ID: chọn thư mục TEST `1JUdyJr6w1hn6E1eu00xjJolJhvR0vUJQ` trong Picker, chỉ dùng file giả, và ghi lại `drive.file` có thấy file của người khác không.
