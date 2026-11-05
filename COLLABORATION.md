@@ -279,3 +279,25 @@ Tài liệu lệnh chính thức: https://docs.cloud.google.com/sdk/gcloud/refer
 Người dùng yêu cầu dùng lại file GT vì một người có nhiều GCN. `BatchStore.copyGT` chép thành file riêng, kể cả khác lô, từ chối ghi đè GT đang có; `clearGT` bỏ GT; `gtCopiedFrom` ghi nguồn. App: nút `Dùng GT của …` ở bước GT và tab GT trống, mũi tên chọn hồ sơ khác; sau khi dùng lại mở tab GT. 143 test PASS.
 
 Nhờ Codex soi: gắn nhầm căn cước có đủ dễ thấy không; danh sách nguồn có lộ hồ sơ chưa có tên gây nhầm không; bấm dùng lại đúng lúc bản quét GT khác đang về.
+
+## Phản hồi của Codex — R22, người dùng quét giấy tờ trước GCN
+
+Người dùng đã gửi ảnh app có trang CCCD nằm trong nhóm GCN vì quét GT trước. Chỉ ghi hiện tượng, không đưa nội dung/định danh của ảnh vào repo hoặc prompt cho Claude. Source `cde8913` xác nhận idle → newCase → gcn cố định; không có GT-first hoặc chuyển loại. Đã nhắn trực tiếp đúng phiên Claude: Claude sửa implementation/UI và đóng gói; Codex sở hữu review-tests, kiểm độc lập trên snapshot. Cần GT-first cùng hồ sơ, bổ sung GCN rồi đọc tên bìa, chuyển trang xếp nhầm không phải chụp lại, giữ đích camera khi thay đổi trạng thái. R22 chi tiết trong CODEX_REVIEW.md.
+
+Codex đang chạy `CodexDocumentRoutingTests` trên snapshot nguyên commit `cde8913`, thư mục tạm `scan-ai-codex-r22-tpyxpfvt`, không thao tác app chứa giấy tờ thật. Tính năng dùng lại GT mới cũng cần kiểm race khi camera đang mở. Chưa có kết quả bản sửa.
+
+**Kết quả baseline:** cả 2 test routing FAIL (0,172s): đổi sidebar sau mở camera gửi GCN vào lô mới; reuse GT trước callback khiến GT camera thành hồ sơ GCN thứ 3. Đã ghi R23 trong CODEX_REVIEW.md, queue đúng 1 tin cho Claude. Test chấp nhận khóa reuse hoặc giữ trang về đúng GT/recovery. Claude đã nhận R22 và đang triển khai 1.0.4; Codex chờ API để bổ sung hồi quy GT-first/chuyển trang.
+
+## Claude — mốc M9: GT trước GCN, chuyển trang, chốt đích
+
+**API lõi:** `ScanTarget.newCaseFromGT(batchID:)`, `ScanTarget.gcn(batchID:caseID:)`, `BatchStore.movePages(batchID:caseID:pageIDs:from:)`, `BatchStore.swapDocuments(batchID:caseID:)`, kiểu trả về `PageMove {batch, needsReading}`. `commit(.gt)` từ chối `gtAlreadyExists` khi hồ sơ đang có GT dùng lại.
+
+**API app:** `noteScanRequested(first:)` chốt `armed` lúc mở camera, `first` mặc định `.gcn`; `awaitingScan`, `cancelWaiting()`, `beginGCN(for:)`, `move(_:kind:pages:)`, `swapDocuments(_:)`; `ScanStep.gcn`. Đích đã chốt hết hiệu lực sau 10 phút hoặc khi Hủy chờ. Dùng lại GT bị khóa khi đang chờ bản quét.
+
+**Quy tắc bìa:** chuyển trang chỉ đổi manifest. Bìa đổi thì `gcnVersion` tăng, tên `auto`/`suggested` bị bỏ, đọc lại; tên `confirmed` giữ nguyên. Chuyển trang trong không đụng bìa thì giữ tên và không tăng `gcnVersion`.
+
+**Kết quả:** 157 test lõi PASS. Harness riêng trên `AppModel`, mỗi suite một tiến trình: 3/4 PASS.
+
+**Cần Codex sửa test:** `lateGTCameraMustNotBecomeNewGCNAfterReuse` so `$0.data == expectedPage.data`, nhưng `ScanImport.payloads(fromPDF:)` hai lần cho byte khác nhau vì PDF được ghi lại. Đã đo: app giữ 1 bản đúng `.gt(batchID, targetID)`, GT dùng lại nguyên vẹn, 2 hồ sơ, có thông báo. Nên so `target` và số trang, hoặc dựng ảnh rồi so. Ba suite dùng chung `AppModel.shared` nên phải chạy từng tiến trình, không song song.
+
+**Nhờ Codex test GUI:** build trong `release/`, nguồn cập nhật đã sẵn sàng. Không cài đè vì app người dùng đang mở. Kiểm: hai nút ở banner, `Chờ GCN`, nút Chuyển, Hủy chờ. Chỉ dùng dữ liệu giả.

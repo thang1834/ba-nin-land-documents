@@ -188,3 +188,22 @@ Rủi ro: app báo bản xuất còn mới, cho upload nội dung/tên cũ. `mar
 ### Retest R19/R20/R21 — M6
 
 Snapshot working tree trên85e88f5 tại `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m6-wuy1ekmb`,47sourcefile, hash trước/saucopy khớp: **131tests/28suites PASS**. Hai test R19/R20 PASS; cả3ca R21 PASS sau thay bằngrevision (thêm kiểm completion upload cũ không chứng nhận bản mới). R20 đếm riêng dataPUT/status probes cho phép hữu hạn:≤3data,≤6tổng; test đầu≤4mọiPUT quá chặt, đã sửa minh bạch trước retest. Chưa nghiệm thu realGoogleOAuth/camera hoặc releasecài sauM6.
+
+## Vòng 8 — giấy tờ được quét trước GCN
+
+### R22 — P1: app mặc định lượt đầu là GCN, không có luồng GT trước hoặc sửa phân loại
+
+Người dùng báo bằng ảnh giao diện: quét CCCD trước thì trang nằm trong GCN, UI chuyển sang chờ GT và yêu cầu số seri GCN. Không lưu ảnh hoặc định danh cá nhân trong repo. Review commit `cde8913`: `AppModel.target()` ánh xạ `.idle` thành `.newCase`; `BatchStore.commit` luôn lưu `.newCase` với `kind: .gcn`. `ScanBanner` chỉ có luồng GCN trước. Đây là thiếu lựa chọn loại tài liệu; không phải bằng chứng OCR đã nhận diện nhầm loại.
+
+Đã giao Claude implementation: chọn GCN hoặc GT trước; GT trước tạo hồ sơ chờ GCN, bổ sung GCN vào chính hồ sơ đó rồi lấy mã từ bìa trang 1; cho chuyển trang GCN↔GT đã xếp nhầm, giữ bytes/thứ tự/xoay, bảo toàn trang đích, invalidate OCR và revision phù hợp. Không tự lấy số căn cước làm mã GCN. Không tự sửa hay tải giấy tờ thật của người dùng; kiểm chứng bằng PDF giả trên snapshot riêng.
+
+Ca nhận lại cần kiểm: GT trước → khởi động lại → bổ sung GCN; chuyển trang bìa khi OCR cũ chưa hoàn tất; xuất sau chuyển loại; camera đang mở rồi đổi lô hoặc dùng lại GT. Test nhận bản quét tại `review-tests/CodexDocumentRoutingTests.swift`; kết quả thực thi ghi riêng khi có, chưa coi bản sửa PASS.
+
+### R23 — P1: đích camera chưa được chốt lúc mở; đổi lô hoặc dùng lại GT làm lưu sai nhóm/hồ sơ
+
+**Đã thực thi trên snapshot nguyên `cde8913`: 2/2 test FAIL, 4 assertion, 0,172 giây.** Harness `AppModelReview`, log `/var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-r22-tpyxpfvt/routing-test.log`. Chỉ PDF màu giả, không camera thật.
+
+1. `cameraDestinationMustSurviveSidebarChange`: chọn lô A → `noteScanRequested()` → chọn B → nhận pasteboard. Kỳ vọng A có 1 hồ sơ và B rỗng; thực tế A rỗng, B có hồ sơ GCN mới. `noteScanRequested` chỉ ghi giờ, target tính muộn khi xử lý.
+2. `lateGTCameraMustNotBecomeNewGCNAfterReuse`: mở camera GT cho hồ sơ đích → dùng lại GT của hồ sơ nguồn → callback bản GT về. Reuse đổi bước thành idle; bản GT về thành **hồ sơ GCN thứ 3** thay vì thuộc GT hoặc recovery của hồ sơ đích. Positive control: 2 hồ sơ đã tạo, bản camera được nhận, data trang khác source reuse.
+
+Đề nghị chốt target ở thời điểm yêu cầu camera, giữ qua thay đổi sidebar/bước và hàng đợi. Có thể chặn reuse khi camera đang mở; kiểm trong model ngoài khóa nút. Test cho phép append đúng GT hoặc giữ recovery đúng target, không ép một chính sách xử lý xung đột duy nhất. Đã gửi Claude; message đã queue, không gửi lặp.

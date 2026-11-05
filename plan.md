@@ -68,10 +68,10 @@ Không có backend, không cổng mạng, không Python/Node/OpenCV và không t
 ### 0.4. Luồng sử dụng
 
 1. Mở app trên MacBook. Lô hiện tại tự có tên theo ngày và buổi, ví dụ `6.11.26am`.
-2. Nhấn **Quét hồ sơ mới** → camera mở trên iPhone. Có nhiều thiết bị thì chọn trong menu.
+2. Chọn giấy quét trước: **Quét GCN** hoặc **Quét GT trước** → camera mở trên iPhone. Có nhiều thiết bị thì chọn trong menu.
 3. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn **Lưu** trên iPhone → PDF về Mac.
 4. App đọc số seri trên trang 1 và đặt tên. Nếu chắc chắn, hiện `AB 123456`, không hỏi gì. Tên chỉ hiện sau khi nhấn Lưu vì Scan Documents trả cả lượt quét một lần.
-5. App chuyển sang bước GT → quét → Lưu. GT tự nhận cùng số seri. Nếu người này vừa có hồ sơ khác, nhấn **Dùng GT của …** thay vì quét lại.
+5. App chuyển sang bước còn lại → quét → Lưu. Quét GT trước thì hồ sơ chờ GCN, tên chỉ có sau khi quét GCN. GT luôn dùng chung số seri của hồ sơ. Nếu người này vừa có hồ sơ khác, nhấn **Dùng GT của …** thay vì quét lại.
 6. Hồ sơ hiện trong danh sách. Quay lại bước 2.
 7. Hết buổi: nhấn **Xuất lô** → app ghi thư mục và ZIP đúng chuẩn.
 
@@ -85,7 +85,7 @@ Nguyên tắc: mỗi màn hình có một nút chính; trạng thái dùng cả 
 
 ```text
 ┌────────────────────────────────────────────────────────────────────┐
-│ [+ Quét hồ sơ mới]            [Mở ZIP/thư mục]  [Xuất lô]  [Cập nhật]│
+│ [Mở lô]  [Xuất lô]  [Tải lên Drive]  [Cập nhật]                    │
 ├───────────┬──────────────────────────────┬─────────────────────────┤
 │ Lô        │ Bước 2/2: Quét GT  [Quét]    │                         │
 │ 6.11.26am │ Hồ sơ          GCN  GT       │     Xem trước PDF       │
@@ -105,6 +105,7 @@ Nguyên tắc: mỗi màn hình có một nút chính; trạng thái dùng cả 
 - [ ] PDF A4, ảnh giữ tỷ lệ, không logo, chất lượng không thấp hơn file hiện tại.
 - [ ] Chặn seri trùng trong lô; cảnh báo thiếu GCN/GT và số trang lạ.
 - [ ] Sửa tên, xoay, quét lại, xóa trang, xóa hồ sơ; không mất hồ sơ đã lưu khi app bị tắt.
+- [ ] Quét GCN hoặc GT trước đều được; chuyển trang xếp nhầm giữa GCN và GT không mất file, thứ tự, độ xoay.
 - [ ] Một người có nhiều GCN: dùng lại GT của hồ sơ khác, kể cả ở lô khác, không cần quét lại.
 - [ ] Mở ZIP hoặc thư mục để kiểm tra lô, gồm cả ZIP cũ của CamScanner.
 - [ ] Có `.dmg` và bản portable; không cần cài thêm gì.
@@ -414,7 +415,9 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 
 - [ ] Project Xcode và cửa sổ ba vùng theo mục 0.5.
 - [ ] Nút Quét hồ sơ mới: mở menu Continuity Camera, nhận scan qua `readSelection(from:)`.
-- [ ] Luồng hai bước GCN → GT có banner rõ ràng; đọc seri chạy nền; có Bỏ qua GT.
+- [ ] Luồng hai bước có banner rõ ràng, chọn được GCN hoặc GT trước; đọc seri chạy nền; có Bỏ qua GT.
+- [ ] Chốt đích lúc mở camera: đổi lô, đổi bước hay dùng lại GT sau đó không chuyển hướng bản quét đang về.
+- [ ] Chuyển một trang hoặc tất cả giữa GCN và GT, đổi chỗ hai loại; bìa đổi thì bỏ tên đọc từ bìa cũ và đọc lại.
 - [ ] Thông báo tên vừa đặt kèm nút Sửa; ô xác nhận khi Vàng/Đỏ.
 - [ ] Chặn seri trùng; cảnh báo GT số trang lẻ hoặc GCN khác 2 trang, không chặn.
 - [ ] Hiện điều kiện khi không thấy iPhone: cùng Apple Account có xác thực hai yếu tố, bật Wi-Fi và Bluetooth, trong khoảng 10 m.
@@ -439,8 +442,12 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T11 | File vào thư mục nhận | Vào đúng bước quét, file nguồn bị xóa sau khi lưu |
 | P4-T12 | Dùng lại GT của hồ sơ trước và hồ sơ ở lô khác | File riêng, đúng thứ tự và độ xoay; mỗi hồ sơ xuất GT riêng |
 | P4-T13 | Xóa hồ sơ gốc, app chết giữa lúc chép, hồ sơ đích đã có GT | Bản chép còn nguyên; hồ sơ đích không dở dang; không ghi đè |
+| P4-T14 | Quét GT trước rồi GCN | Một hồ sơ, tên đọc từ bìa GCN, GT dùng chung số |
+| P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
+| P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
+| P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |
 
-**DoD:** P4-T01..13 PASS với iPhone thật; đường nhận file giả được test tự động.
+**DoD:** P4-T01..17 PASS với iPhone thật; đường nhận file giả được test tự động.
 
 ---
 

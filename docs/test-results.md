@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 143 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 157 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -56,6 +56,12 @@ Bấm nút Cập nhật trong giao diện, qua Accessibility:
 | Sheet hiện phiên bản và ghi chú | PASS |
 | 1.0.0 lên 1.0.1 trên bản cài | Thay được, nhưng không tự mở lại vì AppKit không thoát khi còn sheet. Đã sửa |
 | 1.0.2 lên 1.0.3 trên bản sao thử | Thay xong, mở lại sau 1 giây với tiến trình mới, bản sao lưu tự dọn |
+
+## Quét GT trước và chuyển trang
+
+Test lõi đều PASS: GT trước rồi GCN vào một hồ sơ; xuất đúng tên chung; chuyển trang giữ file, thứ tự, độ xoay; bìa đổi thì bỏ tên và đọc lại; kết quả đọc cũ bị bỏ; đổi chỗ GCN và GT; tên đã xác nhận được giữ; app chết trước khi ghi manifest.
+
+Chạy `CodexDocumentRoutingTests`, `CodexRecoveryTests`, `CodexScanRoutingTests` trên `AppModel` bằng harness riêng, mỗi suite một tiến trình: 3/4 ca PASS. Ca còn lại so PDF từng byte, trong khi hai lần tách cùng PDF không giống nhau từng byte; app giữ đúng bản quét, đúng đích, không trộn GT. Giao diện bản 1.0.4 và quét thật: NOT RUN.
 
 ## Dùng lại GT
 

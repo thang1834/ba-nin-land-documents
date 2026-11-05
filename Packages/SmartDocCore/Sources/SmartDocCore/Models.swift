@@ -74,6 +74,8 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
 
     public var displayName: String {
         if let serial, serialStatus.isNamed { return serial.description }
+        // Số seri chỉ đọc từ bìa GCN, nên quét GT trước thì hồ sơ chờ GCN chứ không phải lỗi đọc.
+        if gcnPages.isEmpty { return "Chờ GCN" }
         switch serialStatus {
         case .pending: return "Đang đọc số seri…"
         case .suggested: return suggestion.map { "\($0.description)?" } ?? "Chưa có tên"
@@ -162,15 +164,28 @@ public struct PagePayload: Sendable {
 
 /// Đích của một lượt quét, chốt lúc bắt đầu. Không phụ thuộc lô đang chọn lúc bản quét về tới.
 public enum ScanTarget: Equatable, Sendable {
+    /// Hồ sơ mới, quét GCN trước.
     case newCase(batchID: UUID)
+    /// Hồ sơ mới, quét GT trước; hồ sơ chờ GCN.
+    case newCaseFromGT(batchID: UUID)
     case gt(batchID: UUID, caseID: UUID)
+    /// GCN bổ sung cho hồ sơ đã có.
+    case gcn(batchID: UUID, caseID: UUID)
     case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
 
     public var batchID: UUID {
         switch self {
-        case .newCase(let id), .gt(let id, _), .recapture(let id, _, _, _): return id
+        case .newCase(let id), .newCaseFromGT(let id), .gt(let id, _), .gcn(let id, _), .recapture(let id, _, _, _):
+            return id
         }
     }
+}
+
+/// Kết quả chuyển trang giữa GCN và GT.
+public struct PageMove: Sendable {
+    public let batch: Batch
+    /// Bìa GCN đổi nên phải đọc lại số seri.
+    public let needsReading: Bool
 }
 
 public struct ScanCommit: Sendable {

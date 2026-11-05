@@ -21,11 +21,24 @@ Trên chính máy đã build, app đã nằm sẵn trong Applications.
 ## Quét một hồ sơ
 
 1. Mở app. Lô hiện tại tự có tên theo ngày và buổi, ví dụ `6.11.26am`.
-2. Nhấn **Quét hồ sơ mới**. Camera mở trên iPhone. Nếu có nhiều thiết bị, chọn iPhone trong menu; giữ phím Option khi bấm để luôn xem menu.
+2. Nhấn **Quét GCN**, hoặc **Quét GT trước** nếu bạn cầm căn cước trước. Camera mở trên iPhone. Nếu có nhiều thiết bị, chọn iPhone trong menu; giữ phím Option khi bấm để luôn xem menu.
 3. Quét **mặt ngoài GCN trước**, rồi các mặt còn lại. Nhấn **Lưu** trên iPhone.
 4. Bản quét về Mac, app đọc số seri trên trang 1 rồi đặt tên. Tên hiện sau khi nhấn Lưu, không hiện trong lúc đang chụp.
 5. App chuyển sang bước GT. Nhấn **Quét GT**, quét, nhấn **Lưu**. GT tự nhận cùng số seri.
 6. Lặp lại với hồ sơ tiếp theo.
+
+## Quét GT trước
+
+Nhấn **Quét GT trước**, quét căn cước rồi nhấn Lưu. Hồ sơ hiện **Chờ GCN** vì số seri chỉ đọc từ bìa GCN. App chuyển sang bước quét GCN của đúng hồ sơ đó; nhấn **Để sau** nếu chưa có GCN, rồi quay lại từ tab GCN của hồ sơ.
+
+## Xếp nhầm trang
+
+Chọn hồ sơ, mở tab có trang nhầm, nhấn **Chuyển**:
+
+- **Chuyển trang này** hoặc **Chuyển tất cả** sang loại kia.
+- **Đổi chỗ GCN và GT** nếu quét ngược cả hai.
+
+File, thứ tự và độ xoay được giữ nguyên. Nếu bìa GCN thay đổi, tên đọc từ bìa cũ bị bỏ và app đọc lại; tên bạn đã xác nhận thì giữ nguyên.
 
 ## Một người có nhiều GCN
 
