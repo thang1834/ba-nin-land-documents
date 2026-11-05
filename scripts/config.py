@@ -457,8 +457,8 @@ def doc_ma_xa(dia_ban_path=None, dia_ban=None):
     """Mã ĐVHC cấp xã của địa bàn (cột B báo cáo, mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>): data/<tỉnh>/<xã>/dia_ban.json "ma_xa" (người dùng
     khai bằng nút ✎ Mã xã ở thanh bên, 05/11/2026) → dự phòng DIA_CHI_2_CAP[địa bàn]['ma_xa'] (Cẩm Lý 07519 chạy tiếp không cần tạo
     file) → ''. Mã trong file sai (loi_ma_xa) coi như chưa có."""
-    f = Path(dia_ban_path) if dia_ban_path is not None else can_dia_ban()['DIA_BAN_PATH']
-    s = str(_doc_dia_ban_json(f).get('ma_xa') or '').strip()
+    f = Path(dia_ban_path) if dia_ban_path is not None else globals().get('DIA_BAN_PATH')   # chưa chọn địa bàn → chỉ còn dự phòng
+    s = str(_doc_dia_ban_json(f).get('ma_xa') or '').strip() if f else ''
     if s and not loi_ma_xa(s):
         return s
     db = dia_ban or globals().get('DIA_BAN')
@@ -556,6 +556,52 @@ def thu_muc_nguon_ocr(don_vi, input_ho_so=None):
     """Thư mục chứa hồ sơ quét của đơn vị: dau_vao/ho_so_quet/<tên đơn vị>/ (tên có dấu, NFC) — mỗi hồ sơ một thư mục <Mã>/."""
     base = Path(input_ho_so) if input_ho_so is not None else can_dia_ban()['INPUT_HO_SO']
     return base / _can_don_vi(don_vi)
+
+
+PHIEN_DDK_TIEN_TO = 'ddk_'
+
+
+def phien_ddk_cua(don_vi):
+    """Mã phiên OCR đơn đăng ký đất đai (chưa có GCN) của đơn vị: 'ddk_' + tên dạng mã ('An Đức' → 'ddk_an_duc') — phiên riêng, tách
+    khỏi phiên GCN ocr_<…> (người dùng chốt 05/11/2026). Tên không hợp lệ → ValueError."""
+    return PHIEN_DDK_TIEN_TO + chuan_hoa_ten(_can_don_vi(don_vi))
+
+
+def thu_muc_nguon_ddk(don_vi, input_bieu_mau=None):
+    """Thư mục đơn ĐKĐĐ đã ký + CCCD quét của đơn vị: dau_vao/bieu_mau_da_ky/<tên đơn vị>/ — mỗi hồ sơ một thư mục con (tên tùy ý,
+    Bước 4 --loai ddk đổi thành CHUACOGIAY_<mã xã>_<tờ>_<thửa>)."""
+    base = Path(input_bieu_mau) if input_bieu_mau is not None else can_dia_ban()['INPUT_BIEU_MAU_DA_KY']
+    return base / _can_don_vi(don_vi)
+
+
+def tinh_trang_ddk(don_vi):
+    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (giao diện hiện trước khi bấm OCR, Bước 4 --loai ddk) →
+    {'don_vi', 'phien' (ddk_<…>), 'thu_muc', 'ma_xa', 'ho_so' {tên thư mục con: số file PDF / ảnh}, 'da_ocr' {tên: [phiên]} (thư mục đã
+    mang mã CHUACOGIAY_… / DDK_CHUA_RO_… có JSON ở phiên nào của địa bàn), 'chua_ocr' [tên], 'roi' [file nằm rời], 'trong' [thư mục không
+    có file]}. Chỉ trên máy."""
+    from ocr import don_dkdd, ingest
+    don_vi = _can_don_vi(don_vi)
+    thu_muc = thu_muc_nguon_ddk(don_vi)
+    out = {'don_vi': don_vi, 'phien': phien_ddk_cua(don_vi), 'thu_muc': str(thu_muc), 'ma_xa': doc_ma_xa(), 'ho_so': {}, 'da_ocr': {},
+           'chua_ocr': [], 'roi': [], 'trong': []}
+    if not thu_muc.is_dir():
+        return out
+    bo = {'_goc', ingest.THU_MUC_ANH_DA_GHEP, ingest.THU_MUC_BO_QUA}
+    for p in sorted(thu_muc.iterdir()):
+        if p.is_file():
+            if not p.name.startswith(('.', '~$')):
+                out['roi'].append(p.name)
+            continue
+        if p.name.startswith(('_', '.')):
+            continue
+        n = sum(1 for f in p.rglob('*') if f.is_file() and not f.name.startswith(('.', '~$')) and not (bo & set(f.relative_to(p).parts))
+                and (f.suffix.lower() == '.pdf' or ingest.la_anh(f.name)))
+        (out['ho_so'].__setitem__(p.name, n) if n else out['trong'].append(p.name))
+    co_ma = [t for t in out['ho_so'] if don_dkdd.la_ma_ddk(t) or t.startswith(don_dkdd.MA_TAM_TIEN_TO)]
+    da = ho_so_da_ocr(chi_ma=co_ma) if co_ma else {}
+    out['da_ocr'] = {t: [x['phien'] for x in da[khoa_ma_ho_so(t)]] for t in co_ma if khoa_ma_ho_so(t) in da}
+    out['chua_ocr'] = [t for t in out['ho_so'] if t not in out['da_ocr']]
+    return out
 
 
 def khoa_ma_ho_so(ma):

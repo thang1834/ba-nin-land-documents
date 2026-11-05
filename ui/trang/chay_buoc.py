@@ -30,7 +30,10 @@ from trang import nhung
 NONE = '— không —'
 MOI = '＋ Phiên mới…'
 OCR_MOI = 'OCR mới'
+OCR_DON = 'OCR đơn ĐKĐĐ (chưa có GCN)'
 CHE_DO4 = {OCR_MOI: 'Chỉ OCR hồ sơ chưa OCR của đơn vị (đọc bằng AI, tốn hạn mức); dòng mới nối vào bảng rà soát, chỉnh sửa cũ giữ nguyên.',
+           OCR_DON: 'Đơn đăng ký đất đai đã ký + CCCD của thửa chưa có GCN, mỗi hồ sơ một thư mục con trong dau_vao/bieu_mau_da_ky/<thôn>/; '
+                    'máy đọc tờ / thửa trên đơn, đặt mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, phiên ddk_<thôn> riêng.',
            'Chỉ tạo lại bảng rà soát': 'Không OCR: dựng bảng rà soát mới từ kết quả đã có của một phiên (bảng hỏng, lỡ xóa).'}
 XUAT_HO_SO5 = {'Không xuất': None, 'Mỗi hồ sơ một thư mục': 'theo-ho-so', 'Chung một thư mục': 'chung'}   # Bước 5 → --xuat-ho-so
 HELP_CU = ('File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
@@ -527,6 +530,45 @@ def ve(luong):
                     cau4 = commands.cau_don_vi(tt_dv, bool(p.get('ghi_de'))) + uoc + '.'
                 else:
                     st.info('Đơn vị chưa có hồ sơ — bấm 📎 cạnh ô Chế độ để tải lên.', icon=':material/attach_file:')
+            elif mode == OCR_DON and ca_xa:
+                st.warning('Chọn một thôn ở ô "Thôn / TDP" của thanh bên — đơn đăng ký cũng OCR theo từng thôn '
+                           '(`dau_vao/bieu_mau_da_ky/<Thôn>/`).')
+            elif mode == OCR_DON:                    # đơn ĐKĐĐ chưa có GCN (05/11/2026): phiên ddk_<thôn>, mỗi hồ sơ một thư mục con
+                ma_ddk = cfg.phien_ddk_cua(don_vi)
+                p['don_vi'], p['batch_id'], p['loai'] = don_vi, ma_ddk, 'ddk'
+                tt_dk = paths.tinh_trang_ddk(don_vi)
+                if kho_md or tt_dk is None:
+                    st.error('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy.')
+                else:
+                    if not tt_dk['ma_xa']:
+                        st.error('Địa bàn chưa khai mã xã — bấm **✎ Sửa** ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên (5 chữ số, '
+                                 'Cẩm Lý `07519`). Mã hồ sơ `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` cần mã này.')
+                    with hang.popover('Tùy chọn', icon=':material/tune:', key=k('tuy_chon4d'), help='Ép chạy lại'):
+                        p['engine'] = 'llm'
+                        if tt_dk['da_ocr'] or dict(dots).get(ma_ddk, {}).get('ocr'):
+                            p['ghi_de'] = st.checkbox('Ép chạy lại: OCR lại tất cả hồ sơ đơn của thôn', value=False, key=k(f'ghi_de4d_{ma_ddk}'),
+                                                      help=f'Dời kết quả cũ của phiên {ma_ddk} vào dot/{ma_ddk}/_cu_<thời gian>/ (kể cả bảng '
+                                                           'rà soát đã kiểm — không xóa) rồi OCR lại mọi hồ sơ đơn của thôn. Tốn hạn mức.')
+                        else:
+                            st.caption('Chưa có kết quả để chạy lại.')
+                    st.caption(f'Đặt mỗi hồ sơ (đơn đã ký + CCCD, PDF hoặc ảnh, tên file tùy ý) vào **một thư mục con** trong '
+                               f'`{Path(tt_dk["thu_muc"]).relative_to(paths.ROOT).as_posix() if Path(tt_dk["thu_muc"]).is_relative_to(paths.ROOT) else tt_dk["thu_muc"]}` '
+                               f'— máy đọc tờ / thửa trên đơn, đổi tên thư mục và file thành `CHUACOGIAY_{tt_dk["ma_xa"] or "<mã xã>"}_<tờ>_<thửa>`; '
+                               f'kết quả ở phiên `{ma_ddk}`.')
+                    if tt_dk['roi']:
+                        st.warning(f'{len(tt_dk["roi"])} file nằm rời ngay trong thư mục thôn (không thuộc hồ sơ nào) sẽ bị bỏ qua: '
+                                   + ', '.join(tt_dk['roi'][:5]) + ('…' if len(tt_dk['roi']) > 5 else ''))
+                    if tt_dk['ho_so']:
+                        st.html(CSS_SO_LIEU4)
+                        with st.container(horizontal=True, key=k('so_lieu4d')):
+                            st.metric('Hồ sơ', len(tt_dk['ho_so']), border=True)
+                            st.metric('Đã OCR', len(tt_dk['da_ocr']), border=True)
+                            st.metric('Chờ OCR', len(tt_dk['ho_so']) if p.get('ghi_de') else len(tt_dk['chua_ocr']), border=True)
+                        n_lam = len(tt_dk['ho_so']) if p.get('ghi_de') else len(tt_dk['chua_ocr'])
+                        cau4 = (f'Thôn có {len(tt_dk["ho_so"])} hồ sơ đơn, {len(tt_dk["da_ocr"])} đã OCR — lần này OCR {n_lam} hồ sơ'
+                                + (' (ép chạy lại)' if p.get('ghi_de') else '') + '.')
+                    else:
+                        st.info('Thôn chưa có hồ sơ đơn — chép thư mục hồ sơ vào thư mục trên rồi bấm ▶ Chạy.', icon=':material/folder:')
             else:                                    # từ JSON đã có của một phiên (mặc định phiên của đơn vị; phiên cũ theo ngày chọn được)
                 co = [b for b, _ in batches]
                 p['batch_id'] = hang.selectbox('Phiên cần dựng lại bảng rà soát', ([ma_dot] if ma_dot in co else []) + [b for b in co if b != ma_dot],

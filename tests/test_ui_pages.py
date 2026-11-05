@@ -338,7 +338,7 @@ def test_chay_buoc_ocr_theo_don_vi_tren_may(dia_ban_tam, monkeypatch):
     cfg.thu_muc_dot('ocr_bich_dong')['MANIFEST'].write_text('{}', encoding='utf-8')
     at.segmented_control(key='ocr_stage_sel').set_value(4).run()
     assert not at.exception, at.exception
-    assert list(at.selectbox(key='ocr_mode4').options) == ['OCR mới', 'Chỉ tạo lại bảng rà soát']
+    assert list(at.selectbox(key='ocr_mode4').options) == ['OCR mới', 'OCR đơn ĐKĐĐ (chưa có GCN)', 'Chỉ tạo lại bảng rà soát']
     chu = chu_tren_trang(at)
     assert not [x for x in CHU_CHE_DO_AN if x in chu], [x for x in CHU_CHE_DO_AN if x in chu]
     assert any(c.value.startswith('Đơn vị có 4 hồ sơ, 1 đã OCR — lần này OCR 3 hồ sơ chưa OCR') for c in at.caption)

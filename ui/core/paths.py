@@ -206,6 +206,13 @@ def don_vi_trung_phien(don_vi):
             if not config.loi_don_vi(x) and config.chuan_tdp(x) != config.chuan_tdp(don_vi) and config.phien_ocr_cua(x) == phien]
 
 
+def tinh_trang_ddk(don_vi):
+    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.tinh_trang_ddk); chế độ kho → None (chưa hỗ trợ)."""
+    if tren_kho():
+        return None
+    return config.tinh_trang_ddk(don_vi)
+
+
 def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
     'chua_ocr', 'chua_xong', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""

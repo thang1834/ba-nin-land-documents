@@ -28,6 +28,9 @@ lịch (gõ được `dd/mm/yyyy`, mọi năm); năm sinh trơn sẵn có (GCN c
 **T**/**U**/**V**/**W** một hàng; **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng;
 *Trạng thái*, *Ghi chú người kiểm* và ba nút 💾 → ＋ cùng hàng cuối form.
 
+**Dòng đơn ĐKĐĐ** (hồ sơ chưa có GCN, phiên `ddk_<thôn>`): ảnh là **Đơn ĐKĐĐ** + **CCCD**; ô **C** khóa, tự thành
+`CHUACOGIAY_<mã xã>_<tờ>_<thửa>` từ **T**/**U** khi Lưu (máy không đọc được tờ/thửa → điền T/U rồi Lưu); không có D, E, O–R; **AY** là *Loại 5*.
+
 **🗑** (thùng rác, hàng nút bên phải): xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
 `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
 
@@ -277,11 +280,31 @@ HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'A
               (('O', 'P'), (2, 1)), (('Q', 'R'), (2, 1)), (('T', 'U'), (1, 1)), (('V', 'W'), (1, 1)))
 
 
-def hang_form():
+HANG_NGUOI_DON = ((('C', 'H'), (1, 2)), (('I', 'J', 'K'), (1, 1, 1)), (('L',), (1,)), (('T', 'U'), (1, 1)), (('V', 'W'), (1, 1)))
+
+
+def hang_form(ddk=False):
     """Bố cục ô dữ liệu của form Rà soát: [(các cột, độ rộng)] — HANG_NGUOI rồi phần đất HANG_DAT; đủ mọi cột của
     review.DATA_COLUMNS trừ cột '_…' (không có trên form), mỗi cột một lần. Độ rộng: tỉ lệ st.columns, hoặc px / 'stretch' khi hàng
-    có 'stretch' (ô vừa nội dung + ô giãn)."""
-    return list(HANG_NGUOI + HANG_DAT)
+    có 'stretch' (ô vừa nội dung + ô giãn). ddk (dòng đơn ĐKĐĐ chưa có GCN, 05/11/2026): không có D / E (ngày cấp, số vào sổ), M / N
+    (luôn Cá nhân), O–R (người SD hiện tại), AZ — HANG_NGUOI_DON; C tự tính từ mã xã + T + U (ô khóa)."""
+    return list((HANG_NGUOI_DON if ddk else HANG_NGUOI) + HANG_DAT)
+
+
+def la_dong_don(row):
+    """Dòng thuộc hồ sơ đơn ĐKĐĐ chưa có GCN (ocr/don_dkdd.la_dong_ddk)."""
+    from ocr import don_dkdd
+    return don_dkdd.la_dong_ddk(row)
+
+
+def c_dong_don(vals, goc):
+    """C của dòng đơn khi Lưu: mã xã của địa bàn + T + U đang có trên form (don_dkdd.c_tu_to_thua) — thiếu một trong ba → ''. Người kiểm
+    sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo."""
+    from ocr import don_dkdd
+    import config
+    t = vals.get('T', goc.get('T'))
+    u = vals.get('U', goc.get('U'))
+    return don_dkdd.c_tu_to_thua(config.doc_ma_xa(), t, u)
 
 
 # Ô Loại đất 1 / 2: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác (st.selectbox accept_new_options)
