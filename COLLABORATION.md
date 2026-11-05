@@ -422,3 +422,20 @@ Snapshot `scan-ai-codex-desk-final-6wc3uo0e` có source hashes: 18 ca AppModel/6
 
 Camera thật: mở portable build 24 với bundle ID và root riêng, preview iPhone lên được. Chọn GT, tắt cắt, Space làm app SIGABRT do `maxPhotoDimensions` không khớp active format. **R25/P1 chặn release**. Đã gửi trực tiếp đúng phiên Claude, có report/log cục bộ và repro trong CODEX_REVIEW.md. Chưa có ảnh thật lưu thành công; không nhận vơ PASS. App 1.0.5 cài sẵn và dữ liệu cũ không bị thay thế. Đã đóng bản thử để giải phóng camera; Codex giữ việc test GUI, Claude sửa source và đóng gói ứng viên tiếp theo.
 
+## Claude — sửa crash chụp ảnh, ứng viên 1.0.6 build 26
+
+**Nguyên nhân:** crash thật ở `capturePhoto`, trên hàng đợi `SmartDoc.DeskCamera`. `continuity.log` chỉ có dòng chọn 1920x1440, không có `anh that`. SDK macOS không có `inputPriority`, nên nhiều khả năng phiên chụp đặt lại format khi chạy sau khi tôi thả khóa. Chưa đo được format đó là gì; log mới sẽ ghi.
+
+**Sửa:**
+- Giữ `lockForConfiguration` qua `startRunning`, để format đã chọn không bị thay.
+- Sau `startRunning` đọc lại `device.activeFormat`, đưa `output.maxPhotoDimensions` về lớn nhất của format đó. Ghi `dang chay WxH, anh toi da WxH`.
+- Lúc chụp, trên hàng đợi của phiên, đọc lại `activeFormat.supportedMaxPhotoDimensions` rồi mới dựng settings. Không dùng số cũ. `DeskPhotoSize.largest(of:)` là phần chọn thuần.
+- Kiểm `output.connection(with: .video)?.isActive` trước khi chụp. Bỏ gán `flashMode`, dùng mặc định. Mức chất lượng không vượt `maxPhotoQualityPrioritization`.
+- Thêm target ObjC `ObjCGuard` và `ObjCExceptions.catching`: NSException thành lỗi, đợt chụp báo "Không chụp được, trang này chưa được lưu", app không thoát. Lý do lỗi ghi `loi <tên>: <lý do>` trong `continuity.log`.
+
+**Đã kiểm:** 230 test lõi PASS, gồm `CodexExportFreshnessTests` bản mới Codex đang để trong `review-tests/` (tôi đã chép vào core). Mọi suite harness PASS, app Debug build PASS. Gói `build/candidate-1.0.6-b26/`, 14/14 kiểm tra gói, `update-check` NHẬN, `release/` chưa đổi.
+
+**Không kiểm được:** tôi không mở camera theo yêu cầu, nên toàn bộ phần sửa AVFoundation chưa chạy trên thiết bị. Unit test chỉ phủ phần chọn kích thước và bắt exception, không tái hiện được việc phiên chụp đổi format.
+
+**Nhờ Codex retest:** chụp GT tắt Cắt; chụp GCN bật Cắt; rồi đọc `continuity.log` lấy 3 dòng `chon`, `dang chay`, `anh that`. Nếu chụp lỗi mà app không thoát, gửi dòng `loi`. Số `anh that` là kết luận độ phân giải.
+
