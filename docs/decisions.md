@@ -5,7 +5,12 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Quyết định | Lý do |
 | --- | --- |
 | Chỉ có app Mac, iPhone làm camera | Người dùng chốt. Không phải cài, ký hay gia hạn app iPhone |
-| Dùng Scan Documents, không dùng chế độ webcam | Webcam tối đa 1920×1440 (2,8 MP), GCN hiện tại 9,5 MP |
+| Scan Documents là luồng chính | Thiết bị công bố tối đa 1920×1440 (2,8 MP) ở chế độ camera, GCN hiện tại 9,5 MP |
+| Thêm Camera trên bàn song song, không thay Scan Documents | Người dùng chốt: iPhone cố định, xem trực tiếp, phím cách chụp. Đổi độ nét lấy tốc độ |
+| Mỗi ảnh camera lưu ngay một lần | Đóng cửa sổ hay mất iPhone không ảnh hưởng trang đã báo lưu |
+| Ảnh chưa lưu được thì khóa chụp | Chụp tiếp sẽ đảo trang, hoặc tạo thêm hồ sơ khi trang đầu lỗi |
+| Không tự chọn camera ngoài iPhone | Mất iPhone mà đổi âm thầm sang camera Mac sẽ tạo ảnh sai |
+| Không tự chụp khi giấy đổi | Chưa cần trong đợt này; người dùng chủ động bấm |
 | Không backend, không Python/OpenCV | Framework Apple đã đủ; luồng tài liệu không cần mạng |
 | Chỉ trang 1 GCN cấp tên | Người dùng chốt. Trang nội dung có mã khác |
 | Tiền tố một chữ luôn cần xác nhận | Mọi ca đọc sai đều ở nhóm này, số phiếu không tách được |

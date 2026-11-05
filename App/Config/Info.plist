@@ -6,6 +6,10 @@
 	<string>$(SD_UPDATE_FEED)</string>
 	<key>SDGoogleClientID</key>
 	<string>$(SD_GOOGLE_CLIENT_ID)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SmartDoc Scanner dùng iPhone hoặc camera bạn chọn để chụp giấy tờ trong Camera trên bàn.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

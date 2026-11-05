@@ -47,7 +47,7 @@ GT 4 trang được hiểu là hai người, mỗi người hai mặt thẻ; xá
 | App iPhone riêng + app Mac | Chụp được khi không có Mac | Phải cài, ký, gia hạn app iPhone; người dùng không cần | Loại theo yêu cầu người dùng |
 | **App Mac + Continuity Camera → Scan Documents** | iPhone chỉ là camera, không cài gì; dùng máy quét Apple; theo Apple bản scan không lưu trên iPhone | Mac phải ở gần, cùng Apple Account, bật Wi-Fi và Bluetooth; độ phân giải chưa đo | **Chọn** |
 
-Số 1920×1440 đo trực tiếp bằng AVFoundation trên MacBook M3 Pro với iPhone 15 Pro Max, cho chế độ webcam. Scan Documents là luồng khác, đo ở P0-T01. Nếu thấp hơn mốc, dùng Take Photo của Continuity Camera rồi cắt và nắn trên Mac bằng Vision và Core Image.
+Người dùng đã chốt thêm Camera trên bàn song song với Scan Documents (06/11/2026), xem `docs/decisions.md`; kết luận "Loại" ở trên chỉ còn đúng cho vai trò luồng chính. Số 1920×1440 đo trực tiếp bằng AVFoundation trên MacBook M3 Pro với iPhone 15 Pro Max, cho chế độ webcam. Scan Documents là luồng khác, đo ở P0-T01. Nếu thấp hơn mốc, dùng Take Photo của Continuity Camera rồi cắt và nắn trên Mac bằng Vision và Core Image.
 
 Tình trạng trên máy này: macOS đã thấy iPhone làm camera ngoài nên hai máy đủ điều kiện kết nối.
 
@@ -444,6 +444,11 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T13 | Xóa hồ sơ gốc, app chết giữa lúc chép, hồ sơ đích đã có GT | Bản chép còn nguyên; hồ sơ đích không dở dang; không ghi đè |
 | P4-T14 | Quét GT trước rồi GCN | Một hồ sơ, tên đọc từ bìa GCN, GT dùng chung số |
 | P4-T15 | Lỗi ghi khi lưu GT trước hoặc GCN bổ sung, rồi Thử lại | Không tạo hồ sơ hay trang trùng, không báo lỗi cho lượt đã lưu |
+| P4-T16 | Camera trên bàn: nhận ảnh thật từ iPhone | Có preview, ảnh từ photo output, ghi kích thước thật trong nhật ký |
+| P4-T17 | Chụp bìa GCN rồi GT bằng phím cách | Một hồ sơ, tên từ bìa, đủ trang đúng thứ tự |
+| P4-T18 | Rút cáp giữa lúc đang dùng | Báo mất hình, trang đã lưu còn nguyên, không đổi sang camera Mac |
+| P4-T19 | Giữ phím cách, gõ chữ ở cửa sổ chính | Không chụp thừa, không chụp khi đang nhập |
+| P4-T20 | So đọc seri ảnh chụp thật với Scan Documents | Ghi tỷ lệ tự đặt, số đọc sai |
 | P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
 | P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
 | P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |

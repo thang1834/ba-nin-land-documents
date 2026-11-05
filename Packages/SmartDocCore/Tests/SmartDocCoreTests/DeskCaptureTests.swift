@@ -97,6 +97,14 @@ final class DeskRig {
         #expect(first.target == .newCaseFromGT(batchID: b), "GT-first carries over to the next case")
 
         #expect(DeskPlan(batchID: b, caseID: c, kind: .gcn).target == .gcn(batchID: b, caseID: c))
+
+        var chosen = DeskPlan(batchID: b)
+        chosen.show(.gt)
+        #expect(chosen.target == .newCaseFromGT(batchID: b))
+        chosen.didSave(caseID: c)
+        chosen.show(.gcn)
+        chosen.nextCase()
+        #expect(chosen.target == .newCaseFromGT(batchID: b), "Choosing GT before the first page sticks for later cases")
     }
 
     @Test func severalShotsStayInOneCaseUntilNextCase() async throws {

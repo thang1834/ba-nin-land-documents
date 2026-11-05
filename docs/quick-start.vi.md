@@ -31,6 +31,22 @@ Trên chính máy đã build, app đã nằm sẵn trong Applications.
 
 Nhấn **Quét GT trước**, quét căn cước rồi nhấn Lưu. Hồ sơ hiện **Chờ GCN** vì số seri chỉ đọc từ bìa GCN. App chuyển sang bước quét GCN của đúng hồ sơ đó; nhấn **Để sau** nếu chưa có GCN, rồi quay lại từ tab GCN của hồ sơ.
 
+## Camera trên bàn
+
+Dùng khi iPhone đặt cố định nhìn xuống giấy và bạn muốn xem trực tiếp trên Mac. Nút **Quét GCN** vẫn dùng như cũ.
+
+1. Khóa iPhone, đặt cố định, tốt nhất cắm cáp USB.
+2. Nhấn **Camera trên bàn**. Lần đầu macOS hỏi quyền camera. App chọn iPhone; nếu không thấy iPhone, app không tự dùng camera của Mac.
+3. Chọn **GCN** hoặc **GT**. Đặt giấy vào khung, nhấn **phím cách** hoặc nút **Chụp**.
+4. Lật giấy, chụp tiếp. Các trang vào cùng hồ sơ. Chọn tab loại giấy còn lại để chụp tiếp cho hồ sơ này.
+5. Nhấn **Hồ sơ tiếp theo** để sang hồ sơ mới, **Kết thúc** khi xong.
+
+Chỉ khi thấy "Đã lưu trang…" thì trang mới được lưu. Giữ phím cách không chụp liên tục. Bìa GCN phải là trang GCN đầu tiên, số seri đọc từ đó.
+
+Nút **Xoay** áp dụng cho các lần chụp sau và được ghi nhớ. Bỏ **Cắt theo giấy** nếu muốn giữ toàn khung hình; khi không chắc, app luôn giữ toàn ảnh.
+
+Scan Documents vẫn cho ảnh nét hơn. Kích thước ảnh của camera hiện ở góc trên cửa sổ.
+
 ## Xếp nhầm trang
 
 Chọn hồ sơ, mở tab có trang nhầm, nhấn **Chuyển**:

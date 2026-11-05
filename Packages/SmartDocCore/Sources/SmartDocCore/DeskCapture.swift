@@ -7,7 +7,7 @@ public struct DeskPlan: Equatable, Sendable {
     public private(set) var caseID: UUID?
     public private(set) var kind: DocumentKind
     /// Loại giấy mở đầu của mỗi hồ sơ mới, gồm cả GT trước.
-    public let firstKind: DocumentKind
+    public private(set) var firstKind: DocumentKind
 
     public init(batchID: UUID, first kind: DocumentKind = .gcn) {
         self.batchID = batchID
@@ -31,7 +31,12 @@ public struct DeskPlan: Equatable, Sendable {
     }
 
     mutating func didSave(caseID: UUID) { self.caseID = caseID }
-    mutating func show(_ kind: DocumentKind) { self.kind = kind }
+
+    mutating func show(_ kind: DocumentKind) {
+        self.kind = kind
+        // Đổi trước trang đầu là chọn lại giấy mở đầu, hồ sơ sau cũng theo đó.
+        if caseID == nil { firstKind = kind }
+    }
 
     mutating func nextCase() {
         caseID = nil
