@@ -154,11 +154,26 @@ def _so_viet_tay(raw, loai):
     return '', f'Thửa đất số ghi nhiều số ("{goc}"): chưa rõ thửa nào — xem ảnh, điền U'
 
 
+# Tên thường gọi người dân viết tay ở mục 2a → mã (đơn quét thật An Đức 06/11/2026: "Đất ở", "Đất ở Đất ở", "Lúa nước", "cây lâu năm").
+# "Đất ở" trần → ONT vì đơn ở xã (nông thôn); ODT chỉ khi ghi rõ "đô thị".
+TEN_LOAI_DAT = (
+    (r'(?<![a-z])o\s*(?:tai\s*)?do\s*thi', 'ODT'),
+    (r'dat\s*o(?![a-z])', 'ONT'),
+    (r'cay\s*lau\s*nam', 'CLN'),
+    (r'thuy\s*san', 'NTS'),
+    (r'lua', 'LUC'),
+)
+
+
 def ma_loai_dat(raw):
-    """'Đất ở (ONT)' / 'ONT' / 'LUC, từ…' → mã loại đất (chữ in hoa 2–4 ký tự, ưu tiên trong ngoặc); không có → nguyên văn gọn."""
-    s = _sach(raw)
+    """'Đất ở (ONT)' / 'ONT' / 'LUC, từ…' → mã loại đất (chữ in hoa 2–4 ký tự, ưu tiên trong ngoặc); không có mã → tên thường gọi theo
+    TEN_LOAI_DAT ("Đất ở" → ONT, "Lúa nước" → LUC…); không nhận ra → nguyên văn gọn ("[không đọc được]" → '')."""
+    s = _trong(raw)
     m = re.search(r'\(([A-Z]{2,4})\)', s) or re.search(r'(?<![A-Za-z])([A-Z]{2,4})(?![A-Za-z])', s)
-    return m.group(1) if m else s
+    if m:
+        return m.group(1)
+    low = fold(s)
+    return next((ma for rx, ma in TEN_LOAI_DAT if re.search(rx, low)), '' if s == '[không đọc được]' else s)
 
 
 _BANG_ONG = re.compile(r'^\s*\|?\s*(\d{1,3})\s*\|\s*([^|\n]*)\|\s*([^|\n]*)\|\s*([^|\n]*)\|\s*([^|\n]*)\|\s*([^|\n]*)\|\s*([^|\n]*)\|\s*([^|\n]*?)\s*\|?\s*$')

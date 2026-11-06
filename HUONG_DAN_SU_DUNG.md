@@ -238,7 +238,7 @@ nhập cột C = `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (ví dụ `CHUACOGIAY_07
    **▶ Chạy**. Máy đọc mọi trang, tự nhận trang nào là đơn / là CCCD, đọc tờ và thửa trên đơn rồi **đổi tên thư mục và file** thành
    `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (file gốc giữ trong `_goc/`); kết quả vào phiên riêng `ddk_<thôn>` (không lẫn với phiên GCN `ocr_<thôn>`).
    Mỗi thửa trên đơn một dòng rà soát: họ tên, CCCD, ngày sinh, giới tính, thường trú theo **thẻ CCCD**; tờ, thửa, địa chỉ thửa, loại đất, diện
-   tích theo **đơn**; đơn và thẻ lệch tên / số thì hàng xanh kèm ghi chú. Máy cũng đối chiếu tờ-thửa và chủ với sổ theo dõi (ghi chú nếu lệch).
+   tích theo **đơn** (đơn ghi tên thường gọi thì máy quy về mã: *Đất ở* → ONT, *Lúa nước* → LUC, *cây lâu năm* → CLN); đơn và thẻ lệch tên / số thì hàng xanh kèm ghi chú. Máy cũng đối chiếu tờ-thửa và chủ với sổ theo dõi (ghi chú nếu lệch).
 4. **Rà soát** ở trang Rà soát OCR (chọn phiên `ddk_<thôn>`): ảnh gọi là *Đơn ĐKĐĐ* và *CCCD*; ô **C** khóa, **tự tính từ T/U khi Lưu** — máy đọc
    sai tờ/thửa thì sửa **T**/**U** rồi Lưu, C đổi theo. Hồ sơ máy **không đọc được tờ/thửa** mang mã tạm `DDK_CHUA_RO_<tên thư mục>` (hàng đỏ, C
    trống): xem ảnh đơn, điền T/U rồi Lưu. Hai hồ sơ **trùng tờ-thửa** → mã thêm ` (2)`, kiểm rồi đặt *Loại bỏ* cho bản thừa.
