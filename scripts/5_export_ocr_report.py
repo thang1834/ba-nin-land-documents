@@ -273,7 +273,7 @@ def cap_nhat_so(rows, so_path, backup_dir):
     (CHUACOGIAY_…) + "Phiên ĐKĐĐ". → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
     import importlib
     T = importlib.import_module('2_gcn_tracker')
-    cap_nhat, cap_nhat_don, thieu = {}, {}, []
+    cap_nhat, cap_nhat_don, thua, thieu = {}, {}, {}, []
     for r in rows:
         k = khoa_dong(r)
         if not k:
@@ -281,9 +281,19 @@ def cap_nhat_so(rows, so_path, backup_dir):
             continue
         if don_dkdd.la_dong_ddk(r):
             cap_nhat_don.setdefault(k, (str(r.get('C') or r.get('_ma_ho_so') or ''), str(r.get('_phien') or '')))
-        else:
-            cap_nhat.setdefault(k, (str(r.get('_ma_ho_so') or ''), str(r.get('_phien') or '')))
-    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir) if cap_nhat else {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
+            continue
+        ma = str(r.get('_ma_ho_so') or '')
+        cap_nhat.setdefault(k, (ma, str(r.get('_phien') or '')))
+        if cap_nhat[k][0] != ma:
+            continue                          # thửa đã gắn hồ sơ trước: thông tin thửa / Ghi chú theo hồ sơ đó
+        t = thua.setdefault(k, {'V': r.get('V'), 'W': r.get('W'), 'T': r.get('T'), 'U': r.get('U'), 'xa_cu': r.get('_xa_cu') or '',
+                                'chu': [], 'dien_tich': r.get('AA'), 'ma_loai': r.get('Z'),
+                                'dia_chi': r.get('_dia_chi_goc') or r.get('X')})
+        ten = ' '.join(str(r.get('H') or '').split())
+        if ten and config.khong_dau(ten) not in {config.khong_dau(x) for x in t['chu']}:
+            t['chu'].append(ten)              # mọi người đứng tên GCN (mỗi người một dòng báo cáo)
+    vo = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
+    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir, thua=thua) if cap_nhat else vo
     if cap_nhat_don:
         kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, loai='ddk')
         for k in kq:
@@ -344,7 +354,14 @@ def _cap_nhat_so(rows, khong_cap_nhat):
     def hs(k):
         return ', '.join(ho_so_cua.get(k, []))
     print(f'   ✓ Đánh dấu {len(kq["danh_dau"])} thửa "Đã thu GCN" (hồ sơ đơn ĐKĐĐ: "Đã thu CCCD"); {len(kq["da_co"])} thửa đã đánh dấu từ trước'
-          + (' (bản trước khi ghi ở theo_doi/sao_luu/)' if kq['danh_dau'] else ''))
+          + (' (bản trước khi ghi ở theo_doi/sao_luu/)' if kq['danh_dau'] or kq['them'] or kq['ghi_chu'] else ''))
+    if kq['them']:
+        print(f'   ✓ Thêm {len(kq["them"])} thửa có hồ sơ GCN/GT nhưng không có trong bảng phân loại Bước 1 vào sổ (Sheet nguồn '
+              f'"{T.SHEET_OCR}", Ghi chú ghi khác biệt) (mã tờ-thửa — hồ sơ):')
+        chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['them'], key=_thu_tu_to_thua)])
+    if kq['ghi_chu']:
+        print(f'   - {len(kq["ghi_chu"])} thửa có chủ / diện tích trên GCN khác sổ — đã ghi vào cột Ghi chú (mã tờ-thửa — hồ sơ):')
+        chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['ghi_chu'], key=_thu_tu_to_thua)])
     if kq['khong_co']:
         print(f'   ⚠ {len(kq["khong_co"])} mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):')
         chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['khong_co'], key=_thu_tu_to_thua)])
@@ -583,9 +600,14 @@ def main():
     nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
     for ma, td, stats, manifest in doc:
         thon = manifest.get('don_vi') or ma
-        g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
-        for r in g['rows']:
-            r['_phien'] = ma                  # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
+        cu = validate.dat_don_vi(manifest.get('don_vi'))      # quy đổi tờ theo xã cũ mặc định của thôn (An Đức → Đan Hội, 06/11/2026)
+        try:
+            g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
+            for r in g['rows']:
+                r['_phien'] = ma              # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
+                r['_xa_cu'] = (validate.chon_xa_cu(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
+        finally:
+            validate.dat_don_vi(cu)
         if gom:
             print(f'   {thon} ({ma}): máy đọc {len(g["json_rows"])} dòng; bảng rà soát {len(g["reviewed"])} dòng → loại bỏ {len(g["removed"])}')
             for r in g['rows']:

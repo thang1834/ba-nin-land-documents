@@ -34,6 +34,7 @@ import shutil
 import sys
 import tempfile
 import unicodedata
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
@@ -55,6 +56,9 @@ SOURCE_SHEETS = {
 }
 # Sheet Bước 1 không thêm thửa vào sổ, chỉ dùng điền ô COT_DIEN còn trống của dòng đã có (sổ Cẩm Lý dựng từ đủ 6 sheet, 28/10/2026)
 SHEET_DIEN = ('Đất UBND', 'Đất khác')
+# Sheet nguồn của dòng Bước 5 thêm vào sổ: thửa có hồ sơ GCN/GT mà bảng phân loại Bước 1 không có (06/11/2026) — Bước 2 chạy lại giữ
+# dòng, không ghi "Không còn trong nguồn"
+SHEET_OCR = 'Hồ sơ OCR'
 TRACKER_SHEET = 'THEO DÕI'
 CONFLICT_SHEET = 'Xung đột nguồn'
 
@@ -269,6 +273,8 @@ def merge(src, existing, dien=None):
     for i, row in existing.iterrows():
         k = row['Mã tờ-thửa']
         if k not in src_idx.index:
+            if text(row.get('Sheet nguồn')) == SHEET_OCR:          # dòng Bước 5 thêm từ hồ sơ GCN/GT: không có trong nguồn là bình thường
+                continue
             if dien_idx is not None and k in dien_idx.index:      # thửa Đất UBND / Đất khác: chỉ điền ô trống
                 n = _dien_trong(existing, i, dien_idx.loc[k])
                 dong_dien, o_dien = dong_dien + bool(n), o_dien + n
@@ -445,14 +451,94 @@ class SoCauTrucCu(ValueError):
     """danh_dau_da_thu: sổ .xlsx còn cấu trúc cũ (chưa có cột hồ sơ GCN/GT / đơn ĐKĐĐ) — chạy Bước 2 một lần để chuyển."""
 
 
-def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn'):
+def _so_m2(v):
+    """Diện tích → số làm tròn 0,1 để so (None khi không đọc được): 1182.1, '1182,1', '1.182,1'."""
+    s = _s(v).replace(' ', '')
+    if ',' in s and '.' in s:
+        s = s.replace('.', '').replace(',', '.')
+    try:
+        return round(float(s.replace(',', '.')), 1) if s else None
+    except ValueError:
+        return None
+
+
+def _m2(v):
+    x = _so_m2(v)
+    return f'{x:g}'.replace('.', ',') + ' m²' if x is not None else '? m²'
+
+
+def _so(v):
+    """Tờ / thửa đọc từ hồ sơ → số nguyên khi là chuỗi số (ô số như sổ dựng từ Bước 1), còn lại giữ chữ."""
+    s = _s(v)
+    return int(s) if s.isdigit() else s
+
+
+def _mot_gia_tri(ws, hm, cot):
+    """Giá trị duy nhất của cột trong sổ (TDP, Xã 2 cấp — sổ Cẩm Lý một giá trị cho mọi dòng) cho dòng thêm mới; nhiều giá trị → ''."""
+    if cot not in hm:
+        return ''
+    gt = {_s(ws.cell(r, hm[cot]).value) for r in range(2, ws.max_row + 1)} - {''}
+    return gt.pop() if len(gt) == 1 else ''
+
+
+def _them_dong(ws, hm, row_of, k, gia_tri):
+    """Thêm một dòng thửa cuối sổ (sổ đã nạp bằng mo_so): ô theo gia_tri, công thức Kiểm tra, dropdown của mọi cột phủ cả dòng mới."""
+    r = ws.max_row + 1
+    for c, v in gia_tri.items():
+        if c in hm and v not in (None, ''):
+            dat_o(ws, hm, r, c, v)
+    if CHECK_COLUMN in hm:
+        L = {c: get_column_letter(i) for c, i in hm.items()}
+        ws.cell(r, hm[CHECK_COLUMN]).value = kieu.cong_thuc_dong(KIEM_TRA_MAU, r, L, locale=None)
+    for dv in ws.data_validations.dataValidation:
+        m = re.match(r'[A-Z]+', str(dv.sqref).split()[0])
+        if m:
+            dv.add(f'{m.group(0)}{r}')
+    row_of[k] = r
+    return r
+
+
+def _ghi_chu_them(ma, phien, t, cung_ten):
+    """Ghi chú của dòng Bước 5 thêm vào sổ (người dùng chốt 06/11/2026: khác biệt giữa hồ sơ và sổ ghi vào Ghi chú)."""
+    xa = f' ({t["xa_cu"]} cũ)' if t.get('xa_cu') else ''
+    chu = ', '.join(t.get('chu') or []) or '?'
+    s = (f'Thêm từ hồ sơ GCN/GT {ma}' + (f' (phiên {phien})' if phien else '') + ' — thửa không có trong bảng phân loại Bước 1. '
+         f'GCN ghi tờ {_s(t.get("T")) or "?"} thửa {_s(t.get("U")) or "?"}{xa}, chủ {chu}, {_m2(t.get("dien_tich"))}'
+         + (f', {_s(t.get("ma_loai"))}' if _s(t.get('ma_loai')) else '') + '.')
+    if cung_ten:
+        s += ' Trong sổ, ' + '; '.join(f'{ten} đứng tên: ' + ', '.join(f'{k} ({_m2(d)})' for k, d in ds[:5])
+                                      + (f' … ({len(ds)} thửa)' if len(ds) > 5 else '') for ten, ds in cung_ten.items()) + '.'
+    return s
+
+
+def _ghi_chu_lech(ws, hm, r, ma, t):
+    """Ghi chú khi hồ sơ GCN/GT khớp một thửa đã có trong sổ nhưng chủ / diện tích khác sổ ('' khi không khác hoặc dòng do hồ sơ thêm)."""
+    if _s(ws.cell(r, hm['Sheet nguồn']).value) == SHEET_OCR:
+        return ''
+    chu_so = _s(ws.cell(r, hm['Thông tin chủ']).value)
+    dt_so = ws.cell(r, hm['Diện tích']).value
+    lech = []
+    if chu_so and t.get('chu') and config.khong_dau(chu_so) not in {config.khong_dau(x) for x in t['chu']}:
+        lech.append(f'sổ ghi chủ {chu_so}')
+    if _so_m2(dt_so) is not None and _so_m2(t.get('dien_tich')) is not None and _so_m2(dt_so) != _so_m2(t.get('dien_tich')):
+        lech.append(f'sổ ghi {_m2(dt_so)}')
+    if not lech:
+        return ''
+    return f'GCN {ma}: chủ {", ".join(t.get("chu") or []) or "?"}, {_m2(t.get("dien_tich"))} — khác sổ ({"; ".join(lech)}).'
+
+
+def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None):
     """Bước 5 (02/11/2026, mã + phiên 06/11/2026): đánh dấu sổ theo kết quả OCR đã rà soát. cap_nhat = {Mã tờ-thửa: (mã hồ sơ, mã
     phiên)}; loai 'gcn' (hồ sơ quét GCN/GT) hoặc 'ddk' (đơn ĐKĐĐ chưa có GCN). Chỉ ba cột của loại (COT_HO_SO):
     cột đã thu ("Đã thu GCN" / "Đã thu CCCD") → giá trị = tên cột khi ô trống hoặc "Chưa" (không đổi "Không áp dụng");
     cột mã ("Hồ sơ GCN/GT" / "Đơn ĐKĐĐ") điền khi ô trống, kèm cột phiên; ô mã đã có đúng mã này thì phiên cập nhật theo phiên mới;
-    ô mã đã có mã khác giữ nguyên (cả phiên), ghi xung đột. Không đụng cột khác. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại
-    tối đa lan_thu lần. Sổ thiếu cột (cấu trúc cũ) → SoCauTrucCu, không ghi.
-    → {'danh_dau': [khóa], 'da_co': [khóa], 'khong_co': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)], 'khong_ap_dung': [khóa]}."""
+    ô mã đã có mã khác giữ nguyên (cả phiên), ghi xung đột. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại tối đa lan_thu lần. Sổ
+    thiếu cột (cấu trúc cũ) → SoCauTrucCu, không ghi.
+    thua (hồ sơ GCN/GT — người dùng chốt 06/11/2026): {Mã tờ-thửa: {'V','W','T','U','xa_cu','chu' [tên],'dien_tich','ma_loai','dia_chi'}}
+    — thửa không có trong sổ được THÊM dòng (Sheet nguồn "Hồ sơ OCR", Tình trạng cấp GCN = Đã cấp, ba cột của loại, Ghi chú: khác
+    biệt với bảng phân loại + các thửa trong sổ cùng tên chủ); thửa đã có mà chủ / diện tích khác sổ → nối một câu vào Ghi chú (một lần
+    cho mỗi hồ sơ). Không đụng cột khác.
+    → {'danh_dau', 'da_co', 'khong_co', 'khong_ap_dung', 'them', 'ghi_chu': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)]}."""
     cot_da_thu, cot_ma, cot_phien = COT_HO_SO[loai]
     for lan in range(lan_thu):
         wb, ws, hm, row_of, dau = mo_so(path)
@@ -461,14 +547,42 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn'):
             wb.close()
             raise SoCauTrucCu(f'Sổ theo dõi còn cấu trúc cũ (chưa có cột {", ".join(thieu)}) — chạy Bước 2 một lần để chuyển sổ sang '
                               'cấu trúc mới rồi chạy lại Bước 5')
-        kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
+        kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
         sua = False
+        thua_k = {chuan_so(k): v for k, v in (thua or {}).items()} if loai == 'gcn' else {}
+        cung_ten = defaultdict(list)                      # tên chủ (không dấu) → [(Mã tờ-thửa, diện tích)] của sổ, cho Ghi chú dòng thêm
+        if thua_k:
+            for kk, rr in row_of.items():
+                for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
+                    if c in hm and _s(ws.cell(rr, hm[c]).value):
+                        cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value))
+            stt = max([int(v) for rr in row_of.values() if str(v := ws.cell(rr, hm['STT']).value or '').isdigit()] or [0])
+            tdp, xa2 = _mot_gia_tri(ws, hm, 'TDP'), _mot_gia_tri(ws, hm, 'Xã 2 cấp')
         for k, (ma, phien) in cap_nhat.items():
             k, ma, phien = chuan_so(k), _s(ma), _s(phien)
             r = row_of.get(k)
+            t = thua_k.get(k)
+            if r is None and t:       # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng (06/11/2026)
+                stt += 1
+                ten = {x: [d for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k] for x in t.get('chu') or []}
+                _them_dong(ws, hm, row_of, k, {
+                    'STT': stt, 'Mã tờ-thửa': k, 'TDP': tdp, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
+                    'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),
+                    'Số thứ tự thửa đất (3 cấp)': _so(t.get('U')), 'Mã loại đất': _s(t.get('ma_loai')),
+                    'Diện tích': _so_m2(t.get('dien_tich')), 'Địa chỉ thửa đất chi tiết': _s(t.get('dia_chi')), 'Sheet nguồn': SHEET_OCR,
+                    **DEFAULTS, 'Tình trạng cấp GCN': 'Đã cấp', cot_da_thu: cot_da_thu, cot_ma: ma, cot_phien: phien,
+                    'Ghi chú': _ghi_chu_them(ma, phien, t, {x: d for x, d in ten.items() if d})})
+                kq['them'].append(k)
+                sua = True
+                continue
             if r is None:
                 kq['khong_co'].append(k)
                 continue
+            if t and (lech := _ghi_chu_lech(ws, hm, r, ma, t)) and f'GCN {ma}:' not in _s(ws.cell(r, hm['Ghi chú']).value):
+                cu = _s(ws.cell(r, hm['Ghi chú']).value)
+                dat_o(ws, hm, r, 'Ghi chú', f'{cu}; {lech}' if cu else lech)
+                kq['ghi_chu'].append(k)
+                sua = True
             da_thu = _s(ws.cell(r, hm[cot_da_thu]).value)
             ma_so = _s(ws.cell(r, hm[cot_ma]).value)
             if da_thu == 'Không áp dụng':

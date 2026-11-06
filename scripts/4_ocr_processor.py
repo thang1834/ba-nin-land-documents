@@ -869,6 +869,8 @@ def main():
         parser.error('cần --dot <mã phiên> hoặc --don-vi <tên đơn vị>')
     config.ap_dung_dia_ban(args)
     td = config.thu_muc_dot(args.dot)
+    # quy đổi tờ GCN → BĐĐC theo xã cũ mặc định của thôn (06/11/2026): --don-vi, hoặc đơn vị ghi trong manifest của phiên
+    validate.dat_don_vi(args.don_vi or (_doc_json(td['DOT'] / 'manifest.json') or {}).get('don_vi'))
     che_do = 'ocr' if args.tham_gia else args.che_do
 
     print('=' * 80)
