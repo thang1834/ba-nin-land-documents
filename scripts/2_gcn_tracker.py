@@ -67,12 +67,12 @@ CAC_SHEET_THUA = (TRACKER_SHEET, OCR_SHEET)
 CONFLICT_SHEET = 'Xung đột nguồn'
 
 # Cột lấy từ nguồn Bước 1 (không nhập tay). Tờ / thửa không ghi cấp là 2 cấp (bản đồ hiện hành, khóa Mã tờ-thửa); "(3 cấp)" theo xã cũ
-SOURCE_COLUMNS = ['Mã tờ-thửa', 'TDP', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)',
+SOURCE_COLUMNS = ['Mã tờ-thửa', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)',
                   'Số thứ tự thửa đất (3 cấp)', 'Loại đất', 'Mã loại đất', 'Diện tích', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
                   'Sheet nguồn']
-# Cột nguồn có thể thiếu trong kết quả Bước 1 (Bước 1 cũ chưa có TDP; file TDP chỉ một cặp tờ / thửa) → để trống; ô trống ở dòng cũ của
-# sổ được điền từ nguồn khi chạy lại (sổ cấu trúc cũ chưa có xã / tờ-thửa 3 cấp)
-COT_DIEN = ['TDP', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)']
+# Cột nguồn có thể thiếu trong kết quả Bước 1 (file TDP chỉ một cặp tờ / thửa) → để trống; ô trống ở dòng cũ của sổ được điền từ nguồn
+# khi chạy lại (sổ cấu trúc cũ chưa có xã / tờ-thửa 3 cấp). Cột TDP bỏ khỏi sổ (người dùng chốt 06/11/2026: đã có Xã 2 cấp, Xã 3 cấp)
+COT_DIEN = ['Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)']
 # Hồ sơ đã thu (06/11/2026): Bước 5 điền sau khi rà soát, sửa tay được — hồ sơ quét GCN/GT nối thửa theo V/W, đơn ĐKĐĐ theo T/U
 HO_SO_GCN, PHIEN_GCN = 'Hồ sơ GCN/GT', 'Phiên GCN/GT'
 DON_DKDD, PHIEN_DKDD = 'Đơn ĐKĐĐ', 'Phiên ĐKĐĐ'
@@ -83,8 +83,9 @@ MANUAL_COLUMNS = [
     HO_SO_GCN, PHIEN_GCN, DON_DKDD, PHIEN_DKDD, 'Ghi chú',
 ]
 # Cột của cấu trúc cũ đã bỏ (người dùng chốt 06/11/2026): Bước 2 chạy lại bỏ khỏi sổ .xlsx; "Mã hồ sơ" chuyển sang HO_SO_GCN / DON_DKDD
-COT_DA_BO = ['Tên loại đất', 'Tên chủ', 'Đồng sử dụng', 'Số CCCD', 'Ngày sinh', 'Địa chỉ thường trú', 'Số điện thoại', 'Số phát hành GCN',
-             'Nguồn/căn cứ', 'Ngày xác minh', 'Thời điểm bắt đầu sử dụng', 'Nguồn gốc sử dụng', 'Thời hạn đề nghị', 'Mã hồ sơ']
+COT_DA_BO = ['TDP', 'Tên loại đất', 'Tên chủ', 'Đồng sử dụng', 'Số CCCD', 'Ngày sinh', 'Địa chỉ thường trú', 'Số điện thoại',
+             'Số phát hành GCN', 'Nguồn/căn cứ', 'Ngày xác minh', 'Thời điểm bắt đầu sử dụng', 'Nguồn gốc sử dụng', 'Thời hạn đề nghị',
+             'Mã hồ sơ']
 CHECK_COLUMN = 'Kiểm tra'
 # Công thức cột Kiểm tra (mẫu kho/kieu: {Tên cột} → ô cùng dòng); xlsx viết dấu phẩy, Google Sheet vi_VN đổi sang chấm phẩy
 KIEM_TRA_MAU = ('=IF(AND({Tình trạng cấp GCN}="Chưa cấp",{Đã thu GCN}<>"Không áp dụng"),'
@@ -168,7 +169,7 @@ def read_source(path):
     if not frames:
         raise SystemExit('✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN')
     src = pd.concat(frames, ignore_index=True)
-    for c in COT_DIEN:                           # Bước 1 cũ chưa có cột TDP; file TDP chỉ một cặp tờ / thửa (không có cột 3 cấp)
+    for c in COT_DIEN:                           # file TDP chỉ một cặp tờ / thửa (không có cột 3 cấp)
         if c not in src.columns:
             src[c] = ''
     missing = [c for c in SOURCE_COLUMNS if c not in src.columns]
@@ -251,7 +252,7 @@ def chuan_so(v):
 
 
 def _dien_trong(existing, i, nguon):
-    """Ô COT_DIEN còn trống ở dòng i của sổ (sổ cũ chưa có TDP / xã / tờ-thửa 3 cấp) ← giá trị nguồn (Series một thửa), dạng chuỗi như
+    """Ô COT_DIEN còn trống ở dòng i của sổ (sổ cũ chưa có xã / tờ-thửa 3 cấp) ← giá trị nguồn (Series một thửa), dạng chuỗi như
     sổ đọc bằng dtype=str (pandas 3: cột 'str' không nhận số; write_tracker đổi cột số về số khi ghi). → số ô điền."""
     n = 0
     for c in COT_DIEN:
@@ -263,9 +264,10 @@ def _dien_trong(existing, i, nguon):
 
 
 def merge(src, existing, dien=None):
-    """Giữ dòng cũ (kể cả nhập tay), thêm thửa mới, điền ô COT_DIEN còn trống của dòng cũ, ghi xung đột nguồn. Sổ dùng chung cả xã
-    nhưng mỗi lần chạy chỉ một đợt (một TDP): dòng của TDP khác không bị coi là "không còn trong nguồn". dien: thửa Đất UBND / Đất
-    khác của nguồn (read_dien) — dòng đã có của chúng chỉ được điền ô trống, không so, không ghi "không còn trong nguồn"."""
+    """Giữ dòng cũ (kể cả nhập tay), thêm thửa mới, điền ô COT_DIEN còn trống của dòng cũ, ghi xung đột nguồn. dien: thửa Đất UBND /
+    Đất khác của nguồn (read_dien) — dòng đã có của chúng chỉ được điền ô trống, không so, không ghi "không còn trong nguồn".
+    Sổ không còn cột TDP (06/11/2026) nên không lọc được dòng của TDP khác: địa bàn chạy Bước 1 nhiều phiên theo TDP thấy thửa của phiên
+    khác trong "Xung đột nguồn" là "Không còn trong nguồn" (chỉ báo, không xóa dòng)."""
     conflicts = []
     if existing is None:
         out = src.copy()
@@ -278,8 +280,7 @@ def merge(src, existing, dien=None):
         new_rows[c] = DEFAULTS.get(c, '')
     src_idx = src.set_index('Mã tờ-thửa')
     dien_idx = dien.set_index('Mã tờ-thửa') if dien is not None else None
-    tdp_nguon = {config.chuan_tdp(t) for t in src['TDP']} - {''} if 'TDP' in src.columns else set()   # khóa TDP: NFC, không phân biệt hoa/thường
-    bo_qua_tdp = dong_dien = o_dien = 0
+    dong_dien = o_dien = 0
     for i, row in existing.iterrows():
         k = row['Mã tờ-thửa']
         if k not in src_idx.index:
@@ -289,13 +290,10 @@ def merge(src, existing, dien=None):
                 n = _dien_trong(existing, i, dien_idx.loc[k])
                 dong_dien, o_dien = dong_dien + bool(n), o_dien + n
                 continue
-            if tdp_nguon and text(row.get('TDP')) and config.chuan_tdp(row.get('TDP')) not in tdp_nguon:
-                bo_qua_tdp += 1              # thửa thuộc TDP khác đợt này → không xét
-                continue
             conflicts.append({'Mã tờ-thửa': k, 'Cột': '(dòng)', 'Giá trị đang theo dõi': '', 'Giá trị nguồn mới': '',
                               'Ghi chú': 'Không còn trong nguồn Bước 1 (đã thu hồi/UBND/đã xử lý?) — giữ dòng, tự kiểm tra'})
             continue
-        n = _dien_trong(existing, i, src_idx.loc[k])               # sổ cũ chưa có TDP / xã / tờ-thửa 3 cấp → điền
+        n = _dien_trong(existing, i, src_idx.loc[k])               # sổ cũ chưa có xã / tờ-thửa 3 cấp → điền
         dong_dien, o_dien = dong_dien + bool(n), o_dien + n
         for c in COMPARE_SOURCE:
             a, b = text(existing.at[i, c]), text(src_idx.loc[k].get(c))
@@ -308,8 +306,6 @@ def merge(src, existing, dien=None):
                     ignore_index=True)
     if dong_dien:
         print(f'   ✓ Điền {o_dien} ô còn trống ({", ".join(COT_DIEN)}) ở {dong_dien} dòng cũ từ nguồn')
-    if bo_qua_tdp:
-        print(f'   - {bo_qua_tdp} dòng thuộc TDP khác (không có trong nguồn phiên này) giữ nguyên, không ghi xung đột')
     return out, conflicts, len(new_rows), len(existing)
 
 
@@ -510,7 +506,7 @@ def _so(v):
 
 
 def _mot_gia_tri(ws, hm, cot):
-    """Giá trị duy nhất của cột trong sổ (TDP, Xã 2 cấp — sổ Cẩm Lý một giá trị cho mọi dòng) cho dòng thêm mới; nhiều giá trị → ''."""
+    """Giá trị duy nhất của cột trong sổ (Xã 2 cấp — sổ Cẩm Lý một giá trị cho mọi dòng) cho dòng thêm mới; nhiều giá trị → ''."""
     if cot not in hm:
         return ''
     gt = {_s(ws.cell(r, hm[cot]).value) for r in range(2, ws.max_row + 1)} - {''}
@@ -593,7 +589,7 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
                 for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
                     if c in hm and _s(ws.cell(rr, hm[c]).value):
                         cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value, xa3))
-            tdp, xa2 = _mot_gia_tri(ws, hm, 'TDP'), _mot_gia_tri(ws, hm, 'Xã 2 cấp')
+            xa2 = _mot_gia_tri(ws, hm, 'Xã 2 cấp')
         ws_o = wb[OCR_SHEET] if OCR_SHEET in wb.sheetnames else None          # sheet riêng của thửa từ hồ sơ OCR (06/11/2026)
         hm_o, row_o = _doc_tab(ws_o) if ws_o is not None else ({}, {})
         for k, (ma, phien) in cap_nhat.items():
@@ -613,7 +609,7 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
                 ten = {x: [d[:2] for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k and (not xa or f' {xa} ' in f' {d[2]} ')]
                        for x in t.get('chu') or []}
                 _them_dong(ws_o, hm_o, row_o, k, {
-                    'STT': stt, 'Mã tờ-thửa': k, 'TDP': tdp, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
+                    'STT': stt, 'Mã tờ-thửa': k, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
                     'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),
                     'Số thứ tự thửa đất (3 cấp)': _so(t.get('U')), 'Mã loại đất': _s(t.get('ma_loai')),
                     'Diện tích': _so_m2(t.get('dien_tich')), 'Địa chỉ thửa đất chi tiết': _s(t.get('dia_chi')), 'Sheet nguồn': SHEET_OCR,

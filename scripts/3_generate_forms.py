@@ -8,8 +8,8 @@ Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/L
 Đơn đã có trong dat_o/, nong_nghiep_*/ mà lần chạy này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời
 sang bieu_mau/_cu_<giờ chạy>/<thư mục>/ — không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại. Đơn cùng tên đang có mà
 chữ khác bản vừa sinh (sửa tay trong Word; chỉ khác ngày lập thì không tính) cũng được dời vào đó trước khi ghi đơn mới.
-Đất nông nghiệp: các thửa cùng tên chủ xác minh trong cùng TDP gộp một đơn nhiều thửa. Hai đơn trùng tên file (cùng tên chủ ở hai
-TDP) thì đơn sau thêm hậu tố _<TDP>.
+Đất nông nghiệp: các thửa cùng tên chủ xác minh trong cùng xã cũ (cột Xã 3 cấp — sổ không còn cột TDP từ 06/11/2026) gộp một đơn
+nhiều thửa. Hai đơn trùng tên file (cùng tên chủ ở hai xã cũ) thì đơn sau thêm hậu tố _<Xã 3 cấp>.
 
 Đơn để trống phần người (người dùng chốt 06/11/2026 — sổ không còn cột Số CCCD, Địa chỉ thường trú, Số điện thoại, Thời điểm bắt đầu
 sử dụng, Nguồn gốc sử dụng, Thời hạn đề nghị): CCCD, địa chỉ, điện thoại để dòng chấm cho người dân viết tay; thời điểm, nguồn gốc,
@@ -248,8 +248,8 @@ def van_ban(doc):
 
 
 def ten_rieng(d, name, moi, phan_biet):
-    """Đường dẫn đơn chưa dùng trong lần chạy này (moi): hai đơn ra cùng tên file (cùng tên chủ ở hai TDP) thì đơn sau thêm
-    _<phan_biet> (TDP), vẫn trùng thì _2, _3… — không đè đơn trước."""
+    """Đường dẫn đơn chưa dùng trong lần chạy này (moi): hai đơn ra cùng tên file (cùng tên chủ ở hai xã cũ) thì đơn sau thêm
+    _<phan_biet> (Xã 3 cấp), vẫn trùng thì _2, _3… — không đè đơn trước."""
     p = d / name
     if p not in moi:
         return p
@@ -262,8 +262,8 @@ def ten_rieng(d, name, moi, phan_biet):
 
 
 def nhom_chu(row):
-    """Khóa gộp đơn nông nghiệp nhiều thửa: (TDP, tên chủ xác minh viết hoa, gộp khoảng trắng)."""
-    return text(row.get('TDP')), ' '.join(text(row['Chủ sử dụng xác minh']).upper().split())
+    """Khóa gộp đơn nông nghiệp nhiều thửa: (Xã 3 cấp — xã cũ, tên chủ xác minh viết hoa, gộp khoảng trắng)."""
+    return text(row.get('Xã 3 cấp')), ' '.join(text(row['Chủ sử dụng xác minh']).upper().split())
 
 
 def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=None):
@@ -404,25 +404,25 @@ def main():
         data = {**person_data(row, now), **parcel_data(row)}
         name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
         try:
-            don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row.get('TDP'))))
+            don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row.get('Xã 3 cấp'))))
             doi_sua += generate(config.WORD_DAT_O, data, don, cu_dir=cu_dir)
             moi.add(don)
             created['dat_o'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Lỗi': str(e)})
 
-    # Nông nghiệp: gộp theo tên chủ xác minh trong cùng TDP (sổ không còn Số CCCD — người dùng chốt 06/11/2026)
+    # Nông nghiệp: gộp theo tên chủ xác minh trong cùng xã cũ — Xã 3 cấp (sổ không còn Số CCCD, TDP — người dùng chốt 06/11/2026)
     nn = [r for r in eligible if text(r['Loại đất']) == 'Đất nông nghiệp']
     groups = {}
     for row in nn:
         groups.setdefault(nhom_chu(row), []).append(row)
-    for (tdp, _), rows in groups.items():
+    for (xa3, _), rows in groups.items():
         first = rows[0]
         try:
             if len(rows) == 1:
                 data = {**person_data(first, now), **parcel_data(first)}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
-                don = ten_rieng(dirs['nn1'], name, moi, safe_filename(tdp))
+                don = ten_rieng(dirs['nn1'], name, moi, safe_filename(xa3))
                 doi_sua += generate(config.WORD_NN_1_THUA, data, don, cu_dir=cu_dir)
                 moi.add(don)
                 created['nn1'] += 1
@@ -434,7 +434,7 @@ def main():
                 } for r in rows]
                 data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
-                don = ten_rieng(dirs['nnN'], name, moi, safe_filename(tdp))
+                don = ten_rieng(dirs['nnN'], name, moi, safe_filename(xa3))
                 doi_sua += generate(config.WORD_NN_NHIEU_THUA, data, don, land_list=land_list, now=now, cu_dir=cu_dir)
                 moi.add(don)
                 created['nnN'] += 1
