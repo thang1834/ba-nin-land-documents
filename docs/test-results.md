@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 230 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 275 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -113,6 +113,25 @@ Mô phỏng đọc seri trên 192 bìa GCN, dựng lại ở độ phân giải 
 | 1500 px | 101 | 0 | 63 (53) | 28 |
 
 Đây là cận trên: bản quét đã qua CamScanner được thu nhỏ sạch, không có ống kính, ánh sáng hay phối cảnh như ảnh chụp thật.
+
+## Cắt theo giấy với thẻ nhỏ
+
+Người dùng báo chụp thẻ GT thì trang giữ cả nền, thẻ nhỏ khoảng 17% khung. Đo trên ảnh giả cùng cỡ: bộ nhận tài liệu định vị đúng thẻ nhưng độ tin cậy chỉ 0,25–0,31, dưới ngưỡng 0,8, nên build 26 giữ toàn ảnh kể cả khi Cắt theo giấy đang bật. Chưa xác định được lúc người dùng chụp công tắc đang bật hay tắt.
+
+Trên ảnh giả, thẻ 17% khung lệch trái:
+
+| Ca | Kết quả |
+| --- | --- |
+| Thẻ thẳng, nghiêng 4°, 7°, 12°, -9° | Cắt được, đủ 4 mép |
+| Bàn xám, thẻ xanh nhạt trên bàn sáng | Cắt được, đủ 4 mép |
+| Thẻ cạnh điện thoại, hai thẻ cùng khung | Giữ toàn ảnh, báo nhiều vật giống giấy |
+| Thẻ ra ngoài khung | Giữ toàn ảnh |
+| Mặt bàn trống | Giữ toàn ảnh, báo không thấy mép |
+| Đường kẻ trên bàn tạo hình chữ nhật | Không coi là giấy |
+
+Cắt lại trên trang đã lưu, Về ảnh gốc, lỗi ghi giữa chừng, xóa trang kèm ảnh gốc, tên đã xác nhận, GT không tạo tên: PASS. Trang PDF từ Scan Documents không có nút Cắt lại.
+
+Chưa chạy trên ảnh chụp thật: tỷ lệ nhận thẻ, và thẻ sau khi cắt còn bao nhiêu pixel. Thẻ 17% khung ở 1920×1440 còn khoảng 0,5 MP.
 
 ## Dùng lại GT
 

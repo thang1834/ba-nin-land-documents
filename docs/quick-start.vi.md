@@ -43,7 +43,13 @@ Dùng khi iPhone đặt cố định nhìn xuống giấy và bạn muốn xem t
 
 Chỉ khi thấy "Đã lưu trang…" thì trang mới được lưu. Giữ phím cách không chụp liên tục. Bìa GCN phải là trang GCN đầu tiên, số seri đọc từ đó.
 
-Nút **Xoay** áp dụng cho các lần chụp sau và được ghi nhớ. Bỏ **Cắt theo giấy** nếu muốn giữ toàn khung hình; khi không chắc, app luôn giữ toàn ảnh.
+Nút **Xoay** áp dụng cho các lần chụp sau và được ghi nhớ. **Cắt theo giấy** tự bật lại mỗi lần mở camera. Sau mỗi ảnh, dòng thông báo nói rõ đã cắt hay vì sao giữ toàn ảnh.
+
+## Cắt lại trang đã lưu
+
+Không cần chụp lại. Trong cửa sổ camera nhấn **Cắt lại**, hoặc mở trang ở cửa sổ chính rồi nhấn **Cắt lại**. Kéo bốn góc vào đúng mép giấy, nhấn **Áp dụng**. Nhấn **Về ảnh gốc** để bỏ phần đã cắt. Ảnh gốc được giữ trên máy và không đi vào file xuất. Bản quét PDF từ Scan Documents không cần cắt lại.
+
+Thẻ càng nhỏ trong khung thì ảnh cắt càng ít điểm ảnh. Đưa iPhone gần hơn để thẻ chiếm nhiều khung hơn.
 
 Scan Documents vẫn cho ảnh nét hơn. Kích thước ảnh của camera hiện ở góc trên cửa sổ.
 

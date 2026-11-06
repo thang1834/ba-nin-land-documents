@@ -130,7 +130,7 @@ public actor BatchStore {
         guard batch.id.uuidString == url.deletingLastPathComponent().lastPathComponent else {
             throw SmartDocError.damagedManifest
         }
-        let files = batch.cases.flatMap { $0.gcnPages + $0.gtPages }.map(\.file)
+        let files = batch.cases.flatMap { $0.gcnPages + $0.gtPages }.flatMap(\.allFiles)
         guard files.allSatisfy(Self.isPlainFileName), Set(files).count == files.count else {
             throw SmartDocError.damagedManifest
         }
@@ -151,7 +151,7 @@ public actor BatchStore {
         for f in (try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil)) ?? [] {
             try? fm.removeItem(at: f)
         }
-        let known = Set(batch.cases.flatMap { $0.gcnPages + $0.gtPages }.map(\.file))
+        let known = Set(batch.cases.flatMap { $0.gcnPages + $0.gtPages }.flatMap(\.allFiles))
         for f in (try? fm.contentsOfDirectory(at: pagesDir(batch.id), includingPropertiesForKeys: nil)) ?? []
         where !known.contains(f.lastPathComponent) {
             try? fm.removeItem(at: f)
@@ -185,21 +185,32 @@ public actor BatchStore {
 
     /// Ghi ảnh vào staging rồi chuyển vào `pages`. Trả về danh sách trang chưa commit.
     private func stage(_ images: [PagePayload], batchID: UUID) throws -> [PageRecord] {
-        var staged: [(URL, PageRecord)] = []
+        var staged: [URL] = []
+        var pages: [PageRecord] = []
+        func write(_ data: Data, fileExtension: String) throws -> String {
+            let name = "\(UUID().uuidString).\(fileExtension)"
+            let url = staging(batchID).appendingPathComponent(name)
+            try AtomicFile.durableWrite(data, to: url)
+            staged.append(url)
+            return name
+        }
         for image in images {
             guard !image.data.isEmpty, image.width > 0, image.height > 0 else { throw SmartDocError.invalidImage }
             guard image.fileExtension == "jpg" || image.fileExtension == "pdf" else { throw SmartDocError.invalidImage }
-            let name = "\(UUID().uuidString).\(image.fileExtension)"
-            let url = staging(batchID).appendingPathComponent(name)
-            try AtomicFile.durableWrite(image.data, to: url)
-            staged.append((url, PageRecord(file: name, width: image.width, height: image.height)))
+            let name = try write(image.data, fileExtension: image.fileExtension)
+            let original = try image.original.map { try write($0, fileExtension: "jpg") }
+            pages.append(PageRecord(file: name, width: image.width, height: image.height, originalFile: original))
         }
         try inject("afterStaging")
-        for (url, page) in staged {
-            try fm.moveItem(at: url, to: pagesDir(batchID).appendingPathComponent(page.file))
+        for url in staged {
+            try fm.moveItem(at: url, to: pagesDir(batchID).appendingPathComponent(url.lastPathComponent))
         }
         try inject("afterMove")
-        return staged.map(\.1)
+        return pages
+    }
+
+    private func removeFiles(of page: PageRecord, batchID: UUID) {
+        for name in page.allFiles { try? fm.removeItem(at: pagesDir(batchID).appendingPathComponent(name)) }
     }
 
     /// Tạo hồ sơ mới nếu `caseID` nil. Ảnh được commit trước khi có tên, nên lỗi đọc seri không làm mất ảnh.
@@ -240,11 +251,11 @@ public actor BatchStore {
         guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
         let old = pages[p]
         let fresh = try stage([image], batchID: batchID)[0]
-        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height)
+        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height, originalFile: fresh.originalFile)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
         try commit(&batch)
-        try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        removeFiles(of: old, batchID: batchID)
         return batch
     }
 
@@ -268,7 +279,7 @@ public actor BatchStore {
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
         try commit(&batch)
-        try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        removeFiles(of: old, batchID: batchID)
         return batch
     }
 
@@ -308,7 +319,7 @@ public actor BatchStore {
         batch.cases[c].gtPages = []
         batch.cases[c].gtCopiedFrom = nil
         try commit(&batch)
-        for page in old { try? fm.removeItem(at: pageURL(batchID: batchID, page: page)) }
+        for page in old { removeFiles(of: page, batchID: batchID) }
         return batch
     }
 
@@ -317,9 +328,7 @@ public actor BatchStore {
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
         let removed = batch.cases.remove(at: c)
         try commit(&batch)
-        for page in removed.gcnPages + removed.gtPages {
-            try? fm.removeItem(at: pageURL(batchID: batchID, page: page))
-        }
+        for page in removed.gcnPages + removed.gtPages { removeFiles(of: page, batchID: batchID) }
         return batch
     }
 
@@ -339,6 +348,59 @@ public actor BatchStore {
     }
 
     /// Lưu một lượt quét vào đúng đích đã chốt.
+    /// File gốc của ảnh chụp hiện hành, để cắt lại luôn đi từ ảnh toàn khung.
+    public func baseURL(batchID: UUID, page: PageRecord) -> URL {
+        pagesDir(batchID).appendingPathComponent(page.originalFile ?? page.file)
+    }
+
+    /// Thay ảnh hiển thị bằng bản vừa cắt, giữ ảnh toàn khung. `basedOn` là file lúc mở Cắt lại:
+    /// trang đã đổi thì không ghi đè lên thay đổi đó.
+    public func recropPage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, basedOn file: String,
+                           image: PagePayload) throws -> ScanCommit {
+        var batch = try load(batchID)
+        let (c, p) = try locate(pageID, kind: kind, caseID: caseID, in: batch)
+        var pages = batch.cases[c].pages(kind)
+        let old = pages[p]
+        guard old.file == file else { throw SmartDocError.pageChanged }
+        let fresh = try stage([image], batchID: batchID)[0]
+        pages[p].file = fresh.file
+        pages[p].width = fresh.width
+        pages[p].height = fresh.height
+        pages[p].originalFile = old.originalFile ?? old.file
+        batch.cases[c].setPages(pages, kind: kind)
+        if kind == .gcn { applyPageChange(&batch.cases[c], kind: .gcn, coverChanged: p == 0) }
+        try commit(&batch)
+        // Ảnh gốc ở lại. Chỉ bản cắt trước đó mới thừa.
+        if old.originalFile != nil { try? fm.removeItem(at: pageURL(batchID: batchID, page: old)) }
+        return ScanCommit(batch: batch, caseID: caseID, needsReading: kind == .gcn && batch.cases[c].serialStatus == .pending)
+    }
+
+    /// Hoàn tác: trang về ảnh toàn khung.
+    public func restoreOriginal(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID) throws -> ScanCommit {
+        var batch = try load(batchID)
+        let (c, p) = try locate(pageID, kind: kind, caseID: caseID, in: batch)
+        var pages = batch.cases[c].pages(kind)
+        let old = pages[p]
+        guard let original = old.originalFile else { throw SmartDocError.noOriginal }
+        let url = pagesDir(batchID).appendingPathComponent(original)
+        guard let size = ImageTools.pixelSize(url: url) else { throw SmartDocError.pageNotFound }
+        pages[p].file = original
+        pages[p].originalFile = nil
+        pages[p].width = size.width
+        pages[p].height = size.height
+        batch.cases[c].setPages(pages, kind: kind)
+        if kind == .gcn { applyPageChange(&batch.cases[c], kind: .gcn, coverChanged: p == 0) }
+        try commit(&batch)
+        try? fm.removeItem(at: pageURL(batchID: batchID, page: old))
+        return ScanCommit(batch: batch, caseID: caseID, needsReading: kind == .gcn && batch.cases[c].serialStatus == .pending)
+    }
+
+    private func locate(_ pageID: UUID, kind: DocumentKind, caseID: UUID, in batch: Batch) throws -> (Int, Int) {
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        guard let p = batch.cases[c].pages(kind).firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        return (c, p)
+    }
+
     /// Trang và trạng thái tên của một lượt quét nằm trong đúng một lần ghi manifest.
     /// Ghi hai lần thì lỗi ở lần sau khiến app báo thất bại dù trang đã lưu, và Thử lại sẽ tạo bản trùng.
     public func commit(pages: [PagePayload], to target: ScanTarget) throws -> ScanCommit {

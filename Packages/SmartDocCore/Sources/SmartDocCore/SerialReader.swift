@@ -214,6 +214,16 @@ public enum ImageTools {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    /// Kích thước theo pixel sau khi tính hướng ảnh.
+    static func pixelSize(url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue else { return nil }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return orientation >= 5 ? (height, width) : (width, height)
+    }
+
     /// Xoay theo chiều kim đồng hồ, bội số của 90 độ.
     public static func rotated(_ image: CGImage, degrees: Int) -> CGImage? {
         let turns = ((degrees % 360 + 360) % 360) / 90

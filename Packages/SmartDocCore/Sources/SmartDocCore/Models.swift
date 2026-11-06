@@ -24,14 +24,22 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     public var height: Int
     /// Độ xoay theo chiều kim đồng hồ: 0, 90, 180, 270.
     public var rotation: Int
+    /// Ảnh toàn khung trước khi cắt, nil nếu trang chưa bị cắt. Chỉ dùng để cắt lại và hoàn tác, không xuất.
+    public var originalFile: String?
 
-    public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0) {
+    public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil) {
         self.id = id
         self.file = file
         self.width = width
         self.height = height
         self.rotation = rotation
+        self.originalFile = originalFile
     }
+
+    /// Bản quét PDF giữ nguyên dữ liệu gốc, không cắt lại được.
+    public var canRecrop: Bool { !file.lowercased().hasSuffix(".pdf") }
+
+    var allFiles: [String] { [file] + (originalFile.map { [$0] } ?? []) }
 
     public var megapixels: Double { Double(width * height) / 1_000_000 }
 }
@@ -155,16 +163,22 @@ public struct PagePayload: Sendable {
     public let fileExtension: String
     public let width: Int
     public let height: Int
+    /// JPEG toàn khung khi trang đã được cắt.
+    public let original: Data?
+    /// Kết quả cắt tự động; nil với bản quét không đi qua bước cắt.
+    public let crop: CropResult?
 
-    public init(data: Data, fileExtension: String, width: Int, height: Int) {
+    public init(data: Data, fileExtension: String, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil) {
         self.data = data
         self.fileExtension = fileExtension
         self.width = width
         self.height = height
+        self.original = original
+        self.crop = crop
     }
 
-    public init(jpeg: Data, width: Int, height: Int) {
-        self.init(data: jpeg, fileExtension: "jpg", width: width, height: height)
+    public init(jpeg: Data, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil) {
+        self.init(data: jpeg, fileExtension: "jpg", width: width, height: height, original: original, crop: crop)
     }
 }
 
@@ -223,6 +237,8 @@ public enum SmartDocError: LocalizedError, Equatable {
     case noScanData
     case noGTToCopy
     case gtAlreadyExists
+    case pageChanged
+    case noOriginal
     case sameCase
     case damagedManifest
     case destinationExists(String)
@@ -243,6 +259,8 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .noScanData: return "Không nhận được dữ liệu quét."
         case .noGTToCopy: return "Hồ sơ này chưa có GT để dùng lại."
         case .gtAlreadyExists: return "Hồ sơ đã có GT. Hãy bỏ GT hiện có trước khi dùng GT khác."
+        case .pageChanged: return "Trang đã thay đổi. Hãy mở lại Cắt lại."
+        case .noOriginal: return "Trang này chưa bị cắt nên không có ảnh gốc để quay về."
         case .sameCase: return "Không thể dùng lại GT của chính hồ sơ này."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
