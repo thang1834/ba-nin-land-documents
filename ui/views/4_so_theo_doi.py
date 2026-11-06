@@ -18,6 +18,8 @@ NAP = 'so_nap'          # số lần Lưu / ↻ Đọc lại: nằm trong key b�
 BANG = 'so_bang_truoc'  # {sổ: (so_nap, key bảng, Mã tờ-thửa theo vị trí dòng)} của bảng vẽ lượt trước — đọc ô sửa khi tập dòng đổi
 TRANG = 'so_trang'      # trang đang xem (ô chọn của thanh phân trang dưới bảng)
 LOC = 'so_loc_truoc'    # bộ lọc + ô Tìm của lượt trước: đổi → về trang 1
+SHEET = 'so_sheet'      # sheet thửa đang xem (THEO DÕI / HỒ SƠ OCR — chế độ máy, khi sổ có sheet HỒ SƠ OCR)
+TEN_SHEET = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
 
 if KHO:
     from core import kho_ui
@@ -47,6 +49,7 @@ if KHO:
             st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
             st.stop()
         (rows, tim, thieu), so = _load_kho(t.id, t.phien_ban, b, t), t.id
+        sheets, sheet = [T.TRACKER_SHEET], T.TRACKER_SHEET          # kho: Bước 5 không ghi sổ trên kho, chưa có sheet HỒ SƠ OCR
     except KhoLoi as e:
         st.error(f'Không đọc được sổ trên kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng '
                  'nhập thì bấm "Đăng nhập lại" ở thanh bên.')
@@ -57,14 +60,22 @@ else:
         st.warning('Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel.')
         st.stop()
 
+    @st.cache_data(show_spinner=False, max_entries=4)
+    def _cac_sheet(path_str, mtime):
+        return tracker_io.cac_sheet(path_str)
+
     @st.cache_data(show_spinner='Đang đọc sổ…', max_entries=2)     # sổ đổi ngoài trang (mtime mới) không giữ thêm bản cũ (RV-4)
-    def _load(path_str, mtime):
+    def _load(path_str, mtime, sheet):
         thieu = []                                               # cột sổ chưa có (cấu trúc cũ — Bước 2 chưa chuyển)
-        rows, m = tracker_io.load(path_str, thieu)
+        rows, m = tracker_io.load(path_str, thieu, sheet)
         return rows, m, [tracker_io.khoa_tim(r) for r in rows], thieu   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
     try:
-        (rows, _, tim, thieu), so = _load(str(path), path.stat().st_mtime), str(path)
+        # Ô chọn sheet (06/11/2026): sổ có sheet HỒ SƠ OCR (thửa Bước 5 thêm từ hồ sơ GCN/GT) thì chọn xem / sửa một sheet; giá trị lấy
+        # từ session_state trước khi nạp, ô vẽ ở đầu hàng lọc
+        sheets = _cac_sheet(str(path), path.stat().st_mtime) or [T.TRACKER_SHEET]
+        sheet = st.session_state.get(SHEET) if st.session_state.get(SHEET) in sheets else sheets[0]
+        (rows, _, tim, thieu), so = _load(str(path), path.stat().st_mtime, sheet), f'{path}::{sheet}'
     except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
         st.error(thong_bao.cau_loi(e))
         st.stop()
@@ -95,7 +106,12 @@ if thieu:                        # sổ cấu trúc cũ (trước 06/11/2026): c
 khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
 
 # ---- bộ lọc; góc phải: nút ↻ Đọc lại (chỉ biểu tượng, tên ở tooltip — 03/11/2026), chế độ kho thêm ↗ Mở Google Sheet
-c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 1.3, 0.3], vertical_alignment='bottom')
+co_sheet = len(sheets) > 1
+c0, c1, c2, c3, c4, c5 = st.columns([1.1, 1, 1, 2, 1.3, 0.3] if co_sheet else [0.001, 1, 1, 2, 1.3, 0.3], vertical_alignment='bottom')
+if co_sheet:
+    c0.selectbox('Sheet', sheets, key=SHEET, format_func=TEN_SHEET.get,
+                 help='Thửa phân loại = sheet THEO DÕI (bảng phân loại Bước 1); Hồ sơ OCR = sheet HỒ SƠ OCR (thửa có hồ sơ GCN/GT mà bảng '
+                      'phân loại không có — Bước 5 thêm, Ghi chú ghi khác biệt)')
 # Hai ô lọc theo hồ sơ đã nộp (06/11/2026, người dùng yêu cầu; trước là Xác minh chủ / Tình trạng cấp GCN): đã nộp = có mã hồ sơ hoặc ô
 # Đã thu tương ứng đã đánh (tracker_io.da_nop_gcn / da_nop_don)
 f_gcn = c1.selectbox('Hồ sơ GCN/GT', tracker_io.LOC_NOP, key='so_loc_gcn',
@@ -120,7 +136,7 @@ n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
 # Phân trang ở DƯỚI bảng (03/11/2026, người dùng yêu cầu; trước là ô số "Trang (mỗi trang 500 dòng, N dòng khớp)" trên bảng): trang đọc
 # từ session_state trước khi vẽ bảng, thanh phân trang vẽ sau bảng (ô chọn key TRANG, nút ⏮ ‹ › ⏭ đổi trang trong callback). Đổi lọc /
 # ô Tìm → về trang 1 (như ô cũ: nhãn mang số dòng khớp nên đổi lọc là ô mới); trang vượt số trang (lọc bớt dòng) → trang cuối.
-loc = (f_gcn, f_don, tim_go, f_canh_bao)
+loc = (sheet, f_gcn, f_don, tim_go, f_canh_bao)
 if st.session_state.get(LOC) != loc:
     st.session_state[LOC] = loc
     st.session_state[TRANG] = 1
@@ -244,7 +260,7 @@ if changes:
             khong_co = [key for key in changes if key not in theo_khoa]     # dòng đã bị xóa / đổi mã trong Excel: ghi phần còn lại, báo
             con = {key: d for key, d in changes.items() if key in theo_khoa}
             try:
-                n = tracker_io.apply_changes(path, con) if con else 0
+                n = tracker_io.apply_changes(path, con, sheet=sheet) if con else 0
                 _load.clear()
                 _bo_dem()
                 # Câu 'Đã lưu' qua session_state như chế độ kho: st.success ngay trước st.rerun() không bao giờ tới trình duyệt

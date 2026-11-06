@@ -181,6 +181,34 @@ class TestC1aSoTheoDoi:
         at.selectbox(key='so_loc_don').set_value('Đã nộp').run()
         assert ma() == ['1_2']
 
+    # ---------------------------------------------------------------- sheet HỒ SƠ OCR (06/11/2026)
+    def test_o_chon_sheet_ho_so_ocr_xem_va_luu_dung_sheet(self, dia_ban_tam):
+        """Người dùng chốt 06/11/2026: thửa Bước 5 thêm từ hồ sơ GCN/GT nằm ở sheet riêng HỒ SƠ OCR; trang có ô chọn sheet (chỉ khi
+        sổ có sheet đó), xem / sửa / lưu đúng sheet đang chọn."""
+        so = _so_may(dia_ban_tam, '1_1', '1_2')
+        at = _mo_trang()
+        assert not any(s.key == 'so_sheet' for s in at.selectbox)                      # chưa có sheet HỒ SƠ OCR: không có ô
+        T.danh_dau_da_thu(so, {'232_517': ('CP 664321', 'ocr_a')}, dia_ban_tam.THEO_DOI_BACKUP,
+                          thua={'232_517': {'V': '232', 'W': '517', 'T': '56', 'U': '517', 'xa_cu': 'Đan Hội', 'chu': ['Vũ Văn Phao'],
+                                            'dien_tich': 1182.1, 'ma_loai': 'ONT', 'dia_chi': 'Thôn Triệu, xã Đan Hội'}})
+        at = _mo_trang()
+        o = at.selectbox(key='so_sheet')
+        assert list(o.options) == ['Thửa phân loại', 'Hồ sơ OCR'] and o.value == T.TRACKER_SHEET
+        assert sorted(at.dataframe[0].value['Mã tờ-thửa']) == ['1_1', '1_2']
+        o.set_value(T.OCR_SHEET).run()
+        assert not at.exception, at.exception
+        assert list(at.dataframe[0].value['Mã tờ-thửa']) == ['232_517']
+        ws = at._tree.get_widget_states()                                            # mọi ô như trình duyệt + ô vừa sửa trên bảng
+        w = ws.widgets.add()
+        w.id = _editor_id(at)
+        w.string_value = json.dumps({'edited_rows': {'0': {'Ghi chú': 'đã gọi chủ'}}, 'added_rows': [], 'deleted_rows': []})
+        at._run(ws)
+        assert not at.exception, at.exception
+        _nut(at, 'Lưu vào sổ theo dõi').click().run()
+        assert not at.exception, at.exception
+        rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
+        assert rows[0]['Ghi chú'] == 'đã gọi chủ' and [r['Ghi chú'] for r in tracker_io.load(so)[0]] == ['', '']
+
     # ---------------------------------------------------------------- T1-101: key editor gồm bộ lọc + ô tìm + trang
     def test_t1_101_go_o_tim_mat_sua_chua_luu(self, dia_ban_tam):
         """T1-101: gõ vào ô Tìm một chuỗi vẫn khớp đúng những dòng đang hiện → key editor đổi → mọi ô vừa sửa mất, không cảnh báo.

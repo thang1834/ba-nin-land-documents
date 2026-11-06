@@ -223,13 +223,16 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     cap = {'1_1': ('HS1', 'ocr_a'), '232_517': ('CP 664321', 'ocr_a')}
     kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)
     assert kq['them'] == ['232_517'] and kq['ghi_chu'] == ['1_1'] and kq['danh_dau'] == ['1_1'] and not kq['khong_co'], kq
-    ws = openpyxl.load_workbook(so)[T.TRACKER_SHEET]
+    wb = openpyxl.load_workbook(so)
+    assert wb.sheetnames[:2] == [T.TRACKER_SHEET, T.OCR_SHEET] and wb[T.TRACKER_SHEET].max_row == 4    # dòng thêm: sheet riêng
+    ws = wb[T.OCR_SHEET]
     hm = {c.value: i for i, c in enumerate(ws[1], 1)}
     r = ws.max_row
+    assert r == 2 and list(hm) == T.ALL_COLUMNS
     v = {c: ws.cell(r, hm[c]).value for c in hm}
     assert (v['STT'], v['Mã tờ-thửa'], v['TDP'], v['Xã 3 cấp'], v['Số tờ bản đồ'], v['Số thứ tự thửa đất'], v['Số tờ bản đồ (3 cấp)'],
             v['Số thứ tự thửa đất (3 cấp)'], v['Diện tích'], v['Sheet nguồn']) == \
-        (4, '232_517', 'X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
+        (1, '232_517', 'X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
     assert (v['Đã thu GCN'], v['Hồ sơ GCN/GT'], v['Phiên GCN/GT'], v['Tình trạng cấp GCN'], v['Xác minh chủ']) == \
         ('Đã thu GCN', 'CP 664321', 'ocr_a', 'Đã cấp', 'Chưa xác minh')
     assert 'không có trong bảng phân loại' in v['Ghi chú'] and 'tờ 56 thửa 517 (Y cũ)' in v['Ghi chú'], v['Ghi chú']
@@ -240,9 +243,38 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)          # chạy lại: không thêm, không ghi chú trùng
     assert not kq['them'] and not kq['ghi_chu'] and sorted(kq['da_co']) == ['1_1', '232_517']
     rows, _ = tracker_io.load(so)
-    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3', '232_517'] and tracker_io.da_nop_gcn(rows[3])
+    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3'] and tracker_io.cac_sheet(so) == [T.TRACKER_SHEET, T.OCR_SHEET]
+    rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
+    assert [x['Mã tờ-thửa'] for x in rows] == ['232_517'] and tracker_io.da_nop_gcn(rows[0])
     df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X'), ('1_3', 'X')), T.read_existing(so))   # Bước 2 lại, nguồn không có 232_517
     assert [(x['Mã tờ-thửa'], x['Cột']) for x in c] == [('1_3', 'Xã 3 cấp')] and '232_517' in set(df['Mã tờ-thửa'])   # 1_3 do test sửa
+    T.write_tracker(df, c, so)                                                      # Bước 2 ghi lại: dòng hồ sơ OCR vẫn ở sheet riêng
+    wb = openpyxl.load_workbook(so, read_only=True)
+    assert [r[1] for r in wb[T.OCR_SHEET].iter_rows(min_row=2, values_only=True)] == ['232_517']
+    assert '232_517' not in [r[1] for r in wb[T.TRACKER_SHEET].iter_rows(min_row=2, values_only=True)]
+    wb.close()
+
+
+def test_buoc2_chuyen_dong_ho_so_ocr_sang_sheet_rieng(dia_ban_tam):
+    """Người dùng chốt 06/11/2026: thửa từ hồ sơ OCR chuyển hẳn khỏi THEO DÕI sang sheet HỒ SƠ OCR — sổ ghi chung trước đó (Bước 5
+    lúc 14:22) được Bước 2 chạy lại tách ra; STT đánh riêng mỗi sheet, cột Ghi chú / mã hồ sơ giữ nguyên."""
+    so = _so(dia_ban_tam, '1_1', '1_2')
+    wb = openpyxl.load_workbook(so)
+    ws = wb[T.TRACKER_SHEET]
+    hm = {c.value: i for i, c in enumerate(ws[1], 1)}
+    ws.append([{'STT': 3, 'Mã tờ-thửa': '232_517', 'Sheet nguồn': 'Hồ sơ OCR', 'Hồ sơ GCN/GT': 'CP 664321', 'Ghi chú': 'Thêm từ hồ sơ'}
+               .get(c) for c in hm])
+    wb.save(so)
+    df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X')), T.read_existing(so))
+    assert c == []
+    T.write_tracker(df, c, so)
+    wb = openpyxl.load_workbook(so, read_only=True)
+    chinh = [r[:2] for r in wb[T.TRACKER_SHEET].iter_rows(min_row=2, values_only=True)]
+    ocr = list(wb[T.OCR_SHEET].iter_rows(min_row=2, values_only=True))
+    wb.close()
+    hm = {c: i for i, c in enumerate(T.ALL_COLUMNS)}
+    assert chinh == [(1, '1_1'), (2, '1_2')]
+    assert [(r[0], r[1], r[hm['Hồ sơ GCN/GT']], r[hm['Ghi chú']]) for r in ocr] == [(1, '232_517', 'CP 664321', 'Thêm từ hồ sơ')]
 
 
 def _phu(sqref, cot, r):
