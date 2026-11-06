@@ -55,6 +55,8 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
     monkeypatch.delenv(config.DATA_ROOT_ENV, raising=False)
     for ten in (config.KHO_EMAIL_ENV, config.KHO_GOC_ID_ENV, config.KHO_TAM_ENV):
         monkeypatch.delenv(ten, raising=False)
+    monkeypatch.setenv('GTDD_DON_VI', '')        # thôn của phiên (ocr/validate.dat_don_vi — Bước 4 đặt cho cả tiến trình): không lọt
+    monkeypatch.delenv('GTDD_DON_VI')            # sang test sau — setenv trước để monkeypatch xóa lại khi test xong
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
     monkeypatch.setattr(config, 'KHO_GOC_ID_MAC_DINH', '')
 
