@@ -455,6 +455,7 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T24 | Bật tắt Làm rõ trang đã lưu, xuất PDF | File xuất đúng lựa chọn, tắt về đúng bản cũ |
 | P4-T25 | Bìa dọc thật, số 2 chữ 8 số ở chân trái | Tự đặt đúng, giữ số 0 đầu; trang 2 không cấp tên |
 | P4-T26 | Hai mặt GCN thật từ Quét tài liệu | Cùng khổ A4, đủ mép, xuất đúng như xem trước |
+| P4-T27 | Không đọc được số seri sau khi chụp, cửa sổ tối thiểu và rộng | Sidebar, banner, thanh tên, nút và ảnh đều trong khung, ảnh vừa toàn trang, thông báo đủ chữ |
 | P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
 | P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
 | P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |

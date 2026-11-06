@@ -67,3 +67,4 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Không dọn hay ghi qua symlink trong thư viện | Dọn file theo link có thể xóa dữ liệu ngoài thư viện |
 | Không đọc lại seri bằng OCR trên dữ liệu đã nhập | Mục đích là xem lại, OCR hàng trăm PDF tốn máy mà không đổi gì |
 | Đồng bộ trang trong `PDFKitView`: bỏ thông báo lúc áp state, closure chỉ ghi nếu mọi thứ còn khớp | Gán tài liệu mới làm PDFView báo trang theo số trang cũ, từng khiến tài liệu mới mở ở trang 2 |
+| Không dùng `fixedSize` dọc cho chữ trong cột của split view | Cột được đo ở bề rộng gần 0, chữ dài cao hơn cả cửa sổ và đẩy toàn bộ cửa sổ chính ra ngoài khung |

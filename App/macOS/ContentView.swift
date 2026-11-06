@@ -630,11 +630,13 @@ struct CaseDetailView: View {
     /// Dòng trạng thái đứng riêng để thông báo dài xuống dòng mà không làm lệch hàng nhập tên.
     private func serialBar(_ record: CaseRecord) -> some View {
         VStack(alignment: .leading, spacing: 6) {
+            // Không dùng fixedSize dọc: cột được đo ở bề rộng gần 0, thông báo dài sẽ cao hơn cả cửa sổ
+            // và đẩy toàn bộ cửa sổ chính ra ngoài khung. Ưu tiên cao để không bị cắt chữ.
             Text(statusText(record))
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
             HStack(alignment: .center, spacing: 10) {
                 StatusBadge(record: record)
                 TextField("Số seri, ví dụ AB 123456", text: $serialText)
