@@ -59,3 +59,11 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Dùng lại GT không hỏi lại, nhưng mở GT và ghi rõ nguồn | Một người nhiều GCN cần nhanh; gắn nhầm căn cước phải nhìn thấy được và bỏ được |
 | Năm lệnh chính nằm cố định ở cuối thanh bên, tách khỏi danh sách cuộn | Người dùng muốn thấy thẳng, không phải mở menu; danh sách dài không đẩy nút đi |
 | Kiểu nhãn `.titleAndIcon` đặt trong từng cột, không đặt trên `NavigationSplitView` | Đặt trên cả split view thì nút thu thanh bên của hệ thống hiện chữ, quá rộng và bị đẩy vào nút » |
+| Dữ liệu cũ chép vào thư viện riêng, không tham chiếu nguồn | Phải mở được khi nguồn đổi tên hoặc rút ổ; bản gốc không bị đụng |
+| Trùng xét theo tên lô, tên gốc và SHA-256, trong từng lô | Hai lô khác tên có thể chung một GT, mỗi lô phải mở được bản của mình |
+| Thư mục đổi tên chỉ được nhận ra khi trùng khít cả lô và lô cũ không còn trong lần chọn | Ưu tiên giữ cấu trúc nguồn, không gộp đoán |
+| Cùng tên khác nội dung: giữ cả hai, không ghi đè | Nhập dữ liệu không được làm mất bản đã có |
+| Khởi tạo thư viện không đụng đĩa | Thư viện lỗi không được làm mất khả năng mở app và quét |
+| Không dọn hay ghi qua symlink trong thư viện | Dọn file theo link có thể xóa dữ liệu ngoài thư viện |
+| Không đọc lại seri bằng OCR trên dữ liệu đã nhập | Mục đích là xem lại, OCR hàng trăm PDF tốn máy mà không đổi gì |
+| Đồng bộ trang trong `PDFKitView`: bỏ thông báo lúc áp state, closure chỉ ghi nếu mọi thứ còn khớp | Gán tài liệu mới làm PDFView báo trang theo số trang cũ, từng khiến tài liệu mới mở ở trang 2 |

@@ -489,9 +489,10 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P5-T06 | Tắt app khi đang xuất | Không mất dữ liệu, xuất lại được |
 | P5-T07 | Thư mục đích đã có lô cùng tên | Hỏi lại, không ghi đè im lặng |
 | P5-T08 | Xóa lô | Hỏi lại; file đã xuất không bị ảnh hưởng |
-| P5-T09 | Lệnh ở thanh bên, rộng 170–200 pt, chiều cao tối thiểu | Đủ 5 nút, không cắt chữ, không cuộn theo danh sách, toolbar không có », vẫn mở lại được thanh bên |
+| P5-T09 | Lệnh ở thanh bên, rộng 170–200 pt, chiều cao tối thiểu | Đủ nút, không cắt chữ, không cuộn theo danh sách, toolbar không có », vẫn mở lại được thanh bên |
+| P5-T10 | Nhập dữ liệu cũ từ thư mục lô hoặc thư mục cha, có ZIP và PDF rời | Bản sao riêng mở được khi mất nguồn, nhập lại không nhân bản hay ghi đè, báo số liệu, lỗi và thiếu dung lượng không để lại lô dở |
 
-**DoD:** P5-T01..09 PASS.
+**DoD:** P5-T01..10 PASS.
 
 ---
 

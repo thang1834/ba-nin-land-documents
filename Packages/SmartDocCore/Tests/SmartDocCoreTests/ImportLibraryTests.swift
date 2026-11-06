@@ -62,7 +62,7 @@ private func sha(_ url: URL) throws -> String {
     SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
 }
 
-private func library(_ root: URL) throws -> ImportLibrary { try ImportLibrary(root: root.appendingPathComponent("Imported")) }
+private func library(_ root: URL) -> ImportLibrary { ImportLibrary(root: root.appendingPathComponent("Imported")) }
 
 private func lotNames(_ lots: [ImportedLot]) -> [String] { lots.map(\.name) }
 
@@ -152,7 +152,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let source = try sampleTree(root)
         let before = try FileManager.default.subpathsOfDirectory(atPath: source.path).sorted()
         let shaBefore = try sha(source.appendingPathComponent("5.11.26pm/AB 123456-GCN.pdf"))
-        let store = try library(root)
+        let store = library(root)
 
         let first = try await store.importFolder(source)
         #expect(first.lotsAdded == 3)
@@ -184,12 +184,12 @@ private func sampleTree(_ root: URL) throws -> URL {
         let root = try tempDir()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = try sampleTree(root)
-        let first = try library(root)
+        let first = library(root)
         _ = try await first.importFolder(source)
         try FileManager.default.removeItem(at: source)
 
         // Mở lại như sau khi khởi động lại.
-        let reopened = try library(root)
+        let reopened = library(root)
         let result = await reopened.loadAll()
         #expect(result.damaged.isEmpty)
         #expect(result.lots.count == 3)
@@ -211,7 +211,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         try writePDF(lot, "AB 123456-GT.pdf")
         try writePDF(lot, "CD 654321 - GCN.pdf")
         try writePDF(lot, "phieu tu do.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let report = try BatchValidator.validate(folder: await store.filesFolder(lotID: stored.id))
@@ -226,7 +226,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("6.11.26am")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let moved = root.appendingPathComponent("doi ten")
         try FileManager.default.moveItem(at: lot, to: moved)
@@ -250,7 +250,7 @@ private func sampleTree(_ root: URL) throws -> URL {
                             to: source.appendingPathComponent("b.zip"))
         #expect(try sha(a.appendingPathComponent("AB 111111-GT.pdf")) == sha(b.appendingPathComponent("AB 111111-GT.pdf")))
         #expect(try sha(a.appendingPathComponent("AB 111111-GCN.pdf")) != sha(b.appendingPathComponent("AB 111111-GCN.pdf")))
-        let store = try library(root)
+        let store = library(root)
         let report = try await store.importFolder(source)
         #expect(report.lotsAdded == 2)
         #expect(report.filesAdded == 4)
@@ -275,7 +275,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let source = root.appendingPathComponent("nguon")
         for name in ["a", "b"] { try writePDF(source.appendingPathComponent(name), "AB 111111-GCN.pdf", seed: "giong-het") }
         #expect(try sha(source.appendingPathComponent("a/AB 111111-GCN.pdf")) == sha(source.appendingPathComponent("b/AB 111111-GCN.pdf")))
-        let store = try library(root)
+        let store = library(root)
         #expect(try await store.importFolder(source).lotsAdded == 2)
         #expect(await store.loadAll().lots.map(\.name) == ["a", "b"])
         #expect(try await store.importFolder(source).filesAdded == 0)
@@ -286,7 +286,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("nguon")
         try writePDF(source.appendingPathComponent("a"), "AB 111111-GCN.pdf", seed: "giong-het")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(source)
         try writePDF(source.appendingPathComponent("b"), "AB 111111-GCN.pdf", seed: "giong-het")
         let report = try await store.importFolder(source)
@@ -299,7 +299,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let root = try tempDir()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = try sampleTree(root)
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(source)
         try FileManager.default.removeItem(at: source.appendingPathComponent("4.11.26am.zip"))
         try FileManager.default.moveItem(at: source.appendingPathComponent("4.11.26am"), to: source.appendingPathComponent("lo doi ten"))
@@ -314,7 +314,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let root = try tempDir()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = try sampleTree(root)
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(source)
         try FileManager.default.moveItem(at: source.appendingPathComponent("4.11.26am"), to: source.appendingPathComponent("lo doi ten"))
         let report = try await store.importFolder(source)
@@ -330,7 +330,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("a")
         try writePDF(lot, "AB 111111-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let moved = root.appendingPathComponent("b")
         try FileManager.default.moveItem(at: lot, to: moved)
@@ -349,7 +349,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         try writePDF(lot, "AB 111111-GT.pdf", seed: "cung-mot-can-cuoc")
         try writePDF(lot, "AB 222222-GT.pdf", seed: "cung-mot-can-cuoc")
         #expect(try sha(lot.appendingPathComponent("AB 111111-GT.pdf")) == sha(lot.appendingPathComponent("AB 222222-GT.pdf")))
-        let store = try library(root)
+        let store = library(root)
         let report = try await store.importFolder(lot)
         #expect(report.filesAdded == 2)
         #expect(report.duplicates == 0)
@@ -360,7 +360,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         let file = try writePDF(lot, "AB 123456-GCN.pdf", seed: "ban-dau")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let original = stored.files[0].sha256
@@ -388,7 +388,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         try writePDF(lot, "AB 123456-GT.pdf")
         let report = try await store.importFolder(lot)
@@ -412,7 +412,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let noPDF = root.appendingPathComponent("chi-co-chu.txt")
         try Data("x".utf8).write(to: noPDF)
         try ZipWriter.write(files: [noPDF], to: source.appendingPathComponent("khong-co-pdf.zip"))
-        let store = try library(root)
+        let store = library(root)
         let report = try await store.importFolder(source)
         #expect(report.filesAdded == 1)
         #expect(report.unreadable == 3)
@@ -428,7 +428,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("nguon").appendingPathComponent("ban do")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        let store = try library(root)
+        let store = library(root)
         let report = try await store.importFolder(source.deletingLastPathComponent())
         #expect(report.filesAdded == 0)
         #expect(report.skippedFolders == 1)
@@ -440,7 +440,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "Đơn đề nghị".decomposedStringWithCanonicalMapping + ".pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let name = try #require(await store.loadAll().lots.first?.files.first?.name)
         #expect(name == name.precomposedStringWithCanonicalMapping)
@@ -453,7 +453,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
         try writePDF(lot, "AB 123456-GT.pdf")
-        let store = try library(root)
+        let store = library(root)
         await store.setFaultInjector { if $0 == point { throw Boom() } }
         let failed = try await store.importFolder(lot)
         #expect(failed.failure != nil)
@@ -477,12 +477,12 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         await store.setFaultInjector { if $0 == "afterManifest" { throw Boom() } }
         let report = try await store.importFolder(lot)
         #expect(report.filesAdded == 1)
         #expect(report.failure != nil)
-        let reopened = try library(root)
+        let reopened = library(root)
         #expect(await reopened.loadAll().lots.count == 1)
         #expect(try await reopened.importFolder(lot).duplicates == 1)
     }
@@ -493,7 +493,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let source = root.appendingPathComponent("nguon")
         try writePDF(source.appendingPathComponent("a"), "AB 111111-GCN.pdf")
         try writePDF(source.appendingPathComponent("b"), "AB 222222-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         final class Counter: @unchecked Sendable { var count = 0 }
         let counter = Counter()
         await store.setFaultInjector { point in
@@ -519,7 +519,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         await store.setAvailableCapacity { ImportLibrary.minimumFreeBytes - 1 }
         let full = try await store.importFolder(lot)
         #expect(full.stoppedByStorage)
@@ -537,7 +537,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         await store.setFaultInjector { if $0 == "stage" { throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)) } }
         let report = try await store.importFolder(lot)
         #expect(report.stoppedByStorage)
@@ -549,7 +549,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let folder = await store.filesFolder(lotID: stored.id)
@@ -561,7 +561,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         try writePDF(unfinished, "CD 654321-GCN.pdf")
         try writePDF(imported.appendingPathComponent(".staging/\(UUID().uuidString)"), "dang-do.pdf")
 
-        let reopened = try library(root)
+        let reopened = library(root)
         let result = await reopened.loadAll()
         #expect(result.lots.count == 1)
         #expect(result.damaged.isEmpty)
@@ -576,12 +576,12 @@ private func sampleTree(_ root: URL) throws -> URL {
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
         try writePDF(lot, "AB 123456-GT.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let folder = await store.filesFolder(lotID: stored.id)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("AB 123456-GT.pdf"))
-        let reopened = try library(root)
+        let reopened = library(root)
         #expect(await reopened.loadAll().lots.first?.files.count == 1)
         let report = try await reopened.importFolder(lot)
         #expect(report.filesAdded == 1)
@@ -592,7 +592,7 @@ private func sampleTree(_ root: URL) throws -> URL {
     private func rewrite(_ root: URL, _ edit: (inout [String: Any]) -> Void) async throws -> (UUID, URL) {
         let lot = root.appendingPathComponent("lo")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let dir = root.appendingPathComponent("Imported/lots/\(stored.id.uuidString)")
@@ -605,7 +605,7 @@ private func sampleTree(_ root: URL) throws -> URL {
 
     private func expectDamaged(_ root: URL, dir: URL) async throws {
         let extra = try writePDF(dir.appendingPathComponent("files"), "giu-nguyen.pdf")
-        let reopened = try library(root)
+        let reopened = library(root)
         let result = await reopened.loadAll()
         #expect(result.lots.isEmpty)
         #expect(result.damaged.map(\.lastPathComponent) == [dir.lastPathComponent])
@@ -650,11 +650,218 @@ private func sampleTree(_ root: URL) throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let lot = root.appendingPathComponent("ten-nguon-rieng-tu")
         try writePDF(lot, "AB 123456-GCN.pdf")
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(lot)
         let stored = try #require(await store.loadAll().lots.first)
         let text = try String(contentsOf: root.appendingPathComponent("Imported/lots/\(stored.id.uuidString)/lot.json"), encoding: .utf8)
         #expect(!text.contains(root.path))
+    }
+
+    // MARK: Đường dẫn trong thư viện
+
+    /// Lô đã nhập và một thư mục ngoài thư viện có file phải sống sót.
+    private func importedLot(_ root: URL) async throws -> (ImportLibrary, ImportedLot, URL, URL) {
+        let source = root.appendingPathComponent("lo")
+        try writePDF(source, "AB 123456-GCN.pdf")
+        let store = library(root)
+        _ = try await store.importFolder(source)
+        let lot = try #require(await store.loadAll().lots.first)
+        let outside = root.appendingPathComponent("ngoai-thu-vien")
+        try writePDF(outside.appendingPathComponent("files"), "khong-duoc-mat.pdf")
+        return (store, lot, source, outside)
+    }
+
+    private func expectUntouched(_ root: URL, outside: URL, damaged: Int = 1) async throws {
+        let reopened = library(root)
+        let result = await reopened.loadAll()
+        #expect(result.damaged.count == damaged)
+        #expect(FileManager.default.fileExists(atPath: outside.appendingPathComponent("files/khong-duoc-mat.pdf").path))
+    }
+
+    @Test func symlinkedLotFolderIsDamagedAndUntouched() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (store, lot, _, outside) = try await importedLot(root)
+        let dir = await store.filesFolder(lotID: lot.id).deletingLastPathComponent()
+        // Manifest và UUID hợp lệ ở bên ngoài, đúng ca dọn file theo link.
+        try FileManager.default.copyItem(at: dir.appendingPathComponent("lot.json"), to: outside.appendingPathComponent("lot.json"))
+        try FileManager.default.removeItem(at: dir)
+        try FileManager.default.createSymbolicLink(at: dir, withDestinationURL: outside)
+        try await expectUntouched(root, outside: outside)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: dir.path)) != nil, "Link vẫn phải còn")
+    }
+
+    @Test func symlinkedFilesFolderIsDamagedAndUntouched() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (store, lot, _, outside) = try await importedLot(root)
+        let files = await store.filesFolder(lotID: lot.id)
+        try FileManager.default.removeItem(at: files)
+        try FileManager.default.createSymbolicLink(at: files, withDestinationURL: outside.appendingPathComponent("files"))
+        try await expectUntouched(root, outside: outside)
+    }
+
+    @Test func symlinkedManifestOrListedFileIsDamaged() async throws {
+        for target in ["lot.json", "files/AB 123456-GCN.pdf"] {
+            let root = try tempDir()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (store, lot, _, outside) = try await importedLot(root)
+            let dir = await store.filesFolder(lotID: lot.id).deletingLastPathComponent()
+            let path = dir.appendingPathComponent(target)
+            let copy = outside.appendingPathComponent("ban-sao")
+            try FileManager.default.moveItem(at: path, to: copy)
+            try FileManager.default.createSymbolicLink(at: path, withDestinationURL: copy)
+            try await expectUntouched(root, outside: outside)
+        }
+    }
+
+    @Test func aPlainFileWhereALotShouldBeIsLeftAlone() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = library(root)
+        _ = await store.loadAll()
+        let stray = root.appendingPathComponent("Imported/lots/\(UUID().uuidString)")
+        try Data("x".utf8).write(to: stray)
+        let result = await library(root).loadAll()
+        #expect(result.damaged.count == 1)
+        #expect(FileManager.default.fileExists(atPath: stray.path))
+    }
+
+    @Test func aSwappedLotIsNotWrittenThroughOnRetry() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (store, lot, source, outside) = try await importedLot(root)
+        let dir = await store.filesFolder(lotID: lot.id).deletingLastPathComponent()
+        try FileManager.default.copyItem(at: dir.appendingPathComponent("lot.json"), to: outside.appendingPathComponent("lot.json"))
+        try FileManager.default.removeItem(at: dir)
+        try FileManager.default.createSymbolicLink(at: dir, withDestinationURL: outside)
+
+        // Bản trong bộ nhớ vẫn nghĩ lô này còn tốt.
+        try writePDF(source, "AB 123456-GT.pdf")
+        _ = try await store.importFolder(source)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: outside.appendingPathComponent("files").path) == ["khong-duoc-mat.pdf"])
+        let after = await store.loadAll()
+        #expect(after.damaged.count == 1)
+        #expect(after.lots.map(\.name) == ["lo"])
+        #expect(after.lots.first?.id != lot.id)
+    }
+
+    @Test func aLotSwappedDuringTheImportStopsBeforeWriting() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (store, lot, source, outside) = try await importedLot(root)
+        let files = await store.filesFolder(lotID: lot.id)
+        try writePDF(source, "AB 123456-GT.pdf")
+        let target = outside.appendingPathComponent("files")
+        await store.setFaultInjector { point in
+            guard point == "stage", (try? FileManager.default.destinationOfSymbolicLink(atPath: files.path)) == nil else { return }
+            try FileManager.default.removeItem(at: files)
+            try FileManager.default.createSymbolicLink(at: files, withDestinationURL: target)
+        }
+        let report = try await store.importFolder(source)
+        #expect(report.failure != nil)
+        #expect(report.filesAdded == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["khong-duoc-mat.pdf"])
+    }
+
+    @Test(arguments: [".staging", "lots"])
+    func symlinkedStoreFoldersAreRefused(name: String) async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, _, source, outside) = try await importedLot(root)
+        let path = root.appendingPathComponent("Imported").appendingPathComponent(name)
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: outside)
+        let store = library(root)
+        let result = await store.loadAll()
+        #expect(result.problem != nil)
+        #expect(result.lots.isEmpty)
+        await #expect(throws: SmartDocError.libraryUnavailable) { try await store.importFolder(source) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path).sorted() == ["files"])
+        #expect(FileManager.default.fileExists(atPath: outside.appendingPathComponent("files/khong-duoc-mat.pdf").path))
+    }
+
+    @Test func aBrokenLibraryPathIsReportedAndCanBeRetried() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("lo")
+        try writePDF(source, "AB 123456-GCN.pdf")
+        let blocker = root.appendingPathComponent("Imported")
+        try Data("file co san".utf8).write(to: blocker)
+
+        let store = library(root)
+        #expect(await store.loadAll().problem != nil)
+        await #expect(throws: SmartDocError.libraryUnavailable) { try await store.importFolder(source) }
+        #expect(try Data(contentsOf: blocker) == Data("file co san".utf8), "Không xóa thứ mình không tạo")
+
+        try FileManager.default.removeItem(at: blocker)
+        #expect(await store.loadAll().problem == nil)
+        #expect(try await store.importFolder(source).filesAdded == 1)
+    }
+
+    @Test func aDanglingLinkAtTheLibraryPathIsRefused() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Imported"), withDestinationURL: root.appendingPathComponent("khong-co"))
+        #expect(await library(root).loadAll().problem != nil)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("khong-co").path))
+    }
+
+    // MARK: Nguồn không phải file thường
+
+    @Test func namedPipesAreNotSelected() throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("nguon")
+        try writePDF(source.appendingPathComponent("lo"), "AB 123456-GCN.pdf")
+        #expect(mkfifo(source.appendingPathComponent("lo/fifo.pdf").path, 0o600) == 0)
+        #expect(mkfifo(source.appendingPathComponent("fifo.zip").path, 0o600) == 0)
+        #expect(mkfifo(source.appendingPathComponent("fifo.pdf").path, 0o600) == 0)
+        let plan = try ImportScanner.plan(folder: source)
+        #expect(plan.sources.count == 1)
+        #expect(plan.sources[0].files.map(\.lastPathComponent) == ["AB 123456-GCN.pdf"])
+        #expect(plan.skippedFiles == 3)
+    }
+
+    /// Nguồn bị thay bằng FIFO sau khi đã quét: phải bỏ qua, không được treo.
+    @Test func aSourceReplacedByAPipeDoesNotHang() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("nguon")
+        let lot = source.appendingPathComponent("lo")
+        try writePDF(lot, "AB 111111-GCN.pdf")
+        let later = try writePDF(lot, "AB 222222-GCN.pdf")
+        let zip = source.appendingPathComponent("lo-khac.zip")
+        try ZipWriter.write(files: [later], to: zip)
+        let store = library(root)
+        await store.setFaultInjector { point in
+            guard point == "stage", FileManager.default.fileExists(atPath: zip.path), !FileManager.default.fileExists(atPath: zip.path + ".xong") else { return }
+            try Data().write(to: URL(fileURLWithPath: zip.path + ".xong"))
+            try FileManager.default.removeItem(at: later)
+            try FileManager.default.removeItem(at: zip)
+            guard mkfifo(later.path, 0o600) == 0, mkfifo(zip.path, 0o600) == 0 else { throw Boom() }
+        }
+        let report = try await store.importFolder(source)
+        #expect(report.filesAdded == 1)
+        #expect(report.unreadable == 1)
+        #expect(report.skippedZips == 1)
+        #expect(report.failure == nil)
+    }
+
+    /// ZIP đọc từ bản chép: nguồn mất sau khi chép, như rút ổ giữa chừng, vẫn nhập đủ.
+    @Test func aZipIsReadFromItsCopy() async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("nguon")
+        let file = try writePDF(root.appendingPathComponent("ngoai"), "AB 123456-GCN.pdf")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let zip = source.appendingPathComponent("lo.zip")
+        try ZipWriter.write(files: [file], to: zip)
+        let store = library(root)
+        await store.setFaultInjector { if $0 == "stageZip" { try FileManager.default.removeItem(at: zip) } }
+        let report = try await store.importFolder(source)
+        #expect(report.filesAdded == 1)
+        #expect(report.skippedZips == 0)
     }
 
     @Test func progressReachesTheEnd() async throws {
@@ -663,7 +870,7 @@ private func sampleTree(_ root: URL) throws -> URL {
         let source = try sampleTree(root)
         final class Box: @unchecked Sendable { let lock = NSLock(); var values: [Double] = [] }
         let box = Box()
-        let store = try library(root)
+        let store = library(root)
         _ = try await store.importFolder(source) { value in
             box.lock.lock()
             box.values.append(value)

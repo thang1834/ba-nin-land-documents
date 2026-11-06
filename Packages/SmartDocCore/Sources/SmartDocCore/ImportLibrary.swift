@@ -26,6 +26,8 @@ public struct ImportLoadResult: Sendable {
     public let lots: [ImportedLot]
     /// Thư mục có manifest không dùng được; được giữ nguyên để phục hồi.
     public let damaged: [URL]
+    /// Lý do chưa dùng được cả thư viện. Thử lại bằng cách đọc lại hoặc nhập lại.
+    public let problem: String?
 }
 
 public struct ImportPlan: Sendable {
@@ -45,7 +47,7 @@ public struct ImportPlan: Sendable {
 
 /// Xem một thư mục do người dùng chọn gồm những gì. Chỉ đọc, chỉ xét một cấp con.
 public enum ImportScanner {
-    private static let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+    private static let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
 
     private struct Listing {
         var pdfs: [URL] = []
@@ -65,6 +67,9 @@ public enum ImportScanner {
                 listing.others += 1
             } else if values?.isDirectory == true {
                 listing.folders.append(url)
+            } else if values?.isRegularFile != true {
+                // FIFO, socket, thiết bị: mở ra có thể chờ mãi.
+                listing.others += 1
             } else {
                 switch url.pathExtension.lowercased() {
                 case "pdf": listing.pdfs.append(url)
@@ -132,6 +137,9 @@ public struct ImportReport: Sendable, Equatable {
 ///
 /// Chốt theo từng lô: chép vào staging, đổi tên vào `files/`, thay `lot.json` nguyên tử sau cùng.
 /// Manifest là thứ quyết định: file không có trong manifest được dọn khi mở lại.
+///
+/// Mọi đường trong thư viện được kiểm bằng `lstat`: không dọn, không ghi qua symlink.
+/// Khởi tạo không đụng đĩa, nên thư viện lỗi không làm hỏng phần quét của app.
 public actor ImportLibrary {
     public typealias Fault = @Sendable (String) throws -> Void
 
@@ -143,7 +151,6 @@ public actor ImportLibrary {
     private let fm = FileManager.default
     private var lots: [UUID: ImportedLot] = [:]
     private var damaged: [URL] = []
-    private var loaded = false
     private var fault: Fault?
     private var capacity: (@Sendable () -> Int64?)?
 
@@ -160,18 +167,11 @@ public actor ImportLibrary {
         return d
     }()
 
-    public init(root: URL) throws {
+    public init(root: URL) {
         self.root = root
-        let fm = FileManager.default
-        try fm.createDirectory(at: root.appendingPathComponent("lots"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: root.appendingPathComponent(".staging"), withIntermediateDirectories: true)
-        var url = root
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try url.setResourceValues(values)
     }
 
-    /// Chỉ dùng trong test. Điểm: stage, beforeMove, beforeManifest, afterManifest.
+    /// Chỉ dùng trong test. Điểm: stage, stageZip, beforeMove, beforeManifest, afterManifest.
     public func setFaultInjector(_ fault: Fault?) { self.fault = fault }
 
     /// Chỉ dùng trong test: thay số dung lượng còn trống.
@@ -186,6 +186,50 @@ public actor ImportLibrary {
     public func filesFolder(lotID: UUID) -> URL { lotDir(lotID).appendingPathComponent("files") }
 
     // MARK: Đọc và khôi phục
+
+    private enum Entry { case missing, directory, regular, other }
+
+    /// Loại của chính đường dẫn, không đi theo symlink.
+    private func entry(_ url: URL) -> Entry {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return errno == ENOENT ? .missing : .other }
+        switch info.st_mode & S_IFMT {
+        case S_IFDIR: return .directory
+        case S_IFREG: return .regular
+        default: return .other
+        }
+    }
+
+    /// Tạo khi cần. Thứ gì khác thư mục thật ở các đường gốc đều bị từ chối, thử lại được.
+    private func prepareStore() throws {
+        for dir in [root, lotsDir, stagingDir] {
+            switch entry(dir) {
+            case .directory: continue
+            case .missing:
+                do {
+                    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                } catch {
+                    throw SmartDocError.libraryUnavailable
+                }
+            default: throw SmartDocError.libraryUnavailable
+            }
+        }
+        var url = root
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+    }
+
+    /// Kiểm ngay trước khi ghi: lô đang giữ trong bộ nhớ có thể đã bị thay trên đĩa.
+    private func requireWritable(lot id: UUID, existing: Bool) throws {
+        try prepareStore()
+        if existing {
+            guard entry(lotDir(id)) == .directory, entry(manifest(id)) == .regular,
+                  [.directory, .missing].contains(entry(filesFolder(lotID: id))) else { throw SmartDocError.damagedManifest }
+        } else {
+            guard entry(lotDir(id)) == .missing else { throw SmartDocError.damagedManifest }
+        }
+    }
 
     private static func isSafeName(_ name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains("\0")
@@ -207,21 +251,43 @@ public actor ImportLibrary {
         lots.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// Lô có chỗ nào không phải thư mục hay file thật thì không được đụng tới.
+    private func isIntact(_ lot: ImportedLot) -> Bool {
+        let folder = filesFolder(lotID: lot.id)
+        guard [.directory, .missing].contains(entry(folder)) else { return false }
+        return lot.files.allSatisfy { [.regular, .missing].contains(entry(folder.appendingPathComponent($0.name))) }
+    }
+
     /// Đọc thư viện, dọn phần dở của lần chạy trước.
     public func loadAll() -> ImportLoadResult {
+        lots = [:]
+        damaged = []
+        do {
+            try prepareStore()
+        } catch {
+            return ImportLoadResult(lots: [], damaged: [], problem: error.localizedDescription)
+        }
         for item in (try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil)) ?? [] {
             try? fm.removeItem(at: item)
         }
-        lots = [:]
-        damaged = []
         for dir in (try? fm.contentsOfDirectory(at: lotsDir, includingPropertiesForKeys: nil)) ?? [] {
             guard let id = UUID(uuidString: dir.lastPathComponent) else { continue }
-            guard fm.fileExists(atPath: manifest(id).path) else {
+            guard entry(dir) == .directory else {
+                damaged.append(dir)
+                continue
+            }
+            switch entry(manifest(id)) {
+            case .missing:
                 // Lần nhập đầu của lô chưa kịp chốt: nguồn vẫn còn, không có gì để giữ.
                 try? fm.removeItem(at: dir)
                 continue
+            case .regular:
+                break
+            default:
+                damaged.append(dir)
+                continue
             }
-            guard var lot = decodeLot(id) else {
+            guard var lot = decodeLot(id), isIntact(lot) else {
                 damaged.append(dir)
                 continue
             }
@@ -232,11 +298,10 @@ public actor ImportLibrary {
                 try? fm.removeItem(at: file)
             }
             // File đã mất không được giữ trong chỉ mục, nếu không nhập lại sẽ báo là đã có.
-            lot.files.removeAll { !fm.fileExists(atPath: folder.appendingPathComponent($0.name).path) }
+            lot.files.removeAll { entry(folder.appendingPathComponent($0.name)) == .missing }
             lots[id] = lot
         }
-        loaded = true
-        return ImportLoadResult(lots: sortedLots, damaged: damaged)
+        return ImportLoadResult(lots: sortedLots, damaged: damaged, problem: nil)
     }
 
     // MARK: Nhập
@@ -304,7 +369,8 @@ public actor ImportLibrary {
     /// Chép và băm chính các byte đã ghi, nên nguồn có đổi giữa chừng cũng không lệch.
     /// Trả nil nếu không đọc được nguồn; lỗi ghi được ném ra.
     private func stage(_ source: URL, to target: URL) throws -> (sha256: String, size: Int64)? {
-        let input = open(source.path, O_RDONLY | O_NOFOLLOW)
+        // O_NONBLOCK: nguồn có thể bị thay bằng FIFO sau khi quét, mở thường sẽ chờ mãi.
+        let input = open(source.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard input >= 0 else { return nil }
         defer { close(input) }
         var info = stat()
@@ -347,6 +413,7 @@ public actor ImportLibrary {
         var taken = Set(lot.files.map { $0.name.lowercased() })
         var moved: [URL] = []
         var renamed = 0
+        try requireWritable(lot: lot.id, existing: existing != nil)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try inject("beforeMove")
@@ -392,10 +459,17 @@ public actor ImportLibrary {
 
         var files = source.files
         if source.kind == .zip {
-            // Giải nén rồi chép vào staging nên cần gấp đôi; PDF nén gần như không nhỏ đi.
-            try requireCapacity(size(of: source.url) * 2)
+            // Chép ZIP, giải nén, rồi chép từng PDF: cần gấp ba, PDF nén gần như không nhỏ đi.
+            // Không đọc thẳng từ nguồn: nguồn có thể đổi hoặc bị rút ra giữa chừng.
+            try requireCapacity(size(of: source.url) * 3)
             do {
-                let extraction = try ZipReader.extractPDFs(zip: source.url, into: work.appendingPathComponent("zip"))
+                let archive = work.appendingPathComponent("source.zip")
+                guard try stage(source.url, to: archive) != nil else {
+                    report.skippedZips += 1
+                    return
+                }
+                try inject("stageZip")
+                let extraction = try ZipReader.extractPDFs(zip: archive, into: work.appendingPathComponent("zip"))
                 report.skippedFiles += extraction.ignored
                 files = extraction.pdfFiles
             } catch {
@@ -449,9 +523,12 @@ public actor ImportLibrary {
         }
     }
 
-    /// Lỗi đọc thư mục được ném ra. Từ khi bắt đầu chép, lỗi nằm trong `failure` để giữ số liệu các lô đã chốt.
+    /// Lỗi thư viện và lỗi đọc thư mục được ném ra. Từ khi bắt đầu chép, lỗi nằm trong `failure`
+    /// để giữ số liệu các lô đã chốt.
     public func importFolder(_ folder: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> ImportReport {
-        if !loaded { _ = loadAll() }
+        // Luôn đọc lại đĩa: lô giữ trong bộ nhớ từ lần trước có thể đã bị thay.
+        let state = loadAll()
+        if state.problem != nil { throw SmartDocError.libraryUnavailable }
         let plan = try ImportScanner.plan(folder: folder)
         var report = ImportReport()
         report.skippedFiles = plan.skippedFiles

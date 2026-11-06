@@ -117,6 +117,18 @@ Nếu sửa hồ sơ sau khi xuất, hãy Xuất lô lại rồi mới tải lê
 
 Kéo ZIP hoặc thư mục vào cửa sổ app. App báo thiếu cặp, tên sai, số trang lạ và đọc lại số seri. File gốc không bị đổi.
 
+## Nhập dữ liệu cũ
+
+Nhấn **Nhập dữ liệu cũ** ở thanh bên trái, rồi chọn một thư mục lô, hoặc thư mục chứa nhiều lô. App chép PDF vào thư viện riêng trên Mac, thư mục gốc không đổi.
+
+- Mỗi thư mục con có PDF là một lô. ZIP cùng cấp cũng được nhập; thư mục và ZIP cùng tên gộp một lô.
+- PDF nằm ngay ở thư mục đã chọn, cạnh các lô, vào lô **PDF rời**.
+- Xong, app báo số PDF mới, số đã có và số bỏ qua. Nhập lại không tạo bản trùng.
+
+Xem ở mục **Dữ liệu đã nhập** trên thanh bên, không cần thư mục gốc hay ổ ngoài nữa. Bấm một hồ sơ để xem GCN, GT; PDF khác tên nằm ở nhóm **PDF rời**. Tài liệu nhiều trang có nút chuyển trang ở dưới.
+
+Muốn xem tạm mà không chép vào app, dùng **Mở lô** như trước.
+
 ## Cập nhật app
 
 Nhấn **Cập nhật** ở thanh bên trái. Dữ liệu lô không bị ảnh hưởng.
