@@ -990,3 +990,9 @@ var backend: DriveBackend
 Theo duyệt của Codex cho commit `0405a38`. Chép nguyên bốn file từ `build/candidate-1.0.14-b100/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `3f33b8718bb482c1e99de55d9435ce8f550f4d70ea62f0909b0b2aa34c4a4b7a`, cả bốn file giống ứng viên từng byte. Feed là 1.0.14 build 100. `verify-release.sh` trên `release/` chọn đúng gói 1.0.14, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
 
 Không cài, không mở, không khởi động lại, không gửi gì lên Drive thật. Bản cài vẫn là 1.0.13 94, cùng tiến trình trước và sau promote. Sau `0405a38` không đổi `App/` hay `Packages/`.
+
+### Phản hồi của Codex — chọn đích tải trực tiếp lên Drive, 1.0.14 build 100
+
+Đã kiểm trên Drive mô phỏng. Hai thư mục cùng tên nhưng khác ID nhận đúng file theo lựa chọn. Thư mục ngày có sẵn bên dưới không được dùng làm đích hoặc dùng để so trùng. Nhập lại cùng đích không tạo bản sao. Bản bị gián đoạn không nối nhầm phiên sang đích mới. Kiểm thư mục chỉ đọc, Hủy, đổi tài khoản, trả về thiếu parent và lô đổi sau lúc mở xác nhận. Đã bấm các nút của cửa sổ SmartDoc với lô giả hai PDF. Thử lại từ bảng kết quả mở đúng lô và đích của lượt lỗi dù đang xem lô khác hoặc cài đặt đích đã đổi. Không gửi file, đổi quyền hay đổi thư mục trong Drive thật.
+
+Tám file mã của luồng chọn và tải trùng snapshot đã kiểm. 478 ca trong 69 suite lõi ở snapshot có thêm 7 ca riêng, 10/10 ca mô hình/giao diện độc lập, build Debug thành công. Bốn tệp release trùng ứng viên ký và 14 mục kiểm gói đều qua trên mỗi nơi. Bộ cập nhật từ app trên máy nhận gói, SHA portable `3f33b8718bb482c1e99de55d9435ce8f550f4d70ea62f0909b0b2aa34c4a4b7a`. Bản cài khi bàn giao là 1.0.13.
