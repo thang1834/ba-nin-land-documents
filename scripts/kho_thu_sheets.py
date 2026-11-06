@@ -382,10 +382,12 @@ def chay(kk, kn, run, so_dong_lon, chi, ghi):
         for i in range(so_dong_lon):
             hang = {c: None for c in cot}
             hang.update({'STT': i + 1, 'Mã tờ-thửa': f'{i // 300 + 1}_{i % 300 + 1}', 'TDP': 'Bích Động', 'Loại đất': 'Đất ở',
-                         'Số tờ bản đồ': i // 300 + 1, 'Số thứ tự thửa đất': i % 300 + 1, 'Mã loại đất': 'ODT', 'Tên loại đất': 'Đất ở đô thị',
-                         'Diện tích': 100 + i % 97 + 0.5, 'Tên chủ': f'Nguyễn Văn Giả {i}', 'Thông tin chủ': f'Nguyễn Văn Giả {i}',
-                         'Địa chỉ thửa đất chi tiết': f'Thôn {i % 12 + 1}', 'Sheet nguồn': 'Đất ở - Có chủ', 'Số CCCD': f'0{i:011d}',
-                         'Xác minh chủ': 'Chưa xác minh', 'Tình trạng cấp GCN': 'Chưa xác minh', 'Đồng sử dụng': 'Chưa rõ'})
+                         'Xã 2 cấp': 'Phường Bích Động', 'Xã 3 cấp': 'Thị trấn Bích Động',
+                         'Số tờ bản đồ': i // 300 + 1, 'Số thứ tự thửa đất': i % 300 + 1, 'Mã loại đất': 'ODT',
+                         'Số tờ bản đồ (3 cấp)': i // 300 + 1, 'Số thứ tự thửa đất (3 cấp)': i % 300 + 1,
+                         'Diện tích': 100 + i % 97 + 0.5, 'Thông tin chủ': f'Nguyễn Văn Giả {i}',
+                         'Địa chỉ thửa đất chi tiết': f'Thôn {i % 12 + 1}', 'Sheet nguồn': 'Đất ở - Có chủ', 'Hồ sơ GCN/GT': f'0{i:011d}',
+                         'Xác minh chủ': 'Chưa xác minh', 'Tình trạng cấp GCN': 'Chưa xác minh'})
             ws.append([hang[c] for c in cot])
         wb.save(f)
         t0 = time.monotonic()

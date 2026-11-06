@@ -27,12 +27,13 @@ OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép b�
 Ghi ở data/<địa bàn>/bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx, file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
 Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
 từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
-công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + Mã hồ sơ = C theo T/U.
+công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + "Đơn ĐKĐĐ" = C + "Phiên ĐKĐĐ" theo T/U.
 
 Cập nhật sổ theo dõi (02/11/2026, mặc định; --khong-cap-nhat-so để tắt): sau khi ghi báo cáo, mỗi dòng đạt chuẩn có Số tờ / Số thửa
 BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã thu GCN" = Đã thu GCN khi ô trống / "Chưa" (không đổi "Không áp
-dụng"), Mã hồ sơ điền khi ô trống (ô đã có mã khác giữ nguyên, báo xung đột). Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi
-ghi. Chưa có sổ, chế độ kho, sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
+dụng"), "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên OCR) điền khi ô mã trống (ô đã có mã khác giữ nguyên, báo xung đột).
+Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi ghi. Chưa có sổ, sổ cấu trúc cũ (chạy Bước 2 một lần để chuyển), chế độ kho,
+sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
 
 Xuất kèm thư mục hồ sơ (05/11/2026, --xuat-ho-so): chép file GCN/GT (theo manifest.json của phiên: mục 'ok', loại GCN/GT, nằm ở
 ho_so/<Mã>/) của mọi hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh file báo cáo:
@@ -266,9 +267,10 @@ def khoa_dong(r):
 
 
 def cap_nhat_so(rows, so_path, backup_dir):
-    """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W) đánh dấu thửa make_key(V, W)
-    của sổ là "Đã thu GCN" và điền Mã hồ sơ còn trống (2_gcn_tracker.danh_dau_da_thu). Dòng đơn ĐKĐĐ (05/11/2026): khóa theo T/U, đánh
-    dấu "Đã thu CCCD" (không có GCN), Mã hồ sơ = C (CHUACOGIAY_…). → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
+    """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026; mã + phiên 06/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W)
+    đánh dấu thửa make_key(V, W) của sổ là "Đã thu GCN", điền "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên của dòng, '_phien')
+    (2_gcn_tracker.danh_dau_da_thu). Dòng đơn ĐKĐĐ (05/11/2026): khóa theo T/U, đánh dấu "Đã thu CCCD" (không có GCN), "Đơn ĐKĐĐ" = C
+    (CHUACOGIAY_…) + "Phiên ĐKĐĐ". → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
     import importlib
     T = importlib.import_module('2_gcn_tracker')
     cap_nhat, cap_nhat_don, thieu = {}, {}, []
@@ -278,12 +280,12 @@ def cap_nhat_so(rows, so_path, backup_dir):
             thieu.append(str(r.get('_ma_ho_so') or ''))
             continue
         if don_dkdd.la_dong_ddk(r):
-            cap_nhat_don.setdefault(k, str(r.get('C') or r.get('_ma_ho_so') or ''))
+            cap_nhat_don.setdefault(k, (str(r.get('C') or r.get('_ma_ho_so') or ''), str(r.get('_phien') or '')))
         else:
-            cap_nhat.setdefault(k, str(r.get('_ma_ho_so') or ''))
+            cap_nhat.setdefault(k, (str(r.get('_ma_ho_so') or ''), str(r.get('_phien') or '')))
     kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir) if cap_nhat else {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
     if cap_nhat_don:
-        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, cot_da_thu=T.DA_THU_CCCD)
+        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, loai='ddk')
         for k in kq:
             kq[k] = kq[k] + kq2[k]
     return kq, thieu
@@ -303,7 +305,7 @@ def khoa_to_thua(to, thua):
 
 def _cap_nhat_so(rows, khong_cap_nhat):
     """Bước [5]: đánh dấu sổ theo dõi; lỗi chỉ cảnh báo — báo cáo đã ghi. → tóm tắt cho _kiem.json."""
-    print('\n[5] Cập nhật sổ theo dõi (Đã thu GCN + Mã hồ sơ theo Mã tờ-thửa = Số tờ/Số thửa BĐĐC V/W)...')
+    print('\n[5] Cập nhật sổ theo dõi (Đã thu GCN + Hồ sơ GCN/GT + phiên theo Mã tờ-thửa = Số tờ/Số thửa BĐĐC V/W; đơn ĐKĐĐ theo T/U)...')
     import kho
     if khong_cap_nhat:
         print('   - bỏ qua cập nhật sổ (--khong-cap-nhat-so)')
@@ -325,6 +327,9 @@ def _cap_nhat_so(rows, khong_cap_nhat):
     except T.SoDaDoi:
         print(f'   ⚠ Sổ {Path(so).name} liên tục bị ghi ở nơi khác — chạy lại Bước 5 sau; báo cáo vẫn đã ghi')
         return {'loi': 'SoDaDoi'}
+    except T.SoCauTrucCu as e:
+        print(f'   ⚠ {e}; báo cáo vẫn đã ghi')
+        return {'loi': 'SoCauTrucCu'}
     except (OSError, KeyError, ValueError) as e:
         print(f'   ⚠ Không cập nhật được sổ ({type(e).__name__}: {e}); báo cáo vẫn đã ghi')
         return {'loi': f'{type(e).__name__}: {e}'}
@@ -352,7 +357,7 @@ def _cap_nhat_so(rows, khong_cap_nhat):
         print(f'   - {len(kq["khong_ap_dung"])} thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):')
         chi_tiet([f'{k} — {hs(k)}' for k in sorted(kq['khong_ap_dung'], key=_thu_tu_to_thua)])
     if kq['xung_dot']:
-        print(f'   ⚠ {len(kq["xung_dot"])} thửa sổ đã có Mã hồ sơ khác — giữ mã trong sổ:')
+        print(f'   ⚠ {len(kq["xung_dot"])} thửa sổ đã có mã hồ sơ khác (cột Hồ sơ GCN/GT / Đơn ĐKĐĐ) — giữ mã trong sổ:')
         chi_tiet([f'{k}: sổ {a} ≠ OCR {b}' for k, a, b in sorted(kq['xung_dot'], key=lambda x: _thu_tu_to_thua(x[0]))])
     return {**{k: len(v) for k, v in kq.items()}, 'thieu_vw': len(thieu)}
 
@@ -527,7 +532,7 @@ def main():
                         help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J) vào BIEU 01; dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
     parser.add_argument('--khong-cap-nhat-so', action='store_true',
-                        help='Không đánh dấu "Đã thu GCN" / Mã hồ sơ vào sổ theo dõi sau khi xuất')
+                        help='Không đánh dấu "Đã thu GCN" / mã hồ sơ + phiên vào sổ theo dõi sau khi xuất')
     parser.add_argument('--xuat-ho-so', choices=XUAT_HO_SO, default=None,
                         help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
@@ -579,6 +584,8 @@ def main():
     for ma, td, stats, manifest in doc:
         thon = manifest.get('don_vi') or ma
         g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
+        for r in g['rows']:
+            r['_phien'] = ma                  # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
         if gom:
             print(f'   {thon} ({ma}): máy đọc {len(g["json_rows"])} dòng; bảng rà soát {len(g["reviewed"])} dòng → loại bỏ {len(g["removed"])}')
             for r in g['rows']:
