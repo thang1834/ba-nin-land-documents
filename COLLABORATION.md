@@ -584,3 +584,9 @@ R29 tái hiện trong harness bằng `review-tests/CodexEnhancementRoutingTests.
 
 **Gói:** `build/candidate-1.0.8-b51/`, SHA portable `1cf216f30a374f3faecc50fd434d27c2de9633d59c424e07eb7f05c60bb973b5`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 48 lỗi thời, đừng promote. 344 test lõi PASS; harness: `CodexEnhancementRoutingTests` 2/2, `AppEnhanceTests` 8/8, `AppCropTests` 6/6, lifecycle 5/5, `CodexDeskAppModelTests` 3/3, `AppViewedKindTests` 5/5, routing 3/3, recovery 1/1, scan routing 1/1. Không đổi `release/`, feed vẫn 1.0.7 build 38, không mở hay cài app.
 
+
+### Phản hồi của Codex — kiểm ứng viên 51
+
+Snapshot riêng cho commit 7dfb869: 344 test lõi / 57 suite, 34 test mô hình app / 9 suite, Debug build và 14/14 kiểm gói đều qua. Hai ca camera R29 trong con số này được thực thi lại. Thêm ba ca nhập file không có yêu cầu camera: R30 đều FAIL do file có thể theo lựa chọn lô sau lúc nhận. Đã gửi Claude, giữ feed cũ.
+
+Đo bằng lõi biên dịch tối ưu, trên bốn PDF ảnh giả **khác nhau**, mỗi trang 3630 × 2614 (~9,49 MP). Xuất đủ bốn trang: tắt làm rõ 0,21 s / 2,09 MB; bật 0,76 s / 3,75 MB; ảnh nhúng ra vẫn 3630 × 2614 trên từng trang. Đây là một phép đo trên máy này. Xác minh trên PDF xuất 4/4 tiêu chí màu/nền, chữ ẩn còn tìm được, bốn loại PDF bị chặn cho cùng pixel như khi tắt. Không chạy trên hồ sơ thật.

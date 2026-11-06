@@ -73,20 +73,56 @@ import Testing
         #expect(second.gcnPages.count == 1 && second.gtPages.isEmpty && second.gcnPages.first?.enhancement == nil)
     }
 
+    @MainActor private func importFile(_ data: Data, in model: AppModel) throws {
+        let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
+        let file = URL(fileURLWithPath: root).appendingPathComponent(UUID().uuidString + ".pdf")
+        try data.write(to: file)
+        model.receive(files: [file])
+        try #require(model.isReceiving)
+    }
+
     @MainActor @Test func fileAcceptedBeforeSwitchMustStayInItsSelectedBatch() async throws {
         let (model, a, b, data) = try await setup()
         model.cancelStep()
         model.selection = .batch(a.id)
-        let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
-        let file = URL(fileURLWithPath: root).appendingPathComponent("test-file.pdf")
-        try data.write(to: file)
-        model.receive(files: [file])
-        try #require(model.isReceiving)
+        try importFile(data, in: model)
         model.selection = .batch(b.id)
         try await settle(model)
         let original = try await model.store.batch(a.id)
         let next = try await model.store.batch(b.id)
         #expect(original.cases.first?.gcnPages.count == 1)
         #expect(next.cases.isEmpty, "An accepted imported file must not follow a later sidebar selection")
+    }
+
+    @MainActor @Test func twoUnarmedImportsForAStayInOneCaseWhenMovingToB() async throws {
+        let (model, a, b, data) = try await setup()
+        model.cancelStep()
+        model.selection = .batch(a.id)
+        try importFile(data, in: model)
+        try importFile(data, in: model)
+        model.selection = .batch(b.id)
+        try await settle(model)
+        let records = try await model.store.batch(a.id).cases
+        let next = try await model.store.batch(b.id)
+        #expect(next.cases.isEmpty)
+        #expect(records.count == 1)
+        let record = try #require(records.first)
+        #expect(record.gcnPages.count == 1 && record.gtPages.count == 1)
+    }
+
+    @MainActor @Test func quickImportsIntoTwoBatchesStartTwoIndependentCases() async throws {
+        let (model, a, b, data) = try await setup()
+        model.cancelStep()
+        model.selection = .batch(a.id)
+        try importFile(data, in: model)
+        model.selection = .batch(b.id)
+        try importFile(data, in: model)
+        try await settle(model)
+        for id in [a.id, b.id] {
+            let records = try await model.store.batch(id).cases
+            #expect(records.count == 1)
+            let record = try #require(records.first)
+            #expect(record.gcnPages.count == 1 && record.gtPages.isEmpty)
+        }
     }
 }

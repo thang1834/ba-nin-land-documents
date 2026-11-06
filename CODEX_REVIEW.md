@@ -276,3 +276,5 @@ Harness độc lập dùng PDF ảnh giả. Bật làm rõ, mở GT cho lô A, r
 ### R30 — tệp nhập khi đang ở lô A có thể được lưu nhầm vào lô B
 
 Kiểm trên snapshot commit 7dfb869, ứng viên build 51. Hai ca camera R29 đã PASS. Ca bổ sung `fileAcceptedBeforeSwitchMustStayInItsSelectedBatch` trong `CodexEnhancementRoutingTests`: chọn A, không có lượt camera chờ, bật làm rõ, giao một PDF giả vào `receive(files:)`, rồi chọn B trong khi app đang xử lý. A rỗng và B nhận trang GCN. FAIL 1/1, hai assertions. Cần chốt lô khi nhận tệp, đồng thời vẫn giữ thứ tự GCN rồi GT cho nhiều tệp liên tiếp trong cùng một lô. Chưa đưa build 51 vào release.
+
+Bổ sung hai ca trên b51: hai tệp cùng nhận ở A trước lúc chọn B phải tạo một hồ sơ ở A với 1 GCN + 1 GT; hai tệp nhận lần lượt cho A và B phải tạo hai hồ sơ độc lập. Tổng 3 ca R30 đều tái hiện sai lô trên b51; 2 ca R29 camera qua.
