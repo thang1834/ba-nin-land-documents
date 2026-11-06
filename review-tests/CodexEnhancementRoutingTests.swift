@@ -72,4 +72,21 @@ import Testing
         #expect(first.gtPages.count == 1 && first.gcnPages.isEmpty && first.gtPages.first?.enhancement == .color1)
         #expect(second.gcnPages.count == 1 && second.gtPages.isEmpty && second.gcnPages.first?.enhancement == nil)
     }
+
+    @MainActor @Test func fileAcceptedBeforeSwitchMustStayInItsSelectedBatch() async throws {
+        let (model, a, b, data) = try await setup()
+        model.cancelStep()
+        model.selection = .batch(a.id)
+        let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
+        let file = URL(fileURLWithPath: root).appendingPathComponent("test-file.pdf")
+        try data.write(to: file)
+        model.receive(files: [file])
+        try #require(model.isReceiving)
+        model.selection = .batch(b.id)
+        try await settle(model)
+        let original = try await model.store.batch(a.id)
+        let next = try await model.store.batch(b.id)
+        #expect(original.cases.first?.gcnPages.count == 1)
+        #expect(next.cases.isEmpty, "An accepted imported file must not follow a later sidebar selection")
+    }
 }
