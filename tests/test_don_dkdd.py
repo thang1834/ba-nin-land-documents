@@ -101,6 +101,32 @@ def test_parse_don_nhieu_thua_bang_ong_va_bang_phang():
     assert any('tổng số thửa 3' in i and '2 hàng' in i for i in don['issues'])
 
 
+def test_parse_don_viet_tay_khong_dau_cham_phay_va_hai_so_to():
+    """Đơn quét thật Cẩm Lý (06/11/2026): mục 2a là dòng kẻ chấm không có ";", "Tờ bản đồ" có khi thiếu chữ "số"; người kê khai ghi cả tờ cũ
+    lẫn tờ BĐĐC ("56 232") → lấy số cuối kèm ghi chú; thửa ghi hai số → trống kèm ghi chú; tờ 4 chữ số → ghi chú."""
+    def _don(dong):
+        return don_dkdd.parse_don_pages([page_from_text(DON_DAT_O.replace('a) Thửa đất số: 67; Tờ bản đồ số: 23', dong), file='01.pdf')])
+    d = _don('a) Thửa đất số: 118 Tờ bản đồ số: 228')
+    assert (d['thua'][0]['so_thua']['value'], d['thua'][0]['so_to']['value']) == ('118', '228') and d['issues'] == []
+    d = _don('a) Thửa đất số: ...... 467 ...... Tờ bản đồ số: ...... 56 232 ......')
+    assert (d['thua'][0]['so_thua']['value'], d['thua'][0]['so_to']['value']) == ('467', '232')
+    assert d['issues'] == ['Tờ bản đồ ghi nhiều số ("56 232"): lấy 232 (tờ BĐĐC), số trước là tờ cũ — đối chiếu ảnh']
+    for dong in ('a) Thửa đất số: 98 ........ Tờ bản đồ số: 52. 228', 'a) Thửa đất số: 98 Tờ bản đồ số: Tờ 56, 228',
+                 'a) Thửa đất số: 98 Tờ bản đồ số: 5[không đọc được] 228', 'a) Thửa đất số: 98 Tờ bản đồ số: 5X 228'):
+        d = _don(dong)
+        assert d['thua'][0]['so_to']['value'] == '228' and len(d['issues']) == 1 and 'lấy 228' in d['issues'][0], dong
+    d = _don('a) Thửa đất số: 585 ........ Tờ bản đồ: 232')                  # thiếu chữ "số"
+    assert (d['thua'][0]['so_thua']['value'], d['thua'][0]['so_to']['value']) == ('585', '232')
+    d = _don('a) Thửa đất số: 550 546 Tờ bản đồ số: [không đọc được] 232')
+    assert d['thua'][0]['so_thua']['value'] == '' and d['thua'][0]['so_to']['value'] == '232'
+    assert d['issues'] == ['Thửa đất số ghi nhiều số ("550 546"): chưa rõ thửa nào — xem ảnh, điền U']
+    d = _don('a) Thửa đất số: 140 Tờ bản đồ số: 6228')
+    assert d['thua'][0]['so_to']['value'] == '6228' and d['issues'] == ['Số tờ 6228 có 4 chữ số: có thể là tờ cũ và tờ BĐĐC viết liền — đối chiếu ảnh, sửa T']
+    d = _don('a) Thửa đất số: [không đọc được] Tờ bản đồ số: 232')
+    assert d['thua'][0]['so_thua']['value'] == '' and d['thua'][0]['so_to']['value'] == '232' and d['issues'] == []
+    assert don_dkdd._so_viet_tay('', 'to') == ('', '') and don_dkdd._so_viet_tay('.......', 'thua') == ('', '')
+
+
 def test_parse_don_khong_doc_duoc_thua():
     don = don_dkdd.parse_don_pages([page_from_text('ĐƠN ĐĂNG KÝ ĐẤT ĐAI\na) Họ và tên (2): TRẦN B.\n', file='01.pdf')])
     assert don['thua'] == [] and any('Không đọc được thửa' in i for i in don['issues'])

@@ -303,7 +303,12 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   (`extract.read_pdf` — PDF in từ Bước 3 có text layer thì không gọi LLM; bản quét gọi LLM như hồ sơ GCN; ảnh tạm ở `ho_so/_tam_ddk/`);
   **nhận trang theo nội dung** (`don_dkdd.loai_trang`: "ĐƠN ĐĂNG KÝ ĐẤT ĐAI" / "DANH SÁCH CÁC THỬA ĐẤT" / "Người kê khai" → đơn; tiêu đề thẻ
   căn cước, MRZ → CCCD; trang không rõ đi theo trang rõ liền trước); đọc tờ / thửa của thửa đầu (`parse_don_pages`) → mã
-  `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`c_tu_to_thua`, T/U qua `validate.so_to_thua`); **tách PDF** bằng pypdf thành `<Mã> - GCN.pdf` (trang đơn)
+  `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`c_tu_to_thua`, T/U qua `validate.so_to_thua`). **Mục 2a viết tay** (`don_dkdd._so_viet_tay`, sau lượt đơn quét
+  thật An Đức 06/11/2026 — 93/99 hồ sơ ra mã tạm vì bộ đọc đòi dấu `;` của mẫu in Bước 3): dấu `;` không bắt buộc, "Tờ bản đồ" thiếu chữ
+  "số" vẫn nhận; bỏ `[không đọc được]`, chữ "Tờ" / "SĐ", dòng kẻ chấm rồi lấy cụm số — tờ ghi nhiều số ("56 232", "52. 228", "Tờ 56, 232":
+  người kê khai ghi cả tờ cũ lẫn tờ BĐĐC, Đan Hội cũ = tờ cũ + 176) → lấy cụm **cuối** kèm vấn đề *Tờ bản đồ ghi nhiều số (…): lấy 232 (tờ
+  BĐĐC)…*; tờ một cụm ≥ 4 chữ số ("6228" — hai số viết liền) → giữ kèm vấn đề *Số tờ 6228 có 4 chữ số…*; thửa ghi nhiều số ("550 546") →
+  trống (mã tạm) kèm vấn đề. **tách PDF** bằng pypdf thành `<Mã> - GCN.pdf` (trang đơn)
   và `<Mã> - GT.pdf` (trang CCCD) ngay trong thư mục nguồn, file gốc dời vào `<Mã>/_goc/`, **đổi tên thư mục** thành `<Mã>`; tiếp nhận vào
   `ho_so/<Mã>/` (`ingest.ingest_bo_sung`), dựng lại ảnh trang từ PDF mới (văn bản OCR dùng lại, không gọi LLM lần hai), `<Mã>.json` như hồ sơ
   GCN thêm khóa `loai_ho_so` `DDK`, `ma_xa`, `thu_muc_nguon`, `don`, `khop_so`. Không đọc được tờ/thửa → **mã tạm** `DDK_CHUA_RO_<tên thư mục>`
@@ -321,6 +326,15 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   khác sổ (sổ cấu trúc cũ còn *Số CCCD* thì so cả số) → vấn đề; khớp → `_rel` thêm *khớp sổ theo dõi*.
 - **[3]–[4]**: `manifest.json` / `tong_ket.json` gộp như OCR theo đơn vị (thêm `loai` `DDK`, `ma_xa`); dòng nối vào `ra_soat.xlsx` của phiên
   (`review.noi_review`). Kết thúc `✅ HOÀN THÀNH OCR ĐƠN ĐKĐĐ ĐƠN VỊ …`, liệt kê hồ sơ mã tạm và trùng tờ-thửa.
+- **`--dot ddk_<thôn> --phan-tich-lai`** (06/11/2026, `reparse_ddk`; manifest `loai` = `DDK` → không đi `reparse_batch`): đọc lại tờ/thửa,
+  thẻ CCCD, dòng từ văn bản đã OCR trong JSON, không gọi LLM. Hồ sơ mà tờ-thửa nay ra mã **khác** mã đang có (mã tạm đọc được; tờ/thửa đọc
+  khác) → `_hoan_tat_ho_so_ddk` như lúc OCR: tách lại `<Mã mới> - GCN.pdf` / `- GT.pdf` trong thư mục nguồn (PDF đã tách cũ vào `_goc/`),
+  đổi tên thư mục nguồn, `ho_so/<mã cũ>/` của phiên dời vào `_cu_phan_tich_lai_<giờ>/ho_so/`, mục manifest của mã cũ thay bằng mục mới
+  (`lan_chay` ghi `phan_tich_lai`, `doi_ma`); trùng tờ-thửa vẫn ra ` (2)`. Hồ sơ giữ mã (kể cả vẫn mã tạm) chỉ ghi lại JSON (giữ ghi chú
+  *Trùng tờ-thửa…* / *Không đổi được tên thư mục…*). Bảng rà soát mới `ra_soat_moi_<giờ>.xlsx` (bảng cũ không đổi — dòng của mã cũ mang ID
+  cũ nên hồ sơ đổi mã không dùng tiếp được ở bảng cũ; chưa ai rà soát thì đổi tên bảng mới thành `ra_soat.xlsx`); `tong_ket.json` không
+  tính lại. Log: `✅ Đã phân tích lại phiên đơn ĐKĐĐ … N dòng`, `✓ K hồ sơ đổi mã (…)`, `⚠ M hồ sơ vẫn chưa đọc được tờ / thửa (mã tạm)`,
+  `✗ … không phân tích lại được` (thiếu thư mục nguồn / PDF đã tách — giữ nguyên).
 - **Rà soát / Bước 5**: trang Rà soát OCR hiện ảnh *Đơn ĐKĐĐ* / *CCCD*, ô C khóa và tự tính lại từ T/U khi Lưu ([giao-dien.md](giao-dien.md)
   mục 4); Bước 5 (mục 7): báo cáo `…_<thôn>_ddk_…`, AY *Loại 5*, thư mục hồ sơ đặt tên theo C của từng dòng, sổ theo dõi đánh dấu *Đã thu CCCD*
   + *Đơn ĐKĐĐ* (= C) + *Phiên ĐKĐĐ*.

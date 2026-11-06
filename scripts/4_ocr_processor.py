@@ -897,8 +897,19 @@ def main():
         print(f'✅ Đã tạo lại bảng rà soát {n} dòng: {target}')
         return
     if args.phan_tich_lai:
-        target, n = reparse_batch(td['DOT'])
-        print(f'✅ Đã phân tích lại từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
+        if (_doc_json(td['DOT'] / 'manifest.json') or {}).get('loai') == don_dkdd.LOAI_HO_SO:   # phiên đơn ĐKĐĐ (06/11/2026)
+            target, n, kq = reparse_ddk(td)
+            print(f'✅ Đã phân tích lại phiên đơn ĐKĐĐ từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
+            if kq['doi']:
+                print(f'   ✓ {len(kq["doi"])} hồ sơ đổi mã (tách lại PDF, đổi tên thư mục nguồn; kết quả cũ ở _cu_phan_tich_lai_<giờ>/): '
+                      + _vi_du([f'{a} → {b}' for a, b in kq['doi']], 10))
+            if kq['tam']:
+                print(f'   ⚠ {len(kq["tam"])} hồ sơ vẫn chưa đọc được tờ / thửa (mã tạm): {_vi_du(kq["tam"], 20)} — ở trang Rà soát điền T/U rồi Lưu')
+            if kq['loi']:
+                print(f'   ✗ {len(kq["loi"])} hồ sơ không phân tích lại được: ' + '; '.join(f'{k}: {v}' for k, v in kq['loi'].items()))
+        else:
+            target, n = reparse_batch(td['DOT'])
+            print(f'✅ Đã phân tích lại từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
         m = re.search(r'ra_soat_moi_\d{8}_\d{6}\.xlsx', str(target))
         if m:                                        # rà soát T8-903: bảng cũ không đổi, Bước 5 mặc định vẫn đọc ra_soat.xlsx
             print(f'   ⚠ Bảng rà soát cũ giữ giá trị máy đọc cũ: Bước 5 chọn bảng {m.group(0)} (giao diện: ô Bảng rà soát; dòng lệnh: '
@@ -1836,11 +1847,21 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
         elif cur is None:
             cur = don_tr
         cur.append((pdf, pr))
+    try:
+        return _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, ghi_chu, stats, t_start)
+    finally:
+        shutil.rmtree(tam_dir, ignore_errors=True)
+
+
+def _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, ghi_chu, stats, t_start):
+    """Phần sau OCR của một hồ sơ đơn (dùng chung với --phan-tich-lai, 06/11/2026): đọc tờ/thửa trên trang đơn don_tr → mã (không đọc được
+    → mã tạm; thư mục đã mang mã tạm thì giữ) → tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" từ pdfs trong thư mục nguồn d (pdfs vào _goc/),
+    đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/, dựng ảnh trang, <Mã>.json. → (mã, dòng, thống kê, mục manifest, groups)."""
     don0 = don_dkdd.parse_don_pages([pr for _, pr in don_tr])
     thua0 = don0['thua'][0] if don0['thua'] else None
     ma = don_dkdd.c_tu_to_thua(ma_xa, thua0['so_to']['value'], thua0['so_thua']['value']) if thua0 else ''
     if not ma:
-        ma = don_dkdd.ma_tam(ten)
+        ma = ten if ten.startswith(don_dkdd.MA_TAM_TIEN_TO) else don_dkdd.ma_tam(ten)
     else:
         dich_tm = nguon / ingest.ten_thu_muc_ho_so(ma)
         if dich_tm.exists() and dich_tm.resolve() != d.resolve():
@@ -1867,7 +1888,6 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
         else:
             os.replace(d, nguon / ten_tm)
             d = nguon / ten_tm
-    shutil.rmtree(tam_dir, ignore_errors=True)
     rels = [f'{d.name}/{p_dich.name}' for _, p_dich in part.values()]
     _, entries = ingest.ingest_bo_sung(nguon, td['HO_SO'], rels)
     groups = ingest.group_by_ho_so(entries)
@@ -1909,9 +1929,17 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
     if loi_trang:
         print(dong_loi_ho_so(ma, loi_trang, sum(len(x['pages']) for x in ho_so['documents'])), flush=True)
         stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in loi_trang))
-    don = don_dkdd.parse_don_pages(don_pages)       # đọc lại trên trang đã đánh số theo PDF mới (nguồn ô trỏ đúng file / trang)
-    persons, orphans = extract.merge_cards(gt_cards)
     files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': gt_pages_n}
+    rows = _ket_qua_ddk(ho_so, ma, don_pages, gt_cards, files, ghi_chu, ma_xa, so_path, pages_dir)
+    stats['giay'] = round(time.time() - t_start, 1)
+    return ma, rows, stats, entries, groups
+
+
+def _ket_qua_ddk(ho_so, ma, don_pages, gt_cards, files, ghi_chu, ma_xa, so_path, pages_dir):
+    """Đọc trường đơn (trên trang đã đánh số theo PDF đã tách — nguồn ô trỏ đúng file / trang), ghép thẻ CCCD, dựng dòng rà soát, ghi
+    <Mã>.json vào pages_dir. ghi_chu: ghi chú thêm vào mọi dòng (trùng tờ-thửa, không đổi được tên thư mục). → rows."""
+    don = don_dkdd.parse_don_pages(don_pages)
+    persons, orphans = extract.merge_cards(gt_cards)
     rows, issues = don_dkdd.build_rows_don(ma, don, persons, orphans, files, ma_xa)
     khop_so = don_dkdd.doi_chieu_so(rows, so_path)
     for n, r in enumerate(rows, 1):
@@ -1920,9 +1948,87 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
         r['_phan_loai'] = validate.classify(r)
     _loi_note(ho_so['documents'], rows, issues, True)
     ho_so.update({'people': persons, 'gt_orphans': orphans, 'don': don, 'rows': rows, 'issues': issues + ghi_chu, 'khop_so': khop_so})
-    stats['giay'] = round(time.time() - t_start, 1)
     ghi_json(pages_dir / f'{safe_stem(ma)}.json', review.sach_sau(extract.to_jsonable(ho_so)))
-    return ma, rows, stats, entries, groups
+    return rows
+
+
+GHI_CHU_GIU_DDK = ('Trùng tờ-thửa với hồ sơ', 'Không đổi được tên thư mục')     # ghi chú đặt lúc tách hồ sơ, --phan-tich-lai giữ lại
+
+
+def reparse_ddk(td):
+    """--phan-tich-lai cho phiên đơn ĐKĐĐ (06/11/2026, sau lượt đơn quét thật đầu tiên 93/99 hồ sơ ra mã tạm vì bộ đọc đòi dấu ";"): đọc
+    lại tờ/thửa, thẻ CCCD, dòng rà soát từ văn bản đã OCR trong JSON — không gọi LLM. Hồ sơ mà tờ-thửa đọc ra mã KHÁC mã đang có (mã tạm
+    nay đọc được; tờ/thửa đọc khác) → tách lại PDF trong thư mục nguồn theo mã mới (PDF đã tách cũ vào _goc/), đổi tên thư mục nguồn,
+    ho_so/<mã cũ>/ của phiên dời vào _cu_phan_tich_lai_<giờ>/ho_so/, mục manifest của mã cũ thay bằng mục mới (_hoan_tat_ho_so_ddk —
+    trùng tờ-thửa với hồ sơ đã có vẫn ra " (2)"); hồ sơ giữ mã (kể cả vẫn mã tạm) chỉ ghi lại JSON. Bảng rà soát mới như reparse_batch
+    (bảng cũ không đổi; dòng của mã cũ mang ID cũ nên bảng cũ không dùng tiếp được cho hồ sơ đổi mã). tong_ket.json không tính lại.
+    → (bảng, số dòng, {'doi': [(mã cũ, mã mới)], 'tam': [mã tạm còn lại], 'loi': {mã: lý do}})."""
+    mf = _doc_json(td['MANIFEST']) or {}
+    nguon = Path(mf.get('nguon') or '')
+    if not nguon.is_dir():
+        raise SystemExit(f'✗ --phan-tich-lai: không thấy thư mục nguồn đơn của phiên ({nguon}) — manifest.json ghi "nguon"')
+    ma_xa = (_doc_json(td['TONG_KET']) or {}).get('ma_xa') or config.doc_ma_xa()
+    so_path = config.can_dia_ban()['THEO_DOI_PATH']
+    cu_dir = td['DOT'] / f'_cu_phan_tich_lai_{datetime.now().strftime("%Y%m%d_%H%M%S")}' / 'ho_so'
+    rows_all, entries_moi, bo_ma, doi, tam, loi = [], [], set(), [], [], {}
+    for p in ingest.tim_json_ho_so(td['DOT']):
+        hs = _doc_json(p)
+        if not hs or hs.get('loai_ho_so') != don_dkdd.LOAI_HO_SO:
+            continue
+        ma_cu = hs['ma_ho_so']
+        ten = hs.get('thu_muc_nguon') or ''
+        d = nguon / ten
+        don_tr, gt_tr, pdfs, thieu = [], [], [], ''
+        for doc in hs['documents']:
+            pdf = d / doc['file']
+            if not pdf.is_file():
+                thieu = f'không thấy {pdf}'
+                break
+            pdfs.append(pdf)
+            for pg in doc['pages']:
+                pr = extract.PageRead(file=doc['file'], page=pg['page'], image=pg.get('image', ''), rotation=pg.get('rotation', 0),
+                                      engine=pg.get('engine', ''), status=pg.get('status', ''), error=pg.get('error', ''),
+                                      text=unicodedata.normalize('NFC', pg.get('text') or ''), mean_conf=pg.get('mean_conf') or 0.0)
+                pr.text_focus = unicodedata.normalize('NFC', pg.get('text_focus') or '')
+                (don_tr if doc['loai'] == 'GCN' else gt_tr).append((pdf, pr))
+        if thieu or not d.is_dir():
+            loi[ma_cu] = thieu or f'không thấy thư mục nguồn {d}'
+            print(f'   ✗ {ma_cu}: {loi[ma_cu]} — giữ nguyên', flush=True)
+            continue
+        don0 = don_dkdd.parse_don_pages([pr for _, pr in don_tr])
+        thua0 = don0['thua'][0] if don0['thua'] else None
+        ma_moi = don_dkdd.c_tu_to_thua(ma_xa, thua0['so_to']['value'], thua0['so_thua']['value']) if thua0 else ''
+        if not ma_moi or don_dkdd.tach_ma(ma_moi) == don_dkdd.tach_ma(ma_cu):
+            ghi_chu = [x for x in hs.get('issues') or [] if x.startswith(GHI_CHU_GIU_DDK)]
+            files = {'GCN': [x['file'] for x in hs['documents'] if x['loai'] == 'GCN'],
+                     'GT': [x['file'] for x in hs['documents'] if x['loai'] == 'GT'], '_gt_pages': len(gt_tr)}
+            gt_cards = [c for _, pr in gt_tr for c in extract.parse_gt_page(pr)]
+            rows = _ket_qua_ddk(hs, ma_cu, [pr for _, pr in don_tr], gt_cards, files, ghi_chu, ma_xa, so_path, p.parent)
+            if ma_cu.startswith(don_dkdd.MA_TAM_TIEN_TO):
+                tam.append(ma_cu)
+            print(f'   • {ma_cu}: {len(rows)} dòng thửa (giữ mã)', flush=True)
+        else:
+            cu_dir.mkdir(parents=True, exist_ok=True)
+            os.replace(p.parent, cu_dir / p.parent.name)
+            bo_ma.add(config.khoa_ma_ho_so(ma_cu))
+            stats = {k: 0 for k in TRANG_KEYS}
+            ma, rows, _, entries, _ = _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, [], stats, time.time())
+            entries_moi += entries
+            doi.append((ma_cu, ma))
+            print(f'   • {ma_cu} → {ma}: {len(rows)} dòng thửa (tách lại PDF, đổi tên thư mục)', flush=True)
+        rows_all += rows
+    rows_all.sort(key=lambda r: (r['_ma_ho_so'], int(r['_id'].rsplit('#', 1)[1])))
+    lan = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'phan_tich_lai': True, 'doi_ma': len(doi)}
+    mf = gop_manifest(mf, entries_moi, [], mf.get('dot') or td['DOT'].name, mf.get('don_vi') or '', nguon, mf.get('moi_truong'), lan=lan,
+                      bo_ma=bo_ma)
+    mf['thu_muc'], mf['loai'] = str(td['HO_SO']), don_dkdd.LOAI_HO_SO
+    ghi_json(td['MANIFEST'], mf)
+    entries_tat = _tu_dict(mf['files'])
+    target = td['RA_SOAT']
+    if target.exists():
+        target = td['DOT'] / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+    target = write_ra_soat(td['DOT'], rows_all, entries_tat, ingest.group_by_ho_so(entries_tat), target)
+    return target, len(rows_all), {'doi': doi, 'tam': tam, 'loi': loi}
 
 
 def ocr_don_dkdd(args, td, env):
