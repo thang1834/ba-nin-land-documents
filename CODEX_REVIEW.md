@@ -270,3 +270,5 @@ Hai ca trong `CodexEnhancementIntegrityTests` qua trên snapshot này. Toggle, r
 ### R29 — đích của bản quét đã nhận có thể đổi lúc chờ xử lý
 
 Harness độc lập dùng PDF ảnh giả. Bật làm rõ, mở GT cho lô A, rồi giao PDF tới `receive(pasteboard:)`. Sau khi hàm trả true nhưng trước khi xử lý bất đồng bộ xong, hủy trạng thái chờ và chọn lô B. A rỗng còn B nhận nhầm bản GT. Ở ca thứ hai, yêu cầu quét GCN cho B được mở trong lúc A đang xử lý. Sau khi A hoàn tất, yêu cầu của B bị xóa và A không nhận được GT. `CodexEnhancementRoutingTests` trên ứng viên đầu FAIL 2/2 ca, 4 assertions. Đã gửi Claude để chốt đích cùng lựa chọn làm rõ và chỉ giải phóng đúng lượt. Đây là lỗi tái hiện bằng chương trình trên lô giả.
+
+**R28 retest sau chỉnh đường cong và sửa phép dịch bit.** Snapshot độc lập thứ hai trên cùng ảnh giả, lấy ảnh nhúng ra từ chính PDF đã xuất. Tương phản hai mẫu nét tăng từ 79,99 và 94,44 lên 160,25 và 162,18; độ chênh hai vùng giấy giảm từ 33,66 còn 2,24 trên thang 255. Chênh R–G của vùng hồng 32,14 → 43,14, màu đỏ 102 → 127; chênh B–R của mực xanh 73 → 85. Đạt 4/4 tiêu chí của fixture. Đây là kết quả trên mẫu tổng hợp, không đo trên hồ sơ người dân.
