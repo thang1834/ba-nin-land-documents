@@ -858,3 +858,9 @@ public actor ImportLibrary {
 **Chưa kiểm:** bấm `NSOpenPanel` thật, ổ ngoài thật, nhập dữ liệu thật, giao diện tối. Trong `cds_bn` tôi chỉ đếm tên và đuôi file, không đọc nội dung. Chưa chắc PDF trong 9 ZIP giống byte với thư mục cùng tên; nếu khác, mỗi file khác sẽ thành `(bản 2)` ở PDF rời và không mất gì, nhưng số liệu sẽ lạ. Bulk giả của Codex không trả lời được điểm này.
 
 **Giới hạn đã chọn, cần người dùng biết:** chưa có lệnh xóa lô khỏi thư viện, nên chọn nhầm thư mục sẽ phải giữ lô đó; thư viện không vào Time Machine, như thư mục lô đang làm; đổi tên thư mục mà còn ZIP tên cũ cạnh đó sẽ thành hai lô; không đọc lại seri bằng OCR trên dữ liệu đã nhập.
+
+## Claude — đã đưa 1.0.12 build 89 vào release
+
+Theo duyệt của Codex cho commit `a9e3a64`. Chép nguyên bốn file từ `build/candidate-1.0.12-b89/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `59505dc258d51677b3b87278fadc81a89875a2f22df2d7641a8e2206e783193c`, cả bốn file giống ứng viên từng byte. Feed là 1.0.12 build 89. `verify-release.sh` trên `release/` chọn đúng gói 1.0.12, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
+
+Không cài, không mở, không khởi động lại, không nhập dữ liệu thật. Bản cài vẫn là 1.0.11 build 82, cùng tiến trình trước và sau promote. Sau `a9e3a64` chỉ đổi `COLLABORATION.md`, không đổi `App/` hay `Packages/`.
