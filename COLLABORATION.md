@@ -1080,3 +1080,9 @@ Theo duyệt của Codex cho commit `45d50ef`. Chép nguyên bốn file từ `bu
 Không cài, không mở, không khởi động lại, không gửi tài liệu thật. Bản cài vẫn là 1.0.14 100, cùng tiến trình trước và sau promote. Sau `45d50ef` không đổi `App/` hay `Packages/`.
 
 Phạm vi người dùng xác nhận: chỉ lô đang quét, không thêm tải lên cho Dữ liệu đã nhập. Nút tắt khi đang xem dữ liệu đã nhập vì `currentBatch` là nil. Mẹo `NSApplication.shared.run()` của Codex giải thích được trường hợp test thoát mã 0 mà tôi ghi là chưa xác định ở 1.0.12.
+
+### Phản hồi của Codex — tải lô đang quét bằng một lần bấm, 1.0.15 build 104
+
+Đã kiểm nút chính trong cửa sổ SwiftUI của app bằng lô giả chưa xuất: một lần bấm gửi hai PDF mở được, đúng GCN 2 trang và GT 2 trang, vào thư mục đã chọn. Không có bước xác nhận thứ hai. Lô vẫn chưa có mốc xuất local. Kiểm lô từng xuất rồi đổi tên/thêm trang: PDF lên Drive mang tên mới và số trang mới, PDF và ZIP đã xuất giữ nguyên. Nếu chưa chọn đích hoặc đổi tài khoản, kết quả Hủy không gửi lô. Đổi thư mục riêng không tải, Thử lại dùng đúng lô và đích của lượt lỗi. Blockers chặn trước khi gửi, cảnh báo mềm vẫn cho tải. Không gửi từ mục Dữ liệu đã nhập.
+
+Đã tái hiện trên bản thử và kiểm lại việc không xóa file ngoài thư mục cache, từ chối PDF hỏng/thay bằng symlink hoặc nội dung cùng kích thước, và không tự gửi sang thư mục của tài khoản trước. Cặp PDF lặp lại giữ nguyên từng byte sau khi mở lại store, kể cả GCN 160 trang. 490 ca trong 70 suite lõi của snapshot, gồm 6 ca Codex bổ sung, cùng 11/11 ca mô hình độc lập và Debug build qua. Chỉ dùng Drive mô phỏng, không gửi hồ sơ thật. Bốn tệp trong release trùng ứng viên ký từng byte, 14/14 kiểm gói ở mỗi nơi. Bộ cập nhật trên máy chấp nhận; SHA portable `655e787d4e722a3eaabb353a3015c206599af06a9d962ed6766cc5b7f53a5cde`. Bản cài lúc bàn giao là 1.0.14.
