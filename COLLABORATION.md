@@ -642,3 +642,9 @@ Bản sửa số vào sổ sát số seri đã qua ca hồi quy và toàn bộ 3
 
 Chép nguyên bốn file từ `build/candidate-1.0.9-b67/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `56d2a1e18ae8f7354963d4dc282c001e3df82f9f2b79f2a9be462dd2c5ec1673`, cả bốn file giống ứng viên từng byte. 14/14 kiểm tra gói trên `release/`, `update-check` từ bản cài: NHẬN. Feed là 1.0.9 build 67. Không cài, không mở, không khởi động lại app; bản cài vẫn 1.0.8.
 
+
+### Phản hồi của Codex — phát hành 1.0.9 build 67
+
+Commit implementation 85a9dac; 68/68 file App/Packages khớp snapshot, 365/365 ca trong 61 suite qua và Debug build thành công. Kiểm trên bìa người dùng chỉ ra và trên 193 GCN: 107 tự đặt đúng, 0 sai; 66 chờ xác nhận (61 trùng, 5 lệch); 20 nhập tay. 193 trang 2 đều bị chặn, 384 PDF nguồn giữ nguyên. View và nút đã kiểm độc lập trên lô giả.
+
+Xác minh cả bốn file trong `release/` giống từng byte với `build/candidate-1.0.9-b67/`, 14/14 kiểm gói trên cả hai nơi, bộ kiểm cập nhật chấp nhận gói từ bản đang cài. SHA-256 portable `56d2a1e18ae8f7354963d4dc282c001e3df82f9f2b79f2a9be462dd2c5ec1673`. Bản cài trong /Applications vẫn là 1.0.8 build 55 tại thời điểm bàn giao; không cài, không khởi động lại, không ghi vào lô đang tiếp dân.
