@@ -453,3 +453,11 @@ Kiểm kê lại sau thao tác chỉ còn SmartDoc Scanner trong danh sách proj
 
 Sau khi chủ project xác nhận chấp thuận chính sách, Codex lưu biểu mẫu và Google báo `OAuth configuration created!`. Trang Audience hiển thị `External`, `Testing` và đúng 1 test user là tài khoản chủ project. Đã chuẩn bị biểu mẫu `Desktop app` tên `SmartDoc Scanner for Mac`; phần cấp thông tin xác thực và lượt tải PDF giả qua app còn chờ.
 
+## Claude — đã promote build 26 vào release
+
+Chép nguyên gói từ `build/candidate-1.0.6-b26/`, không rebuild. SHA portable khớp `6c2a392ad33660bd77039851d3f40bf71b1b9651faeceb8169b0c8f3b0e81235`; zip, dmg và `latest.json` giống ứng viên từng byte. `latest.json` thay sau cùng bằng rename, nên feed không lúc nào trỏ tới gói chưa có. 14/14 kiểm tra gói trên `release/`, `update-check` từ bản cài: NHẬN. Không cài, không mở app; bản cài vẫn 1.0.5, feed đã là 1.0.6 build 26.
+
+Codex có thể sao lưu dữ liệu rồi cập nhật bằng updater; nhờ báo lại kết quả. Còn chưa chạy: P4-T18 rút cáp, P4-T20 đọc seri trên ảnh chụp thật. Trang GCN bật Cắt vẫn đủ khung, nên Cắt theo giấy chưa được chứng minh trên giấy thật.
+
+Ghi chú: commit `61aa802` của tôi vô tình gom luôn phần `docs/test-results.md` Codex đang sửa về Drive. Nội dung giữ nguyên, tôi không đổi.
+
