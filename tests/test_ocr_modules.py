@@ -936,6 +936,32 @@ def test_to_thua_bddc_theo_dia_ban(monkeypatch):
     assert validate.ap_dung_dia_chi_bddc(row)['V'] == '246'
 
 
+def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
+    """Người dùng chốt 06/11/2026: hồ sơ phiên An Đức (thôn Triệu, Bưởi cũ) đều thuộc Đan Hội cũ — địa chỉ thửa không ghi xã cũ, hoặc
+    chỉ ghi xã mới "xã Cẩm Lý" → Đan Hội (tờ 1–74 cộng 176, tờ mới giữ); địa chỉ ở xã ngoài địa bàn (BB 147366: xã Khám Lạng) → V
+    trống kèm lý do. Phiên thôn khác / không có thôn: như cũ."""
+    import config
+    cl = config.QUY_DOI_TO['bac_ninh/cam_ly']
+    cl_2c = 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
+    assert validate.to_thua_bddc('56', '222', cl_2c, cl)[:2] == ('56', '222')             # chưa có thôn: "xã Cẩm Lý" → Cẩm Lý cũ
+    assert validate.dat_don_vi('An Đức') is None
+    try:
+        assert validate.to_thua_bddc('56', '222', cl_2c, cl) == ('232', '222', '')
+        assert validate.to_thua_bddc('58', '24', '', cl) == ('234', '24', '')                # không ghi xã
+        assert validate.to_thua_bddc('70', '265', 'Dộc Gon, thôn Triệu, xã Đan Hội', cl)[0] == '246'
+        assert validate.to_thua_bddc('232', '1017', cl_2c, cl)[0] == '232'                   # GCN sau sáp nhập ghi tờ mới
+        assert validate.to_thua_bddc('12', '7', 'Xóm Bến, xã Vũ Xá, huyện Lục Nam', cl)[0] == '141'   # ghi rõ xã cũ khác: theo địa chỉ
+        v, w, ly_do = validate.to_thua_bddc('02', '117', 'Thôn Giếng, xã Khám Lạng, huyện Lục Nam, tỉnh Bắc Giang.', cl)
+        assert (v, w) == ('', '117') and 'xã Khám Lạng' in ly_do and 'ngoài các xã cũ' in ly_do, ly_do
+        assert validate.chon_xa_cu(cl_2c, cl)[0]['ten'] == 'Đan Hội' and validate.chon_xa_cu('Thôn Giếng, xã Khám Lạng', cl)[0] is None
+        assert validate.to_thua_bddc('58', '24', 'Thôn Buới, xã Đại Hội, huyện Lục Nam', cl) == ('234', '24', '')   # OCR đọc nhầm Đan Hội
+        assert validate.dat_don_vi('Chợ Sa') == 'An Đức'                                      # thôn chưa khai xã cũ: như chưa có thôn
+        assert validate.to_thua_bddc('56', '222', cl_2c, cl)[0] == '56'
+    finally:
+        validate.dat_don_vi(None)
+    assert validate.to_thua_bddc('56', '222', '', cl)[0] == ''
+
+
 def test_to_thua_bddc_va_xem_lai(monkeypatch):
     import config
     monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/viet_yen')
