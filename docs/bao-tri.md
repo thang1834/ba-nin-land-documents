@@ -178,6 +178,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 06/11/2026 | Người dùng (trang Sổ theo dõi, cột TDP ghi "Cẩm Lý" mọi dòng — quyết định 28/10 TDP = xã 2 cấp): "sai hoàn toàn", **bỏ cột TDP** khỏi sổ vì đã có Xã 2 cấp, Xã 3 cấp. Hệ quả: Bước 2 không còn lọc dòng của TDP khác (địa bàn chạy Bước 1 nhiều phiên theo TDP thấy thửa phiên khác ở *Xung đột nguồn*, chỉ báo); Bước 3 gộp đơn NN theo tên chủ + **Xã 3 cấp**; trên kho cột TDP cũ còn trên Sheet, không đọc — [cac-buoc.md](cac-buoc.md) mục 3, 4. |
 | 06/11/2026 | Người dùng (trang Sổ theo dõi): bỏ cột Loại đất, Chủ sử dụng xác minh, Tình trạng cấp GCN; ẩn sẵn Phiên GCN/GT, Phiên ĐKĐĐ, Sheet nguồn. Ba cột đầu Bước 3 còn cần (chọn thửa, họ tên, mẫu đơn) → người dùng chốt **ẩn sẵn cả sáu cột trên trang, không bỏ khỏi sổ**; file Excel hiện đủ — [giao-dien.md](giao-dien.md) mục Sổ theo dõi. |
 | 06/11/2026 | Lượt đơn ĐKĐĐ quét thật đầu tiên (An Đức, 99 đơn CamScanner): 93 hồ sơ ra mã tạm vì bộ đọc mục 2a đòi dấu `;` của mẫu in Bước 3; đơn viết tay ghi cả tờ cũ lẫn tờ BĐĐC ("56 232"). Hệ quả: `don_dkdd._so_viet_tay` (dấu `;` không bắt buộc, tờ nhiều số lấy số cuối kèm vấn đề), `--phan-tich-lai` hiểu phiên đơn (`reparse_ddk`: đổi mã, tách lại PDF, dời kết quả cũ) để không OCR lại. |
+| 07/11/2026 | Bảng ddk_an_duc có 54 dòng *Cột Z = Đất ở không có trong danh sách chọn* (đơn ghi "Đất ở" trần, không mã). Người dùng chốt **"Đất ở" → ONT** (đơn ở xã, nông thôn); kèm "Lúa nước" → LUC, "cây lâu năm" → CLN (`don_dkdd.TEN_LOAI_DAT`) — [cac-buoc.md](cac-buoc.md) mục 4 đơn ĐKĐĐ. |
 
 ---
 
