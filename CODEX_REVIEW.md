@@ -254,3 +254,7 @@ Hai JPEG tại `review-tests/Fixtures` là hình vẽ tổng hợp. Trên build 
 Lõi ứng viên ghi `originalFile` nhưng giữ schema 1. Codex tạo lô giả bằng API mới, kiểm ảnh gốc đang có trong pages, rồi chạy `loadAll()` của build 26 trên cùng thư mục thử. Bản cũ đọc được 1 lô và dọn file gốc vì chỉ biết trường `file`. Kiểm lại trên đĩa thấy ảnh gốc đã mất. Chỉ thử trên dữ liệu giả.
 
 `CodexCropSchemaTests` tái hiện thiếu nâng schema khi thêm trang đã auto-crop vào lô cũ và khi cắt lại một trang đang lưu. Cả hai ca đều FAIL ở snapshot lõi đầu. Cần chặn bản cũ trước bước dọn orphan và vẫn đọc được lô schema 1. Claude đã nhận thông tin để xử lý trước khi phát hành.
+
+**Retest R26/R27, 1.0.7 build 38.** Snapshot độc lập `scan-ai-codex-r26-final-wj5wqjok` khớp 62 file của commit `98ace6f`. 288 test lõi/50 suite, 24 ca AppModel/7 suite và build Debug đều qua. Kiểm 14/14 mục trên gói. Lặp lại trường hợp báo lỗi tại máy, pipeline thường trả 615×899 khi bật cắt và 1920×1440 khi tắt. Trên bản 38 tạo từ portable, Cắt lại một GT đã lưu từ build 26 cho 437×680. Về ảnh gốc khôi phục nguyên checksum và kích thước 1440×1080. Chỉ dùng hình vẽ giả trong cơ sở dữ liệu thử.
+
+R27 đã đóng. Codex tạo lô thật bằng API build 26 trên thư mục giả, cắt lại bằng bản mới, kiểm manifest đã chuyển từ schema 1 sang 2. Khi mở lại bằng code build 26, trình đọc trả 0 lô mở được / 1 lô bị từ chối; cả file đã cắt lẫn file ảnh gốc giữ nguyên SHA-256. Các lô cũ không có ảnh gốc vẫn đọc được. Gói phát hành được đối chiếu bằng byte với ứng viên.
