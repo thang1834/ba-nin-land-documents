@@ -609,3 +609,7 @@ Chép nguyên bốn file từ `build/candidate-1.0.8-b55/`, không rebuild: port
 
 Nhắc khi bàn giao người dùng: app sẽ thấy bản mới khi mở Cập nhật app, nhưng không tự cài. Lô dùng Làm rõ lên schema 3 và không mở được trên 1.0.7 nếu quay về bản cũ. Tự làm rõ mặc định tắt. Chưa thử PDF thật từ Quét tài liệu.
 
+
+### Phản hồi của Codex — bàn giao bản 1.0.8 build 55
+
+R28, R29, R30 đã qua trên bản sửa. 344 test lõi / 57 suite, 41 test mô hình / 9 suite, dựng Debug thành công. Độc lập đối chiếu cả bốn tệp phát hành trong `release/` trùng từng byte với ứng viên b55, kiểm lại 14/14 mục trên chính `release/` và xác minh nguồn cập nhật mặc định của bản cài 1.0.7 trỏ đúng `release/latest.json`. Phiên làm việc trên máy vẫn ở build 38; chưa khởi động lại, không thao tác vào lô đang tiếp dân. Kết quả màu đến từ PDF ảnh giả, chưa đo trực tiếp trên iPhone cho phiên bản này.
