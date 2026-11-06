@@ -6,8 +6,10 @@ OUT="${SMARTDOC_OUT:-$ROOT/release}"
 fail=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 
-PORTABLE="$(ls "$OUT"/*-portable.zip | tail -1)"
-DMG="$(ls "$OUT"/*.dmg | tail -1)"
+# Lấy đúng gói latest.json trỏ tới. Sắp xếp theo tên sẽ xếp 1.0.10 trước 1.0.9.
+PORTABLE="$OUT/$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1]))['file'])" "$OUT/latest.json")"
+DMG="${PORTABLE%-portable.zip}.dmg"
+echo "INFO  Kiểm tra $(basename "$PORTABLE")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 /usr/bin/ditto -x -k "$PORTABLE" "$WORK"
