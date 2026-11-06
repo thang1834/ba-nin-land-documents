@@ -232,6 +232,36 @@ enum FakeSheet {
         #expect(at(after, 690, 310).luma <= at(sheet, 690, 310).luma + 0.03, "A dark photo must not be lifted like a shadow")
     }
 
+    /// R28: `a * b >> 8` trong Swift là `a * (b >> 8)`, làm mất màu mực và mất làm nét.
+    @Test func codexSheetKeepsRedAndBlueInk() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/enhance-colour-sheet.jpg")
+        let sheet = try #require(ImageTools.decode(try Data(contentsOf: url), maxEdge: 4096))
+        let after = try #require(ImageEnhancer.enhance(sheet))
+        let red = at(after, 350, 540), blue = at(after, 530, 540)
+        #expect(red.r - red.g >= (at(sheet, 350, 540).r - at(sheet, 350, 540).g) * 0.9)
+        #expect(blue.b - blue.r >= (at(sheet, 530, 540).b - at(sheet, 530, 540).r) * 0.9)
+        #expect(red.r > 0.4 && blue.b > 0.3, "Ink must not fall to near black")
+    }
+
+    @Test func sharpeningActuallyHappens() throws {
+        let w = 400, h = 200
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        for y in 0..<h {
+            for x in 0..<w {
+                let value: UInt8 = x < 200 ? 120 : 220
+                let i = (y * w + x) * 4
+                bytes[i] = value; bytes[i + 1] = value; bytes[i + 2] = value; bytes[i + 3] = 255
+            }
+        }
+        let image = try bytes.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try #require(c.makeImage())
+        }
+        let after = try #require(ImageEnhancer.enhance(image))
+        #expect(at(after, 199, 100).luma < at(after, 100, 100).luma - 0.02, "The dark side of an edge gets a darker rim")
+    }
+
     @Test func keepsSize() throws {
         let image = try after()
         #expect(image.width == pale.width && image.height == pale.height)

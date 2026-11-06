@@ -149,6 +149,41 @@ import UniformTypeIdentifiers
         #expect(model.currentBatch?.cases.first?.gcnPages.first?.enhancement == .color1, "Comparing changes nothing")
     }
 
+    @MainActor @Test func fileArrivingWithoutCameraDoesNotTakeTheNextRequest() async throws {
+        let (model, batch) = try await prepare("file")
+        let other = try await model.store.createBatch(name: "file-other")
+        await model.reload()
+        model.selection = .batch(batch)
+        let path = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
+        let url = URL(fileURLWithPath: path).appendingPathComponent("file-\(UUID()).pdf")
+        try scannedPDF(try photo()).write(to: url)
+        model.receive(files: [url])
+        #expect(!model.awaitingScan)
+        model.selection = .batch(other.id)
+        model.noteScanRequested()
+        try await settle { !model.isReceiving }
+        #expect(model.awaitingScan && model.armed == .newCase(batchID: other.id), "The open camera keeps its own request")
+        model.cancelStep()
+    }
+
+    @MainActor @Test func failedScanStaysWithItsRequestAndDoesNotCancelTheNextOne() async throws {
+        let (model, batch) = try await prepare("failed")
+        await model.store.setFaultInjector { if $0 == "beforeManifest" { throw SmartDocError.storageFull } }
+        model.noteScanRequested()
+        let board = NSPasteboard(name: .init("AppEnhance-" + UUID().uuidString))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        #expect(board.setData(try scannedPDF(try photo()), forType: .pdf))
+        #expect(model.receive(pasteboard: board))
+        model.noteScanRequested(first: .gt)
+        try await settle { !model.isReceiving }
+        await model.store.setFaultInjector(nil)
+        #expect(model.failedScans.count == 1 && model.failedScans.first?.target == .newCase(batchID: batch))
+        #expect(model.awaitingScan, "The failure of the first scan must not cancel the second camera")
+        model.discardFailedScan()
+        model.cancelStep()
+    }
+
     @MainActor @Test func togglingKeepsNameAndDoesNotReadAgain() async throws {
         let (model, batch) = try await prepare("name")
         model.noteScanRequested()

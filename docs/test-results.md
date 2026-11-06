@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 342 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 344 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -159,6 +159,8 @@ Toàn bộ trên ảnh giả và PDF giả. Chưa chạy trên PDF thật từ Q
 | Cắt, xoay, chuyển nhóm, Về ảnh gốc | Lựa chọn làm rõ giữ nguyên |
 | Quét lại trang | Trang mới bắt đầu tắt |
 | Xuất lô có trang bật và trang tắt | Mỗi trang đúng lựa chọn |
+
+Nhận bản quét: Hủy chờ, đổi lô, tắt Tự làm rõ hay mở camera lần nữa sau khi app đã nhận bản quét đều không đổi nơi lưu và lựa chọn của bản đó, và không hủy lượt chờ mới. PASS trên dữ liệu giả.
 
 Chưa biết PDF thật của Quét tài liệu có lớp chữ thế nào: bản dùng được cả hai trường hợp, nhưng nếu trang bị chặn thì app sẽ báo lý do và giữ nguyên.
 

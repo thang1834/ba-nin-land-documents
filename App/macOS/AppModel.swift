@@ -322,7 +322,6 @@ final class AppModel: ObservableObject {
 
     /// Tạo đích theo bước hiện tại. Các bản quét xử lý tuần tự nên bước luôn đúng thứ tự về.
     private func target() async -> ScanTarget? {
-        if let armed, cameraMayBeOpen { return armed }
         switch step {
         case .idle:
             guard let batch = await ensureBatch() else { return nil }
@@ -338,13 +337,20 @@ final class AppModel: ObservableObject {
 
     private func receive(pages: [PagePayload], sources: [URL] = []) {
         guard !pages.isEmpty else { return }
-        let enhance = armedEnhance ?? autoEnhance
+        // Bản quét thuộc về yêu cầu camera đã mở nó. Chốt và trả yêu cầu ngay tại đây, trước mọi bước chờ:
+        // đổi lô, Hủy chờ hay mở camera cho người tiếp theo sau lúc này không được chuyển hướng bản quét.
+        let pinned = cameraMayBeOpen ? armed : nil
+        let enhance = (cameraMayBeOpen ? armedEnhance : nil) ?? autoEnhance
+        cancelWaiting()
         let previous = receiveChain
         pendingReceives += 1
         receiveChain = Task {
             await previous?.value
             let marked = enhance ? await marked(pages) : (pages, [])
-            if let target = await target() { await commit(marked.0, to: target, sources: sources, blocked: marked.1) }
+            // Không có yêu cầu camera thì đích theo bước, tính đúng lượt để giữ thứ tự GCN rồi GT.
+            var destination = pinned
+            if destination == nil { destination = await target() }
+            if let destination { await commit(marked.0, to: destination, sources: sources, blocked: marked.1) }
             pendingReceives -= 1
         }
     }
@@ -366,7 +372,6 @@ final class AppModel: ObservableObject {
             let result = try await store.commit(pages: pages, to: target)
             replace(result.batch)
             for url in sources { try? FileManager.default.removeItem(at: url) }
-            if retrying == nil { cancelWaiting() }
             if let retrying { failedScans.removeAll { $0.id == retrying } }
             selection = .batch(target.batchID)
             selectedCase = result.caseID
@@ -380,10 +385,7 @@ final class AppModel: ObservableObject {
             }
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
-            if retrying == nil {
-                failedScans.append(FailedScan(pages: pages, target: target, sources: sources))
-                cancelWaiting()
-            }
+            if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources)) }
             show(error)
         }
     }
