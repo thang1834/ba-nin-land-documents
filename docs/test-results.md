@@ -133,6 +133,8 @@ Cắt lại trên trang đã lưu, Về ảnh gốc, lỗi ghi giữa chừng, x
 
 Codex xử lý lại file GT thật của lượt người dùng báo, chỉ đọc tại máy, chỉ lấy số liệu: bản 26 giữ toàn ảnh dù bật hay tắt Cắt, bộ nhận tài liệu chỉ tự tin 0,09 và sai vị trí. Bản mới cắt còn 615×899, tắt Cắt giữ 1920×1440. Đây mới là một ảnh, chưa phải tỷ lệ nhận thẻ. Thẻ 17% khung ở 1920×1440 còn khoảng 0,5 MP.
 
+Codex nghiệm thu build 38 trên bản portable, dữ liệu giả: Cắt lại trang cũ 1440×1080 còn 437×680, hash ảnh gốc đúng; tắt Cắt hiện lý do; bật Cắt lưu bản cắt; kéo góc, Hủy và Về ảnh gốc sau khi mở lại đều PASS; PDF và ZIP xuất chỉ chứa bản cắt. Codex cũng tạo lô bằng binary build 26, cắt lại bằng build 38, rồi build 26 từ chối lô trước khi dọn, 2/2 file nguyên vẹn.
+
 Lô có ảnh gốc dùng schema 2. Chạy đúng mã `BatchStore` của build 26 trên lô giả do bản mới tạo: lô có ảnh gốc bị từ chối, 2/2 file còn nguyên; lô schema 1 không có ảnh gốc vẫn mở được. Vì vậy quay về bản 1.0.6 thì các lô có ảnh gốc sẽ không mở được, nhưng không mất file.
 
 ## Dùng lại GT

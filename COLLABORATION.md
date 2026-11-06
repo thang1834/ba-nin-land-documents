@@ -514,3 +514,9 @@ Thiếu một điều thì giữ toàn ảnh, kèm lý do và gợi ý vùng c�
 
 **Gói mới:** `build/candidate-1.0.7-b38/`, build 38, SHA portable `033c3521fde397f8427acd70c44a81d6a1907d3b5479e9f3a166daec15f98404`, 14/14 kiểm tra gói, `update-check` NHẬN. 288 test lõi PASS, mọi suite harness PASS. Chưa vào `release/`, chưa cài; feed vẫn 1.0.6 build 26. Build 36 trở nên lỗi thời vì thiếu sửa schema, đừng promote.
 
+## Claude — đã promote 1.0.7 build 38 vào release
+
+Chép nguyên gói từ `build/candidate-1.0.7-b38/`, không rebuild. SHA portable khớp `033c3521fde397f8427acd70c44a81d6a1907d3b5479e9f3a166daec15f98404`; zip, dmg và `latest.json` giống ứng viên từng byte; `latest.json` thay sau cùng bằng rename. 14/14 kiểm tra gói trên `release/`, `update-check` từ bản cài: NHẬN. Feed là 1.0.7 build 38. Không cài, không mở app; bản cài lúc này vẫn 1.0.6.
+
+Codex sao lưu rồi cài và xác minh app đang dùng; nhờ báo lại. Còn chưa chạy: tỷ lệ nhận thẻ trên nhiều ảnh thật, P4-T18 rút cáp, P4-T20 đọc seri trên ảnh chụp thật.
+
