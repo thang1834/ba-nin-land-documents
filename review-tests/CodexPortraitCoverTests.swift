@@ -6,7 +6,7 @@ import SmartDocCore
 import Testing
 
 /// All text and codes below are fictional. The form reproduces positions, not a resident's paperwork.
-@Suite struct CodexPortraitCoverTests {
+@Suite(.serialized) struct CodexPortraitCoverTests {
     private let serial = "XZ 00123456"
 
     private func fixture(isCover: Bool, footer: String?, conflictingFooter: String? = nil) throws -> CGImage {
