@@ -29,7 +29,7 @@ import openpyxl
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
-TRACKER_REQUIRED = ['Chủ sử dụng xác minh', 'Số CCCD', 'Địa chỉ thường trú']   # Bước 3 cần ngoài các cột trạng thái
+TRACKER_REQUIRED = ['Chủ sử dụng xác minh']   # Bước 3 cần ngoài các cột trạng thái (đơn để trống phần người từ 06/11/2026)
 REPORT_KEYS = [('C', 'Số phát hành'), ('D', 'Ngày cấp'), ('E', 'Số vào sổ'), ('H', 'Họ tên'), ('I', 'CCCD'), ('J', 'Ngày sinh'),
                ('T', 'Tờ'), ('U', 'Thửa'), ('Z', 'Loại đất'), ('AA', 'Diện tích')]
 
@@ -269,7 +269,7 @@ def stage2(dd, ng=MAY):
     gcn = collections.Counter(str(r.get('Tình trạng cấp GCN') or 'trống') for r in rows)
     thieu = {c: sum(1 for r in rows if _blank(r.get(c))) for c in TRACKER_REQUIRED}
     du_dieu_kien = sum(1 for r in rows if r.get('Xác minh chủ') == 'Đã xác minh' and r.get('Tình trạng cấp GCN') == 'Chưa cấp'
-                       and r.get('Đồng sử dụng') == 'Không' and all(not _blank(r.get(c)) for c in TRACKER_REQUIRED))
+                       and all(not _blank(r.get(c)) for c in TRACKER_REQUIRED))
     _, xung_dot = ng.bang(f, 'Xung đột nguồn')
     return {'file': f, 'luc': ng.luc(f), 'so_thua': n, 'xac_minh': dict(xm), 'cap_gcn': dict(gcn), 'thieu': thieu,
             'du_dieu_kien': du_dieu_kien, 'xung_dot': len(xung_dot)}
@@ -465,8 +465,8 @@ def next_excel(inp, s1, s2, s3):
     if s2['du_dieu_kien'] == 0:
         chua = s2['xac_minh'].get('Chưa xác minh', 0) + s2['xac_minh'].get('trống', 0)
         return (f'Nhập sổ theo dõi `THEO_DOI_GCN.xlsx` (cột vàng): còn {chua} thửa chưa xác minh chủ; '
-                f'thiếu Số CCCD {s2["thieu"]["Số CCCD"]}, Địa chỉ thường trú {s2["thieu"]["Địa chỉ thường trú"]}. '
-                'Mỗi thửa cần: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không, đủ chủ/CCCD/địa chỉ → '
+                f'thiếu Chủ sử dụng xác minh {s2["thieu"]["Chủ sử dụng xác minh"]}. '
+                'Mỗi thửa cần: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, có Chủ sử dụng xác minh → '
                 f'rồi chạy Bước 3: `python -X utf8 scripts/3_generate_forms.py --dot {run}`.')
     if not s3:
         return f'{s2["du_dieu_kien"]} thửa đủ điều kiện — chạy Bước 3: `python -X utf8 scripts/3_generate_forms.py --dot {run}`.'

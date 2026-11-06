@@ -24,10 +24,19 @@ def _s(v):
     return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
 
 
+COT_TIM = (KEY, 'Thông tin chủ', 'Chủ sử dụng xác minh', T.HO_SO_GCN, T.DON_DKDD)     # ô Tìm của trang Sổ theo dõi
+
+
 def khoa_tim(rec):
-    """Khóa cho ô Tìm của trang Sổ theo dõi: Mã tờ-thửa + Tên chủ + Thông tin chủ gấp dấu (config.khong_dau) — gõ có dấu hay không,
-    dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
-    return paths.config.khong_dau(f"{rec.get(KEY, '')} {rec.get('Tên chủ', '')} {rec.get('Thông tin chủ', '')}")
+    """Khóa cho ô Tìm của trang Sổ theo dõi: COT_TIM (mã tờ-thửa, chủ BĐĐC, chủ xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ) gấp dấu
+    (config.khong_dau) — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
+    return paths.config.khong_dau(' '.join(str(rec.get(c, '') or '') for c in COT_TIM))
+
+
+def cot_thieu(tieu_de):
+    """Cột của cấu trúc sổ hiện hành (trừ Kiểm tra) không có trong dòng tiêu đề — sổ cấu trúc cũ chưa chạy Bước 2 để chuyển."""
+    co = {_s(h) for h in tieu_de}
+    return [c for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN and c not in co]
 
 
 def check_rules(row):
@@ -41,9 +50,10 @@ def check_rules(row):
     return ''
 
 
-def load(path):
+def load(path, thieu=None):
     """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi NFC (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại
-    bằng check_rules. Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu cách xử lý."""
+    bằng check_rules. thieu (list): nhận thêm các cột sổ chưa có (cot_thieu — sổ cấu trúc cũ; ô của chúng để trống). Sổ không có
+    sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu cách xử lý."""
     path = Path(path)
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     if T.TRACKER_SHEET not in wb.sheetnames:
@@ -56,6 +66,8 @@ def load(path):
     if not rows:
         return [], path.stat().st_mtime
     hdr = [_s(h) for h in rows[0]]
+    if thieu is not None:
+        thieu += cot_thieu(hdr)
     out = []
     for r in rows[1:]:
         if all(v in (None, '') for v in r):
@@ -186,11 +198,15 @@ def quen_so_kho():
     kho_ui.lam_moi(('so_kho',))
 
 
-def load_kho(b, t):
-    """Như load nhưng từ Google Sheet t: danh sách dict theo ALL_COLUMNS (chuỗi); Kiểm tra tính lại bằng check_rules."""
+def load_kho(b, t, thieu=None):
+    """Như load nhưng từ Google Sheet t: danh sách dict theo ALL_COLUMNS (chuỗi); Kiểm tra tính lại bằng check_rules. thieu như load
+    (Sheet chưa nâng cấu trúc — biết được khi sổ có ít nhất một dòng)."""
     from kho.bang import BangRef
     out = []
-    for r in b.doc(BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets()):
+    dong = b.doc(BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets())
+    if thieu is not None and dong:
+        thieu += cot_thieu([c for c in dong[0] if c != '_dong'])
+    for r in dong:
         rec = {c: T.chuan_so(r.get(c)) for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN}
         rec[T.CHECK_COLUMN] = check_rules(rec)
         out.append(rec)

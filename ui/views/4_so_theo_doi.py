@@ -33,8 +33,9 @@ if KHO:
 
     @st.cache_data(show_spinner='Đang đọc sổ trên kho…', ttl=600, max_entries=2)   # mỗi phiên bản Drive mới không giữ thêm bản cũ (RV-4)
     def _load_kho(file_id, phien_ban, _b, _t):
-        rows = tracker_io.load_kho(_b, _t)
-        return rows, [tracker_io.khoa_tim(r) for r in rows]      # khóa tìm không dấu tính sẵn cùng lượt nạp
+        thieu = []                                               # cột Sheet chưa có (cấu trúc cũ — Bước 2 chưa nâng)
+        rows = tracker_io.load_kho(_b, _t, thieu)
+        return rows, [tracker_io.khoa_tim(r) for r in rows], thieu   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
     try:                                 # mọi lời đọc kho của lượt (kết nối, tìm sổ, đọc Sheet): lỗi kho → một câu, không traceback
         k, b = _ket_noi(kho_ui.moc_dang_nhap(), id(_Kho))
@@ -45,7 +46,7 @@ if KHO:
         if t.kieu != SHEET:
             st.warning('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.')
             st.stop()
-        (rows, tim), so = _load_kho(t.id, t.phien_ban, b, t), t.id
+        (rows, tim, thieu), so = _load_kho(t.id, t.phien_ban, b, t), t.id
     except KhoLoi as e:
         st.error(f'Không đọc được sổ trên kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng '
                  'nhập thì bấm "Đăng nhập lại" ở thanh bên.')
@@ -58,11 +59,12 @@ else:
 
     @st.cache_data(show_spinner='Đang đọc sổ…', max_entries=2)     # sổ đổi ngoài trang (mtime mới) không giữ thêm bản cũ (RV-4)
     def _load(path_str, mtime):
-        rows, m = tracker_io.load(path_str)
-        return rows, m, [tracker_io.khoa_tim(r) for r in rows]   # khóa tìm không dấu tính sẵn cùng lượt nạp
+        thieu = []                                               # cột sổ chưa có (cấu trúc cũ — Bước 2 chưa chuyển)
+        rows, m = tracker_io.load(path_str, thieu)
+        return rows, m, [tracker_io.khoa_tim(r) for r in rows], thieu   # khóa tìm không dấu tính sẵn cùng lượt nạp
 
     try:
-        (rows, _, tim), so = _load(str(path), path.stat().st_mtime), str(path)
+        (rows, _, tim, thieu), so = _load(str(path), path.stat().st_mtime), str(path)
     except ValueError as e:              # sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel): tracker_io.load nói cách xử lý
         st.error(thong_bao.cau_loi(e))
         st.stop()
@@ -87,13 +89,17 @@ def _doc_lai():
     st.session_state.pop(BAO, None)
 
 
+if thieu:                        # sổ cấu trúc cũ (trước 06/11/2026): cột mới trống và khóa tới khi Bước 2 chuyển sổ
+    st.warning(f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 2 một lần (trang Chạy bước Excel'
+               + (', bằng tài khoản kho' if KHO else '') + ') để chuyển sổ sang cấu trúc mới; tới lúc đó các cột này để trống, không sửa được.')
 khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc kho): giữ qua các lượt chạy lại tới khi người dùng sửa tiếp
 
 # ---- bộ lọc; góc phải: nút ↻ Đọc lại (chỉ biểu tượng, tên ở tooltip — 03/11/2026), chế độ kho thêm ↗ Mở Google Sheet
 c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 1.3, 0.3], vertical_alignment='bottom')
 f_xm = c1.selectbox('Xác minh chủ', ['(tất cả)'] + T.DROPDOWNS['Xác minh chủ'])
 f_gcn = c2.selectbox('Tình trạng cấp GCN', ['(tất cả)'] + T.DROPDOWNS['Tình trạng cấp GCN'])
-f_txt = c3.text_input('Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ', help='Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
+f_txt = c3.text_input('Tìm Mã tờ-thửa / chủ / mã hồ sơ', help='Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã Hồ sơ GCN/GT hoặc '
+                      'Đơn ĐKĐĐ. Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
 f_canh_bao = c4.checkbox('Chỉ dòng có cảnh báo')
 with c5, st.container(horizontal=True, horizontal_alignment='right'):
     if KHO:
@@ -167,7 +173,9 @@ if truoc and truoc[0] == nap and truoc[1] != key_bang:
 hien = [{**r, **{c: m for c, (_, m) in sua.get(r['Mã tờ-thửa'], {}).items()}} for r in chunk]
 col_cfg = {c: st.column_config.TextColumn(c, disabled=True) for c in ['STT'] + T.SOURCE_COLUMNS + [T.CHECK_COLUMN]}
 for c in T.MANUAL_COLUMNS:
-    if c in T.DROPDOWNS:
+    if c in thieu:                                           # sổ chưa có cột này (cấu trúc cũ): không lưu được → khóa
+        col_cfg[c] = st.column_config.TextColumn(c, disabled=True)
+    elif c in T.DROPDOWNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)

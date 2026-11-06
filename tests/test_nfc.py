@@ -91,8 +91,8 @@ def test_buoc1_o_nfd_ra_nfc_gop_khong_bao_khac(tmp_path, stage1):
 # ---------------------------------------------------------------- Bước 2
 def _phan_loai_xlsx(path, dong):
     """PHAN_LOAI_DAT giả: sheet 'Đất ở - Có chủ' tiêu đề hai dòng, mỗi dict một thửa theo cột nguồn Bước 2."""
-    cot = ['Mã tờ-thửa', 'TDP', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Mã loại đất', 'Tên loại đất', 'Diện tích', 'Tên chủ', 'Thông tin chủ',
-           'Địa chỉ thửa đất chi tiết']
+    cot = ['Mã tờ-thửa', 'TDP', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Mã loại đất', 'Tên loại đất', 'Diện tích',
+           'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết']
     with pd.ExcelWriter(path) as w:
         pd.DataFrame([[''] * len(cot), cot] + [[d.get(c, '') for c in cot] for d in dong]).to_excel(w, sheet_name='Đất ở - Có chủ', index=False, header=False)
 
@@ -103,11 +103,13 @@ def test_buoc2_nguon_va_so_nfd(tmp_path):
     T = load_script('2_gcn_tracker.py')
     chu = 'Phạm Văn Sắc'
     src_p = tmp_path / 'PHAN_LOAI_DAT.xlsx'
-    _phan_loai_xlsx(src_p, [{'Mã tờ-thửa': '1_1', 'TDP': nfd('Bích Động'), 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1, 'Mã loại đất': 'ODT',
+    _phan_loai_xlsx(src_p, [{'Mã tờ-thửa': '1_1', 'TDP': nfd('Bích Động'), 'Xã 2 cấp': nfd('Phường Bích Động'), 'Xã 3 cấp': nfd('Xã Bích Sơn'),
+                             'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1, 'Mã loại đất': 'ODT',
                              'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 100.0, 'Thông tin chủ': nfd(chu),
                              'Địa chỉ thửa đất chi tiết': nfd(' Thôn Đông ')}])
     src = T.read_source(src_p)
     assert src.loc[0, 'Thông tin chủ'] == chu and src.loc[0, 'TDP'] == 'Bích Động' and src.loc[0, 'Địa chỉ thửa đất chi tiết'] == 'Thôn Đông'
+    assert src.loc[0, 'Xã 3 cấp'] == 'Xã Bích Sơn'
     assert float(src.loc[0, 'Diện tích']) == 100.0
     so = tmp_path / 'THEO_DOI_GCN.xlsx'
     df, c, _, _ = T.merge(src, None)
@@ -139,7 +141,7 @@ def test_buoc3_so_nfd_van_tao_don(tmp_path, monkeypatch):
     monkeypatch.delenv(kho.VIEC_ENV, raising=False)
     so, out = tmp_path / 'so.xlsx', tmp_path / 'bm'
     _so(so, {'Chủ sử dụng xác minh': nfd('Phạm Văn Sắc'), 'Xác minh chủ': nfd('Đã xác minh'), 'Tình trạng cấp GCN': nfd('Chưa cấp'),
-             'Đồng sử dụng': nfd('Không'), 'Địa chỉ thường trú': nfd('TDP Bích Động')})
+             'Địa chỉ thửa đất chi tiết': nfd('TDP Bích Động')})
     (out / 'dat_o').mkdir(parents=True)
     (out / 'dat_o' / nfd('Don_Phạm_Văn_Sắc_To1_Thua1.docx')).write_bytes(b'cu')
     _chay(monkeypatch, so, out)
@@ -246,7 +248,7 @@ def test_tracker_io_so_nfd(tmp_path):
     assert rows[0]['Thông tin chủ'] == 'Nguyễn Văn A' and rows[0]['Tình trạng cấp GCN'] == 'Chưa cấp'
     assert rows[0]['Kiểm tra'].startswith('Chưa cấp GCN')             # quy tắc tính được trên giá trị gõ dấu tổ hợp
     assert tracker_io.check_rules({'Tình trạng cấp GCN': nfd('Chưa cấp'), 'Đã thu GCN': 'Chưa'}).startswith('Chưa cấp GCN')
-    assert tracker_io.validate({'1_1': {'Đồng sử dụng': nfd('Không')}}) == []
+    assert tracker_io.validate({'1_1': {'Tình trạng giấy': nfd('Còn giữ')}}) == []
     edited = [dict(r) for r in rows]
     edited[0]['Ghi chú'] = nfd('đã gọi')                             # giá trị mới gõ dấu rời → ghi dạng NFC
     edited[0]['Xác minh chủ'] = nfd('Chưa xác minh')                 # gõ lại y hệt bằng dấu rời: không phải thay đổi
@@ -254,7 +256,7 @@ def test_tracker_io_so_nfd(tmp_path):
     assert ch == {'1_1': {'Ghi chú': 'đã gọi'}}
     assert tracker_io.apply_changes(p, ch, backup_dir=tmp_path / 'bk') == 1
     assert openpyxl.load_workbook(p)[T.TRACKER_SHEET].cell(2, hm['Ghi chú']).value == 'đã gọi'
-    assert tracker_io.khoa_tim(rows[0]) == '1_1 nguyen van a nguyen van a'
+    assert tracker_io.khoa_tim(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
     assert config.khong_dau(nfd('văn A')) in tracker_io.khoa_tim(rows[0])
 
 
@@ -434,12 +436,11 @@ def test_so_theo_doi_tim_khong_dau_nfd(dia_ban_tam):
     from core import paths
     T = paths.load_script('2_gcn_tracker.py')
     src = pd.DataFrame([{'Mã tờ-thửa': '1_1', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1, 'Mã loại đất': 'ODT',
-                         'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 100.0, 'Tên chủ': '', 'Thông tin chủ': 'Phạm Văn Sắc',
-                         'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'},
+                         'Diện tích': 100.0, 'Thông tin chủ': 'Phạm Văn Sắc', 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'},
                         {'Mã tờ-thửa': '1_2', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 2, 'Mã loại đất': 'ODT',
-                         'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 50.0, 'Tên chủ': 'Nguyễn Thị Hoa', 'Thông tin chủ': '',
-                         'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
+                         'Diện tích': 50.0, 'Thông tin chủ': '', 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
     df, c, _, _ = T.merge(src, None)
+    df.loc[1, 'Chủ sử dụng xác minh'] = 'Nguyễn Thị Hoa'                 # ô Tìm tìm cả chủ xác minh (06/11/2026; trước là Tên chủ)
     dia_ban_tam.THEO_DOI_DIR.mkdir(parents=True)
     T.write_tracker(df, c, dia_ban_tam.THEO_DOI_PATH)
     at = AppTest.from_file(str(PAGES / '4_so_theo_doi.py'), default_timeout=60)

@@ -28,10 +28,11 @@ def o(ten, dong):
 
 
 def nguon(*dong):
-    """DataFrame như read_source của Bước 2: (mã, TDP, diện tích, loại đất)."""
-    return pd.DataFrame([{'Mã tờ-thửa': ma, 'TDP': tdp, 'Loại đất': loai, 'Số tờ bản đồ': int(ma.split('_')[0]),
-                          'Số thứ tự thửa đất': int(ma.split('_')[1]), 'Mã loại đất': 'ODT' if loai == 'Đất ở' else 'LUC',
-                          'Tên loại đất': 'x', 'Diện tích': dt, 'Tên chủ': 'Nguyễn Văn A', 'Thông tin chủ': 'Nguyễn Văn A',
+    """DataFrame như read_source của Bước 2: (mã, TDP, diện tích, loại đất); xã 2 / 3 cấp cố định, tờ 3 cấp = tờ + 20."""
+    return pd.DataFrame([{'Mã tờ-thửa': ma, 'TDP': tdp, 'Xã 2 cấp': 'Xã X', 'Xã 3 cấp': 'Xã Y', 'Loại đất': loai,
+                          'Số tờ bản đồ': int(ma.split('_')[0]), 'Số thứ tự thửa đất': int(ma.split('_')[1]),
+                          'Số tờ bản đồ (3 cấp)': int(ma.split('_')[0]) + 20, 'Số thứ tự thửa đất (3 cấp)': int(ma.split('_')[1]),
+                          'Mã loại đất': 'ODT' if loai == 'Đất ở' else 'LUC', 'Diện tích': dt, 'Thông tin chủ': 'Nguyễn Văn A',
                           'Địa chỉ thửa đất chi tiết': 'TDP X', 'Sheet nguồn': 'Đất ở - Có chủ'}
                          for ma, tdp, dt, loai in [d + ('', 100.0, 'Đất ở')[len(d) - 1:] for d in dong]])
 
@@ -63,7 +64,7 @@ def test_buoc2_ghi_sheet_theo_dong_giu_phan_nguoi_sua(kg):
     assert g[1][COT['Xác minh chủ']] == 'Chưa xác minh' and g[1][COT['Diện tích']] == 100
     f = kg.ms.o(t.id, o('Kiểm tra', 2))['f']
     assert f.startswith('=IF(AND(') and ';"Chưa cấp GCN' in f and f'{kieu.chu_cot(COT["Đã thu GCN"])}2' in f   # công thức vi_VN
-    assert kg.ms.o(t.id, o('Số CCCD', 3))['nf'] == {'type': 'TEXT'}
+    assert kg.ms.o(t.id, o('Hồ sơ GCN/GT', 3))['nf'] == {'type': 'TEXT'}
     assert kg.ms.gia_tri(t.id, T.GUIDE_SHEET)[1] == [T.GUIDE[0]] and kg.ms.gia_tri(t.id, T.CONFLICT_SHEET) == [T.CONFLICT_COLUMNS]
     # người khác sửa cột vàng trên trình duyệt; Bước 2 chạy lại với nguồn mới: TDP có, diện tích 1_1 đổi, thêm 1_3
     kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(t.id, o('Ghi chú', 2), [['Bình ghi']], 'USER_ENTERED')
@@ -102,20 +103,47 @@ def test_trang_so_doc_luu_kem_gia_tri_luc_nap_va_buoc3_doc_doc_df(kg, tmp_path, 
     assert [r['Mã tờ-thửa'] for r in rows] == ['1_1', '1_2'] and rows[0]['Diện tích'] == '100' and rows[0]['Kiểm tra'] == ''
     goc = {r['Mã tờ-thửa']: r for r in rows}
     kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(t.id, o('Ghi chú', 3), [['Bình ghi']], 'USER_ENTERED')     # sau khi trang đã nạp
-    du = {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Số CCCD': '012345678901',
-          'Địa chỉ thường trú': 'TDP X', 'Tình trạng cấp GCN': 'Chưa cấp', 'Đồng sử dụng': 'Không', 'Đã thu GCN': 'Không áp dụng'}
+    du = {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Tình trạng cấp GCN': 'Chưa cấp',
+          'Đã thu GCN': 'Không áp dụng', 'Hồ sơ GCN/GT': '000123', 'Phiên GCN/GT': 'ocr_x'}
     kq = tracker_io.apply_changes_kho(b, t, {'1_1': du, '1_2': {'Ghi chú': 'An ghi'}, '9_9': {'Ghi chú': 'x'}}, goc)
-    assert len(kq.ghi) == 7 and kq.xung_dot[0]['khoa'] == '1_2' and kq.xung_dot[0]['hien_tai'] == 'Bình ghi' and kq.khong_co == ['9_9']
+    assert len(kq.ghi) == 6 and kq.xung_dot[0]['khoa'] == '1_2' and kq.xung_dot[0]['hien_tai'] == 'Bình ghi' and kq.khong_co == ['9_9']
     with pytest.raises(ValueError):
-        tracker_io.apply_changes_kho(b, t, {'1_1': {'Đồng sử dụng': 'Có lẽ'}}, goc)
+        tracker_io.apply_changes_kho(b, t, {'1_1': {'Tình trạng giấy': 'Có lẽ'}}, goc)
     rows = tracker_io.load_kho(b, t)
-    assert rows[0]['Số CCCD'] == '012345678901' and rows[1]['Ghi chú'] == 'Bình ghi'
+    assert rows[0]['Hồ sơ GCN/GT'] == '000123' and rows[1]['Ghi chú'] == 'Bình ghi'                # mã giữ số 0 đầu (cột TEXT)
+    assert (rows[0]['Xã 3 cấp'], rows[0]['Số tờ bản đồ (3 cấp)']) == ('Xã Y', '21')
     assert kg.ms.gia_tri(t.id, B.TAB_NHAT_KY)[-1][1:4] == [AN, 'MAY01', 'so_theo_doi']
     # Bước 3 trong bộ chạy: đọc Google Sheet bằng doc_df, thửa 1_1 đủ điều kiện → một đơn đất ở
     monkeypatch.setenv(kho.VIEC_ENV, 'job1')
     monkeypatch.setattr(sys, 'argv', ['3_generate_forms.py', '--dot', 'p1', '--out-dir', str(tmp_path / 'bm'), '--dia-ban', 't/p'])
     load_script('3_generate_forms.py').main()
     assert len(list((tmp_path / 'bm' / 'dat_o').glob('*.docx'))) == 1
+
+
+def test_buoc2_nang_cau_truc_sheet_cu(kg):
+    """Sổ Google Sheet cấu trúc 1 (trước 06/11/2026): trang biết cột thiếu (báo "Sổ còn cấu trúc cũ"); Bước 2 nâng cấu trúc 2 — cột
+    mới thêm vào cuối, cột cũ (Số CCCD…) còn nguyên trên Sheet, ô xã / tờ-thửa 3 cấp của dòng cũ điền từ nguồn, ô vàng giữ."""
+    from test_tracker_io import COT_CU
+    k, b = kg.mo()
+    t = k.tao_sheet(SO)
+    ref = B.BangRef(t.id, T.TRACKER_SHEET)
+    cot_cu = [kieu.Cot(c) for c in COT_CU if c != T.CHECK_COLUMN]
+    b.dam_bao_cau_truc(ref, cot_cu, 1)
+    b.them_dong(ref, cot_cu, [{'STT': 1, 'Mã tờ-thửa': '1_1', 'TDP': 'X', 'Loại đất': 'Đất ở', 'Số CCCD': '012345678901', 'Ghi chú': 'giữ',
+                               'Xác minh chủ': 'Chưa xác minh'}], khoa='Mã tờ-thửa')
+    k2, b2 = kg.mo(viec='so_theo_doi')
+    thieu = []
+    tracker_io.load_kho(b2, tracker_io.so_kho(k2, 't/p'), thieu)
+    assert 'Xã 2 cấp' in thieu and 'Hồ sơ GCN/GT' in thieu and 'Ghi chú' not in thieu
+    T.chay_tren_kho(nguon(('1_1', 'X'), ('1_2', 'X')))
+    g = kg.ms.gia_tri(t.id, T.TRACKER_SHEET)
+    cu = [c for c in COT_CU if c != T.CHECK_COLUMN]
+    assert g[0][:len(cu)] == cu and set(T.ALL_COLUMNS) <= set(g[0])                # cột cũ giữ chỗ, cột mới thêm vào cuối
+    assert g[1][g[0].index('Số CCCD')] == '012345678901'                             # cột cũ không xóa
+    thieu = []
+    rows = tracker_io.load_kho(b2, tracker_io.so_kho(k2, 't/p'), thieu)
+    assert thieu == [] and [r['Mã tờ-thửa'] for r in rows] == ['1_1', '1_2']
+    assert (rows[0]['Ghi chú'], rows[0]['Xã 3 cấp'], rows[0]['Số tờ bản đồ (3 cấp)'], rows[1]['STT']) == ('giữ', 'Xã Y', '21', '2')
 
 
 def test_buoc3_tren_kho_doi_don_cu_tren_drive(kg, monkeypatch, capsys):
@@ -125,8 +153,8 @@ def test_buoc3_tren_kho_doi_don_cu_tren_drive(kg, monkeypatch, capsys):
     k, b = kg.mo(viec='so_theo_doi')
     t = tracker_io.so_kho(k, 't/p')
     goc = {r['Mã tờ-thửa']: r for r in tracker_io.load_kho(b, t)}
-    du = {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Số CCCD': '012345678901',
-          'Địa chỉ thường trú': 'TDP X', 'Tình trạng cấp GCN': 'Chưa cấp', 'Đồng sử dụng': 'Không', 'Đã thu GCN': 'Không áp dụng'}
+    du = {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Tình trạng cấp GCN': 'Chưa cấp',
+          'Đã thu GCN': 'Không áp dụng'}
     tracker_io.apply_changes_kho(b, t, {'1_1': du}, goc)
     bm = 't/p/dot/p1/bieu_mau'
     cu = k.ghi_bytes(f'{bm}/dat_o/Don_Nguyễn_Văn_B_To1_Thua2.docx', b'don cu')       # 1_2 từng có đơn, nay chưa đủ điều kiện
