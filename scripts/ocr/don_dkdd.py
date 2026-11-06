@@ -341,8 +341,8 @@ def build_rows_don(ma, don, persons, orphans, files, ma_xa, so_trang=''):
 # ---------------------------------------------------------------- sổ theo dõi
 def doi_chieu_so(rows, so_path):
     """Đối chiếu dòng đơn với sổ theo dõi Bước 2 (THEO_DOI_GCN.xlsx, sheet THEO DÕI) theo tờ-thửa (T/U — tờ/thửa bản đồ địa chính):
-    không có trong sổ → cảnh báo; có → so Chủ sử dụng xác minh / Số CCCD, khớp thì '_rel' thêm "khớp sổ theo dõi". Không có sổ / đọc
-    lỗi → không làm gì. → số dòng khớp sổ."""
+    không có trong sổ → cảnh báo; có → so Chủ sử dụng xác minh (sổ cấu trúc cũ còn Số CCCD thì so cả số), khớp thì '_rel' thêm
+    "khớp sổ theo dõi". Không có sổ / đọc lỗi → không làm gì. → số dòng khớp sổ."""
     so_path = Path(so_path) if so_path else None
     if not so_path or not so_path.exists():
         return 0
@@ -370,7 +370,7 @@ def doi_chieu_so(rows, so_path):
         if s is None:
             r['_issues'].append(f'Tờ {r["T"]} thửa {r["U"]} không có trong sổ theo dõi: kiểm tra tờ/thửa trên đơn')
             continue
-        chu = ' '.join(str(s.get('Chủ sử dụng xác minh') or s.get('Tên chủ') or '').split())
+        chu = ' '.join(str(s.get('Chủ sử dụng xác minh') or '').split())
         cccd = str(s.get('Số CCCD') or '').strip()
         lech = []
         if chu and r.get('H') and norm_name(chu) != norm_name(r['H']):

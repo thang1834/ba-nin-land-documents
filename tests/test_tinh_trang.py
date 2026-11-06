@@ -33,14 +33,14 @@ def test_tinh_trang_empty_and_partial(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'THEO DÕI'
-    ws.append(['STT', 'Mã tờ-thửa', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Đồng sử dụng', 'Chủ sử dụng xác minh', 'Số CCCD', 'Địa chỉ thường trú'])
-    ws.append([1, '1_1', 'Chưa xác minh', 'Chưa xác minh', 'Chưa rõ', None, None, None])
-    ws.append([2, '1_2', 'Đã xác minh', 'Chưa cấp', 'Không', 'Nguyễn Văn A', '012345678901', 'Thôn X'])
+    ws.append(['STT', 'Mã tờ-thửa', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Chủ sử dụng xác minh'])
+    ws.append([1, '1_1', 'Chưa xác minh', 'Chưa xác minh', None])
+    ws.append([2, '1_2', 'Đã xác minh', 'Chưa cấp', 'Nguyễn Văn A'])               # sổ 06/11/2026: không cần CCCD / địa chỉ / đồng sử dụng
     wb.create_sheet('Xung đột nguồn').append(['Mã tờ-thửa'])
     wb.save(td / 'THEO_DOI_GCN.xlsx')
     text = tt.build(tmp_path)
     assert 'TỔNG HỢP **4**' in text and 'đủ điều kiện làm đơn **1**' in text
-    assert 'Số CCCD: 1' in text and 'chạy Bước 3' in text and '--dot dot1' in text
+    assert 'Chủ sử dụng xác minh: 1' in text and 'chạy Bước 3' in text and '--dot dot1' in text
 
 
 def test_stage5_doc_file_kiem_cua_bao_cao_moi_nhat(tmp_path):

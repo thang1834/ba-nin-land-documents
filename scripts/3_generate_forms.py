@@ -2,16 +2,18 @@
 Bước 3: Tạo đơn đăng ký (Word) cho hồ sơ đã xác minh chủ và xác minh CHƯA cấp GCN.
 
 Đọc bảng theo dõi Bước 2 (THEO_DOI_GCN.xlsx). Chỉ tạo mẫu khi:
-- Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, Đồng sử dụng = Không;
-- đủ dữ liệu: chủ sử dụng, số CCCD, địa chỉ thường trú, số tờ, số thửa, diện tích, địa chỉ thửa
-  (nông nghiệp: thêm mã loại đất).
+- Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp;
+- đủ dữ liệu: chủ sử dụng xác minh, số tờ, số thửa, diện tích, địa chỉ thửa, mã loại đất.
 Mọi trường hợp khác được ghi lý do vào dot/<mã phiên>/bieu_mau/LY_DO_CHUA_TAO_<mã phiên>.xlsx.
 Đơn đã có trong dat_o/, nong_nghiep_*/ mà lần chạy này không tạo lại (thửa không còn đủ điều kiện, đổi tên chủ, tạo lỗi) được dời
 sang bieu_mau/_cu_<giờ chạy>/<thư mục>/ — không xóa: thư mục đơn chỉ còn đơn đúng với sổ theo dõi hiện tại. Đơn cùng tên đang có mà
 chữ khác bản vừa sinh (sửa tay trong Word; chỉ khác ngày lập thì không tính) cũng được dời vào đó trước khi ghi đơn mới.
-Hai chủ cùng tên khác CCCD ra trùng tên file đơn thì đơn sau thêm hậu tố _<4 số cuối CCCD>.
+Đất nông nghiệp: các thửa cùng tên chủ xác minh trong cùng TDP gộp một đơn nhiều thửa. Hai đơn trùng tên file (cùng tên chủ ở hai
+TDP) thì đơn sau thêm hậu tố _<TDP>.
 
-Không điền thay dữ liệu còn thiếu: thời điểm sử dụng, nguồn gốc, thời hạn chỉ lấy từ bảng theo dõi.
+Đơn để trống phần người (người dùng chốt 06/11/2026 — sổ không còn cột Số CCCD, Địa chỉ thường trú, Số điện thoại, Thời điểm bắt đầu
+sử dụng, Nguồn gốc sử dụng, Thời hạn đề nghị): CCCD, địa chỉ, điện thoại để dòng chấm cho người dân viết tay; thời điểm, nguồn gốc,
+thời hạn để trống. Thông tin người đọc từ thẻ CCCD quét kèm đơn đã ký (Bước 4 --loai ddk).
 
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): đọc thẳng Google Sheet sổ theo dõi trên kho bằng lớp bảng (doc_df — chuỗi như
 read_excel(dtype=str)), không kéo sổ về máy; đơn cũ không kéo về vùng tạm nên dời thẳng trên Drive (giữ ID file).
@@ -184,12 +186,15 @@ def create_land_table(doc, land_list, ngay, thang, nam):
 # ----------------------------------------------------------------------------
 # Dữ liệu từ bảng theo dõi
 # ----------------------------------------------------------------------------
+CHO_VIET_TAY = '…' * 24          # phần người dân tự viết trên đơn in (CCCD, địa chỉ, điện thoại)
+
+
 def person_data(row, now):
     return {
         '{{HO_TEN}}': text(row['Chủ sử dụng xác minh']).upper(),
-        '{{SO_CCCD}}': text(row['Số CCCD']),
-        '{{DIA_CHI_CHU}}': text(row['Địa chỉ thường trú']),
-        '{{DIEN_THOAI}}': text(row.get('Số điện thoại')),
+        '{{SO_CCCD}}': CHO_VIET_TAY,
+        '{{DIA_CHI_CHU}}': CHO_VIET_TAY,
+        '{{DIEN_THOAI}}': CHO_VIET_TAY,
         '{{EMAIL}}': '',
         '{{DIA_DANH}}': config.DIA_DANH_KY,
         '{{NGAY}}': str(now.day),
@@ -205,10 +210,10 @@ def parcel_data(row):
         '{{DIA_CHI_THUA}}': text(row['Địa chỉ thửa đất chi tiết']),
         '{{DIEN_TICH}}': text(row['Diện tích']),
         '{{LOAI_DAT}}': text(row['Mã loại đất']),
-        # Không có căn cứ thì để trống, không điền giả định
-        '{{THOI_DIEM}}': text(row.get('Thời điểm bắt đầu sử dụng')),
-        '{{THOI_HAN}}': text(row.get('Thời hạn đề nghị')),
-        '{{NGUON_GOC}}': text(row.get('Nguồn gốc sử dụng')),
+        # Sổ không theo dõi thời điểm / thời hạn / nguồn gốc: để trống cho người dân viết tay, không điền giả định
+        '{{THOI_DIEM}}': '',
+        '{{THOI_HAN}}': '',
+        '{{NGUON_GOC}}': '',
     }
 
 
@@ -221,10 +226,7 @@ def eligibility(row):
     if gcn != 'Chưa cấp':
         reasons.append('Đã cấp GCN (rà soát thủ tục riêng nếu báo mất/hư hỏng)' if gcn == 'Đã cấp'
                        else 'Chưa xác minh tình trạng cấp GCN')
-    if text(row['Đồng sử dụng']) != 'Không':
-        reasons.append(f'Đồng sử dụng = {text(row["Đồng sử dụng"]) or "trống"}: phải rà soát, không tạo tự động')
-    required = ['Chủ sử dụng xác minh', 'Số CCCD', 'Địa chỉ thường trú', 'Số tờ bản đồ', 'Số thứ tự thửa đất',
-                'Diện tích', 'Địa chỉ thửa đất chi tiết', 'Mã loại đất']
+    required = ['Chủ sử dụng xác minh', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Diện tích', 'Địa chỉ thửa đất chi tiết', 'Mã loại đất']
     missing = [c for c in required if not text(row.get(c))]
     if missing:
         reasons.append('Thiếu: ' + ', '.join(missing))
@@ -246,8 +248,8 @@ def van_ban(doc):
 
 
 def ten_rieng(d, name, moi, phan_biet):
-    """Đường dẫn đơn chưa dùng trong lần chạy này (moi): hai chủ cùng tên khác CCCD (cùng số thửa / cùng tờ-thửa) ra cùng tên file thì
-    đơn sau thêm _<phan_biet> (4 số cuối CCCD), vẫn trùng thì _2, _3… — không đè đơn của chủ trước."""
+    """Đường dẫn đơn chưa dùng trong lần chạy này (moi): hai đơn ra cùng tên file (cùng tên chủ ở hai TDP) thì đơn sau thêm
+    _<phan_biet> (TDP), vẫn trùng thì _2, _3… — không đè đơn trước."""
     p = d / name
     if p not in moi:
         return p
@@ -255,8 +257,13 @@ def ten_rieng(d, name, moi, phan_biet):
     p = d / f'{goc}.docx'
     while p in moi:
         p, i = d / f'{goc}_{i}.docx', i + 1
-    print(f'   ⚠ {name}: hai chủ cùng tên khác CCCD trùng tên đơn — đơn sau ghi là {p.name}')
+    print(f'   ⚠ {name}: hai đơn trùng tên file (cùng tên chủ) — đơn sau ghi là {p.name}')
     return p
+
+
+def nhom_chu(row):
+    """Khóa gộp đơn nông nghiệp nhiều thửa: (TDP, tên chủ xác minh viết hoa, gộp khoảng trắng)."""
+    return text(row.get('TDP')), ' '.join(text(row['Chủ sử dụng xác minh']).upper().split())
 
 
 def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=None):
@@ -397,32 +404,25 @@ def main():
         data = {**person_data(row, now), **parcel_data(row)}
         name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
         try:
-            don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row['Số CCCD'])[-4:]))
+            don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row.get('TDP'))))
             doi_sua += generate(config.WORD_DAT_O, data, don, cu_dir=cu_dir)
             moi.add(don)
             created['dat_o'] += 1
         except Exception as e:  # noqa: BLE001
             errors.append({'Mã tờ-thửa': text(row['Mã tờ-thửa']), 'Lỗi': str(e)})
 
-    # Nông nghiệp: định danh chủ theo số CCCD (không gộp chỉ vì trùng tên)
+    # Nông nghiệp: gộp theo tên chủ xác minh trong cùng TDP (sổ không còn Số CCCD — người dùng chốt 06/11/2026)
     nn = [r for r in eligible if text(r['Loại đất']) == 'Đất nông nghiệp']
     groups = {}
     for row in nn:
-        groups.setdefault(text(row['Số CCCD']), []).append(row)
-    for cccd, rows in groups.items():
-        names = {text(r['Chủ sử dụng xác minh']).upper() for r in rows}
-        if len(names) > 1:
-            for r in rows:
-                skipped.append({'Mã tờ-thửa': text(r['Mã tờ-thửa']), 'Loại đất': 'Đất nông nghiệp',
-                                'Chủ sử dụng xác minh': text(r['Chủ sử dụng xác minh']),
-                                'Lý do chưa tạo': f'Cùng CCCD {cccd} nhưng khác tên {sorted(names)}: rà soát'})
-            continue
+        groups.setdefault(nhom_chu(row), []).append(row)
+    for (tdp, _), rows in groups.items():
         first = rows[0]
         try:
             if len(rows) == 1:
                 data = {**person_data(first, now), **parcel_data(first)}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
-                don = ten_rieng(dirs['nn1'], name, moi, safe_filename(cccd[-4:]))
+                don = ten_rieng(dirs['nn1'], name, moi, safe_filename(tdp))
                 doi_sua += generate(config.WORD_NN_1_THUA, data, don, cu_dir=cu_dir)
                 moi.add(don)
                 created['nn1'] += 1
@@ -430,12 +430,11 @@ def main():
                 land_list = [{
                     'so_thua': text(r['Số thứ tự thửa đất']), 'so_to': text(r['Số tờ bản đồ']),
                     'dia_chi': text(r['Địa chỉ thửa đất chi tiết']), 'dien_tich': text(r['Diện tích']),
-                    'loai_dat': text(r['Mã loại đất']), 'thoi_han': text(r.get('Thời hạn đề nghị')),
-                    'nguon_goc': text(r.get('Nguồn gốc sử dụng')),
+                    'loai_dat': text(r['Mã loại đất']), 'thoi_han': '', 'nguon_goc': '',
                 } for r in rows]
                 data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
-                don = ten_rieng(dirs['nnN'], name, moi, safe_filename(cccd[-4:]))
+                don = ten_rieng(dirs['nnN'], name, moi, safe_filename(tdp))
                 doi_sua += generate(config.WORD_NN_NHIEU_THUA, data, don, land_list=land_list, now=now, cu_dir=cu_dir)
                 moi.add(don)
                 created['nnN'] += 1

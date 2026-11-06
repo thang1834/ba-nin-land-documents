@@ -1,5 +1,5 @@
 """
-Bước 2: Bảng theo dõi xác minh chủ sử dụng và tình trạng GCN theo từng thửa.
+Bước 2: Bảng theo dõi xác minh chủ sử dụng, tình trạng GCN và hồ sơ đã thu theo từng thửa.
 
 Đọc kết quả Bước 1 (bốn sheet đất ở / nông nghiệp có / thiếu chủ, header dòng 2) và tạo hoặc
 cập nhật một bảng theo dõi duy nhất: data/<địa bàn>/theo_doi/THEO_DOI_GCN.xlsx.
@@ -7,14 +7,21 @@ cập nhật một bảng theo dõi duy nhất: data/<địa bàn>/theo_doi/THEO
 Nguyên tắc:
 - Mỗi thửa một dòng; không áp trạng thái GCN của chủ cho mọi thửa.
 - Xác minh chủ và tình trạng cấp GCN theo dõi độc lập; tình trạng giấy theo dõi riêng.
-- Chạy lại giữ nguyên dữ liệu nhập tay, chỉ bổ sung thửa mới theo khóa; khác biệt nguồn
-  được ghi vào sheet "Xung đột nguồn", không tự ghi đè.
+- Tên xã và số tờ / số thửa theo cả 2 cấp (bản đồ hiện hành — khóa Mã tờ-thửa) lẫn 3 cấp (xã cũ).
+- Hồ sơ đã thu theo dõi cả hai loại như Bước 4: hồ sơ quét GCN/GT (mã + phiên ocr_<thôn>) và đơn ĐKĐĐ chưa có GCN
+  (mã CHUACOGIAY_… + phiên ddk_<thôn>) — Bước 5 điền sau khi rà soát (danh_dau_da_thu).
+- Chạy lại giữ nguyên dữ liệu nhập tay, chỉ bổ sung thửa mới theo khóa, điền ô cột nguồn còn trống (COT_DIEN) của dòng cũ;
+  khác biệt nguồn được ghi vào sheet "Xung đột nguồn", không tự ghi đè.
+- Sổ cấu trúc cũ (trước 06/11/2026: Tên chủ, Số CCCD, Đồng sử dụng, Mã hồ sơ…) được chuyển tại chỗ khi chạy lại: bỏ cột
+  COT_DA_BO (bản cũ ở theo_doi/sao_luu/), "Mã hồ sơ" chuyển sang "Hồ sơ GCN/GT" / "Đơn ĐKĐĐ", cột mới điền từ nguồn theo
+  Mã tờ-thửa — kể cả dòng Đất UBND / Đất khác (SHEET_DIEN: chỉ điền, không thêm thửa của hai sheet này).
 - Sổ ghi qua file tạm rồi đổi tên (bị Dừng giữa chừng thì sổ cũ còn nguyên); sổ bị ghi ở nơi khác trong lúc
   Bước 2 chạy (trang Sổ theo dõi, Excel) thì đọc lại, ghép lại — không đè ô vừa lưu.
 
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): sổ là Google Sheet theo_doi/THEO_DOI_GCN, ghi thẳng theo dòng bằng lớp
-bảng (kho/bang.py) — chỉ thêm thửa mới, điền TDP còn trống, thay tab "Xung đột nguồn"; không dựng lại sổ nên người đang sửa cột
-vàng trên trình duyệt không bị đè. Sổ .xlsx cũ trên kho được chuyển thành Google Sheet một lần (bản xlsx giữ ở theo_doi/sao_luu/).
+bảng (kho/bang.py) — chỉ thêm thửa mới, điền ô COT_DIEN còn trống, thay tab "Xung đột nguồn"; không dựng lại sổ nên người đang sửa
+cột vàng trên trình duyệt không bị đè. Cột của cấu trúc cũ còn nguyên trên Sheet (không xóa, không đọc nữa). Sổ .xlsx cũ trên kho
+được chuyển thành Google Sheet một lần (bản xlsx giữ ở theo_doi/sao_luu/).
 
 Cách chạy:
   python scripts/2_gcn_tracker.py --input data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx
@@ -22,6 +29,7 @@ Cách chạy:
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -45,19 +53,30 @@ SOURCE_SHEETS = {
     'NN - Có chủ': 'Đất nông nghiệp',
     'NN - Chưa có chủ': 'Đất nông nghiệp',
 }
+# Sheet Bước 1 không thêm thửa vào sổ, chỉ dùng điền ô COT_DIEN còn trống của dòng đã có (sổ Cẩm Lý dựng từ đủ 6 sheet, 28/10/2026)
+SHEET_DIEN = ('Đất UBND', 'Đất khác')
 TRACKER_SHEET = 'THEO DÕI'
 CONFLICT_SHEET = 'Xung đột nguồn'
 
-# Cột lấy từ nguồn Bước 1 (không nhập tay)
-SOURCE_COLUMNS = ['Mã tờ-thửa', 'TDP', 'Loại đất', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Mã loại đất', 'Tên loại đất',
-                  'Diện tích', 'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết', 'Sheet nguồn']
+# Cột lấy từ nguồn Bước 1 (không nhập tay). Tờ / thửa không ghi cấp là 2 cấp (bản đồ hiện hành, khóa Mã tờ-thửa); "(3 cấp)" theo xã cũ
+SOURCE_COLUMNS = ['Mã tờ-thửa', 'TDP', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)',
+                  'Số thứ tự thửa đất (3 cấp)', 'Loại đất', 'Mã loại đất', 'Diện tích', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
+                  'Sheet nguồn']
+# Cột nguồn có thể thiếu trong kết quả Bước 1 (Bước 1 cũ chưa có TDP; file TDP chỉ một cặp tờ / thửa) → để trống; ô trống ở dòng cũ của
+# sổ được điền từ nguồn khi chạy lại (sổ cấu trúc cũ chưa có xã / tờ-thửa 3 cấp)
+COT_DIEN = ['TDP', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)']
+# Hồ sơ đã thu (06/11/2026): Bước 5 điền sau khi rà soát, sửa tay được — hồ sơ quét GCN/GT nối thửa theo V/W, đơn ĐKĐĐ theo T/U
+HO_SO_GCN, PHIEN_GCN = 'Hồ sơ GCN/GT', 'Phiên GCN/GT'
+DON_DKDD, PHIEN_DKDD = 'Đơn ĐKĐĐ', 'Phiên ĐKĐĐ'
 # Cột nhập tay (giữ nguyên khi chạy lại)
 MANUAL_COLUMNS = [
-    'Đồng sử dụng', 'Chủ sử dụng xác minh', 'Số CCCD', 'Ngày sinh', 'Địa chỉ thường trú', 'Số điện thoại',
-    'Xác minh chủ', 'Tình trạng cấp GCN', 'Tình trạng giấy', 'Số phát hành GCN', 'Nguồn/căn cứ', 'Ngày xác minh',
-    'Thời điểm bắt đầu sử dụng', 'Nguồn gốc sử dụng', 'Thời hạn đề nghị',
-    'Đã thu CCCD', 'Đã thu GCN', 'Lý do chưa thu', 'Tên file CCCD', 'Tên file GCN', 'Mã hồ sơ', 'Ghi chú',
+    'Chủ sử dụng xác minh', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Tình trạng giấy',
+    'Đã thu CCCD', 'Đã thu GCN', 'Lý do chưa thu', 'Tên file CCCD', 'Tên file GCN',
+    HO_SO_GCN, PHIEN_GCN, DON_DKDD, PHIEN_DKDD, 'Ghi chú',
 ]
+# Cột của cấu trúc cũ đã bỏ (người dùng chốt 06/11/2026): Bước 2 chạy lại bỏ khỏi sổ .xlsx; "Mã hồ sơ" chuyển sang HO_SO_GCN / DON_DKDD
+COT_DA_BO = ['Tên loại đất', 'Tên chủ', 'Đồng sử dụng', 'Số CCCD', 'Ngày sinh', 'Địa chỉ thường trú', 'Số điện thoại', 'Số phát hành GCN',
+             'Nguồn/căn cứ', 'Ngày xác minh', 'Thời điểm bắt đầu sử dụng', 'Nguồn gốc sử dụng', 'Thời hạn đề nghị', 'Mã hồ sơ']
 CHECK_COLUMN = 'Kiểm tra'
 # Công thức cột Kiểm tra (mẫu kho/kieu: {Tên cột} → ô cùng dòng); xlsx viết dấu phẩy, Google Sheet vi_VN đổi sang chấm phẩy
 KIEM_TRA_MAU = ('=IF(AND({Tình trạng cấp GCN}="Chưa cấp",{Đã thu GCN}<>"Không áp dụng"),'
@@ -67,36 +86,39 @@ KIEM_TRA_MAU = ('=IF(AND({Tình trạng cấp GCN}="Chưa cấp",{Đã thu GCN}<
                 'IF(AND({Xác minh chủ}="Đã xác minh",{Chủ sử dụng xác minh}=""),'
                 '"Đã xác minh nhưng trống chủ sử dụng","")))')
 ALL_COLUMNS = ['STT'] + SOURCE_COLUMNS + MANUAL_COLUMNS + [CHECK_COLUMN]
-COMPARE_SOURCE = ['Loại đất', 'Mã loại đất', 'Diện tích', 'Tên chủ', 'Thông tin chủ']
+COMPARE_SOURCE = ['Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)', 'Loại đất', 'Mã loại đất', 'Diện tích',
+                  'Thông tin chủ']
 
 DROPDOWNS = {
-    'Đồng sử dụng': ['Không', 'Có', 'Chưa rõ'],
     'Xác minh chủ': ['Chưa xác minh', 'Đã xác minh'],
     'Tình trạng cấp GCN': ['Chưa xác minh', 'Đã cấp', 'Chưa cấp'],
     'Tình trạng giấy': ['Chưa rõ', 'Còn giữ', 'Báo mất', 'Hư hỏng'],
     'Đã thu CCCD': ['Chưa', 'Đã thu CCCD'],
     'Đã thu GCN': ['Chưa', 'Đã thu GCN', 'Không áp dụng'],
 }
-DEFAULTS = {'Đồng sử dụng': 'Chưa rõ', 'Xác minh chủ': 'Chưa xác minh', 'Tình trạng cấp GCN': 'Chưa xác minh',
-            'Tình trạng giấy': 'Chưa rõ', 'Đã thu CCCD': 'Chưa', 'Đã thu GCN': 'Chưa'}
+DEFAULTS = {'Xác minh chủ': 'Chưa xác minh', 'Tình trạng cấp GCN': 'Chưa xác minh', 'Tình trạng giấy': 'Chưa rõ',
+            'Đã thu CCCD': 'Chưa', 'Đã thu GCN': 'Chưa'}
 CONFLICT_COLUMNS = ['Mã tờ-thửa', 'Cột', 'Giá trị đang theo dõi', 'Giá trị nguồn mới', 'Ghi chú']
 GUIDE_SHEET = 'HƯỚNG DẪN'
 GUIDE = [
     'Cột xanh: lấy từ kết quả Bước 1, không sửa ở đây. Cột vàng: nhập tay, được giữ nguyên khi chạy lại script.',
+    'Xã 2 cấp, Số tờ bản đồ, Số thứ tự thửa đất: theo đơn vị hành chính và bản đồ hiện hành (Mã tờ-thửa); Xã 3 cấp và cột "(3 cấp)": '
+    'theo xã cũ.',
     'Xác minh chủ: Chưa xác minh / Đã xác minh. Có thông tin chủ ở BĐĐC không đồng nghĩa đã xác minh.',
     'Tình trạng cấp GCN: Chưa xác minh / Đã cấp / Chưa cấp. Thiếu thông tin chủ không đồng nghĩa chưa cấp GCN.',
     'Tình trạng giấy (chỉ khi Đã cấp): Chưa rõ / Còn giữ / Báo mất / Hư hỏng. GCN bị mất KHÔNG chuyển thành chưa cấp.',
-    'Nguồn/căn cứ: ghi rõ lời khai của ai, giấy tờ nào, ngày nào. Lời khai phải ghi nguồn.',
     'Chưa cấp (đã xác minh): Đã thu GCN = Không áp dụng; thu đơn đã ký + CCCD. Báo mất: ghi Lý do chưa thu.',
-    'Một người có thể có nhiều GCN, một GCN có thể nhiều thửa: ghi Số phát hành GCN theo từng thửa.',
-    'Đồng sử dụng: Có / Không / Chưa rõ. "Có" hoặc "Chưa rõ" sẽ không được tạo đơn tự động ở Bước 3.',
-    'Thời điểm bắt đầu sử dụng, Nguồn gốc sử dụng, Thời hạn đề nghị: chỉ điền khi có căn cứ; Bước 3 không tự điền.',
-    'Mã hồ sơ: mã dùng đặt tên file quét <Mã hồ sơ>-GCN.pdf / <Mã hồ sơ>-GT.pdf (không phải số phát hành GCN nếu chưa cấp).',
+    'Hồ sơ GCN/GT, Phiên GCN/GT: mã hồ sơ quét GCN + giấy tờ (vd AA 123456) và phiên OCR (ocr_<thôn>) — Bước 5 điền theo tờ/thửa '
+    'BĐĐC sau khi rà soát.',
+    'Đơn ĐKĐĐ, Phiên ĐKĐĐ: mã đơn đăng ký chưa có GCN (CHUACOGIAY_<mã xã>_<tờ>_<thửa>) và phiên OCR (ddk_<thôn>) — Bước 5 điền theo '
+    'tờ/thửa trên đơn.',
     'Cột Kiểm tra: công thức cảnh báo mâu thuẫn, không sửa.',
 ]
+TEXT_FORMAT_COLS = {HO_SO_GCN, DON_DKDD}     # cột vàng giữ dạng chữ (số 0 đầu) khi ghi ô
 # Sổ trên Google Sheets (chạy trên kho): kiểu từng cột cho lớp bảng; đổi cột / định dạng thì tăng phiên bản cấu trúc
-SO_COLUMNS = ('STT', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Diện tích')
-PHIEN_BAN_CAU_TRUC = 1
+SO_COLUMNS = ('STT', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)', 'Diện tích')
+PHIEN_BAN_CAU_TRUC = 2          # 2 (06/11/2026): thêm xã / tờ-thửa 2 và 3 cấp, hồ sơ GCN/GT + đơn ĐKĐĐ; bỏ COT_DA_BO
+SO_RE = re.compile(r'^-?(0|[1-9]\d*)(\.\d+)?$')      # chuỗi số ghi lại thành số ở SO_COLUMNS ('047' giữ chữ — không mất số 0 đầu)
 
 
 def nfc_khung(df):
@@ -107,28 +129,42 @@ def nfc_khung(df):
     return df
 
 
+def _doc_sheet(path, sheet):
+    """Một sheet kết quả Bước 1 (tiêu đề dòng 2) kèm cột 'Sheet nguồn'; không có sheet → None."""
+    try:
+        df = pd.read_excel(path, sheet_name=sheet, header=1)
+    except ValueError:
+        return None
+    df = df.dropna(how='all')
+    df['Sheet nguồn'] = sheet
+    return df
+
+
+def _cot_khoa(df):
+    """Mã tờ-thửa về chuỗi đã bỏ khoảng trắng (pandas 3: astype(str) giữ NaN, không ra 'nan') — sửa tại chỗ, trả về df."""
+    df['Mã tờ-thửa'] = df['Mã tờ-thửa'].fillna('').astype(str).str.strip()
+    return df
+
+
 def read_source(path):
     frames = []
     for sheet, loai in SOURCE_SHEETS.items():
-        try:
-            df = pd.read_excel(path, sheet_name=sheet, header=1)
-        except ValueError:
+        df = _doc_sheet(path, sheet)
+        if df is None:
             print(f'   ⚠ Không có sheet "{sheet}" trong nguồn')
             continue
-        df = df.dropna(how='all')
         df['Loại đất'] = loai
-        df['Sheet nguồn'] = sheet
         frames.append(df)
     if not frames:
         raise SystemExit('✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN')
     src = pd.concat(frames, ignore_index=True)
-    if 'TDP' not in src.columns:                 # kết quả Bước 1 trước khi có cột TDP
-        src['TDP'] = ''
+    for c in COT_DIEN:                           # Bước 1 cũ chưa có cột TDP; file TDP chỉ một cặp tờ / thửa (không có cột 3 cấp)
+        if c not in src.columns:
+            src[c] = ''
     missing = [c for c in SOURCE_COLUMNS if c not in src.columns]
     if missing:
         raise SystemExit(f'✗ Nguồn thiếu cột {missing}')
-    src = nfc_khung(src[SOURCE_COLUMNS].copy())
-    src['Mã tờ-thửa'] = src['Mã tờ-thửa'].fillna('').astype(str).str.strip()     # pandas 3: astype(str) giữ NaN, không ra 'nan'
+    src = _cot_khoa(nfc_khung(src[SOURCE_COLUMNS].copy()))
     thieu = int(src['Mã tờ-thửa'].eq('').sum())
     if thieu:
         print(f'   ⚠ Bỏ {thieu} dòng thiếu Mã tờ-thửa (thiếu số tờ hoặc số thửa — Bước 1 giữ ở sheet "Cần rà soát"), không đưa vào sổ')
@@ -140,6 +176,40 @@ def read_source(path):
     return src
 
 
+def read_dien(path):
+    """Thửa của sheet SHEET_DIEN (Đất UBND, Đất khác) → DataFrame Mã tờ-thửa + COT_DIEN, hoặc None khi không có. Bước 2 không thêm
+    các thửa này vào sổ; dòng đã có của chúng (sổ Cẩm Lý dựng từ đủ 6 sheet) chỉ được điền ô COT_DIEN còn trống và không bị ghi là
+    "không còn trong nguồn" (merge)."""
+    frames = [df for s in SHEET_DIEN if (df := _doc_sheet(path, s)) is not None and 'Mã tờ-thửa' in df.columns]
+    if not frames:
+        return None
+    d = pd.concat(frames, ignore_index=True)
+    for c in COT_DIEN:
+        if c not in d.columns:
+            d[c] = ''
+    d = _cot_khoa(nfc_khung(d[['Mã tờ-thửa'] + COT_DIEN].copy()))
+    return d[d['Mã tờ-thửa'].ne('')].drop_duplicates('Mã tờ-thửa')
+
+
+def chuyen_cau_truc_cu(df):
+    """Sổ cấu trúc cũ (trước 06/11/2026) đọc vào DataFrame: "Mã hồ sơ" (Bước 5 điền) chuyển sang "Đơn ĐKĐĐ" (mã CHUACOGIAY_…) hoặc
+    "Hồ sơ GCN/GT" khi ô đích còn trống; báo các cột COT_DA_BO còn dữ liệu (bị bỏ khi ghi lại sổ — bản cũ ở sao_luu/). Sửa tại chỗ."""
+    co = [c for c in COT_DA_BO if c in df.columns]
+    if not co:
+        return df
+    if 'Mã hồ sơ' in df.columns:
+        for i, v in df['Mã hồ sơ'].items():
+            ma = text(v)
+            dich = DON_DKDD if ma.upper().startswith('CHUACOGIAY_') else HO_SO_GCN
+            if ma and not text(df.at[i, dich]):
+                df.at[i, dich] = ma
+    o = {c: int(sum(1 for v in df[c] if text(v))) for c in co}
+    print(f'   ⚠ Sổ cấu trúc cũ: bỏ {len(co)} cột ({", ".join(co)})'
+          + (f'; ô có dữ liệu: {", ".join(f"{c} {n}" for c, n in o.items() if n)} — còn trong bản sao lưu' if any(o.values()) else '')
+          + ('; "Mã hồ sơ" chuyển sang "Hồ sơ GCN/GT" / "Đơn ĐKĐĐ"' if o.get('Mã hồ sơ') else ''))
+    return df
+
+
 def read_existing(path):
     if not path.exists():
         return None
@@ -149,7 +219,7 @@ def read_existing(path):
     for c in ALL_COLUMNS:
         if c not in df.columns:
             df[c] = None
-    return df
+    return chuyen_cau_truc_cu(df)
 
 
 def text(v):
@@ -166,9 +236,22 @@ def chuan_so(v):
     return unicodedata.normalize('NFC', text(v))
 
 
-def merge(src, existing):
-    """Giữ dòng cũ (kể cả nhập tay), thêm thửa mới, ghi xung đột nguồn. Sổ dùng chung cả xã nhưng mỗi lần chạy chỉ một đợt
-    (một TDP): dòng của TDP khác không bị coi là "không còn trong nguồn"; dòng cũ chưa có TDP được điền từ nguồn."""
+def _dien_trong(existing, i, nguon):
+    """Ô COT_DIEN còn trống ở dòng i của sổ (sổ cũ chưa có TDP / xã / tờ-thửa 3 cấp) ← giá trị nguồn (Series một thửa), dạng chuỗi như
+    sổ đọc bằng dtype=str (pandas 3: cột 'str' không nhận số; write_tracker đổi cột số về số khi ghi). → số ô điền."""
+    n = 0
+    for c in COT_DIEN:
+        v = text(nguon.get(c))
+        if v and not text(existing.at[i, c]):
+            existing.at[i, c] = v
+            n += 1
+    return n
+
+
+def merge(src, existing, dien=None):
+    """Giữ dòng cũ (kể cả nhập tay), thêm thửa mới, điền ô COT_DIEN còn trống của dòng cũ, ghi xung đột nguồn. Sổ dùng chung cả xã
+    nhưng mỗi lần chạy chỉ một đợt (một TDP): dòng của TDP khác không bị coi là "không còn trong nguồn". dien: thửa Đất UBND / Đất
+    khác của nguồn (read_dien) — dòng đã có của chúng chỉ được điền ô trống, không so, không ghi "không còn trong nguồn"."""
     conflicts = []
     if existing is None:
         out = src.copy()
@@ -180,26 +263,35 @@ def merge(src, existing):
     for c in MANUAL_COLUMNS:
         new_rows[c] = DEFAULTS.get(c, '')
     src_idx = src.set_index('Mã tờ-thửa')
+    dien_idx = dien.set_index('Mã tờ-thửa') if dien is not None else None
     tdp_nguon = {config.chuan_tdp(t) for t in src['TDP']} - {''} if 'TDP' in src.columns else set()   # khóa TDP: NFC, không phân biệt hoa/thường
-    bo_qua_tdp = 0
+    bo_qua_tdp = dong_dien = o_dien = 0
     for i, row in existing.iterrows():
         k = row['Mã tờ-thửa']
         if k not in src_idx.index:
+            if dien_idx is not None and k in dien_idx.index:      # thửa Đất UBND / Đất khác: chỉ điền ô trống
+                n = _dien_trong(existing, i, dien_idx.loc[k])
+                dong_dien, o_dien = dong_dien + bool(n), o_dien + n
+                continue
             if tdp_nguon and text(row.get('TDP')) and config.chuan_tdp(row.get('TDP')) not in tdp_nguon:
                 bo_qua_tdp += 1              # thửa thuộc TDP khác đợt này → không xét
                 continue
             conflicts.append({'Mã tờ-thửa': k, 'Cột': '(dòng)', 'Giá trị đang theo dõi': '', 'Giá trị nguồn mới': '',
                               'Ghi chú': 'Không còn trong nguồn Bước 1 (đã thu hồi/UBND/đã xử lý?) — giữ dòng, tự kiểm tra'})
             continue
-        if not text(row.get('TDP')) and text(src_idx.loc[k].get('TDP')):
-            existing.at[i, 'TDP'] = text(src_idx.loc[k].get('TDP'))     # sổ cũ chưa có TDP → điền
+        n = _dien_trong(existing, i, src_idx.loc[k])               # sổ cũ chưa có TDP / xã / tờ-thửa 3 cấp → điền
+        dong_dien, o_dien = dong_dien + bool(n), o_dien + n
         for c in COMPARE_SOURCE:
-            a, b = text(row.get(c)), text(src_idx.loc[k, c])
+            a, b = text(existing.at[i, c]), text(src_idx.loc[k].get(c))
+            if c in COT_DIEN and not b:
+                continue                     # nguồn không có cột xã / 3 cấp (Bước 1 cũ, file một cặp tờ / thửa): không phải đổi nguồn
             if chuan_so(a) != chuan_so(b):
                 conflicts.append({'Mã tờ-thửa': k, 'Cột': c, 'Giá trị đang theo dõi': a, 'Giá trị nguồn mới': b,
                                   'Ghi chú': 'Nguồn thay đổi; không tự ghi đè'})
     out = pd.concat([existing[ALL_COLUMNS], new_rows[[c for c in ALL_COLUMNS if c in new_rows.columns]]],
                     ignore_index=True)
+    if dong_dien:
+        print(f'   ✓ Điền {o_dien} ô còn trống ({", ".join(COT_DIEN)}) ở {dong_dien} dòng cũ từ nguồn')
     if bo_qua_tdp:
         print(f'   - {bo_qua_tdp} dòng thuộc TDP khác (không có trong nguồn phiên này) giữ nguyên, không ghi xung đột')
     return out, conflicts, len(new_rows), len(existing)
@@ -239,14 +331,16 @@ def write_tracker(df, conflicts, path, dau=False):
                 v = None
             elif isinstance(v, float) and pd.isna(v):
                 v = None
+            elif c in SO_COLUMNS and isinstance(v, str) and SO_RE.match(v.strip()):
+                v = float(v) if '.' in v else int(v)       # sổ cũ đọc lại bằng dtype=str: ghi lại là số, không thành ô chữ
             values.append(v)
         ws.append(values)
     # Công thức kiểm tra quy tắc nghiệp vụ, không ghi đè nhập tay
     L = {name: get_column_letter(i) for name, i in col.items()}
     for r in range(2, ws.max_row + 1):
         ws[f'{L[CHECK_COLUMN]}{r}'] = kieu.cong_thuc_dong(KIEM_TRA_MAU, r, L, locale=None)
-        ws[f'{L["Số CCCD"]}{r}'].number_format = '@'
-        ws[f'{L["Mã hồ sơ"]}{r}'].number_format = '@'
+        for c in TEXT_FORMAT_COLS:
+            ws[f'{L[c]}{r}'].number_format = '@'
     # Dropdown
     for name, values in DROPDOWNS.items():
         dv = DataValidation(type='list', formula1='"' + ','.join(values) + '"', allow_blank=True)
@@ -297,9 +391,6 @@ def write_tracker(df, conflicts, path, dau=False):
         raise
 
 
-TEXT_FORMAT_COLS = {'Số CCCD', 'Mã hồ sơ'}     # cột vàng giữ dạng chữ (số 0 đầu) khi ghi ô
-
-
 def _s(v):
     return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
 
@@ -346,26 +437,40 @@ def luu_so(wb, path, dau, backup_dir):
 
 DA_THU = 'Đã thu GCN'
 DA_THU_CCCD = 'Đã thu CCCD'                     # hồ sơ đơn ĐKĐĐ chưa có GCN (Bước 5 --loai ddk, 05/11/2026)
+# Bước 5 đánh dấu theo loại hồ sơ như Bước 4 (06/11/2026): (cột đã thu, cột mã, cột phiên)
+COT_HO_SO = {'gcn': (DA_THU, HO_SO_GCN, PHIEN_GCN), 'ddk': (DA_THU_CCCD, DON_DKDD, PHIEN_DKDD)}
 
 
-def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, cot_da_thu=DA_THU):
-    """Bước 5 (02/11/2026): đánh dấu sổ theo kết quả OCR. cap_nhat = {Mã tờ-thửa: mã hồ sơ}. Chỉ hai cột:
-    "Đã thu GCN" → "Đã thu GCN" khi ô trống hoặc "Chưa" (không đổi "Không áp dụng"); "Mã hồ sơ" điền khi ô trống (ô đã có mã khác
-    giữ nguyên, ghi xung đột). Không đụng cột khác. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại tối đa lan_thu lần.
-    cot_da_thu: cột đánh dấu (mặc định "Đã thu GCN"; hồ sơ đơn ĐKĐĐ chưa có GCN dùng "Đã thu CCCD" — giá trị ghi = tên cột).
+class SoCauTrucCu(ValueError):
+    """danh_dau_da_thu: sổ .xlsx còn cấu trúc cũ (chưa có cột hồ sơ GCN/GT / đơn ĐKĐĐ) — chạy Bước 2 một lần để chuyển."""
+
+
+def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn'):
+    """Bước 5 (02/11/2026, mã + phiên 06/11/2026): đánh dấu sổ theo kết quả OCR đã rà soát. cap_nhat = {Mã tờ-thửa: (mã hồ sơ, mã
+    phiên)}; loai 'gcn' (hồ sơ quét GCN/GT) hoặc 'ddk' (đơn ĐKĐĐ chưa có GCN). Chỉ ba cột của loại (COT_HO_SO):
+    cột đã thu ("Đã thu GCN" / "Đã thu CCCD") → giá trị = tên cột khi ô trống hoặc "Chưa" (không đổi "Không áp dụng");
+    cột mã ("Hồ sơ GCN/GT" / "Đơn ĐKĐĐ") điền khi ô trống, kèm cột phiên; ô mã đã có đúng mã này thì phiên cập nhật theo phiên mới;
+    ô mã đã có mã khác giữ nguyên (cả phiên), ghi xung đột. Không đụng cột khác. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại
+    tối đa lan_thu lần. Sổ thiếu cột (cấu trúc cũ) → SoCauTrucCu, không ghi.
     → {'danh_dau': [khóa], 'da_co': [khóa], 'khong_co': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)], 'khong_ap_dung': [khóa]}."""
+    cot_da_thu, cot_ma, cot_phien = COT_HO_SO[loai]
     for lan in range(lan_thu):
         wb, ws, hm, row_of, dau = mo_so(path)
+        thieu = [c for c in COT_HO_SO[loai] if c not in hm]
+        if thieu:
+            wb.close()
+            raise SoCauTrucCu(f'Sổ theo dõi còn cấu trúc cũ (chưa có cột {", ".join(thieu)}) — chạy Bước 2 một lần để chuyển sổ sang '
+                              'cấu trúc mới rồi chạy lại Bước 5')
         kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': []}
         sua = False
-        for k, ma in cap_nhat.items():
-            k, ma = chuan_so(k), _s(ma)
+        for k, (ma, phien) in cap_nhat.items():
+            k, ma, phien = chuan_so(k), _s(ma), _s(phien)
             r = row_of.get(k)
             if r is None:
                 kq['khong_co'].append(k)
                 continue
             da_thu = _s(ws.cell(r, hm[cot_da_thu]).value)
-            ma_so = _s(ws.cell(r, hm['Mã hồ sơ']).value)
+            ma_so = _s(ws.cell(r, hm[cot_ma]).value)
             if da_thu == 'Không áp dụng':
                 kq['khong_ap_dung'].append(k)
             elif da_thu in ('', 'Chưa'):
@@ -375,10 +480,14 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, cot_da_thu=DA_THU):
             else:
                 kq['da_co'].append(k)
             if ma and not ma_so:
-                dat_o(ws, hm, r, 'Mã hồ sơ', ma)
+                dat_o(ws, hm, r, cot_ma, ma)
+                ma_so = ma
                 sua = True
             elif ma and ma_so != ma:
                 kq['xung_dot'].append((k, ma_so, ma))
+            if ma and ma_so == ma and phien and _s(ws.cell(r, hm[cot_phien]).value) != phien:
+                dat_o(ws, hm, r, cot_phien, phien)
+                sua = True
         if not sua:
             wb.close()
             return kq
@@ -438,8 +547,9 @@ def doc_so_kho(k, b, dia_ban):
         shutil.rmtree(tam, ignore_errors=True)
 
 
-def ghi_tracker_sheets(k, b, t, src):
-    """Bước 2 trên kho: ghi vào Google Sheet t theo dòng. → (số dòng cũ, số thửa mới, xung đột, KetQua thêm dòng)."""
+def ghi_tracker_sheets(k, b, t, src, dien=None):
+    """Bước 2 trên kho: ghi vào Google Sheet t theo dòng (dam_bao_cau_truc thêm cột mới vào cuối, cột cấu trúc cũ giữ nguyên trên
+    Sheet); ô COT_DIEN vừa điền ở dòng cũ ghi lại theo khóa. → (số dòng cũ, số thửa mới, xung đột, KetQua thêm dòng)."""
     from kho.bang import BangRef
     ref, cot = BangRef(t.id, TRACKER_SHEET), cot_sheets()
     cau_truc_moi = b.dam_bao_cau_truc(ref, cot, PHIEN_BAN_CAU_TRUC)
@@ -449,14 +559,16 @@ def ghi_tracker_sheets(k, b, t, src):
         sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
         k.sao_chep(t.duong_dan, sl)
         print(f'   ✓ Sổ trên kho hiện có {len(existing)} dòng; đã sao lưu: {sl}')
-    tdp_cu = [text(v) for v in existing['TDP']] if existing is not None else []
-    merged, conflicts, n_new, n_old = merge(src, existing)
+    cu = existing[COT_DIEN].copy() if existing is not None else None
+    merged, conflicts, n_new, n_old = merge(src, existing, dien)
     if existing is not None:
-        dien = [{'Mã tờ-thửa': text(existing.at[i, 'Mã tờ-thửa']), 'TDP': text(existing.at[i, 'TDP'])}
-                for i, cu in zip(existing.index, tdp_cu) if not cu and text(existing.at[i, 'TDP'])]
-        if dien:
-            b.upsert_theo_khoa(ref, cot, 'Mã tờ-thửa', dien, cot_ghi=['TDP'])
-            print(f'   ✓ Điền TDP cho {len(dien)} dòng cũ')
+        can_ghi = []
+        for i in existing.index:
+            d = {c: text(existing.at[i, c]) for c in COT_DIEN if not text(cu.at[i, c]) and text(existing.at[i, c])}
+            if d:
+                can_ghi.append({'Mã tờ-thửa': text(existing.at[i, 'Mã tờ-thửa']), **d})
+        if can_ghi:
+            b.upsert_theo_khoa(ref, cot, 'Mã tờ-thửa', can_ghi, cot_ghi=COT_DIEN)
     stt = max([int(float(x)) for x in (existing['STT'] if existing is not None else []) if text(x).replace('.', '', 1).isdigit()] or [0])
     dong = []
     for _, r in merged.iloc[n_old:].iterrows():
@@ -470,7 +582,7 @@ def ghi_tracker_sheets(k, b, t, src):
     return n_old, n_new, conflicts, kq
 
 
-def chay_tren_kho(src):
+def chay_tren_kho(src, dien=None):
     """Bước 2 trong bộ chạy kho: mở / tạo / chuyển sổ trên kho rồi ghi theo dòng."""
     import kho
     k, b = kho.mo_kho_bang()
@@ -478,7 +590,7 @@ def chay_tren_kho(src):
     if t is None:
         t = k.tao_sheet(so_tren_kho(config.DIA_BAN))
         print(f'   ✓ Tạo sổ theo dõi mới trên kho: {t.duong_dan} (Google Sheet)')
-    n_old, n_new, conflicts, kq = ghi_tracker_sheets(k, b, t, src)
+    n_old, n_new, conflicts, kq = ghi_tracker_sheets(k, b, t, src, dien)
     for c in (kq.canh_bao if kq else []):
         print(f'   ⚠ {c}')
     print('\n' + '=' * 80)
@@ -512,10 +624,13 @@ def main():
     print(f'\n📂 Nguồn Bước 1: {src_path}')
     src = read_source(src_path)
     print(f'   ✓ {len(src)} thửa từ {len(SOURCE_SHEETS)} sheet')
+    dien = read_dien(src_path)
+    if dien is not None:
+        print(f'   ✓ {len(dien)} thửa Đất UBND / Đất khác — chỉ điền ô trống của dòng đã có trong sổ, không thêm thửa mới')
     if tren_kho:
         from kho.loi import KhoLoi
         try:
-            return chay_tren_kho(src)
+            return chay_tren_kho(src, dien)
         except KhoLoi as e:
             raise SystemExit(f'✗ {e}') from None
     tracker_path.parent.mkdir(parents=True, exist_ok=True)
@@ -530,7 +645,7 @@ def main():
             shutil.copy2(tracker_path, backup)
             print(f'   ✓ Bảng theo dõi hiện có {len(existing)} dòng; đã sao lưu: {backup}')
 
-        merged, conflicts, n_new, n_old = merge(src, existing)
+        merged, conflicts, n_new, n_old = merge(src, existing, dien)
         try:
             write_tracker(merged, conflicts, tracker_path, dau=dau)
             break

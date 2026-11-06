@@ -38,7 +38,7 @@ Excel gốc (data/<địa bàn>/dau_vao/excel/)                                 
   → Bước 2 sổ theo dõi từng thửa (nhập tay)                → NGƯỜI RÀ SOÁT đối chiếu ảnh, sửa, đặt Đã kiểm/Loại bỏ
   → Bước 3 đơn Word cho thửa đã xác minh + chưa cấp GCN    → Bước 5 sao chép mẫu, điền BIEU 01 (giữ công thức mẫu)
                                                                  Xem lại / DoiChieu → tính lại (LibreOffice) → kiểm
-                                                                 → tự đánh dấu sổ theo dõi (Đã thu GCN + Mã hồ sơ)
+                                                                 → tự đánh dấu sổ theo dõi (Đã thu GCN / CCCD + mã + phiên)
 ```
 
 - Luồng Excel mở đầu bằng **Bước 0** kiểm tra (`scripts/0_kiem_tra.py --luong excel`); luồng OCR không còn Bước 0 trên giao diện từ 02/11/2026 (Bước 4 tự kiểm đầu vào khi chạy), `--luong ocr` vẫn chạy tay; không truyền `--luong` thì kiểm cả hai.
@@ -88,7 +88,7 @@ data/
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ tới 05/11/2026 (nay chỉ chế độ kho), theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     thon.json                   danh sách thôn / TDP ({"thon": [...]}; config.THON_PATH, doc_thon / luu_thon) — đơn vị OCR ở thanh bên
     dia_ban.json                mã ĐVHC cấp xã ({"ma_xa": "07519"}; config.DIA_BAN_PATH, doc_ma_xa / luu_ma_xa) — cột B báo cáo, mã CHUACOGIAY; nút ✎ Sửa ở dòng Mã xã thanh bên
-    theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2; Bước 5 tự đánh dấu Đã thu GCN + Mã hồ sơ) + sao_luu/
+    theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
