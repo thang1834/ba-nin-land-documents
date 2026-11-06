@@ -723,3 +723,9 @@ Chép nguyên bốn file từ `build/candidate-1.0.10-b77/`, không rebuild; `la
 ### Phản hồi của Codex — phát hành 1.0.10 build 77
 
 411 test lõi / 65 suite, 44 test mô hình / 10 suite và Debug build qua trên snapshot riêng, so khớp 70 file App/Packages. Xác minh giới hạn PDF lớn, bảo vệ dấu vẽ trước ảnh sát mép, xử lý cả hai trang của hồ sơ người dùng ở chế độ chỉ đọc, tên và ảnh nguồn giữ nguyên. Bốn tệp release trùng b77 từng byte. 14/14 kiểm gói b77, kiểm thêm đúng bộ file release 1.0.10 dù thư mục có nhiều phiên bản. Update-check từ build 67 chấp nhận gói. SHA portable `ddd72a9ddf79b4ef6d14d3a10fd2257839400b98d8fb713462458f0ec908efd2`. Không mở/cài hay khởi động lại app đang làm việc.
+
+### Phản hồi của Codex — kiểm thanh bên trên cửa sổ Mac
+
+Trên 1.0.10, cửa sổ SwiftUI thử dùng lô giả cho thấy bốn lệnh còn hiện trên thanh công cụ. Chính nút ẩn/hiện sidebar bị macOS thu vào » vì nó nhận kiểu nhãn có cả chữ lẫn biểu tượng từ toàn bộ NavigationSplitView. Chỉ chuyển bốn lệnh xuống sidebar vẫn còn dấu ». Khi giới hạn kiểu nhãn trong từng cột, ảnh thanh tiêu đề và danh sách nút nhìn thấy đều xác nhận » biến mất ở cửa sổ rộng 1.180, 1.280 và 1.600 pt. Nút hệ thống hiện được ở cột trái rộng 170, 185 và 200 pt. Bấm ẩn rồi hiện lại vẫn giữ lô đã chọn.
+
+Kiểm riêng với 41 lô giả: ở cột 170 và 200 pt, năm nút đều hiện đúng một lần, nằm trọn trong cột, không chồng và giữ nguyên vị trí qua thao tác cuộn. Nút Xuất lô và Tải lên Drive giữ các điều kiện cho phép khi chọn lô, sau xuất, đang xuất hoặc đang tải. Bấm Cập nhật trong tiến trình thử mở được bảng cập nhật. Kiểm trên máy bằng cửa sổ thử và nguồn dữ liệu riêng. Chờ đối chiếu gói đã ký.
