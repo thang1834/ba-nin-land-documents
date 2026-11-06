@@ -33,6 +33,10 @@ Từ 1.0.10 app canh trang GCN theo hình giấy. Lô đã xuất trước đó 
 
 Muốn giữ khổ trang như cũ: mở trang, nhấn mũi tên ở **Chuyển**, chọn **Giữ khổ trang gốc**.
 
+## Không thấy nút Xuất lô, Tải lên Drive
+
+Từ 1.0.11 các nút **Lô mới**, **Mở lô**, **Xuất lô**, **Tải lên Drive** và **Cập nhật** nằm cố định ở cuối thanh bên trái. Nếu thanh bên đang ẩn, nhấn nút thanh bên cạnh ba nút đóng, thu nhỏ, phóng to của cửa sổ.
+
 ## Quét lên nhầm hồ sơ
 
 Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
