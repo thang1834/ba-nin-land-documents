@@ -78,6 +78,8 @@ public final class DeskSession: ObservableObject {
     @Published public private(set) var pending: DeskPendingShot?
     /// Số trang đã lưu thật trong đợt này.
     @Published public private(set) var savedCount = 0
+    /// Kết quả cắt của trang vừa lưu, để biết có cần mời cắt lại không.
+    @Published public private(set) var lastCrop: CropResult?
     @Published public private(set) var notice: String?
 
     private let capture: Capture
@@ -151,12 +153,28 @@ public final class DeskSession: ObservableObject {
             plan.didSave(caseID: result.caseID)
             savedCount += 1
             let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
-            notice = "Đã lưu trang \(count) của \(target.kind.rawValue)."
+            lastCrop = page.crop
+            notice = ["Đã lưu trang \(count) của \(target.kind.rawValue).", Self.cropNote(page, kind: target.kind)]
+                .compactMap { $0 }.joined(separator: " ")
         } catch {
             pending = DeskPendingShot(page: page, target: target)
             notice = "Chưa lưu được trang vừa chụp. \(error.localizedDescription)"
         }
         settle()
+    }
+
+    private static func cropNote(_ page: PagePayload, kind: DocumentKind) -> String? {
+        switch page.crop {
+        case nil:
+            return nil
+        case .keptWhole(let reason):
+            return reason.message
+        case .cropped:
+            let megapixels = Double(page.width * page.height) / 1_000_000
+            guard megapixels < BatchValidator.lowMegapixels[kind] ?? 0 else { return "Đã cắt theo giấy." }
+            let text = String(format: "%.1f", megapixels).replacingOccurrences(of: ".", with: ",")
+            return "Đã cắt theo giấy, còn \(text) MP. Nên đưa iPhone gần giấy hơn."
+        }
     }
 
     private func settle() {
@@ -182,6 +200,7 @@ public final class DeskSession: ObservableObject {
     public func show(_ kind: DocumentKind) -> Bool {
         guard canChangePlan else { return false }
         plan.show(kind)
+        lastCrop = nil
         return true
     }
 
@@ -191,6 +210,7 @@ public final class DeskSession: ObservableObject {
         guard canChangePlan else { return false }
         plan.nextCase()
         notice = nil
+        lastCrop = nil
         return true
     }
 

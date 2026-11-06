@@ -67,9 +67,8 @@ final class DeskCameraController: ObservableObject {
             applyRotation()
         }
     }
-    @Published var autoCrop: Bool {
-        didSet { UserDefaults.standard.set(autoCrop, forKey: "deskAutoCrop") }
-    }
+    /// Bật lại mỗi lần mở camera: tắt từ lần trước dễ bị quên, và ảnh gốc đã được giữ nên bật không còn rủi ro.
+    @Published var autoCrop = true
 
     let session = AVCaptureSession()
     weak var previewLayer: AVCaptureVideoPreviewLayer? {
@@ -92,12 +91,12 @@ final class DeskCameraController: ObservableObject {
     init(askForAccess: (@MainActor () async -> Bool)? = nil) {
         self.askForAccess = askForAccess ?? Self.systemAccess
         rotation = UserDefaults.standard.integer(forKey: "deskRotation")
-        autoCrop = UserDefaults.standard.object(forKey: "deskAutoCrop") as? Bool ?? true
     }
 
     func start() async {
         guard !started else { return }
         started = true
+        autoCrop = true
         generation += 1
         let current = generation
         let granted = await askForAccess()
@@ -350,13 +349,26 @@ final class DeskCameraController: ObservableObject {
         }
     }
 
-    /// Chốt độ xoay và tùy chọn cắt ngay lúc đọc. Việc xử lý chạy ngoài luồng chính.
+    /// Chốt độ xoay và tùy chọn cắt ngay lúc đọc. Vision chạy trên hàng đợi thường,
+    /// không chạy trên luồng của Swift concurrency vì nó chặn luồng trong lúc nhận.
     var processor: DeskSession.Process {
         let crop = autoCrop, turn = rotation
         return { data in
-            try await Task.detached(priority: .userInitiated) {
-                try ScanImport.payload(fromImage: data, crop: crop, rotation: turn)
-            }.value
+            let page: PagePayload = try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try ScanImport.payload(fromImage: data, crop: crop, rotation: turn) })
+                }
+            }
+            ContinuityMenu.note("camera tren ban: cat \(crop ? "bat" : "tat"), ket qua \(Self.describe(page.crop)), trang \(page.width)x\(page.height)")
+            return page
+        }
+    }
+
+    private nonisolated static func describe(_ result: CropResult?) -> String {
+        switch result {
+        case .cropped: return "da cat"
+        case .keptWhole(let reason): return "giu toan anh (\(reason.rawValue))"
+        case nil: return "khong co"
         }
     }
 }

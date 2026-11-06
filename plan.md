@@ -449,6 +449,8 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T18 | Rút cáp giữa lúc đang dùng | Báo mất hình, trang đã lưu còn nguyên, không đổi sang camera Mac |
 | P4-T19 | Giữ phím cách, gõ chữ ở cửa sổ chính | Không chụp thừa, không chụp khi đang nhập |
 | P4-T20 | So đọc seri ảnh chụp thật với Scan Documents | Ghi tỷ lệ tự đặt, số đọc sai |
+| P4-T21 | Thẻ nhỏ lệch khung, Cắt theo giấy bật | Cắt sát, đủ mép, hoặc giữ toàn ảnh kèm lý do |
+| P4-T22 | Cắt lại và Về ảnh gốc trên trang đã lưu | Không chụp lại, trang và ảnh gốc còn nguyên khi lỗi |
 | P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
 | P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
 | P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |

@@ -83,7 +83,7 @@ struct DeskThumbnail: View {
                 .background(.regularMaterial, in: Capsule())
                 .padding(4)
         }
-        .task(id: page.id) {
+        .task(id: page.file) {
             let url = await model.store.pageURL(batchID: batchID, page: page)
             let loaded = await Task.detached(priority: .utility) { ImageTools.loadImage(url: url, maxEdge: 240) }.value
             image = loaded.map { NSImage(cgImage: $0, size: .zero) }
@@ -114,6 +114,7 @@ struct DeskView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var session: DeskSession
     @ObservedObject var camera: DeskCameraController
+    @State private var cropTarget: CropTarget?
 
     private var record: CaseRecord? { model.deskRecord }
     private var pages: [PageRecord] { record?.pages(session.plan.kind) ?? [] }
@@ -143,6 +144,7 @@ struct DeskView: View {
             await camera.start()
         }
         .onDisappear { Task { await model.closeDesk(session) } }
+        .sheet(item: $cropTarget) { CropEditor(target: $0) }
         .onChange(of: session.savedCount) { NSSound(named: "Tink")?.play() }
         .onChange(of: session.phase) { _, phase in
             if phase == .unsaved { NSSound.beep() }
@@ -212,6 +214,9 @@ struct DeskView: View {
                 Button("Thử lại") { session.retry() }
                 Button("Bỏ ảnh") { session.discardPending() }
             }
+            if wholePhotoSaved, let target = lastPageTarget {
+                Button("Cắt lại") { cropTarget = target }
+            }
             Button { session.shoot() } label: {
                 Label(session.phase == .capturing ? "Đang chụp" : session.phase == .saving ? "Đang lưu" : "Chụp", systemImage: "camera.fill")
                     .frame(minWidth: 96)
@@ -222,6 +227,16 @@ struct DeskView: View {
             .help("Phím cách")
         }
         .padding(12)
+    }
+
+    private var wholePhotoSaved: Bool {
+        guard case .keptWhole = session.lastCrop, !session.isShotInFlight else { return false }
+        return pages.last?.originalFile == nil
+    }
+
+    private var lastPageTarget: CropTarget? {
+        guard let record, let page = pages.last, page.canRecrop else { return nil }
+        return CropTarget(batchID: session.plan.batchID, caseID: record.id, kind: session.plan.kind, page: page)
     }
 
     private var hint: String {
@@ -254,8 +269,13 @@ struct DeskView: View {
                 }
             }
             if let record, let last = pages.last {
-                Button("Xóa trang \(pages.count)", role: .destructive) {
-                    model.delete(record, inBatch: session.plan.batchID, kind: session.plan.kind, page: last)
+                HStack {
+                    if let target = lastPageTarget {
+                        Button("Cắt lại trang \(pages.count)") { cropTarget = target }
+                    }
+                    Button("Xóa trang \(pages.count)", role: .destructive) {
+                        model.delete(record, inBatch: session.plan.batchID, kind: session.plan.kind, page: last)
+                    }
                 }
                 .disabled(session.isShotInFlight)
             }

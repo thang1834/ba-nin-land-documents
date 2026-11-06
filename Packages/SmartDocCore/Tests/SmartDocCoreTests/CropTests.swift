@@ -1,0 +1,498 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+@testable import SmartDocCore
+
+/// Thẻ giả và mặt bàn giả dựng bằng mã. Không có ảnh hay định danh thật.
+enum FakeDesk {
+    struct Card {
+        var center = CGPoint(x: 470, y: 720)
+        var area = 0.17
+        var tilt: CGFloat = 0
+        var color: (CGFloat, CGFloat, CGFloat) = (0.9, 0.9, 0.86)
+    }
+
+    static func image(desk: (CGFloat, CGFloat, CGFloat) = (0.28, 0.2, 0.14), grain: Bool = true, cards: [Card],
+                      phone: Bool = false, width: Int = 1920, height: Int = 1440) -> CGImage {
+        let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.setFillColor(red: desk.0, green: desk.1, blue: desk.2, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        if grain {
+            var random = SeededGenerator(seed: 7)
+            for _ in 0..<2600 {
+                let d = CGFloat.random(in: -0.07...0.07, using: &random)
+                c.setFillColor(red: desk.0 + d, green: desk.1 + d, blue: desk.2 + d, alpha: 1)
+                c.fill(CGRect(x: Int.random(in: 0..<width, using: &random), y: Int.random(in: 0..<height, using: &random),
+                              width: Int.random(in: 40..<420, using: &random), height: Int.random(in: 2..<7, using: &random)))
+            }
+        }
+        for card in cards { draw(card, on: c, frame: Double(width * height)) }
+        if phone {
+            c.saveGState()
+            c.translateBy(x: 1400, y: 760)
+            c.rotate(by: 0.15)
+            c.setFillColor(red: 0.08, green: 0.08, blue: 0.1, alpha: 1)
+            c.addPath(CGPath(roundedRect: CGRect(x: -170, y: -360, width: 340, height: 720), cornerWidth: 44, cornerHeight: 44, transform: nil))
+            c.fillPath()
+            c.restoreGState()
+        }
+        return c.makeImage()!
+    }
+
+    private static func draw(_ card: Card, on c: CGContext, frame: Double) {
+        let long = (card.area * frame * 1.586).squareRoot(), short = long / 1.586
+        c.saveGState()
+        c.translateBy(x: card.center.x, y: card.center.y)
+        c.rotate(by: card.tilt * .pi / 180)
+        let rect = CGRect(x: -short / 2, y: -long / 2, width: short, height: long)
+        c.setFillColor(red: card.color.0, green: card.color.1, blue: card.color.2, alpha: 1)
+        c.addPath(CGPath(roundedRect: rect, cornerWidth: 26, cornerHeight: 26, transform: nil))
+        c.fillPath()
+        // Viền đỏ sát mép: mất viền nghĩa là đã cắt lẹm vào thẻ.
+        c.setStrokeColor(red: 0.85, green: 0.05, blue: 0.05, alpha: 1)
+        c.setLineWidth(10)
+        c.addPath(CGPath(roundedRect: rect.insetBy(dx: 12, dy: 12), cornerWidth: 18, cornerHeight: 18, transform: nil))
+        c.strokePath()
+        c.setFillColor(red: 0.45, green: 0.5, blue: 0.55, alpha: 1)
+        c.fill(CGRect(x: -short * 0.32, y: long * 0.1, width: short * 0.34, height: long * 0.28))
+        c.setFillColor(red: 0.2, green: 0.2, blue: 0.25, alpha: 1)
+        for i in 0..<7 { c.fill(CGRect(x: -short * 0.32, y: -long * 0.4 + CGFloat(i) * long * 0.07, width: short * 0.64, height: 7)) }
+        c.restoreGState()
+    }
+
+    static func jpeg(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        let out = try #require(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        #expect(CGImageDestinationFinalize(out))
+        return data as Data
+    }
+
+    /// Đo phần cạnh ảnh còn viền đỏ, theo từng phía.
+    static func redBorderSides(_ data: Data) throws -> Int {
+        let rep = try #require(NSBitmapImageRep(data: data))
+        let w = rep.pixelsWide, h = rep.pixelsHigh
+        func red(_ x: Int, _ y: Int) -> Bool {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return c.redComponent > 0.6 && c.blueComponent < 0.35
+        }
+        func hit(_ points: [(Int, Int)]) -> Bool { points.contains { red($0.0, $0.1) } }
+        let depth = max(min(w, h) / 12, 12)
+        var sides = 0
+        if hit((0..<depth).map { (w / 2, $0) }) { sides += 1 }
+        if hit((0..<depth).map { (w / 2, h - 1 - $0) }) { sides += 1 }
+        if hit((0..<depth).map { ($0, h / 2) }) { sides += 1 }
+        if hit((0..<depth).map { (w - 1 - $0, h / 2) }) { sides += 1 }
+        return sides
+    }
+}
+
+struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        var x = state
+        x ^= x >> 33
+        return x &* 0xff51afd7ed558ccd
+    }
+}
+
+@Suite struct SmallCardCropTests {
+    private func assertCropped(_ image: CGImage, _ label: String) throws {
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
+        #expect(payload.crop == .cropped, "\(label): \(String(describing: payload.crop))")
+        #expect(Double(payload.width * payload.height) < 0.3 * Double(image.width * image.height), "\(label): vẫn còn nhiều nền")
+        #expect(try FakeDesk.redBorderSides(payload.data) == 4, "\(label): mất mép thẻ")
+        #expect(payload.original != nil, "\(label): phải giữ ảnh gốc để hoàn tác")
+    }
+
+    @Test func smallVerticalCardOnLeft() throws {
+        try assertCropped(FakeDesk.image(cards: [.init()]), "thẳng")
+    }
+
+    @Test(arguments: [4.0, 7.0, 12.0, -9.0])
+    func tiltedSmallCard(_ tilt: Double) throws {
+        try assertCropped(FakeDesk.image(cards: [.init(tilt: CGFloat(tilt))]), "nghiêng \(tilt)")
+    }
+
+    @Test func smallCardOnGreyDesk() throws {
+        try assertCropped(FakeDesk.image(desk: (0.5, 0.5, 0.52), grain: false, cards: [.init(tilt: 6)]), "bàn xám")
+    }
+
+    @Test func paleCardOnLightDesk() throws {
+        // Bộ nhận tài liệu trả tứ giác sai 37% khung ở ca này; kết quả phải theo đúng thẻ.
+        try assertCropped(FakeDesk.image(desk: (0.86, 0.85, 0.82), cards: [.init(tilt: 4, color: (0.72, 0.84, 0.78))]), "bàn sáng")
+    }
+
+    @Test func cardNextToPhoneKeepsWholePhoto() throws {
+        let image = FakeDesk.image(cards: [.init(tilt: 5)], phone: true)
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
+        #expect(payload.crop == .keptWhole(.ambiguous))
+        #expect(payload.width == 1920 && payload.height == 1440)
+        #expect(payload.original == nil)
+    }
+
+    @Test func twoCardsKeepWholePhoto() throws {
+        let image = FakeDesk.image(cards: [.init(center: CGPoint(x: 470, y: 720)), .init(center: CGPoint(x: 1400, y: 720))])
+        #expect(try ScanImport.payload(fromImage: FakeDesk.jpeg(image)).crop == .keptWhole(.ambiguous))
+    }
+
+    @Test func cardCutByFrameKeepsWholePhoto() throws {
+        let image = FakeDesk.image(cards: [.init(center: CGPoint(x: 120, y: 720))])
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
+        #expect(payload.width == 1920 && payload.height == 1440)
+        if case .keptWhole = payload.crop {} else { Issue.record("Không được cắt thẻ đã ra ngoài khung") }
+    }
+
+    @Test func innerBlockOfPageCutByFrameIsNotCropped() {
+        // Tờ giấy ra ngoài khung bên trái, có khối nội dung lớn bên trong: không được cắt lấy khối đó.
+        let page = CropQuad(topLeft: CGPoint(x: 0, y: 0.9), topRight: CGPoint(x: 0.6, y: 0.9),
+                            bottomRight: CGPoint(x: 0.6, y: 0.1), bottomLeft: CGPoint(x: 0, y: 0.1))
+        let block = CropQuad(topLeft: CGPoint(x: 0.15, y: 0.75), topRight: CGPoint(x: 0.5, y: 0.75),
+                             bottomRight: CGPoint(x: 0.5, y: 0.25), bottomLeft: CGPoint(x: 0.15, y: 0.25))
+        let result = DocumentCrop.decide([block, page], edgesClear: { _ in true })
+        #expect(result.quad == nil && result.reason == .touchesFrame)
+    }
+
+    @Test func wrongOutlineAroundCardDoesNotHideTheCard() {
+        // Tứ giác sai bao trùm thẻ và chạm mép khung: mép của nó không có thật.
+        let wrong = CropQuad(topLeft: CGPoint(x: 0.1, y: 0.9), topRight: CGPoint(x: 0.99, y: 0.9),
+                             bottomRight: CGPoint(x: 0.99, y: 0.1), bottomLeft: CGPoint(x: 0.1, y: 0.1))
+        let card = CropQuad(topLeft: CGPoint(x: 0.12, y: 0.8), topRight: CGPoint(x: 0.38, y: 0.8),
+                            bottomRight: CGPoint(x: 0.38, y: 0.2), bottomLeft: CGPoint(x: 0.12, y: 0.2))
+        let result = DocumentCrop.decide([wrong, card], edgesClear: { $0 == card })
+        #expect(result.reason == nil && result.quad != nil)
+    }
+
+    @Test func emptyDeskHasNothingToCrop() throws {
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(FakeDesk.image(cards: [])))
+        #expect(payload.crop == .keptWhole(.noEdges))
+    }
+
+    @Test func offIsReportedAsOff() throws {
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(FakeDesk.image(cards: [.init()])), crop: false)
+        #expect(payload.crop == .keptWhole(.off))
+        #expect(payload.width == 1920)
+    }
+
+    @Test func gridLinesOnDeskAreNotPaper() {
+        // Hình chữ nhật giả từ đường kẻ: hai phía mép giống nhau.
+        let ctx = CGContext(data: nil, width: 1920, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1920, height: 1440))
+        ctx.setStrokeColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1)
+        ctx.setLineWidth(6)
+        ctx.stroke(CGRect(x: 300, y: 300, width: 900, height: 800))
+        let image = ctx.makeImage()!
+        let quad = CropQuad(topLeft: CGPoint(x: 0.156, y: 0.764), topRight: CGPoint(x: 0.625, y: 0.764),
+                            bottomRight: CGPoint(x: 0.625, y: 0.208), bottomLeft: CGPoint(x: 0.156, y: 0.208))
+        #expect(!DocumentCrop.edgesAreClear(quad, in: image))
+    }
+}
+
+@Suite struct CropDecisionTests {
+    private func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CropQuad {
+        CropQuad(topLeft: CGPoint(x: x, y: y + h), topRight: CGPoint(x: x + w, y: y + h),
+                 bottomRight: CGPoint(x: x + w, y: y), bottomLeft: CGPoint(x: x, y: y))
+    }
+
+    @Test func detailsInsideTheCardDoNotCompete() {
+        let card = box(0.1, 0.1, 0.3, 0.6), photo = box(0.15, 0.4, 0.12, 0.2)
+        #expect(DocumentCrop.decide([photo, card], edgesClear: { _ in true }).quad != nil)
+    }
+
+    @Test func tinyStrayMarkDoesNotCompete() {
+        let result = DocumentCrop.decide([box(0.1, 0.1, 0.3, 0.6), box(0.7, 0.7, 0.1, 0.1)], edgesClear: { _ in true })
+        #expect(result.quad != nil)
+    }
+
+    @Test func clearlyLargerObjectWins() {
+        let result = DocumentCrop.decide([box(0.05, 0.05, 0.55, 0.9), box(0.7, 0.4, 0.2, 0.3)], edgesClear: { _ in true })
+        #expect(result.quad != nil)
+    }
+
+    @Test func similarObjectsAreAmbiguousButOfferSuggestion() {
+        let bigger = box(0.05, 0.1, 0.4, 0.7)
+        let result = DocumentCrop.decide([box(0.55, 0.1, 0.3, 0.6), bigger], edgesClear: { _ in true })
+        #expect(result.quad == nil && result.reason == .ambiguous)
+        #expect(result.suggestion == bigger)
+    }
+
+    @Test func weakEdgesKeepWholePhoto() {
+        let result = DocumentCrop.decide([box(0.1, 0.1, 0.3, 0.6)], edgesClear: { _ in false })
+        #expect(result.quad == nil && result.reason == .weakEdges && result.suggestion != nil)
+    }
+
+    @Test func noCandidatesMeansNoEdges() {
+        #expect(DocumentCrop.decide([], edgesClear: { _ in true }).reason == .noEdges)
+    }
+
+    @Test func cropAllowsSmallMarginOutsideTheEdges() throws {
+        let card = box(0.2, 0.2, 0.3, 0.6)
+        let quad = try #require(DocumentCrop.decide([card], edgesClear: { _ in true }).quad)
+        #expect(quad.area > card.area)
+        #expect(quad.topLeft.x < card.topLeft.x && quad.bottomRight.x > card.bottomRight.x)
+    }
+
+    @Test func rotationRoundTripKeepsCornersAndLabels() {
+        let quad = CropQuad(topLeft: CGPoint(x: 0.1, y: 0.8), topRight: CGPoint(x: 0.5, y: 0.9),
+                            bottomRight: CGPoint(x: 0.6, y: 0.3), bottomLeft: CGPoint(x: 0.2, y: 0.2))
+        for degrees in [90, 180, 270] {
+            let back = quad.rotated(clockwise: degrees).rotated(clockwise: 360 - degrees)
+            for (a, b) in zip(back.corners, quad.corners) {
+                #expect(abs(a.x - b.x) < 0.0001 && abs(a.y - b.y) < 0.0001)
+            }
+        }
+        let turned = quad.rotated(clockwise: 90)
+        #expect(turned.topRight == CGPoint(x: quad.topLeft.y, y: 1 - quad.topLeft.x), "Góc trên trái xoay sang trên phải")
+        #expect(quad.rotated(clockwise: 0) == quad)
+    }
+
+    @Test func usableQuadMayTouchTheFrameButNotCollapse() {
+        #expect(CropQuad.inset(0).isUsable)
+        #expect(!box(0.5, 0.5, 0.01, 0.01).isUsable)
+        let crossed = CropQuad(topLeft: CGPoint(x: 0.2, y: 0.8), topRight: CGPoint(x: 0.8, y: 0.2),
+                               bottomRight: CGPoint(x: 0.8, y: 0.8), bottomLeft: CGPoint(x: 0.2, y: 0.2))
+        #expect(!crossed.isUsable)
+    }
+}
+
+@Suite struct RecropStoreTests {
+    enum Crash: Error { case now }
+
+    private func jpeg(_ width: Int = 400, _ height: Int = 300) throws -> Data {
+        try FakeDesk.jpeg(FakeDesk.image(grain: false, cards: [], width: width, height: height))
+    }
+
+    private func page(_ width: Int = 400, _ height: Int = 300, original: Data? = nil) throws -> PagePayload {
+        PagePayload(jpeg: try jpeg(width, height), width: width, height: height, original: original)
+    }
+
+    private func fixture(kind: DocumentKind = .gt, original: Data? = nil) async throws -> (BatchStore, URL, UUID, UUID, PageRecord) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Recrop-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let made = try await store.commit(pages: [page(original: original)], to: kind == .gt ? .newCaseFromGT(batchID: batch.id) : .newCase(batchID: batch.id))
+        let record = try #require(made.batch.cases.first?.pages(kind).first)
+        return (store, root, batch.id, made.caseID, record)
+    }
+
+    private func pageFiles(_ root: URL, _ batch: UUID) -> Set<String> {
+        let dir = root.appendingPathComponent(batch.uuidString).appendingPathComponent("pages")
+        return Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+    }
+
+    @Test func autoCropStoresOriginalNextToPage() async throws {
+        let (store, root, b, _, record) = try await fixture(original: try jpeg(1920, 1440))
+        #expect(record.originalFile != nil)
+        #expect(pageFiles(root, b) == [record.file, record.originalFile!])
+        let base = await store.baseURL(batchID: b, page: record)
+        #expect(base.lastPathComponent == record.originalFile)
+    }
+
+    @Test func recropKeepsOriginalAndReplacesPage() async throws {
+        let (store, root, b, c, record) = try await fixture()
+        let result = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        let saved = try #require(result.batch.cases.first?.gtPages.first)
+        #expect(saved.id == record.id)
+        #expect(saved.width == 100 && saved.height == 150)
+        #expect(saved.originalFile == record.file)
+        #expect(pageFiles(root, b) == [saved.file, record.file])
+    }
+
+    @Test func secondRecropStartsFromOriginalAndDropsOldCrop() async throws {
+        let (store, root, b, c, record) = try await fixture()
+        let first = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        let cropped = try #require(first.batch.cases.first?.gtPages.first)
+        let second = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: cropped.file, image: page(120, 170))
+        let saved = try #require(second.batch.cases.first?.gtPages.first)
+        #expect(saved.originalFile == record.file)
+        #expect(pageFiles(root, b) == [saved.file, record.file])
+    }
+
+    @Test func restoreBringsBackWholePhotoAndSize() async throws {
+        let (store, root, b, c, record) = try await fixture()
+        _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        let result = try await store.restoreOriginal(batchID: b, caseID: c, kind: .gt, pageID: record.id)
+        let saved = try #require(result.batch.cases.first?.gtPages.first)
+        #expect(saved.file == record.file && saved.originalFile == nil)
+        #expect(saved.width == 400 && saved.height == 300)
+        #expect(pageFiles(root, b) == [record.file])
+    }
+
+    @Test func restoreWithoutOriginalIsRefused() async throws {
+        let (store, _, b, c, record) = try await fixture()
+        await #expect(throws: SmartDocError.noOriginal) {
+            _ = try await store.restoreOriginal(batchID: b, caseID: c, kind: .gt, pageID: record.id)
+        }
+    }
+
+    @Test func staleEditorCannotOverwriteChangedPage() async throws {
+        let (store, _, b, c, record) = try await fixture()
+        _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        await #expect(throws: SmartDocError.pageChanged) {
+            _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(90, 90))
+        }
+    }
+
+    @Test func failedRecropLeavesPageAndOriginalIntact() async throws {
+        let (store, root, b, c, record) = try await fixture()
+        await store.setFaultInjector { if $0 == "beforeManifest" { throw Crash.now } }
+        await #expect(throws: Crash.self) {
+            _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        }
+        await store.setFaultInjector(nil)
+        let reopened = try BatchStore(root: root)
+        let loaded = await reopened.loadAll()
+        let saved = try #require(loaded.batches.first?.cases.first?.gtPages.first)
+        #expect(saved == record)
+        #expect(pageFiles(root, b) == [record.file], "Tệp thừa của lần lỗi được dọn khi mở lại")
+    }
+
+    @Test func failedRestoreKeepsCroppedPage() async throws {
+        let (store, _, b, c, record) = try await fixture()
+        let cropped = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        let before = try #require(cropped.batch.cases.first?.gtPages.first)
+        await store.setFaultInjector { if $0 == "beforeManifest" { throw Crash.now } }
+        await #expect(throws: Crash.self) {
+            _ = try await store.restoreOriginal(batchID: b, caseID: c, kind: .gt, pageID: record.id)
+        }
+        await store.setFaultInjector(nil)
+        let saved = try #require(try await store.batch(b).cases.first?.gtPages.first)
+        #expect(saved == before)
+        let url = await store.pageURL(batchID: b, page: saved)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func reopeningKeepsOriginalFile() async throws {
+        let (_, root, b, _, record) = try await fixture(original: try jpeg(1920, 1440))
+        let reopened = try BatchStore(root: root)
+        _ = await reopened.loadAll()
+        #expect(pageFiles(root, b) == [record.file, record.originalFile!], "Dọn file lạ không được xóa ảnh gốc")
+    }
+
+    @Test func oldManifestWithoutOriginalStillOpens() throws {
+        let json = #"{"id":"0E2D1B90-6C3B-4B5F-9C37-7F3A4A1D2E10","file":"a.jpg","width":3,"height":4,"rotation":0}"#
+        let page = try JSONDecoder().decode(PageRecord.self, from: Data(json.utf8))
+        #expect(page.originalFile == nil && page.file == "a.jpg")
+    }
+
+    @Test func deletingPageRemovesOriginalToo() async throws {
+        let (store, root, b, c, record) = try await fixture(original: try jpeg(1920, 1440))
+        _ = try await store.deletePage(batchID: b, caseID: c, kind: .gt, pageID: record.id)
+        #expect(pageFiles(root, b).isEmpty)
+    }
+
+    @Test func clearingGTAndDeletingCaseRemoveOriginals() async throws {
+        let (store, root, b, c, _) = try await fixture(original: try jpeg(1920, 1440))
+        _ = try await store.clearGT(batchID: b, caseID: c)
+        #expect(pageFiles(root, b).isEmpty)
+        let (other, otherRoot, b2, c2, _) = try await fixture(original: try jpeg(1920, 1440))
+        _ = try await other.deleteCase(batchID: b2, caseID: c2)
+        #expect(pageFiles(otherRoot, b2).isEmpty)
+    }
+
+    @Test func recaptureDropsOldOriginal() async throws {
+        let (store, root, b, c, record) = try await fixture(original: try jpeg(1920, 1440))
+        let result = try await store.commit(pages: [page()], to: .recapture(batchID: b, caseID: c, kind: .gt, pageID: record.id))
+        let saved = try #require(result.batch.cases.first?.gtPages.first)
+        #expect(saved.originalFile == nil)
+        #expect(pageFiles(root, b) == [saved.file])
+    }
+
+    @Test func movingPageKeepsOriginal() async throws {
+        let (store, root, b, c, record) = try await fixture(kind: .gcn, original: try jpeg(1920, 1440))
+        let moved = try await store.movePages(batchID: b, caseID: c, pageIDs: [record.id], from: .gcn)
+        #expect(moved.batch.cases.first?.gtPages.first?.originalFile == record.originalFile)
+        #expect(pageFiles(root, b).count == 2)
+    }
+
+    @Test func recropOfGTNeverReadsSerialAndKeepsReuseNote() async throws {
+        let (store, _, b, c, record) = try await fixture()
+        let result = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        #expect(!result.needsReading)
+        let saved = try #require(result.batch.cases.first)
+        #expect(saved.serial == nil && saved.suggestion == nil && saved.awaitsCover)
+    }
+
+    @Test func recropOfCoverReadsNameAgain() async throws {
+        let (store, _, b, c, record) = try await fixture(kind: .gcn)
+        _ = try await store.setSerial(batchID: b, caseID: c, serial: Serial("AB 111111"), status: .auto)
+        let result = try await store.recropPage(batchID: b, caseID: c, kind: .gcn, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        #expect(result.needsReading)
+        #expect(result.batch.cases.first?.serial == nil)
+    }
+
+    @Test func recropOfCoverKeepsConfirmedName() async throws {
+        let (store, _, b, c, record) = try await fixture(kind: .gcn)
+        _ = try await store.setSerial(batchID: b, caseID: c, serial: Serial("AB 222222"), status: .confirmed)
+        let result = try await store.recropPage(batchID: b, caseID: c, kind: .gcn, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        #expect(result.batch.cases.first?.serial == Serial("AB 222222"))
+    }
+
+    @Test func recropMakesPreviousExportStale() async throws {
+        let (store, _, b, c, record) = try await fixture()
+        let before = try await store.batch(b).revision
+        let result = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page(100, 150))
+        #expect(result.batch.revision > before)
+    }
+
+    @Test func pdfPagesCannotBeRecropped() {
+        #expect(!PageRecord(file: "a.pdf", width: 1, height: 1).canRecrop)
+        #expect(PageRecord(file: "a.jpg", width: 1, height: 1).canRecrop)
+    }
+
+    @Test func recropFromSavedPhotoFollowsCornersGiven() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try FakeDesk.jpeg(FakeDesk.image(cards: [.init()])).write(to: url)
+        let quad = CropQuad(topLeft: CGPoint(x: 0.1, y: 0.8), topRight: CGPoint(x: 0.4, y: 0.8),
+                            bottomRight: CGPoint(x: 0.4, y: 0.2), bottomLeft: CGPoint(x: 0.1, y: 0.2))
+        let payload = try ScanImport.recropped(base: url, quad: quad)
+        #expect(abs(payload.width - 576) <= 3 && abs(payload.height - 864) <= 3)
+        #expect(payload.original == nil)
+    }
+}
+
+@MainActor @Suite struct DeskCropNoticeTests {
+    private func run(_ payload: PagePayload, kind: DocumentKind = .gt) async throws -> DeskSession {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DeskCrop-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        let session = DeskSession(plan: DeskPlan(batchID: batch.id, first: kind), capture: { Data([1]) },
+                                  process: { _ in payload },
+                                  save: { try await store.commit(pages: [$0], to: $1) }, abandon: { _ in })
+        session.shoot()
+        await session.finish()
+        return session
+    }
+
+    private let bytes = Data([0xff, 0xd8, 0xff, 0xd9])
+
+    @Test func wholePhotoSaysWhyStraightAway() async throws {
+        let session = try await run(PagePayload(jpeg: bytes, width: 1920, height: 1440, crop: .keptWhole(.noEdges)))
+        #expect(session.notice == "Đã lưu trang 1 của GT. Giữ toàn ảnh: không thấy rõ mép giấy.")
+        #expect(session.lastCrop == .keptWhole(.noEdges))
+    }
+
+    @Test func offSaysItIsOff() async throws {
+        let session = try await run(PagePayload(jpeg: bytes, width: 1920, height: 1440, crop: .keptWhole(.off)))
+        #expect(session.notice?.contains("Cắt theo giấy đang tắt") == true)
+    }
+
+    @Test func goodCropIsConfirmed() async throws {
+        let session = try await run(PagePayload(jpeg: bytes, width: 900, height: 1400, crop: .cropped))
+        #expect(session.notice == "Đã lưu trang 1 của GT. Đã cắt theo giấy.")
+    }
+
+    @Test func smallCropWarnsAboutSharpness() async throws {
+        let session = try await run(PagePayload(jpeg: bytes, width: 500, height: 800, crop: .cropped))
+        #expect(session.notice == "Đã lưu trang 1 của GT. Đã cắt theo giấy, còn 0,4 MP. Nên đưa iPhone gần giấy hơn.")
+    }
+}

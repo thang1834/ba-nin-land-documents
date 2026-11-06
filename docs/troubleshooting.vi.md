@@ -15,6 +15,7 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 - **Chưa có quyền camera:** bật SmartDoc Scanner trong System Settings → Privacy & Security → Camera.
 - **Mất hình giữa chừng:** các trang đã báo lưu vẫn an toàn. Mở khóa iPhone có thể làm camera tạm dừng; khóa lại hoặc kiểm tra cáp, app nối lại đúng thiết bị đó. App không tự đổi sang camera khác.
 - **Ảnh chưa lưu được:** nút Chụp khóa lại để giữ đúng thứ tự trang. Nhấn **Thử lại**. Đóng cửa sổ thì ảnh chuyển sang thông báo đỏ ở cửa sổ chính.
+- **Trang còn cả nền bàn:** đọc dòng thông báo để biết lý do, rồi nhấn **Cắt lại**, kéo bốn góc vào mép giấy. Không cần chụp lại.
 - **Ảnh mờ hoặc báo ảnh thấp:** chiếu sáng đều, đưa giấy kín khung hơn, hoặc dùng Scan Documents cho GCN.
 
 ## Quét căn cước mà app xếp vào GCN

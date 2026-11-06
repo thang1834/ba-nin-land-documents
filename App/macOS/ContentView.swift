@@ -451,6 +451,7 @@ struct CaseDetailView: View {
     @State private var confirmDelete = false
     @State private var confirmDeletePage = false
     @State private var confirmClearGT = false
+    @State private var cropTarget: CropTarget?
     @FocusState private var serialFocused: Bool
 
     private var kind: DocumentKind { model.viewedKind }
@@ -500,6 +501,7 @@ struct CaseDetailView: View {
                 document = preview
                 pageIndex = min(pageIndex, max((document?.pageCount ?? 1) - 1, 0))
             }
+            .sheet(item: $cropTarget) { CropEditor(target: $0) }
             .confirmationDialog("Bỏ GT của hồ sơ này?", isPresented: $confirmClearGT) {
                 Button("Bỏ GT", role: .destructive) { model.clearGT(record) }
                 Button("Hủy", role: .cancel) {}
@@ -582,27 +584,51 @@ struct CaseDetailView: View {
 
     private func toolbar(_ record: CaseRecord) -> some View {
         HStack(spacing: 8) {
+            // Cửa sổ hẹp thì chỉ còn biểu tượng, không để chữ bị cắt cụt.
+            ViewThatFits(in: .horizontal) {
+                pageTools(record).labelStyle(.titleAndIcon)
+                pageTools(record).labelStyle(.iconOnly)
+            }
+            Spacer(minLength: 8)
+            if document != nil {
+                Text("Trang \(pageIndex + 1)/\(record.pages(kind).count)").font(.callout).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            }
+            Button(role: .destructive) { confirmDelete = true } label: { Text("Xóa hồ sơ") }
+                .fixedSize()
+        }
+        .disabled(document == nil)
+        .padding(10)
+    }
+
+    private func pageTools(_ record: CaseRecord) -> some View {
+        HStack(spacing: 8) {
             Button { if let page = currentPage(record) { model.rotate(record, kind: kind, page: page) } } label: {
                 Label("Xoay", systemImage: "rotate.right")
             }
+            .help("Xoay")
             Button { if let page = currentPage(record) { model.beginRecapture(record, kind: kind, page: page) } } label: {
                 Label("Quét lại trang", systemImage: "arrow.clockwise")
             }
+            .help("Quét lại trang")
+            Button {
+                if let page = currentPage(record), let batch = model.currentBatch {
+                    cropTarget = CropTarget(batchID: batch.id, caseID: record.id, kind: kind, page: page)
+                }
+            } label: {
+                Label("Cắt lại", systemImage: "crop")
+            }
+            .disabled(currentPage(record)?.canRecrop != true)
+            .help("Chỉnh vùng cắt, hoặc về ảnh gốc. Bản quét PDF từ Scan Documents không cần cắt lại.")
             Button(role: .destructive) { confirmDeletePage = true } label: {
                 Label("Xóa trang", systemImage: "trash")
             }
+            .help("Xóa trang")
             if kind == .gt {
                 Button(role: .destructive) { confirmClearGT = true } label: { Text("Bỏ GT") }
             }
             moveMenu(record)
-            Spacer()
-            if document != nil {
-                Text("Trang \(pageIndex + 1)/\(record.pages(kind).count)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Button(role: .destructive) { confirmDelete = true } label: { Text("Xóa hồ sơ") }
         }
-        .disabled(document == nil)
-        .padding(10)
+        .fixedSize()
     }
 }
 

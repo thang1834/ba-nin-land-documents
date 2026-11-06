@@ -12,6 +12,10 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Không tự chọn camera ngoài iPhone | Mất iPhone mà đổi âm thầm sang camera Mac sẽ tạo ảnh sai |
 | Kích thước ảnh lấy từ format đang chạy ngay lúc chụp | Phiên chụp có thể tự đổi format; yêu cầu sai kích thước làm framework dừng app |
 | Không tự chụp khi giấy đổi | Chưa cần trong đợt này; người dùng chủ động bấm |
+| Nhận thẻ bằng bộ nhận hình chữ nhật, kiểm mép trên ảnh | Bộ nhận tài liệu tin cậy thấp với thẻ nhỏ và có lúc trả tứ giác sai |
+| Có nhiều vật giống giấy thì giữ toàn ảnh | Tự chọn một vật có thể bỏ mất giấy cần giữ |
+| Giữ ảnh toàn khung khi đã cắt, không xuất | Hoàn tác được, cắt lại không cần chụp lại |
+| Cắt theo giấy tự bật lại mỗi lần mở camera | Tắt từ lần trước dễ bị quên; đã có ảnh gốc nên bật an toàn |
 | Không backend, không Python/OpenCV | Framework Apple đã đủ; luồng tài liệu không cần mạng |
 | Chỉ trang 1 GCN cấp tên | Người dùng chốt. Trang nội dung có mã khác |
 | Tiền tố một chữ luôn cần xác nhận | Mọi ca đọc sai đều ở nhóm này, số phiếu không tách được |

@@ -53,6 +53,20 @@ struct GTSource: Identifiable, Hashable {
     }
 }
 
+/// Trang đang mở trong Cắt lại.
+struct CropTarget: Identifiable {
+    var id: UUID { page.id }
+    let batchID: UUID
+    let caseID: UUID
+    let kind: DocumentKind
+    let page: PageRecord
+}
+
+struct CropDraft {
+    let image: CGImage
+    let analysis: CropAnalysis
+}
+
 struct AppAlert: Identifiable {
     let id = UUID()
     let title: String
@@ -482,6 +496,61 @@ final class AppModel: ObservableObject {
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
         default: return nil
         }
+    }
+
+    // MARK: Cắt lại
+
+    /// Ảnh toàn khung xoay đúng như đang hiển thị, kèm gợi ý vùng cắt.
+    func cropDraft(for target: CropTarget) async -> CropDraft? {
+        let url = await store.baseURL(batchID: target.batchID, page: target.page)
+        let turn = target.page.rotation
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let image = ImageTools.loadImage(url: url, maxEdge: 8192), let shown = ImageTools.rotated(image, degrees: turn) else {
+                    return continuation.resume(returning: nil)
+                }
+                continuation.resume(returning: CropDraft(image: shown, analysis: DocumentCrop.analyze(shown)))
+            }
+        }
+    }
+
+    /// `quad` tính trên ảnh đang hiển thị. Ảnh cắt được lưu theo chiều gốc, độ xoay của trang giữ nguyên.
+    func recrop(_ target: CropTarget, quad: CropQuad) async -> Bool {
+        let url = await store.baseURL(batchID: target.batchID, page: target.page)
+        let base = quad.rotated(clockwise: 360 - target.page.rotation)
+        do {
+            let image: PagePayload = try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try ScanImport.recropped(base: url, quad: base) })
+                }
+            }
+            let result = try await store.recropPage(batchID: target.batchID, caseID: target.caseID, kind: target.kind,
+                                                    pageID: target.page.id, basedOn: target.page.file, image: image)
+            finishCropChange(result, target)
+            say("Đã cắt lại trang.")
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
+    func restoreOriginal(_ target: CropTarget) async -> Bool {
+        do {
+            let result = try await store.restoreOriginal(batchID: target.batchID, caseID: target.caseID,
+                                                         kind: target.kind, pageID: target.page.id)
+            finishCropChange(result, target)
+            say("Đã về ảnh gốc.")
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
+    private func finishCropChange(_ result: ScanCommit, _ target: CropTarget) {
+        replace(result.batch)
+        if result.needsReading { startReading(batchID: target.batchID, caseID: target.caseID) }
     }
 
     // MARK: Dùng lại GT
