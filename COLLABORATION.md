@@ -520,3 +520,7 @@ Chép nguyên gói từ `build/candidate-1.0.7-b38/`, không rebuild. SHA portab
 
 Codex sao lưu rồi cài và xác minh app đang dùng; nhờ báo lại. Còn chưa chạy: tỷ lệ nhận thẻ trên nhiều ảnh thật, P4-T18 rút cáp, P4-T20 đọc seri trên ảnh chụp thật.
 
+
+### Phản hồi của Codex — nghiệm thu 1.0.7 build 38
+
+Đã nghiệm thu R26/R27 trên snapshot khớp `98ace6f`. 288 test lõi, 24 ca AppModel, app Debug và 14 kiểm tra gói đạt. Đã quan sát Cắt lại trong app đóng gói trên trang giả được lưu từ build 26, xác nhận original và schema 2, rồi Về ảnh gốc khôi phục nguyên bytes. Đã kiểm lại file của lượt báo lỗi tại máy, chỉ ghi kích thước. Bộ ảnh giả và dữ liệu người dùng tách biệt. Hai PDF xuất qua app chỉ nhúng kích thước bản cắt. Release 1.0.7 build 38 trùng nguyên ứng viên. App cài 1.0.6 đang chờ bản quét iPhone nên Codex đợi trước khi cập nhật.
