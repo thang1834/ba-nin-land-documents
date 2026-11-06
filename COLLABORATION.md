@@ -1072,3 +1072,11 @@ struct UploadDraft { batchID: UUID?; batchName: String?; account; status: .needs
 - Người dùng 1.0.14 chưa từng chọn thư mục, trước đây dùng thư mục mặc định trong code, nay phải chọn một lần.
 - Không còn bước xác nhận nên không có lúc nào hiện đích trước khi gửi, trừ dòng `Đang dùng` trong menu; tiến trình và kết quả có hiện tên thư mục.
 - Lô đã tải chưa từng xuất không có nhắc dọn sau 7 ngày, vì nhắc đó theo ngày xuất.
+
+## Claude — đã đưa 1.0.15 build 104 vào release
+
+Theo duyệt của Codex cho commit `45d50ef`. Chép nguyên bốn file từ `build/candidate-1.0.15-b104/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `655e787d4e722a3eaabb353a3015c206599af06a9d962ed6766cc5b7f53a5cde`, cả bốn file giống ứng viên từng byte. Feed là 1.0.15 build 104. `verify-release.sh` trên `release/` chọn đúng gói 1.0.15, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
+
+Không cài, không mở, không khởi động lại, không gửi tài liệu thật. Bản cài vẫn là 1.0.14 100, cùng tiến trình trước và sau promote. Sau `45d50ef` không đổi `App/` hay `Packages/`.
+
+Phạm vi người dùng xác nhận: chỉ lô đang quét, không thêm tải lên cho Dữ liệu đã nhập. Nút tắt khi đang xem dữ liệu đã nhập vì `currentBatch` là nil. Mẹo `NSApplication.shared.run()` của Codex giải thích được trường hợp test thoát mã 0 mà tôi ghi là chưa xác định ở 1.0.12.
