@@ -782,7 +782,7 @@ public struct ImportedLot: Codable, Identifiable, Hashable, Sendable {
     public var schema: Int; public let id: UUID; public var name: String
     public let createdAt: Date; public var updatedAt: Date; public var files: [ImportedFile]
 }
-public struct ImportLoadResult: Sendable { public let lots: [ImportedLot]; public let damaged: [URL] }
+public struct ImportLoadResult: Sendable { public let lots: [ImportedLot]; public let damaged: [URL]; public let problem: String? }
 
 public struct ImportPlan: Sendable {
     public enum Kind: Sendable { case folder, zip, loose }
@@ -802,16 +802,16 @@ public actor ImportLibrary {
     public typealias Fault = @Sendable (String) throws -> Void
     public static let looseLotName = "PDF rời"
     public static let minimumFreeBytes: Int64
-    public init(root: URL) throws
+    public init(root: URL)                                         // không đụng đĩa, không ném lỗi
     public func loadAll() -> ImportLoadResult
     public func filesFolder(lotID: UUID) -> URL
     public func importFolder(_ folder: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> ImportReport
-    public func setFaultInjector(_ fault: Fault?)                  // điểm: stage, beforeMove, beforeManifest, afterManifest
+    public func setFaultInjector(_ fault: Fault?)                  // điểm: stage, stageZip, beforeMove, beforeManifest, afterManifest
     public func setAvailableCapacity(_ value: (@Sendable () -> Int64?)?)  // chỉ test
 }
 ```
 
-**App, `AppModel`:** `library: ImportLibrary`, `importedLots: [ImportedLot]`, `isImporting`, `importProgress`, `importOldData(from: URL) async -> ImportReport?`, `showImportPanel()`, `SidebarItem.imported(UUID)`, `currentLot: OpenedLot?`, `OpenedLot.looseID(_:)`. Thư viện ở `<supportRoot>/Imported`, tức `SMARTDOC_ROOT/Imported` trong harness.
+**App, `AppModel`:** `library: ImportLibrary`, `importedLots: [ImportedLot]`, `libraryProblem: String?`, `isImporting`, `importProgress`, `importOldData(from: URL) async -> ImportReport?`, `showImportPanel()`, `SidebarItem.imported(UUID)`, `currentLot: OpenedLot?`, `OpenedLot.looseID(_:)`. Thư viện ở `<supportRoot>/Imported`, tức `SMARTDOC_ROOT/Imported` trong harness.
 
 **Trên đĩa:** `Imported/lots/<uuid>/lot.json` + `files/*.pdf`, `Imported/.staging/`.
 
@@ -825,6 +825,8 @@ public actor ImportLibrary {
 - PDF hỏng, không có trang hoặc có mật khẩu: `unreadable`, kiểm trên bản đã chép. ZIP hỏng, mã hóa, không có PDF: `skippedZips`. Cả hai không làm dừng lượt nhập.
 - Chốt theo từng lô: chép vào staging kèm F_FULLFSYNC, đổi tên vào `files/`, thay `lot.json` nguyên tử sau cùng. Trước mỗi lô kiểm dung lượng; thiếu thì dừng, `stoppedByStorage = true`, lô đang làm không để lại gì, các lô đã chốt giữ nguyên, nhập lại sẽ tiếp tục đúng chỗ thiếu.
 - `loadAll` dọn staging và file không có trong manifest, chỉ khi manifest đọc được. Manifest hỏng, schema mới hơn, `id` không khớp thư mục hoặc tên file có đường dẫn: giữ nguyên thư mục, báo `damaged`.
+- Đường trong thư viện kiểm bằng `lstat`, không theo symlink. `lots/<uuid>`, `lot.json`, `files` hoặc file trong manifest là symlink hay loại khác: `damaged`, không đụng. `Imported`, `lots`, `.staging` không phải thư mục thật: `problem` khác nil, `importFolder` ném `SmartDocError.libraryUnavailable`, không tạo hay xóa gì; sửa đường dẫn rồi nhập lại là thử lại. `importFolder` luôn đọc lại đĩa trước khi chạy và kiểm lại ngay trước khi ghi.
+- Scanner chỉ nhận file thường. Nguồn mở bằng `O_NOFOLLOW | O_NONBLOCK`. ZIP được chép vào staging rồi mới giải nén, không đọc thẳng từ nguồn.
 - Không lưu đường dẫn nguồn. Đánh dấu không sao lưu như `BatchStore`. Không chạy đọc lại seri bằng OCR trên dữ liệu đã nhập.
 
 **Đề xuất ca test của Codex:** cây giả có lô tên chuẩn, lô tên kiểu cũ, ZIP trùng thư mục, ZIP hỏng, PDF tên tự do ở gốc, thư mục không có PDF và PDF giả mạo; nhập lại; đổi tên nguồn rồi nhập lại; xóa nguồn rồi `loadAll`; lỗi ở từng điểm fault; thiếu dung lượng; hai file khác tên cùng byte; cùng tên khác nội dung; hai lô chung GT mỗi lô có GCN riêng; hai lô giống hệt nhau.

@@ -35,7 +35,14 @@ Muốn giữ khổ trang như cũ: mở trang, nhấn mũi tên ở **Chuyển**
 
 ## Không thấy nút Xuất lô, Tải lên Drive
 
-Từ 1.0.11 các nút **Lô mới**, **Mở lô**, **Xuất lô**, **Tải lên Drive** và **Cập nhật** nằm cố định ở cuối thanh bên trái. Nếu thanh bên đang ẩn, nhấn nút thanh bên cạnh ba nút đóng, thu nhỏ, phóng to của cửa sổ.
+Từ 1.0.11 các nút chính nằm cố định ở cuối thanh bên trái, gồm **Lô mới**, **Mở lô**, **Xuất lô**, **Tải lên Drive** và **Cập nhật**. Nếu thanh bên đang ẩn, nhấn nút thanh bên cạnh ba nút đóng, thu nhỏ, phóng to của cửa sổ.
+
+## Nhập dữ liệu cũ
+
+- **Báo không đủ dung lượng:** phần đã nhập vẫn giữ nguyên. Giải phóng dung lượng rồi nhập lại, app tiếp tục phần còn thiếu, không tạo bản trùng.
+- **Có file bị bỏ qua:** app chỉ nhận PDF mở được và ZIP đọc được. PDF có mật khẩu, PDF hỏng, file loại khác và thư mục không có PDF đều bị bỏ qua và được đếm trong thông báo.
+- **Thấy tên kiểu `(bản 2)`:** file cùng tên nhưng khác nội dung với bản đã có. App giữ cả hai, bản này nằm ở nhóm **PDF rời**.
+- **Thanh bên báo Chưa dùng được dữ liệu đã nhập:** thư mục thư viện có vấn đề, lô đang quét không bị ảnh hưởng. Hết lỗi thì nhấn **Nhập dữ liệu cũ** lại để thử.
 
 ## Quét lên nhầm hồ sơ
 
@@ -87,10 +94,11 @@ Mức quyền trong Cài đặt:
 | Dữ liệu | Vị trí |
 | --- | --- |
 | Lô đang làm | `~/Library/Application Support/SmartDocScanner/Batches` |
+| Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
 | Thư mục nhận từ Finder | `~/Documents/SmartDoc/Nhận từ iPhone` |
 | Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |
 | Phiên tải lên dở | `~/Library/Application Support/SmartDocScanner/Drive` |
 | Quyền đăng nhập Google | Keychain |
 
-Thư mục lô đang làm không vào Time Machine.
+Thư mục lô đang làm và dữ liệu đã nhập không vào Time Machine. Hãy giữ bản gốc của dữ liệu cũ.

@@ -23,7 +23,7 @@ private final class HiddenWindow: NSWindow {
 }
 
 private enum Row: Int, CaseIterable {
-    case newBatch, open, export, upload, update
+    case newBatch, open, importOld, export, upload, update
 }
 
 @Suite(.serialized) struct AppSidebarActionsTests {
@@ -270,7 +270,7 @@ private enum Row: Int, CaseIterable {
         let window = try await openWindow(model)
         defer { window.orderOut(nil) }
 
-        let always: Set<Row> = [.newBatch, .open, .update]
+        let always: Set<Row> = [.newBatch, .open, .importOld, .update]
         func expectEnabled(_ extra: Set<Row>, _ note: Comment) async throws {
             try await pump(window)
             #expect(try enabledRows(window, model) == always.union(extra), note)
@@ -293,6 +293,15 @@ private enum Row: Int, CaseIterable {
         try await expectEnabled([], "Đang tải lên")
         drive.isUploading = false
         try await expectEnabled([.export, .upload], "Trở lại sau khi xong")
+
+        model.isImporting = true
+        try await pump(window)
+        #expect(try enabledRows(window, model) == [.newBatch, .open, .update, .export, .upload], "Đang nhập dữ liệu cũ")
+        model.isImporting = false
+        model.updateInProgress = true
+        try await pump(window)
+        #expect(try enabledRows(window, model) == [.newBatch, .open, .update, .export, .upload], "Đang cập nhật")
+        model.updateInProgress = false
     }
 
     @MainActor @Test func buttonsRunTheSameCommandsAndKeepTheSelection() async throws {

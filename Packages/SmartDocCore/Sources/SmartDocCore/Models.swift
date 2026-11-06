@@ -299,6 +299,7 @@ public enum SmartDocError: LocalizedError, Equatable {
     case noOriginal
     case sameCase
     case damagedManifest
+    case libraryUnavailable
     case destinationExists(String)
     case exportRollbackIncomplete(String)
 
@@ -321,6 +322,7 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .noOriginal: return "Trang này chưa bị cắt nên không có ảnh gốc để quay về."
         case .sameCase: return "Không thể dùng lại GT của chính hồ sơ này."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."
+        case .libraryUnavailable: return "Chưa dùng được thư viện dữ liệu cũ. Lô đang quét không bị ảnh hưởng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
         case .exportRollbackIncomplete(let p): return "Xuất lô lỗi và chưa trả được bản cũ về chỗ. Bản cũ vẫn còn tại: \(p)"
         }

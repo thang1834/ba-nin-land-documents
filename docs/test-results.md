@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 411 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 456 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -226,6 +226,27 @@ Nguyên nhân nút »: `.labelStyle(.titleAndIcon)` trên cả `NavigationSplitV
 Trên code cũ bộ này đỏ 30 lỗi; 7 đột biến đều bị bắt, gồm đặt lại kiểu nhãn trên split view, bỏ từng điều kiện tắt, đổi lệnh, chữ quá dài, đưa nút vào lại vùng cuộn.
 
 **Chưa kiểm:** không bấm **Mở lô** vì mở hộp thoại, không xuất thành công vì Finder nhảy lên trước, không chạm Drive thật. Lệnh của ba đường này giữ nguyên từ toolbar. Ảnh tại `review-tests/ui-1.0.11/`; `cacheDisplay` không chụp được hàng trong danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống, số hàng đã kiểm qua bảng.
+
+## Nhập dữ liệu cũ (1.0.12)
+
+Chỉ dùng dữ liệu giả. Với `cds_bn` chỉ đếm tên và đuôi file để thiết kế, không đọc nội dung, không nhập.
+
+| Trường hợp | Kết quả |
+| --- | --- |
+| Lô tên chuẩn, tên kiểu cũ, ZIP trùng thư mục, PDF tự do ở gốc, thư mục không có PDF | Đúng số liệu, ZIP gộp vào lô cùng tên |
+| Nhập lại, đổi tên nguồn rồi nhập lại, nguồn đã xóa | Không nhân bản, thư viện mở đủ |
+| Hai lô chung GT, mỗi lô có GCN riêng | Lô nào cũng đủ GCN và GT |
+| Hai file khác tên cùng byte; cùng tên khác nội dung | Giữ cả hai, bản đã có không đổi, nhập lại không sinh bản 3 |
+| Lỗi ở từng điểm trước khi chốt, thiếu dung lượng, hết chỗ khi đang chép | Lô đang làm không để lại gì, lô đã chốt còn nguyên, nhập lại được |
+| Symlink ở `lots/<uuid>`, `files`, `lot.json`, file trong manifest, `.staging`, `lots` | Không dọn, không ghi qua link, kể cả khi bị thay giữa lượt |
+| `Imported` là file có sẵn hoặc link hỏng | App vẫn mở, quét vẫn chạy, sửa xong nhập lại được |
+| FIFO trong nguồn, nguồn bị thay bằng FIFO sau khi quét | Bỏ qua, không treo |
+| Mở GCN, GT, PDF rời từ thư viện | Mỗi tài liệu bắt đầu ở trang 1, một lần bấm tăng đúng một trang |
+| Màn hình quét đổi GCN sang GT khi đang ở trang 2 | Về trang 1, lỗi này có từ trước và đã sửa ở `PDFKitView` |
+
+Mỗi chốt an toàn đã được thử gỡ riêng và test đỏ đúng chỗ: 5 quy tắc đồng bộ trang, đọc ZIP từ bản chép, không theo symlink, kiểm trước khi ghi, FIFO, chống trùng theo lô.
+
+**Chưa kiểm:** bấm nút mở `NSOpenPanel` thật, nhập trên ổ ngoài thật, nhập dữ liệu thật. Ở harness, mở cửa sổ thứ hai sau khi bật `NSApplication` và trợ năng làm trình chạy test dừng run loop chính rồi thoát mã 0, chưa rõ ai gọi dừng; app thật không đi qua đường này, và bộ test được chạy riêng từng tiến trình.
 
 ## Tải lên Drive
 

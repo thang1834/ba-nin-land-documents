@@ -24,6 +24,7 @@ struct FailedScan: Identifiable {
 enum SidebarItem: Hashable {
     case batch(UUID)
     case report(URL)
+    case imported(UUID)
 }
 
 struct OpenedLot: Identifiable {
@@ -35,6 +36,17 @@ struct OpenedLot: Identifiable {
     var temporary: Bool
     var verified = 0
     var verifying = false
+    /// Nằm trong thư viện dữ liệu cũ: giữ lâu dài, xem được cả PDF rời.
+    var isImported = false
+
+    /// Mã của PDF rời trong danh sách. Mã hồ sơ viết hoa, không trùng được tiền tố này.
+    static func looseID(_ name: String) -> String { "pdf-roi:" + name }
+
+    /// File ứng với mã đang chọn, nếu đó là PDF rời của lô đã nhập.
+    func looseFile(_ id: String?) -> URL? {
+        guard isImported, let id, report.otherFiles.contains(where: { Self.looseID($0) == id }) else { return nil }
+        return folder.appendingPathComponent(String(id.dropFirst(Self.looseID("").count)))
+    }
 }
 
 /// Hồ sơ có GT dùng lại được.
@@ -88,7 +100,13 @@ final class AppModel: ObservableObject {
     @Published var batches: [Batch] = []
     @Published var damagedCount = 0
     @Published var lots: [OpenedLot] = []
-    @Published var selection: SidebarItem?
+    @Published var selection: SidebarItem? {
+        didSet {
+            guard selection != oldValue, case .imported = selection else { return }
+            selectedReportCase = nil
+            prepareImportedLot()
+        }
+    }
     @Published var selectedCase: UUID? {
         didSet { if selectedCase != oldValue { viewedKind = currentCase?.preferredKind ?? .gcn } }
     }
@@ -100,6 +118,14 @@ final class AppModel: ObservableObject {
     @Published var alert: AppAlert?
     @Published var prompt: ExportPrompt?
     @Published var isExporting = false
+    @Published var importedLots: [ImportedLot] = []
+    @Published var damagedImportCount = 0
+    /// Lý do chưa dùng được thư viện. Lần nhập sau tự thử lại.
+    @Published var libraryProblem: String?
+    @Published var isImporting = false
+    @Published var importProgress = 0.0
+    /// Báo cáo của lô đã nhập, dựng khi mở lần đầu vì phải đọc từng PDF.
+    @Published private(set) var importedReports: [UUID: OpenedLot] = [:]
     @Published var exportProgress = 0.0
     @Published var isReceiving = false
     /// Bản quét chưa lưu được, theo thứ tự về. Chỉ bị bỏ khi thử lại thành công hoặc người dùng bỏ.
@@ -119,6 +145,7 @@ final class AppModel: ObservableObject {
     private(set) var deskUsesCamera = true
 
     let store: BatchStore
+    let library: ImportLibrary
     lazy var deskCamera = DeskCameraController()
     private let openedRoot: URL
     private let ocrQueue = OperationQueue()
@@ -136,7 +163,7 @@ final class AppModel: ObservableObject {
 
     /// Đang quét, xuất lô, hoặc còn bản quét chưa lưu được: không được thay app lúc này.
     var isBusy: Bool {
-        isExporting || isReceiving || uploadInProgress || step != .idle || !failedScans.isEmpty || cameraMayBeOpen || desk != nil
+        isExporting || isImporting || isReceiving || uploadInProgress || step != .idle || !failedScans.isEmpty || cameraMayBeOpen || desk != nil
     }
 
     var failedScan: FailedScan? { failedScans.first }
@@ -184,6 +211,7 @@ final class AppModel: ObservableObject {
         let root = Self.supportRoot
         openedRoot = root.appendingPathComponent("Opened")
         store = try! BatchStore(root: root.appendingPathComponent("Batches"))
+        library = ImportLibrary(root: root.appendingPathComponent("Imported"))
         ocrQueue.maxConcurrentOperationCount = 2
         ocrQueue.qualityOfService = .userInitiated
         // Bản giải nén tạm của ZIP không giữ qua lần mở sau.
@@ -194,6 +222,7 @@ final class AppModel: ObservableObject {
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
         Task { await self.reload(selectCurrent: true) }
+        Task { await self.reloadLibrary() }
         inbox = InboxWatcher(folder: inboxFolder) { [weak self] url in self?.receiveFromInbox(url) ?? false }
     }
 
@@ -221,6 +250,13 @@ final class AppModel: ObservableObject {
     var currentLotIndex: Int? {
         guard case .report(let url) = selection else { return nil }
         return lots.firstIndex { $0.folder == url }
+    }
+
+    /// Lô đang xem, mở tạm hoặc đã nhập.
+    var currentLot: OpenedLot? {
+        if let index = currentLotIndex { return lots[index] }
+        if case .imported(let id) = selection { return importedReports[id] }
+        return nil
     }
 
     var currentCase: CaseRecord? {
@@ -985,6 +1021,89 @@ final class AppModel: ObservableObject {
         lots.removeAll { $0.folder == lot.folder }
         if lot.temporary { try? FileManager.default.removeItem(at: lot.folder) }
         if case .report(lot.folder) = selection { selection = batches.first.map { .batch($0.id) } }
+    }
+
+    // MARK: Dữ liệu cũ
+
+    func reloadLibrary() async {
+        let result = await library.loadAll()
+        importedLots = result.lots
+        damagedImportCount = result.damaged.count
+        libraryProblem = result.problem
+    }
+
+    func showImportPanel() {
+        guard !isImporting else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Nhập"
+        panel.message = "Chọn một thư mục lô, hoặc thư mục chứa nhiều lô. App chép PDF vào thư viện riêng, thư mục gốc không đổi."
+        if panel.runModal() == .OK, let url = panel.url {
+            Task { await importOldData(from: url) }
+        }
+    }
+
+    /// Trả nil nếu không chạy được; lỗi đã báo cho người dùng.
+    @discardableResult
+    func importOldData(from folder: URL) async -> ImportReport? {
+        guard !isImporting, !updateInProgress else { return nil }
+        isImporting = true
+        importProgress = 0
+        defer { isImporting = false }
+        let report: ImportReport
+        do {
+            report = try await library.importFolder(folder) { value in
+                Task { @MainActor in AppModel.shared.importProgress = value }
+            }
+        } catch {
+            show(error)
+            await reloadLibrary()
+            return nil
+        }
+        await reloadLibrary()
+        report.lotIDs.forEach { importedReports[$0] = nil }
+        if let first = report.lotIDs.first { selection = .imported(first) }
+        prepareImportedLot()
+        alert = AppAlert(title: Self.importTitle(report), message: Self.importSummary(report))
+        return report
+    }
+
+    static func importTitle(_ report: ImportReport) -> String {
+        if report.failure != nil { return "Nhập dữ liệu dừng giữa chừng" }
+        return report.filesAdded > 0 ? "Đã nhập dữ liệu cũ" : "Không có dữ liệu mới"
+    }
+
+    static func importSummary(_ report: ImportReport) -> String {
+        var lines = ["Nhập mới \(report.filesAdded) PDF vào \(report.lotsAdded + report.lotsUpdated) lô."]
+        if report.duplicates > 0 { lines.append("\(report.duplicates) PDF đã có, không chép lại.") }
+        if report.renamed > 0 { lines.append("\(report.renamed) PDF trùng tên nhưng khác nội dung, giữ cả hai và đặt tên mới.") }
+        if report.unreadable > 0 { lines.append("\(report.unreadable) PDF không mở được, đã bỏ qua.") }
+        if report.skippedZips > 0 { lines.append("\(report.skippedZips) ZIP không dùng được, đã bỏ qua.") }
+        if report.skippedFiles > 0 { lines.append("\(report.skippedFiles) file không phải PDF, đã bỏ qua.") }
+        if report.skippedFolders > 0 { lines.append("\(report.skippedFolders) thư mục không có PDF, đã bỏ qua.") }
+        if report.stoppedByStorage {
+            lines.append("Đã dừng vì Mac không đủ dung lượng. Phần đã nhập vẫn giữ nguyên. Hãy giải phóng dung lượng rồi nhập lại, app sẽ tiếp tục phần còn thiếu.")
+        } else if let failure = report.failure {
+            lines.append("Đã dừng vì lỗi: \(failure) Phần đã nhập vẫn giữ nguyên, nhập lại để tiếp tục.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func prepareImportedLot() {
+        guard case .imported(let id) = selection, importedReports[id] == nil,
+              let lot = importedLots.first(where: { $0.id == id }) else { return }
+        let library = library
+        Task {
+            let folder = await library.filesFolder(lotID: id)
+            do {
+                let report = try await Task.detached { try BatchValidator.validate(folder: folder) }.value
+                // Lô có thể vừa nhận thêm file trong lúc đọc.
+                guard importedLots.first(where: { $0.id == id })?.updatedAt == lot.updatedAt else { return }
+                importedReports[id] = OpenedLot(folder: folder, name: lot.name, report: report, temporary: false, isImported: true)
+            } catch { show(error) }
+        }
     }
 
     // MARK: Thông báo

@@ -20,8 +20,10 @@ struct ContentView: View {
             Group {
                 if model.currentBatch != nil {
                     BatchView()
-                } else if model.currentLotIndex != nil {
+                } else if model.currentLot != nil {
                     LotView()
+                } else if case .imported = model.selection {
+                    ProgressView("Đang mở lô…")
                 } else {
                     ContentUnavailableView("Chọn một lô", systemImage: "tray.2")
                 }
@@ -86,6 +88,14 @@ struct ContentView: View {
                 .padding(24)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             }
+            if model.isImporting {
+                VStack(spacing: 10) {
+                    ProgressView(value: model.importProgress).frame(width: 220)
+                    Text("Đang nhập dữ liệu cũ…")
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
             if drive.isUploading { DriveProgressView() }
         }
     }
@@ -116,6 +126,8 @@ struct SidebarActions: View {
         VStack(spacing: 6) {
             action("Lô mới", "plus") { model.newBatch() }
             action("Mở lô", "folder") { model.showOpenPanel() }
+            action("Nhập dữ liệu cũ", "tray.and.arrow.down") { model.showImportPanel() }
+                .disabled(model.isImporting || model.updateInProgress)
             action("Xuất lô", "square.and.arrow.up") { model.exportCurrent() }
                 .disabled(model.currentBatch == nil || model.isExporting || drive.isUploading)
             action("Tải lên Drive", "icloud.and.arrow.up") { drive.requestUpload() }
@@ -201,9 +213,28 @@ struct SidebarView: View {
                     }
                 }
             }
-            if model.damagedCount > 0 {
+            if !model.importedLots.isEmpty {
+                Section("Dữ liệu đã nhập") {
+                    ForEach(model.importedLots) { lot in
+                        HStack {
+                            Label(lot.name, systemImage: "archivebox")
+                            Spacer()
+                            Text("\(lot.files.count)").foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .tag(SidebarItem.imported(lot.id))
+                    }
+                }
+            }
+            if let problem = model.libraryProblem {
                 Section {
-                    Label("\(model.damagedCount) lô bị hỏng, chưa mở được", systemImage: "exclamationmark.triangle")
+                    Label("Chưa dùng được dữ liệu đã nhập", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                        .help(problem)
+                }
+            }
+            if model.damagedCount + model.damagedImportCount > 0 {
+                Section {
+                    Label("\(model.damagedCount + model.damagedImportCount) lô bị hỏng, chưa mở được", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.red)
                 }
             }
@@ -467,7 +498,10 @@ struct PDFKitView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        coordinator.isApplying = true
+        defer { coordinator.isApplying = false }
         if view.document !== document {
             view.document = document
             view.autoScales = true
@@ -479,12 +513,23 @@ struct PDFKitView: NSViewRepresentable {
 
     final class Coordinator: NSObject {
         var parent: PDFKitView
+        /// Đang đưa state vào view. Gán tài liệu mới làm PDFView báo trang theo số trang cũ,
+        /// thông báo lúc này không phải người dùng lật trang.
+        var isApplying = false
         init(_ parent: PDFKitView) { self.parent = parent }
 
         @objc func pageChanged(_ note: Notification) {
-            guard let view = note.object as? PDFView, let page = view.currentPage, let doc = view.document else { return }
-            let index = doc.index(for: page)
-            if parent.pageIndex != index { DispatchQueue.main.async { self.parent.pageIndex = index } }
+            guard !isApplying, let view = note.object as? PDFView, let document = view.document,
+                  document === parent.document, let page = view.currentPage else { return }
+            let index = document.index(for: page)
+            let expected = parent.pageIndex
+            guard index != expected else { return }
+            // Ghi sau lượt cập nhật hiện tại. Bỏ nếu tài liệu, trang hoặc state đã đổi trong lúc chờ.
+            DispatchQueue.main.async {
+                guard view.document === document, self.parent.document === document,
+                      view.currentPage === page, self.parent.pageIndex == expected else { return }
+                self.parent.pageIndex = index
+            }
         }
     }
 }
@@ -722,13 +767,24 @@ struct LotView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        if let index = model.currentLotIndex {
-            let lot = model.lots[index]
+        if let lot = model.currentLot {
             VStack(spacing: 0) {
                 summary(lot)
                 Divider()
-                List(lot.report.cases, selection: $model.selectedReportCase) { item in
-                    ReportRow(item: item).tag(item.id)
+                List(selection: $model.selectedReportCase) {
+                    ForEach(lot.report.cases) { item in
+                        ReportRow(item: item).tag(item.id)
+                    }
+                    if lot.isImported, !lot.report.otherFiles.isEmpty {
+                        Section("PDF rời") {
+                            ForEach(lot.report.otherFiles, id: \.self) { name in
+                                Label(name, systemImage: "doc.richtext")
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .tag(OpenedLot.looseID(name))
+                            }
+                        }
+                    }
                 }
             }
             .navigationTitle(lot.name)
@@ -738,12 +794,16 @@ struct LotView: View {
     private func summary(_ lot: OpenedLot) -> some View {
         let report = lot.report
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 14) {
-                Label("\(report.okCount) đạt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Label("\(report.warningCount) cảnh báo", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                Label("\(report.errorCount) lỗi", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+            if lot.isImported, report.cases.isEmpty {
+                Label("\(report.otherFiles.count) PDF", systemImage: "doc.richtext").font(.headline.monospacedDigit())
+            } else {
+                HStack(spacing: 14) {
+                    Label("\(report.okCount) đạt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("\(report.warningCount) cảnh báo", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                    Label("\(report.errorCount) lỗi", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+                .font(.headline.monospacedDigit())
             }
-            .font(.headline.monospacedDigit())
             if lot.verifying {
                 ProgressView("Đang đọc lại số seri \(lot.verified)/\(report.cases.count)", value: Double(lot.verified), total: Double(max(report.cases.count, 1)))
                     .font(.callout)
@@ -784,25 +844,43 @@ struct LotDetailView: View {
     @State private var document: PDFDocument?
 
     private var item: CaseReport? {
-        guard let index = model.currentLotIndex else { return nil }
-        return model.lots[index].report.cases.first { $0.id == model.selectedReportCase }
+        model.currentLot?.report.cases.first { $0.id == model.selectedReportCase }
     }
 
-    private var url: URL? { kind == .gcn ? item?.gcn?.url : item?.gt?.url }
+    private var loose: URL? { model.currentLot?.looseFile(model.selectedReportCase) }
+
+    private var url: URL? { loose ?? (kind == .gcn ? item?.gcn?.url : item?.gt?.url) }
+
+    private var title: String? { item?.displayName ?? loose?.lastPathComponent }
+
+    /// PDFKitView hiện từng trang một, nên tài liệu nhiều trang cần nút chuyển.
+    private var pager: some View {
+        HStack(spacing: 12) {
+            Button { pageIndex -= 1 } label: { Label("Trang trước", systemImage: "chevron.left") }
+                .disabled(pageIndex == 0)
+            Text("Trang \(pageIndex + 1)/\(document?.pageCount ?? 0)").font(.callout.monospacedDigit())
+            Button { pageIndex += 1 } label: { Label("Trang sau", systemImage: "chevron.right") }
+                .disabled(pageIndex + 1 >= document?.pageCount ?? 0)
+        }
+        .labelStyle(.iconOnly)
+        .padding(8)
+    }
 
     var body: some View {
-        if let item {
+        if let title {
             VStack(spacing: 0) {
                 HStack {
-                    Text(item.displayName).font(.title3.monospaced())
+                    Text(title).font(.title3.monospaced()).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Picker("", selection: $kind) {
-                        Text("GCN").tag(DocumentKind.gcn)
-                        Text("GT").tag(DocumentKind.gt)
+                    if item != nil {
+                        Picker("", selection: $kind) {
+                            Text("GCN").tag(DocumentKind.gcn)
+                            Text("GT").tag(DocumentKind.gt)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 160)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 160)
                     if let url {
                         Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                             Label("Hiện trong Finder", systemImage: "folder")
@@ -812,9 +890,10 @@ struct LotDetailView: View {
                 .padding(12)
                 Divider()
                 if document == nil {
-                    ContentUnavailableView("Không có \(kind.rawValue)", systemImage: "doc")
+                    ContentUnavailableView(loose == nil ? "Không có \(kind.rawValue)" : "Không mở được PDF", systemImage: "doc")
                 } else {
                     PDFKitView(document: document, pageIndex: $pageIndex)
+                    if (document?.pageCount ?? 0) > 1 { pager }
                 }
             }
             .task(id: url) {
