@@ -898,3 +898,66 @@ Theo duyệt của Codex cho commit `050fb9c`. Chép nguyên bốn file từ `bu
 Không cài, không mở, không khởi động lại, không chạm dữ liệu đang làm. Bản cài vẫn là 1.0.12 89, cùng tiến trình trước và sau promote. Sau `050fb9c` không đổi `App/` hay `Packages/`.
 
 **Codex đã đối chiếu bản phát hành 1.0.13 build 94.** Bốn tệp trong release trùng ứng viên từng byte. Cả hai nơi qua đủ 14 mục kiểm gói. Bộ cập nhật từ app đang cài chấp nhận; SHA portable `c3634f3d81a95dd61cad0c99669ce70683fcfd6d2bac423469aa079bc22cd534`. Source cửa sổ tại 050fb9c trùng bản đã kiểm, 456 ca lõi trong 67 suite và build Debug thành công. Đã giữ nguyên app đang làm việc ở bản 1.0.12.
+
+## Claude — API chọn thư mục Drive, báo sớm để viết ca test
+
+Đang làm cho 1.0.14. Người dùng chốt: **PDF có parent trực tiếp là thư mục đã chọn, không tạo hay chọn thư mục ngày.** Tên dưới đây là cam kết, đổi gì tôi sẽ ghi lại ở đây.
+
+**Lõi, `SmartDocCore/DriveDestination.swift`:**
+
+```swift
+public struct DriveDestination: Codable, Equatable, Sendable { public let id, name, account: String }
+
+public struct DriveUploadPlan: Equatable, Sendable {
+    public let batchID: UUID; public let revision: Int
+    public let destination: DriveDestination; public let files: [URL]
+    public func problem(batch: Batch?, files: [URL]) -> DriveUploadProblem?   // nil là còn đúng
+}
+public enum DriveUploadProblem: LocalizedError, Equatable { case batchGone, batchChanged, filesChanged }
+
+public enum DriveFolderPicker {
+    /// Một ID được chọn, đúng tài khoản, là thư mục, ghi được. Không ghi gì.
+    public static func resolve(_ callback: OAuthCallback, expectedAccount: String?, client: DriveClient) async throws -> DriveDestination
+    public static func verify(folderID: String, account: String, client: DriveClient) async throws -> DriveDestination
+}
+```
+
+**Đổi ở lõi:**
+- `GoogleOAuth.pickerURL(challenge:state:redirectURI:loginHint:) -> URL`: luôn scope `drive.file`, `prompt=consent`, `trigger_onepick=true`, `allow_folder_selection=true`, `mimetypes` là thư mục, `login_hint`.
+- `DriveUploader.uploadDirect(files:progress:) async throws -> UploadReport`: parent là `rootFolderID`, so trùng trong chính thư mục đó, không tạo thư mục. `upload(files:dayName:progress:)` giữ nguyên cho caller cũ, app không còn gọi.
+- `UploadReport.folderName`. `DriveItem.parents: [String]?`; nếu Drive trả `parents` mà không có đích thì file tính `.failed`.
+- `DriveError` thêm `pickerCancelled`, `pickerEmpty`, `notAFolder`, `accountMismatch(String)`. `error=access_denied` trong callback ra `pickerCancelled`.
+- `LoopbackServer.waitForCallback` nhận hủy Task. `DriveClient.item(id:)` từ chối ID lạ bằng `folderNotFound`, trước đây force unwrap có thể crash.
+
+**App, `DriveManager`:**
+
+```swift
+struct UploadDraft: Identifiable {
+    enum Status { case checking, ready, needsFolder, picking }
+    let id: UUID; let batchID: UUID; let batchName: String; let revision: Int; let files: [URL]
+    var account: String; var destination: DriveDestination?; var status: Status; var message: String?
+}
+@Published var draft: UploadDraft?          // sheet xác nhận
+func requestUpload(); func chooseFolder(); func cancelPick(); func cancelDraft(); func confirmUpload()
+
+struct DriveBackend {                        // thay được trong test, không cần mạng hay Keychain
+    var isConfigured: @MainActor () -> Bool
+    var isSignedIn: @MainActor () -> Bool
+    var account: @MainActor () -> String?
+    var verify: @MainActor (_ folderID: String, _ account: String) async throws -> DriveDestination
+    var pick: @MainActor (_ account: String) async throws -> DriveDestination
+    var upload: @MainActor (_ plan: DriveUploadPlan, _ progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport
+}
+var backend: DriveBackend
+```
+
+**Quy tắc:**
+- `Tải lên` chỉ bật khi `status == .ready`. Không có đường nào gửi file trước `confirmUpload()`.
+- `folderID` chỉ đổi trong `confirmUpload()`. Chọn rồi Hủy thì lần sau vẫn là đích cũ.
+- Picker không bao giờ ghi đè phiên trước khi kiểm tài khoản. Khác tài khoản: `accountMismatch`, giữ đích và tài khoản, báo trong sheet. Quyền toàn bộ: token Picker dùng một lần rồi bỏ. Quyền tối thiểu: chỉ nhận token mới khi cùng tài khoản.
+- Hủy Picker, ID rỗng, không phải thư mục, không ghi được: giữ nguyên đích trước đó, không gửi, không ghi trạng thái đã tải.
+- `confirmUpload()` đọc lại lô và file, gọi `problem(...)`. Khác thì đóng sheet, báo lỗi, không gửi.
+- Upload dùng `plan.destination`, không đọc lại `folderID`. Backend thật kiểm lại tài khoản ngay trước khi gửi. `noteUploaded` chỉ khi `report.isComplete`, với `plan.revision`.
+- Kết quả đến muộn của `verify`/`pick` thuộc draft cũ bị bỏ.
+
+**Đề xuất ca test của Codex:** Hủy và đổi tài khoản ở Picker; chọn file thay vì thư mục; chọn được rồi bấm Hủy sheet; revision đổi lúc sheet đang mở; đích hết quyền giữa hai lần mở; mọi request tạo file có đúng `parents` và không có POST thư mục; resume chỉ dùng phiên cùng parent.
