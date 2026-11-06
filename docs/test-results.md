@@ -224,3 +224,9 @@ Trên app thật: bấm Quét hồ sơ mới, macOS hiện hộp thoại quét t
 ### Bản cài khắc phục thẻ còn cả nền
 
 Đã cập nhật app trên máy từ 1.0.6 (26) sang 1.0.7 (38) sau khi người dùng xác nhận hủy lượt quét đang chờ. Codex xác minh chữ ký, binary trùng gói đã nghiệm thu và 23/23 file dữ liệu khớp bản sao lưu trước cập nhật.
+
+### Nghiệm thu độc lập tính năng làm rõ màu — 1.0.8 build 55
+
+Codex chạy 344 test lõi trong 57 suite, 41 test mô hình app trong 9 suite, dựng app Debug thành công từ snapshot riêng. Hai ca camera và ba ca nhập file khi đổi lô đều lưu đúng nơi. Gói ký qua 14/14 kiểm tra và được bộ xác thực cập nhật chấp nhận khi so với 1.0.7 đang cài. Portable SHA-256: `8d10f56ac6b2ca5a5a779885927dcd66d724e1d1413e3f1cd51f8defa814f5f8`.
+
+Trên PDF ảnh giả, làm rõ tăng tương phản hai nét thử, giảm chênh sáng giữa hai vùng giấy từ 33,66 xuống 2,24/255; phân biệt được họa tiết hồng, dấu đỏ và mực xanh. OCR ẩn còn tìm được sau xuất. Bốn kiểu PDF có chữ/vector/chú thích được giữ nguyên hình hiển thị so với khi tắt làm rõ. Bốn trang ảnh khác nhau (~9,49 MP/trang) cho PDF đủ bốn trang sau 0,76 giây, so với 0,21 giây khi tắt, với lõi biên dịch tối ưu trên máy này. Không kiểm màu trên hồ sơ thật hoặc đánh dấu đã thử camera thật ở phiên bản này. Không cài hoặc khởi động lại bản người dùng đang mở.
