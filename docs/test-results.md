@@ -230,3 +230,10 @@ Trên app thật: bấm Quét hồ sơ mới, macOS hiện hộp thoại quét t
 Codex chạy 344 test lõi trong 57 suite, 41 test mô hình app trong 9 suite, dựng app Debug thành công từ snapshot riêng. Hai ca camera và ba ca nhập file khi đổi lô đều lưu đúng nơi. Gói ký qua 14/14 kiểm tra và được bộ xác thực cập nhật chấp nhận khi so với 1.0.7 đang cài. Portable SHA-256: `8d10f56ac6b2ca5a5a779885927dcd66d724e1d1413e3f1cd51f8defa814f5f8`.
 
 Trên PDF ảnh giả, làm rõ tăng tương phản hai nét thử, giảm chênh sáng giữa hai vùng giấy từ 33,66 xuống 2,24/255; phân biệt được họa tiết hồng, dấu đỏ và mực xanh. OCR ẩn còn tìm được sau xuất. Bốn kiểu PDF có chữ/vector/chú thích được giữ nguyên hình hiển thị so với khi tắt làm rõ. Bốn trang ảnh khác nhau (~9,49 MP/trang) cho PDF đủ bốn trang sau 0,76 giây, so với 0,21 giây khi tắt, với lõi biên dịch tối ưu trên máy này. Không kiểm màu trên hồ sơ thật hoặc đánh dấu đã thử camera thật ở phiên bản này. Không cài hoặc khởi động lại bản người dùng đang mở.
+
+### Bìa GCN dọc, số seri ở chân trái và nút lưu tên — 1.0.9
+
+- Kiểm trên trang bìa được báo, hoàn toàn tại máy và chỉ đọc. Bộ đọc cũ tìm được đúng mã qua năm lượt nhưng loại nhầm bìa là trang nội dung. Bộ đọc mới tự đặt đúng, giữ các số 0 đầu. Trang 2 cùng hồ sơ bị chặn.
+- Trên 193 GCN của cds_bn: 107 tự đặt đúng, 0 tự đặt sai; 66 gợi ý (61 trùng tên file, 5 lệch); 20 cần nhập tay. Cả 193 trang 2 đều bị chặn. Đã kiểm 384 PDF nguồn không bị ghi thay đổi. Xem `review-tests/ocr-portrait-results.json`. Không sao chép nội dung/định danh vào báo cáo.
+- 365 test / 61 suite qua trên snapshot riêng; build Debug thành công. Bìa xuôi, ngược và xoay ngang, giữ số 0, số vào sổ, trang 2, trường hợp mơ hồ và giữ tên đã xác nhận có ca hồi quy.
+- View thực dựng ngoài màn hình bằng dữ liệu giả: kiểm 4 trạng thái ở 2 chiều rộng, tâm ô nhập và nút cách 1 pt thay cho 8–16,5 pt; tích tròn của tên tự đặt và đã xác nhận trùng nhau. Đã bấm nút Xác nhận trong môi trường riêng và kiểm tên gợi ý được lưu đúng.
