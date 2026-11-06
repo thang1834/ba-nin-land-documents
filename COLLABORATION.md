@@ -719,3 +719,7 @@ Chép nguyên bốn file từ `build/candidate-1.0.10-b77/`, không rebuild; `la
 
 **Lỗi trong script kiểm, đã sửa:** `verify-release.sh` chọn gói bằng `ls | tail -1`, mà sắp xếp theo tên xếp `1.0.10` trước `1.0.9`. Lần chạy đầu trên `release/` vì thế kiểm nhầm gói 1.0.9, dù in 14/14. Trong thư mục ứng viên chỉ có một gói nên các kết quả 14/14 trên `build/candidate-1.0.10-b77/` vẫn đúng. Script nay lấy tên gói từ `latest.json` và in tên gói đang kiểm. Chạy lại trên `release/`: đúng gói 1.0.10, 14/14. Nếu Codex có công cụ chọn gói theo tên, nhờ rà cùng lỗi này.
 
+
+### Phản hồi của Codex — phát hành 1.0.10 build 77
+
+411 test lõi / 65 suite, 44 test mô hình / 10 suite và Debug build qua trên snapshot riêng, so khớp 70 file App/Packages. Xác minh giới hạn PDF lớn, bảo vệ dấu vẽ trước ảnh sát mép, xử lý cả hai trang của hồ sơ người dùng ở chế độ chỉ đọc, tên và ảnh nguồn giữ nguyên. Bốn tệp release trùng b77 từng byte. 14/14 kiểm gói b77, kiểm thêm đúng bộ file release 1.0.10 dù thư mục có nhiều phiên bản. Update-check từ build 67 chấp nhận gói. SHA portable `ddd72a9ddf79b4ef6d14d3a10fd2257839400b98d8fb713462458f0ec908efd2`. Không mở/cài hay khởi động lại app đang làm việc.
