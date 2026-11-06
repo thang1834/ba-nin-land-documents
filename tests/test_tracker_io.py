@@ -65,9 +65,9 @@ def test_load_diff_apply(tmp_path):
     assert df.loc[0, 'Chủ sử dụng xác minh'] == 'Nguyễn Văn A'
 
 
-def test_merge_theo_tdp(tmp_path):
-    """Sổ dùng chung cả xã, mỗi lần chạy một đợt (một TDP): dòng TDP khác không bị ghi "không còn trong nguồn";
-    dòng cũ chưa có TDP được điền từ nguồn."""
+def test_merge_so_khong_con_cot_tdp(tmp_path):
+    """Người dùng chốt 06/11/2026: sổ bỏ cột TDP (đã có Xã 2 cấp, Xã 3 cấp) — nguồn Bước 1 vẫn có TDP nhưng sổ không ghi; chạy lại thiếu
+    thửa thì thửa đó ghi "Không còn trong nguồn" (không còn lọc theo TDP của phiên)."""
     def _src(rows, tdp):
         return pd.DataFrame([{'Mã tờ-thửa': k, 'TDP': tdp, 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': i, 'Mã loại đất': 'ODT',
                               'Diện tích': 100.0, 'Thông tin chủ': 'A',
@@ -75,19 +75,9 @@ def test_merge_theo_tdp(tmp_path):
     p = tmp_path / 'THEO_DOI_GCN.xlsx'
     df, c, _, _ = T.merge(_src(['1_1', '1_2'], 'A'), None)
     T.write_tracker(df, c, p)
-    df, c, n_moi, n_cu = T.merge(_src(['2_1', '2_2'], 'B'), T.read_existing(p))
-    assert c == [] and n_moi == 2 and n_cu == 2                               # dòng TDP A không bị coi là mất nguồn
-    assert sorted(zip(df['Mã tờ-thửa'], df['TDP'])) == [('1_1', 'A'), ('1_2', 'A'), ('2_1', 'B'), ('2_2', 'B')]
-    T.write_tracker(df, c, p)
-    df, c, _, _ = T.merge(_src(['1_1'], 'A'), T.read_existing(p))              # chạy lại A thiếu 1_2 → chỉ 1_2 bị báo
-    assert [x['Mã tờ-thửa'] for x in c] == ['1_2']
-    # sổ cũ chưa có TDP (cột trống) → điền từ nguồn, không báo gì
-    src0 = _src(['3_1'], '').drop(columns=['TDP'])
-    df, c, _, _ = T.merge(src0.assign(TDP=''), None)
-    p2 = tmp_path / 'cu.xlsx'
-    T.write_tracker(df, c, p2)
-    df, c, _, _ = T.merge(_src(['3_1'], 'C'), T.read_existing(p2))
-    assert c == [] and list(df['TDP']) == ['C']
+    assert 'TDP' not in T.ALL_COLUMNS and 'TDP' not in pd.read_excel(p, sheet_name=T.TRACKER_SHEET).columns
+    df, c, n_moi, n_cu = T.merge(_src(['1_1', '2_1'], 'B'), T.read_existing(p))
+    assert (n_moi, n_cu) == (1, 2) and [(x['Mã tờ-thửa'], x['Cột']) for x in c] == [('1_2', '(dòng)')]
 
 
 def test_merge_so_nguon_bo_qua_dau_to_hop(tmp_path):
@@ -163,7 +153,7 @@ def test_so_cau_truc_cu_chuyen_tai_cho(tmp_path, capsys):
     assert list(dien['Mã tờ-thửa']) == ['9_9']
     df, c, n_moi, n_cu = T.merge(src, T.read_existing(so), dien)
     out = capsys.readouterr().out
-    assert 'Sổ cấu trúc cũ: bỏ 14 cột' in out and 'Số CCCD 3' in out and 'Điền 12 ô còn trống' in out, out
+    assert 'Sổ cấu trúc cũ: bỏ 15 cột (TDP, ' in out and 'Số CCCD 3' in out and 'Điền 12 ô còn trống' in out, out
     assert (n_moi, n_cu) == (1, 3) and c == []                                 # 9_9 (Đất UBND) không bị báo mất nguồn
     T.write_tracker(df, c, so)
     ws = openpyxl.load_workbook(so)[T.TRACKER_SHEET]

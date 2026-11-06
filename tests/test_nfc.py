@@ -98,8 +98,8 @@ def _phan_loai_xlsx(path, dong):
 
 
 def test_buoc2_nguon_va_so_nfd(tmp_path):
-    """read_source / read_existing trả chuỗi NFC (cột số giữ kiểu); merge so TDP bằng chuan_tdp nên dòng TDP khác gõ dấu rời không bị
-    coi là mất nguồn; sổ sửa tay bằng dấu rời không sinh xung đột giả."""
+    """read_source / read_existing trả chuỗi NFC (cột số giữ kiểu); sổ sửa tay bằng dấu rời (Thông tin chủ, Xã 3 cấp, dropdown) không
+    sinh xung đột giả. Sổ không còn cột TDP từ 06/11/2026 (thửa ngoài nguồn thì báo "Không còn trong nguồn")."""
     T = load_script('2_gcn_tracker.py')
     chu = 'Phạm Văn Sắc'
     src_p = tmp_path / 'PHAN_LOAI_DAT.xlsx'
@@ -108,7 +108,7 @@ def test_buoc2_nguon_va_so_nfd(tmp_path):
                              'Tên loại đất': 'Đất ở tại đô thị', 'Diện tích': 100.0, 'Thông tin chủ': nfd(chu),
                              'Địa chỉ thửa đất chi tiết': nfd(' Thôn Đông ')}])
     src = T.read_source(src_p)
-    assert src.loc[0, 'Thông tin chủ'] == chu and src.loc[0, 'TDP'] == 'Bích Động' and src.loc[0, 'Địa chỉ thửa đất chi tiết'] == 'Thôn Đông'
+    assert src.loc[0, 'Thông tin chủ'] == chu and 'TDP' not in src.columns and src.loc[0, 'Địa chỉ thửa đất chi tiết'] == 'Thôn Đông'
     assert src.loc[0, 'Xã 3 cấp'] == 'Xã Bích Sơn'
     assert float(src.loc[0, 'Diện tích']) == 100.0
     so = tmp_path / 'THEO_DOI_GCN.xlsx'
@@ -118,18 +118,14 @@ def test_buoc2_nguon_va_so_nfd(tmp_path):
     ws = wb[T.TRACKER_SHEET]
     hm = {o.value: i for i, o in enumerate(ws[1], 1)}
     ws.cell(2, hm['Thông tin chủ'], nfd(chu))                    # người dùng sửa sổ trong Excel bằng dấu tổ hợp
-    ws.cell(2, hm['TDP'], nfd('Bích Động'))
+    ws.cell(2, hm['Xã 3 cấp'], nfd('Xã Bích Sơn'))
     ws.cell(2, hm['Xác minh chủ'], nfd('Đã xác minh'))
-    dong = {k: None for k in T.ALL_COLUMNS}
-    dong.update({'STT': 2, 'Mã tờ-thửa': '1_2', 'TDP': nfd('Dục Quang'), 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 2,
-                 'Mã loại đất': 'ODT', 'Diện tích': 50, 'Thông tin chủ': 'B', 'Sheet nguồn': 'Đất ở - Có chủ'})
-    ws.append([dong[k] for k in T.ALL_COLUMNS])                  # thửa của TDP khác
     wb.save(so)
     ex = T.read_existing(so)
-    assert ex.loc[0, 'Thông tin chủ'] == chu and ex.loc[0, 'Xác minh chủ'] == 'Đã xác minh' and ex.loc[1, 'TDP'] == 'Dục Quang'
+    assert ex.loc[0, 'Thông tin chủ'] == chu and ex.loc[0, 'Xác minh chủ'] == 'Đã xác minh' and ex.loc[0, 'Xã 3 cấp'] == 'Xã Bích Sơn'
     df, c, n_moi, n_cu = T.merge(src, ex)
-    assert c == [] and (n_moi, n_cu) == (0, 2)                   # không xung đột giả, 1_2 thuộc TDP khác không bị báo mất nguồn
-    assert list(df['TDP']) == ['Bích Động', 'Dục Quang'] and df.loc[0, 'Xác minh chủ'] == 'Đã xác minh'
+    assert c == [] and (n_moi, n_cu) == (0, 1)                   # không xung đột giả vì cách gõ dấu
+    assert 'TDP' not in df.columns and df.loc[0, 'Xác minh chủ'] == 'Đã xác minh'
 
 
 # ---------------------------------------------------------------- Bước 3
