@@ -110,7 +110,7 @@ Trên app với file giả, bản chạy riêng: nút Dùng GT ở bước 2 ch�
 
 Đã chạy với máy chủ giả trong bộ nhớ: tạo và dùng lại thư mục ngày, chống trùng, xung đột, rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng, token hết hạn, thiếu quyền, hết dung lượng, MD5 sai. Đều PASS.
 
-Đăng nhập Google thật và tải thật: BLOCKED, cần OAuth Client ID. Mức chống trùng ở quyền tối thiểu chưa đo được cho tới khi đăng nhập thật.
+Đăng nhập Google thật từ SmartDoc Scanner 1.0.5 build 18 qua Desktop OAuth và Picker đã thành công với quyền `drive.file`. App tải hai PDF giả vào thư mục TEST, kiểm MD5 do Drive trả về và báo 2 mới, 0 lỗi. Tải lại cùng lô cho kết quả 0 mới, 2 đã có. Mở trên Drive kiểm GCN 2 trang, GT 4 trang, nhãn giả đúng thứ tự tới trang cuối. Chưa thử so trùng với file riêng của đồng nghiệp nằm ngoài quyền đã cấp.
 
 ## Nghiệm thu giao diện (Codex, bản cài 1.0.2 build 14, dữ liệu giả)
 
@@ -127,7 +127,7 @@ Chi tiết tại `review-tests/gui-results.md`.
 | Xuất PDF 2 + 4 trang | PASS, đúng thứ tự, A4 |
 | Binary khớp bản portable, chữ ký, 10 kiểm tra gói | PASS |
 
-Google Cloud đã xác nhận project `smartdoc-scanner-513820` (SmartDoc Scanner) ở trạng thái `ACTIVE`, `billingEnabled: false`. Đã bật và kiểm tra `drive.googleapis.com` và `picker.googleapis.com`. Google Auth đã lưu cấu hình External/Testing và hiển thị đúng một test user là tài khoản chủ project. Đăng nhập và tải PDF từ app còn chờ OAuth Desktop client.
+Google Cloud đã xác nhận project `smartdoc-scanner-513820` (SmartDoc Scanner) ở trạng thái `ACTIVE`, `billingEnabled: false`. Đã bật và kiểm tra `drive.googleapis.com` và `picker.googleapis.com`. Google Auth đã lưu cấu hình External/Testing với một test user. Client Desktop `SmartDoc Scanner for Mac` đã được cấu hình trên máy, secret lưu trong Keychain.
 
 ## Trạng thái phần cứng và người thật
 
@@ -138,8 +138,10 @@ Google Cloud đã xác nhận project `smartdoc-scanner-513820` (SmartDoc Scanne
 | P0-T06 | Nơi nhận xác nhận chuẩn file | BLOCKED | Cần người dùng hỏi nơi nhận |
 | P2-T02, P2-T03 | Seri trên lô mới và quét trực tiếp | NOT RUN | Chưa có dữ liệu mới |
 | P4-T01..09 | Quét thật qua iPhone | NOT RUN | Cần iPhone và thao tác người |
-| P4-T16..P4-T20 | Camera trên bàn với iPhone thật | Đã chạy một phần | Build 24: preview thật lên, Space làm app thoát (R25). Build 26 đã mở thử, đang chờ quyền camera để kiểm ảnh thật; chưa kiểm độ nét trên giấy hoặc rút cáp. |
-| P7A-T06..T08 | Đăng nhập và tải Drive thật | BLOCKED | Cần OAuth Client ID do người dùng tạo |
+| P4-T16..P4-T20 | Camera trên bàn với iPhone thật | Đã chạy một phần | R25 đã qua trên build 26. Giữ Space với GT không cắt lưu đúng 1 ảnh, chụp tiếp 2 GCN với cắt và xoay, đóng trong lúc chụp vẫn giữ đủ 3 trang. Callback thật 1920×1440. Chưa đo OCR trên GCN giấy hoặc thử rút cáp. |
+| P7A-T06 | Đăng nhập Google và chọn thư mục | PASS | App cài 1.0.5 nhận đúng tài khoản thử và đúng ID thư mục TEST qua Picker. |
+| P7A-T07 | Tải PDF giả lên Drive thật | PASS cho lô đã thử | 2 file, kiểm MD5 trong uploader, tải lại không tạo bản sao, mở trên Drive đủ 2 + 4 trang. Chưa thử file của người khác ngoài phạm vi đã cấp. |
+| P7A-T08 | Tải lô thật | NOT RUN | Người dùng chỉ xác nhận thử bằng PDF giả trong thư mục TEST. |
 | P9-T03 | Máy khác | NOT RUN | Chưa có máy, chưa có Developer ID |
 | P9-T05..T09 | Buổi làm việc thật | NOT RUN | Cần người dùng |
 
