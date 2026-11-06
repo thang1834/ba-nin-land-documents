@@ -31,6 +31,9 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Nhận bìa dọc bằng bố cục, không đếm chữ | Bìa mẫu này có đúng các chữ của trang nội dung; QR, tiêu đề và vị trí số mới phân biệt được |
 | Bìa dọc chỉ lấy số 2 chữ 8 số ở chân trái, bỏ số vào sổ | Trang có nhiều mã cùng dạng |
 | Thiếu QR thì chỉ gợi ý | Chưa đủ chắc là bìa |
+| Canh theo khung ảnh lúc dựng PDF, không sửa file trang | Hồ sơ đang lưu được sửa ngay, tắt là về như cũ |
+| Chỉ canh GCN có đúng một ảnh, thẳng trục, lề trắng, không chữ | Chữ ẩn, nét vẽ, ghi chú hay GT phải giữ nguyên |
+| Lô xuất trước đây có PDF GCN phải xuất lại, không mở từng file để xét | Xuất lại thừa không hại, gửi nhầm bản cũ thì hại |
 | Tên chuẩn `<CHỮ> <SỐ>-GCN.pdf` | Theo các lô mới nhất 04–05/11 |
 | Đích quét chốt lúc bắt đầu | Đổi lô trong lúc chờ GT không được làm mất bản quét |
 | Gán tạm `mainMenu` để AppKit nhận mục Continuity Camera | Đo bằng app tối giản: pop-up và mục chèn muộn đều bị xám; mục có mặt lúc gán `mainMenu` mới được mở rộng |

@@ -27,6 +27,12 @@ Bấm **Quét GCN** rồi quét căn cước thì trang vào mục GCN. Chọn h
 - Mặt ngoài GCN phải là trang đầu tiên của lượt quét. Nếu quét ngược thứ tự, nhấn **Quét lại trang** ở trang 1 hoặc nhập số seri.
 - App không lấy số từ trang nội dung, vì trang đó có các mã khác.
 
+## Hai mặt GCN khác cỡ, hoặc lô báo cần xuất lại
+
+Từ 1.0.10 app canh trang GCN theo hình giấy. Lô đã xuất trước đó có biểu tượng mũi tên tròn, hãy **Xuất lô** lại. Nếu đã tải lên Drive, app báo trùng tên khác nội dung và không ghi đè; hãy xóa bản cũ trên Drive rồi tải lại.
+
+Muốn giữ khổ trang như cũ: mở trang, nhấn mũi tên ở **Chuyển**, chọn **Giữ khổ trang gốc**.
+
 ## Quét lên nhầm hồ sơ
 
 Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.

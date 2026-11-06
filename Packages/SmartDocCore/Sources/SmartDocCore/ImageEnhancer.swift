@@ -245,14 +245,15 @@ public enum ImageEnhancer {
         return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
-    /// Dựng trang PDF ở đúng độ phân giải ảnh gốc của nó.
-    static func raster(_ page: CGPDFPage) -> CGImage? {
-        let size = ImageTools.displaySize(page)
+    /// Dựng trang PDF, hoặc riêng vùng `frame`, ở đúng độ phân giải ảnh gốc.
+    static func raster(_ page: CGPDFPage, showing frame: CGRect? = nil) -> CGImage? {
         let megapixels = BatchValidator.largestImage(page)
-        guard size.width > 0, size.height > 0, megapixels > 0 else { return nil }
-        let ratio = max(size.width, size.height) / min(size.width, size.height)
-        let longEdge = (megapixels * 1_000_000 * Double(ratio)).squareRoot()
-        return ImageTools.render(page: page, maxEdge: min(CGFloat(longEdge), 8192))
+        let content = PDFContentInspector.facts(page)
+        let size = frame.map { ImageTools.displaySize(of: $0, on: page) } ?? ImageTools.displaySize(page)
+        guard size.width > 0, size.height > 0, megapixels > 0, content.imageArea > 0 else { return nil }
+        // Tính theo diện tích ảnh trên trang, vì ảnh có thể không phủ hết trang.
+        let pixelsPerPoint = (megapixels * 1_000_000 / content.imageArea).squareRoot()
+        return ImageTools.render(page: page, maxEdge: min(max(size.width, size.height) * CGFloat(pixelsPerPoint), 8192), showing: frame)
     }
 }
 
@@ -265,10 +266,20 @@ public enum EnhanceBlock: String, Equatable, Sendable {
         case .annotations: return "Giữ nguyên PDF: trang có ghi chú hoặc biểu mẫu."
         case .visibleText: return "Giữ nguyên PDF: trang có chữ thật."
         case .vector: return "Giữ nguyên PDF: trang có nét vẽ."
-        case .notFullPage: return "Giữ nguyên PDF: trang không phải ảnh quét kín trang."
+        case .notFullPage: return "Giữ nguyên PDF: ảnh chiếm quá ít trang."
         case .unreadable: return "Giữ nguyên PDF: không đọc được trang."
         }
     }
+}
+
+/// Những gì đọc được từ luồng lệnh của một trang.
+public struct PDFPageFacts: Equatable, Sendable {
+    public let check: EnhanceCheck
+    public let imageCount: Int
+    /// Tổng diện tích ảnh trên trang, tính bằng point vuông.
+    public let imageArea: Double
+    /// Khung của ảnh duy nhất khi ảnh đặt thẳng trục.
+    public let imageBox: CGRect?
 }
 
 public enum EnhanceCheck: Equatable, Sendable {
@@ -285,6 +296,7 @@ public enum PDFContentInspector {
         var textMode = 0
         var textModes: [Int] = []
         var imageArea = 0.0
+        var imageBoxes: [CGRect?] = []
         var sawImage = false
         var pathOverImage = false
         var textOverImage = false
@@ -305,28 +317,38 @@ public enum PDFContentInspector {
         return inspect(page)
     }
 
-    public static func inspect(_ page: CGPDFPage) -> EnhanceCheck {
-        if let dictionary = page.dictionary {
-            var annotations: CGPDFArrayRef?
-            if CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations, CGPDFArrayGetCount(annotations) > 0 {
-                return .blocked(.annotations)
-            }
+    public static func inspect(_ page: CGPDFPage) -> EnhanceCheck { facts(page).check }
+
+    /// Ảnh phải chiếm ít nhất chừng này trang. Bản quét từ iPhone thường để lề trắng quanh ảnh.
+    private static let minimumCoverage = 0.3
+
+    public static func facts(_ page: CGPDFPage) -> PDFPageFacts {
+        func result(_ check: EnhanceCheck, _ state: State? = nil) -> PDFPageFacts {
+            let boxes = state?.imageBoxes ?? []
+            return PDFPageFacts(check: check, imageCount: boxes.count, imageArea: state?.imageArea ?? 0,
+                                imageBox: boxes.count == 1 ? boxes[0] : nil)
         }
         let box = page.getBoxRect(.mediaBox)
-        guard box.width > 0, box.height > 0, let table = makeTable() else { return .blocked(.unreadable) }
+        guard box.width > 0, box.height > 0, let table = makeTable() else { return result(.blocked(.unreadable)) }
         let state = State()
         state.table = table
         scan(CGPDFContentStreamCreateWithPage(page), state: state)
         CGPDFOperatorTableRelease(table)
+        if let dictionary = page.dictionary {
+            var annotations: CGPDFArrayRef?
+            if CGPDFDictionaryGetArray(dictionary, "Annots", &annotations), let annotations, CGPDFArrayGetCount(annotations) > 0 {
+                return result(.blocked(.annotations), state)
+            }
+        }
         let coverage = state.imageArea / Double(box.width * box.height)
-        if state.textOverImage { return .blocked(.visibleText) }
-        if state.pathOverImage { return .blocked(.vector) }
-        guard state.sawImage, coverage >= 0.9 else {
-            return state.textUnderImage ? .blocked(.visibleText) : .blocked(.notFullPage)
+        if state.textOverImage { return result(.blocked(.visibleText), state) }
+        if state.pathOverImage { return result(.blocked(.vector), state) }
+        guard state.sawImage, coverage >= minimumCoverage else {
+            return result(state.textUnderImage ? .blocked(.visibleText) : .blocked(.notFullPage), state)
         }
         // Chữ nằm dưới ảnh chỉ được coi là ẩn khi ảnh che kín, không lộ ra ở phần viền.
-        if state.textUnderImage, coverage < 0.99 { return .blocked(.visibleText) }
-        return .allowed(hiddenText: state.hiddenText || state.textUnderImage)
+        if state.textUnderImage, coverage < 0.99 { return result(.blocked(.visibleText), state) }
+        return result(.allowed(hiddenText: state.hiddenText || state.textUnderImage), state)
     }
 
     private static func scan(_ stream: CGPDFContentStreamRef, state: State) {
@@ -400,7 +422,12 @@ public enum PDFContentInspector {
             switch String(cString: subtype) {
             case "Image":
                 s.sawImage = true
-                s.imageArea += abs(s.matrix.a * s.matrix.d - s.matrix.b * s.matrix.c)
+                let m = s.matrix
+                s.imageArea += abs(m.a * m.d - m.b * m.c)
+                // Ảnh là hình vuông đơn vị qua ma trận hiện hành. Nghiêng hay méo thì không có khung thẳng.
+                let straight = (abs(m.b) < 0.001 && abs(m.c) < 0.001) || (abs(m.a) < 0.001 && abs(m.d) < 0.001)
+                s.imageBoxes.append(straight ? CGRect(x: min(m.e, m.e + m.a + m.c), y: min(m.f, m.f + m.b + m.d),
+                                                      width: abs(m.a + m.c), height: abs(m.b + m.d)) : nil)
             case "Form":
                 guard s.depth < 4 else {
                     s.pathOverImage = true
@@ -428,5 +455,55 @@ public enum PDFContentInspector {
             }
         }
         return table
+    }
+}
+
+/// Bản quét iPhone đặt ảnh giấy giữa một trang Letter trắng. Dựng theo cả trang thì mặt nằm ngang bị thu nhỏ
+/// giữa tờ dọc. Chỉ canh theo khung ảnh khi chắc chắn trang đúng là một ảnh trên nền trắng.
+public enum PaperFit {
+    /// Tăng khi cách dựng PDF đổi kết quả, để lô đã xuất trước đó được báo cần xuất lại.
+    public static let layoutVersion = 2
+
+    /// Khung ảnh trên trang. nil nghĩa là giữ nguyên cả trang.
+    public static func frame(of page: CGPDFPage) -> CGRect? {
+        let facts = PDFContentInspector.facts(page)
+        // Trang có lớp chữ thì không cắt, kể cả chữ ẩn.
+        guard facts.check == .allowed(hiddenText: false), facts.imageCount == 1, let image = facts.imageBox else { return nil }
+        let box = page.getBoxRect(.mediaBox)
+        guard box.insetBy(dx: -1, dy: -1).contains(image) else { return nil }
+        // Ảnh gần kín trang thì không có gì để canh.
+        guard (image.width * image.height) / (box.width * box.height) < 0.97 else { return nil }
+        return marginIsWhite(of: page, outside: image) ? image : nil
+    }
+
+    private static func marginIsWhite(of page: CGPDFPage, outside image: CGRect) -> Bool {
+        let box = page.getBoxRect(.mediaBox)
+        // Dựng khoảng một điểm ảnh mỗi point: một dấu nhỏ sát mép ảnh vẫn phải bị thấy.
+        let width = max(Int(box.width.rounded()), 1), height = max(Int(box.height.rounded()), 1)
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.setFillColor(gray: 1, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            ctx.scaleBy(x: CGFloat(width) / box.width, y: CGFloat(height) / box.height)
+            ctx.translateBy(x: -box.minX, y: -box.minY)
+            ctx.drawPDFPage(page)
+            return true
+        }
+        guard drawn else { return false }
+        // Chừa đúng dải điểm ảnh ở mép, nơi màu ảnh bị trộn khi thu nhỏ.
+        let guardBand = image.insetBy(dx: -1.5, dy: -1.5)
+        var outside = 0, dark = 0
+        for y in 0..<height {
+            for x in 0..<width {
+                let point = CGPoint(x: box.minX + (CGFloat(x) + 0.5) * box.width / CGFloat(width),
+                                    y: box.minY + (CGFloat(height - y) - 0.5) * box.height / CGFloat(height))
+                guard !guardBand.contains(point) else { continue }
+                outside += 1
+                if pixels[y * width + x] < 240 { dark += 1 }
+            }
+        }
+        return outside > 0 && dark == 0
     }
 }

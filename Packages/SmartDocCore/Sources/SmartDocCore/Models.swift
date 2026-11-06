@@ -28,9 +28,11 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     public var originalFile: String?
     /// Làm rõ áp dụng lúc dựng PDF, không đổi file của trang, nên độc lập với cắt và xoay.
     public var enhancement: PageEnhancement?
+    /// Người dùng chọn giữ nguyên khổ trang gốc thay vì canh theo hình giấy.
+    public var keepsFullPage: Bool?
 
     public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil,
-                enhancement: PageEnhancement? = nil) {
+                enhancement: PageEnhancement? = nil, keepsFullPage: Bool? = nil) {
         self.id = id
         self.file = file
         self.width = width
@@ -38,7 +40,11 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
         self.rotation = rotation
         self.originalFile = originalFile
         self.enhancement = enhancement
+        self.keepsFullPage = keepsFullPage
     }
+
+    /// Chỉ GCN được canh theo hình giấy. GT là thẻ, cả trang PDF có thể chứa nhiều thứ khác.
+    public func fitsPaper(in kind: DocumentKind) -> Bool { kind == .gcn && keepsFullPage != true }
 
     /// Bản quét PDF giữ nguyên dữ liệu gốc, không cắt lại được.
     public var canRecrop: Bool { !file.lowercased().hasSuffix(".pdf") }
@@ -108,7 +114,9 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public static let originalsSchema = 2
     /// 3: trang có thể kèm `enhancement`. Bản cũ bỏ qua trường này nên sẽ xuất sai lựa chọn và xóa nó khi ghi lại.
     public static let enhancementSchema = 3
-    public static let currentSchema = enhancementSchema
+    /// 4: trang có thể kèm `keepsFullPage`. Bản cũ không biết lựa chọn này và sẽ bỏ nó khi ghi lại.
+    public static let layoutSchema = 4
+    public static let currentSchema = layoutSchema
 
     public var schemaVersion: Int
     public let id: UUID
@@ -122,6 +130,8 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public var revision: Int
     /// Revision của đúng bản đã đem đi xuất, chốt lúc bắt đầu xuất.
     public var exportedRevision: Int?
+    /// Cách dựng PDF của lần xuất đó. nil là trước khi có canh theo hình giấy.
+    public var exportedLayout: Int?
     public var uploadedRevision: Int?
     public var cases: [CaseRecord]
 
@@ -139,6 +149,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     /// Schema thấp nhất đọc đúng được các trường lô đang dùng.
     var requiredSchema: Int {
         let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
+        if pages.contains(where: { $0.keepsFullPage != nil }) { return Self.layoutSchema }
         if pages.contains(where: { $0.enhancement != nil }) { return Self.enhancementSchema }
         if pages.contains(where: { $0.originalFile != nil }) { return Self.originalsSchema }
         return 1
@@ -146,7 +157,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, id, name, createdAt, updatedAt, exportedAt, driveUploadedAt
-        case revision, exportedRevision, uploadedRevision, cases
+        case revision, exportedRevision, exportedLayout, uploadedRevision, cases
     }
 
     /// Lô tạo trước khi có revision vẫn đọc được; chúng được coi là chưa xuất bản hiện tại.
@@ -161,6 +172,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         driveUploadedAt = try c.decodeIfPresent(Date.self, forKey: .driveUploadedAt)
         revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
         exportedRevision = try c.decodeIfPresent(Int.self, forKey: .exportedRevision)
+        exportedLayout = try c.decodeIfPresent(Int.self, forKey: .exportedLayout)
         uploadedRevision = try c.decodeIfPresent(Int.self, forKey: .uploadedRevision)
         cases = try c.decode([CaseRecord].self, forKey: .cases)
     }
@@ -168,10 +180,17 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public var pageCount: Int { cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count } }
 
     /// Hồ sơ đã đổi so với bản đã xuất, nên file trên đĩa không còn đúng.
-    public var changedSinceExport: Bool { exportedRevision != revision }
+    public var changedSinceExport: Bool { exportedRevision != revision || exportUsesOldLayout }
 
     /// Bản hiện tại đã có đủ trên Drive.
-    public var isUploaded: Bool { uploadedRevision == revision }
+    public var isUploaded: Bool { uploadedRevision == revision && !exportUsesOldLayout }
+
+    /// Lô xuất trước khi có canh theo hình giấy và có trang PDF của GCN: file đã xuất có thể lệch khổ,
+    /// nên phải xuất lại trước khi gửi Drive. Không mở từng file để biết chắc; xuất lại thừa không gây hại.
+    public var exportUsesOldLayout: Bool {
+        guard exportedRevision != nil, (exportedLayout ?? 1) < PaperFit.layoutVersion else { return false }
+        return cases.contains { record in record.gcnPages.contains { !$0.canRecrop && $0.fitsPaper(in: .gcn) } }
+    }
 }
 
 /// Một trang chờ lưu: JPEG, hoặc PDF một trang giữ nguyên dữ liệu ảnh từ iPhone.
