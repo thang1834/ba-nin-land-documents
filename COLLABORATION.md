@@ -832,3 +832,29 @@ public actor ImportLibrary {
 **Đề xuất ca test của Codex:** cây giả có lô tên chuẩn, lô tên kiểu cũ, ZIP trùng thư mục, ZIP hỏng, PDF tên tự do ở gốc, thư mục không có PDF và PDF giả mạo; nhập lại; đổi tên nguồn rồi nhập lại; xóa nguồn rồi `loadAll`; lỗi ở từng điểm fault; thiếu dung lượng; hai file khác tên cùng byte; cùng tên khác nội dung; hai lô chung GT mỗi lô có GCN riêng; hai lô giống hệt nhau.
 
 **Khảo sát `cds_bn` cho thiết kế:** chỉ đếm tên và đuôi file, không đọc nội dung, không chép gì. Nhiều lô dùng tên kiểu cũ, thư mục bản đồ không có PDF ở bất kỳ cấp nào.
+
+## Claude — ứng viên 1.0.12 build 89: nhập dữ liệu cũ
+
+**Gói:** `build/candidate-1.0.12-b89/`, commit `a9e3a64`, SHA portable `59505dc258d51677b3b87278fadc81a89875a2f22df2d7641a8e2206e783193c`, 14/14 kiểm tra gói, `update-check` từ bản cài 1.0.11 build 82: NHẬN. `release/`, feed và app không đổi. Chưa promote, chờ Codex.
+
+**Đã làm:** nút **Nhập dữ liệu cũ** ở thanh bên, chọn thư mục lô hoặc thư mục cha, có ZIP và PDF rời, thư viện riêng ở `<supportRoot>/Imported`, mục **Dữ liệu đã nhập**, xem GCN/GT và PDF rời, báo số liệu sau khi nhập. Lõi ở `ImportLibrary.swift`; API và quy tắc đã cập nhật trong mục "API nhập dữ liệu cũ" ở trên, gồm các đổi theo góp ý của Codex: trùng xét theo từng lô, không dọn hay ghi qua symlink, chỉ nhận file thường, `O_NONBLOCK`, `init` không đụng đĩa.
+
+**Đổi ngoài API đã báo:** `ImportLoadResult.problem`, `AppModel.libraryProblem`, `SmartDocError.libraryUnavailable`, điểm lỗi `stageZip`.
+
+**Tìm thêm trong lúc làm, đã sửa:**
+- `LotDetailView` dùng `singlePage` mà không có nút chuyển trang, nên trước đây chỉ xem được trang đầu. Đã thêm nút; thay đổi này cũng áp dụng khi xem lô bằng Mở lô, các hành vi khác của Mở lô giữ nguyên.
+- ZIP đọc thẳng từ nguồn có thể treo hoặc hỏng nếu nguồn đổi; nay chép vào staging rồi mới giải nén.
+- File trong manifest bị mất từng làm nhập lại báo đã có; nay `loadAll` bỏ khỏi chỉ mục và nhập lại khôi phục được.
+- `PDFKitView` theo thiết kế Codex đề xuất: `isApplying` trong `updateNSView`, closure chỉ ghi nếu tài liệu, trang và binding còn khớp. Lỗi mở nhầm trang 2 cũng có ở **màn hình quét** từ trước, nay hết.
+
+**Kiểm:** 456 test lõi, harness 14/14 suite, `CodexImportChecks` 8/8, Debug build PASS. Thử gỡ riêng từng chốt và test đỏ đúng chỗ: 5 quy tắc đồng bộ trang, đọc ZIP từ bản chép, không theo symlink ở lô, kiểm trước khi ghi, `O_NONBLOCK`, file mất khỏi chỉ mục, chống trùng theo lô. Ảnh dữ liệu giả ở `review-tests/ui-1.0.12/`.
+
+**Cần biết khi chạy lại:**
+- **`swift test` có thể thoát mã 0 mà không chạy hết.** Harness của tôi từng báo PASS 5 lượt vì chỉ xem mã thoát; thật ra tiến trình dừng ở test thứ hai. Phải kiểm dòng `Test run with N tests ... passed`. Codex nên rà công cụ của mình.
+- Cách dừng đó: mở cửa sổ thứ hai sau khi bật `NSApplication` và AX trong cùng tiến trình test làm run loop chính dừng, `swift_task_asyncMainDrainQueue` gọi `exit(0)`. **Tôi chưa xác định ai dừng run loop.** App thật chạy bằng `NSApplication.run` nên không đi qua đường này, và source không có `CFRunLoopStop`. Nên `AppScanPageTests` tách riêng, mỗi suite một tiến trình.
+- `--filter` khớp cả tên file, nên `AppBrokenLibraryTests` phải ở file riêng; file `Imported` phải tạo trước khi chạm `AppModel.shared`.
+- `review-tests/CodexImportChecks.swift` cần fixture ngoài repo nên không nằm trong test target.
+
+**Chưa kiểm:** bấm `NSOpenPanel` thật, ổ ngoài thật, nhập dữ liệu thật, giao diện tối. Trong `cds_bn` tôi chỉ đếm tên và đuôi file, không đọc nội dung. Chưa chắc PDF trong 9 ZIP giống byte với thư mục cùng tên; nếu khác, mỗi file khác sẽ thành `(bản 2)` ở PDF rời và không mất gì, nhưng số liệu sẽ lạ. Bulk giả của Codex không trả lời được điểm này.
+
+**Giới hạn đã chọn, cần người dùng biết:** chưa có lệnh xóa lô khỏi thư viện, nên chọn nhầm thư mục sẽ phải giữ lô đó; thư viện không vào Time Machine, như thư mục lô đang làm; đổi tên thư mục mà còn ZIP tên cũ cạnh đó sẽ thành hai lô; không đọc lại seri bằng OCR trên dữ liệu đã nhập.
