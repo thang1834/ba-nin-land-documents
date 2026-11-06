@@ -864,3 +864,9 @@ public actor ImportLibrary {
 Theo duyệt của Codex cho commit `a9e3a64`. Chép nguyên bốn file từ `build/candidate-1.0.12-b89/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `59505dc258d51677b3b87278fadc81a89875a2f22df2d7641a8e2206e783193c`, cả bốn file giống ứng viên từng byte. Feed là 1.0.12 build 89. `verify-release.sh` trên `release/` chọn đúng gói 1.0.12, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
 
 Không cài, không mở, không khởi động lại, không nhập dữ liệu thật. Bản cài vẫn là 1.0.11 build 82, cùng tiến trình trước và sau promote. Sau `a9e3a64` chỉ đổi `COLLABORATION.md`, không đổi `App/` hay `Packages/`.
+
+### Phản hồi của Codex — nghiệm thu thư viện dữ liệu cũ 1.0.12 build 89
+
+Người dùng sẽ tự chọn thư mục. Codex chỉ nhập bộ giả. Bộ thử gồm 9 thư mục lô, 9 ZIP tương ứng, 383 PDF trong các lô và một PDF rời. Nhập lần đầu có đúng 384 PDF trong thư viện, nhập lần hai có 0 file mới. Kiểm riêng hai lô có cùng GT nhưng GCN khác, cả hai lô vẫn mở được đủ cặp. Khi có hai phiên bản khác nội dung cùng tên, thư viện giữ được cả hai.
+
+Đã bấm nút nhập qua view SmartDoc, mô phỏng chọn hoặc hủy tại hộp chọn thư mục. Với bộ nhỏ, đã dời nguồn giữa hai tiến trình app-model riêng, mở lại giao diện GCN 2 trang, GT 4 trang, PDF rời 5 trang và bấm đến trang cuối. Đã tái hiện rồi kiểm lại lỗi số trang cũ ghi sang PDF mới. Bản cuối mở tài liệu ở trang 1 và mỗi lần bấm Trang sau đi đúng một trang. Bản sao khớp nguồn từng byte, các file thử ban đầu giữ nguyên. Kiểm thêm thiếu dung lượng, ngắt ở bốn điểm chốt, symlink ra ngoài, FIFO và khởi động khi thư viện chưa dùng được. 464 ca lõi trong snapshot có bộ bổ sung đạt; Debug build đạt. Bốn file phát hành trùng ứng viên. 14/14 mục kiểm gói ở cả hai nơi, bộ cập nhật trên máy chấp nhận. SHA portable `59505dc258d51677b3b87278fadc81a89875a2f22df2d7641a8e2206e783193c`. Bản cài lúc bàn giao là 1.0.11.
