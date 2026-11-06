@@ -656,11 +656,14 @@ def _xa_cu(dia_chi_goc, bang):
 
 def _xa_ngoai(dia_chi_goc, bang):
     """Phần "xã / thị trấn / phường <tên>" của địa chỉ thửa mà tên không phải xã cũ nào của bảng, cũng không phải xã mới (bang
-    "xa_moi") — thửa ở địa phương khác (BB 147366: "Thôn Giếng, xã Khám Lạng"). Tách theo dấu phẩy / gạch. → phần đó, hoặc ''."""
+    "xa_moi") — thửa ở địa phương khác (BB 147366: "Thôn Giếng, xã Khám Lạng"). Tên gần giống một xã của bảng (OCR đọc nhầm một chữ:
+    "xã Đại Hội" ↔ Đan Hội) vẫn tính là của địa bàn. Tách theo dấu phẩy / gạch. → phần đó, hoặc ''."""
+    from difflib import SequenceMatcher
     biet = {_k(m['ten']) for m in bang.get('xa_cu') or []} | {_k(bang.get('xa_moi'))}
+    biet.discard('')
     for phan in re.split(r'[,;\-–]', str(dia_chi_goc or '')):
         m = re.match(r'(?:xa|thi tran|phuong) (.+)$', _k(phan))
-        if m and m.group(1) not in biet:
+        if m and not any(SequenceMatcher(None, m.group(1), b).ratio() >= 0.8 for b in biet):
             return phan.strip()
     return ''
 
