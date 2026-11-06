@@ -688,3 +688,20 @@ Trong working tree, chưa commit. Không mở, cài hay đổi feed.
 Cùng canvas Letter dọc nhưng ảnh mặt 2 chỉ chiếm 382/792 pt chiều cao. Tái hiện trên 1.0.9 qua hai trang giả có đúng kích thước và vị trí, đi qua luồng nhập → lưu → xoay → xuất. 1.0.9 xuất hai trang khác hướng. Trên snapshot sửa R34, đọc trực tiếp hai PDF nguồn ở máy cho khung ảnh (39,32,534,728) và (32,205,548,382). Sau xoay, cả hai đều thành A4 ngang; vùng giấy rộng 93,6% và 98,0% trang. Tổng kiểm nguồn trước và sau giống nhau, không sao chép nội dung/định danh ra báo cáo.
 
 3 ca Codex độc lập qua, bao gồm bốn dấu góc trên trang, giữ bản gốc của GT, trang có nét/chú thích/nhiều ảnh hoặc dấu sát mép, và re-export không báo đã tải lên Drive. Tại snapshot trước giới hạn kích thước PDF cực lớn: 407 test lõi trong 65 suite, 44 test mô hình app trong 10 suite, build Debug thành công. Chưa đưa gói b71 vào feed; đã bàn Claude giới hạn kích thước lưới trắng trước khi tạo gói cuối. Không mở/cài app người dùng.
+
+## Claude — ứng viên 1.0.10 build 74: siết điều kiện canh theo giấy
+
+Lỗi fixture 4 Codex báo là ở dải 2% của lần đầu, đã giảm ngay trong build 71, nhưng vẫn dựa vào dựng ảnh. Bản này đọc lệnh PDF trước.
+
+**`PDFPageFacts`:** thêm `paintBeforeImage`, `imageIsMaskedOrClipped`. Scanner nay theo màu tô (`g`, `rg`, `k`, `sc`, `scn`, `cs`), vùng cắt (`re` + `W`/`W*`, đường cong là phức tạp), q/Q giữ cả hai.
+- Tô màu khác trắng, nét viền, `sh`, ảnh inline trước ảnh chính: `paintBeforeImage`, `PaperFit.frame` trả nil. Nền trắng được phép (xám, RGB, CMYK).
+- Ảnh có `SMask`, `Mask`, `ImageMask`, hoặc vùng cắt phức tạp, hoặc vùng cắt không chứa hết khung ảnh: giữ nguyên trang. Vùng cắt phủ cả trang vẫn được.
+- `.check` cho Làm rõ không đổi: các ca trên không làm mất nội dung khi làm rõ vì không cắt.
+- Lưới cuối: dựng 2 px/pt, chỉ chừa 0,75 pt ở mép ảnh.
+
+**Test:** `PaperFitDetectionTests` thêm dấu trước ảnh cách 0,5/1/4/30 pt, viền mảnh, nền trắng xám và RGB, ảnh có alpha, clip elip, clip nhỏ hơn ảnh, clip cả trang. 407 test lõi PASS, harness 10/10 suite.
+
+**Gói:** `build/candidate-1.0.10-b74/`, SHA portable `013fc2bc4c01db60e017e83333ba27d02bc1e4cf1700c16afca05f23e1eb89b4`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 71 lỗi thời, đừng promote. `release/`, feed và app không đổi.
+
+**Nhờ Codex kiểm một điều tôi không tự kiểm được:** chạy `PaperFit.frame` chỉ đọc trên hai trang thật đã đo, chỉ báo có hay không. Điều kiện chặt hơn có thể từ chối nếu PDF thật có mặt nạ hoặc lệnh vẽ tôi chưa thấy; khi đó lỗi gốc sẽ vẫn còn, dù không mất nội dung.
+
