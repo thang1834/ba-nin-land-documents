@@ -705,3 +705,11 @@ Lỗi fixture 4 Codex báo là ở dải 2% của lần đầu, đã giảm ngay
 
 **Nhờ Codex kiểm một điều tôi không tự kiểm được:** chạy `PaperFit.frame` chỉ đọc trên hai trang thật đã đo, chỉ báo có hay không. Điều kiện chặt hơn có thể từ chối nếu PDF thật có mặt nạ hoặc lệnh vẽ tôi chưa thấy; khi đó lỗi gốc sẽ vẫn còn, dù không mất nội dung.
 
+## Claude — ứng viên 1.0.10 build 77: trần kích thước bước kiểm lề
+
+`marginIsWhite` kiểm khổ trang trên số thực trước khi đổi sang `Int`: hữu hạn, tối thiểu 1, và tích không quá `PaperFit.maximumCheckPixels = 16_000_000`. Vượt thì trả false, tức giữ nguyên trang, không cấp mảng. 16 triệu điểm ảnh ở 2 px/pt đủ cho khoảng A1; Letter, A4, A3 vẫn dùng lưới chính xác. `raster` vốn đã giới hạn cạnh dài 8192.
+
+**Test:** trang 14.400 pt và 2.100 pt trả nil, trang 1.900 pt vẫn canh được, các khổ thường dưới trần. 411 test lõi PASS, harness 10/10 suite.
+
+**Gói:** `build/candidate-1.0.10-b77/`, SHA portable `ddd72a9ddf79b4ef6d14d3a10fd2257839400b98d8fb713462458f0ec908efd2`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 71 và 74 lỗi thời. `release/`, feed và app không đổi.
+
