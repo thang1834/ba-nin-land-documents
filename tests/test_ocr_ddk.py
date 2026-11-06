@@ -160,6 +160,47 @@ def test_ocr_ddk_anh_nhieu_thua_ma_tam_va_trung(b4, dia_ban_ddk, monkeypatch, ca
     assert 'KHÔNG CÓ HỒ SƠ MỚI' in out and '3 hồ sơ đã OCR' in out, out
 
 
+def test_ocr_ddk_phan_tich_lai_doi_ma_tam_thanh_ma(b4, dia_ban_ddk, monkeypatch, capsys):
+    """--phan-tich-lai trên phiên đơn (06/11/2026): hồ sơ mã tạm mà văn bản đã OCR nay đọc ra tờ/thửa (sửa quy tắc) → tách lại PDF theo mã
+    mới, đổi tên thư mục nguồn, ho_so/<mã tạm>/ dời vào _cu_phan_tich_lai_<giờ>/, manifest thay mục, bảng rà soát mới; hồ sơ giữ mã chỉ
+    ghi lại JSON; chạy OCR lại không làm gì (cả hai đã OCR)."""
+    nguon = config.thu_muc_nguon_ddk(THON)
+    a, b = nguon / 'A', nguon / 'B'
+    a.mkdir(parents=True), b.mkdir()
+    _pdf(a / 'q.pdf', 2), _pdf(b / 'q.pdf', 2)
+    don_b = DON_DAT_O.replace('a) Thửa đất số: 67; Tờ bản đồ số: 23', 'a) Thửa đất số: ..... Tờ bản đồ số: .....')
+    _ocr_gia(b4, monkeypatch, {('q.pdf', 1): DON_DAT_O, ('q.pdf', 2): CCCD_FRONT})
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf_path, image_dir, **kw: [
+        (lambda pr: (setattr(pr, 'image', img), setattr(pr, 'engine', 'llm'), pr)[-1])(page_from_text(
+            (DON_DAT_O if pdf_path.parent.name == 'A' else don_b) if p == 1 else CCCD_FRONT, file=pdf_path.name, page=p))
+        for p, img, w, h in extract.render_pdf(pdf_path, image_dir)])
+    out = _chay(b4, monkeypatch, capsys)
+    assert (nguon / MA).is_dir() and (nguon / 'DDK_CHUA_RO_B').is_dir() and '1 hồ sơ chưa đọc được tờ / thửa' in out, out
+    td = config.thu_muc_dot(PHIEN)
+    js = next((td['HO_SO'] / 'DDK_CHUA_RO_B').glob('*.json'))
+    hs = json.loads(js.read_text(encoding='utf-8'))
+    hs['documents'][0]['pages'][0]['text'] = DON_DAT_O.replace('Thửa đất số: 67; Tờ bản đồ số: 23', 'Thửa đất số: 68 Tờ bản đồ số: 23')
+    js.write_text(json.dumps(hs, ensure_ascii=False), encoding='utf-8')         # như sửa quy tắc đọc: văn bản cũ nay ra tờ/thửa
+    monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dia-ban', 't/p', '--dot', PHIEN, '--phan-tich-lai'])
+    capsys.readouterr()
+    b4.main()
+    out = capsys.readouterr().out
+    ma2 = 'CHUACOGIAY_01234_23_68'
+    assert f'DDK_CHUA_RO_B → {ma2}' in out and '1 hồ sơ đổi mã' in out and 'bảng rà soát mới' in out, out
+    assert (nguon / ma2 / f'{ma2} - GCN.pdf').is_file() and (nguon / ma2 / f'{ma2} - GT.pdf').is_file()
+    assert (nguon / ma2 / '_goc' / 'q.pdf').is_file() and (nguon / ma2 / '_goc' / 'DDK_CHUA_RO_B - GCN.pdf').is_file()
+    assert not (nguon / 'DDK_CHUA_RO_B').exists() and not (td['HO_SO'] / 'DDK_CHUA_RO_B').exists()
+    cu = list(td['DOT'].glob('_cu_phan_tich_lai_*/ho_so/DDK_CHUA_RO_B'))
+    assert len(cu) == 1 and (td['HO_SO'] / ma2 / f'{ma2}.json').is_file() and (td['HO_SO'] / MA / f'{MA}.json').is_file()
+    mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
+    assert {e['ma_ho_so'] for e in mf['files']} == {MA, ma2} and mf['lan_chay'][-1]['phan_tich_lai'] and mf['lan_chay'][-1]['doi_ma'] == 1
+    moi = sorted(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+    assert len(moi) == 1 and set(_bang(moi[0])) == {f'{MA}#1', f'{ma2}#1'} and set(_bang(td['RA_SOAT'])) == {f'{MA}#1', 'DDK_CHUA_RO_B#1'}
+    assert _bang(moi[0])[f'{ma2}#1']['C · Số phát hành GCN'] == ma2
+    out = _chay(b4, monkeypatch, capsys)
+    assert 'KHÔNG CÓ HỒ SƠ MỚI' in out and '2 hồ sơ đã OCR' in out, out
+
+
 def test_ocr_ddk_ho_so_loi_giu_ten_lan_sau_lam_lai(b4, dia_ban_ddk, monkeypatch, capsys):
     nguon = config.thu_muc_nguon_ddk(THON)
     (nguon / 'hong').mkdir(parents=True)
