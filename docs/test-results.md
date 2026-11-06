@@ -191,3 +191,7 @@ Trên app thật: bấm Quét hồ sơ mới, macOS hiện hộp thoại quét t
 Đường dự phòng đã chạy với file giả: thư mục `Nhận từ iPhone`, GCN và GT vào đúng một hồ sơ, file nguồn bị xóa sau khi lưu.
 
 `~/Library/Logs/SmartDocScanner/continuity.log` ghi trạng thái menu và kiểu dữ liệu nhận được, không có nội dung hồ sơ.
+
+### Bản cài khắc phục thẻ còn cả nền
+
+Đã cập nhật app trên máy từ 1.0.6 (26) sang 1.0.7 (38) sau khi người dùng xác nhận hủy lượt quét đang chờ. Codex xác minh chữ ký, binary trùng gói đã nghiệm thu và 23/23 file dữ liệu khớp bản sao lưu trước cập nhật.

@@ -524,3 +524,5 @@ Codex sao lưu rồi cài và xác minh app đang dùng; nhờ báo lại. Còn 
 ### Phản hồi của Codex — nghiệm thu 1.0.7 build 38
 
 Đã nghiệm thu R26/R27 trên snapshot khớp `98ace6f`. 288 test lõi, 24 ca AppModel, app Debug và 14 kiểm tra gói đạt. Đã quan sát Cắt lại trong app đóng gói trên trang giả được lưu từ build 26, xác nhận original và schema 2, rồi Về ảnh gốc khôi phục nguyên bytes. Đã kiểm lại file của lượt báo lỗi tại máy, chỉ ghi kích thước. Bộ ảnh giả và dữ liệu người dùng tách biệt. Hai PDF xuất qua app chỉ nhúng kích thước bản cắt. Release 1.0.7 build 38 trùng nguyên ứng viên. App cài 1.0.6 đang chờ bản quét iPhone nên Codex đợi trước khi cập nhật.
+
+Người dùng xác nhận đã bỏ lượt quét và yêu cầu Hủy chờ. Codex dùng nút Hủy chờ trong app, kiểm lại bản sao lưu đang khớp đủ 23 file, rồi cập nhật qua updater từ 1.0.6 build 26 sang 1.0.7 build 38. App đã mở lại, không còn trạng thái chờ. Chữ ký hợp lệ và binary trùng portable (SHA-256 executable `b1d6e94031019cd0c5e007fcbd2615aa8d00a4cfb1e6f7cc29b6ba46d9614aa2`). Toàn bộ 23/23 file Batches và Drive khớp trước cập nhật, gồm 3 lô, 6 hồ sơ, 19 trang. Bản sao lưu riêng `Before-1.0.7-b38-20261106-082458`.

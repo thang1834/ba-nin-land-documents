@@ -80,3 +80,5 @@ Codex cập nhật bản cài qua nút Cập nhật ngay từ 1.0.5 (18) lên 1.
 Codex dựng cửa sổ thật từ snapshot `scan-ai-codex-card-ui-src-fqb1fc1j`, bundle ID và thư mục riêng. Lô do build 26 tạo, GT một trang giả 1440×1080 trên nền xanh. Mở Cắt lại, khung gợi ý ôm đúng thẻ. Kéo góc trái trên một đoạn nhỏ thấy chỉ góc đó di chuyển theo con trỏ. Tự nhận lại → Áp dụng, trang còn 437×680, ảnh toàn khung được giữ riêng. Thoát và mở lại, Về ảnh gốc khôi phục 1440×1080 và đúng SHA-256 của ảnh trước khi hoàn tác. Vẫn chỉ 1 hồ sơ, 1 trang. Editor lần mở đầu có thời gian chờ khởi tạo Vision; lần sau đã sẵn sàng khi mở.
 
 Bài kiểm xuất độc lập trên lõi ứng viên dùng một trang giả tự cắt 438×681 trong GCN và GT. Kiểm ảnh nhúng bên trong hai PDF đều là 438×681; ZIP chứa đúng hai PDF và không chứa JPEG toàn khung. Kiểm này dùng toàn ảnh giả.
+
+Đã cài **1.0.7 build 38** bằng updater sau khi người dùng xác nhận bỏ lượt iPhone. Đã kiểm nút Hủy chờ, app mở lại và cả Quét GCN/Camera trên bàn hiện trong giao diện chính. Chữ ký và executable khớp gói đã nghiệm thu. 23/23 file Batches/Drive giữ nguyên SHA-256, đủ 3 lô, 6 hồ sơ, 19 trang tại thời điểm cập nhật.
