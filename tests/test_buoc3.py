@@ -9,9 +9,8 @@ import kho
 from conftest import load_script
 
 T = load_script('2_gcn_tracker.py')
-DU = {'Xác minh chủ': 'Đã xác minh', 'Tình trạng cấp GCN': 'Chưa cấp', 'Đồng sử dụng': 'Không', 'Số CCCD': '012345678901',
-      'Địa chỉ thường trú': 'TDP X', 'Loại đất': 'Đất ở', 'Mã loại đất': 'ODT', 'Diện tích': '100', 'Địa chỉ thửa đất chi tiết': 'TDP X',
-      'Số tờ bản đồ': '1'}
+DU = {'Xác minh chủ': 'Đã xác minh', 'Tình trạng cấp GCN': 'Chưa cấp', 'Loại đất': 'Đất ở', 'Mã loại đất': 'ODT', 'Diện tích': '100',
+      'Địa chỉ thửa đất chi tiết': 'TDP X', 'Số tờ bản đồ': '1'}
 
 
 def _so(path, *dong):
@@ -50,3 +49,19 @@ def test_don_khong_tao_lai_doi_sang_cu(tmp_path, monkeypatch, capsys):
     assert '2 đơn cũ không tạo lại lần này' in capsys.readouterr().out
     _chay(monkeypatch, so, out)                                        # sổ không đổi: không dời gì thêm
     assert len(list(out.glob('_cu_*'))) == 1 and _don(out / 'dat_o') == ['Don_A_To1_Thua1.docx', 'Don_C2_To1_Thua3.docx']
+
+
+def test_don_de_trong_phan_nguoi(tmp_path, monkeypatch):
+    """Người dùng chốt 06/11/2026: sổ không còn Số CCCD / Địa chỉ thường trú / Điện thoại / Đồng sử dụng / Thời điểm / Nguồn gốc /
+    Thời hạn → đơn vẫn tạo khi đã xác minh chủ + chưa cấp; tên chủ và thửa in sẵn, CCCD / địa chỉ / điện thoại là dòng chấm."""
+    from docx import Document
+    monkeypatch.delenv(kho.VIEC_ENV, raising=False)
+    so, out = tmp_path / 'so.xlsx', tmp_path / 'bm'
+    _so(so, {'Chủ sử dụng xác minh': 'Nguyễn Văn A'})
+    _chay(monkeypatch, so, out)
+    assert _don(out / 'dat_o') == ['Don_Nguyễn_Văn_A_To1_Thua1.docx']
+    b3 = load_script('3_generate_forms.py')
+    chu = '\n'.join(p.text for p in Document(out / 'dat_o' / 'Don_Nguyễn_Văn_A_To1_Thua1.docx').paragraphs)
+    assert 'NGUYỄN VĂN A' in chu and f'CCCD {b3.CHO_VIET_TAY}' in chu and f'Địa chỉ (4): {b3.CHO_VIET_TAY}' in chu
+    assert '{{' not in chu
+    assert b3.eligibility({**DU, 'Chủ sử dụng xác minh': 'A', 'Số thứ tự thửa đất': '1', 'Loại đất': 'Đất ở'}) == ''

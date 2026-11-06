@@ -1,6 +1,6 @@
 """OCR theo thôn (người dùng chốt 02/11/2026): danh sách thôn thon.json (doc_thon / luu_thon), thanh bên Tỉnh › Phường / xã › Thôn,
 "(cả xã)" khóa Bước 4 và cảnh báo hồ sơ chưa chia, tdp_loc lọc thửa cả xã khi thôn không có phiên Bước 1; Bước 5 gom nhiều phiên
-(--dot nhiều mã, --ca-xa) và tự đánh dấu sổ theo dõi "Đã thu GCN" + Mã hồ sơ theo tờ-thửa (--khong-cap-nhat-so để tắt)."""
+(--dot nhiều mã, --ca-xa) và tự đánh dấu sổ theo dõi "Đã thu GCN" + Hồ sơ GCN/GT + Phiên GCN/GT theo tờ-thửa (--khong-cap-nhat-so để tắt)."""
 
 import json
 import sys
@@ -186,17 +186,37 @@ def _sua_o(path, ma, cot, v):
 def test_danh_dau_da_thu(dia_ban_tam):
     so = _so(dia_ban_tam, '1_1', '1_2', '1_3', '1_4')
     _sua_o(so, '1_3', 'Đã thu GCN', 'Không áp dụng')
-    _sua_o(so, '1_4', 'Mã hồ sơ', 'HS 900')
-    kq = T.danh_dau_da_thu(so, {'1_1': 'HS1', '1_3': 'HS3', '1_4': 'HS4', '9_9': 'HS9'}, dia_ban_tam.THEO_DOI_BACKUP)
+    _sua_o(so, '1_4', 'Hồ sơ GCN/GT', 'HS 900')
+    _sua_o(so, '1_4', 'Phiên GCN/GT', 'ocr_cu')
+    kq = T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a'), '1_3': ('HS3', 'ocr_a'), '1_4': ('HS4', 'ocr_a'), '9_9': ('HS9', 'ocr_a')},
+                           dia_ban_tam.THEO_DOI_BACKUP)
     assert kq == {'danh_dau': ['1_1', '1_4'], 'da_co': [], 'khong_co': ['9_9'], 'xung_dot': [('1_4', 'HS 900', 'HS4')],
                   'khong_ap_dung': ['1_3']}
-    assert _o(so, '1_1', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '1_1', 'Mã hồ sơ') == 'HS1'
-    assert _o(so, '1_3', 'Đã thu GCN') == 'Không áp dụng' and _o(so, '1_4', 'Mã hồ sơ') == 'HS 900'      # không đè
-    assert _o(so, '1_2', 'Đã thu GCN') == 'Chưa' and not _o(so, '1_2', 'Mã hồ sơ')                    # thửa khác để nguyên
+    assert (_o(so, '1_1', 'Đã thu GCN'), _o(so, '1_1', 'Hồ sơ GCN/GT'), _o(so, '1_1', 'Phiên GCN/GT')) == ('Đã thu GCN', 'HS1', 'ocr_a')
+    assert _o(so, '1_3', 'Đã thu GCN') == 'Không áp dụng' and _o(so, '1_4', 'Hồ sơ GCN/GT') == 'HS 900'  # không đè
+    assert _o(so, '1_4', 'Phiên GCN/GT') == 'ocr_cu'                                                  # mã khác: phiên giữ nguyên
+    assert _o(so, '1_2', 'Đã thu GCN') == 'Chưa' and not _o(so, '1_2', 'Hồ sơ GCN/GT')                # thửa khác để nguyên
+    assert not _o(so, '1_1', 'Đơn ĐKĐĐ') and _o(so, '1_1', 'Đã thu CCCD') == 'Chưa'                   # cột đơn ĐKĐĐ không đụng
     assert list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))
     n = len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx')))
-    kq = T.danh_dau_da_thu(so, {'1_1': 'HS1'}, dia_ban_tam.THEO_DOI_BACKUP)                           # lần sau: đã đánh dấu, không ghi
+    kq = T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a')}, dia_ban_tam.THEO_DOI_BACKUP)               # lần sau: đã đánh dấu, không ghi
     assert kq['da_co'] == ['1_1'] and not kq['danh_dau'] and len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))) == n
+    T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_b')}, dia_ban_tam.THEO_DOI_BACKUP)                    # cùng mã, phiên mới → cập nhật phiên
+    assert (_o(so, '1_1', 'Hồ sơ GCN/GT'), _o(so, '1_1', 'Phiên GCN/GT')) == ('HS1', 'ocr_b')
+    kq = T.danh_dau_da_thu(so, {'1_2': ('CHUACOGIAY_01234_1_2', 'ddk_a')}, dia_ban_tam.THEO_DOI_BACKUP, loai='ddk')
+    assert kq['danh_dau'] == ['1_2']
+    assert (_o(so, '1_2', 'Đã thu CCCD'), _o(so, '1_2', 'Đơn ĐKĐĐ'), _o(so, '1_2', 'Phiên ĐKĐĐ'), _o(so, '1_2', 'Đã thu GCN')) == \
+        ('Đã thu CCCD', 'CHUACOGIAY_01234_1_2', 'ddk_a', 'Chưa')
+
+
+def test_danh_dau_da_thu_so_cau_truc_cu(dia_ban_tam, tmp_path):
+    """Sổ còn cấu trúc cũ (chưa có cột Hồ sơ GCN/GT…) → SoCauTrucCu, không ghi; Bước 5 chỉ cảnh báo."""
+    from test_tracker_io import _so_cu
+    so = _so_cu(tmp_path / 'cu.xlsx', [('1_1', 1, 1, 'Đất ở - Có chủ', '', '')])
+    truoc = so.read_bytes()
+    with pytest.raises(T.SoCauTrucCu, match='chạy Bước 2 một lần'):
+        T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a')}, tmp_path / 'sl')
+    assert so.read_bytes() == truoc and not (tmp_path / 'sl').exists()
 
 
 def test_khoa_to_thua():
@@ -241,7 +261,8 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     assert kiem['cap_nhat_so']['danh_dau'] == 1 and kiem['cap_nhat_so']['thieu_vw'] == 1, kiem['cap_nhat_so']
     assert 'Đánh dấu 1 thửa "Đã thu GCN"' in out and '1 dòng không có Số tờ / Số thửa BĐĐC (V/W)' in out and 'HS2' in out, out[-2500:]
     assert '      ↳ HS2 (HS2#1)' in out, out[-2500:]                     # danh sách đủ, một dòng ↳ / mục (khung log thu gọn)
-    assert _o(so, '5_12', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '5_12', 'Mã hồ sơ') == 'HS1'
+    assert _o(so, '5_12', 'Đã thu GCN') == 'Đã thu GCN' and _o(so, '5_12', 'Hồ sơ GCN/GT') == 'HS1'
+    assert _o(so, '5_12', 'Phiên GCN/GT') == 'ocr_an_duc'                           # báo cáo gom: phiên của đúng thôn
     assert _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
     ws = openpyxl.load_workbook(bc[0])['DoiChieu']
     assert any(isinstance(c, str) and c.startswith('Thôn: Chợ Sa') for r in ws.iter_rows(values_only=True) for c in r)

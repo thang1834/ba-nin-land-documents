@@ -117,19 +117,19 @@ class TestC1aSoTheoDoi:
     def test_t1_101_gop_sua_giu_gia_tri_luc_bat_dau_sua_bo_o_tra_ve_cu_va_doi_ngoai(self):
         """tracker_io.gop_sua: ô sửa lần đầu nhớ giá trị đang có trong sổ; sửa tiếp ô đó giữ giá trị lúc bắt đầu; sửa trả về đúng giá trị
         trong sổ thì bỏ khỏi đệm. doi_ngoai: sổ nạp lại có ô đang sửa đổi khác giá trị lúc bắt đầu → báo đúng ô đó."""
-        rows = [{'Mã tờ-thửa': '1_1', 'Ghi chú': '', 'Số CCCD': '1'}, {'Mã tờ-thửa': '1_2', 'Ghi chú': 'cũ', 'Số CCCD': ''}]
+        rows = [{'Mã tờ-thửa': '1_1', 'Ghi chú': '', 'Lý do chưa thu': '1'}, {'Mã tờ-thửa': '1_2', 'Ghi chú': 'cũ', 'Lý do chưa thu': ''}]
         sua = {}
         hien = [dict(r) for r in rows]
         tracker_io.gop_sua(sua, rows, hien, [{**hien[0], 'Ghi chú': 'a'}, {**hien[1], 'Ghi chú': 'b'}])
         assert sua == {'1_1': {'Ghi chú': ('', 'a')}, '1_2': {'Ghi chú': ('cũ', 'b')}}
         hien = [{**hien[0], 'Ghi chú': 'a'}, {**hien[1], 'Ghi chú': 'b'}]
-        tracker_io.gop_sua(sua, rows, hien, [{**hien[0], 'Ghi chú': 'a2', 'Số CCCD': '2'}, {**hien[1], 'Ghi chú': 'cũ'}])
-        assert sua == {'1_1': {'Ghi chú': ('', 'a2'), 'Số CCCD': ('1', '2')}}
+        tracker_io.gop_sua(sua, rows, hien, [{**hien[0], 'Ghi chú': 'a2', 'Lý do chưa thu': '2'}, {**hien[1], 'Ghi chú': 'cũ'}])
+        assert sua == {'1_1': {'Ghi chú': ('', 'a2'), 'Lý do chưa thu': ('1', '2')}}
         assert tracker_io.doi_ngoai(sua, rows) == []
-        moi = [{**rows[0], 'Số CCCD': '9'}, rows[1]]                                       # ai đó ghi ô đang sửa ở nơi khác
-        assert tracker_io.doi_ngoai(sua, moi) == [('1_1', 'Số CCCD')]
+        moi = [{**rows[0], 'Lý do chưa thu': '9'}, rows[1]]                                # ai đó ghi ô đang sửa ở nơi khác
+        assert tracker_io.doi_ngoai(sua, moi) == [('1_1', 'Lý do chưa thu')]
         tracker_io.gop_sua(sua, [{**rows[0], 'Ghi chú': 'a2'}, rows[1]], hien, hien)       # sổ đã có đúng giá trị mới → hết sửa ô đó
-        assert sua == {'1_1': {'Số CCCD': ('1', '2')}}
+        assert sua == {'1_1': {'Lý do chưa thu': ('1', '2')}}
 
     # ---------------------------------------------------------------- phân trang dưới bảng (03/11/2026)
     def test_phan_trang_duoi_bang_doi_trang_va_ve_trang_1_khi_loc(self, dia_ban_tam):
@@ -504,7 +504,7 @@ def _nguon_buoc1(path, dong):
         ws.append(cot)
         for d in dong:
             if d['Sheet nguồn'] == sheet:
-                ws.append([d[c] for c in cot])
+                ws.append([d.get(c) for c in cot])
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return path
@@ -676,11 +676,11 @@ class TestC1bSoTheoDoi:
         src = _nguon_xlsx(tmp_path / 'PHAN_LOAI_DAT.xlsx', [_dong_nguon('1_1'), _dong_nguon('1_2'), _dong_nguon('1_3')])
         goc, lan = T.merge, []
 
-        def merge_hook(src_df, existing):           # đúng khe giữa read_existing và write_tracker: trang Sổ theo dõi bấm Lưu
+        def merge_hook(src_df, existing, *a):           # đúng khe giữa read_existing và write_tracker: trang Sổ theo dõi bấm Lưu
             if not lan:
                 tracker_io.apply_changes(trk, {'1_1': {'Ghi chú': 'nhập tay trên trang'}}, backup_dir=tmp_path / 'bk')
             lan.append(1)
-            return goc(src_df, existing)
+            return goc(src_df, existing, *a)
         monkeypatch.setattr(T, 'merge', merge_hook)
         monkeypatch.setattr(sys, 'argv', ['2_gcn_tracker.py', '--input', str(src), '--tracker', str(trk)])
         T.main()
@@ -697,10 +697,10 @@ class TestC1bSoTheoDoi:
         src = _nguon_xlsx(tmp_path / 'PHAN_LOAI_DAT.xlsx', [_dong_nguon('1_1'), _dong_nguon('1_2'), _dong_nguon('1_3')])
         goc, lan = T.merge, []
 
-        def merge_hook(src_df, existing):
+        def merge_hook(src_df, existing, *a):
             lan.append(1)
             tracker_io.apply_changes(trk, {'1_1': {'Ghi chú': f'lần {len(lan)}'}}, backup_dir=tmp_path / 'bk')
-            return goc(src_df, existing)
+            return goc(src_df, existing, *a)
         monkeypatch.setattr(T, 'merge', merge_hook)
         monkeypatch.setattr(sys, 'argv', ['2_gcn_tracker.py', '--input', str(src), '--tracker', str(trk)])
         with pytest.raises(SystemExit, match='ghi ở nơi khác'):
@@ -712,7 +712,7 @@ class TestC1bSoTheoDoi:
         cột vàng đã nhập tay, ghi khác biệt vào 'Xung đột nguồn', có sao lưu."""
         cfg = dia_ban_tam
         trk = _so_may(cfg, '1_1', '1_2')
-        tracker_io.apply_changes(trk, {'1_1': {'Ghi chú': 'nhập tay', 'Số CCCD': '012345678901', 'Xác minh chủ': 'Đã xác minh',
+        tracker_io.apply_changes(trk, {'1_1': {'Ghi chú': 'nhập tay', 'Hồ sơ GCN/GT': '012345678901', 'Xác minh chủ': 'Đã xác minh',
                                                'Chủ sử dụng xác minh': 'Nguyễn Văn A'},
                                        '1_2': {'Tình trạng cấp GCN': 'Đã cấp'}}, backup_dir=tmp_path / 'bk')
         src = _nguon_xlsx(tmp_path / 'PHAN_LOAI_DAT.xlsx', [_dong_nguon('1_1', dt=120.0), _dong_nguon('1_3')])
@@ -721,7 +721,7 @@ class TestC1bSoTheoDoi:
         rows, _ = tracker_io.load(trk)
         r = {x['Mã tờ-thửa']: x for x in rows}
         assert set(r) == {'1_1', '1_2', '1_3'}
-        assert (r['1_1']['Ghi chú'], r['1_1']['Số CCCD'], r['1_1']['Xác minh chủ'], r['1_1']['Diện tích']) == ('nhập tay', '012345678901', 'Đã xác minh', '100')
+        assert (r['1_1']['Ghi chú'], r['1_1']['Hồ sơ GCN/GT'], r['1_1']['Xác minh chủ'], r['1_1']['Diện tích']) == ('nhập tay', '012345678901', 'Đã xác minh', '100')
         assert r['1_2']['Tình trạng cấp GCN'] == 'Đã cấp' and r['1_3']['Xác minh chủ'] == 'Chưa xác minh'
         xd = pd.read_excel(trk, sheet_name=T.CONFLICT_SHEET, dtype=str)
         assert sorted(zip(xd['Mã tờ-thửa'], xd['Cột'])) == [('1_1', 'Diện tích'), ('1_2', '(dòng)')]

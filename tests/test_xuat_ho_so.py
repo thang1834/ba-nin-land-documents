@@ -138,8 +138,8 @@ def test_giao_dien_o_xuat_ho_so(dia_ban_tam, monkeypatch):
 
 def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, capsys):
     """Phiên đơn ĐKĐĐ (05/11/2026): báo cáo tên …_<thôn>_ddk_…, BIEU 01 B = mã xã, C = CHUACOGIAY_…, AY Loại 5, D trống; thư mục hồ sơ
-    đặt tên theo C của từng dòng (<C>-GCN.pdf / -GT.pdf — đơn nhiều thửa chép nhiều bản); sổ theo dõi đánh dấu "Đã thu CCCD" + Mã hồ sơ
-    theo T/U; danh sách chọn AY mở tới Loại 5."""
+    đặt tên theo C của từng dòng (<C>-GCN.pdf / -GT.pdf — đơn nhiều thửa chép nhiều bản); sổ theo dõi đánh dấu "Đã thu CCCD" + Đơn ĐKĐĐ
+    + Phiên ĐKĐĐ theo T/U; danh sách chọn AY mở tới Loại 5."""
     import openpyxl
     from test_ocr_ddk import CCCD_FRONT, DON_NHIEU_THUA, MA, PHIEN, THON, _ocr_gia, _pdf
     from test_ocr_ddk import _chay as _chay_ddk
@@ -176,10 +176,10 @@ def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, caps
     d = next(bc.glob('*_ho_so'))
     assert sorted(p.name for p in d.iterdir()) == [f'{MA}-GCN.pdf', f'{MA}-GT.pdf', 'CHUACOGIAY_01234_23_68-GCN.pdf', 'CHUACOGIAY_01234_23_68-GT.pdf']
     assert '2 bộ đơn ĐKĐĐ + CCCD đặt tên theo cột C' in out and '(4 file, 2 hồ sơ)' in out, out[-1500:]
-    # sổ theo dõi: Đã thu CCCD + Mã hồ sơ = C theo T/U; Đã thu GCN giữ nguyên
-    assert _o(so, '23_67', 'Đã thu CCCD') == 'Đã thu CCCD' and _o(so, '23_67', 'Mã hồ sơ') == MA
-    assert _o(so, '23_68', 'Mã hồ sơ') == 'CHUACOGIAY_01234_23_68' and _o(so, '23_67', 'Đã thu GCN') == 'Chưa'
-    assert not _o(so, '1_1', 'Mã hồ sơ') and '✓ Đánh dấu 2 thửa' in out, out[-2500:]
+    # sổ theo dõi: Đã thu CCCD + Đơn ĐKĐĐ = C + Phiên ĐKĐĐ theo T/U; Đã thu GCN, Hồ sơ GCN/GT giữ nguyên
+    assert _o(so, '23_67', 'Đã thu CCCD') == 'Đã thu CCCD' and _o(so, '23_67', 'Đơn ĐKĐĐ') == MA and _o(so, '23_67', 'Phiên ĐKĐĐ') == PHIEN
+    assert _o(so, '23_68', 'Đơn ĐKĐĐ') == 'CHUACOGIAY_01234_23_68' and _o(so, '23_67', 'Đã thu GCN') == 'Chưa'
+    assert not _o(so, '23_67', 'Hồ sơ GCN/GT') and not _o(so, '1_1', 'Đơn ĐKĐĐ') and '✓ Đánh dấu 2 thửa' in out, out[-2500:]
     out, bc = chay('bc2', '--xuat-ho-so', 'theo-ho-so', '--khong-cap-nhat-so')
     d = next(bc.glob('*_ho_so'))
     assert sorted(p.relative_to(d).as_posix() for p in d.rglob('*.pdf')) == [

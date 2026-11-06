@@ -242,7 +242,7 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Upload': 'nút có sẵn của ô tải file Streamlit, chữ cố định không dịch được',
     'GCN': 'nút thanh công cụ khung ảnh dựng trong JS (ui/core/image_viewer.py) từ loại trang',
     'GT (thẻ)': 'như GCN',
-    'Tìm': 'viết tắt ô "Tìm Mã tờ-thửa / Tên chủ / Thông tin chủ" (4_so_theo_doi.py)',
+    'Tìm': 'viết tắt ô "Tìm Mã tờ-thửa / chủ / mã hồ sơ" (4_so_theo_doi.py)',
     'tìm số thửa': 'ô tìm trên bản đồ (JS, placeholder "Số thửa hoặc tờ_thửa…") — tài liệu gọi theo chức năng',
     'cài đặt': 'nút biểu tượng bánh răng trên bản đồ (title "Cài đặt bản đồ (S)")',
     'Lớp': 'nút biểu tượng ▣ trên bản đồ (title "Lớp bản đồ (L)")',
