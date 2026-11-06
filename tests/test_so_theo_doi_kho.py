@@ -55,7 +55,7 @@ def kg(dia_ban_tam, monkeypatch):
 
 
 def test_buoc2_ghi_sheet_theo_dong_giu_phan_nguoi_sua(kg):
-    T.chay_tren_kho(nguon(('1_1',), ('1_2',)))
+    T.chay_tren_kho(nguon(('1_1',), ('1_2',)).assign(**{'Xã 3 cấp': ''}))      # Bước 1 cũ chưa có Xã 3 cấp
     k, _ = kg.mo()
     t = k.thong_tin(SO)
     assert t.kieu == dd.SHEET and t.ten_drive == 'THEO_DOI_GCN'
@@ -66,17 +66,17 @@ def test_buoc2_ghi_sheet_theo_dong_giu_phan_nguoi_sua(kg):
     assert f.startswith('=IF(AND(') and ';"Chưa cấp GCN' in f and f'{kieu.chu_cot(COT["Đã thu GCN"])}2' in f   # công thức vi_VN
     assert kg.ms.o(t.id, o('Hồ sơ GCN/GT', 3))['nf'] == {'type': 'TEXT'}
     assert kg.ms.gia_tri(t.id, T.GUIDE_SHEET)[1] == [T.GUIDE[0]] and kg.ms.gia_tri(t.id, T.CONFLICT_SHEET) == [T.CONFLICT_COLUMNS]
-    # người khác sửa cột vàng trên trình duyệt; Bước 2 chạy lại với nguồn mới: TDP có, diện tích 1_1 đổi, thêm 1_3
+    # người khác sửa cột vàng trên trình duyệt; Bước 2 chạy lại với nguồn mới: có Xã 3 cấp, diện tích 1_1 đổi, thêm 1_3
     kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(t.id, o('Ghi chú', 2), [['Bình ghi']], 'USER_ENTERED')
     T.chay_tren_kho(nguon(('1_1', 'Bích Động', 120.0, 'Đất ở'), ('1_2', 'Bích Động', 100.0, 'Đất ở'), ('1_3', 'Bích Động', 50.0, 'Đất ở')))
     g = kg.ms.gia_tri(t.id, T.TRACKER_SHEET)
     assert [r[1] for r in g[1:]] == ['1_1', '1_2', '1_3'] and g[3][0] == 3
     assert g[1][COT['Ghi chú']] == 'Bình ghi' and g[1][COT['Diện tích']] == 100              # không đè phần người sửa, không tự sửa nguồn
-    assert [r[COT['TDP']] for r in g[1:]] == ['Bích Động'] * 3                               # dòng cũ chưa có TDP được điền
+    assert [r[COT['Xã 3 cấp']] for r in g[1:]] == ['Xã Y'] * 3 and 'TDP' not in g[0]       # dòng cũ chưa có Xã 3 cấp được điền
     assert kg.ms.gia_tri(t.id, T.CONFLICT_SHEET)[1][:4] == ['1_1', 'Diện tích', '100', '120']
     assert [x.duong_dan for x in k.liet_ke('t/p/theo_doi/sao_luu')][0].startswith('t/p/theo_doi/sao_luu/THEO_DOI_GCN_')
     nk = kg.ms.gia_tri(t.id, B.TAB_NHAT_KY)
-    assert [(r[1], r[5], r[6]) for r in nk[1:]] == [(AN, '1_1', 'TDP'), (AN, '1_2', 'TDP')]
+    assert [(r[1], r[5], r[6]) for r in nk[1:]] == [(AN, '1_1', 'Xã 3 cấp'), (AN, '1_2', 'Xã 3 cấp')]
 
 
 def test_buoc2_chuyen_so_xlsx_cu_thanh_sheet(kg, tmp_path):

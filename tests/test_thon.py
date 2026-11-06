@@ -230,9 +230,9 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     r = ws.max_row
     assert r == 2 and list(hm) == T.ALL_COLUMNS
     v = {c: ws.cell(r, hm[c]).value for c in hm}
-    assert (v['STT'], v['Mã tờ-thửa'], v['TDP'], v['Xã 3 cấp'], v['Số tờ bản đồ'], v['Số thứ tự thửa đất'], v['Số tờ bản đồ (3 cấp)'],
+    assert (v['STT'], v['Mã tờ-thửa'], v['Xã 2 cấp'], v['Xã 3 cấp'], v['Số tờ bản đồ'], v['Số thứ tự thửa đất'], v['Số tờ bản đồ (3 cấp)'],
             v['Số thứ tự thửa đất (3 cấp)'], v['Diện tích'], v['Sheet nguồn']) == \
-        (1, '232_517', 'X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
+        (1, '232_517', 'Xã X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
     assert (v['Đã thu GCN'], v['Hồ sơ GCN/GT'], v['Phiên GCN/GT'], v['Tình trạng cấp GCN'], v['Xác minh chủ']) == \
         ('Đã thu GCN', 'CP 664321', 'ocr_a', 'Đã cấp', 'Chưa xác minh')
     assert 'không có trong bảng phân loại' in v['Ghi chú'] and 'tờ 56 thửa 517 (Y cũ)' in v['Ghi chú'], v['Ghi chú']
