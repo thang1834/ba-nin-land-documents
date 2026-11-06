@@ -33,6 +33,27 @@ def khoa_tim(rec):
     return paths.config.khong_dau(' '.join(str(rec.get(c, '') or '') for c in COT_TIM))
 
 
+LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']     # hai ô lọc của trang Sổ theo dõi (06/11/2026, thay Xác minh chủ / Tình trạng cấp GCN)
+
+
+def da_nop_gcn(rec):
+    """Thửa đã nộp hồ sơ GCN/GT: có mã ở "Hồ sơ GCN/GT" hoặc "Đã thu GCN" = Đã thu GCN (Bước 5 ghi cả hai; người nhập tay có thể chỉ
+    đánh một ô)."""
+    return bool(_s(rec.get(T.HO_SO_GCN))) or _s(rec.get(T.DA_THU)) == T.DA_THU
+
+
+def da_nop_don(rec):
+    """Thửa đã nộp đơn ĐKĐĐ (chưa có GCN): có mã ở "Đơn ĐKĐĐ" hoặc "Đã thu CCCD" = Đã thu CCCD (Bước 5 ghi cả hai cho dòng đơn)."""
+    return bool(_s(rec.get(T.DON_DKDD))) or _s(rec.get(T.DA_THU_CCCD)) == T.DA_THU_CCCD
+
+
+def khop_loc_nop(rec, loc_gcn, loc_don):
+    """Dòng khớp hai ô lọc LOC_NOP của trang Sổ theo dõi (Hồ sơ GCN/GT, Đơn ĐKĐĐ)."""
+    def khop(loc, da):
+        return loc == LOC_NOP[0] or (loc == 'Đã nộp') == da
+    return khop(loc_gcn, da_nop_gcn(rec)) and khop(loc_don, da_nop_don(rec))
+
+
 def cot_thieu(tieu_de):
     """Cột của cấu trúc sổ hiện hành (trừ Kiểm tra) không có trong dòng tiêu đề — sổ cấu trúc cũ chưa chạy Bước 2 để chuyển."""
     co = {_s(h) for h in tieu_de}
