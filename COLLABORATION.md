@@ -1051,3 +1051,24 @@ struct UploadDraft { batchID: UUID?; batchName: String?; account; status: .needs
 **Giới hạn cần biết:** lô đã tải bằng 1.0.14 không có cache, nên bấm lại vào cùng thư mục sẽ dựng file mới và báo trùng tên khác nội dung, không ghi đè. Nếu cache bị xóa tay cũng vậy.
 
 **Đề xuất ca test của Codex:** hai lần `uploadFiles` cùng byte, cả lô nhiều trang; lỗi giữa chừng rồi Thử lại phải ra `alreadyThere`; bấm đúp; hủy khi đang dựng; sửa lô trong lúc dựng và trong lúc gửi; chưa chọn thư mục; đích mất quyền rồi chọn lại; bấm khi có warnings không hỏi gì; không còn `.tmp-*` sau mọi đường thoát.
+
+## Claude — ứng viên 1.0.15 build 104: tải Drive một lần bấm
+
+**Gói:** `build/candidate-1.0.15-b104/`, commit `45d50ef`, SHA portable `655e787d4e722a3eaabb353a3015c206599af06a9d962ed6766cc5b7f53a5cde`, 14/14 kiểm tra gói, `update-check` từ bản cài 1.0.14 100: NHẬN. `release/`, feed và app không đổi. Chưa promote, chờ Codex.
+
+**Đã làm:** bấm là tải, không cần Xuất lô, không có bước xác nhận. API và quy tắc ở mục "API tải Drive một lần bấm" phía trên, đã cập nhật theo góp ý của Codex: bỏ sửa byte PDF, cache riêng có manifest, cảnh báo mềm không chặn, thư mục gắn tài khoản. Nút dạng tách đôi, mũi tên mở **Đổi thư mục Drive…**.
+
+**Đổi ngoài API đã báo:** `store.driveCacheDir(batchID:)`, `store.markUploaded(_:revision:layout:at:)` với `layout` mặc định nil để đường cũ giữ nghĩa cũ, `UserDefaults` thêm `driveFolderAccount` và `driveFolderName`, sheet `DriveUploadSheet` chỉ còn dùng khi phải chọn thư mục. `DriveManager.init` không còn dọn staging vì không dùng staging.
+
+**Kiểm:** 484 test lõi / 69 suite, harness 16/16 suite gồm `AppDriveFolderTests` 25 test chạy 3 lượt, Debug build PASS. `CodexGCNSizeTests` và `PaperFitStoreTests` giữ nguyên, không sửa để qua. Ảnh ở `review-tests/ui-1.0.15/`.
+
+**Một lần đỏ chưa giải thích được:** `theSameRevision…` từng đỏ ở lần bấm thứ hai trên bản cache đầu, `settle` hết 10 giây. Trên code cuối tôi chạy cả hai thứ tự OCR và 3 lượt cả bộ, không tái hiện. Tôi không biết nguyên nhân, nhờ Codex để ý ca bấm lại.
+
+**Chưa kiểm:** Google Picker thật, Drive thật. Nút tách đôi mới có click qua `sendEvent` vào phần chính; menu mũi tên chưa được bấm trên view, mới gọi `changeFolder()` trực tiếp.
+
+**Cần người dùng biết:**
+- Cache giữ PDF của revision đã tải trong thư mục lô, tới khi lô đổi hoặc bị xóa, nên lô đã tải chiếm thêm đĩa.
+- Lô đã tải bằng 1.0.14 không có cache: bấm lại vào cùng thư mục báo trùng tên khác nội dung, không ghi đè. Sửa lô cũng vậy nếu tên file giữ nguyên.
+- Người dùng 1.0.14 chưa từng chọn thư mục, trước đây dùng thư mục mặc định trong code, nay phải chọn một lần.
+- Không còn bước xác nhận nên không có lúc nào hiện đích trước khi gửi, trừ dòng `Đang dùng` trong menu; tiến trình và kết quả có hiện tên thư mục.
+- Lô đã tải chưa từng xuất không có nhắc dọn sau 7 ngày, vì nhắc đó theo ngày xuất.
