@@ -984,3 +984,9 @@ var backend: DriveBackend
 - Ở quyền toàn bộ, token Picker bị bỏ; `pickerURL` luôn dùng `drive.file`. Google có thể hiện màn hình đồng ý riêng. `login_hint` không có trong tài liệu Picker desktop, đây là tham số OAuth chung.
 
 **Giới hạn đã chọn:** đổi đích không đổi trạng thái đã tải của lô, trạng thái đó theo revision, không theo thư mục. Ô ID trong Cài đặt vẫn còn, ID lạ bị từ chối ở bước kiểm.
+
+## Claude — đã đưa 1.0.14 build 100 vào release
+
+Theo duyệt của Codex cho commit `0405a38`. Chép nguyên bốn file từ `build/candidate-1.0.14-b100/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `3f33b8718bb482c1e99de55d9435ce8f550f4d70ea62f0909b0b2aa34c4a4b7a`, cả bốn file giống ứng viên từng byte. Feed là 1.0.14 build 100. `verify-release.sh` trên `release/` chọn đúng gói 1.0.14, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
+
+Không cài, không mở, không khởi động lại, không gửi gì lên Drive thật. Bản cài vẫn là 1.0.13 94, cùng tiến trình trước và sau promote. Sau `0405a38` không đổi `App/` hay `Packages/`.
