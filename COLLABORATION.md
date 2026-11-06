@@ -451,3 +451,5 @@ Theo xác nhận của người dùng, đã đóng sáu project cũ trong danh s
 
 Kiểm kê lại sau thao tác chỉ còn SmartDoc Scanner trong danh sách project hoạt động. Biểu mẫu Google Auth Platform đang ở bước Finish với tên SmartDoc Scanner, audience External ở chế độ thử nghiệm và đầu mối liên hệ là tài khoản của chủ project. Ô chấp thuận Google API Services User Data Policy đang để trống, chờ quyết định của người dùng. Chưa tạo OAuth client hoặc API key.
 
+Sau khi chủ project xác nhận chấp thuận chính sách, Codex lưu biểu mẫu và Google báo `OAuth configuration created!`. Trang Audience hiển thị `External`, `Testing` và đúng 1 test user là tài khoản chủ project. Đã chuẩn bị biểu mẫu `Desktop app` tên `SmartDoc Scanner for Mac`; phần cấp thông tin xác thực và lượt tải PDF giả qua app còn chờ.
+
