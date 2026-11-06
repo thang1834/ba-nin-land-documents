@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 365 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 399 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -180,6 +180,22 @@ Nhận bản quét: Hủy chờ, đổi lô, tắt Tự làm rõ hay mở camera
 File không qua camera cũng được chốt lô lúc nhận. Hai file liên tiếp vẫn ghép GCN rồi GT vào một hồ sơ, kể cả khi đã sang lô khác. Bản lưu vào lô cũ không kéo màn hình hay bước đang làm của lô mới, chỉ báo đã lưu vào lô nào. PASS trên dữ liệu giả.
 
 Chưa biết PDF thật của Quét tài liệu có lớp chữ thế nào: bản dùng được cả hai trường hợp, nhưng nếu trang bị chặn thì app sẽ báo lý do và giữ nguyên.
+
+## Canh GCN theo hình giấy
+
+Bản quét iPhone đặt ảnh giấy giữa một trang Letter trắng. Dựng theo cả trang thì một mặt ra A4 ngang, mặt còn lại nhỏ giữa A4 dọc. Bản 1.0.10 canh theo khung ảnh lúc xem và xuất, không đổi file đã lưu. Trên PDF giả cùng hình học Codex đo:
+
+| Ca | Kết quả |
+| --- | --- |
+| Mặt dọc xoay 90° và mặt ngang của cùng GCN | Cùng khổ A4 ngang, đủ mép |
+| Trang có chữ thật, lớp chữ ẩn, nét vẽ, ghi chú | Giữ nguyên khổ trang |
+| Hai ảnh, ảnh nghiêng, lề có màu, dấu nhỏ sát mép ảnh, ảnh quá nhỏ | Giữ nguyên khổ trang |
+| GT | Không canh |
+| Làm rõ trên trang có lề | Chạy được, giữ độ phân giải ảnh gốc |
+| Giữ khổ trang gốc | Hoàn tác theo trang, không đổi xoay, làm rõ, tên |
+| Lô đã xuất có trang PDF của GCN | Báo cần xuất lại, Drive chặn đến khi xuất lại, xuất lại không tính là đã tải |
+
+Tải lại lên Drive sau khi xuất lại: file cùng tên khác nội dung được báo xung đột, không ghi đè. Chưa kiểm tra trên hồ sơ thật ngoài phép đo chỉ đọc của Codex.
 
 ## Dùng lại GT
 

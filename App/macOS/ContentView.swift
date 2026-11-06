@@ -123,7 +123,9 @@ struct SidebarView: View {
                 ForEach(model.batches) { batch in
                     HStack {
                         Label(batch.name, systemImage: batch.isUploaded ? "checkmark.icloud"
-                              : batch.exportedAt == nil ? "tray.full" : "checkmark.circle")
+                              : batch.exportedAt == nil ? "tray.full"
+                              : batch.changedSinceExport ? "arrow.clockwise.circle" : "checkmark.circle")
+                            .help(batch.exportedAt != nil && batch.changedSinceExport ? "Lô đã đổi hoặc cần dựng lại PDF. Hãy xuất lại trước khi gửi." : "")
                         Spacer()
                         if isDueForCleanup(batch) {
                             Image(systemName: "trash.circle").foregroundStyle(.orange)
@@ -606,6 +608,12 @@ struct CaseDetailView: View {
             Button("Chuyển tất cả sang \(other)") { model.move(record, kind: kind, pages: record.pages(kind)) }
             Divider()
             Button("Đổi chỗ GCN và GT") { model.swapDocuments(record) }
+            if kind == .gcn, let page = currentPage(record), !page.canRecrop {
+                Divider()
+                Toggle("Giữ khổ trang gốc", isOn: Binding(
+                    get: { page.keepsFullPage == true },
+                    set: { model.setKeepsFullPage($0, record: record, kind: kind, pages: [page]) }))
+            }
         } label: {
             Label("Chuyển", systemImage: "arrow.left.arrow.right")
         }

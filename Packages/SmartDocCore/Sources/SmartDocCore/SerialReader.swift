@@ -390,18 +390,23 @@ public enum ImageTools {
 
     /// Kích thước trang sau khi tính `/Rotate`.
     public static func displaySize(_ page: CGPDFPage) -> CGSize {
-        let box = page.getBoxRect(.mediaBox)
-        return page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+        displaySize(of: page.getBoxRect(.mediaBox), on: page)
     }
 
-    /// Vẽ trang vừa khung, giữ tỷ lệ, có phóng to.
+    /// Kích thước một vùng của trang khi hiển thị, sau khi tính `/Rotate`.
+    public static func displaySize(of box: CGRect, on page: CGPDFPage) -> CGSize {
+        page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+    }
+
+    /// Vẽ trang vừa khung, giữ tỷ lệ, có phóng to. `frame` là vùng của trang sẽ hiện ra; phần ngoài bị cắt.
     /// Không dùng `getDrawingTransform`: hàm đó chỉ thu nhỏ, trang nhỏ hơn khung sẽ bị vẽ bé.
-    public static func draw(_ page: CGPDFPage, in rect: CGRect, context ctx: CGContext) {
-        let box = page.getBoxRect(.mediaBox)
-        let size = displaySize(page)
+    public static func draw(_ page: CGPDFPage, showing frame: CGRect? = nil, in rect: CGRect, context ctx: CGContext) {
+        let box = frame ?? page.getBoxRect(.mediaBox)
+        let size = displaySize(of: box, on: page)
         guard size.width > 0, size.height > 0 else { return }
         let scale = min(rect.width / size.width, rect.height / size.height)
         ctx.saveGState()
+        if frame != nil { ctx.clip(to: rect) }
         ctx.translateBy(x: rect.midX, y: rect.midY)
         ctx.scaleBy(x: scale, y: scale)
         ctx.rotate(by: -CGFloat(page.rotationAngle) * .pi / 180)
@@ -410,9 +415,8 @@ public enum ImageTools {
         ctx.restoreGState()
     }
 
-    /// Dựng ảnh một trang PDF ra bitmap nền trắng, cạnh dài bằng `maxEdge`.
-    public static func render(page: CGPDFPage, maxEdge: CGFloat) -> CGImage? {
-        let size = displaySize(page)
+    public static func render(page: CGPDFPage, maxEdge: CGFloat, showing frame: CGRect? = nil) -> CGImage? {
+        let size = frame.map { displaySize(of: $0, on: page) } ?? displaySize(page)
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = maxEdge / max(size.width, size.height)
         let width = Int((size.width * scale).rounded()), height = Int((size.height * scale).rounded())
@@ -423,7 +427,7 @@ public enum ImageTools {
         ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         ctx.fill(rect)
         ctx.interpolationQuality = .high
-        draw(page, in: rect, context: ctx)
+        draw(page, showing: frame, in: rect, context: ctx)
         return ctx.makeImage()
     }
 }

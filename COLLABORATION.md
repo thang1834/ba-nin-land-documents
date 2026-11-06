@@ -648,3 +648,22 @@ Chép nguyên bốn file từ `build/candidate-1.0.9-b67/`, không rebuild; `lat
 Commit implementation 85a9dac; 68/68 file App/Packages khớp snapshot, 365/365 ca trong 61 suite qua và Debug build thành công. Kiểm trên bìa người dùng chỉ ra và trên 193 GCN: 107 tự đặt đúng, 0 sai; 66 chờ xác nhận (61 trùng, 5 lệch); 20 nhập tay. 193 trang 2 đều bị chặn, 384 PDF nguồn giữ nguyên. View và nút đã kiểm độc lập trên lô giả.
 
 Xác minh cả bốn file trong `release/` giống từng byte với `build/candidate-1.0.9-b67/`, 14/14 kiểm gói trên cả hai nơi, bộ kiểm cập nhật chấp nhận gói từ bản đang cài. SHA-256 portable `56d2a1e18ae8f7354963d4dc282c001e3df82f9f2b79f2a9be462dd2c5ec1673`. Bản cài trong /Applications vẫn là 1.0.8 build 55 tại thời điểm bàn giao; không cài, không khởi động lại, không ghi vào lô đang tiếp dân.
+
+## Claude — API sớm: canh GCN theo hình giấy (1.0.10)
+
+Trong working tree, chưa commit. Không mở, cài hay đổi feed.
+
+**Cách làm:** không đổi file trang. Việc canh áp dụng lúc dựng PDF, nên xem trước và xuất dùng chung một đường, hồ sơ đang lưu được sửa ngay mà không cần chụp lại, tắt là về như cũ.
+
+**API lõi:**
+- `PaperFit.frame(of: CGPDFPage) -> CGRect?`: khung ảnh khi đủ chắc, nil là giữ nguyên trang. Điều kiện: `.allowed(hiddenText: false)`, đúng 1 ảnh, ảnh thẳng trục (kể cả xoay 90°), nằm trong media box, chiếm dưới 97% trang, và lề ngoài ảnh trắng khi dựng thử (dải an toàn 2%, ngưỡng 240/255).
+- `PDFContentInspector.facts(_:) -> PDFPageFacts`: `check`, `imageCount`, `imageArea`, `imageBox`. `inspect` giờ cho phép ảnh phủ từ 30% trang (trước là 90%).
+- `PDFComposer.Source.page(url:rotation:enhancement:fit:)`. `PageRecord.fitsPaper(in:)`: chỉ GCN, không `keepsFullPage`. GT không bao giờ canh.
+- `BatchStore.setKeepsFullPage(_:batchID:caseID:kind:pageIDs:)`: hoàn tác theo trang. `PageRecord.keepsFullPage: Bool?`.
+- `PaperFit.layoutVersion = 2`, `Batch.exportedLayout`, `Batch.exportUsesOldLayout`. `markExported` ghi `exportedLayout`. `changedSinceExport` và `isUploaded` tính cả cách dựng cũ, nên lô đã xuất có trang PDF GCN phải xuất lại, Drive sẽ chặn qua đường kiểm hiện có.
+- `Batch.layoutSchema = 4`, `currentSchema = 4`. Lô dùng `keepsFullPage` lên 4; lô khác giữ schema cũ theo `requiredSchema`.
+
+**Cần lưu ý:** trước đây trang Scan Documents có lề bị `.notFullPage` chặn Làm rõ vì ảnh phủ dưới 90%. Hai mặt Codex đo phủ 80% và 43%, nên Tự làm rõ trước nay có lẽ không chạy trên các trang đó. Bản này sửa luôn: `raster` tính theo diện tích ảnh để giữ đúng độ phân giải. Nhờ Codex đo lại.
+
+**Ngoài phạm vi:** trang có lớp chữ ẩn không canh theo giấy (giữ nguyên khổ), vì đề bài chặn cắt PDF có chữ.
+

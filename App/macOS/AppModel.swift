@@ -569,6 +569,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Giữ khổ trang gốc, hoặc quay lại canh theo hình giấy. Không đụng tới file, độ xoay, làm rõ hay tên.
+    func setKeepsFullPage(_ keep: Bool, record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                replace(try await store.setKeepsFullPage(keep, batchID: batch.id, caseID: record.id, kind: kind, pageIDs: pages.map(\.id)))
+                say(keep ? "Đã giữ khổ trang gốc. Cần xuất lại lô." : "Đã canh lại theo hình giấy. Cần xuất lại lô.")
+            } catch { show(error) }
+        }
+    }
+
     // MARK: Cắt lại
 
     /// Ảnh toàn khung xoay đúng như đang hiển thị, kèm gợi ý vùng cắt.
@@ -820,7 +831,7 @@ final class AppModel: ObservableObject {
         var sources: [PDFComposer.Source] = []
         for page in pages {
             sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation,
-                                 enhancement: enhanced ? page.enhancement : nil))
+                                 enhancement: enhanced ? page.enhancement : nil, fit: page.fitsPaper(in: kind)))
         }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: tmp) }

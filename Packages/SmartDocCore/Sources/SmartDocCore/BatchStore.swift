@@ -382,6 +382,25 @@ public actor BatchStore {
         return EnhancementChange(batch: batch, changed: changed, blocked: blocked)
     }
 
+    /// Giữ khổ trang gốc thay vì canh theo hình giấy, hoặc quay lại canh. Chỉ đổi lựa chọn trong manifest.
+    public func setKeepsFullPage(_ keep: Bool, batchID: UUID, caseID: UUID, kind: DocumentKind, pageIDs: [UUID]) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var pages = batch.cases[c].pages(kind)
+        var changed = false
+        for id in pageIDs {
+            guard let p = pages.firstIndex(where: { $0.id == id }) else { throw SmartDocError.pageNotFound }
+            let value: Bool? = keep ? true : nil
+            guard pages[p].keepsFullPage != value else { continue }
+            pages[p].keepsFullPage = value
+            changed = true
+        }
+        guard changed else { return batch }
+        batch.cases[c].setPages(pages, kind: kind)
+        try commit(&batch)
+        return batch
+    }
+
     /// File gốc của ảnh chụp hiện hành, để cắt lại luôn đi từ ảnh toàn khung.
     public func baseURL(batchID: UUID, page: PageRecord) -> URL {
         pagesDir(batchID).appendingPathComponent(page.originalFile ?? page.file)
@@ -552,8 +571,11 @@ public actor BatchStore {
     /// `revision` là revision của bản đã đem đi xuất, không phải bản hiện tại.
     public func markExported(_ id: UUID, revision: Int, at date: Date = Date()) throws -> Batch {
         var batch = try load(id)
+        // Xuất lại theo cách dựng mới tạo ra file khác cùng revision: bản trên Drive không còn là bản này.
+        if batch.exportUsesOldLayout { batch.uploadedRevision = nil }
         batch.exportedAt = date
         batch.exportedRevision = revision
+        batch.exportedLayout = PaperFit.layoutVersion
         try commit(&batch, touch: false)
         return batch
     }
