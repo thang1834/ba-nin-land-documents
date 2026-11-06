@@ -72,23 +72,7 @@ public enum BatchExporter {
         try fm.createDirectory(at: staged, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: working) }
 
-        var files: [URL] = []
-        let jobs = batch.cases.flatMap { c in DocumentKind.allCases.map { (c, $0) } }
-            .filter { !$0.0.pages($0.1).isEmpty }
-        for (index, job) in jobs.enumerated() {
-            let (record, kind) = job
-            guard let serial = record.serial else { continue }
-            var sources: [PDFComposer.Source] = []
-            for page in record.pages(kind) {
-                let url = await store.pageURL(batchID: batch.id, page: page)
-                sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement, fit: page.fitsPaper(in: kind)))
-            }
-            let file = staged.appendingPathComponent(Naming.fileName(serial: serial, kind: kind))
-            try PDFComposer.write(sources, to: file)
-            files.append(file)
-            progress?(Double(index + 1) / Double(jobs.count) * 0.9)
-        }
-        files.sort { $0.lastPathComponent < $1.lastPathComponent }
+        let files = try await render(batch: batch, store: store, into: staged) { progress?($0 * 0.9) }
 
         let zipTmp = working.appendingPathComponent("out.zip.part")
         try ZipWriter.write(files: files, to: zipTmp)
@@ -96,6 +80,49 @@ public enum BatchExporter {
                                conflict: conflict, fault: publishFault)
         progress?(1)
         return ExportResult(folder: folder, zip: zip, fileCount: files.count, keptBackup: kept)
+    }
+
+    /// Dựng PDF của lô vào `folder`, dùng chung cho Xuất lô và Tải lên Drive.
+    /// Chỉ ghi vào `folder`: không đổi thư mục xuất, không đánh dấu đã xuất. Hủy Task thì dừng giữa các file.
+    public static func render(batch: Batch, store: BatchStore, into folder: URL,
+                              progress: (@Sendable (Double) -> Void)? = nil) async throws -> [URL] {
+        let check = check(batch)
+        guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var files: [URL] = []
+        let jobs = jobs(of: batch)
+        for (index, job) in jobs.enumerated() {
+            try Task.checkCancellation()
+            let (record, kind) = job
+            guard let serial = record.serial else { continue }
+            var sources: [PDFComposer.Source] = []
+            for page in record.pages(kind) {
+                let url = await store.pageURL(batchID: batch.id, page: page)
+                sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement, fit: page.fitsPaper(in: kind)))
+            }
+            let file = folder.appendingPathComponent(Naming.fileName(serial: serial, kind: kind))
+            try PDFComposer.write(sources, to: file)
+            files.append(file)
+            progress?(Double(index + 1) / Double(jobs.count))
+        }
+        return files.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func jobs(of batch: Batch) -> [(CaseRecord, DocumentKind)] {
+        batch.cases.flatMap { c in DocumentKind.allCases.map { (c, $0) } }.filter { !$0.0.pages($0.1).isEmpty }
+    }
+
+    /// Tên các PDF của lô, đã sắp xếp.
+    static func fileNames(of batch: Batch) -> [String] {
+        jobs(of: batch).compactMap { job in job.0.serial.map { Naming.fileName(serial: $0, kind: job.1) } }.sorted()
+    }
+
+    /// PDF dành cho Drive, dựng một lần cho mỗi revision. Xem `DriveUploadCache`.
+    public static func uploadFiles(batch: Batch, store: BatchStore,
+                                   progress: (@Sendable (Double) -> Void)? = nil) async throws -> [URL] {
+        let check = check(batch)
+        guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
+        return try await DriveUploadCache.files(batch: batch, store: store, progress: progress)
     }
 
     private static func refuseExisting(_ folder: URL, _ zip: URL) throws {

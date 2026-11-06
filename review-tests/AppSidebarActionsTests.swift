@@ -280,7 +280,7 @@ private enum Row: Int, CaseIterable {
         model.selection = .report(URL(fileURLWithPath: "/tmp/lo-gia-kiem-tra"))
         try await expectEnabled([], "Đang xem lô kiểm tra")
         model.selection = .batch(batch.id)
-        try await expectEnabled([.export], "Lô chưa xuất")
+        try await expectEnabled([.export, .upload], "Lô chưa xuất vẫn tải được")
 
         _ = try await model.store.markExported(batch.id, revision: batch.revision)
         await model.reload()
@@ -325,9 +325,17 @@ private enum Row: Int, CaseIterable {
         defer { window.orderOut(nil) }
         try await pump(window)
 
-        // Nút tắt không chạy lệnh: nếu chạy, lệnh sẽ báo lỗi bằng alert.
+        // Không để nút chạm Keychain hay mạng: kết nối giả báo chưa cấu hình.
+        drive.backend = DriveBackend(isConfigured: { false }, isSignedIn: { false }, account: { nil },
+                                     verify: { _, _ in throw DriveError.network }, pick: { _ in throw DriveError.network },
+                                     signIn: { throw DriveError.network }, clearSession: {}, upload: { _, _ in throw DriveError.network })
+        // Thiếu tên là lý do thật: báo ngay, không đòi xuất.
         try await click(.upload, window, model)
-        #expect(model.alert == nil, "Tải lên chạy dù lô chưa xuất")
+        #expect(model.alert?.title.hasPrefix("Chưa tải được lô") == true)
+        model.alert = nil
+        try await pump(window)
+
+        // Nút tắt không chạy lệnh: nếu chạy, lệnh sẽ báo lỗi bằng alert.
         model.isExporting = true
         try await pump(window)
         try await click(.export, window, model)
@@ -347,14 +355,12 @@ private enum Row: Int, CaseIterable {
         #expect(model.currentBatch?.exportedAt == nil)
         model.alert = nil
 
-        // Tải lên dừng ở bước kiểm trước mọi lệnh mạng vì lô đã đổi sau lần xuất.
-        let current = try #require(model.currentBatch)
-        _ = try await model.store.markExported(batch.id, revision: current.revision)
+        // Lô hợp lệ đi tới bước kết nối, không cần xuất trước.
         _ = try await model.store.setSerial(batchID: batch.id, caseID: caseID, serial: Serial("AB 01234567"), status: .confirmed)
         await model.reload()
         try await pump(window)
         try await click(.upload, window, model)
-        #expect(model.alert?.title == "Lô đã thay đổi sau lần xuất")
+        #expect(model.alert?.title == "Chưa kết nối Google Drive")
         #expect(!drive.isUploading)
         #expect(model.selection == selected)
         model.alert = nil

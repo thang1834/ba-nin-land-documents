@@ -402,6 +402,24 @@ enum FakeLetter {
         #expect(!batch.exportUsesOldLayout)
     }
 
+    /// Tải bằng PDF dựng mới thì đã đúng, dù bản xuất trên máy còn theo cách cũ.
+    @Test func aFreshUploadCountsEvenWithAnOldExport() async throws {
+        let (store, root, b, _, _) = try await fixture()
+        let revision = try await store.batch(b).revision
+        _ = try await store.markExported(b, revision: revision)
+        let url = root.appendingPathComponent(b.uuidString).appendingPathComponent("manifest.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json.removeValue(forKey: "exportedLayout")
+        try JSONSerialization.data(withJSONObject: json).write(to: url, options: .atomic)
+        let reopened = try BatchStore(root: root)
+        let old = try await reopened.batch(b)
+        #expect(old.exportUsesOldLayout)
+        let uploaded = try await reopened.markUploaded(b, revision: revision, layout: PaperFit.layoutVersion)
+        #expect(uploaded.isUploaded)
+        let again = try await reopened.markExported(b, revision: revision)
+        #expect(again.isUploaded, "Xuất lại không làm bản đã tải thành sai")
+    }
+
     @Test func repeatingAnOldExportDoesNotCountAsUploaded() async throws {
         let (store, root, b, _, _) = try await fixture()
         let revision = try await store.batch(b).revision

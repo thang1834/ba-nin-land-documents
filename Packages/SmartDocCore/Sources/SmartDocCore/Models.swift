@@ -133,6 +133,8 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     /// Cách dựng PDF của lần xuất đó. nil là trước khi có canh theo hình giấy.
     public var exportedLayout: Int?
     public var uploadedRevision: Int?
+    /// Cách dựng PDF của lần tải đó. Tải không cần xuất nên có thể mới hơn bản đã xuất.
+    public var uploadedLayout: Int?
     public var cases: [CaseRecord]
 
     public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
@@ -157,7 +159,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, id, name, createdAt, updatedAt, exportedAt, driveUploadedAt
-        case revision, exportedRevision, exportedLayout, uploadedRevision, cases
+        case revision, exportedRevision, exportedLayout, uploadedRevision, uploadedLayout, cases
     }
 
     /// Lô tạo trước khi có revision vẫn đọc được; chúng được coi là chưa xuất bản hiện tại.
@@ -174,6 +176,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         exportedRevision = try c.decodeIfPresent(Int.self, forKey: .exportedRevision)
         exportedLayout = try c.decodeIfPresent(Int.self, forKey: .exportedLayout)
         uploadedRevision = try c.decodeIfPresent(Int.self, forKey: .uploadedRevision)
+        uploadedLayout = try c.decodeIfPresent(Int.self, forKey: .uploadedLayout)
         cases = try c.decode([CaseRecord].self, forKey: .cases)
     }
 
@@ -183,7 +186,9 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public var changedSinceExport: Bool { exportedRevision != revision || exportUsesOldLayout }
 
     /// Bản hiện tại đã có đủ trên Drive.
-    public var isUploaded: Bool { uploadedRevision == revision && !exportUsesOldLayout }
+    public var isUploaded: Bool {
+        uploadedRevision == revision && (!exportUsesOldLayout || uploadedLayout == PaperFit.layoutVersion)
+    }
 
     /// Lô xuất trước khi có canh theo hình giấy và có trang PDF của GCN: file đã xuất có thể lệch khổ,
     /// nên phải xuất lại trước khi gửi Drive. Không mở từng file để biết chắc; xuất lại thừa không gây hại.

@@ -883,7 +883,7 @@ final class AppModel: ObservableObject {
     /// `revision` là bản đã tải lên, không phải bản hiện tại.
     func noteUploaded(_ id: UUID, revision: Int) {
         Task {
-            do { replace(try await store.markUploaded(id, revision: revision)) } catch { show(error) }
+            do { replace(try await store.markUploaded(id, revision: revision, layout: PaperFit.layoutVersion)) } catch { show(error) }
         }
     }
 

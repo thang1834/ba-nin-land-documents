@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 @testable import SmartDocCore
 
 // Dùng FakeDrive trong bộ nhớ. Không mạng thật, không dữ liệu thật.
@@ -190,22 +193,220 @@ import Testing
 
     @Test func aPlanNoticesEveryChange() {
         let id = UUID()
-        var batch = Batch(id: id, name: "6.11.26am")
-        batch.exportedRevision = batch.revision
-        let files = [URL(fileURLWithPath: "/tmp/a.pdf")]
-        let plan = DriveUploadPlan(batchID: id, revision: batch.revision, destination: DriveDestination(id: "F", name: "A", account: "a@b"), files: files)
-        #expect(plan.problem(batch: nil, files: files) == .batchGone)
-        var other = Batch(id: UUID(), name: "lo khac")
-        other.exportedRevision = other.revision
+        let batch = Batch(id: id, name: "6.11.26am")
+        let plan = DriveUploadPlan(batchID: id, revision: batch.revision, destination: DriveDestination(id: "F", name: "A", account: "a@b"), files: [])
+        #expect(plan.problem(batch: batch) == nil, "Không cần xuất trước")
+        #expect(plan.problem(batch: nil) == .batchGone)
+        let other = Batch(id: UUID(), name: "lo khac")
         #expect(other.revision == batch.revision)
-        #expect(plan.problem(batch: other, files: files) == .batchGone, "Cùng revision và file nhưng là lô khác")
-        #expect(plan.problem(batch: batch, files: []) == .filesChanged)
-        var later = batch
-        later.exportedRevision = batch.revision + 1
-        later.revision = batch.revision + 1
-        #expect(plan.problem(batch: later, files: files) == .batchChanged)
+        #expect(plan.problem(batch: other) == .batchGone, "Cùng revision nhưng là lô khác")
         var edited = batch
         edited.revision = batch.revision + 1
-        #expect(plan.problem(batch: edited, files: files) == .batchChanged)
+        #expect(plan.problem(batch: edited) == .batchChanged)
+    }
+}
+
+/// Cùng revision phải ra đúng các byte đã gửi, nếu không Drive coi là trùng tên khác nội dung.
+@Suite(.serialized) struct DriveUploadFilesTests {
+    private func jpeg() throws -> Data {
+        let c = try #require(CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        c.setFillColor(red: 0.9, green: 0.8, blue: 0.7, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+        let data = NSMutableData()
+        let out = try #require(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(out, try #require(c.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(out))
+        return data as Data
+    }
+
+    /// Lô có tên, GCN và GT.
+    private func context(pages: Int = 2) async throws -> (BatchStore, Batch, URL, UUID) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("smartdoc-upload-\(UUID().uuidString)")
+        let store = try BatchStore(root: root.appendingPathComponent("Batches"))
+        let batch = try await store.createBatch(name: "6.11.26am")
+        let page = PagePayload(jpeg: try jpeg(), width: 300, height: 200)
+        let caseID = try await store.commit(pages: Array(repeating: page, count: pages), to: .newCase(batchID: batch.id)).caseID
+        _ = try await store.commit(pages: [page, page], to: .gt(batchID: batch.id, caseID: caseID))
+        let named = try await store.setSerial(batchID: batch.id, caseID: caseID, serial: Serial("AB 123456"), status: .confirmed)
+        return (store, named, root, caseID)
+    }
+
+    private func hashes(_ files: [URL]) throws -> [String] { try files.map { try DriveUploader.md5(of: $0) } }
+
+    @Test func aPlainRenderIsNotStableWhichIsWhyTheBytesAreKept() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try await BatchExporter.render(batch: batch, store: store, into: root.appendingPathComponent("a"))
+        try await Task.sleep(for: .seconds(1.1))
+        let second = try await BatchExporter.render(batch: batch, store: store, into: root.appendingPathComponent("b"))
+        #expect(try hashes(first) != hashes(second), "Nếu đổi, cache có thể không còn cần")
+    }
+
+    @Test(arguments: [2, 40])
+    func theSameRevisionKeepsItsExactBytes(pages: Int) async throws {
+        let (store, batch, root, _) = try await context(pages: pages)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(first.map(\.lastPathComponent) == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
+        let before = try hashes(first)
+        try await Task.sleep(for: .seconds(1.1))
+        let second = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(try hashes(second) == before)
+    }
+
+    @Test func aNewRevisionGetsNewFilesAndDropsTheOld() async throws {
+        let (store, batch, root, caseID) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let old = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let renamed = try await store.setSerial(batchID: batch.id, caseID: caseID, serial: Serial("CD 654321"), status: .confirmed)
+        let fresh = try await BatchExporter.uploadFiles(batch: renamed, store: store)
+        #expect(fresh.map(\.lastPathComponent) == ["CD 654321-GCN.pdf", "CD 654321-GT.pdf"])
+        #expect(!FileManager.default.fileExists(atPath: old[0].path), "Chỉ giữ revision hiện tại")
+        let dir = await store.driveCacheDir(batchID: batch.id)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 1)
+    }
+
+    @Test func nothingOutsideTheCacheIsCleaned() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let exports = await store.exportsDir(batchID: batch.id)
+        let other = exports.appendingPathComponent("preexisting.pdf")
+        try Data("x".utf8).write(to: other)
+        _ = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(FileManager.default.fileExists(atPath: other.path))
+    }
+
+    /// Tên đúng chưa đủ: sai cỡ, sai nội dung hay thiếu file đều phải dựng lại.
+    @Test(arguments: ["thieu", "rong", "sua", "thua", "manifest"])
+    func aDamagedCacheIsRebuilt(damage: String) async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let good = try Data(contentsOf: files[1])
+        switch damage {
+        case "thieu": try FileManager.default.removeItem(at: files[1])
+        case "rong": try Data().write(to: files[1])
+        case "sua":
+            var bent = good
+            bent[bent.count / 2] ^= 0xFF
+            try bent.write(to: files[1])
+        case "thua": try Data("x".utf8).write(to: files[0].deletingLastPathComponent().appendingPathComponent("thua.pdf"))
+        default: try Data("{hong".utf8).write(to: files[0].deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("manifest.json"))
+        }
+        let again = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(again.map(\.lastPathComponent) == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
+        for file in again { #expect(CGPDFDocument(file as CFURL)?.numberOfPages ?? 0 > 0) }
+    }
+
+    /// File ngoài lô không bao giờ được gửi, và không dọn qua link.
+    @Test func linksInTheCacheAreNeverFollowed() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outside = root.appendingPathComponent("ngoai")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let secret = outside.appendingPathComponent("giay-to-khac.pdf")
+        try Data("ngoai lo".utf8).write(to: secret)
+
+        // File trong cache bị thay bằng link, cùng cỡ và hash không thể khớp nhưng phải dừng từ `lstat`.
+        let files = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        try FileManager.default.removeItem(at: files[0])
+        try FileManager.default.createSymbolicLink(at: files[0], withDestinationURL: secret)
+        let rebuilt = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: rebuilt[0].path)) == nil)
+        #expect(try Data(contentsOf: rebuilt[0]) != Data("ngoai lo".utf8))
+
+        // Cả thư mục khóa và thư mục gốc của cache bị thay bằng link.
+        let key = rebuilt[0].deletingLastPathComponent().deletingLastPathComponent()
+        try FileManager.default.removeItem(at: key)
+        try FileManager.default.createSymbolicLink(at: key, withDestinationURL: outside)
+        let again = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(FileManager.default.fileExists(atPath: secret.path))
+        #expect(again[0].path.hasPrefix(key.path))
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: key.path)) == nil)
+
+        let cache = await store.driveCacheDir(batchID: batch.id)
+        try FileManager.default.removeItem(at: cache)
+        try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: outside)
+        _ = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(FileManager.default.fileExists(atPath: secret.path), "Không dọn qua link")
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: cache.path)) == nil)
+    }
+
+    @Test func leftoversOfACrashAreCleaned() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = await store.driveCacheDir(batchID: batch.id)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".tmp-do-dang"), withIntermediateDirectories: true)
+        _ = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 1)
+    }
+
+    @Test func blockersStopAndNothingIsMarkedExported() async throws {
+        let (store, batch, root, caseID) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        _ = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(batch.exportedAt == nil)
+        let missing = try await store.setSerial(batchID: batch.id, caseID: caseID, serial: nil, status: .missing)
+        await #expect(throws: (any Error).self) { _ = try await BatchExporter.uploadFiles(batch: missing, store: store) }
+    }
+
+    @Test func cancellingLeavesNoCache() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let task = Task { () -> [URL] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await BatchExporter.uploadFiles(batch: batch, store: store)
+        }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        let dir = await store.driveCacheDir(batchID: batch.id)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
+    }
+
+    /// Đường đầy đủ với Drive giả: lỗi giữa chừng rồi thử lại, bấm lại lần nữa.
+    @Test func retryAndRepeatAreDuplicatesNotConflicts() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = FakeDrive()
+        FakeProtocol.server = server
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FakeProtocol.self]
+        let client = DriveClient(session: URLSession(configuration: config), token: { _ in "good" }, maxAttempts: 3, sleeper: { _ in })
+        let folder = server.add(name: "A", parent: "ROOT", isFolder: true)
+        let uploader = DriveUploader(client: client, rootFolderID: folder, journalURL: root.appendingPathComponent("journal.json"), sleeper: { _ in })
+
+        let files = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        // File đầu lên xong, file sau rớt.
+        let first = try await uploader.uploadDirect(files: [files[0]]) { _ in }
+        #expect(first.uploaded == 1)
+        try await Task.sleep(for: .seconds(1.1))
+
+        let again = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let retry = try await uploader.uploadDirect(files: again) { _ in }
+        #expect(retry.outcomes["AB 123456-GCN.pdf"] == .alreadyThere)
+        #expect(retry.outcomes["AB 123456-GT.pdf"] == .uploaded)
+        #expect(retry.isComplete)
+
+        let repeated = try await uploader.uploadDirect(files: try await BatchExporter.uploadFiles(batch: batch, store: store)) { _ in }
+        #expect(repeated.alreadyThere == 2)
+        #expect(server.foldersCreated == 0)
+    }
+
+    @Test func manualExportIsUntouchedByUploadFiles() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let destination = root.appendingPathComponent("Export")
+        let exported = try await BatchExporter.export(batch: batch, store: store, destination: destination)
+        let before = try hashes([exported.folder.appendingPathComponent("AB 123456-GCN.pdf")])
+        _ = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(try hashes([exported.folder.appendingPathComponent("AB 123456-GCN.pdf")]) == before)
+    }
+
+    @Test func uploadStateDoesNotDependOnAnExport() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let uploaded = try await store.markUploaded(batch.id, revision: batch.revision, layout: PaperFit.layoutVersion)
+        #expect(uploaded.isUploaded)
+        #expect(uploaded.exportedAt == nil && uploaded.exportedRevision == nil)
     }
 }

@@ -26,7 +26,22 @@ struct DriveBackend {
 @MainActor
 final class DriveManager: NSObject, ObservableObject {
     static let shared = DriveManager()
-    static let defaultFolderID = "1j4ve1tBdi3_bnvCcGWVDCSLUZj7oESMw"
+
+    /// Lô chốt lúc bấm nút, kể cả khi còn phải đăng nhập hay chọn thư mục.
+    struct LockedLot {
+        let id: UUID
+        let name: String
+        let revision: Int
+        /// Thư mục của lượt đang thử lại, thay cho thư mục đã nhớ.
+        var folderID: String?
+        var folderAccount: String?
+    }
+
+    enum UploadPhase: Equatable {
+        case checking
+        case rendering(Double)
+        case sending
+    }
 
     struct Result: Identifiable {
         let id = UUID()
@@ -34,24 +49,28 @@ final class DriveManager: NSObject, ObservableObject {
         let batchID: UUID
         /// Đúng lô, revision và đích của lượt này, để Thử lại không theo lô đang chọn hay cài đặt.
         let plan: DriveUploadPlan
+        /// Cảnh báo mềm của lô, không chặn việc tải.
+        let warnings: [String]
     }
 
-    /// Bản nháp đang chờ xác nhận. Chưa có file nào được gửi khi còn ở đây.
+    /// Đang cần người dùng chọn thư mục. `lot` nil là chỉ đổi thư mục, không gửi gì.
     struct UploadDraft: Identifiable {
-        enum Status: Equatable { case checking, ready, needsFolder, picking }
+        enum Status: Equatable { case needsFolder, picking }
 
         let id = UUID()
-        let batchID: UUID
-        let batchName: String
-        let revision: Int
-        let files: [URL]
+        let lot: LockedLot?
         var account: String
-        var destination: DriveDestination?
-        var status: Status = .checking
+        var status: Status = .needsFolder
         var message: String?
+
+        var batchID: UUID? { lot?.id }
+        var batchName: String? { lot?.name }
     }
 
     @Published var draft: UploadDraft?
+    @Published var phase: UploadPhase?
+    /// Cảnh báo mềm của lượt đang chạy.
+    @Published var warnings: [String] = []
     @Published var account: String? = UserDefaults.standard.string(forKey: "driveAccount")
     @Published var isUploading = false { didSet { AppModel.shared.uploadInProgress = isUploading } }
     @Published var progress: UploadProgress?
@@ -62,7 +81,6 @@ final class DriveManager: NSObject, ObservableObject {
     private var sessionClientID = ""
     private let secretVault = KeychainVault(account: "client-secret")
     private var uploadTask: Task<Void, Never>?
-    private var checkTask: Task<Void, Never>?
     private var pickTask: Task<Void, Never>?
     /// Lượt chọn đang chờ. Kết quả của lượt khác bị bỏ.
     private var currentPick: UUID?
@@ -70,16 +88,6 @@ final class DriveManager: NSObject, ObservableObject {
     private var signInTurn: UUID?
     /// Tăng mỗi lần đăng xuất. Token nhận về từ lượt cũ không được ghi lại.
     private var generation = 0
-
-    /// Lô chốt lúc bấm nút, kể cả khi còn phải đăng nhập.
-    private struct LockedLot {
-        let id: UUID
-        let name: String
-        let revision: Int
-        let files: [URL]
-        /// Thư mục cần kiểm thay cho thư mục đã nhớ, khi thử lại một lượt.
-        var folderID: String?
-    }
 
     lazy var backend = liveBackend()
 
@@ -106,12 +114,45 @@ final class DriveManager: NSObject, ObservableObject {
         }
     }
 
+    private var storedFolderID: String? {
+        guard let id = UserDefaults.standard.string(forKey: "driveFolderID"), !id.isEmpty else { return nil }
+        return id
+    }
+
+    /// Tài khoản đã chọn thư mục. Bản 1.0.14 chưa ghi trường này.
+    private var folderAccount: String? { UserDefaults.standard.string(forKey: "driveFolderAccount") }
+
+    /// Thư mục người dùng đã chọn. Không có giá trị mặc định: chưa chọn thì không gửi đi đâu cả.
+    /// Thư mục của tài khoản khác không tính: một lần bấm là gửi, nên không được dùng nhầm thư mục của người trước.
+    var chosenFolderID: String? {
+        guard let id = storedFolderID else { return nil }
+        if let owner = folderAccount, let current = backend.account(), !DriveFolderPicker.sameAccount(owner, current) { return nil }
+        return id
+    }
+
     var folderID: String {
-        get { UserDefaults.standard.string(forKey: "driveFolderID") ?? Self.defaultFolderID }
+        get { chosenFolderID ?? "" }
         set {
-            UserDefaults.standard.set(newValue, forKey: "driveFolderID")
+            let id = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if id != storedFolderID { UserDefaults.standard.removeObject(forKey: "driveFolderName") }
+            if id.isEmpty {
+                UserDefaults.standard.removeObject(forKey: "driveFolderID")
+                UserDefaults.standard.removeObject(forKey: "driveFolderAccount")
+            } else {
+                UserDefaults.standard.set(id, forKey: "driveFolderID")
+                UserDefaults.standard.set(backend.account(), forKey: "driveFolderAccount")
+            }
             objectWillChange.send()
         }
+    }
+
+    var folderName: String? { chosenFolderID == nil ? nil : UserDefaults.standard.string(forKey: "driveFolderName") }
+
+    private func remember(_ destination: DriveDestination) {
+        folderID = destination.id
+        UserDefaults.standard.set(destination.account, forKey: "driveFolderAccount")
+        UserDefaults.standard.set(destination.name, forKey: "driveFolderName")
+        objectWillChange.send()
     }
 
     /// Mặc định là quyền tối thiểu. Đổi mức quyền phải đăng nhập lại.
@@ -251,10 +292,17 @@ final class DriveManager: NSObject, ObservableObject {
                 guard signInTurn == turn else { return }
                 signInTurn = nil
                 AppModel.shared.say("Đã đăng nhập \(signedIn.account).")
-                if let lot {
-                    open(lot, account: signedIn.account, signedIn: signedIn)
-                } else if let folder = signedIn.folder {
-                    folderID = folder.id
+                switch (lot, signedIn.folder, signedIn.pickProblem) {
+                case (let lot?, let folder?, _):
+                    run(lot, folderID: folder.id, account: signedIn.account, verified: folder)
+                case (let lot?, nil, let problem?):
+                    draft = UploadDraft(lot: lot, account: signedIn.account, message: problem)
+                case (let lot?, nil, nil):
+                    proceed(lot)
+                case (nil, let folder?, _):
+                    remember(folder)
+                case (nil, nil, _):
+                    break
                 }
             } catch {
                 guard signInTurn == turn else { return }
@@ -274,6 +322,10 @@ final class DriveManager: NSObject, ObservableObject {
         signInTask?.cancel()
         cancelDraft()
         uploadTask?.cancel()
+        // Thư mục từ 1.0.14 chưa gắn tài khoản: gắn trước khi mất thông tin, để người đăng nhập sau không dùng nhầm.
+        if storedFolderID != nil, folderAccount == nil, let owner = backend.account() {
+            UserDefaults.standard.set(owner, forKey: "driveFolderAccount")
+        }
         backend.clearSession()
         account = nil
         UserDefaults.standard.removeObject(forKey: "driveAccount")
@@ -282,92 +334,60 @@ final class DriveManager: NSObject, ObservableObject {
 
     // MARK: Tải lên
 
-    private func exportedFiles(of batch: Batch) -> [URL] {
-        let folder = AppModel.shared.exportFolder.appendingPathComponent(Naming.sanitizedBatchName(batch.name))
-        return ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension.lowercased() == "pdf" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    /// Nút Tải lên Drive: một lần bấm là gửi. Lô và revision chốt ở đây, không cần Xuất lô.
+    func requestUpload() {
+        let model = AppModel.shared
+        guard draft == nil, !isUploading, !model.isExporting, let batch = model.currentBatch else { return }
+        let check = BatchExporter.check(batch)
+        guard check.canExport else {
+            model.alert = AppAlert(title: "Chưa tải được lô \(batch.name)", message: check.blockers.joined(separator: "\n"))
+            return
+        }
+        // Cảnh báo mềm không chặn: hiện trong tiến trình và kết quả.
+        proceed(LockedLot(id: batch.id, name: batch.name, revision: batch.revision))
     }
 
-    /// Nút Tải lên Drive: kiểm tra đủ điều kiện rồi mở bước xác nhận. Không gửi gì ở đây.
-    /// Lô được chốt ngay tại đây, đổi lô trong lúc đăng nhập không làm đổi lô sẽ tải.
-    /// `retrying` mở lại đúng lô và thư mục của lượt đó. Lô đã xóa hay đã đổi thì báo, không gửi.
-    func requestUpload(retrying plan: DriveUploadPlan? = nil) {
-        let model = AppModel.shared
+    private func proceed(_ lot: LockedLot) {
         guard draft == nil, !isUploading else { return }
-        if let plan {
-            let batch = model.batches.first { $0.id == plan.batchID }
-            if let problem = plan.problem(batch: batch, files: batch.map(exportedFiles) ?? []) {
-                model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
-                return
-            }
-        }
-        let chosen = plan.map { plan in model.batches.first { $0.id == plan.batchID } } ?? model.currentBatch
-        guard let batch = chosen else { return }
-        guard !model.isExporting else { return }
-        guard let revision = batch.exportedRevision else {
-            model.alert = AppAlert(title: "Lô chưa xuất", message: "Hãy nhấn Xuất lô trước khi tải lên Drive.")
-            return
-        }
-        if batch.changedSinceExport {
-            model.alert = AppAlert(title: "Lô đã thay đổi sau lần xuất", message: "Hãy Xuất lô lại để bản trên Drive đúng với hồ sơ mới nhất.")
-            return
-        }
-        let files = exportedFiles(of: batch)
-        guard !files.isEmpty else {
-            model.alert = AppAlert(title: "Không thấy file đã xuất", message: "Hãy Xuất lô lại rồi tải lên.")
-            return
-        }
         guard backend.isConfigured() else {
-            model.alert = AppAlert(title: "Chưa kết nối Google Drive", message: DriveError.notConfigured.localizedDescription)
+            AppModel.shared.alert = AppAlert(title: "Chưa kết nối Google Drive", message: DriveError.notConfigured.localizedDescription)
             return
         }
-        let lot = LockedLot(id: batch.id, name: batch.name, revision: revision, files: files, folderID: plan?.destination.id)
         guard backend.isSignedIn(), let account = backend.account() else {
             beginSignIn(for: lot)
             return
         }
-        open(lot, account: account)
+        // Thử lại mà đã đổi tài khoản: thư mục đó là của người khác, phải chọn lại.
+        if lot.folderID != nil, let owner = lot.folderAccount, !DriveFolderPicker.sameAccount(owner, account) {
+            draft = UploadDraft(lot: LockedLot(id: lot.id, name: lot.name, revision: lot.revision), account: account,
+                                message: "Tài khoản Google đã đổi. Hãy chọn thư mục cho tài khoản này.")
+            return
+        }
+        guard let folderID = lot.folderID ?? chosenFolderID else {
+            draft = UploadDraft(lot: lot, account: account)
+            chooseFolder()
+            return
+        }
+        run(lot, folderID: folderID, account: account)
     }
 
-    /// Thư mục chọn lúc đăng nhập chỉ nằm trong bản nháp, tới khi xác nhận mới được nhớ.
-    private func open(_ lot: LockedLot, account: String, signedIn: DriveBackend.SignIn? = nil) {
+    /// Menu cạnh nút: chỉ đổi thư mục, không gửi gì.
+    func changeFolder() {
         guard draft == nil, !isUploading else { return }
-        var next = UploadDraft(batchID: lot.id, batchName: lot.name, revision: lot.revision, files: lot.files, account: account)
-        if let folder = signedIn?.folder {
-            next.destination = folder
-            next.status = .ready
-        } else if let problem = signedIn?.pickProblem {
-            next.status = .needsFolder
-            next.message = problem
+        guard backend.isConfigured() else {
+            AppModel.shared.alert = AppAlert(title: "Chưa kết nối Google Drive", message: DriveError.notConfigured.localizedDescription)
+            return
         }
-        draft = next
-        guard next.status == .checking else { return }
-        let folderID = lot.folderID ?? folderID
-        checkTask = Task { await check(next.id, folderID: folderID, account: account) }
-    }
-
-    /// Đích đã nhớ phải còn dùng được; không thì yêu cầu chọn lại, không tự sang thư mục khác.
-    private func check(_ id: UUID, folderID: String, account: String) async {
-        do {
-            let destination = try await backend.verify(folderID, account)
-            guard draft?.id == id, draft?.status == .checking else { return }
-            draft?.destination = destination
-            draft?.status = .ready
-        } catch {
-            guard draft?.id == id, draft?.status == .checking else { return }
-            if case DriveError.needsSignIn = error {
-                draft = nil
-                handle(error)
-                return
-            }
-            draft?.status = .needsFolder
-            draft?.message = error.localizedDescription
+        guard backend.isSignedIn(), let account = backend.account() else {
+            beginSignIn(for: nil)
+            return
         }
+        draft = UploadDraft(lot: nil, account: account)
+        chooseFolder()
     }
 
     func chooseFolder() {
-        guard let current = draft, current.status == .ready || current.status == .needsFolder else { return }
+        guard let current = draft, current.status == .needsFolder else { return }
         let pick = UUID()
         currentPick = pick
         draft?.status = .picking
@@ -377,92 +397,124 @@ final class DriveManager: NSObject, ObservableObject {
                 let chosen = try await backend.pick(current.account)
                 guard currentPick == pick, draft?.id == current.id else { return }
                 currentPick = nil
-                draft?.destination = chosen
-                draft?.status = .ready
+                draft = nil
+                if let lot = current.lot {
+                    run(lot, folderID: chosen.id, account: current.account, verified: chosen)
+                } else {
+                    remember(chosen)
+                    AppModel.shared.say("Lần sau sẽ tải vào \(chosen.name).")
+                }
             } catch {
                 guard currentPick == pick, draft?.id == current.id else { return }
                 currentPick = nil
-                restoreAfterPick()
-                if case DriveError.needsSignIn = error {
+                if error is CancellationError || error as? DriveError == .pickerCancelled {
+                    draft = nil
+                } else if case DriveError.needsSignIn = error {
                     draft = nil
                     handle(error)
-                } else if !(error is CancellationError), error as? DriveError != .pickerCancelled {
+                } else {
+                    draft?.status = .needsFolder
                     draft?.message = error.localizedDescription
                 }
             }
         }
     }
 
-    /// Đích trước đó giữ nguyên.
-    private func restoreAfterPick() {
-        draft?.status = draft?.destination == nil ? .needsFolder : .ready
-    }
-
-    /// Dừng chờ trình duyệt. Có hiệu lực ngay, kết quả đến muộn bị bỏ.
-    func cancelPick() {
-        guard draft?.status == .picking else { return }
-        currentPick = nil
-        pickTask?.cancel()
-        restoreAfterPick()
-    }
-
+    /// Dừng hẳn: kết quả chọn đến muộn bị bỏ và không gửi gì.
     func cancelDraft() {
         currentPick = nil
         pickTask?.cancel()
-        checkTask?.cancel()
         draft = nil
     }
 
-    /// Chốt lô, revision, tài khoản và đích. Đọc lại trạng thái để không gửi bản đã cũ.
-    func confirmUpload() {
-        guard let current = draft, current.status == .ready, let destination = current.destination, !isUploading else { return }
-        let model = AppModel.shared
-        let batch = model.batches.first { $0.id == current.batchID }
-        let plan = DriveUploadPlan(batchID: current.batchID, revision: current.revision, destination: destination, files: current.files)
-        let problem = model.isExporting ? DriveUploadProblem.batchChanged : plan.problem(batch: batch, files: batch.map(exportedFiles) ?? [])
-        draft = nil
-        if let problem {
-            model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
-            return
+    private static func needsNewFolder(_ error: Error) -> Bool {
+        switch error as? DriveError {
+        case .folderNotFound, .noWriteAccess, .notAFolder, .accountMismatch: return true
+        default: return false
         }
-        guard let signedIn = backend.account(), DriveFolderPicker.sameAccount(signedIn, destination.account) else {
-            model.alert = AppAlert(title: "Chưa tải lên", message: "Tài khoản Google đã đổi. Hãy nhấn Tải lên Drive để kiểm tra lại.")
-            return
-        }
-        folderID = destination.id
-        start(plan)
     }
 
-    /// Đích và các file lấy từ `plan`, không đọc lại cài đặt. Export bị khóa trong lúc tải nên file không đổi giữa chừng.
-    private func start(_ plan: DriveUploadPlan) {
+    /// Kiểm đích, lấy PDF của revision hiện tại rồi gửi. `isUploading` bật ngay nên bấm đúp
+    /// không chạy hai lượt, và Xuất lô bị khóa trong lúc này.
+    private func run(_ lot: LockedLot, folderID: String, account: String, verified: DriveDestination? = nil) {
         guard !isUploading else { return }
         isUploading = true
+        phase = .checking
         progress = nil
+        warnings = []
         uploadTask = Task {
             defer {
                 isUploading = false
+                phase = nil
                 progress = nil
+                warnings = []
                 uploadTask = nil
             }
+            let model = AppModel.shared
             do {
+                var destination = verified
+                if destination == nil {
+                    do {
+                        destination = try await backend.verify(folderID, account)
+                    } catch where Self.needsNewFolder(error) {
+                        draft = UploadDraft(lot: lot, account: account, message: error.localizedDescription)
+                        return
+                    }
+                }
+                guard let destination else { return }
+                try Task.checkCancellation()
+
+                let batch = model.batches.first { $0.id == lot.id }
+                let empty = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, files: [])
+                if let problem = empty.problem(batch: batch) { throw problem }
+                guard let batch else { return }
+
+                let notes = BatchExporter.check(batch).warnings
+                warnings = notes
+                phase = .rendering(0)
+                let files = try await BatchExporter.uploadFiles(batch: batch, store: model.store) { value in
+                    Task { @MainActor in
+                        if case .rendering = DriveManager.shared.phase { DriveManager.shared.phase = .rendering(value) }
+                    }
+                }
+                // Lô đổi trong lúc dựng thì PDF này đã cũ.
+                let plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, files: files)
+                if let problem = plan.problem(batch: model.batches.first { $0.id == lot.id }) { throw problem }
+
+                remember(destination)
+                phase = .sending
                 let report = try await backend.upload(plan) { value in
                     Task { @MainActor in DriveManager.shared.progress = value }
                 }
-                if report.isComplete { AppModel.shared.noteUploaded(plan.batchID, revision: plan.revision) }
-                result = Result(report: report, batchID: plan.batchID, plan: plan)
+                // Lô đổi trong lúc gửi thì bản trên Drive chưa phải bản hiện tại.
+                if report.isComplete, plan.problem(batch: model.batches.first { $0.id == lot.id }) == nil {
+                    model.noteUploaded(plan.batchID, revision: plan.revision)
+                }
+                result = Result(report: report, batchID: plan.batchID, plan: plan, warnings: notes)
             } catch is CancellationError {
-                AppModel.shared.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")
+                model.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")
+            } catch let problem as DriveUploadProblem {
+                model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
             } catch { handle(error) }
         }
     }
 
     func cancel() { uploadTask?.cancel() }
 
-    /// Mở lại bước xác nhận cho đúng lượt vừa rồi, thư mục được kiểm lại bằng phiên hiện tại.
+    /// Đúng lô và thư mục của lượt vừa rồi, không theo lô đang chọn hay cài đặt. Lô đã đổi thì
+    /// không tự gửi bản mới: người dùng bấm nút chính khi muốn gửi.
     func retry() {
         guard let plan = result?.plan else { return }
         result = nil
-        requestUpload(retrying: plan)
+        let model = AppModel.shared
+        let batch = model.batches.first { $0.id == plan.batchID }
+        if let problem = plan.problem(batch: batch) {
+            model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
+            return
+        }
+        guard let batch else { return }
+        proceed(LockedLot(id: batch.id, name: batch.name, revision: plan.revision, folderID: plan.destination.id,
+                          folderAccount: plan.destination.account))
     }
 
     private func handle(_ error: Error) {
@@ -475,67 +527,33 @@ final class DriveManager: NSObject, ObservableObject {
     }
 }
 
-/// Bước xác nhận: đủ tài khoản, thư mục và số file trước khi gửi.
+/// Chỉ hiện khi phải chọn thư mục. Chọn xong app tự đi tiếp, Hủy là dừng.
 struct DriveUploadSheet: View {
     @EnvironmentObject private var drive: DriveManager
-
-    @ViewBuilder private func folderLine(_ draft: DriveManager.UploadDraft) -> some View {
-        switch draft.status {
-        case .checking:
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Đang kiểm tra thư mục…").foregroundStyle(.secondary)
-            }
-        case .picking:
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Đang chờ chọn trong trình duyệt…").foregroundStyle(.secondary)
-            }
-        case .ready, .needsFolder:
-            if let destination = draft.destination {
-                Label(destination.name, systemImage: "folder.fill").lineLimit(2)
-            } else {
-                Text("Chưa chọn").foregroundStyle(.orange)
-            }
-        }
-    }
 
     var body: some View {
         if let draft = drive.draft {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Tải lô \(draft.batchName) lên Drive").font(.title2)
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Số file").foregroundStyle(.secondary)
-                        Text("\(draft.files.count) PDF").monospacedDigit()
-                    }
-                    GridRow {
-                        Text("Tài khoản").foregroundStyle(.secondary)
-                        Text(draft.account).lineLimit(1).truncationMode(.middle)
-                    }
-                    GridRow {
-                        Text("Thư mục").foregroundStyle(.secondary)
-                        folderLine(draft)
+                Text(draft.batchName.map { "Chọn thư mục để tải lô \($0)" } ?? "Chọn thư mục Drive").font(.title2)
+                Text("Tài khoản \(draft.account)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if draft.status == .picking {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Đang chờ chọn trong trình duyệt…").foregroundStyle(.secondary)
                     }
                 }
                 if let message = draft.message {
                     Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                Text("PDF nằm ngay trong thư mục này, không tạo thư mục con. File trên máy giữ nguyên, file đã có trên Drive không bị ghi đè.\(drive.access == .picked ? " Ở quyền tối thiểu, app chỉ so trùng với những file nó thấy được." : "")")
+                Text("PDF nằm ngay trong thư mục này, không tạo thư mục con. File đã có trên Drive không bị ghi đè.\(drive.access == .picked ? " Ở quyền tối thiểu, app chỉ so trùng với những file nó thấy được." : "")")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 HStack {
-                    if draft.status == .picking {
-                        Button("Dừng chọn") { drive.cancelPick() }
-                    } else {
-                        Button(draft.destination == nil ? "Chọn thư mục…" : "Đổi thư mục…") { drive.chooseFolder() }
-                            .disabled(draft.status == .checking)
-                    }
                     Spacer()
                     Button("Hủy", role: .cancel) { drive.cancelDraft() }.keyboardShortcut(.cancelAction)
-                    Button("Tải lên") { drive.confirmUpload() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(draft.status != .ready)
+                    if draft.status == .needsFolder {
+                        Button("Chọn thư mục…") { drive.chooseFolder() }.keyboardShortcut(.defaultAction)
+                    }
                 }
             }
             .padding(22)
@@ -547,13 +565,28 @@ struct DriveUploadSheet: View {
 struct DriveProgressView: View {
     @EnvironmentObject private var drive: DriveManager
 
+    private var value: Double {
+        if case .rendering(let part) = drive.phase { return part }
+        return drive.progress?.fraction ?? 0
+    }
+
+    private var text: String {
+        switch drive.phase {
+        case .rendering: return "Đang dựng PDF…"
+        case .sending:
+            guard let progress = drive.progress else { return "Đang đối chiếu với Drive…" }
+            return "Đang tải file \(progress.fileIndex)/\(progress.fileCount)"
+        default: return "Đang kiểm tra thư mục Drive…"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 10) {
-            ProgressView(value: drive.progress?.fraction ?? 0).frame(width: 260)
-            if let progress = drive.progress {
-                Text("Đang tải file \(progress.fileIndex)/\(progress.fileCount)").monospacedDigit()
-            } else {
-                Text("Đang kiểm tra thư mục Drive…")
+            ProgressView(value: value).frame(width: 260)
+            Text(text).monospacedDigit()
+            if let name = drive.folderName { Text("Thư mục \(name)").font(.callout).foregroundStyle(.secondary).lineLimit(1) }
+            ForEach(drive.warnings, id: \.self) { note in
+                Label(note, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
             }
             Button("Dừng") { drive.cancel() }
         }
@@ -586,6 +619,9 @@ struct DriveResultSheet: View {
                     .foregroundStyle(report.isComplete ? Color.green : Color.orange)
                 Text("Thư mục \(report.folderName): tải mới \(report.uploaded), đã có sẵn \(report.alreadyThere), trùng tên khác nội dung \(report.conflicts), lỗi \(report.failed).")
                     .monospacedDigit()
+                ForEach(drive.result?.warnings ?? [], id: \.self) { note in
+                    Label(note, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
                 if !problems.isEmpty {
                     List(problems, id: \.0) { item in
                         VStack(alignment: .leading) {
