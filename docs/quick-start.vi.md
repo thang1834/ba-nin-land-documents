@@ -100,9 +100,15 @@ App không cho xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận.
 
 ## Tải lên Drive
 
-Sau khi Xuất lô, nhấn **Tải lên Drive** ở thanh bên trái. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi và chọn thư mục đích. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
+Sau khi Xuất lô, nhấn **Tải lên Drive** ở thanh bên trái. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi.
 
-PDF được tải rời vào thư mục ngày, ví dụ lô `5.11.26pm` vào `scan an duc / 5/11`. File trên máy được giữ nguyên.
+Trước khi gửi, app hiện số file, tài khoản và thư mục đích:
+
+- Chưa có thư mục, hoặc muốn đổi: nhấn **Chọn thư mục** hay **Đổi thư mục** rồi chọn trong trang Google. Nhớ chọn đúng tài khoản đang hiện; chọn bằng tài khoản khác sẽ không đổi gì.
+- Đồng ý thì nhấn **Tải lên**. Thư mục này được nhớ cho lần sau.
+- Nhấn **Hủy** thì không gửi gì và thư mục cũ giữ nguyên.
+
+PDF nằm ngay trong thư mục đã chọn, app không tạo thư mục con. File trên máy được giữ nguyên.
 
 | Kết quả | Ý nghĩa |
 | --- | --- |

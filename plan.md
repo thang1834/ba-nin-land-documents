@@ -277,7 +277,7 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 - **Mạng lỗi:** resumable upload, thử lại có giới hạn với lỗi mạng, 429, 5xx. Mất phản hồi thì hỏi trạng thái phiên, không tải lại. URL phiên ghi vào `Drive/uploads.json` để đi tiếp sau khi tắt app; phiên hết hạn thì mở phiên mới. Sau khi tải so `md5Checksum`.
 - **Đăng nhập:** client Desktop, trình duyệt hệ thống, chuyển hướng về `127.0.0.1` cổng ngẫu nhiên, PKCE. Secret là tùy chọn. Refresh token nằm trong Keychain. Tạo thư mục không tự gửi lại khi mất phản hồi, mà đọc lại trước.
 - **Mức quyền:** mặc định `drive.file` + Google Picker (`trigger_onepick`, `allow_folder_selection`). Tài liệu Google không nói việc chọn thư mục có cho thấy file của người khác không, nên ở mức này app chỉ cam kết so trùng với file nó thấy, và có thể tạo thêm thư mục ngày nếu không thấy thư mục của đồng nghiệp. Muốn so trùng đầy đủ thì người dùng tự chọn mức `drive` trong Cài đặt; đây là restricted scope, cho app thấy toàn bộ Drive.
-- **Luôn hỏi lại:** hộp xác nhận nêu số file, tên thư mục đọc từ Drive, thư mục ngày và tài khoản.
+- **Luôn hỏi lại:** hộp xác nhận nêu số file, tên thư mục đọc từ Drive, thư mục đích và tài khoản.
 
 ---
 
@@ -577,8 +577,10 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P7A-T06 | Đăng nhập Google thật, chọn thư mục qua Picker | Lấy được token, hiện đúng tài khoản và thư mục |
 | P7A-T07 | Tải file giả vào thư mục TEST trên Drive thật | Đúng thư mục, MD5 khớp, chạy lại không trùng; ghi rõ `drive.file` thấy được file của người khác không |
 | P7A-T08 | Tải một lô thật | Người dùng xác nhận trên Drive |
+| P7A-T09 | Chọn hoặc đổi thư mục trong bước xác nhận | Đích, lô và revision chốt khi xác nhận; hủy, lỗi hay khác tài khoản không gửi và không đổi gì |
+| P7A-T10 | Tải trực tiếp vào thư mục chọn | Parent đúng ID đã xác nhận, không tạo thư mục con, so trùng và tiếp tục tải theo đúng parent |
 
-**DoD:** P7A-T01..08 PASS.
+**DoD:** P7A-T01..10 PASS.
 
 ---
 

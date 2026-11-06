@@ -81,6 +81,22 @@ import Testing
         #expect(!report.isComplete)
     }
 
+    @Test func anEmptyParentListIsNotTheChosenFolder() async throws {
+        let (s, c, dir) = try context()
+        let chosen = s.add(name: "A", parent: "ROOT", isFolder: true)
+        s.parentsOverride = .some([])
+        let report = try await uploader(c, chosen, dir).uploadDirect(files: [file(dir, "AB 123456-GCN.pdf")]) { _ in }
+        #expect(report.failed == 1)
+    }
+
+    @Test func aMissingParentListIsAccepted() async throws {
+        let (s, c, dir) = try context()
+        let chosen = s.add(name: "A", parent: "ROOT", isFolder: true)
+        s.parentsOverride = .some(nil)
+        let report = try await uploader(c, chosen, dir).uploadDirect(files: [file(dir, "AB 123456-GCN.pdf")]) { _ in }
+        #expect(report.uploaded == 1)
+    }
+
     @Test func resumeOnlyUsesASessionForTheSameFolder() async throws {
         let (s, c, dir) = try context()
         let first = s.add(name: "A", parent: "ROOT", isFolder: true)
@@ -179,6 +195,10 @@ import Testing
         let files = [URL(fileURLWithPath: "/tmp/a.pdf")]
         let plan = DriveUploadPlan(batchID: id, revision: batch.revision, destination: DriveDestination(id: "F", name: "A", account: "a@b"), files: files)
         #expect(plan.problem(batch: nil, files: files) == .batchGone)
+        var other = Batch(id: UUID(), name: "lo khac")
+        other.exportedRevision = other.revision
+        #expect(other.revision == batch.revision)
+        #expect(plan.problem(batch: other, files: files) == .batchGone, "Cùng revision và file nhưng là lô khác")
         #expect(plan.problem(batch: batch, files: []) == .filesChanged)
         var later = batch
         later.exportedRevision = batch.revision + 1

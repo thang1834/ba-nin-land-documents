@@ -78,6 +78,7 @@ struct ContentView: View {
             Text(prompt.message)
         }
         .sheet(item: $updater.sheet) { _ in UpdateSheet() }
+        .sheet(item: $drive.draft) { _ in DriveUploadSheet() }
         .sheet(item: $drive.result) { _ in DriveResultSheet() }
         .overlay {
             if model.isExporting {

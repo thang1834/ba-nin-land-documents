@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 456 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 471 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -226,6 +226,27 @@ Nguyên nhân nút »: `.labelStyle(.titleAndIcon)` trên cả `NavigationSplitV
 Trên code cũ bộ này đỏ 30 lỗi; 7 đột biến đều bị bắt, gồm đặt lại kiểu nhãn trên split view, bỏ từng điều kiện tắt, đổi lệnh, chữ quá dài, đưa nút vào lại vùng cuộn.
 
 **Chưa kiểm:** không bấm **Mở lô** vì mở hộp thoại, không xuất thành công vì Finder nhảy lên trước, không chạm Drive thật. Lệnh của ba đường này giữ nguyên từ toolbar. Ảnh tại `review-tests/ui-1.0.11/`; `cacheDisplay` không chụp được hàng trong danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống, số hàng đã kiểm qua bảng.
+
+## Chọn thư mục Drive (1.0.14)
+
+Chỉ dùng Drive giả và `DriveBackend` giả: không mạng, không Keychain, không trình duyệt, không đổi cấu hình thật.
+
+| Trường hợp | Kết quả |
+| --- | --- |
+| Tải thẳng vào thư mục chọn | Parent đúng thư mục, không tạo thư mục nào |
+| So trùng | Chỉ trong đúng thư mục; file giống ở thư mục ngày cũ hay thư mục khác không tính |
+| Tiếp tục tải sau khi đổi thư mục | Mở phiên mới, không nối phiên của thư mục cũ |
+| Drive đặt file chỗ khác, kể cả `parents` rỗng | Báo lỗi, không tính đã tải. Vắng `parents` thì chấp nhận |
+| Picker: hủy, không chọn, chọn file, không có quyền ghi, khác tài khoản | Giữ đích và tài khoản, không gửi |
+| Chọn rồi Hủy, kết quả Picker đến muộn | Không đổi gì |
+| Lô, revision, file hoặc tài khoản đổi trước khi xác nhận | Không gửi, không ghi đã tải, không nhớ đích |
+| Đổi lô trong lúc đăng nhập | Vẫn là lô lúc bấm nút |
+| Đăng xuất giữa chừng | Hủy mọi lượt, token về muộn không được ghi |
+| Tải chưa xong | Không ghi đã tải |
+| Thử lại sau khi đổi lô đang chọn và đổi cài đặt | Đúng lô và thư mục của lượt lỗi, vẫn phải xác nhận, vẫn đổi được đích |
+| Thử lại khi lô đã xóa hoặc đã đổi | Báo rõ, không gửi |
+
+**Chưa kiểm:** Google Picker thật, Google Drive thật, tải dữ liệu thật. Tài liệu Google không nói Picker cấp quyền cho file tạo bên trong thư mục được chọn; đã chạy được trên Drive thật ở thư mục TEST từ bản 1.0.6, nhưng chưa kiểm lại với bản này.
 
 ## Cửa sổ chính sau khi chụp (1.0.13)
 

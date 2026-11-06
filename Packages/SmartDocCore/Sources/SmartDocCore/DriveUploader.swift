@@ -213,8 +213,8 @@ public struct DriveUploader: Sendable {
                     report.outcomes[name] = .failed(DriveError.checksumMismatch.localizedDescription)
                     continue
                 }
-                // Không có `parents` là do quyền, chỉ danh sách có mà thiếu đích mới là sai chỗ.
-                if let parents = item.parents, !parents.isEmpty, !parents.contains(parent) {
+                // Vắng `parents` là do quyền. Có trả, kể cả rỗng, mà thiếu đích nghĩa là file không ở chỗ đã chọn.
+                if let parents = item.parents, !parents.contains(parent) {
                     report.outcomes[name] = .failed(DriveError.wrongParent.localizedDescription)
                     continue
                 }

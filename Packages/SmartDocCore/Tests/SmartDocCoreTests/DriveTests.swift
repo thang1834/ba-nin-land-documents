@@ -53,6 +53,8 @@ final class FakeDrive: @unchecked Sendable {
     var email = "test@example.com"
     /// Mô phỏng Drive đặt file vào chỗ khác với yêu cầu.
     var forcedParent: String?
+    /// Giá trị `parents` Drive trả về: mặc định là thật, `.some(nil)` là vắng trường.
+    var parentsOverride: [String]??
     var foldersCreated = 0
 
     static let root = "ROOT"
@@ -73,6 +75,9 @@ final class FakeDrive: @unchecked Sendable {
         var out: [String: Any] = ["id": item.id, "name": item.name, "ownedByMe": item.ownedByMe, "createdTime": item.created,
                                   "mimeType": item.isFolder ? DriveClient.folderType : "application/pdf",
                                   "capabilities": ["canAddChildren": canAddChildren], "parents": [item.parent]]
+        if let parentsOverride {
+            if let parentsOverride { out["parents"] = parentsOverride } else { out["parents"] = nil }
+        }
         if !item.isFolder {
             out["md5Checksum"] = item.forcedMD5 ?? Insecure.MD5.hash(data: item.data).map { String(format: "%02x", $0) }.joined()
             out["size"] = String(item.data.count)
