@@ -149,21 +149,86 @@ import UniformTypeIdentifiers
         #expect(model.currentBatch?.cases.first?.gcnPages.first?.enhancement == .color1, "Comparing changes nothing")
     }
 
-    @MainActor @Test func fileArrivingWithoutCameraDoesNotTakeTheNextRequest() async throws {
-        let (model, batch) = try await prepare("file")
-        let other = try await model.store.createBatch(name: "file-other")
-        await model.reload()
-        model.selection = .batch(batch)
+    @MainActor private func file(_ model: AppModel) throws -> URL {
         let path = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
         let url = URL(fileURLWithPath: path).appendingPathComponent("file-\(UUID()).pdf")
         try scannedPDF(try photo()).write(to: url)
-        model.receive(files: [url])
+        return url
+    }
+
+    @MainActor private func twoBatches(_ name: String) async throws -> (AppModel, UUID, UUID) {
+        let (model, batch) = try await prepare(name)
+        let other = try await model.store.createBatch(name: name + "-other")
+        await model.reload()
+        model.selection = .batch(batch)
+        return (model, batch, other.id)
+    }
+
+    @MainActor @Test func fileArrivingWithoutCameraDoesNotTakeTheNextRequest() async throws {
+        let (model, batch, other) = try await twoBatches("file")
+        model.receive(files: [try file(model)])
         #expect(!model.awaitingScan)
-        model.selection = .batch(other.id)
+        model.selection = .batch(other)
         model.noteScanRequested()
         try await settle { !model.isReceiving }
-        #expect(model.awaitingScan && model.armed == .newCase(batchID: other.id), "The open camera keeps its own request")
+        #expect(model.awaitingScan && model.armed == .newCase(batchID: other), "The open camera keeps its own request")
+        #expect(try await model.store.batch(batch).cases.count == 1, "The file stays where it was accepted")
+        #expect(try await model.store.batch(other).cases.isEmpty)
         model.cancelStep()
+    }
+
+    @MainActor @Test func filesInOneBatchStillPairAsGCNThenGT() async throws {
+        let (model, batch, _) = try await twoBatches("pair")
+        model.receive(files: [try file(model)])
+        model.receive(files: [try file(model)])
+        try await settle { !model.isReceiving }
+        let cases = try await model.store.batch(batch).cases
+        #expect(cases.count == 1 && cases[0].gcnPages.count == 1 && cases[0].gtPages.count == 1)
+    }
+
+    @MainActor @Test func filesStillPairAfterTheUserMovesOn() async throws {
+        let (model, batch, other) = try await twoBatches("pair-away")
+        model.receive(files: [try file(model)])
+        model.receive(files: [try file(model)])
+        model.selection = .batch(other)
+        try await settle { !model.isReceiving }
+        let cases = try await model.store.batch(batch).cases
+        #expect(cases.count == 1 && cases[0].gcnPages.count == 1 && cases[0].gtPages.count == 1)
+        #expect(try await model.store.batch(other).cases.isEmpty)
+        #expect(model.selection == .batch(other), "The screen stays on the batch in use")
+        #expect(model.step == .idle)
+    }
+
+    @MainActor @Test func queuedFileDoesNotPullWorkOnOtherBatchBack() async throws {
+        let (model, batch, other) = try await twoBatches("in-use")
+        let made = try await model.store.commit(pages: [PagePayload(data: try scannedPDF(try photo()), fileExtension: "pdf", width: 450, height: 320)],
+                                                to: .newCase(batchID: other))
+        await model.reload()
+        model.receive(files: [try file(model)])
+        model.selection = .batch(other)
+        model.selectedCase = made.caseID
+        let record = try #require(model.currentCase)
+        model.beginGT(for: record)
+        let working = model.step
+        try await settle { !model.isReceiving }
+        #expect(model.step == working, "Work on the other batch stays in progress")
+        #expect(model.selection == .batch(other) && model.selectedCase == made.caseID)
+        #expect(try await model.store.batch(batch).cases.first?.gcnPages.count == 1)
+        model.cancelStep()
+    }
+
+    @MainActor @Test func nextFileAfterCancelledStepKeepsTheStepItWasAcceptedFor() async throws {
+        let (model, batch, _) = try await twoBatches("step")
+        let made = try await model.store.commit(pages: [PagePayload(data: try scannedPDF(try photo()), fileExtension: "pdf", width: 450, height: 320)],
+                                                to: .newCase(batchID: batch))
+        await model.reload()
+        model.selectedCase = made.caseID
+        model.beginGT(for: try #require(model.currentCase))
+        model.receive(files: [try file(model)])
+        model.cancelStep()
+        try await settle { !model.isReceiving }
+        let cases = try await model.store.batch(batch).cases
+        #expect(cases.count == 1 && cases[0].gtPages.count == 1, "The file was accepted as this person's GT")
     }
 
     @MainActor @Test func failedScanStaysWithItsRequestAndDoesNotCancelTheNextOne() async throws {

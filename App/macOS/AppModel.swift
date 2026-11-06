@@ -129,6 +129,8 @@ final class AppModel: ObservableObject {
     private var scanRequestedAt: Date?
     /// Lựa chọn làm rõ chốt lúc mở camera, cùng lúc với đích quét.
     private var armedEnhance: Bool?
+    /// Đích kế tiếp của từng lô khi màn hình đã rời lô đó, để các bản còn trong hàng đợi vẫn ghép đúng hồ sơ.
+    private var laneTargets: [UUID: ScanTarget] = [:]
     /// Đích chốt lúc mở camera. Đổi lô hay đổi bước sau đó không chuyển hướng bản quét đang về.
     @Published private(set) var armed: ScanTarget?
 
@@ -320,38 +322,35 @@ final class AppModel: ObservableObject {
         return currentBatch
     }
 
-    /// Tạo đích theo bước hiện tại. Các bản quét xử lý tuần tự nên bước luôn đúng thứ tự về.
-    private func target() async -> ScanTarget? {
-        switch step {
-        case .idle:
-            guard let batch = await ensureBatch() else { return nil }
-            return .newCase(batchID: batch.id)
-        case .gt(let batchID, let caseID):
-            return .gt(batchID: batchID, caseID: caseID)
-        case .gcn(let batchID, let caseID):
-            return .gcn(batchID: batchID, caseID: caseID)
-        case .recapture(let batchID, let caseID, let kind, let pageID):
-            return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
-        }
+    /// Đích của bản đã nhận khi chưa chốt được lúc nhận, vì nó phụ thuộc bản đứng trước trong cùng lô.
+    private func destination(origin: UUID?) async -> ScanTarget? {
+        if let origin, let next = laneTargets.removeValue(forKey: origin) { return next }
+        if let current = stepTarget, origin == nil || current.batchID == origin { return current }
+        if let origin { return .newCase(batchID: origin) }
+        return await ensureBatch().map { .newCase(batchID: $0.id) }
     }
 
     private func receive(pages: [PagePayload], sources: [URL] = []) {
         guard !pages.isEmpty else { return }
         // Bản quét thuộc về yêu cầu camera đã mở nó. Chốt và trả yêu cầu ngay tại đây, trước mọi bước chờ:
         // đổi lô, Hủy chờ hay mở camera cho người tiếp theo sau lúc này không được chuyển hướng bản quét.
-        let pinned = cameraMayBeOpen ? armed : nil
+        var pinned = cameraMayBeOpen ? armed : nil
         let enhance = (cameraMayBeOpen ? armedEnhance : nil) ?? autoEnhance
         cancelWaiting()
+        // Không có yêu cầu camera: nơi nhận vẫn là lô đang làm lúc này. Khi hàng đợi rỗng thì biết ngay đích;
+        // còn bản đang chờ phía trước thì chỉ chốt lô, đích tính đúng lượt để GCN rồi GT vào cùng một hồ sơ.
+        if pinned == nil, pendingReceives == 0 { pinned = stepTarget }
+        let origin = pinned?.batchID ?? stepTarget?.batchID ?? currentBatch?.id
         let previous = receiveChain
         pendingReceives += 1
         receiveChain = Task {
             await previous?.value
             let marked = enhance ? await marked(pages) : (pages, [])
-            // Không có yêu cầu camera thì đích theo bước, tính đúng lượt để giữ thứ tự GCN rồi GT.
-            var destination = pinned
-            if destination == nil { destination = await target() }
-            if let destination { await commit(marked.0, to: destination, sources: sources, blocked: marked.1) }
+            var chosen = pinned
+            if chosen == nil { chosen = await destination(origin: origin) }
+            if let chosen { await commit(marked.0, to: chosen, sources: sources, blocked: marked.1) }
             pendingReceives -= 1
+            if pendingReceives == 0 { laneTargets.removeAll() }
         }
     }
 
@@ -373,10 +372,21 @@ final class AppModel: ObservableObject {
             replace(result.batch)
             for url in sources { try? FileManager.default.removeItem(at: url) }
             if let retrying { failedScans.removeAll { $0.id == retrying } }
-            selection = .batch(target.batchID)
-            selectedCase = result.caseID
-            viewedKind = target.kind
-            advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
+            // Người dùng đã sang việc khác: lưu đúng chỗ nhưng không kéo màn hình hay bước đang làm về lô cũ.
+            let looksElsewhere = selection != nil && selection != .batch(target.batchID)
+            let stepElsewhere = stepTarget.map { $0.batchID != target.batchID } ?? false
+            if looksElsewhere || stepElsewhere {
+                if stepTarget == target { step = .idle }
+                if retrying == nil, let next = continuation(of: target, caseID: result.caseID) {
+                    laneTargets[target.batchID] = next
+                }
+                say("Đã lưu vào lô \(result.batch.name).")
+            } else {
+                selection = .batch(target.batchID)
+                selectedCase = result.caseID
+                viewedKind = target.kind
+                advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
+            }
             let enhanced = pages.filter { $0.enhancement != nil }.count
             if enhanced + blocked.count > 0 {
                 let note = blocked.first.map { "Làm rõ \(enhanced)/\(enhanced + blocked.count) trang. \($0.message)" }
@@ -387,6 +397,15 @@ final class AppModel: ObservableObject {
         } catch {
             if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources)) }
             show(error)
+        }
+    }
+
+    /// Giấy còn lại của hồ sơ vừa tạo.
+    private func continuation(of target: ScanTarget, caseID: UUID) -> ScanTarget? {
+        switch target {
+        case .newCase(let batchID): return .gt(batchID: batchID, caseID: caseID)
+        case .newCaseFromGT(let batchID): return .gcn(batchID: batchID, caseID: caseID)
+        default: return nil
         }
     }
 
@@ -528,7 +547,9 @@ final class AppModel: ObservableObject {
         switch step {
         case .gt(let batchID, let caseID): return .gt(batchID: batchID, caseID: caseID)
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
-        default: return nil
+        case .recapture(let batchID, let caseID, let kind, let pageID):
+            return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+        case .idle: return nil
         }
     }
 

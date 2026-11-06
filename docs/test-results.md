@@ -162,6 +162,8 @@ Toàn bộ trên ảnh giả và PDF giả. Chưa chạy trên PDF thật từ Q
 
 Nhận bản quét: Hủy chờ, đổi lô, tắt Tự làm rõ hay mở camera lần nữa sau khi app đã nhận bản quét đều không đổi nơi lưu và lựa chọn của bản đó, và không hủy lượt chờ mới. PASS trên dữ liệu giả.
 
+File không qua camera cũng được chốt lô lúc nhận. Hai file liên tiếp vẫn ghép GCN rồi GT vào một hồ sơ, kể cả khi đã sang lô khác. Bản lưu vào lô cũ không kéo màn hình hay bước đang làm của lô mới, chỉ báo đã lưu vào lô nào. PASS trên dữ liệu giả.
+
 Chưa biết PDF thật của Quét tài liệu có lớp chữ thế nào: bản dùng được cả hai trường hợp, nhưng nếu trang bị chặn thì app sẽ báo lý do và giữ nguyên.
 
 ## Dùng lại GT
