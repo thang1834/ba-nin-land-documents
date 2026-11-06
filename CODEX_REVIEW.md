@@ -258,3 +258,11 @@ Lõi ứng viên ghi `originalFile` nhưng giữ schema 1. Codex tạo lô giả
 **Retest R26/R27, 1.0.7 build 38.** Snapshot độc lập `scan-ai-codex-r26-final-wj5wqjok` khớp 62 file của commit `98ace6f`. 288 test lõi/50 suite, 24 ca AppModel/7 suite và build Debug đều qua. Kiểm 14/14 mục trên gói. Lặp lại trường hợp báo lỗi tại máy, pipeline thường trả 615×899 khi bật cắt và 1920×1440 khi tắt. Trên bản 38 tạo từ portable, Cắt lại một GT đã lưu từ build 26 cho 437×680. Về ảnh gốc khôi phục nguyên checksum và kích thước 1440×1080. Chỉ dùng hình vẽ giả trong cơ sở dữ liệu thử.
 
 R27 đã đóng. Codex tạo lô thật bằng API build 26 trên thư mục giả, cắt lại bằng bản mới, kiểm manifest đã chuyển từ schema 1 sang 2. Khi mở lại bằng code build 26, trình đọc trả 0 lô mở được / 1 lô bị từ chối; cả file đã cắt lẫn file ảnh gốc giữ nguyên SHA-256. Các lô cũ không có ảnh gốc vẫn đọc được. Gói phát hành được đối chiếu bằng byte với ứng viên.
+
+## Vòng 11 — làm rõ màu cho bản quét
+
+### R28 — bộ lọc ứng viên làm mất màu dấu và tăng bóng nền
+
+Trên fixture màu hoàn toàn giả, chạy API `ImageEnhancer.enhance` của snapshot lõi đầu: mực đỏ RGB (148,46,60) chuyển (10,10,10), mực xanh (58,75,131) chuyển (16,16,16). Vùng giấy tối giảm từ 190,63 còn 164,66/255; độ chênh giữa hai vùng giấy tăng từ 33,66 lên 49,59. Tương phản nét chữ tăng nhưng 3/4 tiêu chí màu/nền thất bại. Swift thực thi `d*s >> 8` khác `(d*s) >> 8`; phép trộn màu ép các kênh bằng nhau khi hệ số dưới 256, phép làm nét dùng `difference * 115 >> 8` cũng mất tác dụng. Đã báo Claude trước khi phát hành. Kiểm bằng `review-tests/check_enhancement.py`.
+
+Hai ca trong `CodexEnhancementIntegrityTests` qua trên snapshot này. Toggle, reset, ghi lỗi/thử lại bảo toàn file ảnh, full-frame của crop, xoay, seri, gcnVersion và thứ tự/trạng thái các trang. Các PDF giả trong bộ kiểm riêng: ảnh đơn/2 trang có xoay; PDF có chữ, vector và chú thích; ảnh có lớp chữ ẩn. Bản làm rõ giữ đủ trang. Các trường hợp bị chặn cho cùng pixel với bản không làm rõ; lớp chữ ẩn của trang ảnh vẫn trích được trong bản xuất. Chưa làm gì với dữ liệu thật/phiên đang tiếp dân.
