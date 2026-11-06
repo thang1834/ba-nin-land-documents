@@ -155,6 +155,32 @@ class TestC1aSoTheoDoi:
         assert not any((b.key or '').startswith('so_trang') for b in at.button) and not any(x.key == 'so_trang' for x in at.selectbox)
         assert any(c.value == 'Dòng 1–4 / 4' for c in at.caption), [c.value for c in at.caption]
 
+    # ---------------------------------------------------------------- lọc theo hồ sơ đã nộp (06/11/2026)
+    def test_loc_ho_so_gcn_gt_va_don_dkdd_da_nop(self, dia_ban_tam):
+        """Người dùng yêu cầu 06/11/2026: hai ô lọc đầu hàng là "Hồ sơ GCN/GT" và "Đơn ĐKĐĐ" (Đã nộp / Chưa nộp) thay Xác minh chủ /
+        Tình trạng cấp GCN. Đã nộp = có mã hồ sơ, hoặc chỉ đánh ô Đã thu tương ứng."""
+        so = _so_may(dia_ban_tam, '1_1', '1_2', '1_3', '1_4')
+        tracker_io.apply_changes(so, {'1_1': {'Hồ sơ GCN/GT': 'AA 000123', 'Phiên GCN/GT': 'ocr_a', 'Đã thu GCN': 'Đã thu GCN'},
+                                      '1_2': {'Đơn ĐKĐĐ': 'CHUACOGIAY_07519_1_2', 'Đã thu CCCD': 'Đã thu CCCD'},
+                                      '1_3': {'Đã thu GCN': 'Đã thu GCN'}}, backup_dir=dia_ban_tam.THEO_DOI_BACKUP)
+        at = _mo_trang()
+        assert [s.label for s in at.selectbox][:2] == ['Hồ sơ GCN/GT', 'Đơn ĐKĐĐ']
+        assert not any(s.label in ('Xác minh chủ', 'Tình trạng cấp GCN') for s in at.selectbox)
+
+        def ma():
+            v = at.dataframe[0].value
+            return sorted(v['Mã tờ-thửa']) if 'Mã tờ-thửa' in v.columns else []
+        assert ma() == ['1_1', '1_2', '1_3', '1_4']
+        at.selectbox(key='so_loc_gcn').set_value('Đã nộp').run()
+        assert ma() == ['1_1', '1_3']
+        at.selectbox(key='so_loc_gcn').set_value('Chưa nộp').run()
+        assert ma() == ['1_2', '1_4']
+        at.selectbox(key='so_loc_don').set_value('Chưa nộp').run()
+        assert not at.exception and ma() == ['1_4']                                   # chưa nộp gì
+        at.selectbox(key='so_loc_gcn').set_value('(tất cả)').run()
+        at.selectbox(key='so_loc_don').set_value('Đã nộp').run()
+        assert ma() == ['1_2']
+
     # ---------------------------------------------------------------- T1-101: key editor gồm bộ lọc + ô tìm + trang
     def test_t1_101_go_o_tim_mat_sua_chua_luu(self, dia_ban_tam):
         """T1-101: gõ vào ô Tìm một chuỗi vẫn khớp đúng những dòng đang hiện → key editor đổi → mọi ô vừa sửa mất, không cảnh báo.
