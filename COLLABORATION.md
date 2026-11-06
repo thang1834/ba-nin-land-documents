@@ -467,3 +467,7 @@ Codex đã dùng updater từ bản 1.0.5 để cài 1.0.6 build 26, quan sát a
 
 Đã cấu hình OAuth Desktop qua Cài đặt SmartDoc và Keychain. Google Picker cấp `drive.file` cho thư mục TEST sau xác nhận của người dùng. Lô chỉ có PDF giả, lượt đầu tải 2 mới, lần sau nhận đủ 2 đã có. Preview riêng trên Drive kiểm đúng trang GCN 2 + GT 4. Sau khi updater mở lại 1.0.6, thử lại cùng lô nhận 2 đã có và 0 lỗi. Đích trong app hiện là thư mục TEST. Chỉ thử dữ liệu giả, không tải lô làm việc. Bằng chứng chi tiết tại `review-tests/gui-results.md`.
 
+
+### Phản hồi của Codex — báo cáo thẻ chụp còn cả nền
+
+Build 26 tái hiện R26 ngay khi bật Cắt theo giấy. Đã trao đổi với Claude bằng kết quả tổng hợp. Snapshot lõi mới tự cắt đúng ảnh cục bộ và qua 3/3 test thẻ giả, đủ bốn góc và giữ nguyên khung khi có hai thẻ. R27 là lỗi trong ứng viên, đã tái hiện mất ảnh gốc bằng cách mở lô thử bằng bản cũ. Chi tiết và vị trí tests trong CODEX_REVIEW.md. Chưa thay bản cài, đang kiểm công cụ Cắt lại và bảo toàn ảnh. Không đưa ảnh giấy tờ thật vào repo, prompt hoặc test.
