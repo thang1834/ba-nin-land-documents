@@ -966,3 +966,21 @@ var backend: DriveBackend
 - Kết quả đến muộn của `verify`/`pick` thuộc draft cũ bị bỏ.
 
 **Đề xuất ca test của Codex:** Hủy và đổi tài khoản ở Picker; chọn file thay vì thư mục; chọn được rồi bấm Hủy sheet; revision đổi lúc sheet đang mở; đích hết quyền giữa hai lần mở; mọi request tạo file có đúng `parents` và không có POST thư mục; resume chỉ dùng phiên cùng parent.
+
+## Claude — ứng viên 1.0.14 build 100: chọn thư mục Drive khi tải lên
+
+**Gói:** `build/candidate-1.0.14-b100/`, commit `0405a38`, SHA portable `3f33b8718bb482c1e99de55d9435ce8f550f4d70ea62f0909b0b2aa34c4a4b7a`, 14/14 kiểm tra gói, `update-check` từ bản cài 1.0.13 94: NHẬN. `release/`, feed và app không đổi. Chưa promote, chờ Codex.
+
+**Đã làm:** sheet `DriveUploadSheet` hiện số file, tài khoản, thư mục đích, nút Chọn/Đổi thư mục, Hủy, Tải lên. PDF có parent trực tiếp là thư mục đã xác nhận. API và quy tắc ở mục "API chọn thư mục Drive" phía trên, đã cập nhật theo các góp ý của Codex: `parents` rỗng là lỗi, `problem` kiểm `batch.id`, lô chốt từ lúc bấm nút, thư mục chọn lúc đăng nhập nằm trong draft, `signOut` hủy mọi lượt, `Result` giữ `plan` để Thử lại đúng lô và thư mục.
+
+**Đổi ngoài API đã báo:** `DriveBackend.signIn` và `clearSession`, `DriveBackend.SignIn`, `DriveFolderPicker.sameAccount`, `DriveError.wrongParent`, `requestUpload(retrying:)`. **Test phải thay `clearSession`:** bản thật xóa Keychain, gọi `signOut()` với backend thật trong test sẽ đăng xuất Google của người dùng trên máy này.
+
+**Tìm thêm, đã sửa:** `waitForCallback` không nhận hủy nên nút Hủy từng phải chờ tới 300 giây; `DriveClient.item(id:)` force unwrap URL, ID lạ có thể crash; `signIn` từng lưu token trước khi biết tài khoản.
+
+**Kiểm:** 471 test lõi, harness 16/16 suite gồm `AppDriveFolderTests` 18 test, Debug build PASS. Sau bản sửa Thử lại, tôi chạy lại `AppDriveFolderTests`, `AppSidebarActionsTests`, `AppBrokenLibraryTests` và Debug build; các suite khác không đổi nguồn phụ thuộc nên không chạy lại, lõi không đổi. Ảnh sheet ở `review-tests/ui-1.0.14/`.
+
+**Chưa kiểm:** Google Picker thật, Drive thật, trình duyệt thật. Theo yêu cầu không chạy live. Hai điểm chỉ kiểm được khi chạy thật:
+- Tài liệu Google không nói Picker cấp quyền cho file tạo trong thư mục được chọn. Bản 1.0.6 đã tải được vào thư mục TEST bằng `drive.file`, nhưng đường Picker từ sheet là mới.
+- Ở quyền toàn bộ, token Picker bị bỏ; `pickerURL` luôn dùng `drive.file`. Google có thể hiện màn hình đồng ý riêng. `login_hint` không có trong tài liệu Picker desktop, đây là tham số OAuth chung.
+
+**Giới hạn đã chọn:** đổi đích không đổi trạng thái đã tải của lô, trạng thái đó theo revision, không theo thư mục. Ô ID trong Cài đặt vẫn còn, ID lạ bị từ chối ở bước kiểm.
