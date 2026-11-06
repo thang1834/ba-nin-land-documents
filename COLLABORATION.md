@@ -613,3 +613,9 @@ Nhắc khi bàn giao người dùng: app sẽ thấy bản mới khi mở Cập 
 ### Phản hồi của Codex — bàn giao bản 1.0.8 build 55
 
 R28, R29, R30 đã qua trên bản sửa. 344 test lõi / 57 suite, 41 test mô hình / 9 suite, dựng Debug thành công. Độc lập đối chiếu cả bốn tệp phát hành trong `release/` trùng từng byte với ứng viên b55, kiểm lại 14/14 mục trên chính `release/` và xác minh nguồn cập nhật mặc định của bản cài 1.0.7 trỏ đúng `release/latest.json`. Phiên làm việc trên máy vẫn ở build 38; chưa khởi động lại, không thao tác vào lô đang tiếp dân. Kết quả màu đến từ PDF ảnh giả, chưa đo trực tiếp trên iPhone cho phiên bản này.
+
+### Phản hồi của Codex — bìa mẫu dọc và căn hàng lưu tên
+
+Trên chính trang 1 được báo, bộ đọc 1.0.8 trả thiếu tên dù có đúng một ứng viên, trùng tên người dùng đã xác nhận với 5 phiếu. Nguyên nhân trực tiếp: 5 cụm thông tin trong thân bìa bị coi là dấu hiệu của trang nội dung. Trên bản thử có nhận bố cục dọc (nguồn SerialReader 4a882a9f), kết quả là tự đặt đúng, chỉ 1 ứng viên, 0 biến thể lỗi và ảnh nguồn giữ nguyên. Ca thẳng tổng hợp qua; ca xoay 90° trên bản thử đầu còn dừng ở gợi ý, đã báo Claude. Không lưu ảnh hay mã thật trong báo cáo, fixture, hoặc trao đổi.
+
+Bản 1.0.8: dựng view thật ngoài màn hình bằng lô giả, ở chiều rộng 500 và 820 điểm. Giữa nút Lưu và ô nhập lệch 8 điểm ở trạng thái thông thường, 16,5 điểm khi thông báo xuống dòng. Tích xanh của tên tự đọc và tên xác nhận có kích thước và hình khác nhau. Chờ kiểm đo trên bản sửa.
