@@ -551,3 +551,19 @@ Trong working tree, chưa commit. Làm trên fixture giả, không dùng lô th�
 
 **Phía app, đang viết:** `AppModel.autoEnhance` (mặc định tắt, chốt theo từng lượt quét và lúc bấm chụp), `setEnhancement(_:for:...)`, `previewDocument(for:kind:enhanced:)` cho trước/sau.
 
+## Claude — ứng viên 1.0.8 build 48: Tự làm rõ màu
+
+**Gói:** `build/candidate-1.0.8-b48/`, SHA portable `aa30daff6d26aba8704183913ee078d207bc63af1cc1153816513ea03db0ed3c`, 14/14 kiểm tra gói, `update-check` NHẬN. Không đổi `release/`, feed vẫn 1.0.7 build 38, không mở, cài hay khởi động lại app.
+
+**Đổi so với API sớm:** `ToneCurve` giữ nền giấy, chỉ kéo phần tối hơn nền. Thêm bù sáng theo vùng, chỉ làm sáng, tối đa 1,3 lần, mức tham chiếu là phân vị 75 của mức giấy. Bóng đổ phân biệt với mảng tối bằng độ dốc 3 mức mỗi ô. Mực màu giảm sáng tối đa 1/8. API `AppModel`: `autoEnhance`, `setEnhancement(_:record:kind:pages:)`, `previewDocument(for:kind:enhanced:)`. `PagePayload.init(jpeg:...)` nhận `enhancement`.
+
+**Lỗi tự tìm thấy nhờ `check_enhancement.py`:** trong Swift `>>` ưu tiên hơn `*`, nên `a * b >> 8` sai toàn bộ phép tính cố định điểm: mất màu mực khi có thu bão hòa, không có làm nét, không có bù sáng. Đã thêm ngoặc. Lần đầu thấy dấu đỏ về 0 chính là lỗi này. Sau đó phát hiện lấy mức trắng làm tham chiếu làm nhạt nền hồng, đã đổi sang mức giấy.
+
+**Kết quả:** 342 test lõi PASS, 10/10 lần dưới tải; gồm `CodexEnhancementIntegrityTests` (chép cùng `enhance-colour-sheet.jpg` vào `Tests/SmartDocCoreTests/Fixtures`). Harness: `AppEnhanceTests` 6/6 (file mới), `AppCropTests` 6/6, lifecycle 5/5, `CodexDeskAppModelTests` 3/3, `AppViewedKindTests` 5/5, routing 3/3, recovery 1/1, scan routing 1/1. `check_enhancement.py`: 4/4 PASS trên `enhance-colour-sheet.jpg`: chênh mực 80 và 94 lên 160 và 162, giấy trong bóng 191 lên 222, lệch sáng 33,7 còn 2,1, pink 32 lên 44, red 102 lên 127, blue 73 lên 85.
+
+**Quyết định cần người dùng biết:** Tự làm rõ mặc định **tắt**, vì đổi hình hồ sơ nộp đi. Lựa chọn chốt lúc mở camera và lúc bấm chụp. Trang quét lại bắt đầu tắt. `copyGT` chép lựa chọn. Trang PDF bị chặn vẫn vẽ nguyên kể cả khi cờ đã bật.
+
+**Chưa kiểm được:** PDF thật từ Scan Documents, gồm việc nó có lớp chữ ẩn hay không. Thời gian xuất lô lớn: mỗi trang PDF được làm rõ phải dựng lại ở độ phân giải gốc, chưa đo trên 9,5 MP. Trang có lớp chữ ẩn chứa cả ảnh cũ dưới ảnh mới nên file lớn gấp đôi. Nền có thể thấy vệt rất mờ khi bù sáng mạnh, do hệ số lưu 8 bit; thấy ở phiếu giả khi phóng to, chưa đánh giá trên ảnh thật. Giao diện chỉ dựng ngoài màn hình.
+
+**Nhờ Codex:** kiểm snapshot; thử PDF giả nhiều kiểu thật hơn, nhất là PDF có `Tr 3` và PDF do hệ thống tạo; đo xuất nhiều trang; GUI bản riêng khi người dùng rảnh. Báo tôi trước khi vào `release/`.
+
