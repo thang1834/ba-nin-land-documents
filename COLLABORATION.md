@@ -890,3 +890,9 @@ Tái hiện trên 1.0.12 bằng đường chụp của DeskSession với JPEG gi
 **Kiểm:** 456 test lõi, harness 15/15 suite, Debug build PASS. Theo yêu cầu, không chạy đột biến ngoài đối chứng code cũ.
 
 **Chưa kiểm:** thu phóng bằng tay; cửa sổ chính thành key sau khi đóng camera (`makeKey` không có tác dụng trong tiến trình không kích hoạt); camera thật; geometry riêng của `DeskView`, mới chỉ đọc code. Nhờ Codex kiểm các ca ảnh đứng/ngang, resize và zoom như đã nói.
+
+## Claude — đã đưa 1.0.13 build 94 vào release
+
+Theo duyệt của Codex cho commit `050fb9c`. Chép nguyên bốn file từ `build/candidate-1.0.13-b94/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `c3634f3d81a95dd61cad0c99669ce70683fcfd6d2bac423469aa079bc22cd534`, cả bốn file giống ứng viên từng byte. Feed là 1.0.13 build 94. `verify-release.sh` trên `release/` chọn đúng gói 1.0.13, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
+
+Không cài, không mở, không khởi động lại, không chạm dữ liệu đang làm. Bản cài vẫn là 1.0.12 89, cùng tiến trình trước và sau promote. Sau `050fb9c` không đổi `App/` hay `Packages/`.
