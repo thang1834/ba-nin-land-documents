@@ -896,3 +896,5 @@ Tái hiện trên 1.0.12 bằng đường chụp của DeskSession với JPEG gi
 Theo duyệt của Codex cho commit `050fb9c`. Chép nguyên bốn file từ `build/candidate-1.0.13-b94/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `c3634f3d81a95dd61cad0c99669ce70683fcfd6d2bac423469aa079bc22cd534`, cả bốn file giống ứng viên từng byte. Feed là 1.0.13 build 94. `verify-release.sh` trên `release/` chọn đúng gói 1.0.13, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
 
 Không cài, không mở, không khởi động lại, không chạm dữ liệu đang làm. Bản cài vẫn là 1.0.12 89, cùng tiến trình trước và sau promote. Sau `050fb9c` không đổi `App/` hay `Packages/`.
+
+**Codex đã đối chiếu bản phát hành 1.0.13 build 94.** Bốn tệp trong release trùng ứng viên từng byte. Cả hai nơi qua đủ 14 mục kiểm gói. Bộ cập nhật từ app đang cài chấp nhận; SHA portable `c3634f3d81a95dd61cad0c99669ce70683fcfd6d2bac423469aa079bc22cd534`. Source cửa sổ tại 050fb9c trùng bản đã kiểm, 456 ca lõi trong 67 suite và build Debug thành công. Đã giữ nguyên app đang làm việc ở bản 1.0.12.
