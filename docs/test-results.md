@@ -1,6 +1,6 @@
 # Kết quả kiểm thử
 
-Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số liệu trên hồ sơ thật chỉ ghi dạng thống kê. Mọi kết quả dưới đây chưa có iPhone quét thật.
+Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số liệu trên hồ sơ thật chỉ ghi dạng thống kê. Trừ khi ghi rõ, các kết quả dưới đây chưa có iPhone thật. Camera trên bàn và Drive đã chạy thật, xem hai mục tương ứng.
 
 ## Tự động
 
@@ -69,9 +69,23 @@ Bản 1.0.5 đóng gói chưa bấm thử trong giao diện. Quét thật: NOT R
 
 ## Camera trên bàn
 
-Chưa có ảnh thật nào từ iPhone. Mọi kết quả dưới đây dùng nguồn ảnh giả, trừ phần đo thiết bị và hai dòng sau.
+Build 26 chạy trên iPhone thật do Codex thực hiện, dữ liệu giả, thư mục riêng:
 
-Codex chạy build 24 trên iPhone thật: preview PASS; nhấn phím cách làm app thoát vì yêu cầu kích thước ảnh không khớp format đang hoạt động. Đã sửa ở build sau: kích thước lấy từ format đang chạy ngay lúc chụp, lỗi của framework thành thông báo không chụp được. Chụp thật lại: NOT RUN.
+| Ca | Kết quả |
+| --- | --- |
+| GT, tắt Cắt, giữ phím cách 1,5 giây | PASS, lưu đúng 1 ảnh |
+| GCN, bật Cắt và Xoay, chụp 2 ảnh | PASS, cùng hồ sơ |
+| Bấm Kết thúc lúc ảnh đang về | PASS, đủ 3/3 ảnh |
+| Ảnh thật từ photo output | 3 lần đều 1920×1440 |
+| Trang lưu | GT 1920×1440, GCN 1440×1920 |
+| 1 GT có từ lượt trước | Giữ nguyên |
+| Scan Documents | Vẫn còn |
+
+Build 24 trước đó làm app thoát khi chụp vì yêu cầu kích thước ảnh không khớp format đang hoạt động; build 26 đã hết.
+
+Trang GCN bật Cắt vẫn đủ khung 1440×1920, nên chưa chứng minh được Cắt theo giấy trên giấy thật. Đọc seri trên ảnh chụp thật: NOT RUN. Rút cáp và iPhone tạm dừng: NOT RUN.
+
+Các dòng dưới dùng nguồn ảnh giả:
 
 | Hạng mục | Kết quả |
 | --- | --- |
@@ -88,7 +102,7 @@ Codex chạy build 24 trên iPhone thật: preview PASS; nhấn phím cách làm
 | Đóng cửa sổ khi macOS đang hỏi quyền camera | PASS, không mở lại camera |
 | Đổi xoay hoặc cắt sau khi bấm chụp | PASS, ảnh đó giữ lựa chọn lúc bấm |
 
-Đo thiết bị bằng AVFoundation, phiên chụp chưa chạy: cả 8 format của iPhone và Desk View đều công bố tối đa 1920×1440 (2,8 MP), không format nào hỗ trợ ảnh chất lượng cao. Kích thước ảnh thật ghi vào `continuity.log` sau lần chụp đầu tiên. Kết luận độ phân giải: NOT RUN.
+Đo thiết bị bằng AVFoundation, phiên chụp chưa chạy: cả 8 format của iPhone và Desk View đều công bố tối đa 1920×1440 (2,8 MP), không format nào hỗ trợ ảnh chất lượng cao. Ảnh thật trên build 26 khớp số này: 1920×1440, không có mức 12 MP trên thiết bị và bản macOS đang dùng.
 
 Mô phỏng đọc seri trên 192 bìa GCN, dựng lại ở độ phân giải thấp hơn, chỉ thống kê:
 
