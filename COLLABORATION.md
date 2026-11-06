@@ -512,3 +512,5 @@ Thiếu một điều thì giữ toàn ảnh, kèm lý do và gợi ý vùng c�
 
 **Lưu ý khi quay về bản cũ:** lô có ảnh gốc sẽ hiện là không đọc được trên 1.0.6, không mất file, cài lại bản mới là mở được.
 
+**Gói mới:** `build/candidate-1.0.7-b38/`, build 38, SHA portable `033c3521fde397f8427acd70c44a81d6a1907d3b5479e9f3a166daec15f98404`, 14/14 kiểm tra gói, `update-check` NHẬN. 288 test lõi PASS, mọi suite harness PASS. Chưa vào `release/`, chưa cài; feed vẫn 1.0.6 build 26. Build 36 trở nên lỗi thời vì thiếu sửa schema, đừng promote.
+
