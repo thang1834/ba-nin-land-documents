@@ -9,7 +9,8 @@ Nguyên tắc:
 - Xác minh chủ và tình trạng cấp GCN theo dõi độc lập; tình trạng giấy theo dõi riêng.
 - Tên xã và số tờ / số thửa theo cả 2 cấp (bản đồ hiện hành — khóa Mã tờ-thửa) lẫn 3 cấp (xã cũ).
 - Hồ sơ đã thu theo dõi cả hai loại như Bước 4: hồ sơ quét GCN/GT (mã + phiên ocr_<thôn>) và đơn ĐKĐĐ chưa có GCN
-  (mã CHUACOGIAY_… + phiên ddk_<thôn>) — Bước 5 điền sau khi rà soát (danh_dau_da_thu).
+  (mã CHUACOGIAY_… + phiên ddk_<thôn>) — Bước 5 điền sau khi rà soát (danh_dau_da_thu). Thửa có hồ sơ GCN/GT mà bảng phân loại
+  không có: Bước 5 thêm vào sheet riêng "HỒ SƠ OCR" (OCR_SHEET); chạy lại đọc cả hai sheet, ghi lại đúng sheet theo Sheet nguồn.
 - Chạy lại giữ nguyên dữ liệu nhập tay, chỉ bổ sung thửa mới theo khóa, điền ô cột nguồn còn trống (COT_DIEN) của dòng cũ;
   khác biệt nguồn được ghi vào sheet "Xung đột nguồn", không tự ghi đè.
 - Sổ cấu trúc cũ (trước 06/11/2026: Tên chủ, Số CCCD, Đồng sử dụng, Mã hồ sơ…) được chuyển tại chỗ khi chạy lại: bỏ cột
@@ -60,6 +61,9 @@ SHEET_DIEN = ('Đất UBND', 'Đất khác')
 # dòng, không ghi "Không còn trong nguồn"
 SHEET_OCR = 'Hồ sơ OCR'
 TRACKER_SHEET = 'THEO DÕI'
+# Sheet riêng của thửa Bước 5 thêm từ hồ sơ GCN/GT (người dùng chốt 06/11/2026: chuyển hẳn khỏi THEO DÕI) — cùng cột, STT riêng
+OCR_SHEET = 'HỒ SƠ OCR'
+CAC_SHEET_THUA = (TRACKER_SHEET, OCR_SHEET)
 CONFLICT_SHEET = 'Xung đột nguồn'
 
 # Cột lấy từ nguồn Bước 1 (không nhập tay). Tờ / thửa không ghi cấp là 2 cấp (bản đồ hiện hành, khóa Mã tờ-thửa); "(3 cấp)" theo xã cũ
@@ -116,6 +120,8 @@ GUIDE = [
     'BĐĐC sau khi rà soát.',
     'Đơn ĐKĐĐ, Phiên ĐKĐĐ: mã đơn đăng ký chưa có GCN (CHUACOGIAY_<mã xã>_<tờ>_<thửa>) và phiên OCR (ddk_<thôn>) — Bước 5 điền theo '
     'tờ/thửa trên đơn.',
+    'Sheet HỒ SƠ OCR: thửa có hồ sơ GCN/GT mà bảng phân loại Bước 1 không có (thửa đã cấp GCN) — Bước 5 thêm, cùng cột với THEO DÕI, '
+    'Ghi chú ghi khác biệt giữa hồ sơ và sổ.',
     'Cột Kiểm tra: công thức cảnh báo mâu thuẫn, không sửa.',
 ]
 TEXT_FORMAT_COLS = {HO_SO_GCN, DON_DKDD}     # cột vàng giữ dạng chữ (số 0 đầu) khi ghi ô
@@ -215,9 +221,13 @@ def chuyen_cau_truc_cu(df):
 
 
 def read_existing(path):
+    """Sổ .xlsx → DataFrame chuỗi của mọi dòng thửa: sheet THEO DÕI + sheet OCR_SHEET (nếu có; write_tracker tách lại theo Sheet nguồn)."""
     if not path.exists():
         return None
-    df = nfc_khung(pd.read_excel(path, sheet_name=TRACKER_SHEET, header=0, dtype=str).dropna(how='all'))
+    with pd.ExcelFile(path) as x:
+        tabs = [TRACKER_SHEET] + [s for s in CAC_SHEET_THUA[1:] if s in x.sheet_names]     # thiếu THEO DÕI: lỗi như trước
+        df = pd.concat([x.parse(s, header=0, dtype=str) for s in tabs], ignore_index=True)
+    df = nfc_khung(df.dropna(how='all'))
     if 'Mã tờ-thửa' not in df.columns:
         raise SystemExit(f'✗ {path} không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay')
     for c in ALL_COLUMNS:
@@ -317,16 +327,55 @@ def dau_so(path):
     return s.st_mtime_ns, s.st_size, s.st_ino
 
 
+def la_dong_ocr(df):
+    """Dòng do Bước 5 thêm từ hồ sơ GCN/GT (Sheet nguồn "Hồ sơ OCR") — Series bool."""
+    return df['Sheet nguồn'].fillna('').astype(str).str.strip().eq(SHEET_OCR) if 'Sheet nguồn' in df.columns else pd.Series(False, df.index)
+
+
 def write_tracker(df, conflicts, path, dau=False):
     """Ghi sổ (dựng lại cả file) qua file tạm cùng thư mục rồi os.replace — bị Dừng / mất điện giữa chừng thì sổ cũ còn nguyên.
-    dau: dấu sổ lúc đọc (dau_so) — sổ đổi so với dấu này thì ném SoDaDoi, không ghi (False = không kiểm)."""
+    Dòng Sheet nguồn "Hồ sơ OCR" vào sheet riêng OCR_SHEET (người dùng chốt 06/11/2026; sổ trước đó để chung THEO DÕI thì lần ghi này
+    chuyển sang), STT đánh riêng mỗi sheet. dau: dấu sổ lúc đọc (dau_so) — sổ đổi so với dấu này thì ném SoDaDoi, không ghi (False =
+    không kiểm)."""
     path = Path(path)
-    df = df.copy()
-    df['STT'] = range(1, len(df) + 1)
-    df = df.reindex(columns=ALL_COLUMNS)
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = TRACKER_SHEET
+    ocr = la_dong_ocr(df)
+    _ghi_tab(ws, df[~ocr])
+    if ocr.any():
+        _ghi_tab(wb.create_sheet(OCR_SHEET), df[ocr])
+
+    ws2 = wb.create_sheet(CONFLICT_SHEET)
+    ws2.append(CONFLICT_COLUMNS)
+    for cf in conflicts:
+        ws2.append([cf[k] for k in CONFLICT_COLUMNS])
+    for c in range(1, 6):
+        ws2.cell(1, c).font = Font(bold=True)
+        ws2.column_dimensions[get_column_letter(c)].width = 28
+
+    ws3 = wb.create_sheet(GUIDE_SHEET)
+    for line in GUIDE:
+        ws3.append([line])
+    ws3.column_dimensions['A'].width = 120
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # tên riêng mỗi lần ghi
+    os.close(fd)
+    try:
+        wb.save(tmp)
+        if dau is not False and dau_so(path) != dau:
+            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _ghi_tab(ws, df):
+    """Một sheet thửa của sổ (THEO DÕI / HỒ SƠ OCR): tiêu đề ALL_COLUMNS, dòng của df (STT đánh lại từ 1), công thức Kiểm tra, dropdown,
+    màu tiêu đề xanh / vàng, cố định dòng tiêu đề, lọc."""
+    df = df.copy()
+    df['STT'] = range(1, len(df) + 1)
+    df = df.reindex(columns=ALL_COLUMNS)
     ws.append(ALL_COLUMNS)
     col = {name: i + 1 for i, name in enumerate(ALL_COLUMNS)}
     for _, row in df.iterrows():
@@ -373,47 +422,34 @@ def write_tracker(df, conflicts, path, dau=False):
     ws.freeze_panes = 'C2'
     ws.auto_filter.ref = ws.dimensions
 
-    ws2 = wb.create_sheet(CONFLICT_SHEET)
-    ws2.append(CONFLICT_COLUMNS)
-    for cf in conflicts:
-        ws2.append([cf[k] for k in CONFLICT_COLUMNS])
-    for c in range(1, 6):
-        ws2.cell(1, c).font = Font(bold=True)
-        ws2.column_dimensions[get_column_letter(c)].width = 28
-
-    ws3 = wb.create_sheet(GUIDE_SHEET)
-    for line in GUIDE:
-        ws3.append([line])
-    ws3.column_dimensions['A'].width = 120
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # tên riêng mỗi lần ghi
-    os.close(fd)
-    try:
-        wb.save(tmp)
-        if dau is not False and dau_so(path) != dau:
-            raise SoDaDoi(f'{path.name} vừa được ghi ở nơi khác')
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-
 
 def _s(v):
     return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
 
 
-def mo_so(path):
-    """Nạp sổ .xlsx để sửa từng ô (giữ công thức, dropdown, định dạng) → (wb, ws, {tiêu đề: cột}, {Mã tờ-thửa: dòng}, dấu sổ lúc nạp).
-    Dùng chung cho trang Sổ theo dõi (ui/core/tracker_io) và Bước 5 tự đánh dấu Đã thu GCN (danh_dau_da_thu)."""
-    path = Path(path)
-    dau = dau_so(path)
-    wb = openpyxl.load_workbook(path)
-    ws = wb[TRACKER_SHEET]
+def _doc_tab(ws):
+    """Sheet thửa đã nạp → ({tiêu đề: cột}, {Mã tờ-thửa: dòng})."""
     hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
     row_of = {}
     for r in range(2, ws.max_row + 1):
         v = ws.cell(r, hm['Mã tờ-thửa']).value
         if v not in (None, ''):
             row_of[chuan_so(v)] = r
+    return hm, row_of
+
+
+def mo_so(path, sheet=TRACKER_SHEET):
+    """Nạp sổ .xlsx để sửa từng ô (giữ công thức, dropdown, định dạng) → (wb, ws, {tiêu đề: cột}, {Mã tờ-thửa: dòng}, dấu sổ lúc nạp)
+    của sheet thửa `sheet` (THEO DÕI hoặc OCR_SHEET). Dùng chung cho trang Sổ theo dõi (ui/core/tracker_io) và Bước 5 tự đánh dấu Đã thu
+    GCN (danh_dau_da_thu)."""
+    path = Path(path)
+    dau = dau_so(path)
+    wb = openpyxl.load_workbook(path)
+    if sheet not in wb.sheetnames:
+        wb.close()
+        raise KeyError(f'Sổ {path.name} không có sheet "{sheet}"')
+    ws = wb[sheet]
+    hm, row_of = _doc_tab(ws)
     return wb, ws, hm, row_of, dau
 
 
@@ -535,7 +571,7 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
     ô mã đã có mã khác giữ nguyên (cả phiên), ghi xung đột. Sổ bị ghi ở nơi khác giữa chừng → nạp lại, thử lại tối đa lan_thu lần. Sổ
     thiếu cột (cấu trúc cũ) → SoCauTrucCu, không ghi.
     thua (hồ sơ GCN/GT — người dùng chốt 06/11/2026): {Mã tờ-thửa: {'V','W','T','U','xa_cu','chu' [tên],'dien_tich','ma_loai','dia_chi'}}
-    — thửa không có trong sổ được THÊM dòng (Sheet nguồn "Hồ sơ OCR", Tình trạng cấp GCN = Đã cấp, ba cột của loại, Ghi chú: khác
+    — thửa không có trong sổ được THÊM dòng vào sheet OCR_SHEET "HỒ SƠ OCR" (Sheet nguồn "Hồ sơ OCR", Tình trạng cấp GCN = Đã cấp, ba cột của loại, Ghi chú: khác
     biệt với bảng phân loại + các thửa trong sổ cùng tên chủ ở cùng xã cũ); thửa đã có mà chủ / diện tích khác sổ → nối một câu vào Ghi chú (một lần
     cho mỗi hồ sơ). Không đụng cột khác.
     → {'danh_dau', 'da_co', 'khong_co', 'khong_ap_dung', 'them', 'ghi_chu': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)]}."""
@@ -557,18 +593,26 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
                 for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
                     if c in hm and _s(ws.cell(rr, hm[c]).value):
                         cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value, xa3))
-            stt = max([int(v) for rr in row_of.values() if str(v := ws.cell(rr, hm['STT']).value or '').isdigit()] or [0])
             tdp, xa2 = _mot_gia_tri(ws, hm, 'TDP'), _mot_gia_tri(ws, hm, 'Xã 2 cấp')
+        ws_o = wb[OCR_SHEET] if OCR_SHEET in wb.sheetnames else None          # sheet riêng của thửa từ hồ sơ OCR (06/11/2026)
+        hm_o, row_o = _doc_tab(ws_o) if ws_o is not None else ({}, {})
         for k, (ma, phien) in cap_nhat.items():
             k, ma, phien = chuan_so(k), _s(ma), _s(phien)
-            r = row_of.get(k)
             t = thua_k.get(k)
-            if r is None and t:       # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng (06/11/2026)
-                stt += 1
+            if k in row_of:
+                w_, h_, r = ws, hm, row_of[k]
+            elif k in row_o:
+                w_, h_, r = ws_o, hm_o, row_o[k]
+            elif t:                   # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng vào OCR_SHEET (06/11/2026)
+                if ws_o is None:
+                    ws_o = wb.create_sheet(OCR_SHEET, wb.sheetnames.index(TRACKER_SHEET) + 1)
+                    _ghi_tab(ws_o, pd.DataFrame(columns=ALL_COLUMNS))
+                    hm_o, row_o = _doc_tab(ws_o)
+                stt = max([int(v) for rr in row_o.values() if str(v := ws_o.cell(rr, hm_o['STT']).value or '').isdigit()] or [0]) + 1
                 xa = config.khong_dau(t.get('xa_cu') or '')       # cùng tên nhưng ở xã cũ khác: thường là người khác, không kể
                 ten = {x: [d[:2] for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k and (not xa or f' {xa} ' in f' {d[2]} ')]
                        for x in t.get('chu') or []}
-                _them_dong(ws, hm, row_of, k, {
+                _them_dong(ws_o, hm_o, row_o, k, {
                     'STT': stt, 'Mã tờ-thửa': k, 'TDP': tdp, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
                     'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),
                     'Số thứ tự thửa đất (3 cấp)': _so(t.get('U')), 'Mã loại đất': _s(t.get('ma_loai')),
@@ -578,32 +622,32 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
                 kq['them'].append(k)
                 sua = True
                 continue
-            if r is None:
+            else:
                 kq['khong_co'].append(k)
                 continue
-            if t and (lech := _ghi_chu_lech(ws, hm, r, ma, t)) and f'GCN {ma}:' not in _s(ws.cell(r, hm['Ghi chú']).value):
-                cu = _s(ws.cell(r, hm['Ghi chú']).value)
-                dat_o(ws, hm, r, 'Ghi chú', f'{cu}; {lech}' if cu else lech)
+            if t and (lech := _ghi_chu_lech(w_, h_, r, ma, t)) and f'GCN {ma}:' not in _s(w_.cell(r, h_['Ghi chú']).value):
+                cu = _s(w_.cell(r, h_['Ghi chú']).value)
+                dat_o(w_, h_, r, 'Ghi chú', f'{cu}; {lech}' if cu else lech)
                 kq['ghi_chu'].append(k)
                 sua = True
-            da_thu = _s(ws.cell(r, hm[cot_da_thu]).value)
-            ma_so = _s(ws.cell(r, hm[cot_ma]).value)
+            da_thu = _s(w_.cell(r, h_[cot_da_thu]).value)
+            ma_so = _s(w_.cell(r, h_[cot_ma]).value)
             if da_thu == 'Không áp dụng':
                 kq['khong_ap_dung'].append(k)
             elif da_thu in ('', 'Chưa'):
-                dat_o(ws, hm, r, cot_da_thu, cot_da_thu)
+                dat_o(w_, h_, r, cot_da_thu, cot_da_thu)
                 kq['danh_dau'].append(k)
                 sua = True
             else:
                 kq['da_co'].append(k)
             if ma and not ma_so:
-                dat_o(ws, hm, r, cot_ma, ma)
+                dat_o(w_, h_, r, cot_ma, ma)
                 ma_so = ma
                 sua = True
             elif ma and ma_so != ma:
                 kq['xung_dot'].append((k, ma_so, ma))
-            if ma and ma_so == ma and phien and _s(ws.cell(r, hm[cot_phien]).value) != phien:
-                dat_o(ws, hm, r, cot_phien, phien)
+            if ma and ma_so == ma and phien and _s(w_.cell(r, h_[cot_phien]).value) != phien:
+                dat_o(w_, h_, r, cot_phien, phien)
                 sua = True
         if not sua:
             wb.close()
