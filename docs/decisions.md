@@ -20,6 +20,8 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Lưu tên công thức (`color1`) trong trang | Sửa công thức sau này không đổi hình của lô đã làm |
 | Chỉ làm rõ PDF khi trang chỉ gồm ảnh | Dựng lại trang chứa chữ thật hay nét vẽ sẽ làm mất chúng |
 | Giữ nền giấy, chỉ kéo đậm nét tối trung tính | Tách nền hay làm trắng giấy sẽ mất sắc hồng; mực màu kéo theo đường cong sẽ thành gần đen |
+| Mọi bản quét chốt lô ngay lúc app nhận | Tiếp dân liên tục, chuyển sang người sau không được làm bản của người trước đi theo |
+| Lưu vào lô đã rời thì không kéo màn hình về | Không làm gián đoạn hồ sơ đang xử lý |
 | Lô có Làm rõ nâng lên schema 3 | Bản cũ bỏ qua lựa chọn này nên sẽ xuất sai và xóa nó khi ghi lại |
 | Lô có ảnh gốc nâng lên schema 2 ngay trong lần ghi đầu tiên có ảnh gốc | Bản cũ không biết file gốc và sẽ dọn nó như file rác; schema 2 khiến bản cũ từ chối lô thay vì xóa |
 | Cắt theo giấy tự bật lại mỗi lần mở camera | Tắt từ lần trước dễ bị quên; đã có ảnh gốc nên bật an toàn |
