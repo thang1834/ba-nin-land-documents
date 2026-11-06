@@ -876,3 +876,17 @@ Người dùng sẽ tự chọn thư mục. Codex chỉ nhập bộ giả. Bộ 
 Tái hiện trên 1.0.12 bằng đường chụp của DeskSession với JPEG giả 1920×1440, không dùng iPhone thật. Khi không đọc được tên trên ảnh, cửa sổ 1180×620 yêu cầu cao 1461 pt. Khung PDF cao 1173 pt, nút Lưu tên lên trên mép, nút Xoay và các nút sidebar ra ngoài. Bọc riêng PDFView hoặc đổi phép đo PDFView vẫn tái hiện sau khi đóng camera. Bỏ chiều cao cố định của dòng báo trạng thái seri sửa được cả lúc đang chụp và lúc mở lại hồ sơ.
 
 Đã kiểm bản sửa ở cửa sổ 1180×620, 1280×780 và 1800×1060, cả ảnh ngang lẫn ảnh xoay dọc. Mỗi lượt chụp hai GCN và một GT bằng nguồn ảnh thử. Nút Chụp/Kết thúc trong camera, ô tên/nút trang trong cửa sổ chính và toàn trang PDF đều nằm trong khung. Dòng báo thiếu seri xuống đủ hai dòng ở cỡ hẹp; đã phóng 140%, đổi kích thước, mở lại hồ sơ và kiểm bốn dấu góc trong PDF. Ảnh gốc giữ nguyên từng byte. Chỉ dùng lô giả, chờ kiểm gói đã ký.
+
+## Claude — ứng viên 1.0.13 build 94: cửa sổ chính tràn khung khi không đọc được số seri
+
+**Gói:** `build/candidate-1.0.13-b94/`, commit `050fb9c`, SHA portable `c3634f3d81a95dd61cad0c99669ce70683fcfd6d2bac423469aa079bc22cd534`, 14/14 kiểm tra gói, `update-check` từ bản cài 1.0.12 89: NHẬN. `release/`, feed và app không đổi. Chưa promote, chờ Codex.
+
+**Nguyên nhân do Codex cô lập, tôi tái hiện độc lập:** `.fixedSize(horizontal: false, vertical: true)` trên dòng trạng thái của `serialBar`. Sửa: bỏ modifier đó, thêm `.layoutPriority(1)` để chữ không bị `PDFView` chiếm chỗ. `PDFKitView` giữ nguyên, không dùng `sizeThatFits`, `GeometryReader` hay đổi `navigationSplitViewColumnWidth`.
+
+**Đo trên SwiftUI `Window` thật** (`review-tests/SceneProbe.swift`, chép vào harness dưới dạng executable), ảnh giả 1920×1440 và 1440×1920 qua `openDesk` rồi `closeDesk`, cửa sổ camera thật mở bằng `capture` giả nên không chạm camera: 1.0.12 có `PDFView` cao 1190 pt, mọi mốc đo ra ngoài cửa sổ, đúng ảnh người dùng. 1.0.13 ở 1180×672, 1280×780, 1600×900 đều trong khung, `scaleFactor` bằng `scaleFactorForSizeToFit`, thông báo ở cột 479 pt rộng 443×33 pt, hai dòng đủ chữ. `review-tests/AppDetailLayoutTests.swift` đỏ trên code cũ, xanh hai lượt trên bản sửa.
+
+**Tôi đã kết luận sai một lúc:** các lần "không tái hiện" trước đó là do probe, trạng thái seri còn `.pending` nên thông báo ngắn, và hàm đo gốc trả 0. Giả thuyết `intrinsicContentSize` của tôi cũng sai, `PDFView` trả -1. Khi đo hình học nhớ đặt trạng thái `.missing`.
+
+**Kiểm:** 456 test lõi, harness 15/15 suite, Debug build PASS. Theo yêu cầu, không chạy đột biến ngoài đối chứng code cũ.
+
+**Chưa kiểm:** thu phóng bằng tay; cửa sổ chính thành key sau khi đóng camera (`makeKey` không có tác dụng trong tiến trình không kích hoạt); camera thật; geometry riêng của `DeskView`, mới chỉ đọc code. Nhờ Codex kiểm các ca ảnh đứng/ngang, resize và zoom như đã nói.
