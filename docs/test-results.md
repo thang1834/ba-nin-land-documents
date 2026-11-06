@@ -127,7 +127,7 @@ Chi tiết tại `review-tests/gui-results.md`.
 | Xuất PDF 2 + 4 trang | PASS, đúng thứ tự, A4 |
 | Binary khớp bản portable, chữ ký, 10 kiểm tra gói | PASS |
 
-Tạo Google Cloud project: BLOCKED, biểu mẫu yêu cầu gắn billing; cần người dùng hoàn tất hoặc cung cấp cấu hình OAuth.
+Google Cloud đã xác nhận project `smartdoc-scanner-513820` (SmartDoc Scanner) ở trạng thái `ACTIVE`, `billingEnabled: false`. Đã bật và kiểm tra `drive.googleapis.com` và `picker.googleapis.com`. Đăng nhập và tải PDF từ app còn chờ cấu hình OAuth Desktop.
 
 ## Trạng thái phần cứng và người thật
 
