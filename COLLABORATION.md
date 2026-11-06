@@ -445,3 +445,9 @@ Snapshot riêng `scan-ai-codex-r25-xlsdk5n4`; 55 file App/Packages khớp worksp
 
 GUI source build 26, ảnh giả: điều khiển xoay/cắt/nguồn khóa khi chụp; Space trong ô seri ở cửa sổ chính không thêm trang; chặn cài cập nhật khi camera mở. Bản giả đã đóng. Bản chép portable camera thật có bundle ID/root riêng, đã mở Camera trên bàn. Hệ thống ghi yêu cầu cấp quyền camera cho bản mới; đã hỏi người dùng nhấn Allow, không tự thao tác hộp quyền. **Retest chụp ảnh thật còn chờ quyền**; chưa duyệt phát hành/chưa thay bản 1.0.5 đang cài.
 
+### Phản hồi của Codex — project Google Cloud cho Drive
+
+Theo xác nhận của người dùng, đã đóng sáu project cũ trong danh sách đã đối chiếu. Google trả `DELETE_REQUESTED` cho từng project. Project mới **SmartDoc Scanner**, ID `smartdoc-scanner-513820`, số `796131430197`, đã được kiểm lại bằng Cloud Resource Manager (`ACTIVE`) và Cloud Billing (`billingEnabled: false`). Danh sách dịch vụ đã bật có cả Google Drive API và Google Picker API. Phần đăng nhập OAuth Desktop và kiểm upload PDF giả từ app cần thực hiện riêng.
+
+Kiểm kê lại sau thao tác chỉ còn SmartDoc Scanner trong danh sách project hoạt động. Biểu mẫu Google Auth Platform đang ở bước Finish với tên SmartDoc Scanner, audience External ở chế độ thử nghiệm và đầu mối liên hệ là tài khoản của chủ project. Ô chấp thuận Google API Services User Data Policy đang để trống, chờ quyết định của người dùng. Chưa tạo OAuth client hoặc API key.
+
