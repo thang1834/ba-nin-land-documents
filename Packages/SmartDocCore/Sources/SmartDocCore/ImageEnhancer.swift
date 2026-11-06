@@ -280,6 +280,10 @@ public struct PDFPageFacts: Equatable, Sendable {
     public let imageArea: Double
     /// Khung của ảnh duy nhất khi ảnh đặt thẳng trục.
     public let imageBox: CGRect?
+    /// Có lệnh vẽ trước ảnh mà không phải nền trắng. Nét nằm ngoài ảnh vẫn nhìn thấy nên không được cắt.
+    public let paintBeforeImage: Bool
+    /// Ảnh có mặt nạ hoặc bị vùng cắt che bớt, nên khung tính được không phải hình nhìn thấy.
+    public let imageIsMaskedOrClipped: Bool
 }
 
 public enum EnhanceCheck: Equatable, Sendable {
@@ -291,10 +295,65 @@ public enum EnhanceCheck: Equatable, Sendable {
 /// Đọc luồng lệnh của trang PDF để biết trang chỉ gồm ảnh quét hay không.
 public enum PDFContentInspector {
     private final class State {
+        struct Saved {
+            var matrix: (a: Double, b: Double, c: Double, d: Double, e: Double, f: Double)
+            var textMode: Int
+            var fillIsWhite: Bool
+            var clip: CGRect?
+            var clipIsComplex: Bool
+        }
+
         var matrix = (a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0)
-        var stack: [(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double)] = []
         var textMode = 0
-        var textModes: [Int] = []
+        var fillIsWhite = false
+        var clip: CGRect?
+        var clipIsComplex = false
+        var stack: [Saved] = []
+        var pathBox: CGRect?
+        var pathIsComplex = false
+        var clipPending = false
+        var paintBeforeImage = false
+        var imageIsMaskedOrClipped = false
+
+        func concat(_ v: [CGPDFReal]) {
+            let a = Double(v[0]), b = Double(v[1]), c = Double(v[2]), d = Double(v[3]), e = Double(v[4]), f = Double(v[5])
+            let m = matrix
+            matrix = (a * m.a + b * m.c, a * m.b + b * m.d, c * m.a + d * m.c, c * m.b + d * m.d,
+                      e * m.a + f * m.c + m.e, e * m.b + f * m.d + m.f)
+        }
+
+        /// Khung của hình chữ nhật qua ma trận hiện hành; nil nếu ma trận nghiêng.
+        func box(x: Double, y: Double, width: Double, height: Double) -> CGRect? {
+            let m = matrix
+            guard (abs(m.b) < 0.001 && abs(m.c) < 0.001) || (abs(m.a) < 0.001 && abs(m.d) < 0.001) else { return nil }
+            let x1 = m.a * x + m.c * y + m.e, y1 = m.b * x + m.d * y + m.f
+            let x2 = m.a * (x + width) + m.c * (y + height) + m.e, y2 = m.b * (x + width) + m.d * (y + height) + m.f
+            return CGRect(x: min(x1, x2), y: min(y1, y2), width: abs(x2 - x1), height: abs(y2 - y1))
+        }
+
+        /// Kết thúc một đường: áp vùng cắt nếu có lệnh W đi trước.
+        func finishPath() {
+            if clipPending {
+                if let pathBox, !pathIsComplex {
+                    clip = clip.map { $0.intersection(pathBox) } ?? pathBox
+                } else {
+                    clipIsComplex = true
+                }
+            }
+            clipPending = false
+            pathBox = nil
+            pathIsComplex = false
+        }
+
+        func paint(onlyFill: Bool) {
+            if sawImage {
+                pathOverImage = true
+            } else if !(onlyFill && fillIsWhite) {
+                paintBeforeImage = true
+            }
+            finishPath()
+        }
+
         var imageArea = 0.0
         var imageBoxes: [CGRect?] = []
         var sawImage = false
@@ -326,7 +385,9 @@ public enum PDFContentInspector {
         func result(_ check: EnhanceCheck, _ state: State? = nil) -> PDFPageFacts {
             let boxes = state?.imageBoxes ?? []
             return PDFPageFacts(check: check, imageCount: boxes.count, imageArea: state?.imageArea ?? 0,
-                                imageBox: boxes.count == 1 ? boxes[0] : nil)
+                                imageBox: boxes.count == 1 ? boxes[0] : nil,
+                                paintBeforeImage: state?.paintBeforeImage ?? false,
+                                imageIsMaskedOrClipped: state?.imageIsMaskedOrClipped ?? false)
         }
         let box = page.getBoxRect(.mediaBox)
         guard box.width > 0, box.height > 0, let table = makeTable() else { return result(.blocked(.unreadable)) }
@@ -359,6 +420,23 @@ public enum PDFContentInspector {
         CGPDFScannerRelease(scanner)
     }
 
+    /// Lấy hết các số đang chờ trên ngăn xếp của lệnh.
+    private static func numbers(_ scanner: CGPDFScannerRef) -> [Double] {
+        var values: [Double] = []
+        var value: CGPDFReal = 0
+        while CGPDFScannerPopNumber(scanner, &value) { values.insert(Double(value), at: 0) }
+        return values
+    }
+
+    /// Một số là xám, ba số là RGB, bốn số là CMYK nên trắng là toàn số 0. Không rõ thì coi như có màu.
+    private static func isWhite(_ values: [Double]) -> Bool {
+        switch values.count {
+        case 1, 3: return values.allSatisfy { $0 >= 0.99 }
+        case 4: return values.allSatisfy { $0 <= 0.01 }
+        default: return false
+        }
+    }
+
     private static func state(_ info: UnsafeMutableRawPointer?) -> State {
         Unmanaged<State>.fromOpaque(info!).takeUnretainedValue()
     }
@@ -367,24 +445,59 @@ public enum PDFContentInspector {
         guard let table = CGPDFOperatorTableCreate() else { return nil }
         CGPDFOperatorTableSetCallback(table, "q") { _, info in
             let s = PDFContentInspector.state(info)
-            s.stack.append(s.matrix)
-            s.textModes.append(s.textMode)
+            s.stack.append(.init(matrix: s.matrix, textMode: s.textMode, fillIsWhite: s.fillIsWhite,
+                                 clip: s.clip, clipIsComplex: s.clipIsComplex))
         }
         CGPDFOperatorTableSetCallback(table, "Q") { _, info in
             let s = PDFContentInspector.state(info)
-            if let saved = s.stack.popLast() { s.matrix = saved }
-            if let saved = s.textModes.popLast() { s.textMode = saved }
+            guard let saved = s.stack.popLast() else { return }
+            s.matrix = saved.matrix
+            s.textMode = saved.textMode
+            s.fillIsWhite = saved.fillIsWhite
+            s.clip = saved.clip
+            s.clipIsComplex = saved.clipIsComplex
         }
         CGPDFOperatorTableSetCallback(table, "cm") { scanner, info in
             var v = [CGPDFReal](repeating: 0, count: 6)
             for i in stride(from: 5, through: 0, by: -1) {
                 guard CGPDFScannerPopNumber(scanner, &v[i]) else { return }
             }
-            let s = PDFContentInspector.state(info), m = s.matrix
-            let a = Double(v[0]), b = Double(v[1]), c = Double(v[2]), d = Double(v[3]), e = Double(v[4]), f = Double(v[5])
-            s.matrix = (a * m.a + b * m.c, a * m.b + b * m.d, c * m.a + d * m.c, c * m.b + d * m.d,
-                        e * m.a + f * m.c + m.e, e * m.b + f * m.d + m.f)
+            PDFContentInspector.state(info).concat(v)
         }
+        // Màu tô: chỉ cần biết có phải trắng không, vì trắng trên nền trắng không nhìn thấy.
+        CGPDFOperatorTableSetCallback(table, "g") { scanner, info in
+            var v: CGPDFReal = 0
+            if CGPDFScannerPopNumber(scanner, &v) { PDFContentInspector.state(info).fillIsWhite = v >= 0.99 }
+        }
+        CGPDFOperatorTableSetCallback(table, "rg") { scanner, info in
+            PDFContentInspector.state(info).fillIsWhite = PDFContentInspector.isWhite(PDFContentInspector.numbers(scanner))
+        }
+        CGPDFOperatorTableSetCallback(table, "k") { scanner, info in
+            PDFContentInspector.state(info).fillIsWhite = PDFContentInspector.isWhite(PDFContentInspector.numbers(scanner))
+        }
+        for name in ["sc", "scn"] {
+            CGPDFOperatorTableSetCallback(table, name) { scanner, info in
+                PDFContentInspector.state(info).fillIsWhite = PDFContentInspector.isWhite(PDFContentInspector.numbers(scanner))
+            }
+        }
+        CGPDFOperatorTableSetCallback(table, "cs") { _, info in PDFContentInspector.state(info).fillIsWhite = false }
+        CGPDFOperatorTableSetCallback(table, "re") { scanner, info in
+            let s = PDFContentInspector.state(info)
+            var v = [CGPDFReal](repeating: 0, count: 4)
+            for i in stride(from: 3, through: 0, by: -1) {
+                guard CGPDFScannerPopNumber(scanner, &v[i]) else { return }
+            }
+            if s.pathBox != nil { s.pathIsComplex = true }
+            s.pathBox = s.box(x: Double(v[0]), y: Double(v[1]), width: Double(v[2]), height: Double(v[3]))
+            if s.pathBox == nil { s.pathIsComplex = true }
+        }
+        for name in ["m", "l", "c", "v", "y"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in PDFContentInspector.state(info).pathIsComplex = true }
+        }
+        for name in ["W", "W*"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in PDFContentInspector.state(info).clipPending = true }
+        }
+        CGPDFOperatorTableSetCallback(table, "n") { _, info in PDFContentInspector.state(info).finishPath() }
         CGPDFOperatorTableSetCallback(table, "Tr") { scanner, info in
             var mode: CGPDFInteger = 0
             if CGPDFScannerPopInteger(scanner, &mode) { PDFContentInspector.state(info).textMode = Int(mode) }
@@ -401,12 +514,12 @@ public enum PDFContentInspector {
                 }
             }
         }
-        for name in ["f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "EI"] {
-            // Tô nền trước ảnh là bình thường; vẽ sau ảnh mới là nội dung nhìn thấy.
-            CGPDFOperatorTableSetCallback(table, name) { _, info in
-                let s = PDFContentInspector.state(info)
-                if s.sawImage { s.pathOverImage = true }
-            }
+        // Tô nền trắng trước ảnh là bình thường; vẽ sau ảnh, hay vẽ màu khác trước ảnh, đều là nội dung nhìn thấy.
+        for name in ["f", "F", "f*"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in PDFContentInspector.state(info).paint(onlyFill: true) }
+        }
+        for name in ["B", "B*", "b", "b*", "S", "s", "sh", "EI"] {
+            CGPDFOperatorTableSetCallback(table, name) { _, info in PDFContentInspector.state(info).paint(onlyFill: false) }
         }
         CGPDFOperatorTableSetCallback(table, "Do") { scanner, info in
             let s = PDFContentInspector.state(info)
@@ -425,9 +538,15 @@ public enum PDFContentInspector {
                 let m = s.matrix
                 s.imageArea += abs(m.a * m.d - m.b * m.c)
                 // Ảnh là hình vuông đơn vị qua ma trận hiện hành. Nghiêng hay méo thì không có khung thẳng.
-                let straight = (abs(m.b) < 0.001 && abs(m.c) < 0.001) || (abs(m.a) < 0.001 && abs(m.d) < 0.001)
-                s.imageBoxes.append(straight ? CGRect(x: min(m.e, m.e + m.a + m.c), y: min(m.f, m.f + m.b + m.d),
-                                                      width: abs(m.a + m.c), height: abs(m.b + m.d)) : nil)
+                let image = s.box(x: 0, y: 0, width: 1, height: 1)
+                s.imageBoxes.append(image)
+                var masked = false
+                var object: CGPDFObjectRef?
+                for key in ["SMask", "Mask"] where CGPDFDictionaryGetObject(dictionary, key, &object) { masked = true }
+                var isMask: CGPDFBoolean = 0
+                if CGPDFDictionaryGetBoolean(dictionary, "ImageMask", &isMask), isMask != 0 { masked = true }
+                let clipped = s.clipIsComplex || (s.clip != nil && image != nil && !s.clip!.insetBy(dx: -1, dy: -1).contains(image!))
+                if masked || clipped { s.imageIsMaskedOrClipped = true }
             case "Form":
                 guard s.depth < 4 else {
                     s.pathOverImage = true
@@ -440,12 +559,7 @@ public enum PDFContentInspector {
                 var values: CGPDFArrayRef?
                 if CGPDFDictionaryGetArray(dictionary, "Matrix", &values), let values, CGPDFArrayGetCount(values) == 6 {
                     var v = [CGPDFReal](repeating: 0, count: 6)
-                    if (0..<6).allSatisfy({ CGPDFArrayGetNumber(values, $0, &v[$0]) }) {
-                        let m = s.matrix
-                        let a = Double(v[0]), b = Double(v[1]), c = Double(v[2]), d = Double(v[3]), e = Double(v[4]), f = Double(v[5])
-                        s.matrix = (a * m.a + b * m.c, a * m.b + b * m.d, c * m.a + d * m.c, c * m.b + d * m.d,
-                                    e * m.a + f * m.c + m.e, e * m.b + f * m.d + m.f)
-                    }
+                    if (0..<6).allSatisfy({ CGPDFArrayGetNumber(values, $0, &v[$0]) }) { s.concat(v) }
                 }
                 PDFContentInspector.scan(CGPDFContentStreamCreateWithStream(stream, resources ?? dictionary, content), state: s)
                 s.matrix = saved
@@ -467,8 +581,10 @@ public enum PaperFit {
     /// Khung ảnh trên trang. nil nghĩa là giữ nguyên cả trang.
     public static func frame(of page: CGPDFPage) -> CGRect? {
         let facts = PDFContentInspector.facts(page)
-        // Trang có lớp chữ thì không cắt, kể cả chữ ẩn.
-        guard facts.check == .allowed(hiddenText: false), facts.imageCount == 1, let image = facts.imageBox else { return nil }
+        // Trang có lớp chữ thì không cắt, kể cả chữ ẩn. Vẽ gì khác ngoài nền trắng, hay ảnh có mặt nạ, vùng cắt lạ
+        // thì phần bị bỏ có thể là nội dung, nên giữ nguyên trang.
+        guard facts.check == .allowed(hiddenText: false), facts.imageCount == 1, let image = facts.imageBox,
+              !facts.paintBeforeImage, !facts.imageIsMaskedOrClipped else { return nil }
         let box = page.getBoxRect(.mediaBox)
         guard box.insetBy(dx: -1, dy: -1).contains(image) else { return nil }
         // Ảnh gần kín trang thì không có gì để canh.
@@ -478,8 +594,8 @@ public enum PaperFit {
 
     private static func marginIsWhite(of page: CGPDFPage, outside image: CGRect) -> Bool {
         let box = page.getBoxRect(.mediaBox)
-        // Dựng khoảng một điểm ảnh mỗi point: một dấu nhỏ sát mép ảnh vẫn phải bị thấy.
-        let width = max(Int(box.width.rounded()), 1), height = max(Int(box.height.rounded()), 1)
+        // Lưới cuối: dựng hai điểm ảnh mỗi point để một dấu nhỏ sát mép ảnh vẫn bị thấy.
+        let width = max(Int((box.width * 2).rounded()), 1), height = max(Int((box.height * 2).rounded()), 1)
         var pixels = [UInt8](repeating: 0, count: width * height)
         let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
             guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
@@ -492,8 +608,8 @@ public enum PaperFit {
             return true
         }
         guard drawn else { return false }
-        // Chừa đúng dải điểm ảnh ở mép, nơi màu ảnh bị trộn khi thu nhỏ.
-        let guardBand = image.insetBy(dx: -1.5, dy: -1.5)
+        // Chỉ chừa đúng một điểm ảnh ở mép, nơi màu ảnh bị trộn khi thu nhỏ.
+        let guardBand = image.insetBy(dx: -0.75, dy: -0.75)
         var outside = 0, dark = 0
         for y in 0..<height {
             for x in 0..<width {

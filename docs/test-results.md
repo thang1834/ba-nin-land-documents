@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 399 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 407 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -189,7 +189,10 @@ Bản quét iPhone đặt ảnh giấy giữa một trang Letter trắng. Dựng
 | --- | --- |
 | Mặt dọc xoay 90° và mặt ngang của cùng GCN | Cùng khổ A4 ngang, đủ mép |
 | Trang có chữ thật, lớp chữ ẩn, nét vẽ, ghi chú | Giữ nguyên khổ trang |
-| Hai ảnh, ảnh nghiêng, lề có màu, dấu nhỏ sát mép ảnh, ảnh quá nhỏ | Giữ nguyên khổ trang |
+| Hai ảnh, ảnh nghiêng, lề có màu, ảnh quá nhỏ | Giữ nguyên khổ trang |
+| Nét vẽ trước ảnh, kể cả sát mép 0,5 pt và đường viền mảnh | Giữ nguyên khổ trang |
+| Ảnh có mặt nạ, bị cắt theo elip hoặc vùng nhỏ hơn ảnh | Giữ nguyên khổ trang |
+| Nền trắng và vùng cắt cả trang trước ảnh | Vẫn canh theo giấy |
 | GT | Không canh |
 | Làm rõ trên trang có lề | Chạy được, giữ độ phân giải ảnh gốc |
 | Giữ khổ trang gốc | Hoàn tác theo trang, không đổi xoay, làm rõ, tên |

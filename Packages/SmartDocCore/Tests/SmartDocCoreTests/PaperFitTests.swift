@@ -108,21 +108,103 @@ enum FakeLetter {
     @Test func twoImagesKeepThePage() throws { #expect(try frame(FakeLetter.pdf(FakeLetter.flat, extra: .twoImages)) == nil) }
     @Test func tiltedImageKeepsThePage() throws { #expect(try frame(FakeLetter.pdf(FakeLetter.flat, extra: .tilted)) == nil) }
 
-    @Test func smallMarkJustOutsideTheImageKeepsThePage() throws {
+    /// Dựng trang với lệnh vẽ tùy ý trước và sau ảnh.
+    private func page(alpha: Bool = false, before: (CGContext) -> Void = { _ in }, around: ((CGContext, () -> Void) -> Void)? = nil) throws -> Data {
         let data = NSMutableData()
         var box = FakeLetter.page
         let consumer = try #require(CGDataConsumer(data: data))
         let c = try #require(CGContext(consumer: consumer, mediaBox: &box, nil))
         let bytes = try FakeLetter.photo(width: 548, height: 382)
         let provider = try #require(CGDataProvider(data: bytes as CFData))
-        let image = try #require(CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
+        var image = try #require(CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
+        if alpha {
+            let layer = try #require(CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            layer.fillEllipse(in: CGRect(x: 0, y: 0, width: 300, height: 200))
+            image = try #require(layer.makeImage())
+        }
         c.beginPDFPage(nil)
-        c.setFillColor(CGColor(red: 0.6, green: 0.1, blue: 0.1, alpha: 1))
-        c.fill(CGRect(x: 70, y: FakeLetter.flat.maxY + 4, width: 55, height: 8))
-        c.draw(image, in: FakeLetter.flat)
+        before(c)
+        let draw = { c.draw(image, in: FakeLetter.flat) }
+        if let around { around(c, draw) } else { draw() }
         c.endPDFPage()
         c.closePDF()
-        #expect(try frame(data as Data) == nil)
+        return data as Data
+    }
+
+    private func mark(_ c: CGContext, gap: CGFloat) {
+        c.setFillColor(CGColor(red: 0.6, green: 0.1, blue: 0.1, alpha: 1))
+        c.fill(CGRect(x: 70, y: FakeLetter.flat.maxY + gap, width: 55, height: 8))
+    }
+
+    @Test(arguments: [0.5, 1, 4, 30] as [CGFloat])
+    func markDrawnBeforeImageNearItsEdgeKeepsThePage(_ gap: CGFloat) throws {
+        #expect(try frame(page(before: { mark($0, gap: gap) })) == nil)
+    }
+
+    @Test func thinStrokeBeforeImageKeepsThePage() throws {
+        let data = try page(before: { c in
+            c.setStrokeColor(CGColor(gray: 0.2, alpha: 1))
+            c.setLineWidth(0.5)
+            c.stroke(CGRect(x: 30, y: 203, width: 552, height: 386))
+        })
+        #expect(try frame(data) == nil)
+    }
+
+    @Test func whiteBackgroundBeforeImageIsFine() throws {
+        let data = try page(before: { c in
+            c.setFillColor(CGColor(gray: 1, alpha: 1))
+            c.fill(FakeLetter.page)
+        })
+        #expect(near(try frame(data), FakeLetter.flat))
+    }
+
+    @Test func whiteRGBBackgroundBeforeImageIsFine() throws {
+        let data = try page(before: { c in
+            c.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            c.fill(FakeLetter.page)
+        })
+        #expect(near(try frame(data), FakeLetter.flat))
+    }
+
+    @Test func maskedImageKeepsThePage() throws {
+        #expect(try frame(page(alpha: true)) == nil)
+    }
+
+    @Test func imageClippedToEllipseKeepsThePage() throws {
+        let data = try page(around: { c, draw in
+            c.saveGState()
+            c.addEllipse(in: FakeLetter.flat)
+            c.clip()
+            draw()
+            c.restoreGState()
+        })
+        #expect(try frame(data) == nil)
+    }
+
+    @Test func imageClippedSmallerThanItsFrameKeepsThePage() throws {
+        let data = try page(around: { c, draw in
+            c.saveGState()
+            c.clip(to: FakeLetter.flat.insetBy(dx: 60, dy: 40))
+            draw()
+            c.restoreGState()
+        })
+        #expect(try frame(data) == nil)
+    }
+
+    @Test func clipCoveringTheWholePageIsFine() throws {
+        let data = try page(around: { c, draw in
+            c.saveGState()
+            c.clip(to: FakeLetter.page)
+            draw()
+            c.restoreGState()
+        })
+        #expect(near(try frame(data), FakeLetter.flat))
+    }
+
+    @Test func pageKeptWhenMarkIsOutsideFacts() throws {
+        // Lưới cuối vẫn phải thấy nét khi bộ đọc lệnh không biết tới nó: ở đây là ảnh thứ hai, bị chặn bởi đếm ảnh.
+        #expect(try frame(FakeLetter.pdf(FakeLetter.flat, extra: .twoImages)) == nil)
     }
 
     @Test func tinyImageKeepsThePage() throws {
