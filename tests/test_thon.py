@@ -213,11 +213,12 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     """Người dùng chốt 06/11/2026: hồ sơ GCN/GT của thửa không có trong sổ (bảng phân loại Bước 1 không có thửa đã cấp GCN) → Bước 5
     thêm dòng (Sheet nguồn "Hồ sơ OCR") và ghi khác biệt vào Ghi chú; thửa có trong sổ mà chủ / diện tích GCN khác → nối Ghi chú.
     Chạy lại không thêm / ghi trùng; Bước 2 chạy lại giữ dòng, không báo "Không còn trong nguồn"."""
-    so = _so(dia_ban_tam, '1_1', '1_2')
+    so = _so(dia_ban_tam, '1_1', '1_2', '1_3')
     _sua_o(so, '1_1', 'Ghi chú', 'đã gọi')
+    _sua_o(so, '1_3', 'Xã 3 cấp', 'Xã Cẩm Lý')                     # cùng tên chủ nhưng ở xã cũ khác: không kể trong Ghi chú
     thua = {'1_1': {'V': '1', 'W': '1', 'T': '1', 'U': '1', 'xa_cu': '', 'chu': ['Trần Văn B'], 'dien_tich': 120.0, 'ma_loai': 'ODT',
                     'dia_chi': 'TDP X'},
-            '232_517': {'V': '232', 'W': '517', 'T': '56', 'U': '517', 'xa_cu': 'Đan Hội', 'chu': ['Vũ Văn Phao', 'Nguyễn Văn A'],
+            '232_517': {'V': '232', 'W': '517', 'T': '56', 'U': '517', 'xa_cu': 'Y', 'chu': ['Vũ Văn Phao', 'Nguyễn Văn A'],
                         'dien_tich': 1182.1, 'ma_loai': 'ONT', 'dia_chi': 'Thôn Triệu, xã Đan Hội'}}
     cap = {'1_1': ('HS1', 'ocr_a'), '232_517': ('CP 664321', 'ocr_a')}
     kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)
@@ -228,20 +229,20 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     v = {c: ws.cell(r, hm[c]).value for c in hm}
     assert (v['STT'], v['Mã tờ-thửa'], v['TDP'], v['Xã 3 cấp'], v['Số tờ bản đồ'], v['Số thứ tự thửa đất'], v['Số tờ bản đồ (3 cấp)'],
             v['Số thứ tự thửa đất (3 cấp)'], v['Diện tích'], v['Sheet nguồn']) == \
-        (3, '232_517', 'X', 'Xã Đan Hội', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
+        (4, '232_517', 'X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
     assert (v['Đã thu GCN'], v['Hồ sơ GCN/GT'], v['Phiên GCN/GT'], v['Tình trạng cấp GCN'], v['Xác minh chủ']) == \
         ('Đã thu GCN', 'CP 664321', 'ocr_a', 'Đã cấp', 'Chưa xác minh')
-    assert 'không có trong bảng phân loại' in v['Ghi chú'] and 'tờ 56 thửa 517 (Đan Hội cũ)' in v['Ghi chú'], v['Ghi chú']
-    assert 'chủ Vũ Văn Phao, Nguyễn Văn A, 1182,1 m²' in v['Ghi chú'] and 'Nguyễn Văn A đứng tên: 1_1 (100 m²), 1_2 (100 m²)' in v['Ghi chú']
+    assert 'không có trong bảng phân loại' in v['Ghi chú'] and 'tờ 56 thửa 517 (Y cũ)' in v['Ghi chú'], v['Ghi chú']
+    assert 'chủ Vũ Văn Phao, Nguyễn Văn A, 1182,1 m²' in v['Ghi chú'] and v['Ghi chú'].endswith('Trong sổ, Nguyễn Văn A đứng tên: 1_1 (100 m²), 1_2 (100 m²).')
     assert str(v['Kiểm tra']).startswith('=IF(')
     assert any(_phu(dv.sqref, hm['Xác minh chủ'], r) for dv in ws.data_validations.dataValidation)     # dropdown phủ dòng mới
     assert _o(so, '1_1', 'Ghi chú') == 'đã gọi; GCN HS1: chủ Trần Văn B, 120 m² — khác sổ (sổ ghi chủ Nguyễn Văn A; sổ ghi 100 m²).'
     kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)          # chạy lại: không thêm, không ghi chú trùng
     assert not kq['them'] and not kq['ghi_chu'] and sorted(kq['da_co']) == ['1_1', '232_517']
     rows, _ = tracker_io.load(so)
-    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '232_517'] and tracker_io.da_nop_gcn(rows[2])
-    df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X')), T.read_existing(so))        # Bước 2 chạy lại, nguồn không có 232_517
-    assert c == [] and '232_517' in set(df['Mã tờ-thửa'])
+    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3', '232_517'] and tracker_io.da_nop_gcn(rows[3])
+    df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X'), ('1_3', 'X')), T.read_existing(so))   # Bước 2 lại, nguồn không có 232_517
+    assert [(x['Mã tờ-thửa'], x['Cột']) for x in c] == [('1_3', 'Xã 3 cấp')] and '232_517' in set(df['Mã tờ-thửa'])   # 1_3 do test sửa
 
 
 def _phu(sqref, cot, r):

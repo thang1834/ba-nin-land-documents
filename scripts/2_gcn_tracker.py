@@ -536,7 +536,7 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
     thiếu cột (cấu trúc cũ) → SoCauTrucCu, không ghi.
     thua (hồ sơ GCN/GT — người dùng chốt 06/11/2026): {Mã tờ-thửa: {'V','W','T','U','xa_cu','chu' [tên],'dien_tich','ma_loai','dia_chi'}}
     — thửa không có trong sổ được THÊM dòng (Sheet nguồn "Hồ sơ OCR", Tình trạng cấp GCN = Đã cấp, ba cột của loại, Ghi chú: khác
-    biệt với bảng phân loại + các thửa trong sổ cùng tên chủ); thửa đã có mà chủ / diện tích khác sổ → nối một câu vào Ghi chú (một lần
+    biệt với bảng phân loại + các thửa trong sổ cùng tên chủ ở cùng xã cũ); thửa đã có mà chủ / diện tích khác sổ → nối một câu vào Ghi chú (một lần
     cho mỗi hồ sơ). Không đụng cột khác.
     → {'danh_dau', 'da_co', 'khong_co', 'khong_ap_dung', 'them', 'ghi_chu': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)]}."""
     cot_da_thu, cot_ma, cot_phien = COT_HO_SO[loai]
@@ -550,12 +550,13 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
         kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
         sua = False
         thua_k = {chuan_so(k): v for k, v in (thua or {}).items()} if loai == 'gcn' else {}
-        cung_ten = defaultdict(list)                      # tên chủ (không dấu) → [(Mã tờ-thửa, diện tích)] của sổ, cho Ghi chú dòng thêm
+        cung_ten = defaultdict(list)     # tên chủ (không dấu) → [(Mã tờ-thửa, diện tích, xã 3 cấp không dấu)] của sổ, cho Ghi chú dòng thêm
         if thua_k:
             for kk, rr in row_of.items():
+                xa3 = config.khong_dau(_s(ws.cell(rr, hm['Xã 3 cấp']).value)) if 'Xã 3 cấp' in hm else ''
                 for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
                     if c in hm and _s(ws.cell(rr, hm[c]).value):
-                        cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value))
+                        cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value, xa3))
             stt = max([int(v) for rr in row_of.values() if str(v := ws.cell(rr, hm['STT']).value or '').isdigit()] or [0])
             tdp, xa2 = _mot_gia_tri(ws, hm, 'TDP'), _mot_gia_tri(ws, hm, 'Xã 2 cấp')
         for k, (ma, phien) in cap_nhat.items():
@@ -564,7 +565,9 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
             t = thua_k.get(k)
             if r is None and t:       # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng (06/11/2026)
                 stt += 1
-                ten = {x: [d for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k] for x in t.get('chu') or []}
+                xa = config.khong_dau(t.get('xa_cu') or '')       # cùng tên nhưng ở xã cũ khác: thường là người khác, không kể
+                ten = {x: [d[:2] for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k and (not xa or f' {xa} ' in f' {d[2]} ')]
+                       for x in t.get('chu') or []}
                 _them_dong(ws, hm, row_of, k, {
                     'STT': stt, 'Mã tờ-thửa': k, 'TDP': tdp, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
                     'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),

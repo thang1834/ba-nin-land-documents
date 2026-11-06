@@ -954,6 +954,7 @@ def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
         v, w, ly_do = validate.to_thua_bddc('02', '117', 'Thôn Giếng, xã Khám Lạng, huyện Lục Nam, tỉnh Bắc Giang.', cl)
         assert (v, w) == ('', '117') and 'xã Khám Lạng' in ly_do and 'ngoài các xã cũ' in ly_do, ly_do
         assert validate.chon_xa_cu(cl_2c, cl)[0]['ten'] == 'Đan Hội' and validate.chon_xa_cu('Thôn Giếng, xã Khám Lạng', cl)[0] is None
+        assert validate.to_thua_bddc('58', '24', 'Thôn Buới, xã Đại Hội, huyện Lục Nam', cl) == ('234', '24', '')   # OCR đọc nhầm Đan Hội
         assert validate.dat_don_vi('Chợ Sa') == 'An Đức'                                      # thôn chưa khai xã cũ: như chưa có thôn
         assert validate.to_thua_bddc('56', '222', cl_2c, cl)[0] == '56'
     finally:
