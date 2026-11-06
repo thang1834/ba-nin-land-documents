@@ -164,8 +164,8 @@ public actor BatchStore {
 
     /// `touch` là false với dấu mốc xuất và tải lên: chúng không phải thay đổi nội dung.
     private func commit(_ batch: inout Batch, touch: Bool = true) throws {
-        // Nâng ngay trong lần ghi đầu tiên có ảnh gốc: lô cũ chưa có ảnh gốc vẫn mở được bằng bản trước đó.
-        if batch.usesOriginals { batch.schemaVersion = max(batch.schemaVersion, Batch.currentSchema) }
+        // Nâng ngay trong lần ghi đầu tiên dùng trường mới. Lô chưa dùng tới vẫn mở được bằng bản trước đó.
+        batch.schemaVersion = max(batch.schemaVersion, batch.requiredSchema)
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1
@@ -201,7 +201,8 @@ public actor BatchStore {
             guard image.fileExtension == "jpg" || image.fileExtension == "pdf" else { throw SmartDocError.invalidImage }
             let name = try write(image.data, fileExtension: image.fileExtension)
             let original = try image.original.map { try write($0, fileExtension: "jpg") }
-            pages.append(PageRecord(file: name, width: image.width, height: image.height, originalFile: original))
+            pages.append(PageRecord(file: name, width: image.width, height: image.height, originalFile: original,
+                                    enhancement: image.enhancement))
         }
         try inject("afterStaging")
         for url in staged {
@@ -253,7 +254,8 @@ public actor BatchStore {
         guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
         let old = pages[p]
         let fresh = try stage([image], batchID: batchID)[0]
-        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height, originalFile: fresh.originalFile)
+        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height,
+                              originalFile: fresh.originalFile, enhancement: fresh.enhancement)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
         try commit(&batch)
@@ -306,7 +308,10 @@ public actor BatchStore {
                                       width: page.width, height: page.height))
         }
         var pages = try stage(images, batchID: batchID)
-        for i in pages.indices { pages[i].rotation = source.gtPages[i].rotation }
+        for i in pages.indices {
+            pages[i].rotation = source.gtPages[i].rotation
+            pages[i].enhancement = source.gtPages[i].enhancement
+        }
         batch.cases[c].gtPages = pages
         batch.cases[c].gtCopiedFrom = sourceCaseID
         try commit(&batch)
@@ -350,6 +355,33 @@ public actor BatchStore {
     }
 
     /// Lưu một lượt quét vào đúng đích đã chốt.
+    /// Bật hoặc tắt làm rõ. Chỉ đổi lựa chọn trong manifest: file trang, ảnh gốc, độ xoay, vùng cắt và số seri
+    /// giữ nguyên. Tắt luôn được; bật thì trang PDF không phù hợp được giữ nguyên và báo lý do.
+    public func setEnhancement(_ value: PageEnhancement?, batchID: UUID, caseID: UUID, kind: DocumentKind,
+                               pageIDs: [UUID]) throws -> EnhancementChange {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var pages = batch.cases[c].pages(kind)
+        var changed = 0
+        var blocked: [EnhanceBlock] = []
+        for id in pageIDs {
+            guard let p = pages.firstIndex(where: { $0.id == id }) else { throw SmartDocError.pageNotFound }
+            guard pages[p].enhancement != value else { continue }
+            if value != nil, !pages[p].canRecrop,
+               case .blocked(let reason) = PDFContentInspector.inspect(url: pageURL(batchID: batchID, page: pages[p])) {
+                blocked.append(reason)
+                continue
+            }
+            pages[p].enhancement = value
+            changed += 1
+        }
+        if changed > 0 {
+            batch.cases[c].setPages(pages, kind: kind)
+            try commit(&batch)
+        }
+        return EnhancementChange(batch: batch, changed: changed, blocked: blocked)
+    }
+
     /// File gốc của ảnh chụp hiện hành, để cắt lại luôn đi từ ảnh toàn khung.
     public func baseURL(batchID: UUID, page: PageRecord) -> URL {
         pagesDir(batchID).appendingPathComponent(page.originalFile ?? page.file)

@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 288 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 342 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -135,7 +135,32 @@ Codex xử lý lại file GT thật của lượt người dùng báo, chỉ đ�
 
 Codex nghiệm thu build 38 trên bản portable, dữ liệu giả: Cắt lại trang cũ 1440×1080 còn 437×680, hash ảnh gốc đúng; tắt Cắt hiện lý do; bật Cắt lưu bản cắt; kéo góc, Hủy và Về ảnh gốc sau khi mở lại đều PASS; PDF và ZIP xuất chỉ chứa bản cắt. Codex cũng tạo lô bằng binary build 26, cắt lại bằng build 38, rồi build 26 từ chối lô trước khi dọn, 2/2 file nguyên vẹn.
 
-Lô có ảnh gốc dùng schema 2. Chạy đúng mã `BatchStore` của build 26 trên lô giả do bản mới tạo: lô có ảnh gốc bị từ chối, 2/2 file còn nguyên; lô schema 1 không có ảnh gốc vẫn mở được. Vì vậy quay về bản 1.0.6 thì các lô có ảnh gốc sẽ không mở được, nhưng không mất file.
+Lô có ảnh gốc dùng schema 2, lô có Làm rõ dùng schema 3. Chạy đúng mã `BatchStore` của build 26 trên lô giả do bản mới tạo: lô có ảnh gốc bị từ chối, 2/2 file còn nguyên; lô schema 1 không có ảnh gốc vẫn mở được. Vì vậy quay về bản 1.0.6 thì các lô có ảnh gốc sẽ không mở được, nhưng không mất file.
+
+## Tự làm rõ màu
+
+Toàn bộ trên ảnh giả và PDF giả. Chưa chạy trên PDF thật từ Quét tài liệu iPhone.
+
+| Hạng mục | Kết quả |
+| --- | --- |
+| Phiếu giả của Codex: chênh mực và nền | 80 và 94 lên 160 và 162 |
+| Giấy trong bóng | 191 lên 222, không tối đi |
+| Lệch sáng trái phải | 33,7 còn 2,1 |
+| Nền hồng, dấu đỏ, mực xanh | Giữ màu, độ phân biệt tăng |
+| Trang đã đủ tương phản | Đổi trung bình 3,3% |
+| Trang trống | Không xuất hiện chi tiết mới |
+| Mảng tối như ảnh chân dung | Không bị nâng như bóng đổ |
+| Cùng ảnh chạy hai lần | Giống hệt từng pixel |
+| PDF chỉ có ảnh, có tô nền, có ảnh trong form, ảnh chia dải | Làm rõ được |
+| PDF có lớp chữ ẩn | Làm rõ được, chữ vẫn tìm thấy sau xuất |
+| PDF có chữ thật, nét vẽ, ghi chú, ảnh không kín trang | Giữ nguyên PDF, báo lý do |
+| Tắt làm rõ | PDF giữ nguyên dữ liệu ảnh |
+| Bật tắt | File trang và ảnh gốc giữ nguyên từng byte, không đổi tên, không đọc lại seri, xuất lại được đánh dấu cần xuất |
+| Cắt, xoay, chuyển nhóm, Về ảnh gốc | Lựa chọn làm rõ giữ nguyên |
+| Quét lại trang | Trang mới bắt đầu tắt |
+| Xuất lô có trang bật và trang tắt | Mỗi trang đúng lựa chọn |
+
+Chưa biết PDF thật của Quét tài liệu có lớp chữ thế nào: bản dùng được cả hai trường hợp, nhưng nếu trang bị chặn thì app sẽ báo lý do và giữ nguyên.
 
 ## Dùng lại GT
 

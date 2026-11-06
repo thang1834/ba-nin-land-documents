@@ -26,14 +26,18 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     public var rotation: Int
     /// Ảnh toàn khung trước khi cắt, nil nếu trang chưa bị cắt. Chỉ dùng để cắt lại và hoàn tác, không xuất.
     public var originalFile: String?
+    /// Làm rõ áp dụng lúc dựng PDF, không đổi file của trang, nên độc lập với cắt và xoay.
+    public var enhancement: PageEnhancement?
 
-    public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil) {
+    public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil,
+                enhancement: PageEnhancement? = nil) {
         self.id = id
         self.file = file
         self.width = width
         self.height = height
         self.rotation = rotation
         self.originalFile = originalFile
+        self.enhancement = enhancement
     }
 
     /// Bản quét PDF giữ nguyên dữ liệu gốc, không cắt lại được.
@@ -101,7 +105,10 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
 public struct Batch: Codable, Identifiable, Hashable, Sendable {
     /// 2: trang có thể kèm `originalFile`. Bản đọc được tối đa 1 không biết file đó và sẽ dọn nó như file rác,
     /// nên lô có ảnh gốc phải bị các bản đó từ chối.
-    public static let currentSchema = 2
+    public static let originalsSchema = 2
+    /// 3: trang có thể kèm `enhancement`. Bản cũ bỏ qua trường này nên sẽ xuất sai lựa chọn và xóa nó khi ghi lại.
+    public static let enhancementSchema = 3
+    public static let currentSchema = enhancementSchema
 
     public var schemaVersion: Int
     public let id: UUID
@@ -129,8 +136,12 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         cases = []
     }
 
-    var usesOriginals: Bool {
-        cases.contains { record in (record.gcnPages + record.gtPages).contains { $0.originalFile != nil } }
+    /// Schema thấp nhất đọc đúng được các trường lô đang dùng.
+    var requiredSchema: Int {
+        let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
+        if pages.contains(where: { $0.enhancement != nil }) { return Self.enhancementSchema }
+        if pages.contains(where: { $0.originalFile != nil }) { return Self.originalsSchema }
+        return 1
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -173,18 +184,32 @@ public struct PagePayload: Sendable {
     public let original: Data?
     /// Kết quả cắt tự động; nil với bản quét không đi qua bước cắt.
     public let crop: CropResult?
+    /// Chọn làm rõ ngay từ lúc quét.
+    public let enhancement: PageEnhancement?
 
-    public init(data: Data, fileExtension: String, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil) {
+    public init(data: Data, fileExtension: String, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil,
+                enhancement: PageEnhancement? = nil) {
         self.data = data
         self.fileExtension = fileExtension
         self.width = width
         self.height = height
         self.original = original
         self.crop = crop
+        self.enhancement = enhancement
     }
 
-    public init(jpeg: Data, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil) {
-        self.init(data: jpeg, fileExtension: "jpg", width: width, height: height, original: original, crop: crop)
+    /// Bật làm rõ nếu trang phù hợp. PDF có chữ thật, nét vẽ hoặc ghi chú được giữ nguyên.
+    public func enhanced() -> (page: PagePayload, blocked: EnhanceBlock?) {
+        if fileExtension == "pdf", case .blocked(let reason) = PDFContentInspector.inspect(data: data) {
+            return (self, reason)
+        }
+        let page = PagePayload(data: data, fileExtension: fileExtension, width: width, height: height,
+                               original: original, crop: crop, enhancement: .color1)
+        return (page, nil)
+    }
+
+    public init(jpeg: Data, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil, enhancement: PageEnhancement? = nil) {
+        self.init(data: jpeg, fileExtension: "jpg", width: width, height: height, original: original, crop: crop, enhancement: enhancement)
     }
 }
 
@@ -213,6 +238,14 @@ public enum ScanTarget: Equatable, Sendable {
         case .recapture(_, _, let kind, _): return kind
         }
     }
+}
+
+/// Kết quả bật hoặc tắt làm rõ trên nhiều trang.
+public struct EnhancementChange: Sendable {
+    public let batch: Batch
+    public let changed: Int
+    /// Trang được giữ nguyên và lý do.
+    public let blocked: [EnhanceBlock]
 }
 
 /// Kết quả chuyển trang giữa GCN và GT.

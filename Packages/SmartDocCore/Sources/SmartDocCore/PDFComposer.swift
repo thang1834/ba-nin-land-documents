@@ -10,12 +10,14 @@ public enum PDFComposer {
     public static let margin: CGFloat = 3 / 25.4 * 72
 
     public enum Source {
-        case jpeg(url: URL, rotation: Int)
-        /// PDF một trang; dữ liệu ảnh được giữ nguyên, không nén lại.
-        case pdf(url: URL, rotation: Int)
+        case jpeg(url: URL, rotation: Int, enhancement: PageEnhancement? = nil)
+        /// PDF một trang; dữ liệu ảnh được giữ nguyên, không nén lại, trừ khi chọn làm rõ.
+        case pdf(url: URL, rotation: Int, enhancement: PageEnhancement? = nil)
 
-        public static func page(url: URL, rotation: Int) -> Source {
-            url.pathExtension.lowercased() == "pdf" ? .pdf(url: url, rotation: rotation) : .jpeg(url: url, rotation: rotation)
+        public static func page(url: URL, rotation: Int, enhancement: PageEnhancement? = nil) -> Source {
+            url.pathExtension.lowercased() == "pdf"
+                ? .pdf(url: url, rotation: rotation, enhancement: enhancement)
+                : .jpeg(url: url, rotation: rotation, enhancement: enhancement)
         }
     }
 
@@ -60,15 +62,34 @@ public enum PDFComposer {
             for source in sources {
                 try autoreleasepool {
                     switch source {
-                    case .jpeg(let file, let rotation):
-                        let image = try jpegImage(file)
-                        try draw(size: CGSize(width: image.width, height: image.height), rotation: rotation, ctx: ctx) { rect in
-                            ctx.draw(image, in: rect)
+                    case .jpeg(let file, let rotation, let enhancement):
+                        var image = try jpegImage(file)
+                        if enhancement != nil {
+                            // Lỗi thì dừng xuất: file ra phải đúng lựa chọn trên màn hình.
+                            guard let enhanced = ImageEnhancer.embeddable(image) else { throw SmartDocError.invalidImage }
+                            image = enhanced
                         }
-                    case .pdf(let file, let rotation):
+                        let shown = image
+                        try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: ctx) { rect in
+                            ctx.draw(shown, in: rect)
+                        }
+                    case .pdf(let file, let rotation, let enhancement):
                         guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
+                        var enhanced: CGImage?
+                        var keepUnderlay = false
+                        // Trang có chữ thật hay nét vẽ không bao giờ bị dựng lại thành ảnh, kể cả khi cờ đã bật.
+                        if enhancement != nil, case .allowed(let hiddenText) = PDFContentInspector.inspect(page) {
+                            guard let shown = ImageEnhancer.raster(page).flatMap(ImageEnhancer.embeddable) else {
+                                throw SmartDocError.invalidImage
+                            }
+                            enhanced = shown
+                            keepUnderlay = hiddenText
+                        }
                         try draw(size: ImageTools.displaySize(page), rotation: rotation, ctx: ctx) { rect in
-                            ImageTools.draw(page, in: rect, context: ctx)
+                            guard let enhanced else { return ImageTools.draw(page, in: rect, context: ctx) }
+                            // Lớp chữ nhận dạng nằm trong trang gốc, phủ ảnh đã làm rõ lên trên để không mất nó.
+                            if keepUnderlay { ImageTools.draw(page, in: rect, context: ctx) }
+                            ctx.draw(enhanced, in: rect)
                         }
                     }
                 }

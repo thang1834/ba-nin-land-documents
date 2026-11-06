@@ -164,6 +164,9 @@ struct DeskView: View {
             Toggle("Cắt theo giấy", isOn: $camera.autoCrop)
                 .disabled(session.isShotInFlight)
                 .help("Tắt để giữ toàn bộ khung hình. Khi không chắc, app luôn giữ toàn ảnh.")
+            Toggle("Tự làm rõ màu", isOn: $model.autoEnhance)
+                .disabled(session.isShotInFlight)
+                .help("Áp dụng cho các ảnh chụp tiếp theo. Tắt lại được từng trang ở cửa sổ chính.")
             Spacer()
             if let size = camera.photoSize {
                 Text("Ảnh \(Int(size.width))×\(Int(size.height))").font(.callout.monospacedDigit()).foregroundStyle(.secondary)

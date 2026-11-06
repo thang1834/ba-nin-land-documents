@@ -252,6 +252,14 @@ struct ScanBanner: View {
             .disabled(model.updateInProgress || model.desk != nil)
     }
 
+    private var enhanceToggle: some View {
+        Toggle("Tự làm rõ màu", isOn: $model.autoEnhance)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .fixedSize()
+            .help("Áp dụng cho lượt quét mới. Trang đã lưu không tự đổi, tắt lại được từng trang.")
+    }
+
     private func deskButton(first: DocumentKind = .gcn) -> some View {
         Button {
             Task { if await model.openDesk(first: first) != nil { openWindow(id: "desk") } }
@@ -275,7 +283,11 @@ struct ScanBanner: View {
             }
             switch model.step {
             case .idle:
-                Text("Hồ sơ mới: chọn giấy quét trước").font(.headline)
+                HStack {
+                    Text("Hồ sơ mới: chọn giấy quét trước").font(.headline)
+                    Spacer()
+                    enhanceToggle
+                }
                 HStack {
                     scanButton("Quét GCN", symbol: "doc.viewfinder")
                     scanButton("Quét GT trước", symbol: "person.text.rectangle", prominent: false, first: .gt)
@@ -452,6 +464,8 @@ struct CaseDetailView: View {
     @State private var confirmDeletePage = false
     @State private var confirmClearGT = false
     @State private var cropTarget: CropTarget?
+    /// Xem bản trước khi làm rõ. Chỉ đổi phần xem, không đổi lựa chọn đã lưu.
+    @State private var showBefore = false
     @FocusState private var serialFocused: Bool
 
     private var kind: DocumentKind { model.viewedKind }
@@ -459,7 +473,7 @@ struct CaseDetailView: View {
     var body: some View {
         // Đặt ngoài nhánh có hồ sơ: bản quét đầu tiên của lô về khi nhánh đó chưa hiện.
         detail
-            .onChange(of: model.selectedCase) { pageIndex = 0 }
+            .onChange(of: model.selectedCase) { pageIndex = 0; showBefore = false }
             .onChange(of: model.viewedKind) { pageIndex = 0 }
     }
 
@@ -477,6 +491,12 @@ struct CaseDetailView: View {
                 .frame(width: 240)
                 .padding(10)
                 if kind == .gt, let source = record.gtCopiedFrom { copiedNote(source) }
+                if showBefore {
+                    Label("Đang xem bản trước khi làm rõ. File xuất vẫn theo lựa chọn Làm rõ.", systemImage: "eye")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 8)
+                }
                 if document == nil {
                     ContentUnavailableView {
                         Label("Chưa có \(kind.rawValue)", systemImage: "doc")
@@ -494,9 +514,9 @@ struct CaseDetailView: View {
                 Divider()
                 toolbar(record)
             }
-            .task(id: "\(record.id)-\(kind.rawValue)-\(model.previewVersion)") {
+            .task(id: "\(record.id)-\(kind.rawValue)-\(model.previewVersion)-\(showBefore)") {
                 serialText = record.serial?.description ?? record.suggestion?.description ?? ""
-                let preview = await model.previewDocument(for: record, kind: kind)
+                let preview = await model.previewDocument(for: record, kind: kind, enhanced: !showBefore)
                 guard !Task.isCancelled else { return }
                 document = preview
                 pageIndex = min(pageIndex, max((document?.pageCount ?? 1) - 1, 0))
@@ -600,6 +620,24 @@ struct CaseDetailView: View {
         .padding(10)
     }
 
+    /// Bấm để bật hoặc tắt trang đang xem; mũi tên cho cả tài liệu và xem trước/sau.
+    private func enhanceMenu(_ record: CaseRecord) -> some View {
+        let page = currentPage(record)
+        let isOn = page?.enhancement != nil
+        return Menu {
+            Button("Làm rõ tất cả trang") { model.setEnhancement(.color1, record: record, kind: kind, pages: record.pages(kind)) }
+            Button("Tắt làm rõ tất cả trang") { model.setEnhancement(nil, record: record, kind: kind, pages: record.pages(kind)) }
+            Divider()
+            Toggle("Xem bản trước khi làm rõ", isOn: $showBefore)
+        } label: {
+            Label(isOn ? "Đang làm rõ" : "Làm rõ", systemImage: isOn ? "wand.and.stars.inverse" : "wand.and.stars")
+        } primaryAction: {
+            if let page { model.setEnhancement(isOn ? nil : .color1, record: record, kind: kind, pages: [page]) }
+        }
+        .fixedSize()
+        .help("Bật hoặc tắt Làm rõ cho trang này. Ảnh lưu không đổi, tắt là về như cũ.")
+    }
+
     private func pageTools(_ record: CaseRecord) -> some View {
         HStack(spacing: 8) {
             Button { if let page = currentPage(record) { model.rotate(record, kind: kind, page: page) } } label: {
@@ -619,6 +657,7 @@ struct CaseDetailView: View {
             }
             .disabled(currentPage(record)?.canRecrop != true)
             .help("Chỉnh vùng cắt, hoặc về ảnh gốc. Bản quét PDF từ Scan Documents không cần cắt lại.")
+            enhanceMenu(record)
             Button(role: .destructive) { confirmDeletePage = true } label: {
                 Label("Xóa trang", systemImage: "trash")
             }

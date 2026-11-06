@@ -537,13 +537,13 @@ struct SeededGenerator: RandomNumberGenerator {
     @Test func oldBatchIsRaisedByTheWriteThatAddsAnOriginal() async throws {
         let (store, root, b, c, _) = try await oldBatch()
         _ = try await store.commit(pages: [page(original: try jpeg())], to: .gt(batchID: b, caseID: c))
-        #expect(try schema(root, b) == Batch.currentSchema)
+        #expect(try schema(root, b) == Batch.originalsSchema)
     }
 
     @Test func oldBatchIsRaisedByRecrop() async throws {
         let (store, root, b, c, record) = try await oldBatch()
         _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
-        #expect(try schema(root, b) == Batch.currentSchema)
+        #expect(try schema(root, b) == Batch.originalsSchema)
     }
 
     @Test func failedWriteLeavesOldBatchUntouched() async throws {
@@ -560,7 +560,7 @@ struct SeededGenerator: RandomNumberGenerator {
         let (store, root, b, c, record) = try await oldBatch()
         _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
         _ = try await store.restoreOriginal(batchID: b, caseID: c, kind: .gt, pageID: record.id)
-        #expect(try schema(root, b) == Batch.currentSchema)
+        #expect(try schema(root, b) == Batch.originalsSchema)
     }
 
     @Test func refusedBatchIsNotCleaned() async throws {
