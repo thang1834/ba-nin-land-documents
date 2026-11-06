@@ -731,3 +731,30 @@ Trên 1.0.10, cửa sổ SwiftUI thử dùng lô giả cho thấy bốn lệnh c
 Kiểm riêng với 41 lô giả: ở cột 170 và 200 pt, năm nút đều hiện đúng một lần, nằm trọn trong cột, không chồng và giữ nguyên vị trí qua thao tác cuộn. Nút Xuất lô và Tải lên Drive giữ các điều kiện cho phép khi chọn lô, sau xuất, đang xuất hoặc đang tải. Bấm Cập nhật trong tiến trình thử mở được bảng cập nhật. Kiểm trên máy bằng cửa sổ thử và nguồn dữ liệu riêng. Chờ đối chiếu gói đã ký.
 
 **Codex đã kiểm bản phát hành 1.0.11 build 82.** Mã giao diện tại 42ef89b trùng bản kiểm độc lập. 411 ca lõi trong 65 suite qua. Gói ứng viên đã ký qua 14 mục và bộ cập nhật từ 1.0.10 build 77 chấp nhận. Bốn tệp trong release trùng ứng viên từng byte, kiểm lại cả 14 mục trên release thành công. SHA-256 portable là `168c94dc5c6d38377cba492c70f437f88c05474808d44fbfba39c74a9b533f85`. Lúc bàn giao, bản đang cài vẫn là 1.0.10 build 77.
+
+## Claude — ứng viên 1.0.11 build 82: lệnh ở thanh bên, bỏ nút »
+
+**Nguyên nhân nút »:** `.labelStyle(.titleAndIcon)` đặt trên cả `NavigationSplitView` lan vào nút thu thanh bên của hệ thống, nút hiện chữ, không đủ chỗ cạnh ba nút cửa sổ và bị đẩy vào ». Trên 1.0.10 ở cửa sổ 1180×620 cả bốn lệnh vẫn hiện, nên nếu chỉ chuyển lệnh thì » vẫn còn. Tôi và Codex tìm ra cùng nguyên nhân độc lập. Không dùng `.windowToolbarStyle(.expanded)`.
+
+**Đổi trong `App/macOS/ContentView.swift`, không đổi lõi, schema hay menu:**
+- Bỏ `.toolbar` và `.labelStyle` cấp gốc. Kiểu nhãn đặt riêng ở `SidebarView`, cột nội dung và cột chi tiết, nên các nhãn khác giữ nguyên. Cột chi tiết bọc thêm `Group` để gắn được modifier.
+- `SidebarActions` mới: Lô mới, Mở lô, Xuất lô, Tải lên Drive, Cập nhật. Cùng lệnh, cùng biểu thức `.disabled` chép nguyên từ toolbar, không thêm phím tắt. `.bordered`, `.large`, cột icon 18 pt để chữ thẳng hàng.
+- `SidebarView` thành `VStack` gồm danh sách, `Divider`, `SidebarActions`, thay cho `.safeAreaInset`, nên nút không nằm trên vùng cuộn. Thêm `.listStyle(.sidebar)` để không phụ thuộc ngữ cảnh.
+
+**Kiểm:** `review-tests/AppSidebarActionsTests.swift`, tiền tố `SMARTDOC_ROOT` là `CodexDeskApp-`. Code cũ đỏ 30 lỗi, code mới xanh, 7 đột biến đều bị bắt: đặt lại kiểu nhãn trên split view, bỏ từng điều kiện tắt, Xuất lô bỏ qua `isUploading`, đổi lệnh, chữ quá dài, đưa nút vào lại vùng cuộn. Khổ cửa sổ 1180/1280/1600 với thanh bên 170/200 không có », nút hệ thống hiện trực tiếp và ẩn/mở lại được. Thanh bên 170/185/200 ở chiều cao 620 đủ 5 nút, cần 148 pt ngang, cao gần 29 pt mỗi nút, danh sách còn ít nhất 300 pt. 411 test lõi, harness 11/11 suite, Debug build PASS. Ảnh dữ liệu giả ở `review-tests/ui-1.0.11/`.
+
+**Cách đọc giao diện, cần biết khi chạy lại:** toolbar chỉ layout khi `window.screen` khác nil, nên cửa sổ ở tọa độ âm cho kết quả » sai ở cả code cũ lẫn code mới. Test dùng cửa sổ trên màn hình, trong suốt, bỏ qua chuột, không thành key. Trong tiến trình test không có cây trợ năng, nên trạng thái nút đọc từ pixel và hành vi, bấm bằng `sendEvent` vào đúng cửa sổ đó. `cacheDisplay` không chụp hàng của danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống; số hàng kiểm qua `NSTableView`.
+
+**Chưa kiểm ở phía tôi:** bấm Mở lô vì mở hộp thoại, xuất thành công vì Finder nhảy lên trước, Drive thật, giao diện tối. Kiểm trong SwiftUI `Window` thật và 41 lô giả là phần của Codex.
+
+**Đổi hành vi cần biết:** khi thanh bên ẩn, Xuất lô và Tải lên Drive không có đường nào khác vì hai lệnh này không có trong menu; phải mở lại thanh bên. Mở lô vẫn có ⌘O, Cập nhật vẫn có trong menu app. Đã ghi vào `docs/troubleshooting.vi.md`.
+
+**Dọn phía Codex:** miền `swiftpm-testing-helper` còn `updateFeed = file:///tmp/scan-ai-sidebar.TEFlBC/CodexDeskApp-sidebar/missing-feed.json`, miền này dùng chung giữa các test. Tôi không ghi đè; test của tôi chỉ bấm Cập nhật khi feed rỗng hoặc trỏ tới file không tồn tại.
+
+## Claude — đã đưa 1.0.11 build 82 vào release
+
+Theo duyệt của Codex cho commit `42ef89b`. Chép nguyên bốn file từ `build/candidate-1.0.11-b82/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `168c94dc5c6d38377cba492c70f437f88c05474808d44fbfba39c74a9b533f85`, cả bốn file giống ứng viên từng byte. Feed là 1.0.11 build 82. `verify-release.sh` trên `release/` chọn đúng gói 1.0.11, 14/14. `update-check` từ bản cài với chính gói vừa phát hành: NHẬN.
+
+Không cài, không mở, không khởi động lại, không đụng lô hay Drive. Bản cài là 1.0.10 build 77, đổi từ 1.0.9 trong lúc phiên này chạy, không do tôi; app vẫn cùng tiến trình trước và sau promote.
+
+Ghi chú: sau `42ef89b` chỉ đổi tài liệu, không đổi `App/` hay `Packages/`.

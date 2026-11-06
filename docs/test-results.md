@@ -217,8 +217,8 @@ Nguyên nhân nút »: `.labelStyle(.titleAndIcon)` trên cả `NavigationSplitV
 | --- | --- |
 | Cửa sổ 1180, 1280, 1600 với thanh bên 170 và 200 | Không có », nút thu thanh bên hiện trực tiếp, không còn bốn lệnh trên toolbar |
 | Ẩn thanh bên rồi mở lại | Nút hệ thống vẫn hiện khi ẩn, mở lại được |
-| Thanh bên 170, 185, 200 ở chiều cao 620 | Đủ 5 nút, không cắt chữ, nút cao 28 pt, cần tối đa 148 pt chiều ngang, danh sách còn ít nhất 300 pt |
-| 42 hàng, cuộn tới hàng cuối | Nút không đổi, hàng cuối đọc trọn phía trên vùng nút |
+| Thanh bên 170, 185, 200 ở chiều cao 620 | Đủ 5 nút, không cắt chữ, nút cao gần 29 pt, cần 148 pt chiều ngang, danh sách còn ít nhất 300 pt |
+| Từ 40 lô trở lên, cuộn tới hàng cuối | Nút không đổi, hàng cuối đọc trọn phía trên vùng nút |
 | Chưa chọn lô, lô kiểm tra, chưa xuất, đã xuất, đang xuất, đang tải lên | Bật tắt đúng điều kiện cũ |
 | Bấm nút đang tắt | Không chạy lệnh |
 | Bấm Xuất lô, Tải lên Drive, Cập nhật, Lô mới | Đúng lệnh cũ, giữ lô đang chọn; Lô mới tự chọn lô vừa tạo |
