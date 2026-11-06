@@ -101,6 +101,16 @@ def test_parse_don_nhieu_thua_bang_ong_va_bang_phang():
     assert any('tổng số thửa 3' in i and '2 hàng' in i for i in don['issues'])
 
 
+def test_ma_loai_dat_ten_thuong_goi():
+    """Đơn viết tay ghi tên thường gọi thay mã (An Đức 06/11/2026): "Đất ở" trần → ONT (đơn ở xã), "Lúa nước" → LUC, "cây lâu năm" → CLN;
+    mã trong ngoặc / mã trần vẫn ưu tiên; dòng kẻ chấm và "[không đọc được]" → trống; tên lạ giữ nguyên văn."""
+    for raw, ma in [('Đất ở', 'ONT'), ('Đất ở ..........', 'ONT'), ('Đất ở Đất ở', 'ONT'), ('Đất ở: Đất ở', 'ONT'), ('Đất ở ……………', 'ONT'),
+                    ('Đất ở tại đô thị', 'ODT'), ('Lúa nước', 'LUC'), ('Đất trồng lúa nước còn lại', 'LUC'), ('cây lâu năm', 'CLN'),
+                    ('nuôi trồng thủy sản', 'NTS'), ('Đất ở (ONT)', 'ONT'), ('..... CLN .....', 'CLN'), ('LUC, từ 1995', 'LUC'),
+                    ('[không đọc được]', ''), ('...........', ''), ('', ''), ('Đất khác', 'Đất khác')]:
+        assert don_dkdd.ma_loai_dat(raw) == ma, raw
+
+
 def test_parse_don_viet_tay_khong_dau_cham_phay_va_hai_so_to():
     """Đơn quét thật Cẩm Lý (06/11/2026): mục 2a là dòng kẻ chấm không có ";", "Tờ bản đồ" có khi thiếu chữ "số"; người kê khai ghi cả tờ cũ
     lẫn tờ BĐĐC ("56 232") → lấy số cuối kèm ghi chú; thửa ghi hai số → trống kèm ghi chú; tờ 4 chữ số → ghi chú."""
