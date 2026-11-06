@@ -227,6 +227,23 @@ Trên code cũ bộ này đỏ 30 lỗi; 7 đột biến đều bị bắt, gồ
 
 **Chưa kiểm:** không bấm **Mở lô** vì mở hộp thoại, không xuất thành công vì Finder nhảy lên trước, không chạm Drive thật. Lệnh của ba đường này giữ nguyên từ toolbar. Ảnh tại `review-tests/ui-1.0.11/`; `cacheDisplay` không chụp được hàng trong danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống, số hàng đã kiểm qua bảng.
 
+## Cửa sổ chính sau khi chụp (1.0.13)
+
+Nguyên nhân do Codex cô lập: `fixedSize` dọc trên dòng trạng thái của `serialBar`. Khi không đọc được số seri, thông báo dài bị đo ở bề rộng gần 0 nên cao bất thường, kéo chiều cao gốc lên khoảng 1461 pt. `PDFView` không ép kích thước, `intrinsicContentSize` là -1. Đi qua Camera trên bàn chỉ là đường hay gặp; mọi hồ sơ có thông báo đó đều bị.
+
+Đo trên SwiftUI `Window` thật, ảnh giả 1920×1440 và 1440×1920 qua đường desk, `review-tests/SceneProbe.swift`:
+
+| | 1.0.12 | 1.0.13 |
+| --- | --- | --- |
+| `PDFView` ở cửa sổ 1280×780 | cao 1190 pt, tràn | 579×575 pt, trong khung |
+| Sidebar, banner, thanh tên, nút | ngoài khung ở cả ba khổ | trong khung ở 1180×672, 1280×780, 1600×900 |
+| Tỷ lệ mặc định | vừa toàn ảnh | vừa toàn ảnh |
+| Thông báo ở cột 479 pt | | hai dòng, đủ chữ |
+
+`review-tests/AppDetailLayoutTests.swift` đỏ trên code cũ, xanh trên bản sửa.
+
+**Chưa kiểm phía Claude:** thu phóng bằng tay, trạng thái cửa sổ chính thành key sau khi đóng camera thật, camera thật. `DeskView` chưa đo riêng; đọc code thấy ảnh thu nhỏ nằm trong khung 112×112, xem trực tiếp là layer và không có `fixedSize` dọc.
+
 ## Nhập dữ liệu cũ (1.0.12)
 
 Chỉ dùng dữ liệu giả. Với `cds_bn` chỉ đếm tên và đuôi file để thiết kế, không đọc nội dung, không nhập.
