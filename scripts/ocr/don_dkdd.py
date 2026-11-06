@@ -134,6 +134,26 @@ def _trong(s):
     return '' if not t or re.fullmatch(r'[.·…_\-\s]+', t) else t
 
 
+def _so_viet_tay(raw, loai):
+    """Số tờ / thửa viết tay ở mục 2a (đơn quét thật Cẩm Lý 06/11/2026): bỏ "[không đọc được]", chữ "Tờ" / "SĐ", dấu chấm dòng kẻ, rồi
+    lấy các cụm số. loai 'to': người kê khai hay ghi cả tờ cũ lẫn tờ bản đồ địa chính ("56 232", "52. 228", "Tờ 56, 232") → lấy cụm
+    CUỐI (tờ BĐĐC — tờ mới của Đan Hội cũ = tờ cũ + 176) kèm ghi chú; loai 'thua': đúng một cụm số mới nhận ("550 546" → trống, ghi chú).
+    → (giá trị qua validate.so_to_thua, ghi chú | '')."""
+    s = re.sub(r'\[[^\]]*\]', ' ', str(raw or ''))
+    cum = re.findall(r'\d{1,5}[a-zA-Z]?(?![\w])', s)
+    if not cum:
+        return '', ''
+    if len(cum) == 1:
+        v = validate.so_to_thua(cum[0])
+        if loai == 'to' and len(re.sub(r'\D', '', v)) >= 4:      # "6228", "8278": nhiều khả năng hai số viết liền (tờ cũ + tờ BĐĐC)
+            return v, f'Số tờ {v} có {len(re.sub(r"\D", "", v))} chữ số: có thể là tờ cũ và tờ BĐĐC viết liền — đối chiếu ảnh, sửa T'
+        return v, ''
+    goc = ' '.join(_sach(s).strip(' .·…_-').split())
+    if loai == 'to':
+        return validate.so_to_thua(cum[-1]), f'Tờ bản đồ ghi nhiều số ("{goc}"): lấy {cum[-1]} (tờ BĐĐC), số trước là tờ cũ — đối chiếu ảnh'
+    return '', f'Thửa đất số ghi nhiều số ("{goc}"): chưa rõ thửa nào — xem ảnh, điền U'
+
+
 def ma_loai_dat(raw):
     """'Đất ở (ONT)' / 'ONT' / 'LUC, từ…' → mã loại đất (chữ in hoa 2–4 ký tự, ưu tiên trong ngoặc); không có → nguyên văn gọn."""
     s = _sach(raw)
@@ -189,7 +209,8 @@ def parse_don_pages(pages):
     don['ngay_ky'] = _field('/'.join(x or '…' for x in ky) if pr else '', '/'.join(ky) if all(ky) else '', pr)
 
     # Một thửa (mẫu đất ở / nông nghiệp 1 thửa)
-    raws, pr1 = _tim_nhieu(pages, r'thua\s*dat\s*so\s*:\s*([^;\n]+?)\s*;\s*to\s*ban\s*do\s*so\s*:\s*([^\n]+)', (1, 2))
+    # dấu ";" giữa hai mục chỉ có ở mẫu in của Bước 3; đơn quét thật là dòng kẻ chấm, "Tờ bản đồ" có khi thiếu chữ "số" (06/11/2026)
+    raws, pr1 = _tim_nhieu(pages, r'thua\s*dat\s*so\s*:\s*([^\n]*?)\s*;?\s*to\s*ban\s*do(?:\s*so)?\s*:\s*([^\n]+)', (1, 2))
     raw_dc, pr_dc = _tim(pages, r'(?:b\)\s*)?dia\s*chi\s*\(5\)\s*:\s*([^\n]+)')
     raw_dt, pr_dt = _tim(pages, r'dien\s*tich\s*\(6\)\s*:\s*([\d.,]+)\s*m')
     raws_md, pr_md = _tim_nhieu(pages, r'muc\s*dich\s*\(7\)\s*:\s*([^\n]+?)\s*,?\s*tu\s*thoi\s*diem\s*:?\s*([^\n]*)', (1, 2))
@@ -207,8 +228,11 @@ def parse_don_pages(pages):
         if n is not None and n != len(hang):
             don['issues'].append(f'Đơn ghi tổng số thửa {n} nhưng bảng danh sách đọc được {len(hang)} hàng: đối chiếu ảnh')
     elif pr1 is not None or raw_dt or raw_dc:
-        don['thua'].append({'so_thua': _field(raws[0], validate.so_to_thua(_sach(raws[0])), pr1),
-                            'so_to': _field(raws[1], validate.so_to_thua(_sach(raws[1])), pr1),
+        thua_v, gc_thua = _so_viet_tay(raws[0], 'thua')
+        to_v, gc_to = _so_viet_tay(raws[1], 'to')
+        don['issues'] += [x for x in (gc_thua, gc_to) if x]
+        don['thua'].append({'so_thua': _field(raws[0], thua_v, pr1),
+                            'so_to': _field(raws[1], to_v, pr1),
                             'dia_chi': _field(_trong(raw_dc), _trong(raw_dc), pr_dc),
                             'dien_tich': _field(raw_dt, parse_area(raw_dt), pr_dt),
                             'loai_dat': _field(raws_md[0], ma_loai_dat(raws_md[0]), pr_md),
