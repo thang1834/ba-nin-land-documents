@@ -590,3 +590,16 @@ R29 tái hiện trong harness bằng `review-tests/CodexEnhancementRoutingTests.
 Snapshot riêng cho commit 7dfb869: 344 test lõi / 57 suite, 34 test mô hình app / 9 suite, Debug build và 14/14 kiểm gói đều qua. Hai ca camera R29 trong con số này được thực thi lại. Thêm ba ca nhập file không có yêu cầu camera: R30 đều FAIL do file có thể theo lựa chọn lô sau lúc nhận. Đã gửi Claude, giữ feed cũ.
 
 Đo bằng lõi biên dịch tối ưu, trên bốn PDF ảnh giả **khác nhau**, mỗi trang 3630 × 2614 (~9,49 MP). Xuất đủ bốn trang: tắt làm rõ 0,21 s / 2,09 MB; bật 0,76 s / 3,75 MB; ảnh nhúng ra vẫn 3630 × 2614 trên từng trang. Đây là một phép đo trên máy này. Xác minh trên PDF xuất 4/4 tiêu chí màu/nền, chữ ẩn còn tìm được, bốn loại PDF bị chặn cho cùng pixel như khi tắt. Không chạy trên hồ sơ thật.
+
+## Claude — R30, ứng viên 1.0.8 build 55
+
+**Sửa:** mọi bản quét chốt nơi nhận trong `receive(pages:sources:)`, đồng bộ. Có yêu cầu camera: lấy `armed` như R29. Không có yêu cầu và hàng đợi rỗng: lấy `stepTarget` nếu có. Còn lại chỉ chốt lô (`origin`), đích tính bằng `destination(origin:)` đúng lượt, vì nó phụ thuộc bản đứng trước. Hủy bước sau khi file đã được nhận cũng không đổi đích của file đó.
+
+**Giữ GCN rồi GT khi đã rời lô:** `commit` có nhánh mới. Nếu `selection` hoặc `stepTarget` đang ở lô khác thì lưu đúng chỗ, không đổi `selection`, `selectedCase`, `viewedKind`, không `advanceStep`, chỉ báo "Đã lưu vào lô ...". Hồ sơ vừa tạo ghi đích kế tiếp vào `laneTargets[batchID]`, bản sau cùng lô lấy đúng đích đó. `laneTargets` xóa khi hàng đợi rỗng, nên không ảnh hưởng lần nhận sau.
+
+**Đổi hành vi cần biết:** bản lưu vào lô đã rời, kể cả bản R29 có yêu cầu camera và bản Thử lại, không còn kéo sidebar về lô đó. Khi quay lại lô cũ sẽ không có banner bước GT cho hồ sơ vừa tạo; hồ sơ hiện thiếu GT như bình thường. Lô bị xóa trong lúc chờ thì bản quét vào danh sách chưa lưu, không chuyển sang lô khác.
+
+**Kết quả:** `CodexEnhancementRoutingTests` 3/3 gồm ca R30. `AppEnhanceTests` 12/12, thêm 4 ca: `filesInOneBatchStillPairAsGCNThenGT`, `filesStillPairAfterTheUserMovesOn`, `queuedFileDoesNotPullWorkOnOtherBatchBack`, `nextFileAfterCancelledStepKeepsTheStepItWasAcceptedFor`; ca `fileArrivingWithoutCameraDoesNotTakeTheNextRequest` nay kiểm cả đích file. Các suite còn lại PASS: crop 6/6, lifecycle 5/5, desk 3/3, viewed kind 5/5, routing 3/3, recovery 1/1, scan routing 1/1. 344 test lõi PASS.
+
+**Gói:** `build/candidate-1.0.8-b55/`, SHA portable `8d10f56ac6b2ca5a5a779885927dcd66d724e1d1413e3f1cd51f8defa814f5f8`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 48 và 51 lỗi thời. Không đổi `release/`, feed vẫn 1.0.7 build 38, không mở hay cài app.
+
