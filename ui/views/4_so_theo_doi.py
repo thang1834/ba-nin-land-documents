@@ -80,6 +80,8 @@ else:
         st.error(thong_bao.cau_loi(e))
         st.stop()
 
+AN_MAC_DINH = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.PHIEN_GCN, T.PHIEN_DKDD)
+
 # Dòng chú thích trên bảng (đường dẫn sổ — N thửa; cột nào khóa / sửa được; sao lưu…) bỏ 03/11/2026 theo yêu cầu người dùng: cột từ
 # Bước 1 và cột Kiểm tra vẫn khóa trên bảng (column_config disabled), số dòng ở thanh phân trang dưới bảng.
 
@@ -199,6 +201,9 @@ for c in T.MANUAL_COLUMNS:
         col_cfg[c] = st.column_config.SelectboxColumn(c, options=T.DROPDOWNS[c], required=False)
     else:
         col_cfg[c] = st.column_config.TextColumn(c)
+# Cột ẩn sẵn (06/11/2026, người dùng yêu cầu): vẫn có trong sổ, bật lại ở menu hiện/ẩn cột trên thanh công cụ của bảng
+for c in AN_MAC_DINH:
+    col_cfg[c]['hidden'] = True
 # Bảng cao lấp hết khung nhìn tới thanh phân trang (03/11/2026, người dùng yêu cầu; trước cố định 560 px để trống nửa dưới màn hình):
 # key bảng đổi theo lượt nên chọn theo tiền tố st-key-editor_; khối bao cao theo nội dung, khung bảng + vùng vẽ lưới = khung nhìn trừ
 # 200 px (hàng lọc ~108 px + thanh phân trang ~56 px + đệm dưới), tối thiểu 320 px. Lưới (glide) tự vẽ lại theo chiều cao mới.

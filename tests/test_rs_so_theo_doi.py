@@ -209,6 +209,16 @@ class TestC1aSoTheoDoi:
         rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
         assert rows[0]['Ghi chú'] == 'đã gọi chủ' and [r['Ghi chú'] for r in tracker_io.load(so)[0]] == ['', '']
 
+    def test_sau_cot_an_san_van_con_trong_bang(self, dia_ban_tam):
+        """Người dùng chốt 06/11/2026: Loại đất, Sheet nguồn, Chủ sử dụng xác minh, Tình trạng cấp GCN, Phiên GCN/GT, Phiên ĐKĐĐ ẩn sẵn
+        trên bảng (bật lại ở menu hiện/ẩn cột), không bỏ khỏi sổ; cột khác vẫn hiện."""
+        _so_may(dia_ban_tam, '1_1')
+        at = _mo_trang()
+        cfg = {k.removeprefix('col:'): v for k, v in json.loads(at.dataframe[0].proto.columns).items()}
+        an = ['Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', 'Phiên GCN/GT', 'Phiên ĐKĐĐ']
+        assert [c for c in cfg if cfg[c].get('hidden') and c != '_index'] == an       # _index: cột chỉ số Streamlit tự ẩn
+        assert set(an) <= set(at.dataframe[0].value.columns)
+
     # ---------------------------------------------------------------- T1-101: key editor gồm bộ lọc + ô tìm + trang
     def test_t1_101_go_o_tim_mat_sua_chua_luu(self, dia_ban_tam):
         """T1-101: gõ vào ô Tìm một chuỗi vẫn khớp đúng những dòng đang hiện → key editor đổi → mọi ô vừa sửa mất, không cảnh báo.
