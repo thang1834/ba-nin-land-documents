@@ -240,3 +240,17 @@ Log hệ thống 06:46:56 ngày 06/11/2026: `NSInvalidArgumentException` tại `
 Snapshot `scan-ai-codex-desk-final-6wc3uo0e`: 18 ca AppModel (6 suite, mỗi suite tiến trình riêng), Debug build và 14/14 kiểm tra artifact PASS. Core 226 ca lần đầu có 1 lỗi ở điều kiện thời gian của `CodexExportFreshnessTests`, không phải camera: hai thao tác vượt ranh giới giây khi máy bận. Đã sửa bản review-test dùng timestamp fixture bằng nhau, giữ nguyên revision thực; không nới kiểm chứng nội dung sửa phải làm bản xuất cũ. Kết quả chạy lại ghi riêng sau khi hoàn tất.
 
 **R25 đã đóng, bản 1.0.6 build 26 đã cài.** Codex kiểm lại trên cùng iPhone qua cửa sổ thật. Giữ Space 1,5 giây ở GT, tắt Cắt, được đúng một ảnh. Chuyển GCN, bật Cắt và Xoay, chụp hai lần trong cùng hồ sơ. Lần cuối bấm Kết thúc khi ảnh đang về. Cả ba callback trả 1920×1440, manifest riêng có GT 1920×1440 và hai GCN 1440×1920, các file đều còn sau khi đóng. Trang GT của lượt trước vẫn còn ở hồ sơ khác. Chưa đo chất lượng đọc seri hoặc cắt đủ góc trên giấy GCN thật. Bản cài tự mở lại sau updater, `codesign --verify --deep --strict` đạt, binary trùng portable đã kiểm. Dữ liệu Batches/Drive ngay sau cập nhật khớp đủ 21/21 file trước cập nhật.
+
+## Vòng 10 — Cắt thẻ sau khi chụp
+
+### R26 — thẻ nhỏ lệch trái được lưu nguyên cả nền
+
+Codex chạy đường xử lý ảnh của build 26 trên ảnh GT của đúng lượt người dùng báo, chỉ đọc tại máy và chỉ ghi số liệu. Cả bật lẫn tắt Cắt đều cho 1920×1440. Bộ nhận tài liệu chọn một vùng nền với confidence 0,0905. Bộ nhận tứ giác độc lập tìm được một khung ngoài hợp lệ quanh thẻ. Không thể suy ra tùy chọn lúc bấm chỉ từ ảnh chụp màn hình.
+
+Hai JPEG tại `review-tests/Fixtures` là hình vẽ tổng hợp. Trên build 26, 2/3 test trong `CodexCardCropTests` fail. Thẻ đơn giữ cả nền; với hai thẻ, app lại cắt mất một thẻ. Snapshot lõi đầu của bản sửa `scan-ai-codex-card-core-bccgwr67` cho 3/3 PASS, gồm bảo toàn đủ bốn dấu góc. Thử trên ảnh báo lỗi theo cùng cách cho 615×899 khi bật cắt, 1920×1440 khi tắt. Đã phục hồi một PDF nằm ngang có chừa mép ở thư mục riêng trên máy người dùng; không đổi dữ liệu hồ sơ và không tải ảnh lên Drive.
+
+### R27 — bản cũ có thể xóa ảnh gốc của trang đã cắt
+
+Lõi ứng viên ghi `originalFile` nhưng giữ schema 1. Codex tạo lô giả bằng API mới, kiểm ảnh gốc đang có trong pages, rồi chạy `loadAll()` của build 26 trên cùng thư mục thử. Bản cũ đọc được 1 lô và dọn file gốc vì chỉ biết trường `file`. Kiểm lại trên đĩa thấy ảnh gốc đã mất. Chỉ thử trên dữ liệu giả.
+
+`CodexCropSchemaTests` tái hiện thiếu nâng schema khi thêm trang đã auto-crop vào lô cũ và khi cắt lại một trang đang lưu. Cả hai ca đều FAIL ở snapshot lõi đầu. Cần chặn bản cũ trước bước dọn orphan và vẫn đọc được lô schema 1. Claude đã nhận thông tin để xử lý trước khi phát hành.
