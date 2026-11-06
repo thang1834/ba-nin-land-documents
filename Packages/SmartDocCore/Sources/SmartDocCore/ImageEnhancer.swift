@@ -577,6 +577,8 @@ public enum PDFContentInspector {
 public enum PaperFit {
     /// Tăng khi cách dựng PDF đổi kết quả, để lô đã xuất trước đó được báo cần xuất lại.
     public static let layoutVersion = 2
+    /// Trần bộ nhớ của bước dựng thử: đủ cho khổ A1 ở hai điểm ảnh mỗi point. Lớn hơn thì giữ nguyên trang.
+    static let maximumCheckPixels = 16_000_000.0
 
     /// Khung ảnh trên trang. nil nghĩa là giữ nguyên cả trang.
     public static func frame(of page: CGPDFPage) -> CGRect? {
@@ -595,7 +597,10 @@ public enum PaperFit {
     private static func marginIsWhite(of page: CGPDFPage, outside image: CGRect) -> Bool {
         let box = page.getBoxRect(.mediaBox)
         // Lưới cuối: dựng hai điểm ảnh mỗi point để một dấu nhỏ sát mép ảnh vẫn bị thấy.
-        let width = max(Int((box.width * 2).rounded()), 1), height = max(Int((box.height * 2).rounded()), 1)
+        // Kiểm trên số thực trước khi đổi sang Int, vì khổ trang do file PDF quy định, không đáng tin.
+        let columns = (Double(box.width) * 2).rounded(), rows = (Double(box.height) * 2).rounded()
+        guard columns.isFinite, rows.isFinite, columns >= 1, rows >= 1, columns * rows <= maximumCheckPixels else { return false }
+        let width = Int(columns), height = Int(rows)
         var pixels = [UInt8](repeating: 0, count: width * height)
         let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
             guard let ctx = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,

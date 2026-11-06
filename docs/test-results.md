@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 407 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 411 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -193,12 +193,13 @@ Bản quét iPhone đặt ảnh giấy giữa một trang Letter trắng. Dựng
 | Nét vẽ trước ảnh, kể cả sát mép 0,5 pt và đường viền mảnh | Giữ nguyên khổ trang |
 | Ảnh có mặt nạ, bị cắt theo elip hoặc vùng nhỏ hơn ảnh | Giữ nguyên khổ trang |
 | Nền trắng và vùng cắt cả trang trước ảnh | Vẫn canh theo giấy |
+| Trang PDF khổ rất lớn, vượt 16 triệu điểm ảnh ở bước kiểm | Giữ nguyên khổ trang, không cấp bộ nhớ |
 | GT | Không canh |
 | Làm rõ trên trang có lề | Chạy được, giữ độ phân giải ảnh gốc |
 | Giữ khổ trang gốc | Hoàn tác theo trang, không đổi xoay, làm rõ, tên |
 | Lô đã xuất có trang PDF của GCN | Báo cần xuất lại, Drive chặn đến khi xuất lại, xuất lại không tính là đã tải |
 
-Tải lại lên Drive sau khi xuất lại: file cùng tên khác nội dung được báo xung đột, không ghi đè. Chưa kiểm tra trên hồ sơ thật ngoài phép đo chỉ đọc của Codex.
+Tải lại lên Drive sau khi xuất lại: file cùng tên khác nội dung được báo xung đột, không ghi đè. Trên hai file gốc, đo chỉ đọc, khung mới lấp 93,6% và 98,0% chiều rộng A4 ngang. Chưa xuất lô thật bằng bản này.
 
 ## Dùng lại GT
 

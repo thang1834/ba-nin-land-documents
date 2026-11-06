@@ -32,7 +32,7 @@ enum FakeLetter {
     enum Extra { case none, text, hiddenText, line, annotation, darkMargin, twoImages, tilted }
 
     static func pdf(_ frame: CGRect, extra: Extra = .none, media: CGRect = page, pageRotation: Int = 0) throws -> Data {
-        let bytes = try photo(width: Int(frame.width * 2), height: Int(frame.height * 2))
+        let bytes = try photo(width: min(Int(frame.width * 2), 1600), height: min(Int(frame.height * 2), 1600))
         let provider = try #require(CGDataProvider(data: bytes as CFData))
         let image = try #require(CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
         let data = NSMutableData()
@@ -205,6 +205,34 @@ enum FakeLetter {
     @Test func pageKeptWhenMarkIsOutsideFacts() throws {
         // Lưới cuối vẫn phải thấy nét khi bộ đọc lệnh không biết tới nó: ở đây là ảnh thứ hai, bị chặn bởi đếm ảnh.
         #expect(try frame(FakeLetter.pdf(FakeLetter.flat, extra: .twoImages)) == nil)
+    }
+
+    /// Trang khổ lớn, ảnh ở giữa, lề trắng: đúng dạng được canh, chỉ khác kích thước.
+    private func largePage(_ side: CGFloat) throws -> Data {
+        let media = CGRect(x: 0, y: 0, width: side, height: side)
+        return try FakeLetter.pdf(media.insetBy(dx: side * 0.05, dy: side * 0.2), media: media)
+    }
+
+    @Test func hugePageIsNotChecked() throws {
+        #expect(try frame(largePage(14_400)) == nil, "Over the pixel budget the page stays as it is")
+    }
+
+    @Test func pageAtTheBudgetLimitIsStillChecked() throws {
+        let side: CGFloat = 1_900 // 3800 × 3800 điểm ảnh, dưới trần.
+        #expect(side * 2 * side * 2 <= CGFloat(PaperFit.maximumCheckPixels))
+        #expect(try frame(largePage(side)) != nil)
+    }
+
+    @Test func pageJustOverTheBudgetIsNotChecked() throws {
+        let side: CGFloat = 2_100 // 4200 × 4200 điểm ảnh, vượt trần.
+        #expect(side * 2 * side * 2 > CGFloat(PaperFit.maximumCheckPixels))
+        #expect(try frame(largePage(side)) == nil)
+    }
+
+    @Test func budgetCoversCommonPaperSizes() {
+        for (width, height) in [(612.0, 792.0), (595.28, 841.89), (841.89, 1190.55)] {
+            #expect(width * 2 * height * 2 <= PaperFit.maximumCheckPixels)
+        }
     }
 
     @Test func tinyImageKeepsThePage() throws {
