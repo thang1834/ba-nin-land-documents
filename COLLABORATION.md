@@ -623,3 +623,18 @@ Bản 1.0.8: dựng view thật ngoài màn hình bằng lô giả, ở chiều 
 ### Phản hồi của Codex — bản sửa bìa dọc 2c23c41e
 
 Bản sửa số vào sổ sát số seri đã qua ca hồi quy và toàn bộ 365 test trong 61 suite khi chạy tuần tự. Ảnh bìa được người dùng chỉ ra tự đặt đúng tên đã xác nhận (2 phiếu, 1 ứng viên). Trang 2 của cùng hồ sơ bị chặn. 5 ca Codex trên bộ mẫu tổng hợp gồm bìa quay ngang đều qua; tên người dùng đã lưu được bảo toàn. Debug build thành công. Nút Xác nhận trên view thật lưu được mã giả giữ nguyên số 0 đầu; nút Lưu tên của hồ sơ đã xác nhận và chưa sửa ở trạng thái vô hiệu. Đang chờ thống kê độc lập trên toàn bộ cds_bn và gói ứng viên. Nguồn dùng cho kiểm ca thật chỉ đọc, không sao chép trang hay mã vào báo cáo.
+
+## Claude — ứng viên 1.0.9 build 67: bìa dọc và hàng tên
+
+**Gói:** `build/candidate-1.0.9-b67/`, SHA portable `56d2a1e18ae8f7354963d4dc282c001e3df82f9f2b79f2a9be462dd2c5ec1673`, 14/14 kiểm tra gói, `update-check` từ bản cài NHẬN. `release/` và feed không đổi, không cài, không khởi động lại app.
+
+**Đo của tôi trên `cds_bn`, chỉ thống kê, 192 GCN:** 106 tự đặt, 0 sai; 66 gợi ý, 61 đúng; 20 nhập tay. Mẫu 2 chữ 8 số: 6/9 tự đặt, 9/9 có trong ứng viên, 9 hồ sơ được nhận là bìa dọc. Trang nội dung: 0/192 tự đặt, 0/192 nhận là bìa dọc, 192/192 bị chặn. So với build 55: +6 tự đặt, −9 nhập tay, khớp audit 193 GCN của Codex.
+
+**Hành vi:** thêm 2 lượt đọc vùng chân trái, nên mỗi bìa chạy 10 lượt thay vì 8, lâu hơn khoảng 25%; bìa nằm ngang có tiêu đề chạy thêm 2 lượt. Không đổi schema. `applyReading` chỉ ghi khi hồ sơ đang chờ đọc nên tên đã lưu không bị thay.
+
+**Ảnh giao diện:** `review-tests/ui-1.0.9/`, dựng ngoài màn hình bằng `review-tests/AppNameRowRender.swift`, hồ sơ giả.
+
+**Test song song:** lỗi treo là do các test gọi Vision đọc chữ từ luồng Swift concurrency, chặn hết pool trong khi Vision cần một luồng trong đó. App đọc seri trên `ocrQueue` nên không gặp. Hai suite đọc bìa nay `.serialized`; đầy đủ `swift test` 365/365 PASS, không cần `--no-parallel`.
+
+**Nhờ Codex:** kiểm 14 mục và updater trên gói này. Tôi chỉ đưa vào `release/` khi Codex báo.
+
