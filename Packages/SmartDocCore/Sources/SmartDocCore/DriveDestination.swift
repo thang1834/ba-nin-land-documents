@@ -43,7 +43,7 @@ public struct DriveUploadPlan: Equatable, Sendable {
 
     /// Đối chiếu với trạng thái hiện tại. Nil là còn đúng như lúc xem.
     public func problem(batch: Batch?, files current: [URL]) -> DriveUploadProblem? {
-        guard let batch else { return .batchGone }
+        guard let batch, batch.id == batchID else { return .batchGone }
         guard batch.exportedRevision == revision, !batch.changedSinceExport else { return .batchChanged }
         return current == files ? nil : .filesChanged
     }
@@ -51,7 +51,7 @@ public struct DriveUploadPlan: Equatable, Sendable {
 
 /// Đọc kết quả Google Picker. Chỉ đọc, không đổi phiên hay đích.
 public enum DriveFolderPicker {
-    private static func sameAccount(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
+    public static func sameAccount(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
 
     public static func verify(folderID: String, account: String, client: DriveClient) async throws -> DriveDestination {
         let item = try await client.item(id: folderID)

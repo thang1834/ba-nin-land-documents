@@ -946,6 +946,8 @@ struct DriveBackend {                        // thay được trong test, không
     var account: @MainActor () -> String?
     var verify: @MainActor (_ folderID: String, _ account: String) async throws -> DriveDestination
     var pick: @MainActor (_ account: String) async throws -> DriveDestination
+    var signIn: @MainActor () async throws -> SignIn   // SignIn { account, folder: DriveDestination?, pickProblem: String? }
+    var clearSession: @MainActor () -> Void            // test phải thay, bản thật xóa Keychain
     var upload: @MainActor (_ plan: DriveUploadPlan, _ progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport
 }
 var backend: DriveBackend
@@ -953,7 +955,10 @@ var backend: DriveBackend
 
 **Quy tắc:**
 - `Tải lên` chỉ bật khi `status == .ready`. Không có đường nào gửi file trước `confirmUpload()`.
-- `folderID` chỉ đổi trong `confirmUpload()`. Chọn rồi Hủy thì lần sau vẫn là đích cũ.
+- `folderID` chỉ đổi trong `confirmUpload()`, kể cả thư mục chọn lúc đăng nhập để tải: nó nằm trong draft. Riêng đăng nhập từ Cài đặt không có bước xác nhận nên nhớ luôn. Chọn rồi Hủy thì lần sau vẫn là đích cũ.
+- Lô và revision chốt lúc bấm nút, trước cả đăng nhập. `Result` giữ `plan`; `retry()` gọi `requestUpload(retrying: plan)`: đúng lô và thư mục đã thất bại, kiểm lại bằng phiên hiện tại, vẫn đổi được đích, lô đã xóa hay đã đổi thì báo và không mở bước gửi. Bấm lại khi đang đăng nhập thì thay lượt cũ.
+- `signOut()` hủy mọi lượt: đăng nhập, Picker, draft, upload. Token về muộn không được ghi; nếu đã ghi thì xóa.
+- Drive trả `parents` không chứa đích, kể cả `[]`: `.failed`. Vắng trường thì chấp nhận. `problem` kiểm cả `batch.id`.
 - Picker không bao giờ ghi đè phiên trước khi kiểm tài khoản. Khác tài khoản: `accountMismatch`, giữ đích và tài khoản, báo trong sheet. Quyền toàn bộ: token Picker dùng một lần rồi bỏ. Quyền tối thiểu: chỉ nhận token mới khi cùng tài khoản.
 - Hủy Picker, ID rỗng, không phải thư mục, không ghi được: giữ nguyên đích trước đó, không gửi, không ghi trạng thái đã tải.
 - `confirmUpload()` đọc lại lô và file, gọi `problem(...)`. Khác thì đóng sheet, báo lỗi, không gửi.

@@ -68,3 +68,8 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Không đọc lại seri bằng OCR trên dữ liệu đã nhập | Mục đích là xem lại, OCR hàng trăm PDF tốn máy mà không đổi gì |
 | Đồng bộ trang trong `PDFKitView`: bỏ thông báo lúc áp state, closure chỉ ghi nếu mọi thứ còn khớp | Gán tài liệu mới làm PDFView báo trang theo số trang cũ, từng khiến tài liệu mới mở ở trang 2 |
 | Không dùng `fixedSize` dọc cho chữ trong cột của split view | Cột được đo ở bề rộng gần 0, chữ dài cao hơn cả cửa sổ và đẩy toàn bộ cửa sổ chính ra ngoài khung |
+| PDF nằm trực tiếp trong thư mục người dùng chọn, không tạo thư mục ngày | Người dùng chọn. So trùng và tiếp tục tải chỉ theo đúng thư mục đó |
+| Đích, lô và revision chốt qua bước xác nhận, thư mục chỉ được nhớ khi nhấn Tải lên | Hủy hay chọn lỗi không được đổi đích hay gửi file |
+| Lô chốt lúc bấm nút, trước cả đăng nhập | Người dùng có thể đổi lô trong lúc chờ trình duyệt |
+| Picker luôn dùng `drive.file`; ở quyền toàn bộ, token Picker bị bỏ sau khi kiểm | Google không cho `drive.file` đi cùng scope khác, và không được đổi mức quyền đang có |
+| Token Picker không vào phiên trước khi kiểm tài khoản | Chọn nhầm tài khoản trên trình duyệt không được đổi tài khoản âm thầm |
