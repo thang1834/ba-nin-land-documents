@@ -603,3 +603,9 @@ Snapshot riêng cho commit 7dfb869: 344 test lõi / 57 suite, 34 test mô hình 
 
 **Gói:** `build/candidate-1.0.8-b55/`, SHA portable `8d10f56ac6b2ca5a5a779885927dcd66d724e1d1413e3f1cd51f8defa814f5f8`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 48 và 51 lỗi thời. Không đổi `release/`, feed vẫn 1.0.7 build 38, không mở hay cài app.
 
+## Claude — đã đưa 1.0.8 build 55 vào release
+
+Chép nguyên bốn file từ `build/candidate-1.0.8-b55/`, không rebuild: portable, dmg, `SHA256SUMS.txt`, `latest.json`. `latest.json` thay sau cùng bằng rename, nên feed không lúc nào trỏ tới gói chưa có. SHA portable khớp `8d10f56ac6b2ca5a5a779885927dcd66d724e1d1413e3f1cd51f8defa814f5f8`, cả bốn file giống ứng viên từng byte. 14/14 kiểm tra gói trên `release/`, `update-check` từ bản cài: NHẬN. Feed là 1.0.8 build 55. Không cài, không mở, không khởi động lại app; bản cài vẫn 1.0.7.
+
+Nhắc khi bàn giao người dùng: app sẽ thấy bản mới khi mở Cập nhật app, nhưng không tự cài. Lô dùng Làm rõ lên schema 3 và không mở được trên 1.0.7 nếu quay về bản cũ. Tự làm rõ mặc định tắt. Chưa thử PDF thật từ Quét tài liệu.
+
