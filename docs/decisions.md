@@ -69,7 +69,13 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Đồng bộ trang trong `PDFKitView`: bỏ thông báo lúc áp state, closure chỉ ghi nếu mọi thứ còn khớp | Gán tài liệu mới làm PDFView báo trang theo số trang cũ, từng khiến tài liệu mới mở ở trang 2 |
 | Không dùng `fixedSize` dọc cho chữ trong cột của split view | Cột được đo ở bề rộng gần 0, chữ dài cao hơn cả cửa sổ và đẩy toàn bộ cửa sổ chính ra ngoài khung |
 | PDF nằm trực tiếp trong thư mục người dùng chọn, không tạo thư mục ngày | Người dùng chọn. So trùng và tiếp tục tải chỉ theo đúng thư mục đó |
-| Đích, lô và revision chốt qua bước xác nhận, thư mục chỉ được nhớ khi nhấn Tải lên | Hủy hay chọn lỗi không được đổi đích hay gửi file |
 | Lô chốt lúc bấm nút, trước cả đăng nhập | Người dùng có thể đổi lô trong lúc chờ trình duyệt |
 | Picker luôn dùng `drive.file`; ở quyền toàn bộ, token Picker bị bỏ sau khi kiểm | Google không cho `drive.file` đi cùng scope khác, và không được đổi mức quyền đang có |
 | Token Picker không vào phiên trước khi kiểm tài khoản | Chọn nhầm tài khoản trên trình duyệt không được đổi tài khoản âm thầm |
+| Một lần bấm là tải: không đòi Xuất lô, không có bước xác nhận (thay quyết định ở 1.0.14) | Người dùng muốn "ấn tải lên là lên luôn" |
+| Giữ nguyên byte PDF theo revision thay vì dựng lại hay sửa byte | PDF mang thời điểm tạo và mã ngẫu nhiên nên MD5 đổi mỗi lần dựng; sửa byte hỏng ở lô lớn và đụng file xuất tay |
+| Cache kiểm bằng manifest cỡ và SHA-256, chỉ file thường | Không gửi file ngoài lô hay file hỏng chỉ vì đúng tên |
+| Thư mục đã nhớ gắn với tài khoản | Không có bước xác nhận nên tài khoản khác không được dùng nhầm thư mục của người trước |
+| Không có thư mục mặc định trong app | Chưa chọn thì không gửi đi đâu |
+| Cảnh báo mềm không chặn tải, chỉ hiện trong tiến trình và kết quả; lý do chặn thật vẫn chặn | Giữ một lần bấm mà không bỏ kiểm tra lô |
+| Thử lại lô đã đổi thì báo, không tự gửi bản mới | Nút chính là nơi chủ động gửi bản mới |

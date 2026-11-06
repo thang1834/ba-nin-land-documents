@@ -95,6 +95,8 @@ public actor BatchStore {
 
     public func exportsDir(batchID: UUID) -> URL { folder(batchID).appendingPathComponent("exports") }
 
+    public func driveCacheDir(batchID: UUID) -> URL { folder(batchID).appendingPathComponent("drive-cache") }
+
     // MARK: Đọc và khôi phục
 
     /// Đọc mọi lô, dọn file thừa, hoàn tất các lần xóa dở.
@@ -572,7 +574,7 @@ public actor BatchStore {
     public func markExported(_ id: UUID, revision: Int, at date: Date = Date()) throws -> Batch {
         var batch = try load(id)
         // Xuất lại theo cách dựng mới tạo ra file khác cùng revision: bản trên Drive không còn là bản này.
-        if batch.exportUsesOldLayout { batch.uploadedRevision = nil }
+        if batch.exportUsesOldLayout, batch.uploadedLayout != PaperFit.layoutVersion { batch.uploadedRevision = nil }
         batch.exportedAt = date
         batch.exportedRevision = revision
         batch.exportedLayout = PaperFit.layoutVersion
@@ -580,10 +582,12 @@ public actor BatchStore {
         return batch
     }
 
-    public func markUploaded(_ id: UUID, revision: Int, at date: Date = Date()) throws -> Batch {
+    /// `layout` là cách dựng của đúng các PDF đã gửi; nil khi không biết.
+    public func markUploaded(_ id: UUID, revision: Int, layout: Int? = nil, at date: Date = Date()) throws -> Batch {
         var batch = try load(id)
         batch.driveUploadedAt = date
         batch.uploadedRevision = revision
+        batch.uploadedLayout = layout
         try commit(&batch, touch: false)
         return batch
     }

@@ -577,10 +577,12 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P7A-T06 | Đăng nhập Google thật, chọn thư mục qua Picker | Lấy được token, hiện đúng tài khoản và thư mục |
 | P7A-T07 | Tải file giả vào thư mục TEST trên Drive thật | Đúng thư mục, MD5 khớp, chạy lại không trùng; ghi rõ `drive.file` thấy được file của người khác không |
 | P7A-T08 | Tải một lô thật | Người dùng xác nhận trên Drive |
-| P7A-T09 | Chọn hoặc đổi thư mục trong bước xác nhận | Đích, lô và revision chốt khi xác nhận; hủy, lỗi hay khác tài khoản không gửi và không đổi gì |
+| P7A-T09 | Chọn hoặc đổi thư mục | Lô và revision chốt lúc bấm; hủy, lỗi hay khác tài khoản không gửi và không đổi gì |
 | P7A-T10 | Tải trực tiếp vào thư mục chọn | Parent đúng ID đã xác nhận, không tạo thư mục con, so trùng và tiếp tục tải theo đúng parent |
+| P7A-T11 | Một lần bấm trên lô chưa xuất, lô vừa sửa, bấm lại, Thử lại | Gửi không cần Xuất lô, cùng revision đúng byte cũ, không đánh dấu đã xuất |
+| P7A-T12 | Chưa chọn thư mục, đích mất quyền, đổi tài khoản | Không gửi vào thư mục chưa chọn hay của tài khoản khác; chọn xong đi tiếp, Hủy là dừng |
 
-**DoD:** P7A-T01..10 PASS.
+**DoD:** P7A-T01..12 PASS.
 
 ---
 

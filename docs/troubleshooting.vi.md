@@ -69,8 +69,9 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 ## Không tải được lên Drive
 
 - **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
-- **Không có quyền ghi hoặc không thấy thư mục:** trong bước xác nhận, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
+- **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
 - **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
+- **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
 - **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing.
 - **Mất mạng:** nhấn Thử lại, app đi tiếp từ chỗ dừng và không tạo file trùng.
 
@@ -97,6 +98,7 @@ Mức quyền trong Cài đặt:
 | Lô đang làm | `~/Library/Application Support/SmartDocScanner/Batches` |
 | Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
+| PDF đã tải lên Drive, giữ để tải lại không trùng | Trong thư mục của lô, xóa cùng lô |
 | Thư mục Drive đang nhớ, tài khoản | Cài đặt của app |
 | Thư mục nhận từ Finder | `~/Documents/SmartDoc/Nhận từ iPhone` |
 | Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |

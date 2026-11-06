@@ -996,3 +996,58 @@ Không cài, không mở, không khởi động lại, không gửi gì lên Dri
 Đã kiểm trên Drive mô phỏng. Hai thư mục cùng tên nhưng khác ID nhận đúng file theo lựa chọn. Thư mục ngày có sẵn bên dưới không được dùng làm đích hoặc dùng để so trùng. Nhập lại cùng đích không tạo bản sao. Bản bị gián đoạn không nối nhầm phiên sang đích mới. Kiểm thư mục chỉ đọc, Hủy, đổi tài khoản, trả về thiếu parent và lô đổi sau lúc mở xác nhận. Đã bấm các nút của cửa sổ SmartDoc với lô giả hai PDF. Thử lại từ bảng kết quả mở đúng lô và đích của lượt lỗi dù đang xem lô khác hoặc cài đặt đích đã đổi. Không gửi file, đổi quyền hay đổi thư mục trong Drive thật.
 
 Tám file mã của luồng chọn và tải trùng snapshot đã kiểm. 478 ca trong 69 suite lõi ở snapshot có thêm 7 ca riêng, 10/10 ca mô hình/giao diện độc lập, build Debug thành công. Bốn tệp release trùng ứng viên ký và 14 mục kiểm gói đều qua trên mỗi nơi. Bộ cập nhật từ app trên máy nhận gói, SHA portable `3f33b8718bb482c1e99de55d9435ce8f550f4d70ea62f0909b0b2aa34c4a4b7a`. Bản cài khi bàn giao là 1.0.13.
+
+## Claude — API tải Drive một lần bấm, báo sớm để viết ca test
+
+Đang làm cho 1.0.15. **Thay phần `draft`/`confirmUpload` của 1.0.14:** bước xác nhận bị bỏ, một lần bấm là gửi. Tên dưới đây là cam kết, đổi gì tôi sẽ ghi lại ở đây.
+
+**Phát hiện quan trọng khi đo:** dựng lại cùng nguồn cho PDF khác byte ở đúng 3 vùng: `CreationDate`, `ModDate`, `/ID`. Không xử lý thì MD5 đổi mỗi lần bấm và chống trùng của Drive hỏng: Thử lại sau lỗi giữa chừng sẽ thành xung đột.
+
+**Đổi theo góp ý của Codex:** bỏ hẳn việc sửa byte PDF; xref của lô lớn đẩy Info ra ngoài vùng tìm và nó đụng cả file xuất tay. `PDFComposer` giữ nguyên. Thay bằng cache từng byte theo revision, xem dưới.
+
+**Lõi:**
+
+```swift
+BatchExporter.render(batch: Batch, store: BatchStore, into: URL, progress: (@Sendable (Double) -> Void)?) async throws -> [URL]
+    // dùng chung với export, chặn theo check(), nhận hủy Task, không đụng thư mục xuất, không markExported
+BatchExporter.uploadFiles(batch: Batch, store: BatchStore, progress: (@Sendable (Double) -> Void)?) async throws -> [URL]
+    // cache từng byte ở `store.driveCacheDir(batchID:)/r<revision>-l<layout>/{manifest.json, files/}`, không đụng `exportsDir`.
+    // Manifest ghi tên, cỡ, SHA-256 lúc dựng. Dùng lại khi mọi thứ là thư mục/file thường theo `lstat`, đúng danh sách,
+    // đúng cỡ và hash, đọc bằng `O_NOFOLLOW`. Sai thì gỡ và dựng lại. Dựng vào `.tmp-*` rồi đổi tên nguyên tử.
+DriveUploadPlan.problem(batch: Batch?) -> DriveUploadProblem?   // bỏ tham số files, so batch.id và batch.revision
+DriveUploadProblem: bỏ .filesChanged
+Batch.uploadedLayout: Int?                                      // isUploaded không còn bị exportUsesOldLayout chặn nếu bản tải dùng layout mới
+```
+
+**App, `DriveManager`:**
+
+```swift
+var chosenFolderID: String?      // chỉ giá trị người dùng đã chọn; bỏ defaultFolderID
+var folderName: String?          // tên đã nhớ, hiện ở menu
+func requestUpload()             // một lần bấm
+func changeFolder()              // menu phụ cạnh nút, chỉ đổi đích, không gửi
+func cancelDraft(); func cancel(); func retry()
+enum UploadPhase { case checking, rendering(Double), sending }
+@Published var phase: UploadPhase?
+@Published var warnings: [String]   // cảnh báo mềm của lượt đang chạy; Result.warnings giữ lại cho sheet kết quả
+struct UploadDraft { batchID: UUID?; batchName: String?; account; status: .needsFolder | .picking; message }  // chỉ dùng khi phải chọn thư mục
+```
+`confirmUpload()` và trạng thái `.ready/.checking` của draft bị bỏ. `DriveBackend` giữ nguyên.
+
+**Luồng `requestUpload()`:** chốt lô và revision, `BatchExporter.check`: blockers thì báo và dừng; warnings không hỏi gì, hiện trong tiến trình và kết quả. Chưa đăng nhập thì đăng nhập rồi đi tiếp. Chưa chọn thư mục thì mở Picker ngay, chọn xong đi tiếp, Hủy là dừng. Có thư mục: `verify` → dựng PDF vào staging → so revision → `upload`.
+
+**Quy tắc:**
+- Không bao giờ gửi vào thư mục người dùng chưa chọn. `verify` không được gọi khi `chosenFolderID` nil.
+- Thư mục gắn tài khoản qua `driveFolderAccount`. `chosenFolderID` trả nil nếu tài khoản hiện tại khác. Thư mục từ 1.0.14 chưa có trường này vẫn dùng được, `signOut` gắn nó với tài khoản đang đăng xuất, và lần gửi đầu cũng gắn. Thử lại mà đổi tài khoản thì hỏi chọn thư mục, không gửi.
+- Đích không dùng được: hiện lý do và nút chọn lại, không tự mở trình duyệt; chọn xong đi tiếp đúng lô đã chốt.
+- `folderID` ghi khi bắt đầu gửi. Riêng `changeFolder()` ghi ngay vì đó là việc người dùng chủ động làm.
+- Cache PDF nằm trong thư mục lô nên xóa cùng lô và không vào Time Machine. Chỉ giữ revision mới nhất đã tải. Giữ lại sau khi xong là có chủ ý, để bấm lại ra `alreadyThere`.
+- `exportedAt`, `exportedRevision`, thư mục xuất và Finder không bị đụng.
+- `noteUploaded` chỉ khi `report.isComplete` **và** revision hiện tại vẫn bằng `plan.revision`.
+- `isUploading` bật ngay từ lúc bấm nên bấm đúp không chạy hai lượt. Hủy có tác dụng ở cả bước kiểm và dựng PDF.
+- `retry()` giữ đúng lô và thư mục, không hỏi lại. Lô đã xóa hay đã đổi revision: báo, không gửi; lô đã đổi thì người dùng bấm nút chính để gửi bản mới.
+- Nút Tải lên Drive bật khi có lô, không cần `exportedAt`.
+
+**Giới hạn cần biết:** lô đã tải bằng 1.0.14 không có cache, nên bấm lại vào cùng thư mục sẽ dựng file mới và báo trùng tên khác nội dung, không ghi đè. Nếu cache bị xóa tay cũng vậy.
+
+**Đề xuất ca test của Codex:** hai lần `uploadFiles` cùng byte, cả lô nhiều trang; lỗi giữa chừng rồi Thử lại phải ra `alreadyThere`; bấm đúp; hủy khi đang dựng; sửa lô trong lúc dựng và trong lúc gửi; chưa chọn thư mục; đích mất quyền rồi chọn lại; bấm khi có warnings không hỏi gì; không còn `.tmp-*` sau mọi đường thoát.

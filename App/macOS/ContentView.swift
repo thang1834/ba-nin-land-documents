@@ -123,6 +123,24 @@ struct SidebarActions: View {
         }
     }
 
+    /// Bấm là tải ngay; mũi tên để đổi thư mục trước khi gửi.
+    private var uploadAction: some View {
+        Menu {
+            if let name = drive.folderName { Text("Đang dùng: \(name)") }
+            Button(drive.chosenFolderID == nil ? "Chọn thư mục Drive…" : "Đổi thư mục Drive…") { drive.changeFolder() }
+        } label: {
+            Label {
+                Text("Tải lên Drive")
+            } icon: {
+                Image(systemName: "icloud.and.arrow.up").frame(width: 18)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } primaryAction: {
+            drive.requestUpload()
+        }
+    }
+
     var body: some View {
         VStack(spacing: 6) {
             action("Lô mới", "plus") { model.newBatch() }
@@ -131,8 +149,8 @@ struct SidebarActions: View {
                 .disabled(model.isImporting || model.updateInProgress)
             action("Xuất lô", "square.and.arrow.up") { model.exportCurrent() }
                 .disabled(model.currentBatch == nil || model.isExporting || drive.isUploading)
-            action("Tải lên Drive", "icloud.and.arrow.up") { drive.requestUpload() }
-                .disabled(model.currentBatch?.exportedAt == nil || drive.isUploading || model.isExporting)
+            uploadAction
+                .disabled(model.currentBatch == nil || drive.isUploading || model.isExporting)
             action("Cập nhật", "arrow.down.circle") { updater.check() }
         }
         .buttonStyle(.bordered)

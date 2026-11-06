@@ -100,15 +100,15 @@ App không cho xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận.
 
 ## Tải lên Drive
 
-Sau khi Xuất lô, nhấn **Tải lên Drive** ở thanh bên trái. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi.
+Nhấn **Tải lên Drive** ở thanh bên trái là lô được gửi luôn, không cần Xuất lô trước và không phải xác nhận thêm. App tự dựng PDF từ bản mới nhất của lô.
 
-Trước khi gửi, app hiện số file, tài khoản và thư mục đích:
+- **Lần đầu:** app mở trình duyệt để đăng nhập Google và chọn thư mục. Chọn xong app tự tải tiếp; hủy thì không gửi gì.
+- **Đổi thư mục:** nhấn mũi tên cạnh nút, chọn **Đổi thư mục Drive**. Việc này chỉ đổi thư mục, chưa gửi gì.
+- **Thư mục được nhớ theo tài khoản.** Đăng nhập tài khoản khác thì phải chọn thư mục mới.
 
-- Chưa có thư mục, hoặc muốn đổi: nhấn **Chọn thư mục** hay **Đổi thư mục** rồi chọn trong trang Google. Nhớ chọn đúng tài khoản đang hiện; chọn bằng tài khoản khác sẽ không đổi gì.
-- Đồng ý thì nhấn **Tải lên**. Thư mục này được nhớ cho lần sau.
-- Nhấn **Hủy** thì không gửi gì và thư mục cũ giữ nguyên.
+Lô chưa có tên, trùng số seri, chưa có GCN hoặc đang đọc số seri thì app báo lý do và không gửi. Cảnh báo như thiếu GT không chặn việc tải, app hiện trong kết quả.
 
-PDF nằm ngay trong thư mục đã chọn, app không tạo thư mục con. File trên máy được giữ nguyên.
+PDF nằm ngay trong thư mục đã chọn, app không tạo thư mục con. **Xuất lô** vẫn dùng khi cần file trên máy; tải lên không đụng tới bản đã xuất.
 
 | Kết quả | Ý nghĩa |
 | --- | --- |
@@ -117,7 +117,7 @@ PDF nằm ngay trong thư mục đã chọn, app không tạo thư mục con. Fi
 | Trùng tên khác nội dung | Chưa tải, không ghi đè. Hãy xem file nào đúng |
 | Lỗi | Nhấn Thử lại, app đi tiếp từ chỗ dừng |
 
-Nếu sửa hồ sơ sau khi xuất, hãy Xuất lô lại rồi mới tải lên.
+Nếu sửa hồ sơ, chỉ cần nhấn Tải lên Drive lại. Tên trùng với file cũ trên Drive sẽ báo trùng tên khác nội dung, app không ghi đè.
 
 ## Kiểm tra lô cũ
 

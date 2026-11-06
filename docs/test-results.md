@@ -227,6 +227,34 @@ Trên code cũ bộ này đỏ 30 lỗi; 7 đột biến đều bị bắt, gồ
 
 **Chưa kiểm:** không bấm **Mở lô** vì mở hộp thoại, không xuất thành công vì Finder nhảy lên trước, không chạm Drive thật. Lệnh của ba đường này giữ nguyên từ toolbar. Ảnh tại `review-tests/ui-1.0.11/`; `cacheDisplay` không chụp được hàng trong danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống, số hàng đã kiểm qua bảng.
 
+## Tải Drive một lần bấm (1.0.15)
+
+Chỉ dùng Drive giả và `DriveBackend` giả, PDF dựng thật từ ảnh giả.
+
+| Trường hợp | Kết quả |
+| --- | --- |
+| Một lần bấm trên lô hợp lệ chưa xuất | Gửi ngay, không đánh dấu đã xuất, không đụng thư mục xuất, không mở Finder |
+| Bấm lại, Thử lại cùng revision | Đúng byte cũ, Drive báo đã có; lỗi giữa chừng rồi Thử lại vẫn hoàn tất |
+| Lô vừa sửa | PDF mới |
+| Lô nhiều trang | Giữ đúng byte |
+| Chưa chọn thư mục | Hỏi chọn, chọn xong tải tiếp, Hủy là dừng, không đoán thư mục |
+| Đích mất quyền | Báo lý do, chọn lại, tải tiếp đúng lô đã chốt |
+| Lý do chặn thật | Báo, không gửi |
+| Thiếu GT và các cảnh báo mềm | Không hỏi, vẫn gửi, hiện trong kết quả |
+| Bấm đúp, hủy khi kiểm, đăng xuất giữa chừng | Không chạy trùng, không gửi |
+| Lô đổi trước khi gửi hoặc trong lúc gửi | Không gửi, hoặc không ghi đã tải |
+| Tài khoản khác sau khi đăng xuất, Thử lại sau khi đổi tài khoản | Không dùng thư mục của tài khoản trước |
+| Thư mục từ 1.0.14 chưa gắn tài khoản | Vẫn dùng được, sau đăng xuất thì gắn với tài khoản cũ |
+| Cache thiếu file, file rỗng, bị sửa, thừa file, manifest hỏng | Dựng lại, không gửi file hỏng |
+| Symlink ở file, thư mục khóa hay thư mục gốc của cache | Không đi theo, không gửi file ngoài lô, không dọn qua link |
+| File khác trong thư mục `exports` | Không bị đụng |
+
+**Đã thử rồi bỏ:** sửa ngày và `/ID` trong byte PDF. Lô dài có object Info cách cuối file hơn 10 KB nên không sửa được, và cách này đổi cả file xuất tay.
+
+**Chưa kiểm:** Google Picker thật, Google Drive thật. Lô đã tải bằng 1.0.14 không có cache nên bấm lại sẽ báo trùng tên khác nội dung.
+
+**Một lần đỏ không tái hiện:** `theSameRevision…` từng đỏ ở lần bấm thứ hai trên bản cache đầu. Trên code cuối, cả hai thứ tự OCR đều qua, bộ này được chạy nhiều lượt. Không xác định được nguyên nhân.
+
 ## Chọn thư mục Drive (1.0.14)
 
 Chỉ dùng Drive giả và `DriveBackend` giả: không mạng, không Keychain, không trình duyệt, không đổi cấu hình thật.

@@ -16,13 +16,11 @@ public struct DriveDestination: Codable, Equatable, Sendable {
 public enum DriveUploadProblem: LocalizedError, Equatable {
     case batchGone
     case batchChanged
-    case filesChanged
 
     public var errorDescription: String? {
         switch self {
         case .batchGone: return "Không còn lô này."
-        case .batchChanged: return "Lô đã thay đổi. Hãy Xuất lô lại rồi tải lên."
-        case .filesChanged: return "Các file đã xuất đã thay đổi. Hãy Xuất lô lại rồi tải lên."
+        case .batchChanged: return "Lô vừa thay đổi. Hãy nhấn Tải lên Drive để gửi bản mới nhất."
         }
     }
 }
@@ -41,11 +39,10 @@ public struct DriveUploadPlan: Equatable, Sendable {
         self.files = files
     }
 
-    /// Đối chiếu với trạng thái hiện tại. Nil là còn đúng như lúc xem.
-    public func problem(batch: Batch?, files current: [URL]) -> DriveUploadProblem? {
+    /// Đối chiếu với trạng thái hiện tại. Nil là PDF vẫn đúng với lô.
+    public func problem(batch: Batch?) -> DriveUploadProblem? {
         guard let batch, batch.id == batchID else { return .batchGone }
-        guard batch.exportedRevision == revision, !batch.changedSinceExport else { return .batchChanged }
-        return current == files ? nil : .filesChanged
+        return batch.revision == revision ? nil : .batchChanged
     }
 }
 
