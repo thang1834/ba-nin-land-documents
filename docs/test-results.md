@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 344 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 365 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -28,6 +28,21 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 - Theo dạng seri: chỉ tiền tố hai chữ được tự đặt. Tiền tố một chữ (63 hồ sơ) luôn cần xác nhận.
 - 0 sai trên 100 vẫn cho phép tỷ lệ sai thật tới khoảng 3%. Quy tắc được chọn sau khi nhìn dữ liệu, nên chưa phải kiểm chứng độc lập.
 - Số đo trên PDF đã qua CamScanner, không phải bản quét trực tiếp.
+
+### Mẫu bìa dọc, số 2 chữ 8 số ở chân trái
+
+Bản 1.0.8 chặn cả bìa thật của mẫu này, vì bìa có sẵn các chữ như thửa đất, diện tích. Bản 1.0.9 nhận bằng bố cục: QR trên cùng, tiêu đề, số ở chân trái.
+
+| Trên 192 GCN | 1.0.8 | 1.0.9 |
+| --- | --- | --- |
+| Tự đặt | 100, sai 0 | 106, sai 0 |
+| Gợi ý | 63, đúng 58 | 66, đúng 61 |
+| Nhập tay | 29 | 20 |
+| Mẫu 2 chữ 8 số tự đặt | 0/9 | 6/9, 3 còn lại là gợi ý hoặc nhập tay |
+| Bìa bị coi là trang nội dung | 16 | 7 |
+| Trang nội dung đặt nhầm làm bìa | 0/192 tự đặt | 0/192 tự đặt, 0/192 nhận là bìa dọc |
+
+Codex đo độc lập trên 193 GCN: 107 tự đặt đều đúng, 66 gợi ý với 61 trùng, 20 nhập tay, 193/193 trang nội dung bị chặn. Tên đã xác nhận không bị thay. 0 sai trên 106 vẫn cho phép tỷ lệ sai thật khoảng 3%. Mẫu mới chỉ có 9 hồ sơ nên chưa đủ để kết luận tỷ lệ riêng.
 
 ### Quét ngược trang (trang nội dung nằm đầu)
 

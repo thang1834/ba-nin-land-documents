@@ -199,8 +199,13 @@ struct StatusBadge: View {
     @ViewBuilder private var icon: some View {
         switch record.serialStatus {
         case .pending: ProgressView().controlSize(.small).help("Đang đọc số seri")
-        case .auto: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).help("Tự đặt tên")
-        case .confirmed: Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).help("Đã xác nhận")
+        // Hai trạng thái cùng một dấu tích vì đều đã có tên; khác nhau ở mô tả và trợ năng.
+        case .auto:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                .help("Tự đặt tên").accessibilityLabel("Tự đặt tên")
+        case .confirmed:
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                .help("Đã xác nhận").accessibilityLabel("Đã xác nhận")
         case .suggested: Image(systemName: "questionmark.circle.fill").foregroundStyle(.orange).help("Chờ xác nhận tên")
         case .missing: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help("Chưa có tên")
         }
@@ -379,7 +384,7 @@ struct BatchView: View {
             if unnamed > 0 {
                 Label("Cần xử lý tên: \(unnamed)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
             } else if awaiting == 0 {
-                Label("Đã có đủ tên", systemImage: "checkmark.circle").foregroundStyle(.green)
+                Label("Đã có đủ tên", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
         }
         .font(.callout)
@@ -548,20 +553,25 @@ struct CaseDetailView: View {
         return pages.indices.contains(pageIndex) ? pages[pageIndex] : nil
     }
 
+    /// Dòng trạng thái đứng riêng để thông báo dài xuống dòng mà không làm lệch hàng nhập tên.
     private func serialBar(_ record: CaseRecord) -> some View {
-        HStack(spacing: 10) {
-            StatusBadge(record: record)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(statusText(record)).font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(statusText(record))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .center, spacing: 10) {
+                StatusBadge(record: record)
                 TextField("Số seri, ví dụ AB 123456", text: $serialText)
                     .textFieldStyle(.roundedBorder)
                     .font(.title3.monospaced())
                     .focused($serialFocused)
                     .onSubmit { model.setSerial(serialText, for: record) }
+                Button(record.serialStatus == .suggested ? "Xác nhận" : "Lưu tên") { model.setSerial(serialText, for: record) }
+                    .keyboardShortcut(record.serialStatus == .suggested ? .defaultAction : nil)
+                    .disabled(serialText.isEmpty || (record.serial?.description == serialText && record.serialStatus.isNamed))
             }
-            Button(record.serialStatus == .suggested ? "Xác nhận" : "Lưu tên") { model.setSerial(serialText, for: record) }
-                .keyboardShortcut(record.serialStatus == .suggested ? .defaultAction : nil)
-                .disabled(serialText.isEmpty || (record.serial?.description == serialText && record.serialStatus.isNamed))
         }
         .padding(12)
     }

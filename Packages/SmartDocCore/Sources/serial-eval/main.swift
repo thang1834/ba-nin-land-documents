@@ -25,6 +25,7 @@ for dir in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.
 
 var swappedAuto = 0, swappedAutoWrong = 0, swappedTotal = 0, swappedFlagged = 0
 var coverFlagged = 0
+var portraitCovers = 0, swappedPortrait = 0
 var coverMarkers: [Int: Int] = [:], innerMarkers: [Int: Int] = [:]
 var innerAutoPrefixes: [String: Int] = [:]
 struct Row { let candidates: [SerialCandidate]; let truth: Serial; let complete: Bool; let batch: String; let pattern: String; let status: SerialStatus; let correct: Bool; let inCandidates: Bool; let topVotes: Int; let candidateCount: Int; let singleLetter: Bool }
@@ -49,6 +50,8 @@ for item in items {
             if images.count > 1 { inner = SerialReader().read(image: images[1]) }
             lock.lock()
             if r.isContentPage { coverFlagged += 1 }
+            if r.isPortraitCover { portraitCovers += 1 }
+            if inner?.isPortraitCover == true { swappedPortrait += 1 }
             coverMarkers[r.contentMarkers, default: 0] += 1
             if let inner {
                 swappedTotal += 1
@@ -103,5 +106,6 @@ for v in 2...5 {
 print("\nquét ngược trang (trang nội dung nằm đầu):")
 print("  đánh giá \(swappedTotal) | tự đặt \(swappedAuto) | trong đó sai \(swappedAutoWrong)")
 print("  trang nội dung bị nhận ra: \(swappedFlagged)/\(swappedTotal) | bìa bị nhận nhầm là nội dung: \(coverFlagged)/\(rows.count)")
+print("  nhận là bìa dọc: bìa \(portraitCovers)/\(rows.count) | trang nội dung \(swappedPortrait)/\(swappedTotal)")
 print("  số dấu hiệu trên bìa:", coverMarkers.sorted { $0.key < $1.key }, "| trên trang nội dung:", innerMarkers.sorted { $0.key < $1.key })
 print("  tiền tố của ca còn tự đặt:", innerAutoPrefixes.sorted { $0.key < $1.key })
