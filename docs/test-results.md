@@ -207,6 +207,26 @@ Test lõi đều PASS: file riêng, đúng thứ tự và độ xoay; khác lô;
 
 Trên app với file giả, bản chạy riêng: nút Dùng GT ở bước 2 chép đủ 2 trang vào hồ sơ mới, tên file khác bản gốc, ghi nguồn, quay về bước quét hồ sơ mới. Bản 1.0.3 đã đóng gói chưa bấm thử trong giao diện.
 
+## Lệnh ở thanh bên (1.0.11)
+
+Nguyên nhân nút »: `.labelStyle(.titleAndIcon)` trên cả `NavigationSplitView` làm nút thu thanh bên của hệ thống hiện chữ, không đủ chỗ cạnh ba nút cửa sổ. Trên 1.0.10 ở cửa sổ 1180×620, cả bốn lệnh vẫn hiện, thứ bị đẩy vào » là nút thu thanh bên.
+
+`review-tests/AppSidebarActionsTests.swift`, cửa sổ thật có toolbar, trong suốt, không lấy focus, dữ liệu giả:
+
+| Trường hợp | Kết quả |
+| --- | --- |
+| Cửa sổ 1180, 1280, 1600 với thanh bên 170 và 200 | Không có », nút thu thanh bên hiện trực tiếp, không còn bốn lệnh trên toolbar |
+| Ẩn thanh bên rồi mở lại | Nút hệ thống vẫn hiện khi ẩn, mở lại được |
+| Thanh bên 170, 185, 200 ở chiều cao 620 | Đủ 5 nút, không cắt chữ, nút cao 28 pt, cần tối đa 148 pt chiều ngang, danh sách còn ít nhất 300 pt |
+| 42 hàng, cuộn tới hàng cuối | Nút không đổi, hàng cuối đọc trọn phía trên vùng nút |
+| Chưa chọn lô, lô kiểm tra, chưa xuất, đã xuất, đang xuất, đang tải lên | Bật tắt đúng điều kiện cũ |
+| Bấm nút đang tắt | Không chạy lệnh |
+| Bấm Xuất lô, Tải lên Drive, Cập nhật, Lô mới | Đúng lệnh cũ, giữ lô đang chọn; Lô mới tự chọn lô vừa tạo |
+
+Trên code cũ bộ này đỏ 30 lỗi; 7 đột biến đều bị bắt, gồm đặt lại kiểu nhãn trên split view, bỏ từng điều kiện tắt, đổi lệnh, chữ quá dài, đưa nút vào lại vùng cuộn.
+
+**Chưa kiểm:** không bấm **Mở lô** vì mở hộp thoại, không xuất thành công vì Finder nhảy lên trước, không chạm Drive thật. Lệnh của ba đường này giữ nguyên từ toolbar. Ảnh tại `review-tests/ui-1.0.11/`; `cacheDisplay` không chụp được hàng trong danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống, số hàng đã kiểm qua bảng.
+
 ## Tải lên Drive
 
 Đã chạy với máy chủ giả trong bộ nhớ: tạo và dùng lại thư mục ngày, chống trùng, xung đột, rớt mạng, mất phản hồi, 429, 503, phiên hết hạn, tắt app giữa chừng, token hết hạn, thiếu quyền, hết dung lượng, MD5 sai. Đều PASS.

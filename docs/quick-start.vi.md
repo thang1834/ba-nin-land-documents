@@ -88,7 +88,7 @@ Hồ sơ có tiền tố một chữ, ví dụ `Q 123456`, luôn cần xác nh�
 
 ## Xuất lô
 
-Nhấn **Xuất lô**. App ghi thư mục và ZIP cùng tên lô vào `Documents/SmartDoc`, ví dụ:
+Nhấn **Xuất lô** ở thanh bên trái. App ghi thư mục và ZIP cùng tên lô vào `Documents/SmartDoc`, ví dụ:
 
 ```text
 6.11.26am/AB 123456-GCN.pdf
@@ -100,7 +100,7 @@ App không cho xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận.
 
 ## Tải lên Drive
 
-Sau khi Xuất lô, nhấn **Tải lên Drive**. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi và chọn thư mục đích. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
+Sau khi Xuất lô, nhấn **Tải lên Drive** ở thanh bên trái. Lần đầu app mở trình duyệt để đăng nhập Google; hãy chọn tài khoản có quyền ghi và chọn thư mục đích. App hỏi lại số file, thư mục và tài khoản trước khi gửi.
 
 PDF được tải rời vào thư mục ngày, ví dụ lô `5.11.26pm` vào `scan an duc / 5/11`. File trên máy được giữ nguyên.
 
@@ -119,4 +119,4 @@ Kéo ZIP hoặc thư mục vào cửa sổ app. App báo thiếu cặp, tên sai
 
 ## Cập nhật app
 
-Nhấn **Cập nhật app** trên thanh công cụ. Dữ liệu lô không bị ảnh hưởng.
+Nhấn **Cập nhật** ở thanh bên trái. Dữ liệu lô không bị ảnh hưởng.

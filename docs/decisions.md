@@ -57,3 +57,5 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Bìa đổi thì bỏ tên đọc từ bìa cũ, giữ tên đã xác nhận | Tên tự đọc phụ thuộc bìa; tên người dùng nhập thì không |
 | Dùng lại GT bằng cách chép thành file riêng | Hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng; mỗi hồ sơ xuất GT riêng |
 | Dùng lại GT không hỏi lại, nhưng mở GT và ghi rõ nguồn | Một người nhiều GCN cần nhanh; gắn nhầm căn cước phải nhìn thấy được và bỏ được |
+| Năm lệnh chính nằm cố định ở cuối thanh bên, tách khỏi danh sách cuộn | Người dùng muốn thấy thẳng, không phải mở menu; danh sách dài không đẩy nút đi |
+| Kiểu nhãn `.titleAndIcon` đặt trong từng cột, không đặt trên `NavigationSplitView` | Đặt trên cả split view thì nút thu thanh bên của hệ thống hiện chữ, quá rộng và bị đẩy vào nút » |

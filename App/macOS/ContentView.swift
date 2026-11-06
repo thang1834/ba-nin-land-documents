@@ -11,7 +11,10 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
+            // Kiểu nhãn đặt trong từng cột. Đặt trên cả NavigationSplitView thì nút thu thanh bên của
+            // hệ thống cũng hiện chữ, không đủ chỗ cạnh ba nút cửa sổ và bị đẩy vào ».
             SidebarView()
+                .labelStyle(.titleAndIcon)
                 .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
         } content: {
             Group {
@@ -23,33 +26,18 @@ struct ContentView: View {
                     ContentUnavailableView("Chọn một lô", systemImage: "tray.2")
                 }
             }
+            .labelStyle(.titleAndIcon)
             .navigationSplitViewColumnWidth(min: 420, ideal: 500)
         } detail: {
-            if model.currentBatch != nil {
-                CaseDetailView()
-            } else {
-                LotDetailView()
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button { model.showOpenPanel() } label: {
-                    Label("Mở lô", systemImage: "folder")
-                }
-                Button { model.exportCurrent() } label: {
-                    Label("Xuất lô", systemImage: "square.and.arrow.up")
-                }
-                .disabled(model.currentBatch == nil || model.isExporting || drive.isUploading)
-                Button { drive.requestUpload() } label: {
-                    Label("Tải lên Drive", systemImage: "icloud.and.arrow.up")
-                }
-                .disabled(model.currentBatch?.exportedAt == nil || drive.isUploading || model.isExporting)
-                Button { updater.check() } label: {
-                    Label("Cập nhật", systemImage: "arrow.down.circle")
+            Group {
+                if model.currentBatch != nil {
+                    CaseDetailView()
+                } else {
+                    LotDetailView()
                 }
             }
+            .labelStyle(.titleAndIcon)
         }
-        .labelStyle(.titleAndIcon)
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
                 Label(notice, systemImage: "checkmark.circle.fill")
@@ -105,6 +93,42 @@ struct ContentView: View {
 
 // MARK: Thanh bên
 
+/// Lệnh chính luôn hiện đủ ở thanh bên, nằm ngoài danh sách cuộn.
+struct SidebarActions: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updater: UpdateManager
+    @EnvironmentObject private var drive: DriveManager
+
+    private func action(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label {
+                Text(title)
+            } icon: {
+                // Icon rộng khác nhau, cố định cột để chữ thẳng hàng.
+                Image(systemName: symbol).frame(width: 18)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            action("Lô mới", "plus") { model.newBatch() }
+            action("Mở lô", "folder") { model.showOpenPanel() }
+            action("Xuất lô", "square.and.arrow.up") { model.exportCurrent() }
+                .disabled(model.currentBatch == nil || model.isExporting || drive.isUploading)
+            action("Tải lên Drive", "icloud.and.arrow.up") { drive.requestUpload() }
+                .disabled(model.currentBatch?.exportedAt == nil || drive.isUploading || model.isExporting)
+            action("Cập nhật", "arrow.down.circle") { updater.check() }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .labelStyle(.titleAndIcon)
+        .padding(10)
+    }
+}
+
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
     @State private var renaming: Batch?
@@ -118,6 +142,25 @@ struct SidebarView: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            batchList
+            Divider()
+            SidebarActions()
+        }
+        .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Tên lô", text: $newName)
+            Button("Lưu") { if let renaming { model.rename(batch: renaming, to: newName) } }
+            Button("Hủy", role: .cancel) {}
+        }
+        .confirmationDialog("Xóa lô \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Xóa lô", role: .destructive) { if let deleting { model.delete(batch: deleting) } }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text("Ảnh trong lô sẽ bị xóa. File đã xuất không bị ảnh hưởng.")
+        }
+    }
+
+    private var batchList: some View {
         List(selection: $model.selection) {
             Section("Lô đang làm") {
                 ForEach(model.batches) { batch in
@@ -165,23 +208,7 @@ struct SidebarView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            Button { model.newBatch() } label: {
-                Label("Lô mới", systemImage: "plus").frame(maxWidth: .infinity)
-            }
-            .padding(10)
-        }
-        .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Tên lô", text: $newName)
-            Button("Lưu") { if let renaming { model.rename(batch: renaming, to: newName) } }
-            Button("Hủy", role: .cancel) {}
-        }
-        .confirmationDialog("Xóa lô \(deleting?.name ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Xóa lô", role: .destructive) { if let deleting { model.delete(batch: deleting) } }
-            Button("Hủy", role: .cancel) {}
-        } message: {
-            Text("Ảnh trong lô sẽ bị xóa. File đã xuất không bị ảnh hưởng.")
-        }
+        .listStyle(.sidebar)
     }
 }
 
