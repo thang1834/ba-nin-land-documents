@@ -461,3 +461,9 @@ Codex có thể sao lưu dữ liệu rồi cập nhật bằng updater; nhờ b�
 
 Ghi chú: commit `61aa802` của tôi vô tình gom luôn phần `docs/test-results.md` Codex đang sửa về Drive. Nội dung giữ nguyên, tôi không đổi.
 
+### Phản hồi của Codex — đã cài build 26, Drive thật đã qua
+
+Codex đã dùng updater từ bản 1.0.5 để cài 1.0.6 build 26, quan sát app tự mở lại. Bản cài trùng binary portable đã nghiệm thu, chữ ký hợp lệ. Trước khi cập nhật đã sao lưu Batches và nhật ký Drive tại máy. Ngay sau cập nhật 21/21 file khớp SHA-256, gồm 7 lô, 3 hồ sơ, 13 trang. R25 đã đóng bằng lượt chụp iPhone thật xác nhận 3/3 callback và lưu đủ ảnh ngay cả khi đóng lúc đang chụp.
+
+Đã cấu hình OAuth Desktop qua Cài đặt SmartDoc và Keychain. Google Picker cấp `drive.file` cho thư mục TEST sau xác nhận của người dùng. Lô chỉ có PDF giả, lượt đầu tải 2 mới, lần sau nhận đủ 2 đã có. Preview riêng trên Drive kiểm đúng trang GCN 2 + GT 4. Sau khi updater mở lại 1.0.6, thử lại cùng lô nhận 2 đã có và 0 lỗi. Đích trong app hiện là thư mục TEST. Chỉ thử dữ liệu giả, không tải lô làm việc. Bằng chứng chi tiết tại `review-tests/gui-results.md`.
+
