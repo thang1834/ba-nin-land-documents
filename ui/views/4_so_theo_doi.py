@@ -96,8 +96,12 @@ khung_bao = st.container()       # kết quả lần Lưu trước (máy hoặc 
 
 # ---- bộ lọc; góc phải: nút ↻ Đọc lại (chỉ biểu tượng, tên ở tooltip — 03/11/2026), chế độ kho thêm ↗ Mở Google Sheet
 c1, c2, c3, c4, c5 = st.columns([1, 1, 2, 1.3, 0.3], vertical_alignment='bottom')
-f_xm = c1.selectbox('Xác minh chủ', ['(tất cả)'] + T.DROPDOWNS['Xác minh chủ'])
-f_gcn = c2.selectbox('Tình trạng cấp GCN', ['(tất cả)'] + T.DROPDOWNS['Tình trạng cấp GCN'])
+# Hai ô lọc theo hồ sơ đã nộp (06/11/2026, người dùng yêu cầu; trước là Xác minh chủ / Tình trạng cấp GCN): đã nộp = có mã hồ sơ hoặc ô
+# Đã thu tương ứng đã đánh (tracker_io.da_nop_gcn / da_nop_don)
+f_gcn = c1.selectbox('Hồ sơ GCN/GT', tracker_io.LOC_NOP, key='so_loc_gcn',
+                     help='Đã nộp = có mã ở cột Hồ sơ GCN/GT hoặc Đã thu GCN = "Đã thu GCN"')
+f_don = c2.selectbox('Đơn ĐKĐĐ', tracker_io.LOC_NOP, key='so_loc_don',
+                     help='Đã nộp = có mã ở cột Đơn ĐKĐĐ hoặc Đã thu CCCD = "Đã thu CCCD"')
 f_txt = c3.text_input('Tìm Mã tờ-thửa / chủ / mã hồ sơ', help='Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã Hồ sơ GCN/GT hoặc '
                       'Đơn ĐKĐĐ. Không cần gõ dấu; dấu gộp hay dấu rời đều khớp')
 f_canh_bao = c4.checkbox('Chỉ dòng có cảnh báo')
@@ -109,14 +113,14 @@ with c5, st.container(horizontal=True, horizontal_alignment='right'):
               help='Đọc lại sổ ' + ('trên kho' if KHO else 'từ file') + '; bỏ các ô chưa lưu')
 tim_go = paths.config.khong_dau(f_txt.strip())              # gấp dấu hai phía như tracker_io.khoa_tim
 view = [r for r, khoa in zip(rows, tim)
-        if (f_xm == '(tất cả)' or r['Xác minh chủ'] == f_xm) and (f_gcn == '(tất cả)' or r['Tình trạng cấp GCN'] == f_gcn)
+        if tracker_io.khop_loc_nop(r, f_gcn, f_don)
         and (not tim_go or tim_go in khoa)
         and (not f_canh_bao or r[T.CHECK_COLUMN])]
 n_pages = max(1, (len(view) + PAGE - 1) // PAGE)
 # Phân trang ở DƯỚI bảng (03/11/2026, người dùng yêu cầu; trước là ô số "Trang (mỗi trang 500 dòng, N dòng khớp)" trên bảng): trang đọc
 # từ session_state trước khi vẽ bảng, thanh phân trang vẽ sau bảng (ô chọn key TRANG, nút ⏮ ‹ › ⏭ đổi trang trong callback). Đổi lọc /
 # ô Tìm → về trang 1 (như ô cũ: nhãn mang số dòng khớp nên đổi lọc là ô mới); trang vượt số trang (lọc bớt dòng) → trang cuối.
-loc = (f_xm, f_gcn, tim_go, f_canh_bao)
+loc = (f_gcn, f_don, tim_go, f_canh_bao)
 if st.session_state.get(LOC) != loc:
     st.session_state[LOC] = loc
     st.session_state[TRANG] = 1
