@@ -53,6 +53,14 @@ Thẻ càng nhỏ trong khung thì ảnh cắt càng ít điểm ảnh. Đưa iP
 
 Scan Documents vẫn cho ảnh nét hơn. Kích thước ảnh của camera hiện ở góc trên cửa sổ.
 
+## Tự làm rõ màu
+
+Bật **Tự làm rõ màu** ở khung quét hoặc cửa sổ camera nếu bản quét trông nhạt. Công tắc chỉ áp dụng cho lượt quét mới, trang đã lưu không tự đổi.
+
+Với trang đã lưu, mở trang rồi nhấn **Làm rõ** để bật hoặc tắt riêng trang đó. Mũi tên bên cạnh có **Làm rõ tất cả trang**, **Tắt làm rõ tất cả trang** và **Xem bản trước khi làm rõ**.
+
+Làm rõ không sửa ảnh đã lưu, chỉ áp dụng khi xem và xuất PDF, nên tắt là về như cũ. Xoay, cắt và số seri không bị ảnh hưởng. PDF có chữ thật, nét vẽ hoặc ghi chú được giữ nguyên, app báo lý do.
+
 ## Xếp nhầm trang
 
 Chọn hồ sơ, mở tab có trang nhầm, nhấn **Chuyển**:

@@ -532,3 +532,22 @@ Người dùng xác nhận đã bỏ lượt quét và yêu cầu Hủy chờ. C
 Người dùng đang tiếp dân và muốn PDF từ Quét tài liệu iPhone tự làm rõ chữ, cũng áp dụng được với Camera trên bàn. Claude phụ trách implementation và gói ứng viên. Codex thử độc lập trên dữ liệu giả và giữ nguyên phiên/lô đang làm. Không dùng ảnh chụp màn hình của người dân để tạo fixture hoặc gửi cho Claude. Trên 1.0.7 chưa có bước làm rõ màu cho trang PDF lưu/xuất. Bộ lọc OCR nội bộ chỉ giúp đọc số seri.
 
 Tại `review-tests/Fixtures/enhance-colour-sheet.jpg` có mẫu vẽ 1000×720, hai vùng sáng/tối, chữ mảnh, họa tiết hồng, mực đỏ và xanh. `review-tests/check_enhancement.py` đo độ tương phản nét, độ sáng nền và giữ màu tại vị trí cố định. Mốc ban đầu: chênh nét–nền 79,99 và 94,44/255, vùng nền sáng/tối chênh 33,66. Codex sẽ kiểm thêm nhập PDF nhiều trang, ảnh JPEG, ảnh đang cắt lại, hoàn tác và bản xuất. Chưa có kết quả đo bộ lọc mới ở mốc này.
+
+## Claude — API sớm: Tự làm rõ màu
+
+Trong working tree, chưa commit. Làm trên fixture giả, không dùng lô thật; không mở, cài hay đổi feed.
+
+**Mô hình:** không tạo file mới. `PageRecord.enhancement: PageEnhancement?` là một lựa chọn lưu trong manifest (`.color1`, nil là tắt), áp dụng lúc dựng PDF cho xem trước và xuất. File trang, `originalFile`, độ xoay, vùng cắt không đổi, nên bật tắt độc lập với crop và xoay, và OCR vẫn đọc file gốc: bật tắt không đổi `gcnVersion`, `serial`, không đọc lại tên.
+
+**Lõi:**
+- `ImageEnhancer.enhance(_ image: CGImage) -> CGImage?`: đường cong độ sáng theo chính trang, dốc tối đa 1,7, bão hòa 1,10 có thu lại để không cắt kênh, làm nét nhẹ. Tính nguyên trên CPU, cùng ảnh ra cùng kết quả.
+- `PDFContentInspector.inspect(url:)`, `inspect(data:)`, `inspect(_: CGPDFPage) -> EnhanceCheck`: `.allowed(hiddenText:)` hoặc `.blocked(EnhanceBlock)`. `EnhanceBlock`: `annotations`, `visibleText`, `vector`, `notFullPage`, `unreadable`, có `message`. Đọc luồng lệnh thật: chữ sau ảnh là chữ thật, chữ `Tr 3` là lớp ẩn, ảnh phải phủ ≥ 90% trang, tô nền trước ảnh được chấp nhận.
+- `PagePayload.enhanced() -> (page, blocked)`: bật cho lượt quét mới, trang PDF không hợp lệ được giữ nguyên.
+- `BatchStore.setEnhancement(_:batchID:caseID:kind:pageIDs:) -> EnhancementChange` với `batch`, `changed`, `blocked`. Tắt luôn được.
+- `PDFComposer.Source.page(url:rotation:enhancement:)`. Trang PDF có lớp chữ ẩn: vẽ trang gốc rồi phủ ảnh đã làm rõ lên trên, chữ vẫn tìm được. Trang bị chặn luôn vẽ nguyên PDF, kể cả khi cờ đã bật.
+- Schema: `Batch.originalsSchema = 2`, `enhancementSchema = 3`, `currentSchema = 3`. `commit` nâng theo `requiredSchema`: lô chỉ có ảnh gốc vẫn ở 2, nên 1.0.7 mở được; lô có `enhancement` lên 3 và bị 1.0.7 từ chối thay vì xuất sai lựa chọn.
+
+**Hợp đồng để test:** PDF khi tắt phải giữ nguyên dữ liệu ảnh. JPEG trang và ảnh gốc giữ nguyên byte khi bật tắt. Bật rồi tắt trả đúng PDF không làm rõ. Bật tắt tăng `revision`, không đổi tên.
+
+**Phía app, đang viết:** `AppModel.autoEnhance` (mặc định tắt, chốt theo từng lượt quét và lúc bấm chụp), `setEnhancement(_:for:...)`, `previewDocument(for:kind:enhanced:)` cho trước/sau.
+

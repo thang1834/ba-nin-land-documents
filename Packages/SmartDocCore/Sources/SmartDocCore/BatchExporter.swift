@@ -81,7 +81,7 @@ public enum BatchExporter {
             var sources: [PDFComposer.Source] = []
             for page in record.pages(kind) {
                 let url = await store.pageURL(batchID: batch.id, page: page)
-                sources.append(.page(url: url, rotation: page.rotation))
+                sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement))
             }
             let file = staged.appendingPathComponent(Naming.fileName(serial: serial, kind: kind))
             try PDFComposer.write(sources, to: file)

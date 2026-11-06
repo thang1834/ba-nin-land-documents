@@ -451,6 +451,8 @@ Người dùng yêu cầu tải lô đã xuất vào thư mục dùng chung `sca
 | P4-T20 | So đọc seri ảnh chụp thật với Scan Documents | Ghi tỷ lệ tự đặt, số đọc sai |
 | P4-T21 | Thẻ nhỏ lệch khung, Cắt theo giấy bật | Cắt sát, đủ mép, hoặc giữ toàn ảnh kèm lý do |
 | P4-T22 | Cắt lại và Về ảnh gốc trên trang đã lưu | Không chụp lại, trang và ảnh gốc còn nguyên khi lỗi |
+| P4-T23 | Tự làm rõ với PDF thật từ Quét tài liệu | Rõ hơn, giữ nền hồng và dấu đỏ, hoặc giữ nguyên kèm lý do |
+| P4-T24 | Bật tắt Làm rõ trang đã lưu, xuất PDF | File xuất đúng lựa chọn, tắt về đúng bản cũ |
 | P4-T15 | Đổi lô sau khi mở camera | Bản quét về đúng lô đã chốt |
 | P4-T16 | Bản GT về muộn sau khi đã dùng lại GT | Không tạo hồ sơ mới, không trộn GT; bản quét được giữ để xử lý |
 | P4-T17 | Chuyển trang, đổi chỗ GCN và GT | Giữ file, thứ tự, độ xoay; bìa đổi thì đọc lại; kết quả đọc cũ bị bỏ |

@@ -154,7 +154,8 @@ public final class DeskSession: ObservableObject {
             savedCount += 1
             let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
             lastCrop = page.crop
-            notice = ["Đã lưu trang \(count) của \(target.kind.rawValue).", Self.cropNote(page, kind: target.kind)]
+            notice = ["Đã lưu trang \(count) của \(target.kind.rawValue).", Self.cropNote(page, kind: target.kind),
+                      page.enhancement == nil ? nil : "Đã bật Làm rõ."]
                 .compactMap { $0 }.joined(separator: " ")
         } catch {
             pending = DeskPendingShot(page: page, target: target)

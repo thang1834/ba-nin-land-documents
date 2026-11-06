@@ -109,6 +109,10 @@ final class AppModel: ObservableObject {
     /// Đang tải lên Drive: không thay app giữa chừng.
     @Published var uploadInProgress = false
     @Published var previewVersion = 0
+    /// Chỉ áp dụng cho lượt quét mới. Trang đã lưu không tự đổi.
+    @Published var autoEnhance = UserDefaults.standard.bool(forKey: "autoEnhance") {
+        didSet { UserDefaults.standard.set(autoEnhance, forKey: "autoEnhance") }
+    }
     /// Đợt chụp trên bàn đang mở.
     @Published private(set) var desk: DeskSession?
     /// False khi kiểm thử truyền nguồn ảnh giả: không mở camera, không hỏi quyền.
@@ -123,6 +127,8 @@ final class AppModel: ObservableObject {
     private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
     private var inbox: InboxWatcher?
     private var scanRequestedAt: Date?
+    /// Lựa chọn làm rõ chốt lúc mở camera, cùng lúc với đích quét.
+    private var armedEnhance: Bool?
     /// Đích chốt lúc mở camera. Đổi lô hay đổi bước sau đó không chuyển hướng bản quét đang về.
     @Published private(set) var armed: ScanTarget?
 
@@ -145,6 +151,7 @@ final class AppModel: ObservableObject {
     /// Gọi lúc mở camera. `first` là loại giấy quét trước của hồ sơ mới.
     func noteScanRequested(first kind: DocumentKind = .gcn) {
         scanRequestedAt = Date()
+        armedEnhance = autoEnhance
         switch step {
         case .idle:
             armed = currentBatch.map { kind == .gt ? .newCaseFromGT(batchID: $0.id) : .newCase(batchID: $0.id) }
@@ -159,6 +166,7 @@ final class AppModel: ObservableObject {
 
     func cancelWaiting() {
         armed = nil
+        armedEnhance = nil
         scanRequestedAt = nil
     }
 
@@ -330,17 +338,30 @@ final class AppModel: ObservableObject {
 
     private func receive(pages: [PagePayload], sources: [URL] = []) {
         guard !pages.isEmpty else { return }
+        let enhance = armedEnhance ?? autoEnhance
         let previous = receiveChain
         pendingReceives += 1
         receiveChain = Task {
             await previous?.value
-            if let target = await target() { await commit(pages, to: target, sources: sources) }
+            let marked = enhance ? await marked(pages) : (pages, [])
+            if let target = await target() { await commit(marked.0, to: target, sources: sources, blocked: marked.1) }
             pendingReceives -= 1
         }
     }
 
+    /// Xét từng trang ngoài luồng chính. Trang không phù hợp giữ nguyên và được báo lại.
+    private func marked(_ pages: [PagePayload]) async -> ([PagePayload], [EnhanceBlock]) {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let results = pages.map { $0.enhanced() }
+                continuation.resume(returning: (results.map(\.page), results.compactMap(\.blocked)))
+            }
+        }
+    }
+
     /// `retrying` là bản lỗi đang thử lại. Lần lưu khác thành công không được đụng tới các bản lỗi.
-    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL], retrying: UUID? = nil) async {
+    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL], retrying: UUID? = nil,
+                        blocked: [EnhanceBlock] = []) async {
         do {
             let result = try await store.commit(pages: pages, to: target)
             replace(result.batch)
@@ -351,6 +372,12 @@ final class AppModel: ObservableObject {
             selectedCase = result.caseID
             viewedKind = target.kind
             advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
+            let enhanced = pages.filter { $0.enhancement != nil }.count
+            if enhanced + blocked.count > 0 {
+                let note = blocked.first.map { "Làm rõ \(enhanced)/\(enhanced + blocked.count) trang. \($0.message)" }
+                    ?? "Đã bật Làm rõ cho \(enhanced) trang."
+                say(((notice ?? "") + " " + note).trimmingCharacters(in: .whitespaces))
+            }
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
             if retrying == nil {
@@ -443,7 +470,12 @@ final class AppModel: ObservableObject {
         let session = DeskSession(
             plan: plan,
             capture: capture ?? { try await camera.capturePhoto() },
-            prepare: { process ?? camera.processor },
+            prepare: { [unowned self] in
+                // Chốt lúc bấm chụp, như xoay và cắt.
+                let chosen = process ?? camera.processor
+                guard autoEnhance else { return chosen }
+                return { data in try await chosen(data).enhanced().page }
+            },
             save: { [unowned self] page, target in try await saveDeskPage(page, to: target) },
             abandon: { [unowned self] shot in
                 failedScans.append(FailedScan(pages: [shot.page], target: shot.target, sources: []))
@@ -495,6 +527,22 @@ final class AppModel: ObservableObject {
         case .gt(let batchID, let caseID): return .gt(batchID: batchID, caseID: caseID)
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
         default: return nil
+        }
+    }
+
+    // MARK: Làm rõ
+
+    /// Bật hoặc tắt trên các trang đã chọn. Không đụng vào file trang, ảnh gốc, độ xoay, vùng cắt hay tên.
+    func setEnhancement(_ value: PageEnhancement?, record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                let change = try await store.setEnhancement(value, batchID: batch.id, caseID: record.id, kind: kind, pageIDs: pages.map(\.id))
+                replace(change.batch)
+                if let reason = change.blocked.first {
+                    say("Làm rõ \(change.changed)/\(change.changed + change.blocked.count) trang. \(reason.message)")
+                }
+            } catch { show(error) }
         }
     }
 
@@ -741,13 +789,15 @@ final class AppModel: ObservableObject {
     }
 
     /// Dựng PDF xem trước đúng như lúc xuất, không để lại file.
-    func previewDocument(for record: CaseRecord, kind: DocumentKind) async -> PDFDocument? {
+    /// `enhanced` false để so sánh trước khi làm rõ, không đổi lựa chọn đã lưu.
+    func previewDocument(for record: CaseRecord, kind: DocumentKind, enhanced: Bool = true) async -> PDFDocument? {
         guard let batch = currentBatch else { return nil }
         let pages = record.pages(kind)
         guard !pages.isEmpty else { return nil }
         var sources: [PDFComposer.Source] = []
         for page in pages {
-            sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation))
+            sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation,
+                                 enhancement: enhanced ? page.enhancement : nil))
         }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: tmp) }

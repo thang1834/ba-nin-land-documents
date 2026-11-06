@@ -15,6 +15,12 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Nhận thẻ bằng bộ nhận hình chữ nhật, kiểm mép trên ảnh | Bộ nhận tài liệu tin cậy thấp với thẻ nhỏ và có lúc trả tứ giác sai |
 | Có nhiều vật giống giấy thì giữ toàn ảnh | Tự chọn một vật có thể bỏ mất giấy cần giữ |
 | Giữ ảnh toàn khung khi đã cắt, không xuất | Hoàn tác được, cắt lại không cần chụp lại |
+| Làm rõ là lựa chọn của từng trang, áp dụng lúc dựng PDF | Không có file mới để lệch với vùng cắt hay độ xoay; tắt là về đúng bản cũ; OCR vẫn đọc ảnh gốc nên tên không đổi |
+| Tự làm rõ mặc định tắt | Đổi hình của hồ sơ nộp đi nên người dùng phải tự bật |
+| Lưu tên công thức (`color1`) trong trang | Sửa công thức sau này không đổi hình của lô đã làm |
+| Chỉ làm rõ PDF khi trang chỉ gồm ảnh | Dựng lại trang chứa chữ thật hay nét vẽ sẽ làm mất chúng |
+| Giữ nền giấy, chỉ kéo đậm nét tối trung tính | Tách nền hay làm trắng giấy sẽ mất sắc hồng; mực màu kéo theo đường cong sẽ thành gần đen |
+| Lô có Làm rõ nâng lên schema 3 | Bản cũ bỏ qua lựa chọn này nên sẽ xuất sai và xóa nó khi ghi lại |
 | Lô có ảnh gốc nâng lên schema 2 ngay trong lần ghi đầu tiên có ảnh gốc | Bản cũ không biết file gốc và sẽ dọn nó như file rác; schema 2 khiến bản cũ từ chối lô thay vì xóa |
 | Cắt theo giấy tự bật lại mỗi lần mở camera | Tắt từ lần trước dễ bị quên; đã có ảnh gốc nên bật an toàn |
 | Không backend, không Python/OpenCV | Framework Apple đã đủ; luồng tài liệu không cần mạng |
