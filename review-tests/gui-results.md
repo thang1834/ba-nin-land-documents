@@ -60,3 +60,17 @@ Portable **build 24**, bản chép `SmartDoc-Codex-Camera-Live-f34r1a0q` (bundle
 **Bản sửa build 26, commit `0690207`:** GUI từ đúng source, `SmartDoc-Codex-UI-B26-_swwa7zy`, chỉ thay bootstrap bằng ảnh giả trễ 2,5 s. Khi bấm Space, bộ chọn camera/Xoay/Cắt và nút Chụp đều disabled trong lúc chụp, mở lại sau lưu. Khi camera vẫn mở, chuyển sang cửa sổ chính, gõ `AB`, Space, `123456` trong ô seri: hiện `AB 123456`, manifest vẫn 1 GT/0 GCN, không chụp thêm. Chọn gói cập nhật lúc camera đang mở: báo bận và không cài — PASS. Bản GUI giả đã đóng.
 
 Retest thật build 26 đã mở đúng portable trong vùng dữ liệu riêng. macOS đang chờ người dùng cho phép camera cho build mới; **chưa có callback ảnh thật hoặc số đo độ phân giải cho build 26**. Không phát hành chỉ dựa trên test giả.
+
+### Hoàn tất kiểm tra trên iPhone và cài bản 1.0.6
+
+Sau khi quyền camera có hiệu lực, Codex chạy lại R25 trên iPhone thật bằng portable build 26 với dữ liệu riêng. Giữ Space ở GT, chuyển GCN, bật Cắt và Xoay, đóng lúc ảnh cuối đang về. Ba ảnh trong lượt này đều có callback 1920×1440 và lưu được, GT 1 + GCN 2 cùng hồ sơ. Một ảnh GT từ trước ở hồ sơ khác vẫn nguyên. Tắt camera, trở về hai nút quét cũ và Camera trên bàn. Chưa thử rút cáp hay đo độ nét/cắt biên trên giấy GCN thật.
+
+Codex cập nhật bản cài qua nút Cập nhật ngay từ 1.0.5 (18) lên 1.0.6 (26). Bản cài có chữ ký hợp lệ, executable trùng portable. Đã kiểm 7 lô, 3 hồ sơ, 13 trang và 21/21 file Batches/Drive khớp bản sao lưu trên máy trước cập nhật. Đường dẫn sao lưu riêng là `~/Library/Application Support/SmartDocScanner Backups/Before-1.0.6-b26-20261106-073559`.
+
+### Drive thật qua SmartDoc
+
+1. Google xác nhận tạo Desktop OAuth client cho Mac. Client ID đã lưu trong Cài đặt, Keychain có mục client-secret. Google Auth ở chế độ Testing, một tester là tài khoản chủ project.
+2. Bắt đầu đăng nhập từ app cài 1.0.5, chọn duy nhất thư mục TEST qua Picker, nhận callback và thấy tài khoản đã đăng nhập ở quyền tối thiểu `drive.file`.
+3. Lô riêng `TEST-Drive-SmartDoc-20261106` chứa đúng hai PDF từ fixtures giả. Xác nhận lại seri mẫu trước xuất. Các PDF xuất có 2 và 4 trang. Lượt đầu tải mới 2, lỗi 0. Lượt hai tải mới 0, đã có 2, xung đột 0, lỗi 0.
+4. Kiểm độc lập trong Google Drive. Thư mục `6/11` bên trong TEST có đúng hai file. Preview GCN hiện trang 1–2 và GT hiện trang 1–4 đúng nhãn mẫu đến trang cuối. [Mở kết quả trên Drive](https://drive.google.com/drive/folders/1qjBLWYyQtS3H1WVGIN4koCmG1E76iItK).
+5. Sau cập nhật 1.0.6, app nhận lại tài khoản và đúng thư mục TEST. Tải lại được 0 mới, 2 đã có, 0 lỗi. Đã trả giao diện về lô người dùng đang mở trước khi thử. Chưa thực hiện tải lô thật.
