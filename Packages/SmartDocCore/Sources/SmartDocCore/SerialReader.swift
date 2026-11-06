@@ -28,6 +28,8 @@ public struct SerialReading: Sendable {
     public let isContentPage: Bool
     /// Số dấu hiệu trang nội dung khác nhau tìm thấy.
     public let contentMarkers: Int
+    /// Nhận ra mẫu bìa dọc có số seri ở chân trái.
+    public let isPortraitCover: Bool
 }
 
 /// Nhận ra trang nội dung của GCN. Trang này có mã khác cùng dạng với số seri,
@@ -45,6 +47,72 @@ public enum CoverCheck {
     public static func markers(in text: String) -> Set<String> {
         let plain = normalized(text)
         return Set(contentMarkers.filter { plain.contains($0) })
+    }
+}
+
+/// Một dòng chữ Vision đọc được, vị trí tính trên trang theo đúng chiều đọc của biến thể, gốc dưới trái.
+public struct ReadLine: Sendable {
+    public let text: String
+    public let box: CGRect
+    public let serials: [Serial: Float]
+
+    public init(text: String, box: CGRect, serials: [Serial: Float] = [:]) {
+        self.text = text
+        self.box = box
+        self.serials = serials
+    }
+}
+
+/// Mẫu bìa dọc: QR trên cùng, tiêu đề GIẤY CHỨNG NHẬN, các mục thửa đất và diện tích ở giữa, số seri ở chân bên trái.
+/// Bìa này có cả những chữ vốn chỉ thấy ở trang nội dung, nên phải nhận bằng bố cục, không đếm chữ.
+public enum PortraitCover {
+    /// Vùng chân trái, gốc dưới trái.
+    public static let foot = CGRect(x: 0, y: 0, width: 0.55, height: 0.25)
+    private static let titleFloor: CGFloat = 0.55
+
+    public enum Evidence: Equatable, Sendable {
+        /// Không phải mẫu này.
+        case none
+        /// Có tiêu đề và số ở đúng chỗ nhưng không thấy QR: chỉ đủ để gợi ý.
+        case partial
+        case full
+    }
+
+    public static func evidence(titleOnTop: Bool, qrOnTop: Bool, isPortrait: Bool, hasFootSerial: Bool) -> Evidence {
+        guard titleOnTop, isPortrait, hasFootSerial else { return .none }
+        return qrOnTop ? .full : .partial
+    }
+
+    /// Tiêu đề đứng đầu dòng và ở nửa trên trang. Trang sau có câu như "những thay đổi sau khi cấp giấy chứng nhận".
+    public static func isTitle(_ line: ReadLine) -> Bool {
+        CoverCheck.normalized(line.text).trimmingCharacters(in: .whitespaces).hasPrefix("giay chung nhan") && line.box.midY >= titleFloor
+    }
+
+    /// Số seri ở chân trái, đúng dạng hai chữ tám số, không phải số vào sổ.
+    public static func footSerials(_ lines: [ReadLine]) -> [Serial: Float] {
+        var found: [Serial: Float] = [:]
+        for line in lines where foot.contains(CGPoint(x: line.box.minX, y: line.box.midY)) {
+            guard !isLabelledRegister(line, among: lines) else { continue }
+            for (serial, confidence) in line.serials where serial.letters.count == 2 && serial.digits.count == 8 {
+                found[serial] = max(found[serial] ?? 0, confidence)
+            }
+        }
+        return found
+    }
+
+    /// Nhãn "số vào sổ" nằm cùng dòng, bên trái, hoặc ngay phía trên con số.
+    private static func isLabelledRegister(_ line: ReadLine, among lines: [ReadLine]) -> Bool {
+        func labels(_ text: String) -> Bool { CoverCheck.normalized(text).contains("vao so") }
+        if labels(line.text) { return true }
+        let height = max(line.box.height, 0.005)
+        return lines.contains { other in
+            guard labels(other.text) else { return false }
+            let sameRow = abs(other.box.midY - line.box.midY) < height && other.box.minX < line.box.minX
+            // Nhãn đã có số của riêng nó trên cùng dòng thì không phải nhãn của dòng này.
+            let above = other.serials.isEmpty && other.box.minY >= line.box.midY && other.box.minY - line.box.maxY < height * 1.5
+                && other.box.minX < line.box.maxX && other.box.maxX > line.box.minX
+            return sameRow || above
+        }
     }
 }
 
@@ -87,6 +155,8 @@ public final class SerialReader: @unchecked Sendable {
 
     /// Góc dưới phải, nơi seri thường nằm. Gốc tọa độ của Vision ở dưới trái.
     private static let corner = CGRect(x: 0.5, y: 0, width: 0.5, height: 0.4)
+    /// Mẫu bìa dọc để số seri ở chân trái.
+    private static let foot = PortraitCover.foot
 
     public static let variants: [Variant] = [
         Variant(useRedChannel: false, orientation: .up, region: nil),
@@ -97,10 +167,15 @@ public final class SerialReader: @unchecked Sendable {
         Variant(useRedChannel: true, orientation: .down, region: nil),
         Variant(useRedChannel: false, orientation: .left, region: nil),
         Variant(useRedChannel: false, orientation: .right, region: nil),
+        Variant(useRedChannel: false, orientation: .up, region: foot),
+        Variant(useRedChannel: false, orientation: .down, region: foot),
     ]
 
     private static let pattern = try! NSRegularExpression(
         pattern: #"(?<![A-ZĐ0-9])([A-ZĐ]{1,2})[ .\-:]{0,2}(\d{6,8})(?![0-9])"#)
+    /// Số 0 đứng đầu hay bị đọc thành chữ O khi dính liền chữ cái.
+    private static let zeroAsLetter = try! NSRegularExpression(
+        pattern: #"(?<![A-ZĐ0-9])([A-ZĐ]{2})O(\d{7})(?![0-9])"#)
 
     private let context = CIContext(options: [.useSoftwareRenderer: false])
 
@@ -117,9 +192,9 @@ public final class SerialReader: @unchecked Sendable {
         return filter.outputImage.flatMap { context.createCGImage($0, from: $0.extent) }
     }
 
-    /// Ứng viên đọc được trong một biến thể, đã khử trùng.
+    /// Ứng viên đọc được trong một biến thể, đã khử trùng, kèm từng dòng và vị trí của nó.
     /// Trả nil khi Vision lỗi, để biến thể đó được tính là thiếu bằng chứng.
-    public func recognize(image: CGImage, variant: Variant) -> (found: [Serial: Float], text: String)? {
+    public func recognize(image: CGImage, variant: Variant) -> (found: [Serial: Float], text: String, lines: [ReadLine])? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
@@ -128,20 +203,43 @@ public final class SerialReader: @unchecked Sendable {
         let handler = VNImageRequestHandler(cgImage: image, orientation: variant.orientation, options: [:])
         guard (try? handler.perform([request])) != nil else { return nil }
         var found: [Serial: Float] = [:]
-        var lines: [String] = []
+        var lines: [ReadLine] = []
+        let region = variant.region ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         for observation in request.results ?? [] {
-            if let best = observation.topCandidates(1).first { lines.append(best.string) }
+            var inLine: [Serial: Float] = [:]
             for candidate in observation.topCandidates(2) {
                 let text = candidate.string.uppercased().precomposedStringWithCanonicalMapping
                 let ns = text as NSString
-                for match in Self.pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                let whole = NSRange(location: 0, length: ns.length)
+                for match in Self.pattern.matches(in: text, range: whole) {
                     let raw = ns.substring(with: match.range(at: 1)) + " " + ns.substring(with: match.range(at: 2))
                     guard let serial = Serial(raw) else { continue }
-                    found[serial] = max(found[serial] ?? 0, candidate.confidence)
+                    inLine[serial] = max(inLine[serial] ?? 0, candidate.confidence)
+                }
+                for match in Self.zeroAsLetter.matches(in: text, range: whole) {
+                    let raw = ns.substring(with: match.range(at: 1)) + " 0" + ns.substring(with: match.range(at: 2))
+                    guard let serial = Serial(raw) else { continue }
+                    // Đã phải sửa một ký tự nên không đủ để tự đặt tên.
+                    inLine[serial] = max(inLine[serial] ?? 0, min(candidate.confidence, 0.9))
                 }
             }
+            for (serial, value) in inLine { found[serial] = max(found[serial] ?? 0, value) }
+            let b = observation.boundingBox
+            // Có vùng đọc thì tọa độ tính theo vùng đó, đổi về toàn trang.
+            let box = CGRect(x: region.minX + b.minX * region.width, y: region.minY + b.minY * region.height,
+                             width: b.width * region.width, height: b.height * region.height)
+            lines.append(ReadLine(text: observation.topCandidates(1).first?.string ?? "", box: box, serials: inLine))
         }
-        return (found, lines.joined(separator: " "))
+        return (found, lines.map(\.text).joined(separator: " "), lines)
+    }
+
+    /// QR nằm ở phần trên trang theo chiều đọc đó.
+    private func hasQROnTop(image: CGImage, orientation: CGImagePropertyOrientation) -> Bool {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        let handler = VNImageRequestHandler(cgImage: image, orientation: orientation, options: [:])
+        guard (try? handler.perform([request])) != nil else { return false }
+        return (request.results ?? []).contains { $0.boundingBox.midY >= 0.6 }
     }
 
     /// Chạy đủ mọi biến thể trên một ảnh. Không dừng sớm vì ứng viên thứ hai chính là tín hiệu chặn tự đặt.
@@ -151,6 +249,9 @@ public final class SerialReader: @unchecked Sendable {
         var confidence: [Serial: Float] = [:]
         var failed = 0
         var markers = Set<String>()
+        // Vị trí chỉ có nghĩa theo đúng chiều đọc, nên tách số phiếu theo từng chiều.
+        var feet: [UInt32: [Serial: (votes: Int, confidence: Float)]] = [:]
+        var titled: CGImagePropertyOrientation?
         for variant in Self.variants {
             let input = variant.useRedChannel ? red : image
             guard let result = recognize(image: input, variant: variant) else {
@@ -162,19 +263,64 @@ public final class SerialReader: @unchecked Sendable {
                 votes[serial, default: 0] += 1
                 confidence[serial] = max(confidence[serial] ?? 0, value)
             }
+            if variant.region == nil, result.lines.contains(where: PortraitCover.isTitle) { titled = titled ?? variant.orientation }
+            for (serial, value) in PortraitCover.footSerials(result.lines) {
+                let old = feet[variant.orientation.rawValue]?[serial] ?? (0, 0)
+                feet[variant.orientation.rawValue, default: [:]][serial] = (old.votes + 1, max(old.confidence, value))
+            }
         }
         let list = SerialPolicy.ranked(votes.map {
             SerialCandidate(serial: $0.key, votes: $0.value, confidence: confidence[$0.key] ?? 0)
         })
+        // Trang nằm ngang chỉ có một lượt toàn trang mỗi chiều. Khi đã thấy tiêu đề theo chiều đó, đọc thêm vùng chân
+        // trên ảnh thường và kênh đỏ, để số phiếu đến từ các lượt độc lập chứ không hạ yêu cầu hai phiếu.
+        var extraRuns = 0
+        if let titled, titled == .left || titled == .right {
+            for useRed in [false, true] {
+                extraRuns += 1
+                let variant = Variant(useRedChannel: useRed, orientation: titled, region: PortraitCover.foot)
+                guard let result = recognize(image: useRed ? red : image, variant: variant) else {
+                    failed += 1
+                    continue
+                }
+                for (serial, value) in PortraitCover.footSerials(result.lines) {
+                    let old = feet[titled.rawValue]?[serial] ?? (0, 0)
+                    feet[titled.rawValue, default: [:]][serial] = (old.votes + 1, max(old.confidence, value))
+                }
+            }
+        }
         let isContent = markers.count >= CoverCheck.minMarkers
-        let (status, serial, suggestion) = SerialPolicy.decide(list, complete: failed == 0, contentPage: isContent)
-        return SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: list,
-                             variantsRun: Self.variants.count, variantsFailed: failed,
-                             isContentPage: isContent, contentMarkers: markers.count)
+        var (status, serial, suggestion) = SerialPolicy.decide(list, complete: failed == 0, contentPage: isContent)
+        var reading = list, content = isContent, portrait = false
+
+        if let titled, let foot = feet[titled.rawValue], !foot.isEmpty {
+            let sideways = titled == .left || titled == .right
+            let upright = sideways ? image.width > image.height : image.height > image.width
+            let evidence = PortraitCover.evidence(titleOnTop: true, qrOnTop: hasQROnTop(image: image, orientation: titled),
+                                                  isPortrait: upright, hasFootSerial: true)
+            let found = SerialPolicy.ranked(foot.map { SerialCandidate(serial: $0.key, votes: $0.value.votes, confidence: $0.value.confidence) })
+            if evidence == .full {
+                // Đủ bố cục: chữ thửa đất, diện tích là một phần của bìa, và chỉ số ở chân trái được tính.
+                (status, serial, suggestion) = SerialPolicy.decide(found, complete: failed == 0)
+                reading = found
+                content = false
+                portrait = true
+            } else if evidence == .partial, isContent, found.count == 1 {
+                // Thiếu QR nên chưa chắc là bìa: để người dùng xác nhận, không tự đặt.
+                (status, serial, suggestion) = (.suggested, nil, found[0].serial)
+                reading = found
+                content = false
+                portrait = true
+            }
+        }
+        return SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: reading,
+                             variantsRun: Self.variants.count + extraRuns, variantsFailed: failed,
+                             isContentPage: content, contentMarkers: markers.count, isPortraitCover: portrait)
     }
 
     private static let unread = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [],
-                                              variantsRun: 0, variantsFailed: 0, isContentPage: false, contentMarkers: 0)
+                                              variantsRun: 0, variantsFailed: 0, isContentPage: false, contentMarkers: 0,
+                                              isPortraitCover: false)
 
     /// Chỉ trang đầu (mặt ngoài GCN) mới cấp tên. Trang nội dung có mã khác nên không bao giờ
     /// được dùng thay: bìa trắng hoặc hỏng thì trả về chưa có tên để người dùng xử lý.

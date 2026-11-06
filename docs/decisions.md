@@ -28,6 +28,9 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Không backend, không Python/OpenCV | Framework Apple đã đủ; luồng tài liệu không cần mạng |
 | Chỉ trang 1 GCN cấp tên | Người dùng chốt. Trang nội dung có mã khác |
 | Tiền tố một chữ luôn cần xác nhận | Mọi ca đọc sai đều ở nhóm này, số phiếu không tách được |
+| Nhận bìa dọc bằng bố cục, không đếm chữ | Bìa mẫu này có đúng các chữ của trang nội dung; QR, tiêu đề và vị trí số mới phân biệt được |
+| Bìa dọc chỉ lấy số 2 chữ 8 số ở chân trái, bỏ số vào sổ | Trang có nhiều mã cùng dạng |
+| Thiếu QR thì chỉ gợi ý | Chưa đủ chắc là bìa |
 | Tên chuẩn `<CHỮ> <SỐ>-GCN.pdf` | Theo các lô mới nhất 04–05/11 |
 | Đích quét chốt lúc bắt đầu | Đổi lô trong lúc chờ GT không được làm mất bản quét |
 | Gán tạm `mainMenu` để AppKit nhận mục Continuity Camera | Đo bằng app tối giản: pop-up và mục chèn muộn đều bị xám; mục có mặt lúc gán `mainMenu` mới được mở rộng |
