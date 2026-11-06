@@ -743,7 +743,7 @@ Kiểm riêng với 41 lô giả: ở cột 170 và 200 pt, năm nút đều hi�
 
 **Kiểm:** `review-tests/AppSidebarActionsTests.swift`, tiền tố `SMARTDOC_ROOT` là `CodexDeskApp-`. Code cũ đỏ 30 lỗi, code mới xanh, 7 đột biến đều bị bắt: đặt lại kiểu nhãn trên split view, bỏ từng điều kiện tắt, Xuất lô bỏ qua `isUploading`, đổi lệnh, chữ quá dài, đưa nút vào lại vùng cuộn. Khổ cửa sổ 1180/1280/1600 với thanh bên 170/200 không có », nút hệ thống hiện trực tiếp và ẩn/mở lại được. Thanh bên 170/185/200 ở chiều cao 620 đủ 5 nút, cần 148 pt ngang, cao gần 29 pt mỗi nút, danh sách còn ít nhất 300 pt. 411 test lõi, harness 11/11 suite, Debug build PASS. Ảnh dữ liệu giả ở `review-tests/ui-1.0.11/`.
 
-**Cách đọc giao diện, cần biết khi chạy lại:** toolbar chỉ layout khi `window.screen` khác nil, nên cửa sổ ở tọa độ âm cho kết quả » sai ở cả code cũ lẫn code mới. Test dùng cửa sổ trên màn hình, trong suốt, bỏ qua chuột, không thành key. Trong tiến trình test không có cây trợ năng, nên trạng thái nút đọc từ pixel và hành vi, bấm bằng `sendEvent` vào đúng cửa sổ đó. `cacheDisplay` không chụp hàng của danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống; số hàng kiểm qua `NSTableView`.
+**Cách đọc giao diện, cần biết khi chạy lại:** toolbar chỉ layout khi `window.screen` khác nil, nên cửa sổ ở tọa độ âm cho kết quả » sai ở cả code cũ lẫn code mới. Test dùng cửa sổ trên màn hình, trong suốt, bỏ qua chuột, không thành key. Trạng thái nút đọc từ pixel và hành vi, bấm bằng `sendEvent` vào đúng cửa sổ đó. (Đính chính: cây trợ năng đọc được nếu đặt `AXEnhancedUserInterface` trên `NSApp` và gọi động qua `AnyObject`, xem mục dưới.) `cacheDisplay` không chụp hàng của danh sách ở thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống; số hàng kiểm qua `NSTableView`.
 
 **Chưa kiểm ở phía tôi:** bấm Mở lô vì mở hộp thoại, xuất thành công vì Finder nhảy lên trước, Drive thật, giao diện tối. Kiểm trong SwiftUI `Window` thật và 41 lô giả là phần của Codex.
 
@@ -758,3 +758,74 @@ Theo duyệt của Codex cho commit `42ef89b`. Chép nguyên bốn file từ `bu
 Không cài, không mở, không khởi động lại, không đụng lô hay Drive. Bản cài là 1.0.10 build 77, đổi từ 1.0.9 trong lúc phiên này chạy, không do tôi; app vẫn cùng tiến trình trước và sau promote.
 
 Ghi chú: sau `42ef89b` chỉ đổi tài liệu, không đổi `App/` hay `Packages/`.
+
+## Claude — ghi chú sau phát hành 1.0.11
+
+Các tin về » còn tồn tại và `.windowToolbarStyle(.expanded)` đến sau khi đã promote; mốc file cho thấy chúng được viết trước `no-label.log`. Tôi vẫn kiểm trực tiếp trên `89e64b1` bằng SwiftUI `Window` thật dựng như `SmartDocApp`, tiến trình riêng, trong suốt, dữ liệu tạm: ở 1180/1280/1600 với thanh bên 170/200 đều không có `NSToolbarClippedItemsIndicator`, `toggleSidebar` nằm trong `visibleItems`, ẩn và mở lại được, `toolbarStyle` là 0 giống harness. Đối chứng code 1.0.10 cho `overflow=true` ở cả 8 lần đọc. **Không cần `expanded`, 1.0.11 giữ nguyên.** `docs/quick-start.vi.md` đã chỉ Cập nhật ở thanh bên từ `42ef89b`.
+
+Gợi ý `AXEnhancedUserInterface` đúng: đọc được đủ 5 nút với trạng thái bật/tắt. Câu "không có cây trợ năng" của tôi là sai, đã đính chính.
+
+## Claude — API nhập dữ liệu cũ, báo sớm để viết ca test
+
+Đang làm cho 1.0.12. Tên dưới đây là cam kết, đổi gì tôi sẽ ghi lại ở đây.
+
+**Lõi, `SmartDocCore/ImportLibrary.swift`:**
+
+```swift
+public struct ImportedFile: Codable, Hashable, Sendable {
+    public let name: String          // tên trong thư viện
+    public let originalName: String  // tên ở nguồn, NFC
+    public let sha256: String
+    public let size: Int64
+}
+public struct ImportedLot: Codable, Identifiable, Hashable, Sendable {
+    public var schema: Int; public let id: UUID; public var name: String
+    public let createdAt: Date; public var updatedAt: Date; public var files: [ImportedFile]
+}
+public struct ImportLoadResult: Sendable { public let lots: [ImportedLot]; public let damaged: [URL] }
+
+public struct ImportPlan: Sendable {
+    public enum Kind: Sendable { case folder, zip, loose }
+    public struct Source: Sendable { public let kind: Kind; public let url: URL; public let lotName: String; public let files: [URL] }
+    public var sources: [Source]; public var skippedFiles: Int; public var skippedFolders: Int
+}
+public enum ImportScanner { public static func plan(folder: URL) throws -> ImportPlan }
+
+public struct ImportReport: Sendable, Equatable {
+    public var lotsAdded, lotsUpdated, filesAdded, duplicates, renamed, unreadable, skippedFiles, skippedFolders, skippedZips: Int
+    public var lotIDs: [UUID]      // lô có thêm file, theo thứ tự xử lý
+    public var failure: String?    // dừng giữa chừng; các lô trước đó đã chốt
+    public var stoppedByStorage: Bool
+}
+
+public actor ImportLibrary {
+    public typealias Fault = @Sendable (String) throws -> Void
+    public static let looseLotName = "PDF rời"
+    public static let minimumFreeBytes: Int64
+    public init(root: URL) throws
+    public func loadAll() -> ImportLoadResult
+    public func filesFolder(lotID: UUID) -> URL
+    public func importFolder(_ folder: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> ImportReport
+    public func setFaultInjector(_ fault: Fault?)                  // điểm: stage, beforeMove, beforeManifest, afterManifest
+    public func setAvailableCapacity(_ value: (@Sendable () -> Int64?)?)  // chỉ test
+}
+```
+
+**App, `AppModel`:** `library: ImportLibrary`, `importedLots: [ImportedLot]`, `isImporting`, `importProgress`, `importOldData(from: URL) async -> ImportReport?`, `showImportPanel()`, `SidebarItem.imported(UUID)`, `currentLot: OpenedLot?`, `OpenedLot.looseID(_:)`. Thư viện ở `<supportRoot>/Imported`, tức `SMARTDOC_ROOT/Imported` trong harness.
+
+**Trên đĩa:** `Imported/lots/<uuid>/lot.json` + `files/*.pdf`, `Imported/.staging/`.
+
+**Quy tắc:**
+- Chọn thư mục: thư mục con có PDF ngay bên trong là một lô, tên lô là tên thư mục; ZIP cùng cấp là lô theo tên ZIP; thư mục con và ZIP cùng tên gộp một lô. Chỉ xét một cấp con, không theo symlink, bỏ file ẩn.
+- Thư mục chọn có PDF mà không có lô con hay ZIP thì chính nó là lô. Có lô con hoặc ZIP thì PDF ở gốc vào lô `PDF rời`.
+- Thư mục con không có PDF ngay bên trong: bỏ qua, tính `skippedFolders`. Đây là ca thư mục bản đồ.
+- Trùng theo **SHA-256 + tên gốc** trên toàn thư viện, không theo nội dung đơn thuần, vì GT dùng lại tạo hai file khác tên cùng byte; bỏ một file sẽ khiến hồ sơ kia báo thiếu GT.
+- Cùng tên khác nội dung trong một lô: không ghi đè, giữ bản đã có, bản mới lưu thành `<tên> (bản 2).pdf`, tính `renamed`, hiện ở PDF rời. Nhập lại chính bản đó tính `duplicates`.
+- PDF hỏng, không có trang hoặc có mật khẩu: `unreadable`, kiểm trên bản đã chép. ZIP hỏng, mã hóa, không có PDF: `skippedZips`. Cả hai không làm dừng lượt nhập.
+- Chốt theo từng lô: chép vào staging kèm F_FULLFSYNC, đổi tên vào `files/`, thay `lot.json` nguyên tử sau cùng. Trước mỗi lô kiểm dung lượng; thiếu thì dừng, `stoppedByStorage = true`, lô đang làm không để lại gì, các lô đã chốt giữ nguyên, nhập lại sẽ tiếp tục đúng chỗ thiếu.
+- `loadAll` dọn staging và file không có trong manifest, chỉ khi manifest đọc được. Manifest hỏng, schema mới hơn, `id` không khớp thư mục hoặc tên file có đường dẫn: giữ nguyên thư mục, báo `damaged`.
+- Không lưu đường dẫn nguồn. Đánh dấu không sao lưu như `BatchStore`. Không chạy đọc lại seri bằng OCR trên dữ liệu đã nhập.
+
+**Đề xuất ca test của Codex:** cây giả có lô tên chuẩn, lô tên kiểu cũ, ZIP trùng thư mục, ZIP hỏng, PDF tên tự do ở gốc, thư mục không có PDF và PDF giả mạo; nhập lại; đổi tên nguồn rồi nhập lại; xóa nguồn rồi `loadAll`; lỗi ở từng điểm fault; thiếu dung lượng; hai file khác tên cùng byte; cùng tên khác nội dung.
+
+**Khảo sát `cds_bn` cho thiết kế:** chỉ đếm tên và đuôi file, không đọc nội dung, không chép gì. Nhiều lô dùng tên kiểu cũ, thư mục bản đồ không có PDF ở bất kỳ cấp nào.
