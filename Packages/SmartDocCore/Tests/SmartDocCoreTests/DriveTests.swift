@@ -50,6 +50,10 @@ final class FakeDrive: @unchecked Sendable {
     var expiredSessions = Set<String>()
     var validToken = "good"
     var counter = 0
+    var email = "test@example.com"
+    /// Mô phỏng Drive đặt file vào chỗ khác với yêu cầu.
+    var forcedParent: String?
+    var foldersCreated = 0
 
     static let root = "ROOT"
 
@@ -68,7 +72,7 @@ final class FakeDrive: @unchecked Sendable {
     func json(_ item: Stored) -> [String: Any] {
         var out: [String: Any] = ["id": item.id, "name": item.name, "ownedByMe": item.ownedByMe, "createdTime": item.created,
                                   "mimeType": item.isFolder ? DriveClient.folderType : "application/pdf",
-                                  "capabilities": ["canAddChildren": canAddChildren]]
+                                  "capabilities": ["canAddChildren": canAddChildren], "parents": [item.parent]]
         if !item.isFolder {
             out["md5Checksum"] = item.forcedMD5 ?? Insecure.MD5.hash(data: item.data).map { String(format: "%02x", $0) }.joined()
             out["size"] = String(item.data.count)
@@ -154,6 +158,7 @@ final class FakeProtocol: URLProtocol {
         }
         if path == "/drive/v3/files", method == "POST" {
             let meta = (try? JSONSerialization.jsonObject(with: body())) as? [String: Any] ?? [:]
+            s.foldersCreated += 1
             let id = s.add(name: meta["name"] as? String ?? "", parent: (meta["parents"] as? [String])?.first ?? "", isFolder: true)
             return reply(200, s.json(s.items[id]!))
         }
@@ -165,7 +170,7 @@ final class FakeProtocol: URLProtocol {
             guard let item = s.items[id] else { return reply(404, ["error": "not found"]) }
             return reply(200, s.json(item))
         }
-        if path == "/drive/v3/about" { return reply(200, ["user": ["emailAddress": "test@example.com"]]) }
+        if path == "/drive/v3/about" { return reply(200, ["user": ["emailAddress": s.email]]) }
         reply(500)
     }
 
@@ -189,7 +194,7 @@ final class FakeProtocol: URLProtocol {
         let done = job.data.count >= job.size
         var stored: FakeDrive.Stored?
         if done {
-            var item = FakeDrive.Stored(id: s.nextID(), name: job.name, parent: job.parent, isFolder: false, data: job.data)
+            var item = FakeDrive.Stored(id: s.nextID(), name: job.name, parent: s.forcedParent ?? job.parent, isFolder: false, data: job.data)
             if s.corruptMD5 { item.forcedMD5 = String(repeating: "0", count: 32) }
             s.items[item.id] = item
             job.finished = item

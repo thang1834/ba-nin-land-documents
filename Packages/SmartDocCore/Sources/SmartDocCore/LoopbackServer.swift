@@ -9,6 +9,7 @@ public final class LoopbackServer: @unchecked Sendable {
     private let expectedState: String
     private var result: [URLQueryItem]?
     private var waiter: CheckedContinuation<[URLQueryItem], Error>?
+    private var cancelled = false
     public private(set) var redirectURI = ""
 
     private init(listener: NWListener, expectedState: String) {
@@ -82,19 +83,32 @@ public final class LoopbackServer: @unchecked Sendable {
         }
     }
 
+    /// Hủy Task thì dừng chờ ngay, người dùng không phải đợi hết thời gian khi đã đóng trình duyệt.
     public func waitForCallback(timeout: TimeInterval) async throws -> [URLQueryItem] {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    if self.cancelled {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    if let result = self.result {
+                        continuation.resume(returning: result)
+                        return
+                    }
+                    self.waiter = continuation
+                    self.queue.asyncAfter(deadline: .now() + timeout) {
+                        guard let waiter = self.waiter else { return }
+                        self.waiter = nil
+                        waiter.resume(throwing: DriveError.signInTimedOut)
+                    }
+                }
+            }
+        } onCancel: {
             queue.async {
-                if let result = self.result {
-                    continuation.resume(returning: result)
-                    return
-                }
-                self.waiter = continuation
-                self.queue.asyncAfter(deadline: .now() + timeout) {
-                    guard let waiter = self.waiter else { return }
-                    self.waiter = nil
-                    waiter.resume(throwing: DriveError.signInTimedOut)
-                }
+                self.cancelled = true
+                self.waiter?.resume(throwing: CancellationError())
+                self.waiter = nil
             }
         }
     }
