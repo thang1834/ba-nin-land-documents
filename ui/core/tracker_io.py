@@ -71,17 +71,30 @@ def check_rules(row):
     return ''
 
 
-def load(path, thieu=None):
-    """→ (danh sách dict theo ALL_COLUMNS, mtime). Giá trị chuỗi NFC (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại
-    bằng check_rules. thieu (list): nhận thêm các cột sổ chưa có (cot_thieu — sổ cấu trúc cũ; ô của chúng để trống). Sổ không có
-    sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu cách xử lý."""
-    path = Path(path)
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    if T.TRACKER_SHEET not in wb.sheetnames:
+def cac_sheet(path):
+    """Các sheet thửa có trong sổ .xlsx, theo thứ tự T.CAC_SHEET_THUA (THEO DÕI, HỒ SƠ OCR) — ô chọn sheet của trang Sổ theo dõi."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        return [s for s in T.CAC_SHEET_THUA if s in wb.sheetnames]
+    finally:
         wb.close()
+
+
+def load(path, thieu=None, sheet=None):
+    """→ (danh sách dict theo ALL_COLUMNS, mtime) của sheet thửa `sheet` (mặc định THEO DÕI; HỒ SƠ OCR — 06/11/2026). Giá trị chuỗi NFC
+    (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. thieu (list): nhận thêm các cột sổ chưa có
+    (cot_thieu — sổ cấu trúc cũ; ô của chúng để trống). Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu
+    cách xử lý; không có sheet HỒ SƠ OCR → danh sách rỗng."""
+    path = Path(path)
+    sheet = sheet or T.TRACKER_SHEET
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    if sheet not in wb.sheetnames:
+        wb.close()
+        if sheet != T.TRACKER_SHEET:
+            return [], path.stat().st_mtime
         raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
                          f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
-    ws = wb[T.TRACKER_SHEET]
+    ws = wb[sheet]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
     if not rows:
@@ -157,21 +170,21 @@ _KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến 
 SoDaDoi = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
-def apply_changes(path, changes, backup_dir=None):
-    """Ghi thay đổi vào file (chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa), áp lên bản vừa nạp trong khóa, qua tên
-    tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa lúc nạp và lúc ghi (không đè),
-    PermissionError khi file đang mở; KeyError khi khóa lạ."""
+def apply_changes(path, changes, backup_dir=None, sheet=None):
+    """Ghi thay đổi vào sheet thửa `sheet` của file (mặc định THEO DÕI; chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa),
+    áp lên bản vừa nạp trong khóa, qua tên tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa
+    lúc nạp và lúc ghi (không đè), PermissionError khi file đang mở; KeyError khi khóa lạ."""
     errors = validate(changes)
     if errors:
         raise ValueError('; '.join(errors))
     with _KHOA_GHI:
-        return _ghi_so(Path(path), changes, backup_dir)
+        return _ghi_so(Path(path), changes, backup_dir, sheet or T.TRACKER_SHEET)
 
 
-def _ghi_so(path, changes, backup_dir):
+def _ghi_so(path, changes, backup_dir, sheet=None):
     """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.mo_so, dat_o, luu_so)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
-    wb, ws, hm, row_of, dau = T.mo_so(path)
+    wb, ws, hm, row_of, dau = T.mo_so(path, sheet or T.TRACKER_SHEET)
     for key in changes:
         if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
             raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '

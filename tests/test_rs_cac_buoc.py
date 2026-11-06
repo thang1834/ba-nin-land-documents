@@ -139,13 +139,13 @@ class TestC1bDonWord:
     def test_hai_chu_cung_ten_khac_cccd_cung_so_thua_don_sau_de_don_truoc(self, tmp_path, monkeypatch, capsys):
         """T1-305: tên đơn NN nhiều thửa `Don_<tên>_<n>_thua.docx` không chứa CCCD hay tờ-thửa → hai chủ CÙNG TÊN, cùng số thửa ghi cùng
         một tên file; doc.save đè lặng lẽ, `created` đếm 2, LY_DO_CHUA_TAO không ghi gì.
-        ĐÚNG mong đợi: mỗi chủ một đơn (tên file phân biệt). Từ 06/11/2026 sổ không còn Số CCCD: NN gộp theo tên chủ xác minh + TDP, hai
-        chủ cùng tên ở hai TDP ra hai đơn, đơn sau thêm _<TDP>."""
+        ĐÚNG mong đợi: mỗi chủ một đơn (tên file phân biệt). Từ 06/11/2026 sổ không còn Số CCCD: NN gộp theo tên chủ xác minh + xã cũ (Xã 3 cấp
+        — sổ bỏ cột TDP cùng ngày), hai chủ cùng tên ở hai xã cũ ra hai đơn, đơn sau thêm _<Xã 3 cấp>."""
         monkeypatch.delenv(kho.VIEC_ENV, raising=False)
         so, out = tmp_path / 'so.xlsx', tmp_path / 'bm'
         nn = {'Loại đất': 'Đất nông nghiệp', 'Mã loại đất': 'LUC', 'Chủ sử dụng xác minh': 'Nguyễn Văn Hùng'}
-        _so(so, {**nn, 'TDP': 'X'}, {**nn, 'TDP': 'X'},
-            {**nn, 'TDP': 'Y', 'Địa chỉ thửa đất chi tiết': 'TDP Y'}, {**nn, 'TDP': 'Y', 'Địa chỉ thửa đất chi tiết': 'TDP Y'})
+        _so(so, {**nn, 'Xã 3 cấp': 'Xã X'}, {**nn, 'Xã 3 cấp': 'Xã X'},
+            {**nn, 'Xã 3 cấp': 'Xã Y', 'Địa chỉ thửa đất chi tiết': 'TDP Y'}, {**nn, 'Xã 3 cấp': 'Xã Y', 'Địa chỉ thửa đất chi tiết': 'TDP Y'})
         _chay(monkeypatch, so, out)
         ra = capsys.readouterr().out
         don = _don(out / 'nong_nghiep_1chunhieuthua')
@@ -153,7 +153,7 @@ class TestC1bDonWord:
         so_dong_ly_do = sum(len(df) for df in ly_do.values())
         assert 'NN 1 chủ nhiều thửa' in ra and '(2 đơn)' in ra, ra            # script báo đã tạo 2 đơn
         assert len(don) == 2, f'thư mục chỉ còn {don} (script báo 2 đơn, LY_DO có {so_dong_ly_do} dòng) — đơn của một chủ bị đè lặng lẽ'
-        assert don == ['Don_Nguyễn_Văn_Hùng_2_thua.docx', 'Don_Nguyễn_Văn_Hùng_2_thua_Y.docx']
+        assert don == ['Don_Nguyễn_Văn_Hùng_2_thua.docx', 'Don_Nguyễn_Văn_Hùng_2_thua_Xã_Y.docx']
         assert 'TDP Y' in '\n'.join(c.text for t in Document(out / 'nong_nghiep_1chunhieuthua' / don[1]).tables
                                     for r in t.rows for c in r.cells) + '\n'.join(
             p.text for p in Document(out / 'nong_nghiep_1chunhieuthua' / don[1]).paragraphs)
@@ -163,19 +163,19 @@ class TestC1bDonWord:
 
     def test_hai_chu_cung_ten_khac_cccd_cung_so_thua_de_don(self, tmp_path, monkeypatch, capsys):
         """T8-104: hai chủ nông nghiệp cùng tên 'Nguyễn Văn Giả', mỗi người 2 thửa → cùng tên file Don_Nguyễn_Văn_Giả_2_thua.docx.
-        Hành vi đúng: 2 đơn (tên file phân biệt) khớp số đếm. Từ 06/11/2026 (sổ không còn Số CCCD) phân biệt theo TDP; cùng tên cùng TDP
+        Hành vi đúng: 2 đơn (tên file phân biệt) khớp số đếm. Từ 06/11/2026 (sổ không còn Số CCCD) phân biệt theo xã cũ (Xã 3 cấp); cùng tên cùng xã cũ
         thì gộp một đơn nhiều thửa (người dùng chốt: gộp theo tên chủ xác minh + thôn)."""
         monkeypatch.delenv(kho.VIEC_ENV, raising=False)
         so, out = tmp_path / 'so.xlsx', tmp_path / 'bm'
         nn = {'Loại đất': 'Đất nông nghiệp', 'Mã loại đất': 'LUC', 'Chủ sử dụng xác minh': 'Nguyễn Văn Giả'}
-        _so(so, {**nn, 'TDP': 'X'}, {**nn, 'TDP': 'X'}, {**nn, 'TDP': 'Y'}, {**nn, 'TDP': 'Y'})
+        _so(so, {**nn, 'Xã 3 cấp': 'Xã X'}, {**nn, 'Xã 3 cấp': 'Xã X'}, {**nn, 'Xã 3 cấp': 'Xã Y'}, {**nn, 'Xã 3 cấp': 'Xã Y'})
         _chay(monkeypatch, so, out)
         log = capsys.readouterr().out
         don = _don(out / 'nong_nghiep_1chunhieuthua')
         assert '(2 đơn)' in log
         assert len(don) == 2, f'log đếm 2 đơn nhưng trên đĩa chỉ có {don}'
         so2, out2 = tmp_path / 'so2.xlsx', tmp_path / 'bm2'
-        _so(so2, {**nn, 'TDP': 'X'}, {**nn, 'TDP': 'X', 'Chủ sử dụng xác minh': ' nguyễn  văn giả '}, {**nn, 'TDP': 'X'})
+        _so(so2, {**nn, 'Xã 3 cấp': 'Xã X'}, {**nn, 'Xã 3 cấp': 'Xã X', 'Chủ sử dụng xác minh': ' nguyễn  văn giả '}, {**nn, 'Xã 3 cấp': 'Xã X'})
         _chay(monkeypatch, so2, out2)
         assert _don(out2 / 'nong_nghiep_1chunhieuthua') == ['Don_Nguyễn_Văn_Giả_3_thua.docx']
 

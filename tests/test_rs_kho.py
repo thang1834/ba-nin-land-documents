@@ -1313,7 +1313,7 @@ class TestC5aBang:
         t = k.thong_tin(SO)
         ma = [r[1] for r in kg.ms.gia_tri(t.id, T.TRACKER_SHEET)[1:]]
         # hiện tượng tiếp theo: trang Sổ theo dõi / Bước 2 lần sau upsert theo khóa bị từ chối vì khóa trùng
-        kq = b.upsert_theo_khoa(B.BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets(), 'Mã tờ-thửa', [{'Mã tờ-thửa': '1_1', 'TDP': 'X'}], cot_ghi=['TDP'])
+        kq = b.upsert_theo_khoa(B.BangRef(t.id, T.TRACKER_SHEET), T.cot_sheets(), 'Mã tờ-thửa', [{'Mã tờ-thửa': '1_1', 'Xã 3 cấp': 'X'}], cot_ghi=['Xã 3 cấp'])
         assert ma == sorted(set(ma)), f'Mã tờ-thửa trong sổ: {ma}; upsert sau đó: {kq.xung_dot}'
 
     # ---------------------------------------------------------------- (8) control: thêm dòng song song khác khóa
