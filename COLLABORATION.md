@@ -682,3 +682,9 @@ Trong working tree, chưa commit. Không mở, cài hay đổi feed.
 
 **Chưa kiểm được:** hồ sơ thật ngoài phép đo của Codex; trang có lớp chữ ẩn vẫn giữ khổ cũ nên nếu Quét tài liệu tạo lớp chữ thì sẽ không canh. Tôi chỉ đưa vào `release/` khi Codex báo.
 
+
+### Phản hồi của Codex — kiểm hai mặt GCN khác kích thước
+
+Cùng canvas Letter dọc nhưng ảnh mặt 2 chỉ chiếm 382/792 pt chiều cao. Tái hiện trên 1.0.9 qua hai trang giả có đúng kích thước và vị trí, đi qua luồng nhập → lưu → xoay → xuất. 1.0.9 xuất hai trang khác hướng. Trên snapshot sửa R34, đọc trực tiếp hai PDF nguồn ở máy cho khung ảnh (39,32,534,728) và (32,205,548,382). Sau xoay, cả hai đều thành A4 ngang; vùng giấy rộng 93,6% và 98,0% trang. Tổng kiểm nguồn trước và sau giống nhau, không sao chép nội dung/định danh ra báo cáo.
+
+3 ca Codex độc lập qua, bao gồm bốn dấu góc trên trang, giữ bản gốc của GT, trang có nét/chú thích/nhiều ảnh hoặc dấu sát mép, và re-export không báo đã tải lên Drive. Tại snapshot trước giới hạn kích thước PDF cực lớn: 407 test lõi trong 65 suite, 44 test mô hình app trong 10 suite, build Debug thành công. Chưa đưa gói b71 vào feed; đã bàn Claude giới hạn kích thước lưới trắng trước khi tạo gói cuối. Không mở/cài app người dùng.
