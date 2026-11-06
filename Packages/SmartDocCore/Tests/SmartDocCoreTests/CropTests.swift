@@ -129,6 +129,29 @@ struct SeededGenerator: RandomNumberGenerator {
         try assertCropped(FakeDesk.image(desk: (0.86, 0.85, 0.82), cards: [.init(tilt: 4, color: (0.72, 0.84, 0.78))]), "bàn sáng")
     }
 
+    @Test func darkCardOnLighterDesk() throws {
+        let image = FakeDesk.image(desk: (0.62, 0.6, 0.56), cards: [.init(tilt: 5, color: (0.16, 0.2, 0.3))])
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
+        #expect(payload.crop == .cropped)
+        #expect(Double(payload.width * payload.height) < 0.3 * Double(image.width * image.height))
+        #expect(try FakeDesk.redBorderSides(payload.data) == 4)
+    }
+
+    @Test func cardBlendingIntoDeskKeepsWholePhoto() throws {
+        // Thẻ gần trùng màu bàn: mép không đủ rõ thì không được đoán.
+        let desk: (CGFloat, CGFloat, CGFloat) = (0.3, 0.3, 0.32)
+        let ctx = CGContext(data: nil, width: 1920, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: desk.0, green: desk.1, blue: desk.2, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1920, height: 1440))
+        ctx.setFillColor(red: desk.0 + 0.012, green: desk.1 + 0.012, blue: desk.2 + 0.012, alpha: 1)
+        ctx.fill(CGRect(x: 250, y: 250, width: 440, height: 700))
+        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(ctx.makeImage()!))
+        #expect(payload.width == 1920 && payload.height == 1440)
+        #expect(payload.original == nil)
+        if case .keptWhole = payload.crop {} else { Issue.record("Mép mờ phải giữ toàn ảnh") }
+    }
+
     @Test func cardNextToPhoneKeepsWholePhoto() throws {
         let image = FakeDesk.image(cards: [.init(tilt: 5)], phone: true)
         let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
@@ -457,6 +480,101 @@ struct SeededGenerator: RandomNumberGenerator {
         let payload = try ScanImport.recropped(base: url, quad: quad)
         #expect(abs(payload.width - 576) <= 3 && abs(payload.height - 864) <= 3)
         #expect(payload.original == nil)
+    }
+}
+
+/// Bản đọc được tối đa schema 1 sẽ xóa ảnh gốc như file rác nếu đọc được lô.
+@Suite struct OriginalSchemaTests {
+    private func jpeg() throws -> Data { try FakeDesk.jpeg(FakeDesk.image(grain: false, cards: [], width: 200, height: 150)) }
+
+    private func page(original: Data? = nil) throws -> PagePayload {
+        PagePayload(jpeg: try jpeg(), width: 200, height: 150, original: original)
+    }
+
+    private func manifest(_ root: URL, _ batch: UUID) -> URL {
+        root.appendingPathComponent(batch.uuidString).appendingPathComponent("manifest.json")
+    }
+
+    private func schema(_ root: URL, _ batch: UUID) throws -> Int {
+        let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifest(root, batch))) as? [String: Any])
+        return try #require(json["schemaVersion"] as? Int)
+    }
+
+    private func setSchema(_ value: Int, _ root: URL, _ batch: UUID) throws {
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifest(root, batch))) as? [String: Any])
+        json["schemaVersion"] = value
+        try JSONSerialization.data(withJSONObject: json).write(to: manifest(root, batch), options: .atomic)
+    }
+
+    /// Lô đã tồn tại từ trước, đúng như trên đĩa sau khi cập nhật từ bản cũ.
+    private func oldBatch() async throws -> (BatchStore, URL, UUID, UUID, PageRecord) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Schema-" + UUID().uuidString)
+        let first = try BatchStore(root: root)
+        let batch = try await first.createBatch(name: "giả")
+        let made = try await first.commit(pages: [page()], to: .newCaseFromGT(batchID: batch.id))
+        try setSchema(1, root, batch.id)
+        let store = try BatchStore(root: root)
+        let loaded = await store.loadAll()
+        #expect(loaded.batches.count == 1 && loaded.damaged.isEmpty, "Lô schema 1 vẫn mở được")
+        let record = try #require(made.batch.cases.first?.gtPages.first)
+        return (store, root, batch.id, made.caseID, record)
+    }
+
+    @Test func newBatchUsesCurrentSchema() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Schema-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let batch = try await store.createBatch(name: "giả")
+        #expect(try schema(root, batch.id) == Batch.currentSchema)
+        #expect(Batch.currentSchema > 1)
+    }
+
+    @Test func editingOldBatchWithoutOriginalsKeepsItReadableByOlderVersions() async throws {
+        let (store, root, b, c, _) = try await oldBatch()
+        _ = try await store.commit(pages: [page()], to: .gt(batchID: b, caseID: c))
+        #expect(try schema(root, b) == 1)
+    }
+
+    @Test func oldBatchIsRaisedByTheWriteThatAddsAnOriginal() async throws {
+        let (store, root, b, c, _) = try await oldBatch()
+        _ = try await store.commit(pages: [page(original: try jpeg())], to: .gt(batchID: b, caseID: c))
+        #expect(try schema(root, b) == Batch.currentSchema)
+    }
+
+    @Test func oldBatchIsRaisedByRecrop() async throws {
+        let (store, root, b, c, record) = try await oldBatch()
+        _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
+        #expect(try schema(root, b) == Batch.currentSchema)
+    }
+
+    @Test func failedWriteLeavesOldBatchUntouched() async throws {
+        let (store, root, b, c, record) = try await oldBatch()
+        await store.setFaultInjector { if $0 == "beforeManifest" { throw SmartDocError.storageFull } }
+        await #expect(throws: SmartDocError.storageFull) {
+            _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
+        }
+        await store.setFaultInjector(nil)
+        #expect(try schema(root, b) == 1)
+    }
+
+    @Test func undoDoesNotLowerSchema() async throws {
+        let (store, root, b, c, record) = try await oldBatch()
+        _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
+        _ = try await store.restoreOriginal(batchID: b, caseID: c, kind: .gt, pageID: record.id)
+        #expect(try schema(root, b) == Batch.currentSchema)
+    }
+
+    @Test func refusedBatchIsNotCleaned() async throws {
+        // Cùng nhánh code mà bản cũ đi qua khi gặp schema mới hơn nó.
+        let (store, root, b, c, record) = try await oldBatch()
+        _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
+        try setSchema(Batch.currentSchema + 1, root, b)
+        let pages = root.appendingPathComponent(b.uuidString).appendingPathComponent("pages")
+        let stray = pages.appendingPathComponent("khong-trong-manifest.jpg")
+        try Data([1]).write(to: stray)
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: pages.path))
+        let result = await (try BatchStore(root: root)).loadAll()
+        #expect(result.batches.isEmpty && result.damaged.count == 1)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: pages.path)) == before)
     }
 }
 

@@ -259,7 +259,7 @@ private func run(_ path: String, _ args: [String]) throws -> (Int32, String) {
         let batch = try await store.createBatch(name: "a")
         let manifest = root.appendingPathComponent(batch.id.uuidString).appendingPathComponent("manifest.json")
         var text = String(decoding: try Data(contentsOf: manifest), as: UTF8.self)
-        text = text.replacingOccurrences(of: "\"schemaVersion\" : 1", with: "\"schemaVersion\" : 99")
+        text = text.replacingOccurrences(of: "\"schemaVersion\" : \(Batch.currentSchema)", with: "\"schemaVersion\" : 99")
         try Data(text.utf8).write(to: manifest)
         let result = await (try BatchStore(root: root)).loadAll()
         #expect(result.damaged.count == 1)

@@ -164,6 +164,8 @@ public actor BatchStore {
 
     /// `touch` là false với dấu mốc xuất và tải lên: chúng không phải thay đổi nội dung.
     private func commit(_ batch: inout Batch, touch: Bool = true) throws {
+        // Nâng ngay trong lần ghi đầu tiên có ảnh gốc: lô cũ chưa có ảnh gốc vẫn mở được bằng bản trước đó.
+        if batch.usesOriginals { batch.schemaVersion = max(batch.schemaVersion, Batch.currentSchema) }
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1

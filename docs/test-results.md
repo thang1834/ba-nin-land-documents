@@ -6,7 +6,7 @@ Ngày 06/11/2026. Máy: MacBook M3 Pro, 18 GB, macOS 27.2, Xcode 27.2. Số li�
 
 | Hạng mục | Lệnh | Kết quả |
 | --- | --- | --- |
-| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 275 test |
+| Test lõi | `swift test --package-path Packages/SmartDocCore` | PASS, 288 test |
 | Build app Mac | `xcodebuild` | PASS |
 | Kiểm tra gói | `scripts/verify-release.sh` | PASS |
 
@@ -131,7 +131,9 @@ Trên ảnh giả, thẻ 17% khung lệch trái:
 
 Cắt lại trên trang đã lưu, Về ảnh gốc, lỗi ghi giữa chừng, xóa trang kèm ảnh gốc, tên đã xác nhận, GT không tạo tên: PASS. Trang PDF từ Scan Documents không có nút Cắt lại.
 
-Chưa chạy trên ảnh chụp thật: tỷ lệ nhận thẻ, và thẻ sau khi cắt còn bao nhiêu pixel. Thẻ 17% khung ở 1920×1440 còn khoảng 0,5 MP.
+Codex xử lý lại file GT thật của lượt người dùng báo, chỉ đọc tại máy, chỉ lấy số liệu: bản 26 giữ toàn ảnh dù bật hay tắt Cắt, bộ nhận tài liệu chỉ tự tin 0,09 và sai vị trí. Bản mới cắt còn 615×899, tắt Cắt giữ 1920×1440. Đây mới là một ảnh, chưa phải tỷ lệ nhận thẻ. Thẻ 17% khung ở 1920×1440 còn khoảng 0,5 MP.
+
+Lô có ảnh gốc dùng schema 2. Chạy đúng mã `BatchStore` của build 26 trên lô giả do bản mới tạo: lô có ảnh gốc bị từ chối, 2/2 file còn nguyên; lô schema 1 không có ảnh gốc vẫn mở được. Vì vậy quay về bản 1.0.6 thì các lô có ảnh gốc sẽ không mở được, nhưng không mất file.
 
 ## Dùng lại GT
 

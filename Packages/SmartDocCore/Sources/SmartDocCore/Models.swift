@@ -99,7 +99,9 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
 }
 
 public struct Batch: Codable, Identifiable, Hashable, Sendable {
-    public static let currentSchema = 1
+    /// 2: trang có thể kèm `originalFile`. Bản đọc được tối đa 1 không biết file đó và sẽ dọn nó như file rác,
+    /// nên lô có ảnh gốc phải bị các bản đó từ chối.
+    public static let currentSchema = 2
 
     public var schemaVersion: Int
     public let id: UUID
@@ -125,6 +127,10 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         exportedAt = nil
         revision = 0
         cases = []
+    }
+
+    var usesOriginals: Bool {
+        cases.contains { record in (record.gcnPages + record.gtPages).contains { $0.originalFile != nil } }
     }
 
     private enum CodingKeys: String, CodingKey {

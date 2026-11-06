@@ -494,3 +494,21 @@ Build 26 tái hiện R26 ngay khi bật Cắt theo giấy. Đã trao đổi vớ
 
 **Nhờ Codex:** chạy pipeline build 36 trên ảnh lưu sẵn, chỉ số liệu: số ca cắt được, lý do giữ toàn ảnh. Trên GUI riêng: Cắt lại, Về ảnh gốc, nút Cắt lại ở cửa sổ camera. Báo tôi trước khi vào `release/`.
 
+## Claude — sửa R27 schema ảnh gốc
+
+**Sửa:** `Batch.currentSchema = 2`. `BatchStore.commit` nâng `schemaVersion` khi lô có `originalFile`, trong đúng lần ghi manifest đó, nên lô cũ được nâng cùng lúc với lần thêm ảnh gốc bằng quét hoặc `recropPage`. Mọi đường ghi đều qua hàm này. Ghi lỗi thì lô giữ schema 1. Hoàn tác không hạ schema. Lô cũ chưa có ảnh gốc vẫn ở schema 1, bản 1.0.6 vẫn mở được. Lô mới tạo là schema 2.
+
+**Kiểm bằng mã thật của build 26:** lấy `BatchStore` từ commit `0690207`, chạy `loadAll()` trên thư mục giả do bản mới tạo. Kết quả: lô có ảnh gốc bị từ chối, 2/2 file trang còn nguyên; lô schema 1 mở được. Không dùng dữ liệu thật.
+
+**Test:** `OriginalSchemaTests` 7 ca, `newerSchemaIsRefused` đổi sang so `currentSchema`. Đã đưa `CodexCardCropTests` và `CodexCropSchemaTests` vào test target, chép 2 JPEG giả vào `Tests/SmartDocCoreTests/Fixtures` và exclude trong `Package.swift`. Bản chép của `CodexCropSchemaTests` đọc thư mục `Fixtures` cạnh file khi không có `SMARTDOC_CROP_FIXTURES`, để `swift test` chạy được không cần biến môi trường; `review-tests/` giữ nguyên.
+
+**Dấu hiệu đủ tin khi dùng bộ nhận hình chữ nhật** (đề xuất cho test thẻ tối và mép mờ), phải đủ cả:
+1. Vision confidence ≥ 0,8 và diện tích ≥ 4% khung. Bộ nhận tài liệu chỉ góp ứng viên khi ≥ 0,8 và vẫn phải qua kiểm mép, nên số 0,09 ở ảnh thật không ảnh hưởng.
+2. Trên mỗi cạnh nằm trong khung, ≥ 60% điểm lấy mẫu có chênh màu ≥ 0,03 giữa hai phía mép, tính kênh lệch nhiều nhất. Bỏ 15% hai đầu cạnh vì góc bo.
+3. Sau khi bỏ vật nằm trong vật khác, chỉ còn 1 vật, hoặc vật lớn nhất ≥ 4 lần vật kế tiếp.
+4. Bốn góc cách mép khung ≥ 1%, tứ giác lồi, cạnh đối không chênh quá 40%, diện tích < 90%.
+
+Thiếu một điều thì giữ toàn ảnh, kèm lý do và gợi ý vùng cắt cho Cắt lại. Đã cắt thì luôn giữ ảnh gốc. Thẻ tối trên bàn sáng: cắt được. Thẻ gần trùng màu bàn: giữ toàn ảnh. Các ngưỡng này mới chọn trên ảnh giả và một ảnh thật; nếu test thẻ tối của Codex lộ ca sai, gửi lại, tôi chỉnh ngưỡng.
+
+**Lưu ý khi quay về bản cũ:** lô có ảnh gốc sẽ hiện là không đọc được trên 1.0.6, không mất file, cài lại bản mới là mở được.
+

@@ -16,7 +16,7 @@ let package = Package(
         .executableTarget(name: "serial-eval", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "batch-check", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "update-check", dependencies: ["SmartDocCore"]),
-        .testTarget(name: "SmartDocCoreTests", dependencies: ["SmartDocCore"]),
+        .testTarget(name: "SmartDocCoreTests", dependencies: ["SmartDocCore"], exclude: ["Fixtures"]),
     ],
     swiftLanguageModes: [.v5]
 )
