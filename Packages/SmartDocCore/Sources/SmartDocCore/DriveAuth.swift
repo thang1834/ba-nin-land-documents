@@ -8,6 +8,11 @@ public enum DriveError: LocalizedError, Equatable {
     case needsClientSecret
     case signInTimedOut
     case signInFailed(String)
+    case pickerCancelled
+    case pickerEmpty
+    case notAFolder
+    case accountMismatch(String)
+    case wrongParent
     case folderNotFound
     case noWriteAccess
     case forbidden
@@ -26,6 +31,11 @@ public enum DriveError: LocalizedError, Equatable {
         case .needsClientSecret: return "Google yêu cầu client secret. Hãy nhập trong Cài đặt."
         case .signInTimedOut: return "Quá thời gian đăng nhập. Hãy thử lại."
         case .signInFailed(let r): return "Đăng nhập Google không thành công: \(r)."
+        case .pickerCancelled: return "Đã hủy chọn thư mục."
+        case .pickerEmpty: return "Chưa chọn thư mục nào."
+        case .notAFolder: return "Mục vừa chọn không phải thư mục."
+        case .accountMismatch(let a): return "Bạn vừa chọn bằng tài khoản \(a), khác tài khoản đang dùng. Chưa đổi gì."
+        case .wrongParent: return "File trên Drive không nằm trong thư mục đã chọn."
         case .folderNotFound: return "Không tìm thấy thư mục Drive, hoặc tài khoản này không có quyền xem."
         case .noWriteAccess: return "Tài khoản này không có quyền ghi vào thư mục Drive."
         case .forbidden: return "Drive từ chối yêu cầu."
@@ -128,11 +138,25 @@ public struct GoogleOAuth: Sendable {
         return c.url!
     }
 
+    /// Mở Google Picker để chọn thư mục. Google không cho `drive.file` đi cùng scope khác, nên URL này
+    /// luôn dùng `drive.file`, không phụ thuộc mức quyền đang đăng nhập. `prompt=consent` là bắt buộc.
+    public func pickerURL(challenge: String, state: String, redirectURI: String, loginHint: String?) -> URL {
+        var c = URLComponents(url: authorizationURL(challenge: challenge, state: state, redirectURI: redirectURI, access: .picked),
+                              resolvingAgainstBaseURL: false)!
+        var items = c.queryItems ?? []
+        items.append(.init(name: "mimetypes", value: DriveClient.folderType))
+        if let loginHint, !loginHint.isEmpty { items.append(.init(name: "login_hint", value: loginHint)) }
+        c.queryItems = items
+        return c.url!
+    }
+
     /// Đọc kết quả chuyển hướng. Sai `state` thì từ chối.
     public func callback(from items: [URLQueryItem], expectedState: String) throws -> OAuthCallback {
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         guard value("state") == expectedState else { throw DriveError.signInFailed("sai mã kiểm tra") }
-        if let error = value("error") { throw DriveError.signInFailed(error) }
+        if let error = value("error") {
+            throw error == "access_denied" ? DriveError.pickerCancelled : DriveError.signInFailed(error)
+        }
         guard let code = value("code"), !code.isEmpty else { throw DriveError.signInFailed("thiếu mã") }
         let picked = (value("picked_file_ids") ?? "").split(separator: ",").map(String.init)
         return OAuthCallback(code: code, pickedIDs: picked)

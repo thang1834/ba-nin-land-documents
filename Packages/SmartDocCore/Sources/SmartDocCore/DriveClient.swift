@@ -13,6 +13,8 @@ public struct DriveItem: Codable, Equatable, Sendable {
     public let ownedByMe: Bool?
     public let createdTime: String?
     public let capabilities: Capabilities?
+    /// Drive có thể không trả trường này khi quyền bị giới hạn.
+    public let parents: [String]?
 
     public var isFolder: Bool { mimeType == DriveClient.folderType }
 }
@@ -27,7 +29,7 @@ public final class DriveClient: Sendable {
     public static let folderType = "application/vnd.google-apps.folder"
     static let api = "https://www.googleapis.com/drive/v3"
     static let uploadAPI = "https://www.googleapis.com/upload/drive/v3/files"
-    static let fileFields = "id,name,mimeType,md5Checksum,size,ownedByMe,createdTime,capabilities/canAddChildren"
+    static let fileFields = "id,name,mimeType,md5Checksum,size,ownedByMe,createdTime,capabilities/canAddChildren,parents"
     static let chunkSize = 5 * 1024 * 1024
 
     public typealias TokenProvider = @Sendable (_ forceRefresh: Bool) async throws -> String
@@ -123,7 +125,13 @@ public final class DriveClient: Sendable {
         return try decode(About.self, data).user.emailAddress
     }
 
+    /// ID có thể đến từ ô nhập tay hoặc chuyển hướng, nên không ghép thẳng vào URL.
+    static func isValidID(_ id: String) -> Bool {
+        !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
     public func item(id: String) async throws -> DriveItem {
+        guard Self.isValidID(id) else { throw DriveError.folderNotFound }
         var c = URLComponents(string: "\(Self.api)/files/\(id)")!
         c.queryItems = [.init(name: "fields", value: Self.fileFields), .init(name: "supportsAllDrives", value: "true")]
         let (data, http) = try await send(URLRequest(url: c.url!))
@@ -138,7 +146,7 @@ public final class DriveClient: Sendable {
             let files: [DriveItem]
             let nextPageToken: String?
         }
-        guard parent.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { throw DriveError.folderNotFound }
+        guard Self.isValidID(parent) else { throw DriveError.folderNotFound }
         var out: [DriveItem] = []
         var pageToken: String?
         repeat {
@@ -177,7 +185,7 @@ public final class DriveClient: Sendable {
     public func startUpload(name: String, parent: String, size: Int64) async throws -> URL {
         var c = URLComponents(string: Self.uploadAPI)!
         c.queryItems = [.init(name: "uploadType", value: "resumable"), .init(name: "supportsAllDrives", value: "true"),
-                        .init(name: "fields", value: "id,name,md5Checksum,size")]
+                        .init(name: "fields", value: "id,name,md5Checksum,size,parents")]
         var request = URLRequest(url: c.url!)
         request.httpMethod = "POST"
         request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")

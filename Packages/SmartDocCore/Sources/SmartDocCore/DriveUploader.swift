@@ -13,6 +13,8 @@ public enum UploadOutcome: Equatable, Sendable {
 public struct UploadReport: Equatable, Sendable {
     public var outcomes: [String: UploadOutcome] = [:]
     public var dayFolderName = ""
+    /// Tên thư mục chứa các file vừa tải.
+    public var folderName = ""
 
     public var names: [String] { outcomes.keys.sorted() }
     public func count(_ matches: (UploadOutcome) -> Bool) -> Int { outcomes.values.filter(matches).count }
@@ -71,7 +73,7 @@ public enum DriveLayout {
     }
 }
 
-/// Tải các PDF đã xuất vào thư mục ngày.
+/// Tải các PDF đã xuất lên Drive. App dùng `uploadDirect`; `upload` theo thư mục ngày giữ cho caller cũ.
 ///
 /// Thư mục Drive dùng chung nhiều người, nên chống trùng theo tên + MD5 và không bao giờ ghi đè.
 /// File trên máy không bị đụng tới.
@@ -111,7 +113,7 @@ public struct DriveUploader: Sendable {
     /// Kiểm tra trước khi tải: thư mục đích tồn tại và ghi được.
     public func checkAccess() async throws -> DriveItem {
         let root = try await client.item(id: rootFolderID)
-        guard root.isFolder else { throw DriveError.folderNotFound }
+        guard root.isFolder, root.id == rootFolderID else { throw DriveError.folderNotFound }
         guard root.capabilities?.canAddChildren == true else { throw DriveError.noWriteAccess }
         return root
     }
@@ -144,11 +146,25 @@ public struct DriveUploader: Sendable {
         throw lastError
     }
 
+    /// Tải thẳng vào `rootFolderID`: không tạo thư mục, chỉ so trùng trong đúng thư mục này.
+    public func uploadDirect(files: [URL], progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport {
+        let root = try await checkAccess()
+        var report = UploadReport()
+        report.folderName = root.name
+        var existing: [String: [DriveItem]] = [:]
+        for item in try await client.children(of: rootFolderID) where !item.isFolder {
+            existing[item.name.precomposedStringWithCanonicalMapping, default: []].append(item)
+        }
+        try await transfer(files, into: rootFolderID, existing: existing, report: &report, progress: progress)
+        return report
+    }
+
     public func upload(files: [URL], dayName: String,
                        progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport {
         _ = try await checkAccess()
         var report = UploadReport()
         report.dayFolderName = dayName
+        report.folderName = dayName
 
         let folders = try await ensureDayFolder(name: dayName)
         guard let target = folders.first else { throw DriveError.folderNotFound }
@@ -159,7 +175,12 @@ public struct DriveUploader: Sendable {
                 existing[item.name.precomposedStringWithCanonicalMapping, default: []].append(item)
             }
         }
+        try await transfer(files, into: target.id, existing: existing, report: &report, progress: progress)
+        return report
+    }
 
+    private func transfer(_ files: [URL], into parent: String, existing: [String: [DriveItem]], report: inout UploadReport,
+                          progress: @escaping @Sendable (UploadProgress) -> Void) async throws {
         var journal = loadJournal()
         var sizes: [URL: Int64] = [:]
         for file in files {
@@ -187,9 +208,14 @@ public struct DriveUploader: Sendable {
                     save(journal)
                     continue
                 }
-                let item = try await send(file, name: name, size: size, md5: md5, parent: target.id, journal: &journal, onBytes: emit)
+                let item = try await send(file, name: name, size: size, md5: md5, parent: parent, journal: &journal, onBytes: emit)
                 guard item.md5Checksum == md5 else {
                     report.outcomes[name] = .failed(DriveError.checksumMismatch.localizedDescription)
+                    continue
+                }
+                // Không có `parents` là do quyền, chỉ danh sách có mà thiếu đích mới là sai chỗ.
+                if let parents = item.parents, !parents.isEmpty, !parents.contains(parent) {
+                    report.outcomes[name] = .failed(DriveError.wrongParent.localizedDescription)
                     continue
                 }
                 report.outcomes[name] = .uploaded
@@ -201,7 +227,6 @@ public struct DriveUploader: Sendable {
                 report.outcomes[name] = .failed(error.localizedDescription)
             }
         }
-        return report
     }
 
     private func send(_ file: URL, name: String, size: Int64, md5: String, parent: String, journal: inout UploadJournal,
