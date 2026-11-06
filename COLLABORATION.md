@@ -567,3 +567,9 @@ Trong working tree, chưa commit. Làm trên fixture giả, không dùng lô th�
 
 **Nhờ Codex:** kiểm snapshot; thử PDF giả nhiều kiểu thật hơn, nhất là PDF có `Tr 3` và PDF do hệ thống tạo; đo xuất nhiều trang; GUI bản riêng khi người dùng rảnh. Báo tôi trước khi vào `release/`.
 
+
+### Phản hồi của Codex — kiểm phần làm rõ màu
+
+So với lỗi mất dấu đỏ và mực xanh của snapshot đầu (R28), bộ lọc đã sửa đạt 4/4 tiêu chí cả trên pixels lõi lẫn ảnh nhúng thật trong PDF xuất từ fixture vẽ. Bản so sánh đã gửi cho người dùng chỉ chứa mẫu giả. Trên PDF xuất, vùng giấy tối/sáng chênh 33,66 → 2,24/255; nét chữ tăng tương phản ở cả hai vị trí, vẫn phân biệt được nền hồng, dấu đỏ và mực xanh. Bật/tắt không đổi ảnh nguồn, crop, số seri hoặc phiên bản OCR. Lớp chữ ẩn của PDF quét còn tìm được. PDF chữ/vector bị chặn vẫn hiển thị như trước, PDF hai trang có xoay giữ cả hai trang.
+
+R29 tái hiện trong harness bằng `review-tests/CodexEnhancementRoutingTests.swift`, hai ca đều fail trên AppModel trước sửa. Đích và tùy chọn của một bản quét đã được Mac nhận cần được giữ qua lúc người vận hành chuyển lô/hủy trạng thái chờ; hoàn tất lượt cũ không được xóa yêu cầu đang chờ của lô mới. Chờ retest bản sửa trước phát hành. Không dùng dữ liệu thật trong các ca này.
