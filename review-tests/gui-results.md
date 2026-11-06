@@ -74,3 +74,9 @@ Codex cập nhật bản cài qua nút Cập nhật ngay từ 1.0.5 (18) lên 1.
 3. Lô riêng `TEST-Drive-SmartDoc-20261106` chứa đúng hai PDF từ fixtures giả. Xác nhận lại seri mẫu trước xuất. Các PDF xuất có 2 và 4 trang. Lượt đầu tải mới 2, lỗi 0. Lượt hai tải mới 0, đã có 2, xung đột 0, lỗi 0.
 4. Kiểm độc lập trong Google Drive. Thư mục `6/11` bên trong TEST có đúng hai file. Preview GCN hiện trang 1–2 và GT hiện trang 1–4 đúng nhãn mẫu đến trang cuối. [Mở kết quả trên Drive](https://drive.google.com/drive/folders/1qjBLWYyQtS3H1WVGIN4koCmG1E76iItK).
 5. Sau cập nhật 1.0.6, app nhận lại tài khoản và đúng thư mục TEST. Tải lại được 0 mới, 2 đã có, 0 lỗi. Đã trả giao diện về lô người dùng đang mở trước khi thử. Chưa thực hiện tải lô thật.
+
+### R26 — kiểm công cụ cắt lại trên ứng viên
+
+Codex dựng cửa sổ thật từ snapshot `scan-ai-codex-card-ui-src-fqb1fc1j`, bundle ID và thư mục riêng. Lô do build 26 tạo, GT một trang giả 1440×1080 trên nền xanh. Mở Cắt lại, khung gợi ý ôm đúng thẻ. Kéo góc trái trên một đoạn nhỏ thấy chỉ góc đó di chuyển theo con trỏ. Tự nhận lại → Áp dụng, trang còn 437×680, ảnh toàn khung được giữ riêng. Thoát và mở lại, Về ảnh gốc khôi phục 1440×1080 và đúng SHA-256 của ảnh trước khi hoàn tác. Vẫn chỉ 1 hồ sơ, 1 trang. Editor lần mở đầu có thời gian chờ khởi tạo Vision; lần sau đã sẵn sàng khi mở.
+
+Bài kiểm xuất độc lập trên lõi ứng viên dùng một trang giả tự cắt 438×681 trong GCN và GT. Kiểm ảnh nhúng bên trong hai PDF đều là 438×681; ZIP chứa đúng hai PDF và không chứa JPEG toàn khung. Kiểm này dùng toàn ảnh giả.
