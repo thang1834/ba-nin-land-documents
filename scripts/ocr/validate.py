@@ -621,26 +621,79 @@ def bang_quy_doi_to():
     import config
     return config.QUY_DOI_TO.get(getattr(config, 'DIA_BAN', None))
 
+DON_VI_ENV = 'GTDD_DON_VI'   # thôn / tổ của phiên đang xử lý (Bước 4 --don-vi, Bước 5 theo manifest 'don_vi') — xã cũ mặc định khi
+                             # quy đổi tờ; để ở biến môi trường vì Bước 4 dựng dòng trong tiến trình con (ProcessPoolExecutor)
+
+
+def dat_don_vi(ten):
+    """Đặt thôn / tổ của phiên đang xử lý cho quy đổi tờ (bảng quy đổi "thon_xa_cu" — người dùng chốt 06/11/2026: hồ sơ An Đức đều
+    thuộc xã Đan Hội cũ). ten rỗng / None → bỏ. → giá trị trước đó (để đặt lại)."""
+    import os
+    cu = os.environ.get(DON_VI_ENV)
+    if ten and str(ten).strip():
+        os.environ[DON_VI_ENV] = str(ten).strip()
+    else:
+        os.environ.pop(DON_VI_ENV, None)
+    return cu
+
+
+def _k(s):
+    """Chuỗi so tên địa danh: NFC → bỏ dấu, chữ thường (fold), mọi ký tự khác chữ / số thành một khoảng trắng."""
+    return re.sub(r'[^a-z0-9]+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip()
+
+
 def _xa_cu(dia_chi_goc, bang):
     """Mục xã cũ của bảng có tên trong địa chỉ thửa máy đọc trên GCN (so sau fold, theo cả từ; ưu tiên tên đứng sau "xã" — thôn mới
     trùng tên xã cũ như "Thôn Vũ Xá, xã Cẩm Lý"). Không thấy, hoặc thấy hai xã khác nhau → None."""
-    def k(s):
-        return re.sub(r'[^a-z0-9]+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip()
-    a = f' {k(dia_chi_goc)} '
+    a = f' {_k(dia_chi_goc)} '
     ds = bang.get('xa_cu') or []
     for mau in (' xa {} ', ' {} '):
-        thay = [x for x in ds if mau.format(k(x['ten'])) in a]
+        thay = [x for x in ds if mau.format(_k(x['ten'])) in a]
         if thay:
             return thay[0] if len(thay) == 1 else None
     return None
+
+
+def _xa_ngoai(dia_chi_goc, bang):
+    """Phần "xã / thị trấn / phường <tên>" của địa chỉ thửa mà tên không phải xã cũ nào của bảng, cũng không phải xã mới (bang
+    "xa_moi") — thửa ở địa phương khác (BB 147366: "Thôn Giếng, xã Khám Lạng"). Tách theo dấu phẩy / gạch. → phần đó, hoặc ''."""
+    biet = {_k(m['ten']) for m in bang.get('xa_cu') or []} | {_k(bang.get('xa_moi'))}
+    for phan in re.split(r'[,;\-–]', str(dia_chi_goc or '')):
+        m = re.match(r'(?:xa|thi tran|phuong) (.+)$', _k(phan))
+        if m and m.group(1) not in biet:
+            return phan.strip()
+    return ''
+
+
+def chon_xa_cu(dia_chi_goc, bang=None):
+    """Mục xã cũ để quy đổi tờ → (mục hoặc None, lý do khi thửa ở xã ngoài địa bàn). Theo tên xã cũ trong địa chỉ thửa trên GCN; phiên
+    của thôn có trong "thon_xa_cu" (An Đức → Đan Hội, 06/11/2026): địa chỉ không ghi xã cũ, hoặc chỉ ghi xã mới ("xã Cẩm Lý" — tên xã
+    mới trùng tên một xã cũ) → xã cũ của thôn; địa chỉ ghi xã ngoài địa bàn → (None, lý do)."""
+    bang = bang_quy_doi_to() if bang is None else bang
+    if not bang or not bang.get('xa_cu'):
+        return None, ''
+    import os
+    xa = _xa_cu(dia_chi_goc, bang)
+    don_vi = os.environ.get(DON_VI_ENV)
+    ten = next((x for t, x in (bang.get('thon_xa_cu') or {}).items() if _k(t) == _k(don_vi)), None) if don_vi else None
+    mac_dinh = next((m for m in bang['xa_cu'] if _k(m['ten']) == _k(ten)), None) if ten else None
+    if mac_dinh is None:
+        return xa, ''
+    if ngoai := _xa_ngoai(dia_chi_goc, bang):
+        return None, f'Địa chỉ thửa trên GCN ở {ngoai}, ngoài các xã cũ của địa bàn'
+    if xa is None or _k(xa['ten']) == _k(bang.get('xa_moi')):
+        return mac_dinh, ''
+    return xa, ''
 
 def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
     """Số hiệu tờ / thửa trên bản đồ địa chính (V/W) từ tờ / thửa ghi trên GCN (T/U) theo bảng quy đổi của địa bàn → (V, W, lý do V
     trống — '' khi tính được). W luôn bằng U (cachnhap 05/11/2026; bỏ quy tắc 02/11 "tờ đã đánh lại số thửa thì W trống"). T trống / không
     phải số → V trống.
     Có "xa_cu" (Cẩm Lý: Cẩm Lý cũ 1–129 giữ số, Vũ Xá cũ 1–47 cộng 129, Đan Hội cũ (Triệu, Bưởi) 1–74 cộng 176): chọn mục theo tên xã cũ
-    trong địa chỉ thửa máy đọc trên GCN (dia_chi_goc); tờ nằm ngoài khoảng của xã cũ đó (GCN mẫu mới đã in số tờ mới, ví dụ 231) → giữ
-    nguyên. Không rõ xã cũ: mọi xã cũ cho cùng một số (tờ ngoài mọi khoảng có cộng, ví dụ tờ 100) → số đó; còn lại V trống.
+    trong địa chỉ thửa máy đọc trên GCN (dia_chi_goc) — phiên của thôn có xã cũ mặc định ("thon_xa_cu", dat_don_vi) theo chon_xa_cu; tờ
+    nằm ngoài khoảng của xã cũ đó (GCN mẫu mới đã in số tờ mới, ví dụ 231) → giữ nguyên. Thửa ở xã ngoài địa bàn (phiên có xã cũ mặc
+    định) → V trống kèm lý do. Không rõ xã cũ: mọi xã cũ cho cùng một số (tờ ngoài mọi khoảng có cộng, ví dụ tờ 100) → số đó; còn lại V
+    trống.
     Không có "xa_cu": dùng "mac_dinh" (Việt Yên: tờ < 55 cộng 100, ngược lại giữ — quy tắc chốt 23/10/2026)."""
     t, u = str(t or '').strip(), str(u or '').strip()
     bang = bang_quy_doi_to() if bang is None else bang
@@ -654,7 +707,9 @@ def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
         tu, den, cong = int(m['to_tu']), int(m['to_den']), int(m.get('cong') or 0)
         return str(so + cong) if tu <= so <= den else str(so)
     if bang.get('xa_cu'):
-        xa = _xa_cu(dia_chi_goc, bang)
+        xa, ngoai = chon_xa_cu(dia_chi_goc, bang)
+        if ngoai:
+            return '', u, f'{ngoai}: không quy đổi tờ {t} — điền tay V nếu thửa thuộc địa bàn'
         if xa is not None:
             return theo_muc(xa), u, ''
         cac = {theo_muc(m) for m in bang['xa_cu']}

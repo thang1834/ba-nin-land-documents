@@ -70,7 +70,9 @@ BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sa
 # đây → V để trống.
 QUY_DOI_TO = {
     'bac_ninh/viet_yen': {'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 9999, 'cong': 0}]},
-    'bac_ninh/cam_ly': {'xa_cu': [
+    # xa_moi: tên xã mới (trùng tên xã cũ Cẩm Lý); thon_xa_cu: thôn mới → xã cũ mặc định khi quy đổi tờ cho phiên của thôn đó
+    # (validate.chon_xa_cu; người dùng chốt 06/11/2026: hồ sơ An Đức — thôn Triệu, Bưởi cũ — đều thuộc Đan Hội cũ)
+    'bac_ninh/cam_ly': {'xa_moi': 'Cẩm Lý', 'thon_xa_cu': {'An Đức': 'Đan Hội'}, 'xa_cu': [
         {'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 250, 'cong': 0},   # 1–129 số cũ = số mới; GCN cấp sau sáp nhập ghi "xã Cẩm Lý" + tờ mới 1–250
         {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129, 'to_doi_thua': [*range(130, 139), 147]},
         {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230, 231, 232, 234]},
