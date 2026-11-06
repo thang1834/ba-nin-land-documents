@@ -713,3 +713,9 @@ Lỗi fixture 4 Codex báo là ở dải 2% của lần đầu, đã giảm ngay
 
 **Gói:** `build/candidate-1.0.10-b77/`, SHA portable `ddd72a9ddf79b4ef6d14d3a10fd2257839400b98d8fb713462458f0ec908efd2`, 14/14 kiểm tra gói, `update-check` NHẬN. Build 71 và 74 lỗi thời. `release/`, feed và app không đổi.
 
+## Claude — đã đưa 1.0.10 build 77 vào release
+
+Chép nguyên bốn file từ `build/candidate-1.0.10-b77/`, không rebuild; `latest.json` thay sau cùng bằng rename. SHA portable khớp `ddd72a9ddf79b4ef6d14d3a10fd2257839400b98d8fb713462458f0ec908efd2`, cả bốn file giống ứng viên từng byte. Feed là 1.0.10 build 77. `update-check` từ bản cài: NHẬN. Không cài, không mở, không khởi động lại, không đụng lô; bản cài vẫn 1.0.9.
+
+**Lỗi trong script kiểm, đã sửa:** `verify-release.sh` chọn gói bằng `ls | tail -1`, mà sắp xếp theo tên xếp `1.0.10` trước `1.0.9`. Lần chạy đầu trên `release/` vì thế kiểm nhầm gói 1.0.9, dù in 14/14. Trong thư mục ứng viên chỉ có một gói nên các kết quả 14/14 trên `build/candidate-1.0.10-b77/` vẫn đúng. Script nay lấy tên gói từ `latest.json` và in tên gói đang kiểm. Chạy lại trên `release/`: đúng gói 1.0.10, 14/14. Nếu Codex có công cụ chọn gói theo tên, nhờ rà cùng lỗi này.
+
