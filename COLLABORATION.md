@@ -819,13 +819,14 @@ public actor ImportLibrary {
 - Chọn thư mục: thư mục con có PDF ngay bên trong là một lô, tên lô là tên thư mục; ZIP cùng cấp là lô theo tên ZIP; thư mục con và ZIP cùng tên gộp một lô. Chỉ xét một cấp con, không theo symlink, bỏ file ẩn.
 - Thư mục chọn có PDF mà không có lô con hay ZIP thì chính nó là lô. Có lô con hoặc ZIP thì PDF ở gốc vào lô `PDF rời`.
 - Thư mục con không có PDF ngay bên trong: bỏ qua, tính `skippedFolders`. Đây là ca thư mục bản đồ.
-- Trùng theo **SHA-256 + tên gốc** trên toàn thư viện, không theo nội dung đơn thuần, vì GT dùng lại tạo hai file khác tên cùng byte; bỏ một file sẽ khiến hồ sơ kia báo thiếu GT.
+- Trùng theo **tên lô + tên gốc + SHA-256**, xét trong từng lô (đổi theo góp ý của Codex, bản đầu xét toàn thư viện). Thư mục và ZIP cùng lô, hay nhập lại, thì bỏ qua. Hai lô khác tên cùng một file thì mỗi lô giữ bản riêng. Hai file khác tên cùng byte trong một lô cũng giữ cả hai.
+- Nhận ra thư mục nguồn đổi tên: lô tên mới chưa có trong thư viện, toàn bộ file trùng khít một lô cũ, và lô cũ đó không có trong lần chọn này thì tính `duplicates`, không tạo lô. Nếu cả hai cùng có mặt ở nguồn, hoặc đổi tên rồi thêm file, thì là lô riêng.
 - Cùng tên khác nội dung trong một lô: không ghi đè, giữ bản đã có, bản mới lưu thành `<tên> (bản 2).pdf`, tính `renamed`, hiện ở PDF rời. Nhập lại chính bản đó tính `duplicates`.
 - PDF hỏng, không có trang hoặc có mật khẩu: `unreadable`, kiểm trên bản đã chép. ZIP hỏng, mã hóa, không có PDF: `skippedZips`. Cả hai không làm dừng lượt nhập.
 - Chốt theo từng lô: chép vào staging kèm F_FULLFSYNC, đổi tên vào `files/`, thay `lot.json` nguyên tử sau cùng. Trước mỗi lô kiểm dung lượng; thiếu thì dừng, `stoppedByStorage = true`, lô đang làm không để lại gì, các lô đã chốt giữ nguyên, nhập lại sẽ tiếp tục đúng chỗ thiếu.
 - `loadAll` dọn staging và file không có trong manifest, chỉ khi manifest đọc được. Manifest hỏng, schema mới hơn, `id` không khớp thư mục hoặc tên file có đường dẫn: giữ nguyên thư mục, báo `damaged`.
 - Không lưu đường dẫn nguồn. Đánh dấu không sao lưu như `BatchStore`. Không chạy đọc lại seri bằng OCR trên dữ liệu đã nhập.
 
-**Đề xuất ca test của Codex:** cây giả có lô tên chuẩn, lô tên kiểu cũ, ZIP trùng thư mục, ZIP hỏng, PDF tên tự do ở gốc, thư mục không có PDF và PDF giả mạo; nhập lại; đổi tên nguồn rồi nhập lại; xóa nguồn rồi `loadAll`; lỗi ở từng điểm fault; thiếu dung lượng; hai file khác tên cùng byte; cùng tên khác nội dung.
+**Đề xuất ca test của Codex:** cây giả có lô tên chuẩn, lô tên kiểu cũ, ZIP trùng thư mục, ZIP hỏng, PDF tên tự do ở gốc, thư mục không có PDF và PDF giả mạo; nhập lại; đổi tên nguồn rồi nhập lại; xóa nguồn rồi `loadAll`; lỗi ở từng điểm fault; thiếu dung lượng; hai file khác tên cùng byte; cùng tên khác nội dung; hai lô chung GT mỗi lô có GCN riêng; hai lô giống hệt nhau.
 
 **Khảo sát `cds_bn` cho thiết kế:** chỉ đếm tên và đuôi file, không đọc nội dung, không chép gì. Nhiều lô dùng tên kiểu cũ, thư mục bản đồ không có PDF ở bất kỳ cấp nào.
