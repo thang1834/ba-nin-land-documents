@@ -667,3 +667,18 @@ Trong working tree, chưa commit. Không mở, cài hay đổi feed.
 
 **Ngoài phạm vi:** trang có lớp chữ ẩn không canh theo giấy (giữ nguyên khổ), vì đề bài chặn cắt PDF có chữ.
 
+## Claude — ứng viên 1.0.10 build 71: canh GCN theo hình giấy
+
+**Gói:** `build/candidate-1.0.10-b71/`, SHA portable `c5cef50ddcd03d7bb2f48df3fe6ec8a21c10c2272b13187fe01c9fb093ee7fb0`, 14/14 kiểm tra gói, `update-check` từ bản cài NHẬN. `release/`, feed và app không đổi.
+
+**Đổi so với API sớm, do `CodexGCNSizeTests`:** kiểm lề ở khoảng 1 px mỗi point, dải an toàn 1,5 pt, nên dấu nhỏ sát mép ảnh giữ nguyên trang. `markExported` xóa `uploadedRevision` khi thay bản dựng cũ, nên xuất lại không được tính là đã tải.
+
+**Kết quả:** 399 test lõi PASS gồm `CodexGCNSizeTests` 3/3 và `PaperFitTests`; harness 10/10 suite PASS, gồm `AppPaperFitTests` 3/3 mới.
+
+**Chú ý cho người dùng:**
+- Mọi lô đã xuất có trang PDF của GCN sẽ báo cần xuất lại, kể cả trang không đổi hình.
+- Sau khi xuất lại, tải lên cùng thư mục Drive sẽ báo xung đột vì app không ghi đè. Cần người dùng xử lý bản cũ trên Drive. Tôi không đổi hành vi này.
+- Tự làm rõ trước nay có lẽ không chạy trên trang Scan Documents có lề; bản này sửa. Hồ sơ đã bật Làm rõ từ trước nhưng bị chặn thì vẫn tắt, không tự bật.
+
+**Chưa kiểm được:** hồ sơ thật ngoài phép đo của Codex; trang có lớp chữ ẩn vẫn giữ khổ cũ nên nếu Quét tài liệu tạo lớp chữ thì sẽ không canh. Tôi chỉ đưa vào `release/` khi Codex báo.
+
