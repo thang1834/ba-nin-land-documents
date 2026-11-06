@@ -32,7 +32,7 @@ enum AtomicFile {
         }
     }
 
-    private static func posixError() -> Error {
+    static func posixError() -> Error {
         if errno == ENOSPC { return SmartDocError.storageFull }
         return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
