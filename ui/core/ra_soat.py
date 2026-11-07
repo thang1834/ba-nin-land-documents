@@ -11,7 +11,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
-from ocr import review
+from ocr import review, validate
 
 MAU = {'do': '🔴', 'xanh': '🟢', 'vang': '🟡', '': '⚪'}
 
@@ -337,6 +337,44 @@ def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
     vt = {m: i for i, m in enumerate(goc)}
     hay = sorted((m for m, n in (dem or {}).items() if m and n > 0), key=lambda m: (-dem[m], vt.get(m, len(goc)), m))
     ds = ['', *dict.fromkeys([*hay, *goc])]
+    return ds if hien in ds else ['', hien, *ds[1:]]
+
+
+# Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
+# trong bảng. Máy đọc có thể ghi chữ khác danh mục (R "Tặng cho", "Phân chia quyền sử dụng đất chung của hộ gia đình"): giá trị đang có
+# ngoài danh sách đứng ngay sau ô trống như ô Loại đất, không bị đổi khi Lưu.
+LUA_CHON_CO_DINH = {'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
+                    'M': ['Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân'],
+                    'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
+                    # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
+                    **{c: list(validate.NGUON_GOC_MAU.values()) for c in ('AB', 'AG', 'AL')}}
+COT_CHON = ('X', *LUA_CHON_CO_DINH)
+
+
+def dia_chi_thon():
+    """Địa chỉ 2 cấp của từng thôn trong thon.json của địa bàn: "Thôn <thôn>, <xã mới>, <tỉnh mới>" theo config.DIA_CHI_2_CAP (Cẩm Lý:
+    "Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.ten_co_dau). Lỗi → []."""
+    cfg = paths.config
+    try:
+        thon = list(cfg.doc_thon())
+        c = cfg.DIA_CHI_2_CAP.get(cfg.DIA_BAN) or {}
+        xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else cfg.ten_co_dau(cfg.DIA_BAN)[::-1]
+    except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
+        return []
+    return [f'Thôn {t}, {xa}, {tinh}' for t in thon if t]
+
+
+def lua_chon_dia_chi(rows):
+    """Danh sách gợi ý ô X: địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z) rồi địa chỉ theo thôn (dia_chi_thon) chưa có."""
+    dem = Counter(str(r.get('X') or '').strip() for r in rows)
+    hay = sorted((x for x, n in dem.items() if x), key=lambda x: (-dem[x], x))
+    return list(dict.fromkeys([*hay, *dia_chi_thon()]))
+
+
+def lua_chon(cot, hien='', goi_y_x=()):
+    """Lựa chọn của ô chọn gõ được theo cột (COT_CHON): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
+    (X: goi_y_x = lua_chon_dia_chi(rows); R / M / N: LUA_CHON_CO_DINH)."""
+    ds = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
     return ds if hien in ds else ['', hien, *ds[1:]]
 
 
