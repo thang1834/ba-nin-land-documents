@@ -9,7 +9,6 @@ minh rào vẫn đúng: lần đọc nền dở không ghi đè bản nhớ vừ
 
 import functools
 import inspect
-import io
 import json
 import sys
 import threading
@@ -18,7 +17,6 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
 
 import config
 from kho import dinh_danh as dd, dung_luong, khoa
@@ -28,7 +26,7 @@ from kho.kho_gia import DriveGia
 from kho.loi import KhoLoi, KhoMatKetNoi
 from ocr import review
 
-from conftest import ROOT
+from conftest import ROOT, pdf_gia
 from test_giao_dien_kho import AN, BINH, DB, KHO, kg  # noqa: F401 — fixture kg
 from test_ra_soat_kho import BO_QUA, SO_HS, _dong
 from test_so_theo_doi_kho import nguon
@@ -120,12 +118,6 @@ class RunnerGia:
         self.xong(-1)
 
 
-def _png():
-    buf = io.BytesIO()
-    Image.new('RGB', (40, 60), 'white').save(buf, format='PNG')
-    return buf.getvalue()
-
-
 def _thua(so, x0):
     return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': 'A', 'dia_chi': '',
             'ghi_chu': '', 'canh_bao': '', 'vn2000': [(x0, 0), (x0 + 10, 0), (x0 + 10, 10), (x0, 10)],
@@ -156,10 +148,10 @@ def _dung(kg, tmp_path):
     k.ghi_bytes(f'{g}/manifest.json', b'{}')
     k.ghi_bytes(f'{g}/tong_ket.json', b'{}')
     review.tao_ra_soat_sheets(kg.b, k.tao_sheet(f'{g}/ra_soat.xlsx').id, _dong(), BO_QUA, SO_HS)
-    png = _png()
+    pdf = pdf_gia(tmp_path / 'hs.pdf', size=(40, 60)).read_bytes()
     for ma in ('HS1', 'HS2'):
-        for ten in (f'{ma}-GCN_p1.png', f'{ma}-GT_p1.png'):
-            k.ghi_bytes(f'{g}/ho_so/{ma}/{ten}', png)
+        for ten in (f'{ma}-GCN.pdf', f'{ma}-GT.pdf'):
+            k.ghi_bytes(f'{g}/ho_so/{ma}/{ten}', pdf)
         k.ghi_bytes(f'{g}/ho_so/{ma}/{ma}.json', json.dumps({'documents': [{'file': f'{ma}-GCN.pdf', 'pages': [
             {'page': 1, 'rotation': 0, 'text': 'chữ'}]}]}).encode('utf-8'))
     tracker_io.T.chay_tren_kho(nguon(('1_1', 'Bích Động'), ('1_2', 'Bích Động'), ('1_3', 'Bích Động')))

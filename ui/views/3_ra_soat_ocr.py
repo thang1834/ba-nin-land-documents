@@ -173,8 +173,8 @@ def _rows(path_str, mtime):
 
 
 @st.cache_data(max_entries=120, show_spinner=False)
-def _jpeg(path_str, mtime, rotate, side):
-    return images.thumb_bytes(path_str, max_side=side, rotate=rotate)
+def _jpeg(path_str, mtime, page, rotate, side):
+    return images.thumb_bytes(path_str, max_side=side, rotate=rotate, page=page)      # trang `page` của PDF trong ho_so/<Mã>/
 
 
 @st.cache_data(max_entries=64, show_spinner=False)
@@ -192,9 +192,14 @@ def _rows_kho(file_id, phien_ban, _b):
     return ra_soat.xep_dong(review.doc_ra_soat_sheets(_b, BangRef(file_id, review.SHEET), full=True))
 
 
+@st.cache_data(max_entries=16, show_spinner=False)
+def _pdf_kho(duong_dan, phien_ban):
+    return _ket_noi()[0].doc_bytes(duong_dan)          # một PDF tải một lần cho mọi trang của nó
+
+
 @st.cache_data(max_entries=120, show_spinner=False)
-def _jpeg_kho(duong_dan, phien_ban, rotate, side):
-    return images.thumb_bytes(_ket_noi()[0].doc_bytes(duong_dan), max_side=side, rotate=rotate)
+def _jpeg_kho(duong_dan, phien_ban, page, rotate, side):
+    return images.thumb_bytes(_pdf_kho(duong_dan, phien_ban), max_side=side, rotate=rotate, page=page)
 
 
 @st.cache_data(max_entries=64, show_spinner=False)
@@ -209,11 +214,11 @@ def _trang_kho(dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
 
 @st.cache_data(max_entries=8, show_spinner='Đang dựng ảnh…')
 def _viewer_html(key, row_id, spec):
-    # spec: tuple((label, kind, k, path, mtime, rotate, text, text_focus), …) — rerun cùng dòng không base64 lại; trên kho path là
-    # đường dẫn logic, mtime là phiên bản Drive
+    # spec: tuple((label, kind, k, path PDF, mtime, page, rotate, text, text_focus), …) — rerun cùng dòng không base64 lại; trên kho
+    # path là đường dẫn logic, mtime là phiên bản Drive
     anh = _jpeg_kho if KHO else _jpeg
-    pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': anh(p, m, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
-             for a, b, c, p, m, r, t, f in spec]
+    pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': anh(p, m, n, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
+             for a, b, c, p, m, n, r, t, f in spec]
     return image_viewer.render(pages, key, row_id, bien_cao='--rs-cao')
 
 
@@ -317,7 +322,7 @@ with right:
             jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
             hs = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
             nguon = [(str(p['path']), p['path'].stat().st_mtime) for p in pages]
-        spec = tuple((p['label'], p['kind'], p['k'], duong, nhan,
+        spec = tuple((p['label'], p['kind'], p['k'], duong, nhan, p['page'],
                       hs.get((p['file'], p['page']), {}).get('rotation', 0),
                       hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
                      for p, (duong, nhan) in zip(pages, nguon))

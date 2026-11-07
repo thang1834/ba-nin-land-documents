@@ -4,11 +4,13 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
 Đầu vào : --source (thư mục PDF rời và/hoặc ZIP; PDF rời xử lý trước, rồi từng ZIP), tên file theo ocr/ingest.py.
           PDF có thể nằm trong thư mục con theo hồ sơ (Bước 0 --sap-xep: <Mã>/<Mã>-GCN.pdf); mã hồ sơ lấy theo tên file.
 Đầu ra  : data/<tinh>/<phuong>/dot/<mã phiên>/ (mã phiên phải mới; --ghi-de thì kết quả OCR cũ được chuyển vào _cu_<thời gian>/, không xóa):
-          ho_so/<Mã>/ (bản sao PDF + ảnh trang + <Mã>.json),
+          ho_so/<Mã>/ (bản sao PDF + <Mã>.json),
           manifest.json, tong_ket.json, ra_soat.xlsx
   manifest.json            từng file: hash, mã hồ sơ, loại, số trang, trạng thái, lý do bỏ qua
-  ho_so/<Mã>/<stem>_p<n>.png  ảnh từng trang (để người rà soát đối chiếu)
   ho_so/<Mã>/<Mã>.json     dữ liệu trung gian có nguồn (documents + text OCR, people, certificate, rows, issues)
+  Ảnh trang chỉ dựng tạm (thư mục tạm của hệ thống) để OCR rồi xóa — không lưu PNG (07/11/2026: PNG 300 dpi ~8 MB/trang chỉ là bản
+  phóng to của ảnh JPEG nhúng trong PDF quét, 54 GB cho 4 phiên Cẩm Lý); trang Rà soát OCR dựng ảnh thẳng từ bản sao PDF khi xem.
+  Phiên cũ còn PNG: scripts/don_anh_trang.py xóa.
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
 
@@ -103,6 +105,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import unicodedata
 from collections import Counter, deque
@@ -569,9 +572,10 @@ def ghi_canh_bao_chi_tiet(td, muc, tieu_de):
 
 
 def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
-    """OCR và đối chiếu một hồ sơ; ảnh trang và <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF). Trả về (rows, số vấn đề, thống kê trang).
-    Hàm độc lập để chạy được trong tiến trình con (--workers). id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — hồ sơ OCR lại vào cùng phiên
-    theo đơn vị đánh số tiếp sau dòng của lần trước (JSON ghi 'id_dau' khi khác 1); theo_don_vi: lời khuyên của _loi_note."""
+    """OCR và đối chiếu một hồ sơ; <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF), ảnh trang dựng ở thư mục tạm rồi xóa (JSON
+    'image' chỉ còn tên file ảnh). Trả về (rows, số vấn đề, thống kê trang). Hàm độc lập để chạy được trong tiến trình con (--workers).
+    id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — hồ sơ OCR lại vào cùng phiên theo đơn vị đánh số tiếp sau dòng của lần trước (JSON
+    ghi 'id_dau' khi khác 1); theo_don_vi: lời khuyên của _loi_note."""
     ho_so = {'ma_ho_so': ma, 'documents': [], 'people': [], 'certificate': None, 'rows': [], 'issues': []}
     if id_dau != 1:
         ho_so['id_dau'] = id_dau
@@ -586,19 +590,18 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     if not skip_ocr:                          # tổng số trang cho dòng "đang đọc… x/y trang" của khung log (ui/core/logview.py)
         print(f'   · {ma}: {sum(e.so_trang or 0 for e in docs["GCN"] + docs["GT"])} trang cần đọc '
               f'({len(docs["GCN"])} file GCN, {len(docs["GT"])} file GT)', flush=True)
-    for loai in ('GCN', 'GT'):
-        for e in docs[loai]:
+    with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:          # ảnh trang chỉ để OCR, xóa khi xong hồ sơ
+        for loai, e in [(loai, e) for loai in ('GCN', 'GT') for e in docs[loai]]:
             pdf = ho_so_dir / e.duong_dan
             if skip_ocr:
-                rendered = extract.render_pdf(pdf, pages_dir)
+                rendered = extract.render_pdf(pdf, tam)
                 pages = [extract.PageRead(file=e.ten_file, page=p, image=img, width=w, height=h,
                                           status='thieu_engine', engine='none', error='bỏ qua OCR theo tham số')
                          for p, img, w, h in rendered]
+            elif loai == 'GCN':
+                pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
             else:
-                if loai == 'GCN':
-                    pages = extract.read_pdf(pdf, pages_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
-                else:
-                    pages = extract.read_pdf(pdf, pages_dir, lang=config.TESSERACT_LANG_GT, engine=engine)
+                pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GT, engine=engine)
             for pr in pages:
                 stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
                 if pr.status == 'ok' and pr.engine != 'text-layer':
@@ -612,7 +615,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                     loi_trang.append(pr.error or '')
             ho_so['documents'].append({
                 'file': e.ten_file, 'loai': loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten,
-                'pages': [{'page': p.page, 'image': p.image, 'engine': p.engine, 'status': p.status,
+                'pages': [{'page': p.page, 'image': Path(p.image).name if p.image else '', 'engine': p.engine, 'status': p.status,
                            'rotation': p.rotation, 'mean_conf': p.mean_conf, 'error': p.error, 'text': p.text,
                            'text_alt': p.alt.text if getattr(p, 'alt', None) else None,
                            'text_focus': getattr(p, 'text_focus', '') or None}
@@ -1791,13 +1794,14 @@ def _dat_ten_khong_de(dich):
     raise OSError(f'Quá nhiều file trùng tên {dich.name}')
 
 
-def _trang_moi(pdf_moi, pages_dir, tr):
-    """PageRead của PDF vừa tách (dựng lại ảnh trang vào ho_so/<Mã>/, không OCR lại): văn bản / góc xoay / trạng thái lấy từ trang
-    gốc đã OCR (tr: [(PDF gốc, PageRead)] cùng thứ tự)."""
-    rendered = extract.render_pdf(pdf_moi, pages_dir)
+def _trang_moi(pdf_moi, tr):
+    """PageRead của PDF vừa tách (không OCR lại, không lưu ảnh): kích cỡ trang dựng ở thư mục tạm; văn bản / góc xoay / trạng thái lấy
+    từ trang gốc đã OCR (tr: [(PDF gốc, PageRead)] cùng thứ tự)."""
+    with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:
+        rendered = extract.render_pdf(pdf_moi, tam)
     out = []
     for (p_no, img, w, h), (_, pr) in zip(rendered, tr):
-        out.append(extract.PageRead(file=Path(pdf_moi).name, page=p_no, image=img, width=w, height=h, rotation=pr.rotation,
+        out.append(extract.PageRead(file=Path(pdf_moi).name, page=p_no, image=Path(img).name, width=w, height=h, rotation=pr.rotation,
                                     engine=pr.engine, status=pr.status, error=pr.error, text=pr.text, mean_conf=pr.mean_conf,
                                     text_focus=getattr(pr, 'text_focus', '') or ''))
     return out
@@ -1807,7 +1811,7 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
     """Một thư mục hồ sơ đơn → (mã, dòng rà soát, thống kê trang, mục manifest, groups). Trình tự: ảnh → PDF (ingest._ghep_pdf) → OCR
     mọi trang (extract.read_pdf, ảnh tạm ở ho_so/_tam_ddk/) → nhận trang đơn / CCCD theo nội dung → đọc tờ/thửa → mã → tách
     "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" trong thư mục nguồn, file gốc vào _goc/, đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/
-    (ingest.ingest_bo_sung) → ảnh trang + <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai)."""
+    (ingest.ingest_bo_sung) → <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai; không lưu ảnh trang)."""
     nguon, d = Path(nguon), Path(nguon) / ten
     stats = {k: 0 for k in TRANG_KEYS}
     t_start = time.time()
@@ -1903,7 +1907,7 @@ def _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, 
         e = (docs.get(loai) or [None])[0]
         if not tr or e is None:
             continue
-        pages = _trang_moi(td['HO_SO'] / e.duong_dan, pages_dir, tr)
+        pages = _trang_moi(td['HO_SO'] / e.duong_dan, tr)
         for pr in pages:
             stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
             if pr.status == 'ok' and pr.engine != 'text-layer':

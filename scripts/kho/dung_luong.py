@@ -1,5 +1,5 @@
 """
-Dung lượng Drive. Tài khoản kho chịu phần lớn (mọi file sau khi nhận sở hữu, kể cả ảnh trang PNG ~1,2 GB/địa bàn, thùng rác và
+Dung lượng Drive. Tài khoản kho chịu phần lớn (mọi file sau khi nhận sở hữu, kể cả bản sao PDF hồ sơ, thùng rác và
 _cu_*); mỗi người chịu tạm phần file mình vừa tạo cho tới khi kho nhận sở hữu. Người trong nhóm không đọc được `about` của tài khoản
 kho, nên máy quản trị ghi số liệu kho vào _he_thong/dung_luong.json (ghi_ban_ghi_kho) cho mọi máy đọc.
 """

@@ -7,7 +7,6 @@ from pathlib import Path
 
 import openpyxl
 import pytest
-from PIL import Image
 
 import config
 from ocr import don_dkdd, review
@@ -20,6 +19,7 @@ sys.path.insert(0, str(ROOT / 'ui'))
 
 from core import commands, image_viewer, ra_soat  # noqa: E402
 from test_review_roundtrip import _row  # noqa: E402
+from conftest import pdf_gia  # noqa: E402
 
 MA = 'CHUACOGIAY_01234_23_67'
 MA_TAM = 'DDK_CHUA_RO_02'
@@ -30,8 +30,8 @@ def _phien_ddk(cfg, ma_dot='ddk_an_duc'):
     td = cfg.thu_muc_dot(ma_dot)
     for ma in (MA, MA_TAM):
         (td['HO_SO'] / ma).mkdir(parents=True)
-        for ten in (f'{ma} - GCN_p1.png', f'{ma} - GT_p1.png', f'{ma} - GT_p2.png'):
-            Image.new('RGB', (60, 40), 'white').save(td['HO_SO'] / ma / ten)
+        pdf_gia(td['HO_SO'] / ma / f'{ma} - GCN.pdf')
+        pdf_gia(td['HO_SO'] / ma / f'{ma} - GT.pdf', pages=2)
     td['TONG_KET'].write_text('{"loai": "DDK"}', encoding='utf-8')
     rows = [_row(f'{MA}#1', MA, C=MA, H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), K='Nam', T='23', U='67', Z='ONT', AA=120.0,
                  AY='Loại 5', _file_gcn=f'{MA} - GCN.pdf', _file_gt=f'{MA} - GT.pdf', _rel=don_dkdd.REL_KHOP, _phan_loai='Đủ C, I, J, T, U',

@@ -461,8 +461,8 @@ def phien_kho(k, dia_ban):
 
 
 def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
-    """Như image_viewer.danh_sach_trang nhưng ảnh trên kho (một lượt liệt kê thư mục hồ sơ):
-    → ([{'kind', 'file', 'tep': TepKho ảnh, 'page', 'label', 'k'}], TepKho JSON hồ sơ hoặc None)."""
+    """Như image_viewer.danh_sach_trang nhưng trên kho (một lượt liệt kê thư mục hồ sơ; số trang đọc từ bản sao PDF tải về bộ nhớ):
+    → ([{'kind', 'file', 'tep': TepKho PDF, 'page', 'label', 'k'}], TepKho JSON hồ sơ hoặc None)."""
     from kho import dinh_danh as dd
     from ocr import ingest
 
@@ -473,12 +473,9 @@ def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
     for kind, gia_tri in (('gcn', file_gcn), ('gt', file_gt)):
         pgs = []
         for f in image_viewer.tach_file(gia_tri):
-            stem, trang = Path(f).stem, []
-            for ten, t in ds.items():
-                m = images._PAGE_RE.search(ten)
-                if m and ten.startswith(stem + '_p'):
-                    trang.append((int(m.group(1)), t))
-            pgs += [(f, n, t) for n, t in sorted(trang, key=lambda x: x[0])]
+            t = ds.get(f)
+            if t is not None:
+                pgs += [(f, n, t) for n in range(1, images.so_trang(k.doc_bytes(t.duong_dan)) + 1)]
         for i, (f, page, t) in enumerate(pgs, 1):
             out.append({'kind': kind, 'file': f, 'tep': t, 'page': page, 'label': f'{kind.upper()} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
     return out, ds.get(f'{ingest.safe_stem(ma_ho_so)}.json')

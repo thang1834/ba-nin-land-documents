@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
 from core import commands, paths, tien_trinh  # noqa: E402
+from conftest import pdf_gia  # noqa: E402
 
 PAGES = ROOT / 'ui' / 'views'
 TRANG_BUOC = (('1_luong_excel.py', 'excel'), ('2_luong_ocr.py', 'ocr'))      # hai trang Chạy bước, thân chung ui/trang/chay_buoc.py
@@ -582,14 +583,13 @@ def test_review_page_with_fake_batch(dia_ban_tam):
     """Trang Rà soát OCR với đợt giả (cấu trúc dot/<mã>/ho_so/<Mã>/): dựng không lỗi, có khung ảnh; ▶ đổi dòng nhớ theo _id."""
     import json
     from datetime import date
-    from PIL import Image
     from ocr import review
     td = dia_ban_tam.thu_muc_dot('dot1')
     b = td['DOT']
     for ma in ('HS1', 'HS2'):
         (b / 'ho_so' / ma).mkdir(parents=True)
-    for name in ('HS1-GCN_p1.png', 'HS1-GCN_p2.png', 'HS1-GT_p1.png', 'HS2-GCN_p1.png'):
-        Image.new('RGB', (60, 40), 'white').save(b / 'ho_so' / name.split('-')[0] / name)
+    for name, so in (('HS1-GCN.pdf', 2), ('HS1-GT.pdf', 1), ('HS2-GCN.pdf', 1)):
+        pdf_gia(b / 'ho_so' / name.split('-')[0] / name, pages=so)
     (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
     (b / 'ho_so' / 'HS1' / 'HS1.json').write_text(json.dumps({'documents': [
         {'file': 'HS1-GCN.pdf', 'pages': [{'page': 1, 'rotation': 90, 'text': 'GCN trang 1', 'text_focus': 'Ngày 1'}, {'page': 2, 'text': 'x'}]},
