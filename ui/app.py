@@ -25,6 +25,7 @@ from core import paths, thong_bao  # noqa: E402
 from core.runner import get_runner  # noqa: E402
 
 config = paths.config
+import da_lam  # noqa: E402  (scripts/ đã vào sys.path qua core.paths)
 CA_XA = '(cả xã)'
 
 # Thanh bên luôn thu gọn khi mở / tải lại trang (04/11/2026, người dùng yêu cầu — trước: chưa có địa bàn thì mở sẵn); thu gọn thì còn
@@ -108,16 +109,16 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
     vertical-align: -3px; font-variation-settings: 'FILL' 0, 'wght' 300; }
 :is(.st-key-o_xa, .st-key-o_thon) { position: relative; }
 :is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo) { position: absolute; top: -3px; right: 0; width: auto; z-index: 1; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button { min-height: 0;
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo, .st-key-o_da_lam .st-key-da_lam_mo) button { min-height: 0;
     height: 24px; padding: 0 8px 0 6px; border-radius: 999px; color: #5d5d5d; gap: 2px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button p { font-size: 12px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) [data-testid="stIconMaterial"] {
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo, .st-key-o_da_lam .st-key-da_lam_mo) button p { font-size: 12px; }
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo, .st-key-o_da_lam .st-key-da_lam_mo) [data-testid="stIconMaterial"] {
     font-size: 15px; }
-:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo) button:hover { background: #ececec;
+:is(.st-key-o_xa .st-key-dia_ban_them, .st-key-o_thon .st-key-thon_mo, .st-key-o_ma_xa .st-key-ma_xa_mo, .st-key-o_da_lam .st-key-da_lam_mo) button:hover { background: #ececec;
     color: #0d0d0d; }
-.st-key-o_ma_xa { margin-top: -8px; gap: 4px; }
-.st-key-o_ma_xa [data-testid="stCaptionContainer"] p { font-size: 12px; color: #8f8f8f; margin: 0; }
-.st-key-o_ma_xa .st-key-ma_xa_mo { width: auto; }
+.st-key-o_ma_xa, .st-key-o_da_lam { margin-top: -8px; gap: 4px; }
+.st-key-o_ma_xa [data-testid="stCaptionContainer"] p, .st-key-o_da_lam [data-testid="stCaptionContainer"] p { font-size: 12px; color: #8f8f8f; margin: 0; }
+.st-key-o_ma_xa .st-key-ma_xa_mo, .st-key-o_da_lam .st-key-da_lam_mo { width: auto; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] div:has(> button) { background: #f4f4f4;
     border-radius: 999px; padding: 4px; gap: 4px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button { min-height: 40px; border: none;
@@ -347,6 +348,41 @@ def _hop_ma_xa():
         st.rerun()
 
 
+@st.dialog('Danh sách đã làm', icon=':material/edit:')
+def _hop_da_lam():
+    """Hộp thoại mở từ nút ✎ Sửa ở dòng "Đã làm" dưới dòng Mã xã (07/11/2026): chọn file Excel trong dau_vao/excel/ (Biểu 1 — BIEU 01 của
+    những hồ sơ GCN đã thu, đã nhập trước đây) + tên sheet → dia_ban.json "da_lam" (da_lam.luu_khai_bao). Hồ sơ có mã trong file: Bước 4
+    không OCR, Bước 5 không xuất, trang Rà soát báo. "— không —" bỏ khai báo. Chỉ file trên máy (chế độ kho: dau_vao/excel/ của máy)."""
+    kb = da_lam.doc_khai_bao() or {}
+    d = config.INPUT_EXCEL
+    ds = sorted(p.name for p in d.glob('*.xls*')) if d and d.exists() else []
+    st.caption('Báo cáo BIEU 01 của những hồ sơ GCN **đã thu, đã nhập trước đây** (Biểu 1), đặt trong `dau_vao/excel/` của địa bàn. Hồ sơ '
+               'có mã trong file này: Bước 4 không OCR, Bước 5 không xuất và không đánh dấu sổ, trang Rà soát báo. Chọn *— không —* để bỏ.')
+    chon = ['— không —'] + ds
+    hien = kb.get('file') if kb.get('file') in ds else '— không —'
+    f = st.selectbox('File đã làm (trong dau_vao/excel/)', chon, index=chon.index(hien), key='da_lam_file')
+    sheet = (st.text_input('Sheet', kb.get('sheet') or da_lam.SHEET_MAC_DINH, key='da_lam_sheet') or '').strip() or da_lam.SHEET_MAC_DINH
+    dl = None
+    if f != '— không —':
+        try:
+            dl = da_lam.doc_file(d / f, sheet)
+        except da_lam.DaLamLoi as e:
+            st.error(thong_bao.cau_loi(e))
+        else:
+            st.caption(f'Đọc được {len(dl)} mã GCN và {len(dl.to_thua)} thửa (tờ/thửa bản đồ địa chính) trong {dl.so_dong} dòng.')
+    o_luu, o_huy = st.columns(2)
+    if o_luu.button('Lưu', key='da_lam_luu', type='primary', width='stretch',
+                    disabled=runner.is_running() or (f != '— không —' and dl is None)):
+        try:
+            da_lam.luu_khai_bao(None if f == '— không —' else f, sheet)
+        except OSError as e:
+            st.error(thong_bao.cau_loi(e))
+        else:
+            st.rerun()
+    if o_huy.button('Hủy', key='da_lam_huy', width='stretch'):
+        st.rerun()
+
+
 @st.dialog('Thêm địa bàn', icon=':material/add_location_alt:')
 def _hop_them_dia_ban(ds, tren_kho):
     """Hộp thoại mở từ nút ＋ Thêm ở hàng nhãn ô Phường / xã. Máy: tạo data/<tinh>/<phuong>/dau_vao/ rồi chuyển sang; gõ tên một địa bàn đã có thì
@@ -468,6 +504,12 @@ def _chon_dia_ban(tren_kho=False):
             sua_ma = st.button('Sửa', icon=':material/edit:', key='ma_xa_mo', type='tertiary', disabled=runner.is_running() or not hien)
         if sua_ma:
             _hop_ma_xa()
+        with st.container(key='o_da_lam', horizontal=True, vertical_alignment='center'):  # dòng danh sách đã làm (Biểu 1) + ✎ Sửa (07/11/2026)
+            kb_dl = da_lam.doc_khai_bao() if hien and hien == chon else None
+            st.caption(f'Đã làm: {kb_dl["file"]}' if kb_dl else 'Đã làm: chưa khai')
+            sua_dl = st.button('Sửa', icon=':material/edit:', key='da_lam_mo', type='tertiary', disabled=runner.is_running() or not hien)
+        if sua_dl:
+            _hop_da_lam()
         if loi:
             st.warning(f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
                        '"Đăng nhập lại".')

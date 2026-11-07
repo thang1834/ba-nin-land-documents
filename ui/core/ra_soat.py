@@ -517,3 +517,26 @@ def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
         for i, (f, page, t) in enumerate(pgs, 1):
             out.append({'kind': kind, 'file': f, 'tep': t, 'page': page, 'label': f'{kind.upper()} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
     return out, ds.get(f'{ingest.safe_stem(ma_ho_so)}.json')
+
+
+def da_lam_cua_phien(rows):
+    """Hồ sơ của bảng rà soát có trong danh sách đã làm của địa bàn (da_lam.py — Biểu 1, 07/11/2026) → {'ten': tên file, 'canh_bao': câu
+    khi khai mà không đọc được, 'ma': {mã hồ sơ: [dòng Biểu 1]} (khớp theo C sau rà soát rồi mã hồ sơ — Bước 5 không xuất, Bước 4 không
+    OCR lại), 'to_thua': [(ID, V_W, mã Biểu 1, dòng)] (dòng còn lại có tờ/thửa V/W trùng một dòng GCN của danh sách dưới mã khác — chỉ
+    báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống."""
+    import da_lam
+    dl, canh = da_lam.hay_none()
+    out = {'ten': dl.ten if dl is not None else '', 'canh_bao': canh, 'ma': {}, 'to_thua': []}
+    if dl is None:
+        return out
+    for r in rows:
+        if r.get('_trang_thai') == review.STATUS_LOAI:
+            continue
+        ds = dl.dong_cua_ma(r.get('C')) or dl.dong_cua_ma(r.get('_ma_ho_so'))
+        if ds:
+            out['ma'].setdefault(r['_ma_ho_so'], [d['dong'] for d in ds])
+            continue
+        d = next(iter(dl.theo_to_thua(r.get('V'), r.get('W'))), None)
+        if d is not None and d['ma']:
+            out['to_thua'].append((r.get('_id'), d['to_thua'], d['ma'], d['dong']))
+    return out

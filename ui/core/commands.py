@@ -256,6 +256,8 @@ def _build_argv(stage, p):
         _opt(args, '--workers', p.get('workers'))
         if p.get('sap_xep') is False:
             args.append('--khong-sap-xep')
+        if p.get('ke_ca_da_lam'):                 # ô "Kể cả hồ sơ đã làm (Biểu 1)" trong Tùy chọn (07/11/2026)
+            args.append('--ke-ca-da-lam')
         if p.get('ghi_de'):
             phien = cfg.phien_ddk_cua(don_vi) if ddk else cfg.phien_ocr_cua(don_vi)
             args.append('--ghi-de')
