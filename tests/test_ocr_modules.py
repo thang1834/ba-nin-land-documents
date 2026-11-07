@@ -1065,3 +1065,35 @@ def test_j_nam_sinh_ghi_doc_xlsx(tmp_path):
 def test_sach_sau():
     from ocr import review
     assert review.sach_sau({'a': ['x\x02y', {'b': 'c\x05', 'n': 3}], 't': ('u\x1f',)}) == {'a': ['xy', {'b': 'c', 'n': 3}], 't': ('u',)}
+
+
+def test_bien_dong_mau_hai_cot_noi_dung_truoc_ngay_ky():
+    """07/11/2026 (AA 01005492 Tam Kiệu): mẫu GCN hai cột "Nội dung thay đổi | Xác nhận của cơ quan" chép ra chữ thành nội dung
+    chuyển nhượng TRƯỚC dòng ngày ký, rồi khối chữ ký. Trước đó sự kiện lấy đoạn sau ngày (khối chữ ký) → không nhận ra người nhận,
+    O trống, thẻ GT của người nhận báo "không khớp người nào". Nay: đoạn trước ngày đầu có câu chuyển quyền → mỗi mốc lấy đoạn
+    đứng trước ngày của nó; O/P theo người nhận, R Chuyển nhượng, H vẫn là chủ cũ."""
+    p = page_from_text(
+        'Ông Nguyễn Văn Giả\nBà Trần Thị Giả\nSố phát hành: AB 123456\nViệt Yên, ngày 06 tháng 10 năm 2003\nSố vào sổ cấp GCN: CH 01234\n'
+        '6. Những thay đổi sau khi cấp Giấy chứng nhận:\nNội dung thay đổi và cơ sở pháp lý | Xác nhận của cơ quan có thẩm quyền\n'
+        'Chuyển nhượng cho ông Lê Văn Mẫu, năm sinh 1964, Căn\ncước: 012345678901 và vợ: Bà Phạm Thị Mẫu, năm sinh 1963,\n'
+        'Căn cước: 012345678902, địa chỉ tại thôn Kiệu Bắc, xã Cẩm Lý,\ntỉnh Bắc Ninh; Hình thức sử dụng: sử dụng chung của vợ và\n'
+        'chồng theo hồ sơ số 001520.CN.002.\n07/11/2025\nCHI NHÁNH\nVĂN PHÒNG\nĐĂNG KÝ ĐẤT ĐAI\nLIÊN XÃ\nLỤC NAM\nPHÓ GIÁM ĐỐC\n'
+        'NGUYỄN THỊ KÝ\nSố vào sổ cấp Giấy chứng nhận: CN 1520 ........\n', file='AB 123456-GCN.pdf')
+    cert = extract.parse_gcn_pages([p], 'AB 123456')
+    assert [e['value'] for e in cert['bien_dong']] == [date(2025, 11, 7)]
+    ev = cert['bien_dong'][0]
+    assert 'Chuyển nhượng cho ông Lê Văn Mẫu' in ev['noi_dung'] and 'PHÓ GIÁM ĐỐC' not in ev['noi_dung']
+    assert ev['ten_cuoi'] == ['Lê Văn Mẫu', 'Phạm Thị Mẫu'] and ev['so_giay_to'] == ['012345678901', '012345678902']
+    gt1 = page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ', 'LÊ VĂN MẪU'), file='AB 123456-GT.pdf')
+    gt2 = page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ', 'PHẠM THỊ MẪU').replace('012345678901', '012345678902'), page=2,
+                         file='AB 123456-GT.pdf')
+    persons, orphans = extract.merge_cards(extract.parse_gt_page(gt1) + extract.parse_gt_page(gt2))
+    rows, issues = validate.build_rows('AB 123456', persons, orphans, cert,
+                                       {'GCN': ['AB 123456-GCN.pdf'], 'GT': ['AB 123456-GT.pdf'], '_gt_pages': 2})
+    assert sorted((r['H'], r['O'], r['P'], r['R']) for r in rows) == [
+        ('Nguyễn Văn Giả', 'Lê Văn Mẫu', '012345678901', 'Chuyển nhượng'), ('Nguyễn Văn Giả', 'Phạm Thị Mẫu', '012345678902', 'Chuyển nhượng'),
+        ('Trần Thị Giả', 'Lê Văn Mẫu', '012345678901', 'Chuyển nhượng'), ('Trần Thị Giả', 'Phạm Thị Mẫu', '012345678902', 'Chuyển nhượng')]
+    assert not any('không nhận ra chuyển quyền' in i or 'Thẻ GT không khớp' in i for i in issues), issues
+    # bố cục cũ (ngày đứng trước nội dung, GCN_TEXT) không đổi
+    cert2 = extract.parse_gcn_pages([page_from_text(GCN_TEXT, file='AB 123456-GCN.pdf')], 'AB 123456')
+    assert [b['value'] for b in cert2['bien_dong']] == [date(2014, 1, 27), date(2019, 6, 10)] and cert2['bien_dong'][1]['ten_cuoi'] == ['Trần Văn Giả']
