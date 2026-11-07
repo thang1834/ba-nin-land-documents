@@ -233,6 +233,20 @@ if not rows:
     st.info('Bảng rà soát trống — Bước 4 không ghi dòng nào cho phiên này; xem log Bước 4 (trang Chạy bước OCR → khối Log, hoặc '
             'file trong data/_he_thong/log_giao_dien/).')
     st.stop()
+if not KHO:                                      # danh sách đã làm (Biểu 1, 07/11/2026): hồ sơ của phiên đã có trong đó — Bước 5 không xuất
+    dl_rs = ra_soat.da_lam_cua_phien(rows)
+    if dl_rs['canh_bao']:
+        st.caption('⚠ ' + dl_rs['canh_bao'])
+    elif dl_rs['ma'] or dl_rs['to_thua']:
+        with st.expander(f'{len(dl_rs["ma"])} hồ sơ của phiên đã có trong {dl_rs["ten"]} (đã làm) — Bước 5 không xuất, không đánh dấu sổ'
+                         + (f'; {len(dl_rs["to_thua"])} dòng có tờ/thửa trùng dưới mã khác' if dl_rs['to_thua'] else ''),
+                         icon=':material/task_alt:'):
+            if dl_rs['ma']:
+                st.markdown('\n'.join(f'- `{m}` — dòng {", ".join(map(str, dong[:5]))}{" …" if len(dong) > 5 else ""} của {dl_rs["ten"]}'
+                                      for m, dong in sorted(dl_rs['ma'].items())))
+            if dl_rs['to_thua']:
+                st.markdown('Tờ/thửa V/W trùng một dòng của danh sách dưới **mã khác** (GCN cấp đổi? quy đổi tờ sai?) — vẫn xuất, chỉ báo:\n'
+                            + '\n'.join(f'- `{i}`: thửa {k} — `{m}` (dòng {dong})' for i, k, m, dong in dl_rs['to_thua']))
 
 # ---- thống kê + tiêu đề dòng (chiếm phần còn lại) rồi hàng nút biểu tượng bên phải — Bộ lọc · 🗑 xóa dòng · ↻ Đọc lại · ⇄ đổi bên ·
 # ? hướng dẫn (03/11/2026, người dùng yêu cầu: chỉ biểu tượng, tên ở tooltip; trước nút chữ ở hai đầu hàng, 🗑 cuối hàng ô chọn)

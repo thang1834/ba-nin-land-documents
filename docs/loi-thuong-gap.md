@@ -107,6 +107,8 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 
 ---
 
+| `• N hồ sơ đã có trong <file> (đã làm) — không OCR: …` | Hồ sơ nằm trong danh sách hồ sơ đã làm của địa bàn (Biểu 1, `dia_ban.json` `"da_lam"`) — đã thu, đã nhập trước đây, không làm nữa. Vẫn muốn OCR: tích *Kể cả hồ sơ đã làm (Biểu 1)* trong **Tùy chọn** (`--ke-ca-da-lam`), hoặc bỏ hồ sơ khỏi file Biểu 1 |
+| `⚠ Danh sách đã làm (dia_ban.json "da_lam") không đọc được: … — chạy tiếp, KHÔNG bỏ qua hồ sơ đã làm` | File Biểu 1 đã khai bị dời / đổi tên / sai sheet / thiếu cột tờ-thửa BĐĐC: thanh bên, dòng *Đã làm* → **✎ Sửa** → chọn lại file trong `dau_vao/excel/` (hộp báo đọc được bao nhiêu mã) → **Lưu**; lượt vừa chạy đã OCR cả hồ sơ đã làm |
 ## 4. Chấm điểm OCR theo bộ chuẩn
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
@@ -145,6 +147,8 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 
 ---
 
+| `⚠ N hồ sơ đã có trong <file> (đã làm) — không xuất, không đánh dấu sổ` (Bước 5) | Hồ sơ trong danh sách đã làm (Biểu 1): không vào BIEU 01 dù đã kiểm, lý do ở sheet DoiChieu. Đúng ý thì không cần làm gì; sai (Biểu 1 ghi nhầm mã) thì sửa file Biểu 1 rồi xuất lại |
+| `⚠ N dòng có tờ/thửa V/W trùng <file> dưới mã khác hoặc thửa UBND đã rà — ghi ở DoiChieu, vẫn xuất` (Bước 5) | Thửa đã có trong Biểu 1 dưới mã GCN khác (GCN cấp đổi?) hoặc máy quy đổi tờ V sai: xem DoiChieu, đối chiếu ảnh ở trang Rà soát; dòng vẫn xuất bình thường |
 ## 6. Công cụ và môi trường
 
 | Hiện tượng | Nguyên nhân / cách xử lý |

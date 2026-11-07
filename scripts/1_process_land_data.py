@@ -162,30 +162,8 @@ def get_land_name(code):
 # ----------------------------------------------------------------------------
 # Đọc file nguồn (header hai dòng)
 # ----------------------------------------------------------------------------
-def pham_vi_du_lieu(ws):
-    """(dòng cuối, cột cuối) có giá trị thật trên sheet. ws.max_row / max_column tính cả ô chỉ có định dạng (sheet kẻ khung tới đáy
-    có thể là cả triệu dòng) và ws.cell(r, c) tạo ô mới cho ô chưa có, nên vòng lặp tới max_row trên sheet như vậy vừa chậm vừa tốn RAM
-    (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026). Đọc thẳng bảng ô đã nạp, không tạo ô."""
-    cells = getattr(ws, '_cells', None)
-    if cells is None:                                   # openpyxl đổi cấu trúc trong → dùng kích thước khai báo như trước
-        return ws.max_row, ws.max_column
-    r_max = c_max = 0
-    for (r, c), cell in cells.items():
-        if cell.value not in (None, ''):
-            if r > r_max:
-                r_max = r
-            if c > c_max:
-                c_max = c
-    return r_max, c_max
-
-
-def chuan_hoa_ten_cot(s):
-    """Tên cột để so khớp: NFC (file gõ kiểu tổ hợp vẫn khớp), khoảng trắng cứng và xuống dòng trong ô thành một dấu cách, bỏ
-    khoảng trắng hai đầu. None → ''."""
-    if s is None:
-        return ''
-    s = unicodedata.normalize('NFC', str(s)).replace(' ', ' ')
-    return re.sub(r'\s+', ' ', s).strip()
+pham_vi_du_lieu = excel_io.pham_vi_du_lieu        # (dòng cuối, cột cuối) có giá trị thật — chuyển sang excel_io 07/11/2026
+chuan_hoa_ten_cot = excel_io.chuan_hoa_ten_cot    # tên cột / sheet đã chuẩn hóa NFC, gộp khoảng trắng
 
 
 SO_DONG_TIM_TEN_COT = 30      # tìm dòng tên cột trong chừng này dòng đầu (file có dòng tiêu đề "BIỂU…" phía trên header)
@@ -296,30 +274,19 @@ def read_raw_file(path, log):
 
 def read_processed_keys(path, log, sheet=DA_XU_LY_SHEET_DEFAULT):
     """Khóa tờ_thửa của thửa đã xử lý (hệ bản đồ địa chính) kèm địa chỉ để báo cáo. Tên sheet (--da-xu-ly-sheet) và tiêu đề cột so sau
-    khi chuẩn hóa như tên cột (NFC, gộp khoảng trắng)."""
+    khi chuẩn hóa như tên cột (NFC, gộp khoảng trắng). Đọc bằng da_lam.doc_file (07/11/2026): dòng tiêu đề tự tìm — mẫu BIEU 01 hiện
+    hành tiêu đề ở dòng 2, dòng 4 là số thứ tự cột (trước đó chỉ đọc tiêu đề dòng 1 nên file theo mẫu mới bị báo thiếu cột)."""
+    import da_lam
     sheet = chuan_hoa_ten_cot(sheet)
     entry = {'file': str(path), 'sheet': sheet}
-    wb = excel_io.load_values(path, entry)
-    ten_sheet = {chuan_hoa_ten_cot(s): s for s in wb.sheetnames}
-    if sheet not in ten_sheet:
-        raise SystemExit(f'✗ {path.name} không có sheet "{sheet}" (có: {wb.sheetnames}); chỉ định bằng --da-xu-ly-sheet')
-    ws = wb[ten_sheet[sheet]]
-    max_r, max_c = pham_vi_du_lieu(ws)
-    header = {chuan_hoa_ten_cot(ws.cell(1, c).value): c for c in range(1, max_c + 1) if ws.cell(1, c).value}
-    for name in (DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA):
-        if name not in header:
-            raise SystemExit(f'✗ {path.name} thiếu cột "{name}" để đối chiếu')
-    c_to, c_thua = header[DA_XU_LY_COL_TO], header[DA_XU_LY_COL_THUA]
-    c_addr = header.get(DA_XU_LY_COL_DIA_CHI)
-    keys = {}
-    n_rows = 0
-    for r in range(4, max_r + 1):   # dòng 1-2 header, dòng 3 số thứ tự cột; chỉ tới dòng có giá trị thật
-        k = make_key(ws.cell(r, c_to).value, ws.cell(r, c_thua).value)
-        if not k:
-            continue
-        n_rows += 1
-        keys.setdefault(k, []).append({'dong': r, 'dia_chi': config.nfc_o(ws.cell(r, c_addr).value) if c_addr else None})
-    entry.update({'cot_khoa': [DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA], 'so_dong_co_khoa': n_rows, 'so_khoa': len(keys)})
+    try:
+        dl = da_lam.doc_file(path, sheet, entry)
+    except da_lam.KhongCoSheet as e:
+        raise SystemExit(f'✗ {e}; chỉ định bằng --da-xu-ly-sheet')
+    except da_lam.DaLamLoi as e:
+        raise SystemExit(f'✗ {e}')
+    keys = {k: [{'dong': d['dong'], 'dia_chi': d['dia_chi']} for d in ds] for k, ds in dl.to_thua.items()}
+    entry.update({'cot_khoa': [DA_XU_LY_COL_TO, DA_XU_LY_COL_THUA], 'so_dong_co_khoa': dl.so_dong_co_khoa, 'so_khoa': len(keys)})
     log['da_xu_ly'] = entry
     return keys
 

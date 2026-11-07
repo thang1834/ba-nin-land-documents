@@ -66,6 +66,7 @@ python -X utf8 scripts/5_export_ocr_report.py --dot ocr_<tên đơn vị dạng 
 
 OCR theo đơn vị (29/10/2026): hồ sơ của một tổ / xã nằm ở `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`, kết quả ở phiên lâu dài `dot/ocr_<đơn vị>`; tải thêm rồi chạy lại thì chỉ hồ sơ mới được OCR và nối dòng vào bảng rà soát; hồ sơ còn trang chưa OCR được (hết hạn mức…) được OCR lại ở lần chạy sau (30/10/2026). Lệnh cũ `--dot <mã phiên> --source <thư mục>` vẫn chạy như trước. OCR theo thôn (02/11/2026): đơn vị là thôn trong `data/<tỉnh>/<xã>/thon.json` (không phụ thuộc Bước 1), ảnh chụp ghép thành PDF trước khi OCR, Bước 5 gom nhiều thôn vào `bao_cao_ocr/` và tự đánh dấu sổ theo dõi; `0_kiem_tra.py --luong ocr` chỉ còn chạy tay.
 
+Danh sách hồ sơ **đã làm** (07/11/2026, `scripts/da_lam.py`): báo cáo BIEU 01 của những hồ sơ đã thu, đã nhập trước đây (Biểu 1) đặt ở `dau_vao/excel/`, khai một lần ở thanh bên (dòng *Đã làm* → ✎ Sửa → `dia_ban.json` `"da_lam"`). Hồ sơ có mã GCN trong đó: Bước 4 không OCR (`--ke-ca-da-lam` để vẫn OCR), Bước 5 không xuất và không đánh dấu sổ (ghi DoiChieu), trang Rà soát OCR báo; dòng chỉ trùng tờ/thửa chỉ được ghi chú.
 Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ảnh (trang Rà soát OCR). Bất kỳ lúc nào: `python -X utf8 scripts/tinh_trang.py`. Tham số đầy đủ, quy tắc đã chốt, báo cáo ngày, bản đồ: [docs/cac-buoc.md](docs/cac-buoc.md).
 
 ## Cây thư mục chính
@@ -74,7 +75,7 @@ Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ả
 README.md  HUONG_DAN_SU_DUNG.md  CLAUDE.md  docs/  requirements.txt
 chay_giao_dien.bat  xuat_ban_do_ngam.bat  .streamlit/config.toml
 ui/          app.py (điều hướng, thanh bên), views/ (trang chỉ gọi), trang/ (thân trang cần streamlit), core/ (logic thuần Python, có test)
-scripts/     config.py, excel_io.py, 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py,
+scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py,
              ocr/ (ingest, extract, llm_ocr, validate, dia_chi, review, excel_report), ban_do/ (đọc DGN), xuat_ban_do.py,
              kho/ (kho Google Drive + Sheets), chay_tren_kho.py, kho_*.py
 data/        templates/ (mẫu Word, mẫu Excel trắng, bảng tra — theo kho mã), chuan/ (bộ chuẩn chấm OCR),
@@ -104,7 +105,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1134 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1145 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
