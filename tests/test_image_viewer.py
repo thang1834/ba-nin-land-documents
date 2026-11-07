@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,3 +69,19 @@ def test_render_vua_cua_so_va_lan_chuot(tmp_path):
     # ⤢ Mở rộng trong thanh công cụ (03/11/2026, thay nút '⛶ Mở rộng' + hộp thoại dưới khung): phím M, Esc thu; VUA_JS thôi tính khi mở rộng
     assert 'data-a="mr"' in co and "m:'mr',M:'mr'" in co and "e.key==='Escape'" in co and 'position:fixed;inset:0' in co
     assert 'fr.dataset.mr) return' in co and 'M mở rộng' in co
+
+
+def test_jpeg_nho_va_tai_truoc(tmp_path):
+    """07/11/2026: ảnh trang nhớ trong tiến trình (jpeg_nho, lru) theo (file, mtime, trang, góc, cạnh); tai_truoc dựng sẵn ở luồng nền
+    vào cùng bộ nhớ (hồ sơ kế tiếp có ngay), lỗi từng ảnh bỏ qua. Cạnh nhúng SIDE = 1600, JPEG 80 (hạ từ 2200 / 85)."""
+    pdf = pdf_gia(tmp_path / 'a.pdf', pages=2, size=(60, 90))
+    images.jpeg_nho.cache_clear()
+    t = images.tai_truoc([(str(pdf), 1.0, 1, 0, 90), (str(pdf), 1.0, 2, 90, 90), (str(tmp_path / 'khong.pdf'), 1.0, 1, 0, 90)])
+    t.join(10)
+    assert not t.is_alive() and images.jpeg_nho.cache_info().currsize == 2
+    assert images.jpeg_size(images.jpeg_nho(str(pdf), 1.0, 1, 0, 90)) == (60, 90) and images.jpeg_nho.cache_info().hits == 1
+    assert images.jpeg_size(images.jpeg_nho(str(pdf), 1.0, 2, 90, 90)) == (90, 60)
+    assert images.jpeg_nho(str(pdf), 1.0, 1, 0, 90) is images.jpeg_nho(str(pdf), 1.0, 1, 0, 90)
+    assert image_viewer.SIDE == 1600
+    with pytest.raises(Exception):
+        images.jpeg_nho(str(tmp_path / 'khong.pdf'), 1.0, 1, 0, 90)
