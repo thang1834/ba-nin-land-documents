@@ -94,12 +94,14 @@ def dem_trang_thai_ra_soat(path):
 
 
 def dem_so_theo_doi(path):
-    """Sổ theo dõi (hai sheet thửa THEO DÕI + HỒ SƠ OCR) → {'so_thua', 'da_thu_gcn', 'don_da_nop', 'ho_so_gcn', 'luc'}; không có sổ →
-    None. Chỉ đếm, không đọc hết cột (sổ Cẩm Lý 28 nghìn dòng ~3 giây)."""
+    """Sổ theo dõi → {'so_thua', 'da_thu_gcn', 'don_da_nop', 'ho_so_gcn' (sheet THEO DÕI — danh sách phân loại ban đầu),
+    'ngoai': {'so_thua', 'da_thu_gcn'} (sheet HỒ SƠ OCR — thửa Bước 5 thêm vì có hồ sơ mà không có trong danh sách phân loại; người
+    dùng chốt 07/11/2026: ngoài luồng, tính riêng, không gộp vào mẫu số), 'luc'}; không có sổ → None. Chỉ đếm, không đọc hết cột (sổ
+    Cẩm Lý 28 nghìn dòng ~3 giây)."""
     path = Path(path)
     if not path.is_file():
         return None
-    out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'luc': _mtime(path)}
+    out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'ngoai': {'so_thua': 0, 'da_thu_gcn': 0}, 'luc': _mtime(path)}
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except (OSError, ValueError, KeyError):
@@ -108,20 +110,22 @@ def dem_so_theo_doi(path):
         for ten in SHEET_SO:
             if ten not in wb.sheetnames:
                 continue
+            d = out if ten == SHEET_SO[0] else out['ngoai']
             rows = wb[ten].iter_rows(values_only=True)
             hdr = [config.nfc(h) for h in next(rows, ())]
             vt = {c: hdr.index(c) for c in COT_SO if c in hdr}
             for r in rows:
                 if all(v in (None, '') for v in r):
                     continue
-                out['so_thua'] += 1
+                d['so_thua'] += 1
 
                 def o(c):
                     j = vt.get(c)
                     return '' if j is None or j >= len(r) or r[j] is None else str(r[j]).strip()
-                out['da_thu_gcn'] += o('Đã thu GCN') == 'Đã thu GCN'
-                out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
-                out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
+                d['da_thu_gcn'] += o('Đã thu GCN') == 'Đã thu GCN'
+                if d is out:
+                    out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
+                    out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
     finally:
         wb.close()
     return out
@@ -291,7 +295,8 @@ def tinh(dia_ban, root=None):
             'don_ho_so': sum(t['don']['ho_so'] for t in thon if t['don']),
             'don_chua_kiem': sum(t['don']['chua_kiem'] for t in thon if t['don']),
             'so_thua': so['so_thua'] if so else None, 'da_thu_gcn': so['da_thu_gcn'] if so else None,
-            'don_da_nop': so['don_da_nop'] if so else None}
+            'don_da_nop': so['don_da_nop'] if so else None,
+            'ngoai_so_thua': so['ngoai']['so_thua'] if so else None, 'ngoai_da_thu_gcn': so['ngoai']['da_thu_gcn'] if so else None}
     moc = [x['luc'] for x in pl] + [t['ocr_luc'] for t in thon] + [t['ra_soat_luc'] for t in thon] + \
           [b['luc'] for t in thon for b in ([t['bao_cao']] if t['bao_cao'] else [])] + [b['luc'] for b in gom] + ([so['luc']] if so else [])
     moc = [m for m in moc if m]
@@ -378,7 +383,8 @@ def thu_muc_moc(dd):
 
 def chup_moc(kq, root=None, hom_nay=None):
     """Ghi mốc hôm nay của địa bàn (kq = tinh()) vào <địa bàn>/tien_do/moc_<ngày>.json: {'luc', 'tong' {da_kiem, chua_kiem, loai_bo, dong,
-    da_ocr, da_thu_gcn, don_da_nop, so_thua}, 'thon' {tên: {da_kiem, chua_kiem, da_ocr}}}. Cùng ngày ghi đè (giữ bản mới nhất trong
+    da_ocr, da_thu_gcn, don_da_nop, so_thua (sheet THEO DÕI), ngoai_so_thua, ngoai_da_thu_gcn (sheet HỒ SƠ OCR)}, 'thon' {tên: {da_kiem,
+    chua_kiem, da_ocr}}}. Cùng ngày ghi đè (giữ bản mới nhất trong
     ngày); không có dữ liệu thì không ghi. Trả về đường dẫn đã ghi hoặc None. Lỗi ghi (ổ chỉ đọc) bỏ qua — trang vẫn hiện số liệu."""
     if not kq['co_du_lieu']:
         return None
@@ -386,7 +392,8 @@ def chup_moc(kq, root=None, hom_nay=None):
     tm = thu_muc_moc(duong_dan(kq['dia_ban'], root))
     t = kq['tong']
     d = {'luc': datetime.now().isoformat(timespec='seconds'),
-         'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua')},
+         'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua',
+                                    'ngoai_so_thua', 'ngoai_da_thu_gcn')},
          'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
     try:
         tm.mkdir(parents=True, exist_ok=True)

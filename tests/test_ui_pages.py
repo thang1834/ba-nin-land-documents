@@ -898,11 +898,14 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
     dd = _dia_ban_gia(cfg, tmp_path)
     at = _run('9_tien_do.py')
-    bang_db = str(at.dataframe[0].value)
-    assert 'Bắc Ninh' not in bang_db and '100' in bang_db and '2/4 (50 %)' in bang_db           # thửa Bước 1, Đã thu GCN / sổ
+    bang_db = at.dataframe[0].value.iloc[0]                  # str(DataFrame) cắt bớt cột: đọc từng ô
+    # thửa Bước 1; Đã thu GCN / sổ chỉ tính sheet THEO DÕI (danh sách phân loại ban đầu), sheet HỒ SƠ OCR tách cột riêng (07/11/2026)
+    assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == 100 and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
+    assert bang_db['Ngoài phân loại (HỒ SƠ OCR)'] == '1 thửa, 1 đã thu GCN' and bang_db['Dòng đã kiểm'] == '5/7 (71 %)'
     assert [(m.label, m.value) for m in at.metric] == [('Hồ sơ quét', '6'), ('Đã OCR', '6'), ('Dòng đã kiểm', '5/7'),
-                                                        ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '2')]
+                                                        ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
+    assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
     bang_thon = str(at.dataframe[1].value)
     assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
     viec = [m.value for m in at.markdown if m.value.startswith('- **')]
