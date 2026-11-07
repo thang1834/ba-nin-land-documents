@@ -304,10 +304,12 @@ def test_doc_ban_ve_gan_nhu_trong_ghi_to_kem_loi(tmp_path, capsys):
 
 
 @pytest.mark.doc_dgn_that
+@pytest.mark.ma_nguon
 def test_may_khong_doc_duoc_dgn_mot_loi_khong_lo_lenh(tmp_path, monkeypatch, capsys):
     """03/11/2026 (chạy trên macOS: mỗi file một dòng "Thiếu pywin32 (pip install pywin32)"): máy không phải Windows → lượt đọc in MỘT
     dòng lỗi chung, không mở MicroStation, câu không có lệnh dòng lệnh; trang Bản đồ (core.ban_do.ket_qua_doc) gom thành một lỗi
-    "Đọc bản đồ" có gợi ý đọc ở máy Windows. Windows mà thiếu pywin32 → câu riêng, cũng không có lệnh pip."""
+    "Đọc bản đồ" có gợi ý đọc ở máy Windows. Windows mà thiếu pywin32 → câu riêng, cũng không có lệnh pip.
+    Giả sys.platform chỉ tác dụng trên mã nguồn: Nuitka gấp `sys.platform` thành hằng lúc biên dịch → bỏ qua trên bản đóng gói (07/11/2026)."""
     import sys
     import xuat_ban_do as X
     from ban_do import doc_dgn
