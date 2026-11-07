@@ -281,3 +281,28 @@ def test_ly_do_khong_xoa_giu_dong_may_cuoi_va_dong_cho():
     assert 'dòng chờ' in ra_soat.ly_do_khong_xoa(rows, rows[5])
     assert 'không có ID' in ra_soat.ly_do_khong_xoa(rows, _row('', _ma_ho_so='HS9'))
     assert 'dòng máy đọc cuối cùng' in ra_soat.ly_do_khong_xoa(rows[1:], rows[1])
+
+
+def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
+    """07/11/2026, người dùng yêu cầu: X chọn địa chỉ theo thôn của địa bàn (2 cấp theo config.DIA_CHI_2_CAP) hoặc địa chỉ đã có trong
+    bảng (nhiều trước); R / M / N danh mục cố định; giá trị đang có ngoài danh mục (máy đọc "Tặng cho") đứng sau ô trống, không mất."""
+    cfg = dia_ban_tam
+    cfg.luu_thon(['An Đức', 'Chợ Sa'])
+    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Tỉnh T'}})
+    assert ra_soat.dia_chi_thon() == ['Thôn An Đức, Xã Mới, Tỉnh T', 'Thôn Chợ Sa, Xã Mới, Tỉnh T']
+    rows = [{'X': 'Thôn A, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': ''}, {}]
+    goi_y = ra_soat.lua_chon_dia_chi(rows)
+    assert goi_y == ['Thôn Chợ Sa, Xã Mới, Tỉnh T', 'Thôn A, Xã Mới, Tỉnh T', 'Thôn An Đức, Xã Mới, Tỉnh T']
+    assert ra_soat.lua_chon('X', '', goi_y) == ['', *goi_y]
+    assert ra_soat.lua_chon('X', 'Khác', goi_y) == ['', 'Khác', *goi_y]
+    assert ra_soat.lua_chon('X', goi_y[1], goi_y) == ['', *goi_y]
+    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {})                                   # địa bàn không có cấu hình 2 cấp: tên địa bàn
+    assert ra_soat.dia_chi_thon() == ['Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t']
+    assert ra_soat.lua_chon('R', '') == ['', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']
+    assert ra_soat.lua_chon('R', 'Tặng cho') == ['', 'Tặng cho', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']
+    assert ra_soat.lua_chon('M', 'Vợ chồng') == ['', 'Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân']
+    assert ra_soat.lua_chon('N', '') == ['', 'Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên']
+    ng = ra_soat.lua_chon('AB', '')
+    assert ng[1:3] == ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất']
+    assert len(ng) == 5 and ng[3].startswith('Nhà nước công nhận') and ra_soat.lua_chon('AG', '') == ng == ra_soat.lua_chon('AL', '')
+    assert set(ra_soat.COT_CHON) == {'X', 'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.COT_CHON) & set(ra_soat.COT_LOAI_DAT)
