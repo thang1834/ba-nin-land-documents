@@ -146,13 +146,22 @@ html.rs-keo iframe { pointer-events: none; }
 </style>""", unsafe_allow_html=True)
 # một hàng: Đợt · Bảng · Hồ sơ · Dòng (hai ô sau điền khi đã lọc); nút xóa dòng ở hàng nút biểu tượng bên dưới, ➕ thêm dòng chép trong form
 s1, s2, s3, s4 = st.columns([2, 2, 3, 4], vertical_alignment='bottom')
-batch_id = s1.selectbox('Phiên', [b for b, _ in batches], format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
+# Hai ô có key (07/11/2026): ô không key lấy danh tính từ danh sách lựa chọn, mà danh sách phiên xếp theo mtime thư mục phiên — Bước 4/5
+# hay phân tích lại chạm thư mục phiên khác giữa hai lượt vẽ là thứ tự đổi, ô thành ô mới và về phiên đầu (người dùng chọn ocr_tam_kieu
+# mà trang hiện bảng ocr_an_duc). Lựa chọn không còn trong danh sách (phiên / bảng bị dời) → bỏ, ô về mặc định.
+ds_phien = [b for b, _ in batches]
+if st.session_state.get('rs_phien') not in ds_phien:
+    st.session_state.pop('rs_phien', None)
+batch_id = s1.selectbox('Phiên', ds_phien, key='rs_phien',
+                        format_func=lambda b: b + ('' if dict(batches)[b] else ' (đang chạy / dở dang)'))
 sheets = phien[batch_id] if KHO else paths.list_ra_soat(batch_id)
 if not sheets:
     st.warning('Phiên này chưa có bảng rà soát — Bước 4 đang chạy thì chờ xong; không thì chạy Bước 4 chế độ "Chỉ tạo lại bảng rà soát" '
                'ở trang Chạy bước OCR.')
     st.stop()
-sheet = s2.selectbox('Bảng rà soát', sheets, format_func=ra_soat.ten_bang)
+if st.session_state.get('rs_bang') not in sheets:          # đổi phiên: bảng của phiên cũ không thuộc danh sách → bảng mới nhất của phiên này
+    st.session_state.pop('rs_bang', None)
+sheet = s2.selectbox('Bảng rà soát', sheets, key='rs_bang', format_func=ra_soat.ten_bang)
 ten_bang = ra_soat.ten_bang(sheet)
 H = 620                                          # cao lúc vẽ; khung ảnh rồi tự cao vừa cửa sổ, form theo (--rs-cao); toàn màn hình thật: F / ⛶
 bdir = images.batch_dir(batch_id)
