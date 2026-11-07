@@ -27,6 +27,8 @@ from core import commands, logview, paths, thong_bao, tien_trinh
 from core.runner import get_runner
 from trang import nhung
 
+import da_lam  # noqa: E402  (scripts/ đã vào sys.path qua core.paths)
+
 NONE = '— không —'
 MOI = '＋ Phiên mới…'
 OCR_MOI = 'OCR mới'
@@ -513,16 +515,28 @@ def ve(luong):
                                                        + (' ngay trên Drive' if kho_md else '') + ' (kể cả bảng rà soát đã kiểm — không xóa, '
                                                        'bỏ tay khi chắc không cần) rồi OCR lại mọi hồ sơ của đơn vị, cả hồ sơ đã OCR ở phiên '
                                                        'cũ theo ngày (phiên cũ để nguyên). Tốn hạn mức. Không đụng kết quả Bước 1 và Bước 3.')
+                    dl4, canh_dl4 = (None, '') if kho_md else da_lam.hay_none()     # danh sách đã làm (Biểu 1, 07/11/2026) — chỉ file trên máy
+                    if dl4 is not None:
+                        p['ke_ca_da_lam'] = st.checkbox('Kể cả hồ sơ đã làm (Biểu 1)', value=False, key=k('ke_ca_da_lam4'),
+                                                        help=f'Mặc định hồ sơ có mã trong danh sách đã làm của địa bàn ({dl4.ten}, dòng *Đã làm* ở '
+                                                             'thanh bên) không OCR; tích để OCR cả chúng.')
+                    elif canh_dl4:
+                        st.caption('⚠ ' + canh_dl4)
                 if tt_dv and tt_dv['ho_so']:              # ước thời gian tính cả hồ sơ chưa OCR xong (OCR lại cả hồ sơ — RV-4)
                     chua_xong = len(tt_dv.get('chua_xong') or {})
+                    lam = tt_dv['ho_so'] if p.get('ghi_de') else tt_dv['chua_ocr'] + list(tt_dv.get('chua_xong') or {})
+                    da_lam4 = da_lam.chia_theo_ma(dl4, lam) if dl4 is not None and not p.get('ke_ca_da_lam') else {}
+                    lam = [ma for ma in lam if ma not in da_lam4]
                     st.html(CSS_SO_LIEU4)
                     with st.container(horizontal=True, key=k('so_lieu4')):
                         st.metric('Hồ sơ', len(tt_dv['ho_so']), border=True)
                         st.metric('Đã OCR', len(tt_dv['da_ocr']), border=True)
                         if chua_xong:
                             st.metric('Chưa OCR xong', chua_xong, border=True, help='Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ')
-                        st.metric('Chờ OCR', len(tt_dv['ho_so']) if p.get('ghi_de') else len(tt_dv['chua_ocr']) + chua_xong, border=True)
-                    lam = tt_dv['ho_so'] if p.get('ghi_de') else tt_dv['chua_ocr'] + list(tt_dv.get('chua_xong') or {})
+                        if da_lam4:
+                            st.metric('Đã làm (Biểu 1)', len(da_lam4), border=True,
+                                      help=f'Hồ sơ có mã trong {dl4.ten} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)')
+                        st.metric('Chờ OCR', len(lam), border=True)
                     n_pdf = sum(len(tt_dv['ho_so'][ma]) for ma in lam)
                     uoc = (f' · {n_pdf} PDF (~{n_pdf * 2.2:.0f} trang) → ước OCR khoảng '
                            f'{tien_trinh.dinh_dang_giay(tien_trinh.uoc_thoi_gian_ocr(n_pdf * 2.2, p["workers"]))} với {p["workers"]} hồ sơ '

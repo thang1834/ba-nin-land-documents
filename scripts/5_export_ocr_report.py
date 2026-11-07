@@ -16,6 +16,9 @@ của mẫu ở Y, AC, AD, AH, AI, AM, AN, AX, BA, BC, BD, BG, BI, BJ (BC/BD ch�
 Chạy trên kho Drive (bộ chạy chay_tren_kho.py): đọc bảng rà soát thẳng trên Google Sheet dot/<mã phiên>/ra_soat (--ra-soat <tên bảng>
 chọn bảng khác của phiên, ví dụ ra_soat_moi_20261026_101500); JSON hồ sơ, manifest, tong_ket do bộ chạy kéo về (không kéo ảnh trang).
 Dòng "Loại bỏ" không vào báo cáo (liệt kê ở DoiChieu, STT trống).
+Danh sách đã làm (Biểu 1 — da_lam.py, 07/11/2026; dia_ban.json "da_lam"): dòng có C hoặc mã hồ sơ trong danh sách KHÔNG vào báo cáo và không
+đánh dấu sổ (DoiChieu "Bỏ qua / lỗi", log ⚠ liệt kê); dòng có tờ/thửa V/W trùng một dòng của danh sách dưới mã khác (hoặc thửa UBND đã rà)
+chỉ ghi chú ở DoiChieu, vẫn xuất. Chưa khai danh sách thì như trước.
 
 Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn cột C, D, I, J (chốt 23/10/2026). Hai chế độ:
   mặc định        chỉ xuất khi mọi dòng đạt chuẩn; còn dòng chưa đạt thì dừng, không tạo file.
@@ -58,6 +61,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
+import da_lam  # noqa: E402
 from ocr import don_dkdd, excel_report, review, validate  # noqa: E402
 
 REPORT_KEYS = [c for c, _ in review.DATA_COLUMNS]
@@ -172,6 +176,32 @@ def merge_review(json_rows, reviewed, lech=None):
         base['_ly_do_chua_dat'] = '; '.join(ly_do)
         rows.append(base)
     return rows, removed, unreviewed
+
+
+def _loc_da_lam(g, dl, da_lam_bo, da_lam_tt):
+    """Bước 5 với danh sách đã làm (da_lam.DaLam, Biểu 1 — 07/11/2026): dòng có C (số phát hành GCN sau rà soát) hoặc mã hồ sơ trong danh
+    sách → bỏ khỏi báo cáo (vào g['removed'] như dòng Loại bỏ → DoiChieu "Bỏ qua / lỗi"), ghi da_lam_bo {mã: [dòng Biểu 1]}; dòng còn lại
+    có tờ/thửa V/W trùng một dòng của danh sách (GCN khác mã — cấp đổi? quy đổi tờ sai? — hoặc thửa UBND đã rà) → nối ghi chú vào
+    '_issues' (DoiChieu), da_lam_tt [(ID, V_W, mã Biểu 1, dòng)], vẫn xuất. Trả danh sách dòng giữ lại."""
+    giu, g['da_lam'] = [], []
+    for r in g['rows']:
+        ds = dl.dong_cua_ma(r.get('C')) or dl.dong_cua_ma(r['_ma_ho_so'])
+        if ds:
+            da_lam_bo.setdefault(r['_ma_ho_so'], ds)
+            if 'Chưa kiểm' in str(r.get('_ly_do_chua_dat') or ''):
+                g['unreviewed'] -= 1
+            g['da_lam'].append({'ma_ho_so': r['_ma_ho_so'], 'ten_file': r.get('_file_gcn', ''), 'loai': 'GCN',
+                                'ly_do': f'Đã có trong {dl.ten} (đã làm, {da_lam.cau_dong(ds)}) — không xuất, không đánh dấu sổ '
+                                         f'(ID {r.get("_id") or "thêm tay"}, {_fmt(r.get("H"))})'})
+            continue
+        d = next(iter(dl.theo_to_thua(r.get('V'), r.get('W'))), None)
+        if d is not None:
+            r['_issues'] = list(r.get('_issues', [])) + [
+                f'Thửa {d["to_thua"]} đã có trong {dl.ten} (đã làm) ' + (f'dưới mã {d["ma"]} (dòng {d["dong"]}) — kiểm lại: GCN cấp đổi hay '
+                                                                         'quy đổi tờ sai' if d['ma'] else f'là thửa UBND đã rà (dòng {d["dong"]})')]
+            da_lam_tt.append((r.get('_id'), d['to_thua'], d['ma'], d['dong']))
+        giu.append(r)
+    return giu
 
 
 def tach_dat_chuan(rows):
@@ -596,6 +626,10 @@ def main():
           f'({", ".join(info["formulas"])}); dòng dữ liệu cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
+    dl, canh_dl = da_lam.hay_none()           # danh sách đã làm (Biểu 1, 07/11/2026): hồ sơ trong đó không xuất, không đánh dấu sổ
+    if canh_dl:
+        print(f'   ⚠ {canh_dl}')
+    da_lam_bo, da_lam_tt = {}, []             # {mã hồ sơ: [dòng Biểu 1]} không xuất; [(ID, V_W, mã Biểu 1, dòng)] tờ/thửa trùng dưới mã khác
     all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
     nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
     for ma, td, stats, manifest in doc:
@@ -608,13 +642,15 @@ def main():
                 r['_xa_cu'] = (validate.chon_xa_cu(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
         finally:
             validate.dat_don_vi(cu)
+        if dl is not None:
+            g['rows'] = _loc_da_lam(g, dl, da_lam_bo, da_lam_tt)
         if gom:
             print(f'   {thon} ({ma}): máy đọc {len(g["json_rows"])} dòng; bảng rà soát {len(g["reviewed"])} dòng → loại bỏ {len(g["removed"])}')
             for r in g['rows']:
                 r['_thon'] = thon
         all_rows += g['rows']
         removed += g['removed']
-        bo_qua += [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + g['removed']
+        bo_qua += [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + g['removed'] + g.get('da_lam', [])   # DoiChieu "Bỏ qua / lỗi"
         unreviewed += g['unreviewed']
         if g['la']:
             la.append((f'[{thon}] ' if gom else '') + g['la'])
@@ -628,6 +664,14 @@ def main():
             if don_dkdd.la_dong_ddk(r):
                 c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
         nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys(r['_ma_ho_so'] for r in dat)), c_don))
+    if da_lam_bo:
+        print(f'   ⚠ {len(da_lam_bo)} hồ sơ đã có trong {dl.ten} (đã làm) — không xuất, không đánh dấu sổ (liệt kê ở DoiChieu):')
+        for m, ds in sorted(da_lam_bo.items()):
+            print(f'     ↳ {m} ({da_lam.cau_dong(ds)})')
+    if da_lam_tt:
+        print(f'   ⚠ {len(da_lam_tt)} dòng có tờ/thửa V/W trùng {dl.ten} dưới mã khác hoặc thửa UBND đã rà — ghi ở DoiChieu, vẫn xuất:')
+        for i, k, m, dong in da_lam_tt:
+            print(f'     ↳ {i}: thửa {k} — {m or "UBND xã"} (dòng {dong})')
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if not str(r.get('_phan_loai') or '').startswith('Đủ'))
     print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
@@ -685,6 +729,9 @@ def main():
               'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
     if xuat_hs:
         result['xuat_ho_so'] = xuat_hs
+    if dl is not None:
+        result['da_lam'] = {'file': dl.ten, 'khong_xuat': {m: [d['dong'] for d in ds] for m, ds in da_lam_bo.items()},
+                            'to_thua_trung': [{'id': i, 'to_thua': k, 'ma': m, 'dong': dong} for i, k, m, dong in da_lam_tt]}
     if gom:
         result.update({'phien': cac_phien, 'thon_chua_xong': thon_chua})
     log_dir.mkdir(parents=True, exist_ok=True)

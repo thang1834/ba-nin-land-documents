@@ -30,6 +30,8 @@ OCR theo đơn vị (--don-vi "<tổ dân phố / xóm | phường/xã>", ngư�
   tong_ket 'ocr_lai' (rà soát R4-2): Dừng giữa chừng không sinh ID trùng. Hồ sơ đã OCR ở phiên cũ theo ngày vẫn bỏ qua.
   Hồ sơ có JSON mà thiếu dòng trong bảng / thiếu trong manifest (lần trước ngắt giữa chừng) được bù từ JSON. --ghi-de (Ép chạy lại):
   dời kết quả cũ của phiên ocr_<…> vào _cu_<giờ>/ rồi OCR lại MỌI hồ sơ của đơn vị (kể cả hồ sơ đã OCR ở phiên cũ — phiên cũ để nguyên).
+  Danh sách đã làm (Biểu 1 — da_lam.py, 07/11/2026; dia_ban.json "da_lam"): hồ sơ của nguồn có mã trong đó KHÔNG OCR (kể cả --ghi-de),
+  log "• N hồ sơ đã có trong <file> (đã làm) — không OCR", tong_ket 'da_lam_bo_qua'; --ke-ca-da-lam để OCR cả chúng.
   Phiên đã là của đơn vị KHÁC cùng mã (manifest "don_vi"; tên chỉ khác dấu / ký tự, "Xuân Đông" / "Xuân Động") → dừng trước mọi việc
   ghi (config.don_vi_khac_cua_phien). ZIP nằm trong thư mục đơn vị không được đọc (tải ZIP qua giao diện: tự giải nén vào thư mục
   đơn vị). Trên kho: nguồn sắp và liệt kê ngay trên Drive, chỉ kéo PDF của hồ sơ chưa OCR / chưa OCR xong về vùng tạm; thư mục
@@ -840,6 +842,9 @@ def main():
     parser.add_argument('--khong-sap-xep', action='store_true',
                         help='Không di chuyển PDF rời trong thư mục nguồn vào <Mã>/ trước khi sao chép (mặc định có sắp xếp; '
                              'ảnh chụp trong <Mã>/ vẫn được ghép thành PDF khi chạy --don-vi trên máy)')
+    parser.add_argument('--ke-ca-da-lam', action='store_true',
+                        help='Với --don-vi: OCR cả hồ sơ có mã trong danh sách đã làm của địa bàn (Biểu 1 khai ở dia_ban.json "da_lam" — '
+                             'mặc định những hồ sơ này không OCR, log "• N hồ sơ đã có trong <file> (đã làm) — không OCR")')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--skip-ocr', action='store_true', help='Chỉ lập manifest và render trang')
     parser.add_argument('--engine', choices=['llm', 'tesseract'], default=config.OCR_ENGINE,
@@ -1381,10 +1386,24 @@ def ocr_theo_don_vi(args, td, env):
     muc0 = canh0 + muc_nguon
     tieu_de0 = f'Bước 4 — cảnh báo sắp xếp / liệt kê nguồn của đơn vị {don_vi} ({nguon})'
 
-    print('\n[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)')
+    print('\n[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên) và danh sách đã làm')
+    # Danh sách đã làm (Biểu 1 — da_lam.py, 07/11/2026): hồ sơ có mã trong đó không OCR (kể cả --ghi-de), trừ khi --ke-ca-da-lam
+    import da_lam
+    dl, canh_dl = (None, '') if args.ke_ca_da_lam else da_lam.hay_none()
+    if canh_dl:
+        print(f'   ⚠ {canh_dl}')
+    da_lam_bo = da_lam.chia_theo_ma(dl, list(ho_so))
+    for ma in da_lam_bo:
+        ho_so.pop(ma)
+    if da_lam_bo:
+        print(f'   • {len(da_lam_bo)} hồ sơ đã có trong {dl.ten} (đã làm) — không OCR: '
+              + ', '.join(f'{ma} ({da_lam.cau_dong(ds)})' for ma, ds in list(da_lam_bo.items())[:30])
+              + (f' … (+{len(da_lam_bo) - 30})' if len(da_lam_bo) > 30 else '') + '; muốn OCR: --ke-ca-da-lam')
+    elif dl is not None:
+        print(f'   • Danh sách đã làm {dl.tom_tat()}: không hồ sơ nào của nguồn có trong đó')
     if args.ghi_de:
         da = {}
-        print('   --ghi-de (Ép chạy lại): OCR lại MỌI hồ sơ của đơn vị')
+        print('   --ghi-de (Ép chạy lại): OCR lại MỌI hồ sơ của đơn vị' + (' (trừ hồ sơ đã làm)' if da_lam_bo else ''))
     else:
         try:
             da = config.ho_so_da_ocr(chi_ma=list(ho_so), kho=k) if ho_so else {}
@@ -1450,9 +1469,10 @@ def ocr_theo_don_vi(args, td, env):
         elif muc0:                                        # phiên chưa có thư mục: không tạo chỉ để ghi file — in đủ ở đây
             print('   Cảnh báo ở [0] (đầy đủ):\n' + '\n'.join(f'     {m[0]}: {m[1]}' for m in muc0))
         print('\n' + '=' * 80)
-        print('✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' + (' — nguồn trống, không dời kết quả cũ' if args.ghi_de and not ho_so else '')
+        print('✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' + (' — nguồn trống, không dời kết quả cũ' if args.ghi_de and not ho_so and not da_lam_bo else '')
               + f' (đơn vị {don_vi}; tải hồ sơ vào {nguon} rồi chạy lại)'
-              + (f'; {len(thay)} hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua — muốn OCR lại: Ép chạy lại (--ghi-de)' if thay else ''))
+              + (f'; {len(thay)} hồ sơ đã OCR có PDF khác bản đã OCR bị bỏ qua — muốn OCR lại: Ép chạy lại (--ghi-de)' if thay else '')
+              + (f'; {len(da_lam_bo)} hồ sơ đã làm ({dl.ten}) không OCR' if da_lam_bo else ''))
         print('=' * 80)
         return
     engine = chon_engine(args.engine, env, kiem_mang=not args.skip_ocr) if moi or lam_lai else args.engine
@@ -1637,8 +1657,11 @@ def ocr_theo_don_vi(args, td, env):
         d0 = int(hs.get('id_dau') or 1)
         ol_moi[m] = {'id_dau': d0, 'id_cuoi': max([d0 - 1] + [_so_id(r.get('_id')) for r in hs.get('rows') or []])}
     g_k = {khoa(m) for m in groups}
+    them = {'don_vi': don_vi}
+    if da_lam_bo:                                         # hồ sơ của nguồn không OCR vì đã làm (Biểu 1): {mã: [dòng trong file]}
+        them['da_lam_bo_qua'] = {'file': dl.ten, 'ho_so': {ma: [d['dong'] for d in ds] for ma, ds in da_lam_bo.items()}}
     tk = gop_tong_ket(tk_cu, dot, entries_all, groups_all, rows + rows_bu, st, env, t0, t1, ho_so_loi, set(groups),
-                      lan if lam else None, {'don_vi': don_vi}, chua_xong_moi=cx_moi,
+                      lan if lam else None, them, chua_xong_moi=cx_moi,
                       hs_lam_lai=[hs for m, hs in hs_cu.items() if khoa(m) in g_k], ocr_lai_moi=ol_moi, xong_tu_json=xong)
     ghi_json(td['MANIFEST'], mf)
     ghi_json(td['TONG_KET'], tk)
