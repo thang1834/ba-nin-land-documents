@@ -1,0 +1,213 @@
+"""Lớp core/tien_do.py (trang Tiến độ): số liệu từng địa bàn / từng thôn, việc tiếp theo, sự kiện có mốc giờ gom theo tuần / tháng, mốc
+chụp hàng ngày — trên cây dữ liệu giả."""
+
+import json
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'ui'))
+
+from core import tien_do as TD  # noqa: E402
+
+
+def _ra_soat(path, trang_thai):
+    """Bảng rà soát giả: sheet 'Rà soát' với cột Trạng thái rà soát theo danh sách (None = ô trống)."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = TD.SHEET_RA_SOAT
+    ws.append(['ID dòng', 'Mã hồ sơ', TD.COT_TRANG_THAI, 'H · Họ và tên'])
+    for i, tt in enumerate(trang_thai):
+        ws.append([f'HS{i}#1', f'HS{i}', tt, 'A'])
+    ws.append([None, None, None, None])
+    wb.create_sheet('Hồ sơ').append(['Mã hồ sơ', 'GCN', 'GT'])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+
+
+def _so(path, dong, ocr=()):
+    """Sổ theo dõi giả: THEO DÕI + HỒ SƠ OCR với ba cột trang Tiến độ đếm; dong / ocr = [(Đã thu GCN, Đơn ĐKĐĐ, Hồ sơ GCN/GT)]."""
+    wb = openpyxl.Workbook()
+    for ten, ds in ((TD.SHEET_SO[0], dong), (TD.SHEET_SO[1], ocr)):
+        ws = wb.create_sheet(ten)
+        ws.append(['STT', 'Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT'])
+        for i, (thu, don, hs) in enumerate(ds):
+            ws.append([i + 1, f'1_{i}', thu, don, hs])
+    del wb['Sheet']
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+
+
+def _phien_ocr(dd, ma, don_vi, lan_chay, trang_thai, bao_cao=(), tong_ket=True):
+    """Phiên Bước 4 giả: tong_ket.json (lan_chay, ho_so, don_vi), ho_so/<Mã>/, ra_soat.xlsx, báo cáo Bước 5 + _kiem.json."""
+    td = TD.config.thu_muc_dot(ma, dd['DOT_DIR'])
+    n = sum(h for _, h in lan_chay)
+    for i in range(n):
+        (td['HO_SO'] / f'HS{i}').mkdir(parents=True, exist_ok=True)
+    if tong_ket:
+        td['TONG_KET'].write_text(json.dumps({'batch_id': ma, 'don_vi': don_vi, 'ho_so': n, 'ocr_ket_thuc': lan_chay[-1][0],
+                                              'lan_chay': [{'thoi_gian': g, 'ho_so_moi': h} for g, h in lan_chay]}), encoding='utf-8')
+    else:                                       # đang chạy: mới có manifest (Bước 4 ghi lan_chay vào đó trước khi tổng kết)
+        td['MANIFEST'].write_text(json.dumps({'batch_id': ma, 'don_vi': don_vi,
+                                              'lan_chay': [{'thoi_gian': g, 'ho_so_moi': h} for g, h in lan_chay]}), encoding='utf-8')
+    if trang_thai is not None:
+        _ra_soat(td['RA_SOAT'], trang_thai)
+    for ten, gio, dong, dat in bao_cao:
+        td['BAO_CAO'].mkdir(parents=True, exist_ok=True)
+        (td['BAO_CAO'] / f'{ten}.xlsx').write_bytes(b'x')
+        (td['BAO_CAO'] / f'{ten}_recalc_check.xlsx').write_bytes(b'x')         # bản kiểm công thức: không phải báo cáo
+        if gio is not None:
+            td['LOG'].mkdir(parents=True, exist_ok=True)
+            (td['LOG'] / f'{ten}_kiem.json').write_text(json.dumps({'thoi_gian': gio, 'dong': dong, 'kiem_cong_thuc': {'dat': dat}}),
+                                                        encoding='utf-8')
+    return td
+
+
+def _dia_ban_gia(cfg, root):
+    dd = TD.duong_dan('t/p', root)
+    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn']}, ensure_ascii=False), encoding='utf-8')
+    for thon, so in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
+        for i in range(so):
+            (dd['INPUT_HO_SO'] / thon / f'HS{i}').mkdir(parents=True, exist_ok=True)
+    (dd['INPUT_HO_SO'] / 'An Đức' / 'roi.pdf').write_bytes(b'%PDF')                       # PDF rời: không tính là hồ sơ
+    _phien_ocr(dd, 'ocr_an_duc', 'An Đức', [('2026-10-28T10:00:00', 2), ('2026-11-03T09:00:00', 1)],
+               [TD.DA_KIEM, TD.DA_KIEM, TD.CHUA_KIEM, TD.LOAI_BO, None],
+               bao_cao=[('BaoCao_ThuThap_OCR_an_duc_30-10-2026_08h00', '2026-10-30T08:00:00', 2, True)])
+    _phien_ocr(dd, 'ocr_cho_sa', 'Chợ Sa', [('2026-11-04T09:00:00', 2)], [TD.DA_KIEM, TD.DA_KIEM],
+               bao_cao=[('BaoCao_ThuThap_OCR_cho_sa_05-11-2026_07h30', None, None, None)])      # không có file kiểm: giờ theo tên file
+    _phien_ocr(dd, 'ddk_an_duc', 'An Đức', [('2026-11-05T20:00:00', 1)], [TD.CHUA_KIEM])
+    _phien_ocr(dd, 'ocr_dang_chay', 'Tứ Sơn', [('2026-11-06T08:00:00', 1)], None, tong_ket=False)   # chưa có tong_ket: đang chạy
+    pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI']
+    pl.mkdir(parents=True)
+    (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'x')
+    (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100}}),
+                                       encoding='utf-8')
+    _so(dd['THEO_DOI_PATH'], [('Đã thu GCN', '', 'HS0'), ('Chưa', 'CHUACOGIAY_1', ''), ('Chưa', '', '')], ocr=[('Đã thu GCN', '', 'HS1')])
+    return dd
+
+
+@pytest.fixture
+def dia_ban_gia(dia_ban_tam, tmp_path):
+    return dia_ban_tam, _dia_ban_gia(dia_ban_tam, tmp_path)
+
+
+def test_dem_trang_thai_va_so(dia_ban_gia):
+    cfg, dd = dia_ban_gia
+    rs = TD.dem_trang_thai_ra_soat(dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx')
+    assert rs == {TD.DA_KIEM: 2, TD.CHUA_KIEM: 2, TD.LOAI_BO: 1, 'dong': 5}         # ô trống = Chưa kiểm, dòng trống bỏ
+    assert TD.dem_trang_thai_ra_soat(dd['DOT_DIR'] / 'khong_co.xlsx')['dong'] == 0
+    so = TD.dem_so_theo_doi(dd['THEO_DOI_PATH'])
+    assert (so['so_thua'], so['da_thu_gcn'], so['don_da_nop'], so['ho_so_gcn']) == (3, 1, 1, 1) and so['luc']   # chỉ sheet THEO DÕI
+    assert so['ngoai'] == {'so_thua': 1, 'da_thu_gcn': 1}                      # sheet HỒ SƠ OCR: ngoài danh sách phân loại, tính riêng
+    assert TD.dem_so_theo_doi(dd['THEO_DOI_DIR'] / 'khong.xlsx') is None
+
+
+def test_cac_phien_va_theo_thon(dia_ban_gia):
+    cfg, dd = dia_ban_gia
+    phien = {p['ma']: p for p in TD.cac_phien(dd)}
+    assert set(phien) == {'ocr_an_duc', 'ocr_cho_sa', 'ddk_an_duc', 'ocr_dang_chay', 'phien_1'}
+    p = phien['ocr_an_duc']
+    assert p['loai'] == 'ocr' and p['don_vi'] == 'An Đức' and p['ho_so'] == 3 and len(p['lan_chay']) == 2
+    assert p['ocr_luc'] == datetime(2026, 11, 3, 9) and p['ra_soat']['dong'] == 5
+    assert [(b['file'].stem, b['luc'], b['dong'], b['dat']) for b in p['bao_cao']] == \
+        [('BaoCao_ThuThap_OCR_an_duc_30-10-2026_08h00', datetime(2026, 10, 30, 8), 2, True)]       # bỏ _recalc_check
+    assert phien['ocr_cho_sa']['bao_cao'][0]['luc'] == datetime(2026, 11, 5, 7, 30)                  # giờ trong tên file
+    assert phien['ocr_cho_sa']['bao_cao'][0]['dat'] is None
+    assert phien['ddk_an_duc']['loai'] == 'ddk' and phien['ocr_dang_chay']['dang_chay'] and phien['ocr_dang_chay']['ho_so'] == 1
+    assert phien['phien_1']['loai'] == 'phan_loai' and phien['phien_1']['phan_loai'] == {'luc': datetime(2026, 10, 20, 15), 'so_thua': 100}
+
+    thon = {r['thon']: r for r in TD.theo_thon(dd)}
+    assert list(thon) == ['An Đức', 'Chợ Sa', 'Tứ Sơn']                   # thứ tự thon.json; _cu_bo không phải thôn
+    a = thon['An Đức']
+    assert (a['ho_so'], a['da_ocr'], a['dong'], a['da_kiem'], a['chua_kiem'], a['loai_bo'], a['so_bao_cao']) == (4, 3, 5, 2, 2, 1, 1)
+    assert a['don'] == {'ho_so': 1, 'dong': 1, 'da_kiem': 0, 'chua_kiem': 1, 'bao_cao': None} and a['phien'] == ['ddk_an_duc', 'ocr_an_duc']
+    assert a['viec'].startswith('1 hồ sơ mới chưa OCR — chạy Bước 4. Rà soát 2 dòng Chưa kiểm ở trang Rà soát OCR. Bảng rà soát sửa sau')
+    c = thon['Chợ Sa']
+    assert (c['ho_so'], c['da_ocr'], c['chua_kiem']) == (2, 2, 0) and c['bao_cao']['dat'] is None
+    assert c['viec'].startswith('Bảng rà soát sửa sau lần xuất báo cáo')     # ra_soat.xlsx vừa ghi (mtime hôm nay) > báo cáo 05/11
+    assert thon['Tứ Sơn']['dang_chay'] and thon['Tứ Sơn']['viec'].startswith('Bước 4 chưa xong')
+
+
+def test_viec_tiep_theo():
+    goc = {'dang_chay': False, 'ho_so': 3, 'da_ocr': 3, 'chua_kiem': 0, 'bao_cao': None, 'ra_soat_luc': None}
+    assert TD.viec_tiep_theo({**goc, 'da_ocr': 0}) == '3 hồ sơ chưa OCR — chạy Bước 4 ở trang Chạy bước OCR.'
+    assert TD.viec_tiep_theo({**goc, 'ho_so': 0, 'da_ocr': 0}) == 'Chưa có hồ sơ quét.'
+    assert TD.viec_tiep_theo(goc) == 'Đã rà soát xong — xuất báo cáo Bước 5 ở trang Chạy bước OCR.'
+    assert TD.viec_tiep_theo({**goc, 'chua_kiem': 2}) == 'Rà soát 2 dòng Chưa kiểm ở trang Rà soát OCR. Chưa xuất báo cáo — Bước 5 ở trang Chạy bước OCR.'
+    bc = {'luc': datetime(2026, 11, 7, 8), 'dat': True}
+    assert TD.viec_tiep_theo({**goc, 'bao_cao': bc, 'ra_soat_luc': datetime(2026, 11, 7, 7)}) == 'Báo cáo đạt — bàn giao file và thư mục hồ sơ.'
+    assert TD.viec_tiep_theo({**goc, 'bao_cao': {**bc, 'dat': False}}).startswith('Báo cáo gần nhất chưa đạt')
+    assert TD.viec_tiep_theo({**goc, 'bao_cao': bc, 'ra_soat_luc': datetime(2026, 11, 7, 9)}).startswith('Bảng rà soát sửa sau')
+    assert 'bàn giao' not in TD.viec_tiep_theo({**goc, 'bao_cao': bc, 'chua_kiem': 1})       # còn dòng chưa kiểm: không bảo bàn giao
+    for cau in (TD.viec_tiep_theo(goc), TD.viec_tiep_theo({**goc, 'da_ocr': 0})):
+        assert '.py' not in cau and 'python' not in cau                     # không lộ lệnh / file code (03/11/2026)
+
+
+def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
+    cfg, dd = dia_ban_gia
+    kq = TD.tinh('t/p', tmp_path)
+    t = kq['tong']
+    assert kq['dia_ban'] == 't/p' and kq['co_du_lieu'] and kq['ten']
+    assert (t['thua_buoc1'], t['ho_so'], t['da_ocr'], t['dong'], t['da_kiem'], t['chua_kiem'], t['loai_bo']) == (100, 6, 6, 7, 4, 2, 1)
+    assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
+    assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
+    assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
+    cfg.tao_dia_ban('t', 'q', root=tmp_path)                                  # địa bàn trống: vẫn có dòng, không dữ liệu
+    tq = {k['dia_ban']: k for k in TD.tong_quan(tmp_path)}
+    assert set(tq) == {'t/p', 't/q'} and not tq['t/q']['co_du_lieu'] and tq['t/q']['so'] is None and tq['t/q']['cap_nhat'] is None
+    assert tq['t/q']['tong']['da_thu_gcn'] is None and tq['t/q']['thon'] == []
+    dv = TD.dau_vet('t/p', tmp_path)
+    assert any(s.endswith('ra_soat.xlsx') for s, _ in dv) and all(isinstance(m, float) for _, m in dv)
+    assert TD.dau_vet('t/q', tmp_path) != dv
+
+
+def test_su_kien_gom_tuan_thang(dia_ban_gia, tmp_path):
+    cfg, dd = dia_ban_gia
+    kq = TD.tinh('t/p', tmp_path)
+    sk = kq['su_kien']
+    assert [e['luc'] for e in sk] == sorted(e['luc'] for e in sk)
+    assert [(e['loai'], e['thon'], e['so']) for e in sk if e['loai'] == 'ocr'] == \
+        [('ocr', 'An Đức', 2), ('ocr', 'An Đức', 1), ('ocr', 'Chợ Sa', 2), ('ocr', 'An Đức (đơn)', 1), ('ocr', 'Tứ Sơn', 1)]
+    assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'bao_cao'] == [('An Đức', 1), ('Chợ Sa', 1)]      # mỗi lần xuất = 1
+    assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'phan_loai'] == [('Cả xã', 100)]
+    g = TD.gom(sk, 'ocr', 'tuan', den=date(2026, 11, 8))
+    assert g['ky'] == ['T44 · 26/10', 'T45 · 02/11'] and g['thon'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
+    assert len(g['bang']) == 8 and {(b['Kỳ'], b['Thôn']): b['Số'] for b in g['bang']}[('T45 · 02/11', 'An Đức')] == 1
+    assert g['cong_don'] == [('T44 · 26/10', 2), ('T45 · 02/11', 7)]
+    g = TD.gom(sk, 'ocr', 'thang', den=date(2026, 12, 3))                     # tháng không có sự kiện vẫn có trên trục
+    assert g['ky'] == ['10/2026', '11/2026', '12/2026'] and g['cong_don'] == [('10/2026', 2), ('11/2026', 7), ('12/2026', 7)]
+    assert TD.gom(sk, 'khong_co', 'tuan') is None
+    assert TD.cac_ky(date(2026, 12, 20), date(2027, 1, 5), 'thang') == [date(2026, 12, 1), date(2027, 1, 1)]
+    assert TD.nhan_ky(date(2026, 12, 28), 'tuan') == 'T53 · 28/12'
+    assert TD.dau_ky(datetime(2026, 11, 8, 23), 'tuan') == date(2026, 11, 2)     # Chủ nhật thuộc tuần bắt đầu thứ Hai 02/11
+
+
+def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
+    cfg, dd = dia_ban_gia
+    kq = TD.tinh('t/p', tmp_path)
+    f = TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 2))
+    assert f == TD.thu_muc_moc(dd) / 'moc_2026-11-02.json'
+    d = json.loads(f.read_text(encoding='utf-8'))
+    assert d['tong']['da_kiem'] == 4 and d['tong']['da_thu_gcn'] == 1 and d['tong']['ngoai_da_thu_gcn'] == 1
+    assert d['thon']['An Đức']['chua_kiem'] == 2 and d['luc']
+    # ngày sau: đã kiểm tăng; cùng ngày ghi đè; file hỏng bỏ qua; địa bàn không dữ liệu không ghi
+    kq['tong']['da_kiem'], kq['tong']['da_thu_gcn'] = 6, 5
+    TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    kq['tong']['da_kiem'] = 7
+    TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    (TD.thu_muc_moc(dd) / 'moc_hong.json').write_text('x', encoding='utf-8')
+    (TD.thu_muc_moc(dd) / 'moc_2026-11-11.json').write_text('{', encoding='utf-8')
+    assert TD.chup_moc({**kq, 'co_du_lieu': False}, tmp_path) is None
+    moc = TD.doc_moc(dd)
+    assert [n for n, _ in moc] == [date(2026, 11, 2), date(2026, 11, 10)] and moc[1][1]['tong']['da_kiem'] == 7
+    ch = TD.chuoi_moc(moc, 'tuan')
+    assert [r['Ngày'] for r in ch['ngay']] == [date(2026, 11, 2), date(2026, 11, 10)]
+    assert ch['ngay'][1]['Dòng đã kiểm'] == 7 and ch['ngay'][1]['Thửa đã thu GCN (sổ)'] == 5
+    assert [(r['Kỳ'], r['Dòng đã kiểm'], r['Thửa đã thu GCN (sổ)']) for r in ch['ky']] == [('T45 · 02/11', 0, 0), ('T46 · 09/11', 3, 4)]
+    ch = TD.chuoi_moc(moc, 'thang')
+    assert [(r['Kỳ'], r['Dòng đã kiểm']) for r in ch['ky']] == [('11/2026', 0)]       # cùng một tháng: chỉ mốc cuối
+    assert TD.chuoi_moc([], 'tuan') is None

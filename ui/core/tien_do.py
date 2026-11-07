@@ -1,0 +1,457 @@
+"""Trang Tiến độ, phần thuần Python (có test): số liệu tiến độ của từng địa bàn trong data/ và từng thôn của một địa bàn, chuỗi sự
+kiện có mốc giờ để vẽ theo tuần / tháng, và "mốc chụp" hàng ngày cho những số không có mốc giờ.
+
+Chỉ đọc kết quả đã có trong data/<tỉnh>/<xã>/ (chế độ máy), không chạy bước nào. Đường dẫn lấy qua config.duong_dan(root, dia_ban) nên
+tính được cho mọi địa bàn mà không đổi địa bàn đang chọn (config.DIA_BAN).
+
+Mốc giờ có sẵn (07/11/2026): Bước 1 phan_loai.json 'thoi_gian'; Bước 4 tong_ket.json 'lan_chay' (giờ + hồ sơ mới mỗi lần chạy, theo
+thôn); Bước 5 log/<tên báo cáo>_kiem.json 'thoi_gian'. KHÔNG có mốc: trạng thái rà soát (chế độ máy không ghi nhật ký giờ), cột Đã thu
+GCN / Đơn ĐKĐĐ của sổ theo dõi → trang chụp mốc mỗi ngày vào <địa bàn>/tien_do/moc_<ngày>.json (chup_moc) rồi dựng chuỗi từ đó.
+"""
+
+import json
+import re
+from collections import Counter
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import openpyxl
+
+from core import paths
+
+config = paths.config
+
+THU_MUC_MOC = 'tien_do'                 # <địa bàn>/tien_do/moc_YYYY-MM-DD.json
+COT_TRANG_THAI = 'Trạng thái rà soát'
+DA_KIEM, CHUA_KIEM, LOAI_BO = 'Đã kiểm', 'Chưa kiểm', 'Loại bỏ'
+SHEET_RA_SOAT = 'Rà soát'
+SHEET_SO = ('THEO DÕI', 'HỒ SƠ OCR')
+COT_SO = ('Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT')
+RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')      # BaoCao_ThuThap_OCR_<đv>_dd-mm-yyyy_HHhMM.xlsx
+KY = {'tuan': 'Tuần', 'thang': 'Tháng'}
+# sự kiện có mốc giờ → biểu đồ theo kỳ: (mã, nhãn trục, đơn vị)
+LOAI_SU_KIEN = {'ocr': ('Hồ sơ OCR mới', 'hồ sơ'), 'bao_cao': ('Lần xuất báo cáo Bước 5', 'lần'), 'phan_loai': ('Thửa phân loại Bước 1', 'thửa')}
+
+
+# ----------------------------------------------------------------------------
+# Đọc file
+# ----------------------------------------------------------------------------
+def _json(p):
+    try:
+        d = json.loads(Path(p).read_text(encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _gio(s):
+    """Chuỗi ISO (hoặc datetime) → datetime; không đọc được → None."""
+    if isinstance(s, datetime):
+        return s
+    try:
+        return datetime.fromisoformat(str(s)[:19]) if s else None
+    except ValueError:
+        return None
+
+
+def _mtime(p):
+    try:
+        return datetime.fromtimestamp(Path(p).stat().st_mtime)
+    except OSError:
+        return None
+
+
+def _thu_muc_con(p):
+    p = Path(p)
+    return sorted((d for d in p.iterdir() if d.is_dir() and not d.name.startswith('_')), key=lambda d: d.name.casefold()) if p.is_dir() else []
+
+
+def dem_trang_thai_ra_soat(path):
+    """Số dòng theo cột 'Trạng thái rà soát' của sheet Rà soát → {'Đã kiểm', 'Chưa kiểm', 'Loại bỏ', 'dong'}; trống coi là Chưa kiểm.
+    File không có / hỏng / không có sheet → mọi số 0."""
+    out = {DA_KIEM: 0, CHUA_KIEM: 0, LOAI_BO: 0, 'dong': 0}
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except (OSError, ValueError, KeyError):
+        return out
+    try:
+        if SHEET_RA_SOAT not in wb.sheetnames:
+            return out
+        rows = wb[SHEET_RA_SOAT].iter_rows(values_only=True)
+        hdr = [config.nfc(h) for h in next(rows, ())]
+        if COT_TRANG_THAI not in hdr:
+            return out
+        i = hdr.index(COT_TRANG_THAI)
+        for r in rows:
+            if all(v in (None, '') for v in r):
+                continue
+            tt = config.nfc(str(r[i]).strip()) if i < len(r) and r[i] not in (None, '') else CHUA_KIEM
+            out[tt if tt in out else CHUA_KIEM] += 1
+            out['dong'] += 1
+    finally:
+        wb.close()
+    return out
+
+
+def dem_so_theo_doi(path):
+    """Sổ theo dõi → {'so_thua', 'da_thu_gcn', 'don_da_nop', 'ho_so_gcn' (sheet THEO DÕI — danh sách phân loại ban đầu),
+    'ngoai': {'so_thua', 'da_thu_gcn'} (sheet HỒ SƠ OCR — thửa Bước 5 thêm vì có hồ sơ mà không có trong danh sách phân loại; người
+    dùng chốt 07/11/2026: ngoài luồng, tính riêng, không gộp vào mẫu số), 'luc'}; không có sổ → None. Chỉ đếm, không đọc hết cột (sổ
+    Cẩm Lý 28 nghìn dòng ~3 giây)."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'ngoai': {'so_thua': 0, 'da_thu_gcn': 0}, 'luc': _mtime(path)}
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except (OSError, ValueError, KeyError):
+        return out
+    try:
+        for ten in SHEET_SO:
+            if ten not in wb.sheetnames:
+                continue
+            d = out if ten == SHEET_SO[0] else out['ngoai']
+            rows = wb[ten].iter_rows(values_only=True)
+            hdr = [config.nfc(h) for h in next(rows, ())]
+            vt = {c: hdr.index(c) for c in COT_SO if c in hdr}
+            for r in rows:
+                if all(v in (None, '') for v in r):
+                    continue
+                d['so_thua'] += 1
+
+                def o(c):
+                    j = vt.get(c)
+                    return '' if j is None or j >= len(r) or r[j] is None else str(r[j]).strip()
+                d['da_thu_gcn'] += o('Đã thu GCN') == 'Đã thu GCN'
+                if d is out:
+                    out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
+                    out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
+    finally:
+        wb.close()
+    return out
+
+
+def _bao_cao(thu_muc_bao_cao, thu_muc_log):
+    """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn): [{'file', 'luc', 'dong', 'dat',
+    'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime; 'dat' None khi không có file kiểm."""
+    out = []
+    for f in sorted(Path(thu_muc_bao_cao).glob('*.xlsx')) if Path(thu_muc_bao_cao).is_dir() else []:
+        if f.name.startswith(('~$', '_')) or f.stem.endswith('_recalc_check'):
+            continue
+        k = _json(Path(thu_muc_log) / f'{f.stem}_kiem.json')
+        luc = _gio(k.get('thoi_gian'))
+        if luc is None and (m := RE_GIO_TEN_BAO_CAO.search(f.stem)):
+            d, mo, y, h, mi = (int(x) for x in m.groups())
+            try:
+                luc = datetime(y, mo, d, h, mi)
+            except ValueError:
+                luc = None
+        kc = k.get('kiem_cong_thuc') or {}
+        out.append({'file': f, 'luc': luc or _mtime(f), 'dong': k.get('dong'), 'dat': kc.get('dat') if isinstance(kc, dict) else None,
+                    'chua_kiem': k.get('chua_kiem')})
+    return sorted(out, key=lambda b: b['luc'] or datetime.min)
+
+
+# ----------------------------------------------------------------------------
+# Một địa bàn
+# ----------------------------------------------------------------------------
+def duong_dan(dia_ban, root=None):
+    return config.duong_dan(root or config.DATA_ROOT, dia_ban, root_mau=config.MAU_ROOT)
+
+
+def _don_vi_cua_phien(ma, tk, m):
+    """Tên thôn của phiên OCR: tong_ket / manifest 'don_vi'; thiếu thì phần sau tiền tố của mã phiên."""
+    dv = tk.get('don_vi') or m.get('don_vi')
+    if dv:
+        return config.nfc(str(dv))
+    for tt in (config.PHIEN_OCR_TIEN_TO, config.PHIEN_DDK_TIEN_TO):
+        if ma.startswith(tt):
+            return ma[len(tt):]
+    return ma
+
+
+def cac_phien(dd):
+    """Mọi phiên trong dot/ của địa bàn có Bước 1 hoặc Bước 4: [{'ma', 'loai' ('phan_loai' | 'ocr' | 'ddk'), 'don_vi', 'ho_so', 'dang_chay',
+    'lan_chay' [(datetime, hồ sơ mới)], 'ocr_luc', 'ra_soat' {...} | None, 'ra_soat_luc', 'bao_cao' [...], 'phan_loai' {'luc', 'so_thua'} | None}]."""
+    out = []
+    for d in _thu_muc_con(dd['DOT_DIR']) if dd.get('DOT_DIR') else []:
+        try:
+            td = config.thu_muc_dot(d.name, dd['DOT_DIR'])
+        except ValueError:
+            continue
+        p = {'ma': d.name, 'loai': None, 'don_vi': '', 'ho_so': 0, 'dang_chay': False, 'lan_chay': [], 'ocr_luc': None,
+             'ra_soat': None, 'ra_soat_luc': None, 'bao_cao': [], 'phan_loai': None}
+        f1 = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        if f1.is_file():
+            log = _json(td['PHAN_LOAI'] / 'phan_loai.json')
+            tong = (log.get('ket_qua') or {}).get('tong_hop') if isinstance(log.get('ket_qua'), dict) else None
+            p['loai'] = 'phan_loai'
+            p['don_vi'] = config.nfc(str(log.get('tdp') or ''))
+            p['phan_loai'] = {'luc': _gio(log.get('thoi_gian')) or _mtime(f1), 'so_thua': tong if isinstance(tong, int) else None}
+        if td['MANIFEST'].is_file() or td['TONG_KET'].is_file() or td['HO_SO'].is_dir():
+            tk, m = _json(td['TONG_KET']), _json(td['MANIFEST'])
+            p['loai'] = 'ddk' if d.name.startswith(config.PHIEN_DDK_TIEN_TO) else 'ocr'
+            p['don_vi'] = _don_vi_cua_phien(d.name, tk, m)
+            p['dang_chay'] = not td['TONG_KET'].is_file()
+            p['ho_so'] = tk['ho_so'] if isinstance(tk.get('ho_so'), int) else len(_thu_muc_con(td['HO_SO']))
+            p['lan_chay'] = [(g, int(lc.get('ho_so_moi') or 0)) for lc in (tk.get('lan_chay') or m.get('lan_chay') or [])
+                             if isinstance(lc, dict) and (g := _gio(lc.get('thoi_gian')))]
+            p['ocr_luc'] = _gio(tk.get('ocr_ket_thuc') or tk.get('thoi_gian')) or _mtime(td['TONG_KET']) or _mtime(td['HO_SO'])
+            if td['RA_SOAT'].is_file():
+                p['ra_soat'] = dem_trang_thai_ra_soat(td['RA_SOAT'])
+                p['ra_soat_luc'] = _mtime(td['RA_SOAT'])
+            p['bao_cao'] = _bao_cao(td['BAO_CAO'], td['LOG'])
+        if p['loai']:
+            out.append(p)
+    return out
+
+
+def ho_so_nguon(dd):
+    """{thôn: số thư mục hồ sơ} trong dau_vao/ho_so_quet/<thôn>/ (bỏ thư mục _cu_…); PDF rời ngay trong thư mục thôn không tính."""
+    return {t.name: len(_thu_muc_con(t)) for t in _thu_muc_con(dd['INPUT_HO_SO'])} if dd.get('INPUT_HO_SO') else {}
+
+
+def viec_tiep_theo(thon):
+    """Câu 'việc tiếp theo' của một dòng thôn (từ theo_thon) — tiếng Việt, chỉ trỏ trang, không lệnh."""
+    if thon['dang_chay']:
+        return 'Bước 4 chưa xong — chờ chạy xong hoặc chạy lại ở trang Chạy bước OCR.'
+    if not thon['da_ocr']:
+        return f'{thon["ho_so"]} hồ sơ chưa OCR — chạy Bước 4 ở trang Chạy bước OCR.' if thon['ho_so'] else 'Chưa có hồ sơ quét.'
+    cau = []
+    if thon['ho_so'] > thon['da_ocr']:
+        cau.append(f'{thon["ho_so"] - thon["da_ocr"]} hồ sơ mới chưa OCR — chạy Bước 4.')
+    if thon['chua_kiem']:
+        cau.append(f'Rà soát {thon["chua_kiem"]} dòng Chưa kiểm ở trang Rà soát OCR.')
+    if not thon['bao_cao']:
+        cau.append('Chưa xuất báo cáo — Bước 5 ở trang Chạy bước OCR.' if thon['chua_kiem'] else
+                   'Đã rà soát xong — xuất báo cáo Bước 5 ở trang Chạy bước OCR.')
+    else:
+        bc = thon['bao_cao']
+        if bc['dat'] is False:
+            cau.append('Báo cáo gần nhất chưa đạt — sửa rồi xuất lại Bước 5.')
+        elif thon['ra_soat_luc'] and bc['luc'] and thon['ra_soat_luc'] > bc['luc'] + timedelta(minutes=1):
+            cau.append('Bảng rà soát sửa sau lần xuất báo cáo — xuất lại Bước 5 để báo cáo và sổ theo kịp.')
+        elif not cau:
+            cau.append('Báo cáo đạt — bàn giao file và thư mục hồ sơ.')
+    return ' '.join(cau)
+
+
+def theo_thon(dd, phien=None):
+    """Mỗi thôn (thon.json + thôn có thư mục hồ sơ / phiên OCR) một dòng: {'thon', 'ho_so', 'da_ocr', 'dang_chay', 'dong', 'da_kiem',
+    'chua_kiem', 'loai_bo', 'bao_cao' (gần nhất | None), 'so_bao_cao', 'ra_soat_luc', 'ocr_luc', 'phien' [mã], 'don' {'ho_so', 'dong',
+    'da_kiem', 'chua_kiem'} | None, 'viec'}. Phiên đơn ĐKĐĐ (ddk_) ghi riêng ở 'don', không cộng vào hồ sơ GCN."""
+    phien = cac_phien(dd) if phien is None else phien
+    nguon = ho_so_nguon(dd)
+    ten = {}                                     # chuan_tdp → tên hiện (thứ tự: thon.json, thư mục nguồn, phiên)
+    for t in list(config.doc_thon(dd['THON_PATH'])) + list(nguon) + [p['don_vi'] for p in phien if p['loai'] in ('ocr', 'ddk')]:
+        if t:
+            ten.setdefault(config.chuan_tdp(t), t)
+    out = []
+    for k, t in ten.items():
+        r = {'thon': t, 'ho_so': sum(n for tn, n in nguon.items() if config.chuan_tdp(tn) == k), 'da_ocr': 0, 'dang_chay': False,
+             'dong': 0, 'da_kiem': 0, 'chua_kiem': 0, 'loai_bo': 0, 'bao_cao': None, 'so_bao_cao': 0, 'ra_soat_luc': None,
+             'ocr_luc': None, 'phien': [], 'don': None}
+        for p in phien:
+            if p['loai'] not in ('ocr', 'ddk') or config.chuan_tdp(p['don_vi']) != k:
+                continue
+            r['phien'].append(p['ma'])
+            rs = p['ra_soat'] or {}
+            if p['loai'] == 'ddk':
+                r['don'] = {'ho_so': p['ho_so'], 'dong': rs.get('dong', 0), 'da_kiem': rs.get(DA_KIEM, 0) + rs.get(LOAI_BO, 0),
+                            'chua_kiem': rs.get(CHUA_KIEM, 0), 'bao_cao': p['bao_cao'][-1] if p['bao_cao'] else None}
+                continue
+            r['da_ocr'] += p['ho_so']
+            r['dang_chay'] |= p['dang_chay']
+            r['dong'] += rs.get('dong', 0)
+            r['da_kiem'] += rs.get(DA_KIEM, 0)
+            r['chua_kiem'] += rs.get(CHUA_KIEM, 0)
+            r['loai_bo'] += rs.get(LOAI_BO, 0)
+            r['so_bao_cao'] += len(p['bao_cao'])
+            if p['bao_cao'] and (r['bao_cao'] is None or (p['bao_cao'][-1]['luc'] or datetime.min) > (r['bao_cao']['luc'] or datetime.min)):
+                r['bao_cao'] = p['bao_cao'][-1]
+            for kh in ('ra_soat_luc', 'ocr_luc'):
+                if p[kh] and (r[kh] is None or p[kh] > r[kh]):
+                    r[kh] = p[kh]
+        r['viec'] = viec_tiep_theo(r)
+        out.append(r)
+    return out
+
+
+def tinh(dia_ban, root=None):
+    """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
+    [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các
+    nguồn), 'co_du_lieu' bool}."""
+    dd = duong_dan(dia_ban, root)
+    phien = cac_phien(dd)
+    thon = theo_thon(dd, phien)
+    so = dem_so_theo_doi(dd['THEO_DOI_PATH'])
+    gom = _bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
+    pl = [p['phan_loai'] for p in phien if p['phan_loai']]
+    tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None, 'ho_so': sum(t['ho_so'] for t in thon),
+            'da_ocr': sum(t['da_ocr'] for t in thon), 'dong': sum(t['dong'] for t in thon), 'da_kiem': sum(t['da_kiem'] for t in thon),
+            'chua_kiem': sum(t['chua_kiem'] for t in thon), 'loai_bo': sum(t['loai_bo'] for t in thon),
+            'so_bao_cao': sum(t['so_bao_cao'] for t in thon) + len(gom),
+            'thon_co_bao_cao': sum(1 for t in thon if t['bao_cao']), 'so_thon': len(thon),
+            'don_ho_so': sum(t['don']['ho_so'] for t in thon if t['don']),
+            'don_chua_kiem': sum(t['don']['chua_kiem'] for t in thon if t['don']),
+            'so_thua': so['so_thua'] if so else None, 'da_thu_gcn': so['da_thu_gcn'] if so else None,
+            'don_da_nop': so['don_da_nop'] if so else None,
+            'ngoai_so_thua': so['ngoai']['so_thua'] if so else None, 'ngoai_da_thu_gcn': so['ngoai']['da_thu_gcn'] if so else None}
+    moc = [x['luc'] for x in pl] + [t['ocr_luc'] for t in thon] + [t['ra_soat_luc'] for t in thon] + \
+          [b['luc'] for t in thon for b in ([t['bao_cao']] if t['bao_cao'] else [])] + [b['luc'] for b in gom] + ([so['luc']] if so else [])
+    moc = [m for m in moc if m]
+    return {'dia_ban': dd['DIA_BAN'], 'ten': ' › '.join(config.ten_co_dau(dd['DIA_BAN'], root=root or config.DATA_ROOT)), 'phien': phien,
+            'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
+            'co_du_lieu': bool(phien or so or thon)}
+
+
+def tong_quan(root=None):
+    """tinh() cho mọi địa bàn trong data/ (config.liet_ke_dia_ban), theo tên."""
+    return [tinh(db, root) for db in config.liet_ke_dia_ban(root or config.DATA_ROOT)]
+
+
+# ----------------------------------------------------------------------------
+# Chuỗi thời gian: sự kiện có mốc giờ và gom theo kỳ
+# ----------------------------------------------------------------------------
+def su_kien(phien, bao_cao_gom=()):
+    """Sự kiện có mốc giờ → [{'luc': datetime, 'loai': 'ocr' | 'bao_cao' | 'phan_loai', 'thon': tên, 'so': n}]. 'ocr': mỗi lần chạy Bước
+    4 (hồ sơ mới; phiên đơn ĐKĐĐ ghi thôn '<thôn> (đơn)'); 'bao_cao': mỗi lần xuất báo cáo Bước 5 (so = 1 — cùng một phiên xuất lại
+    nhiều lần là cùng những dòng đó, không cộng dòng); 'phan_loai': mỗi phiên Bước 1 (số thửa). Báo cáo gom cả xã ghi thôn '(cả xã)'."""
+    out = []
+    for p in phien:
+        thon = p['don_vi'] + (' (đơn)' if p['loai'] == 'ddk' else '')
+        for luc, n in p['lan_chay']:
+            if n:
+                out.append({'luc': luc, 'loai': 'ocr', 'thon': thon, 'so': n})
+        for b in p['bao_cao']:
+            if b['luc']:
+                out.append({'luc': b['luc'], 'loai': 'bao_cao', 'thon': thon, 'so': 1})
+        if p['phan_loai'] and p['phan_loai']['luc']:
+            out.append({'luc': p['phan_loai']['luc'], 'loai': 'phan_loai', 'thon': p['don_vi'] or '(cả xã)', 'so': p['phan_loai']['so_thua'] or 0})
+    for b in bao_cao_gom:
+        if b['luc']:
+            out.append({'luc': b['luc'], 'loai': 'bao_cao', 'thon': '(cả xã)', 'so': 1})
+    return sorted(out, key=lambda e: e['luc'])
+
+
+def dau_ky(ngay, ky):
+    """Ngày đầu kỳ chứa `ngay`: tuần = thứ Hai, tháng = mùng 1."""
+    ngay = ngay.date() if isinstance(ngay, datetime) else ngay
+    return ngay - timedelta(days=ngay.weekday()) if ky == 'tuan' else ngay.replace(day=1)
+
+
+def nhan_ky(dau, ky):
+    """Nhãn kỳ cho trục: tuần 'T45 · 02/11' (số tuần ISO + thứ Hai), tháng '11/2026'."""
+    return f'T{dau.isocalendar()[1]:02d} · {dau:%d/%m}' if ky == 'tuan' else f'{dau:%m/%Y}'
+
+
+def cac_ky(tu, den, ky):
+    """Mọi kỳ từ kỳ chứa `tu` tới kỳ chứa `den` (kể cả kỳ không có sự kiện, để trục không nhảy cóc)."""
+    d, cuoi, out = dau_ky(tu, ky), dau_ky(den, ky), []
+    while d <= cuoi:
+        out.append(d)
+        d = d + timedelta(days=7) if ky == 'tuan' else (d.replace(month=d.month + 1) if d.month < 12 else d.replace(year=d.year + 1, month=1))
+    return out
+
+
+def gom(su_kien, loai, ky, den=None):
+    """Sự kiện một loại gom theo kỳ và thôn → {'ky': [nhãn kỳ…], 'thon': [tên…], 'bang': [{'Kỳ', 'Thôn', 'Số'}…] (mọi kỳ × mọi thôn, 0 khi
+    không có), 'cong_don': [(nhãn kỳ, tổng cộng dồn)]}; không có sự kiện → None. den: ngày cuối trục (mặc định hôm nay)."""
+    sk = [e for e in su_kien if e['loai'] == loai]
+    if not sk:
+        return None
+    den = den or date.today()
+    ks = cac_ky(min(e['luc'] for e in sk), max(den, max(e['luc'] for e in sk).date()), ky)
+    thon = sorted({e['thon'] for e in sk}, key=str.casefold)
+    dem = Counter()
+    for e in sk:
+        dem[(dau_ky(e['luc'], ky), e['thon'])] += e['so']
+    bang = [{'Kỳ': nhan_ky(k, ky), 'Thôn': t, 'Số': dem[(k, t)]} for k in ks for t in thon]
+    cong, tong = [], 0
+    for k in ks:
+        tong += sum(dem[(k, t)] for t in thon)
+        cong.append((nhan_ky(k, ky), tong))
+    return {'ky': [nhan_ky(k, ky) for k in ks], 'thon': thon, 'bang': bang, 'cong_don': cong}
+
+
+# ----------------------------------------------------------------------------
+# Mốc chụp hàng ngày cho số không có mốc giờ (rà soát, sổ theo dõi)
+# ----------------------------------------------------------------------------
+def thu_muc_moc(dd):
+    return Path(dd['DIA_BAN_DIR']) / THU_MUC_MOC
+
+
+def chup_moc(kq, root=None, hom_nay=None):
+    """Ghi mốc hôm nay của địa bàn (kq = tinh()) vào <địa bàn>/tien_do/moc_<ngày>.json: {'luc', 'tong' {da_kiem, chua_kiem, loai_bo, dong,
+    da_ocr, da_thu_gcn, don_da_nop, so_thua (sheet THEO DÕI), ngoai_so_thua, ngoai_da_thu_gcn (sheet HỒ SƠ OCR)}, 'thon' {tên: {da_kiem,
+    chua_kiem, da_ocr}}}. Cùng ngày ghi đè (giữ bản mới nhất trong
+    ngày); không có dữ liệu thì không ghi. Trả về đường dẫn đã ghi hoặc None. Lỗi ghi (ổ chỉ đọc) bỏ qua — trang vẫn hiện số liệu."""
+    if not kq['co_du_lieu']:
+        return None
+    hom_nay = hom_nay or date.today()
+    tm = thu_muc_moc(duong_dan(kq['dia_ban'], root))
+    t = kq['tong']
+    d = {'luc': datetime.now().isoformat(timespec='seconds'),
+         'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua',
+                                    'ngoai_so_thua', 'ngoai_da_thu_gcn')},
+         'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
+    try:
+        tm.mkdir(parents=True, exist_ok=True)
+        f = tm / f'moc_{hom_nay:%Y-%m-%d}.json'
+        f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+        return f
+    except OSError:
+        return None
+
+
+def doc_moc(dd):
+    """Mọi mốc đã chụp của địa bàn → [(date, dict)] theo ngày; file hỏng bỏ qua."""
+    tm, out = thu_muc_moc(dd), []
+    for f in sorted(tm.glob('moc_*.json')) if tm.is_dir() else []:
+        try:
+            ngay = date.fromisoformat(f.stem[4:])
+        except ValueError:
+            continue
+        d = _json(f)
+        if d.get('tong'):
+            out.append((ngay, d))
+    return out
+
+
+CHI_SO_MOC = (('da_kiem', 'Dòng đã kiểm'), ('da_thu_gcn', 'Thửa đã thu GCN (sổ)'), ('don_da_nop', 'Thửa đã nộp đơn ĐKĐĐ (sổ)'),
+              ('da_ocr', 'Hồ sơ đã OCR'))
+
+
+def chuoi_moc(moc, ky):
+    """Mốc đã chụp → chuỗi theo ngày và bảng tăng theo kỳ: {'ngay': [{'Ngày': date, <nhãn chỉ số>: n…}], 'ky': [{'Kỳ', <nhãn>: tăng trong
+    kỳ…}]} — tăng = mốc cuối kỳ trừ mốc cuối kỳ trước (kỳ đầu so với 0 không có nghĩa → so với chính mốc đầu, bằng 0). Rỗng → None."""
+    if not moc:
+        return None
+    ngay = [{'Ngày': n, **{nh: (d['tong'].get(k) or 0) for k, nh in CHI_SO_MOC}} for n, d in moc]
+    cuoi = {}
+    for n, d in moc:                                      # mốc cuối của mỗi kỳ
+        cuoi[dau_ky(n, ky)] = d['tong']
+    truoc, bang = None, []
+    for k in cac_ky(moc[0][0], moc[-1][0], ky):
+        t = cuoi.get(k)
+        if t is None:
+            continue
+        bang.append({'Kỳ': nhan_ky(k, ky), **{nh: (t.get(c) or 0) - ((truoc or t).get(c) or 0) for c, nh in CHI_SO_MOC}})
+        truoc = t
+    return {'ngay': ngay, 'ky': bang}
+
+
+def dau_vet(dia_ban, root=None):
+    """Mốc đổi của dữ liệu địa bàn — khóa nhớ đệm của trang: mtime sổ, thư mục nguồn, từng thư mục phiên và tong_ket / ra_soat / bao_cao
+    bên trong (vài chục stat, không đọc file)."""
+    dd = duong_dan(dia_ban, root)
+    ds = [dd['THEO_DOI_PATH'], dd['INPUT_HO_SO'], dd['THON_PATH'], dd['BAO_CAO_OCR_DIR'], dd['DOT_DIR']]
+    for d in _thu_muc_con(dd['DOT_DIR']) if dd.get('DOT_DIR') else []:
+        ds += [d, d / 'tong_ket.json', d / 'manifest.json', d / 'ra_soat.xlsx', d / 'bao_cao', d / 'log', d / 'phan_loai' / config.PHAN_LOAI_FILE]
+    out = []
+    for p in ds:
+        try:
+            out.append((str(p), Path(p).stat().st_mtime))
+        except OSError:
+            pass
+    return tuple(out)

@@ -13,9 +13,10 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Luồng hồ sơ quét OCR** (Bước 4 → 5) | Tiếp nhận PDF / ảnh chụp (ghép thành PDF), OCR bằng GPT qua 9router (Tesseract đang tắt), ghép GT ↔ GCN → bảng rà soát `ra_soat.xlsx` → báo cáo theo mẫu Excel BIEU 01 và quy định nhập `cachnhap.txt` (05/11/2026; từng thôn hoặc gom cả xã), tính lại công thức bằng LibreOffice và kiểm, tự đánh dấu *Đã thu GCN* trong sổ theo dõi. Đơn đăng ký đất đai đã ký + CCCD của thửa **chưa có GCN** đi nhánh riêng `--loai ddk` (05/11/2026): mỗi hồ sơ một thư mục con trong `dau_vao/bieu_mau_da_ky/<thôn>/`, máy đọc tờ / thửa trên đơn, đặt mã `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`, phiên `ddk_<thôn>`, BIEU 01 *Loại 5*, file xuất `<C>-GCN.pdf` / `<C>-GT.pdf` | `scripts/4_ocr_processor.py`, `5_export_ocr_report.py`, `scripts/ocr/` (`don_dkdd.py` cho đơn), `danh_gia_ocr.py` (chấm điểm theo bộ chuẩn) |
 | **Bản đồ** | Đọc bản đồ địa chính .dgn qua MicroStation V8i (COM) ra JSON từng tờ; trang Bản đồ tô màu theo Bước 1, cập nhật từ thực địa, so sánh bộ trước / sau quy hoạch | `scripts/xuat_ban_do.py`, `scripts/ban_do/`, `ui/core/ban_do.py` |
 | **Báo cáo ngày** | Điền số liệu hôm nay của từng TDP vào file mẫu BÁO CÁO HẰNG NGÀY của phường, lịch 2 giờ/lần | `scripts/bao_cao_ngay.py` |
+| **Tiến độ** | Trang tổng quan: tiến độ mọi địa bàn và từng thôn (đã OCR, đã kiểm, báo cáo, Đã thu GCN theo sổ), việc tiếp theo, biểu đồ tuần / tháng; chụp mốc mỗi ngày cho số không có giờ | `ui/views/9_tien_do.py`, `ui/core/tien_do.py` |
 | **Tình trạng toàn trình** | Bước nào xong, còn thiếu trường gì, lệnh cho bước tiếp | `scripts/tinh_trang.py` |
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
-| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, bảy trang gom theo luồng (Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
+| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, tám trang gom theo luồng (Tiến độ — Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
 Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (đơn ĐKĐĐ chưa có GCN: `dot/ddk_<thôn>` riêng; danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ Sửa danh sách ở thanh bên; mã xã ở `dia_ban.json`, nút ✎ Sửa ở dòng Mã xã) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
@@ -92,7 +93,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Bước 0–5, tình trạng toàn trình | Hoạt động — đã kiểm trên dữ liệu thật (Bước 3 và nhánh đơn ĐKĐĐ chưa có GCN `--loai ddk` mới kiểm trên dữ liệu giả) |
 | Bản đồ (đọc .dgn, trang Bản đồ, bộ bản đồ) | Hoạt động — đọc .dgn cần MicroStation V8i trên máy |
 | Báo cáo ngày theo mẫu phường | Hoạt động (mẫu 28/10/2026) |
-| Giao diện web cục bộ | Hoạt động — 7 trang (+ Quản trị kho ở chế độ kho) |
+| Giao diện web cục bộ | Hoạt động — 8 trang (+ Quản trị kho ở chế độ kho) |
 | Kho dữ liệu chung Google Drive + Sheets | Đang xây — giai đoạn 1–6/6 xong phần mã, đã chạy thật với dữ liệu giả; còn thí điểm trên dữ liệu thật và chuyển hẳn (`KHO_BACKEND=drive` mọi máy) |
 
 Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/kien-truc.md) mục 7.
@@ -103,7 +104,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1127 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1134 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
