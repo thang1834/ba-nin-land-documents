@@ -270,7 +270,7 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*, 
 
 ### Kết quả và màu hàng trong `ra_soat.xlsx`
 
-- Kết quả `data/<địa bàn>/dot/<mã phiên>/`: `ho_so/<Mã>/` (bản sao PDF của hồ sơ, ảnh trang `<stem>_p<n>.png`, `<Mã>.json` có text OCR từng trang và mọi trường kèm nguồn; file tên sai ở `ho_so/_bo_qua/`), `manifest.json`, **`ra_soat.xlsx`**, `tong_ket.json` (số trang theo engine, thời gian). Nguồn là thư mục thì PDF rời được xếp vào `<Mã>/` ngay trong nguồn trước (`ingest.sap_xep_cay`, tắt bằng `--khong-sap-xep`).
+- Kết quả `data/<địa bàn>/dot/<mã phiên>/`: `ho_so/<Mã>/` (bản sao PDF của hồ sơ, `<Mã>.json` có text OCR từng trang và mọi trường kèm nguồn; file tên sai ở `ho_so/_bo_qua/`), `manifest.json`, **`ra_soat.xlsx`**, `tong_ket.json` (số trang theo engine, thời gian). **Không lưu ảnh trang** (07/11/2026): ảnh 300 dpi để OCR dựng ở thư mục tạm của hệ thống rồi xóa khi xong hồ sơ (`process_ho_so`); JSON `pages[].image` chỉ còn tên file ảnh. Trước đó mỗi trang một PNG `<stem>_p<n>.png` ~8 MB — chỉ là bản phóng to của ảnh JPEG nhúng trong PDF quét (GCN ~220 dpi, GT ~110 dpi), 54 GB cho 4 phiên Cẩm Lý trong khi PDF chỉ 4,9 GB; trang Rà soát OCR dựng ảnh thẳng từ bản sao PDF khi xem ([giao-dien.md](giao-dien.md) mục 4). Phiên cũ còn PNG: `python -X utf8 scripts/don_anh_trang.py --dot <mã phiên>` (hoặc `--tat-ca` mọi phiên của địa bàn; `--thu` chỉ liệt kê) xóa ảnh có PDF cùng tên mở được và đủ trang, ảnh không có PDF / PDF hỏng giữ lại và liệt kê. Nguồn là thư mục thì PDF rời được xếp vào `<Mã>/` ngay trong nguồn trước (`ingest.sap_xep_cay`, tắt bằng `--khong-sap-xep`).
 - **Màu hàng trong `ra_soat.xlsx`** (`review.muc_canh_bao`, ưu tiên đỏ > xanh > vàng, chốt 22/10/2026):
   - **đỏ** = hồ sơ thiếu GCN/GT, trang chưa OCR xong, người không có thẻ GT, thẻ không đọc được số, hoặc quét được mà không ra thông tin (trống cả C/T/U hoặc cả H/I/J);
   - **xanh lục** = GCN/GT không khớp (tên lệch, số giấy tờ cùng loại khác nhau — CMND 9 số ↔ CCCD 12 số không tính) hoặc có chuyển nhượng / thừa kế / tặng cho;
@@ -310,7 +310,7 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   BĐĐC)…*; tờ một cụm ≥ 4 chữ số ("6228" — hai số viết liền) → giữ kèm vấn đề *Số tờ 6228 có 4 chữ số…*; thửa ghi nhiều số ("550 546") →
   trống (mã tạm) kèm vấn đề. **tách PDF** bằng pypdf thành `<Mã> - GCN.pdf` (trang đơn)
   và `<Mã> - GT.pdf` (trang CCCD) ngay trong thư mục nguồn, file gốc dời vào `<Mã>/_goc/`, **đổi tên thư mục** thành `<Mã>`; tiếp nhận vào
-  `ho_so/<Mã>/` (`ingest.ingest_bo_sung`), dựng lại ảnh trang từ PDF mới (văn bản OCR dùng lại, không gọi LLM lần hai), `<Mã>.json` như hồ sơ
+  `ho_so/<Mã>/` (`ingest.ingest_bo_sung`), văn bản OCR dùng lại cho PDF mới (không gọi LLM lần hai, không lưu ảnh trang), `<Mã>.json` như hồ sơ
   GCN thêm khóa `loai_ho_so` `DDK`, `ma_xa`, `thu_muc_nguon`, `don`, `khop_so`. Không đọc được tờ/thửa → **mã tạm** `DDK_CHUA_RO_<tên thư mục>`
   (thư mục cũng đổi theo mã tạm để lần sau không OCR lại; C trống, hàng đỏ — người kiểm điền T/U ở trang Rà soát, C tự tính). Trùng tờ-thửa
   với hồ sơ đã có → mã thêm ` (2)`, vấn đề *Trùng tờ-thửa với hồ sơ …*. Một hồ sơ lỗi (`✗ [i/N] <tên>: lỗi khi OCR`) không dừng lượt: thư mục
@@ -346,7 +346,7 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
 
 Xem [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kết quả OCR* — mục không mang số bước, giữa Bước 4 và Bước 5 (thanh bước giao diện `4 · OCR → 5 · Báo cáo` — từ 02/11/2026 luồng OCR không còn Bước 0; người dùng chốt 29/10/2026 không có "Bước 6"). Tóm tắt:
 
-- Nhìn màu hàng (đỏ: thiếu tài liệu, xanh: không khớp / chuyển quyền, vàng: thiếu hoặc mờ) rồi sửa trực tiếp cột dữ liệu trong `ra_soat.xlsx` theo ảnh trong `ho_so/<Mã>/` (hoặc trang Rà soát OCR — [giao-dien.md](giao-dien.md) mục 4).
+- Nhìn màu hàng (đỏ: thiếu tài liệu, xanh: không khớp / chuyển quyền, vàng: thiếu hoặc mờ) rồi sửa trực tiếp cột dữ liệu trong `ra_soat.xlsx` theo PDF trong `ho_so/<Mã>/` (hoặc trang Rà soát OCR, dựng ảnh từ PDF đó — [giao-dien.md](giao-dien.md) mục 4).
 - Đặt `Đã kiểm`/`Loại bỏ` từng dòng; thêm dòng mới (ID trống) cho người/thửa máy không ra — chép dòng có sẵn để thêm người thì xóa ô *ID dòng* của dòng chép (Bước 5 báo ⚠ ID dòng trùng).
 - Ngày `dd/mm/yyyy`, CCCD dạng chữ; không sửa cột xanh.
 - Bảng rà soát tạo trước 05/11/2026 chưa có cột *AJ/AK/AL · Loại đất 3* và *AZ · Số CMND trên GCN*: lưu ở trang Rà soát OCR mà các ô đó có giá trị thì cột được thêm vào cuối bảng xlsx (`review.update_review`); bảng Google Sheet (chế độ kho) cũ chưa tự thêm — lưu báo "thiếu cột", tạo lại bảng (Bước 4 `--chi-tao-ra-soat`) hoặc nâng `review.PHIEN_BAN_SHEETS` bằng tài khoản kho.

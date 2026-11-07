@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
 import config  # noqa: E402
-from conftest import SCRIPTS, load_script  # noqa: E402
+from conftest import SCRIPTS, load_script, pdf_gia  # noqa: E402
 
 PAGES = ROOT / 'ui' / 'views'
 
@@ -401,7 +401,7 @@ def test_review_page_trang_thai_nfd_va_la(dia_ban_tam):
     for ma in ('HS1', 'HS2'):
         (b / 'ho_so' / ma).mkdir(parents=True)
         for loai in ('GCN', 'GT'):
-            Image.new('RGB', (60, 40), 'white').save(b / 'ho_so' / ma / f'{ma}-{loai}_p1.png')
+            pdf_gia(b / 'ho_so' / ma / f'{ma}-{loai}.pdf')
     (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
     p = b / 'ra_soat.xlsx'
     review.write_review(p, [_dong_ra_soat('HS1#1', 'HS1', H='A'), _dong_ra_soat('HS2#1', 'HS2', H='B')], [], {'HS1': (1, 1), 'HS2': (1, 1)})

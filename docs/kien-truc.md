@@ -94,7 +94,7 @@ data/
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
       bieu_mau/                 Bước 3
-      ho_so/<Mã>/               Bước 4: bản sao PDF + ảnh trang <stem>_p<n>.png + <Mã>.json  (file tên sai → ho_so/_bo_qua/)
+      ho_so/<Mã>/               Bước 4: bản sao PDF + <Mã>.json — không lưu ảnh trang từ 07/11/2026 (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/)
   _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát), chuyen_kho/ và keo_ve/ (báo cáo chuyển lên / kéo về kho), kho_nhan_so_huu/ (log việc nền máy quản trị), kho_thu_song/ và kho_thu_sheets/ (kết quả kiểm thử sống — [kho-drive.md](kho-drive.md)) — không theo địa bàn
@@ -125,7 +125,7 @@ ui/
                             #   nhan_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, ket_noi_ocr (máy gọi được model OCR không — khóa ▶ Chạy Bước 4), cau_don_vi (câu dưới các ô Bước 4), build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn; nội dung nút tải log (.txt)
   core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — ⏹ Dừng trang Bản đồ tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
-  core/images.py            # ảnh trang: tìm theo tên PDF, thu nhỏ JPEG, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
+  core/images.py            # ảnh trang: dựng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, JPEG cạnh ≤ max_side, nhận bytes), số trang, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
   core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
@@ -143,6 +143,7 @@ scripts/
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
   4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp)
+  don_anh_trang.py          # Xóa ảnh trang PNG của phiên OCR cũ (--dot / --tat-ca, --thu): chỉ ảnh có PDF cùng tên mở được, đủ trang (Bước 4 không lưu ảnh từ 07/11/2026)
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
   5_export_ocr_report.py    # Bước 5
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ

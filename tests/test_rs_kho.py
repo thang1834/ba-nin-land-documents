@@ -804,18 +804,23 @@ class TestC5aDieuPhoi:
 
     def test_t3_202b_trang_ra_soat_kho_hien_anh_json_cu_sau_ghi_de(self, kg, tmp_path, monkeypatch):
         """T3-202b: ui/core/ra_soat.trang_kho dùng kết nối cache_resource 30 phút (một đối tượng Kho cho cả trang). Sau khi phiên bị
-        --ghi-de + tiếp nhận lại (PDF mới, chưa OCR) và người rà soát quay lại hồ sơ (sau hạn nhớ ID thư mục), ĐÚNG mong đợi: hồ sơ mới
-        chưa có ảnh trang / JSON → ([], None); không hiện ảnh và JSON của kết quả CŨ (trong _cu_/) cạnh dòng rà soát mới."""
+        --ghi-de + tiếp nhận lại (PDF mới, chưa OCR) và người rà soát quay lại hồ sơ (sau hạn nhớ ID thư mục), ĐÚNG mong đợi: ảnh trang
+        dựng từ PDF MỚI (07/11/2026: trang lấy theo bản sao PDF trong ho_so/<Mã>/, không còn ảnh PNG), JSON chưa có → None; không hiện
+        PDF / JSON của kết quả CŨ (trong _cu_/) cạnh dòng rà soát mới."""
+        from core import images
+        monkeypatch.setattr(images, 'so_trang', lambda src: 1 if bytes(src).startswith(b'%PDF') else 0)   # PDF giả của test không dựng được
         k_a, b_a = _tiep_nhan(kg, ['HS01'])
         _, _, groups = dieu_phoi.doc_manifest(k_a, PH)
         ref = dieu_phoi.bang_ra_soat(k_a, PH)
         assert dieu_phoi.lam_mot_ho_so(k_a, b_a, PH, ref, 'HS01', groups['HS01'], ocr_gia(tmp_path / 'A'), tmp_path / 'A', in_ra=_im) == 'xong'
         trang, jtep = ra_soat.trang_kho(k_a, DB, P, 'HS01', 'HS01-GCN.pdf', '')
         assert [x['label'] for x in trang] == ['GCN 1/1'] and jtep is not None       # trang Rà soát đã xem hồ sơ: nhớ ID thư mục
+        cu_id = trang[0]['tep'].id
         _tiep_nhan_lai(kg, ['HS01'])
         qua_han_nho_thu_muc(monkeypatch)
-        kq = ra_soat.trang_kho(k_a, DB, P, 'HS01', 'HS01-GCN.pdf', '')
-        assert kq == ([], None), f'trang Rà soát hiện ảnh/JSON cũ: {[x["tep"].duong_dan for x in kq[0]]}, JSON {kq[1].duong_dan if kq[1] else None}'
+        trang, jtep = ra_soat.trang_kho(k_a, DB, P, 'HS01', 'HS01-GCN.pdf', '')
+        assert jtep is None and [x['label'] for x in trang] == ['GCN 1/1'], 'trang Rà soát hiện JSON cũ hoặc không thấy PDF mới'
+        assert trang[0]['tep'].id != cu_id and '_cu_' not in trang[0]['tep'].duong_dan and k_a.doc_bytes(trang[0]['tep'].duong_dan) == b'%PDF v2 HS01'
 
     def test_t3_205_dau_thua_bi_kho_nhan_so_huu_truoc_khi_bo_vao_thung_rac(self, kg, tmp_path):
         """T3-205: so_huu.de_nghi_cua_toi đề nghị chuyển MỌI file app tạo mà Gmail còn sở hữu — kể cả dấu _xong.json mà job khác cùng Gmail

@@ -92,10 +92,10 @@ def test_ocr_ddk_tach_trang_dat_ma_doi_ten_va_bang_ra_soat(b4, dia_ban_ddk, monk
     assert d.is_dir() and not hs.exists()
     assert len(PdfReader(str(d / f'{MA} - GCN.pdf')).pages) == 1 and len(PdfReader(str(d / f'{MA} - GT.pdf')).pages) == 2
     assert (d / b4.THU_MUC_GOC_DDK / 'scan.pdf').is_file()
-    # phiên ddk_<thôn>: ho_so/<Mã>/ có PDF, ảnh trang, JSON; manifest / tong_ket ghi loại
+    # phiên ddk_<thôn>: ho_so/<Mã>/ có PDF, JSON, không có ảnh trang (07/11/2026); manifest / tong_ket ghi loại
     td = config.thu_muc_dot(PHIEN)
     hs_dir = td['HO_SO'] / MA
-    assert (hs_dir / f'{MA} - GCN.pdf').is_file() and len(list(hs_dir.glob('*_p*.png'))) == 3
+    assert (hs_dir / f'{MA} - GCN.pdf').is_file() and not list(hs_dir.glob('*.png'))
     js = json.loads(next(hs_dir.glob('*.json')).read_text(encoding='utf-8'))
     assert js['loai_ho_so'] == 'DDK' and js['ma_xa'] == '01234' and js['thu_muc_nguon'] == MA and js['don']['thua'][0]['so_to']['value'] == '23'
     assert js['don']['thua'][0]['so_to']['src']['file'] == f'{MA} - GCN.pdf' and js['people'][0]['so_dinh_danh'] == '012345678901'
