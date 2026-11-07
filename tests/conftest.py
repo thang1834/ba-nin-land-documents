@@ -146,3 +146,14 @@ def dia_ban_tam(tmp_path):
     config.dat_dia_ban('t/p', root=tmp_path, root_mau=config.PROJECT_ROOT)
     yield config
     config.dat_dia_ban(cu_db, root=cu_root, root_mau=cu_mau)
+
+
+def pdf_gia(path, pages=1, size=(60, 40)):
+    """PDF giả `pages` trang ảnh trắng cỡ `size` px (1 px = 1 pt) — bản sao PDF trong ho_so/<Mã>/ cho trang Rà soát dựng ảnh
+    (từ 07/11/2026 Bước 4 không lưu ảnh trang PNG). Trả về path."""
+    from PIL import Image
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    imgs = [Image.new('RGB', size, 'white') for _ in range(pages)]
+    imgs[0].save(path, save_all=True, append_images=imgs[1:])
+    return path

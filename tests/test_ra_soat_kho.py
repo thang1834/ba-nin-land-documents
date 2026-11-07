@@ -1,18 +1,16 @@
 """Bảng rà soát OCR trên kho (Google Sheet): ocr/review tạo / đọc / sửa trên Sheet (giống hệt bảng xlsx khi đọc), Bước 4 dựng bảng
 trên kho, Bước 5 đọc bảng và chỉ kéo JSON hồ sơ, trang Rà soát đọc ảnh trang từ kho — Drive giả + Sheets giả, không mạng."""
 
-import io
 import json
 import sys
 from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from PIL import Image
 
 import config
 import kho
-from conftest import ROOT, load_script
+from conftest import ROOT, load_script, pdf_gia
 from kho import bang as B, chia_se, dinh_danh as dd
 from kho.bang_gia import MayChuSheets
 from kho.kho import Kho, NguoiLam
@@ -131,8 +129,7 @@ def test_buoc5_tren_kho_chi_keo_json_khong_keo_anh(kg, tmp_path, monkeypatch):
     k, _ = kg.mo()
     kk = Kho(kg.mc.ket_noi(KHO), kg.mc.goc, KHO, NguoiLam(may='MAYQT', email=KHO), cho_chi_muc=0)
     chia_se.cap_quyen(kk, kk.dam_bao_diem_vao('_he_thong').duong_dan, AN)
-    for p, nd in (('manifest.json', b'{}'), ('tong_ket.json', b'{}'), ('ho_so/HS1/HS1.json', b'{}'), ('ho_so/HS1/HS1-GCN_p1.png', b'png'),
-                  ('ho_so/HS1/HS1-GCN.pdf', b'pdf')):
+    for p, nd in (('manifest.json', b'{}'), ('tong_ket.json', b'{}'), ('ho_so/HS1/HS1.json', b'{}'), ('ho_so/HS1/HS1-GCN.pdf', b'pdf')):
         k.ghi_bytes(f't/p/dot/p1/{p}', nd)
     thay = {}
 
@@ -144,20 +141,18 @@ def test_buoc5_tren_kho_chi_keo_json_khong_keo_anh(kg, tmp_path, monkeypatch):
     assert thay['co'] == ['t/p/dot/p1/ho_so/HS1/HS1.json', 't/p/dot/p1/manifest.json', 't/p/dot/p1/tong_ket.json']
 
 
-def test_anh_trang_va_json_ho_so_doc_tu_kho(kg):
+def test_anh_trang_va_json_ho_so_doc_tu_kho(kg, tmp_path):
     k, _ = kg.mo()
-    buf = io.BytesIO()
-    Image.new('RGB', (60, 90), 'white').save(buf, format='PNG')
-    for n in (2, 1):
-        k.ghi_bytes(f't/p/dot/p1/ho_so/HS 1/HS 1-GCN_p{n}.png', buf.getvalue())
-    k.ghi_bytes('t/p/dot/p1/ho_so/HS 1/HS 1-GT_p1.png', buf.getvalue())
+    k.ghi_bytes('t/p/dot/p1/ho_so/HS 1/HS 1-GCN.pdf', pdf_gia(tmp_path / 'gcn.pdf', pages=2, size=(60, 90)).read_bytes())
+    k.ghi_bytes('t/p/dot/p1/ho_so/HS 1/HS 1-GT.pdf', pdf_gia(tmp_path / 'gt.pdf', size=(60, 90)).read_bytes())
     k.ghi_bytes('t/p/dot/p1/ho_so/HS 1/HS_1.json', json.dumps(
         {'documents': [{'file': 'HS 1-GCN.pdf', 'pages': [{'page': 1, 'rotation': 90, 'text': 'chữ trang 1'}]}]}).encode('utf-8'))
     trang, jtep = ra_soat.trang_kho(k, 't/p', 'p1', 'HS 1', 'HS 1-GCN.pdf', 'HS 1-GT.pdf')
     assert [(x['kind'], x['page'], x['label']) for x in trang] == [('gcn', 1, 'GCN 1/2'), ('gcn', 2, 'GCN 2/2'), ('gt', 1, 'GT 1/1')]
     hs = images.ho_so_pages(k.doc_bytes(jtep.duong_dan))
     assert hs[('HS 1-GCN.pdf', 1)]['rotation'] == 90 and hs[('HS 1-GCN.pdf', 1)]['text'] == 'chữ trang 1'
-    assert images.jpeg_size(images.thumb_bytes(k.doc_bytes(trang[0]['tep'].duong_dan), rotate=90)) == (90, 60)
+    assert trang[0]['tep'].duong_dan.endswith('HS 1-GCN.pdf') and trang[1]['tep'] is trang[0]['tep']
+    assert images.jpeg_size(images.thumb_bytes(k.doc_bytes(trang[0]['tep'].duong_dan), max_side=90, rotate=90, page=1)) == (90, 60)
     assert ra_soat.trang_kho(k, 't/p', 'p1', 'KHONG', 'x.pdf', '') == ([], None)
 
 

@@ -32,9 +32,8 @@ from kho.kho_gia import MayChuGia
 from kho.loi import KhoLoi, KhoMatKetNoi
 from kho.sheets_rest import GOC_SHEETS, SheetsRest
 from ocr import review
-from PIL import Image
 
-from conftest import load_script, ROOT
+from conftest import load_script, pdf_gia, ROOT
 from test_review_roundtrip import _row as _row_rt
 from test_rs_giao_dien import _nap_lai_nhu_app
 from test_rs_so_theo_doi import _mo_trang as _mo_so, _so_may
@@ -668,13 +667,13 @@ class TestC1aGhiRaSoat:
 
 # ======================================================================== từ test_rs_c2a_ra_soat_ocr.py
 def _phien_gia(cfg, tt=None, ma_dot='dot1'):
-    """Phiên Bước 4 giả: hai hồ sơ, ảnh trang PNG, tong_ket.json, ra_soat.xlsx với HS1#1 và HS2#1 đủ C/D/I/J. tt = {ID dòng: chuỗi ghi vào
+    """Phiên Bước 4 giả: hai hồ sơ, bản sao PDF (ảnh trang dựng từ đó), tong_ket.json, ra_soat.xlsx với HS1#1 và HS2#1 đủ C/D/I/J. tt = {ID dòng: chuỗi ghi vào
     ô 'Trạng thái rà soát'} — gõ tay ngoài danh mục để thử."""
     b = cfg.thu_muc_dot(ma_dot)['DOT']
     for ma in ('HS1', 'HS2'):
         (b / 'ho_so' / ma).mkdir(parents=True)
-    for name in ('HS1-GCN_p1.png', 'HS1-GT_p1.png', 'HS2-GCN_p1.png', 'HS2-GT_p1.png'):
-        Image.new('RGB', (60, 40), 'white').save(b / 'ho_so' / name.split('-')[0] / name)
+    for name in ('HS1-GCN.pdf', 'HS1-GT.pdf', 'HS2-GCN.pdf', 'HS2-GT.pdf'):
+        pdf_gia(b / 'ho_so' / name.split('-')[0] / name)
     (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
     p = b / 'ra_soat.xlsx'
     review.write_review(p, [_row_rt('HS1#1', 'HS1', C='AB 1', D=date(2020, 1, 1), H='A', I='012345678901', J=date(1970, 1, 1), AA=10.0),
