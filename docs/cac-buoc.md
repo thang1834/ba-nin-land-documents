@@ -317,7 +317,8 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   giữ tên cũ, lần sau làm lại; cuối lượt mã thoát 1.
 - **Dòng rà soát** (`don_dkdd.build_rows_don`, mỗi thửa trên đơn một dòng — đơn nhiều thửa: bảng 8 cột `STT | Thửa | Tờ | Địa chỉ | Diện tích |
   Mục đích | Thời hạn | Nguồn gốc`, LLM chép bằng `|` hoặc text layer in phẳng): B mã xã; C theo T/U của dòng; D/E trống; H/I/J/K/L theo
-  **thẻ CCCD** (chọn thẻ cùng số với đơn, không thì cùng tên / tên gần giống, không thì thẻ duy nhất) — đơn chỉ để đối chiếu: tên / số lệch →
+  **thẻ CCCD** (chọn thẻ cùng số với đơn, không thì cùng tên / tên gần giống, không thì thẻ duy nhất; thẻ mẫu 2024 quét hai mặt chung một
+  trang, mặt sau in trước → L dừng trước *Nơi đăng ký khai sinh* / *Ngày, tháng, năm cấp* — `extract.parse_gt_page`) — đơn chỉ để đối chiếu: tên / số lệch →
   vấn đề + `_rel` *Đơn ĐKĐĐ và thẻ CCCD lệch tên / số* (hàng xanh); không có thẻ → H/I theo đơn, hàng đỏ; M = N = *Cá nhân*; O–R trống;
   T/U tờ / thửa trên đơn (đã là bản đồ địa chính), **cột V, W trống** (không quy đổi tờ — `ap_dung_dia_chi_bddc` bỏ qua dòng đơn); X địa chỉ thửa
   trên đơn (`dia_chi.goc`); Z mã loại đất (`Đất ở (ONT)` → `ONT`; đơn viết tay ghi tên thường gọi → `don_dkdd.TEN_LOAI_DAT`: `Đất ở` trần → `ONT` vì đơn ở xã,
