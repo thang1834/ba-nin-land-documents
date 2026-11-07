@@ -693,6 +693,22 @@ def test_gt_2024_card_gender_next_line_and_residence_on_back():
     assert c['thuong_tru']['value'].startswith('TDP Đông')
 
 
+def test_gt_2024_hai_mat_chung_mot_trang_mat_sau_truoc():
+    """Thẻ mẫu 2024 quét cả hai mặt trên một trang, mặt sau in trước (đơn ĐKĐĐ quét CamScanner 07/11/2026): đoạn có nhãn mặt trước
+    nên đi nhánh mặt trước → nơi cư trú dừng trước "Nơi đăng ký khai sinh", không kéo tới "Ngày, tháng, năm cấp". Dữ liệu giả."""
+    pg = page_from_text('Nơi cư trú / Place of residence Thôn C\nXã D, Huyện E, Tỉnh F\nNơi đăng ký khai sinh / Place of birth\n'
+                        'Xã G, Huyện H, Tỉnh K\nNgày, tháng, năm cấp / Date of issue\n03/09/2024\nNgày, tháng, năm hết hạn / Date of expiry:\n'
+                        'Không thời hạn\nBỘ CÔNG AN/MINISTRY OF PUBLIC SECURITY\nIDVNM3456789013012345678901<<8\n7411025F3411021VNM<<<<<<<<<<<4\n'
+                        'NGUYEN<<THI<GIA<<<<<<<<<<<<<<<\nCỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nCĂN CƯỚC\nIDENTITY CARD\n'
+                        'Số định danh cá nhân / Personal identification number:\n012345678901\nHọ, chữ đệm và tên khai sinh / Full name:\n'
+                        'NGUYỄN THỊ GIẢ\nNgày, tháng, năm sinh / Date of birth: Giới tính / Sex:\n02/11/1974 Nữ\nQuốc tịch / Nationality:\nViệt Nam\n'
+                        'Scanned with CamScanner\n', file='CHUACOGIAY_00000_1_1 - GT.pdf')
+    cards = extract.parse_gt_page(pg)
+    assert len(cards) == 1 and cards[0]['mat'] == 'truoc'
+    assert cards[0]['thuong_tru']['value'] == 'Thôn C, Xã D, Huyện E, Tỉnh F'
+    assert cards[0]['ho_ten']['value'] == 'NGUYỄN THỊ GIẢ' and cards[0]['so_dinh_danh']['value'] == '012345678901'
+
+
 def test_mdsd_value_on_next_line_and_duplicate_code_area_lines():
     """LLM xuống dòng sau nhãn "Mục đích sử dụng đất:" và chép lặp "(ODT): 100 m²" hai lần → vẫn đúng 2 loại đất."""
     p = page_from_text('a. Thửa đất số: 251\nTờ bản đồ số: 17\nc) Diện tích: 381 m²\nd) Mục đích sử dụng đất (ODT): 100 m²\n'
