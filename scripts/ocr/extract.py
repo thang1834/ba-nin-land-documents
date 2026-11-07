@@ -626,10 +626,11 @@ def parse_gt_page(pr):
              or re.search(r'(?:sex|gioi\s*tinh)\s*[:.]*\s*\n[^\n]*?\d{1,2}/\d{1,2}/\d{4}\s+(nam|nu)\b', fs))
         card['gioi_tinh'] = mk(m, 1, ('Nam' if m.group(1) == 'nam' else 'Nữ') if m else '')
         # Nơi thường trú: sau nhãn đến "Có giá trị"/"Date of expiry"/hết đoạn (bỏ dòng CamScanner); LLM có thể chép nhãn
-        # tiếng Anh dài "Place of permanent residence"
+        # tiếng Anh dài "Place of permanent residence". Hai mặt thẻ mẫu 2024 quét chung một trang (mặt sau trước, mặt trước sau →
+        # đoạn có nhãn mặt trước): dừng trước "Nơi đăng ký khai sinh / Place of birth" / "Ngày, tháng, năm cấp"
         m = re.search(r'(?:noi\s*thuong\s*tr[uưi]|thuong\s*tr[uưi]|noi\s*cu\s*tru|place\s*of\s*(?:permanent\s*)?residence)\s*[:.]*\s*'
                       r'(?:/?\s*place\s*of\s*(?:permanent\s*)?residence\s*[:.]*\s*)?'
-                      r'(.+?)(?=\s*(?:co\s*gia\s*tri|date\s*of|duoc\s*quet|$))', fs, re.DOTALL)
+                      r'(.+?)(?=\s*(?:co\s*gia\s*tri|date\s*of|duoc\s*quet|noi\s*dang\s*ky|place\s*of\s*birth|ngay,?\s*thang|$))', fs, re.DOTALL)
         addr = ''
         if m:
             addr = re.sub(r'\s*\n\s*', ', ', seg[m.start(1):m.end(1)].strip()).strip(' ,')
