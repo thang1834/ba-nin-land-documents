@@ -172,9 +172,8 @@ def _rows(path_str, mtime):
     return review.read_review(path_str, full=True)
 
 
-@st.cache_data(max_entries=120, show_spinner=False)
 def _jpeg(path_str, mtime, page, rotate, side):
-    return images.thumb_bytes(path_str, max_side=side, rotate=rotate, page=page)      # trang `page` của PDF trong ho_so/<Mã>/
+    return images.jpeg_nho(path_str, mtime, page, rotate, side)      # trang `page` của PDF trong ho_so/<Mã>/; nhớ chung với lượt tải trước
 
 
 @st.cache_data(max_entries=64, show_spinner=False)
@@ -327,6 +326,18 @@ with right:
                       hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
                      for p, (duong, nhan) in zip(pages, nguon))
         html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
+        # Tải trước (07/11/2026): dựng sẵn ảnh của hồ sơ KẾ TIẾP trong danh sách ở luồng nền (chỉ trên máy; cùng hồ sơ thì ảnh đã có)
+        # — bấm "Lưu và sang dòng kế" là khung ảnh có ngay. Mỗi hồ sơ chỉ tải trước một lần (nhớ mã trong session).
+        ke = ma_ds[ma_ds.index(row['_ma_ho_so']) + 1] if not KHO and row['_ma_ho_so'] in ma_ds[:-1] else None
+        if ke and st.session_state.get('rs_tai_truoc') != (batch_id, ten_bang, ke):
+            st.session_state['rs_tai_truoc'] = (batch_id, ten_bang, ke)
+            r_ke = view[theo_ho_so[ke][0]]
+            g_ke, t_ke = ra_soat.file_anh(r_ke, rows)
+            j_ke = images.ho_so_json(bdir, ke)
+            hs_ke = _ho_so(str(j_ke), j_ke.stat().st_mtime if j_ke.exists() else 0)
+            images.tai_truoc([(str(p['path']), p['path'].stat().st_mtime, p['page'],
+                               hs_ke.get((p['file'], p['page']), {}).get('rotation', 0), image_viewer.SIDE)
+                              for p in image_viewer.danh_sach_trang(bdir, {**r_ke, '_file_gcn': g_ke, '_file_gt': t_ke})])
     except KhoLoi as e:
         _dung_vi_loi_kho(e, 'ảnh trang trên kho Drive')
     # khung ảnh một mình trong cột (03/11/2026: bỏ hàng ⛶ Mở rộng — hộp thoại st.dialog — và chú thích phím tắt dưới khung; Mở rộng nay

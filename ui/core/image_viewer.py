@@ -17,7 +17,8 @@ import json
 from core import images
 from ocr import don_dkdd
 
-SIDE = 2200            # cạnh dài JPEG nhúng: zoom 2–3 lần vẫn đọc được chữ viết tay (~400–600 KB/trang)
+SIDE = 1600            # cạnh dài JPEG nhúng: zoom 2 lần vẫn đọc được chữ viết tay (~350–450 KB/trang; 07/11/2026 hạ từ 2200 — trang dựng
+                       # từ PDF 700–900 KB/trang, hồ sơ 6 trang gửi 6 MB lên trình duyệt làm đổi hồ sơ chậm)
 
 
 def tach_file(s):
