@@ -89,6 +89,8 @@ else:
                    'Đã OCR': kq['tong']['da_ocr'], 'Dòng đã kiểm': _ty_le(kq['tong']['da_kiem'] + kq['tong']['loai_bo'], kq['tong']['dong']),
                    'Thôn có báo cáo': f'{kq["tong"]["thon_co_bao_cao"]}/{kq["tong"]["so_thon"]}',
                    'Đã thu GCN (sổ)': _ty_le(kq['tong']['da_thu_gcn'] or 0, kq['tong']['so_thua'] or 0) if kq['so'] else 'chưa có sổ',
+                   'Ngoài phân loại (HỒ SƠ OCR)': f'{kq["tong"]["ngoai_so_thua"]} thửa, {kq["tong"]["ngoai_da_thu_gcn"]} đã thu GCN'
+                   if kq['so'] and kq['tong']['ngoai_so_thua'] else '',
                    'Cập nhật gần nhất': _gio(kq['cap_nhat']) or 'chưa có dữ liệu'} for kq in ket_qua.values()],
                  hide_index=True, width='stretch')
 for db, cau in loi_db.items():
@@ -110,8 +112,12 @@ m[1].metric('Đã OCR', t['da_ocr'], delta=f'còn {t["ho_so"] - t["da_ocr"]}' if
 m[2].metric('Dòng đã kiểm', f'{t["da_kiem"] + t["loai_bo"]}/{t["dong"]}', delta=f'còn {t["chua_kiem"]}' if t['chua_kiem'] else None,
             delta_color='inverse', help='Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát')
 m[3].metric('Báo cáo Bước 5', t['so_bao_cao'], help=f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo')
-m[4].metric('Đã thu GCN (sổ)', t['da_thu_gcn'] if kq['so'] else '—', help='Dòng Đã thu GCN trong sổ theo dõi (Bước 5 tự đánh dấu)'
-            + (f'; sổ {t["so_thua"]} thửa, {t["don_da_nop"]} đã nộp đơn ĐKĐĐ' if kq['so'] else ' — chưa có sổ theo dõi'))
+m[4].metric('Đã thu GCN (sổ)', t['da_thu_gcn'] if kq['so'] else '—',
+            delta=f'+{t["ngoai_da_thu_gcn"]} ngoài phân loại' if kq['so'] and t['ngoai_da_thu_gcn'] else None, delta_color='off',
+            help='Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu)'
+            + (f'; sổ {t["so_thua"]} thửa, {t["don_da_nop"]} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh '
+               f'sách phân loại, tính riêng: {t["ngoai_so_thua"]} thửa, {t["ngoai_da_thu_gcn"]} đã thu GCN' if kq['so']
+               else ' — chưa có sổ theo dõi'))
 
 thon = kq['thon']
 if thon:

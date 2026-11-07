@@ -101,7 +101,8 @@ def test_dem_trang_thai_va_so(dia_ban_gia):
     assert rs == {TD.DA_KIEM: 2, TD.CHUA_KIEM: 2, TD.LOAI_BO: 1, 'dong': 5}         # ô trống = Chưa kiểm, dòng trống bỏ
     assert TD.dem_trang_thai_ra_soat(dd['DOT_DIR'] / 'khong_co.xlsx')['dong'] == 0
     so = TD.dem_so_theo_doi(dd['THEO_DOI_PATH'])
-    assert (so['so_thua'], so['da_thu_gcn'], so['don_da_nop'], so['ho_so_gcn']) == (4, 2, 1, 2) and so['luc']
+    assert (so['so_thua'], so['da_thu_gcn'], so['don_da_nop'], so['ho_so_gcn']) == (3, 1, 1, 1) and so['luc']   # chỉ sheet THEO DÕI
+    assert so['ngoai'] == {'so_thua': 1, 'da_thu_gcn': 1}                      # sheet HỒ SƠ OCR: ngoài danh sách phân loại, tính riêng
     assert TD.dem_so_theo_doi(dd['THEO_DOI_DIR'] / 'khong.xlsx') is None
 
 
@@ -153,7 +154,8 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     assert kq['dia_ban'] == 't/p' and kq['co_du_lieu'] and kq['ten']
     assert (t['thua_buoc1'], t['ho_so'], t['da_ocr'], t['dong'], t['da_kiem'], t['chua_kiem'], t['loai_bo']) == (100, 6, 6, 7, 4, 2, 1)
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
-    assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop']) == (4, 2, 1) and kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
+    assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
+    assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
     cfg.tao_dia_ban('t', 'q', root=tmp_path)                                  # địa bàn trống: vẫn có dòng, không dữ liệu
     tq = {k['dia_ban']: k for k in TD.tong_quan(tmp_path)}
     assert set(tq) == {'t/p', 't/q'} and not tq['t/q']['co_du_lieu'] and tq['t/q']['so'] is None and tq['t/q']['cap_nhat'] is None
@@ -190,7 +192,8 @@ def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     f = TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 2))
     assert f == TD.thu_muc_moc(dd) / 'moc_2026-11-02.json'
     d = json.loads(f.read_text(encoding='utf-8'))
-    assert d['tong']['da_kiem'] == 4 and d['tong']['da_thu_gcn'] == 2 and d['thon']['An Đức']['chua_kiem'] == 2 and d['luc']
+    assert d['tong']['da_kiem'] == 4 and d['tong']['da_thu_gcn'] == 1 and d['tong']['ngoai_da_thu_gcn'] == 1
+    assert d['thon']['An Đức']['chua_kiem'] == 2 and d['luc']
     # ngày sau: đã kiểm tăng; cùng ngày ghi đè; file hỏng bỏ qua; địa bàn không dữ liệu không ghi
     kq['tong']['da_kiem'], kq['tong']['da_thu_gcn'] = 6, 5
     TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
@@ -204,7 +207,7 @@ def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     ch = TD.chuoi_moc(moc, 'tuan')
     assert [r['Ngày'] for r in ch['ngay']] == [date(2026, 11, 2), date(2026, 11, 10)]
     assert ch['ngay'][1]['Dòng đã kiểm'] == 7 and ch['ngay'][1]['Thửa đã thu GCN (sổ)'] == 5
-    assert [(r['Kỳ'], r['Dòng đã kiểm'], r['Thửa đã thu GCN (sổ)']) for r in ch['ky']] == [('T45 · 02/11', 0, 0), ('T46 · 09/11', 3, 3)]
+    assert [(r['Kỳ'], r['Dòng đã kiểm'], r['Thửa đã thu GCN (sổ)']) for r in ch['ky']] == [('T45 · 02/11', 0, 0), ('T46 · 09/11', 3, 4)]
     ch = TD.chuoi_moc(moc, 'thang')
     assert [(r['Kỳ'], r['Dòng đã kiểm']) for r in ch['ky']] == [('11/2026', 0)]       # cùng một tháng: chỉ mốc cuối
     assert TD.chuoi_moc([], 'tuan') is None
