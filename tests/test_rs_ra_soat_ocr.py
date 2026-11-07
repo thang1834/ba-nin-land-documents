@@ -797,6 +797,32 @@ class TestC2aRaSoatOcr:
         assert not at.exception, [e.value for e in at.exception]
         assert any('bảng rà soát' in e.value and 'chi-tao-ra-soat' in e.value for e in at.error), [e.value for e in at.error]
 
+    def test_doi_phien_giu_lua_chon_khi_thu_tu_phien_doi(self, dia_ban_tam):
+        """07/11/2026 người dùng: chọn phiên ocr_tam_kieu mà trang vẫn hiện bảng ocr_an_duc (794/1589). Nguyên nhân: ô Phiên / Bảng rà
+        soát không có key → danh tính theo danh sách lựa chọn; danh sách xếp theo mtime thư mục phiên, Bước 4/5 hay phân tích lại chạm
+        vào thư mục phiên khác giữa hai lượt vẽ → ô thành ô mới, về phiên đầu. ĐÚNG: chọn dot2 rồi dot3 được chạm (lên đầu) vẫn giữ dot2;
+        đổi sang dot1 thì ô Bảng rà soát theo phiên dot1."""
+        for m in ('dot1', 'dot2', 'dot3'):
+            _phien_gia(dia_ban_tam, ma_dot=m)
+        d1, d2, d3 = (dia_ban_tam.thu_muc_dot(m)['DOT'] for m in ('dot1', 'dot2', 'dot3'))
+        os.utime(d1, (1_700_000_300,) * 2)
+        os.utime(d2, (1_700_000_200,) * 2)
+        os.utime(d3, (1_700_000_100,) * 2)
+        at = _run()
+        o = at.selectbox(key='rs_phien')
+        assert o.value == 'dot1' and o.options == ['dot1', 'dot2', 'dot3']
+        o.select('dot2').run()
+        assert not at.exception, _loi(at)
+        assert at.selectbox(key='rs_phien').value == 'dot2' and at.selectbox(key='rs_bang').value.parent.name == 'dot2'
+        os.utime(d3, (1_700_000_400,) * 2)        # phiên khác được chạm (Bước 5 chạy nền) → dot3 lên đầu; trước sửa: ô về dot3
+        at.run()
+        assert not at.exception, _loi(at)
+        assert at.selectbox(key='rs_phien').options == ['dot3', 'dot1', 'dot2']
+        assert at.selectbox(key='rs_phien').value == 'dot2' and at.selectbox(key='rs_bang').value.parent.name == 'dot2'
+        at.selectbox(key='rs_phien').select('dot1').run()
+        assert not at.exception, _loi(at)
+        assert at.selectbox(key='rs_bang').value.parent.name == 'dot1'
+
     def test_buoc5_bang_cut_bao_ro_khong_traceback(self, dia_ban_tam, monkeypatch):
         """T8-203b: Bước 5 đọc ra_soat.xlsx cụt. ĐÚNG: SystemExit '✗ Không đọc được bảng rà soát …'. Hiện: traceback BadZipFile."""
         td = _phien_bang_cut(dia_ban_tam)
