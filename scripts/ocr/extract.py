@@ -1522,9 +1522,16 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             base = amend_at.end()
             body = t[base:vung[1]]                  # tới hết phần Những thay đổi (trang đôi: bìa trước nằm sau)
             dates = list(AMEND_DATE_RE.finditer(body))
+            # Mẫu hai cột "Nội dung thay đổi | Xác nhận của cơ quan": nội dung in TRƯỚC ngày ký (ngày nằm ở cột xác nhận bên phải) —
+            # đoạn trước ngày đầu tiên có câu chuyển quyền thì mỗi mốc lấy đoạn đứng trước ngày của nó (07/11/2026, AA 01005492 Tam
+            # Kiệu: trước đó sự kiện chỉ chứa khối chữ ký "CHI NHÁNH … PHÓ GIÁM ĐỐC", không nhận ra người nhận → O trống)
+            truoc_ngay = bool(dates) and bool(TRANSFER_KW_RE.search(fold(body[:dates[0].start()])))
             for i, dm in enumerate(dates):
-                end = dates[i + 1].start() if i + 1 < len(dates) else len(body)
-                content = body[dm.end():end].strip().replace('\n', ' ')
+                if truoc_ngay:
+                    content = body[dates[i - 1].end() if i else 0:dm.start()].strip().replace('\n', ' ')
+                else:
+                    end = dates[i + 1].start() if i + 1 < len(dates) else len(body)
+                    content = body[dm.end():end].strip().replace('\n', ' ')
                 if len(content) < 15:
                     continue
                 ev = field_span(pr, base + dm.start(1), base + dm.end(1), parse_date(dm.group(1).replace(' ', '')))

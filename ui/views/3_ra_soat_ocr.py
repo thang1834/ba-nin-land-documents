@@ -412,6 +412,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
         vals = {}
         lich, dau = {}, {}                       # ô ngày D / J: giá trị ô lịch, ngay_cho_lich(giá trị cũ) — tính khi Lưu
         dem_ld = ra_soat.dem_loai_dat(rows)      # số lần mỗi mã loại đất đã có ở Z / AE / AJ của bảng: mã hay chọn lên đầu ô chọn
+        goi_y_x = ra_soat.lua_chon_dia_chi(rows) # ô X: địa chỉ đã có trong bảng rồi địa chỉ theo thôn của địa bàn (07/11/2026)
         names = dict(review.DATA_COLUMNS)
         la_don = ra_soat.la_dong_don(goc)        # dòng đơn ĐKĐĐ chưa có GCN (05/11/2026): bố cục ngắn, ô C khóa (tự tính từ T/U khi Lưu)
         # ô ngắn ba / bốn ô một hàng, ô dài 2/3 hàng (ra_soat.hang_form); phần đất: loại – diện tích – nguồn gốc một hàng ba ô. Mỗi hàng
@@ -445,6 +446,10 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                     ds = ra_soat.lua_chon_loai_dat(v, _ma_loai_dat(), dem_ld)     # mã hay dùng trong bảng lên đầu (03/11/2026)
                     vals[c] = ra_soat.chuan_loai_dat(w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c),
                                                                  width=rong, placeholder=''))   # ô trống: không chữ Anh 'Choose an option'
+                elif c in ra_soat.COT_CHON:         # X theo thôn + bảng, R / M / N danh mục cố định (07/11/2026); gõ giá trị khác rồi Enter
+                    ds = ra_soat.lua_chon(c, v, goi_y_x)
+                    vals[c] = str(w.selectbox(label, ds, index=ds.index(v), accept_new_options=True, key=wk(c), width=rong,
+                                              placeholder='') or '').strip()
                 else:
                     vals[c] = w.text_input(label, value=v, key=wk(c), width=rong)
         # Trạng thái ngoài danh mục (gõ tay trong Excel) → coi là Chưa kiểm, không vỡ trang; lưu lần tới ghi lại giá trị đúng
