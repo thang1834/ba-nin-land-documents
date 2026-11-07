@@ -395,7 +395,7 @@ Mẫu báo cáo: `data/templates/excel/BaoCao_ThuThap_OCR_mau_trang.xlsx` (bản
 
 ## 8. Tình trạng toàn trình
 
-Chạy bất kỳ lúc nào:
+Chạy bất kỳ lúc nào (trên giao diện: trang **Tiến độ** — tổng quan mọi địa bàn, biểu đồ tuần / tháng, [giao-dien.md](giao-dien.md) mục 7b — tính bằng `ui/core/tien_do.py`, cùng cách đọc kết quả với script này):
 
 ```bash
 python -X utf8 scripts/tinh_trang.py
