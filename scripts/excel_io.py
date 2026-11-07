@@ -20,10 +20,12 @@ Từng pha chậm (kiểm công thức, chuyển file) đều in một dòng tr�
 import atexit
 import locale
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 import openpyxl
@@ -35,6 +37,33 @@ LO_TIMEOUT = 300                                # giây chờ tối đa một l�
 HO_SO_DAI = 140                                 # đường dẫn hồ sơ LibreOffice dài hơn từng này ký tự thì soffice có thể tự dừng 0xC0000409
                                                 # (đo 29/10/2026, LibreOffice trên máy phát triển: ≤ 147 chạy; 150–160 lần nào cũng dừng;
                                                 # ≥ 164 lần đầu của hồ sơ mới dừng, lần sau chạy)
+
+
+def pham_vi_du_lieu(ws):
+    """(dòng cuối, cột cuối) có giá trị thật trên sheet. ws.max_row / max_column tính cả ô chỉ có định dạng (sheet kẻ khung tới đáy
+    có thể là cả triệu dòng) và ws.cell(r, c) tạo ô mới cho ô chưa có, nên vòng lặp tới max_row trên sheet như vậy vừa chậm vừa tốn RAM
+    (Bước 1 "đứng" ở Đọc file nguồn, 26/10/2026). Đọc thẳng bảng ô đã nạp, không tạo ô. (Chuyển từ 1_process_land_data sang đây
+    07/11/2026 để da_lam.py dùng chung.)"""
+    cells = getattr(ws, '_cells', None)
+    if cells is None:                                   # openpyxl đổi cấu trúc trong → dùng kích thước khai báo như trước
+        return ws.max_row, ws.max_column
+    r_max = c_max = 0
+    for (r, c), cell in cells.items():
+        if cell.value not in (None, ''):
+            if r > r_max:
+                r_max = r
+            if c > c_max:
+                c_max = c
+    return r_max, c_max
+
+
+def chuan_hoa_ten_cot(s):
+    """Tên cột / tên sheet để so khớp: NFC (file gõ kiểu tổ hợp vẫn khớp), khoảng trắng cứng và xuống dòng trong ô thành một dấu cách,
+    bỏ khoảng trắng hai đầu. None → ''."""
+    if s is None:
+        return ''
+    s = unicodedata.normalize('NFC', str(s)).replace(' ', ' ')
+    return re.sub(r'\s+', ' ', s).strip()
 
 
 def _uncached_formulas(path):

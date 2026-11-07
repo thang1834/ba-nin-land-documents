@@ -125,12 +125,14 @@ def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
         if required_sheet not in ten_sheet:
             report(ERR, f'{label}: không có sheet "{required_sheet}" (có: {wb.sheetnames})')
             return
-        ws = wb[ten_sheet[required_sheet]]
-        max_r, max_c = stage1.pham_vi_du_lieu(ws)            # chỉ tới ô có giá trị thật (sheet kẻ khung tới đáy không làm chậm)
-        header = {stage1.chuan_hoa_ten_cot(ws.cell(1, c).value) for c in range(1, max_c + 1) if ws.cell(1, c).value}
-        missing = [c for c in (stage1.DA_XU_LY_COL_TO, stage1.DA_XU_LY_COL_THUA) if c not in header]
-        report(ERR if missing else OK, f'{label}: sheet "{required_sheet}", {max(0, max_r - 3)} dòng dữ liệu'
-               + (f', THIẾU cột {missing}' if missing else ''))
+        import da_lam                                        # cùng cách đọc với Bước 1 (dòng tiêu đề tự tìm — mẫu BIEU 01 hiện hành ở dòng 2)
+        try:
+            dl = da_lam.doc_tu_wb(wb, required_sheet, p.name)
+        except da_lam.DaLamLoi as e:
+            report(ERR, f'{label}: {e}')
+            return
+        report(OK, f'{label}: sheet "{required_sheet}", {dl.so_dong_co_khoa} dòng có tờ/thửa bản đồ địa chính'
+               + (f', {len(dl)} mã GCN' if len(dl) else ''))
         return
     ws = wb.worksheets[0]
     df = stage1.read_two_row_header_sheet(ws)
