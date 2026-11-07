@@ -45,7 +45,7 @@ Excel gốc (data/<địa bàn>/dau_vao/excel/)                                 
 - Mọi bước chạy được bằng dòng lệnh ([cac-buoc.md](cac-buoc.md)) **hoặc** giao diện web cục bộ (`chay_giao_dien.bat`, [giao-dien.md](giao-dien.md)).
 - **Đơn đăng ký đất đai chưa có GCN** (05/11/2026): đơn đã ký (in từ Bước 3) + CCCD quét về đặt mỗi hồ sơ một thư mục con trong `dau_vao/bieu_mau_da_ky/<thôn>/` → Bước 4 `--loai ddk` (chế độ *OCR đơn ĐKĐĐ* trên trang Chạy bước OCR) nhận trang đơn / CCCD theo nội dung, đọc tờ / thửa, đặt mã `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`, tách `<Mã> - GCN.pdf` / `<Mã> - GT.pdf`, phiên riêng `dot/ddk_<thôn>/` → cùng trang Rà soát OCR (ô C khóa, tự tính từ T/U) → Bước 5 BIEU 01 *Loại 5*, file xuất `<C>-GCN.pdf` / `<C>-GT.pdf`, sổ theo dõi *Đã thu CCCD* — `scripts/ocr/don_dkdd.py`, [cac-buoc.md](cac-buoc.md) mục 5b.
 - Trên giao diện mỗi luồng là một trang **Chạy bước** riêng với thanh bước của luồng (Chạy bước Excel: 0 → 1 → 2 → 3; Chạy bước OCR: 4 → 5); giao diện chỉ gọi lại đúng các script này.
-- Ngoài hai luồng còn có: trang **Bản đồ** (đọc bản đồ địa chính .dgn, tô màu theo Bước 1, cập nhật từ thực địa — [giao-dien.md](giao-dien.md) mục 6, [cac-buoc.md](cac-buoc.md) mục 10), **Báo cáo ngày** cho phường ([cac-buoc.md](cac-buoc.md) mục 9), **Tình trạng toàn trình** ([cac-buoc.md](cac-buoc.md) mục 8) và **kho dữ liệu chung** Google Drive + Sheets ([kho-drive.md](kho-drive.md)).
+- Ngoài hai luồng còn có: trang **Bản đồ** (đọc bản đồ địa chính .dgn, tô màu theo Bước 1, cập nhật từ thực địa — [giao-dien.md](giao-dien.md) mục 6, [cac-buoc.md](cac-buoc.md) mục 10), **Báo cáo ngày** cho phường ([cac-buoc.md](cac-buoc.md) mục 9), trang **Tiến độ** (tiến độ mọi địa bàn, biểu đồ tuần / tháng — [giao-dien.md](giao-dien.md) mục 7b), **Tình trạng toàn trình** ([cac-buoc.md](cac-buoc.md) mục 8) và **kho dữ liệu chung** Google Drive + Sheets ([kho-drive.md](kho-drive.md)).
 
 ---
 
@@ -90,6 +90,7 @@ data/
     dia_ban.json                mã ĐVHC cấp xã ({"ma_xa": "07519"}; config.DIA_BAN_PATH, doc_ma_xa / luu_ma_xa) — cột B báo cáo, mã CHUACOGIAY; nút ✎ Sửa ở dòng Mã xã thanh bên
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
+    tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN… — các số không có mốc giờ; core/tien_do.chup_moc)
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
@@ -113,7 +114,7 @@ xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm t
 dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên dịch scripts/ ui/ thành .pyd, kèm Python → dist/ (docs/dong-goi.md); hai .bat dùng python\ của gói nếu có
 ui/
   app.py                    # Streamlit: điều hướng các trang gom theo luồng (st.navigation dạng dict mục → trang, chế độ kho thêm mục Quản trị; CSS ẩn tiêu đề mục khi thu gọn), thanh bên (ô Địa bàn → config.dat_dia_ban + cau_hinh.json, nút ＋ Thêm → hộp thoại Thêm địa bàn, nút ✎ Sửa danh sách → bảng thôn, dòng Mã xã + nút ✎ Sửa → hộp Mã xã (dia_ban.json), việc đang chạy; thu gọn = dải biểu tượng)
-  views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
+  views/1_luong_excel.py  2_luong_ocr.py  3_ra_soat_ocr.py  4_so_theo_doi.py  5_ban_do.py  6_huong_dan.py  7_bao_cao_ngay.py  8_quan_tri_kho.py (chỉ chế độ kho, máy quản trị)  9_tien_do.py (Tiến độ, mục Tổng quan)   # trang: file chỉ gọi; hai trang Chạy bước gọi trang/chay_buoc.ve('excel') / ve('ocr')
   trang/nhung.py            # nhúng HTML vào iframe: st.iframe(srcdoc) khi có, lùi về components.html (khung ảnh rà soát)
   trang/chay_buoc.py        # thân chung hai trang Chạy bước (ve(luong)): mã phiên (Excel) / đơn vị OCR theo ô Thôn / TDP (OCR; (cả xã) → Bước 5 gom nhiều thôn), thanh bước của luồng, khung tham số rộng cả trang (ô nhập từng bước, khung tải hồ sơ quét — nhiều file + thư mục, ▶ Chạy / ⏹ Dừng), kết quả, log — cần streamlit, không thuộc core
   core/paths.py             # scripts/ vào sys.path, nạp script theo tên, tên hiện của địa bàn (ten_hien_dia_ban → config.ten_co_dau), liệt kê file/phiên của địa bàn đang chọn (list_dot), đơn vị OCR + hồ sơ của nó (don_vi_ocr, tinh_trang_don_vi)
@@ -121,6 +122,7 @@ ui/
   core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
   core/thong_bao.py         # câu lỗi cho người vận hành không lộ code: cau_loi(e) / cau_chuoi / dong_log — bỏ lệnh dòng lệnh, tên lớp lỗi Python, chữ Anh thư viện
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (biểu tượng màu — `TRANG_THAI_BUOC`, `nhan_thanh_buoc`), đọc tiến độ i/N + ETA từ log Bước 4 và pha của bộ chạy kho (Kéo về → Chạy → Đẩy lên → Kiểm, từ dòng mốc [kho]), tóm tắt log, câu kết quả Bước 4 theo đơn vị, ước thời gian OCR, giờ máy (gio_may)
+  core/tien_do.py           # trang Tiến độ, phần thuần: số liệu mọi địa bàn / từng thôn (cac_phien, theo_thon, tinh, tong_quan), việc tiếp theo, sự kiện có mốc giờ gom theo tuần / tháng (su_kien, gom), mốc chụp hàng ngày (chup_moc, doc_moc, chuoi_moc), dấu vết mtime làm khóa nhớ đệm (dau_vet)
   core/commands.py          # dựng tham số dòng lệnh từng Bước (không chạy, không hiện cho người dùng); mô hình luồng LUONG ('excel': bước 0,1,2,3 / 'ocr': bước 4,5), LUONG_CUA_BUOC,
                             #   nhan_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, ket_noi_ocr (máy gọi được model OCR không — khóa ▶ Chạy Bước 4), cau_don_vi (câu dưới các ô Bước 4), build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn; nội dung nút tải log (.txt)
@@ -210,7 +212,7 @@ Kiểm thử 23/10/2026 (bảng cập nhật tới 28/10/2026):
 | Bước 4 Tiếp nhận + OCR + đối chiếu | `scripts/4_ocr_processor.py` | Hoạt động | 5 hồ sơ thật: Tesseract 0/23 dòng đủ C/D/I/J → LLM 10/14 (đọc được ngày cấp, số vào sổ viết tay); nhánh đơn ĐKĐĐ chưa có GCN `--loai ddk` (05/11/2026) mới kiểm trên dữ liệu giả |
 | Bước 5 Báo cáo Excel theo mẫu | `scripts/5_export_ocr_report.py` | Hoạt động | Báo cáo đạt kiểm công thức (LibreOffice); chế độ tách dòng chưa đạt chuẩn |
 | Tình trạng toàn trình | `scripts/tinh_trang.py` | Hoạt động | Đọc kết quả thật, ghi `data/_he_thong/tinh_trang/TINH_TRANG_*.md` |
-| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 7 trang gom theo luồng (Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm Quản trị kho cho máy quản trị), ô Địa bàn ở thanh bên (luôn thu gọn thành dải biểu tượng khi tải trang); bộ test pytest (số test ở [README](../README.md)) |
+| Giao diện web cục bộ | `ui/` + `chay_giao_dien.bat` | Hoạt động | 8 trang gom theo luồng (Tổng quan: Tiến độ — Luồng Excel: Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Luồng OCR: Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm Quản trị kho cho máy quản trị), ô Địa bàn ở thanh bên (luôn thu gọn thành dải biểu tượng khi tải trang); bộ test pytest (số test ở [README](../README.md)) |
 | Kho dữ liệu chung Google Drive + Sheets | `scripts/kho/`, `scripts/kho_dang_nhap.py`, `kho_chia_se.py`, `kho_nhan_so_huu.py`, `chay_tren_kho.py`, `kho_chuyen_len.py`, `kho_keo_ve.py`, `kho_thu_song.py`, `kho_thu_sheets.py` | Đang xây (giai đoạn 1–6/6 xong phần mã; còn thí điểm trên dữ liệu thật và chuyển hẳn) | Xem danh sách bên dưới |
 
 Phần kho dữ liệu chung đã kiểm (chi tiết từng giai đoạn ở [kho-drive.md](kho-drive.md)):
