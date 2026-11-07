@@ -1,36 +1,37 @@
 """
-Ảnh trang của một đợt OCR cho màn rà soát: tìm file ảnh theo tên PDF, thu nhỏ thành JPEG (không bao giờ
-đưa PNG gốc ~2500x3500 lên trình duyệt), lấy văn bản OCR của trang từ ho_so/<mã>.json. Ảnh và JSON nhận cả đường dẫn lẫn bytes
-(chế độ kho Drive: tải vào bộ nhớ, không ghi đĩa).
+Ảnh trang của một đợt OCR cho màn rà soát: dựng thẳng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, như Bước 4 dựng ảnh để OCR) thành
+JPEG cạnh dài ≤ max_side, lấy văn bản OCR của trang từ ho_so/<mã>.json. Từ 07/11/2026 Bước 4 không lưu ảnh trang PNG nữa (PNG 300 dpi
+~8 MB/trang chỉ là bản phóng to của ảnh JPEG đã nhúng trong PDF quét, 54 GB cho 4 phiên Cẩm Lý): ảnh dựng khi xem, 0,05 s/trang.
+PDF và JSON nhận cả đường dẫn lẫn bytes (chế độ kho Drive: tải vào bộ nhớ, không ghi đĩa).
 """
 
 import io
 import json
-import re
 from pathlib import Path
 
+import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
 from core import paths
 
-_PAGE_RE = re.compile(r'_p(\d+)\.png$')
+
+def _pdf(src):
+    return pdfium.PdfDocument(bytes(src) if isinstance(src, (bytes, bytearray)) else str(src))
 
 
-def page_images(dot_dir, file_name, ma_ho_so=None):
-    """Ảnh các trang của một PDF trong đợt, theo thứ tự trang (quy ước <stem>_p<n>.png của extract.render_pdf).
-    Cấu trúc mới: dot/<mã đợt>/ho_so/<Mã>/ (cần ma_ho_so); đợt cũ: pages/ phẳng — thử lần lượt."""
+def so_trang(src):
+    """Số trang của PDF (đường dẫn hoặc bytes); không mở được → 0."""
+    try:
+        return len(_pdf(src))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def page_images(dot_dir, file_name, ma_ho_so):
+    """[(đường dẫn PDF, số trang)] của một file trong hồ sơ dot/<mã đợt>/ho_so/<Mã>/<file>, theo thứ tự trang; không có file → []."""
     from ocr import ingest
-    stem = Path(file_name).stem
-    dirs = []
-    if ma_ho_so:
-        dirs.append(ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so))
-    dirs.append(Path(dot_dir) / 'pages')
-    for d in dirs:
-        if d.exists():
-            out = [p for p in d.glob(f'{stem}_p*.png') if p.name.startswith(stem + '_p')]
-            if out:
-                return sorted(out, key=lambda p: int(_PAGE_RE.search(p.name).group(1)))
-    return []
+    pdf = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / file_name
+    return [(pdf, n) for n in range(1, so_trang(pdf) + 1)] if pdf.is_file() else []
 
 
 def _open(path, rotate):
@@ -44,9 +45,15 @@ def _jpeg(img, quality=85):
     return buf.getvalue()
 
 
-def thumb_bytes(path, max_side=1400, rotate=0):
-    """JPEG thu nhỏ cả trang (cạnh dài ≤ max_side)."""
-    img = _open(path, rotate)
+def thumb_bytes(src, max_side=1400, rotate=0, page=None):
+    """JPEG cả trang, cạnh dài ≤ max_side. page=n: trang n của PDF src (đường dẫn hoặc bytes) dựng bằng pdfium ở đúng cỡ đó;
+    page=None: src là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
+    if page is not None:
+        pg = _pdf(src)[page - 1]
+        w, h = pg.get_size()
+        img = pg.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
+        return _jpeg(img.rotate(rotate, expand=True) if rotate else img)
+    img = _open(src, rotate)
     side = max(img.size)
     if side > max_side:
         r = max_side / side

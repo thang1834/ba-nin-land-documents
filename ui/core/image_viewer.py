@@ -26,15 +26,14 @@ def tach_file(s):
 
 def danh_sach_trang(bdir, row):
     """Trang ảnh của một dòng theo thứ tự GCN rồi GT:
-    [{'kind': 'gcn'|'gt', 'file': tên PDF, 'path': Path ảnh, 'page': n, 'label': 'GCN 1/2', 'k': 'file#n'}].
+    [{'kind': 'gcn'|'gt', 'file': tên PDF, 'path': Path PDF trong ho_so/<Mã>/, 'page': n, 'label': 'GCN 1/2', 'k': 'file#n'}].
     Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk): file "GCN" là đơn → nhãn 'Đơn ĐKĐĐ 1/2', file GT là CCCD → 'CCCD 1/2'."""
     out = []
     for kind, field in (('gcn', '_file_gcn'), ('gt', '_file_gt')):
-        pgs = [(f, p) for f in tach_file(row.get(field, '')) for p in images.page_images(bdir, f, row.get('_ma_ho_so'))]
+        pgs = [(f, p, n) for f in tach_file(row.get(field, '')) for p, n in images.page_images(bdir, f, row.get('_ma_ho_so', ''))]
         ten = nhan_loai(row, kind)
-        for n, (f, p) in enumerate(pgs, 1):
-            page = int(p.stem.rsplit('_p', 1)[1])
-            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{ten} {n}/{len(pgs)}', 'k': f'{f}#{page}'})
+        for i, (f, p, page) in enumerate(pgs, 1):
+            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{ten} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
     return out
 
 

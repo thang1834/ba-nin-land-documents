@@ -171,7 +171,7 @@ Khác bản đầy đủ:
 - Máy rà soát không cần LibreOffice (bảng `ra_soat*.xlsx` ghi bằng openpyxl), không cần 9router hay khóa OCR.
 
 Cách dùng:
-1. Máy chạy OCR, sau khi Bước 4 xong: chép thư mục phiên `data\<tỉnh>\<phường>\dot\<mã phiên>\` (bảng `ra_soat*.xlsx`, `tong_ket.json`, `ho_so\` có ảnh trang và JSON hồ sơ).
+1. Máy chạy OCR, sau khi Bước 4 xong: chép thư mục phiên `data\<tỉnh>\<phường>\dot\<mã phiên>\` (bảng `ra_soat*.xlsx`, `tong_ket.json`, `manifest.json`, `ho_so\` có bản sao PDF và JSON hồ sơ — trang Rà soát dựng ảnh từ PDF; không cần `log\`, `bao_cao\`, `sao_luu\`, `_cu_*`). Phiên OCR trước 07/11/2026 còn ảnh PNG ~8 MB/trang trong `ho_so\`: chạy `scripts/don_anh_trang.py` trước khi chép ([cac-buoc.md](cac-buoc.md) mục 5), 4 phiên Cẩm Lý từ 57 GB còn ~5 GB.
 2. Máy rà soát: giải nén ZIP vào `C:\`, chép thư mục phiên vào `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\` (giữ nguyên tên thư mục tỉnh, phường, phiên như máy chạy OCR), bấm `C:\BaNin_RaSoat\chay_giao_dien.bat`.
 3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
 
