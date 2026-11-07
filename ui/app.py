@@ -2,7 +2,7 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Bảy trang gom theo luồng: Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
+Tám trang gom theo luồng: Tiến độ | Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
 hướng dẫn chi tiết); chế độ kho thêm trang Quản trị kho (mục Quản trị — chỉ máy quản trị dùng được) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
@@ -167,12 +167,13 @@ if _code_doi:
 # Biểu tượng trang ở thanh bên: Material Symbols đơn sắc nét mảnh kiểu ChatGPT (03/11/2026, người dùng yêu cầu; trước là emoji 📊 📒 🗺️ …).
 ICON = {'excel': ':material/table_chart:', 'so_theo_doi': ':material/menu_book:', 'ban_do': ':material/map:',
         'bao_cao_ngay': ':material/bar_chart:', 'ocr': ':material/document_scanner:', 'ra_soat': ':material/fact_check:',
-        'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:'}
+        'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:', 'tien_do': ':material/monitoring:'}
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
 # url của trang suy từ tên file bỏ số đầu (1_luong_excel.py → luong_excel; trang mặc định có url rỗng) — link markdown trong trang dựa vào đó.
 pages = {
+    'Tổng quan': [st.Page('views/9_tien_do.py', title='Tiến độ', icon=ICON['tien_do'])],      # tiến độ mọi địa bàn (07/11/2026)
     'Luồng Excel đất đai': [
         st.Page('views/1_luong_excel.py', title='Chạy bước Excel', icon=ICON['excel'], default=True),
         st.Page('views/4_so_theo_doi.py', title='Sổ theo dõi', icon=ICON['so_theo_doi']),

@@ -75,6 +75,10 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
     at = _run('7_bao_cao_ngay.py')
     assert any('Chưa có file báo cáo ngày' in w.value for w in at.warning) and not at.button
+    at = _run('9_tien_do.py')                           # trang Tiến độ: địa bàn trống vẫn có dòng ở bảng mọi địa bàn, không số liệu
+    assert at.dataframe and 'chưa có dữ liệu' in str(at.dataframe[0].value)
+    assert any('chưa có kết quả bước nào' in i.value for i in at.info) and not at.metric
+    assert not (dia_ban_tam.DIA_BAN_DIR / 'tien_do').exists()           # không chụp mốc khi chưa có gì
 
 
 def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
@@ -883,3 +887,44 @@ def test_buoc4_may_khong_goi_duoc_model_khoa_nut_ocr(dia_ban_tam, monkeypatch):
             assert not nut.disabled and not chan
         else:
             assert nut.disabled and chan and 'OCR chỉ chạy ở máy có 9router' in chan[0]
+
+
+def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
+    """Trang Tiến độ (chế độ máy, 07/11/2026): bảng mọi địa bàn, năm ô số của địa bàn đang chọn, bảng thôn + hai cột ngang, việc tiếp
+    theo không lộ lệnh, biểu đồ theo tuần / tháng từ lần chạy Bước 4 và báo cáo Bước 5, mốc hôm nay chụp một lần mỗi phiên trình duyệt;
+    đổi kỳ sang Tháng vẽ lại không lỗi; ↻ Đọc lại tính lại sau khi file đổi."""
+    from core import tien_do as TD
+    from test_tien_do import _dia_ban_gia, _ra_soat
+    cfg = dia_ban_tam
+    dd = _dia_ban_gia(cfg, tmp_path)
+    at = _run('9_tien_do.py')
+    bang_db = at.dataframe[0].value.iloc[0]                  # str(DataFrame) cắt bớt cột: đọc từng ô
+    # thửa Bước 1; Đã thu GCN / sổ chỉ tính sheet THEO DÕI (danh sách phân loại ban đầu), sheet HỒ SƠ OCR tách cột riêng (07/11/2026)
+    assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == 100 and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
+    assert bang_db['Ngoài phân loại (HỒ SƠ OCR)'] == '1 thửa, 1 đã thu GCN' and bang_db['Dòng đã kiểm'] == '5/7 (71 %)'
+    assert [(m.label, m.value) for m in at.metric] == [('Hồ sơ quét', '6'), ('Đã OCR', '6'), ('Dòng đã kiểm', '5/7'),
+                                                        ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
+    assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
+    assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
+    bang_thon = str(at.dataframe[1].value)
+    assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
+    viec = [m.value for m in at.markdown if m.value.startswith('- **')]
+    assert len(viec) == 3 and all('.py' not in v and 'python' not in v for v in viec)
+    assert any(v.startswith('- **An Đức**: 1 hồ sơ mới chưa OCR') and 'Đơn ĐKĐĐ: 1 dòng chưa kiểm' in v for v in viec)
+    assert any(e.label == 'Các phiên của địa bàn' for e in at.expander)
+    tieu_de = [m.value for m in at.markdown if m.value.startswith('**')]
+    assert tieu_de[:3] == ['**Hồ sơ OCR mới** — cộng dồn 7 hồ sơ', '**Lần xuất báo cáo Bước 5** — cộng dồn 2 lần',
+                           '**Thửa phân loại Bước 1** — cộng dồn 100 thửa']
+    assert len(at.get('vega_lite_chart')) == 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
+    assert any(c.value.startswith('Mới có một mốc') and 'dòng đã kiểm 4' in c.value for c in at.caption)
+    moc = TD.doc_moc(dd)
+    assert len(moc) == 1 and moc[0][1]['tong']['da_kiem'] == 4
+    at.segmented_control(key='td_ky').set_value('thang').run()
+    assert not at.exception, at.exception
+    assert any(m.value == '#### Theo tháng' for m in at.markdown) and len(at.get('vega_lite_chart')) == 8
+    # bảng rà soát đổi ngoài trang → ↻ Đọc lại (hoặc lượt sau, dấu vết mtime đổi) ra số mới; mốc hôm nay không chụp lại trong phiên
+    _ra_soat(dd['DOT_DIR'] / 'ocr_cho_sa' / 'ra_soat.xlsx', [TD.DA_KIEM, TD.CHUA_KIEM])
+    next(b for b in at.button if b.label == '↻ Đọc lại').click().run()
+    assert not at.exception, at.exception
+    assert next(m.value for m in at.metric if m.label == 'Dòng đã kiểm') == '4/7'
+    assert TD.doc_moc(dd)[0][1]['tong']['da_kiem'] == 4
