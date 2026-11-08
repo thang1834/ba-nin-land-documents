@@ -1,0 +1,398 @@
+"""Tọa độ thật của ô trên ảnh trang (08/11/2026, scripts/ocr/toa_do.py): khung dòng RapidOCR GIẢ (monkeypatch, không chạy model),
+khớp giá trị ô theo loại cột, ghi vào JSON hồ sơ, Bước 4 ghi khung ở luồng nền, --toa-do, trang Rà soát vẽ khung đỏ.
+Mọi tên người, số giấy tờ, mã GCN, địa chỉ ở đây đều là giả."""
+import importlib
+import json
+import sys
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'ui'), str(Path(__file__).resolve().parents[1] / 'scripts')]
+from conftest import load_script, pdf_gia  # noqa: E402
+from core import image_viewer, images, ra_soat  # noqa: E402
+from ocr import ingest, toa_do  # noqa: E402
+
+# Dòng chữ như RapidOCR đọc trang GCN mới (mất dấu, vài chữ sai) — (text, x0, y0, x1, y1, điểm) đã chuẩn hóa 0–1
+GCN1 = [['CONG HOA XA HOI CHU NGHIA VIET NAM', 0.27, 0.03, 0.73, 0.05, 0.94],
+        ['1. Nguoi su dung dat, chu so huu tai san gan lien voi dat:', 0.09, 0.24, 0.58, 0.27, 0.95],
+        ['Ong Nguyen Van Gia, CCCD: 0123 4567 8901', 0.09, 0.26, 0.5, 0.28, 0.98],
+        ['Ba Le Th Hoa Gia, CCCD: 0987 6543 2109', 0.09, 0.28, 0.45, 0.3, 0.96],
+        ['2. Thong tin thua dat:', 0.09, 0.32, 0.28, 0.34, 0.98],
+        ['a. Thura dat s6: 633; to ban do s6: 50,', 0.09, 0.34, 0.39, 0.36, 0.9],
+        ['b. Dien tich: 113,6m2,', 0.52, 0.34, 0.7, 0.36, 0.97],
+        ['c. Loai dat: Dat o tai nong thon,', 0.09, 0.36, 0.35, 0.37, 0.93],
+        ['e. Dia chi: thon Mau, xa Thu Nghiem, huyen Gia, tinh Vi Du.', 0.09, 0.38, 0.64, 0.4, 0.97],
+        ['Ha Noi, ngay 8 thang 4 nam 2025', 0.48, 0.61, 0.79, 0.63, 0.97],
+        ['Nguyen Van Ky', 0.55, 0.77, 0.72, 0.79, 0.95],
+        ['ZZ 99000001', 0.05, 0.855, 0.21, 0.88, 1.0],
+        ['mo qua', 0.3, 0.9, 0.4, 0.92, 0.3]]                      # điểm thấp: khung_dong bỏ
+GT1 = [['CAN CUOC CONG DAN', 0.29, 0.22, 0.78, 0.29, 0.98],
+       ['So / No.:', 0.29, 0.37, 0.4, 0.44, 0.9], ['012345678901', 0.42, 0.37, 0.73, 0.44, 0.99],
+       ['Ho va ten / Full name:', 0.29, 0.45, 0.53, 0.49, 0.99], ['NGUYEN VAN GIA', 0.29, 0.5, 0.57, 0.56, 0.9],
+       ['Ngay sinh / Date of birth:', 0.29, 0.55, 0.56, 0.6, 0.98], ['15/06/1970', 0.58, 0.56, 0.75, 0.61, 1.0],
+       ['Gioi tinh / Sex: N', 0.29, 0.61, 0.53, 0.66, 0.96], ['Quoc tich / Nationality: Viet Nam', 0.56, 0.61, 0.95, 0.66, 0.98]]
+GCN1_OK = [d for d in GCN1 if d[5] >= 0.5]
+
+
+class RapidGia:
+    """Thay RapidOCR: trả hộp 4 điểm theo cỡ ảnh từ danh sách dòng 0–1 (như thư viện thật), đếm số lần gọi."""
+    def __init__(self, dong):
+        self.dong, self.goi = dong, []
+
+    def __call__(self, arr):
+        h, w = arr.shape[:2]
+        self.goi.append((w, h))
+        boxes = [[[d[1] * w, d[2] * h], [d[3] * w, d[2] * h], [d[3] * w, d[4] * h], [d[1] * w, d[4] * h]] for d in self.dong]
+        return SimpleNamespace(boxes=boxes, txts=[d[0] for d in self.dong], scores=[d[5] for d in self.dong])
+
+
+def _td():
+    """Module ocr.toa_do ĐANG trong sys.modules: test nap_lai chạy trước có thể đã nạp lại gói ocr, khi đó images / Bước 4 dùng bản mới
+    còn tên `toa_do` ở đầu file này là bản cũ — vá phải trúng bản đang dùng."""
+    return importlib.import_module('ocr.toa_do')
+
+
+@pytest.fixture
+def rapid_gia(monkeypatch):
+    eng = RapidGia(GCN1)
+    for m in {toa_do, _td()}:
+        monkeypatch.setattr(m, 'co_rapidocr', lambda: True)
+        monkeypatch.setattr(m, '_lay_engine', lambda luong=None: eng)
+    return eng
+
+
+def _png(path, w=100, h=140):
+    from PIL import Image
+    Image.new('RGB', (w, h), 'white').save(path)
+    return path
+
+
+def test_khung_dong_chuan_hoa_0_1(rapid_gia, tmp_path):
+    """Hộp 4 điểm theo điểm ảnh → [text, x0, y0, x1, y1, conf] 0–1 làm tròn 4 chữ số, bỏ dòng điểm < 0,5, xếp từ trên xuống;
+    nhận ảnh PIL / đường dẫn / bytes."""
+    k = toa_do.khung_dong(_png(tmp_path / 'a.png', 200, 280))
+    assert rapid_gia.goi == [(200, 280)] and len(k) == len(GCN1) - 1 and 'mo qua' not in [d[0] for d in k]
+    assert toa_do.khung_dong(_png(tmp_path / 'to.png', 2480, 3508)) == k and rapid_gia.goi[-1] == (990, 1400)   # ảnh 300 dpi thu về 1400 px
+    assert toa_do.CANH_ANH == 1400
+    assert k[0] == ['CONG HOA XA HOI CHU NGHIA VIET NAM', 0.27, 0.03, 0.73, 0.05, 0.94] and k[-1][0] == 'ZZ 99000001'
+    assert toa_do.khung_dong((tmp_path / 'a.png').read_bytes()) == k and toa_do.khung_dong(str(tmp_path / 'a.png')) == k
+    rapid_gia.dong = []
+    assert toa_do.khung_dong(_png(tmp_path / 'b.png')) == []
+
+
+def test_tim_khung_theo_loai_cot():
+    """Khớp giá trị ô với dòng: số CCCD bỏ khoảng cách (dòng có nhãn CCCD), mã GCN, tờ / thửa từ riêng + bắt buộc nhãn, ngày viết số rời,
+    diện tích dấu phẩy, tên bỏ dấu chịu sai 2 ký tự, mã loại đất theo tên; bề ngang thu về đoạn chữ khớp; không khớp → None."""
+    b = toa_do.tim_khung('I', '012345678901', GCN1)
+    assert b[1] == 0.26 and b[3] == 0.28 and 0.3 < b[0] < 0.4 and 0.45 < b[2] <= 0.5          # cuối dòng tên chủ
+    h = toa_do.tim_khung('H', 'Nguyễn Văn Giả', GCN1)
+    assert h[1] == 0.26 and 0.11 < h[0] < 0.14 and 0.25 < h[2] < 0.3                           # sau "Ong "
+    assert toa_do.tim_khung('H', 'Lê Thị Hoài Giả', GCN1)[1] == 0.28                            # OCR rơi hai chữ "i"
+    assert toa_do.tim_khung('H', 'Trần Văn Không Có', GCN1) is None
+    t, u = toa_do.tim_khung('T', '50', GCN1), toa_do.tim_khung('U', '633', GCN1)
+    assert t[1] == u[1] == 0.34 and u[0] < t[0] and t[2] <= 0.39                                # cùng dòng thửa / tờ, thửa đứng trước
+    assert toa_do.tim_khung('U', '8', GCN1) is None                                              # "8" trong dòng ngày: không có nhãn thửa
+    roi = [['a. Thura dt so; 633; to bn do s: 50,', 0.09, 0.34, 0.39, 0.36, 0.9]]                 # nhãn in rơi nguyên âm (OCR thật)
+    assert toa_do.tim_khung('T', '50', roi)[1] == 0.34 and toa_do.tim_khung('U', '633', roi)[1] == 0.34
+    assert toa_do.tim_khung('C', 'ZZ 99000001', GCN1) == [0.05, 0.855, 0.21, 0.88]
+    assert toa_do.tim_khung('C', 'ZZ 99000002', GCN1) == [0.05, 0.855, 0.21, 0.88]              # sai 1 ký tự (mã ≥ 10)
+    assert toa_do.tim_khung('C', 'ZY 99000002', GCN1) is None
+    d = toa_do.tim_khung('D', date(2025, 4, 8), GCN1)
+    assert d[1] == 0.61 and d[0] > 0.55 and toa_do.tim_khung('D', '2025-04-08', GCN1) == d and toa_do.tim_khung('D', '08/04/2025', GCN1) == d
+    assert toa_do.tim_khung('D', '2025-04-09', GCN1) is None and toa_do.tim_khung('J', '2025', GCN1)[1] == 0.61
+    assert toa_do.tim_khung('AA', 113.6, GCN1)[1] == 0.34 and toa_do.tim_khung('AA', '113,6', GCN1)[0] > 0.6
+    assert toa_do.tim_khung('AA', 113, GCN1) is None and toa_do.tim_khung('AA', 'abc', GCN1) is None
+    assert toa_do.tim_khung('Z', 'ONT', GCN1)[1] == 0.36 and toa_do.tim_khung('Z', 'LUC', GCN1) is None
+    assert toa_do.tim_khung('X', 'thôn Mẫu, xã Thử Nghiệm, huyện Giả, tỉnh Ví Dụ', GCN1)[1] == 0.38      # ≥ 60 % từ (dài > 30)
+    assert toa_do.tim_khung('H', '', GCN1) is None and toa_do.tim_khung('H', 'x', []) is None and toa_do.tim_khung('D', 'xx', GCN1) is None
+    # thẻ: số ở khung riêng cạnh nhãn "Số / No." (+1 nhãn kề trái), giới tính đọc thành "N" vẫn nhận theo nhãn, nhưng "Nam" trong
+    # "Việt Nam" không có nhãn → không
+    assert toa_do.tim_khung('I', '012345678901', GT1) == [0.42, 0.37, 0.73, 0.44]
+    assert toa_do.tim_khung('J', '1970-06-15', GT1) == [0.58, 0.56, 0.75, 0.61]
+    k = toa_do.tim_khung('K', 'Nữ', GT1)
+    assert k[1] == 0.61 and k[2] <= 0.53 and toa_do.tim_khung('K', 'Nam', GT1) == k
+    assert toa_do.tim_khung('K', 'Nam', GCN1) is None and toa_do.tim_khung('H', 'Nguyễn Văn Giả', GT1)[1] == 0.5
+
+
+def test_gan_khung_ghi_json_ho_so(rapid_gia, tmp_path):
+    """gan_khung: documents[].pages[].khung (trang có sẵn giữ nguyên), _fields_src[cột].bbox theo trang đã đọc; cột không có nguồn (I, J, K
+    từ thẻ) tìm mọi trang — thẻ trước, thêm _fields_src 'tu_khung'; cột theo quy tắc (M, N) không tìm; không khớp → bbox None;
+    ảnh lỗi → trang bỏ qua. thieu_khung báo còn trang chưa tính."""
+    hs = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1, 'rotation': 0}, {'page': 2, 'rotation': 90, 'khung': []}]},
+                        {'file': 't.pdf', 'loai': 'GT', 'pages': [{'page': 1, 'rotation': 0}]}],
+          'rows': [{'_id': 'A#1', 'C': 'ZZ 99000001', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': '1970-06-15', 'K': 'Nam', 'M': 'Vợ chồng',
+                    'T': '50', 'U': '633', 'E': 'CN 1959', 'O': '',
+                    '_fields_src': {'C': {'file': 'g.pdf', 'page': 1, 'bbox': None, 'conf': None}, 'H': {'file': 'g.pdf', 'page': 1, 'bbox': None},
+                                    'E': {'file': 'g.pdf', 'page': 2, 'bbox': [10, 20, 30, 40]}, 'T': {'file': 'g.pdf', 'page': 1},
+                                    'U': {'file': 'g.pdf', 'page': 1}}},
+                   {'_id': 'A#2', 'H': 'Lê Thị Hoài Giả'}]}
+    assert toa_do.thieu_khung(hs)
+    goi = []
+
+    def anh_cua(f, tr, goc):
+        goi.append((f, tr, goc))
+        rapid_gia.dong = GT1 if f == 't.pdf' else GCN1
+        return _png(tmp_path / 'p.png')
+    assert toa_do.gan_khung(hs, anh_cua) == 2 and goi == [('g.pdf', 1, 0), ('t.pdf', 1, 0)]     # trang 2 đã có khung (rỗng) không tính lại
+    assert not toa_do.thieu_khung(hs) and hs['documents'][0]['pages'][0]['khung'] == GCN1_OK
+    r = hs['rows'][0]['_fields_src']
+    assert r['C']['bbox'] == [0.05, 0.855, 0.21, 0.88] and r['H']['bbox'][1] == 0.26 and r['T']['bbox'][1] == r['U']['bbox'][1] == 0.34
+    assert r['E']['bbox'] is None                                          # trang 2 khung rỗng: bbox điểm ảnh cũ (Tesseract) bỏ
+    assert r['I'] == {'file': 't.pdf', 'page': 1, 'bbox': [0.42, 0.37, 0.73, 0.44], 'conf': None, 'tu_khung': True}    # thẻ trước GCN
+    assert r['J']['tu_khung'] and r['K']['file'] == 't.pdf' and 'M' not in r and 'O' not in r
+    h2 = hs['rows'][1]['_fields_src']['H']
+    assert h2['file'] == 'g.pdf' and h2['page'] == 1 and h2['tu_khung'] and h2['bbox'][1] == 0.28
+    assert toa_do.gan_khung(hs, anh_cua) == 0                              # chạy lại: đủ khung, không dựng ảnh
+
+    def loi(*_):
+        raise OSError('hỏng')
+    hs2 = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}]}],
+           'rows': [{'_id': 'B#1', 'H': 'A', '_fields_src': {'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}}]}
+    assert toa_do.gan_khung(hs2, loi) == 0 and 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['H']['bbox'] is None
+    assert toa_do.thieu_khung(hs2) and not toa_do.thieu_khung({})
+
+
+def test_tinh_json_ghi_lai_nguyen_tu(rapid_gia, tmp_path, monkeypatch):
+    """tinh_json: đọc JSON hồ sơ, dựng ảnh trang từ PDF cạnh JSON (xoay theo rotation), ghi lại qua .tmp; đủ khung → 0, không ghi.
+    anh_trang_pdf dựng từ PDF thật (giả); co_rapidocr thật trả False khi thiếu thư viện."""
+    d = tmp_path / 'ho_so' / 'AA 1'
+    pdf_gia(d / 'AA 1-GCN.pdf', pages=1)
+    js = d / 'AA_1.json'
+    js.write_text(json.dumps({'documents': [{'file': 'AA 1-GCN.pdf', 'loai': 'GCN', 'pages': [{'page': 1, 'rotation': 90}]}],
+                              'rows': [{'_id': 'AA 1#1', 'C': 'ZZ 99000001', '_fields_src': {'C': {'file': 'AA 1-GCN.pdf', 'page': 1, 'bbox': None}}}]}),
+                  encoding='utf-8')
+    goc = []
+    that = toa_do.anh_trang_pdf
+    monkeypatch.setattr(toa_do, 'anh_trang_pdf', lambda pdf, tr, goc_=0: (goc.append((Path(pdf).name, tr, goc_)), _png(tmp_path / 'p.png'))[1])
+    assert toa_do.tinh_json(js) == 1 and goc == [('AA 1-GCN.pdf', 1, 90)]
+    hs = json.loads(js.read_text(encoding='utf-8'))
+    assert hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88] and hs['documents'][0]['pages'][0]['khung'] == GCN1_OK
+    assert toa_do.tinh_json(js) == 0 and not js.with_suffix('.json.tmp').exists()
+    im = that(d / 'AA 1-GCN.pdf', 1, 90, canh=300)                       # PDF giả 60×40 nằm ngang: xoay 90° → đứng, cạnh dài 300
+    assert max(im.size) == 300 and im.height > im.width
+    monkeypatch.undo()
+    monkeypatch.setitem(sys.modules, 'rapidocr', None)
+    assert toa_do.co_rapidocr() is False
+
+
+def test_images_doc_khung_va_tinh_nen(rapid_gia, tmp_path, monkeypatch):
+    """images.ho_so_khung_o: {ID: {cột: {'k', 'bbox'}}} chỉ hộp 0–1 hợp lệ; thieu_khung; tinh_toa_do_nen chạy toa_do.tinh_json ở luồng nền
+    một lần cho mỗi (JSON, mtime), không có rapidocr → None."""
+    js = tmp_path / 'x.json'
+    js.write_text(json.dumps({'documents': [{'file': 'g.pdf', 'pages': [{'page': 1}]}],
+                              'rows': [{'_id': 'A#1', '_fields_src': {'C': {'file': 'g.pdf', 'page': 1, 'bbox': [0.1, 0.2, 0.3, 0.4]},
+                                                                      'E': {'file': 'g.pdf', 'page': 2, 'bbox': [10, 20, 30, 40]},
+                                                                      'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}},
+                                       {'_id': 'A#2', '_fields_src': {}}]}), encoding='utf-8')
+    assert images.ho_so_khung_o(js) == {'A#1': {'C': {'k': 'g.pdf#1', 'bbox': [0.1, 0.2, 0.3, 0.4]}}, 'A#2': {}}
+    assert images.thieu_khung(js) and not images.thieu_khung(tmp_path / 'khong.json') and images.ho_so_khung_o(b'hong') == {}
+    goi = []
+    monkeypatch.setattr(_td(), 'tinh_json', lambda p, luong=None, chi_thieu=True: goi.append(p))
+    t = images.tinh_toa_do_nen(str(js), 1.0)
+    t.join(5)
+    assert goi == [str(js)] and images.tinh_toa_do_nen(str(js), 1.0) is None       # cùng mtime: không chạy lại
+    assert images.tinh_toa_do_nen(str(js), 2.0).join(5) is None and len(goi) == 2
+    monkeypatch.setattr(_td(), 'co_rapidocr', lambda: False)
+    assert images.tinh_toa_do_nen(str(js), 3.0) is None and len(goi) == 2
+
+
+def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
+    """ra_soat.vi_tri_o(…, khung=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
+    trang không có trong khung ảnh bỏ; ô trống bỏ); image_viewer vẽ khung đỏ #o, phóng vào hộp; không hộp → dải vàng như cũ."""
+    trang = [('g.pdf#1', 'gcn', 'Ông Trần Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'AA 000001'), ('t.pdf#1', 'gt', 'Số / No.: 012345678901')]
+    row = {'C': 'AA 000001', 'H': 'Trần Văn Giả', 'I': '012345678901', 'O': 'x', 'E': ''}
+    khung = {'H': {'k': 'g.pdf#1', 'bbox': [0.1, 0.26, 0.3, 0.28]}, 'I': {'k': 't.pdf#1', 'bbox': [0.4, 0.37, 0.7, 0.44]},
+             'O': {'k': 'g.pdf#2', 'bbox': [0, 0, 1, 1]}, 'E': {'k': 'g.pdf#1', 'bbox': [0, 0, 1, 1]}}
+    vt = ra_soat.vi_tri_o(row, trang, {'O': 'g.pdf#1'}, khung)
+    assert vt['H'] == {'k': 'g.pdf#1', 'y': 0.27, 'dong': 'Ông Trần Văn Giả, CCCD: 0123 4567 8901', 'bbox': [0.1, 0.26, 0.3, 0.28]}
+    assert vt['I'] == {'k': 't.pdf#1', 'y': 0.405, 'bbox': [0.4, 0.37, 0.7, 0.44]}        # văn bản tìm thấy ở GCN → hộp ở thẻ: bỏ dòng
+    assert vt['O'] == {'k': 'g.pdf#1'} and 'E' not in vt and vt['C'] == ra_soat.vi_tri_o(row, trang)['C']
+    jpeg = images.thumb_bytes(_png(tmp_path / 'a.png'), max_side=30)
+    co = image_viewer.render([{'label': 'GCN 1/1', 'kind': 'gcn', 'k': 'g.pdf#1', 'jpeg': jpeg, 'text': ''}], 'd/b', 'A#1', vi_tri=vt)
+    assert '"bbox": [0.1, 0.26, 0.3, 0.28]' in co and '<div id="o"></div>' in co and '#o{' in co and 'b:v.bbox' in co
+    assert 'Array.isArray(v.bbox)' in co and 'Math.max(b[2]-b[0]+.1,.35)' in co and 'khung đỏ; dải vàng = ước lượng' in co
+
+
+def test_buoc4_ghi_khung_o_luong_nen_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):
+    """Bước 4: có rapidocr → process_ho_so tính khung mỗi trang ở luồng nền (ảnh tạm xoay theo rotation) và ghi khung + bbox vào JSON;
+    không có → JSON không có 'khung'. --toa-do (toa_do_phien): tính cho JSON còn thiếu của phiên, bỏ qua hồ sơ đủ, thiếu thư viện → dừng.
+    --phan-tich-lai giữ khung và tính lại bbox cho dòng mới không cần model."""
+    b4 = load_script('4_ocr_processor')
+    nguon = tmp_path / 'nguon' / 'HS1'
+    pdf_gia(nguon / 'HS1 - GCN.pdf', pages=1)
+    e = ingest.ManifestEntry(ten_file='HS1 - GCN.pdf', duong_dan='HS1/HS1 - GCN.pdf', ma_ho_so='HS1', loai='GCN', trang_thai='ok', sha256='x')
+    text = 'Ông Nguyễn Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'a. Thửa đất số: 633; tờ bản đồ số: 50,' + chr(10) + 'ZZ 99000001'
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, tam, **kw: [b4.extract.PageRead(
+        file=Path(pdf).name, page=1, image=str(_png(Path(tam) / 'p1.png', 100, 140)), width=100, height=140, engine='fake', status='ok',
+        text=text, rotation=90)])
+    b4.process_ho_so('HS1', {'GCN': [e], 'GT': []}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm')
+    hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
+    assert rapid_gia.goi == [(140, 100)]                                                  # ảnh đã xoay 90° như khung ảnh hiển thị
+    assert hs['documents'][0]['pages'][0]['khung'] == GCN1_OK and hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
+    assert hs['rows'][0]['_fields_src']['H']['bbox'][1] == 0.26 and hs['rows'][0]['_fields_src']['T']['bbox'][1] == 0.34
+    # không có thư viện: không có khung, bbox None như trước (vá đúng module Bước 4 đang dùng)
+    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
+    b4.process_ho_so('HS1', {'GCN': [e], 'GT': []}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm')
+    hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
+    assert 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['C']['bbox'] is None
+    with pytest.raises(SystemExit, match='rapidocr'):
+        b4.toa_do_phien(tmp_path / 'b')
+    # --toa-do: hồ sơ b thiếu khung → tính (ảnh từ PDF bản sao cạnh JSON), hồ sơ a đủ → bỏ qua
+    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
+    assert b4.toa_do_phien(tmp_path / 'b') == (1, 0, {}) and b4.toa_do_phien(tmp_path / 'a') == (0, 1, {})
+    hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
+    assert hs2['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
+    out = capsys.readouterr().out
+    assert 'Tính tọa độ ô trên ảnh cho 1 hồ sơ' in out and '1 hồ sơ đã tính, 0 hồ sơ đã có sẵn' in out and '0 hồ sơ đã tính, 1 hồ sơ đã có sẵn' in out
+    # phân tích lại: giữ khung, tính lại bbox cho dòng mới mà không gọi model
+    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('không được gọi model')))
+    (tmp_path / 'a' / 'manifest.json').write_text(json.dumps({'files': [], 'don_vi': 'X'}), encoding='utf-8')
+    b4.reparse_batch(tmp_path / 'a')
+    hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
+    assert hs['documents'][0]['pages'][0]['khung'] == GCN1_OK and hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
+
+
+# ---------------------------------------------------------------- đường LLM (08/11/2026 tối)
+LLM_TRA = {'H1': [120, 260, 290, 281], 'I1': [300, 260, 500, 281], 'T1': [360, 337, 387, 358], 'U1': [215, 337, 250, 358],
+           'C1': [50, 855, 210, 882], 'D1': [600, 612, 790, 632], 'X1': None, 'Z1': [0, 0, 1000, 1000], 'J1': 'xx'}
+
+
+def _transcribe_gia(ghi, tra=LLM_TRA):
+    def f(path, prompt=None, **kw):
+        ghi.append((Path(path).name, prompt))
+        import json
+        return 'Đây là JSON: ' + json.dumps(tra) + ' hết', 'gia:model'
+    return f
+
+
+def test_hop_llm_doc_json_va_loc_hop(tmp_path):
+    """hop_llm: câu lệnh liệt kê từng mục (khóa: tên cột = giá trị), đọc JSON trong câu trả lời, hộp 0–1000 → 0–1; null / sai dạng /
+    to quá nửa trang / ngoài trang bỏ; model lỗi hay không có JSON → {}."""
+    ghi = []
+    muc = {'H1': ('H', 'Nguyễn Văn Giả'), 'I1': ('I', '012345678901'), 'X1': ('X', 'thôn A'), 'Z1': ('Z', 'ONT'), 'J1': ('J', '1970-06-15'),
+           'C1': ('C', 'ZZ 99000001')}
+    hop = toa_do.hop_llm(tmp_path / 'a.png', muc, _transcribe_gia(ghi))
+    assert hop == {'H1': [0.12, 0.26, 0.29, 0.281], 'I1': [0.3, 0.26, 0.5, 0.281], 'C1': [0.05, 0.855, 0.21, 0.882]}
+    assert ghi[0][0] == 'a.png' and '- H1: họ và tên = "Nguyễn Văn Giả"' in ghi[0][1] and '- I1: số CCCD / định danh = "012345678901"' in ghi[0][1]
+    assert 'null' in ghi[0][1] and ghi[0][1].startswith(toa_do.PROMPT_HOP)
+    assert toa_do.hop_llm(tmp_path / 'a.png', {}, _transcribe_gia(ghi)) == {} and len(ghi) == 1
+    assert toa_do.hop_llm(tmp_path / 'a.png', muc, lambda p, prompt=None: (None, 'lỗi')) == {}
+    assert toa_do.hop_llm(tmp_path / 'a.png', muc, lambda p, prompt=None: ('không phải json', 'x')) == {}
+    assert toa_do._hop_llm_hop_le([10, 20, 30, 40]) == [0.01, 0.02, 0.03, 0.04] and toa_do._hop_llm_hop_le([30, 20, 10, 40]) is None
+    assert toa_do._hop_llm_hop_le([0, 0, 990, 20]) is None and toa_do._hop_llm_hop_le([0, 0, 100, 700]) is None
+
+
+def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
+    """gan_khung_llm: mỗi trang chưa có khung MỘT yêu cầu gồm ô có nguồn ở trang + ô chưa có nguồn (thẻ trước); ghi bbox + 'hop': 'llm',
+    ô chưa có nguồn thêm _fields_src 'tu_khung'; trang đánh dấu khung = [] + hop_llm; trang lỗi bỏ qua; gan_khung (RapidOCR) sau đó
+    không đè hộp LLM; tinh_json_llm ghi lại JSON và lần sau trả 0."""
+    hs = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}, {'page': 2, 'khung': GCN1_OK}]},
+                        {'file': 't.pdf', 'loai': 'GT', 'pages': [{'page': 1}]}],
+          'rows': [{'_id': 'A#1', 'C': 'ZZ 99000001', 'H': 'Nguyễn Văn Giả', 'I': '012345678901', 'J': '1970-06-15', 'M': 'Vợ chồng', 'T': '50',
+                    'E': 'CN 1959', '_fields_src': {'C': {'file': 'g.pdf', 'page': 1, 'bbox': None}, 'H': {'file': 'g.pdf', 'page': 1},
+                                                    'E': {'file': 'g.pdf', 'page': 2, 'bbox': None}, 'T': {'file': 'g.pdf', 'page': 1}}},
+                   {'_id': 'A#2', 'H': 'Lê Thị Hoài Giả'}]}
+    ghi = []
+    tra = {'g.pdf': {'C1': [50, 855, 210, 882], 'H1': [120, 260, 290, 281], 'T1': [360, 337, 387, 358], 'I1': [300, 260, 500, 281],
+                     'J1': None, 'H2': [110, 280, 230, 300]},
+           't.pdf': {'I1': [420, 370, 730, 440], 'J1': [580, 560, 750, 610], 'H2': None}}
+
+    import threading
+    thu_tu = []
+
+    def transcribe(path, prompt=None, **kw):
+        import json
+        ghi.append((Path(path).name, prompt))
+        thu_tu.append('llm')
+        return json.dumps(tra[Path(path).name.split('_')[0] + '.pdf']), 'gia'
+
+    def anh_cua(f, tr, goc):
+        thu_tu.append(('anh', threading.get_ident()))
+        return tmp_path / f'{Path(f).stem}_{tr}.png'
+    n = toa_do.gan_khung_llm(hs, anh_cua, transcribe, song_song=2)
+    assert n == 2 and sorted(a for a, _ in ghi) == ['g_1.png', 't_1.png']          # trang 2 đã có khung: không hỏi
+    # ảnh dựng tuần tự ở luồng gọi TRƯỚC mọi yêu cầu mạng (pypdfium2 không an toàn đa luồng); chỉ transcribe chạy trong luồng con
+    assert thu_tu[:2] == [('anh', threading.get_ident())] * 2 and thu_tu[2:] == ['llm', 'llm']
+    hoi_g = next(pr for a, pr in ghi if a == 'g_1.png')
+    assert '- C1:' in hoi_g and '- H1:' in hoi_g and '- T1:' in hoi_g and '- I1:' in hoi_g and '- H2:' in hoi_g
+    assert '- E1:' not in hoi_g and '- M1:' not in hoi_g                           # E nguồn ở trang 2; M theo quy tắc
+    hoi_t = next(pr for a, pr in ghi if a == 't_1.png')
+    assert '- I1:' in hoi_t and '- C1:' not in hoi_t                                # C có nguồn trang khác: không hỏi trang thẻ
+    r = hs['rows'][0]['_fields_src']
+    assert r['C'] == {'file': 'g.pdf', 'page': 1, 'bbox': [0.05, 0.855, 0.21, 0.882], 'hop': 'llm'}
+    assert r['T']['bbox'] == [0.36, 0.337, 0.387, 0.358] and r['E']['bbox'] is None
+    assert r['I'] == {'file': 't.pdf', 'page': 1, 'bbox': [0.42, 0.37, 0.73, 0.44], 'conf': None, 'tu_khung': True, 'hop': 'llm'}   # thẻ trước
+    assert r['J']['file'] == 't.pdf' and hs['rows'][1]['_fields_src']['H']['bbox'] == [0.11, 0.28, 0.23, 0.3]
+    assert hs['documents'][0]['pages'][0] == {'page': 1, 'khung': [], 'hop_llm': True} and hs['documents'][1]['pages'][0]['hop_llm']
+    assert not toa_do.thieu_khung(hs) and toa_do.gan_khung_llm(hs, anh_cua, transcribe) == 0
+    # RapidOCR chạy sau (reparse) không đè hộp LLM, cũng không bỏ nguồn tu_khung của LLM
+    def loi(*_):
+        raise OSError
+    toa_do.gan_khung(hs, loi)
+    assert r['C']['hop'] == 'llm' and r['I']['tu_khung'] and r['E']['bbox'] is None
+    # trang lỗi (ảnh hỏng) → không đánh dấu, ô giữ nguyên
+    hs2 = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}]}],
+           'rows': [{'_id': 'B#1', 'H': 'A B', '_fields_src': {'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}}]}
+    assert toa_do.gan_khung_llm(hs2, loi, transcribe) == 0 and 'khung' not in hs2['documents'][0]['pages'][0]
+    # tinh_json_llm: ảnh dựng từ PDF giả cạnh JSON vào thư mục tạm, ghi lại nguyên tử
+    d = tmp_path / 'ho_so' / 'AA 1'
+    pdf_gia(d / 'AA 1-GCN.pdf', pages=1)
+    js = d / 'AA_1.json'
+    js.write_text(json.dumps({'documents': [{'file': 'AA 1-GCN.pdf', 'loai': 'GCN', 'pages': [{'page': 1, 'rotation': 0}]}],
+                              'rows': [{'_id': 'AA 1#1', 'C': 'ZZ 99000001', '_fields_src': {'C': {'file': 'AA 1-GCN.pdf', 'page': 1, 'bbox': None}}}]}),
+                  encoding='utf-8')
+    tra['AA 1-GCN.pdf'] = {'C1': [50, 855, 210, 882]}
+    assert toa_do.tinh_json_llm(js, transcribe, song_song=1) == 1
+    hs3 = json.loads(js.read_text(encoding='utf-8'))
+    assert hs3['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.882] and hs3['documents'][0]['pages'][0]['hop_llm']
+    assert toa_do.tinh_json_llm(js, transcribe) == 0 and not js.with_suffix('.json.tmp').exists()
+
+
+def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
+    """--toa-do-llm: toa_do_phien(llm=True) hỏi model qua llm_ocr.transcribe cho JSON còn thiếu (luồng), thiếu khóa → dừng; --toa-do nhiều
+    tiến trình chia lõi: luong = cpu // workers (không mở pool thật trong test)."""
+    b4 = load_script('4_ocr_processor')
+    d = tmp_path / 'a' / 'ho_so' / 'HS1'
+    pdf_gia(d / 'HS1 - GCN.pdf', pages=1)
+    (d / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'documents': [{'file': 'HS1 - GCN.pdf', 'loai': 'GCN', 'pages': [{'page': 1}]}],
+                                            'rows': [{'_id': 'HS1#1', 'C': 'ZZ 99000001', '_fields_src': {'C': {'file': 'HS1 - GCN.pdf', 'page': 1, 'bbox': None}}}]}),
+                                encoding='utf-8')
+    monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda providers=None: [])
+    with pytest.raises(SystemExit, match='toa-do-llm'):
+        b4.toa_do_phien(tmp_path / 'a', 2, llm=True)
+    monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda providers=None: [{'name': 'gia'}])
+    ghi = []
+    monkeypatch.setattr(b4.llm_ocr, 'transcribe', _transcribe_gia(ghi, {'C1': [50, 855, 210, 882]}))
+    assert b4.toa_do_phien(tmp_path / 'a', 2, llm=True) == (1, 0, {}) and len(ghi) == 1 and 'ZZ 99000001' in ghi[0][1]
+    hs = json.loads((d / 'HS1.json').read_text(encoding='utf-8'))
+    assert hs['rows'][0]['_fields_src']['C'] == {'file': 'HS1 - GCN.pdf', 'page': 1, 'bbox': [0.05, 0.855, 0.21, 0.882], 'hop': 'llm'}
+    assert b4.toa_do_phien(tmp_path / 'a', 2, llm=True) == (0, 1, {})
+    out = capsys.readouterr().out
+    assert 'hỏi model OCR, 2 hồ sơ ×' in out and 'ảnh gửi ra ngoài máy như OCR' in out
+    # chia luồng: 16 lõi / 4 tiến trình = 4 luồng mỗi tiến trình; pool giả ghi lại tham số
+    goi = []
+
+    class PoolGia:
+        def __init__(self, max_workers):
+            goi.append(('pool', max_workers))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def submit(self, fn, p, luong):
+            goi.append((fn.__name__, luong))
+            from concurrent.futures import Future
+            f = Future()
+            f.set_result(0)
+            return f
+    monkeypatch.setattr(b4, 'ProcessPoolExecutor', PoolGia)
+    monkeypatch.setattr(b4.os, 'cpu_count', lambda: 16)
+    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
+    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 4)]

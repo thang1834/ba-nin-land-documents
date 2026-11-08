@@ -1,6 +1,6 @@
 # Cài đặt (Windows)
 
-Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Máy chỉ dùng app (không có mã nguồn) cài từ gói ZIP: dựng gói ở [dong-goi.md](dong-goi.md), cách cài cho người vận hành ở [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8 (câu *Cài app lên máy mới thế nào?*). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6; đăng nhập Google và client OAuth của kho dữ liệu chung ở [kho-drive.md](kho-drive.md) mục 2 và 4.
+Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Máy chỉ dùng app (không có mã nguồn) cài từ gói ZIP: dựng gói ở [dong-goi.md](dong-goi.md), cách cài cho người vận hành ở [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8 (câu *Cài app lên máy mới thế nào?*). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6; đăng nhập Google và client OAuth của kho dữ liệu chung ở [kho-drive.md](kho-drive.md) mục 2 và 4.
 
 Mục lục
 
@@ -19,6 +19,8 @@ pip install -r requirements.txt
 ```
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
+
+Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
 
 ---
 
