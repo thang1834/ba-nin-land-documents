@@ -50,6 +50,8 @@ Giao diện web (khuyến nghị):
 chay_giao_dien.bat
 ```
 
+Không muốn cửa sổ đen (08/11/2026): `chay_giao_dien_khay.bat` — Streamlit chạy ngầm, biểu tượng ở khay hệ thống (chuột phải: Mở giao diện / Mở nhật ký / Thoát; Thoát tắt luôn việc đang chạy), trình duyệt tự mở khi server lên, nhật ký thay cho cửa sổ đen ở `data/_he_thong/log_giao_dien/khay.log`. Chỉ Windows (PowerShell có sẵn, không cần thư viện thêm).
+
 Dòng lệnh, tối thiểu cho mỗi luồng (`<địa bàn>` = `<tỉnh>/<phường>`, một mã phiên dùng chung các bước của luồng):
 
 ```bash
@@ -73,7 +75,7 @@ Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ả
 
 ```text
 README.md  HUONG_DAN_SU_DUNG.md  CLAUDE.md  docs/  requirements.txt
-chay_giao_dien.bat  xuat_ban_do_ngam.bat  .streamlit/config.toml
+chay_giao_dien.bat  chay_giao_dien_khay.bat + .ps1 (khay hệ thống)  xuat_ban_do_ngam.bat  .streamlit/config.toml
 ui/          app.py (điều hướng, thanh bên), views/ (trang chỉ gọi), trang/ (thân trang cần streamlit), core/ (logic thuần Python, có test)
 scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py,
              ocr/ (ingest, extract, llm_ocr, validate, dia_chi, review, excel_report), ban_do/ (đọc DGN), xuat_ban_do.py,

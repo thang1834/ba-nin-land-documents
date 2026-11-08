@@ -775,7 +775,7 @@ class TestC2bKhoiDongLai:
     def test_t2_305_requirements_streamlit_toi_thieu_du_cho_api_dang_dung(self):
         """ui/ dùng shortcut= của form_submit_button và data=<hàm> của download_button (có từ Streamlit 1.52), width='stretch' cho nút
         (1.48). Máy có sẵn bản cũ thỏa ràng buộc thấp hơn thì pip không nâng → trang vỡ. Mong đợi: requirements ghim >= 1.52 và
-        chay_giao_dien.bat kiểm cùng mức đó."""
+        chay_giao_dien.bat và chay_giao_dien_khay.ps1 kiểm cùng mức đó."""
         API = (('shortcut=', (1, 52)), ("width='stretch'", (1, 48)))
         files = sorted((ROOT / 'ui').rglob('*.py'))
         dung = {ten: [p for p in files if ten in p.read_text(encoding='utf-8')] for ten, _ in API}
@@ -783,8 +783,8 @@ class TestC2bKhoiDongLai:
         can = max(v for ten, v in API if dung[ten])
         m = re.search(r'^streamlit>=(\d+)\.(\d+)', (ROOT / 'requirements.txt').read_text(encoding='utf-8'), re.M)
         assert (int(m.group(1)), int(m.group(2))) >= can
-        bat = (ROOT / 'chay_giao_dien.bat').read_text(encoding='utf-8')
-        assert f'({can[0]}, {can[1]})' in bat, 'chay_giao_dien.bat phải kiểm phiên bản Streamlit tối thiểu'
+        for ten in ('chay_giao_dien.bat', 'chay_giao_dien_khay.ps1'):        # bản khay (08/11/2026) kiểm cùng mức
+            assert f'({can[0]}, {can[1]})' in (ROOT / ten).read_text(encoding='utf-8-sig'), f'{ten} phải kiểm phiên bản Streamlit tối thiểu'
 
     def test_t2_306_show_error_details_chi_hien_loai_loi(self):
         cfg = tomllib.loads((ROOT / '.streamlit' / 'config.toml').read_text(encoding='utf-8'))
