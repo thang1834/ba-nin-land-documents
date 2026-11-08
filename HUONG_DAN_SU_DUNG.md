@@ -38,7 +38,7 @@ python -X utf8 scripts/tinh_trang.py
 
 ## 2b. Giao diện web (thay cho gõ lệnh)
 
-Bấm đúp `chay_giao_dien.bat` (hoặc `python -X utf8 -m streamlit run ui/app.py` rồi mở **http://127.0.0.1:8501**). Chỉ máy này truy cập được. File `.bat` hỏi chọn một trong ba:
+Bấm đúp `chay_giao_dien.bat` (hoặc `python -X utf8 -m streamlit run ui/app.py` rồi mở **http://127.0.0.1:8501**). Chỉ máy này truy cập được. File `.bat` hiện menu, dùng mũi tên ↑ ↓ rồi Enter (hoặc bấm phím 1–3; Esc = thoát):
 
 - **1 Mở trình duyệt**: giao diện chạy trong cửa sổ đen này, trình duyệt tự mở khi giao diện lên; đóng cửa sổ đen là tắt giao diện (việc đang chạy cũng bị dừng).
 - **2 Ẩn vào khay hệ thống**: không có cửa sổ đen, chỉ một biểu tượng ở **khay hệ thống** (góc phải thanh tác vụ, cạnh đồng hồ; có thể nằm trong mũi tên ^), trình duyệt tự mở khi giao diện lên. Chuột phải biểu tượng: **Mở giao diện** (hoặc bấm đúp biểu tượng), **Mở nhật ký** (những gì lẽ ra in ở cửa sổ đen — file `data\_he_thong\log_giao_dien\khay.log`), **Thoát** (tắt giao diện, việc đang chạy cũng bị dừng). Chọn 2 khi giao diện đang chạy sẵn thì chỉ mở trình duyệt.
