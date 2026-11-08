@@ -190,11 +190,15 @@ def test_chon_file_chi_ra_soat():
 
 def test_chon_file_mac():
     """Gói Windows chạy .bat, gói macOS chạy chay_giao_dien.command (02/11/2026)."""
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
-    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/views/3_ra_soat_ocr.py']
+    ds = ['chay_giao_dien.bat', 'chay_giao_dien_khay.bat', 'chay_giao_dien_khay.ps1', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command',
+          'ui/views/3_ra_soat_ocr.py']
+    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'chay_giao_dien_khay.bat', 'chay_giao_dien_khay.ps1',
+                                                  'ui/views/3_ra_soat_ocr.py']
     assert dg.chon_file(ds, chi_ra_soat=True, mac=True) == ['chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
     assert all((ROOT / f).is_file() for f in dg.CHI_WINDOWS | dg.CHI_MAC)
     assert (ROOT / 'chay_giao_dien.command').read_bytes().count(b'\r') == 0      # bash trên macOS không chạy file CRLF
+    # PowerShell 5.1 đọc .ps1 không BOM theo bảng mã ANSI → chữ có dấu trong hộp thoại / menu khay vỡ (08/11/2026)
+    assert (ROOT / 'chay_giao_dien_khay.ps1').read_bytes().startswith(b'\xef\xbb\xbf')
 
 
 def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
