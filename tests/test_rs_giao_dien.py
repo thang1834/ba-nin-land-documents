@@ -1332,7 +1332,7 @@ class TestC4Rv:
 
 
 # ======================================================================== từ test_rs_c3_chu_giao_dien.py
-HD = ROOT / 'HUONG_DAN_SU_DUNG.md'
+HD = ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md'
 
 
 def _hoi_dap(cau):
@@ -1448,7 +1448,7 @@ class TestC3ChuGiaoDien:
         monkeypatch.setattr(kho, 'mo_kho_bang', hong)
         assert b5.ten_bang_kho('p1') == []
 
-    @pytest.mark.parametrize('tep', ['HUONG_DAN_SU_DUNG.md', 'docs/cac-buoc.md', 'docs/bao-tri.md', 'docs/loi-thuong-gap.md'])
+    @pytest.mark.parametrize('tep', ['docs/HUONG_DAN_SU_DUNG.md', 'docs/cac-buoc.md', 'docs/bao-tri.md', 'docs/loi-thuong-gap.md'])
     def test_t8_903_tai_lieu_nhac_chon_bang_moi_sau_phan_tich_lai(self, tep):
         assert 'Phiên có bảng rà soát tạo sau bảng đang dùng' in (ROOT / tep).read_text(encoding='utf-8'), tep
 
@@ -1466,7 +1466,7 @@ class TestC2rvTaiLieu:
 
     def test_rv3_hai_ban_huong_dan_cung_neu_thong_bao_moi(self):
         app = huong_dan.noi_dung('t/p')
-        md = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+        md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         thieu = [(ten, c) for ten, nd in (('ui/core/huong_dan.py', app), ('HUONG_DAN_SU_DUNG.md', md)) for c in CAU if c not in nd]
         assert not thieu, thieu
 

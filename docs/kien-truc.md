@@ -19,7 +19,7 @@ Mục lục
 1. **Dữ liệu đất đai**: Excel của tổ → gộp/lọc/phân loại thửa → sổ theo dõi xác minh chủ và GCN → đơn đăng ký Word.
 2. **Hồ sơ quét**: PDF GCN + CCCD → OCR (GPT qua 9router; Tesseract đang tắt) → bảng rà soát cho người kiểm → báo cáo thu thập theo mẫu Excel, tính lại công thức và kiểm.
 
-Hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md); mục 8 **Hỏi đáp** của file đó cũng là trang **Hỏi đáp** của giao diện (xem [giao-dien.md](giao-dien.md), mục 8). Bộ `docs/` là tài liệu kỹ thuật.
+Hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md); mục 8 **Hỏi đáp** của file đó cũng là trang **Hỏi đáp** của giao diện (xem [giao-dien.md](giao-dien.md), mục 8). Bộ `docs/` là tài liệu kỹ thuật.
 
 Giới hạn của OCR (chỉ hỗ trợ, không xác nhận pháp lý) ghi ở [cac-buoc.md](cac-buoc.md), mục 5.
 
@@ -109,7 +109,7 @@ data/
 ## 5. Cây mã nguồn
 
 ```text
-README.md, HUONG_DAN_SU_DUNG.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
+README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
 chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501): menu 1 cửa sổ đen / 2 ẩn vào khay hệ thống (phần PowerShell nhúng cuối file, nhật ký data/_he_thong/log_giao_dien/khay.log) / 3 thoát; .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
 dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên dịch scripts/ ui/ thành .pyd, kèm Python → dist/ (docs/dong-goi.md); hai .bat dùng python\ của gói nếu có

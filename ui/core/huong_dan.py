@@ -3,7 +3,7 @@ Nội dung trang Hỏi đáp: hướng dẫn chi tiết (nghiệp vụ Scan OCR 
 Viết theo logic đang chạy trong scripts/ và theo tài liệu nghiệp vụ "Hướng dẫn toàn bộ yêu cầu và thuật toán chương trình
 Scan OCR" (bản 10/2026). Chỗ nào chương trình làm khác tài liệu (đã chốt với người dùng sau) thì ghi rõ.
 Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) nuôi trang Hỏi đáp của giao diện và hoi_dap_markdown() — mục 9 ở đây, mục 8 của
-HUONG_DAN_SU_DUNG.md giống từng chữ (test so khớp): sửa HOI_DAP rồi chép Markdown sang HUONG_DAN.
+docs/HUONG_DAN_SU_DUNG.md giống từng chữ (test so khớp): sửa HOI_DAP rồi chép Markdown sang HUONG_DAN.
 MUC (Hướng dẫn chi tiết) khớp nội dung HUONG_DAN mục 1–7: tests/test_tai_lieu_khop_ma.py kiểm mục tương ứng, "Hướng dẫn chi tiết mục N",
 đánh số bước theo giao diện (không có Bước 6), số liệu (thời gian OCR, số ô form) và câu V/W.
 """

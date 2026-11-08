@@ -30,8 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif((ROOT / 'PHIEN_BAN.txt').is_file() or not (ROOT / 'docs').is_dir(),
                                 reason='bản đóng gói không có mã nguồn và docs/')
 
-TAI_LIEU = [ROOT / 'README.md', ROOT / 'HUONG_DAN_SU_DUNG.md'] + sorted((ROOT / 'docs').glob('*.md'))
-HD = ROOT / 'HUONG_DAN_SU_DUNG.md'
+TAI_LIEU = [ROOT / 'README.md'] + sorted((ROOT / 'docs').glob('*.md'))      # docs/ có cả HUONG_DAN_SU_DUNG.md (08/11/2026)
+HD = ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md'
 GD = ROOT / 'docs' / 'giao-dien.md'
 
 
