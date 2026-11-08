@@ -110,8 +110,7 @@ data/
 
 ```text
 README.md, HUONG_DAN_SU_DUNG.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
-chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501); .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
-chay_giao_dien_khay.bat     # như trên nhưng không cửa sổ đen: gọi chay_giao_dien_khay.ps1 (biểu tượng ở khay hệ thống, nhật ký data/_he_thong/log_giao_dien/khay.log)
+chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501): menu 1 cửa sổ đen / 2 ẩn vào khay hệ thống (phần PowerShell nhúng cuối file, nhật ký data/_he_thong/log_giao_dien/khay.log) / 3 thoát; .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
 dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên dịch scripts/ ui/ thành .pyd, kèm Python → dist/ (docs/dong-goi.md); hai .bat dùng python\ của gói nếu có
 ui/

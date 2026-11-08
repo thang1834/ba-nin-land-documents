@@ -254,9 +254,9 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'vàng đậm': '"Ô **vàng đậm**" là màu ô trong ra_soat.xlsx, không phải nhãn',
     'ID dòng': 'tên cột A của ra_soat.xlsx (review.META_COLUMNS), người dùng sửa trong Excel',
     '▸ N vấn đề': 'nhãn mở hàng chip vấn đề trang Rà soát OCR, dựng lúc chạy trong HTML f"<b>{số} vấn đề</b>" (▸ / ▾ là CSS ::before)',
-    'Mở giao diện': 'menu biểu tượng khay hệ thống (chay_giao_dien_khay.ps1, ngoài Streamlit, 08/11/2026)',
-    'Mở nhật ký': 'menu biểu tượng khay hệ thống (chay_giao_dien_khay.ps1)',
-    'Thoát': 'menu biểu tượng khay hệ thống (chay_giao_dien_khay.ps1)',
+    'Mở giao diện': 'menu biểu tượng khay hệ thống (phần PowerShell trong chay_giao_dien.bat, ngoài Streamlit, 08/11/2026)',
+    'Mở nhật ký': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
+    'Thoát': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
 }
 
 

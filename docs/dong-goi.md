@@ -29,7 +29,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 |---|---|
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
-| `.streamlit/config.toml`, `chay_giao_dien.bat`, `chay_giao_dien_khay.bat` + `.ps1` (khay hệ thống), `xuat_ban_do_ngam.bat` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
 | | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
 | | `HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |

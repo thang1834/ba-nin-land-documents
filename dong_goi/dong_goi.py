@@ -54,11 +54,9 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
 # HUONG_DAN_SU_DUNG.md không vào gói: có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
-CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'chay_giao_dien_khay.bat', 'chay_giao_dien_khay.ps1',
-        'xuat_ban_do_ngam.bat', 'chay_giao_dien.command')
+CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command')
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
-CHI_WINDOWS = {'chay_giao_dien.bat', 'chay_giao_dien_khay.bat', 'chay_giao_dien_khay.ps1', 'xuat_ban_do_ngam.bat'}
-CHI_MAC = {'chay_giao_dien.command'}
+CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
 QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py'}
