@@ -76,7 +76,10 @@ Engine OCR (--engine, mặc định config.OCR_ENGINE):
 Tọa độ ô trên ảnh (08/11/2026, ocr/toa_do.py — RapidOCR, PP-OCR của Paddle chạy onnxruntime, phụ thuộc TÙY CHỌN): có thư viện thì mỗi
   trang vừa OCR được tính khung dòng ở luồng nền (không làm chậm LLM) → JSON ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox
   (0–1); trang Rà soát vẽ khung đỏ đúng ô khi bấm ô form, thiếu thì dải ước lượng. --toa-do: chỉ tính tọa độ cho mọi hồ sơ đã OCR của
-  phiên (song song --workers hồ sơ, ~2 s/trang/tiến trình, không gọi LLM, không cần 9router); hồ sơ đã có khung bỏ qua.
+  phiên (song song --workers tiến trình, mỗi tiến trình nhận số lõi / N luồng onnxruntime — máy 16 lõi đo ~0,7–1 trang/s tổng, không gọi LLM,
+  không cần 9router); hồ sơ đã có khung bỏ qua. --toa-do-llm: như trên nhưng hỏi model OCR (combo 9router) hộp của từng ô theo giá trị
+  đã có, một yêu cầu mỗi trang, --workers × config.LLM_PAGE_WORKERS yêu cầu cùng lúc (chờ mạng, nhanh hơn RapidOCR trên máy yếu; tốn hạn
+  mức, ảnh rời máy như OCR; đúng trên GCN mẫu mới + thẻ, GCN mẫu cũ hay sai — toa_do.gan_khung_llm).
 Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn. Một hồ sơ ném lỗi không dừng cả phiên
 (tat-ca, 29/10/2026): dòng ✗, một dòng rà soát "Chưa OCR xong", tong_ket.json ghi 'ho_so_loi'; hồ sơ khác vẫn có bảng + tổng kết, thoát mã 1.
 Tiến trình con bị ngắt (pool vỡ, mọi hồ sơ còn lại cùng rơi) ghi POOL_VO và khuyên giảm --workers thay vì sửa file PDF.
@@ -695,14 +698,21 @@ def _khong_co_anh(*_):
     raise FileNotFoundError('ảnh trang tạm đã xóa')
 
 
-def toa_do_phien(batch_dir, workers=1):
+def toa_do_phien(batch_dir, workers=1, llm=False):
     """--toa-do: tính khung dòng + hộp ô (toa_do.tinh_json) cho mọi JSON hồ sơ của phiên còn thiếu, song song `workers` tiến trình
-    (mỗi tiến trình một model, 1 luồng onnxruntime khi > 1 tiến trình), không gọi LLM. → (số hồ sơ đã tính, số bỏ qua vì đủ, {mã: lỗi})."""
-    if not toa_do.co_rapidocr():
+    (mỗi tiến trình một model, số lõi / workers luồng onnxruntime — 8 tiến trình × 1 luồng đo 08/11/2026 không nhanh hơn 1 tiến trình đủ
+    luồng), không gọi LLM. llm=True (--toa-do-llm): hỏi model OCR hộp từng ô (toa_do.tinh_json_llm), `workers` hồ sơ cùng lúc × LLM_PAGE_WORKERS
+    trang mỗi hồ sơ (luồng, chờ mạng). → (số hồ sơ đã tính, số bỏ qua vì đủ, {mã: lỗi})."""
+    if llm:
+        if not llm_ocr.available_providers():
+            raise SystemExit('✗ --toa-do-llm cần khóa model OCR (NINE_ROUTER_API_KEY / .secrets/khoa_api.env) — như OCR Bước 4')
+    elif not toa_do.co_rapidocr():
         raise SystemExit('✗ --toa-do cần thư viện rapidocr + onnxruntime (pip install rapidocr onnxruntime) — chưa cài trên máy này')
     js = ingest.tim_json_ho_so(batch_dir)
+    trang_ss = max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 4)))
     print(f'\n[1] Tính tọa độ ô trên ảnh cho {len(js)} hồ sơ đã OCR của {batch_dir}'
-          + (f' ({workers} tiến trình song song)' if workers > 1 else '') + ' — không gọi LLM')
+          + (f' — hỏi model OCR, {workers} hồ sơ × {trang_ss} trang cùng lúc (ảnh gửi ra ngoài máy như OCR)' if llm else
+             (f' ({workers} tiến trình song song)' if workers > 1 else '') + ' — không gọi LLM'))
     t0, da, bo, loi = time.time(), 0, 0, {}
 
     def _xong(p, n):
@@ -712,15 +722,24 @@ def toa_do_phien(batch_dir, workers=1):
             print(f'   • [{da + bo + len(loi)}/{len(js)}] {p.parent.name}: {n} trang  ({(time.time() - t0) / 60:.1f} phút)', flush=True)
         else:
             bo += 1
-    if workers <= 1:
+    if llm:                                   # chờ mạng: luồng, mỗi hồ sơ một luồng, trong đó trang_ss trang cùng lúc
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futs = {pool.submit(toa_do.tinh_json_llm, p, None, trang_ss): p for p in js}
+            for f in as_completed(futs):
+                try:
+                    _xong(futs[f], f.result())
+                except Exception as e:  # noqa: BLE001
+                    loi[futs[f].parent.name] = f'{type(e).__name__}: {e}'
+    elif workers <= 1:
         for p in js:
             try:
                 _xong(p, toa_do.tinh_json(p))
             except Exception as e:  # noqa: BLE001
                 loi[p.parent.name] = f'{type(e).__name__}: {e}'
     else:
+        luong = max(1, (os.cpu_count() or workers) // workers)      # chia đều lõi cho các tiến trình (1 luồng/tiến trình chậm gấp 5)
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            futs = {pool.submit(toa_do.tinh_json, p, 1): p for p in js}
+            futs = {pool.submit(toa_do.tinh_json, p, luong): p for p in js}
             for f in as_completed(futs):
                 try:
                     _xong(futs[f], f.result())
@@ -935,6 +954,9 @@ def main():
     parser.add_argument('--toa-do', action='store_true',
                         help='Không OCR lại; tính tọa độ ô trên ảnh (khung dòng RapidOCR, ocr/toa_do.py) cho mọi hồ sơ đã OCR của phiên còn thiếu, '
                              'ghi vào ho_so/<Mã>/<Mã>.json — song song --workers hồ sơ, không gọi LLM; cần pip install rapidocr onnxruntime')
+    parser.add_argument('--toa-do-llm', action='store_true',
+                        help='Như --toa-do nhưng hỏi model OCR (combo 9router) hộp của từng ô theo giá trị đã có — một yêu cầu mỗi trang, --workers hồ sơ '
+                             'cùng lúc, tốn hạn mức, ảnh rời máy như OCR; nhanh hơn RapidOCR trên máy yếu, đúng trên GCN mẫu mới + thẻ')
     parser.add_argument('--che-do', choices=CHE_DO, default='tat-ca',
                         help='tat-ca = một máy làm hết (mặc định). Nhiều máy cùng phiên trên kho Drive (qua chay_tren_kho.py): '
                              'tiep-nhan = một máy tiếp nhận PDF lên kho + khung bảng rà soát; ocr = mỗi máy nhận từng hồ sơ chưa máy nào '
@@ -975,11 +997,11 @@ def main():
         import kho
         if not kho.tren_kho():
             raise SystemExit(f'✗ --che-do {che_do}: phiên nhiều máy chỉ chạy trên kho Drive (qua scripts/chay_tren_kho.py)')
-        if (args.ghi_de and che_do != 'tiep-nhan') or args.chi_tao_ra_soat or args.phan_tich_lai or args.toa_do:
-            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --chi-tao-ra-soat / --phan-tich-lai / --toa-do'
+        if (args.ghi_de and che_do != 'tiep-nhan') or args.chi_tao_ra_soat or args.phan_tich_lai or args.toa_do or args.toa_do_llm:
+            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --chi-tao-ra-soat / --phan-tich-lai / --toa-do / --toa-do-llm'
                              + ('' if che_do == 'tiep-nhan' else ' / --ghi-de (chỉ tiep-nhan dọn được kết quả cũ)'))
-    if args.toa_do:
-        toa_do_phien(td['DOT'], max(1, args.workers))
+    if args.toa_do or args.toa_do_llm:
+        toa_do_phien(td['DOT'], max(1, args.workers), llm=args.toa_do_llm)
         return
     if args.chi_tao_ra_soat:
         target, n = rebuild_ra_soat(td['DOT'])
