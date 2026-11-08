@@ -17,7 +17,7 @@ import dong_goi as dg  # noqa: E402
 def test_chon_file():
     ds = ['scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_thu_song.py', 'ui/app.py', 'tests/test_x.py', 'docs/a.md',
           'README.md', 'data/README.md', 'data/templates/word/Mẫu đất ở.docx', '.streamlit/config.toml', 'chay_giao_dien.bat',
-          'HUONG_DAN_SU_DUNG.md', 'dong_goi/dong_goi.py', 'requirements.txt', 'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
+          'docs/HUONG_DAN_SU_DUNG.md', 'dong_goi/dong_goi.py', 'requirements.txt', 'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
           'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py',
           'scripts/kho_dang_nhap.py', 'ui/views/6_huong_dan.py']
     assert dg.chon_file(ds) == ['.streamlit/config.toml', 'chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx',

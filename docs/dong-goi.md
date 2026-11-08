@@ -4,7 +4,7 @@
 - mã trong `scripts/` và `ui/` được biên dịch bằng **Nuitka** thành `.pyd` (mã máy);
 - gói kèm Python 3.13 và đúng phiên bản thư viện của máy dựng.
 
-Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
+Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
 
 Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7); máy Mac dùng bản đó dựng trên Mac (mục 8).
 
@@ -31,7 +31,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
 | `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
 | | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
-| | `HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
+| | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |

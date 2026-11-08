@@ -1,6 +1,6 @@
 # Kho dữ liệu chung trên Google Drive
 
-Mọi địa bàn dùng chung một kho trên Google Drive (`<tinh>/<phuong>/` như `data/`), mọi bảng nằm trên Google Sheets; chế độ kho bật bằng `KHO_BACKEND=drive`, máy chưa đặt biến này vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`). Tài liệu này là phần kỹ thuật của chế độ kho: lệnh từng bước xem [cac-buoc.md](cac-buoc.md), giao diện xem [giao-dien.md](giao-dien.md), bảo mật và token xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md), lỗi thường gặp xem [loi-thuong-gap.md](loi-thuong-gap.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2c.
+Mọi địa bàn dùng chung một kho trên Google Drive (`<tinh>/<phuong>/` như `data/`), mọi bảng nằm trên Google Sheets; chế độ kho bật bằng `KHO_BACKEND=drive`, máy chưa đặt biến này vẫn làm việc trên `data/` như cũ (`KHO_BACKEND` mặc định `local`). Tài liệu này là phần kỹ thuật của chế độ kho: lệnh từng bước xem [cac-buoc.md](cac-buoc.md), giao diện xem [giao-dien.md](giao-dien.md), bảo mật và token xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md), lỗi thường gặp xem [loi-thuong-gap.md](loi-thuong-gap.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 2c.
 
 Mục lục
 
@@ -636,7 +636,7 @@ Quy tắc chung (đơn vị = tổ / xã, nguồn `dau_vao/ho_so_quet/<đơn v�
 ### 8.7 Sau giai đoạn 6
 
 - Trang Bản đồ đọc bộ, tờ và kết quả Bước 1 từ kho ([giao-dien.md](giao-dien.md) mục 6; `tests/test_bang_kho_loai_b.py` — trang chế độ kho khi `data/` trên máy trống, `config.bo_ban_do_tu`).
-- Hướng dẫn chế độ kho cho người vận hành: [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2c (đăng nhập, khối Kho Drive, tải lên, nhiều máy cùng OCR, bảng chung trên Google Sheet, quy tắc hằng ngày) cùng các dòng lỗi mục 6, bảo mật mục 7.
+- Hướng dẫn chế độ kho cho người vận hành: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 2c (đăng nhập, khối Kho Drive, tải lên, nhiều máy cùng OCR, bảng chung trên Google Sheet, quy tắc hằng ngày) cùng các dòng lỗi mục 6, bảo mật mục 7.
 - Trang Hỏi đáp (Hướng dẫn chi tiết) mục **3b. Kho dữ liệu chung (Google Drive)** cùng nội dung (`tests/test_ui_pages.py` kiểm mỗi mục có đúng một tiêu đề).
 
 ### 8.8 Đọc bản đồ trên kho

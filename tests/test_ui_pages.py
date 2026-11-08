@@ -95,7 +95,7 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
         assert y in kho, y
     for y in ('Tiếp nhận cho nhiều máy', 'Tham gia OCR phiên đang chạy', 'Bảng điều phối', 'Chấm điểm theo bộ chuẩn'):
         assert y not in kho, y                                             # chế độ đã gỡ khỏi giao diện (29/10/2026)
-    md_2c =(ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
+    md_2c =(ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8').split('\n## 2c. ')[1].split('\n## ')[0]
     for dau in ('- **Đang chạy**: ', '- **Chạy xong**: '):                 # chạy bước trên kho: mục 2c và mục 3b cùng câu
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
     hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
@@ -109,7 +109,7 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
               '**Máy quản trị là máy nào, tạo địa bàn mới thế nào?**', 'bieu_mau/_cu_<giờ chạy>/', 'Tách: dòng chưa đạt sang sheet riêng'):
         assert y in hoi_dap, y
     assert all(f'**{q}**' in hoi_dap for _, q, _ in huong_dan.HOI_DAP) and hoi_dap.strip() == huong_dan.hoi_dap_markdown()
-    tai_lieu = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+    tai_lieu = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
     assert hoi_dap.strip() == tai_lieu.split('\n## 8. Hỏi đáp\n')[1].split('\n## ')[0].strip()
     khong = huong_dan.noi_dung('t/p', hoi_dap=False)
     assert '## 9. Hỏi đáp' not in khong and khong == md.split('\n## 9. Hỏi đáp\n')[0]

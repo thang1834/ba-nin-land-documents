@@ -21,7 +21,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 
 - `README.md` — phần cốt lõi: kiến trúc vài dòng, cài đặt / chạy nhanh, bảng trạng thái, số test, mục lục `docs/`.
 - `docs/` — tài liệu kỹ thuật: [kien-truc.md](kien-truc.md) (luồng, cây thư mục, cấu hình, bảng thành phần), [cac-buoc.md](cac-buoc.md) (tham số và quy tắc từng bước, báo cáo ngày, bản đồ DGN), [giao-dien.md](giao-dien.md) (từng trang, thanh bên), [kho-drive.md](kho-drive.md) (kho Google Drive + Sheets), [loi-thuong-gap.md](loi-thuong-gap.md) (bảng lỗi), [bao-mat-luu-tru.md](bao-mat-luu-tru.md), [dong-goi.md](dong-goi.md) (đóng gói phát máy khác), file này.
-- `HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành; `ui/core/huong_dan.py` — trang Hỏi đáp trong giao diện: `HOI_DAP` = mục 8 Hỏi đáp của HUONG_DAN, giống từng chữ (test `test_huong_dan_moi_muc_co_dung_mot_tieu_de`); `MUC` (mục gập *Hướng dẫn chi tiết*) phải khớp nội dung HUONG_DAN mục 1–7 — `tests/test_tai_lieu_khop_ma.py` kiểm mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N", đánh số bước, số liệu (thời gian OCR, số ô form), câu V/W.
+- `docs/HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành (ở gốc kho tới 08/11/2026); `ui/core/huong_dan.py` — trang Hỏi đáp trong giao diện: `HOI_DAP` = mục 8 Hỏi đáp của HUONG_DAN, giống từng chữ (test `test_huong_dan_moi_muc_co_dung_mot_tieu_de`); `MUC` (mục gập *Hướng dẫn chi tiết*) phải khớp nội dung HUONG_DAN mục 1–7 — `tests/test_tai_lieu_khop_ma.py` kiểm mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N", đánh số bước, số liệu (thời gian OCR, số ô form), câu V/W.
 - `--help` của script và docstring đầu file khi thêm/bỏ tham số.
 
 ---

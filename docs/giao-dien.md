@@ -1,6 +1,6 @@
 # Giao diện web cục bộ (Streamlit)
 
-Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) chỉ bind 127.0.0.1:8501. Tám trang gom theo luồng trên thanh bên (chế độ kho thêm trang Quản trị kho cho máy quản trị); giao diện không có bước xử lý riêng mà chỉ dựng lệnh và gọi lại đúng các script dòng lệnh mô tả ở [cac-buoc.md](cac-buoc.md). Chế độ kho (Google Drive) xem [kho-drive.md](kho-drive.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — file này là tài liệu kỹ thuật.
+Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) chỉ bind 127.0.0.1:8501. Tám trang gom theo luồng trên thanh bên (chế độ kho thêm trang Quản trị kho cho máy quản trị); giao diện không có bước xử lý riêng mà chỉ dựng lệnh và gọi lại đúng các script dòng lệnh mô tả ở [cac-buoc.md](cac-buoc.md). Chế độ kho (Google Drive) xem [kho-drive.md](kho-drive.md); hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) — file này là tài liệu kỹ thuật.
 
 Mục lục
 
@@ -382,7 +382,7 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 
 ## 8. Trang Hỏi đáp
 
-- Hướng dẫn cho người vận hành: [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) — mục 8 **Hỏi đáp** (mỗi bước cần gì / ra gì, logic xử lý, chế độ kho, lỗi hay gặp) là trang **Hỏi đáp** của giao diện.
+- Hướng dẫn cho người vận hành: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) — mục 8 **Hỏi đáp** (mỗi bước cần gì / ra gì, logic xử lý, chế độ kho, lỗi hay gặp) là trang **Hỏi đáp** của giao diện.
 - `ui/core/huong_dan.py`: `HOI_DAP` theo nhóm, ô tìm không dấu; Markdown mục 8 dựng từ cùng danh sách, test `test_huong_dan_moi_muc_co_dung_mot_tieu_de` giữ khớp từng chữ.
 - Trang nằm dưới mục **Tài liệu** của thanh bên (file `views/6_huong_dan.py` giữ tên — url `huong_dan`, xem [mục 1](#1-khởi-động-cấu-hình-và-điều-hướng)).
 - Ô *Tìm câu hỏi* (`tim_hoi_dap` — bỏ dấu, chữ thường, mọi từ gõ phải có trong câu hỏi hoặc trả lời).
