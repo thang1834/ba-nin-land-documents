@@ -50,7 +50,7 @@ Giao diện web (khuyến nghị):
 chay_giao_dien.bat
 ```
 
-Menu (08/11/2026): **1** mở trình duyệt, giữ cửa sổ đen (đóng cửa sổ = tắt); **2** ẩn vào khay hệ thống — Streamlit chạy ngầm, biểu tượng ở khay (chuột phải: Mở giao diện / Mở nhật ký / Thoát; Thoát tắt luôn việc đang chạy), nhật ký thay cho cửa sổ đen ở `data/_he_thong/log_giao_dien/khay.log`; **3** thoát. Cả hai cách tự mở trình duyệt khi server lên. Phần khay là PowerShell nhúng trong chính file `.bat` (cmd gọi powershell đọc lại file), không cần thư viện thêm.
+Menu (08/11/2026; mũi tên ↑↓ + Enter, hoặc phím 1–3): **1** mở trình duyệt, giữ cửa sổ đen (đóng cửa sổ = tắt); **2** ẩn vào khay hệ thống — Streamlit chạy ngầm, biểu tượng ở khay (chuột phải: Mở giao diện / Mở nhật ký / Thoát; Thoát tắt luôn việc đang chạy), nhật ký thay cho cửa sổ đen ở `data/_he_thong/log_giao_dien/khay.log`; **3** thoát. Cả hai cách tự mở trình duyệt khi server lên. Phần khay là PowerShell nhúng trong chính file `.bat` (cmd gọi powershell đọc lại file), không cần thư viện thêm.
 
 Dòng lệnh, tối thiểu cho mỗi luồng (`<địa bàn>` = `<tỉnh>/<phường>`, một mã phiên dùng chung các bước của luồng):
 
