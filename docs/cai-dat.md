@@ -20,6 +20,8 @@ pip install -r requirements.txt
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
+Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
+
 ---
 
 ## 2. Công cụ ngoài
