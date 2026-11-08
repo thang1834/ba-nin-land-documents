@@ -98,9 +98,8 @@ def ho_so_json(dot_dir, ma_ho_so):
     return moi if moi.exists() or not cu.exists() else cu
 
 
-def ho_so_pages(json_path):
-    """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
-    (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
+def _doc_json(json_path):
+    """Nội dung ho_so/<mã>.json (đường dẫn hoặc bytes) đã giải mã; {} nếu file thiếu hoặc hỏng."""
     if isinstance(json_path, (bytes, bytearray)):
         noi_dung = bytes(json_path).decode('utf-8', errors='replace')
     else:
@@ -112,6 +111,24 @@ def ho_so_pages(json_path):
         d = json.loads(noi_dung)
     except ValueError:
         return {}
+    return d if isinstance(d, dict) else {}
+
+
+def ho_so_nguon_o(json_path):
+    """{ID dòng: {cột: 'tên file PDF#số trang'}} — trang đã đọc ra mỗi ô (rows[]._fields_src của ho_so/<mã>.json; OCR bằng LLM không có
+    tọa độ, chỉ có file + trang). Trang Rà soát dùng để khung ảnh sang đúng trang khi bấm vào ô của form (08/11/2026). {} nếu thiếu."""
+    out = {}
+    for r in _doc_json(json_path).get('rows', []):
+        if r.get('_id'):
+            out[r['_id']] = {c: f'{s["file"]}#{s["page"]}' for c, s in (r.get('_fields_src') or {}).items()
+                             if isinstance(s, dict) and s.get('file') and s.get('page')}
+    return out
+
+
+def ho_so_pages(json_path):
+    """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
+    (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
+    d = _doc_json(json_path)
     out = {}
     for doc in d.get('documents', []):
         for pg in doc.get('pages', []):

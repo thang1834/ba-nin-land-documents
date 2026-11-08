@@ -306,3 +306,43 @@ def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     assert ng[1:3] == ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất']
     assert len(ng) == 5 and ng[3].startswith('Nhà nước công nhận') and ra_soat.lua_chon('AG', '') == ng == ra_soat.lua_chon('AL', '')
     assert set(ra_soat.COT_CHON) == {'X', 'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.COT_CHON) & set(ra_soat.COT_LOAI_DAT)
+
+
+def test_vi_tri_o_theo_van_ban_ocr():
+    """08/11/2026: bấm ô form → ảnh tới vị trí. OCR LLM không có tọa độ: vị trí dọc ước lượng theo thứ tự dòng văn bản trang (tâm dòng
+    thứ i trong n dòng), trang ưu tiên theo _fields_src rồi GCN trước GT (K: GT trước). Giá trị khớp theo loại cột: số giấy tờ bỏ
+    khoảng cách, tờ/thửa là từ riêng + từ khóa, ngày đủ ngày-tháng-năm hay chỉ năm, diện tích dấu , / ., mã loại đất theo tên."""
+    gcn1 = ('1. Người sử dụng đất:\nÔng Trần Văn Giả, CCCD: 0123 4567 8901\n2. Thông tin thửa đất:\n'
+            'a. Thửa đất số: 12; tờ bản đồ số: 5, b. Diện tích: 3573,2m²,\nc. Loại đất: Đất ở tại nông thôn 400,0m²\n'
+            'e. Địa chỉ: thôn A, xã B\nLục Nam, ngày 13 tháng 03 năm 2025\nAA 000001')
+    gcn2 = 'Số vào sổ cấp Giấy chứng nhận: CN 1959\n12\nONT 12 / 3573.2'
+    gt = 'Số / No.: 012345678901\nHọ và tên / Full name:\nTRẦN VĂN GIẢ\nNgày sinh / Date of birth: 12/05/1970\nGiới tính / Sex: Nam Quốc tịch: Việt Nam'
+    trang = [('g.pdf#1', 'gcn', gcn1), ('g.pdf#2', 'gcn', gcn2), ('t.pdf#1', 'gt', gt)]
+    row = {'C': 'AA 000001', 'D': date(2025, 3, 13), 'E': 'CN 1959', 'H': 'Trần Văn Giả', 'I': '012345678901', 'J': '1970', 'K': 'Nam',
+           'T': '5', 'U': '12', 'X': 'thôn A, xã B', 'Z': 'ONT', 'AA': 400.0, 'AF': 3573.2, 'AB': '', 'AE': None, 'O': 'Lê Thị Không Có'}
+    vt = ra_soat.vi_tri_o(row, trang, {'H': 'g.pdf#1', 'O': 'g.pdf#2', 'AB': 'g.pdf#1'})
+    assert vt['H'] == {'k': 'g.pdf#1', 'y': 0.188, 'dong': 'Ông Trần Văn Giả, CCCD: 0123 4567 8901'}       # dòng 2/8 → (1+.5)/8
+    assert vt['I']['k'] == 'g.pdf#1' and vt['I']['y'] == 0.188              # GCN trước GT, chữ số bỏ khoảng cách
+    assert vt['T']['dong'].startswith('a. Thửa đất số') and vt['U']['dong'] == vt['T']['dong']    # '12' có ở trang 2 nhưng không có từ khóa
+    assert vt['D']['dong'] == 'Lục Nam, ngày 13 tháng 03 năm 2025' and vt['E']['k'] == 'g.pdf#2' and vt['E']['y'] == 0.167
+    assert vt['J'] == {'k': 't.pdf#1', 'y': 0.7, 'dong': 'Ngày sinh / Date of birth: 12/05/1970'}          # chỉ năm
+    assert vt['K']['k'] == 't.pdf#1' and 'Giới tính' in vt['K']['dong']     # 'nam' cũng có trong 'Việt Nam' / 'Lục Nam': từ khóa quyết
+    assert vt['Z']['dong'].startswith('c. Loại đất') and vt['AA']['dong'] == vt['Z']['dong'] and vt['AF']['dong'].startswith('a. Thửa')
+    assert vt['X']['dong'].startswith('e. Địa chỉ') and vt['C']['y'] == 0.938
+    assert vt['O'] == {'k': 'g.pdf#2'} and vt['AB'] == {'k': 'g.pdf#1'}       # không tìm được dòng → chỉ sang trang đã đọc
+    assert 'AE' not in vt and 'AK' not in vt
+    # không có _fields_src (dòng tay / chép), không có văn bản: ô khớp vẫn tìm, ô không khớp bỏ
+    assert ra_soat.vi_tri_o({'H': 'Trần Văn Giả', 'O': 'x'}, trang) == {'H': vt['H']}
+    assert ra_soat.vi_tri_o(row, []) == {} and ra_soat.vi_tri_o(row, [('g.pdf#1', 'gcn', '')]) == {}
+    g = ra_soat._gon
+    assert ra_soat.khop_gia_tri('AA', 3573, g('3573,2m²')) is False and ra_soat.khop_gia_tri('AA', '400', g('400,0m²'))
+    assert ra_soat.khop_gia_tri('D', '2025-03-13', g('13/3/2025')) and not ra_soat.khop_gia_tri('D', 'xx', g('2025'))
+    assert ra_soat.khop_gia_tri('L', 'Thôn Bưởi, Đan Hội, Lục Nam', g('Nơi thường trú: Thôn Bưởi Đan Hội Lục Nam Bắc Giang'))
+    # Trang GCN (quốc hiệu + mục "1."): phần đầu chiếm ~0,3 trang, chữ dày sau đó (0,025/dòng), phần dưới thưa → max với tỉ lệ dòng
+    ds = [(d, g(d)) for d in ('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'Độc lập', 'GIẤY CHỨNG NHẬN', 'QUYỀN SỬ DỤNG ĐẤT',
+                               '1. Người sử dụng đất:', 'Ông A', '2. Thửa đất:', 'a. Thửa đất số: 1', 'b', 'c', 'd', 'e', 'f', 'g',
+                               'h', 'i', 'k', 'Lục Nam, ngày 1 tháng 2 năm 2025', 'AA 1', 'x')]
+    assert ra_soat._y_uoc_luong(ds, 5) == 0.325 and ra_soat._y_uoc_luong(ds, 7) == 0.375 and ra_soat._y_uoc_luong(ds, 2) == 0.125
+    assert ra_soat._y_uoc_luong(ds, 17) == 0.875 and ra_soat._y_uoc_luong(ds, 19) == 0.97       # tỉ lệ dòng lớn hơn; chặn 0,97
+    the = [(d, g(d)) for d in ('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'CĂN CƯỚC', 'Số: 1', 'Họ tên', 'Ngày sinh')]
+    assert ra_soat._y_uoc_luong(the, 4) == 0.9 and ra_soat._y_uoc_luong([('a', 'a'), ('b', 'b')], 0) == 0.25     # thẻ: tỉ lệ dòng
