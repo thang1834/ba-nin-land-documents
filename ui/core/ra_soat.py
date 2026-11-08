@@ -17,7 +17,8 @@ MAU = {'do': '🔴', 'xanh': '🟢', 'vang': '🟡', '': '⚪'}
 
 HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu
 ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **💾** Lưu / **→** Lưu và sang dòng kế. Chip vàng phía trên là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng
-(nhấp đúp khe: về như cũ).
+(nhấp đúp khe: về như cũ). **Bấm vào một ô của form** → khung ảnh sang trang có giá trị đó, phóng tới dải tô vàng quanh dòng ấy (ước lượng theo
+văn bản máy đọc, có thể lệch vài dòng).
 
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
@@ -435,6 +436,131 @@ BO_CUC_JS = """<script>(function(){
    e.preventDefault(); e.stopPropagation(); const d=!R.classList.contains('rs-doi'); R.classList.toggle('rs-doi',d);
    try{localStorage.setItem(KD,d?'1':'0')}catch(e){}},true);
 })();</script>"""
+
+# Bấm vào ô của form → khung ảnh hiện vị trí tương ứng (08/11/2026, người dùng yêu cầu). Trang cha nghe focusin / click trong khung form,
+# đọc chữ cột ở đầu nhãn ô ("H · Họ và tên") rồi gọi hàm __gtddO(cột) mà khung ảnh (iframe cùng origin, image_viewer.JS) đặt lên
+# window của nó — không chạy lại trang. Cài nghe sự kiện một lần cho cửa sổ; khung ảnh dựng lại theo dòng nên tìm iframe mỗi lần.
+TIEU_DIEM_JS = """<script>(function(){
+ if(window.__gtddTieuDiem) return; window.__gtddTieuDiem=true;
+ const o=e=>{const t=e.target; if(!t||!t.closest||!t.closest('[class*="st-key-rs_khung_form"]')) return;
+   const el=t.closest('[data-testid=stElementContainer]'), lb=el&&el.querySelector('[data-testid=stWidgetLabel]');
+   const m=lb&&/^([A-Z]{1,2}) ·/.exec(lb.textContent.trim()); if(!m) return;
+   document.querySelectorAll('iframe').forEach(f=>{try{const w=f.contentWindow; if(w&&w.__gtddO) w.__gtddO(m[1]);}catch(x){}});};
+ document.addEventListener('focusin',o,true); document.addEventListener('click',o,true);
+})();</script>"""
+
+# ---------- vị trí ô trên ảnh trang (08/11/2026) ----------
+# OCR bằng LLM không trả tọa độ; ho_so/<mã>.json chỉ ghi file + trang đã đọc mỗi ô (_fields_src → images.ho_so_nguon_o). Vị trí dọc
+# ƯỚC LƯỢNG theo thứ tự dòng trong văn bản OCR của trang (model chép từ trên xuống: dòng thứ i trong n dòng ≈ i/n chiều cao trang;
+# trang GCN chỉnh theo bố cục — _y_uoc_luong) nên khung ảnh phóng vào một dải gần đúng, không phải ô chính xác. Dòng chọn = dòng có giá trị ô (điểm 2) + từ khóa của cột (điểm 1);
+# trang ưu tiên: trang đã đọc ô (_fields_src), rồi GCN trước GT (K giới tính: GT trước — GCN không ghi).
+NEO_O = {'C': ('so phat hanh', 'seri'), 'D': ('ngay', 'thang'), 'E': ('so vao so',), 'H': ('ong ', 'ba ', 'ho va ten', 'nguoi su dung dat'),
+         'I': ('cccd', 'cmnd', 'dinh danh', 'so / no', 'can cuoc'), 'J': ('ngay sinh', 'sinh nam', 'nam sinh'), 'K': ('gioi tinh',),
+         'L': ('thuong tru', 'dia chi'), 'M': ('nguoi su dung dat',), 'N': ('nguoi su dung dat',),
+         'O': ('bien dong', 'chuyen nhuong', 'thua ke', 'tang cho'), 'P': ('bien dong', 'cccd', 'cmnd'), 'Q': ('bien dong', 'dia chi'),
+         'R': ('bien dong', 'chuyen nhuong', 'thua ke', 'tang cho'), 'T': ('to ban do',), 'V': ('to ban do',), 'U': ('thua dat so', 'thua so'),
+         'W': ('thua dat so', 'thua so'), 'X': ('dia chi thua', 'dia chi'), 'Z': ('loai dat', 'muc dich'), 'AE': ('loai dat', 'muc dich'),
+         'AJ': ('loai dat', 'muc dich'), 'AA': ('dien tich',), 'AF': ('dien tich',), 'AK': ('dien tich',), 'AB': ('nguon goc',),
+         'AG': ('nguon goc',), 'AL': ('nguon goc',), 'AZ': ('cmnd', 'cccd')}
+TEN_LOAI_DAT = {'ONT': 'o tai nong thon', 'ODT': 'o tai do thi', 'CLN': 'cay lau nam', 'LUC': 'trong lua', 'LUK': 'trong lua',
+                'BHK': 'hang nam', 'NTS': 'thuy san', 'RSX': 'rung san xuat', 'DGT': 'giao thong'}
+UU_TIEN_GT = {'K'}
+
+
+def _gon(s):
+    """Bỏ dấu (đ → d), chữ thường, gọn khoảng trắng — để so giá trị ô với dòng văn bản OCR."""
+    s = unicodedata.normalize('NFD', str(s or '')).replace('đ', 'd').replace('Đ', 'D')
+    return re.sub(r'\s+', ' ', ''.join(ch for ch in s if not unicodedata.combining(ch)).lower()).strip()
+
+
+def _ngay_o(v):
+    """(ngày, tháng, năm) của ô ngày: date, 'yyyy-mm-dd', 'dd/mm/yyyy'; chỉ năm → (None, None, năm); khác → None."""
+    if isinstance(v, date):
+        return v.day, v.month, v.year
+    s = str(v or '').strip()
+    if m := re.fullmatch(r'(\d{4})-(\d{1,2})-(\d{1,2})', s):
+        return int(m[3]), int(m[2]), int(m[1])
+    if m := re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{4})', s):
+        return int(m[1]), int(m[2]), int(m[3])
+    return (None, None, int(s)) if re.fullmatch(r'(18|19|20)\d\d', s) else None
+
+
+def khop_gia_tri(c, v, g):
+    """Dòng văn bản OCR đã _gon (`g`) có chứa giá trị `v` của cột `c`? Ngày: đủ ngày + tháng + năm (chỉ năm: năm); diện tích: số với
+    dấu , hoặc . ("400,0m²" khớp 400.0, không khớp 3573,2 với 3573); mã loại đất: mã hoặc tên ("Đất ở tại nông thôn"); mã / số giấy tờ:
+    so chữ số bỏ khoảng cách ("0240 7000 0050" khớp 024070000050), số ngắn (tờ, thửa) phải là từ riêng; chữ: cả chuỗi hoặc ≥ 60 % từ."""
+    if c in review.DATE_COLS:
+        n = _ngay_o(v)
+        if not n or not re.search(rf'(?<!\d){n[2]}(?!\d)', g):
+            return False
+        return n[0] is None or bool(re.search(rf'(?<!\d)0?{n[0]}(?!\d)', g) and re.search(rf'(?<!\d)0?{n[1]}(?!\d)', g))
+    if c in review.NUM_COLS:
+        try:
+            x = float(str(v).replace(',', '.'))
+        except ValueError:
+            return False
+        if x.is_integer():
+            return bool(re.search(rf'(?<![\d.,]){int(x)}(?:[.,]0+)?(?!\d|[.,]\d)', g))
+        a, b = repr(x).split('.')
+        return bool(re.search(rf'(?<![\d.,]){a}[.,]{b}0*(?!\d)', g))
+    gv = _gon(v)
+    if not gv:
+        return False
+    if c in COT_LOAI_DAT:
+        ten = TEN_LOAI_DAT.get(str(v).strip().upper())
+        return bool(ten and ten in g) or bool(re.search(rf'(?<![a-z]){re.escape(gv)}(?![a-z])', g))
+    if c in review.TEXT_COLS:
+        so = re.sub(r'\W+', '', gv)
+        if not so:
+            return False
+        if len(so) < 4:
+            return bool(re.search(rf'(?<!\w){re.escape(so)}(?!\w)', g))
+        return so in re.sub(r'\W+', '', g)
+    if gv in g if len(gv) >= 3 else re.search(rf'(?<!\w){re.escape(gv)}(?!\w)', g):     # chữ ngắn (1–2 ký tự) phải là từ riêng
+        return True
+    tu = [t for t in gv.split() if len(t) >= 2]
+    return len(tu) >= 2 and sum(t in g for t in tu) >= max(2, math.ceil(0.6 * len(tu)))
+
+
+def vi_tri_o(row, trang, nguon=None):
+    """Vị trí ước lượng của mỗi ô dữ liệu trên ảnh trang. trang: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
+    nguon: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng). → {cột: {'k': k, 'y': 0–1 (tâm dải), 'dong': dòng văn bản}};
+    không tìm được dòng mà biết trang → chỉ {'k'}; ô trống và không biết trang → bỏ."""
+    nguon = nguon or {}
+    ks = {k for k, _, _ in trang}
+    dong_trang = [(k, kind, [(d, _gon(d)) for d in (text or '').split('\n') if d.strip()]) for k, kind, text in trang]
+    out = {}
+    for c, _ in review.DATA_COLUMNS:
+        if c.startswith('_'):
+            continue
+        v, neo, tot = row.get(c), NEO_O.get(c, ()), None
+        if v not in ('', None):
+            thu_tu = sorted(dong_trang, key=lambda t: (t[0] != nguon.get(c), (t[1] == 'gt') != (c in UU_TIEN_GT)))
+            for k, _, ds in thu_tu:
+                for i, (d, g) in enumerate(ds):
+                    diem = (2 if khop_gia_tri(c, v, g) else 0) + (1 if any(n in g for n in neo) else 0)
+                    if diem and (tot is None or diem > tot[0]):
+                        tot = (diem, k, _y_uoc_luong(ds, i), d)
+                if tot and tot[0] == 3:
+                    break
+        if tot:
+            out[c] = {'k': tot[1], 'y': tot[2], 'dong': tot[3]}
+        elif nguon.get(c) in ks:
+            out[c] = {'k': nguon[c]}
+    return out
+
+
+def _y_uoc_luong(ds, i):
+    """Tâm dải ước lượng (0–1) của dòng i trong các dòng `ds` (đã _gon) của trang: tỉ lệ dòng (i + 0,5) / n. Trang GCN (quốc hiệu đầu
+    trang và có mục "1. …"): quốc hiệu + tiêu đề + quốc huy chiếm ~0,3 trang mà chỉ vài dòng, các mục 1–3 là chữ dày ngay sau đó
+    (~0,025 trang mỗi dòng), phần dưới (sơ đồ, chữ ký, số seri) thưa → max(0,3 + 0,025·(i − dòng mục 1), tỉ lệ dòng): đo trên GCN thật
+    08/11/2026 dòng tên chủ ~0,33 (tỉ lệ dòng cho 0,24), dòng thửa đất ~0,45, dòng ngày ký ~0,72 (tỉ lệ dòng đúng). Thẻ CCCD: tỉ lệ dòng."""
+    y = (i + 0.5) / len(ds)
+    if any('cong hoa xa hoi' in g for _, g in ds[:2]):
+        muc1 = next((j for j, (_, g) in enumerate(ds) if re.match(r'1\.\s', g)), None)
+        if muc1 is not None and i >= muc1:
+            y = max(y, 0.3 + 0.025 * (i - muc1))
+    return round(min(y, 0.97), 3)
 
 
 def widget_key(col, row_id, mtime):

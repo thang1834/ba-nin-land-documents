@@ -178,7 +178,7 @@ def _jpeg(path_str, mtime, page, rotate, side):
 
 @st.cache_data(max_entries=64, show_spinner=False)
 def _ho_so(json_str, mtime):
-    return images.ho_so_pages(json_str)
+    return images.ho_so_pages(json_str), images.ho_so_nguon_o(json_str)      # (trang: góc, text; trang đã đọc mỗi ô theo ID dòng)
 
 
 @st.cache_data(show_spinner=False)
@@ -203,7 +203,8 @@ def _jpeg_kho(duong_dan, phien_ban, page, rotate, side):
 
 @st.cache_data(max_entries=64, show_spinner=False)
 def _ho_so_kho(duong_dan, phien_ban):
-    return images.ho_so_pages(_ket_noi()[0].doc_bytes(duong_dan))
+    noi_dung = _ket_noi()[0].doc_bytes(duong_dan)          # JSON tải một lần cho cả hai
+    return images.ho_so_pages(noi_dung), images.ho_so_nguon_o(noi_dung)
 
 
 @st.cache_data(ttl=300, max_entries=64, show_spinner='Đang tìm ảnh trang trên kho…')
@@ -212,13 +213,13 @@ def _trang_kho(dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
 
 
 @st.cache_data(max_entries=8, show_spinner='Đang dựng ảnh…')
-def _viewer_html(key, row_id, spec):
+def _viewer_html(key, row_id, spec, vi_tri):
     # spec: tuple((label, kind, k, path PDF, mtime, page, rotate, text, text_focus), …) — rerun cùng dòng không base64 lại; trên kho
-    # path là đường dẫn logic, mtime là phiên bản Drive
+    # path là đường dẫn logic, mtime là phiên bản Drive. vi_tri: ra_soat.vi_tri_o của dòng (bấm ô form → ảnh tới vị trí)
     anh = _jpeg_kho if KHO else _jpeg
     pages = [{'label': a, 'kind': b, 'k': c, 'jpeg': anh(p, m, n, r, image_viewer.SIDE), 'text': t, 'text_focus': f}
              for a, b, c, p, m, n, r, t, f in spec]
-    return image_viewer.render(pages, key, row_id, bien_cao='--rs-cao')
+    return image_viewer.render(pages, key, row_id, bien_cao='--rs-cao', vi_tri=vi_tri)
 
 
 mtime = sheet.phien_ban if KHO else sheet.stat().st_mtime        # nhãn phiên bản của bảng: khóa cache
@@ -312,7 +313,8 @@ row = view[idx]
 
 # ---- thanh trạng thái (tiến độ cả bảng) + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
 f1.markdown(ra_soat.thanh_trang_thai(rows), unsafe_allow_html=True)
-f1.html(ra_soat.BO_CUC_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi bên (mã tĩnh, không dữ liệu); cao 0
+f1.html(ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi bên, bấm ô form → ảnh tới
+# vị trí (mã tĩnh, không dữ liệu); cao 0
 # Chip gọn (thay hộp warning cao) để form + ảnh nằm trọn màn hình. 03/11/2026: một hàng, chip tràn mờ dần ở mép phải; bấm "▸ N vấn đề"
 # (<details>, không cần JS) mở hết, bấm lại thu — lề dưới bù margin-bottom −1rem của khối markdown (trước chip dính khung bên dưới)
 if row['_issues']:
@@ -328,18 +330,20 @@ with right:
     try:                                 # chế độ kho: ảnh trang + JSON hồ sơ tải từ kho — lỗi kho lúc chuyển dòng thì báo, không traceback
         if KHO:
             pages, jtep = _trang_kho(paths.config.DIA_BAN, batch_id, row['_ma_ho_so'], f_gcn, f_gt)
-            hs = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else {}
+            hs, nguon_o = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else ({}, {})
             nguon = [(p['tep'].duong_dan, p['tep'].phien_ban) for p in pages]
         else:
             pages = image_viewer.danh_sach_trang(bdir, {**row, '_file_gcn': f_gcn, '_file_gt': f_gt})
             jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
-            hs = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
+            hs, nguon_o = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
             nguon = [(str(p['path']), p['path'].stat().st_mtime) for p in pages]
         spec = tuple((p['label'], p['kind'], p['k'], duong, nhan, p['page'],
                       hs.get((p['file'], p['page']), {}).get('rotation', 0),
                       hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
                      for p, (duong, nhan) in zip(pages, nguon))
-        html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec)      # không đè module `html` (html.escape ở trên)
+        # Bấm ô của form → ảnh tới vị trí (08/11/2026): trang đã đọc ô theo JSON hồ sơ (dòng tay / chép không có → chỉ theo văn bản)
+        vi_tri = ra_soat.vi_tri_o(row, [(s[2], s[1], s[7]) for s in spec], nguon_o.get(row['_id']))
+        html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec, vi_tri)      # không đè module `html` (html.escape ở trên)
         # Tải trước (07/11/2026): dựng sẵn ảnh của hồ sơ KẾ TIẾP trong danh sách ở luồng nền (chỉ trên máy; cùng hồ sơ thì ảnh đã có)
         # — bấm "Lưu và sang dòng kế" là khung ảnh có ngay. Mỗi hồ sơ chỉ tải trước một lần (nhớ mã trong session).
         ke = ma_ds[ma_ds.index(row['_ma_ho_so']) + 1] if not KHO and row['_ma_ho_so'] in ma_ds[:-1] else None
@@ -348,7 +352,7 @@ with right:
             r_ke = view[theo_ho_so[ke][0]]
             g_ke, t_ke = ra_soat.file_anh(r_ke, rows)
             j_ke = images.ho_so_json(bdir, ke)
-            hs_ke = _ho_so(str(j_ke), j_ke.stat().st_mtime if j_ke.exists() else 0)
+            hs_ke = _ho_so(str(j_ke), j_ke.stat().st_mtime if j_ke.exists() else 0)[0]
             images.tai_truoc([(str(p['path']), p['path'].stat().st_mtime, p['page'],
                                hs_ke.get((p['file'], p['page']), {}).get('rotation', 0), image_viewer.SIDE)
                               for p in image_viewer.danh_sach_trang(bdir, {**r_ke, '_file_gcn': g_ke, '_file_gt': t_ke})])
