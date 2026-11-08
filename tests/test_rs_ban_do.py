@@ -57,7 +57,7 @@ CAN_APPTEST = pytest.mark.skipif(AppTest is None, reason='cần streamlit.testin
 # ======================================================================== từ test_rs_c4b_ban_do.py
 PAGES = ROOT / 'ui' / 'views'
 SRC = (PAGES / '5_ban_do.py').read_text(encoding='utf-8')
-HD = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+HD = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
 GD = (ROOT / 'docs' / 'giao-dien.md').read_text(encoding='utf-8')
 COT = ['STT', 'Mã tờ-thửa', 'Địa chỉ thửa đất', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
        'Địa chỉ thửa đất chi tiết', 'Diện tích', 'Mã loại đất', 'Tên loại đất']
@@ -1477,7 +1477,7 @@ class TestC4Rv:
         ngoại lệ 'Trang Bản đồ … chưa đổi'."""
         from ban_do import doc_dgn
         import inspect
-        hd = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+        hd = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         app = huong_dan.noi_dung('t/p')
         gd = (ROOT / 'docs' / 'giao-dien.md').read_text(encoding='utf-8')
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')

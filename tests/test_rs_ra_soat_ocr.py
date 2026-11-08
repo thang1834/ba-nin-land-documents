@@ -1171,7 +1171,7 @@ class TestC4aRaSoatSo:
         nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng', 'Mở bản xem (Sheet)', chữ Anh cố định của Streamlit (T2-309); không còn 'Làm mới',
         '■ Dừng', '**Bản xem (Sheet)**', và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
         from core import huong_dan
-        md = (ROOT / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
+        md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.noi_dung('t/p'))):
             for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng', 'Mở bản xem (Sheet)', 'Drag and drop files here'):
                 assert y in nd, (ten, y)

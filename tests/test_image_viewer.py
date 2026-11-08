@@ -95,5 +95,5 @@ def test_render_vi_tri_o(tmp_path):
     co = image_viewer.render(pages, 'd/b', 'A#1', vi_tri={'H': {'k': 'a#1', 'y': 0.25, 'dong': 'Ông A </script>'}, 'O': {'k': 'a#1'}})
     assert ',VI_TRI={"H": {"k": "a#1", "y": 0.25, "dong": "Ông A \\u003c/script>"}, "O": {"k": "a#1"}};' in co
     assert 'window.__gtddO=function(c)' in co and '<div id="vet"></div>' in co and "'<mark>'" in co and '#txt mark{' in co
-    assert "typeof v.y!=='number'||(rot[p.k]||0)%180" in co and 'stage.clientHeight/(.5*p.h)' in co
+    assert "if((rot[p.k]||0)%180) return;" in co and 'stage.clientHeight/(.5*p.h)' in co and 'Array.isArray(v.bbox)' in co
     assert ',VI_TRI={};' in image_viewer.render(pages, 'd/b', 'A#1')

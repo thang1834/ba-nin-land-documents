@@ -17,8 +17,8 @@ MAU = {'do': '🔴', 'xanh': '🟢', 'vang': '🟡', '': '⚪'}
 
 HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu
 ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **💾** Lưu / **→** Lưu và sang dòng kế. Chip vàng phía trên là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng
-(nhấp đúp khe: về như cũ). **Bấm vào một ô của form** → khung ảnh sang trang có giá trị đó, phóng tới dải tô vàng quanh dòng ấy (ước lượng theo
-văn bản máy đọc, có thể lệch vài dòng).
+(nhấp đúp khe: về như cũ). **Bấm vào một ô của form** → khung ảnh sang trang có giá trị đó và phóng tới chỗ ấy: **khung đỏ** đúng ô khi máy đã
+tìm được chữ trên ảnh, **dải vàng** ước lượng theo văn bản máy đọc (có thể lệch vài dòng — ô viết tay, hồ sơ chưa tính tọa độ).
 
 **Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
@@ -522,11 +522,13 @@ def khop_gia_tri(c, v, g):
     return len(tu) >= 2 and sum(t in g for t in tu) >= max(2, math.ceil(0.6 * len(tu)))
 
 
-def vi_tri_o(row, trang, nguon=None):
-    """Vị trí ước lượng của mỗi ô dữ liệu trên ảnh trang. trang: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
-    nguon: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng). → {cột: {'k': k, 'y': 0–1 (tâm dải), 'dong': dòng văn bản}};
-    không tìm được dòng mà biết trang → chỉ {'k'}; ô trống và không biết trang → bỏ."""
-    nguon = nguon or {}
+def vi_tri_o(row, trang, nguon=None, khung=None):
+    """Vị trí của mỗi ô dữ liệu trên ảnh trang. trang: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
+    nguon: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng); khung: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.ho_so_khung_o —
+    RapidOCR, 08/11/2026). → {cột: {'k': k, 'y': 0–1 (tâm dải), 'dong': dòng văn bản}} ước lượng theo văn bản; ô có hộp thật thêm
+    'bbox' (k, y theo hộp; 'dong' chỉ giữ khi cùng trang — khung ảnh vẽ khung đỏ thay dải vàng); không tìm được dòng mà biết trang →
+    chỉ {'k'}; ô trống và không biết trang → bỏ."""
+    nguon, khung = nguon or {}, khung or {}
     ks = {k for k, _, _ in trang}
     dong_trang = [(k, kind, [(d, _gon(d)) for d in (text or '').split('\n') if d.strip()]) for k, kind, text in trang]
     out = {}
@@ -547,6 +549,13 @@ def vi_tri_o(row, trang, nguon=None):
             out[c] = {'k': tot[1], 'y': tot[2], 'dong': tot[3]}
         elif nguon.get(c) in ks:
             out[c] = {'k': nguon[c]}
+        h = khung.get(c)
+        if h and h.get('k') in ks and v not in ('', None):
+            b = [round(float(x), 4) for x in h['bbox']]
+            o = out.setdefault(c, {})
+            if o.get('k') != h['k']:
+                o.pop('dong', None)
+            o.update(k=h['k'], bbox=b, y=round((b[1] + b[3]) / 2, 3))
     return out
 
 
