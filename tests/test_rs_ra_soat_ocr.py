@@ -1025,7 +1025,7 @@ class TestC4aRaSoatSo:
         from core import ra_soat
         at = _run()
         h = [e.proto for e in at.get('html') if 'gtdd_rs_trai' in e.proto.body]
-        assert len(h) == 1 and h[0].unsafe_allow_javascript and h[0].body == ra_soat.BO_CUC_JS
+        assert len(h) == 1 and h[0].unsafe_allow_javascript and h[0].body == ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS
         css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
         assert 'var(--rs-trai, calc(40% - .5rem))' in css and 'html.rs-keo iframe { pointer-events: none; }' in css
         assert 'flex-direction: row-reverse' in css and 'right: auto; left: calc(-.5rem - 2px)' in css
@@ -1033,6 +1033,21 @@ class TestC4aRaSoatSo:
         assert 'Math.min(70,Math.max(25' in js and 'localStorage.setItem(K' in js and "'dblclick'" in js and 'window.__gtddBoCuc' in js
         assert "closest('.st-key-rs_doi_ben button')" in js and 'e.stopPropagation()' in js and "localStorage.setItem(KD" in js
         assert 'doi?b.right-ev.clientX' in js
+
+    def test_bam_o_form_anh_toi_vi_tri(self, may):
+        """08/11/2026: bấm vào ô của form → khung ảnh tới vị trí ước lượng. Trang cha: TIEU_DIEM_JS (cùng st.html với BO_CUC_JS) nghe
+        focusin / click trong khung form, đọc chữ cột ở đầu nhãn ô rồi gọi __gtddO(cột) của iframe khung ảnh; khung ảnh nhận VI_TRI
+        (ra_soat.vi_tri_o) — mỗi cột: trang k, y ước lượng, dòng văn bản."""
+        sys.path.insert(0, str(ROOT / 'ui'))
+        from core import ra_soat
+        js = ra_soat.TIEU_DIEM_JS
+        assert 'window.__gtddTieuDiem' in js and "'focusin'" in js and "'click'" in js and 'st-key-rs_khung_form' in js
+        assert '/^([A-Z]{1,2}) ·/' in js and 'w.__gtddO(m[1])' in js and 'stWidgetLabel' in js
+        for name in ('HS1-GCN.pdf', 'HS1-GT.pdf'):          # có bản sao PDF thì khung ảnh mới có trang (và VI_TRI)
+            pdf_gia(may.dot / 'ho_so' / 'HS1' / name)
+        at = _run()
+        khung = next(e.proto for e in at.get('iframe') if 'const PAGES=' in (e.proto.srcdoc or ''))
+        assert ',VI_TRI={' in khung.srcdoc and 'window.__gtddO=function(c)' in khung.srcdoc and 'id="vet"' in khung.srcdoc
 
     def test_gioi_tinh_radio_nam_nu_giu_gia_tri_la(self, may):
         """03/11/2026: K · Giới tính là radio Nam / Nữ. Giá trị viết khác kiểu ('nữ') chọn sẵn đúng ô; giá trị lạ ('Khác') thì chưa chọn và

@@ -128,8 +128,8 @@ ui/
                             #   nhan_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, ket_noi_ocr (máy gọi được model OCR không — khóa ▶ Chạy Bước 4), cau_don_vi (câu dưới các ô Bước 4), build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn; nội dung nút tải log (.txt)
   core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — ⏹ Dừng trang Bản đồ tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
-  core/images.py            # ảnh trang: dựng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, JPEG cạnh ≤ max_side, nhận bytes), số trang, đọc ho_so/<mã>.json (góc xoay, text, text_focus) một lần
-  core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái
+  core/images.py            # ảnh trang: dựng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, JPEG cạnh ≤ max_side, nhận bytes), số trang, đọc ho_so/<mã>.json (góc xoay, text, text_focus; trang đã đọc mỗi ô — ho_so_nguon_o) một lần
+  core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái; bấm ô form → tới dải ước lượng (VI_TRI, __gtddO)
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
   core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)

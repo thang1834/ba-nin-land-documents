@@ -8,6 +8,8 @@ không làm mất; sang dòng khác thì mở trang đầu cùng loại (GCN/GT)
 Ảnh đặt làm nền (background-image) của một <div> thay vì <img> để thanh tải ảnh nổi của Cốc Cốc không đè lên thanh công cụ.
 Lăn chuột phóng theo độ lăn (bàn rê Mac không phóng vọt); bien_cao: khung tự cao vừa cửa sổ trang và báo chiều cao cho trang cha;
 ⤢ Mở rộng (M): iframe phủ kín cửa sổ trình duyệt (không cần quyền Fullscreen như ⛶), bấm lại / Esc để thu.
+Bấm vào ô của form Rà soát (ra_soat.TIEU_DIEM_JS gọi window.__gtddO(cột)): khung sang trang đã đọc ô, phóng quanh dải ước lượng
+(ra_soat.vi_tri_o — theo thứ tự dòng văn bản OCR, không có tọa độ thật), tô dải vàng và dòng trong panel Văn bản (08/11/2026).
 Thuần Python, test bằng pytest.
 """
 
@@ -50,11 +52,13 @@ def _js(o):
     return json.dumps(o, ensure_ascii=False).replace('<', '\\u003c')
 
 
-def render(pages, key, row_id, bien_cao=None):
+def render(pages, key, row_id, bien_cao=None, vi_tri=None):
     """HTML đầy đủ để nhúng vào iframe (ui/trang/nhung.py). pages: [{'label', 'kind', 'k', 'jpeg': bytes, 'text', 'text_focus'}].
     key: chuỗi phân biệt đợt/bảng (khóa sessionStorage); row_id: _id dòng (để biết cùng dòng hay dòng mới).
     bien_cao: tên biến CSS (vd '--rs-cao') — có thì khung tự cao vừa cửa sổ trang (VUA_JS) và ghi chiều cao vào biến đó trên trang cha
-    để khối khác cùng cao (form trang Rà soát); không có thì giữ chiều cao trang đặt."""
+    để khối khác cùng cao (form trang Rà soát); không có thì giữ chiều cao trang đặt.
+    vi_tri: {cột: {'k', 'y', 'dong'}} (ra_soat.vi_tri_o) — trang cha gọi window.__gtddO(cột) khi bấm vào ô của form: khung sang trang k,
+    phóng quanh dải y (ước lượng), tô dải trên ảnh và dòng trong panel Văn bản (08/11/2026)."""
     vua = '<script>const BIEN_CAO=' + _js(bien_cao) + ';' + VUA_JS + '</script>' if bien_cao else ''
     if not pages:
         return CSS + '<div class="empty">Không có ảnh trang.</div>' + vua
@@ -64,7 +68,8 @@ def render(pages, key, row_id, bien_cao=None):
         payload.append({'label': p['label'], 'kind': p['kind'], 'k': p['k'], 'w': w, 'h': h,
                         'text': p.get('text') or '', 'focus': p.get('text_focus') or '',
                         'src': 'data:image/jpeg;base64,' + base64.b64encode(p['jpeg']).decode('ascii')})
-    return CSS + BODY + vua + '<script>const PAGES=' + _js(payload) + ',KEY=' + _js('gtdd_viewer:' + key) + ',ROW=' + _js(row_id) + ';' + JS + '</script>'
+    return (CSS + BODY + vua + '<script>const PAGES=' + _js(payload) + ',KEY=' + _js('gtdd_viewer:' + key) + ',ROW=' + _js(row_id)
+            + ',VI_TRI=' + _js(vi_tri or {}) + ';' + JS + '</script>')
 
 
 CSS = """
@@ -89,6 +94,8 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;font:13px system-
      color:#111;margin:0;padding:8px;white-space:pre-wrap;word-break:break-word;font:12px Consolas,'Cascadia Mono',monospace;border-left:1px solid #999}
 #root.txt #txt{display:block}
 #txt b{color:#b45309}
+#txt mark{background:#fde68a;color:#111}
+#vet{display:none;position:absolute;left:0;right:0;background:rgba(250,204,21,.22);border-top:2px solid #f59e0b;border-bottom:2px solid #f59e0b;pointer-events:none}
 </style>
 """
 
@@ -101,9 +108,9 @@ BODY = """
   <button data-a="rot" title="Xoay 90° (R)">⟳</button><button data-a="txt" title="Văn bản OCR của trang (T)">Văn bản</button>
   <button data-a="mr" title="Mở rộng: phủ kín cửa sổ trình duyệt (M), bấm lại hoặc Esc để thu">⤢</button>
   <button data-a="fs" title="Toàn màn hình (F), Esc để thoát">⛶</button>
-  <span id="hint">bấm vào ảnh rồi: ← → trang · lăn chuột phóng · kéo di · 0 vừa · 1 thật · T văn bản · M mở rộng · F toàn màn hình</span>
+  <span id="hint">bấm ô của form: ảnh tới vị trí (ước lượng) · bấm vào ảnh rồi: ← → trang · lăn chuột phóng · kéo di · 0 vừa · 1 thật · T văn bản · M mở rộng · F toàn màn hình</span>
  </div>
- <div id="stage"><div id="box"><div id="im"></div></div><pre id="txt"></pre></div>
+ <div id="stage"><div id="box"><div id="im"></div><div id="vet"></div></div><pre id="txt"></pre></div>
 </div>
 """
 
@@ -159,9 +166,24 @@ JS = """
  function save(){try{sessionStorage.setItem(KEY,JSON.stringify({row:ROW,i,kind:PAGES[i].kind,s,tx,ty,rot,txt:root.classList.contains('txt'),
    sw:stage.clientWidth,sh:stage.clientHeight}))}catch(e){}}
  function esc(t){return t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+ // dau: ô của form đang chọn (__gtddO) — {k trang, y tâm dải 0–1, dong văn bản}: tô dải vàng trên ảnh (trang k, chưa xoay tay) và
+ // <mark> dòng trong panel Văn bản; sang trang khác dải ẩn, quay lại trang k hiện lại. Dải cao 12 % trang vì y chỉ ước lượng
+ const vet=$('vet'); let dau=null;
+ function vanBan(){const p=PAGES[i]; let t=esc(p.text||'(không có text)'), co=dau&&dau.k===p.k;
+   if(co&&dau.dong){const e=esc(dau.dong); t=t.replace(e,'<mark>'+e+'</mark>');}
+   txt.innerHTML=(p.focus?'<b>★ Đọc lại dòng viết tay:</b>\\n'+esc(p.focus)+'\\n\\n':'')+t;
+   const ve=co&&typeof dau.y==='number'&&!((rot[p.k]||0)%180);
+   vet.style.display=ve?'block':'none'; if(ve){vet.style.top=(dau.y-.06)*p.h+'px'; vet.style.height=.12*p.h+'px';}}
  function show(j,restore){i=(j+PAGES.length)%PAGES.length; const p=PAGES[i]; im.style.backgroundImage=`url("${p.src}")`; lbl.textContent=p.label; lbl.className=p.kind; markKind();
-   txt.innerHTML=(p.focus?'<b>★ Đọc lại dòng viết tay:</b>\\n'+esc(p.focus)+'\\n\\n':'')+esc(p.text||'(không có text)'); layout();
+   vanBan(); layout();
    kt=stage.clientWidth+'x'+stage.clientHeight; if(restore && sameBox()){s=st.s;tx=st.tx;ty=st.ty;apply();} else fit(); save();}
+ // Trang cha gọi khi bấm vào ô của form (ra_soat.TIEU_DIEM_JS): sang trang đã đọc ô, phóng vừa bề ngang (ít nhất thấy nửa trang) quanh
+ // dải ước lượng, tô dải + dòng văn bản; không biết dòng (chỉ 'k') thì chỉ sang trang; trang đang xoay tay thì không phóng
+ window.__gtddO=function(c){const v=VI_TRI[c]; if(!v) return; const j=PAGES.findIndex(p=>p.k===v.k); if(j<0) return;
+   dau={k:v.k,y:v.y,dong:v.dong}; if(j!==i) show(j); else vanBan();
+   const p=PAGES[i]; if(typeof v.y!=='number'||(rot[p.k]||0)%180) return;
+   s=Math.min(3,Math.max(stage.clientWidth/p.w, stage.clientHeight/(.5*p.h))); tx=(stage.clientWidth-p.w*s)/2; ty=stage.clientHeight/2-v.y*p.h*s; apply(); save();
+   const m=txt.querySelector('mark'); if(m&&root.classList.contains('txt')) m.scrollIntoView({block:'center'});};
  function zoomAt(k,mx,my){const ns=Math.min(Math.max(s*k,.05),8); k=ns/s; s=ns; tx=mx-(mx-tx)*k; ty=my-(my-ty)*k; apply(); save();}
  const mid=()=>[stage.clientWidth/2, stage.clientHeight/2];
  const A={prev:()=>show(i-1), next:()=>show(i+1), in:()=>zoomAt(1.25,...mid()), out:()=>zoomAt(.8,...mid()),

@@ -85,3 +85,15 @@ def test_jpeg_nho_va_tai_truoc(tmp_path):
     assert image_viewer.SIDE == 1600
     with pytest.raises(Exception):
         images.jpeg_nho(str(tmp_path / 'khong.pdf'), 1.0, 1, 0, 90)
+
+
+def test_render_vi_tri_o(tmp_path):
+    """08/11/2026: vi_tri (ra_soat.vi_tri_o) nhúng thành VI_TRI; trang cha gọi window.__gtddO(cột) → sang trang, phóng quanh dải y,
+    tô dải #vet và <mark> dòng trong panel Văn bản; không truyền → VI_TRI={}."""
+    jpeg = images.thumb_bytes(_png(tmp_path / 'a.png'), max_side=30)
+    pages = [{'label': 'GCN 1/1', 'kind': 'gcn', 'k': 'a#1', 'jpeg': jpeg, 'text': 'Ông A </script>'}]
+    co = image_viewer.render(pages, 'd/b', 'A#1', vi_tri={'H': {'k': 'a#1', 'y': 0.25, 'dong': 'Ông A </script>'}, 'O': {'k': 'a#1'}})
+    assert ',VI_TRI={"H": {"k": "a#1", "y": 0.25, "dong": "Ông A \\u003c/script>"}, "O": {"k": "a#1"}};' in co
+    assert 'window.__gtddO=function(c)' in co and '<div id="vet"></div>' in co and "'<mark>'" in co and '#txt mark{' in co
+    assert "typeof v.y!=='number'||(rot[p.k]||0)%180" in co and 'stage.clientHeight/(.5*p.h)' in co
+    assert ',VI_TRI={};' in image_viewer.render(pages, 'd/b', 'A#1')
