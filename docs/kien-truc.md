@@ -156,7 +156,7 @@ scripts/
   ocr/don_dkdd.py           # Đơn ĐKĐĐ chưa có GCN (05/11/2026): mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, nhận trang đơn / CCCD theo nội dung, tách trường từ 3 mẫu Word, dòng BIEU 01 (Loại 5), đối chiếu sổ theo dõi, tách PDF
   ocr/validate.py           # Ghép GT ↔ GCN (tên, số giấy tờ, đính chính), dựng dòng người–thửa theo quy định nhập cachnhap (05/11/2026), phân loại; V/W từ T/U; nguồn gốc sổ đỏ/hồng; tiêu chí dòng tô vàng
   ocr/dia_chi.py            # Địa chỉ: X giữ như GCN (goc), mã ĐVHC cấp xã (ma_xa — config.doc_ma_xa: dia_ban.json → DIA_CHI_2_CAP → bảng Việt Yên), địa chỉ người SD hiện tại → 2 cấp mới (hai_cap: config.DIA_CHI_2_CAP, bảng tra ở data/templates/reference)
-  ocr/toa_do.py             # Tọa độ ô trên ảnh (08/11/2026): khung dòng RapidOCR (PP-OCR, onnxruntime, TÙY CHỌN) → khớp giá trị ô theo loại cột → JSON pages[].khung + _fields_src[cột].bbox 0–1; Bước 4 luồng nền, --toa-do, trang Rà soát tính lười
+  ocr/toa_do.py             # Tọa độ ô trên ảnh (08/11/2026): khung dòng RapidOCR (PP-OCR, onnxruntime, TÙY CHỌN) → khớp giá trị ô theo loại cột → JSON pages[].khung + _fields_src[cột].bbox 0–1; Bước 4 luồng nền, --toa-do, trang Rà soát tính lười; đường LLM hỏi hộp theo giá trị (hop_llm, --toa-do-llm)
   ocr/review.py             # Bảng rà soát ra_soat.xlsx: ghi (tô màu hàng đỏ/xanh/vàng, muc_canh_bao), đọc lại (full=True cho web), update_review (ghi lần lượt trong khóa, tên tạm riêng, kiểm mtime lúc nạp)
   ocr/excel_report.py       # Điền sheet BIEU 01 của mẫu (giữ 14 cột công thức, BC/BD chỉ khi I là CCCD), thêm DoiChieu, tính lại bằng LibreOffice, kiểm
   xuat_ban_do.py            # Đọc bản đồ địa chính DGN (MicroStation V8i qua COM) → JSON từng tờ cho trang Bản đồ

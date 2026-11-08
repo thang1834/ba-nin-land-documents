@@ -11,6 +11,11 @@ mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 10
 - gan_khung(ho_so, anh_cua)   → ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox vào dict JSON hồ sơ (gọi từ Bước 4, --toa-do,
                                trang Rà soát tính lười); anh_cua(file, trang, góc) trả ảnh trang
 - co_rapidocr()               → thư viện có hay không (phụ thuộc TÙY CHỌN: rapidocr + onnxruntime; thiếu thì mọi thứ vẫn chạy với ước lượng)
+- hop_llm(ảnh, mục) / gan_khung_llm / tinh_json_llm → đường thứ hai (08/11/2026 tối, người dùng chọn sau khi thử): hỏi model OCR (ocr/llm_ocr,
+  combo 9router) hộp của từng ô theo giá trị đã có, MỘT yêu cầu mỗi trang; đo trên 8 trang thật: GCN mẫu mới + thẻ 19/20 ô trúng tâm (lệch
+  dọc ≤ 1,5 % trang), GCN mẫu cũ 3/7; 5,3 s/trang mỗi yêu cầu nhưng chờ mạng nên gửi song song — dùng cho --toa-do-llm (tính bù phiên cũ
+  nhanh hơn RapidOCR trên máy này), tốn hạn mức 9router, ảnh rời máy như OCR. Hộp LLM ghi 'hop': 'llm' và trang đánh dấu khung = [] +
+  'hop_llm' để gan_khung (RapidOCR) không ghi đè / tính lại.
 
 Model: bộ mặc định của gói rapidocr 3.10 (PP-OCRv6 det small + rec small + cls, nằm sẵn trong wheel ~32 MB — không tải gì lần đầu, nên
 gói Nuitka dong_goi/ chạy ngoại tuyến). Bản latin PP-OCRv3 (Rec.lang_type=LATIN) nhanh hơn 20 % nhưng phải tải thêm 9 MB về thư mục gói
@@ -46,6 +51,7 @@ TU_KHOA = {'C': ('so phat hanh', 'seri'), 'D': ('ngay', 'thang'), 'E': ('so vao 
 TEN_LOAI_DAT = {'ONT': 'o tai nong thon', 'ODT': 'o tai do thi', 'CLN': 'cay lau nam', 'LUC': 'trong lua', 'LUK': 'trong lua',
                 'BHK': 'hang nam', 'NTS': 'thuy san', 'RSX': 'rung san xuat', 'DGT': 'giao thong'}
 DIEM_TOI_THIEU = 0.5                 # RapidOCR text_score: dòng dưới mức này bỏ
+CANH_ANH = 1400                      # cạnh dài ảnh trang đưa vào RapidOCR: đo 08/11/2026 trên GCN thật 2000 px 4,1 s/trang → 1400 px 2,4 s, vẫn khớp đủ ô
 
 _engine = None
 _khoa = threading.RLock()            # khung_dong giữ khóa rồi gọi _lay_engine (cùng luồng) → phải là RLock
@@ -89,6 +95,9 @@ def khung_dong(anh, luong=None):
     [[text, x0, y0, x1, y1, conf], …] tọa độ 0–1 theo (rộng, cao) ảnh, làm tròn 4 chữ số, xếp từ trên xuống; không có chữ → []."""
     import numpy as np
     img = _anh(anh)
+    if max(img.size) > CANH_ANH:                  # ảnh 300 dpi của Bước 4 (~2500 px): thu về CANH_ANH — det chạy nhanh gấp đôi, khung 0–1 không đổi
+        img = img.copy()
+        img.thumbnail((CANH_ANH, CANH_ANH))
     w, h = img.size
     with _khoa:                                   # RapidOCR dùng trạng thái chung trong lúc chạy — một trang một lúc mỗi tiến trình
         kq = _lay_engine(luong)(np.array(img))
@@ -290,7 +299,7 @@ def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM):
     'rotation'); rows[]._fields_src[cột].bbox = tim_khung(...) trên trang đã đọc ô (0–1); cột có giá trị mà không có nguồn (I/J/K/L lấy từ
     thẻ qua merge_cards) → tìm ở mọi trang: GCN trước, GT trước với K / J / I / L; tìm được thì thêm _fields_src[cột] kèm 'tu_khung': True.
     anh_cua(tên file, số trang, góc xoay) → ảnh (PIL / bytes / đường dẫn); ném lỗi → trang đó không có khung (bỏ qua).
-    chi_thieu: trang đã có 'khung' giữ nguyên (chạy lại không tính lại). → số trang vừa tính."""
+    chi_thieu: trang đã có 'khung' giữ nguyên (chạy lại không tính lại); ô đã có hộp LLM ('hop': 'llm') giữ nguyên. → số trang vừa tính."""
     trang = {}
     tinh = 0
     for doc in ho_so.get('documents', []):
@@ -314,6 +323,8 @@ def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM):
             if c.startswith('_') or c in cot_bo or v in ('', None):
                 continue
             s = src.get(c)
+            if isinstance(s, dict) and s.get('hop') == 'llm' and _hop_le(s.get('bbox')):      # hộp do LLM trả (gan_khung_llm): giữ nguyên
+                continue
             if isinstance(s, dict) and s.get('file') and s.get('page') and not s.get('tu_khung'):
                 k = (s['file'], s['page'])
                 s['bbox'] = tim_khung(c, v, trang[k][1]) if k in trang else (s.get('bbox') if _hop_le(s.get('bbox')) else None)
@@ -340,7 +351,6 @@ def thieu_khung(ho_so):
 
 
 # ---------------------------------------------------------------- hồ sơ đã OCR: tính từ bản sao PDF cạnh JSON
-CANH_ANH = 2000                      # cạnh dài ảnh trang đưa vào RapidOCR (max_side_len của model cũng 2000; khung chuẩn hóa 0–1 nên cỡ không ảnh hưởng)
 
 
 def anh_trang_pdf(pdf, trang, goc=0, canh=CANH_ANH):
@@ -363,6 +373,163 @@ def tinh_json(json_path, luong=None, chi_thieu=True):
     if chi_thieu and not thieu_khung(hs):
         return 0
     n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf(p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong)
+    tmp = p.with_suffix('.json.tmp')
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(hs, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+    return n
+
+
+# ---------------------------------------------------------------- đường LLM: hỏi model hộp của từng ô (08/11/2026 tối)
+TEN_O = {'C': 'số phát hành GCN (số seri)', 'D': 'ngày cấp GCN', 'E': 'số vào sổ cấp GCN', 'H': 'họ và tên', 'I': 'số CCCD / định danh',
+         'J': 'ngày sinh', 'K': 'giới tính', 'L': 'địa chỉ thường trú', 'O': 'tên người sử dụng hiện tại (phần biến động)',
+         'P': 'số CCCD người sử dụng hiện tại', 'Q': 'địa chỉ người sử dụng hiện tại', 'T': 'số tờ bản đồ', 'U': 'số thửa đất',
+         'V': 'số tờ bản đồ', 'W': 'số thửa đất', 'X': 'địa chỉ thửa đất', 'Z': 'loại đất', 'AE': 'loại đất', 'AJ': 'loại đất',
+         'AA': 'diện tích', 'AF': 'diện tích', 'AK': 'diện tích', 'AB': 'nguồn gốc sử dụng', 'AG': 'nguồn gốc sử dụng',
+         'AL': 'nguồn gốc sử dụng', 'AZ': 'số CMND trên GCN'}
+PROMPT_HOP = ('Ảnh là một trang giấy tờ đất đai Việt Nam (Giấy chứng nhận quyền sử dụng đất, đơn đăng ký hoặc thẻ căn cước). Với MỖI mục '
+              'dưới đây, tìm trên ảnh dòng chữ có đúng giá trị đó và trả về hộp bao sát phần chữ của GIÁ TRỊ (không gồm nhãn), tọa độ '
+              'chuẩn hóa 0–1000 theo bề ngang (x) và chiều cao (y) của ảnh, gốc ở góc trên bên trái: [x_trái, y_trên, x_phải, y_dưới]. '
+              'Trả về CHỈ một JSON dạng {"mã": [x0, y0, x1, y1], ...}; mục không có trên ảnh thì null, không đoán. Các mục:\n')
+HOP_LLM_TOI_DA_TRANG = 0.6           # hộp LLM cao / rộng quá nửa trang là sai (một ô chỉ một dòng); bỏ
+
+
+def _hop_llm_hop_le(b):
+    """[x0, y0, x1, y1] 0–1000 từ LLM → 0–1 làm tròn 4 chữ số; sai dạng / ngoài trang / to quá → None."""
+    if not (isinstance(b, (list, tuple)) and len(b) == 4):
+        return None
+    try:
+        x0, y0, x1, y1 = (float(v) / 1000 for v in b)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1) or y1 - y0 > HOP_LLM_TOI_DA_TRANG or x1 - x0 > 0.98:
+        return None
+    return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
+
+
+def hop_llm(anh_path, muc, transcribe=None):
+    """Hỏi model OCR hộp của các ô trên ảnh trang `anh_path` (đường dẫn ảnh đã xoay đúng hướng). muc: {khóa: (cột, giá trị)} — khóa tùy ý,
+    duy nhất ("H1", "I2"). → {khóa: [x0, y0, x1, y1] 0–1} chỉ gồm khóa model trả hộp hợp lệ; model lỗi / không trả JSON → {}.
+    transcribe: hàm thay llm_ocr.transcribe (test)."""
+    import json
+    if not muc:
+        return {}
+    if transcribe is None:
+        from ocr import llm_ocr
+        transcribe = llm_ocr.transcribe
+    prompt = PROMPT_HOP + '\n'.join(f'- {k}: {TEN_O.get(c, c)} = "{v}"' for k, (c, v) in muc.items())
+    text, _ = transcribe(str(anh_path), prompt=prompt)
+    m = re.search(r'\{.*\}', text or '', re.S)
+    if not m:
+        return {}
+    try:
+        d = json.loads(m.group(0))
+    except ValueError:
+        return {}
+    out = {}
+    for k in muc:
+        b = _hop_llm_hop_le(d.get(k)) if isinstance(d, dict) else None
+        if b:
+            out[k] = b
+    return out
+
+
+def gan_khung_llm(ho_so, anh_cua, transcribe=None, song_song=4, cot_bo=COT_KHONG_TIM):
+    """Hộp từng ô bằng LLM cho các trang CHƯA có 'khung' của JSON hồ sơ (sửa tại chỗ): mỗi trang MỘT yêu cầu gồm mọi ô cần hỏi — ô có
+    nguồn ở trang đó (_fields_src), và ô có giá trị mà chưa có nguồn (I/J/K/L từ thẻ, X/Z…) hỏi trên mọi trang chưa có khung (trang thẻ
+    trước), trang nào trả hộp trước thì nhận. Ghi _fields_src[cột] = {file, page, bbox, 'hop': 'llm'} (+ 'tu_khung' khi trước không có nguồn);
+    trang đã hỏi đánh dấu khung = [] + 'hop_llm': True (không tính RapidOCR lười nữa). anh_cua(file, trang, góc) → đường dẫn ảnh;
+    `song_song` trang gửi cùng lúc (chờ mạng). → số trang đã hỏi."""
+    from concurrent.futures import ThreadPoolExecutor
+    trang = [(doc, pg) for doc in ho_so.get('documents', []) for pg in doc.get('pages', [])
+             if not isinstance(pg.get('khung'), list)]
+    if not trang:
+        return 0
+    rows = ho_so.get('rows', [])
+    for r in rows:
+        if not isinstance(r.get('_fields_src'), dict):
+            r['_fields_src'] = {}
+    # mục hỏi mỗi trang: khóa "<cột><số dòng>" → (cột, giá trị, dòng, có nguồn ở trang này?)
+    hoi = {}
+    for doc, pg in trang:
+        k_trang = (doc['file'], pg['page'])
+        muc = {}
+        for i, r in enumerate(rows, 1):
+            for c, v in r.items():
+                if c.startswith('_') or c in cot_bo or v in ('', None):
+                    continue
+                s = r['_fields_src'].get(c)
+                if isinstance(s, dict) and s.get('hop') == 'llm' and _hop_le(s.get('bbox')):
+                    continue
+                co_nguon = isinstance(s, dict) and s.get('file') and s.get('page') and not s.get('tu_khung')
+                if co_nguon and (s['file'], s['page']) != k_trang:
+                    continue
+                if not co_nguon and c in KHONG_TIM_KHAC_TRANG:
+                    continue
+                muc[f'{c}{i}'] = (c, v, i - 1, bool(co_nguon))
+        hoi[k_trang] = muc
+
+    anh = {}                                      # ảnh dựng TUẦN TỰ ở luồng gọi: pypdfium2 không an toàn đa luồng (chạy thật 08/11: trang
+    for doc, pg in trang:                         # dựng song song ném lỗi → bị coi là model lỗi); chỉ yêu cầu mạng mới chạy song song
+        k_trang = (doc['file'], pg['page'])
+        if hoi[k_trang]:
+            try:
+                anh[k_trang] = anh_cua(doc['file'], pg['page'], int(pg.get('rotation') or 0))
+            except Exception:  # noqa: BLE001 — ảnh hỏng: trang không có hộp, ô giữ ước lượng
+                anh[k_trang] = None
+
+    def _mot(doc_pg):
+        doc, pg = doc_pg
+        k_trang = (doc['file'], pg['page'])
+        muc = hoi[k_trang]
+        if not muc:
+            return k_trang, {}
+        if anh.get(k_trang) is None:
+            return k_trang, None
+        try:
+            return k_trang, hop_llm(anh[k_trang], {k: (c, v) for k, (c, v, _, _) in muc.items()}, transcribe)
+        except Exception:  # noqa: BLE001 — model lỗi: trang không có hộp, ô giữ ước lượng
+            return k_trang, None
+    with ThreadPoolExecutor(max_workers=max(1, song_song)) as ex:
+        kq = dict(ex.map(_mot, trang))
+    # thẻ trước GCN cho ô chưa có nguồn; trang có nguồn luôn thắng
+    thu_tu = sorted(trang, key=lambda dp: dp[0].get('loai') != 'GT')
+    for doc, pg in thu_tu:
+        k_trang = (doc['file'], pg['page'])
+        hop = kq.get(k_trang)
+        if hop is None:
+            continue
+        pg['khung'], pg['hop_llm'] = [], True
+        for k, b in hop.items():
+            c, _, i, co_nguon = hoi[k_trang][k]
+            src = rows[i]['_fields_src']
+            s = src.get(c)
+            if co_nguon:
+                s.update(bbox=b, hop='llm')
+            elif not (isinstance(s, dict) and s.get('hop') == 'llm' and _hop_le(s.get('bbox'))):
+                src[c] = {'file': doc['file'], 'page': pg['page'], 'bbox': b, 'conf': None, 'tu_khung': True, 'hop': 'llm'}
+    return sum(1 for dp in trang if kq.get((dp[0]['file'], dp[1]['page'])) is not None)
+
+
+def tinh_json_llm(json_path, transcribe=None, song_song=4):
+    """Như tinh_json nhưng hỏi LLM (gan_khung_llm): ảnh trang dựng từ bản sao PDF cạnh JSON vào thư mục tạm, ghi lại qua .tmp.
+    → số trang đã hỏi (0: đã đủ, không ghi)."""
+    import json
+    import os
+    import tempfile
+    p = Path(json_path)
+    with open(p, encoding='utf-8') as f:
+        hs = json.load(f)
+    if not thieu_khung(hs):
+        return 0
+    with tempfile.TemporaryDirectory(prefix='gtdd_hop_') as tam:
+        def anh_cua(f, tr, goc):
+            out = Path(tam) / f'{Path(f).stem}_{tr}.png'
+            anh_trang_pdf(p.parent / f, tr, goc).save(out)
+            return out
+        n = gan_khung_llm(hs, anh_cua, transcribe, song_song)
+    if not n:
+        return 0
     tmp = p.with_suffix('.json.tmp')
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(hs, f, ensure_ascii=False, indent=1)
