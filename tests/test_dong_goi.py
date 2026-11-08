@@ -198,7 +198,7 @@ def test_chon_file_mac():
 
 
 def test_chay_giao_dien_bat_polyglot_cmd_powershell():
-    """chay_giao_dien.bat (08/11/2026) vừa là cmd (menu 1 cửa sổ / 2 khay / 3 thoát) vừa chứa phần PowerShell ẩn vào khay ở cuối,
+    """chay_giao_dien.bat (08/11/2026) vừa là cmd vừa chứa phần PowerShell ở cuối (menu mũi tên 1 cửa sổ / 2 khay / 3 thoát, và ẩn vào khay),
     cmd gọi powershell đọc lại chính file: dòng đầu '<# :' mở chú thích khối PowerShell, phần cmd kết thúc 'exit /b' rồi '#>' đóng —
     phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501."""
     b = (ROOT / 'chay_giao_dien.bat').read_bytes()
@@ -206,7 +206,8 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     t = b.decode('utf-8')
     assert t.count('#>') == 1 and '\r\nexit /b\r\n#>\r\n' in t
     cmd, ps = t.split('\r\n#>\r\n')
-    assert 'choice /c 123' in cmd and 'iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)' in cmd
+    assert 'GTDD_CHE_DO=menu' in cmd and 'GTDD_CHE_DO=khay' in cmd      # menu mũi tên và khay đều là phần PowerShell cuối file
+    assert cmd.count('iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)') == 2 and '[Console]::ReadKey' in ps
     lenh = [ln for ln in t.splitlines() if not ln.startswith(('rem ', '#', '    #'))]
     assert '--server.headless true' in cmd and not any('--server.headless false' in ln for ln in lenh)    # false: streamlit hỏi email
     assert 'NotifyIcon' in ps and ps.count('--server.port 8501') == 1 and '$env:GTDD_PY' in ps
