@@ -197,6 +197,21 @@ def test_chon_file_mac():
     assert (ROOT / 'chay_giao_dien.command').read_bytes().count(b'\r') == 0      # bash trên macOS không chạy file CRLF
 
 
+def test_chay_giao_dien_bat_polyglot_cmd_powershell():
+    """chay_giao_dien.bat (08/11/2026) vừa là cmd (menu 1 cửa sổ / 2 khay / 3 thoát) vừa chứa phần PowerShell ẩn vào khay ở cuối,
+    cmd gọi powershell đọc lại chính file: dòng đầu '<# :' mở chú thích khối PowerShell, phần cmd kết thúc 'exit /b' rồi '#>' đóng —
+    phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501."""
+    b = (ROOT / 'chay_giao_dien.bat').read_bytes()
+    assert not b.startswith(b'\xef\xbb\xbf') and b.startswith(b'<# :') and b'\r\n' in b
+    t = b.decode('utf-8')
+    assert t.count('#>') == 1 and '\r\nexit /b\r\n#>\r\n' in t
+    cmd, ps = t.split('\r\n#>\r\n')
+    assert 'choice /c 123' in cmd and 'iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)' in cmd
+    lenh = [ln for ln in t.splitlines() if not ln.startswith(('rem ', '#', '    #'))]
+    assert '--server.headless true' in cmd and not any('--server.headless false' in ln for ln in lenh)    # false: streamlit hỏi email
+    assert 'NotifyIcon' in ps and ps.count('--server.port 8501') == 1 and '$env:GTDD_PY' in ps
+
+
 def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
     """Dòng dấu dong_goi ghi vào PHIEN_BAN.txt là chữ config tìm; bật thì chế độ kho luôn local — kể cả máy còn KHO_BACKEND=drive
     hay data/cau_hinh.json["kho"] = drive (máy từng cài bản kho Drive)."""
