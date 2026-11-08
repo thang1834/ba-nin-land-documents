@@ -73,6 +73,10 @@ Engine OCR (--engine, mặc định config.OCR_ENGINE):
              nhập): tài khoản 9router mất đăng nhập / khóa sai / hết hạn mức → dừng ✗ trước khi tiếp nhận; lỗi khác chỉ ⚠, vẫn chạy.
              --skip-ocr và --che-do tiep-nhan / tong-hop không kiểm.
   tesseract  chỉ cục bộ, không gửi gì ra ngoài.
+Tọa độ ô trên ảnh (08/11/2026, ocr/toa_do.py — RapidOCR, PP-OCR của Paddle chạy onnxruntime, phụ thuộc TÙY CHỌN): có thư viện thì mỗi
+  trang vừa OCR được tính khung dòng ở luồng nền (không làm chậm LLM) → JSON ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox
+  (0–1); trang Rà soát vẽ khung đỏ đúng ô khi bấm ô form, thiếu thì dải ước lượng. --toa-do: chỉ tính tọa độ cho mọi hồ sơ đã OCR của
+  phiên (song song --workers hồ sơ, ~2 s/trang/tiến trình, không gọi LLM, không cần 9router); hồ sơ đã có khung bỏ qua.
 Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn. Một hồ sơ ném lỗi không dừng cả phiên
 (tat-ca, 29/10/2026): dòng ✗, một dòng rà soát "Chưa OCR xong", tong_ket.json ghi 'ho_so_loi'; hồ sơ khác vẫn có bảng + tổng kết, thoát mã 1.
 Tiến trình con bị ngắt (pool vỡ, mọi hồ sơ còn lại cùng rơi) ghi POOL_VO và khuyên giảm --workers thay vì sửa file PDF.
@@ -111,7 +115,7 @@ import tempfile
 import time
 import unicodedata
 from collections import Counter, deque
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import nullcontext
 from datetime import datetime
@@ -119,7 +123,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from ocr import don_dkdd, extract, ingest, llm_ocr, review, validate  # noqa: E402
+from ocr import don_dkdd, extract, ingest, llm_ocr, review, toa_do, validate  # noqa: E402
 
 
 safe_stem = ingest.safe_stem      # giữ tên cũ cho chỗ gọi trong script này
@@ -223,6 +227,8 @@ def reparse_batch(batch_dir):
             r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
         _loi_note(hs['documents'], rows, issues, theo_don_vi)
         hs.update(people=persons, gt_orphans=orphans, certificate=cert, rows=rows, issues=issues)
+        if not toa_do.thieu_khung(hs):                # khung dòng đã có (Bước 4 / --toa-do): tính lại hộp ô cho dòng mới, không cần model
+            toa_do.gan_khung(hs, _khong_co_anh)
         ghi_json(p, extract.to_jsonable(hs))          # ngắt giữa lúc ghi: bản cũ (văn bản OCR) còn nguyên (RV-6)
         all_rows += rows
         print(f'   • {ma}: {len(rows)} dòng người–thửa; vấn đề: {len(issues)}')
@@ -592,6 +598,8 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     if not skip_ocr:                          # tổng số trang cho dòng "đang đọc… x/y trang" của khung log (ui/core/logview.py)
         print(f'   · {ma}: {sum(e.so_trang or 0 for e in docs["GCN"] + docs["GT"])} trang cần đọc '
               f'({len(docs["GCN"])} file GCN, {len(docs["GT"])} file GT)', flush=True)
+    khung_cho = {}                            # (file, trang) → Future khung dòng RapidOCR (toa_do), tính ở luồng nền song song với LLM
+    nen = ThreadPoolExecutor(max_workers=1) if not skip_ocr and toa_do.co_rapidocr() else None
     with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:          # ảnh trang chỉ để OCR, xóa khi xong hồ sơ
         for loai, e in [(loai, e) for loai in ('GCN', 'GT') for e in docs[loai]]:
             pdf = ho_so_dir / e.duong_dan
@@ -615,6 +623,10 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                 if pr.status == 'loi':
                     stats['trang_chua_ocr'] += 1
                     loi_trang.append(pr.error or '')
+            if nen:
+                for p in pages:
+                    if p.image:
+                        khung_cho[(e.ten_file, p.page)] = nen.submit(_khung_trang, p.image, p.rotation)
             ho_so['documents'].append({
                 'file': e.ten_file, 'loai': loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten,
                 'pages': [{'page': p.page, 'image': Path(p.image).name if p.image else '', 'engine': p.engine, 'status': p.status,
@@ -636,6 +648,14 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                               'thoi_han', 'nguon_goc', 'bien_dong', 'trang', 'issues'):
                         cert[k] += c[k]
                     cert['issues'].append(f'Nhiều file GCN cùng mã ({e.ten_file}): đã gộp ứng viên, kiểm tra lại')
+        if nen:                               # chờ khung của trang cuối trước khi xóa ảnh tạm; trang lỗi → không có khung (ước lượng)
+            nen.shutdown(wait=True)
+            for d in ho_so['documents']:
+                for pg in d['pages']:
+                    f = khung_cho.get((d['file'], pg['page']))
+                    k = f.result() if f else None
+                    if k is not None:
+                        pg['khung'] = k
     if loi_trang:                             # cha (ocr_cac_ho_so) lấy ra trước khi cộng thống kê: cảnh báo dồn dập, câu tổng kết
         print(dong_loi_ho_so(ma, loi_trang, sum(len(d['pages']) for d in ho_so['documents'])), flush=True)
         stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in loi_trang))
@@ -653,8 +673,63 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     stats['giay'] = round(time.time() - t_start, 1)
     ho_so['rows'] = rows
     ho_so['issues'] = issues
+    if khung_cho:                             # hộp từng ô theo khung đã tính (ảnh tạm đã xóa: trang thiếu khung không tính lại)
+        toa_do.gan_khung(ho_so, _khong_co_anh)
     ghi_json(pages_dir / f'{safe_stem(ma)}.json', review.sach_sau(extract.to_jsonable(ho_so)))   # bỏ ký tự điều khiển ngay từ nguồn
     return rows, len(issues), stats
+
+
+def _khung_trang(image_path, rotation):
+    """Khung dòng RapidOCR của ảnh trang đã dựng (xoay như khung ảnh hiển thị); lỗi → None (trang không có khung, giữ ước lượng)."""
+    try:
+        from PIL import Image
+        with Image.open(image_path) as im:
+            img = im.convert('RGB')
+        return toa_do.khung_dong(img.rotate(rotation, expand=True) if rotation else img)
+    except Exception as e:  # noqa: BLE001 — tọa độ chỉ là tiện ích xem ảnh, không làm hồ sơ lỗi
+        print(f'   · {Path(image_path).name}: không tính được khung dòng ({type(e).__name__})', flush=True)
+        return None
+
+
+def _khong_co_anh(*_):
+    raise FileNotFoundError('ảnh trang tạm đã xóa')
+
+
+def toa_do_phien(batch_dir, workers=1):
+    """--toa-do: tính khung dòng + hộp ô (toa_do.tinh_json) cho mọi JSON hồ sơ của phiên còn thiếu, song song `workers` tiến trình
+    (mỗi tiến trình một model, 1 luồng onnxruntime khi > 1 tiến trình), không gọi LLM. → (số hồ sơ đã tính, số bỏ qua vì đủ, {mã: lỗi})."""
+    if not toa_do.co_rapidocr():
+        raise SystemExit('✗ --toa-do cần thư viện rapidocr + onnxruntime (pip install rapidocr onnxruntime) — chưa cài trên máy này')
+    js = ingest.tim_json_ho_so(batch_dir)
+    print(f'\n[1] Tính tọa độ ô trên ảnh cho {len(js)} hồ sơ đã OCR của {batch_dir}'
+          + (f' ({workers} tiến trình song song)' if workers > 1 else '') + ' — không gọi LLM')
+    t0, da, bo, loi = time.time(), 0, 0, {}
+
+    def _xong(p, n):
+        nonlocal da, bo
+        if n:
+            da += 1
+            print(f'   • [{da + bo + len(loi)}/{len(js)}] {p.parent.name}: {n} trang  ({(time.time() - t0) / 60:.1f} phút)', flush=True)
+        else:
+            bo += 1
+    if workers <= 1:
+        for p in js:
+            try:
+                _xong(p, toa_do.tinh_json(p))
+            except Exception as e:  # noqa: BLE001
+                loi[p.parent.name] = f'{type(e).__name__}: {e}'
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futs = {pool.submit(toa_do.tinh_json, p, 1): p for p in js}
+            for f in as_completed(futs):
+                try:
+                    _xong(futs[f], f.result())
+                except Exception as e:  # noqa: BLE001
+                    loi[futs[f].parent.name] = f'{type(e).__name__}: {e}'
+    for ma, e in loi.items():
+        print(f'   ✗ {ma}: {e}', flush=True)
+    print(f'✅ Tọa độ ô: {da} hồ sơ đã tính, {bo} hồ sơ đã có sẵn, {len(loi)} lỗi — {(time.time() - t0) / 60:.1f} phút')
+    return da, bo, loi
 
 
 def _loi_note(documents, rows, issues, theo_don_vi=False):
@@ -857,6 +932,9 @@ def main():
                         help='Không OCR lại; tạo lại ra_soat.xlsx từ JSON của batch đã có (không ghi đè bảng cũ)')
     parser.add_argument('--phan-tich-lai', action='store_true',
                         help='Không OCR lại; phân tích lại từ văn bản đã OCR trong JSON (sau khi sửa quy tắc), ghi lại ho_so/*.json và bảng rà soát mới')
+    parser.add_argument('--toa-do', action='store_true',
+                        help='Không OCR lại; tính tọa độ ô trên ảnh (khung dòng RapidOCR, ocr/toa_do.py) cho mọi hồ sơ đã OCR của phiên còn thiếu, '
+                             'ghi vào ho_so/<Mã>/<Mã>.json — song song --workers hồ sơ, không gọi LLM; cần pip install rapidocr onnxruntime')
     parser.add_argument('--che-do', choices=CHE_DO, default='tat-ca',
                         help='tat-ca = một máy làm hết (mặc định). Nhiều máy cùng phiên trên kho Drive (qua chay_tren_kho.py): '
                              'tiep-nhan = một máy tiếp nhận PDF lên kho + khung bảng rà soát; ocr = mỗi máy nhận từng hồ sơ chưa máy nào '
@@ -897,9 +975,12 @@ def main():
         import kho
         if not kho.tren_kho():
             raise SystemExit(f'✗ --che-do {che_do}: phiên nhiều máy chỉ chạy trên kho Drive (qua scripts/chay_tren_kho.py)')
-        if (args.ghi_de and che_do != 'tiep-nhan') or args.chi_tao_ra_soat or args.phan_tich_lai:
-            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --chi-tao-ra-soat / --phan-tich-lai'
+        if (args.ghi_de and che_do != 'tiep-nhan') or args.chi_tao_ra_soat or args.phan_tich_lai or args.toa_do:
+            raise SystemExit(f'✗ --che-do {che_do} không đi cùng --chi-tao-ra-soat / --phan-tich-lai / --toa-do'
                              + ('' if che_do == 'tiep-nhan' else ' / --ghi-de (chỉ tiep-nhan dọn được kết quả cũ)'))
+    if args.toa_do:
+        toa_do_phien(td['DOT'], max(1, args.workers))
+        return
     if args.chi_tao_ra_soat:
         target, n = rebuild_ra_soat(td['DOT'])
         print(f'✅ Đã tạo lại bảng rà soát {n} dòng: {target}')

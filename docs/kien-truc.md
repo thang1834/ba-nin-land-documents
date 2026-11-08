@@ -128,8 +128,8 @@ ui/
                             #   nhan_buoc, buoc_ke, viec_thuoc (nhận diện việc đang chạy từ argv của runner), loc_dot_theo_luong, ket_noi_ocr (máy gọi được model OCR không — khóa ▶ Chạy Bước 4), cau_don_vi (câu dưới các ô Bước 4), build_argv(0, p) với p['luong'] → --luong, p['don_vi'] → --don-vi
   core/logview.py           # HTML khung log: tô màu, gom dòng Bước 4 theo hồ sơ (<details>), JS nhớ vị trí cuộn; nội dung nút tải log (.txt)
   core/runner.py            # JobRunner: tiến trình con + log trực tiếp + dừng cả cây (taskkill /T; MicroStation ngầm do DCOM sinh không thuộc cây — ⏹ Dừng trang Bản đồ tắt theo PID đã ghi, đóng giao diện giữa lúc đọc thì lượt đọc sau tắt)
-  core/images.py            # ảnh trang: dựng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, JPEG cạnh ≤ max_side, nhận bytes), số trang, đọc ho_so/<mã>.json (góc xoay, text, text_focus; trang đã đọc mỗi ô — ho_so_nguon_o) một lần
-  core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái; bấm ô form → tới dải ước lượng (VI_TRI, __gtddO)
+  core/images.py            # ảnh trang: dựng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, JPEG cạnh ≤ max_side, nhận bytes), số trang, đọc ho_so/<mã>.json (góc xoay, text, text_focus; trang đã đọc mỗi ô — ho_so_nguon_o; hộp thật của ô — ho_so_khung_o, thieu_khung) một lần; tinh_toa_do_nen: tính tọa độ ô ở luồng nền (ocr/toa_do)
+  core/image_viewer.py      # khung xem ảnh HTML+JS: lăn chuột phóng, kéo, ◀ ▶ GCN→GT, xoay, panel văn bản, toàn màn hình, nhớ trạng thái; bấm ô form → khung đỏ đúng ô (bbox) hay dải ước lượng vàng (VI_TRI, __gtddO)
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
   core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
@@ -156,6 +156,7 @@ scripts/
   ocr/don_dkdd.py           # Đơn ĐKĐĐ chưa có GCN (05/11/2026): mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, nhận trang đơn / CCCD theo nội dung, tách trường từ 3 mẫu Word, dòng BIEU 01 (Loại 5), đối chiếu sổ theo dõi, tách PDF
   ocr/validate.py           # Ghép GT ↔ GCN (tên, số giấy tờ, đính chính), dựng dòng người–thửa theo quy định nhập cachnhap (05/11/2026), phân loại; V/W từ T/U; nguồn gốc sổ đỏ/hồng; tiêu chí dòng tô vàng
   ocr/dia_chi.py            # Địa chỉ: X giữ như GCN (goc), mã ĐVHC cấp xã (ma_xa — config.doc_ma_xa: dia_ban.json → DIA_CHI_2_CAP → bảng Việt Yên), địa chỉ người SD hiện tại → 2 cấp mới (hai_cap: config.DIA_CHI_2_CAP, bảng tra ở data/templates/reference)
+  ocr/toa_do.py             # Tọa độ ô trên ảnh (08/11/2026): khung dòng RapidOCR (PP-OCR, onnxruntime, TÙY CHỌN) → khớp giá trị ô theo loại cột → JSON pages[].khung + _fields_src[cột].bbox 0–1; Bước 4 luồng nền, --toa-do, trang Rà soát tính lười
   ocr/review.py             # Bảng rà soát ra_soat.xlsx: ghi (tô màu hàng đỏ/xanh/vàng, muc_canh_bao), đọc lại (full=True cho web), update_review (ghi lần lượt trong khóa, tên tạm riêng, kiểm mtime lúc nạp)
   ocr/excel_report.py       # Điền sheet BIEU 01 của mẫu (giữ 14 cột công thức, BC/BD chỉ khi I là CCCD), thêm DoiChieu, tính lại bằng LibreOffice, kiểm
   xuat_ban_do.py            # Đọc bản đồ địa chính DGN (MicroStation V8i qua COM) → JSON từng tờ cho trang Bản đồ

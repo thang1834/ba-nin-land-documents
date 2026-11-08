@@ -36,6 +36,8 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
 
+**Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Chưa dựng lại gói sau thay đổi này — nếu bước kiểm (`tests/` trên cây đã biên dịch) báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi.
+
 Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
 
 `PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi bốn chỗ:

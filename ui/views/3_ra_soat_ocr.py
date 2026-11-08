@@ -178,7 +178,8 @@ def _jpeg(path_str, mtime, page, rotate, side):
 
 @st.cache_data(max_entries=64, show_spinner=False)
 def _ho_so(json_str, mtime):
-    return images.ho_so_pages(json_str), images.ho_so_nguon_o(json_str)      # (trang: góc, text; trang đã đọc mỗi ô theo ID dòng)
+    # (trang: góc, text; trang đã đọc mỗi ô theo ID dòng; hộp thật của ô theo ID dòng; còn trang chưa tính tọa độ?)
+    return images.ho_so_pages(json_str), images.ho_so_nguon_o(json_str), images.ho_so_khung_o(json_str), images.thieu_khung(json_str)
 
 
 @st.cache_data(show_spinner=False)
@@ -203,8 +204,8 @@ def _jpeg_kho(duong_dan, phien_ban, page, rotate, side):
 
 @st.cache_data(max_entries=64, show_spinner=False)
 def _ho_so_kho(duong_dan, phien_ban):
-    noi_dung = _ket_noi()[0].doc_bytes(duong_dan)          # JSON tải một lần cho cả hai
-    return images.ho_so_pages(noi_dung), images.ho_so_nguon_o(noi_dung)
+    noi_dung = _ket_noi()[0].doc_bytes(duong_dan)          # JSON tải một lần cho cả ba; kho không tính tọa độ (không ghi lên kho)
+    return images.ho_so_pages(noi_dung), images.ho_so_nguon_o(noi_dung), images.ho_so_khung_o(noi_dung), False
 
 
 @st.cache_data(ttl=300, max_entries=64, show_spinner='Đang tìm ảnh trang trên kho…')
@@ -330,19 +331,23 @@ with right:
     try:                                 # chế độ kho: ảnh trang + JSON hồ sơ tải từ kho — lỗi kho lúc chuyển dòng thì báo, không traceback
         if KHO:
             pages, jtep = _trang_kho(paths.config.DIA_BAN, batch_id, row['_ma_ho_so'], f_gcn, f_gt)
-            hs, nguon_o = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else ({}, {})
+            hs, nguon_o, khung_o, thieu_td = _ho_so_kho(jtep.duong_dan, jtep.phien_ban) if jtep else ({}, {}, {}, False)
             nguon = [(p['tep'].duong_dan, p['tep'].phien_ban) for p in pages]
         else:
             pages = image_viewer.danh_sach_trang(bdir, {**row, '_file_gcn': f_gcn, '_file_gt': f_gt})
             jpath = images.ho_so_json(bdir, row['_ma_ho_so'])
-            hs, nguon_o = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
+            hs, nguon_o, khung_o, thieu_td = _ho_so(str(jpath), jpath.stat().st_mtime if jpath.exists() else 0)
             nguon = [(str(p['path']), p['path'].stat().st_mtime) for p in pages]
+            # Hồ sơ OCR trước khi có tọa độ ô (08/11/2026): tính ở luồng nền (RapidOCR ~2 s/trang) rồi ghi lại JSON — lượt xem sau có
+            # khung đỏ; lượt này dải ước lượng. Mỗi (JSON, mtime) một lần; máy không có rapidocr → None, không nhắc
+            if thieu_td:
+                images.tinh_toa_do_nen(str(jpath), jpath.stat().st_mtime)
         spec = tuple((p['label'], p['kind'], p['k'], duong, nhan, p['page'],
                       hs.get((p['file'], p['page']), {}).get('rotation', 0),
                       hs.get((p['file'], p['page']), {}).get('text', ''), hs.get((p['file'], p['page']), {}).get('text_focus', ''))
                      for p, (duong, nhan) in zip(pages, nguon))
         # Bấm ô của form → ảnh tới vị trí (08/11/2026): trang đã đọc ô theo JSON hồ sơ (dòng tay / chép không có → chỉ theo văn bản)
-        vi_tri = ra_soat.vi_tri_o(row, [(s[2], s[1], s[7]) for s in spec], nguon_o.get(row['_id']))
+        vi_tri = ra_soat.vi_tri_o(row, [(s[2], s[1], s[7]) for s in spec], nguon_o.get(row['_id']), khung_o.get(row['_id']))
         html_xem = _viewer_html(f'{batch_id}/{ten_bang}', row['_id'], spec, vi_tri)      # không đè module `html` (html.escape ở trên)
         # Tải trước (07/11/2026): dựng sẵn ảnh của hồ sơ KẾ TIẾP trong danh sách ở luồng nền (chỉ trên máy; cùng hồ sơ thì ảnh đã có)
         # — bấm "Lưu và sang dòng kế" là khung ảnh có ngay. Mỗi hồ sơ chỉ tải trước một lần (nhớ mã trong session).
@@ -352,7 +357,9 @@ with right:
             r_ke = view[theo_ho_so[ke][0]]
             g_ke, t_ke = ra_soat.file_anh(r_ke, rows)
             j_ke = images.ho_so_json(bdir, ke)
-            hs_ke = _ho_so(str(j_ke), j_ke.stat().st_mtime if j_ke.exists() else 0)[0]
+            hs_ke, _, _, thieu_ke = _ho_so(str(j_ke), j_ke.stat().st_mtime if j_ke.exists() else 0)
+            if thieu_ke:                                 # tọa độ ô của hồ sơ kế cũng tính trước ở nền
+                images.tinh_toa_do_nen(str(j_ke), j_ke.stat().st_mtime)
             images.tai_truoc([(str(p['path']), p['path'].stat().st_mtime, p['page'],
                                hs_ke.get((p['file'], p['page']), {}).get('rotation', 0), image_viewer.SIDE)
                               for p in image_viewer.danh_sach_trang(bdir, {**r_ke, '_file_gcn': g_ke, '_file_gt': t_ke})])

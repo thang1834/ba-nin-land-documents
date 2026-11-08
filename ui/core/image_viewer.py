@@ -8,8 +8,9 @@ không làm mất; sang dòng khác thì mở trang đầu cùng loại (GCN/GT)
 Ảnh đặt làm nền (background-image) của một <div> thay vì <img> để thanh tải ảnh nổi của Cốc Cốc không đè lên thanh công cụ.
 Lăn chuột phóng theo độ lăn (bàn rê Mac không phóng vọt); bien_cao: khung tự cao vừa cửa sổ trang và báo chiều cao cho trang cha;
 ⤢ Mở rộng (M): iframe phủ kín cửa sổ trình duyệt (không cần quyền Fullscreen như ⛶), bấm lại / Esc để thu.
-Bấm vào ô của form Rà soát (ra_soat.TIEU_DIEM_JS gọi window.__gtddO(cột)): khung sang trang đã đọc ô, phóng quanh dải ước lượng
-(ra_soat.vi_tri_o — theo thứ tự dòng văn bản OCR, không có tọa độ thật), tô dải vàng và dòng trong panel Văn bản (08/11/2026).
+Bấm vào ô của form Rà soát (ra_soat.TIEU_DIEM_JS gọi window.__gtddO(cột)): khung sang trang đã đọc ô; ô có hộp thật (bbox 0–1 từ
+khung dòng RapidOCR — ocr/toa_do, images.ho_so_khung_o) → vẽ khung đỏ đúng ô và phóng vào đó; không có → phóng quanh dải ước lượng
+(ra_soat.vi_tri_o — theo thứ tự dòng văn bản OCR), tô dải vàng; dòng trong panel Văn bản tô <mark> (08/11/2026).
 Thuần Python, test bằng pytest.
 """
 
@@ -57,8 +58,9 @@ def render(pages, key, row_id, bien_cao=None, vi_tri=None):
     key: chuỗi phân biệt đợt/bảng (khóa sessionStorage); row_id: _id dòng (để biết cùng dòng hay dòng mới).
     bien_cao: tên biến CSS (vd '--rs-cao') — có thì khung tự cao vừa cửa sổ trang (VUA_JS) và ghi chiều cao vào biến đó trên trang cha
     để khối khác cùng cao (form trang Rà soát); không có thì giữ chiều cao trang đặt.
-    vi_tri: {cột: {'k', 'y', 'dong'}} (ra_soat.vi_tri_o) — trang cha gọi window.__gtddO(cột) khi bấm vào ô của form: khung sang trang k,
-    phóng quanh dải y (ước lượng), tô dải trên ảnh và dòng trong panel Văn bản (08/11/2026)."""
+    vi_tri: {cột: {'k', 'y', 'dong', 'bbox'?}} (ra_soat.vi_tri_o) — trang cha gọi window.__gtddO(cột) khi bấm vào ô của form: khung sang
+    trang k; có 'bbox' [x0, y0, x1, y1] (0–1) → khung đỏ đúng ô, phóng vào đó; không → phóng quanh dải y (ước lượng), tô dải vàng; dòng
+    trong panel Văn bản tô <mark> (08/11/2026)."""
     vua = '<script>const BIEN_CAO=' + _js(bien_cao) + ';' + VUA_JS + '</script>' if bien_cao else ''
     if not pages:
         return CSS + '<div class="empty">Không có ảnh trang.</div>' + vua
@@ -96,6 +98,7 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;font:13px system-
 #txt b{color:#b45309}
 #txt mark{background:#fde68a;color:#111}
 #vet{display:none;position:absolute;left:0;right:0;background:rgba(250,204,21,.22);border-top:2px solid #f59e0b;border-bottom:2px solid #f59e0b;pointer-events:none}
+#o{display:none;position:absolute;border:3px solid #dc2626;border-radius:3px;box-shadow:0 0 0 2px rgba(255,255,255,.7);pointer-events:none}
 </style>
 """
 
@@ -108,9 +111,9 @@ BODY = """
   <button data-a="rot" title="Xoay 90° (R)">⟳</button><button data-a="txt" title="Văn bản OCR của trang (T)">Văn bản</button>
   <button data-a="mr" title="Mở rộng: phủ kín cửa sổ trình duyệt (M), bấm lại hoặc Esc để thu">⤢</button>
   <button data-a="fs" title="Toàn màn hình (F), Esc để thoát">⛶</button>
-  <span id="hint">bấm ô của form: ảnh tới vị trí (ước lượng) · bấm vào ảnh rồi: ← → trang · lăn chuột phóng · kéo di · 0 vừa · 1 thật · T văn bản · M mở rộng · F toàn màn hình</span>
+  <span id="hint">bấm ô của form: ảnh tới ô (khung đỏ; dải vàng = ước lượng) · bấm vào ảnh rồi: ← → trang · lăn chuột phóng · kéo di · 0 vừa · 1 thật · T văn bản · M mở rộng · F toàn màn hình</span>
  </div>
- <div id="stage"><div id="box"><div id="im"></div><div id="vet"></div></div><pre id="txt"></pre></div>
+ <div id="stage"><div id="box"><div id="im"></div><div id="vet"></div><div id="o"></div></div><pre id="txt"></pre></div>
 </div>
 """
 
@@ -166,23 +169,31 @@ JS = """
  function save(){try{sessionStorage.setItem(KEY,JSON.stringify({row:ROW,i,kind:PAGES[i].kind,s,tx,ty,rot,txt:root.classList.contains('txt'),
    sw:stage.clientWidth,sh:stage.clientHeight}))}catch(e){}}
  function esc(t){return t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
- // dau: ô của form đang chọn (__gtddO) — {k trang, y tâm dải 0–1, dong văn bản}: tô dải vàng trên ảnh (trang k, chưa xoay tay) và
- // <mark> dòng trong panel Văn bản; sang trang khác dải ẩn, quay lại trang k hiện lại. Dải cao 12 % trang vì y chỉ ước lượng
- const vet=$('vet'); let dau=null;
+ // dau: ô của form đang chọn (__gtddO) — {k trang, y tâm dải 0–1, dong văn bản, b hộp [x0,y0,x1,y1] 0–1 nếu có tọa độ thật}: có hộp →
+ // khung đỏ #o đúng ô (đệm 0,4 % trang); không → dải vàng #vet cao 12 % trang (y chỉ ước lượng); <mark> dòng trong panel Văn bản.
+ // Trang k chưa xoay tay mới vẽ; sang trang khác ẩn, quay lại trang k hiện lại
+ const vet=$('vet'), o=$('o'); let dau=null;
  function vanBan(){const p=PAGES[i]; let t=esc(p.text||'(không có text)'), co=dau&&dau.k===p.k;
    if(co&&dau.dong){const e=esc(dau.dong); t=t.replace(e,'<mark>'+e+'</mark>');}
    txt.innerHTML=(p.focus?'<b>★ Đọc lại dòng viết tay:</b>\\n'+esc(p.focus)+'\\n\\n':'')+t;
-   const ve=co&&typeof dau.y==='number'&&!((rot[p.k]||0)%180);
+   const th=co&&!((rot[p.k]||0)%180), hop=th&&Array.isArray(dau.b), ve=th&&!hop&&typeof dau.y==='number';
+   o.style.display=hop?'block':'none'; if(hop){const b=dau.b,d=.004; o.style.left=(b[0]-d)*p.w+'px'; o.style.top=(b[1]-d)*p.h+'px';
+     o.style.width=(b[2]-b[0]+2*d)*p.w+'px'; o.style.height=(b[3]-b[1]+2*d)*p.h+'px';}
    vet.style.display=ve?'block':'none'; if(ve){vet.style.top=(dau.y-.06)*p.h+'px'; vet.style.height=.12*p.h+'px';}}
  function show(j,restore){i=(j+PAGES.length)%PAGES.length; const p=PAGES[i]; im.style.backgroundImage=`url("${p.src}")`; lbl.textContent=p.label; lbl.className=p.kind; markKind();
    vanBan(); layout();
    kt=stage.clientWidth+'x'+stage.clientHeight; if(restore && sameBox()){s=st.s;tx=st.tx;ty=st.ty;apply();} else fit(); save();}
- // Trang cha gọi khi bấm vào ô của form (ra_soat.TIEU_DIEM_JS): sang trang đã đọc ô, phóng vừa bề ngang (ít nhất thấy nửa trang) quanh
- // dải ước lượng, tô dải + dòng văn bản; không biết dòng (chỉ 'k') thì chỉ sang trang; trang đang xoay tay thì không phóng
+ // Trang cha gọi khi bấm vào ô của form (ra_soat.TIEU_DIEM_JS): sang trang đã đọc ô; có hộp thật (bbox) → phóng vào ô (thấy ít nhất 35 %
+ // bề ngang trang, tối đa ×4, ô ở giữa khung) và vẽ khung đỏ; không → phóng vừa bề ngang (ít nhất thấy nửa trang) quanh dải ước lượng,
+ // tô dải vàng; không biết dòng (chỉ 'k') thì chỉ sang trang; trang đang xoay tay thì không phóng
  window.__gtddO=function(c){const v=VI_TRI[c]; if(!v) return; const j=PAGES.findIndex(p=>p.k===v.k); if(j<0) return;
-   dau={k:v.k,y:v.y,dong:v.dong}; if(j!==i) show(j); else vanBan();
-   const p=PAGES[i]; if(typeof v.y!=='number'||(rot[p.k]||0)%180) return;
-   s=Math.min(3,Math.max(stage.clientWidth/p.w, stage.clientHeight/(.5*p.h))); tx=(stage.clientWidth-p.w*s)/2; ty=stage.clientHeight/2-v.y*p.h*s; apply(); save();
+   dau={k:v.k,y:v.y,dong:v.dong,b:v.bbox}; if(j!==i) show(j); else vanBan();
+   const p=PAGES[i]; if((rot[p.k]||0)%180) return;
+   if(Array.isArray(v.bbox)){const b=v.bbox, cx=(b[0]+b[2])/2, cy=(b[1]+b[3])/2;
+     s=Math.min(4,stage.clientWidth/(Math.max(b[2]-b[0]+.1,.35)*p.w)); tx=stage.clientWidth/2-cx*p.w*s; ty=stage.clientHeight/2-cy*p.h*s;}
+   else if(typeof v.y==='number'){s=Math.min(3,Math.max(stage.clientWidth/p.w, stage.clientHeight/(.5*p.h))); tx=(stage.clientWidth-p.w*s)/2; ty=stage.clientHeight/2-v.y*p.h*s;}
+   else return;
+   apply(); save();
    const m=txt.querySelector('mark'); if(m&&root.classList.contains('txt')) m.scrollIntoView({block:'center'});};
  function zoomAt(k,mx,my){const ns=Math.min(Math.max(s*k,.05),8); k=ns/s; s=ns; tx=mx-(mx-tx)*k; ty=my-(my-ty)*k; apply(); save();}
  const mid=()=>[stage.clientWidth/2, stage.clientHeight/2];
