@@ -67,9 +67,9 @@ def _ho_so(m, ma, can_kiem, hoan_tat=True):
 
 def test_trang_trong_va_may_chu_tat(m, monkeypatch):
     at = _run()
-    assert any(i.value.startswith('Máy chủ tiếp nhận chưa chạy') for i in at.info)
+    assert any('Máy chủ tiếp nhận chưa chạy' in x.value for x in at.markdown)             # thẻ kết nối: chấm xám + câu trạng thái
     assert not at.button(key='tn_mo_phien').disabled and not any(b.key == 'tn_dong_phien' for b in at.button)
-    assert any(i.value.startswith('Chưa có hồ sơ nào hôm nay') for i in at.info)
+    assert any('Chưa có hồ sơ nào hôm nay' in x.value for x in at.markdown)
     # bấm Mở nhận hồ sơ: ba bước (tường lửa, máy chủ, phiên) giả — hiện kết quả từng bước sau rerun
     monkeypatch.setattr(m.TN, 'bat_dau_nhan', lambda: [('Tường lửa', True, 'đã mở'), ('Máy chủ', False, 'không lên')])
     at.button(key='tn_mo_phien').click().run()
@@ -81,9 +81,10 @@ def test_trang_trong_va_may_chu_tat(m, monkeypatch):
     monkeypatch.setattr(m.TN, 'phien', lambda: {'mo': True, 'pin': '123456', 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2})
     monkeypatch.setattr(m.TN, 'thiet_bi', lambda: [{'id': 'a1', 'ten': 'Máy A', 'ip': '10.0.0.5', 'lan_cuoi': '2026-11-09T08:30:00', 'con_han': True, 'thu_hoi': False}])
     at = _run()
-    assert any('Đang nhận hồ sơ' in s.value for s in at.success)
-    assert any('tn-pin-so' in x.value and '123456' in x.value for x in at.markdown)      # PIN cỡ lớn dưới dòng trạng thái
-    assert not any(b.key == 'tn_mo_phien' for b in at.button) and any(e.label.startswith('Điện thoại đang ghép nối (1)') for e in at.expander)
+    assert any('Đang nhận hồ sơ' in x.value and 'tn-dot' in x.value for x in at.markdown)
+    assert any('tn-pin' in x.value and ''.join(f'<span>{c}</span>' for c in '123456') in x.value and 'tn-buoc' in x.value
+               for x in at.markdown)                                                       # PIN 6 ô số + 3 bước đánh số
+    assert not any(b.key == 'tn_mo_phien' for b in at.button) and any('Điện thoại đang ghép nối (1)' in x.value for x in at.markdown)
     assert any(b.key == 'tn_thu_hoi_a1' for b in at.button)
 
 
@@ -93,7 +94,10 @@ def test_bang_can_kiem_khoa_nut_roi_chuyen_va_chay_buoc_4(m, monkeypatch):
     assert [x.value for x in at.metric][:4] == ['1', '1', '0', '1']
     assert at.button(key='tn_chuyen').disabled
     assert any('cần kiểm mã' in c.value for c in at.caption)
-    assert at.session_state['tn_bang'] is not None                        # bảng có trên trang
+    # danh sách + khung chi tiết: hồ sơ cần kiểm mở sẵn, lý do cần kiểm, ô Mã hồ sơ trống (CHUARO không điền sẵn)
+    hs1 = m.kho.liet_ke_ngay(date.today())[0]
+    assert at.session_state['tn_chon'] == hs1['id'] and any(b.key == f'tn_chon_{hs1["id"]}' for b in at.button)
+    assert any('tn-ly-do' in x.value for x in at.markdown) and at.text_input(key=f'tn_ma_{hs1["id"]}').value == ''
     # thêm hồ sơ mã chắc → chuyển được (hồ sơ cần kiểm để lại)
     hs2 = _ho_so(m, 'AA 00118474', False)
     RUNNER = importlib.import_module('core.runner')
@@ -127,3 +131,24 @@ def test_sua_ma_thang_file_khi_may_chu_tat(m):
     rows = TN.bang(TN.ho_so_ngay(date.today()))
     assert rows[0]['ma'] == 'AB 123456' and rows[0]['trang_thai'] == 'Chờ chuyển' and rows[0]['can_kiem'] is False
     assert TN.dau_vet(date.today())[1] > 0 and TN.cac_ngay() == [date.today().isoformat()]
+
+
+def test_sua_ma_trong_khung_chi_tiet_roi_sang_ho_so_can_kiem_ke(m):
+    """Lưu mã ở form khung chi tiết (Enter / Lưu mã): ghi mã tay, hết cần kiểm, tự chọn hồ sơ cần kiểm kế tiếp; lọc Cần kiểm mã."""
+    a = _ho_so(m, None, True)
+    b = _ho_so(m, 'AA 00118474', True)
+    at = _run()
+    dau = at.session_state['tn_chon']
+    con_lai = b['id'] if dau == a['id'] else a['id']
+    at.text_input(key=f'tn_ma_{dau}').input('AB 123456')
+    at.button(key='tn_luu_ma').click().run()
+    assert not at.exception, at.exception
+    hs = m.kho.doc(dau)
+    assert hs['ma'] == 'AB 123456' and hs['can_kiem'] is False and hs['ma_nguon'] == 'tay_giao_dien'
+    assert at.session_state['tn_chon'] == con_lai
+    at.segmented_control(key='tn_loc').set_value('can_kiem').run()
+    assert not at.exception, at.exception
+    assert [x.key for x in at.button if str(x.key).startswith('tn_chon_')] == [f'tn_chon_{con_lai}']
+    at.text_input(key=f'tn_ma_{con_lai}').input('khong co so')
+    at.button(key='tn_luu_ma').click().run()
+    assert any('chữ số' in e.value for e in at.error) and m.kho.doc(con_lai)['can_kiem'] is True
