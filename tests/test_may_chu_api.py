@@ -26,7 +26,8 @@ def may_chu(dia_ban_tam, monkeypatch):
     cfg = dia_ban_tam
     cfg.luu_thon(['An Đức', 'Chợ Sa'])
     cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)                       # cau_hinh.json của cây tạm: máy chủ đọc địa bàn từ đó
-    monkeypatch.setattr(G, 'goi_y_ma', lambda jpeg, luong=2, dong=None: ('AA 00118474', False, ['AA 00118474']))
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: {'ma': 'AA 00118474', 'can_kiem': False, 'ung_vien': ['AA 00118474'],
+                                                                      'ly_do': '', 'phieu': {}})
     app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='192.168.1.9', root_mau=cfg.PROJECT_ROOT)
     return app
 
