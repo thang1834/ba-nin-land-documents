@@ -906,7 +906,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
     dd = _dia_ban_gia(cfg, tmp_path)
     at = _run('9_tien_do.py')
-    bang_db = at.dataframe[6].value.iloc[0]          # thứ tự theo cây tab: Mọi địa bàn là tab cuối                  # str(DataFrame) cắt bớt cột: đọc từng ô
+    bang_db = at.dataframe[3].value.iloc[0]          # thứ tự theo cây tab: Mọi địa bàn là tab cuối                  # str(DataFrame) cắt bớt cột: đọc từng ô
     # thửa Bước 1; Đã thu GCN / sổ chỉ tính sheet THEO DÕI (danh sách phân loại ban đầu), sheet HỒ SƠ OCR tách cột riêng (07/11/2026)
     assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == '110 — 70 có chủ / 40 cần quy chủ' and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
     assert bang_db['Ngoài phân loại (HỒ SƠ OCR)'] == '1 thửa, 1 đã thu GCN' and bang_db['Dòng đã kiểm'] == '5/7 (71 %)'
@@ -915,7 +915,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert next(m.delta for m in at.metric if m.label == 'Thửa Bước 1') == 'còn 40 cần quy chủ'   # 09/11/2026: tính cả UBND
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
     assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
-    bang_thon = str(at.dataframe[4].value)
+    bang_thon = str(at.dataframe[1].value)
     assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
     viec = [m.value for m in at.markdown if m.value.startswith('- **')]
     assert len(viec) == 3 and all('.py' not in v and 'python' not in v for v in viec)
@@ -929,22 +929,18 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert [t.label for t in at.tabs] == ['Quy chủ và phân loại', 'Hồ sơ OCR theo thôn', 'Theo thời gian', 'Mọi địa bàn']
     assert [p.text for p in at.get('progress')] == ['Quy chủ: 13/40 (32 %)', 'Hồ sơ đã nộp: 2/70 (3 %)', 'OCR hồ sơ: 6/6 (100 %)',
                                                     'Rà soát OCR: 5/7 (71 %)']
-    # theo thôn và tờ bản đồ (09/11/2026): bảng thôn (tờ gán ở thon.json), ô chọn thôn lọc bảng tờ
-    th = at.dataframe[1].value
+    # theo thôn và tờ bản đồ (09/11/2026): một bảng thôn (tờ gán ở thon.json) st.table rộng cả trang, cột số trước cột tờ; tối 09/11 bỏ
+    # bảng theo tờ + ô chọn thôn (td_thon_to) và bảng Ngoài phân loại (HỒ SƠ OCR) — chỉ còn 4 dataframe trên trang
+    th = at.table[0].value
     assert th['Thôn'].tolist() == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and th['Tờ 2 cấp (sau quy đổi)'].tolist() == ['1, 3', '2', '', '4-6']
     assert th['Tờ 3 cấp (trước quy đổi)'].tolist() == ['Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']   # trước quy đổi (09/11/2026)
-    assert list(th.iloc[0][['Thửa', 'Còn quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [30, 8, 0, 1, 21]
-    assert at.dataframe[2].value['Tờ 2 cấp'].tolist() == ['1', '2', '3', '4', '5', '6']
-    assert at.dataframe[2].value['Tờ 3 cấp (xã cũ)'].tolist()[0] == 'Cũ A: 11'
-    at.selectbox(key='td_thon_to').set_value('An Đức').run()
-    assert not at.exception and at.dataframe[2].value['Tờ 2 cấp'].tolist() == ['1', '3']
-    at.selectbox(key='td_thon_to').set_value('(tất cả)').run()
-    assert at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1'] and at.dataframe[3].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
-    assert at.dataframe[3].value['Tờ 3 cấp (xã cũ)'].tolist() == ['Cũ B: 99']
-    # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / còn quy chủ
+    assert list(th.iloc[0][['Thửa', 'Chưa quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [30, 8, 0, 1, 21]
+    assert len(at.dataframe) == 4 and len(at.table) == 1 and not any(s.key == 'td_thon_to' for s in at.selectbox)
+    assert not any(m.value.startswith('###### Ngoài phân loại') for m in at.markdown)
+    # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / chưa quy chủ
     pl = at.dataframe[0].value
     assert list(pl['Nhóm']) == ['Đất ở', 'Đất nông nghiệp', 'Đất UBND', 'Đất khác', 'Tổng']
-    assert list(pl.iloc[4][['Thửa', 'Có chủ', 'Cần quy chủ', 'Đã quy chủ', 'Còn quy chủ']]) == [110, 70, 40, 13, 27]
+    assert list(pl.iloc[4][['Thửa', 'Có chủ', 'Cần quy chủ', 'Đã quy chủ', 'Chưa quy chủ']]) == [110, 70, 40, 13, 27]
     assert any(m.value == '##### Phân loại Bước 1' for m in at.markdown)
     assert any(c.value.startswith('Mới có một mốc') and 'dòng đã kiểm 4' in c.value for c in at.caption)
     moc = TD.doc_moc(dd)
