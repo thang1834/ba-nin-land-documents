@@ -907,7 +907,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert next(m.delta for m in at.metric if m.label == 'Thửa Bước 1') == 'còn 40 cần quy chủ'   # 09/11/2026: tính cả UBND
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
     assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
-    bang_thon = str(at.dataframe[1].value)
+    bang_thon = str(at.dataframe[2].value)
     assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
     viec = [m.value for m in at.markdown if m.value.startswith('- **')]
     assert len(viec) == 3 and all('.py' not in v and 'python' not in v for v in viec)
@@ -916,13 +916,18 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     tieu_de = [m.value for m in at.markdown if m.value.startswith('**')]
     assert tieu_de[:3] == ['**Hồ sơ OCR mới** — cộng dồn 7 hồ sơ', '**Lần xuất báo cáo Bước 5** — cộng dồn 2 lần',
                            '**Thửa phân loại Bước 1** — cộng dồn 110 thửa']
-    assert len(at.get('vega_lite_chart')) == 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
+    assert len(at.get('vega_lite_chart')) == 1 + 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
+    # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / còn quy chủ
+    pl = at.dataframe[1].value
+    assert list(pl['Nhóm']) == ['Đất ở', 'Đất nông nghiệp', 'Đất UBND', 'Đất khác', 'Tổng']
+    assert list(pl.iloc[4][['Thửa', 'Có chủ', 'Cần quy chủ', 'Đã quy chủ', 'Còn quy chủ']]) == [110, 70, 40, 13, 27]
+    assert any(m.value == '##### Phân loại Bước 1' for m in at.markdown)
     assert any(c.value.startswith('Mới có một mốc') and 'dòng đã kiểm 4' in c.value for c in at.caption)
     moc = TD.doc_moc(dd)
     assert len(moc) == 1 and moc[0][1]['tong']['da_kiem'] == 4
     at.segmented_control(key='td_ky').set_value('thang').run()
     assert not at.exception, at.exception
-    assert any(m.value == '#### Theo tháng' for m in at.markdown) and len(at.get('vega_lite_chart')) == 8
+    assert any(m.value == '#### Theo tháng' for m in at.markdown) and len(at.get('vega_lite_chart')) == 9
     # bảng rà soát đổi ngoài trang → ↻ Đọc lại (hoặc lượt sau, dấu vết mtime đổi) ra số mới; mốc hôm nay không chụp lại trong phiên
     _ra_soat(dd['DOT_DIR'] / 'ocr_cho_sa' / 'ra_soat.xlsx', [TD.DA_KIEM, TD.CHUA_KIEM])
     next(b for b in at.button if b.label == '↻ Đọc lại').click().run()
