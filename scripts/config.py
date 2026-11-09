@@ -423,7 +423,10 @@ def chuan_to(v):
 
 def doc_day_to(chuoi):
     """Chuỗi tờ bản đồ người gõ ("232, 234-236; 240") → ['232', '234', '235', '236', '240'] (bỏ trùng, giữ thứ tự; dãy a-b chỉ với số,
-    tối đa 500 tờ). Không phải chuỗi / trống → []. Phần không đọc được → ValueError nêu phần đó."""
+    tối đa 500 tờ). Danh sách (ô chọn nhiều của hộp sửa thôn, 09/11/2026) đọc như chuỗi nối bằng dấu phẩy — phần tử "234-236" vẫn là
+    dãy. Không phải chuỗi / danh sách, trống → []. Phần không đọc được → ValueError nêu phần đó."""
+    if isinstance(chuoi, (list, tuple)):
+        chuoi = ', '.join(str(x) for x in chuoi)
     if not isinstance(chuoi, str) or not chuoi.strip():
         return []
     out = []
