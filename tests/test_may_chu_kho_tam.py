@@ -144,8 +144,7 @@ def test_chuyen_dung_pdf_ten_chuan_va_buoc_4_thay_mot_ho_so(kho, dia_ban_tam):
     hs = chuyen.chuyen_vao_ho_so_quet(kho, hs['id'], dd)
     assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
     d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
-    assert sorted(p.name for p in (d / '_anh_da_ghep').iterdir()) == ['GCN 1.jpg', 'GCN 2.jpg', 'GT 1.jpg']
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']   # không chép ảnh gốc (_anh_da_ghep)
     from pypdf import PdfReader
     assert len(PdfReader(d / 'AA 00118474 - GCN.pdf').pages) == 2 and len(PdfReader(d / 'AA 00118474 - GT.pdf').pages) == 1
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
@@ -184,3 +183,38 @@ def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
     with pytest.raises(kho_tam.SaiTrangThai, match='đã chuyển'):
         kho.dat_ma(hs2['id'], 'AA 1', 'giao_dien')
     assert hs4['id']        # hồ sơ hs4 vẫn chờ
+
+
+def test_dot_a_trung_ma_trong_ngay_va_phien_ban_bia(kho):
+    """Đợt A (09/11/2026): hai hồ sơ cùng ngày máy đọc cùng mã → cả hai cần kiểm 'trung_ngay'; kết quả OCR của bìa cũ (bia_rev cũ) bị bỏ
+    khi bìa đã đổi (chụp lại / xóa trang GCN 1); mã sửa tay xóa lý do kiểm."""
+    a = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _, a, _ = _them(kho, a['id'], 'GCN', 'op-a00000000001')
+    assert a['bia_rev'] == 1
+    a = kho.ghi_goi_y(a['id'], 'AA 00118474', False, ['AA 00118474'], ly_do='', bia_rev=1)
+    assert a['ma'] == 'AA 00118474' and a['can_kiem'] is False and a['ly_do_kiem'] == ''
+    b = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, b['id'], 'GCN', 'op-b00000000001')
+    b = kho.ghi_goi_y(b['id'], 'aa 00118474', False, ['AA 00118474'])
+    assert b['can_kiem'] is True and b['ly_do_kiem'] == 'trung_ngay'
+    a = kho.doc(a['id'])
+    assert a['can_kiem'] is True and a['ly_do_kiem'] == 'trung_ngay' and a['su_kien'][-1]['loai'] == 'trung_ngay'
+    # sửa tay hồ sơ b → hết cần kiểm, lý do trống; hồ sơ a vẫn được đánh dấu để người kiểm xem
+    b = kho.dat_ma(b['id'], 'AB 123456', 'giao_dien')
+    assert b['can_kiem'] is False and b['ly_do_kiem'] == ''
+    # chụp lại trang GCN 1 → bia_rev tăng, kết quả OCR gửi với bia_rev cũ bị bỏ, kết quả đúng bìa mới được ghi
+    t1 = next(t for t in a['trang'] if t['loai'] == 'GCN' and t['stt'] == 1)
+    _, a, _ = _them(kho, a['id'], 'GCN', 'op-a00000000002', mau='black', thay=t1['id'])
+    assert a['bia_rev'] == 2
+    a = kho.ghi_goi_y(a['id'], 'ZZ 999999', False, ['ZZ 999999'], bia_rev=1)
+    assert a['ma'] == 'AA 00118474' and a['ma_goi_y'] == 'AA 00118474'
+    a = kho.ghi_goi_y(a['id'], 'ZZ 999999', False, ['ZZ 999999'], bia_rev=2)
+    assert a['ma'] == 'ZZ 999999' and a['can_kiem'] is False
+    # thêm GCN 2 không đổi bìa; xóa GCN 1 thì GCN 2 thành bìa → bia_rev tăng
+    t2, a, _ = _them(kho, a['id'], 'GCN', 'op-a00000000003')
+    assert a['bia_rev'] == 2
+    a = kho.xoa_trang(a['id'], next(t['id'] for t in a['trang'] if t['loai'] == 'GCN' and t['stt'] == 1))
+    assert a['bia_rev'] == 3 and a['trang'][0]['id'] == t2['id'] and a['trang'][0]['stt'] == 1
+    # lý do không đọc được tự điền khi không có mã
+    assert kho.ghi_goi_y(a['id'], None, True, [])['ly_do_kiem'] == 'khong_doc_duoc'
+    assert kho.ghi_goi_y(a['id'], None, True, [], ly_do='trang_noi_dung')['ly_do_kiem'] == 'trang_noi_dung'

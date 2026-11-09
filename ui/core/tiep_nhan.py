@@ -214,7 +214,9 @@ def bang(ds):
         so = {l: sum(1 for t in h.get('trang', []) if t['loai'] == l) for l in KT.LOAI}
         ghi = (h.get('chuyen') or {}).get('ly_do') or ''
         if h.get('can_kiem') and h.get('trang_thai') != KT.DA_CHUYEN:
-            ghi = ('Mã máy đọc chưa chắc — đối chiếu ảnh bìa rồi sửa' if h.get('ma_goi_y') else 'Không đọc được mã — gõ mã từ ảnh bìa') + (f'; {ghi}' if ghi else '')
+            from may_chu import goi_y_ma
+            ly = goi_y_ma.TEN_LY_DO.get(h.get('ly_do_kiem') or '', '')
+            ghi = (ly or ('Mã máy đọc chưa chắc — đối chiếu ảnh bìa rồi sửa' if h.get('ma_goi_y') else 'Không đọc được mã — gõ mã từ ảnh bìa')) + (f'; {ghi}' if ghi else '')
         out.append({'id': h['id'], 'gio': str(h.get('tao_luc', ''))[11:16], 'thon': h.get('thon', ''),
                     'thiet_bi': (h.get('thiet_bi') or {}).get('ten', ''), 'ma': h.get('ma') or '', 'ma_goi_y': h.get('ma_goi_y') or '',
                     'can_kiem': bool(h.get('can_kiem')) and h.get('trang_thai') != KT.DA_CHUYEN, 'GCN': so['GCN'], 'GT': so['GT'],

@@ -138,6 +138,16 @@ class KhoTam:
         return ho_so
 
     @staticmethod
+    def _bia(ho_so):
+        """Dấu vết trang GCN 1 (sha256) — đổi khi chụp mới / chụp lại / xóa trang đầu; None khi chưa có."""
+        return next((t['sha256'] for t in ho_so.get('trang', []) if t['loai'] == 'GCN' and t['stt'] == 1), None)
+
+    def _cap_nhat_bia(self, ho_so, bia_cu):
+        """Trang GCN 1 đổi → bia_rev + 1: kết quả OCR của bìa cũ (ghi_goi_y với bia_rev cũ) bị bỏ, không đè mã của bìa mới."""
+        if self._bia(ho_so) != bia_cu:
+            ho_so['bia_rev'] = int(ho_so.get('bia_rev', 0)) + 1
+
+    @staticmethod
     def _kiem_rev(ho_so, rev):
         if rev is not None and int(rev) != int(ho_so.get('rev', 0)):
             raise RevCu('Hồ sơ vừa được sửa ở nơi khác — tải lại rồi làm tiếp')
@@ -157,6 +167,7 @@ class KhoTam:
                      'thiet_bi': {'id': thiet_bi.get('id', ''), 'ten': thiet_bi.get('ten', '')},
                      'tao_luc': _gio(luc), 'cap_nhat_luc': _gio(luc), 'rev': 0, 'trang_thai': DANG_CHUP,
                      'ma': None, 'ma_goi_y': None, 'can_kiem': None, 'ma_ung_vien': [], 'ma_diem': None, 'ma_nguon': None,
+                     'ly_do_kiem': '', 'bia_rev': 0,
                      'trang': [], 'op': {}, 'chuyen': None, 'su_kien': []}
             return self._luu(ho_so, 'tao', {'thon': ho_so['thon']}, luc)
 
@@ -173,6 +184,7 @@ class KhoTam:
             if ho_so['trang_thai'] != DANG_CHUP:
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không nhận thêm trang')
             d = self.thu_muc(ho_so_id)
+            bia_cu = self._bia(ho_so)
             if thay:
                 cu = self.trang_cua(ho_so, thay)
                 self._dua_vao_xoa(d, cu)
@@ -197,6 +209,7 @@ class KhoTam:
             ho_so['trang'].append(trang)
             ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
             ho_so['op'][op] = trang['id']
+            self._cap_nhat_bia(ho_so, bia_cu)
             self._luu(ho_so, 'trang', {'loai': loai, 'stt': stt, 'thay': thay}, luc)
             return trang, ho_so, True
 
@@ -217,10 +230,12 @@ class KhoTam:
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không bỏ trang được')
             trang = self.trang_cua(ho_so, trang_id)
             d = self.thu_muc(ho_so_id)
+            bia_cu = self._bia(ho_so)
             self._dua_vao_xoa(d, trang)
             ho_so['trang'] = [t for t in ho_so['trang'] if t['id'] != trang_id]
             ho_so['op'] = {k: v for k, v in ho_so['op'].items() if v != trang_id}
             self._danh_lai_stt(d, ho_so, trang['loai'])
+            self._cap_nhat_bia(ho_so, bia_cu)
             return self._luu(ho_so, 'xoa_trang', {'loai': trang['loai'], 'stt': trang['stt']}, luc)
 
     def _danh_lai_stt(self, d, ho_so, loai):
@@ -237,17 +252,40 @@ class KhoTam:
             if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
                 os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
 
-    def ghi_goi_y(self, ho_so_id, ma, can_kiem, ung_vien, diem=None, luc=None):
-        """Kết quả RapidOCR cho trang GCN đầu: đặt mã nếu chưa có mã do tay đặt; luôn ghi ma_goi_y / ứng viên."""
+    def ghi_goi_y(self, ho_so_id, ma, can_kiem, ung_vien, diem=None, luc=None, ly_do='', bia_rev=None):
+        """Kết quả RapidOCR cho trang GCN đầu: đặt mã nếu chưa có mã do tay đặt; luôn ghi ma_goi_y / ứng viên / ly_do_kiem.
+        bia_rev (đợt A): số bìa lúc gửi OCR — bìa đã đổi trong lúc OCR chạy (chụp lại / xóa trang đầu) thì bỏ kết quả, trả hồ sơ nguyên.
+        Mã OCR trùng với hồ sơ khác trong ngày (chưa hủy / chưa chuyển) → cả hai cần kiểm, lý do 'trung_ngay'."""
         with self._khoa:
             ho_so = self.doc(ho_so_id)
+            if bia_rev is not None and int(bia_rev) != int(ho_so.get('bia_rev', 0)):
+                return ho_so
             ho_so['ma_goi_y'], ho_so['ma_ung_vien'], ho_so['ma_diem'] = ma, list(ung_vien or []), diem
+            ho_so['ly_do_kiem'] = ly_do or ('khong_doc_duoc' if not ma else '')
             if ho_so['ma_nguon'] not in ('tay_dien_thoai', 'tay_giao_dien') and ho_so['trang_thai'] in (DANG_CHUP, CHO_CHUYEN):
                 ma_sach = ingest.ma_tu_thu_muc(ma) if ma else ''
                 ho_so['ma'] = ma_sach or None
                 ho_so['can_kiem'] = bool(can_kiem) or not ma_sach
                 ho_so['ma_nguon'] = 'rapidocr' if ma_sach else None
-            return self._luu(ho_so, 'goi_y_ma', {'ma': ma, 'can_kiem': bool(can_kiem), 'ung_vien': list(ung_vien or [])}, luc)
+                if ma_sach:
+                    self._danh_dau_trung_ngay(ho_so, ma_sach, luc)
+            return self._luu(ho_so, 'goi_y_ma', {'ma': ma, 'can_kiem': bool(ho_so['can_kiem']), 'ung_vien': list(ung_vien or []),
+                                                 'ly_do': ho_so['ly_do_kiem']}, luc)
+
+    def _danh_dau_trung_ngay(self, ho_so, ma, luc=None):
+        """Hồ sơ khác cùng ngày có cùng mã (không phân biệt hoa thường), chưa hủy / chưa chuyển → cả hai can_kiem, ly_do 'trung_ngay'
+        (như smartdoc hạ mã tự đọc trùng trong lô xuống "gợi ý"); hồ sơ kia chỉ bị đánh dấu khi mã của nó do máy đọc."""
+        khoa = config.khoa_ma_ho_so(ma)
+        trung = False
+        for h in self.liet_ke_ngay(self.ngay_cua(ho_so['id'])):
+            if h['id'] == ho_so['id'] or not h.get('ma') or h.get('trang_thai') in (HUY, DA_CHUYEN) or config.khoa_ma_ho_so(h['ma']) != khoa:
+                continue
+            trung = True
+            if h.get('ma_nguon') == 'rapidocr' and not h.get('can_kiem'):
+                h['can_kiem'], h['ly_do_kiem'] = True, 'trung_ngay'
+                self._luu(h, 'trung_ngay', {'voi': ho_so['id'], 'ma': ma}, luc)
+        if trung:
+            ho_so['can_kiem'], ho_so['ly_do_kiem'] = True, 'trung_ngay'
 
     def dat_ma(self, ho_so_id, ma, boi, rev=None, luc=None):
         """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.ma_tu_thu_muc (ValueError nếu không dùng được làm thư mục);
@@ -261,7 +299,7 @@ class KhoTam:
             if ho_so['trang_thai'] in (DA_CHUYEN, HUY):
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — đổi mã theo quy tắc của thư mục quét')
             cu = ho_so['ma']
-            ho_so['ma'], ho_so['can_kiem'], ho_so['ma_nguon'] = ma_sach, False, f'tay_{boi}'
+            ho_so['ma'], ho_so['can_kiem'], ho_so['ma_nguon'], ho_so['ly_do_kiem'] = ma_sach, False, f'tay_{boi}', ''
             if ho_so['trang_thai'] in (TRUNG, LOI_CHUYEN):
                 ho_so['trang_thai'] = CHO_CHUYEN
             return self._luu(ho_so, 'sua_ma', {'tu': cu, 'den': ma_sach, 'boi': boi}, luc)

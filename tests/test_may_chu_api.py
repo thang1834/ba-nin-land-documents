@@ -26,7 +26,8 @@ def may_chu(dia_ban_tam, monkeypatch):
     cfg = dia_ban_tam
     cfg.luu_thon(['An Đức', 'Chợ Sa'])
     cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)                       # cau_hinh.json của cây tạm: máy chủ đọc địa bàn từ đó
-    monkeypatch.setattr(G, 'goi_y_ma', lambda jpeg, luong=2, dong=None: ('AA 00118474', False, ['AA 00118474']))
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: {'ma': 'AA 00118474', 'can_kiem': False, 'ung_vien': ['AA 00118474'],
+                                                                      'ly_do': '', 'phieu': {}})
     app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='192.168.1.9', root_mau=cfg.PROJECT_ROOT)
     return app
 
@@ -144,7 +145,7 @@ def test_hoan_tat_khong_ghi_ho_so_quet_roi_quan_tri_chuyen(dien_thoai, dia_ban_t
     r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/chuyen', headers=H)
     assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen'
     d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
     assert set(ingest.phan_tich_nguon(files)[0]) == {'AA 00118474'}
     # hồ sơ thứ hai cùng mã → trùng; quản trị sửa mã → chuyển được
