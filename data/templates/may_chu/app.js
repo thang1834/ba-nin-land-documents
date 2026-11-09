@@ -1,0 +1,562 @@
+// Trang điện thoại — tiếp nhận hồ sơ GCN / GT về máy chủ LAN (scripts/may_chu, cổng 8510).
+// ES module thuần, không thư viện. Ba màn: ghép nối → màn chính (thôn, hồ sơ hôm nay) → hồ sơ.
+// Quy ước: mọi yêu cầu không phải GET kèm header X-GTDD: 1; lỗi máy chủ là JSON {"loi": "…"} và được
+// hiện nguyên câu; 401 ở bất kỳ đâu (trừ lúc ghép nối) → về màn ghép nối. Mọi chuỗi động chèn vào
+// innerHTML đi qua esc().
+
+const TEN_TRANG_THAI = {
+  dang_chup: 'Đang chụp', cho_chuyen: 'Chờ chuyển', da_chuyen: 'Đã chuyển',
+  trung: 'Trùng mã', loi_chuyen: 'Lỗi chuyển', huy: 'Đã hủy',
+};
+const LOI_MANG = 'Không kết nối được máy chủ';
+const KHOA_TEN = 'gtdd_ten_thiet_bi';
+const KHOA_THON = 'gtdd_thon';
+const CHU_KY_POLL = 2000;
+
+const $ = (s, goc = document) => goc.querySelector(s);
+const $$ = (s, goc = document) => [...goc.querySelectorAll(s)];
+const enc = encodeURIComponent;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+
+// ---------------------------------------------------------------- lưu cục bộ (Safari riêng tư có thể ném lỗi)
+function nho(khoa) { try { return localStorage.getItem(khoa) || ''; } catch { return ''; } }
+function luu(khoa, gia_tri) { try { localStorage.setItem(khoa, gia_tri); } catch { /* bỏ qua */ } }
+
+// Khóa chống trùng cho mỗi ảnh: sinh một lần, giữ nguyên khi gửi lại. Trang chạy trên HTTP nên
+// crypto.randomUUID có thể không có (chỉ secure context) → dự phòng bằng thời gian + ngẫu nhiên.
+function sinhOp() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const r = () => Math.random().toString(36).slice(2, 10);
+  return `${Date.now().toString(36)}-${r()}-${r()}`;
+}
+
+// ---------------------------------------------------------------- gọi API
+class LoiApi extends Error {
+  constructor(status, loi) { super(loi); this.status = status; }
+}
+
+async function goi(duong_dan, { method = 'GET', json, form, giu_401 = false } = {}) {
+  const tuy_chon = { method, credentials: 'same-origin', headers: {} };
+  if (method !== 'GET') tuy_chon.headers['X-GTDD'] = '1';
+  if (json !== undefined) {
+    tuy_chon.headers['Content-Type'] = 'application/json';
+    tuy_chon.body = JSON.stringify(json);
+  }
+  if (form) tuy_chon.body = form;
+  let res;
+  try {
+    res = await fetch(duong_dan, tuy_chon);
+  } catch {
+    throw new LoiApi(0, LOI_MANG);
+  }
+  let du = null;
+  try { du = await res.json(); } catch { du = null; }
+  if (res.status === 401 && !giu_401) {
+    veGhepNoi();
+    throw new LoiApi(401, (du && du.loi) || 'Thiết bị chưa ghép nối với máy chủ.');
+  }
+  if (!res.ok) throw new LoiApi(res.status, (du && du.loi) || `Máy chủ trả lỗi (${res.status}).`);
+  return du || {};
+}
+
+// ---------------------------------------------------------------- trạng thái trang
+const st = {
+  man: '',            // id màn đang hiện
+  thiet_bi: null,     // {id, ten}
+  ten_dia_ban: '',
+  ho_so: null,        // hồ sơ đang mở (GET /api/ho-so/{id})
+  cho: [],            // ảnh đang gửi / chờ gửi lại: {op, file, url, loai, thay, ho_so_id, trang_thai: 'gui'|'loi', loi}
+  poll: null,
+};
+let hang_doi = Promise.resolve();   // gửi ảnh nối tiếp để giữ thứ tự trang
+
+// ---------------------------------------------------------------- thông báo
+let hen_thong_bao = null;
+function bao(cau, la_loi = false) {
+  const o = $('#thong-bao');
+  o.textContent = cau;
+  o.classList.toggle('thong-bao-loi', la_loi);
+  o.hidden = false;
+  clearTimeout(hen_thong_bao);
+  hen_thong_bao = setTimeout(() => { o.hidden = true; }, la_loi ? 6000 : 3500);
+}
+function baoLoi(e) {
+  if (e instanceof LoiApi && e.status === 401) return;   // đã về màn ghép nối
+  bao((e && e.message) || 'Có lỗi không rõ.', true);
+}
+function hienLoi(chon, cau) {
+  const o = $(chon);
+  o.textContent = cau || '';
+  o.hidden = !cau;
+}
+
+// ---------------------------------------------------------------- chuyển màn
+function hienMan(id) {
+  st.man = id;
+  for (const m of $$('.man')) m.hidden = m.id !== id;
+  $('#nut-ve').hidden = id !== 'man-ho-so';
+  if (id !== 'man-ho-so') dungPoll();
+  window.scrollTo(0, 0);
+}
+
+function veDau() {
+  $('#dau-dia-ban').textContent = st.ten_dia_ban || 'Tiếp nhận hồ sơ';
+  $('#dau-thiet-bi').textContent = st.thiet_bi ? st.thiet_bi.ten : '';
+}
+
+// ---------------------------------------------------------------- màn ghép nối
+function veGhepNoi() {
+  st.thiet_bi = null;
+  st.ho_so = null;
+  veDau();
+  if (st.man === 'man-ghep-noi') return;
+  hienMan('man-ghep-noi');
+  hienLoi('#loi-ghep-noi', '');
+  if (!$('#o-ten').value) $('#o-ten').value = nho(KHOA_TEN) || 'Điện thoại của ';
+  // Tên địa bàn cho đầu trang (không bắt buộc, lỗi thì thôi)
+  goi('/api/suc-khoe').then((s) => {
+    if (s && s.ten && !st.thiet_bi) { st.ten_dia_ban = s.ten; veDau(); }
+  }).catch(() => {});
+  const pin = $('#o-pin');
+  (pin.value.length === 6 ? $('#o-ten') : pin).focus();
+}
+
+$('#form-ghep-noi').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pin = $('#o-pin').value.replace(/\D/g, '');
+  const ten = $('#o-ten').value.trim();
+  if (pin.length !== 6) return hienLoi('#loi-ghep-noi', 'Mã PIN phải đủ 6 chữ số.');
+  if (!ten || ten === 'Điện thoại của') return hienLoi('#loi-ghep-noi', 'Hãy đặt tên cho thiết bị này (ví dụ: Điện thoại của Lan).');
+  hienLoi('#loi-ghep-noi', '');
+  const nut = $('#nut-ghep-noi');
+  nut.disabled = true;
+  try {
+    const r = await goi('/api/ghep-noi', { method: 'POST', json: { pin, ten }, giu_401: true });
+    luu(KHOA_TEN, ten);
+    $('#o-pin').value = '';
+    await vaoChinh(r.thiet_bi);
+  } catch (err) {
+    hienLoi('#loi-ghep-noi', err.message);
+  } finally {
+    nut.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------- màn chính
+async function vaoChinh(thiet_bi) {
+  st.thiet_bi = thiet_bi || st.thiet_bi;
+  veDau();
+  hienMan('man-chinh');
+  await taiChinh();
+}
+
+async function taiChinh() {
+  const [kq_thon, kq_ds] = await Promise.allSettled([goi('/api/thon'), goi('/api/ho-so?ngay=hom-nay')]);
+  const chon = $('#chon-thon');
+  const nut_moi = $('#nut-ho-so-moi');
+  if (kq_thon.status === 'fulfilled') {
+    const d = kq_thon.value;
+    if (d.ten) { st.ten_dia_ban = d.ten; veDau(); }
+    const ds_thon = Array.isArray(d.thon) ? d.thon : [];
+    const nho_thon = nho(KHOA_THON);
+    chon.innerHTML = '<option value="">— Chọn thôn —</option>'
+      + ds_thon.map((t) => `<option value="${esc(t)}"${t === nho_thon ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    hienLoi('#loi-thon', ds_thon.length ? '' : 'Địa bàn chưa có danh sách thôn.');
+    nut_moi.disabled = !ds_thon.length;
+  } else {
+    const e = kq_thon.reason;
+    if (e.status === 401) return;
+    chon.innerHTML = '<option value="">— Chưa có thôn —</option>';
+    hienLoi('#loi-thon', e.message);
+    nut_moi.disabled = true;
+  }
+  if (kq_ds.status === 'fulfilled') {
+    veDanhSach(Array.isArray(kq_ds.value.ho_so) ? kq_ds.value.ho_so : []);
+  } else if (kq_ds.reason.status !== 401) {
+    veDanhSach([]);
+    baoLoi(kq_ds.reason);
+  }
+}
+
+function veDanhSach(ds) {
+  const ul = $('#ds-ho-so');
+  const sap = [...ds].sort((a, b) => String(b.tao_luc || '').localeCompare(String(a.tao_luc || '')));
+  ul.innerHTML = sap.map((h) => {
+    const so = h.so_trang || {};
+    const ma = h.ma ? esc(h.ma) : '<span class="mo">(chưa đọc được mã)</span>';
+    const kiem = h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '';
+    const tt = esc(TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '');
+    return `<li><button type="button" class="muc" data-mo="${esc(h.id)}">
+      <div class="muc-ma">${ma}${kiem}</div>
+      <div class="muc-phu">${esc(h.thon || '')} · GCN ${Number(so.GCN) || 0} · GT ${Number(so.GT) || 0} · <span class="tt tt-${esc(h.trang_thai)}">${tt}</span></div>
+    </button></li>`;
+  }).join('');
+  $('#trong-ho-so').hidden = sap.length > 0;
+}
+
+$('#chon-thon').addEventListener('change', (e) => luu(KHOA_THON, e.target.value));
+
+$('#nut-ho-so-moi').addEventListener('click', async () => {
+  const thon = $('#chon-thon').value;
+  if (!thon) return bao('Hãy chọn thôn trước khi tạo hồ sơ.', true);
+  luu(KHOA_THON, thon);
+  const nut = $('#nut-ho-so-moi');
+  nut.disabled = true;
+  try {
+    const r = await goi('/api/ho-so', { method: 'POST', json: { thon } });
+    await moHoSo(r.id);
+  } catch (e) {
+    baoLoi(e);
+  } finally {
+    nut.disabled = false;
+  }
+});
+
+$('#ds-ho-so').addEventListener('click', (e) => {
+  const muc = e.target.closest('[data-mo]');
+  if (muc) moHoSo(muc.dataset.mo).catch(baoLoi);
+});
+
+$('#nut-ve').addEventListener('click', () => { vaoChinh().catch(baoLoi); });
+
+// ---------------------------------------------------------------- màn hồ sơ
+async function moHoSo(id) {
+  st.ho_so = await goi(`/api/ho-so/${enc(id)}`);
+  $('#form-sua-ma').hidden = true;
+  hienLoi('#loi-ma', '');
+  hienLoi('#canh-bao-ma', '');
+  hienMan('man-ho-so');
+  veHoSo();
+}
+
+async function taiLaiHoSo() {
+  if (!st.ho_so) return;
+  const h = await goi(`/api/ho-so/${enc(st.ho_so.id)}`);
+  if (st.ho_so && h.id === st.ho_so.id) {
+    const doi = JSON.stringify(h) !== JSON.stringify(st.ho_so);
+    st.ho_so = h;
+    if (doi && st.man === 'man-ho-so') veHoSo();
+  }
+}
+
+const dangChup = () => !!st.ho_so && st.ho_so.trang_thai === 'dang_chup';
+const trangTheoLoai = (loai) => ((st.ho_so && st.ho_so.trang) || [])
+  .filter((t) => t.loai === loai)
+  .sort((a, b) => (a.stt || 0) - (b.stt || 0));
+const choCuaHoSo = () => st.cho.filter((c) => st.ho_so && c.ho_so_id === st.ho_so.id);
+
+function veHoSo() {
+  const h = st.ho_so;
+  if (!h) return;
+  const chi_doc = !dangChup();
+  const co_gcn = trangTheoLoai('GCN').length > 0;
+  const cho_sua_ma = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen';
+
+  $('#trang-thai-ho-so').textContent = TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '';
+
+  // Dòng mã
+  let dong;
+  const nut_sua = cho_sua_ma ? '<button type="button" class="lien-ket" id="nut-sua-ma">Sửa mã</button>' : '';
+  if (h.ma) {
+    const kiem = h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '';
+    dong = `<strong>${esc(h.ma)}</strong>${kiem}${nut_sua}`;
+  } else if (!co_gcn && h.trang_thai === 'dang_chup') {
+    dong = `<span class="mo">Chưa có trang GCN — chụp trang GCN đầu để máy đọc mã.</span>${nut_sua}`;
+  } else if (h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen') {
+    dong = `<span class="xoay xoay-nho" aria-hidden="true"></span><span>Đang đọc mã…</span>${nut_sua}`;
+  } else {
+    dong = '<span class="mo">(chưa đọc được mã)</span>';
+  }
+  $('#dong-ma').innerHTML = dong;
+  const goi_y = h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '';
+  $('#ma-goi-y').textContent = goi_y;
+  $('#ma-goi-y').hidden = !goi_y;
+
+  // Poll khi còn chờ máy đọc mã
+  const can_poll = !h.ma && co_gcn && (h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen');
+  if (can_poll) batDauPoll(); else dungPoll();
+
+  // Hai nhóm ảnh
+  for (const loai of ['GCN', 'GT']) {
+    const trang = trangTheoLoai(loai);
+    $(`[data-dem="${loai}"]`).textContent = trang.length ? `${trang.length} trang` : '';
+    $(`[data-nhom="${loai}"] .hang-chup`).hidden = chi_doc;
+    veLuoi(loai, trang, chi_doc);
+  }
+
+  $('#nut-hoan-tat').hidden = chi_doc;
+  $('#nut-huy').hidden = chi_doc;
+  $('#chi-doc').hidden = !chi_doc;
+}
+
+function veLuoi(loai, trang, chi_doc) {
+  const cho = choCuaHoSo().filter((c) => c.loai === loai);
+  const thay_theo_trang = new Map(cho.filter((c) => c.thay).map((c) => [c.thay, c]));
+  const o = trang.map((t) => theTrang(t, thay_theo_trang.get(t.id), chi_doc));
+  for (const c of cho.filter((c) => !c.thay)) o.push(theCho(c));
+  $(`[data-luoi="${loai}"]`).innerHTML = o.join('') || '<p class="mo trong">Chưa có ảnh.</p>';
+}
+
+function phuCho(c) {
+  if (c.trang_thai === 'loi') {
+    return `<div class="phu phu-loi"><span>${esc(c.loi || LOI_MANG)}</span>
+      <button type="button" class="nut nut-chinh" data-gui-lai="${esc(c.op)}">Gửi lại ảnh</button></div>`;
+  }
+  return '<div class="phu"><span class="xoay" aria-hidden="true"></span><span>Đang gửi…</span></div>';
+}
+
+function theTrang(t, cho_thay, chi_doc) {
+  const src = `/api/ho-so/${enc(st.ho_so.id)}/trang/${enc(t.id)}/thu-nho`;
+  const nut = chi_doc ? '' : `
+      <button type="button" class="nut" data-thay="${esc(t.id)}" data-loai="${esc(t.loai)}">Chụp lại</button>
+      <button type="button" class="nut nut-nguy" data-xoa="${esc(t.id)}">Xóa</button>`;
+  return `<figure class="the" data-tid="${esc(t.id)}">
+    <img src="${esc(src)}" alt="" loading="lazy">
+    ${cho_thay ? phuCho(cho_thay) : ''}
+    <figcaption><span class="stt">Trang ${esc(t.stt)}</span>${nut}</figcaption>
+  </figure>`;
+}
+
+function theCho(c) {
+  return `<figure class="the the-cho" data-op="${esc(c.op)}">
+    <img src="${esc(c.url)}" alt="">
+    ${phuCho(c)}
+    <figcaption><span class="stt">Chưa gửi</span>
+      <button type="button" class="nut nut-nguy" data-bo="${esc(c.op)}">Xóa</button></figcaption>
+  </figure>`;
+}
+
+// ---- poll mã
+function batDauPoll() {
+  if (st.poll) return;
+  st.poll = setInterval(() => {
+    if (st.man !== 'man-ho-so' || !st.ho_so) return dungPoll();
+    taiLaiHoSo().catch((e) => { if (e.status === 401 || e.status === 404) dungPoll(); });
+  }, CHU_KY_POLL);
+}
+function dungPoll() {
+  if (st.poll) clearInterval(st.poll);
+  st.poll = null;
+}
+
+// ---- chụp / album / chụp lại / xóa / gửi lại
+$('#man-ho-so').addEventListener('click', (e) => {
+  const nut = e.target.closest('button');
+  if (!nut) return;
+  const d = nut.dataset;
+  if (d.chup) { moTep(`#tep-chup-${d.chup}`, ''); return; }
+  if (d.album) { moTep(`#tep-album-${d.album}`, ''); return; }
+  if (d.thay) { moTep(`#tep-chup-${d.loai}`, d.thay); return; }
+  if (d.xoa) { xoaTrang(d.xoa).catch(baoLoi); return; }
+  if (d.guiLai) { guiLai(d.guiLai); return; }
+  if (d.bo) { boCho(d.bo); return; }
+  if (nut.id === 'nut-sua-ma') { moSuaMa(); }
+});
+
+function moTep(chon, thay) {
+  if (!dangChup()) return bao('Hồ sơ không còn ở trạng thái đang chụp.', true);
+  const inp = $(chon);
+  inp.dataset.thay = thay;
+  inp.value = '';
+  inp.click();
+}
+
+for (const inp of $$('#man-ho-so input[type="file"]')) {
+  inp.addEventListener('change', () => {
+    const tep = [...inp.files];
+    const thay = inp.dataset.thay || '';
+    const loai = inp.id.endsWith('-GT') ? 'GT' : 'GCN';
+    inp.value = '';
+    inp.dataset.thay = '';
+    if (!tep.length || !st.ho_so) return;
+    tep.forEach((f, i) => themAnh(f, loai, i === 0 ? thay : ''));
+  });
+}
+
+function themAnh(file, loai, thay) {
+  const c = {
+    op: sinhOp(), file, loai, thay, ho_so_id: st.ho_so.id,
+    url: URL.createObjectURL(file), trang_thai: 'gui', loi: '',
+  };
+  st.cho.push(c);
+  veHoSo();
+  xepHang(c);
+}
+
+function xepHang(c) {
+  hang_doi = hang_doi.then(() => guiAnh(c)).catch(() => {});
+}
+
+function veNeuDangMo(c) {
+  if (st.man === 'man-ho-so' && st.ho_so && st.ho_so.id === c.ho_so_id) veHoSo();
+}
+
+function boCho(op) {
+  const c = st.cho.find((x) => x.op === op);
+  if (!c) return;
+  st.cho = st.cho.filter((x) => x !== c);
+  try { URL.revokeObjectURL(c.url); } catch { /* bỏ qua */ }
+  veNeuDangMo(c);
+}
+
+function guiLai(op) {
+  const c = st.cho.find((x) => x.op === op);
+  if (!c) return;
+  c.trang_thai = 'gui';
+  c.loi = '';
+  veNeuDangMo(c);
+  xepHang(c);      // dùng lại cùng op → máy chủ không tạo trang trùng
+}
+
+async function guiAnh(c) {
+  if (!st.cho.includes(c)) return;         // người dùng đã bỏ ảnh
+  const fd = new FormData();
+  fd.append('anh', c.file, c.file.name || 'anh.jpg');
+  fd.append('loai', c.loai.toLowerCase());
+  fd.append('op', c.op);
+  if (c.thay) fd.append('thay', c.thay);
+  try {
+    const r = await goi(`/api/ho-so/${enc(c.ho_so_id)}/trang`, { method: 'POST', form: fd });
+    st.cho = st.cho.filter((x) => x !== c);
+    try { URL.revokeObjectURL(c.url); } catch { /* bỏ qua */ }
+    if (st.ho_so && st.ho_so.id === c.ho_so_id) {
+      capNhatTrang(r.trang, c);
+      if (r.rev !== undefined) st.ho_so.rev = r.rev;
+      veNeuDangMo(c);
+    }
+  } catch (e) {
+    if (e.status === 0 || e.status >= 500) {        // mạng / máy chủ tạm lỗi → chờ gửi lại
+      c.trang_thai = 'loi';
+      c.loi = e.message;
+    } else {                                        // 409/413/415/422… → bỏ ảnh, báo lý do
+      st.cho = st.cho.filter((x) => x !== c);
+      try { URL.revokeObjectURL(c.url); } catch { /* bỏ qua */ }
+      baoLoi(e);
+      if (e.status === 409 && st.ho_so && st.ho_so.id === c.ho_so_id) taiLaiHoSo().catch(() => {});
+    }
+    veNeuDangMo(c);
+  }
+}
+
+function capNhatTrang(trang, c) {
+  if (!trang || !st.ho_so) return;
+  if (!trang.loai) trang.loai = c.loai;
+  const ds = st.ho_so.trang = Array.isArray(st.ho_so.trang) ? st.ho_so.trang : [];
+  const i_thay = c.thay ? ds.findIndex((t) => t.id === c.thay) : -1;
+  const i_cu = ds.findIndex((t) => t.id === trang.id);
+  if (i_thay >= 0) ds[i_thay] = trang;
+  else if (i_cu >= 0) ds[i_cu] = trang;
+  else ds.push(trang);
+}
+
+async function xoaTrang(tid) {
+  if (!dangChup()) return bao('Hồ sơ không còn ở trạng thái đang chụp.', true);
+  if (!window.confirm('Xóa ảnh này?')) return;
+  const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/trang/${enc(tid)}`, { method: 'DELETE' });
+  if (!st.ho_so) return;
+  st.ho_so.trang = (st.ho_so.trang || []).filter((t) => t.id !== tid);
+  if (r.rev !== undefined) st.ho_so.rev = r.rev;
+  st.cho.filter((c) => c.thay === tid).forEach((c) => boCho(c.op));
+  veHoSo();
+}
+
+// ---- sửa mã
+function moSuaMa() {
+  const f = $('#form-sua-ma');
+  $('#o-ma').value = st.ho_so.ma || st.ho_so.ma_goi_y || '';
+  hienLoi('#loi-ma', '');
+  f.hidden = false;
+  $('#o-ma').focus();
+}
+
+$('#nut-thoi-sua').addEventListener('click', () => {
+  $('#form-sua-ma').hidden = true;
+  hienLoi('#loi-ma', '');
+});
+
+$('#form-sua-ma').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!st.ho_so) return;
+  const ma = $('#o-ma').value.trim();
+  if (!ma) return hienLoi('#loi-ma', 'Hãy nhập mã hồ sơ.');
+  try {
+    const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/ma`, { method: 'PUT', json: { ma, rev: st.ho_so.rev } });
+    st.ho_so.ma = r.ma;
+    st.ho_so.can_kiem = !!r.can_kiem;
+    if (r.rev !== undefined) st.ho_so.rev = r.rev;
+    $('#form-sua-ma').hidden = true;
+    hienLoi('#loi-ma', '');
+    hienLoi('#canh-bao-ma', r.canh_bao || '');
+    veHoSo();
+    bao('Đã lưu mã hồ sơ.');
+    taiLaiHoSo().catch(() => {});       // lấy rev mới (máy chủ không trả rev trong PUT)
+  } catch (err) {
+    if (err.status === 401) return;
+    hienLoi('#loi-ma', err.message);
+    if (err.status === 409) taiLaiHoSo().catch(() => {});
+  }
+});
+
+// ---- hoàn tất / hủy
+$('#nut-hoan-tat').addEventListener('click', async () => {
+  if (!st.ho_so) return;
+  const cho = choCuaHoSo();
+  if (cho.length) {
+    const loi = cho.filter((c) => c.trang_thai === 'loi').length;
+    return bao(loi
+      ? `Còn ${loi} ảnh chưa gửi được — bấm "Gửi lại ảnh" hoặc xóa ảnh đó trước khi hoàn tất.`
+      : `Còn ${cho.length} ảnh đang gửi, chờ xong rồi hoàn tất.`, true);
+  }
+  if (!trangTheoLoai('GCN').length) return bao('Chưa có trang GCN — hãy chụp ít nhất một trang GCN.', true);
+  const nut = $('#nut-hoan-tat');
+  nut.disabled = true;
+  try {
+    const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/hoan-tat`, { method: 'POST', json: { rev: st.ho_so.rev } });
+    bao(r.ma ? `Đã hoàn tất hồ sơ ${r.ma}.` : 'Đã hoàn tất hồ sơ, máy chủ chưa đọc được mã — kiểm lại trên máy tính.');
+    await vaoChinh();
+  } catch (e) {
+    baoLoi(e);
+    if (e.status === 409) taiLaiHoSo().catch(() => {});
+  } finally {
+    nut.disabled = false;
+  }
+});
+
+$('#nut-huy').addEventListener('click', async () => {
+  if (!st.ho_so) return;
+  if (!window.confirm('Hủy hồ sơ này? Các ảnh đã chụp sẽ bị bỏ.')) return;
+  const id = st.ho_so.id;
+  try {
+    await goi(`/api/ho-so/${enc(id)}`, { method: 'DELETE' });
+    st.cho.filter((c) => c.ho_so_id === id).forEach((c) => boCho(c.op));
+    bao('Đã hủy hồ sơ.');
+    await vaoChinh();
+  } catch (e) {
+    baoLoi(e);
+  }
+});
+
+// ---------------------------------------------------------------- khởi động
+async function khoiDong() {
+  const url = new URL(location.href);
+  const pin = url.searchParams.get('pin');
+  if (pin) {
+    $('#o-pin').value = pin.replace(/\D/g, '').slice(0, 6);
+    url.searchParams.delete('pin');
+    history.replaceState(null, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : ''));
+  }
+  $('#o-ten').value = nho(KHOA_TEN) || 'Điện thoại của ';
+  try {
+    const t = await goi('/api/toi', { giu_401: true });
+    st.ten_dia_ban = (t.dia_ban && t.dia_ban.ten) || st.ten_dia_ban;
+    await vaoChinh(t.thiet_bi);
+  } catch (e) {
+    veGhepNoi();
+    if (e.status !== 401) hienLoi('#loi-ghep-noi', e.message);
+  }
+}
+
+khoiDong();

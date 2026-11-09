@@ -2,7 +2,7 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Tám trang gom theo luồng: Tiến độ | Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
+Chín trang gom theo luồng: Tiến độ | Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Tiếp nhận hồ sơ · Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
 hướng dẫn chi tiết); chế độ kho thêm trang Quản trị kho (mục Quản trị — chỉ máy quản trị dùng được) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
@@ -176,7 +176,8 @@ if _code_doi:
 # Biểu tượng trang ở thanh bên: Material Symbols đơn sắc nét mảnh kiểu ChatGPT (03/11/2026, người dùng yêu cầu; trước là emoji 📊 📒 🗺️ …).
 ICON = {'excel': ':material/table_chart:', 'so_theo_doi': ':material/menu_book:', 'ban_do': ':material/map:',
         'bao_cao_ngay': ':material/bar_chart:', 'ocr': ':material/document_scanner:', 'ra_soat': ':material/fact_check:',
-        'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:', 'tien_do': ':material/monitoring:'}
+        'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:', 'tien_do': ':material/monitoring:',
+        'tiep_nhan': ':material/photo_camera:'}
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
@@ -190,6 +191,7 @@ pages = {
         st.Page('views/7_bao_cao_ngay.py', title='Báo cáo ngày', icon=ICON['bao_cao_ngay']),
     ],
     'Luồng hồ sơ quét (OCR)': [
+        st.Page('views/10_tiep_nhan.py', title='Tiếp nhận hồ sơ', icon=ICON['tiep_nhan']),   # điện thoại chụp → máy chủ LAN (09/11/2026)
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon=ICON['ocr']),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat']),
     ],

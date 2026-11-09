@@ -29,14 +29,16 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 |---|---|
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
-| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat` | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
 | | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
 | | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
-| `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
+| `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
 
 **Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Đã dựng lại 08/11/2026 (`BaNin_20261108_ae2e5db.zip`, 273 MB, 50 phút): `python/Lib/site-packages/rapidocr/models/` có đủ ba file `.onnx` (det / rec / cls, ~32 MB), bước kiểm trên cây đã biên dịch xanh (1051 test, 60 bỏ qua `ngoai_goi`). Nếu một bản sau báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi.
+
+**Máy chủ tiếp nhận hồ sơ** (09/11/2026): `fastapi` và `segno` trong `requirements.txt` vào `python/` của gói (thuần Python; `starlette`, `uvicorn`, `python-multipart` đã có qua Streamlit — FastAPI 0.162 chạy với starlette 1.9 của Streamlit 1.66, không hạ phiên bản; `httpx` chỉ để kiểm thử, bước 5 vẫn cài vì nằm trong file). Gói `scripts/may_chu/` biên dịch như gói khác; trang điện thoại là file tĩnh ở `data/templates/may_chu/` nên còn nguyên; bước [7] kiểm thêm `may_chu_tiep_nhan.py --help`. `chay_giao_dien.bat` của gói chạy máy chủ bằng `python\python.exe` — luật tường lửa theo cổng nên `mo_cong_tiep_nhan.ps1` dùng chung.
 
 Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
 
