@@ -1,5 +1,6 @@
 <# : chay_giao_dien.bat — phần cmd ở trên, phần PowerShell (ẩn vào khay) ở dưới; PowerShell coi cả khối cmd này là chú thích
 @echo off
+setlocal
 rem Khởi động giao diện web cục bộ (chỉ máy này truy cập được: http://127.0.0.1:8501). Menu: 1 mở trình duyệt (giữ cửa sổ đen),
 rem 2 ẩn vào khay hệ thống (cmd gọi powershell đọc lại chính file này — phần PowerShell ở dưới), 3 thoát.
 rem Tham số "khay" (chay_giao_dien.bat khay — shortcut "Khởi động cùng Windows" trong shell:startup gọi qua conhost --headless, 09/11/2026):
@@ -58,7 +59,8 @@ exit /b
 rem In cau bao loi; chay cung Windows (khong co cua so) thi hop thoai thay cho pause
 echo %~1
 if defined GTDD_KHAY_THANG (
-  powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('%~1', 'Ba Nin Land Documents')"
+  set "GTDD_BAO=%~1"
+  powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($env:GTDD_BAO, 'Ba Nin Land Documents')"
 ) else pause
 exit /b
 #>
@@ -128,9 +130,9 @@ function Dang-Song {
     try { (Invoke-WebRequest -Uri "$url/_stcore/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
 function Dang-Ky-Khoi-Dong {                                   # tạo / ghi lại shortcut Startup (đường dẫn có dấu + khoảng trắng: bao ngoặc kép)
-    # WScript.Shell ghi chuỗi theo bảng mã ANSI (ử, ấ… thành ?) nên chỉ dùng nó tạo file với tên ASCII tạm; đối số, thư mục đặt qua
-    # Shell.Application (Unicode) rồi lưu lại
-    $tam = Join-Path (Split-Path $lnk) 'BaNinLandDocuments.lnk'
+    # WScript.Shell ghi chuỗi theo bảng mã ANSI (ử, ấ… thành ?) nên chỉ dùng nó tạo file tạm tên ASCII ở đường dẫn ngắn 8.3 của thư mục
+    # Startup (tên tài khoản Windows có dấu); đối số, thư mục đặt qua Shell.Application (Unicode) rồi lưu lại
+    $tam = Join-Path ((New-Object -ComObject Scripting.FileSystemObject).GetFolder((Split-Path $lnk)).ShortPath) 'BaNinLandDocuments.lnk'
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut($tam)
     $s.TargetPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
     $s.Save()
@@ -142,11 +144,15 @@ function Dang-Ky-Khoi-Dong {                                   # tạo / ghi l�
     $l.SetIconLocation($exe, 0)
     $l.Save()
 }
+function Doi-So-Shortcut {                                     # đối số của shortcut Startup đang có ('' nếu chưa có)
+    if (-not (Test-Path -LiteralPath $lnk)) { return '' }
+    (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).GetLink.Arguments
+}
 
 try {
     Set-Location $goc
-    if (Dang-Song) {                                             # giao diện đang chạy sẵn: không chạy thêm, chỉ mở trình duyệt
-        Start-Process $url
+    if (Dang-Song) {                                             # giao diện đang chạy sẵn: không chạy thêm, chỉ mở trình duyệt (chạy cùng Windows: không)
+        if (-not $tu_khoi_dong) { Start-Process $url }
         exit 0
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
@@ -163,10 +169,15 @@ try {
     $mo.add_Click({ Start-Process $url })
     $menu.Items.Add('Mở nhật ký').add_Click({ Start-Process notepad.exe "`"$log`"" })
     $menu.Items.Add('-') | Out-Null
-    # Khởi động cùng Windows: chưa có shortcut và chưa từng bỏ tích → tự tạo (mặc định bật); đã có → ghi lại cho đúng đường dẫn hiện tại
-    $tu_bat = $false
+    # Khởi động cùng Windows: chưa có shortcut và chưa từng bỏ tích → tự tạo (mặc định bật); đã có mà trỏ bản .bat khác (dự án dời chỗ,
+    # bản chép khác) → ghi lại theo bản này và báo; lỗi đăng ký nói trong balloon lúc server lên
+    $cau_dk = ''
     if (-not (Test-Path -LiteralPath $da_tat)) {
-        try { $tu_bat = -not (Test-Path -LiteralPath $lnk); Dang-Ky-Khoi-Dong } catch { $tu_bat = $false }
+        try {
+            $cu = Doi-So-Shortcut
+            if ($cu -eq '') { Dang-Ky-Khoi-Dong; $cau_dk = ' Đã bật Khởi động cùng Windows (bỏ tích trong menu để tắt).' }
+            elseif ($cu -ne "--headless `"$bat`" khay") { Dang-Ky-Khoi-Dong; $cau_dk = ' Khởi động cùng Windows nay trỏ sang bản ở thư mục này.' }
+        } catch { $cau_dk = " Không đăng ký được Khởi động cùng Windows: $_" }
     }
     $kd = $menu.Items.Add('Khởi động cùng Windows')
     $kd.Checked = Test-Path -LiteralPath $lnk
@@ -213,8 +224,7 @@ try {
             if ($tu_khoi_dong) { $khay.ShowBalloonTip(5000, $ten, 'Giao diện đã sẵn sàng ở khay — bấm đúp biểu tượng để mở.', 'Info'); return }
             Start-Process $url
             $cau = 'Giao diện đang chạy ở khay. Chuột phải biểu tượng này → Thoát để tắt.'
-            if ($tu_bat) { $cau += ' Đã bật Khởi động cùng Windows (bỏ tích trong menu để tắt).' }
-            $khay.ShowBalloonTip(5000, $ten, $cau, 'Info')
+            $khay.ShowBalloonTip(5000, $ten, $cau + $cau_dk, 'Info')
         } elseif ($dem -ge 90) {
             $script:da_mo = $true
             $khay.ShowBalloonTip(5000, $ten, 'Giao diện chưa lên sau 90 giây — xem nhật ký (chuột phải → Mở nhật ký).', 'Warning')
