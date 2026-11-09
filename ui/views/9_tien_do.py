@@ -158,7 +158,7 @@ if pl:
                'chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ.')
 
 # Theo thôn và tờ bản đồ (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — thôn này, tờ này còn bao nhiêu thửa cần
-# quy chủ, thu hồ sơ, đơn ĐKĐĐ): tờ gán cho thôn ở hộp ✎ Sửa danh sách của ô Thôn / TDP (cột Tờ bản đồ, thon.json "to_ban_do")
+# quy chủ, thu hồ sơ, đơn ĐKĐĐ): tờ gán cho thôn ở hộp ✎ Danh sách của ô Thôn / TDP (cột Tờ bản đồ, thon.json "to_ban_do")
 tt = kq['theo_to']
 if tt:
     st.markdown('##### Theo thôn và tờ bản đồ')
@@ -169,8 +169,8 @@ if tt:
         return {'Thửa': r['so_thua'], 'Còn quy chủ': r['con_quy_chu'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don'],
                 'Còn thu hồ sơ / đơn': r['con_ho_so']}
     if not co_thon:
-        st.info('Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Sửa danh sách ở ô Thôn / TDP của thanh bên, điền cột Tờ bản đồ của từng thôn '
-                '(vd `232, 234-236`) để có thống kê theo thôn; dưới đây là theo tờ.')
+        st.info('Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Danh sách cạnh ô Thôn / TDP của thanh bên, chọn tờ ở cột Tờ bản đồ của từng thôn '
+                'để có thống kê theo thôn; dưới đây là theo tờ.')
     else:
         c1, c2 = st.columns([3, 2], vertical_alignment='center')
         c1.dataframe([{'Thôn': r['thon'] or CHUA_GAN, 'Tờ bản đồ': cfg.chuoi_day_to(r['to']), **_cot_tt(r)} for r in tt['thon']],

@@ -652,7 +652,7 @@ def main():
     cac_phien, thon_chua = list(dict.fromkeys(args.cac_dot or [])), []
     if args.ca_xa:
         if not config.doc_thon():
-            raise SystemExit('✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — thêm thôn bằng nút ✎ Sửa danh sách ở ô Thôn / TDP ở thanh bên')
+            raise SystemExit('✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — thêm thôn bằng nút ✎ Danh sách cạnh ô Thôn / TDP ở thanh bên')
         xong, thon_chua = phien_ca_xa()
         cac_phien = list(dict.fromkeys(cac_phien + xong))
         if thon_chua:

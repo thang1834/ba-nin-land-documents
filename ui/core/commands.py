@@ -247,7 +247,7 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
             if not cfg.doc_ma_xa():
-                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm ✎ Sửa ở dòng "Mã xã" dưới ô Phường / xã của thanh bên')
+                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm bánh răng ⚙ ở dòng "Mã xã" dưới ô Phường / xã của thanh bên → ✎ Mã xã')
             args += ['--loai', 'ddk']
         engine = p.get('engine') or 'llm'
         if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):
