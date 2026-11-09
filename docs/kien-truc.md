@@ -92,7 +92,7 @@ data/
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
     tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN, thửa đã quy chủ… — các số không có mốc giờ; core/tien_do.chup_moc)
-    bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày theo mẫu của phường (mỗi TDP một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
+    bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày tự tạo theo mẫu trong code (mỗi thôn / TDP của thon.json một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
       bieu_mau/                 Bước 3
@@ -143,7 +143,7 @@ scripts/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
   quy_chu.py                # Quy chủ trên trang Bản đồ, chế độ máy (05/11/2026): nhật ký ban_do/nhat_ky_quy_chu.xlsx ghi ngay, luồng nền ghi cột Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (ap_dung — gọi lại bao nhiêu lần cũng vậy)
-  bao_cao_ngay.py           # Báo cáo ngày cho phường: điền số liệu hôm nay của từng TDP vào file mẫu Excel BÁO CÁO HẰNG NGÀY (trang Báo cáo ngày; --cai-lich 2 giờ/lần; chế độ kho đọc / ghi thẳng trên kho)
+  bao_cao_ngay.py           # Báo cáo ngày: tạo file BÁO CÁO HẰNG NGÀY theo mẫu trong code (mỗi thôn một sheet) và điền số liệu hôm nay của từng thôn theo tờ bản đồ (trang Báo cáo ngày; --cai-lich 2 giờ/lần; chỉ chế độ máy)
   1_process_land_data.py    # Bước 1 (ghi xong PHAN_LOAI_DAT.xlsx thì áp lại nhật ký quy chủ trên bản đồ — quy_chu.ap_dung)
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3
@@ -174,7 +174,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
   _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>), báo cáo chuyển / kéo kho, log việc nền, kết quả kiểm thử sống kho
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
-tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu phường, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện, test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
+tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu trong code, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện, test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).

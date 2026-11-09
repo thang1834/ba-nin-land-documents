@@ -1145,15 +1145,6 @@ class TestC4aRaSoatSo:
         at = _run()
         assert at.multiselect(key='ra_soat_f_status').proto.placeholder == 'Chọn trạng thái'
 
-    def test_t2_309_o_tai_file_len_co_help_tieng_viet(self, dia_ban_tam):
-        """T2-309: ô tải file của Streamlit chỉ có chữ Anh cố định ('Drag and drop files here', nút 'Upload', '… per file'). ĐÚNG: ô có
-        help tiếng Việt nói cách dùng (kéo thả hoặc bấm Upload)."""
-        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '7_bao_cao_ngay.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        h = at.get('file_uploader')[0].proto.help
-        assert 'Kéo thả' in h and 'Upload' in h, h
-
     # ---------------------------------------------------------------- T6-103 / T2-310: nút đọc lại và câu nhắc nút
     def test_t6_103_ra_soat_nut_doc_lai(self, may):
         """T6-103: nút đọc lại của Rà soát OCR tên 'Làm mới', Sổ theo dõi 'Làm mới từ file', trang khác '↻ Đọc lại'… ĐÚNG: '↻ Đọc lại'.
@@ -1207,14 +1198,14 @@ class TestC4aRaSoatSo:
     # ---------------------------------------------------------------- tài liệu đi cùng nhãn mới
     def test_t6_103_hai_ban_huong_dan_cung_nhan_nut_moi(self):
         """Đổi nhãn nút thì sửa mọi chỗ tài liệu nhắc nhãn cũ: HUONG_DAN_SU_DUNG.md và trang Hướng dẫn trong app (ui/core/huong_dan.py) cùng
-        nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng', 'Mở bản xem (Sheet)', chữ Anh cố định của Streamlit (T2-309); không còn 'Làm mới',
-        '■ Dừng', '**Bản xem (Sheet)**', và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
+        nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng', chữ Anh cố định của Streamlit (T2-309); không còn 'Làm mới', '■ Dừng',
+        'Bản xem (Sheet)' (báo cáo ngày trên kho bỏ 09/11/2026), và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
         from core import huong_dan
         md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.noi_dung('t/p'))):
-            for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng', 'Mở bản xem (Sheet)', 'Drag and drop files here'):
+            for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng', 'Drag and drop files here'):
                 assert y in nd, (ten, y)
-            for cu in ('Làm mới', '■ Dừng', '**Bản xem (Sheet)**', 'Không thêm được dòng', 'Thêm dòng tay'):
+            for cu in ('Làm mới', '■ Dừng', 'Bản xem (Sheet)', 'Không thêm được dòng', 'Thêm dòng tay'):
                 assert cu not in nd, (ten, cu)
 
 
