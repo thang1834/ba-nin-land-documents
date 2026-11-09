@@ -163,7 +163,7 @@ tt = kq['theo_to']
 if tt:
     st.markdown('##### Theo thôn và tờ bản đồ')
     CHUA_GAN = '(chưa gán thôn)'
-    co_thon = any(r['thon'] for r in tt['thon'])
+    co_thon = any(r['to'] for r in tt['thon'] if r['thon'])      # đã có thôn gán tờ (thôn chưa gán vẫn có dòng 0)
 
     def _cot_tt(r):
         return {'Thửa': r['so_thua'], 'Còn quy chủ': r['con_quy_chu'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don'],
