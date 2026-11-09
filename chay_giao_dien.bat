@@ -3,6 +3,9 @@
 setlocal
 rem Khởi động giao diện web cục bộ (chỉ máy này truy cập được: http://127.0.0.1:8501). Menu: 1 mở trình duyệt (giữ cửa sổ đen),
 rem 2 ẩn vào khay hệ thống (cmd gọi powershell đọc lại chính file này — phần PowerShell ở dưới), 3 thoát.
+rem Cả hai chế độ chạy kèm máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts\may_chu_tiep_nhan.py, cổng 8510 =
+rem config.MAY_CHU_CONG, nhật ký data\_he_thong\log_giao_dien\tiep_nhan.log); điện thoại vào được cần mở cổng trên tường lửa một lần:
+rem chạy mo_cong_tiep_nhan.ps1 (hỏi quyền quản trị).
 rem Tham số "khay" (chay_giao_dien.bat khay — shortcut "Khởi động cùng Windows" trong shell:startup gọi qua conhost --headless, 09/11/2026):
 rem vào thẳng chế độ khay, không menu, không tự mở trình duyệt, không cửa sổ nào; lỗi kiểm tra hiện hộp thoại thay cho pause.
 rem File lưu UTF-8 KHÔNG BOM (BOM làm hỏng dòng đầu file), xuống dòng CRLF (.gitattributes). Phần cmd không được chứa
@@ -52,6 +55,9 @@ if errorlevel 2 (
 echo Mo trinh duyet tai http://127.0.0.1:8501  (dong cua so nay de tat giao dien)
 rem Tu mo trinh duyet khi server tra loi (toi da 90 giay); khong dung --server.headless false vi streamlit se hoi email lan dau
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 90; $i++) { try { Invoke-WebRequest http://127.0.0.1:8501/_stcore/health -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop | Out-Null; Start-Process http://127.0.0.1:8501; break } catch { Start-Sleep 1 } }"
+rem May chu tiep nhan ho so (cong 8510) chay cung console (start /b): dong cua so nay la tat ca hai; stdout/stderr ghi tiep_nhan.log
+if not exist "data\_he_thong\log_giao_dien" mkdir "data\_he_thong\log_giao_dien"
+start /b "" "%PY%" -X utf8 scripts\may_chu_tiep_nhan.py > "data\_he_thong\log_giao_dien\tiep_nhan.log" 2>&1
 "%PY%" -X utf8 -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
 pause
 exit /b
@@ -69,9 +75,11 @@ exit /b
 # menu: vẽ menu chọn bằng mũi tên ↑↓ + Enter (hoặc phím 1–3, Esc = thoát) ngay trong cửa sổ cmd, thoát với mã 1–3.
 # khay: ẩn vào khay hệ thống. cmd đã chọn Python và kiểm streamlit, truyền sang bằng GTDD_PY / GTDD_GOC (PYTHONUTF8,
 # PYTHONNOUSERSITE… được kế thừa). Streamlit chạy ngầm, stdout/stderr ghi data\_he_thong\log_giao_dien\khay.log thay cho
-# cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Khởi động cùng Windows (dấu tích) / Thoát (Thoát = taskkill cả
-# cây, tắt luôn việc đang chạy như đóng cửa sổ đen; không bỏ đăng ký khởi động); server lên thì tự mở trình duyệt, tắt (cổng bận,
-# lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai khi đang chạy thì chỉ mở trình duyệt.
+# cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Mở nhật ký tiếp nhận / Khởi động cùng Windows (dấu tích) / Thoát
+# (Thoát = taskkill cả cây, tắt luôn việc đang chạy như đóng cửa sổ đen; không bỏ đăng ký khởi động); server lên thì tự mở trình
+# duyệt, tắt (cổng bận, lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai khi đang chạy thì chỉ mở trình duyệt.
+# Máy chủ tiếp nhận (scripts\may_chu_tiep_nhan.py, cổng 8510, 09/11/2026) chạy ngầm cùng lúc, ghi tiep_nhan.log cạnh khay.log; nó tắt
+# thì chỉ balloon cảnh báo (khay vẫn chạy); Thoát tắt cả hai. Bấm đúp lần hai mà máy chủ tiếp nhận không trả lời thì khởi động lại nó.
 # Khởi động cùng Windows (09/11/2026): shortcut "<tên>.lnk" trong thư mục Startup của người dùng (shell:startup, không cần quyền
 # quản trị) chạy conhost --headless "<file .bat này>" khay → không cửa sổ, không tự mở trình duyệt (GTDD_KHAY_THANG=1). Chọn menu 2
 # mà chưa có shortcut và chưa từng tắt → tự tạo, báo một dòng; bỏ tích trong menu → xóa shortcut + ghi file đánh dấu
@@ -117,6 +125,8 @@ $py = $env:GTDD_PY
 $url = 'http://127.0.0.1:8501'
 $ten = 'Bá Nin Land Documents'
 $log = Join-Path $goc 'data\_he_thong\log_giao_dien\khay.log'
+$url_tn = 'http://127.0.0.1:8510'                           # máy chủ tiếp nhận hồ sơ (config.MAY_CHU_CONG)
+$log_tn = Join-Path $goc 'data\_he_thong\log_giao_dien\tiep_nhan.log'
 $bat = $env:GTDD_BAT
 $tu_khoi_dong = $env:GTDD_KHAY_THANG -eq '1'                 # chạy cùng Windows / `chay_giao_dien.bat khay`: không tự mở trình duyệt
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) "$ten.lnk"
@@ -128,6 +138,14 @@ function Chay-An([string]$exe, [string]$doi_so) {               # chạy không 
 }
 function Dang-Song {
     try { (Invoke-WebRequest -Uri "$url/_stcore/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+}
+function Tiep-Nhan-Song {
+    try { (Invoke-WebRequest -Uri "$url_tn/api/suc-khoe" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+}
+function Chay-Tiep-Nhan {                                      # máy chủ tiếp nhận chạy ngầm, stdout/stderr vào tiep_nhan.log, trả Process
+    New-Item -ItemType Directory -Force (Split-Path $log_tn) | Out-Null
+    $lenh_tn = "`"$py`" -X utf8 -u scripts\may_chu_tiep_nhan.py > `"$log_tn`" 2>&1"
+    Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$lenh_tn`"" -WorkingDirectory $goc -WindowStyle Hidden -PassThru
 }
 function Dang-Ky-Khoi-Dong {                                   # tạo / ghi lại shortcut Startup (đường dẫn có dấu + khoảng trắng: bao ngoặc kép)
     # WScript.Shell ghi chuỗi theo bảng mã ANSI (ử, ấ… thành ?) nên chỉ dùng nó tạo file tạm tên ASCII ở đường dẫn ngắn 8.3 của thư mục
@@ -152,12 +170,14 @@ function Doi-So-Shortcut {                                     # đối số c�
 try {
     Set-Location $goc
     if (Dang-Song) {                                             # giao diện đang chạy sẵn: không chạy thêm, chỉ mở trình duyệt (chạy cùng Windows: không)
+        if (-not (Tiep-Nhan-Song)) { Chay-Tiep-Nhan | Out-Null }   # máy chủ tiếp nhận tắt (lỗi, bản cũ) thì khởi động lại nó
         if (-not $tu_khoi_dong) { Start-Process $url }
         exit 0
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
     $lenh = "`"$py`" -X utf8 -u -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false > `"$log`" 2>&1"
     $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$lenh`"" -WorkingDirectory $goc -WindowStyle Hidden -PassThru
+    $proc_tn = Chay-Tiep-Nhan
 
     $khay = New-Object System.Windows.Forms.NotifyIcon
     $exe = if (Test-Path $py) { $py } else { (Get-Command $py).Source }
@@ -168,6 +188,7 @@ try {
     $mo.Font = New-Object System.Drawing.Font($mo.Font, [System.Drawing.FontStyle]::Bold)
     $mo.add_Click({ Start-Process $url })
     $menu.Items.Add('Mở nhật ký').add_Click({ Start-Process notepad.exe "`"$log`"" })
+    $menu.Items.Add('Mở nhật ký tiếp nhận').add_Click({ Start-Process notepad.exe "`"$log_tn`"" })
     $menu.Items.Add('-') | Out-Null
     # Khởi động cùng Windows: chưa có shortcut và chưa từng bỏ tích → tự tạo (mặc định bật); đã có mà trỏ bản .bat khác (dự án dời chỗ,
     # bản chép khác) → ghi lại theo bản này và báo; lỗi đăng ký nói trong balloon lúc server lên
@@ -197,6 +218,7 @@ try {
     $menu.Items.Add('Thoát').add_Click({
         $khay.Visible = $false
         Chay-An 'taskkill.exe' "/PID $($proc.Id) /T /F" | Out-Null   # tắt cmd + python + việc đang chạy (như đóng cửa sổ đen)
+        Chay-An 'taskkill.exe' "/PID $($proc_tn.Id) /T /F" | Out-Null   # tắt máy chủ tiếp nhận
         [System.Windows.Forms.Application]::Exit()
     })
     $khay.ContextMenuStrip = $menu
@@ -208,14 +230,20 @@ try {
     # Mỗi giây: server lên thì mở trình duyệt một lần (chạy cùng Windows thì chỉ báo); server tắt (lỗi, cổng bận…) thì báo và thoát
     $da_mo = $false
     $dem = 0
+    $da_bao_tn = $false
     $timer = New-Object System.Windows.Forms.Timer
     $timer.Interval = 1000
     $timer.add_Tick({
         if ($proc.HasExited) {
             $timer.Stop(); $khay.Visible = $false
+            Chay-An 'taskkill.exe' "/PID $($proc_tn.Id) /T /F" | Out-Null
             Bao "Giao diện đã tắt. Xem nhật ký:`n$log"
             [System.Windows.Forms.Application]::Exit()
             return
+        }
+        if ($proc_tn.HasExited -and -not $da_bao_tn) {              # máy chủ tiếp nhận tắt (cổng 8510 bận, thiếu fastapi…): chỉ cảnh báo
+            $script:da_bao_tn = $true
+            $khay.ShowBalloonTip(5000, $ten, 'Máy chủ tiếp nhận đã tắt — xem tiep_nhan.log (chuột phải → Mở nhật ký tiếp nhận).', 'Warning')
         }
         if ($da_mo) { return }
         $script:dem++

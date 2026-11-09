@@ -54,9 +54,10 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
 # docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
-CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command')
+CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
+        'chay_giao_dien.command')
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
-CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat'}, {'chay_giao_dien.command'}
+CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
 QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py'}
@@ -382,6 +383,9 @@ def main():
     r = subprocess.run([py, '-X', 'utf8', 'scripts/0_kiem_tra.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
     if r.returncode:
         raise LoiDongGoi(f'0_kiem_tra.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+    r = subprocess.run([py, '-X', 'utf8', 'scripts/may_chu_tiep_nhan.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise LoiDongGoi(f'may_chu_tiep_nhan.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
     # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
     r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
                         '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], cwd=thu, capture_output=True, text=True)

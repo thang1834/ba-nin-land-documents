@@ -1,0 +1,337 @@
+"""Ứng dụng FastAPI của máy chủ tiếp nhận: trang điện thoại (tĩnh, data/templates/may_chu/), API cho điện thoại (/api/…, cookie thiết
+bị) và API quản trị chỉ nhận từ chính máy này (/quan-tri/…, cho trang Tiếp nhận của Streamlit). Mọi lỗi trả JSON {"loi": "<câu tiếng
+Việt>"} — không lộ đường dẫn / traceback (quy ước thông báo 03/11/2026).
+
+Ranh giới (middleware ranh_gioi): yêu cầu không phải GET phải mang header X-GTDD: 1 và Origin (nếu có) cùng host với Host — trang web
+khác trong điện thoại không gọi được API dù có cookie (CSRF); Content-Length tối đa config.MAY_CHU_ANH_TOI_DA; phản hồi no-store.
+Địa bàn: đọc lại mỗi yêu cầu (config.chon_dia_ban — thanh bên Streamlit đổi địa bàn thì máy chủ theo ngay), trừ khi tạo với dia_ban cố
+định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test)."""
+
+import threading
+from datetime import date, datetime
+from urllib.parse import urlsplit
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+import config
+from may_chu import anh as ANH
+from may_chu import chuyen, goi_y_ma, mang
+from may_chu import kho_tam as KT
+from may_chu.thiet_bi import SoThietBi, ngu_mot_chut
+
+COOKIE = 'gtdd_tb'
+HEADER = 'x-gtdd'
+MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
+PHIEN_BAN = '1.0'
+
+
+class CauHinh:
+    """Trạng thái tiến trình máy chủ: root dữ liệu, địa bàn cố định (hoặc None = theo cau_hinh.json), cổng/IP cho URL + QR."""
+
+    def __init__(self, root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None):
+        self.root = root or config.DATA_ROOT
+        self.root_mau = root_mau or config.MAU_ROOT
+        self.dia_ban_co_dinh = dia_ban
+        self.goi_y = goi_y
+        self.ip = ip
+        self.cong = cong or config.MAY_CHU_CONG
+        self.dong_bo = dong_bo
+        self.so = SoThietBi(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'] / 'thiet_bi.json')
+        self._kho = {}
+        self._khoa = threading.Lock()
+
+    def dia_ban(self):
+        return self.dia_ban_co_dinh or config.chon_dia_ban(self.root)
+
+    def dd(self):
+        db = self.dia_ban()
+        if not db:
+            raise HTTPException(409, 'Máy chưa chọn địa bàn — chọn ở thanh bên giao diện rồi tải lại trang')
+        return config.duong_dan(self.root, db, root_mau=self.root_mau)
+
+    def kho(self, dd):
+        goc = dd['TIEP_NHAN_DIR']
+        with self._khoa:
+            if goc not in self._kho:
+                self._kho[goc] = KT.KhoTam(goc)
+            return self._kho[goc]
+
+    def ten_dia_ban(self, db):
+        t = config.ten_dia_ban(self.root).get(db)
+        return f'{t[1]}, {t[0]}' if t else db
+
+    def url(self, pin=None):
+        return mang.url_dien_thoai(self.ip or mang.ip_lan(), self.cong, pin)
+
+
+def _loi(ma, cau):
+    return JSONResponse({'loi': cau}, status_code=ma)
+
+
+def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None):
+    ch = CauHinh(root, dia_ban, goi_y, ip, cong, dong_bo, root_mau)
+    app = FastAPI(title='Máy chủ tiếp nhận hồ sơ', version=PHIEN_BAN, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.cau_hinh = ch
+    tinh = config.duong_dan(ch.root, root_mau=ch.root_mau)['TEMPLATES_DIR'] / 'may_chu'
+
+    # ---------------------------------------------------------------- lỗi → {"loi": …}
+    @app.exception_handler(HTTPException)
+    async def _http(request, exc):
+        return _loi(exc.status_code, str(exc.detail))
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation(request, exc):
+        return _loi(422, 'Dữ liệu gửi lên thiếu hoặc sai kiểu')
+
+    @app.exception_handler(KT.KhongCo)
+    async def _khong_co(request, exc):
+        return _loi(404, str(exc))
+
+    @app.exception_handler(KT.RevCu)
+    async def _rev(request, exc):
+        return _loi(409, str(exc))
+
+    @app.exception_handler(KT.SaiTrangThai)
+    async def _trang_thai(request, exc):
+        return _loi(409, str(exc))
+
+    @app.exception_handler(ValueError)
+    async def _gia_tri(request, exc):
+        return _loi(422, str(exc))
+
+    # ---------------------------------------------------------------- ranh giới
+    @app.middleware('http')
+    async def ranh_gioi(request: Request, call_next):
+        if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            if request.headers.get(HEADER) != '1':
+                return _loi(403, 'Thiếu dấu hiệu của trang chụp hồ sơ (X-GTDD) — mở lại trang từ mã QR')
+            goc = request.headers.get('origin')
+            if goc and urlsplit(goc).netloc.lower() != request.headers.get('host', '').lower():
+                return _loi(403, 'Yêu cầu đến từ trang web khác, không nhận')
+            try:
+                dai = int(request.headers.get('content-length') or 0)
+            except ValueError:
+                dai = -1
+            if dai < 0 or dai > config.MAY_CHU_ANH_TOI_DA + 256 * 1024:
+                return _loi(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+        resp = await call_next(request)
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['X-Content-Type-Options'] = 'nosniff'
+        resp.headers['X-Frame-Options'] = 'DENY'
+        resp.headers['Referrer-Policy'] = 'no-referrer'
+        return resp
+
+    # ---------------------------------------------------------------- xác thực
+    def thiet_bi(request: Request):
+        tb = ch.so.xac_thuc(request.cookies.get(COOKIE))
+        if not tb:
+            raise HTTPException(401, 'Điện thoại chưa ghép nối hoặc đã hết hạn — nhập PIN mới từ trang Tiếp nhận')
+        return tb
+
+    def may_nay(request: Request):
+        if (request.client.host if request.client else '') not in MAY_NAY:
+            raise HTTPException(403, 'Phần quản trị chỉ dùng được trên chính máy chủ')
+
+    def ho_so_cua(kho, ho_so_id, tb):
+        hs = kho.doc(ho_so_id)
+        if hs.get('thiet_bi', {}).get('id') != tb['id']:
+            raise HTTPException(403, 'Hồ sơ này do điện thoại khác chụp')
+        return hs
+
+    def gon(hs):
+        return {k: hs.get(k) for k in ('id', 'thon', 'ma', 'ma_goi_y', 'can_kiem', 'trang_thai', 'rev', 'tao_luc', 'cap_nhat_luc',
+                                       'ma_ung_vien', 'ma_nguon', 'chuyen')} | {
+            'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''),
+            'so_trang': {l: sum(1 for t in hs.get('trang', []) if t['loai'] == l) for l in KT.LOAI},
+            'trang': [{k: t[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')} for t in hs.get('trang', [])]}
+
+    def goi_y_nen(kho, ho_so_id, jpeg):
+        def chay():
+            try:
+                ma, can_kiem, uv = goi_y_ma.goi_y_ma(jpeg)
+                kho.ghi_goi_y(ho_so_id, ma, can_kiem, uv)
+            except Exception:                         # không để luồng nền làm hỏng hồ sơ; mã sẽ là CHUARO khi Hoàn tất
+                try:
+                    kho.ghi_goi_y(ho_so_id, None, True, [])
+                except Exception:
+                    pass
+        if ch.dong_bo:
+            chay()
+        else:
+            threading.Thread(target=chay, name=f'goi_y_ma {ho_so_id}', daemon=True).start()
+
+    # ---------------------------------------------------------------- trang + sức khỏe
+    @app.get('/')
+    async def trang_chu():
+        f = tinh / 'index.html'
+        if not f.is_file():
+            return Response('Trang chụp hồ sơ chưa được cài (thiếu data/templates/may_chu/index.html)', media_type='text/plain; charset=utf-8',
+                            status_code=503)
+        return FileResponse(f, media_type='text/html')
+
+    if tinh.is_dir():
+        app.mount('/tinh', StaticFiles(directory=str(tinh)), name='tinh')
+
+    @app.get('/api/suc-khoe')
+    async def suc_khoe():
+        db = ch.dia_ban()
+        return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
+                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong}
+
+    # ---------------------------------------------------------------- ghép nối
+    @app.post('/api/ghep-noi')
+    async def ghep_noi(request: Request):
+        ip = request.client.host if request.client else ''
+        if ch.so.bi_khoa(ip):
+            raise HTTPException(429, 'Nhập sai PIN quá nhiều lần — chờ 10 phút rồi thử lại')
+        body = await request.json()
+        kq = ch.so.ghep_noi(str(body.get('pin', '')), body.get('ten', ''), ip)
+        if not kq:
+            ngu_mot_chut()
+            raise HTTPException(401, 'PIN sai hoặc đã hết hạn — xin PIN mới trên trang Tiếp nhận của máy chủ')
+        tb, token = kq
+        resp = JSONResponse({'thiet_bi': tb})
+        resp.set_cookie(COOKIE, SoThietBi.cookie(tb['id'], token), max_age=config.MAY_CHU_COOKIE_GIO * 3600, httponly=True, samesite='lax')
+        return resp
+
+    @app.get('/api/toi')
+    async def toi(tb=Depends(thiet_bi)):
+        db = ch.dia_ban()
+        return {'thiet_bi': tb, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else ''}
+
+    @app.get('/api/thon')
+    async def thon(tb=Depends(thiet_bi)):
+        dd = ch.dd()
+        ds = config.doc_thon(dd['THON_PATH'])
+        if not ds:
+            raise HTTPException(409, 'Địa bàn chưa khai thôn — thêm thôn ở thanh bên giao diện (Sửa danh sách)')
+        return {'dia_ban': dd['DIA_BAN'], 'ten': ch.ten_dia_ban(dd['DIA_BAN']), 'thon': ds}
+
+    # ---------------------------------------------------------------- hồ sơ (điện thoại)
+    @app.post('/api/ho-so')
+    async def tao_ho_so(request: Request, tb=Depends(thiet_bi)):
+        dd = ch.dd()
+        body = await request.json()
+        t = config.ten_don_vi(str(body.get('thon', '')))
+        if t not in config.doc_thon(dd['THON_PATH']):
+            raise HTTPException(409, f'Thôn "{t}" không có trong danh sách thôn của địa bàn')
+        hs = ch.kho(dd).tao_ho_so(t, tb, dd['DIA_BAN'])
+        return gon(hs)
+
+    @app.get('/api/ho-so')
+    async def ho_so_hom_nay(ngay: str = 'hom-nay', tb=Depends(thiet_bi)):
+        dd = ch.dd()
+        n = date.today() if ngay in ('', 'hom-nay') else date.fromisoformat(ngay)
+        ds = [gon(h) for h in ch.kho(dd).liet_ke_ngay(n) if h.get('thiet_bi', {}).get('id') == tb['id'] and h.get('trang_thai') != KT.HUY]
+        return {'ngay': n.isoformat(), 'ho_so': sorted(ds, key=lambda h: h['tao_luc'], reverse=True)}
+
+    @app.get('/api/ho-so/{ho_so_id}')
+    async def xem_ho_so(ho_so_id: str, tb=Depends(thiet_bi)):
+        return gon(ho_so_cua(ch.kho(ch.dd()), ho_so_id, tb))
+
+    @app.post('/api/ho-so/{ho_so_id}/trang')
+    async def tai_trang(ho_so_id: str, anh: UploadFile = File(...), loai: str = Form(...), op: str = Form(...), thay: str | None = Form(None),
+                        tb=Depends(thiet_bi)):
+        if len(op) < 12 or len(op) > 80:
+            raise HTTPException(422, 'Khóa gửi ảnh (op) phải dài 12–80 ký tự')
+        kho = ch.kho(ch.dd())
+        hs = ho_so_cua(kho, ho_so_id, tb)
+        if op in hs['op']:                                  # gửi lại: trả trang đã có, không xử lý ảnh
+            return {'trang': {k: KT.KhoTam.trang_cua(hs, hs['op'][op])[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': True}
+        du_lieu = await anh.read()
+        if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+            raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+        try:
+            jpeg, w, h = ANH.chuan_hoa_anh(du_lieu)
+        except ANH.AnhKhongHopLe as e:
+            raise HTTPException(415, str(e))
+        except ANH.AnhHong as e:
+            raise HTTPException(422, str(e))
+        trang, hs, moi = kho.them_trang(ho_so_id, loai, jpeg, w, h, op, thay=thay or None)
+        if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
+            goi_y_nen(kho, ho_so_id, jpeg)
+        return {'trang': {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': not moi}
+
+    @app.delete('/api/ho-so/{ho_so_id}/trang/{trang_id}')
+    async def xoa_trang(ho_so_id: str, trang_id: str, tb=Depends(thiet_bi)):
+        kho = ch.kho(ch.dd())
+        ho_so_cua(kho, ho_so_id, tb)
+        return {'rev': kho.xoa_trang(ho_so_id, trang_id)['rev']}
+
+    @app.get('/api/ho-so/{ho_so_id}/trang/{trang_id}/thu-nho')
+    async def thu_nho(ho_so_id: str, trang_id: str, tb=Depends(thiet_bi)):
+        kho = ch.kho(ch.dd())
+        hs = ho_so_cua(kho, ho_so_id, tb)
+        f = kho.duong_dan_thu_nho(hs, KT.KhoTam.trang_cua(hs, trang_id))
+        if not f.is_file():
+            raise HTTPException(404, 'Chưa có ảnh nhỏ của trang này')
+        return FileResponse(f, media_type='image/jpeg')
+
+    @app.put('/api/ho-so/{ho_so_id}/ma')
+    async def sua_ma(ho_so_id: str, request: Request, tb=Depends(thiet_bi)):
+        dd = ch.dd()
+        kho = ch.kho(dd)
+        ho_so_cua(kho, ho_so_id, tb)
+        body = await request.json()
+        hs = kho.dat_ma(ho_so_id, str(body.get('ma', '')), 'dien_thoai', rev=body.get('rev'))
+        return {'ma': hs['ma'], 'can_kiem': hs['can_kiem'], 'rev': hs['rev'], 'canh_bao': chuyen.kiem_trung(hs['ma'], hs['thon'], dd, kho, bo_qua_id=ho_so_id)}
+
+    @app.post('/api/ho-so/{ho_so_id}/hoan-tat')
+    async def hoan_tat(ho_so_id: str, request: Request, tb=Depends(thiet_bi)):
+        kho = ch.kho(ch.dd())
+        ho_so_cua(kho, ho_so_id, tb)
+        body = await request.json()
+        hs = kho.hoan_tat(ho_so_id, rev=body.get('rev'))
+        return {'trang_thai': hs['trang_thai'], 'ma': hs['ma'], 'can_kiem': hs['can_kiem'], 'rev': hs['rev']}
+
+    @app.delete('/api/ho-so/{ho_so_id}')
+    async def huy(ho_so_id: str, tb=Depends(thiet_bi)):
+        kho = ch.kho(ch.dd())
+        ho_so_cua(kho, ho_so_id, tb)
+        return {'trang_thai': kho.huy(ho_so_id)['trang_thai']}
+
+    # ---------------------------------------------------------------- quản trị (chỉ máy này)
+    @app.post('/quan-tri/pin', dependencies=[Depends(may_nay)])
+    async def tao_pin():
+        pin, het_han = ch.so.tao_pin()
+        return {'pin': pin, 'het_han': het_han, 'url': ch.url(pin)}
+
+    @app.get('/quan-tri/qr.png', dependencies=[Depends(may_nay)])
+    async def qr(pin: str = ''):
+        return Response(mang.qr_png(ch.url(pin or None)), media_type='image/png')
+
+    @app.get('/quan-tri/thiet-bi', dependencies=[Depends(may_nay)])
+    async def thiet_bi_ds():
+        return {'thiet_bi': ch.so.danh_sach()}
+
+    @app.delete('/quan-tri/thiet-bi/{tb_id}', dependencies=[Depends(may_nay)])
+    async def thu_hoi(tb_id: str):
+        if not ch.so.thu_hoi(tb_id):
+            raise HTTPException(404, 'Không có thiết bị này')
+        return {'ok': True}
+
+    @app.get('/quan-tri/ho-so', dependencies=[Depends(may_nay)])
+    async def ho_so_ngay(ngay: str = ''):
+        dd = ch.dd()
+        n = date.today() if not ngay else date.fromisoformat(ngay)
+        return {'ngay': n.isoformat(), 'ho_so': [gon(h) for h in ch.kho(dd).liet_ke_ngay(n)]}
+
+    @app.put('/quan-tri/ho-so/{ho_so_id}/ma', dependencies=[Depends(may_nay)])
+    async def qt_sua_ma(ho_so_id: str, request: Request):
+        dd = ch.dd()
+        kho = ch.kho(dd)
+        body = await request.json()
+        hs = kho.dat_ma(ho_so_id, str(body.get('ma', '')), 'giao_dien', rev=body.get('rev'))
+        return {'ma': hs['ma'], 'can_kiem': hs['can_kiem'], 'rev': hs['rev'], 'trang_thai': hs['trang_thai'],
+                'canh_bao': chuyen.kiem_trung(hs['ma'], hs['thon'], dd, kho, bo_qua_id=ho_so_id)}
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/chuyen', dependencies=[Depends(may_nay)])
+    async def qt_chuyen(ho_so_id: str):
+        dd = ch.dd()
+        hs = chuyen.chuyen_vao_ho_so_quet(ch.kho(dd), ho_so_id, dd)
+        return gon(hs)
+
+    return app

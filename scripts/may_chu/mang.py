@@ -1,0 +1,41 @@
+"""Địa chỉ IP trong mạng LAN của máy và mã QR dẫn điện thoại tới trang chụp hồ sơ."""
+
+import io
+import socket
+
+import config
+
+
+def ip_lan(mac_dinh='127.0.0.1'):
+    """IP của card mạng đang dùng để ra ngoài (mẹo UDP connect tới địa chỉ thử nghiệm 192.0.2.1 — không gửi gói nào); không có mạng
+    → mac_dinh. Biến môi trường GTDD_MAY_CHU_IP ghi đè (máy nhiều card mạng)."""
+    import os
+    if os.environ.get('GTDD_MAY_CHU_IP'):
+        return os.environ['GTDD_MAY_CHU_IP'].strip()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1', 9))
+            return s.getsockname()[0]
+    except OSError:
+        return mac_dinh
+
+
+def url_dien_thoai(ip=None, cong=None, pin=None):
+    u = f'http://{ip or ip_lan()}:{cong or config.MAY_CHU_CONG}/'
+    return f'{u}?pin={pin}' if pin else u
+
+
+def qr_png(noi_dung, ty_le=6):
+    """PNG mã QR (segno, thuần Python) của một chuỗi (URL kèm PIN)."""
+    import segno
+    ra = io.BytesIO()
+    segno.make(noi_dung, error='m').save(ra, kind='png', scale=ty_le, border=2)
+    return ra.getvalue()
+
+
+def qr_chu(noi_dung):
+    """Mã QR dạng chữ cho cửa sổ lệnh (--in-qr)."""
+    import segno
+    ra = io.StringIO()
+    segno.make(noi_dung, error='m').terminal(out=ra, compact=True, border=1)
+    return ra.getvalue()

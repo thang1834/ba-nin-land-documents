@@ -9,6 +9,7 @@ Mục lục
 3. [Kho Google Drive](#3-kho-google-drive)
 4. [Khóa API](#4-khóa-api)
 5. [Không xóa, không ghi đè](#5-không-xóa-không-ghi-đè)
+6. [Máy chủ tiếp nhận trên mạng LAN](#6-máy-chủ-tiếp-nhận-trên-mạng-lan)
 
 ---
 
@@ -43,3 +44,12 @@ Mục lục
 ## 5. Không xóa, không ghi đè
 
 - Script không xóa, không ghi đè kết quả (Bước 4 `--ghi-de` chỉ chuyển kết quả cũ vào `_cu_<thời gian>/`); việc lưu/xóa hồ sơ theo quy định đơn vị.
+
+---
+
+## 6. Máy chủ tiếp nhận trên mạng LAN
+
+- **Máy chủ tiếp nhận hồ sơ từ điện thoại** (09/11/2026, người dùng chốt; [cac-buoc.md](cac-buoc.md) mục 5c): `scripts/may_chu_tiep_nhan.py` nghe trên **mọi card mạng** cổng 8510 (`config.MAY_CHU_CONG`) — phần duy nhất của hệ ra khỏi `127.0.0.1`; Streamlit vẫn chỉ máy này. Giao thức **HTTP không mã hóa trong mạng nội bộ** (người dùng chọn thay HTTPS tự ký để không phải cài chứng chỉ lên từng điện thoại): ảnh GCN / CCCD đi qua Wi-Fi cơ quan ở dạng rõ — chỉ dùng trong mạng nội bộ tin cậy, không mở cổng ra Internet; luật tường lửa của `mo_cong_tiep_nhan.ps1` chỉ cho `LocalSubnet`, hồ sơ mạng Riêng tư / Miền.
+- **Ghép nối**: PIN 6 chữ số sống 10 phút, dùng một lần, sinh trên trang Tiếp nhận hồ sơ (API quản trị chỉ nhận từ `127.0.0.1`), chỉ nằm trong bộ nhớ máy chủ; điện thoại nhận cookie `gtdd_tb` 12 giờ, sổ `data/_he_thong/tiep_nhan/thiet_bi.json` chỉ giữ **sha256 của token**, tên thiết bị, IP, lần dùng cuối; **Thu hồi** trên trang vô hiệu cookie ngay. Sai PIN 12 lần / 10 phút theo IP → chặn tạm. Yêu cầu ghi phải mang header `X-GTDD: 1` và `Origin` cùng host (chống trang web khác trong điện thoại gọi API bằng cookie sẵn có); phản hồi `no-store`.
+- **Dữ liệu cá nhân** trong vùng chờ `data/<địa bàn>/tiep_nhan/<ngày>/<id>/` (ảnh GCN / CCCD, thôn, tên thiết bị) nằm trong `data/` như mọi dữ liệu khác (không commit, không chép ra ngoài); ảnh lưu lại đã **bỏ EXIF** (vị trí GPS của điện thoại); ảnh bị thay / bỏ vào `_xoa/`, không xóa (mục 5). Ảnh chỉ ra ngoài máy theo đường OCR đã duyệt (mục 2) khi chạy Bước 4; RapidOCR đọc mã GCN chạy trên máy, không gửi đi đâu. Nhật ký `tiep_nhan.log` không ghi nội dung ảnh.
+- Điện thoại người dùng: trang web không lưu ảnh (chỉ `localStorage` tên thiết bị, thôn vừa chọn); ảnh chụp bằng nút Chụp của trang đi thẳng lên máy chủ, ảnh chụp bằng app Camera rồi chọn qua Album nằm lại trong thư viện ảnh của điện thoại — quy định xóa theo đơn vị.

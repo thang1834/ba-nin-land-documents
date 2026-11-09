@@ -265,6 +265,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'HE_THONG_LOG_UI': he / 'log_giao_dien',          # log từng lần chạy từ giao diện (mọi địa bàn)
         'HE_THONG_TINH_TRANG': he / 'tinh_trang',         # TINH_TRANG_<ngày>.md
         'HE_THONG_BAN_DO': he / 'ban_do',                 # pid của xuất bản đồ ngầm
+        'HE_THONG_TIEP_NHAN': he / 'tiep_nhan',           # thiet_bi.json: điện thoại đã ghép nối với máy chủ tiếp nhận (theo máy)
     }
     d.update({
         'LAND_CODES_JSON': d['TEMPLATES_REFERENCE'] / 'land-classification-codes.json',
@@ -278,7 +279,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
                     'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
-                    'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR')
+                    'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR',
+                    'TIEP_NHAN_DIR')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -305,6 +307,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'THON_PATH': db / THON_FILE,                     # {"thon": [...]}: thôn / TDP ở thanh bên, mỗi thôn một đơn vị OCR
             'DIA_BAN_PATH': db / DIA_BAN_FILE,               # {"ma_xa": "07519"}: mã ĐVHC cấp xã (cột B báo cáo, mã CHUACOGIAY)
             'BAO_CAO_OCR_DIR': db / 'bao_cao_ocr',           # báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot)
+            'TIEP_NHAN_DIR': db / 'tiep_nhan',               # hồ sơ chụp từ điện thoại chờ chuyển: <ngày>/<id>/ (scripts/may_chu)
         })
     else:
         d.update({k: None for k in khoa_dia_ban})
@@ -841,7 +844,7 @@ def can_dia_ban():
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
-                               'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR')}
+                               'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR', 'TIEP_NHAN_DIR')}
 
 
 def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
@@ -1046,6 +1049,13 @@ LIBREOFFICE_CANDIDATES = [
 ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3     # 4 GB tổng dung lượng giải nén
 ZIP_MAX_FILES = 5000
 ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
+
+# Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts/may_chu, 09/11/2026): HTTP thuần, ghép nối bằng PIN một lần.
+MAY_CHU_CONG = 8510                     # cổng lắng nghe (Streamlit vẫn chỉ 127.0.0.1:8501); chay_giao_dien.bat và launch.json dùng số này
+MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
+MAY_CHU_CANH_ANH = 2500                 # ảnh lưu lại thu về cạnh dài ≤ 2500 px (Bước 4 đưa về LLM_MAX_SIDE, RapidOCR 1400)
+MAY_CHU_PIN_PHUT = 10                   # PIN ghép nối sống 10 phút, dùng một lần
+MAY_CHU_COOKIE_GIO = 12                 # cookie thiết bị sống 12 giờ kể từ lần dùng cuối
 
 
 # Kho dữ liệu chung trên Google Drive + Sheets (kế hoạch người dùng duyệt 26/10/2026, kèm phê duyệt đưa dữ liệu cá nhân CCCD/GCN
