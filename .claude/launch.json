@@ -51,6 +51,20 @@
         "set KHO_BACKEND=drive&& set GTDD_DIA_BAN=thu_nghiem/kho_song&& set GTDD_MAY=MAY_UI&& python -X utf8 -m streamlit run ui/app.py --server.address 127.0.0.1 --server.port 8503 --server.headless true --browser.gatherUsageStats false"
       ],
       "port": 8503
+    },
+    {
+      "name": "tiep-nhan",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-X",
+        "utf8",
+        "scripts/may_chu_tiep_nhan.py",
+        "--dia-chi",
+        "127.0.0.1",
+        "--cong",
+        "8510"
+      ],
+      "port": 8510
     }
   ]
 }

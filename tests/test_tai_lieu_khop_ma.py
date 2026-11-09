@@ -195,6 +195,19 @@ def _nhan_ui():
                     nhan.add(_chuan_nhan(m.group(1)))
                 for m in re.finditer(r'(?:title|aria-label|placeholder)\s*[=:]\s*["\']([^"\']{1,80})["\']', v):
                     nhan.add(_chuan_nhan(m.group(1)))
+    # trang điện thoại của máy chủ tiếp nhận (data/templates/may_chu/, HTML + JS tĩnh, 09/11/2026): chữ giữa thẻ, chuỗi ngắn trong JS,
+    # placeholder / title / aria-label — tài liệu gọi các nút Ghép nối, ＋ Hồ sơ mới, Chụp, Album, Chụp lại, Gửi lại ảnh, Hoàn tất…
+    for f in sorted((ROOT / 'data' / 'templates' / 'may_chu').glob('*.*')):
+        if f.suffix not in ('.html', '.js'):
+            continue
+        v = f.read_text(encoding='utf-8')
+        for m in re.finditer(r'>([^<>{}\n]{1,60})<', v):
+            nhan.add(_chuan_nhan(m.group(1)))
+        for m in re.finditer(r'(?:title|aria-label|placeholder)\s*[=:]\s*["\']([^"\']{1,80})["\']', v):
+            nhan.add(_chuan_nhan(m.group(1)))
+        if f.suffix == '.js':
+            for m in re.finditer(r"'([^'\n]{1,60})'", v):
+                nhan.add(_chuan_nhan(m.group(1)))
     # nhãn dựng lúc chạy từ bảng: thanh bước f'{biểu tượng} {số} · {TEN_BUOC}' (chay_buoc.py), ô form Rà soát f'{chữ cột} · {tên}'
     # (3_ra_soat_ocr.py, review.DATA_COLUMNS)
     sys.path.insert(0, str(ROOT / 'ui'))
@@ -259,6 +272,8 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Mở nhật ký': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
     'Thoát': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
     'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
+    'Tương thích nhất': 'mục Cài đặt → Camera → Định dạng của iPhone (ảnh HEIC), không phải của app (09/11/2026)',
+    'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
 }
 
 

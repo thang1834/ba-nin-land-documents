@@ -22,6 +22,8 @@ Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
 Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
 
+`fastapi` và `segno` (trong `requirements.txt`, 09/11/2026) cho **máy chủ tiếp nhận hồ sơ từ điện thoại** ([cac-buoc.md](cac-buoc.md) mục 5c); `httpx` chỉ để chạy test API. Thiếu `fastapi` thì `chay_giao_dien.bat` vẫn lên giao diện, chỉ máy chủ tiếp nhận tắt (trang Tiếp nhận hồ sơ báo).
+
 ---
 
 ## 2. Công cụ ngoài
@@ -29,6 +31,7 @@ Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`
 - **Tesseract** (tùy chọn, đang tắt bằng `config.TESSERACT_ENABLED = False`): `winget install UB-Mannheim.TesseractOCR` → `C:\Program Files\Tesseract-OCR\`. `vie.traineddata` đặt ở `tools/tessdata/` (bản cài không cho ghi vào Program Files; đường dẫn dự án có dấu nên script tự dùng tên ngắn 8.3 qua `TESSDATA_PREFIX`).
 - **LibreOffice** → `C:\Program Files\LibreOffice\program\soffice.exe` (tính lại công thức báo cáo, chuyển .xls/.ods).
 - **MicroStation V8i** (chỉ cho trang Bản đồ, đọc .dgn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ chỉ xem được tờ đã đọc sẵn.
+- **Tường lửa Windows** (chỉ khi dùng điện thoại chụp hồ sơ): chạy `mo_cong_tiep_nhan.ps1` một lần (chuột phải → Run with PowerShell, bấm Yes ở hộp nâng quyền) — mở TCP 8510 chiều vào cho máy cùng mạng nội bộ, hồ sơ mạng Riêng tư / Miền. Wi-Fi đang là *Công cộng* thì đổi sang *Riêng tư*.
 
 ---
 

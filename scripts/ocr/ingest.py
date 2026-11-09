@@ -432,6 +432,9 @@ def _ghep_pdf(anh, dich):
     return len(trang)
 
 
+ghep_pdf = _ghep_pdf      # dùng ngoài gói: scripts/may_chu/chuyen.py dựng PDF cho hồ sơ chụp từ điện thoại (09/11/2026)
+
+
 def ghep_anh_cay(root):
     """Ghép ảnh chụp trong cây root (thư mục nguồn của đơn vị) theo ke_hoach_ghep_anh: mỗi nhóm (thư mục <Mã>/, loại) → "<Mã> - GCN.pdf"
     / "<Mã> - GT.pdf" trong thư mục đó, trang xếp theo tên (số tự nhiên); PDF trùng tên: cùng nội dung thì giữ một bản, khác nội dung
