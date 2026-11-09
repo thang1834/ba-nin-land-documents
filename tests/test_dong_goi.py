@@ -200,17 +200,74 @@ def test_chon_file_mac():
 def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     """chay_giao_dien.bat (08/11/2026) vừa là cmd vừa chứa phần PowerShell ở cuối (menu mũi tên 1 cửa sổ / 2 khay / 3 thoát, và ẩn vào khay),
     cmd gọi powershell đọc lại chính file: dòng đầu '<# :' mở chú thích khối PowerShell, phần cmd kết thúc 'exit /b' rồi '#>' đóng —
-    phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501."""
+    phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501. Tham số
+    `khay` (09/11/2026): vào thẳng chế độ khay không menu — shortcut Khởi động cùng Windows trong shell:startup gọi qua
+    conhost --headless, đường dẫn .bat bao ngoặc kép; mục menu khay bật / tắt, file đánh dấu đã tắt trong data/_he_thong/."""
     b = (ROOT / 'chay_giao_dien.bat').read_bytes()
     assert not b.startswith(b'\xef\xbb\xbf') and b.startswith(b'<# :') and b'\r\n' in b
     t = b.decode('utf-8')
     assert t.count('#>') == 1 and '\r\nexit /b\r\n#>\r\n' in t
     cmd, ps = t.split('\r\n#>\r\n')
     assert 'GTDD_CHE_DO=menu' in cmd and 'GTDD_CHE_DO=khay' in cmd      # menu mũi tên và khay đều là phần PowerShell cuối file
-    assert cmd.count('iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)') == 2 and '[Console]::ReadKey' in ps
+    assert cmd.count('iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)') == 3 and '[Console]::ReadKey' in ps
+    assert 'if /i "%~1"=="khay" set "GTDD_KHAY_THANG=1"' in cmd and 'if defined GTDD_KHAY_THANG (' in cmd
+    assert "GetFolderPath('Startup')" in ps and '$l.Arguments = "--headless `"$bat`" khay"' in ps and 'Shell.Application' in ps and "Items.Add('Khởi động cùng Windows')" in ps
+    assert "khay_khong_khoi_dong_cung_windows.txt" in ps and '$env:GTDD_KHAY_THANG' in ps
+    assert cmd.startswith('<# :') and '\r\n@echo off\r\nsetlocal\r\n' in cmd      # biến GTDD_* không ở lại cửa sổ cmd gọi file
+    assert "Show($env:GTDD_BAO," in cmd and "'%~1'" not in cmd                     # câu báo không ghép vào chuỗi PowerShell
+    assert '.ShortPath' in ps and 'function Doi-So-Shortcut' in ps and 'if (-not $tu_khoi_dong) { Start-Process $url }' in ps
     lenh = [ln for ln in t.splitlines() if not ln.startswith(('rem ', '#', '    #'))]
     assert '--server.headless true' in cmd and not any('--server.headless false' in ln for ln in lenh)    # false: streamlit hỏi email
     assert 'NotifyIcon' in ps and ps.count('--server.port 8501') == 1 and '$env:GTDD_PY' in ps
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='WScript.Shell / Shell.Application chỉ có trên Windows')
+def test_chay_giao_dien_bat_dang_ky_khoi_dong_cung_windows(tmp_path):
+    """Chạy thật hai hàm PowerShell Dang-Ky-Khoi-Dong / Doi-So-Shortcut và đoạn mã mục menu *Khởi động cùng Windows* trích từ
+    chay_giao_dien.bat (09/11/2026) với thư mục Startup và đường dẫn .bat đều có dấu ngoài bảng mã ANSI (tài khoản Windows "Thắng",
+    dự án "thử khay có dấu"): shortcut tạo đúng Unicode (WScript.Shell ghi ANSI → file tạm ở đường dẫn ngắn 8.3, đối số qua
+    Shell.Application), bỏ tích xóa shortcut + ghi file đánh dấu, tích lại tạo shortcut + xóa file. Bỏ qua nếu ổ không bật tên 8.3."""
+    import re
+    t = (ROOT / 'chay_giao_dien.bat').read_bytes().decode('utf-8')
+    ham = re.findall(r'(?s)(function (?:Dang-Ky-Khoi-Dong|Doi-So-Shortcut) \{.*?\r\n\}\r\n)', t)
+    than = re.search(r'(?s)\$kd\.add_Click\(\{\r\n(.*?)\r\n    \}\)', t).group(1)
+    assert len(ham) == 2 and than
+    startup = tmp_path / 'Thắng' / 'Startup'
+    startup.mkdir(parents=True)
+    goc = tmp_path / 'thử khay có dấu'
+    goc.mkdir()
+    bat = goc / 'chay_giao_dien.bat'
+    lnk = startup / 'Bá Nin Land Documents.lnk'
+    da_tat = goc / 'khay_khong_khoi_dong_cung_windows.txt'
+    ps = f'''
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+$short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder('{startup}').ShortPath
+if ($short -eq '{startup}') {{ Write-Output 'KHONG_8_3'; exit 0 }}
+$goc = '{goc}\\'; $bat = '{bat}'; $ten = 'Bá Nin Land Documents'; $lnk = '{lnk}'; $da_tat = '{da_tat}'
+$exe = (Get-Command powershell).Source
+function Bao([string]$loi) {{ Write-Output "BAO: $loi" }}
+$kd = [pscustomobject]@{{ Checked = $false }}
+{''.join(ham)}
+Dang-Ky-Khoi-Dong
+Write-Output ("1 " + (Doi-So-Shortcut))
+$kd.Checked = Test-Path -LiteralPath $lnk
+{than}
+Write-Output ("2 " + $kd.Checked + ' ' + (Test-Path -LiteralPath $lnk) + ' ' + (Test-Path -LiteralPath $da_tat))
+{than}
+Write-Output ("3 " + $kd.Checked + ' ' + (Test-Path -LiteralPath $lnk) + ' ' + (Test-Path -LiteralPath $da_tat))
+Write-Output ("4 " + (Doi-So-Shortcut))
+'''
+    f = tmp_path / 'thu.ps1'
+    f.write_bytes(b'\xef\xbb\xbf' + ps.encode('utf-8'))          # PowerShell 5.1 đọc .ps1 không BOM theo ANSI
+    r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(f)], capture_output=True, timeout=120)
+    out = r.stdout.decode('utf-8', 'replace')
+    if 'KHONG_8_3' in out:
+        pytest.skip('ổ đĩa không bật tên ngắn 8.3')
+    assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')
+    dong = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    assert dong == [f'1 --headless "{bat}" khay', '2 False False True', '3 True True False', f'4 --headless "{bat}" khay'], out
+    assert lnk.is_file() and not (startup / 'BaNinLandDocuments.lnk').exists()
 
 
 def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
