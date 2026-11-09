@@ -196,21 +196,24 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
         [('Đất ở', 30, 20, 10, 2), ('Đất nông nghiệp', 60, 50, 10, 2), ('Đất UBND', 10, 0, 10, 3), ('Đất khác', 10, 0, 10, 6)]
     assert pl['tong'] == {'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40, 'da_quy_chu': 13}
     assert TD.dem_phan_loai(tmp_path / 'khong_co.xlsx') is None
-    # theo tờ / thôn (09/11/2026): thửa = file Bước 1 ∪ sổ (1_0 chỉ có trong sổ → có chủ); tờ 1, 3 → An Đức; tờ 2 → Chợ Sa; 4-6 chưa gán.
-    # Tờ 1: 20 + 1_0 = 21 thửa, 1_0 đã thu GCN, 1_1 đã nộp đơn → còn thu hồ sơ 19; tờ 3: 8 còn quy chủ, 2 đã quy chủ chưa hồ sơ
+    # theo tờ / thôn (09/11/2026): thửa theo file Bước 1; 1_0 chỉ có trong sổ (HỒ SƠ OCR) → bảng 'ngoai' riêng, không cộng (người dùng
+    # chốt); tờ 1, 3 → An Đức; tờ 2 → Chợ Sa; 4-6 chưa gán. Tờ 1: 20 thửa, 1_1 đã nộp đơn → còn thu hồ sơ 19; tờ 3: 8 còn quy chủ
     tt = kq['theo_to']
     to = {r['to']: r for r in tt['to']}
     assert [r['to'] for r in tt['to']] == ['1', '2', '3', '4', '5', '6']                 # TỔNG HỢP (tờ 9) không đếm
     assert (to['1']['thon'], to['1']['so_thua'], to['1']['con_quy_chu'], to['1']['da_thu_gcn'], to['1']['da_nop_don'], to['1']['con_ho_so']) == \
-        ('An Đức', 21, 0, 1, 1, 19)
+        ('An Đức', 20, 0, 0, 1, 19)
     assert (to['3']['con_quy_chu'], to['3']['con_ho_so'], to['4']['con_quy_chu'], to['5']['con_quy_chu'], to['6']['con_quy_chu'], to['6']['thon']) == \
         (8, 2, 8, 7, 4, '')
     assert [(r['thon'], r['to'], r['so_thua'], r['con_quy_chu'], r['da_thu_gcn'], r['da_nop_don'], r['con_ho_so']) for r in tt['thon']] == \
-        [('An Đức', ['1', '3'], 31, 8, 1, 1, 21), ('Chợ Sa', ['2'], 50, 0, 0, 0, 50), ('Tứ Sơn', [], 0, 0, 0, 0, 0),
+        [('An Đức', ['1', '3'], 30, 8, 0, 1, 21), ('Chợ Sa', ['2'], 50, 0, 0, 0, 50), ('Tứ Sơn', [], 0, 0, 0, 0, 0),
          ('', ['4', '5', '6'], 30, 19, 0, 0, 11)]
-    assert TD.theo_to_thon({}, {'7_1': {'gcn': True, 'don': False}}, {}, ['X'])['thon'] == \
-        [{'thon': 'X', 'to': [], 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0, 'da_nop_don': 0, 'con_ho_so': 0},
-         {'thon': '', 'to': ['7'], 'so_thua': 1, 'con_quy_chu': 0, 'da_thu_gcn': 1, 'da_nop_don': 0, 'con_ho_so': 0}]
+    assert tt['ngoai'] == {'to': [{'to': '1', 'thon': 'An Đức', 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}],
+                           'thon': [{'thon': 'An Đức', 'to': ['1', '3'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]}
+    kq0 = TD.theo_to_thon({}, {'7_1': {'gcn': True, 'don': False}}, {}, ['X'])
+    assert kq0['to'] == [] and kq0['thon'] == [{'thon': 'X', 'to': [], 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0, 'da_nop_don': 0,
+                                               'con_ho_so': 0}]
+    assert kq0['ngoai']['thon'] == [{'thon': '', 'to': ['7'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
