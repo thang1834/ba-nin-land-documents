@@ -9,8 +9,7 @@ from pathlib import Path
 
 ERR = '✗'
 # nhãn việc trong JobRunner (status()['label']) — trang chỉ theo dõi việc của chính nó
-NHAN = {'chay': 'Việc nền kho — chạy ngay', 'cai_lich_vn': 'Việc nền kho — cài lịch', 'go_lich_vn': 'Việc nền kho — gỡ lịch',
-        'cai_lich_bc': 'Báo cáo ngày — cài lịch', 'go_lich_bc': 'Báo cáo ngày — gỡ lịch'}
+NHAN = {'chay': 'Việc nền kho — chạy ngay', 'cai_lich_vn': 'Việc nền kho — cài lịch', 'go_lich_vn': 'Việc nền kho — gỡ lịch'}
 # cột của `schtasks /Query /FO CSV /V` (28 cột, thứ tự cố định; tên cột theo ngôn ngữ Windows nên không dựa vào tên)
 COT_LICH = {'tiep': 2, 'trang_thai': 3, 'lan_cuoi': 5, 'ket_qua': 6, 'lenh': 8, 'bat': 11, 'kieu': 18, 'moi': 24}
 KET_QUA_LICH = {'0': 'thành công', '1': 'script báo lỗi (mã 1)', '267009': 'đang chạy', '267011': 'chưa chạy lần nào'}

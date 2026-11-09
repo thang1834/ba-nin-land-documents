@@ -125,7 +125,6 @@ _VIEC_DOI = {
     '4_ocr_processor': (('phien',), ('link',), ('don_vi',)),             # phiên ocr_<đơn vị>; nguồn của đơn vị đã sắp trên kho
     '5_export_ocr_report': (('phien',), ('link',)),
     'xuat_ban_do': (('ban_do',), ('dgn',), ('link',)),
-    'bao_cao_ngay': (('bao_cao_ngay',), ('link',)),
 }
 
 
@@ -805,16 +804,6 @@ def tai_len_excel(tep):
         out.append((ten, None if ghi_chu else p, ghi_chu))
     lam_moi(('con', goc))
     return out
-
-
-def tai_len_bao_cao_ngay(nd):
-    """Mẫu BÁO CÁO HẰNG NGÀY (.xlsx) từ trình duyệt → <địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx trên kho (đã có thì thay nội dung,
-    giữ ID). → ghi chú lỗi hoặc '' (kho ≥ 95 %: câu chặn, không tải)."""
-    k, _ = ket_noi()
-    ghi_chu = (_chan_kho_day(k, [(config.BAO_CAO_NGAY_FILE, nd)])
-               or _day(k, config.BAO_CAO_NGAY_FILE, nd, logic(config.BAO_CAO_NGAY_PATH), ghi_de=True))
-    lam_moi(('bao_cao_ngay',), ('link',))
-    return ghi_chu
 
 
 def tai_len_ho_so(don_vi, tep):

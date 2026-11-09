@@ -1528,7 +1528,7 @@ TRANG_BCN = str(VIEWS / '7_bao_cao_ngay.py')
 
 
 def _da_thu_thap(cfg, thua):
-    """Mở trang Báo cáo ngày (chế độ máy) với Bước 1 giả `thua` của TDP Bích Động → số 'Đã thu thập' trong bảng tính thử."""
+    """Mở trang Báo cáo ngày (chế độ máy) với Bước 1 giả `thua` của TDP Bích Động → số 'Cần quy chủ' trong bảng tính thử (bảng cuối)."""
     _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động', thua)
     cfg.BAO_CAO_NGAY_PATH.parent.mkdir(parents=True, exist_ok=True)
     _mau_gia(cfg.BAO_CAO_NGAY_PATH, ['Bích Động'])
@@ -1536,7 +1536,7 @@ def _da_thu_thap(cfg, thua):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.dataframe, 'không thấy bảng số liệu tính thử'
-    return int(at.dataframe[0].value['Đã thu thập'].iloc[0])
+    return int(at.dataframe[-1].value['Cần quy chủ'].iloc[0])
 
 
 # ---------------------------------------------------------------- T9-104: mã chết
@@ -1726,12 +1726,12 @@ class TestC6GiaoDien:
         assert len(set(ids)) == 2
 
     def test_a_bich_dong_bon_thua(self, dia_ban_tam):
-        assert _da_thu_thap(dia_ban_tam, THUA) == 4
+        assert _da_thu_thap(dia_ban_tam, THUA) == 3                 # 1_2, 1_3, 1_4
 
     def test_b_bich_dong_hai_thua_khong_nhan_so_cua_test_truoc(self, dia_ban_tam):
-        """T8-210. ĐÚNG mong đợi: 2 (dữ liệu của chính test này). Trước khi sửa: 4 — st.cache_data `_tinh` còn giữ kết quả của test_a
-        (khóa trùng ('t/p', False, 0), tmp_path khác nhau không nằm trong khóa)."""
-        assert _da_thu_thap(dia_ban_tam, THUA[:2]) == 2
+        """T8-210. ĐÚNG mong đợi: 1 (dữ liệu của chính test này). Trước khi sửa: 3 — st.cache_data `_tinh` còn giữ kết quả của test_a
+        (khóa trùng ('t/p', 0), tmp_path khác nhau không nằm trong khóa)."""
+        assert _da_thu_thap(dia_ban_tam, THUA[:2]) == 1
 
     @pytest.mark.ma_nguon
     def test_control_ham_dang_dung_co_nguoi_goi(self):
