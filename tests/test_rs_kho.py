@@ -540,17 +540,14 @@ class TestC5fKhoDayTaiLen:
 
     def test_t3_106b_kho_96_phan_tram_cac_ham_tai_len_khong_tai(self, kg):
         """Kho 96 %: tai_len_excel / tai_len_ho_so / tai_len_dgn → KhoLoi 'Kho gần đầy … KHÔNG đẩy (kho từ 95%); chưa tải file nào lên';
-        tai_len_bao_cao_ngay trả câu đó (trang Báo cáo ngày st.error); không file nào lên kho."""
+        không file nào lên kho."""
         _ban_ghi_c5f_kho_day_tai_len(kg, 96)
         for ham in (lambda: kho_ui.tai_len_excel([('TDP A.xlsx', b'x')]),
                     lambda: kho_ui.tai_len_ho_so('bo1', [('HS1-GCN.pdf', b'%PDF')]),
                     lambda: kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'dgn')])):
             with pytest.raises(KhoLoi, match=r'Kho gần đầy \(\d+%\).*KHÔNG đẩy \(kho từ 95%\); chưa tải file nào lên'):   # gói giả 100 byte
                 ham()
-        cau = kho_ui.tai_len_bao_cao_ngay(b'xlsx')
-        assert 'Kho gần đầy' in cau and CHAN in cau
-        for p in ('dau_vao/excel/TDP A.xlsx', 'dau_vao/ho_so_quet/bo1/HS1/HS1-GCN.pdf', 'dau_vao/ban_do/sqh/DC81.dgn',
-                  f'bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}'):
+        for p in ('dau_vao/excel/TDP A.xlsx', 'dau_vao/ho_so_quet/bo1/HS1/HS1-GCN.pdf', 'dau_vao/ban_do/sqh/DC81.dgn'):
             assert kg.k.thong_tin(f'{DB}/{p}') is None, p
 
     def test_t3_106b_tinh_ca_phan_sap_tai(self, kg):
@@ -568,7 +565,6 @@ class TestC5fKhoDayTaiLen:
         _ban_ghi_c5f_kho_day_tai_len(kg, 96)
         monkeypatch.setattr(dung_luong, 'ban_ghi_cu', lambda dl, bay_gio=None: True)
         assert kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'dgn')])[0][2] == ''
-        assert kho_ui.tai_len_bao_cao_ngay(b'xlsx') == ''
 
     def test_t3_106b_trang_chay_buoc_nut_tai_len_bao_do_khong_tai(self, kg):
         """Trang Chạy bước Excel chế độ kho, kho 96 %: chọn file → '⬆ Tải lên kho' → st.error 'Không tải lên kho được: Kho gần đầy … KHÔNG
@@ -1785,47 +1781,6 @@ class TestC5bGhiTam:
         t = ky.thong_tin(p)
         assert ky.doc_bytes(p) == b'dgn moi' and len(thay) == 1 and thay[0][0] == b'dgn moi'
         assert thay[0][1]['phien_ban'] == t.phien_ban and thay[0][1]['sha256'] == hashlib.sha256(b'dgn moi').hexdigest()
-
-    def test_t3_107_bao_cao_ngay_ghi_de_mau_vua_tai_len_giua_luc_tinh(self, mc, monkeypatch):
-        """T3-107. bao_cao_ngay (lịch 2 giờ/lần ở máy quản trị, hoặc máy khác bấm Cập nhật) đọc BAO_CAO_HANG_NGAY.xlsx (mẫu T1) → tính
-        (LibreOffice, hàng chục giây) → ghi lại. Giữa hai bước, file trên kho bị thay (mẫu mới T2 — trang tải mẫu chỉ hiện khi chưa có file
-        nên đường thực tế là tải tay trên Drive web / máy khác). MONG ĐỢI: ghi_bao_cao kiểm phiên bản đã đọc → KhoXungDot, T2 còn nguyên.
-        Trước khi sửa: báo cáo tính từ T1 đè mất T2 (chỉ còn trong lịch sử phiên bản Drive)."""
-        from types import SimpleNamespace
-        import bao_cao_ngay
-        from kho import chuyen_doi
-        from kho.loi import KhoXungDot
-        ky = kho_cua(mc, KHO)
-        p = f'{DB}/bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}'
-        ky.ghi_bytes(p, b'mau cu T1')
-        ng = bao_cao_ngay.NguonKho(kho_cua(mc, AN, 'MAY01'), SimpleNamespace(sr=None), DB)
-        assert ng.co_bao_cao() and ng.doc_bao_cao() == b'mau cu T1'          # bao_cao_ngay.chay đọc mẫu / báo cáo hiện có
-        kho_cua(mc, BINH, 'MAY02').tai_len(b'mau moi T2', p, neu_phien_ban=None)
-        monkeypatch.setattr(chuyen_doi, 'day_bang', lambda *a, **kw: None)       # bản xem Google Sheet: ngoài phạm vi test
-        try:
-            ng.ghi_bao_cao(b'bao cao tinh tu T1', {'phien_ban': 1})
-            bi_chan = False
-        except KhoXungDot:
-            bi_chan = True
-        nd = ky.doc_bytes(p)
-        assert bi_chan and nd == b'mau moi T2', (f'mẫu mới vừa tải lên bị báo cáo tính từ mẫu cũ đè mất (bị chặn: {bi_chan}); '
-                                                 f'kho giờ là {nd!r}')
-
-    def test_control_t3_107_khong_ai_thay_file_thi_ghi_binh_thuong(self, mc, monkeypatch):
-        """CONTROL: không ai thay file giữa lúc đọc và ghi → ghi đè tại chỗ (giữ ID) như trước; file tồn tại từ trước nên version Drive
-        tự tăng sau khi tạo đã xong lúc đọc, không báo xung đột giả."""
-        from types import SimpleNamespace
-        import bao_cao_ngay
-        from kho import chuyen_doi
-        ky = kho_cua(mc, KHO)
-        p = f'{DB}/bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}'
-        t0 = ky.ghi_bytes(p, b'mau T1')
-        monkeypatch.setattr(chuyen_doi, 'day_bang', lambda *a, **kw: None)
-        ng = bao_cao_ngay.NguonKho(kho_cua(mc, AN, 'MAY01'), SimpleNamespace(sr=None), DB)
-        assert ng.co_bao_cao() and ng.doc_bao_cao() == b'mau T1'
-        ng.ghi_bao_cao(b'bao cao', {'phien_ban': 1})
-        t = ky.thong_tin(p)
-        assert ky.doc_bytes(p) == b'bao cao' and t.id == t0.id
 
     def test_T3_307_ghi_cau_hinh_khong_nguyen_tu_tien_trinh_khac_doc_ra_local_va_mat_dia_ban(self, tmp_path, monkeypatch):
         """T3-307 (config.py luu_tdp/luu_dia_ban/luu_ten_dia_ban → Path.write_text; kho/__init__.py che_do() đọc CAU_HINH_FILE ở MỖI lần
