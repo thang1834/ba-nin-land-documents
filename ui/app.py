@@ -233,6 +233,7 @@ _trang_thai_tu_cap_nhat = st.fragment(run_every='3s')(_trang_thai_chay)
 
 
 COT_THON = 'Thôn / TDP'
+COT_TO = 'Tờ bản đồ'      # tờ BĐĐC của thôn (thon.json "to_ban_do", 09/11/2026) — trang Tiến độ thống kê còn quy chủ / thu hồ sơ theo thôn, tờ
 
 
 @st.dialog('Danh sách thôn / TDP', icon=':material/edit:')
@@ -244,19 +245,35 @@ def _hop_sua_thon():
     import pandas as pd
     goc = paths.list_thon()
     so_hs = {t: paths.so_ho_so_thon(t) for t in goc}
+    to_thon = config.doc_to_thon()
     st.caption('Mỗi thôn là một đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. Thêm ở dòng cuối '
-               'bảng, bấm đúp để đổi tên, tích ô đầu dòng rồi bấm thùng rác để bỏ.')
+               'bảng, bấm đúp để đổi tên, tích ô đầu dòng rồi bấm thùng rác để bỏ. Cột Tờ bản đồ: các tờ BĐĐC của thôn (`232, 234-236`) '
+               '— trang Tiến độ thống kê còn quy chủ / thu hồ sơ theo thôn và tờ.')
     bang = st.data_editor(
-        pd.DataFrame({COT_THON: pd.Series(goc, dtype=object), 'Hồ sơ': pd.Series([so_hs[t] for t in goc], dtype='Int64')}),
+        pd.DataFrame({COT_THON: pd.Series(goc, dtype=object), COT_TO: pd.Series([config.chuoi_day_to(to_thon.get(t, [])) for t in goc], dtype=object),
+                      'Hồ sơ': pd.Series([so_hs[t] for t in goc], dtype='Int64')}),
         key='thon_bang', num_rows='dynamic',
         hide_index=True, width='stretch',
-        column_config={COT_THON: st.column_config.TextColumn(COT_THON, required=True, width=230),
+        column_config={COT_THON: st.column_config.TextColumn(COT_THON, required=True, width=180),
+                       COT_TO: st.column_config.TextColumn(COT_TO, width=150, help='Số tờ bản đồ của thôn, cách nhau bằng dấu phẩy; dãy liền '
+                                                           'ghi 234-236. Để trống nếu chưa biết.'),
                        'Hồ sơ': st.column_config.NumberColumn('Hồ sơ', disabled=True, width=70, default=0,
                                                               help='Số hồ sơ đã có trong thư mục của thôn')})
     goi_y = paths.goi_y_thon()
     them = st.pills('Gợi ý — bấm để thêm', goi_y, selection_mode='multi', key='thon_goi_y') if goi_y else []
-    ten = [config.ten_don_vi(x) for x in bang[COT_THON].tolist() if isinstance(x, str) and x.strip()] + list(them or [])
-    loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))]
+    ten, to_moi, loi_to = [], {}, []
+    for _, d in bang.iterrows():
+        x = d[COT_THON]
+        if not (isinstance(x, str) and x.strip()):
+            continue
+        t = config.ten_don_vi(x)
+        ten.append(t)
+        try:
+            to_moi[t] = config.doc_day_to(d.get(COT_TO))
+        except ValueError as e:
+            loi_to.append(f'"{t}" — {COT_TO}: {e}')
+    ten += list(them or [])
+    loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))] + loi_to
     con = {config.chuan_tdp(t) for t in ten}
     trung = [t for i, t in enumerate(ten) if config.chuan_tdp(t) in {config.chuan_tdp(x) for x in ten[:i]}]
     for x in loi:
@@ -269,7 +286,7 @@ def _hop_sua_thon():
                        'chỉ không còn trong ô Thôn / TDP.')
     o_luu, o_huy = st.columns(2)
     if o_luu.button('Lưu', key='thon_luu', type='primary', width='stretch', disabled=bool(loi) or runner.is_running()):
-        config.luu_thon(ten)
+        config.luu_thon(ten, to_ban_do=to_moi)
         st.rerun()
     if o_huy.button('Hủy', key='thon_huy', width='stretch'):
         st.rerun()
