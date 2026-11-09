@@ -72,7 +72,8 @@ def test_trang_trong_va_may_chu_tat(m, monkeypatch):
     assert any(s.value == 'Tường lửa: đã mở' for s in at.success) and any(e.value == 'Máy chủ: không lên' for e in at.error)
     # máy chủ sống và phiên đang mở: QR + PIN dùng chung + nút Đóng, không còn nút Mở
     monkeypatch.setattr(m.TN, 'suc_khoe', lambda: {'ok': True, 'url': 'http://10.0.0.2:8510/', 'ten': 'p', 'goi_y_ma': True,
-                                                   'phien': {'mo': True, 'pin': '123456', 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2}})
+                                                   'phien': {'mo': True, 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2}})
+    monkeypatch.setattr(m.TN, 'phien', lambda: {'mo': True, 'pin': '123456', 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2})
     monkeypatch.setattr(m.TN, 'thiet_bi', lambda: [{'id': 'a1', 'ten': 'Máy A', 'ip': '10.0.0.5', 'lan_cuoi': '2026-11-09T08:30:00', 'con_han': True, 'thu_hoi': False}])
     at = _run()
     assert any('Đang nhận hồ sơ' in s.value and '123456' in s.value for s in at.success)
