@@ -16,7 +16,7 @@ cfg = paths.config
 # Màu biểu đồ theo giao diện đen / trắng / xám (04/11/2026): không dùng bảng màu mặc định của Streamlit
 MAU_XAM = ['#0d0d0d', '#6e6e6e', '#a3a3a3', '#cfcfcf', '#3d3d3d', '#8f8f8f', '#bdbdbd', '#e0e0e0', '#555555']
 MAU_TRANG_THAI = {'Đã kiểm': '#0d0d0d', 'Loại bỏ': '#a3a3a3', 'Chưa kiểm': '#e0e0e0', 'Đã OCR': '#0d0d0d', 'Chưa OCR': '#e0e0e0',
-                  'Có chủ': '#0d0d0d', 'Đã quy chủ': '#6e6e6e', 'Còn quy chủ': '#e0e0e0',
+                  'Có chủ': '#0d0d0d', 'Đã quy chủ': '#6e6e6e', 'Chưa quy chủ': '#e0e0e0',
                   'Đã thu GCN': '#0d0d0d', 'Đã nộp đơn ĐKĐĐ': '#6e6e6e', 'Còn thu hồ sơ / đơn': '#bdbdbd'}
 LOI = (OSError, ValueError, TypeError, KeyError)
 CHUA_GAN = '(chưa gán thôn)'
@@ -161,11 +161,11 @@ with tab_qc:
         c1, c2 = st.columns([3, 2], vertical_alignment='center')
         dong = pl['nhom'] + [{'nhom': 'Tổng', **pl['tong']}]
         c1.dataframe([{'Nhóm': r['nhom'], 'Thửa': r['so_thua'], 'Có chủ': r['co_chu'], 'Cần quy chủ': r['can_quy_chu'],
-                       'Đã quy chủ': r['da_quy_chu'], 'Còn quy chủ': r['can_quy_chu'] - r['da_quy_chu']} for r in dong],
+                       'Đã quy chủ': r['da_quy_chu'], 'Chưa quy chủ': r['can_quy_chu'] - r['da_quy_chu']} for r in dong],
                      hide_index=True, width='stretch')
         with c2:
             _cot_chong([{'Nhóm': r['nhom'], 'Trạng thái': tt, 'Số': n} for r in pl['nhom']
-                        for tt, n in (('Có chủ', r['co_chu']), ('Đã quy chủ', r['da_quy_chu']), ('Còn quy chủ', r['can_quy_chu'] - r['da_quy_chu']))],
+                        for tt, n in (('Có chủ', r['co_chu']), ('Đã quy chủ', r['da_quy_chu']), ('Chưa quy chủ', r['can_quy_chu'] - r['da_quy_chu']))],
                        'Nhóm', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['nhom'] for r in pl['nhom']], ngang=True)
         st.caption('Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có '
                    'chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên '
@@ -173,47 +173,31 @@ with tab_qc:
     else:
         st.caption('Chưa có kết quả Bước 1 — chạy Bước 1 ở trang Chạy bước Excel.')
 
-    # Theo thôn và tờ bản đồ (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — thôn này, tờ này còn bao nhiêu thửa
-    # cần quy chủ, thu hồ sơ, đơn ĐKĐĐ): tờ gán cho thôn ở hộp ✎ Danh sách của ô Thôn / TDP (cột Tờ bản đồ, thon.json "to_ban_do")
+    # Theo thôn và tờ bản đồ (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — thôn này còn bao nhiêu thửa cần quy
+    # chủ, thu hồ sơ, đơn ĐKĐĐ): tờ gán cho thôn ở hộp ✎ Danh sách của ô Thôn / TDP (cột Tờ bản đồ, thon.json "to_ban_do"). Tối 09/11
+    # người dùng chốt: một bảng thôn rộng cả trang, đủ dòng không cuộn (trước bảng chen cạnh biểu đồ phải kéo ngang), cột ngang ở dưới;
+    # bỏ bảng theo tờ + ô chọn thôn (trùng với bảng thôn) và bảng Ngoài phân loại (sheet HỒ SƠ OCR)
     tt = kq['theo_to']
     if tt:
         st.markdown('##### Theo thôn và tờ bản đồ')
-        co_thon = any(r['to'] for r in tt['thon'] if r['thon'])      # đã có thôn gán tờ (thôn chưa gán vẫn có dòng 0)
-
-        def _cot_tt(r):
-            return {'Thửa': r['so_thua'], 'Còn quy chủ': r['con_quy_chu'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don'],
-                    'Còn thu hồ sơ / đơn': r['con_ho_so']}
-        if not co_thon:
+        if not any(r['to'] for r in tt['thon'] if r['thon']):        # chưa thôn nào gán tờ (mọi thửa dồn vào dòng chưa gán)
             st.info('Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Danh sách cạnh ô Thôn / TDP của thanh bên, chọn tờ ở cột Tờ bản đồ của từng thôn '
-                    'để có thống kê theo thôn; dưới đây là theo tờ.')
-        else:
-            c1, c2 = st.columns([3, 2], vertical_alignment='center')
-            c1.dataframe([{'Thôn': r['thon'] or CHUA_GAN, 'Tờ 2 cấp (sau quy đổi)': cfg.chuoi_day_to(r['to']),
-                           'Tờ 3 cấp (trước quy đổi)': TD.chuoi_to3(r['to3']), **_cot_tt(r)} for r in tt['thon']],
-                         hide_index=True, width='stretch')
-            with c2:
-                _cot_chong([{'Thôn': r['thon'] or CHUA_GAN, 'Trạng thái': s, 'Số': n} for r in tt['thon']
-                            for s, n in (('Đã thu GCN', r['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', r['da_nop_don']),
-                                         ('Còn thu hồ sơ / đơn', r['con_ho_so']), ('Còn quy chủ', r['con_quy_chu']))],
-                           'Thôn', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['thon'] or CHUA_GAN for r in tt['thon']], ngang=True)
-        chon = st.selectbox('Tờ bản đồ của thôn', ['(tất cả)'] + [r['thon'] or CHUA_GAN for r in tt['thon']], key='td_thon_to') if co_thon else '(tất cả)'
-        dong_to = [r for r in tt['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
-        st.dataframe([{'Tờ 2 cấp': r['to'], 'Tờ 3 cấp (xã cũ)': TD.chuoi_to3(r['to3']), 'Thôn': r['thon'], **_cot_tt(r)} for r in dong_to],
-                     hide_index=True, width='stretch',
-                     height=min(420, 38 + 35 * max(1, len(dong_to))))
+                    'để có thống kê theo thôn.')
+        # st.table (tĩnh) thay st.dataframe: dãy tờ của một thôn dài hàng chục tờ nên bảng cuộn cắt mất cột; ô của st.table mặc định
+        # không xuống dòng (nowrap, tràn thì cắt) nên ép xuống dòng trong khối td_bang_thon; cột số đứng trước hai cột tờ để số luôn cạnh tên thôn
+        st.html('<style>.st-key-td_bang_thon [data-testid="stTable"] :is(td, th) { white-space: normal; }</style>')
+        st.container(key='td_bang_thon').table(pd.DataFrame([{'Thôn': r['thon'] or CHUA_GAN, 'Thửa': r['so_thua'], 'Chưa quy chủ': r['con_quy_chu'],
+                                'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don'], 'Còn thu hồ sơ / đơn': r['con_ho_so'],
+                                'Tờ 2 cấp (sau quy đổi)': cfg.chuoi_day_to(r['to']), 'Tờ 3 cấp (trước quy đổi)': TD.chuoi_to3(r['to3'])}
+                               for r in tt['thon']]), hide_index=True, width='stretch')
         st.caption('Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, '
-                   'Số tờ bản đồ (3 cấp) của file Bước 1 / sổ) của các thửa trong tờ. Thửa theo file Bước 1 (danh sách phân loại). Còn quy chủ: thửa cần quy chủ chưa '
-                   'có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ '
-                   'chưa ghi thu GCN hay nộp đơn.')
-        ng = tt['ngoai']
-        if ng['to']:                                # thửa chỉ có trong sổ (sheet HỒ SƠ OCR): bảng riêng, không cộng vào trên (09/11/2026)
-            st.markdown('###### Ngoài phân loại (sheet HỒ SƠ OCR)')
-            dong_ng = [r for r in ng['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
-            st.dataframe([{'Tờ 2 cấp': r['to'], 'Tờ 3 cấp (xã cũ)': TD.chuoi_to3(r['to3']), 'Thôn': r['thon'], 'Thửa': r['so_thua'],
-                           'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don']}
-                          for r in dong_ng], hide_index=True, width='stretch', height=min(300, 38 + 35 * max(1, len(dong_ng))))
-            st.caption(f'{sum(r["so_thua"] for r in ng["to"])} thửa có hồ sơ mà bảng phân loại Bước 1 không có — Bước 5 thêm vào sheet HỒ SƠ OCR của '
-                       'sổ; đếm riêng, không cộng vào tổng thửa và các nhóm phân loại.')
+                   'Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn. Thửa theo file Bước 1 (danh sách phân loại). Chưa quy chủ: thửa '
+                   'cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc '
+                   'đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.')
+        _cot_chong([{'Thôn': r['thon'] or CHUA_GAN, 'Trạng thái': s, 'Số': n} for r in tt['thon']
+                    for s, n in (('Đã thu GCN', r['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', r['da_nop_don']),
+                                 ('Còn thu hồ sơ / đơn', r['con_ho_so']), ('Chưa quy chủ', r['con_quy_chu']))],
+                   'Thôn', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['thon'] or CHUA_GAN for r in tt['thon']], ngang=True)
 
 # ================================================================ tab Hồ sơ OCR theo thôn
 with tab_ocr:
