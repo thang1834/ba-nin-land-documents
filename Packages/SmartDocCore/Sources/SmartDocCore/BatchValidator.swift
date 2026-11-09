@@ -53,6 +53,8 @@ public struct CaseReport: Identifiable, Hashable, Sendable {
     public var gcn: DocumentInfo?
     public var gt: DocumentInfo?
     public var issues: [BatchIssue]
+    /// Tên các PDF cùng hồ sơ, cùng loại, bị file đọc sau thay chỗ ở `gcn`/`gt`.
+    public var duplicateFiles: [String] = []
 
     public var hasError: Bool { issues.contains(where: \.isError) }
     public var hasWarning: Bool { !issues.isEmpty && !hasError }
@@ -138,7 +140,10 @@ public enum BatchValidator {
                 continue
             }
             let existing = parsed.kind == .gcn ? report.gcn : report.gt
-            if existing != nil { report.issues.append(.duplicate(parsed.kind)) }
+            if let existing {
+                report.issues.append(.duplicate(parsed.kind))
+                report.duplicateFiles.append(existing.url.lastPathComponent)
+            }
             if parsed.kind == .gcn { report.gcn = info } else { report.gt = info }
             grouped[key] = report
         }

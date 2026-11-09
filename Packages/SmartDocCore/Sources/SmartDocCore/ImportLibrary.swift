@@ -30,6 +30,46 @@ public struct ImportLoadResult: Sendable {
     public let problem: String?
 }
 
+/// Đổi tên một PDF của hồ sơ cũ. Chỉ đổi tên, không đụng nội dung.
+public struct FileRename: Hashable, Sendable {
+    public let kind: DocumentKind
+    public let current: String
+    public let proposed: String
+
+    public init(kind: DocumentKind, current: String, proposed: String) {
+        self.kind = kind
+        self.current = current
+        self.proposed = proposed
+    }
+}
+
+extension CaseReport {
+    /// Tên trong hồ sơ chưa đúng mẫu, số seri trong tên không hợp lệ, hoặc khác số đọc được trên GCN.
+    public var hasFileNameIssue: Bool {
+        issues.contains {
+            switch $0 {
+            case .nonCanonicalName, .invalidSerial, .serialMismatch: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Số đọc được trên GCN khi khác tên file. Chỉ là gợi ý, người dùng xác nhận trước khi đổi.
+    public var serialOnCover: String? {
+        for case .serialMismatch(let read) in issues { return read }
+        return nil
+    }
+
+    /// GCN và GT đổi cùng lúc theo `serial` để luôn thành một cặp. File đã đúng tên được bỏ qua.
+    public func fileRenames(serial: Serial) -> [FileRename] {
+        [(DocumentKind.gcn, gcn), (.gt, gt)].compactMap { kind, document in
+            guard let current = document?.url.lastPathComponent else { return nil }
+            let proposed = Naming.fileName(serial: serial, kind: kind)
+            return current == proposed ? nil : FileRename(kind: kind, current: current, proposed: proposed)
+        }
+    }
+}
+
 public struct ImportPlan: Sendable {
     public enum Kind: Sendable { case folder, zip, loose }
 
@@ -79,6 +119,19 @@ public enum ImportScanner {
             }
         }
         return listing
+    }
+
+    /// Đúng các PDF đang thấy của một lô đã mở, cùng tên lô như khi nhập thư mục hoặc ZIP đó.
+    /// Lô đang mở sẽ được thay bằng bản lưu, nên PDF nào không đi cùng được thì không lưu gì.
+    static func opened(folder: URL, name: String) throws -> ImportPlan.Source {
+        let pdfs = try list(folder).pdfs
+        let shown = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "pdf" }
+        let usable = Set(pdfs.map(\.lastPathComponent))
+        if let left = shown.first(where: { !usable.contains($0.lastPathComponent) }) {
+            throw SmartDocError.repairSourceIncomplete(left.lastPathComponent)
+        }
+        return .init(kind: .folder, url: folder, lotName: Naming.sanitizedBatchName(name), files: pdfs)
     }
 
     public static func plan(folder: URL) throws -> ImportPlan {
@@ -171,7 +224,8 @@ public actor ImportLibrary {
         self.root = root
     }
 
-    /// Chỉ dùng trong test. Điểm: stage, stageZip, beforeMove, beforeManifest, afterManifest.
+    /// Chỉ dùng trong test. Điểm: stage, stageZip, beforeMove, beforeManifest, afterManifest,
+    /// renameBeforeManifest, renameAfterManifest.
     public func setFaultInjector(_ fault: Fault?) { self.fault = fault }
 
     /// Chỉ dùng trong test: thay số dung lượng còn trống.
@@ -292,9 +346,10 @@ public actor ImportLibrary {
                 continue
             }
             let folder = filesFolder(lotID: id)
-            let listed = Set(lot.files.map(\.name))
+            // So như ổ đĩa so: đổi tên chỉ khác hoa thường có thể dừng trước khi kịp ghi manifest.
+            let listed = Set(lot.files.map { Self.diskKey($0.name) })
             for file in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where !listed.contains(file.lastPathComponent) {
+            where !listed.contains(Self.diskKey(file.lastPathComponent)) {
                 try? fm.removeItem(at: file)
             }
             // File đã mất không được giữ trong chỉ mục, nếu không nhập lại sẽ báo là đã có.
@@ -302,6 +357,130 @@ public actor ImportLibrary {
             lots[id] = lot
         }
         return ImportLoadResult(lots: sortedLots, damaged: damaged, problem: nil)
+    }
+
+    private static func diskKey(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
+
+    // MARK: Sửa tên
+
+    /// Đổi tên trong một lô đã nhập. Nội dung và tên gốc giữ nguyên, nên nhập lại nguồn cũ vẫn nhận ra file đã có.
+    ///
+    /// Tạo tên mới bằng liên kết cứng, chốt manifest, rồi mới bỏ tên cũ. Dừng ở bước nào thì `loadAll` cũng đưa về đúng
+    /// manifest đang ghi, vì tên không có trong manifest sẽ bị dọn còn file vẫn ở tên kia. Không có nguồn nào bị chép đè.
+    public func renameFiles(lotID: UUID, renames: [FileRename]) throws -> ImportedLot {
+        if loadAll().problem != nil { throw SmartDocError.libraryUnavailable }
+        guard var lot = lots[lotID] else { throw SmartDocError.damagedManifest }
+        try requireWritable(lot: lotID, existing: true)
+        var taken = Set(lot.files.map { Self.diskKey($0.name) }).subtracting(renames.map { Self.diskKey($0.current) })
+        for rename in renames {
+            guard lot.files.contains(where: { $0.name == rename.current }) else { throw SmartDocError.renameSourceMissing(rename.current) }
+            guard Self.isSafeName(rename.proposed), taken.insert(Self.diskKey(rename.proposed)).inserted else {
+                throw SmartDocError.renameConflict(rename.proposed)
+            }
+        }
+        let folder = filesFolder(lotID: lotID)
+        var linked: [(old: URL, new: URL)] = []
+        var recased: [(old: URL, new: URL)] = []
+        do {
+            for rename in renames {
+                let (old, new) = (folder.appendingPathComponent(rename.current), folder.appendingPathComponent(rename.proposed))
+                if link(old.path, new.path) == 0 {
+                    linked.append((old, new))
+                } else if errno == EEXIST, Self.diskKey(rename.current) == Self.diskKey(rename.proposed) {
+                    // Ổ không phân biệt hoa thường: hai tên là một file, không tạo được tên thứ hai.
+                    guard Darwin.rename(old.path, new.path) == 0 else { throw AtomicFile.posixError() }
+                    recased.append((old, new))
+                } else if errno == EEXIST {
+                    throw SmartDocError.renameConflict(rename.proposed)
+                } else {
+                    throw AtomicFile.posixError()
+                }
+            }
+            let descriptor = open(folder.path, O_RDONLY)
+            if descriptor >= 0 {
+                fsync(descriptor)
+                close(descriptor)
+            }
+            try inject("renameBeforeManifest")
+            let names = Dictionary(uniqueKeysWithValues: renames.map { ($0.current, $0.proposed) })
+            lot.files = lot.files.map { file in
+                names[file.name].map { ImportedFile(name: $0, originalName: file.originalName, sha256: file.sha256, size: file.size) } ?? file
+            }
+            lot.updatedAt = Date()
+            try AtomicFile.write(try Self.encoder.encode(lot), to: manifest(lotID))
+        } catch {
+            for item in linked { unlink(item.new.path) }
+            for item in recased { _ = Darwin.rename(item.new.path, item.old.path) }
+            throw error
+        }
+        lots[lotID] = lot
+        try inject("renameAfterManifest")
+        for item in linked { unlink(item.old.path) }
+        return lot
+    }
+
+    /// Lưu lô đang mở từ thư mục hoặc ZIP vào thư viện rồi đổi tên trên bản đó. Nơi mở chỉ được đọc.
+    /// Lưu lại lần nữa dùng đúng bản đã lưu: file đã có không chép thêm, tên đã sửa không đổi nữa.
+    /// Tên đích được kiểm trước khi chép, nên lô đã có trong thư viện không nhận thêm file nào nếu phải từ chối.
+    public func saveOpenedLot(folder: URL, name: String, renames: [FileRename]) throws -> ImportedLot {
+        if loadAll().problem != nil { throw SmartDocError.libraryUnavailable }
+        let source = try ImportScanner.opened(folder: folder, name: name)
+        let key = Self.lotKey(source.lotName)
+        var known = knownKeys()
+        let wanted = try renames.map { rename -> (rename: FileRename, current: String, proposed: String, sha256: String) in
+            let file = folder.appendingPathComponent(rename.current)
+            guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { throw SmartDocError.renameSourceMissing(rename.current) }
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (rename, Self.diskKey(rename.current), Self.diskKey(rename.proposed), digest)
+        }
+        let existing = lots.values.first { Self.lotKey($0.name) == key }
+        for item in wanted {
+            let neighbours = source.files.map { Self.diskKey($0.lastPathComponent) }
+            guard item.proposed == item.current || !neighbours.contains(item.proposed) else {
+                throw SmartDocError.renameConflict(item.rename.proposed)
+            }
+            guard let held = existing?.files.first(where: { Self.diskKey($0.name) == item.proposed }) else { continue }
+            guard held.sha256 == item.sha256 else { throw SmartDocError.renameConflict(item.rename.proposed) }
+            // Lô đã có đúng nội dung này ở tên đúng: không chép thêm bản mang tên cũ.
+            known[key, default: []].insert(Self.key(sha256: item.sha256, name: item.rename.current.precomposedStringWithCanonicalMapping))
+        }
+        var report = ImportReport()
+        try importSource(source, planned: [key], known: &known, keepName: true, report: &report) { _ in }
+        func match(_ item: (rename: FileRename, current: String, proposed: String, sha256: String), in lot: ImportedLot) -> ImportedFile? {
+            lot.files.first { file in
+                file.sha256 == item.sha256 && [Self.diskKey(file.originalName), Self.diskKey(file.name)].contains { $0 == item.current || $0 == item.proposed }
+            }
+        }
+        guard let lot = lots.values.first(where: { Self.lotKey($0.name) == key }), wanted.allSatisfy({ match($0, in: lot) != nil }) else {
+            throw SmartDocError.renameSourceMissing(renames.first?.current ?? name)
+        }
+        let pending = wanted.compactMap { item -> FileRename? in
+            guard let file = match(item, in: lot), file.name != item.rename.proposed else { return nil }
+            return FileRename(kind: item.rename.kind, current: file.name, proposed: item.rename.proposed)
+        }
+        guard !pending.isEmpty else { return lot }
+        do {
+            return try renameFiles(lotID: lot.id, renames: pending)
+        } catch {
+            // Tên đã chốt thì giữ. Chưa chốt thì bỏ đúng phần vừa chép, để lỗi không để lại bản mang tên chưa sửa.
+            if lots[lot.id]?.files == lot.files { undoAdditions(to: lot, restoring: existing) }
+            throw error
+        }
+    }
+
+    /// Ghi manifest trước rồi mới xóa: dừng giữa chừng thì `loadAll` dọn nốt các file không còn trong manifest.
+    private func undoAdditions(to lot: ImportedLot, restoring earlier: ImportedLot?) {
+        guard let earlier else {
+            try? fm.removeItem(at: lotDir(lot.id))
+            lots[lot.id] = nil
+            return
+        }
+        guard let data = try? Self.encoder.encode(earlier), (try? AtomicFile.write(data, to: manifest(lot.id))) != nil else { return }
+        lots[lot.id] = earlier
+        let kept = Set(earlier.files.map { Self.diskKey($0.name) })
+        for file in lot.files where !kept.contains(Self.diskKey(file.name)) {
+            try? fm.removeItem(at: filesFolder(lotID: lot.id).appendingPathComponent(file.name))
+        }
     }
 
     // MARK: Nhập
@@ -315,34 +494,43 @@ public actor ImportLibrary {
 
     private static func key(sha256: String, name: String) -> String { sha256 + "|" + name.lowercased() }
 
-    private static func key(_ file: ImportedFile) -> String { key(sha256: file.sha256, name: file.originalName) }
+    /// Một file được nhận ra theo cả tên gốc lẫn tên đã sửa: nhập lại nguồn cũ không làm mất tên đã sửa,
+    /// nhập lại bản xuất mang tên mới cũng không tạo bản trùng.
+    private static func keys(_ file: ImportedFile) -> Set<String> {
+        [key(sha256: file.sha256, name: file.originalName), key(sha256: file.sha256, name: file.name)]
+    }
 
     private static func lotKey(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
 
     /// Trùng xét trong từng lô: hai lô khác tên có thể cùng một GT, mỗi lô phải mở được bản của mình.
     private func knownKeys() -> [String: Set<String>] {
         var known: [String: Set<String>] = [:]
-        for lot in lots.values { known[Self.lotKey(lot.name), default: []].formUnion(lot.files.map { Self.key($0) }) }
+        for lot in lots.values { known[Self.lotKey(lot.name), default: []].formUnion(lot.files.flatMap(Self.keys)) }
         return known
     }
 
     /// Thư mục nguồn vừa đổi tên: lô tên mới trùng khít một lô cũ mà lô cũ không còn trong lần chọn này.
     /// Nếu cả hai cùng có mặt ở nguồn thì là hai lô thật, phải giữ cả hai.
-    private func isRenamedSource(_ staged: [Staged], lotKey: String, planned: Set<String>) -> Bool {
-        guard !lots.values.contains(where: { Self.lotKey($0.name) == lotKey }) else { return false }
+    private func isRenamedSource(_ staged: [Staged], lotName: String, planned: Set<String>) -> Bool {
+        guard !lots.values.contains(where: { Self.lotKey($0.name) == Self.lotKey(lotName) }) else { return false }
+        let others = lots.values.filter { !planned.contains(Self.lotKey($0.name)) }
         let incoming = Set(staged.map { Self.key(sha256: $0.sha256, name: $0.originalName) })
-        return lots.values.contains { lot in
-            !planned.contains(Self.lotKey(lot.name)) && Set(lot.files.map { Self.key($0) }) == incoming
-        }
+        if others.contains(where: { lot in
+            lot.files.count == incoming.count && incoming.isSubset(of: Set(lot.files.flatMap(Self.keys)))
+        }) { return true }
+        // Bản xuất cả ngày gộp nhiều lô và có thể thêm ` (bản 2)`, nên chỉ nội dung mới so được với các lô của ngày đó.
+        guard let date = Naming.batchDate(from: lotName) else { return false }
+        let sameDay = others.filter { Naming.batchDate(from: $0.name) == date }.flatMap(\.files).map(\.sha256)
+        return !sameDay.isEmpty && Set(staged.map(\.sha256)).isSubset(of: sameDay)
     }
 
-    private static func isViewablePDF(_ url: URL) -> Bool {
+    static func isViewablePDF(_ url: URL) -> Bool {
         guard let document = CGPDFDocument(url as CFURL) else { return false }
         if document.isEncrypted, !document.isUnlocked { return false }
         return document.numberOfPages > 0
     }
 
-    private static func isOutOfSpace(_ error: Error) -> Bool {
+    static func isOutOfSpace(_ error: Error) -> Bool {
         if let error = error as? SmartDocError { return error == .storageFull }
         let ns = error as NSError
         if ns.domain == NSPOSIXErrorDomain, ns.code == Int(ENOSPC) { return true }
@@ -450,7 +638,9 @@ public actor ImportLibrary {
         try inject("afterManifest")
     }
 
-    private func importSource(_ source: ImportPlan.Source, planned: Set<String>, known: inout [String: Set<String>],
+    /// `keepName`: người dùng đã chọn đúng lô này, nên giữ tên đó dù nội dung trùng khít một lô khác,
+    /// và cả lô phải vào được thư viện: PDF nào không đọc được thì không chốt gì.
+    private func importSource(_ source: ImportPlan.Source, planned: Set<String>, known: inout [String: Set<String>], keepName: Bool = false,
                               report: inout ImportReport, progress: (Double) -> Void) throws {
         let lotKey = Self.lotKey(source.lotName)
         let work = stagingDir.appendingPathComponent(UUID().uuidString)
@@ -492,6 +682,7 @@ public actor ImportLibrary {
                 let target = work.appendingPathComponent(UUID().uuidString + ".pdf")
                 guard let copied = try stage(url, to: target) else {
                     report.unreadable += 1
+                    if keepName { throw SmartDocError.repairSourceIncomplete(url.lastPathComponent) }
                     return
                 }
                 try inject("stage")
@@ -506,11 +697,12 @@ public actor ImportLibrary {
                 } else {
                     report.unreadable += 1
                     try? fm.removeItem(at: target)
+                    if keepName { throw SmartDocError.repairSourceIncomplete(url.lastPathComponent) }
                 }
             }
         }
         guard !staged.isEmpty else { return }
-        if isRenamedSource(staged, lotKey: lotKey, planned: planned) {
+        if !keepName, isRenamedSource(staged, lotName: source.lotName, planned: planned) {
             report.duplicates += staged.count
             return
         }

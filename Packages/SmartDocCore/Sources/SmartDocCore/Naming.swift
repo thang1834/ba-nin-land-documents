@@ -81,11 +81,35 @@ public enum Naming {
                               kind: kind, isCanonical: canonical)
     }
 
-    /// Tên lô theo ngày và buổi: `6.11.26am`. Trước 12:00 là `am`.
+    /// Lô tự động dùng chung một tên trong cả ngày, dạng `04.11.26`. Lô cũ tên `4.11.26` vẫn đọc được qua `batchDate`.
     public static func batchName(for date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
-        let c = calendar.dateComponents([.day, .month, .year, .hour], from: date)
-        let session = (c.hour ?? 0) < 12 ? "am" : "pm"
-        return String(format: "%d.%d.%02d%@", c.day ?? 0, c.month ?? 0, (c.year ?? 0) % 100, session)
+        let c = calendar.dateComponents([.day, .month, .year], from: date)
+        return String(format: "%02d.%02d.%02d", c.day!, c.month!, c.year! % 100)
+    }
+
+    private static let batchDatePattern = try! NSRegularExpression(
+        pattern: #"^([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{2}|[0-9]{4})(am|pm)?(?:-[0-9]+)?$"#, options: [.caseInsensitive])
+
+    public enum BatchSession: String { case am, pm }
+
+    public static func batchSession(from name: String) -> BatchSession? {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
+        guard let match = batchDatePattern.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),
+              match.range(at: 4).location != NSNotFound else { return nil }
+        return BatchSession(rawValue: text.substring(with: match.range(at: 4)).lowercased())
+    }
+
+    /// Đọc ngày ghi trong tên lô, kể cả lô sáng/chiều và lô đánh số từ bản cũ.
+    public static func batchDate(from name: String, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
+        guard let match = batchDatePattern.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),
+              let day = Int(text.substring(with: match.range(at: 1))),
+              let month = Int(text.substring(with: match.range(at: 2))),
+              let year = Int(text.substring(with: match.range(at: 3))) else { return nil }
+        let fullYear = match.range(at: 3).length == 2 ? 2000 + year : year
+        let parts = DateComponents(year: fullYear, month: month, day: day)
+        guard parts.isValidDate(in: calendar) else { return nil }
+        return calendar.date(from: parts)
     }
 
     /// Bỏ ký tự làm tên lô không dùng được làm tên thư mục.

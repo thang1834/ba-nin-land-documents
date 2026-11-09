@@ -1,5 +1,7 @@
 import Accelerate
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -7,6 +9,27 @@ import UniformTypeIdentifiers
 /// Lựa chọn làm rõ của một trang. Ghi tên công thức để bản cập nhật sau không đổi hình của lô đã làm.
 public enum PageEnhancement: String, Codable, Sendable {
     case color1
+    /// `color1` cộng nâng sáng toàn trang: giấy chụp trên bàn ra trắng thay vì xám đục. Cùng một hệ số cho ba kênh,
+    /// nên màu mực, hoa văn và ảnh chân dung giữ nguyên tương quan; trang tối hay thẻ sẫm màu không bị kéo.
+    case color2
+    /// `color2` với nền giấy ước lượng ở hai mức: ô thô như trước và ô mịn (1/96 cạnh dài) chỉ được tin khi gần mức thô,
+    /// nên bóng đổ hẹp, nếp gấp, vết bẩn nhạt được san phẳng tới 2,2 lần mà ảnh chân dung, khối in đậm không bị kéo sáng.
+    /// Phần giấy chênh dưới 5 % so với nền quanh đó được là phẳng (chữ hằn từ mặt sau, vân giấy), sắc lệch nhẹ so với
+    /// màu giấy quanh đó được kéo về màu giấy (vết ố nhạt). Mực màu, dấu, hoa văn in vẫn giữ như `color2`.
+    case color3
+    /// Trắng nền bằng bộ lọc tài liệu có sẵn của macOS (`CIDocumentEnhancer`, cũng là bộ lọc của Notes): nền giấy mọi màu
+    /// thành trắng, chữ và nét đậm lên, như "Magic Color" của CamScanner. Hợp với giấy trắng, biểu mẫu; giấy màu mất màu
+    /// nền nên không phải mặc định. Chạy trên GPU với mô hình của Apple: cùng ảnh có thể lệch vài giá trị giữa máy hay
+    /// bản macOS, khác ba công thức số nguyên ở trên.
+    case white1
+
+    /// Công thức cho trang mới. Trang đã lưu giữ công thức của nó.
+    public static let current: PageEnhancement = .color3
+
+    /// Công thức mặc định theo loại giấy: tờ giấy (GCN) dùng `color3` san phẳng nền; thẻ nhựa in hoa văn (GT) chỉ bù sáng
+    /// theo vùng bằng `color2`, vì san phẳng coi mảng hoa văn nhạt là nền và kéo lên trắng thành loang lổ (ảnh căn cước
+    /// 07/11/2026). Người dùng vẫn chọn công thức khác trong menu Làm rõ.
+    public static func standard(for kind: DocumentKind) -> PageEnhancement { kind == .gt ? .color2 : current }
 }
 
 /// Đường cong độ sáng tính từ chính trang đó. Nền giấy giữ nguyên độ sáng, chỉ phần tối hơn nền được kéo đậm,
@@ -15,7 +38,8 @@ struct ToneCurve: Equatable {
     let table: [UInt8]
     let top: UInt8
 
-    init(histogram: [Int]) {
+    /// `paper`: mức giấy đã biết (loại giấy tối nhất trên trang, từ `color3`); không có thì lấy điểm 60 % của trang.
+    init(histogram: [Int], paper known: Int? = nil) {
         func percentile(_ fraction: Double) -> Int {
             let total = histogram.reduce(0, +)
             let target = Int(Double(total) * fraction)
@@ -34,7 +58,7 @@ struct ToneCurve: Equatable {
             return
         }
         let low = min(darkest, 96), high = max(brightest, 176)
-        let paper = min(max(percentile(0.6), low + 30), high)
+        let paper = min(max(known ?? percentile(0.6), low + 30), high)
         let outHigh = min(246, high + 6)
         let range = min(Double(paper - min(low, 10)), Double(paper - low) * 1.7)
         let outLow = Double(paper) - range
@@ -53,7 +77,8 @@ struct ToneCurve: Equatable {
 public enum ImageEnhancer {
     /// Giữ màu giấy và dấu đỏ: cân lại vùng thiếu sáng, kéo đậm nét tối, tăng nhẹ độ bão hòa. Không tách nền,
     /// không đổi sang đen trắng, không vẽ thêm gì. Dùng số nguyên trên CPU để cùng ảnh luôn ra cùng kết quả.
-    public static func enhance(_ image: CGImage) -> CGImage? {
+    public static func enhance(_ image: CGImage, formula: PageEnhancement = .color1) -> CGImage? {
+        if formula == .white1 { return whitened(image) }
         let width = image.width, height = image.height
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -63,22 +88,61 @@ public enum ImageEnhancer {
         let pixels = raw.bindMemory(to: UInt8.self, capacity: width * height * 4)
         let count = width * height
 
-        var luma = [UInt8](repeating: 0, count: count)
-        for i in 0..<count {
-            let p = pixels + i * 4
-            // Rec. 709 trên giá trị đã gamma.
-            luma[i] = UInt8(min((54 * Int(p[0]) + 183 * Int(p[1]) + 19 * Int(p[2]) + 128) >> 8, 255))
+        func measureLuma(into luma: inout [UInt8]) {
+            for i in 0..<count {
+                let p = pixels + i * 4
+                // Rec. 709 trên giá trị đã gamma.
+                luma[i] = UInt8(min((54 * Int(p[0]) + 183 * Int(p[1]) + 19 * Int(p[2]) + 128) >> 8, 255))
+            }
         }
-        guard let gain = lightGain(luma, width: width, height: height) else { return nil }
+        var luma = [UInt8](repeating: 0, count: count)
+        measureLuma(into: &luma)
+        if formula != .color1 {
+            let exposure = exposureGain(luma)
+            if exposure > 256 {
+                for i in 0..<count {
+                    let p = pixels + i * 4
+                    // Kênh sáng nhất chạm trần thì hạ hệ số của riêng pixel đó, giữ tỷ lệ ba kênh để không lệch sắc.
+                    let peak = max(Int(p[0]), Int(p[1]), Int(p[2]))
+                    let scale = peak > 0 ? min(exposure, 255 * 256 / peak) : exposure
+                    p[0] = UInt8((Int(p[0]) * scale) >> 8)
+                    p[1] = UInt8((Int(p[1]) * scale) >> 8)
+                    p[2] = UInt8((Int(p[2]) * scale) >> 8)
+                }
+                measureLuma(into: &luma)
+            }
+        }
+        let fine: FineBackground?
+        let gain: [UInt16]
+        if formula == .color3 {
+            guard let background = fineBackground(luma, pixels: pixels, width: width, height: height) else { return nil }
+            fine = background
+            gain = background.gain
+        } else {
+            guard let coarse = lightGain(luma, width: width, height: height) else { return nil }
+            fine = nil
+            gain = coarse.map { UInt16($0) }
+        }
 
         var level = [UInt8](repeating: 0, count: count)
         var histogram = [Int](repeating: 0, count: 256)
         for i in 0..<count {
-            let value = UInt8(min((Int(luma[i]) * (256 + Int(gain[i]))) >> 8, 255))
-            level[i] = value
-            histogram[Int(value)] += 1
+            var value = min((Int(luma[i]) * (256 + Int(gain[i]))) >> 8, 255)
+            // Gần mức nền là giấy: chữ hằn mặt sau, vân giấy, nhiễu được kéo phẳng về nền; sáng hơn nền thì để nguyên.
+            if let fine, fine.plain[i] != 0 {
+                let paper = Int(fine.paper[i])
+                let low = (paper * Self.kneeLow) >> 8, mid = (paper * Self.kneeMid) >> 8
+                if value < paper, value >= low {
+                    let t = min((value - low) * 256 / max(mid - low, 1), 256)
+                    value += ((paper - value) * t) >> 8
+                }
+            }
+            level[i] = UInt8(value)
+            histogram[value] += 1
         }
-        let curve = ToneCurve(histogram: histogram)
+        // Trang có hai loại giấy (ngà cạnh hồng): đường cong lấy mức giấy tối hơn làm mốc, không thì giấy hồng bị kéo tối
+        // và mảng sáng sẵn có trên bìa nổi loang lổ.
+        let curve = ToneCurve(histogram: histogram, paper: fine?.paperLevel)
 
         var toned = [UInt8](repeating: 0, count: count)
         for i in 0..<count {
@@ -96,6 +160,7 @@ public enum ImageEnhancer {
         luma.withUnsafeBufferPointer { before in
             sharpened.withUnsafeBufferPointer { after in
                 gain.withUnsafeBufferPointer { gain in
+                    let level = level
                     let pixels = UnsafeMutablePointer(mutating: pixels)
                     DispatchQueue.concurrentPerform(iterations: height) { row in
                         for x in 0..<width {
@@ -103,9 +168,19 @@ public enum ImageEnhancer {
                             let p = pixels + i * 4
                             let y = Int(before[i]), target = Int(after[i])
                             let boost = ((256 + Int(gain[i])) * saturation) >> 8
-                            var dr = ((Int(p[0]) - y) * boost) >> 8
-                            var dg = ((Int(p[1]) - y) * boost) >> 8
-                            var db = ((Int(p[2]) - y) * boost) >> 8
+                            var cr = Int(p[0]) - y, cg = Int(p[1]) - y, cb = Int(p[2]) - y
+                            // Điểm gần nền mà sắc chỉ lệch nhẹ so với màu giấy quanh đó là vết ố nhạt hay chữ hằn: kéo sắc về giấy.
+                            if let fine, fine.plain[i] != 0, Int(level[i]) >= (Int(fine.paper[i]) * Self.kneeLow) >> 8 {
+                                let t = fine.tint(x: x, y: row, luma: y)
+                                if abs(cr - t.0) <= Self.tintSlack, abs(cg - t.1) <= Self.tintSlack, abs(cb - t.2) <= Self.tintSlack {
+                                    cr += ((t.0 - cr) * Self.tintPull) >> 8
+                                    cg += ((t.1 - cg) * Self.tintPull) >> 8
+                                    cb += ((t.2 - cb) * Self.tintPull) >> 8
+                                }
+                            }
+                            var dr = (cr * boost) >> 8
+                            var dg = (cg * boost) >> 8
+                            var db = (cb * boost) >> 8
                             // Thu độ bão hòa thay vì cắt từng kênh: cắt một kênh sẽ làm lệch sắc hồng.
                             let peak = max(dr, dg, db), floor = min(dr, dg, db)
                             var scale = 256
@@ -127,9 +202,59 @@ public enum ImageEnhancer {
         return ctx.makeImage()
     }
 
-    /// Hệ số bù sáng theo vùng, phần lẻ trên thang 256: 0 là giữ nguyên, tối đa 1,3 lần. Chỉ làm sáng, không làm tối.
-    /// Lấy mức giấy của từng ô rồi làm mượt mạnh, nên chỉ theo được bóng đổ rộng, không theo từng chữ hay ảnh chân dung.
-    private static func lightGain(_ luma: [UInt8], width: Int, height: Int) -> [UInt8]? {
+    private static let whiteContext = CIContext()
+
+    /// `CIDocumentEnhancer` mức 1 (mức Apple mặc định; cao hơn chỉ trắng thêm và mỏng nét), đầu ra sRGB 8 bit đúng cỡ ảnh.
+    static func whitened(_ image: CGImage) -> CGImage? {
+        guard image.width > 0, image.height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let filter = CIFilter.documentEnhancer()
+        filter.inputImage = CIImage(cgImage: image)
+        filter.amount = 1
+        guard let output = filter.outputImage else { return nil }
+        let extent = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        return whiteContext.createCGImage(output, from: extent, format: .RGBA8, colorSpace: space)
+    }
+
+    /// Hệ số sáng toàn trang trên thang 256, 256 là giữ nguyên. Đưa mức sáng của phần giấy sáng nhất ổn định
+    /// (bỏ 2% chói nhất) lên gần trắng, tối đa 1,45 lần. Ảnh không có vùng sáng như giấy, hay đã đủ sáng, thì giữ nguyên.
+    static func exposureGain(_ luma: [UInt8]) -> Int {
+        var histogram = [Int](repeating: 0, count: 256)
+        for value in luma { histogram[Int(value)] += 1 }
+        let total = luma.count
+        var seen = 0, bright = 255
+        for value in stride(from: 255, through: 0, by: -1) {
+            seen += histogram[value]
+            if seen >= total / 50 {
+                bright = value
+                break
+            }
+        }
+        guard bright >= 110, bright < 242 else { return 256 }
+        return min(Int((250.0 * 256.0 / Double(bright)).rounded()), 371)
+    }
+
+    /// Phần giấy chênh dưới 5 % so với nền (243/256) bắt đầu được kéo về nền, từ 2,5 % (250/256) trở lên là phẳng hẳn.
+    static let kneeLow = 243
+    static let kneeMid = 250
+    /// Sắc lệch tối đa (mỗi kênh, thang 255) so với màu giấy quanh đó để còn được coi là vết ố nhạt, và mức kéo về (0,7).
+    static let tintSlack = 24
+    static let tintPull = 179
+    /// Mức nền mịn thấp hơn chừng này phần mức thô thì là khối in đậm, ảnh chân dung: không tin, lấp từ ô xung quanh.
+    private static let fineTrust = 0.6
+    /// Ô mịn thấp hơn chừng này lần ô bên cạnh đã tin thì không còn là bóng đổ mà là mép của ảnh, khối in.
+    private static let fineSlope = 0.72
+    /// Sắc trung bình của ô mịn lệch quá chừng này (mỗi kênh, thang 255) so với màu giấy quanh đó thì ô là vùng màu đậm.
+    private static let coloredSlack = 40
+    /// Bề rộng ô sắc khi gom ô mịn thành loại giấy (thang tỷ lệ 256).
+    private static let tintBin = 16
+    /// Sắc giấy (thang tỷ lệ 256, mỗi kênh) tới mức này còn là giấy gần trung tính; hơn là giấy màu, chỉ bù thô.
+    private static let plainTint = 16
+    /// Hệ số bù sáng tối đa của `color3`, phần lẻ trên thang 256: 2,2 lần.
+    private static let fineCeiling = 307
+
+    /// Mức giấy theo ô thô: điểm sáng thứ 90 % của từng ô, rồi chỉ được giảm dần theo khoảng cách (khối in đậm, ảnh chân dung
+    /// được lấp từ giấy xung quanh, bóng đổ thật giữ nguyên) và làm mượt hai lượt.
+    private static func coarsePaper(_ luma: [UInt8], width: Int, height: Int) -> (paper: [UInt8], columns: Int, rows: Int, cell: Int)? {
         let long = max(width, height)
         let cell = max(long / 32, 4)
         let columns = max(width / cell, 1), rows = max(height / cell, 1)
@@ -188,22 +313,291 @@ public enum ImageEnhancer {
             guard !failed else { return nil }
             scratch = smooth
         }
-        // Mức của chính tờ giấy, không phải vùng trắng nhất: lấy theo vùng trắng sẽ nâng cả trang và làm nhạt nền hồng.
-        let reference = Int(smooth.sorted()[smooth.count * 3 / 4])
-        var grid = smooth.map { value -> UInt8 in
-            let local = max(Int(value), 1)
-            return UInt8(min(max((reference - local) * 256 / local, 0), 77))
-        }
+        return (smooth, columns, rows, cell)
+    }
+
+    /// Phóng lưới `columns`×`rows` lên đúng cỡ ảnh, nội suy song tuyến tính.
+    private static func upscale(_ grid: [UInt8], columns: Int, rows: Int, width: Int, height: Int) -> [UInt8]? {
+        var grid = grid
         var result = [UInt8](repeating: 0, count: width * height)
         let scaled: vImage_Error = grid.withUnsafeMutableBytes { source in
             result.withUnsafeMutableBytes { target in
-                var input = buffer(source)
+                var input = vImage_Buffer(data: source.baseAddress, height: vImagePixelCount(rows), width: vImagePixelCount(columns), rowBytes: columns)
                 var output = vImage_Buffer(data: target.baseAddress, height: vImagePixelCount(height),
                                            width: vImagePixelCount(width), rowBytes: width)
                 return vImageScale_Planar8(&input, &output, nil, vImage_Flags(kvImageEdgeExtend))
             }
         }
         return scaled == kvImageNoError ? result : nil
+    }
+
+    /// Hệ số bù sáng theo vùng, phần lẻ trên thang 256: 0 là giữ nguyên, tối đa 1,3 lần. Chỉ làm sáng, không làm tối.
+    /// Lấy mức giấy của từng ô rồi làm mượt mạnh, nên chỉ theo được bóng đổ rộng, không theo từng chữ hay ảnh chân dung.
+    private static func lightGain(_ luma: [UInt8], width: Int, height: Int) -> [UInt8]? {
+        guard let grid = coarsePaper(luma, width: width, height: height) else { return nil }
+        return lightGain(from: grid, width: width, height: height)
+    }
+
+    private static func lightGain(from grid: (paper: [UInt8], columns: Int, rows: Int, cell: Int), width: Int, height: Int) -> [UInt8]? {
+        let (smooth, columns, rows, _) = grid
+        // Mức của chính tờ giấy, không phải vùng trắng nhất: lấy theo vùng trắng sẽ nâng cả trang và làm nhạt nền hồng.
+        let reference = Int(smooth.sorted()[smooth.count * 3 / 4])
+        let gains = smooth.map { value -> UInt8 in
+            let local = max(Int(value), 1)
+            return UInt8(min(max((reference - local) * 256 / local, 0), 77))
+        }
+        return upscale(gains, columns: columns, rows: rows, width: width, height: height)
+    }
+
+    /// Nền giấy hai mức của `color3`: hệ số bù sáng từng điểm (tới 2,2 lần), mức nền sau khi bù từng điểm, và màu lệch
+    /// của giấy theo ô thô.
+    struct FineBackground {
+        let gain: [UInt16]
+        let paper: [UInt8]
+        /// 255 ở giấy gần trung tính (trắng, ngà, xám) là nơi được san phẳng mịn; 0 ở giấy màu (hồng, vàng) chỉ bù như `color2`.
+        let plain: [UInt8]
+        let tint: [Int16]
+        /// Mức tham chiếu thấp nhất trong các loại giấy lớn của trang, sau khi bù.
+        let paperLevel: Int
+        let columns: Int
+        let rows: Int
+        let cell: Int
+
+        /// Màu lệch (r−y, g−y, b−y) mong đợi của giấy quanh điểm, ở độ sáng `luma` của chính điểm đó.
+        func tint(x: Int, y: Int, luma: Int) -> (Int, Int, Int) {
+            let c = (min(y / cell, rows - 1) * columns + min(x / cell, columns - 1)) * 3
+            return ((Int(tint[c]) * luma) >> 8, (Int(tint[c + 1]) * luma) >> 8, (Int(tint[c + 2]) * luma) >> 8)
+        }
+    }
+
+    /// Ô mịn 1/96 cạnh dài: mức giấy là điểm sáng thứ 95 % của ô, chỉ tin khi không thấp hơn `fineTrust` lần mức thô
+    /// (thấp hơn là khối in đậm, ảnh) hoặc không thấp hơn `fineSlope` lần ô bên cạnh đã tin (bóng đổ xuống dốc từ từ),
+    /// và sắc của ô không lệch xa màu giấy quanh đó (con dấu, hoa văn đậm không bao giờ là nền). Mức tham chiếu tính
+    /// riêng cho từng loại giấy trên trang, gom theo sắc (tỷ lệ với độ sáng nên bóng không đổi sắc): trang hồng cạnh trang
+    /// ngà được kéo về mức hồng sáng nhất của chính nó, không về mức trang ngà. Ô chưa tin lấp từ ô bên cạnh.
+    private static func fineBackground(_ luma: [UInt8], pixels: UnsafePointer<UInt8>, width: Int, height: Int) -> FineBackground? {
+        guard let grid = coarsePaper(luma, width: width, height: height) else { return nil }
+        let (coarse, columns, rows, cell) = grid
+        let long = max(width, height)
+        let fineCell = max(long / 96, 6)
+        let fineColumns = max(width / fineCell, 1), fineRows = max(height / fineCell, 1)
+        let fineCount = fineColumns * fineRows
+        var histograms = [Int32](repeating: 0, count: fineCount * 64)
+        var chromaSum = [Int](repeating: 0, count: fineCount * 3)
+        var lumaSum = [Int](repeating: 0, count: fineCount)
+        var tintSum = [Int](repeating: 0, count: columns * rows * 3)
+        var tintLuma = [Int](repeating: 0, count: columns * rows)
+        var tintCount = [Int](repeating: 0, count: columns * rows)
+        var coarseRow = [Int](repeating: 0, count: height), coarseColumn = [Int](repeating: 0, count: width)
+        for y in 0..<height { coarseRow[y] = min(y / cell, rows - 1) }
+        for x in 0..<width { coarseColumn[x] = min(x / cell, columns - 1) }
+        for y in 0..<height {
+            let fineRow = min(y / fineCell, fineRows - 1)
+            for x in 0..<width {
+                let i = y * width + x, value = Int(luma[i])
+                let f = fineRow * fineColumns + min(x / fineCell, fineColumns - 1)
+                histograms[f * 64 + value / 4] += 1
+                let p = pixels + i * 4
+                let dr = Int(p[0]) - value, dg = Int(p[1]) - value, db = Int(p[2]) - value
+                chromaSum[f * 3] += dr
+                chromaSum[f * 3 + 1] += dg
+                chromaSum[f * 3 + 2] += db
+                lumaSum[f] += value
+                let c = coarseRow[y] * columns + coarseColumn[x]
+                // Giấy là điểm sáng sát mức thô; chữ, dấu, ảnh và cả vết ố nhạt không góp vào màu giấy.
+                if value * 20 >= Int(coarse[c]) * 19 {
+                    tintSum[c * 3] += dr
+                    tintSum[c * 3 + 1] += dg
+                    tintSum[c * 3 + 2] += db
+                    tintLuma[c] += value
+                    tintCount[c] += 1
+                }
+            }
+        }
+        // Sắc = (kênh − độ sáng) / độ sáng trên thang 256, nên giấy trong bóng vẫn cùng sắc với giấy ngoài sáng.
+        func ratio(_ sum: Int, _ luma: Int) -> Int16 { Int16(min(max(sum * 256 / max(luma, 1), -2047), 2047)) }
+        var tint = [Int16](repeating: 0, count: columns * rows * 3)
+        var filled = [Bool](repeating: false, count: columns * rows)
+        for c in 0..<(columns * rows) where tintCount[c] * 10 >= cell * cell {
+            for k in 0..<3 { tint[c * 3 + k] = ratio(tintSum[c * 3 + k], tintLuma[c]) }
+            filled[c] = true
+        }
+        // Ô không có giấy (ảnh lớn, khối in, con dấu) lấy màu giấy của ô bên cạnh gần nhất.
+        func copy(_ index: Int, from neighbour: Int) {
+            guard !filled[index], filled[neighbour] else { return }
+            for k in 0..<3 { tint[index * 3 + k] = tint[neighbour * 3 + k] }
+            filled[index] = true
+        }
+        for _ in 0..<2 {
+            for r in 0..<rows {
+                for c in 0..<columns {
+                    if c > 0 { copy(r * columns + c, from: r * columns + c - 1) }
+                    if r > 0 { copy(r * columns + c, from: (r - 1) * columns + c) }
+                }
+            }
+            for r in stride(from: rows - 1, through: 0, by: -1) {
+                for c in stride(from: columns - 1, through: 0, by: -1) {
+                    if c < columns - 1 { copy(r * columns + c, from: r * columns + c + 1) }
+                    if r < rows - 1 { copy(r * columns + c, from: (r + 1) * columns + c) }
+                }
+            }
+        }
+        var level = [UInt8](repeating: 0, count: fineCount)
+        var fineTint = [Int16](repeating: 0, count: fineCount * 3)
+        var trusted = [Bool](repeating: false, count: fineCount)
+        var colored = [Bool](repeating: false, count: fineCount)
+        var plainGrid = [UInt8](repeating: 0, count: fineCount)
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns {
+                let index = r * fineColumns + c
+                var total = 0
+                for b in 0..<64 { total += Int(histograms[index * 64 + b]) }
+                var seen = 0, value = 255
+                for b in 0..<64 {
+                    seen += Int(histograms[index * 64 + b])
+                    if seen * 20 >= total * 19 {
+                        value = b * 4 + 2
+                        break
+                    }
+                }
+                level[index] = UInt8(value)
+                for k in 0..<3 { fineTint[index * 3 + k] = ratio(chromaSum[index * 3 + k], lumaSum[index]) }
+                let anchorCell = min((r * fineCell + fineCell / 2) / cell, rows - 1) * columns + min((c * fineCell + fineCell / 2) / cell, columns - 1)
+                // Ô có sắc lệch xa màu giấy quanh đó là con dấu, hoa văn đậm, bút dạ: không bao giờ là nền, dù sáng.
+                colored[index] = (0..<3).contains { k in abs(Int(fineTint[index * 3 + k]) - Int(tint[anchorCell * 3 + k])) > coloredSlack }
+                trusted[index] = !colored[index] && Double(value) >= fineTrust * Double(coarse[anchorCell])
+            }
+        }
+        // Giấy màu (hồng GCN, vàng) có hoa văn in: san phẳng mịn làm loang lổ, nên chỉ bù thô như `color2` ở đó. Sắc từng ô
+        // dao động theo mật độ hoa văn và chữ (trang hồng học bạ: điểm 1 % là 12, trung vị 32), nên xét trên sắc đã làm mượt
+        // 5×5 ô để một trang là một quyết định, không lốm đốm.
+        var smoothTint: [[UInt8]] = (0..<3).map { k in
+            (0..<fineCount).map { f in UInt8(min(max(Int(fineTint[f * 3 + k]), -127), 127) + 128) }
+        }
+        for k in 0..<3 {
+            for _ in 0..<2 {
+                var source = smoothTint[k]
+                let ok = source.withUnsafeMutableBytes { input in
+                    smoothTint[k].withUnsafeMutableBytes { output in
+                        var a = vImage_Buffer(data: input.baseAddress, height: vImagePixelCount(fineRows), width: vImagePixelCount(fineColumns), rowBytes: fineColumns)
+                        var b = vImage_Buffer(data: output.baseAddress, height: vImagePixelCount(fineRows), width: vImagePixelCount(fineColumns), rowBytes: fineColumns)
+                        return vImageBoxConvolve_Planar8(&a, &b, nil, 0, 0, 3, 3, 0, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError
+                    }
+                }
+                guard ok else { return nil }
+            }
+        }
+        for f in 0..<fineCount {
+            plainGrid[f] = (0..<3).allSatisfy { k in abs(Int(smoothTint[k][f]) - 128) <= plainTint } ? 255 : 0
+        }
+        // Mức thô được nâng dần từ ô bên cạnh nên bóng đổ sâu và rộng nằm dưới neo thô. Bóng thật xuống dốc từ từ
+        // (nửa tối rộng vài ô), ảnh và khối in tụt thẳng xuống trong một ô: ô chưa tin được tin thêm khi không thấp hơn
+        // `fineSlope` lần ô bên cạnh đã tin, lan dần vào trong bóng.
+        func spread(_ index: Int, from neighbour: Int) {
+            guard !trusted[index], !colored[index], trusted[neighbour], Double(level[index]) >= fineSlope * Double(level[neighbour]) else { return }
+            trusted[index] = true
+        }
+        for _ in 0..<2 {
+            for r in 0..<fineRows {
+                for c in 0..<fineColumns {
+                    if c > 0 { spread(r * fineColumns + c, from: r * fineColumns + c - 1) }
+                    if r > 0 { spread(r * fineColumns + c, from: (r - 1) * fineColumns + c) }
+                }
+            }
+            for r in stride(from: fineRows - 1, through: 0, by: -1) {
+                for c in stride(from: fineColumns - 1, through: 0, by: -1) {
+                    if c < fineColumns - 1 { spread(r * fineColumns + c, from: r * fineColumns + c + 1) }
+                    if r < fineRows - 1 { spread(r * fineColumns + c, from: (r + 1) * fineColumns + c) }
+                }
+            }
+        }
+        // Loại giấy theo sắc: ô tin được gom theo ô sắc (đỏ, lam) rộng `tintBin`; lớp có ≥ 10 % số ô tin được là một loại
+        // giấy với mức tham chiếu riêng (điểm 75 % của lớp, như mức thô); ô thuộc lớp nhỏ (vết ố, nhãn nhỏ) lấy tham chiếu
+        // của lớp lớn gần sắc nhất.
+        func classKey(_ f: Int) -> Int {
+            let r = (Int(fineTint[f * 3]) + 2048) / tintBin, b = (Int(fineTint[f * 3 + 2]) + 2048) / tintBin
+            return r * 1024 + b
+        }
+        var classes: [Int: [UInt8]] = [:]
+        var trustedTotal = 0
+        for f in 0..<fineCount where trusted[f] {
+            classes[classKey(f), default: []].append(level[f])
+            trustedTotal += 1
+        }
+        var bigClasses: [(key: Int, reference: UInt8)] = []
+        for (key, levels) in classes where levels.count * 10 >= trustedTotal {
+            bigClasses.append((key, levels.sorted()[levels.count * 3 / 4]))
+        }
+        if bigClasses.isEmpty {
+            let all = (0..<fineCount).filter { trusted[$0] }.map { level[$0] }.sorted()
+            bigClasses = [(0, all.isEmpty ? coarse.sorted()[coarse.count * 3 / 4] : all[all.count * 3 / 4])]
+        }
+        var reference = [UInt8](repeating: 0, count: fineCount)
+        var fine = [UInt8](repeating: 0, count: fineCount)
+        for f in 0..<fineCount where trusted[f] {
+            fine[f] = level[f]
+            let key = classKey(f)
+            if let own = bigClasses.first(where: { $0.key == key }) {
+                reference[f] = own.reference
+            } else {
+                let r = key / 1024, b = key % 1024
+                reference[f] = bigClasses.min { a, c in
+                    let da = (a.key / 1024 - r) * (a.key / 1024 - r) + (a.key % 1024 - b) * (a.key % 1024 - b)
+                    let dc = (c.key / 1024 - r) * (c.key / 1024 - r) + (c.key % 1024 - b) * (c.key % 1024 - b)
+                    return da < dc
+                }!.reference
+            }
+        }
+        // Chỉ ô chưa tin (ảnh, khối in) được lấp từ ô bên cạnh: mức giảm 1 mỗi ô, tham chiếu lấy của ô bên cạnh.
+        func raise(_ index: Int, from neighbour: Int) {
+            guard !trusted[index] else { return }
+            fine[index] = UInt8(max(Int(fine[index]), Int(fine[neighbour]) - 1))
+            reference[index] = max(reference[index], reference[neighbour])
+        }
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns {
+                if c > 0 { raise(r * fineColumns + c, from: r * fineColumns + c - 1) }
+                if r > 0 { raise(r * fineColumns + c, from: (r - 1) * fineColumns + c) }
+            }
+        }
+        for r in stride(from: fineRows - 1, through: 0, by: -1) {
+            for c in stride(from: fineColumns - 1, through: 0, by: -1) {
+                if c < fineColumns - 1 { raise(r * fineColumns + c, from: r * fineColumns + c + 1) }
+                if r < fineRows - 1 { raise(r * fineColumns + c, from: (r + 1) * fineColumns + c) }
+            }
+        }
+        func blurred(_ grid: [UInt8]) -> [UInt8]? {
+            var source = grid, target = grid
+            let ok = source.withUnsafeMutableBytes { input in
+                target.withUnsafeMutableBytes { output in
+                    var a = vImage_Buffer(data: input.baseAddress, height: vImagePixelCount(fineRows), width: vImagePixelCount(fineColumns), rowBytes: fineColumns)
+                    var b = vImage_Buffer(data: output.baseAddress, height: vImagePixelCount(fineRows), width: vImagePixelCount(fineColumns), rowBytes: fineColumns)
+                    return vImageBoxConvolve_Planar8(&a, &b, nil, 0, 0, 3, 3, 0, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError
+                }
+            }
+            return ok ? target : nil
+        }
+        guard let smoothFine = blurred(fine), let smoothReference = blurred(reference), let smoothPlain = blurred(plainGrid),
+              let background = upscale(smoothFine, columns: fineColumns, rows: fineRows, width: width, height: height),
+              let target = upscale(smoothReference, columns: fineColumns, rows: fineRows, width: width, height: height),
+              let plainMask = upscale(smoothPlain, columns: fineColumns, rows: fineRows, width: width, height: height),
+              let coarseGain = lightGain(from: grid, width: width, height: height) else { return nil }
+        var gain = [UInt16](repeating: 0, count: width * height)
+        var paper = [UInt8](repeating: 0, count: width * height)
+        var plain = [UInt8](repeating: 0, count: width * height)
+        for i in 0..<(width * height) {
+            guard plainMask[i] >= 128 else {
+                gain[i] = UInt16(coarseGain[i])
+                continue
+            }
+            let local = max(Int(background[i]), 1)
+            let g = min(max((Int(target[i]) - local) * 256 / local, 0), fineCeiling)
+            gain[i] = UInt16(g)
+            paper[i] = UInt8(min((local * (256 + g)) >> 8, 255))
+            plain[i] = 255
+        }
+        let paperLevel = Int(bigClasses.map(\.reference).min() ?? 0)
+        return FineBackground(gain: gain, paper: paper, plain: plain, tint: tint, paperLevel: paperLevel, columns: columns, rows: rows, cell: cell)
     }
 
     /// Làm nét nhẹ cho nét mảnh. Bỏ qua dao động rất nhỏ để không khuếch đại nhiễu, không đẩy sáng vượt `ceiling`.
@@ -240,20 +634,23 @@ public enum ImageEnhancer {
     }
 
     /// Ảnh JPEG để PDF nhúng thẳng. Vẽ ảnh thô vào PDF sẽ nén không mất và làm file lớn gấp nhiều lần.
-    static func embeddable(_ image: CGImage) -> CGImage? {
-        guard let data = enhance(image).flatMap(jpegData), let provider = CGDataProvider(data: data as CFData) else { return nil }
+    static func embeddable(_ image: CGImage, formula: PageEnhancement = .color1) -> CGImage? {
+        enhance(image, formula: formula).flatMap(compressed)
+    }
+
+    static func compressed(_ image: CGImage) -> CGImage? {
+        guard let data = jpegData(image), let provider = CGDataProvider(data: data as CFData) else { return nil }
         return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     /// Dựng trang PDF, hoặc riêng vùng `frame`, ở đúng độ phân giải ảnh gốc.
-    static func raster(_ page: CGPDFPage, showing frame: CGRect? = nil) -> CGImage? {
-        let megapixels = BatchValidator.largestImage(page)
-        let content = PDFContentInspector.facts(page)
+    static func raster(_ page: CGPDFPage, showing frame: CGRect? = nil, maxEdge: CGFloat = 8192, facts: PDFPageFacts? = nil) -> CGImage? {
+        let content = facts ?? PDFContentInspector.facts(page)
         let size = frame.map { ImageTools.displaySize(of: $0, on: page) } ?? ImageTools.displaySize(page)
-        guard size.width > 0, size.height > 0, megapixels > 0, content.imageArea > 0 else { return nil }
+        guard size.width > 0, size.height > 0, content.largestImagePixels > 0, content.imageArea > 0 else { return nil }
         // Tính theo diện tích ảnh trên trang, vì ảnh có thể không phủ hết trang.
-        let pixelsPerPoint = (megapixels * 1_000_000 / content.imageArea).squareRoot()
-        return ImageTools.render(page: page, maxEdge: min(max(size.width, size.height) * CGFloat(pixelsPerPoint), 8192), showing: frame)
+        let pixelsPerPoint = (content.largestImagePixels / content.imageArea).squareRoot()
+        return ImageTools.render(page: page, maxEdge: min(max(size.width, size.height) * CGFloat(pixelsPerPoint), maxEdge), showing: frame)
     }
 }
 
@@ -278,6 +675,8 @@ public struct PDFPageFacts: Equatable, Sendable {
     public let imageCount: Int
     /// Tổng diện tích ảnh trên trang, tính bằng point vuông.
     public let imageArea: Double
+    /// Kích thước ảnh thực sự được vẽ, kể cả ảnh nằm trong một Form XObject.
+    let largestImagePixels: Double
     /// Khung của ảnh duy nhất khi ảnh đặt thẳng trục.
     public let imageBox: CGRect?
     /// Có lệnh vẽ trước ảnh mà không phải nền trắng. Nét nằm ngoài ảnh vẫn nhìn thấy nên không được cắt.
@@ -355,6 +754,7 @@ public enum PDFContentInspector {
         }
 
         var imageArea = 0.0
+        var largestImagePixels = 0.0
         var imageBoxes: [CGRect?] = []
         var sawImage = false
         var pathOverImage = false
@@ -385,7 +785,7 @@ public enum PDFContentInspector {
         func result(_ check: EnhanceCheck, _ state: State? = nil) -> PDFPageFacts {
             let boxes = state?.imageBoxes ?? []
             return PDFPageFacts(check: check, imageCount: boxes.count, imageArea: state?.imageArea ?? 0,
-                                imageBox: boxes.count == 1 ? boxes[0] : nil,
+                                largestImagePixels: state?.largestImagePixels ?? 0, imageBox: boxes.count == 1 ? boxes[0] : nil,
                                 paintBeforeImage: state?.paintBeforeImage ?? false,
                                 imageIsMaskedOrClipped: state?.imageIsMaskedOrClipped ?? false)
         }
@@ -535,6 +935,10 @@ public enum PDFContentInspector {
             switch String(cString: subtype) {
             case "Image":
                 s.sawImage = true
+                var w: CGPDFInteger = 0, h: CGPDFInteger = 0
+                if CGPDFDictionaryGetInteger(dictionary, "Width", &w), CGPDFDictionaryGetInteger(dictionary, "Height", &h), w > 0, h > 0 {
+                    s.largestImagePixels = max(s.largestImagePixels, Double(w) * Double(h))
+                }
                 let m = s.matrix
                 s.imageArea += abs(m.a * m.d - m.b * m.c)
                 // Ảnh là hình vuông đơn vị qua ma trận hiện hành. Nghiêng hay méo thì không có khung thẳng.
@@ -576,22 +980,49 @@ public enum PDFContentInspector {
 /// giữa tờ dọc. Chỉ canh theo khung ảnh khi chắc chắn trang đúng là một ảnh trên nền trắng.
 public enum PaperFit {
     /// Tăng khi cách dựng PDF đổi kết quả, để lô đã xuất trước đó được báo cần xuất lại.
-    public static let layoutVersion = 2
+    public static let layoutVersion = 4
     /// Trần bộ nhớ của bước dựng thử: đủ cho khổ A1 ở hai điểm ảnh mỗi point. Lớn hơn thì giữ nguyên trang.
     static let maximumCheckPixels = 16_000_000.0
+
+    /// Vùng của ảnh duy nhất trên trang. Bỏ lề ngoài ảnh chỉ sau khi kiểm tra cả vùng đó.
+    private static func safeImageBox(on page: CGPDFPage, facts: PDFPageFacts) -> CGRect? {
+        guard case .allowed = facts.check, facts.imageCount == 1, let image = facts.imageBox,
+              !facts.paintBeforeImage, !facts.imageIsMaskedOrClipped else { return nil }
+        let box = page.getBoxRect(.mediaBox)
+        guard !image.isEmpty, box.insetBy(dx: -1, dy: -1).contains(image) else { return nil }
+        if image.contains(box) { return box }
+        return marginIsWhite(of: page, outside: image) ? image : nil
+    }
 
     /// Khung ảnh trên trang. nil nghĩa là giữ nguyên cả trang.
     public static func frame(of page: CGPDFPage) -> CGRect? {
         let facts = PDFContentInspector.facts(page)
-        // Trang có lớp chữ thì không cắt, kể cả chữ ẩn. Vẽ gì khác ngoài nền trắng, hay ảnh có mặt nạ, vùng cắt lạ
-        // thì phần bị bỏ có thể là nội dung, nên giữ nguyên trang.
-        guard facts.check == .allowed(hiddenText: false), facts.imageCount == 1, let image = facts.imageBox,
-              !facts.paintBeforeImage, !facts.imageIsMaskedOrClipped else { return nil }
+        guard facts.check == .allowed(hiddenText: false), let image = safeImageBox(on: page, facts: facts) else { return nil }
+        return fittedFrame(image: image, page: page)
+    }
+
+    private static func fittedFrame(image: CGRect, page: CGPDFPage) -> CGRect? {
         let box = page.getBoxRect(.mediaBox)
-        guard box.insetBy(dx: -1, dy: -1).contains(image) else { return nil }
-        // Ảnh gần kín trang thì không có gì để canh.
-        guard (image.width * image.height) / (box.width * box.height) < 0.97 else { return nil }
-        return marginIsWhite(of: page, outside: image) ? image : nil
+        return image.width * image.height < 0.97 * box.width * box.height ? image : nil
+    }
+
+    /// Trang PDF này có bị căn mép khi dựng không. Chỉ đọc; phải dựng thử trang nên gọi ngoài luồng chính.
+    public static func changesPage(at url: URL) -> Bool {
+        guard let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { return false }
+        let result = layout(of: page, facts: PDFContentInspector.facts(page))
+        return result.frame != nil || result.paper != nil
+    }
+
+    static func layout(of page: CGPDFPage, facts: PDFPageFacts) -> (frame: CGRect?, paper: ScanPaperLayout?) {
+        guard let image = safeImageBox(on: page, facts: facts) else { return (nil, nil) }
+        let fallback = facts.check == .allowed(hiddenText: false) ? fittedFrame(image: image, page: page) : nil
+        guard let preview = ImageEnhancer.raster(page, showing: image, maxEdge: 2200, facts: facts),
+              let edge = ScanPaperEdges.outline(in: preview),
+              let paper = ScanPaperLayout(quad: edge.quad, sourceSize: ImageTools.displaySize(of: image, on: page),
+                                          contour: edge.contour) else {
+            return (fallback, nil)
+        }
+        return (image, paper)
     }
 
     private static func marginIsWhite(of page: CGPDFPage, outside image: CGRect) -> Bool {

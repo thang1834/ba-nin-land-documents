@@ -70,7 +70,7 @@ import UniformTypeIdentifiers
         let model = try await prepare()
         let (session, record) = try await shootGT(model)
         let page = try #require(record.gtPages.first)
-        #expect(session.notice?.contains("Đã cắt theo giấy") == true)
+        #expect(session.notice?.hasPrefix("Đã lưu trang") == true)
         #expect(page.originalFile != nil)
         #expect(page.width < 800 && page.height < 1100, "Only the card stays")
         #expect(await model.restoreOriginal(try target(record, session)))

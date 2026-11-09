@@ -392,6 +392,51 @@ import UniformTypeIdentifiers
         #expect(server.foldersCreated == 0)
     }
 
+    /// Biến cache hiện tại thành cache do bản dựng 3 để lại: manifest và hash vẫn hợp lệ, chỉ khác cách dựng.
+    private func ageCache(of batch: Batch, store: BatchStore, intoKey key: String) async throws -> URL {
+        let cache = await store.driveCacheDir(batchID: batch.id)
+        let current = cache.appendingPathComponent("r\(batch.revision)-l\(PaperFit.layoutVersion)")
+        let aged = cache.appendingPathComponent(key)
+        if aged != current { try FileManager.default.moveItem(at: current, to: aged) }
+        let url = aged.appendingPathComponent("manifest.json")
+        let manifest = try JSONDecoder().decode(DriveUploadCache.Manifest.self, from: Data(contentsOf: url))
+        let old = DriveUploadCache.Manifest(revision: manifest.revision, layout: 3, files: manifest.files)
+        try JSONEncoder().encode(old).write(to: url, options: .atomic)
+        return aged
+    }
+
+    @Test func layoutThreeCacheIsRebuiltInsteadOfResent() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let before = try hashes(first)
+        let aged = try await ageCache(of: batch, store: store, intoKey: "r\(batch.revision)-l3")
+        try await Task.sleep(for: .seconds(1.1))
+
+        let rebuilt = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let key = "r\(batch.revision)-l\(PaperFit.layoutVersion)"
+        #expect(rebuilt.allSatisfy { $0.path.contains("/\(key)/") })
+        #expect(try hashes(rebuilt) != before, "PDF bản 3 không được gửi lại")
+        #expect(!FileManager.default.fileExists(atPath: aged.path), "Cache cũ phải được dọn")
+
+        let manifest = try JSONDecoder().decode(DriveUploadCache.Manifest.self, from: Data(contentsOf:
+            rebuilt[0].deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("manifest.json")))
+        #expect(manifest.layout == PaperFit.layoutVersion)
+        let again = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(try hashes(again) == hashes(rebuilt), "Bản mới vẫn giữ nguyên byte giữa các lần gửi")
+    }
+
+    @Test func aLayoutThreeManifestUnderTheCurrentKeyIsNotTrusted() async throws {
+        let (store, batch, root, _) = try await context()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        let before = try hashes(first)
+        _ = try await ageCache(of: batch, store: store, intoKey: "r\(batch.revision)-l\(PaperFit.layoutVersion)")
+        try await Task.sleep(for: .seconds(1.1))
+        let rebuilt = try await BatchExporter.uploadFiles(batch: batch, store: store)
+        #expect(try hashes(rebuilt) != before)
+    }
+
     @Test func manualExportIsUntouchedByUploadFiles() async throws {
         let (store, batch, root, _) = try await context()
         defer { try? FileManager.default.removeItem(at: root) }

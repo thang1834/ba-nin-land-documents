@@ -8,12 +8,92 @@ public struct ExportResult: Sendable {
     public let keptBackup: URL?
 }
 
+/// PDF có sẵn của một lô đã nhập hoặc đã mở. Xuất ngày chép nguyên byte, không dựng lại.
+public struct ExportArchive: Sendable {
+    /// Quyết định thứ tự khi hai nguồn có PDF cùng tên, nên phải giống nhau giữa các lần xuất.
+    public let id: String
+    public let files: [URL]
+
+    public init(id: String, files: [URL]) {
+        self.id = id
+        self.files = files
+    }
+}
+
+/// Trang không đọc được trong một lô của ngày. Giữ mã lô để mở đúng hồ sơ.
+public struct UnreadableDayPage: LocalizedError, Sendable {
+    public let batchID: UUID
+    public let filename: String
+    public let number: Int
+
+    public var errorDescription: String? { SmartDocError.unreadableExportPage(filename, number).errorDescription }
+}
+
+/// Mọi PDF của ngày nằm phẳng trong một thư mục, kể cả khi chúng đến từ nhiều lô.
+private struct FlatFolder {
+    let folder: URL
+    private var taken: [String: URL] = [:]
+
+    init(folder: URL) { self.folder = folder }
+
+    var files: [URL] { taken.values.sorted { $0.lastPathComponent < $1.lastPathComponent } }
+
+    /// Cùng tên khác nội dung thì thêm ` (bản 2)` như lúc nhập dữ liệu cũ. Cùng cả nội dung thì giữ một bản.
+    /// So không phân biệt hoa thường vì ổ đĩa của máy Mac thường coi đó là một tên.
+    mutating func add(_ source: URL, moving: Bool = false) throws {
+        let original = source.lastPathComponent.precomposedStringWithCanonicalMapping
+        // Liên kết có thể trỏ ra nơi khác, nên không đi theo: chỉ xuất đúng file nằm trong lô.
+        guard Self.isRegularFile(source), access(source.path, R_OK) == 0 else { throw SmartDocError.exportSourceUnreadable(original) }
+        let plain = original as NSString
+        var name = original
+        var number = 1
+        while let existing = taken[name.lowercased()] {
+            if FileManager.default.contentsEqual(atPath: existing.path, andPath: source.path) { return }
+            number += 1
+            name = "\(plain.deletingPathExtension) (bản \(number)).\(plain.pathExtension)"
+        }
+        let target = folder.appendingPathComponent(name)
+        do {
+            if moving {
+                try FileManager.default.moveItem(at: source, to: target)
+            } else {
+                try FileManager.default.copyItem(at: source, to: target)
+            }
+        } catch {
+            throw ImportLibrary.isOutOfSpace(error) ? SmartDocError.storageFull : SmartDocError.outputNotWritten(name)
+        }
+        // Kiểm chính bản đã chép, vì file nguồn có thể đổi ngay trước đó. File dựng từ trang đã được dựng đúng.
+        guard moving || (Self.isRegularFile(target) && ImportLibrary.isViewablePDF(target)) else {
+            try? FileManager.default.removeItem(at: target)
+            throw SmartDocError.exportSourceUnreadable(original)
+        }
+        taken[name.lowercased()] = target
+    }
+
+    private static func isRegularFile(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+    }
+}
+
 public struct ExportCheck: Sendable {
     /// Lý do không được xuất.
     public var blockers: [String] = []
+    /// Hồ sơ có lỗi người dùng có thể xử lý ngay. Chỉ chờ OCR thì chưa cần mở hồ sơ.
+    public private(set) var casesToReview: Set<UUID> = []
+    public fileprivate(set) var missingCoverCount = 0
+    public fileprivate(set) var readingSerialCount = 0
+    /// Hồ sơ đã có bìa và cần kiểm tên, kể cả các hồ sơ có seri trùng.
+    public var nameReviewCount: Int { casesToReview.count - missingCoverCount }
     /// Cho xuất nhưng phải hỏi lại.
     public var warnings: [String] = []
     public var canExport: Bool { blockers.isEmpty }
+
+    fileprivate mutating func addReview(_ cases: [CaseRecord], message: (Int) -> String) {
+        guard !cases.isEmpty else { return }
+        blockers.append(message(cases.count))
+        casesToReview.formUnion(cases.map(\.id))
+    }
 }
 
 /// Xử lý khi thư mục đích đã có lô cùng tên.
@@ -30,18 +110,16 @@ public enum BatchExporter {
         var result = ExportCheck()
         if batch.cases.isEmpty { result.blockers.append("Lô chưa có hồ sơ.") }
         // Chỉ `auto` và `confirmed` mới là tên thật; đề xuất chưa xác nhận không được xuất.
-        let pending = batch.cases.filter { $0.serialStatus == .pending }.count
-        if pending > 0 { result.blockers.append("Còn \(pending) hồ sơ đang đọc số seri.") }
-        let suggested = batch.cases.filter { $0.serialStatus == .suggested }.count
-        if suggested > 0 { result.blockers.append("Còn \(suggested) hồ sơ chờ xác nhận tên.") }
-        let missing = batch.cases.filter { $0.serialStatus == .missing }.count
-        if missing > 0 { result.blockers.append("Còn \(missing) hồ sơ chưa có tên.") }
-        let broken = batch.cases.filter { $0.serialStatus.isNamed && $0.serial == nil }.count
-        if broken > 0 { result.blockers.append("Còn \(broken) hồ sơ thiếu số seri.") }
-        let serials = batch.cases.compactMap(\.serial)
-        if Set(serials).count != serials.count { result.blockers.append("Có số seri bị trùng.") }
-        let noGCN = batch.cases.filter(\.gcnPages.isEmpty).count
-        if noGCN > 0 { result.blockers.append("\(noGCN) hồ sơ chưa có GCN.") }
+        result.addReview(batch.cases.filter(\.gcnPages.isEmpty)) { "\($0) hồ sơ cần bổ sung bìa GCN." }
+        result.missingCoverCount = result.casesToReview.count
+        let covered = batch.cases.filter { !$0.gcnPages.isEmpty }
+        result.addReview(covered.filter { $0.serialStatus == .missing }) { "\($0) hồ sơ chưa có tên. Đối chiếu bìa và nhập số seri." }
+        result.addReview(covered.filter { $0.serialStatus == .suggested }) { "\($0) hồ sơ chờ xác nhận tên. Đối chiếu số gợi ý với bìa GCN." }
+        result.addReview(covered.filter { $0.serialStatus.isNamed && $0.serial == nil }) { "\($0) hồ sơ thiếu số seri. Hãy nhập lại số." }
+        let bySerial = Dictionary(grouping: batch.cases.filter { $0.serial != nil }, by: \.serial)
+        result.addReview(bySerial.values.filter { $0.count > 1 }.flatMap { $0 }) { _ in "Có số seri bị trùng." }
+        result.readingSerialCount = covered.filter { $0.serialStatus == .pending }.count
+        if result.readingSerialCount > 0 { result.blockers.append("\(result.readingSerialCount) hồ sơ đang đọc số seri. Chờ đọc xong rồi thử lại.") }
         let noGT = batch.cases.filter(\.gtPages.isEmpty).count
         if noGT > 0 { result.warnings.append("\(noGT) hồ sơ chưa có GT.") }
         let oddGCN = batch.cases.filter { !$0.gcnPages.isEmpty && $0.gcnPages.count != 2 }.count
@@ -60,9 +138,73 @@ public enum BatchExporter {
                               progress: (@Sendable (Double) -> Void)? = nil) async throws -> ExportResult {
         let check = check(batch)
         guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
+        return try await assemble(name: batch.name, destination: destination, conflict: conflict, publishFault: publishFault, progress: progress) { staged, _ in
+            try await render(batch: batch, store: store, into: staged) { progress?($0 * 0.9) }
+        }
+    }
+
+    /// Một thư mục và một ZIP mang tên ngày, gồm mọi lô còn hồ sơ và mọi PDF có sẵn của ngày đó.
+    /// `batches` là bản chụp lúc bấm xuất: hồ sơ sửa sau đó thuộc lần xuất sau. Công bố như `export`,
+    /// nên lỗi ở bất kỳ bước nào đều giữ nguyên bản xuất trước.
+    public static func exportDay(name: String, batches: [Batch], archives: [ExportArchive], store: BatchStore, destination: URL,
+                                 conflict: ExportConflict = .refuse,
+                                 publishFault: (@Sendable () throws -> Void)? = nil,
+                                 progress: (@Sendable (Double) -> Void)? = nil) async throws -> ExportResult {
+        let lots = batches.filter { !$0.cases.isEmpty }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
+        let sources = archives.filter { !$0.files.isEmpty }.sorted { $0.id < $1.id }
+        guard !lots.isEmpty || !sources.isEmpty else { throw SmartDocError.emptyBatch }
+        try refuseOverlap(name: name, sources: sources, destination: destination)
+        for lot in lots {
+            let check = check(lot)
+            guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
+        }
+        let steps = Double(lots.count + sources.count)
+        return try await assemble(name: name, destination: destination, conflict: conflict, publishFault: publishFault, progress: progress) { staged, working in
+            var folder = FlatFolder(folder: staged)
+            for (index, lot) in lots.enumerated() {
+                let part = working.appendingPathComponent("lot-\(index)")
+                do {
+                    let files = try await render(batch: lot, store: store, into: part) { progress?((Double(index) + $0) / steps * 0.9) }
+                    for file in files { try folder.add(file, moving: true) }
+                } catch SmartDocError.unreadableExportPage(let filename, let number) {
+                    throw UnreadableDayPage(batchID: lot.id, filename: filename, number: number)
+                }
+            }
+            for (index, source) in sources.enumerated() {
+                try Task.checkCancellation()
+                for file in source.files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) { try folder.add(file) }
+                progress?((Double(lots.count + index) + 1) / steps * 0.9)
+            }
+            return folder.files
+        }
+    }
+
+    /// Nguồn không được nằm chung với nơi sắp ghi: bản xuất sẽ lẫn vào nguồn và bị đọc lại ở lần sau,
+    /// còn thay bản cũ sẽ đưa cả nguồn vào Thùng rác, kể cả file không phải PDF. Từ chối trước khi đụng tới file nào.
+    private static func refuseOverlap(name: String, sources: [ExportArchive], destination: URL) throws {
+        let fm = FileManager.default
+        let output = destination.appendingPathComponent(Naming.sanitizedBatchName(name))
+        // Đích có thể chưa tồn tại, và không được tạo trước khi biết nó không nằm trong nguồn.
+        var existing = destination
+        while !fm.fileExists(atPath: existing.path), existing.pathComponents.count > 1 { existing.deleteLastPathComponent() }
+        func overlaps(_ first: URL, _ second: URL) -> Bool {
+            var relation = FileManager.URLRelationship.other
+            let (first, second) = (first.resolvingSymlinksInPath(), second.resolvingSymlinksInPath())
+            return (try? fm.getRelationship(&relation, ofDirectoryAt: first, toItemAt: second)) != nil && relation != .other
+        }
+        let folders = Set(sources.flatMap { $0.files.map { $0.deletingLastPathComponent() } })
+        for folder in folders.sorted(by: { $0.path < $1.path }) where overlaps(folder, existing) || overlaps(output, folder) {
+            throw SmartDocError.exportOverlapsSource(folder.lastPathComponent)
+        }
+    }
+
+    /// Dựng ở thư mục tạm cạnh đích, nén, rồi mới công bố. `build` nhận thư mục sẽ công bố và thư mục làm việc.
+    private static func assemble(name: String, destination: URL, conflict: ExportConflict,
+                                 publishFault: (@Sendable () throws -> Void)?, progress: (@Sendable (Double) -> Void)?,
+                                 build: (URL, URL) async throws -> [URL]) async throws -> ExportResult {
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-        let name = Naming.sanitizedBatchName(batch.name)
+        let name = Naming.sanitizedBatchName(name)
         let folder = destination.appendingPathComponent(name)
         let zip = destination.appendingPathComponent("\(name).zip")
         if conflict == .refuse { try refuseExisting(folder, zip) }
@@ -72,10 +214,10 @@ public enum BatchExporter {
         try fm.createDirectory(at: staged, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: working) }
 
-        let files = try await render(batch: batch, store: store, into: staged) { progress?($0 * 0.9) }
+        let files = try await build(staged, working)
 
         let zipTmp = working.appendingPathComponent("out.zip.part")
-        try ZipWriter.write(files: files, to: zipTmp)
+        try ZipWriter.write(files: files, to: zipTmp, outputName: zip.lastPathComponent)
         let kept = try publish(staged: staged, zipTmp: zipTmp, folder: folder, zip: zip, destination: destination,
                                conflict: conflict, fault: publishFault)
         progress?(1)
@@ -101,7 +243,9 @@ public enum BatchExporter {
                 sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement, fit: page.fitsPaper(in: kind)))
             }
             let file = folder.appendingPathComponent(Naming.fileName(serial: serial, kind: kind))
-            try PDFComposer.write(sources, to: file)
+            try PDFComposer.write(sources, to: file) { pageNumber in
+                SmartDocError.unreadableExportPage(file.lastPathComponent, pageNumber)
+            }
             files.append(file)
             progress?(Double(index + 1) / Double(jobs.count))
         }

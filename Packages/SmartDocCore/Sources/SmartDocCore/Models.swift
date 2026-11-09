@@ -116,7 +116,13 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public static let enhancementSchema = 3
     /// 4: trang có thể kèm `keepsFullPage`. Bản cũ không biết lựa chọn này và sẽ bỏ nó khi ghi lại.
     public static let layoutSchema = 4
-    public static let currentSchema = layoutSchema
+    /// 5: trang có thể dùng công thức làm rõ `color2`. Bản cũ không đọc được tên công thức này nên phải từ chối lô.
+    public static let formulaSchema = 5
+    /// 6: trang có thể dùng công thức làm rõ `color3`. Bản cũ không đọc được tên này nên phải từ chối lô.
+    public static let color3Schema = 6
+    /// 7: trang có thể dùng Trắng nền `white1`. Bản cũ không đọc được tên này nên phải từ chối lô.
+    public static let whiteSchema = 7
+    public static let currentSchema = whiteSchema
 
     public var schemaVersion: Int
     public let id: UUID
@@ -151,6 +157,9 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     /// Schema thấp nhất đọc đúng được các trường lô đang dùng.
     var requiredSchema: Int {
         let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
+        if pages.contains(where: { $0.enhancement == .white1 }) { return Self.whiteSchema }
+        if pages.contains(where: { $0.enhancement == .color3 }) { return Self.color3Schema }
+        if pages.contains(where: { $0.enhancement == .color2 }) { return Self.formulaSchema }
         if pages.contains(where: { $0.keepsFullPage != nil }) { return Self.layoutSchema }
         if pages.contains(where: { $0.enhancement != nil }) { return Self.enhancementSchema }
         if pages.contains(where: { $0.originalFile != nil }) { return Self.originalsSchema }
@@ -187,14 +196,19 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
 
     /// Bản hiện tại đã có đủ trên Drive.
     public var isUploaded: Bool {
-        uploadedRevision == revision && (!exportUsesOldLayout || uploadedLayout == PaperFit.layoutVersion)
+        guard uploadedRevision == revision else { return false }
+        let layout = uploadedLayout ?? exportedLayout ?? 1
+        return layout >= PaperFit.layoutVersion || !hasFittedGCN
     }
 
-    /// Lô xuất trước khi có canh theo hình giấy và có trang PDF của GCN: file đã xuất có thể lệch khổ,
-    /// nên phải xuất lại trước khi gửi Drive. Không mở từng file để biết chắc; xuất lại thừa không gây hại.
+    private var hasFittedGCN: Bool {
+        cases.contains { record in record.gcnPages.contains { !$0.canRecrop && $0.fitsPaper(in: .gcn) } }
+    }
+
+    /// Bản cũ có thể còn viền hoặc dùng khổ khác. Kiểm theo manifest, không đọc lại từng PDF.
     public var exportUsesOldLayout: Bool {
         guard exportedRevision != nil, (exportedLayout ?? 1) < PaperFit.layoutVersion else { return false }
-        return cases.contains { record in record.gcnPages.contains { !$0.canRecrop && $0.fitsPaper(in: .gcn) } }
+        return hasFittedGCN
     }
 }
 
@@ -209,7 +223,11 @@ public struct PagePayload: Sendable {
     /// Kết quả cắt tự động; nil với bản quét không đi qua bước cắt.
     public let crop: CropResult?
     /// Chọn làm rõ ngay từ lúc quét.
-    public let enhancement: PageEnhancement?
+    public private(set) var enhancement: PageEnhancement?
+    /// Góc hiển thị bổ sung theo chiều kim đồng hồ, sau hướng có sẵn trong file.
+    public internal(set) var rotation = 0
+    /// Kết quả đo chiều chữ, có khi trang đã qua `autoOriented()`; `rotation` lấy từ đây khi đo chắc.
+    public internal(set) var orientation: OrientationMeasure?
 
     public init(data: Data, fileExtension: String, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil,
                 enhancement: PageEnhancement? = nil) {
@@ -227,9 +245,17 @@ public struct PagePayload: Sendable {
         if fileExtension == "pdf", case .blocked(let reason) = PDFContentInspector.inspect(data: data) {
             return (self, reason)
         }
-        let page = PagePayload(data: data, fileExtension: fileExtension, width: width, height: height,
-                               original: original, crop: crop, enhancement: .color1)
+        var page = self
+        page.enhancement = .current
         return (page, nil)
+    }
+
+    /// Trang đi vào loại `kind`: làm rõ mặc định đổi theo loại (thẻ dùng `color2`); công thức người dùng chọn riêng giữ nguyên.
+    public func suited(to kind: DocumentKind) -> PagePayload {
+        guard enhancement == PageEnhancement.current else { return self }
+        var page = self
+        page.enhancement = PageEnhancement.standard(for: kind)
+        return page
     }
 
     public init(jpeg: Data, width: Int, height: Int, original: Data? = nil, crop: CropResult? = nil, enhancement: PageEnhancement? = nil) {
@@ -246,11 +272,12 @@ public enum ScanTarget: Equatable, Sendable {
     case gt(batchID: UUID, caseID: UUID)
     /// GCN bổ sung cho hồ sơ đã có.
     case gcn(batchID: UUID, caseID: UUID)
-    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
+    /// `expectedPage` là trang lúc người dùng chọn quét lại: trang đã đổi thì từ chối. Nil thì thay theo UUID.
+    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, expectedPage: PageRecord? = nil)
 
     public var batchID: UUID {
         switch self {
-        case .newCase(let id), .newCaseFromGT(let id), .gt(let id, _), .gcn(let id, _), .recapture(let id, _, _, _):
+        case .newCase(let id), .newCaseFromGT(let id), .gt(let id, _), .gcn(let id, _), .recapture(let id, _, _, _, _):
             return id
         }
     }
@@ -259,7 +286,7 @@ public enum ScanTarget: Equatable, Sendable {
         switch self {
         case .newCase, .gcn: return .gcn
         case .newCaseFromGT, .gt: return .gt
-        case .recapture(_, _, let kind, _): return kind
+        case .recapture(_, _, let kind, _, _): return kind
         }
     }
 }
@@ -295,12 +322,25 @@ public enum SmartDocError: LocalizedError, Equatable {
     case exportBlocked(String)
     case emptyBatch
     case invalidImage
+    case incompleteJPEG
+    case incompletePNG
+    case incompletePDF
+    case unreadableExportPage(String, Int)
+    case outputNotWritten(String)
+    case exportSourceUnreadable(String)
+    case exportOverlapsSource(String)
+    case renameConflict(String)
+    case renameSourceMissing(String)
+    case repairSourceIncomplete(String)
     case storageFull
     case zipTooLarge
     case noScanData
+    case lockedPDF
     case noGTToCopy
     case gtAlreadyExists
+    case gtSourceChanged
     case pageChanged
+    case recaptureChanged
     case noOriginal
     case sameCase
     case damagedManifest
@@ -317,13 +357,26 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .unsupportedSchema(let v): return "Dữ liệu được tạo bởi phiên bản mới hơn (schema \(v))."
         case .exportBlocked(let reason): return reason
         case .emptyBatch: return "Lô chưa có hồ sơ."
+        case .incompletePNG: return "Ảnh PNG chưa đủ dữ liệu. Hãy đợi sao chép xong hoặc quét lại."
+        case .incompleteJPEG: return "Ảnh JPEG chưa đủ dữ liệu. Hãy đợi sao chép xong hoặc quét lại."
+        case .incompletePDF: return "PDF chưa đủ dữ liệu. App sẽ thử lại khi file thay đổi."
         case .invalidImage: return "Ảnh không hợp lệ."
+        case .unreadableExportPage(let filename, let number): return "Không đọc được trang \(number) của \(filename)."
+        case .outputNotWritten(let filename): return "Chưa ghi được \(filename). File cũ, nếu có, vẫn còn nguyên. Hãy kiểm tra chỗ trống và quyền ghi của thư mục rồi thử lại."
+        case .exportSourceUnreadable(let filename): return "\(filename) của lô đã nhập hoặc đã mở không còn là PDF đọc được: file đã mất, đã đổi nội dung hoặc cần mật khẩu. Bản xuất cũ vẫn còn nguyên. Hãy mở lại lô đó rồi thử lại."
+        case .exportOverlapsSource(let folder): return "Thư mục xuất đang trùng với lô đã mở \(folder), nên chưa xuất để giữ nguyên file trong lô đó. Hãy chọn thư mục xuất khác, hoặc đóng lô rồi xuất lại."
+        case .renameConflict(let name): return "Trong lô đã có \(name). Chưa đổi tên file nào. Hãy sửa số seri hoặc xử lý file đó trước."
+        case .renameSourceMissing(let name): return "Không còn thấy \(name) trong lô. Chưa đổi tên file nào. Hãy mở lại lô rồi thử lại."
+        case .repairSourceIncomplete(let name): return "\(name) trong lô không đọc được nên chưa lưu bản sửa. Lô đang mở giữ nguyên, chưa có gì được lưu. Hãy xử lý file đó rồi thử lại."
         case .storageFull: return "Bộ nhớ đã đầy."
         case .zipTooLarge: return "Lô quá lớn để nén ZIP."
         case .noScanData: return "Không nhận được dữ liệu quét."
+        case .lockedPDF: return "PDF cần mật khẩu. Hãy chọn bản PDF đã mở khóa."
         case .noGTToCopy: return "Hồ sơ này chưa có GT để dùng lại."
         case .gtAlreadyExists: return "Hồ sơ đã có GT. Hãy bỏ GT hiện có trước khi dùng GT khác."
+        case .gtSourceChanged: return "GT của hồ sơ nguồn vừa thay đổi nên chưa chép. Hãy chọn lại nguồn."
         case .pageChanged: return "Trang đã thay đổi. Hãy mở lại Cắt lại."
+        case .recaptureChanged: return "Trang đã thay đổi từ lúc bạn chọn quét lại. Bản quét đang được giữ riêng."
         case .noOriginal: return "Trang này chưa bị cắt nên không có ảnh gốc để quay về."
         case .sameCase: return "Không thể dùng lại GT của chính hồ sơ này."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."

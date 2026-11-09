@@ -2,9 +2,13 @@ import Foundation
 
 /// Ghi file bền vững: flush xuống ổ rồi mới đổi tên nguyên tử.
 enum AtomicFile {
+    /// Cùng thư mục với file đích, để bước đổi tên là nguyên tử.
+    static func temporary(for url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+    }
+
     static func write(_ data: Data, to url: URL) throws {
-        let tmp = url.deletingLastPathComponent()
-            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let tmp = temporary(for: url)
         do {
             try durableWrite(data, to: tmp)
             guard rename(tmp.path, url.path) == 0 else { throw posixError() }
@@ -19,21 +23,31 @@ enum AtomicFile {
         guard fd >= 0 else { throw posixError() }
         defer { close(fd) }
         try data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
-            var offset = 0
-            while offset < buf.count {
-                let n = Darwin.write(fd, buf.baseAddress! + offset, buf.count - offset)
-                guard n > 0 else { throw posixError() }
-                offset += n
-            }
+            if let bytes = buf.baseAddress { try writeAll(bytes, count: buf.count, to: fd) }
         }
-        // Trên hệ Apple, fsync chưa bảo đảm dữ liệu đã xuống ổ; F_FULLFSYNC mới bảo đảm.
+        try flush(fd)
+    }
+
+    /// Hệ thống có thể chỉ nhận một phần mỗi lần, nên phải ghi tới đủ `count` byte hoặc báo lỗi.
+    static func writeAll(_ bytes: UnsafeRawPointer, count: Int, to fd: Int32) throws {
+        var offset = 0
+        while offset < count {
+            let n = Darwin.write(fd, bytes + offset, count - offset)
+            if n < 0 && errno == EINTR { continue }
+            guard n > 0 else { throw posixError() }
+            offset += n
+        }
+    }
+
+    /// Trên hệ Apple, fsync chưa bảo đảm dữ liệu đã xuống ổ; F_FULLFSYNC mới bảo đảm.
+    static func flush(_ fd: Int32) throws {
         if fcntl(fd, F_FULLFSYNC) != 0 {
             guard fsync(fd) == 0 else { throw posixError() }
         }
     }
 
     static func posixError() -> Error {
-        if errno == ENOSPC { return SmartDocError.storageFull }
+        if errno == ENOSPC || errno == EDQUOT { return SmartDocError.storageFull }
         return NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
     }
 }
@@ -203,7 +217,7 @@ public actor BatchStore {
             guard image.fileExtension == "jpg" || image.fileExtension == "pdf" else { throw SmartDocError.invalidImage }
             let name = try write(image.data, fileExtension: image.fileExtension)
             let original = try image.original.map { try write($0, fileExtension: "jpg") }
-            pages.append(PageRecord(file: name, width: image.width, height: image.height, originalFile: original,
+            pages.append(PageRecord(file: name, width: image.width, height: image.height, rotation: image.rotation, originalFile: original,
                                     enhancement: image.enhancement))
         }
         try inject("afterStaging")
@@ -250,13 +264,20 @@ public actor BatchStore {
 
     /// Chụp lại: file mới và manifest trước, xóa file cũ sau.
     public func replacePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, image: PagePayload) throws -> Batch {
+        try replacePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID, image: image, expectedPage: nil)
+    }
+
+    /// Thay trang giữ nguyên UUID, nên phải so cả bản ghi trang. Chỉ so đúng trang này, trước khi ghi bất cứ gì.
+    private func replacePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, image: PagePayload,
+                             expectedPage: PageRecord?) throws -> Batch {
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
         var pages = batch.cases[c].pages(kind)
         guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
         let old = pages[p]
+        if let expectedPage, old != expectedPage { throw SmartDocError.recaptureChanged }
         let fresh = try stage([image], batchID: batchID)[0]
-        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height,
+        pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height, rotation: fresh.rotation,
                               originalFile: fresh.originalFile, enhancement: fresh.enhancement)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
@@ -293,13 +314,18 @@ public actor BatchStore {
     ///
     /// Mỗi trang được chép thành file riêng, nên hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng.
     /// Nguồn có thể ở lô khác. Hồ sơ đã có GT thì từ chối, không ghi đè giấy tờ đang có.
+    ///
+    /// `expectedPages` là GT người dùng đã chọn. Chụp lại giữ nguyên UUID trang nên phải so cả bản ghi trang:
+    /// lệch thì từ chối trước khi ghi. Chỉ so GT của hồ sơ nguồn, nên đổi hồ sơ khác cùng lô không ảnh hưởng.
     public func copyGT(fromBatch sourceBatchID: UUID, fromCase sourceCaseID: UUID,
-                       toBatch batchID: UUID, toCase caseID: UUID) throws -> Batch {
+                       toBatch batchID: UUID, toCase caseID: UUID,
+                       expectedPages: [PageRecord]? = nil) throws -> Batch {
         guard sourceCaseID != caseID else { throw SmartDocError.sameCase }
         let sourceBatch = try load(sourceBatchID)
         guard let source = sourceBatch.cases.first(where: { $0.id == sourceCaseID }) else { throw SmartDocError.caseNotFound }
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        if let expectedPages, source.gtPages != expectedPages { throw SmartDocError.gtSourceChanged }
         guard !source.gtPages.isEmpty else { throw SmartDocError.noGTToCopy }
         guard batch.cases[c].gtPages.isEmpty else { throw SmartDocError.gtAlreadyExists }
         var images: [PagePayload] = []
@@ -338,6 +364,20 @@ public actor BatchStore {
         let removed = batch.cases.remove(at: c)
         try commit(&batch)
         for page in removed.gcnPages + removed.gtPages { removeFiles(of: page, batchID: batchID) }
+        return batch
+    }
+
+    /// Xóa cả vùng chọn trong một lần ghi manifest. Hồ sơ không còn trong lô được bỏ qua; không hồ sơ nào còn thì báo
+    /// lỗi như xóa một hồ sơ.
+    public func deleteCases(batchID: UUID, caseIDs: Set<UUID>) throws -> Batch {
+        var batch = try load(batchID)
+        let removed = batch.cases.filter { caseIDs.contains($0.id) }
+        guard !removed.isEmpty else { throw SmartDocError.caseNotFound }
+        batch.cases.removeAll { caseIDs.contains($0.id) }
+        try commit(&batch)
+        for record in removed {
+            for page in record.gcnPages + record.gtPages { removeFiles(of: page, batchID: batchID) }
+        }
         return batch
     }
 
@@ -475,9 +515,10 @@ public actor BatchStore {
         case .gcn(_, let caseID):
             id = try append(pages, kind: .gcn, caseID: caseID, to: &batch)
             needsReading = batch.cases.first { $0.id == caseID }?.serialStatus == .pending
-        case .recapture(let batchID, let caseID, let kind, let pageID):
+        case .recapture(let batchID, let caseID, let kind, let pageID, let expectedPage):
             guard let page = pages.first else { throw SmartDocError.noScanData }
-            let replaced = try replacePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID, image: page)
+            let replaced = try replacePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID, image: page,
+                                           expectedPage: expectedPage)
             // Trang GCN đổi làm kết quả đọc dở bị bỏ, nên còn chờ đọc thì phải đọc lại.
             let pending = replaced.cases.first { $0.id == caseID }?.serialStatus == .pending
             return ScanCommit(batch: replaced, caseID: caseID, needsReading: kind == .gcn && pending)
@@ -520,6 +561,27 @@ public actor BatchStore {
         batch.cases[c] = record
         try commit(&batch)
         return PageMove(batch: batch, needsReading: record.serialStatus == .pending && !record.gcnPages.isEmpty)
+    }
+
+    /// Đưa một trang tới vị trí `index` trong cùng loại giấy, ví dụ mặt trước chụp sau nhưng phải là trang 1.
+    /// Chỉ đổi manifest: file và độ xoay giữ nguyên. Bìa GCN đổi thì tên đọc từ bìa cũ bị bỏ như các thao tác khác.
+    public func reorderPage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID, to index: Int) throws -> PageMove {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var record = batch.cases[c]
+        var pages = record.pages(kind)
+        guard let p = pages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        let target = min(max(index, 0), pages.count - 1)
+        if target != p {
+            let page = pages.remove(at: p)
+            pages.insert(page, at: target)
+            let cover = record.gcnPages.first?.id
+            record.setPages(pages, kind: kind)
+            applyPageChange(&record, kind: kind, coverChanged: record.gcnPages.first?.id != cover)
+            batch.cases[c] = record
+            try commit(&batch)
+        }
+        return PageMove(batch: batch, needsReading: kind == .gcn && target != p && record.serialStatus == .pending)
     }
 
     /// Đổi chỗ GCN và GT của một hồ sơ, dùng khi quét nhầm thứ tự.

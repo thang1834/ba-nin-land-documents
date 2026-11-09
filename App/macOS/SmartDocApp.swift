@@ -24,19 +24,19 @@ struct SmartDocApp: App {
                 Button("Mở ZIP hoặc thư mục…") { model.showOpenPanel() }
                     .keyboardShortcut("o")
                 Button("Thêm file quét…") { model.showAddScanPanel() }
+                Divider()
+                NewCaseFileCommands()
+                Divider()
+                // Bản xuất là thứ đem nộp, mà trong app chỉ thấy đường dẫn của nó ở Cài đặt.
+                Button("Mở thư mục xuất") { model.showExportFolderInFinder() }
             }
+            CommandMenu("Trang") { PageCommandMenu() }
             CommandGroup(after: .appInfo) {
                 Button("Cập nhật app…") { updater.check() }
             }
         }
 
-        Window("Camera trên bàn", id: "desk") {
-            DeskWindow().environmentObject(model)
-        }
-        .defaultSize(width: 1120, height: 720)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
-
+        // Camera trên bàn nằm ngay trong cột chi tiết của cửa sổ chính, không còn cửa sổ riêng.
         Settings {
             SettingsView()
                 .environmentObject(model)
@@ -56,23 +56,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let cameraOpen = MainActor.assumeIsolated { AppModel.shared.desk != nil }
-        guard cameraOpen else { return confirmUnsavedScans() }
-        // Đợi ảnh đang chụp lưu xong, ảnh chưa lưu được chuyển vào danh sách rồi mới hỏi.
+        let needsToFinish = MainActor.assumeIsolated { AppModel.shared.desk != nil || AppModel.shared.isReceiving }
+        guard needsToFinish else { return confirmUnsavedScans() }
         Task { @MainActor in
             await AppModel.shared.closeDesk()
+            await AppModel.shared.finishReceiving()
             sender.reply(toApplicationShouldTerminate: confirmUnsavedScans() == .terminateNow)
         }
         return .terminateLater
     }
 
-    /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, nên hỏi trước khi thoát.
+    /// Bản quét chưa lưu chỉ nằm trong bộ nhớ, và các iPhone đang gửi qua mã QR mất kết nối khi app thoát (đóng cửa sổ
+    /// cũng là thoát), nên hỏi trước. App tự khởi động lại để cập nhật thì không hỏi về iPhone: người dùng đã chọn cập nhật.
     private func confirmUnsavedScans() -> NSApplication.TerminateReply {
-        let waiting = MainActor.assumeIsolated { AppModel.shared.failedScans.count }
-        guard waiting > 0 else { return .terminateNow }
+        let (waiting, phones) = MainActor.assumeIsolated {
+            let model = AppModel.shared
+            return (model.failedScans.count, model.updateInProgress ? 0 : model.phoneLink?.board.lanes.count ?? 0)
+        }
+        guard waiting > 0 || phones > 0 else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "Còn \(waiting) bản quét chưa lưu"
-        alert.informativeText = "Thoát bây giờ sẽ mất các bản quét này."
+        alert.messageText = waiting > 0 ? "Còn \(waiting) bản quét chưa lưu" : "Đang nhận ảnh từ \(phones) iPhone"
+        var lines: [String] = []
+        if waiting > 0 { lines.append("Thoát bây giờ sẽ mất các bản quét này.") }
+        if phones > 0 { lines.append("\(phones) iPhone đang gửi qua mã QR sẽ mất kết nối. Trang đã lưu vẫn giữ nguyên.") }
+        alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: "Ở lại")
         alert.addButton(withTitle: "Vẫn thoát")
         return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel

@@ -66,6 +66,23 @@ public struct CropQuad: Equatable, Sendable {
         return CropQuad(topLeft: grow(topLeft), topRight: grow(topRight), bottomRight: grow(bottomRight), bottomLeft: grow(bottomLeft))
     }
 
+    /// Phần diện tích của `other` nằm trong tứ giác này, đo trên lưới điểm đều trong `other`.
+    func covers(_ other: CropQuad) -> CGFloat {
+        let n = 12
+        var inside = 0
+        for u in 0..<n {
+            for v in 0..<n {
+                let s = (CGFloat(u) + 0.5) / CGFloat(n), t = (CGFloat(v) + 0.5) / CGFloat(n)
+                let top = CGPoint(x: other.topLeft.x + (other.topRight.x - other.topLeft.x) * s,
+                                  y: other.topLeft.y + (other.topRight.y - other.topLeft.y) * s)
+                let bottom = CGPoint(x: other.bottomLeft.x + (other.bottomRight.x - other.bottomLeft.x) * s,
+                                     y: other.bottomLeft.y + (other.bottomRight.y - other.bottomLeft.y) * s)
+                if contains(CGPoint(x: top.x + (bottom.x - top.x) * t, y: top.y + (bottom.y - top.y) * t)) { inside += 1 }
+            }
+        }
+        return CGFloat(inside) / CGFloat(n * n)
+    }
+
     func contains(_ point: CGPoint) -> Bool {
         var sign: CGFloat = 0
         for i in 0..<4 {
@@ -117,6 +134,7 @@ public struct CropAnalysis: Equatable, Sendable {
     public let reason: CropKeepReason?
     /// Điểm xuất phát cho Cắt lại khi app không dám tự cắt.
     public let suggestion: CropQuad?
+    var contour: [CGPoint]? = nil
 }
 
 /// Cắt và nắn tài liệu trong ảnh chụp bằng Vision và Core Image.
@@ -131,12 +149,16 @@ public enum DocumentCrop {
 
     /// Trả nil khi không chắc.
     public static func crop(_ image: CGImage) -> CGImage? {
-        analyze(image).quad.flatMap { apply($0, to: image) }
+        let analysis = analyze(image)
+        return analysis.quad.flatMap { apply($0, to: image, contour: analysis.contour) }
     }
 
     /// Bộ nhận tài liệu định vị được thẻ nhỏ nhưng độ tin cậy thấp, nên nó chỉ góp ứng viên khi tin cậy cao.
     /// Bộ nhận hình chữ nhật mới là nguồn chính cho thẻ.
     public static func analyze(_ image: CGImage) -> CropAnalysis {
+        if let edge = ScanPaperEdges.outline(in: image) {
+            return CropAnalysis(quad: edge.quad, reason: nil, suggestion: edge.quad, contour: edge.contour)
+        }
         let document = VNDetectDocumentSegmentationRequest()
         let rectangles = VNDetectRectanglesRequest()
         rectangles.minimumAspectRatio = 0.3
@@ -149,10 +171,203 @@ public enum DocumentCrop {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         try? handler.perform([rectangles])
         try? handler.perform([document])
-        var quads = (rectangles.results ?? []).map { CropQuad($0) }
-        if let found = document.results?.first, found.confidence >= 0.8 { quads.append(CropQuad(found)) }
+        let rectangleQuads = (rectangles.results ?? []).map { CropQuad($0) }
+        let segment = document.results?.first.flatMap { $0.confidence >= 0.8 ? CropQuad($0) : nil }
+        let quads = rectangleQuads + (segment.map { [$0] } ?? [])
         guard let map = ColorMap(image, maxEdge: 640) else { return CropAnalysis(quad: nil, reason: .noEdges, suggestion: nil) }
-        return decide(quads, edgesClear: { edgesAreClear($0, in: map) })
+        let result = decide(quads, edgesClear: { edgesAreClear($0, in: map) })
+        // The outline of one foreground object is independent of the angle at which Vision
+        // labeled a rectangle. Confirm it against the scene before trusting all four sides.
+        let mask = ForegroundMask(image)
+        // Đoạn thẳng EDLines chỉ dò khi cần: mép nhạt cần tựa, hay nắn cạnh mà màu không thấy mép.
+        lazy var edgeLines = EdgeDrawing.segments(in: image)
+        if let outline = mask?.documentOutline(), edgesAreClear(outline, in: map) || corroborated(outline, by: segment, in: map, lines: edgeLines) {
+            let margin = outline.expanded(by: 0.10)
+            let competitor = quads.contains { q in
+                guard q.area >= minimumArea, !q.corners.allSatisfy(margin.contains),
+                      edgesAreClear(q, in: map) else { return false }
+                // Two detectors can describe the same sheet with one misplaced corner.
+                return !outline.contains(q.center) || !q.contains(outline.center) || q.area > 1.30 * outline.area
+            }
+            if competitor { return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: outline) }
+            if let measured = confirmedOutline(outline, in: image) { return measured }
+        }
+        // Trang kín khung không có nền để so: ô màu hay ảnh chân dung bên trong trông như tờ giấy trên bàn.
+        // Chữ ngoài tứ giác là dấu hiệu, trừ khi mọi bằng chứng đều nói đây là tài liệu duy nhất và chữ đó ở xa.
+        guard let quad = result.quad, let chosen = result.suggestion else { return result }
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        // Vật đã chọn phải được cả hai bộ dò cùng chỉ: bộ nhận tài liệu và ít nhất một hình chữ nhật trùng với nó.
+        let agreed = agrees(chosen, with: segment) && rectangleQuads.contains { agrees($0, with: segment) }
+        let trusted = agreed && isLoneDocument(chosen, among: quads, in: map) && hasStrongEdges(chosen, in: map)
+        // Giấy đặt xiên: dò chữ trên cảnh đã xoay cho cạnh giấy nằm ngang, vì Vision gộp thẻ xiên với nền thành một vùng.
+        let tilt = DeskewedScene.tilt(of: chosen, width: w, height: h)
+        let lines: () throws -> [[CGPoint]] = abs(tilt) < DeskewedScene.smallestTilt
+            ? { try textLines(handler) }
+            : { guard let scene = DeskewedScene(image, angle: -tilt) else { return try textLines(handler) }; return try scene.textRegions() }
+        if textLeaves(quad, trusted: trusted, lines: lines) {
+            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: quad)
+        }
+        // Vision chỉ ra tứ giác gần đúng. Mép thật lấy theo mặt nạ vật thể khi chỉ có một vật và mặt nạ trùng tứ giác
+        // (bám vành ngoài tốt nhất, kể cả thẻ xiên), không thì đo lại theo màu; không đo được thì giữ tứ giác đã nới như trước.
+        // Bốn góc sắp theo vị trí trong cảnh đã cân, để thẻ xiên không bị cắt ra nằm nghiêng.
+        func leveled(_ q: CropQuad) -> CropQuad { DeskewedScene.leveled(q, tilt: tilt, width: w, height: h) }
+        var refined: CropQuad?
+        if let mask, mask.agrees(with: chosen) { refined = mask.fit(chosen) }
+        if refined == nil { refined = EdgeRefiner.refine(chosen, in: image, lines: edgeLines) }
+        if let refined { return CropAnalysis(quad: leveled(refined), reason: nil, suggestion: leveled(refined)) }
+        return CropAnalysis(quad: leveled(quad), reason: nil, suggestion: leveled(chosen), contour: result.contour)
+    }
+
+    private static func confirmedOutline(_ quad: CropQuad, in image: CGImage) -> CropAnalysis? {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let tilt = DeskewedScene.tilt(of: quad, width: w, height: h)
+        guard let scene = DeskewedScene(image, angle: -tilt) else { return nil }
+        let handler = VNImageRequestHandler(cgImage: scene.image)
+        // Text rectangle detection can join vertical writing to empty desk. Recognize
+        // actual lines on the leveled scene and map their four corners back to the sensor.
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        guard (try? handler.perform([request])) != nil else { return nil }
+        let lines = (request.results ?? []).compactMap { line -> [CGPoint]? in
+            guard let candidate = line.topCandidates(1).first, candidate.confidence >= 0.45,
+                  candidate.string.filter({ $0.isLetter || $0.isNumber }).count >= 2 else { return nil }
+            return [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map(scene.original)
+        }
+        // A text-free scene offers no independent evidence that the subject is a document.
+        // A legible line on another page, even far away, vetoes this recovery path.
+        let margin = quad.expanded(by: 0.025)
+        guard lines.count >= 2 else { return nil }
+        let leveled = DeskewedScene.leveled(quad, tilt: tilt, width: w, height: h)
+        guard lines.allSatisfy({ $0.allSatisfy(margin.contains) }) else {
+            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: leveled)
+        }
+        return CropAnalysis(quad: leveled, reason: nil, suggestion: leveled)
+    }
+
+    private static func textLines(_ handler: VNImageRequestHandler) throws -> [[CGPoint]] {
+        let text = VNDetectTextRectanglesRequest()
+        try handler.perform([text])
+        return (text.results ?? []).map { [$0.topLeft, $0.topRight, $0.bottomRight, $0.bottomLeft] }
+    }
+
+    /// Vùng chữ ngoài tứ giác gần hơn chừng này, tính theo phần khoảng cách tới tâm, là chữ của trang chứa vùng đó.
+    private static let nearText: CGFloat = 0.12
+    /// Vùng chữ ngoài lớn hơn chừng này phần khung là một tài liệu khác, không phải vết trên bàn.
+    private static let largestStrayText: CGFloat = 0.005
+    /// Bộ nhận tài liệu và bộ nhận hình chữ nhật phải chỉ cùng một vật trong sai số này.
+    private static let agreementSlack: CGFloat = 0.08
+    /// Mọi cạnh phải tách khỏi nền ở ít nhất chừng này phần đường đo để coi là bằng chứng mạnh.
+    private static let strongEdgeShare = 0.8
+    /// Mép mờ: mỗi cạnh của vật mà hai bộ dò cùng chỉ vẫn phải tách khỏi nền ở chừng này phần đường đo.
+    private static let faintEdgeShare = 0.4
+    /// Vật có chừng này phần diện tích nằm trong vật lớn hơn là chi tiết của vật đó.
+    private static let nestedShare: CGFloat = 0.9
+
+    /// Chỉ cắt khi mọi dòng chữ nằm trọn trong tứ giác. Không đọc được thì coi như còn chữ ngoài: giữ cả khung không mất gì.
+    ///
+    /// `trusted` là khi bộ nhận tài liệu và bộ nhận hình chữ nhật cùng chỉ một vật, bốn cạnh đều tách rõ khỏi nền và không có
+    /// vật nào khác: khi đó chữ rời rạc ở xa trên mặt bàn không được giữ cả khung. Chữ bị tứ giác cắt ngang, chữ sát mép
+    /// hay khối chữ lớn bên ngoài vẫn là tài liệu khác và vẫn chặn.
+    static func textLeaves(_ quad: CropQuad, trusted: Bool = false, lines: () throws -> [[CGPoint]]) -> Bool {
+        guard let lines = try? lines() else { return true }
+        let outside = lines.filter { !$0.allSatisfy(quad.contains) }
+        guard !outside.isEmpty else { return false }
+        guard trusted else { return true }
+        let near = quad.expanded(by: nearText)
+        return outside.contains { region in
+            region.contains(where: near.contains) || polygonArea(region) > largestStrayText
+        }
+    }
+
+    private static func polygonArea(_ points: [CGPoint]) -> CGFloat {
+        guard points.count >= 3 else { return 0 }
+        var sum: CGFloat = 0
+        for i in points.indices {
+            let a = points[i], b = points[(i + 1) % points.count]
+            sum += a.x * b.y - b.x * a.y
+        }
+        return abs(sum) / 2
+    }
+
+    /// Hai bộ nhận cùng chỉ một vật: góc của bên này nằm trong tứ giác bên kia đã nới nhẹ, và ngược lại.
+    static func agrees(_ quad: CropQuad, with segment: CropQuad?) -> Bool {
+        guard let segment else { return false }
+        let loose = quad.expanded(by: agreementSlack), looseSegment = segment.expanded(by: agreementSlack)
+        return segment.corners.allSatisfy(loose.contains) && quad.corners.allSatisfy(looseSegment.contains)
+    }
+
+    /// Không có vật lớn nào khác tách rõ khỏi nền ngoài vật đã chọn.
+    private static func isLoneDocument(_ quad: CropQuad, among quads: [CropQuad], in map: ColorMap) -> Bool {
+        let objects = outermost(quads.filter { $0.area >= minimumArea }.filter { edgesAreClear($0, in: map) })
+        return objects.count == 1 && objects[0] == quad
+    }
+
+    /// Cả bốn cạnh nằm trong khung và tách rõ khỏi nền.
+    private static func hasStrongEdges(_ quad: CropQuad, in map: ColorMap) -> Bool {
+        let shares = clearShares(quad, in: map)
+        return shares.count == 4 && shares.allSatisfy { ($0 ?? 0) >= strongEdgeShare }
+    }
+
+    /// Trang nhạt trên bàn sáng (sổ bìa hồng, giấy ngà trên bàn trắng): phép đo màu không thấy mép rõ, nhưng mặt nạ vật thể
+    /// và bộ nhận tài liệu là hai mô hình độc lập cùng chỉ đúng một vật nằm gọn trong khung, và mỗi cạnh vẫn tách khỏi nền
+    /// ở một phần đường đo (bóng mép giấy). Chưa đủ để cắt: nơi gọi còn phải thấy chữ nằm trọn bên trong.
+    static func corroborated(_ outline: CropQuad, by segment: CropQuad?, in map: ColorMap, lines: EdgeDrawing.Result? = nil) -> Bool {
+        guard agrees(outline, with: segment), problem(with: outline.corners) == nil else { return false }
+        let shares = clearShares(outline, in: map)
+        let support = lines.map { lineSupport(of: outline, lines: $0) } ?? Array(repeating: nil, count: 4)
+        var checked = 0
+        for i in 0..<4 {
+            guard let share = shares[i] else { continue }
+            checked += 1
+            // Màu không thấy hai phía khác nhau thì một đường thẳng dài đã được bộ dò cạnh vẽ ra dọc cạnh cũng là bằng chứng.
+            guard share >= faintEdgeShare || (support[i] ?? 0) >= lineSupportShare else { return false }
+        }
+        return checked > 0
+    }
+
+    /// Phần cạnh được đoạn thẳng EDLines tựa vào, tối thiểu để tính là có mép.
+    static let lineSupportShare = 0.5
+    /// Đoạn thẳng cùng hướng với cạnh trong góc này (cos 3°).
+    private static let lineAlignment: CGFloat = 0.9986
+
+    /// Theo từng cạnh: phần chiều dài được đoạn thẳng cùng hướng, nằm trong dải đo quanh cạnh, phủ lên. Cạnh dọc mép khung là nil.
+    static func lineSupport(of quad: CropQuad, lines: EdgeDrawing.Result) -> [Double?] {
+        (0..<4).map { i in
+            let a = quad.corners[i], b = quad.corners[(i + 1) % 4]
+            return isAlongFrame(a, b) ? nil : lineSupport(from: a, to: b, lines: lines)
+        }
+    }
+
+    static func lineSupport(from a: CGPoint, to b: CGPoint, lines: EdgeDrawing.Result) -> Double {
+        let w = CGFloat(lines.width), h = CGFloat(lines.height)
+        let start = CGPoint(x: a.x * w, y: (1 - a.y) * h), end = CGPoint(x: b.x * w, y: (1 - b.y) * h)
+        let length = hypot(end.x - start.x, end.y - start.y)
+        guard length > 0 else { return 0 }
+        let d = CGPoint(x: (end.x - start.x) / length, y: (end.y - start.y) / length)
+        let n = CGPoint(x: -d.y, y: d.x)
+        let band = max(0.012 * min(w, h), 3)
+        var intervals: [(CGFloat, CGFloat)] = []
+        for segment in lines.segments {
+            let sd = segment.direction
+            guard abs(sd.x * d.x + sd.y * d.y) >= lineAlignment else { continue }
+            let mid = CGPoint(x: (segment.start.x + segment.end.x) / 2, y: (segment.start.y + segment.end.y) / 2)
+            guard abs((mid.x - start.x) * n.x + (mid.y - start.y) * n.y) <= band else { continue }
+            let t0 = (segment.start.x - start.x) * d.x + (segment.start.y - start.y) * d.y
+            let t1 = (segment.end.x - start.x) * d.x + (segment.end.y - start.y) * d.y
+            let lo = max(min(t0, t1), 0), hi = min(max(t0, t1), length)
+            if hi > lo { intervals.append((lo, hi)) }
+        }
+        intervals.sort { $0.0 < $1.0 }
+        var covered: CGFloat = 0, cursor: CGFloat = 0
+        for (lo, hi) in intervals {
+            let from = max(lo, cursor)
+            if hi > from {
+                covered += hi - from
+                cursor = hi
+            }
+        }
+        return Double(covered / length)
     }
 
     static func decide(_ quads: [CropQuad], edgesClear: (CropQuad) -> Bool) -> CropAnalysis {
@@ -173,12 +388,14 @@ public enum DocumentCrop {
     }
 
     /// Bỏ những gì nằm trong vật lớn hơn: ảnh chân dung trên thẻ, màn hình trong điện thoại, bản lặp của cùng vật.
+    /// Con dấu hay hình in trên trang hay được nhận thành hình chữ nhật xiên với một góc hơi lòi khỏi trang, nên vật có
+    /// gần trọn diện tích nằm trong vật lớn hơn cũng là chi tiết, không phải vật thứ hai.
     private static func outermost(_ quads: [CropQuad]) -> [CropQuad] {
         var kept: [CropQuad] = []
         for quad in quads.sorted(by: { $0.area > $1.area }) {
             if !kept.contains(where: { outer in
                 let margin = outer.expanded(by: 0.04)
-                return quad.corners.allSatisfy(margin.contains)
+                return quad.corners.allSatisfy(margin.contains) || outer.covers(quad) >= nestedShare
             }) { kept.append(quad) }
         }
         return kept
@@ -216,16 +433,29 @@ public enum DocumentCrop {
     /// bước này. Cạnh nằm dọc mép khung thì không có phía ngoài để so, nên bỏ qua: giấy thật bị khung cắt vẫn phải
     /// được nhận ra để báo chạm mép, thay vì cắt lấy một chi tiết bên trong nó.
     private static func edgesAreClear(_ quad: CropQuad, in map: ColorMap) -> Bool {
+        let shares = clearShares(quad, in: map)
+        let checked = shares.compactMap { $0 }
+        return !checked.isEmpty && checked.allSatisfy { $0 >= 0.6 }
+    }
+
+    /// Phần đường đo thấy hai phía của mép khác màu, theo từng cạnh. Cạnh nằm dọc mép khung không có phía ngoài để so nên là nil.
+    /// Cạnh không đo được điểm nào là 0.
+    private static func clearShares(_ quad: CropQuad, in map: ColorMap) -> [Double?] {
         let c = quad.center
         let band = 0.012 * CGFloat(min(map.width, map.height))
-        var checked = 0
+        var shares: [Double?] = []
         for i in 0..<4 {
             let a = quad.corners[i], b = quad.corners[(i + 1) % 4]
-            if isAlongFrame(a, b) { continue }
-            checked += 1
+            if isAlongFrame(a, b) {
+                shares.append(nil)
+                continue
+            }
             let start = map.point(a), end = map.point(b), middle = map.point(CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2))
             let length = hypot(end.x - start.x, end.y - start.y)
-            guard length > 0 else { return false }
+            guard length > 0 else {
+                shares.append(0)
+                continue
+            }
             // Pháp tuyến hướng ra khỏi tâm.
             var normal = CGPoint(x: -(end.y - start.y) / length, y: (end.x - start.x) / length)
             let toCenter = map.point(c)
@@ -240,9 +470,9 @@ public enum DocumentCrop {
                 total += 1
                 if ColorMap.distance(inside, outside) >= 0.03 { clear += 1 }
             }
-            guard total > 0, Double(clear) / Double(total) >= 0.6 else { return false }
+            shares.append(total > 0 ? Double(clear) / Double(total) : 0)
         }
-        return checked > 0
+        return shares
     }
 
     private static func isAlongFrame(_ a: CGPoint, _ b: CGPoint) -> Bool {
@@ -250,12 +480,40 @@ public enum DocumentCrop {
         return (a.x <= m && b.x <= m) || (a.x >= 1 - m && b.x >= 1 - m) || (a.y <= m && b.y <= m) || (a.y >= 1 - m && b.y >= 1 - m)
     }
 
-    /// Góc nằm trong `quad`, ảnh ra đúng chiều của `image`.
+    static func clipPaper(_ contour: [CGPoint]?, in size: CGSize, context: CGContext) {
+        guard let contour, let first = contour.first, contour.count >= 3 else { return }
+        func point(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * size.width, y: p.y * size.height) }
+        context.beginPath()
+        context.move(to: point(first))
+        for p in contour.dropFirst() { context.addLine(to: point(p)) }
+        context.closePath()
+        context.clip()
+    }
+
     public static func apply(_ quad: CropQuad, to image: CGImage) -> CGImage? {
+        apply(quad, to: image, contour: nil)
+    }
+
+    static func apply(_ quad: CropQuad, to image: CGImage, contour: [CGPoint]?) -> CGImage? {
         let w = CGFloat(image.width), h = CGFloat(image.height)
         func point(_ p: CGPoint) -> CIVector { CIVector(x: p.x * w, y: p.y * h) }
         guard let filter = CIFilter(name: "CIPerspectiveCorrection") else { return nil }
-        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        let source: CGImage
+        if let contour {
+            guard let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            let rect = CGRect(x: 0, y: 0, width: w, height: h)
+            ctx.setFillColor(gray: 1, alpha: 1)
+            ctx.fill(rect)
+            clipPaper(contour, in: rect.size, context: ctx)
+            ctx.draw(image, in: rect)
+            guard let masked = ctx.makeImage() else { return nil }
+            source = masked
+        } else {
+            source = image
+        }
+        filter.setValue(CIImage(cgImage: source), forKey: kCIInputImageKey)
         filter.setValue(point(quad.topLeft), forKey: "inputTopLeft")
         filter.setValue(point(quad.topRight), forKey: "inputTopRight")
         filter.setValue(point(quad.bottomLeft), forKey: "inputBottomLeft")
@@ -265,7 +523,7 @@ public enum DocumentCrop {
 }
 
 /// Ảnh thu nhỏ để so hai phía của mép. So cả màu: thẻ xanh nhạt trên bàn sáng gần như cùng độ sáng với nền.
-private struct ColorMap {
+struct ColorMap {
     let width: Int
     let height: Int
     private let values: [UInt8]
@@ -298,6 +556,23 @@ private struct ColorMap {
         guard x >= 0, y >= 0, x < width, y < height else { return nil }
         let i = (y * width + x) * 4
         return (Double(values[i]) / 255, Double(values[i + 1]) / 255, Double(values[i + 2]) / 255)
+    }
+
+    /// Màu nội suy song tuyến tính giữa bốn pixel quanh điểm, tâm pixel ở tọa độ nguyên cộng 0,5. Nil khi chạm ngoài ảnh.
+    func interpolated(_ p: CGPoint) -> (Double, Double, Double)? {
+        let fx = p.x - 0.5, fy = p.y - 0.5
+        let x0 = Int(fx.rounded(.down)), y0 = Int(fy.rounded(.down))
+        guard x0 >= 0, y0 >= 0, x0 + 1 < width, y0 + 1 < height else { return value(p) }
+        let tx = Double(fx - CGFloat(x0)), ty = Double(fy - CGFloat(y0))
+        func at(_ x: Int, _ y: Int) -> (Double, Double, Double) {
+            let i = (y * width + x) * 4
+            return (Double(values[i]) / 255, Double(values[i + 1]) / 255, Double(values[i + 2]) / 255)
+        }
+        let a = at(x0, y0), b = at(x0 + 1, y0), c = at(x0, y0 + 1), d = at(x0 + 1, y0 + 1)
+        func mix(_ p: Double, _ q: Double, _ t: Double) -> Double { p + (q - p) * t }
+        let top = (mix(a.0, b.0, tx), mix(a.1, b.1, tx), mix(a.2, b.2, tx))
+        let bottom = (mix(c.0, d.0, tx), mix(c.1, d.1, tx), mix(c.2, d.2, tx))
+        return (mix(top.0, bottom.0, ty), mix(top.1, bottom.1, ty), mix(top.2, bottom.2, ty))
     }
 
     static func distance(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double {

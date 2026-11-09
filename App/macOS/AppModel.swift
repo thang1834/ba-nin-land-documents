@@ -10,7 +10,8 @@ enum ScanStep: Equatable {
     case gt(batchID: UUID, caseID: UUID)
     /// Đã có GT, chờ quét GCN.
     case gcn(batchID: UUID, caseID: UUID)
-    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID)
+    /// `page` là trang lúc người dùng chọn quét lại, đi theo bản quét tới tận lúc thay trang.
+    case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, page: PageRecord)
 }
 
 /// Bản quét đã nhận nhưng chưa lưu được; giữ lại để thử lại.
@@ -19,12 +20,21 @@ struct FailedScan: Identifiable {
     let pages: [PagePayload]
     let target: ScanTarget
     let sources: [URL]
+    /// Bản đã đọc của từng file nguồn, để lưu xong chỉ xóa đúng bản đó.
+    var versions: [URL: FileVersion] = [:]
 }
 
 enum SidebarItem: Hashable {
     case batch(UUID)
     case report(URL)
     case imported(UUID)
+}
+
+/// Trang phần xem phải mở khi hiện lại một hồ sơ, dùng một lần rồi bỏ.
+enum PageFocus: Equatable {
+    case last(caseID: UUID, kind: DocumentKind)
+    /// Đúng trang này, ví dụ trang vừa chụp lại trên bàn.
+    case page(caseID: UUID, kind: DocumentKind, pageID: UUID)
 }
 
 struct OpenedLot: Identifiable {
@@ -42,26 +52,35 @@ struct OpenedLot: Identifiable {
     /// Mã của PDF rời trong danh sách. Mã hồ sơ viết hoa, không trùng được tiền tố này.
     static func looseID(_ name: String) -> String { "pdf-roi:" + name }
 
-    /// File ứng với mã đang chọn, nếu đó là PDF rời của lô đã nhập.
+    /// File ứng với mã đang chọn, nếu đó là PDF rời trong báo cáo.
     func looseFile(_ id: String?) -> URL? {
-        guard isImported, let id, report.otherFiles.contains(where: { Self.looseID($0) == id }) else { return nil }
+        guard let id, report.otherFiles.contains(where: { Self.looseID($0) == id }) else { return nil }
         return folder.appendingPathComponent(String(id.dropFirst(Self.looseID("").count)))
     }
 }
 
+struct GTCaseID: Identifiable, Hashable, Sendable {
+    let batchID: UUID
+    let caseID: UUID
+    var id: Self { self }
+}
+
 /// Hồ sơ có GT dùng lại được.
-struct GTSource: Identifiable, Hashable {
-    var id: UUID { caseID }
+struct GTSource: Identifiable, Hashable, Sendable {
+    var id: GTCaseID { GTCaseID(batchID: batchID, caseID: caseID) }
     let batchID: UUID
     let caseID: UUID
     let name: String
     let pageCount: Int
     /// Tên lô, chỉ có khi nguồn ở lô khác.
     let otherBatch: String?
+    /// GT lúc liệt kê, để hàng cũ không bằng hàng mới sau khi chụp lại và `copyGT` từ chối bản đã đổi.
+    /// Nil khi không chốt nguồn.
+    var pages: [PageRecord]? = nil
 
     var title: String {
         let base = "\(name) (GT \(pageCount) trang)"
-        return otherBatch.map { "\(base), lô \($0)" } ?? base
+        return otherBatch.map { "\(base), lô \(DayGroup.label(for: $0))" } ?? base
     }
 }
 
@@ -83,6 +102,16 @@ struct AppAlert: Identifiable {
     let id = UUID()
     let title: String
     let message: String
+    var exportCase: (batchID: UUID, caseID: UUID)?
+    /// Trang không đọc được khi dựng PDF. Giữ bản ghi trang để mở đúng trang đó, không theo vị trí.
+    var exportPage: (kind: DocumentKind, number: Int, page: PageRecord)?
+    /// File trong thư mục nhận đã gây ra lỗi này. Bản thay thế đọc được thì lỗi không còn đúng nữa.
+    var inboxSource: URL?
+}
+
+/// Giọng của thông báo nổi: việc đã xong (dấu tích), hay lời nhắn cần đọc như đang làm, chưa làm được, cần kiểm tra lại.
+enum NoticeTone {
+    case done, info
 }
 
 struct ExportPrompt: Identifiable {
@@ -100,25 +129,67 @@ final class AppModel: ObservableObject {
     @Published var batches: [Batch] = []
     @Published var damagedCount = 0
     @Published var lots: [OpenedLot] = []
+    @Published var multipleRows: Set<DocumentRow> = []
+    @Published var rowToReveal: DocumentRow?
     @Published var selection: SidebarItem? {
         didSet {
-            guard selection != oldValue, case .imported = selection else { return }
+            guard selection != oldValue else { return }
+            rowToReveal = nil
+            multipleRows = []
+            originalPreviewPage = nil
+            selectedCase = nil
             selectedReportCase = nil
-            prepareImportedLot()
+            searchDocument = nil
+            if case .imported(let id) = selection { prepareImportedLot(id) }
         }
     }
     @Published var selectedCase: UUID? {
-        didSet { if selectedCase != oldValue { viewedKind = currentCase?.preferredKind ?? .gcn } }
+        didSet {
+            guard selectedCase != oldValue else { return }
+            originalPreviewPage = nil
+            if selectedCase != nil && !multipleRows.isEmpty { multipleRows = [] }
+            viewedKind = currentCase?.preferredKind ?? .gcn
+        }
     }
     /// Nằm ở đây vì trang chi tiết chưa tồn tại khi bản quét đầu tiên của lô về tới.
-    @Published var viewedKind: DocumentKind = .gcn
-    @Published var selectedReportCase: String?
+    @Published var viewedKind: DocumentKind = .gcn {
+        didSet { if viewedKind != oldValue { originalPreviewPage = nil } }
+    }
+    /// Trang đang tạm xem bản trước khi căn mép. Chỉ đổi phần xem: không lưu, file xuất vẫn theo bản đã căn.
+    @Published var originalPreviewPage: UUID?
+    /// Trang đang xem có bị căn mép khi xuất. Khác với `keepsFullPage`, lựa chọn lưu trong lô.
+    @Published private(set) var autoFittedPage: UUID?
+    @Published var selectedReportCase: String? {
+        didSet {
+            guard selectedReportCase != oldValue else { return }
+            if selectedReportCase != nil && !multipleRows.isEmpty { multipleRows = [] }
+            searchDocument = nil
+            if let item = currentLot?.report.cases.first(where: { $0.id == selectedReportCase }) {
+                if item.gt == nil { reportKind = .gcn }
+                else if item.gcn == nil { reportKind = .gt }
+            }
+        }
+    }
+    @Published var reportKind: DocumentKind = .gcn
+    @Published var searchText = "" {
+        didSet {
+            guard oldValue != searchText else { return }
+            multipleRows = []
+            if isSearching { searchDocument = nil }
+        }
+    }
+    @Published var searchDocument: DocumentSearchResult?
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     @Published var step: ScanStep = .idle
     @Published var notice: String?
+    /// Đi cùng `notice`, để lời nhắn về việc chưa xong không mang dấu tích.
+    @Published private(set) var noticeTone = NoticeTone.done
     @Published var alert: AppAlert?
     @Published var prompt: ExportPrompt?
     @Published var isExporting = false
-    @Published var importedLots: [ImportedLot] = []
+    @Published var importedLots: [ImportedLot] = [] { didSet { importedSearchIndex.update(to: importedLots) } }
+    let importedSearchIndex = ImportedSearchIndex()
     @Published var damagedImportCount = 0
     /// Lý do chưa dùng được thư viện. Lần nhập sau tự thử lại.
     @Published var libraryProblem: String?
@@ -126,6 +197,8 @@ final class AppModel: ObservableObject {
     @Published var importProgress = 0.0
     /// Báo cáo của lô đã nhập, dựng khi mở lần đầu vì phải đọc từng PDF.
     @Published private(set) var importedReports: [UUID: OpenedLot] = [:]
+    private var loadingImports: [UUID: ImportedLot] = [:]
+    @Published private(set) var importErrors: [UUID: String] = [:]
     @Published var exportProgress = 0.0
     @Published var isReceiving = false
     /// Bản quét chưa lưu được, theo thứ tự về. Chỉ bị bỏ khi thử lại thành công hoặc người dùng bỏ.
@@ -141,6 +214,21 @@ final class AppModel: ObservableObject {
     }
     /// Đợt chụp trên bàn đang mở.
     @Published private(set) var desk: DeskSession?
+    /// Nhận ảnh từ nhiều iPhone qua Wi-Fi nội bộ; nil khi chưa bật.
+    @Published private(set) var phoneLink: PhoneLinkHub?
+    /// Trang của đợt chụp đang xem lớn, phủ lên cả cửa sổ để bấm ra ngoài là đóng (sheet không cho vậy).
+    @Published var deskPreview: UUID?
+    /// Trang của đợt chụp đang cắt lại. Ở model để cả bảng hồ sơ lẫn bản xem lớn mở cùng một bảng cắt.
+    @Published var deskCrop: CropTarget?
+    /// Trang cần mở khi phần xem hiện lại, ví dụ trang cuối vừa chụp trên bàn. Dùng một lần.
+    @Published var pageFocus: PageFocus?
+    /// Chỗ đang xem lúc mở camera, để Kết thúc mà chưa chụp gì thì trả về đúng chỗ đó.
+    private var deskReturn: (selection: SidebarItem?, caseID: UUID?, kind: DocumentKind)?
+    /// Trang cuối đã lưu trong đợt chụp này, để Kết thúc mở đúng hồ sơ và trang đó.
+    /// `pageID` khi ảnh cuối là chụp lại một trang: về đúng trang ấy thay vì trang cuối.
+    private var deskLastSaved: (batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID?)?
+    /// Camera mở từ nút Quét lại trang ở cửa sổ chính: chụp xong trang ấy là tự đóng, đóng mà chưa chụp là thôi quét lại.
+    private var deskOpenedForRetake: UUID?
     /// False khi kiểm thử truyền nguồn ảnh giả: không mở camera, không hỏi quyền.
     private(set) var deskUsesCamera = true
 
@@ -152,6 +240,14 @@ final class AppModel: ObservableObject {
     private var noticeTask: Task<Void, Never>?
     private var receiveChain: Task<Void, Never>?
     private var pendingReceives = 0 { didSet { isReceiving = pendingReceives > 0 } }
+    /// Bản lỗi đã vào hàng đợi, để bấm Thử lại nhiều lần không lưu một bản thành nhiều hồ sơ.
+    private var queuedFailedScans: Set<UUID> = []
+    /// Bản lỗi đang ghi xuống đĩa. Lúc này không bỏ được vì có thể đã lưu xong.
+    @Published private(set) var savingFailedScan: UUID?
+    /// Bản từ thư mục nhận đang trong hàng đợi. Đổi thư mục rồi quay lại vẫn nhận ra, không nhận lần nữa.
+    private var inboxInFlight: Set<InboxFile> = []
+    /// Bản đã lưu nhưng còn nằm lại vì thư mục nhận chỉ đọc. Nằm ở đây để sống qua các lần đổi watcher.
+    private var savedInboxFiles: Set<InboxFile> = []
     private var inbox: InboxWatcher?
     private var scanRequestedAt: Date?
     /// Lựa chọn làm rõ chốt lúc mở camera, cùng lúc với đích quét.
@@ -180,6 +276,7 @@ final class AppModel: ObservableObject {
     /// Gọi lúc mở camera. `first` là loại giấy quét trước của hồ sơ mới.
     func noteScanRequested(first kind: DocumentKind = .gcn) {
         scanRequestedAt = Date()
+        UserDefaults.standard.set(false, forKey: Self.lastCaptureDeskKey)
         armedEnhance = autoEnhance
         switch step {
         case .idle:
@@ -188,8 +285,8 @@ final class AppModel: ObservableObject {
             armed = .gt(batchID: batchID, caseID: caseID)
         case .gcn(let batchID, let caseID):
             armed = .gcn(batchID: batchID, caseID: caseID)
-        case .recapture(let batchID, let caseID, let kind, let pageID):
-            armed = .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+        case .recapture:
+            armed = stepTarget
         }
     }
 
@@ -223,7 +320,7 @@ final class AppModel: ObservableObject {
         try? url.setResourceValues(values)
         Task { await self.reload(selectCurrent: true) }
         Task { await self.reloadLibrary() }
-        inbox = InboxWatcher(folder: inboxFolder) { [weak self] url in self?.receiveFromInbox(url) ?? false }
+        followInbox()
     }
 
     // MARK: Lô
@@ -235,12 +332,21 @@ final class AppModel: ObservableObject {
         }
         set {
             UserDefaults.standard.set(newValue.path, forKey: "exportFolder")
+            followInbox()
             objectWillChange.send()
         }
     }
 
     /// Thư mục dự phòng: quét bằng menu Finder vào đây, file tự vào app.
     var inboxFolder: URL { exportFolder.appendingPathComponent("Nhận từ iPhone") }
+
+    /// Thư mục nhận đi theo thư mục xuất. File còn ở thư mục cũ giữ nguyên, không nhận nữa.
+    private func followInbox() {
+        let folder = inboxFolder
+        guard inbox?.folder.standardizedFileURL != folder.standardizedFileURL else { return }
+        inbox?.stop()
+        inbox = InboxWatcher(folder: folder) { [weak self] url, version in self?.receiveFromInbox(url, version) ?? .busy }
+    }
 
     var currentBatch: Batch? {
         guard case .batch(let id) = selection else { return nil }
@@ -268,11 +374,11 @@ final class AppModel: ObservableObject {
         batches = result.batches
         damagedCount = result.damaged.count
         if selectCurrent {
-            let name = Naming.batchName(for: Date())
-            if let today = batches.first(where: { $0.name == name }) {
+            let now = Date()
+            if let today = defaultBatch(for: now) {
                 selection = .batch(today.id)
             } else {
-                await createBatch(name: name)
+                await createBatch(name: Naming.batchName(for: now))
             }
             resumePendingReadings()
         }
@@ -282,16 +388,20 @@ final class AppModel: ObservableObject {
         do {
             let batch = try await store.createBatch(name: name)
             batches.insert(batch, at: 0)
+            searchText = ""
             selection = .batch(batch.id)
         } catch { show(error) }
     }
 
     func newBatch() {
         Task {
+            // So theo ngày: lô cũ `4.11.26` đã chiếm tên `04.11.26`, và `4.11.26-2` đã chiếm số 2.
             var name = Naming.batchName(for: Date())
-            if batches.contains(where: { $0.name == name }) {
+            let day = Naming.batchDate(from: name)
+            let sameDay = batches.map(\.name).filter { Naming.batchDate(from: $0) == day }
+            if !sameDay.isEmpty {
                 var n = 2
-                while batches.contains(where: { $0.name == "\(name)-\(n)" }) { n += 1 }
+                while sameDay.contains(where: { $0.hasSuffix("-\(n)") }) { n += 1 }
                 name = "\(name)-\(n)"
             }
             await createBatch(name: name)
@@ -333,7 +443,7 @@ final class AppModel: ObservableObject {
     /// Nhận từ Continuity Camera. Pasteboard phải đọc ngay trong lời gọi.
     func receive(pasteboard: NSPasteboard) -> Bool {
         do {
-            receive(pages: try ScanImport.payloads(from: pasteboard))
+            receive(pages: try ScanImport.payloads(from: pasteboard), autoOrient: true)
             return true
         } catch {
             show(error)
@@ -343,18 +453,72 @@ final class AppModel: ObservableObject {
 
     func receive(files: [URL]) {
         do {
-            receive(pages: try files.flatMap { try ScanImport.payloads(fromFile: $0) })
+            receive(pages: try files.flatMap { try ScanImport.payloads(fromFile: $0) }, autoOrient: false)
         } catch { show(error) }
+    }
+
+    /// Nhập thủ công luôn dùng đích của nút đã bấm. Camera và thư mục nhận có thể đang chờ hồ sơ khác.
+    func addDocumentFiles(_ files: [URL], batchID: UUID, caseID: UUID?, kind: DocumentKind) {
+        guard !files.isEmpty, !updateInProgress else { return }
+        let previous = receiveChain
+        let enhance = autoEnhance
+        let originalSelection = selectedCase
+        say("Đang đọc \(files.count) file \(kind.rawValue)…", tone: .info)
+        pendingReceives += 1
+        receiveChain = Task {
+            defer {
+                pendingReceives -= 1
+                if pendingReceives == 0 { laneTargets.removeAll() }
+            }
+            await previous?.value
+            do {
+                let pages = try await Task.detached(priority: .userInitiated) {
+                    try files.flatMap { url in
+                        do { return try ScanImport.payloads(fromFile: url) }
+                        catch { throw FileReadError(name: url.lastPathComponent, reason: error.localizedDescription) }
+                    }
+                }.value
+                let (prepared, blocked) = await preparePages(pages, autoOrient: false, enhance: enhance)
+                // addPages chốt mọi trang một lần. GT dùng lại có thể bổ sung vào bản sao của riêng hồ sơ này.
+                let (batch, id) = try await store.addPages(batchID: batchID, caseID: caseID, kind: kind, images: prepared.map { $0.suited(to: kind) })
+                replace(batch)
+                let saved = batch.cases.first { $0.id == id }
+                let target: ScanTarget = kind == .gcn ? .gcn(batchID: batchID, caseID: id) : .gt(batchID: batchID, caseID: id)
+                // Đã có giấy đang chờ. Camera mở trước đó vẫn giữ đích riêng trong armed.
+                if stepTarget == target { step = .idle }
+                if laneTargets[batchID] == target { laneTargets[batchID] = nil }
+                if caseID == nil, selection == .batch(batchID), selectedCase == originalSelection, !isSearching {
+                    selectedCase = id
+                    viewedKind = kind
+                    if step == .idle, !awaitingScan {
+                        step = kind == .gcn ? .gt(batchID: batchID, caseID: id) : .gcn(batchID: batchID, caseID: id)
+                    }
+                }
+                if kind == .gcn, saved?.serialStatus == .pending { startReading(batchID: batchID, caseID: id) }
+                var message = "Đã thêm \(pages.count) trang \(kind.rawValue) vào hồ sơ \(saved?.displayName ?? ""), lô \(batch.name)."
+                if let reason = blocked.first { message += " " + reason.message }
+                say(message, tone: blocked.isEmpty ? .done : .info)
+            } catch {
+                notice = nil
+                alert = AppAlert(title: "Chưa thêm được file", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private struct FileReadError: LocalizedError {
+        let name: String
+        let reason: String
+        var errorDescription: String? { "Không đọc được \(name). \(reason)" }
     }
 
     private func ensureBatch() async -> Batch? {
         if let batch = currentBatch { return batch }
-        let name = Naming.batchName(for: Date())
-        if let today = batches.first(where: { $0.name == name }) {
+        let now = Date()
+        if let today = defaultBatch(for: now) {
             selection = .batch(today.id)
             return today
         }
-        await createBatch(name: name)
+        await createBatch(name: Naming.batchName(for: now))
         return currentBatch
     }
 
@@ -366,7 +530,7 @@ final class AppModel: ObservableObject {
         return await ensureBatch().map { .newCase(batchID: $0.id) }
     }
 
-    private func receive(pages: [PagePayload], sources: [URL] = []) {
+    private func receive(pages: [PagePayload], autoOrient: Bool, sources: [URL] = [], versions: [URL: FileVersion] = [:]) {
         guard !pages.isEmpty else { return }
         // Bản quét thuộc về yêu cầu camera đã mở nó. Chốt và trả yêu cầu ngay tại đây, trước mọi bước chờ:
         // đổi lô, Hủy chờ hay mở camera cho người tiếp theo sau lúc này không được chuyển hướng bản quét.
@@ -376,37 +540,60 @@ final class AppModel: ObservableObject {
         // Không có yêu cầu camera: nơi nhận vẫn là lô đang làm lúc này. Khi hàng đợi rỗng thì biết ngay đích;
         // còn bản đang chờ phía trước thì chỉ chốt lô, đích tính đúng lượt để GCN rồi GT vào cùng một hồ sơ.
         if pinned == nil, pendingReceives == 0 { pinned = stepTarget }
+        // Quét lại đã chỉ rõ trang, nên chốt ngay cả khi còn bản đang chờ phía trước.
+        if pinned == nil, case .recapture = step { pinned = stepTarget }
         let origin = pinned?.batchID ?? stepTarget?.batchID ?? currentBatch?.id
         let previous = receiveChain
         pendingReceives += 1
         receiveChain = Task {
             await previous?.value
-            let marked = enhance ? await marked(pages) : (pages, [])
+            let (prepared, blocked) = await preparePages(pages, autoOrient: autoOrient, enhance: enhance)
             var chosen = pinned
             if chosen == nil { chosen = await destination(origin: origin) }
-            if let chosen { await commit(marked.0, to: chosen, sources: sources, blocked: marked.1) }
+            if let chosen { await commit(prepared, to: chosen, sources: sources, versions: versions, blocked: blocked) }
+            for (url, version) in versions { inboxInFlight.remove(InboxFile(url: url, version: version)) }
             pendingReceives -= 1
             if pendingReceives == 0 { laneTargets.removeAll() }
         }
     }
 
+    /// Khi thoát app, chờ cả lượt đã nhận nhưng còn đang xét chiều chữ hoặc lưu xuống đĩa.
+    func finishReceiving() async {
+        while isReceiving, let work = receiveChain { await work.value }
+    }
+
     /// Xét từng trang ngoài luồng chính. Trang không phù hợp giữ nguyên và được báo lại.
-    private func marked(_ pages: [PagePayload]) async -> ([PagePayload], [EnhanceBlock]) {
-        await withCheckedContinuation { continuation in
+    private func preparePages(_ pages: [PagePayload], autoOrient: Bool, enhance: Bool) async -> ([PagePayload], [EnhanceBlock]) {
+        guard autoOrient || enhance else { return (pages, []) }
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let results = pages.map { $0.enhanced() }
+                let results = pages.map { page in
+                    autoreleasepool {
+                        let oriented = autoOrient ? page.autoOriented() : page
+                        return enhance ? oriented.enhanced() : (page: oriented, blocked: nil)
+                    }
+                }
                 continuation.resume(returning: (results.map(\.page), results.compactMap(\.blocked)))
             }
         }
     }
 
     /// `retrying` là bản lỗi đang thử lại. Lần lưu khác thành công không được đụng tới các bản lỗi.
-    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL], retrying: UUID? = nil,
-                        blocked: [EnhanceBlock] = []) async {
+    private func commit(_ pages: [PagePayload], to target: ScanTarget, sources: [URL], versions: [URL: FileVersion] = [:],
+                        retrying: UUID? = nil, blocked: [EnhanceBlock] = []) async {
         do {
-            let result = try await store.commit(pages: pages, to: target)
+            // Trang vào GT làm rõ bằng công thức cho thẻ, không san phẳng nền.
+            let result = try await store.commit(pages: pages.map { $0.suited(to: target.kind) }, to: target)
             replace(result.batch)
-            for url in sources { try? FileManager.default.removeItem(at: url) }
+            for url in sources {
+                if let version = versions[url] {
+                    let file = InboxFile(url: url, version: version)
+                    if !file.removeIfUnchanged() { savedInboxFiles.insert(file) }
+                } else {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+            if !sources.isEmpty { inbox?.schedule() }
             if let retrying { failedScans.removeAll { $0.id == retrying } }
             // Người dùng đã sang việc khác: lưu đúng chỗ nhưng không kéo màn hình hay bước đang làm về lô cũ.
             let looksElsewhere = selection != nil && selection != .batch(target.batchID)
@@ -427,11 +614,17 @@ final class AppModel: ObservableObject {
             if enhanced + blocked.count > 0 {
                 let note = blocked.first.map { "Làm rõ \(enhanced)/\(enhanced + blocked.count) trang. \($0.message)" }
                     ?? "Đã bật Làm rõ cho \(enhanced) trang."
-                say(((notice ?? "") + " " + note).trimmingCharacters(in: .whitespaces))
+                say(((notice ?? "") + " " + note).trimmingCharacters(in: .whitespaces), tone: blocked.isEmpty ? .done : .info)
             }
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         } catch {
-            if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources)) }
+            if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources, versions: versions)) }
+            if case SmartDocError.recaptureChanged? = error as? SmartDocError {
+                // Bước đang dựa trên trang đã cũ thì trả về, để chọn lại được ngay trên trang hiện tại.
+                // Thử lại một bản cũ không được hủy yêu cầu mới, nên chỉ so đúng đích này.
+                if stepTarget == target { step = .idle }
+                if let fresh = try? await store.batch(target.batchID) { replace(fresh) }
+            }
             show(error)
         }
     }
@@ -469,29 +662,91 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func retryFailedScan() {
-        for failed in failedScans {
-            pendingReceives += 1
-            let previous = receiveChain
-            receiveChain = Task {
-                await previous?.value
-                await commit(failed.pages, to: failed.target, sources: failed.sources, retrying: failed.id)
+    /// Mỗi bản lỗi chỉ có một việc trong hàng đợi. Khi thoát app, `finishReceiving` chờ việc này xong.
+    private func queueHeld(_ item: FailedScan, operation: @escaping @MainActor () async -> Void) {
+        guard queuedFailedScans.insert(item.id).inserted else { return }
+        pendingReceives += 1
+        let previous = receiveChain
+        receiveChain = Task {
+            defer {
+                queuedFailedScans.remove(item.id)
                 pendingReceives -= 1
+            }
+            await previous?.value
+            // Người dùng có thể đã bỏ bản này trong lúc chờ tới lượt.
+            guard failedScans.contains(where: { $0.id == item.id }) else { return }
+            savingFailedScan = item.id
+            defer { savingFailedScan = nil }
+            await operation()
+        }
+    }
+
+    func retryFailedScan() {
+        for item in failedScans {
+            queueHeld(item) { [self] in
+                await commit(item.pages, to: item.target, sources: item.sources, versions: item.versions, retrying: item.id)
             }
         }
     }
 
-    func discardFailedScan() {
-        if !failedScans.isEmpty { failedScans.removeFirst() }
+    /// Hộp chọn nơi lưu bản sao. Trả nil khi người dùng hủy.
+    var chooseHeldPDF: (String) -> URL? = { name in
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = name
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
-    /// Trả false để thư mục nhận giữ file lại và thử sau.
-    private func receiveFromInbox(_ url: URL) -> Bool {
-        guard !updateInProgress else { return false }
+    /// Lưu riêng bản quét lại đang bị giữ. Bản quét vẫn nằm trong danh sách tới khi người dùng tự bỏ.
+    func saveHeldPDF(_ id: UUID) {
+        guard let item = failedScan, item.id == id, case .recapture = item.target, !queuedFailedScans.contains(id),
+              let destination = chooseHeldPDF("Quét lại-\(item.target.kind.rawValue).pdf") else { return }
+        // Thư mục nhận tự lưu file vào lô rồi xóa, nên bản sao không được nằm ở đó.
+        let folders = [Self.supportRoot, inboxFolder, inbox?.folder].compactMap { $0 }, files = failedScans.flatMap(\.sources)
+        queueHeld(item) { [self] in
+            do {
+                try await Task.detached { try HeldScanPDF.write(item, to: destination, avoiding: folders, files: files) }.value
+                say("Đã lưu bản sao \(destination.lastPathComponent). Bản quét vẫn ở danh sách chờ.")
+            } catch { show(error) }
+        }
+    }
+
+    func discardFailedScan() {
+        guard let first = failedScans.first, first.id != savingFailedScan else { return }
+        failedScans.removeFirst()
+    }
+
+    /// File chưa đọc được thì để nguyên trong thư mục nhận và chờ nó đổi, không lưu phần đã có.
+    private func receiveFromInbox(_ url: URL, _ version: FileVersion) -> InboxWatcher.Intake {
+        guard !updateInProgress else { return .busy }
+        // Quay lại thư mục cũ sẽ thấy lại đúng bản đang lưu hoặc đang giữ: không nhận lần nữa.
+        let file = InboxFile(url: url, version: version)
+        if savedInboxFiles.contains(file) || inboxInFlight.contains(file)
+            || failedScans.contains(where: { $0.versions[url] == version }) { return .accepted }
         do {
-            receive(pages: try ScanImport.payloads(fromFile: url), sources: [url])
-        } catch { show(error) }
-        return true
+            let pages = try ScanImport.payloads(fromFile: url, waitingForFinderCopy: true)
+            // File đổi trong lúc đọc thì bỏ lần đọc này, đợi bản mới ghi xong.
+            guard FileVersion(url) == version else { return .busy }
+            if alert?.inboxSource == url { alert = nil }
+            // Bản mới cùng tên đã thay bản cũ, nên ghi nhận của bản cũ không còn dùng tới.
+            savedInboxFiles = savedInboxFiles.filter { $0.url != url }
+            inboxInFlight.insert(file)
+            receive(pages: pages, autoOrient: true, sources: [url], versions: [url: version])
+        } catch SmartDocError.incompleteJPEG, SmartDocError.incompletePNG, SmartDocError.incompletePDF {
+            say("File đang ghi dở trong thư mục nhận. App sẽ nhập khi ghi xong.", tone: .info)
+            return .waitForChange
+        } catch {
+            alert = AppAlert(title: "Có lỗi", message: error.localizedDescription, inboxSource: url)
+            return .waitForChange
+        }
+        return .accepted
+    }
+
+    /// Thư mục chứa các bản đã xuất (thư mục theo ngày và ZIP). Chưa xuất lần nào thì tạo sẵn để Finder có chỗ mở.
+    func showExportFolderInFinder() {
+        try? FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(exportFolder)
     }
 
     func showInboxInFinder() {
@@ -511,8 +766,8 @@ final class AppModel: ObservableObject {
             return DeskPlan(batchID: batchID, caseID: caseID, kind: .gt)
         case .gcn(let batchID, let caseID):
             return DeskPlan(batchID: batchID, caseID: caseID, kind: .gcn)
-        case .recapture:
-            return nil
+        case .recapture(let batchID, let caseID, let kind, let page):
+            return DeskPlan(batchID: batchID, caseID: caseID, kind: kind, retake: page)
         }
     }
 
@@ -524,11 +779,16 @@ final class AppModel: ObservableObject {
         guard !updateInProgress, !awaitingScan, let plan = await deskPlan(first: kind) else { return nil }
         let camera = deskCamera
         deskUsesCamera = capture == nil
+        if capture == nil { UserDefaults.standard.set(true, forKey: Self.lastCaptureDeskKey) }
+        deskReturn = (selection, selectedCase, viewedKind)
+        deskLastSaved = nil
+        deskOpenedForRetake = plan.retake?.pageID
         let session = DeskSession(
             plan: plan,
             capture: capture ?? { try await camera.capturePhoto() },
             prepare: { [unowned self] in
                 // Chốt lúc bấm chụp, như xoay và cắt.
+                desk?.usesDeskView = camera.selectedDevice?.isDeskView == true
                 let chosen = process ?? camera.processor
                 guard autoEnhance else { return chosen }
                 return { data in try await chosen(data).enhanced().page }
@@ -537,6 +797,7 @@ final class AppModel: ObservableObject {
             abandon: { [unowned self] shot in
                 failedScans.append(FailedScan(pages: [shot.page], target: shot.target, sources: []))
             })
+        session.autoSort = UserDefaults.standard.object(forKey: "deskAutoSort") as? Bool ?? true
         desk = session
         return session
     }
@@ -549,6 +810,36 @@ final class AppModel: ObservableObject {
         guard desk === current else { return }
         deskCamera.stop()
         desk = nil
+        // Mở chỉ để chụp lại một trang: đóng là xong việc ấy, dù đã chụp hay thôi.
+        if deskOpenedForRetake != nil, case .recapture = step { step = .idle }
+        deskOpenedForRetake = nil
+        returnFromDesk()
+    }
+
+    /// Phần xem hiện lại sau camera: có chụp thì mở hồ sơ và trang cuối vừa lưu, không thì về đúng chỗ đang xem lúc mở.
+    private func returnFromDesk() {
+        defer {
+            deskReturn = nil
+            deskLastSaved = nil
+        }
+        if let saved = deskLastSaved, let batch = batches.first(where: { $0.id == saved.batchID }),
+           batch.cases.contains(where: { $0.id == saved.caseID }) {
+            if isSearching { searchText = "" }
+            selection = .batch(saved.batchID)
+            selectedCase = saved.caseID
+            viewedKind = saved.kind
+            pageFocus = saved.pageID.map { .page(caseID: saved.caseID, kind: saved.kind, pageID: $0) }
+                ?? .last(caseID: saved.caseID, kind: saved.kind)
+            return
+        }
+        guard let back = deskReturn else { return }
+        if case .batch(let id) = back.selection, let batch = batches.first(where: { $0.id == id }) {
+            selection = back.selection
+            if let caseID = back.caseID, batch.cases.contains(where: { $0.id == caseID }) {
+                selectedCase = caseID
+                viewedKind = back.kind
+            }
+        }
     }
 
     var deskRecord: CaseRecord? {
@@ -569,6 +860,11 @@ final class AppModel: ObservableObject {
         receiveChain = Task { _ = await work.result }
         let result = try await work.value
         replace(result.batch)
+        var retaken: UUID?
+        if case .recapture(_, _, _, let pageID, _) = target { retaken = pageID }
+        deskLastSaved = (target.batchID, result.caseID, target.kind, retaken)
+        // Camera mở từ Quét lại trang: thay xong là về trang ấy ở cửa sổ chính, như Retake của CamScanner.
+        if let retaken, retaken == deskOpenedForRetake, let current = desk { Task { await closeDesk(current) } }
         // Người dùng đang xem nơi khác thì không kéo màn hình đi.
         if case .batch(target.batchID) = selection {
             selectedCase = result.caseID
@@ -579,12 +875,81 @@ final class AppModel: ObservableObject {
         return result
     }
 
+    // MARK: Nhận từ nhiều iPhone
+
+    /// Mở máy chủ trong Wi-Fi nội bộ và mã QR. Ảnh từ mỗi iPhone vào hồ sơ riêng của máy ấy, trong lô đang chọn.
+    func startPhoneLink() async {
+        guard phoneLink == nil, !updateInProgress else { return }
+        do {
+            let hub = try await PhoneLinkHub.start(backend: PhoneLinkHub.Backend(
+                process: { [weak self] data in
+                    // Chốt lựa chọn làm rõ lúc ảnh tới, như Camera trên bàn chốt lúc bấm chụp.
+                    let enhance = await MainActor.run { self?.autoEnhance ?? false }
+                    return try await Task.detached(priority: .userInitiated) {
+                        let page = try ScanImport.payload(fromImage: data).autoOriented()
+                        return enhance ? page.enhanced().page : page
+                    }.value
+                },
+                save: { [unowned self] page, target, lane in try await savePhonePage(page, to: target, from: lane) },
+                delete: { [unowned self] batchID, caseID, kind, pageID in
+                    try await deletePhonePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+                },
+                pageFile: { [unowned self] batchID, page in await store.pageURL(batchID: batchID, page: page) },
+                batch: { [unowned self] in updateInProgress ? nil : await ensureBatch()?.id },
+                lookup: { [unowned self] batchID, caseID in
+                    batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
+                }))
+            hub.autoSort = UserDefaults.standard.object(forKey: "deskAutoSort") as? Bool ?? true
+            phoneLink = hub
+        } catch { show(error) }
+    }
+
+    func stopPhoneLink() {
+        phoneLink?.stop()
+        phoneLink = nil
+    }
+
+    /// Đi cùng hàng đợi lưu của mọi bản quét. Chỉ theo trang mới khi người ở Mac đang xem đúng lô và không bận việc khác.
+    private func savePhonePage(_ page: PagePayload, to target: ScanTarget, from lane: PhoneLane) async throws -> ScanCommit {
+        let store = store
+        let previous = receiveChain
+        pendingReceives += 1
+        let work = Task { () throws -> ScanCommit in
+            defer { pendingReceives -= 1 }
+            await previous?.value
+            return try await store.commit(pages: [page], to: target)
+        }
+        receiveChain = Task { _ = await work.result }
+        let result = try await work.value
+        replace(result.batch)
+        let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
+        if case .batch(target.batchID) = selection, step == .idle, desk == nil {
+            selectedCase = result.caseID
+            viewedKind = target.kind
+            say("\(lane.name): trang \(count) của \(target.kind.rawValue).")
+        } else {
+            say("\(lane.name): trang \(count) của \(target.kind.rawValue), lô \(result.batch.name).")
+        }
+        if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+        return result
+    }
+
+    /// Người chụp bỏ trang vừa gửi từ điện thoại. Như nút Xóa trang trên Mac: bìa GCN đổi thì đọc lại seri.
+    private func deletePhonePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID) async throws -> Batch {
+        let updated = try await store.deletePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+        replace(updated)
+        if kind == .gcn, updated.cases.first(where: { $0.id == caseID })?.serialStatus == .pending {
+            startReading(batchID: batchID, caseID: caseID)
+        }
+        return updated
+    }
+
     private var stepTarget: ScanTarget? {
         switch step {
         case .gt(let batchID, let caseID): return .gt(batchID: batchID, caseID: caseID)
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
-        case .recapture(let batchID, let caseID, let kind, let pageID):
-            return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID)
+        case .recapture(let batchID, let caseID, let kind, let page):
+            return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, expectedPage: page)
         case .idle: return nil
         }
     }
@@ -594,12 +959,17 @@ final class AppModel: ObservableObject {
     /// Bật hoặc tắt trên các trang đã chọn. Không đụng vào file trang, ảnh gốc, độ xoay, vùng cắt hay tên.
     func setEnhancement(_ value: PageEnhancement?, record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
         guard let batch = currentBatch else { return }
+        setEnhancement(value, inBatch: batch.id, record: record, kind: kind, pages: pages)
+    }
+
+    /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn.
+    func setEnhancement(_ value: PageEnhancement?, inBatch batchID: UUID, record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
         Task {
             do {
-                let change = try await store.setEnhancement(value, batchID: batch.id, caseID: record.id, kind: kind, pageIDs: pages.map(\.id))
+                let change = try await store.setEnhancement(value, batchID: batchID, caseID: record.id, kind: kind, pageIDs: pages.map(\.id))
                 replace(change.batch)
                 if let reason = change.blocked.first {
-                    say("Làm rõ \(change.changed)/\(change.changed + change.blocked.count) trang. \(reason.message)")
+                    say("Làm rõ \(change.changed)/\(change.changed + change.blocked.count) trang. \(reason.message)", tone: .info)
                 }
             } catch { show(error) }
         }
@@ -673,21 +1043,23 @@ final class AppModel: ObservableObject {
 
     // MARK: Dùng lại GT
 
-    /// Hồ sơ có GT, gần nhất trước: lô của hồ sơ đích, rồi tới các lô khác.
+    /// Menu chỉ cần 30 nguồn gần nhất, ưu tiên lô đích.
     func gtSources(for caseID: UUID, in batchID: UUID) -> [GTSource] {
-        func sources(_ batch: Batch, other: Bool) -> [GTSource] {
-            batch.cases.reversed().filter { $0.id != caseID && !$0.gtPages.isEmpty }.map {
-                GTSource(batchID: batch.id, caseID: $0.id, name: $0.displayName, pageCount: $0.gtPages.count,
-                         otherBatch: other ? batch.name : nil)
-            }
+        var recent: [GTSource] = []
+        GTSource.visit(in: batches, for: GTCaseID(batchID: batchID, caseID: caseID)) { source, _ in
+            recent.append(source)
+            return recent.count < 30
         }
-        let own = batches.first { $0.id == batchID }.map { sources($0, other: false) } ?? []
-        let others = batches.filter { $0.id != batchID }.flatMap { sources($0, other: true) }
-        return Array((own + others).prefix(30))
+        return recent
     }
 
     func gtSourceName(_ caseID: UUID) -> String? {
-        batches.lazy.flatMap(\.cases).first { $0.id == caseID }?.displayName
+        for batch in batches {
+            if let record = batch.cases.first(where: { $0.id == caseID }) {
+                return batch.id == currentBatch?.id ? record.displayName : "\(record.displayName) (lô \(batch.name))"
+            }
+        }
+        return nil
     }
 
     /// Đi cùng hàng đợi nhận bản quét để không chen vào giữa một lượt quét đang lưu.
@@ -699,14 +1071,18 @@ final class AppModel: ObservableObject {
             await previous?.value
             do {
                 let updated = try await store.copyGT(fromBatch: source.batchID, fromCase: source.caseID,
-                                                     toBatch: batchID, toCase: caseID)
+                                                     toBatch: batchID, toCase: caseID, expectedPages: source.pages)
                 replace(updated)
                 selection = .batch(batchID)
                 selectedCase = caseID
                 // Không xóa đích đã chốt: nếu camera còn mở, bản quét về sau vẫn đi đúng hồ sơ này.
                 if step == .gt(batchID: batchID, caseID: caseID) { step = .idle }
                 viewedKind = .gt
-                say("Đã dùng GT của \(source.name). Hãy kiểm tra đúng người.")
+                say("Đã dùng GT của \(gtSourceName(source.caseID) ?? source.name). Hãy kiểm tra đúng người.")
+            } catch SmartDocError.gtSourceChanged {
+                // Danh sách đang hiện đã cũ: làm mới lô nguồn để chọn lại được ngay.
+                if let fresh = try? await store.batch(source.batchID) { replace(fresh) }
+                show(SmartDocError.gtSourceChanged)
             } catch { show(error) }
         }
     }
@@ -732,10 +1108,15 @@ final class AppModel: ObservableObject {
     /// Chuyển trang xếp nhầm sang loại kia. File, độ xoay và thứ tự giữ nguyên.
     func move(_ record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
         guard let batch = currentBatch else { return }
+        move(record, inBatch: batch.id, kind: kind, pages: pages)
+    }
+
+    /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn.
+    func move(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, pages: [PageRecord]) {
         Task {
             do {
-                let result = try await store.movePages(batchID: batch.id, caseID: record.id, pageIDs: pages.map(\.id), from: kind)
-                apply(result, batchID: batch.id, caseID: record.id)
+                let result = try await store.movePages(batchID: batchID, caseID: record.id, pageIDs: pages.map(\.id), from: kind)
+                apply(result, batchID: batchID, caseID: record.id)
                 say("Đã chuyển \(pages.count) trang sang \(kind == .gcn ? "GT" : "GCN").")
             } catch { show(error) }
         }
@@ -772,11 +1153,13 @@ final class AppModel: ObservableObject {
         Task {
             guard let batch = try? await store.batch(batchID), let record = batch.cases.first(where: { $0.id == caseID }) else { return }
             // Chỉ trang đầu cấp tên.
-            var files: [URL] = []
-            if let cover = record.gcnPages.first { files.append(await store.pageURL(batchID: batchID, page: cover)) }
+            let files: [URL]
+            let rotation = record.gcnPages.first?.rotation ?? 0
+            if let cover = record.gcnPages.first { files = [await store.pageURL(batchID: batchID, page: cover)] }
+            else { files = [] }
             let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
             let reading: SerialReading = await withCheckedContinuation { continuation in
-                ocrQueue.addOperation { continuation.resume(returning: SerialReader().read(files: files)) }
+                ocrQueue.addOperation { continuation.resume(returning: SerialReader().read(files: files, rotation: rotation)) }
             }
             do {
                 guard let updated = try await store.applyReading(batchID: batchID, caseID: caseID, gcnVersion: gcnVersion,
@@ -808,8 +1191,15 @@ final class AppModel: ObservableObject {
 
     func rotate(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
         guard let batch = currentBatch else { return }
+        rotate(record, inBatch: batch.id, kind: kind, page: page, degrees: 90)
+    }
+
+    /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn; `degrees` âm là xoay trái.
+    func rotate(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, page: PageRecord, degrees: Int) {
         Task {
-            do { replace(try await store.rotatePage(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)) } catch { show(error) }
+            do {
+                replace(try await store.rotatePage(batchID: batchID, caseID: record.id, kind: kind, pageID: page.id, degrees: degrees))
+            } catch { show(error) }
         }
     }
 
@@ -832,6 +1222,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Đưa trang tới vị trí mới trong cùng loại giấy, ví dụ mặt trước chụp sau nhưng phải là trang 1.
+    /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn. Bìa GCN đổi thì đọc lại số seri như khi chuyển trang.
+    func movePage(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, page: PageRecord, to index: Int) {
+        Task {
+            do {
+                let result = try await store.reorderPage(batchID: batchID, caseID: record.id, kind: kind, pageID: page.id, to: index)
+                apply(result, batchID: batchID, caseID: record.id)
+            } catch { show(error) }
+        }
+    }
+
     func delete(_ record: CaseRecord) {
         guard let batch = currentBatch else { return }
         Task {
@@ -840,6 +1241,50 @@ final class AppModel: ObservableObject {
                 if selectedCase == record.id { selectedCase = nil }
                 if step == .gt(batchID: batch.id, caseID: record.id) || step == .gcn(batchID: batch.id, caseID: record.id) { step = .idle }
             } catch { show(error) }
+        }
+    }
+
+    /// Xóa cả vùng chọn của lô đang chọn.
+    func delete(records: [CaseRecord]) {
+        guard let batch = currentBatch, !records.isEmpty else { return }
+        delete(rows: Set(records.map { .record(batch: batch.id, caseID: $0.id) }))
+    }
+
+    /// Hồ sơ đang làm ứng với các dòng đã chọn, gom theo lô và giữ thứ tự trong lô. Dòng PDF đã nhập hay đã mở
+    /// không có ở đây.
+    func workingRecords(in rows: Set<DocumentRow>) -> [(batch: Batch, records: [CaseRecord])] {
+        batches.compactMap { batch in
+            let records = batch.cases.filter { rows.contains(.record(batch: batch.id, caseID: $0.id)) }
+            return records.isEmpty ? nil : (batch, records)
+        }
+    }
+
+    /// Xóa các hồ sơ đang làm trong vùng chọn, mỗi lô một lần ghi: danh sách cả ngày chọn được hồ sơ của nhiều lô.
+    /// Bước đang chờ quét cho một hồ sơ bị xóa thì về rảnh. Danh sách tự bỏ những dòng đã mất khỏi vùng chọn.
+    func delete(rows: Set<DocumentRow>) {
+        let groups = workingRecords(in: rows)
+        guard !groups.isEmpty else { return }
+        Task {
+            var deleted: [CaseRecord] = []
+            do {
+                for group in groups {
+                    let ids = Set(group.records.map(\.id))
+                    replace(try await store.deleteCases(batchID: group.batch.id, caseIDs: ids))
+                    deleted += group.records
+                    if let selectedCase, ids.contains(selectedCase) { self.selectedCase = nil }
+                    switch step {
+                    case .gt(let b, let c), .gcn(let b, let c):
+                        if b == group.batch.id, ids.contains(c) { step = .idle }
+                    case .recapture(let b, let c, _, _):
+                        if b == group.batch.id, ids.contains(c) { step = .idle }
+                    case .idle: break
+                    }
+                }
+            } catch { show(error) }
+            // Lỗi ở lô sau không xóa lời báo về các lô đã xong.
+            if !deleted.isEmpty {
+                say(deleted.count == 1 ? "Đã xóa hồ sơ \(deleted[0].displayName)." : "Đã xóa \(deleted.count) hồ sơ.")
+            }
         }
     }
 
@@ -855,20 +1300,87 @@ final class AppModel: ObservableObject {
 
     func beginRecapture(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
         guard let batch = currentBatch else { return }
-        step = .recapture(batchID: batch.id, caseID: record.id, kind: kind, pageID: page.id)
+        step = .recapture(batchID: batch.id, caseID: record.id, kind: kind, page: page)
+    }
+
+    private static let lastCaptureDeskKey = "lastCaptureDesk"
+
+    /// Cách chụp dùng lần cuối, để Quét lại trang mở đúng cách ấy; chưa dùng gì thì camera trên bàn.
+    var prefersDeskCapture: Bool { UserDefaults.standard.object(forKey: Self.lastCaptureDeskKey) as? Bool ?? true }
+
+    /// Chụp lại ngay trên bàn: camera mở nhắm sẵn vào trang, ảnh đầu thay trang ấy rồi về lại trang này.
+    /// Đang chờ bản quét từ iPhone thì camera không mở, bước Quét lại vẫn còn để dùng cách kia.
+    func recaptureOnDesk(_ record: CaseRecord, kind: DocumentKind, page: PageRecord) {
+        beginRecapture(record, kind: kind, page: page)
+        Task { await openDesk(first: kind) }
+    }
+
+    /// Chỉ kiểm trang đang xem, ngoài luồng chính, để nơi gọi biết có gì để so.
+    func checkAutoFit(of page: PageRecord?, kind: DocumentKind) async {
+        guard let batch = currentBatch, let page, !page.canRecrop, page.fitsPaper(in: kind) else {
+            autoFittedPage = nil
+            return
+        }
+        // Kết quả của trang trước không nói gì về trang này.
+        if autoFittedPage != page.id { autoFittedPage = nil }
+        let url = await store.pageURL(batchID: batch.id, page: page)
+        let fitted = await Task.detached(priority: .userInitiated) { PaperFit.changesPage(at: url) }.value
+        guard !Task.isCancelled else { return }
+        autoFittedPage = fitted ? page.id : nil
     }
 
     /// Dựng PDF xem trước đúng như lúc xuất, không để lại file.
     /// `enhanced` false để so sánh trước khi làm rõ, không đổi lựa chọn đã lưu.
-    func previewDocument(for record: CaseRecord, kind: DocumentKind, enhanced: Bool = true) async -> PDFDocument? {
-        guard let batch = currentBatch else { return nil }
+    /// `original`: trang tạm dựng theo cả trang. Độ xoay và làm rõ của nó giữ nguyên.
+    func previewDocument(for record: CaseRecord, kind: DocumentKind, enhanced: Bool = true, original: UUID? = nil) async -> PDFDocument? {
+        if case .ready(let document) = await casePreview(for: record, kind: kind, enhanced: enhanced, original: original) { return document }
+        return nil
+    }
+
+    /// `unreadable` chỉ rõ trang đầu tiên không đọc được, số trang tính từ 1, để quét lại đúng trang đó.
+    enum CasePreview {
+        case ready(PDFDocument)
+        case unreadable(PageRecord, Int)
+        case unavailable
+    }
+
+    private struct UnreadablePreviewPage: Error { let number: Int }
+
+    func casePreview(for record: CaseRecord, kind: DocumentKind, enhanced: Bool, original: UUID?) async -> CasePreview {
+        guard let batch = currentBatch else { return .unavailable }
         let pages = record.pages(kind)
-        guard !pages.isEmpty else { return nil }
+        guard !pages.isEmpty else { return .unavailable }
         var sources: [PDFComposer.Source] = []
         for page in pages {
             sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation,
-                                 enhancement: enhanced ? page.enhancement : nil, fit: page.fitsPaper(in: kind)))
+                                 enhancement: enhanced ? page.enhancement : nil, fit: page.fitsPaper(in: kind) && page.id != original))
         }
+        let list = sources
+        return await Task.detached {
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            do {
+                try PDFComposer.write(list, to: tmp) { UnreadablePreviewPage(number: $0) }
+                guard let document = PDFDocument(data: try Data(contentsOf: tmp)) else { return CasePreview.unavailable }
+                return .ready(document)
+            } catch let problem as UnreadablePreviewPage {
+                return .unreadable(pages[problem.number - 1], problem.number)
+            } catch { return .unavailable }
+        }.value
+    }
+
+    /// Xem GT nguồn đúng theo các trang đã chốt khi liệt kê, ở lô của nguồn thay vì lô đang mở.
+    func previewGT(of source: GTSource) async -> PDFDocument? {
+        guard let pages = source.pages, !pages.isEmpty else { return nil }
+        var sources: [PDFComposer.Source] = []
+        for page in pages {
+            sources.append(.page(url: await store.pageURL(batchID: source.batchID, page: page), rotation: page.rotation,
+                                 enhancement: page.enhancement, fit: page.fitsPaper(in: .gt)))
+        }
+        return await composedDocument(sources)
+    }
+
+    private func composedDocument(_ sources: [PDFComposer.Source]) async -> PDFDocument? {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
         defer { try? FileManager.default.removeItem(at: tmp) }
         let list = sources
@@ -887,16 +1399,27 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Ngày chứa lô đang chọn. Lô không có ngày vẫn xuất riêng.
+    var selectedDay: DayGroup? {
+        dayGroups.first { $0.isDated && $0.sources.contains { $0.id == selection } }
+    }
+
     func exportCurrent() {
-        guard let batch = currentBatch else { return }
+        // Đang nhập hoặc sửa tên thì danh sách file của ngày chưa chốt.
+        guard !isImporting else { return }
         // Xuất lại sẽ thay file đang được đọc để tải lên.
         guard !uploadInProgress else {
             alert = AppAlert(title: "Đang tải lên Drive", message: "Hãy chờ tải xong rồi xuất lại.")
             return
         }
+        if let day = selectedDay {
+            exportDay(day)
+            return
+        }
+        guard let batch = currentBatch else { return }
         let check = BatchExporter.check(batch)
         guard check.canExport else {
-            alert = AppAlert(title: "Chưa xuất được lô \(batch.name)", message: check.blockers.joined(separator: "\n"))
+            showBlockedBatch(batch, check: check, title: "Chưa xuất được lô \(batch.name)")
             return
         }
         if check.warnings.isEmpty {
@@ -906,6 +1429,161 @@ final class AppModel: ObservableObject {
                 self?.export(batch, conflict: .refuse)
             }
         }
+    }
+
+    /// Đúng phần người dùng đã yêu cầu lúc bấm. Hộp hỏi có thể mở lâu: lô hay file thêm sau đó thuộc lần xuất sau.
+    private struct DayExportPlan {
+        let date: Date
+        let title: String
+        let lots: [Batch]
+        let imported: [ImportedLot]
+        let opened: [ExportArchive]
+        let destination: URL
+    }
+
+    private func exportPlan(for day: DayGroup) -> DayExportPlan? {
+        guard case .date(let date) = day.id else { return nil }
+        var working: [Batch] = [], imported: [ImportedLot] = [], opened: [ExportArchive] = []
+        for source in day.sources {
+            switch source.id {
+            case .batch(let id):
+                working += batches.filter { $0.id == id && !$0.cases.isEmpty }
+            case .imported(let id):
+                imported += importedLots.filter { $0.id == id }
+            case .report(let url):
+                for lot in lots where lot.id == url {
+                    let names = Set(lot.report.cases.flatMap(\.fileNames) + lot.report.otherFiles)
+                    opened.append(ExportArchive(id: "2\(lot.name)\(url.path)", files: names.sorted().map { lot.folder.appendingPathComponent($0) }))
+                }
+            }
+        }
+        return DayExportPlan(date: date, title: day.title, lots: working, imported: imported, opened: opened, destination: exportFolder)
+    }
+
+    private func exportDay(_ day: DayGroup) {
+        guard let plan = exportPlan(for: day) else { return }
+        guard !plan.lots.isEmpty || plan.imported.contains(where: { !$0.files.isEmpty }) || plan.opened.contains(where: { !$0.files.isEmpty }) else {
+            show(SmartDocError.emptyBatch)
+            return
+        }
+        for lot in plan.lots {
+            let check = BatchExporter.check(lot)
+            guard check.canExport else {
+                showBlockedBatch(lot, check: check, title: "Chưa xuất được ngày \(plan.title)")
+                return
+            }
+        }
+        let warnings = plan.lots.flatMap { BatchExporter.check($0).warnings }
+        if warnings.isEmpty {
+            publishDay(plan, conflict: .refuse)
+        } else {
+            prompt = ExportPrompt(title: "Xuất ngày \(plan.title)?", message: warnings.joined(separator: "\n"), confirm: "Vẫn xuất") { [weak self] in
+                self?.publishDay(plan, conflict: .refuse)
+            }
+        }
+    }
+
+    private func publishDay(_ plan: DayExportPlan, conflict: ExportConflict) {
+        isExporting = true
+        exportProgress = 0
+        let library = library
+        Task {
+            defer { isExporting = false }
+            do {
+                var archives = plan.opened
+                for lot in plan.imported {
+                    let folder = await library.filesFolder(lotID: lot.id)
+                    archives.append(ExportArchive(id: "1\(lot.name)\(lot.id.uuidString)", files: lot.files.map { folder.appendingPathComponent($0.name) }))
+                }
+                let result = try await BatchExporter.exportDay(name: Naming.batchName(for: plan.date), batches: plan.lots, archives: archives, store: store,
+                                                               destination: plan.destination, conflict: conflict, progress: { value in
+                    Task { @MainActor in AppModel.shared.exportProgress = value }
+                })
+                // Chốt theo bản đã đem đi xuất: hồ sơ sửa trong lúc xuất vẫn được báo là đã đổi.
+                for lot in plan.lots { replace(try await store.markExported(lot.id, revision: lot.revision)) }
+                say("Đã xuất \(result.fileCount) file của ngày \(plan.title) vào \(plan.destination.lastPathComponent).")
+                if let backup = result.keptBackup {
+                    alert = AppAlert(title: "Bản xuất cũ chưa vào được Thùng rác", message: "Bản cũ vẫn được giữ tại:\n\(backup.path)")
+                }
+                NSWorkspace.shared.activateFileViewerSelecting([result.zip])
+            } catch SmartDocError.destinationExists {
+                prompt = ExportPrompt(title: "Đã có ngày \(plan.title) ở thư mục xuất",
+                                      message: "Thay bằng bản mới? Bản cũ sẽ được chuyển vào Thùng rác.",
+                                      confirm: "Thay thế") { [weak self] in self?.publishDay(plan, conflict: .replace) }
+            } catch let page as UnreadableDayPage {
+                if let lot = plan.lots.first(where: { $0.id == page.batchID }) {
+                    showUnreadableExport(lot, filename: page.filename, number: page.number, title: "Chưa xuất được ngày \(plan.title)")
+                } else { show(page) }
+            } catch { show(error) }
+        }
+    }
+
+    /// Thông báo của xuất ngày có thể chỉ tới lô khác trong cùng ngày.
+    private func canOpenExportTarget(_ batchID: UUID) -> Bool {
+        currentBatch?.id == batchID || selectedDay?.sources.contains { $0.id == .batch(batchID) } == true
+    }
+
+    /// Xuất lô và Tải lên Drive cùng mở hồ sơ cần sửa trước khi tạo hoặc gửi file.
+    func showBlockedBatch(_ batch: Batch, check: ExportCheck, title: String) {
+        // Giữ hồ sơ đang xem nếu nó có lỗi, rồi mới tìm theo thứ tự hiển thị trong danh sách.
+        let caseID = selectedCase.flatMap { check.casesToReview.contains($0) ? $0 : nil }
+            ?? batch.cases.last(where: { check.casesToReview.contains($0.id) })?.id
+        alert = AppAlert(title: title, message: check.blockers.joined(separator: "\n"),
+                         exportCase: caseID.map { (batch.id, $0) })
+    }
+
+    func openExportCase(batchID: UUID, caseID: UUID) {
+        guard canOpenExportTarget(batchID), let batch = batches.first(where: { $0.id == batchID }) else { return }
+        guard BatchExporter.check(batch).casesToReview.contains(caseID) else {
+            say("Hồ sơ này đã được xử lý. Hãy kiểm tra lại lô.", tone: .info)
+            return
+        }
+        searchText = ""
+        searchDocument = nil
+        let row = DocumentRow.record(batch: batchID, caseID: caseID)
+        selectDocumentRows([row])
+        viewedKind = .gcn
+        rowToReveal = row
+    }
+
+    /// Thông báo lỗi trang kèm đích mở. Tên file trong một lô là duy nhất vì lô trùng seri không qua được bước xuất.
+    func showUnreadableExport(_ batch: Batch, filename: String, number: Int, title: String? = nil) {
+        let error = SmartDocError.unreadableExportPage(filename, number)
+        var item = AppAlert(title: title ?? "Chưa xuất được lô \(batch.name)", message: error.localizedDescription)
+        for record in batch.cases {
+            guard let serial = record.serial else { continue }
+            for kind in DocumentKind.allCases where Naming.fileName(serial: serial, kind: kind) == filename {
+                let pages = record.pages(kind)
+                guard number > 0, number <= pages.count else { continue }
+                item.exportCase = (batch.id, record.id)
+                item.exportPage = (kind, number, pages[number - 1])
+            }
+        }
+        alert = item
+    }
+
+    /// Đọc lại từ kho: trang đã đổi thì không mở theo vị trí cũ. Người dùng đã sang lô khác thì ở nguyên đó.
+    /// `stillWanted` xem người dùng có đổi gì sau lúc bấm không, vì chờ kho có thể lâu: tìm kiếm hay nháp mới không được bị xóa.
+    func openExportAlert(_ item: AppAlert, stillWanted: () -> Bool = { true }) async {
+        guard stillWanted(), let target = item.exportCase else { return }
+        guard let page = item.exportPage else {
+            openExportCase(batchID: target.batchID, caseID: target.caseID)
+            return
+        }
+        guard canOpenExportTarget(target.batchID), let batch = try? await store.batch(target.batchID),
+              canOpenExportTarget(batch.id), stillWanted() else { return }
+        guard let pages = batch.cases.first(where: { $0.id == target.caseID })?.pages(page.kind),
+              pages.indices.contains(page.number - 1), pages[page.number - 1] == page.page else {
+            say("Trang đã thay đổi. Hãy kiểm tra lại lô.", tone: .info)
+            return
+        }
+        replace(batch)
+        searchText = ""
+        searchDocument = nil
+        let row = DocumentRow.record(batch: batch.id, caseID: target.caseID)
+        selectDocumentRows([row])
+        viewedKind = page.kind
+        rowToReveal = row
     }
 
     private func export(_ batch: Batch, conflict: ExportConflict) {
@@ -929,6 +1607,8 @@ final class AppModel: ObservableObject {
                 prompt = ExportPrompt(title: "Đã có lô \(batch.name) ở thư mục xuất",
                                       message: "Thay bằng bản mới? Bản cũ sẽ được chuyển vào Thùng rác.",
                                       confirm: "Thay thế") { [weak self] in self?.export(batch, conflict: .replace) }
+            } catch SmartDocError.unreadableExportPage(let filename, let number) {
+                showUnreadableExport(batch, filename: filename, number: number)
             } catch { show(error) }
         }
     }
@@ -937,6 +1617,7 @@ final class AppModel: ObservableObject {
 
     func open(_ urls: [URL]) {
         var scans: [URL] = []
+        var ignored: [String] = []
         for url in urls {
             var isDir: ObjCBool = false
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
@@ -944,11 +1625,18 @@ final class AppModel: ObservableObject {
                 openLot(url)
             } else if ["pdf", "jpg", "jpeg", "png", "heic", "tif", "tiff"].contains(url.pathExtension.lowercased()) {
                 scans.append(url)
+            } else {
+                ignored.append(url.lastPathComponent)
             }
         }
         if !scans.isEmpty {
             if currentBatch == nil, let batch = batches.first { selection = .batch(batch.id) }
             receive(files: scans)
+        }
+        // File loại khác không vào đâu cả: nói tên và loại nhận được, thay vì bỏ qua im lặng.
+        if let first = ignored.first {
+            let rest = ignored.count > 1 ? " và \(ignored.count - 1) file khác" : ""
+            say("Không mở được \(first)\(rest): chỉ nhận PDF, ảnh, ZIP hoặc thư mục.", tone: .info)
         }
     }
 
@@ -962,12 +1650,31 @@ final class AppModel: ObservableObject {
         if panel.runModal() == .OK { panel.urls.forEach(openLot) }
     }
 
-    func showAddScanPanel() {
+    var chooseScanFiles: (String) -> [URL] = { message in
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.pdf, .jpeg, .png, .heic, .tiff]
+        panel.message = message
         panel.prompt = "Thêm"
-        if panel.runModal() == .OK { receive(files: panel.urls) }
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    func showAddScanPanel() {
+        let files = chooseScanFiles("Chọn PDF hoặc ảnh cho lượt quét hiện tại.")
+        if !files.isEmpty { receive(files: files) }
+    }
+
+    func showDocumentFilePanel(batchID: UUID, caseID: UUID?, kind: DocumentKind) {
+        guard !updateInProgress, let batch = batches.first(where: { $0.id == batchID }) else { return }
+        let message: String
+        if let caseID {
+            guard let record = batch.cases.first(where: { $0.id == caseID }) else { return }
+            message = "Thêm PDF hoặc ảnh vào cuối phần \(kind.rawValue) của hồ sơ \(record.displayName) trong lô \(batch.name)."
+        } else {
+            message = "Chọn PDF hoặc ảnh \(kind.rawValue) để tạo một hồ sơ mới trong lô \(batch.name)."
+        }
+        let files = chooseScanFiles(message)
+        addDocumentFiles(files, batchID: batchID, caseID: caseID, kind: kind)
     }
 
     private func openLot(_ url: URL) {
@@ -983,12 +1690,13 @@ final class AppModel: ObservableObject {
                     return (url, url.lastPathComponent)
                 }.value
                 let report = try await Task.detached { try BatchValidator.validate(folder: folder) }.value
-                guard !report.cases.isEmpty else {
-                    alert = AppAlert(title: "Không có hồ sơ", message: "Trong \(name) không có file -GCN.pdf hoặc -GT.pdf.")
+                guard !report.cases.isEmpty || !report.otherFiles.isEmpty else {
+                    alert = AppAlert(title: "Không có hồ sơ", message: "Trong \(name) không có file PDF.")
                     return
                 }
                 lots.removeAll { $0.folder == folder }
                 lots.insert(OpenedLot(folder: folder, name: name, report: report, temporary: isZip), at: 0)
+                searchText = ""
                 selection = .report(folder)
                 selectedReportCase = nil
                 verifySerials(folder: folder, report: report)
@@ -1024,6 +1732,52 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Dữ liệu cũ
+
+    /// PDF mở lại dưới tên mới vẫn là tài liệu đang đọc, nên giữ trang. Chỉ dùng một lần, cho đúng file trong đúng lô:
+    /// lô khác có thể có PDF khác nội dung mà trùng tên.
+    private var pageAfterRepair: (file: URL, page: Int)?
+
+    func takePageAfterRepair(for url: URL) -> Int {
+        defer { pageAfterRepair = nil }
+        guard let pageAfterRepair, pageAfterRepair.file.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path else { return 0 }
+        return pageAfterRepair.page
+    }
+
+    /// Lô đã nhập đổi tên ngay trong thư viện. Lô mở từ ngoài được lưu một bản vào thư viện rồi mới đổi tên,
+    /// nên nơi mở không bị đụng tới, và lô đang mở được đóng để cùng một hồ sơ không hiện hai lần trong ngày.
+    /// `page` là trang đang xem của loại giấy tờ đang chọn.
+    func repairFileNames(of item: CaseReport, serial: Serial, page: Int = 0) async -> Bool {
+        guard !isBusy, !updateInProgress, let lot = currentLot, let source = selection else { return false }
+        let renames = item.fileRenames(serial: serial)
+        guard !renames.isEmpty else { return true }
+        // Cùng cờ với nhập dữ liệu: cập nhật app và nhập lô khác phải chờ tới khi đổi tên xong.
+        isImporting = true
+        importProgress = 0
+        defer { isImporting = false }
+        let saved: ImportedLot
+        do {
+            if case .imported(let id) = source {
+                saved = try await library.renameFiles(lotID: id, renames: renames)
+            } else {
+                saved = try await library.saveOpenedLot(folder: lot.folder, name: lot.name, renames: renames)
+            }
+        } catch {
+            await reloadLibrary()
+            show(error)
+            return false
+        }
+        await reloadLibrary()
+        let folder = await library.filesFolder(lotID: saved.id)
+        pageAfterRepair = (folder.appendingPathComponent(Naming.fileName(serial: serial, kind: reportKind)), page)
+        importedReports[saved.id] = nil
+        if !lot.isImported { close(lot: lot) }
+        searchText = ""
+        selection = .imported(saved.id)
+        selectedReportCase = serial.compact
+        prepareImportedLot(saved.id)
+        say(lot.isImported ? "Đã sửa tên \(renames.count) file." : "Đã lưu bản sửa vào Dữ liệu đã nhập. Bản gốc giữ nguyên.")
+        return true
+    }
 
     func reloadLibrary() async {
         let result = await library.loadAll()
@@ -1064,8 +1818,11 @@ final class AppModel: ObservableObject {
         }
         await reloadLibrary()
         report.lotIDs.forEach { importedReports[$0] = nil }
-        if let first = report.lotIDs.first { selection = .imported(first) }
-        prepareImportedLot()
+        if let first = report.lotIDs.first {
+            searchText = ""
+            selection = .imported(first)
+            prepareImportedLot(first)
+        }
         alert = AppAlert(title: Self.importTitle(report), message: Self.importSummary(report))
         return report
     }
@@ -1091,28 +1848,47 @@ final class AppModel: ObservableObject {
         return lines.joined(separator: "\n")
     }
 
-    private func prepareImportedLot() {
-        guard case .imported(let id) = selection, importedReports[id] == nil,
-              let lot = importedLots.first(where: { $0.id == id }) else { return }
+    func prepareImportedLot(_ id: UUID) {
+        guard importedReports[id] == nil, let lot = importedLots.first(where: { $0.id == id }),
+              loadingImports[id] != lot else { return }
+        loadingImports[id] = lot
+        importErrors[id] = nil
         let library = library
         Task {
+            defer { if loadingImports[id] == lot { loadingImports[id] = nil } }
             let folder = await library.filesFolder(lotID: id)
             do {
                 let report = try await Task.detached { try BatchValidator.validate(folder: folder) }.value
                 // Lô có thể vừa nhận thêm file trong lúc đọc.
-                guard importedLots.first(where: { $0.id == id })?.updatedAt == lot.updatedAt else { return }
+                guard importedLots.first(where: { $0.id == id }) == lot else { return }
                 importedReports[id] = OpenedLot(folder: folder, name: lot.name, report: report, temporary: false, isImported: true)
-            } catch { show(error) }
+            } catch {
+                guard importedLots.first(where: { $0.id == id }) == lot else { return }
+                importErrors[id] = error.localizedDescription
+            }
         }
+    }
+
+    func selectSearchResult(_ result: DocumentSearchResult) {
+        selection = result.source
+        selectedCase = result.caseID
+        selectedReportCase = result.reportID
+        if let kind = result.kind {
+            if result.caseID != nil { viewedKind = kind } else { reportKind = kind }
+        }
+        searchDocument = result
     }
 
     // MARK: Thông báo
 
-    func say(_ text: String) {
+    /// Câu dài ở lại lâu hơn để kịp đọc: khoảng 14 ký tự mỗi giây, từ 4 tới 10 giây.
+    func say(_ text: String, tone: NoticeTone = .done) {
         notice = text
+        noticeTone = tone
         noticeTask?.cancel()
+        let seconds = min(10, max(4, Double(text.count) / 14))
         noticeTask = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { notice = nil }
         }
     }

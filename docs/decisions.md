@@ -57,7 +57,7 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Bìa đổi thì bỏ tên đọc từ bìa cũ, giữ tên đã xác nhận | Tên tự đọc phụ thuộc bìa; tên người dùng nhập thì không |
 | Dùng lại GT bằng cách chép thành file riêng | Hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng; mỗi hồ sơ xuất GT riêng |
 | Dùng lại GT không hỏi lại, nhưng mở GT và ghi rõ nguồn | Một người nhiều GCN cần nhanh; gắn nhầm căn cước phải nhìn thấy được và bỏ được |
-| Năm lệnh chính nằm cố định ở cuối thanh bên, tách khỏi danh sách cuộn | Người dùng muốn thấy thẳng, không phải mở menu; danh sách dài không đẩy nút đi |
+| Sáu lệnh chính nằm ở góc trên bên phải, chỉ có biểu tượng, tên hiện khi rê chuột | Người dùng muốn thấy thẳng, không phải mở menu, và không mất chỗ ở thanh bên; không có chữ nên toolbar không tràn |
 | Kiểu nhãn `.titleAndIcon` đặt trong từng cột, không đặt trên `NavigationSplitView` | Đặt trên cả split view thì nút thu thanh bên của hệ thống hiện chữ, quá rộng và bị đẩy vào nút » |
 | Dữ liệu cũ chép vào thư viện riêng, không tham chiếu nguồn | Phải mở được khi nguồn đổi tên hoặc rút ổ; bản gốc không bị đụng |
 | Trùng xét theo tên lô, tên gốc và SHA-256, trong từng lô | Hai lô khác tên có thể chung một GT, mỗi lô phải mở được bản của mình |
@@ -79,3 +79,6 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Không có thư mục mặc định trong app | Chưa chọn thì không gửi đi đâu |
 | Cảnh báo mềm không chặn tải, chỉ hiện trong tiến trình và kết quả; lý do chặn thật vẫn chặn | Giữ một lần bấm mà không bỏ kiểm tra lô |
 | Thử lại lô đã đổi thì báo, không tự gửi bản mới | Nút chính là nơi chủ động gửi bản mới |
+| Một hàng ngày và một danh sách cho cả ngày, chỉ giữ ngày trên giao diện; ngày có nhiều lô có ô **Lô đang dùng**, thay cho đầu nhóm trước đây | Người dùng chốt (07/11/2026). Lô mới đã chỉ mang tên ngày, đuôi sáng/chiều chỉ còn ở dữ liệu cũ. Lô trên đĩa giữ nguyên, nên quét, xuất, xóa vẫn cần biết đúng một lô, và lô trống không có hàng để bấm |
+| Ngày hiện `dd.MM.yy`, tên lô mới và ZIP ngày cũng dạng đó | Người dùng chốt (07/11/2026). Lô cũ `4.11.26` giữ nguyên tên trên đĩa; app so theo ngày nên vẫn mở lại đúng lô hôm nay và không tạo lô trùng |
+| Sửa tên hồ sơ cũ ngay trong phần xem PDF; lô mở từ ngoài được lưu một bản vào Dữ liệu đã nhập, không sửa tại nơi mở | File gốc ở thư mục hoặc ZIP của người dùng không được đụng tới. Đổi tên bằng liên kết cứng rồi mới ghi manifest, nên dừng giữa chừng vẫn còn đúng một tên hợp lệ và nội dung không bị chép lại |

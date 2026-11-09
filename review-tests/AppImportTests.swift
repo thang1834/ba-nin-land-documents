@@ -260,7 +260,7 @@ private func tree(_ base: URL) throws -> URL {
         #expect(!model.isImporting)
     }
 
-    @MainActor @Test func scanningAndTemporaryLotsAreUnchanged() async throws {
+    @MainActor @Test func openedLotShowsLoosePDFsInPlaceAndReturnsToScanning() async throws {
         let model = try await prepare()
         let batch = try await model.store.createBatch(name: "lo-gia-dang-quet")
         await model.reload()
@@ -274,7 +274,9 @@ private func tree(_ base: URL) throws -> URL {
         let lot = try #require(model.currentLot)
         #expect(lot.temporary == false && !lot.isImported)
         #expect(lot.folder == source, "Mở lô đọc tại chỗ, không chép vào thư viện")
-        #expect(lot.looseFile(OpenedLot.looseID("tu do.pdf")) == nil, "Mở lô không đổi")
+        let hit = try #require(model.documentSearchResults(for: "tu do.pdf").first { $0.source == .report(source) })
+        model.selectSearchResult(hit)
+        #expect(lot.looseFile(model.selectedReportCase) == source.appendingPathComponent("tu do.pdf"))
         #expect(model.importedLots.count == imported)
         #expect(FileManager.default.fileExists(atPath: source.appendingPathComponent("tu do.pdf").path))
         model.close(lot: lot)
