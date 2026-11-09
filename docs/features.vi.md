@@ -1,6 +1,6 @@
 # Tính năng chính
 
-SmartDoc Scanner 1.0.60 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+SmartDoc Scanner 1.0.61 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
 
 ## Quét
 
