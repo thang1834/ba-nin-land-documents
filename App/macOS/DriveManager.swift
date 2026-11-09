@@ -35,6 +35,8 @@ final class DriveManager: NSObject, ObservableObject {
         /// Thư mục của lượt đang thử lại, thay cho thư mục đã nhớ.
         var folderID: String?
         var folderAccount: String?
+        /// Lượt này đã tự mở đăng nhập lại một lần. Phiên hết hạn lần nữa thì dừng và báo, không mở mãi.
+        var signedInAgain = false
     }
 
     enum UploadPhase: Equatable {
@@ -51,6 +53,13 @@ final class DriveManager: NSObject, ObservableObject {
         let plan: DriveUploadPlan
         /// Cảnh báo mềm của lô, không chặn việc tải.
         let warnings: [String]
+        /// Lô đổi hoặc mất trong lúc gửi: bản trên Drive không phải bản hiện tại.
+        var stale: DriveUploadProblem?
+
+        /// Câu báo xong khi không còn gì phải xem. Nil thì phải mở bảng kết quả.
+        var doneLine: String? {
+            warnings.isEmpty && stale == nil ? report.doneLine(folder: plan.destination.name) : nil
+        }
     }
 
     /// Đang cần người dùng chọn thư mục. `lot` nil là chỉ đổi thư mục, không gửi gì.
@@ -74,7 +83,14 @@ final class DriveManager: NSObject, ObservableObject {
     @Published var account: String? = UserDefaults.standard.string(forKey: "driveAccount")
     @Published var isUploading = false { didSet { AppModel.shared.uploadInProgress = isUploading } }
     @Published var progress: UploadProgress?
+    /// Kết quả lượt vừa xong. Bảng kết quả đọc qua `resultSheet`.
     @Published var result: Result?
+    /// Bảng kết quả chỉ mở khi có việc phải xem: trùng tên, lỗi, cảnh báo, lô đổi trong lúc gửi.
+    /// Xong trọn vẹn thì đã báo một dòng, không bắt bấm Đóng.
+    var resultSheet: Result? {
+        get { result?.doneLine == nil ? result : nil }
+        set { result = newValue }
+    }
     /// Đang chờ người dùng đăng nhập Google trong trình duyệt (tối đa 5 phút).
     @Published private(set) var isSigningIn = false
 
@@ -154,8 +170,39 @@ final class DriveManager: NSObject, ObservableObject {
         folderID = destination.id
         UserDefaults.standard.set(destination.account, forKey: "driveFolderAccount")
         UserDefaults.standard.set(destination.name, forKey: "driveFolderName")
-        objectWillChange.send()
+        var list = recents
+        list.note(destination)
+        recents = list
     }
+
+    /// Thư mục đã chọn hoặc đã tải vào, riêng từng tài khoản. Chỉ là lối tắt trong menu, không cấp quyền gì.
+    private var recents: DriveRecentFolders {
+        get { DriveRecentFolders(data: UserDefaults.standard.data(forKey: "driveRecentFolders")) }
+        set {
+            UserDefaults.standard.set(newValue.data, forKey: "driveRecentFolders")
+            objectWillChange.send()
+        }
+    }
+
+    private func forget(_ folderID: String, account: String) {
+        var list = recents
+        list.remove(id: folderID, account: account)
+        if list != recents { recents = list }
+    }
+
+    /// Menu cạnh nút: thư mục vừa dùng của đúng tài khoản đang đăng nhập, mới nhất trước.
+    /// Thư mục đang dùng luôn có mặt nếu biết tên.
+    var folderChoices: [DriveDestination] {
+        let account = backend.account()
+        var list = recents.list(for: account)
+        if let id = chosenFolderID, let name = folderName, !list.contains(where: { $0.id == id }) {
+            list.insert(DriveDestination(id: id, name: name, account: account ?? folderAccount ?? ""), at: 0)
+        }
+        return list
+    }
+
+    /// Tên mục mở Google Picker trong menu cạnh nút.
+    var pickFolderTitle: String { chosenFolderID == nil ? "Chọn thư mục Drive…" : "Chọn thư mục khác…" }
 
     /// Mặc định là quyền tối thiểu. Đổi mức quyền phải đăng nhập lại.
     var access: DriveAccess {
@@ -308,7 +355,7 @@ final class DriveManager: NSObject, ObservableObject {
                 case (nil, nil, let problem?):
                     // Thư mục chọn lúc đăng nhập không dùng được: nói rõ, không để người dùng tưởng đã chọn xong.
                     AppModel.shared.alert = AppAlert(title: "Chưa chọn được thư mục Drive",
-                                                     message: "\(problem)\n\nBấm mũi tên cạnh nút Tải lên Drive → Chọn thư mục Drive… để chọn lại.")
+                                                     message: "\(problem)\n\nBấm mũi tên cạnh nút Tải lên Drive → \(pickFolderTitle) để chọn lại.")
                 case (nil, nil, nil):
                     break
                 }
@@ -396,7 +443,17 @@ final class DriveManager: NSObject, ObservableObject {
         run(lot, folderID: folderID, account: account)
     }
 
-    /// Menu cạnh nút: chỉ đổi thư mục, không gửi gì.
+    /// Menu cạnh nút: quay lại một thư mục vừa dùng bằng một lần bấm. Không mở trình duyệt, không gửi gì;
+    /// lượt tải sau vẫn kiểm lại thư mục như mọi lần.
+    func use(_ folder: DriveDestination) {
+        guard draft == nil, !isUploading, !isSigningIn, folder.id != chosenFolderID else { return }
+        // Chỉ nhận thư mục trong danh sách của đúng tài khoản đang đăng nhập.
+        guard recents.list(for: backend.account()).contains(folder) else { return }
+        remember(folder)
+        AppModel.shared.say("Sẽ tải vào \(folder.name).")
+    }
+
+    /// Menu cạnh nút: chọn thư mục mới trong trình duyệt, không gửi gì.
     func changeFolder() {
         guard draft == nil, !isUploading else { return }
         guard backend.isConfigured() else {
@@ -427,7 +484,7 @@ final class DriveManager: NSObject, ObservableObject {
                     run(lot, folderID: chosen.id, account: current.account, verified: chosen)
                 } else {
                     remember(chosen)
-                    AppModel.shared.say("Lần sau sẽ tải vào \(chosen.name).")
+                    AppModel.shared.say("Sẽ tải vào \(chosen.name).")
                 }
             } catch {
                 guard currentPick == pick, draft?.id == current.id else { return }
@@ -478,10 +535,14 @@ final class DriveManager: NSObject, ObservableObject {
             let model = AppModel.shared
             do {
                 var destination = verified
+                // Vừa chọn trong trình duyệt: nhớ ngay, để lượt này có dừng giữa chừng cũng không phải chọn lại.
+                if let verified { remember(verified) }
                 if destination == nil {
                     do {
                         destination = try await backend.verify(folderID, account)
                     } catch where Self.needsNewFolder(error) {
+                        // Thư mục không còn dùng được thì thôi mời trong menu. Sai tài khoản không phải lỗi của thư mục.
+                        if case DriveError.accountMismatch = error {} else { forget(folderID, account: account) }
                         draft = UploadDraft(lot: lot, account: account, message: error.localizedDescription)
                         return
                     }
@@ -518,14 +579,19 @@ final class DriveManager: NSObject, ObservableObject {
                     Task { @MainActor in DriveManager.shared.progress = value }
                 }
                 // Lô đổi trong lúc gửi thì bản trên Drive chưa phải bản hiện tại.
-                if report.isComplete, plan.problem(batch: model.batches.first { $0.id == lot.id }) == nil {
-                    model.noteUploaded(plan.batchID, revision: plan.revision)
-                }
-                result = Result(report: report, batchID: plan.batchID, plan: plan, warnings: notes)
+                let stale = plan.problem(batch: model.batches.first { $0.id == lot.id })
+                if report.isComplete, stale == nil { model.noteUploaded(plan.batchID, revision: plan.revision) }
+                let outcome = Result(report: report, batchID: plan.batchID, plan: plan, warnings: notes, stale: stale)
+                result = outcome
+                // Xong trọn vẹn thì chỉ báo một dòng. Còn trùng tên, lỗi hay cảnh báo thì bảng kết quả mới mở.
+                if let line = outcome.doneLine { model.say(line) }
             } catch is CancellationError {
                 model.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")
             } catch let problem as DriveUploadProblem {
                 model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
+            } catch DriveError.needsSignIn where !lot.signedInAgain && !Task.isCancelled {
+                // Đã bấm Dừng hay Đăng xuất thì không tự mở đăng nhập.
+                signInAgain(for: lot)
             } catch { handle(error) }
         }
     }
@@ -546,6 +612,16 @@ final class DriveManager: NSObject, ObservableObject {
         guard let batch else { return }
         proceed(LockedLot(id: batch.id, name: batch.name, revision: plan.revision, folderID: plan.destination.id,
                           folderAccount: plan.destination.account))
+    }
+
+    /// Phiên hết hạn ngay sau khi bấm Tải lên Drive: mở đăng nhập luôn rồi đi tiếp đúng lô đã chốt, như khi bấm
+    /// lúc chưa đăng nhập. Không dừng ở thông báo bắt bấm Đóng rồi bấm Tải lên Drive lần nữa.
+    private func signInAgain(for lot: LockedLot) {
+        signOut()
+        var lot = lot
+        lot.signedInAgain = true
+        AppModel.shared.say("Phiên Google đã hết, cần đăng nhập lại.", tone: .info)
+        beginSignIn(for: lot)
     }
 
     private func handle(_ error: Error) {
@@ -652,6 +728,9 @@ struct DriveResultSheet: View {
                     .monospacedDigit()
                 ForEach(drive.result?.warnings ?? [], id: \.self) { note in
                     Label(note, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                if let stale = drive.result?.stale {
+                    Label(stale.localizedDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
                 if !problems.isEmpty {
                     List(problems, id: \.0) { item in

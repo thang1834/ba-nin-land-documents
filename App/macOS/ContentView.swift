@@ -186,7 +186,7 @@ struct ContentView: View {
         }
         .sheet(item: $updater.sheet) { _ in UpdateSheet() }
         .sheet(item: $drive.draft) { _ in DriveUploadSheet() }
-        .sheet(item: $drive.result) { _ in DriveResultSheet() }
+        .sheet(item: $drive.resultSheet) { _ in DriveResultSheet() }
         .overlay {
             if model.isExporting {
                 VStack(spacing: 10) {
@@ -247,17 +247,26 @@ struct MainActions: View {
             .help(title)
     }
 
-    /// Bấm là tải ngay; mũi tên để đổi thư mục trước khi gửi.
+    /// Bấm là tải ngay; mũi tên để đổi thư mục trước khi gửi. Thư mục đang dùng có dấu tích, thư mục vừa dùng
+    /// đổi bằng một lần bấm, chỉ thư mục mới mới phải chọn trong trình duyệt.
     private var uploadAction: some View {
-        Menu {
-            if let name = drive.folderName { Text("Đang dùng: \(name)") }
-            Button(drive.chosenFolderID == nil ? "Chọn thư mục Drive…" : "Đổi thư mục Drive…") { drive.changeFolder() }
+        let folders = drive.folderChoices
+        let current = drive.chosenFolderID
+        return Menu {
+            ForEach(folders, id: \.id) { folder in
+                Toggle(folder.name, isOn: Binding(get: { folder.id == current }, set: { _ in drive.use(folder) }))
+            }
+            if !folders.isEmpty { Divider() }
+            Button(drive.pickFolderTitle) { drive.changeFolder() }
         } label: {
             Label("Tải lên Drive", systemImage: "icloud.and.arrow.up")
         } primaryAction: {
             drive.requestUpload()
         }
         .help("Tải lên Drive")
+        // Nút tách đôi dựng menu ở lần mở đầu rồi giữ nguyên: danh sách đổi thì dựng nút mới, để dấu tích và
+        // thư mục vừa dùng luôn đúng với hiện tại.
+        .id(folders.map { "\($0.id)\n\($0.name)" } + [current ?? ""])
     }
 
     var body: some View {
@@ -486,6 +495,7 @@ struct ScanBanner: View {
     @State private var showPhoneLink = false
     /// Bản quét chưa lưu đang được hỏi bỏ: chốt đúng bản lúc bấm, vì hàng đợi có thể đổi trong lúc hộp hỏi mở.
     @State private var discarding: UUID?
+    @State private var showScanTips = false
 
     /// Phần chi tiết đang có nút Xác nhận là nút mặc định (tên chờ xác nhận). Nút chụp nhường phím Enter, để một cửa
     /// sổ không có hai nút mặc định cùng lúc và Enter không mở camera khi đang đối chiếu tên.
@@ -678,6 +688,13 @@ struct ScanBanner: View {
                     ProgressView().controlSize(.small)
                     Text("Đang chờ bản quét từ iPhone").font(.callout).foregroundStyle(.secondary)
                     Button("Hủy chờ") { model.cancelWaiting() }.buttonStyle(.link).font(.callout)
+                    // Máy quét trên iPhone là của Apple: nó không nhận ra giấy thì app không biết và không có gì trả về.
+                    // Cách xử lý nằm sau một dấu hỏi, không thành dòng chữ thường trực.
+                    Button { showScanTips.toggle() } label: { Label("iPhone không nhận ra giấy?", systemImage: "questionmark.circle") }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("iPhone không tự nhận ra giấy? Bấm để xem cách xử lý.")
+                        .popover(isPresented: $showScanTips, arrowEdge: .bottom) { ScanTips() }
                 }
             } else if model.isReceiving {
                 HStack(spacing: 8) {
@@ -704,6 +721,28 @@ struct ScanBanner: View {
     private var discardMessage: String {
         guard let item = model.failedScans.first(where: { $0.id == discarding }) else { return "" }
         return "\(item.pages.count) trang \(item.target.kind.rawValue) này chỉ còn trong bộ nhớ, chưa nằm trong lô nào. Bỏ rồi không lấy lại được."
+    }
+}
+
+/// Việc làm được ngay khi màn hình quét của iPhone (Scan Documents của Apple) không tự nhận ra tờ giấy. Nhật ký thật cho
+/// thấy ca hay gặp: iPhone đang gắn trên giá ở xa, tờ giấy quá nhỏ trong khung nên máy quét không bắt được.
+struct ScanTips: View {
+    private func tip(_ symbol: String, _ text: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("iPhone không tự nhận ra giấy?").font(.headline)
+            tip("hand.tap", "Bấm nút chụp trên iPhone, kéo bốn góc vào mép giấy, chọn Giữ bản quét rồi Lưu.")
+            tip("arrow.up.left.and.arrow.down.right", "Đưa iPhone lại gần để tờ giấy chiếm phần lớn khung, trên nền khác màu giấy và không chói.")
+            tip("camera.viewfinder", "iPhone đang gắn trên giá: dùng Camera trên bàn hoặc mã QR, hai cách này do app tự tìm mép giấy.")
+            tip("photo", "Giữ Option khi bấm nút Quét để chọn Take Photo: ảnh nét hơn, app tự cắt.")
+        }
+        .padding(14)
+        .frame(width: 340)
     }
 }
 

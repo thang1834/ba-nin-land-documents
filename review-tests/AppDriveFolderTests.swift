@@ -139,7 +139,12 @@ private struct Boom: Error {}
         drive.backend = fake.backend
         drive.draft = nil
         drive.result = nil
+        // Xóa hẳn rồi mới đặt: tên thư mục và danh sách vừa dùng nằm trong UserDefaults, test trước (kể cả lần chạy
+        // trước) không được để lại gì cho test sau.
+        drive.folderID = ""
         drive.folderID = chosen ?? ""
+        UserDefaults.standard.removeObject(forKey: "driveRecentFolders")
+        AppModel.shared.notice = nil
         return drive
     }
 
@@ -165,6 +170,8 @@ private struct Boom: Error {}
         #expect(fake.sent.first?.keys.sorted() == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
         #expect(drive.draft == nil, "Không có bước bấm thứ hai")
         #expect(model.prompt == nil && model.alert == nil)
+        #expect(drive.resultSheet == nil, "Xong trọn vẹn thì không mở bảng phải bấm Đóng")
+        #expect(model.notice == "Đã tải 2 file lên Thư mục cũ.")
 
         try await settle { model.batches.first { $0.id == batchID }?.isUploaded == true }
         let batch = try #require(model.batches.first { $0.id == batchID })
@@ -348,6 +355,8 @@ private struct Boom: Error {}
         try await settle { drive.result != nil && !drive.isUploading }
         #expect(fake.uploads.count == 1)
         #expect(drive.result?.warnings == ["1 hồ sơ chưa có GT."])
+        #expect(drive.resultSheet != nil, "Có cảnh báo thì bảng kết quả vẫn mở")
+        #expect(model.notice == nil, "Không báo xong khi còn điều phải đọc")
         drive.result = nil
     }
 
@@ -416,6 +425,8 @@ private struct Boom: Error {}
         try await Task.sleep(for: .milliseconds(50))
         #expect(model.batches.first { $0.id == batchID }?.isUploaded == false)
         #expect(model.batches.first { $0.id == batchID }?.uploadedRevision == nil)
+        #expect(drive.result?.stale == .batchChanged)
+        #expect(drive.resultSheet != nil && model.notice == nil, "Bản trên Drive đã cũ: không báo xong, mở bảng nói lý do")
         drive.result = nil
     }
 
@@ -429,6 +440,7 @@ private struct Boom: Error {}
         try await oneClick(drive)
         try await Task.sleep(for: .milliseconds(50))
         #expect(model.batches.first { $0.id == firstID }?.isUploaded == false)
+        #expect(drive.resultSheet != nil && model.notice == nil, "Có lỗi thì bảng kết quả vẫn mở")
 
         _ = try await validBatch()
         drive.folderID = "F_CAI_DAT_KHAC"
@@ -613,6 +625,204 @@ private struct Boom: Error {}
         #expect(fake.verified.isEmpty)
         #expect(fake.uploads.count == 1)
         drive.cancelDraft()
+    }
+
+    // MARK: Ít bước hơn
+
+    @MainActor @Test func filesAlreadyOnDriveAreMentionedInTheOneLine() async throws {
+        let (model, _, _) = try await validBatch()
+        let fake = Fake(.success(folder("F_CU", "Tam Kiệu")))
+        var report = UploadReport()
+        report.folderName = "Tam Kiệu"
+        report.outcomes["AB 123456-GCN.pdf"] = .uploaded
+        report.outcomes["AB 123456-GT.pdf"] = .alreadyThere
+        fake.report = report
+        let drive = connect(fake)
+        try await oneClick(drive)
+        #expect(drive.resultSheet == nil)
+        #expect(model.notice == "Đã tải 1 file lên Tam Kiệu, 1 file đã có sẵn.")
+        #expect(model.alert == nil)
+        drive.result = nil
+    }
+
+    /// Trùng tên khác nội dung là việc phải xem: bảng kết quả mở như trước, không báo xong.
+    @MainActor @Test func aNameConflictStillOpensTheResultSheet() async throws {
+        let (model, batchID, _) = try await validBatch()
+        let fake = Fake(.success(folder("F_CU", "Tam Kiệu")))
+        var report = UploadReport()
+        report.outcomes["AB 123456-GCN.pdf"] = .uploaded
+        report.outcomes["AB 123456-GT.pdf"] = .conflict
+        fake.report = report
+        let drive = connect(fake)
+        try await oneClick(drive)
+        #expect(drive.resultSheet != nil)
+        #expect(model.notice == nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.batches.first { $0.id == batchID }?.isUploaded == false)
+        // Bấm Đóng: sheet ghi nil qua binding.
+        drive.resultSheet = nil
+        #expect(drive.result == nil)
+    }
+
+    /// Quay lại thư mục đã dùng: một lần bấm trong menu, không trình duyệt, không gửi gì, lượt sau vẫn kiểm thư mục.
+    @MainActor @Test func aRecentFolderIsOneClickAwayWithoutTheBrowser() async throws {
+        _ = try await validBatch()
+        let fake = Fake(.success(folder("F_TAM_KIEU", "Tam Kiệu")))
+        let drive = connect(fake, chosen: "F_TAM_KIEU")
+        #expect(drive.folderChoices.isEmpty, "Thư mục chưa kiểm lần nào thì chưa có tên để mời")
+        try await oneClick(drive)
+        drive.result = nil
+        #expect(drive.folderChoices.map(\.name) == ["Tam Kiệu"])
+
+        fake.pickResult = .success(folder("F_YEN_PHONG", "Yên Phong"))
+        drive.changeFolder()
+        try await settle { drive.draft == nil && drive.chosenFolderID == "F_YEN_PHONG" }
+        #expect(drive.folderChoices.map(\.name) == ["Yên Phong", "Tam Kiệu"], "Mới nhất trước, thư mục đang dùng ở đầu")
+
+        let old = try #require(drive.folderChoices.last)
+        drive.use(old)
+        #expect(drive.chosenFolderID == "F_TAM_KIEU" && drive.folderName == "Tam Kiệu")
+        #expect(drive.folderChoices.map(\.name) == ["Tam Kiệu", "Yên Phong"])
+        #expect(fake.picks == 1 && fake.signIns == 0, "Không mở trình duyệt")
+        #expect(fake.uploads.count == 1 && drive.draft == nil && !drive.isUploading, "Đổi thư mục không gửi gì")
+
+        fake.verified = []
+        try await oneClick(drive)
+        #expect(fake.verified == ["F_TAM_KIEU"], "Lượt tải vẫn kiểm lại thư mục")
+        #expect(fake.uploads.last?.destination.id == "F_TAM_KIEU")
+        #expect(drive.folderChoices.map(\.id) == ["F_TAM_KIEU", "F_YEN_PHONG"], "Không có dòng trùng")
+        drive.result = nil
+    }
+
+    /// Thư mục trong danh sách không còn dùng được: hỏi lại như trước và thôi mời nó. Sai tài khoản thì giữ.
+    @MainActor @Test(arguments: [(DriveError.folderNotFound, false), (.noWriteAccess, false), (.notAFolder, false),
+                                 (.accountMismatch("khac@example.com"), true)])
+    func aRecentFolderThatFailsTheCheckAsksAgainAndIsDropped(error: DriveError, kept: Bool) async throws {
+        _ = try await validBatch()
+        let fake = Fake(.success(folder("F_A", "A")))
+        let drive = connect(fake, chosen: "F_A")
+        try await oneClick(drive)
+        drive.result = nil
+        fake.pickResult = .success(folder("F_B", "B"))
+        drive.changeFolder()
+        try await settle { drive.draft == nil && drive.chosenFolderID == "F_B" }
+        let a = try #require(drive.folderChoices.last)
+        drive.use(a)
+        #expect(drive.chosenFolderID == "F_A")
+
+        fake.verifyResult = .failure(error)
+        drive.requestUpload()
+        try await settle { drive.draft != nil && !drive.isUploading }
+        #expect(drive.draft?.status == .needsFolder)
+        #expect(drive.draft?.message == error.localizedDescription)
+        #expect(fake.picks == 1, "Không tự mở trình duyệt khi chưa thấy lý do")
+        #expect(fake.uploads.count == 1)
+        drive.cancelDraft()
+
+        let b = try #require(drive.folderChoices.first { $0.id == "F_B" })
+        drive.use(b)
+        #expect(drive.folderChoices.map(\.id) == (kept ? ["F_B", "F_A"] : ["F_B"]))
+    }
+
+    /// Thư mục nhớ theo tài khoản: người đăng nhập sau không thấy và không chuyển sang được thư mục của người trước.
+    @MainActor @Test func recentFoldersOfOneAccountAreNeverOfferedToAnother() async throws {
+        _ = try await validBatch()
+        let fake = Fake(.success(folder("F_A", "Của A")))
+        let drive = connect(fake, chosen: "F_A")
+        try await oneClick(drive)
+        drive.result = nil
+        fake.pickResult = .success(folder("F_A2", "Cũng của A"))
+        drive.changeFolder()
+        try await settle { drive.draft == nil && drive.chosenFolderID == "F_A2" }
+        let mine = drive.folderChoices
+        #expect(mine.map(\.id) == ["F_A2", "F_A"])
+
+        fake.account = "b@example.com"
+        #expect(drive.folderChoices.isEmpty)
+        drive.use(mine[1])
+        #expect(drive.chosenFolderID == nil, "Gọi thẳng cũng không chuyển sang thư mục của A")
+        #expect(drive.folderChoices.isEmpty)
+
+        // Chưa đăng nhập: chỉ còn thư mục đang dùng, không đổi sang thư mục khác được.
+        fake.account = nil
+        drive.use(mine[1])
+        #expect(drive.chosenFolderID == "F_A2")
+
+        fake.account = account
+        #expect(drive.folderChoices.map(\.id) == ["F_A2", "F_A"])
+    }
+
+    /// Thư mục vừa chọn trong trình duyệt được nhớ ngay: lượt tải dừng giữa chừng cũng không phải chọn lại.
+    @MainActor @Test func aFolderPickedForALotThatThenChangedIsStillRemembered() async throws {
+        let (model, batchID, caseID) = try await validBatch()
+        let fake = Fake(.failure(Boom()))
+        let drive = connect(fake, chosen: nil)
+        drive.requestUpload()
+        try await settle { fake.isPicking }
+        _ = try await model.store.setSerial(batchID: batchID, caseID: caseID, serial: Serial("CD 654321"), status: .confirmed)
+        await model.reload()
+        fake.finishPick(.success(folder("F_MOI", "Mới")))
+        try await settle { model.alert != nil && !drive.isUploading }
+        #expect(model.alert?.message == DriveUploadProblem.batchChanged.localizedDescription)
+        #expect(fake.uploads.isEmpty)
+        #expect(drive.chosenFolderID == "F_MOI" && drive.folderName == "Mới")
+        #expect(drive.folderChoices.map(\.id) == ["F_MOI"])
+        model.alert = nil
+    }
+
+    /// Phiên hết hạn ngay sau khi bấm: mở đăng nhập luôn rồi đi tiếp đúng lô đã chốt, không bắt bấm Đóng rồi bấm lại.
+    @MainActor @Test func anExpiredSessionGoesStraightToSignInAndContinuesTheSameLot() async throws {
+        let (model, firstID, _) = try await validBatch()
+        let fake = Fake(.failure(DriveError.needsSignIn))
+        let drive = connect(fake)
+        drive.requestUpload()
+        try await settle { fake.isSigningIn && !drive.isUploading }
+        #expect(fake.cleared == 1, "Phiên cũ bị xóa trước khi đăng nhập lại")
+        #expect(model.alert == nil, "Không có thông báo phải bấm Đóng")
+        #expect(model.notice == "Phiên Google đã hết, cần đăng nhập lại.")
+        #expect(drive.isSigningIn && fake.uploads.isEmpty)
+
+        _ = try await validBatch()
+        #expect(model.currentBatch?.id != firstID)
+        fake.finishSignIn(.success(.init(account: account, folder: folder("F_DANG_NHAP", "Chọn lúc đăng nhập"))))
+        try await settle { drive.result != nil && !drive.isUploading }
+        #expect(fake.signIns == 1)
+        #expect(fake.uploads.count == 1 && fake.uploads.first?.batchID == firstID, "Vẫn là lô lúc bấm")
+        #expect(fake.uploads.first?.destination.id == "F_DANG_NHAP")
+        #expect(model.alert == nil)
+        drive.result = nil
+    }
+
+    /// Đăng nhập lại rồi mà phiên vẫn bị từ chối: dừng và báo như trước, không mở trình duyệt lần nữa.
+    @MainActor @Test func aSessionRefusedTwiceStopsWithTheNotice() async throws {
+        let (model, batchID, _) = try await validBatch()
+        let fake = Fake(.failure(DriveError.needsSignIn))
+        fake.uploadError = DriveError.needsSignIn
+        let drive = connect(fake)
+        drive.requestUpload()
+        try await settle { fake.isSigningIn && !drive.isUploading }
+        fake.finishSignIn(.success(.init(account: account, folder: folder("F_DANG_NHAP", "Chọn lúc đăng nhập"))))
+        try await settle { model.alert != nil && !drive.isUploading }
+        #expect(model.alert?.title == "Cần đăng nhập lại Google")
+        #expect(fake.signIns == 1 && !drive.isSigningIn, "Chỉ tự đăng nhập lại một lần cho mỗi lần bấm")
+        #expect(fake.cleared == 2)
+        #expect(drive.result == nil)
+        #expect(model.batches.first { $0.id == batchID }?.isUploaded == false)
+        model.alert = nil
+    }
+
+    /// Hủy lúc đang chờ đăng nhập lại là dừng hẳn: không gửi gì, không báo lỗi.
+    @MainActor @Test func cancellingTheSignInAfterAnExpiredSessionSendsNothing() async throws {
+        let (model, _, _) = try await validBatch()
+        let fake = Fake(.failure(DriveError.needsSignIn))
+        let drive = connect(fake)
+        drive.requestUpload()
+        try await settle { fake.isSigningIn && !drive.isUploading }
+        drive.cancelSignIn()
+        fake.finishSignIn(.success(.init(account: account, folder: folder("F_MUON", "Đến muộn"))))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!drive.isSigningIn && !drive.isUploading && drive.draft == nil)
+        #expect(fake.uploads.isEmpty && model.alert == nil)
     }
 
     @MainActor @Test func cachedFilesStayInsideTheLot() async throws {
