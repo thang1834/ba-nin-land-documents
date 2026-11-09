@@ -67,6 +67,30 @@ def _phien_ocr(dd, ma, don_vi, lan_chay, trang_thai, bao_cao=(), tong_ket=True):
     return td
 
 
+def _phan_loai_xlsx(path):
+    """PHAN_LOAI_DAT.xlsx giả: tiêu đề dòng 2; có chủ Ở 20 / NN 50; cần quy chủ Ở 10 (2 có Thông tin chủ, 1 "#N/A", 1 "Vắng chủ"),
+    NN 10 (1 có Tên chủ trong file), UBND 10 (3 "UBND"), Khác 10 (6 có Thông tin chủ) → 110 thửa, 70 có chủ, 40 cần quy chủ, 12 đã quy chủ
+    trong file (+1 N_1 từ nhật ký, O_2 xóa Tên chủ nhưng còn Thông tin chủ)."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+
+    def sheet(ten, tien_to, n, chu=()):
+        ws = wb.create_sheet(ten)
+        ws.append(['', 'Thửa đất'])
+        ws.append(['STT', 'Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ'])
+        for i in range(1, n + 1):
+            tt, tc = dict(chu).get(i, ('', ''))
+            ws.append([i, f'{tien_to}_{i}', tt, tc])
+    sheet('TỔNG HỢP', 'T', 3)
+    sheet('Đất ở - Có chủ', 'OC', 20)
+    sheet('NN - Có chủ', 'NC', 50)
+    sheet('Đất ở - Chưa có chủ', 'O', 10, {1: ('Nguyễn A', ''), 2: ('Trần B', 'Trần B'), 3: ('#N/A', ''), 4: ('Vắng chủ', '')})
+    sheet('NN - Chưa có chủ', 'N', 10, {5: ('', 'Phạm D')})
+    sheet('Đất UBND', 'U', 10, {1: ('UBND', ''), 2: ('UBND', ''), 3: ('đường', '')})
+    sheet('Đất khác', 'K', 10, {i: ('Miếu', '') for i in range(1, 7)})
+    wb.save(path)
+
+
 def _dia_ban_gia(cfg, root):
     dd = TD.duong_dan('t/p', root)
     (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn']}, ensure_ascii=False), encoding='utf-8')
@@ -83,7 +107,10 @@ def _dia_ban_gia(cfg, root):
     _phien_ocr(dd, 'ocr_dang_chay', 'Tứ Sơn', [('2026-11-06T08:00:00', 1)], None, tong_ket=False)   # chưa có tong_ket: đang chạy
     pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI']
     pl.mkdir(parents=True)
-    (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'x')
+    _phan_loai_xlsx(pl / cfg.PHAN_LOAI_FILE)
+    import quy_chu                                                       # quy chủ trên bản đồ chưa ghi file: nhật ký phủ lên
+    quy_chu.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], [{'Mã tờ-thửa': 'N_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Lê Văn C'},
+                                               {'Mã tờ-thửa': 'O_2', 'Cột': 'Tên chủ', 'Cũ': 'Trần B', 'Mới': ''}])
     (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100, 'ubnd': 10},
                                                    'buoc': {'phan_loai': {'Đất ở': {'tong': 30, 'co_chu': 20, 'chua_co_chu': 10},
                                                                           'Đất nông nghiệp': {'tong': 60, 'co_chu': 50, 'chua_co_chu': 10},
@@ -159,7 +186,14 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     t = kq['tong']
     assert kq['dia_ban'] == 't/p' and kq['co_du_lieu'] and kq['ten']
     assert (t['thua_buoc1'], t['ho_so'], t['da_ocr'], t['dong'], t['da_kiem'], t['chua_kiem'], t['loai_bo']) == (110, 6, 6, 7, 4, 2, 1)
-    assert (t['b1_co_chu'], t['b1_can_quy_chu']) == (70, 40)
+    assert (t['b1_co_chu'], t['b1_can_quy_chu'], t['b1_da_quy_chu']) == (70, 40, 13)
+    # phân loại chi tiết từ file Bước 1 + nhật ký quy chủ (09/11/2026): cần quy chủ = chưa có chủ + UBND + khác; đã quy chủ = có tên ở
+    # Thông tin chủ / Tên chủ (nhật ký mới hơn file: N_1 thêm, O_2 xóa Tên chủ nhưng Thông tin chủ còn), #N/A / Vắng chủ không tính
+    pl = kq['phan_loai']
+    assert [(r['nhom'], r['so_thua'], r['co_chu'], r['can_quy_chu'], r['da_quy_chu']) for r in pl['nhom']] == \
+        [('Đất ở', 30, 20, 10, 2), ('Đất nông nghiệp', 60, 50, 10, 2), ('Đất UBND', 10, 0, 10, 3), ('Đất khác', 10, 0, 10, 6)]
+    assert pl['tong'] == {'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40, 'da_quy_chu': 13}
+    assert TD.dem_phan_loai(tmp_path / 'khong_co.xlsx') is None
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
@@ -200,6 +234,7 @@ def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     assert f == TD.thu_muc_moc(dd) / 'moc_2026-11-02.json'
     d = json.loads(f.read_text(encoding='utf-8'))
     assert d['tong']['da_kiem'] == 4 and d['tong']['da_thu_gcn'] == 1 and d['tong']['ngoai_da_thu_gcn'] == 1
+    assert d['tong']['b1_da_quy_chu'] == 13                                              # mốc theo dõi quy chủ (09/11/2026)
     assert d['thon']['An Đức']['chua_kiem'] == 2 and d['luc']
     # ngày sau: đã kiểm tăng; cùng ngày ghi đè; file hỏng bỏ qua; địa bàn không dữ liệu không ghi
     kq['tong']['da_kiem'], kq['tong']['da_thu_gcn'] = 6, 5

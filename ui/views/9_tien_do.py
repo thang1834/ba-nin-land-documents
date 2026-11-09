@@ -14,7 +14,8 @@ from core import tien_do as TD
 cfg = paths.config
 # Màu biểu đồ theo giao diện đen / trắng / xám (04/11/2026): không dùng bảng màu mặc định của Streamlit
 MAU_XAM = ['#0d0d0d', '#6e6e6e', '#a3a3a3', '#cfcfcf', '#3d3d3d', '#8f8f8f', '#bdbdbd', '#e0e0e0', '#555555']
-MAU_TRANG_THAI = {'Đã kiểm': '#0d0d0d', 'Loại bỏ': '#a3a3a3', 'Chưa kiểm': '#e0e0e0', 'Đã OCR': '#0d0d0d', 'Chưa OCR': '#e0e0e0'}
+MAU_TRANG_THAI = {'Đã kiểm': '#0d0d0d', 'Loại bỏ': '#a3a3a3', 'Chưa kiểm': '#e0e0e0', 'Đã OCR': '#0d0d0d', 'Chưa OCR': '#e0e0e0',
+                  'Có chủ': '#0d0d0d', 'Đã quy chủ': '#6e6e6e', 'Còn quy chủ': '#e0e0e0'}
 LOI = (OSError, ValueError, TypeError, KeyError)
 
 st.caption('Tiến độ làm việc tính từ kết quả đã có trong `data/` của từng địa bàn: hồ sơ quét đã OCR, dòng đã rà soát, báo cáo Bước 5 '
@@ -136,6 +137,24 @@ m[5].metric('Đã thu GCN (sổ)', t['da_thu_gcn'] if kq['so'] else '—',
             + (f'; sổ {t["so_thua"]} thửa, {t["don_da_nop"]} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh '
                f'sách phân loại, tính riêng: {t["ngoai_so_thua"]} thửa, {t["ngoai_da_thu_gcn"]} đã thu GCN' if kq['so']
                else ' — chưa có sổ theo dõi'))
+
+# Phân loại Bước 1 đủ các nhóm (09/11/2026, người dùng yêu cầu): bảng + cột ngang; cần quy chủ = chưa có chủ + UBND + đất khác; đã quy
+# chủ = đã điền Thông tin chủ / Tên chủ (quy chủ trên Bản đồ), thửa giữ nguyên sheet (tien_do.phan_loai_dia_ban)
+pl = kq['phan_loai']
+if pl:
+    st.markdown('##### Phân loại Bước 1')
+    c1, c2 = st.columns([3, 2], vertical_alignment='center')
+    dong = pl['nhom'] + [{'nhom': 'Tổng', **pl['tong']}]
+    c1.dataframe([{'Nhóm': r['nhom'], 'Thửa': r['so_thua'], 'Có chủ': r['co_chu'], 'Cần quy chủ': r['can_quy_chu'],
+                   'Đã quy chủ': r['da_quy_chu'], 'Còn quy chủ': r['can_quy_chu'] - r['da_quy_chu']} for r in dong],
+                 hide_index=True, width='stretch')
+    with c2:
+        _cot_chong([{'Nhóm': r['nhom'], 'Trạng thái': tt, 'Số': n} for r in pl['nhom']
+                    for tt, n in (('Có chủ', r['co_chu']), ('Đã quy chủ', r['da_quy_chu']), ('Còn quy chủ', r['can_quy_chu'] - r['da_quy_chu']))],
+                   'Nhóm', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['nhom'] for r in pl['nhom']], ngang=True)
+    st.caption('Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có '
+               'chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên '
+               'chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ.')
 
 thon = kq['thon']
 if thon:
