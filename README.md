@@ -50,7 +50,7 @@ Giao diện web (khuyến nghị):
 chay_giao_dien.bat
 ```
 
-Menu (08/11/2026; mũi tên ↑↓ + Enter, hoặc phím 1–3): **1** mở trình duyệt, giữ cửa sổ đen (đóng cửa sổ = tắt); **2** ẩn vào khay hệ thống — Streamlit chạy ngầm, biểu tượng ở khay (chuột phải: Mở giao diện / Mở nhật ký / Thoát; Thoát tắt luôn việc đang chạy), nhật ký thay cho cửa sổ đen ở `data/_he_thong/log_giao_dien/khay.log`; **3** thoát. Cả hai cách tự mở trình duyệt khi server lên. Phần khay là PowerShell nhúng trong chính file `.bat` (cmd gọi powershell đọc lại file), không cần thư viện thêm.
+Menu (08/11/2026; mũi tên ↑↓ + Enter, hoặc phím 1–3): **1** mở trình duyệt, giữ cửa sổ đen (đóng cửa sổ = tắt); **2** ẩn vào khay hệ thống — Streamlit chạy ngầm, biểu tượng ở khay (chuột phải: Mở giao diện / Mở nhật ký / Thoát; Thoát tắt luôn việc đang chạy), nhật ký thay cho cửa sổ đen ở `data/_he_thong/log_giao_dien/khay.log`; **3** thoát. Cả hai cách tự mở trình duyệt khi server lên. Phần khay là PowerShell nhúng trong chính file `.bat` (cmd gọi powershell đọc lại file), không cần thư viện thêm. Chọn **2** lần đầu thì tự bật **Khởi động cùng Windows** (09/11/2026): shortcut `Bá Nin Land Documents.lnk` trong thư mục Startup của người dùng chạy `conhost --headless chay_giao_dien.bat khay` → sau khi đăng nhập Windows giao diện tự lên ở khay, không cửa sổ, không tự mở trình duyệt (bấm đúp biểu tượng để mở); bật / tắt bằng mục cùng tên trong menu chuột phải biểu tượng khay (Thoát không tắt đăng ký).
 
 Dòng lệnh, tối thiểu cho mỗi luồng (`<địa bàn>` = `<tỉnh>/<phường>`, một mã phiên dùng chung các bước của luồng):
 
@@ -75,7 +75,7 @@ Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ả
 
 ```text
 README.md  CLAUDE.md  docs/ (kèm HUONG_DAN_SU_DUNG.md)  requirements.txt
-chay_giao_dien.bat (menu: cửa sổ / khay hệ thống)  xuat_ban_do_ngam.bat  .streamlit/config.toml
+chay_giao_dien.bat (menu: cửa sổ / khay hệ thống; tham số khay = chạy cùng Windows)  xuat_ban_do_ngam.bat  .streamlit/config.toml
 ui/          app.py (điều hướng, thanh bên), views/ (trang chỉ gọi), trang/ (thân trang cần streamlit), core/ (logic thuần Python, có test)
 scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py,
              ocr/ (ingest, extract, llm_ocr, validate, dia_chi, review, excel_report), ban_do/ (đọc DGN), xuat_ban_do.py,

@@ -99,7 +99,7 @@ data/
       ho_so/<Mã>/               Bước 4: bản sao PDF + <Mã>.json — không lưu ảnh trang từ 07/11/2026 (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/)
-  _he_thong/                    log_giao_dien/, tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát), chuyen_kho/ và keo_ve/ (báo cáo chuyển lên / kéo về kho), kho_nhan_so_huu/ (log việc nền máy quản trị), kho_thu_song/ và kho_thu_sheets/ (kết quả kiểm thử sống — [kho-drive.md](kho-drive.md)) — không theo địa bàn
+  _he_thong/                    log_giao_dien/, khay_khong_khoi_dong_cung_windows.txt (người dùng đã tắt Khởi động cùng Windows ở menu khay), tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát), chuyen_kho/ và keo_ve/ (báo cáo chuyển lên / kéo về kho), kho_nhan_so_huu/ (log việc nền máy quản trị), kho_thu_song/ và kho_thu_sheets/ (kết quả kiểm thử sống — [kho-drive.md](kho-drive.md)) — không theo địa bàn
 ```
 
 `README.md` có ở `data/`, `data/chuan/`, `data/templates/excel/` (theo kho mã) và ở gốc mỗi địa bàn (`config.tao_dia_ban` ghi khi tạo); `dau_vao/excel/`, `dau_vao/ho_so_quet/` **không** có README — quy tắc cột Excel và cách đặt tên file quét ở HUONG_DAN_SU_DUNG.md mục 8 (câu *Excel của tổ cần những gì?*, *Quét và đặt tên file thế nào?*; người dùng chốt 29/10/2026 không sinh README trong `dau_vao/`). `.gitignore` loại toàn bộ `data/` (chứa dữ liệu cá nhân) khỏi kho mã, trừ `data/templates/` (không gồm `excel/*.xlsx`) và các README — xem [bao-mat-luu-tru.md](bao-mat-luu-tru.md).
@@ -110,7 +110,7 @@ data/
 
 ```text
 README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
-chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501): menu 1 cửa sổ đen / 2 ẩn vào khay hệ thống (phần PowerShell nhúng cuối file, nhật ký data/_he_thong/log_giao_dien/khay.log) / 3 thoát; .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
+chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501): menu 1 cửa sổ đen / 2 ẩn vào khay hệ thống (phần PowerShell nhúng cuối file, nhật ký data/_he_thong/log_giao_dien/khay.log) / 3 thoát; tham số khay = vào thẳng khay không menu, không mở trình duyệt (shortcut Khởi động cùng Windows trong Startup của người dùng gọi qua conhost --headless; file đánh dấu đã tắt data/_he_thong/khay_khong_khoi_dong_cung_windows.txt); .streamlit/config.toml: cấu hình server; .claude/launch.json: cấu hình preview
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
 dong_goi/dong_goi.py        # dựng gói ZIP phát máy khác: Nuitka biên dịch scripts/ ui/ thành .pyd, kèm Python → dist/ (docs/dong-goi.md); hai .bat dùng python\ của gói nếu có
 ui/
