@@ -15,7 +15,8 @@ cfg = paths.config
 # Màu biểu đồ theo giao diện đen / trắng / xám (04/11/2026): không dùng bảng màu mặc định của Streamlit
 MAU_XAM = ['#0d0d0d', '#6e6e6e', '#a3a3a3', '#cfcfcf', '#3d3d3d', '#8f8f8f', '#bdbdbd', '#e0e0e0', '#555555']
 MAU_TRANG_THAI = {'Đã kiểm': '#0d0d0d', 'Loại bỏ': '#a3a3a3', 'Chưa kiểm': '#e0e0e0', 'Đã OCR': '#0d0d0d', 'Chưa OCR': '#e0e0e0',
-                  'Có chủ': '#0d0d0d', 'Đã quy chủ': '#6e6e6e', 'Còn quy chủ': '#e0e0e0'}
+                  'Có chủ': '#0d0d0d', 'Đã quy chủ': '#6e6e6e', 'Còn quy chủ': '#e0e0e0',
+                  'Đã thu GCN': '#0d0d0d', 'Đã nộp đơn ĐKĐĐ': '#6e6e6e', 'Còn thu hồ sơ / đơn': '#bdbdbd'}
 LOI = (OSError, ValueError, TypeError, KeyError)
 
 st.caption('Tiến độ làm việc tính từ kết quả đã có trong `data/` của từng địa bàn: hồ sơ quét đã OCR, dòng đã rà soát, báo cáo Bước 5 '
@@ -155,6 +156,45 @@ if pl:
     st.caption('Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có '
                'chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên '
                'chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ.')
+
+# Theo thôn và tờ bản đồ (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — thôn này, tờ này còn bao nhiêu thửa cần
+# quy chủ, thu hồ sơ, đơn ĐKĐĐ): tờ gán cho thôn ở hộp ✎ Sửa danh sách của ô Thôn / TDP (cột Tờ bản đồ, thon.json "to_ban_do")
+tt = kq['theo_to']
+if tt:
+    st.markdown('##### Theo thôn và tờ bản đồ')
+    CHUA_GAN = '(chưa gán thôn)'
+    co_thon = any(r['to'] for r in tt['thon'] if r['thon'])      # đã có thôn gán tờ (thôn chưa gán vẫn có dòng 0)
+
+    def _cot_tt(r):
+        return {'Thửa': r['so_thua'], 'Còn quy chủ': r['con_quy_chu'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don'],
+                'Còn thu hồ sơ / đơn': r['con_ho_so']}
+    if not co_thon:
+        st.info('Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Sửa danh sách ở ô Thôn / TDP của thanh bên, điền cột Tờ bản đồ của từng thôn '
+                '(vd `232, 234-236`) để có thống kê theo thôn; dưới đây là theo tờ.')
+    else:
+        c1, c2 = st.columns([3, 2], vertical_alignment='center')
+        c1.dataframe([{'Thôn': r['thon'] or CHUA_GAN, 'Tờ bản đồ': cfg.chuoi_day_to(r['to']), **_cot_tt(r)} for r in tt['thon']],
+                     hide_index=True, width='stretch')
+        with c2:
+            _cot_chong([{'Thôn': r['thon'] or CHUA_GAN, 'Trạng thái': s, 'Số': n} for r in tt['thon']
+                        for s, n in (('Đã thu GCN', r['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', r['da_nop_don']),
+                                     ('Còn thu hồ sơ / đơn', r['con_ho_so']), ('Còn quy chủ', r['con_quy_chu']))],
+                       'Thôn', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['thon'] or CHUA_GAN for r in tt['thon']], ngang=True)
+    chon = st.selectbox('Tờ bản đồ của thôn', ['(tất cả)'] + [r['thon'] or CHUA_GAN for r in tt['thon']], key='td_thon_to') if co_thon else '(tất cả)'
+    dong_to = [r for r in tt['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
+    st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], **_cot_tt(r)} for r in dong_to], hide_index=True, width='stretch',
+                 height=min(420, 38 + 35 * max(1, len(dong_to))))
+    st.caption('Tờ = phần đầu Mã tờ-thửa (tờ BĐĐC 2 cấp); thửa theo file Bước 1 (danh sách phân loại). Còn quy chủ: thửa cần quy chủ chưa '
+               'có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ '
+               'chưa ghi thu GCN hay nộp đơn.')
+    ng = tt['ngoai']
+    if ng['to']:                                # thửa chỉ có trong sổ (sheet HỒ SƠ OCR): bảng riêng, không cộng vào trên (09/11/2026)
+        st.markdown('###### Ngoài phân loại (sheet HỒ SƠ OCR)')
+        dong_ng = [r for r in ng['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
+        st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], 'Thửa': r['so_thua'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don']}
+                      for r in dong_ng], hide_index=True, width='stretch', height=min(300, 38 + 35 * max(1, len(dong_ng))))
+        st.caption(f'{sum(r["so_thua"] for r in ng["to"])} thửa có hồ sơ mà bảng phân loại Bước 1 không có — Bước 5 thêm vào sheet HỒ SƠ OCR của '
+                   'sổ; đếm riêng, không cộng vào tổng thửa và các nhóm phân loại.')
 
 thon = kq['thon']
 if thon:

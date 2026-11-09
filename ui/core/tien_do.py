@@ -26,7 +26,7 @@ COT_TRANG_THAI = 'Trạng thái rà soát'
 DA_KIEM, CHUA_KIEM, LOAI_BO = 'Đã kiểm', 'Chưa kiểm', 'Loại bỏ'
 SHEET_RA_SOAT = 'Rà soát'
 SHEET_SO = ('THEO DÕI', 'HỒ SƠ OCR')
-COT_SO = ('Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT')
+COT_SO = ('Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT', 'Đã thu CCCD')
 RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')      # BaoCao_ThuThap_OCR_<đv>_dd-mm-yyyy_HHhMM.xlsx
 KY = {'tuan': 'Tuần', 'thang': 'Tháng'}
 # sự kiện có mốc giờ → biểu đồ theo kỳ: (mã, nhãn trục, đơn vị)
@@ -93,11 +93,12 @@ def dem_trang_thai_ra_soat(path):
     return out
 
 
-def dem_so_theo_doi(path):
+def dem_so_theo_doi(path, thua=None):
     """Sổ theo dõi → {'so_thua', 'da_thu_gcn', 'don_da_nop', 'ho_so_gcn' (sheet THEO DÕI — danh sách phân loại ban đầu),
     'ngoai': {'so_thua', 'da_thu_gcn'} (sheet HỒ SƠ OCR — thửa Bước 5 thêm vì có hồ sơ mà không có trong danh sách phân loại; người
     dùng chốt 07/11/2026: ngoài luồng, tính riêng, không gộp vào mẫu số), 'luc'}; không có sổ → None. Chỉ đếm, không đọc hết cột (sổ
-    Cẩm Lý 28 nghìn dòng ~3 giây)."""
+    Cẩm Lý 28 nghìn dòng ~3 giây). thua (dict, 09/11/2026): nhận {Mã tờ-thửa: {'gcn': đã nộp hồ sơ GCN/GT, 'don': đã nộp đơn ĐKĐĐ}} của
+    cả hai sheet (cùng quy tắc tracker_io.da_nop_gcn / da_nop_don) cho thống kê theo thôn / tờ."""
     path = Path(path)
     if not path.is_file():
         return None
@@ -126,6 +127,9 @@ def dem_so_theo_doi(path):
                 if d is out:
                     out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
                     out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
+                if thua is not None and (ma := config.nfc(o('Mã tờ-thửa'))):
+                    thua[ma] = {'gcn': bool(o('Hồ sơ GCN/GT')) or o('Đã thu GCN') == 'Đã thu GCN',
+                                'don': bool(o('Đơn ĐKĐĐ')) or o('Đã thu CCCD') == 'Đã thu CCCD'}
     finally:
         wb.close()
     return out
@@ -183,36 +187,37 @@ def _co_ten(v):
     return config.nfc(str(v if v is not None else '')).strip().casefold() not in KHONG_CHU
 
 
-def _dem_sheet(wb, ten, nhat_ky):
-    """Một sheet của file Bước 1 (tiêu đề ở dòng 2) → (số thửa, số thửa đã có tên chủ); không có sheet → (0, 0)."""
+def _doc_sheet(wb, ten, nhat_ky):
+    """Một sheet của file Bước 1 (tiêu đề ở dòng 2) → [(Mã tờ-thửa NFC, đã có tên chủ)]; không có sheet / không có cột mã → []."""
     if ten not in wb.sheetnames:
-        return 0, 0
+        return []
     rows = wb[ten].iter_rows(values_only=True)
     next(rows, None)
     hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
     vt = {c: hdr.index(c) for c in ('Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ') if c in hdr}
     if 'Mã tờ-thửa' not in vt:
-        return 0, 0
+        return []
 
     def o(r, c):
         j = vt.get(c)
         return None if j is None or j >= len(r) else r[j]
-    n = co = 0
+    out = []
     for r in rows:
         ma = o(r, 'Mã tờ-thửa')
         if ma in (None, ''):
             continue
-        n += 1
-        ten_chu = (nhat_ky.get(config.nfc(str(ma))) or {}).get('Tên chủ')      # nhật ký bản đồ mới hơn file
+        ma = config.nfc(str(ma))
+        ten_chu = (nhat_ky.get(ma) or {}).get('Tên chủ')      # nhật ký bản đồ mới hơn file
         if ten_chu is None:
             ten_chu = o(r, 'Tên chủ')
-        co += _co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ'))
-    return n, co
+        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ')))))
+    return out
 
 
-def dem_phan_loai(path, nhat_ky=None):
+def dem_phan_loai(path, nhat_ky=None, thua=None):
     """PHAN_LOAI_DAT.xlsx của một phiên Bước 1 → [{'nhom', 'so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'}] theo NHOM_B1 (sheet thiếu
-    đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ chưa ghi file. File không đọc được → None."""
+    đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ chưa ghi file. thua (dict): nhận {Mã tờ-thửa: {'can': thuộc
+    sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ}} (thửa lặp giữa sheet giữ lần đầu). File không đọc được → None."""
     path = Path(path)
     if not path.is_file():
         return None
@@ -223,15 +228,21 @@ def dem_phan_loai(path, nhat_ky=None):
     try:
         out = []
         for nhom, sh_co, sh_chua in NHOM_B1:
-            co = _dem_sheet(wb, sh_co, nhat_ky or {})[0] if sh_co else 0
-            can, da = _dem_sheet(wb, sh_chua, nhat_ky or {})
-            out.append({'nhom': nhom, 'so_thua': co + can, 'co_chu': co, 'can_quy_chu': can, 'da_quy_chu': da})
+            co_ds = _doc_sheet(wb, sh_co, nhat_ky or {}) if sh_co else []
+            chua_ds = _doc_sheet(wb, sh_chua, nhat_ky or {})
+            if thua is not None:
+                for ma, _ in co_ds:
+                    thua.setdefault(ma, {'can': False, 'quy': True})
+                for ma, quy in chua_ds:
+                    thua.setdefault(ma, {'can': True, 'quy': quy})
+            out.append({'nhom': nhom, 'so_thua': len(co_ds) + len(chua_ds), 'co_chu': len(co_ds), 'can_quy_chu': len(chua_ds),
+                        'da_quy_chu': sum(q for _, q in chua_ds)})
         return out
     finally:
         wb.close()
 
 
-def phan_loai_dia_ban(dd, phien):
+def phan_loai_dia_ban(dd, phien, thua=None):
     """Phân loại Bước 1 của địa bàn: cộng dem_phan_loai của mọi phiên Bước 1 (mỗi TDP một phiên) → {'nhom': [...], 'tong': {...}} hay None
     khi không phiên nào đọc được. Nhật ký quy chủ ban_do/nhat_ky_quy_chu.xlsx (chế độ máy) phủ lên."""
     try:
@@ -247,7 +258,7 @@ def phan_loai_dia_ban(dd, phien):
             td = config.thu_muc_dot(p['ma'], dd['DOT_DIR'])
         except ValueError:
             continue
-        ds = dem_phan_loai(td['PHAN_LOAI'] / config.PHAN_LOAI_FILE, nhat_ky)
+        ds = dem_phan_loai(td['PHAN_LOAI'] / config.PHAN_LOAI_FILE, nhat_ky, thua)
         if ds is None:
             continue
         if gop is None:
@@ -260,6 +271,63 @@ def phan_loai_dia_ban(dd, phien):
         return None
     tong = {k: sum(r[k] for r in gop) for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu')}
     return {'nhom': gop, 'tong': tong}
+
+
+def _so_to(t):
+    return (0, int(t)) if str(t).isdigit() else (1, 0)
+
+
+def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
+    """Thống kê theo tờ bản đồ và thôn (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — xem thôn này, tờ này còn bao
+    nhiêu thửa cần quy chủ, thu hồ sơ, đơn ĐKĐĐ). thua_b1 = dem_phan_loai(thua=), thua_so = dem_so_theo_doi(thua=), to_thon =
+    config.doc_to_thon, thon = mọi thôn của địa bàn (thôn chưa gán tờ vẫn có dòng 0). Chỉ thửa của file Bước 1 (danh sách phân loại);
+    thửa chỉ có trong sổ (sheet HỒ SƠ OCR — người dùng chốt 09/11/2026: không cộng vào tổng) ra bảng riêng 'ngoai'. Tờ = phần trước '_'
+    của Mã tờ-thửa (tờ BĐĐC 2 cấp); thôn theo to_thon, tờ chưa gán → thôn ''. Mỗi dòng: 'so_thua', 'con_quy_chu' (cần quy chủ chưa có
+    tên), 'da_thu_gcn', 'da_nop_don', 'con_ho_so' (đã có chủ / đã quy chủ mà sổ chưa thu GCN, chưa nộp đơn); dòng 'ngoai' chỉ 'so_thua',
+    'da_thu_gcn', 'da_nop_don'. → {'to': [dòng tờ theo số tờ], 'thon': [dòng thôn theo thứ tự thon rồi to_thon, cuối là '' nếu có tờ
+    chưa gán, kèm 'to': [tờ]], 'ngoai': {'to': [...], 'thon': [chỉ thôn có thửa]}}."""
+    thon_cua = {}
+    for th, ds in to_thon.items():
+        for t in ds:
+            thon_cua.setdefault(config.chuan_to(t), th)
+
+    def to_cua(ma):
+        return config.chuan_to(ma.split('_', 1)[0]) if '_' in ma else config.chuan_to(ma)
+    acc, ngoai = {}, {}
+    for ma, b in thua_b1.items():
+        to = to_cua(ma)
+        r = acc.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0,
+                                'da_nop_don': 0, 'con_ho_so': 0})
+        s = thua_so.get(ma) or {}
+        r['so_thua'] += 1
+        r['con_quy_chu'] += bool(b['can'] and not b['quy'])
+        r['da_thu_gcn'] += bool(s.get('gcn'))
+        r['da_nop_don'] += bool(s.get('don'))
+        r['con_ho_so'] += bool(b['quy'] and not s.get('gcn') and not s.get('don'))
+    for ma, s in thua_so.items():
+        if ma in thua_b1:
+            continue
+        to = to_cua(ma)
+        r = ngoai.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'da_thu_gcn': 0, 'da_nop_don': 0})
+        r['so_thua'] += 1
+        r['da_thu_gcn'] += bool(s.get('gcn'))
+        r['da_nop_don'] += bool(s.get('don'))
+
+    def sap(d):
+        return sorted(d.values(), key=lambda r: _so_to(r['to']) + (r['to'],))
+
+    def gop(to_rows, cot, moi_thon):
+        out = []
+        for th in list(dict.fromkeys(list(thon) + list(to_thon))) + ['']:
+            ds = [r for r in to_rows if r['thon'] == th]
+            if not ds and (not th or not moi_thon):
+                continue
+            out.append({'thon': th, 'to': [r['to'] for r in ds] if th == '' else list(to_thon.get(th, ())),
+                        **{k: sum(r[k] for r in ds) for k in cot}})
+        return out
+    to_rows, ngoai_rows = sap(acc), sap(ngoai)
+    return {'to': to_rows, 'thon': gop(to_rows, ('so_thua', 'con_quy_chu', 'da_thu_gcn', 'da_nop_don', 'con_ho_so'), True),
+            'ngoai': {'to': ngoai_rows, 'thon': gop(ngoai_rows, ('so_thua', 'da_thu_gcn', 'da_nop_don'), False)}}
 
 
 def _thua_buoc1(log):
@@ -388,14 +456,17 @@ def theo_thon(dd, phien=None):
 def tinh(dia_ban, root=None):
     """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
     [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'phan_loai' (phan_loai_dia_ban | None — các nhóm Bước 1 và đã quy chủ, 09/11/2026),
+    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn),
     'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các nguồn), 'co_du_lieu' bool}."""
     dd = duong_dan(dia_ban, root)
     phien = cac_phien(dd)
     thon = theo_thon(dd, phien)
-    so = dem_so_theo_doi(dd['THEO_DOI_PATH'])
+    thua_so, thua_b1 = {}, {}
+    so = dem_so_theo_doi(dd['THEO_DOI_PATH'], thua_so)
     gom = _bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     pl = [p['phan_loai'] for p in phien if p['phan_loai']]
-    chi_tiet = phan_loai_dia_ban(dd, phien)
+    chi_tiet = phan_loai_dia_ban(dd, phien, thua_b1)
+    theo_to = theo_to_thon(thua_b1, thua_so, config.doc_to_thon(dd['THON_PATH']), config.doc_thon(dd['THON_PATH'])) if thua_b1 or thua_so else None
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
             'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
@@ -414,7 +485,7 @@ def tinh(dia_ban, root=None):
           [b['luc'] for t in thon for b in ([t['bao_cao']] if t['bao_cao'] else [])] + [b['luc'] for b in gom] + ([so['luc']] if so else [])
     moc = [m for m in moc if m]
     return {'dia_ban': dd['DIA_BAN'], 'ten': ' › '.join(config.ten_co_dau(dd['DIA_BAN'], root=root or config.DATA_ROOT)), 'phien': phien,
-            'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'phan_loai': chi_tiet, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
+            'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'phan_loai': chi_tiet, 'theo_to': theo_to, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
             'co_du_lieu': bool(phien or so or thon)}
 
 

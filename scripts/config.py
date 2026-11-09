@@ -8,6 +8,7 @@ dòng lệnh; file ở đây chỉ là giá trị mặc định.
 
 import json
 import os
+import re
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -412,9 +413,77 @@ def doc_thon(thon_path=None):
     return out
 
 
-def luu_thon(ds, thon_path=None, input_ho_so=None):
+def chuan_to(v):
+    """Số tờ bản đồ dạng dùng trong Mã tờ-thửa: chuỗi NFC, bỏ 0 đầu, '12.0' → '12'; trống → ''."""
+    s = nfc(str(v if v is not None else '')).strip()
+    if s.endswith('.0') and s[:-2].isdigit():
+        s = s[:-2]
+    return (s.lstrip('0') or '0') if s.isdigit() else s
+
+
+def doc_day_to(chuoi):
+    """Chuỗi tờ bản đồ người gõ ("232, 234-236; 240") → ['232', '234', '235', '236', '240'] (bỏ trùng, giữ thứ tự; dãy a-b chỉ với số,
+    tối đa 500 tờ). Không phải chuỗi / trống → []. Phần không đọc được → ValueError nêu phần đó."""
+    if not isinstance(chuoi, str) or not chuoi.strip():
+        return []
+    out = []
+    for phan in re.split(r'[,;\s]+', nfc(chuoi).strip()):
+        if not phan:
+            continue
+        m = re.fullmatch(r'(\d+)\s*[-–]\s*(\d+)', phan)
+        if m:
+            a, b = int(m.group(1)), int(m.group(2))
+            if a > b or b - a > 500:
+                raise ValueError(f'dãy "{phan}" không hợp lệ')
+            ds = [str(i) for i in range(a, b + 1)]
+        elif re.fullmatch(r'[0-9A-Za-z]+', phan):
+            ds = [chuan_to(phan)]
+        else:
+            raise ValueError(f'"{phan}" không phải số tờ (ghi 232, 234-236)')
+        out += [t for t in ds if t not in out]
+    return out
+
+
+def chuoi_day_to(ds):
+    """Danh sách tờ → chuỗi gọn để hiện / sửa: số liền nhau gộp thành dãy ("232, 234-236, 240"); tờ không phải số giữ nguyên."""
+    so = sorted({int(t) for t in ds if str(t).isdigit()})
+    khac = [str(t) for t in dict.fromkeys(ds) if not str(t).isdigit()]
+    out, i = [], 0
+    while i < len(so):
+        j = i
+        while j + 1 < len(so) and so[j + 1] == so[j] + 1:
+            j += 1
+        out.append(str(so[i]) if j == i else f'{so[i]}-{so[j]}')
+        i = j + 1
+    return ', '.join(out + khac)
+
+
+def doc_to_thon(thon_path=None):
+    """Tờ bản đồ của từng thôn trong thon.json ({"to_ban_do": {thôn: [tờ]}}, 09/11/2026 — trang Tiến độ thống kê còn quy chủ / thu hồ
+    sơ theo thôn và tờ) → {thôn (tên như doc_thon): [tờ chuan_to]}; chỉ thôn có trong danh sách, thôn không khai → không có khóa."""
+    f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
+    try:
+        d = json.loads(f.read_text(encoding='utf-8'))
+        goc = d.get('to_ban_do') or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(goc, dict):
+        return {}
+    theo_khoa = {chuan_tdp(k): v for k, v in goc.items() if isinstance(k, str)}
+    out = {}
+    for t in doc_thon(f):
+        v = theo_khoa.get(chuan_tdp(t))
+        ds = [chuan_to(x) for x in v if chuan_to(x)] if isinstance(v, list) else []
+        if ds:
+            out[t] = list(dict.fromkeys(ds))
+    return out
+
+
+def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
     """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
-    (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi."""
+    (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi.
+    to_ban_do (09/11/2026): {tên thôn: [tờ] hoặc chuỗi "232, 234-236"} ghi vào "to_ban_do" (tờ qua chuan_to / doc_day_to — chuỗi sai →
+    ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách."""
     out, da = [], set()
     for x in ds:
         t = ten_don_vi(x)
@@ -428,9 +497,17 @@ def luu_thon(ds, thon_path=None, input_ho_so=None):
             out.append(t)
     f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
     base = Path(input_ho_so) if input_ho_so is not None else can_dia_ban()['INPUT_HO_SO']
+    if to_ban_do is None:
+        to_ban_do = doc_to_thon(f) if f.exists() else {}
+    to_ghi = {}
+    for k, v in to_ban_do.items():
+        ten = next((t for t in out if chuan_tdp(t) == chuan_tdp(ten_don_vi(str(k)))), None)
+        ds_to = doc_day_to(v) if isinstance(v, str) else [chuan_to(x) for x in (v or []) if chuan_to(x)]
+        if ten and ds_to:
+            to_ghi[ten] = list(dict.fromkeys(ds_to))
     f.parent.mkdir(parents=True, exist_ok=True)
     tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
-    tam.write_text(json.dumps({'thon': out}, ensure_ascii=False, indent=1), encoding='utf-8')
+    tam.write_text(json.dumps({'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {})}, ensure_ascii=False, indent=1), encoding='utf-8')
     os.replace(tam, f)
     for t in out:
         (base / t).mkdir(parents=True, exist_ok=True)

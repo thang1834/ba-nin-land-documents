@@ -42,6 +42,43 @@ def test_doc_luu_thon(dia_ban_tam):
     assert config.doc_thon() == ['A']                                                             # sửa tay sai: bỏ tên sai
 
 
+def test_to_ban_do_cua_thon(dia_ban_tam):
+    """09/11/2026: thon.json "to_ban_do" {thôn: [tờ]} — doc_day_to đọc chuỗi người gõ (dãy, dấu phẩy / chấm phẩy, 0 đầu), chuoi_day_to
+    gộp lại; luu_thon(to_ban_do=) ghi, None giữ tờ cũ của thôn còn lại; doc_to_thon chỉ trả thôn có trong danh sách."""
+    assert config.doc_day_to(' 232, 234-236; 0240 12a ') == ['232', '234', '235', '236', '240', '12a'] and config.doc_day_to(None) == []
+    assert config.chuoi_day_to(['236', '232', '234', '235', '240', '12a', '232']) == '232, 234-236, 240, 12a' and config.chuoi_day_to([]) == ''
+    with pytest.raises(ValueError, match='không phải số tờ'):
+        config.doc_day_to('232, a-b')
+    with pytest.raises(ValueError, match='dãy'):
+        config.doc_day_to('240-232')
+    config.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': '232, 234-236', 'chợ sa': ['12', '012'], 'Lạ': ['1']})
+    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}       # tên khớp theo chuan_tdp; "Lạ" bỏ
+    assert json.loads(config.THON_PATH.read_text(encoding='utf-8'))['to_ban_do'] == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}
+    config.luu_thon(['An Đức', 'Tứ Sơn'])                                           # không truyền: giữ tờ của thôn còn lại
+    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235', '236']}
+    config.luu_thon(['An Đức'], to_ban_do={'An Đức': ''})                           # chuỗi trống: bỏ tờ
+    assert config.doc_to_thon() == {} and 'to_ban_do' not in json.loads(config.THON_PATH.read_text(encoding='utf-8'))
+    with pytest.raises(ValueError, match='không phải số tờ'):
+        config.luu_thon(['An Đức'], to_ban_do={'An Đức': 'x-y'})
+
+
+def test_hop_sua_thon_co_cot_to_ban_do(dia_ban_tam):
+    """Hộp ✎ Sửa danh sách có cột Tờ bản đồ (09/11/2026): hiện chuỗi gọn của thôn, gõ sai báo lỗi và khóa Lưu, Lưu ghi "to_ban_do"."""
+    config.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': ['232', '234', '235']})
+    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    at.button(key='thon_mo').click().run()
+    df = at.dataframe[0].value
+    assert list(df.columns) == ['Thôn / TDP', 'Tờ bản đồ', 'Hồ sơ'] and df['Tờ bản đồ'].tolist() == ['232, 234-235', '']
+    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': '12, a-b'}})
+    assert any('"Chợ Sa" — Tờ bản đồ' in e.value for e in at.error) and at.button(key='thon_luu').disabled
+    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': '12; 14-15'}})
+    assert not at.error and not at.button(key='thon_luu').disabled
+    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': '12; 14-15'}}, luu=True)
+    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235'], 'Chợ Sa': ['12', '14', '15']}
+
+
 def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
     td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
     td['PHAN_LOAI'].mkdir(parents=True)
