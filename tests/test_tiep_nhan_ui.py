@@ -77,7 +77,8 @@ def test_bang_can_kiem_khoa_nut_roi_chuyen_va_chay_buoc_4(m, monkeypatch):
     RUNNER = importlib.import_module('core.runner')
     commands = importlib.import_module('core.commands')
     lenh = []
-    monkeypatch.setattr(RUNNER.JobRunner, 'start', lambda self, label, script, args, extra_env=None: lenh.append([script, *args]))
+    # vá trên chính đối tượng runner trang dùng (get_runner()): sau test_ui_pages lớp JobRunner của đối tượng đó có thể là bản khác
+    monkeypatch.setattr(RUNNER.get_runner(), 'start', lambda label, script, args, extra_env=None: lenh.append([script, *args]))
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
     at = _run()
     assert not at.button(key='tn_chuyen').disabled
@@ -87,7 +88,8 @@ def test_bang_can_kiem_khoa_nut_roi_chuyen_va_chay_buoc_4(m, monkeypatch):
     nguon = m.cfg.thu_muc_nguon_ocr('An Đức')
     assert sorted(p.name for p in (nguon / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf', '_anh_da_ghep']
     assert m.kho.doc(hs2['id'])['trang_thai'] == m.KT.DA_CHUYEN
-    assert lenh and lenh[0][:3] == ['4_ocr_processor.py', '--don-vi', 'An Đức'] and '--engine' in lenh[0], lenh
+    assert lenh and lenh[0][:3] == ['4_ocr_processor.py', '--don-vi', 'An Đức'] and '--engine' in lenh[0], (
+        lenh, [e.value for e in at.error], [w.value for w in at.warning], [i.value for i in at.info], RUNNER.get_runner().status())
     assert at.session_state['tn_hang_doi'] == []
     assert any(e.label.startswith('Hồ sơ đã chuyển trong ngày (1)') for e in at.expander)
 

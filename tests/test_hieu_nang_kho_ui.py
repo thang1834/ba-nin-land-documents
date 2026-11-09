@@ -133,10 +133,10 @@ def _to(so):
 
 def _dung(kg, tmp_path):
     """Địa bàn t/p: 2 Excel TDP; phiên p0 (Bước 1 Bích Động + OCR xong, bảng rà soát 3 dòng, ảnh HS1/HS2), p2 (Bước 1 Mỏ Thổ); sổ theo
-    dõi 3 thửa; bản đồ một bộ 2 tờ + .dgn + CAP_NHAT_THUA; mẫu báo cáo ngày; bản ghi dung lượng kho; địa bàn thứ hai t/q."""
+    dõi 3 thửa; bản đồ một bộ 2 tờ + .dgn + CAP_NHAT_THUA; bản ghi dung lượng kho; địa bàn thứ hai t/q."""
     import streamlit as st
     from core import ban_do as BD
-    from test_bao_cao_ngay import THUA, _mau_gia, _phan_loai_gia
+    from test_bao_cao_ngay import THUA, _phan_loai_gia
     k, kk = kg.k, kg.kk
     kg.mc.xuat_sheet = kg.ms.xuat_xlsx
     kho_ui.tai_len_excel([('TDP Bích Động.xlsx', b'x'), ('TDP Mỏ Thổ.xlsx', b'y')])
@@ -155,9 +155,6 @@ def _dung(kg, tmp_path):
         k.ghi_bytes(f'{g}/ho_so/{ma}/{ma}.json', json.dumps({'documents': [{'file': f'{ma}-GCN.pdf', 'pages': [
             {'page': 1, 'rotation': 0, 'text': 'chữ'}]}]}).encode('utf-8'))
     tracker_io.T.chay_tren_kho(nguon(('1_1', 'Bích Động'), ('1_2', 'Bích Động'), ('1_3', 'Bích Động')))
-    mau = tmp_path / 'mau.xlsx'
-    _mau_gia(mau, ['Bích Động', 'Mỏ Thổ'])
-    assert kho_ui.tai_len_bao_cao_ngay(mau.read_bytes()) == ''
     k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau quy hoạch', 'mau': '#ff0000'}}}).encode())
     for so in (1, 2):
         k.ghi_bytes(f'{DB}/ban_do/sau_quy_hoach/{so}.json', json.dumps(_to(so)).encode())
@@ -350,8 +347,8 @@ def test_viec_xong_bo_nho_truoc_thanh_ben_mot_lan(mt, tmp_path):
 
 # ---------------------------------------------------------------- A8: không gọi Drive mỗi lượt vẽ
 def test_moi_luot_ve_khong_goi_kho(mt):
-    """Báo cáo ngày (trước 7–8 lời gọi mỗi lượt: co_bao_cao, 2 × link, doc_tom_tat), Bản đồ (trước 1 — link ban_do/), Chạy bước Bước 1
-    sau 6 s (trước 2 — co_ket_qua_buoc1 chỉ nhớ 5 s): 0."""
+    """Báo cáo ngày (chế độ kho chỉ lời nhắc từ 09/11/2026), Bản đồ (trước 1 — link ban_do/), Chạy bước Bước 1 sau 6 s (trước 2 —
+    co_ket_qua_buoc1 chỉ nhớ 5 s): 0."""
     at = _app('views/7_bao_cao_ngay.py')
     for giay in (0, 15):
         mt.dh(giay)

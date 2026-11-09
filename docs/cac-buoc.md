@@ -434,47 +434,45 @@ python -X utf8 scripts/tinh_trang.py
 
 ---
 
-## 9. Báo cáo ngày cho phường
+## 9. Báo cáo ngày cho xã / phường
 
-Chạy sau Bước 1, cập nhật thường xuyên; trang Báo cáo ngày trên giao diện xem [giao-dien.md](giao-dien.md) mục 7.
+Chạy sau Bước 1 (và Bước 2 — sổ theo dõi), cập nhật thường xuyên; trang Báo cáo ngày trên giao diện xem [giao-dien.md](giao-dien.md) mục 7. Chỉ chế độ máy (09/11/2026, như trang Tiến độ — bỏ `NguonKho`, tham số vai kho, khóa `<db>:bao_cao_ngay`, bản xem `_xem`, tab Lịch báo cáo ngày của trang Quản trị kho).
 
 ```bash
-python -X utf8 scripts/bao_cao_ngay.py                                       # điền dòng hôm nay cho địa bàn đang chọn (--dia-ban để chọn)
-python -X utf8 scripts/bao_cao_ngay.py --mau "BÁO CÁO HẰNG NGÀY ….xlsx"      # lần đầu: chép mẫu vào data/<địa bàn>/bao_cao_ngay/
-python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2] [--vai kho]      # máy quản trị: Task Scheduler 2 giờ/lần (--go-lich gỡ); --lich là lượt lịch gọi
+python -X utf8 scripts/bao_cao_ngay.py                                       # địa bàn đang chọn (--dia-ban để chọn): tạo file nếu chưa có, điền dòng hôm nay
+python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                  # máy quản trị: Task Scheduler 2 giờ/lần (--go-lich gỡ); --lich là lượt lịch gọi
 ```
 
-### Mẫu của phường
+### Mẫu dựng trong code (09/11/2026)
 
-- Mẫu (28/10/2026, `BÁO CÁO HẰNG NGÀY PHƯỜNG VIỆT YÊN - 18 TỔ DÂN PHỐ.xlsx`): sheet `BÁO CÁO TỔNG` lấy số từ 18 sheet TDP bằng công thức; mỗi sheet TDP một dòng mỗi ngày (cột A ngày, B/C/D = số **phát sinh trong ngày**: đã thu thập / cần quy chủ / đã quy chủ, E không sử dụng nhập tay, F–J lũy kế bằng SUMIF, ô B4 tổng số hồ sơ nhập tay, D4/F4/D5 tổng).
+- `tao_mau(tên địa bàn, [thôn], mục tiêu, {thôn: tổng})` dựng workbook theo mẫu người dùng gửi (`BÁO CÁO HẰNG NGÀY CẨM LÝ.xlsx`: màu, chữ Times New Roman 11, thêm cột ĐƠN ĐĂNG KÝ ĐẤT ĐAI), tên thôn từ `thon.json` (`config.doc_thon`; chưa có thon.json thì lấy tên sheet của file đã có — `NguonMay.danh_sach_thon`). Không còn tải mẫu lên hay tham số chép mẫu; muốn tạo lại (thêm thôn) thì xóa / đổi tên file rồi mở lại trang.
+- Sheet `BÁO CÁO TỔNG`: dòng 1–2 tiêu đề, 3–5 ô số (B3 mục tiêu = tổng thửa Bước 1 lúc tạo, D3 `=TODAY()`, đã thu thập / đã quy chủ / còn / đơn / cần và hai tỷ lệ bằng SUM các dòng thôn), dòng 6 đầu bảng `DAU_BANG_TONG` (STT, THÔN / TDP, TỔNG HỒ SƠ, ĐÃ THU THẬP, ĐƠN ĐKĐĐ, CẦN QUY CHỦ, ĐÃ QUY CHỦ, KHÔNG SỬ DỤNG, CÒN CẦN QUY CHỦ, TỶ LỆ THU THẬP, TỶ LỆ QUY CHỦ), mỗi thôn một dòng tham chiếu `='<thôn>'!C4 / E4 / I4 / G4 / E5 / G5` (`O_THON_TRONG_TONG`), dòng TỔNG CỘNG.
+- Sheet thôn (tên = `ten_sheet(thôn)`, ≤ 31 ký tự): C3 ngày xem (= tổng!D3), C4 TỔNG SỐ HỒ SƠ (điền sẵn số thửa Bước 1 của thôn, nhập tay), E4 / G4 / I4 / E5 / G5 tổng các cột và C5 còn lại = C4 − E5 (`O_TONG`), dòng 6 đầu bảng `DAU_BANG_THON`; dòng 7–1196: A ngày, B–E số phát sinh trong ngày (`COT_SO`: đơn ĐKĐĐ, đã thu thập, cần quy chủ, đã quy chủ), F không sử dụng (nhập tay), G–K lũy kế SUMIF, L còn cần quy chủ (`COT_CONG_THUC` = G–L, có sẵn ở mọi dòng).
 
 ### Cách ghi
 
-- Script giữ nguyên công thức và định dạng, chỉ ghi B/C/D của **dòng hôm nay** = lũy kế hôm nay − tổng các dòng ngày trước (chạy lại trong ngày ghi đè; âm vẫn ghi để lũy kế đúng, có ⚠).
-- Dòng ngày chưa có thì thêm sau dòng cuối (chép định dạng + công thức F–J bằng `openpyxl` `Translator`); ô D4/F4/D5/B5 trống được ghi công thức (mẫu gốc thiếu D4 ở sheet Bích Sơn); sheet BÁO CÁO TỔNG, cột E, ô B4 không đụng.
+- Script giữ nguyên công thức và định dạng, chỉ ghi B–E của **dòng hôm nay** = lũy kế hôm nay − tổng các dòng ngày trước (chạy lại trong ngày ghi đè; âm vẫn ghi để lũy kế đúng, có ⚠).
+- Dòng ngày chưa có thì thêm sau dòng cuối (chép định dạng + công thức G–L bằng `openpyxl` `Translator`); ô tổng trống (`O_TONG`) được ghi lại công thức; sheet BÁO CÁO TỔNG, cột F, ô C4 không đụng.
 - Không có `--ngay` (chạy bù ngày cũ bằng số hiện tại sẽ sai — không có mốc thời gian cho "đã quy chủ").
-- Ghi `bao_cao_ngay.json` cạnh file (lúc chạy, máy, email, từng TDP, bỏ qua, cảnh báo) cho trang. `doc_tom_tat` trả None chỉ khi chưa có file; file có mà cụt / hỏng → `ValueError` (kho: lỗi kho giữ nguyên `KhoLoi`) để trang báo "Không đọc được bao_cao_ngay.json …" thay "Chưa cập nhật lần nào" (29/10/2026, rà soát T2-207).
-- Chế độ máy: file báo cáo và json ghi qua tên tạm theo tiến trình (`BAO_CAO_HANG_NGAY.<pid>.tmp`, `bao_cao_ngay.<pid>.tmp`) rồi `os.replace` — lượt lịch `--lich` và nút **▶ Cập nhật hôm nay** chạy cùng lúc thì cả hai xong mã 0 (trước 29/10/2026 tên tạm chung, bên sau `FileNotFoundError`, mã 1 dù file đã ghi; json ghi thẳng nên trang có lúc đọc file dở — rà soát T4-107). Lỗi ghi khác (`OSError`) → `✗ <địa bàn>: không ghi được file báo cáo (…) — chạy lại`, mã 1.
+- Ghi `bao_cao_ngay.json` cạnh file (`phien_ban` 2: lúc chạy, máy, email, từng thôn — dòng, tăng và lũy kế 4 số —, bỏ qua, cảnh báo, tính thử) cho trang. `doc_tom_tat` trả None chỉ khi chưa có file; file có mà cụt / hỏng → `ValueError` để trang báo "Không đọc được bao_cao_ngay.json …" thay "Chưa cập nhật lần nào" (29/10/2026, rà soát T2-207).
+- File báo cáo và json ghi qua tên tạm theo tiến trình (`BAO_CAO_HANG_NGAY.<pid>.tmp`, `bao_cao_ngay.<pid>.tmp`) rồi `os.replace` — lượt lịch `--lich` và nút **▶ Cập nhật hôm nay** chạy cùng lúc thì cả hai xong mã 0 (rà soát T4-107). Excel đang mở → `PermissionError` → ✗ "đang mở trong Excel?"; lỗi ghi khác (`OSError`) → `✗ <địa bàn>: không ghi được file báo cáo (…) — chạy lại`, mã 1.
 
-### Số liệu (người dùng chốt 28/10)
+### Số liệu (09/11/2026 — cùng cách tính với trang Tiến độ)
 
-- **Đã thu thập** = số dòng sheet `TỔNG HỢP` của kết quả Bước 1 mới nhất của TDP (= `ket_qua.tong_hop`; khớp mẫu 2027 ở Bích Động).
-- **Cần / đã quy chủ** = `ui/core/ban_do.danh_sach_quy_chu` (thửa `Đất ở / NN - Chưa có chủ`, `Đất khác` không tên; đã quy chủ = chế độ máy: cột *Tên chủ* đã điền trên trang Bản đồ (nhật ký `ban_do/nhat_ky_quy_chu.xlsx`, 05/11/2026), chế độ kho: có *Chủ sử dụng xác minh* trong `CAP_NHAT_THUA`) — mẫu gõ tay 351 cần quy chủ, app đếm 353–355.
-- Tên sheet ghép TDP qua `khoa_tdp` (`config.tdp_tu_ten_file` + `chuan_tdp`: bỏ tiền tố "TDP", dấu cách thừa, hoa/thường); sheet chưa có Bước 1 **giữ nguyên** (có sheet gõ sẵn số 22/10); phiên không có sheet → ⚠.
-
-### Chế độ kho
-
-- `KHO_BACKEND=drive` (mẫu `tinh_trang.py`: đọc thẳng qua API, không qua bộ chạy, không gọi `ap_dung_dia_ban`): Bước 1 là Google Sheet xuất xlsx (`doc_noi_dung`), bảng cập nhật qua `nap_cap_nhat_kho`, file `<db>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx` thay nội dung tại chỗ (`tai_len` từ file tạm — giữ ID, lịch sử phiên bản) + Google Sheet `BAO_CAO_HANG_NGAY_xem` (`chuyen_doi.day_bang`), cả lượt trong `khoa.GiuKhoa(<db>:bao_cao_ngay)` (máy khác đang giữ → ⚠ mã 1), xong `so_huu.de_nghi_cua_toi`; file trên kho đã thành Sheet → ✗ tải lại mẫu.
-- Ghi lại file báo cáo kèm `neu_phien_ban` = phiên bản lúc đọc (`co_bao_cao` / `doc_bao_cao`): ai thay file trên kho giữa lúc đọc và ghi (tải file khác lên Drive, máy khác ghi — khóa chỉ chặn được người cùng chạy `bao_cao_ngay`) → `KhoXungDot` `… trên kho đã đổi … đọc lại rồi làm lại`, ✗ mã 1, không đè (rà soát T3-107, 29/10/2026). File chính lượt này vừa chép từ mẫu (`--mau`) thì không so — Drive tự tăng version vài giây sau khi tạo.
+- `so_lieu_thon(ng, thôn)`: thửa thuộc thôn theo tờ bản đồ (`config.doc_to_thon`; tờ = phần trước `_` của Mã tờ-thửa); thửa của phiên Bước 1 mang tên thôn (`khoa_tdp`) mà tờ chưa gán cũng về thôn đó; còn lại không tính, ⚠ "N thửa ở tờ chưa gán thôn (dãy tờ) …". Phiên Bước 1 lấy mới nhất mỗi TDP (`NguonMay.phien_buoc1`), thửa trùng giữa các phiên đếm một.
+- **Cần quy chủ** / **đã quy chủ**: `tien_do.dem_phan_loai(thua=)` — thửa ở sheet chưa có chủ (Đất ở / NN - Chưa có chủ, Đất UBND, Đất khác) là cần quy chủ; trong đó có tên chủ (cột *Tên chủ* hoặc *Thông tin chủ*, nhật ký quy chủ `ban_do/nhat_ky_quy_chu.xlsx` phủ lên — `NguonMay.doc_nhat_ky`, hỏng → `ValueError`) là đã quy chủ.
+- **Đã thu thập** / **đơn ĐKĐĐ**: `tien_do.dem_so_theo_doi(thua=)` trên sổ theo dõi (cả sheet HỒ SƠ OCR) — thửa có *Hồ sơ GCN/GT* hoặc *Đã thu GCN*; thửa có *Đơn ĐKĐĐ* hoặc *Đã thu CCCD*.
+- `so_lieu_hien_tai`: ghép sheet ↔ thôn qua `khop_sheet_tdp` / `khoa_tdp` (bỏ tiền tố "TDP", dấu cách thừa, hoa/thường); thôn không có thửa Bước 1 lẫn dòng sổ → `bo_qua` (sheet giữ nguyên); thôn trong thon.json chưa có sheet → ⚠ xóa file để tạo lại.
+- Trước 09/11/2026 (mẫu Việt Yên 18 TDP tải lên, chốt 28/10): đã thu thập = số thửa Bước 1 của TDP, cần / đã quy chủ theo `ban_do.danh_sach_quy_chu`, chế độ kho đọc / ghi thẳng Drive — Cẩm Lý chạy Bước 1 một phiên cả xã nên không ra số theo thôn.
 
 ### Tính thử công thức và lịch
 
-- Sau khi ghi, nếu máy có LibreOffice: tính thử trên bản sao (`excel_io.convert_with_libreoffice`), quét `#REF!`… ở dòng vừa ghi và BÁO CÁO TỔNG, in bảng tổng; không có → ⚠ (Excel tự tính khi mở, `fullCalcOnLoad`); file giao vẫn là bản openpyxl. `--khong-tinh-lai`: bỏ bước tính thử này (nhanh hơn; số trên bảng xem thử không được kiểm).
-- `--lich`: mọi địa bàn (máy `config.liet_ke_dia_ban`, kho `liet_ke_dia_ban`), chưa có file thì ⚠ bỏ qua, log `data/_he_thong/bao_cao_ngay/<ngày>.log`; `--cai-lich` = `schtasks /SC HOURLY /MO <giờ>` chạy `--lich --vai <vai>` bằng `pythonw` dưới tài khoản Windows đang đăng nhập (lịch dùng biến `KHO_BACKEND` của tài khoản — `setx` — hoặc `cau_hinh.json["kho"]`).
+- Sau khi ghi, nếu máy có LibreOffice: tính thử trên bản sao (`excel_io.convert_with_libreoffice`), quét `#REF!`… ở dòng vừa ghi và BÁO CÁO TỔNG, in bảng tổng; không có → ⚠ (Excel tự tính khi mở, `fullCalcOnLoad`); file giao vẫn là bản openpyxl. `--khong-tinh-lai`: bỏ bước tính thử này.
+- `--lich`: mọi địa bàn trên máy (`config.liet_ke_dia_ban`), chưa có file thì ⚠ bỏ qua (không tự tạo — mở trang để tạo), log `data/_he_thong/bao_cao_ngay/<ngày>.log`; `--cai-lich` = `schtasks /SC HOURLY /MO <giờ>` chạy `--lich` bằng `pythonw` dưới tài khoản Windows đang đăng nhập.
 
 ### Test
 
-- `tests/test_bao_cao_ngay.py` (ghép tên sheet; đếm thu thập = json; cần / đã quy chủ; điền ngày đầu → chạy lại không đổi → ngày sau tăng đúng, thêm dòng chép công thức, số âm, D4 thiếu, dòng ngày giữa bị xóa; CLI máy: thiếu file, `--mau`, json, file đang mở; kho giả: Sheet Bước 1, file giữ ID + `_xem`, khóa, file đã thành Sheet; `--cai-lich`/`--go-lich`/`--lich`).
+- `tests/test_bao_cao_ngay.py` (ghép tên sheet; `tao_mau` công thức + `doc_tong_hop`; số liệu theo tờ / tên phiên / nhật ký / sổ; thôn lùi về sheet của file; điền ngày đầu → chạy lại không đổi → ngày sau tăng đúng, thêm dòng chép công thức, số âm, ô tổng thiếu, dòng ngày giữa bị xóa; CLI máy: chưa có thôn, tự tạo file, json, file đang mở; mẫu tính được trong LibreOffice (bỏ qua khi máy không có); `--cai-lich`/`--go-lich`/`--lich`).
 
 ---
 
