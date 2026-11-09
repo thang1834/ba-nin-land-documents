@@ -898,7 +898,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
     dd = _dia_ban_gia(cfg, tmp_path)
     at = _run('9_tien_do.py')
-    bang_db = at.dataframe[0].value.iloc[0]                  # str(DataFrame) cắt bớt cột: đọc từng ô
+    bang_db = at.dataframe[6].value.iloc[0]          # thứ tự theo cây tab: Mọi địa bàn là tab cuối                  # str(DataFrame) cắt bớt cột: đọc từng ô
     # thửa Bước 1; Đã thu GCN / sổ chỉ tính sheet THEO DÕI (danh sách phân loại ban đầu), sheet HỒ SƠ OCR tách cột riêng (07/11/2026)
     assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == '110 — 70 có chủ / 40 cần quy chủ' and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
     assert bang_db['Ngoài phân loại (HỒ SƠ OCR)'] == '1 thửa, 1 đã thu GCN' and bang_db['Dòng đã kiểm'] == '5/7 (71 %)'
@@ -907,7 +907,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert next(m.delta for m in at.metric if m.label == 'Thửa Bước 1') == 'còn 40 cần quy chủ'   # 09/11/2026: tính cả UBND
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
     assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
-    bang_thon = str(at.dataframe[5].value)
+    bang_thon = str(at.dataframe[4].value)
     assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
     viec = [m.value for m in at.markdown if m.value.startswith('- **')]
     assert len(viec) == 3 and all('.py' not in v and 'python' not in v for v in viec)
@@ -915,22 +915,26 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert any(e.label == 'Các phiên của địa bàn' for e in at.expander)
     tieu_de = [m.value for m in at.markdown if m.value.startswith('**')]
     assert tieu_de[:3] == ['**Hồ sơ OCR mới** — cộng dồn 7 hồ sơ', '**Lần xuất báo cáo Bước 5** — cộng dồn 2 lần',
-                           '**Thửa phân loại Bước 1** — cộng dồn 110 thửa']
-    assert len(at.get('vega_lite_chart')) == 2 + 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
+                           '**Rà soát và sổ theo dõi theo mốc chụp hàng ngày**']       # bỏ biểu đồ Thửa phân loại Bước 1 (09/11/2026)
+    assert len(at.get('vega_lite_chart')) == 2 + 2 + 2 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
+    # bố cục tab + thanh tiến độ (09/11/2026): bốn tab, bốn thanh (quy chủ 13/40, hồ sơ đã nộp 2/70, OCR 6/6, rà soát 5/7)
+    assert [t.label for t in at.tabs] == ['Quy chủ và phân loại', 'Hồ sơ OCR theo thôn', 'Theo thời gian', 'Mọi địa bàn']
+    assert [p.text for p in at.get('progress')] == ['Quy chủ: 13/40 (32 %)', 'Hồ sơ đã nộp: 2/70 (3 %)', 'OCR hồ sơ: 6/6 (100 %)',
+                                                    'Rà soát OCR: 5/7 (71 %)']
     # theo thôn và tờ bản đồ (09/11/2026): bảng thôn (tờ gán ở thon.json), ô chọn thôn lọc bảng tờ
-    th = at.dataframe[2].value
+    th = at.dataframe[1].value
     assert th['Thôn'].tolist() == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and th['Tờ 2 cấp (sau quy đổi)'].tolist() == ['1, 3', '2', '', '4-6']
     assert th['Tờ 3 cấp (trước quy đổi)'].tolist() == ['Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']   # trước quy đổi (09/11/2026)
     assert list(th.iloc[0][['Thửa', 'Còn quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [30, 8, 0, 1, 21]
-    assert at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1', '2', '3', '4', '5', '6']
-    assert at.dataframe[3].value['Tờ 3 cấp (xã cũ)'].tolist()[0] == 'Cũ A: 11'
+    assert at.dataframe[2].value['Tờ 2 cấp'].tolist() == ['1', '2', '3', '4', '5', '6']
+    assert at.dataframe[2].value['Tờ 3 cấp (xã cũ)'].tolist()[0] == 'Cũ A: 11'
     at.selectbox(key='td_thon_to').set_value('An Đức').run()
-    assert not at.exception and at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1', '3']
+    assert not at.exception and at.dataframe[2].value['Tờ 2 cấp'].tolist() == ['1', '3']
     at.selectbox(key='td_thon_to').set_value('(tất cả)').run()
-    assert at.dataframe[4].value['Tờ 2 cấp'].tolist() == ['1'] and at.dataframe[4].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
-    assert at.dataframe[4].value['Tờ 3 cấp (xã cũ)'].tolist() == ['Cũ B: 99']
+    assert at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1'] and at.dataframe[3].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
+    assert at.dataframe[3].value['Tờ 3 cấp (xã cũ)'].tolist() == ['Cũ B: 99']
     # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / còn quy chủ
-    pl = at.dataframe[1].value
+    pl = at.dataframe[0].value
     assert list(pl['Nhóm']) == ['Đất ở', 'Đất nông nghiệp', 'Đất UBND', 'Đất khác', 'Tổng']
     assert list(pl.iloc[4][['Thửa', 'Có chủ', 'Cần quy chủ', 'Đã quy chủ', 'Còn quy chủ']]) == [110, 70, 40, 13, 27]
     assert any(m.value == '##### Phân loại Bước 1' for m in at.markdown)
@@ -939,10 +943,10 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert len(moc) == 1 and moc[0][1]['tong']['da_kiem'] == 4
     at.segmented_control(key='td_ky').set_value('thang').run()
     assert not at.exception, at.exception
-    assert any(m.value == '#### Theo tháng' for m in at.markdown) and len(at.get('vega_lite_chart')) == 10
+    assert at.segmented_control(key='td_ky').value == 'thang' and len(at.get('vega_lite_chart')) == 8
     # bảng rà soát đổi ngoài trang → ↻ Đọc lại (hoặc lượt sau, dấu vết mtime đổi) ra số mới; mốc hôm nay không chụp lại trong phiên
     _ra_soat(dd['DOT_DIR'] / 'ocr_cho_sa' / 'ra_soat.xlsx', [TD.DA_KIEM, TD.CHUA_KIEM])
-    next(b for b in at.button if b.label == '↻ Đọc lại').click().run()
+    at.button(key='td_doc_lai').click().run()
     assert not at.exception, at.exception
     assert next(m.value for m in at.metric if m.label == 'Dòng đã kiểm') == '4/7'
     assert TD.doc_moc(dd)[0][1]['tong']['da_kiem'] == 4
