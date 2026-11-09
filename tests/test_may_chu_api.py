@@ -185,6 +185,34 @@ def test_khong_rapidocr_thi_chuaro_va_chua_dia_ban(dia_ban_tam, monkeypatch):
     assert c2.get('/quan-tri/ho-so', headers=H).status_code == 409
 
 
+def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
+    """Mở nhận hồ sơ: một PIN dùng chung cho nhiều điện thoại tới khi Đóng; Đóng thu hồi mọi máy; PIN phiên sống qua lần tạo lại ứng dụng."""
+    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    assert qt.get('/api/suc-khoe').json()['phien'] == {'mo': False, 'so_thiet_bi': 0}
+    a = TestClient(may_chu, client=('192.168.1.11', 2))
+    r = a.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'A'}, headers=H)
+    assert r.status_code == 401 and 'chưa mở nhận hồ sơ' in r.json()['loi']
+    p = qt.post('/quan-tri/phien', headers=H).json()
+    assert p['mo'] and len(p['pin']) == 6 and p['url'].endswith(f'?pin={p["pin"]}')
+    assert qt.post('/quan-tri/phien', headers=H).json()['pin'] == p['pin']            # mở lại: giữ PIN
+    assert qt.get('/quan-tri/qr.png', headers=H).content[:4] == b'\x89PNG'           # QR không cần truyền pin
+    b = TestClient(may_chu, client=('192.168.1.12', 3))
+    for c in (a, b):                                                                  # cùng PIN, hai máy
+        assert c.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'x'}, headers=H).status_code == 200
+    assert a.get('/api/toi').status_code == 200 and qt.get('/quan-tri/phien', headers=H).json()['so_thiet_bi'] == 2
+    r = a.post('/api/ghep-noi', json={'pin': '999999', 'ten': 'x'}, headers=H)
+    assert r.status_code == 401 and 'PIN đang hiện' in r.json()['loi']
+    # PIN phiên ghi file: ứng dụng mới cùng root vẫn mở
+    app2 = ung_dung.tao_ung_dung(root=dia_ban_tam.DATA_ROOT, dong_bo=True, root_mau=dia_ban_tam.PROJECT_ROOT)
+    assert TestClient(app2, client=('127.0.0.1', 9)).get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']
+    kq = qt.delete('/quan-tri/phien', headers=H).json()
+    assert kq['da_thu_hoi'] == 2 and kq['mo'] is False and kq['so_thiet_bi'] == 0
+    assert a.get('/api/toi').status_code == 401 and b.get('/api/toi').status_code == 401
+    assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'x'}, headers=H).status_code == 401
+    pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']                          # PIN một lần vẫn dùng được khi đóng
+    assert a.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'riêng'}, headers=H).status_code == 200
+
+
 def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):
     from conftest import load_script
     mc = load_script('may_chu_tiep_nhan.py')

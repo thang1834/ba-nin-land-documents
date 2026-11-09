@@ -2,6 +2,7 @@
 # (scripts\may_chu_tiep_nhan.py, chay_giao_dien.bat chạy kèm). Chạy một lần, cần quyền quản trị (tự hỏi nâng quyền). Chỉ mở cho
 # máy cùng mạng nội bộ (LocalSubnet), hồ sơ mạng Riêng tư / Miền — mạng Công cộng không mở.
 # File lưu UTF-8 KHÔNG BOM như chay_giao_dien.bat; PowerShell 5.1 đọc file không BOM theo ANSI nên câu in ra viết không dấu.
+param([switch]$TuDong)   # -TuDong: trang Tiep nhan ho so goi (nut Mo nhan ho so): khong pause, cua so tu dong, cho xong (-Wait)
 $ErrorActionPreference = 'Stop'
 $ten = 'GTDD tiep nhan ho so (8510)'
 $cong = 8510
@@ -11,10 +12,12 @@ $la_quan_tri = ([Security.Principal.WindowsPrincipal][Security.Principal.Windows
 if (-not $la_quan_tri) {
     Write-Host 'Mo cong tren tuong lua can quyen quan tri - dang hoi nang quyen (bam Yes o hop thoai)...'
     try {
-        Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+        $them = if ($TuDong) { ' -TuDong' } else { '' }
+        Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$them" -Wait
     } catch {
         Write-Host "Khong nang duoc quyen (da tu choi?): $_"
-        pause
+        if (-not $TuDong) { pause }
+        exit 2
     }
     exit
 }
@@ -28,5 +31,7 @@ try {
     Write-Host 'Neu Wi-Fi dang la mang "Cong cong" (Public) thi doi sang "Rieng tu" (Private) trong Cai dat > Mang, luat moi co tac dung.'
 } catch {
     Write-Host "Khong mo duoc cong ${cong}: $_"
+    if (-not $TuDong) { pause }
+    exit 1
 }
-pause
+if (-not $TuDong) { pause }

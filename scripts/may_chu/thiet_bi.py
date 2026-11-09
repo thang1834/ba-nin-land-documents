@@ -1,8 +1,10 @@
 """Sổ điện thoại đã ghép nối với máy chủ tiếp nhận: data/_he_thong/tiep_nhan/thiet_bi.json (theo máy, không theo địa bàn).
 
-Ghép nối: trang Tiếp nhận (Streamlit, cùng máy) xin một PIN 6 chữ số sống config.MAY_CHU_PIN_PHUT phút, dùng một lần (PIN chỉ nằm trong
-bộ nhớ của tiến trình máy chủ); điện thoại gửi PIN + tên thiết bị → nhận cookie gtdd_tb = "<id>.<token>"; sổ chỉ giữ sha256(token).
-Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429)."""
+Phiên nhận hồ sơ (người dùng chốt tối 09/11/2026: một nút Mở / Đóng thay vì mỗi điện thoại một PIN): trang Tiếp nhận bấm Mở nhận hồ sơ →
+máy chủ sinh MỘT PIN phiên 6 chữ số dùng chung cho mọi điện thoại tới khi bấm Đóng (ghi thiet_bi.json khóa "phien" — sống qua khởi động
+lại máy chủ); Đóng = thu hồi mọi thiết bị, PIN hết tác dụng. PIN một lần (tao_pin, sống config.MAY_CHU_PIN_PHUT phút, chỉ trong bộ nhớ)
+vẫn còn cho trường hợp ghép một máy riêng. Điện thoại gửi PIN + tên thiết bị → nhận cookie gtdd_tb = "<id>.<token>"; sổ chỉ giữ
+sha256(token). Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429)."""
 
 import hashlib
 import json
@@ -43,6 +45,7 @@ class SoThietBi:
             except (OSError, ValueError):
                 self._so = {'thiet_bi': {}}
             self._so.setdefault('thiet_bi', {})
+            self._so.setdefault('phien', {'mo': False})
         return self._so
 
     def _ghi(self):
@@ -75,16 +78,53 @@ class SoThietBi:
         self._sai[ip] = ds
         return len(ds) >= SO_LAN_SAI_TOI_DA
 
-    def ghep_noi(self, pin, ten, ip, luc=None):
-        """PIN đúng → (thiết bị {'id','ten'}, token thô để đặt cookie) và PIN bị tiêu; sai → None (ghi một lần sai cho ip)."""
+    # ---------------------------------------------------------------- phiên nhận hồ sơ (PIN dùng chung)
+    def phien(self, luc=None):
+        """{'mo', 'pin' (khi mở), 'mo_luc' | 'dong_luc', 'so_thiet_bi' (còn hạn)}."""
+        with self._khoa:
+            p = dict(self._doc()['phien'])
+        p['so_thiet_bi'] = sum(1 for t in self.danh_sach(luc) if t['con_han'])
+        return p
+
+    def mo_phien(self, luc=None):
+        """Mở phiên nhận: PIN dùng chung mới (phiên đang mở thì giữ PIN cũ) → dict phien()."""
         luc = luc or datetime.now()
         with self._khoa:
+            so = self._doc()
+            if not so['phien'].get('mo'):
+                so['phien'] = {'mo': True, 'pin': f'{secrets.randbelow(10 ** 6):06d}', 'mo_luc': _gio(luc)}
+                self._ghi()
+        return self.phien(luc)
+
+    def dong_phien(self, luc=None):
+        """Đóng phiên: thu hồi mọi thiết bị còn hiệu lực, PIN phiên hết tác dụng → số thiết bị đã thu hồi."""
+        luc = luc or datetime.now()
+        with self._khoa:
+            so = self._doc()
+            n = 0
+            for tb in so['thiet_bi'].values():
+                if not tb.get('thu_hoi'):
+                    tb['thu_hoi'] = True
+                    n += 1
+            so['phien'] = {'mo': False, 'dong_luc': _gio(luc)}
+            self._pin = {}
+            self._ghi()
+            return n
+
+    def ghep_noi(self, pin, ten, ip, luc=None):
+        """PIN đúng → (thiết bị {'id','ten'}, token thô để đặt cookie); PIN một lần bị tiêu, PIN phiên (đang mở) dùng lại được;
+        sai → None (ghi một lần sai cho ip)."""
+        luc = luc or datetime.now()
+        pin = str(pin).strip()
+        with self._khoa:
             self._don_pin(luc)
-            if str(pin).strip() not in self._pin:
+            so = self._doc()
+            phien = so['phien']
+            if pin in self._pin:
+                del self._pin[pin]
+            elif not (phien.get('mo') and pin and secrets.compare_digest(str(phien.get('pin', '')), pin)):
                 self._sai.setdefault(ip, []).append(luc)
                 return None
-            del self._pin[str(pin).strip()]
-            so = self._doc()
             tb_id = secrets.token_hex(4)
             while tb_id in so['thiet_bi']:
                 tb_id = secrets.token_hex(4)
