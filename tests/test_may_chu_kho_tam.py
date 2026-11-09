@@ -144,8 +144,7 @@ def test_chuyen_dung_pdf_ten_chuan_va_buoc_4_thay_mot_ho_so(kho, dia_ban_tam):
     hs = chuyen.chuyen_vao_ho_so_quet(kho, hs['id'], dd)
     assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
     d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
-    assert sorted(p.name for p in (d / '_anh_da_ghep').iterdir()) == ['GCN 1.jpg', 'GCN 2.jpg', 'GT 1.jpg']
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']   # không chép ảnh gốc (_anh_da_ghep)
     from pypdf import PdfReader
     assert len(PdfReader(d / 'AA 00118474 - GCN.pdf').pages) == 2 and len(PdfReader(d / 'AA 00118474 - GT.pdf').pages) == 1
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]

@@ -144,7 +144,7 @@ def test_hoan_tat_khong_ghi_ho_so_quet_roi_quan_tri_chuyen(dien_thoai, dia_ban_t
     r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/chuyen', headers=H)
     assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen'
     d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
     assert set(ingest.phan_tich_nguon(files)[0]) == {'AA 00118474'}
     # hồ sơ thứ hai cùng mã → trùng; quản trị sửa mã → chuyển được
