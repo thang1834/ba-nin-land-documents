@@ -7,16 +7,20 @@ file không làm mất ô đang gõ; thay đổi so với dòng lúc vẽ form (
 
 import html
 from datetime import date
+from pathlib import Path
 
 import streamlit as st
 
-from core import image_viewer, images, paths, ra_soat, thong_bao
+from core import image_viewer, images, paths, ra_soat, so_nen, thong_bao
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from ocr import review
 from trang import nhung
 
 KHO = ra_soat.tren_kho()
+# Ghi sổ theo dõi ở nền sau mỗi lần lưu Đã kiểm / Loại bỏ (09/11/2026, người dùng chốt: không chờ Bước 5; core/so_nen gom nhịp rồi chạy
+# Bước 5 --chi-cap-nhat-so): chỉ chế độ máy (Bước 5 trên kho chưa đánh dấu sổ) và địa bàn đã có sổ theo dõi
+SO_NEN = not KHO and bool(paths.config.THEO_DOI_PATH) and Path(paths.config.THEO_DOI_PATH).exists()
 CANH_BAO = 'rs_canh_bao'                       # cảnh báo lớp bảng của lần Lưu / ＋ trước trên kho (dòng khác bị ghi nhầm…)
 if flash := st.session_state.pop('ra_soat_flash', None):
     st.toast(flash, icon=':material/check_circle:')
@@ -117,6 +121,7 @@ div[data-testid="stVerticalBlock"] { gap: .55rem; }
 .rs-tt-so em.da { color: #15803d; }
 .rs-tt-so em.loai { color: #6b7280; }
 .rs-tt-so em.chua { color: #b45309; }
+.rs-tt-so.rs-tt-so-nen { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
 [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) { cursor: col-resize; }
 [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"] { cursor: auto; min-width: 0; }
 [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [class*="st-key-rs_khung_form"]) > [data-testid="stColumn"]:first-child {
@@ -313,7 +318,8 @@ st.session_state[key_cur], st.session_state[key_pos] = view[idx]['_id'], idx
 row = view[idx]
 
 # ---- thanh trạng thái (tiến độ cả bảng) + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
-f1.markdown(ra_soat.thanh_trang_thai(rows), unsafe_allow_html=True)
+f1.markdown(ra_soat.thanh_trang_thai(rows, so_nen.cau_trang_thai(so_nen.bo().trang_thai(batch_id), so_nen.doc_tom_tat(batch_id))
+                                     if SO_NEN else None), unsafe_allow_html=True)
 f1.html(ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi bên, bấm ô form → ảnh tới
 # vị trí (mã tĩnh, không dữ liệu); cao 0
 # Chip gọn (thay hộp warning cao) để form + ảnh nằm trọn màn hình. 03/11/2026: một hàng, chip tràn mờ dần ở mép phải; bấm "▸ N vấn đề"
@@ -557,6 +563,9 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                     review.update_review(sheet, {row['_id']: changes} if changes else {}, new_rows=moi,
                                          backup_dir=paths.thu_muc_dot(batch_id)['RA_SOAT_BACKUP'], mtime=mtime_nap)
                     _rows.clear()
+                    if SO_NEN and status != review.STATUS_CHUA:        # hẹn ghi sổ nền; Bước 4/5 đang chạy trên phiên này thì hoãn
+                        rn = get_runner()
+                        so_nen.bo().hen(batch_id, sheet, ban=lambda rn=rn, b=batch_id: rn.is_running() and b in rn.status()['argv'])
                 st.session_state[NAP] = nap + 1
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id

@@ -322,6 +322,45 @@ class TestC1aRaSoatOcr:
         doc = {r['_id']: r for r in review.read_review(may.p)}
         assert doc['HS1#1']['H'] == 'LAN 3' and doc['HS1#2']['_ghi_chu_kiem'] == 'Excel ghi'
 
+    # ---------------------------------------------------------------- ghi sổ theo dõi nền (09/11/2026)
+    def test_luu_da_kiem_hen_ghi_so_nen(self, may, monkeypatch):
+        """Lưu với trạng thái Đã kiểm / Loại bỏ → so_nen.bo().hen(phiên, bảng, ban) (gom nhịp, chạy Bước 5 --chi-cap-nhat-so ở nền); lưu
+        Chưa kiểm không hẹn; địa bàn chưa có sổ theo dõi không hẹn; thanh trạng thái nối câu từ cap_nhat_so.json của phiên."""
+        from core import so_nen
+        goi = []
+        nghi = {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
+        gia = SimpleNamespace(hen=lambda phien, ra_soat=None, ban=None: goi.append((phien, str(ra_soat), ban() if ban else None)),
+                              trang_thai=lambda phien: dict(nghi))
+        monkeypatch.setattr(so_nen, 'bo', lambda: gia)
+        at = _run()                                                      # chưa có sổ theo dõi → không hẹn
+        _radio(at, 'form_HS1#1').set_value(review.STATUS_DA)
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception and not goi
+        assert not any('Sổ theo dõi' in m.value for m in at.markdown)
+
+        may.cfg.THEO_DOI_PATH.parent.mkdir(parents=True, exist_ok=True)
+        may.cfg.THEO_DOI_PATH.write_bytes(b'so gia')
+        at = _run()
+        _o(at, COT_H, 'form_HS1#2').set_value('NGUYEN VAN B')             # Chưa kiểm: lưu ô, không hẹn
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception and not goi
+        _radio(at, 'form_HS1#2').set_value(review.STATUS_LOAI)           # Loại bỏ cũng là rà soát xong dòng → hẹn
+        _nut(at, 'Lưu').click()
+        at.run()
+        assert not at.exception, [e.message for e in at.exception]
+        assert goi == [('p1', str(may.p), False)], goi                   # ban(): runner không chạy gì → không hoãn
+
+        td = may.cfg.thu_muc_dot('p1')
+        td['LOG'].mkdir(parents=True, exist_ok=True)
+        (td['LOG'] / so_nen.TOM_TAT).write_text(json.dumps({'thoi_gian': '2026-11-09T08:05:00', 'ho_so_cho': ['HS2'],
+                                                            'cap_nhat_so': {'danh_dau': 1, 'da_co': 0, 'khong_co': 0, 'xung_dot': 0,
+                                                                            'khong_ap_dung': 0, 'them': 0, 'ghi_chu': 0, 'thieu_vw': 0}}),
+                                                 encoding='utf-8')
+        at = _run()
+        assert any('· Sổ theo dõi 08:05: 1 thửa đánh dấu · 1 hồ sơ chờ kiểm hết dòng' in m.value for m in at.markdown)
+
 
 # ======================================================================== từ test_rs_c5a_bang_ra_soat.py
 def _chen_dong_trong(kg):
