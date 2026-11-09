@@ -139,6 +139,17 @@ Các nút chính nằm ở góc trên bên phải cửa sổ và chỉ có biể
 
 Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
 
+## iPhone không tự nhận ra giấy khi Quét GCN / Quét GT
+
+Màn hình quét trên iPhone (Scan Documents) là của Apple; app chỉ mở nó rồi chờ bản quét trả về. Nếu iPhone không bắt được tờ giấy, app hiện **Đang chờ bản quét từ iPhone** mà không có gì về. Từ 1.0.60, bấm dấu hỏi cạnh **Hủy chờ** để xem các cách dưới đây ngay trong app.
+
+- **Bấm tay:** bấm nút chụp trên iPhone, kéo bốn góc vào mép giấy, chọn giữ bản quét rồi **Lưu**. Bản quét vẫn về app như thường.
+- **Đưa iPhone lại gần:** tờ giấy phải chiếm phần lớn khung, nằm trên nền khác màu giấy và không bị chói. iPhone gắn trên giá ở xa (tư thế dùng cho Camera trên bàn) thì tờ giấy quá nhỏ trong khung: đây là ca hay gặp nhất.
+- **iPhone đang trên giá:** dùng **Camera trên bàn** hoặc **mã QR**. Hai cách này do app tự tìm mép giấy, không phụ thuộc máy quét của Apple.
+- **Take Photo:** giữ **Option** khi bấm nút Quét để thấy đủ menu, chọn Take Photo. Ảnh đủ độ phân giải nên nét hơn bản quét, app tự cắt theo giấy; mỗi lần một trang.
+
+Xem có phải ca này không: trong `continuity.log`, dòng `vao thang quet tai lieu` mà sau đó không có dòng `nhan ban quet` nghĩa là máy quét đã mở nhưng không trả gì.
+
 ## Bản quét chưa lưu được
 
 App hiện thông báo đỏ phía trên và vẫn giữ bản quét. Nhấn **Thử lại**. Nếu ổ đầy, giải phóng dung lượng trước.
@@ -179,7 +190,7 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 - **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
 - **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
-- **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing.
+- **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing. Từ 1.0.60, khi phiên hết giữa lúc tải, app tự mở trang đăng nhập và tải tiếp đúng lô đó sau khi bạn đăng nhập xong, không phải bấm lại; Google từ chối lần nữa thì app mới dừng và báo.
 - **Mất mạng:** nhấn Thử lại, app đi tiếp từ chỗ dừng và không tạo file trùng.
 
 ## Kết nối Google Drive

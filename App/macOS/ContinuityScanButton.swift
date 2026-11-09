@@ -105,8 +105,10 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
 
     /// Nhật ký chẩn đoán Continuity Camera. Chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
     private static let logURL: URL = {
-        let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Logs/SmartDocScanner")
+        // Bản thử chạy với SMARTDOC_ROOT ghi vào thư mục thử: các bộ test từng ghi hàng trăm dòng "camera tren ban" giả
+        // vào nhật ký thật, làm rối đúng lúc cần đọc nó để chẩn đoán.
+        let dir = ProcessInfo.processInfo.environment["SMARTDOC_ROOT"].map { URL(fileURLWithPath: $0).appendingPathComponent("Logs") }
+            ?? FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/SmartDocScanner")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("continuity.log")
     }()

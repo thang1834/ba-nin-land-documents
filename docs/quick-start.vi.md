@@ -207,7 +207,8 @@ Nhấn **Tải lên Drive** ở góc trên bên phải là lô được gửi lu
 Từ bản 1.0.22, nếu lô bị chặn vì một hồ sơ cần sửa, chọn **Mở hồ sơ cần xử lý** để xem GCN. Bạn cũng có thể chọn **Đóng** để tiếp tục gõ số seri. Sửa xong, nhấn **Tải lên Drive** lần nữa để gửi lô.
 
 - **Lần đầu:** app mở trình duyệt để đăng nhập Google và chọn thư mục. Chọn xong app tự tải tiếp; hủy thì không gửi gì. Từ 1.0.59, trong lúc chờ bạn đăng nhập ở trình duyệt, cửa sổ app hiện "Đang chờ đăng nhập Google…" kèm nút **Hủy** (Cài đặt cũng vậy); bấm lại nút trong lúc chờ không mở lượt đăng nhập thứ hai. Thư mục chọn lúc đăng nhập mà không dùng được thì app báo rõ thay vì im lặng.
-- **Đổi thư mục:** nhấn mũi tên cạnh nút, chọn **Đổi thư mục Drive**. Việc này chỉ đổi thư mục, chưa gửi gì.
+- **Đổi thư mục:** nhấn mũi tên cạnh nút. Từ 1.0.60 menu liệt kê các thư mục bạn vừa dùng (tối đa 8, theo tài khoản, thư mục đang dùng có dấu tích): bấm tên là đổi ngay, không qua trình duyệt. Thư mục chưa dùng lần nào thì chọn **Chọn thư mục khác…**. Đổi thư mục chưa gửi gì.
+- **Tải xong:** từ 1.0.60, lượt tải không có gì cần xem (đủ file, không trùng tên khác nội dung, không lỗi, không cảnh báo) chỉ báo một dòng ở đáy cửa sổ, ví dụ "Đã tải 12 file lên Tam Kiệu.", không còn hộp phải bấm Đóng. Có trùng tên, lỗi hay cảnh báo thì hộp kết quả vẫn mở.
 - **Thư mục được nhớ theo tài khoản.** Đăng nhập tài khoản khác thì phải chọn thư mục mới.
 
 Lô chưa có tên, trùng số seri, chưa có GCN hoặc đang đọc số seri thì app báo lý do và không gửi. Cảnh báo như thiếu GT không chặn việc tải, app hiện trong kết quả.
