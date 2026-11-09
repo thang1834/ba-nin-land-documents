@@ -26,7 +26,7 @@ COT_TRANG_THAI = 'Trạng thái rà soát'
 DA_KIEM, CHUA_KIEM, LOAI_BO = 'Đã kiểm', 'Chưa kiểm', 'Loại bỏ'
 SHEET_RA_SOAT = 'Rà soát'
 SHEET_SO = ('THEO DÕI', 'HỒ SƠ OCR')
-COT_SO = ('Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT', 'Đã thu CCCD')
+COT_SO = ('Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT', 'Đã thu CCCD', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)')
 RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')      # BaoCao_ThuThap_OCR_<đv>_dd-mm-yyyy_HHhMM.xlsx
 KY = {'tuan': 'Tuần', 'thang': 'Tháng'}
 # sự kiện có mốc giờ → biểu đồ theo kỳ: (mã, nhãn trục, đơn vị)
@@ -129,7 +129,8 @@ def dem_so_theo_doi(path, thua=None):
                     out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
                 if thua is not None and (ma := config.nfc(o('Mã tờ-thửa'))):
                     thua[ma] = {'gcn': bool(o('Hồ sơ GCN/GT')) or o('Đã thu GCN') == 'Đã thu GCN',
-                                'don': bool(o('Đơn ĐKĐĐ')) or o('Đã thu CCCD') == 'Đã thu CCCD'}
+                                'don': bool(o('Đơn ĐKĐĐ')) or o('Đã thu CCCD') == 'Đã thu CCCD',
+                                'xa3': xa_cu(o('Xã 3 cấp')), 'to3': config.chuan_to(o('Số tờ bản đồ (3 cấp)'))}
     finally:
         wb.close()
     return out
@@ -187,14 +188,24 @@ def _co_ten(v):
     return config.nfc(str(v if v is not None else '')).strip().casefold() not in KHONG_CHU
 
 
+def xa_cu(v):
+    """Tên xã cũ (cột Xã 3 cấp) gọn để hiện: bỏ tiền tố "Xã " / "Phường " / "Thị trấn "; trống → ''."""
+    s = ' '.join(config.nfc(str(v if v is not None else '')).split())
+    for tt in ('Xã ', 'Phường ', 'Thị trấn '):
+        if s.casefold().startswith(tt.casefold()):
+            return s[len(tt):]
+    return s
+
+
 def _doc_sheet(wb, ten, nhat_ky):
-    """Một sheet của file Bước 1 (tiêu đề ở dòng 2) → [(Mã tờ-thửa NFC, đã có tên chủ)]; không có sheet / không có cột mã → []."""
+    """Một sheet của file Bước 1 (tiêu đề ở dòng 2) → [(Mã tờ-thửa NFC, đã có tên chủ, xã cũ, tờ 3 cấp)]; không có sheet / không có cột
+    mã → []. Xã cũ + tờ 3 cấp (cột Xã 3 cấp, Số tờ bản đồ (3 cấp)) là tờ TRƯỚC quy đổi (09/11/2026, trang Tiến độ hiện cả hai cấp)."""
     if ten not in wb.sheetnames:
         return []
     rows = wb[ten].iter_rows(values_only=True)
     next(rows, None)
     hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
-    vt = {c: hdr.index(c) for c in ('Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ') if c in hdr}
+    vt = {c: hdr.index(c) for c in ('Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)') if c in hdr}
     if 'Mã tờ-thửa' not in vt:
         return []
 
@@ -210,14 +221,16 @@ def _doc_sheet(wb, ten, nhat_ky):
         ten_chu = (nhat_ky.get(ma) or {}).get('Tên chủ')      # nhật ký bản đồ mới hơn file
         if ten_chu is None:
             ten_chu = o(r, 'Tên chủ')
-        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ')))))
+        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ'))), xa_cu(o(r, 'Xã 3 cấp')),
+                    config.chuan_to(o(r, 'Số tờ bản đồ (3 cấp)'))))
     return out
 
 
 def dem_phan_loai(path, nhat_ky=None, thua=None):
     """PHAN_LOAI_DAT.xlsx của một phiên Bước 1 → [{'nhom', 'so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'}] theo NHOM_B1 (sheet thiếu
     đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ chưa ghi file. thua (dict): nhận {Mã tờ-thửa: {'can': thuộc
-    sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ}} (thửa lặp giữa sheet giữ lần đầu). File không đọc được → None."""
+    sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ, 'xa3': xã cũ, 'to3': tờ 3 cấp}} (thửa lặp giữa sheet giữ lần đầu). File không
+    đọc được → None."""
     path = Path(path)
     if not path.is_file():
         return None
@@ -231,12 +244,12 @@ def dem_phan_loai(path, nhat_ky=None, thua=None):
             co_ds = _doc_sheet(wb, sh_co, nhat_ky or {}) if sh_co else []
             chua_ds = _doc_sheet(wb, sh_chua, nhat_ky or {})
             if thua is not None:
-                for ma, _ in co_ds:
-                    thua.setdefault(ma, {'can': False, 'quy': True})
-                for ma, quy in chua_ds:
-                    thua.setdefault(ma, {'can': True, 'quy': quy})
+                for ma, _, xa3, to3 in co_ds:
+                    thua.setdefault(ma, {'can': False, 'quy': True, 'xa3': xa3, 'to3': to3})
+                for ma, quy, xa3, to3 in chua_ds:
+                    thua.setdefault(ma, {'can': True, 'quy': quy, 'xa3': xa3, 'to3': to3})
             out.append({'nhom': nhom, 'so_thua': len(co_ds) + len(chua_ds), 'co_chu': len(co_ds), 'can_quy_chu': len(chua_ds),
-                        'da_quy_chu': sum(q for _, q in chua_ds)})
+                        'da_quy_chu': sum(q for _, q, _, _ in chua_ds)})
         return out
     finally:
         wb.close()
@@ -284,8 +297,9 @@ def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
     thửa chỉ có trong sổ (sheet HỒ SƠ OCR — người dùng chốt 09/11/2026: không cộng vào tổng) ra bảng riêng 'ngoai'. Tờ = phần trước '_'
     của Mã tờ-thửa (tờ BĐĐC 2 cấp); thôn theo to_thon, tờ chưa gán → thôn ''. Mỗi dòng: 'so_thua', 'con_quy_chu' (cần quy chủ chưa có
     tên), 'da_thu_gcn', 'da_nop_don', 'con_ho_so' (đã có chủ / đã quy chủ mà sổ chưa thu GCN, chưa nộp đơn); dòng 'ngoai' chỉ 'so_thua',
-    'da_thu_gcn', 'da_nop_don'. → {'to': [dòng tờ theo số tờ], 'thon': [dòng thôn theo thứ tự thon rồi to_thon, cuối là '' nếu có tờ
-    chưa gán, kèm 'to': [tờ]], 'ngoai': {'to': [...], 'thon': [chỉ thôn có thửa]}}."""
+    'da_thu_gcn', 'da_nop_don'. Mỗi dòng còn 'to3' = {xã cũ: [tờ 3 cấp]} (tờ TRƯỚC quy đổi của các thửa trong tờ / thôn — người dùng
+    yêu cầu 09/11/2026 hiện cả hai cấp). → {'to': [dòng tờ theo số tờ], 'thon': [dòng thôn theo thứ tự thon rồi to_thon, cuối là '' nếu
+    có tờ chưa gán, kèm 'to': [tờ]], 'ngoai': {'to': [...], 'thon': [chỉ thôn có thửa]}}."""
     thon_cua = {}
     for th, ds in to_thon.items():
         for t in ds:
@@ -293,12 +307,19 @@ def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
 
     def to_cua(ma):
         return config.chuan_to(ma.split('_', 1)[0]) if '_' in ma else config.chuan_to(ma)
+
+    def them_to3(r, d):
+        if d.get('to3'):
+            ds = r['to3'].setdefault(d.get('xa3') or '', [])
+            if d['to3'] not in ds:
+                ds.append(d['to3'])
     acc, ngoai = {}, {}
     for ma, b in thua_b1.items():
         to = to_cua(ma)
         r = acc.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0,
-                                'da_nop_don': 0, 'con_ho_so': 0})
+                                'da_nop_don': 0, 'con_ho_so': 0, 'to3': {}})
         s = thua_so.get(ma) or {}
+        them_to3(r, b)
         r['so_thua'] += 1
         r['con_quy_chu'] += bool(b['can'] and not b['quy'])
         r['da_thu_gcn'] += bool(s.get('gcn'))
@@ -308,13 +329,24 @@ def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
         if ma in thua_b1:
             continue
         to = to_cua(ma)
-        r = ngoai.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'da_thu_gcn': 0, 'da_nop_don': 0})
+        r = ngoai.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'da_thu_gcn': 0, 'da_nop_don': 0, 'to3': {}})
+        them_to3(r, s)
         r['so_thua'] += 1
         r['da_thu_gcn'] += bool(s.get('gcn'))
         r['da_nop_don'] += bool(s.get('don'))
 
     def sap(d):
+        for r in d.values():
+            r['to3'] = {xa: sorted(ds, key=lambda t: _so_to(t) + (t,)) for xa, ds in sorted(r['to3'].items())}
         return sorted(d.values(), key=lambda r: _so_to(r['to']) + (r['to'],))
+
+    def gop_to3(ds):
+        out = {}
+        for r in ds:
+            for xa, to3 in r['to3'].items():
+                out.setdefault(xa, [])
+                out[xa] += [t for t in to3 if t not in out[xa]]
+        return {xa: sorted(v, key=lambda t: _so_to(t) + (t,)) for xa, v in sorted(out.items())}
 
     def gop(to_rows, cot, moi_thon):
         out = []
@@ -322,12 +354,17 @@ def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
             ds = [r for r in to_rows if r['thon'] == th]
             if not ds and (not th or not moi_thon):
                 continue
-            out.append({'thon': th, 'to': [r['to'] for r in ds] if th == '' else list(to_thon.get(th, ())),
+            out.append({'thon': th, 'to': [r['to'] for r in ds] if th == '' else list(to_thon.get(th, ())), 'to3': gop_to3(ds),
                         **{k: sum(r[k] for r in ds) for k in cot}})
         return out
     to_rows, ngoai_rows = sap(acc), sap(ngoai)
     return {'to': to_rows, 'thon': gop(to_rows, ('so_thua', 'con_quy_chu', 'da_thu_gcn', 'da_nop_don', 'con_ho_so'), True),
             'ngoai': {'to': ngoai_rows, 'thon': gop(ngoai_rows, ('so_thua', 'da_thu_gcn', 'da_nop_don'), False)}}
+
+
+def chuoi_to3(to3):
+    """{xã cũ: [tờ 3 cấp]} → "Đan Hội: 18-19, 22; Vũ Xá: 5" (xã trống → chỉ dãy tờ)."""
+    return '; '.join((f'{xa}: ' if xa else '') + config.chuoi_day_to(ds) for xa, ds in to3.items())
 
 
 def _thua_buoc1(log):

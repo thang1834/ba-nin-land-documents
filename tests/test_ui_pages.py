@@ -919,13 +919,16 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert len(at.get('vega_lite_chart')) == 2 + 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
     # theo thôn và tờ bản đồ (09/11/2026): bảng thôn (tờ gán ở thon.json), ô chọn thôn lọc bảng tờ
     th = at.dataframe[2].value
-    assert th['Thôn'].tolist() == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and th['Tờ bản đồ'].tolist() == ['1, 3', '2', '', '4-6']
+    assert th['Thôn'].tolist() == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and th['Tờ 2 cấp (sau quy đổi)'].tolist() == ['1, 3', '2', '', '4-6']
+    assert th['Tờ 3 cấp (trước quy đổi)'].tolist() == ['Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']   # trước quy đổi (09/11/2026)
     assert list(th.iloc[0][['Thửa', 'Còn quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [30, 8, 0, 1, 21]
-    assert at.dataframe[3].value['Tờ'].tolist() == ['1', '2', '3', '4', '5', '6']
+    assert at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1', '2', '3', '4', '5', '6']
+    assert at.dataframe[3].value['Tờ 3 cấp (xã cũ)'].tolist()[0] == 'Cũ A: 11'
     at.selectbox(key='td_thon_to').set_value('An Đức').run()
-    assert not at.exception and at.dataframe[3].value['Tờ'].tolist() == ['1', '3']
+    assert not at.exception and at.dataframe[3].value['Tờ 2 cấp'].tolist() == ['1', '3']
     at.selectbox(key='td_thon_to').set_value('(tất cả)').run()
-    assert at.dataframe[4].value['Tờ'].tolist() == ['1'] and at.dataframe[4].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
+    assert at.dataframe[4].value['Tờ 2 cấp'].tolist() == ['1'] and at.dataframe[4].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
+    assert at.dataframe[4].value['Tờ 3 cấp (xã cũ)'].tolist() == ['Cũ B: 99']
     # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / còn quy chủ
     pl = at.dataframe[1].value
     assert list(pl['Nhóm']) == ['Đất ở', 'Đất nông nghiệp', 'Đất UBND', 'Đất khác', 'Tổng']

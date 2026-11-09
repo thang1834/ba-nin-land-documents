@@ -173,7 +173,8 @@ if tt:
                 'để có thống kê theo thôn; dưới đây là theo tờ.')
     else:
         c1, c2 = st.columns([3, 2], vertical_alignment='center')
-        c1.dataframe([{'Thôn': r['thon'] or CHUA_GAN, 'Tờ bản đồ': cfg.chuoi_day_to(r['to']), **_cot_tt(r)} for r in tt['thon']],
+        c1.dataframe([{'Thôn': r['thon'] or CHUA_GAN, 'Tờ 2 cấp (sau quy đổi)': cfg.chuoi_day_to(r['to']),
+                       'Tờ 3 cấp (trước quy đổi)': TD.chuoi_to3(r['to3']), **_cot_tt(r)} for r in tt['thon']],
                      hide_index=True, width='stretch')
         with c2:
             _cot_chong([{'Thôn': r['thon'] or CHUA_GAN, 'Trạng thái': s, 'Số': n} for r in tt['thon']
@@ -182,16 +183,19 @@ if tt:
                        'Thôn', 'Số', 'Trạng thái', None, 'Thửa', thu_tu=[r['thon'] or CHUA_GAN for r in tt['thon']], ngang=True)
     chon = st.selectbox('Tờ bản đồ của thôn', ['(tất cả)'] + [r['thon'] or CHUA_GAN for r in tt['thon']], key='td_thon_to') if co_thon else '(tất cả)'
     dong_to = [r for r in tt['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
-    st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], **_cot_tt(r)} for r in dong_to], hide_index=True, width='stretch',
+    st.dataframe([{'Tờ 2 cấp': r['to'], 'Tờ 3 cấp (xã cũ)': TD.chuoi_to3(r['to3']), 'Thôn': r['thon'], **_cot_tt(r)} for r in dong_to],
+                 hide_index=True, width='stretch',
                  height=min(420, 38 + 35 * max(1, len(dong_to))))
-    st.caption('Tờ = phần đầu Mã tờ-thửa (tờ BĐĐC 2 cấp); thửa theo file Bước 1 (danh sách phân loại). Còn quy chủ: thửa cần quy chủ chưa '
+    st.caption('Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, '
+               'Số tờ bản đồ (3 cấp) của file Bước 1 / sổ) của các thửa trong tờ. Thửa theo file Bước 1 (danh sách phân loại). Còn quy chủ: thửa cần quy chủ chưa '
                'có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ '
                'chưa ghi thu GCN hay nộp đơn.')
     ng = tt['ngoai']
     if ng['to']:                                # thửa chỉ có trong sổ (sheet HỒ SƠ OCR): bảng riêng, không cộng vào trên (09/11/2026)
         st.markdown('###### Ngoài phân loại (sheet HỒ SƠ OCR)')
         dong_ng = [r for r in ng['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
-        st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], 'Thửa': r['so_thua'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don']}
+        st.dataframe([{'Tờ 2 cấp': r['to'], 'Tờ 3 cấp (xã cũ)': TD.chuoi_to3(r['to3']), 'Thôn': r['thon'], 'Thửa': r['so_thua'],
+                       'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don']}
                       for r in dong_ng], hide_index=True, width='stretch', height=min(300, 38 + 35 * max(1, len(dong_ng))))
         st.caption(f'{sum(r["so_thua"] for r in ng["to"])} thửa có hồ sơ mà bảng phân loại Bước 1 không có — Bước 5 thêm vào sheet HỒ SƠ OCR của '
                    'sổ; đếm riêng, không cộng vào tổng thửa và các nhóm phân loại.')
