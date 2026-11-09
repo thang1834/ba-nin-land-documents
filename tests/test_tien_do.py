@@ -68,9 +68,10 @@ def _phien_ocr(dd, ma, don_vi, lan_chay, trang_thai, bao_cao=(), tong_ket=True):
 
 
 def _phan_loai_xlsx(path):
-    """PHAN_LOAI_DAT.xlsx giả: tiêu đề dòng 2; có chủ Ở 20 / NN 50; cần quy chủ Ở 10 (2 có Thông tin chủ, 1 "#N/A", 1 "Vắng chủ"),
-    NN 10 (1 có Tên chủ trong file), UBND 10 (3 "UBND"), Khác 10 (6 có Thông tin chủ) → 110 thửa, 70 có chủ, 40 cần quy chủ, 12 đã quy chủ
-    trong file (+1 N_1 từ nhật ký, O_2 xóa Tên chủ nhưng còn Thông tin chủ)."""
+    """PHAN_LOAI_DAT.xlsx giả: tiêu đề dòng 2; mỗi sheet một tờ (Mã tờ-thửa <tờ>_<i>): có chủ Ở tờ 1 × 20 / NN tờ 2 × 50; cần quy chủ Ở
+    tờ 3 × 10 (2 có Thông tin chủ, 1 "#N/A", 1 "Vắng chủ"), NN tờ 4 × 10 (1 có Tên chủ trong file), UBND tờ 5 × 10 (3 "UBND"), Khác tờ 6 × 10
+    (6 có Thông tin chủ) → 110 thửa, 70 có chủ, 40 cần quy chủ, 12 đã quy chủ trong file (+1 4_1 từ nhật ký, 3_2 xóa Tên chủ nhưng còn
+    Thông tin chủ)."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
 
@@ -81,19 +82,20 @@ def _phan_loai_xlsx(path):
         for i in range(1, n + 1):
             tt, tc = dict(chu).get(i, ('', ''))
             ws.append([i, f'{tien_to}_{i}', tt, tc])
-    sheet('TỔNG HỢP', 'T', 3)
-    sheet('Đất ở - Có chủ', 'OC', 20)
-    sheet('NN - Có chủ', 'NC', 50)
-    sheet('Đất ở - Chưa có chủ', 'O', 10, {1: ('Nguyễn A', ''), 2: ('Trần B', 'Trần B'), 3: ('#N/A', ''), 4: ('Vắng chủ', '')})
-    sheet('NN - Chưa có chủ', 'N', 10, {5: ('', 'Phạm D')})
-    sheet('Đất UBND', 'U', 10, {1: ('UBND', ''), 2: ('UBND', ''), 3: ('đường', '')})
-    sheet('Đất khác', 'K', 10, {i: ('Miếu', '') for i in range(1, 7)})
+    sheet('TỔNG HỢP', '9', 3)
+    sheet('Đất ở - Có chủ', '1', 20)
+    sheet('NN - Có chủ', '2', 50)
+    sheet('Đất ở - Chưa có chủ', '3', 10, {1: ('Nguyễn A', ''), 2: ('Trần B', 'Trần B'), 3: ('#N/A', ''), 4: ('Vắng chủ', '')})
+    sheet('NN - Chưa có chủ', '4', 10, {5: ('', 'Phạm D')})
+    sheet('Đất UBND', '5', 10, {1: ('UBND', ''), 2: ('UBND', ''), 3: ('đường', '')})
+    sheet('Đất khác', '6', 10, {i: ('Miếu', '') for i in range(1, 7)})
     wb.save(path)
 
 
 def _dia_ban_gia(cfg, root):
     dd = TD.duong_dan('t/p', root)
-    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn']}, ensure_ascii=False), encoding='utf-8')
+    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn'], 'to_ban_do': {'An Đức': ['1', '3'], 'Chợ Sa': ['2']}},
+                                            ensure_ascii=False), encoding='utf-8')    # tờ của thôn (09/11/2026): tờ 4, 5, 6 chưa gán
     for thon, so in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
         for i in range(so):
             (dd['INPUT_HO_SO'] / thon / f'HS{i}').mkdir(parents=True, exist_ok=True)
@@ -109,8 +111,8 @@ def _dia_ban_gia(cfg, root):
     pl.mkdir(parents=True)
     _phan_loai_xlsx(pl / cfg.PHAN_LOAI_FILE)
     import quy_chu                                                       # quy chủ trên bản đồ chưa ghi file: nhật ký phủ lên
-    quy_chu.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], [{'Mã tờ-thửa': 'N_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Lê Văn C'},
-                                               {'Mã tờ-thửa': 'O_2', 'Cột': 'Tên chủ', 'Cũ': 'Trần B', 'Mới': ''}])
+    quy_chu.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], [{'Mã tờ-thửa': '4_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Lê Văn C'},
+                                               {'Mã tờ-thửa': '3_2', 'Cột': 'Tên chủ', 'Cũ': 'Trần B', 'Mới': ''}])
     (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100, 'ubnd': 10},
                                                    'buoc': {'phan_loai': {'Đất ở': {'tong': 30, 'co_chu': 20, 'chua_co_chu': 10},
                                                                           'Đất nông nghiệp': {'tong': 60, 'co_chu': 50, 'chua_co_chu': 10},
@@ -194,6 +196,24 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
         [('Đất ở', 30, 20, 10, 2), ('Đất nông nghiệp', 60, 50, 10, 2), ('Đất UBND', 10, 0, 10, 3), ('Đất khác', 10, 0, 10, 6)]
     assert pl['tong'] == {'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40, 'da_quy_chu': 13}
     assert TD.dem_phan_loai(tmp_path / 'khong_co.xlsx') is None
+    # theo tờ / thôn (09/11/2026): thửa theo file Bước 1; 1_0 chỉ có trong sổ (HỒ SƠ OCR) → bảng 'ngoai' riêng, không cộng (người dùng
+    # chốt); tờ 1, 3 → An Đức; tờ 2 → Chợ Sa; 4-6 chưa gán. Tờ 1: 20 thửa, 1_1 đã nộp đơn → còn thu hồ sơ 19; tờ 3: 8 còn quy chủ
+    tt = kq['theo_to']
+    to = {r['to']: r for r in tt['to']}
+    assert [r['to'] for r in tt['to']] == ['1', '2', '3', '4', '5', '6']                 # TỔNG HỢP (tờ 9) không đếm
+    assert (to['1']['thon'], to['1']['so_thua'], to['1']['con_quy_chu'], to['1']['da_thu_gcn'], to['1']['da_nop_don'], to['1']['con_ho_so']) == \
+        ('An Đức', 20, 0, 0, 1, 19)
+    assert (to['3']['con_quy_chu'], to['3']['con_ho_so'], to['4']['con_quy_chu'], to['5']['con_quy_chu'], to['6']['con_quy_chu'], to['6']['thon']) == \
+        (8, 2, 8, 7, 4, '')
+    assert [(r['thon'], r['to'], r['so_thua'], r['con_quy_chu'], r['da_thu_gcn'], r['da_nop_don'], r['con_ho_so']) for r in tt['thon']] == \
+        [('An Đức', ['1', '3'], 30, 8, 0, 1, 21), ('Chợ Sa', ['2'], 50, 0, 0, 0, 50), ('Tứ Sơn', [], 0, 0, 0, 0, 0),
+         ('', ['4', '5', '6'], 30, 19, 0, 0, 11)]
+    assert tt['ngoai'] == {'to': [{'to': '1', 'thon': 'An Đức', 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}],
+                           'thon': [{'thon': 'An Đức', 'to': ['1', '3'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]}
+    kq0 = TD.theo_to_thon({}, {'7_1': {'gcn': True, 'don': False}}, {}, ['X'])
+    assert kq0['to'] == [] and kq0['thon'] == [{'thon': 'X', 'to': [], 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0, 'da_nop_don': 0,
+                                               'con_ho_so': 0}]
+    assert kq0['ngoai']['thon'] == [{'thon': '', 'to': ['7'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)

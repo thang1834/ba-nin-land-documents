@@ -59,7 +59,7 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở **thanh 
 
 ```
 {db}/
-  thon.json          danh sách thôn / TDP của phường/xã (sửa bằng nút ✎ Sửa danh sách ở thanh bên)
+  thon.json          danh sách thôn / TDP của phường/xã và tờ bản đồ của từng thôn (sửa bằng nút ✎ Sửa danh sách ở thanh bên)
   dia_ban.json       mã xã — mã đơn vị hành chính cấp xã, 5 chữ số (sửa bằng nút ✎ Sửa ở dòng Mã xã của thanh bên); danh sách hồ sơ đã làm (Biểu 1: file trong dau_vao/excel/ + sheet — nút ✎ Sửa ở dòng Đã làm)
   dau_vao/
     excel/           Excel TDP (luồng Excel đất đai — trang Chạy bước Excel)
