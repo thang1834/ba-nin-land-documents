@@ -1,8 +1,8 @@
 """Bàn giao hồ sơ ở vùng chờ (cho_chuyen) vào dau_vao/ho_so_quet/<thôn>/<Mã>/ để Bước 4 OCR như hồ sơ quét thường.
 
 Cách làm để Bước 4 đang chạy không bao giờ thấy hồ sơ dở: dựng trọn gói trong tiep_nhan/_chuyen/<id>/<Mã>/ (PDF "<Mã> - GCN.pdf",
-"<Mã> - GT.pdf" bằng ingest.ghep_pdf, ảnh gốc chép vào _anh_da_ghep/ như ghep_anh_cay để lại) rồi MỘT lệnh rename sang thư mục
-thôn (cùng ổ). Không dùng ingest.luu_tai_len vì nó ghi từng ảnh vào cây thôn rồi ghép cả thôn.
+"<Mã> - GT.pdf" bằng ingest.ghep_pdf; ảnh gốc ở lại vùng chờ, không chép _anh_da_ghep/ — người dùng 09/11/2026) rồi MỘT lệnh
+rename sang thư mục thôn (cùng ổ). Không dùng ingest.luu_tai_len vì nó ghi từng ảnh vào cây thôn rồi ghép cả thôn.
 
 Trùng (từ chối, không tự thêm " (2)" vì Bước 4 coi đó là hồ sơ khác): đã có thư mục cùng mã trong thôn, mã đã OCR ở phiên nào của địa
 bàn (config.ho_so_da_ocr), hoặc hồ sơ khác trong vùng chờ cùng mã đang chờ / đã chuyển. Người quản trị sửa mã rồi chuyển lại."""
@@ -57,7 +57,7 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
     tam_goc = kho.goc / KT.THU_MUC_CHUYEN / ho_so_id
     tam = tam_goc / ten
     shutil.rmtree(tam_goc, ignore_errors=True)
-    (tam / ingest.THU_MUC_ANH_DA_GHEP).mkdir(parents=True)
+    tam.mkdir(parents=True)
     pdf = []
     try:
         for loai in KT.LOAI:
@@ -66,8 +66,6 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
                 continue
             ingest.ghep_pdf(anh, tam / f'{ma} - {loai}.pdf')
             pdf.append(f'{ma} - {loai}.pdf')
-            for a in anh:
-                shutil.copy2(a, tam / ingest.THU_MUC_ANH_DA_GHEP / a.name)
         dich = config.thu_muc_nguon_ocr(ho_so['thon'], dd['INPUT_HO_SO']) / ten
         dich.parent.mkdir(parents=True, exist_ok=True)
         if dich.exists():

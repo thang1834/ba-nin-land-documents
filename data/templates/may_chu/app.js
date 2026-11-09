@@ -271,7 +271,8 @@ function veHoSo() {
     dong = '<span class="mo">(chưa đọc được mã)</span>';
   }
   $('#dong-ma').innerHTML = dong;
-  const goi_y = h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '';
+  const goi_y = [h.can_kiem && h.ly_do_kiem ? h.ly_do_kiem : '', h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '']
+    .filter(Boolean).join(' · ');
   $('#ma-goi-y').textContent = goi_y;
   $('#ma-goi-y').hidden = !goi_y;
 
