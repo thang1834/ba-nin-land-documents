@@ -33,7 +33,7 @@ import test_so_theo_doi_kho
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import tracker_io  # noqa: E402
+from core import paths, tracker_io  # noqa: E402
 from core.runner import get_runner  # noqa: E402
 
 try:
@@ -208,6 +208,62 @@ class TestC1aSoTheoDoi:
         assert not at.exception, at.exception
         rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
         assert rows[0]['Ghi chú'] == 'đã gọi chủ' and [r['Ghi chú'] for r in tracker_io.load(so)[0]] == ['', '']
+
+    # ---------------------------------------------------------------- cột Mở hồ sơ (09/11/2026)
+    def test_cot_mo_ho_so_dau_bang_va_tab_moi_mo_thu_muc(self, dia_ban_tam, monkeypatch):
+        """Người dùng yêu cầu 09/11/2026: cột liên kết "Mở hồ sơ" ghim đầu bảng, bấm mở bộ hồ sơ của dòng. Chế độ máy: ô là
+        ?mo_ho_so=<mã>&phien=<phiên> (theo Hồ sơ GCN/GT, hoặc Đơn ĐKĐĐ; không mã → trống, không lưu vào sổ); tab mới với tham số đó mở
+        thư mục dot/<phiên>/ho_so/<mã> trong Explorer (phiên trống / sai thì tìm mọi phiên), báo một câu rồi dừng; không thấy → lỗi."""
+        so = _so_may(dia_ban_tam, '1_1', '1_2', '1_3')
+        tracker_io.apply_changes(so, {'1_1': {'Hồ sơ GCN/GT': 'AA 000123', 'Phiên GCN/GT': 'ocr_a'},
+                                      '1_2': {'Đơn ĐKĐĐ': 'CHUACOGIAY_07519_1_2'}}, backup_dir=dia_ban_tam.THEO_DOI_BACKUP)
+        at = _mo_trang()
+        cfg = {k.removeprefix('col:'): v for k, v in json.loads(at.dataframe[0].proto.columns).items()}
+        assert cfg['Mở hồ sơ']['pinned'] and cfg['Mở hồ sơ']['disabled'] and cfg['Mở hồ sơ']['type_config']['type'] == 'link'
+        v = at.dataframe[0].value
+        assert list(v.columns)[0] == 'Mở hồ sơ'
+        o = dict(zip(v['Mã tờ-thửa'], v['Mở hồ sơ']))
+        assert (o['1_1'], o['1_2']) == ('?mo_ho_so=AA%20000123&phien=ocr_a', '?mo_ho_so=CHUACOGIAY_07519_1_2') and o['1_3'] == ''      # không mã: '' (None → cột toàn None thành chữ "None")
+        assert not _co_chua_luu(at)                                                   # cột thêm không tính là ô sửa
+
+        goi = []
+        monkeypatch.setattr(paths, 'mo_thu_muc', goi.append)
+        d = dia_ban_tam.DOT_DIR / 'ocr_a' / 'ho_so' / 'AA 000123'
+        d.mkdir(parents=True)
+        at = AppTest.from_file(str(PAGE), default_timeout=60)
+        at.query_params['mo_ho_so'] = 'AA 000123'
+        at.query_params['phien'] = 'ocr_a'
+        at.run()
+        assert not at.exception, at.exception
+        assert goi == [d] and at.success[0].value.startswith('Đã mở thư mục hồ sơ AA 000123 (phiên ocr_a)') and not at.dataframe
+        at = AppTest.from_file(str(PAGE), default_timeout=60)
+        at.query_params['mo_ho_so'] = 'AA 000123'                                      # mã gõ tay không có phiên: tìm mọi phiên
+        at.query_params['phien'] = 'khong_co'
+        at.run()
+        assert goi == [d, d], goi
+        at = AppTest.from_file(str(PAGE), default_timeout=60)
+        at.query_params['mo_ho_so'] = 'ZZ 1'
+        at.run()
+        assert not at.exception and goi == [d, d] and 'Không thấy thư mục hồ sơ ZZ 1 trên máy này' in at.error[0].value
+
+    def test_cot_mo_ho_so_tren_kho_la_thu_muc_drive(self, kg, monkeypatch):
+        """Chế độ kho: ô Mở hồ sơ là thư mục hồ sơ dot/<phiên>/ho_so/<mã> trên Drive (một lượt liệt kê mỗi phiên); không thấy (phiên
+        trống, mã gõ tay) → trang tìm kiếm Drive theo mã."""
+        T.chay_tren_kho(nguon(('1_1',), ('1_2',), ('1_3',)))
+        k, b = kg.mo()
+        t = k.thong_tin(SO)
+        tracker_io.apply_changes_kho(b, t, {'1_1': {'Hồ sơ GCN/GT': 'AA 000123', 'Phiên GCN/GT': 'ocr_a'},
+                                            '1_2': {'Đơn ĐKĐĐ': 'CHUACOGIAY_07519_1_2'}}, {})
+        tm = k.tao_thu_muc('t/p/dot/ocr_a/ho_so/AA 000123')
+        at = _mo_trang_kho(kg, monkeypatch)
+        try:
+            v = at.dataframe[0].value
+            o = dict(zip(v['Mã tờ-thửa'], v['Mở hồ sơ']))
+            assert o['1_1'] == f'https://drive.google.com/drive/folders/{tm.id}', o
+            assert o['1_2'] == 'https://drive.google.com/drive/search?q=CHUACOGIAY_07519_1_2' and o['1_3'] == ''
+        finally:
+            st.cache_resource.clear()
+            st.cache_data.clear()
 
     def test_sau_cot_an_san_van_con_trong_bang(self, dia_ban_tam):
         """Người dùng chốt 06/11/2026: Loại đất, Sheet nguồn, Chủ sử dụng xác minh, Tình trạng cấp GCN, Phiên GCN/GT, Phiên ĐKĐĐ ẩn sẵn

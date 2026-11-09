@@ -34,7 +34,8 @@ công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + "Đơn ĐKĐĐ" 
 
 Cập nhật sổ theo dõi (02/11/2026, mặc định; --khong-cap-nhat-so để tắt): sau khi ghi báo cáo, mỗi dòng đạt chuẩn có Số tờ / Số thửa
 BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã thu GCN" = Đã thu GCN khi ô trống / "Chưa" (không đổi "Không áp
-dụng"), "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên OCR) điền khi ô mã trống (ô đã có mã khác giữ nguyên, báo xung đột).
+dụng"), "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên OCR) điền khi ô mã trống (ô đã có mã khác giữ nguyên, báo xung đột);
+"Tên file GCN" / "Tên file CCCD" ghi tên PDF của hồ sơ vào ô trống, hồ sơ có -GT.pdf thì "Đã thu CCCD" (09/11/2026).
 Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi ghi. Chưa có sổ, sổ cấu trúc cũ (chạy Bước 2 một lần để chuyển), chế độ kho,
 sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
 
@@ -301,22 +302,34 @@ def cap_nhat_so(rows, so_path, backup_dir):
     """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026; mã + phiên 06/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W)
     đánh dấu thửa make_key(V, W) của sổ là "Đã thu GCN", điền "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên của dòng, '_phien')
     (2_gcn_tracker.danh_dau_da_thu). Dòng đơn ĐKĐĐ (05/11/2026): khóa theo T/U, đánh dấu "Đã thu CCCD" (không có GCN), "Đơn ĐKĐĐ" = C
-    (CHUACOGIAY_…) + "Phiên ĐKĐĐ". → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
+    (CHUACOGIAY_…) + "Phiên ĐKĐĐ". Tên file GCN / GT của hồ sơ ('_file_gcn' / '_file_gt' — dòng thêm tay trống, lấy từ dòng khác cùng
+    hồ sơ) → "Tên file GCN" / "Tên file CCCD" + "Đã thu CCCD" (danh_dau_da_thu tep=, 09/11/2026). → (kết quả, [mã hồ sơ của dòng thiếu
+    tờ/thửa])."""
     import importlib
     T = importlib.import_module('2_gcn_tracker')
-    cap_nhat, cap_nhat_don, thua, thieu = {}, {}, {}, []
+    cap_nhat, cap_nhat_don, thua, thieu, tep, tep_don = {}, {}, {}, [], {}, {}
+
+    def gop_tep(d, k, r):
+        t = d.setdefault(k, ['', ''])
+        for i, c in enumerate(('_file_gcn', '_file_gt')):
+            if not t[i] and r.get(c):
+                t[i] = str(r[c])
     for r in rows:
         k = khoa_dong(r)
         if not k:
             thieu.append(str(r.get('_ma_ho_so') or ''))
             continue
         if don_dkdd.la_dong_ddk(r):
-            cap_nhat_don.setdefault(k, (str(r.get('C') or r.get('_ma_ho_so') or ''), str(r.get('_phien') or '')))
+            c_ma = str(r.get('C') or r.get('_ma_ho_so') or '')
+            cap_nhat_don.setdefault(k, (c_ma, str(r.get('_phien') or '')))
+            if cap_nhat_don[k][0] == c_ma:
+                gop_tep(tep_don, k, r)
             continue
         ma = str(r.get('_ma_ho_so') or '')
         cap_nhat.setdefault(k, (ma, str(r.get('_phien') or '')))
         if cap_nhat[k][0] != ma:
             continue                          # thửa đã gắn hồ sơ trước: thông tin thửa / Ghi chú theo hồ sơ đó
+        gop_tep(tep, k, r)
         t = thua.setdefault(k, {'V': r.get('V'), 'W': r.get('W'), 'T': r.get('T'), 'U': r.get('U'), 'xa_cu': r.get('_xa_cu') or '',
                                 'chu': [], 'dien_tich': r.get('AA'), 'ma_loai': r.get('Z'),
                                 'dia_chi': r.get('_dia_chi_goc') or r.get('X')})
@@ -324,9 +337,9 @@ def cap_nhat_so(rows, so_path, backup_dir):
         if ten and config.khong_dau(ten) not in {config.khong_dau(x) for x in t['chu']}:
             t['chu'].append(ten)              # mọi người đứng tên GCN (mỗi người một dòng báo cáo)
     vo = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
-    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir, thua=thua) if cap_nhat else vo
+    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir, thua=thua, tep=tep) if cap_nhat else vo
     if cap_nhat_don:
-        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, loai='ddk')
+        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, loai='ddk', tep=tep_don)
         for k in kq:
             kq[k] = kq[k] + kq2[k]
     return kq, thieu

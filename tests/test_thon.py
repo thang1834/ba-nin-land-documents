@@ -209,6 +209,50 @@ def test_danh_dau_da_thu(dia_ban_tam):
         ('Đã thu CCCD', 'CHUACOGIAY_01234_1_2', 'ddk_a', 'Chưa')
 
 
+def test_danh_dau_tep_ghi_ten_file_va_da_thu_cccd(dia_ban_tam):
+    """Người dùng hỏi 09/11/2026: hồ sơ có cả -GCN.pdf và -GT.pdf mà sổ ghi Đã thu CCCD = Chưa, Tên file trống. tep= {khóa: (file GCN,
+    file GT)}: ô mã đúng hồ sơ → Tên file GCN / Tên file CCCD điền vào ô trống (không đè), có file GT → Đã thu CCCD; dòng đã đánh dấu từ
+    trước (sổ An Đức 140 dòng) chạy lại được điền bù; mã khác trong sổ không ghi; dòng thêm vào HỒ SƠ OCR cũng có; đơn ĐKĐĐ chỉ Tên
+    file CCCD."""
+    so = _so(dia_ban_tam, '1_1', '1_2', '1_3', '1_4', '1_5')
+    _sua_o(so, '1_2', 'Tên file GCN', 'cu.pdf')
+    _sua_o(so, '1_4', 'Hồ sơ GCN/GT', 'HS 900')
+    tep = {'1_1': ('HS1-GCN.pdf', 'HS1-GT.pdf'), '1_2': ('HS2-GCN.pdf, HS2-GCN thửa 2.pdf', 'HS2-GT.pdf'), '1_3': ('HS3-GCN.pdf', ''),
+           '1_4': ('HS4-GCN.pdf', 'HS4-GT.pdf'), '9_9': ('HS9-GCN.pdf', 'HS9-GT.pdf')}
+    cap = {k: (f'HS{k[-1]}', 'ocr_a') for k in tep}
+    thua = {'9_9': {'V': '9', 'W': '9', 'T': '9', 'U': '9', 'xa_cu': '', 'chu': ['A'], 'dien_tich': 1, 'ma_loai': 'ONT', 'dia_chi': ''}}
+    kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua, tep=tep)
+    assert kq['danh_dau'] == ['1_1', '1_2', '1_3', '1_4'] and kq['them'] == ['9_9'] and kq['xung_dot'] == [('1_4', 'HS 900', 'HS4')]
+    assert (_o(so, '1_1', 'Tên file GCN'), _o(so, '1_1', 'Tên file CCCD'), _o(so, '1_1', 'Đã thu CCCD')) ==         ('HS1-GCN.pdf', 'HS1-GT.pdf', 'Đã thu CCCD')
+    assert (_o(so, '1_2', 'Tên file GCN'), _o(so, '1_2', 'Tên file CCCD')) == ('cu.pdf', 'HS2-GT.pdf')           # ô đã có: không đè
+    assert (_o(so, '1_3', 'Tên file GCN'), _o(so, '1_3', 'Tên file CCCD'), _o(so, '1_3', 'Đã thu CCCD')) == ('HS3-GCN.pdf', None, 'Chưa')
+    assert not _o(so, '1_4', 'Tên file GCN') and _o(so, '1_4', 'Đã thu CCCD') == 'Chưa'                        # mã khác: không ghi file
+    assert (_o(so, '1_5', 'Tên file GCN'), _o(so, '1_5', 'Đã thu CCCD')) == (None, 'Chưa')
+    rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
+    assert (rows[0]['Tên file GCN'], rows[0]['Tên file CCCD'], rows[0]['Đã thu CCCD']) == ('HS9-GCN.pdf', 'HS9-GT.pdf', 'Đã thu CCCD')
+    kq = T.danh_dau_da_thu(so, {'1_3': ('HS3', 'ocr_a')}, dia_ban_tam.THEO_DOI_BACKUP, tep={'1_3': ('HS3-GCN.pdf', 'HS3-GT.pdf')})
+    assert kq['da_co'] == ['1_3'] and (_o(so, '1_3', 'Tên file CCCD'), _o(so, '1_3', 'Đã thu CCCD')) == ('HS3-GT.pdf', 'Đã thu CCCD')
+    kq = T.danh_dau_da_thu(so, {'1_5': ('CHUACOGIAY_01234_1_5', 'ddk_a')}, dia_ban_tam.THEO_DOI_BACKUP, loai='ddk',
+                           tep={'1_5': ('CHUACOGIAY_01234_1_5-GCN.pdf', 'CHUACOGIAY_01234_1_5-GT.pdf')})
+    assert kq['danh_dau'] == ['1_5']
+    assert (_o(so, '1_5', 'Tên file GCN'), _o(so, '1_5', 'Tên file CCCD'), _o(so, '1_5', 'Đã thu CCCD'), _o(so, '1_5', 'Đã thu GCN')) ==         (None, 'CHUACOGIAY_01234_1_5-GT.pdf', 'Đã thu CCCD', 'Chưa')
+
+
+def test_buoc5_cap_nhat_so_lay_ten_file_tu_dong_cung_ho_so(dia_ban_tam):
+    """cap_nhat_so gom '_file_gcn' / '_file_gt' theo hồ sơ của thửa: dòng thêm tay (file trống) đứng trước vẫn lấy tên file từ dòng máy
+    đọc cùng hồ sơ; dòng đơn ĐKĐĐ lấy file CCCD của đơn."""
+    b5 = load_script('5_export_ocr_report.py')
+    so = _so(dia_ban_tam, '1_1', '1_2')
+    rows = [{'V': '1', 'W': '1', '_ma_ho_so': 'HS1', '_phien': 'ocr_a', '_file_gcn': '', '_file_gt': '', 'H': 'Trần Văn B'},
+            {'V': '1', 'W': '1', '_ma_ho_so': 'HS1', '_phien': 'ocr_a', '_file_gcn': 'HS1-GCN.pdf', '_file_gt': 'HS1-GT.pdf', 'H': 'A'},
+            {'T': '1', 'U': '2', 'C': 'CHUACOGIAY_01234_1_2', '_loai_ho_so': 'DDK', '_ma_ho_so': 'CHUACOGIAY_01234_1_2', '_phien': 'ddk_a',
+             '_file_gcn': 'CHUACOGIAY_01234_1_2-GCN.pdf', '_file_gt': 'CHUACOGIAY_01234_1_2-GT.pdf'}]
+    kq, thieu = b5.cap_nhat_so(rows, so, dia_ban_tam.THEO_DOI_BACKUP)
+    assert kq['danh_dau'] == ['1_1', '1_2'] and not thieu
+    assert (_o(so, '1_1', 'Tên file GCN'), _o(so, '1_1', 'Tên file CCCD'), _o(so, '1_1', 'Đã thu CCCD')) ==         ('HS1-GCN.pdf', 'HS1-GT.pdf', 'Đã thu CCCD')
+    assert (_o(so, '1_2', 'Tên file GCN'), _o(so, '1_2', 'Tên file CCCD'), _o(so, '1_2', 'Đơn ĐKĐĐ')) ==         (None, 'CHUACOGIAY_01234_1_2-GT.pdf', 'CHUACOGIAY_01234_1_2')
+
+
 def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     """Người dùng chốt 06/11/2026: hồ sơ GCN/GT của thửa không có trong sổ (bảng phân loại Bước 1 không có thửa đã cấp GCN) → Bước 5
     thêm dòng (Sheet nguồn "Hồ sơ OCR") và ghi khác biệt vào Ghi chú; thửa có trong sổ mà chủ / diện tích GCN khác → nối Ghi chú.
