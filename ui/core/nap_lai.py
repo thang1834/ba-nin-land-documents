@@ -24,6 +24,7 @@ from pathlib import Path
 UI = Path(__file__).resolve().parent.parent
 GOC = (UI, UI.parent / 'scripts')
 BO_QUA = {'core.nap_lai', 'core.runner', '__main__',   # chính nó (giữ ảnh chụp), runner (giữ tiến trình con), __main__ của Streamlit
+          'core.so_nen',   # bộ ghi sổ theo dõi nền (hẹn giờ + tiến trình con của trang Rà soát) một bản suốt tiến trình
           'kho.loi'}   # lớp lỗi kho một bản suốt tiến trình: tab khác F5 giữa lượt thì `except KhoLoi` cũ vẫn bắt lỗi do gói mới ném
 _mtime = {}                                  # file → mtime_ns ở lần kiểm trước; sống theo tiến trình
 _cuc_bo = {}                                 # __file__ → Path dưới GOC hoặc None (cache, chỉ dùng khi goc mặc định)
