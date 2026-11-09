@@ -144,18 +144,20 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     def gon(hs):
         return {k: hs.get(k) for k in ('id', 'thon', 'ma', 'ma_goi_y', 'can_kiem', 'trang_thai', 'rev', 'tao_luc', 'cap_nhat_luc',
                                        'ma_ung_vien', 'ma_nguon', 'chuyen')} | {
+            'ly_do_kiem': goi_y_ma.TEN_LY_DO.get(hs.get('ly_do_kiem') or '', '') if hs.get('can_kiem') else '',
             'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''),
             'so_trang': {l: sum(1 for t in hs.get('trang', []) if t['loai'] == l) for l in KT.LOAI},
             'trang': [{k: t[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')} for t in hs.get('trang', [])]}
 
-    def goi_y_nen(kho, ho_so_id, jpeg):
+    def goi_y_nen(kho, ho_so_id, jpeg, bia_rev):
+        """Đọc mã trang GCN 1 trong luồng nền; bia_rev là số bìa lúc gửi — bìa đổi trong lúc OCR chạy thì ghi_goi_y bỏ kết quả."""
         def chay():
             try:
-                ma, can_kiem, uv = goi_y_ma.goi_y_ma(jpeg)
-                kho.ghi_goi_y(ho_so_id, ma, can_kiem, uv)
+                kq = goi_y_ma.doc_ma(jpeg)
+                kho.ghi_goi_y(ho_so_id, kq['ma'], kq['can_kiem'], kq['ung_vien'], diem=kq.get('phieu'), ly_do=kq.get('ly_do', ''), bia_rev=bia_rev)
             except Exception:                         # không để luồng nền làm hỏng hồ sơ; mã sẽ là CHUARO khi Hoàn tất
                 try:
-                    kho.ghi_goi_y(ho_so_id, None, True, [])
+                    kho.ghi_goi_y(ho_so_id, None, True, [], ly_do='bien_the_loi', bia_rev=bia_rev)
                 except Exception:
                     pass
         if ch.dong_bo:
@@ -254,14 +256,18 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
             raise HTTPException(422, str(e))
         trang, hs, moi = kho.them_trang(ho_so_id, loai, jpeg, w, h, op, thay=thay or None)
         if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
-            goi_y_nen(kho, ho_so_id, jpeg)
+            goi_y_nen(kho, ho_so_id, jpeg, hs.get('bia_rev', 0))
         return {'trang': {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': not moi}
 
     @app.delete('/api/ho-so/{ho_so_id}/trang/{trang_id}')
     async def xoa_trang(ho_so_id: str, trang_id: str, tb=Depends(thiet_bi)):
         kho = ch.kho(ch.dd())
-        ho_so_cua(kho, ho_so_id, tb)
-        return {'rev': kho.xoa_trang(ho_so_id, trang_id)['rev']}
+        bia_cu = ho_so_cua(kho, ho_so_id, tb).get('bia_rev', 0)
+        hs = kho.xoa_trang(ho_so_id, trang_id)
+        bia_moi = next((t for t in hs['trang'] if t['loai'] == 'GCN' and t['stt'] == 1), None)
+        if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:      # xóa trang GCN 1: trang kế thành bìa → đọc mã lại
+            goi_y_nen(kho, ho_so_id, kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
+        return {'rev': hs['rev']}
 
     @app.get('/api/ho-so/{ho_so_id}/trang/{trang_id}/thu-nho')
     async def thu_nho(ho_so_id: str, trang_id: str, tb=Depends(thiet_bi)):

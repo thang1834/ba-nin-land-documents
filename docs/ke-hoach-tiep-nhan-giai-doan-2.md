@@ -1,4 +1,4 @@
-# Tiếp nhận hồ sơ từ điện thoại — kế hoạch cải tiến giai đoạn 2 (09/11/2026, chưa làm)
+# Tiếp nhận hồ sơ từ điện thoại — kế hoạch cải tiến giai đoạn 2 (09/11/2026; đợt A đã làm tối 09/11, còn lại chưa làm)
 
 Đối chiếu máy chủ tiếp nhận hiện có (`scripts/may_chu/`, trang điện thoại `data/templates/may_chu/`, trang Streamlit *Tiếp nhận hồ sơ*) với
 SmartDoc Scanner (app macOS, Swift; iPhone làm camera, tự đặt tên theo số sê-ri GCN; `Downloads\smartdoc-scanner-main`, chỉ đọc mã, không chạy).
@@ -9,7 +9,7 @@ Những gì **đã có** tương đương smartdoc, không cần làm lại: PIN
 ghi `.part` → `os.replace`, mã đọc tự động + `can_kiem`, chuyển bằng một lần `rename`, kiểm trùng mã trước khi chuyển (thư mục, phiên đã OCR,
 vùng chờ), trạng thái tiếng Việt, không xóa gì (hủy chỉ đổi trạng thái).
 
-## Ưu tiên 1 — đọc mã chắc hơn, ít phải sửa tay (`may_chu/goi_y_ma.py`)
+## Ưu tiên 1 — đọc mã chắc hơn, ít phải sửa tay (`may_chu/goi_y_ma.py`) — **ĐÃ LÀM** (đợt A, tối 09/11/2026; chi tiết [cac-buoc.md](cac-buoc.md) mục 5c)
 
 Số đo của smartdoc trên 192 GCN thật: 52 % tự đặt **0 sai**, 32 % gợi ý (57/62 đúng), 16 % nhập tay — nhờ chính sách quyết định chặt, không nhờ
 OCR tốt hơn. Ta hiện: một lượt RapidOCR toàn trang, điểm = conf × trọng số vùng dưới, `can_kiem` khi điểm < 0,7 hoặc có mã thứ hai ≥ 80 %.
@@ -81,7 +81,7 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
 
 | Đợt | Mục | Ước lượng | Kiểm bằng |
 |---|---|---|---|
-| A | 1, 2, 3, 4, 5 | 2,5 ngày | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
+| A | 1, 2, 3, 4, 5 | 2,5 ngày — **đã làm** | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
 | B | 6, 7, 11 | 1,75 ngày | AppTest trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
 | C | 9, 10, 12 | 1,75 ngày | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
 | D | 8, 15 | 1,5 ngày | API + AppTest |
