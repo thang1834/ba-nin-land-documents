@@ -126,6 +126,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--headless': 'tham số của conhost.exe (shortcut Khởi động cùng Windows chạy chay_giao_dien.bat khay không cửa sổ, 09/11/2026)',
 }
 
 
@@ -257,6 +258,7 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Mở giao diện': 'menu biểu tượng khay hệ thống (phần PowerShell trong chay_giao_dien.bat, ngoài Streamlit, 08/11/2026)',
     'Mở nhật ký': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
     'Thoát': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
+    'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
 }
 
 

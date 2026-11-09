@@ -1,11 +1,15 @@
 <# : chay_giao_dien.bat — phần cmd ở trên, phần PowerShell (ẩn vào khay) ở dưới; PowerShell coi cả khối cmd này là chú thích
 @echo off
+setlocal
 rem Khởi động giao diện web cục bộ (chỉ máy này truy cập được: http://127.0.0.1:8501). Menu: 1 mở trình duyệt (giữ cửa sổ đen),
 rem 2 ẩn vào khay hệ thống (cmd gọi powershell đọc lại chính file này — phần PowerShell ở dưới), 3 thoát.
+rem Tham số "khay" (chay_giao_dien.bat khay — shortcut "Khởi động cùng Windows" trong shell:startup gọi qua conhost --headless, 09/11/2026):
+rem vào thẳng chế độ khay, không menu, không tự mở trình duyệt, không cửa sổ nào; lỗi kiểm tra hiện hộp thoại thay cho pause.
 rem File lưu UTF-8 KHÔNG BOM (BOM làm hỏng dòng đầu file), xuống dòng CRLF (.gitattributes). Phần cmd không được chứa
 rem hai ký tự đóng chú thích khối của PowerShell (dấu thăng + dấu lớn hơn).
 chcp 65001 >nul
 cd /d "%~dp0"
+if /i "%~1"=="khay" set "GTDD_KHAY_THANG=1"
 set PYTHONUTF8=1
 rem Ban dong goi (dong_goi\dong_goi.py) co Python rieng trong python\: dung no, khong lan thu vien cai tren may
 set "PY=python"
@@ -17,20 +21,25 @@ if exist "%~dp0python\python.exe" (
 )
 "%PY%" -c "import streamlit" 2>nul
 if errorlevel 1 (
-  echo Chua cai streamlit. Chay:  pip install -r requirements.txt
-  pause
+  call :bao "Chua cai streamlit. Chay:  pip install -r requirements.txt"
   exit /b 1
 )
 rem Ban streamlit cu hon muc requirements.txt doi (pip khong tu nang khi da co ban cu) thi trang vo TypeError
 "%PY%" -c "import sys, streamlit; sys.exit(tuple(int(x) for x in streamlit.__version__.split('.')[:2]) < (1, 52))" 2>nul
 if errorlevel 1 (
-  echo Streamlit qua cu, can ban 1.52 tro len. Chay:  pip install -r requirements.txt --upgrade
-  pause
+  call :bao "Streamlit qua cu, can ban 1.52 tro len. Chay:  pip install -r requirements.txt --upgrade"
   exit /b 1
 )
 set "GTDD_BAT=%~f0"
 set "GTDD_GOC=%~dp0"
 set "GTDD_PY=%PY%"
+rem Tham so khay: chay thang phan khay (khong start — powershell o lai console an cua conhost --headless, cmd cho toi khi Thoat;
+rem khong -WindowStyle Hidden de go tay trong terminal khong bi an cua so)
+if defined GTDD_KHAY_THANG (
+  set "GTDD_CHE_DO=khay"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)"
+  exit /b 0
+)
 rem Menu mui ten (len/xuong + Enter, hoac phim 1-3, Esc = thoat): phan PowerShell cuoi file ve menu khi GTDD_CHE_DO=menu, tra ma 1-3
 set "GTDD_CHE_DO=menu"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:GTDD_BAT)"
@@ -46,15 +55,27 @@ start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $
 "%PY%" -X utf8 -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
 pause
 exit /b
+:bao
+rem In cau bao loi; chay cung Windows (khong co cua so) thi hop thoai thay cho pause
+echo %~1
+if defined GTDD_KHAY_THANG (
+  set "GTDD_BAO=%~1"
+  powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($env:GTDD_BAO, 'Ba Nin Land Documents')"
+) else pause
+exit /b
 #>
 # ---------------------------------------------------------------------------------------------------------------------
 # Phần PowerShell (5.1 + .NET có sẵn của Windows, không thêm thư viện), cmd ở trên gọi với GTDD_CHE_DO = menu hoặc khay.
 # menu: vẽ menu chọn bằng mũi tên ↑↓ + Enter (hoặc phím 1–3, Esc = thoát) ngay trong cửa sổ cmd, thoát với mã 1–3.
 # khay: ẩn vào khay hệ thống. cmd đã chọn Python và kiểm streamlit, truyền sang bằng GTDD_PY / GTDD_GOC (PYTHONUTF8,
 # PYTHONNOUSERSITE… được kế thừa). Streamlit chạy ngầm, stdout/stderr ghi data\_he_thong\log_giao_dien\khay.log thay cho
-# cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Thoát (Thoát = taskkill cả cây, tắt luôn việc đang chạy như
-# đóng cửa sổ đen); server lên thì tự mở trình duyệt, tắt (cổng bận, lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai
-# khi đang chạy thì chỉ mở trình duyệt.
+# cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Khởi động cùng Windows (dấu tích) / Thoát (Thoát = taskkill cả
+# cây, tắt luôn việc đang chạy như đóng cửa sổ đen; không bỏ đăng ký khởi động); server lên thì tự mở trình duyệt, tắt (cổng bận,
+# lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai khi đang chạy thì chỉ mở trình duyệt.
+# Khởi động cùng Windows (09/11/2026): shortcut "<tên>.lnk" trong thư mục Startup của người dùng (shell:startup, không cần quyền
+# quản trị) chạy conhost --headless "<file .bat này>" khay → không cửa sổ, không tự mở trình duyệt (GTDD_KHAY_THANG=1). Chọn menu 2
+# mà chưa có shortcut và chưa từng tắt → tự tạo, báo một dòng; bỏ tích trong menu → xóa shortcut + ghi file đánh dấu
+# data\_he_thong\khay_khong_khoi_dong_cung_windows.txt để lần sau không tự bật lại; tích lại → tạo shortcut, xóa file đánh dấu.
 $ErrorActionPreference = 'Stop'
 
 if ($env:GTDD_CHE_DO -eq 'menu') {
@@ -96,6 +117,10 @@ $py = $env:GTDD_PY
 $url = 'http://127.0.0.1:8501'
 $ten = 'Bá Nin Land Documents'
 $log = Join-Path $goc 'data\_he_thong\log_giao_dien\khay.log'
+$bat = $env:GTDD_BAT
+$tu_khoi_dong = $env:GTDD_KHAY_THANG -eq '1'                 # chạy cùng Windows / `chay_giao_dien.bat khay`: không tự mở trình duyệt
+$lnk = Join-Path ([Environment]::GetFolderPath('Startup')) "$ten.lnk"
+$da_tat = Join-Path $goc 'data\_he_thong\khay_khong_khoi_dong_cung_windows.txt'   # có file = người dùng đã bỏ tích trong menu khay
 
 function Bao([string]$loi) { [System.Windows.Forms.MessageBox]::Show($loi, $ten, 'OK', 'Error') | Out-Null }
 function Chay-An([string]$exe, [string]$doi_so) {               # chạy không cửa sổ, chờ xong, trả mã thoát
@@ -104,11 +129,30 @@ function Chay-An([string]$exe, [string]$doi_so) {               # chạy không 
 function Dang-Song {
     try { (Invoke-WebRequest -Uri "$url/_stcore/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
+function Dang-Ky-Khoi-Dong {                                   # tạo / ghi lại shortcut Startup (đường dẫn có dấu + khoảng trắng: bao ngoặc kép)
+    # WScript.Shell ghi chuỗi theo bảng mã ANSI (ử, ấ… thành ?) nên chỉ dùng nó tạo file tạm tên ASCII ở đường dẫn ngắn 8.3 của thư mục
+    # Startup (tên tài khoản Windows có dấu); đối số, thư mục đặt qua Shell.Application (Unicode) rồi lưu lại
+    $tam = Join-Path ((New-Object -ComObject Scripting.FileSystemObject).GetFolder((Split-Path $lnk)).ShortPath) 'BaNinLandDocuments.lnk'
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($tam)
+    $s.TargetPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $s.Save()
+    Move-Item -LiteralPath $tam -Destination $lnk -Force
+    $l = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).GetLink
+    $l.Arguments = "--headless `"$bat`" khay"
+    $l.WorkingDirectory = $goc
+    $l.Description = "$ten — giao diện web ở khay hệ thống, chạy cùng Windows"
+    $l.SetIconLocation($exe, 0)
+    $l.Save()
+}
+function Doi-So-Shortcut {                                     # đối số của shortcut Startup đang có ('' nếu chưa có)
+    if (-not (Test-Path -LiteralPath $lnk)) { return '' }
+    (New-Object -ComObject Shell.Application).NameSpace((Split-Path $lnk)).ParseName((Split-Path $lnk -Leaf)).GetLink.Arguments
+}
 
 try {
     Set-Location $goc
-    if (Dang-Song) {                                             # giao diện đang chạy sẵn: không chạy thêm, chỉ mở trình duyệt
-        Start-Process $url
+    if (Dang-Song) {                                             # giao diện đang chạy sẵn: không chạy thêm, chỉ mở trình duyệt (chạy cùng Windows: không)
+        if (-not $tu_khoi_dong) { Start-Process $url }
         exit 0
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
@@ -125,6 +169,31 @@ try {
     $mo.add_Click({ Start-Process $url })
     $menu.Items.Add('Mở nhật ký').add_Click({ Start-Process notepad.exe "`"$log`"" })
     $menu.Items.Add('-') | Out-Null
+    # Khởi động cùng Windows: chưa có shortcut và chưa từng bỏ tích → tự tạo (mặc định bật); đã có mà trỏ bản .bat khác (dự án dời chỗ,
+    # bản chép khác) → ghi lại theo bản này và báo; lỗi đăng ký nói trong balloon lúc server lên
+    $cau_dk = ''
+    if (-not (Test-Path -LiteralPath $da_tat)) {
+        try {
+            $cu = Doi-So-Shortcut
+            if ($cu -eq '') { Dang-Ky-Khoi-Dong; $cau_dk = ' Đã bật Khởi động cùng Windows (bỏ tích trong menu để tắt).' }
+            elseif ($cu -ne "--headless `"$bat`" khay") { Dang-Ky-Khoi-Dong; $cau_dk = ' Khởi động cùng Windows nay trỏ sang bản ở thư mục này.' }
+        } catch { $cau_dk = " Không đăng ký được Khởi động cùng Windows: $_" }
+    }
+    $kd = $menu.Items.Add('Khởi động cùng Windows')
+    $kd.Checked = Test-Path -LiteralPath $lnk
+    $kd.add_Click({
+        try {
+            if (Test-Path -LiteralPath $lnk) {
+                Remove-Item -LiteralPath $lnk
+                Set-Content -LiteralPath $da_tat -Encoding UTF8 -Value 'Đã bỏ tích "Khởi động cùng Windows" trong menu khay. Xóa file này (hoặc tích lại trong menu) thì chọn chế độ khay sẽ tự đăng ký lại.'
+            } else {
+                Dang-Ky-Khoi-Dong
+                Remove-Item -LiteralPath $da_tat -ErrorAction SilentlyContinue
+            }
+        } catch { Bao "Không đổi được Khởi động cùng Windows: $_" }
+        $kd.Checked = Test-Path -LiteralPath $lnk
+    })
+    $menu.Items.Add('-') | Out-Null
     $menu.Items.Add('Thoát').add_Click({
         $khay.Visible = $false
         Chay-An 'taskkill.exe' "/PID $($proc.Id) /T /F" | Out-Null   # tắt cmd + python + việc đang chạy (như đóng cửa sổ đen)
@@ -133,9 +202,10 @@ try {
     $khay.ContextMenuStrip = $menu
     $khay.add_DoubleClick({ Start-Process $url })
     $khay.Visible = $true
-    $khay.ShowBalloonTip(3000, $ten, 'Đang khởi động giao diện, trình duyệt sẽ tự mở…', 'Info')
+    if ($tu_khoi_dong) { $khay.ShowBalloonTip(3000, $ten, 'Đang khởi động giao diện ở khay (bấm đúp biểu tượng để mở)…', 'Info') }
+    else { $khay.ShowBalloonTip(3000, $ten, 'Đang khởi động giao diện, trình duyệt sẽ tự mở…', 'Info') }
 
-    # Mỗi giây: server lên thì mở trình duyệt một lần; server tắt (lỗi, cổng bận…) thì báo và thoát
+    # Mỗi giây: server lên thì mở trình duyệt một lần (chạy cùng Windows thì chỉ báo); server tắt (lỗi, cổng bận…) thì báo và thoát
     $da_mo = $false
     $dem = 0
     $timer = New-Object System.Windows.Forms.Timer
@@ -151,8 +221,10 @@ try {
         $script:dem++
         if (Dang-Song) {
             $script:da_mo = $true
+            if ($tu_khoi_dong) { $khay.ShowBalloonTip(5000, $ten, 'Giao diện đã sẵn sàng ở khay — bấm đúp biểu tượng để mở.', 'Info'); return }
             Start-Process $url
-            $khay.ShowBalloonTip(5000, $ten, 'Giao diện đang chạy ở khay. Chuột phải biểu tượng này → Thoát để tắt.', 'Info')
+            $cau = 'Giao diện đang chạy ở khay. Chuột phải biểu tượng này → Thoát để tắt.'
+            $khay.ShowBalloonTip(5000, $ten, $cau + $cau_dk, 'Info')
         } elseif ($dem -ge 90) {
             $script:da_mo = $true
             $khay.ShowBalloonTip(5000, $ten, 'Giao diện chưa lên sau 90 giây — xem nhật ký (chuột phải → Mở nhật ký).', 'Warning')
