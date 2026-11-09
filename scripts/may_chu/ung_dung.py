@@ -179,7 +179,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def suc_khoe():
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
-                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong}
+                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong,
+                'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 
     # ---------------------------------------------------------------- ghép nối
     @app.post('/api/ghep-noi')
@@ -191,7 +192,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         kq = ch.so.ghep_noi(str(body.get('pin', '')), body.get('ten', ''), ip)
         if not kq:
             ngu_mot_chut()
-            raise HTTPException(401, 'PIN sai hoặc đã hết hạn — xin PIN mới trên trang Tiếp nhận của máy chủ')
+            raise HTTPException(401, 'PIN sai hoặc đã hết hạn — xem PIN đang hiện trên trang Tiếp nhận hồ sơ của máy chủ' if ch.so.phien().get('mo')
+                                else 'Máy chủ chưa mở nhận hồ sơ — người trên máy bấm Mở nhận hồ sơ ở trang Tiếp nhận hồ sơ rồi quét QR mới')
         tb, token = kq
         resp = JSONResponse({'thiet_bi': tb})
         resp.set_cookie(COOKIE, SoThietBi.cookie(tb['id'], token), max_age=config.MAY_CHU_COOKIE_GIO * 3600, httponly=True, samesite='lax')
@@ -301,7 +303,22 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
 
     @app.get('/quan-tri/qr.png', dependencies=[Depends(may_nay)])
     async def qr(pin: str = ''):
-        return Response(mang.qr_png(ch.url(pin or None)), media_type='image/png')
+        p = ch.so.phien()
+        return Response(mang.qr_png(ch.url(pin or (p.get('pin') if p.get('mo') else None))), media_type='image/png')
+
+    @app.get('/quan-tri/phien', dependencies=[Depends(may_nay)])
+    async def phien():
+        p = ch.so.phien()
+        return {**p, 'url': ch.url(p.get('pin') if p.get('mo') else None)}
+
+    @app.post('/quan-tri/phien', dependencies=[Depends(may_nay)])
+    async def mo_phien():
+        p = ch.so.mo_phien()
+        return {**p, 'url': ch.url(p['pin'])}
+
+    @app.delete('/quan-tri/phien', dependencies=[Depends(may_nay)])
+    async def dong_phien():
+        return {'da_thu_hoi': ch.so.dong_phien(), **ch.so.phien()}
 
     @app.get('/quan-tri/thiet-bi', dependencies=[Depends(may_nay)])
     async def thiet_bi_ds():

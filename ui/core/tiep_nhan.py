@@ -8,6 +8,7 @@ import json
 import urllib.error
 import urllib.request
 from datetime import date
+from pathlib import Path
 
 from core import paths
 
@@ -70,6 +71,107 @@ def ip_hien():
 
 def thiet_bi():
     return goi_may_chu('/quan-tri/thiet-bi')[1].get('thiet_bi', [])
+
+
+# ---------------------------------------------------------------- phiên nhận hồ sơ: tường lửa → máy chủ → PIN dùng chung (tối 09/11/2026)
+def ten_luat_tuong_lua():
+    return f'GTDD tiep nhan ho so ({cfg.MAY_CHU_CONG})'          # cùng tên trong mo_cong_tiep_nhan.ps1
+
+
+def _powershell(*doi_so, timeout=20):
+    import subprocess
+    cf = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    return subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', *doi_so], capture_output=True, text=True,
+                          encoding='utf-8', errors='replace', timeout=timeout, creationflags=cf)
+
+
+def luat_tuong_lua_co():
+    """True / False: luật mở cổng đã có trên tường lửa Windows chưa; None khi không hỏi được (không phải Windows, powershell lỗi)."""
+    try:
+        r = _powershell('-Command', f"if (Get-NetFirewallRule -DisplayName '{ten_luat_tuong_lua()}' -ErrorAction SilentlyContinue) {{ 'CO' }} else {{ 'KHONG' }}")
+    except (OSError, ValueError) as e:
+        return None
+    if r.returncode != 0:
+        return None
+    return 'CO' in r.stdout
+
+
+def mo_tuong_lua():
+    """Chạy mo_cong_tiep_nhan.ps1 -TuDong (Windows hỏi quyền quản trị một lần, chờ xong) → (ok, câu)."""
+    ps1 = paths.ROOT / 'mo_cong_tiep_nhan.ps1'
+    if not ps1.is_file():
+        return False, 'Thiếu file mo_cong_tiep_nhan.ps1 cạnh chay_giao_dien.bat'
+    try:
+        _powershell('-File', str(ps1), '-TuDong', timeout=120)
+    except (OSError, ValueError) as e:
+        return False, f'Không chạy được script mở cổng: {e}'
+    co = luat_tuong_lua_co()
+    if co:
+        return True, f'Đã mở cổng {cfg.MAY_CHU_CONG} trên tường lửa cho máy cùng mạng'
+    return False, 'Chưa mở được cổng trên tường lửa (hộp hỏi quyền quản trị bị từ chối?) — bấm lại, hoặc chạy mo_cong_tiep_nhan.ps1 bằng chuột phải'
+
+
+def khoi_dong_may_chu(cho_giay=20):
+    """Máy chủ chưa chạy → khởi động như chay_giao_dien.bat (tiến trình tách rời, nhật ký tiep_nhan.log) và chờ tới cho_giay giây → (ok, câu)."""
+    import subprocess
+    import sys
+    import time
+    if suc_khoe():
+        return True, 'Máy chủ tiếp nhận đang chạy'
+    log = Path(cfg.HE_THONG_LOG_UI) / 'tiep_nhan.log'
+    log.parent.mkdir(parents=True, exist_ok=True)
+    cf = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    try:
+        with open(log, 'ab') as f:
+            subprocess.Popen([sys.executable, '-X', 'utf8', str(paths.SCRIPTS / 'may_chu_tiep_nhan.py')], cwd=str(paths.ROOT), stdout=f,
+                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=cf)
+    except OSError as e:
+        return False, f'Không khởi động được máy chủ tiếp nhận: {e}'
+    for _ in range(int(cho_giay * 2)):
+        time.sleep(0.5)
+        if suc_khoe():
+            return True, 'Đã khởi động máy chủ tiếp nhận'
+    return False, 'Máy chủ tiếp nhận không lên sau khi khởi động — xem nhật ký tiep_nhan.log'
+
+
+def phien():
+    return goi_may_chu('/quan-tri/phien')[1]
+
+
+def _quan_tri(path, method):
+    ma, d = goi_may_chu(path, method, {} if method == 'POST' else None)
+    if ma != 200:                                 # máy chủ bản cũ (chưa có /quan-tri/phien) hay lỗi khác: báo rõ thay vì dict thiếu khóa
+        raise MayChuTat(d.get('loi') or f'Máy chủ trả lỗi {ma} — khởi động lại chay_giao_dien.bat để chạy bản máy chủ mới')
+    return d
+
+
+def mo_phien():
+    return _quan_tri('/quan-tri/phien', 'POST')
+
+
+def dong_phien():
+    return _quan_tri('/quan-tri/phien', 'DELETE')
+
+
+def bat_dau_nhan():
+    """Nút Mở nhận hồ sơ: [(bước, ok, câu)] — tường lửa (bỏ qua nếu đã có luật hoặc không hỏi được), máy chủ, PIN phiên dùng chung."""
+    kq = []
+    co = luat_tuong_lua_co()
+    if co is False:
+        ok, cau = mo_tuong_lua()
+        kq.append(('Tường lửa', ok, cau))
+    elif co is None:
+        kq.append(('Tường lửa', True, 'Không kiểm được tường lửa Windows — nếu điện thoại không vào được, chạy mo_cong_tiep_nhan.ps1'))
+    ok, cau = khoi_dong_may_chu()
+    kq.append(('Máy chủ', ok, cau))
+    if not ok:
+        return kq
+    try:
+        p = mo_phien()
+        kq.append(('Phiên', True, f'Đang nhận hồ sơ — PIN {p.get("pin")}'))
+    except MayChuTat as e:
+        kq.append(('Phiên', False, f'Không mở được phiên: {e}'))
+    return kq
 
 
 def thu_hoi(tb_id):

@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas  # noqa: F401  # nạp trước: lần import pandas đầu tiên của tiến trình (trang dùng) có thể quá 60 s time-out của AppTest trên máy quét virus
 import pytest
 from PIL import Image
 
@@ -47,6 +48,12 @@ def m(dia_ban_tam, monkeypatch):
     monkeypatch.setattr(TN, 'thiet_bi', lambda: [])
     # máy dev có thể đang chạy máy chủ thật ở cổng 8510 (chay_giao_dien.bat): test không được gọi tới đó
     monkeypatch.setattr(TN, 'goi_may_chu', lambda *a, **k: (_ for _ in ()).throw(TN.MayChuTat('test: máy chủ tắt')))
+    import streamlit.env_util
+    # Streamlit gọi env_util.is_repl() → inspect.stack() khi thiếu ScriptRunContext; sau bộ test API (fastapi, pydantic → hàng nghìn module
+    # trong sys.modules) inspect.getmodule duyệt lại sys.modules mỗi khung → trang quá 60 s time-out. Chỉ ảnh hưởng test.
+    monkeypatch.setattr(streamlit.env_util, 'is_repl', lambda: False)
+    monkeypatch.setattr(TN, 'luat_tuong_lua_co', lambda: True)                  # không gọi powershell / không khởi động máy chủ thật
+    monkeypatch.setattr(TN, 'khoi_dong_may_chu', lambda cho_giay=20: (False, 'test'))
     return SimpleNamespace(cfg=cfg, TN=TN, KT=KT, ANH=ANH, kho=KT.KhoTam(cfg.TIEP_NHAN_DIR))
 
 
@@ -58,11 +65,25 @@ def _ho_so(m, ma, can_kiem, hoan_tat=True):
     return m.kho.hoan_tat(hs['id']) if hoan_tat else m.kho.doc(hs['id'])
 
 
-def test_trang_trong_va_may_chu_tat(m):
+def test_trang_trong_va_may_chu_tat(m, monkeypatch):
     at = _run()
-    assert any(w.value.startswith('Máy chủ tiếp nhận chưa chạy') for w in at.warning)
-    assert at.button(key='tn_tao_pin').disabled
+    assert any(i.value.startswith('Máy chủ tiếp nhận chưa chạy') for i in at.info)
+    assert not at.button(key='tn_mo_phien').disabled and not any(b.key == 'tn_dong_phien' for b in at.button)
     assert any(i.value.startswith('Chưa có hồ sơ nào hôm nay') for i in at.info)
+    # bấm Mở nhận hồ sơ: ba bước (tường lửa, máy chủ, phiên) giả — hiện kết quả từng bước sau rerun
+    monkeypatch.setattr(m.TN, 'bat_dau_nhan', lambda: [('Tường lửa', True, 'đã mở'), ('Máy chủ', False, 'không lên')])
+    at.button(key='tn_mo_phien').click().run()
+    assert not at.exception, at.exception
+    assert any(s.value == 'Tường lửa: đã mở' for s in at.success) and any(e.value == 'Máy chủ: không lên' for e in at.error)
+    # máy chủ sống và phiên đang mở: QR + PIN dùng chung + nút Đóng, không còn nút Mở
+    monkeypatch.setattr(m.TN, 'suc_khoe', lambda: {'ok': True, 'url': 'http://10.0.0.2:8510/', 'ten': 'p', 'goi_y_ma': True,
+                                                   'phien': {'mo': True, 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2}})
+    monkeypatch.setattr(m.TN, 'phien', lambda: {'mo': True, 'pin': '123456', 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2})
+    monkeypatch.setattr(m.TN, 'thiet_bi', lambda: [{'id': 'a1', 'ten': 'Máy A', 'ip': '10.0.0.5', 'lan_cuoi': '2026-11-09T08:30:00', 'con_han': True, 'thu_hoi': False}])
+    at = _run()
+    assert any('Đang nhận hồ sơ' in s.value and '123456' in s.value for s in at.success)
+    assert not any(b.key == 'tn_mo_phien' for b in at.button) and any(e.label.startswith('Điện thoại đang ghép nối (1)') for e in at.expander)
+    assert any(b.key == 'tn_thu_hoi_a1' for b in at.button)
 
 
 def test_bang_can_kiem_khoa_nut_roi_chuyen_va_chay_buoc_4(m, monkeypatch):

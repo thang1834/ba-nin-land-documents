@@ -1,5 +1,6 @@
 """Trang Tiếp nhận hồ sơ (09/11/2026): điện thoại trong mạng LAN chụp GCN/GT gửi về máy chủ tiếp nhận (scripts/may_chu, cổng
-config.MAY_CHU_CONG). Khối Máy chủ: trạng thái, QR + Tạo PIN ghép nối, thiết bị đã ghép (Thu hồi). Khối theo ngày: số hồ sơ thu được
+config.MAY_CHU_CONG). Khối Nhận hồ sơ từ điện thoại: nút Mở nhận hồ sơ (tự mở tường lửa, khởi động máy chủ, PIN dùng chung) → QR + PIN
+cho mọi điện thoại, thiết bị đang ghép nối (Thu hồi), Đóng nhận hồ sơ (thu hồi tất cả). Khối theo ngày: số hồ sơ thu được
 theo thôn / thiết bị, bảng hồ sơ (sửa cột Mã hồ sơ — mã do RapidOCR đọc, hàng cần kiểm lên đầu), ảnh bìa để đối chiếu, nút Chuyển vào thư
 mục quét và OCR: dựng <Mã> - GCN.pdf / GT.pdf vào dau_vao/ho_so_quet/<thôn>/<Mã>/ rồi chạy Bước 4 từng thôn qua JobRunner. Chỉ chế độ máy."""
 
@@ -31,44 +32,64 @@ sk = TN.suc_khoe()
 # ==================================================================================================================
 # 1. Máy chủ: trạng thái, QR + PIN, thiết bị
 # ==================================================================================================================
-st.markdown('#### Máy chủ tiếp nhận')
+st.markdown('#### Nhận hồ sơ từ điện thoại')
+phien = {}
 if sk:
+    try:
+        phien = TN.phien()                 # PIN chỉ qua API quản trị cục bộ (/api/suc-khoe công khai không trả PIN)
+    except TN.MayChuTat:
+        phien = sk.get('phien') or {}
+for buoc, ok, cau in st.session_state.pop('tn_kq_mo', None) or []:          # kết quả lần bấm Mở nhận hồ sơ vừa rồi
+    (st.success if ok else st.error)(f'{buoc}: {cau}')
+if sk and phien.get('mo'):
+    # ---- đang mở: QR + PIN dùng chung cho mọi điện thoại, danh sách máy, nút Đóng
     c1, c2 = st.columns([3, 2], vertical_alignment='top')
     with c1:
-        st.success(f'Đang chạy — điện thoại cùng Wi-Fi mở **{sk["url"]}**' + (f' · địa bàn {sk["ten"]}' if sk.get('ten') else ''))
+        st.success(f'**Đang nhận hồ sơ** từ {str(phien.get("mo_luc", ""))[11:16]} — PIN dùng chung: **`{phien.get("pin")}`** · '
+                   f'{phien.get("so_thiet_bi", 0)} điện thoại đang ghép nối' + (f' · địa bàn {sk["ten"]}' if sk.get('ten') else ''))
+        st.markdown(f'Điện thoại cùng Wi-Fi: mở app Camera quét QR bên phải → bấm liên kết hiện ra → trang chụp hồ sơ mở trong trình duyệt với PIN '
+                    f'điền sẵn → bấm **Ghép nối**. Hoặc gõ tay `{sk["url"]}` rồi nhập PIN. Mỗi điện thoại ghép một lần, giữ 12 giờ.')
         if not sk.get('goi_y_ma'):
             st.caption('Máy chủ không đọc mã tự động (RapidOCR tắt hoặc chưa cài) — mã hồ sơ sẽ là CHUARO_… chờ sửa ở bảng dưới.')
-        if st.button('Tạo PIN', key='tn_tao_pin', help='PIN 6 số, sống 10 phút, dùng một lần cho một điện thoại'):
-            try:
-                st.session_state['tn_pin'] = TN.tao_pin()
-            except TN.MayChuTat:
-                st.error('Máy chủ tiếp nhận vừa tắt — khởi động lại chay_giao_dien.bat')
-        pin = st.session_state.get('tn_pin')
-        if pin:
-            st.markdown(f'PIN ghép nối: **`{pin["pin"]}`** — hết hạn {pin["het_han"][11:16]}. Điện thoại quét QR bên phải (PIN điền sẵn) '
-                        f'hoặc mở {sk["url"]} rồi gõ PIN.')
+        with st.popover('Đóng nhận hồ sơ'):
+            st.warning('Đóng sẽ thu hồi mọi điện thoại đang ghép nối và hủy PIN dùng chung; hồ sơ đã nhận vẫn còn. Điện thoại muốn chụp tiếp phải ghép nối lại sau khi mở.')
+            if st.button('Xác nhận đóng', type='primary', key='tn_dong_phien'):
+                try:
+                    kq = TN.dong_phien()
+                    st.toast(f'Đã đóng nhận hồ sơ, thu hồi {kq.get("da_thu_hoi", 0)} điện thoại', icon=':material/check:')
+                except TN.MayChuTat:
+                    st.error('Máy chủ tiếp nhận không trả lời — khởi động lại chay_giao_dien.bat')
+                st.rerun()
     with c2:
         try:
-            st.image(TN.qr_png(pin['pin'] if pin else None), width=180,
-                     caption='Quét để mở trang chụp hồ sơ' + (' (kèm PIN)' if pin else ''))
+            st.image(TN.qr_png(phien.get('pin')), width=200, caption=f'Quét để mở trang chụp hồ sơ (PIN {phien.get("pin")} điền sẵn)')
         except LOI as e:
             st.caption(thong_bao.cau_loi(e))
     try:
         tb = TN.thiet_bi()
     except TN.MayChuTat:
         tb = []
+    tb = [t for t in tb if t['con_han']]
     if tb:
-        with st.expander(f'Điện thoại đã ghép nối ({sum(1 for t in tb if t["con_han"])} còn hạn / {len(tb)})', expanded=False):
+        with st.expander(f'Điện thoại đang ghép nối ({len(tb)})', expanded=False):
             for t in tb:
                 a, b = st.columns([5, 1], vertical_alignment='center')
-                a.markdown(f'**{t["ten"]}** — {t["ip"]} · dùng lần cuối {str(t["lan_cuoi"])[:16].replace("T", " ")} · '
-                           + ('còn hạn' if t['con_han'] else ('đã thu hồi' if t['thu_hoi'] else 'hết hạn')))
-                if t['con_han'] and b.button('Thu hồi', key=f'tn_thu_hoi_{t["id"]}'):
+                a.markdown(f'**{t["ten"]}** — {t["ip"]} · dùng lần cuối {str(t["lan_cuoi"])[:16].replace("T", " ")}')
+                if b.button('Thu hồi', key=f'tn_thu_hoi_{t["id"]}', help='Điện thoại này phải ghép nối lại bằng PIN'):
                     TN.thu_hoi(t['id'])
                     st.rerun()
 else:
-    st.warning('Máy chủ tiếp nhận chưa chạy — khởi động lại chay_giao_dien.bat (menu 1 hoặc 2); hồ sơ đã nhận vẫn xem và chuyển được ở dưới.')
-    st.button('Tạo PIN', key='tn_tao_pin', disabled=True)
+    # ---- chưa mở: một nút làm cả ba việc (tường lửa → máy chủ → PIN phiên)
+    if sk:
+        st.info('Máy chủ tiếp nhận đang chạy nhưng **chưa mở nhận hồ sơ** — điện thoại chưa ghép nối được.' + (f' Địa bàn {sk["ten"]}.' if sk.get('ten') else ''))
+    else:
+        st.info('Máy chủ tiếp nhận chưa chạy. Bấm **Mở nhận hồ sơ**: tự mở cổng trên tường lửa Windows (lần đầu Windows hỏi quyền quản trị — bấm Yes), '
+                'khởi động máy chủ và tạo PIN dùng chung cho điện thoại. Hồ sơ đã nhận vẫn xem và chuyển được ở dưới.')
+    if st.button('Mở nhận hồ sơ', type='primary', key='tn_mo_phien'):
+        with st.spinner('Đang mở cổng tường lửa, khởi động máy chủ…'):
+            kq = TN.bat_dau_nhan()
+        st.session_state['tn_kq_mo'] = kq
+        st.rerun()
 
 # ==================================================================================================================
 # 2. Hồ sơ theo ngày
@@ -94,7 +115,7 @@ if tt['tong']:
                + f'   |   {tt["trang"]["GCN"]} trang GCN, {tt["trang"]["GT"]} trang GT' + (f' · {tt["da_sua_ma"]} mã đã sửa tay' if tt['da_sua_ma'] else ''))
 if not ds:
     st.info('Chưa có hồ sơ nào trong ngày này.' if ngay != TN.hom_nay() else
-            'Chưa có hồ sơ nào hôm nay. Ghép nối điện thoại (Tạo PIN), chọn thôn, chụp GCN rồi GT, bấm Hoàn tất trên điện thoại.')
+            'Chưa có hồ sơ nào hôm nay. Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.')
     st.stop()
 
 rows = TN.bang(ds)
