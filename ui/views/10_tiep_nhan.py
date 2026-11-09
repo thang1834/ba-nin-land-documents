@@ -1,10 +1,13 @@
 """Trang Tiếp nhận hồ sơ (09/11/2026): điện thoại trong mạng LAN chụp GCN/GT gửi về máy chủ tiếp nhận (scripts/may_chu, cổng
-config.MAY_CHU_CONG). Khối Nhận hồ sơ từ điện thoại: nút Mở nhận hồ sơ (tự mở tường lửa, khởi động máy chủ, PIN dùng chung) → PIN cỡ lớn +
-QR cho mọi điện thoại, thiết bị đang ghép nối (Thu hồi), Đóng nhận hồ sơ (thu hồi tất cả). Khối theo ngày: số hồ sơ thu được theo thôn /
-thiết bị, bảng hồ sơ (sửa cột Mã hồ sơ — mã do RapidOCR đọc, hàng cần kiểm lên đầu) cạnh khung Ảnh bìa để đối chiếu (tự mở hồ sơ cần kiểm
-đầu tiên), nút Chuyển vào thư mục quét và OCR: dựng <Mã> - GCN.pdf / GT.pdf vào dau_vao/ho_so_quet/<thôn>/<Mã>/ rồi chạy Bước 4 từng thôn
-qua JobRunner. Bố cục làm lại tối 09/11/2026 theo smartdoc-scanner: một việc chính một nút, trạng thái bằng chữ + ký hiệu, số trang bất
-thường (GCN ≠ 2) đánh dấu, ảnh bìa luôn cạnh ô sửa mã. Chỉ chế độ máy."""
+config.MAY_CHU_CONG). Bố cục làm lại tối 09/11/2026 (người dùng: "sửa UI xong nhìn không khác gì") theo SmartDoc Scanner — danh sách hồ
+sơ + khung chi tiết:
+- Thẻ Kết nối (key tn_ket_noi): chấm trạng thái + PIN dạng 6 ô số + 3 bước đánh số + QR + điện thoại đang ghép nối (Thu hồi từng máy) +
+  Đóng nhận hồ sơ; chưa mở thì nút Mở nhận hồ sơ (tự mở tường lửa, khởi động máy chủ, PIN dùng chung).
+- Hồ sơ nhận được: ô Ngày, dải số, dải lọc trạng thái (key tn_loc); trái là danh sách hồ sơ (mỗi hàng một nút key tn_chon_<id>, hàng
+  đang mở tô xám), phải là khung chi tiết (key tn_chi_tiet): mã to + trạng thái + lý do cần kiểm, ảnh trang lớn (chuyển trang GCN / GT),
+  ô Mã hồ sơ trong form — Enter / Lưu mã ghi rồi tự sang hồ sơ cần kiểm kế tiếp; ‹ Trước / Sau › đi lần lượt.
+- Thanh hành động: Chuyển vào thư mục quét và OCR (dựng <Mã> - GCN.pdf / GT.pdf vào dau_vao/ho_so_quet/<thôn>/<Mã>/, Bước 4 từng thôn
+  qua JobRunner). Chỉ chế độ máy."""
 
 from html import escape
 
@@ -18,7 +21,9 @@ from core.runner import get_runner
 cfg = paths.config
 NHAN_CHUYEN = 'Chuyển vào thư mục quét và OCR'
 LOI = (OSError, ValueError, KeyError, TypeError)
-KY_HIEU = {'Đang chụp': '◌', 'Chờ chuyển': '●', 'Đã chuyển': '✓', 'Trùng mã': '✗', 'Lỗi chuyển': '✗'}   # chữ + ký hiệu, không chỉ màu
+# Trạng thái: chữ + kiểu viên (không chỉ dựa vào màu) — cần kiểm là tín hiệu chính nên viên đen đặc
+VIEN = {'Đang chụp': 'chup', 'Chờ chuyển': 'cho', 'Đã chuyển': 'xong', 'Trùng mã': 'loi', 'Lỗi chuyển': 'loi'}
+LOC = {'tat_ca': 'Tất cả', 'can_kiem': 'Cần kiểm mã', 'cho_chuyen': 'Chờ chuyển', 'dang_chup': 'Đang chụp', 'da_chuyen': 'Đã chuyển'}
 
 if paths.tren_kho():
     st.info('Trang Tiếp nhận hồ sơ chỉ dùng ở chế độ máy: ảnh chụp từ điện thoại lưu trên máy chủ rồi ghép thành PDF; chế độ kho Drive '
@@ -29,12 +34,56 @@ if not paths.co_dia_ban():
     st.stop()
 
 st.html("""<style>
-.st-key-tn_pin { gap: 2px; }
-.st-key-tn_pin [data-testid="stMarkdownContainer"] p { margin: 0; }
-.st-key-tn_pin .tn-pin-nhan { font-size: 12px; font-weight: 500; color: #8f8f8f; letter-spacing: .02em; }
-.st-key-tn_pin .tn-pin-so { font-size: 44px; font-weight: 600; letter-spacing: .22em; line-height: 1.15; color: #0d0d0d;
-    font-variant-numeric: tabular-nums; }
-.st-key-tn_hanh_dong { padding: 12px 14px; background: #f9f9f9; border: 1px solid #ececec; border-radius: 12px; }
+.st-key-tn_ket_noi { border-radius: 16px; padding: 20px 22px; gap: 14px; }
+[data-testid="stMarkdownContainer"] p.tn-tt { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: #0d0d0d; margin: 0; }
+[data-testid="stMarkdownContainer"] .tn-tt small { font-size: 13px; font-weight: 400; color: #8f8f8f; }
+.tn-dot { width: 9px; height: 9px; border-radius: 50%; background: #10a37f; box-shadow: 0 0 0 4px rgba(16, 163, 127, .14); flex: none; }
+.tn-dot.tat { background: #c4c4c4; box-shadow: none; }
+[data-testid="stMarkdownContainer"] p.tn-nhan { font-size: 12px; font-weight: 500; color: #8f8f8f; margin: 0 0 8px; letter-spacing: .01em; }
+[data-testid="stMarkdownContainer"] p.tn-pin { display: flex; gap: 8px; margin: 0; }
+[data-testid="stMarkdownContainer"] .tn-pin span { width: 46px; height: 58px; border: 1px solid #e5e5e5; border-radius: 12px; background: #fff; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 30px; font-weight: 600; color: #0d0d0d; font-variant-numeric: tabular-nums; }
+.tn-buoc { list-style: none; margin: 18px 0 0; padding: 0; counter-reset: b; }
+.tn-buoc li { counter-increment: b; display: flex; gap: 10px; align-items: baseline; font-size: 14px; line-height: 1.5; color: #0d0d0d;
+    margin: 0 0 8px; }
+.tn-buoc li::before { content: counter(b); flex: none; width: 22px; height: 22px; border-radius: 50%; background: #f4f4f4; color: #5d5d5d;
+    font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+[data-testid="stMarkdownContainer"] p.tn-phu { font-size: 13px; color: #8f8f8f; margin: 4px 0 0; }
+[data-testid="stMarkdownContainer"] .tn-phu code { font-size: 12px; }
+.st-key-tn_qr [data-testid="stImage"] { border: 1px solid #ececec; border-radius: 14px; padding: 10px; background: #fff; }
+.st-key-tn_may { gap: 2px; border-top: 1px solid #ececec; padding-top: 14px; margin-top: 4px; }
+.st-key-tn_may .stHorizontalBlock { flex-wrap: nowrap; }
+.st-key-tn_may [data-testid="stMarkdownContainer"] p { margin: 0; font-size: 13px; }
+.st-key-tn_so { border: 1px solid #ececec; border-radius: 14px; padding: 6px 18px; gap: 0; }
+.st-key-tn_so [data-testid="stMetric"] { padding: 6px 0; }
+.st-key-tn_so [data-testid="stMetricValue"] { font-size: 22px; }
+.st-key-tn_so [data-testid="stMetricLabel"] p { font-size: 12px; color: #8f8f8f; }
+.st-key-tn_ds { gap: 2px; }
+.st-key-tn_ds .stHorizontalBlock { gap: 6px; flex-wrap: nowrap; }
+.st-key-tn_ds .stHorizontalBlock > .stElementContainer:first-child { flex: 1 1 0; min-width: 0; }
+.st-key-tn_ds .stButton button { justify-content: flex-start; text-align: left; border: none; background: transparent; padding: 9px 12px;
+    min-height: 0; border-radius: 10px; }
+.st-key-tn_ds .stButton button > div { justify-content: flex-start; width: 100%; min-width: 0; }
+.st-key-tn_ds .stButton button [data-testid="stMarkdownContainer"] { width: 100%; min-width: 0; text-align: left; }
+.st-key-tn_ds .stButton button:hover { background: #f4f4f4; }
+.st-key-tn_ds button p { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.st-key-tn_ds button strong { font-weight: 600; margin-right: 6px; }
+.tn-v { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    white-space: nowrap; border: 1px solid #e5e5e5; color: #5d5d5d; background: #fff; line-height: 1.5; }
+.tn-v.kiem { background: #0d0d0d; border-color: #0d0d0d; color: #fff; }
+.tn-v.cho { color: #0d0d0d; border-color: #bdbdbd; }
+.tn-v.chup { border-style: dashed; }
+.tn-v.xong { background: #f4f4f4; border-color: #f4f4f4; color: #8f8f8f; }
+.tn-v.loi { color: #0d0d0d; border-color: #0d0d0d; }
+.st-key-tn_chi_tiet { border-radius: 16px; padding: 18px 20px; gap: 12px; }
+[data-testid="stMarkdownContainer"] p.tn-ma { font-size: 26px; font-weight: 600; letter-spacing: .02em; color: #0d0d0d; margin: 0; line-height: 1.2; }
+[data-testid="stMarkdownContainer"] p.tn-ma.trong { color: #8f8f8f; font-weight: 500; }
+[data-testid="stMarkdownContainer"] p.tn-ly-do { font-size: 13px; color: #0d0d0d; background: #f4f4f4; border-radius: 10px; padding: 8px 12px; margin: 0; }
+.st-key-tn_anh [data-testid="stImage"] { background: #f4f4f4; border-radius: 12px; padding: 8px; }
+.st-key-tn_anh [data-testid="stImage"] img { max-height: 460px; width: auto; max-width: 100%; object-fit: contain; margin: 0 auto;
+    display: block; border-radius: 6px; }
+.st-key-tn_hanh_dong { padding: 14px 16px; background: #f9f9f9; border: 1px solid #ececec; border-radius: 14px; }
+[data-testid="stMarkdownContainer"] p.tn-trong { color: #8f8f8f; font-size: 14px; padding: 24px 4px; margin: 0; }
 </style>""")
 
 runner = get_runner()
@@ -42,8 +91,13 @@ status = runner.status()
 sk = TN.suc_khoe()
 ten_dia_ban = paths.ten_hien_dia_ban()
 
+
+def _vien(chu, kieu):
+    return f'<span class="tn-v {kieu}">{escape(chu)}</span>'
+
+
 # ==================================================================================================================
-# 1. Máy chủ: trạng thái, PIN + QR, thiết bị
+# 1. Thẻ kết nối: trạng thái, PIN + 3 bước + QR, thiết bị, Đóng
 # ==================================================================================================================
 st.markdown('#### Nhận hồ sơ từ điện thoại')
 phien = {}
@@ -54,20 +108,13 @@ if sk:
         phien = sk.get('phien') or {}
 for buoc, ok, cau in st.session_state.pop('tn_kq_mo', None) or []:          # kết quả lần bấm Mở nhận hồ sơ vừa rồi
     (st.success if ok else st.error)(f'{buoc}: {cau}')
-if sk and phien.get('mo'):
-    # ---- đang mở: PIN cỡ lớn (đọc được từ xa) + QR, câu hướng dẫn một dòng, danh sách máy, nút Đóng
-    c1, c2 = st.columns([3, 2], vertical_alignment='top')
-    with c1:
-        st.success(f'**Đang nhận hồ sơ** từ {str(phien.get("mo_luc", ""))[11:16]} · {phien.get("so_thiet_bi", 0)} điện thoại đang ghép nối · '
-                   f'{ten_dia_ban}')
-        with st.container(key='tn_pin'):
-            st.markdown('<p class="tn-pin-nhan">PIN dùng chung cho mọi điện thoại</p>', unsafe_allow_html=True)
-            st.markdown(f'<p class="tn-pin-so">{escape(str(phien.get("pin", "")))}</p>', unsafe_allow_html=True)
-        st.markdown(f'Điện thoại cùng Wi-Fi: quét QR bằng app Camera → bấm liên kết → **Ghép nối** (PIN đã điền sẵn). '
-                    f'Không quét được thì mở `{sk["url"]}` rồi gõ PIN. Ghép một lần, giữ 12 giờ.')
-        if not sk.get('goi_y_ma'):
-            st.caption('Máy chủ không đọc mã tự động (RapidOCR tắt hoặc chưa cài) — mã hồ sơ sẽ là CHUARO_… chờ sửa ở bảng dưới.')
-        with st.popover('Đóng nhận hồ sơ'):
+
+with st.container(border=True, key='tn_ket_noi'):
+    if sk and phien.get('mo'):
+        dau = st.container(horizontal=True, vertical_alignment='center')
+        dau.markdown(f'<p class="tn-tt"><span class="tn-dot"></span>Đang nhận hồ sơ <small>từ {escape(str(phien.get("mo_luc", ""))[11:16])} · '
+                     f'{phien.get("so_thiet_bi", 0)} điện thoại · {escape(ten_dia_ban)}</small></p>', unsafe_allow_html=True, width='stretch')
+        with dau.popover('Đóng nhận hồ sơ'):
             st.warning('Đóng sẽ thu hồi mọi điện thoại đang ghép nối và hủy PIN dùng chung; hồ sơ đã nhận vẫn còn. Điện thoại muốn chụp tiếp phải ghép nối lại sau khi mở.')
             if st.button('Xác nhận đóng', type='primary', key='tn_dong_phien'):
                 try:
@@ -76,42 +123,57 @@ if sk and phien.get('mo'):
                 except TN.MayChuTat:
                     st.error('Máy chủ tiếp nhận không trả lời — khởi động lại chay_giao_dien.bat')
                 st.rerun()
-    with c2:
+        trai, phai = st.columns([3, 1], gap='large', vertical_alignment='top')
+        with trai:
+            so = ''.join(f'<span>{escape(c)}</span>' for c in str(phien.get('pin', '')))
+            st.markdown(f'<p class="tn-nhan">PIN dùng chung cho mọi điện thoại</p><p class="tn-pin">{so}</p>'
+                        '<ol class="tn-buoc"><li>Trên điện thoại cùng Wi-Fi, mở app Camera và quét mã QR bên phải</li>'
+                        '<li>Bấm liên kết hiện ra — trang chụp hồ sơ mở với PIN điền sẵn</li>'
+                        '<li>Đặt tên điện thoại rồi bấm <b>Ghép nối</b> (giữ 12 giờ)</li></ol>'
+                        f'<p class="tn-phu">Không quét được: mở <code>{escape(sk["url"])}</code> rồi gõ PIN.</p>', unsafe_allow_html=True)
+            if not sk.get('goi_y_ma'):
+                st.caption('Máy chủ không đọc mã tự động (RapidOCR tắt hoặc chưa cài) — mã hồ sơ sẽ là CHUARO_… chờ sửa ở dưới.')
+        with phai, st.container(key='tn_qr'):
+            try:
+                st.image(TN.qr_png(phien.get('pin')), width='stretch')
+            except LOI as e:
+                st.caption(thong_bao.cau_loi(e))
         try:
-            st.image(TN.qr_png(phien.get('pin')), width=220, caption='Quét để mở trang chụp hồ sơ, PIN điền sẵn')
-        except LOI as e:
-            st.caption(thong_bao.cau_loi(e))
-    try:
-        tb = TN.thiet_bi()
-    except TN.MayChuTat:
-        tb = []
-    tb = [t for t in tb if t['con_han']]
-    if tb:
-        with st.expander(f'Điện thoại đang ghép nối ({len(tb)})', expanded=False):
-            for t in tb:
-                a, b = st.columns([5, 1], vertical_alignment='center')
-                a.markdown(f'**{t["ten"]}** — {t["ip"]} · dùng lần cuối {str(t["lan_cuoi"])[:16].replace("T", " ")}')
-                if b.button('Thu hồi', key=f'tn_thu_hoi_{t["id"]}', help='Điện thoại này phải ghép nối lại bằng PIN'):
-                    TN.thu_hoi(t['id'])
-                    st.rerun()
-else:
-    # ---- chưa mở: một nút làm cả ba việc (tường lửa → máy chủ → PIN phiên)
-    if sk:
-        st.info(f'Máy chủ tiếp nhận đang chạy nhưng **chưa mở nhận hồ sơ** — điện thoại chưa ghép nối được. Địa bàn {ten_dia_ban}.')
+            tb = TN.thiet_bi()
+        except TN.MayChuTat:
+            tb = []
+        tb = [t for t in tb if t['con_han']]
+        if tb:
+            with st.container(key='tn_may'):
+                st.markdown(f'<p class="tn-nhan">Điện thoại đang ghép nối ({len(tb)})</p>', unsafe_allow_html=True)
+                for t in tb:
+                    h = st.container(horizontal=True, vertical_alignment='center', gap='small')
+                    h.markdown(f'**{t["ten"]}** · {t["ip"]} · dùng lần cuối {str(t["lan_cuoi"])[11:16]}', width='stretch')
+                    if h.button('Thu hồi', key=f'tn_thu_hoi_{t["id"]}', type='tertiary', help='Điện thoại này phải ghép nối lại bằng PIN'):
+                        TN.thu_hoi(t['id'])
+                        st.rerun()
     else:
-        st.info('Máy chủ tiếp nhận chưa chạy. Bấm **Mở nhận hồ sơ**: tự mở cổng trên tường lửa Windows (lần đầu Windows hỏi quyền quản trị — bấm Yes), '
-                'khởi động máy chủ và tạo PIN dùng chung cho điện thoại. Hồ sơ đã nhận vẫn xem và chuyển được ở dưới.')
-    if st.button('Mở nhận hồ sơ', type='primary', key='tn_mo_phien'):
-        with st.spinner('Đang mở cổng tường lửa, khởi động máy chủ…'):
-            kq = TN.bat_dau_nhan()
-        st.session_state['tn_kq_mo'] = kq
-        st.rerun()
+        # ---- chưa mở: một nút làm cả ba việc (tường lửa → máy chủ → PIN phiên)
+        if sk:
+            st.markdown(f'<p class="tn-tt"><span class="tn-dot tat"></span>Chưa mở nhận hồ sơ <small>{escape(ten_dia_ban)}</small></p>',
+                        unsafe_allow_html=True)
+            st.markdown('Máy chủ tiếp nhận đang chạy nhưng điện thoại chưa ghép nối được. Bấm **Mở nhận hồ sơ** để tạo PIN dùng chung và mã QR.')
+        else:
+            st.markdown(f'<p class="tn-tt"><span class="tn-dot tat"></span>Máy chủ tiếp nhận chưa chạy <small>{escape(ten_dia_ban)}</small></p>',
+                        unsafe_allow_html=True)
+            st.markdown('Bấm **Mở nhận hồ sơ**: tự mở cổng trên tường lửa Windows (lần đầu Windows hỏi quyền quản trị — bấm Yes), khởi động '
+                        'máy chủ và tạo PIN dùng chung cho điện thoại. Hồ sơ đã nhận vẫn xem và chuyển được ở dưới.')
+        if st.button('Mở nhận hồ sơ', type='primary', key='tn_mo_phien'):
+            with st.spinner('Đang mở cổng tường lửa, khởi động máy chủ…'):
+                kq = TN.bat_dau_nhan()
+            st.session_state['tn_kq_mo'] = kq
+            st.rerun()
 
 # ==================================================================================================================
-# 2. Hồ sơ theo ngày
+# 2. Hồ sơ theo ngày: số liệu, lọc, danh sách + chi tiết
 # ==================================================================================================================
-st.markdown('#### Hồ sơ nhận được')
-c_ngay, c_tom = st.columns([1, 4], vertical_alignment='bottom')
+c_tieu_de, c_ngay = st.columns([4, 1], vertical_alignment='bottom')
+c_tieu_de.markdown('#### Hồ sơ nhận được')
 ngay = c_ngay.date_input('Ngày', value=TN.hom_nay(), key='tn_ngay', format='DD/MM/YYYY')
 try:
     ds = TN.ho_so_ngay(ngay)
@@ -119,80 +181,135 @@ except LOI as e:
     st.error(thong_bao.cau_loi(e))
     st.stop()
 tt = TN.tom_tat(ds)
-m = c_tom.columns(5)
-m[0].metric('Hồ sơ', tt['tong'], help='Hồ sơ điện thoại tạo trong ngày (không tính đã hủy)')
-m[1].metric('Chờ chuyển', tt['trang_thai'].get('cho_chuyen', 0) + tt['trang_thai'].get('trung', 0) + tt['trang_thai'].get('loi_chuyen', 0),
-            help='Đã Hoàn tất trên điện thoại, chưa vào thư mục quét (kể cả trùng mã / lỗi chuyển)')
-m[2].metric('Đã chuyển', tt['trang_thai'].get('da_chuyen', 0))
-m[3].metric('Cần kiểm mã', tt['can_kiem'], help='Máy đọc mã chưa chắc hoặc không đọc được — đối chiếu ảnh bìa rồi sửa')
-m[4].metric('Điện thoại', len(tt['thiet_bi']))
+so_cho = tt['trang_thai'].get('cho_chuyen', 0) + tt['trang_thai'].get('trung', 0) + tt['trang_thai'].get('loi_chuyen', 0)
+with st.container(horizontal=True, key='tn_so'):
+    st.metric('Hồ sơ', tt['tong'], help='Hồ sơ điện thoại tạo trong ngày (không tính đã hủy)')
+    st.metric('Chờ chuyển', so_cho, help='Đã Hoàn tất trên điện thoại, chưa vào thư mục quét (kể cả trùng mã / lỗi chuyển)')
+    st.metric('Đã chuyển', tt['trang_thai'].get('da_chuyen', 0))
+    st.metric('Cần kiểm mã', tt['can_kiem'], help='Máy đọc mã chưa chắc hoặc không đọc được — đối chiếu ảnh bìa rồi sửa')
+    st.metric('Điện thoại', len(tt['thiet_bi']))
 if tt['tong']:
     st.caption('Theo thôn: ' + ' · '.join(f'{k} {v}' for k, v in sorted(tt['thon'].items())) + '   |   Theo điện thoại: '
                + ' · '.join(f'{k} {v}' for k, v in sorted(tt['thiet_bi'].items()))
                + f'   |   {tt["trang"]["GCN"]} trang GCN, {tt["trang"]["GT"]} trang GT' + (f' · {tt["da_sua_ma"]} mã đã sửa tay' if tt['da_sua_ma'] else ''))
 if not ds:
-    st.info('Chưa có hồ sơ nào trong ngày này.' if ngay != TN.hom_nay() else
-            'Chưa có hồ sơ nào hôm nay. Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.')
+    st.markdown('<p class="tn-trong">' + ('Chưa có hồ sơ nào trong ngày này.' if ngay != TN.hom_nay() else
+                'Chưa có hồ sơ nào hôm nay. Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.')
+                + '</p>', unsafe_allow_html=True)
     st.stop()
 
 rows = TN.bang(ds)
-for r in rows:                                                              # trạng thái chữ + ký hiệu; số trang bất thường đánh dấu (GCN thường 2)
-    r['trang_thai'] = f'{KY_HIEU.get(r["trang_thai"], "")} {r["trang_thai"]}'.strip()
-    r['so_trang'] = f'GCN {r["GCN"]} · GT {r["GT"]}' + (' ⚠' if r['GCN'] not in (0, 2) and r['trang_thai'] != '◌ Đang chụp' else '')
-df = pd.DataFrame(rows)
-sua_duoc = [r['trang_thai'] != '✓ Đã chuyển' for r in rows]
-TIEU_DE = {**TN.TIEU_DE, 'so_trang': 'Trang'}
-df_hien = df.rename(columns=TIEU_DE)
-c_bang, c_xem = st.columns([7, 3], gap='medium', vertical_alignment='top')
-with c_bang:
-    bang = st.data_editor(
-        df_hien, key='tn_bang', hide_index=True, width='stretch',
-        disabled=[v for k, v in TIEU_DE.items() if k != 'ma'],
-        column_order=[TIEU_DE[k] for k in ('gio', 'thon', 'ma', 'ma_goi_y', 'so_trang', 'trang_thai', 'thiet_bi', 'ghi_chu')],
-        column_config={TIEU_DE['ma']: st.column_config.TextColumn(help='Mã hồ sơ (số phát hành GCN, ví dụ AA 00118474) — gõ mã đúng theo ảnh bìa rồi bấm Lưu mã'),
-                       TIEU_DE['ma_goi_y']: st.column_config.TextColumn(help='Mã RapidOCR đọc từ ảnh bìa, để đối chiếu'),
-                       TIEU_DE['so_trang']: st.column_config.TextColumn(help='Số trang đã chụp; ⚠ khi GCN không phải 2 trang'),
-                       TIEU_DE['ghi_chu']: st.column_config.TextColumn(width='large')})
-    doi = [(rows[i]['id'], str(bang.iloc[i][TIEU_DE['ma']]).strip()) for i in range(len(rows))
-           if sua_duoc[i] and str(bang.iloc[i][TIEU_DE['ma']]).strip() != rows[i]['ma']]
-    c_luu, c_nhac = st.columns([1, 3], vertical_alignment='center')
-    if c_luu.button('Lưu mã', key='tn_luu_ma', type='primary' if doi else 'secondary', disabled=not doi,
-                    help='Ghi các ô Mã hồ sơ vừa sửa trong bảng'):
-        loi = []
-        for hid, ma in doi:
-            cau, kq = TN.sua_ma(hid, ma)
-            if cau:
-                loi.append(f'{ma}: {cau}')
-            elif kq.get('canh_bao'):
-                loi.append(f'{ma}: {kq["canh_bao"]}')
-        if loi:
-            st.warning('\n\n'.join(loi))
+theo_id = {h['id']: h for h in ds}
+
+
+def _thuoc(r, loc):
+    if loc == 'can_kiem':
+        return r['can_kiem']
+    if loc == 'cho_chuyen':
+        return r['trang_thai'] in ('Chờ chuyển', 'Trùng mã', 'Lỗi chuyển')
+    if loc == 'dang_chup':
+        return r['trang_thai'] == 'Đang chụp'
+    if loc == 'da_chuyen':
+        return r['trang_thai'] == 'Đã chuyển'
+    return True
+
+
+loc = st.segmented_control('Lọc hồ sơ', options=list(LOC), format_func=LOC.get, default='tat_ca', key='tn_loc',
+                           label_visibility='collapsed') or 'tat_ca'
+hang = [r for r in rows if _thuoc(r, loc)]
+ids = [r['id'] for r in hang]
+if st.session_state.get('tn_chon') not in ids:          # mở sẵn: hồ sơ cần kiểm đầu tiên, không có thì hồ sơ đầu đã có ảnh
+    st.session_state['tn_chon'] = next((r['id'] for r in hang if r['can_kiem']), next((r['id'] for r in hang if r['GCN'] or r['GT']),
+                                                                                       ids[0] if ids else None))
+chon = st.session_state['tn_chon']
+
+
+def _chon(hid):
+    st.session_state['tn_chon'] = hid
+
+
+c_ds, c_ct = st.columns([2, 3], gap='medium', vertical_alignment='top')
+with c_ds:
+    if not hang:
+        st.markdown(f'<p class="tn-trong">Không có hồ sơ nào ở mục {escape(LOC[loc])}.</p>', unsafe_allow_html=True)
+    else:
+        if chon:
+            st.html(f'<style>.st-key-tn_ds .st-key-tn_chon_{chon} .stButton button {{ background: #ececec; }}</style>')
+        with st.container(height=560 if len(hang) > 9 else 'content', border=False, key='tn_ds'):
+            for r in hang:
+                h = st.container(horizontal=True, vertical_alignment='center', gap='small')
+                ma = r['ma'] or '(chưa có mã)'
+                trang = f'GCN {r["GCN"]} · GT {r["GT"]}' + (' ⚠' if r['GCN'] not in (0, 2) and r['trang_thai'] != 'Đang chụp' else '')
+                h.button(f'**{ma}** {r["thon"]} · {r["gio"]} · {trang}', key=f'tn_chon_{r["id"]}', width='stretch',
+                         on_click=_chon, args=(r['id'],))
+                h.markdown(_vien('Cần kiểm', 'kiem') if r['can_kiem'] else _vien(r['trang_thai'], VIEN.get(r['trang_thai'], '')),
+                           unsafe_allow_html=True, width='content')
+
+with c_ct:
+    h = theo_id.get(chon)
+    r = next((x for x in hang if x['id'] == chon), None)
+    with st.container(border=True, key='tn_chi_tiet'):
+        if not h:
+            st.markdown('<p class="tn-trong">Chọn một hồ sơ ở danh sách bên trái.</p>', unsafe_allow_html=True)
         else:
-            st.toast(f'Đã lưu {len(doi)} mã', icon=':material/check:')
-        st.rerun()
-    c_nhac.caption(f'{len(doi)} ô mã đã sửa, chưa lưu' if doi else
-                   (f'{tt["can_kiem"]} hồ sơ cần kiểm mã — xếp đầu bảng; đối chiếu ảnh bìa bên phải rồi sửa ô Mã hồ sơ' if tt['can_kiem'] else
-                    'Mọi mã đã chắc'))
-with c_xem:
-    # Ảnh bìa đặt cạnh bảng để đối chiếu khi sửa mã; mặc định mở hồ sơ cần kiểm đầu tiên (hàng đầu bảng)
-    mac_dinh = next((r['id'] for r in rows if r['can_kiem']), next((r['id'] for r in rows if r['GCN']), rows[0]['id']))
-    chon = st.selectbox('Xem ảnh bìa của hồ sơ', options=[r['id'] for r in rows], key='tn_xem', index=[r['id'] for r in rows].index(mac_dinh),
-                        format_func=lambda i: next(f'{r["gio"]} · {r["thon"]} · {r["ma"] or "(chưa có mã)"}' for r in rows if r['id'] == i))
-    h = next((x for x in ds if x['id'] == chon), None)
-    if h:
-        p = TN.anh_bia(h)
-        if p:
-            st.image(str(p), caption='Trang GCN 1', width='stretch')
-        else:
-            st.caption('Chưa có ảnh trang GCN 1')
-        ung_vien = [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')]
-        st.markdown(f'**Mã:** {h.get("ma") or "(chưa có)"}  \n**Máy đọc:** {h.get("ma_goi_y") or "(không đọc được)"}'
-                    + (f'  \n**Ứng viên khác:** {", ".join(ung_vien)}' if ung_vien else ''))
-        st.caption(f'{(h.get("thiet_bi") or {}).get("ten", "")} · {str(h.get("tao_luc", ""))[:16].replace("T", " ")} · '
-                   f'{len(h.get("trang", []))} trang')
-        st.caption(f'Ảnh ở `{paths.rel(TN.kho().thu_muc(h["id"]))}`')
-        if h.get('chuyen', {}) and h['chuyen'].get('dich'):
-            st.caption(f'Đã chuyển vào `{h["chuyen"]["dich"]}`')
+            vi_tri = ids.index(chon)
+            dau = st.container(horizontal=True, vertical_alignment='center', gap='small')
+            dau.markdown(f'<p class="tn-ma{"" if h.get("ma") else " trong"}">{escape(h.get("ma") or "(chưa có mã)")}</p>',
+                         unsafe_allow_html=True, width='stretch')
+            dau.markdown(_vien(r['trang_thai'], VIEN.get(r['trang_thai'], '')), unsafe_allow_html=True, width='content')
+            dau.button('‹ Trước', key='tn_truoc', type='tertiary', disabled=vi_tri == 0, on_click=_chon, args=(ids[max(vi_tri - 1, 0)],))
+            dau.button('Sau ›', key='tn_sau', type='tertiary', disabled=vi_tri == len(ids) - 1,
+                       on_click=_chon, args=(ids[min(vi_tri + 1, len(ids) - 1)],))
+            if r['can_kiem'] or (r['ghi_chu'] and r['trang_thai'] != 'Đã chuyển'):
+                st.markdown(f'<p class="tn-ly-do">{escape(r["ghi_chu"] or "Cần kiểm mã")}</p>', unsafe_allow_html=True)
+            # ---- ảnh trang: GCN 1 mặc định, chuyển trang GCN / GT
+            trang = sorted(h.get('trang', []), key=lambda t: (t['loai'] != 'GCN', t['stt']))
+            if trang:
+                tid = trang[0]['id']
+                if len(trang) > 1:
+                    tid = st.segmented_control('Trang', options=[t['id'] for t in trang], key=f'tn_trang_{h["id"]}', default=tid,
+                                               format_func=lambda i: next(f'{t["loai"]} {t["stt"]}' for t in trang if t['id'] == i),
+                                               label_visibility='collapsed') or tid
+                t = next(t for t in trang if t['id'] == tid)
+                p = TN.kho().duong_dan_anh(h, t)
+                if not p.is_file():
+                    p = TN.kho().duong_dan_thu_nho(h, t)
+                with st.container(key='tn_anh'):
+                    if p.is_file():
+                        st.image(str(p), width='stretch')
+                    else:
+                        st.caption(f'Không thấy ảnh {t["loai"]} {t["stt"]}')
+            else:
+                st.markdown('<p class="tn-trong">Điện thoại chưa gửi trang nào.</p>', unsafe_allow_html=True)
+            # ---- sửa mã: Enter hoặc Lưu mã → ghi rồi sang hồ sơ cần kiểm kế tiếp
+            if h.get('trang_thai') == 'da_chuyen':
+                st.caption(f'Đã chuyển vào `{(h.get("chuyen") or {}).get("dich", "")}` — đổi mã sau khi chuyển: đổi tên thư mục trong '
+                           '`dau_vao/ho_so_quet/<thôn>/` trước khi OCR.')
+            else:
+                goi_y = h.get('ma') if h.get('ma') and not str(h['ma']).startswith('CHUARO_') else (h.get('ma_goi_y') or '')
+                with st.form(key='tn_form_ma', border=False, enter_to_submit=True):
+                    hang_ma = st.container(horizontal=True, vertical_alignment='bottom', gap='small')
+                    ma_moi = hang_ma.text_input('Mã hồ sơ', value=goi_y, key=f'tn_ma_{h["id"]}', placeholder='Ví dụ: AA 00118474',
+                                                width='stretch', help='Số phát hành GCN in ở góc bìa (2 chữ cái + 6 hoặc 8 chữ số)')
+                    luu = hang_ma.form_submit_button('Lưu mã', type='primary', key='tn_luu_ma')
+                ung_vien = [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')]
+                st.caption(f'Máy đọc: {h.get("ma_goi_y") or "(không đọc được)"}' + (f' · ứng viên khác: {", ".join(ung_vien)}' if ung_vien else '')
+                           + ' · Enter để lưu và sang hồ sơ cần kiểm kế tiếp')
+                if luu:
+                    cau, kq = TN.sua_ma(h['id'], ma_moi.strip())
+                    if cau:
+                        st.error(cau)
+                    else:
+                        if kq.get('canh_bao'):
+                            st.session_state['tn_canh_bao'] = f'{ma_moi.strip()}: {kq["canh_bao"]}'
+                        st.toast(f'Đã lưu mã {ma_moi.strip()}', icon=':material/check:')
+                        sau = [x['id'] for x in hang[vi_tri + 1:] + hang[:vi_tri] if x['can_kiem']]
+                        st.session_state['tn_chon'] = sau[0] if sau else ids[min(vi_tri + 1, len(ids) - 1)]
+                        st.rerun()
+                if st.session_state.get('tn_canh_bao'):
+                    st.warning(st.session_state.pop('tn_canh_bao'))
+            st.caption(f'{(h.get("thiet_bi") or {}).get("ten", "")} · {str(h.get("tao_luc", ""))[11:16]} · {len(h.get("trang", []))} trang · '
+                       f'ảnh ở `{paths.rel(TN.kho().thu_muc(h["id"]))}`')
 
 # ==================================================================================================================
 # 3. Chuyển vào thư mục quét và OCR
