@@ -33,7 +33,12 @@ sk = TN.suc_khoe()
 # 1. Máy chủ: trạng thái, QR + PIN, thiết bị
 # ==================================================================================================================
 st.markdown('#### Nhận hồ sơ từ điện thoại')
-phien = (sk or {}).get('phien') or {}
+phien = {}
+if sk:
+    try:
+        phien = TN.phien()                 # PIN chỉ qua API quản trị cục bộ (/api/suc-khoe công khai không trả PIN)
+    except TN.MayChuTat:
+        phien = sk.get('phien') or {}
 for buoc, ok, cau in st.session_state.pop('tn_kq_mo', None) or []:          # kết quả lần bấm Mở nhận hồ sơ vừa rồi
     (st.success if ok else st.error)(f'{buoc}: {cau}')
 if sk and phien.get('mo'):

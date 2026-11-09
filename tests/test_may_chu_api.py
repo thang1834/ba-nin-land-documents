@@ -195,6 +195,8 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     p = qt.post('/quan-tri/phien', headers=H).json()
     assert p['mo'] and len(p['pin']) == 6 and p['url'].endswith(f'?pin={p["pin"]}')
     assert qt.post('/quan-tri/phien', headers=H).json()['pin'] == p['pin']            # mở lại: giữ PIN
+    sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    assert sk['mo'] is True and 'pin' not in sk                                       # sức khỏe công khai không lộ PIN
     assert qt.get('/quan-tri/qr.png', headers=H).content[:4] == b'\x89PNG'           # QR không cần truyền pin
     b = TestClient(may_chu, client=('192.168.1.12', 3))
     for c in (a, b):                                                                  # cùng PIN, hai máy

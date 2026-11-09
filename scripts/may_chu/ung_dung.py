@@ -179,7 +179,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def suc_khoe():
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
-                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong, 'phien': ch.so.phien()}
+                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong,
+                'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 
     # ---------------------------------------------------------------- ghép nối
     @app.post('/api/ghep-noi')
