@@ -44,15 +44,22 @@ public enum ZipWriter {
     private static let chunk = 1 << 20
 
     /// Ghi các file vào `url`; tên trong ZIP là tên file gốc đã chuẩn hóa NFC.
-    public static func write(files: [URL], to url: URL) throws {
-        try write(entries: files.map { ($0.lastPathComponent, $0) }, to: url)
+    /// `outputName` là tên người dùng thấy khi lỗi ghi, nếu `url` chỉ là chỗ dựng tạm.
+    public static func write(files: [URL], to url: URL, outputName: String? = nil) throws {
+        try write(entries: files.map { ($0.lastPathComponent, $0) }, to: url, outputName: outputName)
     }
 
     /// Tên entry do người gọi đặt; dùng trong test để dựng ZIP xấu.
-    static func write(entries files: [(name: String, file: URL)], to url: URL) throws {
+    static func write(entries files: [(name: String, file: URL)], to url: URL, outputName: String? = nil) throws {
+        // Chỉ bọc bước ghi file đích. Lỗi đọc file nguồn và ZIP quá lớn giữ nguyên nghĩa.
+        func writing<Result>(_ step: () throws -> Result) throws -> Result {
+            do { return try step() } catch {
+                throw ImportLibrary.isOutOfSpace(error) ? SmartDocError.storageFull : SmartDocError.outputNotWritten(outputName ?? url.lastPathComponent)
+            }
+        }
         let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).zip")
         FileManager.default.createFile(atPath: tmp.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        let out = try FileHandle(forWritingTo: tmp)
+        let out = try writing { try FileHandle(forWritingTo: tmp) }
         do {
             var entries: [Entry] = []
             var offset: UInt64 = 0
@@ -83,10 +90,10 @@ public enum ZipWriter {
                     append(&header, UInt16(name.count))
                     append(&header, UInt16(0))
                     header.append(name)
-                    try out.write(contentsOf: header)
+                    try writing { try out.write(contentsOf: header) }
 
                     try input.seek(toOffset: 0)
-                    while let part = try input.read(upToCount: chunk), !part.isEmpty { try out.write(contentsOf: part) }
+                    while let part = try input.read(upToCount: chunk), !part.isEmpty { try writing { try out.write(contentsOf: part) } }
 
                     entries.append(Entry(name: name, crc: crc, size: UInt32(size), offset: UInt32(offset),
                                          time: stamp.time, date: stamp.date))
@@ -115,7 +122,7 @@ public enum ZipWriter {
                 append(&directory, e.offset)
                 directory.append(e.name)
             }
-            try out.write(contentsOf: directory)
+            try writing { try out.write(contentsOf: directory) }
 
             var end = Data()
             append(&end, UInt32(0x0605_4B50))
@@ -126,11 +133,13 @@ public enum ZipWriter {
             append(&end, UInt32(directory.count))
             append(&end, UInt32(offset))
             append(&end, UInt16(0))
-            try out.write(contentsOf: end)
-            try out.synchronize()
-            try out.close()
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            try FileManager.default.moveItem(at: tmp, to: url)
+            try writing {
+                try out.write(contentsOf: end)
+                try out.synchronize()
+                try out.close()
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+                try FileManager.default.moveItem(at: tmp, to: url)
+            }
         } catch {
             try? out.close()
             try? FileManager.default.removeItem(at: tmp)

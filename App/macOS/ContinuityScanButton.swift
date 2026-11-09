@@ -140,9 +140,7 @@ struct ContinuityScanButton: NSViewRepresentable {
 
     func makeNSView(context: Context) -> ContinuityButton {
         let button = ContinuityButton(frame: .zero)
-        button.bezelStyle = .push
-        button.controlSize = .large
-        button.imagePosition = .imageLeading
+        ScanButtonStyle.apply(to: button)
         button.target = button
         button.action = #selector(ContinuityButton.showDeviceMenu)
         update(button)
@@ -164,6 +162,64 @@ struct ContinuityScanButton: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ContinuityButton, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
+        ScanButtonStyle.size(for: nsView, proposal: proposal)
+    }
+}
+
+/// Kiểu chung của các nút trên khung quét: bezel push cỡ lớn của AppKit, biểu tượng trước chữ, nên ba nút chụp bo góc giống
+/// nhau từng nét. `Button` của SwiftUI cỡ lớn trên macOS 26 bo tròn kiểu viên thuốc và rộng theo chữ, lạc giữa hai nút kia.
+enum ScanButtonStyle {
+    static func apply(to button: NSButton) {
+        button.bezelStyle = .push
+        button.controlSize = .large
+        button.imagePosition = .imageLeading
+        // Nút rộng hơn chữ (chia đều hàng) thì biểu tượng vẫn đứng cạnh chữ, không dạt ra mép trái.
+        button.imageHugsTitle = true
+    }
+
+    /// Rộng theo chỗ được chia (các nút cùng hàng bằng nhau qua `frame(maxWidth:)`), không hẹp hơn nội dung.
+    static func size(for button: NSButton, proposal: ProposedViewSize) -> CGSize {
+        let fit = button.intrinsicContentSize
+        guard let width = proposal.width, width.isFinite else { return fit }
+        return CGSize(width: max(width, fit.width), height: fit.height)
+    }
+}
+
+/// Nút bấm thường cùng kiểu với nút quét; `prominent` là nút mặc định (Enter), tô màu nhấn.
+struct PushButton: NSViewRepresentable {
+    let title: String
+    let symbol: String
+    var prominent = false
+    let action: () -> Void
+
+    final class Coordinator: NSObject {
+        var action: () -> Void = {}
+        @objc func press() { action() }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(frame: .zero)
+        ScanButtonStyle.apply(to: button)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.press)
+        update(button, context: context)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) { update(button, context: context) }
+
+    private func update(_ button: NSButton, context: Context) {
+        context.coordinator.action = action
+        button.title = title
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+        button.keyEquivalent = prominent ? "\r" : ""
+        button.isEnabled = context.environment.isEnabled
+        button.setAccessibilityLabel(title)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
+        ScanButtonStyle.size(for: nsView, proposal: proposal)
     }
 }

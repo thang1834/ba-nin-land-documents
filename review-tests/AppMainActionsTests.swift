@@ -12,7 +12,6 @@ import UniformTypeIdentifiers
 /// Toolbar chỉ layout thật khi cửa sổ có màn hình, nên cửa sổ thử nằm trên màn hình nhưng trong suốt,
 /// bỏ qua chuột, xếp sau mọi cửa sổ và không thể thành key: người dùng không thấy, không mất focus.
 /// Bấm bằng `sendEvent` thẳng vào cửa sổ của tiến trình test, không đi qua luồng chuột hệ thống.
-/// Trong tiến trình test SwiftUI không dựng cây trợ năng, nên trạng thái nút đọc từ pixel và hành vi.
 ///
 /// Chỉ bấm các đường dừng ở alert hoặc feed không tồn tại. Không bấm Mở lô (mở NSOpenPanel), không
 /// xuất thành công (Finder nhảy lên trước), không tới bước tải của Drive.
@@ -22,26 +21,25 @@ private final class HiddenWindow: NSWindow {
     override var canBecomeMain: Bool { false }
 }
 
-private enum Row: Int, CaseIterable {
-    case newBatch, open, importOld, export, upload, update
+private enum Action: String, CaseIterable {
+    case newBatch = "Lô mới", open = "Mở lô", importOld = "Nhập dữ liệu cũ", export = "Xuất lô", upload = "Tải lên Drive", update = "Cập nhật"
 }
 
-@Suite(.serialized) struct AppSidebarActionsTests {
-    private static let moved = ["Mở lô", "Xuất lô", "Tải lên Drive", "Cập nhật"]
+@Suite(.serialized) struct AppMainActionsTests {
     private static let toggle = "toggleSidebar"
-    private static let bottomPadding: CGFloat = 10
-    private static let spacing: CGFloat = 6
+    /// Nút có chữ rộng hơn nhiều; "Tải lên Drive" có thêm mũi tên.
+    private static let iconWidth: CGFloat = 40, menuWidth: CGFloat = 80
 
     @MainActor private func prepare() async throws -> AppModel {
         let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
         try #require(root.contains("CodexDeskApp-"))
         UserDefaults.standard.set(root + "/Export", forKey: "exportFolder")
         let model = AppModel.shared
-        for _ in 0..<300 { if !model.isReceiving { break }; try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<300 { if model.selection != nil && !model.isReceiving { break }; try await Task.sleep(for: .milliseconds(10)) }
         return model
     }
 
-    @MainActor private func openWindow(_ model: AppModel, sidebar: CGFloat? = nil, width: CGFloat = 1180) async throws -> NSWindow {
+    @MainActor private func openWindow(_ model: AppModel, sidebar: CGFloat? = nil, width: CGFloat = 1180, height: CGFloat = 620) async throws -> NSWindow {
         let view = ContentView()
             .environmentObject(model)
             .environmentObject(UpdateManager.shared)
@@ -49,7 +47,7 @@ private enum Row: Int, CaseIterable {
         let controller = NSHostingController(rootView: view)
         controller.sceneBridgingOptions = [.toolbars, .title]
         let visible = try #require(NSScreen.main).visibleFrame
-        let frame = NSRect(x: visible.minX + 10, y: visible.minY + 10, width: width, height: 620)
+        let frame = NSRect(x: visible.minX + 10, y: visible.minY + 10, width: width, height: height)
         let window = HiddenWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
         window.alphaValue = 0
@@ -96,39 +94,20 @@ private enum Row: Int, CaseIterable {
         try #require(try splitView(window).arrangedSubviews.first).frame.width
     }
 
-    @MainActor private func list(_ window: NSWindow) throws -> NSScrollView {
-        let content = try #require(window.contentView)
-        let width = try sidebarWidth(window)
-        return try #require(views(NSScrollView.self, in: content).first { scroll in
-            scroll.convert(scroll.bounds, to: nil).midX < width && String(describing: type(of: scroll)).contains("List")
-        })
+    @MainActor private func item(_ action: Action, _ window: NSWindow) throws -> NSToolbarItem {
+        try #require(window.toolbar?.items.first { $0.label == action.rawValue }, "Toolbar thiếu \(action.rawValue)")
     }
 
-    /// Kích thước lý tưởng: hẹp hơn mức này thì chữ bị cắt.
-    @MainActor private func idealSize(_ model: AppModel) -> NSSize {
-        let view = SidebarActions().fixedSize()
-            .environmentObject(model)
-            .environmentObject(UpdateManager.shared)
-            .environmentObject(DriveManager.shared)
-        return NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: 4000, height: 4000))
+    /// Khung nút trong cửa sổ, gốc dưới trái.
+    @MainActor private func frame(of action: Action, _ window: NSWindow) throws -> CGRect {
+        let view = try #require(try item(action, window).view)
+        return view.convert(view.bounds, to: nil)
     }
 
-    @MainActor private func rowHeight(_ model: AppModel) -> CGFloat {
-        let count = CGFloat(Row.allCases.count)
-        return (idealSize(model).height - 2 * Self.bottomPadding - (count - 1) * Self.spacing) / count
-    }
-
-    /// Khung của một nút trong cửa sổ, gốc dưới trái. Các hàng cao bằng nhau, sát đáy cột.
-    @MainActor private func frame(of row: Row, _ window: NSWindow, _ model: AppModel) throws -> CGRect {
-        let height = rowHeight(model)
-        let fromBottom = CGFloat(Row.allCases.count - 1 - row.rawValue)
-        return CGRect(x: Self.bottomPadding, y: Self.bottomPadding + fromBottom * (height + Self.spacing),
-                      width: try sidebarWidth(window) - 2 * Self.bottomPadding, height: height)
-    }
-
-    @MainActor private func click(_ row: Row, _ window: NSWindow, _ model: AppModel) async throws {
-        let target = try frame(of: row, window, model)
-        let point = CGPoint(x: target.midX, y: target.midY)
+    @MainActor private func click(_ action: Action, _ window: NSWindow) async throws {
+        let target = try frame(of: action, window)
+        // Nút tải tách đôi: nửa trái là lệnh chính, mũi tên chỉ mở menu.
+        let point = CGPoint(x: action == .upload ? target.minX + 16 : target.midX, y: target.midY)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
@@ -139,28 +118,36 @@ private enum Row: Int, CaseIterable {
     }
 
     @MainActor private func bitmap(_ window: NSWindow) throws -> NSBitmapImageRep {
-        let view = try #require(window.contentView)
+        let view = try #require(window.contentView?.superview)
         let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: image)
         return image
     }
 
-    /// Độ tối nhất của chữ trong nút, 0 là đen, 1 là trắng. Nút tắt có chữ xám nhạt.
-    @MainActor private func ink(_ row: Row, _ window: NSWindow, _ model: AppModel, _ image: NSBitmapImageRep) throws -> CGFloat {
-        let target = try frame(of: row, window, model)
+    /// `cacheDisplay` để trong suốt phần nền vật liệu, phải ghép lên nền trắng mới so được độ sáng.
+    private func gray(_ image: NSBitmapImageRep, x: Int, y: Int) throws -> CGFloat {
+        let color = try #require(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+        return color.alphaComponent * (color.redComponent + color.greenComponent + color.blueComponent) / 3 + 1 - color.alphaComponent
+    }
+
+    /// Độ tối nhất của icon trong nút. Trong cửa sổ không active, icon bật khoảng 0,61, icon tắt khoảng 0,84.
+    @MainActor private func ink(_ action: Action, _ window: NSWindow, _ image: NSBitmapImageRep) throws -> CGFloat {
+        var target = try frame(of: action, window)
+        // Vạch ngăn của nút tách đôi không mờ theo trạng thái, chỉ đo phần icon.
+        if action == .upload { target.size.width = 36 }
         let scaleX = CGFloat(image.pixelsWide) / window.frame.width, scaleY = CGFloat(image.pixelsHigh) / window.frame.height
         var darkest: CGFloat = 1
         for x in stride(from: Int(target.minX * scaleX) + 8, to: Int(target.maxX * scaleX) - 8, by: 1) {
-            for y in stride(from: Int((window.frame.height - target.maxY) * scaleY) + 4, to: Int((window.frame.height - target.minY) * scaleY) - 4, by: 1) {
-                if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) { darkest = min(darkest, color.brightnessComponent) }
+            for y in stride(from: Int((window.frame.height - target.maxY) * scaleY) + 8, to: Int((window.frame.height - target.minY) * scaleY) - 8, by: 1) {
+                darkest = min(darkest, try gray(image, x: x, y: y))
             }
         }
         return darkest
     }
 
-    @MainActor private func enabledRows(_ window: NSWindow, _ model: AppModel) throws -> Set<Row> {
+    @MainActor private func enabled(_ window: NSWindow) throws -> Set<Action> {
         let image = try bitmap(window)
-        return Set(try Row.allCases.filter { try ink($0, window, model, image) < 0.45 })
+        return Set(try Action.allCases.filter { try ink($0, window, image) < 0.72 })
     }
 
     private func photo() -> Data {
@@ -175,30 +162,35 @@ private enum Row: Int, CaseIterable {
         return data as Data
     }
 
-    /// Có SMARTDOC_SHOT_DIR thì lưu ảnh để đối chiếu. `cacheDisplay` không chụp hàng của danh sách
-    /// trong thanh bên, cả ở bản cũ, nên ảnh thấy danh sách trống dù bảng có đủ hàng.
+    /// Có SMARTDOC_SHOT_DIR thì lưu ảnh để đối chiếu.
     @MainActor private func save(_ window: NSWindow, _ name: String) throws {
         guard let folder = ProcessInfo.processInfo.environment["SMARTDOC_SHOT_DIR"] else { return }
-        let view = try #require(window.contentView?.superview)
-        let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: image)
-        try #require(image.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+        try #require(try bitmap(window).representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
     }
 
     @MainActor @Test(arguments: [(CGFloat(1180), CGFloat(170)), (1180, 200), (1280, 170), (1280, 200), (1600, 170), (1600, 200)])
-    func toolbarShowsTheSidebarToggleAndNothingOverflows(width: CGFloat, sidebar: CGFloat) async throws {
+    func commandsSitTopRightAsIconsAndNothingOverflows(width: CGFloat, sidebar: CGFloat) async throws {
         let model = try await prepare()
         let window = try await openWindow(model, sidebar: sidebar, width: width)
         defer { window.orderOut(nil) }
         try save(window, "cua-so-\(Int(width))-thanh-ben-\(Int(sidebar))")
         let toolbar = try #require(window.toolbar)
         let frameView = try #require(window.contentView?.superview)
-        #expect(toolbar.items.contains { $0.itemIdentifier.rawValue.hasSuffix(Self.toggle) }, "Mất nút hệ thống mở lại thanh bên")
         #expect(toolbar.visibleItems?.contains { $0.itemIdentifier.rawValue.hasSuffix(Self.toggle) } == true, "Nút thanh bên bị đẩy vào »")
-        for title in Self.moved {
-            #expect(!toolbar.items.contains { $0.label == title }, "Toolbar còn \(title)")
+        #expect(!hasClass("NSToolbarClippedItemsIndicator", in: frameView), "Toolbar có nút »")
+
+        let frames = try Action.allCases.map { try frame(of: $0, window) }
+        for (action, rect) in zip(Action.allCases, frames) {
+            let toolbarItem = try item(action, window)
+            #expect(toolbar.visibleItems?.contains(toolbarItem) == true, "\(action.rawValue) bị đẩy vào »")
+            #expect(toolbarItem.toolTip == action.rawValue, "Chỉ có icon thì phải còn tên khi rê chuột")
+            #expect(rect.width <= (action == .upload ? Self.menuWidth : Self.iconWidth), "\(action.rawValue) rộng \(rect.width), còn chữ")
+            #expect(rect.minY > window.frame.height - 52, "\(action.rawValue) không ở hàng trên cùng")
         }
-        #expect(!hasClass("NSToolbarClippedItemsIndicator", in: frameView), "Toolbar vẫn có nút »")
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX + 1 }, "Sai thứ tự nút")
+        let detail = try #require(try splitView(window).arrangedSubviews.last)
+        #expect(frames[0].minX >= detail.convert(detail.bounds, to: nil).minX, "Nhóm nút lấn sang cột giữa")
+        #expect(frames[frames.count - 1].maxX >= width - 12, "Nhóm nút không sát góc phải")
     }
 
     @MainActor @Test func hiddenSidebarCanBeOpenedAgain() async throws {
@@ -222,43 +214,16 @@ private enum Row: Int, CaseIterable {
         #expect(try sidebarWidth(window) >= 170)
     }
 
-    @MainActor @Test(arguments: [CGFloat(170), 185, 200])
-    func actionsFitAndStayOutOfTheListAtMinimumHeight(width: CGFloat) async throws {
+    @MainActor @Test func theListUsesTheWholeSidebar() async throws {
         let model = try await prepare()
-        // Danh sách phải dài hơn cột để chứng minh nút không cuộn theo.
-        if model.batches.count < 40 {
-            for index in model.batches.count..<40 { _ = try await model.store.createBatch(name: "lo-gia-\(index)") }
-            await model.reload()
-        }
-        model.selection = model.batches.first.map { .batch($0.id) }
-        let window = try await openWindow(model, sidebar: width)
+        let window = try await openWindow(model)
         defer { window.orderOut(nil) }
-        let actual = try sidebarWidth(window)
-        #expect(abs(actual - width) <= 1, "Cột trái đang rộng \(actual)")
-        #expect(window.frame.height == 620)
-
-        let ideal = idealSize(model)
-        #expect(ideal.width <= width, "Cần \(ideal.width) pt, chữ sẽ bị cắt ở \(width) pt")
-        #expect(rowHeight(model) >= 24, "Nút cao \(rowHeight(model)), khó bấm")
-
-        let scroll = try list(window)
-        let listFrame = scroll.convert(scroll.bounds, to: nil)
-        #expect(abs(listFrame.minY - ideal.height) <= 1.5, "Vùng nút và danh sách phải nối tiếp nhau, list \(listFrame.minY), nút \(ideal.height)")
-        let usable = listFrame.height - scroll.contentInsets.top
-        #expect(usable >= 300, "Còn \(usable) pt cho danh sách ở chiều cao tối thiểu")
-
-        let table = try #require(scroll.documentView as? NSTableView)
-        #expect(table.frame.height > scroll.contentView.bounds.height, "Danh sách chưa đủ dài để thử cuộn")
-        let image = try bitmap(window)
-        let before = try Row.allCases.map { try ink($0, window, model, image) }
-        table.scrollRowToVisible(table.numberOfRows - 1)
-        try await pump(window)
-        #expect(scroll.convert(scroll.bounds, to: nil) == listFrame, "Danh sách đổi khung khi cuộn")
-        // Hàng cuối đọc được trọn vẹn phía trên vùng nút.
-        let last = table.rect(ofRow: table.numberOfRows - 1)
-        #expect(table.visibleRect.contains(last))
-        let scrolled = try bitmap(window)
-        #expect(try Row.allCases.map { try ink($0, window, model, scrolled) } == before, "Nút đổi khi cuộn danh sách")
+        let content = try #require(window.contentView)
+        let width = try sidebarWidth(window)
+        let list = try #require(views(NSScrollView.self, in: content).first { scroll in
+            scroll.convert(scroll.bounds, to: nil).midX < width && String(describing: type(of: scroll)).contains("List")
+        })
+        #expect(list.convert(list.bounds, to: nil).minY <= 1, "Dưới danh sách còn vùng nút")
     }
 
     @MainActor @Test func guardsMatchTheOldToolbar() async throws {
@@ -270,10 +235,11 @@ private enum Row: Int, CaseIterable {
         let window = try await openWindow(model)
         defer { window.orderOut(nil) }
 
-        let always: Set<Row> = [.newBatch, .open, .importOld, .update]
-        func expectEnabled(_ extra: Set<Row>, _ note: Comment) async throws {
+        let always: Set<Action> = [.newBatch, .open, .importOld, .update]
+        func expectEnabled(_ extra: Set<Action>, _ note: Comment) async throws {
             try await pump(window)
-            #expect(try enabledRows(window, model) == always.union(extra), note)
+            let actions = try enabled(window)
+            #expect(actions == always.union(extra), note)
         }
 
         try await expectEnabled([], "Chưa chọn lô")
@@ -296,11 +262,11 @@ private enum Row: Int, CaseIterable {
 
         model.isImporting = true
         try await pump(window)
-        #expect(try enabledRows(window, model) == [.newBatch, .open, .update, .export, .upload], "Đang nhập dữ liệu cũ")
+        #expect(try enabled(window) == [.newBatch, .open, .update, .export, .upload], "Đang nhập dữ liệu cũ")
         model.isImporting = false
         model.updateInProgress = true
         try await pump(window)
-        #expect(try enabledRows(window, model) == [.newBatch, .open, .update, .export, .upload], "Đang cập nhật")
+        #expect(try enabled(window) == [.newBatch, .open, .update, .export, .upload], "Đang cập nhật")
         model.updateInProgress = false
     }
 
@@ -321,35 +287,42 @@ private enum Row: Int, CaseIterable {
         await model.reload()
         let selected = SidebarItem.batch(batch.id)
         model.selection = selected
+        // Không để nút chạm Keychain hay mạng: kết nối giả báo chưa cấu hình.
+        var connectionChecks = 0
+        drive.backend = DriveBackend(isConfigured: { connectionChecks += 1; return false }, isSignedIn: { false }, account: { nil },
+                                     verify: { _, _ in throw DriveError.network }, pick: { _ in throw DriveError.network },
+                                     signIn: { throw DriveError.network }, clearSession: {}, upload: { _, _ in throw DriveError.network })
         let window = try await openWindow(model)
         defer { window.orderOut(nil) }
         try await pump(window)
-
-        // Không để nút chạm Keychain hay mạng: kết nối giả báo chưa cấu hình.
-        drive.backend = DriveBackend(isConfigured: { false }, isSignedIn: { false }, account: { nil },
-                                     verify: { _, _ in throw DriveError.network }, pick: { _ in throw DriveError.network },
-                                     signIn: { throw DriveError.network }, clearSession: {}, upload: { _, _ in throw DriveError.network })
         // Thiếu tên là lý do thật: báo ngay, không đòi xuất.
-        try await click(.upload, window, model)
+        try await click(.upload, window)
         #expect(model.alert?.title.hasPrefix("Chưa tải được lô") == true)
-        model.alert = nil
+        let beforeReview = try await model.store.batch(batch.id)
+        let sheet = try #require(window.attachedSheet?.contentView)
+        let review = try #require(views(NSButton.self, in: sheet).first { $0.title == "Mở hồ sơ cần xử lý" })
+        review.performClick(nil)
         try await pump(window)
+        #expect(model.selectedCase == caseID && model.viewedKind == .gcn)
+        #expect(model.alert == nil && !drive.isUploading && drive.draft == nil)
+        #expect(connectionChecks == 0 && !model.isExporting)
+        #expect(try await model.store.batch(batch.id) == beforeReview)
 
         // Nút tắt không chạy lệnh: nếu chạy, lệnh sẽ báo lỗi bằng alert.
         model.isExporting = true
         try await pump(window)
-        try await click(.export, window, model)
+        try await click(.export, window)
         #expect(model.alert == nil, "Xuất lô chạy dù đang xuất")
         model.isExporting = false
         drive.isUploading = true
         try await pump(window)
-        try await click(.export, window, model)
+        try await click(.export, window)
         #expect(model.alert == nil, "Xuất lô chạy dù đang tải lên")
         drive.isUploading = false
         try await pump(window)
 
         // Xuất lô bị chặn vì thiếu tên: tới đúng lệnh, không ghi gì, không mở Finder.
-        try await click(.export, window, model)
+        try await click(.export, window)
         #expect(model.alert?.title.hasPrefix("Chưa xuất được lô") == true)
         #expect(model.selection == selected)
         #expect(model.currentBatch?.exportedAt == nil)
@@ -359,24 +332,105 @@ private enum Row: Int, CaseIterable {
         _ = try await model.store.setSerial(batchID: batch.id, caseID: caseID, serial: Serial("AB 01234567"), status: .confirmed)
         await model.reload()
         try await pump(window)
-        try await click(.upload, window, model)
+        try await click(.upload, window)
         #expect(model.alert?.title == "Chưa kết nối Google Drive")
+        #expect(connectionChecks == 1)
         #expect(!drive.isUploading)
         #expect(model.selection == selected)
         model.alert = nil
         // Alert là sheet của cửa sổ, chưa đóng xong thì cửa sổ còn chặn chuột.
         try await pump(window)
 
-        try await click(.update, window, model)
+        try await click(.update, window)
         #expect(updater.sheet != nil)
         #expect(model.selection == selected)
         updater.sheet = nil
         try await pump(window)
 
         let count = model.batches.count
-        try await click(.newBatch, window, model)
+        try await click(.newBatch, window)
         for _ in 0..<100 where model.batches.count == count { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.batches.count == count + 1)
         #expect(model.selection != selected, "Lô mới vẫn tự chọn lô vừa tạo")
+    }
+
+    /// Đường kẻ trên thanh đáy của một cột, tính bằng pt từ đáy cửa sổ. Sát mép cột không có nút hay chữ,
+    /// nên điểm đổi màu đầu tiên tính từ đáy chính là đường kẻ.
+    @MainActor private func bottomLine(column: Int, _ window: NSWindow, _ image: NSBitmapImageRep) throws -> CGFloat {
+        // Thanh bên nổi đè lên cột giữa: cột giữa bắt đầu từ 0, phần thấy được bắt đầu sau thanh bên.
+        let view = try splitView(window).arrangedSubviews[column]
+        let left = max(view.convert(view.bounds, to: nil).minX, try sidebarWidth(window))
+        let x = Int((left + 4) * CGFloat(image.pixelsWide) / window.frame.width)
+        let scale = CGFloat(image.pixelsHigh) / window.frame.height
+        let base = try gray(image, x: x, y: image.pixelsHigh - 6)
+        for fromBottom in 6..<Int(160 * scale) {
+            if abs(try gray(image, x: x, y: image.pixelsHigh - 1 - fromBottom) - base) > 0.03 { return CGFloat(fromBottom) / scale }
+        }
+        struct NoLine: Error {}
+        throw NoLine()
+    }
+
+    @MainActor private func expectBottomBarsLineUp(_ window: NSWindow, _ note: String) async throws {
+        for _ in 0..<100 {
+            try await pump(window, ticks: 5)
+            if hasClass("PDFView", in: try #require(window.contentView)) { break }
+        }
+        try await pump(window)
+        try save(window, note)
+        let image = try bitmap(window)
+        let middle = try bottomLine(column: 1, window, image), detail = try bottomLine(column: 2, window, image)
+        #expect(abs(middle - detail) < 1, "\(note): cột giữa \(middle), cột xem \(detail)")
+    }
+
+    @MainActor @Test(arguments: [(CGFloat(1180), CGFloat(620)), (1280, 780), (1600, 900)])
+    func bottomBarsLineUpOnOneBatch(width: CGFloat, height: CGFloat) async throws {
+        let model = try await prepare()
+        let batch = try await model.store.createBatch(name: "lo-gia-day-\(Int(width))")
+        let page = PagePayload(jpeg: photo(), width: 600, height: 420)
+        var caseID: UUID?
+        for number in 1...3 {
+            let id = try await model.store.commit(pages: [page, page], to: .newCase(batchID: batch.id)).caseID
+            _ = try await model.store.setSerial(batchID: batch.id, caseID: id, serial: Serial("AB 0000000\(number)"), status: .confirmed)
+            caseID = id
+        }
+        await model.reload()
+        model.selection = .batch(batch.id)
+        model.selectedCase = caseID
+        let window = try await openWindow(model, width: width, height: height)
+        defer { window.orderOut(nil) }
+        try await expectBottomBarsLineUp(window, "day-mot-lo-\(Int(width))")
+    }
+
+    @MainActor @Test func bottomBarsLineUpWhenADayHasTwoBatches() async throws {
+        let model = try await prepare()
+        let morning = try await model.store.createBatch(name: "2.3.26am")
+        _ = try await model.store.createBatch(name: "2.3.26pm")
+        let page = PagePayload(jpeg: photo(), width: 600, height: 420)
+        let caseID = try await model.store.commit(pages: [page], to: .newCase(batchID: morning.id)).caseID
+        await model.reload()
+        model.selection = .batch(morning.id)
+        model.selectedCase = caseID
+        let window = try await openWindow(model)
+        defer { window.orderOut(nil) }
+        try await expectBottomBarsLineUp(window, "day-hai-lo")
+    }
+
+    @MainActor @Test func bottomBarsLineUpOnAnOpenedLot() async throws {
+        let model = try await prepare()
+        let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
+        let folder = URL(fileURLWithPath: root).appendingPathComponent("lo-gia-mo")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Hai trang để có thanh chuyển trang.
+        let url = folder.appendingPathComponent("AB01234567-GCN.pdf") as CFURL
+        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let pdf = try #require(CGContext(url, mediaBox: &box, nil))
+        for _ in 0..<2 { pdf.beginPDFPage(nil); pdf.endPDFPage() }
+        pdf.closePDF()
+        model.open([folder])
+        for _ in 0..<300 where model.selection != .report(folder) { try await Task.sleep(for: .milliseconds(10)) }
+        model.selectedReportCase = try #require(model.currentLot?.report.cases.first?.id)
+        let window = try await openWindow(model)
+        defer { window.orderOut(nil) }
+        try await expectBottomBarsLineUp(window, "day-lo-da-mo")
     }
 }

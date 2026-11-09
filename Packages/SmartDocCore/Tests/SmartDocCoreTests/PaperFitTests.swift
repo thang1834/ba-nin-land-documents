@@ -435,6 +435,122 @@ enum FakeLetter {
         #expect(!again.isUploaded, "Drive still holds the old file")
     }
 
+    // MARK: Bản dựng 3, trước khi sửa lỗi đường viền che mực ở mép giấy
+
+    /// Ghi manifest như app trước bản sửa để lại, rồi mở lại kho. Số 3 ghi cố định, không lấy từ `layoutVersion`,
+    /// để lần tăng sau các ca này vẫn nói đúng về bản này.
+    private func reopenedAsLayoutThree(root: URL, batch: UUID, exported: Bool = true, uploaded: Bool = true) throws -> BatchStore {
+        let url = root.appendingPathComponent(batch.uuidString).appendingPathComponent("manifest.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        if exported { json["exportedLayout"] = 3 }
+        if uploaded { json["uploadedLayout"] = 3 }
+        try JSONSerialization.data(withJSONObject: json).write(to: url, options: .atomic)
+        return try BatchStore(root: root)
+    }
+
+    /// Đã xuất và đã tải đúng revision hiện tại.
+    private func finished(_ store: BatchStore, _ batch: UUID) async throws -> Int {
+        let revision = try await store.batch(batch).revision
+        _ = try await store.markExported(batch, revision: revision)
+        _ = try await store.markUploaded(batch, revision: revision, layout: PaperFit.layoutVersion)
+        return revision
+    }
+
+    @Test func theMarginFixIsANewLayout() {
+        #expect(PaperFit.layoutVersion > 3, "PDF của bản 3 có thể đã che mực sát mép giấy")
+    }
+
+    @Test func layoutThreeExportAndUploadOfAPDFGCNBecomeStale() async throws {
+        let (store, root, b, _, _) = try await fixture()
+        _ = try await finished(store, b)
+        let old = try await reopenedAsLayoutThree(root: root, batch: b).batch(b)
+        #expect(old.exportedLayout == 3 && old.uploadedLayout == 3)
+        #expect(old.exportUsesOldLayout && old.changedSinceExport)
+        #expect(!old.isUploaded)
+    }
+
+    @Test func eitherLayoutThreeRecordIsEnoughToBeStale() async throws {
+        let (store, root, b, _, _) = try await fixture()
+        let revision = try await store.batch(b).revision
+        _ = try await store.markExported(b, revision: revision)
+        let exportOnly = try await reopenedAsLayoutThree(root: root, batch: b, uploaded: false).batch(b)
+        #expect(exportOnly.changedSinceExport && !exportOnly.isUploaded)
+
+        let (store2, root2, b2, _, _) = try await fixture()
+        _ = try await store2.markUploaded(b2, revision: try await store2.batch(b2).revision, layout: PaperFit.layoutVersion)
+        let uploadOnly = try await reopenedAsLayoutThree(root: root2, batch: b2, exported: false).batch(b2)
+        #expect(!uploadOnly.isUploaded, "Tải không cần xuất nên phải tự nhận ra bản cũ")
+        #expect(!uploadOnly.exportUsesOldLayout, "Chưa xuất thì không có file nào trên máy để báo")
+
+        let (store3, root3, b3, _, _) = try await fixture()
+        let revision3 = try await store3.batch(b3).revision
+        _ = try await store3.markExported(b3, revision: revision3)
+        _ = try await store3.markUploaded(b3, revision: revision3)
+        let unknown = try await reopenedAsLayoutThree(root: root3, batch: b3, uploaded: false).batch(b3)
+        #expect(!unknown.isUploaded, "Lần tải không ghi cách dựng thì theo cách dựng của bản đã xuất")
+    }
+
+    @Test func repeatingALayoutThreeExportLeavesTheDriveCopyStale() async throws {
+        let (store, root, b, _, _) = try await fixture()
+        let revision = try await finished(store, b)
+        let old = try reopenedAsLayoutThree(root: root, batch: b)
+        let again = try await old.markExported(b, revision: revision)
+        #expect(!again.changedSinceExport && again.exportedLayout == PaperFit.layoutVersion)
+        #expect(!again.isUploaded && again.uploadedRevision == nil, "Drive vẫn giữ PDF bản 3")
+    }
+
+    @Test func aFreshUploadClearsLayoutThreeWithoutTouchingTheExport() async throws {
+        let (store, root, b, _, _) = try await fixture()
+        let revision = try await finished(store, b)
+        let old = try reopenedAsLayoutThree(root: root, batch: b)
+        let uploaded = try await old.markUploaded(b, revision: revision, layout: PaperFit.layoutVersion)
+        #expect(uploaded.isUploaded)
+        #expect(uploaded.changedSinceExport, "Tải lại không sửa được file đã xuất trên máy")
+        #expect(try await old.markExported(b, revision: revision).isUploaded, "Bản trên Drive đã là bản mới")
+    }
+
+    @Test func layoutThreeStaysCurrentForAGTOnlyBatch() async throws {
+        let (store, root, b, _, _) = try await fixture(kind: .gt)
+        let revision = try await finished(store, b)
+        let reopened = try reopenedAsLayoutThree(root: root, batch: b)
+        let old = try await reopened.batch(b)
+        #expect(!old.exportUsesOldLayout && !old.changedSinceExport && old.isUploaded)
+        #expect(try await reopened.markExported(b, revision: revision).isUploaded)
+    }
+
+    @Test func layoutThreeStaysCurrentWhenThePageKeepsItsFullSize() async throws {
+        let (store, root, b, c, page) = try await fixture()
+        _ = try await store.setKeepsFullPage(true, batchID: b, caseID: c, kind: .gcn, pageIDs: [page.id])
+        let revision = try await finished(store, b)
+        let reopened = try reopenedAsLayoutThree(root: root, batch: b)
+        let old = try await reopened.batch(b)
+        #expect(!old.exportUsesOldLayout && !old.changedSinceExport && old.isUploaded)
+        #expect(try await reopened.markExported(b, revision: revision).isUploaded)
+    }
+
+    @Test func layoutThreeStaysCurrentForGCNPhotos() async throws {
+        // Ảnh chụp được cắt lúc nhập rồi lưu lại, bản dựng PDF không đổi gì trên chúng.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("FitStore-" + UUID().uuidString)
+        let store = try BatchStore(root: root)
+        let b = try await store.createBatch(name: "giả").id
+        let photo = PagePayload(jpeg: try FakeLetter.photo(width: 300, height: 200), width: 300, height: 200)
+        _ = try await store.commit(pages: [photo], to: .newCase(batchID: b))
+        _ = try await finished(store, b)
+        let old = try await reopenedAsLayoutThree(root: root, batch: b).batch(b)
+        #expect(!old.exportUsesOldLayout && old.isUploaded)
+    }
+
+    @Test func oneFittedPageMakesAMixedBatchStale() async throws {
+        // Một trang GT và một trang giữ toàn trang không che được trang GCN còn lại.
+        let (store, root, b, c, page) = try await fixture()
+        _ = try await store.commit(pages: [try scan(FakeLetter.flat)], to: .gt(batchID: b, caseID: c))
+        _ = try await store.commit(pages: [try scan(FakeLetter.flat)], to: .gcn(batchID: b, caseID: c))
+        _ = try await store.setKeepsFullPage(true, batchID: b, caseID: c, kind: .gcn, pageIDs: [page.id])
+        _ = try await finished(store, b)
+        let old = try await reopenedAsLayoutThree(root: root, batch: b).batch(b)
+        #expect(old.exportUsesOldLayout && !old.isUploaded)
+    }
+
     @Test func oldManifestWithoutLayoutOpens() async throws {
         let (store, root, b, _, _) = try await fixture()
         _ = try await store.markExported(b, revision: try await store.batch(b).revision)

@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import CoreText
+import CryptoKit
 import Foundation
 import ImageIO
 import PDFKit
@@ -350,6 +351,178 @@ enum FakeSheet {
     }
 }
 
+/// Tờ giấy trắng ngà với chữ đen, mỗi khuyết tật ở một chỗ riêng để đo riêng: bóng đổ sâu bên trái với mép mềm,
+/// dải nếp gấp ngang, chữ hằn từ mặt sau, vết ố nhạt vàng, ảnh tối. Tọa độ gốc trên trái.
+enum FakeDefects {
+    static let width = 1000, height = 720
+    static let paper = (0.95, 0.95, 0.93)
+
+    static func sheet(shadow: Bool = false, crease: Bool = false, bleed: Bool = false, stain: Bool = false, photo: Bool = false) throws -> CGImage {
+        var bytes = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                var colour = paper
+                if y % 60 < 6, (40..<960).contains(x) { colour = (0.12, 0.12, 0.14) }
+                if bleed, (500..<900).contains(x), (150..<270).contains(y), (y - 150) % 20 < 4 {
+                    colour = (paper.0 * 0.978, paper.1 * 0.978, paper.2 * 0.978)
+                }
+                if stain {
+                    let dx = Double(x - 300) / 60, dy = Double(y - 500) / 60
+                    if dx * dx + dy * dy <= 1 { colour = (0.9, 0.885, 0.84) }
+                }
+                if photo, (560..<820).contains(x), (560..<700).contains(y) { colour = (0.2, 0.2, 0.22) }
+                var light = 1.0
+                if shadow {
+                    light = x < 400 ? 0.55 : x < 430 ? 0.55 + 0.45 * Double(x - 400) / 30 : 1
+                }
+                if crease {
+                    let d = abs(Double(y) - 320)
+                    if d < 20 { light *= 0.82 } else if d < 30 { light *= 0.82 + 0.18 * (d - 20) / 10 }
+                }
+                let i = (y * width + x) * 4
+                bytes[i] = UInt8(colour.0 * light * 255); bytes[i + 1] = UInt8(colour.1 * light * 255); bytes[i + 2] = UInt8(colour.2 * light * 255)
+            }
+        }
+        return try bytes.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try #require(c.makeImage())
+        }
+    }
+
+    static func at(_ image: CGImage, _ x: Int, _ y: Int) -> FakeSheet.Colour {
+        let bytes = FakeSheet.pixels(image)
+        let i = (y * image.width + x) * 4
+        return FakeSheet.Colour(r: Double(bytes[i]) / 255, g: Double(bytes[i + 1]) / 255, b: Double(bytes[i + 2]) / 255)
+    }
+
+    /// Trung bình độ sáng trên một đoạn ngang.
+    static func luma(_ image: CGImage, y: Int, from x0: Int, to x1: Int) -> Double {
+        let bytes = FakeSheet.pixels(image)
+        var total = 0.0
+        for x in x0..<x1 {
+            let i = (y * image.width + x) * 4
+            total += (0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])) / 255
+        }
+        return total / Double(x1 - x0)
+    }
+}
+
+/// `color3`: nền hai mức, phẳng gần nền, kéo sắc vết ố. Mỗi ca so với `color2` để chắc là tiến bộ chứ không chỉ "đạt ngưỡng".
+@Suite struct EnhancerBackgroundTests {
+    private func run(_ image: CGImage, _ formula: PageEnhancement = .color3) throws -> CGImage {
+        try #require(ImageEnhancer.enhance(image, formula: formula))
+    }
+
+    @Test func deepShadowIsFlattenedAndTextKeepsContrast() throws {
+        let sheet = try FakeDefects.sheet(shadow: true)
+        let new = try run(sheet), old = try run(sheet, .color2)
+        let left = FakeDefects.luma(new, y: 30, from: 60, to: 300), right = FakeDefects.luma(new, y: 30, from: 700, to: 940)
+        #expect(abs(left - right) <= 0.04, "bóng còn \(left) so với \(right)")
+        let leftOld = FakeDefects.luma(old, y: 30, from: 60, to: 300), rightOld = FakeDefects.luma(old, y: 30, from: 700, to: 940)
+        #expect(abs(left - right) < abs(leftOld - rightOld) * 0.5, "color3 phải bỏ bóng nhiều hơn color2 rõ rệt")
+        let contrastIn = left - FakeDefects.luma(new, y: 62, from: 60, to: 300)
+        let contrastOut = right - FakeDefects.luma(new, y: 62, from: 700, to: 940)
+        #expect(contrastIn >= contrastOut * 0.75, "chữ trong bóng \(contrastIn) so với ngoài \(contrastOut)")
+        #expect(contrastOut >= 0.6)
+    }
+
+    @Test func creaseBandIsFlattened() throws {
+        let sheet = try FakeDefects.sheet(crease: true)
+        let new = try run(sheet), old = try run(sheet, .color2)
+        let band = FakeDefects.luma(new, y: 320, from: 500, to: 900), plain = FakeDefects.luma(new, y: 280, from: 500, to: 900)
+        #expect(plain - band <= 0.03, "nếp gấp còn \(plain - band)")
+        let bandOld = FakeDefects.luma(old, y: 320, from: 500, to: 900), plainOld = FakeDefects.luma(old, y: 280, from: 500, to: 900)
+        #expect(plain - band < (plainOld - bandOld) * 0.5)
+    }
+
+    @Test func bleedThroughIsErasedButRealTextStays() throws {
+        let sheet = try FakeDefects.sheet(bleed: true)
+        let new = try run(sheet)
+        let bleed = FakeDefects.luma(new, y: 151, from: 520, to: 880), paper = FakeDefects.luma(new, y: 156, from: 520, to: 880)
+        #expect(paper - bleed <= 0.006, "chữ hằn còn \(paper - bleed)")
+        #expect(paper - FakeDefects.luma(new, y: 182, from: 520, to: 880) >= 0.6, "chữ thật phải còn")
+        let old = try run(sheet, .color2)
+        #expect(paper - bleed < FakeDefects.luma(old, y: 156, from: 520, to: 880) - FakeDefects.luma(old, y: 151, from: 520, to: 880))
+    }
+
+    @Test func lightStainIsLiftedAndLosesItsTint() throws {
+        let sheet = try FakeDefects.sheet(stain: true)
+        let new = try run(sheet)
+        let stain = FakeDefects.at(new, 300, 500), paper = FakeDefects.at(new, 300, 400)
+        #expect(paper.luma - stain.luma <= 0.03, "vết ố còn tối \(paper.luma - stain.luma)")
+        let tintBefore = abs((FakeDefects.at(sheet, 300, 500).r - FakeDefects.at(sheet, 300, 500).b) - (FakeDefects.at(sheet, 300, 400).r - FakeDefects.at(sheet, 300, 400).b))
+        let tintAfter = abs((stain.r - stain.b) - (paper.r - paper.b))
+        #expect(tintAfter <= tintBefore * 0.5, "sắc vàng còn \(tintAfter) so với \(tintBefore)")
+    }
+
+    @Test func darkPhotoIsNotLiftedByTheFineGrid() throws {
+        let sheet = try FakeDefects.sheet(shadow: true, photo: true)
+        let new = try run(sheet)
+        #expect(FakeDefects.at(new, 690, 630).luma <= FakeDefects.at(sheet, 690, 630).luma + 0.03, "ảnh tối không phải bóng")
+        #expect(FakeDefects.at(new, 690, 630).luma <= 0.3)
+    }
+
+    @Test func pinkPaperStampAndLinesSurviveColor3() throws {
+        let pale = FakeSheet.image(fade: 0.45)
+        let now = try run(pale)
+        let paperBefore = FakeSheet.mean(pale, FakeSheet.paper), paper = FakeSheet.mean(now, FakeSheet.paper)
+        #expect(abs(paper.hue - paperBefore.hue) < 8 && paper.saturation >= paperBefore.saturation * 0.95 && paper.r - paper.g > 0.02)
+        let stampBefore = FakeSheet.mean(pale, FakeSheet.stamp), stamp = FakeSheet.mean(now, FakeSheet.stamp)
+        #expect(abs(stamp.hue - stampBefore.hue) < 8 || abs(stamp.hue - stampBefore.hue) > 352)
+        #expect(stamp.saturation > stampBefore.saturation)
+        #expect(FakeSheet.lineContrast(now) > FakeSheet.lineContrast(pale), "hoa văn in không được là phẳng")
+        #expect(FakeSheet.burned(now) <= FakeSheet.burned(pale) + 0.005)
+        #expect(FakeSheet.pixels(try run(pale)) == FakeSheet.pixels(now))
+    }
+
+    @Test func goodScanChangesLittleWithColor3() throws {
+        let good = FakeSheet.image()
+        let now = try run(good)
+        #expect(FakeSheet.difference(good, now) < 0.05)
+    }
+
+    /// Tên công thức là lời hứa: cùng ảnh, `color1` và `color2` phải ra đúng từng byte như trước khi có `color3`.
+    @Test(arguments: [
+        (PageEnhancement.color1, "481ef41c31f6f5fd2698c504fd220632084ddab146ad7d037162840cd2dda805"),
+        (PageEnhancement.color2, "566962da201c99ad9ddcb647d2e520c477a6e75a2613028143af4042c6478409"),
+    ])
+    func olderFormulasAreByteStable(_ formula: PageEnhancement, _ expected: String) throws {
+        let image = try run(FakeSheet.image(fade: 0.45), formula)
+        let digest = SHA256.hash(data: Data(FakeSheet.pixels(image))).map { String(format: "%02x", $0) }.joined()
+        #expect(digest == expected, "\(formula.rawValue) nay là \(digest)")
+    }
+}
+
+/// Trắng nền (`white1`) qua `CIDocumentEnhancer`: nền trắng kể cả trong bóng, chữ và dấu còn; giấy hồng cũng trắng, đúng chủ ý.
+@Suite struct WhiteModeTests {
+    private func run(_ image: CGImage) throws -> CGImage { try #require(ImageEnhancer.enhance(image, formula: .white1)) }
+
+    @Test func whitensShadowedPaperAndKeepsText() throws {
+        let sheet = try FakeDefects.sheet(shadow: true)
+        let new = try run(sheet)
+        #expect(new.width == sheet.width && new.height == sheet.height)
+        let left = FakeDefects.luma(new, y: 30, from: 60, to: 300), right = FakeDefects.luma(new, y: 30, from: 700, to: 940)
+        #expect(left >= 0.9 && right >= 0.9, "nền \(left) \(right)")
+        #expect(abs(left - right) <= 0.05, "bóng còn \(abs(left - right))")
+        #expect(FakeDefects.luma(new, y: 62, from: 700, to: 940) <= 0.35, "chữ phải còn đậm")
+    }
+
+    @Test func whitensPinkPaperByDesignAndKeepsStampAndText() throws {
+        let pale = FakeSheet.image(fade: 0.45)
+        let new = try run(pale)
+        #expect(FakeSheet.mean(new, FakeSheet.paper).luma >= FakeSheet.mean(pale, FakeSheet.paper).luma)
+        let stamp = FakeSheet.mean(new, FakeSheet.stamp)
+        #expect(stamp.r - stamp.b > 0.2, "dấu đỏ phải còn đỏ: \(stamp)")
+        #expect(FakeSheet.mean(new, FakeSheet.text).luma < FakeSheet.mean(pale, FakeSheet.text).luma)
+    }
+
+    @Test func outputIsStableOnThisMachine() throws {
+        let sheet = try FakeDefects.sheet(crease: true)
+        #expect(FakeSheet.difference(try run(sheet), try run(sheet)) < 0.002)
+    }
+}
+
 @Suite struct PDFContentTests {
     private func check(_ extra: FakeSheet.Extra) throws -> EnhanceCheck { PDFContentInspector.inspect(data: try FakeSheet.pdf(extra)) }
 
@@ -633,6 +806,15 @@ enum FakeSheet {
         #expect(try manifestSchema(root, b) == Batch.enhancementSchema, "Schema never goes down")
     }
 
+    @Test func whiteModeRaisesSchemaToItsOwn() async throws {
+        let (store, root, b, c) = try await fixture()
+        _ = try await store.commit(pages: [try page()], to: .gcn(batchID: b, caseID: c))
+        let id = try await record(store, b).gcnPages[0].id
+        _ = try await store.setEnhancement(.white1, batchID: b, caseID: c, kind: .gcn, pageIDs: [id])
+        #expect(try manifestSchema(root, b) == Batch.whiteSchema)
+        #expect(Batch.whiteSchema > Batch.color3Schema && Batch.currentSchema == Batch.whiteSchema)
+    }
+
     @Test func exportFollowsEachPagesChoice() async throws {
         let (store, _, b, c) = try await fixture([try page(), try page()])
         let pages = try await record(store, b).gcnPages
@@ -656,12 +838,12 @@ enum FakeSheet {
 @Suite struct EnhancedIntakeTests {
     @Test func photoIsMarked() throws {
         let (page, blocked) = PagePayload(jpeg: try FakeSheet.jpeg(), width: 1200, height: 850).enhanced()
-        #expect(page.enhancement == .color1 && blocked == nil)
+        #expect(page.enhancement == .current && blocked == nil)
     }
 
     @Test func scannedPDFIsMarked() throws {
         let (page, blocked) = PagePayload(data: try FakeSheet.pdf(), fileExtension: "pdf", width: 1200, height: 850).enhanced()
-        #expect(page.enhancement == .color1 && blocked == nil)
+        #expect(page.enhancement == .current && blocked == nil)
     }
 
     @Test func pdfWithRealTextIsLeftAloneAndExplained() throws {
@@ -686,7 +868,7 @@ enum FakeSheet {
                                   save: { try await store.commit(pages: [$0], to: $1) }, abandon: { _ in })
         session.shoot()
         await session.finish()
-        #expect(session.notice == "Đã lưu trang 1 của GT. Đã cắt theo giấy. Đã bật Làm rõ.")
+        #expect(session.notice == "Đã lưu trang 1 của GT.")
         #expect(try await store.batch(batch.id).cases[0].gtPages[0].enhancement == .color1)
     }
 }

@@ -84,10 +84,14 @@ private func run(_ path: String, _ args: [String]) throws -> (Int32, String) {
         func at(_ d: Int, _ m: Int, _ h: Int) -> Date {
             cal.date(from: DateComponents(year: 2026, month: m, day: d, hour: h))!
         }
-        #expect(Naming.batchName(for: at(6, 11, 8), calendar: cal) == "6.11.26am")
-        #expect(Naming.batchName(for: at(6, 11, 14), calendar: cal) == "6.11.26pm")
-        #expect(Naming.batchName(for: at(30, 10, 11), calendar: cal) == "30.10.26am")
-        #expect(Naming.batchName(for: at(6, 11, 12), calendar: cal) == "6.11.26pm")
+        #expect(Naming.batchName(for: at(6, 11, 8), calendar: cal) == "06.11.26")
+        #expect(Naming.batchName(for: at(6, 11, 14), calendar: cal) == "06.11.26")
+        for name in ["06.11.26", "6.11.26", "6.11.26am", "6.11.26PM-2", "06.11.2026-3"] {
+            #expect(Naming.batchDate(from: name, calendar: cal) == at(6, 11, 0))
+        }
+        for name in ["31.2.26am", "6.13.26", "6.11.26pm-copy", "Tài liệu khác"] {
+            #expect(Naming.batchDate(from: name, calendar: cal) == nil)
+        }
     }
 
     @Test func sanitizesBatchName() {
@@ -1155,6 +1159,21 @@ enum VNRecognizeTextRequestProbe {
         }
     }
 
+    @Test func deletingSeveralCasesAtOnceRemovesThemAndTheirFiles() async throws {
+        let (store, batch, a, b) = try await setup()
+        let before = try await store.batch(batch.id)
+        let pages = try record(before, a).gcnPages + (try record(before, a)).gtPages + (try record(before, b)).gcnPages
+        var urls: [URL] = []
+        for page in pages { urls.append(await store.pageURL(batchID: batch.id, page: page)) }
+        #expect(!urls.isEmpty && urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        // Hồ sơ không còn trong lô (vùng chọn cũ) được bỏ qua.
+        let after = try await store.deleteCases(batchID: batch.id, caseIDs: [a, b, UUID()])
+        #expect(after.cases.isEmpty)
+        #expect(try await store.batch(batch.id).cases.isEmpty, "manifest đã ghi")
+        for url in urls { #expect(!FileManager.default.fileExists(atPath: url.path)) }
+        await #expect(throws: (any Error).self) { _ = try await store.deleteCases(batchID: batch.id, caseIDs: [UUID()]) }
+    }
+
     @Test func neverOverwritesExistingGT() async throws {
         let (store, batch, a, b) = try await setup()
         _ = try await store.addPages(batchID: batch.id, caseID: b, kind: .gt, images: [jpeg(width: 700)])
@@ -1300,6 +1319,44 @@ enum VNRecognizeTextRequestProbe {
         let result = try await BatchExporter.export(batch: named, store: store, destination: tempDir())
         let names = try FileManager.default.contentsOfDirectory(atPath: result.folder.path).sorted()
         #expect(names == ["AB 123456-GCN.pdf", "AB 123456-GT.pdf"])
+    }
+
+    @Test func reorderedPageKeepsFilesAndInvalidatesCoverOnlyWhenPageOneChanges() async throws {
+        let (store, batch) = try await store()
+        let start = try await store.commit(pages: [jpeg(width: 400), jpeg(width: 500), jpeg(width: 600)], to: .newCase(batchID: batch.id))
+        let id = start.caseID
+        let pages = try record(start.batch, id).gcnPages
+        _ = try await store.rotatePage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[2].id)
+        let before = try record(try await store.batch(batch.id), id)
+        // Trang 3 xuống trang 2: bìa giữ nguyên, phiên bản GCN vẫn tăng để kết quả đọc dở bị bỏ.
+        let middle = try await store.reorderPage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[2].id, to: 1)
+        let afterMiddle = try record(middle.batch, id)
+        #expect(afterMiddle.gcnPages.map(\.width) == [400, 600, 500])
+        #expect(afterMiddle.gcnPages[1].rotation == 90, "độ xoay đi theo trang")
+        #expect(afterMiddle.gcnPages.map(\.file) == [pages[0].file, pages[2].file, pages[1].file])
+        #expect(afterMiddle.gcnVersion == before.gcnVersion + 1)
+        #expect(afterMiddle.serialStatus == before.serialStatus)
+        // Trang cuối lên trang 1: bìa đổi.
+        let front = try await store.reorderPage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[1].id, to: 0)
+        let afterFront = try record(front.batch, id)
+        #expect(afterFront.gcnPages.map(\.width) == [500, 400, 600])
+        #expect(afterFront.gcnVersion == afterMiddle.gcnVersion + 1)
+        #expect(afterFront.serialStatus == .pending && front.needsReading)
+        for page in afterFront.gcnPages {
+            let url = await store.pageURL(batchID: batch.id, page: page)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+        // Vị trí ngoài dải bị kẹp; đưa về đúng chỗ cũ thì không ghi gì.
+        let clamped = try await store.reorderPage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[1].id, to: 99)
+        #expect(try record(clamped.batch, id).gcnPages.map(\.width) == [400, 600, 500])
+        let same = try await store.reorderPage(batchID: batch.id, caseID: id, kind: .gcn, pageID: pages[1].id, to: 2)
+        let versionBefore = try record(clamped.batch, id).gcnVersion
+        let versionAfter = try record(same.batch, id).gcnVersion
+        #expect(versionAfter == versionBefore)
+        #expect(!same.needsReading)
+        await #expect(throws: SmartDocError.pageNotFound) {
+            _ = try await store.reorderPage(batchID: batch.id, caseID: id, kind: .gt, pageID: pages[1].id, to: 0)
+        }
     }
 
     @Test func movedPageKeepsFileRotationAndOrder() async throws {

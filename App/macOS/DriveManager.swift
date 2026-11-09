@@ -75,6 +75,8 @@ final class DriveManager: NSObject, ObservableObject {
     @Published var isUploading = false { didSet { AppModel.shared.uploadInProgress = isUploading } }
     @Published var progress: UploadProgress?
     @Published var result: Result?
+    /// Đang chờ người dùng đăng nhập Google trong trình duyệt (tối đa 5 phút).
+    @Published private(set) var isSigningIn = false
 
     private let vault = KeychainVault()
     private var session: DriveSession?
@@ -283,14 +285,16 @@ final class DriveManager: NSObject, ObservableObject {
 
     /// `lot` nil là đăng nhập từ Cài đặt: chưa có bước xác nhận nên đích chọn được nhớ luôn.
     private func beginSignIn(for lot: LockedLot?) {
-        signInTask?.cancel()
+        // Bấm lại trong lúc chờ trình duyệt không mở lượt thứ hai: lượt mới dừng máy nhận của tab đang mở,
+        // người dùng làm xong ở tab đó thì không có gì xảy ra.
+        guard !isSigningIn else { return }
         let turn = UUID()
         signInTurn = turn
+        isSigningIn = true
         signInTask = Task {
             do {
                 let signedIn = try await backend.signIn()
-                guard signInTurn == turn else { return }
-                signInTurn = nil
+                guard endSignIn(turn) else { return }
                 AppModel.shared.say("Đã đăng nhập \(signedIn.account).")
                 switch (lot, signedIn.folder, signedIn.pickProblem) {
                 case (let lot?, let folder?, _):
@@ -301,25 +305,46 @@ final class DriveManager: NSObject, ObservableObject {
                     proceed(lot)
                 case (nil, let folder?, _):
                     remember(folder)
-                case (nil, nil, _):
+                case (nil, nil, let problem?):
+                    // Thư mục chọn lúc đăng nhập không dùng được: nói rõ, không để người dùng tưởng đã chọn xong.
+                    AppModel.shared.alert = AppAlert(title: "Chưa chọn được thư mục Drive",
+                                                     message: "\(problem)\n\nBấm mũi tên cạnh nút Tải lên Drive → Chọn thư mục Drive… để chọn lại.")
+                case (nil, nil, nil):
                     break
                 }
             } catch {
-                guard signInTurn == turn else { return }
-                signInTurn = nil
+                guard endSignIn(turn) else { return }
                 if error is CancellationError || error as? DriveError == .pickerCancelled { return }
                 AppModel.shared.show(error)
             }
         }
     }
 
+    /// Trả false nếu lượt này đã bị hủy hay thay; true thì đã tắt trạng thái đang đăng nhập.
+    private func endSignIn(_ turn: UUID) -> Bool {
+        guard signInTurn == turn else { return false }
+        signInTurn = nil
+        signInTask = nil
+        isSigningIn = false
+        return true
+    }
+
     func signIn() { beginSignIn(for: nil) }
+
+    /// Thôi chờ trình duyệt. Kết quả đến muộn bị bỏ, không ghi token.
+    func cancelSignIn() {
+        // Tăng lượt: token về đúng lúc hủy cũng bị `adopt` bỏ, không đăng nhập ngầm sau khi đã bấm Hủy.
+        if isSigningIn { generation += 1 }
+        signInTurn = nil
+        signInTask?.cancel()
+        signInTask = nil
+        isSigningIn = false
+    }
 
     /// Hủy mọi lượt đang chạy: đăng nhập, chọn thư mục, xác nhận và tải lên.
     func signOut() {
         generation += 1
-        signInTurn = nil
-        signInTask?.cancel()
+        cancelSignIn()
         cancelDraft()
         uploadTask?.cancel()
         // Thư mục từ 1.0.14 chưa gắn tài khoản: gắn trước khi mất thông tin, để người đăng nhập sau không dùng nhầm.
@@ -340,7 +365,7 @@ final class DriveManager: NSObject, ObservableObject {
         guard draft == nil, !isUploading, !model.isExporting, let batch = model.currentBatch else { return }
         let check = BatchExporter.check(batch)
         guard check.canExport else {
-            model.alert = AppAlert(title: "Chưa tải được lô \(batch.name)", message: check.blockers.joined(separator: "\n"))
+            model.showBlockedBatch(batch, check: check, title: "Chưa tải được lô \(batch.name)")
             return
         }
         // Cảnh báo mềm không chặn: hiện trong tiến trình và kết quả.
@@ -472,10 +497,16 @@ final class DriveManager: NSObject, ObservableObject {
                 let notes = BatchExporter.check(batch).warnings
                 warnings = notes
                 phase = .rendering(0)
-                let files = try await BatchExporter.uploadFiles(batch: batch, store: model.store) { value in
-                    Task { @MainActor in
-                        if case .rendering = DriveManager.shared.phase { DriveManager.shared.phase = .rendering(value) }
+                let files: [URL]
+                do {
+                    files = try await BatchExporter.uploadFiles(batch: batch, store: model.store) { value in
+                        Task { @MainActor in
+                            if case .rendering = DriveManager.shared.phase { DriveManager.shared.phase = .rendering(value) }
+                        }
                     }
+                } catch SmartDocError.unreadableExportPage(let filename, let number) {
+                    model.showUnreadableExport(batch, filename: filename, number: number, title: "Chưa tải lên Drive")
+                    return
                 }
                 // Lô đổi trong lúc dựng thì PDF này đã cũ.
                 let plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, files: files)

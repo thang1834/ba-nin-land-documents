@@ -1,0 +1,232 @@
+import Foundation
+import SmartDocCore
+
+/// Một PDF tìm được theo tên file.
+struct DocumentSearchResult: Identifiable, Hashable {
+    /// Nơi chứa file, dùng cho `AppModel.selection`.
+    let source: SidebarItem
+    let sourceName: String
+    /// Tên đúng như đang lưu, phân biệt được các file trùng loại trong một hồ sơ.
+    /// Lô đang làm chưa có PDF: đây là tên `BatchExporter` sẽ đặt.
+    let filename: String
+    /// Hồ sơ trong lô đang làm, dùng cho `selectedCase`.
+    let caseID: UUID?
+    /// Lô đã mở và dữ liệu đã nhập, dùng cho `selectedReportCase`.
+    let reportID: String?
+    /// Nil với PDF rời.
+    let kind: DocumentKind?
+
+    /// Đổi tên lô chỉ làm đổi nhãn hiển thị. Giữ nguyên danh tính file và vùng chọn.
+    struct ID: Hashable {
+        let source: SidebarItem
+        let filename: String
+        let caseID: UUID?
+        let reportID: String?
+        let kind: DocumentKind?
+    }
+
+    var id: ID { ID(source: source, filename: filename, caseID: caseID, reportID: reportID, kind: kind) }
+}
+
+/// Không phân biệt hoa thường, dấu, khoảng trắng và dấu ngăn: `ab123456`, `AB 123456-GCN.pdf`
+/// và `AB 123456 - GCN` tìm được cùng một file, `dat` tìm được `đất`.
+struct DocumentSearchQuery {
+    /// 0: khớp liền từ đầu tên. 1: khớp liền ở giữa tên. 2: đủ các từ, không liền nhau.
+    /// `B 123456` vì vậy đứng trước `AB 123456` và `BC 123456`: tiền tố lệch một chữ là hồ sơ khác.
+    static let rankCount = 3
+
+    private let terms: [String]
+    private let joined: String
+
+    /// Nil nếu không có chữ hay số nào để tìm.
+    init?(_ text: String) {
+        terms = text.split(whereSeparator: \.isWhitespace).map { Self.key(String($0)) }.filter { !$0.isEmpty }
+        guard !terms.isEmpty else { return nil }
+        joined = terms.joined()
+    }
+
+    func rank(_ names: [String]) -> Int? {
+        names.compactMap { rank(key: Self.key($0)) }.min()
+    }
+
+    func rank(keys: [String]) -> Int? {
+        keys.compactMap(rank(key:)).min()
+    }
+
+    func rank(key: String) -> Int? {
+        guard terms.allSatisfy(key.contains) else { return nil }
+        if key.hasPrefix(joined) { return 0 }
+        return key.contains(joined) ? 1 : 2
+    }
+
+    /// Thứ tự tự nhiên của tên file: `2` đứng trước `10`.
+    static func isOrdered(_ first: String, _ second: String) -> Bool {
+        first.localizedStandardCompare(second) == .orderedAscending
+    }
+
+    static func key(_ text: String) -> String {
+        // `đ` không phải chữ `d` có dấu nên `.diacriticInsensitive` không bỏ.
+        let folded = text.lowercased()
+            .folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+            .replacingOccurrences(of: "đ", with: "d")
+        return String(String.UnicodeScalarView(folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+    }
+}
+
+private struct SearchableFile {
+    let result: DocumentSearchResult
+    /// Tên dùng để so khớp.
+    let names: [String]
+}
+
+/// Một lô đã nhập với tên đã chuẩn hóa, để mỗi lần gõ không phải làm lại việc này.
+struct ImportedSearchLot: Sendable {
+    struct Entry: Sendable {
+        let filename: String
+        /// Khóa của tên trong thư viện, và của tên gốc nếu khác.
+        let keys: [String]
+        /// Gom hồ sơ giống `BatchValidator.validate`.
+        let reportID: String
+        let kind: DocumentKind?
+
+        init(_ file: ImportedFile) {
+            let parsed = Naming.parse(fileName: file.name)
+            let key = DocumentSearchQuery.key(file.name)
+            let alias = file.originalName == file.name ? key : DocumentSearchQuery.key(file.originalName)
+            filename = file.name
+            keys = alias == key ? [key] : [key, alias]
+            reportID = parsed.map { $0.serial?.compact ?? $0.rawKey } ?? OpenedLot.looseID(file.name)
+            kind = parsed?.kind
+        }
+    }
+
+    /// Chính danh sách đã dùng để dựng: khác danh sách hiện tại nghĩa là bản này đã cũ.
+    let files: [ImportedFile]
+    private let entries: [Entry]
+    private let isSorted: Bool
+
+    /// Xếp cả lô tốn thời gian nên chỉ làm ngoài luồng chính. Không xếp thì `matches` xếp phần tìm được.
+    init(files: [ImportedFile], sorted: Bool) {
+        let entries = files.map(Entry.init)
+        self.files = files
+        self.entries = sorted ? entries.sorted { DocumentSearchQuery.isOrdered($0.filename, $1.filename) } : entries
+        isSorted = sorted
+    }
+
+    /// Cùng nội dung, chỉ đổi sang mảng `files` mới để lần so sau khỏi phải so từng file.
+    init(files: [ImportedFile], reusing other: ImportedSearchLot) {
+        self.files = files
+        entries = other.entries
+        isSorted = other.isSorted
+    }
+
+    func matches(_ query: DocumentSearchQuery, in lot: ImportedLot) -> [(result: DocumentSearchResult, rank: Int)] {
+        let found = entries.compactMap { entry in
+            query.rank(keys: entry.keys).map { rank in
+                (result: DocumentSearchResult(source: .imported(lot.id), sourceName: lot.name, filename: entry.filename,
+                                              caseID: nil, reportID: entry.reportID, kind: entry.kind), rank: rank)
+            }
+        }
+        return isSorted ? found : found.sorted { DocumentSearchQuery.isOrdered($0.result.filename, $1.result.filename) }
+    }
+}
+
+/// Tên đã chuẩn hóa của dữ liệu đã nhập, giữ trong bộ nhớ. Kho lớn dựng mất vài trăm ms nên làm ngoài luồng chính,
+/// xong lô nào thì lần tìm sau dùng được lô đó ngay. `ready` tự so với danh sách hiện tại, nên không trả bản cũ.
+final class ImportedSearchIndex: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lots: [UUID: ImportedSearchLot] = [:]
+    /// Lượt dựng đã bị thay không được ghi đè kết quả của lượt mới.
+    private var generation = 0
+    private var task: Task<Void, Never>?
+
+    func update(to current: [ImportedLot]) {
+        task?.cancel()
+        let kept = Set(current.map(\.id))
+        let round = lock.withLock {
+            generation += 1
+            lots = lots.filter { kept.contains($0.key) }
+            return generation
+        }
+        task = Task.detached(priority: .utility) { [weak self] in
+            for lot in current {
+                guard !Task.isCancelled, let self else { return }
+                self.refresh(lot, round: round)
+            }
+        }
+    }
+
+    func ready(_ lot: ImportedLot) -> ImportedSearchLot? {
+        let stored = lock.withLock { lots[lot.id] }
+        return stored?.files == lot.files ? stored : nil
+    }
+
+    /// Lô không đổi thì giữ phần đã dựng, nên tải lại thư viện chỉ tốn công cho lô mới.
+    private func refresh(_ lot: ImportedLot, round: Int) {
+        let stored = lock.withLock { lots[lot.id] }
+        let next = stored.flatMap { $0.files == lot.files ? ImportedSearchLot(files: lot.files, reusing: $0) : nil }
+            ?? ImportedSearchLot(files: lot.files, sorted: true)
+        lock.withLock { if round == generation { lots[lot.id] = next } }
+    }
+}
+
+extension CaseReport {
+    /// Mọi PDF của hồ sơ, kể cả file trùng loại và file đọc không được.
+    var fileNames: [String] {
+        var names = [gcn, gt].compactMap { $0?.url.lastPathComponent } + duplicateFiles
+        for case .unreadable(let name) in issues { names.append(name) }
+        return names
+    }
+}
+
+extension AppModel {
+    /// Tìm PDF theo tên file trong mọi lô, theo thứ tự của thanh bên. Chỉ đọc dữ liệu đã có trong bộ nhớ.
+    func documentSearchResults(for query: String) -> [DocumentSearchResult] {
+        guard let query = DocumentSearchQuery(query) else { return [] }
+        let files = Dictionary(grouping: workingFiles + openedFiles) { $0.result.source }
+        let imported = Dictionary(importedLots.map { ($0.id, $0) }) { first, _ in first }
+        var ranked = [[DocumentSearchResult]](repeating: [], count: DocumentSearchQuery.rankCount)
+        for source in dayGroups.flatMap(\.sources) {
+            let matches: [(result: DocumentSearchResult, rank: Int)]
+            if case .imported(let id) = source.id, let lot = imported[id] {
+                // Chưa dựng xong thì đọc từ danh sách hiện tại: chậm hơn nhưng luôn đúng.
+                let names = importedSearchIndex.ready(lot) ?? ImportedSearchLot(files: lot.files, sorted: false)
+                matches = names.matches(query, in: lot)
+            } else {
+                matches = (files[source.id] ?? [])
+                    .compactMap { file in query.rank(file.names).map { (result: file.result, rank: $0) } }
+                    .sorted { DocumentSearchQuery.isOrdered($0.result.filename, $1.result.filename) }
+            }
+            for match in matches { ranked[match.rank].append(match.result) }
+        }
+        return ranked.flatMap { $0 }
+    }
+
+    /// Hồ sơ chưa chốt tên thì chưa có tên file, `BatchExporter` cũng chưa cho xuất.
+    private var workingFiles: [SearchableFile] {
+        batches.flatMap { batch in
+            batch.cases.flatMap { record -> [SearchableFile] in
+                guard record.serialStatus.isNamed, let serial = record.serial else { return [] }
+                return DocumentKind.allCases.filter { !record.pages($0).isEmpty }.map { kind in
+                    let filename = Naming.fileName(serial: serial, kind: kind)
+                    return SearchableFile(result: DocumentSearchResult(source: .batch(batch.id), sourceName: batch.name, filename: filename,
+                                                                       caseID: record.id, reportID: nil, kind: kind),
+                                          names: [filename])
+                }
+            }
+        }
+    }
+
+    private var openedFiles: [SearchableFile] {
+        lots.flatMap { lot -> [SearchableFile] in
+            func file(_ name: String, reportID: String, kind: DocumentKind?) -> SearchableFile {
+                SearchableFile(result: DocumentSearchResult(source: .report(lot.folder), sourceName: lot.name, filename: name,
+                                                            caseID: nil, reportID: reportID, kind: kind),
+                               names: [name])
+            }
+            return lot.report.cases.flatMap { item in
+                item.fileNames.map { file($0, reportID: item.id, kind: Naming.parse(fileName: $0)?.kind) }
+            } + lot.report.otherFiles.map { file($0, reportID: OpenedLot.looseID($0), kind: nil) }
+        }
+    }
+}

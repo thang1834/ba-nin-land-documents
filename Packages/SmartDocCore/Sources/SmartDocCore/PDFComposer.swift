@@ -35,8 +35,11 @@ public enum PDFComposer {
     }
 
     private static func jpegImage(_ url: URL) throws -> CGImage {
-        guard let provider = CGDataProvider(url: url as CFURL),
-              let image = CGImage(jpegDataProviderSource: provider, decode: nil,
+        guard let bytes = try? Data(contentsOf: url),
+              let provider = CGDataProvider(data: bytes as CFData),
+              let source = CGImageSourceCreateWithDataProvider(provider, nil) else { throw SmartDocError.invalidImage }
+        do { try ScanImport.checkJPEG(source, bytes: bytes) } catch { throw SmartDocError.invalidImage }
+        guard let image = CGImage(jpegDataProviderSource: provider, decode: nil,
                                   shouldInterpolate: true, intent: .defaultIntent)
         else { throw SmartDocError.invalidImage }
         return image
@@ -53,21 +56,78 @@ public enum PDFComposer {
         return CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
     }
 
-    /// Ghi file tạm rồi đổi tên, nên lỗi giữa chừng không để lại PDF dở.
+    /// Nhận PDF từ Core Graphics và ghi dần xuống file. Core Graphics không báo lỗi ghi lại cho người gọi,
+    /// nên lỗi đầu tiên được giữ ở đây để `finish` báo.
+    private final class OutputFile {
+        private let descriptor: Int32
+        private var failure: Error?
+
+        init(_ url: URL) throws {
+            descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o666)
+            guard descriptor >= 0 else { throw AtomicFile.posixError() }
+        }
+
+        deinit { close(descriptor) }
+
+        func append(_ bytes: UnsafeRawPointer, count: Int) -> Int {
+            guard failure == nil else { return 0 }
+            do {
+                try AtomicFile.writeAll(bytes, count: count, to: descriptor)
+                return count
+            } catch {
+                failure = error
+                return 0
+            }
+        }
+
+        func finish() throws {
+            if let failure { throw failure }
+            try AtomicFile.flush(descriptor)
+        }
+    }
+
     public static func write(_ sources: [Source], to url: URL) throws {
+        try write(sources, to: url, unreadablePage: { _ in SmartDocError.invalidImage })
+    }
+
+    /// Ghi dần vào file tạm cạnh file đích rồi mới đổi tên, nên file cũ chỉ bị thay khi bản mới đã đủ.
+    /// Không để `CGContext` tự ghi ra đường dẫn, vì cách đó nuốt lỗi đĩa và để lại PDF thiếu mà vẫn báo xong.
+    ///
+    /// `unreadablePage` nhận số trang tính từ 1, chỉ dành cho lỗi đọc hoặc dựng một trang.
+    /// Lỗi ghi file đích là lỗi khác: `storageFull` hoặc `outputNotWritten`, và chỉ báo sau khi đã duyệt hết các trang.
+    public static func write(_ sources: [Source], to url: URL, unreadablePage: (Int) -> Error) throws {
         guard !sources.isEmpty else { throw SmartDocError.emptyBatch }
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).pdf")
+        func writing<Result>(_ step: () throws -> Result) throws -> Result {
+            do {
+                return try step()
+            } catch SmartDocError.storageFull {
+                throw SmartDocError.storageFull
+            } catch {
+                throw SmartDocError.outputNotWritten(url.lastPathComponent)
+            }
+        }
+        let tmp = AtomicFile.temporary(for: url)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let output = try writing { try OutputFile(tmp) }
+        var callbacks = CGDataConsumerCallbacks(putBytes: { info, bytes, count in
+            Unmanaged<OutputFile>.fromOpaque(info!).takeUnretainedValue().append(bytes, count: count)
+        }, releaseConsumer: { info in
+            Unmanaged<OutputFile>.fromOpaque(info!).release()
+        })
         var box = CGRect(x: 0, y: 0, width: a4Long, height: a4Short)
-        guard let ctx = CGContext(tmp as CFURL, mediaBox: &box, nil) else { throw SmartDocError.invalidImage }
-        do {
-            for source in sources {
+        guard let consumer = CGDataConsumer(info: Unmanaged.passRetained(output).toOpaque(), cbks: &callbacks),
+              let ctx = CGContext(consumer: consumer, mediaBox: &box, nil) else {
+            throw SmartDocError.outputNotWritten(url.lastPathComponent)
+        }
+        for (index, source) in sources.enumerated() {
+            do {
                 try autoreleasepool {
                     switch source {
                     case .jpeg(let file, let rotation, let enhancement):
                         var image = try jpegImage(file)
-                        if enhancement != nil {
+                        if let enhancement {
                             // Lỗi thì dừng xuất: file ra phải đúng lựa chọn trên màn hình.
-                            guard let enhanced = ImageEnhancer.embeddable(image) else { throw SmartDocError.invalidImage }
+                            guard let enhanced = ImageEnhancer.embeddable(image, formula: enhancement) else { throw SmartDocError.invalidImage }
                             image = enhanced
                         }
                         let shown = image
@@ -75,35 +135,53 @@ public enum PDFComposer {
                             ctx.draw(shown, in: rect)
                         }
                     case .pdf(let file, let rotation, let enhancement, let fit):
-                        guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
-                        let frame = fit ? PaperFit.frame(of: page) : nil
-                        var enhanced: CGImage?
-                        var keepUnderlay = false
-                        // Trang có chữ thật hay nét vẽ không bao giờ bị dựng lại thành ảnh, kể cả khi cờ đã bật.
-                        if enhancement != nil, case .allowed(let hiddenText) = PDFContentInspector.inspect(page) {
-                            guard let shown = ImageEnhancer.raster(page, showing: frame).flatMap(ImageEnhancer.embeddable) else {
-                                throw SmartDocError.invalidImage
-                            }
-                            enhanced = shown
-                            keepUnderlay = hiddenText
-                        }
-                        let size = frame.map { ImageTools.displaySize(of: $0, on: page) } ?? ImageTools.displaySize(page)
-                        try draw(size: size, rotation: rotation, ctx: ctx) { rect in
-                            guard let enhanced else { return ImageTools.draw(page, showing: frame, in: rect, context: ctx) }
-                            // Lớp chữ nhận dạng nằm trong trang gốc, phủ ảnh đã làm rõ lên trên để không mất nó.
-                            if keepUnderlay { ImageTools.draw(page, showing: frame, in: rect, context: ctx) }
-                            ctx.draw(enhanced, in: rect)
-                        }
+                        try drawPDF(file, rotation: rotation, enhancement: enhancement, fit: fit, context: ctx)
                     }
                 }
+            } catch SmartDocError.invalidImage {
+                throw unreadablePage(index + 1)
             }
-            ctx.closePDF()
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            try FileManager.default.moveItem(at: tmp, to: url)
-        } catch {
-            ctx.closePDF()
-            try? FileManager.default.removeItem(at: tmp)
-            throw error
+        }
+        ctx.closePDF()
+        try writing {
+            try output.finish()
+            guard rename(tmp.path, url.path) == 0 else { throw AtomicFile.posixError() }
+        }
+    }
+
+    private static func drawPDF(_ file: URL, rotation: Int, enhancement: PageEnhancement?, fit: Bool, context: CGContext) throws {
+        guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
+        let facts = fit || enhancement != nil ? PDFContentInspector.facts(page) : nil
+        let (frame, paper) = fit ? facts.map { PaperFit.layout(of: page, facts: $0) } ?? (nil, nil) : (nil, nil)
+        // Only an image-only PDF can be projectively resampled. Text layers must stay aligned with the image.
+        if let paper, paper.needsPerspective, facts?.check == .allowed(hiddenText: false),
+           let scan = ImageEnhancer.raster(page, showing: frame, facts: facts),
+           let cut = DocumentCrop.apply(paper.quad, to: scan, contour: paper.contour),
+           let shown = enhancement.map { ImageEnhancer.embeddable(cut, formula: $0) } ?? ImageEnhancer.compressed(cut) {
+            try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: context) {
+                context.draw(shown, in: $0)
+            }
+            return
+        }
+
+        var enhanced: CGImage?
+        var keepUnderlay = false
+        if let enhancement, case .allowed(let hiddenText) = facts?.check {
+            guard let shown = ImageEnhancer.raster(page, showing: frame, facts: facts)
+                .flatMap({ ImageEnhancer.embeddable($0, formula: enhancement) }) else {
+                throw SmartDocError.invalidImage
+            }
+            enhanced = shown
+            keepUnderlay = hiddenText
+        }
+        let size = paper?.bounds.size ?? frame.map { ImageTools.displaySize(of: $0, on: page) } ?? ImageTools.displaySize(page)
+        try draw(size: size, rotation: rotation, ctx: context) { rect in
+            func paint(_ target: CGRect) {
+                if enhanced == nil || keepUnderlay { ImageTools.draw(page, showing: frame, in: target, context: context) }
+                if let enhanced { context.draw(enhanced, in: target) }
+            }
+            if let paper { paper.draw(in: rect, context: context, content: paint) }
+            else { paint(rect) }
         }
     }
 

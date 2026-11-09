@@ -1,0 +1,37 @@
+# Tính năng chính
+
+SmartDoc Scanner 1.0.59 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+
+## Quét
+
+- **Quét qua iPhone (Continuity Camera):** bấm Quét GCN hoặc Quét GT trước, chụp trên iPhone, bản quét về Mac. Không cần cài gì lên iPhone.
+- **Camera trên bàn:** iPhone đặt trên giá, xem trực tiếp trên Mac (mặc định Desk View). Có khung giấy xanh/cam báo trước sẽ cắt hay giữ toàn ảnh, tự chụp khi giấy đứng yên, zoom, tự canh giấy.
+- **Quét từ nhiều điện thoại:** quét mã QR, chụp trên trang web trong Wi-Fi nội bộ (Android cũng được). Mỗi máy thành hồ sơ riêng. Xem lại, chụp lại hoặc bỏ trang ngay trên điện thoại.
+- **Thêm từ file:** PDF, JPG, PNG, HEIC, TIFF vào GCN/GT, hoặc tạo hồ sơ mới từ file.
+
+## Xử lý tự động
+
+- **Đặt tên theo số seri:** đọc seri trên trang 1 GCN, đặt tên `<seri>-GCN.pdf` và `<seri>-GT.pdf`. Seri chưa chắc thì yêu cầu đối chiếu và xác nhận.
+- **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng.
+- **Tự xoay** theo chiều chữ.
+- **Tự xếp** trang vào GCN hay GT theo nội dung: chữ của GCN, ảnh chân dung, dòng mã thẻ, tỷ lệ thẻ.
+- **Làm rõ màu:** san phẳng nền nhưng giữ màu cho GCN, bù sáng theo vùng cho thẻ, hoặc **Trắng nền**. Ảnh gốc không bị sửa, nên tắt là về như cũ.
+
+## Sửa trang và hồ sơ
+
+- Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
+- **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
+- Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
+
+## Quản lý, xuất và tải lên
+
+- **Lô theo ngày:** thanh bên mỗi ngày một hàng, tìm theo tên file trên mọi ngày, chọn nhiều dòng, đổi tên hoặc xóa lô.
+- **Xuất ngày / Xuất lô:** ghi thư mục và ZIP đúng chuẩn. App chặn xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận, và mở đúng hồ sơ cần sửa.
+- **Tải lên Google Drive một lần bấm:** nhớ thư mục theo tài khoản, không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
+- **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ app để báo thiếu cặp, tên sai, số trang lạ.
+- **Nhập dữ liệu cũ:** chép PDF vào thư viện riêng, không tạo bản trùng, sửa tên file chưa đúng mẫu.
+- **Cập nhật app** ngay trong ứng dụng.
+
+## Bản Windows
+
+Bản Windows x64 có bộ cài và bản portable, dựa trên macOS 1.0.26 nên chưa có các tính năng thêm sau đó; quét từ nhiều điện thoại (1.0.55) là một ví dụ. Xem [hướng dẫn cài Windows](windows.vi.txt).

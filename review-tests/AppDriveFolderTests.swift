@@ -291,14 +291,51 @@ private struct Boom: Error {}
         let (model, batchID, caseID) = try await validBatch()
         _ = try await model.store.setSerial(batchID: batchID, caseID: caseID, serial: nil, status: .missing)
         await model.reload()
+        let before = try await model.store.batch(batchID)
         let fake = Fake(.success(folder("F_CU", "Cũ")))
         let drive = connect(fake)
         drive.requestUpload()
         #expect(model.alert?.title.hasPrefix("Chưa tải được lô") == true)
         #expect(model.alert?.message.contains("chưa có tên") == true)
-        #expect(!drive.isUploading)
-        #expect(fake.verified.isEmpty && fake.uploads.isEmpty)
+        let target = try #require(model.alert?.exportCase)
+        #expect(target.batchID == batchID && target.caseID == caseID)
+        #expect(model.selectedCase == nil)
         model.alert = nil
+        model.openExportCase(batchID: target.batchID, caseID: target.caseID)
+        #expect(model.selectedCase == caseID && model.viewedKind == .gcn)
+        #expect(try await model.store.batch(batchID) == before)
+        #expect(!drive.isUploading && drive.draft == nil && drive.result == nil)
+        #expect(fake.signIns == 0 && fake.picks == 0 && fake.verified.isEmpty && fake.uploads.isEmpty)
+    }
+
+    @MainActor @Test func onlyANewUploadClickSendsTheCorrectedBatch() async throws {
+        let (model, batchID, first) = try await validBatch()
+        let page = PagePayload(jpeg: try jpeg(), width: 120, height: 160)
+        let gtFirst = try await model.store.commit(pages: [page, page], to: .newCaseFromGT(batchID: batchID)).caseID
+        await model.reload()
+        model.selectedCase = first
+        model.searchText = "123456"
+        defer { model.searchText = ""; model.alert = nil }
+        let fake = Fake(.success(folder("F_CU", "Thư mục thử")))
+        let drive = connect(fake)
+        drive.requestUpload()
+        let target = try #require(model.alert?.exportCase)
+        #expect(target.caseID == gtFirst)
+
+        // Bìa đã được bổ sung trong khi thông báo cũ vẫn đang mở.
+        _ = try await model.store.commit(pages: [page, page], to: .gcn(batchID: batchID, caseID: gtFirst))
+        _ = try await model.store.setSerial(batchID: batchID, caseID: gtFirst, serial: Serial("CD 654321"), status: .confirmed)
+        await model.reload()
+        let fixed = try await model.store.batch(batchID)
+        model.alert = nil
+        model.openExportCase(batchID: target.batchID, caseID: target.caseID)
+        #expect(model.selectedCase == first && model.isSearching)
+        #expect(try await model.store.batch(batchID) == fixed)
+        #expect(fake.signIns == 0 && fake.picks == 0 && fake.verified.isEmpty && fake.uploads.isEmpty)
+
+        try await oneClick(drive)
+        #expect(fake.uploads.count == 1 && fake.uploads.first?.batchID == batchID)
+        #expect(fake.uploads.first?.revision == fixed.revision)
     }
 
     /// Cảnh báo mềm không hỏi gì: vẫn một lần bấm, hiện trong kết quả.

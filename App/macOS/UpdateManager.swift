@@ -242,7 +242,8 @@ struct UpdateSheet: View {
                 if case .available = updater.phase {
                     Button("Cập nhật ngay") { updater.installAvailable() }.keyboardShortcut(.defaultAction)
                 }
-                Button("Đóng") { dismiss() }.disabled(installing)
+                // Esc đóng hộp như mọi hộp thoại khác của app; đang cài thì không.
+                Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction).disabled(installing)
             }
         }
         .padding(22)
@@ -289,6 +290,9 @@ struct SettingsView: View {
                         panel.prompt = "Chọn"
                         if panel.runModal() == .OK, let url = panel.url { model.exportFolder = url }
                     }
+                    Button { model.showExportFolderInFinder() } label: { Label("Mở trong Finder", systemImage: "folder") }
+                        .labelStyle(.iconOnly)
+                        .help("Mở thư mục xuất trong Finder")
                 }
             }
             TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
@@ -305,11 +309,19 @@ struct SettingsView: View {
                 }
                 LabeledContent("Tài khoản") {
                     HStack {
-                        Text(drive.account ?? "Chưa đăng nhập").lineLimit(1)
-                        if drive.isSignedIn {
-                            Button("Đăng xuất") { drive.signOut() }
+                        // Đăng nhập làm ở trình duyệt và có thể chờ vài phút: nói đang chờ gì và cho thôi, vì bấm lại
+                        // trong lúc chờ không mở lượt mới.
+                        if drive.isSigningIn {
+                            ProgressView().controlSize(.small)
+                            Text("Đang chờ đăng nhập trong trình duyệt…").foregroundStyle(.secondary).lineLimit(1)
+                            Button("Hủy") { drive.cancelSignIn() }
                         } else {
-                            Button("Đăng nhập") { drive.signIn() }
+                            Text(drive.account ?? "Chưa đăng nhập").lineLimit(1)
+                            if drive.isSignedIn {
+                                Button("Đăng xuất") { drive.signOut() }
+                            } else {
+                                Button("Đăng nhập") { drive.signIn() }
+                            }
                         }
                     }
                 }

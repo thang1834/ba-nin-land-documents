@@ -30,6 +30,106 @@ public struct SerialReading: Sendable {
     public let contentMarkers: Int
     /// Nhận ra mẫu bìa dọc có số seri ở chân trái.
     public let isPortraitCover: Bool
+    /// Vị trí của số được chọn. Chỉ để xem lại, không tham gia vào phiếu, tên hay trạng thái.
+    public internal(set) var region: SerialRegion?
+}
+
+/// Chỗ in số seri được chọn trên trang đã đọc. Không có đúng một chỗ thì `SerialReading.region` là nil, hiện cả bìa.
+public struct SerialRegion: Equatable, Sendable {
+    public let serial: Serial
+    /// Chiều đọc của `box` so với ảnh đã đọc.
+    public let orientation: CGImagePropertyOrientation
+    /// Hộp dòng chữ trên trang theo chiều đọc đó, 0...1, gốc dưới trái.
+    public let box: CGRect
+    /// Phần trang được cắt, cùng hệ tọa độ với `box`. Rộng hơn dòng chữ một chút nhưng không chạm mã khác.
+    public let window: CGRect
+    /// Cỡ ảnh đã đọc, theo pixel, trước khi xoay theo chiều đọc.
+    public let imageSize: CGSize
+    /// File đã đọc và độ xoay đã áp dụng trước khi đọc. Nil với ảnh truyền trực tiếp.
+    public internal(set) var file: URL?
+    public internal(set) var rotation = 0
+
+    /// Một dòng đọc được, kèm chiều đọc của lần đọc đó.
+    struct Sighting {
+        let orientation: CGImagePropertyOrientation
+        let line: ReadLine
+    }
+
+    /// Trả về chiều đọc và hộp khi các lần đọc chỉ về đúng một chỗ, và chỗ đó chỉ có riêng số này.
+    static func locate(_ serial: Serial, in sightings: [Sighting], imageSize: CGSize) -> SerialRegion? {
+        let found = sightings.filter { $0.line.codes.contains(serial) }
+        // Hai mã chung một dòng dùng chung một hộp; một mã lặp trong dòng cũng không cho biết là ô nào.
+        guard !found.isEmpty, found.allSatisfy({ $0.line.codes == [serial] }) else { return nil }
+        // Vision đọc được cả chữ nằm ngang, nên phải so trên ảnh gốc: cùng một chỗ đọc ở hai chiều vẫn là một chỗ.
+        let places = found.map { $0.orientation.encoded($0.line.box) }
+        guard places.allSatisfy({ place in places.allSatisfy(place.intersects) }) else { return nil }
+        let counts = Dictionary(grouping: found.filter(\.line.isUpright)) { $0.orientation.rawValue }
+        guard let most = counts.values.map(\.count).max() else { return nil }
+        let best = counts.filter { $0.value.count == most }
+        guard best.count == 1, let chosen = best.values.first, let orientation = chosen.first?.orientation else { return nil }
+        let box = chosen.dropFirst().reduce(chosen[0].line.box) { $0.union($1.line.box) }
+        // Lượt khác đọc lệch đúng dòng này vẫn chỉ là một mã in ra, không phải mã bên cạnh.
+        let others = sightings.filter { $0.orientation == orientation && !$0.line.codes.isEmpty && !$0.line.codes.contains(serial) }
+            .map(\.line.box).filter { !sameLine($0, box) }
+        // Dòng nghiêng: hộp thẳng trục của nó chứa cả mã khác, không có cách cắt nào tách được.
+        guard !others.contains(where: box.intersects) else { return nil }
+        let sideways = [.left, .right].contains(orientation)
+        let pageWidth = sideways ? imageSize.height : imageSize.width, pageHeight = sideways ? imageSize.width : imageSize.height
+        // Biên theo cỡ chữ. Biên theo cỡ trang trên ảnh lớn đủ rộng để lộ cả dòng mã kế bên.
+        let pad = box.height * pageHeight * 0.25
+        var window = box.insetBy(dx: -pad / max(pageWidth, 1), dy: -pad / max(pageHeight, 1)).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        for other in others where other.intersects(window) {
+            if other.minY >= box.maxY {
+                window.size.height = other.minY - window.minY
+            } else if other.maxY <= box.minY {
+                window = CGRect(x: window.minX, y: other.maxY, width: window.width, height: window.maxY - other.maxY)
+            } else if other.minX >= box.maxX {
+                window.size.width = other.minX - window.minX
+            } else {
+                window = CGRect(x: other.maxX, y: window.minY, width: window.maxX - other.maxX, height: window.height)
+            }
+        }
+        return SerialRegion(serial: serial, orientation: orientation, box: box, window: window, imageSize: imageSize)
+    }
+
+    private static func sameLine(_ a: CGRect, _ b: CGRect) -> Bool {
+        let shared = a.intersection(b)
+        guard !shared.isNull else { return false }
+        let area = shared.width * shared.height
+        return area >= 0.5 * (a.width * a.height + b.width * b.height - area)
+    }
+
+    /// Cắt `window` theo đúng chiều đọc, từ chính ảnh đã đọc hoặc bản cùng tỉ lệ của nó. Ảnh khác tỉ lệ thì trả nil.
+    public func crop(from image: CGImage) -> CGImage? {
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        guard imageSize.width > 0, imageSize.height > 0,
+              abs(width * imageSize.height - height * imageSize.width) <= 0.01 * width * imageSize.height,
+              let shown = ImageTools.rotated(image, degrees: orientation.turnToRead) else { return nil }
+        let w = CGFloat(shown.width), h = CGFloat(shown.height)
+        return shown.cropping(to: CGRect(x: window.minX * w, y: (1 - window.maxY) * h, width: window.width * w, height: window.height * h).integral)
+    }
+}
+
+extension CGImagePropertyOrientation {
+    /// Góc xoay theo chiều kim đồng hồ để ảnh gốc thành trang theo chiều đọc này.
+    var turnToRead: Int {
+        switch self {
+        case .down: return 180
+        case .left: return 270
+        case .right: return 90
+        default: return 0
+        }
+    }
+
+    /// Đổi hộp từ trang theo chiều đọc này về ảnh gốc, cùng 0...1 và gốc dưới trái.
+    func encoded(_ box: CGRect) -> CGRect {
+        switch self {
+        case .down: return CGRect(x: 1 - box.maxX, y: 1 - box.maxY, width: box.width, height: box.height)
+        case .left: return CGRect(x: box.minY, y: 1 - box.maxX, width: box.height, height: box.width)
+        case .right: return CGRect(x: 1 - box.maxY, y: box.minX, width: box.height, height: box.width)
+        default: return box
+        }
+    }
 }
 
 /// Nhận ra trang nội dung của GCN. Trang này có mã khác cùng dạng với số seri,
@@ -55,11 +155,17 @@ public struct ReadLine: Sendable {
     public let text: String
     public let box: CGRect
     public let serials: [Serial: Float]
+    /// Các mã trong chữ tốt nhất của dòng, theo thứ tự, kể cả mã lặp. `serials` gom cả chữ dự phòng và đã khử trùng.
+    public let codes: [Serial]
+    /// Dòng nằm xuôi trong chiều đọc này. Vision đọc được cả chữ nằm ngang hay lộn ngược.
+    public let isUpright: Bool
 
-    public init(text: String, box: CGRect, serials: [Serial: Float] = [:]) {
+    public init(text: String, box: CGRect, serials: [Serial: Float] = [:], codes: [Serial] = [], isUpright: Bool = true) {
         self.text = text
         self.box = box
         self.serials = serials
+        self.codes = codes
+        self.isUpright = isUpright
     }
 }
 
@@ -205,9 +311,13 @@ public final class SerialReader: @unchecked Sendable {
         var found: [Serial: Float] = [:]
         var lines: [ReadLine] = []
         let region = variant.region ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        // Hướng dòng chỉ đúng khi tính bằng pixel của trang theo chiều đọc.
+        let sideways = [.left, .right].contains(variant.orientation)
+        let pageWidth = CGFloat(sideways ? image.height : image.width), pageHeight = CGFloat(sideways ? image.width : image.height)
         for observation in request.results ?? [] {
             var inLine: [Serial: Float] = [:]
-            for candidate in observation.topCandidates(2) {
+            var codes: [(at: Int, serial: Serial)] = []
+            for (rank, candidate) in observation.topCandidates(2).enumerated() {
                 let text = candidate.string.uppercased().precomposedStringWithCanonicalMapping
                 let ns = text as NSString
                 let whole = NSRange(location: 0, length: ns.length)
@@ -215,12 +325,14 @@ public final class SerialReader: @unchecked Sendable {
                     let raw = ns.substring(with: match.range(at: 1)) + " " + ns.substring(with: match.range(at: 2))
                     guard let serial = Serial(raw) else { continue }
                     inLine[serial] = max(inLine[serial] ?? 0, candidate.confidence)
+                    if rank == 0 { codes.append((match.range.location, serial)) }
                 }
                 for match in Self.zeroAsLetter.matches(in: text, range: whole) {
                     let raw = ns.substring(with: match.range(at: 1)) + " 0" + ns.substring(with: match.range(at: 2))
                     guard let serial = Serial(raw) else { continue }
                     // Đã phải sửa một ký tự nên không đủ để tự đặt tên.
                     inLine[serial] = max(inLine[serial] ?? 0, min(candidate.confidence, 0.9))
+                    if rank == 0 { codes.append((match.range.location, serial)) }
                 }
             }
             for (serial, value) in inLine { found[serial] = max(found[serial] ?? 0, value) }
@@ -228,7 +340,10 @@ public final class SerialReader: @unchecked Sendable {
             // Có vùng đọc thì tọa độ tính theo vùng đó, đổi về toàn trang.
             let box = CGRect(x: region.minX + b.minX * region.width, y: region.minY + b.minY * region.height,
                              width: b.width * region.width, height: b.height * region.height)
-            lines.append(ReadLine(text: observation.topCandidates(1).first?.string ?? "", box: box, serials: inLine))
+            let across = (observation.topRight.x - observation.topLeft.x) * region.width * pageWidth
+            let drop = (observation.topRight.y - observation.topLeft.y) * region.height * pageHeight
+            lines.append(ReadLine(text: observation.topCandidates(1).first?.string ?? "", box: box, serials: inLine,
+                                  codes: codes.sorted { $0.at < $1.at }.map(\.serial), isUpright: across > 0 && abs(drop) <= across / 2))
         }
         return (found, lines.map(\.text).joined(separator: " "), lines)
     }
@@ -252,12 +367,14 @@ public final class SerialReader: @unchecked Sendable {
         // Vị trí chỉ có nghĩa theo đúng chiều đọc, nên tách số phiếu theo từng chiều.
         var feet: [UInt32: [Serial: (votes: Int, confidence: Float)]] = [:]
         var titled: CGImagePropertyOrientation?
+        var sightings: [SerialRegion.Sighting] = []
         for variant in Self.variants {
             let input = variant.useRedChannel ? red : image
             guard let result = recognize(image: input, variant: variant) else {
                 failed += 1
                 continue
             }
+            sightings += result.lines.map { .init(orientation: variant.orientation, line: $0) }
             markers.formUnion(CoverCheck.markers(in: result.text))
             for (serial, value) in result.found {
                 votes[serial, default: 0] += 1
@@ -283,6 +400,7 @@ public final class SerialReader: @unchecked Sendable {
                     failed += 1
                     continue
                 }
+                sightings += result.lines.map { .init(orientation: titled, line: $0) }
                 for (serial, value) in PortraitCover.footSerials(result.lines) {
                     let old = feet[titled.rawValue]?[serial] ?? (0, 0)
                     feet[titled.rawValue, default: [:]][serial] = (old.votes + 1, max(old.confidence, value))
@@ -313,9 +431,13 @@ public final class SerialReader: @unchecked Sendable {
                 portrait = true
             }
         }
-        return SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: reading,
-                             variantsRun: Self.variants.count + extraRuns, variantsFailed: failed,
-                             isContentPage: content, contentMarkers: markers.count, isPortraitCover: portrait)
+        var result = SerialReading(status: status, serial: serial, suggestion: suggestion, candidates: reading,
+                                   variantsRun: Self.variants.count + extraRuns, variantsFailed: failed,
+                                   isContentPage: content, contentMarkers: markers.count, isPortraitCover: portrait)
+        if let chosen = serial ?? suggestion {
+            result.region = SerialRegion.locate(chosen, in: sightings, imageSize: CGSize(width: image.width, height: image.height))
+        }
+        return result
     }
 
     private static let unread = SerialReading(status: .missing, serial: nil, suggestion: nil, candidates: [],
@@ -329,9 +451,12 @@ public final class SerialReader: @unchecked Sendable {
     }
 
     /// Đọc trang bìa đã lưu (JPEG hoặc PDF một trang). Không tải được bìa thì không xét trang sau.
-    public func read(files: [URL]) -> SerialReading {
+    public func read(files: [URL], rotation: Int = 0) -> SerialReading {
         guard let cover = files.first, let image = ImageTools.loadImage(url: cover, maxEdge: 3400) else { return Self.unread }
-        return read(image: image)
+        var reading = read(image: ImageTools.rotated(image, degrees: rotation) ?? image)
+        reading.region?.file = cover
+        reading.region?.rotation = rotation
+        return reading
     }
 
     /// Đọc ảnh JPEG, có thu nhỏ nếu quá lớn.
@@ -352,12 +477,16 @@ public enum ImageTools {
 
     public static func decode(_ data: Data, maxEdge: CGFloat) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return decode(source, index: 0, maxEdge: maxEdge)
+    }
+
+    static func decode(_ source: CGImageSource, index: Int, maxEdge: CGFloat) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxEdge,
         ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        return CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
     }
 
     /// Kích thước theo pixel sau khi tính hướng ảnh.
