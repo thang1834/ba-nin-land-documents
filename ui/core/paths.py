@@ -6,6 +6,7 @@ Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, hồ sơ của đơn vị 
 "ảo" trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
+import glob
 import importlib
 import json
 import os
@@ -251,6 +252,26 @@ def list_ban_do(ma_bo=None):
         return kho_ui.ds_to(ma_bo)
     d = config.thu_muc_bo_ban_do(ma_bo)['JSON']
     return sap_xep_to(p.stem for p in d.glob('*.json')) if d.exists() else []
+
+
+def thu_muc_ho_so(ma, phien=''):
+    """Thư mục hồ sơ dot/<phiên>/ho_so/<Mã>/ trên máy (PDF + JSON — cột Mở hồ sơ trang Sổ theo dõi, 09/11/2026): phiên = cột Phiên của sổ;
+    không có / không đúng (mã gõ tay) thì tìm trong mọi phiên của địa bàn. → Path hoặc None."""
+    from ocr import ingest
+    ten = ingest.ten_thu_muc_ho_so(' '.join(str(ma or '').split()))
+    if not ten or not config.DOT_DIR:
+        return None
+    cac = []
+    if phien and not config.loi_ma_phien(phien):
+        cac.append(config.thu_muc_dot(phien)['HO_SO'] / ten)
+    cac += sorted(Path(config.DOT_DIR).glob(f'*/ho_so/{glob.escape(ten)}')) if Path(config.DOT_DIR).is_dir() else []
+    return next((p for p in cac if p.is_dir()), None)
+
+
+def mo_thu_muc(p):
+    """Mở thư mục trong trình quản lý file của máy (Explorer / Finder)."""
+    lenh = {'win32': 'explorer', 'darwin': 'open'}.get(sys.platform, 'xdg-open')
+    subprocess.Popen([lenh, str(p)])
 
 
 def tracker_path():

@@ -3,8 +3,10 @@ Sheet trên kho khi KHO_BACKEND=drive (ghi kèm giá trị lúc nạp: ô ngư�
 nằm ở đệm theo Mã tờ-thửa (session_state, tracker_io.gop_sua): đổi lọc / ô Tìm / trang, sổ được ghi ở nơi khác không xóa ô đang sửa."""
 
 import hashlib
+from urllib.parse import quote, urlencode
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 from core import paths, thong_bao, tracker_io
 from core.runner import get_runner
@@ -20,12 +22,38 @@ TRANG = 'so_trang'      # trang đang xem (ô chọn của thanh phân trang dư
 LOC = 'so_loc_truoc'    # bộ lọc + ô Tìm của lượt trước: đổi → về trang 1
 SHEET = 'so_sheet'      # sheet thửa đang xem (THEO DÕI / HỒ SƠ OCR — chế độ máy, khi sổ có sheet HỒ SƠ OCR)
 TEN_SHEET = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
+MO_COT = 'Mở hồ sơ'     # cột liên kết đầu bảng (09/11/2026, người dùng yêu cầu): bấm → mở bộ hồ sơ của dòng (thư mục trên máy / trên Drive)
+MO = 'mo_ho_so'         # tham số URL của cột đó ở chế độ máy: ?mo_ho_so=<mã>&phien=<phiên> mở tab mới, trang mở thư mục rồi tự đóng tab
+
+if not KHO and (ma_mo := st.query_params.get(MO)):
+    # Tab mới do ô Mở hồ sơ mở ra (trình duyệt không cho trang web mở thư mục trên máy; st.data_editor chỉ có ô liên kết, không có nút
+    # mỗi dòng): mở thư mục trong Explorer, báo một câu, rồi tự đóng tab (window.close — trình duyệt chặn thì câu báo nhắc đóng tay)
+    phien_mo = st.query_params.get('phien') or ''
+    st.query_params.clear()
+    d = paths.thu_muc_ho_so(ma_mo, phien_mo)
+    if d:
+        paths.mo_thu_muc(d)
+        st.success(f'Đã mở thư mục hồ sơ {ma_mo} (phiên {d.parent.parent.name}) trong Explorer — tab này tự đóng, không đóng thì đóng tay.')
+    else:
+        st.error(f'Không thấy thư mục hồ sơ {ma_mo}' + (f' trong phiên {phien_mo}' if phien_mo else '') + ' trên máy này (dot/<phiên>/ho_so/): '
+                 'hồ sơ chưa OCR, đã dời / xóa, hoặc mã gõ tay trong sổ sai — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.')
+    components.html('<script>setTimeout(function () { window.top.close(); }, 1500);</script>', height=0)
+    st.stop()
 
 if KHO:
     from core import kho_ui
-    from kho.dinh_danh import SHEET
+    from kho.dinh_danh import SHEET, THU_MUC
     from kho.kho import Kho as _Kho
     from kho.loi import KhoLoi
+    from ocr import ingest
+
+    @st.cache_data(show_spinner=False, ttl=600)
+    def _thu_muc_ho_so_kho(dia_ban, phien, _k):
+        """{tên thư mục hồ sơ: id Drive} của dot/<phiên>/ho_so/ trên kho — một lượt liệt kê cho mỗi phiên (cột Mở hồ sơ)."""
+        try:
+            return {t.duong_dan.rsplit('/', 1)[-1]: t.id for t in _k.liet_ke(f'{dia_ban}/dot/{phien}/ho_so') if t.kieu == THU_MUC}
+        except KhoLoi:
+            return {}
 
     @st.cache_resource(show_spinner='Đang kết nối kho Drive…', ttl=1800)
     def _ket_noi(moc, lop_kho):
@@ -173,6 +201,25 @@ def _thanh_trang():
             st.caption('Không có dòng nào khớp bộ lọc.', width='content')
 
 
+
+
+def _url_mo(r):
+    """Ô Mở hồ sơ của một dòng: theo mã ở Hồ sơ GCN/GT (ưu tiên) hoặc Đơn ĐKĐĐ + cột Phiên tương ứng; không có mã → trống. Máy:
+    ?mo_ho_so=<mã>&phien=<phiên> (tab mới chạy khối MO ở đầu trang); kho: thư mục hồ sơ trên Drive (liệt kê ho_so/ của phiên, nhớ 10
+    phút), không thấy (phiên trống / mã gõ tay) → trang tìm kiếm Drive theo mã."""
+    for cot_ma, cot_phien in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
+        ma, phien = str(r.get(cot_ma) or '').strip(), str(r.get(cot_phien) or '').strip()
+        if not ma:
+            continue
+        if not KHO:
+            return '?' + urlencode({MO: ma, **({'phien': phien} if phien else {})}, quote_via=quote)
+        fid = None
+        if phien and not paths.config.loi_ma_phien(phien):
+            fid = _thu_muc_ho_so_kho(paths.config.DIA_BAN, phien, k).get(ingest.ten_thu_muc_ho_so(ma))
+        return f'https://drive.google.com/drive/folders/{fid}' if fid else f'https://drive.google.com/drive/search?q={quote(ma)}'
+    return ''          # '' chứ không None: trang toàn dòng không mã → cột toàn None bị Streamlit đổi thành chữ "None"
+
+
 # ---- bảng: ô đã sửa chưa lưu (đệm) phủ lên dòng đang hiện
 sua = st.session_state.setdefault(SUA, {}).setdefault(so, {})
 khung_sua = st.container()       # 'Còn n thửa chưa lưu' ngay trên bảng (điền sau khi gộp ô vừa sửa của lượt này)
@@ -192,8 +239,12 @@ if truoc and truoc[0] == nap and truoc[1] != key_bang:
             hien_cu.append({**theo_khoa[m], **{c: v for c, (_, v) in sua.get(m, {}).items()}})
             sua_cu.append({**hien_cu[-1], **o})
     tracker_io.gop_sua(sua, rows, hien_cu, sua_cu)
-hien = [{**r, **{c: m for c, (_, m) in sua.get(r['Mã tờ-thửa'], {}).items()}} for r in chunk]
+hien = [{MO_COT: _url_mo(r), **r, **{c: m for c, (_, m) in sua.get(r['Mã tờ-thửa'], {}).items()}} for r in chunk]
 col_cfg = {c: st.column_config.TextColumn(c, disabled=True) for c in ['STT'] + T.SOURCE_COLUMNS + [T.CHECK_COLUMN]}
+# Cột Mở hồ sơ ghim đầu bảng, không lưu vào sổ (diff / gop_sua chỉ xét cột vàng); dòng không có mã hồ sơ thì ô trống
+col_cfg[MO_COT] = st.column_config.LinkColumn(MO_COT, display_text='Mở', disabled=True, pinned=True, width='small',
+                                              help='Bấm để mở bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): '
+                                                   + ('thư mục hồ sơ trên Drive' if KHO else 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer'))
 for c in T.MANUAL_COLUMNS:
     if c in thieu:                                           # sổ chưa có cột này (cấu trúc cũ): không lưu được → khóa
         col_cfg[c] = st.column_config.TextColumn(c, disabled=True)
