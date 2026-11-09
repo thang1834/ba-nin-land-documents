@@ -2,6 +2,7 @@
 
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -73,8 +74,8 @@ def test_pages_render_on_empty_project(dia_ban_tam, monkeypatch):
     at = _run('6_huong_dan.py')                          # trang Hỏi đáp: câu hỏi theo nhóm + hướng dẫn chi tiết gập bên dưới
     assert any(e.label == 'Hai luồng là gì, bắt đầu ở trang nào?' for e in at.expander)
     assert any('Quy trình một phiên' in m.value for m in at.markdown)
-    at = _run('7_bao_cao_ngay.py')
-    assert any('Chưa có file báo cáo ngày' in w.value for w in at.warning) and not at.button
+    at = _run('7_bao_cao_ngay.py')                      # chưa có thon.json → không tạo được file theo mẫu
+    assert any('Chưa có thôn / TDP' in w.value for w in at.warning) and not at.button and not dia_ban_tam.BAO_CAO_NGAY_PATH.exists()
     at = _run('9_tien_do.py')                           # trang Tiến độ: địa bàn trống vẫn có dòng ở bảng mọi địa bàn, không số liệu
     assert at.dataframe and 'chưa có dữ liệu' in str(at.dataframe[0].value)
     assert any('chưa có kết quả bước nào' in i.value for i in at.info) and not at.metric
@@ -839,22 +840,28 @@ def test_tracker_page_with_fake_tracker(dia_ban_tam):
 
 
 def test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat(dia_ban_tam, monkeypatch):
-    """Trang Báo cáo ngày (chế độ máy): có file mẫu → bảng số liệu tính thử từ Bước 1, nút ▶ Cập nhật hôm nay chạy bao_cao_ngay.py qua
-    JobRunner (nhãn 'Báo cáo ngày'); việc đó ở trang Chạy bước được chỉ sang đúng trang; chạy xong hiện lần cập nhật gần nhất từ
-    bao_cao_ngay.json."""
+    """Trang Báo cáo ngày (chế độ máy): có thon.json mà chưa có file → tự tạo file theo mẫu (st.success, mỗi thôn một sheet), bảng
+    tổng hợp đọc từ file, bảng số liệu tính thử từ Bước 1 + sổ, nút ▶ Cập nhật hôm nay chạy bao_cao_ngay.py qua JobRunner (nhãn 'Báo cáo
+    ngày'); việc đó ở trang Chạy bước được chỉ sang đúng trang; chạy xong hiện lần cập nhật gần nhất từ bao_cao_ngay.json và dòng ngày."""
     import bao_cao_ngay as BCN
+    import openpyxl
     from core.runner import get_runner
-    from test_bao_cao_ngay import THUA, _mau_gia, _phan_loai_gia
+    from test_bao_cao_ngay import THUA, _phan_loai_gia, _thon_gia
     cfg = dia_ban_tam
     _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động', THUA)
-    cfg.BAO_CAO_NGAY_DIR.mkdir(parents=True)
-    _mau_gia(cfg.BAO_CAO_NGAY_PATH, ['Bích Động', 'Tự'])
+    _thon_gia(cfg, ['Bích Động', 'Tự'])
     r = get_runner()
     goi = []
     monkeypatch.setattr(r, 'start', lambda nhan, script, args, extra_env=None: goi.append((nhan, script, args, extra_env)))
     at = _run('7_bao_cao_ngay.py')
+    assert any(s.value.startswith('Đã tạo file báo cáo theo mẫu') and '2 thôn / TDP (Bích Động, Tự)' in s.value for s in at.success)
+    assert openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH, read_only=True).sheetnames == [BCN.SHEET_TONG, 'Bích Động', 'Tự']
     assert any('Chưa cập nhật lần nào' in i.value for i in at.info) and any(c.value.startswith('File báo cáo: `') for c in at.caption)
-    assert at.dataframe and 'Bích Động' in str(at.dataframe[0].value) and any('Chưa có Bước 1: Tự' in c.value for c in at.caption)
+    assert at.dataframe and 'Bích Động' in str(at.dataframe[0].value) and any('Chưa có số liệu: Tự' in c.value for c in at.caption)
+    assert at.metric[0].label == 'Mục tiêu (tổng số thửa)' and at.metric[0].value == '4' and at.selectbox(key='bcn_thon').options == ['Bích Động', 'Tự']
+    assert int(at.dataframe[-1].value['Cần quy chủ'].iloc[0]) == 3                      # bảng tính thử: 1_2, 1_3, 1_4
+    at = _run('7_bao_cao_ngay.py')                                                       # lượt sau: file đã có, không tạo lại
+    assert not at.success and not at.file_uploader
     next(b for b in at.button if b.label == '▶ Cập nhật hôm nay').click().run()
     assert goi == [('Báo cáo ngày', 'bao_cao_ngay.py', ['--dia-ban', 't/p'], {'GTDD_DIA_BAN': 't/p'})]
     monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Báo cáo ngày', 'argv': ['bao_cao_ngay.py', '--dia-ban', 't/p'],
@@ -867,7 +874,8 @@ def test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat(dia_ban_tam, mon
     at = _run('7_bao_cao_ngay.py')
     assert any(s.value.startswith('Cập nhật xong sau') for s in at.success)
     assert any(m.value.startswith('**Lần cập nhật gần nhất:**') for m in at.markdown) and not at.info
-    assert any('Chưa có Bước 1, giữ nguyên: Tự' in c.value for c in at.caption)
+    assert any('Chưa có số liệu, giữ nguyên: Tự' in c.value for c in at.caption)
+    assert at.dataframe[1].value['Ngày'].iloc[0] == f'{date.today():%d/%m/%Y}' and int(at.dataframe[1].value['Lũy kế cần quy chủ'].iloc[0]) == 3
 
 
 def test_buoc4_may_khong_goi_duoc_model_khoa_nut_ocr(dia_ban_tam, monkeypatch):

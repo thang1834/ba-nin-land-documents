@@ -176,7 +176,7 @@ def test_trang_quan_tri_che_do_may_chi_nhac(dia_ban_tam, monkeypatch):
 def test_trang_quan_tri_dia_ban_thanh_vien_them_bo_nguoi(kg, monkeypatch):
     _quan_tri(kg, monkeypatch)
     at, _ = _mo_trang(monkeypatch)
-    assert [t.label for t in at.tabs] == ['👥 Địa bàn & thành viên', '⚙️ Việc nền', '🔒 Khóa', '📈 Lịch báo cáo ngày', '💽 Chế độ kho']
+    assert [t.label for t in at.tabs] == ['👥 Địa bàn & thành viên', '⚙️ Việc nền', '🔒 Khóa', '💽 Chế độ kho']
     assert any(KHO in c.value and 'Máy quản trị' in c.value for c in at.caption)
     assert at.selectbox(key='qt_dia_ban').options == [DB] and at.selectbox(key='qt_dia_ban').value == DB
     bang = str(at.dataframe[1].value)
@@ -251,7 +251,7 @@ def test_trang_quan_tri_yeu_cau_dia_ban_tao_chia_se_tu_choi(kg, monkeypatch):
 
 def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):
     """Tab Việc nền: lịch chưa cài / đã cài (schtasks giả), lượt cuối từ log trên máy, dung lượng kho, file chờ về kho theo người; Chạy ngay,
-    Cài lịch (việc nền, báo cáo ngày) qua JobRunner với nhãn riêng; tab Khóa liệt kê cả khóa hết hạn và dọn khóa của kho; tab Chế độ kho."""
+    Cài lịch (việc nền) qua JobRunner với nhãn riêng; tab Khóa liệt kê cả khóa hết hạn và dọn khóa của kho; tab Chế độ kho."""
     from kho import dung_luong
     _quan_tri(kg, monkeypatch)
     kg.k.ghi_bytes(f'{DB}/x.json', b'{}')                                                            # file của An chưa đề nghị
@@ -271,7 +271,6 @@ def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):
     at, r = _mo_trang(monkeypatch)
     van = [m.value for m in at.markdown]
     assert any(m.startswith('○ **Chưa cài lịch** "GTDD kho nhan so huu"') for m in van)
-    assert any(m.startswith('○ **Chưa cài lịch** "GTDD bao cao ngay"') and 'mỗi 2 giờ' in m for m in van)
     assert any('Lần chạy theo lịch gần nhất trên máy này: **2026-10-28 08:10:00** — có lỗi' in e.value for e in at.error)
     assert any(c.value.startswith('Dung lượng kho ghi lần cuối') for c in at.caption)
     assert any('**3 file app tạo chưa thuộc kho**' in m for m in van)
@@ -290,16 +289,12 @@ def test_trang_quan_tri_viec_nen_khoa_lich_che_do(kg, monkeypatch):
     r.chay = False
     at.run()
     at.button(key='qt_cai_lich_vn_xac_nhan').click().run()
-    r.chay = False
-    at.run()
-    at.button(key='qt_cai_lich_bc_xac_nhan').click().run()
     assert not at.exception, at.exception
-    assert r.goi[1:] == [(QT.NHAN['cai_lich_vn'], 'kho_nhan_so_huu.py', ['--cai-lich']),
-                         (QT.NHAN['cai_lich_bc'], 'bao_cao_ngay.py', ['--cai-lich', '--vai', 'kho'])]
-    assert any(w.value.startswith(f'Đang chạy: {QT.NHAN["cai_lich_bc"]}') for w in at.warning)
+    assert r.goi[1:] == [(QT.NHAN['cai_lich_vn'], 'kho_nhan_so_huu.py', ['--cai-lich'])]
+    assert any(w.value.startswith(f'Đang chạy: {QT.NHAN["cai_lich_vn"]}') for w in at.warning)
     r.chay = False
     at.run()                                                                                         # xong: kết quả + log ở đầu trang
-    assert any(w.value.startswith(f'{QT.NHAN["cai_lich_bc"]}: dừng / có lỗi') for w in at.warning)   # runner giả không có mã thoát
+    assert any(w.value.startswith(f'{QT.NHAN["cai_lich_vn"]}: dừng / có lỗi') for w in at.warning)   # runner giả không có mã thoát
     assert any(e.label == 'Log lệnh vừa chạy' for e in at.expander)
     # dọn khóa hết hạn của kho: khóa còn hạn của Bình giữ nguyên
     at.button(key='qt_don_khoa_xac_nhan').click().run()
