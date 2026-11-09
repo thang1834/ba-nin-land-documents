@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas  # noqa: F401  # nạp trước: lần import pandas đầu tiên của tiến trình (trang dùng) có thể quá 60 s time-out của AppTest trên máy quét virus
 import pytest
 from PIL import Image
 
@@ -47,6 +48,10 @@ def m(dia_ban_tam, monkeypatch):
     monkeypatch.setattr(TN, 'thiet_bi', lambda: [])
     # máy dev có thể đang chạy máy chủ thật ở cổng 8510 (chay_giao_dien.bat): test không được gọi tới đó
     monkeypatch.setattr(TN, 'goi_may_chu', lambda *a, **k: (_ for _ in ()).throw(TN.MayChuTat('test: máy chủ tắt')))
+    import streamlit.env_util
+    # Streamlit gọi env_util.is_repl() → inspect.stack() khi thiếu ScriptRunContext; sau bộ test API (fastapi, pydantic → hàng nghìn module
+    # trong sys.modules) inspect.getmodule duyệt lại sys.modules mỗi khung → trang quá 60 s time-out. Chỉ ảnh hưởng test.
+    monkeypatch.setattr(streamlit.env_util, 'is_repl', lambda: False)
     monkeypatch.setattr(TN, 'luat_tuong_lua_co', lambda: True)                  # không gọi powershell / không khởi động máy chủ thật
     monkeypatch.setattr(TN, 'khoi_dong_may_chu', lambda cho_giay=20: (False, 'test'))
     return SimpleNamespace(cfg=cfg, TN=TN, KT=KT, ANH=ANH, kho=KT.KhoTam(cfg.TIEP_NHAN_DIR))
