@@ -280,35 +280,54 @@ def _so_to(t):
 def theo_to_thon(thua_b1, thua_so, to_thon, thon=()):
     """Thống kê theo tờ bản đồ và thôn (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — xem thôn này, tờ này còn bao
     nhiêu thửa cần quy chủ, thu hồ sơ, đơn ĐKĐĐ). thua_b1 = dem_phan_loai(thua=), thua_so = dem_so_theo_doi(thua=), to_thon =
-    config.doc_to_thon. Thửa = hợp hai nguồn (sheet HỒ SƠ OCR có thửa ngoài phân loại — coi là có chủ); tờ = phần trước '_' của Mã
-    tờ-thửa (tờ BĐĐC 2 cấp); thôn theo to_thon, tờ chưa gán → thôn ''; thon = mọi thôn của địa bàn (thôn chưa gán tờ vẫn có dòng 0). Mỗi dòng: 'so_thua', 'con_quy_chu' (cần quy chủ chưa có tên),
-    'da_thu_gcn', 'da_nop_don', 'con_ho_so' (đã có chủ / đã quy chủ mà sổ chưa thu GCN, chưa nộp đơn). → {'to': [dòng tờ theo số tờ],
-    'thon': [dòng thôn theo thứ tự thon rồi to_thon, cuối là '' nếu có tờ chưa gán, kèm 'to': [tờ]]}."""
+    config.doc_to_thon, thon = mọi thôn của địa bàn (thôn chưa gán tờ vẫn có dòng 0). Chỉ thửa của file Bước 1 (danh sách phân loại);
+    thửa chỉ có trong sổ (sheet HỒ SƠ OCR — người dùng chốt 09/11/2026: không cộng vào tổng) ra bảng riêng 'ngoai'. Tờ = phần trước '_'
+    của Mã tờ-thửa (tờ BĐĐC 2 cấp); thôn theo to_thon, tờ chưa gán → thôn ''. Mỗi dòng: 'so_thua', 'con_quy_chu' (cần quy chủ chưa có
+    tên), 'da_thu_gcn', 'da_nop_don', 'con_ho_so' (đã có chủ / đã quy chủ mà sổ chưa thu GCN, chưa nộp đơn); dòng 'ngoai' chỉ 'so_thua',
+    'da_thu_gcn', 'da_nop_don'. → {'to': [dòng tờ theo số tờ], 'thon': [dòng thôn theo thứ tự thon rồi to_thon, cuối là '' nếu có tờ
+    chưa gán, kèm 'to': [tờ]], 'ngoai': {'to': [...], 'thon': [chỉ thôn có thửa]}}."""
     thon_cua = {}
     for th, ds in to_thon.items():
         for t in ds:
             thon_cua.setdefault(config.chuan_to(t), th)
-    acc = {}
-    for ma in set(thua_b1) | set(thua_so):
-        to = config.chuan_to(ma.split('_', 1)[0]) if '_' in ma else config.chuan_to(ma)
+
+    def to_cua(ma):
+        return config.chuan_to(ma.split('_', 1)[0]) if '_' in ma else config.chuan_to(ma)
+    acc, ngoai = {}, {}
+    for ma, b in thua_b1.items():
+        to = to_cua(ma)
         r = acc.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0,
                                 'da_nop_don': 0, 'con_ho_so': 0})
-        b, s = thua_b1.get(ma), thua_so.get(ma) or {}
+        s = thua_so.get(ma) or {}
         r['so_thua'] += 1
-        co_chu = b['quy'] if b else True
-        r['con_quy_chu'] += bool(b and b['can'] and not b['quy'])
+        r['con_quy_chu'] += bool(b['can'] and not b['quy'])
         r['da_thu_gcn'] += bool(s.get('gcn'))
         r['da_nop_don'] += bool(s.get('don'))
-        r['con_ho_so'] += bool(co_chu and not s.get('gcn') and not s.get('don'))
-    to_rows = sorted(acc.values(), key=lambda r: _so_to(r['to']) + (r['to'],))
-    thon_rows = []
-    for th in list(dict.fromkeys(list(thon) + list(to_thon))) + ['']:
-        ds = [r for r in to_rows if r['thon'] == th]
-        if not ds and not th:
+        r['con_ho_so'] += bool(b['quy'] and not s.get('gcn') and not s.get('don'))
+    for ma, s in thua_so.items():
+        if ma in thua_b1:
             continue
-        thon_rows.append({'thon': th, 'to': [r['to'] for r in ds] if th == '' else list(to_thon.get(th, ())),
-                          **{k: sum(r[k] for r in ds) for k in ('so_thua', 'con_quy_chu', 'da_thu_gcn', 'da_nop_don', 'con_ho_so')}})
-    return {'to': to_rows, 'thon': thon_rows}
+        to = to_cua(ma)
+        r = ngoai.setdefault(to, {'to': to, 'thon': thon_cua.get(to, ''), 'so_thua': 0, 'da_thu_gcn': 0, 'da_nop_don': 0})
+        r['so_thua'] += 1
+        r['da_thu_gcn'] += bool(s.get('gcn'))
+        r['da_nop_don'] += bool(s.get('don'))
+
+    def sap(d):
+        return sorted(d.values(), key=lambda r: _so_to(r['to']) + (r['to'],))
+
+    def gop(to_rows, cot, moi_thon):
+        out = []
+        for th in list(dict.fromkeys(list(thon) + list(to_thon))) + ['']:
+            ds = [r for r in to_rows if r['thon'] == th]
+            if not ds and (not th or not moi_thon):
+                continue
+            out.append({'thon': th, 'to': [r['to'] for r in ds] if th == '' else list(to_thon.get(th, ())),
+                        **{k: sum(r[k] for r in ds) for k in cot}})
+        return out
+    to_rows, ngoai_rows = sap(acc), sap(ngoai)
+    return {'to': to_rows, 'thon': gop(to_rows, ('so_thua', 'con_quy_chu', 'da_thu_gcn', 'da_nop_don', 'con_ho_so'), True),
+            'ngoai': {'to': ngoai_rows, 'thon': gop(ngoai_rows, ('so_thua', 'da_thu_gcn', 'da_nop_don'), False)}}
 
 
 def _thua_buoc1(log):

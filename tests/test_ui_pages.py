@@ -907,7 +907,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert next(m.delta for m in at.metric if m.label == 'Thửa Bước 1') == 'còn 40 cần quy chủ'   # 09/11/2026: tính cả UBND
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
     assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
-    bang_thon = str(at.dataframe[4].value)
+    bang_thon = str(at.dataframe[5].value)
     assert 'An Đức' in bang_thon and 'Chợ Sa' in bang_thon and 'Tứ Sơn' in bang_thon
     viec = [m.value for m in at.markdown if m.value.startswith('- **')]
     assert len(viec) == 3 and all('.py' not in v and 'python' not in v for v in viec)
@@ -920,11 +920,12 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     # theo thôn và tờ bản đồ (09/11/2026): bảng thôn (tờ gán ở thon.json), ô chọn thôn lọc bảng tờ
     th = at.dataframe[2].value
     assert th['Thôn'].tolist() == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and th['Tờ bản đồ'].tolist() == ['1, 3', '2', '', '4-6']
-    assert list(th.iloc[0][['Thửa', 'Còn quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [31, 8, 1, 1, 21]
+    assert list(th.iloc[0][['Thửa', 'Còn quy chủ', 'Đã thu GCN', 'Đã nộp đơn ĐKĐĐ', 'Còn thu hồ sơ / đơn']]) == [30, 8, 0, 1, 21]
     assert at.dataframe[3].value['Tờ'].tolist() == ['1', '2', '3', '4', '5', '6']
     at.selectbox(key='td_thon_to').set_value('An Đức').run()
     assert not at.exception and at.dataframe[3].value['Tờ'].tolist() == ['1', '3']
     at.selectbox(key='td_thon_to').set_value('(tất cả)').run()
+    assert at.dataframe[4].value['Tờ'].tolist() == ['1'] and at.dataframe[4].value['Thửa'].tolist() == [1]   # HỒ SƠ OCR: bảng riêng
     # bảng Phân loại Bước 1 (09/11/2026): các nhóm + Tổng, cột ngang có chủ / đã quy chủ / còn quy chủ
     pl = at.dataframe[1].value
     assert list(pl['Nhóm']) == ['Đất ở', 'Đất nông nghiệp', 'Đất UBND', 'Đất khác', 'Tổng']

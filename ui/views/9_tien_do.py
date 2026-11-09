@@ -184,9 +184,17 @@ if tt:
     dong_to = [r for r in tt['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
     st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], **_cot_tt(r)} for r in dong_to], hide_index=True, width='stretch',
                  height=min(420, 38 + 35 * max(1, len(dong_to))))
-    st.caption('Tờ = phần đầu Mã tờ-thửa (tờ BĐĐC 2 cấp); thửa gồm file Bước 1 và sheet HỒ SƠ OCR của sổ. Còn quy chủ: thửa cần quy chủ chưa '
+    st.caption('Tờ = phần đầu Mã tờ-thửa (tờ BĐĐC 2 cấp); thửa theo file Bước 1 (danh sách phân loại). Còn quy chủ: thửa cần quy chủ chưa '
                'có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ '
                'chưa ghi thu GCN hay nộp đơn.')
+    ng = tt['ngoai']
+    if ng['to']:                                # thửa chỉ có trong sổ (sheet HỒ SƠ OCR): bảng riêng, không cộng vào trên (09/11/2026)
+        st.markdown('###### Ngoài phân loại (sheet HỒ SƠ OCR)')
+        dong_ng = [r for r in ng['to'] if chon == '(tất cả)' or (r['thon'] or CHUA_GAN) == chon]
+        st.dataframe([{'Tờ': r['to'], 'Thôn': r['thon'], 'Thửa': r['so_thua'], 'Đã thu GCN': r['da_thu_gcn'], 'Đã nộp đơn ĐKĐĐ': r['da_nop_don']}
+                      for r in dong_ng], hide_index=True, width='stretch', height=min(300, 38 + 35 * max(1, len(dong_ng))))
+        st.caption(f'{sum(r["so_thua"] for r in ng["to"])} thửa có hồ sơ mà bảng phân loại Bước 1 không có — Bước 5 thêm vào sheet HỒ SƠ OCR của '
+                   'sổ; đếm riêng, không cộng vào tổng thửa và các nhóm phân loại.')
 
 thon = kq['thon']
 if thon:
