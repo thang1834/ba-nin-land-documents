@@ -81,11 +81,22 @@ for db, kq in ket_qua.items():                 # mốc hôm nay của từng đ�
         TD.chup_moc(kq)
         st.session_state[khoa] = True
 
+
+
+def _thua_b1(t):
+    """Ô Thửa Bước 1 (09/11/2026, người dùng chốt: tính cả UBND, kèm có chủ / cần quy chủ): "28631 — 19004 có chủ / 9627 cần quy chủ"."""
+    if not t['thua_buoc1']:
+        return 0
+    if t['b1_co_chu'] is None:
+        return t['thua_buoc1']
+    return f'{t["thua_buoc1"]} — {t["b1_co_chu"]} có chủ / {t["b1_can_quy_chu"]} cần quy chủ'
+
+
 st.markdown('#### Mọi địa bàn')
 if not ket_qua and not loi_db:
     st.info('Chưa có địa bàn nào trong `data/` — tạo địa bàn ở thanh bên.')
 else:
-    st.dataframe([{'Địa bàn': kq['ten'], 'Thửa Bước 1': kq['tong']['thua_buoc1'] or 0, 'Hồ sơ quét': kq['tong']['ho_so'],
+    st.dataframe([{'Địa bàn': kq['ten'], 'Thửa Bước 1': _thua_b1(kq['tong']), 'Hồ sơ quét': kq['tong']['ho_so'],
                    'Đã OCR': kq['tong']['da_ocr'], 'Dòng đã kiểm': _ty_le(kq['tong']['da_kiem'] + kq['tong']['loai_bo'], kq['tong']['dong']),
                    'Thôn có báo cáo': f'{kq["tong"]["thon_co_bao_cao"]}/{kq["tong"]["so_thon"]}',
                    'Đã thu GCN (sổ)': _ty_le(kq['tong']['da_thu_gcn'] or 0, kq['tong']['so_thua'] or 0) if kq['so'] else 'chưa có sổ',
@@ -105,14 +116,21 @@ t = kq['tong']
 if not kq['co_du_lieu']:
     st.info('Địa bàn chưa có kết quả bước nào — chạy Bước 1 ở trang Chạy bước Excel hoặc Bước 4 ở trang Chạy bước OCR rồi quay lại.')
     st.stop()
-m = st.columns(5)
-m[0].metric('Hồ sơ quét', t['ho_so'], help='Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/')
-m[1].metric('Đã OCR', t['da_ocr'], delta=f'còn {t["ho_so"] - t["da_ocr"]}' if t['ho_so'] > t['da_ocr'] else None, delta_color='inverse',
+m = st.columns(6)
+# Thửa Bước 1 (09/11/2026, người dùng chốt): tổng kể cả UBND; có chủ (Đất ở + NN có chủ) = đã xử lý, đi tiếp luồng scan GCN / đơn ĐKĐĐ;
+# cần quy chủ = Ở / NN chưa có chủ + UBND + Đất khác (tien_do._thua_buoc1)
+m[0].metric('Thửa Bước 1', t['thua_buoc1'] or '—',
+            delta=f'còn {t["b1_can_quy_chu"]} cần quy chủ' if t['b1_can_quy_chu'] else None, delta_color='inverse',
+            help='Thửa trong kết quả Bước 1, kể cả thửa UBND'
+            + (f': {t["b1_co_chu"]} có chủ (đã xử lý — đi tiếp luồng scan GCN / đơn ĐKĐĐ), {t["b1_can_quy_chu"]} cần quy chủ (đất ở / nông '
+               'nghiệp chưa có chủ + UBND + đất khác)' if t['b1_co_chu'] is not None else ''))
+m[1].metric('Hồ sơ quét', t['ho_so'], help='Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/')
+m[2].metric('Đã OCR', t['da_ocr'], delta=f'còn {t["ho_so"] - t["da_ocr"]}' if t['ho_so'] > t['da_ocr'] else None, delta_color='inverse',
             help='Hồ sơ đã có kết quả Bước 4 (tong_ket.json của phiên thôn)')
-m[2].metric('Dòng đã kiểm', f'{t["da_kiem"] + t["loai_bo"]}/{t["dong"]}', delta=f'còn {t["chua_kiem"]}' if t['chua_kiem'] else None,
+m[3].metric('Dòng đã kiểm', f'{t["da_kiem"] + t["loai_bo"]}/{t["dong"]}', delta=f'còn {t["chua_kiem"]}' if t['chua_kiem'] else None,
             delta_color='inverse', help='Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát')
-m[3].metric('Báo cáo Bước 5', t['so_bao_cao'], help=f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo')
-m[4].metric('Đã thu GCN (sổ)', t['da_thu_gcn'] if kq['so'] else '—',
+m[4].metric('Báo cáo Bước 5', t['so_bao_cao'], help=f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo')
+m[5].metric('Đã thu GCN (sổ)', t['da_thu_gcn'] if kq['so'] else '—',
             delta=f'+{t["ngoai_da_thu_gcn"]} ngoài phân loại' if kq['so'] and t['ngoai_da_thu_gcn'] else None, delta_color='off',
             help='Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu)'
             + (f'; sổ {t["so_thua"]} thửa, {t["don_da_nop"]} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh '

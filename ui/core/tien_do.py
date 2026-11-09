@@ -170,9 +170,26 @@ def _don_vi_cua_phien(ma, tk, m):
     return ma
 
 
+def _thua_buoc1(log):
+    """Thửa Bước 1 của một phiên từ phan_loai.json (người dùng chốt 09/11/2026: tính CẢ thửa UBND — trước chỉ `ket_qua.tong_hop`, là số
+    sau khi tách UBND, Cẩm Lý 21 517 thay vì 28 631): 'so_thua' = tong_hop + ubnd; 'co_chu' = Đất ở + Đất nông nghiệp có chủ
+    (`buoc.phan_loai`; đã xử lý — đi tiếp luồng scan GCN / đơn ĐKĐĐ); 'can_quy_chu' = phần còn lại (Ở / NN chưa có chủ + UBND + Đất khác);
+    log cũ không có `buoc.phan_loai` → hai số sau None."""
+    kq = log.get('ket_qua') if isinstance(log.get('ket_qua'), dict) else {}
+    tong, ubnd = kq.get('tong_hop'), kq.get('ubnd')
+    if not isinstance(tong, int):
+        return {'so_thua': None, 'co_chu': None, 'can_quy_chu': None}
+    so_thua = tong + (ubnd if isinstance(ubnd, int) else 0)
+    pl = (log.get('buoc') or {}).get('phan_loai') if isinstance(log.get('buoc'), dict) else None
+    if not isinstance(pl, dict):
+        return {'so_thua': so_thua, 'co_chu': None, 'can_quy_chu': None}
+    co_chu = sum(int((pl.get(l) or {}).get('co_chu') or 0) for l in ('Đất ở', 'Đất nông nghiệp'))
+    return {'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu}
+
+
 def cac_phien(dd):
     """Mọi phiên trong dot/ của địa bàn có Bước 1 hoặc Bước 4: [{'ma', 'loai' ('phan_loai' | 'ocr' | 'ddk'), 'don_vi', 'ho_so', 'dang_chay',
-    'lan_chay' [(datetime, hồ sơ mới)], 'ocr_luc', 'ra_soat' {...} | None, 'ra_soat_luc', 'bao_cao' [...], 'phan_loai' {'luc', 'so_thua'} | None}]."""
+    'lan_chay' [(datetime, hồ sơ mới)], 'ocr_luc', 'ra_soat' {...} | None, 'ra_soat_luc', 'bao_cao' [...], 'phan_loai' {'luc', 'so_thua', 'co_chu', 'can_quy_chu'} | None}]."""
     out = []
     for d in _thu_muc_con(dd['DOT_DIR']) if dd.get('DOT_DIR') else []:
         try:
@@ -184,10 +201,9 @@ def cac_phien(dd):
         f1 = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
         if f1.is_file():
             log = _json(td['PHAN_LOAI'] / 'phan_loai.json')
-            tong = (log.get('ket_qua') or {}).get('tong_hop') if isinstance(log.get('ket_qua'), dict) else None
             p['loai'] = 'phan_loai'
             p['don_vi'] = config.nfc(str(log.get('tdp') or ''))
-            p['phan_loai'] = {'luc': _gio(log.get('thoi_gian')) or _mtime(f1), 'so_thua': tong if isinstance(tong, int) else None}
+            p['phan_loai'] = {'luc': _gio(log.get('thoi_gian')) or _mtime(f1), **_thua_buoc1(log)}
         if td['MANIFEST'].is_file() or td['TONG_KET'].is_file() or td['HO_SO'].is_dir():
             tk, m = _json(td['TONG_KET']), _json(td['MANIFEST'])
             p['loai'] = 'ddk' if d.name.startswith(config.PHIEN_DDK_TIEN_TO) else 'ocr'
@@ -287,7 +303,10 @@ def tinh(dia_ban, root=None):
     so = dem_so_theo_doi(dd['THEO_DOI_PATH'])
     gom = _bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     pl = [p['phan_loai'] for p in phien if p['phan_loai']]
-    tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None, 'ho_so': sum(t['ho_so'] for t in thon),
+    tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
+            'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
+            'b1_can_quy_chu': sum(x['can_quy_chu'] or 0 for x in pl) if any(x['can_quy_chu'] is not None for x in pl) else None,
+            'ho_so': sum(t['ho_so'] for t in thon),
             'da_ocr': sum(t['da_ocr'] for t in thon), 'dong': sum(t['dong'] for t in thon), 'da_kiem': sum(t['da_kiem'] for t in thon),
             'chua_kiem': sum(t['chua_kiem'] for t in thon), 'loai_bo': sum(t['loai_bo'] for t in thon),
             'so_bao_cao': sum(t['so_bao_cao'] for t in thon) + len(gom),

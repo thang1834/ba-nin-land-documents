@@ -900,10 +900,11 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     at = _run('9_tien_do.py')
     bang_db = at.dataframe[0].value.iloc[0]                  # str(DataFrame) cắt bớt cột: đọc từng ô
     # thửa Bước 1; Đã thu GCN / sổ chỉ tính sheet THEO DÕI (danh sách phân loại ban đầu), sheet HỒ SƠ OCR tách cột riêng (07/11/2026)
-    assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == 100 and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
+    assert bang_db['Địa bàn'] == 't › p' and bang_db['Thửa Bước 1'] == '110 — 70 có chủ / 40 cần quy chủ' and bang_db['Đã thu GCN (sổ)'] == '1/3 (33 %)'
     assert bang_db['Ngoài phân loại (HỒ SƠ OCR)'] == '1 thửa, 1 đã thu GCN' and bang_db['Dòng đã kiểm'] == '5/7 (71 %)'
-    assert [(m.label, m.value) for m in at.metric] == [('Hồ sơ quét', '6'), ('Đã OCR', '6'), ('Dòng đã kiểm', '5/7'),
-                                                        ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
+    assert [(m.label, m.value) for m in at.metric] == [('Thửa Bước 1', '110'), ('Hồ sơ quét', '6'), ('Đã OCR', '6'),
+                                                        ('Dòng đã kiểm', '5/7'), ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
+    assert next(m.delta for m in at.metric if m.label == 'Thửa Bước 1') == 'còn 40 cần quy chủ'   # 09/11/2026: tính cả UBND
     assert next(m.delta for m in at.metric if m.label == 'Dòng đã kiểm') == 'còn 2'
     assert next(m.delta for m in at.metric if m.label == 'Đã thu GCN (sổ)') == '+1 ngoài phân loại'
     bang_thon = str(at.dataframe[1].value)
@@ -914,7 +915,7 @@ def test_trang_tien_do_so_lieu_bieu_do_va_moc(dia_ban_tam, tmp_path):
     assert any(e.label == 'Các phiên của địa bàn' for e in at.expander)
     tieu_de = [m.value for m in at.markdown if m.value.startswith('**')]
     assert tieu_de[:3] == ['**Hồ sơ OCR mới** — cộng dồn 7 hồ sơ', '**Lần xuất báo cáo Bước 5** — cộng dồn 2 lần',
-                           '**Thửa phân loại Bước 1** — cộng dồn 100 thửa']
+                           '**Thửa phân loại Bước 1** — cộng dồn 110 thửa']
     assert len(at.get('vega_lite_chart')) == 2 + 3 * 2 and at.segmented_control(key='td_ky').value == 'tuan'
     assert any(c.value.startswith('Mới có một mốc') and 'dòng đã kiểm 4' in c.value for c in at.caption)
     moc = TD.doc_moc(dd)
