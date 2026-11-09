@@ -1417,6 +1417,30 @@ final class AppModel: ObservableObject {
             return
         }
         guard let batch = currentBatch else { return }
+        exportBatch(batch)
+    }
+
+    /// Lô đang làm có hồ sơ trong ngày đang chọn, khi ngày ấy gom từ hai nguồn trở lên: nút Xuất cho xuất riêng từng lô
+    /// thay vì cả ngày. Ngày chỉ có một nguồn thì rỗng, vì xuất ngày đã chính là xuất lô đó.
+    var exportableLots: [Batch] {
+        guard let day = selectedDay, day.sources.count > 1 else { return [] }
+        return day.sources.compactMap { source in
+            guard case .batch(let id) = source.id else { return nil }
+            return batches.first { $0.id == id && !$0.cases.isEmpty }
+        }
+    }
+
+    /// Xuất riêng một lô của ngày đang chọn: thư mục và ZIP mang tên lô, các bước kiểm như xuất lô thường.
+    func exportLot(_ id: UUID) {
+        guard !isImporting, !isExporting, let batch = batches.first(where: { $0.id == id }) else { return }
+        guard !uploadInProgress else {
+            alert = AppAlert(title: "Đang tải lên Drive", message: "Hãy chờ tải xong rồi xuất lại.")
+            return
+        }
+        exportBatch(batch)
+    }
+
+    private func exportBatch(_ batch: Batch) {
         let check = BatchExporter.check(batch)
         guard check.canExport else {
             showBlockedBatch(batch, check: check, title: "Chưa xuất được lô \(batch.name)")

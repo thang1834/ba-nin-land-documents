@@ -269,13 +269,38 @@ struct MainActions: View {
         .id(folders.map { "\($0.id)\n\($0.name)" } + [current ?? ""])
     }
 
+    /// Ngày gom từ hai nguồn trở lên: bấm là xuất cả ngày như cũ, mũi tên để xuất riêng một lô (thư mục và ZIP mang tên
+    /// lô ấy). Ngày một lô thì vẫn là nút thường, vì xuất ngày đã là xuất lô đó.
+    @ViewBuilder private var exportAction: some View {
+        let title = model.selectedDay == nil ? "Xuất lô" : "Xuất ngày"
+        let lots = model.exportableLots
+        if lots.isEmpty {
+            action(title, "square.and.arrow.up") { model.exportCurrent() }
+        } else {
+            Menu {
+                Button("Cả ngày \(model.selectedDay?.title ?? "")") { model.exportCurrent() }
+                Divider()
+                ForEach(lots) { lot in
+                    Button("Chỉ lô \(lot.name) · \(lot.cases.count) hồ sơ") { model.exportLot(lot.id) }
+                }
+            } label: {
+                Label(title, systemImage: "square.and.arrow.up")
+            } primaryAction: {
+                model.exportCurrent()
+            }
+            .help(title)
+            // Nút tách đôi dựng menu ở lần mở đầu rồi giữ nguyên: danh sách lô đổi thì dựng nút mới.
+            .id(lots.map { "\($0.id)\n\($0.name)\n\($0.cases.count)" })
+        }
+    }
+
     var body: some View {
         Group {
             action("Lô mới", "plus") { model.newBatch() }
             action("Mở lô", "folder") { model.showOpenPanel() }
             action("Nhập dữ liệu cũ", "tray.and.arrow.down") { model.showImportPanel() }
                 .disabled(model.isImporting || model.updateInProgress)
-            action(model.selectedDay == nil ? "Xuất lô" : "Xuất ngày", "square.and.arrow.up") { model.exportCurrent() }
+            exportAction
                 .disabled((model.currentBatch == nil && model.selectedDay == nil) || !model.multipleRows.isEmpty || model.isExporting || model.isImporting || drive.isUploading)
             uploadAction
                 .disabled(model.currentBatch == nil || !model.multipleRows.isEmpty || drive.isUploading || model.isExporting)

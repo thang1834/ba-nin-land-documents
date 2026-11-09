@@ -188,6 +188,8 @@ Chọn ngày ở thanh bên, rồi nhấn **Xuất ngày** ở góc trên bên p
 06.11.26.zip
 ```
 
+**Chọn lô muốn xuất (từ 1.0.61):** ngày có từ hai lô trở lên thì nút Xuất có thêm mũi tên. Bấm nút vẫn xuất cả ngày như trên; bấm mũi tên để chọn **Chỉ lô …** và xuất riêng lô đó: thư mục và ZIP mang tên lô (ví dụ `06.11.26-2/` và `06.11.26-2.zip`), chỉ lô đó được kiểm tên và đánh dấu đã xuất, hồ sơ chưa xong ở lô khác cùng ngày không chặn. Lô chưa có hồ sơ không hiện trong danh sách.
+
 Bản xuất gồm hồ sơ của mọi lô còn hồ sơ trong ngày, cùng PDF đã nhập hoặc đã mở của ngày đó. Ngày chỉ có PDF đã nhập cũng xuất được. Lô trống được bỏ qua, ngày khác không vào bản xuất. Hai PDF cùng tên khác nội dung đều được giữ, file sau có thêm ` (bản 2)`. Lô không ghi ngày vẫn xuất riêng bằng **Xuất lô**. Tải lên Drive vẫn gửi riêng từng lô.
 
 Nếu một lô trong ngày còn hồ sơ cần sửa, app không xuất và mở đúng hồ sơ đó. Lỗi giữa chừng không ảnh hưởng bản xuất trước, sửa xong chỉ cần chọn lại **Xuất ngày**.
