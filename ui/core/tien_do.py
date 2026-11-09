@@ -170,6 +170,98 @@ def _don_vi_cua_phien(ma, tk, m):
     return ma
 
 
+# Phân loại Bước 1 chi tiết (09/11/2026, người dùng yêu cầu bảng / biểu đồ đủ các nhóm): nhóm → (sheet có chủ, sheet cần quy chủ) của
+# PHAN_LOAI_DAT.xlsx. Cần quy chủ = đất ở / NN chưa có chủ + UBND (UBND + đất của dân) + đất khác. Đã quy chủ = thửa trong sheet cần quy
+# chủ đã có tên ở "Thông tin chủ" hoặc "Tên chủ" (quy chủ trên trang Bản đồ, kể cả còn trong nhật ký chưa ghi file) — thửa giữ nguyên
+# sheet, không chuyển sang sheet có chủ (người dùng chốt).
+NHOM_B1 = (('Đất ở', 'Đất ở - Có chủ', 'Đất ở - Chưa có chủ'), ('Đất nông nghiệp', 'NN - Có chủ', 'NN - Chưa có chủ'),
+           ('Đất UBND', None, 'Đất UBND'), ('Đất khác', None, 'Đất khác'))
+KHONG_CHU = {'', '#n/a', 'vắng chủ', 'nan', 'none'}       # ô chủ coi như trống (cách Bước 1 đánh dấu chưa có chủ)
+
+
+def _co_ten(v):
+    return config.nfc(str(v if v is not None else '')).strip().casefold() not in KHONG_CHU
+
+
+def _dem_sheet(wb, ten, nhat_ky):
+    """Một sheet của file Bước 1 (tiêu đề ở dòng 2) → (số thửa, số thửa đã có tên chủ); không có sheet → (0, 0)."""
+    if ten not in wb.sheetnames:
+        return 0, 0
+    rows = wb[ten].iter_rows(values_only=True)
+    next(rows, None)
+    hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
+    vt = {c: hdr.index(c) for c in ('Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ') if c in hdr}
+    if 'Mã tờ-thửa' not in vt:
+        return 0, 0
+
+    def o(r, c):
+        j = vt.get(c)
+        return None if j is None or j >= len(r) else r[j]
+    n = co = 0
+    for r in rows:
+        ma = o(r, 'Mã tờ-thửa')
+        if ma in (None, ''):
+            continue
+        n += 1
+        ten_chu = (nhat_ky.get(config.nfc(str(ma))) or {}).get('Tên chủ')      # nhật ký bản đồ mới hơn file
+        if ten_chu is None:
+            ten_chu = o(r, 'Tên chủ')
+        co += _co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ'))
+    return n, co
+
+
+def dem_phan_loai(path, nhat_ky=None):
+    """PHAN_LOAI_DAT.xlsx của một phiên Bước 1 → [{'nhom', 'so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'}] theo NHOM_B1 (sheet thiếu
+    đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ chưa ghi file. File không đọc được → None."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except (OSError, ValueError, KeyError):
+        return None
+    try:
+        out = []
+        for nhom, sh_co, sh_chua in NHOM_B1:
+            co = _dem_sheet(wb, sh_co, nhat_ky or {})[0] if sh_co else 0
+            can, da = _dem_sheet(wb, sh_chua, nhat_ky or {})
+            out.append({'nhom': nhom, 'so_thua': co + can, 'co_chu': co, 'can_quy_chu': can, 'da_quy_chu': da})
+        return out
+    finally:
+        wb.close()
+
+
+def phan_loai_dia_ban(dd, phien):
+    """Phân loại Bước 1 của địa bàn: cộng dem_phan_loai của mọi phiên Bước 1 (mỗi TDP một phiên) → {'nhom': [...], 'tong': {...}} hay None
+    khi không phiên nào đọc được. Nhật ký quy chủ ban_do/nhat_ky_quy_chu.xlsx (chế độ máy) phủ lên."""
+    try:
+        import quy_chu
+        nhat_ky = quy_chu.moi_nhat(quy_chu.doc_nhat_ky(dd['BAN_DO_NHAT_KY']))
+    except (OSError, ValueError, KeyError, ImportError):
+        nhat_ky = {}
+    gop = None
+    for p in phien:
+        if not p['phan_loai']:
+            continue
+        try:
+            td = config.thu_muc_dot(p['ma'], dd['DOT_DIR'])
+        except ValueError:
+            continue
+        ds = dem_phan_loai(td['PHAN_LOAI'] / config.PHAN_LOAI_FILE, nhat_ky)
+        if ds is None:
+            continue
+        if gop is None:
+            gop = ds
+        else:
+            for a, b in zip(gop, ds):
+                for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'):
+                    a[k] += b[k]
+    if gop is None:
+        return None
+    tong = {k: sum(r[k] for r in gop) for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu')}
+    return {'nhom': gop, 'tong': tong}
+
+
 def _thua_buoc1(log):
     """Thửa Bước 1 của một phiên từ phan_loai.json (người dùng chốt 09/11/2026: tính CẢ thửa UBND — trước chỉ `ket_qua.tong_hop`, là số
     sau khi tách UBND, Cẩm Lý 21 517 thay vì 28 631): 'so_thua' = tong_hop + ubnd; 'co_chu' = Đất ở + Đất nông nghiệp có chủ
@@ -295,15 +387,17 @@ def theo_thon(dd, phien=None):
 
 def tinh(dia_ban, root=None):
     """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
-    [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các
-    nguồn), 'co_du_lieu' bool}."""
+    [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'phan_loai' (phan_loai_dia_ban | None — các nhóm Bước 1 và đã quy chủ, 09/11/2026),
+    'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các nguồn), 'co_du_lieu' bool}."""
     dd = duong_dan(dia_ban, root)
     phien = cac_phien(dd)
     thon = theo_thon(dd, phien)
     so = dem_so_theo_doi(dd['THEO_DOI_PATH'])
     gom = _bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     pl = [p['phan_loai'] for p in phien if p['phan_loai']]
+    chi_tiet = phan_loai_dia_ban(dd, phien)
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
+            'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
             'b1_can_quy_chu': sum(x['can_quy_chu'] or 0 for x in pl) if any(x['can_quy_chu'] is not None for x in pl) else None,
             'ho_so': sum(t['ho_so'] for t in thon),
@@ -320,7 +414,7 @@ def tinh(dia_ban, root=None):
           [b['luc'] for t in thon for b in ([t['bao_cao']] if t['bao_cao'] else [])] + [b['luc'] for b in gom] + ([so['luc']] if so else [])
     moc = [m for m in moc if m]
     return {'dia_ban': dd['DIA_BAN'], 'ten': ' › '.join(config.ten_co_dau(dd['DIA_BAN'], root=root or config.DATA_ROOT)), 'phien': phien,
-            'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
+            'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'phan_loai': chi_tiet, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
             'co_du_lieu': bool(phien or so or thon)}
 
 
@@ -412,7 +506,7 @@ def chup_moc(kq, root=None, hom_nay=None):
     t = kq['tong']
     d = {'luc': datetime.now().isoformat(timespec='seconds'),
          'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua',
-                                    'ngoai_so_thua', 'ngoai_da_thu_gcn')},
+                                    'ngoai_so_thua', 'ngoai_da_thu_gcn', 'b1_da_quy_chu')},
          'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
     try:
         tm.mkdir(parents=True, exist_ok=True)
@@ -438,7 +532,7 @@ def doc_moc(dd):
 
 
 CHI_SO_MOC = (('da_kiem', 'Dòng đã kiểm'), ('da_thu_gcn', 'Thửa đã thu GCN (sổ)'), ('don_da_nop', 'Thửa đã nộp đơn ĐKĐĐ (sổ)'),
-              ('da_ocr', 'Hồ sơ đã OCR'))
+              ('da_ocr', 'Hồ sơ đã OCR'), ('b1_da_quy_chu', 'Thửa đã quy chủ (Bước 1)'))
 
 
 def chuoi_moc(moc, ky):
