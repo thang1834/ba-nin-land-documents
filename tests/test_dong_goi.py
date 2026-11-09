@@ -202,7 +202,11 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     cmd gọi powershell đọc lại chính file: dòng đầu '<# :' mở chú thích khối PowerShell, phần cmd kết thúc 'exit /b' rồi '#>' đóng —
     phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501. Tham số
     `khay` (09/11/2026): vào thẳng chế độ khay không menu — shortcut Khởi động cùng Windows trong shell:startup gọi qua
-    conhost --headless, đường dẫn .bat bao ngoặc kép; mục menu khay bật / tắt, file đánh dấu đã tắt trong data/_he_thong/."""
+    conhost --headless, đường dẫn .bat bao ngoặc kép; mục menu khay bật / tắt, file đánh dấu đã tắt trong data/_he_thong/.
+    Máy chủ tiếp nhận (09/11/2026): cả hai chế độ chạy kèm scripts/may_chu_tiep_nhan.py cổng config.MAY_CHU_CONG, nhật ký
+    tiep_nhan.log; khay tắt nó cùng Streamlit ($proc_tn trong taskkill); mo_cong_tiep_nhan.ps1 (tường lửa) vào gói Windows."""
+    import re
+    import config
     b = (ROOT / 'chay_giao_dien.bat').read_bytes()
     assert not b.startswith(b'\xef\xbb\xbf') and b.startswith(b'<# :') and b'\r\n' in b
     t = b.decode('utf-8')
@@ -219,6 +223,13 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     lenh = [ln for ln in t.splitlines() if not ln.startswith(('rem ', '#', '    #'))]
     assert '--server.headless true' in cmd and not any('--server.headless false' in ln for ln in lenh)    # false: streamlit hỏi email
     assert 'NotifyIcon' in ps and ps.count('--server.port 8501') == 1 and '$env:GTDD_PY' in ps
+    assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
+    assert str(config.MAY_CHU_CONG) in t and f'http://127.0.0.1:{config.MAY_CHU_CONG}' in ps and '/api/suc-khoe' in ps
+    assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
+    assert "Items.Add('Mở nhật ký tiếp nhận')" in ps and '$proc_tn.HasExited' in ps
+    assert 'mo_cong_tiep_nhan.ps1' in dg.CHEP and 'mo_cong_tiep_nhan.ps1' in dg.CHI_WINDOWS
+    ps1 = (ROOT / 'mo_cong_tiep_nhan.ps1').read_bytes()
+    assert not ps1.startswith(b'\xef\xbb\xbf') and str(config.MAY_CHU_CONG).encode() in ps1 and b'New-NetFirewallRule' in ps1
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='WScript.Shell / Shell.Application chỉ có trên Windows')

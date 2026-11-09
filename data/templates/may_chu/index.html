@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<title>Tiếp nhận hồ sơ</title>
+<link rel="stylesheet" href="/tinh/style.css">
+</head>
+<body>
+<header class="dau">
+  <button type="button" class="nut-phang" id="nut-ve" hidden>‹ Danh sách</button>
+  <div class="dau-chu">
+    <div id="dau-dia-ban" class="dau-dia-ban">Tiếp nhận hồ sơ</div>
+    <div id="dau-thiet-bi" class="dau-thiet-bi"></div>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- Màn 1: ghép nối bằng PIN -->
+  <section id="man-ghep-noi" class="man" hidden>
+    <h1>Ghép nối với máy chủ</h1>
+    <p class="mo">Nhập mã PIN 6 số đang hiện trên màn hình máy tính, hoặc quét mã QR để điền sẵn.</p>
+    <form id="form-ghep-noi" autocomplete="off" novalidate>
+      <label class="o">
+        <span>Mã PIN</span>
+        <input id="o-pin" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+               autocomplete="one-time-code" placeholder="6 chữ số" class="o-pin" required>
+      </label>
+      <label class="o">
+        <span>Tên thiết bị</span>
+        <input id="o-ten" name="ten" maxlength="60" placeholder="Điện thoại của …" required>
+      </label>
+      <p id="loi-ghep-noi" class="loi" role="alert" hidden></p>
+      <button type="submit" class="nut nut-chinh" id="nut-ghep-noi">Ghép nối</button>
+    </form>
+  </section>
+
+  <!-- Màn 2: chọn thôn, hồ sơ hôm nay -->
+  <section id="man-chinh" class="man" hidden>
+    <label class="o">
+      <span>Thôn</span>
+      <select id="chon-thon"></select>
+    </label>
+    <p id="loi-thon" class="loi" hidden></p>
+    <button type="button" class="nut nut-chinh" id="nut-ho-so-moi">＋ Hồ sơ mới</button>
+    <h2 class="tieu-de-nho">Hồ sơ hôm nay</h2>
+    <ul id="ds-ho-so" class="ds"></ul>
+    <p id="trong-ho-so" class="mo" hidden>Chưa có hồ sơ nào hôm nay trên máy này.</p>
+  </section>
+
+  <!-- Màn 3: một hồ sơ -->
+  <section id="man-ho-so" class="man" hidden>
+    <div class="the-ma">
+      <div class="nhan-nho">Mã hồ sơ <span id="trang-thai-ho-so" class="vien"></span></div>
+      <div id="dong-ma" class="dong-ma"></div>
+      <div id="ma-goi-y" class="mo" hidden></div>
+      <form id="form-sua-ma" class="hang" autocomplete="off" hidden>
+        <input id="o-ma" maxlength="40" autocapitalize="characters" placeholder="Ví dụ: AA 00118474">
+        <button type="submit" class="nut nut-chinh nut-gon">Lưu</button>
+        <button type="button" class="nut nut-gon" id="nut-thoi-sua">Thôi</button>
+      </form>
+      <p id="loi-ma" class="loi" hidden></p>
+      <p id="canh-bao-ma" class="mo canh-bao" hidden></p>
+    </div>
+
+    <section class="nhom" data-nhom="GCN">
+      <div class="nhom-dau"><h2>Chụp GCN</h2><span class="dem" data-dem="GCN"></span></div>
+      <div class="hang hang-chup">
+        <button type="button" class="nut nut-chinh" data-chup="GCN">Chụp</button>
+        <button type="button" class="nut" data-album="GCN">Album</button>
+      </div>
+      <div class="luoi" data-luoi="GCN"></div>
+    </section>
+
+    <section class="nhom" data-nhom="GT">
+      <div class="nhom-dau"><h2>Chụp GT</h2><span class="dem" data-dem="GT"></span></div>
+      <div class="hang hang-chup">
+        <button type="button" class="nut nut-chinh" data-chup="GT">Chụp</button>
+        <button type="button" class="nut" data-album="GT">Album</button>
+      </div>
+      <div class="luoi" data-luoi="GT"></div>
+    </section>
+
+    <div class="hanh-dong">
+      <button type="button" class="nut nut-chinh" id="nut-hoan-tat">Hoàn tất</button>
+      <button type="button" class="nut nut-nguy" id="nut-huy">Hủy hồ sơ</button>
+    </div>
+    <p id="chi-doc" class="mo" hidden>Hồ sơ đã hoàn tất, chỉ xem lại được.</p>
+
+    <input type="file" id="tep-chup-GCN" accept="image/jpeg,image/png" capture="environment" hidden>
+    <input type="file" id="tep-album-GCN" accept="image/jpeg,image/png" multiple hidden>
+    <input type="file" id="tep-chup-GT" accept="image/jpeg,image/png" capture="environment" hidden>
+    <input type="file" id="tep-album-GT" accept="image/jpeg,image/png" multiple hidden>
+  </section>
+
+</main>
+
+<div id="thong-bao" class="thong-bao" role="status" hidden></div>
+<script type="module" src="/tinh/app.js"></script>
+</body>
+</html>

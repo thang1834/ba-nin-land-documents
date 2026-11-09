@@ -1,0 +1,195 @@
+"""API máy chủ tiếp nhận (scripts/may_chu/ung_dung.py, thiet_bi.py) qua TestClient — không mở cổng, RapidOCR giả."""
+
+import io
+import json
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from may_chu import kho_tam, ung_dung
+from may_chu import goi_y_ma as G
+from ocr import ingest
+
+H = {'X-GTDD': '1'}
+
+
+def anh(mau='white', size=(1600, 1200), dinh_dang='JPEG'):
+    ra = io.BytesIO()
+    Image.new('RGB', size, mau).save(ra, dinh_dang)
+    return ra.getvalue()
+
+
+@pytest.fixture
+def may_chu(dia_ban_tam, monkeypatch):
+    cfg = dia_ban_tam
+    cfg.luu_thon(['An Đức', 'Chợ Sa'])
+    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)                       # cau_hinh.json của cây tạm: máy chủ đọc địa bàn từ đó
+    monkeypatch.setattr(G, 'goi_y_ma', lambda jpeg, luong=2, dong=None: ('AA 00118474', False, ['AA 00118474']))
+    app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='192.168.1.9', root_mau=cfg.PROJECT_ROOT)
+    return app
+
+
+@pytest.fixture
+def dien_thoai(may_chu):
+    """Client đã ghép nối (cookie) + client quản trị cục bộ."""
+    qt = TestClient(may_chu, client=('127.0.0.1', 5000))
+    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    dt = TestClient(may_chu, client=('192.168.1.23', 5001))
+    r = dt.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Thắng'}, headers=H)
+    assert r.status_code == 200 and r.json()['thiet_bi']['ten'] == 'Máy Thắng' and ung_dung.COOKIE in dt.cookies
+    return dt, qt
+
+
+def _tao(dt, thon='An Đức'):
+    r = dt.post('/api/ho-so', json={'thon': thon}, headers=H)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _trang(dt, hid, loai, op, mau='white', du_lieu=None, thay=None):
+    data = {'loai': loai, 'op': op}
+    if thay:
+        data['thay'] = thay
+    return dt.post(f'/api/ho-so/{hid}/trang', files={'anh': ('a.jpg', du_lieu or anh(mau), 'image/jpeg')}, data=data, headers=H)
+
+
+def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
+    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    assert qt.get('/api/suc-khoe').json()['dia_ban'] == 't/p'
+    assert qt.post('/quan-tri/pin').status_code == 403                      # thiếu X-GTDD
+    r = qt.post('/quan-tri/pin', headers=H)
+    pin, url = r.json()['pin'], r.json()['url']
+    assert len(pin) == 6 and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
+    xa = TestClient(may_chu, client=('10.0.0.5', 2))
+    assert xa.post('/quan-tri/pin', headers=H).status_code == 403            # quản trị chỉ máy này
+    assert xa.get('/api/toi').status_code == 401
+    assert xa.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'x'}, headers=H).status_code == 401
+    assert xa.post('/api/ghep-noi', json={'pin': pin, 'ten': 'x'}, headers={**H, 'Origin': 'http://khac.vn'}).status_code == 403
+    assert xa.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Điện thoại A'}, headers=H).status_code == 200
+    assert xa.post('/api/ghep-noi', json={'pin': pin, 'ten': 'lần hai'}, headers=H).status_code == 401       # PIN dùng một lần
+    assert xa.get('/api/toi').json()['thiet_bi']['ten'] == 'Điện thoại A'
+    ds = qt.get('/quan-tri/thiet-bi', headers=H).json()['thiet_bi']
+    assert [d['ten'] for d in ds] == ['Điện thoại A'] and ds[0]['con_han']
+    assert qt.delete(f'/quan-tri/thiet-bi/{ds[0]["id"]}', headers=H).status_code == 200
+    assert xa.get('/api/toi').status_code == 401                              # đã thu hồi
+    # sai PIN 12 lần → 429
+    ke = TestClient(may_chu, client=('10.0.0.6', 3))
+    ke.app.state.cau_hinh.so._sai = {}
+    ung_dung.ngu_mot_chut.__globals__['time'].sleep = lambda s: None
+    for _ in range(12):
+        ke.post('/api/ghep-noi', json={'pin': '111111', 'ten': 'x'}, headers=H)
+    assert ke.post('/api/ghep-noi', json={'pin': '111111', 'ten': 'x'}, headers=H).status_code == 429
+    assert qt.get('/quan-tri/qr.png', params={'pin': pin}, headers=H).content[:8] == b'\x89PNG\r\n\x1a\n'
+
+
+def test_thon_tao_ho_so_tai_trang_idempotent_ma_tu_dong(dien_thoai, dia_ban_tam):
+    dt, qt = dien_thoai
+    assert dt.get('/api/thon').json()['thon'] == ['An Đức', 'Chợ Sa']
+    assert dt.post('/api/ho-so', json={'thon': 'Không Có'}, headers=H).status_code == 409
+    hs = _tao(dt)
+    assert hs['trang_thai'] == 'dang_chup' and hs['ma'] is None
+    r = _trang(dt, hs['id'], 'gcn', 'op-aaaaaaaaaaaa')
+    assert r.status_code == 200 and r.json()['trang']['stt'] == 1 and not r.json()['da_co']
+    r2 = _trang(dt, hs['id'], 'gcn', 'op-aaaaaaaaaaaa', mau='black')          # gửi lại cùng op
+    assert r2.json()['da_co'] and r2.json()['trang']['id'] == r.json()['trang']['id']
+    assert _trang(dt, hs['id'], 'gt', 'op-bbbbbbbbbbbb').status_code == 200
+    assert _trang(dt, hs['id'], 'gt', 'ngan').status_code == 422
+    assert _trang(dt, hs['id'], 'gcn', 'op-cccccccccccc', du_lieu=b'\x00\x00\x00\x18ftypheic' + b'\x00' * 40).status_code == 415
+    assert _trang(dt, hs['id'], 'gcn', 'op-dddddddddddd', du_lieu=b'hong').status_code == 422
+    chi_tiet = dt.get(f'/api/ho-so/{hs["id"]}').json()
+    assert chi_tiet['ma'] == 'AA 00118474' and chi_tiet['can_kiem'] is False and chi_tiet['ma_nguon'] == 'rapidocr'
+    assert chi_tiet['so_trang'] == {'GCN': 1, 'GT': 1} and [t['loai'] for t in chi_tiet['trang']] == ['GCN', 'GT']
+    tid = chi_tiet['trang'][0]['id']
+    r = dt.get(f'/api/ho-so/{hs["id"]}/trang/{tid}/thu-nho')
+    assert r.status_code == 200 and r.headers['content-type'] == 'image/jpeg' and r.headers['cache-control'] == 'no-store'
+    d = dia_ban_tam.TIEP_NHAN_DIR / date.today().isoformat() / hs['id']
+    assert sorted(p.name for p in d.iterdir()) == ['GCN 1.jpg', 'GT 1.jpg', '_thu_nho', 'ho_so.json']
+    # chụp lại trang GCN 1 → thay tại chỗ
+    r = _trang(dt, hs['id'], 'gcn', 'op-eeeeeeeeeeee', mau='black', thay=tid)
+    assert r.status_code == 200 and r.json()['trang']['stt'] == 1
+    assert (d / '_xoa').exists() and len(list((d / '_xoa').iterdir())) == 1
+    # sửa mã trên điện thoại, cảnh báo trùng nếu có
+    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00118475', 'rev': 1}, headers=H)
+    assert r.status_code == 409                                              # rev cũ
+    rev = dt.get(f'/api/ho-so/{hs["id"]}').json()['rev']
+    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00118475', 'rev': rev}, headers=H)
+    assert r.status_code == 200 and r.json() == {'ma': 'AA 00118475', 'can_kiem': False, 'rev': rev + 1, 'canh_bao': ''}
+    assert dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'khong so'}, headers=H).status_code == 422
+    # điện thoại khác không xem được
+    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    dt2 = TestClient(dt.app, client=('192.168.1.77', 9))
+    dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy khác'}, headers=H)
+    assert dt2.get(f'/api/ho-so/{hs["id"]}').status_code == 403
+    assert dt2.get('/api/ho-so').json()['ho_so'] == []
+    assert [h['id'] for h in dt.get('/api/ho-so').json()['ho_so']] == [hs['id']]
+
+
+def test_hoan_tat_khong_ghi_ho_so_quet_roi_quan_tri_chuyen(dien_thoai, dia_ban_tam):
+    dt, qt = dien_thoai
+    cfg = dia_ban_tam
+    hs = _tao(dt)
+    assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).status_code == 409        # chưa có GCN
+    _trang(dt, hs['id'], 'gcn', 'op-111111111111')
+    _trang(dt, hs['id'], 'gcn', 'op-222222222222', mau='black')
+    _trang(dt, hs['id'], 'gt', 'op-333333333333')
+    r = dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and r.json()['ma'] == 'AA 00118474'
+    nguon = cfg.thu_muc_nguon_ocr('An Đức')
+    assert not list(nguon.iterdir())                                           # Hoàn tất chưa đụng ho_so_quet
+    assert _trang(dt, hs['id'], 'gt', 'op-444444444444').status_code == 409  # không nhận thêm trang
+    ds = qt.get('/quan-tri/ho-so', headers=H).json()['ho_so']
+    assert [h['trang_thai'] for h in ds] == ['cho_chuyen']
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/chuyen', headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen'
+    d = nguon / 'AA 00118474'
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
+    files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
+    assert set(ingest.phan_tich_nguon(files)[0]) == {'AA 00118474'}
+    # hồ sơ thứ hai cùng mã → trùng; quản trị sửa mã → chuyển được
+    hs2 = _tao(dt)
+    _trang(dt, hs2['id'], 'gcn', 'op-555555555555')
+    dt.post(f'/api/ho-so/{hs2["id"]}/hoan-tat', json={}, headers=H)
+    r = qt.post(f'/quan-tri/ho-so/{hs2["id"]}/chuyen', headers=H)
+    assert r.json()['trang_thai'] == 'trung' and 'Đã có thư mục' in r.json()['chuyen']['ly_do']
+    r = qt.put(f'/quan-tri/ho-so/{hs2["id"]}/ma', json={'ma': 'AA 00118499'}, headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and r.json()['canh_bao'] == ''
+    assert qt.post(f'/quan-tri/ho-so/{hs2["id"]}/chuyen', headers=H).json()['trang_thai'] == 'da_chuyen'
+    assert dt.put(f'/api/ho-so/{hs2["id"]}/ma', json={'ma': 'AA 1'}, headers=H).status_code == 409   # đã chuyển
+    assert dt.delete(f'/api/ho-so/{hs2["id"]}', headers=H).status_code == 409
+    hs3 = _tao(dt, 'Chợ Sa')
+    assert dt.delete(f'/api/ho-so/{hs3["id"]}', headers=H).json()['trang_thai'] == 'huy'
+    tt = kho_tam.tom_tat(dt.app.state.cau_hinh.kho(cfg.can_dia_ban()).liet_ke_ngay(date.today()))
+    assert tt['tong'] == 2 and tt['huy'] == 1 and tt['trang_thai']['da_chuyen'] == 2 and tt['da_sua_ma'] == 1
+
+
+def test_khong_rapidocr_thi_chuaro_va_chua_dia_ban(dia_ban_tam, monkeypatch):
+    cfg = dia_ban_tam
+    cfg.luu_thon(['An Đức'])
+    app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, dia_ban='t/p', root_mau=cfg.PROJECT_ROOT)   # conftest: co_rapidocr False
+    qt = TestClient(app, client=('127.0.0.1', 1))
+    dt = TestClient(app, client=('192.168.1.2', 2))
+    dt.post('/api/ghep-noi', json={'pin': qt.post('/quan-tri/pin', headers=H).json()['pin'], 'ten': 'x'}, headers=H)
+    assert qt.get('/api/suc-khoe').json()['goi_y_ma'] is False
+    hs = _tao(dt)
+    _trang(dt, hs['id'], 'gcn', 'op-999999999999')
+    assert dt.get(f'/api/ho-so/{hs["id"]}').json()['ma'] is None
+    r = dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()
+    assert r['ma'] == f'CHUARO_{date.today():%Y%m%d}_1' and r['can_kiem'] is True
+    # chưa chọn địa bàn: 409 rõ ràng
+    app2 = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT / 'trong', dong_bo=True, root_mau=cfg.PROJECT_ROOT)
+    c2 = TestClient(app2, client=('127.0.0.1', 1))
+    c2.post('/quan-tri/pin', headers=H)
+    assert c2.get('/api/suc-khoe').json()['dia_ban'] is None
+    assert c2.get('/quan-tri/ho-so', headers=H).status_code == 409
+
+
+def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):
+    from conftest import load_script
+    mc = load_script('may_chu_tiep_nhan.py')
+    monkeypatch.setenv(mc.config.KHO_BACKEND_ENV, 'drive')
+    with pytest.raises(SystemExit, match='chế độ máy'):
+        mc.main(['--cong', '8599'])
+    monkeypatch.setenv(mc.config.KHO_BACKEND_ENV, 'local')
+    assert mc.tham_so(['--khong-goi-y-ma', '--in-qr', '--ip', '10.0.0.1']).ip == '10.0.0.1'

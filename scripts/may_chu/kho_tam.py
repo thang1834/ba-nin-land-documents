@@ -1,0 +1,329 @@
+"""Vùng chờ hồ sơ chụp từ điện thoại: data/<địa bàn>/tiep_nhan/<YYYY-MM-DD>/<id>/ — mỗi hồ sơ một thư mục với ho_so.json (trạng thái,
+trang, mã, sự kiện) + "GCN 1.jpg", "GT 1.jpg"… đã chuẩn hóa (tên theo quy ước ảnh của ocr/ingest), _thu_nho/ (ảnh nhỏ), _xoa/ (ảnh
+đã thay / xóa — không xóa byte). Thư mục ngày chính là sổ thu hồ sơ theo ngày: trang Tiếp nhận và báo cáo chỉ đếm ho_so.json.
+
+ho_so.json ghi qua file tạm + os.replace (người đọc luôn thấy bản cũ hoặc bản mới); một tiến trình máy chủ ghi, trang Streamlit ghi
+qua API cục bộ (khi máy chủ tắt thì gọi thẳng module này). Mỗi lần ghi tăng rev; hàm nhận rev thì từ chối rev cũ (RevCu).
+
+Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) | trung | loi_chuyen; huy (người chụp bỏ hồ sơ)."""
+
+import hashlib
+import json
+import os
+import secrets
+import threading
+import time
+from datetime import date, datetime
+from pathlib import Path
+
+import config
+from ocr import ingest
+
+TEP_HO_SO = 'ho_so.json'
+THU_MUC_THU_NHO = '_thu_nho'
+THU_MUC_XOA = '_xoa'
+THU_MUC_CHUYEN = '_chuyen'                 # nơi dựng gói bàn giao (chuyen.py), cùng ổ với ho_so_quet → rename nguyên tử
+DANG_CHUP, CHO_CHUYEN, DA_CHUYEN, TRUNG, LOI_CHUYEN, HUY = 'dang_chup', 'cho_chuyen', 'da_chuyen', 'trung', 'loi_chuyen', 'huy'
+TRANG_THAI = (DANG_CHUP, CHO_CHUYEN, DA_CHUYEN, TRUNG, LOI_CHUYEN, HUY)
+TEN_TRANG_THAI = {DANG_CHUP: 'Đang chụp', CHO_CHUYEN: 'Chờ chuyển', DA_CHUYEN: 'Đã chuyển', TRUNG: 'Trùng mã',
+                  LOI_CHUYEN: 'Lỗi chuyển', HUY: 'Đã hủy'}
+LOAI = ('GCN', 'GT')
+CHUA_RO = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.ma_tu_thu_muc nhận)
+LOI_MA = 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00118474)'
+
+
+class KhongCo(LookupError):
+    """Không có hồ sơ / trang với id này."""
+
+
+class RevCu(ValueError):
+    """rev gửi lên khác rev hiện tại: người khác đã sửa, tải lại rồi làm tiếp."""
+
+
+class SaiTrangThai(ValueError):
+    """Hành động không hợp với trạng thái hiện tại của hồ sơ."""
+
+
+def _gio(luc=None):
+    return (luc or datetime.now()).replace(microsecond=0).isoformat()
+
+
+def _ghi_json(f, d):
+    tam = f.with_name(f'.{f.name}.{os.getpid()}.{threading.get_ident()}.tmp')
+    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+    for lan in range(5):
+        try:
+            os.replace(tam, f)
+            return
+        except PermissionError:
+            if lan == 4:
+                raise
+            time.sleep(0.1 * (lan + 1))
+
+
+class KhoTam:
+    """Thao tác vùng chờ của MỘT địa bàn (goc = dd['TIEP_NHAN_DIR']). Khóa theo tiến trình cho mọi cập nhật ho_so.json."""
+
+    def __init__(self, goc):
+        self.goc = Path(goc)
+        self._khoa = threading.RLock()
+
+    # ---------------------------------------------------------------- đường dẫn
+    @staticmethod
+    def ngay_cua(ho_so_id):
+        """id = <YYYYMMDD>_<HHMMSS>_<4 ký tự thiết bị>_<4 hex> → thư mục ngày 'YYYY-MM-DD'."""
+        s = str(ho_so_id)
+        if len(s) < 8 or not s[:8].isdigit():
+            raise KhongCo(f'Mã hồ sơ tiếp nhận không hợp lệ: {s!r}')
+        return f'{s[:4]}-{s[4:6]}-{s[6:8]}'
+
+    def thu_muc(self, ho_so_id):
+        s = str(ho_so_id)
+        if not s or '/' in s or '\\' in s or s.startswith('.') or '..' in s:
+            raise KhongCo(f'Mã hồ sơ tiếp nhận không hợp lệ: {s!r}')
+        return self.goc / self.ngay_cua(s) / s
+
+    def thu_muc_ngay(self, ngay):
+        return self.goc / (ngay.isoformat() if isinstance(ngay, date) else str(ngay))
+
+    # ---------------------------------------------------------------- đọc
+    def doc(self, ho_so_id):
+        f = self.thu_muc(ho_so_id) / TEP_HO_SO
+        try:
+            return json.loads(f.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            raise KhongCo(f'Không có hồ sơ tiếp nhận {ho_so_id}') from None
+        except (OSError, ValueError) as e:
+            raise KhongCo(f'Hồ sơ tiếp nhận {ho_so_id} đọc không được: {e}') from None
+
+    def liet_ke_ngay(self, ngay):
+        """Mọi hồ sơ của một ngày (thư mục ngày), xếp theo lúc tạo; file hỏng bỏ qua."""
+        d = self.thu_muc_ngay(ngay)
+        out = []
+        if not d.is_dir():
+            return out
+        for t in sorted(p for p in d.iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):
+            try:
+                out.append(json.loads((t / TEP_HO_SO).read_text(encoding='utf-8')))
+            except (OSError, ValueError):
+                continue
+        return out
+
+    def cac_ngay(self):
+        """Các ngày đã có hồ sơ, mới nhất trước."""
+        if not self.goc.is_dir():
+            return []
+        return sorted((p.name for p in self.goc.iterdir() if p.is_dir() and len(p.name) == 10 and p.name[4] == '-'), reverse=True)
+
+    def duong_dan_anh(self, ho_so, trang):
+        return self.thu_muc(ho_so['id']) / trang['tep']
+
+    def duong_dan_thu_nho(self, ho_so, trang):
+        return self.thu_muc(ho_so['id']) / THU_MUC_THU_NHO / trang['tep']
+
+    @staticmethod
+    def trang_cua(ho_so, trang_id):
+        for t in ho_so['trang']:
+            if t['id'] == trang_id:
+                return t
+        raise KhongCo(f'Hồ sơ không có trang {trang_id}')
+
+    # ---------------------------------------------------------------- ghi
+    def _luu(self, ho_so, su_kien=None, chi_tiet=None, luc=None):
+        ho_so['rev'] = int(ho_so.get('rev', 0)) + 1
+        ho_so['cap_nhat_luc'] = _gio(luc)
+        if su_kien:
+            ho_so.setdefault('su_kien', []).append({'luc': ho_so['cap_nhat_luc'], 'loai': su_kien, 'chi_tiet': chi_tiet or {}})
+        _ghi_json(self.thu_muc(ho_so['id']) / TEP_HO_SO, ho_so)
+        return ho_so
+
+    @staticmethod
+    def _kiem_rev(ho_so, rev):
+        if rev is not None and int(rev) != int(ho_so.get('rev', 0)):
+            raise RevCu('Hồ sơ vừa được sửa ở nơi khác — tải lại rồi làm tiếp')
+
+    def tao_ho_so(self, thon, thiet_bi, dia_ban, luc=None):
+        """Hồ sơ mới ở trạng thái đang chụp. thon đã kiểm hợp lệ (config.loi_don_vi) bởi bên gọi; thiet_bi = {'id', 'ten'}."""
+        luc = luc or datetime.now()
+        tb = ''.join(ch for ch in str(thiet_bi.get('id', '')) if ch.isalnum())[:4] or 'xxxx'
+        with self._khoa:
+            while True:
+                hid = f'{luc:%Y%m%d_%H%M%S}_{tb}_{secrets.token_hex(2)}'
+                d = self.thu_muc(hid)
+                if not d.exists():
+                    break
+            (d / THU_MUC_THU_NHO).mkdir(parents=True)
+            ho_so = {'id': hid, 'dia_ban': dia_ban, 'thon': config.ten_don_vi(thon),
+                     'thiet_bi': {'id': thiet_bi.get('id', ''), 'ten': thiet_bi.get('ten', '')},
+                     'tao_luc': _gio(luc), 'cap_nhat_luc': _gio(luc), 'rev': 0, 'trang_thai': DANG_CHUP,
+                     'ma': None, 'ma_goi_y': None, 'can_kiem': None, 'ma_ung_vien': [], 'ma_diem': None, 'ma_nguon': None,
+                     'trang': [], 'op': {}, 'chuyen': None, 'su_kien': []}
+            return self._luu(ho_so, 'tao', {'thon': ho_so['thon']}, luc)
+
+    def them_trang(self, ho_so_id, loai, jpeg, rong, cao, op, thay=None, luc=None):
+        """Lưu một trang (jpeg đã chuẩn hóa) → (trang, ho_so, moi). Cùng op gửi lại → trả trang đã có, không ghi gì (moi=False).
+        thay = id trang cần thay (Chụp lại): file cũ vào _xoa/, trang mới giữ stt cũ. Hồ sơ không còn đang chụp → SaiTrangThai."""
+        loai = str(loai).upper()
+        if loai not in LOAI:
+            raise ValueError('Loại trang phải là GCN hoặc GT')
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            if op in ho_so['op']:
+                return self.trang_cua(ho_so, ho_so['op'][op]), ho_so, False
+            if ho_so['trang_thai'] != DANG_CHUP:
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không nhận thêm trang')
+            d = self.thu_muc(ho_so_id)
+            if thay:
+                cu = self.trang_cua(ho_so, thay)
+                self._dua_vao_xoa(d, cu)
+                ho_so['trang'] = [t for t in ho_so['trang'] if t['id'] != thay]
+                ho_so['op'] = {k: v for k, v in ho_so['op'].items() if v != thay}
+                stt, tep = cu['stt'], cu['tep']
+                if cu['loai'] != loai:
+                    stt = 1 + max((t['stt'] for t in ho_so['trang'] if t['loai'] == loai), default=0)
+                    tep = f'{loai} {stt}.jpg'
+            else:
+                stt = 1 + max((t['stt'] for t in ho_so['trang'] if t['loai'] == loai), default=0)
+                tep = f'{loai} {stt}.jpg'
+            tam = d / f'.{tep}.part'
+            tam.write_bytes(jpeg)
+            os.replace(tam, d / tep)
+            from may_chu import anh as ANH
+            (d / THU_MUC_THU_NHO).mkdir(exist_ok=True)
+            (d / THU_MUC_THU_NHO / tep).write_bytes(ANH.thu_nho(jpeg))
+            trang = {'id': f't{secrets.token_hex(3)}', 'loai': loai, 'stt': stt, 'tep': tep,
+                     'sha256': hashlib.sha256(jpeg).hexdigest(), 'kich_thuoc': len(jpeg), 'rong': rong, 'cao': cao, 'op': op,
+                     'luc': _gio(luc)}
+            ho_so['trang'].append(trang)
+            ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
+            ho_so['op'][op] = trang['id']
+            self._luu(ho_so, 'trang', {'loai': loai, 'stt': stt, 'thay': thay}, luc)
+            return trang, ho_so, True
+
+    def _dua_vao_xoa(self, d, trang):
+        (d / THU_MUC_XOA).mkdir(exist_ok=True)
+        nguon = d / trang['tep']
+        if nguon.exists():
+            os.replace(nguon, d / THU_MUC_XOA / f'{Path(trang["tep"]).stem}_{trang["id"]}.jpg')
+        tn = d / THU_MUC_THU_NHO / trang['tep']
+        if tn.exists():
+            tn.unlink()
+
+    def xoa_trang(self, ho_so_id, trang_id, luc=None):
+        """Bỏ một trang (ảnh vào _xoa/), đánh lại stt liên tục của loại đó (đổi tên file theo stt mới)."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            if ho_so['trang_thai'] != DANG_CHUP:
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không bỏ trang được')
+            trang = self.trang_cua(ho_so, trang_id)
+            d = self.thu_muc(ho_so_id)
+            self._dua_vao_xoa(d, trang)
+            ho_so['trang'] = [t for t in ho_so['trang'] if t['id'] != trang_id]
+            ho_so['op'] = {k: v for k, v in ho_so['op'].items() if v != trang_id}
+            self._danh_lai_stt(d, ho_so, trang['loai'])
+            return self._luu(ho_so, 'xoa_trang', {'loai': trang['loai'], 'stt': trang['stt']}, luc)
+
+    def _danh_lai_stt(self, d, ho_so, loai):
+        cac = sorted((t for t in ho_so['trang'] if t['loai'] == loai), key=lambda t: t['stt'])
+        doi = [(t, i) for i, t in enumerate(cac, 1) if t['stt'] != i]
+        for t, _ in doi:                                   # hai lượt qua tên tạm để không đè nhau
+            os.replace(d / t['tep'], d / f'.{t["id"]}.doi')
+            tn = d / THU_MUC_THU_NHO / t['tep']
+            if tn.exists():
+                os.replace(tn, d / THU_MUC_THU_NHO / f'.{t["id"]}.doi')
+        for t, i in doi:
+            t['stt'], t['tep'] = i, f'{loai} {i}.jpg'
+            os.replace(d / f'.{t["id"]}.doi', d / t['tep'])
+            if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
+                os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
+
+    def ghi_goi_y(self, ho_so_id, ma, can_kiem, ung_vien, diem=None, luc=None):
+        """Kết quả RapidOCR cho trang GCN đầu: đặt mã nếu chưa có mã do tay đặt; luôn ghi ma_goi_y / ứng viên."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            ho_so['ma_goi_y'], ho_so['ma_ung_vien'], ho_so['ma_diem'] = ma, list(ung_vien or []), diem
+            if ho_so['ma_nguon'] not in ('tay_dien_thoai', 'tay_giao_dien') and ho_so['trang_thai'] in (DANG_CHUP, CHO_CHUYEN):
+                ma_sach = ingest.ma_tu_thu_muc(ma) if ma else ''
+                ho_so['ma'] = ma_sach or None
+                ho_so['can_kiem'] = bool(can_kiem) or not ma_sach
+                ho_so['ma_nguon'] = 'rapidocr' if ma_sach else None
+            return self._luu(ho_so, 'goi_y_ma', {'ma': ma, 'can_kiem': bool(can_kiem), 'ung_vien': list(ung_vien or [])}, luc)
+
+    def dat_ma(self, ho_so_id, ma, boi, rev=None, luc=None):
+        """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.ma_tu_thu_muc (ValueError nếu không dùng được làm thư mục);
+        hồ sơ đã chuyển / hủy → SaiTrangThai. can_kiem về False; hồ sơ trùng / lỗi chuyển quay về chờ chuyển."""
+        ma_sach = ingest.ma_tu_thu_muc(ma or '')
+        if not ma_sach:
+            raise ValueError(LOI_MA)
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            self._kiem_rev(ho_so, rev)
+            if ho_so['trang_thai'] in (DA_CHUYEN, HUY):
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — đổi mã theo quy tắc của thư mục quét')
+            cu = ho_so['ma']
+            ho_so['ma'], ho_so['can_kiem'], ho_so['ma_nguon'] = ma_sach, False, f'tay_{boi}'
+            if ho_so['trang_thai'] in (TRUNG, LOI_CHUYEN):
+                ho_so['trang_thai'] = CHO_CHUYEN
+            return self._luu(ho_so, 'sua_ma', {'tu': cu, 'den': ma_sach, 'boi': boi}, luc)
+
+    def _ma_chua_ro(self, ho_so):
+        ngay = self.ngay_cua(ho_so['id'])
+        da = {h.get('ma') for h in self.liet_ke_ngay(ngay)}
+        n = 1
+        while f'{CHUA_RO}_{ngay.replace("-", "")}_{n}' in da:
+            n += 1
+        return f'{CHUA_RO}_{ngay.replace("-", "")}_{n}'
+
+    def hoan_tat(self, ho_so_id, rev=None, luc=None):
+        """Người chụp bấm Hoàn tất: cần ≥ 1 trang GCN; chưa có mã → CHUARO_<ngày>_<n>, can_kiem=True. → cho_chuyen."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            self._kiem_rev(ho_so, rev)
+            if ho_so['trang_thai'] == CHO_CHUYEN:
+                return ho_so
+            if ho_so['trang_thai'] != DANG_CHUP:
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}')
+            if not any(t['loai'] == 'GCN' for t in ho_so['trang']):
+                raise SaiTrangThai('Chưa có trang GCN nào — chụp ít nhất trang bìa GCN trước khi Hoàn tất')
+            if not ho_so['ma']:
+                ho_so['ma'], ho_so['can_kiem'], ho_so['ma_nguon'] = self._ma_chua_ro(ho_so), True, 'cho_san'
+            ho_so['trang_thai'] = CHO_CHUYEN
+            return self._luu(ho_so, 'hoan_tat', {'ma': ho_so['ma'], 'can_kiem': ho_so['can_kiem']}, luc)
+
+    def huy(self, ho_so_id, luc=None):
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            if ho_so['trang_thai'] == DA_CHUYEN:
+                raise SaiTrangThai('Hồ sơ đã chuyển vào thư mục quét, không hủy được ở đây')
+            ho_so['trang_thai'] = HUY
+            return self._luu(ho_so, 'huy', None, luc)
+
+    def dat_trang_thai(self, ho_so_id, trang_thai, su_kien, chi_tiet=None, chuyen=None, luc=None):
+        """chuyen.py ghi kết quả bàn giao (da_chuyen / trung / loi_chuyen)."""
+        if trang_thai not in TRANG_THAI:
+            raise ValueError(trang_thai)
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            ho_so['trang_thai'] = trang_thai
+            if chuyen is not None:
+                ho_so['chuyen'] = chuyen
+            return self._luu(ho_so, su_kien, chi_tiet, luc)
+
+
+# -------------------------------------------------------------------- tổng hợp cho trang Tiếp nhận / báo cáo
+def tom_tat(ds):
+    """Danh sách ho_so.json → số liệu: tổng, theo trạng thái, cần kiểm mã, đã sửa mã, theo thôn, theo thiết bị, số trang (bỏ hồ sơ hủy)."""
+    con = [h for h in ds if h.get('trang_thai') != HUY]
+    out = {'tong': len(con), 'huy': len(ds) - len(con), 'trang_thai': {k: 0 for k in TRANG_THAI if k != HUY},
+           'can_kiem': 0, 'da_sua_ma': 0, 'thon': {}, 'thiet_bi': {}, 'trang': {'GCN': 0, 'GT': 0}}
+    for h in con:
+        tt = h.get('trang_thai', DANG_CHUP)
+        out['trang_thai'][tt] = out['trang_thai'].get(tt, 0) + 1
+        out['can_kiem'] += bool(h.get('can_kiem')) and tt != DA_CHUYEN
+        out['da_sua_ma'] += any(s.get('loai') == 'sua_ma' for s in h.get('su_kien', []))
+        out['thon'][h.get('thon', '')] = out['thon'].get(h.get('thon', ''), 0) + 1
+        tb = (h.get('thiet_bi') or {}).get('ten') or (h.get('thiet_bi') or {}).get('id') or '?'
+        out['thiet_bi'][tb] = out['thiet_bi'].get(tb, 0) + 1
+        for t in h.get('trang', []):
+            out['trang'][t['loai']] = out['trang'].get(t['loai'], 0) + 1
+    return out

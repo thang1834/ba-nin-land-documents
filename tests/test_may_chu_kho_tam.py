@@ -1,0 +1,186 @@
+"""Vùng chờ hồ sơ chụp từ điện thoại (scripts/may_chu/kho_tam.py, anh.py) và bàn giao vào ho_so_quet (chuyen.py)."""
+
+import io
+import json
+from datetime import datetime
+
+import pytest
+from PIL import Image
+
+from may_chu import anh as ANH
+from may_chu import chuyen, kho_tam
+from ocr import ingest
+
+LUC = datetime(2026, 11, 9, 8, 12, 3)
+TB = {'id': 'tb1a2b3c', 'ten': 'Điện thoại Thắng'}
+
+
+def anh_bytes(mau='white', size=(3000, 2000), dinh_dang='JPEG'):
+    ra = io.BytesIO()
+    Image.new('RGB', size, mau).save(ra, dinh_dang)
+    return ra.getvalue()
+
+
+@pytest.fixture
+def kho(dia_ban_tam):
+    dia_ban_tam.luu_thon(['An Đức'])
+    return kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+
+
+def _them(kho, hid, loai, op, mau='white', thay=None):
+    jpeg, w, h = ANH.chuan_hoa_anh(anh_bytes(mau))
+    return kho.them_trang(hid, loai, jpeg, w, h, op, thay=thay, luc=LUC)
+
+
+# ---------------------------------------------------------------- anh.py
+def test_chuan_hoa_anh_thu_nho_bo_exif_va_tu_choi_heic():
+    jpeg, w, h = ANH.chuan_hoa_anh(anh_bytes(size=(5000, 2500)))
+    assert (w, h) == (2500, 1250)
+    im = Image.open(io.BytesIO(jpeg))
+    assert im.format == 'JPEG' and not im.getexif()
+    with pytest.raises(ANH.AnhKhongHopLe, match='HEIC'):
+        ANH.chuan_hoa_anh(b'\x00\x00\x00\x18ftypheic' + b'\x00' * 40)
+    with pytest.raises(ANH.AnhKhongHopLe, match='JPEG hoặc PNG'):
+        ANH.chuan_hoa_anh(anh_bytes(dinh_dang='GIF'))
+    with pytest.raises(ANH.AnhHong):
+        ANH.chuan_hoa_anh(b'khong phai anh')
+    nho = Image.open(io.BytesIO(ANH.thu_nho(jpeg)))
+    assert max(nho.size) == 320
+
+
+# ---------------------------------------------------------------- kho_tam.py
+def test_tao_ho_so_theo_ngay_va_them_trang_idempotent(kho):
+    hs = kho.tao_ho_so('An  Đức', TB, 't/p', luc=LUC)
+    assert hs['id'].startswith('20261109_081203_tb1a_') and hs['thon'] == 'An Đức' and hs['trang_thai'] == kho_tam.DANG_CHUP
+    assert kho.thu_muc(hs['id']).parent.name == '2026-11-09'
+    t1, hs, moi = _them(kho, hs['id'], 'gcn', 'op-000000000001')
+    assert moi and t1['tep'] == 'GCN 1.jpg' and t1['stt'] == 1
+    t1b, hs, moi = _them(kho, hs['id'], 'gcn', 'op-000000000001', mau='black')      # gửi lại cùng op: không thêm
+    assert not moi and t1b['id'] == t1['id'] and len(hs['trang']) == 1
+    _them(kho, hs['id'], 'gt', 'op-000000000002')
+    t3, hs, _ = _them(kho, hs['id'], 'gcn', 'op-000000000003')
+    assert [t['tep'] for t in hs['trang']] == ['GCN 1.jpg', 'GCN 2.jpg', 'GT 1.jpg']
+    d = kho.thu_muc(hs['id'])
+    assert sorted(p.name for p in d.iterdir()) == ['GCN 1.jpg', 'GCN 2.jpg', 'GT 1.jpg', '_thu_nho', 'ho_so.json']
+    assert not list(d.glob('*.part')) and (d / '_thu_nho' / 'GT 1.jpg').exists()
+    assert json.loads((d / 'ho_so.json').read_text(encoding='utf-8'))['rev'] == hs['rev'] == 4
+
+
+def test_chup_lai_va_xoa_trang_danh_lai_stt(kho):
+    hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    hid = hs['id']
+    t1 = _them(kho, hid, 'GCN', 'op-000000000001')[0]
+    t2 = _them(kho, hid, 'GCN', 'op-000000000002')[0]
+    _them(kho, hid, 'GCN', 'op-000000000003')
+    moi, hs, _ = _them(kho, hid, 'GCN', 'op-000000000004', mau='black', thay=t1['id'])
+    assert moi['stt'] == 1 and moi['tep'] == 'GCN 1.jpg' and t1['id'] not in [t['id'] for t in hs['trang']]
+    assert (kho.thu_muc(hid) / '_xoa' / f'GCN 1_{t1["id"]}.jpg').exists()
+    assert 'op-000000000001' not in hs['op']
+    hs = kho.xoa_trang(hid, t2['id'])
+    assert [t['tep'] for t in hs['trang']] == ['GCN 1.jpg', 'GCN 2.jpg']
+    assert sorted(p.name for p in kho.thu_muc(hid).glob('GCN*.jpg')) == ['GCN 1.jpg', 'GCN 2.jpg']
+    assert Image.open(kho.thu_muc(hid) / 'GCN 1.jpg').getpixel((0, 0)) == (0, 0, 0)       # ảnh thay là ảnh đen
+
+
+def test_goi_y_ma_khong_de_ma_tay_va_hoan_tat_chuaro(kho):
+    hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    hid = hs['id']
+    hs = kho.ghi_goi_y(hid, 'AA 00118474', False, ['AA 00118474'], 1.2)
+    assert hs['ma'] == 'AA 00118474' and hs['can_kiem'] is False and hs['ma_nguon'] == 'rapidocr'
+    hs = kho.dat_ma(hid, ' aa  00118475 ', 'dien_thoai', rev=hs['rev'])
+    assert hs['ma'] == 'aa 00118475' and hs['ma_nguon'] == 'tay_dien_thoai' and hs['su_kien'][-1]['chi_tiet'] == {
+        'tu': 'AA 00118474', 'den': 'aa 00118475', 'boi': 'dien_thoai'}
+    hs = kho.ghi_goi_y(hid, 'AA 00118474', False, ['AA 00118474'])                  # máy đọc lại: không đè mã tay
+    assert hs['ma'] == 'aa 00118475' and hs['ma_goi_y'] == 'AA 00118474'
+    with pytest.raises(kho_tam.RevCu):
+        kho.dat_ma(hid, 'AB 1', 'giao_dien', rev=1)
+    with pytest.raises(ValueError, match='chữ số'):
+        kho.dat_ma(hid, 'khong co so', 'giao_dien')
+    with pytest.raises(kho_tam.SaiTrangThai, match='Chưa có trang GCN'):
+        kho.hoan_tat(hid)
+    # hồ sơ khác không đọc được mã → CHUARO
+    hs2 = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, hs2['id'], 'GCN', 'op-000000000009')
+    hs2 = kho.hoan_tat(hs2['id'])
+    assert hs2['ma'] == 'CHUARO_20261109_1' and hs2['can_kiem'] is True and hs2['trang_thai'] == kho_tam.CHO_CHUYEN
+    hs3 = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, hs3['id'], 'GCN', 'op-000000000010')
+    assert kho.hoan_tat(hs3['id'])['ma'] == 'CHUARO_20261109_2'
+    with pytest.raises(kho_tam.SaiTrangThai, match='không nhận thêm trang'):
+        _them(kho, hs3['id'], 'GT', 'op-000000000011')
+    tt = kho_tam.tom_tat(kho.liet_ke_ngay('2026-11-09'))
+    assert tt['tong'] == 3 and tt['trang_thai']['cho_chuyen'] == 2 and tt['can_kiem'] == 2 and tt['da_sua_ma'] == 1
+    assert tt['thon'] == {'An Đức': 3} and tt['thiet_bi'] == {'Điện thoại Thắng': 3} and tt['trang'] == {'GCN': 2, 'GT': 0}
+    assert kho.cac_ngay() == ['2026-11-09']
+
+
+def test_doc_id_la_va_huy(kho):
+    with pytest.raises(kho_tam.KhongCo):
+        kho.doc('../x')
+    with pytest.raises(kho_tam.KhongCo):
+        kho.doc('20261109_000000_abcd_0000')
+    hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    assert kho.huy(hs['id'])['trang_thai'] == kho_tam.HUY
+    assert kho_tam.tom_tat(kho.liet_ke_ngay('2026-11-09')) ['huy'] == 1
+
+
+# ---------------------------------------------------------------- chuyen.py
+def _ho_so_cho_chuyen(kho, ma='AA 00118474', gt=True):
+    hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, hs['id'], 'GCN', f'op-{hs["id"]}-1')
+    _them(kho, hs['id'], 'GCN', f'op-{hs["id"]}-2', mau='black')
+    if gt:
+        _them(kho, hs['id'], 'GT', f'op-{hs["id"]}-3')
+    kho.ghi_goi_y(hs['id'], ma, False, [ma])
+    return kho.hoan_tat(hs['id'])
+
+
+def test_chuyen_dung_pdf_ten_chuan_va_buoc_4_thay_mot_ho_so(kho, dia_ban_tam):
+    cfg = dia_ban_tam
+    dd = cfg.can_dia_ban()
+    hs = _ho_so_cho_chuyen(kho)
+    nguon = cfg.thu_muc_nguon_ocr('An Đức')
+    assert not list(nguon.iterdir())                      # Hoàn tất chưa ghi gì vào ho_so_quet
+    hs = chuyen.chuyen_vao_ho_so_quet(kho, hs['id'], dd)
+    assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
+    d = nguon / 'AA 00118474'
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf', '_anh_da_ghep']
+    assert sorted(p.name for p in (d / '_anh_da_ghep').iterdir()) == ['GCN 1.jpg', 'GCN 2.jpg', 'GT 1.jpg']
+    from pypdf import PdfReader
+    assert len(PdfReader(d / 'AA 00118474 - GCN.pdf').pages) == 2 and len(PdfReader(d / 'AA 00118474 - GT.pdf').pages) == 1
+    files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
+    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    assert set(ho_so) == {'AA 00118474'} and not sai and not zips
+    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
+    assert hs['chuyen']['dich'] == 'dau_vao/ho_so_quet/An Đức/AA 00118474'
+
+
+def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
+    cfg = dia_ban_tam
+    dd = cfg.can_dia_ban()
+    hs1 = _ho_so_cho_chuyen(kho)
+    chuyen.chuyen_vao_ho_so_quet(kho, hs1['id'], dd)
+    hs2 = _ho_so_cho_chuyen(kho, 'aa 00118474')                      # cùng mã, khác hoa/thường
+    hs2 = chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)
+    assert hs2['trang_thai'] == kho_tam.TRUNG and 'Đã có thư mục' in hs2['chuyen']['ly_do']
+    # đã OCR ở phiên nào đó của địa bàn
+    j = cfg.thu_muc_dot('ocr_an_duc')['HO_SO'] / 'CV 318011' / 'CV_318011.json'
+    j.parent.mkdir(parents=True)
+    j.write_text('{}', encoding='utf-8')
+    hs3 = _ho_so_cho_chuyen(kho, 'CV 318011', gt=False)
+    hs3 = chuyen.chuyen_vao_ho_so_quet(kho, hs3['id'], dd)
+    assert hs3['trang_thai'] == kho_tam.TRUNG and 'đã OCR ở phiên ocr_an_duc' in hs3['chuyen']['ly_do']
+    # hai hồ sơ cùng mã trong vùng chờ: cái thứ hai bị chặn
+    hs4 = _ho_so_cho_chuyen(kho, 'AB 123456')
+    hs5 = _ho_so_cho_chuyen(kho, 'AB 123456')
+    assert chuyen.kiem_trung('AB 123456', 'An Đức', dd, kho, bo_qua_id=hs5['id']).startswith('Trùng mã với hồ sơ chụp lúc')
+    assert chuyen.kiem_trung('AB 123457', 'An Đức', dd, kho) == ''
+    # sửa mã → quay về chờ chuyển rồi chuyển được
+    hs2 = kho.dat_ma(hs2['id'], 'AA 00118499', 'giao_dien')
+    assert hs2['trang_thai'] == kho_tam.CHO_CHUYEN
+    assert chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)['trang_thai'] == kho_tam.DA_CHUYEN
+    with pytest.raises(kho_tam.SaiTrangThai):
+        chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)
+    with pytest.raises(kho_tam.SaiTrangThai, match='đã chuyển'):
+        kho.dat_ma(hs2['id'], 'AA 1', 'giao_dien')
+    assert hs4['id']        # hồ sơ hs4 vẫn chờ
