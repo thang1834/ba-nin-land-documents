@@ -1,9 +1,9 @@
 """Trang Quản trị kho (chế độ kho Drive; chỉ máy quản trị — kho_ui.la_quan_tri: Gmail đang đăng nhập là tài khoản kho hoặc máy có token kho,
-máy khác chỉ thấy lời nhắc): những việc trước đây chỉ làm bằng dòng lệnh với token kho. Năm tab — Địa bàn & thành viên (yêu cầu địa bàn
+máy khác chỉ thấy lời nhắc): những việc trước đây chỉ làm bằng dòng lệnh với token kho. Bốn tab — Địa bàn & thành viên (yêu cầu địa bàn
 mới của thành viên: Tạo và chia sẻ / Từ chối; ai có quyền gì, thêm người trọn gói như kho_chia_se.py --them-nguoi, bỏ quyền), Việc nền
 (kho_nhan_so_huu.py: lần chạy theo lịch gần nhất từ log, Chạy
-ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), Khóa (khóa trên toàn kho, dọn khóa hết hạn), Lịch báo cáo ngày
-(bao_cao_ngay.py --cai-lich --vai kho), Chế độ kho của máy này. Mọi thao tác ghi có bước xác nhận (popover); lệnh chạy qua JobRunner nên
+ngay, cài / gỡ lịch, file của mọi người chờ về kho, dung lượng kho), Khóa (khóa trên toàn kho, dọn khóa hết hạn), Chế độ kho của máy
+này (tab Lịch báo cáo ngày bỏ 09/11/2026: báo cáo ngày chỉ chế độ máy). Mọi thao tác ghi có bước xác nhận (popover); lệnh chạy qua JobRunner nên
 log hiện ngay trên trang. Số liệu từ kho nhớ 30 s (kho_ui.quan_tri_tom_tat) — nút ↻ đọc lại. Tạo địa bàn mới: hộp Thêm địa bàn
 (nút ＋ Thêm ở ô Phường / xã của thanh bên) hoặc từ yêu cầu của thành viên. Phần thuần Python: core/quan_tri_kho.py."""
 
@@ -99,10 +99,9 @@ try:
 except KhoLoi as e:
     st.error(f'Không đọc được kho bằng tài khoản kho: {thong_bao.cau_loi(e)}')
     st.stop()
-BC = paths.load_script('bao_cao_ngay.py')
 khoa_lenh = status['running']
 
-tab_tv, tab_vn, tab_khoa, tab_bc, tab_cd = st.tabs(['👥 Địa bàn & thành viên', '⚙️ Việc nền', '🔒 Khóa', '📈 Lịch báo cáo ngày', '💽 Chế độ kho'])
+tab_tv, tab_vn, tab_khoa, tab_cd = st.tabs(['👥 Địa bàn & thành viên', '⚙️ Việc nền', '🔒 Khóa', '💽 Chế độ kho'])
 
 # ---------------------------------------------------------------- địa bàn & thành viên
 with tab_tv:
@@ -281,21 +280,6 @@ with tab_khoa:
     _xac_nhan('Dọn khóa hết hạn', 'qt_don_khoa_xac_nhan', 'Bỏ vào thùng rác các file khóa đã hết hạn mà tài khoản kho (và Gmail đang đăng '
               'nhập máy này) sở hữu — như bước dọn của việc nền nhưng không chờ 1 ngày. Khóa hết hạn của người khác giữ nguyên.',
               _don, disabled=not het)
-
-# ---------------------------------------------------------------- lịch báo cáo ngày
-with tab_bc:
-    st.markdown('**Lịch cập nhật Báo cáo ngày** — `scripts/bao_cao_ngay.py --lich --vai kho`: 2 giờ/lần, mọi địa bàn đã có file báo cáo '
-                'trên kho, chạy bằng tài khoản kho ở máy này (file thuộc kho ngay); log `data/_he_thong/bao_cao_ngay/<ngày>.log`. Cập nhật '
-                'tay một địa bàn: trang Báo cáo ngày.')
-    lich_bc = QT.doc_lich(BC.TEN_LICH)
-    st.markdown(QT.mo_ta_lich(BC.TEN_LICH, lich_bc, 'mỗi 2 giờ'))
-    c1, c2 = st.columns(2)
-    with c1:
-        _xac_nhan('Cài lịch', 'qt_cai_lich_bc_xac_nhan', f'Đăng ký Task Scheduler "{BC.TEN_LICH}" chạy 2 giờ/lần (`--cai-lich --vai kho`); '
-                  'đã có thì ghi đè.', lambda: _chay('cai_lich_bc', 'bao_cao_ngay.py', ['--cai-lich', '--vai', 'kho']), disabled=khoa_lenh)
-    with c2:
-        _xac_nhan('Gỡ lịch', 'qt_go_lich_bc_xac_nhan', f'Gỡ lịch "{BC.TEN_LICH}" (`--go-lich`) — báo cáo ngày chỉ còn cập nhật tay.',
-                  lambda: _chay('go_lich_bc', 'bao_cao_ngay.py', ['--go-lich']), disabled=khoa_lenh or lich_bc is None)
 
 # ---------------------------------------------------------------- chế độ kho của máy này
 with tab_cd:

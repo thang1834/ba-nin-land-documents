@@ -657,29 +657,9 @@ def test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script(kg, monkeypatch):
     assert at.session_state['doc_xong_da_xem'] == 0                          # thanh bên thôi nhắc "Đọc bản đồ xong"
 
 
-def test_trang_bao_cao_ngay_che_do_kho_tai_mau_va_so_lieu(kg, tmp_path):
-    """Trang Báo cáo ngày chế độ kho: chưa có file → nhắc tải mẫu; tải mẫu lên kho (kho_ui.tai_len_bao_cao_ngay) → file trên kho, bảng số
-    liệu tính thử từ Google Sheet Bước 1, nút Cập nhật; tải lại mẫu thay nội dung giữ ID."""
-    from kho import dinh_danh as dd
-    from test_bao_cao_ngay import THUA, _mau_gia, _phan_loai_gia
-    kg.mc.xuat_sheet = kg.ms.xuat_xlsx
-    f = _phan_loai_gia(tmp_path / 'p1' / 'phan_loai', 'Bích Động', THUA)
-    kg.k.tai_len(f, f'{DB}/dot/p1/phan_loai/{config.PHAN_LOAI_FILE}', kieu=dd.SHEET)
-    kg.k.tai_len(f.parent / 'phan_loai.json', f'{DB}/dot/p1/phan_loai/phan_loai.json')
-    trang = str(ROOT / 'ui' / 'views' / '7_bao_cao_ngay.py')
-    at = AppTest.from_file(trang, default_timeout=60)
+def test_trang_bao_cao_ngay_che_do_kho_chi_loi_nhac(kg):
+    """Trang Báo cáo ngày chỉ chế độ máy (09/11/2026, như trang Tiến độ): chế độ kho hiện lời nhắc, không nút, không gọi kho."""
+    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '7_bao_cao_ngay.py'), default_timeout=60)
     at.run()
     assert not at.exception, at.exception
-    assert any('Chưa có file báo cáo ngày' in w.value for w in at.warning) and not at.button
-    mau = tmp_path / 'mau.xlsx'
-    _mau_gia(mau, ['Bích Động', 'Tự'])
-    assert kho_ui.tai_len_bao_cao_ngay(mau.read_bytes()) == ''
-    t1 = kg.k.thong_tin(f'{DB}/bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}')
-    assert t1 is not None and t1.kieu == dd.NHI_PHAN
-    at = AppTest.from_file(trang, default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert any(c.value.startswith('File báo cáo trên kho: `t/p/bao_cao_ngay/') for c in at.caption)
-    assert any(b.label == '▶ Cập nhật hôm nay' for b in at.button) and any('Chưa cập nhật lần nào' in i.value for i in at.info)
-    assert at.dataframe and 'Bích Động' in str(at.dataframe[0].value) and any('Chưa có Bước 1: Tự' in c.value for c in at.caption)
-    assert kho_ui.tai_len_bao_cao_ngay(mau.read_bytes()) == '' and kg.k.thong_tin(f'{DB}/bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}').id == t1.id
+    assert any('chỉ đọc dữ liệu trên máy' in i.value for i in at.info) and not at.button and not at.dataframe

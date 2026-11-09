@@ -675,24 +675,12 @@ class _RunnerBcn(_RunnerGia):
         self.label, self.chay = nhan, True
 
 
-# ---------------------------------------------------------------- chế độ kho: Báo cáo ngày
-def _bao_cao_kho(kg, tmp_path):
-    from kho import dinh_danh as dd
-    import config
-    f = _phan_loai_gia(tmp_path / 'p1' / 'phan_loai', 'Bích Động', THUA)
-    kg.k.tai_len(f, f'{DB}/dot/p1/phan_loai/{config.PHAN_LOAI_FILE}', kieu=dd.SHEET)
-    mau = tmp_path / 'mau.xlsx'
-    _mau_gia(mau, ['Bích Động'])
-    assert kho_ui.tai_len_bao_cao_ngay(mau.read_bytes()) == ''
-    return kg.k.thong_tin(f'{DB}/bao_cao_ngay/{config.BAO_CAO_NGAY_FILE}')
-
-
 @CAN_APPTEST
 class TestC4aBaoCaoGio:
     """Rà soát C4a — giờ hiển thị và trang Báo cáo ngày / Quản trị kho / thanh bên kho: giờ Drive (UTC) in thẳng không đổi múi (T6-105),
     cùng một mốc giờ hai kiểu ngày trên trang Báo cáo ngày (T6-201), nút dừng bấm là dừng không hỏi (T6-102), nhãn link 'Bản xem (Sheet)'
-    thiếu động từ 'Mở' (T6-104), nút 'Tính lại' khác họ nút đọc lại (T6-103), lỗi kho của Báo cáo ngày không nói cách xử lý và 'Đang chạy' ở
-    Quản trị kho khác kiểu hộp với thanh bên (T2-310). Chép / viết lại từ bộ test tái lập của đợt rà soát (test_rs_t6_tham_dinh_anh.py) và
+    thiếu động từ 'Mở' (T6-104), nút 'Tính lại' khác họ nút đọc lại (T6-103), 'Đang chạy' ở Quản trị kho khác kiểu hộp với thanh bên
+    (T2-310). Phần Báo cáo ngày chế độ kho bỏ 09/11/2026 (trang chỉ chế độ máy). Chép / viết lại từ bộ test tái lập của đợt rà soát (test_rs_t6_tham_dinh_anh.py) và
     CHECKLIST_MAT, giữ ID trong tên hàm. Chỉ dữ liệu giả, Drive + Sheets giả, không mạng."""
 
     kg = staticmethod(test_giao_dien_kho.kg)
@@ -736,32 +724,6 @@ class TestC4aBaoCaoGio:
         at.button(key='bcn_dung').click().run()
         assert not at.exception, at.exception
         assert r.goi == ['stop']
-
-    def test_t6_105_bao_cao_ngay_kho_gio_sua_theo_gio_may(self, kg, tmp_path, monkeypatch):
-        """T6-105: chế độ kho in 'sửa {sua_luc[:16]}' — modifiedTime của Drive (UTC) cắt chuỗi, lệch 7 giờ, khác định dạng chế độ máy.
-        ĐÚNG: 'sửa dd/mm/yyyy HH:MM' giờ máy; link bản xem tên 'Mở bản xem (Sheet)' (T6-104)."""
-        t = _bao_cao_kho(kg, tmp_path)
-        assert t.sua_luc.endswith('Z')
-        monkeypatch.setattr(kho_ui, 'link', lambda p: 'https://drive.google.com/x')
-        at = AppTest.from_file(TRANG_BCN, default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        cap = next(c.value for c in at.caption if c.value.startswith('File báo cáo trên kho: `'))
-        assert cap.endswith(f'sửa {tien_trinh.gio_may(t.sua_luc)}') and re.search(r'sửa \d{2}/\d{2}/\d{4} \d{2}:\d{2}$', cap), cap
-        assert [b.proto.label for b in at.get('link_button')] == ['Mở trên Drive', 'Mở bản xem (Sheet)']
-
-    def test_t2_310_bao_cao_ngay_loi_kho_noi_cach_xu_ly(self, kg, monkeypatch):
-        """T2-310: lỗi kho lúc mở trang Báo cáo ngày chỉ in 'Không đọc được kho Drive: {e}'. ĐÚNG: kèm cách xử lý như các trang khác."""
-        import bao_cao_ngay as BCN
-
-        def hong(*a, **kw):
-            raise KhoLoi('Drive không phản hồi sau 8 lần thử')
-        monkeypatch.setattr(BCN, 'NguonKho', hong)
-        at = AppTest.from_file(TRANG_BCN, default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        assert any(e.value.startswith('Không đọc được kho Drive: Drive không phản hồi') and 'tải lại trang (F5)' in e.value
-                   and 'Đăng nhập lại' in e.value for e in at.error), [e.value for e in at.error]
 
     # ---------------------------------------------------------------- chế độ kho: thanh bên, Quản trị kho
     def test_t6_105_thanh_ben_khoa_het_han_theo_gio_may(self, kg):
