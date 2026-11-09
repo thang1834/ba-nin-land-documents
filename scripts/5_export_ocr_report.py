@@ -53,6 +53,7 @@ Cách chạy:
 
 import argparse
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -408,6 +409,42 @@ def _cap_nhat_so(rows, khong_cap_nhat):
         chi_tiet([f'{k}: sổ {a} ≠ OCR {b}' for k, a, b in sorted(kq['xung_dot'], key=lambda x: _thu_tu_to_thua(x[0]))])
     return {**{k: len(v) for k, v in kq.items()}, 'thieu_vw': len(thieu)}
 
+TOM_TAT_SO = 'cap_nhat_so.json'          # --chi-cap-nhat-so: tóm tắt lần ghi sổ ở dot/<mã phiên>/log/ (trang Rà soát đọc; ui/core/so_nen)
+
+
+def ho_so_chua_kiem_het(all_rows):
+    """Mã hồ sơ còn dòng chưa kiểm (Chưa kiểm hoặc trạng thái ngoài danh mục — hai lý do đứng đầu '_ly_do_chua_dat' của merge_review).
+    --chi-cap-nhat-so chưa ghi sổ cho hồ sơ đó: một GCN nhiều người là nhiều dòng, ghi khi mới kiểm người đầu thì danh sách chủ ghi vào
+    Ghi chú khác biệt của sổ thiếu người (danh_dau_da_thu chỉ ghi một lần cho mỗi hồ sơ)."""
+    return {r['_ma_ho_so'] for r in all_rows
+            if any(p.startswith(('Chưa kiểm', 'Trạng thái "')) for p in str(r.get('_ly_do_chua_dat') or '').split('; '))}
+
+
+def chi_cap_nhat_so(rows, all_rows, log_dir, nhan_phien):
+    """--chi-cap-nhat-so (09/11/2026, người dùng chốt: sổ theo dõi cập nhật ngay trong lúc rà soát, không chờ Bước 5): đánh dấu sổ với
+    dòng đạt chuẩn (rows) của hồ sơ đã rà soát hết dòng (ho_so_chua_kiem_het), cùng quy tắc bước [5]; không xuất báo cáo. Tóm tắt ghi
+    log_dir/TOM_TAT_SO (ghi đè mỗi lần) để trang Rà soát hiện; lỗi sổ (đang mở trong Excel…) chỉ ghi vào đó, mã thoát vẫn 0 — lần lưu
+    sau chạy lại. → dict tóm tắt."""
+    cho = ho_so_chua_kiem_het(all_rows)
+    ghi = [r for r in rows if r['_ma_ho_so'] not in cho]
+    print(f'   Ghi sổ cho {len(ghi)} dòng đạt chuẩn của {len({r["_ma_ho_so"] for r in ghi})} hồ sơ đã rà soát hết dòng'
+          + (f'; {len(cho)} hồ sơ còn dòng chưa kiểm — chờ lần sau: {", ".join(sorted(cho)[:5])}{" …" if len(cho) > 5 else ""}'
+             if cho else ''))
+    if ghi:
+        so = _cap_nhat_so(ghi, False)
+    else:
+        print('\n[5] Không có dòng để ghi sổ')
+        so = {'bo_qua': 'khong_co_dong'}
+    kq = {'batch_id': nhan_phien, 'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'dong': len(ghi),
+          'ho_so': sorted({r['_ma_ho_so'] for r in ghi}), 'ho_so_cho': sorted(cho), 'cap_nhat_so': so}
+    log_dir.mkdir(parents=True, exist_ok=True)
+    tmp = log_dir / f'{TOM_TAT_SO}.tmp'
+    tmp.write_text(json.dumps(kq, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+    os.replace(tmp, log_dir / TOM_TAT_SO)
+    print(f'\n✓ Tóm tắt: {log_dir / TOM_TAT_SO}')
+    return kq
+
+
 def chi_tiet(dong):
     """Danh sách đủ dưới một dòng ⚠: mỗi mục một dòng mở đầu '↳' — khung log của giao diện (core/logview) gom các dòng này thành khối
     thu gọn dưới dòng ⚠ ngay trên (người dùng yêu cầu 02/11/2026: liệt kê đủ, không cắt '…')."""
@@ -580,6 +617,10 @@ def main():
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
     parser.add_argument('--khong-cap-nhat-so', action='store_true',
                         help='Không đánh dấu "Đã thu GCN" / mã hồ sơ + phiên vào sổ theo dõi sau khi xuất')
+    parser.add_argument('--chi-cap-nhat-so', action='store_true',
+                        help='Chỉ đánh dấu sổ theo dõi từ bảng rà soát, không xuất báo cáo: dòng đạt chuẩn của hồ sơ đã rà soát hết dòng '
+                             '(không còn dòng Chưa kiểm); tóm tắt ghi dot/<mã phiên>/log/cap_nhat_so.json. Trang Rà soát OCR tự chạy '
+                             'ở nền sau mỗi lần lưu Đã kiểm / Loại bỏ (ui/core/so_nen)')
     parser.add_argument('--xuat-ho-so', choices=XUAT_HO_SO, default=None,
                         help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
@@ -615,15 +656,17 @@ def main():
         raise SystemExit('✗ Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
     doc = [(ma, *_doc_phien(ma)) for ma in cac_phien]
     template = Path(args.template)
-    if not template.exists():
-        raise SystemExit(f'✗ Không thấy mẫu {template}')
-
-    print(f'\n[1] Cổng kiểm mẫu: {template.name}')
-    info, problems = excel_report.check_template(template)
-    if problems:
-        raise SystemExit('✗ Mẫu không đạt:\n  - ' + '\n  - '.join(problems))
-    print(f'   ✓ Sheet {excel_report.SHEET_DATA}, tiêu đề cột đúng vị trí; công thức mẫu ở {len(info["formulas"])} cột '
-          f'({", ".join(info["formulas"])}); dòng dữ liệu cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
+    if args.chi_cap_nhat_so:
+        print('\n[1] Chỉ cập nhật sổ theo dõi (--chi-cap-nhat-so): không kiểm mẫu, không xuất báo cáo')
+    else:
+        if not template.exists():
+            raise SystemExit(f'✗ Không thấy mẫu {template}')
+        print(f'\n[1] Cổng kiểm mẫu: {template.name}')
+        info, problems = excel_report.check_template(template)
+        if problems:
+            raise SystemExit('✗ Mẫu không đạt:\n  - ' + '\n  - '.join(problems))
+        print(f'   ✓ Sheet {excel_report.SHEET_DATA}, tiêu đề cột đúng vị trí; công thức mẫu ở {len(info["formulas"])} cột '
+              f'({", ".join(info["formulas"])}); dòng dữ liệu cũ trong mẫu sẽ bị bỏ: {info["old_rows"]}')
 
     print('\n[2] Gom dòng người–thửa (máy đọc) và ghép bảng rà soát...')
     dl, canh_dl = da_lam.hay_none()           # danh sách đã làm (Biểu 1, 07/11/2026): hồ sơ trong đó không xuất, không đánh dấu sổ
@@ -677,6 +720,11 @@ def main():
     print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
           f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
     la = ' · '.join(la)
+    if args.chi_cap_nhat_so:
+        if la:
+            print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
+        chi_cap_nhat_so(rows, all_rows, config.BAO_CAO_OCR_DIR / 'log' if gom else doc[0][1]['LOG'], ', '.join(cac_phien))
+        return
     if chua_dat and not args.tach_chua_dat:
         noi = ra_soat_ds[0].name if not gom else 'bảng rà soát của ' + ', '.join(dict.fromkeys(r['_thon'] for r in chua_dat))
         raise SystemExit(f'✗ Còn {len(chua_dat)} dòng chưa đạt chuẩn trong {noi} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}). '

@@ -4,6 +4,7 @@ khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytes
 """
 
 import math
+import html
 import re
 from collections import Counter
 import unicodedata
@@ -202,10 +203,11 @@ def nhan_ho_so(ma, rows, dang_xem=False):
     return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
 
 
-def thanh_trang_thai(rows):
+def thanh_trang_thai(rows, so=None):
     """HTML thanh trạng thái đầu trang Rà soát (03/11/2026, người dùng yêu cầu — trước một dòng chữ xám "12 / 31 dòng · Đã kiểm …"):
     thanh tiến độ trên mọi dòng của bảng (xanh = Đã kiểm, xám = Loại bỏ — trạng thái lạ tính như Chưa kiểm), "Đã xong x/n · p %", số
-    từng trạng thái. Số dòng đang lọc và dòng đang xem bỏ 04/11/2026 (người dùng yêu cầu; dòng đang xem đã có ở ô Dòng người–thửa)."""
+    từng trạng thái. Số dòng đang lọc và dòng đang xem bỏ 04/11/2026 (người dùng yêu cầu; dòng đang xem đã có ở ô Dòng người–thửa).
+    so (09/11/2026): câu trạng thái ghi sổ theo dõi nền (core/so_nen.cau_trang_thai) nối cuối thanh, cắt "…" khi hẹp (title đủ câu)."""
     n = len(rows)
     da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
     loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
@@ -217,6 +219,8 @@ def thanh_trang_thai(rows):
           f'<b class="{"rs-tt-xong" if n and not chua else ""}">Đã xong {xong}/{n}</b><span class="rs-tt-pt">{pt} %</span>',
           f'<span class="rs-tt-so"><em class="da">✔ {da}</em> đã kiểm · <em class="loai">✖ {loai}</em> loại bỏ · '
           f'<em class="chua">○ {chua}</em> chưa kiểm</span>']
+    if so:
+        ds.append(f'<span class="rs-tt-so rs-tt-so-nen" title="{html.escape(so, quote=True)}">· {html.escape(so)}</span>')
     return '<div class="rs-tt">' + ''.join(ds) + '</div>'
 
 
