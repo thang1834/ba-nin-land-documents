@@ -34,9 +34,9 @@ def _so(path, dong, ocr=()):
     wb = openpyxl.Workbook()
     for ten, ds in ((TD.SHEET_SO[0], dong), (TD.SHEET_SO[1], ocr)):
         ws = wb.create_sheet(ten)
-        ws.append(['STT', 'Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT'])
+        ws.append(['STT', 'Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)'])
         for i, (thu, don, hs) in enumerate(ds):
-            ws.append([i + 1, f'1_{i}', thu, don, hs])
+            ws.append([i + 1, f'1_{i}', thu, don, hs, 'Xã Cũ B', 99])
     del wb['Sheet']
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
@@ -78,10 +78,10 @@ def _phan_loai_xlsx(path):
     def sheet(ten, tien_to, n, chu=()):
         ws = wb.create_sheet(ten)
         ws.append(['', 'Thửa đất'])
-        ws.append(['STT', 'Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ'])
+        ws.append(['STT', 'Mã tờ-thửa', 'Thông tin chủ', 'Tên chủ', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)'])
         for i in range(1, n + 1):
             tt, tc = dict(chu).get(i, ('', ''))
-            ws.append([i, f'{tien_to}_{i}', tt, tc])
+            ws.append([i, f'{tien_to}_{i}', tt, tc, 'Xã Cũ A', int(tien_to) + 10])      # tờ 3 cấp = tờ 2 cấp + 10 (trước quy đổi)
     sheet('TỔNG HỢP', '9', 3)
     sheet('Đất ở - Có chủ', '1', 20)
     sheet('NN - Có chủ', '2', 50)
@@ -205,15 +205,18 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
         ('An Đức', 20, 0, 0, 1, 19)
     assert (to['3']['con_quy_chu'], to['3']['con_ho_so'], to['4']['con_quy_chu'], to['5']['con_quy_chu'], to['6']['con_quy_chu'], to['6']['thon']) == \
         (8, 2, 8, 7, 4, '')
+    assert to['1']['to3'] == {'Cũ A': ['11']} and TD.chuoi_to3(to['1']['to3']) == 'Cũ A: 11'      # tờ 3 cấp trước quy đổi (09/11/2026)
+    assert tt['thon'][0]['to3'] == {'Cũ A': ['11', '13']} and tt['thon'][3]['to3'] == {'Cũ A': ['14', '15', '16']}
+    assert TD.chuoi_to3({'': ['5', '6'], 'Đan Hội': ['18', '19', '22']}) == '5-6; Đan Hội: 18-19, 22' and TD.xa_cu(' xã  Đan Hội ') == 'Đan Hội'
     assert [(r['thon'], r['to'], r['so_thua'], r['con_quy_chu'], r['da_thu_gcn'], r['da_nop_don'], r['con_ho_so']) for r in tt['thon']] == \
         [('An Đức', ['1', '3'], 30, 8, 0, 1, 21), ('Chợ Sa', ['2'], 50, 0, 0, 0, 50), ('Tứ Sơn', [], 0, 0, 0, 0, 0),
          ('', ['4', '5', '6'], 30, 19, 0, 0, 11)]
-    assert tt['ngoai'] == {'to': [{'to': '1', 'thon': 'An Đức', 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}],
-                           'thon': [{'thon': 'An Đức', 'to': ['1', '3'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]}
+    assert tt['ngoai'] == {'to': [{'to': '1', 'thon': 'An Đức', 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0, 'to3': {'Cũ B': ['99']}}],
+                           'thon': [{'thon': 'An Đức', 'to': ['1', '3'], 'to3': {'Cũ B': ['99']}, 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]}
     kq0 = TD.theo_to_thon({}, {'7_1': {'gcn': True, 'don': False}}, {}, ['X'])
-    assert kq0['to'] == [] and kq0['thon'] == [{'thon': 'X', 'to': [], 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0, 'da_nop_don': 0,
-                                               'con_ho_so': 0}]
-    assert kq0['ngoai']['thon'] == [{'thon': '', 'to': ['7'], 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]
+    assert kq0['to'] == [] and kq0['thon'] == [{'thon': 'X', 'to': [], 'to3': {}, 'so_thua': 0, 'con_quy_chu': 0, 'da_thu_gcn': 0,
+                                               'da_nop_don': 0, 'con_ho_so': 0}]
+    assert kq0['ngoai']['thon'] == [{'thon': '', 'to': ['7'], 'to3': {}, 'so_thua': 1, 'da_thu_gcn': 1, 'da_nop_don': 0}]
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
