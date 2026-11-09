@@ -254,6 +254,12 @@ def list_ban_do(ma_bo=None):
     return sap_xep_to(p.stem for p in d.glob('*.json')) if d.exists() else []
 
 
+def list_to_dia_ban():
+    """Mọi số tờ đã đọc của địa bàn, gộp các bộ bản đồ (list_ban_do từng bộ), tăng dần theo số — danh sách chọn của cột Tờ bản đồ
+    trong hộp sửa danh sách thôn (09/11/2026); chưa đọc bộ nào → []."""
+    return sap_xep_to({t for m in bo_ban_do()['bo'] for t in list_ban_do(m)})
+
+
 def thu_muc_ho_so(ma, phien=''):
     """Thư mục hồ sơ dot/<phiên>/ho_so/<Mã>/ trên máy (PDF + JSON — cột Mở hồ sơ trang Sổ theo dõi, 09/11/2026): phiên = cột Phiên của sổ;
     không có / không đúng (mã gõ tay) thì tìm trong mọi phiên của địa bàn. → Path hoặc None."""

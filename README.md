@@ -18,7 +18,7 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
 | **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, tám trang gom theo luồng (Tiến độ — Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
-Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (đơn ĐKĐĐ chưa có GCN: `dot/ddk_<thôn>` riêng; danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ Sửa danh sách ở thanh bên; mã xã ở `dia_ban.json`, nút ✎ Sửa ở dòng Mã xã) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
+Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (đơn ĐKĐĐ chưa có GCN: `dot/ddk_<thôn>` riêng; danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ Danh sách ở thanh bên; mã xã ở `dia_ban.json`, nút ✎ Sửa ở dòng Mã xã) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
 ## Cài đặt nhanh (Windows)
 
@@ -68,7 +68,7 @@ python -X utf8 scripts/5_export_ocr_report.py --dot ocr_<tên đơn vị dạng 
 
 OCR theo đơn vị (29/10/2026): hồ sơ của một tổ / xã nằm ở `dau_vao/ho_so_quet/<đơn vị>/<Mã>/`, kết quả ở phiên lâu dài `dot/ocr_<đơn vị>`; tải thêm rồi chạy lại thì chỉ hồ sơ mới được OCR và nối dòng vào bảng rà soát; hồ sơ còn trang chưa OCR được (hết hạn mức…) được OCR lại ở lần chạy sau (30/10/2026). Lệnh cũ `--dot <mã phiên> --source <thư mục>` vẫn chạy như trước. OCR theo thôn (02/11/2026): đơn vị là thôn trong `data/<tỉnh>/<xã>/thon.json` (không phụ thuộc Bước 1), ảnh chụp ghép thành PDF trước khi OCR, Bước 5 gom nhiều thôn vào `bao_cao_ocr/` và tự đánh dấu sổ theo dõi; `0_kiem_tra.py --luong ocr` chỉ còn chạy tay.
 
-Danh sách hồ sơ **đã làm** (07/11/2026, `scripts/da_lam.py`): báo cáo BIEU 01 của những hồ sơ đã thu, đã nhập trước đây (Biểu 1) đặt ở `dau_vao/excel/`, khai một lần ở thanh bên (dòng *Đã làm* → ✎ Sửa → `dia_ban.json` `"da_lam"`). Hồ sơ có mã GCN trong đó: Bước 4 không OCR (`--ke-ca-da-lam` để vẫn OCR), Bước 5 không xuất và không đánh dấu sổ (ghi DoiChieu), trang Rà soát OCR báo; dòng chỉ trùng tờ/thửa chỉ được ghi chú.
+Danh sách hồ sơ **đã làm** (07/11/2026, `scripts/da_lam.py`): báo cáo BIEU 01 của những hồ sơ đã thu, đã nhập trước đây (Biểu 1) đặt ở `dau_vao/excel/`, khai một lần ở thanh bên (dòng *Đã làm* → bánh răng ⚙ → ✎ Danh sách đã làm → `dia_ban.json` `"da_lam"`). Hồ sơ có mã GCN trong đó: Bước 4 không OCR (`--ke-ca-da-lam` để vẫn OCR), Bước 5 không xuất và không đánh dấu sổ (ghi DoiChieu), trang Rà soát OCR báo; dòng chỉ trùng tờ/thửa chỉ được ghi chú.
 Giữa Bước 4 và Bước 5 người kiểm rà soát `ra_soat.xlsx` theo ảnh (trang Rà soát OCR). Bất kỳ lúc nào: `python -X utf8 scripts/tinh_trang.py`. Tham số đầy đủ, quy tắc đã chốt, báo cáo ngày, bản đồ: [docs/cac-buoc.md](docs/cac-buoc.md).
 
 ## Cây thư mục chính

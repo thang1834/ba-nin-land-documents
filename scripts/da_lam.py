@@ -10,7 +10,7 @@ gửi cho Cẩm Lý — 1.693 mã GCN + 4.154 dòng thửa UBND chỉ có tờ/t
 
 Khai cho địa bàn trong data/<tỉnh>/<xã>/dia_ban.json (cùng file với "ma_xa"):  {"da_lam": {"file": "Bieu 1.xlsx", "sheet": "BIEU 01"}}
 — "file" là tên file trong dau_vao/excel/ (chỗ dành cho Tổng hợp thửa đã xử lý của Bước 0/1) hoặc đường dẫn tuyệt đối; sửa ở thanh bên
-(dòng *Đã làm* + nút ✎ Sửa). Chưa khai → doc() trả None, mọi bước chạy như trước. Khai mà file mất / sai sheet / thiếu cột → DaLamLoi (Bước
+(dòng *Đã làm* → bánh răng ⚙ → ✎ Danh sách đã làm). Chưa khai → doc() trả None, mọi bước chạy như trước. Khai mà file mất / sai sheet / thiếu cột → DaLamLoi (Bước
 4/5 chỉ cảnh báo rồi chạy tiếp, không bỏ qua gì).
 
 Bố cục BIEU 01 đọc được: mẫu hiện hành (dòng 1–3 tiêu đề, dòng 4 số thứ tự cột, dữ liệu từ dòng 5 — tiêu đề V/W ở dòng 2) và mẫu cũ (tiêu
