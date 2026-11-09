@@ -81,7 +81,8 @@ def test_trang_trong_va_may_chu_tat(m, monkeypatch):
     monkeypatch.setattr(m.TN, 'phien', lambda: {'mo': True, 'pin': '123456', 'mo_luc': '2026-11-09T08:00:00', 'so_thiet_bi': 2})
     monkeypatch.setattr(m.TN, 'thiet_bi', lambda: [{'id': 'a1', 'ten': 'Máy A', 'ip': '10.0.0.5', 'lan_cuoi': '2026-11-09T08:30:00', 'con_han': True, 'thu_hoi': False}])
     at = _run()
-    assert any('Đang nhận hồ sơ' in s.value and '123456' in s.value for s in at.success)
+    assert any('Đang nhận hồ sơ' in s.value for s in at.success)
+    assert any('tn-pin-so' in x.value and '123456' in x.value for x in at.markdown)      # PIN cỡ lớn dưới dòng trạng thái
     assert not any(b.key == 'tn_mo_phien' for b in at.button) and any(e.label.startswith('Điện thoại đang ghép nối (1)') for e in at.expander)
     assert any(b.key == 'tn_thu_hoi_a1' for b in at.button)
 
@@ -107,7 +108,7 @@ def test_bang_can_kiem_khoa_nut_roi_chuyen_va_chay_buoc_4(m, monkeypatch):
     at.button(key='tn_chuyen').click().run()
     assert not at.exception, at.exception
     nguon = m.cfg.thu_muc_nguon_ocr('An Đức')
-    assert sorted(p.name for p in (nguon / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf', '_anh_da_ghep']
+    assert sorted(p.name for p in (nguon / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf']
     assert m.kho.doc(hs2['id'])['trang_thai'] == m.KT.DA_CHUYEN
     assert lenh and lenh[0][:3] == ['4_ocr_processor.py', '--don-vi', 'An Đức'] and '--engine' in lenh[0], (
         lenh, [e.value for e in at.error], [w.value for w in at.warning], [i.value for i in at.info], RUNNER.get_runner().status())

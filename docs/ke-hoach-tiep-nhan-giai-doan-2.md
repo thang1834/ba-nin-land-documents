@@ -1,0 +1,88 @@
+# Tiếp nhận hồ sơ từ điện thoại — kế hoạch cải tiến giai đoạn 2 (09/11/2026, chưa làm)
+
+Đối chiếu máy chủ tiếp nhận hiện có (`scripts/may_chu/`, trang điện thoại `data/templates/may_chu/`, trang Streamlit *Tiếp nhận hồ sơ*) với
+SmartDoc Scanner (app macOS, Swift; iPhone làm camera, tự đặt tên theo số sê-ri GCN; `Downloads\smartdoc-scanner-main`, chỉ đọc mã, không chạy).
+Mỗi mục ghi: smartdoc làm gì → ta đang có gì → việc đề xuất, nơi sửa, ước lượng (ngày công). Thứ tự ưu tiên theo giá trị / rủi ro cho người
+vận hành thực tế (chụp hàng trăm hồ sơ một buổi, một người kiểm mã trên máy).
+
+Những gì **đã có** tương đương smartdoc, không cần làm lại: PIN ghép nối phiên, tải ảnh không trùng theo `op`, `rev` chống ghi đè, vùng chờ
+ghi `.part` → `os.replace`, mã đọc tự động + `can_kiem`, chuyển bằng một lần `rename`, kiểm trùng mã trước khi chuyển (thư mục, phiên đã OCR,
+vùng chờ), trạng thái tiếng Việt, không xóa gì (hủy chỉ đổi trạng thái).
+
+## Ưu tiên 1 — đọc mã chắc hơn, ít phải sửa tay (`may_chu/goi_y_ma.py`)
+
+Số đo của smartdoc trên 192 GCN thật: 52 % tự đặt **0 sai**, 32 % gợi ý (57/62 đúng), 16 % nhập tay — nhờ chính sách quyết định chặt, không nhờ
+OCR tốt hơn. Ta hiện: một lượt RapidOCR toàn trang, điểm = conf × trọng số vùng dưới, `can_kiem` khi điểm < 0,7 hoặc có mã thứ hai ≥ 80 %.
+
+1. **Bỏ phiếu đa biến thể** (1 ngày): chạy RapidOCR trên 4–6 biến thể của ảnh bìa — toàn trang, góc dưới phải (x 0,5–1, y 0,6–1), kênh đỏ
+   (chữ tối trên bìa đỏ), xoay ±90°, vùng chân trái cho bìa dọc (mẫu mới). Mỗi biến thể góp tối đa **1 phiếu** cho một mã. `can_kiem = False`
+   chỉ khi: đúng 1 ứng viên, ≥ 2 phiếu, conf ≥ 0,99, không biến thể nào lỗi. Chạy luôn đủ các biến thể, không dừng sớm (ứng viên thứ hai
+   chính là tín hiệu chặn). Thời gian OCR tăng ~4 lần (≈ 8 s / hồ sơ trên daemon thread — chấp nhận được vì người chụp không chờ).
+2. **Chặn trang nội dung** (0,5 ngày): bỏ dấu toàn bộ chữ đọc được, đếm từ khóa *thua dat, to ban do, dien tich, muc dich su dung, thoi han
+   su dung, nguon goc su dung, so vao so, hinh thuc su dung*; ≥ 2 từ khóa → trang GCN đầu là trang nội dung (người chụp chụp mặt trong trước)
+   → mã `None`, `can_kiem`, ghi chú "Trang GCN đầu là trang nội dung — chụp lại bìa trước". Smartdoc: trước khi chặn 21/192 tự đặt sai, sau 0.
+3. **Sửa O→0 chỉ là gợi ý** (0,25 ngày): mã nhận được nhờ `_SUA_SO` (chữ→số) không bao giờ được coi là chắc (smartdoc giới hạn conf 0,9 cho ca này).
+4. **Hai hồ sơ cùng mã trong ngày → cả hai cần kiểm** (0,25 ngày, `kho_tam.ghi_goi_y`): hiện chỉ cảnh báo lúc *Sửa mã* / chuyển; smartdoc hạ
+   ngay xuống "gợi ý" khi OCR ra mã đã có trong lô. Giúp người kiểm thấy ngay hồ sơ chụp trùng trên bảng.
+5. **Phiên bản bìa** (0,5 ngày, `kho_tam`): ghi `gcn_rev` lúc gửi OCR; kết quả chỉ được ghi khi trang GCN 1 chưa bị thay / xóa / chuyển trong lúc OCR
+   chạy (hiện có thể ghi mã của ảnh cũ sau khi người chụp đã *Chụp lại*). Mã do người sửa tay (`ma_nguon = tay_*`) không bao giờ bị OCR đè — kiểm lại.
+
+Đo trước / sau trên bộ ảnh bìa thật đã có trong `tiep_nhan/` (không đưa vào test — PII): tỷ lệ chắc đúng, chắc sai (phải = 0), cần kiểm.
+
+## Ưu tiên 2 — kiểm hồ sơ trước khi chuyển (trang Tiếp nhận, `may_chu/chuyen.py`)
+
+Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu GCN, trùng sê-ri, sai dạng mã, chưa có tên) và cảnh báo **mềm** hỏi
+"Vẫn xuất" (chưa có GT, GCN ≠ 2 trang, GT lẻ trang). Ta mới chặn `can_kiem` và trùng.
+
+6. **Bảng kiểm trước khi chuyển** (1 ngày): hàm thuần `tiep_nhan.kiem_lo(ds)` → mỗi hồ sơ [(mức, câu)]: *lỗi* — chưa có trang GCN, mã sai dạng
+   (`MA_GCN_RE`), trùng mã trong ngày / thư mục / phiên; *cảnh báo* — không có GT, GCN ≠ 2 trang, GT lẻ, ảnh GCN 1 dưới 2 MP (smartdoc: 2,0 MP
+   GCN, 0,5 MP GT), ảnh tối / mờ (độ lệch chuẩn Laplacian thấp — cv2 đã có qua RapidOCR). Trang: cột *Kiểm* trong bảng + dòng "x đạt / y cảnh
+   báo / z lỗi"; nút *Chuyển* khóa khi còn lỗi, cảnh báo mềm chỉ hỏi một lần (ô tích *Vẫn chuyển hồ sơ có cảnh báo*, thay ô *Chuyển cả hồ
+   sơ chưa kiểm mã* hiện nay). Trang điện thoại hiện ⚠ cùng quy tắc ngay dưới nút *Hoàn tất* (không chặn).
+7. **Xem trước PDF như bản xuất** (0,5 ngày): trong khung ảnh bìa thêm tab GCN / GT lướt mọi trang (ảnh nhỏ 320 px có sẵn), bấm ảnh mở ảnh lớn
+   (`st.dialog`). Người kiểm thấy đúng thứ tự trang sẽ vào PDF.
+8. **Sửa trang từ máy** (1 ngày, API `/quan-tri/ho-so/{id}/trang/...`): xoay 90°, chuyển trang GCN ↔ GT, đổi chỗ cả nhóm GCN/GT, xóa trang —
+   cho hồ sơ *chờ chuyển* (điện thoại đã Hoàn tất, người kiểm sửa thay vì gọi người chụp). Xoay ghi vào `ho_so.json` (`xoay: 0/90/180/270`),
+   áp lúc ghép PDF, không ghi lại ảnh (như smartdoc).
+
+## Ưu tiên 3 — luồng chụp trên điện thoại (`data/templates/may_chu/app.js`)
+
+9. **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
+   camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00118474".
+10. **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
+    ghi `gt_chep_tu`), từ chối khi hồ sơ đã có GT, báo rõ "kiểm đúng người". Trang Tiếp nhận ghi chú nguồn GT.
+11. **Đếm và cảnh báo tại chỗ** (0,25 ngày): nhóm *Chụp GCN* ghi "2 trang" bình thường, "1 trang ⚠" / "3 trang ⚠"; *Hoàn tất* vẫn cho qua.
+12. **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
+    gửi ảnh nêu việc cần làm (đã có câu từ máy chủ).
+13. **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
+    bỏ khi chạm mép khung / không lồi / < 4 % diện tích / ≥ 2 vật tương đương → giữ toàn ảnh kèm lý do; nắn phối cảnh, nới 1,5 %. Ảnh gốc giữ
+    (`GCN 1.goc.jpg`) để *Cắt lại* / *Về ảnh gốc* trên trang Tiếp nhận (4 góc kéo — cần component; giai đoạn 3). Làm sau khi đo thử trên ảnh
+    thật: smartdoc thấy bộ nhận tài liệu chỉ tự tin 0,09–0,31 với thẻ nhỏ (CCCD) → GT có thể để nguyên, chỉ cắt GCN.
+14. **Làm rõ màu khi ghép PDF** (1 ngày, tùy chọn tắt mặc định): bù sáng theo ô, đường cong tông giữ nền giấy, không đẩy mực màu thành đen,
+    unsharp nhẹ; chỉ áp lúc dựng PDF (`chuyen.py`), ảnh gốc không đổi; cùng ảnh ra cùng byte (số nguyên). Lợi cho OCR LLM Bước 4 khi ảnh
+    chụp thiếu sáng — đo trước trên 10 hồ sơ (so bảng rà soát).
+
+## Ưu tiên 4 — bền vững, dọn dẹp
+
+15. **Nhắc dọn vùng chờ** (0,5 ngày): ngày có mọi hồ sơ đã chuyển quá 7 ngày → trang Tiếp nhận liệt kê, nút *Dọn ảnh đã chuyển* đưa vào
+    `tiep_nhan/_thung_rac/<ngày>/` (không xóa — quy ước dự án); hồ sơ *hủy* cũng vậy.
+16. **PDF ổn định** (0,25 ngày): `ghep_pdf` đã không ghi ngày; kiểm thêm `/ID` của Pillow để cùng ảnh → cùng SHA-256 (smartdoc cần để chống
+    trùng khi tải Drive — kho Drive ta đã bỏ, nên chỉ ghi nhận).
+17. **Chốt đích lúc bấm** (có sẵn): hồ sơ thuộc thôn đã chọn lúc *＋ Hồ sơ mới*; đổi thôn giữa chừng không ảnh hưởng — ghi vào docs.
+
+## Không lấy từ smartdoc
+
+- Continuity Camera / camera trên bàn / Scan Documents trả PDF: đặc thù Apple; luồng của ta là trang web + `capture="environment"`.
+- Google Drive upload, cache byte theo revision: kho Drive đã bỏ 01/11/2026.
+- Tên lô theo buổi `6.11.26am`: ta gom theo ngày + thôn, Bước 4 chạy theo thôn.
+- Tên file `AB 123456-GCN.pdf` (không khoảng trắng quanh dấu gạch): Bước 4 đang nhận `<Mã> - GCN.pdf`; không đổi.
+
+## Thứ tự đề xuất
+
+| Đợt | Mục | Ước lượng | Kiểm bằng |
+|---|---|---|---|
+| A | 1, 2, 3, 4, 5 | 2,5 ngày | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
+| B | 6, 7, 11 | 1,75 ngày | AppTest trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
+| C | 9, 10, 12 | 1,75 ngày | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
+| D | 8, 15 | 1,5 ngày | API + AppTest |
+| E | 13, 14 | 3 ngày | đo trên ảnh thật trước khi bật mặc định |
