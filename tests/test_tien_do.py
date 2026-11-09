@@ -84,7 +84,10 @@ def _dia_ban_gia(cfg, root):
     pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI']
     pl.mkdir(parents=True)
     (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'x')
-    (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100}}),
+    (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100, 'ubnd': 10},
+                                                   'buoc': {'phan_loai': {'Đất ở': {'tong': 30, 'co_chu': 20, 'chua_co_chu': 10},
+                                                                          'Đất nông nghiệp': {'tong': 60, 'co_chu': 50, 'chua_co_chu': 10},
+                                                                          'Đất khác': {'tong': 10, 'co_chu': 6, 'chua_co_chu': 4}}}}),
                                        encoding='utf-8')
     _so(dd['THEO_DOI_PATH'], [('Đã thu GCN', '', 'HS0'), ('Chưa', 'CHUACOGIAY_1', ''), ('Chưa', '', '')], ocr=[('Đã thu GCN', '', 'HS1')])
     return dd
@@ -118,7 +121,10 @@ def test_cac_phien_va_theo_thon(dia_ban_gia):
     assert phien['ocr_cho_sa']['bao_cao'][0]['luc'] == datetime(2026, 11, 5, 7, 30)                  # giờ trong tên file
     assert phien['ocr_cho_sa']['bao_cao'][0]['dat'] is None
     assert phien['ddk_an_duc']['loai'] == 'ddk' and phien['ocr_dang_chay']['dang_chay'] and phien['ocr_dang_chay']['ho_so'] == 1
-    assert phien['phien_1']['loai'] == 'phan_loai' and phien['phien_1']['phan_loai'] == {'luc': datetime(2026, 10, 20, 15), 'so_thua': 100}
+    assert phien['phien_1']['loai'] == 'phan_loai' and phien['phien_1']['phan_loai'] == {'luc': datetime(2026, 10, 20, 15), 'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40}
+    # người dùng chốt 09/11/2026: thửa Bước 1 tính cả UBND (tong_hop 100 + ubnd 10); có chủ = Ở + NN có chủ; cần quy chủ = còn lại
+    assert TD._thua_buoc1({'ket_qua': {'tong_hop': 5}}) == {'so_thua': 5, 'co_chu': None, 'can_quy_chu': None}     # log cũ
+    assert TD._thua_buoc1({}) == {'so_thua': None, 'co_chu': None, 'can_quy_chu': None}
 
     thon = {r['thon']: r for r in TD.theo_thon(dd)}
     assert list(thon) == ['An Đức', 'Chợ Sa', 'Tứ Sơn']                   # thứ tự thon.json; _cu_bo không phải thôn
@@ -152,7 +158,8 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     kq = TD.tinh('t/p', tmp_path)
     t = kq['tong']
     assert kq['dia_ban'] == 't/p' and kq['co_du_lieu'] and kq['ten']
-    assert (t['thua_buoc1'], t['ho_so'], t['da_ocr'], t['dong'], t['da_kiem'], t['chua_kiem'], t['loai_bo']) == (100, 6, 6, 7, 4, 2, 1)
+    assert (t['thua_buoc1'], t['ho_so'], t['da_ocr'], t['dong'], t['da_kiem'], t['chua_kiem'], t['loai_bo']) == (110, 6, 6, 7, 4, 2, 1)
+    assert (t['b1_co_chu'], t['b1_can_quy_chu']) == (70, 40)
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
@@ -173,7 +180,7 @@ def test_su_kien_gom_tuan_thang(dia_ban_gia, tmp_path):
     assert [(e['loai'], e['thon'], e['so']) for e in sk if e['loai'] == 'ocr'] == \
         [('ocr', 'An Đức', 2), ('ocr', 'An Đức', 1), ('ocr', 'Chợ Sa', 2), ('ocr', 'An Đức (đơn)', 1), ('ocr', 'Tứ Sơn', 1)]
     assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'bao_cao'] == [('An Đức', 1), ('Chợ Sa', 1)]      # mỗi lần xuất = 1
-    assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'phan_loai'] == [('Cả xã', 100)]
+    assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'phan_loai'] == [('Cả xã', 110)]
     g = TD.gom(sk, 'ocr', 'tuan', den=date(2026, 11, 8))
     assert g['ky'] == ['T44 · 26/10', 'T45 · 02/11'] and g['thon'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
     assert len(g['bang']) == 8 and {(b['Kỳ'], b['Thôn']): b['Số'] for b in g['bang']}[('T45 · 02/11', 'An Đức')] == 1
