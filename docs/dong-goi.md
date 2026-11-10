@@ -76,6 +76,7 @@ Tham số:
 - `--thu-muc DIR`: thư mục dựng. Phải **không dấu**, vì MSVC và Nuitka lỗi với đường dẫn như "Bá Nin". Mặc định `C:\GTDD_DONG_GOI`. Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
 - `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
 - `--chi-ra-soat`: dựng bản chỉ Rà soát OCR, đọc dữ liệu trên máy (mục 7).
+- `--chi-doi-ten`: dựng bản chỉ trang Đổi tên theo mã GCN (mục 7b).
 
 Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
 - biên dịch 25 phần khoảng 3–4 phút;
@@ -151,6 +152,8 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
 | `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
 | `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` / `kho.che_do` bị sửa mất nhánh bản này |
+| `Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt` (`--chi-doi-ten`) | `dong_goi.DAU_CHI_DOI_TEN` và `config.DAU_CHI_DOI_TEN` phải cùng chữ (`tests/test_dong_goi.py` báo trước) | Sửa cho hai hằng giống nhau rồi dựng lại |
+| Bước 7 in `… pytest không thoát sau 90 phút, đã dừng` hoặc dừng với `pytest quá 90 phút chưa xong` | Bộ test trên cây biên dịch treo (`dong_goi.chay_test`, `GIO_TEST_TOI_DA`): dòng đầu là mọi test đã qua nhưng tiến trình không thoát — gói vẫn được nén; dòng sau là chưa chạy xong | Dòng sau: xem `log/pytest.log`, chạy riêng `pytest tests -x` trong `thu_test/` để tìm test treo |
 
 ---
 
@@ -180,6 +183,32 @@ Cách dùng:
 3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
 
 Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`.
+
+---
+
+## 7b. Bản chỉ Đổi tên theo mã GCN
+
+Cho máy chỉ làm việc đổi tên PDF hồ sơ quét theo mã GCN (10/11/2026 — người dùng: "đóng gói riêng chỉ phần doi_ten_gcn"): không đăng nhập Google, không cần địa bàn, làm trên thư mục bất kỳ của máy.
+
+```bash
+python -X utf8 dong_goi/dong_goi.py --chi-doi-ten
+```
+
+Ra `dist/BaNin_DoiTen_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_DoiTen/` nên giải nén vào `C:\` được `C:\BaNin_DoiTen`, không đè `C:\BaNin` hay `C:\BaNin_RaSoat`. Không dùng cùng `--chi-ra-soat`.
+
+Khác bản đầy đủ:
+- Mã biên dịch như nhau (cùng cách bản chỉ Rà soát OCR). Gói không kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat` và `mo_cong_tiep_nhan.ps1` (`dong_goi.BO_QUA_DOI_TEN`).
+- `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Đổi tên theo mã GCN …` (`dong_goi.DAU_CHI_DOI_TEN`) → `config.CHI_DOI_TEN` bật:
+  - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d); một trang nên Streamlit không vẽ danh sách trang; thanh bên không có khối địa bàn;
+  - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive`;
+  - máy chủ tiếp nhận hồ sơ từ chối chạy (`may_chu_tiep_nhan.kiem_moi_truong`): `chay_giao_dien.bat` vẫn gọi nó, nó thoát ngay và ghi một dòng vào `tiep_nhan.log`; chạy ở chế độ khay thì khay báo một lần "Máy chủ tiếp nhận đã tắt" — bỏ qua được (như bản chỉ Rà soát OCR);
+  - là bản đóng gói nên bảng *Nhật ký đổi tên* và *Xem trước* không hiện cột *Nguồn mã* / *Máy đọc* (file nhật ký xlsx vẫn đủ cột).
+- Máy nhận không cần LibreOffice, 9router hay khóa OCR: mã đọc bằng RapidOCR đi kèm gói (model nằm sẵn trong thư viện, chạy ngoại tuyến); công tắc *Đối chiếu bằng model OCR* tự khóa khi máy không gọi được model.
+- Dòng cấu hình máy, mức gợi ý và tối đa số luồng đọc song song tính từ CPU / RAM của **máy nhận**; tốc độ đo thật ghi ở `data\_he_thong\doi_ten\toc_do.json` của máy đó (gói không kèm `data/` của máy dựng).
+
+Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*.
+
+Kiểm khi dựng: như bản chỉ Rà soát OCR — bộ test chạy trên cây biên dịch như bản đầy đủ, sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_DOI_TEN` bật, `config.CHI_RA_SOAT` tắt và chế độ `local` khi đặt `KHO_BACKEND=drive`. Bộ test chờ tối đa `GIO_TEST_TOI_DA` = 90 phút (`dong_goi.chay_test`): pytest đã in dòng tổng kết toàn *passed* mà không thoát thì coi là đạt và ghi rõ, còn lại coi là hỏng — để một lần pytest treo không treo cả lần dựng.
 
 ---
 

@@ -27,6 +27,7 @@ import json
 import os
 import pickle
 import re
+import struct
 import sys
 import tempfile
 import time
@@ -50,7 +51,9 @@ CANH = 2800                         # cạnh dài ảnh trang dựng từ PDF: t
 TIEN_TO_PHO_BIEN = 3
 RAM_MOI_TIEN_TRINH_GB = 0.6         # đo 10/11/2026: mỗi tiến trình đọc (RapidOCR + trang 2.800 px) đỉnh ~565 MB
 RAM_DU_TRU_GB = 1.5                 # chừa cho Windows, trình duyệt, giao diện khi tính số luồng đọc tối đa
-LUONG_CPU_MOI_LUONG_DOC = 2         # gợi ý: một luồng đọc cho mỗi 2 luồng CPU (= mỗi nhân thật), mỗi luồng đọc 1 luồng onnxruntime.
+SO_FILE_DO_TOC_DO = 10              # lượt đọc từ chừng này file trở lên mới được ghi vào số đo tốc độ của máy (toc_do.json)
+# Gợi ý số luồng đọc: mỗi NHÂN THẬT của CPU một luồng đọc, mỗi luồng đọc 1 luồng onnxruntime — cho tới khi chính máy đang chạy có số đo
+# của ít nhất hai mức luồng thì gợi ý theo mức nhanh nhất đã đo (goi_y_song_song). Số đo gốc của quy tắc "mỗi nhân thật một luồng đọc":
 # Đo 10/11/2026 trên Ryzen 9 5900HS (8 nhân / 16 luồng), 16–48 file, giây/file: 1 tiến trình (onnxruntime tự chọn luồng) 4,88;
 # 2 × 8 luồng 5,33; 4 × 4 5,46; 4 × 2 5,13; 8 × 2 4,94; 8 × 1 4,32 (nhanh nhất, +13 %); 16 × 1 4,72 — một tiến trình đã dùng gần hết CPU
 # nên song song chỉ lợi ít, và chỉ khi tổng số luồng onnxruntime không vượt số nhân thật.
@@ -201,9 +204,37 @@ def doi_chieu_llm(anh, transcribe=None):
     return f'{m[1]} {m[2]}' if m else ''
 
 
+def so_nhan_that():
+    """Số nhân thật của CPU (không tính luồng ảo; CPU có nhân lớn / nhân nhỏ thì đếm cả hai loại) — Windows:
+    GetLogicalProcessorInformationEx(RelationProcessorCore), mỗi mục một nhân. Không đọc được / hệ điều hành khác → None."""
+    if sys.platform != 'win32':
+        return None
+    try:
+        import ctypes
+        ham = ctypes.windll.kernel32.GetLogicalProcessorInformationEx
+        can = ctypes.c_ulong(0)
+        ham(0, None, ctypes.byref(can))                  # 0 = RelationProcessorCore; lần gọi đầu chỉ để lấy cỡ vùng đệm
+        if not can.value:
+            return None
+        bo = ctypes.create_string_buffer(can.value)
+        if not ham(0, bo, ctypes.byref(can)):
+            return None
+        n, i = 0, 0
+        while i + 8 <= can.value:
+            quan_he, co = struct.unpack_from('II', bo.raw, i)          # DWORD Relationship, DWORD Size của từng mục
+            if co <= 0:
+                break
+            n += quan_he == 0
+            i += co
+        return n or None
+    except (OSError, AttributeError, struct.error):
+        return None
+
+
 def cau_hinh_may():
-    """Cấu hình máy cho gợi ý đọc song song: {'cpu': tên CPU | '', 'luong': số luồng CPU (os.cpu_count), 'ram_gb': RAM tổng | None,
-    'ram_trong_gb': RAM đang trống | None}. Windows: tên CPU từ registry, RAM từ GlobalMemoryStatusEx (không cần psutil)."""
+    """Cấu hình của CHÍNH MÁY ĐANG CHẠY cho gợi ý đọc song song (đọc lại mỗi lần gọi): {'cpu': tên CPU | '', 'nhan': số nhân thật |
+    None, 'luong': số luồng CPU (os.cpu_count), 'ram_gb': RAM tổng | None, 'ram_trong_gb': RAM đang trống | None}. Windows: tên CPU
+    từ registry, nhân thật từ so_nhan_that, RAM từ GlobalMemoryStatusEx (không cần psutil)."""
     ten, tong, trong = '', None, None
     if sys.platform == 'win32':
         try:
@@ -231,19 +262,59 @@ def cau_hinh_may():
             tong, trong = os.sysconf('SC_PHYS_PAGES') * trang / 2**30, os.sysconf('SC_AVPHYS_PAGES') * trang / 2**30
         except (ValueError, OSError, AttributeError):
             pass
-    return {'cpu': ten, 'luong': os.cpu_count() or 1, 'ram_gb': tong and round(tong, 1), 'ram_trong_gb': trong and round(trong, 1)}
+    return {'cpu': ten, 'nhan': so_nhan_that(), 'luong': os.cpu_count() or 1, 'ram_gb': tong and round(tong, 1),
+            'ram_trong_gb': trong and round(trong, 1)}
 
 
-def goi_y_song_song(may, so_file=None):
+def _nhan_uoc(may):
+    """Số nhân thật dùng để tính: đọc được thì lấy, không thì ước nửa số luồng CPU (CPU chia đôi luồng), ít nhất 1."""
+    return max(1, may.get('nhan') or may['luong'] // 2)
+
+
+# ---------------------------------------------------------------- tốc độ đọc đo thật trên máy này
+def _tep_toc_do():
+    return config.HE_THONG_DIR / 'doi_ten' / 'toc_do.json'
+
+
+def doc_toc_do():
+    """Số đo tốc độ đọc của CHÍNH MÁY NÀY, cộng dồn qua các lượt đọc: {số luồng đọc (int): {'file': số file, 'giay': tổng giây thực}};
+    chưa có / file hỏng → {}. data/_he_thong không theo mã nguồn / không theo gói nên mỗi máy tự có số đo của mình."""
+    try:
+        d = json.loads(_tep_toc_do().read_text(encoding='utf-8'))
+        return {int(k): {'file': int(v['file']), 'giay': float(v['giay'])} for k, v in d.items() if int(v['file']) > 0 and float(v['giay']) > 0}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+def ghi_toc_do(so_luong, so_file, giay):
+    """Cộng một lượt đọc (so_luong luồng đọc, so_file file, giay giây thực) vào số đo của máy; lượt dưới SO_FILE_DO_TOC_DO file không
+    ghi (thời gian khởi động tiến trình đọc chiếm phần lớn)."""
+    if so_file < SO_FILE_DO_TOC_DO or giay <= 0:
+        return
+    d = doc_toc_do()
+    cu = d.get(int(so_luong), {'file': 0, 'giay': 0.0})
+    d[int(so_luong)] = {'file': cu['file'] + int(so_file), 'giay': round(cu['giay'] + float(giay), 1)}
+    f = _tep_toc_do()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}.tmp')
+    tam.write_text(json.dumps({str(k): v for k, v in sorted(d.items())}, ensure_ascii=False), encoding='utf-8')
+    os.replace(tam, f)
+
+
+def goi_y_song_song(may, so_file=None, toc_do=None):
     """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: mỗi luồng đọc ít nhất một luồng CPU và
     RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt); không quá số file phải đọc.
-    Gợi ý: một luồng đọc cho mỗi LUONG_CPU_MOI_LUONG_DOC luồng CPU (xem số đo ở đầu file), không vượt mức tối đa."""
+    Gợi ý: máy đã có số đo (toc_do — doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo; chưa thì mỗi nhân thật một
+    luồng đọc (_nhan_uoc); không vượt mức tối đa."""
     toi_da = max(1, may['luong'])
     if may.get('ram_trong_gb') is not None:
         toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / RAM_MOI_TIEN_TRINH_GB)))
     if so_file is not None:
         toi_da = max(1, min(toi_da, so_file))
-    return max(1, min(toi_da, may['luong'] // LUONG_CPU_MOI_LUONG_DOC)), toi_da
+    goi_y = _nhan_uoc(may)
+    if toc_do and len(toc_do) >= 2:
+        goi_y = min(toc_do, key=lambda k: toc_do[k]['giay'] / toc_do[k]['file'])
+    return max(1, min(toi_da, goi_y)), toi_da
 
 
 _LUONG_TIEN_TRINH = None            # số luồng onnxruntime của tiến trình con đọc song song (đặt trong _khoi_dong_tien_trinh)
@@ -293,7 +364,8 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     tep = ds_pdf(thu_muc)
     kho = {t: m for t, m in doc_kho_nho(thu_muc).items() if (thu_muc / t).is_file()}
     can = [p for p in tep if not _con_dung(p, kho.get(p.name)) or (llm and kho[p.name].get('khung') and kho[p.name].get('llm') is None)]
-    dem = {'llm_hong': 0, 'xong': 0, 'moc': time.perf_counter()}
+    bat_dau = time.perf_counter()
+    dem = {'llm_hong': 0, 'xong': 0, 'moc': bat_dau}
 
     def muc_moi(p, kq, giay):
         chot = (kho.get(p.name) or {}).get('chot')       # đọc lại (doc_lai_tu_dau): giữ mã người dùng đã duyệt
@@ -326,7 +398,7 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     if k > 1:
         try:
             pool = ProcessPoolExecutor(max_workers=k, initializer=_khoi_dong_tien_trinh,
-                                       initargs=(luong or max(1, (os.cpu_count() or 1) // 2 // k),))      # tổng luồng ≤ số nhân thật
+                                       initargs=(luong or max(1, _nhan_uoc(cau_hinh_may()) // k),))      # tổng luồng ≤ số nhân thật
         except (OSError, ValueError):
             pool, hong = None, True
         if pool is not None:
@@ -352,8 +424,11 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
             kq = doc_ma_pdf(p, luong)
             muc = muc_moi(p, kq, time.perf_counter() - t0)
         xong(p, muc)
+    giay = time.perf_counter() - bat_dau
+    if phai_doc and not llm and not hong:                # số đo tốc độ của máy: chỉ lượt đọc trọn bằng RapidOCR, không lẫn thời gian model OCR
+        ghi_toc_do(k, len(phai_doc), giay)
     if thong_ke is not None:
-        thong_ke.update(song_song=k, song_song_hong=hong)
+        thong_ke.update(song_song=k, song_song_hong=hong, so_file=len(phai_doc), giay=round(giay, 1))
     return kho, dem['llm_hong']
 
 
