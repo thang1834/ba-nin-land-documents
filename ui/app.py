@@ -10,6 +10,8 @@ Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scrip
 Chế độ kho Drive (KHO_BACKEND=drive): thanh bên có khối Kho Drive (đăng nhập Gmail, dung lượng, …) và danh sách địa bàn lấy từ kho —
 core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hỏi đáp) dừng ở lời nhắc đăng nhập.
 Bản chỉ Rà soát OCR (config.CHI_RA_SOAT, dong_goi --chi-ra-soat): chỉ trang Rà soát OCR, luôn đọc data/ trên máy, không ô Thôn / TDP.
+Bản chỉ Đổi tên theo mã GCN (config.CHI_DOI_TEN, dong_goi --chi-doi-ten): chỉ trang Đổi tên theo mã GCN, thanh bên không có khối địa
+bàn; trang này không cần địa bàn ở mọi bản (làm trên thư mục bất kỳ của máy).
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
@@ -204,6 +206,8 @@ if paths.tren_kho() and not config.BAN_PHAT_HANH:  # chế độ kho: trang qu�
 pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon=ICON['hoi_dap'])]   # tên file giữ: url huong_dan (link cũ / đánh dấu)
 if config.CHI_RA_SOAT:      # bản chỉ Rà soát OCR (dong_goi --chi-ra-soat): một trang nên Streamlit không vẽ danh sách trang
     pages = [st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat'], default=True)]
+if config.CHI_DOI_TEN:      # bản chỉ Đổi tên theo mã GCN (dong_goi --chi-doi-ten): một trang, không cần địa bàn
+    pages = [st.Page('views/11_doi_ten_gcn.py', title='Đổi tên theo mã GCN', icon=ICON['doi_ten'], default=True)]
 nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
@@ -599,7 +603,7 @@ _kho_ok = _dia_ban_ok = None
 with st.sidebar:
     if _tren_kho:
         _kho_ok = kho_ui.ve_thanh_ben(runner)
-    if _kho_ok is not False:
+    if _kho_ok is not False and not config.CHI_DOI_TEN:      # bản chỉ Đổi tên theo mã GCN không làm theo địa bàn
         with st.container(key='khoi_dia_ban'):  # tiêu đề như tiêu đề mục trang; nút Thêm / Danh sách cùng hàng ô chọn (CSS đầu file)
             st.markdown(':material/location_on: Địa bàn làm việc')
             _dia_ban_ok = _chon_dia_ban(_tren_kho)
@@ -633,7 +637,7 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
                'địa bàn khác ở thanh bên, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
     st.stop()
 
-if not config.DIA_BAN and nav.title != 'Hỏi đáp':
+if not config.DIA_BAN and nav.title not in ('Hỏi đáp', 'Đổi tên theo mã GCN'):      # trang Đổi tên làm trên thư mục bất kỳ, không cần địa bàn
     st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
             '`<tinh>/<phuong>/dot/<mã phiên>/` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
             'Chọn địa bàn ở thanh bên (bấm **»** ở mép trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
