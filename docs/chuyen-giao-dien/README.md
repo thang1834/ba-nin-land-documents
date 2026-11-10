@@ -54,5 +54,5 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C2 Chạy bước Excel + OCR | `claude/giao-dien-c2-chay-buoc`, `…-c2-sua-sau-soat` | đã gộp (PR #145, #147) |
 | 2 | C3 Sổ theo dõi, Rà soát OCR | `claude/c3-so-theo-doi`, `claude/c3-ra-soat` | đã gộp (PR #141, #148) |
 | 2 | C4 Bản đồ | `claude/giao-dien-ban-do`, `…-ban-do-tu-luu` | đã gộp (PR #143, #146) |
-| 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | Tiến độ + Hỏi đáp đã gộp (PR #142); Nhập đơn #149, Tiếp nhận #150, Đổi tên #151 đang sửa theo soát |
-| 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | chờ đợt 2 |
+| 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
+| 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | sẵn sàng bắt đầu (đợt 2 xong: 11 trang, 1585 test Python, 65 test Vitest) |
