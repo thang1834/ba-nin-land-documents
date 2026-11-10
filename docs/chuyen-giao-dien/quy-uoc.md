@@ -225,7 +225,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 - [ ] Không `BaseHTTPMiddleware` / `@app.middleware('http')`; không `CORSMiddleware`; không mở `/docs`.
 - [ ] Phản hồi không chứa traceback, đường dẫn `.py`, tên lớp lỗi, lệnh, argv, pid, mã thoát, khóa / token.
 - [ ] Dữ liệu người dùng không qua `v-html`; markdown chỉ qua `MarkdownNhe` (đã thoát HTML).
-- [ ] Biểu tượng mới có trong `src/bieu-tuong.ts`; `npm run build` không tải gì từ mạng (không còn URL `api.iconify.design` trong `dist/`).
+- [ ] Biểu tượng mới có trong `src/bieu-tuong.ts`; `npm run build` không tải gì từ mạng; khi chạy, tab Network không gọi `api.iconify.design` (chuỗi đó còn trong `dist/` là mặc định của thư viện — `src/main.ts` đã đổi nguồn, xem mục 12).
 - [ ] Thông báo dùng câu của đặc tả (nguyên văn), qua `thong_bao.cau_loi` khi từ lỗi.
 
 **Kiểm**
