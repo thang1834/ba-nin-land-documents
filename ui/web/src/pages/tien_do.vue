@@ -35,7 +35,7 @@ interface SuKien { loai: string; nhan: string; don_vi: string; cong_don_cuoi: nu
 interface TheoThoiGian {
   ky: string; su_kien: SuKien[]; so_moc: number; cau_mot_moc: string; chu_thich_ky: string
   duong: { chi_so: string[]; mau: string[]; dong: { ngay: string; chi_so: string; so: number }[] } | null
-  cot_ky: Cot[]; bang_ky: Record<string, unknown>[]
+  cot_ky: Cot[]; bang_ky: Record<string, unknown>[]; loi_moc: string
 }
 
 const cong = ref<LoiApi | null>(null)
@@ -280,7 +280,8 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
 
                 <p><strong>Rà soát và sổ theo dõi theo mốc chụp hàng ngày</strong></p>
                 <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (thư mục `tien_do/` của địa bàn) — đường bắt đầu từ ngày mốc đầu tiên." /></p>
-                <p v-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào — mốc đầu tiên được chụp khi mở trang lúc địa bàn đã có dữ liệu.</p>
+                <HopThongBao v-if="tg.loi_moc" muc="warning" :cau="''">{{ tg.loi_moc }}</HopThongBao>
+                <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào — mốc đầu tiên được chụp khi mở trang lúc địa bàn đã có dữ liệu.</p>
                 <p v-else-if="tg.cau_mot_moc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tg.cau_mot_moc }}</p>
                 <template v-else-if="duongMoc">
                   <BieuDo kieu="duong" :du-lieu="duongMoc" thoi-gian mo-ta="Mốc chụp hàng ngày" />
