@@ -29,7 +29,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 from ocr import validate
-from ocr.review import nam_sinh, sach
+from ocr.review import COT_NGAY_TU_DO, nam_sinh, sach
 
 SHEET_DATA = 'BIEU 01'
 SHEET_DOI_CHIEU = 'DoiChieu'           # sheet thêm: không có trong mẫu
@@ -46,7 +46,7 @@ FONT = Font(name='Times New Roman', size=12)
 # Cột công thức của mẫu (cachnhap: không gõ đè) — cổng kiểm đòi đủ ở dòng 5 của mẫu
 COT_CONG_THUC = ('Y', 'AC', 'AD', 'AH', 'AI', 'AM', 'AN', 'AX', 'BA', 'BC', 'BD', 'BG', 'BI', 'BJ')
 COT_CCCD = ('BC', 'BD')                # công thức chỉ giữ khi I là CCCD 12 số
-DATE_COLUMNS = {'D', 'J'}              # ghi chữ dd/mm/yyyy (J chỉ có năm: năm)
+DATE_COLUMNS = {'D', 'J'}              # ghi chữ dd/mm/yyyy (J chỉ có năm: năm; J gõ tự do không phải ngày / năm: nguyên chữ)
 NUMBER_COLUMNS = {'AA', 'AF', 'AK'}
 DATE_FORMAT = '%d/%m/%Y'
 # Tiêu đề cột (dòng 2; dòng 3 với cột con) mà cổng kiểm đòi đúng vị trí; so sau khi bỏ khoảng trắng hai đầu
@@ -141,10 +141,10 @@ def _set_value(cell, col_letter, value):
     if value is None or value == '':
         cell.value = None
         return
-    if col_letter in DATE_COLUMNS:
+    if col_letter in DATE_COLUMNS and (chu_ngay(value) or col_letter != COT_NGAY_TU_DO):
         cell.value = chu_ngay(value) or None
         cell.number_format = '@'
-        return
+        return                         # J gõ tự do mà không phải ngày / năm (10/11/2026): ghi nguyên chữ như ô chữ bên dưới
     if col_letter in NUMBER_COLUMNS:
         try:
             cell.value = float(value) if not isinstance(value, (int, float)) else value

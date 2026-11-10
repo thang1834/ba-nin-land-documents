@@ -25,8 +25,10 @@ tìm được chữ trên ảnh, **dải vàng** ước lượng theo văn bản
 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
 
 **＋ Thêm dòng chép** (nút cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh,
-*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D**, **J** chọn ngày trên
-lịch (gõ được `dd/mm/yyyy`, mọi năm); năm sinh trơn sẵn có (GCN chỉ ghi năm) giữ nguyên khi Lưu; **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.
+*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D** chọn ngày trên
+lịch (gõ được `dd/mm/yyyy`, mọi năm). Ô **J** (ngày sinh) gõ hoặc dán tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`,
+`1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; chỉ có năm thì gõ năm (`1965`); chữ khác giữ nguyên như gõ
+(Bước 5 tính là chưa đủ ngày, như năm trơn). **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.
 **T**/**U**/**V**/**W** một hàng; **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng;
 *Trạng thái*, *Ghi chú người kiểm* và ba nút 💾 → ＋ cùng hàng cuối form.
 
@@ -77,16 +79,18 @@ def dong_ke_id(view, idx):
 
 def doc_ngay(s, nam=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
-    ddmmyyyy, yyyy-mm-dd; mọi năm 1800–2100 (st.date_input cũ chỉ cho ±10 năm quanh giá trị). nam=True (ô J): nhận cả năm sinh
-    trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026). Sai → ValueError có câu báo."""
+    ddmmyyyy, yyyy-mm-dd (kèm giờ "00:00:00" khi chép từ Excel), "ngày d tháng m năm yyyy"; mọi năm 1800–2100 (st.date_input cũ chỉ
+    cho ±10 năm quanh giá trị). nam=True (ô J): nhận cả năm sinh trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026).
+    Sai → ValueError có câu báo. Các cách viết này phải khớp hàm chuan của DAN_NGAY_JS (dán vào ô J: đổi ngay trên trình duyệt)."""
     s = unicodedata.normalize('NFC', str(s or '')).strip()
     if not s:
         return None
     if nam and review.nam_sinh(s):
         return s
-    if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s):
+    if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', s):
         y, mo, d = map(int, m.groups())
-    elif m := re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s):
+    elif m := (re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s)
+               or re.fullmatch(r'ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})', s, re.IGNORECASE)):
         d, mo, y = map(int, m.groups())
     elif nam:
         raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy hay năm sinh yyyy')
@@ -100,13 +104,59 @@ def doc_ngay(s, nam=False):
         raise ValueError(f'"{s}" không phải ngày có thật (dd/mm/yyyy)') from None
 
 
-NGAY_MIN, NGAY_MAX = date(1800, 1, 1), date(2100, 12, 31)      # ô lịch D / J: mọi năm như doc_ngay (mặc định date_input chỉ ±10 năm)
+NGAY_MIN, NGAY_MAX = date(1800, 1, 1), date(2100, 12, 31)      # ô lịch D: mọi năm như doc_ngay (mặc định date_input chỉ ±10 năm)
+
+# Ô J · Ngày sinh: ô chữ gõ / dán tự do (10/11/2026, người dùng yêu cầu "cho phép ngày sinh nhập bất kỳ, cho phép dán — khi dán tự định
+# dạng"; từ 03/11 đến 09/11/2026 là ô lịch như D: không gõ được năm trơn, không dán được ngày viết kiểu khác)
+COT_NGAY_SINH = 'J'
+
+
+def ngay_sinh_tu_o(s, goc):
+    """Ô J gõ / dán tự do → giá trị ghi bảng, không bao giờ báo lỗi: chữ như lúc hiện (gia_tri_widget) → goc (không đổi); trống → None;
+    ngày đủ ở mọi cách viết doc_ngay nhận → date (form hiện lại dd/mm/yyyy); năm trơn → 'yyyy'; chữ khác → giữ nguyên như gõ (NFC) —
+    Bước 5 tính J chưa đủ ngày như năm trơn."""
+    s = unicodedata.normalize('NFC', str(s or '')).strip()
+    if s == gia_tri_widget(COT_NGAY_SINH, goc):
+        return goc
+    try:
+        return doc_ngay(s, nam=True)
+    except ValueError:
+        return s
+
+
+# Dán vào ô J (10/11/2026): ngày ở cách viết khác (15-3-1965, 15.03.1965, 15031965, 1965-03-15, "ngày 15 tháng 3 năm 1965") đổi NGAY
+# trên trình duyệt thành 15/03/1965 — form Streamlit chỉ gửi giá trị khi Lưu nên phải làm bằng JS: trang cha nghe 'paste' ở pha capture,
+# ô có nhãn "J · …" trong khung form; ghép chữ dán vào chỗ con trỏ / vùng chọn, cả ô thành một ngày có thật thì thay giá trị (setter gốc
+# của input + sự kiện 'input' để React của Streamlit nhận), không thì để trình duyệt dán như thường (ô nhận mọi chữ). Hàm chuan phải khớp
+# doc_ngay. Không viết dấu nhỏ hơn liền chữ / số (DOMPurify gỡ cả thẻ script — test_ui_pages).
+DAN_NGAY_JS = r"""<script>(function(){
+ if(window.__gtddDanNgay) return; window.__gtddDanNgay=true;
+ const hai=n=>(n>9?'':'0')+n;
+ const chuan=s=>{s=(s||'').normalize('NFC').trim(); let m,d,mo,y;
+   if(m=/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(s)){y=+m[1];mo=+m[2];d=+m[3];}
+   else if(m=/^(\d{1,2})\s*[-\/.\s]\s*(\d{1,2})\s*[-\/.\s]\s*(\d{4})$/.exec(s)||/^(\d{2})(\d{2})(\d{4})$/.exec(s)
+     ||/^ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})$/i.exec(s)){d=+m[1];mo=+m[2];y=+m[3];}
+   else return null;
+   const t=new Date(y,mo-1,d);
+   return y>=1800&&2100>=y&&t.getFullYear()===y&&t.getMonth()===mo-1&&t.getDate()===d?hai(d)+'/'+hai(mo)+'/'+y:null;};
+ window.__gtddChuanNgay=chuan;
+ document.addEventListener('paste',e=>{const t=e.target;
+   if(!t||t.tagName!=='INPUT'||!t.closest||!t.closest('[class*="st-key-rs_khung_form"]')) return;
+   const el=t.closest('[data-testid=stElementContainer]'), lb=el&&el.querySelector('[data-testid=stWidgetLabel]');
+   if(!lb||!/^J ·/.test(lb.textContent.trim())) return;
+   const dan=(e.clipboardData||window.clipboardData).getData('text');
+   const a=t.selectionStart==null?t.value.length:t.selectionStart, b=t.selectionEnd==null?a:t.selectionEnd;
+   const kq=chuan(t.value.slice(0,a)+dan+t.value.slice(b)); if(!kq) return;
+   e.preventDefault();
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,kq);
+   t.dispatchEvent(new Event('input',{bubbles:true}));},true);
+})();</script>"""
 
 
 def ngay_cho_lich(v):
-    """Giá trị ô D / J trong bảng → (date cho ô lịch | None, năm sinh trơn 'yyyy' | '', chữ cũ không đọc được thành ngày | ''). Ô lịch
-    thay ô chữ dd/mm/yyyy từ 03/11/2026 (người dùng yêu cầu); năm trơn (GCN chỉ ghi năm sinh) và chữ OCR sai không hiện được trên lịch —
-    giữ ở phần tử thứ hai / ba để Lưu không xóa âm thầm."""
+    """Giá trị ô D trong bảng → (date cho ô lịch | None, năm sinh trơn 'yyyy' | '', chữ cũ không đọc được thành ngày | ''). Ô lịch
+    thay ô chữ dd/mm/yyyy từ 03/11/2026 (người dùng yêu cầu; ô J về ô chữ gõ tự do 10/11/2026 — ngay_sinh_tu_o); năm trơn và chữ OCR
+    sai không hiện được trên lịch — giữ ở phần tử thứ hai / ba để Lưu không xóa âm thầm."""
     if isinstance(v, datetime):
         v = v.date()
     if isinstance(v, date):
@@ -124,9 +174,8 @@ def ngay_cho_lich(v):
 
 
 def ngay_tu_lich(ngay, dau):
-    """Giá trị ghi bảng của ô D / J từ ô lịch (`ngay`: date | None); `dau` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
-    trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) → giữ nguyên; giá trị cũ là ngày (người kiểm xóa) → None. Ô "Chỉ năm"
-    cạnh J và khung Thêm dòng tay bỏ 03/11/2026 theo yêu cầu người dùng — năm sinh trơn chỉ còn đến từ Bước 4 (GCN chỉ ghi năm)."""
+    """Giá trị ghi bảng của ô D từ ô lịch (`ngay`: date | None); `dau` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
+    trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) → giữ nguyên; giá trị cũ là ngày (người kiểm xóa) → None."""
     _, nam_dau, chu_cu = dau
     return ngay if ngay is not None else (nam_dau or chu_cu or None)
 
@@ -584,9 +633,12 @@ def widget_key(col, row_id, mtime):
 
 
 def gia_tri_widget(col, v):
-    """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy', diện tích → chữ dấu chấm thập phân, còn lại → str)."""
+    """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy', năm trơn → năm; J còn nhận chữ gõ tự do → nguyên chữ; diện
+    tích → chữ dấu chấm thập phân, còn lại → str)."""
     if col in review.DATE_COLS:
-        return v.strftime('%d/%m/%Y') if isinstance(v, date) else review.nam_sinh(v)
+        if isinstance(v, date):
+            return v.strftime('%d/%m/%Y')
+        return review.nam_sinh(v) or (str(v or '').strip() if col == COT_NGAY_SINH else '')
     if col in review.NUM_COLS:
         return chuoi_dien_tich(v)
     return str(v or '')
