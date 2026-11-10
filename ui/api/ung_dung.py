@@ -17,8 +17,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import config
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from starlette.routing import Match
 
 from api import loi, routers
 from api.dich_vu import DichVu
@@ -79,8 +80,13 @@ def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_th
         gioi_han.update(getattr(mod, 'GIOI_HAN_THAN', {}))
 
     @app.api_route('/api/{phan:path}', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], include_in_schema=False)
-    def _api_khong_co(phan: str):
-        raise HTTPException(404)          # /api sai không rơi vào index.html của SPA (00 mục 2)
+    def _api_khong_co(phan: str, request: Request):
+        # /api sai không rơi vào index.html của SPA (00 mục 2); đường dẫn có thật nhưng sai phương thức → 405 như không có tuyến này
+        for r in app.router.routes:
+            if r is not _route_bat_moi[0] and getattr(r, 'matches', None) and r.matches(request.scope)[0] == Match.PARTIAL:
+                raise HTTPException(405)
+        raise HTTPException(404)
+    _route_bat_moi = [app.router.routes[-1]]
 
     if (web_dist / 'index.html').is_file():
         app.frontend('/', directory=web_dist, fallback='index.html')

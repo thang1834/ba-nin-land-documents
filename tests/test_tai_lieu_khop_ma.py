@@ -210,6 +210,9 @@ def _nhan_ui():
         if f.suffix == '.js':
             for m in re.finditer(r"'([^'\n]{1,60})'", v):
                 nhan.add(_chuan_nhan(m.group(1)))
+    # giao diện mới (ui/web/src, Vue — docs/chuyen-giao-dien/quy-uoc.md): chữ giữa thẻ, thuộc tính chữ, chuỗi ngắn trong script
+    from quet_nhan_vue import nhan_vue
+    nhan |= {_chuan_nhan(s) for s in nhan_vue(ROOT)}
     # nhãn dựng lúc chạy từ bảng: thanh bước f'{biểu tượng} {số} · {TEN_BUOC}' (chay_buoc.py), ô form Rà soát f'{chữ cột} · {tên}'
     # (3_ra_soat_ocr.py, review.DATA_COLUMNS)
     sys.path.insert(0, str(ROOT / 'ui'))
