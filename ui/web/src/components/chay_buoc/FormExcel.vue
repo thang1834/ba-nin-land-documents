@@ -11,7 +11,7 @@ import type { NguCanhTrang } from './kieu'
 import { KHAC, NONE, trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; buoc: number; maPhien: string; lanNap: number }>()
-const emit = defineEmits<{ taiLen: [] }>()
+const emit = defineEmits<{ taiLen: []; dangTai: [dang: boolean] }>()
 
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
@@ -97,7 +97,8 @@ function loi(e: LoiApi) {
           <div class="flex flex-col gap-2 pt-2">
             <Uploader url="/api/luong-excel/tai-len-excel" kieu="nut" accept=".xlsx,.xls,.xlsm,.ods" :goi-y="HELP_TAI_LEN"
                       nhan="Excel tổ dân phố → dau_vao/excel/ trên kho (tên đã có thì không đè)" nhan-nut="⬆ Tải lên kho"
-                      cau-dang="Đang tải {n} file lên kho…" @bat-dau="kqTai = []; loiTai = ''" @xong="xongTai" @loi="loi" />
+                      cau-dang="Đang tải {n} file lên kho…" @bat-dau="kqTai = []; loiTai = ''" @xong="xongTai" @loi="loi"
+                      @dang-tai="emit('dangTai', $event)" />
             <UAlert v-if="loiTai" color="error" variant="subtle" :description="loiTai" />
             <template v-for="(k, i) in kqTai" :key="i">
               <UAlert v-if="k.dich" color="success" variant="subtle"><template #description>{{ k.ten }} → <code>{{ k.dich }}</code></template></UAlert>

@@ -79,7 +79,7 @@ export function nhomLog(ds: DongLog[], chiLoi = false, gom = true): MucLog[] {
   for (const m of phang) {
     const truoc = out[out.length - 1]
     if (m.loai === 'dong' && m.d.lop === 'sub' && truoc && truoc.loai !== 'ho_so') {
-      if (truoc.loai === 'dong') out[out.length - 1] = { loai: 'ds', khoa: `ds:${truoc.d.chu.trim().slice(0, 120)}`, dau: truoc.d, con: [m.d] }
+      if (truoc.loai === 'dong') out[out.length - 1] = { loai: 'ds', khoa: `ds:${truoc.d.so}`, dau: truoc.d, con: [m.d] }
       else truoc.con.push(m.d)
     } else out.push(m)
   }

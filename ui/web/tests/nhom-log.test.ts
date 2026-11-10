@@ -44,4 +44,10 @@ describe('nhomLog (logview.nhom_ho_so / nhom_chi_tiet / chi_canh_bao)', () => {
     const tat = nhomLog(ds)
     expect(tat.map(x => x.loai)).toEqual(['dong', 'ho_so', 'ds', 'ds'])                 // không lọc: ↳ dưới dòng "-" cũng gom
   })
+
+  it('hai khối ↳ dưới hai dòng giống hệt nhau có khóa khác nhau (giữ khối đang mở đúng khối)', () => {
+    const m = nhomLog([d('⚠ 2 mã', 'warn'), d('  ↳ 1_2', 'sub'), d('⚠ 2 mã', 'warn'), d('  ↳ 1_3', 'sub')])
+    const khoa = m.map(x => (x.loai === 'ds' ? x.khoa : ''))
+    expect(khoa[0]).not.toBe(khoa[1])
+  })
 })

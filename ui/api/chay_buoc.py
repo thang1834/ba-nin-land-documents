@@ -119,7 +119,7 @@ def ds_buoc(luong, trang_thai):
 def don_vi_ocr():
     """(tên đơn vị OCR, câu lỗi | '') của thôn / TDP đang chọn (03 mục 3.1 trang OCR)."""
     dv = config.ten_don_vi(paths.don_vi_ocr())
-    return dv, config.loi_don_vi(dv)
+    return dv, config.loi_don_vi(dv) or loi_gach_dau(dv, 'Tên đơn vị OCR')
 
 
 def ca_xa():
@@ -154,7 +154,7 @@ def quy_tdp(go):
     go = ' '.join(dinh_danh.nfc(go).split())
     if not go:
         return ''
-    loi = config.loi_don_vi(go)
+    loi = config.loi_don_vi(go) or loi_gach_dau(go, 'Tên tổ dân phố')
     if loi:
         raise dinh_danh.sai('tdp', loi.replace('đơn vị OCR', 'tổ dân phố'))
     return next((t for t in paths.list_tdp() if config.chuan_tdp(t) == config.chuan_tdp(go)), go)
@@ -178,9 +178,18 @@ def lenh_buoc1_vua_xong(dv):
     return [str(a) for a in s.get('argv') or []]
 
 
+def loi_gach_dau(gia_tri, ten):
+    """Giá trị đi vào argv sau một cờ (--dot, --tdp, --da-xu-ly-sheet, --don-vi) mà bắt đầu bằng '-' thì argparse hiểu là cờ khác và dừng
+    với câu tiếng Anh (soát PR #145) → câu lỗi ('' nếu dùng được)."""
+    return f'{ten} không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu.' if str(gia_tri).startswith('-') else ''
+
+
 def phien_excel(ma):
-    """Mã phiên Excel (đã có hoặc mới) qua config.loi_ma_phien (03 D.16) → NFC."""
-    return dinh_danh.ma_phien(ma or '', truong='phien')
+    """Mã phiên Excel (đã có hoặc mới) qua config.loi_ma_phien (03 D.16) và không bắt đầu bằng '-' → NFC."""
+    ma = dinh_danh.ma_phien(ma or '', truong='phien')
+    if loi := loi_gach_dau(ma, 'Mã phiên'):
+        raise dinh_danh.sai('phien', loi)
+    return ma
 
 
 def tinh_trang_dv(don_vi, loi_kho):
@@ -214,6 +223,8 @@ def dung_p(luong, buoc, ts, nc, dv):
             sheet = dinh_danh.nfc(ts.da_xu_ly_sheet) or 'BIEU 01'
             if len(sheet) > 100 or any(ord(c) < 32 for c in sheet):
                 raise dinh_danh.sai('da_xu_ly_sheet', 'Tên sheet không hợp lệ.')
+            if loi := loi_gach_dau(sheet, 'Tên sheet'):
+                raise dinh_danh.sai('da_xu_ly_sheet', loi)
             p['da_xu_ly_sheet'] = sheet if p['da_xu_ly'] else 'BIEU 01'
         if buoc == 0:
             p['dot'], p['luong'] = ma, 'excel'
@@ -290,6 +301,14 @@ def dung_lenh(buoc, p):
 
 
 # ------------------------------------------------------------------------------------------------ kiểm lệnh / chạy
+CAU_DANG_TAI = 'Đang tải hồ sơ lên đơn vị {don_vi} — chờ tải xong rồi bấm ▶ Chạy (Bước 4 liệt kê hồ sơ lúc bắt đầu).'
+
+
+def khoa_tai_len(dv, dia_ban, don_vi):
+    """Tên khóa chung của 📎 tải hồ sơ vào một đơn vị và ▶ Chạy Bước 4 OCR mới của đơn vị đó (không chờ: bên sau nhận 423 dang_khoa)."""
+    return f'tai_len_ho_so:{dv.root}:{dia_ban}:{config.chuan_tdp(don_vi)}'
+
+
 def kiem_lenh(luong, yc, nc, dv):
     lam_moi_kho(nc, dv)
     loi_kho = LoiKho(nc)
@@ -318,7 +337,7 @@ def chay(luong, yc, nc, dv):
         kn = ket_noi_ocr()
         if not kn['ok']:
             raise LoiApi(422, 'khong_goi_duoc_ocr', kn['cau'])
-    if nc.tren_kho and yc.buoc == 1 and yc.da_thay_ghi_de != p['run_id']:
+    if nc.tren_kho and yc.buoc == 1 and dinh_danh.nfc(yc.da_thay_ghi_de or '') != p['run_id']:     # run_id đã NFC (soát PR #145)
         # Chốt kho (03 D.15, ui/trang/chay_buoc._ghi_de_buoc1_moi): trình duyệt chưa thấy cảnh báo ghi đè của phiên này → bỏ nhớ, hỏi thẳng
         # kho; có kết quả (máy khác vừa chạy) → không chạy, trả cảnh báo để trang hiện; bấm lần nữa (kèm da_thay_ghi_de) mới chạy
         moi = [w for w in warns if GHI_DE_B1 in w]
@@ -337,8 +356,14 @@ def chay(luong, yc, nc, dv):
                'trang': TRANG[luong]}
     if p.get('batch_ids'):
         du_lieu['phien'] = ', '.join(p['batch_ids'])
-    out = dv.viec.chay(LOAI, commands.nhan_buoc(yc.buoc, luong), script, args, du_lieu=du_lieu, dia_ban=nc.dia_ban,
-                       ket_qua_duong_dan=commands.ket_qua_duong_dan(yc.buoc, p))
+    kw = dict(du_lieu=du_lieu, dia_ban=nc.dia_ban, ket_qua_duong_dan=commands.ket_qua_duong_dan(yc.buoc, p))
+    if p.get('don_vi') and p.get('loai') != 'ddk':
+        # Bước 4 OCR mới đọc dau_vao/ho_so_quet/<đơn vị>/ — 📎 đang tải vào đó (kho có thể đẩy vài phút) thì không chạy, kẻo OCR bộ hồ sơ dở
+        # (soát PR #145; chiều ngược lại: tai-len-ho-so → 423 khi Bước 0 / 4 của đơn vị đang chạy)
+        with dv.khoa.giu(khoa_tai_len(dv, nc.dia_ban, p['don_vi']), cau=CAU_DANG_TAI.format(don_vi=p['don_vi'])):
+            out = dv.viec.chay(LOAI, commands.nhan_buoc(yc.buoc, luong), script, args, **kw)
+    else:
+        out = dv.viec.chay(LOAI, commands.nhan_buoc(yc.buoc, luong), script, args, **kw)
     return {**out, 'ghi_de_da_dung': bool(p.get('ghi_de')), 'phien_moi': p.get('run_id') or p.get('dot') or ''}
 
 

@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
   cauDang?: string
 }>(), { kieu: 'menu', khoa: '', goiY: '', nhanNut: '⬆ Tải lên', nhan: '', cauDang: 'Đang tải {n} file…' })
 
-const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: [] }>()
+const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: []; dangTai: [dang: boolean] }>()
 
 const oFile = ref<HTMLInputElement | null>(null)
 const oThuMuc = ref<HTMLInputElement | null>(null)
@@ -37,6 +37,7 @@ function hopLe(t: TepChon) {
 async function gui(ds: TepChon[]) {
   if (!ds.length || props.khoa || dang.value) return
   dang.value = true
+  emit('dangTai', true)
   tien.value = 0
   soDang.value = ds.length
   emit('batDau')
@@ -46,6 +47,7 @@ async function gui(ds: TepChon[]) {
     if (kq.loi) emit('loi', kq.loi)
   } finally {
     dang.value = false
+    emit('dangTai', false)
     daChon.value = []
   }
 }
