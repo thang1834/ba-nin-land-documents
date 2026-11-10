@@ -269,3 +269,19 @@ def test_cai_go_lich_va_lich_moi_dia_ban(dia_ban_tam, monkeypatch, tmp_path, cap
     assert capsys.readouterr().out == ''
     log = next((tmp_path / 'he_thong' / 'bao_cao_ngay').glob('*.log')).read_text(encoding='utf-8')
     assert log.startswith('--- ') and '✓ Bích Động dòng 7' in log and '⚠ u/q: chưa có file báo cáo ngày — bỏ qua' in log
+
+
+def test_file_bao_cao_hong_bao_loi_ro_rang(dia_ban_tam, capsys, monkeypatch):
+    """Lỗi 10/11/2026: file báo cáo 0 byte / hỏng → zipfile.BadZipFile lọt qua mọi chỗ bắt lỗi (trang bắt OSError / ValueError) — trang
+    Báo cáo ngày vỡ. Nay ValueError câu tiếng Việt: trang báo lỗi, lượt chạy báo ✗ mã 1."""
+    cfg = dia_ban_tam
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+    cfg.BAO_CAO_NGAY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    cfg.BAO_CAO_NGAY_PATH.write_bytes(b'')
+    ng = BCN.NguonMay(DB)
+    for ham in (ng.danh_sach_thon, lambda: BCN.doc_tong_hop(ng.doc_bao_cao()), lambda: BCN.so_lieu_hien_tai(ng)):
+        with pytest.raises(ValueError, match='hỏng hoặc rỗng'):
+            ham()
+    _thon_gia(cfg, ['Bích Động'])
+    assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 1
+    assert 'hỏng hoặc rỗng' in capsys.readouterr().out
