@@ -51,6 +51,7 @@ Mục lục
 | Bước 1 (trước 29/10/2026): chạy lại cùng phiên rồi Dừng / máy treo ở `[BƯỚC 7] Xuất Excel...` → `PHAN_LOAI_DAT.xlsx` 0 KB, trang Bản đồ / Bước 2 / báo cáo ngày đọc phiên đó lỗi (`File is not a zip file`) | File bị cắt về 0 byte ngay khi bắt đầu xuất: chạy lại Bước 1 (kết quả dựng lại từ `dau_vao/`). Từ 29/10/2026 Bước 1 ghi `PHAN_LOAI_DAT.<pid>.tmp` rồi đổi tên nên kết quả cũ còn nguyên; file `.tmp` sót lại sau khi bị Dừng thì xóa được |
 | Bước 3: `⚠ <tên đơn>: hai chủ cùng tên khác CCCD trùng tên đơn — đơn sau ghi là …_<4 số>.docx` | Không phải lỗi: hai chủ cùng họ tên, khác CCCD, cùng số thửa; đơn sau thêm 4 số cuối CCCD vào tên. Trước 29/10/2026 đơn sau đè đơn trước mà log vẫn đếm đủ — chạy lại Bước 3 |
 | Bước 3: `↪ n đơn đang có khác bản vừa tạo (sửa tay trong Word?) dời sang …bieu_mau/_cu_<giờ>` | Đơn cùng tên trong `bieu_mau/` khác bản sinh từ sổ (đã sửa tay trong Word) được dời vào `_cu_<giờ>/` thay vì bị đè; lấy chỗ đã sửa từ đó. Muốn đổi nội dung đơn thì sửa ở sổ theo dõi rồi chạy lại Bước 3 |
+| Bước 3: log `Kính gửi: giữ chữ của mẫu — dòng ký: <xã>, ngày …` ở địa bàn không phải Việt Yên — đơn ghi "Kính gửi: Ủy ban nhân dân phường Việt Yên" | Địa bàn chưa khai xã mới trong `config.DIA_CHI_2_CAP` (khóa `xa_moi`, ví dụ `'Xã Cẩm Lý'`) nên giữ dòng Kính gửi của ba mẫu (làm hồi Việt Yên): quản trị thêm địa bàn vào đó rồi chạy lại Bước 3. Trang Nhập đơn đăng ký thì sửa thẳng ô *Kính gửi*. Đơn tạo trước 10/11/2026 ở mọi địa bàn đều ghi "phường Việt Yên" / "Việt Yên, ngày …" — chạy lại Bước 3 |
 
 ---
 
