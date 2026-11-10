@@ -264,3 +264,15 @@ def test_ket_qua_loi_khong_lo_code_va_luong_kia(dia_ban_tam, may, dv):
     gia_viec_xong(dv, 'Bước 4 — OCR hồ sơ quét', ['4_ocr_processor.py', '--don-vi', 'A'], 0)
     assert may.get(f'{URL}/ket-qua').json() == {**may.get(f'{URL}/ket-qua').json(), 'loai': 'luong_kia', 'trang': 'luong_ocr'}
     assert may.post(f'{URL}/mo-thu-muc').status_code == 404                                            # không phải việc của trang này
+
+
+@pytest.mark.parametrize('ts,truong', [({'phien': '-x'}, 'phien'), ({'phien': 'p1', 'tdp': '-A'}, 'tdp'),
+                                       ({'phien': 'p1', 'da_xu_ly': 'a.xlsx', 'da_xu_ly_sheet': '--h'}, 'da_xu_ly_sheet')])
+def test_gach_dau_bi_chan_422(dia_ban_tam, may, dv, monkeypatch, ts, truong):
+    """Soát PR #145 điểm 4: mã phiên / tên TDP / tên sheet bắt đầu bằng '-' vào argv sau một cờ thì argparse dừng với câu tiếng Anh → 422."""
+    _excel(dia_ban_tam, 'a.xlsx')
+    goi = _goi_start(dv, monkeypatch)
+    r = may.post(f'{URL}/chay', json=_yc(1, moi='a.xlsx', **{'tdp': 'A', **ts}))
+    assert r.status_code == 422 and r.json()['truong'] == truong and 'dấu "-"' in r.json()['loi'] and goi == []
+    if truong == 'phien':
+        assert 'dấu "-"' in may.get(f'{URL}/trang-thai-phien', params={'ma': '-x'}).json()['loi_ma']

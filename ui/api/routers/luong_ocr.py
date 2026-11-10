@@ -174,15 +174,14 @@ def tai_len_ho_so(tep: list[UploadFile] = File(...), duong_dan: list[str] = Form
         raise LoiApi(422, 'ca_xa', 'Chọn một thôn ở ô "Thôn / TDP" của thanh bên rồi tải hồ sơ của thôn đó.', truong='don_vi')
     ok, bo = tai_len.nhan(tep, duong_dan, None)        # loại file: ingest tự lọc (máy: PDF / ảnh / ZIP; kho: PDF / ZIP — 03 A.1)
     from kho.loi import KhoLoi
-    with dv.khoa.giu(f'tai_len_ho_so:{dv.root}:{nc.dia_ban}:{config.chuan_tdp(don_vi)}',
-                     cau='Đang tải hồ sơ của đơn vị này ở tab khác — chờ xong rồi tải lại.'):
+    with dv.khoa.giu(CB.khoa_tai_len(dv, nc.dia_ban, don_vi),
+                     cau='Đang tải hồ sơ của đơn vị này ở tab khác, hoặc vừa bấm ▶ Chạy Bước 4 — chờ xong rồi tải lại.'):
         _khoa_don_vi(don_vi, dv)                                       # kiểm ngay trước khi ghi
         kq = []
         if ok:
             try:
                 if nc.tren_kho:
                     from core import kho_ui
-                    tai_len.chan_kho_day(ok)
                     kq = kho_ui.tai_len_ho_so(don_vi, [(t.ten, t.doc()) for t in ok])
                 else:
                     from ocr import ingest

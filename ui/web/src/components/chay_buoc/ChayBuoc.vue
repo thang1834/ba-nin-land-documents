@@ -46,6 +46,7 @@ const loiKiem = ref('')
 const ketNoi = ref<{ ok: boolean; cau: string } | null>(null)
 const canhBaoChay = ref('')
 const lanNap = ref(0)
+const dangTai = ref(false)                                       // 📎 / ⬆ đang tải lên: không chạy bước (máy chủ cũng khóa — 423)
 
 const v = useViec(() => { void napLai(true) })
 const kho = computed(() => nc.value?.che_do === 'drive')
@@ -184,9 +185,10 @@ const lyDoKhoa = computed(() => {
     return v.tt && cuaLuong(v.tt) ? 'Đang có việc chạy — chờ xong hoặc dừng ở thanh trên.'
       : 'Đang có việc chạy ở trang khác — chờ xong hoặc dừng ở trang đó.'
   }
+  if (dangTai.value) return 'Đang tải file lên — chờ tải xong rồi bấm ▶ Chạy.'
   return chanOcr.value ? 'OCR chỉ chạy ở máy có 9router.' : ''
 })
-const khoaChay = computed(() => !kiem.value || !!kiem.value.loi || !!loiKiem.value || !!chanOcr.value || viecDangChay.value)
+const khoaChay = computed(() => !kiem.value || !!kiem.value.loi || !!loiKiem.value || !!chanOcr.value || viecDangChay.value || dangTai.value)
 
 const chay = useHanhDong(async () => {
   const daThay = kiem.value?.ghi_de_buoc1 ? maPhien.value : null
@@ -266,8 +268,8 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
             <h4 class="text-lg font-semibold">{{ buocHien.nhan }}</h4>
             <NhanTrangThai :mau="buocHien.mau" :bt="buocHien.bieu_tuong" :chu="buocHien.chu" />
           </div>
-          <FormExcel v-if="luong === 'excel'" :nc="nc" :buoc="st.buoc" :ma-phien="maPhien" :lan-nap="lanNap" @tai-len="napLai()" />
-          <FormOcr4 v-else-if="st.buoc === 4" :nc="nc" :lan-nap="lanNap" @tai-len="napLai()" />
+          <FormExcel v-if="luong === 'excel'" :nc="nc" :buoc="st.buoc" :ma-phien="maPhien" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />
+          <FormOcr4 v-else-if="st.buoc === 4" :nc="nc" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />
           <FormOcr5 v-else :nc="nc" :lan-nap="lanNap" />
 
           <UAlert v-if="kiem?.loi || loiKiem" color="error" variant="subtle" :description="kiem?.loi || loiKiem" />
