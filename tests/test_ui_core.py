@@ -103,6 +103,42 @@ def test_runner_streams_log_and_rejects_parallel(tmp_path, monkeypatch):
     assert (tmp_path / 'logs').glob('*.log')
 
 
+def test_runner_loi_khoi_chay_khong_doi_trang_thai(tmp_path, monkeypatch):
+    """Lỗi 10/11/2026: nhãn / argv / ended_at=None đặt TRƯỚC Popen — Popen ném lỗi thì _proc vẫn là việc cũ, lần _reap kế gán mã thoát
+    của việc cũ cho nhãn mới và tăng finished_count (báo "xong" giả). Nay lỗi khởi chạy → RuntimeError câu tiếng Việt, trạng thái giữ."""
+    script = tmp_path / 'ok.py'
+    script.write_text("print('xong')\n", encoding='utf-8')
+    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
+    r = runner.JobRunner(log_dir=tmp_path / 'logs')
+    r.start('việc cũ', 'ok.py', [])
+    assert r.wait(timeout=20) == 0
+    truoc, dem = r.status(), r.finished_count()
+    r.python = str(tmp_path / 'khong_co_python.exe')
+    with pytest.raises(RuntimeError, match='Không khởi chạy được "việc mới"'):
+        r.start('việc mới', 'ok.py', ['--x'])
+    assert r.status() == truoc and r.finished_count() == dem and 'xong' in r.tail()
+    with pytest.raises(RuntimeError, match='Không khởi chạy được'):
+        r.start('env hỏng', 'ok.py', [], extra_env={'GTDD_DIA_BAN': None})
+    assert r.status() == truoc
+
+
+def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
+    """Lỗi 10/11/2026: rào "đang có việc chạy trên phiên" ở trang Rà soát chỉ tìm mã phiên trong argv — Bước 4 OCR theo thôn chỉ có
+    --don-vi <thôn> nên Lưu / Xóa dòng không bị chặn và ghi sổ nền không hoãn trong lúc Bước 4 ghi vào chính phiên đó."""
+    def st(*argv, running=True):
+        return {'running': running, 'argv': list(argv)}
+    b4 = st('4_ocr_processor.py', '--don-vi', 'An Đức', '--engine', 'llm')
+    assert commands.viec_tren_phien(b4, 'ocr_an_duc')
+    assert not commands.viec_tren_phien(b4, 'ocr_tam_kieu') and not commands.viec_tren_phien(b4, 'ddk_an_duc')
+    assert commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'An Đức', '--loai', 'ddk'), 'ddk_an_duc')
+    kho = st('chay_tren_kho.py', '--buoc', '4', '--dot', 'ocr_an_duc', '--', '4_ocr_processor.py', '--don-vi', 'An Đức')
+    assert commands.viec_tren_phien(kho, 'ocr_an_duc')
+    assert commands.viec_tren_phien(st('5_export_ocr_report.py', '--dot', 'ocr_an_duc', 'ocr_tam_kieu'), 'ocr_tam_kieu')   # như trước
+    assert not commands.viec_tren_phien({**b4, 'running': False}, 'ocr_an_duc')
+    assert not commands.viec_tren_phien(st('0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'An Đức'), 'ocr_an_duc')
+    assert not commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'a/b'), 'ocr_a_b')     # tên sai: không ném
+
+
 def test_runner_stop_kills_child_tree(tmp_path, monkeypatch):
     """Tiến trình cha sinh tiến trình cháu ghi nhịp vào file; stop() phải dừng cả cháu."""
     beat = tmp_path / 'beat.txt'

@@ -90,14 +90,12 @@ def ma_bo_tu_ten(ten, da_co=()):
 
 def _sua_bo(ham):
     """Đọc cấu hình bộ, ham(cấu hình) sửa tại chỗ, ghi lại. → (cấu hình mới, giá trị ham trả). Chế độ kho: sửa bo_ban_do.json trên
-    kho từ bản mới nhất (kho_ui.sua_bo_ban_do) — hai người cùng sửa không đè mất thay đổi của nhau."""
+    kho từ bản mới nhất (kho_ui.sua_bo_ban_do) — hai người cùng sửa không đè mất thay đổi của nhau. Chế độ máy: config.sua_bo_ban_do
+    (khóa + ghi tạm + os.replace; bo_ban_do.json hỏng → config.JsonHong, không ghi đè)."""
     if tren_kho():
         from core import kho_ui
         return kho_ui.sua_bo_ban_do(ham)
-    cfg = cac_bo()
-    kq = ham(cfg)
-    paths.config.ghi_bo_ban_do(cfg)
-    return cfg, kq
+    return paths.config.sua_bo_ban_do(ham)
 
 
 def tao_bo(ten, mau=None):
@@ -157,26 +155,26 @@ def xoa_bo(ma):
     chặn tên) thì từ chối — thư mục tờ của nó là ban_do/sao_luu/ hay raw/. → cấu hình mới."""
     if tren_kho():
         raise ValueError('Chế độ kho: bộ trên Drive do quản trị xóa')
-    cfg = cac_bo()
-    if ma not in cfg['bo']:
-        raise KeyError(ma)
-    if ma == cfg['chinh'] and len(cfg['bo']) > 1:
-        raise ValueError('Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa')
-    if ma in MA_HE_THONG:
-        raise ValueError(f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không bỏ từ trang; '
-                         'sửa tay ban_do/bo_ban_do.json')
-    tm = _tm(ma)
-    if tm['DGN'].exists():
-        cu = _cu(tm['DGN'])
-        cu.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(tm['DGN']), str(cu / tm['DGN'].name))
-    if tm['JSON'].exists():
-        shutil.rmtree(tm['JSON'])
-    cfg['bo'].pop(ma)
-    if cfg['chinh'] == ma:
-        cfg['chinh'] = next(iter(cfg['bo']), None)
-    paths.config.ghi_bo_ban_do(cfg)
-    return cfg
+
+    def sua(cfg):
+        if ma not in cfg['bo']:
+            raise KeyError(ma)
+        if ma == cfg['chinh'] and len(cfg['bo']) > 1:
+            raise ValueError('Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa')
+        if ma in MA_HE_THONG:
+            raise ValueError(f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không bỏ từ trang; '
+                             'sửa tay ban_do/bo_ban_do.json')
+        tm = _tm(ma)
+        if tm['DGN'].exists():
+            cu = _cu(tm['DGN'])
+            cu.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(tm['DGN']), str(cu / tm['DGN'].name))
+        if tm['JSON'].exists():
+            shutil.rmtree(tm['JSON'])
+        cfg['bo'].pop(ma)
+        if cfg['chinh'] == ma:
+            cfg['chinh'] = next(iter(cfg['bo']), None)
+    return _sua_bo(sua)[0]
 
 
 def nap_to(so_to, ma_bo=None, thu_muc=None):
