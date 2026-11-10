@@ -55,10 +55,16 @@ def tao_pin():
     return goi_may_chu('/quan-tri/pin', 'POST', {})[1]
 
 
+def url_dien_thoai(pin):
+    """Liên kết trang chụp hồ sơ cho điện thoại, kèm PIN — đúng nội dung của mã QR (để chép gửi máy không quét được mã)."""
+    from may_chu import mang
+    return mang.url_dien_thoai(ip_hien(), cfg.MAY_CHU_CONG, pin)
+
+
 def qr_png(pin):
     """PNG mã QR của URL kèm PIN (vẽ tại chỗ bằng segno — không cần máy chủ)."""
     from may_chu import mang
-    return mang.qr_png(mang.url_dien_thoai(ip_hien(), cfg.MAY_CHU_CONG, pin))
+    return mang.qr_png(url_dien_thoai(pin))
 
 
 def ip_hien():
@@ -227,6 +233,145 @@ def bang(ds):
 def tom_tat(ds):
     from may_chu import kho_tam
     return kho_tam.tom_tat(ds)
+
+
+# Kéo dãn cột của trang Tiếp nhận hồ sơ phía trình duyệt (10/11/2026, người dùng: "thêm phần kéo dãn với cột bên cạnh"), cùng cách với
+# ra_soat.BO_CUC_JS của trang Rà soát OCR — chạy bằng st.html(unsafe_allow_javascript=True), chạy lại mỗi lần vẽ (áp lại độ rộng đã nhớ),
+# cài nghe sự kiện một lần cho cửa sổ: kéo khe giữa cột Theo ngày | cột hồ sơ đổi độ rộng cột ngày (biến CSS --tn-ngay), kéo khe giữa cột
+# hồ sơ | khung chi tiết đổi độ rộng cột hồ sơ (--tn-giua); CSS của trang dùng hai biến làm flex-basis và tự chặn trong khoảng hợp lý
+# (clamp), khung chi tiết lấy phần còn lại. Nhớ localStorage theo trình duyệt; nhấp đúp khe → về mặc định. Lúc kéo html có lớp tn-keo
+# (tắt chọn chữ, con trỏ ↔). Script st.html qua DOMPurify: không viết dấu nhỏ hơn dính liền chữ / số (cả thẻ script sẽ bị xóa).
+KEO_COT_JS = """<script>(function(){
+ const KS=['gtdd_tn_ngay','gtdd_tn_giua'], VS=['--tn-ngay','--tn-giua'], R=document.documentElement;
+ const dat=(i,p)=>{if(p) R.style.setProperty(VS[i],p+'px'); else R.style.removeProperty(VS[i]);};
+ try{KS.forEach((k,i)=>{const p=parseFloat(localStorage.getItem(k)); if(p>0) dat(i,p);});}catch(e){}
+ if(window.__gtddTnKeo) return; window.__gtddTnKeo=true;
+ const khoi=t=>t&&t.matches&&t.matches('[data-testid=stHorizontalBlock]')
+   &&t.querySelector(':scope > [data-testid=stColumn] .st-key-tn_chi_tiet')?t:null;
+ const khe=(k,x)=>{const c=[...k.querySelectorAll(':scope > [data-testid=stColumn]')].map(o=>o.getBoundingClientRect());
+   for(let i=0;i+1!==c.length;i++){if(x>=c[i].right-2&&c[i+1].left+2>=x) return {i:i,trai:c[i].left};} return null;};
+ document.addEventListener('pointerdown',e=>{const k=khoi(e.target); if(!k||e.button!==0) return;
+   const g=khe(k,e.clientX); if(!g||g.i>1) return; e.preventDefault(); R.classList.add('tn-keo');
+   const di=ev=>dat(g.i,Math.max(120,Math.round(ev.clientX-g.trai-8)));
+   const tha=()=>{R.classList.remove('tn-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
+     try{const p=parseFloat(R.style.getPropertyValue(VS[g.i])); if(p) localStorage.setItem(KS[g.i],p);}catch(e){}};
+   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
+ document.addEventListener('dblclick',e=>{const k=khoi(e.target); if(!k) return; const g=khe(k,e.clientX); if(!g||g.i>1) return;
+   dat(g.i,null); try{localStorage.removeItem(KS[g.i])}catch(e){}},true);
+})();</script>"""
+
+
+# ---------------------------------------------------------------- bố cục ba cột kiểu SmartDoc Scanner (10/11/2026): ngày · hồ sơ · chi tiết
+_NHO_NGAY = {}                # (gốc vùng chờ, ngày) → (dấu vết, danh sách hồ sơ): cột Theo ngày và ô tìm không đọc lại ngày không đổi
+
+
+def nhan_ngay(ngay):
+    """'2026-11-09' / date → '09.11.26' (nhãn ngày của cột Theo ngày và tiêu đề trang)."""
+    s = ngay.isoformat() if isinstance(ngay, date) else str(ngay)
+    return f'{s[8:10]}.{s[5:7]}.{s[2:4]}'
+
+
+def _ds_ngay_nho(ngay):
+    khoa = (str(kho().goc), str(ngay))
+    vet = dau_vet(ngay)
+    co = _NHO_NGAY.get(khoa)
+    if not co or co[0] != vet:
+        co = _NHO_NGAY[khoa] = (vet, ho_so_ngay(ngay))
+    return co[1]
+
+
+def dem_theo_ngay():
+    """[(ngày ISO, số hồ sơ không tính hủy)] mới nhất trước; hôm nay luôn có mặt (kể cả 0 hồ sơ)."""
+    ngay = set(cac_ngay()) | {hom_nay().isoformat()}
+    return [(n, len(_ds_ngay_nho(n))) for n in sorted(ngay, reverse=True)]
+
+
+def _khoa_tim(s):
+    return ''.join(str(s or '').split()).casefold()
+
+
+def tim_ho_so(tu):
+    """Hồ sơ của mọi ngày có mã chứa `tu` (bỏ khoảng trắng, không phân biệt hoa thường) → [(ngày ISO, ho_so)], ngày mới trước."""
+    khoa = _khoa_tim(tu)
+    if not khoa:
+        return []
+    return [(n, h) for n, _ in dem_theo_ngay() for h in _ds_ngay_nho(n) if khoa in _khoa_tim(h.get('ma'))]
+
+
+def trang_theo_loai(h):
+    """{'GCN': [trang…], 'GT': [trang…]} theo số thứ tự — đúng thứ tự trang sẽ vào PDF."""
+    from may_chu import kho_tam as KT
+    return {l: sorted((t for t in h.get('trang', []) if t['loai'] == l), key=lambda t: t['stt']) for l in KT.LOAI}
+
+
+def buoc_trang(loai, vi_tri, so_gcn, so_gt, buoc):
+    """Lật liền cả hồ sơ: hết GCN là sang GT và ngược lại → (loại, vị trí) kế tiếp, None khi đã ở đầu / cuối hồ sơ."""
+    day = [('GCN', i) for i in range(so_gcn)] + [('GT', i) for i in range(so_gt)]
+    if (loai, vi_tri) not in day:
+        return day[0] if day and buoc > 0 else None
+    moi = day.index((loai, vi_tri)) + buoc
+    return day[moi] if 0 <= moi < len(day) else None
+
+
+def co_ma_that(h):
+    """True khi hồ sơ có mã thật (không phải trống hay mã tạm CHUARO_…)."""
+    from may_chu import kho_tam as KT
+    ma = h.get('ma') or ''
+    return bool(ma) and not ma.startswith(KT.CHUA_RO)
+
+
+def dau_hieu(h):
+    """Dấu trạng thái của một hồ sơ trên danh sách và khung chi tiết (như StatusBadge của SmartDoc):
+    'da_chuyen' | 'loi' (trùng mã / lỗi chuyển) | 'cho_gcn' (chưa có trang GCN) | 'dang_doc' (đang chụp, máy chưa đọc xong mã) |
+    'chua_co_ma' (không đọc được, mã CHUARO_…) | 'cho_xac_nhan' (máy đọc chưa chắc) | 'dang_chup' (có mã, điện thoại chưa Hoàn tất) |
+    'co_ma' (đã có mã, chờ chuyển)."""
+    from may_chu import kho_tam as KT
+    tt = h.get('trang_thai')
+    if tt == KT.DA_CHUYEN:
+        return 'da_chuyen'
+    if tt in (KT.TRUNG, KT.LOI_CHUYEN):
+        return 'loi'
+    if not any(t['loai'] == 'GCN' for t in h.get('trang', [])):
+        return 'cho_gcn'
+    if not co_ma_that(h):
+        return 'dang_doc' if tt == KT.DANG_CHUP and not h.get('ly_do_kiem') else 'chua_co_ma'
+    if h.get('can_kiem'):
+        return 'cho_xac_nhan'
+    return 'dang_chup' if tt == KT.DANG_CHUP else 'co_ma'
+
+
+def cau_trang_thai(h):
+    """Dòng trạng thái đầu khung chi tiết: vì sao hồ sơ ở trạng thái này và việc cần làm."""
+    from may_chu import goi_y_ma
+    from may_chu import kho_tam as KT
+    dau = dau_hieu(h)
+    ly_do = goi_y_ma.TEN_LY_DO.get(h.get('ly_do_kiem') or '', '')
+    ch = h.get('chuyen') or {}
+    if dau == 'da_chuyen':
+        return f'Đã chuyển vào {ch.get("dich") or "thư mục quét"}' + (f' lúc {str(ch["luc"])[11:16]}.' if ch.get('luc') else '.')
+    if dau == 'loi':
+        cau = f'{KT.TEN_TRANG_THAI.get(h.get("trang_thai"), "Chưa chuyển được")}: {ch.get("ly_do") or "chưa chuyển được"}.'
+        return cau + (' So ảnh bìa: máy đọc nhầm thì sửa mã rồi chuyển lại, chụp trùng thì để nguyên.' if h.get('trang_thai') == KT.TRUNG else '')
+    if dau == 'cho_gcn':
+        return 'Chờ GCN. Mã hồ sơ sẽ đọc từ trang bìa GCN.'
+    if dau == 'dang_doc':
+        return 'Đang chụp trên điện thoại. Máy đang đọc mã từ trang bìa GCN.'
+    if dau == 'chua_co_ma':
+        return f'{ly_do or "Không đọc được mã trên ảnh bìa"}. Hãy nhập tay theo ảnh bìa.'
+    if dau == 'cho_xac_nhan':
+        return f'{ly_do or "Mã máy đọc chưa chắc"}. Đối chiếu với ảnh bìa rồi xác nhận.'
+    nguon = 'Đã xác nhận.' if str(h.get('ma_nguon') or '').startswith('tay_') else 'Tự đặt mã. Kiểm tra lại nếu cần.'
+    return ('Đang chụp trên điện thoại, chưa bấm Hoàn tất. ' if dau == 'dang_chup' else '') + nguon
+
+
+def tong_ket(ds):
+    """Thanh đáy danh sách: {'ho_so', 'trang', 'can_kiem', 'dang_chup', 'cho_chuyen', 'da_chuyen'} (ds đã bỏ hồ sơ hủy)."""
+    from may_chu import kho_tam as KT
+    tt = tom_tat(ds)
+    dem = tt['trang_thai']
+    return {'ho_so': tt['tong'], 'trang': tt['trang']['GCN'] + tt['trang']['GT'], 'can_kiem': tt['can_kiem'],
+            'dang_chup': dem.get(KT.DANG_CHUP, 0), 'da_chuyen': dem.get(KT.DA_CHUYEN, 0),
+            'cho_chuyen': dem.get(KT.CHO_CHUYEN, 0) + dem.get(KT.TRUNG, 0) + dem.get(KT.LOI_CHUYEN, 0)}
 
 
 def anh_bia(h):

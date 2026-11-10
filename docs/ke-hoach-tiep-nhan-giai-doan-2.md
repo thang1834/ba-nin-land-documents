@@ -41,6 +41,8 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
    sơ chưa kiểm mã* hiện nay). Trang điện thoại hiện ⚠ cùng quy tắc ngay dưới nút *Hoàn tất* (không chặn).
 7. **Xem trước PDF như bản xuất** (0,5 ngày): trong khung ảnh bìa thêm tab GCN / GT lướt mọi trang (ảnh nhỏ 320 px có sẵn), bấm ảnh mở ảnh lớn
    (`st.dialog`). Người kiểm thấy đúng thứ tự trang sẽ vào PDF.
+   *Một phần đã có từ 10/11/2026 (bố cục ba cột): tab GCN (n) / GT (m) và ‹ › lật liền mọi trang theo đúng thứ tự vào PDF, số trang lạ tô
+   cam trên danh sách; còn lại: bấm ảnh mở ảnh lớn.*
 8. **Sửa trang từ máy** (1 ngày, API `/quan-tri/ho-so/{id}/trang/...`): xoay 90°, chuyển trang GCN ↔ GT, đổi chỗ cả nhóm GCN/GT, xóa trang —
    cho hồ sơ *chờ chuyển* (điện thoại đã Hoàn tất, người kiểm sửa thay vì gọi người chụp). Xoay ghi vào `ho_so.json` (`xoay: 0/90/180/270`),
    áp lúc ghép PDF, không ghi lại ảnh (như smartdoc).
