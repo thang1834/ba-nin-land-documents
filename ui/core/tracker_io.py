@@ -170,18 +170,28 @@ _KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến 
 SoDaDoi = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
-def apply_changes(path, changes, backup_dir=None, sheet=None):
+class DoiNgoai(RuntimeError):
+    """apply_changes(goc=…): ô sắp ghi không còn giữ giá trị lúc bắt đầu sửa trên bản sổ vừa nạp TRONG khóa ghi (tab khác / Excel / máy
+    khác đã sửa đúng ô đó) — không ghi gì. .o = [(Mã tờ-thửa, cột)]."""
+
+    def __init__(self, o):
+        super().__init__(f'{len(o)} ô đã bị sửa ngoài')
+        self.o = o
+
+
+def apply_changes(path, changes, backup_dir=None, sheet=None, goc=None):
     """Ghi thay đổi vào sheet thửa `sheet` của file (mặc định THEO DÕI; chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa),
     áp lên bản vừa nạp trong khóa, qua tên tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa
-    lúc nạp và lúc ghi (không đè), PermissionError khi file đang mở; KeyError khi khóa lạ."""
+    lúc nạp và lúc ghi (không đè), PermissionError khi file đang mở; KeyError khi khóa lạ. goc = {khóa: {cột: giá trị lúc bắt đầu sửa}}
+    (giao diện mới, 10/11/2026): so ngay trên bản nạp trong khóa — ô đã khác → DoiNgoai, không ghi gì (05 "Bổ sung sau soát" A10)."""
     errors = validate(changes)
     if errors:
         raise ValueError('; '.join(errors))
     with _KHOA_GHI:
-        return _ghi_so(Path(path), changes, backup_dir, sheet or T.TRACKER_SHEET)
+        return _ghi_so(Path(path), changes, backup_dir, sheet or T.TRACKER_SHEET, goc)
 
 
-def _ghi_so(path, changes, backup_dir, sheet=None):
+def _ghi_so(path, changes, backup_dir, sheet=None, goc=None):
     """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.mo_so, dat_o, luu_so)."""
     backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
     wb, ws, hm, row_of, dau = T.mo_so(path, sheet or T.TRACKER_SHEET)
@@ -191,6 +201,11 @@ def _ghi_so(path, changes, backup_dir, sheet=None):
                            'dòng đó bằng Excel, hoặc bỏ sửa ở dòng đó ("↻ Đọc lại")')
         if key not in row_of:
             raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "↻ Đọc lại" rồi sửa lại')
+    if goc is not None:
+        doi = [(key, c) for key, d in changes.items() for c in d
+               if c in hm and _s(T.chuan_so(ws.cell(row_of[key], hm[c]).value)) != _s(goc.get(key, {}).get(c))]
+        if doi:
+            raise DoiNgoai(doi)
     for key, d in changes.items():
         for c, v in d.items():
             T.dat_o(ws, hm, row_of[key], c, v)
