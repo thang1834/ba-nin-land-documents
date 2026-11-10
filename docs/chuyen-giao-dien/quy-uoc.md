@@ -243,7 +243,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 |---|---|
 | `ApiClient` (`src/api/client.ts`), `useHanhDong`, `thongBao` / `baoLoi`, `trangThai` (khởi động, ngữ cảnh, `lanDoiNguCanh`, `banMoi`), `useViec` / `capNhatViec` | |
 | `AppShell`, `ThanhBen` (dải 60 px, nhóm trang, ô Tỉnh / Phường / Thôn tối thiểu, dòng việc, dòng phiên bản), `ContextChangedBanner`, `BlockedPageNotice`, `HopThongBao`, `MarkdownNhe` | C1 dựng tiếp: nút Thêm + 4 hộp thoại, bánh răng Mã xã / Đã làm, nút Danh sách thôn, khối Kho Drive + đăng nhập, nhắc Đọc bản đồ xong |
-| `JobPanel`, `LogView` (tô màu, lọc lỗi, bám đuôi, tải .txt), `ConfirmPopover` | C2 thêm gom log theo hồ sơ Bước 4 / ↳ dưới ⚠ (`logview.nhom_ho_so` trả cấu trúc), thanh i/N + ETA + pha kho |
+| `JobPanel`, `LogView` (tô màu, lọc lỗi, bám đuôi, tải .txt), `ConfirmPopover` | C2 đã thêm — xem các dòng C2 dưới bảng |
 | `BangChiDoc` (sắp xếp, tải CSV, cao tối đa) | C3 dựng `EditableGrid`, `Paginator` riêng |
 | **Chart** = `BieuDo.vue` + `bieu-do.ts` (C5) | UChart (Nuxt UI 4.12) + `@tanstack/charts` 1.5.0 ghim chính xác; mọi kiểu đi qua prop `definition`: `kieu="cot-ngang"` (barX + stack — UChart tự không có), `"cot-doc"`, `"duong"` (+ `thoi-gian`: trục ngày ISO, nhãn dd/mm). Dữ liệu `{truc_nhom, truc_so, thu_tu, loai, mau, dong: [{nhom, loai, so}]}` — máy chủ xếp thứ tự (trục theo `thu_tu`, không xếp chữ cái) và tô màu; chú giải HTML dưới biểu đồ. Không cần Chart.js |
 | **SafeMarkdown** = `SafeMarkdown.vue` + `safe-markdown.ts` (C5) | markdown-it 15.0.3: GFM (bảng bọc khung cuộn ngang, khối mã, danh sách), `html: false` (chữ `<…>` hiện nguyên), URL trần thành liên kết (tab mới), không ảnh, liên kết `[chữ](url_cũ)` chuyển trang bằng router. Chỉ cho nội dung của ứng dụng; dữ liệu người dùng vẫn `{{ }}` |
@@ -251,6 +251,17 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | Máy chủ `ui/api/nho_dem.py` (C3): `lay`, `dat(…, bo_tien_to, giu)`, `bo`, `lay_hoac_tao` — truy cập `DichVu.nho` có khóa của app | Handler `def` chạy song song trong nhóm luồng: không duyệt / đọc lại `dv.nho` trần; việc nặng làm ngoài khóa, trả biến cục bộ |
 | `Paginator` (C3): Trang đầu / trước / ô `Trang p / n` / sau / cuối (chỉ khi hơn một trang) + câu số dòng do máy chủ dựng | Phân trang ở máy chủ (trang vượt → trang cuối) |
 | Máy chủ: `RanhGioi`, `BatLoi` + `LoiApi`, `NguCanh` + `nc_doc` / `nc_ghi`, `KhoaDocGhi`, `KhoaTheoTen`, `dinh_danh`, `JobService`, `KhoFacade` (trạng thái, cổng), `ConfigStore`, `DichVu.nho`, StartupChecks | Nạp lại F5 (đợt 3), ghi nền `so_nen` / quy chủ / tọa độ (C3, C4), UploadService (C2), LocalTaskService (C5), ImageService (C3) chưa có |
+
+
+| Thêm ở C2 (Chạy bước) | Ghi chú |
+|---|---|
+| `UploadService` — `ui/api/tai_len.py` | `nhan(tep, duong_dan, duoi)`: multipart phần `tep` + trường `duong_dan` cùng thứ tự (đường dẫn tương đối khi chọn thư mục); ≤ 1 GB (`GIOI_HAN_BYTE`, router khai `GIOI_HAN_THAN`) và ≤ 400 file mỗi yêu cầu; tên NFC, `..` / ổ đĩa bị bỏ; `duoi=None` để lõi tự lọc. `cap_lazy` đọc từng file (chế độ máy không giữ cả lô trong RAM), `chan_kho_day` (kho ≥ 95 % → 507 `kho_gan_day`, không file nào lên), `loi_luu` (câu "Không tải lên [kho ]được: …"). Không đè / `.part` + `os.replace` / hoa-thường trên kho nằm ở lõi (`ingest`, `kho_ui`) |
+| `Uploader` — `src/components/chung/Uploader.vue` + `src/api/tai-len.ts` | kiểu `menu` (📎 → Chọn File / Chọn Thư mục, chọn xong là tải) hoặc `nut` (chọn rồi bấm `nhan-nut`); `accept` lọc ở trình duyệt; chia lô (`chiaLo`), tiến độ; `khoa` (lý do) tắt nút; sự kiện `xong(ketQua[], quaLon)` / `loi(LoiApi)`. Gửi qua `api.taiLen` (XHR có tiến độ, cùng header ngữ cảnh và cách đổi lỗi 409 như `api.*`) |
+| `ThanhBuoc` (+ `thanh-buoc.ts`), `NhanTrangThai`, `Metric`, `OTruong` — `src/components/chung/` | thanh chọn một bước, không bỏ chọn (biểu tượng / màu / chữ từ `tien_trinh.TRANG_THAI_BUOC` máy chủ trả); nhãn trạng thái (badge); ô số (st.metric border); nhãn ô + biểu tượng ? (help) |
+| `JobPanel` thêm | prop `thuoc(tt)` (nhận việc theo hàm thay cho nhãn), `co-log` / `co-ket-qua` (trang tự vẽ log / kết quả); dải pha kho + thanh i/N (chỉ ở pha Chạy) từ `tien_do` |
+| `LogView` + `nhom-log.ts` | gom theo hồ sơ Bước 4 (khối gập, tiêu đề dòng tổng kết hoặc "đang đọc… x/y trang"), danh sách `↳` dưới dòng chung, lọc *Chỉ cảnh báo & lỗi* như `logview.chi_canh_bao`, ẩn dòng nhiễu, giữ khối đang mở; nút **⬇ Tải log (.txt)** |
+| `useLogViec(soDong, thuoc)` — `src/api/log-viec.ts` | log tăng dần theo `dau_vet` của bộ hỏi chung (không hẹn giờ riêng); JobPanel và khối Log của Chạy bước dùng chung |
+| `JobService.trang_thai` / `log` thêm (`ui/api/viec.py`) | `buoc: {luong, so, don_vi}` đọc từ argv (`commands.viec_thuoc` / `don_vi_cua_viec`, cả việc bọc bộ chạy kho, cả việc do trang khác khởi chạy); `tien_do.thanh_pha`; mỗi dòng log thêm `an` (nhiễu), `ma` + `nhom` (+ `err_tail`, `tong`) cho gom theo hồ sơ |
 
 Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
 

@@ -1,0 +1,266 @@
+"""API trang Chạy bước Excel (url '/', router api/routers/luong_excel.py + api/chay_buoc.py) — danh sách kiểm 03-chay-buoc.md "Bổ sung sau
+soát" mục D, nhãn [Excel] và [Chung]. Thay các test AppTest của trang Streamlit: test_ui_pages (lọc phiên theo luồng, việc của luồng kia,
+nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / TestC4Rv (mã phiên sai, cảnh báo ghi đè + lệnh vừa xong, help),
+test_giao_dien_kho (Excel trên kho, chốt Bước 1 trên kho), test_hieu_nang_kho_ui (kiểm lại Bước 1 lúc bấm)."""
+
+from datetime import datetime
+
+import pytest
+
+from core import kho_ui, paths
+
+URL = '/api/luong-excel'
+
+
+def _goi_start(dv, monkeypatch):
+    """Giả runner.start: ghi (nhãn, script, args, env), đặt nhãn / giờ như runner thật (JobService giữ dữ liệu việc theo giờ bắt đầu)."""
+    goi = []
+    r = dv.viec.runner
+
+    def start(nhan, script, args, extra_env=None):
+        goi.append((nhan, script, list(args), extra_env))
+        r.label, r.argv, r.started_at, r.returncode = nhan, [script, *args], datetime.now(), None
+    monkeypatch.setattr(r, 'start', start)
+    return goi
+
+
+def gia_viec_xong(dv, nhan, argv, rc=0, dong=(), ket_qua_duong_dan='', du_lieu=None):
+    """Runner như vừa chạy xong một việc (không chạy tiến trình thật): nhãn, argv, mã thoát, log; JobService giữ đường dẫn kết quả."""
+    r = dv.viec.runner
+    with r._lock:
+        r.label, r.argv, r.returncode = nhan, list(argv), rc
+        r.started_at, r.ended_at = datetime.now(), datetime.now()
+        r._lines.clear()
+        for x in dong:
+            r._lines.append(x)
+    dv.viec._viec[r.started_at] = {'loai': 'chay_buoc', 'du_lieu': du_lieu or {}, 'ket_qua_duong_dan': ket_qua_duong_dan, 'dung': False}
+
+
+def _excel(cfg, *ten):
+    cfg.INPUT_EXCEL.mkdir(parents=True, exist_ok=True)
+    for t in ten:
+        (cfg.INPUT_EXCEL / t).write_bytes(b'excel')
+
+
+def _buoc1(cfg, ma, tdp=None):
+    import json
+    pl = cfg.thu_muc_dot(ma)['PHAN_LOAI']
+    pl.mkdir(parents=True, exist_ok=True)
+    (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'x')
+    if tdp:
+        (pl / 'phan_loai.json').write_text(json.dumps({'tdp': tdp}, ensure_ascii=False), encoding='utf-8')
+
+
+def _yc(buoc, **ts):
+    return {'buoc': buoc, 'tham_so': ts}
+
+
+# ------------------------------------------------------------------------------------------------ đọc
+def test_ngu_canh_trang_trong(dia_ban_tam, may):
+    d = may.get(f'{URL}/ngu-canh').json()
+    assert d['che_do'] == 'local' and d['phien'] == [] and d['tep_excel'] == [] and d['loi_kho'] == ''
+    assert d['ma_phien_goi_y'] == f'phien_{datetime.now():%Y-%m-%d}' and d['thu_muc_excel'].endswith('dau_vao/excel')
+    assert [(b['so'], b['ten'], b['nhan']) for b in d['buoc']] == [
+        (0, 'Kiểm tra', 'Bước 0 — Kiểm tra · Luồng Excel đất đai'), (1, 'Phân loại', 'Bước 1 — Gộp, lọc, phân loại'),
+        (2, 'Sổ theo dõi', 'Bước 2 — Sổ theo dõi'), (3, 'Đơn Word', 'Bước 3 — Đơn Word')]
+
+
+def test_ngu_canh_loc_phien_theo_luong_va_tep(dia_ban_tam, may):
+    """03 mục 3.1: trang Excel chỉ liệt kê phiên có Bước 1 hoặc chưa có kết quả OCR (D.3 của 9)."""
+    cfg = dia_ban_tam
+    _buoc1(cfg, 'p_excel', 'Bích Động')
+    cfg.thu_muc_dot('ocr_x')['MANIFEST'].parent.mkdir(parents=True)
+    cfg.thu_muc_dot('ocr_x')['MANIFEST'].write_text('{}', encoding='utf-8')
+    cfg.thu_muc_dot('trong')['DOT'].mkdir(parents=True)
+    _excel(cfg, 'TDP Bích Động_1.xlsx', 'Tong hop.xlsx')
+    d = may.get(f'{URL}/ngu-canh').json()
+    assert sorted(p['ma'] for p in d['phien']) == ['p_excel', 'trong']
+    assert [t['ten'] for t in d['tep_excel']] == ['TDP Bích Động_1.xlsx', 'Tong hop.xlsx'] and d['phien_buoc1'] == ['p_excel']
+    t = may.get(f'{URL}/trang-thai-phien', params={'ma': 'p_excel'}).json()
+    assert t['loi_ma'] == '' and t['chu_thich'] == 'TDP Bích Động · Đã có: Bước 1'                                       # D.55
+    assert [(b['so'], b['trang_thai'], b['bieu_tuong'], b['chu']) for b in t['buoc']][:2] == [
+        (0, None, 'checklist', 'Chỉ kiểm tra, không tạo file'), (1, 'xong', 'check_circle', 'Đã có kết quả')]            # D.41
+    assert may.get(f'{URL}/trang-thai-phien', params={'ma': 'trong'}).json()['chu_thich'] == 'Đã có: (trống)'
+    assert may.get(f'{URL}/trang-thai-phien', params={'ma': 'phien_moi'}).json()['chu_thich'] == ''
+
+
+@pytest.mark.parametrize('ma', ['', '..', '.', '29/10', 'C:\\x', 'a.', 'a*b'])
+def test_ma_phien_sai(dia_ban_tam, may, monkeypatch, dv, ma):
+    """D.16 (TestC2cChayBuoc 6 mã sai): mã phiên sai → loi_ma ở GET; kiểm lệnh / chạy 422, không chạy, không tạo thư mục."""
+    t = may.get(f'{URL}/trang-thai-phien', params={'ma': ma}).json()
+    assert t['loi_ma'] and 'buoc' not in t
+    goi = _goi_start(dv, monkeypatch)
+    for u in ('kiem-lenh', 'chay'):
+        r = may.post(f'{URL}/{u}', json=_yc(0, phien=ma))
+        assert r.status_code == 422 and r.json()['truong'] == 'phien', (u, r.json())
+    assert goi == [] and not any(dia_ban_tam.DOT_DIR.glob('*')) if dia_ban_tam.DOT_DIR.exists() else goi == []
+
+
+def test_goi_y_tdp_theo_file(dia_ban_tam, may):
+    """D.37: gợi ý từ tên File TDP mới; TDP đã có trùng gợi ý (khác dấu / hoa thường) dùng đúng tên đã có; không gợi ý → mặc định gõ tay."""
+    cfg = dia_ban_tam
+    _buoc1(cfg, 'p1', 'Bích Động')
+    _excel(cfg, 'TDP bích động_2.xlsx', 'abc_1.xlsx')
+    d = may.get(f'{URL}/goi-y-tdp', params={'tep': 'TDP bích động_2.xlsx'}).json()
+    assert d == {'goi_y': 'bích động', 'lua_chon': ['Bích Động'], 'mac_dinh': 'Bích Động'}
+    d = may.get(f'{URL}/goi-y-tdp', params={'tep': 'abc_1.xlsx'}).json()
+    assert d['mac_dinh'] == 'abc' and d['lua_chon'] == ['abc', 'Bích Động']
+    r = may.get(f'{URL}/goi-y-tdp', params={'tep': '../x.xlsx'})
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------------------------------------ kiểm lệnh
+def test_kiem_lenh_canh_bao_va_loi(dia_ban_tam, may):
+    cfg = dia_ban_tam
+    _excel(cfg, 'TDP A.xlsx')
+    d = may.post(f'{URL}/kiem-lenh', json=_yc(0, phien='p1')).json()
+    assert d['loi'] == '' and d['canh_bao'] == ['Chưa chọn File TDP mới — Bước 0 sẽ báo ✗ (luồng Excel bắt buộc có file này)']
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1')).json()['loi'] == 'Bước 1 cần file TDP mới'
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', moi='TDP A.xlsx')).json()['loi'] == 'Bước 1 cần tên tổ dân phố'
+    d = may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', moi='TDP A.xlsx', tdp='A')).json()
+    assert d['loi'] == '' and d['canh_bao'] == ['Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp',
+                                                 'Chưa chọn Tổng hợp thửa đã xử lý: KHÔNG lọc thửa đã xử lý'] and not d['ghi_de_buoc1']
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(2, phien='p1')).json()['loi'] == 'Bước 2 cần chọn phiên Bước 1'
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(3, phien='p1')).json()['loi'] == 'Chưa có sổ theo dõi (chạy Bước 2 trước)'   # D.31
+
+
+@pytest.mark.parametrize('than,truong', [
+    (_yc(1, phien='p1', moi='khong_co.xlsx', tdp='A'), 'moi'),                # tên lạ (D.1)
+    (_yc(1, phien='p1', moi='..\\TDP A.xlsx', tdp='A'), 'moi'),
+    (_yc(1, phien='p1', moi='C:\\Windows\\a.xlsx', tdp='A'), 'moi'),
+    (_yc(2, phien='p1', phien_buoc1='khong_co'), 'phien_buoc1'),
+    (_yc(1, phien='p1', moi='TDP A.xlsx', tdp='a/b'), 'tdp'),
+    (_yc(4, phien='p1'), 'buoc'),                                             # bước của trang kia
+])
+def test_dinh_danh_sai_422(dia_ban_tam, may, dv, monkeypatch, than, truong):
+    _excel(dia_ban_tam, 'TDP A.xlsx')
+    goi = _goi_start(dv, monkeypatch)
+    for u in ('kiem-lenh', 'chay'):
+        r = may.post(f'{URL}/{u}', json=than)
+        assert r.status_code == 422 and r.json()['truong'] == truong, (u, r.json())
+    assert goi == []
+
+
+def test_than_la_va_truong_thua_422(dia_ban_tam, may):
+    r = may.post(f'{URL}/kiem-lenh', json={'buoc': 0, 'tham_so': {'argv': ['x.py']}})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'                                  # không nhận argv từ trình duyệt
+
+
+# ------------------------------------------------------------------------------------------------ chạy
+def test_chay_buoc1_dung_lenh_va_tdp_go_tay(dia_ban_tam, may, dv, monkeypatch):
+    """D.1, D.18, D.25: máy chủ dựng lệnh; TDP gõ tay khác hoa / thường quy về TDP đã có; GTDD_DATA_ROOT cây tạm + GTDD_DIA_BAN."""
+    cfg = dia_ban_tam
+    _buoc1(cfg, 'p0', 'Bích Động')
+    _excel(cfg, 'TDP Bích Động.xlsx', 'cu.xlsx', 'tong.xlsx')
+    goi = _goi_start(dv, monkeypatch)
+    r = may.post(f'{URL}/chay', json=_yc(1, phien='p_moi', moi='TDP Bích Động.xlsx', cu='cu.xlsx', da_xu_ly='tong.xlsx',
+                                         da_xu_ly_sheet='Sheet 2', tdp='  bích   động '))
+    assert r.status_code == 202, r.json()
+    nhan, script, args, env = goi[0]
+    assert nhan == 'Bước 1 — Gộp, lọc, phân loại' and script == '1_process_land_data.py'
+    x = cfg.INPUT_EXCEL
+    assert args == ['--moi', str(x / 'TDP Bích Động.xlsx'), '--cu', str(x / 'cu.xlsx'), '--da-xu-ly', str(x / 'tong.xlsx'),
+                    '--da-xu-ly-sheet', 'Sheet 2', '--dot', 'p_moi', '--tdp', 'Bích Động']
+    assert env == {'GTDD_DATA_ROOT': str(cfg.DATA_ROOT), 'GTDD_DIA_BAN': 't/p'}
+    v = dv.viec.viec_hien_tai()
+    assert v['du_lieu']['luong'] == 'excel' and v['du_lieu']['phien'] == 'p_moi'
+    assert v['ket_qua_duong_dan'].replace('\\', '/').endswith('dot/p_moi/phan_loai/PHAN_LOAI_DAT.xlsx')          # máy chủ giữ (T21)
+    assert r.json()['phien_moi'] == 'p_moi'
+
+
+def test_chay_buoc0_buoc2_buoc3_lenh(dia_ban_tam, may, dv, monkeypatch):
+    cfg = dia_ban_tam
+    _buoc1(cfg, 'p1')
+    _excel(cfg, 'a.xlsx')
+    goi = _goi_start(dv, monkeypatch)
+    assert may.post(f'{URL}/chay', json=_yc(0, phien='p1', moi='a.xlsx')).status_code == 202
+    assert goi[-1][:3] == ('Bước 0 — Kiểm tra · Luồng Excel đất đai', '0_kiem_tra.py',
+                           ['--luong', 'excel', '--moi', str(cfg.INPUT_EXCEL / 'a.xlsx'), '--dot', 'p1'])
+    assert may.post(f'{URL}/chay', json=_yc(2, phien='khac', phien_buoc1='p1')).status_code == 202       # Bước 2 theo ô riêng
+    assert goi[-1][1:3] == ('2_gcn_tracker.py', ['--input', str(cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)])
+    r = may.post(f'{URL}/chay', json=_yc(3, phien='p1'))
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_lenh' and r.json()['loi'] == 'Chưa có sổ theo dõi (chạy Bước 2 trước)'
+    cfg.THEO_DOI_PATH.parent.mkdir(parents=True, exist_ok=True)
+    cfg.THEO_DOI_PATH.write_bytes(b'x')
+    assert may.post(f'{URL}/chay', json=_yc(3, phien='p1')).status_code == 202 and goi[-1][1:3] == ('3_generate_forms.py', ['--dot', 'p1'])
+
+
+def test_chay_dang_co_viec_423(dia_ban_tam, may, dv, kich_ban):
+    """D.24, D.27: một việc một lúc cho cả tiến trình — câu của runner; không chạy gì thêm."""
+    _excel(dia_ban_tam, 'a.xlsx')
+    dv.viec.chay('thu', 'Đọc bản đồ', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        r = may.post(f'{URL}/chay', json=_yc(0, phien='p1', moi='a.xlsx'))
+        assert r.status_code == 423 and r.json() == {'loi': 'Đang chạy: Đọc bản đồ. Dừng việc đó hoặc chờ xong.', 'ma': 'dang_chay_viec'}
+        assert dv.viec.runner.label == 'Đọc bản đồ'
+        k = may.get(f'{URL}/ket-qua').json()                                         # việc không phải bước: trỏ trang, không khung kết quả
+        assert k['loai'] == 'khong_phai_buoc' and k['dang_chay']
+    finally:
+        dv.viec.runner.stop()
+
+
+def test_ngu_canh_lech_409_va_thieu_header_422(dia_ban_tam, may, may_khac, dv, monkeypatch):
+    """D.2, D.39: tab cũ (địa bàn đã đổi ở tab khác) → 409 với câu "… vừa được đổi ở tab khác…", không chạy; thiếu header → 422."""
+    cfg = dia_ban_tam
+    _excel(cfg, 'a.xlsx')
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    goi = _goi_start(dv, monkeypatch)
+    may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})
+    r = may_khac.post(f'{URL}/chay', json=_yc(0, phien='p1', moi='a.xlsx'))
+    assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi' and 'vừa được đổi ở tab khác' in r.json()['loi']
+    r = may.c.post(f'{URL}/chay', headers={'X-GTDD': '1'}, json=_yc(0, phien='p1'))
+    assert r.status_code == 422 and r.json()['truong'] == 'ngu_canh'
+    assert goi == []
+
+
+def test_canh_bao_ghi_de_buoc1_va_lenh_vua_xong(dia_ban_tam, may, dv):
+    """D.14 (TestC4Rv RV-1): phiên đã có PHAN_LOAI_DAT → cảnh báo ghi đè; chỉ bỏ khi lệnh trùng hẳn lệnh Bước 1 vừa xong mã 0 (lấy từ
+    runner ở máy chủ); đổi file / TDP thì vẫn cảnh báo."""
+    cfg = dia_ban_tam
+    _excel(cfg, 'a.xlsx', 'b.xlsx')
+    _buoc1(cfg, 'p1', 'A')
+    yc = _yc(1, phien='p1', moi='a.xlsx', tdp='A')
+    d = may.post(f'{URL}/kiem-lenh', json=yc).json()
+    assert d['ghi_de_buoc1'] and d['canh_bao'][0] == 'Mã phiên "p1" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới'
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--moi', str(cfg.INPUT_EXCEL / 'a.xlsx'),
+                                                      '--dot', 'p1', '--tdp', 'A'])
+    assert not may.post(f'{URL}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', moi='b.xlsx', tdp='A')).json()['ghi_de_buoc1']
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', moi='a.xlsx', tdp='B')).json()['ghi_de_buoc1']
+    dv.viec.runner.returncode = 1                                                     # Bước 1 vừa xong nhưng lỗi: vẫn cảnh báo
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
+
+
+# ------------------------------------------------------------------------------------------------ kết quả
+def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypatch):
+    """D.44, D.47, D.48: khung xong — đường dẫn kết quả do máy chủ giữ (tab nào cũng thấy), ≤ 3 dòng thống kê, bước kế; 📂 Mở thư mục mở
+    đúng thư mục kết quả (paths.mo_thu_muc), không nhận đường dẫn từ trình duyệt."""
+    cfg = dia_ban_tam
+    assert may.get(f'{URL}/ket-qua').json() == {'loai': 'trong'}
+    assert may.post(f'{URL}/mo-thu-muc').status_code == 404
+    kq = paths.rel(cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--dot', 'p1'], 0,
+                  ['[1] Đọc', '✅ Xong Bước 1', 'Thửa: 12', 'Phân loại: 3', '=====', 'x', '--- kết thúc, mã thoát 0 ---'], kq)
+    d = may.get(f'{URL}/ket-qua').json()
+    assert d['loai'] == 'cua_luong' and d['xong'] and d['buoc'] == 1 and d['duong_dan'] == kq
+    assert d['dong_thong_ke'] == ['Thửa: 12', 'Phân loại: 3'] and d['buoc_ke'] == 2 and d['nhan_buoc_ke'] == 'Bước 2 — Sổ theo dõi'
+    mo = []
+    monkeypatch.setattr(paths, 'mo_thu_muc', lambda p: mo.append(p))
+    r = may.post(f'{URL}/mo-thu-muc')
+    assert r.status_code == 404 and 'không còn' in r.json()['loi'] and mo == []                        # 03 B.13: báo, không im lặng
+    _buoc1(cfg, 'p1')
+    assert may.post(f'{URL}/mo-thu-muc').status_code == 200 and mo == [cfg.thu_muc_dot('p1')['PHAN_LOAI']]
+    assert may.get(f'{URL}/tai-ve-ket-qua').status_code == 409                                          # chế độ máy: không có ⬇ Tải về
+
+
+def test_ket_qua_loi_khong_lo_code_va_luong_kia(dia_ban_tam, may, dv):
+    """D.45, D.35: khung lỗi tối đa 3 dòng lỗi qua thong_bao.dong_log (bỏ Traceback, tên lỗi Python); D.43: việc của luồng OCR → trỏ trang."""
+    gia_viec_xong(dv, 'Bước 2 — Sổ theo dõi', ['2_gcn_tracker.py', '--input', 'x'], 1,
+                  ['Traceback (most recent call last):', '  File "x.py", line 3', 'PermissionError: [Errno 13] Permission denied: \'a.xlsx\'',
+                   '--- kết thúc, mã thoát 1 ---'])
+    d = may.get(f'{URL}/ket-qua').json()
+    assert d['loai'] == 'cua_luong' and not d['xong'] and d['dong_loi']
+    assert not any('Traceback' in x or 'PermissionError' in x for x in d['dong_loi'])
+    gia_viec_xong(dv, 'Bước 4 — OCR hồ sơ quét', ['4_ocr_processor.py', '--don-vi', 'A'], 0)
+    assert may.get(f'{URL}/ket-qua').json() == {**may.get(f'{URL}/ket-qua').json(), 'loai': 'luong_kia', 'trang': 'luong_ocr'}
+    assert may.post(f'{URL}/mo-thu-muc').status_code == 404                                            # không phải việc của trang này
