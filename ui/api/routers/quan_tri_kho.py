@@ -187,6 +187,8 @@ def tao_chia_se(than: IdYeuCau, nc: NC = Depends(nc_ghi()), qt: dict = Depends(q
     with dv.khoa.giu('qt:yeu_cau', 'Đang xử lý một yêu cầu ở tab khác — chờ xong rồi làm lại.'):
         t, d, nguoi_gui = _tim_yeu_cau(dv, dinh_danh.ten_an_toan(than.id, 'id'))
         ma = _tho(d.get('ma'))
+        if not d.get('dia_ban'):
+            raise LoiApi(422, 'du_lieu_sai', f'Yêu cầu `{ma}` không ghi tên địa bàn — chỉ từ chối được.', truong='id')
         if not nguoi_gui:
             raise LoiApi(403, 'khong_du_quyen', f'Không xác thực được người gửi yêu cầu `{ma}` (chủ file yêu cầu trên Drive khác tên khai) '
                          '— chỉ từ chối được.')
@@ -197,7 +199,8 @@ def tao_chia_se(than: IdYeuCau, nc: NC = Depends(nc_ghi()), qt: dict = Depends(q
             ma_moi = kho_ui.tao_dia_ban(d['dia_ban'], [nguoi_gui])
             YC.ket_thuc(kq, t, d, 'xong', neu_phien_ban=t.phien_ban)
         except (KhoLoi, ValueError) as e:
-            raise LoiApi(502, LOI_KHO, f'Không làm được yêu cầu `{ma}`: {thong_bao.cau_loi(e)}') from None
+            raise LoiApi(422 if isinstance(e, ValueError) else 502, 'du_lieu_sai' if isinstance(e, ValueError) else LOI_KHO,
+                         f'Không làm được yêu cầu `{ma}`: {thong_bao.cau_loi(e)}') from None
         finally:
             kho_ui.lam_moi(('yeu_cau_dia_ban_qt',), ('quan_tri_tom_tat',))
     cau = (('Địa bàn đã có từ trước' if da_co else 'Đã tạo') + f' `{_tho(ma_moi)}`' + ('' if da_co else f' (tên trên Drive "{_tho(d.get("dia_ban"))}")')

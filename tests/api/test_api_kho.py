@@ -43,6 +43,29 @@ def mo_dang_nhap(monkeypatch):
     kho_ui._dang_nhap.pop('p', None)
 
 
+# output thật kiểu Python 3.13 khi google_auth_oauthlib ném lỗi (khung traceback có dòng mã thụt lề, ^^^^, lớp lỗi; dòng URL đăng nhập)
+TRACEBACK_THAT = '\n'.join([
+    '⚠ Đang mở trình duyệt để đăng nhập',
+    'Mở trang này để đăng nhập Google: https://accounts.google.com/o/oauth2/auth?response_type=code&client_id=123-abc.apps.'
+    'googleusercontent.com&state=XyZ',
+    'Traceback (most recent call last):',
+    '  File "C:\\GTDD\\scripts\\kho_dang_nhap.py", line 121, in <module>',
+    '    main()',
+    '    ~~~~^^',
+    '  File "C:\\Py\\Lib\\site-packages\\google_auth_oauthlib\\flow.py", line 470, in run_local_server',
+    '    self.fetch_token(authorization_response=authorization_response)',
+    '    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    'oauthlib.oauth2.rfc6749.errors.MismatchingStateError: (mismatching_state) CSRF Warning! State not equal in request and response.',
+    '✓ Gmail an@gmail.com, mở lại: https://x.y/?state=1',
+])
+
+
+def test_an_gmail_url_khi_in_cua_so_den():
+    from api.kho import _an
+    s = _an(TRACEBACK_THAT)
+    assert AN not in s and 'client_id' not in s and 'state=' not in s and 'MismatchingStateError' in s     # chi tiết lỗi vẫn ra cửa sổ đen
+
+
 def _ban(dv, kich_ban):
     dv.viec.chay('thu', 'Việc thử', kich_ban('ngu.py', 'import time\ntime.sleep(30)\n'), [], dia_ban=DB)
 
@@ -76,9 +99,10 @@ def test_dang_nhap_mot_tien_trinh_ket_qua_theo_luot(kg, may, mo_dang_nhap, monke
     mo_dang_nhap[-1].xong(1, '✓ Đã mở trình duyệt\n✗ Gmail này không có quyền với kho\n')
     assert may.get(f'/api/kho/dang-nhap/{lan2}').json()['loi'] == 'Đăng nhập không xong: Gmail này không có quyền với kho'
     lan3 = may.post('/api/kho/dang-nhap').json()['lan']
-    mo_dang_nhap[-1].xong(1, 'Traceback (most recent call last):\n  File "C:\\x\\kho_dang_nhap.py", line 3\nLoi la\n')
+    mo_dang_nhap[-1].xong(1, TRACEBACK_THAT)
     d = may.get(f'/api/kho/dang-nhap/{lan3}').json()
-    assert d['loi'].startswith('Đăng nhập không xong: lỗi chương trình') and d['chi_tiet'] == 'Loi la'             # không lộ .py
+    assert d['loi'].startswith('Đăng nhập không xong: lỗi chương trình')
+    assert d['chi_tiet'] == '⚠ Đang mở trình duyệt để đăng nhập'                     # danh sách cho phép: không mã, URL, lớp lỗi, Gmail
     lan4 = may.post('/api/kho/dang-nhap').json()['lan']
     mo_dang_nhap[-1].xong(0, '✓ Đã đăng nhập')
     assert may.get(f'/api/kho/dang-nhap/{lan4}').json() == {'xong': True, 'thanh_cong': True, 'loi': '', 'chi_tiet': ''}
@@ -193,3 +217,15 @@ def test_ban_phat_hanh_khong_la_quan_tri(kg, may, monkeypatch):
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
     assert d['nhanh'] == 'kho_thanh_vien'                                                                        # D.71
+
+
+def test_day_tiep_khong_doi_dia_ban(kg, may, dv, monkeypatch):
+    """Như kho_ui.ve_thanh_ben: lần chạy dở mang địa bàn của chính nó — Đẩy tiếp không đòi đã chọn địa bàn / được chia sẻ."""
+    import config
+    monkeypatch.setattr(dv.kho, 'chay_do', lambda: 1)
+    goi = []
+    monkeypatch.setattr(dv.viec.runner, 'start', lambda nhan, script, args, extra_env=None: goi.append(extra_env))
+    config.dat_dia_ban(None, root=dv.root, root_mau=dv.root_mau)
+    may.lay_nc()
+    r = may.post('/api/kho/day-tiep')
+    assert r.status_code == 202 and goi == [{'GTDD_DATA_ROOT': str(dv.root)}]

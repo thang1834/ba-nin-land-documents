@@ -4,7 +4,7 @@
 // câu lỗi, tab khác không thấy (D.76). Đăng nhập xong / đăng xuất → tăng lanDoiNguCanh để cả giao diện nạp lại (D.127).
 import { reactive } from 'vue'
 import { api, LoiApi } from './client'
-import { trangThai } from './trang-thai'
+import { datNguCanh, trangThai, type NguCanh } from './trang-thai'
 
 export interface KhoTrangThai { che_do: 'local' | 'drive'; da_dang_nhap: boolean; dang_cho_dang_nhap: boolean }
 export interface DungLuongChu { chu: string; ty_le: number | null }
@@ -99,9 +99,19 @@ export function choDangNhap() {
     }
     await hoiKetQua()
     await napTomTat()
+    await tuChonSauDangNhap()
     trangThai.lanDoiNguCanh++
   }
   henCho = setTimeout(nhip, 2000)
+}
+
+/** Đăng nhập lần đầu ở chế độ kho: lúc khởi động chưa liệt kê được địa bàn nên chưa tự chọn — chọn địa bàn đầu tiên bây giờ. */
+async function tuChonSauDangNhap() {
+  const nc = trangThai.nguCanh
+  if (!nc || nc.dia_ban || !nc.co_o_dia_ban || !kho.tt?.da_dang_nhap) return
+  try {
+    datNguCanh(await api.post<NguCanh>('/api/ngu-canh/tu-chon'), false)
+  } catch { /* chưa có địa bàn nào được chia sẻ: khối địa bàn tự báo */ }
 }
 
 export async function dangNhap() {

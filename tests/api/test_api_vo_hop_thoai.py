@@ -220,3 +220,29 @@ def test_doc_ban_do_xong_nhac(dv, may, kich_ban):
         threading.Event().wait(0.05)
     d = may.get('/api/vo/doc-ban-do').json()
     assert d['co'] and d['so_viec_xong'] == dv.viec.runner.finished_count() and d['cau'] and d['muc'] in ('success', 'warning')
+
+
+def test_chuyen_sang_bao_ro_ghi_de_ten_va_ma_xa(dia_ban_tam, may):
+    """Q8: "Chuyển sang" địa bàn đã có vẫn ghi tên có dấu / mã xã vừa gõ nhưng báo rõ cũ → mới (kiem-ten trước, phản hồi tao sau)."""
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT, ma_xa='07519')
+    than = {'tinh': 'Bắc Ninh', 'phuong': 'Cam Ly', 'ma_xa': '07591'}
+    d = may.post('/api/dia-ban/kiem-ten', json=than).json()
+    assert d['da_co'] and d['nut'] == 'Chuyển sang'
+    assert d['ghi_de'] == ['Tên có dấu đang nhớ "Bắc Ninh › Cẩm Lý" sẽ đổi thành "Bắc Ninh › Cam Ly" — tên này in trên đơn Word và báo cáo.',
+                           'Mã xã đang khai 07519 sẽ đổi thành 07591 — mã này vào cột B báo cáo BIEU 01 và mã hồ sơ '
+                           'CHUACOGIAY_<mã xã>_<tờ>_<thửa>.']
+    assert may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'ma_xa': '07519'}).json()['ghi_de'] == []
+    assert may.post('/api/dia-ban/kiem-ten', json={'tinh': 'bac_ninh', 'phuong': 'cam_ly'}).json()['ghi_de'] == []   # gõ đúng mã: không nhớ tên
+    r = may.post('/api/dia-ban/tao', json=than)
+    assert r.status_code == 200 and r.json()['dia_ban'] == 'bac_ninh/cam_ly'
+    assert [c.split(' → ')[0] for c in r.json()['ghi_de']] == ['Tên có dấu đang nhớ "Bắc Ninh › Cẩm Lý"', 'Mã xã đang khai 07519']
+    assert 'đã đổi thành "Bắc Ninh › Cam Ly"' in r.json()['ghi_de'][0]
+    assert cfg.doc_ma_xa(cfg.DIA_BAN_PATH) == '07591' and r.json()['ten_xa'] == 'Cam Ly'
+
+
+def test_ten_thiet_bi_windows_bi_chan(dia_ban_tam, may):
+    d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'nul'}).json()
+    assert not d['du'] and 'trùng tên thiết bị của Windows' in d['loi'][0]
+    r = may.post('/api/dia-ban/tao', json={'tinh': 'Bắc Ninh', 'phuong': 'Con'})
+    assert r.status_code == 422 and not (dia_ban_tam.DATA_ROOT / 'data' / 'bac_ninh').exists()

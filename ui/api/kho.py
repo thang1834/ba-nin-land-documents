@@ -11,6 +11,7 @@ nuốt KhoLoi vào một biến lỗi chung tiến trình (_an_toan) — hai yê
   lời đọc kho của vỏ và trang Quản trị kho, như ui/app.py gọi trước khi vẽ thanh bên).
 """
 
+import re
 import sys
 import threading
 import uuid
@@ -27,15 +28,25 @@ CAU_LOI_CHUONG_TRINH = ('Đăng nhập không xong: lỗi chương trình — b�
                         'quản trị.')
 
 
+_EMAIL = re.compile(r'[^@\s]+@[^@\s]+')
+_URL = re.compile(r'https?://\S+')
+
+
 def _chi_tiet(ra):
-    """Output của kho_dang_nhap.py cho mục gập Chi tiết — bỏ dòng traceback / đường dẫn .py (chỉ ra cửa sổ đen), giữ câu còn lại."""
+    """Output của kho_dang_nhap.py cho mục gập Chi tiết — DANH SÁCH CHO PHÉP: chỉ dòng câu của script (bắt đầu ✓ / ⚠ / ✗, có chữ tiếng
+    Việt), không URL (trang đăng nhập Google mang client_id, state), không tên lớp lỗi / dòng mã của khung traceback (ra cửa sổ đen)."""
     out = []
     for d in (ra or '').splitlines():
         s = d.strip()
-        if not s or s.startswith(('Traceback', 'File "')) or '.py' in s:
-            continue
-        out.append(s)
+        if (s[:1] in ('✓', '⚠', '✗') and d == d.lstrip() and thong_bao._co_tieng_viet(s) and not _URL.search(s)
+                and '.py' not in s and 'Error' not in s and 'Exception' not in s):
+            out.append(s)
     return '\n'.join(out)
+
+
+def _an(ra):
+    """Bản in ra cửa sổ đen / khay.log: bỏ Gmail và URL (trang đăng nhập mang client_id, state)."""
+    return _URL.sub('<url>', _EMAIL.sub('<gmail>', ra or ''))
 
 
 def ket_qua_dang_nhap(ma, ra, huy):
@@ -49,7 +60,7 @@ def ket_qua_dang_nhap(ma, ra, huy):
         return {'thanh_cong': False, 'loi': f'Đăng nhập không xong: {dong}', 'chi_tiet': ''}
     if not (ra or '').strip():
         return {'thanh_cong': False, 'loi': CAU_HUY, 'chi_tiet': ''}
-    print('[giao diện mới] đăng nhập Google lỗi:\n' + ra, file=sys.stderr)
+    print('[giao diện mới] đăng nhập Google lỗi:\n' + _an(ra), file=sys.stderr)
     return {'thanh_cong': False, 'loi': CAU_LOI_CHUONG_TRINH, 'chi_tiet': _chi_tiet(ra)}
 
 
