@@ -15,6 +15,11 @@ nhiều thửa. Hai đơn trùng tên file (cùng tên chủ ở hai xã cũ) th
 sử dụng, Nguồn gốc sử dụng, Thời hạn đề nghị): CCCD, địa chỉ, điện thoại để dòng chấm cho người dân viết tay; thời điểm, nguồn gốc,
 thời hạn để trống. Thông tin người đọc từ thẻ CCCD quét kèm đơn đã ký (Bước 4 --loai ddk).
 
+Dòng "Kính gửi" và địa danh dòng ký theo địa bàn (10/11/2026 — ba mẫu làm hồi Việt Yên ghi cứng "Ủy ban nhân dân phường Việt Yên", địa
+danh từng là config.DIA_DANH_KY "Việt Yên" cho mọi địa bàn): địa bàn có xã mới trong config.DIA_CHI_2_CAP → "Kính gửi: Ủy ban nhân dân
+xã Cẩm Lý"; địa danh = tên có dấu của xã / phường (config.ten_co_dau) → "Cẩm Lý, ngày …". Địa bàn không cấu hình giữ dòng Kính gửi của
+mẫu (Việt Yên ra như cũ). Trang Nhập đơn đăng ký (ui/core/don_dang_ky.py) lấy mặc định và cách thay từ đây.
+
 Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): đọc thẳng Google Sheet sổ theo dõi trên kho bằng lớp bảng (doc_df — chuỗi như
 read_excel(dtype=str)), không kéo sổ về máy; đơn cũ không kéo về vùng tạm nên dời thẳng trên Drive (giữ ID file).
 
@@ -91,6 +96,37 @@ def replace_placeholders(doc, data):
                     _replace_in_paragraph(paragraph, data)
 
 
+def thay_doan(p, chu):
+    """Thay chữ cả đoạn, giữ định dạng run đầu (như khi gom ô bị Word chia nhiều run)."""
+    if p.runs:
+        p.runs[0].text = chu
+        for r in p.runs[1:]:
+            r.text = ''
+    else:
+        p.add_run(chu)
+
+
+def dat_kinh_gui(doc, noi_nhan):
+    """Đoạn đầu tiên bắt đầu bằng "Kính gửi" (ba mẫu ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên") → "Kính gửi: <noi_nhan>"."""
+    for p in doc.paragraphs:
+        if p.text.strip().startswith('Kính gửi'):
+            thay_doan(p, f'Kính gửi: {noi_nhan}')
+            return
+
+
+def kinh_gui_mac_dinh():
+    """Chữ sau "Kính gửi:" theo địa bàn: config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; địa bàn không cấu
+    hình (Việt Yên) → '' — giữ chữ sẵn trong mẫu."""
+    cap, _, ten = ((config.DIA_CHI_2_CAP.get(config.DIA_BAN) or {}).get('xa_moi') or '').partition(' ')
+    return f'Ủy ban nhân dân {cap.lower()} {ten}' if ten else ''
+
+
+def dia_danh_mac_dinh():
+    """Địa danh dòng ký ("Cẩm Lý, ngày … tháng … năm …"): tên có dấu của xã / phường đang làm (config.ten_co_dau); chưa chọn địa bàn →
+    config.DIA_DANH_KY."""
+    return config.ten_co_dau(config.DIA_BAN)[1] if config.DIA_BAN else config.DIA_DANH_KY
+
+
 def remaining_placeholders(doc):
     found = set()
     for p in doc.paragraphs:
@@ -103,8 +139,9 @@ def remaining_placeholders(doc):
     return found
 
 
-def create_land_table(doc, land_list, ngay, thang, nam):
-    """Tạo bảng danh sách thửa đất cho template nhiều thửa"""
+def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_chi=RGBColor(255, 0, 0)):
+    """Tạo bảng danh sách thửa đất cho template nhiều thửa. dia_danh: địa danh dòng ký cuối bảng (mặc định theo địa bàn — dia_danh_mac_dinh);
+    mau_dia_chi: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
     table_placeholder = None
     for para in doc.paragraphs:
         if '{{TABLE_DANH_SACH}}' in para.text:
@@ -150,11 +187,12 @@ def create_land_table(doc, land_list, ngay, thang, nam):
         cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[2].text = str(land['so_to'])
         cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-        # Địa chỉ - màu đỏ
+        # Địa chỉ - màu đỏ (mau_dia_chi)
         p = cells[3].paragraphs[0]
         p.clear()
         run = p.add_run(str(land['dia_chi']))
-        run.font.color.rgb = RGBColor(255, 0, 0)
+        if mau_dia_chi is not None:
+            run.font.color.rgb = mau_dia_chi
         cells[4].text = str(land['dien_tich'])
         cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[5].text = str(land['loai_dat'])
@@ -167,7 +205,7 @@ def create_land_table(doc, land_list, ngay, thang, nam):
     merged_cell = footer_row.cells[0].merge(footer_row.cells[-1])
     p = merged_cell.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p.add_run(config.DIA_DANH_KY).italic = True
+    p.add_run(dia_danh or dia_danh_mac_dinh()).italic = True
     p.add_run(', ngày ')
     p.add_run(str(ngay)).bold = True
     p.add_run(' tháng ')
@@ -189,14 +227,14 @@ def create_land_table(doc, land_list, ngay, thang, nam):
 CHO_VIET_TAY = '…' * 24          # phần người dân tự viết trên đơn in (CCCD, địa chỉ, điện thoại)
 
 
-def person_data(row, now):
+def person_data(row, now, dia_danh):
     return {
         '{{HO_TEN}}': text(row['Chủ sử dụng xác minh']).upper(),
         '{{SO_CCCD}}': CHO_VIET_TAY,
         '{{DIA_CHI_CHU}}': CHO_VIET_TAY,
         '{{DIEN_THOAI}}': CHO_VIET_TAY,
         '{{EMAIL}}': '',
-        '{{DIA_DANH}}': config.DIA_DANH_KY,
+        '{{DIA_DANH}}': dia_danh,
         '{{NGAY}}': str(now.day),
         '{{THANG}}': str(now.month),
         '{{NAM}}': str(now.year),
@@ -266,15 +304,18 @@ def nhom_chu(row):
     return text(row.get('Xã 3 cấp')), ' '.join(text(row['Chủ sử dụng xác minh']).upper().split())
 
 
-def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=None):
-    """Sinh đơn từ mẫu rồi ghi out_path. cu_dir: đơn cùng tên đang có mà chữ khác bản vừa sinh (sửa tay trong Word) thì dời sang
+def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=None, kinh_gui=''):
+    """Sinh đơn từ mẫu rồi ghi out_path. kinh_gui: chữ sau "Kính gửi:" ('' = giữ dòng của mẫu); địa danh dòng ký cuối bảng thửa = ô
+    {{DIA_DANH}} của data. cu_dir: đơn cùng tên đang có mà chữ khác bản vừa sinh (sửa tay trong Word) thì dời sang
     cu_dir/<thư mục>/ trước khi ghi, không đè. → True khi đã dời đơn cũ."""
     if not template_path.exists():
         raise SystemExit(f'✗ Thiếu mẫu: {template_path}')
     doc = Document(template_path)
+    if kinh_gui:
+        dat_kinh_gui(doc, kinh_gui)
     replace_placeholders(doc, data)
     if land_list is not None:
-        create_land_table(doc, land_list, now.day, now.month, now.year)
+        create_land_table(doc, land_list, now.day, now.month, now.year, dia_danh=data.get('{{DIA_DANH}}'))
     left = remaining_placeholders(doc)
     if left:
         raise RuntimeError(f'Còn placeholder chưa thay: {sorted(left)}')
@@ -344,7 +385,7 @@ def main():
     args = parser.parse_args()
     import kho
     tren_kho = kho.tren_kho() and not args.tracker              # trong bộ chạy kho: đọc Google Sheet sổ trên kho
-    if not (args.tracker and args.out_dir):
+    if args.dia_ban or not (args.tracker and args.out_dir):     # --dia-ban luôn áp: địa bàn quyết định dòng Kính gửi, địa danh
         config.ap_dung_dia_ban(args)
     args.tracker = args.tracker or str(config.THEO_DOI_PATH)
     args.out_dir = args.out_dir or str(config.thu_muc_dot(args.run_id)['BIEU_MAU'])
@@ -380,6 +421,8 @@ def main():
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
     now = datetime.now()
+    kinh_gui, dia_danh = kinh_gui_mac_dinh(), dia_danh_mac_dinh()     # theo địa bàn — Việt Yên: '' (giữ dòng của mẫu), "Việt Yên"
+    print(f'   Kính gửi: {kinh_gui or "giữ chữ của mẫu"} — dòng ký: {dia_danh}, ngày …')
 
     skipped = []
     eligible = []
@@ -401,11 +444,11 @@ def main():
     # Đất ở: mỗi thửa một mẫu
     dat_o = [r for r in eligible if text(r['Loại đất']) == 'Đất ở']
     for row in dat_o:
-        data = {**person_data(row, now), **parcel_data(row)}
+        data = {**person_data(row, now, dia_danh), **parcel_data(row)}
         name = f"Don_{safe_filename(text(row['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
         try:
             don = ten_rieng(dirs['dat_o'], name, moi, safe_filename(text(row.get('Xã 3 cấp'))))
-            doi_sua += generate(config.WORD_DAT_O, data, don, cu_dir=cu_dir)
+            doi_sua += generate(config.WORD_DAT_O, data, don, cu_dir=cu_dir, kinh_gui=kinh_gui)
             moi.add(don)
             created['dat_o'] += 1
         except Exception as e:  # noqa: BLE001
@@ -420,10 +463,10 @@ def main():
         first = rows[0]
         try:
             if len(rows) == 1:
-                data = {**person_data(first, now), **parcel_data(first)}
+                data = {**person_data(first, now, dia_danh), **parcel_data(first)}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_To{data['{{SO_TO}}']}_Thua{data['{{SO_THUA}}']}.docx"
                 don = ten_rieng(dirs['nn1'], name, moi, safe_filename(xa3))
-                doi_sua += generate(config.WORD_NN_1_THUA, data, don, cu_dir=cu_dir)
+                doi_sua += generate(config.WORD_NN_1_THUA, data, don, cu_dir=cu_dir, kinh_gui=kinh_gui)
                 moi.add(don)
                 created['nn1'] += 1
             else:
@@ -432,10 +475,11 @@ def main():
                     'dia_chi': text(r['Địa chỉ thửa đất chi tiết']), 'dien_tich': text(r['Diện tích']),
                     'loai_dat': text(r['Mã loại đất']), 'thoi_han': '', 'nguon_goc': '',
                 } for r in rows]
-                data = {**person_data(first, now), '{{SO_LUONG_THUA}}': str(len(rows))}
+                data = {**person_data(first, now, dia_danh), '{{SO_LUONG_THUA}}': str(len(rows))}
                 name = f"Don_{safe_filename(text(first['Chủ sử dụng xác minh']))}_{len(rows)}_thua.docx"
                 don = ten_rieng(dirs['nnN'], name, moi, safe_filename(xa3))
-                doi_sua += generate(config.WORD_NN_NHIEU_THUA, data, don, land_list=land_list, now=now, cu_dir=cu_dir)
+                doi_sua += generate(config.WORD_NN_NHIEU_THUA, data, don, land_list=land_list, now=now, cu_dir=cu_dir,
+                                    kinh_gui=kinh_gui)
                 moi.add(don)
                 created['nnN'] += 1
         except Exception as e:  # noqa: BLE001
