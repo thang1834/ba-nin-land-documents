@@ -280,6 +280,30 @@ def mo_thu_muc(p):
     subprocess.Popen([lenh, str(p)])
 
 
+_MA_CHON_THU_MUC = ('import sys, tkinter, tkinter.filedialog as fd\n'
+                    'goc = tkinter.Tk()\n'
+                    'goc.withdraw()\n'
+                    'goc.attributes("-topmost", True)\n'
+                    'p = fd.askdirectory(parent=goc, title=sys.argv[1], initialdir=sys.argv[2] or None, mustexist=True)\n'
+                    'sys.stdout.buffer.write(str(p or "").encode("utf-8"))\n')
+
+
+def chon_thu_muc(tieu_de, bat_dau=''):
+    """Hộp chọn thư mục của hệ điều hành, mở trên chính máy này (giao diện chỉ nghe 127.0.0.1 nên người dùng ngồi tại máy) → đường dẫn đã
+    chọn, '' khi bấm Hủy, None khi máy không mở được hộp thoại (Python thiếu tkinter, tiến trình con lỗi). tkinter chạy ở TIẾN TRÌNH CON:
+    Tk phải ở luồng chính, luồng trang Streamlit gọi thẳng thì treo; tham số và kết quả đi bằng UTF-8 nên thư mục tên tiếng Việt giữ
+    nguyên. Chờ tới khi người dùng đóng hộp thoại (tối đa 15 phút)."""
+    try:
+        kq = subprocess.run([PYTHON, '-X', 'utf8', '-c', _MA_CHON_THU_MUC, tieu_de, str(bat_dau or '')], capture_output=True, timeout=900,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if kq.returncode != 0:
+        return None
+    p = kq.stdout.decode('utf-8', 'replace').strip()
+    return os.path.normpath(p) if p else ''
+
+
 def tracker_path():
     return config.THEO_DOI_PATH
 
