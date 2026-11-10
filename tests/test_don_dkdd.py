@@ -143,6 +143,29 @@ def test_parse_don_khong_doc_duoc_thua():
     assert don_dkdd.parse_don_pages([])['issues'] == ['Không có trang đơn ĐKĐĐ đọc được']
 
 
+# Đơn nhiều thửa người dân chỉ ghi số thửa, bỏ trống ô Tờ (đơn quét thật Chợ Sa 10/11/2026); hàng 3 ghi dấu "như trên"
+DON_BO_TRONG_TO = DON_NHIEU_THUA.split('DANH SÁCH')[0].replace('Tổng số thửa đất: 2', 'Tổng số thửa đất: 3') + """DANH SÁCH CÁC THỬA ĐẤT
+| Số thứ tự | Thửa đất số (nếu có) | Tờ bản đồ số (nếu có) | Địa chỉ thửa đất | Diện tích (m2) | Sử dụng vào mục đích | Thời hạn | Nguồn gốc |
+| (1) | (2) | (3) | (4) | (5) | (6) | (7) | (8) |
+| 1 | 219 | | Xứ đồng A | 769,7 | | | |
+| 2 | 139 | 61 | Xứ đồng B | 2204,3 | LUC | | |
+| 3 | 74 | " | Xứ đồng B | 1734,7 | | | |
+| 4 | | | | | | | |
+"""
+
+
+def test_parse_don_bang_bo_trong_to_van_giu_hang():
+    don = don_dkdd.parse_don_pages([page_from_text(DON_BO_TRONG_TO, file='01.pdf')])
+    assert [(t['so_thua']['value'], t['so_to']['value']) for t in don['thua']] == [('219', ''), ('139', '61'), ('74', '')]
+    assert [t['dien_tich']['value'] for t in don['thua']] == [769.7, 2204.3, 1734.7] and don['thua'][2]['so_to']['raw'] == '"'
+    assert don['issues'] == []                                  # tổng số thửa 3 = 3 hàng; không còn "Không đọc được thửa"
+    # mã hồ sơ: thửa đầu có đủ tờ + thửa, không phải hàng đầu
+    assert don_dkdd.ma_tu_don(MA_XA, don) == 'CHUACOGIAY_07519_61_139'
+    chi_thua = don_dkdd.parse_don_pages([page_from_text(DON_BO_TRONG_TO.replace('| 139 | 61 |', '| 139 | |'), file='01.pdf')])
+    assert len(chi_thua['thua']) == 3 and don_dkdd.ma_tu_don(MA_XA, chi_thua) == ''      # không thửa nào đủ → Bước 4 đặt mã tạm
+    assert don_dkdd.ma_tu_don(MA_XA, _don()) == 'CHUACOGIAY_07519_23_67' and don_dkdd.ma_tu_don('', _don()) == ''
+
+
 # ---------------------------------------------------------------- dòng BIEU 01
 def _don(text=DON_DAT_O):
     return don_dkdd.parse_don_pages([page_from_text(text, file='CHUACOGIAY_07519_23_67 - GCN.pdf')])
@@ -185,6 +208,18 @@ def test_build_rows_don_nhieu_thua_moi_thua_mot_dong():
     assert [r['C'] for r in rows] == ['CHUACOGIAY_07519_23_67', 'CHUACOGIAY_07519_23_68']
     assert [(r['T'], r['U'], r['Z'], r['AA']) for r in rows] == [('23', '67', 'LUC', 1250.5), ('23', '68', 'BHK', 300.0)]
     assert all(r['_ma_ho_so'] == 'CHUACOGIAY_07519_23_67' and r['H'] == 'NGUYỄN VĂN GIẢ' for r in rows)
+
+
+def test_build_rows_don_bo_trong_to_moi_thua_van_mot_dong():
+    persons = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
+    rows, _ = don_dkdd.build_rows_don('CHUACOGIAY_07519_61_139', _don(DON_BO_TRONG_TO), persons, [], FILES, MA_XA)
+    assert [(r['T'], r['U'], r['C'], r['AA']) for r in rows] == [('', '219', '', 769.7), ('61', '139', 'CHUACOGIAY_07519_61_139', 2204.3),
+                                                               ('', '74', '', 1734.7)]
+    bo_trong = [[i for i in r['_issues'] if 'bỏ trống tờ bản đồ' in i] for r in rows]
+    assert bo_trong[0] == ['Đơn bỏ trống tờ bản đồ của thửa 219: tra bản đồ theo số thửa và địa chỉ thửa, điền T (C tự tính khi Lưu)']
+    assert bo_trong[1] == [] and bo_trong[2] == []              # hàng 3 ghi dấu "như trên": ghi chú "Cột T: đơn ghi…" sẵn có
+    assert any(i.startswith('Cột T: đơn ghi """') for i in rows[2]['_issues'])
+    assert validate.classify(rows[0]) == 'Thiếu C, T' and review.muc_canh_bao(rows[0]) == 'vang'     # đỏ chỉ khi trống cả C, T, U
 
 
 def test_build_rows_don_chua_ro_to_thua(monkeypatch, tmp_path):
