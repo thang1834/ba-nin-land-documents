@@ -173,11 +173,11 @@ def chuyen_bo_ban_do_phang(dd, ma_bo=None):
             shutil.move(str(ph['raw']), str(tm['RAW']))
     if ph['pid']:
         shutil.move(str(ph['pid']), str(tm['JSON'] / ph['pid'].name))
-    cfg = config.doc_bo_ban_do(dd['BAN_DO_DIR'])
-    cfg['bo'].setdefault(ma_bo, {'ten': config.BAN_DO_BO_TEN.get(ma_bo, ma_bo), 'mau': config.BAN_DO_BO_MAU[0]})
-    if not cfg['chinh']:
-        cfg['chinh'] = ma_bo
-    config.ghi_bo_ban_do(cfg, dd['BAN_DO_DIR'])
+    def sua(cfg):
+        cfg['bo'].setdefault(ma_bo, {'ten': config.BAN_DO_BO_TEN.get(ma_bo, ma_bo), 'mau': config.BAN_DO_BO_MAU[0]})
+        if not cfg['chinh']:
+            cfg['chinh'] = ma_bo
+    config.sua_bo_ban_do(sua, dd['BAN_DO_DIR'])
     return len(ph['dgn']), len(ph['json'])
 
 

@@ -2,7 +2,8 @@
 (http://127.0.0.1:<config.MAY_CHU_CONG>, API /quan-tri/… chỉ nhận từ máy này) và đọc vùng chờ data/<địa bàn>/tiep_nhan/<ngày>/.
 
 Một người ghi tại một thời điểm: máy chủ đang chạy thì sửa mã / chuyển qua API cục bộ (tiến trình máy chủ ghi); máy chủ tắt thì gọi
-thẳng scripts/may_chu (kho_tam, chuyen) — không bao giờ hai tiến trình cùng ghi một ho_so.json."""
+thẳng scripts/may_chu (kho_tam, chuyen) — không bao giờ hai tiến trình cùng ghi một ho_so.json. "Tắt" chỉ khi cổng TỪ CHỐI kết nối
+(may_chu_tat_han, 10/11/2026): API không trả lời kịp mà cổng vẫn nhận kết nối là máy chủ đang bận — báo CAU_BAN, không ghi thẳng."""
 
 import json
 import urllib.error
@@ -40,6 +41,23 @@ def goi_may_chu(path, method='GET', body=None, timeout=2.0):
             return e.code, {'loi': f'Máy chủ trả lỗi {e.code}'}
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise MayChuTat(str(e)) from None
+
+
+CAU_BAN = 'Máy chủ tiếp nhận đang chạy nhưng chưa trả lời (đang bận) — chưa ghi gì; thử lại sau ít giây'
+
+
+def may_chu_tat_han(timeout=5.0):
+    """True khi cổng máy chủ tiếp nhận trên máy này TỪ CHỐI kết nối (không tiến trình nào nghe) — chỉ khi đó trang mới được ghi thẳng
+    file. Kết nối được, hết giờ hay lỗi khác → False: máy chủ có thể đang chạy mà bận, ghi thẳng lúc đó là hai tiến trình cùng ghi
+    ho_so.json. Windows: cổng đóng trên 127.0.0.1 mất ~2 giây mới báo từ chối, nên goi_may_chu (hết giờ 2 giây) không phân biệt được."""
+    import socket
+    try:
+        socket.create_connection(('127.0.0.1', cfg.MAY_CHU_CONG), timeout=timeout).close()
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def suc_khoe():
@@ -186,6 +204,8 @@ def thu_hoi(tb_id):
 
 # ---------------------------------------------------------------- vùng chờ (đọc thẳng file)
 def kho():
+    """Vùng chờ của địa bàn đang chọn. Mỗi lần gọi một KhoTam mới nhưng chung khóa theo thư mục (kho_tam.KhoTam): hai luồng (hai tab)
+    ghi thẳng cùng một ho_so.json không đè nhau."""
     from may_chu import kho_tam
     return kho_tam.KhoTam(cfg.can_dia_ban()['TIEP_NHAN_DIR'])
 
@@ -386,11 +406,14 @@ def anh_bia(h):
 
 # ---------------------------------------------------------------- ghi: qua máy chủ khi sống, thẳng file khi tắt
 def sua_ma(ho_so_id, ma):
-    """→ (câu lỗi | '', ho_so/dict trả về). Qua API cục bộ khi máy chủ chạy, không thì ghi thẳng."""
+    """→ (câu lỗi | '', ho_so/dict trả về). Qua API cục bộ khi máy chủ chạy, ghi thẳng khi máy chủ tắt hẳn (may_chu_tat_han); máy chủ
+    chạy mà không trả lời kịp → (CAU_BAN, {})."""
     try:
         code, d = goi_may_chu(f'/quan-tri/ho-so/{ho_so_id}/ma', 'PUT', {'ma': ma})
         return ('' if code == 200 else d.get('loi', f'Máy chủ trả lỗi {code}')), d
     except MayChuTat:
+        if not may_chu_tat_han():
+            return CAU_BAN, {}
         from may_chu import kho_tam
         try:
             hs = kho().dat_ma(ho_so_id, ma, 'giao_dien')
@@ -405,13 +428,16 @@ def canh_bao_trung(hs):
 
 
 def chuyen(ho_so_id):
-    """Bàn giao một hồ sơ vào ho_so_quet → (câu lỗi | '', trạng thái sau, lý do)."""
+    """Bàn giao một hồ sơ vào ho_so_quet → (câu lỗi | '', trạng thái sau, lý do). Máy chủ chạy mà không trả lời kịp → câu CAU_BAN, không
+    dựng gói chuyển song song với máy chủ."""
     try:
         code, d = goi_may_chu(f'/quan-tri/ho-so/{ho_so_id}/chuyen', 'POST', {}, timeout=60)
         if code != 200:
             return d.get('loi', f'Máy chủ trả lỗi {code}'), '', ''
         return '', d.get('trang_thai', ''), (d.get('chuyen') or {}).get('ly_do', '')
     except MayChuTat:
+        if not may_chu_tat_han():
+            return CAU_BAN, '', ''
         from may_chu import chuyen as CH
         from may_chu import kho_tam
         try:

@@ -23,7 +23,6 @@ tính khóa tờ/thửa. Khóa tờ/thửa chuẩn hóa như 1_process_land_data
 import json
 import os
 import re
-import threading
 import unicodedata
 from pathlib import Path
 
@@ -255,20 +254,18 @@ def duong_dan(kb, input_excel=None):
 
 
 def luu_khai_bao(file, sheet=SHEET_MAC_DINH, dia_ban_path=None):
-    """Ghi "da_lam" vào dia_ban.json (giữ khóa khác, ghi tạm + os.replace như config.luu_ma_xa). file None / '' → bỏ khai báo.
-    file là tên file trong dau_vao/excel/ (chỉ tên) hoặc đường dẫn tuyệt đối. Trả khai báo đã ghi (None khi bỏ)."""
-    f, d = _dia_ban_json(dia_ban_path)
-    if f is None:
-        f = config.can_dia_ban()['DIA_BAN_PATH']
+    """Ghi "da_lam" vào dia_ban.json (giữ khóa khác; khoa_json + ghi tạm + os.replace như config.luu_ma_xa). file None / '' → bỏ khai
+    báo. file là tên file trong dau_vao/excel/ (chỉ tên) hoặc đường dẫn tuyệt đối. dia_ban.json hỏng → config.JsonHong, không ghi (đọc
+    thành rỗng rồi ghi lại sẽ mất "ma_xa"). Trả khai báo đã ghi (None khi bỏ)."""
+    f = Path(dia_ban_path if dia_ban_path is not None else getattr(config, 'DIA_BAN_PATH', None) or config.can_dia_ban()['DIA_BAN_PATH'])
     ten = str(file or '').strip()
-    if ten:
-        d[KHOA_DIA_BAN] = {'file': ten, 'sheet': chuan_ten(sheet) or SHEET_MAC_DINH}
-    else:
-        d.pop(KHOA_DIA_BAN, None)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
-    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
-    os.replace(tam, f)
+    with config.khoa_json(f):
+        d = config.doc_json_de_sua(f)
+        if ten:
+            d[KHOA_DIA_BAN] = {'file': ten, 'sheet': chuan_ten(sheet) or SHEET_MAC_DINH}
+        else:
+            d.pop(KHOA_DIA_BAN, None)
+        config.ghi_json(f, d)
     return d.get(KHOA_DIA_BAN)
 
 
