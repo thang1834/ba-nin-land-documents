@@ -31,4 +31,11 @@ describe('SafeMarkdown', () => {
     expect(h).not.toContain('href="javascript')
     expect(h).not.toContain('<img')
   })
+
+  it('chỉ http / https: mailto:, //host không thành liên kết (cả tự nhận lẫn [chữ](url))', () => {
+    const h = dungMarkdown('mailto:a@b.vn //evil.example/x [m](mailto:a@b.vn) [n](//evil.example) https://ok.example')
+    expect(h).not.toContain('href="mailto')
+    expect(h).not.toContain('href="//')
+    expect(h).toContain('href="https://ok.example"')
+  })
 })
