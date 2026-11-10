@@ -36,6 +36,18 @@ export const BIEU_TUONG = {
   dong: 'material-symbols-light:close',
   dang_cho: 'material-symbols-light:progress-activity',
   mo_rong: 'material-symbols-light:expand-more',
+  // trang Chạy bước (C2): trạng thái bước (tien_trinh.TRANG_THAI_BUOC), nút 📎 / Tùy chọn / Sang bước kế, menu tải lên
+  timelapse: 'material-symbols-light:timelapse-outline',
+  radio_button_unchecked: 'material-symbols-light:radio-button-unchecked',
+  checklist: 'material-symbols-light:checklist',
+  attach_file: 'material-symbols-light:attach-file',
+  tune: 'material-symbols-light:tune',
+  arrow_forward: 'material-symbols-light:arrow-forward',
+  draft: 'material-symbols-light:draft-outline',
+  folder: 'material-symbols-light:folder-outline',
+  folder_open: 'material-symbols-light:folder-open-outline',
+  upload: 'material-symbols-light:upload',
+  open_in_new: 'material-symbols-light:open-in-new',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
