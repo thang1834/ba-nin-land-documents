@@ -2,7 +2,8 @@
 mã giao diện (CLAUDE.md "nhãn tài liệu phải khớp nhãn nút thật"). Giao diện Streamlit lấy nhãn bằng AST của ui/**/*.py; trang Vue thì
 nhãn nằm ở:
   - chữ giữa thẻ trong <template> (`<UButton>▶ Cập nhật hôm nay</UButton>`, `<p>…</p>`);
-  - thuộc tính chữ: label / title / placeholder / aria-label / description / text / ok / huy … = "…" (không tính :label="biểu thức");
+  - thuộc tính chữ: label / title / placeholder / aria-label / description / text và prop chữ của thành phần chung (nhan-nut,
+    xac-nhan, canh-bao…, cau, tieu-de…) = "…" (không tính :label="biểu thức");
   - chuỗi ngắn trong <script> và file .ts ('…', "…", `…` không có ${}) — nhãn đặt qua biến / bảng.
 Không chạy Node: regex trên mã nguồn, đủ cho nhãn tĩnh. Nhãn ghép lúc chạy (biểu thức) thì đặt nhãn đầy đủ thành hằng chuỗi.
 """
@@ -12,7 +13,8 @@ import unicodedata
 from pathlib import Path
 
 _THE = re.compile(r'>([^<>{}\n]{1,80})<')
-_THUOC_TINH = re.compile(r'(?<![:@\w-])(?:label|title|placeholder|aria-label|description|text|nhan|cau|xac-nhan|canh-bao)\s*=\s*"([^"]{1,120})"')
+_THUOC_TINH = re.compile(r'(?<![:@\w-])(?:label|title|placeholder|aria-label|description|text|'
+                         r'[a-z-]*(?:nhan|cau|tieu-de|canh-bao|mo-ta|o-tich|trong)[a-z-]*)\s*=\s*"([^"]{1,200})"')
 _CHUOI = re.compile(r"'([^'\n\\]{1,80})'|\"([^\"\n\\]{1,80})\"|`([^`$\n\\]{1,80})`")
 
 
