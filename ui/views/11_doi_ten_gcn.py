@@ -114,14 +114,15 @@ else:
     cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {DT.SO_FILE_DO_TOC_DO} file '
               'trở lên trang sẽ ghi tốc độ thật của máy.')
 st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
-           f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM).{cau_do}')
+           f'(mỗi luồng đọc chiếm khoảng một nhân CPU và {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM — máy cần làm việc khác thì giảm '
+           f'xuống, đọc chậm hơn).{cau_do}')
 if toi_da > 1:                                                               # slider cần min < max
     if st.session_state.get('dt_song_song', 1) > toi_da:                     # mức tối đa tụt xuống dưới giá trị đang chọn (RAM trống giảm, còn ít file)
         st.session_state['dt_song_song'] = toi_da
     song_song = st.slider('Số luồng đọc song song', 1, toi_da, goi_y, key='dt_song_song',
-                          help='Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân CPU cho '
-                               'một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác thì giảm xuống. '
-                               'Số này dùng cho lần bấm Đọc mã kế tiếp.')
+                          help='Số file được đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU, nên đây cũng là '
+                               'số nhân CPU trang dùng: 1 luồng thì máy gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh '
+                               'thêm mà chỉ tốn RAM. Số này dùng cho lần bấm Đọc mã kế tiếp.')
 if can_doc and not toa_do.co_rapidocr() and dem['chua_doc']:
     st.error('Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang.')
 elif not can_doc:                                                            # đã đọc hết: cho đọc lại để thử số luồng khác / đo lại thời gian

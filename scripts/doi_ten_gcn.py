@@ -276,7 +276,9 @@ def _nhan_uoc(may):
 
 # ---------------------------------------------------------------- tốc độ đọc đo thật trên máy này
 def _tep_toc_do():
-    return config.HE_THONG_DIR / 'doi_ten' / 'toc_do.json'
+    # toc_do.json cũ đo khi mỗi luồng đọc dùng (nhân thật ÷ số luồng đọc) luồng onnxruntime — không so được với cách mới (mỗi luồng đọc
+    # một nhân, 10/11/2026) nên đổi tên file: máy đo lại từ đầu
+    return config.HE_THONG_DIR / 'doi_ten' / 'toc_do_mot_nhan.json'
 
 
 def doc_toc_do():
@@ -345,6 +347,11 @@ def _khong_nap_lai_module_chinh():
 def _khoi_dong_tien_trinh(luong):
     global _LUONG_TIEN_TRINH
     _LUONG_TIEN_TRINH = luong
+    try:                                                 # OpenCV trong RapidOCR mặc định cũng mở luồng theo số nhân của máy
+        import cv2
+        cv2.setNumThreads(int(luong))
+    except (ImportError, AttributeError):
+        pass
 
 
 def _doc_trong_tien_trinh(duong_dan):
@@ -360,10 +367,13 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     'giay_llm' (LLM), 'giay_thuc' (thời gian thực trôi qua tính cho file đó — đọc song song thì nhỏ hơn 'giay'), 'luc' (giờ đọc);
     tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
     hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
-    trình nên luồng trong một tiến trình không chạy song song được), mỗi tiến trình (số nhân thật ÷ song_song) luồng onnxruntime, ít
-    nhất 1; tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. → (bộ nhớ, số file LLM
-    không trả lời)."""
+    trình nên luồng trong một tiến trình không chạy song song được); tiến trình con không chạy được → phần còn lại đọc lần lượt,
+    thong_ke['song_song_hong'] = True. MỖI LUỒNG ĐỌC MỘT LUỒNG onnxruntime (luong, mặc định 1) — kể cả đọc lần lượt — nên song_song
+    chính là số nhân CPU bị chiếm: người dùng 10/11/2026 báo đồng nghiệp "full 100 % CPU kể cả giảm luồng" (trước đó mỗi tiến trình
+    nhận nhân thật ÷ song_song luồng, đọc lần lượt thì onnxruntime tự lấy mọi nhân → giảm số luồng đọc không giảm CPU). → (bộ nhớ,
+    số file LLM không trả lời)."""
     thu_muc = Path(thu_muc)
+    luong = luong or 1
     tep = ds_pdf(thu_muc)
     kho = {t: m for t, m in doc_kho_nho(thu_muc).items() if (thu_muc / t).is_file()}
     can = [p for p in tep if not _con_dung(p, kho.get(p.name)) or (llm and kho[p.name].get('khung') and kho[p.name].get('llm') is None)]
@@ -400,8 +410,7 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     da_xong, hong = set(), False
     if k > 1:
         try:
-            pool = ProcessPoolExecutor(max_workers=k, initializer=_khoi_dong_tien_trinh,
-                                       initargs=(luong or max(1, _nhan_uoc(cau_hinh_may()) // k),))      # tổng luồng ≤ số nhân thật
+            pool = ProcessPoolExecutor(max_workers=k, initializer=_khoi_dong_tien_trinh, initargs=(luong,))
         except (OSError, ValueError):
             pool, hong = None, True
         if pool is not None:
