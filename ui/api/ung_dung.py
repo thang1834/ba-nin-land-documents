@@ -4,7 +4,7 @@ Kiến trúc (docs/chuyen-giao-dien/ke-hoach.md): SPA Vue (ui/web/dist) + /api/*
 không --reload (scripts/may_chu_giao_dien.py). Router tự phát hiện: mỗi module trong api/routers/ có biến `router` (APIRouter) — phiên
 trang thêm file của mình, không sửa danh sách chung. Module của trang tên `<mã trang>.py` / `<mã trang>_….py` (api/trang.py) chỉ được
 import khi trang có trong bản (bản một trang, bản phát hành không có Quản trị kho). Module có thể khai `GIOI_HAN_THAN = {tiền tố: byte}`
-để nới giới hạn thân cho tuyến tải lên.
+để nới giới hạn thân cho tuyến tải lên, và hàm `khoi_tao(dv)` (gọi một lần khi dựng app — đăng ký móc dừng việc…).
 
 root PHẢI là config.DATA_ROOT hiện hành: lớp ui/core đọc hằng toàn cục của config, tham số root không tự tách dữ liệu (02 A.7) — lệch
 thì không dựng (test quên fixture dia_ban_tam không ghi được vào data/ thật).
@@ -77,6 +77,8 @@ def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_th
             continue
         mod = importlib.import_module(f'api.routers.{ten}')
         app.include_router(mod.router)
+        if hasattr(mod, 'khoi_tao'):          # đăng ký với dịch vụ của app này (móc dừng việc theo loại…), một lần mỗi app
+            mod.khoi_tao(dv)
         gioi_han.update(getattr(mod, 'GIOI_HAN_THAN', {}))
 
     @app.api_route('/api/{phan:path}', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], include_in_schema=False)

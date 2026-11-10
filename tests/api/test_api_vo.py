@@ -40,6 +40,7 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']
 
 
+@pytest.mark.ma_nguon
 def test_bieu_tuong_trang_deu_dong_goi_san_o_spa(may):
     """Mọi biểu tượng máy chủ trả có trong ui/web/src/bieu-tuong.ts (đóng gói sẵn, chạy không mạng — 02 D.90); không emoji."""
     ts = (ROOT / 'ui' / 'web' / 'src' / 'bieu-tuong.ts').read_text(encoding='utf-8')
@@ -248,3 +249,23 @@ def test_kich_ban_chay_tu_choi_bien_moi_truong(tmp_path, monkeypatch):
     r = subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'may_chu_giao_dien.py'), '--cong', '8599'],
                        env=env, capture_output=True, text=True, encoding='utf-8', timeout=60)
     assert r.returncode == 2 and 'GTDD_DIA_BAN' in r.stderr and not (tmp_path / 'data' / '_he_thong' / 'may_chu_giao_dien.lock').exists()
+
+
+def test_router_tu_phat_hien_va_khoi_tao(dia_ban_tam, web_gia, runner_tam, monkeypatch):
+    """Router tự phát hiện trong api/routers/ (phiên trang không sửa danh sách chung); module có khoi_tao(dv) được gọi một lần."""
+    import types
+
+    from fastapi import APIRouter
+
+    import api.ung_dung as U
+    assert {'he_thong', 'ngu_canh', 'viec', 'kho', 'bao_cao_ngay'} <= set(U.module_router())
+    goi = []
+    mod = types.ModuleType('api.routers.thu_khoi_tao')
+    mod.router = APIRouter(prefix='/api/thu-khoi-tao')
+    mod.router.add_api_route('/x', lambda: {'ok': 1})
+    mod.khoi_tao = goi.append
+    monkeypatch.setitem(__import__('sys').modules, 'api.routers.thu_khoi_tao', mod)
+    monkeypatch.setattr(U, 'module_router', lambda: ['he_thong', 'thu_khoi_tao'])
+    app = U.tao_ung_dung(root=dia_ban_tam.DATA_ROOT, root_mau=dia_ban_tam.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
+    assert goi == [app.state.dv]
+    assert TestClient(app, base_url=GOC).get('/api/thu-khoi-tao/x').json() == {'ok': 1}
