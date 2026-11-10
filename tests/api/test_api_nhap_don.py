@@ -36,7 +36,7 @@ def test_mac_dinh_theo_dia_ban(co_thon, may):
     assert d['dia_chi_thon'] == ['Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t'] and d['khac'] == 'Khác — gõ tay…'      # ND-17, ND-20
     assert d['giay_to_mac_dinh'] == ['CCCD', '', ''] and d['hom_nay'] == date.today().isoformat()                   # ND-15
     assert [m['ma'] for m in d['mau']] == ['dat_o', 'nn1', 'nnN'] and d['mau'][0]['nhan'] == 'Đất ở'
-    assert [m for m, _ in d['loai_dat']['dat_o']] == ['ONT', 'ODT']                                                   # ND-18
+    assert [m for m, _ in d['loai_dat']['dat_o']][:2] == ['ONT', 'ODT'] and 'CLN' in {m for m, _ in d['loai_dat']['dat_o']}   # ND-18, #138
     assert d['loai_dat']['nn1'] == d['loai_dat']['nnN'] and len(d['loai_dat']['nn1']) > 3
     assert d['loai_dat_mac_dinh']['nn1'] == '' and d['thoi_han'] == ['Lâu dài', '50 năm'] and d['nguon_goc']
     assert d['kinh_gui'] == DD.kinh_gui_mac_dinh() and d['dia_danh'] == DD.dia_danh_mac_dinh()
@@ -74,6 +74,17 @@ def test_nhieu_thua_hai_to_va_khac_go_tay(co_thon, may):
     assert 'Số 5, phường Thử, tỉnh Thử' in d['html']
     d = may.post(f'{URL}/xem-truoc', json=_don(ho_ten='', thua='', giay_to=['', '', ''], ngay='')).json()            # ND-07
     assert DD.CHO_DAI in d['html'] and f'(1){DD.DONG_CHAM}' in d['html'] and d['ten_file'] == 'Don_dang_ky.docx'
+
+
+def test_loai_dat_ghep_va_thoi_diem_ngay(co_thon, may):
+    """PR #138: mã ghép 'odt + cln' → ODT+CLN; thời điểm kiểu Ngày tháng năm (ISO) → dd/mm/yyyy; ngày sai / ngoài 1900…hôm nay → 422."""
+    d = may.post(f'{URL}/xem-truoc', json=_don(loai_dat='odt + cln', thoi_diem='bỏ', thoi_diem_ngay='1993-10-15')).json()
+    assert 'Đất ở (ODT+CLN)' in d['html'] and '15/10/1993' in d['html'] and 'bỏ' not in d['html']
+    d = may.post(f'{URL}/xem-truoc', json=_don(thoi_diem='trước 1980')).json()
+    assert 'trước 1980' in d['html']
+    for ngay in ('15/10/1993', '1899-12-31', '2999-01-01'):
+        r = may.post(f'{URL}/xem-truoc', json=_don(thoi_diem_ngay=ngay))
+        assert r.status_code == 422 and r.json()['truong'] == 'thoi_diem_ngay', ngay
 
 
 def test_thieu_mau_va_mau_hong_422(co_thon, may, monkeypatch, tmp_path):
