@@ -440,6 +440,14 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Màu biểu đồ theo giao diện đen / trắng / xám (`MAU_XAM`, `MAU_TRANG_THAI` trong trang), Altair đi kèm Streamlit — không thêm thư viện.
 - Test: `tests/test_tien_do.py` (lớp core), `tests/test_ui_pages.py::test_trang_tien_do_so_lieu_bieu_do_va_moc` và `test_pages_render_on_empty_project`.
 
+### 7b.1 Giao diện mới (đang chuyển)
+
+- Máy chủ `ui/api/routers/tien_do.py`, trang `ui/web/src/pages/tien_do.vue` (url `tien_do`), test `tests/api/test_api_tien_do.py`. Lõi `ui/core/tien_do.py` dùng lại nguyên; tuyến chỉ đổi kết quả sang JSON đã sẵn để hiện (chuỗi ô số / thanh / bảng, giờ `gio_may`, phần trăm làm tròn như Python, số kiểu `28.631` như Báo cáo ngày, dữ liệu biểu đồ đã xếp thứ tự và tô màu).
+- Bốn tuyến (chỉ chế độ máy — chế độ kho 409 `chi_che_do_may`, không chạm Drive, không ghi mốc): `GET /api/tien-do/dia-ban` (địa bàn đang chọn: ô số, thanh, tab Quy chủ, tab Hồ sơ OCR; chưa có kết quả → `co_du_lieu=false` + câu; tính lỗi → 422 `khong_tinh_duoc`), `GET /api/tien-do/tong-quan` (bảng Mọi địa bàn + `loi` từng địa bàn — kể cả `.xlsx` hỏng `BadZipFile`), `GET /api/tien-do/theo-thoi-gian?ky=tuan|thang`, `POST /api/tien-do/moc` (chụp mốc hôm nay cho **mọi** địa bàn có dữ liệu, khóa theo gốc dữ liệu).
+- Nhớ đệm phía máy chủ (`dv.nho`) khóa gốc dữ liệu + địa bàn + `tien_do.dau_vet`; nút ↻ gửi `lam_moi=<mã lượt bấm>` cho cả `dia-ban` và `tong-quan` — số mới ngay trong lượt bấm (bản Streamlit chậm một lượt), địa bàn lớn không tính hai lần, không chụp lại mốc.
+- Thứ tự tải: địa bàn đang chọn → bảng Mọi địa bàn → `POST moc` (một lần mỗi ngày mỗi **phiên trình duyệt**: cờ của module `components/tien_do/moc.ts`, F5 là phiên mới — giữ hành vi Streamlit). Tab *Theo thời gian* chỉ tải khi mở / đổi Tuần ↔ Tháng. Việc chạy xong (`useViec`) hay ngữ cảnh đổi → nạp lại.
+- Biểu đồ: thành phần chung `BieuDo.vue` (UChart của Nuxt UI + `@tanstack/charts` 1.5.0, định nghĩa ở `components/chung/bieu-do.ts`): cột chồng ngang (`barX` + `stack`), cột chồng dọc, đường + điểm (trục ngày cho mốc chụp); thứ tự trục theo danh sách máy chủ trả, chú giải HTML dưới biểu đồ. Bảng theo thôn và tờ: `components/tien_do/BangTinh.vue` (rộng cả trang, đủ dòng, ô tự xuống dòng).
+
 ## 8. Trang Hỏi đáp
 
 - Hướng dẫn cho người vận hành: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) — mục 8 **Hỏi đáp** (mỗi bước cần gì / ra gì, logic xử lý, chế độ kho, lỗi hay gặp) là trang **Hỏi đáp** của giao diện.
@@ -448,6 +456,12 @@ Trang **Bản đồ** (`ui/views/5_ban_do.py`, logic `ui/core/ban_do.py`). Scrip
 - Ô *Tìm câu hỏi* (`tim_hoi_dap` — bỏ dấu, chữ thường, mọi từ gõ phải có trong câu hỏi hoặc trả lời).
 - Câu hỏi theo nhóm, mỗi câu một `st.expander` (đang tìm thì mở sẵn).
 - Bên dưới: expander *Hướng dẫn chi tiết* nghiệp vụ Scan OCR và rà soát với ô **Mục** là `st.selectbox` (mục đầu *Toàn bộ hướng dẫn*, rồi các mục của `huong_dan.MUC` trừ Hỏi đáp; nội dung cắt theo `## <tiêu đề>`). Trước là `segmented_control` + nút tải .md: chín mục tên dài bị cắt ở mép phải và không chọn lại được, bỏ ngày 28/10/2026.
+
+### 8.1 Giao diện mới (đang chuyển)
+
+- Máy chủ `ui/api/routers/huong_dan.py` (mã trang `huong_dan` — url giữ nguyên), trang `ui/web/src/pages/huong_dan.vue`, test `tests/api/test_api_huong_dan.py`. Miễn cổng kho và cổng địa bàn (mở được khi chưa đăng nhập kho / chưa chọn địa bàn).
+- `GET /api/hoi-dap/cau-hoi?tim=` — nhóm + câu (Markdown thô) lọc bằng đúng `tim_hoi_dap`; trang gõ tới đâu lọc tới đó (trễ 150 ms, bỏ kết quả về muộn), câu khớp mở sẵn, đặt lại mỗi lần chuỗi tìm đổi. `GET /api/hoi-dap/huong-dan` — chín mục của Hướng dẫn chi tiết trả sẵn theo khóa `MUC` (mục 3 chèn địa bàn đang chọn, chưa chọn → `bac_ninh/viet_yen`; nạp lại khi ngữ cảnh đổi). Bản phát hành: máy chủ không trả bốn câu `CAU_QUAN_TRI` và đoạn Máy quản trị của mục 3b.
+- Hiển thị bằng thành phần chung `SafeMarkdown.vue` (markdown-it 15.0.3: GFM, HTML thô tắt nên chữ giữ chỗ `<Mã hồ sơ>` hiện nguyên, URL trần thành liên kết, không ảnh, liên kết nội bộ theo url cũ chuyển trang trong ứng dụng).
 
 ## 9. Chế độ kho trên giao diện
 

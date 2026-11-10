@@ -1,0 +1,91 @@
+// Dữ liệu và định nghĩa biểu đồ (Chart — thành phần dùng chung BieuDo.vue). Máy chủ trả dữ liệu đã xếp thứ tự và tô màu (đen – trắng
+// – xám); ở đây chỉ dựng định nghĩa TanStack Charts cho UChart (Nuxt UI 4.12, prop `definition`) — UChart tự không có cột ngang nên
+// cả ba kiểu đều đi qua definition: cột chồng ngang (barX + stack), cột chồng dọc (barY + stack), đường + điểm (lineY, trục loại hoặc
+// trục ngày). Chú giải KHÔNG vẽ trong biểu đồ (TanStack chỉ đặt nó phía trên) — BieuDo.vue vẽ dưới biểu đồ như Altair cũ. Thứ tự trục loại = `thu_tu` (danh sách, không xếp chữ cái; kỳ trống vẫn có), thứ tự chồng / chú giải = `loai`.
+import { barX, barY, defineChart, lineY, ruleX, ruleY, stack } from '@tanstack/charts'
+import { scaleBand } from '@tanstack/charts/scales/band'
+import { scaleLinear } from '@tanstack/charts/scales/linear'
+import { scaleOrdinal } from '@tanstack/charts/scales/ordinal'
+import { scalePoint } from '@tanstack/charts/scales/point'
+import { scaleUtc } from '@tanstack/charts/scales/time'
+
+export type KieuBieuDo = 'cot-ngang' | 'cot-doc' | 'duong'
+
+/** Một biểu đồ: `dong` dạng dài (mỗi ô một dòng). `nhom` là ngày ISO (yyyy-mm-dd) khi `thoiGian`. */
+export interface DuLieuBieuDo {
+  truc_nhom?: string
+  truc_so?: string
+  thu_tu?: string[]
+  loai: string[]
+  mau: string[]
+  dong: { nhom: string; loai: string; so: number }[]
+}
+
+const so = new Intl.NumberFormat('vi-VN')
+export const dinhDangSo = (v: number) => so.format(v)
+
+function ngayUtc(iso: string) {
+  return new Date(`${iso}T00:00:00Z`)
+}
+
+export function dinhDangNgay(d: Date) {
+  return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** Cao như 9_tien_do.py: cột ngang max(220, 28 × số hàng) px, còn lại 260 px. */
+export function caoBieuDo(kieu: KieuBieuDo, dl: DuLieuBieuDo) {
+  return kieu === 'cot-ngang' ? Math.max(220, 28 * (dl.thu_tu?.length ?? 0)) : 260
+}
+
+export function dinhNghia(kieu: KieuBieuDo, dl: DuLieuBieuDo, thoiGian = false) {
+  const mau = scaleOrdinal<string, string>().domain(dl.loai).range(dl.mau)
+  const trucSo = { scale: scaleLinear, nice: true, grid: true, axis: { label: dl.truc_so, ticks: { format: dinhDangSo } } }
+  const thuTu = dl.thu_tu ?? [...new Set(dl.dong.map(d => d.nhom))]
+  if (kieu === 'cot-ngang') {
+    return defineChart({
+      marks: [barX(dl.dong, { x: 'so', y: 'nhom', z: 'loai', color: 'loai', inset: 1, layout: stack({ order: dl.loai }) }), ruleX([0])],
+      scales: {
+        y: { scale: scaleBand<string>().domain(thuTu).padding(0.2), axis: { label: dl.truc_nhom } },
+        x: trucSo,
+      },
+      color: { scale: mau },
+      focus: 'group-y',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  }
+  if (kieu === 'cot-doc') {
+    return defineChart({
+      marks: [barY(dl.dong, { x: 'nhom', y: 'so', z: 'loai', color: 'loai', inset: 1, layout: stack({ order: dl.loai }) }), ruleY([0])],
+      scales: {
+        x: { scale: scaleBand<string>().domain(thuTu).padding(0.2), axis: { label: dl.truc_nhom, tickLabels: { rotate: 0 } } },
+        y: trucSo,
+      },
+      color: { scale: mau },
+      focus: 'group-x',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  }
+  if (thoiGian) {
+    const dong = dl.dong.map(d => ({ ...d, nhom: ngayUtc(d.nhom) }))
+    return defineChart({
+      marks: [lineY(dong, { x: 'nhom', y: 'so', z: 'loai', color: 'loai', strokeWidth: 2, points: true })],
+      scales: {
+        x: { scale: scaleUtc, axis: { label: dl.truc_nhom, ticks: { format: (v: Date) => dinhDangNgay(v) } } },
+        y: trucSo,
+      },
+      color: { scale: mau },
+      focus: 'group-x',
+      maxFocusDistance: Number.POSITIVE_INFINITY,
+    })
+  }
+  return defineChart({
+    marks: [lineY(dl.dong, { x: 'nhom', y: 'so', z: 'loai', color: 'loai', strokeWidth: 2, points: true })],
+    scales: {
+      x: { scale: scalePoint<string>().domain(thuTu).padding(0.5), axis: { label: dl.truc_nhom } },
+      y: trucSo,
+    },
+    color: { scale: mau },
+    focus: 'group-x',
+    maxFocusDistance: Number.POSITIVE_INFINITY,
+  })
+}
