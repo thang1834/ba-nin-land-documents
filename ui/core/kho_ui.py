@@ -59,7 +59,24 @@ _the_he = [0]                     # tăng mỗi lần bỏ nhớ
 _bo_luc = deque(maxlen=128)       # (thế hệ, hàm chọn khóa) các lần bỏ nhớ gần đây: lần đọc bắt đầu trước đó không ghi đè khi xong
 _nen = {}                         # khóa → luồng nền đang đọc lại (một luồng mỗi khóa)
 _viec = {'moc': None}             # (id runner, số việc đã xong) lần lam_moi_sau_viec trước
-_loi = {'cau': ''}
+
+
+class _LoiTheoLuong:
+    """Câu lỗi kho của lần đọc danh sách gần nhất — MỖI LUỒNG một bản (11/11/2026, soát PR #145): một yêu cầu API / một lượt vẽ của phiên
+    Streamlit chạy trọn trong một luồng; biến chung tiến trình thì yêu cầu song song (ngu-canh, ho-so-don-vi, kiem-lenh…) xóa / ghi đè lỗi
+    của nhau → lỗi kho bị nuốt, trang báo "chưa có …" sai nguyên nhân. Dùng như dict {'cau': …}."""
+
+    def __init__(self):
+        self._tl = threading.local()
+
+    def __getitem__(self, k):
+        return getattr(self._tl, k, '')
+
+    def __setitem__(self, k, v):
+        setattr(self._tl, k, v)
+
+
+_loi = _LoiTheoLuong()
 _dang_nhap = {}                   # 'p': tiến trình kho_dang_nhap.py đang chờ — chung MỌI phiên trình duyệt: F5 / tab mới lúc đang chờ
                                   # Google vẫn thấy "Đang chờ…" và Hủy được (trước 29/10/2026 giữ trong session_state → phiên mới mở thêm
                                   # tiến trình + tab Google, tiến trình cũ mồ côi — rà soát T5-105 / T5-204). Kết quả lần vừa xong thì theo
