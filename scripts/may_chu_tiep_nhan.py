@@ -41,6 +41,8 @@ def kiem_moi_truong():
     from kho import che_do
     if config.CHI_RA_SOAT:
         raise SystemExit('✗ Bản chỉ Rà soát OCR không có máy chủ tiếp nhận hồ sơ')
+    if config.CHI_DOI_TEN:
+        raise SystemExit('✗ Bản chỉ Đổi tên theo mã GCN không có máy chủ tiếp nhận hồ sơ')
     if che_do() == 'drive':
         raise SystemExit('✗ Máy chủ tiếp nhận chỉ chạy ở chế độ máy (KHO_BACKEND=local) — ảnh chụp lưu trên kho Drive không ghép được thành PDF')
 
