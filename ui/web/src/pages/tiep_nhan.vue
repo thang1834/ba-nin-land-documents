@@ -1,0 +1,478 @@
+<script setup lang="ts">
+// Trang Tiếp nhận hồ sơ — bố cục ba cột của PR #131 (Theo ngày · hồ sơ của ngày · chi tiết), khe giữa cột kéo được (nhớ theo trình
+// duyệt, nhấp đúp về mặc định). Máy chủ: ui/api/routers/tiep_nhan.py (gọi hộ máy chủ tiếp nhận qua TiepNhanBridge; hàng đợi OCR là việc
+// nền ở máy chủ — Q5 có nút hủy). Tự cập nhật: hỏi trang-thai mỗi 5 giây, `vet` đổi mới nạp lại danh sách — ô mã đang gõ giữ nguyên (Q6).
+// Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }} (04 B18).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { api, laCong, LoiApi } from '../api/client'
+import { useHanhDong } from '../api/hanh-dong'
+import { thongBao } from '../api/thong-bao'
+import { trangThai } from '../api/trang-thai'
+import { useViec } from '../api/viec'
+import { bieuTuong } from '../bieu-tuong'
+import BangChiDoc from '../components/chung/BangChiDoc.vue'
+import type { Cot } from '../components/chung/bang'
+import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
+import HopThongBao from '../components/chung/HopThongBao.vue'
+
+interface Dong {
+  id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
+  gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string
+}
+interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
+  du_lieu: { hang_doi: string[]; thon: string[] } }
+interface TrangThaiTrang {
+  hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]
+  may_chu: { trang: 'chay' | 'tat' | 'ban'; goi_y_ma: boolean; lech_dia_ban: string }; phien: { mo: boolean; mo_luc: string; so_thiet_bi: number }
+  ds: Dong[]; tong_ket: { ho_so: number; trang: number; can_kiem: number; dang_chup: number; cho_chuyen: number }; goi_y_tong_ket: string
+  cho: number; can_kiem: number; dang_chup: number; viec_dang_chay: string; hang_doi: HangDoi | null; vet: string
+}
+interface ChiTiet {
+  id: string; dau: string; dau_chu: string; cau: string; da_chuyen: boolean; co_ma: boolean; ma: string; ma_goi_y: string; ung_vien: string[]
+  can_kiem: boolean; trang: { GCN: { id: string; stt: number }[]; GT: { id: string; stt: number }[] }; thon: string; thiet_bi: string; gio: string
+}
+interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
+
+const NHAN_CHUYEN = 'Chuyển vào thư mục quét và OCR'
+const DAU: Record<string, { bt: string; mau: string; chu: string }> = {
+  co_ma: { bt: 'check_circle', mau: 'text-green-600', chu: 'Đã có mã' },
+  cho_xac_nhan: { bt: 'help', mau: 'text-orange-500', chu: 'Chờ xác nhận mã' },
+  chua_co_ma: { bt: 'warning', mau: 'text-red-600', chu: 'Chưa có mã' },
+  loi: { bt: 'error', mau: 'text-red-600', chu: 'Trùng mã hoặc lỗi chuyển' },
+  dang_chup: { bt: 'photo_camera', mau: 'text-neutral-400', chu: 'Đang chụp trên điện thoại' },
+  dang_doc: { bt: 'hourglass_top', mau: 'text-neutral-400', chu: 'Đang đọc mã' },
+  cho_gcn: { bt: 'schedule', mau: 'text-neutral-400', chu: 'Chờ GCN' },
+  da_chuyen: { bt: 'done_all', mau: 'text-neutral-400', chu: 'Đã chuyển vào thư mục quét' },
+}
+
+const cong = ref<LoiApi | null>(null)
+const tt = ref<TrangThaiTrang | null>(null)
+const ngay = ref('')
+const tim = ref('')
+const ketQuaTim = ref<Dong[] | null>(null)
+const chon = ref<string | null>(null)
+const ct = ref<ChiTiet | null>(null)
+const maGo = reactive<Record<string, string>>({})              // ô mã đang gõ theo hồ sơ — nạp lại do nguồn khác không xóa
+const loai = ref<'GCN' | 'GT'>('GCN')
+const viTri = ref(0)
+const caChuaKiem = ref(false)
+const ketQuaMo = ref<{ buoc: string; ok: boolean; cau: string }[]>([])
+const ketQuaChuyen = ref<{ ma: string; thon: string; ket_qua: string; ghi_chu: string }[] | null>(null)
+const canhBaoTrung = ref('')
+const moQr = ref(false)
+const ketNoi = ref<KetNoi | null>(null)
+const hoiDong = ref(false)
+
+// ------------------------------------------------------------------ nạp
+async function nap() {
+  try {
+    const d = await api.get<TrangThaiTrang>('/api/tiep-nhan/trang-thai', ngay.value ? { ngay: ngay.value } : undefined)
+    cong.value = null
+    tt.value = d
+    ngay.value = d.ngay
+    const ids = d.ds.map(r => r.id)
+    if (!chon.value || (!tim.value && !ids.includes(chon.value))) {
+      chon.value = d.ds.find(r => r.can_kiem)?.id ?? d.ds.find(r => r.gcn || r.gt)?.id ?? ids[0] ?? null
+    }
+    await napChiTiet()
+  } catch (e) {
+    if (laCong(e)) cong.value = e
+    else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') thongBao(e.loi, 'error')
+  }
+}
+async function napChiTiet() {
+  if (!chon.value) { ct.value = null; return }
+  try {
+    const d = await api.get<ChiTiet>('/api/tiep-nhan/ho-so', { id: chon.value })
+    const doiHoSo = ct.value?.id !== d.id
+    ct.value = d
+    if (!(d.id in maGo)) maGo[d.id] = d.co_ma ? d.ma : d.ma_goi_y
+    if (doiHoSo) { loai.value = d.trang.GCN.length || !d.trang.GT.length ? 'GCN' : 'GT'; viTri.value = 0 }
+  } catch {
+    ct.value = null
+  }
+}
+watch(() => trangThai.lanDoiNguCanh, () => { chon.value = null; ngay.value = ''; void nap() }, { immediate: true })
+useViec(() => { void nap() })
+
+let hen: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  hen = setInterval(async () => {
+    if (document.hidden || !tt.value) return
+    try {
+      const d = await api.get<TrangThaiTrang>('/api/tiep-nhan/trang-thai', { ngay: ngay.value })
+      const doi = d.vet !== tt.value?.vet
+      tt.value = d
+      if (doi) await napChiTiet()
+    } catch { /* lần sau thử lại */ }
+  }, 5000)
+})
+onBeforeUnmount(() => clearInterval(hen))
+
+let henTim: ReturnType<typeof setTimeout> | undefined
+watch(tim, v => {
+  clearTimeout(henTim)
+  henTim = setTimeout(async () => {
+    if (!v.trim()) { ketQuaTim.value = null; return }
+    try { ketQuaTim.value = (await api.get<{ ds: Dong[] }>('/api/tiep-nhan/tim', { tu: v.trim() })).ds } catch { ketQuaTim.value = [] }
+  }, 200)
+})
+
+function chonNgay(n: string, id: string | null = null) {
+  ngay.value = n
+  tim.value = ''
+  chon.value = id
+  void nap()
+}
+function chonHoSo(id: string) {
+  chon.value = id
+  void napChiTiet()
+}
+
+// ------------------------------------------------------------------ danh sách
+const ds = computed(() => tt.value?.ds ?? [])
+const ids = computed(() => ds.value.map(r => r.id))
+const viTriChon = computed(() => (chon.value ? ids.value.indexOf(chon.value) : -1))
+const dauDauTien = computed(() => ds.value.find(r => r.can_kiem)?.id)
+
+// ------------------------------------------------------------------ nhận từ điện thoại
+const moNhan = useHanhDong(async () => {
+  const d = await api.post<{ buoc: { buoc: string; ok: boolean; cau: string }[] }>('/api/tiep-nhan/mo-nhan')
+  ketQuaMo.value = d.buoc.filter(b => !b.ok)                // chỉ báo bước hỏng — chấm xanh "Đang nhận hồ sơ" là đủ (PR #131)
+  await nap()
+})
+watch(moQr, async v => {
+  hoiDong.value = false
+  if (!v) return
+  try { ketNoi.value = await api.get<KetNoi>('/api/tiep-nhan/ket-noi') } catch (e) { if (e instanceof LoiApi) thongBao(e.loi, 'error') }
+})
+const dongNhan = useHanhDong(async () => {
+  const d = await api.post<{ da_thu_hoi: number }>('/api/tiep-nhan/dong-nhan')
+  thongBao(`Đã đóng nhận hồ sơ, thu hồi ${d.da_thu_hoi} điện thoại`, 'success')
+  moQr.value = false
+  await nap()
+})
+const thuHoi = useHanhDong(async (id: string) => {
+  await api.post('/api/tiep-nhan/thu-hoi', { id })
+  ketNoi.value = await api.get<KetNoi>('/api/tiep-nhan/ket-noi')
+  await nap()
+})
+async function chepLienKet() {
+  try { await navigator.clipboard.writeText(ketNoi.value?.url ?? ''); thongBao('Đã chép liên kết', 'success') } catch { /* trình duyệt chặn */ }
+}
+
+// ------------------------------------------------------------------ chuyển
+const lyDoKhoa = computed(() => {
+  const t = tt.value
+  if (!t) return ''
+  if (t.viec_dang_chay) return `Đang chạy ${t.viec_dang_chay} — chờ xong rồi chuyển.`
+  if (!t.cho) return 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất).'
+  if (t.cho === t.can_kiem && !caChuaKiem.value) return `Còn ${t.can_kiem} hồ sơ cần kiểm mã — sửa mã rồi Lưu mã, hoặc tích "Chuyển cả hồ sơ chưa kiểm mã".`
+  return ''
+})
+const cauChuyen = computed(() => {
+  const t = tt.value
+  if (!t) return ''
+  if (lyDoKhoa.value) return lyDoKhoa.value + (t.dang_chup && t.cho ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
+  const duoc = caChuaKiem.value ? t.cho : t.cho - t.can_kiem
+  const cau = duoc < t.cho ? `Chuyển ${duoc} hồ sơ; ${t.cho - duoc} hồ sơ cần kiểm mã để lại.`
+    : `Chuyển ${duoc} hồ sơ vào thư mục quét của thôn rồi chạy Bước 4 cho từng thôn.`
+  return cau + (t.dang_chup ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
+})
+const chuyen = useHanhDong(async () => {
+  const d = await api.post<{ ket_qua: { ma: string; thon: string; ket_qua: string; ghi_chu: string }[] }>('/api/tiep-nhan/chuyen',
+    { ngay: ngay.value, ca_chua_kiem: caChuaKiem.value })
+  ketQuaChuyen.value = d.ket_qua
+  caChuaKiem.value = false                                    // 04 B7: không để ô tích "dính" sang lô sau
+  await nap()
+})
+const huyHangDoi = useHanhDong(async () => { await api.post('/api/tiep-nhan/hang-doi/huy'); await nap() })
+const COT_KQ: Cot[] = [{ khoa: 'ma', nhan: 'Mã' }, { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'ket_qua', nhan: 'Kết quả' }, { khoa: 'ghi_chu', nhan: 'Ghi chú' }]
+const soOk = computed(() => (ketQuaChuyen.value ?? []).filter(k => k.ket_qua.startsWith('✓')).length)
+
+// ------------------------------------------------------------------ chi tiết: lưu mã → sang hồ sơ cần kiểm kế
+const luuMa = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  const ma = (maGo[h.id] ?? '').trim()
+  const d = await api.put<{ ma: string; canh_bao: string }>('/api/tiep-nhan/ma', { id: h.id, ma })
+  delete maGo[h.id]
+  canhBaoTrung.value = d.canh_bao ? `${ma}: ${d.canh_bao}` : ''
+  thongBao(`Đã lưu mã ${ma}`, 'success')
+  const vt = ids.value.indexOf(h.id)
+  const rows = ds.value
+  const sau = [...rows.slice(vt + 1), ...rows.slice(0, vt)].find(r => r.can_kiem && r.id !== h.id)
+  await nap()
+  chon.value = sau?.id ?? ids.value[Math.min(vt + 1, ids.value.length - 1)] ?? h.id
+  await napChiTiet()
+})
+const trangDangXem = computed(() => ct.value?.trang[loai.value][viTri.value] ?? null)
+const anhUrl = computed(() => (ct.value && trangDangXem.value
+  ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}` : ''))
+function buoc(b: number): ['GCN' | 'GT', number] | null {
+  const h = ct.value
+  if (!h) return null
+  const day: ['GCN' | 'GT', number][] = [...h.trang.GCN.map((_, i) => ['GCN', i] as ['GCN', number]), ...h.trang.GT.map((_, i) => ['GT', i] as ['GT', number])]
+  const i = day.findIndex(([l, v]) => l === loai.value && v === viTri.value)
+  if (i < 0) return day.length && b > 0 ? day[0]! : null
+  return day[i + b] ?? null
+}
+const truoc = computed(() => buoc(-1))
+const sau = computed(() => buoc(1))
+function lat(d: ['GCN' | 'GT', number] | null) { if (d) { loai.value = d[0]; viTri.value = d[1] } }
+
+// ------------------------------------------------------------------ kéo dãn cột (nhớ theo trình duyệt; nhấp đúp về mặc định)
+const KHOA_COT = ['gtdd_tn_ngay', 'gtdd_tn_giua']
+const rong = reactive<[number | null, number | null]>([null, null])
+try { KHOA_COT.forEach((k, i) => { const p = parseFloat(localStorage.getItem(k) ?? ''); if (p > 0) rong[i] = p }) } catch { /* không có localStorage */ }
+const khung = ref<HTMLElement | null>(null)
+const cot = computed(() => `${rong[0] ? `${rong[0]}px` : 'minmax(150px, 16%)'} 8px ${rong[1] ? `${rong[1]}px` : 'minmax(280px, 34%)'} 8px minmax(0, 1fr)`)
+function keo(i: 0 | 1, e: PointerEvent) {
+  const goc = khung.value?.children[i * 2] as HTMLElement | undefined
+  if (!goc) return
+  const trai = goc.getBoundingClientRect().left
+  const di = (ev: PointerEvent) => { rong[i] = Math.max(120, Math.round(ev.clientX - trai - 4)) }
+  const tha = () => {
+    document.removeEventListener('pointermove', di)
+    document.removeEventListener('pointerup', tha)
+    try { if (rong[i]) localStorage.setItem(KHOA_COT[i]!, String(rong[i])) } catch { /* bỏ qua */ }
+  }
+  e.preventDefault()
+  document.addEventListener('pointermove', di)
+  document.addEventListener('pointerup', tha)
+}
+function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHOA_COT[i]!) } catch { /* bỏ qua */ } }
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <template v-else-if="tt">
+      <!-- thông báo của lượt bấm vừa rồi -->
+      <HopThongBao v-for="b in ketQuaMo" :key="b.buoc" muc="error" :cau="''">{{ b.buoc }}: {{ b.cau }}</HopThongBao>
+      <HopThongBao v-if="tt.may_chu.lech_dia_ban" muc="warning" :cau="''">Máy chủ tiếp nhận đang nhận cho địa bàn {{ tt.may_chu.lech_dia_ban }} — khác địa bàn đang chọn; điện thoại đang chụp dở sẽ không gửi được. Đóng nhận hồ sơ rồi mở lại.</HopThongBao>
+      <div v-if="ketQuaChuyen" class="flex flex-col gap-2">
+        <p><strong>Kết quả chuyển:</strong> {{ soOk }} đã chuyển<template v-if="ketQuaChuyen.length > soOk">, {{ ketQuaChuyen.length - soOk }} không chuyển (xem Ghi chú)</template></p>
+        <BangChiDoc :cot="COT_KQ" :dong="ketQuaChuyen" ten-csv="ket_qua_chuyen" />
+        <div><UButton label="Ẩn kết quả" color="neutral" variant="outline" size="sm" @click="ketQuaChuyen = null" /></div>
+      </div>
+      <template v-if="tt.hang_doi">
+        <HopThongBao v-if="tt.hang_doi.ket_qua.canh_bao" muc="warning" :cau="''">{{ tt.hang_doi.ket_qua.canh_bao }}</HopThongBao>
+        <div v-else-if="tt.hang_doi.dang_chay" class="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--gtdd-nen-phu)] px-4 py-2 text-sm">
+          <span>{{ tt.hang_doi.tien_do.cau || 'Đang xếp hàng OCR…' }} Xem chi tiết ở trang Chạy bước OCR.</span>
+          <UButton label="Hủy hàng đợi" color="neutral" variant="outline" size="xs" :loading="huyHangDoi.dang.value"
+                   title="Không chạy thêm thôn nào; Bước 4 đang chạy (nếu có) vẫn chạy — dừng bằng ⏹ Dừng" @click="huyHangDoi.chay()" />
+        </div>
+      </template>
+
+      <!-- ba cột -->
+      <div ref="khung" class="tn-ba-cot" :style="{ gridTemplateColumns: cot }">
+        <!-- ===== Theo ngày -->
+        <div class="flex min-w-0 flex-col gap-2">
+          <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm theo mã" aria-label="Tìm theo mã hồ sơ"
+                  title="Tìm hồ sơ theo mã trên mọi ngày" />
+          <p class="tn-muc">Theo ngày</p>
+          <div class="tn-ngay-ds">
+            <button v-for="n in tt.cac_ngay" :key="n.ngay" type="button" class="tn-ngay" :class="{ chon: !tim && n.ngay === tt.ngay }"
+                    @click="chonNgay(n.ngay)">
+              <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
+            </button>
+          </div>
+        </div>
+        <div class="tn-khe" title="Kéo để đổi độ rộng; nhấp đúp về mặc định" @pointerdown="keo(0, $event)" @dblclick="veMacDinh(0)" />
+
+        <!-- ===== hồ sơ của ngày -->
+        <div class="tn-the">
+          <div class="tn-nhan">
+            <template v-if="tt.phien.mo">
+              <p class="tn-tt"><span class="tn-dot" />Đang nhận hồ sơ <small>từ {{ tt.phien.mo_luc }} · {{ tt.phien.so_thiet_bi }} điện thoại</small></p>
+              <UPopover v-model:open="moQr">
+                <UTooltip text="Mã QR và PIN ghép nối điện thoại">
+                  <UChip :text="tt.phien.so_thiet_bi || undefined" :show="!!tt.phien.so_thiet_bi" color="success" size="lg">
+                    <UButton :icon="bieuTuong('qr_code_2')" color="primary" aria-label="Mã QR và PIN ghép nối điện thoại" />
+                  </UChip>
+                </UTooltip>
+                <template #content>
+                  <div class="flex w-[328px] flex-col items-center gap-2 p-4">
+                    <template v-if="ketNoi">
+                      <img v-if="ketNoi.qr" :src="ketNoi.qr" alt="Mã QR ghép nối" class="tn-qr">
+                      <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">{{ ketNoi.loi_qr }}</p>
+                      <div class="flex w-full items-center gap-1">
+                        <code class="tn-lien-ket">{{ ketNoi.url }}</code>
+                        <UButton :icon="bieuTuong('content_copy')" color="neutral" variant="ghost" size="xs" aria-label="Chép liên kết" @click="chepLienKet" />
+                      </div>
+                      <p class="text-xs font-medium text-[var(--gtdd-chu-phu)]">PIN dùng chung cho mọi điện thoại</p>
+                      <p class="tn-pin"><span v-for="(c, i) in ketNoi.pin" :key="i">{{ c }}</span></p>
+                      <p class="text-xs leading-relaxed text-[var(--gtdd-chu-phu)]">Điện thoại cùng Wi-Fi với máy này: mở Camera, quét mã, bấm liên kết hiện ra (PIN điền sẵn), đặt tên rồi bấm <b>Ghép nối</b>. Mỗi máy ghép một lần, giữ 12 giờ.</p>
+                      <p v-if="!ketNoi.goi_y_ma" class="text-xs text-[var(--gtdd-chu-phu)]">Máy chủ không đọc mã tự động (RapidOCR tắt hoặc chưa cài) — mã hồ sơ sẽ là CHUARO_… chờ sửa ở khung chi tiết.</p>
+                      <div class="flex w-full flex-col gap-1 border-t border-[var(--gtdd-vien)] pt-3">
+                        <div v-for="t in ketNoi.thiet_bi" :key="t.id" class="flex items-center gap-2 text-sm">
+                          <UIcon :name="bieuTuong('smartphone')" class="text-neutral-400" />
+                          <span class="flex min-w-0 flex-1 flex-col">{{ t.ten }}<small class="text-xs text-[var(--gtdd-chu-phu)]">{{ t.ip }} · dùng lần cuối {{ t.lan_cuoi }}</small></span>
+                          <UButton label="Thu hồi" color="neutral" variant="ghost" size="xs" title="Điện thoại này phải ghép nối lại bằng PIN"
+                                   :loading="thuHoi.dang.value" @click="thuHoi.chay(t.id)" />
+                        </div>
+                        <div v-if="!hoiDong" class="flex justify-end pt-2">
+                          <UButton label="Đóng nhận hồ sơ" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="sm"
+                                   title="Thu hồi mọi điện thoại và hủy PIN dùng chung. Hồ sơ đã nhận vẫn còn." @click="hoiDong = true" />
+                        </div>
+                        <template v-else>
+                          <p class="text-xs text-[var(--gtdd-chu-phu)]">Đóng sẽ thu hồi mọi điện thoại đang ghép nối và hủy PIN dùng chung; hồ sơ đã nhận vẫn còn. Điện thoại muốn chụp tiếp phải ghép nối lại sau khi mở.</p>
+                          <div class="flex justify-end gap-2">
+                            <UButton label="Hủy" color="neutral" variant="outline" size="sm" @click="hoiDong = false" />
+                            <UButton label="Xác nhận đóng" color="primary" size="sm" :loading="dongNhan.dang.value" @click="dongNhan.chay()" />
+                          </div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </UPopover>
+            </template>
+            <template v-else>
+              <p class="tn-tt"><span class="tn-dot tat" />Nhận từ điện thoại <small>{{ tt.may_chu.trang === 'tat' ? 'Máy chủ tiếp nhận chưa chạy'
+                : tt.may_chu.trang === 'ban' ? 'Máy chủ tiếp nhận đang bận' : 'Chưa mở nhận hồ sơ' }}</small></p>
+              <UTooltip text="Tự mở cổng trên tường lửa Windows (lần đầu Windows hỏi quyền quản trị — bấm Yes), khởi động máy chủ và tạo PIN dùng chung cho điện thoại. Hồ sơ đã nhận vẫn xem và chuyển được khi chưa mở.">
+                <UButton label="Mở nhận hồ sơ" :icon="bieuTuong('qr_code_2')" color="primary" :loading="moNhan.dang.value" @click="moNhan.chay()" />
+              </UTooltip>
+            </template>
+          </div>
+
+          <!-- danh sách -->
+          <div class="tn-ds">
+            <template v-if="tim.trim()">
+              <p v-if="ketQuaTim && !ketQuaTim.length" class="px-3 py-4 text-sm text-[var(--gtdd-chu-phu)]">Không có hồ sơ nào có mã chứa “{{ tim.trim() }}”.</p>
+              <button v-for="r in ketQuaTim ?? []" :key="r.id" type="button" class="tn-hang" :title="r.goi_y" @click="chonNgay(r.ngay, r.id)">
+                <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
+                <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
+                <span class="phu">{{ [r.nhan_ngay, r.thon].filter(Boolean).join(' · ') }}</span>
+                <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
+              </button>
+            </template>
+            <div v-else-if="!ds.length" class="px-4 py-7 text-center text-sm text-[var(--gtdd-chu-phu)]">
+              <template v-if="tt.ngay !== tt.hom_nay">Chưa có hồ sơ nào trong ngày này.</template>
+              <template v-else-if="tt.phien.mo">Chưa có hồ sơ nào hôm nay. Bấm nút mã QR ở góc trên để điện thoại quét và ghép nối, rồi chọn thôn, chụp GCN, GT và bấm Hoàn tất.</template>
+              <template v-else>Chưa có hồ sơ nào hôm nay. Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.</template>
+            </div>
+            <button v-for="r in tim.trim() ? [] : ds" :key="r.id" type="button" class="tn-hang" :class="{ chon: r.id === chon }" :title="r.goi_y"
+                    @click="chonHoSo(r.id)">
+              <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
+              <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
+              <span class="phu">{{ r.thon }}</span>
+              <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
+            </button>
+          </div>
+          <div v-if="tim.trim()" class="tn-day">Tìm “{{ tim.trim() }}”: {{ (ketQuaTim ?? []).length }} hồ sơ trên mọi ngày</div>
+          <div v-else-if="ds.length" class="tn-day">
+            <span class="flex-1" :title="tt.goi_y_tong_ket">{{ tt.tong_ket.ho_so }} hồ sơ, {{ tt.tong_ket.trang }} trang</span>
+            <span v-if="tt.tong_ket.dang_chup" class="text-neutral-400"><UIcon :name="bieuTuong('photo_camera')" /> Đang chụp: {{ tt.tong_ket.dang_chup }}</span>
+            <UButton v-if="tt.tong_ket.can_kiem" color="warning" variant="ghost" size="xs" :icon="bieuTuong('error')" title="Mở hồ sơ cần kiểm mã đầu tiên"
+                     :label="`Cần kiểm mã: ${tt.tong_ket.can_kiem}`" @click="dauDauTien && chonHoSo(dauDauTien)" />
+            <span v-else-if="!tt.tong_ket.dang_chup" class="text-green-600"><UIcon :name="bieuTuong('check_circle')" /> Đã có đủ mã</span>
+          </div>
+          <div v-if="!tim.trim() && (tt.cho || tt.dang_chup)" class="tn-hanh-dong">
+            <UCheckbox v-if="tt.can_kiem" v-model="caChuaKiem" label="Chuyển cả hồ sơ chưa kiểm mã"
+                       title="Hồ sơ mã CHUARO_… hoặc máy đọc chưa chắc vẫn chuyển và được OCR ngay dưới mã đó — sau này đổi tên thư mục trong ho_so_quet rồi Ép chạy lại Bước 4" />
+            <UButton :label="NHAN_CHUYEN" :icon="bieuTuong('drive_file_move')" color="primary" block :disabled="!!lyDoKhoa" :loading="chuyen.dang.value"
+                     @click="chuyen.chay()" />
+            <p class="text-xs leading-snug text-[var(--gtdd-chu-phu)]">{{ cauChuyen }}</p>
+          </div>
+        </div>
+        <div class="tn-khe" title="Kéo để đổi độ rộng; nhấp đúp về mặc định" @pointerdown="keo(1, $event)" @dblclick="veMacDinh(1)" />
+
+        <!-- ===== chi tiết -->
+        <div class="tn-the">
+          <div v-if="!ct || tim.trim()" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-neutral-400">
+            <UIcon :name="bieuTuong('description')" class="size-11" />
+            <p class="font-semibold">Chọn một hồ sơ để xem</p>
+          </div>
+          <template v-else>
+            <div class="tn-thanh-ma">
+              <p class="text-sm text-[#5d5d5d]">{{ ct.cau }}</p>
+              <div v-if="ct.da_chuyen" class="flex items-center gap-2">
+                <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6" /><span class="tn-ma">{{ ct.ma }}</span>
+              </div>
+              <p v-if="ct.da_chuyen" class="text-xs text-[var(--gtdd-chu-phu)]">Đổi mã sau khi đã chuyển: đổi tên thư mục trong <code>dau_vao/ho_so_quet/&lt;thôn&gt;/</code> trước khi OCR; đã OCR rồi thì theo quy tắc Ép chạy lại của Bước 4.</p>
+              <template v-else>
+                <form class="flex items-center gap-2" @submit.prevent="luuMa.chay()">
+                  <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6 shrink-0" />
+                  <UInput v-model="maGo[ct.id]" placeholder="Mã hồ sơ, ví dụ AA 00118474" aria-label="Mã hồ sơ" class="tn-o-ma flex-1" />
+                  <UButton type="submit" :label="ct.can_kiem && (ct.co_ma ? ct.ma : ct.ma_goi_y) ? 'Xác nhận' : 'Lưu mã'" color="primary" :loading="luuMa.dang.value"
+                           title="Số phát hành GCN in ở góc bìa (2 chữ cái + 6 hoặc 8 chữ số). Enter để lưu và sang hồ sơ cần kiểm kế tiếp." />
+                </form>
+                <p class="text-xs text-[var(--gtdd-chu-phu)]">Máy đọc: {{ ct.ma_goi_y || '(không đọc được)' }}<template v-if="ct.ung_vien.length"> · ứng viên khác: {{ ct.ung_vien.join(', ') }}</template></p>
+                <HopThongBao v-if="canhBaoTrung" muc="warning" :cau="''">{{ canhBaoTrung }}</HopThongBao>
+              </template>
+            </div>
+            <div class="flex items-center gap-2 px-4 py-2.5">
+              <UFieldGroup>
+                <UButton v-for="l in (['GCN', 'GT'] as const)" :key="l" :label="`${l} (${ct.trang[l].length})`" color="neutral" size="sm"
+                         :variant="loai === l ? 'solid' : 'outline'" @click="loai = l; viTri = 0" />
+              </UFieldGroup>
+              <span class="flex-1" />
+              <UButton :icon="bieuTuong('keyboard_arrow_up')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ trước" title="Hồ sơ trước"
+                       :disabled="viTriChon <= 0" @click="chonHoSo(ids[viTriChon - 1]!)" />
+              <UButton :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ sau" title="Hồ sơ sau"
+                       :disabled="viTriChon < 0 || viTriChon >= ids.length - 1" @click="chonHoSo(ids[viTriChon + 1]!)" />
+            </div>
+            <div class="tn-anh">
+              <p v-if="!ct.trang[loai].length" class="px-1 py-6 text-center text-sm text-[var(--gtdd-chu-phu)]">Chưa có {{ loai }}{{ !(ct.trang.GCN.length || ct.trang.GT.length) ? ' — điện thoại chưa gửi trang nào.' : '.' }}</p>
+              <img v-else :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`">
+            </div>
+            <div class="tn-day">
+              <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">{{ ct.thon }} · {{ ct.thiet_bi }} · {{ ct.gio }}</span>
+              <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" size="xs" :disabled="!truoc"
+                       :aria-label="!truoc || truoc[0] === loai ? 'Trang trước' : `Sang ${truoc[0]}`" @click="lat(truoc)" />
+              <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" size="xs" :disabled="!sau"
+                       :aria-label="!sau || sau[0] === loai ? 'Trang sau' : `Sang ${sau[0]}`" @click="lat(sau)" />
+              <span class="text-[var(--gtdd-chu-phu)]">Trang {{ ct.trang[loai].length ? viTri + 1 : 0 }}/{{ ct.trang[loai].length }}</span>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.tn-ba-cot { display: grid; align-items: stretch; height: calc(100vh - 120px); min-height: 440px; }
+.tn-khe { cursor: col-resize; position: relative; }
+.tn-khe::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
+.tn-khe:hover::after { background: #0d0d0d; }
+.tn-the { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--gtdd-vien); border-radius: 14px; overflow: hidden; }
+.tn-muc { font-size: 12px; font-weight: 600; color: #8f8f8f; margin: 10px 0 0 10px; }
+.tn-ngay-ds { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.tn-ngay { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+.tn-ngay:hover { background: #f4f4f4; }
+.tn-ngay strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.tn-ngay em { margin-left: auto; font-style: normal; color: #8f8f8f; }
+.tn-ngay.chon, .tn-ngay.chon:hover { background: #0d0d0d; color: #fff; }
+.tn-ngay.chon em { color: #fff; }
+.tn-nhan { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid #ececec; }
+.tn-tt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 600; min-width: 0; }
+.tn-tt small { font-size: 13px; font-weight: 400; color: #8f8f8f; }
+.tn-dot { width: 9px; height: 9px; border-radius: 50%; background: #10a37f; box-shadow: 0 0 0 4px rgba(16, 163, 127, .14); flex: none; }
+.tn-dot.tat { background: #c4c4c4; box-shadow: none; }
+.tn-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 6px; }
+.tn-hang { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 13px; color: #8f8f8f; text-align: left; }
+.tn-hang:hover { background: #f4f4f4; }
+.tn-hang.chon { background: #ececec; }
+.tn-hang code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; color: #0d0d0d; }
+.tn-hang strong { font-weight: 400; font-size: 14px; }
+.tn-hang .phu { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-hang em { font-style: normal; flex: none; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+.tn-hang em:first-of-type { margin-left: auto; }
+.tn-hang em.la { color: #f97316; }
+.tn-day { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-top: 1px solid #ececec; font-size: 13px; white-space: nowrap; }
+.tn-hanh-dong { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid #ececec; }
+.tn-thanh-ma { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #ececec; }
+.tn-ma { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; font-weight: 500; }
+.tn-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 18px; }
+.tn-anh { flex: 1 1 0; min-height: 0; padding: 0 16px 12px; overflow: auto; }
+.tn-anh img { display: block; margin: 0 auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #f4f4f4; border-radius: 12px; padding: 8px; }
+.tn-qr { width: 200px; height: 200px; border: 1px solid #ececec; border-radius: 12px; padding: 8px; background: #fff; }
+.tn-lien-ket { flex: 1; min-width: 0; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; background: #f9f9f9; border-radius: 8px; padding: 6px 10px; }
+.tn-pin { display: flex; gap: 6px; justify-content: center; }
+.tn-pin span { width: 34px; height: 44px; border: 1px solid #e5e5e5; border-radius: 10px; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
