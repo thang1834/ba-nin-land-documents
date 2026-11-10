@@ -4,8 +4,8 @@ dân khỏi viết tay. Người vận hành gõ thông tin người kê khai v�
 (data/templates/word/ — cùng mẫu Bước 3; ô {{…}} thay bằng hàm của scripts/3_generate_forms.py), html_don dựng HTML từ chính file Word
 đã điền để xem trước và in từ trình duyệt (khổ A4, lề theo mẫu; @page lề 0 nên trình duyệt không in đầu / chân trang, lề là padding
 của tờ, lặp ở mỗi trang giấy nhờ box-decoration-break). Ô bỏ trống in thành dòng chấm để người dân viết tay (như Bước 3). Dòng "Kính gửi" của mẫu
-ghi cứng "phường Việt Yên" → thay theo ô nhập (mặc định theo địa bàn); ba dòng giấy tờ nộp kèm (1)–(3) thay theo ô nhập. Không ghi gì
-vào dữ liệu địa bàn.
+ghi cứng "phường Việt Yên" → thay theo ô nhập (mặc định theo địa bàn — cùng hàm với Bước 3); ba dòng giấy tờ nộp kèm (1)–(3) thay theo ô
+nhập. Không ghi gì vào dữ liệu địa bàn.
 """
 
 import html
@@ -36,7 +36,8 @@ LOI_MAU = (ValueError, OSError, KeyError, PackageNotFoundError)    # tao_don: th
 
 
 def _b3():
-    """Module Bước 3 (tên bắt đầu bằng số): replace_placeholders, create_land_table, remaining_placeholders, safe_filename."""
+    """Module Bước 3 (tên bắt đầu bằng số): replace_placeholders, create_land_table, remaining_placeholders, safe_filename, Kính gửi /
+    địa danh theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh, dat_kinh_gui, thay_doan)."""
     return paths.load_script('3_generate_forms.py')
 
 
@@ -62,11 +63,11 @@ def _ma(v):
 
 
 def kinh_gui_mac_dinh():
-    """Chữ sau "Kính gửi:" theo địa bàn: config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; không có → chữ
-    sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''."""
-    cap, _, ten = ((config.DIA_CHI_2_CAP.get(config.DIA_BAN) or {}).get('xa_moi') or '').partition(' ')
-    if ten:
-        return f'Ủy ban nhân dân {cap.lower()} {ten}'
+    """Ô Kính gửi điền sẵn — như Bước 3 (3_generate_forms.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
+    nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''."""
+    noi_nhan = _b3().kinh_gui_mac_dinh()
+    if noi_nhan:
+        return noi_nhan
     try:
         for p in Document(config.WORD_DAT_O).paragraphs:
             if p.text.strip().startswith('Kính gửi'):
@@ -77,9 +78,8 @@ def kinh_gui_mac_dinh():
 
 
 def dia_danh_mac_dinh():
-    """Địa danh dòng ký ("Cẩm Lý, ngày … tháng … năm …"): tên có dấu của xã / phường đang làm (config.ten_co_dau); chưa chọn địa bàn →
-    config.DIA_DANH_KY."""
-    return config.ten_co_dau(config.DIA_BAN)[1] if config.DIA_BAN else config.DIA_DANH_KY
+    """Ô Địa danh (dòng ký) điền sẵn — như Bước 3 (3_generate_forms.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
+    return _b3().dia_danh_mac_dinh()
 
 
 def loai_dat(mau):
@@ -120,25 +120,9 @@ def cac_thua(d):
     return [t for t in (d.get('cac_thua') or []) if any(_gon(v) for v in t.values())]
 
 
-def _thay_doan(p, chu):
-    """Thay chữ cả đoạn, giữ định dạng run đầu (như Bước 3 thay ô bị Word chia nhiều run)."""
-    if p.runs:
-        p.runs[0].text = chu
-        for r in p.runs[1:]:
-            r.text = ''
-    else:
-        p.add_run(chu)
-
-
-def _dat_kinh_gui(doc, noi_nhan):
-    for p in doc.paragraphs:
-        if p.text.strip().startswith('Kính gửi'):
-            _thay_doan(p, f'Kính gửi: {noi_nhan}')
-            return
-
-
 def _dat_giay_to(doc, giay_to):
     """Các dòng (1), (2), (3) ngay dưới "3. Những giấy tờ nộp kèm theo": ô có chữ → "(i) <chữ>", ô trống → "(i)" + dòng chấm."""
+    thay_doan = _b3().thay_doan
     ps = doc.paragraphs
     i0 = next((i for i, p in enumerate(ps) if p.text.strip().startswith('3. Những giấy tờ')), None)
     if i0 is None:
@@ -149,7 +133,7 @@ def _dat_giay_to(doc, giay_to):
             break
         k = int(m.group(1))
         v = _gon(giay_to[k - 1]) if k <= len(giay_to) else ''
-        _thay_doan(p, f'({k}) {v}' if v else f'({k}){DONG_CHAM}')
+        thay_doan(p, f'({k}) {v}' if v else f'({k}){DONG_CHAM}')
 
 
 def tao_don(mau, d):
@@ -176,7 +160,7 @@ def tao_don(mau, d):
                      '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_NGAN),
                      '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_NGAN, '{{THOI_DIEM}}': _o(d.get('thoi_diem'), CHO_NGAN),
                      '{{THOI_HAN}}': _o(d.get('thoi_han'), CHO_NGAN), '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
-    _dat_kinh_gui(doc, _o(d.get('kinh_gui')))
+    b3.dat_kinh_gui(doc, _o(d.get('kinh_gui')))
     _dat_giay_to(doc, list(d.get('giay_to') or []))
     b3.replace_placeholders(doc, data)
     if mau == 'nnN':
