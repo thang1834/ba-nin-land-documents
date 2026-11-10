@@ -596,7 +596,9 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function datDuLieu(d: DuLieuTo) {
     const toCu = D ? `${D.dia_ban}|${D.to}` : ''
     D = d
-    BOI = d.bo
+    // màu bộ đọc từ bo_ban_do.json (sửa tay được) vào thuộc tính style / CSS: chỉ nhận #rrggbb
+    const mau = (m: string) => (/^#[0-9a-fA-F]{6}$/.test(m) ? m : '#999999')
+    BOI = { chinh: { ...d.bo.chinh, mau: mau(d.bo.chinh.mau) }, phu: d.bo.phu ? { ...d.bo.phu, mau: mau(d.bo.phu.mau) } : null }
     MAU = d.mau_trang_thai
     // tờ không có bộ phụ: gạt / lọc khác nhau không tác dụng (mọi chỗ dùng đều xét BOI.phu) nhưng KHÔNG ghi tắt vào lựa chọn đã lưu —
     // bản Streamlit ép tắt rồi lưu luôn, quay lại tờ có bộ phụ thì đã mất (06 B.33)

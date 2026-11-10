@@ -401,6 +401,7 @@ def test_dang_doc_khoa_moi_lenh_doi(hai_bo, may, dv, kich_ban, monkeypatch):
     monkeypatch.setattr(xbn, 'dang_doc_ngam', lambda: (4242, 'x.log'))
     r = may.post(f'{URL}/bo', json={'ten': 'Mới'})
     assert r.status_code == 423 and 'đọc bản đồ ngầm' in r.json()['loi'] and '4242' not in r.text
+    assert 'moi' not in config.doc_bo_ban_do()['bo'] and not list(hai_bo.DATA_ROOT.glob('**/DC9.dgn'))     # bị từ chối: không tạo gì
     assert may.get(f'{URL}/doc').json() == {'tinh_trang': 'ngam'}
     monkeypatch.setattr(xbn, 'dang_doc_ngam', lambda: None)
     (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['DGN'] / 'DC81.dgn').write_bytes(b'gia')
@@ -532,3 +533,22 @@ def test_bo_ban_do_json_hong_khong_ghi_de(hai_bo, may):
         r = getattr(may, m)(f'{URL}/{u}', json=than)
         assert r.status_code == 422 and 'Error' not in r.json()['loi'], (u, r.text)
     assert f.read_text(encoding='utf-8') == '{"cụt' and (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['JSON'] / '82.json').exists()
+
+
+def test_ghi_nen_khong_lo_duong_dan(hai_bo, may, monkeypatch):
+    """Soát PR #143: lõi ghép nguyên OSError vào câu ghi nền ([WinError …] + đường dẫn tuyệt đối) — máy chủ chỉ trả tên file."""
+    monkeypatch.setitem(QC._TT, 'loi', "Chưa ghi được vào PHAN_LOAI_DAT.xlsx: [WinError 32] file đang dùng: "
+                                       r"'C:\Users\may\data\t\p\dot\p1\phan_loai\PHAN_LOAI_DAT.xlsx' — app tự thử lại")
+    loi = may.get(f'{URL}/quy-chu/ghi-nen').json()['loi']
+    assert 'PHAN_LOAI_DAT.xlsx' in loi and 'C:' not in loi and 'WinError' not in loi and '\\' not in loi, loi
+    assert 'C:' not in may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()['ghi_nen']['loi']
+
+
+def test_xoa_to_khong_ro_nguon_bo_he_thong_422(hai_bo, may):
+    """Bộ mang mã thư mục hệ thống (raw / sao_luu, ghi tay vào bo_ban_do.json) → không xóa tờ từ trang, như BD.xoa_bo."""
+    f = hai_bo.BAN_DO_DIR / hai_bo.BAN_DO_BO_FILE
+    d = json.loads(f.read_text(encoding='utf-8'))
+    d['bo']['raw'] = {'ten': 'Thô', 'mau': '#123456'}
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding='utf-8')
+    r = may.delete(f'{URL}/to-khong-ro-nguon', json={'ma': 'raw', 'da_thay': 0})
+    assert r.status_code == 422 and 'thư mục hệ thống' in r.json()['loi']
