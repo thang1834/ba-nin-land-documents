@@ -52,6 +52,8 @@ export const BIEU_TUONG = {
   chevron_right: 'material-symbols-light:chevron-right',
   description: 'material-symbols-light:description-outline',
   content_copy: 'material-symbols-light:content-copy-outline',
+  // trang Đổi tên theo mã GCN (C5)
+  folder_open: 'material-symbols-light:folder-open-outline',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

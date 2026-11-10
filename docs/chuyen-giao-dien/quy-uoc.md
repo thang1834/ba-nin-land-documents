@@ -57,7 +57,7 @@ Bản sao tạm: chép thư mục `data\` của máy thật (chỉ địa bàn c
 python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\GTDD_THU\goc
 ```
 
-`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
+`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trang Tiếp nhận gọi máy chủ tiếp nhận ở cổng `GTDD_MAY_CHU_CONG` (mặc định `config.MAY_CHU_CONG` = 8510): máy chủ thử trên bản sao **phải** đặt cổng khác (ví dụ `set GTDD_MAY_CHU_CONG=8530`) để không bao giờ gọi / ghi qua máy chủ tiếp nhận của `data/` thật; nút Mở nhận hồ sơ tự khởi động máy chủ tiếp nhận ở đúng cổng đó với `GTDD_DATA_ROOT` của bản sao. Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
 
 ### 2.3 Sửa giao diện có nạp nóng
 
@@ -324,7 +324,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 - **C2:** `UploadService` + Uploader, `index.vue` (Chạy bước Excel ở `/`), gom log theo hồ sơ.
 - **C3:** `EditableGrid`, `ImageService`, ghi sổ nền (`so_nen` — phiên A đang sửa lõi), khóa theo phiên.
 - **C4:** Leaflet, móc dừng Đọc bản đồ (`dang_ky_dung('doc_ban_do', …)`), đọc ngầm ngoài runner.
-- **C5:** `SafeMarkdown` đầy đủ (GFM), Chart, `LocalTaskService`, `TiepNhanBridge`.
+- **C5:** xong (Chart, SafeMarkdown, PrintFrame, OChon, LocalTaskService, TiepNhanBridge — mục 6). Còn lại cho đợt 3: gói chỉ Đổi tên (`--chi-doi-ten`) vẫn Streamlit (Q7); nội dung `ui/core/huong_dan.py` mô tả giao diện Streamlit cần rà lại khi chuyển hẳn.
 - **Đợt 3:** nạp lại F5 (vỏ ASGI dựng lại app), `.bat` / khay chạy uvicorn ở 8501, `dong_goi.py` ba bản, gỡ Streamlit.
 
 ---
