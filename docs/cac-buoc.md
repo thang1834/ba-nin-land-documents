@@ -333,8 +333,9 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
 - **[2] từng hồ sơ** (`_ocr_mot_ho_so_ddk`): ảnh → một PDF `anh_ghep.pdf` (`ingest._ghep_pdf`, ảnh gốc vào `_anh_da_ghep/`); OCR mọi trang
   (`extract.read_pdf` — PDF in từ Bước 3 có text layer thì không gọi LLM; bản quét gọi LLM như hồ sơ GCN; ảnh tạm ở `ho_so/_tam_ddk/`);
   **nhận trang theo nội dung** (`don_dkdd.loai_trang`: "ĐƠN ĐĂNG KÝ ĐẤT ĐAI" / "DANH SÁCH CÁC THỬA ĐẤT" / "Người kê khai" → đơn; tiêu đề thẻ
-  căn cước, MRZ → CCCD; trang không rõ đi theo trang rõ liền trước); đọc tờ / thửa của thửa đầu (`parse_don_pages`) → mã
-  `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`c_tu_to_thua`, T/U qua `validate.so_to_thua`). **Mục 2a viết tay** (`don_dkdd._so_viet_tay`, sau lượt đơn quét
+  căn cước, MRZ → CCCD; trang không rõ đi theo trang rõ liền trước); đọc tờ / thửa trên đơn (`parse_don_pages`) → mã của **thửa đầu có đủ
+  tờ + thửa** (`ma_tu_don` — bảng danh sách có thể bỏ trống ô Tờ ở vài hàng) `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (`c_tu_to_thua`, T/U qua
+  `validate.so_to_thua`). **Mục 2a viết tay** (`don_dkdd._so_viet_tay`, sau lượt đơn quét
   thật An Đức 06/11/2026 — 93/99 hồ sơ ra mã tạm vì bộ đọc đòi dấu `;` của mẫu in Bước 3): dấu `;` không bắt buộc, "Tờ bản đồ" thiếu chữ
   "số" vẫn nhận; bỏ `[không đọc được]`, chữ "Tờ" / "SĐ", dòng kẻ chấm rồi lấy cụm số — tờ ghi nhiều số ("56 232", "52. 228", "Tờ 56, 232":
   người kê khai ghi cả tờ cũ lẫn tờ BĐĐC, Đan Hội cũ = tờ cũ + 176) → lấy cụm **cuối** kèm vấn đề *Tờ bản đồ ghi nhiều số (…): lấy 232 (tờ
@@ -342,8 +343,8 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   trống (mã tạm) kèm vấn đề. **tách PDF** bằng pypdf thành `<Mã> - GCN.pdf` (trang đơn)
   và `<Mã> - GT.pdf` (trang CCCD) ngay trong thư mục nguồn, file gốc dời vào `<Mã>/_goc/`, **đổi tên thư mục** thành `<Mã>`; tiếp nhận vào
   `ho_so/<Mã>/` (`ingest.ingest_bo_sung`), văn bản OCR dùng lại cho PDF mới (không gọi LLM lần hai, không lưu ảnh trang), `<Mã>.json` như hồ sơ
-  GCN thêm khóa `loai_ho_so` `DDK`, `ma_xa`, `thu_muc_nguon`, `don`, `khop_so`. Không đọc được tờ/thửa → **mã tạm** `DDK_CHUA_RO_<tên thư mục>`
-  (thư mục cũng đổi theo mã tạm để lần sau không OCR lại; C trống, hàng đỏ — người kiểm điền T/U ở trang Rà soát, C tự tính). Trùng tờ-thửa
+  GCN thêm khóa `loai_ho_so` `DDK`, `ma_xa`, `thu_muc_nguon`, `don`, `khop_so`. Không thửa nào đủ tờ + thửa → **mã tạm** `DDK_CHUA_RO_<tên thư mục>`
+  (thư mục cũng đổi theo mã tạm để lần sau không OCR lại; C trống — người kiểm điền T/U ở trang Rà soát, C tự tính). Trùng tờ-thửa
   với hồ sơ đã có → mã thêm ` (2)`, vấn đề *Trùng tờ-thửa với hồ sơ …*. Một hồ sơ lỗi (`✗ [i/N] <tên>: lỗi khi OCR`) không dừng lượt: thư mục
   giữ tên cũ, lần sau làm lại; cuối lượt mã thoát 1.
 - **Dòng rà soát** (`don_dkdd.build_rows_don`, mỗi thửa trên đơn một dòng — đơn nhiều thửa: bảng 8 cột `STT | Thửa | Tờ | Địa chỉ | Diện tích |
@@ -351,7 +352,10 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   **thẻ CCCD** (chọn thẻ cùng số với đơn, không thì cùng tên / tên gần giống, không thì thẻ duy nhất; thẻ mẫu 2024 quét hai mặt chung một
   trang, mặt sau in trước → L dừng trước *Nơi đăng ký khai sinh* / *Ngày, tháng, năm cấp* — `extract.parse_gt_page`) — đơn chỉ để đối chiếu: tên / số lệch →
   vấn đề + `_rel` *Đơn ĐKĐĐ và thẻ CCCD lệch tên / số* (hàng xanh); không có thẻ → H/I theo đơn, hàng đỏ; M = N = *Cá nhân*; O–R trống;
-  T/U tờ / thửa trên đơn (đã là bản đồ địa chính), **cột V, W trống** (không quy đổi tờ — `ap_dung_dia_chi_bddc` bỏ qua dòng đơn); X địa chỉ thửa
+  T/U tờ / thửa trên đơn (đã là bản đồ địa chính), **cột V, W trống** (không quy đổi tờ — `ap_dung_dia_chi_bddc` bỏ qua dòng đơn) — hàng
+  bảng có số thửa mà ô Tờ **trống** vẫn thành dòng (đơn quét thật Chợ Sa 10/11/2026 chỉ ghi thửa; trước đó cả hàng bị bỏ, hồ sơ ra một dòng
+  trắng): T trống, C trống, vấn đề *Đơn bỏ trống tờ bản đồ của thửa …: tra bản đồ theo số thửa và địa chỉ thửa, điền T* (hàng vàng — đỏ chỉ
+  khi trống cả C, T, U); ô Tờ ghi chữ (dấu "như trên"…) → T trống, vấn đề *Cột T: đơn ghi "…"*; X địa chỉ thửa
   trên đơn (`dia_chi.goc`); Z mã loại đất (`Đất ở (ONT)` → `ONT`; đơn viết tay ghi tên thường gọi → `don_dkdd.TEN_LOAI_DAT`: `Đất ở` trần → `ONT` vì đơn ở xã,
   `… đô thị` → `ODT`, `Lúa nước` → `LUC`, `cây lâu năm` → `CLN`, `thủy sản` → `NTS`; tên lạ giữ nguyên văn kèm vấn đề *không có trong danh
   sách chọn*), AA diện tích, AB nguồn gốc ghi trên đơn (nếu có), `_thoi_han`,

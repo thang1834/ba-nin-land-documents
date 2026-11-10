@@ -1988,8 +1988,7 @@ def _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, 
     → mã tạm; thư mục đã mang mã tạm thì giữ) → tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" từ pdfs trong thư mục nguồn d (pdfs vào _goc/),
     đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/, dựng ảnh trang, <Mã>.json. → (mã, dòng, thống kê, mục manifest, groups)."""
     don0 = don_dkdd.parse_don_pages([pr for _, pr in don_tr])
-    thua0 = don0['thua'][0] if don0['thua'] else None
-    ma = don_dkdd.c_tu_to_thua(ma_xa, thua0['so_to']['value'], thua0['so_thua']['value']) if thua0 else ''
+    ma = don_dkdd.ma_tu_don(ma_xa, don0)                       # thửa đầu có đủ tờ + thửa (bảng có thể bỏ trống ô Tờ)
     if not ma:
         ma = ten if ten.startswith(don_dkdd.MA_TAM_TIEN_TO) else don_dkdd.ma_tam(ten)
     else:
@@ -2125,9 +2124,7 @@ def reparse_ddk(td):
             loi[ma_cu] = thieu or f'không thấy thư mục nguồn {d}'
             print(f'   ✗ {ma_cu}: {loi[ma_cu]} — giữ nguyên', flush=True)
             continue
-        don0 = don_dkdd.parse_don_pages([pr for _, pr in don_tr])
-        thua0 = don0['thua'][0] if don0['thua'] else None
-        ma_moi = don_dkdd.c_tu_to_thua(ma_xa, thua0['so_to']['value'], thua0['so_thua']['value']) if thua0 else ''
+        ma_moi = don_dkdd.ma_tu_don(ma_xa, don_dkdd.parse_don_pages([pr for _, pr in don_tr]))
         if not ma_moi or don_dkdd.tach_ma(ma_moi) == don_dkdd.tach_ma(ma_cu):
             ghi_chu = [x for x in hs.get('issues') or [] if x.startswith(GHI_CHU_GIU_DDK)]
             files = {'GCN': [x['file'] for x in hs['documents'] if x['loai'] == 'GCN'],
