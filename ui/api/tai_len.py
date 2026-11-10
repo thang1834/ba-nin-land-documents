@@ -6,8 +6,8 @@
 - Giới hạn: tối đa GIOI_HAN_BYTE mỗi yêu cầu (ranh_gioi đếm thân — router khai GIOI_HAN_THAN), tối đa TOI_DA_FILE file (trình duyệt
   chia lô); file lớn nằm trên đĩa (SpooledTemporaryFile của Starlette), đọc từng file khi cần — không giữ cả lô trong RAM ở chế độ máy.
 - Lọc đuôi ở máy chủ (không tin `accept` của ô chọn file — 03 B.1); tên về NFC, '\\' → '/', bỏ '/' đầu; '..' / ổ đĩa → từ chối mục đó.
-- Không đè, ghi `.part` + os.replace, kho từ chối tên chỉ khác hoa / thường: nằm ở lõi (ingest.luu_tai_len, kho_ui.tai_len_*); ở đây
-  thêm chặn kho ≥ 95 % cho CẢ lần tải trước khi đẩy file nào (507 kho_gan_day — 03 D.10).
+- Không đè, ghi `.part` + os.replace, kho từ chối tên chỉ khác hoa / thường, kho ≥ 95 % chặn CẢ lần tải: nằm ở lõi (ingest.luu_tai_len,
+  kho_ui.tai_len_* — hỏi dung lượng một lần); ở đây đổi lỗi kho đầy thành 507 kho_gan_day (03 D.10).
 """
 
 import unicodedata
@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 from api.loi import LoiApi
 
 GIOI_HAN_BYTE = 1024 ** 3                 # 1 GB mỗi yêu cầu (bằng maxUploadSize của Streamlit); trình duyệt chia lô lớn hơn
+DUOI_KHO_DAY = 'chưa tải file nào lên — quản trị dọn xong thì tải lại'   # đuôi câu của kho_ui._chan_kho_day
 TOI_DA_FILE = 400                         # dưới giới hạn 1000 phần của Starlette (mỗi file thêm một trường duong_dan)
 
 
@@ -72,16 +73,6 @@ def cap_lazy(ds):
         yield t.ten, t.doc()
 
 
-def chan_kho_day(ds):
-    """Chế độ kho: kho ≥ 95 % (tính cả phần sắp tải) → 507, không tải file nào (kho_ui._chan_kho_day, cùng câu)."""
-    from core import kho_ui
-    from kho import dung_luong
-    k, _ = kho_ui.ket_noi()
-    chan = dung_luong.chan_day(k, sum(t.co for t in ds))
-    if chan:
-        raise LoiApi(507, 'kho_gan_day', f'Không tải lên kho được: {chan}; chưa tải file nào lên — quản trị dọn xong thì tải lại')
-
-
 def loi_luu(e, kho):
     """Lỗi cả lần tải (KhoLoi, ValueError, OSError) → LoiApi với câu "Không tải lên [kho ]được: …" (03 mục 3.6)."""
     from core import thong_bao
@@ -89,6 +80,8 @@ def loi_luu(e, kho):
     cau = f'Không tải lên {"kho " if kho else ""}được: {thong_bao.cau_loi(e)}'
     if isinstance(e, PermissionError):
         return LoiApi(423, 'file_dang_mo', cau)
+    if isinstance(e, KhoLoi) and str(e).endswith(DUOI_KHO_DAY):         # kho_ui._chan_kho_day: kho ≥ 95 %, chưa tải file nào
+        return LoiApi(507, 'kho_gan_day', cau)
     if isinstance(e, KhoChuaDangNhap):
         return LoiApi(401, 'chua_dang_nhap_kho', cau)
     if isinstance(e, KhoLoi):
