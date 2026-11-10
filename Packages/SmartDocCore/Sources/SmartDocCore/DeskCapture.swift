@@ -503,9 +503,11 @@ public enum DeskZoom {
 }
 
 /// Tự canh giấy theo cách Center Stage của Apple cư xử, nhưng với tờ giấy thay vì khuôn mặt: không đuổi theo chuyển động nhỏ
-/// (giấy còn trong vùng thoải mái của khung hiện tại thì giữ nguyên), chỉ dời khi giấy đã đứng yên ở chỗ mới vài lần nhận
-/// liên tiếp (tay đang đặt giấy thì chưa đuổi), dời chậm với tốc độ có giới hạn và chậm dần khi tới đích, và về khung rộng
-/// sau một lúc không thấy giấy. Tâm vùng xem luôn hợp lệ với mức zoom hiện tại nên hình không bao giờ lộ dải đen.
+/// (giấy còn trong vùng thoải mái của khung hiện tại thì giữ nguyên), chỉ dời khi giấy đã đứng yên ở chỗ mới hai lần nhận
+/// liên tiếp (tay đang đặt giấy thì chưa đuổi), và về khung rộng sau một lúc không thấy giấy. Khác Center Stage ở tốc độ:
+/// đây là máy quét, mỗi tờ giấy phải chờ khung tới nơi rồi mới tự chụp được, nên một lần dời là một nhịp ngắn có đầu có
+/// cuối (0,18–0,4 giây, vào êm ra êm) thay vì lết theo tốc độ giới hạn mất vài giây. Vùng xem đi theo đường thẳng giữa hai
+/// vùng hợp lệ nên luôn nằm trong khung, hình không bao giờ lộ dải đen.
 public struct DeskFraming: Equatable, Sendable {
     /// Giấy chiếm chừng này cạnh vùng xem khi dời khung.
     public static let fill: CGFloat = 0.7
@@ -515,29 +517,41 @@ public struct DeskFraming: Equatable, Sendable {
     public static let comfortInset: CGFloat = 0.1
     public static let comfortFill: ClosedRange<CGFloat> = 0.45...0.9
     /// Số lần nhận liên tiếp giấy đứng ở cùng một đích mới rồi mới dời khung.
-    public static let stableFrames = 3
-    /// Tốc độ dời tối đa: phần khung mỗi giây, và mức zoom mỗi giây.
-    public static let maxPanPerSecond: CGFloat = 0.35
-    public static let maxZoomPerSecond: CGFloat = 1.0
-    /// Phần quãng đường còn lại đi mỗi bước, để chậm dần khi tới đích.
-    public static let rate: CGFloat = 0.25
+    public static let stableFrames = 2
+    /// Thời gian một lần dời (giây): tỷ lệ với quãng đường, quãng ngắn không dưới `minMove`, cả khung không quá `maxMove`.
+    public static let minMove: TimeInterval = 0.18
+    public static let maxMove: TimeInterval = 0.4
+    /// Giây cho mỗi phần khung phải đi (dời tâm cộng đổi cỡ vùng xem).
+    public static let movePerTravel: TimeInterval = 0.5
     /// Hai đích gần nhau chừng này là một.
     public static let settleZoom: CGFloat = 0.06
     public static let settleShift: CGFloat = 0.015
-    /// Không thấy giấy lâu chừng này giây thì về khung đầy.
-    public static let patience: TimeInterval = 2.0
+    /// Không thấy giấy lâu chừng này giây thì về khung đầy, để tờ kế tiếp đặt chỗ khác vẫn được thấy.
+    public static let patience: TimeInterval = 1.0
     /// Nhịp danh nghĩa của bộ nhận (giây), dùng cho `follow(_:)` không có đồng hồ.
     public static let step: TimeInterval = 0.125
+
+    /// Một lần dời đang chạy: từ đâu, bắt đầu lúc nào, kéo dài bao lâu. Đích là `goalZoom`, `goalCenter`.
+    private struct Move: Equatable, Sendable {
+        var fromSize: CGFloat
+        var fromCenter: CGPoint
+        var start: TimeInterval
+        var duration: TimeInterval
+    }
 
     public private(set) var zoom: CGFloat
     public private(set) var center: CGPoint
     private var goalZoom: CGFloat
     private var goalCenter: CGPoint
+    private var move: Move?
     private var candidateZoom: CGFloat = 1
     private var candidateCenter = CGPoint(x: 0.5, y: 0.5)
     private var candidateCount = 0
     private var lastTime: TimeInterval = 0
     private var lostSince: TimeInterval?
+
+    /// Vùng xem đang trên đường tới đích: nơi gọi cần gọi `advance(at:)` theo nhịp vẽ cho tới khi hết.
+    public var isMoving: Bool { move != nil }
 
     public init(zoom: CGFloat = 1, center: CGPoint = CGPoint(x: 0.5, y: 0.5)) {
         self.zoom = DeskZoom.clamped(zoom)
@@ -571,10 +585,10 @@ public struct DeskFraming: Equatable, Sendable {
     @discardableResult
     public mutating func follow(_ box: CGRect?) -> Bool { follow(box, at: lastTime + Self.step) }
 
-    /// Một bước theo giấy tại thời điểm `time` (giây, tăng dần). `box` nil là không thấy giấy. Trả true khi zoom hay tâm đổi.
+    /// Một lần nhận tại thời điểm `time` (giây, tăng dần): xét hộp giấy rồi đi tiếp quãng đang dời. `box` nil là không thấy
+    /// giấy. Trả true khi zoom hay tâm đổi trong lần gọi này; vừa nhận đích mới thì chưa đổi, xem `isMoving`.
     @discardableResult
     public mutating func follow(_ box: CGRect?, at time: TimeInterval) -> Bool {
-        let dt = min(max(time - lastTime, 0), 0.5)
         lastTime = time
         if let box {
             lostSince = nil
@@ -590,44 +604,54 @@ public struct DeskFraming: Equatable, Sendable {
                     candidateCenter = wanted.center
                     candidateCount = 1
                 }
-                if candidateCount >= Self.stableFrames {
-                    goalZoom = wanted.zoom
-                    goalCenter = wanted.center
-                }
+                if candidateCount >= Self.stableFrames { aim(zoom: wanted.zoom, center: wanted.center, at: time) }
             }
         } else {
             candidateCount = 0
             let since = lostSince ?? time
             lostSince = since
-            if time - since >= Self.patience {
-                goalZoom = 1
-                goalCenter = CGPoint(x: 0.5, y: 0.5)
-            }
+            if time - since >= Self.patience { aim(zoom: 1, center: CGPoint(x: 0.5, y: 0.5), at: time) }
         }
-        return approachGoal(dt: dt)
+        return advance(at: time)
     }
 
-    /// Đi về đích: phần `rate` quãng đường còn lại, nhưng không nhanh hơn tốc độ tối đa; tới gần thì chốt.
-    private mutating func approachGoal(dt: TimeInterval) -> Bool {
-        let dz = goalZoom - zoom
-        let dx = goalCenter.x - center.x, dy = goalCenter.y - center.y
-        guard abs(dz) > 1e-6 || abs(dx) > 1e-6 || abs(dy) > 1e-6 else { return false }
-        let zoomCap = Self.maxZoomPerSecond * CGFloat(dt), panCap = Self.maxPanPerSecond * CGFloat(dt)
-        var stepZ = dz * Self.rate
-        if abs(stepZ) > zoomCap { stepZ = stepZ > 0 ? zoomCap : -zoomCap }
-        var stepX = dx * Self.rate, stepY = dy * Self.rate
-        let pan = hypot(stepX, stepY)
-        if pan > panCap, pan > 0 {
-            stepX *= panCap / pan
-            stepY *= panCap / pan
+    /// Nhận đích mới và bắt đầu một lần dời từ chỗ đang đứng. Đích chỉ nhúc nhích trong mức nhiễu của bộ nhận thì giữ đích
+    /// cũ: mỗi lần khởi động lại là một lần lấy đà lại từ đầu, khung sẽ khựng.
+    private mutating func aim(zoom wantedZoom: CGFloat, center wantedCenter: CGPoint, at time: TimeInterval) {
+        let wanted = (zoom: DeskZoom.clamped(wantedZoom), center: DeskZoom.clampedCenter(wantedCenter, zoom: DeskZoom.clamped(wantedZoom)))
+        guard abs(wanted.zoom - goalZoom) >= Self.settleZoom
+            || hypot(wanted.center.x - goalCenter.x, wanted.center.y - goalCenter.y) >= Self.settleShift else { return }
+        goalZoom = wanted.zoom
+        goalCenter = wanted.center
+        let travel = hypot(goalCenter.x - center.x, goalCenter.y - center.y) + abs(1 / goalZoom - 1 / zoom)
+        guard travel > 1e-6 else {
+            move = nil
+            return
         }
-        zoom = DeskZoom.clamped(zoom + stepZ)
-        center = DeskZoom.clampedCenter(CGPoint(x: center.x + stepX, y: center.y + stepY), zoom: zoom)
-        if abs(goalZoom - zoom) < 0.004, hypot(goalCenter.x - center.x, goalCenter.y - center.y) < 0.001 {
+        move = Move(fromSize: 1 / zoom, fromCenter: center, start: time,
+                    duration: min(max(Self.movePerTravel * TimeInterval(travel), Self.minMove), Self.maxMove))
+    }
+
+    /// Đi tiếp quãng đang dời tới thời điểm `time`, không xét giấy: gọi theo nhịp vẽ để hình trượt mượt giữa hai lần nhận.
+    /// Cỡ vùng xem (1/zoom) và tâm đi thẳng từ chỗ xuất phát tới đích theo đường cong vào êm ra êm; hai đầu đều là vùng
+    /// hợp lệ nên mọi điểm giữa cũng nằm trong khung. Trả true khi zoom hay tâm đổi.
+    @discardableResult
+    public mutating func advance(at time: TimeInterval) -> Bool {
+        guard let move else { return false }
+        let u = CGFloat(min(max((time - move.start) / move.duration, 0), 1))
+        let before = (zoom, center)
+        if u >= 1 {
             zoom = goalZoom
-            center = DeskZoom.clampedCenter(goalCenter, zoom: zoom)
+            center = goalCenter
+            self.move = nil
+        } else {
+            let p = u * u * (3 - 2 * u)
+            let goalSize = 1 / goalZoom
+            zoom = DeskZoom.clamped(1 / (move.fromSize + (goalSize - move.fromSize) * p))
+            center = DeskZoom.clampedCenter(CGPoint(x: move.fromCenter.x + (goalCenter.x - move.fromCenter.x) * p,
+                                                    y: move.fromCenter.y + (goalCenter.y - move.fromCenter.y) * p), zoom: zoom)
         }
-        return true
+        return zoom != before.0 || center != before.1
     }
 
     /// Người dùng tự zoom: nhận mức mới làm điểm xuất phát và làm đích.
@@ -636,6 +660,7 @@ public struct DeskFraming: Equatable, Sendable {
         self.center = DeskZoom.clampedCenter(center, zoom: self.zoom)
         goalZoom = self.zoom
         goalCenter = self.center
+        move = nil
         candidateCount = 0
         lostSince = nil
     }

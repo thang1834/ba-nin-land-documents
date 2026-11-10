@@ -67,6 +67,7 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
     private var _pendingCapture = false
     /// Số lần bấm chụp tay, để biết cổng đã bảo chụp rồi mà người dùng có tự chụp tờ ấy chưa.
     private var _manualMarks = 0
+    private var _framingMoving = false
     private var analyzing = false
     var zoom: CGFloat {
         get { lock.withLock { _zoom } }
@@ -99,6 +100,12 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
 
     /// Báo kèm danh tính bộ nhận: controller bỏ khung của bộ nhận cũ (camera trước, lượt trước) đến muộn.
     private func report(_ outline: LiveOutline?) { onOutline(ObjectIdentifier(self), outline) }
+    /// Vùng xem đang dời (tự canh giấy): chưa hỏi bộ cắt thật, vì lời đáp cho một vùng giữa đường là bỏ đi mà còn chiếm
+    /// lượt, làm lời đáp cho vùng đã đứng yên về muộn và tự chụp chờ thêm.
+    var framingMoving: Bool {
+        get { lock.withLock { _framingMoving } }
+        set { lock.withLock { _framingMoving = newValue } }
+    }
     var enabled: Bool {
         get { lock.withLock { _enabled } }
         set { lock.withLock { _enabled = newValue } }
@@ -225,8 +232,8 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
         let megapixels = LiveOutline.megapixels(of: quad, region: region)
         lock.withLock { _lastSharpness = sharpness }
         let age = verdictAt.map { now.timeIntervalSince($0) }
-        let busy = lock.withLock { analyzing }
-        if !busy, LiveOutline.needsVerdict(previous: verdictQuad, current: quad, age: age) {
+        let (busy, moving) = lock.withLock { (analyzing, _framingMoving) }
+        if !busy, !moving, LiveOutline.needsVerdict(previous: verdictQuad, current: quad, age: age) {
             lock.withLock { analyzing = true }
             verdictQuad = quad
             verdictQueue.async { [self] in
@@ -343,6 +350,7 @@ final class DeskCameraController: ObservableObject {
     let framing = DeskFramingState()
     var zoom: CGFloat { framing.zoom }
     private var framingModel = DeskFraming()
+    private var framingTicker: Timer?
     private var framingLogAt = Date.distantPast
     private var pinchStart: CGFloat?
     /// iPhone (hay Desk View của nó) có mặt nhưng camera đang bị app khác trên Mac dùng: Continuity Camera chỉ cho một app một lúc.
@@ -442,16 +450,49 @@ final class DeskCameraController: ObservableObject {
             let xs = corners.map(\.x), ys = corners.map(\.y)
             box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
         }
-        guard framingModel.follow(box, at: Date().timeIntervalSinceReferenceDate) else { return }
-        framing.zoom = framingModel.zoom
-        framing.center = framingModel.center
-        applyFraming()
+        let changed = framingModel.follow(box, at: Date().timeIntervalSinceReferenceDate)
+        if changed { showFraming() }
+        // Bộ nhận chỉ báo chừng 8 lần mỗi giây; quãng dời ngắn (0,18–0,4 giây) được vẽ theo nhịp riêng cho mượt.
+        guard framingModel.isMoving else { return }
+        runFramingTicker()
         if Date().timeIntervalSince(framingLogAt) >= 2 {
             framingLogAt = Date()
             let seen = box.map { String(format: "hop (%.2f, %.2f, %.2f, %.2f)", $0.minX, $0.minY, $0.width, $0.height) } ?? "mat giay"
             ContinuityMenu.note(String(format: "tu canh: %@, zoom %.2f tam (%.2f, %.2f)", seen, Double(framing.zoom),
                                        Double(framing.center.x), Double(framing.center.y)))
         }
+    }
+
+    private func showFraming() {
+        framing.zoom = framingModel.zoom
+        framing.center = framingModel.center
+        applyFraming()
+    }
+
+    /// Chạy khi vùng xem đang dời, tự tắt khi tới nơi hay khi người dùng lấy lại quyền zoom.
+    private func runFramingTicker() {
+        guard framingTicker == nil else { return }
+        liveWatcher?.framingMoving = true
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.framingTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        framingTicker = timer
+    }
+
+    private func framingTick() {
+        guard started, framing.autoFrame, framingModel.isMoving else {
+            stopFramingTicker()
+            return
+        }
+        if framingModel.advance(at: Date().timeIntervalSinceReferenceDate) { showFraming() }
+        if !framingModel.isMoving { stopFramingTicker() }
+    }
+
+    private func stopFramingTicker() {
+        framingTicker?.invalidate()
+        framingTicker = nil
+        liveWatcher?.framingMoving = false
     }
 
     /// Đưa zoom và tâm xuống lớp preview và bộ nhận khung giấy (tâm đổi về chiều của luồng video).
@@ -560,6 +601,7 @@ final class DeskCameraController: ObservableObject {
         photoSize = nil
         onAvailability = nil
         videoOutput.setSampleBufferDelegate(nil, queue: nil)
+        stopFramingTicker()
         liveWatcher = nil
         liveOutline = nil
         let session = session
