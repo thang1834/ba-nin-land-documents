@@ -33,6 +33,8 @@ type Tham = Record<string, string | number | boolean | undefined | null>
 export interface TuyChon {
   tham?: Tham
   than?: unknown
+  /** Thân multipart (tải file lên): trình duyệt tự đặt Content-Type kèm boundary. */
+  form?: FormData
 }
 
 const dangGui = new Set<string>()
@@ -66,7 +68,7 @@ function dungUrl(url: string, tham?: Tham) {
 async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Response> {
   const ghi = method !== 'GET'
   const coThan = tc.than !== undefined
-  const khoa = ghi ? `${method} ${url} ${coThan ? JSON.stringify(tc.than) : ''}` : ''
+  const khoa = ghi ? `${method} ${url} ${tc.form ? '<form>' : coThan ? JSON.stringify(tc.than) : ''}` : ''
   if (khoa && dangGui.has(khoa)) throw new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.')
   if (khoa) dangGui.add(khoa)
   let r: Response
@@ -74,7 +76,7 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
     r = await fetchHam(dungUrl(url, tc.tham), {
       method,
       headers: header(coThan),
-      body: coThan ? JSON.stringify(tc.than) : undefined,
+      body: tc.form ?? (coThan ? JSON.stringify(tc.than) : undefined),
       credentials: 'same-origin',
     })
   } catch {
@@ -119,6 +121,8 @@ export const api = {
   post: <T>(url: string, than?: unknown) => goi<T>('POST', url, { than }),
   put: <T>(url: string, than?: unknown) => goi<T>('PUT', url, { than }),
   del: <T>(url: string, than?: unknown) => goi<T>('DELETE', url, { than }),
+  /** POST multipart (tải file lên) — cùng header ngữ cảnh, 409 / chống bấm đúp như mọi lệnh ghi. */
+  taiLen: <T>(url: string, form: FormData) => goi<T>('POST', url, { form }),
   /** Tải file (GET, mang header ngữ cảnh như mọi yêu cầu) rồi lưu bằng tên máy chủ đặt. Nội dung đọc lúc bấm. */
   async taiFile(url: string, macDinh = 'tai_ve', tham?: Tham) {
     const r = await goiTho('GET', url, { tham })

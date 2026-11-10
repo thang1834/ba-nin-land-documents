@@ -1,0 +1,523 @@
+"""API trang Bản đồ (ui/api/routers/ban_do.py, ban_do_quan_ly.py) — danh sách kiểm 06-ban-do.md "Bổ sung sau soát" mục D. Thay các test
+AppTest của trang Streamlit (tests/test_ui_pages.py, test_rs_ban_do.py, test_rs_giao_dien.py T5-101) ở tầng API. Dữ liệu giả, không PII."""
+
+import json
+import time
+
+import openpyxl
+import pytest
+
+import config
+import quy_chu as QC
+from core import ban_do as BD
+from core import paths
+from test_bao_cao_ngay import _phan_loai_gia
+
+URL = '/api/ban-do'
+
+
+def _thua(so, x0, ma='ODT', chu='A'):
+    return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': ma, 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': chu, 'dia_chi': '',
+            'ghi_chu': '', 'canh_bao': '', 'vn2000': [(x0, 0), (x0 + 10, 0), (x0 + 10, 10), (x0, 10)],
+            'wgs84': [(106.1 + x0 / 1e4, 21.2), (106.1 + (x0 + 10) / 1e4, 21.2), (106.1 + (x0 + 10) / 1e4, 21.3)],
+            'tam': (106.1 + (x0 + 5) / 1e4, 21.23)}
+
+
+def _ghi_to(cfg, ma_bo, so, thua, nguon=None):
+    tm = cfg.thu_muc_bo_ban_do(ma_bo)
+    tm['JSON'].mkdir(parents=True, exist_ok=True)
+    tj = {'to': so, 'nguon': nguon or f'DC{so}.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'level_ranh': '10', 'loi': '', 'to_ung_vien': [so],
+          'thong_ke': {'so_da_giac': len(thua)}, 'thua': thua}
+    (tm['JSON'] / f'{so}.json').write_text(json.dumps(tj), encoding='utf-8')
+    return tm
+
+
+@pytest.fixture
+def hai_bo(dia_ban_tam):
+    """Địa bàn t/p: hai bộ (Trước quy hoạch, Sau quy hoạch = bộ chính), tờ 81 ở cả hai bộ, tờ 82 chỉ ở bộ trước; Bước 1 phiên p1 (chưa gắn
+    TDP): 81_1 có chủ, 81_2 chưa có chủ, 81_3 đất khác không tên."""
+    cfg = dia_ban_tam
+    BD.tao_bo('Trước quy hoạch')
+    BD.tao_bo('Sau quy hoạch')
+    _ghi_to(cfg, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(cfg, 'truoc_quy_hoach', 81, [_thua(1, 0, 'CLN'), _thua(2, 20, chu='')])
+    _ghi_to(cfg, 'truoc_quy_hoach', 82, [_thua(1, 0)])
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], '', [('81_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('81_2', 'NN - Chưa có chủ', ''),
+                                                             ('81_3', 'Đất khác', '')])
+    return cfg
+
+
+@pytest.fixture
+def xep(monkeypatch):
+    """Không chạy luồng ghi nền thật: ghi lại các lần xếp ghi."""
+    goi = []
+    monkeypatch.setattr(QC, 'xep_ghi', lambda path, nk, tdp='': goi.append((str(path), str(nk), tdp)))
+    return goi
+
+
+def _goi_start(dv, monkeypatch):
+    goi = []
+    monkeypatch.setattr(dv.viec.runner, 'start', lambda nhan, script, args, extra_env=None: goi.append((nhan, script, list(args), extra_env)))
+    return goi
+
+
+def _dong_nk(cfg):
+    return QC.doc_nhat_ky(cfg.BAN_DO_NHAT_KY)
+
+
+def _viec_doc_gia(dv, kich_ban, du_lieu, giay=20):
+    from api.routers.ban_do import LOAI_DOC, NHAN_DOC
+    return dv.viec.chay(LOAI_DOC, NHAN_DOC, kich_ban('doc.py', f'import time\ntime.sleep({giay})\n'), [], dia_ban='t/p', du_lieu=du_lieu)
+
+
+# ------------------------------------------------------------------------------------------------ tổng quan, tờ
+def test_chua_co_bo(dia_ban_tam, may):
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['bo']['ds'] == [] and d['to'] == [] and d['phang'] is None and d['che_do'] == 'may'
+    assert d['goi_y_bo'] == {'ten': 'Trước quy hoạch', 'mau': config.BAN_DO_BO_MAU[0]}
+
+
+def test_tong_quan_nhan_to_hai_bo(hai_bo, may):
+    """D.56: ô Tờ = hợp tờ mọi bộ, tăng dần; nhãn (cả 2 bộ) / (chỉ <bộ>)."""
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['bo']['chinh'] == 'sau_quy_hoach' and [b['so_to'] for b in d['bo']['ds']] == [2, 1]
+    assert [(t['to'], t['nhan']) for t in d['to']] == [('81', '81 (cả 2 bộ)'), ('82', '82 (chỉ Trước quy hoạch)')]
+    assert d['co_buoc_1'] and d['tdp'] == '' and d['dang_doc'] is None
+
+
+def test_to_hai_bo_ghep_va_trang_thai(hai_bo, may):
+    """D.57, D.59, D.66: lớp chính có trạng thái theo Bước 1, lớp phụ ghép theo số thửa ở máy chủ; tờ chỉ ở bộ phụ vẫn mở được."""
+    d = may.get(f'{URL}/to', params={'so_to': '81', 'bo_phu': 'truoc_quy_hoach'}).json()
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in d['chinh']['features']}
+    assert p['81_1']['trang_thai'] == 'Có chủ' and p['81_2']['trang_thai'] == 'Chưa có chủ' and p['81_3']['trang_thai'] == 'Khác'
+    assert p['81_1']['doi_ung']['cach'] == 'so' and 'loại đất' in p['81_1']['khac'] and p['81_3']['doi_ung'] is None
+    assert d['bo']['phu']['ma'] == 'truoc_quy_hoach' and len(d['phu']['features']) == 2 and d['khung'] and not d['loi']
+    assert list(d['mau_trang_thai']) == list(BD.TRANG_THAI)
+    d = may.get(f'{URL}/to', params={'so_to': '82', 'bo_phu': 'truoc_quy_hoach'}).json()
+    assert d['chinh']['features'] == [] and len(d['phu']['features']) == 1 and not d['co_o_chinh']
+    d = may.get(f'{URL}/to', params={'so_to': '82'}).json()              # Không so sánh: không có lớp phụ
+    assert d['bo']['phu'] is None
+
+
+@pytest.mark.parametrize('tham', [{'so_to': '99'}, {'so_to': '../81'}, {'so_to': '81', 'bo_phu': '..'},
+                                  {'so_to': '81', 'bo_phu': 'sau_quy_hoach'}])
+def test_to_dinh_danh_sai_422(hai_bo, may, tham):
+    r = may.get(f'{URL}/to', params=tham)
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+
+
+def test_to_json_hong_cau_loi(hai_bo, may):
+    """D.47: JSON tờ hỏng → câu lỗi theo chế độ, tờ khác vẫn mở, không traceback."""
+    (hai_bo.thu_muc_bo_ban_do('sau_quy_hoach')['JSON'] / '81.json').write_text('{"cụt', encoding='utf-8')
+    d = may.get(f'{URL}/to', params={'so_to': '81'}).json()
+    assert d['loi'][0].startswith('Tờ 81 (Sau quy hoạch): không đọc được 81.json (') and 'Đọc lại' in d['loi'][0]
+    assert 'Error' not in d['loi'][0] and may.get(f'{URL}/to', params={'so_to': '82'}).status_code == 200
+
+
+def test_nhat_ky_hong_tab_ban_do_dung_tab_quan_ly_van_dung(hai_bo, may):
+    """D.46."""
+    hai_bo.BAN_DO_NHAT_KY.parent.mkdir(parents=True, exist_ok=True)
+    wb = openpyxl.Workbook()
+    wb.active.title = 'KHAC'
+    wb.save(hai_bo.BAN_DO_NHAT_KY)
+    r = may.get(f'{URL}/to', params={'so_to': '81'})
+    assert r.status_code == 422 and r.json()['loi'].startswith('Không đọc được nhật ký quy chủ') and 'NHAT KY' in r.json()['loi']
+    assert may.get(f'{URL}/bo/file', params={'ma': 'sau_quy_hoach'}).status_code == 200
+
+
+def test_get_khong_ghi_gi(hai_bo, may):
+    """D.6: mở thẻ, đổi thửa, tải lại — không ghi gì."""
+    for u, p in (('tong-quan', {}), ('to', {'so_to': '81'}), ('thua', {'so_to': '81', 'ma': '81_2'}), ('can-quy-chu', {}),
+                 ('bo/file', {'ma': 'sau_quy_hoach'}), ('doc', {})):
+        assert may.get(f'{URL}/{u}', params=p).status_code == 200, u
+    assert not hai_bo.BAN_DO_NHAT_KY.exists()
+
+
+# ------------------------------------------------------------------------------------------------ quy chủ (máy)
+def test_quy_chu_may_ghi_nhat_ky_va_xep_ghi(hai_bo, may, xep):
+    """D.7–D.10, D.60, D.78–D.79: thẻ điền sẵn cột Tên chủ / Ghi chú; chỉ ô đổi thêm đúng một dòng nhật ký (Cũ = lúc mở thẻ) rồi xếp ghi
+    nền file phân loại của phiên; phản hồi vá thửa (đã cập nhật, tên chủ mới) mà không đổi màu trạng thái."""
+    the = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()
+    assert the['o'] == {'chu': '', 'ghi_chu': ''} and the['phien'] == 'p1' and the['sheet'] == 'NN - Chưa có chủ' and not the['ly_do']
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': ' Người Giả  ', 'ghi_chu': ''}, 'goc': the['o']})
+    d = r.json()
+    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_2 — đang ghi vào file phân loại' and d['da_luu'] == ['Chủ sử dụng xác minh']
+    dong = _dong_nk(hai_bo)
+    assert [(x['Mã tờ-thửa'], x['Cột'], x['Cũ'], x['Mới'], x['Phiên']) for x in dong] == [('81_2', 'Tên chủ', '', 'Người Giả', 'p1')]
+    assert xep == [(str(BD.duong_dan_gd1('p1')), str(hai_bo.BAN_DO_NHAT_KY), '')]
+    assert d['the']['o']['chu'] == 'Người Giả' and d['the']['sua_luc']
+    assert d['thua']['da_cap_nhat'] and d['thua']['chu'] == 'Người Giả' and d['thua']['trang_thai'] == 'Chưa có chủ'
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Người Giả'}, 'goc': d['the']['o']})
+    assert r.json()['da_luu'] == [] and len(_dong_nk(hai_bo)) == 1                        # không đổi: không ghi
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'ghi_chu': '=> hẹn lại'}, 'goc': d['the']['o']})
+    assert r.status_code == 200 and _dong_nk(hai_bo)[-1]['Mới'] == '=> hẹn lại'           # D.16: '=' là chữ
+    assert openpyxl.load_workbook(hai_bo.BAN_DO_NHAT_KY)[QC.SHEET].cell(3, 9).data_type == 's'
+
+
+def test_quy_chu_tab_khac_vua_sua_cung_o_409(hai_bo, may, may_khac, xep):
+    """D.7, D.12: tab A mở thẻ (ô trống), tab B lưu tên; A sửa CÙNG ô → 409 du_lieu_doi, không ghi; A sửa ô KHÁC thì vẫn lưu, không ghi
+    trả ô chủ về giá trị cũ."""
+    goc = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()['o']
+    assert may_khac.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Bên B'}, 'goc': goc}).status_code == 200
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Bên A', 'ghi_chu': ''}, 'goc': goc})
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and r.json()['xung_dot'][0]['hien_tai'] == 'Bên B'
+    assert r.json()['the']['o']['chu'] == 'Bên B' and len(_dong_nk(hai_bo)) == 1
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': '', 'ghi_chu': 'ghi A'}, 'goc': goc})
+    assert r.status_code == 200 and [x['Cột'] for x in _dong_nk(hai_bo)] == ['Tên chủ', 'Ghi chú']
+    assert r.json()['the']['o'] == {'chu': 'Bên B', 'ghi_chu': 'ghi A'}
+
+
+def test_quy_chu_hai_thua_hai_tab_lien_nhau(hai_bo, may, may_khac, xep):
+    """D.12: hai tab tự lưu hai thửa khác nhau: cả hai còn trong nhật ký."""
+    for m, ma in ((may, '81_2'), (may_khac, '81_3')):
+        goc = m.get(f'{URL}/thua', params={'so_to': '81', 'ma': ma}).json()['o']
+        assert m.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': ma, 'gia_tri': {'chu': f'Giả {ma}'}, 'goc': goc}).status_code == 200
+    assert sorted(x['Mã tờ-thửa'] for x in _dong_nk(hai_bo)) == ['81_2', '81_3']
+
+
+def test_quy_chu_tu_choi(hai_bo, may, may_khac, dv, xep):
+    """D.1, D.5, D.48, D.55: ngữ cảnh lệch → 409; thiếu header → 422; thửa / ô lạ → 422; thửa không có trong file phân loại → 422; đang
+    khóa → 423 — không dòng nhật ký nào."""
+    goc = {'chu': '', 'ghi_chu': ''}
+    _ghi_to(hai_bo, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu=''), _thua(9, 60)])   # 81_9 ngoài Bước 1
+    for than in ({'so_to': '81', 'ma': '81_99', 'gia_tri': {'chu': 'x'}, 'goc': goc},
+                 {'so_to': '../81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc},
+                 {'so_to': '81', 'ma': '81_2', 'gia_tri': {'Xác minh chủ': 'Đã xác minh'}, 'goc': goc}):
+        r = may.put(f'{URL}/quy-chu', json=than)
+        assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', than
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_9', 'gia_tri': {'chu': 'x'}, 'goc': goc})
+    assert r.status_code == 422 and r.json()['loi'].startswith('Thửa không có trong file phân loại Bước 1')
+    r = may.c.put(f'{URL}/quy-chu', headers={'X-GTDD': '1'}, json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc})
+    assert r.status_code == 422 and r.json()['truong'] == 'ngu_canh'
+    with dv.khoa.giu('ban_do:quy_chu:t/p'):
+        import api.routers.ban_do as R
+        R_cho = dv.khoa.giu
+        dv.khoa.giu = lambda ten, cau='', cho=0.0: R_cho(ten, cau, cho=0.1)
+        try:
+            r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc})
+        finally:
+            dv.khoa.giu = R_cho
+        assert r.status_code == 423 and r.json()['ma'] == 'dang_khoa' and R
+    hai_bo.tao_dia_ban('t', 'q', root=hai_bo.DATA_ROOT)
+    may.put('/api/dia-ban/dang-chon', json={'dia_ban': 't/q'})
+    r = may_khac.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc})
+    assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi'
+    assert not hai_bo.BAN_DO_NHAT_KY.exists() and xep == []
+
+
+def test_tdp_khac_khong_sua(hai_bo, may, xep, monkeypatch):
+    """D.48, D.82: thửa thuộc TDP khác TDP đang lọc → trạng thái TDP khác, tab Quy chủ chỉ có câu nhắc, PUT → 422."""
+    _phan_loai_gia(hai_bo.thu_muc_dot('p2')['PHAN_LOAI'], 'Tổ Hai', [('81_2', 'NN - Chưa có chủ', '')], luc='2026-10-28T10:00:00')
+    _phan_loai_gia(hai_bo.thu_muc_dot('p3')['PHAN_LOAI'], 'Tổ Ba', [('81_3', 'Đất khác', '')], luc='2026-10-28T11:00:00')
+    hai_bo.luu_tdp('t/p', 'Tổ Ba', root=hai_bo.DATA_ROOT)
+    may.lay_nc()
+    the = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()
+    assert the['trang_thai'] == 'TDP khác' and the['ly_do'] == 'tdp_khac'
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': the['o']})
+    assert r.status_code == 422 and 'Tổ Hai' in r.json()['loi'] and not hai_bo.BAN_DO_NHAT_KY.exists()
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['tdp'] == 'Tổ Ba' and d['to'][0]['nhan'] == '81 (cả 2 bộ) · 2 thửa Tổ Ba'      # 81_1 của phiên chưa gắn TDP vẫn trong phạm vi
+
+
+def test_can_quy_chu(hai_bo, may, xep):
+    """D.80–D.81: chỉ sheet Chưa có chủ / Đất khác không tên; còn / tổng; quy chủ trên bản đồ đánh dấu đã quy chủ (Đất khác vẫn còn)."""
+    d = may.get(f'{URL}/can-quy-chu').json()
+    assert (d['con'], d['tong']) == (2, 2) and [r['ma'] for r in d['ds']] == ['81_2', '81_3'] and d['co_buoc_1']
+    assert d['to_bo_chinh'] == ['81'] and d['to_co_ban_do'] == ['81', '82']
+    goc = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_3'}).json()['o']
+    may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_3', 'gia_tri': {'chu': 'Chủ Giả'}, 'goc': goc})
+    d = may.get(f'{URL}/can-quy-chu').json()
+    assert (d['con'], d['tong']) == (1, 2) and d['ds'][1] == {**d['ds'][1], 'da_quy_chu': True, 'chu': 'Chủ Giả'}
+
+
+# ------------------------------------------------------------------------------------------------ bộ bản đồ
+def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
+    """D.20–D.21, D.85–D.86."""
+    r = may.post(f'{URL}/bo', json={'ten': 'Trước quy hoạch', 'mau': '#e53935'})
+    assert r.status_code == 200 and r.json()['ma'] == 'truoc_quy_hoach' and r.json()['bo']['chinh'] == 'truoc_quy_hoach'
+    assert may.post(f'{URL}/bo', json={'ten': 'trước  QUY hoạch'}).json()['loi'] == 'Đã có bộ tên "trước QUY hoạch"'
+    assert may.post(f'{URL}/bo', json={'ten': '!!!'}).json()['loi'] == 'Tên bộ phải có ít nhất một chữ hoặc số'
+    assert may.post(f'{URL}/bo', json={'ten': 'Sao lưu'}).json()['ma'] == 'sao_luu_2'
+    assert may.post(f'{URL}/bo', json={'ten': 'X', 'mau': 'red'}).status_code == 422
+    d = may.post(f'{URL}/bo', json={'ten': 'Sau quy hoạch'}).json()
+    assert d['bo']['chinh'] == 'sau_quy_hoach'                                   # mã sau_quy_hoach tự thành bộ chính
+    assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': '  '}).status_code == 422
+    assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Sau Quy Hoạch'}).json()['loi'] == 'Đã có bộ tên "Sau Quy Hoạch"'
+    d = may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456'}).json()
+    assert {'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456', 'so_to': 0} in d['bo']['ds']
+    r = may.delete(f'{URL}/bo', json={'ma': 'sau_quy_hoach'})
+    assert r.status_code == 422 and r.json()['loi'] == 'Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa'
+    assert may.put(f'{URL}/bo-chinh', json={'ma': 'truoc_quy_hoach'}).json()['bo']['chinh'] == 'truoc_quy_hoach'
+    for u, m in (('bo', 'put'), ('bo-chinh', 'put'), ('bo', 'delete')):
+        r = getattr(may, m)(f'{URL}/{u}', json={'ma': '../x'})
+        assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', u
+
+
+def test_bo_bo_doi_dgn_sang_cu(hai_bo, may):
+    """D.19: .dgn dời nguyên sang dau_vao/ban_do/_cu_<giờ>/<bộ>/, chỉ xóa thư mục tờ đã đọc."""
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    tm['DGN'].mkdir(parents=True, exist_ok=True)
+    (tm['DGN'] / 'DC82.dgn').write_bytes(b'gia')
+    r = may.delete(f'{URL}/bo', json={'ma': 'truoc_quy_hoach'})
+    assert r.status_code == 200 and r.json()['chinh'] == 'sau_quy_hoach'
+    cu = list(hai_bo.INPUT_BAN_DO.glob('_cu_*/truoc_quy_hoach/DC82.dgn'))
+    assert len(cu) == 1 and cu[0].read_bytes() == b'gia' and not tm['JSON'].exists() and not tm['DGN'].exists()
+
+
+def test_t5_101_tab_cu_bo_bo_sau_khi_tab_khac_doi_dia_ban(hai_bo, may, may_khac):
+    """D.3 (lỗi thật T5-101): t/p và t/q cùng có bộ 'truoc_quy_hoach'; tab B đang xem t/p, tab A đổi sang t/q; B bấm Bỏ bộ → 409, bộ của
+    CẢ HAI địa bàn còn nguyên."""
+    cfg = hai_bo
+    cfg.tao_dia_ban('t', 'q', root=cfg.DATA_ROOT)
+    cfg.dat_dia_ban('t/q', root=cfg.DATA_ROOT, root_mau=cfg.PROJECT_ROOT)
+    BD.tao_bo('Trước quy hoạch')
+    _ghi_to(cfg, 'truoc_quy_hoach', 81, [_thua(1, 0)])
+    cfg.dat_dia_ban('t/p', root=cfg.DATA_ROOT, root_mau=cfg.PROJECT_ROOT, luu=True)
+    may.lay_nc()
+    may_khac.lay_nc()
+    assert may.put('/api/dia-ban/dang-chon', json={'dia_ban': 't/q'}).status_code == 200
+    for m, u, than in (('delete', 'bo', {'ma': 'truoc_quy_hoach'}), ('put', 'bo-chinh', {'ma': 'truoc_quy_hoach'}),
+                       ('post', 'bo', {'ten': 'Mới'}), ('delete', 'to-khong-ro-nguon', {'ma': 'truoc_quy_hoach', 'da_thay': 0}),
+                       ('post', 'doc', {'ma': 'truoc_quy_hoach', 'kieu': 'tat_ca'})):
+        r = getattr(may_khac, m)(f'{URL}/{u}', json=than)
+        assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi' and 'KHÔNG được thực hiện' in r.json()['loi'], u
+    for db in ('t/p', 't/q'):
+        d = config.duong_dan(cfg.DATA_ROOT, db)
+        assert (d['BAN_DO_DIR'] / 'truoc_quy_hoach' / '81.json').exists(), db
+        assert 'truoc_quy_hoach' in config.doc_bo_ban_do(d['BAN_DO_DIR'])['bo'], db
+        assert not list(d['INPUT_BAN_DO'].glob('_cu_*')) and 'moi' not in config.doc_bo_ban_do(d['BAN_DO_DIR'])['bo']
+
+
+def test_bo_cuc_phang_chuyen_vao_bo(dia_ban_tam, may, monkeypatch):
+    """D.33, D.44: dữ liệu phẳng → chỉ cảnh báo + Chuyển; file đổi chỗ vào truoc_quy_hoach."""
+    cfg = dia_ban_tam
+    cfg.BAN_DO_DIR.mkdir(parents=True)
+    (cfg.BAN_DO_DIR / '81.json').write_text(json.dumps({'to': 81, 'thua': [_thua(1, 0)]}), encoding='utf-8')
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['phang'] == {**d['phang'], 'so_to': 1, 'so_dgn': 0, 'ten_bo': 'Trước quy hoạch'} and 'bo' not in d
+    r = may.post(f'{URL}/chuyen-bo-phang')
+    assert r.status_code == 200 and r.json()['cau'] == 'Đã chuyển 0 .dgn, 1 tờ'
+    assert (cfg.BAN_DO_DIR / 'truoc_quy_hoach' / '81.json').exists() and may.get(f'{URL}/tong-quan').json()['phang'] is None
+
+
+# ------------------------------------------------------------------------------------------------ tải lên, đọc
+def _file(ten, nd=b'gia'):
+    return ('tep', (ten, nd, 'application/octet-stream'))
+
+
+def test_tai_len_luu_va_doc(hai_bo, may, dv, monkeypatch):
+    """D.23, D.26–D.29, D.87: chỉ .dgn, tên trần, cùng tên thay file cũ; đọc ngay vào bộ đang chọn, --to khi đúng một file có Số tờ, không
+    kèm --ghi-de --doc-lai; GTDD_DIA_BAN = địa bàn lúc bấm."""
+    goi = _goi_start(dv, monkeypatch)
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    r = may.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach', 'so_to': '85'}, files=[_file('..\\..\\DC85-4.dgn'), _file('anh.png')])
+    d = r.json()
+    assert r.status_code == 200 and d['da_luu'] == ['DC85-4.dgn'] and d['da_chay_doc'] and d['dung_so_to']
+    assert d['loi'] == 'Không tải lên: anh.png — chỉ nhận file .dgn' and (tm['DGN'] / 'DC85-4.dgn').read_bytes() == b'gia'
+    assert not (hai_bo.INPUT_BAN_DO / 'DC85-4.dgn').exists() and not list(hai_bo.DATA_ROOT.glob('**/anh.png'))
+    nhan, script, args, env = goi[0]
+    assert (nhan, script) == ('Đọc bản đồ', 'xuat_ban_do.py') and env['GTDD_DIA_BAN'] == 't/p' and env['GTDD_DATA_ROOT'] == str(hai_bo.DATA_ROOT)
+    assert args == ['--bo', 'truoc_quy_hoach', '--dgn', str(tm['DGN'] / 'DC85-4.dgn'), '--to', '85']
+    goi.clear()
+    may.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach', 'so_to': '85'}, files=[_file('a1.dgn', b'moi'), _file('DC85-4.dgn', b'moi')])
+    assert '--to' not in goi[0][2] and '--ghi-de' not in goi[0][2] and (tm['DGN'] / 'DC85-4.dgn').read_bytes() == b'moi'
+
+
+def test_tai_len_tu_choi_khong_luu(hai_bo, may, may_khac, dv, kich_ban, monkeypatch):
+    """D.4, D.25, D.36, D.40: runner bận / ngữ cảnh lệch / Số tờ chữ → không lưu file; máy không đọc được → chỉ lưu, báo lý do."""
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    r = may.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach', 'so_to': 'tờ 5'}, files=[_file('DC5.dgn')])
+    assert r.status_code == 422 and r.json()['truong'] == 'so_to'
+    r = may.post(f'{URL}/tai-len', data={'ma': '..', 'so_to': ''}, files=[_file('DC5.dgn')])
+    assert r.status_code == 422
+    dv.viec.chay('thu', 'Bước 1', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        r = may.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach'}, files=[_file('DC5.dgn')])
+        assert r.status_code == 423 and r.json()['loi'] == 'Đang chạy "Bước 1", chờ xong hoặc bấm ⏹ Dừng rồi chọn file lại.'
+    finally:
+        dv.viec.runner.stop()
+    hai_bo.tao_dia_ban('t', 'q', root=hai_bo.DATA_ROOT)
+    may.put('/api/dia-ban/dang-chon', json={'dia_ban': 't/q'})
+    r = may_khac.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach'}, files=[_file('DC5.dgn')])
+    assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi'
+    assert not list(hai_bo.DATA_ROOT.glob('**/DC5.dgn'))
+    may.put('/api/dia-ban/dang-chon', json={'dia_ban': 't/p'})
+    from ban_do import doc_dgn
+    monkeypatch.setattr(doc_dgn, 'co_the_doc', lambda: (False, doc_dgn.KHONG_WINDOWS))
+    goi = _goi_start(dv, monkeypatch)
+    d = may.post(f'{URL}/tai-len', data={'ma': 'truoc_quy_hoach'}, files=[_file('DC5.dgn')]).json()
+    assert d['tin'] == f'Đã lưu 1 file .dgn vào bộ "Trước quy hoạch" — chưa đọc: {doc_dgn.KHONG_WINDOWS}.' and not goi
+    r = may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'tat_ca'})
+    assert r.status_code == 409 and r.json()['ma'] == 'khong_doc_duoc'
+
+
+def test_doc_ba_kieu(hai_bo, may, dv, monkeypatch):
+    """D.26, D.28, D.41, D.89: ba nút Đọc luôn --ghi-de --doc-lai; --to chỉ khi chọn đúng một file không phải file tổng."""
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    tm['DGN'].mkdir(parents=True, exist_ok=True)
+    for ten in ('DC81.dgn', 'DC82.dgn', 'tong.dgn'):
+        (tm['DGN'] / ten).write_bytes(b'gia')
+    _ghi_to(hai_bo, 'truoc_quy_hoach', 90, [_thua(1, 0)], nguon='tong.dgn')
+    _ghi_to(hai_bo, 'truoc_quy_hoach', 91, [_thua(1, 0)], nguon='tong.dgn')
+    goi = _goi_start(dv, monkeypatch)
+    f = may.get(f'{URL}/bo/file', params={'ma': 'truoc_quy_hoach'}).json()
+    assert [x['ten'] for x in f['file']] == ['DC81.dgn', 'DC82.dgn', 'tong.dgn'] and f['khong_ro'] == []
+    assert f['file'][2]['to'] == '90, 91' and f['file'][2]['so_to'] == 2
+    r = may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'chon', 'ten': ['DC82.dgn'], 'so_to': '7'})
+    assert r.status_code == 202 and r.json()['dung_so_to'] and goi[-1][2][-4:] == ['--ghi-de', '--doc-lai', '--to', '7']
+    may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'chon', 'ten': ['tong.dgn'], 'so_to': '7'})
+    assert '--to' not in goi[-1][2]
+    may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'chon', 'ten': ['DC81.dgn', 'DC82.dgn'], 'so_to': '7'})
+    assert '--to' not in goi[-1][2]
+    may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'tat_ca'})
+    assert goi[-1][2] == ['--bo', 'truoc_quy_hoach', '--ghi-de', '--doc-lai']
+    for than in ({'ma': 'truoc_quy_hoach', 'kieu': 'chon', 'ten': ['..\\x.dgn']}, {'ma': 'truoc_quy_hoach', 'kieu': 'chon', 'ten': []},
+                 {'ma': 'truoc_quy_hoach', 'kieu': 'xoa'}, {'ma': 'raw', 'kieu': 'tat_ca'}):
+        assert may.post(f'{URL}/doc', json=than).status_code == 422, than
+
+
+def test_dang_doc_khoa_moi_lenh_doi(hai_bo, may, dv, kich_ban, monkeypatch):
+    """D.36–D.38: đang đọc (runner) → 423 cho tạo / sửa / bộ chính / bỏ bộ / tải lên / đọc / xóa tờ; đọc ngầm cũng khóa, không lộ PID;
+    runner bận việc khác: Đọc → 423 câu của runner, thêm bộ vẫn làm được."""
+    _viec_doc_gia(dv, kich_ban, {'bo': 'truoc_quy_hoach', 'file': None, 'to_du_kien': [], 'kho': False})
+    try:
+        for m, u, kw in (('post', 'bo', {'json': {'ten': 'Mới'}}), ('put', 'bo', {'json': {'ma': 'truoc_quy_hoach', 'ten': 'Mới'}}),
+                         ('put', 'bo-chinh', {'json': {'ma': 'truoc_quy_hoach'}}), ('delete', 'bo', {'json': {'ma': 'truoc_quy_hoach'}}),
+                         ('post', 'doc', {'json': {'ma': 'truoc_quy_hoach', 'kieu': 'tat_ca'}}),
+                         ('delete', 'to-khong-ro-nguon', {'json': {'ma': 'truoc_quy_hoach', 'da_thay': 0}}),
+                         ('post', 'tai-len', {'data': {'ma': 'truoc_quy_hoach'}, 'files': [_file('DC9.dgn')]})):
+            r = getattr(may, m)(f'{URL}/{u}', **kw)
+            assert r.status_code == 423 and r.json()['ma'] == 'dang_chay_viec' and r.json()['loi'].startswith('Đang đọc bản đồ'), u
+        assert may.get(f'{URL}/tong-quan').json()['dang_doc'] == 'runner'
+        d = may.get(f'{URL}/doc').json()
+        assert d['tinh_trang'] == 'dang_doc' and d['bo'] == 'truoc_quy_hoach' and d['ten_bo'] == 'Trước quy hoạch' and d['dai_pha']
+    finally:
+        dv.viec.runner.stop()
+    for _ in range(50):
+        if not dv.viec.dang_chay():
+            break
+        time.sleep(0.1)
+    xbn = paths.load_script('xuat_ban_do_ngam.py')
+    monkeypatch.setattr(xbn, 'dang_doc_ngam', lambda: (4242, 'x.log'))
+    r = may.post(f'{URL}/bo', json={'ten': 'Mới'})
+    assert r.status_code == 423 and 'đọc bản đồ ngầm' in r.json()['loi'] and '4242' not in r.text
+    assert may.get(f'{URL}/doc').json() == {'tinh_trang': 'ngam'}
+    monkeypatch.setattr(xbn, 'dang_doc_ngam', lambda: None)
+    (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['DGN'] / 'DC81.dgn').write_bytes(b'gia')
+    dv.viec.chay('thu', 'Bước 1', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        r = may.post(f'{URL}/doc', json={'ma': 'truoc_quy_hoach', 'kieu': 'tat_ca'})
+        assert r.status_code == 423 and r.json()['loi'] == 'Đang chạy: Bước 1. Dừng việc đó hoặc chờ xong.'
+        assert may.post(f'{URL}/bo', json={'ten': 'Mới'}).status_code == 200
+    finally:
+        dv.viec.runner.stop()
+
+
+def test_dung_doc_tat_microstation_bo_dang_doc_va_xoa_raw(hai_bo, may, dv, kich_ban, monkeypatch):
+    """D.30, D.32 (L7): ⏹ Dừng qua /api/viec/dung chung (tab khác / sau F5 vẫn đúng): tắt MicroStation theo PID trong thư mục của BỘ ĐANG
+    ĐỌC (không phải bộ chính), xóa raw của tờ dự kiến chưa có JSON, giữ raw của tờ đã đọc."""
+    from ban_do import doc_dgn
+    tat = []
+    monkeypatch.setattr(doc_dgn, 'tat_microstation_da_ghi', lambda d: tat.append(str(d)) or 0)
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    tm['RAW'].mkdir(parents=True, exist_ok=True)
+    for so in (81, 85):
+        (tm['RAW'] / f'{so}.raw.json').write_text('{}', encoding='utf-8')
+    _viec_doc_gia(dv, kich_ban, {'bo': 'truoc_quy_hoach', 'file': ['DC81.dgn', 'DC85.dgn'], 'to_du_kien': [[81], [85]], 'kho': False})
+    r = may.post('/api/viec/dung')
+    assert r.status_code == 200 and r.json()['da_dung'] and tat == [str(tm['JSON'])]
+    assert (tm['RAW'] / '81.raw.json').exists() and not (tm['RAW'] / '85.raw.json').exists()
+    for _ in range(50):
+        if not dv.viec.dang_chay():
+            break
+        time.sleep(0.1)
+    d = may.get(f'{URL}/doc').json()
+    assert d['tinh_trang'] == 'xong' and d['cau'].startswith('Bộ "Trước quy hoạch" — Đã hủy') and d['muc'] == 'warning'
+
+
+def test_ket_qua_doc_tu_log(hai_bo, may, dv, kich_ban):
+    """D.90–D.93: kết quả từ hợp đồng dòng log; lỗi kèm cách xử lý; chi tiết tờ khi hơn một tờ; log gọn / đầy đủ."""
+    from api.routers.ban_do import LOAI_DOC, NHAN_DOC
+    ma = ('print("GIAI ĐOẠN 1/2: đọc")\nprint("[1/2] [DC81.dgn] tờ 81 (ứng viên 81)")\nprint("đã quét 10 phần tử")\n'
+          'print("GIAI ĐOẠN 2/2: dựng")\nprint("[1/2] tờ 81 (DC81.dgn): level \\"10\\", 5 thửa, 4 có số thửa, 1 cảnh báo")\n'
+          'print("[2/2] ✗ tờ 9 (le.dgn): không đoán được số tờ: tên file không có số tờ")\nprint("XONG: 1/2 tờ ghi vào ban_do, 1 lỗi")\n'
+          'raise SystemExit(1)\n')
+    dv.viec.chay(LOAI_DOC, NHAN_DOC, kich_ban('doc.py', ma), [], dia_ban='t/p',
+                 du_lieu={'bo': 'sau_quy_hoach', 'file': None, 'to_du_kien': [], 'kho': False})
+    for _ in range(100):
+        if not dv.viec.dang_chay():
+            break
+        time.sleep(0.1)
+    d = may.get(f'{URL}/doc').json()
+    assert d['tinh_trang'] == 'xong' and d['muc'] == 'warning' and d['cau'].startswith('Bộ "Sau quy hoạch" — Đọc xong 1/2 tờ: 5 thửa (4 có số)')
+    assert d['loi'][0]['ten'] == 'Tờ 9 (le.dgn)' and d['loi'][0]['goi_y'].startswith('đổi tên file') and d['chi_tiet'] == []
+    assert not any('đã quét' in x['chu'] for x in d['log'])
+    assert any('đã quét' in x['chu'] for x in may.get(f'{URL}/doc', params={'day_du': 1}).json()['log'])
+
+
+def test_xoa_to_khong_ro_nguon(hai_bo, may, dv):
+    """D.22 + Q11: tính lại lúc bấm; số tờ khác số đã thấy → 409, không xóa; xóa JSON + raw, không đụng .dgn; kho → 409."""
+    tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
+    tm['DGN'].mkdir(parents=True, exist_ok=True)
+    (tm['DGN'] / 'DC81.dgn').write_bytes(b'gia')
+    tm['RAW'].mkdir(parents=True, exist_ok=True)
+    (tm['RAW'] / '82.raw.json').write_text('{}', encoding='utf-8')
+    f = may.get(f'{URL}/bo/file', params={'ma': 'truoc_quy_hoach'}).json()
+    assert f['khong_ro'] == [{'to': '82', 'nguon': 'DC82.dgn'}]
+    r = may.delete(f'{URL}/to-khong-ro-nguon', json={'ma': 'truoc_quy_hoach', 'da_thay': 2})
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and r.json()['so_moi'] == 1 and (tm['JSON'] / '82.json').exists()
+    r = may.delete(f'{URL}/to-khong-ro-nguon', json={'ma': 'truoc_quy_hoach', 'da_thay': 1})
+    assert r.json()['da_xoa'] == ['82'] and not (tm['JSON'] / '82.json').exists() and not (tm['RAW'] / '82.raw.json').exists()
+    assert (tm['JSON'] / '81.json').exists() and (tm['DGN'] / 'DC81.dgn').exists()
+
+
+def test_che_do_kho_khong_bo_bo_khong_xoa_to(hai_bo, may, dv, monkeypatch):
+    """D.43: chế độ kho không có Bỏ bộ / Xóa tờ không rõ nguồn / bố cục phẳng (máy chủ từ chối, không chạm file)."""
+    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
+    monkeypatch.setattr(dv.kho, 'can_dang_nhap', lambda: None)
+    monkeypatch.setattr(dv.kho, 'can_chia_se', lambda db: None)
+    for m, u, than in (('delete', 'bo', {'ma': 'truoc_quy_hoach'}), ('delete', 'to-khong-ro-nguon', {'ma': 'truoc_quy_hoach', 'da_thay': 0}),
+                       ('post', 'chuyen-bo-phang', None)):
+        r = getattr(may, m)(f'{URL}/{u}', **({'json': than} if than else {}))
+        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', u
+    assert r.json()['loi'] == 'Chế độ kho không có bố cục phẳng.'
+    assert (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['JSON'] / '82.json').exists()
+
+
+# ------------------------------------------------------------------------------------------------ chế độ kho (Drive / Sheets giả)
+import test_giao_dien_kho  # noqa: E402
+from test_giao_dien_kho import kg  # noqa: E402,F401  (fixture: kho giả trên địa bàn t/p)
+
+
+def test_che_do_kho_xem_to_va_quy_chu_ky_vong(kg, may, dv, monkeypatch):
+    """D.13, D.14, D.52, D.79 [kho]: bộ / tờ đọc từ kho; tự lưu ghi CAP_NHAT_THUA kèm giá trị kỳ vọng — ô người khác vừa sửa KHÔNG bị đè,
+    phản hồi báo xung đột và nạp lại giá trị trên kho; xóa tên chủ của thửa 'Đã xác minh' bỏ luôn xác minh; Bỏ bộ → 409."""
+    from core import kho_ui
+    k, b = kg.k, kg.b
+    k.ghi_bytes('t/p/ban_do/sau_quy_hoach/81.json', json.dumps({'to': 81, 'nguon': 'DC81.dgn', 'loi': '', 'thua': [_thua(1, 0), _thua(2, 20)]}).encode())
+    k.ghi_bytes('t/p/ban_do/bo_ban_do.json', json.dumps({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau QH', 'mau': '#1e88e5'}}}).encode())
+    monkeypatch.setattr(BD, 'ket_noi_kho', lambda: kg.mo())
+    kho_ui.lam_moi()
+    may.lay_nc()
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['che_do'] == 'kho' and [t['to'] for t in d['to']] == ['81'] and d['bo']['chinh'] == 'sau_quy_hoach'
+    p = may.get(f'{URL}/to', params={'so_to': '81'}).json()['chinh']['features'][0]['properties']
+    assert p['trang_thai'] == 'Không có trong danh sách phân loại' and not p['da_cap_nhat']
+    the = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_1'}).json()
+    assert the['che_do'] == 'kho' and the['o'] == {'chu': '', 'ghi_chu': ''} and not the['ly_do']     # kho: thửa ngoài Bước 1 vẫn có ô
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_1', 'gia_tri': {'chu': 'Chủ Giả'}, 'goc': the['o'], 'ban_ghi_goc': the['ban_ghi']})
+    d = r.json()
+    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_1' and d['the']['o']['chu'] == 'Chủ Giả' and d['thua']['da_cap_nhat']
+    t = k.thong_tin(BD.cap_nhat_tren_kho('t/p'))
+    assert BD.nap_cap_nhat_kho(b, t.id)['81_1']['Chủ sử dụng xác minh'] == 'Chủ Giả'
+    ky = d['the']
+    k2, b2 = kg.mo('MAY_B', test_giao_dien_kho.BINH)               # máy khác sửa cùng ô
+    BD.luu_cap_nhat_kho(k2, b2, 't/p', '81_1', 81, 1, {**{c: '' for c in BD.CAP_NHAT_SUA}, 'Chủ sử dụng xác minh': 'Người Khác'},
+                        BD.nap_cap_nhat_kho(b2, t.id)['81_1'])
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_1', 'gia_tri': {'chu': 'Bên Này'}, 'goc': ky['o'], 'ban_ghi_goc': ky['ban_ghi']})
+    d = r.json()
+    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_1 (có ô không lưu — xem cảnh báo)' and d['xung_dot']
+    assert d['xung_dot'][0]['cot'] == 'Chủ sử dụng xác minh' and d['the']['o']['chu'] == 'Người Khác'
+    assert BD.nap_cap_nhat_kho(b, t.id)['81_1']['Chủ sử dụng xác minh'] == 'Người Khác'
+    r = may.delete(f'{URL}/bo', json={'ma': 'sau_quy_hoach'})
+    assert r.status_code == 409 and r.json()['loi'] == 'Xóa bộ trên kho: nhờ quản trị (Drive).'
