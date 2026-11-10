@@ -62,6 +62,7 @@ def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_th
     @asynccontextmanager
     async def lifespan(app):
         yield
+        dv.noi_bo.dung_het()                   # việc nền trong tiến trình (hàng đợi OCR, đọc mã): dừng trước khi tắt
         # tắt máy chủ: dừng việc đang chạy cùng cây tiến trình con (runner còn atexit) — 02 D.20
         if runner.is_running():
             runner.stop()

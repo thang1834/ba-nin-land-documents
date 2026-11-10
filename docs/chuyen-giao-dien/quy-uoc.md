@@ -57,7 +57,7 @@ Bản sao tạm: chép thư mục `data\` của máy thật (chỉ địa bàn c
 python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\GTDD_THU\goc
 ```
 
-`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
+`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. `--data-root` khác thư mục dự án mà chưa đặt `GTDD_MAY_CHU_CONG` → máy chủ đặt biến này 8530: nút Mở nhận hồ sơ của bản thử khởi động máy chủ tiếp nhận riêng ở 8530 trên bản sao, không đụng máy chủ tiếp nhận thật ở 8510 (cầu còn so dấu `goc` trong `/api/suc-khoe` — khác thư mục dữ liệu → 409 `may_chu_khac_goc`, không ghi). Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
 
 ### 2.3 Sửa giao diện có nạp nóng
 
@@ -181,6 +181,7 @@ Quy tắc:
 | Ngữ cảnh lệch | 409 | `ngu_canh_doi` (+ `loai`: `dia_ban` / `tdp`, `ngu_canh`: ngữ cảnh mới) |
 | Dữ liệu đã đổi (phiên bản cũ, xung đột ô) | 409 | `du_lieu_doi` (+ xung đột) |
 | Trang chỉ chạy ở chế độ máy / chỉ chế độ kho | 409 | `chi_che_do_may` / `chi_che_do_kho` |
+| Máy chủ tiếp nhận ở cổng đã đặt thuộc thư mục dữ liệu khác / theo địa bàn khác | 409 | `may_chu_khac_goc` / `lech_dia_ban` |
 | Đã có (tab khác vừa tạo) | 409 | `da_co` — SPA coi như xong |
 | Thân quá lớn | 413 | `qua_lon` |
 | Đang chạy việc / đang khóa / file đang mở | **423** | `dang_chay_viec` / `dang_khoa` / `file_dang_mo` |
@@ -247,6 +248,10 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `BangChiDoc` (sắp xếp, tải CSV, cao tối đa) | C3 dựng `EditableGrid`, `Paginator` riêng |
 | **Chart** = `BieuDo.vue` + `bieu-do.ts` (C5) | UChart (Nuxt UI 4.12) + `@tanstack/charts` 1.5.0 ghim chính xác; mọi kiểu đi qua prop `definition`: `kieu="cot-ngang"` (barX + stack — UChart tự không có), `"cot-doc"`, `"duong"` (+ `thoi-gian`: trục ngày ISO, nhãn dd/mm). Dữ liệu `{truc_nhom, truc_so, thu_tu, loai, mau, dong: [{nhom, loai, so}]}` — máy chủ xếp thứ tự (trục theo `thu_tu`, không xếp chữ cái) và tô màu; chú giải HTML dưới biểu đồ. Không cần Chart.js |
 | **SafeMarkdown** = `SafeMarkdown.vue` + `safe-markdown.ts` (C5) | markdown-it 15.0.3: GFM (bảng bọc khung cuộn ngang, khối mã, danh sách), `html: false` (chữ `<…>` hiện nguyên), URL trần thành liên kết (tab mới), không ảnh, liên kết `[chữ](url_cũ)` chuyển trang bằng router. Chỉ cho nội dung của ứng dụng; dữ liệu người dùng vẫn `{{ }}` |
+| **PrintFrame** = `PrintFrame.vue` (C5) | Khung `srcdoc` nguyên HTML máy chủ dựng (không ghép chuỗi), `sandbox="allow-scripts allow-same-origin allow-modals"`, tự đo chiều cao; `inKhung()` chờ khung nạp xong đúng HTML hiện tại rồi `print()`. Tải file từ thân POST: `api.taiFilePost(url, than, tên)` (`src/api/client.ts`) |
+| **Ô chọn gõ-lọc** = `OChon.vue` + `chu.ts` (`khongDau`) (C5) | Mục trống "—" đầu, gõ không dấu để lọc, mục khớp đầu tô sẵn, Enter chọn (không tạo giá trị mới), ↑ ↓, Esc, một điểm dừng Tab; prop `khac` thêm mục "Khác — gõ tay…". Rà soát OCR có thể dùng lại |
+| **LocalTaskService** = `ui/api/viec_noi_bo.py`, `dv.noi_bo` (C5) | `dv.noi_bo.chay(loai, nhan, khoa, ham, du_lieu)` chạy `ham(tv)` ở luồng riêng; cùng `khoa` đang chạy → 423 `dang_khoa`; `tv.cap_nhat(i, n, cau, **ket_qua)`, `tv.kiem_dung()` ném `Dung` (không phải OSError), `tv.cho(giay)`; `dung(id)`, `can_ranh(khoa)`, `lay(khoa)` → `to_dict()`. Máy chủ tắt thì `dung_het()`. Lỗi thành câu `thong_bao.cau_loi` |
+| **TiepNhanBridge** = `ui/api/cau_tiep_nhan.py`, `dv.tiep_nhan` (C5) | Gọi hộ máy chủ tiếp nhận: `goi` (từ chối kết nối → `MayChuTat`; không trả lời → `MayChuBan` → 503 `may_chu_ban`), `suc_khoe`, `quan_tri`, `sua_ma` / `chuyen` (ghi thẳng chỉ khi tắt hẳn, KhoTam dùng chung + khóa vùng chờ), `bat_dau_nhan`. Cổng `GTDD_MAY_CHU_CONG` — máy chủ thử đặt cổng khác 8510 (`may_chu_giao_dien.py --data-root <bản sao>` tự đặt 8530). So `goc` của `/api/suc-khoe` với gốc dữ liệu của mình: khác → 409 `may_chu_khac_goc`, không ghi / không khởi động. `sua_ma(…, rev=)` → 409 `du_lieu_doi` khi hồ sơ đã đổi |
 | `EditableGrid` (`src/components/chung/EditableGrid.vue` — C3): UTable cuộn ảo, sửa theo khóa dòng (`khoa-dong`), cột `sua` / `luaChon` (ô chọn cho để trống) / `anSan` / `ghim` / `rieng` (ô do trang vẽ qua slot `#o-<khóa cột>`), menu ẩn / hiện cột nhớ ở `nho-cot`; phát `sua(khoa, cot, moi, dong)` | Đệm do trang giữ bằng `dem-sua.ts` (`datO`, `giaTriO`, `daSua`, `dongPhu`, `thanGui`): gốc là giá trị lúc LẦN ĐẦU sửa ô, sửa về gốc thì rời đệm; gửi máy chủ `{khóa: {cột: {goc, moi}}}` và máy chủ so `goc` trong khóa ghi |
 | Máy chủ `ui/api/nho_dem.py` (C3): `lay`, `dat(…, bo_tien_to, giu)`, `bo`, `lay_hoac_tao` — truy cập `DichVu.nho` có khóa của app | Handler `def` chạy song song trong nhóm luồng: không duyệt / đọc lại `dv.nho` trần; việc nặng làm ngoài khóa, trả biến cục bộ |
 | `Paginator` (C3): Trang đầu / trước / ô `Trang p / n` / sau / cuối (chỉ khi hơn một trang) + câu số dòng do máy chủ dựng | Phân trang ở máy chủ (trang vượt → trang cuối) |
@@ -345,7 +350,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 - **C2:** `UploadService` + Uploader, `index.vue` (Chạy bước Excel ở `/`), gom log theo hồ sơ.
 - **C3:** `EditableGrid`, `ImageService`, ghi sổ nền (`so_nen` — phiên A đang sửa lõi), khóa theo phiên.
 - **C4:** Leaflet, móc dừng Đọc bản đồ (`dang_ky_dung('doc_ban_do', …)`), đọc ngầm ngoài runner.
-- **C5:** `SafeMarkdown` đầy đủ (GFM), Chart, `LocalTaskService`, `TiepNhanBridge`.
+- **C5:** xong (Chart, SafeMarkdown, PrintFrame, OChon, LocalTaskService, TiepNhanBridge — mục 6). Còn lại cho đợt 3: gói chỉ Đổi tên (`--chi-doi-ten`) vẫn Streamlit (Q7); nội dung `ui/core/huong_dan.py` mô tả giao diện Streamlit cần rà lại khi chuyển hẳn.
 - **Đợt 3:** nạp lại F5 (vỏ ASGI dựng lại app), `.bat` / khay chạy uvicorn ở 8501, `dong_goi.py` ba bản, gỡ Streamlit.
 
 ---

@@ -1,7 +1,7 @@
 // Bộ dựng Markdown an toàn (SafeMarkdown — 10-tong-hop mục 3): GFM của markdown-it (bảng, khối mã, mã trong dòng, danh sách, gạch
 // ngang), TẮT HTML thô (chữ giữ chỗ `<Mã hồ sơ>` hiện nguyên như Streamlit — 07 D.88), tự nhận URL trần (không nuốt `**` / `)` — 07
 // B.30), không ảnh (không tải gì từ mạng). Liên kết: url cũ của trang (`ra_soat_ocr`, `/so_theo_doi`) → chuyển trang trong ứng dụng;
-// http(s) → mở tab mới; còn lại (javascript:, data:, file:…) bị markdown-it bỏ (validateLink).
+// http(s) → mở tab mới; còn lại (mailto:, //host, javascript:, data:, file:…) thành chữ thường (validateLink, linkify).
 // Chỉ dùng cho NỘI DUNG CỦA ỨNG DỤNG (Hỏi đáp, hướng dẫn, câu do máy chủ dựng). Dữ liệu người dùng / thành viên ghi trên kho hiện bằng
 // {{ }} — không qua đây (07 B.4).
 import MarkdownIt from 'markdown-it'
@@ -9,8 +9,11 @@ import MarkdownIt from 'markdown-it'
 const md = new MarkdownIt('default', { html: false, linkify: true, typographer: false, breaks: false })
 md.disable(['image'])
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false })
+md.linkify.add('mailto:', null).add('//', null)            // tự nhận liên kết: chỉ http / https
 
 const NOI_BO = /^\/?[a-z0-9_]+(\/[a-z0-9_]*)*$/
+// Liên kết nào cũng chỉ nhận http(s)://… hoặc url cũ của trang; mailto:, //host, javascript:, data:, file: … thành chữ thường
+md.validateLink = (url: string) => /^https?:\/\//i.test(url) || NOI_BO.test(url)
 
 const goc = md.renderer.rules.link_open ?? ((t, i, o, _e, s) => s.renderToken(t, i, o))
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {

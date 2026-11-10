@@ -149,6 +149,7 @@ ui/
                             #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự, dòng log gắn mã hồ sơ, bước / đơn vị của việc),
                             #   kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py, nho_dem.py (DichVu.nho an toàn luồng: lay / dat / bo / lay_hoac_tao),
+                            #   viec_noi_bo.py (LocalTaskService: việc nền trong tiến trình có Dừng), cau_tiep_nhan.py (TiepNhanBridge: gọi hộ máy chủ tiếp nhận, ghi thẳng chỉ khi nó tắt hẳn)
                             #   tai_len.py (UploadService: multipart tep + duong_dan, ≤ 1 GB / 400 file mỗi yêu cầu, lọc đuôi, kho ≥ 95 % → 507), chay_buoc.py (phần chung
                             #   hai trang Chạy bước: dựng tham số cho commands.build_argv, kiểm lệnh, chạy, kết quả việc gần nhất, mở thư mục / tải về), anh_ho_so.py
                             #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao)
@@ -156,7 +157,7 @@ ui/
                             #   Danh sách thôn; nhắc Đọc bản đồ xong)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
                             #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
                             #   chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG)  ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ)
-                            #   ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  bao_cao_ngay.py (trang mẫu)
+                            #   ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)  bao_cao_ngay.py (trang mẫu)
                             #   quan_tri_kho.py (không vào gói phát hành)
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit);
                             #   bản đồ: Leaflet 1.9.4 — src/components/chung/MapView.vue + ban-do/ban-do-leaflet.ts, TheThua.vue; src/components/ban_do/

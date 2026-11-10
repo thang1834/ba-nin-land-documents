@@ -200,3 +200,35 @@ def test_chua_chon_dia_ban(dia_ban_tam, may):
     for u in ('dia-ban', 'tong-quan', 'theo-thoi-gian'):
         r = may.c.get(f'{URL}/{u}')
         assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban', u                       # D.34
+
+
+def test_loi_la_cua_mot_dia_ban_va_moc_la_dang(gia, may, dia_ban_tam, monkeypatch):
+    """Soát #142: lỗi ngoài bộ LOI (AttributeError từ file lạ) của một địa bàn → cảnh báo riêng, không 500; mốc có "tong" sai kiểu →
+    loi_moc, biểu đồ sự kiện vẫn có."""
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    goc = TD.tinh
+
+    def tinh(db, root=None):
+        if db == 'bac_ninh/cam_ly':
+            raise AttributeError("'list' object has no attribute 'get'")
+        return goc(db, root)
+    monkeypatch.setattr(TD, 'tinh', tinh)
+    r = may.get(f'{URL}/tong-quan')
+    assert r.status_code == 200 and [l['dia_ban'] for l in r.json()['loi']] == ['bac_ninh/cam_ly']
+    assert 'AttributeError' not in r.json()['loi'][0]['cau']
+    tm = TD.thu_muc_moc(gia)
+    tm.mkdir(parents=True, exist_ok=True)
+    (tm / 'moc_2026-11-01.json').write_text('{"luc": "x", "tong": [1, 2]}', encoding='utf-8')
+    d = may.get(f'{URL}/theo-thoi-gian').json()
+    assert d['loi_moc'].startswith('Không đọc được mốc chụp') and d['su_kien'] and d['so_moc'] == 0
+
+
+def test_lam_moi_dai_va_get_khong_ghi_gi(gia, may, dia_ban_tam):
+    """Soát #142: lam_moi > 40 ký tự → 422; GET dia-ban / tong-quan / theo-thoi-gian không tạo file nào."""
+    assert may.get(f'{URL}/dia-ban', params={'lam_moi': 'x' * 41}).status_code == 422
+    goc = dia_ban_tam.DATA_ROOT
+    truoc = sorted(str(p) for p in goc.rglob('*'))
+    for u in ('dia-ban', 'tong-quan', 'theo-thoi-gian'):
+        assert may.get(f'{URL}/{u}').status_code == 200, u
+    assert sorted(str(p) for p in goc.rglob('*')) == truoc
