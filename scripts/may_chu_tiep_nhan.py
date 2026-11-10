@@ -51,7 +51,7 @@ def main(argv=None):
     args = tham_so(argv)
     kiem_moi_truong()
     if args.dia_ban:
-        config.dat_dia_ban(args.dia_ban)
+        config.dat_dia_ban(args.dia_ban, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)   # giữ gốc data/ (GTDD_DATA_ROOT)
     from may_chu import mang
     from may_chu.ung_dung import tao_ung_dung
     import uvicorn
