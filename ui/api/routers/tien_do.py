@@ -23,6 +23,7 @@ from core import thong_bao, tien_trinh
 from core import tien_do as TD
 from fastapi import APIRouter, Depends, Query
 
+from api import nho_dem
 from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -218,11 +219,11 @@ def tinh(dv, db, lam_moi=''):
     đúng lượt bấm lam_moi này). Lỗi để người gọi bắt."""
     khoa = ('tien_do', str(dv.root), db)
     vet = TD.dau_vet(db, dv.root)
-    cu = dv.nho.get(khoa)
+    cu = nho_dem.lay(dv, khoa)                   # handler def chạy trong nhóm luồng: truy cập dv.nho qua khóa (nho_dem)
     if cu and cu[0] == vet and (not lam_moi or cu[1] == lam_moi):
         return cu[2]
-    kq = TD.tinh(db, dv.root)
-    dv.nho[khoa] = (vet, lam_moi, kq)
+    kq = TD.tinh(db, dv.root)                    # tính ngoài khóa
+    nho_dem.dat(dv, khoa, (vet, lam_moi, kq))
     return kq
 
 
