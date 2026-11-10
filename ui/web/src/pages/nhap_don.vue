@@ -24,8 +24,8 @@ interface DongThua { thua: string; to: string; dia_chi: string; dien_tich: strin
 const CHU_THICH = 'Gõ thông tin người kê khai và thửa đất — máy điền vào mẫu **đơn đăng ký đất đai** (ba mẫu Word của Bước 3) để in '
   + 'ngay, người dân chỉ còn ký. Ô bỏ trống in thành dòng chấm để viết tay. Ô chọn: gõ vài chữ để lọc rồi Enter; Tab sang ô kế.'
 const KHAC = 'Khác — gõ tay…'
-const CHI_NAM = 'Chỉ năm'
-const NGAY_THANG_NAM = 'Ngày tháng năm'
+const CHI_NAM: string = 'Chỉ năm'
+const NGAY_THANG_NAM: string = 'Ngày tháng năm'
 
 const cong = ref<LoiApi | null>(null)
 const md = ref<MacDinh | null>(null)
