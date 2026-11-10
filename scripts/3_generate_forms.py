@@ -103,8 +103,9 @@ def remaining_placeholders(doc):
     return found
 
 
-def create_land_table(doc, land_list, ngay, thang, nam):
-    """Tạo bảng danh sách thửa đất cho template nhiều thửa"""
+def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_chi=RGBColor(255, 0, 0)):
+    """Tạo bảng danh sách thửa đất cho template nhiều thửa. dia_danh: địa danh dòng ký cuối bảng (mặc định config.DIA_DANH_KY);
+    mau_dia_chi: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
     table_placeholder = None
     for para in doc.paragraphs:
         if '{{TABLE_DANH_SACH}}' in para.text:
@@ -150,11 +151,12 @@ def create_land_table(doc, land_list, ngay, thang, nam):
         cells[1].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[2].text = str(land['so_to'])
         cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
-        # Địa chỉ - màu đỏ
+        # Địa chỉ - màu đỏ (mau_dia_chi)
         p = cells[3].paragraphs[0]
         p.clear()
         run = p.add_run(str(land['dia_chi']))
-        run.font.color.rgb = RGBColor(255, 0, 0)
+        if mau_dia_chi is not None:
+            run.font.color.rgb = mau_dia_chi
         cells[4].text = str(land['dien_tich'])
         cells[4].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[5].text = str(land['loai_dat'])
@@ -167,7 +169,7 @@ def create_land_table(doc, land_list, ngay, thang, nam):
     merged_cell = footer_row.cells[0].merge(footer_row.cells[-1])
     p = merged_cell.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p.add_run(config.DIA_DANH_KY).italic = True
+    p.add_run(dia_danh or config.DIA_DANH_KY).italic = True
     p.add_run(', ngày ')
     p.add_run(str(ngay)).bold = True
     p.add_run(' tháng ')
