@@ -245,6 +245,10 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `JobPanel`, `LogView` (tô màu, lọc lỗi, bám đuôi, tải .txt), `ConfirmPopover` | C2 thêm gom log theo hồ sơ Bước 4 / ↳ dưới ⚠ (`logview.nhom_ho_so` trả cấu trúc), thanh i/N + ETA + pha kho |
 | `BangChiDoc` (sắp xếp, tải CSV, cao tối đa) | C3 dựng `EditableGrid`, `Paginator` riêng |
 | Máy chủ: `RanhGioi`, `BatLoi` + `LoiApi`, `NguCanh` + `nc_doc` / `nc_ghi`, `KhoaDocGhi`, `KhoaTheoTen`, `dinh_danh`, `JobService`, `KhoFacade` (trạng thái, cổng), `ConfigStore`, `DichVu.nho`, StartupChecks | Nạp lại F5 (đợt 3), ghi nền `so_nen` / quy chủ / tọa độ (C3, C4), UploadService (C2), LocalTaskService (C5), ImageService (C3) chưa có |
+| `MapView` (`src/components/chung/MapView.vue` + `ban-do/ban-do-leaflet.ts`, `ban-do.css`) — C4 | Leaflet 1.9.4 một tờ, hai lớp bộ chính / phụ, chú giải, ô tìm, lớp, nền, gạt so sánh, phím tắt, toàn màn hình (lớp `bdk-full` trên `<html>`; cột phải của trang đặt lớp `bdk-cot-phai`). Sự kiện `chon-thua`, `doi-to`, `full`; lệnh qua ref `timKhiMo`, `vaThua`, `datCot`, `thoatFull`. Hàm thuần `esc`, `tachToThua`, `dangGo`, `spaceCuaPhanTu` xuất ra để trang khác / test dùng |
+| `TheThua` (`src/components/chung/TheThua.vue`) — C4 | Thẻ thửa ba dạng + hai tab Thông tin / Quy chủ, tự lưu `PUT /api/ban-do/quy-chu` (409 `du_lieu_doi` mang `the` để nạp lại ô) |
+| `api.taiLen(url, FormData)` (`src/api/client.ts`) — C4 | POST multipart qua ApiClient (header ngữ cảnh, 409, chống bấm đúp) cho tới khi C2 dựng `UploadService` / Uploader; máy chủ nới giới hạn thân bằng `GIOI_HAN_THAN` của router |
+| Móc dừng `doc_ban_do` (`ui/api/routers/ban_do_quan_ly.py`) — C4 | `dv.viec.dang_ky_dung('doc_ban_do', …)` trong `khoi_tao`; dữ liệu việc mang `bo`, `file`, `to_du_kien`, `kho`, `dia_ban`. Trang khác nhận việc Đọc bản đồ theo nhãn `Đọc bản đồ` |
 
 Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
 

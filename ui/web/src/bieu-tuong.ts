@@ -36,6 +36,10 @@ export const BIEU_TUONG = {
   dong: 'material-symbols-light:close',
   dang_cho: 'material-symbols-light:progress-activity',
   mo_rong: 'material-symbols-light:expand-more',
+  folder_open: 'material-symbols-light:folder-open-outline',
+  touch_app: 'material-symbols-light:touch-app-outline',
+  hourglass_top: 'material-symbols-light:hourglass-top',
+  tai_len: 'material-symbols-light:upload',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
