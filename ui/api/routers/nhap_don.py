@@ -8,6 +8,8 @@ Phần thuần ui/core/don_dang_ky.py dùng lại nguyên (Bước 3 nạp theo 
   (SPA đặt lại các ô theo địa bàn mới và báo — Q9, ND-04), không bao giờ xem trước / tải đơn của địa bàn khác mà không báo.
 - Xem trước / Word nhận cả form trong thân POST (không lên URL, không ghi nhật ký — C-04, B25); phản hồi /api/* đã no-store.
 - Mẫu thiếu / hỏng (kể cả không phải zip — A8) / còn ô {{…}} → 422 mau_loi với câu "Không điền được mẫu đơn: …" (ND-12).
+- PR #138: Mục đích sử dụng nhiều mã ghép '+' ("ODT+CLN", trình duyệt ghép, lõi chuẩn hóa), Sử dụng từ thời điểm theo năm (chữ) hoặc
+  ngày tháng năm (thoi_diem_ngay ISO → date).
 """
 
 import re
@@ -55,7 +57,8 @@ class DuLieu(BaseModel):
     dia_chi_thua: Chu = ''
     dien_tich: Chu = ''
     loai_dat: Chu = ''
-    thoi_diem: Chu = ''
+    thoi_diem: Chu = ''                         # kiểu Chỉ năm: chữ tự do ("1993", "trước 1980")
+    thoi_diem_ngay: str = ''                    # kiểu Ngày tháng năm: ISO yyyy-mm-dd → đơn in dd/mm/yyyy (PR #138)
     thoi_han: Chu = ''
     nguon_goc: Chu = ''
     cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
@@ -92,6 +95,15 @@ def chuan_bi(than: Don):
         d['ngay'] = date.fromisoformat(d['ngay']) if d['ngay'] else date.today()
     except ValueError:
         raise _sai('ngay', 'Ngày làm đơn không hợp lệ — chọn lại ngày.') from None
+    ngay_dung = d.pop('thoi_diem_ngay')
+    if ngay_dung:
+        try:
+            nd = date.fromisoformat(ngay_dung)
+        except ValueError:
+            raise _sai('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.') from None
+        if not date(1900, 1, 1) <= nd <= date.today():
+            raise _sai('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
+        d['thoi_diem'] = nd                     # don_dang_ky._thoi_diem: date → dd/mm/yyyy
     if than.mau == 'nnN':
         for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
             d.pop(k)
