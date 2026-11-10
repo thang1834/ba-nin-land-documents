@@ -120,6 +120,18 @@ def _luu_kho_nho(thu_muc, kho):
     os.replace(tam, f)
 
 
+def doc_lai_tu_dau(thu_muc):
+    """Bỏ dấu (cỡ, mtime) của mọi mục trong bộ nhớ của thư mục → mọi file thành Chưa đọc, lần Đọc mã sau đọc lại cả thư mục (thử số
+    luồng đọc song song khác, đo lại thời gian). Mã người dùng đã duyệt khi đổi tên ('chot') được giữ và chép sang kết quả đọc mới.
+    → số mục đã bỏ dấu."""
+    kho = doc_kho_nho(thu_muc)
+    for muc in kho.values():
+        muc.pop('dau', None)
+    if kho:
+        _luu_kho_nho(thu_muc, kho)
+    return len(kho)
+
+
 def _dau(p):
     st = p.stat()
     return [st.st_size, st.st_mtime_ns]
@@ -284,9 +296,10 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     dem = {'llm_hong': 0, 'xong': 0, 'moc': time.perf_counter()}
 
     def muc_moi(p, kq, giay):
+        chot = (kho.get(p.name) or {}).get('chot')       # đọc lại (doc_lai_tu_dau): giữ mã người dùng đã duyệt
         return {'dau': _dau(p), **{k: kq[k] for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien', 'phieu', 'trang')},
                 'khung': bool(kq['khung']), 'anh': base64.b64encode(kq['anh']).decode('ascii'), 'llm': None,
-                'giay': round(giay, 1), 'luc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+                'giay': round(giay, 1), 'luc': datetime.now().strftime('%Y-%m-%d %H:%M:%S'), **({'chot': chot} if chot else {})}
 
     def xong(p, muc):
         """Một file xong phần RapidOCR: hỏi LLM (nếu bật), cộng thời gian thực, ghi bộ nhớ, gọi lại trang."""

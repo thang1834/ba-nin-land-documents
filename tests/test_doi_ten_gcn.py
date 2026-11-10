@@ -353,6 +353,23 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     assert tk == {'song_song': 3, 'song_song_hong': True} and {'a.pdf', 'b.pdf', 'c.pdf'} <= set(kho) and kho['c.pdf']['ma'] == 'CE 733773'
 
 
+def test_doc_lai_tu_dau_giu_ma_da_duyet(tmp_path, DT, monkeypatch):
+    """Đọc lại từ đầu (thử số luồng khác trên thư mục đã đọc hết): mọi file thành Chưa đọc rồi được đọc lại; mã người dùng đã duyệt khi
+    đổi tên vẫn giữ — file đã sửa tay không bị đề xuất đổi ngược về mã máy đọc."""
+    tm, da_doc = _thu_muc(tmp_path, DT, monkeypatch, {'1.pdf': _muc('CI 116230'), '2.pdf': _muc('CL 116198')})
+    kho, _ = DT.doc_thu_muc(tm)
+    DT.doi_ten(tm, DT.ke_hoach(tm, kho, {'2.pdf': {'ma': 'CI 116198', 'doi': True}}))
+    assert [p.name for p in DT.ds_pdf(tm)] == ['CI116198.pdf', 'CI116230.pdf'] and DT.doc_lai_tu_dau(tm) == 2
+    assert [d['tinh_trang'] for d in DT.ke_hoach(tm, DT.doc_kho_nho(tm))] == ['chua_doc', 'chua_doc']
+    assert DT.nhat_ky_doc(tm, DT.doc_kho_nho(tm))[0]['da_doc'] == 0
+    monkeypatch.setattr(DT, 'doc_ma_pdf', lambda p, luong=None: (da_doc.append(p.name), _muc('CL 116198' if p.name == 'CI116198.pdf' else 'CI 116230'))[1])
+    kho, _ = DT.doc_thu_muc(tm)
+    assert da_doc == ['1.pdf', '2.pdf', 'CI116198.pdf', 'CI116230.pdf']
+    assert (kho['CI116198.pdf']['ma'], kho['CI116198.pdf']['chot']) == ('CL 116198', 'CI 116198')
+    assert [d['tinh_trang'] for d in DT.ke_hoach(tm, kho)] == ['da_dung', 'da_dung']
+    assert DT.doc_lai_tu_dau(tmp_path / 'chua_tung_doc') == 0
+
+
 def test_cau_hinh_may_va_goi_y_so_luong_doc(DT):
     """Gợi ý số luồng đọc song song theo cấu hình máy (đo 10/11/2026: nhanh nhất là một tiến trình mỗi nhân thật, mỗi tiến trình một
     luồng onnxruntime); tối đa theo số luồng CPU và RAM đang trống (mỗi luồng đọc ~0,6 GB, chừa 1,5 GB), không quá số file."""

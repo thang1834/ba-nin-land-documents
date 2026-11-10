@@ -249,4 +249,13 @@ def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
     _run(at)
     assert goi == [3] and m.da_doc == list(MA)
     assert [w.value for w in at.warning] == ['Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.']
-    assert not [c for c in at.caption if c.value.startswith('Máy này: ')]     # đọc xong: không còn khối chọn số luồng
+    # đọc xong vẫn còn dòng cấu hình máy + thanh trượt (người dùng 10/11/2026: thư mục đã đọc hết không thấy khối này, tưởng chưa làm),
+    # và nút Đọc lại từ đầu để thử số luồng khác trên thư mục đã đọc
+    assert len([c for c in at.caption if c.value.startswith('Máy này: ')]) == 1 and at.slider(key='dt_song_song').value == 3
+    assert not [b for b in at.button if b.key == 'dt_doc']
+    at.button(key='dt_doc_lai').click()
+    _run(at)
+    assert at.button(key='dt_doc').label == 'Đọc mã 5 file' and not at.dataframe
+    at.button(key='dt_doc').click()
+    _run(at)
+    assert goi == [3, 3] and m.da_doc == list(MA) * 2 and at.dataframe

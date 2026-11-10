@@ -98,25 +98,32 @@ if hang.button('Mở thư mục', key='dt_mo'):
 chua_hoi = sum(1 for d in goc if d['tinh_trang'] != 'chua_doc' and (kho.get(d['ten']) or {}).get('khung')
                and (kho.get(d['ten']) or {}).get('llm') is None) if llm else 0
 can_doc = dem['chua_doc'] + chua_hoi
+# Cấu hình máy + số luồng đọc song song: LUÔN hiện (người dùng 10/11/2026: thư mục đã đọc hết thì không thấy khối này, tưởng chưa làm)
+song_song = 1
+may = DT.cau_hinh_may()
+goi_y, toi_da = DT.goi_y_song_song(may, dem['chua_doc'] or len(tep))
+so = lambda x: f'{x:.1f}'.replace('.', ',').removesuffix(',0')
+ram = f' · RAM {so(may["ram_gb"])} GB (đang trống {so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
+st.caption(f'Máy này: {may["cpu"] or "CPU"} · {may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
+           f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM). Đọc song song chỉ nhanh hơn một luồng khoảng 10–15 % '
+           'vì bộ đọc chữ vốn đã dùng nhiều nhân CPU cho mỗi file.')
+if toi_da > 1:                                                               # slider cần min < max
+    if st.session_state.get('dt_song_song', 1) > toi_da:                     # mức tối đa tụt xuống dưới giá trị đang chọn (RAM trống giảm, còn ít file)
+        st.session_state['dt_song_song'] = toi_da
+    song_song = st.slider('Số luồng đọc song song', 1, toi_da, goi_y, key='dt_song_song',
+                          help='Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân CPU cho '
+                               'một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác thì giảm xuống. '
+                               'Số này dùng cho lần bấm Đọc mã kế tiếp.')
 if can_doc and not toa_do.co_rapidocr() and dem['chua_doc']:
     st.error('Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang.')
-elif can_doc:
-    song_song = 1
-    if dem['chua_doc'] > 1:                                                  # cấu hình máy + gợi ý số luồng đọc song song
-        may = DT.cau_hinh_may()
-        goi_y, toi_da = DT.goi_y_song_song(may, dem['chua_doc'])
-        so = lambda x: f'{x:.1f}'.replace('.', ',').removesuffix(',0')
-        ram = f' · RAM {so(may["ram_gb"])} GB (đang trống {so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
-        st.caption(f'Máy này: {may["cpu"] or "CPU"} · {may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
-                   f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM). Đọc song song chỉ nhanh hơn một luồng khoảng 10–15 % '
-                   'vì bộ đọc chữ vốn đã dùng nhiều nhân CPU cho mỗi file.')
-        if toi_da > 1:                                                       # slider cần min < max
-            if st.session_state.get('dt_song_song', 1) > toi_da:             # RAM trống giảm làm mức tối đa tụt xuống dưới giá trị đang chọn
-                st.session_state['dt_song_song'] = toi_da
-            song_song = st.slider('Số luồng đọc song song', 1, toi_da, goi_y, key='dt_song_song',
-                                  help='Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân '
-                                       'CPU cho một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác '
-                                       'thì giảm xuống.')
+elif not can_doc:                                                            # đã đọc hết: cho đọc lại để thử số luồng khác / đo lại thời gian
+    with st.popover('Đọc lại từ đầu', help='Thư mục này đã đọc hết. Đọc lại cả thư mục — để thử số luồng đọc song song khác hay đo lại thời gian.'):
+        st.caption(f'Bỏ kết quả máy đọc đã nhớ của {len(tep)} file trong thư mục này rồi cho đọc lại. Không đổi tên file nào; mã bạn đã '
+                   'duyệt khi đổi tên vẫn được giữ.')
+        if st.button(f'Xác nhận đọc lại {len(tep)} file', type='primary', key='dt_doc_lai'):
+            DT.doc_lai_tu_dau(tm)
+            st.rerun()
+else:
     if st.button(f'Đọc mã {can_doc} file' if dem['chua_doc'] else f'Đối chiếu {chua_hoi} file bằng model OCR', type='primary', key='dt_doc',
                  help='Khoảng 5 giây mỗi file; đọc tới đâu nhớ tới đó — rời trang giữa chừng thì lần sau đọc tiếp phần còn lại.'):
         thanh = st.progress(0.0, text='Đang đọc… (bắt đầu các luồng đọc mất vài giây)' if song_song > 1 else 'Đang đọc file đầu tiên…')
