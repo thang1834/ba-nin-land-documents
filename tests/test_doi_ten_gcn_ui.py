@@ -187,6 +187,23 @@ def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
     assert (m.tm / '1.pdf').is_file()
 
 
+def test_doi_xong_ma_ghi_nhat_ky_loi_bao_dung_so_file_da_doi(m, monkeypatch):
+    """File đã đổi thật, chỉ ghi bộ nhớ / nhật ký sau đó lỗi (DaDoiChuaGhiDu) → không báo "Chưa đổi tên file nào": báo số file đã đổi
+    kèm cảnh báo phần chưa ghi (10/11/2026)."""
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    monkeypatch.setattr(m.DT, '_luu_nhat_ky', lambda *a: (_ for _ in ()).throw(OSError(28, 'No space left on device')))
+    at.button(key='dt_doi').click()
+    _run(at)
+    assert not at.error or not any(e.value.startswith('Chưa đổi tên file nào') for e in at.error)
+    assert any(x.value == 'Đã đổi tên 3 file.' for x in at.success)
+    assert any('chưa ghi được file nhật ký của lần này' in x.value for x in at.warning)
+    assert not (m.tm / '1.pdf').exists()
+
+
 def test_cong_tac_noi_gcn_tat_san_va_ban_dong_goi_an_cot(m, monkeypatch):
     """Tên mới mặc định <Mã>.pdf; bật Nối -GCN vào tên → <Mã>-GCN.pdf, file đã mang tên kiểu kia được đề xuất đổi (người dùng chốt
     10/11/2026). Bản đóng gói (config.BAN_PHAT_HANH) không hiện cột Nguồn mã / Máy đọc — file nhật ký vẫn đủ cột."""
