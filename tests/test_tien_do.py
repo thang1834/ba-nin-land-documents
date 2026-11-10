@@ -276,3 +276,40 @@ def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     ch = TD.chuoi_moc(moc, 'thang')
     assert [(r['Kỳ'], r['Dòng đã kiểm']) for r in ch['ky']] == [('11/2026', 0)]       # cùng một tháng: chỉ mốc cuối
     assert TD.chuoi_moc([], 'tuan') is None
+
+
+def test_chup_moc_ghi_nguyen_tu(dia_ban_gia, tmp_path, monkeypatch):
+    """Lỗi 10/11/2026: mốc ghi thẳng bằng write_text — lỗi giữa chừng (đĩa đầy, máy tắt) để lại moc_<ngày>.json cụt, doc_moc bỏ cả
+    ngày đó (mất mốc đã chụp trước trong ngày). Nay ghi tạm + os.replace: bản cũ còn nguyên."""
+    cfg, dd = dia_ban_gia
+    kq = TD.tinh('t/p', tmp_path)
+    f = TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    cu = f.read_text(encoding='utf-8')
+    that = Path.write_text
+
+    def cut(self, s, *a, **k):
+        that(self, s[:10], *a, **k)                                   # ghi được một đoạn rồi hỏng
+        raise OSError(28, 'đĩa đầy')
+    monkeypatch.setattr(Path, 'write_text', cut)
+    kq['tong']['da_kiem'] = 99
+    assert TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10)) is None
+    monkeypatch.undo()
+    assert f.read_text(encoding='utf-8') == cu and not list(f.parent.glob('*.tmp'))
+    assert [n for n, _ in TD.doc_moc(dd)] == [date(2026, 11, 10)]
+
+
+def test_xlsx_hong_0_byte_khong_lam_vo_tinh(dia_ban_gia, tmp_path):
+    """Lỗi 10/11/2026: xlsx 0 byte / hỏng → openpyxl ném zipfile.BadZipFile (không phải OSError / ValueError) — lọt qua mọi except,
+    trang Tiến độ (và Báo cáo ngày, dùng chung các hàm đếm) vỡ cho MỌI địa bàn. Nay coi như file hỏng theo đúng docstring: đếm 0 / None."""
+    cfg, dd = dia_ban_gia
+    rs = dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx'
+    rs.write_bytes(b'')
+    assert TD.dem_trang_thai_ra_soat(rs) == {TD.DA_KIEM: 0, TD.CHUA_KIEM: 0, TD.LOAI_BO: 0, 'dong': 0}
+    dd['THEO_DOI_PATH'].write_bytes(b'PK\x03\x04 hong')
+    assert TD.dem_so_theo_doi(dd['THEO_DOI_PATH'])['so_thua'] == 0
+    pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+    pl.write_bytes(b'')
+    assert TD.dem_phan_loai(pl) is None
+    dd['BAN_DO_NHAT_KY'].write_bytes(b'')                                # nhật ký quy chủ hỏng: phân loại tính không có nhật ký
+    kq = TD.tinh('t/p', tmp_path)
+    assert kq['co_du_lieu']

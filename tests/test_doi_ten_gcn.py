@@ -249,6 +249,26 @@ def test_doi_ten_khong_ghi_de_ghi_nhat_ky_va_chuyen_bo_nho(tmp_path, DT, monkeyp
     assert DT.doi_ten(tm, DT.ke_hoach(tm, DT.doc_kho_nho(tm))) == ([], None) and len(DT.ds_nhat_ky(tm)) == 2      # không còn gì để đổi: không ghi file
 
 
+def test_loi_ghi_sau_khi_doi_bao_dung_file_da_doi(tmp_path, DT, monkeypatch):
+    """Lỗi 10/11/2026: ghi bộ nhớ / nhật ký lỗi SAU os.rename → OSError, trang báo "Chưa đổi tên file nào" dù file đã đổi thật. Nay
+    DaDoiChuaGhiDu mang kết quả thật (không phải OSError); phần ghi còn lại vẫn làm (nhật ký có khi chỉ bộ nhớ lỗi)."""
+    tm, _ = _thu_muc(tmp_path, DT, monkeypatch, {'1.pdf': _muc('CI 116230'), '2.pdf': _muc('CI 116229')})
+    kho, _ = DT.doc_thu_muc(tm)
+    monkeypatch.setattr(DT, '_luu_kho_nho', lambda *a: (_ for _ in ()).throw(PermissionError(13, 'Permission denied')))
+    with pytest.raises(DT.DaDoiChuaGhiDu, match='Đã đổi tên 1 file nhưng chưa ghi được bộ nhớ mã đã duyệt') as e:
+        DT.doi_ten(tm, DT.ke_hoach(tm, kho, {'2.pdf': {'ma': 'CI 116229', 'doi': False}}))
+    assert not isinstance(e.value, OSError)
+    assert e.value.kq == [('1.pdf', 'CI116230.pdf', '')] and (tm / 'CI116230.pdf').is_file() and not (tm / '1.pdf').exists()
+    assert e.value.ten_nk and [d['Tên mới'] for d in DT.doc_nhat_ky(tm)] == ['CI116230.pdf']
+    monkeypatch.setattr(DT, '_luu_nhat_ky', lambda *a: (_ for _ in ()).throw(OSError(28, 'No space left on device')))
+    with pytest.raises(DT.DaDoiChuaGhiDu, match='và file nhật ký của lần này') as e:
+        DT.doi_ten(tm, DT.ke_hoach(tm, DT.doc_kho_nho(tm)))
+    assert e.value.ten_nk is None and e.value.kq[0][2] == '' and not list(tm.glob('*.tmp'))
+    with pytest.raises(OSError):                                            # không file nào đổi được: lỗi ghi ném nguyên như cũ
+        DT.doi_ten(tm, [{'doi': True, 'tinh_trang': next(iter(DT.DOI_DUOC)), 'ten': 'khong_co.pdf', 'ten_moi': 'X1.pdf', 'ma': 'X 1',
+                         'nguon': '', 'may_doc': ''}])
+
+
 def test_trung_ma_chuyen_vao_thu_muc_trung(tmp_path, DT, monkeypatch):
     """Người dùng chốt 10/11/2026: nhiều file cùng mã, file nào cũng chắc → một file giữ tên <Mã>.pdf (file đang mang sẵn tên đó, không
     thì file đứng trước), các file còn lại chuyển vào _trung/<Mã> (2).pdf…, nhật ký ghi Trùng. Có file Cần kiểm trong nhóm → không tự
