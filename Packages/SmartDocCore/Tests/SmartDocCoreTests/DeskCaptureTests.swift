@@ -921,16 +921,24 @@ final class DeskRig {
         let box = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.2)
         // Giấy phải đứng yên vài lần nhận rồi khung mới dời.
         for _ in 0..<(DeskFraming.stableFrames - 1) { #expect(framing.zoom == 1 && framing.follow(box) == false) }
+        #expect(!framing.isMoving)
+        framing.follow(box)
+        #expect(framing.isMoving, "đủ số lần đứng yên thì bắt đầu dời")
         var steps = 0
-        while framing.follow(box), steps < 80 { steps += 1 }
+        while framing.isMoving, steps < 80 {
+            framing.follow(box)
+            steps += 1
+        }
         let goal = DeskFraming.target(for: box)
         #expect(abs(goal.zoom - 7.0 / 3) < 0.01 && abs(goal.center.x - 0.25) < 1e-9 && abs(goal.center.y - 0.3) < 1e-9)
         #expect(DeskFraming.target(for: CGRect(x: 0.45, y: 0.45, width: 0.1, height: 0.1)).zoom == DeskFraming.maxZoom)
-        #expect(abs(framing.zoom - goal.zoom) < 0.01 && hypot(framing.center.x - goal.center.x, framing.center.y - goal.center.y) < 0.005)
-        // Zoom từ 1 lên 2,33 không nhanh hơn 1,0 mỗi giây: ít nhất 1,3 giây = 11 bước nhịp 0,125 s.
-        #expect(steps >= 11 && steps < 60, "dời chậm có giới hạn tốc độ: \(steps) bước")
+        #expect(framing.zoom == goal.zoom && framing.center == goal.center, "tới nơi là đứng đúng đích, không còn đuôi lết")
+        // Từ khung đầy lên 2,33 lần là quãng dài nhất: xong trong `maxMove`, tức không quá 4 nhịp nhận 0,125 s
+        // (trước 1.0.62 mất hơn 11 nhịp cộng một đuôi chậm dần).
+        let limit = Int((DeskFraming.maxMove / DeskFraming.step).rounded(.up))
+        #expect(steps >= 2 && steps <= limit, "một lần dời là một nhịp ngắn: \(steps) bước")
         let jitter = framing.follow(box.offsetBy(dx: 0.01, dy: -0.01))
-        #expect(!jitter, "giấy nhúc nhích trong vùng thoải mái thì khung đứng yên")
+        #expect(!jitter && !framing.isMoving, "giấy nhúc nhích trong vùng thoải mái thì khung đứng yên")
         #expect(framing.isComfortable(box))
     }
 
@@ -946,29 +954,99 @@ final class DeskRig {
         var framing = DeskFraming()
         let box = CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.2)
         for _ in 0..<60 { framing.follow(box) }
-        #expect(framing.zoom > 1)
+        #expect(framing.zoom > 1 && !framing.isMoving)
         let quiet = Int(DeskFraming.patience / DeskFraming.step) - 1
         for _ in 0..<quiet {
             let moved = framing.follow(nil)
-            #expect(!moved)
+            #expect(!moved && !framing.isMoving)
         }
-        var home = false
-        for _ in 0..<2 where !home { home = framing.follow(nil) }
-        #expect(home, "hết kiên nhẫn thì bắt đầu về khung đầy")
+        for _ in 0..<2 where !framing.isMoving { framing.follow(nil) }
+        #expect(framing.isMoving, "hết kiên nhẫn thì bắt đầu về khung đầy")
         for _ in 0..<80 { framing.follow(nil) }
-        #expect(framing.zoom == 1 && framing.center == CGPoint(x: 0.5, y: 0.5))
+        #expect(framing.zoom == 1 && framing.center == CGPoint(x: 0.5, y: 0.5) && !framing.isMoving)
     }
 
-    @Test func panSpeedIsLimitedByTheClock() {
-        var framing = DeskFraming(zoom: 2, center: CGPoint(x: 0.3, y: 0.5))
-        let far = CGRect(x: 0.6, y: 0.35, width: 0.3, height: 0.3) // cùng cỡ, chỉ dời ngang
+    @Test func aMoveTakesTheSameShortTimeAtAnyTickRate() {
+        // Nhịp vẽ 60 lần mỗi giây hay nhịp nhận 8 lần mỗi giây: cùng tới nơi sau cùng một quãng thời gian, đi một mạch.
+        for tick in [1.0 / 60, 0.125] {
+            var framing = DeskFraming(zoom: 2, center: CGPoint(x: 0.3, y: 0.5))
+            let far = CGRect(x: 0.6, y: 0.35, width: 0.3, height: 0.3) // gần cùng cỡ, dời ngang
+            var t: TimeInterval = 10
+            for _ in 0..<DeskFraming.stableFrames {
+                t += 0.125
+                framing.follow(far, at: t)
+            }
+            #expect(framing.isMoving)
+            let start = t
+            var last = framing.center.x
+            var steadilyForward = true
+            while framing.isMoving, t - start < 2 {
+                t += tick
+                framing.advance(at: t)
+                if framing.center.x < last - 1e-12 { steadilyForward = false }
+                // Mọi điểm trên đường đi đều là vùng xem hợp lệ: không lộ dải đen.
+                let half = 0.5 / framing.zoom
+                if framing.center.x - half < -1e-9 || framing.center.x + half > 1 + 1e-9 { steadilyForward = false }
+                last = framing.center.x
+            }
+            #expect(steadilyForward, "nhịp \(tick): đi một mạch về đích trong khung")
+            #expect(t - start >= DeskFraming.minMove - 1e-9 && t - start <= DeskFraming.maxMove + tick + 1e-9, "nhịp \(tick): mất \(t - start) giây")
+            let goal = DeskFraming.target(for: far)
+            #expect(framing.zoom == goal.zoom && framing.center == goal.center)
+        }
+    }
+
+    @Test func detectorJitterDoesNotRestartAMove() {
+        var steady = DeskFraming(), jittery = DeskFraming()
+        let box = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.2)
+        var t: TimeInterval = 5
+        for _ in 0..<DeskFraming.stableFrames {
+            t += 0.125
+            steady.follow(box, at: t)
+            jittery.follow(box, at: t)
+        }
+        #expect(steady.isMoving && jittery.isMoving)
+        // Giữa quãng đường, bộ nhận báo hộp lệch vài phần nghìn: đích cũ giữ nguyên, hai khung đi y như nhau.
+        var flip = false
+        while steady.isMoving || jittery.isMoving {
+            t += 1.0 / 60
+            flip.toggle()
+            steady.advance(at: t)
+            if Int(t * 60) % 7 == 0 {
+                jittery.follow(box.offsetBy(dx: flip ? 0.004 : -0.004, dy: 0.003), at: t)
+            } else {
+                jittery.advance(at: t)
+            }
+            #expect(abs(steady.zoom - jittery.zoom) < 1e-9 && abs(steady.center.x - jittery.center.x) < 1e-9)
+            if t > 8 { break }
+        }
+        #expect(!steady.isMoving && !jittery.isMoving)
+    }
+
+    @Test func aNewPlaceMidMoveRetargetsFromWhereTheViewIs() {
+        var framing = DeskFraming()
+        let first = CGRect(x: 0.05, y: 0.1, width: 0.3, height: 0.2), second = CGRect(x: 0.6, y: 0.6, width: 0.3, height: 0.2)
         var t: TimeInterval = 0
-        for _ in 0..<DeskFraming.stableFrames { t += 0.125; framing.follow(far, at: t) }
-        let before = framing.center.x
-        t += 0.125
-        framing.follow(far, at: t)
-        #expect(framing.center.x - before <= DeskFraming.maxPanPerSecond * 0.125 + 1e-9, "một bước 0,125 s không dời quá 0,044 khung")
-        #expect(framing.center.x > before)
+        for _ in 0..<DeskFraming.stableFrames {
+            t += 0.125
+            framing.follow(first, at: t)
+        }
+        t += 0.1
+        framing.advance(at: t)
+        let midway = framing.zoom
+        #expect(framing.isMoving && midway > 1)
+        // Tờ giấy được đặt lại chỗ khác khi khung đang đi: đổi đích, đi tiếp từ chỗ đang đứng, không nhảy về khung đầy.
+        for _ in 0..<DeskFraming.stableFrames {
+            t += 0.125
+            framing.follow(second, at: t)
+        }
+        #expect(framing.isMoving)
+        for _ in 0..<60 {
+            t += 1.0 / 60
+            framing.advance(at: t)
+        }
+        let goal = DeskFraming.target(for: second)
+        #expect(!framing.isMoving && framing.zoom == goal.zoom && framing.center == goal.center)
     }
 
     @Test func paperNearTheEdgeKeepsTheRegionInsideTheFrame() {
