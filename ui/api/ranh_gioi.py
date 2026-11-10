@@ -87,14 +87,16 @@ class RanhGioi:
                 await L.json_loi(L.QuaLon(toi_da))(scope, receive, send)
                 return
         da_doc = 0
+        qua = None                                   # thân vượt giới hạn giữa chừng: khung có thể bọc lỗi thành 400 — thay bằng 413
 
         async def nhan():
-            nonlocal da_doc
+            nonlocal da_doc, qua
             message = await receive()
             if message['type'] == 'http.request':
                 da_doc += len(message.get('body', b''))
                 if da_doc > toi_da:
-                    raise L.QuaLon(toi_da)
+                    qua = L.QuaLon(toi_da)
+                    raise qua
             return message
 
         ma_ban = self.ma_ban() if api else ''
@@ -102,6 +104,11 @@ class RanhGioi:
 
         async def gui(message):
             nonlocal da_gui
+            if qua is not None:
+                if not da_gui and message['type'] == 'http.response.start':
+                    da_gui = True
+                    await L.json_loi(qua)(scope, receive, send)
+                return
             if message['type'] == 'http.response.start':
                 da_gui = True
                 hd = MutableHeaders(scope=message)
