@@ -109,7 +109,10 @@ public enum ScanImport {
         guard crop else { return try whole(turned, reason: .off) }
         let analysis = DocumentCrop.analyze(turned)
         guard let quad = analysis.quad else { return try whole(turned, reason: analysis.reason ?? .noEdges) }
-        guard let cut = DocumentCrop.apply(quad, to: turned, contour: analysis.contour),
+        // Giấy không phải một tứ giác (mép rách, hai trang lệch nhau, góc thẻ bo tròn): tô trắng phần nền còn sót trong tứ
+        // giác và thu tứ giác sát giấy. Ảnh gốc lưu kèm vẫn là ảnh chưa tô, để Cắt lại và Về ảnh gốc làm việc như cũ.
+        let paper = analysis.contour == nil ? PaperMatte.prepared(turned, quad: quad) : (image: turned, quad: quad)
+        guard let cut = DocumentCrop.apply(paper.quad, to: paper.image, contour: analysis.contour),
               let jpeg = jpegData(cut), let original = jpegData(turned) else { return try whole(turned, reason: .noEdges) }
         return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
     }

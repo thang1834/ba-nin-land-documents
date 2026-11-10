@@ -225,3 +225,15 @@ SmartDoc đã có đủ "chuẩn ngành" cho giấy đặt trên bàn (cắt mé
 6. **Nắn trang cong** cho GCN gập đôi (công sức cao): UVDoc vẫn chờ chuyển mô hình; cách cổ điển nắn theo độ cong dòng chữ có thể làm trước ở mức vừa.
 7. **Đọc tài liệu có cấu trúc** (`RecognizeDocumentsRequest`): nâng đọc số seri theo ô trên bìa và mở đường đặt tên hồ sơ theo tên trên căn cước khi quét GT trước (Scanner Pro Auto Name).
 Không theo: OCR lớp chữ trong PDF (trái chuẩn đầu ra), chế độ sách/whiteboard/card visit (không có trong việc), xóa ngón tay (giấy đặt trên bàn), xuất workflow cloud khác Drive.
+
+## Cập nhật 10/11/2026 — che nền còn sót theo mép giấy thật (1.0.65)
+
+CamScanner và các app trong khảo sát chỉ cắt theo tứ giác: với sổ rách mép hay hai trang lệch nhau, nêm mặt bàn nằm trong tứ giác vẫn còn trên trang. SmartDoc từ 1.0.65 đi thêm một bước sau khi đã có tứ giác (`PaperMatte.swift`):
+
+- Dò mép giấy thật theo từng đường đọc vuông góc với cạnh tứ giác, từ cạnh đi vào tới 14 % chiều trang. Nền của mỗi đường là bảng vài màu lấy ở vành 1–4 % ngoài tứ giác, nên mặt gỗ, nẹp bàn, khay nhựa đều tự thành "nền" mà không cần biết trước màu.
+- Phần nền giữa cạnh tứ giác và mép giấy được tô trắng trên ảnh gốc trước khi nắn; tứ giác thu vào sát giấy. Chữ không xê dịch, khác với nắn theo mép.
+- Không bao giờ tô thứ không mang màu nền; màu nào cũng là màu bên trong trang thì không được làm nền (ca thật: góc bìa đỏ thò ra ngoài tứ giác).
+
+Số đo trên 196 ảnh gốc thật (127 trang GCN, 69 thẻ) và các giới hạn ghi trong `COLLABORATION.md`, mục 1.0.65. Thẻ căn cước được lợi thêm: bốn góc bo tròn không còn tam giác nền.
+
+Việc kế tiếp cùng hướng: (1) lệnh cắt lại theo mép giấy cho trang đã lưu, từ ảnh gốc còn giữ (như "Làm rõ lại n trang"), chờ người dùng quyết; (2) nắn mép cong về cạnh thẳng (`PaperFlattener`, phiên khác đang làm), chạy sau bước tô này; (3) bảng trên ghi "Xóa ngón tay tự động: không cần", nhưng bước tô đã bỏ được ngón tay thò từ ngoài vào ở mức thô (tô trắng), cần xem trên ảnh thật trước khi coi là tính năng.
