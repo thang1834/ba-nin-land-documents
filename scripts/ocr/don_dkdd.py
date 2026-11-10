@@ -4,7 +4,7 @@
 Sheet CachNhap của mẫu BaoCao_ThuThap_OCR.xlsx: thửa chưa có GCN nhập cột C (Số phát hành) = CHUACOGIAY_<mã xã>_<tờ>_<thửa>
 (ví dụ CHUACOGIAY_27625_23_67), phân loại AY = "Loại 5" (thửa loại E), tên file quét (công thức AX) <C>-GCN.pdf, <C>-GT.pdf — với hồ
 sơ này "GCN" là đơn ĐKĐĐ đã ký (in từ 3 mẫu Word của Bước 3: đất ở, nông nghiệp 1 thửa, nông nghiệp nhiều thửa có bảng danh sách),
-"GT" là CCCD. Mã hồ sơ = mã của thửa đầu; mỗi thửa trên đơn một dòng, C riêng từng dòng.
+"GT" là CCCD. Mã hồ sơ = mã của thửa đầu có đủ tờ + thửa (ma_tu_don); mỗi thửa trên đơn một dòng, C riêng từng dòng.
 
 Vai trò module:
   - ma_ho_so / la_ma_ddk / tach_ma / la_dong_ddk / ma_tam: quy ước mã.
@@ -77,6 +77,12 @@ def c_tu_to_thua(ma_xa, t, u):
     mã xã → mã; thiếu một trong ba → ''."""
     t, u = validate.so_to_thua(t), validate.so_to_thua(u)
     return ma_ho_so(ma_xa, t, u) if ma_xa and t and u else ''
+
+
+def ma_tu_don(ma_xa, don):
+    """Mã hồ sơ của một đơn (parse_don_pages): mã của thửa ĐẦU TIÊN có đủ tờ + thửa — bảng danh sách có thể bỏ trống ô Tờ ở vài hàng
+    (đơn Chợ Sa 10/11/2026); không thửa nào đủ → '' (Bước 4 đặt mã tạm)."""
+    return next((m for m in (c_tu_to_thua(ma_xa, t['so_to']['value'], t['so_thua']['value']) for t in don.get('thua') or []) if m), '')
 
 
 # ---------------------------------------------------------------- nhận dạng trang
@@ -182,7 +188,8 @@ _BANG_PHANG = re.compile(r'^\s*(\d{1,3})\s+(\d{1,5}[a-zA-Z]?)\s+(\d{1,5}[a-zA-Z]
 
 def _hang_bang(pages):
     """Hàng của bảng DANH SÁCH CÁC THỬA ĐẤT (mẫu nhiều thửa; 8 cột STT | Thửa | Tờ | Địa chỉ | Diện tích | Mục đích | Thời hạn | Nguồn
-    gốc): LLM chép bảng bằng " | " (_BANG_ONG); PDF có text layer in phẳng một dòng (_BANG_PHANG). → [(stt, thửa, tờ, địa chỉ, dt,
+    gốc): LLM chép bảng bằng " | " (_BANG_ONG); PDF có text layer in phẳng một dòng (_BANG_PHANG). Hàng cần số thửa; ô Tờ trống / không
+    phải số vẫn giữ hàng (đơn Chợ Sa 10/11/2026 chỉ ghi thửa — T để trống, người kiểm tra bản đồ điền). → [(stt, thửa, tờ, địa chỉ, dt,
     mục đích, thời hạn, nguồn gốc, trang)]."""
     out = []
     for pr in pages:
@@ -196,8 +203,8 @@ def _hang_bang(pages):
                     continue
                 stt, thua, to, dc, dt, md, con = (g.strip() for g in m.groups())
                 th, ng = (con.split('|', 1) + [''])[:2] if '|' in con else (con, '')
-            if not re.fullmatch(r'\d{1,5}[a-zA-Z]?', thua) or not re.fullmatch(r'\d{1,5}[a-zA-Z]?', to):
-                continue                                  # hàng tiêu đề "(1) | (2)…", hàng "STT | Thửa"
+            if not re.fullmatch(r'\d{1,5}[a-zA-Z]?', thua):
+                continue                                  # hàng tiêu đề "(1) | (2)…", hàng "STT | Thửa", hàng trống
             out.append((stt, thua, to, dc, dt, md, th.strip(), ng.strip(), pr))
     return out
 
@@ -360,6 +367,8 @@ def build_rows_don(ma, don, persons, orphans, files, ma_xa, so_trang=''):
                 r['_fields_src'][kc] = fld.get('src')
                 if kc in ('T', 'U') and fld.get('raw') and not fld.get('value'):
                     r['_issues'].append(f'Cột {kc}: đơn ghi "{fld["raw"]}" (không phải số tờ/thửa): để trống')
+            if u and not thua['so_to'].get('raw'):
+                r['_issues'].append(f'Đơn bỏ trống tờ bản đồ của thửa {u}: tra bản đồ theo số thửa và địa chỉ thửa, điền T (C tự tính khi Lưu)')
             if not r['AA']:
                 r['_issues'].append('Không đọc được diện tích trên đơn: điền AA')
             if not r['Z']:

@@ -292,7 +292,9 @@ nhập cột C = `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (ví dụ `CHUACOGIAY_07
    tích theo **đơn** (đơn ghi tên thường gọi thì máy quy về mã: *Đất ở* → ONT, *Lúa nước* → LUC, *cây lâu năm* → CLN); đơn và thẻ lệch tên / số thì hàng xanh kèm ghi chú. Máy cũng đối chiếu tờ-thửa và chủ với sổ theo dõi (ghi chú nếu lệch).
 4. **Rà soát** ở trang Rà soát OCR (chọn phiên `ddk_<thôn>`): ảnh gọi là *Đơn ĐKĐĐ* và *CCCD*; ô **C** khóa, **tự tính từ T/U khi Lưu** — máy đọc
    sai tờ/thửa thì sửa **T**/**U** rồi Lưu, C đổi theo. Hồ sơ máy **không đọc được tờ/thửa** mang mã tạm `DDK_CHUA_RO_<tên thư mục>` (hàng đỏ, C
-   trống): xem ảnh đơn, điền T/U rồi Lưu. Hai hồ sơ **trùng tờ-thửa** → mã thêm ` (2)`, kiểm rồi đặt *Loại bỏ* cho bản thừa.
+   trống): xem ảnh đơn, điền T/U rồi Lưu. Đơn chỉ ghi số thửa, **bỏ trống tờ bản đồ**: mỗi thửa vẫn một dòng (thửa, diện tích, địa chỉ đã điền,
+   hàng vàng, ghi chú *Đơn bỏ trống tờ bản đồ…*) — tra bản đồ theo số thửa và địa chỉ thửa, điền **T** rồi Lưu. Hai hồ sơ **trùng tờ-thửa** → mã
+   thêm ` (2)`, kiểm rồi đặt *Loại bỏ* cho bản thừa.
 5. **Bước 5** chọn phiên `ddk_<thôn>`: báo cáo `BaoCao_ThuThap_OCR_<thôn>_ddk_….xlsx` (cột B mã xã, C `CHUACOGIAY_…`, AY *Loại 5*); *Xuất kèm hồ
    sơ* đặt tên file theo C của từng dòng (`<C>-GCN.pdf`, `<C>-GT.pdf`); sổ theo dõi được đánh dấu **Đã thu CCCD** + *Đơn ĐKĐĐ* (= C) + *Phiên ĐKĐĐ* theo tờ/thửa.
 
@@ -381,7 +383,7 @@ Theo dõi tiến độ chung của mọi thôn và mọi địa bàn (hồ sơ �
 | Log Bước 4 có `• N hồ sơ đã có trong <file> (đã làm) — không OCR` / Bước 5 có `⚠ N hồ sơ đã có trong <file> (đã làm) — không xuất` | Hồ sơ nằm trong danh sách hồ sơ đã làm (Biểu 1) của địa bàn — đã thu, đã nhập trước đây, không làm nữa. Vẫn muốn OCR / xuất: bỏ hồ sơ khỏi file Biểu 1, hoặc Bước 4 tích *Kể cả hồ sơ đã làm (Biểu 1)* trong **Tùy chọn** |
 | Log có `⚠ Danh sách đã làm (dia_ban.json "da_lam") không đọc được …` | File Biểu 1 đã khai bị dời / đổi tên / sai sheet: thanh bên, bánh răng ⚙ ở dòng *Đã làm* → **✎ Danh sách đã làm** → chọn lại file trong `dau_vao/excel/` (hộp báo đọc được bao nhiêu mã) → **Lưu**; lượt vừa chạy KHÔNG bỏ qua hồ sơ đã làm — chạy lại sau khi sửa |
 | Chế độ *OCR đơn ĐKĐĐ* báo đỏ `Địa bàn chưa khai mã xã …` (nút Chạy khóa) | Bấm bánh răng ⚙ ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên → **✎ Mã xã**, gõ 5 chữ số (Cẩm Lý `07519`), **Lưu** rồi chạy lại |
-| Log Bước 4 (đơn ĐKĐĐ): `⚠ N hồ sơ chưa đọc được tờ / thửa trên đơn (mã tạm, C trống): DDK_CHUA_RO_…` | Ở trang Rà soát OCR (phiên `ddk_<thôn>`) mở hồ sơ mã tạm, xem ảnh đơn, điền **T**/**U** rồi Lưu — C tự thành `CHUACOGIAY_…` |
+| Log Bước 4 (đơn ĐKĐĐ): `⚠ N hồ sơ chưa đọc được tờ / thửa trên đơn (mã tạm, C trống): DDK_CHUA_RO_…` | Ở trang Rà soát OCR (phiên `ddk_<thôn>`) mở hồ sơ mã tạm, xem ảnh đơn, điền **T**/**U** rồi Lưu — C tự thành `CHUACOGIAY_…`; đơn chỉ ghi số thửa, bỏ trống tờ bản đồ thì các dòng thửa đã có U — chỉ cần tra bản đồ điền **T** |
 | Log Bước 4 (đơn ĐKĐĐ): `⚠ N file nằm rời ngay trong thư mục đơn vị … bỏ qua` | Mỗi hồ sơ (đơn + CCCD) phải nằm trong một thư mục con của `dau_vao/bieu_mau_da_ky/<thôn>/`: tạo thư mục cho từng hồ sơ rồi chuyển file vào, chạy lại |
 | `Còn N dòng chưa đạt chuẩn` (Bước 5) | Rà soát nốt trong `ra_soat.xlsx` (đặt Đã kiểm, điền đủ C/D/I/J), hoặc xuất ở chế độ *Tách* để dòng đó sang sheet `Chưa đạt chuẩn` |
 | `Permission denied` | File đang mở trong Excel; đóng rồi chạy lại |
