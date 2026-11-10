@@ -74,6 +74,30 @@ def don_vi_cua_viec(status):
     return next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--don-vi'), None)
 
 
+def viec_tren_phien(status, phien):
+    """True khi runner.status() đang chạy một việc ghi vào phiên `phien`: mã phiên có trong argv (--dot của Bước 4/5, cả khi bọc qua bộ
+    chạy kho), hoặc Bước 4 OCR theo đơn vị (--don-vi <thôn>, không có --dot) mà phiên suy ra (ocr_<thôn>, ddk_<thôn> khi --loai ddk)
+    đúng là `phien`. Trang Rà soát dùng để chặn Lưu / Xóa dòng và hoãn ghi sổ nền trong lúc việc đó chạy."""
+    if not (status or {}).get('running') or not phien:
+        return False
+    cfg = paths.config
+    phien = cfg.nfc(phien)
+    goc = [str(a) for a in status.get('argv') or []]
+    if phien in (cfg.nfc(a) for a in goc):
+        return True
+    argv = tien_trinh.mo_goi_kho(goc)
+    if not argv or tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem) != 4:
+        return False
+    don_vi = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--don-vi'), None)
+    if not don_vi:
+        return False
+    ddk = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--loai'), None) == 'ddk'
+    try:
+        return phien == cfg.nfc(cfg.phien_ddk_cua(don_vi) if ddk else cfg.phien_ocr_cua(don_vi))
+    except ValueError:
+        return False
+
+
 def loc_dot_theo_luong(dots, luong):
     """Phiên thuộc một luồng, từ paths.list_dot(): excel = đã có Bước 1 hoặc chưa có gì; ocr = đã có Bước 4 hoặc chưa có gì.
     Phiên chưa có kết quả nào hiện ở cả hai (mới đặt mã, hoặc chỉ mới chạy Bước 0)."""
@@ -151,8 +175,9 @@ def build_argv(stage, p):
                 return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
             except ValueError:
                 raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
-        dot = p.get('run_id') or p.get('dot') or p.get('batch_id')
-        boc = ['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
+        cac = list(dict.fromkeys(paths.config.nfc(b) for b in p.get('batch_ids') or []))   # Bước 5 chọn thôn ("(cả xã)"): một phiên
+        dot = p.get('run_id') or p.get('dot') or p.get('batch_id') or (cac[0] if len(cac) == 1 else None)
+        boc =['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
         script, args = 'chay_tren_kho.py', boc
         warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
     if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
