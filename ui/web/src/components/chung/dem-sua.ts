@@ -62,3 +62,31 @@ export function kiemQuyTac(r: Record<string, unknown>): string {
   if (s('Xác minh chủ') === 'Đã xác minh' && s('Chủ sử dụng xác minh') === '') return 'Đã xác minh nhưng trống chủ sử dụng'
   return ''
 }
+
+/** Sau khi Lưu xong (B — soát PR #141): `daGui` = thanGui(đệm) chụp LÚC BẤM, `ghi` = các 'khóa|cột' máy chủ đã ghi. Ô đã gửi mà chưa
+ *  sửa tiếp → rời đệm (kể cả ô trùng / không còn: người dùng xem cảnh báo rồi sửa lại, như bản cũ). Ô sửa tiếp trong lúc chờ → GIỮ;
+ *  nếu ô đó vừa được ghi thì gốc thành giá trị vừa ghi (sổ giờ mang giá trị đó — lần lưu sau không bị báo "sửa ngoài"). */
+export function xongLuu(dem: DemSua, daGui: Record<string, Record<string, OSua>>, ghi: Set<string>): DemSua {
+  for (const [k, d] of Object.entries(daGui)) {
+    for (const [c, o] of Object.entries(d)) {
+      const hien = dem[k]?.o[c]
+      if (!hien) continue
+      if (hien.moi === o.moi) delete dem[k]!.o[c]
+      else if (ghi.has(`${k}|${c}`)) dem[k]!.o[c] = { goc: o.moi, moi: hien.moi }
+    }
+    if (dem[k] && !Object.keys(dem[k]!.o).length) delete dem[k]
+  }
+  return dem
+}
+
+/** Sổ vừa nạp đã mang đúng giá trị đang gõ (ghi sổ nền / Bước 5 / máy khác ghi trùng) → ô rời đệm (D.161, B32). */
+export function boTrungSo(dem: DemSua, dong: Record<string, unknown>[], khoaDong: string): DemSua {
+  for (const r of dong) {
+    const k = String(r[khoaDong] ?? '')
+    const d = dem[k]
+    if (!d) continue
+    for (const [c, o] of Object.entries(d.o)) if (chuoi(r[c]) === o.moi) delete d.o[c]
+    if (!Object.keys(d.o).length) delete dem[k]
+  }
+  return dem
+}
