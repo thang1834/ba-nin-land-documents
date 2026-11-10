@@ -213,6 +213,16 @@ def test_build_argv_boc_qua_bo_chay_o_che_do_drive(monkeypatch, dia_ban_tam):
         commands.build_argv(1, {**p, 'moi': str(dia_ban_tam.DATA_ROOT.parent / 'ngoai.xlsx')})
 
 
+def test_build_argv_kho_buoc5_chon_mot_thon_co_dot(monkeypatch, dia_ban_tam):
+    """Lỗi 10/11/2026: ô Thôn "(cả xã)" + Bước 5 chọn một thôn → trang gửi p['batch_ids'] (không có batch_id); bọc qua bộ chạy kho
+    thiếu --dot nên bộ chạy dừng ("Bước 5 trên kho cần mã phiên")."""
+    from core import commands
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    script, args, _ = commands.build_argv(5, {'batch_ids': ['ocr_an_duc']})
+    assert script == 'chay_tren_kho.py' and args[:6] == ['--buoc', '5', '--dot', 'ocr_an_duc', '--', '5_export_ocr_report.py']
+    assert args[6:] == ['--dot', 'ocr_an_duc']
+
+
 def test_tien_do_giao_dien_doc_dung_pha_tu_log_bo_chay(mc, capsys):
     """Dải pha Kéo về → Chạy → Đẩy lên → Kiểm của trang Chạy bước (tien_trinh.doc_tien_do) đọc đúng log thật của bộ chạy: đi đủ
     bốn pha rồi dọn, đúng thứ tự, không lùi; lúc script chạy là pha Chạy kèm pha của chính script."""
