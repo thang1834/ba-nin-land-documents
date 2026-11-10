@@ -18,7 +18,7 @@ interface DongBang { ten: string; ma_may: string; anh: string; doi: boolean; ma:
 interface Viec { id: number; trang_thai: string; dang_chay: boolean; tien_do: { i: number; n: number; cau: string }; loi: string
   ket_qua: { vua_xong?: Record<string, unknown>[]; canh_bao?: string[]; loi_doc?: string } }
 interface KeHoach {
-  thu_muc: string; so_pdf: number; trong?: string; viec: Viec | null; an_cot: boolean; da_doc: number; co_llm: boolean; ly_do_llm: string
+  thu_muc: string; so_pdf: number; trong?: string; viec: Viec | null; an_cot: boolean; canh_bao_thu_muc: string; da_doc: number; co_llm: boolean; ly_do_llm: string
   co_rapidocr: boolean; cau_may: string; goi_y: number; toi_da: number; can_doc: number; chua_hoi: number; nut_doc: string; bang: DongBang[]
   dem: Record<string, number>; tom_tat: string; chu_thich: { ten: string; ghi_chu: string }[]; se_doi: number
   xem_truoc: { ten: string; ten_moi: string; nguon: string }[]
@@ -34,6 +34,7 @@ const kh = ref<KeHoach | null>(null)
 const gcn = ref(false)
 const llm = ref(false)
 const songSong = ref(1)
+const songSongTay = ref(false)                                  // người dùng đã kéo thanh số luồng (chưa kéo → theo gợi ý của máy)
 const sua = reactive<Record<string, SuaDong>>({})
 const bao = ref<{ muc: 'success' | 'warning' | 'error'; cau: string }[]>([])
 const moNhatKyDoc = ref(false)
@@ -42,17 +43,21 @@ const viec = ref<Viec | null>(null)
 
 function boSua() { for (const k of Object.keys(sua)) delete sua[k] }
 
+let lanKh = 0
 async function napKeHoach() {
+  const so = ++lanKh
   if (!tm.value) { kh.value = null; return }
   try {
     const d = await api.post<KeHoach>('/api/doi-ten/ke-hoach', { thu_muc: tm.value, gcn: gcn.value, llm: llm.value, sua })
+    if (so !== lanKh) return                                    // lượt cũ về muộn (đã sửa ô khác / đổi thư mục)
     kh.value = d
     loiTm.value = ''
     cong.value = null
-    if (d.toi_da > 1 && (songSong.value > d.toi_da || songSong.value < 1)) songSong.value = Math.min(d.goi_y, d.toi_da)
+    songSong.value = songSongTay.value ? Math.max(1, Math.min(songSong.value, d.toi_da)) : Math.max(1, Math.min(d.goi_y, d.toi_da))
     viec.value = d.viec
     if (d.viec?.dang_chay) theoDoi()
   } catch (e) {
+    if (so !== lanKh) return
     if (laCong(e)) cong.value = e
     else if (e instanceof LoiApi) { kh.value = null; loiTm.value = e.loi }
   }
@@ -60,6 +65,7 @@ async function napKeHoach() {
 
 async function moThuMuc(p: string) {
   boSua()
+  songSongTay.value = false
   bao.value = []
   try {
     tm.value = (await api.post<{ thu_muc: string }>('/api/doi-ten/mo', { thu_muc: p })).thu_muc
@@ -177,6 +183,7 @@ const daChamDong = computed(() => daSua(sua))
       </div>
       <HopThongBao v-for="(b, i) in bao" :key="i" :muc="b.muc" :cau="''">{{ b.cau }}</HopThongBao>
       <HopThongBao v-if="loiTm" muc="warning" :cau="''">{{ loiTm }}</HopThongBao>
+      <HopThongBao v-if="kh?.canh_bao_thu_muc" muc="warning" :cau="kh.canh_bao_thu_muc" />
       <HopThongBao v-if="kh?.trong" muc="info" :cau="kh.trong" />
 
       <template v-if="kh && !kh.trong">
@@ -195,7 +202,7 @@ const daChamDong = computed(() => daSua(sua))
         <label v-if="kh.toi_da > 1" class="flex max-w-md flex-col gap-2 text-sm"
                title="Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân CPU cho một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác thì giảm xuống. Số này dùng cho lần bấm Đọc mã kế tiếp.">
           <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
-          <USlider v-model="songSong" :min="1" :max="kh.toi_da" :step="1" :disabled="dangDoc" />
+          <USlider v-model="songSong" :min="1" :max="kh.toi_da" :step="1" :disabled="dangDoc" @update:model-value="songSongTay = true" />
         </label>
 
         <div v-if="dangDoc && viec" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-3">
@@ -240,10 +247,10 @@ const daChamDong = computed(() => daSua(sua))
             </thead>
             <tbody>
               <tr v-for="r in kh.bang" :key="r.ten">
-                <td><UCheckbox :model-value="r.doi" :aria-label="`Đổi ${r.ten}`"
+                <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${r.ten}`"
                                @update:model-value="v => suaDong(r.ten, { doi: !!v })" /></td>
                 <td class="ten">{{ r.ten }}</td>
-                <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã"></button></td>
+                <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
                 <td><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
                             @update:model-value="v => suaDong(r.ten, { ma: String(v ?? '') })" /></td>
                 <td>{{ r.tinh_trang }}</td>

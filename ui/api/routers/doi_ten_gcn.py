@@ -4,14 +4,19 @@ ui/views/11_doi_ten_gcn.py ở main — gồm #134: hồ sơ trùng mã chuyển
 - Miễn cổng địa bàn (DT-21); cổng kho của vỏ vẫn áp (B35). Thư mục là đường dẫn trên MÁY NÀY, chỉ đi trong thân POST (không lên URL —
   B3); máy chủ chuẩn hóa (bỏ nháy kép, đổi về tuyệt đối — B34) và kiểm is_dir trước mọi việc (DT-19, DT-22).
 - Đọc mã là việc nền trong tiến trình (dv.noi_bo, khóa theo thư mục — Q7): có Dừng (ngoại lệ Dung ném từ hàm `sau`, không phải OSError —
-  B28), phần đã đọc giữ (lõi ghi bộ nhớ sau từng file — DT-12). Đang đọc thư mục nào thì Đổi tên và Đọc lại từ đầu của thư mục đó → 423
-  (một bên ghi bộ nhớ — B26, DT-06).
+  B28), phần đã đọc giữ (lõi ghi bộ nhớ sau từng file — DT-12). Khóa HAI CHIỀU theo thư mục (B26, DT-06): Đổi tên / Đọc lại từ đầu giữ
+  khóa `<thư mục>:ghi` rồi mới kiểm "đang đọc" (trong khóa); ▶ Đọc giữ cùng khóa đó lúc bắt đầu việc — đang đổi tên → 423, đang đọc → 423.
+- Bộ nhớ đọc mã đọc qua `kho_nho` (nhớ đệm theo mtime_ns + cỡ file — GET /anh không đọc lại cả JSON mỗi ảnh; PermissionError lúc lõi đang
+  os.replace thì thử lại, hết lượt → 422, không coi như "chưa đọc gì").
+- Hộp chọn thư mục không giữ khóa ngữ cảnh (hộp có thể mở nhiều phút — đổi địa bàn không phải chờ): chỉ ranh giới + cổng kho.
 - Đổi tên: máy chủ tự tính lại kế hoạch từ thư mục + bộ nhớ + `sua` lúc bấm, không nhận tên mới từ trình duyệt (DT-02); `sua` chỉ gồm dòng
   người dùng đã chạm, khóa `ma` chỉ có khi sửa mã (B30). Lỗi ghi bộ nhớ / nhật ký SAU khi đã đổi → báo đúng file đã đổi (A9, DT-10).
-- Ảnh cắt dòng mã: GET /anh/<mã ngẫu nhiên> — mã do máy chủ cấp cho thư mục đang xem, không lộ đường dẫn / tên file trên URL (B3).
+- Ảnh cắt dòng mã: GET /anh/<mã ngẫu nhiên> — mã do máy chủ cấp theo từng thư mục (giữ 3 thư mục gần nhất), không lộ đường dẫn / tên
+  file trên URL (B3).
 """
 
 import base64
+import json
 import os
 import secrets
 import time
@@ -20,10 +25,11 @@ from typing import Annotated
 
 import config
 from core import commands, paths, thong_bao
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from api import nho_dem
 from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -81,7 +87,57 @@ def thu_muc(s):
     p = p if p.is_absolute() else p.absolute()
     if not p.is_dir():
         raise LoiApi(422, 'khong_thay_thu_muc', 'Không thấy thư mục này trên máy — kiểm tra lại đường dẫn.', truong='thu_muc')
-    return p
+    try:
+        return p.resolve()                       # một thư mục một khóa / một bộ nhớ dù gõ khác kiểu (ổ ánh xạ, .., chữ hoa thường)
+    except OSError:
+        return p
+
+
+def canh_bao_thu_muc(dv, p):
+    """Thư mục nằm trong data/ của dự án (ho_so_quet, ocr…) → câu nhắc: đổi tên ở đó làm lệch dữ liệu các bước."""
+    try:
+        trong = p.is_relative_to((Path(dv.root) / 'data').resolve())
+    except (OSError, ValueError):
+        trong = False
+    return ('Thư mục này nằm trong thư mục dữ liệu của chương trình — đổi tên file ở đây có thể làm lệch dữ liệu các bước. Thường chỉ đổi '
+            'tên thư mục PDF quét trước khi đưa vào.') if trong else ''
+
+
+def doc_kho(dt, p, lan=5):
+    """Bộ nhớ đọc mã của thư mục p. dt.doc_kho_nho nuốt OSError thành {} — trên Windows đọc đúng lúc lõi os.replace file bộ nhớ ra
+    PermissionError, trang sẽ tưởng chưa đọc file nào. Ở đây thử lại vài lần; vẫn hỏng → PermissionError (người gọi báo 422). Chưa có /
+    JSON hỏng → {} như lõi."""
+    f = dt.tep_kho_nho(p)
+    for i in range(lan):
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+            return d if isinstance(d, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except PermissionError:
+            if i == lan - 1:
+                raise
+            time.sleep(0.05 * (i + 1))
+        except ValueError:
+            return {}
+    return {}
+
+
+def kho_nho(dv, dt, p):
+    """doc_kho có nhớ đệm theo (mtime_ns, cỡ) của file bộ nhớ — giữ 2 thư mục. Kết quả dùng chung giữa các yêu cầu: KHÔNG sửa."""
+    f = dt.tep_kho_nho(p)
+    try:
+        st = f.stat()
+    except FileNotFoundError:
+        return {}
+    dau = (st.st_mtime_ns, st.st_size)
+    k = ('doi_ten_kho', str(dv.root), str(f))
+    cu = nho_dem.lay(dv, k)
+    if cu and cu[0] == dau:
+        return cu[1]
+    kho = doc_kho(dt, p)                         # đọc ngoài khóa nho_dem
+    nho_dem.dat(dv, k, (dau, kho), bo_tien_to=k[:2], giu=1)
+    return kho
 
 
 def khoa_tm(p):
@@ -111,16 +167,24 @@ def ds_pdf(p):
         raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được thư mục: {thong_bao.cau_loi(e)}') from None
 
 
-def _ma_anh(dv, p, ten):
-    """Mã ngẫu nhiên của ảnh cắt dòng mã (file `ten` của thư mục `p`) — chỉ giữ cho thư mục đang xem."""
-    khoa = ('doi_ten_anh', str(dv.root))
-    nho = dv.nho.get(khoa)
-    if not nho or nho['thu_muc'] != str(p):
-        nho = dv.nho[khoa] = {'thu_muc': str(p), 'theo_ten': {}, 'theo_ma': {}}
-    if ten not in nho['theo_ten']:
-        m = secrets.token_hex(8)
-        nho['theo_ten'][ten], nho['theo_ma'][m] = m, ten
-    return nho['theo_ten'][ten]
+def _bang_anh(dv, p):
+    """Bảng mã ảnh của thư mục p: {tm, thu_muc, theo_ten, theo_ma} — giữ 3 thư mục gần nhất (hai tab xem hai thư mục không xóa mã của
+    nhau). tm (8 chữ hex) đứng đầu mọi mã ảnh của thư mục → GET /anh tìm đúng bảng, không duyệt dv.nho."""
+    k = ('doi_ten_anh', str(dv.root), os.path.normcase(str(p)))
+    b = nho_dem.lay(dv, k)
+    if b is None:
+        b = nho_dem.dat(dv, k, {'tm': secrets.token_hex(4), 'thu_muc': str(p), 'theo_ten': {}, 'theo_ma': {}}, bo_tien_to=k[:2], giu=2)
+        nho_dem.dat(dv, ('doi_ten_anh_tm', str(dv.root), b['tm']), k, bo_tien_to=('doi_ten_anh_tm', str(dv.root)), giu=2)
+    return b
+
+
+def _ma_anh(dv, b, ten):
+    """Mã ngẫu nhiên của ảnh cắt dòng mã (file `ten` trong bảng `b`)."""
+    with nho_dem.khoa(dv):                       # bảng dùng chung giữa các yêu cầu song song
+        if ten not in b['theo_ten']:
+            m = secrets.token_hex(8)
+            b['theo_ten'][ten], b['theo_ma'][m] = m, ten
+        return b['tm'] + b['theo_ten'][ten]
 
 
 def _so(x):
@@ -147,9 +211,27 @@ def dong_doc(d):
 
 
 # ------------------------------------------------------------------------------------------------ tuyến
+def _gan_nhat():
+    try:
+        return DT().thu_muc_gan_nhat() or ''
+    except OSError:                              # B33: không đọc được file nhớ — coi như chưa có
+        return ''
+
+
+def _cong_kho(request: Request):
+    """Chỉ cổng kho của vỏ (ranh giới đã qua ở lớp ASGI), không giữ khóa đọc ngữ cảnh suốt yêu cầu: hộp chọn thư mục có thể mở nhiều
+    phút — đổi địa bàn / TDP ở tab khác không phải chờ nó."""
+    dv = request.app.state.dv
+    dv.khoa_nc.mo_doc()
+    try:
+        dv.ngu_canh.kiem_cong(can_dia_ban=False)
+    finally:
+        dv.khoa_nc.nha_doc()
+
+
 @router.get('/gan-nhat')
 def gan_nhat(nc: NC = Depends(_nc)):
-    return {'thu_muc': DT().thu_muc_gan_nhat() or ''}
+    return {'thu_muc': _gan_nhat()}
 
 
 @router.post('/mo')
@@ -164,13 +246,13 @@ def mo(than: ThuMuc, nc: NC = Depends(_ncg)):
     return {'thu_muc': str(p)}
 
 
-@router.post('/chon-thu-muc')
-def chon_thu_muc(than: Chon, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
+@router.post('/chon-thu-muc', dependencies=[Depends(_cong_kho)])
+def chon_thu_muc(than: Chon, dv: DichVu = Depends(dich_vu)):
     """Hộp chọn thư mục của hệ điều hành trên máy chủ (người dùng ngồi tại máy) — một hộp một lúc (423, B34). Hủy → ''; không mở được →
     khong_mo (trang nhắc dán đường dẫn — DT-23)."""
     hien = str(than.hien or '').strip().strip('"').strip()
     with dv.khoa.giu(f'doi_ten:hop_thoai:{dv.root}', cau='Hộp chọn thư mục đang mở — xem thanh tác vụ (có thể nằm sau cửa sổ trình duyệt).'):
-        p = paths.chon_thu_muc('Chọn thư mục chứa PDF hồ sơ quét', hien if hien and Path(hien).is_dir() else DT().thu_muc_gan_nhat())
+        p = paths.chon_thu_muc('Chọn thư mục chứa PDF hồ sơ quét', hien if hien and Path(hien).is_dir() else _gan_nhat())
     return {'thu_muc': p or '', 'khong_mo': p is None}
 
 
@@ -189,11 +271,12 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
     p = thu_muc(than.thu_muc)
     tep = ds_pdf(p)
     viec = dv.noi_bo.lay(khoa_tm(p))
-    out = {'thu_muc': str(p), 'so_pdf': len(tep), 'viec': viec.to_dict() if viec else None, 'an_cot': bool(config.BAN_PHAT_HANH)}
+    out = {'thu_muc': str(p), 'so_pdf': len(tep), 'viec': viec.to_dict() if viec else None, 'an_cot': bool(config.BAN_PHAT_HANH),
+           'canh_bao_thu_muc': canh_bao_thu_muc(dv, p)}
     if not tep:
         return {**out, 'trong': 'Thư mục chưa có file PDF nào nằm ngay bên trong (trang không đọc thư mục con).'}
     try:
-        kho = dt.doc_kho_nho(p)
+        kho = kho_nho(dv, dt, p)
         goc = dt.ke_hoach(p, kho, gcn=than.gcn)
         kh = {d['ten']: d for d in dt.ke_hoach(p, kho, sua_sach(than.sua, {t.name for t in tep}), than.gcn)}
     except LOI as e:
@@ -208,7 +291,8 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
     goi_y, toi_da = dt.goi_y_song_song(may, dem['chua_doc'] or len(tep), toc_do)
     from ocr import toa_do
     goc.sort(key=lambda d: THU_TU[d['tinh_trang']])
-    bang = [{'ten': d['ten'], 'ma_may': d['ma_may'], 'anh': _ma_anh(dv, p, d['ten']) if d['anh'] else '', 'doi': kh[d['ten']]['doi'],
+    ba = _bang_anh(dv, p)
+    bang = [{'ten': d['ten'], 'ma_may': d['ma_may'], 'anh': _ma_anh(dv, ba, d['ten']) if d['anh'] else '', 'doi': kh[d['ten']]['doi'],
              'ma': kh[d['ten']]['ma'], 'tinh_trang': dt.TEN_TINH_TRANG[kh[d['ten']]['tinh_trang']], 'khoa_tt': kh[d['ten']]['tinh_trang'],
              'ghi_chu': kh[d['ten']]['ghi_chu'], 'doi_duoc': kh[d['ten']]['tinh_trang'] in dt.DOI_DUOC} for d in goc]
     se_doi = [d for d in kh.values() if d['doi']]
@@ -253,12 +337,18 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
 
 @router.get('/anh/{ma}')
 def anh(ma: str, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)):
-    """Ảnh cắt dòng mã (base64 trong bộ nhớ đọc mã) theo mã máy chủ cấp — không nhận đường dẫn / tên file."""
-    nho = dv.nho.get(('doi_ten_anh', str(dv.root)))
-    ten = (nho or {}).get('theo_ma', {}).get(ma)
+    """Ảnh cắt dòng mã (base64 trong bộ nhớ đọc mã) theo mã máy chủ cấp — không nhận đường dẫn / tên file. Bộ nhớ đọc qua kho_nho
+    (nhớ đệm theo mtime + cỡ: một trang 300 ảnh không đọc lại 300 lần cả file JSON)."""
+    k = nho_dem.lay(dv, ('doi_ten_anh_tm', str(dv.root), ma[:8]))
+    b = nho_dem.lay(dv, k) if k else None
+    with nho_dem.khoa(dv):
+        ten = b['theo_ma'].get(ma[8:]) if b else None
     if not ten:
         raise LoiApi(404, 'khong_co', 'Không còn ảnh này — tải lại trang.')
-    muc = DT().doc_kho_nho(Path(nho['thu_muc'])).get(ten) or {}
+    try:
+        muc = kho_nho(dv, DT(), Path(b['thu_muc'])).get(ten) or {}
+    except OSError:
+        raise LoiApi(404, 'khong_co', 'Chưa đọc được ảnh này — tải lại trang.') from None
     if not muc.get('anh'):
         raise LoiApi(404, 'khong_co', 'Không còn ảnh này — tải lại trang.')
     return Response(base64.b64decode(muc['anh']), media_type='image/jpeg')
@@ -273,7 +363,10 @@ def doc(than: Doc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
     tep = ds_pdf(p)
     if not tep:
         raise LoiApi(409, 'khong_co_pdf', 'Thư mục chưa có file PDF nào nằm ngay bên trong (trang không đọc thư mục con).')
-    kho = dt.doc_kho_nho(p)
+    try:
+        kho = kho_nho(dv, dt, p)
+    except OSError as e:
+        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được bộ nhớ đọc mã: {thong_bao.cau_loi(e)}') from None
     chua_doc = sum(1 for t in tep if not dt._con_dung(t, kho.get(t.name)))
     from ocr import toa_do
     if chua_doc and not toa_do.co_rapidocr():
@@ -307,8 +400,9 @@ def doc(than: Doc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
             bao.append('Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.')
         tv.cap_nhat(canh_bao=bao)
 
-    tv = dv.noi_bo.chay('doi_ten_doc', 'Đọc mã GCN', khoa_tm(p), ham, du_lieu={'song_song': song_song, 'llm': llm},
-                        cau_ban='Thư mục này đang được đọc mã — chờ xong (hoặc bấm Dừng).')
+    with dv.khoa.giu(f'{khoa_tm(p)}:ghi', cau='Thư mục này đang được đổi tên / đặt đọc lại — chờ xong rồi đọc.'):   # DT-06 chiều ngược
+        tv = dv.noi_bo.chay('doi_ten_doc', 'Đọc mã GCN', khoa_tm(p), ham, du_lieu={'song_song': song_song, 'llm': llm},
+                            cau_ban='Thư mục này đang được đọc mã — chờ xong (hoặc bấm Dừng).')
     return tv.to_dict()
 
 
@@ -329,8 +423,8 @@ def dung(than: ThuMuc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
 def doc_lai(than: ThuMuc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
     """Xác nhận đọc lại N file: chỉ bỏ dấu cỡ / giờ sửa, giữ mã đã duyệt, không đổi tên file nào (DT-20). Đang đọc → 423 (DT-06)."""
     p = thu_muc(than.thu_muc)
-    dv.noi_bo.can_ranh(khoa_tm(p), 'Thư mục này đang được đọc mã — chờ xong (hoặc bấm Dừng) rồi đọc lại.')
-    with dv.khoa.giu(f'{khoa_tm(p)}:ghi'):
+    with dv.khoa.giu(f'{khoa_tm(p)}:ghi', cau='Thư mục này đang được đổi tên / đặt đọc lại ở tab khác — chờ xong.'):
+        dv.noi_bo.can_ranh(khoa_tm(p), 'Thư mục này đang được đọc mã — chờ xong (hoặc bấm Dừng) rồi đọc lại.')   # trong khóa (DT-06)
         try:
             DT().doc_lai_tu_dau(p)
         except LOI as e:
@@ -345,25 +439,22 @@ def doi(than: KeHoach, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
     hỏng SAU khi đã đổi → vẫn báo đúng file đã đổi kèm cảnh báo (DT-10)."""
     dt = DT()
     p = thu_muc(than.thu_muc)
-    dv.noi_bo.can_ranh(khoa_tm(p), 'Thư mục này đang được đọc mã — chờ đọc xong (hoặc bấm Dừng) rồi đổi tên.')
     with dv.khoa.giu(f'{khoa_tm(p)}:ghi', cau='Đang đổi tên ở tab khác — chờ xong.'):
+        dv.noi_bo.can_ranh(khoa_tm(p), 'Thư mục này đang được đọc mã — chờ đọc xong (hoặc bấm Dừng) rồi đổi tên.')   # trong khóa (DT-06)
         tep = ds_pdf(p)
         try:
-            kh = dt.ke_hoach(p, dt.doc_kho_nho(p), sua_sach(than.sua, {t.name for t in tep}), than.gcn)
+            kh = dt.ke_hoach(p, doc_kho(dt, p), sua_sach(than.sua, {t.name for t in tep}), than.gcn)
         except LOI as e:
             raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được thư mục: {thong_bao.cau_loi(e)}') from None
         if not any(d['doi'] for d in kh):
             raise LoiApi(409, 'khong_co_gi', 'Chưa có file nào để đổi tên — tick dòng cần đổi hoặc sửa mã.')
         canh_bao = ''
-        loi_sau = getattr(dt, 'DaDoiChuaGhiDu', None)
         try:
             kq, ten_nk = dt.doi_ten(p, kh)
+        except dt.DaDoiChuaGhiDu as e:          # đã đổi, ghi bộ nhớ / nhật ký SAU khi đổi hỏng (A9, DT-10) — không phải OSError
+            kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
         except LOI as e:
             raise LoiApi(422, 'chua_doi', f'Chưa đổi tên file nào — không ghi được vào thư mục này: {thong_bao.cau_loi(e)}') from None
-        except Exception as e:  # noqa: BLE001 — chỉ bắt lớp DaDoiChuaGhiDu của lõi (PR #135); lớp khác ném lại
-            if not loi_sau or not isinstance(e, loi_sau):
-                raise
-            kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
     xong, hong = [k for k in kq if not k[2]], [k for k in kq if k[2]]
     chuyen = sum(1 for k in xong if k[1].startswith(dt.THU_MUC_TRUNG + '/'))
     cau = f'Đã đổi tên {len(xong) - chuyen} file' + (f', chuyển {chuyen} file trùng mã vào thư mục {dt.THU_MUC_TRUNG}' if chuyen else '')
