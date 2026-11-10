@@ -126,6 +126,8 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--headless': 'tham số của conhost.exe (shortcut Khởi động cùng Windows chạy chay_giao_dien.bat khay không cửa sổ, 09/11/2026)',
 }
 
