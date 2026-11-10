@@ -1,0 +1,93 @@
+// Tự lưu tab Quy chủ (soát PR #143): phản hồi lưu đến sau khi đã sang thửa khác không được đè thẻ mới (ghi nhầm thửa); ô sửa trong lúc
+// đang lưu không bị đặt lại mà được lưu tiếp.
+import { beforeEach, describe, expect, it } from 'vitest'
+import { ref } from 'vue'
+import { _datFetch } from '../src/api/client'
+import { trangThai } from '../src/api/trang-thai'
+import { useTuLuuQuyChu, type The } from '../src/components/chung/ban-do/tu-luu-quy-chu'
+
+function the(ma: string, chu = '', ghi_chu = ''): The {
+  return { ma, to: '81', so_thua: Number(ma.split('_')[1]), trang_thai: 'Chưa có chủ', tdp: '', che_do: 'may', chu_b1: '', sheet: 'NN - Chưa có chủ',
+    ly_do: '', sua_luc: '', phien: 'p1', o: { chu, ghi_chu }, ban_ghi: null, ghi_nen: null }
+}
+function json(than: unknown, status = 200) {
+  return new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
+}
+interface Cho { url: string; than: Record<string, unknown> | null; tra: (r: Response) => void }
+
+describe('tự lưu quy chủ', () => {
+  let cho: Cho[]
+  beforeEach(() => {
+    cho = []
+    trangThai.nguCanh = { dia_ban: 't/p', ten_tinh: 't', ten_xa: 'p', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: '', dang_chay: false }
+    _datFetch((url, init) => new Promise<Response>(tra => {
+      cho.push({ url: String(url), than: init?.body ? JSON.parse(String(init.body)) : null, tra })
+    }))
+  })
+  const xong = () => new Promise(r => setTimeout(r, 0))
+
+  it('lưu thửa A chậm, đã sang thửa B: phản hồi của A không đè thẻ B, gõ cho B thì ghi vào B', async () => {
+    const khoa = ref('81|81_2')
+    const daLuu: string[] = []
+    const t = useTuLuuQuyChu(() => khoa.value, ma => daLuu.push(ma))
+    void t.nap('81', '81_2')
+    cho.shift()!.tra(json(the('81_2')))
+    await xong()
+    t.o.value.chu = 'Tên A'
+    const luuA = t.luu()
+    const putA = cho.shift()!
+    expect(putA.than!.ma).toBe('81_2')
+    khoa.value = '81|81_5'                                  // bấm thửa khác trong lúc PUT của A đang chờ
+    void t.nap('81', '81_5')
+    cho.shift()!.tra(json(the('81_5')))
+    await xong()
+    putA.tra(json({ da_luu: ['Chủ sử dụng xác minh'], cau: 'Đã lưu thửa 81_2', the: the('81_2', 'Tên A'), thua: { ma_to_thua: '81_2' }, xung_dot: [] }))
+    await luuA
+    expect(daLuu).toEqual(['81_2'])                         // bản đồ vẫn tô lại thửa A
+    expect(t.the.value!.ma).toBe('81_5')                    // thẻ vẫn là B
+    expect(t.o.value).toEqual({ chu: '', ghi_chu: '' })
+    t.o.value.chu = 'Tên B'
+    void t.luu()
+    expect(cho.shift()!.than).toMatchObject({ ma: '81_5', gia_tri: { chu: 'Tên B' } })
+  })
+
+  it('409 của thửa A đến sau khi đã sang B cũng bị bỏ', async () => {
+    const khoa = ref('81|81_2')
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    void t.nap('81', '81_2')
+    cho.shift()!.tra(json(the('81_2')))
+    await xong()
+    t.o.value.chu = 'Tên A'
+    const luuA = t.luu()
+    const putA = cho.shift()!
+    khoa.value = '81|81_5'
+    void t.nap('81', '81_5')
+    cho.shift()!.tra(json(the('81_5')))
+    await xong()
+    putA.tra(json({ loi: 'Không lưu …', ma: 'du_lieu_doi', the: the('81_2', 'Bên khác') }, 409))
+    await luuA
+    expect(t.the.value!.ma).toBe('81_5')
+    expect(t.canhBao.value).toEqual([])
+  })
+
+  it('ô thứ hai sửa trong lúc đang lưu ô thứ nhất: giữ chữ vừa gõ rồi lưu tiếp', async () => {
+    const khoa = ref('81|81_2')
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    void t.nap('81', '81_2')
+    cho.shift()!.tra(json(the('81_2')))
+    await xong()
+    t.o.value.chu = 'Tên'
+    const luu1 = t.luu()
+    const put1 = cho.shift()!
+    t.o.value.ghi_chu = 'ghi chú mới'                       // sửa ô Ghi chú trong lúc PUT đầu đang chờ
+    await t.luu()                                           // bị hoãn, không gửi trùng
+    expect(cho).toHaveLength(0)
+    put1.tra(json({ da_luu: ['Chủ sử dụng xác minh'], cau: '', the: the('81_2', 'Tên'), thua: null, xung_dot: [] }))
+    await luu1
+    expect(t.o.value).toEqual({ chu: 'Tên', ghi_chu: 'ghi chú mới' })      // ô Ghi chú không bị đặt lại
+    await xong()
+    const put2 = cho.shift()!
+    expect(put2.than).toMatchObject({ ma: '81_2', gia_tri: { chu: 'Tên', ghi_chu: 'ghi chú mới' }, goc: { chu: 'Tên', ghi_chu: '' } })
+    put2.tra(json({ da_luu: ['Ghi chú'], cau: '', the: the('81_2', 'Tên', 'ghi chú mới'), thua: null, xung_dot: [] }))
+  })
+})
