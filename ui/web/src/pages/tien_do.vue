@@ -68,12 +68,17 @@ async function napTongQuan(lamMoi = '') {
   }
 }
 
+let lanTg = 0
 async function napTheoThoiGian() {
   if (!db.value?.co_du_lieu) return
+  const so = ++lanTg                               // bấm Tuần → Tháng nhanh: bỏ phản hồi của lượt cũ về muộn
   try {
-    tg.value = await api.get<TheoThoiGian>('/api/tien-do/theo-thoi-gian', { ky: ky.value })
+    const d = await api.get<TheoThoiGian>('/api/tien-do/theo-thoi-gian', { ky: ky.value })
+    if (so !== lanTg) return
+    tg.value = d
     loiTg.value = ''
   } catch (e) {
+    if (so !== lanTg) return
     tg.value = null
     loiTg.value = e instanceof LoiApi ? e.loi : ''
   }
