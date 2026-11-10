@@ -64,20 +64,29 @@ class JobRunner:
 
     # ---- chạy / dừng
     def start(self, label, script, args, extra_env=None):
-        """Chạy scripts/<script> với args. Ném RuntimeError nếu đang có việc khác."""
+        """Chạy scripts/<script> với args. Ném RuntimeError nếu đang có việc khác, hoặc khi không khởi chạy được (không tạo được thư mục
+        log / tiến trình con) — khi đó trạng thái của việc trước giữ nguyên: nhãn mới không bị gán cho tiến trình cũ."""
         with self._lock:
             if self.is_running():
                 raise RuntimeError(f'Đang chạy: {self.label}. Dừng việc đó hoặc chờ xong.')
-            self._lines.clear()
-            self.label, self.argv = label, [script, *args]
-            self.started_at, self.ended_at, self.returncode = datetime.now(), None, None
-            self.log_dir.mkdir(parents=True, exist_ok=True)
-            self.log_file = self.log_dir / f'{self.started_at.strftime("%Y%m%d_%H%M%S")}_{Path(script).stem}.log'
+            bat_dau = datetime.now()
+            log_file = self.log_dir / f'{bat_dau.strftime("%Y%m%d_%H%M%S")}_{Path(script).stem}.log'
             env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', **(extra_env or {})}
             cmd = [self.python, '-X', 'utf8', str(paths.SCRIPTS / script), *[str(a) for a in args]]
             flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
-            self._proc = subprocess.Popen(cmd, cwd=str(paths.ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                          text=True, encoding='utf-8', errors='replace', bufsize=1, env=env, creationflags=flags)
+            try:
+                self.log_dir.mkdir(parents=True, exist_ok=True)
+                proc = subprocess.Popen(cmd, cwd=str(paths.ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, encoding='utf-8', errors='replace', bufsize=1, env=env, creationflags=flags)
+            except (OSError, ValueError, TypeError) as e:     # thiếu Python của chương trình, ổ log không ghi được, env có giá trị None…
+                raise RuntimeError(f'Không khởi chạy được "{label}": máy không tạo được tiến trình chạy việc (thiếu Python của '
+                                   'chương trình, ổ đĩa không ghi được hoặc phần mềm diệt virus chặn) — thử lại; lặp lại thì báo '
+                                   'quản trị') from e
+            self._lines.clear()
+            self.label, self.argv = label, [script, *args]
+            self.started_at, self.ended_at, self.returncode = bat_dau, None, None
+            self.log_file = log_file
+            self._proc = proc
             self._thread = threading.Thread(target=self._pump, args=(self._proc, self.log_file), daemon=True)
             self._thread.start()
         return self.log_file

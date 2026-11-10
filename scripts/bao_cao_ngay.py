@@ -30,6 +30,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
@@ -324,11 +325,21 @@ def dien_bao_cao(wb, ngay, so_lieu):
     return kq
 
 
+def _mo_bao_cao(nguon, **kw):
+    """openpyxl.load_workbook file báo cáo ngày. File 0 byte / hỏng → ValueError câu tiếng Việt (openpyxl ném zipfile.BadZipFile — không
+    phải OSError / ValueError, lọt qua mọi chỗ bắt lỗi của trang và lượt lịch, làm vỡ trang Báo cáo ngày; 10/11/2026)."""
+    try:
+        return openpyxl.load_workbook(nguon, **kw)
+    except zipfile.BadZipFile as e:
+        raise ValueError(f'file báo cáo {config.BAO_CAO_NGAY_FILE} hỏng hoặc rỗng (không phải file Excel đọc được) — đóng Excel nếu '
+                         'đang mở, hoặc đổi tên / xóa file để chương trình tạo lại theo mẫu') from e
+
+
 def doc_tong_hop(nd):
     """Nội dung file báo cáo cho trang (openpyxl không tính công thức nên cộng lại ở đây): {'muc_tieu' (B3), 'thon': [{'thon', 'tong' (C4),
     'don', 'thu_thap', 'can_quy_chu', 'da_quy_chu', 'khong_su_dung' (tổng các dòng ngày), 'ngay': [(ngày, đơn, thu thập, cần, đã, ksd)]
     theo ngày tăng dần}]}. nd: bytes của file."""
-    wb = openpyxl.load_workbook(io.BytesIO(nd), read_only=True)
+    wb = _mo_bao_cao(io.BytesIO(nd), read_only=True)
     try:
         out = {'muc_tieu': None, 'thon': []}
         for ws in wb.worksheets:
@@ -370,7 +381,7 @@ class NguonMay:
         """Thôn / TDP của thon.json; chưa khai thì tên các sheet của file báo cáo đã có."""
         thon = config.doc_thon(self.d['THON_PATH'])
         if not thon and self.co_bao_cao():
-            wb = openpyxl.load_workbook(self.tep, read_only=True)
+            wb = _mo_bao_cao(self.tep, read_only=True)
             try:
                 thon = list(khop_sheet_tdp(wb.sheetnames)[0].values())
             finally:
@@ -518,7 +529,7 @@ def so_lieu_hien_tai(ng, wb=None):
     """Số liệu hôm nay của từng thôn có sheet trong file báo cáo (chưa ghi gì) → {'tdp': {tên sheet: {'tdp', 'tong' (C4), 'don',
     'thu_thap', 'can_quy_chu', 'da_quy_chu'}}, 'bo_qua': [sheet chưa có số liệu nào], 'canh_bao': [...]}. wb: workbook đã mở (khi điền)."""
     if wb is None:
-        wb = openpyxl.load_workbook(io.BytesIO(ng.doc_bao_cao()), read_only=True)
+        wb = _mo_bao_cao(io.BytesIO(ng.doc_bao_cao()), read_only=True)
     khop, canh_bao = khop_sheet_tdp(wb.sheetnames)
     sl, cb = so_lieu_thon(ng, [ten for ten in khop.values()])
     out = {'tdp': {}, 'bo_qua': [], 'canh_bao': canh_bao + cb}
@@ -575,7 +586,7 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
             return 1, None
         ng.tao_bao_cao(thon)
         print(f'{OK} Đã tạo {ng.mo_ta()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')
-    wb = openpyxl.load_workbook(io.BytesIO(ng.doc_bao_cao()))
+    wb = _mo_bao_cao(io.BytesIO(ng.doc_bao_cao()))
     sl = so_lieu_hien_tai(ng, wb)
     if not sl['tdp']:
         print(f'{ERR} Chưa thôn nào có thửa Bước 1 hay dòng sổ theo dõi (sheet: {", ".join(sl["bo_qua"][:5])}{"…" if len(sl["bo_qua"]) > 5 else ""})')
