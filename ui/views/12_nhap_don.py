@@ -2,7 +2,8 @@
 kê khai và thửa đất, máy điền vào một trong ba mẫu Word có sẵn (data/templates/word/, cùng mẫu Bước 3 — core/don_dang_ky.py) và in
 ngay từ trình duyệt; người dân chỉ còn ký. Ngày làm đơn điền sẵn hôm nay; Địa chỉ / Địa chỉ thửa đất chọn theo thôn của địa bàn
 (thon.json → "Thôn …, Xã …, Tỉnh …"; mục "Khác — gõ tay…" mở ô chữ cho địa chỉ ngoài danh sách — cũng vậy ở Thời hạn, Nguồn gốc);
-Mục đích sử dụng chọn mã loại đất theo mẫu; giấy tờ nộp kèm (1) mặc định CCCD. Ô bỏ trống in thành dòng chấm để viết tay.
+Mục đích sử dụng chọn một hay nhiều mã loại đất theo mẫu (đất ở + vườn → "ODT+CLN"), mã ngoài danh sách qua mục Khác; Sử dụng từ thời
+điểm gõ năm hoặc chọn ngày tháng năm trên lịch; giấy tờ nộp kèm (1) mặc định CCCD. Ô bỏ trống in thành dòng chấm để viết tay.
 Cột phải: ba nút và bản xem trước đúng như khi in (HTML dựng từ chính file Word đã điền). 🖨 In đơn: lượt chạy của cú bấm vẽ thêm một khung ẩn tự gọi hộp in của trình duyệt — ô vừa gõ chưa Enter vẫn được nhận trước
 khi in (nút trong khung xem trước thì in bản cũ). ⬇ Tải Word: file .docx. ↺ Đơn mới: xóa phần người, thửa, giấy tờ để nhập đơn kế tiếp,
 giữ mẫu, kính gửi, địa danh, ngày và địa chỉ thôn (đơn thường thu theo thôn). Không ghi gì vào dữ liệu địa bàn; dùng được ở cả chế độ
@@ -20,18 +21,23 @@ COT = {'thua': 'Thửa', 'to': 'Tờ', 'dia_chi': 'Địa chỉ', 'dien_tich': '
        'nguon_goc': 'Nguồn gốc'}     # bảng thửa của mẫu nhiều thửa (cột như Danh sách các thửa đất của mẫu; tên ngắn cho vừa cột trái)
 KHAC = 'Khác — gõ tay…'
 TRONG = '—'                      # chữ hiện của mục trống '' ở đầu mọi ô chọn
-# Giá trị các ô mà ↺ Đơn mới đặt lại (ô chữ / ô chọn về '', trừ hai ô dưới). Ô có mặc định khác trống đặt bằng session_state trước khi vẽ
-# (không truyền value=): gán lại qua session_state mới cập nhật ô trên trình duyệt (xóa khóa thì máy về mặc định nhưng ô vẫn hiện chữ cũ),
-# mà ô có value= khác mặc định bị gán qua session_state thì Streamlit hiện cảnh báo vàng.
+CHI_NAM, NGAY_THANG_NAM = 'Chỉ năm', 'Ngày tháng năm'      # kiểu ô Sử dụng từ thời điểm: gõ năm / chọn ngày trên lịch
+# Giá trị các ô mà ↺ Đơn mới đặt lại (ô chữ / ô chọn về '', ô lịch thời điểm về trống; (1) về CCCD, loại đất về mã chọn sẵn). Ô có mặc
+# định khác trống đặt bằng session_state trước khi vẽ (không truyền value= / default=): gán lại qua session_state mới cập nhật ô trên trình
+# duyệt (xóa khóa thì máy về mặc định nhưng ô vẫn hiện chữ cũ), mà ô có value= khác mặc định bị gán qua session_state thì Streamlit hiện
+# cảnh báo vàng. Ô loại đất chọn nhiều (danh sách mã) dùng khóa mới nd_loai_ds_<mẫu>: phiên trình duyệt mở từ trước 10/11/2026 còn giữ
+# chuỗi một mã ở khóa nd_loai_<mẫu> của ô chọn một mã cũ.
 DON_MOI = {**dict.fromkeys(('nd_ho_ten', 'nd_cccd', 'nd_dien_thoai', 'nd_email', 'nd_thua', 'nd_to', 'nd_dien_tich', 'nd_thoi_diem',
-                            'nd_thoi_han', 'nd_thoi_han_go', 'nd_nguon_goc', 'nd_nguon_goc_go', 'nd_gt2', 'nd_gt3'), ''),
-           'nd_gt1': 'CCCD', **{f'nd_loai_{m}': DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU}}
+                            'nd_thoi_han', 'nd_thoi_han_go', 'nd_nguon_goc', 'nd_nguon_goc_go', 'nd_gt2', 'nd_gt3',
+                            *(f'nd_loai_ds_{m}_go' for m in DD.MAU)), ''),
+           'nd_thoi_diem_ngay': None, 'nd_gt1': 'CCCD',
+           **{f'nd_loai_ds_{m}': list(filter(None, [DD.loai_dat_mac_dinh(m)])) for m in DD.MAU}}
 
 
-def _chon(nhan, ds, key, format_func=None):
+def _chon(nhan, ds, key):
     """Ô chọn có mục trống '' (hiện "—") đứng đầu thay cho index=None: ô để trống được (index=None) thì Streamlit thêm nút "Clear
     value" — thêm một điểm dừng của phím Tab, Tab sau khi chọn không sang ô kế. Gõ để lọc rồi Enter chọn mục khớp đầu tiên."""
-    return st.selectbox(nhan, ['', *ds], key=key, format_func=lambda x: (format_func(x) if format_func else x) if x else TRONG)
+    return st.selectbox(nhan, ['', *ds], key=key, format_func=lambda x: x or TRONG)
 
 
 def _chon_hoac_go(nhan, ds, key):
@@ -41,20 +47,52 @@ def _chon_hoac_go(nhan, ds, key):
     return st.text_input(f'{nhan} (gõ tay)', key=f'{key}_go') if v == KHAC else v
 
 
+def _loai_dat(mau, ten):
+    """Ô Mục đích sử dụng của mẫu một thửa (10/11/2026, người dùng yêu cầu): chọn được nhiều mã (ten: {mã: tên} theo thứ tự hiện) —
+    đất ở + vườn in "ODT+CLN", theo thứ tự chọn — và mục "Khác — gõ tay…" mở ô gõ mã ngoài danh sách (ghép sau các mã đã chọn; không
+    dùng accept_new_options, như _chon_hoac_go). → chuỗi ghép '+' ('' khi chưa chọn gì → đơn in dòng chấm)."""
+    k, tuy_chon = f'nd_loai_ds_{mau}', [*ten, KHAC]
+    if any(m not in tuy_chon for m in st.session_state.get(k, ())):     # mã cũ không còn trong danh mục (file mã loại đất đổi)
+        st.session_state[k] = [m for m in st.session_state[k] if m in tuy_chon]
+    # select_all=False: bỏ mục "Select all / Select N matches" mà Streamlit tự thêm vào danh sách (gõ "lu" rồi Enter không chọn cả loạt);
+    # wrap=True: thẻ mã xuống dòng khi không vừa (mặc định trong cột là một hàng cuộn ngang, thẻ đầu bị che)
+    chon = st.multiselect('Mục đích sử dụng (loại đất)', tuy_chon, key=k, placeholder='Chọn một hay nhiều mã', select_all=False,
+                          wrap=True, format_func=lambda m: f'{m} — {ten[m]}' if m in ten else m)
+    go = st.text_input('Mã loại đất khác (gõ tay)', key=f'{k}_go', placeholder='Ví dụ: TMD') if KHAC in chon else ''
+    return '+'.join(x for x in (*(m for m in chon if m != KHAC), go.strip()) if x)
+
+
+def _thoi_diem():
+    """Ô Sử dụng từ thời điểm (10/11/2026, người dùng yêu cầu chọn được ngày tháng năm, hoặc chỉ năm): nút chọn kiểu ngay dưới ô —
+    Chỉ năm: ô chữ (gõ tự do: 1993, trước 1980…); Ngày tháng năm: ô lịch DD/MM/YYYY (gõ ngày hoặc chọn trên lịch; đơn in 15/10/1993).
+    Ô vẽ trước nút (phím Tab: ô → nút → ô kế) nên kiểu đọc từ session_state — lượt chạy sau cú đổi kiểu đã có giá trị mới."""
+    if st.session_state.get('nd_thoi_diem_kieu') == NGAY_THANG_NAM:
+        v = st.date_input('Sử dụng từ thời điểm', value=None, min_value=date(1900, 1, 1), max_value=date.today(), format='DD/MM/YYYY',
+                          key='nd_thoi_diem_ngay')
+    else:
+        v = st.text_input('Sử dụng từ thời điểm', key='nd_thoi_diem', placeholder='Ví dụ: 1993')
+    st.radio('Kiểu thời điểm', (CHI_NAM, NGAY_THANG_NAM), horizontal=True, key='nd_thoi_diem_kieu', label_visibility='collapsed')
+    return v
+
+
 def _don_moi():
     """↺ Đơn mới (chạy trước lượt vẽ): các ô người / thửa / giấy tờ về DON_MOI ((1) CCCD, loại đất chọn sẵn của mẫu đất ở) và đổi
-    khóa bảng nhiều thửa để bảng trống lại; giữ mẫu, kính gửi, địa danh, ngày, địa chỉ thôn."""
+    khóa bảng nhiều thửa để bảng trống lại; giữ mẫu, kính gửi, địa danh, ngày, địa chỉ thôn, kiểu thời điểm (Chỉ năm / Ngày tháng năm)."""
     st.session_state.update(DON_MOI)
     lan = st.session_state.get('nd_lan_bang', 0)
     st.session_state.pop(f'nd_bang_{lan}', None)
     st.session_state['nd_lan_bang'] = lan + 1
 
 
-for _k in ('nd_gt1', *(f'nd_loai_{m}' for m in DD.MAU)):      # mặc định khác trống: đặt trước khi vẽ ô (xem DON_MOI)
+for _k in ('nd_gt1', *(f'nd_loai_ds_{m}' for m in DD.MAU)):      # mặc định khác trống: đặt trước khi vẽ ô (xem DON_MOI)
     st.session_state.setdefault(_k, DON_MOI[_k])
 
 
 dia_chi_ds = ra_soat.dia_chi_thon()          # "Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh" theo thon.json của địa bàn
+
+# Ô loại đất chọn nhiều: ẩn nút "Clear all" của Streamlit — nút đó là một điểm dừng phím Tab (Tab sau khi chọn mã dừng ở nút, không sang ô
+# thời điểm; như nút "Clear value" mà _chon tránh). Bỏ mã bằng dấu × trên thẻ mã hoặc Backspace trong ô.
+st.html('<style>[class*="st-key-nd_loai_ds_"] button[aria-label="Clear all"] { display: none; }</style>')
 
 st.caption('Gõ thông tin người kê khai và thửa đất — máy điền vào mẫu **đơn đăng ký đất đai** (ba mẫu Word của Bước 3) để in ngay, '
            'người dân chỉ còn ký. Ô bỏ trống in thành dòng chấm để viết tay. Ô chọn: gõ vài chữ để lọc rồi Enter; Tab sang ô kế.')
@@ -109,12 +147,10 @@ with trai:
         du_lieu['dien_tich'] = c3.text_input('Diện tích (m²)', key='nd_dien_tich', placeholder='Ví dụ: 150,5')
         du_lieu['dia_chi_thua'] = _chon_hoac_go('Địa chỉ thửa đất', dia_chi_ds, 'nd_dia_chi_thua')
         c1, c2 = st.columns(2)
-        if st.session_state.get(f'nd_loai_{mau}') not in ('', *ten_loai):  # mã cũ không còn trong danh mục (file mã loại đất đổi)
-            st.session_state[f'nd_loai_{mau}'] = ''
         with c1:
-            du_lieu['loai_dat'] = _chon('Mục đích sử dụng (loại đất)', list(ten_loai), f'nd_loai_{mau}',
-                                        format_func=lambda m: f'{m} — {ten_loai[m]}')
-        du_lieu['thoi_diem'] = c2.text_input('Sử dụng từ thời điểm', key='nd_thoi_diem', placeholder='Ví dụ: 1993')
+            du_lieu['loai_dat'] = _loai_dat(mau, ten_loai)
+        with c2:
+            du_lieu['thoi_diem'] = _thoi_diem()
         c1, c2 = st.columns([2, 3])
         with c1:
             du_lieu['thoi_han'] = _chon_hoac_go('Thời hạn đề nghị', DD.THOI_HAN, 'nd_thoi_han')
