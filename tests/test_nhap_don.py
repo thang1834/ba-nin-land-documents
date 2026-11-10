@@ -70,23 +70,24 @@ def test_mau_nhieu_thua_dem_thua_bang_va_dia_danh():
     bang = doc.tables[-1]
     assert [c.text for c in bang.rows[2].cells] == ['1', '1', '201', DC, '300', 'LUC', '50 năm', '']
     assert [c.text for c in bang.rows[3].cells][:6] == ['2', '5', '202', '', '', '']
-    assert bang.rows[-1].cells[0].text.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026')       # không phải "Việt Yên" của Bước 3
+    assert bang.rows[-1].cells[0].text.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026')       # theo ô Địa danh
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb is None                 # in cho dân ký: địa chỉ không tô đỏ
     assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
     assert DD.ten_file('dat_o', _du()) == 'Don_nguyễn_văn_thử_To23_Thua67.docx'
     assert DD.ten_file('dat_o', {}) == 'Don_dang_ky.docx'
 
 
-def test_buoc3_bang_thua_van_to_do_va_dia_danh_cu():
-    """create_land_table thêm dia_danh / mau_dia_chi cho trang Nhập đơn; Bước 3 gọi như cũ: địa chỉ tô đỏ, địa danh config.DIA_DANH_KY."""
+def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
+    """create_land_table thêm dia_danh / mau_dia_chi cho trang Nhập đơn; mặc định như Bước 3: địa chỉ tô đỏ, địa danh theo địa bàn
+    (dia_danh_mac_dinh)."""
     import config
     from docx import Document
+    b3 = load_script('3_generate_forms.py')
     doc = Document(config.WORD_NN_NHIEU_THUA)
-    load_script('3_generate_forms.py').create_land_table(
-        doc, [{'so_thua': '1', 'so_to': '2', 'dia_chi': 'TDP X', 'dien_tich': '10', 'loai_dat': 'LUC'}], 1, 2, 2026)
+    b3.create_land_table(doc, [{'so_thua': '1', 'so_to': '2', 'dia_chi': 'TDP X', 'dien_tich': '10', 'loai_dat': 'LUC'}], 1, 2, 2026)
     bang = doc.tables[-1]
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb == RGBColor(255, 0, 0)
-    assert bang.rows[-1].cells[0].text.startswith(f'{config.DIA_DANH_KY}, ngày 1 tháng 2 năm 2026')
+    assert bang.rows[-1].cells[0].text.startswith(f'{b3.dia_danh_mac_dinh()}, ngày 1 tháng 2 năm 2026')
 
 
 def test_html_in_kho_a4_tach_trang_va_thoat_chu():
