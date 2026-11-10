@@ -7,11 +7,14 @@ thứ tự và tô màu (đen – trắng – xám) — trình duyệt không t�
 - Nhớ đệm phía máy chủ khóa theo gốc dữ liệu + địa bàn + TD.dau_vet (mtime sổ, thư mục nguồn, từng phiên — không đọc file).
   ↻ Đọc lại gửi `lam_moi=<mã lượt bấm>`: entry tính với mã đó dùng lại, nên dia-ban + tong-quan + moc của cùng một lượt bấm không tính
   địa bàn lớn hai lần (07 B.16b), và lượt bấm cho số mới ngay (07 mục 4: sửa lỗi ↻ chậm một lượt của Streamlit).
-- Một địa bàn tính lỗi (kể cả .xlsx hỏng — BadZipFile, 07 A.6) không làm hỏng các địa bàn khác: gom vào `loi` (07 D.52).
+- Một địa bàn tính lỗi — MỌI lỗi, kể cả lỗi lạ (AttributeError / IndexError từ file lạ) — không làm hỏng các địa bàn khác: gom vào
+  `loi` từng địa bàn (07 D.52); lỗi ngoài bộ LOI in traceback ra cửa sổ đen. Sau PR #135 lõi tự coi .xlsx hỏng (BadZipFile) khi ĐẾM là
+  không có số (ô hiện 0, không cảnh báo); BadZipFile còn lọt tới đây chỉ từ nhật ký quy chủ.
 - Mốc chụp: POST /moc (SPA gọi một lần mỗi ngày mỗi phiên trình duyệt — giữ hành vi "phiên mới chụp lại, trong phiên không chụp lại",
   07 A.5, D.27), cho MỌI địa bàn có dữ liệu (07 B.16c); khóa theo tên để hai tab không ghi chồng (07 B.8). GET không ghi gì.
 """
 
+import traceback
 import zipfile
 from datetime import date
 
@@ -224,6 +227,8 @@ def tinh(dv, db, lam_moi=''):
 
 
 def _cau_loi(db, e):
+    if not isinstance(e, LOI):
+        traceback.print_exc()                    # lỗi lạ: chi tiết ra cửa sổ đen, trang chỉ nhận câu tiếng Việt
     cau = 'file không phải Excel (.xlsx) hoặc bị hỏng' if isinstance(e, zipfile.BadZipFile) else thong_bao.cau_loi(e)
     return f'Không tính được tiến độ của {db}: {cau}'
 
@@ -239,7 +244,7 @@ def dia_ban(lam_moi: str = Depends(_lam_moi), nc: NC = Depends(nc_doc()), dv: Di
     (07 D.53). Tính lỗi → 422 khong_tinh_duoc (SPA hiện tiêu đề "Tiến độ" + bảng mọi địa bàn + cảnh báo, không câu D.53 — 07 D.54)."""
     try:
         kq = tinh(dv, nc.dia_ban, lam_moi)
-    except LOI as e:
+    except Exception as e:  # noqa: BLE001 — một địa bàn lỗi không thành 500 (07 D.52, D.54)
         raise LoiApi(422, 'khong_tinh_duoc', _cau_loi(nc.dia_ban, e)) from None
     out = {'dia_ban': nc.dia_ban, 'ten': kq['ten'], 'co_du_lieu': kq['co_du_lieu']}
     if not kq['co_du_lieu']:
@@ -255,7 +260,7 @@ def tong_quan(lam_moi: str = Depends(_lam_moi), nc: NC = Depends(nc_doc()), dv: 
     for db in config.liet_ke_dia_ban(dv.root):
         try:
             dong.append(dong_dia_ban(tinh(dv, db, lam_moi)))
-        except LOI as e:
+        except Exception as e:  # noqa: BLE001 — lỗi của một địa bàn thành cảnh báo riêng (07 D.52)
             loi.append({'dia_ban': db, 'cau': _cau_loi(db, e)})
     return {'dong': dong, 'loi': loi}
 
@@ -269,7 +274,7 @@ def theo_thoi_gian(ky: str = Query('tuan'), nc: NC = Depends(nc_doc()), dv: Dich
         raise LoiApi(422, 'du_lieu_sai', 'Kỳ phải là tuan hoặc thang.', truong='ky')
     try:
         kq = tinh(dv, nc.dia_ban)
-    except LOI as e:
+    except Exception as e:  # noqa: BLE001 — một địa bàn lỗi không thành 500 (07 D.52, D.54)
         raise LoiApi(422, 'khong_tinh_duoc', _cau_loi(nc.dia_ban, e)) from None
     su_kien = []
     for loai, (nhan, don_vi) in TD.LOAI_SU_KIEN.items():
@@ -285,7 +290,18 @@ def theo_thoi_gian(ky: str = Query('tuan'), nc: NC = Depends(nc_doc()), dv: Dich
                                      'dong': [{'ky': k, 'so': n} for k, n in g['cong_don']]}})
     moc = TD.doc_moc(TD.duong_dan(nc.dia_ban, dv.root))
     out = {'ky': ky, 'su_kien': su_kien, 'so_moc': len(moc), 'cau_mot_moc': '', 'duong': None, 'chu_thich_ky': '', 'cot_ky': [],
-           'bang_ky': []}
+           'bang_ky': [], 'loi_moc': ''}
+    try:
+        _them_moc(out, moc, ky)
+    except Exception as e:  # noqa: BLE001 — mốc lạ dạng ("tong" sai kiểu…): biểu đồ sự kiện vẫn hiện, mốc thành cảnh báo
+        if not isinstance(e, LOI):
+            traceback.print_exc()
+        out.update(so_moc=0, cau_mot_moc='', duong=None, chu_thich_ky='', cot_ky=[], bang_ky=[],
+                   loi_moc=f'Không đọc được mốc chụp trong thư mục tien_do/ của địa bàn: {thong_bao.cau_loi(e)}')
+    return out
+
+
+def _them_moc(out, moc, ky):
     if len(moc) == 1:
         n, d = moc[0]
         out['cau_mot_moc'] = (f'Mới có một mốc ({n:%d/%m/%Y}): dòng đã kiểm {d["tong"].get("da_kiem", 0)}, đã thu GCN '
@@ -299,7 +315,6 @@ def theo_thoi_gian(ky: str = Query('tuan'), nc: NC = Depends(nc_doc()), dv: Dich
         out['chu_thich_ky'] = f'Tăng trong {TD.KY[ky].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
         out['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': k, 'nhan': nh, 'so': True} for k, nh in TD.CHI_SO_MOC)]
         out['bang_ky'] = [{'ky': r['Kỳ'], **{k: r[nh] for k, nh in TD.CHI_SO_MOC}} for r in ch['ky']]
-    return out
 
 
 @router.post('/moc')
@@ -311,7 +326,7 @@ def moc(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
         for db in config.liet_ke_dia_ban(dv.root):
             try:
                 kq = tinh(dv, db)
-            except LOI:
+            except Exception:  # noqa: BLE001 — địa bàn tính lỗi: bỏ qua khi chụp mốc
                 continue
             if kq['co_du_lieu'] and TD.chup_moc(kq, dv.root, date.today()):
                 da_chup.append(db)
