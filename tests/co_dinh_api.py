@@ -1,4 +1,7 @@
-"""Hạ tầng test API của giao diện mới (FastAPI, ui/api) — docs/chuyen-giao-dien/quy-uoc.md mục "Test".
+"""Hạ tầng test API của giao diện mới (FastAPI, ui/api) — docs/chuyen-giao-dien/quy-uoc.md mục "Test". Test nằm ở tests/api/.
+
+Plugin pytest nạp từ tests/conftest.py (pytest_plugins), KHÔNG đặt thành tests/api/conftest.py: thư mục test không có __init__.py nên
+conftest con cũng mang tên module `conftest`, đè conftest gốc trong sys.modules — các test cũ `from conftest import load_script` vỡ.
 
 - Dữ liệu: luôn trên cây tạm của fixture `dia_ban_tam` (tests/conftest.py) — tao_ung_dung từ chối root khác config.DATA_ROOT, nên
   test quên fixture không ghi được vào data/ thật.
@@ -16,7 +19,7 @@ from urllib.parse import quote
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'ui') not in sys.path:
     sys.path.insert(0, str(ROOT / 'ui'))
 

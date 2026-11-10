@@ -18,6 +18,7 @@ Nhánh tích hợp: `claude/giao-dien-moi`, cắt từ `main` ở `335df54`. M�
 | [05-ra-soat-so-theo-doi.md](05-ra-soat-so-theo-doi.md) | Rà soát OCR, Sổ theo dõi |
 | [06-ban-do.md](06-ban-do.md) | Bản đồ (hai tab) |
 | [07-tien-do-bao-cao-hoi-dap-quan-tri.md](07-tien-do-bao-cao-hoi-dap-quan-tri.md) | Tiến độ, Báo cáo ngày, Hỏi đáp, Quản trị kho |
+| [quy-uoc.md](quy-uoc.md) | **Đọc trước khi làm trang:** bố cục mã, chạy máy chủ thử ở 8502, cách thêm một trang (máy chủ + SPA + test), quy ước API chốt, danh sách kiểm "chốt máy chủ", fixture test, kết quả thử build / Nuitka |
 | [thay-doi-trong-khi-chuyen.md](thay-doi-trong-khi-chuyen.md) | Thay đổi thêm vào trang Streamlit trong lúc chuyển, để phiên trang port sang |
 
 Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại ở `87b3579`. **Phần "# Bổ sung sau soát" ở cuối mỗi bản có hiệu lực cao hơn phần thân**: mục A sửa chỗ sai, mục B bổ sung chỗ sót, mục D là danh sách kiểm hành vi phải giữ mà PR trang phải đánh dấu đủ.
@@ -48,6 +49,6 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 |---|---|---|---|
 | 0 | Tài liệu đợt chuyển | `claude/giao-dien-moi` | xong (commit này) |
 | 0 | Phiên A: sửa lỗi lõi → PR vào `main` | `claude/sua-loi-loi-truoc-chuyen-giao-dien` | chưa bắt đầu |
-| 1 | Phiên B: nền móng + trang mẫu Báo cáo ngày | `claude/giao-dien-nen-mong` | chưa bắt đầu |
+| 1 | Phiên B: nền móng + trang mẫu Báo cáo ngày | `claude/giao-dien-nen-mong` | xong, PR vào `claude/giao-dien-moi` (quy ước: [quy-uoc.md](quy-uoc.md)) |
 | 2 | C1 Vỏ + Quản trị kho · C2 Chạy bước · C3 Sổ + Rà soát · C4 Bản đồ · C5 Tiến độ, Hỏi đáp, Nhập đơn, Tiếp nhận, Đổi tên | — | chờ nền móng gộp |
 | 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | chờ đợt 2 |

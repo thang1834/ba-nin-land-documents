@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+import pytest
 from quet_nhan_vue import nhan_tep, nhan_vue
 
 ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.ma_nguon          # đọc mã nguồn Vue (bản đóng gói không có)
 
 MAU = """<script setup lang="ts">
 const NHAN_CHAY = '▶ Cập nhật hôm nay'
