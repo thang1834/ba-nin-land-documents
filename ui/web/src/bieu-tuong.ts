@@ -1,0 +1,56 @@
+// Biểu tượng của giao diện: khóa là tên Material Symbols như ui/app.py ICON (máy chủ trả khóa này trong danh sách trang),
+// giá trị là tên Iconify của bộ material-symbols-light (nét mảnh, wght 300 — kiểu ChatGPT, 01-vo-ung-dung.md mục 9).
+// Mọi biểu tượng phải nằm ở đây: vite.config.ts đóng gói sẵn đúng danh sách này (icon.clientBundle) để chạy không mạng;
+// tên ghép lúc chạy không được quét tự động. tests/api/test_he_thong.py kiểm mọi khóa máy chủ trả có ở đây.
+export const BIEU_TUONG = {
+  monitoring: 'material-symbols-light:monitoring',
+  table_chart: 'material-symbols-light:table-chart-outline',
+  menu_book: 'material-symbols-light:menu-book-outline',
+  map: 'material-symbols-light:map-outline',
+  bar_chart: 'material-symbols-light:bar-chart',
+  edit_document: 'material-symbols-light:edit-document-outline',
+  photo_camera: 'material-symbols-light:photo-camera-outline',
+  drive_file_rename_outline: 'material-symbols-light:drive-file-rename-outline',
+  document_scanner: 'material-symbols-light:document-scanner-outline',
+  fact_check: 'material-symbols-light:fact-check-outline',
+  admin_panel_settings: 'material-symbols-light:admin-panel-settings-outline',
+  help: 'material-symbols-light:help-outline',
+  location_on: 'material-symbols-light:location-on-outline',
+  add: 'material-symbols-light:add',
+  edit: 'material-symbols-light:edit-outline',
+  settings: 'material-symbols-light:settings-outline',
+  logout: 'material-symbols-light:logout',
+  add_location_alt: 'material-symbols-light:add-location-alt-outline',
+  autorenew: 'material-symbols-light:autorenew',
+  check_circle: 'material-symbols-light:check-circle-outline',
+  error: 'material-symbols-light:error-outline',
+  warning: 'material-symbols-light:warning-outline',
+  info: 'material-symbols-light:info-outline',
+  lock_open: 'material-symbols-light:lock-open-outline',
+  mo_thanh_ben: 'material-symbols-light:keyboard-double-arrow-right',
+  thu_thanh_ben: 'material-symbols-light:keyboard-double-arrow-left',
+  dung: 'material-symbols-light:stop-outline',
+  chay: 'material-symbols-light:play-arrow-outline',
+  tai: 'material-symbols-light:download',
+  doc_lai: 'material-symbols-light:refresh',
+  dong: 'material-symbols-light:close',
+  dang_cho: 'material-symbols-light:progress-activity',
+  mo_rong: 'material-symbols-light:expand-more',
+} as const
+
+export type TenBieuTuong = keyof typeof BIEU_TUONG
+
+/** Khóa (tên Material) → tên Iconify; khóa lạ → dấu hỏi (không bao giờ tải biểu tượng từ mạng). */
+export function bieuTuong(ten: string): string {
+  return (BIEU_TUONG as Record<string, string>)[ten] ?? BIEU_TUONG.help
+}
+
+// Biểu tượng riêng của Nuxt UI (bộ lucide) mà các thành phần dùng: đóng gói sẵn luôn.
+export const BIEU_TUONG_NUXT_UI = [
+  'lucide:x', 'lucide:chevron-down', 'lucide:chevron-up', 'lucide:chevron-left', 'lucide:chevron-right', 'lucide:check',
+  'lucide:loader-circle', 'lucide:info', 'lucide:circle-alert', 'lucide:circle-check', 'lucide:circle-x', 'lucide:triangle-alert',
+  'lucide:panel-left-close', 'lucide:panel-left-open', 'lucide:arrow-up-down', 'lucide:arrow-up', 'lucide:arrow-down',
+  'lucide:arrow-up-narrow-wide', 'lucide:arrow-down-wide-narrow', 'lucide:search', 'lucide:minus', 'lucide:plus', 'lucide:ellipsis',
+  'lucide:menu', 'lucide:chevrons-left', 'lucide:chevrons-right', 'lucide:eye', 'lucide:eye-off', 'lucide:copy', 'lucide:upload',
+  'lucide:file', 'lucide:grip-vertical',
+]
