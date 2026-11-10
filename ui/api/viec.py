@@ -13,7 +13,7 @@ import threading
 from collections import deque
 from datetime import datetime
 
-from core import logview, tien_trinh
+from core import commands, logview, tien_trinh
 
 from api.loi import DANG_CHAY_VIEC, LoiApi
 
@@ -34,6 +34,26 @@ class _DemDong(deque):
 
 def gio(t):
     return t.strftime('%d/%m/%Y %H:%M') if t else ''
+
+
+def dong_log(so, chu):
+    """Một dòng log cho SPA: số thứ tự, chữ, lớp màu (logview.classify); `an` = dòng nhiễu (UserWarning, site-packages… — logview.render
+    hide_noise ẩn); `ma` + `nhom` khi dòng thuộc một hồ sơ Bước 4 (logview._ma_cua_dong: done / err / start / page / page_loi) để LogView
+    gom khối theo hồ sơ như logview.nhom_ho_so; `err_tail` của dòng ✗ "K/N trang chưa OCR — nguyên nhân"."""
+    lop = logview.classify(chu)
+    d = {'so': so, 'chu': chu, 'lop': lop}
+    if lop == 'dim' and chu.strip():
+        d['an'] = True
+        return d
+    ma, nhom = logview._ma_cua_dong(chu)
+    if ma:
+        d['ma'], d['nhom'] = ma, nhom
+        if nhom == 'err':
+            m = logview.ERR_RE.match(chu)
+            d['err_k'], d['err_tail'] = int(m.group('k')), f'{m.group("k")}/{m.group("n")} trang chưa OCR{m.group("tail").rstrip()}'
+        elif nhom == 'start':
+            d['tong'] = int(logview.START_RE.match(chu).group('n'))
+    return d
 
 
 def thoi_gian(giay):
@@ -97,17 +117,24 @@ class JobService:
             'loai': v.get('loai', ''), 'du_lieu': dict(v.get('du_lieu') or {}), 'tong_dong': tong,
         }
         out['dau_vet'] = f'{out["ma_viec"]}|{tong}|{out["so_viec_xong"]}|{int(dang)}'
+        # (luồng, bước, đơn vị OCR) của việc đọc từ argv (đúng cả việc do trang Tiếp nhận / tab khác bấm, cả khi bọc bộ chạy kho) — trang
+        # Chạy bước nhận việc của luồng mình, khóa 📎 của đơn vị đang OCR; không lộ argv (02 D.75)
+        vt = commands.viec_thuoc(s)
+        out['buoc'] = ({'luong': vt[0], 'so': vt[1], 'don_vi': commands.don_vi_cua_viec({**s, 'running': dang})}
+                       if vt is not None else None)
         if dang:
             giay = (datetime.now() - r.started_at).total_seconds() if r.started_at else None
-            out['tien_do'] = tien_trinh.doc_tien_do(dong_ds[-400:], giay_troi=giay, kho=bool(v.get('du_lieu', {}).get('qua_kho')))
+            qua_kho = bool(v.get('du_lieu', {}).get('qua_kho')) or tien_trinh.mo_goi_kho(list(s.get('argv') or [])) != list(s.get('argv') or [])
+            td = tien_trinh.doc_tien_do(dong_ds[-400:], giay_troi=giay, kho=qua_kho)
+            td['thanh_pha'] = tien_trinh.thanh_pha_kho(td['pha_kho']) if td['pha_kho'] else ''     # ✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm
+            out['tien_do'] = td
         if ket_qua in ('loi', 'dung'):
             from core import thong_bao
             out['dong_loi'] = [c for c in (thong_bao.dong_log(x) for x in tien_trinh.tom_tat_log(dong_ds)['loi']) if c]
         if dong:
             dau = tong - len(dong_ds) + 1
             n = min(int(dong), len(dong_ds))
-            out['dong_cuoi'] = [{'so': dau + i, 'chu': x, 'lop': logview.classify(x)}
-                                for i, x in enumerate(dong_ds[len(dong_ds) - n:], len(dong_ds) - n)]
+            out['dong_cuoi'] = [dong_log(dau + i, x) for i, x in enumerate(dong_ds[len(dong_ds) - n:], len(dong_ds) - n)]
         return out
 
     def log(self, sau=0):
@@ -119,7 +146,7 @@ class JobService:
         dau = tong - len(ds) + 1
         tu = max(int(sau) + 1, dau, tong - DONG_TOI_DA + 1)
         return {'ma_viec': r.started_at.isoformat() if r.started_at else '', 'tong': tong, 'mat': int(sau) + 1 < tu and int(sau) < tong,
-                'dong': [{'so': i, 'chu': ds[i - dau], 'lop': logview.classify(ds[i - dau])} for i in range(tu, tong + 1)]}
+                'dong': [dong_log(i, ds[i - dau]) for i in range(tu, tong + 1)]}
 
     def tai_log(self):
         """(tên .txt, bytes UTF-8 có BOM) của log việc HIỆN TẠI — không nhận đường dẫn từ máy khách (02 D.80)."""

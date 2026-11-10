@@ -1,0 +1,155 @@
+<script setup lang="ts">
+// Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1); chế độ kho có khung
+// "⬆ Tải Excel TDP từ máy này lên kho"; Bước 1 thêm ô Tổ dân phố của phiên (gợi ý theo tên file — đổi file là ô nhận gợi ý mới); Bước 2
+// chọn phiên Bước 1 làm đầu vào; Bước 3 chỉ dòng chú thích. Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/.
+import { computed, ref, watch } from 'vue'
+import { api, LoiApi } from '../../api/client'
+import type { TepChon } from '../../api/tai-len'
+import OTruong from '../chung/OTruong.vue'
+import Uploader from '../chung/Uploader.vue'
+import type { NguCanhTrang } from './kieu'
+import { KHAC, NONE, trangThaiLuong } from './trang-thai'
+
+const props = defineProps<{ nc: NguCanhTrang; buoc: number; maPhien: string; lanNap: number }>()
+const emit = defineEmits<{ taiLen: [] }>()
+
+const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
+  + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
+const HELP_DA_XU_LY = 'Bảng tổng hợp các thửa đã xử lý (sheet mặc định BIEU 01, đối chiếu theo số tờ / số thửa): thửa có trong bảng bị bỏ '
+  + 'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.'
+const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc ở thanh bên. '
+  + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
+const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
+
+const st = trangThaiLuong('excel')
+const kho = computed(() => props.nc.che_do === 'drive')
+const tep = computed(() => props.nc.tep_excel ?? [])
+const tenTep = computed(() => tep.value.map(t => t.ten))
+const luaChonTep = computed(() => tep.value.map(t => ({ label: t.ten_hien, value: t.ten })))
+const luaChonTepNone = computed(() => [{ label: NONE, value: NONE }, ...luaChonTep.value])
+
+// ô bắt buộc: file đã mất / chưa chọn → file đầu; ô tùy chọn: file đã mất → — không — (03 B.7)
+watch(tenTep, ds => {
+  if (!st.ts.moi || !ds.includes(st.ts.moi)) st.ts.moi = ds[0] ?? null
+  if (st.ts.cu && !ds.includes(st.ts.cu)) st.ts.cu = null
+  if (st.ts.da_xu_ly && !ds.includes(st.ts.da_xu_ly)) st.ts.da_xu_ly = null
+}, { immediate: true })
+
+function oNone(k: 'cu' | 'da_xu_ly') {
+  return computed({ get: () => st.ts[k] ?? NONE, set: (x: string) => { st.ts[k] = x === NONE ? null : x } })
+}
+const cu = oNone('cu')
+const dxl = oNone('da_xu_ly')
+const moi = computed({ get: () => st.ts.moi ?? undefined, set: (x: string | undefined) => { st.ts.moi = x ?? null } })
+
+// ---- Tổ dân phố của phiên (Bước 1)
+const tdpLuaChon = ref<string[]>([KHAC])
+async function napGoiY() {
+  if (props.buoc !== 1) return
+  const f = st.ts.moi
+  try {
+    const g = await api.get<{ goi_y: string; lua_chon: string[]; mac_dinh: string }>('/api/luong-excel/goi-y-tdp', { tep: f ?? '' })
+    if (f !== st.ts.moi) return
+    tdpLuaChon.value = g.goi_y ? [...g.lua_chon, KHAC] : [KHAC, ...g.lua_chon]
+    if (st.tdpCuaTep !== f) {                          // đổi file → ô tạo lại: gợi ý mới, không giữ TDP của file trước
+      st.tdpCuaTep = f
+      st.tdpChon = g.mac_dinh || KHAC
+      st.tdpGo = ''
+    } else if (!tdpLuaChon.value.includes(st.tdpChon)) st.tdpChon = KHAC
+  } catch {
+    /* lỗi tạm */
+  }
+}
+watch(() => [st.ts.moi, props.buoc, props.lanNap], () => { void napGoiY() }, { immediate: true })
+const canTdp = computed(() => props.buoc === 1 && !(st.tdpChon === KHAC ? st.tdpGo.trim() : st.tdpChon))
+
+// ---- Bước 2: phiên đang làm đứng đầu nếu đã có Bước 1
+const nguon2 = computed(() => {
+  const ds = props.nc.phien_buoc1 ?? []
+  return [...(ds.includes(props.maPhien) ? [props.maPhien] : []), ...ds.filter(x => x !== props.maPhien)]
+})
+watch(nguon2, ds => {
+  if (!st.ts.phien_buoc1 || !ds.includes(st.ts.phien_buoc1)) st.ts.phien_buoc1 = ds[0] ?? null
+}, { immediate: true })
+const phien2 = computed({ get: () => st.ts.phien_buoc1 ?? undefined, set: (x: string | undefined) => { st.ts.phien_buoc1 = x ?? null } })
+
+// ---- tải Excel lên kho
+interface KqExcel { ket_qua: { ten: string; dich: string | null; ghi_chu: string }[] }
+const kqTai = ref<KqExcel['ket_qua']>([])
+const loiTai = ref('')
+const moTaiLen = ref(!tep.value.length)
+function xongTai(ds: unknown[], quaLon: TepChon[]) {
+  kqTai.value = [...(ds as KqExcel[]).flatMap(x => x.ket_qua),
+    ...quaLon.map(t => ({ ten: t.duongDan, dich: null, ghi_chu: 'file quá 1 GB — không tải' }))]
+  emit('taiLen')
+}
+function loi(e: LoiApi) {
+  loiTai.value = e.loi
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <template v-if="buoc === 0 || buoc === 1">
+      <UCollapsible v-if="kho" v-model:open="moTaiLen">
+        <UButton label="⬆ Tải Excel TDP từ máy này lên kho" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+        <template #content>
+          <div class="flex flex-col gap-2 pt-2">
+            <Uploader url="/api/luong-excel/tai-len-excel" kieu="nut" accept=".xlsx,.xls,.xlsm,.ods" :goi-y="HELP_TAI_LEN"
+                      nhan="Excel tổ dân phố → dau_vao/excel/ trên kho (tên đã có thì không đè)" nhan-nut="⬆ Tải lên kho"
+                      cau-dang="Đang tải {n} file lên kho…" @bat-dau="kqTai = []; loiTai = ''" @xong="xongTai" @loi="loi" />
+            <UAlert v-if="loiTai" color="error" variant="subtle" :description="loiTai" />
+            <template v-for="(k, i) in kqTai" :key="i">
+              <UAlert v-if="k.dich" color="success" variant="subtle"><template #description>{{ k.ten }} → <code>{{ k.dich }}</code></template></UAlert>
+              <UAlert v-else color="warning" variant="subtle" :description="`${k.ten}: ${k.ghi_chu}`" />
+            </template>
+          </div>
+        </template>
+      </UCollapsible>
+      <UAlert v-if="!tep.length" color="warning" variant="subtle">
+        <template #description>
+          <template v-if="kho">Chưa có Excel trong <code>dau_vao/excel/</code> trên kho — tải lên ở khung trên.</template>
+          <template v-else>Chưa có Excel trong <code>{{ nc.thu_muc_excel }}</code>.</template>
+        </template>
+      </UAlert>
+      <div class="grid gap-3" :class="buoc === 1 ? 'md:grid-cols-2' : ''">
+        <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
+          <USelect v-model="moi" :items="luaChonTep" placeholder="(chưa có file)" />
+        </OTruong>
+        <div v-if="buoc === 1" class="flex flex-col gap-2">
+          <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
+            <USelect v-model="st.tdpChon" :items="tdpLuaChon" />
+          </OTruong>
+          <OTruong v-if="st.tdpChon === KHAC" nhan="Tên tổ dân phố">
+            <UInput v-model="st.tdpGo" placeholder="Bích Động" />
+          </OTruong>
+        </div>
+      </div>
+      <div class="grid gap-3 md:grid-cols-2">
+        <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
+          <USelect v-model="cu" :items="luaChonTepNone" />
+        </OTruong>
+        <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
+          <USelect v-model="dxl" :items="luaChonTepNone" />
+        </OTruong>
+      </div>
+      <OTruong v-if="st.ts.da_xu_ly" nhan="Sheet đã xử lý" class="md:w-1/2">
+        <UInput v-model="st.ts.da_xu_ly_sheet" />
+      </OTruong>
+      <UAlert v-if="canTdp" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
+    </template>
+
+    <template v-else-if="buoc === 2">
+      <UAlert v-if="!nguon2.length" color="warning" variant="subtle"
+              description="Chưa có phiên nào chạy Bước 1 — chạy Bước 1 (chọn 1 · Phân loại trên thanh bước) trước." />
+      <OTruong v-else nhan="Kết quả Bước 1 làm đầu vào" goi-y="Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay"
+               class="md:w-1/2">
+        <USelect v-model="phien2" :items="nguon2" />
+      </OTruong>
+    </template>
+
+    <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">
+      Chỉ tạo đơn cho dòng sổ theo dõi: Đã xác minh + Chưa cấp + đủ chủ sử dụng xác minh / tờ / thửa / diện tích / địa chỉ thửa / mã loại đất.
+    </p>
+  </div>
+</template>
