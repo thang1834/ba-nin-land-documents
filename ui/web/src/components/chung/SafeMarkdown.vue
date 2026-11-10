@@ -9,6 +9,8 @@ const router = useRouter()
 const html = computed(() => dungMarkdown(props.nguon))
 
 function bam(e: MouseEvent) {
+  // chỉ click trái không phím phụ mới chuyển trang trong ứng dụng; ctrl / cmd / shift-click giữ hành vi mở tab mới của trình duyệt
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
   const a = (e.target as HTMLElement).closest('a[data-noi-bo]') as HTMLAnchorElement | null
   if (a) {
     e.preventDefault()
