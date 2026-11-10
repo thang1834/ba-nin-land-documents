@@ -1,0 +1,26 @@
+"""/api/he-thong/*: khởi động của SPA (danh sách trang, cờ bản, mã bản) và sức khỏe (chay_giao_dien.bat / khay kiểm máy chủ đã lên)."""
+
+import config
+from core import paths
+from fastapi import APIRouter, Depends
+
+from api import trang
+from api.dich_vu import DichVu, dich_vu
+
+router = APIRouter(prefix='/api/he-thong', tags=['he-thong'])
+TEN_UNG_DUNG = 'gtdd-giao-dien'
+
+
+@router.get('/khoi-dong')
+def khoi_dong(dv: DichVu = Depends(dich_vu)):
+    """Một lần mỗi lần tải trang: danh sách trang do máy chủ dựng (theo bản và chế độ kho), cờ bản phát hành, mã bản (nhắc tải lại khi
+    đổi), dòng phiên bản cuối thanh bên. Không chạm Drive."""
+    tren = dv.kho.tren_kho()
+    return {'ma_ban': dv.ma_ban(), 'phien_ban': paths.phien_ban_ma(), 'ban_phat_hanh': config.BAN_PHAT_HANH,
+            'chi_ra_soat': config.CHI_RA_SOAT, 'chi_doi_ten': config.CHI_DOI_TEN, 'che_do_kho': 'drive' if tren else 'local',
+            'trang': trang.ds_trang(tren), 'thu_muc_data': str(dv.root / 'data')}
+
+
+@router.get('/suc-khoe')
+def suc_khoe(dv: DichVu = Depends(dich_vu)):
+    return {'ok': True, 'ung_dung': TEN_UNG_DUNG, 'ma_ban': dv.ma_ban()}

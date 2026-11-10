@@ -1,0 +1,48 @@
+{
+  "name": "gtdd-giao-dien",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24.15 <25",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.16 <12",
+      "onFail": "error"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "type-check": "vue-tsc -p ./tsconfig.app.json",
+    "test": "vitest run",
+    "check": "npm run build && npm run type-check && npm run test"
+  },
+  "dependencies": {
+    "@iconify/vue": "5.0.5",
+    "@nuxt/ui": "4.12.0",
+    "tailwindcss": "4.3.5",
+    "vue": "3.5.45",
+    "vue-router": "5.4.0"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "1.2.153",
+    "@iconify-json/material-symbols-light": "1.2.100",
+    "@types/node": "24.10.1",
+    "@vitejs/plugin-vue": "6.0.10",
+    "@vue/test-utils": "2.5.1",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "vite": "8.3.7",
+    "vitest": "5.1.0",
+    "vue-tsc": "3.3.14"
+  },
+  "allowScripts": {
+    "esbuild@0.27.7": true,
+    "vue-demi@0.14.10": true
+  }
+}

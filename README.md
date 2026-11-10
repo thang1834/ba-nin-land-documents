@@ -117,7 +117,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1253 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1298 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Giao diện mới đang chuyển (`ui/api`, `ui/web`): test API ở `tests/api/` (đếm trong số trên); test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên).
 
 ## Tài liệu
 
@@ -134,6 +134,7 @@ python -X utf8 -m pytest tests/ -q
 | [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ, giữ mã đóng gói được |
 | [docs/ke-hoach-tiep-nhan-giai-doan-2.md](docs/ke-hoach-tiep-nhan-giai-doan-2.md) | Kế hoạch cải tiến tiếp nhận hồ sơ từ điện thoại (đọc mã chắc hơn, kiểm lô trước khi chuyển, luồng chụp, cắt ảnh) đối chiếu SmartDoc Scanner — chưa làm |
 | [docs/dong-goi.md](docs/dong-goi.md) | Đóng gói phát máy khác không kèm mã nguồn: gói gồm gì, máy dựng cần gì, các bước bên trong, mức bảo vệ, lỗi khi dựng, bản chỉ Rà soát OCR (cả macOS) |
+| [docs/chuyen-giao-dien/](docs/chuyen-giao-dien/README.md) | Đang chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI: kế hoạch, đặc tả từng trang, quy ước của giao diện mới ([quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md): chạy thử ở cổng 8502 trên bản sao dữ liệu, thêm một trang, quy ước API) |
 | [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi); mục 8 Hỏi đáp = trang Hỏi đáp của giao diện (`ui/core/huong_dan.py`) |
 | `data/README.md`, `data/chuan/README.md`, `data/templates/excel/README.md` | Nội dung thư mục dữ liệu dùng chung (bộ chuẩn, mẫu báo cáo); quy tắc đặt file vào `dau_vao/` của địa bàn ở HUONG_DAN_SU_DUNG.md mục 8 |
 
