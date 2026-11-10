@@ -179,3 +179,24 @@ def test_hoi_dinh_ky_khong_goi_drive(kho_may, may, dv, monkeypatch, kich_ban):
         assert tt['buoc'] == {'luong': 'excel', 'so': 3, 'don_vi': None}
     finally:
         dv.viec.runner.stop()
+
+
+def test_buoc5_kho_ca_xa_mot_thon_co_dot(kho_may, may, dv, monkeypatch):
+    """03 câu hỏi 10 (sửa ở PR #135): chế độ kho, "(cả xã)" có thon.json, Bước 5 chọn đúng một thôn → lệnh bọc bộ chạy có --dot của thôn
+    đó; hai thôn → lỗi "Báo cáo gom nhiều thôn chưa chạy được trên kho Drive"."""
+    import json
+    import config
+    config.luu_tdp('t/p', '')
+    config.THON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config.THON_PATH.write_text(json.dumps({'thon': ['Thôn A', 'Thôn B']}, ensure_ascii=False), encoding='utf-8')
+    for ph in ('ocr_thon_a', 'ocr_thon_b'):
+        kho_may.k.ghi_bytes(f'{DB}/dot/{ph}/manifest.json', b'{}')
+        kho_may.k.ghi_bytes(f'{DB}/dot/{ph}/tong_ket.json', b'{}')
+    kho_ui.lam_moi()
+    may.lay_nc()
+    goi = _goi_start(dv, monkeypatch)
+    r = may.post(f'{OCR}/chay', json={'buoc': 5, 'tham_so': {'thon5': ['Thôn A']}})
+    assert r.status_code == 202, r.json()
+    assert goi[-1][2][:5] == ['--buoc', '5', '--dot', 'ocr_thon_a', '--']
+    k = may.post(f'{OCR}/kiem-lenh', json={'buoc': 5, 'tham_so': {}}).json()
+    assert k['loi'].startswith('Báo cáo gom nhiều thôn chưa chạy được trên kho Drive')
