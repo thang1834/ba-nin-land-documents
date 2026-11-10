@@ -17,7 +17,9 @@ const props = withDefaults(defineProps<{
   tieuDeLog?: string
   soDongChay?: number
   soDongXong?: number
-}>(), { tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60 })
+  /** mức hộp "đang chạy" (Quản trị kho: vàng như khối trạng thái ở thanh bên — 07 D.92) */
+  mucDangChay?: 'info' | 'warning'
+}>(), { tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60, mucDangChay: 'info' })
 
 const v = useViec()
 const tt = computed(() => (v.tt && v.tt.nhan === props.nhan ? v.tt : null))
@@ -94,7 +96,7 @@ async function dung() {
 
 <template>
   <div v-if="dangChay" class="flex flex-col gap-3">
-    <HopThongBao muc="info" :cau="cauChay ?? ''" />
+    <HopThongBao :muc="mucDangChay" :cau="cauChay ?? ''" />
     <LogView :dong="dongHien" :cao="420" />
     <div>
       <ConfirmPopover nhan-nut="⏹ Dừng" xac-nhan="Xác nhận dừng" :canh-bao="canhBaoDung" :hanh-dong="dung" />

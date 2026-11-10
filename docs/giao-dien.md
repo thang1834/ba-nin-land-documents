@@ -5,7 +5,7 @@ Giao diện khởi động bằng `chay_giao_dien.bat`; Streamlit (`ui/app.py`) 
 Mục lục
 
 1. [Khởi động, cấu hình và điều hướng](#1-khởi-động-cấu-hình-và-điều-hướng)
-2. [Thanh bên](#2-thanh-bên)
+2. [Thanh bên](#2-thanh-bên) (2.5: giao diện mới đang chuyển)
 3. [Hai trang Chạy bước (Excel, OCR)](#3-hai-trang-chạy-bước-excel-ocr)
 3b. [Trang Tiếp nhận hồ sơ](#3b-trang-tiếp-nhận-hồ-sơ)
 3c. [Trang Nhập đơn đăng ký](#3c-trang-nhập-đơn-đăng-ký)
@@ -86,6 +86,15 @@ chay_giao_dien.bat
 - Trang Chạy bước OCR lấy thôn / tổ đang chọn làm **đơn vị OCR** (hồ sơ ở `dau_vao/ho_so_quet/<thôn>/`, phiên `ocr_<thôn>` — không phụ thuộc Bước 1); "(cả xã)": địa bàn có `thon.json` thì chỉ để xuất báo cáo gom (Bước 4 khóa — mục 3.7), chưa có thì → TDP trùng tên thư mục phường, không có thì tên thư mục phường (mục 3.2). Ô khóa khi đang có việc chạy nên đơn vị không đổi giữa lúc OCR.
 - TDP lưu chung mọi tab (`cau_hinh.json`) và là đơn vị OCR: lượt chạy thấy TDP khác TDP lượt trước của tab này (`session_state['tdp_ve_cuoi']`) mà không do tab này đổi (`tdp_tu_doi`, đặt ngay trước `luu_tdp`) → tab khác vừa đổi: ô theo TDP mới, `st.rerun()` bỏ cú bấm của lượt này, đầu trang `st.warning` "Tổ dân phố vừa được đổi ở tab khác: X → Y. Trang đã nạp lại theo tổ mới — thao tác vừa bấm KHÔNG được thực hiện…" — như địa bàn (mục 2.3). Trước 30/10/2026 (rà soát RV-11) cú bấm bị nuốt không một lời và tab ghi ngược TDP cũ vào cấu hình, hai tab giành nhau.
 - Tên TDP so bằng khóa `config.chuan_tdp` (NFC, gộp khoảng trắng, không phân biệt hoa/thường) và lưu `cau_hinh.json` dạng NFC; `paths.tdp_tu_log` trả tên NFC gọn khoảng trắng — `phan_loai.json` của phiên cũ ghi TDP bằng dấu tổ hợp (NFD) không còn sinh hai mục trông giống nhau trong ô, và chọn mục đó không còn làm app `st.rerun()` vô hạn (lỗi 28/10/2026: "chọn ≠ đã lưu" mãi vì so chuỗi thô với chuỗi đã chuẩn hóa). Tên TDP gõ tay ở Bước 1 trùng TDP đã có (khác hoa/thường, cách gõ dấu) thì dùng đúng tên đã có, không sinh TDP thứ hai.
+
+### 2.5 Giao diện mới (đang chuyển) — vỏ và thanh bên
+
+Bản FastAPI + Vue (`ui/api`, `ui/web`; Streamlit vẫn là giao diện dùng hằng ngày tới đợt 3 — [chuyen-giao-dien/README.md](chuyen-giao-dien/README.md)), phiên C1 ngày 11/11/2026, theo [chuyen-giao-dien/01-vo-ung-dung.md](chuyen-giao-dien/01-vo-ung-dung.md):
+
+- Thanh bên (`ThanhBen.vue`) giữ đúng thứ tự và câu chữ của mục 2.1–2.4: luôn thu gọn khi tải trang (dải 60 px), mở thì **đẩy** vùng trang sang phải (lề trái = bề rộng thanh bên) thay vì phủ lên; nút mở / thu là biểu tượng thanh bên (khung có vạch dọc — port #131), mục trang 34 px, khe 8 px cho đỡ phải cuộn. Khối ☁ Kho Drive (`KhoiKhoDrive.vue`, trạng thái ở `src/api/kho.ts`), khối địa bàn (`DiaBanPicker.vue`: Tỉnh, Phường + Thêm, dòng "Mã xã · Đã làm" + bánh răng), ô Thôn (`ThonPicker.vue` + Danh sách), dòng việc, nhắc Đọc bản đồ xong (`NhacDocBanDo.vue`), dòng phiên bản. Thông báo nổi kiểu sonner (thẻ trắng 356 px, viền #ececec — port #131, `vite.config.ts`).
+- Bốn hộp thoại là `UModal` (`HopThemDiaBan.vue`, `HopMaXa.vue`, `HopDaLam.vue`, `HopDanhSachThon.vue` — logic bảng ở `bang-thon.ts`): mọi câu kiểm do máy chủ sinh (`POST /api/dia-ban/kiem-ten`, `POST /api/thon/kiem`); lệnh lưu đi qua cổng ngữ cảnh — hộp mở cho địa bàn X, tab khác đổi sang Y, bấm Lưu → 409, file của Y không đổi (chặt hơn Streamlit có chủ ý, 01 B1); ngữ cảnh của tab đổi thì hộp đang mở tự đóng. Đang chạy việc → máy chủ từ chối 423 (đổi địa bàn / thôn, tạo địa bàn, lưu thôn / mã xã / đã làm, đăng xuất, giải phóng khóa, gửi yêu cầu). Khác Streamlit có chủ ý: hộp Mã xã luôn điền mã đang có (01 B12); hộp Đã làm cảnh báo khi file đang khai không còn trong `dau_vao/excel/` (01 A2); `dia_ban.json` / `thon.json` hỏng thì báo lỗi, không ghi đè (01 B7); quản trị tạo địa bàn trên kho thì nhớ tên có dấu (01 B10b); hộp của máy thành viên không có ô mã xã (01 B10a).
+- Đăng nhập Gmail: một tiến trình `kho_dang_nhap.py` cho cả máy chủ, mỗi lần mở một mã lượt; câu lỗi chỉ tab đã bấm thấy (tải lại là hết), Hủy ghi cờ ở máy chủ (01 B14); đăng nhập xong / đăng xuất thì cả giao diện nạp lại.
+- Máy chủ: `ui/api/routers/vo.py` (`/api/dia-ban/*`, `/api/thon/bang`, `/api/thon/kiem`, `/api/vo/doc-ban-do`), `ui/api/routers/kho.py` + `ui/api/kho.py` (`/api/kho/*`). Test: `tests/api/test_api_vo_hop_thoai.py`, `tests/api/test_api_kho.py`.
 
 ## 3. Hai trang Chạy bước (Excel, OCR)
 
@@ -475,6 +484,7 @@ Trang **Quản trị kho** (`ui/views/8_quan_tri_kho.py`; mục **Quản trị**
 - **Tab Khóa:** bảng mọi khóa (tên, máy, Gmail, hết hạn theo giờ máy, còn hạn / hết hạn) + popover **Dọn khóa hết hạn** (khóa khi không có khóa hết hạn).
 - **Tab Chế độ kho:** `kho.che_do()` và nguồn (`kho.nguon_che_do()`: biến môi trường / `cau_hinh.json` / mặc định), khối lệnh `setx KHO_BACKEND drive|local`; app không tự đổi.
 - Phần thuần Python ở `ui/core/quan_tri_kho.py`; test `tests/test_quan_tri_kho.py` (xem [kho-drive.md](kho-drive.md) mục 8.9).
+- **Giao diện mới (đang chuyển):** `ui/web/src/pages/quan_tri_kho.vue` + `src/components/quan_tri_kho/` (bốn tab), máy chủ `ui/api/routers/quan_tri_kho.py` (không vào gói phát hành — `dong_goi.QUAN_TRI`). Cổng nằm ở máy chủ trên từng tuyến: chế độ máy → 409 "Trang này chỉ dùng ở chế độ kho Drive.", máy thành viên → 403 lời nhắc; đang chạy việc → 423 cho Tạo và chia sẻ, Từ chối, Thêm người, Bỏ quyền, ▶ Chạy ngay, Cài lịch, Gỡ lịch (Dọn khóa hết hạn và ↻ Đọc lại vẫn được); duyệt / từ chối đọc lại danh sách chờ lúc bấm — yêu cầu đã được xử lý ở tab khác → 409, không sinh lại file yêu cầu; Gmail bỏ quyền và địa bàn đối chiếu danh sách đọc lại trên kho; mốc siết khóa tiêu đề Sheet cũng theo giờ máy. Hộp xác nhận là popover cạnh nút (`ConfirmPopover`), kết quả thao tác hiện ở đầu trang. Test: `tests/api/test_api_quan_tri_kho.py`.
 
 ## 10. Nạp lại code, kiểm thử lớp core và khóa API
 
