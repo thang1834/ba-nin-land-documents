@@ -424,6 +424,29 @@ public actor BatchStore {
         return EnhancementChange(batch: batch, changed: changed, blocked: blocked)
     }
 
+    /// Đưa mọi trang đang làm rõ bằng công thức giữ màu đời trước sang công thức hiện tại của loại giấy đó, cả lô trong
+    /// một lần ghi. Trang chưa bật Làm rõ và trang Trắng nền (người dùng tự chọn) giữ nguyên. Công thức mới không tự áp
+    /// lên trang đã lưu, vì lô đã xuất hay đã tải lên sẽ ra PDF khác bản cũ; đây là lệnh người dùng chủ động gọi.
+    public func refreshEnhancement(batchID: UUID) throws -> EnhancementChange {
+        var batch = try load(batchID)
+        var changed = 0
+        for c in batch.cases.indices {
+            for kind in DocumentKind.allCases {
+                var pages = batch.cases[c].pages(kind)
+                let wanted = PageEnhancement.standard(for: kind)
+                var touched = false
+                for p in pages.indices where pages[p].usesOlderEnhancement(in: kind) {
+                    pages[p].enhancement = wanted
+                    changed += 1
+                    touched = true
+                }
+                if touched { batch.cases[c].setPages(pages, kind: kind) }
+            }
+        }
+        if changed > 0 { try commit(&batch) }
+        return EnhancementChange(batch: batch, changed: changed, blocked: [])
+    }
+
     /// Giữ khổ trang gốc thay vì canh theo hình giấy, hoặc quay lại canh. Chỉ đổi lựa chọn trong manifest.
     public func setKeepsFullPage(_ keep: Bool, batchID: UUID, caseID: UUID, kind: DocumentKind, pageIDs: [UUID]) throws -> Batch {
         var batch = try load(batchID)

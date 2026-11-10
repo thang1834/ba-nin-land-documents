@@ -482,15 +482,358 @@ enum FakeDefects {
         #expect(FakeSheet.difference(good, now) < 0.05)
     }
 
-    /// Tên công thức là lời hứa: cùng ảnh, `color1` và `color2` phải ra đúng từng byte như trước khi có `color3`.
+    /// Tên công thức là lời hứa: cùng ảnh, `color1` và `color2` phải ra đúng từng byte như trước khi có `color3`, và
+    /// `color3` phải ra đúng từng byte như trước khi có `color4` (mã chốt lấy từ bản mã chưa có `color4`).
     @Test(arguments: [
         (PageEnhancement.color1, "481ef41c31f6f5fd2698c504fd220632084ddab146ad7d037162840cd2dda805"),
         (PageEnhancement.color2, "566962da201c99ad9ddcb647d2e520c477a6e75a2613028143af4042c6478409"),
+        (PageEnhancement.color3, "bbd30b0d2466eeea44cda56848e49e7a22f7bd1a8b57f60e8f9a2405e9b84a0e"),
     ])
     func olderFormulasAreByteStable(_ formula: PageEnhancement, _ expected: String) throws {
         let image = try run(FakeSheet.image(fade: 0.45), formula)
         let digest = SHA256.hash(data: Data(FakeSheet.pixels(image))).map { String(format: "%02x", $0) }.joined()
         #expect(digest == expected, "\(formula.rawValue) nay là \(digest)")
+    }
+
+    /// `color3` trên tờ có đủ khuyết tật (bóng, nếp, chữ hằn, vết ố, ảnh): đi qua mọi nhánh của nền hai mức.
+    @Test func color3IsByteStableOnTheDefectSheet() throws {
+        let image = try run(FakeDefects.sheet(shadow: true, crease: true, bleed: true, stain: true, photo: true))
+        let digest = SHA256.hash(data: Data(FakeSheet.pixels(image))).map { String(format: "%02x", $0) }.joined()
+        #expect(digest == "0d545a0a5e7656cc0eb906ca7d543a8edd08b90adf1babc9ff423cdad9034947", "color3 nay là \(digest)")
+    }
+}
+
+/// Giấy hồng có hoa văn trắng nhạt (vành tròn đồng tâm như mặt trống đồng), chữ đen đứt quãng, hai dấu đỏ (một trong bóng,
+/// một ngoài bóng). Bóng đổ phủ bên trái, mép xiên để không trùng đường lưới ô. Tọa độ gốc trên trái. Hoa văn đối xứng
+/// qua trục dọc giữa trang, nên vùng trong bóng và vùng soi gương của nó ngoài bóng có cùng tỷ lệ hoa văn và chữ.
+enum FakePatterned {
+    static let width = 1200, height = 840
+    static let ground = (0.97, 0.80, 0.84), figure = (0.97, 0.93, 0.93), ink = (0.12, 0.12, 0.14), seal = (0.82, 0.12, 0.14)
+
+    enum Shadow: Sendable {
+        case none
+        /// 0,55× ba kênh, mép sắc.
+        case hard
+        /// 0,55× ba kênh, mép mềm 40 px.
+        case soft
+        /// Mép sắc, ám màu ấm như bóng thật dưới đèn bàn: đỏ 0,60×, lục 0,52×, lam 0,46×.
+        case warm
+    }
+
+    /// Hoành độ mép bóng ở hàng `y`.
+    static func edge(_ y: Int) -> Double { 430 + 0.21 * Double(y) }
+
+    static func sheet(_ shadow: Shadow) throws -> CGImage {
+        var bytes = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                var colour = ground
+                let ring = (Double(x - 600) * Double(x - 600) + Double(y - 420) * Double(y - 420)).squareRoot()
+                if Int(ring) % 34 < 12 { colour = figure }
+                if y % 70 >= 30, y % 70 < 35, (60..<1140).contains(x), (x / 9) % 2 == 0 { colour = ink }
+                for centre in [250.0, 950.0] {
+                    let d = (Double(x) - centre) * (Double(x) - centre) + Double(y - 610) * Double(y - 610)
+                    if (55 * 55...66 * 66).contains(Int(d)) || d < 18 * 18 { colour = seal }
+                }
+                var light = (1.0, 1.0, 1.0)
+                let inside = edge(y) - Double(x)
+                switch shadow {
+                case .none: break
+                case .hard: if inside > 0 { light = (0.55, 0.55, 0.55) }
+                case .soft:
+                    let t = min(max((20 - inside) / 40, 0), 1)
+                    light = (0.55 + 0.45 * t, 0.55 + 0.45 * t, 0.55 + 0.45 * t)
+                case .warm: if inside > 0 { light = (0.60, 0.52, 0.46) }
+                }
+                let i = (y * width + x) * 4
+                bytes[i] = UInt8(colour.0 * light.0 * 255); bytes[i + 1] = UInt8(colour.1 * light.1 * 255); bytes[i + 2] = UInt8(colour.2 * light.2 * 255)
+            }
+        }
+        return try bytes.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try #require(c.makeImage())
+        }
+    }
+
+    /// Màu trung bình của một hình chữ nhật, gốc trên trái.
+    static func mean(_ bytes: [UInt8], x: Range<Int>, y: Range<Int>) -> FakeSheet.Colour {
+        var r = 0, g = 0, b = 0
+        for yy in y { for xx in x { let i = (yy * width + xx) * 4; r += Int(bytes[i]); g += Int(bytes[i + 1]); b += Int(bytes[i + 2]) } }
+        let n = Double(x.count * y.count) * 255
+        return FakeSheet.Colour(r: Double(r) / n, g: Double(g) / n, b: Double(b) / n)
+    }
+
+    /// Mức nền của từng ô 1/96 cạnh dài: điểm sáng thứ 95 % của kênh sáng nhất, là kênh mà hoa văn in không hiện.
+    static func cellLevels(_ bytes: [UInt8]) -> (levels: [Double], columns: Int, rows: Int, cell: Int) {
+        let cell = max(max(width, height) / 96, 6), columns = width / cell, rows = height / cell
+        var levels = [Double](repeating: 0, count: columns * rows)
+        for r in 0..<rows {
+            for c in 0..<columns {
+                var values: [UInt8] = []
+                for y in (r * cell)..<((r + 1) * cell) {
+                    for x in (c * cell)..<((c + 1) * cell) { let i = (y * width + x) * 4; values.append(max(bytes[i], bytes[i + 1], bytes[i + 2])) }
+                }
+                values.sort()
+                levels[r * columns + c] = Double(values[values.count * 95 / 100]) / 255
+            }
+        }
+        return (levels, columns, rows, cell)
+    }
+}
+
+/// `color4`: bỏ bóng trên giấy màu có hoa văn mà không để lại mép hình ô, giữ màu giấy, hoa văn, chữ và dấu.
+/// Mỗi ca so với `color3` để chắc là tiến bộ thật trên đúng loại trang mà `color3` để lại vết loang.
+@Suite struct EnhancerShadowTests {
+    private func run(_ image: CGImage, _ formula: PageEnhancement = .color4) throws -> [UInt8] {
+        FakeSheet.pixels(try #require(ImageEnhancer.enhance(image, formula: formula)))
+    }
+
+    /// Vùng nằm sâu trong bóng và vùng soi gương của nó ngoài bóng: cùng hoa văn, cùng chữ.
+    private let inside = (x: 100..<300, y: 100..<300), outside = (x: 900..<1100, y: 100..<300)
+
+    private func red(_ bytes: [UInt8], _ x: Int, _ y: Int) -> Double { Double(bytes[(y * FakePatterned.width + x) * 4]) / 255 }
+
+    private func luma(_ bytes: [UInt8], _ x: Int, _ y: Int) -> Double {
+        let i = (y * FakePatterned.width + x) * 4
+        return (0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])) / 255
+    }
+
+    /// Ô nằm trong hai con dấu: mực đỏ đặc che kín ô nên mức nền của ô không phải giấy.
+    private func onSeal(_ column: Int, _ row: Int, _ cell: Int) -> Bool {
+        let x = Double(column * cell + cell / 2), y = Double(row * cell + cell / 2), reach = 70 + Double(cell)
+        for centre in [250.0, 950.0] {
+            let dx = x - centre, dy = y - 610
+            if dx * dx + dy * dy < reach * reach { return true }
+        }
+        return false
+    }
+
+    @Test(arguments: [FakePatterned.Shadow.hard, .soft, .warm])
+    func shadowOnPatternedPinkPaperIsFlattenedAndStaysPink(_ shadow: FakePatterned.Shadow) throws {
+        let sheet = try FakePatterned.sheet(shadow)
+        let new = try run(sheet), old = try run(sheet, .color3)
+        let dark = FakePatterned.mean(new, x: inside.x, y: inside.y), lit = FakePatterned.mean(new, x: outside.x, y: outside.y)
+        #expect(abs(dark.luma - lit.luma) <= 0.02, "bóng còn \(dark.luma) so với \(lit.luma)")
+        let darkOld = FakePatterned.mean(old, x: inside.x, y: inside.y), litOld = FakePatterned.mean(old, x: outside.x, y: outside.y)
+        #expect(litOld.luma - darkOld.luma >= 0.25, "color3 để nguyên bóng trên giấy hồng: \(darkOld.luma) so với \(litOld.luma)")
+        // Giấy trong bóng cũ phải cùng màu với giấy ngoài bóng, và cả hai còn hồng.
+        #expect(abs((dark.r - dark.g) - (lit.r - lit.g)) <= 0.015, "lệch đỏ–lục \((dark.r - dark.g) - (lit.r - lit.g))")
+        #expect(abs((dark.r - dark.b) - (lit.r - lit.b)) <= 0.025, "lệch đỏ–lam \((dark.r - dark.b) - (lit.r - lit.b))")
+        #expect(dark.r - dark.g > 0.08 && lit.r - lit.g > 0.08, "giấy phải còn hồng")
+        let before = FakePatterned.mean(FakeSheet.pixels(sheet), x: outside.x, y: outside.y)
+        #expect(abs(lit.hue - before.hue) < 8 || abs(lit.hue - before.hue) > 352)
+    }
+
+    /// Nền sau khi làm rõ phải phẳng theo từng ô 1/96, kể cả các ô có mép bóng đi qua: không ô nào lệch ô bên cạnh quá 2 %.
+    /// `color3` trên cùng tờ để lại bậc cả chục phần trăm giữa hai ô kề nhau.
+    @Test(arguments: [FakePatterned.Shadow.hard, .soft, .warm])
+    func noCellIsLeftDarkerThanItsNeighbour(_ shadow: FakePatterned.Shadow) throws {
+        let sheet = try FakePatterned.sheet(shadow)
+        func worst(_ bytes: [UInt8]) -> Double {
+            let cells = FakePatterned.cellLevels(bytes)
+            var step = 0.0
+            for r in 0..<cells.rows {
+                for c in 0..<cells.columns where !onSeal(c, r, cells.cell) {
+                    let own = cells.levels[r * cells.columns + c]
+                    if c + 1 < cells.columns, !onSeal(c + 1, r, cells.cell) { step = max(step, abs(cells.levels[r * cells.columns + c + 1] - own)) }
+                    if r + 1 < cells.rows, !onSeal(c, r + 1, cells.cell) { step = max(step, abs(cells.levels[(r + 1) * cells.columns + c] - own)) }
+                }
+            }
+            return step
+        }
+        let new = worst(try run(sheet)), old = worst(try run(sheet, .color3))
+        #expect(new <= 0.02, "bậc lớn nhất giữa hai ô kề nhau \(new)")
+        #expect(old >= 0.1, "color3 phải còn mép bóng để phép so có nghĩa: \(old)")
+    }
+
+    /// Kênh đỏ của giấy hồng không đổi theo hoa văn, nên trên hàng không có chữ nó phải phẳng. Bậc của kênh đỏ giữa hai
+    /// điểm kề nhau nằm đúng trên đường lưới 1/96 và 1/32 không được lớn hơn bậc ở chỗ khác: công thức không để lại gì
+    /// theo lưới ô. Mép bóng sắc chỉ còn một vệt mảnh vài điểm ảnh ngay tại mép.
+    @Test(arguments: [FakePatterned.Shadow.hard, .soft, .warm])
+    func nothingFollowsTheCellGrid(_ shadow: FakePatterned.Shadow) throws {
+        let new = try run(try FakePatterned.sheet(shadow))
+        let fine = max(FakePatterned.width / 96, 6), coarse = max(FakePatterned.width / 32, 4)
+        var onGrid = 0.0, onCount = 0.0, offGrid = 0.0, offCount = 0.0, worstOnGrid = 0.0, worstOffGrid = 0.0
+        var line = 0, widestLine = 0
+        for y in stride(from: 4, to: 520, by: 7) where y % 70 < 24 || y % 70 > 40 {
+            let edge = Int(FakePatterned.edge(y))
+            var run = 0
+            for x in 1..<FakePatterned.width {
+                let step = abs(red(new, x, y) - red(new, x - 1, y))
+                if abs(x - edge) <= 6 {
+                    // Ngay tại mép bóng: đếm bề rộng vệt còn lệch quá 4 % so với giấy hai bên.
+                    if abs(red(new, x, y) - red(new, edge + 40, y)) > 0.04 { run += 1 }
+                    continue
+                }
+                if x % fine == 0 || x % coarse == 0 {
+                    onGrid += step; onCount += 1; worstOnGrid = max(worstOnGrid, step)
+                } else {
+                    offGrid += step; offCount += 1; worstOffGrid = max(worstOffGrid, step)
+                }
+            }
+            line += 1
+            widestLine = max(widestLine, run)
+        }
+        #expect(line > 30)
+        #expect(worstOnGrid <= worstOffGrid + 0.004, "bậc lớn nhất trên đường lưới \(worstOnGrid), ngoài lưới \(worstOffGrid)")
+        #expect(onGrid / onCount <= offGrid / offCount + 0.0015, "trên lưới \(onGrid / onCount), ngoài lưới \(offGrid / offCount)")
+        #expect(widestLine <= 5, "vệt còn lại ở mép bóng rộng \(widestLine) điểm ảnh")
+    }
+
+    /// Chữ trong bóng cũ đậm như chữ ngoài bóng, kể cả chữ nằm sát mép bóng (nơi tỷ lệ bù bám theo từng điểm ảnh).
+    @Test(arguments: [FakePatterned.Shadow.hard, .soft, .warm])
+    func textKeepsItsContrastInsideAndAtTheEdge(_ shadow: FakePatterned.Shadow) throws {
+        let new = try run(try FakePatterned.sheet(shadow))
+        // Lõi của nét chữ trên hàng 172 (dòng chữ thứ ba), và giấy ngay trên dòng chữ.
+        func contrast(_ columns: Range<Int>) -> Double {
+            var ink = 0.0, inkCount = 0.0, paper = 0.0, paperCount = 0.0
+            for x in columns {
+                if (x / 9) % 2 == 0, (2...6).contains(x % 9) { ink += luma(new, x, 172); inkCount += 1 }
+                paper += luma(new, x, 160); paperCount += 1
+            }
+            return paper / paperCount - ink / inkCount
+        }
+        let edge = Int(FakePatterned.edge(172))
+        let dark = contrast(100..<300), lit = contrast(900..<1100), atEdge = contrast((edge - 27)..<(edge + 27))
+        #expect(lit >= 0.6, "chữ ngoài bóng \(lit)")
+        #expect(dark >= lit * 0.9, "chữ trong bóng \(dark) so với ngoài \(lit)")
+        #expect(atEdge >= lit * 0.8, "chữ sát mép bóng \(atEdge) so với ngoài \(lit)")
+    }
+
+    /// Dấu đỏ ngoài bóng không đổi so với `color2`; dấu trong bóng ra cùng màu với dấu ngoài bóng, còn đỏ đậm.
+    @Test(arguments: [FakePatterned.Shadow.hard, .soft, .warm])
+    func sealsStayRedInAndOutOfTheShadow(_ shadow: FakePatterned.Shadow) throws {
+        let sheet = try FakePatterned.sheet(shadow)
+        let new = try run(sheet), plain = try run(sheet, .color2)
+        func seal(_ bytes: [UInt8], _ centre: Int) -> FakeSheet.Colour { FakePatterned.mean(bytes, x: (centre - 9)..<(centre + 9), y: 601..<619) }
+        let lit = seal(new, 950), dark = seal(new, 250), before = seal(FakeSheet.pixels(sheet), 950)
+        func apart(_ a: FakeSheet.Colour, _ b: FakeSheet.Colour) -> Double { max(abs(a.r - b.r), abs(a.g - b.g), abs(a.b - b.b)) }
+        let untouched = apart(lit, seal(plain, 950)), hueShift = abs(lit.hue - before.hue)
+        #expect(untouched <= 0.02, "dấu ngoài bóng lệch color2 \(untouched)")
+        #expect(lit.saturation >= before.saturation)
+        #expect(hueShift < 8 || hueShift > 352)
+        #expect(dark.r - dark.b > 0.45, "dấu trong bóng \(dark)")
+        #expect(dark.saturation >= before.saturation * 0.95, "dấu trong bóng \(dark)")
+        #expect(apart(dark, lit) <= 0.06, "dấu trong bóng \(dark) so với ngoài \(lit)")
+    }
+
+    /// Hoa văn in (vành trắng trên nền hồng) còn rõ trong bóng cũ như ngoài bóng, và không nhạt đi so với `color2`.
+    @Test(arguments: [FakePatterned.Shadow.hard, .warm])
+    func printedPatternIsKept(_ shadow: FakePatterned.Shadow) throws {
+        let sheet = try FakePatterned.sheet(shadow)
+        let new = try run(sheet), plain = try run(sheet, .color2)
+        // Chênh kênh lục giữa vành trắng và nền hồng trên hàng 420 (qua tâm vành): lõi vành cách tâm 34k + 3…8, nền 34k + 16…30.
+        func pattern(_ bytes: [UInt8], _ columns: Range<Int>) -> Double {
+            var figure = 0.0, figureCount = 0.0, ground = 0.0, groundCount = 0.0
+            for x in columns {
+                let phase = abs(x - 600) % 34
+                let green = Double(bytes[(420 * FakePatterned.width + x) * 4 + 1]) / 255
+                if (3...8).contains(phase) { figure += green; figureCount += 1 }
+                if (16...30).contains(phase) { ground += green; groundCount += 1 }
+            }
+            return figure / figureCount - ground / groundCount
+        }
+        let dark = pattern(new, 100..<300), lit = pattern(new, 900..<1100), reference = pattern(plain, 900..<1100)
+        #expect(lit >= reference * 0.95, "hoa văn ngoài bóng \(lit), color2 \(reference)")
+        #expect(dark >= lit * 0.85 && dark <= lit * 1.25, "hoa văn trong bóng \(dark) so với ngoài \(lit)")
+    }
+
+    /// Trang không có bóng: `color4` là `color2`, không thêm gì.
+    @Test func pageWithoutShadowIsLeftToColor2() throws {
+        let sheet = try FakePatterned.sheet(.none)
+        let new = try #require(ImageEnhancer.enhance(sheet, formula: .color4)), plain = try #require(ImageEnhancer.enhance(sheet, formula: .color2))
+        #expect(FakeSheet.difference(new, plain) < 0.002)
+        let pale = FakeSheet.image(fade: 0.45)
+        let paleNew = try #require(ImageEnhancer.enhance(pale, formula: .color4)), palePlain = try #require(ImageEnhancer.enhance(pale, formula: .color2))
+        #expect(FakeSheet.difference(paleNew, palePlain) < 0.01)
+    }
+
+    /// Giấy trắng ngà: bóng sâu mép mềm và nếp gấp được san phẳng như `color3`; ảnh tối trong bóng không bị coi là bóng.
+    @Test func ivoryPaperShadowCreaseAndPhoto() throws {
+        let shadowed = try FakeDefects.sheet(shadow: true, photo: true)
+        let new = try #require(ImageEnhancer.enhance(shadowed, formula: .color4))
+        let left = FakeDefects.luma(new, y: 30, from: 60, to: 300), right = FakeDefects.luma(new, y: 30, from: 700, to: 940)
+        #expect(abs(left - right) <= 0.04, "bóng còn \(left) so với \(right)")
+        #expect(left - FakeDefects.luma(new, y: 62, from: 60, to: 300) >= 0.6, "chữ trong bóng phải còn đậm")
+        #expect(FakeDefects.at(new, 690, 630).luma <= FakeDefects.at(shadowed, 690, 630).luma + 0.03, "ảnh tối không phải bóng")
+        let crease = try FakeDefects.sheet(crease: true)
+        let creased = try #require(ImageEnhancer.enhance(crease, formula: .color4))
+        #expect(FakeDefects.luma(creased, y: 280, from: 500, to: 900) - FakeDefects.luma(creased, y: 320, from: 500, to: 900) <= 0.03)
+    }
+
+    /// Ảnh chân dung giả trên thẻ: mặt (màu da), tóc đen, áo sẫm có vân hoặc áo xám trơn, nằm trên nền thẻ sáng. Không phần
+    /// nào được nâng sáng như bóng, dù cạnh đó có bóng thật mép sắc đi từ mép thẻ vào. Áo xám trơn giống hệt một bóng mép
+    /// sắc; cái phân biệt là nó nằm gọn trong thẻ, không chạy ra mép.
+    @Test(arguments: [nil, FakeSheet.Colour(r: 0.5, g: 0.5, b: 0.52), FakeSheet.Colour(r: 0.45, g: 0.47, b: 0.55)])
+    func portraitIsNotTreatedAsShadow(_ plainJacket: FakeSheet.Colour?) throws {
+        let w = 900, h = 600
+        var bytes = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h {
+            for x in 0..<w {
+                var colour = (0.93, 0.96, 0.95)
+                if (60..<300).contains(x), (150..<500).contains(y) {
+                    colour = (0.95, 0.94, 0.96)
+                    let dx = Double(x - 180) / 70, dy = Double(y - 300) / 90
+                    if dx * dx + dy * dy <= 1 { colour = (0.82, 0.62, 0.52) }
+                    let hy = Double(y - 240) / 60
+                    if y < 240, dx * dx + hy * hy <= 1.2 { colour = (0.12, 0.11, 0.13) }
+                    if y >= 400 { colour = plainJacket.map { ($0.r, $0.g, $0.b) } ?? ((x / 6 + y / 6) % 2 == 0 ? (0.30, 0.34, 0.26) : (0.42, 0.40, 0.30)) }
+                }
+                if (360..<840).contains(x), y % 50 < 5, (120..<480).contains(y), (x / 9) % 2 == 0 { colour = (0.1, 0.1, 0.12) }
+                let light = x > 620 + y / 4 ? 0.6 : 1.0
+                let i = (y * w + x) * 4
+                bytes[i] = UInt8(colour.0 * light * 255); bytes[i + 1] = UInt8(colour.1 * light * 255); bytes[i + 2] = UInt8(colour.2 * light * 255)
+            }
+        }
+        let card = try bytes.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try #require(c.makeImage())
+        }
+        let enhanced = try #require(ImageEnhancer.enhance(card, formula: .color4)), reference = try #require(ImageEnhancer.enhance(card, formula: .color2))
+        let new = FakeSheet.pixels(enhanced), plain = FakeSheet.pixels(reference)
+        func mean(_ b: [UInt8], _ x: Range<Int>, _ y: Range<Int>) -> Double {
+            var total = 0.0
+            for yy in y { for xx in x { let i = (yy * w + xx) * 4; total += (0.2126 * Double(b[i]) + 0.7152 * Double(b[i + 1]) + 0.0722 * Double(b[i + 2])) / 255 } }
+            return total / Double(x.count * y.count)
+        }
+        let parts: [(String, Range<Int>, Range<Int>)] = [("mặt", 150..<210, 270..<340), ("tóc", 150..<210, 195..<225), ("áo", 100..<260, 420..<480)]
+        for (name, x, y) in parts {
+            let now = mean(new, x, y), was = mean(plain, x, y)
+            #expect(abs(now - was) <= 0.03, "\(name): \(now) so với color2 \(was)")
+        }
+        let shadowed = mean(new, 780..<860, 20..<100), open = mean(new, 400..<500, 20..<100)
+        #expect(abs(shadowed - open) <= 0.03, "bóng thật cạnh ảnh vẫn phải được bỏ: \(shadowed) so với \(open)")
+    }
+
+    @Test func tinyAndOddSizesDoNotBreak() throws {
+        for (w, h) in [(1, 1), (5, 3), (17, 9), (64, 40), (249, 373)] {
+            let c = try #require(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            c.setFillColor(red: 0.9, green: 0.8, blue: 0.82, alpha: 1)
+            c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            c.setFillColor(red: 0.5, green: 0.44, blue: 0.45, alpha: 1)
+            c.fill(CGRect(x: 0, y: 0, width: w / 2, height: h))
+            let image = try #require(c.makeImage())
+            let out = try #require(ImageEnhancer.enhance(image, formula: .color4))
+            #expect(out.width == w && out.height == h)
+        }
+    }
+
+    /// `color4` cũng là một lời hứa từ nay: cùng ảnh ra đúng từng byte, trên trang không bóng (ở đó nó trùng `color2`), trang
+    /// hồng có bóng ám màu mép sắc, trang hồng có bóng mép mềm và tờ ngà đủ khuyết tật (bóng, nếp, chữ hằn, vết ố, ảnh).
+    @Test func color4IsByteStable() throws {
+        func digest(_ image: CGImage) throws -> String { SHA256.hash(data: Data(try run(image))).map { String(format: "%02x", $0) }.joined() }
+        let sheet = try digest(FakeSheet.image(fade: 0.45)), warm = try digest(try FakePatterned.sheet(.warm))
+        let soft = try digest(try FakePatterned.sheet(.soft))
+        let defects = try digest(try FakeDefects.sheet(shadow: true, crease: true, bleed: true, stain: true, photo: true))
+        #expect(sheet == "566962da201c99ad9ddcb647d2e520c477a6e75a2613028143af4042c6478409", "color4 nay là \(sheet)")
+        #expect(warm == "1aa1d2dcb24dd88c56335a4bcd7ecf5243796cf9f4d6588261bdefe9cb5384cb", "color4 trên tờ có bóng ám màu nay là \(warm)")
+        #expect(soft == "0a65f637dc8fb8da33557660ffc8e807dc27a020dea78d5a17ab5dc73385d844", "color4 trên tờ có bóng mép mềm nay là \(soft)")
+        #expect(defects == "27e7d7d08c13c646eba683544739320cc4353cda2dd75bbe27c71d758deeae17", "color4 trên tờ đủ khuyết tật nay là \(defects)")
+        let again = try digest(try FakePatterned.sheet(.warm))
+        #expect(again == warm, "cùng ảnh phải ra cùng kết quả")
     }
 }
 
@@ -806,13 +1149,64 @@ enum FakeDefects {
         #expect(try manifestSchema(root, b) == Batch.enhancementSchema, "Schema never goes down")
     }
 
+    /// Lô mới sinh ra đã ở schema hiện hành. Để thấy schema tăng theo công thức, hạ manifest về 1 như lô của bản cũ rồi mở lại.
+    private func aged(_ root: URL, _ b: UUID) async throws -> BatchStore {
+        let url = root.appendingPathComponent(b.uuidString).appendingPathComponent("manifest.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json["schemaVersion"] = 1
+        try JSONSerialization.data(withJSONObject: json).write(to: url, options: .atomic)
+        let reopened = try BatchStore(root: root)
+        _ = await reopened.loadAll()
+        return reopened
+    }
+
     @Test func whiteModeRaisesSchemaToItsOwn() async throws {
-        let (store, root, b, c) = try await fixture()
+        let (_, root, b, c) = try await fixture()
+        let store = try await aged(root, b)
         _ = try await store.commit(pages: [try page()], to: .gcn(batchID: b, caseID: c))
         let id = try await record(store, b).gcnPages[0].id
         _ = try await store.setEnhancement(.white1, batchID: b, caseID: c, kind: .gcn, pageIDs: [id])
         #expect(try manifestSchema(root, b) == Batch.whiteSchema)
-        #expect(Batch.whiteSchema > Batch.color3Schema && Batch.currentSchema == Batch.whiteSchema)
+        #expect(Batch.whiteSchema > Batch.color3Schema && Batch.currentSchema >= Batch.whiteSchema)
+    }
+
+    @Test func color4RaisesSchemaToItsOwn() async throws {
+        let (_, root, b, c) = try await fixture([try page(), try page()])
+        let store = try await aged(root, b)
+        let pages = try await record(store, b).gcnPages
+        _ = try await store.setEnhancement(.color3, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[0].id])
+        #expect(try manifestSchema(root, b) == Batch.color3Schema, "color3 vẫn đọc được bằng bản cũ")
+        _ = try await store.setEnhancement(.color4, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
+        #expect(try manifestSchema(root, b) == Batch.color4Schema, "bản chưa biết color4 phải từ chối lô")
+        #expect(Batch.color4Schema > Batch.whiteSchema && Batch.currentSchema == Batch.color4Schema)
+        _ = try await store.setEnhancement(.white1, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
+        #expect(try manifestSchema(root, b) == Batch.color4Schema, "schema không bao giờ giảm")
+        _ = try await store.setEnhancement(.color4, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
+        // Tên công thức đi qua manifest nguyên vẹn, và mặc định của GCN là nó.
+        let reopened = try BatchStore(root: root)
+        _ = await reopened.loadAll()
+        let saved = try await record(reopened, b).gcnPages.map(\.enhancement)
+        #expect(saved == [.color3, .color4])
+        #expect(PageEnhancement.standard(for: .gcn) == .color4 && PageEnhancement.standard(for: .gt) == .color2)
+    }
+
+    @Test func color4PageIsExported() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Color4Export-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let source = dir.appendingPathComponent("p.jpg"), plain = dir.appendingPathComponent("plain.pdf"), chosen = dir.appendingPathComponent("chosen.pdf")
+        try FakeSheet.jpeg(try FakePatterned.sheet(.hard)).write(to: source)
+        try PDFComposer.write([.jpeg(url: source, rotation: 0)], to: plain)
+        try PDFComposer.write([.jpeg(url: source, rotation: 0, enhancement: .color4)], to: chosen)
+        func shadow(_ url: URL) throws -> Double {
+            let page = try #require(CGPDFDocument(url as CFURL)?.page(at: 1))
+            let image = try #require(ImageTools.render(page: page, maxEdge: 1200))
+            let bytes = FakeSheet.pixels(image)
+            func at(_ fx: Double, _ fy: Double) -> Double { Double(bytes[(Int(fy * Double(image.height)) * image.width + Int(fx * Double(image.width))) * 4]) / 255 }
+            return at(0.9, 0.12) - at(0.1, 0.12)
+        }
+        let kept = try shadow(plain), removed = try shadow(chosen)
+        #expect(kept >= 0.3, "không làm rõ thì bóng còn nguyên: \(kept)")
+        #expect(abs(removed) <= 0.04, "PDF xuất phải dùng đúng công thức đã chọn: \(removed)")
     }
 
     @Test func exportFollowsEachPagesChoice() async throws {

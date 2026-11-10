@@ -95,9 +95,16 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 - **Vì sao:** trang ngà trên bàn trắng chênh màu rất ít (ảnh Desk View 07/11/2026: cạnh trái sổ học bạ chênh 0,024 trên thang 0–1, dưới ngưỡng 0,03 của phép đo màu). Từ 1.0.36 app vẫn cắt khi bộ nhận tài liệu và mặt nạ vật thể cùng chỉ một vật nằm gọn trong khung, mỗi cạnh tách khỏi nền ở ít nhất 40 % đường đo (bóng mép giấy) và mọi dòng chữ nằm trọn bên trong. Con dấu, hình in trên trang không còn bị coi là "vật thứ hai".
 - **Vẫn không cắt:** đặt sổ lên **tấm lót tối, lì** (bìa đen, vải sẫm): mọi bộ dò đều chắc hơn, CamScanner cũng khuyên vậy. Tránh để vệt chói của đèn đè lên mép sổ (vùng trắng lóa làm mặt nạ vật thể mất một góc). Chụp rồi vẫn giữ toàn ảnh thì bấm **Cắt lại**, khung gợi ý đã có sẵn.
 
+## Trang GCN có mảng sẫm loang lổ sau khi Làm rõ
+
+- **Vì sao (trước 1.0.63):** bóng của tay hay giá đỡ đổ lên giấy hồng làm vùng đó ngả màu; công thức cũ (`color3`) coi vùng ngả màu là "giấy màu", chỉ cân sáng nhẹ ở đó trong khi phần còn lại được nâng sáng mạnh, rồi đường cong tông và độ đậm màu làm vùng bóng thành mảng nâu sẫm có mép răng cưa.
+- **Từ 1.0.63:** trang GCN mới dùng `color4`, đo bóng trên kênh sáng nhất và san phẳng mượt tới từng điểm ảnh. Đo trên trang thật: chênh sáng giữa vùng bóng và vùng sạch từ 78 mức (công thức cũ) còn 4 mức.
+- **Trang đã lưu:** vẫn giữ công thức cũ. Bấm chuột phải vào ngày ở thanh bên → **Làm rõ lại n trang theo công thức mới**; lô đã xuất hay đã tải lên thì xuất, tải lại để có bản mới.
+- **Vẫn còn dấu vết:** bóng rất đậm có mép sắc mà không chạm mép trang được giữ như cũ (app không phân biệt được với mảng in xám); chụp lại với tay ra khỏi giấy.
+
 ## Ảnh thẻ căn cước loang lổ sau khi Làm rõ
 
-- **Vì sao:** công thức Làm rõ của tờ giấy (`color3`) san phẳng nền: mảng hoa văn nhạt trên mặt thẻ bị coi là nền giấy và kéo lên trắng, mảng đậm giữ nguyên, thành loang (ảnh 07/11/2026). Từ 1.0.47 trang GT dùng công thức bù sáng theo vùng (`color2`), không san phẳng; GCN vẫn `color3`. Bấm Làm rõ ở cửa sổ chính cũng theo loại giấy.
+- **Vì sao:** công thức Làm rõ của tờ giấy (`color3`) san phẳng nền: mảng hoa văn nhạt trên mặt thẻ bị coi là nền giấy và kéo lên trắng, mảng đậm giữ nguyên, thành loang (ảnh 07/11/2026). Từ 1.0.47 trang GT dùng công thức bù sáng theo vùng (`color2`), không san phẳng; GCN dùng `color3` (từ 1.0.63 là `color4`). Bấm Làm rõ ở cửa sổ chính cũng theo loại giấy.
 - **Trang đã lưu trước 1.0.47:** tắt rồi bật lại Làm rõ cho trang GT, app sẽ chọn `color2`. Trắng nền (`white1`) vẫn chọn được nếu muốn.
 
 ## Làm rõ không bỏ được chói, vết bẩn đậm, ngón tay
