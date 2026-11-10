@@ -215,6 +215,61 @@ def _ghi_cau_hinh(f, d):
             time.sleep(0.05)
 
 
+class JsonHong(ValueError):
+    """File JSON khai báo của địa bàn (dia_ban.json, thon.json, ban_do/bo_ban_do.json) không đọc được: lưu dừng, không ghi đè — đọc
+    thành rỗng rồi ghi lại sẽ xóa mất các khai báo khác trong file (10/11/2026)."""
+
+
+_KHOA_JSON = {}                       # đường dẫn (normcase) → RLock: đọc-sửa-ghi các file JSON khai báo của địa bàn (hai tab cùng lưu)
+_KHOA_JSON_CHUNG = threading.Lock()
+
+
+def khoa_json(f):
+    """Khóa (RLock, theo tiến trình) cho lượt đọc-sửa-ghi file JSON f: `with config.khoa_json(f): ...`."""
+    k = os.path.normcase(os.path.abspath(str(f)))
+    with _KHOA_JSON_CHUNG:
+        return _KHOA_JSON.setdefault(k, threading.RLock())
+
+
+def doc_json_de_sua(f):
+    """Nội dung dict của file JSON f để sửa rồi ghi lại: chưa có file → {}; có mà hỏng (không phải JSON / không phải dict) → JsonHong
+    câu tiếng Việt (không coi là rỗng); lỗi đọc khác (OSError) ném nguyên."""
+    f = Path(f)
+    try:
+        txt = f.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return {}
+    try:
+        d = json.loads(txt)
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        raise JsonHong(f'File {f.name} của địa bàn bị hỏng (không đọc được nội dung) — chưa lưu gì để khỏi ghi đè các khai báo khác '
+                       f'trong file. Mở {f.name} sửa lại cho đúng, hoặc đổi tên file đó rồi khai lại.')
+    return d
+
+
+def ghi_json(f, d, indent=1):
+    """Ghi dict d vào f qua file tạm tên riêng (tiến trình + luồng) rồi os.replace: người đọc luôn thấy bản cũ hoặc bản mới, không thấy
+    file cụt. Windows: đích đang có người mở đọc thì os.replace báo PermissionError — thử lại vài lần. Lỗi → xóa file tạm, ném lại."""
+    import time
+    f = Path(f)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
+    try:
+        tam.write_text(json.dumps(d, ensure_ascii=False, indent=indent), encoding='utf-8')
+        for lan in range(20):
+            try:
+                os.replace(tam, f)
+                return
+            except PermissionError:
+                if lan == 19:
+                    raise
+                time.sleep(0.05)
+    finally:
+        tam.unlink(missing_ok=True)
+
+
 def luu_tdp(dia_ban, tdp, root=None):
     """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã). Ghi dạng NFC — TDP dạng NFD
     lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
@@ -489,7 +544,8 @@ def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
     """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
     (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi.
     to_ban_do (09/11/2026): {tên thôn: [tờ] hoặc chuỗi "232, 234-236"} ghi vào "to_ban_do" (tờ qua chuan_to / doc_day_to — chuỗi sai →
-    ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách."""
+    ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách (thon.json hỏng → JsonHong, không ghi). Đọc-sửa-ghi dưới
+    khoa_json, ghi tạm + os.replace (ghi_json)."""
     out, da = [], set()
     for x in ds:
         t = ten_don_vi(x)
@@ -503,18 +559,17 @@ def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
             out.append(t)
     f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
     base = Path(input_ho_so) if input_ho_so is not None else can_dia_ban()['INPUT_HO_SO']
-    if to_ban_do is None:
-        to_ban_do = doc_to_thon(f) if f.exists() else {}
-    to_ghi = {}
-    for k, v in to_ban_do.items():
-        ten = next((t for t in out if chuan_tdp(t) == chuan_tdp(ten_don_vi(str(k)))), None)
-        ds_to = doc_day_to(v) if isinstance(v, str) else [chuan_to(x) for x in (v or []) if chuan_to(x)]
-        if ten and ds_to:
-            to_ghi[ten] = list(dict.fromkeys(ds_to))
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
-    tam.write_text(json.dumps({'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {})}, ensure_ascii=False, indent=1), encoding='utf-8')
-    os.replace(tam, f)
+    with khoa_json(f):
+        if to_ban_do is None:                     # giữ tờ đã khai: thon.json hỏng thì JsonHong (không ghi đè mất tờ của mọi thôn)
+            doc_json_de_sua(f)
+            to_ban_do = doc_to_thon(f) if f.exists() else {}
+        to_ghi = {}
+        for k, v in to_ban_do.items():
+            ten = next((t for t in out if chuan_tdp(t) == chuan_tdp(ten_don_vi(str(k)))), None)
+            ds_to = doc_day_to(v) if isinstance(v, str) else [chuan_to(x) for x in (v or []) if chuan_to(x)]
+            if ten and ds_to:
+                to_ghi[ten] = list(dict.fromkeys(ds_to))
+        ghi_json(f, {'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {})})
     for t in out:
         (base / t).mkdir(parents=True, exist_ok=True)
     return out
@@ -551,19 +606,17 @@ def doc_ma_xa(dia_ban_path=None, dia_ban=None):
 
 
 def luu_ma_xa(ma, dia_ban_path=None):
-    """Ghi "ma_xa" vào dia_ban.json của địa bàn (giữ các khóa khác của file; ghi tạm + os.replace). Mã sai → ValueError (loi_ma_xa),
-    không ghi gì. Trả mã đã ghi."""
+    """Ghi "ma_xa" vào dia_ban.json của địa bàn (giữ các khóa khác của file; khoa_json + ghi tạm + os.replace). Mã sai → ValueError
+    (loi_ma_xa), dia_ban.json hỏng → JsonHong; cả hai không ghi gì. Trả mã đã ghi."""
     s = str(ma or '').strip()
     loi = loi_ma_xa(s)
     if loi:
         raise ValueError(loi)
     f = Path(dia_ban_path) if dia_ban_path is not None else can_dia_ban()['DIA_BAN_PATH']
-    d = _doc_dia_ban_json(f) if f.exists() else {}
-    d['ma_xa'] = s
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tam = f.with_name(f'{f.name}.{os.getpid()}_{threading.get_ident()}.tmp')
-    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
-    os.replace(tam, f)
+    with khoa_json(f):
+        d = doc_json_de_sua(f)                # file hỏng → JsonHong, không ghi đè mất khai báo "da_lam"
+        d['ma_xa'] = s
+        ghi_json(f, d)
     return s
 
 
@@ -830,9 +883,24 @@ def bo_ban_do_tu(d, thu_muc_co_to):
 
 
 def ghi_bo_ban_do(cfg, ban_do_dir=None):
+    """Ghi cấu hình bộ bản đồ vào ban_do/bo_ban_do.json (khoa_json + ghi tạm + os.replace)."""
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
-    out.mkdir(parents=True, exist_ok=True)
-    (out / BAN_DO_BO_FILE).write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    with khoa_json(out / BAN_DO_BO_FILE):
+        ghi_json(out / BAN_DO_BO_FILE, cfg, indent=2)
+
+
+def sua_bo_ban_do(ham, ban_do_dir=None):
+    """Đọc-sửa-ghi bo_ban_do.json dưới khoa_json: cấu hình (như doc_bo_ban_do) → ham(cấu hình) sửa tại chỗ → ghi lại. → (cấu hình mới,
+    giá trị ham trả). File hỏng → JsonHong, không gọi ham, không ghi (doc_bo_ban_do vẫn đọc thành cấu hình mặc định để hiện trang)."""
+    out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
+    f = out / BAN_DO_BO_FILE
+    with khoa_json(f):
+        d = doc_json_de_sua(f)
+        co_to = [p.name for p in sorted(out.iterdir()) if p.is_dir() and any(p.glob('*.json'))] if out.exists() else []
+        cfg = bo_ban_do_tu(d, co_to)
+        kq = ham(cfg)
+        ghi_bo_ban_do(cfg, out)
+    return cfg, kq
 
 
 def can_dia_ban():
