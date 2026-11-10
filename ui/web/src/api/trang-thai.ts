@@ -1,0 +1,54 @@
+// Trạng thái chung phía trình duyệt (thay st.session_state của vỏ): khởi động, ngữ cảnh địa bàn / thôn đang HIỂN THỊ, câu cảnh báo
+// "đổi ở tab khác", cờ "đã có bản giao diện mới". Một bản cho cả SPA (reactive của Vue, không cần Pinia).
+import { reactive } from 'vue'
+
+export interface Trang {
+  ma: string
+  tieu_de: string
+  nhom: string
+  bieu_tuong: string
+  duong_dan: string
+  mac_dinh: boolean
+  can_dia_ban: boolean
+  can_kho: boolean
+}
+
+export interface KhoiDong {
+  ma_ban: string
+  phien_ban: string
+  ban_phat_hanh: boolean
+  chi_ra_soat: boolean
+  chi_doi_ten: boolean
+  che_do_kho: 'local' | 'drive'
+  trang: Trang[]
+  thu_muc_data: string
+}
+
+export interface NguCanh {
+  dia_ban: string | null
+  ten_tinh: string
+  ten_xa: string
+  tdp: string
+  co_o_thon: boolean
+  co_o_dia_ban: boolean
+  tieu_de_tab: string
+  dang_chay: boolean
+}
+
+export const trangThai = reactive({
+  khoiDong: null as KhoiDong | null,
+  nguCanh: null as NguCanh | null,
+  /** Câu 409 ngu_canh_doi của máy chủ — dải vàng đầu vùng trang, hiện tới khi người dùng đóng hoặc chuyển trang. */
+  canhBaoDoi: '',
+  /** Tăng mỗi lần ngữ cảnh đổi (tab này đổi hoặc phát hiện tab khác đổi): trang theo dõi để nạp lại dữ liệu, bỏ việc đang chờ. */
+  lanDoiNguCanh: 0,
+  /** Máy chủ đã lên bản giao diện khác bản tab này đang chạy (header X-GTDD-Ma-Ban). */
+  banMoi: false,
+})
+
+export function datNguCanh(nc: NguCanh, doi = true) {
+  const cu = trangThai.nguCanh
+  trangThai.nguCanh = nc
+  if (typeof document !== 'undefined') document.title = nc.tieu_de_tab
+  if (doi && cu && (cu.dia_ban !== nc.dia_ban || cu.tdp !== nc.tdp)) trangThai.lanDoiNguCanh++
+}

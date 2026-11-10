@@ -18,6 +18,10 @@ export default defineConfig({
       ui: {
         colors: { primary: 'neutral', neutral: 'neutral' },
         button: { slots: { base: 'rounded-full' } },
+        // thông báo nổi kiểu tối (01 mục 9: nền #2f2f2f, chữ trắng, nút đóng #b4b4b4) — phải đè cả tiêu đề, mô tả, biểu tượng, nút đóng
+        toast: { slots: { root: 'bg-[#2f2f2f] ring-0 rounded-xl shadow-[0_6px_24px_rgba(0,0,0,.22)]', title: 'text-white text-sm',
+          description: 'text-white/80', icon: 'text-white', close: 'text-[#b4b4b4] hover:text-white' } },
+        tooltip: { slots: { content: 'bg-[#1f2937] text-white ring-0 rounded-md' } },
       },
     }),
   ],
