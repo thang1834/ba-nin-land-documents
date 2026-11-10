@@ -22,6 +22,16 @@ Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
 Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
 
+**Máy có GPU NVIDIA** (10/11/2026): RapidOCR (tọa độ ô ở Bước 4, đọc mã ở trang Đổi tên theo mã GCN, máy chủ tiếp nhận) chạy được trên GPU — đo trên RTX 3070 Laptop: CPU mỗi trang giảm từ ~15 giây xuống ~1,2 giây, nhanh gấp đôi. Chỉ cần driver NVIDIA (không cài CUDA Toolkit); thư viện CUDA / cuDNN đi kèm qua pip (~2 GB). Cài khi **không có** Bước 4, trang Đổi tên hay giao diện nào đang chạy (Windows khóa file DLL đang dùng, cài dở thì hỏng gói):
+
+```bash
+python -m pip uninstall -y onnxruntime
+python -m pip install "onnxruntime-gpu[cuda,cudnn]"
+python -X utf8 -c "import onnxruntime as o; print(o.get_available_providers())"
+```
+
+Dòng cuối phải có `CUDAExecutionProvider`. Không cần sửa cấu hình: `ocr/toa_do.py` tự dùng GPU (`config.RAPIDOCR_GPU = True`; đặt `False` để ép chạy CPU), log Bước 4 ghi `Tọa độ ô: N trang, RapidOCR chạy GPU (CUDA)`. Bỏ GPU: gỡ `onnxruntime-gpu` rồi cài lại `onnxruntime`. Không có GPU thì RapidOCR chạy CPU, dùng tối đa nửa số luồng CPU (`config.RAPIDOCR_LUONG_CPU`, 0 = nửa số luồng) để máy vẫn làm việc khác được. `onnxruntime-directml` (GPU bất kỳ qua DirectX) đã thử: RapidOCR không tạo được phiên DirectML, tự lùi về CPU — không dùng.
+
 `fastapi` và `segno` (trong `requirements.txt`, 09/11/2026) cho **máy chủ tiếp nhận hồ sơ từ điện thoại** ([cac-buoc.md](cac-buoc.md) mục 5c); `httpx` chỉ để chạy test API. Thiếu `fastapi` thì `chay_giao_dien.bat` vẫn lên giao diện, chỉ máy chủ tiếp nhận tắt (trang Tiếp nhận hồ sơ báo).
 
 ---

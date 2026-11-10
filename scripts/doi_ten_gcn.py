@@ -18,7 +18,8 @@ thì <Mã>-GCN.pdf; nhiều file cùng mã mà file nào cũng chắc → một 
 <Mã> (2).pdf… (_xu_ly_trung); MỖI LẦN bấm Đổi tên ghi một file nhật ký riêng nhat_ky_doi_ten_<ngày>_<giờ>.xlsx ngay trong thư mục (mỗi file một dòng:
 tên cũ → tên mới, mã, nguồn mã, máy đọc gì). Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime) kèm
 thời gian đọc: mở lại trang không OCR lại, cuối trang có nhật ký đọc mã (nhat_ky_doc). Đọc song song (doc_thu_muc song_song=k) bằng k tiến
-trình con; cau_hinh_may / goi_y_song_song cho trang gợi ý số luồng đọc theo CPU và RAM của máy."""
+trình con; cau_hinh_may / goi_y_song_song cho trang gợi ý số luồng đọc theo CPU và RAM của máy — k không quá toa_do.tien_trinh_toi_da
+(10/11/2026: CPU nửa số luồng CPU, không để đọc chiếm hết CPU; GPU NVIDIA config.RAPIDOCR_GPU_TIEN_TRINH, mỗi tiến trình ~1 GB bộ nhớ GPU)."""
 
 import base64
 import contextlib
@@ -42,6 +43,7 @@ from openpyxl.styles import Font, PatternFill
 
 import config
 from may_chu import goi_y_ma
+from ocr import toa_do
 from quy_chu import ten_may
 
 TIEN_TO_NHAT_KY = 'nhat_ky_doi_ten'       # mỗi lần bấm Đổi tên một file <tiền tố>_<ngày>_<giờ>.xlsx trong thư mục
@@ -305,11 +307,12 @@ def ghi_toc_do(so_luong, so_file, giay):
 
 
 def goi_y_song_song(may, so_file=None, toc_do=None):
-    """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: mỗi luồng đọc ít nhất một luồng CPU và
-    RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt); không quá số file phải đọc.
-    Gợi ý: máy đã có số đo (toc_do — doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo; chưa thì mỗi nhân thật một
-    luồng đọc (_nhan_uoc); không vượt mức tối đa."""
-    toi_da = max(1, may['luong'])
+    """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: toa_do.tien_trinh_toi_da — CPU: nửa số luồng
+    CPU (mỗi luồng đọc ít nhất một luồng CPU, nửa kia để máy còn làm việc khác), GPU NVIDIA: config.RAPIDOCR_GPU_TIEN_TRINH (~1 GB bộ
+    nhớ GPU mỗi luồng đọc); và RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt);
+    không quá số file phải đọc. Gợi ý: máy đã có số đo (toc_do — doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo;
+    chưa thì mỗi nhân thật một luồng đọc (_nhan_uoc); không vượt mức tối đa."""
+    toi_da = max(1, min(may['luong'], toa_do.tien_trinh_toi_da(may['luong'])))
     if may.get('ram_trong_gb') is not None:
         toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / RAM_MOI_TIEN_TRINH_GB)))
     if so_file is not None:
@@ -360,9 +363,9 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     'giay_llm' (LLM), 'giay_thuc' (thời gian thực trôi qua tính cho file đó — đọc song song thì nhỏ hơn 'giay'), 'luc' (giờ đọc);
     tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
     hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
-    trình nên luồng trong một tiến trình không chạy song song được), mỗi tiến trình (số nhân thật ÷ song_song) luồng onnxruntime, ít
-    nhất 1; tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. → (bộ nhớ, số file LLM
-    không trả lời)."""
+    trình nên luồng trong một tiến trình không chạy song song được), không quá toa_do.tien_trinh_toi_da (GPU: RAPIDOCR_GPU_TIEN_TRINH);
+    các tiến trình chia nhau toa_do.luong_toi_da() luồng onnxruntime (nửa số luồng CPU), mỗi tiến trình ít nhất 1; tiến trình con không
+    chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. → (bộ nhớ, số file LLM không trả lời)."""
     thu_muc = Path(thu_muc)
     tep = ds_pdf(thu_muc)
     kho = {t: m for t, m in doc_kho_nho(thu_muc).items() if (thu_muc / t).is_file()}
@@ -399,9 +402,12 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     k = max(1, min(int(song_song or 1), len(phai_doc)))
     da_xong, hong = set(), False
     if k > 1:
+        so_luong = cau_hinh_may()['luong']
+        k = max(1, min(k, toa_do.tien_trinh_toi_da(so_luong)))
+    if k > 1:
         try:
             pool = ProcessPoolExecutor(max_workers=k, initializer=_khoi_dong_tien_trinh,
-                                       initargs=(luong or max(1, _nhan_uoc(cau_hinh_may()) // k),))      # tổng luồng ≤ số nhân thật
+                                       initargs=(luong or max(1, toa_do.luong_toi_da(so_luong) // k),))   # tổng luồng ≤ nửa số luồng CPU
         except (OSError, ValueError):
             pool, hong = None, True
         if pool is not None:
