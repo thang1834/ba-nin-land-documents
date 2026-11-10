@@ -13,6 +13,7 @@ ui/views/5_ban_do.py. Tab "Quản lý bản đồ" (bộ, .dgn, đọc): ban_do_
 
 import io
 import json
+import re
 import threading
 import time
 import zipfile
@@ -62,7 +63,7 @@ def nho(dv, nhom, khoa, ham, toi_da=8):
     v = ham()
     with _KHOA_NHO:
         dv.nho[k] = v
-        cung = [x for x in dv.nho if isinstance(x, tuple) and x and x[0] == nhom]
+        cung = [x for x in list(dv.nho) if isinstance(x, tuple) and x and x[0] == nhom]
         for x in cung[:-toi_da]:
             dv.nho.pop(x, None)
     return v
@@ -70,8 +71,37 @@ def nho(dv, nhom, khoa, ham, toi_da=8):
 
 def bo_nho(dv, *nhom):
     with _KHOA_NHO:
-        for x in [x for x in dv.nho if isinstance(x, tuple) and x and x[0] in nhom]:
+        for x in [x for x in list(dv.nho) if isinstance(x, tuple) and x and x[0] in nhom]:
             dv.nho.pop(x, None)
+
+
+def nho_lay(dv, k, mac_dinh=None):
+    with _KHOA_NHO:
+        return dv.nho.get(k, mac_dinh)
+
+
+def nho_dat(dv, k, v):
+    with _KHOA_NHO:
+        dv.nho[k] = v
+
+
+def nho_xoa(dv, k):
+    with _KHOA_NHO:
+        dv.nho.pop(k, None)
+
+
+_RE_DUONG_DAN = re.compile(r"'?(?:[A-Za-z]:[\\/]|\\\\|/)[^'\n]*?([^\\/'\n]+)'?(?=[\s:;,)]|$)")
+_RE_WINERR = re.compile(r'\[(?:WinError|Errno) \d+\]\s*')
+
+
+def ghi_nen():
+    """QC.trang_thai() với câu lỗi đã làm sạch: lõi ghép nguyên OSError ({e}: [WinError …] + đường dẫn tuyệt đối) — chỉ giữ tên file, qua
+    thong_bao.cau_loi (không lộ đường dẫn / mã lỗi Windows)."""
+    tt = dict(QC.trang_thai())
+    if tt.get('loi'):
+        loi = _RE_DUONG_DAN.sub(lambda m: m[1], _RE_WINERR.sub('', tt['loi']))
+        tt['loi'] = thong_bao.cau_loi(loi)
+    return tt
 
 
 def _kho_ui():
@@ -193,16 +223,16 @@ def nap_cap_nhat_kho(dv, nc, lam_moi=False):
     try:
         k, b = ket_noi_kho(dv)
         khoa_tt = ('bd_tep_cn', nc.dia_ban)
-        luc, t = dv.nho.get(khoa_tt, (0.0, None))
+        luc, t = nho_lay(dv, khoa_tt, (0.0, None))
         if lam_moi or time.monotonic() - luc > NHO_CN_KHO_GIAY:
             t = k.thong_tin(BD.cap_nhat_tren_kho(nc.dia_ban))
-            dv.nho[khoa_tt] = (time.monotonic(), t)
+            nho_dat(dv, khoa_tt, (time.monotonic(), t))
         if t is None:
             return None, {}
         cn = nho(dv, 'bd_cn_kho', (t.id, t.phien_ban), lambda: BD.nap_cap_nhat_kho(b, t.id), 2)
     except _khoi_loi() as e:
         raise LoiApi(502, 'loi_kho', f'Không đọc được bảng cập nhật trên kho: {thong_bao.cau_loi(e)}') from None
-    vua = dv.nho.get(('bd_vua_luu', nc.dia_ban))
+    vua = nho_lay(dv, ('bd_vua_luu', nc.dia_ban))
     if vua and vua[0] == (t.id, t.phien_ban):
         cn = {**cn, **vua[1]}
     return t, cn
@@ -370,7 +400,7 @@ def _the(dv, nc, bo, dl, tj, t):
     else:
         out['phien'] = dl['dot'].get(r.get('TDP', ''), '')
         out['o'] = {'chu': BD.T.chuan_so(r.get('Tên chủ')), 'ghi_chu': BD.T.chuan_so(r.get('Ghi chú'))}
-        out['ghi_nen'] = QC.trang_thai()
+        out['ghi_nen'] = ghi_nen()
     return out
 
 
@@ -384,9 +414,9 @@ def the_thua(so_to: str = Query(...), ma: str = Query(...), nc: NC = Depends(nc_
 
 
 @router.get('/quy-chu/ghi-nen')
-def ghi_nen(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def trang_thai_ghi_nen(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Hàng chờ ghi nền file phân loại (chế độ máy): {cho, dang, loi, xong_luc}."""
-    return QC.trang_thai()
+    return ghi_nen()
 
 
 class QuyChu(BaseModel):
@@ -485,11 +515,12 @@ def _luu_kho(dv, nc, bo, dl, tj, t, the, moi, doi, ban_ghi_goc):
     t_cn = dl['t_cn']
     if t_cn and not kq.xung_dot:                          # ghi đủ: phủ bản vừa lưu, không đọc lại cả bảng
         moc = (t_cn.id, t_cn.phien_ban)
-        cu = dv.nho.get(('bd_vua_luu', nc.dia_ban))
-        dv.nho[('bd_vua_luu', nc.dia_ban)] = (moc, {**(cu[1] if cu and cu[0] == moc else {}), ma: rec})
+        with _KHOA_NHO:
+            cu = dv.nho.get(('bd_vua_luu', nc.dia_ban))
+            dv.nho[('bd_vua_luu', nc.dia_ban)] = (moc, {**(cu[1] if cu and cu[0] == moc else {}), ma: rec})
         dl['cap_nhat'] = {**dl['cap_nhat'], ma: rec}
     else:                                                 # bảng vừa tạo / có ô không ghi được → đọc lại
-        dv.nho.pop(('bd_tep_cn', nc.dia_ban), None)
+        nho_xoa(dv, ('bd_tep_cn', nc.dia_ban))
         bo_nho(dv, 'bd_cn_kho')
         dl = du_lieu(dv, nc)
     xd = [{'cot': x.get('cot', ''), 'ly_do': x.get('ly_do', ''), **({'hien_tai': x['hien_tai']} if 'hien_tai' in x else {})}
@@ -522,8 +553,8 @@ def chuyen_bo_phang(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Chuyển bố cục phẳng (trước 24/10/2026) vào bộ mặc định truoc_quy_hoach: đổi chỗ file, không chép. Đang đọc → 423."""
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho không có bố cục phẳng.')
-    can_khong_doc(dv)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}'):
+    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+        can_khong_doc(dv)
         dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
         try:
             n1, n2 = _cct().chuyen_bo_ban_do_phang(dd)

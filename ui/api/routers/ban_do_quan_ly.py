@@ -28,6 +28,12 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 from api.routers.ban_do import (LOAI_DOC, NHAN_DOC, bo_nho, cac_bo, can_khong_doc, dang_doc, kiem_bo, nho, ten_bo, thu_muc_bo,
                                 to_theo_bo)
 
+
+def _khoa_bo(dv, nc):
+    """Khóa theo tên của MỌI thao tác đổi bộ / file / đọc trên địa bàn: kiểm "đang đọc" và làm trong cùng khóa — Bỏ bộ chạy song song
+    Đọc lại tất cả không làm bộ vừa bỏ "sống lại" (soát PR #143)."""
+    return dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', 'Đang có thao tác khác trên bộ bản đồ — chờ vài giây rồi làm lại.', cho=10)
+
 router = APIRouter(prefix='/api/ban-do', tags=['ban-do'])
 GIOI_HAN_THAN = {'/api/ban-do/tai-len': 1024 ** 3}           # nhiều file .dgn một lần (file tổng ~12 MB, bộ ~80 MB)
 RE_MAU = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -59,10 +65,20 @@ def _ds_dgn(dv, nc, ma):
         from core import kho_ui
         return BD.danh_sach_dgn_kho(kho_ui.dgn_kho(ma), kho_ui.to_cua_bo(ma))
     tm = thu_muc_bo(nc, ma)
-    a = tuple((p.name, p.stat().st_mtime_ns) for p in sorted(tm['DGN'].glob('*.dgn'))) if tm['DGN'].exists() else ()
-    b = tuple((p.name, p.stat().st_mtime_ns) for p in sorted(tm['JSON'].glob('*.json'))) if tm['JSON'].exists() else ()
+    a, b = _moc(tm['DGN'], '*.dgn'), _moc(tm['JSON'], '*.json')
     return nho(dv, 'bd_ds_dgn', (str(tm['DGN']), str(tm['JSON']), a, b, dv.viec.runner.finished_count()),
                lambda: BD.danh_sach_dgn(tm['DGN'], tm['JSON']), 6)
+
+
+def _moc(d, mau):
+    """((tên, mtime_ns), …) của các file trong d — file vừa bị dời / xóa giữa lúc liệt kê và stat thì bỏ qua (không 500)."""
+    out = []
+    for p in sorted(d.glob(mau)) if d.exists() else ():
+        try:
+            out.append((p.name, p.stat().st_mtime_ns))
+        except OSError:
+            pass
+    return tuple(out)
 
 
 def _viec_doc(dv):
@@ -147,9 +163,9 @@ def _tom_tat_bo(bo):
 def tao_bo(than: TaoBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """＋ Tạo bộ: mã thư mục tự sinh từ tên (không bao giờ raw / sao_luu, trùng thì _2, _3); trùng tên → 422; bộ đầu tiên hoặc mã
     sau_quy_hoach thành bộ chính. Đang đọc → 423."""
-    can_khong_doc(dv)
     _kiem_mau(than.mau)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
         try:
             ma, _ = BD.tao_bo(than.ten, than.mau or None)
         except (ValueError, KeyError, OSError) as e:
@@ -160,9 +176,9 @@ def tao_bo(than: TaoBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
 @router.put('/bo')
 def sua_bo(than: SuaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Lưu tên/màu: tên trống / trùng tên bộ khác → 422 (như Tạo bộ; bản Streamlit im lặng giữ tên cũ — L8)."""
-    can_khong_doc(dv)
     _kiem_mau(than.mau)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
         bo = cac_bo()
         ma = kiem_bo(than.ma, bo)
         if than.ten is not None:
@@ -180,8 +196,8 @@ def sua_bo(than: SuaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
 
 @router.put('/bo-chinh')
 def dat_bo_chinh(than: MaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    can_khong_doc(dv)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
         ma = kiem_bo(than.ma, cac_bo())
         try:
             BD.dat_bo_chinh(ma)
@@ -196,8 +212,8 @@ def bo_bo(than: MaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu))
     (đọc lại được). Bộ chính còn bộ khác / mã raw, sao_luu → 422 đúng câu; chế độ kho → 409 (quản trị xóa trên Drive)."""
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Xóa bộ trên kho: nhờ quản trị (Drive).')
-    can_khong_doc(dv)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
         ma = kiem_bo(than.ma, cac_bo())
         try:
             cfg = BD.xoa_bo(ma)
@@ -242,36 +258,37 @@ class Doc(BaseModel):
 def doc(than: Doc, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Đọc N file cần đọc / Đọc lại N file đã chọn [thành tờ N] / Đọc lại tất cả — luôn kèm --ghi-de --doc-lai. --to chỉ khi chọn đúng
     một file chưa đọc ra nhiều tờ. Máy không đọc được .dgn → 409; đang đọc → 423; runner bận việc khác → 423 câu của runner."""
-    can_khong_doc(dv)
-    doc_duoc, ly_do = _doc_duoc()
-    if not doc_duoc:
-        raise LoiApi(409, 'khong_doc_duoc', f'{ly_do}. Tờ đã đọc vẫn xem và cập nhật được; đọc ở máy Windows.')
-    bo = cac_bo()
-    ma = kiem_bo(than.ma, bo)
-    so_to = _so_to(than.so_to)
-    ds, _ = _ds_dgn(dv, nc, ma)
-    tm = thu_muc_bo(nc, ma)
-    if than.kieu == 'can_doc':
-        from kho.to_ban_do import CAN_DOC
-        ten = [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC]
-        if not ten:
-            raise LoiApi(422, 'khong_co_file', 'Không có file nào cần đọc.')
-        args, so_to = ['--dgn', *[_dgn_doi_so(nc, tm, n) for n in ten], '--ghi-de', '--doc-lai'], ''
-    elif than.kieu == 'chon':
-        if not than.ten:
-            raise dinh_danh.sai('ten', 'Chưa chọn file nào.')
-        co = [f['ten'] for f in ds]
-        ten = list(dict.fromkeys(dinh_danh.trong_danh_sach(n, co, 'ten', khoa=str) for n in than.ten))
-        if len(ten) != 1 or len(next(f for f in ds if f['ten'] == ten[0])['to']) > 1:
-            so_to = ''                       # nhiều file / file tổng nhiều tờ: không nhận số tờ (--to tắt tách khung tờ)
-        args = ['--dgn', *[_dgn_doi_so(nc, tm, n) for n in ten], '--ghi-de', '--doc-lai'] + (['--to', so_to] if so_to else [])
-    elif than.kieu == 'tat_ca':
-        ten, args, so_to = [f['ten'] for f in ds], ['--ghi-de', '--doc-lai'], ''
-        if not ten:
-            raise LoiApi(422, 'khong_co_file', f'Bộ "{ten_bo(bo, ma)}" chưa có file .dgn nào.')
-    else:
-        raise dinh_danh.sai('kieu', 'Kiểu đọc không hợp lệ.')
-    tt = _chay_doc(dv, nc, ma, args, ten, so_to, moi_file=than.kieu == 'tat_ca')
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
+        doc_duoc, ly_do = _doc_duoc()
+        if not doc_duoc:
+            raise LoiApi(409, 'khong_doc_duoc', f'{ly_do}. Tờ đã đọc vẫn xem và cập nhật được; đọc ở máy Windows.')
+        bo = cac_bo()
+        ma = kiem_bo(than.ma, bo)
+        so_to = _so_to(than.so_to)
+        ds, _ = _ds_dgn(dv, nc, ma)
+        tm = thu_muc_bo(nc, ma)
+        if than.kieu == 'can_doc':
+            from kho.to_ban_do import CAN_DOC
+            ten = [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC]
+            if not ten:
+                raise LoiApi(422, 'khong_co_file', 'Không có file nào cần đọc.')
+            args, so_to = ['--dgn', *[_dgn_doi_so(nc, tm, n) for n in ten], '--ghi-de', '--doc-lai'], ''
+        elif than.kieu == 'chon':
+            if not than.ten:
+                raise dinh_danh.sai('ten', 'Chưa chọn file nào.')
+            co = [f['ten'] for f in ds]
+            ten = list(dict.fromkeys(dinh_danh.trong_danh_sach(n, co, 'ten', khoa=str) for n in than.ten))
+            if len(ten) != 1 or len(next(f for f in ds if f['ten'] == ten[0])['to']) > 1:
+                so_to = ''                       # nhiều file / file tổng nhiều tờ: không nhận số tờ (--to tắt tách khung tờ)
+            args = ['--dgn', *[_dgn_doi_so(nc, tm, n) for n in ten], '--ghi-de', '--doc-lai'] + (['--to', so_to] if so_to else [])
+        elif than.kieu == 'tat_ca':
+            ten, args, so_to = [f['ten'] for f in ds], ['--ghi-de', '--doc-lai'], ''
+            if not ten:
+                raise LoiApi(422, 'khong_co_file', f'Bộ "{ten_bo(bo, ma)}" chưa có file .dgn nào.')
+        else:
+            raise dinh_danh.sai('kieu', 'Kiểu đọc không hợp lệ.')
+        tt = _chay_doc(dv, nc, ma, args, ten, so_to, moi_file=than.kieu == 'tat_ca')
     return {**tt, 'dung_so_to': bool(so_to)}
 
 
@@ -281,11 +298,6 @@ def tai_len(ma: str = Form(...), so_to: str = Form(''), tep: list[UploadFile] = 
     """Chọn file .dgn là lưu vào bộ đang chọn rồi đọc ngay (không --ghi-de --doc-lai; --to khi đúng một file có Số tờ). Chỉ nhận .dgn,
     chỉ tên trần (tên có ..\\, ổ đĩa không ghi ra ngoài thư mục bộ), cùng tên thay file cũ. Runner bận / đang đọc → 423, KHÔNG lưu file.
     Máy không đọc được → chỉ lưu. Kho: tải lên kho (≥ 95 % → không tải, không đọc; tên chỉ khác hoa / thường → từ chối file đó)."""
-    can_khong_doc(dv)
-    if dv.viec.dang_chay():
-        raise LoiApi(423, DANG_CHAY_VIEC, f'Đang chạy "{dv.viec.runner.label}", chờ xong hoặc bấm ⏹ Dừng rồi chọn file lại.')
-    bo = cac_bo()
-    ma = kiem_bo(ma, bo)
     so_to = _so_to(so_to)
     nhan, khong = [], []
     for f in tep:
@@ -302,13 +314,25 @@ def tai_len(ma: str = Form(...), so_to: str = Form(''), tep: list[UploadFile] = 
     if not nhan:
         raise LoiApi(422, 'du_lieu_sai', 'Không có file .dgn nào để lưu: ' + '; '.join(f'{x["ten"]} — {x["ly_do"]}' for x in khong),
                      khong_luu=khong)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
+        if dv.viec.dang_chay():
+            raise LoiApi(423, DANG_CHAY_VIEC, f'Đang chạy "{dv.viec.runner.label}", chờ xong hoặc bấm ⏹ Dừng rồi chọn file lại.')
+        bo = cac_bo()
+        ma = kiem_bo(ma, bo)
         tm = thu_muc_bo(nc, ma)
         if nc.tren_kho:
             from core import kho_ui
             from kho.loi import KhoLoi
+            gui = [(ten, f.file.read()) for ten, f in nhan]
             try:
-                kq = kho_ui.tai_len_dgn(ma, [(ten, f.file.read()) for ten, f in nhan])
+                chan = kho_ui._chan_kho_day(kho_ui.ket_noi()[0], gui)
+            except KhoLoi as e:
+                raise LoiApi(502, 'loi_kho', f'Không tải lên kho được: {thong_bao.cau_loi(e)}') from None
+            if chan:
+                raise LoiApi(507, 'kho_gan_day', f'Không tải lên kho được: {chan}')
+            try:
+                kq = kho_ui.tai_len_dgn(ma, gui)
             except (KhoLoi, ValueError) as e:
                 raise LoiApi(502 if isinstance(e, KhoLoi) else 422, 'loi_kho' if isinstance(e, KhoLoi) else 'du_lieu_sai',
                              f'Không tải lên kho được: {thong_bao.cau_loi(e)}') from None
@@ -329,24 +353,24 @@ def tai_len(ma: str = Form(...), so_to: str = Form(''), tep: list[UploadFile] = 
                 except OSError as e:
                     tam.unlink(missing_ok=True)
                     khong.append({'ten': ten, 'ly_do': thong_bao.cau_loi(e)})
-    bo_nho(dv, 'bd_ds_dgn')
-    out = {'da_luu': luu, 'khong_luu': khong, 'da_chay_doc': False, 'tin': '', 'loi': '', 'dung_so_to': False}
-    if khong:
-        out['loi'] = 'Không tải lên: ' + '; '.join(f'{x["ten"]} — {x["ly_do"]}' for x in khong)
-    if not luu:
+        bo_nho(dv, 'bd_ds_dgn')
+        out = {'da_luu': luu, 'khong_luu': khong, 'da_chay_doc': False, 'tin': '', 'loi': '', 'dung_so_to': False}
+        if khong:
+            out['loi'] = 'Không tải lên: ' + '; '.join(f'{x["ten"]} — {x["ly_do"]}' for x in khong)
+        if not luu:
+            return out
+        doc_duoc, ly_do = _doc_duoc()
+        if not doc_duoc:
+            out['tin'] = f'Đã lưu {len(luu)} file .dgn vào bộ "{ten_bo(bo, ma)}" — chưa đọc: {ly_do}.'
+            return out
+        args = ['--dgn', *[_dgn_doi_so(nc, tm, t) for t in luu]] + (['--to', so_to] if so_to and len(luu) == 1 else [])
+        try:
+            _chay_doc(dv, nc, ma, args, luu, so_to if '--to' in args else '')
+        except LoiApi as e:                     # runner vừa bị việc khác giành: file đã lưu, báo câu của runner
+            out['loi'] = '; '.join(x for x in (out['loi'], e.loi) if x)
+            return out
+        out['da_chay_doc'], out['dung_so_to'] = True, '--to' in args
         return out
-    doc_duoc, ly_do = _doc_duoc()
-    if not doc_duoc:
-        out['tin'] = f'Đã lưu {len(luu)} file .dgn vào bộ "{ten_bo(bo, ma)}" — chưa đọc: {ly_do}.'
-        return out
-    args = ['--dgn', *[_dgn_doi_so(nc, tm, t) for t in luu]] + (['--to', so_to] if so_to and len(luu) == 1 else [])
-    try:
-        _chay_doc(dv, nc, ma, args, luu, so_to if '--to' in args else '')
-    except LoiApi as e:                     # runner vừa bị việc khác giành: file đã lưu, báo câu của runner
-        out['loi'] = '; '.join(x for x in (out['loi'], e.loi) if x)
-        return out
-    out['da_chay_doc'], out['dung_so_to'] = True, '--to' in args
-    return out
 
 
 # ------------------------------------------------------------------------------------------------ dừng (móc của /api/viec/dung)
@@ -434,9 +458,12 @@ def xoa_khong_ro(than: XoaKhongRo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depe
     trình duyệt đã thấy → 409 du_lieu_doi, không xóa gì (Q11). Chỉ chế độ máy; không đụng file .dgn. Đang đọc → 423."""
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho không xóa tờ từ trang — nhờ quản trị (Drive).')
-    can_khong_doc(dv)
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+    with _khoa_bo(dv, nc):
+        can_khong_doc(dv)
         ma = kiem_bo(than.ma, cac_bo())
+        if ma in BD.MA_HE_THONG:
+            raise LoiApi(422, 'du_lieu_sai', f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không xóa tờ từ trang; '
+                         'sửa tay ban_do/bo_ban_do.json')
         tm = thu_muc_bo(nc, ma)
         _, khong_ro = BD.danh_sach_dgn(tm['DGN'], tm['JSON'])
         if len(khong_ro) != than.da_thay:

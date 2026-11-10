@@ -4,29 +4,15 @@
 // → Quy chủ. Tab Quy chủ tự lưu khi rời ô / Enter (không có nút Lưu): gửi giá trị lúc mở thẻ để máy chủ chỉ ghi ô đổi (409 khi tab khác
 // vừa sửa cùng ô — ô nạp lại giá trị mới); lưu xong giữ nguyên thửa và tab, ô nạp lại giá trị vừa lưu. Chữ dữ liệu chỉ qua {{ }}.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { api, LoiApi } from '../../api/client'
-import { thongBao } from '../../api/thong-bao'
+import { api } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-
-interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
-interface The {
-  ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'kho'; chu_b1: string; sheet: string
-  ly_do: '' | 'tdp_khac' | 'khong_co_trong_phan_loai'; sua_luc: string; phien: string; o: { chu: string; ghi_chu: string }
-  ban_ghi: Record<string, string> | null; ghi_nen: GhiNen | null
-}
-interface KetQuaLuu { da_luu: string[]; cau: string; the: The; thua: ThuocTinh | null; xung_dot: { cot: string; ly_do: string; hien_tai?: string }[] }
+import { useTuLuuQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
 
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
 
 const tab = ref('thong_tin')
-const the = ref<The | null>(null)
-const loiThe = ref('')
-const o = ref({ chu: '', ghi_chu: '' })
-const canhBao = ref<string[]>([])
-const loiLuu = ref('')
-const dangLuu = ref(false)
 
 function m2(v: unknown) { return v !== null && v !== undefined && v !== '' ? `${v} m²` : '' }
 function chu(v: unknown) { return v === null || v === undefined ? '' : String(v).trim() }
@@ -34,65 +20,27 @@ function dtGop(...cap: [unknown, unknown][]) { return cap.every(([a, b]) => a !=
 function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.tam_lat},${p.tam_lon}&t=k` }
 
 const khoaThua = computed(() => (props.p ? `${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
+// tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
+const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p))
 
-async function napThe() {
-  the.value = null
-  loiThe.value = ''
-  canhBao.value = []
-  loiLuu.value = ''
-  const p = props.p
-  if (!p || !p.ma_to_thua || p.trang_thai === 'TDP khác') return
-  try {
-    const t = await api.get<The>('/api/ban-do/thua', { so_to: String(p.to), ma: p.ma_to_thua })
-    if (khoaThua.value !== `${p.to}|${p.ma_to_thua}`) return
-    the.value = t
-    o.value = { ...t.o }
-  } catch (e) {
-    loiThe.value = e instanceof LoiApi ? e.loi : ''
-  }
-}
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
-watch(khoaThua, () => { tab.value = 'thong_tin'; void napThe() }, { immediate: true })
-
-// ---- tự lưu
-async function luu() {
-  const t = the.value, p = props.p
-  if (!t || !p || dangLuu.value) return
-  if (o.value.chu.trim() === t.o.chu && o.value.ghi_chu.trim() === t.o.ghi_chu) return
-  dangLuu.value = true
-  loiLuu.value = ''
-  try {
-    const kq = await api.put<KetQuaLuu>('/api/ban-do/quy-chu', {
-      so_to: String(p.to), ma: t.ma, gia_tri: { ...o.value }, goc: t.o, ban_ghi_goc: t.ban_ghi,
-    })
-    the.value = kq.the
-    o.value = { ...kq.the.o }
-    canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — trên kho giờ là "${x.hien_tai}"` : '')
-      + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
-    if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
-    if (kq.thua) emit('daLuu', t.ma, kq.thua)
-  } catch (e) {
-    if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {        // tab / máy khác vừa sửa cùng ô: nạp giá trị mới
-      the.value = e.than.the as The
-      o.value = { ...the.value.o }
-      canhBao.value = [e.loi]
-    } else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') {
-      loiLuu.value = e.loi
-    }
-  } finally {
-    dangLuu.value = false
-  }
-}
+watch(khoaThua, () => {
+  tab.value = 'thong_tin'
+  const p = props.p
+  if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác') void nap(String(p.to), p.ma_to_thua)
+  else { the.value = null; loiThe.value = '' }
+}, { immediate: true })
 
 // ---- dòng "Đang ghi vào file phân loại…": hỏi lại 3 giây / lần khi hàng chờ còn việc
 let hen: ReturnType<typeof setTimeout> | null = null
 watch(() => the.value?.ghi_nen, g => {
   if (hen) clearTimeout(hen)
   if (!g || !(g.cho || g.dang)) return
+  const k = khoaThua.value
   hen = setTimeout(async () => {
     try {
       const moi = await api.get<GhiNen>('/api/ban-do/quy-chu/ghi-nen')
-      if (the.value) the.value = { ...the.value, ghi_nen: moi }
+      if (the.value && khoaThua.value === k) the.value = { ...the.value, ghi_nen: moi }
     } catch { /* lần sau */ }
   }, 3000)
 })
