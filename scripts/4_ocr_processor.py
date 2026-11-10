@@ -77,7 +77,7 @@ Tọa độ ô trên ảnh (08/11/2026, ocr/toa_do.py — RapidOCR, PP-OCR của
   hồ sơ vừa OCR xong được tính khung dòng ở MỘT luồng nền của tiến trình chính (_tinh_khung, không làm chậm LLM) → JSON ghi
   documents[].pages[].khung và rows[]._fields_src[cột].bbox (0–1); trang Rà soát vẽ khung đỏ đúng ô khi bấm ô form, thiếu thì dải ước
   lượng. Một RapidOCR cho cả lượt (10/11/2026; trước đó mỗi tiến trình con một bản, --workers 16 = 16 model × 8 luồng onnxruntime, CPU
-  95 %): GPU NVIDIA khi cài onnxruntime-gpu, không thì CPU tối đa toa_do.luong_toi_da() luồng (nửa số luồng CPU). --toa-do: chỉ tính tọa
+  95 %): GPU khi cài onnxruntime-directml (card bất kỳ, gói phát hành có sẵn) hay onnxruntime-gpu (NVIDIA), không thì CPU tối đa toa_do.luong_toi_da() luồng (nửa số luồng CPU). --toa-do: chỉ tính tọa
   độ cho mọi hồ sơ đã OCR của phiên (song song min(--workers, toa_do.tien_trinh_toi_da()) tiến trình, chia nhau luong_toi_da() luồng
   onnxruntime; không gọi LLM, không cần 9router); hồ sơ đã có khung bỏ qua. --toa-do-llm: như trên nhưng hỏi model OCR (combo 9router) hộp của từng ô theo giá trị
   đã có, một yêu cầu mỗi trang, --workers × config.LLM_PAGE_WORKERS yêu cầu cùng lúc (chờ mạng, nhanh hơn RapidOCR trên máy yếu; tốn hạn
@@ -699,7 +699,7 @@ def toa_do_phien(batch_dir, workers=1, llm=False):
     js = ingest.tim_json_ho_so(batch_dir)
     trang_ss = max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 4)))
     k = workers if llm else max(1, min(workers, toa_do.tien_trinh_toi_da()))   # GPU: ít tiến trình (~1 GB bộ nhớ GPU mỗi tiến trình)
-    may = 'GPU (CUDA)' if toa_do.co_gpu() else f'CPU tối đa {toa_do.luong_toi_da()} luồng'
+    may = f'GPU ({toa_do.loai_gpu()})' if toa_do.co_gpu() else f'CPU tối đa {toa_do.luong_toi_da()} luồng'
     print(f'\n[1] Tính tọa độ ô trên ảnh cho {len(js)} hồ sơ đã OCR của {batch_dir}'
           + (f' — hỏi model OCR, {workers} hồ sơ × {trang_ss} trang cùng lúc (ảnh gửi ra ngoài máy như OCR)' if llm else
              f' (RapidOCR trên {may}' + (f', {k} tiến trình song song' if k > 1 else '') + ') — không gọi LLM'))
@@ -948,7 +948,7 @@ def main():
     parser.add_argument('--toa-do', action='store_true',
                         help='Không OCR lại; tính tọa độ ô trên ảnh (khung dòng RapidOCR, ocr/toa_do.py) cho mọi hồ sơ đã OCR của phiên còn thiếu, '
                              'ghi vào ho_so/<Mã>/<Mã>.json — song song tối đa --workers tiến trình (GPU: config.RAPIDOCR_GPU_TIEN_TRINH; CPU: '
-                             'chung nửa số luồng CPU), không gọi LLM; cần pip install rapidocr onnxruntime (GPU NVIDIA: onnxruntime-gpu)')
+                             'chung nửa số luồng CPU), không gọi LLM; cần pip install rapidocr onnxruntime (GPU: onnxruntime-directml)')
     parser.add_argument('--toa-do-llm', action='store_true',
                         help='Như --toa-do nhưng hỏi model OCR (combo 9router) hộp của từng ô theo giá trị đã có — một yêu cầu mỗi trang, --workers hồ sơ '
                              'cùng lúc, tốn hạn mức, ảnh rời máy như OCR; nhanh hơn RapidOCR trên máy yếu, đúng trên GCN mẫu mới + thẻ')
