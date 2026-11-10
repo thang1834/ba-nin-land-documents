@@ -56,7 +56,7 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Bản GT về muộn sau khi dùng lại GT được giữ, không trộn | Trộn hai bộ giấy tờ nguy hiểm hơn một thông báo |
 | Bìa đổi thì bỏ tên đọc từ bìa cũ, giữ tên đã xác nhận | Tên tự đọc phụ thuộc bìa; tên người dùng nhập thì không |
 | Dùng lại GT bằng cách chép thành file riêng | Hồ sơ gốc có xóa hay quét lại cũng không ảnh hưởng; mỗi hồ sơ xuất GT riêng |
-| Dùng lại GT không hỏi lại, nhưng mở GT và ghi rõ nguồn | Một người nhiều GCN cần nhanh; gắn nhầm căn cước phải nhìn thấy được và bỏ được |
+| Dùng lại GT không hỏi lại, mở GT ngay và báo tên nguồn một lần; không ghi chú cố định ở hàng hay khung chi tiết (từ 1.0.64) | Một người nhiều GCN cần nhanh; GT vừa chép mở ra ngay nên gắn nhầm căn cước nhìn thấy được và bỏ được. Biểu tượng ở hàng và dòng "GT dùng lại từ …" người dùng thấy thừa (10/11/2026) |
 | Sáu lệnh chính nằm ở góc trên bên phải, chỉ có biểu tượng, tên hiện khi rê chuột | Người dùng muốn thấy thẳng, không phải mở menu, và không mất chỗ ở thanh bên; không có chữ nên toolbar không tràn |
 | Kiểu nhãn `.titleAndIcon` đặt trong từng cột, không đặt trên `NavigationSplitView` | Đặt trên cả split view thì nút thu thanh bên của hệ thống hiện chữ, quá rộng và bị đẩy vào nút » |
 | Dữ liệu cũ chép vào thư viện riêng, không tham chiếu nguồn | Phải mở được khi nguồn đổi tên hoặc rút ổ; bản gốc không bị đụng |

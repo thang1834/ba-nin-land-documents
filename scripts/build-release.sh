@@ -3,9 +3,14 @@
 # Dùng: scripts/build-release.sh [phiên bản] [ghi chú]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:-$(cat "$ROOT/VERSION")}"
+# Thư mục làm việc có thể còn mã dở của phiên khác. Khi đó build từ bản xuất sạch của một commit:
+#   SMARTDOC_SRC  thư mục nguồn cho xcodebuild (ví dụ `git archive <commit> | tar -x -C <thư mục>`), mặc định là repo;
+#   SMARTDOC_REV  commit của bản xuất đó, để số build là số commit của đúng nó, mặc định HEAD.
+# Nguồn cập nhật (FEED) và release/ vẫn theo repo.
+SRC="${SMARTDOC_SRC:-$ROOT}"
+VERSION="${1:-$(cat "$SRC/VERSION")}"
 NOTES="${2:-Bản $VERSION}"
-BUILD="$(git -C "$ROOT" rev-list --count HEAD)"
+BUILD="$(git -C "$ROOT" rev-list --count "${SMARTDOC_REV:-HEAD}")"
 TEAM="${SMARTDOC_TEAM:-N8S6Z3634C}"
 OUT="${SMARTDOC_OUT:-$ROOT/release}"
 FEED="file://$ROOT/release/latest.json"
@@ -13,7 +18,7 @@ NAME="SmartDocScanner-$VERSION-macos-arm64"
 DERIVED="${SMARTDOC_DERIVED:-$ROOT/build/release}"
 
 mkdir -p "$OUT"
-xcodebuild -project "$ROOT/App/SmartDocScanner.xcodeproj" -scheme SmartDocScanner -configuration Release \
+xcodebuild -project "$SRC/App/SmartDocScanner.xcodeproj" -scheme SmartDocScanner -configuration Release \
   -derivedDataPath "$DERIVED" clean build \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" SD_UPDATE_FEED="$FEED" \
   SD_GOOGLE_CLIENT_ID="${SMARTDOC_GOOGLE_CLIENT_ID:-}" \

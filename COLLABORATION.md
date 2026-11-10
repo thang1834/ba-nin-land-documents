@@ -1803,3 +1803,16 @@ Trên PDF giả hai trang, Codex dùng API lõi SerialReading.region và SerialR
 - **Chưa làm:** bản Windows (`App/Windows/SmartDoc.Core/SerialPolicy.cs`) có cùng quy tắc đếm chữ, bộ đọc ở đó không có vị trí dòng nên cần cách khác. Hồ sơ cũ đã lưu không được đọc lại.
 - **Phối hợp:** phiên "UI/UX review" đang giữ `VERSION` và bản đóng gói kế tiếp; commit này chỉ có `SerialReader.swift`, `NoticePageTests.swift`, `docs/test-results.md` và mục này.
 - **Nguồn (SHA-256 12 ký tự đầu):** SerialReader `64157a43250b`, NoticePageTests `575ca0f2131f`.
+
+### 10/11/2026 — Claude: bỏ chú thích GT dùng lại ở giao diện (1.0.64)
+
+- **Yêu cầu:** ảnh danh sách hồ sơ có biểu tượng hai tờ giấy ở nhiều hàng và dòng "GT dùng lại từ Q 616522. Hãy kiểm tra đúng người.": "bỏ cái dùng gt copy này ch, tôi ko cần cái này", rồi "ý là ko cần chú thích ra là nó dùng lại", "chỉ gỡ giao diện thôi".
+- **Sửa (app, `ContentView.swift`):** `PageCounts` bỏ ô biểu tượng `doc.on.doc` và tham số `copiedGT`, hai cột GCN và GT vẫn có bề rộng cố định; `CaseDetailView` bỏ `copiedNote`, tức dòng "GT dùng lại từ …" ở khung chi tiết. Giữ nguyên: nút và menu dùng lại GT, bảng chọn nguồn, `gtCopiedFrom` trong lõi (bản GT về muộn vẫn không trộn với GT dùng lại), dòng báo một lần "Đã dùng GT của …" ngay sau khi bấm, và việc app mở tab GT sau khi chép.
+- **Quyết định đổi:** `docs/decisions.md` trước ghi "mở GT và ghi rõ nguồn"; nay không còn ghi chú cố định, lý do ghi ở dòng đó.
+- **Kiểm:** `AppCaseRowColumnsTests` đổi ca: hồ sơ GT dùng lại không còn biểu tượng nào giữa hai cột (trước đòi đúng 1), hai cột vẫn thẳng hàng ở danh sách 5 và 7 hàng; phá thử chèn lại biểu tượng thì đỏ đúng dòng đó. `AppEmptyDetailLayoutTests` 10/10, `AppDetailLayoutTests` 1/1, `AppGTSourceTests` 6/6. Bản harness đã chạy trùng từng byte với commit này ở `ContentView.swift`, mọi file app khác, bốn file test và mọi file lõi; nó có thừa `PaperFlattener.swift` và test của file đó (mã dở của phiên khác, không vào commit), nên bản Release build từ bản xuất sạch là lần biên dịch đầu không có hai file ấy.
+- **Không chạy lại:** bộ test lõi. Lõi của commit này là lõi của 86a5b18 (836/836, do phiên sửa bìa sổ cũ chạy); lúc đóng gói các phiên khác đang đo Vision nên tôi không chạy chồng lên.
+- **Chưa kiểm:** nhìn trên app thật.
+- **Đi cùng bản này:** commit 86a5b18, bìa sổ cũ quét cạnh trang "cần chú ý" nay được đặt tên (mục ngay trên).
+- **Script:** `scripts/build-release.sh` nhận `SMARTDOC_SRC` (thư mục nguồn cho xcodebuild, mặc định là repo) và `SMARTDOC_REV` (commit để đếm số build, mặc định HEAD), để build từ `git archive` của đúng một commit khi thư mục làm việc còn mã dở của phiên khác. Nguồn cập nhật và `release/` vẫn theo repo.
+- **Phối hợp:** phiên "UI/UX review" nhường 1.0.64, bản kế tiếp của phiên đó là 1.0.65. Commit này ghép `ContentView.swift` từ HEAD cộng đúng các hunk nêu trên (không lấy các hunk Đọc lại và Đưa lên trang 1 đang dở trong thư mục làm việc), cùng `AppCaseRowColumnsTests.swift`, `VERSION`, `scripts/build-release.sh`, `docs/features.vi.md`, `docs/decisions.md` và mục này.
+- **Nguồn (SHA-256 12 ký tự đầu):** ContentView `df8e017e1b64`, AppCaseRowColumnsTests `b0726bf1ecc2`.
