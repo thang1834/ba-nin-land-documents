@@ -437,6 +437,12 @@ struct SidebarView: View {
         switch source.id {
         case .batch(let id):
             if let batch = model.batches.first(where: { $0.id == id }) {
+                // Chỉ hiện khi lô còn trang làm rõ bằng công thức đời trước (ví dụ trang bị loang vì bóng trước 1.0.63).
+                let older = batch.olderEnhancementCount
+                if older > 0 {
+                    Button("Làm rõ lại \(older) trang theo công thức mới") { model.refreshEnhancement(batch: batch) }
+                        .disabled(model.updateInProgress || model.isExporting || model.uploadInProgress)
+                }
                 Button("Đổi tên lô…") { newName = batch.name; renaming = batch }
                 Button("Xóa lô…", role: .destructive) { deleting = batch }
             }

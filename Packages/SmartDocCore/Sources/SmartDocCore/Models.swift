@@ -46,6 +46,13 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     /// Chỉ GCN được canh theo hình giấy. GT là thẻ, cả trang PDF có thể chứa nhiều thứ khác.
     public func fitsPaper(in kind: DocumentKind) -> Bool { kind == .gcn && keepsFullPage != true }
 
+    /// Trang đang làm rõ bằng một công thức giữ màu đời trước của loại giấy này (ví dụ `color3` trên GCN, nay là `color4`).
+    /// Trắng nền là lựa chọn riêng của người dùng, không tính là đời trước.
+    public func usesOlderEnhancement(in kind: DocumentKind) -> Bool {
+        guard let enhancement, enhancement != .white1 else { return false }
+        return enhancement != PageEnhancement.standard(for: kind)
+    }
+
     /// Bản quét PDF giữ nguyên dữ liệu gốc, không cắt lại được.
     public var canRecrop: Bool { !file.lowercased().hasSuffix(".pdf") }
 
@@ -122,7 +129,9 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public static let color3Schema = 6
     /// 7: trang có thể dùng Trắng nền `white1`. Bản cũ không đọc được tên này nên phải từ chối lô.
     public static let whiteSchema = 7
-    public static let currentSchema = whiteSchema
+    /// 8: trang có thể dùng công thức làm rõ `color4`. Bản cũ không đọc được tên này nên phải từ chối lô.
+    public static let color4Schema = 8
+    public static let currentSchema = color4Schema
 
     public var schemaVersion: Int
     public let id: UUID
@@ -155,8 +164,20 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     }
 
     /// Schema thấp nhất đọc đúng được các trường lô đang dùng.
+    /// Số trang còn làm rõ bằng công thức đời trước, để mời làm rõ lại cả lô.
+    public var olderEnhancementCount: Int {
+        var count = 0
+        for record in cases {
+            for kind in DocumentKind.allCases {
+                count += record.pages(kind).filter { $0.usesOlderEnhancement(in: kind) }.count
+            }
+        }
+        return count
+    }
+
     var requiredSchema: Int {
         let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
+        if pages.contains(where: { $0.enhancement == .color4 }) { return Self.color4Schema }
         if pages.contains(where: { $0.enhancement == .white1 }) { return Self.whiteSchema }
         if pages.contains(where: { $0.enhancement == .color3 }) { return Self.color3Schema }
         if pages.contains(where: { $0.enhancement == .color2 }) { return Self.formulaSchema }

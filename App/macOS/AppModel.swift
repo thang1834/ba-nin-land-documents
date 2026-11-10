@@ -975,6 +975,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Làm rõ lại cả lô theo công thức hiện tại (trang đang dùng công thức đời trước). Người dùng tự gọi từ thanh bên:
+    /// công thức mới không tự áp lên trang đã lưu, vì lô đã xuất hay đã tải lên sẽ ra PDF khác bản cũ.
+    func refreshEnhancement(batch: Batch) {
+        guard !updateInProgress, !isExporting, !uploadInProgress else { return }
+        Task {
+            do {
+                let change = try await store.refreshEnhancement(batchID: batch.id)
+                replace(change.batch)
+                guard change.changed > 0 else { return }
+                let again = batch.exportedAt != nil || batch.isUploaded ? " Lô đã xuất hay đã tải lên thì làm lại để có bản mới." : ""
+                say("Đã làm rõ lại \(change.changed) trang của lô \(batch.name) theo công thức mới.\(again)")
+            } catch { show(error) }
+        }
+    }
+
     /// Giữ khổ trang gốc, hoặc quay lại canh theo hình giấy. Không đụng tới file, độ xoay, làm rõ hay tên.
     func setKeepsFullPage(_ keep: Bool, record: CaseRecord, kind: DocumentKind, pages: [PageRecord]) {
         guard let batch = currentBatch else { return }

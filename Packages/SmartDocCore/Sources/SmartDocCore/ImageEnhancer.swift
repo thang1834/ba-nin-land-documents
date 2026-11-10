@@ -22,13 +22,20 @@ public enum PageEnhancement: String, Codable, Sendable {
     /// nền nên không phải mặc định. Chạy trên GPU với mô hình của Apple: cùng ảnh có thể lệch vài giá trị giữa máy hay
     /// bản macOS, khác ba công thức số nguyên ở trên.
     case white1
+    /// `color2` sau một bước bỏ bóng đổ. Bóng được đo trên kênh sáng nhất của từng điểm (hoa văn hồng, vàng in trên giấy gần
+    /// như không hiện ở kênh đó, bóng thì hiện rõ), theo ô 1/96 rồi nội suy mượt, và ở mép bóng thì bám theo mép thật tới
+    /// từng điểm ảnh, nên bóng của tay hay giá đỡ trên giấy màu có hoa văn được san phẳng mà không để lại mép hình ô.
+    /// Bóng thường ám màu (dưới đèn bàn là ấm hơn phần sáng) nên mỗi kênh có hệ số riêng, đo từ chính trang đó. Không là
+    /// phẳng nền và không kéo sắc về màu giấy như `color3`: hoa văn in nhạt giữ nguyên, nhưng chữ hằn mặt sau và vết ố
+    /// nhạt trên giấy trắng cũng giữ nguyên.
+    case color4
 
     /// Công thức cho trang mới. Trang đã lưu giữ công thức của nó.
-    public static let current: PageEnhancement = .color3
+    public static let current: PageEnhancement = .color4
 
-    /// Công thức mặc định theo loại giấy: tờ giấy (GCN) dùng `color3` san phẳng nền; thẻ nhựa in hoa văn (GT) chỉ bù sáng
-    /// theo vùng bằng `color2`, vì san phẳng coi mảng hoa văn nhạt là nền và kéo lên trắng thành loang lổ (ảnh căn cước
-    /// 07/11/2026). Người dùng vẫn chọn công thức khác trong menu Làm rõ.
+    /// Công thức mặc định theo loại giấy: tờ giấy (GCN) dùng `color4` bỏ bóng, giữ hoa văn; thẻ nhựa in hoa văn (GT) chỉ bù
+    /// sáng theo vùng bằng `color2` (san phẳng nền kiểu `color3` coi mảng hoa văn nhạt là nền và kéo lên trắng thành loang
+    /// lổ, ảnh căn cước 07/11/2026). Người dùng vẫn chọn công thức khác trong menu Làm rõ.
     public static func standard(for kind: DocumentKind) -> PageEnhancement { kind == .gt ? .color2 : current }
 }
 
@@ -111,6 +118,10 @@ public enum ImageEnhancer {
                 }
                 measureLuma(into: &luma)
             }
+        }
+        if formula == .color4 {
+            guard removeShadows(pixels, width: width, height: height) else { return nil }
+            measureLuma(into: &luma)
         }
         let fine: FineBackground?
         let gain: [UInt16]
@@ -254,7 +265,7 @@ public enum ImageEnhancer {
 
     /// Mức giấy theo ô thô: điểm sáng thứ 90 % của từng ô, rồi chỉ được giảm dần theo khoảng cách (khối in đậm, ảnh chân dung
     /// được lấp từ giấy xung quanh, bóng đổ thật giữ nguyên) và làm mượt hai lượt.
-    private static func coarsePaper(_ luma: [UInt8], width: Int, height: Int) -> (paper: [UInt8], columns: Int, rows: Int, cell: Int)? {
+    private static func coarsePaper(_ luma: [UInt8], width: Int, height: Int, slope: Int = 3) -> (paper: [UInt8], columns: Int, rows: Int, cell: Int)? {
         let long = max(width, height)
         let cell = max(long / 32, 4)
         let columns = max(width / cell, 1), rows = max(height / cell, 1)
@@ -282,7 +293,6 @@ public enum ImageEnhancer {
         }
         // Bóng đổ đổi chậm, khối in đậm đổi đột ngột. Mức giấy chỉ được giảm dần theo khoảng cách,
         // nên ảnh chân dung hay mảng tối được lấp từ giấy xung quanh, còn bóng đổ thật vẫn giữ nguyên.
-        let slope = 3
         func raise(_ index: Int, from neighbour: Int) {
             paper[index] = UInt8(max(Int(paper[index]), Int(paper[neighbour]) - slope))
         }
@@ -598,6 +608,494 @@ public enum ImageEnhancer {
         }
         let paperLevel = Int(bigClasses.map(\.reference).min() ?? 0)
         return FineBackground(gain: gain, paper: paper, plain: plain, tint: tint, paperLevel: paperLevel, columns: columns, rows: rows, cell: cell)
+    }
+
+    /// Bóng sâu nhất còn được bù hết, trên thang 255: 1/2,2 như trần của `color3`.
+    private static let shadowFloor = 116
+    /// Sắc của ô lệch khỏi sắc giấy quanh đó (sau khi trừ phần lệch do bóng) tới chừng này còn là hoa văn in, thang 4096.
+    private static let shadowTintSlack = 328
+    /// Dung sai thêm theo độ sâu bóng cho độ lệch sắc, thang 4096: hệ số màu của từng vùng lệch tới 0,12 so với trung vị.
+    private static let shadowTintSlope = 492
+    /// Đường bao của bước bỏ bóng giảm tối đa chừng này mức mỗi ô thô (`color2` dùng 3): bóng rộng nửa trang vẫn nằm dưới
+    /// đường bao gần hết độ sâu của nó, nên được bù cùng hệ số màu với phần mép.
+    private static let shadowEnvelopeSlope = 1
+    /// Hai ô thô có sắc giấy chênh nhau tới chừng này (mỗi kênh, thang 4096) là cùng một loại giấy.
+    private static let shadowSheetSlack = 205
+    /// Ô tối hơn chừng này phần trăm đường bao thì sâu quá mức bù được (2,2 lần): không phải bóng mà là tóc, áo sẫm, khối in đậm.
+    private static let shadowReach = 42
+    /// Hệ số màu của bóng (kênh tối đi nhanh gấp mấy lần kênh sáng nhất) được chấp nhận khi đo, thang 4096.
+    private static let shadowKappaRange = 2048...8192
+    /// Dải giữa mức thấp và cao của các ô quanh điểm, thang 255: hẹp hơn mức đầu thì chỉ dùng trường mượt, rộng hơn mức
+    /// sau (mép bóng) thì bám hẳn theo ảnh đã đóng hình thái.
+    private static let shadowBand = (closed: 10, open: 26)
+
+    /// Bước bỏ bóng của `color4`, sửa thẳng vào `pixels`. Số nguyên trên CPU; chỉ làm sáng, không làm tối.
+    ///
+    /// 1. Kênh sáng nhất của từng điểm (V): mực hồng, vàng của hoa văn gần như không làm V giảm, bóng đổ thì có.
+    /// 2. Đường bao thô của V (`coarsePaper`, chỉ giảm chậm theo khoảng cách) là mức giấy khi không có bóng. Ô mịn 1/96:
+    ///    điểm sáng thứ 95 % của V chia cho mức giấy ngoài bóng là tỷ lệ bóng của ô; mức giấy ngoài bóng là đường bao, còn
+    ///    với ô trong bóng thì lấy từ các ô giấy ngoài bóng quanh bóng. Ô được tin là giấy khi sắc của nó khớp với giấy
+    ///    ngoài bóng quanh đó (sau khi trừ độ lệch sắc mà bóng sâu chừng đó gây ra), không tối quá mức bù được, và nếu
+    ///    tối thì phải phẳng như giấy và hoặc xuống dốc từ từ từ ô đã tin (như `color3`), hoặc thuộc một vùng tối rộng chạy
+    ///    liền ra tới mép trang (bóng sâu mép sắc của tay, của giá đỡ). Ô không tin (ảnh, khối in, dấu, hình màu, vạch
+    ///    đậm, mảng xám mép sắc nằm gọn trong trang) lấy tỷ lệ của các ô tin được quanh nó, nên ảnh nằm trong bóng được bù
+    ///    như giấy quanh ảnh, ảnh ngoài bóng giữ nguyên. Mảng xám trơn, trung tính mà nhạt (không dưới `fineSlope` lần
+    ///    giấy quanh nó) hay chạm mép trang thì không phân biệt được với bóng và sẽ được nâng sáng, như ở `color3`.
+    /// 3. Tỷ lệ từng điểm: lưới ô làm mượt rồi nội suy song tuyến tính. Ở mép bóng (các ô quanh điểm chênh nhau nhiều)
+    ///    tỷ lệ bám theo V đã đóng hình thái (nét chữ mảnh bị xóa, mép bóng giữ nguyên chỗ) nhưng không ra ngoài khoảng
+    ///    thấp–cao của các ô quanh đó, nên mép bóng sắc hay mềm đều được bù tới từng điểm ảnh, không theo lưới ô.
+    /// 4. Bóng ám màu: kênh c tối đi theo `1 − κc·(1 − tỷ lệ)`, κc đo trên các cặp ô trong và ngoài bóng của chính trang.
+    ///
+    /// Không có chỗ nào chọn một trong hai cách xử lý theo từng ô (như `plain` và loại giấy của `color3`): mọi trường đều
+    /// liên tục, nên dù một ô bị đoán sai thì kết quả cũng chỉ lệch từ từ, không thành mảng có mép.
+    private static func removeShadows(_ pixels: UnsafeMutablePointer<UInt8>, width: Int, height: Int) -> Bool {
+        let count = width * height, long = max(width, height)
+        // Cửa sổ đóng hình thái trên ảnh nửa cỡ: nét tối hẹp hơn chừng 1/160 cạnh dài (nét chữ) bị xóa.
+        let reach = vImagePixelCount(2 * max(long / 640, 1) + 1)
+        let halfWidth = (width + 1) / 2, halfHeight = (height + 1) / 2
+        // Ảnh nhỏ hơn cửa sổ thì không có gì để bỏ bóng.
+        guard halfWidth > Int(reach), halfHeight > Int(reach) else { return true }
+        var value = [UInt8](repeating: 0, count: count)
+        for i in 0..<count {
+            let p = pixels + i * 4
+            value[i] = max(p[0], max(p[1], p[2]))
+        }
+        guard let grid = coarsePaper(value, width: width, height: height, slope: shadowEnvelopeSlope) else { return false }
+        let (raised, columns, rows, cell) = grid
+        let fineCell = max(long / 96, 6)
+        let fineColumns = max(width / fineCell, 1), fineRows = max(height / fineCell, 1)
+        let fineCount = fineColumns * fineRows
+        var fineColumn = [Int](repeating: 0, count: width), coarseColumn = [Int](repeating: 0, count: width)
+        for x in 0..<width {
+            fineColumn[x] = min(x / fineCell, fineColumns - 1)
+            coarseColumn[x] = min(x / cell, columns - 1)
+        }
+        var histograms = [Int32](repeating: 0, count: fineCount * 256)
+        for y in 0..<height {
+            let base = min(y / fineCell, fineRows - 1) * fineColumns
+            for x in 0..<width { histograms[(base + fineColumn[x]) * 256 + Int(value[y * width + x])] += 1 }
+        }
+        var level = [Int](repeating: 0, count: fineCount)
+        var flat = [Bool](repeating: false, count: fineCount)
+        for f in 0..<fineCount {
+            var total = 0
+            for b in 0..<256 { total += Int(histograms[f * 256 + b]) }
+            var seen = 0, found = 255
+            for b in 0..<256 {
+                seen += Int(histograms[f * 256 + b])
+                if seen * 20 >= total * 19 {
+                    found = b
+                    break
+                }
+            }
+            level[f] = found
+            // Phẳng như giấy: ít nhất 60 % số điểm của ô không tối hơn mức của ô quá 20 % (giấy, hoa văn in; phần còn lại là chữ).
+            var near = 0
+            for b in ((found * 4 + 4) / 5)..<256 { near += Int(histograms[f * 256 + b]) }
+            flat[f] = near * 5 >= total * 3
+        }
+        // Vài chỗ sáng hơn giấy (chói đèn trên mặt ép nhựa, nhãn trắng) không được làm mốc để kéo giấy quanh đó sáng theo:
+        // đường bao không vượt mức mà một phần mười số ô mịn sáng nhất đạt tới.
+        let ceiling = UInt8(level.sorted()[fineCount * 9 / 10])
+        let coarse = raised.map { min($0, ceiling) }
+        // Màu giấy của từng ô mịn (điểm trong 8 % dưới mức của ô) và màu giấy ngoài bóng của từng ô thô (điểm sát đường bao).
+        var paperSum = [Int](repeating: 0, count: fineCount * 4)
+        var litSum = [Int](repeating: 0, count: columns * rows * 4)
+        var litCount = [Int](repeating: 0, count: columns * rows)
+        let fineFloor = level.map { ($0 * 92 + 99) / 100 }
+        let coarseFloor = coarse.map { (Int($0) * 19 + 19) / 20 }
+        for y in 0..<height {
+            let fineBase = min(y / fineCell, fineRows - 1) * fineColumns
+            let coarseBase = min(y / cell, rows - 1) * columns
+            for x in 0..<width {
+                let i = y * width + x, v = Int(value[i])
+                let f = fineBase + fineColumn[x], c = coarseBase + coarseColumn[x]
+                let inFine = v >= fineFloor[f], inCoarse = v >= coarseFloor[c]
+                guard inFine || inCoarse else { continue }
+                let p = pixels + i * 4
+                if inFine {
+                    paperSum[f * 4] += Int(p[0])
+                    paperSum[f * 4 + 1] += Int(p[1])
+                    paperSum[f * 4 + 2] += Int(p[2])
+                    paperSum[f * 4 + 3] += v
+                }
+                if inCoarse {
+                    litSum[c * 4] += Int(p[0])
+                    litSum[c * 4 + 1] += Int(p[1])
+                    litSum[c * 4 + 2] += Int(p[2])
+                    litSum[c * 4 + 3] += v
+                    litCount[c] += 1
+                }
+            }
+        }
+        // Sắc giấy ngoài bóng = kênh / V trên thang 4096, đo ở ô thô có đủ điểm sát đường bao. Ô thô không có điểm nào như thế
+        // (nằm trọn trong bóng, trong ảnh) lấy của ô bên cạnh.
+        var lit = [Int](repeating: 4096, count: columns * rows * 3)
+        var measured = [Bool](repeating: false, count: columns * rows)
+        for c in 0..<(columns * rows) where litCount[c] * 10 >= cell * cell {
+            for k in 0..<3 { lit[c * 3 + k] = litSum[c * 4 + k] * 4096 / max(litSum[c * 4 + 3], 1) }
+            measured[c] = true
+        }
+        // Một loại giấy chiếm nhiều ô: sắc đo được mà chưa tới 5 % số ô đo được có sắc gần nó là vùng sáng của ảnh chân dung,
+        // hình màu, không phải giấy. Bỏ đi để ô đó lấy màu giấy quanh nó.
+        let candidates = (0..<(columns * rows)).filter { measured[$0] }
+        for c in candidates {
+            var alike = 0
+            for other in candidates where (0..<3).allSatisfy({ abs(lit[c * 3 + $0] - lit[other * 3 + $0]) <= shadowSheetSlack }) { alike += 1 }
+            if alike * 20 < candidates.count { measured[c] = false }
+        }
+        var filled = measured
+        func copy(_ index: Int, from neighbour: Int) {
+            guard !filled[index], filled[neighbour] else { return }
+            for k in 0..<3 { lit[index * 3 + k] = lit[neighbour * 3 + k] }
+            filled[index] = true
+        }
+        for _ in 0..<2 {
+            for r in 0..<rows {
+                for c in 0..<columns {
+                    if c > 0 { copy(r * columns + c, from: r * columns + c - 1) }
+                    if r > 0 { copy(r * columns + c, from: (r - 1) * columns + c) }
+                }
+            }
+            for r in stride(from: rows - 1, through: 0, by: -1) {
+                for c in stride(from: columns - 1, through: 0, by: -1) {
+                    if c < columns - 1 { copy(r * columns + c, from: r * columns + c + 1) }
+                    if r < rows - 1 { copy(r * columns + c, from: (r + 1) * columns + c) }
+                }
+            }
+        }
+
+        // Tâm của ô, điểm ảnh nửa cỡ và điểm ảnh, tính bằng nửa điểm ảnh để mọi tâm là số nguyên.
+        let fineCentersX = (0..<fineColumns).map { (2 * $0 + 1) * fineCell }, fineCentersY = (0..<fineRows).map { (2 * $0 + 1) * fineCell }
+        let envelope = bilinear(coarse, columns: columns, rows: rows, cell: cell, x: fineCentersX, y: fineCentersY)
+
+        // Độ sâu bóng của từng ô mịn (1 − mức / đường bao, thang 4096) và sắc giấy của ô (kênh / V, thang 4096).
+        var depth = [Int](repeating: 0, count: fineCount)
+        var tone = [Int](repeating: 4096, count: fineCount * 3)
+        for f in 0..<fineCount {
+            depth[f] = min(max(4096 - level[f] * 4096 / max(Int(envelope[f]), 1), 0), 4095)
+            for k in 0..<3 { tone[f * 3 + k] = paperSum[f * 4 + k] * 4096 / max(paperSum[f * 4 + 3], 1) }
+        }
+        // Hệ số màu của bóng (kênh c tối đi nhanh gấp κc lần kênh sáng nhất), đo trên từng cặp ô cách nhau hai ô mà một ô
+        // nằm sâu trong bóng hơn ô kia ít nhất 6 %: hai ô gần nhau có cùng hoa văn nên chênh sắc giữa chúng là do bóng,
+        // không lẫn với chênh sắc giữa vùng hoa văn dày và thưa. Cặp có hệ số ngoài khoảng một bóng đổ gây ra được (da người,
+        // mực dấu, hình màu cạnh giấy) bị bỏ; trang không đủ cặp thì coi bóng không ám màu.
+        var kappa = [4096, 4096, 4096]
+        var samples: [[Int]] = [[], [], []]
+        func measure(_ i: Int, _ j: Int) {
+            guard level[i] * 100 >= Int(envelope[i]) * shadowReach, level[j] * 100 >= Int(envelope[j]) * shadowReach,
+                  abs(depth[i] - depth[j]) >= 246 else { return }
+            var own = [0, 0, 0]
+            for k in 0..<3 {
+                // Mức của kênh k so với đường bao ở hai ô; theo mô hình là màu giấy nhân với 1 − κ·độ sâu.
+                let a = tone[i * 3 + k] * (4096 - depth[i]) / 4096, b = tone[j * 3 + k] * (4096 - depth[j]) / 4096
+                let below = a * depth[j] - b * depth[i]
+                guard below != 0 else { return }
+                own[k] = (a - b) * 4096 * 4096 / below
+            }
+            guard own.allSatisfy({ shadowKappaRange.contains($0) }) else { return }
+            for k in 0..<3 { samples[k].append(own[k]) }
+        }
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns {
+                if c + 2 < fineColumns { measure(r * fineColumns + c, r * fineColumns + c + 2) }
+                if r + 2 < fineRows { measure(r * fineColumns + c, (r + 2) * fineColumns + c) }
+            }
+        }
+        if samples[0].count >= max(fineCount / 200, 12) {
+            for k in 0..<3 { kappa[k] = min(max(samples[k].sorted()[samples[k].count / 2], 2458), 7782) }
+        }
+        // Ô là giấy (ngoài bóng hay trong bóng) khi sắc của nó khớp với sắc mong đợi của giấy ngoài bóng dưới bóng sâu chừng
+        // đó, và ô không tối quá mức bù được. Giấy để so là của ô thô chứa nó; không khớp thì thử loại giấy mà ô bên cạnh đã
+        // khớp (trang có hai loại giấy: phần bìa đỏ nằm trong bóng sát trang trắng nối liền với phần bìa đỏ ngoài bóng).
+        // Cái giữ ảnh chân dung, dấu và hình màu khỏi bị coi là bóng là sắc và vân của chúng, còn khối đen thì tối quá mức bù.
+        var paper = [Int](repeating: -1, count: fineCount)
+        func matches(_ f: Int, _ sheet: Int) -> Bool {
+            let slope = depth[f] * 4096 / (4096 - depth[f])
+            let slack = shadowTintSlack + shadowTintSlope * slope / 4096
+            return (0..<3).allSatisfy { k in
+                // Sắc ngoài bóng × (1 − (κ − 1)·độ sâu/(1 − độ sâu)).
+                let expected = lit[sheet * 3 + k] - lit[sheet * 3 + k] * ((kappa[k] - 4096) * slope / 4096) / 4096
+                return abs(tone[f * 3 + k] - expected) <= slack
+            }
+        }
+        let shaded = (0..<fineCount).map { level[$0] * 10 < Int(envelope[$0]) * 9 }
+        // Ô tối hơn đường bao quá 10 % chỉ là bóng khi nó phẳng như giấy. Tóc, áo, ảnh có vân thì trải rộng từ tối tới sáng;
+        // ô có mép bóng mềm đi qua cũng thế, nhưng nó nằm giữa các ô tin được ở hai bên nên vẫn được lấp đúng.
+        let reachable = (0..<fineCount).map { level[$0] * 100 >= Int(envelope[$0]) * shadowReach && (!shaded[$0] || flat[$0]) }
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns {
+                let f = r * fineColumns + c
+                let anchor = min((r * fineCell + fineCell / 2) / cell, rows - 1) * columns + min((c * fineCell + fineCell / 2) / cell, columns - 1)
+                if reachable[f], matches(f, anchor) { paper[f] = anchor }
+            }
+        }
+        func adopt(_ index: Int, from neighbour: Int) {
+            guard paper[index] < 0, reachable[index], paper[neighbour] >= 0, matches(index, paper[neighbour]) else { return }
+            paper[index] = paper[neighbour]
+        }
+        for _ in 0..<2 {
+            for r in 0..<fineRows {
+                for c in 0..<fineColumns {
+                    if c > 0 { adopt(r * fineColumns + c, from: r * fineColumns + c - 1) }
+                    if r > 0 { adopt(r * fineColumns + c, from: (r - 1) * fineColumns + c) }
+                }
+            }
+            for r in stride(from: fineRows - 1, through: 0, by: -1) {
+                for c in stride(from: fineColumns - 1, through: 0, by: -1) {
+                    if c < fineColumns - 1 { adopt(r * fineColumns + c, from: r * fineColumns + c + 1) }
+                    if r < fineRows - 1 { adopt(r * fineColumns + c, from: (r + 1) * fineColumns + c) }
+                }
+            }
+        }
+        // Ô sáng gần bằng đường bao và khớp sắc là giấy ngoài bóng: tin ngay. Ô tối hơn (trong bóng) được tin theo hai đường:
+        // xuống dốc từ từ từ một ô đã tin, không thấp hơn `fineSlope` lần ô đó, như `color3` (bóng mép mềm, bóng nông);
+        // hoặc tối đột ngột nhưng nằm giữa một vùng tối rộng ít nhất 5×5 ô và vùng tối đó chạy liền ra tới mép trang (bóng
+        // sâu mép sắc). Bóng mép sắc là bóng của vật nằm sát mặt giấy (bàn tay giữ giấy, chân giá đỡ), mà vật đó phải từ ngoài
+        // trang đi vào; mảng xám trơn mép sắc nằm gọn trong trang (áo trong ảnh chân dung, ô nền xám của bảng) và vạch xám
+        // hẹp (nét chữ to bị nhạt, đường kẻ dày) không phải bóng và giữ nguyên.
+        let dim = (0..<fineCount).map { paper[$0] >= 0 && shaded[$0] }
+        var trusted = (0..<fineCount).map { paper[$0] >= 0 && !shaded[$0] }
+        var entering = [Bool](repeating: false, count: fineCount)
+        var frontier: [Int] = []
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns where (r == 0 || c == 0 || r == fineRows - 1 || c == fineColumns - 1) && dim[r * fineColumns + c] {
+                entering[r * fineColumns + c] = true
+                frontier.append(r * fineColumns + c)
+            }
+        }
+        while let f = frontier.popLast() {
+            let r = f / fineColumns, c = f % fineColumns
+            for (dr, dc) in [(0, 1), (1, 0), (0, -1), (-1, 0)] where r + dr >= 0 && r + dr < fineRows && c + dc >= 0 && c + dc < fineColumns {
+                let next = (r + dr) * fineColumns + c + dc
+                guard dim[next], !entering[next] else { continue }
+                entering[next] = true
+                frontier.append(next)
+            }
+        }
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns where entering[r * fineColumns + c] {
+                var wide = true
+                check: for dr in -2...2 where r + dr >= 0 && r + dr < fineRows {
+                    for dc in -2...2 where c + dc >= 0 && c + dc < fineColumns && !dim[(r + dr) * fineColumns + c + dc] {
+                        wide = false
+                        break check
+                    }
+                }
+                if wide { trusted[r * fineColumns + c] = true }
+            }
+        }
+        func spread(_ index: Int, from neighbour: Int) {
+            guard !trusted[index], dim[index], trusted[neighbour], Double(level[index]) >= fineSlope * Double(level[neighbour]) else { return }
+            trusted[index] = true
+        }
+        for _ in 0..<2 {
+            for r in 0..<fineRows {
+                for c in 0..<fineColumns {
+                    if c > 0 { spread(r * fineColumns + c, from: r * fineColumns + c - 1) }
+                    if r > 0 { spread(r * fineColumns + c, from: (r - 1) * fineColumns + c) }
+                }
+            }
+            for r in stride(from: fineRows - 1, through: 0, by: -1) {
+                for c in stride(from: fineColumns - 1, through: 0, by: -1) {
+                    if c < fineColumns - 1 { spread(r * fineColumns + c, from: r * fineColumns + c + 1) }
+                    if r < fineRows - 1 { spread(r * fineColumns + c, from: (r + 1) * fineColumns + c) }
+                }
+            }
+        }
+        // Bóng phủ nhiều ô liền nhau. Ô "trong bóng" mà quanh nó chưa tới nửa số ô là giấy (mảng xám lẻ ở mép tóc, giữa hình
+        // màu) thì không tin.
+        let accepted = paper.map { $0 >= 0 }
+        for r in 0..<fineRows {
+            for c in 0..<fineColumns where dim[r * fineColumns + c] && trusted[r * fineColumns + c] {
+                var around = 0
+                for dr in -1...1 where r + dr >= 0 && r + dr < fineRows {
+                    for dc in -1...1 where (dr != 0 || dc != 0) && c + dc >= 0 && c + dc < fineColumns && accepted[(r + dr) * fineColumns + c + dc] { around += 1 }
+                }
+                if around < 4 { trusted[r * fineColumns + c] = false }
+            }
+        }
+        // Lấp các ô chưa có giá trị bằng trung bình các ô đã biết quanh nó, lan dần từ ngoài vào. Lan như thế để lại gờ chéo
+        // giữa vùng lấp, nên sau đó vài lượt lấy trung bình tám ô quanh (ô có sẵn giá trị đứng yên) làm phẳng lại.
+        func lend(_ grid: inout [UInt8], from fixed: [Bool]) {
+            var known = fixed
+            var pending = (0..<fineCount).filter { !known[$0] }
+            while !pending.isEmpty {
+                var found: [(index: Int, value: UInt8)] = []
+                var rest: [Int] = []
+                for f in pending {
+                    let r = f / fineColumns, c = f % fineColumns
+                    var sum = 0, n = 0
+                    for dr in -1...1 where r + dr >= 0 && r + dr < fineRows {
+                        for dc in -1...1 where c + dc >= 0 && c + dc < fineColumns && known[(r + dr) * fineColumns + c + dc] {
+                            sum += Int(grid[(r + dr) * fineColumns + c + dc])
+                            n += 1
+                        }
+                    }
+                    if n > 0 { found.append((f, UInt8((sum + n / 2) / n))) } else { rest.append(f) }
+                }
+                // Không còn ô nào biết để lan (cả trang không có ô nào có sẵn giá trị): phần còn lại giữ nguyên.
+                guard !found.isEmpty else { break }
+                for item in found {
+                    grid[item.index] = item.value
+                    known[item.index] = true
+                }
+                pending = rest
+            }
+            let lent = (0..<fineCount).filter { !fixed[$0] && known[$0] }
+            for _ in 0..<8 {
+                for f in lent + lent.reversed() {
+                    let r = f / fineColumns, c = f % fineColumns
+                    var sum = 0, n = 0
+                    for dr in -1...1 where r + dr >= 0 && r + dr < fineRows {
+                        for dc in -1...1 where (dr != 0 || dc != 0) && c + dc >= 0 && c + dc < fineColumns {
+                            sum += Int(grid[(r + dr) * fineColumns + c + dc])
+                            n += 1
+                        }
+                    }
+                    grid[f] = UInt8((sum + n / 2) / max(n, 1))
+                }
+            }
+        }
+        // Đường bao thô giảm dần theo khoảng cách, nên giữa một bóng rộng nó thấp hơn giấy ngoài bóng vài phần trăm và bóng
+        // chỉ được bù tới mức thấp đó. Mức giấy ngoài bóng của ô trong bóng lấy lại từ các ô giấy ngoài bóng quanh bóng.
+        var open = envelope
+        lend(&open, from: (0..<fineCount).map { trusted[$0] && !shaded[$0] })
+        // Tỷ lệ của ô tin được trên thang 255; ô chưa tin (ảnh, khối in, dấu) lấy của các ô tin được quanh nó.
+        var ratio = [UInt8](repeating: 255, count: fineCount)
+        for f in 0..<fineCount where trusted[f] {
+            let unshaded = max(Int(open[f]), 1)
+            ratio[f] = UInt8(min(max((level[f] * 255 + unshaded / 2) / unshaded, shadowFloor), 255))
+        }
+        lend(&ratio, from: trusted)
+        // Lưới mượt, và khoảng thấp–cao của các ô trong vòng hai ô quanh mỗi ô (mức của ô là điểm sáng thứ 95 %, nên ô có
+        // mép bóng đi qua mang mức ngoài bóng: phải nhìn rộng mới phủ tới điểm tối xa nhất của ô đó). Cả hai lại được làm
+        // mượt, để chỗ tỷ lệ bị chặn bởi khoảng này (khối tối không phải bóng nằm cạnh bóng) cũng đổi từ từ, không theo hình ô.
+        func window(_ grid: [UInt8], radius: Int, start: Int, _ combine: (Int, Int) -> Int, _ finish: (Int) -> Int = { $0 }) -> [UInt8] {
+            var out = [UInt8](repeating: 0, count: fineCount)
+            for r in 0..<fineRows {
+                for c in 0..<fineColumns {
+                    var result = start
+                    for dr in -radius...radius {
+                        let rr = min(max(r + dr, 0), fineRows - 1)
+                        for dc in -radius...radius { result = combine(result, Int(grid[rr * fineColumns + min(max(c + dc, 0), fineColumns - 1)])) }
+                    }
+                    out[r * fineColumns + c] = UInt8(finish(result))
+                }
+            }
+            return out
+        }
+        func blurred(_ grid: [UInt8]) -> [UInt8] { window(grid, radius: 1, start: 0, +) { ($0 + 4) / 9 } }
+        let smooth = blurred(ratio)
+        let low = blurred(window(ratio, radius: 2, start: 255) { min($0, $1) }), high = blurred(window(ratio, radius: 2, start: 0) { max($0, $1) })
+
+        // Ảnh nửa cỡ của V (lấy điểm sáng nhất mỗi 2×2), đóng hình thái: nét tối hẹp hơn cửa sổ biến mất, mép bóng đứng yên.
+        var half = [UInt8](repeating: 0, count: halfWidth * halfHeight)
+        for y in 0..<halfHeight {
+            let y0 = 2 * y, y1 = min(2 * y + 1, height - 1)
+            for x in 0..<halfWidth {
+                let x0 = 2 * x, x1 = min(2 * x + 1, width - 1)
+                half[y * halfWidth + x] = max(max(value[y0 * width + x0], value[y0 * width + x1]), max(value[y1 * width + x0], value[y1 * width + x1]))
+            }
+        }
+        var scratch = [UInt8](repeating: 0, count: half.count)
+        func morph(_ source: inout [UInt8], _ target: inout [UInt8], _ filter: (UnsafePointer<vImage_Buffer>, UnsafePointer<vImage_Buffer>) -> vImage_Error) -> Bool {
+            source.withUnsafeMutableBytes { input in
+                target.withUnsafeMutableBytes { output in
+                    var a = vImage_Buffer(data: input.baseAddress, height: vImagePixelCount(halfHeight), width: vImagePixelCount(halfWidth), rowBytes: halfWidth)
+                    var b = vImage_Buffer(data: output.baseAddress, height: vImagePixelCount(halfHeight), width: vImagePixelCount(halfWidth), rowBytes: halfWidth)
+                    return filter(&a, &b) == kvImageNoError
+                }
+            }
+        }
+        guard morph(&half, &scratch, { vImageMax_Planar8($0, $1, nil, 0, 0, reach, reach, vImage_Flags(kvImageNoFlags)) }),
+              morph(&scratch, &half, { vImageMin_Planar8($0, $1, nil, 0, 0, reach, reach, vImage_Flags(kvImageNoFlags)) }),
+              morph(&half, &scratch, { vImageTentConvolve_Planar8($0, $1, nil, 0, 0, 3, 3, 0, vImage_Flags(kvImageEdgeExtend)) }) else { return false }
+        let closed = scratch
+
+        let halfCentersX = (0..<halfWidth).map { 4 * $0 + 2 }, halfCentersY = (0..<halfHeight).map { 4 * $0 + 2 }
+        let envelopeHalf = bilinear(coarse, columns: columns, rows: rows, cell: cell, x: halfCentersX, y: halfCentersY)
+        let smoothHalf = bilinear(smooth, columns: fineColumns, rows: fineRows, cell: fineCell, x: halfCentersX, y: halfCentersY)
+        let lowHalf = bilinear(low, columns: fineColumns, rows: fineRows, cell: fineCell, x: halfCentersX, y: halfCentersY)
+        let highHalf = bilinear(high, columns: fineColumns, rows: fineRows, cell: fineCell, x: halfCentersX, y: halfCentersY)
+        var ratioHalf = [UInt8](repeating: 255, count: half.count)
+        for i in 0..<half.count {
+            let around = Int(smoothHalf[i])
+            let lowest = min(Int(lowHalf[i]), around), highest = max(Int(highHalf[i]), around)
+            var r = around
+            if highest - lowest > shadowBand.closed {
+                let w = min((highest - lowest - shadowBand.closed) * 256 / (shadowBand.open - shadowBand.closed), 256)
+                let own = min(Int(closed[i]) * 255 / max(Int(envelopeHalf[i]), 1), 255)
+                r = min(max(own, around - (((around - lowest) * w) >> 8)), around + (((highest - around) * w) >> 8))
+            }
+            ratioHalf[i] = UInt8(max(r, shadowFloor))
+        }
+
+        // Hệ số từng kênh theo tỷ lệ (thang 256): kênh c tối đi theo 1 − κc·(1 − tỷ lệ); độ lệch so với kênh sáng nhất
+        // bị giới hạn trong 2/3…3/2 để một κ đo sai không đổi màu trang.
+        var table = [UInt16](repeating: 256, count: 256 * 3)
+        for r in shadowFloor..<255 {
+            let plain = 256 * 255 / r
+            let d = 4096 - r * 4096 / 255
+            for k in 0..<3 {
+                let own = 256 * 4096 / max(4096 - kappa[k] * d / 4096, 1)
+                table[r * 3 + k] = UInt16(min(max(own, plain * 2 / 3), plain * 3 / 2))
+            }
+        }
+        for r in 0..<shadowFloor { for k in 0..<3 { table[r * 3 + k] = table[shadowFloor * 3 + k] } }
+        ratioHalf.withUnsafeBufferPointer { ratioHalf in
+            table.withUnsafeBufferPointer { table in
+                let pixels = UnsafeMutablePointer(mutating: pixels)
+                DispatchQueue.concurrentPerform(iterations: height) { y in
+                    // Nội suy song tuyến tính 2× từ nửa cỡ: trọng số 3/4 cho điểm gần, 1/4 cho điểm xa.
+                    let near = y / 2, far = min(max(y % 2 == 0 ? near - 1 : near + 1, 0), halfHeight - 1)
+                    for x in 0..<width {
+                        let nearX = x / 2, farX = min(max(x % 2 == 0 ? nearX - 1 : nearX + 1, 0), halfWidth - 1)
+                        let r = (9 * Int(ratioHalf[near * halfWidth + nearX]) + 3 * Int(ratioHalf[near * halfWidth + farX])
+                            + 3 * Int(ratioHalf[far * halfWidth + nearX]) + Int(ratioHalf[far * halfWidth + farX]) + 8) >> 4
+                        guard r < 255 else { continue }
+                        let p = pixels + (y * width + x) * 4
+                        var red = (Int(p[0]) * Int(table[r * 3]) + 128) >> 8
+                        var green = (Int(p[1]) * Int(table[r * 3 + 1]) + 128) >> 8
+                        var blue = (Int(p[2]) * Int(table[r * 3 + 2]) + 128) >> 8
+                        // Kênh sáng nhất chạm trần thì thu cả ba kênh theo cùng tỷ lệ để không lệch sắc.
+                        let peak = max(red, green, blue)
+                        if peak > 255 {
+                            red = red * 255 / peak
+                            green = green * 255 / peak
+                            blue = blue * 255 / peak
+                        }
+                        p[0] = UInt8(red)
+                        p[1] = UInt8(green)
+                        p[2] = UInt8(blue)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /// Nội suy song tuyến tính một lưới ô (giá trị đặt ở tâm ô, ô rộng `cell` điểm ảnh) ra các điểm có tâm `x`, `y`
+    /// tính bằng nửa điểm ảnh. Số nguyên, không phụ thuộc bộ lọc của hệ thống.
+    private static func bilinear(_ grid: [UInt8], columns: Int, rows: Int, cell: Int, x: [Int], y: [Int]) -> [UInt8] {
+        func weights(_ centers: [Int], _ limit: Int) -> [(index: Int, fraction: Int)] {
+            centers.map { center in
+                let index = min(max((center - cell) / (2 * cell), 0), max(limit - 2, 0))
+                return (index, min(max((center - cell - 2 * cell * index) * 256 / (2 * cell), 0), 256))
+            }
+        }
+        let across = weights(x, columns), down = weights(y, rows)
+        var out = [UInt8](repeating: 0, count: x.count * y.count)
+        for (row, v) in down.enumerated() {
+            let top = v.index * columns, bottom = min(v.index + 1, rows - 1) * columns
+            for (column, h) in across.enumerated() {
+                let left = h.index, right = min(h.index + 1, columns - 1)
+                let upper = Int(grid[top + left]) * (256 - h.fraction) + Int(grid[top + right]) * h.fraction
+                let lower = Int(grid[bottom + left]) * (256 - h.fraction) + Int(grid[bottom + right]) * h.fraction
+                out[row * x.count + column] = UInt8((upper * (256 - v.fraction) + lower * v.fraction + 32768) >> 16)
+            }
+        }
+        return out
     }
 
     /// Làm nét nhẹ cho nét mảnh. Bỏ qua dao động rất nhỏ để không khuếch đại nhiễu, không đẩy sáng vượt `ceiling`.
