@@ -1,0 +1,61 @@
+// Trạng thái phía trình duyệt của hai trang Chạy bước (03 mục 4.1): lựa chọn giữ trong suốt phiên làm việc của tab — rời trang rồi quay
+// lại vẫn còn (03 câu hỏi 2, đề xuất "giữ"), riêng Ép chạy lại luôn về tắt khi rời trang / đổi bước / đổi ngữ cảnh. Mỗi luồng một bản.
+import { reactive } from 'vue'
+
+export type Luong = 'excel' | 'ocr'
+
+export const MOI = '＋ Phiên mới…'
+export const KHAC = 'Khác…'
+export const NONE = '— không —'
+
+/** Tham số gửi máy chủ (api/chay_buoc.ThamSo): TÊN file / phiên / bảng — máy chủ quy ra đường dẫn và kiểm lại. */
+export interface ThamSo {
+  moi: string | null
+  cu: string | null
+  da_xu_ly: string | null
+  da_xu_ly_sheet: string
+  phien_buoc1: string | null
+  che_do4: 'moi' | 'ddk' | 'tao_lai'
+  workers: number | null
+  sap_xep: boolean
+  engine: 'llm' | 'tesseract'
+  ghi_de: boolean
+  ke_ca_da_lam: boolean
+  phien_tao_lai: string | null
+  phien5: string | null
+  ra_soat: string | null
+  thon5: string[] | null
+  tach_chua_dat: boolean
+  xuat_ho_so: 'khong' | 'theo-ho-so' | 'chung'
+}
+
+export interface TrangThaiLuong {
+  buoc: number
+  chonPhien: string           // Excel: MOI hoặc mã phiên đã có
+  maMoi: string               // Excel: mã phiên mới đang gõ ('' = chưa gõ → lấy gợi ý phien_<hôm nay>)
+  chonSau: string | null      // Excel: vừa chạy với Phiên mới → khi phiên xuất hiện thì ô chuyển sang (03 D.38)
+  tdpChon: string             // Bước 1: ô Tổ dân phố của phiên (một TDP hoặc KHAC)
+  tdpGo: string               // Bước 1: Tên tổ dân phố gõ tay
+  tdpCuaTep: string | null    // file TDP mới mà ô TDP đang theo (đổi file → ô tạo lại, gợi ý mới — 03 D.37)
+  ts: ThamSo
+}
+
+function moi(luong: Luong): TrangThaiLuong {
+  return {
+    buoc: luong === 'excel' ? 0 : 4, chonPhien: MOI, maMoi: '', chonSau: null, tdpChon: KHAC, tdpGo: '', tdpCuaTep: null,
+    ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do4: 'moi', workers: null, sap_xep: true,
+      engine: 'llm', ghi_de: false, ke_ca_da_lam: false, phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null, tach_chua_dat: false,
+      xuat_ho_so: 'khong' },
+  }
+}
+
+const ban: Record<Luong, TrangThaiLuong> = { excel: reactive(moi('excel')), ocr: reactive(moi('ocr')) }
+
+export function trangThaiLuong(luong: Luong): TrangThaiLuong {
+  return ban[luong]
+}
+
+/** Khóa so tên TDP / đơn vị như config.chuan_tdp: NFC, gộp khoảng trắng, không phân biệt hoa / thường. */
+export function chuanTdp(s: string | null | undefined): string {
+  return (s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi')
+}

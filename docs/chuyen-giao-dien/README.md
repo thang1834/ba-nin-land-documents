@@ -48,7 +48,11 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | Đợt | Việc | Nhánh | Trạng thái |
 |---|---|---|---|
 | 0 | Tài liệu đợt chuyển | `claude/giao-dien-moi` | xong (`ea523b5`) |
-| 0 | Phiên A: sửa lỗi lõi → PR vào `main` | `claude/sua-loi-loi-truoc-giao-dien-moi` | PR #135 mở, chờ người dùng gộp vào `main` |
+| 0 | Phiên A: sửa lỗi lõi → PR vào `main` | `claude/sua-loi-loi-truoc-giao-dien-moi` | đã gộp vào `main` (PR #135, `44c5575`), đã gộp `main` vào nhánh tích hợp (`d1d118f`) |
 | 1 | Phiên B: nền móng + trang mẫu Báo cáo ngày | `claude/giao-dien-nen-mong` | đã gộp (PR #136, `f7f3f56`; 1298 test Python, 8 test Vitest); quy ước: [quy-uoc.md](quy-uoc.md) |
-| 2 | C1 Vỏ + Quản trị kho · C2 Chạy bước · C3 Sổ + Rà soát · C4 Bản đồ · C5 Tiến độ, Hỏi đáp, Nhập đơn, Tiếp nhận, Đổi tên | — | sẵn sàng bắt đầu |
+| 2 | C1 Vỏ + Quản trị kho | `claude/gd-c1-vo-quan-tri-kho` | đã gộp (PR #144) |
+| 2 | C2 Chạy bước Excel + OCR | `claude/giao-dien-c2-chay-buoc`, `…-c2-sua-sau-soat` | đã gộp (PR #145, #147) |
+| 2 | C3 Sổ theo dõi, Rà soát OCR | `claude/c3-so-theo-doi`, `claude/c3-ra-soat` | đã gộp (PR #141, #148) |
+| 2 | C4 Bản đồ | `claude/giao-dien-ban-do`, `…-ban-do-tu-luu` | đã gộp (PR #143, #146) |
+| 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | Tiến độ + Hỏi đáp đã gộp (PR #142); Nhập đơn #149, Tiếp nhận #150, Đổi tên #151 đang sửa theo soát |
 | 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | chờ đợt 2 |
