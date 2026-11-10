@@ -24,6 +24,8 @@ interface DongThua { thua: string; to: string; dia_chi: string; dien_tich: strin
 const CHU_THICH = 'Gõ thông tin người kê khai và thửa đất — máy điền vào mẫu **đơn đăng ký đất đai** (ba mẫu Word của Bước 3) để in '
   + 'ngay, người dân chỉ còn ký. Ô bỏ trống in thành dòng chấm để viết tay. Ô chọn: gõ vài chữ để lọc rồi Enter; Tab sang ô kế.'
 const KHAC = 'Khác — gõ tay…'
+const CHI_NAM = 'Chỉ năm'
+const NGAY_THANG_NAM = 'Ngày tháng năm'
 
 const cong = ref<LoiApi | null>(null)
 const md = ref<MacDinh | null>(null)
@@ -31,9 +33,24 @@ const baoDoi = ref('')
 const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
 const f = reactive({
   mau: 'dat_o' as MaMau, kinh_gui: '', dia_danh: '', ngay: '', ho_ten: '', cccd: '', dia_chi: '', dia_chi_go: '', dien_thoai: '',
-  email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '', dia_chi_thua_go: '', loai: { dat_o: '', nn1: '', nnN: '' } as Record<MaMau, string>,
-  thoi_diem: '', thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '', gt: ['CCCD', '', ''], bang: [dongTrong(), dongTrong()],
+  email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '', dia_chi_thua_go: '', loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>, loaiGo: { dat_o: '', nn1: '', nnN: '' } as Record<MaMau, string>,
+  thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '', gt: ['CCCD', '', ''], bang: [dongTrong(), dongTrong()],
 })
+
+// Mục đích sử dụng của mẫu một thửa (PR #138): nhiều mã theo thứ tự chọn ("ODT+CLN"), mục Khác mở ô gõ mã ngoài danh sách
+function macDinhLoai(d: MacDinh): Record<MaMau, string[]> {
+  return { dat_o: d.loai_dat_mac_dinh.dat_o ? [d.loai_dat_mac_dinh.dat_o] : [], nn1: d.loai_dat_mac_dinh.nn1 ? [d.loai_dat_mac_dinh.nn1] : [],
+    nnN: [] }
+}
+const themLoai = ref('')
+watch(themLoai, v => {
+  if (v && !f.loai[f.mau].includes(v)) f.loai[f.mau] = [...f.loai[f.mau], v]
+  if (v) setTimeout(() => { themLoai.value = '' })
+})
+function boLoai(m: string) { f.loai[f.mau] = f.loai[f.mau].filter(x => x !== m) }
+const loaiGhep = computed(() => [...f.loai[f.mau].filter(m => m !== KHAC), ...(f.loai[f.mau].includes(KHAC) ? [f.loaiGo[f.mau].trim()] : [])]
+  .filter(Boolean).join('+'))
+const tenLoai = computed(() => Object.fromEntries(md.value?.loai_dat[f.mau] ?? []))
 
 async function napMacDinh(doiDiaBan: boolean) {
   try {
@@ -44,7 +61,7 @@ async function napMacDinh(doiDiaBan: boolean) {
     if (!cu) {
       Object.assign(f, { kinh_gui: d.kinh_gui, dia_danh: d.dia_danh, ngay: d.hom_nay })
       f.gt = [...d.giay_to_mac_dinh]
-      f.loai = { ...d.loai_dat_mac_dinh }
+      f.loai = macDinhLoai(d)
     } else if (doiDiaBan && cu.dia_ban !== d.dia_ban) {
       // Q9: mọi thứ theo địa bàn đặt lại; ô đã gõ khác giữ nguyên
       const thonCu = new Set(cu.dia_chi_thon)
@@ -52,11 +69,11 @@ async function napMacDinh(doiDiaBan: boolean) {
       if (thonCu.has(f.dia_chi)) f.dia_chi = ''
       if (thonCu.has(f.dia_chi_thua)) f.dia_chi_thua = ''
       for (const r of f.bang) if (thonCu.has(r.dia_chi)) r.dia_chi = ''
-      f.loai = { ...d.loai_dat_mac_dinh }
+      f.loai = macDinhLoai(d)
       baoDoi.value = 'Địa bàn vừa đổi: Kính gửi, Địa danh, địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới — kiểm lại trước khi in.'
     }
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {               // mã không còn trong danh mục → về trống
-      if (f.loai[m] && !d.loai_dat[m].some(([ma]) => ma === f.loai[m])) f.loai[m] = ''
+      f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
     }
   } catch (e) {
     if (laCong(e)) cong.value = e
@@ -80,7 +97,8 @@ const duLieu = computed(() => {
   if (f.mau === 'nnN') d.cac_thua = f.bang.map(r => ({ ...r }))
   else {
     Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: chon(f.dia_chi_thua, f.dia_chi_thua_go),
-      loai_dat: f.loai[f.mau], thoi_diem: f.thoi_diem, thoi_han: chon(f.thoi_han, f.thoi_han_go),
+      loai_dat: loaiGhep.value, thoi_diem: f.thoi_diem_kieu === CHI_NAM ? f.thoi_diem : '',
+      thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: chon(f.thoi_han, f.thoi_han_go),
       nguon_goc: chon(f.nguon_goc, f.nguon_goc_go) })
   }
   return { mau: f.mau, du_lieu: d }
@@ -125,10 +143,11 @@ const taiWord = useHanhDong(() => api.taiFilePost('/api/nhap-don/word', duLieu.v
 
 function donMoi() {
   const d = md.value
-  Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_han: '',
+  Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_diem_ngay: '', thoi_han: '',
     thoi_han_go: '', nguon_goc: '', nguon_goc_go: '' })
   f.gt = ['CCCD', '', '']
-  f.loai = { ...(d?.loai_dat_mac_dinh ?? { dat_o: '', nn1: '', nnN: '' }) }
+  f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
+  f.loaiGo = { dat_o: '', nn1: '', nnN: '' }
   f.bang = [dongTrong(), dongTrong()]
 }
 
@@ -210,8 +229,22 @@ const MAU_CHON = computed(() => md.value?.mau ?? [])
             <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ thửa đất" /></label>
             <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" /></label>
             <div class="grid grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1 text-sm">Mục đích sử dụng (loại đất)<OChon v-model="f.loai[f.mau]" :items="dsLoai" aria-label="Mục đích sử dụng (loại đất)" /></label>
-              <label class="flex flex-col gap-1 text-sm">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" placeholder="Ví dụ: 1993" /></label>
+              <div class="flex flex-col gap-1 text-sm">
+                <label class="flex flex-col gap-1">Mục đích sử dụng (loại đất)
+                  <OChon v-model="themLoai" :items="dsLoai" :khac="KHAC" placeholder="Chọn một hay nhiều mã" aria-label="Mục đích sử dụng (loại đất)" />
+                </label>
+                <div v-if="f.loai[f.mau].length" class="flex flex-wrap gap-1">
+                  <span v-for="m in f.loai[f.mau]" :key="m" class="nd-the">{{ tenLoai[m] ? `${m} — ${tenLoai[m]}` : m }}
+                    <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click="boLoai(m)">×</button></span>
+                </div>
+                <label v-if="f.loai[f.mau].includes(KHAC)" class="flex flex-col gap-1">Mã loại đất khác (gõ tay)
+                  <UInput v-model="f.loaiGo[f.mau]" placeholder="Ví dụ: TMD" /></label>
+              </div>
+              <div class="flex flex-col gap-1 text-sm">
+                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" placeholder="Ví dụ: 1993" /></label>
+                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" /></label>
+                <URadioGroup v-model="f.thoi_diem_kieu" :items="[CHI_NAM, NGAY_THANG_NAM]" orientation="horizontal" size="sm" aria-label="Kiểu thời điểm" />
+              </div>
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
@@ -260,6 +293,8 @@ const MAU_CHON = computed(() => md.value?.mau ?? [])
 
 <style scoped>
 .gtdd-bang-thua { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--gtdd-nen-phu); font-size: 12px; }
+.nd-the button { color: var(--gtdd-chu-phu); }
 .gtdd-bang-thua th { text-align: left; font-weight: 500; padding: 4px; border-bottom: 1px solid var(--gtdd-vien); cursor: help; }
 .gtdd-bang-thua td { padding: 2px; vertical-align: top; }
 </style>
