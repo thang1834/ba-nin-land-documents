@@ -175,6 +175,26 @@ def test_doc_ma_sua_ma_doi_ten_va_nhat_ky(m):
     assert m.da_doc == list(MA) and at.button(key='dt_doi').label == 'Đổi tên 1 file' and not [b for b in at.button if b.key == 'dt_doc']
 
 
+def test_trung_ma_chuyen_vao_thu_muc_trung(m, monkeypatch):
+    """Hai file cùng mã, cả hai Chắc → một file giữ tên, file kia chuyển vào _trung (người dùng chốt 10/11/2026)."""
+    pdf_gia(m.tm / '6.pdf')
+    monkeypatch.setitem(MA, '6.pdf', ('CI 116230', False, ''))
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    bang = at.dataframe[0].value
+    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng']))['6.pdf'] == 'Trùng mã — chuyển vào _trung'
+    assert any(x.value.startswith('Sẽ đổi tên **3** file · chuyển **1** file trùng mã vào thư mục _trung') for x in at.markdown)
+    assert at.button(key='dt_doi').label == 'Đổi tên 4 file'
+    at.button(key='dt_doi').click()
+    _run(at)
+    ten_nk = m.DT.ds_nhat_ky(m.tm)[0].name
+    assert [s.value for s in at.success] == [f'Đã đổi tên 3 file, chuyển 1 file trùng mã vào thư mục _trung — nhật ký của lần này: {ten_nk}.']
+    assert [p.name for p in (m.tm / '_trung').iterdir()] == ['CI116230 (2).pdf'] and (m.tm / 'CI116230.pdf').is_file()
+
+
 def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
     at = _run()
     at.text_input(key='dt_thu_muc').set_value(str(m.tm))
