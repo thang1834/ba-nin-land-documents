@@ -148,6 +148,20 @@ def test_khong_rapidocr_va_khong_ghi_duoc(m, may, dv, monkeypatch):
     assert sorted(p.name for p in m.tm.glob('*.pdf')) == sorted(MA)
 
 
+def test_loi_ghi_sau_khi_da_doi_bao_dung(m, may, dv, monkeypatch):
+    """DT-10, A9 (PR #135): ghi nhật ký hỏng SAU khi đã đổi → báo đúng số file đã đổi kèm cảnh báo, không nói "chưa đổi file nào"."""
+    _doc_xong(may, dv, m.tm)
+
+    def hong(*a, **k):
+        raise OSError(28, 'No space left on device')
+    monkeypatch.setattr(m.DT, '_luu_nhat_ky', hong)
+    r = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm)})
+    assert r.status_code == 200, r.json()
+    kq = r.json()
+    assert kq['thanh_cong'].startswith('Đã đổi tên 3 file') and 'file nhật ký' in kq['canh_bao'] and kq['canh_bao'].startswith('Đã đổi tên 3 file')
+    assert (m.tm / 'CI116230.pdf').is_file()
+
+
 def test_chon_mo_thu_muc_va_ngu_canh(m, may, may_khac, dv, monkeypatch, dia_ban_tam):
     """DT-19, DT-21, DT-23: hộp chọn trả '' (Hủy) / None (không mở được); mở thư mục chỉ khi là thư mục; không cần địa bàn."""
     monkeypatch.setattr(paths, 'chon_thu_muc', lambda *a, **k: None)
