@@ -71,9 +71,32 @@ def kiem_ten(than, dv, dung_ma_xa=True):
     ct, cp = config.chuan_hoa_ten(tinh), config.chuan_hoa_ten(phuong)
     if ct in config._TEN_KHONG_DIA_BAN:                       # chuan/…, templates/… trùng thư mục hệ thống (B10f)
         loi.append(f'Tên tỉnh "{tinh}" trùng thư mục hệ thống của chương trình — đặt tên khác.')
+    for goc, c in ((tinh, ct), (phuong, cp)):                 # nul, con, com1…: Windows không tạo được thư mục (WinError 3)
+        if c and c.split('.')[0].upper() in dinh_danh._TEN_WINDOWS:
+            loi.append(f'Tên "{goc}" trùng tên thiết bị của Windows — đặt tên khác.')
     du = not loi and bool(ct and cp)
     ma = f'{ct}/{cp}'
     return {'tinh': tinh, 'phuong': phuong, 'ma_xa': ma_xa, 'loi': loi, 'ma': ma, 'du': du, 'da_co': du and ma in _ds_hien(dv)}
+
+
+def ghi_de(k, dv):
+    """Q8 (ke-hoach.md, 10-tong-hop.md): "Chuyển sang" một địa bàn đã có vẫn ghi tên có dấu / mã xã vừa gõ (như Streamlit) nhưng PHẢI
+    BÁO RÕ giá trị cũ → mới — tên có dấu in trên đơn Word / báo cáo ngày, mã xã vào cột B BIEU 01 và mã CHUACOGIAY_ (01 B11).
+    → [câu] (rỗng khi không đổi gì). Chỉ tính khi đã có địa bàn và chế độ máy (config.tao_dia_ban ghi như dưới)."""
+    if not (k['du'] and k['da_co']):
+        return []
+    out = []
+    cu = config.ten_co_dau(k['ma'], config.ten_dia_ban(dv.root))
+    moi = (k['tinh'], k['phuong'])
+    if moi != tuple(k['ma'].split('/')) and tuple(cu) != moi:              # tao_dia_ban chỉ nhớ tên khi khác dạng mã thư mục
+        out.append(f'Tên có dấu đang nhớ "{" › ".join(cu)}" sẽ đổi thành "{" › ".join(moi)}" — tên này in trên đơn Word và báo cáo.')
+    if k['ma_xa']:
+        f = config.duong_dan(dv.root, k['ma'])['DIA_BAN_PATH']
+        ma_cu = config.doc_ma_xa(f, k['ma'])
+        if ma_cu != k['ma_xa']:
+            out.append(f'Mã xã đang khai {ma_cu or "(chưa khai)"} sẽ đổi thành {k["ma_xa"]} — mã này vào cột B báo cáo BIEU 01 và mã hồ sơ '
+                       'CHUACOGIAY_<mã xã>_<tờ>_<thửa>.')
+    return out
 
 
 def _can_du(k):
@@ -96,7 +119,7 @@ def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
             cau = (f'Đã có `data/{k["ma"]}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if k['da_co'] else
                    f'Thư mục sẽ tạo: `data/{k["ma"]}/` — chép thư mục phiên Bước 4 vào `data/{k["ma"]}/dot/`.' if config.CHI_RA_SOAT else
                    f'Thư mục sẽ tạo: `data/{k["ma"]}/dau_vao/` — nơi đặt Excel TDP, PDF quét, bản đồ .dgn.')
-        return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn'}
+        return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn', 'ghi_de': ghi_de(k, dv)}
     dv.kho.can_dang_nhap()
     quan_tri = _la_quan_tri(dv)
     k = kiem_ten(than, dv, dung_ma_xa=quan_tri)
@@ -118,20 +141,21 @@ def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
 
 @router.post('/dia-ban/tao')
 def tao(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
-    """Chế độ máy: tạo data/<tinh>/<phuong>/dau_vao/ (hoặc chuyển sang địa bàn đã có, nhớ tên có dấu + mã xã vừa gõ — Q11 giữ như
-    Streamlit) rồi đổi địa bàn → ngữ cảnh mới. Đây là lệnh đổi ngữ cảnh (như PUT /dia-ban/dang-chon), không so header cũ."""
+    """Chế độ máy: tạo data/<tinh>/<phuong>/dau_vao/ (hoặc chuyển sang địa bàn đã có, nhớ tên có dấu + mã xã vừa gõ — Q8: vẫn ghi
+    như Streamlit nhưng báo rõ: phản hồi kèm 'ghi_de' [câu cũ → mới]) rồi đổi địa bàn → ngữ cảnh mới. Đây là lệnh đổi ngữ cảnh (như PUT /dia-ban/dang-chon), không so header cũ."""
     if dv.kho.tren_kho():
         raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: địa bàn mới tạo trên kho (máy quản trị) hoặc gửi yêu cầu cho quản trị.')
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
         k = kiem_ten(than, dv)
         _can_du(k)
+        doi = ghi_de(k, dv)
         try:
             moi = config.tao_dia_ban(k['tinh'], k['phuong'], root=dv.root, ma_xa=k['ma_xa'])
         except OSError as e:
             raise LoiApi(500, 'loi_chuong_trinh', f'Không tạo được thư mục địa bàn: {thong_bao.cau_loi(e)}') from None
         dv.cau_hinh.dat_dia_ban(moi)
-        return dv.ngu_canh.hien_tai()
+        return {**dv.ngu_canh.hien_tai(), 'ghi_de': [c.replace(' sẽ đổi thành ', ' → đã đổi thành ') for c in doi]}
 
 
 @router.post('/dia-ban/tao-tren-kho')
@@ -150,6 +174,7 @@ def tao_tren_kho(than: TaoTrenKho, dv: DichVu = Depends(dich_vu)):
         _can_du(k)
         if k['da_co']:
             raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn này đã có trong ô Địa bàn — chọn ở đó.', truong='ten')
+        dv.viec.can_ranh()                                    # kiểm lại ngay trước khi ghi lên Drive
         try:
             moi = kho_ui.tao_dia_ban(f'{k["tinh"]}/{k["phuong"]}', [e for e in re.split(r'[\s,;]+', than.chia_se or '') if e])
         except ValueError as e:

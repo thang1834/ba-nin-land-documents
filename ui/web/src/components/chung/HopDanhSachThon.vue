@@ -36,6 +36,7 @@ watch(mo, async m => {
   daNap.value = false
   loiNap.value = ''
   them.value = []
+  kq.value = { loi: [], trung: [], canh_bao: [] }
   try {
     const b = await api.get<Bang>('/api/thon/bang')
     dong.value = giuDongTrongCuoi(b.dong.map(d => dongMoi(d.ten, d.to_ban_do, d.so_ho_so)))

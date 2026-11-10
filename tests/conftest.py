@@ -18,7 +18,8 @@ sys.path.insert(0, str(SCRIPTS))
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 # fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
 pytest_plugins = ['co_dinh_api']
-collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH else []
+# test API của trang Quản trị kho import core.quan_tri_kho ở cấp module (không có trong gói) — đường dẫn tương đối thư mục tests/
+collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py', 'api/test_api_quan_tri_kho.py'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):

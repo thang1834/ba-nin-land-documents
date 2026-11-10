@@ -6,6 +6,7 @@
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import MarkdownNhe from './MarkdownNhe.vue'
@@ -14,6 +15,8 @@ interface KiemTen {
   tinh: string; phuong: string; loi: string[]; ma: string; du: boolean; da_co: boolean
   nhanh: 'may' | 'kho_quan_tri' | 'kho_thanh_vien'; chu_thich: string; chu_thich_dau?: string; nut?: string; email?: string
   yeu_cau_dang_cho?: string
+  /** Q8: "Chuyển sang" sẽ ghi đè tên có dấu / mã xã đang có — câu cũ → mới */
+  ghi_de?: string[]
 }
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -60,8 +63,10 @@ const nhanh = computed(() => kq.value?.nhanh ?? (trangThai.khoiDong?.che_do_kho 
 
 const tao = useHanhDong(async () => {
   const url = nhanh.value === 'may' ? '/api/dia-ban/tao' : '/api/dia-ban/tao-tren-kho'
-  const nc = await api.post<NguCanh>(url, { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value, chia_se: chiaSe.value })
+  const nc = await api.post<NguCanh & { ghi_de?: string[] }>(url, { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value,
+    chia_se: chiaSe.value })
   datNguCanh(nc)
+  for (const c of nc.ghi_de ?? []) thongBao(c, 'warning', 10)
   trangThai.canhBaoDoi = ''
   mo.value = false
 })
@@ -88,6 +93,7 @@ const gui = useHanhDong(async () => {
 
         <template v-if="kq && nhanh === 'may'">
           <p v-if="kq.du" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kq.chu_thich" /></p>
+          <UAlert v-for="c in kq.ghi_de ?? []" :key="c" color="warning" variant="subtle" :description="c" />
         </template>
         <template v-else-if="kq && kq.da_co">
           <UAlert color="neutral" variant="subtle" description="Địa bàn này đã có trong ô Địa bàn — chọn ở đó." />

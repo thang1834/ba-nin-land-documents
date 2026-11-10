@@ -9,12 +9,11 @@
 Chế độ máy: mọi lệnh trừ trang-thai → 409 chi_che_do_kho.
 """
 
-import config
 from fastapi import APIRouter, Depends
 
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DU_LIEU_DOI, LoiApi
-from api.ngu_canh import NC, nc_ghi
+from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/kho', tags=['kho'])
 CHI_CHE_DO_KHO = 'chi_che_do_kho'
@@ -55,11 +54,14 @@ def dang_xuat(dv: DichVu = Depends(dich_vu)):
         return dv.kho.dang_xuat()
 
 
-@router.get('/tom-tat')
-def tom_tat(dv: DichVu = Depends(dich_vu)):
+def _can_kho_dep(dv: DichVu = Depends(dich_vu)):
     can_kho(dv)
-    dv.kho.can_dang_nhap()
-    return dv.kho.tom_tat(config.DIA_BAN, dv.viec.runner)
+
+
+@router.get('/tom-tat', dependencies=[Depends(_can_kho_dep)])
+def tom_tat(nc: NC = Depends(nc_doc(can_dia_ban=False)), dv: DichVu = Depends(dich_vu)):
+    """Cổng: chế độ kho (409, trước) → đã đăng nhập (401, cổng của vỏ); địa bàn của nút Mở trên Drive theo ngữ cảnh đã so header."""
+    return dv.kho.tom_tat(nc.dia_ban, dv.viec.runner)
 
 
 @router.post('/giai-phong-khoa')
@@ -72,8 +74,9 @@ def giai_phong_khoa(dv: DichVu = Depends(dich_vu)):
 
 
 @router.post('/day-tiep', status_code=202)
-def day_tiep(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """⬆ Đẩy tiếp lên kho: máy chủ kiểm lại lúc bấm còn lần chạy dở (không tin cờ của trình duyệt); bận → 423 câu của runner."""
+def day_tiep(nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: DichVu = Depends(dich_vu)):
+    """⬆ Đẩy tiếp lên kho: máy chủ kiểm lại lúc bấm còn lần chạy dở (không tin cờ của trình duyệt); bận → 423 câu của runner. Không
+    đòi địa bàn đã chọn / được chia sẻ (như kho_ui.ve_thanh_ben — lần chạy dở mang địa bàn của chính nó); có thì truyền GTDD_DIA_BAN."""
     can_kho(dv)
     dv.viec.can_ranh()
     if not dv.kho.chay_do():

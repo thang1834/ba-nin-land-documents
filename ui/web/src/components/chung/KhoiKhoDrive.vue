@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
-import { dangNhap, dangXuat, huyDangNhap, kho, napKho, napTomTat } from '../../api/kho'
+import { dangNhap, dangXuat, huyDangNhap, kho, napTomTat } from '../../api/kho'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec } from '../../api/viec'
@@ -19,8 +19,7 @@ const moChiTiet = ref(false)
 const moKhoa = ref(false)
 let hen: ReturnType<typeof setInterval> | null = null
 
-onMounted(() => {
-  void napKho()
+onMounted(() => {                                            // AppShell đã napKho lúc khởi động
   hen = setInterval(() => { void napTomTat() }, 30_000)
 })
 onBeforeUnmount(() => { if (hen) clearInterval(hen) })
