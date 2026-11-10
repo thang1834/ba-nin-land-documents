@@ -19,7 +19,7 @@ interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
   gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string
 }
-interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
+interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; loi: string; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
   du_lieu: { hang_doi: string[]; thon: string[] } }
 interface TrangThaiTrang {
   hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]
@@ -258,6 +258,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
       </div>
       <template v-if="tt.hang_doi">
         <HopThongBao v-if="tt.hang_doi.ket_qua.canh_bao" muc="warning" :cau="''">{{ tt.hang_doi.ket_qua.canh_bao }}</HopThongBao>
+        <HopThongBao v-else-if="tt.hang_doi.trang_thai === 'loi'" muc="error" :cau="''">Hàng đợi OCR dừng: {{ tt.hang_doi.loi }}</HopThongBao>
         <div v-else-if="tt.hang_doi.dang_chay" class="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--gtdd-nen-phu)] px-4 py-2 text-sm">
           <span>{{ tt.hang_doi.tien_do.cau || 'Đang xếp hàng OCR…' }} Xem chi tiết ở trang Chạy bước OCR.</span>
           <UButton label="Hủy hàng đợi" color="neutral" variant="outline" size="xs" :loading="huyHangDoi.dang.value"
