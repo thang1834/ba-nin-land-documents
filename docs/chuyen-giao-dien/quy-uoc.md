@@ -180,7 +180,7 @@ Quy tắc:
 | Chưa chọn địa bàn | 409 | `chua_co_dia_ban` |
 | Ngữ cảnh lệch | 409 | `ngu_canh_doi` (+ `loai`: `dia_ban` / `tdp`, `ngu_canh`: ngữ cảnh mới) |
 | Dữ liệu đã đổi (phiên bản cũ, xung đột ô) | 409 | `du_lieu_doi` (+ xung đột) |
-| Trang chỉ chạy ở chế độ máy | 409 | `chi_che_do_may` |
+| Trang chỉ chạy ở chế độ máy / chỉ chế độ kho | 409 | `chi_che_do_may` / `chi_che_do_kho` |
 | Đã có (tab khác vừa tạo) | 409 | `da_co` — SPA coi như xong |
 | Thân quá lớn | 413 | `qua_lon` |
 | Đang chạy việc / đang khóa / file đang mở | **423** | `dang_chay_viec` / `dang_khoa` / `file_dang_mo` |
@@ -244,6 +244,8 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `AppShell`, `ThanhBen` (dải 60 px, nhóm trang, ô Tỉnh / Phường / Thôn tối thiểu, dòng việc, dòng phiên bản), `ContextChangedBanner`, `BlockedPageNotice`, `HopThongBao`, `MarkdownNhe` | C1 dựng tiếp: nút Thêm + 4 hộp thoại, bánh răng Mã xã / Đã làm, nút Danh sách thôn, khối Kho Drive + đăng nhập, nhắc Đọc bản đồ xong |
 | `JobPanel`, `LogView` (tô màu, lọc lỗi, bám đuôi, tải .txt), `ConfirmPopover` | C2 thêm gom log theo hồ sơ Bước 4 / ↳ dưới ⚠ (`logview.nhom_ho_so` trả cấu trúc), thanh i/N + ETA + pha kho |
 | `BangChiDoc` (sắp xếp, tải CSV, cao tối đa) | C3 dựng `EditableGrid`, `Paginator` riêng |
+| C1: `KhoiKhoDrive` + `src/api/kho.ts` (`kho`, `khoOk()`, `napKho`, `dangNhap`), `DiaBanPicker`, `ThonPicker`, `HopThemDiaBan`, `HopMaXa`, `HopDaLam`, `HopDanhSachThon` (+ `bang-thon.ts`), `NhacDocBanDo` (thôi nhắc khi mở `/ban_do` — trang Bản đồ không phải làm gì); `JobPanel` thêm prop `muc-dang-chay` (`warning` = hộp vàng như thanh bên); `MA_CONG` thêm `chi_che_do_kho`, `khong_du_quyen` | Ô chọn của Nuxt UI (Reka `SelectItem`) không nhận giá trị rỗng: "(cả xã)" dùng giá trị thay `__ca_xa__` rồi đổi lại `''` khi gửi |
+| C1 máy chủ: `KhoFacade` thêm đăng nhập theo mã lượt (`dang_nhap`, `ket_qua`, `huy_dang_nhap`), `tom_tat`, `giai_phong_khoa`, `chay_do`, `sau_viec(runner)` (gọi `kho_ui.lam_moi_sau_viec` — đầu mọi lời đọc kho của vỏ và Quản trị kho); `api/routers/vo.py` | Mã mới: 409 `chi_che_do_kho` (tuyến chỉ chế độ kho), 403 `khong_du_quyen` (máy thành viên ở tuyến quản trị) |
 | Máy chủ: `RanhGioi`, `BatLoi` + `LoiApi`, `NguCanh` + `nc_doc` / `nc_ghi`, `KhoaDocGhi`, `KhoaTheoTen`, `dinh_danh`, `JobService`, `KhoFacade` (trạng thái, cổng), `ConfigStore`, `DichVu.nho`, StartupChecks | Nạp lại F5 (đợt 3), ghi nền `so_nen` / quy chủ / tọa độ (C3, C4), UploadService (C2), LocalTaskService (C5), ImageService (C3) chưa có |
 
 Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
@@ -314,7 +316,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 
 ## 10. Việc để lại cho các phiên sau
 
-- **C1:** hộp thoại vỏ, khối Kho Drive + đăng nhập Gmail (`KhoLoginManager`), `/api/kho/*` còn lại, Quản trị kho; thanh bên đẩy nội dung khi mở (bản nền móng phủ lên trang); nhắc "Đọc bản đồ xong" ở trang khác.
+- **C1:** xong ở nhánh `claude/gd-c1-vo-quan-tri-kho` (hộp thoại vỏ, khối Kho Drive + đăng nhập Gmail, `/api/kho/*`, Quản trị kho, thanh bên đẩy nội dung, nhắc "Đọc bản đồ xong", port #131 phần vỏ).
 - **C2:** `UploadService` + Uploader, `index.vue` (Chạy bước Excel ở `/`), gom log theo hồ sơ.
 - **C3:** `EditableGrid`, `ImageService`, ghi sổ nền (`so_nen` — phiên A đang sửa lõi), khóa theo phiên.
 - **C4:** Leaflet, móc dừng Đọc bản đồ (`dang_ky_dung('doc_ban_do', …)`), đọc ngầm ngoài runner.

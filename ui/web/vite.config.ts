@@ -18,9 +18,11 @@ export default defineConfig({
       ui: {
         colors: { primary: 'neutral', neutral: 'neutral' },
         button: { slots: { base: 'rounded-full' } },
-        // thông báo nổi kiểu tối (01 mục 9: nền #2f2f2f, chữ trắng, nút đóng #b4b4b4) — phải đè cả tiêu đề, mô tả, biểu tượng, nút đóng
-        toast: { slots: { root: 'bg-[#2f2f2f] ring-0 rounded-xl shadow-[0_6px_24px_rgba(0,0,0,.22)]', title: 'text-white text-sm',
-          description: 'text-white/80', icon: 'text-white', close: 'text-[#b4b4b4] hover:text-white' } },
+        // thông báo nổi kiểu sonner (port #131 — ui/app.py 10/11/2026 thay kiểu tối 03/11): thẻ trắng rộng 356 px, viền 1 px #ececec,
+        // bo 12 px, bóng 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng đen 18 px, nút × xám; biểu tượng, chữ, nút thẳng tâm
+        toast: { slots: { root: 'bg-white ring-1 ring-[#ececec] rounded-xl shadow-[0_4px_12px_rgba(0,0,0,.1)] w-[356px] max-w-[92vw] items-center',
+          title: 'text-[#0d0d0d] text-[13.5px] font-medium leading-normal', description: 'text-[#5d5d5d]', icon: 'text-[#0d0d0d] size-[18px]',
+          close: 'text-[#b4b4b4] hover:text-[#0d0d0d] self-center' } },
         tooltip: { slots: { content: 'bg-[#1f2937] text-white ring-0 rounded-md' } },
       },
     }),
