@@ -43,6 +43,13 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # mặc định (6rem trên, 5rem hai bên) bớt cho trang có thêm chỗ.
 # Trong <style> không viết dấu nhỏ hơn liền chữ, '/' hay '!' (kể cả trong chú thích): DOMPurify của frontend gỡ cả thẻ style, CSS
 # không vào trang (lỗi 25–29/10/2026, rà soát T6-101; test_rs_giao_dien.py::TestC4aChayBuoc canh).
+# Nút mở / thu thanh bên (10/11/2026, người dùng gửi ảnh mẫu: "đổi mũi tên thành icon kiểu này"): hai mũi tên kép » « của Streamlit
+# (chữ ligature keyboard_double_arrow_right / _left trong stIconMaterial) ẩn bằng font-size 0, vẽ thay bằng CSS biểu tượng thanh bên —
+# khung chữ nhật bo góc 20 × 16 px có một vạch dọc ngắn sát mép trái (::after), cùng màu chữ của nút. Chú thích khác còn ghi » / « là
+# nói hai nút này.
+# Thanh bên mở gọn để KHÔNG PHẢI CUỘN (10/11/2026, người dùng: "sidebar phải kéo xuống, cho nó gọn lại không cần kéo nữa" — ở cửa sổ cao
+# 900 px nội dung dài 1061 px): mục trang đệm 3 px (cao 34 px thay 40), tiêu đề mục đệm 8 / 2 px (31 px thay 39), đường kẻ đệm 8 px, vùng
+# Địa bàn đệm 8 px trên / 12 px dưới (Streamlit để 24 / 96 px) và khe giữa các ô 8 px → còn khoảng 855 px. Chỉ áp khi thanh bên mở.
 # Thanh bên mở kiểu ChatGPT (03/11/2026): đầu thanh bên (stSidebarHeader — ô logo trống + nút «, cao 60 px + lề 16 px) nổi ở góc phải
 # trên, không chiếm chỗ, danh sách trang bắt đầu sát đầu (đệm 12 px; tiêu đề mục chừa 36 px bên phải cho nút «); nền xám nhạt, tiêu đề mục
 # chữ nhỏ xám, mục trang bo góc 8 px (rê chuột / trang đang mở nền xám),
@@ -60,14 +67,25 @@ st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.D
 # dia_ban_khai_bao) chứa hai nút mở hộp Mã xã / Danh sách đã làm. Không CSS định vị — không chồng chữ ở mọi bề rộng thanh bên.
 # Gợi ý chữ Anh của Streamlit trong ô nhập (InputInstructions: "Press Enter to apply" / "Press Enter to submit form") ẩn mọi trang —
 # đè lên chữ trong ô hẹp (03/11/2026, người dùng yêu cầu); Enter vẫn nhận giá trị / gửi form như cũ.
-# Toast kiểu ChatGPT (03/11/2026, người dùng yêu cầu): nền tối #2f2f2f, chữ trắng 14 px, bo 12 px, bóng nhẹ, sát góc trên phải (cách
-# mép 14 px — trước nền trắng, cách mép trên 60 px dưới header); biểu tượng Material trắng nét mảnh thay emoji (♻️ ✅ ⚠️ 🔓) ở mọi st.toast.
+# Toast kiểu sonner (10/11/2026, người dùng: "fix luôn cả cái toast noti, đang quá xấu, tìm repo nào có sẵn thì dùng không thì sửa lại" —
+# đã rà PyPI: không thư viện Streamlit nào cho toast nổi đẹp hơn mà chạy không cần Internet / không nằm trong iframe, nên vẫn là st.toast,
+# chỉ viết lại CSS theo thẻ mặc định của sonner — toast của shadcn/ui): thẻ trắng rộng 356 px, viền 1 px #ececec, bo 12 px, bóng
+# 0 4px 12px 10 %, chữ đen 13,5 px đậm vừa, biểu tượng Material nét đen 18 px (font biểu tượng Streamlit kèm không có trục FILL nên không có bản đặc
+# như sonner — đã thử trên trình duyệt), nút × xám. Vẫn sát góc
+# trên phải cách mép 14 px (03/11/2026, người dùng yêu cầu toast nằm sát góc trên; bản 03/11 là nền tối #2f2f2f chữ trắng kiểu ChatGPT).
+# Biểu tượng, chữ và nút × thẳng tâm một hàng (người dùng: "sao toast icon với message text nằm lệch nhau"): khối chữ của toast là
+# stMarkdownContainer có lề dưới âm 16 px để bù lề của đoạn văn — ở đây đoạn văn lề 0 nên khối chỉ còn cao 4 px, chữ tụt xuống 8 px; ô
+# biểu tượng lại có lề trên 4 px và nút × bám mép trên. Sửa: bỏ lề âm, bỏ lề ô biểu tượng, hàng nội dung và nút × canh giữa.
 st.html("""<style>
 header[data-testid="stHeader"] { background: transparent; }
 header[data-testid="stHeader"], header[data-testid="stHeader"] * { pointer-events: none; }
 header[data-testid="stHeader"] :is([data-testid="stExpandSidebarButton"], [data-testid="stStatusWidget"]),
 header[data-testid="stHeader"] :is([data-testid="stExpandSidebarButton"], [data-testid="stStatusWidget"]) * { pointer-events: auto; }
 [data-testid="stExpandSidebarButton"] { position: fixed; top: 16px; left: 16px; }
+:is([data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"]) [data-testid="stIconMaterial"] { font-size: 0; position: relative;
+    box-sizing: border-box; width: 20px; height: 16px; margin: 4px 2px; border: 1.8px solid currentColor; border-radius: 5px; }
+:is([data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapseButton"]) [data-testid="stIconMaterial"]::after { content: "";
+    position: absolute; left: 3.5px; top: 3px; bottom: 3px; width: 1.8px; border-radius: 1px; background: currentColor; }
 [data-testid="stMainBlockContainer"] { padding: 1.5rem 1.5rem 2rem; }
 section[data-testid="stSidebar"][data-collapsed="true"] { transform: none !important; width: 60px !important; min-width: 60px !important;
     max-width: 60px !important; z-index: 999989; }
@@ -103,6 +121,11 @@ section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"] [data-testid="
     font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] [data-testid="stIconMaterial"] { color: #0d0d0d; }
 section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] { border-color: #ececec; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stNavSectionHeader"] { padding: 8px 10px 2px; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarNavLink"] { padding: 3px 10px; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarNavSeparator"] { padding-top: 8px; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarUserContent"] { padding: 8px 0 12px; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]) .st-key-khoi_dia_ban { gap: 8px; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-testid="stWidgetLabel"] p { font-size: 12px; font-weight: 500;
     color: #8f8f8f; }
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-baseweb="select"] > div { background: #fff;
@@ -138,12 +161,15 @@ section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-base
     color: #0d0d0d; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 [data-testid="InputInstructions"] { display: none; }
 [data-testid="stToastContainer"] { top: 14px; right: 16px; left: auto; bottom: auto; width: auto; max-width: min(420px, 92vw); }
-[data-testid="stToast"] { background: #2f2f2f; border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); padding: 10px 10px 10px 14px;
-    min-height: 0; width: auto; gap: 10px; align-items: center; }
-[data-testid="stToast"] [data-testid="stToastText"] p { color: #fff; font-size: 14px; line-height: 1.45; margin: 0; }
-[data-testid="stToast"] [data-testid="stToastDynamicIcon"] { color: #fff; font-size: 18px; font-variation-settings: 'FILL' 0, 'wght' 400; }
-[data-testid="stToast"] button { color: #b4b4b4; }
-[data-testid="stToast"] button:hover { color: #fff; background: transparent; }
+[data-testid="stToast"] { background: #fff; color: #0d0d0d; border: 1px solid #ececec; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1);
+    padding: 12px 12px 12px 14px; min-height: 0; width: 356px; max-width: 92vw; gap: 10px; align-items: center; }
+[data-testid="stToast"] > div:first-child { align-items: center; }
+[data-testid="stToast"] span:has(> [data-testid="stToastDynamicIcon"]) { margin: 0; }
+[data-testid="stToast"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+[data-testid="stToast"] [data-testid="stToastText"] p { color: #0d0d0d; font-size: 13.5px; font-weight: 500; line-height: 1.5; margin: 0; }
+[data-testid="stToast"] [data-testid="stToastDynamicIcon"] { color: #0d0d0d; font-size: 18px; font-variation-settings: 'FILL' 0, 'wght' 400; }
+[data-testid="stToast"] button { color: #b4b4b4; align-self: center; margin: 0; }
+[data-testid="stToast"] button:hover { color: #0d0d0d; background: transparent; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] button p { font-size: 15px; }
 :is(.st-key-excel_stage_sel, .st-key-ocr_stage_sel) [data-testid="stButtonGroup"] [data-testid="stIconMaterial"] { font-size: 20px; }
 :is(.st-key-excel_chay, .st-key-ocr_chay) button { min-height: 40px; padding: 8px 22px; font-weight: 500; }
@@ -640,7 +666,7 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
 if not config.DIA_BAN and nav.title not in ('Hỏi đáp', 'Đổi tên theo mã GCN'):      # trang Đổi tên làm trên thư mục bất kỳ, không cần địa bàn
     st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
             '`<tinh>/<phuong>/dot/<mã phiên>/` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
-            'Chọn địa bàn ở thanh bên (bấm **»** ở mép trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
+            'Chọn địa bàn ở thanh bên (bấm biểu tượng thanh bên ở góc trên bên trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
             '(Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
     st.stop()
 
