@@ -1,6 +1,8 @@
 """ui/core/ra_soat.py (điều hướng theo ID, nhãn mức cảnh báo, thay đổi, khóa widget) và phần đọc JSON hồ sơ của ui/core/images.py."""
 
 import json
+import re
+import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -159,7 +161,8 @@ def test_chuan_loai_dat():
 def test_doc_ngay_o_chu_dan_duoc_moi_nam():
     """Ô D / J là ô chữ (02/11/2026): dán / gõ nhiều dạng, mọi năm 1800–2100; sai thì ValueError có câu báo, không đoán."""
     import pytest
-    for s in ('02/11/1935', '2/11/1935', '02-11-1935', '02.11.1935', '02 11 1935', '02111935', '1935-11-02', ' 02/11/1935 '):
+    for s in ('02/11/1935', '2/11/1935', '02-11-1935', '02.11.1935', '02 11 1935', '02111935', '1935-11-02', ' 02/11/1935 ',
+              '1935/11/02', '1935-11-02 00:00:00', '1935-11-02T00:00', 'ngày 2 tháng 11 năm 1935', 'Ngày 02 tháng 11 năm 1935'):
         assert ra_soat.doc_ngay(s) == date(1935, 11, 2), s
     assert ra_soat.doc_ngay('') is None and ra_soat.doc_ngay(None) is None
     assert ra_soat.doc_ngay('01/01/1900') == date(1900, 1, 1)                 # date_input cũ không chọn được năm xa
@@ -175,7 +178,88 @@ def test_doc_ngay_j_nhan_nam_sinh():
     with pytest.raises(ValueError, match='năm sinh'):
         ra_soat.doc_ngay('19', nam=True)
     assert ra_soat.gia_tri_widget('J', '1974') == '1974' and ra_soat.gia_tri_widget('J', date(1974, 11, 2)) == '02/11/1974'
-    assert ra_soat.gia_tri_widget('J', 'abc') == ''
+    assert ra_soat.gia_tri_widget('J', 'abc') == 'abc' and ra_soat.gia_tri_widget('D', 'abc') == ''      # J giữ chữ gõ tự do (10/11/2026)
+
+
+def test_ngay_sinh_go_tu_do_khong_bao_gio_bao_loi():
+    """Ô J gõ / dán tự do (10/11/2026, người dùng yêu cầu): ngày viết kiểu nào cũng thành date, năm trơn giữ năm, chữ khác giữ nguyên như
+    gõ (NFC) — không ValueError; chữ như lúc hiện thì trả đúng giá trị cũ (không thành "sửa")."""
+    import unicodedata
+    f = ra_soat.ngay_sinh_tu_o
+    for s in ('15/3/1965', '15-03-1965', '15.3.1965', '15 03 1965', '15031965', '1965-03-15', 'ngày 15 tháng 3 năm 1965', ' 15/03/1965 '):
+        assert f(s, None) == date(1965, 3, 15), s
+    assert f('1965', None) == '1965' and f('', date(1965, 3, 15)) is None and f(None, '1965') is None
+    for s in ('khoảng 1960', '03/1965', '31/02/1980', '15/3/65'):
+        assert f(s, None) == s, s
+    assert f(unicodedata.normalize('NFD', 'khoảng 1960'), None) == 'khoảng 1960'
+    cu = date(1974, 11, 2)
+    assert f('02/11/1974', cu) is cu and f('1965', '1965') == '1965' and f('abc', 'abc') == 'abc'
+    # → không có thay đổi khi người kiểm không động vào ô
+    assert ra_soat.tinh_thay_doi(_row('A#1', J='abc'), {'J': f(ra_soat.gia_tri_widget('J', 'abc'), 'abc')}, review.STATUS_CHUA, '') == {}
+
+
+NODE = shutil.which('node')
+# Khung chạy DAN_NGAY_JS dưới node với DOM giả. eval ở đây chỉ chạy hằng số tĩnh của chính kho mã (ra_soat.DAN_NGAY_JS — đúng đoạn
+# script trang chèn vào trình duyệt), không có dữ liệu ngoài.
+KHUNG_NODE = r"""
+const {src, vao} = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+let nghe = null;
+global.window = {};
+global.document = {addEventListener(t, f) { if (t === 'paste') nghe = f; }};
+class HTMLInputElement { get value() { return this._v; } set value(v) { this._v = v; } }
+global.HTMLInputElement = HTMLInputElement;
+eval(src);
+const dan = (nhan, cu, a, b, chu) => {
+  const t = new HTMLInputElement(); t._v = cu; t.tagName = 'INPUT'; t.selectionStart = a; t.selectionEnd = b; let su_kien = 0, chan = false;
+  t.closest = s => s.includes('st-key-rs_khung_form') ? {} : {querySelector() { return {textContent: nhan}; }};
+  t.dispatchEvent = e => { su_kien += e.type === 'input' && e.bubbles ? 1 : 0; };
+  nghe({target: t, clipboardData: {getData() { return chu; }}, preventDefault() { chan = true; }});
+  return [t._v, chan, su_kien];
+};
+console.log(JSON.stringify({chuan: vao.chuan.map(s => window.__gtddChuanNgay(s)), dan: vao.dan.map(x => dan(...x))}));
+"""
+
+
+def test_dan_ngay_js_khop_doc_ngay_va_chi_doi_o_j(tmp_path):
+    """DAN_NGAY_JS (dán vào ô J → tự định dạng ngay trên trình duyệt): hàm chuan nhận đúng các cách viết của doc_ngay (ngày không có thật,
+    năm trơn, chữ khác → để nguyên, trình duyệt dán như thường); chỉ ô có nhãn "J · …" trong khung form; chữ dán ghép vào vùng chọn rồi
+    mới xét cả ô; đổi giá trị bằng setter gốc + sự kiện input (React của Streamlit mới nhận). Không có node thì bỏ qua."""
+    import subprocess
+
+    import pytest
+    js = ra_soat.DAN_NGAY_JS
+    assert js.startswith('<script>') and js.endswith('</script>') and 'window.__gtddDanNgay' in js and "'paste'" in js
+    assert 'st-key-rs_khung_form' in js and '/^J ·/' in js and "new Event('input',{bubbles:true})" in js
+    assert not re.search(r'<[/\w!]', js[len('<script>'):-len('</script>')])            # luật DOMPurify: dấu nhỏ hơn liền chữ là mất cả thẻ
+    if not NODE:
+        pytest.skip('không có node')
+    mau = ['15/3/1965', '15-03-1965', '15.3.1965', '15 03 1965', '15031965', '1965-03-15', '1965/3/15', '1965-03-15 00:00:00',
+           'ngày 15 tháng 3 năm 1965', 'Ngày 15 Tháng 03 Năm 1965', '  15/03/1965\t', '31/02/1980', '29/02/2023', '29/02/2024', '1965',
+           '15/3/65', 'abc', '', '01/01/1799', '31/12/2100', '01/01/2101', '00/01/1990', '15/13/1990']
+    dan = [['J · Ngày sinh 🟨', '', 0, 0, '1965-03-15'],          # ô trống: dán ngày ISO → đổi
+           ['J · Ngày sinh', '99/99/9999', 0, 10, '15.3.1965'],   # dán đè cả ô đang chọn
+           ['J · Ngày sinh', '15/03/', 6, 6, '1965'],             # dán nốt phần năm vào cuối
+           ['J · Ngày sinh', '', 0, 0, 'khoảng 1960'],            # không phải ngày: để trình duyệt dán như thường
+           ['J · Ngày sinh', '', 0, 0, '1965'],                   # năm trơn: để nguyên
+           ['D · Ngày cấp GCN', '', 0, 0, '1965-03-15'],          # ô khác: không đụng
+           ['AJ · Loại đất 3', '', 0, 0, '1965-03-15']]
+    (tmp_path / 'khung.js').write_text(KHUNG_NODE, encoding='utf-8')         # qua file: tham số dòng lệnh Windows làm hỏng dấu " và chữ có dấu
+    (tmp_path / 'vao.json').write_text(json.dumps({'src': js[len('<script>'):-len('</script>')], 'vao': {'chuan': mau, 'dan': dan}}),
+                                       encoding='utf-8')
+    chay = subprocess.run([NODE, str(tmp_path / 'khung.js'), str(tmp_path / 'vao.json')], capture_output=True, text=True, encoding='utf-8')
+    assert chay.returncode == 0, chay.stderr
+    kq = json.loads(chay.stdout)
+
+    def py(s):
+        try:
+            d = ra_soat.doc_ngay(s)
+        except ValueError:
+            return None
+        return d.strftime('%d/%m/%Y') if d else None
+    assert kq['chuan'] == [py(s) for s in mau], list(zip(mau, kq['chuan'], [py(s) for s in mau]))
+    assert kq['chuan'][:4] == ['15/03/1965'] * 4 and kq['chuan'][mau.index('29/02/2024')] == '29/02/2024'
+    assert kq['dan'] == [['15/03/1965', True, 1], ['15/03/1965', True, 1], ['15/03/1965', True, 1], ['', False, 0], ['', False, 0],
+                         ['', False, 0], ['', False, 0]]
 
 
 def test_o_lich_ngay_giu_nam_va_chu_cu():

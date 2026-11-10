@@ -320,8 +320,8 @@ row = view[idx]
 # ---- thanh trạng thái (tiến độ cả bảng) + vấn đề Bước 4 phát hiện: trải ngang phía trên để cột form bên dưới thoáng
 f1.markdown(ra_soat.thanh_trang_thai(rows, so_nen.cau_trang_thai(so_nen.bo().trang_thai(batch_id), so_nen.doc_tom_tat(batch_id))
                                      if SO_NEN else None), unsafe_allow_html=True)
-f1.html(ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi bên, bấm ô form → ảnh tới
-# vị trí (mã tĩnh, không dữ liệu); cao 0
+f1.html(ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS + ra_soat.DAN_NGAY_JS, unsafe_allow_javascript=True)     # kéo khe form | ảnh, nút ⇄ đổi
+# bên, bấm ô form → ảnh tới vị trí, dán ngày vào ô J → tự định dạng (mã tĩnh, không dữ liệu); cao 0
 # Chip gọn (thay hộp warning cao) để form + ảnh nằm trọn màn hình. 03/11/2026: một hàng, chip tràn mờ dần ở mép phải; bấm "▸ N vấn đề"
 # (<details>, không cần JS) mở hết, bấm lại thu — lề dưới bù margin-bottom −1rem của khối markdown (trước chip dính khung bên dưới)
 if row['_issues']:
@@ -452,7 +452,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
     with st.form(f'form_{row["_id"]}'):
         # Ô dữ liệu trước, trạng thái + nút Lưu cuối form (03/11/2026): làm từ trên xuống, xong ô cuối là tới nút; phím tắt vẫn dùng được
         vals = {}
-        lich, dau = {}, {}                       # ô ngày D / J: giá trị ô lịch, ngay_cho_lich(giá trị cũ) — tính khi Lưu
+        lich, dau = {}, {}                       # ô ngày D: giá trị ô lịch, ngay_cho_lich(giá trị cũ) — tính khi Lưu
         dem_ld = ra_soat.dem_loai_dat(rows)      # số lần mỗi mã loại đất đã có ở Z / AE / AJ của bảng: mã hay chọn lên đầu ô chọn
         goi_y_x = ra_soat.lua_chon_dia_chi(rows) # ô X: địa chỉ đã có trong bảng rồi địa chỉ theo thôn của địa bàn (07/11/2026)
         names = dict(review.DATA_COLUMNS)
@@ -468,13 +468,18 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
             for (w, rong), c in zip(o, cot):
                 label = f'{c} · {names[c]}' + (' 🟨' if c in row['_yellow'] else '')
                 v = ra_soat.gia_tri_widget(c, goc.get(c, ''))
-                if c in review.DATE_COLS:       # ô lịch (03/11/2026, người dùng yêu cầu; trước là ô chữ dd/mm/yyyy), năm 1800–2100. Năm sinh
-                    # trơn / chữ cũ không đọc được thành ngày: lịch trống, tooltip nhắc giá trị cũ, Lưu giữ nguyên (ô "Chỉ năm" bỏ cùng ngày)
+                if c == ra_soat.COT_NGAY_SINH:  # ô chữ gõ / dán tự do (10/11/2026, người dùng yêu cầu; 03–09/11 là ô lịch): ngày viết kiểu
+                    # nào cũng về dd/mm/yyyy (dán: DAN_NGAY_JS đổi ngay; gõ: khi Lưu), năm trơn giữ năm, chữ khác giữ nguyên — không báo lỗi
+                    vals[c] = w.text_input(label, value=v, key=wk(c), width=rong, placeholder='dd/mm/yyyy hoặc năm',
+                                           help='Gõ hoặc dán tự do. Ngày viết kiểu nào (15/3/1965, 15-03-1965, 15031965, 1965-03-15) cũng tự '
+                                                'thành 15/03/1965; chỉ có năm thì gõ năm (1965); chữ khác giữ nguyên như gõ.')
+                elif c in review.DATE_COLS:     # D: ô lịch (03/11/2026, người dùng yêu cầu; trước là ô chữ dd/mm/yyyy), năm 1800–2100. Chữ
+                    # cũ không đọc được thành ngày: lịch trống, tooltip nhắc giá trị cũ, Lưu giữ nguyên
                     dau[c] = ngay_dau, nam_dau, chu_cu = ra_soat.ngay_cho_lich(goc.get(c, ''))
                     lich[c] = w.date_input(label, value=ngay_dau, min_value=ra_soat.NGAY_MIN, max_value=ra_soat.NGAY_MAX,
                                            format='DD/MM/YYYY', key=wk(c),
-                                           help=(f'Năm sinh {nam_dau} (GCN chỉ ghi năm) — giữ nguyên khi Lưu, chọn ngày để thay' if nam_dau else
-                                                 f'Giá trị cũ không đọc được thành ngày: "{chu_cu}" — chọn ngày đúng' if chu_cu else None))
+                                           help=(f'Giá trị cũ không đọc được thành ngày: "{nam_dau or chu_cu}" — chọn ngày đúng'
+                                                 if nam_dau or chu_cu else None))
                     vals[c] = None
                 elif c in review.NUM_COLS:      # ô chữ, dấu chấm thập phân (03/11/2026, người dùng yêu cầu; number_input hiện "3,8" theo
                     vals[c] = w.text_input(label, value=v, key=wk(c), width=rong)   # ngôn ngữ trình duyệt) — đọc khi Lưu; không placeholder
@@ -514,8 +519,10 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                                           'hiện trên form (cùng hồ sơ, cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai '
                                           'cùng thửa, thửa thứ hai cùng người')
     if save or save_next or them:
-        for c in review.DATE_COLS & vals.keys():         # ô lịch chỉ cho ngày có thật — không còn câu "ô ngày sai" ở form này
+        for c in lich:                                   # ô lịch (D) chỉ cho ngày có thật — không còn câu "ô ngày sai" ở form này
             vals[c] = ra_soat.ngay_tu_lich(lich[c], dau[c])
+        if ra_soat.COT_NGAY_SINH in vals:                # ô J gõ tự do: ngày → date, năm → năm, chữ khác giữ nguyên
+            vals[ra_soat.COT_NGAY_SINH] = ra_soat.ngay_sinh_tu_o(vals[ra_soat.COT_NGAY_SINH], goc.get(ra_soat.COT_NGAY_SINH))
         loi_so = []
         for c in sorted(review.NUM_COLS & vals.keys()):
             try:
