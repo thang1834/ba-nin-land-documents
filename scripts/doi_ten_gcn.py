@@ -1,6 +1,6 @@
 """Đổi tên PDF hồ sơ quét theo mã GCN — THÍ ĐIỂM (10/11/2026; trang ui/views/11_doi_ten_gcn.py, chưa nối vào Bước 0 / Bước 4).
 
-Người dùng: hồ sơ quét về mang tên số thứ tự / tên sai ("061.pdf") → đặt lại theo số phát hành GCN ("CI116241-GCN.pdf"), có nhật ký.
+Người dùng: hồ sơ quét về mang tên số thứ tự / tên sai ("061.pdf") → đặt lại theo số phát hành GCN ("CI116241.pdf"), có nhật ký.
 Mỗi PDF nằm NGAY trong thư mục là một hồ sơ quét gộp (GCN + đơn + giấy tờ khác): không tách file, không vào thư mục con, không sửa nội
 dung.
 
@@ -13,18 +13,25 @@ RapidOCR), LLM tắt sẵn, chỉ bật để so sánh. Hai lớp chặn:
   1–2 s/ảnh; 6/6 ca thử đọc đúng, kể cả ca RapidOCR sai). Hai máy đọc trùng → chắc; khác → cần kiểm, ghi chú nêu mã LLM đọc.
 - tien_to_le: chữ đầu mã chỉ gặp MỘT lần trong thư mục trong khi chữ đầu khác gặp ≥ TIEN_TO_PHO_BIEN lần → cần kiểm (bắt "CL" giữa
   57 "CI" khi không có LLM).
-Đổi tên (doi_ten): os.rename trong cùng thư mục, KHÔNG ghi đè (đích đã có → bỏ qua, ghi lý do); mỗi file một dòng trong
-nhat_ky_doi_ten.xlsx ngay trong thư mục (tên cũ → tên mới, mã, nguồn mã, máy đọc gì) — nhật ký đang mở trong Excel thì không đổi file
-nào. Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime): mở lại trang không OCR lại."""
+Đổi tên (doi_ten): os.rename trong cùng thư mục, KHÔNG ghi đè (đích đã có → bỏ qua, ghi lý do); tên mới <Mã>.pdf, bật Nối -GCN vào tên
+thì <Mã>-GCN.pdf; MỖI LẦN bấm Đổi tên ghi một file nhật ký riêng nhat_ky_doi_ten_<ngày>_<giờ>.xlsx ngay trong thư mục (mỗi file một dòng:
+tên cũ → tên mới, mã, nguồn mã, máy đọc gì). Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime) kèm
+thời gian đọc: mở lại trang không OCR lại, cuối trang có nhật ký đọc mã (nhat_ky_doc). Đọc song song (doc_thu_muc song_song=k) bằng k tiến
+trình con; cau_hinh_may / goi_y_song_song cho trang gợi ý số luồng đọc theo CPU và RAM của máy."""
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
 import os
+import pickle
 import re
+import sys
 import tempfile
+import time
 from collections import Counter
+from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -35,12 +42,18 @@ import config
 from may_chu import goi_y_ma
 from quy_chu import ten_may
 
-TEN_NHAT_KY = 'nhat_ky_doi_ten.xlsx'
+TIEN_TO_NHAT_KY = 'nhat_ky_doi_ten'       # mỗi lần bấm Đổi tên một file <tiền tố>_<ngày>_<giờ>.xlsx trong thư mục
 SHEET = 'NHAT KY'
 COT = ['Thời điểm', 'Máy', 'Tên cũ', 'Tên mới', 'Mã GCN', 'Nguồn mã', 'Máy đọc', 'Kết quả']
 SO_TRANG_THU = 2                    # bìa GCN thường ở trang 1; người quét lật mặt trong trước thì ở trang 2
 CANH = 2800                         # cạnh dài ảnh trang dựng từ PDF: trang quét A3 mở đôi (bìa ở nửa phải) cần gấp đôi 1.400 px của bìa A4
 TIEN_TO_PHO_BIEN = 3
+RAM_MOI_TIEN_TRINH_GB = 0.6         # đo 10/11/2026: mỗi tiến trình đọc (RapidOCR + trang 2.800 px) đỉnh ~565 MB
+RAM_DU_TRU_GB = 1.5                 # chừa cho Windows, trình duyệt, giao diện khi tính số luồng đọc tối đa
+LUONG_CPU_MOI_LUONG_DOC = 2         # gợi ý: một luồng đọc cho mỗi 2 luồng CPU (= mỗi nhân thật), mỗi luồng đọc 1 luồng onnxruntime.
+# Đo 10/11/2026 trên Ryzen 9 5900HS (8 nhân / 16 luồng), 16–48 file, giây/file: 1 tiến trình (onnxruntime tự chọn luồng) 4,88;
+# 2 × 8 luồng 5,33; 4 × 4 5,46; 4 × 2 5,13; 8 × 2 4,94; 8 × 1 4,32 (nhanh nhất, +13 %); 16 × 1 4,72 — một tiến trình đã dùng gần hết CPU
+# nên song song chỉ lợi ít, và chỉ khi tổng số luồng onnxruntime không vượt số nhân thật.
 MA_RE = re.compile(r'([A-ZĐ]{1,2})\s*(\d{6}|\d{8})')
 _MA_TRONG_CAU_RE = re.compile(r'(?<![A-ZĐ0-9])([A-ZĐ]{1,2})\s?(\d{6}|\d{8})(?!\d)')     # mã trong câu trả lời của LLM: không cắt từ dãy 7 / 9 chữ số
 PROMPT_MA = ('Ảnh là số phát hành (số sê-ri) in trên bìa Giấy chứng nhận quyền sử dụng đất của Việt Nam: 1–2 chữ cái in hoa rồi 6 hoặc '
@@ -59,10 +72,10 @@ def chuan_ma(s):
     return f'{m[1]} {m[2]}' if m else ''
 
 
-def ten_theo_ma(ma):
-    """'CI 116241' → 'CI116241-GCN.pdf' (người dùng chốt 10/11/2026: mã viết liền + "-GCN" — đúng cú pháp <Mã>-GCN.pdf của
-    ocr/ingest.NAME_RE nên Bước 4 nhận được)."""
-    return ma.replace(' ', '') + '-GCN.pdf'
+def ten_theo_ma(ma, gcn=False):
+    """'CI 116241' → 'CI116241.pdf'; gcn=True (công tắc Nối -GCN vào tên trên trang) → 'CI116241-GCN.pdf' — đúng cú pháp <Mã>-GCN.pdf
+    của ocr/ingest.NAME_RE. Người dùng chốt 10/11/2026 sau khi thử: mặc định KHÔNG nối, ai muốn thì bật."""
+    return ma.replace(' ', '') + ('-GCN.pdf' if gcn else '.pdf')
 
 
 def ds_pdf(thu_muc):
@@ -176,32 +189,159 @@ def doi_chieu_llm(anh, transcribe=None):
     return f'{m[1]} {m[2]}' if m else ''
 
 
-def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None):
+def cau_hinh_may():
+    """Cấu hình máy cho gợi ý đọc song song: {'cpu': tên CPU | '', 'luong': số luồng CPU (os.cpu_count), 'ram_gb': RAM tổng | None,
+    'ram_trong_gb': RAM đang trống | None}. Windows: tên CPU từ registry, RAM từ GlobalMemoryStatusEx (không cần psutil)."""
+    ten, tong, trong = '', None, None
+    if sys.platform == 'win32':
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as khoa:
+                ten = ' '.join(str(winreg.QueryValueEx(khoa, 'ProcessorNameString')[0]).split())
+        except OSError:
+            pass
+        try:
+            import ctypes
+
+            class BoNho(ctypes.Structure):
+                _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + [
+                    (t, ctypes.c_ulonglong) for t in ('ullTotalPhys', 'ullAvailPhys', 'ullTotalPageFile', 'ullAvailPageFile',
+                                                     'ullTotalVirtual', 'ullAvailVirtual', 'ullAvailExtendedVirtual')]
+            bn = BoNho()
+            bn.dwLength = ctypes.sizeof(bn)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(bn)):
+                tong, trong = bn.ullTotalPhys / 2**30, bn.ullAvailPhys / 2**30
+        except (OSError, AttributeError):
+            pass
+    else:
+        try:
+            trang = os.sysconf('SC_PAGE_SIZE')
+            tong, trong = os.sysconf('SC_PHYS_PAGES') * trang / 2**30, os.sysconf('SC_AVPHYS_PAGES') * trang / 2**30
+        except (ValueError, OSError, AttributeError):
+            pass
+    return {'cpu': ten, 'luong': os.cpu_count() or 1, 'ram_gb': tong and round(tong, 1), 'ram_trong_gb': trong and round(trong, 1)}
+
+
+def goi_y_song_song(may, so_file=None):
+    """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: mỗi luồng đọc ít nhất một luồng CPU và
+    RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt); không quá số file phải đọc.
+    Gợi ý: một luồng đọc cho mỗi LUONG_CPU_MOI_LUONG_DOC luồng CPU (xem số đo ở đầu file), không vượt mức tối đa."""
+    toi_da = max(1, may['luong'])
+    if may.get('ram_trong_gb') is not None:
+        toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / RAM_MOI_TIEN_TRINH_GB)))
+    if so_file is not None:
+        toi_da = max(1, min(toi_da, so_file))
+    return max(1, min(toi_da, may['luong'] // LUONG_CPU_MOI_LUONG_DOC)), toi_da
+
+
+_LUONG_TIEN_TRINH = None            # số luồng onnxruntime của tiến trình con đọc song song (đặt trong _khoi_dong_tien_trinh)
+
+
+@contextlib.contextmanager
+def _khong_nap_lai_module_chinh():
+    """Tiến trình con kiểu spawn (Windows) nạp lại module __main__ của tiến trình cha theo __file__ / __spec__ — dưới Streamlit __main__
+    là ui/app.py, tức MỖI tiến trình con chạy lại cả ứng dụng (thấy ở log 10/11/2026: hàng trăm dòng "missing ScriptRunContext"). Hàm
+    đọc mã nằm trong module này nên tiến trình con không cần __main__ của cha: giấu __file__ / __spec__ trong lúc tạo tiến trình con."""
+    chinh = sys.modules.get('__main__')
+    if chinh is None:
+        yield
+        return
+    cu = {k: chinh.__dict__[k] for k in ('__file__', '__spec__') if k in chinh.__dict__}
+    chinh.__dict__.pop('__file__', None)
+    chinh.__dict__['__spec__'] = None
+    try:
+        yield
+    finally:
+        chinh.__dict__.pop('__spec__', None)
+        chinh.__dict__.update(cu)
+
+
+def _khoi_dong_tien_trinh(luong):
+    global _LUONG_TIEN_TRINH
+    _LUONG_TIEN_TRINH = luong
+
+
+def _doc_trong_tien_trinh(duong_dan):
+    """Chạy trong tiến trình con: đọc mã một PDF → (kết quả doc_ma_pdf, số giây)."""
+    t0 = time.perf_counter()
+    kq = doc_ma_pdf(Path(duong_dan), _LUONG_TIEN_TRINH)
+    return kq, time.perf_counter() - t0
+
+
+def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, sau=None, song_song=1, thong_ke=None):
     """Đọc mã các PDF chưa có trong bộ nhớ (hoặc đã đổi cỡ / mtime); llm=True: hỏi thêm LLM cho mục có ảnh cắt dòng mã mà chưa hỏi. Ghi
-    bộ nhớ sau TỪNG file (ngắt giữa chừng không mất phần đã đọc); tien_do(i, n, tên) gọi trước mỗi file phải làm. LLM không trả lời
-    một lần → ngừng hỏi LLM cho phần còn lại (không chờ thử lại từng file). → (bộ nhớ, số file LLM không trả lời)."""
+    bộ nhớ sau TỪNG file (ngắt giữa chừng không mất phần đã đọc), kèm thời gian cho nhật ký đọc mã: 'giay' (riêng file đó, RapidOCR),
+    'giay_llm' (LLM), 'giay_thuc' (thời gian thực trôi qua tính cho file đó — đọc song song thì nhỏ hơn 'giay'), 'luc' (giờ đọc);
+    tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
+    hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
+    trình nên luồng trong một tiến trình không chạy song song được), mỗi tiến trình (số nhân thật ÷ song_song) luồng onnxruntime, ít
+    nhất 1; tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. → (bộ nhớ, số file LLM
+    không trả lời)."""
     thu_muc = Path(thu_muc)
     tep = ds_pdf(thu_muc)
     kho = {t: m for t, m in doc_kho_nho(thu_muc).items() if (thu_muc / t).is_file()}
     can = [p for p in tep if not _con_dung(p, kho.get(p.name)) or (llm and kho[p.name].get('khung') and kho[p.name].get('llm') is None)]
-    llm_hong = 0
-    for i, p in enumerate(can):
-        if tien_do:
-            tien_do(i, len(can), p.name)
-        muc = kho.get(p.name)
-        if not _con_dung(p, muc):
-            kq = doc_ma_pdf(p, luong)
-            muc = {'dau': _dau(p), **{k: kq[k] for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien', 'phieu', 'trang')},
-                   'khung': bool(kq['khung']), 'anh': base64.b64encode(kq['anh']).decode('ascii'), 'llm': None}
+    dem = {'llm_hong': 0, 'xong': 0, 'moc': time.perf_counter()}
+
+    def muc_moi(p, kq, giay):
+        return {'dau': _dau(p), **{k: kq[k] for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien', 'phieu', 'trang')},
+                'khung': bool(kq['khung']), 'anh': base64.b64encode(kq['anh']).decode('ascii'), 'llm': None,
+                'giay': round(giay, 1), 'luc': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+
+    def xong(p, muc):
+        """Một file xong phần RapidOCR: hỏi LLM (nếu bật), cộng thời gian thực, ghi bộ nhớ, gọi lại trang."""
         if llm and muc['khung'] and muc['llm'] is None:
-            if llm_hong:
-                llm_hong += 1
+            if dem['llm_hong']:
+                dem['llm_hong'] += 1
             else:
+                t0 = time.perf_counter()
                 muc['llm'] = doi_chieu_llm(base64.b64decode(muc['anh']), transcribe)
-                llm_hong += muc['llm'] is None
+                muc['giay_llm'] = round(time.perf_counter() - t0, 1)
+                dem['llm_hong'] += muc['llm'] is None
+        luc = time.perf_counter()
+        muc['giay_thuc'] = round(muc.get('giay_thuc', 0) + luc - dem['moc'], 1)
+        dem['moc'] = luc
         kho[p.name] = muc
         _luu_kho_nho(thu_muc, kho)
-    return kho, llm_hong
+        if sau:
+            sau(dem['xong'], len(can), p.name, muc)
+        dem['xong'] += 1
+
+    phai_doc = [p for p in can if not _con_dung(p, kho.get(p.name))]
+    k = max(1, min(int(song_song or 1), len(phai_doc)))
+    da_xong, hong = set(), False
+    if k > 1:
+        try:
+            pool = ProcessPoolExecutor(max_workers=k, initializer=_khoi_dong_tien_trinh,
+                                       initargs=(luong or max(1, (os.cpu_count() or 1) // 2 // k),))      # tổng luồng ≤ số nhân thật
+        except (OSError, ValueError):
+            pool, hong = None, True
+        if pool is not None:
+            try:
+                with _khong_nap_lai_module_chinh():      # tiến trình con được tạo dần trong các lần submit đầu
+                    viec = {pool.submit(_doc_trong_tien_trinh, str(p)): p for p in phai_doc}
+                for f in as_completed(viec):
+                    kq, giay = f.result()
+                    xong(viec[f], muc_moi(viec[f], kq, giay))
+                    da_xong.add(viec[f].name)
+            except (BrokenExecutor, OSError, ImportError, pickle.PicklingError):
+                hong = True                              # tiến trình con không chạy được: phần còn lại đọc lần lượt bên dưới
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+    for p in can:
+        if p.name in da_xong:
+            continue
+        if tien_do:
+            tien_do(dem['xong'], len(can), p.name)
+        muc = kho.get(p.name)
+        if not _con_dung(p, muc):
+            t0 = time.perf_counter()
+            kq = doc_ma_pdf(p, luong)
+            muc = muc_moi(p, kq, time.perf_counter() - t0)
+        xong(p, muc)
+    if thong_ke is not None:
+        thong_ke.update(song_song=k, song_song_hong=hong)
+    return kho, dem['llm_hong']
 
 
 # ---------------------------------------------------------------- kế hoạch đổi tên
@@ -231,10 +371,16 @@ def _de_xuat(kho):
     return {t: tuple(v[:4]) for t, v in ra.items()}
 
 
-def ke_hoach(thu_muc, kho, sua=None):
+def _ghi_chu(ly_do, muc):
+    """Câu lý do cần kiểm / không ra mã; 'llm_khac' kèm mã LLM đọc."""
+    return TEN_LY_DO.get(ly_do, '') + (f': {muc.get("llm")}' if ly_do == 'llm_khac' else '')
+
+
+def ke_hoach(thu_muc, kho, sua=None, gcn=False):
     """Mỗi PDF một dòng {'ten', 'ma_may' (đề xuất), 'ma' (đang dùng), 'ten_moi', 'tinh_trang' (khóa TEN_TINH_TRANG), 'ghi_chu', 'doi',
     'nguon', 'may_doc', 'anh' (base64 JPEG | '')}. sua: {tên: {'ma': chữ người gõ, 'doi': bool ô tick}} từ bảng trên trang — gõ mã
-    khác đề xuất = Sửa tay; sửa mã ở dòng chưa tick sẵn thì coi là đồng ý đổi. Mặc định chỉ dòng Chắc được tick."""
+    khác đề xuất = Sửa tay; sửa mã ở dòng chưa tick sẵn thì coi là đồng ý đổi. Mặc định chỉ dòng Chắc được tick. gcn: tên mới có đuôi
+    "-GCN" (ten_theo_ma) — Đã đúng tên / Trùng tên mới tính theo kiểu tên đang chọn."""
     thu_muc = Path(thu_muc)
     de_xuat = _de_xuat(kho)
     dong = []
@@ -247,15 +393,15 @@ def ke_hoach(thu_muc, kho, sua=None):
             continue
         ma, kiem, ly_do, d['may_doc'] = de_xuat[ten]
         d.update(ma_may=ma, ma=ma, anh=muc.get('anh') or '', tinh_trang='khong_ma' if not ma else 'can_kiem' if kiem else 'chac',
-                 ghi_chu=(TEN_LY_DO.get(ly_do, '') + (f': {muc.get("llm")}' if ly_do == 'llm_khac' else '')) if kiem else '')
-        tick_san = bool(ma) and not kiem and ten_theo_ma(ma) != ten           # dòng Chắc (chưa đúng tên) được tick sẵn trên bảng
+                 ghi_chu=_ghi_chu(ly_do, muc) if kiem else '')
+        tick_san = bool(ma) and not kiem and ten_theo_ma(ma, gcn) != ten      # dòng Chắc (chưa đúng tên) được tick sẵn trên bảng
         go = config.nfc(s['ma']) if 'ma' in s else ma
         da_sua = go.replace(' ', '').upper() != ma.replace(' ', '')
         if da_sua:
             d.update(ma=chuan_ma(go), nguon='Sửa tay', tinh_trang='sua_tay' if chuan_ma(go) else 'ma_sai' if go else 'khong_ma',
                      ghi_chu='' if chuan_ma(go) or not go else 'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 116241')
         if d['ma']:
-            d['ten_moi'] = ten_theo_ma(d['ma'])
+            d['ten_moi'] = ten_theo_ma(d['ma'], gcn)
             if d['ten_moi'] == ten:
                 d.update(tinh_trang='da_dung', ghi_chu='')
         d['doi'] = True if da_sua and not tick_san else bool(s.get('doi', tick_san))
@@ -274,90 +420,154 @@ def ke_hoach(thu_muc, kho, sua=None):
     return dong
 
 
+# ---------------------------------------------------------------- nhật ký đọc mã (hiện ở cuối trang, lấy từ bộ nhớ)
+def thoi_gian(giay):
+    """Số giây → '42 giây' / '5 phút 10 giây' / '1 giờ 3 phút'."""
+    g = int(round(giay))
+    if g < 60:
+        return f'{g} giây'
+    if g < 3600:
+        return f'{g // 60} phút {g % 60} giây'
+    return f'{g // 3600} giờ {g % 3600 // 60} phút'
+
+
+def dong_doc(ten, muc, ket_qua=None):
+    """Một dòng nhật ký đọc mã của một file: mã RapidOCR đọc, kết quả, số phiếu / điểm, trang ra mã, mã model OCR đọc, số giây (RapidOCR
+    + model), giờ đọc. ket_qua None → theo riêng RapidOCR (bảng chạy trực tiếp lúc đang đọc, chưa xét cả lô)."""
+    ma = muc.get('ma') or ''
+    p = (muc.get('phieu') or {}).get(ma) or {}
+    if ket_qua is None:
+        ly = _ghi_chu(muc.get('ly_do') or '', muc)
+        ket_qua = ('Cần kiểm' if muc.get('can_kiem') else 'Chắc') if ma else 'Chưa có mã'
+        ket_qua += f': {ly}' if ly and (muc.get('can_kiem') or not ma) else ''
+    giay = muc.get('giay')
+    return {'Tên file': ten, 'Mã máy đọc': ma, 'Kết quả': ket_qua, 'Phiếu': p.get('phieu') if ma else None, 'Điểm': p.get('diem') if ma else None,
+            'Trang': muc.get('trang'), 'Model OCR đọc': muc.get('llm') or '',
+            'Giây': None if giay is None else round(giay + (muc.get('giay_llm') or 0), 1), 'Đọc lúc': muc.get('luc') or ''}
+
+
+def nhat_ky_doc(thu_muc, kho):
+    """Nhật ký đọc mã các PDF đang có trong thư mục, lấy từ bộ nhớ (còn nguyên sau F5 và sau khi đổi tên) → (tóm tắt, dòng từng file).
+    Tóm tắt: 'tep' (số PDF), 'da_doc', 'ra_ma' / 'khong_ma' (RapidOCR có đọc ra mã không), 'chac' / 'can_kiem' (sau khi so model OCR và
+    xét tiền tố lẻ; file đã đổi tên theo mã đã duyệt tính là chắc), 'giay' (tổng thời gian các file có số đo), 'co_giay' (số file có
+    số đo — file đọc trước khi có nhật ký thì không có)."""
+    thu_muc = Path(thu_muc)
+    de, tt, dong = _de_xuat(kho), Counter(), []
+    for p in ds_pdf(thu_muc):
+        tt['tep'] += 1
+        muc = kho.get(p.name)
+        if not _con_dung(p, muc):
+            continue
+        ma, kiem, ly_do, _ = de[p.name]
+        tt['da_doc'] += 1
+        tt['ra_ma' if muc.get('ma') else 'khong_ma'] += 1
+        if ma:
+            tt['can_kiem' if kiem else 'chac'] += 1
+        if muc.get('giay') is not None:
+            tt['co_giay'] += 1
+            tt['giay'] += muc.get('giay_thuc', muc['giay'] + (muc.get('giay_llm') or 0))      # thời gian thực (đọc song song: nhỏ hơn tổng từng file)
+        if muc.get('chot'):
+            ket_qua = f'Đã đổi tên theo mã {muc["chot"]}'
+        elif ma:
+            ket_qua = f'Cần kiểm: {_ghi_chu(ly_do, muc)}' if kiem else 'Chắc'
+        else:
+            ket_qua = 'Chưa có mã' + (f': {_ghi_chu(muc.get("ly_do") or "", muc)}' if muc.get('ly_do') else '')
+        dong.append(dong_doc(p.name, muc, ket_qua))
+    return {k: tt[k] for k in ('tep', 'da_doc', 'ra_ma', 'khong_ma', 'chac', 'can_kiem', 'giay', 'co_giay')}, dong
+
+
 # ---------------------------------------------------------------- nhật ký + đổi tên
-def doc_nhat_ky(thu_muc):
-    """Dòng nhật ký (dict theo COT, mới nhất trước); chưa có file → []; file hỏng / không đúng mẫu → ValueError."""
-    f = Path(thu_muc) / TEN_NHAT_KY
-    if not f.exists():
-        return []
+def ds_nhat_ky(thu_muc):
+    """Các file nhật ký đổi tên trong thư mục, mới nhất trước. Mỗi lần bấm Đổi tên ghi MỘT file riêng
+    nhat_ky_doi_ten_<YYYYMMDD>_<HHMMSS>.xlsx (người dùng chốt 10/11/2026 sau khi thử); bản thí điểm đầu ghi nối vào một file
+    nhat_ky_doi_ten.xlsx — vẫn đọc, xếp cuối."""
+    ds = [f for f in Path(thu_muc).iterdir() if f.is_file() and f.suffix.lower() == '.xlsx' and f.name.lower().startswith(TIEN_TO_NHAT_KY)]
+    return sorted(ds, key=lambda f: f.name.lower(), reverse=True)
+
+
+def _doc_mot_nhat_ky(f):
+    """Dòng của một file nhật ký (dict theo COT, đúng thứ tự ghi); file hỏng / đang ghi dở / không đúng mẫu → None."""
     try:
         wb = openpyxl.load_workbook(f, read_only=True, data_only=True)
-    except Exception as e:
-        raise ValueError(f'{TEN_NHAT_KY} hỏng hoặc không phải file Excel — đổi tên file này để trang tạo nhật ký mới') from e
+    except Exception:                                    # zip hỏng, không phải Excel, đang bị chương trình khác khóa
+        return None
     try:
         if SHEET not in wb.sheetnames:
-            raise ValueError(f'{TEN_NHAT_KY} không có sheet "{SHEET}" — đổi tên file này để trang tạo nhật ký mới')
+            return None
         hang = wb[SHEET].iter_rows(values_only=True)
         dau = [config.nfc(c) for c in next(hang, ())]
-        ra = [{c: config.nfc(r[dau.index(c)]) if c in dau and dau.index(c) < len(r) else '' for c in COT}
-              for r in hang if r and any(v not in (None, '') for v in r)]
+        return [{c: config.nfc(r[dau.index(c)]) if c in dau and dau.index(c) < len(r) else '' for c in COT}
+                for r in hang if r and any(v not in (None, '') for v in r)]
     finally:
         wb.close()
-    return ra[::-1]
 
 
-def _ghi_nhat_ky(thu_muc, dong):
-    f = Path(thu_muc) / TEN_NHAT_KY
-    if f.exists():
-        wb = openpyxl.load_workbook(f)
-        ws = wb[SHEET]
-    else:
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = SHEET
-        ws.append(COT)
-        for c in ws[1]:
-            c.font = Font(bold=True)
-            c.fill = PatternFill('solid', fgColor='DDEBF7')
-        for chu_cot, rong in zip('ABCDEFGH', (20, 14, 28, 28, 14, 12, 52, 40)):
-            ws.column_dimensions[chu_cot].width = rong
-        ws.freeze_panes = 'A2'
+def doc_nhat_ky(thu_muc):
+    """Dòng nhật ký của mọi lần đổi tên trong thư mục (dict theo COT + 'File nhật ký'), mới nhất trước; file không đọc được thì bỏ qua."""
+    ra = []
+    for f in ds_nhat_ky(thu_muc):
+        for d in (_doc_mot_nhat_ky(f) or [])[::-1]:
+            ra.append({**d, 'File nhật ký': f.name})
+    return ra
+
+
+def _luu_nhat_ky(tam, dong):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = SHEET
+    ws.append(COT)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+        c.fill = PatternFill('solid', fgColor='DDEBF7')
+    for chu_cot, rong in zip('ABCDEFGH', (20, 14, 28, 28, 14, 12, 52, 40)):
+        ws.column_dimensions[chu_cot].width = rong
+    ws.freeze_panes = 'A2'
     for d in dong:
         ws.append([d.get(c, '') for c in COT])
-    fd, tam = tempfile.mkstemp(dir=f.parent, prefix=f'{f.stem}.', suffix='.tmp')
-    os.close(fd)
-    try:
-        wb.save(tam)
-        os.replace(tam, f)
-    finally:
-        if os.path.exists(tam):
-            os.remove(tam)
+    wb.save(tam)
 
 
 def doi_ten(thu_muc, cac_dong):
-    """Đổi tên các dòng kế hoạch có 'doi' (os.rename trong cùng thư mục, không ghi đè), ghi mỗi dòng vào nhật ký và chuyển mục bộ nhớ
-    sang tên mới kèm 'chot' = mã đã dùng. → [(tên cũ, tên mới, lỗi | '')]. Nhật ký đang mở trong Excel / hỏng → PermissionError /
-    ValueError, CHƯA đổi file nào."""
+    """Đổi tên các dòng kế hoạch có 'doi' (os.rename trong cùng thư mục, không ghi đè), chuyển mục bộ nhớ sang tên mới kèm 'chot' = mã
+    đã dùng, và ghi MỘT file nhật ký riêng cho lần bấm này (mỗi dòng một file được đổi / không đổi được kèm lý do).
+    → ([(tên cũ, tên mới, lỗi | '')], tên file nhật ký | None khi không có dòng nào để đổi). Thư mục không ghi được → OSError, CHƯA đổi
+    file nào (file nhật ký tạm được tạo trước khi đổi)."""
     thu_muc = Path(thu_muc)
-    nk = thu_muc / TEN_NHAT_KY
-    if nk.exists():
-        doc_nhat_ky(thu_muc)                             # hỏng / sai mẫu → ValueError trước khi đổi
-        with open(nk, 'r+b'):                            # đang mở trong Excel → PermissionError trước khi đổi
-            pass
-    kho = doc_kho_nho(thu_muc)
-    luc, may, kq, nhat_ky = datetime.now().strftime('%Y-%m-%d %H:%M:%S'), ten_may(), [], []
-    for d in cac_dong:
-        if not d.get('doi') or d.get('tinh_trang') not in DOI_DUOC:
-            continue
-        nguon, dich = thu_muc / d['ten'], thu_muc / d['ten_moi']
-        loi = ''
-        if not nguon.is_file():
-            loi = 'không còn file này trong thư mục'
-        elif dich.exists() and not os.path.samefile(nguon, dich):
-            loi = 'thư mục đã có file cùng tên'
-        else:
-            try:
-                os.rename(nguon, dich)
-            except PermissionError:
-                loi = 'file đang mở ở chương trình khác'
-            except OSError:
-                loi = 'máy không cho đổi tên file'
-        if not loi and d['ten'] in kho:
-            kho[d['ten_moi']] = {**kho.pop(d['ten']), 'chot': d['ma']}       # nhớ mã đã duyệt: lần sau không đề xuất lại mã máy đọc
-        kq.append((d['ten'], d['ten_moi'], loi))
-        nhat_ky.append({'Thời điểm': luc, 'Máy': may, 'Tên cũ': d['ten'], 'Tên mới': d['ten_moi'], 'Mã GCN': d['ma'],
-                        'Nguồn mã': d['nguon'], 'Máy đọc': d['may_doc'], 'Kết quả': f'Không đổi: {loi}' if loi else 'Đã đổi'})
-    if nhat_ky:
+    viec = [d for d in cac_dong if d.get('doi') and d.get('tinh_trang') in DOI_DUOC]
+    if not viec:
+        return [], None
+    bay_gio = datetime.now()
+    fd, tam = tempfile.mkstemp(dir=thu_muc, prefix=TIEN_TO_NHAT_KY + '.', suffix='.tmp')
+    os.close(fd)
+    try:
+        kho = doc_kho_nho(thu_muc)
+        luc, may, kq, nhat_ky = bay_gio.strftime('%Y-%m-%d %H:%M:%S'), ten_may(), [], []
+        for d in viec:
+            nguon, dich = thu_muc / d['ten'], thu_muc / d['ten_moi']
+            loi = ''
+            if not nguon.is_file():
+                loi = 'không còn file này trong thư mục'
+            elif dich.exists() and not os.path.samefile(nguon, dich):
+                loi = 'thư mục đã có file cùng tên'
+            else:
+                try:
+                    os.rename(nguon, dich)
+                except PermissionError:
+                    loi = 'file đang mở ở chương trình khác'
+                except OSError:
+                    loi = 'máy không cho đổi tên file'
+            if not loi and d['ten'] in kho:
+                kho[d['ten_moi']] = {**kho.pop(d['ten']), 'chot': d['ma']}   # nhớ mã đã duyệt: lần sau không đề xuất lại mã máy đọc
+            kq.append((d['ten'], d['ten_moi'], loi))
+            nhat_ky.append({'Thời điểm': luc, 'Máy': may, 'Tên cũ': d['ten'], 'Tên mới': d['ten_moi'], 'Mã GCN': d['ma'],
+                            'Nguồn mã': d['nguon'], 'Máy đọc': d['may_doc'], 'Kết quả': f'Không đổi: {loi}' if loi else 'Đã đổi'})
         _luu_kho_nho(thu_muc, kho)
-        _ghi_nhat_ky(thu_muc, nhat_ky)
-    return kq
+        _luu_nhat_ky(tam, nhat_ky)
+        goc_ten, so = f'{TIEN_TO_NHAT_KY}_{bay_gio:%Y%m%d_%H%M%S}', 1
+        while (thu_muc / (ten_nk := f'{goc_ten}{"" if so == 1 else f"_{so}"}.xlsx')).exists():      # hai lần bấm trong cùng một giây
+            so += 1
+        os.replace(tam, thu_muc / ten_nk)
+    finally:
+        if os.path.exists(tam):
+            os.remove(tam)
+    return kq, ten_nk

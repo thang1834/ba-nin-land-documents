@@ -40,6 +40,7 @@ def m(dia_ban_tam, tmp_path, monkeypatch):
     monkeypatch.setattr(DT, 'doc_ma_pdf', doc)
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'chưa có khóa'))
+    monkeypatch.setattr(DT, 'goi_y_song_song', lambda may, so_file=None: (1, 1))       # không thanh trượt, không mở tiến trình con trong test
     paths = importlib.import_module('core.paths')
     monkeypatch.setattr(paths, 'chon_thu_muc', lambda *a, **k: pytest.fail('test không được mở hộp chọn thư mục thật'))
     import streamlit.env_util
@@ -150,21 +151,30 @@ def test_doc_ma_sua_ma_doi_ten_va_nhat_ky(m):
     assert any(c.value.startswith('5.pdf: Mã gồm 1–2 chữ cái') for c in at.caption)
     at.button(key='dt_doi').click()
     _run(at)
-    assert sorted(p.name for p in m.tm.iterdir() if p.is_file()) == ['3.pdf', '5.pdf', 'CI116198-GCN.pdf', 'CI116229-GCN.pdf', 'CI116230-GCN.pdf',
-                                                                     m.DT.TEN_NHAT_KY]
-    assert [s.value for s in at.success] == ['Đã đổi tên 3 file — xem Nhật ký đổi tên bên dưới.'] and not at.error
+    ten_nk = m.DT.ds_nhat_ky(m.tm)[0].name                                   # mỗi lần bấm Đổi tên một file nhật ký riêng
+    assert sorted(p.name for p in m.tm.iterdir() if p.is_file()) == ['3.pdf', '5.pdf', 'CI116198.pdf', 'CI116229.pdf', 'CI116230.pdf', ten_nk]
+    assert [s.value for s in at.success] == [f'Đã đổi tên 3 file — nhật ký của lần này: {ten_nk}.'] and not at.error
     nk = m.DT.doc_nhat_ky(m.tm)
-    assert {(r['Tên cũ'], r['Tên mới'], r['Nguồn mã']) for r in nk} == {('4.pdf', 'CI116198-GCN.pdf', 'Sửa tay'), ('1.pdf', 'CI116230-GCN.pdf', 'Máy đọc'),
-                                                                       ('2.pdf', 'CI116229-GCN.pdf', 'Máy đọc')}
-    assert any(e.label.startswith('Nhật ký đổi tên (3 dòng') for e in at.expander)
+    assert {(r['Tên cũ'], r['Tên mới'], r['Nguồn mã']) for r in nk} == {('4.pdf', 'CI116198.pdf', 'Sửa tay'), ('1.pdf', 'CI116230.pdf', 'Máy đọc'),
+                                                                       ('2.pdf', 'CI116229.pdf', 'Máy đọc')}
+    assert any(e.label == 'Nhật ký đổi tên (3 dòng, 1 lần đổi, mới nhất trước)' for e in at.expander)
+    bang_nk = next(d.value for d in at.dataframe if 'Tên cũ' in d.value.columns)
+    assert list(bang_nk.columns) == m.DT.COT + ['File nhật ký'] and set(bang_nk['File nhật ký']) == {ten_nk}
+    # nhật ký đọc mã: tóm tắt luôn hiện + bảng từng file (mã máy đọc, kết quả, phiếu, điểm, giây)
+    assert any(x.value.startswith('**Nhật ký đọc mã** — đã đọc **5/5** file · ra mã **4** (Chắc 4, Cần kiểm 0) · không ra mã **1** · tổng **')
+               for x in at.markdown)
+    assert any(e.label == 'Kết quả đọc từng file (5)' for e in at.expander)
+    bang_doc = next(d.value for d in at.dataframe if 'Mã máy đọc' in d.value.columns)
+    assert list(bang_doc.columns) == ['Tên file', 'Mã máy đọc', 'Kết quả', 'Phiếu', 'Điểm', 'Trang', 'Model OCR đọc', 'Giây', 'Đọc lúc']
+    assert dict(zip(bang_doc['Tên file'], bang_doc['Kết quả']))['CI116198.pdf'] == 'Đã đổi tên theo mã CI 116198'
     # bảng mới sau khi đổi: file đã đổi thành Đã đúng tên (không đọc lại), ô đã sửa của lần trước không còn
     bang = at.dataframe[0].value
-    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng'])) == {'5.pdf': 'Chưa có mã', '3.pdf': 'Chắc', 'CI116198-GCN.pdf': 'Đã đúng tên',
-                                                                  'CI116229-GCN.pdf': 'Đã đúng tên', 'CI116230-GCN.pdf': 'Đã đúng tên'}
+    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng'])) == {'5.pdf': 'Chưa có mã', '3.pdf': 'Chắc', 'CI116198.pdf': 'Đã đúng tên',
+                                                                  'CI116229.pdf': 'Đã đúng tên', 'CI116230.pdf': 'Đã đúng tên'}
     assert m.da_doc == list(MA) and at.button(key='dt_doi').label == 'Đổi tên 1 file' and not [b for b in at.button if b.key == 'dt_doc']
 
 
-def test_nhat_ky_dang_mo_bao_ro_va_khong_doi(m, monkeypatch):
+def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
     at = _run()
     at.text_input(key='dt_thu_muc').set_value(str(m.tm))
     _run(at)
@@ -173,5 +183,70 @@ def test_nhat_ky_dang_mo_bao_ro_va_khong_doi(m, monkeypatch):
     monkeypatch.setattr(m.DT, 'doi_ten', lambda tm, kh: (_ for _ in ()).throw(PermissionError(13, 'Permission denied')))
     at.button(key='dt_doi').click()
     _run(at)
-    assert [e.value for e in at.error] == [f'{m.DT.TEN_NHAT_KY} đang mở trong Excel — đóng file đó rồi bấm lại. Chưa file nào bị đổi tên.']
+    assert len(at.error) == 1 and at.error[0].value.startswith('Chưa đổi tên file nào — không ghi được vào thư mục này: ')
     assert (m.tm / '1.pdf').is_file()
+
+
+def test_cong_tac_noi_gcn_tat_san_va_ban_dong_goi_an_cot(m, monkeypatch):
+    """Tên mới mặc định <Mã>.pdf; bật Nối -GCN vào tên → <Mã>-GCN.pdf, file đã mang tên kiểu kia được đề xuất đổi (người dùng chốt
+    10/11/2026). Bản đóng gói (config.BAN_PHAT_HANH) không hiện cột Nguồn mã / Máy đọc — file nhật ký vẫn đủ cột."""
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    assert not at.toggle(key='dt_gcn').value and at.button(key='dt_doi').label == 'Đổi tên 3 file'
+    xem = next(d.value for d in at.dataframe if 'Tên mới' in d.value.columns)
+    assert list(xem['Tên mới']) == ['CI116230.pdf', 'CI116229.pdf', 'CI116228.pdf'] and 'Nguồn mã' in xem.columns
+    at.toggle(key='dt_gcn').set_value(True)
+    _run(at)
+    xem = next(d.value for d in at.dataframe if 'Tên mới' in d.value.columns)
+    assert list(xem['Tên mới']) == ['CI116230-GCN.pdf', 'CI116229-GCN.pdf', 'CI116228-GCN.pdf']
+    at.button(key='dt_doi').click()
+    _run(at)
+    assert [p.name for p in m.DT.ds_pdf(m.tm)] == ['4.pdf', '5.pdf', 'CI116228-GCN.pdf', 'CI116229-GCN.pdf', 'CI116230-GCN.pdf']
+    bang = at.dataframe[0].value
+    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng']))['CI116230-GCN.pdf'] == 'Đã đúng tên'
+    at.toggle(key='dt_gcn').set_value(False)                                 # tắt lại: ba file vừa đổi được đề xuất về <Mã>.pdf
+    _run(at)
+    assert at.button(key='dt_doi').label == 'Đổi tên 3 file'
+    monkeypatch.setattr(m.DT.config, 'BAN_PHAT_HANH', True)
+    _run(at)
+    bang_nk = next(d.value for d in at.dataframe if 'Tên cũ' in d.value.columns)
+    assert list(bang_nk.columns) == ['Thời điểm', 'Máy', 'Tên cũ', 'Tên mới', 'Mã GCN', 'Kết quả', 'File nhật ký']
+    xem = next(d.value for d in at.dataframe if 'Tên mới' in d.value.columns and 'Tên cũ' not in d.value.columns)
+    assert list(xem.columns) == ['Tên hiện tại', 'Tên mới']
+    assert set(m.DT.doc_nhat_ky(m.tm)[0]) >= {'Nguồn mã', 'Máy đọc'}
+
+
+def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
+    """Trước khi đọc: dòng cấu hình máy + gợi ý, thanh trượt Số luồng đọc song song (mặc định = gợi ý, tối đa theo máy); số chọn được
+    chuyển cho doc_thu_muc; máy báo không chạy được song song thì trang nói rõ."""
+    monkeypatch.setattr(m.DT, 'cau_hinh_may', lambda: {'cpu': 'CPU thử 8 nhân', 'luong': 16, 'ram_gb': 32.0, 'ram_trong_gb': 20.5})
+    monkeypatch.setattr(m.DT, 'goi_y_song_song', lambda may, so_file=None: (4, 5))
+    goi = []
+    that = m.DT.doc_thu_muc
+
+    def doc(tm, **kw):
+        goi.append(kw['song_song'])
+        kq = that(tm, **{**kw, 'song_song': 1})                              # test không mở tiến trình con
+        kw['thong_ke']['song_song_hong'] = True
+        return kq
+
+    monkeypatch.setattr(m.DT, 'doc_thu_muc', doc)
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    assert [c.value for c in at.caption if c.value.startswith('Máy này: ')] == [
+        'Máy này: CPU thử 8 nhân · 16 luồng CPU · RAM 32 GB (đang trống 20,5 GB). Gợi ý đọc **4** luồng song song, tối đa **5** '
+        '(mỗi luồng đọc cần khoảng 0,6 GB RAM). Đọc song song chỉ nhanh hơn một luồng khoảng 10–15 % vì bộ đọc chữ vốn đã dùng nhiều nhân '
+        'CPU cho mỗi file.']
+    tr = at.slider(key='dt_song_song')
+    assert (tr.label, tr.value, tr.min, tr.max) == ('Số luồng đọc song song', 4, 1, 5)
+    tr.set_value(3)
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    assert goi == [3] and m.da_doc == list(MA)
+    assert [w.value for w in at.warning] == ['Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.']
+    assert not [c for c in at.caption if c.value.startswith('Máy này: ')]     # đọc xong: không còn khối chọn số luồng
