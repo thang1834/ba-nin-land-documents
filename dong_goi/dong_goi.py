@@ -216,9 +216,19 @@ def bien_dich(cwd, ten, la_goi, env, jobs, log):
     return None if r.returncode == 0 else log
 
 
+def thu_vien_goi(requirements, freeze):
+    """(dòng cài, dòng ghim) cho Python của gói Windows từ chữ requirements.txt và `pip freeze` máy dựng: bỏ chú thích, dòng trống,
+    pytest; onnxruntime → onnxruntime-directml (11/11/2026): RapidOCR của máy nhận đọc bằng card màn hình bất kỳ có DirectX 12 (không
+    có card thì bản này vẫn chạy CPU); ghim mọi gói `tên==bản` của máy dựng trừ onnxruntime* (máy dựng có thể là bản CPU / CUDA)."""
+    can = [re.sub(r'^onnxruntime\b(?![-_])', 'onnxruntime-directml', d) for d in requirements.splitlines()
+           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
+    ghim = [d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d) and not d.lower().startswith('onnxruntime')]
+    return can, ghim
+
+
 def kem_python(dich, thu_muc):
     """Chép Python đang chạy (bỏ site-packages, test) vào dich, cài thư viện của requirements.txt (trừ pytest) đúng phiên
-    bản đang dùng ở máy dựng (pip freeze làm constraints)."""
+    bản đang dùng ở máy dựng (pip freeze làm constraints) — thu_vien_goi, onnxruntime thành bản DirectML."""
     goc = Path(sys.base_prefix)
     dich.mkdir()
     for f in goc.iterdir():
@@ -228,10 +238,8 @@ def kem_python(dich, thu_muc):
     if (goc / 'tcl').is_dir():      # thư viện Tcl/Tk của tkinter — thiếu thì nút Chọn thư mục không mở được hộp thoại (10/11/2026)
         shutil.copytree(goc / 'tcl', dich / 'tcl', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(goc / 'Lib', dich / 'Lib', ignore=shutil.ignore_patterns('site-packages', 'test', 'idlelib', 'turtledemo', '__pycache__'))
-    can = [d for d in (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
-           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
     freeze = subprocess.run([sys.executable, '-m', 'pip', 'freeze', '--exclude-editable'], capture_output=True, text=True, check=True).stdout
-    ghim = [d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d)]
+    can, ghim = thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), freeze)
     (thu_muc / 'requirements.txt').write_text('\n'.join(can) + '\n', encoding='utf-8')
     (thu_muc / 'constraints.txt').write_text('\n'.join(ghim) + '\n', encoding='utf-8')
     py, env = str(dich / 'python.exe'), env_python_goi()
@@ -420,6 +428,11 @@ def main():
         if r.returncode or r.stdout.strip() != 'ok':
             raise LoiDongGoi(f'Python của gói không mở được tkinter (hộp chọn thư mục):\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Python của gói mở được tkinter (hộp chọn thư mục)')
+        r = subprocess.run([py, '-X', 'utf8', '-c', 'import onnxruntime as o; print(" ".join(o.get_available_providers()))'],
+                           cwd=thu, env=env, capture_output=True, text=True)
+        if r.returncode or 'DmlExecutionProvider' not in r.stdout:
+            raise LoiDongGoi(f'onnxruntime của gói không có DirectML (đọc mã / tọa độ ô bằng GPU):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ onnxruntime của gói có DirectML (RapidOCR đọc bằng GPU)')
     # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
     r = chay_test([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
                    '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], thu)

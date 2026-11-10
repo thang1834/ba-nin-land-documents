@@ -113,7 +113,9 @@ if toc_do:
 else:
     cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {DT.SO_FILE_DO_TOC_DO} file '
               'trở lên trang sẽ ghi tốc độ thật của máy.')
-st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
+gpu = toa_do.loai_gpu()                                                       # 11/11/2026: gói phát hành có bộ đọc DirectML
+gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ' if gpu else ''
+st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
            f'(mỗi luồng đọc chiếm khoảng một nhân CPU và {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM — máy cần làm việc khác thì giảm '
            f'xuống, đọc chậm hơn).{cau_do}')
 if toi_da > 1:                                                               # slider cần min < max

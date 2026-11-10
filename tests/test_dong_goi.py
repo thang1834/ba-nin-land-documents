@@ -414,3 +414,15 @@ def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
     assert dg.chay_test(['pytest'], '.').returncode == 1
     monkeypatch.setattr(dg.subprocess, 'run', lambda lenh, **kw: subprocess.CompletedProcess(lenh, 0, '5 passed in 1s\n', ''))
     assert dg.chay_test(['pytest'], '.').stdout == '5 passed in 1s\n'
+
+
+def test_goi_windows_cai_onnxruntime_directml():
+    """Gói Windows (11/11/2026, người dùng: "tôi muốn chạy cả gpu nữa"): onnxruntime của requirements.txt thành onnxruntime-directml để
+    RapidOCR máy nhận đọc bằng card màn hình bất kỳ; ghim onnxruntime* của máy dựng bị bỏ (máy dựng có thể là bản CPU / CUDA), gói khác
+    giữ ghim; bỏ chú thích, dòng trống, pytest. requirements.txt thật vẫn có đúng một dòng onnxruntime để đổi."""
+    can, ghim = dg.thu_vien_goi('# chú thích onnxruntime\nrapidocr>=3.10\nonnxruntime>=1.20\n\npytest>=8\nonnxruntime-gpu>=1\n',
+                                'numpy==2.3.1\nonnxruntime==1.31.1\nonnxruntime-gpu==1.31.1\n-e git+x\nrapidocr==3.10.0\n')
+    assert can == ['rapidocr>=3.10', 'onnxruntime-directml>=1.20', 'onnxruntime-gpu>=1']
+    assert ghim == ['numpy==2.3.1', 'rapidocr==3.10.0']
+    that, _ = dg.thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), '')
+    assert [d for d in that if d.startswith('onnxruntime')] == ['onnxruntime-directml>=1.20']
