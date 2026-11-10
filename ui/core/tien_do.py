@@ -11,6 +11,7 @@ GCN / Đơn ĐKĐĐ của sổ theo dõi → trang chụp mốc mỗi ngày vào
 
 import json
 import re
+import zipfile
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -30,6 +31,7 @@ COT_SO = ('Mã tờ-thửa', 'Đã thu GCN', 'Đơn ĐKĐĐ', 'Hồ sơ GCN/GT',
 RE_GIO_TEN_BAO_CAO = re.compile(r'_(\d{2})-(\d{2})-(\d{4})_(\d{2})h(\d{2})')      # BaoCao_ThuThap_OCR_<đv>_dd-mm-yyyy_HHhMM.xlsx
 KY = {'tuan': 'Tuần', 'thang': 'Tháng'}
 # sự kiện có mốc giờ → biểu đồ theo kỳ: (mã, nhãn trục, đơn vị)
+LOI_XLSX = (OSError, ValueError, KeyError, zipfile.BadZipFile)   # xlsx không đọc được: 0 byte / hỏng (BadZipFile không phải OSError)
 LOAI_SU_KIEN = {'ocr': ('Hồ sơ OCR mới', 'hồ sơ'), 'bao_cao': ('Lần xuất báo cáo Bước 5', 'lần'), 'phan_loai': ('Thửa phân loại Bước 1', 'thửa')}
 
 
@@ -72,7 +74,7 @@ def dem_trang_thai_ra_soat(path):
     out = {DA_KIEM: 0, CHUA_KIEM: 0, LOAI_BO: 0, 'dong': 0}
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except (OSError, ValueError, KeyError):
+    except LOI_XLSX:
         return out
     try:
         if SHEET_RA_SOAT not in wb.sheetnames:
@@ -105,7 +107,7 @@ def dem_so_theo_doi(path, thua=None):
     out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'ngoai': {'so_thua': 0, 'da_thu_gcn': 0}, 'luc': _mtime(path)}
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except (OSError, ValueError, KeyError):
+    except LOI_XLSX:
         return out
     try:
         for ten in SHEET_SO:
@@ -236,7 +238,7 @@ def dem_phan_loai(path, nhat_ky=None, thua=None):
         return None
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except (OSError, ValueError, KeyError):
+    except LOI_XLSX:
         return None
     try:
         out = []
@@ -617,9 +619,8 @@ def chup_moc(kq, root=None, hom_nay=None):
                                     'ngoai_so_thua', 'ngoai_da_thu_gcn', 'b1_da_quy_chu')},
          'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
     try:
-        tm.mkdir(parents=True, exist_ok=True)
         f = tm / f'moc_{hom_nay:%Y-%m-%d}.json'
-        f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+        config.ghi_json(f, d)                    # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
         return f
     except OSError:
         return None

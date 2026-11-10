@@ -48,13 +48,15 @@ def m(dia_ban_tam, monkeypatch):
     monkeypatch.setattr(TN, 'thiet_bi', lambda: [])
     # máy dev có thể đang chạy máy chủ thật ở cổng 8510 (chay_giao_dien.bat): test không được gọi tới đó
     monkeypatch.setattr(TN, 'goi_may_chu', lambda *a, **k: (_ for _ in ()).throw(TN.MayChuTat('test: máy chủ tắt')))
+    that = TN.may_chu_tat_han
+    monkeypatch.setattr(TN, 'may_chu_tat_han', lambda *a, **k: True)          # cổng từ chối kết nối: ghi thẳng (không dò cổng thật)
     import streamlit.env_util
     # Streamlit gọi env_util.is_repl() → inspect.stack() khi thiếu ScriptRunContext; sau bộ test API (fastapi, pydantic → hàng nghìn module
     # trong sys.modules) inspect.getmodule duyệt lại sys.modules mỗi khung → trang quá 60 s time-out. Chỉ ảnh hưởng test.
     monkeypatch.setattr(streamlit.env_util, 'is_repl', lambda: False)
     monkeypatch.setattr(TN, 'luat_tuong_lua_co', lambda: True)                  # không gọi powershell / không khởi động máy chủ thật
     monkeypatch.setattr(TN, 'khoi_dong_may_chu', lambda cho_giay=20: (False, 'test'))
-    return SimpleNamespace(cfg=cfg, TN=TN, KT=KT, ANH=ANH, kho=KT.KhoTam(cfg.TIEP_NHAN_DIR))
+    return SimpleNamespace(cfg=cfg, TN=TN, KT=KT, ANH=ANH, kho=KT.KhoTam(cfg.TIEP_NHAN_DIR), may_chu_tat_han=that)
 
 
 def _ho_so(m, ma, can_kiem, hoan_tat=True, luc=None, gcn=1, gt=0):
@@ -192,6 +194,48 @@ def test_sua_ma_thang_file_khi_may_chu_tat(m):
     rows = TN.bang(TN.ho_so_ngay(date.today()))
     assert rows[0]['ma'] == 'AB 123456' and rows[0]['trang_thai'] == 'Chờ chuyển' and rows[0]['can_kiem'] is False
     assert TN.dau_vet(date.today())[1] > 0 and TN.cac_ngay() == [date.today().isoformat()]
+
+
+def _cong_trong():
+    import socket
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    cong = s.getsockname()[1]
+    s.close()
+    return cong
+
+
+def test_het_gio_ma_may_chu_van_chay_thi_khong_ghi_thang(m, monkeypatch):
+    """Lỗi 10/11/2026: API 8510 hết giờ (máy chủ đang bận dựng gói chuyển / đọc mã) bị coi như máy chủ tắt → trang ghi thẳng
+    ho_so.json / dựng gói chuyển song song với máy chủ. Nay chỉ ghi thẳng khi cổng TỪ CHỐI kết nối; còn lại báo bận, không ghi gì."""
+    import socket
+    TN = m.TN
+    monkeypatch.setattr(TN, 'may_chu_tat_han', m.may_chu_tat_han)       # hàm thật: dò cổng (cổng tạm của test, không phải 8510)
+    monkeypatch.setattr(TN, 'goi_may_chu', lambda *a, **k: (_ for _ in ()).throw(TN.MayChuTat('timed out')))
+    hs = _ho_so(m, None, True)
+    truoc = m.kho.doc(hs['id'])
+    nghe = socket.socket()                                # máy chủ "bận": cổng nhận kết nối nhưng không trả lời
+    nghe.bind(('127.0.0.1', 0))
+    nghe.listen(5)
+    monkeypatch.setattr(m.cfg, 'MAY_CHU_CONG', nghe.getsockname()[1])
+    try:
+        assert TN.may_chu_tat_han() is False
+        assert TN.sua_ma(hs['id'], 'AB 123456') == (TN.CAU_BAN, {})
+        assert TN.chuyen(hs['id']) == (TN.CAU_BAN, '', '')
+        assert m.kho.doc(hs['id']) == truoc
+    finally:
+        nghe.close()
+    monkeypatch.setattr(m.cfg, 'MAY_CHU_CONG', _cong_trong())      # cổng không ai nghe: từ chối → ghi thẳng như trước
+    assert TN.may_chu_tat_han() is True
+    cau, kq = TN.sua_ma(hs['id'], 'AB 123456')
+    assert cau == '' and kq['ma'] == 'AB 123456' and m.kho.doc(hs['id'])['ma'] == 'AB 123456'
+
+
+def test_kho_tam_cung_thu_muc_chung_khoa(m):
+    """Lỗi 10/11/2026: mỗi TN.kho() tạo KhoTam với khóa riêng — hai luồng ghi thẳng cùng ho_so.json không chặn nhau."""
+    a, b = m.TN.kho(), m.TN.kho()
+    assert a is not b and a._khoa is b._khoa and a._khoa is m.kho._khoa
+    assert m.KT.KhoTam(m.cfg.TIEP_NHAN_DIR.parent / 'khac')._khoa is not a._khoa
 
 
 def test_sua_ma_trong_khung_chi_tiet_roi_sang_ho_so_can_kiem_ke(m):
