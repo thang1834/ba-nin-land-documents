@@ -40,6 +40,7 @@ def m(dia_ban_tam, tmp_path, monkeypatch):
     monkeypatch.setattr(DT, 'doc_ma_pdf', doc)
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'chưa có khóa'))
+    monkeypatch.setattr(DT.config, 'BAN_PHAT_HANH', False)   # bộ test còn chạy trên cây đã biên dịch (có PHIEN_BAN.txt): mặc định xem như mã nguồn, đủ cột
     monkeypatch.setattr(DT, 'goi_y_song_song', lambda may, so_file=None, toc_do=None: (1, 1))   # không thanh trượt, không mở tiến trình con trong test
     paths = importlib.import_module('core.paths')
     monkeypatch.setattr(paths, 'chon_thu_muc', lambda *a, **k: pytest.fail('test không được mở hộp chọn thư mục thật'))
