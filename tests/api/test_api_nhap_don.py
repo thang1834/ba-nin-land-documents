@@ -109,6 +109,15 @@ def test_du_lieu_sai_422(co_thon, may):
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
     r = may.post(f'{URL}/xem-truoc', json=_don(ho_ten='nguyễn\x07 thử\x00'))                      # ký tự điều khiển (B22): bỏ, vẫn in
     assert r.status_code == 200 and 'NGUYỄN THỬ' in r.json()['html']
+    # U+FFFE / U+FFFF (dán từ nơi khác): thành dấu cách, không thành "mẫu hỏng"; surrogate lẻ: Pydantic từ chối 422 du_lieu_sai
+    # (trình duyệt lọc trước khi gửi — components/nhap_don/don.ts lamSach), không bao giờ ra 422 mau_loi
+    than = json.dumps(_don(cccd='@@')).replace('"@@"', r'"1\ufffe2\uffff3"')
+    r = may.post(f'{URL}/xem-truoc', content=than.encode(), headers={'Content-Type': 'application/json'})
+    assert r.status_code == 200, r.json()
+    assert '1 2 3' in r.json()['html']
+    than = json.dumps(_don(cccd='@@')).replace('"@@"', r'"1\ud8002"')
+    r = may.post(f'{URL}/xem-truoc', content=than.encode(), headers={'Content-Type': 'application/json'})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
 
 
 def test_ngu_canh_lech_409_va_cong(co_thon, may, may_khac, dv, monkeypatch):
