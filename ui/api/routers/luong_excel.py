@@ -18,6 +18,18 @@ DUOI_EXCEL = {'.xlsx', '.xls', '.xlsm', '.ods'}             # 03 B.1 / D.11: má
 CB.gan_tuyen_chung(router, 'excel')
 
 
+def _ten_windows(ok, bo):
+    """Tên Excel có ký tự Windows không nhận (a?b.xlsx…) → bỏ kèm lý do: lên kho được nhưng bộ chạy kéo về vùng tạm thì hỏng (soát PR #145)."""
+    giu = []
+    for t in ok:
+        try:
+            dinh_danh.ten_an_toan(t.ten.rsplit('/', 1)[-1], 'tep')
+            giu.append(t)
+        except LoiApi:
+            bo = [*bo, (t.ten, 'tên có ký tự không dùng được trên Windows (\\ / : * ? " < > |, dấu chấm / khoảng trắng cuối) — đổi tên rồi tải lại')]
+    return giu, bo
+
+
 @router.get('/ngu-canh')
 def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Mở trang / đổi địa bàn / việc vừa xong / ↻: phiên của luồng (đã có Bước 1 hoặc chưa có kết quả OCR, mới sửa trước), file Excel,
@@ -41,7 +53,7 @@ def trang_thai_phien(ma: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu
     """Chọn phiên / gõ mã phiên mới: mã sai (config.loi_ma_phien) → loi_ma, trang ẩn thanh bước và nút Chạy (03 D.16); không thì trạng
     thái từng bước (từ file kết quả của phiên — 03 D.41) và dòng "TDP … · Đã có: Bước …" của phiên đã có (03 D.55)."""
     ma = dinh_danh.nfc(ma)
-    loi = config.loi_ma_phien(ma)
+    loi = config.loi_ma_phien(ma) or CB.loi_gach_dau(ma, 'Mã phiên')
     if loi:
         return {'loi_ma': loi}
     CB.lam_moi_kho(nc, dv)
@@ -74,15 +86,15 @@ def tai_len_excel(tep: list[UploadFile] = File(...), duong_dan: list[str] = Form
     if not nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_kho', 'Chế độ máy: chép file Excel vào thư mục dau_vao/excel/ của địa bàn bằng Explorer.')
     ok, bo = tai_len.nhan(tep, duong_dan, DUOI_EXCEL)
+    ok, bo = _ten_windows(ok, bo)
     from core import kho_ui
     from kho.loi import KhoLoi
     with dv.khoa.giu(f'tai_len_excel:{dv.root}:{nc.dia_ban}', cau='Đang tải Excel lên kho ở tab khác — chờ xong rồi tải lại.'):
         out = [{'ten': t, 'dich': None, 'ghi_chu': ly_do} for t, ly_do in bo]
         if ok:
-            tai_len.chan_kho_day(ok)
-            try:
+            try:                                                # kho ≥ 95 % (kho_ui tự kiểm, một lần) → 507; lỗi khác → "Không tải lên kho được: …"
                 kq = kho_ui.tai_len_excel([(t.ten, t.doc()) for t in ok])
-            except (KhoLoi, ValueError, OSError) as e:          # câu "Không tải lên kho được: …"
+            except (KhoLoi, ValueError, OSError) as e:
                 raise tai_len.loi_luu(e, True) from None
             out = [{'ten': t, 'dich': d, 'ghi_chu': g} for t, d, g in kq] + out
     return {'ket_qua': out}
