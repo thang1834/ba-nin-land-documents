@@ -9,7 +9,11 @@ Một bên ghi một ho_so.json:
 
 Cổng: biến môi trường GTDD_MAY_CHU_CONG (máy chủ thử trên bản sao dữ liệu đặt cổng khác để không bao giờ gọi máy chủ tiếp nhận của
 data/ thật), không có thì config.MAY_CHU_CONG. Máy chủ do nút Mở nhận hồ sơ khởi động chạy đúng cổng đó với GTDD_DATA_ROOT của máy chủ
-giao diện. Địa bàn máy chủ tiếp nhận đang theo khác địa bàn của trang → báo lệch, không ghi qua nó (B14).
+giao diện. scripts/may_chu_giao_dien.py --data-root <bản sao> tự đặt GTDD_MAY_CHU_CONG = 8530 khi chưa đặt.
+
+Không bao giờ ghi qua máy chủ tiếp nhận của THƯ MỤC DỮ LIỆU KHÁC: /api/suc-khoe của nó trả `goc` (mang.dau_goc — băm đường dẫn gốc dữ
+liệu); khác dấu của máy chủ giao diện (hay bản cũ không có dấu) → trạng thái 'khac', mọi lệnh qua nó 409 may_chu_khac_goc, không khởi động
+chồng lên cổng đó. Địa bàn máy chủ tiếp nhận đang theo khác địa bàn của trang → 409 lech_dia_ban, không ghi qua nó (B14).
 """
 
 import json
@@ -29,6 +33,10 @@ from core import paths, thong_bao
 from api.loi import LoiApi
 
 CAU_BAN = 'Máy chủ tiếp nhận đang chạy nhưng chưa trả lời (đang bận) — chưa ghi gì; thử lại sau ít giây.'
+CAU_KHAC_GOC = ('Cổng tiếp nhận {cong} đang có máy chủ tiếp nhận của thư mục dữ liệu khác (hoặc bản cũ chưa cập nhật) — chưa ghi gì. '
+                'Tắt máy chủ tiếp nhận đó (vừa cập nhật thì khởi động lại chay_giao_dien.bat) rồi bấm Mở nhận hồ sơ.')
+CAU_LECH_DIA_BAN = ('Máy chủ tiếp nhận đang nhận cho địa bàn {db} — khác địa bàn đang chọn; chưa ghi gì. Đóng nhận hồ sơ rồi mở lại, '
+                    'hoặc chọn lại địa bàn đó.')
 
 
 class MayChuTat(ConnectionError):
@@ -51,6 +59,26 @@ class TiepNhanBridge:
         self._tat_luc = 0.0
 
     NHO_TAT_GIAY = 8.0
+
+    @property
+    def dau_goc(self):
+        from may_chu import mang
+        return mang.dau_goc(self.root)
+
+    def khac_goc(self):
+        return LoiApi(409, 'may_chu_khac_goc', CAU_KHAC_GOC.format(cong=self.cong))
+
+    def kiem(self, dia_ban=None):
+        """Trước mọi lệnh qua máy chủ tiếp nhận: → 'chay' (cùng gốc dữ liệu, cùng địa bàn nếu có) | 'tat' (ghi thẳng được); bận → 503;
+        khác gốc → 409 may_chu_khac_goc; khác địa bàn → 409 lech_dia_ban."""
+        tt, sk = self.suc_khoe(nho=False)
+        if tt == 'ban':
+            raise ban()
+        if tt == 'khac':
+            raise self.khac_goc()
+        if tt == 'chay' and dia_ban and sk.get('dia_ban') and sk['dia_ban'] != dia_ban:
+            raise LoiApi(409, 'lech_dia_ban', CAU_LECH_DIA_BAN.format(db=sk['dia_ban']))
+        return tt
 
     # ------------------------------------------------------------------ nối
     @property
@@ -92,7 +120,8 @@ class TiepNhanBridge:
             raise MayChuBan(str(e)) from None
 
     def suc_khoe(self, nho=True):
-        """('chay', dict) | ('tat', None) | ('ban', None). Trạng thái 'tat' nhớ NHO_TAT_GIAY giây (Windows mất ~2 giây mới báo cổng từ chối;
+        """('chay', dict) | ('khac', dict) (máy chủ của thư mục dữ liệu khác / bản cũ không có dấu gốc) | ('tat', None) | ('ban', None).
+        Trạng thái 'tat' nhớ NHO_TAT_GIAY giây (Windows mất ~2 giây mới báo cổng từ chối;
         trang hỏi mỗi 5 giây) — chỉ cho phần hiển thị: lệnh ghi luôn gọi thẳng goi() để quyết định ghi qua máy chủ hay ghi thẳng."""
         if nho and self._tat_luc and time.monotonic() - self._tat_luc < self.NHO_TAT_GIAY:
             return 'tat', None
@@ -104,10 +133,14 @@ class TiepNhanBridge:
         except MayChuBan:
             return 'ban', None
         self._tat_luc = 0.0
-        return ('chay', d) if ma == 200 and d.get('ok') else ('ban', None)
+        if ma != 200 or not d.get('ok'):
+            return 'ban', None
+        return ('chay', d) if d.get('goc') == self.dau_goc else ('khac', d)
 
     def quan_tri(self, path, method='GET', body=None, timeout=5.0):
-        """API /quan-tri/… → dict; máy chủ tắt / bận / trả lỗi → LoiApi câu tiếng Việt."""
+        """API /quan-tri/… → dict; máy chủ tắt / bận / khác gốc dữ liệu / trả lỗi → LoiApi câu tiếng Việt."""
+        if self.kiem() == 'tat':
+            raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.')
         try:
             ma, d = self.goi(path, method, body if body is not None else ({} if method in ('POST', 'PUT') else None), timeout=timeout)
         except MayChuTat:
@@ -116,7 +149,7 @@ class TiepNhanBridge:
             raise ban() from None
         if ma != 200:
             raise LoiApi(422 if 400 <= ma < 500 else 502, 'may_chu_loi',
-                         d.get('loi') or f'Máy chủ tiếp nhận trả lỗi {ma} — khởi động lại máy chủ tiếp nhận (chay_giao_dien.bat).')
+                         thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {ma} — khởi động lại máy chủ tiếp nhận (chay_giao_dien.bat).')
         return d
 
     # ------------------------------------------------------------------ vùng chờ dùng chung (ghi thẳng khi máy chủ tắt hẳn)
@@ -132,25 +165,33 @@ class TiepNhanBridge:
     def ten_khoa(dd):
         return f'tiep_nhan:{Path(dd["TIEP_NHAN_DIR"])}'
 
-    def sua_ma(self, dd, ho_so_id, ma, khoa):
-        """Sửa mã một hồ sơ → {'ma', 'trang_thai', 'canh_bao'}. khoa = dv.khoa (KhoaTheoTen)."""
+    def sua_ma(self, dd, ho_so_id, ma, khoa, rev=None):
+        """Sửa mã một hồ sơ → {'ma', 'trang_thai', 'canh_bao'}. khoa = dv.khoa (KhoaTheoTen). rev: phiên bản ho_so.json trang đang xem —
+        điện thoại / tab khác vừa sửa → 409 du_lieu_doi (không ghi đè)."""
         from may_chu import chuyen as CH
         from may_chu import kho_tam
         try:
-            code, d = self.goi(f'/quan-tri/ho-so/{ho_so_id}/ma', 'PUT', {'ma': ma})
+            if self.kiem(dd.get('DIA_BAN')) == 'tat':          # cổng từ chối kết nối: ghi thẳng (không hỏi lại thêm ~2 giây)
+                raise MayChuTat('tắt')
+            code, d = self.goi(f'/quan-tri/ho-so/{ho_so_id}/ma', 'PUT', {'ma': ma, 'rev': rev})
         except MayChuBan:
             raise ban() from None
         except MayChuTat:
             with khoa.giu(self.ten_khoa(dd), cho=30):
                 k = self.kho(dd)
                 try:
-                    hs = k.dat_ma(ho_so_id, ma, 'giao_dien')
+                    hs = k.dat_ma(ho_so_id, ma, 'giao_dien', rev=rev)
+                except kho_tam.RevCu:
+                    raise LoiApi(409, 'du_lieu_doi', 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại mã rồi lưu lại.') from None
                 except (kho_tam.KhongCo, kho_tam.SaiTrangThai, ValueError) as e:
                     raise LoiApi(422, 'du_lieu_sai', thong_bao.cau_loi(e), truong='ma') from None
                 canh_bao = CH.kiem_trung(hs['ma'], hs['thon'], dd, k, bo_qua_id=hs['id']) if hs.get('ma') else ''
                 return {'ma': hs['ma'], 'trang_thai': hs['trang_thai'], 'canh_bao': canh_bao}
+        if code == 409 and 'vừa được sửa ở nơi khác' in str(d.get('loi', '')):          # KhoTam.RevCu ở máy chủ tiếp nhận
+            raise LoiApi(409, 'du_lieu_doi', 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại mã rồi lưu lại.')
         if code != 200:
-            raise LoiApi(422 if code == 400 or 404 <= code < 500 else 502, 'may_chu_loi', d.get('loi') or f'Máy chủ tiếp nhận trả lỗi {code}')
+            raise LoiApi(422 if code == 400 or 404 <= code < 500 else 502, 'may_chu_loi',
+                         thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {code}')
         return {'ma': d.get('ma', ma), 'trang_thai': d.get('trang_thai', ''), 'canh_bao': d.get('canh_bao', '')}
 
     def chuyen(self, dd, ho_so_id, khoa):
@@ -158,7 +199,11 @@ class TiepNhanBridge:
         from may_chu import chuyen as CH
         from may_chu import kho_tam
         try:
+            if self.kiem(dd.get('DIA_BAN')) == 'tat':          # cổng từ chối kết nối: ghi thẳng (không hỏi lại thêm ~2 giây)
+                raise MayChuTat('tắt')
             code, d = self.goi(f'/quan-tri/ho-so/{ho_so_id}/chuyen', 'POST', {}, timeout=120)
+        except LoiApi as e:
+            return {'trang_thai': '', 'ly_do': '', 'loi': e.loi}
         except MayChuBan:
             return {'trang_thai': '', 'ly_do': '', 'loi': CAU_BAN}
         except MayChuTat:
@@ -167,10 +212,10 @@ class TiepNhanBridge:
                     hs = CH.chuyen_vao_ho_so_quet(self.kho(dd), ho_so_id, dd)
                 except (kho_tam.KhongCo, kho_tam.SaiTrangThai, ValueError, OSError) as e:
                     return {'trang_thai': '', 'ly_do': '', 'loi': thong_bao.cau_loi(e)}
-                return {'trang_thai': hs['trang_thai'], 'ly_do': (hs.get('chuyen') or {}).get('ly_do', ''), 'loi': ''}
+                return {'trang_thai': hs['trang_thai'], 'ly_do': thong_bao.cau_chuoi((hs.get('chuyen') or {}).get('ly_do', '')), 'loi': ''}
         if code != 200:
-            return {'trang_thai': '', 'ly_do': '', 'loi': d.get('loi') or f'Máy chủ tiếp nhận trả lỗi {code}'}
-        return {'trang_thai': d.get('trang_thai', ''), 'ly_do': (d.get('chuyen') or {}).get('ly_do', ''), 'loi': ''}
+            return {'trang_thai': '', 'ly_do': '', 'loi': thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {code}'}
+        return {'trang_thai': d.get('trang_thai', ''), 'ly_do': thong_bao.cau_chuoi((d.get('chuyen') or {}).get('ly_do', '')), 'loi': ''}
 
     # ------------------------------------------------------------------ Mở nhận hồ sơ: tường lửa → máy chủ → phiên (PIN dùng chung)
     def khoi_dong(self, cho_giay=20):
@@ -180,6 +225,8 @@ class TiepNhanBridge:
             return True, 'Máy chủ tiếp nhận đang chạy'
         if tt == 'ban':
             return False, CAU_BAN
+        if tt == 'khac':                         # cổng đã có máy chủ của thư mục dữ liệu khác: không khởi động chồng, không ghi qua nó
+            return False, CAU_KHAC_GOC.format(cong=self.cong)
         log = self.root / 'data' / '_he_thong' / 'log_giao_dien' / 'tiep_nhan.log'
         cf = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         env = {**os.environ, 'GTDD_DATA_ROOT': str(self.root)}

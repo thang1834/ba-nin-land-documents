@@ -124,6 +124,7 @@ def test_chuyen_kiem_o_may_chu_va_xep_hang_ocr(m, may, dv, monkeypatch):
     assert '--workers' not in lenh[0][2] and lenh[0][3]['GTDD_DATA_ROOT'] == str(m.cfg.DATA_ROOT) and lenh[0][3]['GTDD_DIA_BAN'] == 't/p'
     r = may.post(f'{URL}/chuyen', json={'ca_chua_kiem': True})
     assert r.status_code == 200 and r.json()['ket_qua'][0]['ma'].startswith('CHUARO')
+    assert dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}').cho_xong(10)                # hàng đợi lần 2 xong trước khi gỡ monkeypatch
 
 
 def test_hang_doi_khong_goi_duoc_model_thi_bao_va_huy(m, may, dv, monkeypatch):
@@ -206,3 +207,202 @@ def test_cau_tiep_nhan_tat_han_va_ban(m, dv, monkeypatch):
         assert b.suc_khoe()[0] == 'ban' and time.monotonic() - t0 < 20
     finally:
         s.close()
+
+
+# ------------------------------------------------------------------------------------------------ máy chủ tiếp nhận giả (soát #150)
+class _MayChuGia:
+    """Máy chủ tiếp nhận giả nghe ở một cổng tạm: /api/suc-khoe trả `goc` / `dia_ban` chọn trước; /quan-tri/* ghi lại lời gọi, trả 200."""
+
+    def __init__(self, goc, dia_ban='t/p'):
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.goi = []
+        ngoai = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _tra(self, d):
+                b = json.dumps(d).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def _than(self):
+                n = int(self.headers.get('Content-Length') or 0)
+                return json.loads(self.rfile.read(n) or b'{}') if n else {}
+
+            def do_GET(self):
+                if self.path == '/api/suc-khoe':
+                    return self._tra({'ok': True, 'goc': goc, 'dia_ban': dia_ban, 'url': f'http://127.0.0.1:{ngoai.cong}', 'goi_y_ma': True,
+                                      'phien': {'mo': True}})
+                ngoai.goi.append(('GET', self.path, None))
+                if self.path == '/quan-tri/phien':
+                    return self._tra({'mo': True, 'pin': '123456', 'so_thiet_bi': 1, 'mo_luc': '2026-11-11T08:00:00'})
+                if self.path == '/quan-tri/thiet-bi':
+                    return self._tra({'thiet_bi': [{'id': 'tb1', 'ten': 'Máy thử', 'ip': '10.0.0.2', 'lan_cuoi': '2026-11-11T08:05:00',
+                                                    'con_han': True}]})
+                return self._tra({})
+
+            def do_PUT(self):
+                ngoai.goi.append(('PUT', self.path, self._than()))
+                return self._tra({'ma': 'AB 123456', 'trang_thai': 'cho_chuyen', 'canh_bao': ''})
+
+            def do_POST(self):
+                ngoai.goi.append(('POST', self.path, self._than()))
+                return self._tra({'trang_thai': 'da_chuyen', 'chuyen': {'ly_do': ''}})
+
+        self.sv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        self.cong = self.sv.server_address[1]
+        threading.Thread(target=self.sv.serve_forever, daemon=True).start()
+
+    def tat(self):
+        self.sv.shutdown()
+        self.sv.server_close()
+
+
+@pytest.fixture
+def may_chu_gia(m, monkeypatch):
+    from may_chu import mang
+    tao = []
+
+    def tao_may_chu(goc=None, dia_ban='t/p'):
+        g = _MayChuGia(goc if goc is not None else mang.dau_goc(m.cfg.DATA_ROOT), dia_ban)
+        monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(g.cong))
+        tao.append(g)
+        return g
+    yield tao_may_chu
+    for g in tao:
+        g.tat()
+
+
+def test_cung_goc_ghi_qua_may_chu_tiep_nhan_kem_rev(m, may, may_chu_gia):
+    """Máy chủ tiếp nhận cùng gốc dữ liệu, cùng địa bàn → sửa mã / chuyển đi qua nó (kèm rev), không ghi thẳng; /ket-noi có QR + PIN."""
+    hs = _ho_so(m, None, True)
+    g = may_chu_gia()
+    rev = m.kho.doc(hs['id'])['rev']
+    r = may.put(f'{URL}/ma', json={'id': hs['id'], 'ma': 'AB 123456', 'rev': rev})
+    assert r.status_code == 200 and g.goi[-1] == ('PUT', f'/quan-tri/ho-so/{hs["id"]}/ma', {'ma': 'AB 123456', 'rev': rev})
+    assert m.kho.doc(hs['id'])['ma'].startswith('CHUARO')                    # tiến trình kia ghi, không phải ta
+    d = may.get(f'{URL}/ket-noi').json()
+    assert d['pin'] == '123456' and d['qr'].startswith('data:image/png;base64,') and d['thiet_bi'][0]['ten'] == 'Máy thử'
+    assert may.get(f'{URL}/trang-thai').json()['may_chu']['trang'] == 'chay'
+
+
+def test_khac_goc_khong_ghi_khong_khoi_dong(m, may, dv, may_chu_gia, monkeypatch):
+    """Soát #150 (chặn): máy chủ tiếp nhận của THƯ MỤC DỮ LIỆU KHÁC (hay bản cũ không có dấu) → 409 may_chu_khac_goc, không lời gọi ghi nào
+    qua nó, không ghi thẳng, không khởi động máy chủ chồng lên cổng."""
+    hs = _ho_so(m, None, True)
+    _ho_so(m, 'AA 00118474', False)
+    for goc in ('khac0000000000000', ''):
+        g = may_chu_gia(goc)
+        r = may.put(f'{URL}/ma', json={'id': hs['id'], 'ma': 'AB 123456'})
+        assert r.status_code == 409 and r.json()['ma'] == 'may_chu_khac_goc'
+        r = may.post(f'{URL}/chuyen', json={'ca_chua_kiem': True})
+        assert r.status_code == 200 and all('thư mục dữ liệu khác' in k['ket_qua'] for k in r.json()['ket_qua'])
+        assert may.get(f'{URL}/ket-noi').json()['ma'] == 'may_chu_khac_goc'
+        assert may.get(f'{URL}/trang-thai').json()['may_chu']['khac_goc'].startswith(f'Cổng tiếp nhận {g.cong}')
+        monkeypatch.setattr(subprocess, 'Popen', lambda *a, **k: pytest.fail('không được khởi động máy chủ tiếp nhận'))
+        monkeypatch.setattr(TN, 'luat_tuong_lua_co', lambda: True)
+        buoc = may.post(f'{URL}/mo-nhan').json()['buoc']
+        assert buoc[-1]['buoc'] == 'Máy chủ' and not buoc[-1]['ok'] and 'thư mục dữ liệu khác' in buoc[-1]['cau']
+        assert not [x for x in g.goi if x[0] in ('PUT', 'POST')]
+    assert m.kho.doc(hs['id'])['ma'].startswith('CHUARO')
+    assert not (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').exists()                     # không chuyển thẳng
+
+
+def test_lech_dia_ban_khong_ghi(m, may, may_chu_gia):
+    hs = _ho_so(m, None, True)
+    g = may_chu_gia(dia_ban='khac/xa')
+    r = may.put(f'{URL}/ma', json={'id': hs['id'], 'ma': 'AB 123456'})
+    assert r.status_code == 409 and r.json()['ma'] == 'lech_dia_ban' and 'khac/xa' in r.json()['loi']
+    assert not g.goi and may.get(f'{URL}/trang-thai').json()['may_chu']['lech_dia_ban'] == 'khac/xa'
+
+
+def test_rev_cu_khi_ghi_thang_409(m, may):
+    """Q6: điện thoại / tab khác sửa sau khi trang mở hồ sơ → Lưu mã với rev cũ → 409 du_lieu_doi, mã không bị đè."""
+    hs = _ho_so(m, None, True)
+    rev = m.kho.doc(hs['id'])['rev']
+    m.kho.dat_ma(hs['id'], 'CD 000001', 'dien_thoai')
+    r = may.put(f'{URL}/ma', json={'id': hs['id'], 'ma': 'AB 123456', 'rev': rev})
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and m.kho.doc(hs['id'])['ma'] == 'CD 000001'
+
+
+def _hai_thon(m):
+    m.cfg.luu_thon(['An Đức', 'Chợ Sa'])
+    a = _ho_so(m, 'AA 00118474', False)
+    hs = m.kho.tao_ho_so('Chợ Sa', {'id': 'tb1', 'ten': 'Máy A'}, 't/p')
+    jpeg, w, h = m.ANH.chuan_hoa_anh(_jpeg())
+    m.kho.them_trang(hs['id'], 'GCN', jpeg, w, h, 'op-cs-1')
+    m.kho.ghi_goi_y(hs['id'], 'BB 00118475', False, ['BB 00118475'])
+    m.kho.hoan_tat(hs['id'])
+    return a
+
+
+def test_b9_thon_truoc_loi_thi_dung_hang_doi(m, may, dv, kich_ban, monkeypatch):
+    """B9: Bước 4 của thôn đầu thoát mã 1 → hàng đợi dừng, thôn sau không chạy, câu nêu thôn lỗi (mã thoát của CHÍNH việc đó)."""
+    _hai_thon(m)
+    chay = []
+    loi = kich_ban('loi.py', 'import sys\nsys.exit(1)\n')
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
+    monkeypatch.setattr(commands, 'build_argv', lambda buoc, p: (chay.append(p['don_vi']) or loi, [], []))
+    may.post(f'{URL}/chuyen', json={})
+    tv = dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}')
+    assert tv.cho_xong(30) and len(chay) == 1
+    assert tv.ket_qua['canh_bao'].startswith(f'Bước 4 của thôn {chay[0]} dừng / có lỗi')
+
+
+def test_huy_hang_doi_khi_buoc_4_dang_chay(m, may, dv, kich_ban, monkeypatch):
+    """Q5: Hủy hàng đợi khi Bước 4 đang chạy → không chạy thêm thôn nào; Bước 4 đang chạy để nguyên (dừng bằng ⏹)."""
+    _hai_thon(m)
+    chay = []
+    ngu = kich_ban('ngu.py', 'import time\ntime.sleep(20)\n')
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
+    monkeypatch.setattr(commands, 'build_argv', lambda buoc, p: (chay.append(p['don_vi']) or ngu, [], []))
+    try:
+        may.post(f'{URL}/chuyen', json={})
+        tv = dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}')
+        for _ in range(100):
+            if dv.viec.dang_chay():
+                break
+            time.sleep(0.05)
+        assert may.post(f'{URL}/hang-doi/huy').json() == {'da_huy': True}
+        assert tv.cho_xong(10) and tv.trang_thai == 'dung' and len(chay) == 1 and dv.viec.dang_chay()
+    finally:
+        dv.viec.runner.stop()
+
+
+def test_noi_hang_doi_khong_mat_thon(dv):
+    """Soát #150: nối thôn vào hàng đợi đúng lúc nó quyết thoát → không mất thôn (nối trong khóa; việc đã đóng thì tạo việc mới)."""
+    from api.viec_noi_bo import LocalTaskService
+    s = LocalTaskService()
+    xong = []
+
+    def ham(tv):
+        hd = tv.du_lieu['hd']
+        while not s.dong_neu(tv, lambda: not hd):
+            xong.append(hd.pop(0))
+    tv = s.chay('x', 'x', 'k', ham, du_lieu={'hd': ['a']}, noi=lambda tv: tv.du_lieu['hd'].append('b'))
+    tv.cho_xong(5)
+    tv2 = s.chay('x', 'x', 'k', ham, du_lieu={'hd': ['b']}, noi=lambda tv: tv.du_lieu['hd'].append('b'))
+    assert tv2 is not tv and tv2.cho_xong(5) and xong == ['a', 'b']
+
+
+def test_may_chu_thu_dat_cong_tiep_nhan_khac(tmp_path):
+    """Soát #150: may_chu_giao_dien --data-root <bản sao> chưa đặt GTDD_MAY_CHU_CONG → 8530; data/ của dự án hay đã đặt → giữ."""
+    import importlib.util
+    from pathlib import Path
+    goc = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location('may_chu_giao_dien_thu', goc / 'scripts' / 'may_chu_giao_dien.py')
+    mc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mc)
+    env = {}
+    assert mc.dat_cong_tiep_nhan(str(tmp_path), env) == '8530' and env['GTDD_MAY_CHU_CONG'] == '8530'
+    assert mc.dat_cong_tiep_nhan(str(tmp_path), {'GTDD_MAY_CHU_CONG': '9000'}) == '9000'
+    env = {}
+    assert mc.dat_cong_tiep_nhan(str(goc), env) is None and env == {}
+    assert mc.dat_cong_tiep_nhan(None, env) is None

@@ -34,6 +34,7 @@ class TacVu:
         self.tien_do = {'i': 0, 'n': 0, 'cau': ''}
         self.ket_qua = {}
         self.loi = ''
+        self.dong = False                 # việc đã quyết thoát (dong_neu): không nhận nối thêm; việc mới cùng khóa được tạo
         self._dung = threading.Event()
         self._xong = threading.Event()
 
@@ -77,16 +78,21 @@ class LocalTaskService:
 
     def dang_chay(self, khoa):
         tv = self._theo_khoa.get(khoa)
-        return tv if tv and tv.trang_thai == 'dang_chay' else None
+        return tv if tv and tv.trang_thai == 'dang_chay' and not tv.dong else None
 
     def can_ranh(self, khoa, cau='Đang có việc nền trên tài nguyên này — chờ xong (hoặc bấm Dừng) rồi làm lại.'):
         tv = self.dang_chay(khoa)
         if tv:
             raise LoiApi(423, DANG_KHOA, cau, viec=tv.nhan)
 
-    def chay(self, loai, nhan, khoa, ham, du_lieu=None, cau_ban=None):
-        """Bắt đầu `ham(tv)` ở luồng riêng. Cùng khóa đang chạy → 423. → TacVu."""
+    def chay(self, loai, nhan, khoa, ham, du_lieu=None, cau_ban=None, noi=None):
+        """Bắt đầu `ham(tv)` ở luồng riêng. Cùng khóa đang chạy → 423 — trừ khi có `noi(tv)`: khi đó nối phần việc vào việc đang chạy
+        (cùng khóa với dong_neu: phần nối không rơi giữa lúc việc kia quyết thoát) và trả việc đó. → TacVu."""
         with self._khoa:
+            cu = self.dang_chay(khoa)
+            if cu is not None and noi is not None:
+                noi(cu)
+                return cu
             self.can_ranh(khoa, cau_ban or f'Đang chạy: {nhan} — chờ xong (hoặc bấm Dừng) rồi làm lại.')
             tv = TacVu(next(self._dem), loai, nhan, khoa, du_lieu)
             self._theo_khoa[khoa] = tv
@@ -106,6 +112,15 @@ class LocalTaskService:
         finally:
             tv.ket_thuc = time.monotonic()
             tv._xong.set()
+
+    def dong_neu(self, tv, dieu_kien):
+        """Hàm việc gọi ở đầu mỗi vòng: dieu_kien() đúng (ví dụ hàng đợi rỗng) → đánh dấu tv.dong trong khóa → True (thoát vòng);
+        chay(noi=…) sau đó tạo việc mới thay vì nối vào việc sắp thoát."""
+        with self._khoa:
+            if dieu_kien():
+                tv.dong = True
+                return True
+            return False
 
     def lay(self, khoa):
         return self._theo_khoa.get(khoa)

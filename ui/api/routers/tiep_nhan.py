@@ -80,7 +80,7 @@ def dong(h, r, ngay_kem=None):
     return {'id': h['id'], 'dau': dau, 'co_ma': TN.co_ma_that(h), 'ma_hien': h['ma'] if TN.co_ma_that(h) else TEN_THAY.get(dau, 'Chưa có mã'),
             'thon': r['thon'], 'ngay': ngay_kem or '', 'nhan_ngay': TN.nhan_ngay(ngay_kem) if ngay_kem else '', 'gcn': r['GCN'], 'gt': r['GT'],
             'gcn_la': gcn_la, 'gt_la': gt_la, 'goi_y': ' · '.join(ghi), 'can_kiem': r['can_kiem'], 'trang_thai': h.get('trang_thai', ''),
-            'ghi_chu': r['ghi_chu']}
+            'ghi_chu': thong_bao.cau_chuoi(r['ghi_chu'])}                 # lý do chuyển hỏng có thể kèm WinError / đường dẫn (B18)
 
 
 def _hang_doi(dv):
@@ -108,7 +108,7 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
                 + ' · '.join(f'{k} {v}' for k, v in sorted(tt['thiet_bi'].items())) + (f'\n\n{tt["da_sua_ma"]} mã đã sửa tay' if tt['da_sua_ma'] else ''))
     trang, sk = dv.tiep_nhan.suc_khoe()
     phien = {}
-    if sk:
+    if trang == 'chay':
         try:
             phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
         except LoiApi:
@@ -117,9 +117,10 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
     return {
         'dia_ban': nc.dia_ban, 'hom_nay': hom_nay, 'ngay': ngay, 'nhan_ngay': TN.nhan_ngay(ngay),
         'cac_ngay': [{'ngay': n, 'nhan': TN.nhan_ngay(n), 'so': so} for n, so in ngay_so],
-        'may_chu': {'trang': trang, 'goi_y_ma': bool(sk and sk.get('goi_y_ma')),
-                    'lech_dia_ban': sk.get('dia_ban') if sk and sk.get('dia_ban') and sk.get('dia_ban') != nc.dia_ban else ''},
-        'phien': {'mo': bool(sk and phien.get('mo')), 'mo_luc': str(phien.get('mo_luc', ''))[11:16],
+        'may_chu': {'trang': trang, 'goi_y_ma': bool(trang == 'chay' and sk.get('goi_y_ma')),
+                    'khac_goc': dv.tiep_nhan.khac_goc().loi if trang == 'khac' else '',
+                    'lech_dia_ban': sk.get('dia_ban') if trang == 'chay' and sk.get('dia_ban') and sk.get('dia_ban') != nc.dia_ban else ''},
+        'phien': {'mo': bool(trang == 'chay' and phien.get('mo')), 'mo_luc': str(phien.get('mo_luc', ''))[11:16],
                   'so_thiet_bi': int(phien.get('so_thiet_bi') or 0)},
         'ds': [dong(h, r) for h, r in zip(ds, rows)], 'tong_ket': tk, 'goi_y_tong_ket': goi_y_tk,
         'cho': len(cho), 'can_kiem': sum(1 for h in cho if h.get('can_kiem')), 'dang_chup': sum(1 for h in ds if h.get('trang_thai') == 'dang_chup'),
@@ -140,7 +141,7 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
     _, h = doc_ho_so(dv, nc, id)
     trang = TN.trang_theo_loai(h)
     r = TN.bang([h])[0]
-    return {'id': h['id'], 'dau': TN.dau_hieu(h), 'dau_chu': DAU[TN.dau_hieu(h)], 'cau': TN.cau_trang_thai(h),
+    return {'id': h['id'], 'dau': TN.dau_hieu(h), 'dau_chu': DAU[TN.dau_hieu(h)], 'cau': thong_bao.cau_chuoi(TN.cau_trang_thai(h)),
             'da_chuyen': h.get('trang_thai') == 'da_chuyen', 'co_ma': TN.co_ma_that(h), 'ma': h.get('ma') or '',
             'ma_goi_y': h.get('ma_goi_y') or '', 'ung_vien': [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')],
             'can_kiem': r['can_kiem'], 'rev': h.get('rev'),
@@ -169,6 +170,8 @@ def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Bảng mã QR (chỉ khi đang nhận): QR (PNG base64) của liên kết kèm PIN, liên kết, PIN dùng chung, điện thoại còn hạn."""
     from may_chu import mang
     trang, sk = dv.tiep_nhan.suc_khoe()
+    if trang == 'khac':
+        raise dv.tiep_nhan.khac_goc()
     if trang != 'chay':
         raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.')
     phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
@@ -223,6 +226,7 @@ def thu_hoi(than: ThuHoi, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
 class SuaMa(BaseModel):
     id: str = Field(max_length=80)
     ma: str = Field(max_length=60)
+    rev: int | None = None                       # phiên bản ho_so.json lúc trang mở hồ sơ — đổi ở nơi khác → 409 du_lieu_doi
 
 
 @router.put('/ma')
@@ -233,7 +237,7 @@ def sua_ma(than: SuaMa, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
     ma = ' '.join(than.ma.split())
     if not ma:
         raise LoiApi(422, 'du_lieu_sai', 'Gõ mã hồ sơ trước khi lưu.', truong='ma')
-    return dv.tiep_nhan.sua_ma(nc.dd, than.id, ma, dv.khoa)
+    return dv.tiep_nhan.sua_ma(nc.dd, than.id, ma, dv.khoa, rev=than.rev)
 
 
 class Chuyen(BaseModel):
@@ -275,40 +279,40 @@ def huy_hang_doi(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
 
 # ------------------------------------------------------------------------------------------------ hàng đợi OCR (việc nền trong tiến trình)
 def xep_hang_ocr(dv, dia_ban, thon):
-    """Đang có hàng đợi → nối thôn mới vào cuối; không thì bắt đầu việc nền chạy Bước 4 lần lượt từng thôn (lệnh như trang Tiếp nhận
-    Streamlit: build_argv(4, {don_vi, engine 'llm'}) — không --workers, không --khong-sap-xep, B10)."""
-    tv = dv.noi_bo.dang_chay(khoa_hang_doi(dv))
-    if tv:
+    """Đang có hàng đợi → nối thôn mới vào cuối (trong khóa của LocalTaskService — không rơi thôn giữa lúc hàng đợi quyết thoát); không
+    thì bắt đầu việc nền chạy Bước 4 lần lượt từng thôn (lệnh như trang Tiếp nhận Streamlit: build_argv(4, {don_vi, engine 'llm'}) — không
+    --workers, không --khong-sap-xep, B10). Thôn trước dừng / lỗi (mã thoát của CHÍNH Bước 4 thôn đó, không phải việc gần nhất của runner)
+    → dừng hàng đợi (B9)."""
+    def noi(tv):
         for t in thon:
             if t not in tv.du_lieu['hang_doi'] and t != tv.ket_qua.get('dang_chay'):
                 tv.du_lieu['hang_doi'].append(t)
                 tv.du_lieu['thon'].append(t)
-        return tv.to_dict()
 
     def ham(tv):
         hd = tv.du_lieu['hang_doi']
-        while hd:
+        while not dv.noi_bo.dong_neu(tv, lambda: not hd):
             tv.kiem_dung()
             if commands.paths.config.DIA_BAN != dia_ban:
                 tv.cap_nhat(canh_bao=f'Địa bàn vừa đổi — hàng đợi OCR dừng; chạy Bước 4 cho thôn {", ".join(hd)} ở trang Chạy bước OCR.')
                 hd.clear()
-                return
+                continue
             if dv.viec.dang_chay():
                 tv.cap_nhat(cau=f'Đang chạy {dv.viec.nhan_dang_chay()} — còn {len(hd)} thôn chờ OCR: {", ".join(hd)}.')
                 tv.cho(2)
                 continue
-            truoc = tv.ket_qua.get('dang_chay')
-            if truoc and (dv.viec.runner.status().get('returncode') or 0) != 0:      # B9: thôn trước dừng / lỗi → không chạy tiếp
+            truoc, ma_truoc = tv.ket_qua.get('dang_chay'), tv.ket_qua.get('ma_thoat')
+            if truoc and ma_truoc not in (None, 0):                       # B9: thôn trước dừng / lỗi → không chạy tiếp
                 tv.cap_nhat(canh_bao=f'Bước 4 của thôn {truoc} dừng / có lỗi — các thôn còn lại chưa OCR: {", ".join(hd)}. Xem log ở trang '
                                      'Chạy bước OCR.', dang_chay='')
                 hd.clear()
-                return
+                continue
             ok, vi_sao = commands.ket_noi_ocr()
             if not ok:
                 tv.cap_nhat(canh_bao=f'Hồ sơ đã vào thư mục quét nhưng máy này không gọi được model OCR ({thong_bao.cau_chuoi(vi_sao)}) — '
                                      f'chạy Bước 4 cho thôn {", ".join(hd)} ở trang Chạy bước OCR khi có kết nối.', dang_chay='')
                 hd.clear()
-                return
+                continue
             t = hd[0]
             try:
                 script, args, _ = commands.build_argv(4, {'don_vi': t, 'engine': 'llm'})
@@ -316,14 +320,19 @@ def xep_hang_ocr(dv, dia_ban, thon):
             except LoiApi:                       # tab khác vừa chạy việc: chờ lượt sau
                 tv.cho(2)
                 continue
+            bat_dau = dv.viec.runner.started_at
             hd.pop(0)
-            tv.cap_nhat(dang_chay=t, cau=f'Đang chạy Bước 4 cho thôn {t}' + (f'; còn {len(hd)} thôn chờ: {", ".join(hd)}.' if hd else '.'))
+            tv.cap_nhat(dang_chay=t, ma_thoat=None,
+                        cau=f'Đang chạy Bước 4 cho thôn {t}' + (f'; còn {len(hd)} thôn chờ: {", ".join(hd)}.' if hd else '.'))
             while dv.viec.dang_chay():
                 if tv.cho(2):
                     return                       # hủy hàng đợi: Bước 4 đang chạy để nguyên
-        if tv.ket_qua.get('dang_chay') and (dv.viec.runner.status().get('returncode') or 0) != 0:
+            if dv.viec.runner.started_at == bat_dau:                    # mã thoát của chính Bước 4 thôn này
+                tv.cap_nhat(ma_thoat=dv.viec.runner.returncode)
+        if tv.ket_qua.get('dang_chay') and tv.ket_qua.get('ma_thoat') not in (None, 0) and not tv.ket_qua.get('canh_bao'):
             tv.cap_nhat(canh_bao=f'Bước 4 của thôn {tv.ket_qua["dang_chay"]} dừng / có lỗi — xem log ở trang Chạy bước OCR.')
-        tv.cap_nhat(cau='Đã chạy Bước 4 cho mọi thôn đã chuyển.')
+        if not tv.ket_qua.get('canh_bao'):
+            tv.cap_nhat(cau='Đã chạy Bước 4 cho mọi thôn đã chuyển.')
 
     return dv.noi_bo.chay('tiep_nhan_ocr', 'Hàng đợi OCR (Tiếp nhận hồ sơ)', khoa_hang_doi(dv), ham,
-                          du_lieu={'hang_doi': list(thon), 'thon': list(thon), 'dia_ban': dia_ban}).to_dict()
+                          du_lieu={'hang_doi': list(thon), 'thon': list(thon), 'dia_ban': dia_ban}, noi=noi).to_dict()
