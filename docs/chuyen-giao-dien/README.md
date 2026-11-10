@@ -47,8 +47,8 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 
 | Đợt | Việc | Nhánh | Trạng thái |
 |---|---|---|---|
-| 0 | Tài liệu đợt chuyển | `claude/giao-dien-moi` | xong (commit này) |
-| 0 | Phiên A: sửa lỗi lõi → PR vào `main` | `claude/sua-loi-loi-truoc-chuyen-giao-dien` | chưa bắt đầu |
-| 1 | Phiên B: nền móng + trang mẫu Báo cáo ngày | `claude/giao-dien-nen-mong` | xong, PR vào `claude/giao-dien-moi` (quy ước: [quy-uoc.md](quy-uoc.md)) |
-| 2 | C1 Vỏ + Quản trị kho · C2 Chạy bước · C3 Sổ + Rà soát · C4 Bản đồ · C5 Tiến độ, Hỏi đáp, Nhập đơn, Tiếp nhận, Đổi tên | — | chờ nền móng gộp |
+| 0 | Tài liệu đợt chuyển | `claude/giao-dien-moi` | xong (`ea523b5`) |
+| 0 | Phiên A: sửa lỗi lõi → PR vào `main` | `claude/sua-loi-loi-truoc-giao-dien-moi` | PR #135 mở, chờ người dùng gộp vào `main` |
+| 1 | Phiên B: nền móng + trang mẫu Báo cáo ngày | `claude/giao-dien-nen-mong` | đã gộp (PR #136, `f7f3f56`; 1298 test Python, 8 test Vitest); quy ước: [quy-uoc.md](quy-uoc.md) |
+| 2 | C1 Vỏ + Quản trị kho · C2 Chạy bước · C3 Sổ + Rà soát · C4 Bản đồ · C5 Tiến độ, Hỏi đáp, Nhập đơn, Tiếp nhận, Đổi tên | — | sẵn sàng bắt đầu |
 | 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | chờ đợt 2 |
