@@ -73,12 +73,28 @@ def _la_trang_noi_dung(cac_dong):
     return sum(1 for k in TU_KHOA_NOI_DUNG if k in chu) >= SO_TU_KHOA_NOI_DUNG
 
 
+# Vùng (x0, y0, x1, y1 — 0–1 theo ảnh gốc) của từng biến thể đứng: _bien_the cắt theo đây, _khung_cua_ma đổi khung dòng về ảnh gốc
+_VUNG = {'toan': (0, 0, 1, 1), 'duoi': (0, 0.55, 1, 1), 'goc_phai': (0.5, 0.55, 1, 1), 'do': (0, 0, 1, 1), 'chan_trai': (0, 0.6, 0.55, 1)}
+
+
 def _bien_the(img):
     """[(tên, ảnh PIL)] các biến thể đứng của ảnh bìa (toàn trang, nửa dưới, góc dưới phải, kênh đỏ, chân trái)."""
     w, h = img.size
     do = img.getchannel('R').convert('RGB')                            # chữ tối trên bìa đỏ / hồng: kênh đỏ tương phản hơn
-    return [('toan', img), ('duoi', img.crop((0, int(h * 0.55), w, h))), ('goc_phai', img.crop((int(w * 0.5), int(h * 0.55), w, h))),
-            ('do', do), ('chan_trai', img.crop((0, int(h * 0.6), int(w * 0.55), h)))]
+    cat = lambda ten: img.crop(tuple(int(c * v) for c, v in zip((w, h, w, h), _VUNG[ten])))
+    return [('toan', img), ('duoi', cat('duoi')), ('goc_phai', cat('goc_phai')), ('do', do), ('chan_trai', cat('chan_trai'))]
+
+
+def _khung_cua_ma(ma, dong_cua):
+    """Khung [x0, y0, x1, y1] (0–1 theo ảnh gốc) của dòng điểm cao nhất đọc ra `ma` trong các biến thể đứng ({tên: dòng khung_dong});
+    chỉ ra mã ở biến thể xoay → None. Trang Đổi tên theo mã GCN cắt ảnh quanh khung này cho người so bằng mắt."""
+    tot = None
+    for ten, (vx0, vy0, vx1, vy1) in _VUNG.items():
+        for text, x0, y0, x1, y1, conf in dong_cua.get(ten, ()):
+            if (tot is None or conf > tot[0]) and any(m == ma for m, _ in _ung_vien_trong_dong(text)):
+                rx, ry = vx1 - vx0, vy1 - vy0
+                tot = (conf, [round(vx0 + x0 * rx, 4), round(vy0 + y0 * ry, 4), round(vx0 + x1 * rx, 4), round(vy0 + y1 * ry, 4)])
+    return tot and tot[1]
 
 
 def _bien_the_xoay(img):
@@ -118,8 +134,9 @@ def _quyet_dinh(phieu, loi, cac_dong):
 
 
 def doc_ma(anh, luong=2, *, dong=None):
-    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'}. anh: bytes JPEG trang GCN đầu. dong (test): kết quả khung_dong sẵn — một
-    danh sách dòng (coi là một biến thể) hoặc {tên biến thể: dòng}."""
+    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'} (+ 'khung': vị trí mã trên ảnh, xem _khung_cua_ma — chỉ khi đọc ảnh thật).
+    anh: bytes JPEG / ảnh PIL trang GCN đầu. dong (test): kết quả khung_dong sẵn — một danh sách dòng (coi là một biến thể) hoặc
+    {tên biến thể: dòng}."""
     if dong is not None:
         cac = dong if isinstance(dong, dict) else {'toan': dong}
         return _quyet_dinh({bt: _phieu_cua_bien_the(d) for bt, d in cac.items()}, False, list(cac.values()))
@@ -129,7 +146,7 @@ def doc_ma(anh, luong=2, *, dong=None):
         img = toa_do._anh(anh)
     except Exception:
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'bien_the_loi', 'phieu': {}}
-    phieu, cac_dong, loi = {}, [], False
+    phieu, dong_cua, loi = {}, {}, False
     for nhom in (_bien_the(img), _bien_the_xoay(img)):
         for ten, im in nhom:
             try:
@@ -137,11 +154,13 @@ def doc_ma(anh, luong=2, *, dong=None):
             except Exception:                      # model lỗi / ảnh lạ: không chặn tải lên, chỉ không chắc
                 loi = True
                 continue
-            cac_dong.append(d)
+            dong_cua[ten] = d
             phieu[ten] = _phieu_cua_bien_the(d)
         if any(phieu.values()):                    # biến thể đứng đã ra mã → không cần xoay
             break
-    return _quyet_dinh(phieu, loi, cac_dong)
+    kq = _quyet_dinh(phieu, loi, list(dong_cua.values()))
+    kq['khung'] = _khung_cua_ma(kq['ma'], dong_cua) if kq['ma'] else None
+    return kq
 
 
 def goi_y_ma(anh, luong=2, *, dong=None):
