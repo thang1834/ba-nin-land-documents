@@ -117,7 +117,33 @@ def test_chot_ghi_de_buoc1_tren_kho(kho_may, may, dv, monkeypatch):
                                'phiên này) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần nữa nếu vẫn muốn ghi đè.')
     assert may.post(f'{EX}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
     assert may.post(f'{EX}/chay', json={**yc, 'da_thay_ghi_de': 'p2'}).status_code == 409             # thấy cảnh báo của phiên khác
-    assert may.post(f'{EX}/chay', json={**yc, 'da_thay_ghi_de': 'p1'}).status_code == 202 and len(goi) == 1
+    import unicodedata
+    nfd = unicodedata.normalize('NFD', 'p1')                                      # mã ASCII: NFD == NFC; thử thêm mã có dấu bên dưới
+    assert may.post(f'{EX}/chay', json={**yc, 'da_thay_ghi_de': nfd}).status_code == 202 and len(goi) == 1
+
+
+def test_chot_ghi_de_buoc1_ma_phien_nfd(kho_may, may, dv, monkeypatch):
+    """Soát PR #145 điểm 3: trình duyệt gửi da_thay_ghi_de dạng NFD (gõ dấu tổ hợp) vẫn khớp mã phiên NFC — không 409 mãi."""
+    import unicodedata
+    may.lay_nc()
+    goi = _goi_start(dv, monkeypatch)
+    _tai_excel(may, ('TDP A.xlsx', b'1'))
+    ma = 'phiên_đông'
+    kho_may.k.ghi_bytes(f'{DB}/dot/{ma}/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')
+    kho_ui.lam_moi()
+    yc = {'buoc': 1, 'tham_so': {'phien': unicodedata.normalize('NFD', ma), 'moi': 'TDP A.xlsx', 'tdp': 'A'},
+          'da_thay_ghi_de': unicodedata.normalize('NFD', ma)}
+    r = may.post(f'{EX}/chay', json=yc)
+    assert r.status_code == 202, r.json()
+    assert len(goi) == 1
+
+
+def test_excel_ten_ky_tu_windows_bi_bo(kho_may, may):
+    """Soát PR #145 điểm 11: tên Excel có ký tự Windows không nhận → bỏ kèm lý do, không lên kho (bộ chạy kéo về sẽ hỏng; trước đây cả lần tải vỡ vì ValueError của kho)."""
+    may.lay_nc()
+    kq = _tai_excel(may, ('a?b.xlsx', b'1'), ('ok.xlsx', b'2')).json()['ket_qua']
+    t = {x['ten']: x for x in kq}
+    assert t['a?b.xlsx']['dich'] is None and 'Windows' in t['a?b.xlsx']['ghi_chu'] and t['ok.xlsx']['dich']
 
 
 def test_ket_qua_kho_mo_tren_drive_va_tai_ve(kho_may, may, dv, monkeypatch):
@@ -200,3 +226,20 @@ def test_buoc5_kho_ca_xa_mot_thon_co_dot(kho_may, may, dv, monkeypatch):
     assert goi[-1][2][:5] == ['--buoc', '5', '--dot', 'ocr_thon_a', '--']
     k = may.post(f'{OCR}/kiem-lenh', json={'buoc': 5, 'tham_so': {}}).json()
     assert k['loi'].startswith('Báo cáo gom nhiều thôn chưa chạy được trên kho Drive')
+
+
+def test_loi_kho_nho_theo_luong():
+    """Soát PR #145 điểm 2: câu lỗi kho (kho_ui._loi) mỗi luồng một bản — yêu cầu song song không xóa / ghi đè lỗi của nhau."""
+    import threading
+    kho_ui.xoa_loi()
+    kho_ui._loi['cau'] = 'Mất kết nối Google Drive'
+    thay = []
+
+    def khac():
+        thay.append(kho_ui.loi_gan_nhat())
+        kho_ui.xoa_loi()
+    t = threading.Thread(target=khac)
+    t.start()
+    t.join()
+    assert thay == [''] and kho_ui.loi_gan_nhat() == 'Mất kết nối Google Drive'
+    kho_ui.xoa_loi()

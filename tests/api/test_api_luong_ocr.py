@@ -214,7 +214,8 @@ def test_ho_so_don_vi_o_so_va_cau(thon_bd, may):
                         '2 hồ sơ song song.')
     _da_ocr(cfg, 'ocr_bich_dong', 'HS1', {'HS1': 2})
     d = may.get(f'{URL}/ho-so-don-vi', params={'workers': 999}).json()
-    assert d['workers'] <= d['workers'] and [(o['nhan'], o['gia_tri']) for o in d['o_so']] == [
+    import os
+    assert d['workers'] == max(1, os.cpu_count() or 1) and [(o['nhan'], o['gia_tri']) for o in d['o_so']] == [
         ('Hồ sơ', 3), ('Đã OCR', 1), ('Chưa OCR xong', 1), ('Chờ OCR', 3)] and d['co_the_ep']
     assert d['cau'].startswith('Đơn vị có 3 hồ sơ, 1 đã OCR (1 chưa OCR xong) — lần này OCR 2 hồ sơ chưa OCR + 1 hồ sơ OCR lại')
     assert may.get(f'{URL}/ho-so-don-vi', params={'ghi_de': True}).json()['cau'].startswith('Đơn vị có 3 hồ sơ — Ép chạy lại')
@@ -355,3 +356,26 @@ def test_log_gom_theo_ho_so_va_an_nhieu(thon_bd, dv, may, kich_ban):
     assert theo['• [1/2] HS1: GCN 1 file']['nhom'] == 'done'
     assert theo['C:/x/site-packages/a.py: UserWarning: y'].get('an') and theo['↳ 1_2']['lop'] == 'sub'
     assert may.get('/api/viec/trang-thai').json()['buoc'] == {'luong': 'ocr', 'so': 4, 'don_vi': None}
+
+
+def test_chay_buoc4_khi_dang_tai_ho_so_423(thon_bd, may, dv, monkeypatch):
+    """Soát PR #145 điểm 1: 📎 đang tải vào đơn vị (giữ khóa tải lên) → ▶ Chạy Bước 4 OCR mới của đơn vị đó 423 dang_khoa, không chạy;
+    đơn vị khác / Chỉ tạo lại bảng không bị chặn."""
+    from api import chay_buoc as CB
+    goi = _goi_start(dv, monkeypatch)
+    _tai_len(may, ('HS1 - GCN.pdf', b'%PDF'))
+    with dv.khoa.giu(CB.khoa_tai_len(dv, 't/p', 'bích động')):
+        r = may.post(f'{URL}/chay', json=_yc(4))
+        assert r.status_code == 423 and r.json()['ma'] == 'dang_khoa' and r.json()['loi'].startswith('Đang tải hồ sơ lên đơn vị Bích Động')
+        assert goi == []
+        _da_ocr(thon_bd, 'ocr_bich_dong', 'HS1')
+        assert may.post(f'{URL}/chay', json=_yc(4, che_do4='tao_lai', phien_tao_lai='ocr_bich_dong')).status_code == 202
+    assert may.post(f'{URL}/chay', json=_yc(4)).status_code == 202
+
+
+def test_don_vi_gach_dau_bi_chan(dia_ban_tam, may, dv, monkeypatch):
+    """Soát PR #145 điểm 4: tên đơn vị bắt đầu bằng '-' → trang dừng ở câu lỗi, không vào argv (argparse chết, log tiếng Anh)."""
+    monkeypatch.setattr('core.paths.don_vi_ocr', lambda: '-abc')
+    assert 'dấu "-"' in may.get(f'{URL}/ngu-canh').json()['don_vi']['loi']
+    goi = _goi_start(dv, monkeypatch)
+    assert may.post(f'{URL}/chay', json=_yc(4)).status_code == 422 and goi == []
