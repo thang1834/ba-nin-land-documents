@@ -22,7 +22,8 @@ export class LoiApi extends Error {
 }
 
 /** Mã lỗi là "cổng chặn trang" (BlockedPageNotice hiện câu, không phải lỗi thao tác). */
-export const MA_CONG = ['chua_dang_nhap_kho', 'dia_ban_chua_chia_se', 'chua_co_dia_ban', 'chi_che_do_may'] as const
+export const MA_CONG = ['chua_dang_nhap_kho', 'dia_ban_chua_chia_se', 'chua_co_dia_ban', 'chi_che_do_may', 'chi_che_do_kho',
+  'khong_du_quyen'] as const
 
 export function laCong(e: unknown): e is LoiApi {
   return e instanceof LoiApi && (MA_CONG as readonly string[]).includes(e.ma)
@@ -33,6 +34,8 @@ type Tham = Record<string, string | number | boolean | undefined | null>
 export interface TuyChon {
   tham?: Tham
   than?: unknown
+  /** Thân multipart (tải file lên): trình duyệt tự đặt Content-Type kèm boundary. */
+  form?: FormData
 }
 
 const dangGui = new Set<string>()
@@ -66,7 +69,7 @@ function dungUrl(url: string, tham?: Tham) {
 async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Response> {
   const ghi = method !== 'GET'
   const coThan = tc.than !== undefined
-  const khoa = ghi ? `${method} ${url} ${coThan ? JSON.stringify(tc.than) : ''}` : ''
+  const khoa = ghi ? `${method} ${url} ${tc.form ? '<form>' : coThan ? JSON.stringify(tc.than) : ''}` : ''
   if (khoa && dangGui.has(khoa)) throw new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.')
   if (khoa) dangGui.add(khoa)
   let r: Response
@@ -74,7 +77,7 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
     r = await fetchHam(dungUrl(url, tc.tham), {
       method,
       headers: header(coThan),
-      body: coThan ? JSON.stringify(tc.than) : undefined,
+      body: tc.form ?? (coThan ? JSON.stringify(tc.than) : undefined),
       credentials: 'same-origin',
     })
   } catch {
@@ -82,9 +85,7 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
   } finally {
     if (khoa) dangGui.delete(khoa)
   }
-  const maBan = r.headers.get('X-GTDD-Ma-Ban')
-  const goc = trangThai.khoiDong?.ma_ban
-  if (maBan && goc && maBan !== goc) trangThai.banMoi = true
+  soMaBan(r.headers.get('X-GTDD-Ma-Ban'))
   if (!r.ok) {
     let than: Record<string, unknown> = {}
     try {
@@ -92,15 +93,61 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
     } catch {
       /* phản hồi lỗi không phải JSON (hiếm) */
     }
-    const loi = new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ giao diện báo lỗi — thử lại.'), than)
-    if (r.status === 409 && loi.ma === 'ngu_canh_doi') {
-      if (than.ngu_canh) datNguCanh(than.ngu_canh as NguCanh)
-      trangThai.canhBaoDoi = loi.loi
-      trangThai.lanDoiNguCanh++
-    }
-    throw loi
+    throw loiTuPhanHoi(r.status, than)
   }
   return r
+}
+
+function soMaBan(maBan: string | null) {
+  const goc = trangThai.khoiDong?.ma_ban
+  if (maBan && goc && maBan !== goc) trangThai.banMoi = true
+}
+
+/** Phản hồi lỗi → LoiApi; 409 ngu_canh_doi xử lý ở một chỗ (dải vàng, cập nhật ngữ cảnh, KHÔNG gửi lại). */
+function loiTuPhanHoi(status: number, than: Record<string, unknown>): LoiApi {
+  const loi = new LoiApi(status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ giao diện báo lỗi — thử lại.'), than)
+  if (status === 409 && loi.ma === 'ngu_canh_doi') {
+    if (than.ngu_canh) datNguCanh(than.ngu_canh as NguCanh)
+    trangThai.canhBaoDoi = loi.loi
+    trangThai.lanDoiNguCanh++
+  }
+  return loi
+}
+
+type HamXhr = () => XMLHttpRequest
+let xhrHam: HamXhr = () => new XMLHttpRequest()
+
+/** Chỉ cho test: thay XMLHttpRequest. */
+export function _datXhr(f: HamXhr) {
+  xhrHam = f
+}
+
+/** POST multipart có tiến độ gửi (fetch không báo tiến độ tải lên): cùng header ngữ cảnh, cùng cách đổi lỗi như mọi lời gọi. */
+function taiLenTho<T>(url: string, form: FormData, tienDo?: (da: number, tong: number) => void): Promise<T> {
+  const khoa = `POST ${url} <form>`                  // chống bấm đúp như goiTho (các lô của tai-len.ts gửi lần lượt nên không vướng)
+  if (dangGui.has(khoa)) return Promise.reject(new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.'))
+  dangGui.add(khoa)
+  return new Promise<T>((xong, hong) => {
+    const x = xhrHam()
+    x.open('POST', url)
+    for (const [k, v] of Object.entries(header(false))) x.setRequestHeader(k, v)
+    x.withCredentials = true
+    if (tienDo) x.upload.onprogress = e => tienDo(e.loaded, e.lengthComputable ? e.total : 0)
+    x.onerror = () => hong(new LoiApi(0, 'mat_ket_noi',
+      'Không kết nối được máy chủ giao diện — kiểm cửa sổ đen / khay còn chạy, rồi tải lại trang (F5).'))
+    x.onload = () => {
+      soMaBan(x.getResponseHeader('X-GTDD-Ma-Ban'))
+      let than: Record<string, unknown> = {}
+      try {
+        than = JSON.parse(x.responseText || '{}')
+      } catch {
+        /* không phải JSON */
+      }
+      if (x.status >= 200 && x.status < 300) xong(than as T)
+      else hong(loiTuPhanHoi(x.status, than))
+    }
+    x.send(form)
+  }).finally(() => dangGui.delete(khoa))
 }
 
 async function goi<T>(method: string, url: string, tc: TuyChon = {}): Promise<T> {
@@ -119,6 +166,8 @@ export const api = {
   post: <T>(url: string, than?: unknown) => goi<T>('POST', url, { than }),
   put: <T>(url: string, than?: unknown) => goi<T>('PUT', url, { than }),
   del: <T>(url: string, than?: unknown) => goi<T>('DELETE', url, { than }),
+  /** Tải file lên (multipart: phần `tep` + trường `duong_dan`), báo tiến độ gửi. Trang dùng qua src/api/tai-len.ts (chia lô). */
+  taiLen: <T>(url: string, form: FormData, tienDo?: (da: number, tong: number) => void) => taiLenTho<T>(url, form, tienDo),
   /** Tải file (GET, mang header ngữ cảnh như mọi yêu cầu) rồi lưu bằng tên máy chủ đặt. Nội dung đọc lúc bấm. */
   async taiFile(url: string, macDinh = 'tai_ve', tham?: Tham) {
     await luuFile(await goiTho('GET', url, { tham }), macDinh)
