@@ -23,7 +23,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from ocr.extract import fold
-from ocr.validate import TRANSFER_RE, cot_bat_buoc
+from ocr.validate import TRANSFER_RE, cot_bat_buoc, ngay
 
 SHEET = 'Rà soát'
 STATUS_CHUA = 'Chưa kiểm'
@@ -47,6 +47,9 @@ DATA_COLUMNS = [
     ('_thoi_han', 'Thời hạn trên GCN (ghi chú, không vào báo cáo)'),
 ]
 DATE_COLS = {'D', 'J'}
+# J (ngày sinh) nhập tự do trên form Rà soát (10/11/2026, người dùng yêu cầu): ngoài ngày đủ và năm trơn, chữ khác cũng được GIỮ trong
+# bảng (D: chữ không phải ngày vẫn bỏ như trước)
+COT_NGAY_TU_DO = 'J'
 NUM_COLS = {'AA', 'AF', 'AK'}
 TEXT_COLS = {'C', 'E', 'I', 'P', 'T', 'U', 'V', 'W', 'AZ'}
 YELLOW = PatternFill('solid', fgColor='FFFFFF00')
@@ -72,17 +75,21 @@ GUIDE = [
     'Ô tô vàng: trống hoặc đọc mờ. Dòng không có căn cứ (thẻ rác, trang trắng) → Trạng thái = Loại bỏ.',
     'Trạng thái rà soát: Chưa kiểm (mặc định) / Đã kiểm / Loại bỏ. GĐ 5 chỉ xuất bình thường khi mọi dòng đã kiểm.',
     'Thêm dòng mới cho người/thửa máy không đọc được: để trống ID dòng, điền Mã hồ sơ và các cột dữ liệu, đặt Đã kiểm.',
-    'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; J (ngày sinh) chỉ có năm thì ghi năm (1965). Số định danh/mã là chữ (giữ 0 đầu).',
+    'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; J (ngày sinh) chỉ có năm thì ghi năm (1965), chữ khác được giữ nguyên nhưng tính là chưa '
+    'đủ ngày. Số định danh/mã là chữ (giữ 0 đầu).',
     'Ký hiệu đất cũ trên GCN (T, Vườn, RT.S, Lúa, Màu, Ao) đã tự quy đổi sang mã hiện hành (ONT, CLN, RSX, LUC, HNK, NTS): '
     'ô Loại đất tô vàng kèm ghi chú ở cột Vấn đề — đối chiếu ảnh, sửa nếu sai (ví dụ Lúa là LUK).',
     'H = tên trên GCN (tên đã đính chính nếu trang Những thay đổi có đính chính). I/J: thẻ GT cùng tên với H → CCCD 12 số / ngày sinh '
     'trên GT; không có → số giấy tờ / năm sinh trên GCN; không có → để trống. K theo danh xưng GCN (Ông = Nam, Bà = Nữ); L = địa chỉ '
     'thường trú ghi trên GCN. M/N theo dòng tên chủ trên GCN (Hộ gia đình: Chủ hộ, Vợ/Chồng, Thành viên; Cá nhân; Vợ chồng).',
-    'O/P/Q/R chỉ khi trang Những thay đổi có chuyển nhượng / tặng cho / thừa kế…: O = người nhận ở lần thay đổi cuối (trùng H thì để '
-    'trống), P = CCCD người đó, Q = địa chỉ thường trú theo 2 cấp mới, R = lý do theo GCN.',
+    'Trang Những thay đổi có chuyển nhượng / tặng cho / thừa kế / phân chia…: H–N là NGƯỜI NHẬN ở lần thay đổi cuối (tên, số giấy tờ, năm '
+    'sinh, danh xưng, địa chỉ ghi trong dòng thay đổi; I/J theo thẻ GT cùng tên nếu có), chủ cũ không lập dòng (tên ở cột Vấn đề). '
+    'Chỉ chuyển một phần thửa (giảm diện tích / phần còn lại) thì giữ chủ ở trang cấp. O/P/Q/R máy để trống — người kiểm điền khi '
+    'người đang sử dụng đất không phải chủ trên giấy.',
     'T/U theo GCN ("—", "0", "00", tên thôn, "Mảnh trích đo" → để trống); V quy đổi từ T theo bảng của xã, W = U. X giữ địa chỉ như GCN. '
     'AB/AG/AL tính theo sổ đỏ (cấp trước 10/12/2009) / sổ hồng và loại đất ở — màu bìa khác thì sửa. AZ = số CMND ghi trên GCN.',
-    'Mỗi người trên GCN một dòng × mỗi thửa (× mỗi người nhận ở lần thay đổi cuối); lặp thông tin thửa, không cộng diện tích.',
+    'Mỗi người trên GCN một dòng × mỗi thửa (GCN đã chuyển quyền: mỗi người nhận một dòng × mỗi thửa); lặp thông tin thửa, không cộng '
+    'diện tích.',
     'GĐ 5 sẽ ghi vào DoiChieu mọi ô người kiểm sửa khác giá trị máy đọc (cũ → mới) cùng Ghi chú người kiểm.',
 ]
 
@@ -126,7 +133,7 @@ def _cell_value(col, v):
     if col in DATE_COLS:
         if isinstance(v, date):
             return datetime(v.year, v.month, v.day)
-        return nam_sinh(v) or None
+        return nam_sinh(v) or (_chu(v) if col == COT_NGAY_TU_DO else '') or None
     if col in NUM_COLS:
         try:
             return float(v)
@@ -296,7 +303,9 @@ def _norm_read(col, v):
             return v.date()
         if isinstance(v, date):
             return v
-        return nam_sinh(v)          # chỉ có năm: giữ năm; chuỗi ngày không đầy đủ khác: để trống, người kiểm ghi chú
+        if col == COT_NGAY_TU_DO:   # J: năm giữ năm; chữ là ngày đủ (gõ trong Excel, ô dạng chữ) → date; chữ khác giữ nguyên
+            return nam_sinh(v) or ngay(v) or _chu(v)
+        return nam_sinh(v)          # D: chỉ có năm giữ năm; chuỗi ngày không đầy đủ khác: để trống, người kiểm ghi chú
     if col in NUM_COLS:
         try:
             return float(v)

@@ -810,10 +810,13 @@ HO_GIA_DINH_F = re.compile(r'(?<![a-z])ho\s*gia\s*dinh\s*[:.,]?[ \t]*\|?[ \t]*(?
 HO_GIA_DINH_LOAI_F = re.compile(r'(?:chung\s*cua|phan\s*chia|tai\s*san|cho)\s*$')
 # Địa chỉ thường trú của chủ trên GCN (cột L, giữ nguyên như GCN): "Địa chỉ thường trú: Thôn Triệu - Đan Hội - Huyện Lục Nam - …"
 THUONG_TRU_F = re.compile(r'(?:dia\s*chi\s*)?(?:thuong\s*tru|noi\s*thuong\s*tru)(?:\s*tai)?\s*[:.]+[ \t]*\|?[ \t]*([^\n|;]+)')
-# Địa chỉ người nhận trong dòng biến động: "…, Địa chỉ thường trú: thôn Triệu, xã Đan Hội, …; tại mã hồ sơ …" / "Địa chỉ tại thôn …"
+# Địa chỉ người nhận trong dòng biến động: "…, Địa chỉ thường trú: thôn Triệu, xã Đan Hội, …; tại mã hồ sơ …" / "Địa chỉ tại thôn …";
+# hết ở "theo hợp đồng …" / "do nhận chuyển nhượng …" / "và vợ: Bà …" (người nhận kế tiếp có địa chỉ riêng) — 10/11/2026: địa chỉ này
+# ghi nguyên văn vào L, không còn đổi 2 cấp như cột Q
 DIA_CHI_NHAN_F = re.compile(r'(?:dia\s*chi(?:\s*thuong\s*tru)?|thuong\s*tru)(?:\s*tai)?\s*[:.]?\s*'
                             r'((?:thon|xom|tdp|to\s*dan\s*pho|khu|so\s*nha|ap|lang)\b[^;|\n]*?)'
-                            r'(?=\s*(?:[;|]|$|\.(?:\s|$)|,?\s*(?:tai|theo)\s*(?:ma\s*)?ho\s*so))')
+                            r'(?=\s*(?:[;|]|$|\.(?:\s|$)|,?\s*(?:tai|theo)\s*(?:(?:ma\s*)?ho\s*so|hop\s*dong)|do\s*nhan(?![a-z])'
+                            r'|va\s+(?:vo|chong|ong|ba)(?![a-z])))')
 # Đính chính HỌ TÊN ở trang Những thay đổi (cột H lấy tên đã đính chính): "Nội dung tên đệm của chủ sử dụng đất … là: ông Trịnh Văn Lạn
 # có sai sót. Nay đính chính lại là: ông Trịnh Xuân Lạn", "Đính chính nội dung họ tên của bà … từ bà A thành bà B"
 DINH_CHINH_TEN_KW_F = re.compile(r'ten\s*ho|ho\s*(?:va\s*)?ten|ten\s*dem|ten\s*goi|noi\s*dung\s*ten')
@@ -852,10 +855,14 @@ BANG_2009_COT = (('to', r'to\s*ban\s*do'), ('thua', r'thua'), ('dt', r'dien\s*ti
 TONG_DT_F = re.compile(r'tong\s*dien\s*tich\s*[:.]*\s*(\d[\d.,]*)')
 SO_O_RE = re.compile(r'\d{1,5}[a-z]?')            # ô tờ / thửa
 DT_O_RE = re.compile(r'\d[\d.,]*')                # ô diện tích
-SINH_NAM_F = re.compile(r'(?:sinh\s*n[aă]m|n[aă]m\s*sinh)\s*[:.]*\s*\|?\s*(\d{4})')   # "Sinh năm: 1962" / mẫu 2006 "Năm sinh: 1964"
+# "Sinh năm: 1962" / mẫu 2006 "Năm sinh: 1964" / dòng biến động bìa đỏ cũ "ông … (SN 1972)" (10/11/2026)
+SINH_NAM_F = re.compile(r'(?:sinh\s*n[aă]m|n[aă]m\s*sinh|(?<![a-z])sn(?![a-z]))\s*[:.]*\s*\|?\s*(\d{4})')
 NGAY_SINH_GCN_F = re.compile(r'(?:sinh\s*ngay|ngay\s*sinh)\s*[:.]*\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{4})')
 # 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
-GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}(\d{12}|\d{9}|\d{3}\s\d{3}\s\d{3})')   # "120 988 444" in cách quãng
+# "120 988 444" in cách quãng; CCCD 12 số in cách quãng "0240 8901 2441" / "024 062 012 791" (10/11/2026 — trước đó dạng 3-3-3-3 bị cắt
+# còn 9 số đầu, dạng 4-4-4 không đọc được)
+GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}'
+                      r'(\d{12}|\d{4}\s\d{4}\s\d{4}|\d{3}\s\d{3}\s\d{3}\s\d{3}|\d{9}|\d{3}\s\d{3}\s\d{3})')
 DINH_CHINH_F = re.compile(r'(?:so\s*giay\s*to|cccd|can\s*cuoc|cmnd)\s*cua\s*(?:ong|ba)\s+([^,\n]{3,40}?)\s*(?:,|co\s*sai)'
                           r'.{0,80}?dinh\s*chinh.{0,60}?(\d{12}|\d{9})', re.DOTALL)
 AMEND_HEAD_F = re.compile(r'nhung\s*thay\s*do[iu]\s*sau\s*khi\s*cap')
@@ -863,18 +870,23 @@ AMEND_HEAD_F = re.compile(r'nhung\s*thay\s*do[iu]\s*sau\s*khi\s*cap')
 # kế: GCN mẫu 2009 quét trang đôi (bìa sau IV + bìa trước I) LLM chép thành một trang "IV … CỘNG HÒA … I. Tên người sử dụng đất: Bà …" —
 # chủ ở bìa trước không phải người trong biến động (05/11/2026; trước đó 87/368 hồ sơ An Đức mất tên chủ trên GCN)
 AMEND_FOOTER_F = re.compile(r'nguoi\s*duoc\s*cap\s*giay\s*chung\s*nhan\s*khong\s*duoc\s*sua\s*chua[^\n]*')
+# GCN bìa đỏ cũ in sẵn dưới bảng Những thay đổi: "NGƯỜI ĐƯỢC CẤP GIẤY CHỨNG NHẬN QUYỀN SỬ DỤNG ĐẤT CẦN CHÚ Ý: … khi chuyển đổi, chuyển
+# nhượng, cho thuê, thừa kế, tặng cho…" — không phải biến động (10/11/2026: trước đó dòng đổi CMND → CCCD kèm đoạn này bị coi là chuyển quyền)
+AMEND_CHU_Y_F = re.compile(r'nguoi\s*duoc\s*cap\s*giay\s*chung\s*nhan[^\n]{0,40}?can\s*chu\s*y')
 QUOC_HIEU_F = re.compile(r'cong\s*hoa\s*xa\s*hoi\s*chu\s*nghia')
 
 
 def vung_bien_dong(ft):
-    """(đầu, cuối) của phần Những thay đổi trên text đã fold (từ tiêu đề tới hết dòng "Người được cấp … không được sửa chữa…" hoặc tới
-    quốc hiệu kế tiếp), hoặc None khi trang không có phần đó."""
+    """(đầu, cuối) của phần Những thay đổi trên text đã fold (từ tiêu đề tới hết dòng "Người được cấp … không được sửa chữa…", tới đoạn
+    in sẵn "Người được cấp giấy chứng nhận … cần chú ý" hoặc tới quốc hiệu kế tiếp), hoặc None khi trang không có phần đó."""
     m = AMEND_HEAD_F.search(ft)
     if not m:
         return None
     het = [len(ft)]
     if (x := AMEND_FOOTER_F.search(ft, m.end())):
         het.append(x.end())
+    if (x := AMEND_CHU_Y_F.search(ft, m.end())):
+        het.append(x.start())
     if (x := QUOC_HIEU_F.search(ft, m.end())):
         het.append(x.start())
     return m.start(), min(het)

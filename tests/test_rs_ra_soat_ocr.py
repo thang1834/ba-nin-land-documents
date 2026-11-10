@@ -940,31 +940,34 @@ class TestC4aRaSoatSo:
         assert (moi['_file_gcn'], moi['_file_gt']) == (goc['_file_gcn'], goc['_file_gt']) != ('', '')
         assert _forms(at).get('form_HS1#tay1') is not None, list(_forms(at))          # form đang hiện là dòng mới
 
-    def test_o_ngay_la_o_lich_moi_nam_giu_nam_trong(self, may):
-        """D · Ngày cấp GCN / J · Ngày sinh là ô lịch (03/11/2026, người dùng yêu cầu; trước là ô chữ dd/mm/yyyy): khoảng năm 1800–2100
-        (date_input mặc định chỉ ±10 năm), chọn ngày 1935 lưu được; không có ô "Chỉ năm" (bỏ cùng ngày). J đang là năm trơn (GCN chỉ ghi
-        năm) thì lịch trống, tooltip nhắc năm, Lưu ô khác không xóa năm đó; chọn ngày thì thay."""
-        at = _run()
+    def test_o_d_la_o_lich_o_j_go_tu_do(self, may):
+        """D · Ngày cấp GCN là ô lịch (03/11/2026): khoảng năm 1800–2100 (date_input mặc định chỉ ±10 năm). J · Ngày sinh là ô chữ gõ /
+        dán tự do (10/11/2026, người dùng yêu cầu "cho phép ngày sinh nhập bất kỳ"; 03–09/11 là ô lịch): ngày viết kiểu khác lưu thành
+        ngày và form hiện lại dd/mm/yyyy; năm trơn lưu năm; chữ khác lưu nguyên chữ — không báo lỗi; xóa trắng thì ô trống; không động
+        vào ô J thì Lưu ô khác không đổi J."""
         cot_j = review.data_header('J', 'Ngày sinh')
-        lich = lambda nhan: next(w for w in at.date_input if w.label.split(' 🟨')[0] == nhan and w.proto.form_id == 'form_HS1#1')  # noqa: E731
-        o = lich(cot_j)
-        assert o.value == date(1974, 11, 2) and o.min == date(1800, 1, 1) and o.max == date(2100, 12, 31)
-        assert lich(review.data_header('D', 'Ngày cấp GCN'))
-        assert not [w for w in at.text_input if w.label.startswith(('D ·', 'J ·', 'Chỉ năm')) and w.proto.form_id == 'form_HS1#1']
-        o.set_value(date(1935, 11, 2))
-        _nut(at, 'Lưu').click()
-        at.run()
-        assert not at.exception, [e.message for e in at.exception]
-        assert next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['J'] == date(1935, 11, 2)
-        review.update_review(may.p, {'HS1#1': {'J': '1965'}})                                      # GCN chỉ ghi năm sinh
+        j_bang = lambda: next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')['J']  # noqa: E731
         at = _run()
-        assert lich(cot_j).value is None and '1965' in lich(cot_j).help
+        d = next(w for w in at.date_input if w.label.split(' 🟨')[0] == review.data_header('D', 'Ngày cấp GCN') and w.proto.form_id == 'form_HS1#1')
+        assert d.min == date(1800, 1, 1) and d.max == date(2100, 12, 31)
+        assert not [w for w in at.date_input if w.label.startswith('J ·')]
+        o = _o(at, cot_j, 'form_HS1#1')
+        assert o.value == '02/11/1974' and o.placeholder == 'dd/mm/yyyy hoặc năm' and 'dán' in o.help
+        for go, luu, hien in (('2-11-1935', date(1935, 11, 2), '02/11/1935'), ('1965', '1965', '1965'),
+                              ('khoảng 1960', 'khoảng 1960', 'khoảng 1960'), ('', '', '')):
+            _o(at, cot_j, 'form_HS1#1').set_value(go)
+            _nut(at, 'Lưu').click()
+            at.run()
+            assert not at.exception and not at.error, ([e.message for e in at.exception], [e.value for e in at.error])
+            assert j_bang() == luu and _o(at, cot_j, 'form_HS1#1').value == hien, (go, j_bang())
+        review.update_review(may.p, {'HS1#1': {'J': 'khoảng 1960'}})
+        at = _run()
         _o(at, review.data_header('E', 'Số vào sổ GCN'), 'form_HS1#1').set_value('CH 1')
         _nut(at, 'Lưu').click()
         at.run()
         assert not at.exception, [e.message for e in at.exception]
         dong = next(r for r in review.read_review(may.p) if r['_id'] == 'HS1#1')
-        assert dong['J'] == '1965' and dong['E'] == 'CH 1'
+        assert dong['J'] == 'khoảng 1960' and dong['E'] == 'CH 1'
 
     def test_o_loai_dat_chon_hoac_go_va_chip_van_de_mot_hang(self, may):
         """Z / AE · Loại đất là ô chọn mã (phổ biến ODT, ONT, LUK, LUC, RSX trước, rồi mã khác của file mẫu — 02/11/2026) cho gõ mã khác
@@ -1064,7 +1067,7 @@ class TestC4aRaSoatSo:
         from core import ra_soat
         at = _run()
         h = [e.proto for e in at.get('html') if 'gtdd_rs_trai' in e.proto.body]
-        assert len(h) == 1 and h[0].unsafe_allow_javascript and h[0].body == ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS
+        assert len(h) == 1 and h[0].unsafe_allow_javascript and h[0].body == ra_soat.BO_CUC_JS + ra_soat.TIEU_DIEM_JS + ra_soat.DAN_NGAY_JS
         css = next(m.value for m in at.markdown if m.value.startswith('<style>'))
         assert 'var(--rs-trai, calc(40% - .5rem))' in css and 'html.rs-keo iframe { pointer-events: none; }' in css
         assert 'flex-direction: row-reverse' in css and 'right: auto; left: calc(-.5rem - 2px)' in css
