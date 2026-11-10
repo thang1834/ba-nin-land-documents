@@ -148,13 +148,15 @@ ui/
                             #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
                             #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự), kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py
-  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước — mỗi trang một module tên theo url cũ
+  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước  vo.py (hộp thoại thanh bên: Thêm địa bàn, — mỗi trang một module tên theo url cũ
   api/nho_dem.py            #   DichVu.nho an toàn luồng: khóa của app, lay / dat (dọn bản cũ theo tiền tố) / bo / lay_hoac_tao
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự, dòng log gắn mã hồ sơ, bước / đơn vị của việc),
                             #   kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py, tai_len.py (UploadService: multipart tep + duong_dan, ≤ 1 GB / 400 file mỗi
                             #   yêu cầu, lọc đuôi, kho ≥ 95 % → 507), chay_buoc.py (phần chung hai trang Chạy bước: dựng tham số cho commands.build_argv, kiểm lệnh,
                             #   chạy, kết quả việc gần nhất, mở thư mục / tải về)
                             #   OCR, 📎 tải hồ sơ) — mỗi trang một module tên theo url cũ
+                            #   Mã xã, Đã làm, Danh sách thôn; nhắc Đọc bản đồ xong)  bao_cao_ngay.py (trang mẫu)  quan_tri_kho.py (không vào gói phát
+                            #   hành) — mỗi trang một module tên theo url cũ
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit)
                             #   ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ) + ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit);

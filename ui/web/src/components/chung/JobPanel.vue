@@ -24,7 +24,9 @@ const props = withDefaults(defineProps<{
   soDongXong?: number
   coLog?: boolean
   coKetQua?: boolean
-}>(), { nhan: '', tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60, coLog: true, coKetQua: true })
+  /** mức hộp "đang chạy" (Quản trị kho: vàng như khối trạng thái ở thanh bên — 07 D.92) */
+  mucDangChay?: 'info' | 'warning'
+}>(), { nhan: '', tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60, coLog: true, coKetQua: true, mucDangChay: 'info' })
 
 const v = useViec()
 const cuaTrang = (t: TrangThaiViec) => (props.thuoc ? props.thuoc(t) : t.nhan === props.nhan)
@@ -69,7 +71,7 @@ async function dung() {
 
 <template>
   <div v-if="dangChay" class="flex flex-col gap-3">
-    <HopThongBao muc="info" :cau="cauChay ?? ''">
+    <HopThongBao :muc="mucDangChay" :cau="cauChay ?? ''">
       <div v-if="tienDo" class="mt-1 flex flex-col gap-1">
         <span v-if="tienDo.thanhPha" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tienDo.thanhPha }}</span>
         <template v-if="tienDo.i !== null">
