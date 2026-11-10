@@ -1,10 +1,11 @@
 """
 Đối chiếu GT ↔ GCN trong từng hồ sơ, dựng dòng người–thửa có căn cứ tài liệu và danh sách vấn đề.
 
-Nguyên tắc (quy định nhập cachnhap.txt, 05/11/2026):
-- Mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng; GCN nhiều thửa → số thửa × số người; lần thay đổi cuối có nhiều
-  người nhận → mỗi người nhận một dòng. Thẻ GT không khớp ai trên GCN không lập dòng, chỉ ghi chú.
-- Thẻ GT chỉ dùng cho I/J khi cùng người với H, và cho P/Q của người nhận; còn lại theo GCN.
+Nguyên tắc (quy định nhập cachnhap.txt, 05/11/2026; người nhận chuyển quyền thành người của dòng — 10/11/2026):
+- Mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng; GCN nhiều thửa → số thửa × số người. Trang Những thay đổi có
+  chuyển nhượng / tặng cho / thừa kế / phân chia… → người của dòng (H–N) là NGƯỜI NHẬN ở lần chuyển quyền cuối (mỗi người nhận một
+  dòng × mỗi thửa), chủ cũ không lập dòng; O/P/Q/R máy không điền. Thẻ GT không khớp người nào của dòng không lập dòng, chỉ ghi chú.
+- Thẻ GT chỉ dùng cho I/J khi cùng người với H; còn lại theo GCN.
 - Không tự đồng nhất mã hồ sơ với số phát hành; không lấy ngày biến động làm ngày cấp.
 - Đủ C/D/I/J chỉ là tiêu chí đủ trường, không xác nhận nội dung đúng pháp lý.
 """
@@ -14,7 +15,7 @@ import unicodedata
 from datetime import date, datetime
 
 from ocr import dia_chi
-from ocr.extract import DIA_CHI_NHAN_F, OWNER_RE, fold, norm_name
+from ocr.extract import DIA_CHI_NHAN_F, GCN_ID_F, NGAY_SINH_GCN_F, OWNER_RE, SINH_NAM_F, fold, norm_name, parse_date
 
 # Bộ cột loại đất / diện tích trong báo cáo: chỉ một bên có giá trị → dòng tô vàng cần xem lại (chốt 23/10/2026)
 CAP_LOAI_DAT = (('Z', 'AA'), ('AE', 'AF'), ('AJ', 'AK'))
@@ -46,10 +47,10 @@ NGUON_GOC_DANH_SACH = (
     'Nhận thừa kế đất được Công nhận QSDĐ như giao đất không thu tiền sử dụng đất',
 )
 
-# Biến động chuyển quyền: người nhận ở dòng cuối cùng là người sử dụng hiện tại (O/P/Q/R); "thỏa thuận phân chia QSD đất chung của hộ
-# gia đình cho ông …" cũng là chuyển quyền (05/11/2026)
+# Biến động chuyển quyền: người nhận ở dòng cuối cùng là chủ sử dụng hiện tại — người của dòng H–N (10/11/2026; từ 05/11 đến 09/11/2026
+# ghi ở O/P/Q/R); "thỏa thuận phân chia QSD đất chung của hộ gia đình cho ông …" cũng là chuyển quyền (05/11/2026)
 TRANSFER_RE = re.compile(r'tang\s*cho|thua\s*ke|chuyen\s*nhuong|chuyen\s*quyen|nhan\s*chuyen|tai\s*san\s*rieng|phan\s*chia')
-# Lý do thay đổi (R) theo từ khóa chuyển quyền cuối cùng của dòng biến động
+# Lý do chuyển quyền (ghi trong ghi chú của dòng) theo từ khóa chuyển quyền cuối cùng của dòng biến động
 LY_DO_CHUYEN = ((r'chuyen\s*nhuong|nhan\s*chuyen', 'Chuyển nhượng'), (r'tang\s*cho', 'Tặng cho'), (r'thua\s*ke', 'Thừa kế'),
                 (r'phan\s*chia', 'Phân chia quyền sử dụng đất chung của hộ gia đình'),
                 (r'tai\s*san\s*rieng', 'Chuyển thành tài sản riêng'), (r'chuyen\s*quyen', 'Chuyển quyền'))
@@ -214,7 +215,7 @@ def cot_giay_to(row):
 
 
 def _ly_do_chuyen(noi_dung):
-    """R: lý do thay đổi theo từ khóa chuyển quyền CUỐI CÙNG của dòng biến động."""
+    """Lý do chuyển quyền theo từ khóa chuyển quyền CUỐI CÙNG của dòng biến động."""
     f = fold(noi_dung or '')
     kw = list(TRANSFER_RE.finditer(f))
     if not kw:
@@ -223,32 +224,108 @@ def _ly_do_chuyen(noi_dung):
     return next((nhan for rx, nhan in LY_DO_CHUYEN if re.search(rx, tu)), '')
 
 
+# Người nhận đứng TRƯỚC từ khóa chuyển quyền khi câu viết dạng "nhận …" (GCN bìa đỏ cũ, xác nhận của UBND / văn phòng đăng ký): "… nay
+# thuộc quyền sử dụng của ông A và bà B … do nhận chuyển nhượng quyền sử dụng đất của hộ ông C" (C là chủ cũ), "Chuyển QSD đất từ hộ bà X
+# thành QSD đất của riêng ông Y và bà X; do nhận thỏa thuận phân chia QSD đất chung của hộ gia đình" — người nhận là các tên sau "thuộc
+# quyền sử dụng của" / "thành" cuối cùng trước chữ "nhận" ("thành phố", "thành viên" không tính)
+NHAN_F = re.compile(r'(?<![a-z])nhan\s*(?:thoa\s*thuan\s*)?(?:chuyen\s*nhuong|tang\s*cho|thua\s*ke|chuyen\s*quyen|phan\s*chia)')
+TRUOC_NGUOI_NHAN_F = re.compile(r'thuoc\s*quyen\s*su\s*dung\s*cua|(?<![a-z])thanh(?![a-z])(?!\s*(?:pho|vien|lap)(?![a-z]))')
+# Dạng thường gặp "<chuyển quyền> … cho <người nhận>": "Chuyển nhượng QSD đất cho ông …", "Tặng cho quyền sử dụng đất cho bà …", "Để thừa
+# kế quyền sử dụng đất cho ông …", "… thành tài sản riêng của ông …" — người nhận là các tên từ cụm CUỐI CÙNG trở đi (một mốc có thể gom
+# cả lần chuyển quyền trước do bản chép hai cột lẫn dòng)
+CHO_F = re.compile(r'tang\s*cho|(?:thua\s*ke|chuyen\s*nhuong|chuyen\s*quyen|phan\s*chia)[^.;|]{0,60}?(?<![a-z])cho(?![a-z])'
+                   r'|tai\s*san\s*rieng\s*cua')
+# Chuyển quyền MỘT PHẦN thửa ("Giảm diện tích 845,2 m2 do chuyển nhượng thửa 11 … cho ông D …. Diện tích còn lại của hộ ông B là …"):
+# chủ ở trang cấp vẫn là chủ của phần còn lại trên giấy này → không đổi người của dòng
+MOT_PHAN_F = re.compile(r'giam\s*dien\s*tich|(?:dien\s*tich|phan)\s*con\s*lai|mot\s*phan')
+
+
+def _bo_o_chu_ky(nd):
+    """Dòng biến động chép từ bảng hai cột "Nội dung thay đổi | Xác nhận của cơ quan": ô cột phải (khối chữ ký — chức danh, tên người ký
+    viết HOA, ngày; ô trống) chen giữa câu: "… cho bà Nguyễn Thị | PHÓ GIÁM ĐỐC | Hà, sinh năm …", "… do nhận | NGUYỄN VĂN A | phân chia
+    …", "… thôn | GIÁM ĐỐC 1988, số CCCD …". Thay ô không có chữ thường (không kể dấu "[không đọc được]" của máy), các chữ HOA đứng đầu
+    ô (từ 2 chữ) và dấu | bằng dấu cách — GIỮ NGUYÊN ĐỘ DÀI — để tên, câu chuyển quyền và địa chỉ liền mạch."""
+    o = nd.split('|')
+    for i in range(1, len(o)):
+        chu = o[i].split()
+        n = next((j for j, w in enumerate(chu) if not (w.isalpha() and w.isupper() and len(w) > 1)), len(chu))
+        if not any(c.islower() for c in o[i].replace('[không đọc được]', '')):
+            o[i] = ' ' * len(o[i])
+        elif n >= 2:                      # "PHÓ GIÁM ĐỐC Đỗ Thị …": bỏ phần chữ HOA đầu ô
+            het = re.match(r'\s*' + r'\s+'.join(map(re.escape, chu[:n])), o[i]).end()
+            o[i] = ' ' * het + o[i][het:]
+    return ' '.join(o)
+
+
 def _nguoi_nhan(cert):
-    """Người nhận ở biến động chuyển quyền cuối cùng trên GCN → [{'ten', 'so', 'dia_chi', 'ly_do'}]; rỗng nếu không có chuyển quyền.
-    Số: người cùng tên trong phần biến động (số đính chính nếu có), không có thì số giấy tờ đọc được trong dòng biến động (theo thứ tự).
+    """→ (người nhận, một_phần). Người nhận ở biến động chuyển quyền cuối cùng trên GCN, mỗi người một dict như một chủ của cert['chu']
+    ('value', 'tien_to', 'sinh_nam', 'ngay_sinh', 'so_giay_to', 'la_ho', 'src'… — bản ghi cùng tên đủ thông tin nhất máy đọc trong phần
+    Những thay đổi, bù năm sinh / ngày sinh / số giấy tờ đọc ngay sau tên trong dòng biến động) kèm 'dia_chi' và 'ly_do'; rỗng nếu không
+    có chuyển quyền hoặc không xác định được người nhận. một_phần: lần chuyển quyền cuối chỉ chuyển một phần thửa (MOT_PHAN_F) → không
+    có người nhận.
+    Tên: theo kiểu câu (NHAN_F: trước chữ "nhận"; CHO_F: từ cụm "… cho" cuối) trên dòng đã bỏ ô chữ ký chen giữa (_bo_o_chu_ky); không
+    khớp kiểu nào → tên máy đọc sau từ khóa chuyển quyền cuối, rồi mọi tên của mốc (extract: 'ten_cuoi', 'ten'). Danh xưng (Ông / Bà /
+    Hộ ông) theo lần nhắc ở chỗ ghi người nhận.
+    Số: bản ghi cùng tên (số đính chính nếu có), rồi số ngay sau tên, rồi số giấy tờ đọc được trong dòng biến động (theo thứ tự).
     Địa chỉ: "Địa chỉ (thường trú) (tại): thôn …" đứng sau tên người đó trong dòng biến động (không có thì địa chỉ cuối cùng của dòng)."""
     for ev in reversed(cert.get('bien_dong', []) if cert else []):
-        nd = ev.get('noi_dung', '') or ''
-        if ev.get('ten') and TRANSFER_RE.search(fold(nd)):
-            names = ev.get('ten_cuoi') or ev['ten']
-            so_ev = ev.get('so_giay_to') or []
-            fnd = fold(nd)
-            dcs = [(m.start(1), re.sub(r'\s+', ' ', nd[m.start(1):m.end(1)]).strip(' ,.')) for m in DIA_CHI_NHAN_F.finditer(fnd)]
-            vt = {}
-            for m in OWNER_RE.finditer(nd):
-                vt.setdefault(norm_name(re.sub(r'\s+', ' ', m.group(2))), m.start())
-            ly_do = _ly_do_chuyen(nd)
-            out = []
-            for i, n in enumerate(dict.fromkeys(names)):
-                o = next((o for o in cert['chu'] if o.get('trong_bien_dong') and norm_name(o['value']) == norm_name(n)), None)
-                so = (o.get('so_giay_to_dinh_chinh') or o.get('so_giay_to')) if o else ''
-                if not so and len(names) == len(so_ev):
-                    so = so_ev[i]
-                p = vt.get(norm_name(n), 0)
-                dc = next((d for s, d in dcs if s > p), dcs[-1][1] if dcs else '')
-                out.append({'ten': n, 'so': so or '', 'dia_chi': dc, 'ly_do': ly_do})
-            return out
-    return []
+        nd = _bo_o_chu_ky(ev.get('noi_dung', '') or '')
+        fnd = fold(nd)
+        if not (ev.get('ten') and TRANSFER_RE.search(fnd)):
+            continue
+        if MOT_PHAN_F.search(fnd):
+            return [], True
+        ten = list(OWNER_RE.finditer(nd))
+        nh, cho = list(NHAN_F.finditer(fnd)), list(CHO_F.finditer(fnd))
+        if nh and not any(m.start() >= nh[-1].end() for m in cho):
+            dau = max((m.end() for m in TRUOC_NGUOI_NHAN_F.finditer(fnd, 0, nh[-1].start())), default=0)
+            ms = [m for m in ten if dau <= m.start() < nh[-1].start()]
+            if not ms:                    # tên sau chữ "nhận … của" là chủ cũ: không đoán người nhận
+                return [], False
+        else:
+            ms = [m for m in ten if cho and m.start() >= cho[-1].start()]
+        names = list(dict.fromkeys(re.sub(r'\s+', ' ', m.group(2)) for m in ms)) or list(dict.fromkeys(ev.get('ten_cuoi') or ev['ten']))
+        vt = {norm_name(re.sub(r'\s+', ' ', m.group(2))): m for m in ms or ten}     # lần nhắc cuối của mỗi tên
+        so_ev = ev.get('so_giay_to') or []
+        dcs = [(m.start(1), re.sub(r'\s+', ' ', nd[m.start(1):m.end(1)]).strip(' ,.')) for m in DIA_CHI_NHAN_F.finditer(fnd)]
+        ly_do = _ly_do_chuyen(nd)
+        out = []
+        for i, n in enumerate(names):
+            cung = [o for o in cert['chu'] if o.get('trong_bien_dong') and norm_name(o['value']) == norm_name(n)]
+            o = max(reversed(cung), key=lambda o: bool(o.get('so_giay_to')) + bool(o.get('sinh_nam')), default=None)
+            m = vt.get(norm_name(n))
+            p, tien_to = (m.start(), m.group(1)) if m else (0, '')
+            nguoi = dict(o) if o else {'value': n, 'src': ev.get('src')}
+            if tien_to or not o:
+                nguoi.update(tien_to=tien_to, la_ho=tien_to.lower().startswith('h'))
+            if m:                         # năm sinh / ngày sinh / số giấy tờ ngay sau tên, tới người kế tiếp (như extract._owners_from)
+                sau = fnd[m.end():min([m.end() + 200] + [x.start() for x in ten if x.start() > m.start()])]
+                doc = {'sinh_nam': (x := SINH_NAM_F.search(sau)) and x.group(1),
+                       'ngay_sinh': (x := NGAY_SINH_GCN_F.search(sau)) and parse_date(x.group(1)),
+                       'so_giay_to': (x := GCN_ID_F.search(sau)) and re.sub(r'\s', '', x.group(1))}
+                nguoi.update({k: v for k, v in doc.items() if v and not nguoi.get(k) and not (k == 'so_giay_to' and nguoi.get('so_giay_to_dinh_chinh'))})
+            if not (nguoi.get('so_giay_to_dinh_chinh') or nguoi.get('so_giay_to')) and len(names) == len(so_ev):
+                nguoi['so_giay_to'] = so_ev[i]
+            nguoi['dia_chi'] = next((d for s, d in dcs if s > p), dcs[-1][1] if dcs else '')
+            nguoi['ly_do'] = ly_do
+            out.append(nguoi)
+        return out, False
+    return [], False
+
+
+def _chu_hien_tai(nhan, chu_goc):
+    """GCN có chuyển quyền (10/11/2026): người nhận ở lần chuyển quyền cuối là chủ sử dụng pháp lý hiện tại → người của dòng (H–N) thay
+    chủ ở trang cấp. → (người của dòng, chủ cũ không lập dòng). Người nhận cũng là một chủ ở trang cấp (cùng tên, kể cả tên trước đính
+    chính — hộ phân chia cho chủ hộ, tài sản chung thành riêng): giữ thông tin trang cấp (tên đã đính chính, số giấy tờ, năm sinh, địa
+    chỉ — in rõ hơn), phần trang cấp không ghi lấy ở dòng biến động; danh xưng / hộ hay cá nhân theo dòng biến động (M/N theo người nhận)."""
+    out, da_nhan = [], set()
+    for x in nhan:
+        goc = next((o for o in chu_goc if norm_name(x['value']) in {norm_name(o['value']), norm_name(o.get('ten_goc'))}), None)
+        if goc is not None:
+            da_nhan.add(id(goc))
+            x = {**x, **{k: v for k, v in goc.items() if v not in ('', None) and k not in ('tien_to', 'la_ho', 'ho_gia_dinh')}}
+        out.append(x)
+    return out, [o for o in chu_goc if id(o) not in da_nhan]
 
 
 def _gioi_tinh_gcn(tien_to):
@@ -399,8 +476,9 @@ def _cmnd_gcn(o, owners_amend):
 
 def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
     """→ (rows, issues) cho một hồ sơ. rows là dict theo cột báo cáo (chữ cột Excel).
-    Quy tắc cột theo cachnhap.txt (05/11/2026): mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng × mỗi thửa × mỗi người
-    nhận ở lần thay đổi cuối (không có thay đổi: một). Thẻ GT chỉ dùng cho I/J khi cùng người với H, và cho P/Q của người nhận."""
+    Quy tắc cột theo cachnhap.txt (05/11/2026): mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng × mỗi thửa; GCN có
+    chuyển quyền → người của dòng là người nhận ở lần chuyển quyền cuối, chủ cũ không lập dòng, O/P/Q/R để trống (10/11/2026). Thẻ GT
+    chỉ dùng cho I/J khi cùng người với H."""
     # Lỗi trang + thiếu thửa từ extract; hai thông báo số phát hành/ngày cấp sẽ do hàm chọn ứng viên bên dưới ghi
     issues = [i for i in (cert.get('issues', []) if cert else [])
               if not i.startswith(('Không đọc được số phát hành', 'Không đọc được ngày cấp'))]
@@ -459,22 +537,23 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
         if base is not None and o.get('so_giay_to') and base.get('so_giay_to') \
                 and o['so_giay_to'] != base['so_giay_to'] and o['so_giay_to'] != base.get('so_giay_to_dinh_chinh'):
             issues.append(f'"{o["value"]}": số giấy tờ ở phần biến động ({o["so_giay_to"]}) khác trang cấp ({base["so_giay_to"]}); dùng trang cấp, xem ảnh')
-    gt_cua, gt_con = _ghep_gt(owners, gt_persons)
 
-    # O/P/Q/R: người nhận ở lần thay đổi cuối (chuyển nhượng, tặng cho, thừa kế, phân chia…) — P theo thẻ GT cùng tên (CCCD), không có
-    # thì số ghi trong dòng biến động; Q địa chỉ thường trú ghi theo 2 cấp mới; R lý do theo GCN
-    nhan = _nguoi_nhan(cert)
-    gt_ten = {norm_name(p['ho_ten']['value']): p for p in gt_persons}
-    for x in nhan:
-        p = gt_ten.get(norm_name(x['ten'])) or next((p for p in gt_persons if _names_close(p['ho_ten']['value'], x['ten'])), None)
-        x['gt'] = p
-        if p in gt_con:
-            gt_con.remove(p)
-        so_gt = str(p.get('so_dinh_danh') or '') if p else ''
-        x['P'] = so_gt if la_cccd(so_gt) else (x['so'] or so_gt)
-        dc_nguon = x['dia_chi'] or (p['thuong_tru']['value'] if p else '')
-        kq = dia_chi.hai_cap(dc_nguon)
-        x['Q'], x['_ly_do_q'] = kq['X'], ('' if kq['ok'] else kq['ly_do'])
+    # Trang Những thay đổi có chuyển quyền (chuyển nhượng, tặng cho, thừa kế, phân chia…): người nhận ở lần cuối là chủ sử dụng pháp lý
+    # hiện tại → người của dòng (H–N) thay chủ ở trang cấp, chủ cũ không lập dòng; O/P/Q/R ("người sử dụng hiện tại không phải chủ pháp
+    # lý" của mẫu) máy không điền (người dùng chốt 10/11/2026; từ 05/11 đến 09/11/2026 chủ ở trang cấp giữ H, người nhận ở O/P/Q/R)
+    nhan, mot_phan = _nguoi_nhan(cert)
+    chu_cu = []
+    if mot_phan:
+        issues.append('Trang Những thay đổi ghi chuyển quyền MỘT PHẦN thửa (giảm diện tích / phần còn lại): H–N giữ chủ ở trang cấp — xác '
+                      'minh chủ sử dụng và diện tích còn lại')
+    if nhan:
+        owners, chu_cu = _chu_hien_tai(nhan, owners)
+        issues.append(f'GCN có chuyển quyền ({nhan[0]["ly_do"]}): H–N ghi người nhận ở lần thay đổi cuối'
+                      + (f'; chủ cũ không lập dòng: {", ".join(o["value"] for o in chu_cu)}' if chu_cu else ''))
+    gt_cua, gt_con = _ghep_gt(owners, gt_persons)
+    the_cu, gt_con = _ghep_gt(chu_cu, gt_con)
+    if the_cu:
+        issues.append('Thẻ GT của chủ cũ (đã chuyển quyền, không lập dòng): ' + '; '.join(_the_gt(p) for p, _ in the_cu.values()))
     if gt_con and owners:                 # không đọc được chủ nào trên GCN: thẻ GT thành dòng riêng (bên dưới), không ghi chú này
         so_chu = [(str(n), o['value']) for o in owners for n in (o.get('so_giay_to'), o.get('so_giay_to_dinh_chinh')) if n]
 
@@ -486,8 +565,8 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
     for o in gt_orphans:
         issues.append('Thẻ GT không đọc được số định danh (không lập dòng)'
                       + (f': {o.get("file", "")} trang {o.get("page", "")}' if isinstance(o, dict) and o.get('file') else ''))
-    if owners_amend and not nhan:
-        issues.append('Phần Những thay đổi có tên người nhưng không nhận ra chuyển quyền: xác minh người sử dụng hiện tại (O)')
+    if owners_amend and not nhan and not mot_phan:
+        issues.append('Phần Những thay đổi có tên người nhưng không nhận ra chuyển quyền: xác minh chủ sử dụng hiện tại (H)')
 
     pn = _phap_nhan(owners)
     if owners:
@@ -514,104 +593,90 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
         l_gt = not l_ and gt is not None and o is not None and bool(gt['thuong_tru']['value'])
         if l_gt:
             l_ = gt['thuong_tru']['value']
-        co_nhan = [x for x in nhan] or [None]
-        for x in co_nhan:
-            o_trung_h = x is not None and o is not None and norm_name(x['ten']) in {norm_name(o['value']), norm_name(o.get('ten_goc'))}
-            dung_x = x is not None and not o_trung_h
-            for parcel in targets:
-                ld = _loai_dat_thua(parcel, mds, nguon_goc_gcn, thoi_han)
-                t_raw = parcel['so_to']['value'] if parcel else ''
-                u_raw = parcel['so_thua']['value'] if parcel else ''
-                r = {
-                    'B': None, 'C': serial['value'] if serial else '',
-                    'D': ngay_cap['value'] if ngay_cap and isinstance(ngay_cap['value'], date) else '',
-                    'E': so_vao_so,
-                    'H': o['value'] if o else '',
-                    # I/J (cachnhap 05/11/2026, thay quyết định 03/11): thẻ GT cùng người với H → CCCD 12 số / ngày sinh trên GT; không
-                    # có → số giấy tờ / năm sinh (ngày sinh nếu in đủ) trên GCN; không có → trống
-                    'I': so_gt if la_cccd(so_gt) else so_gcn,
-                    'J': ns_gt if isinstance(ns_gt, date) else ((o.get('ngay_sinh') or o.get('sinh_nam') or '') if o else ''),
-                    'K': k, 'L': l_,
-                    'M': pn, 'N': _vai_tro(pn, owners, i, k) if o else '',
-                    'O': x['ten'] if dung_x else '', 'P': x['P'] if dung_x else '', 'Q': x['Q'] if dung_x else '',
-                    'R': x['ly_do'] if dung_x else '',
-                    'T': so_to_thua(t_raw), 'U': so_to_thua(u_raw),
-                    'X': dia_chi_thua,
-                    'Z': ld['Z'], 'AA': ld['AA'], 'AB': '', 'AE': ld['AE'], 'AF': ld['AF'], 'AG': '', 'AJ': ld['AJ'], 'AK': ld['AK'], 'AL': '',
-                    'AY': 'Loại 4',
-                    'AZ': _cmnd_gcn(o, owners_amend) if o else '',
-                    '_ma_ho_so': ma_ho_so, '_file_gcn': gcn_file, '_file_gt': gt_file, '_rel': rel,
-                    '_so_trang': f"{len(cert['trang']) if cert else 0} / {sum(1 for _ in gt_persons) and files.get('_gt_pages', 0)}",
-                    '_thoi_han': ld['_thoi_han'],
-                    '_muc_dich_raw': ld['ds'][0]['raw'] if ld['ds'] else '',
-                    '_nguon_goc_gcn': ld['AB_gcn'],
-                    '_sinh_nam_gcn': o.get('sinh_nam', '') if o else '',
-                    '_issues': [], '_fields_src': {},
-                }
-                ap_dung_nguon_goc(r)
-                if o is not None:
-                    r['_fields_src']['H'] = o.get('src')
-                    if o.get('status') == 'mo':
-                        r['_issues'].append('Cột H đọc mờ (độ tin cậy thấp), đối chiếu ảnh')
-                    if gt is not None and r['I'] == so_gt and so_gcn and so_gcn != so_gt:
-                        r['_issues'].append(f'I theo CCCD trên thẻ GT ({so_gt}); GCN ghi {so_gcn}')
-                    elif gt is not None and so_gt and not la_cccd(so_gt):
-                        r['_issues'].append(f'Thẻ GT ghi số {so_gt} (không phải CCCD 12 số): I lấy số trên GCN')
-                    if not r['I']:
-                        r['_issues'].append('Không có CCCD trên thẻ GT cùng tên và GCN không ghi / không đọc được số giấy tờ: để trống I')
-                    if not r['J']:
-                        r['_issues'].append('Không có ngày sinh trên thẻ GT cùng tên và GCN không ghi / không đọc được năm sinh: để trống J')
-                    elif not isinstance(r['J'], date):
-                        r['_issues'].append(f'GCN chỉ ghi năm sinh: J ghi năm {r["J"]}')
-                    if not k:
-                        r['_issues'].append(f'Danh xưng trên GCN "{o.get("tien_to") or ""}" không rõ giới tính: điền K')
-                    elif not k_gcn:
-                        r['_issues'].append(f'Cột K theo thẻ GT vì danh xưng trên GCN "{o.get("tien_to") or ""}" không rõ giới tính')
-                    if l_gt:
-                        r['_issues'].append('GCN không ghi / không đọc được địa chỉ thường trú: L lấy theo thẻ GT, xem lại')
-                    elif not l_:
-                        r['_issues'].append('GCN không ghi / không đọc được địa chỉ thường trú: để trống L')
-                    if pn and not r['N']:
-                        r['_issues'].append(f'Không xác định được vai trò ({pn}, giới tính trống): điền N')
-                elif gt is not None:
-                    r['_issues'].append(f'Không đọc được tên chủ trên GCN: H/I/J… để trống; thẻ GT ghi {_the_gt(gt)}')
-                if gt is not None and o is not None:
-                    for iss in gt.get('issues', []):
-                        r['_issues'].append(iss)
-                if dung_x:
-                    if not r['P']:
-                        r['_issues'].append('Không có số CCCD của người nhận (thẻ GT, dòng biến động): điền P')
-                    if x['_ly_do_q']:
-                        r['_issues'].append(f'Q chưa ghi được theo 2 cấp mới: {x["_ly_do_q"]}')
-                    if not x['dia_chi'] and x['gt'] is not None:
-                        r['_issues'].append('Dòng biến động không ghi địa chỉ người nhận: Q theo thẻ GT')
-                elif o_trung_h:
-                    r['_issues'].append(f'Người nhận ở lần thay đổi cuối ({x["ten"]}) trùng H: để trống O/P/Q/R')
-                if rel not in ('Chủ trên GCN',):
-                    r['_issues'].append(rel)
-                if serial:
-                    r['_fields_src']['C'] = serial.get('src')
-                    if serial.get('status') == 'mo':
-                        r['_issues'].append('Số phát hành đọc mờ')
-                if ngay_cap:
-                    r['_fields_src']['D'] = ngay_cap.get('src')
-                if sv:
-                    r['_fields_src']['E'] = sv.get('src')      # độ tin cậy thấp (đọc lại viết tay khác) → ô tô vàng
-                if parcel:
-                    for kc, fld, v in (('T', parcel['so_to'], r['T']), ('U', parcel['so_thua'], r['U']), ('AA', parcel['dien_tich'], r['AA'])):
-                        r['_fields_src'][kc] = fld.get('src')
-                        if fld.get('raw') and fld.get('value') in ('', None):
-                            r['_issues'].append(f'Cột {kc}: đọc "{fld["raw"]}" nhưng không chuẩn hóa được, để trống')
-                        elif kc in ('T', 'U') and fld.get('value') not in ('', None) and not v:
-                            r['_issues'].append(f'Cột {kc}: GCN ghi "{fld["value"]}" (không phải số tờ/thửa): để trống')
-                if any(r[z] for z, _ in CAP_NGUON_GOC) and not r['D']:
-                    r['_issues'].append('Chưa có ngày cấp (D) để xác định sổ đỏ / sổ hồng: AB/AG/AL để trống, điền theo màu GCN')
-                _ghi_loai_dat(r, ld)
-                r['_issues'] += issues
-                ap_dung_dia_chi_bddc(r)
-                if r['_ly_do_vw']:
-                    r['_issues'].append(r['_ly_do_vw'])
-                rows.append(r)
+        for parcel in targets:
+            ld = _loai_dat_thua(parcel, mds, nguon_goc_gcn, thoi_han)
+            t_raw = parcel['so_to']['value'] if parcel else ''
+            u_raw = parcel['so_thua']['value'] if parcel else ''
+            r = {
+                'B': None, 'C': serial['value'] if serial else '',
+                'D': ngay_cap['value'] if ngay_cap and isinstance(ngay_cap['value'], date) else '',
+                'E': so_vao_so,
+                'H': o['value'] if o else '',
+                # I/J (cachnhap 05/11/2026, thay quyết định 03/11): thẻ GT cùng người với H → CCCD 12 số / ngày sinh trên GT; không
+                # có → số giấy tờ / năm sinh (ngày sinh nếu in đủ) trên GCN; không có → trống
+                'I': so_gt if la_cccd(so_gt) else so_gcn,
+                'J': ns_gt if isinstance(ns_gt, date) else ((o.get('ngay_sinh') or o.get('sinh_nam') or '') if o else ''),
+                'K': k, 'L': l_,
+                'M': pn, 'N': _vai_tro(pn, owners, i, k) if o else '',
+                'O': '', 'P': '', 'Q': '', 'R': '',
+                'T': so_to_thua(t_raw), 'U': so_to_thua(u_raw),
+                'X': dia_chi_thua,
+                'Z': ld['Z'], 'AA': ld['AA'], 'AB': '', 'AE': ld['AE'], 'AF': ld['AF'], 'AG': '', 'AJ': ld['AJ'], 'AK': ld['AK'], 'AL': '',
+                'AY': 'Loại 4',
+                'AZ': _cmnd_gcn(o, owners_amend) if o else '',
+                '_ma_ho_so': ma_ho_so, '_file_gcn': gcn_file, '_file_gt': gt_file, '_rel': rel,
+                '_so_trang': f"{len(cert['trang']) if cert else 0} / {sum(1 for _ in gt_persons) and files.get('_gt_pages', 0)}",
+                '_thoi_han': ld['_thoi_han'],
+                '_muc_dich_raw': ld['ds'][0]['raw'] if ld['ds'] else '',
+                '_nguon_goc_gcn': ld['AB_gcn'],
+                '_sinh_nam_gcn': o.get('sinh_nam', '') if o else '',
+                '_issues': [], '_fields_src': {},
+            }
+            ap_dung_nguon_goc(r)
+            if o is not None:
+                r['_fields_src']['H'] = o.get('src')
+                if o.get('status') == 'mo':
+                    r['_issues'].append('Cột H đọc mờ (độ tin cậy thấp), đối chiếu ảnh')
+                if gt is not None and r['I'] == so_gt and so_gcn and so_gcn != so_gt:
+                    r['_issues'].append(f'I theo CCCD trên thẻ GT ({so_gt}); GCN ghi {so_gcn}')
+                elif gt is not None and so_gt and not la_cccd(so_gt):
+                    r['_issues'].append(f'Thẻ GT ghi số {so_gt} (không phải CCCD 12 số): I lấy số trên GCN')
+                if not r['I']:
+                    r['_issues'].append('Không có CCCD trên thẻ GT cùng tên và GCN không ghi / không đọc được số giấy tờ: để trống I')
+                if not r['J']:
+                    r['_issues'].append('Không có ngày sinh trên thẻ GT cùng tên và GCN không ghi / không đọc được năm sinh: để trống J')
+                elif not isinstance(r['J'], date):
+                    r['_issues'].append(f'GCN chỉ ghi năm sinh: J ghi năm {r["J"]}')
+                if not k:
+                    r['_issues'].append(f'Danh xưng trên GCN "{o.get("tien_to") or ""}" không rõ giới tính: điền K')
+                elif not k_gcn:
+                    r['_issues'].append(f'Cột K theo thẻ GT vì danh xưng trên GCN "{o.get("tien_to") or ""}" không rõ giới tính')
+                if l_gt:
+                    r['_issues'].append('GCN không ghi / không đọc được địa chỉ thường trú: L lấy theo thẻ GT, xem lại')
+                elif not l_:
+                    r['_issues'].append('GCN không ghi / không đọc được địa chỉ thường trú: để trống L')
+                if pn and not r['N']:
+                    r['_issues'].append(f'Không xác định được vai trò ({pn}, giới tính trống): điền N')
+            elif gt is not None:
+                r['_issues'].append(f'Không đọc được tên chủ trên GCN: H/I/J… để trống; thẻ GT ghi {_the_gt(gt)}')
+            if gt is not None and o is not None:
+                for iss in gt.get('issues', []):
+                    r['_issues'].append(iss)
+            if rel not in ('Chủ trên GCN',):
+                r['_issues'].append(rel)
+            if serial:
+                r['_fields_src']['C'] = serial.get('src')
+                if serial.get('status') == 'mo':
+                    r['_issues'].append('Số phát hành đọc mờ')
+            if ngay_cap:
+                r['_fields_src']['D'] = ngay_cap.get('src')
+            if sv:
+                r['_fields_src']['E'] = sv.get('src')      # độ tin cậy thấp (đọc lại viết tay khác) → ô tô vàng
+            if parcel:
+                for kc, fld, v in (('T', parcel['so_to'], r['T']), ('U', parcel['so_thua'], r['U']), ('AA', parcel['dien_tich'], r['AA'])):
+                    r['_fields_src'][kc] = fld.get('src')
+                    if fld.get('raw') and fld.get('value') in ('', None):
+                        r['_issues'].append(f'Cột {kc}: đọc "{fld["raw"]}" nhưng không chuẩn hóa được, để trống')
+                    elif kc in ('T', 'U') and fld.get('value') not in ('', None) and not v:
+                        r['_issues'].append(f'Cột {kc}: GCN ghi "{fld["value"]}" (không phải số tờ/thửa): để trống')
+            if any(r[z] for z, _ in CAP_NGUON_GOC) and not r['D']:
+                r['_issues'].append('Chưa có ngày cấp (D) để xác định sổ đỏ / sổ hồng: AB/AG/AL để trống, điền theo màu GCN')
+            _ghi_loai_dat(r, ld)
+            r['_issues'] += issues
+            ap_dung_dia_chi_bddc(r)
+            if r['_ly_do_vw']:
+                r['_issues'].append(r['_ly_do_vw'])
+            rows.append(r)
     return rows, issues
 
 
@@ -749,7 +814,8 @@ def ap_dung_dia_chi_bddc(row):
 
 
 def _j_chi_nam(row):
-    """J chỉ có năm sinh (GCN không ghi ngày tháng — chốt 03/11/2026): có giá trị nhưng chưa phải ngày đủ."""
+    """J có giá trị nhưng chưa phải ngày đủ: chỉ có năm sinh (GCN không ghi ngày tháng — chốt 03/11/2026) hoặc chữ người kiểm gõ tự do
+    (10/11/2026)."""
     return row.get('J') not in ('', None) and not isinstance(row['J'], date)
 
 
@@ -760,11 +826,12 @@ def cot_bat_buoc(row):
 
 
 def ly_do_xem_lai(row):
-    """Lý do dòng báo cáo cần bổ sung (tô vàng trong BIEU 01; rỗng = hoàn chỉnh): thiếu C/D/I/J (dòng đơn: C/I/J/T/U); J chỉ có năm;
-    thiếu địa chỉ thửa (X); bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
+    """Lý do dòng báo cáo cần bổ sung (tô vàng trong BIEU 01; rỗng = hoàn chỉnh): thiếu C/D/I/J (dòng đơn: C/I/J/T/U); J chỉ có năm
+    hoặc chữ chưa phải ngày đủ; thiếu địa chỉ thửa (X); bộ loại đất/diện tích (Z/AA, AE/AF, AJ/AK) chỉ có một bên."""
     out = [f'Thiếu {k}' for k in cot_bat_buoc(row) if row.get(k) in ('', None)]
     if _j_chi_nam(row):
-        out.append(f'J chỉ có năm sinh {row["J"]} (GCN không ghi ngày tháng)')
+        out.append(f'J chỉ có năm sinh {row["J"]} (GCN không ghi ngày tháng)' if re.fullmatch(r'(18|19|20)\d\d', str(row['J']).strip())
+                   else f'J chưa phải ngày đủ dd/mm/yyyy: "{row["J"]}"')
     if row.get('X') in ('', None):
         out.append('Thiếu địa chỉ thửa đất (X)')
     for a, b in CAP_LOAI_DAT:

@@ -188,7 +188,7 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert any('stSidebarCollapsed-' in h.proto.body and 'stSidebarCollapseButton' in h.proto.body for h in js)
     # cùng luật DOMPurify với <script>: bản đầu có "i<localStorage", "n<40" nên script bị gỡ, thanh bên vẫn mở (04/11/2026)
     from core import ra_soat
-    kich_ban = [h.proto.body for h in js] + [ra_soat.BO_CUC_JS]
+    kich_ban = [h.proto.body for h in js] + [ra_soat.BO_CUC_JS, ra_soat.DAN_NGAY_JS]
     assert not [s for c in kich_ban for s in re.findall(r'<script[^>]*>(.*?)</script>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
     monkeypatch.setattr(dia_ban_tam, 'DIA_BAN', '')                 # chưa có địa bàn: trước 04/11/2026 mở sẵn, nay cũng thu gọn
     AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60).run()

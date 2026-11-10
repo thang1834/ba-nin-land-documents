@@ -142,7 +142,7 @@ def test_m_chu_ho_trong_ghi_chu_nguon_goc_bien_dong_khong_tinh():
     assert {r['M'] for r in _rows(text)[0]} == {'Vợ chồng'}
 
 
-# ---------------------------------------------------------------- NGƯỜI SỬ DỤNG HIỆN TẠI: O, P, Q, R
+# ---------------------------------------------------------------- CHUYỂN QUYỀN: người nhận vào H–N, O/P/Q/R để trống (10/11/2026)
 BIEN_DONG = ('Ông: Nguyễn Văn Hà, CCCD: 024071004748\nVà vợ: Bà Ngô Thị Loan, CCCD: 024179007007\na. Thửa đất số: 1009; tờ bản đồ số: 56,\n'
              'e. Địa chỉ: Thôn Triệu, Xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang.\nLục Nam, ngày 27 tháng 5 năm 2025\n'
              'NHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
@@ -152,27 +152,159 @@ BIEN_DONG = ('Ông: Nguyễn Văn Hà, CCCD: 024071004748\nVà vợ: Bà Ngô Th
              'Hội, huyện Lục Nam, tỉnh Bắc Giang; tại mã hồ sơ: 008.08\n')
 
 
-def test_o_p_q_r_nguoi_nhan_lan_thay_doi_cuoi(cam_ly):
-    rows, _ = _rows(BIEN_DONG)
-    assert [(r['H'], r['O'], r['P'], r['Q'], r['R']) for r in rows] == [
-        ('Nguyễn Văn Hà', 'Ngô Minh Hải', '024082012448', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Chuyển nhượng'),
-        ('Ngô Thị Loan', 'Ngô Minh Hải', '024082012448', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Chuyển nhượng')]
-    assert {r['M'] for r in rows} == {'Vợ chồng'}            # M xét theo GCN gốc dù đã chuyển nhượng
-    # P theo CCCD trên thẻ GT cùng tên người nhận (thẻ không khớp chủ nào vẫn dùng cho P/Q, không lập dòng)
+def test_chuyen_quyen_nguoi_nhan_vao_h_den_l_o_den_r_trong(cam_ly):
+    """GCN có chuyển nhượng / tặng cho… → H/I/J/K/L là người nhận ở lần thay đổi CUỐI (người nhận lần trước không lập dòng), chủ cũ
+    không lập dòng (ghi chú), M/N theo người nhận, O/P/Q/R để trống."""
+    rows, issues = _rows(BIEN_DONG)
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['K']) == ('Ngô Minh Hải', '024082012448', '1982', 'Nam')
+    assert r['L'] == 'thôn Triệu, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang'          # địa chỉ người nhận ghi trong dòng biến động
+    assert (r['M'], r['N'], r['AZ']) == ('Cá nhân', 'Cá nhân', '')                   # không theo chủ cũ (vợ chồng)
+    assert (r['O'], r['P'], r['Q'], r['R']) == ('', '', '', '')
+    assert any('GCN có chuyển quyền (Chuyển nhượng)' in i and 'chủ cũ không lập dòng: Nguyễn Văn Hà, Ngô Thị Loan' in i for i in issues)
+    # Thẻ GT cùng tên người nhận → I = CCCD, J = ngày sinh trên thẻ; số CMND ghi trong dòng biến động vào AZ
     rows2, issues2 = _rows(BIEN_DONG.replace('CCCD: 024082012448', 'CMND: 121000001'),
                            _gt(('NGÔ MINH HẢI', '024082099999', '10/11/1982', 'Nam', 'TDP Hai Mươi\nThị trấn Đồi Ngô, Lục Nam, Bắc Giang')))
-    assert {r['P'] for r in rows2} == {'024082099999'} and len(rows2) == 2 and not any('không khớp' in i for i in issues2)
+    r2, = rows2
+    assert (r2['H'], r2['I'], r2['J'], r2['AZ'], r2['_rel']) == ('Ngô Minh Hải', '024082099999', date(1982, 11, 10), '121000001', 'Chủ trên GCN')
+    assert (r2['O'], r2['P']) == ('', '') and not any('không khớp' in i for i in issues2)
+    # Thẻ GT của chủ cũ: không lập dòng, ghi chú riêng (không báo "không khớp người nào")
+    _, issues3 = _rows(BIEN_DONG, _gt(('NGUYỄN VĂN HÀ', '024071004748', '01/02/1971', 'Nam', 'Thôn C\nXã D, Tỉnh E')))
+    assert any('Thẻ GT của chủ cũ' in i and 'NGUYỄN VĂN HÀ' in i for i in issues3) and not any('không khớp' in i for i in issues3)
 
 
-def test_o_trung_h_de_trong_va_khong_chuyen_quyen(cam_ly):
+def test_nguoi_nhan_cung_la_chu_trang_cap_va_khong_chuyen_quyen(cam_ly):
+    """Người nhận cũng là một chủ ở trang cấp (vợ chồng → tặng cho chồng): chỉ còn dòng người nhận, giữ số giấy tờ trang cấp, M/N theo
+    người nhận (Cá nhân). Không có chuyển quyền → mỗi chủ ở trang cấp một dòng. O/P/Q/R luôn trống."""
     text = BIEN_DONG.replace('Chuyển nhượng cho Ông Ngô Minh Hải, năm sinh 1982, CCCD: 024082012448',
                              'Tặng cho Ông Nguyễn Văn Hà, năm sinh 1971, CCCD: 024071004748')
+    rows, issues = _rows(text)
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['M'], r['N']) == ('Nguyễn Văn Hà', '024071004748', '1971', 'Cá nhân', 'Cá nhân')
+    assert (r['O'], r['P'], r['Q'], r['R']) == ('', '', '', '')
+    assert any('GCN có chuyển quyền (Tặng cho)' in i and 'chủ cũ không lập dòng: Ngô Thị Loan' in i for i in issues)
+    khong, issues_k = _rows(BIEN_DONG.split('NHỮNG THAY ĐỔI')[0])
+    assert [(x['H'], x['M'], x['N']) for x in khong] == [('Nguyễn Văn Hà', 'Vợ chồng', 'Chồng'), ('Ngô Thị Loan', 'Vợ chồng', 'Vợ')]
+    assert all((x['O'], x['P'], x['Q'], x['R']) == ('', '', '', '') for x in khong) and not any('chuyển quyền' in i for i in issues_k)
+
+
+def test_ho_phan_chia_cho_chu_ho_giu_thong_tin_trang_cap():
+    """Hộ gia đình phân chia QSD đất chung cho chủ hộ (dòng biến động không nhắc lại năm sinh / số giấy tờ / địa chỉ): dòng người nhận
+    giữ năm sinh, CMND, địa chỉ thường trú của trang cấp; M thành Cá nhân (không còn Hộ gia đình); thành viên khác không lập dòng."""
+    text = ('Hộ ông: Nguyễn Văn An, sinh năm 1960, CMND số 120111222\nBà: Lê Thị Bình, sinh năm 1962\n'
+            'Địa chỉ thường trú: Thôn C, xã D, huyện E\nThửa đất số: 5\nTờ bản đồ số: 3\n'
+            'NHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '12/3/2024 | Thỏa thuận phân chia quyền sử dụng đất chung của hộ gia đình cho ông Nguyễn Văn An theo hồ sơ số 5\n')
+    rows, issues = _rows(text)
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['K'], r['L']) == ('Nguyễn Văn An', '120111222', '1960', 'Nam', 'Thôn C, xã D, huyện E')
+    assert (r['M'], r['N'], r['AZ'], r['O'], r['R']) == ('Cá nhân', 'Cá nhân', '120111222', '', '')
+    assert any('Phân chia quyền sử dụng đất chung của hộ gia đình' in i and 'chủ cũ không lập dòng: Lê Thị Bình' in i for i in issues)
+
+
+CHU_HO_3_NGUOI = ('Hộ ông: Vũ Trí Cường, sinh năm 1960\nBà: Nguyễn Thị Bích, sinh năm 1962\nÔng: Vũ Trí Đức, sinh năm 1985\n'
+                  'Thửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n')
+
+
+def test_nguoi_nhan_truoc_chu_nhan_chuyen_nhuong_cua_chu_cu():
+    """GCN bìa đỏ cũ: "… nay thuộc quyền sử dụng của ông A (SN …) và bà B … do nhận chuyển nhượng … của hộ ông C" — người nhận là A, B
+    (đứng TRƯỚC chữ "nhận"), C là chủ cũ (trước đó máy lấy tên sau từ khóa: C). Năm sinh "(SN 1972)"; địa chỉ dừng trước "do nhận"."""
+    text = ('Hộ ông: Trần Văn Quý, sinh năm 1950\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '12/3/2008 | Xác nhận, thửa đất trong giấy chứng nhận quyền sử dụng đất này nay thuộc quyền sử dụng của ông Trần Văn Tám '
+            '(SN 1972) và bà Nguyễn Thị Xuân (SN 1973), địa chỉ tại thôn Bưởi, xã Đan Hội, huyện Lục Nam do nhận chuyển nhượng quyền sử '
+            'dụng đất của hộ ông Trần Văn Quý theo hợp đồng chuyển nhượng được UBND xã Đan Hội xác nhận ngày\n')
+    rows, issues = _rows(text)
+    assert [(r['H'], r['J'], r['K'], r['M'], r['N']) for r in rows] == [
+        ('Trần Văn Tám', '1972', 'Nam', 'Vợ chồng', 'Chồng'), ('Nguyễn Thị Xuân', '1973', 'Nữ', 'Vợ chồng', 'Vợ')]
+    assert {r['L'] for r in rows} == {'thôn Bưởi, xã Đan Hội, huyện Lục Nam'}
+    assert any('GCN có chuyển quyền (Chuyển nhượng)' in i and 'chủ cũ không lập dòng: Trần Văn Quý' in i for i in issues)
+    # Dòng chỉ ghi "nhận chuyển nhượng của hộ ông C" (không đọc được người nhận): không đoán — giữ chủ ở trang cấp + nhắc xác minh
+    rows2, issues2 = _rows(text.replace('nay thuộc quyền sử dụng của ông Trần Văn Tám (SN 1972) và bà Nguyễn Thị Xuân (SN 1973), địa chỉ tại '
+                                        'thôn Bưởi, xã Đan Hội, huyện Lục Nam do', 'do'))
+    assert [r['H'] for r in rows2] == ['Trần Văn Quý'] and any('không nhận ra chuyển quyền' in i for i in issues2)
+
+
+def test_tu_ho_thanh_cua_rieng_do_nhan_phan_chia():
+    """"Chuyển QSD đất từ hộ bà X thành QSD đất của riêng ông Y và bà X; do nhận thỏa thuận phân chia …": người nhận là các tên sau
+    "thành" (Y và X là cá nhân → Vợ chồng, không còn Hộ gia đình); số giấy tờ lấy ở lần nhắc có ghi số."""
+    text = ('Hộ bà: Nguyễn Thị Lan, sinh năm 1963\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '15/6/2021 | Chuyển QSD đất từ hộ bà Nguyễn Thị Lan thành QSD đất của riêng ông Đỗ Văn Tân, sinh năm 1963, số CCCD 024063000001 '
+            'và bà Nguyễn Thị Lan, sinh năm 1963, số CCCD 024163000002 địa chỉ thôn Kiệu Bắc, xã Cẩm Lý, huyện Lục Nam, tỉnh Bắc Giang; do '
+            'nhận thoả thuận phân chia QSD đất chung của hộ gia đình; theo mã hồ sơ số 008.07\n')
+    rows, issues = _rows(text)
+    assert [(r['H'], r['I'], r['K'], r['M'], r['N']) for r in rows] == [
+        ('Đỗ Văn Tân', '024063000001', 'Nam', 'Vợ chồng', 'Chồng'), ('Nguyễn Thị Lan', '024163000002', 'Nữ', 'Vợ chồng', 'Vợ')]
+    assert {r['L'] for r in rows} == {'thôn Kiệu Bắc, xã Cẩm Lý, huyện Lục Nam, tỉnh Bắc Giang'}
+    assert any('Phân chia quyền sử dụng đất chung của hộ gia đình' in i and 'chủ cũ' not in i for i in issues if 'GCN có chuyển quyền' in i)
+
+
+def test_chuyen_quyen_mot_phan_giu_chu_trang_cap():
+    """"Giảm diện tích … do chuyển nhượng thửa … cho ông D …. Diện tích còn lại của hộ ông B là …": chỉ chuyển một phần → chủ ở trang cấp
+    vẫn là người của dòng (không lập dòng cho người mua phần tách ra), kèm ghi chú xác minh."""
+    rows, issues = _rows(CHU_HO_3_NGUOI + '12/01/2024 | Giảm diện tích 845,2 m2 do chuyển nhượng thửa 11, tờ bản đồ 61 cho ông Dương Văn '
+                         'Hòa, sinh năm 1978 và bà Vũ Thị Hà, sinh năm 1980, địa chỉ tại thôn Vườn, xã Đan Hội. Diện tích còn lại của hộ '
+                         'Ông Vũ Trí Cường, bà Nguyễn Thị Bích là 4288,5 m2, theo mã hồ sơ số 008.07\n')
+    assert [(r['H'], r['M']) for r in rows] == [('Vũ Trí Cường', 'Hộ gia đình'), ('Nguyễn Thị Bích', 'Hộ gia đình'), ('Vũ Trí Đức', 'Hộ gia đình')]
+    assert any('chuyển quyền MỘT PHẦN' in i for i in issues) and not any('GCN có chuyển quyền' in i for i in issues)
+
+
+def test_doan_can_chu_y_in_san_khong_phai_chuyen_quyen():
+    """GCN bìa đỏ cũ in sẵn dưới bảng Những thay đổi "NGƯỜI ĐƯỢC CẤP GIẤY CHỨNG NHẬN … CẦN CHÚ Ý: … chuyển nhượng, thừa kế, tặng cho …":
+    không thuộc phần biến động — dòng đổi ngày cấp CMND của hai trong ba chủ không thành "chuyển quyền" (trước đó: chủ thứ ba mất dòng)."""
+    text = (CHU_HO_3_NGUOI + '09/12/2016 | Nội dung ngày cấp CMND của chủ sử dụng đất trên trang 2 GCN QSD đất có thay đổi nay của ông Vũ '
+            'Trí Cường là ngày 09.12.2016, của bà Nguyễn Thị Bích là ngày 09.12.2016 | PHÓ GIÁM ĐỐC\n'
+            'NGƯỜI ĐƯỢC CẤP GIẤY CHỨNG NHẬN QUYỀN SỬ DỤNG ĐẤT CẦN CHÚ Ý :\n1. Được hưởng quyền và phải thực hiện nghĩa vụ của người sử '
+            'dụng đất.\n2. Phải mang Giấy chứng nhận này đến đăng ký tại cơ quan có thẩm quyền khi: chuyển đổi, chuyển nhượng, cho thuê, '
+            'thừa kế, tặng cho quyền sử dụng đất, thế chấp.\n')
+    cert = extract.parse_gcn_pages([page_from_text(text, file='HS-GCN.pdf')], 'HS')
+    assert len(cert['bien_dong']) == 1 and 'CẦN CHÚ Ý' not in cert['bien_dong'][0]['noi_dung']
+    rows, issues = validate.build_rows('HS', [], [], cert, FILES)
+    assert [(r['H'], r['M']) for r in rows] == [('Vũ Trí Cường', 'Hộ gia đình'), ('Nguyễn Thị Bích', 'Hộ gia đình'), ('Vũ Trí Đức', 'Hộ gia đình')]
+    assert not any('GCN có chuyển quyền' in i for i in issues)
+
+
+def test_mot_moc_gom_hai_lan_chuyen_quyen_lay_lan_cuoi():
+    """Bản chép hai cột lẫn dòng gom hai lần chuyển quyền vào một mốc: người nhận là các tên từ cụm "… cho" CUỐI CÙNG ("Chuyển nhượng
+    QSD đất cho ông …" — có chữ chen giữa "chuyển nhượng" và "cho"), không lấy người nhận của lần tặng cho trước đó."""
+    text = ('Ông: Nguyễn Văn An, sinh năm 1960\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '05/5/2020 | Tặng cho quyền sử dụng đất cho bà Nguyễn Thị Mai, sinh năm 1989, số CMND 030189006; địa chỉ tại thôn Giữa, xã Cẩm '
+            'Lý theo mã hồ sơ số 109. | PHÓ GIÁM ĐỐC Chuyển nhượng QSD đất cho ông Dương Văn Hòa, sinh năm 1978, CMND số 121353653, địa '
+            'chỉ thường trú thôn Mỹ Sơn, xã Cẩm Lý; theo hồ sơ mã số 008\n')
+    rows, issues = _rows(text)
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['L'], r['AZ']) == ('Dương Văn Hòa', '121353653', '1978', 'thôn Mỹ Sơn, xã Cẩm Lý', '121353653')
+    assert any('GCN có chuyển quyền (Chuyển nhượng)' in i and 'chủ cũ không lập dòng: Nguyễn Văn An' in i for i in issues)
+
+
+def test_cccd_in_cach_quang_va_moi_nguoi_nhan_mot_dia_chi():
+    """CCCD 12 số in cách quãng "0240 8901 2441" / "024 062 012 791" đọc đủ 12 số (trước đó dạng 3-3-3-3 bị cắt còn 9 số đầu → vào I như
+    một số CMND). "… địa chỉ tại thôn A … và vợ: Bà …, địa chỉ tại thôn B …": mỗi người nhận lấy địa chỉ đứng sau tên mình."""
+    text = ('Ông: Nguyễn Văn An, sinh năm 1960\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+            '05/5/2025 | Chuyển nhượng cho Ông Trần Văn Phú, năm sinh 1989, CCCD: 0240 8901 2441, địa chỉ tại thôn Bưởi, xã Cẩm Lý, tỉnh Bắc '
+            'Ninh và vợ: Bà Ngô Thị Hoa, năm sinh 1999, số CCCD 024 199 005 844, địa chỉ tại thôn Hố Cao, xã Cẩm Lý, tỉnh Bắc Ninh. Hình '
+            'thức sử dụng: Sử dụng chung của vợ và chồng, theo hồ sơ số 001.CN.001\n')
     rows, _ = _rows(text)
-    got = {r['H']: (r['O'], r['P'], r['Q'], r['R']) for r in rows}
-    assert got['Nguyễn Văn Hà'] == ('', '', '', '')
-    assert got['Ngô Thị Loan'] == ('Nguyễn Văn Hà', '024071004748', 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'Tặng cho')
-    khong, _ = _rows(BIEN_DONG.split('NHỮNG THAY ĐỔI')[0])
-    assert all((r['O'], r['P'], r['Q'], r['R']) == ('', '', '', '') for r in khong)
+    assert [(r['H'], r['I'], r['L'], r['AZ']) for r in rows] == [
+        ('Trần Văn Phú', '024089012441', 'thôn Bưởi, xã Cẩm Lý, tỉnh Bắc Ninh', ''),
+        ('Ngô Thị Hoa', '024199005844', 'thôn Hố Cao, xã Cẩm Lý, tỉnh Bắc Ninh', '')]
+
+
+def test_o_chu_ky_chen_giua_cau_bang_hai_cot():
+    """Bản chép bảng hai cột chen ô cột phải (chức danh, tên người ký viết hoa, ô trống) vào giữa câu: tên người nhận, câu "do nhận …
+    phân chia" và địa chỉ vẫn đọc liền (trước đó: tên cụt / lẫn "PHÓ GIÁM ĐỐC", địa chỉ đứt ở dấu |, vợ cũ vẫn bị coi là người nhận)."""
+    dau = 'Ông: Trần Văn Cường, sinh năm 1950\nThửa đất số: 5\nTờ bản đồ số: 3\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
+    rows, _ = _rows(dau + '05/5/2020 | Để thừa kế quyền sử dụng đất cho bà Nguyễn Thị | PHÓ GIÁM ĐỐC  | Hoa, sinh năm: 1964, số CMND: 120 762 238 '
+                    'địa chỉ | NGUYỄN ĐỨC GIẢ  | tại thôn Bưởi, xã Đan Hội, huyện Lục Nam, tỉnh Bắc |  | Giang theo mã hồ sơ: 109 |\n')
+    r, = rows
+    assert (r['H'], r['I'], r['J'], r['L']) == ('Nguyễn Thị Hoa', '120762238', '1964', 'thôn Bưởi, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang')
+    rows2, issues2 = _rows(dau + '05/8/2019 | Chuyển quyền sử dụng đất: từ của ông Trần Văn Phú, |  | sinh năm 1986 và bà Nguyễn Thị Lan, sinh '
+                           'năm 1989 thành |  | quyền sử dụng đất của riêng ông Trần Văn Phú, sinh |  | năm 1986, số CMND 121000002, địa chỉ '
+                           'thường trú thôn | GIÁM ĐỐC  | Bưởi, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang do nhận | NGUYỄN VĂN GIẢ  | phân '
+                           'chia tài sản chung khi ly hôn theo Quyết định số |  | 227/2019/QĐST-HNGĐ |\n')
+    r2, = rows2
+    assert (r2['H'], r2['I'], r2['J'], r2['M']) == ('Trần Văn Phú', '121000002', '1986', 'Cá nhân')
+    assert r2['L'] == 'thôn Bưởi, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang'
+    assert validate._bo_o_chu_ky('a | PHÓ GIÁM ĐỐC Đỗ Thị Hà | b') == 'a                Đỗ Thị Hà   b'      # giữ nguyên độ dài
 
 
 def test_q_dia_chi_2_cap(cam_ly):
