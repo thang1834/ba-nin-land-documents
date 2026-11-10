@@ -147,3 +147,39 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu_che_do_may():
     ds = BD.danh_sach_quy_chu(phu, BD.cap_nhat_tu_nhat_ky(moi), tu_ban_do={'1_2', '1_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Cập nhật lúc']) for r in ds] == [('1_2', True, 't1'), ('1_3', True, 't2'), ('1_4', False, 't3')]
     assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(phu, {})] == ['1_2', '1_4']   # chế độ kho: Đất khác có tên → bỏ như trước
+
+
+def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
+    """Lỗi 10/11/2026: luồng ghi nền chỉ bắt PermissionError / RuntimeError / OSError — lỗi khác (nhật ký hỏng → ValueError, KeyError…)
+    làm luồng chết im: trang vẫn báo "chờ ghi", mọi ô sửa sau đó không bao giờ vào file phân loại. Nay báo lỗi, ghi chi tiết ra stderr,
+    luồng sống và ghi được lần kế."""
+    import time
+    monkeypatch.setattr(QC, 'CHO_GOM_GIAY', 0.01)
+    lan = []
+
+    def ap_dung(path, nk, tdp=''):
+        lan.append(path)
+        if len(lan) == 1:
+            raise ValueError('nhat_ky_quy_chu.xlsx hỏng — mở bản sao lưu')
+        if len(lan) == 2:
+            raise KeyError('Tên chủ')
+        return {'o': 1, 'thua': 1, 'thieu': []}
+    monkeypatch.setattr(QC, 'ap_dung', ap_dung)
+
+    def cho(dk):
+        het = time.monotonic() + 5
+        while not dk() and time.monotonic() < het:
+            time.sleep(0.01)
+        assert dk()
+    f = str(tmp_path / 'PHAN_LOAI_DAT.xlsx')
+    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 1 and not QC.trang_thai()['dang'])
+    tt = QC.trang_thai()
+    assert tt['loi'].startswith('Chưa ghi được vào PHAN_LOAI_DAT.xlsx: nhat_ky_quy_chu.xlsx hỏng') and tt['cho'] == 0
+    assert QC._LUONG[0].is_alive()
+    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 2 and not QC.trang_thai()['dang'])
+    assert 'lỗi không lường trước' in QC.trang_thai()['loi'] and QC._LUONG[0].is_alive()
+    assert 'KeyError' in capsys.readouterr().err
+    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 3 and QC.trang_thai()['xong_luc'] and not QC.trang_thai()['loi'])
