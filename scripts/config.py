@@ -1106,7 +1106,7 @@ LLM_DOC_LAI_VIET_TAY = True                          # trang GCN: gọi thêm m�
                                                      # khác lượt đọc cả trang thì lấy lượt này, tô vàng và ghi chú đối chiếu ảnh
 # RapidOCR (tọa độ ô, đọc mã GCN — ocr/toa_do.py). 10/11/2026: Bước 4 --workers 16 dựng 16 RapidOCR × 8 luồng onnxruntime → CPU 95 %,
 # GPU NVIDIA bỏ không; người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU".
-RAPIDOCR_GPU = True                  # có gói onnxruntime-gpu (CUDA) thì chạy trên GPU NVIDIA; không có thì CPU; False = luôn CPU
+RAPIDOCR_GPU = True                  # có gói onnxruntime-directml (card bất kỳ) / onnxruntime-gpu (NVIDIA) thì chạy GPU; không thì CPU; False = luôn CPU
 RAPIDOCR_LUONG_CPU = 0               # tổng số luồng CPU mọi RapidOCR của một lượt được dùng; 0 = nửa số luồng CPU của máy (16 → 8)
 RAPIDOCR_GPU_TIEN_TRINH = 2          # số tiến trình cùng đọc trên GPU khi đọc song song (Đổi tên, --toa-do): mỗi tiến trình ~1 GB bộ nhớ GPU
 # Tesseract: người dùng tắt ngày 22/10/2026 (chất lượng thấp trên giấy tờ này) — không dự phòng, không dò hướng bằng Tesseract;
