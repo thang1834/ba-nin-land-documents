@@ -143,7 +143,15 @@ ui/
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
   core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
+  api/                      # GIAO DIỆN MỚI đang chuyển (FastAPI + Vue, docs/chuyen-giao-dien/quy-uoc.md; Streamlit vẫn là giao diện dùng hằng ngày):
+                            #   ung_dung.py (tao_ung_dung — root phải là config.DATA_ROOT, router tự phát hiện, phục vụ ui/web/dist), ranh_gioi.py (ASGI thuần: Host, X-GTDD / Origin,
+                            #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
+                            #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
+                            #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự), kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py
+  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu) — mỗi trang một module tên theo url cũ
+  web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit)
 scripts/
+  may_chu_giao_dien.py      # chạy giao diện mới: một tiến trình uvicorn, 127.0.0.1, --cong (8502 trong lúc chuyển), --data-root (bản sao tạm), --dev
   may_chu_tiep_nhan.py      # máy chủ tiếp nhận hồ sơ từ điện thoại (09/11/2026): argparse --cong --dia-chi --ip --dia-ban --khong-goi-y-ma --in-qr, từ chối chế độ kho / bản chỉ Rà soát, uvicorn chạy may_chu.ung_dung
   may_chu/                  # gói máy chủ tiếp nhận: ung_dung.py (FastAPI: trang tĩnh /, /tinh/*, API điện thoại /api/* theo cookie gtdd_tb, API quản trị /quan-tri/* chỉ 127.0.0.1, middleware ranh_gioi X-GTDD + Origin + Content-Length, lỗi {"loi"}),
                             #   thiet_bi.py (phiên nhận: mo_phien / dong_phien / phien — PIN dùng chung ghi thiet_bi.json["phien"], Đóng thu hồi mọi máy; PIN một lần 10 phút; cookie 12 giờ băm sha256, 12 lần sai / 10 phút chặn — data/_he_thong/tiep_nhan/thiet_bi.json), kho_tam.py (vùng chờ tiep_nhan/<ngày>/<id>/: tạo / thêm trang idempotent theo op / chụp lại / xóa trang / ghi gợi ý mã / sửa mã / hoàn tất → CHUARO_<ngày>_<n> khi không đọc được / hủy, ghi tạm + os.replace, rev; tom_tat),
@@ -188,7 +196,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
   <tỉnh>/<phường>/         #   địa bàn: dau_vao/ (người đặt vào), ban_do/, theo_doi/, dot/<mã phiên>/ (mọi kết quả của phiên)
   _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>), báo cáo chuyển / kéo kho, log việc nền, kết quả kiểm thử sống kho
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
-tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu trong code, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện, test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
+tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu trong code, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_ui_pages, test_quan_tri_kho — trang Quản trị kho, test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện (nhãn Vue qua quet_nhan_vue.py), api/test_api_<trang> — API giao diện mới (fixture co_dinh_api.py), test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).

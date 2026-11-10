@@ -16,6 +16,8 @@ sys.path.insert(0, str(SCRIPTS))
 # nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
 # nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
+# fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
+pytest_plugins = ['co_dinh_api']
 collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH else []
 
 

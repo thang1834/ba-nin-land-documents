@@ -23,6 +23,13 @@ graphify-out/
 .venv/
 # Gói ZIP do dong_goi/dong_goi.py sinh ra
 dist/
+# Giao diện mới (ui/web, Vite + Vue — docs/chuyen-giao-dien/quy-uoc.md): node_modules mỗi worktree tự npm ci; bản dựng ui/web/dist/
+# chỉ phiên điều phối commit (git add -f, .gitattributes đánh dấu binary); .d.ts do plugin sinh mỗi lần chạy Vite
+ui/web/node_modules/
+ui/web/dist/
+ui/web/auto-imports.d.ts
+ui/web/components.d.ts
+ui/web/src/route-map.d.ts
 
 # File khóa Word/Excel khi đang mở mẫu (~$Mẫu đất ở.docx), rác Windows
 ~$*
