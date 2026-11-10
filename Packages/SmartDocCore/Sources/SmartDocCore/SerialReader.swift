@@ -148,6 +148,32 @@ public enum CoverCheck {
         let plain = normalized(text)
         return Set(contentMarkers.filter { plain.contains($0) })
     }
+
+    /// Tiêu đề khung lời dặn "người được cấp giấy chứng nhận ... cần chú ý" ở trang sau của sổ cũ. Trang này nằm cạnh bìa
+    /// khi quét mặt ngoài, và lời dặn nhắc tới diện tích thửa đất, mục đích, thời hạn sử dụng: không phải dấu hiệu trang nội dung.
+    static func isNoticeHeading(_ line: ReadLine) -> Bool {
+        line.isUpright && normalized(line.text).contains("can chu y")
+    }
+
+    /// Vùng lời dặn theo ảnh gốc: phía dưới tiêu đề khung, cùng cột với nó. Chỉ lấy tiêu đề đọc xuôi,
+    /// vì "phía dưới" chỉ đúng theo chiều đọc thật của chữ.
+    static func noticeZones(_ sightings: [SerialRegion.Sighting]) -> [CGRect] {
+        sightings.filter { isNoticeHeading($0.line) }.map { sighting in
+            let heading = sighting.line.box
+            let pad = heading.width * 0.1
+            let zone = CGRect(x: heading.minX - pad, y: 0, width: heading.width + 2 * pad, height: heading.midY)
+            return sighting.orientation.encoded(zone)
+        }
+    }
+
+    /// Dấu hiệu trang nội dung trong một lượt đọc, bỏ các dòng nằm trong vùng lời dặn.
+    static func markers(in lines: [ReadLine], orientation: CGImagePropertyOrientation, excluding zones: [CGRect]) -> Set<String> {
+        let kept = zones.isEmpty ? lines : lines.filter { line in
+            let box = orientation.encoded(line.box)
+            return !zones.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) }
+        }
+        return markers(in: kept.map(\.text).joined(separator: " "))
+    }
 }
 
 /// Một dòng chữ Vision đọc được, vị trí tính trên trang theo đúng chiều đọc của biến thể, gốc dưới trái.
@@ -368,6 +394,8 @@ public final class SerialReader: @unchecked Sendable {
         var feet: [UInt32: [Serial: (votes: Int, confidence: Float)]] = [:]
         var titled: CGImagePropertyOrientation?
         var sightings: [SerialRegion.Sighting] = []
+        // Dấu hiệu trang nội dung đếm sau cùng: tiêu đề khung lời dặn có thể chỉ đọc được ở một lượt khác.
+        var passes: [(orientation: CGImagePropertyOrientation, lines: [ReadLine])] = []
         for variant in Self.variants {
             let input = variant.useRedChannel ? red : image
             guard let result = recognize(image: input, variant: variant) else {
@@ -375,7 +403,7 @@ public final class SerialReader: @unchecked Sendable {
                 continue
             }
             sightings += result.lines.map { .init(orientation: variant.orientation, line: $0) }
-            markers.formUnion(CoverCheck.markers(in: result.text))
+            passes.append((variant.orientation, result.lines))
             for (serial, value) in result.found {
                 votes[serial, default: 0] += 1
                 confidence[serial] = max(confidence[serial] ?? 0, value)
@@ -385,6 +413,10 @@ public final class SerialReader: @unchecked Sendable {
                 let old = feet[variant.orientation.rawValue]?[serial] ?? (0, 0)
                 feet[variant.orientation.rawValue, default: [:]][serial] = (old.votes + 1, max(old.confidence, value))
             }
+        }
+        let notices = CoverCheck.noticeZones(sightings)
+        for pass in passes {
+            markers.formUnion(CoverCheck.markers(in: pass.lines, orientation: pass.orientation, excluding: notices))
         }
         let list = SerialPolicy.ranked(votes.map {
             SerialCandidate(serial: $0.key, votes: $0.value, confidence: confidence[$0.key] ?? 0)

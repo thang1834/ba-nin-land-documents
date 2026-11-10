@@ -52,6 +52,25 @@ Codex đo độc lập trên 193 GCN: 107 tự đặt đều đúng, 66 gợi ý
 | Trang nội dung được nhận ra | | 192/192 |
 | Bìa bị nhận nhầm là trang nội dung | | 16/192, chuyển sang nhập tay |
 
+### Sổ cũ quét mặt ngoài: khung "cần chú ý" ở trang sau (10/11/2026)
+
+Trang sau của sổ cũ nằm cạnh bìa khi quét mặt ngoài, và khung "người được cấp giấy chứng nhận … cần chú ý" nhắc tới diện tích thửa đất, mục đích, thời hạn sử dụng. Bìa vì thế bị coi là trang nội dung dù số seri đọc rõ. Bộ đọc nay bỏ các dòng nằm dưới tiêu đề khung khi đếm dấu hiệu.
+
+| Trên 192 GCN của cds_bn, 0 lượt Vision lỗi | Trước | Sau |
+| --- | --- | --- |
+| Tự đặt | 106, sai 0 | 112, sai 0 |
+| Gợi ý | 66, đúng 61 | 67, đúng 62 |
+| Nhập tay | 20 | 13 |
+| Bìa bị coi là trang nội dung | 7 | 0 |
+| Bìa có đúng 1 dấu hiệu (dưới ngưỡng) | 68 | 1 |
+| Trang nội dung bị chặn khi nằm đầu | 192/192 | 192/192, số dấu hiệu từng trang không đổi |
+
+Trên trang 1 của 121 hồ sơ đã có tên trong thư viện app: bìa bị coi là trang nội dung 10 → 2 (một là trang nội dung thật quét lên đầu, một là bìa có chữ ghi thêm ở bảng thay đổi), không thêm ca tự đặt lệch tên đã lưu.
+
+Lưu ý khi đo: chạy hai bộ đo Vision cùng lúc, hoặc cùng lúc với bộ test, Vision trả rỗng hoặc lỗi hàng loạt (một lượt 1049/1206 lượt đọc lỗi) và số đo sai hẳn. Chạy từng bộ một và xem dòng số lượt lỗi trước khi tin kết quả.
+
+Còn mở: một hồ sơ trong thư viện app có chữ Q ở tiền tố hai chữ bị đọc thành O với 7 phiếu, độ tin cậy 1,0, tức đã tự đặt sai; người dùng đã sửa tay. Có từ trước thay đổi này.
+
 ## Cập nhật app, chạy trên app đã ký
 
 | Ca | Kết quả |
