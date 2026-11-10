@@ -13,12 +13,13 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 | **Luồng hồ sơ quét OCR** (Bước 4 → 5) | Tiếp nhận PDF / ảnh chụp (ghép thành PDF), OCR bằng GPT qua 9router (Tesseract đang tắt), ghép GT ↔ GCN → bảng rà soát `ra_soat.xlsx` → báo cáo theo mẫu Excel BIEU 01 và quy định nhập `cachnhap.txt` (05/11/2026; từng thôn hoặc gom cả xã), tính lại công thức bằng LibreOffice và kiểm, tự đánh dấu *Đã thu GCN* trong sổ theo dõi. Đơn đăng ký đất đai đã ký + CCCD của thửa **chưa có GCN** đi nhánh riêng `--loai ddk` (05/11/2026): mỗi hồ sơ một thư mục con trong `dau_vao/bieu_mau_da_ky/<thôn>/`, máy đọc tờ / thửa trên đơn, đặt mã `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`, phiên `ddk_<thôn>`, BIEU 01 *Loại 5*, file xuất `<C>-GCN.pdf` / `<C>-GT.pdf` | `scripts/4_ocr_processor.py`, `5_export_ocr_report.py`, `scripts/ocr/` (`don_dkdd.py` cho đơn), `danh_gia_ocr.py` (chấm điểm theo bộ chuẩn) |
 | **Tiếp nhận hồ sơ từ điện thoại** (09/11/2026) | Máy này là máy chủ trong Wi-Fi cơ quan (HTTP, cổng 8510): nút **Mở nhận hồ sơ** trên giao diện tự mở tường lửa + khởi động máy chủ + tạo PIN dùng chung; điện thoại quét QR mở trang web (không cài app), ghép nối, chọn thôn, chụp trang GCN / GT; máy chủ chuẩn hóa ảnh, đọc mã GCN bằng RapidOCR (offline) và lưu **vùng chờ theo ngày** `tiep_nhan/<ngày>/`; trang **Tiếp nhận hồ sơ** hiện hôm nay thu bao nhiêu (theo thôn, theo điện thoại, mã cần kiểm), sửa mã rồi **Chuyển vào thư mục quét và OCR**: dựng `<Mã> - GCN.pdf` / `- GT.pdf` vào `ho_so_quet/<thôn>/<Mã>/` bằng một lần đổi tên và chạy Bước 4 — luồng OCR không đổi | `scripts/may_chu_tiep_nhan.py`, `scripts/may_chu/`, `data/templates/may_chu/` (trang điện thoại), `ui/views/10_tiep_nhan.py`, `ui/core/tiep_nhan.py`, `mo_cong_tiep_nhan.ps1` |
 | **Nhập đơn đăng ký** (10/11/2026) | Gõ thông tin người kê khai và thửa đất trên giao diện (ngày làm đơn điền sẵn, địa chỉ chọn theo thôn, loại đất chọn mã, giấy tờ nộp kèm mặc định CCCD), máy điền vào ba mẫu Word của Bước 3 rồi in ngay từ trình duyệt (khổ A4) cho người dân ký thay cho viết tay; tải được file Word | `ui/views/12_nhap_don.py`, `ui/core/don_dang_ky.py` |
+| **Đổi tên PDF hồ sơ quét theo mã GCN** (thí điểm 10/11/2026) | Trang rời **Đổi tên theo mã GCN**: chọn một thư mục, mỗi PDF là một hồ sơ quét gộp; máy đọc số phát hành GCN ở trang đầu bằng RapidOCR (offline), tùy chọn (tắt sẵn, để so sánh) cho model OCR đọc lại **riêng ảnh cắt dòng mã**; người xem ảnh mã cạnh mã đề xuất, sửa / tick rồi đổi tên thành `<Mã>.pdf` (bật *Nối -GCN vào tên* thì `<Mã>-GCN.pdf`; không ghi đè, không tách file), mỗi lần bấm đổi ghi một file nhật ký riêng `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` trong thư mục; đọc song song nhiều luồng theo gợi ý từ CPU / RAM của máy. Chưa nối vào Bước 0 / Bước 4 | `scripts/doi_ten_gcn.py`, `ui/views/11_doi_ten_gcn.py` |
 | **Bản đồ** | Đọc bản đồ địa chính .dgn qua MicroStation V8i (COM) ra JSON từng tờ; trang Bản đồ tô màu theo Bước 1, cập nhật từ thực địa, so sánh bộ trước / sau quy hoạch | `scripts/xuat_ban_do.py`, `scripts/ban_do/`, `ui/core/ban_do.py` |
 | **Báo cáo ngày** | File BÁO CÁO HẰNG NGÀY tự tạo theo mẫu trong code (mỗi thôn / TDP một sheet), điền số liệu hôm nay của từng thôn theo tờ bản đồ, lịch 2 giờ/lần | `scripts/bao_cao_ngay.py` |
 | **Tiến độ** | Trang tổng quan: tiến độ mọi địa bàn và từng thôn (đã OCR, đã kiểm, báo cáo, Đã thu GCN theo sổ), việc tiếp theo, biểu đồ tuần / tháng; chụp mốc mỗi ngày cho số không có giờ | `ui/views/9_tien_do.py`, `ui/core/tien_do.py` |
 | **Tình trạng toàn trình** | Bước nào xong, còn thiếu trường gì, lệnh cho bước tiếp | `scripts/tinh_trang.py` |
 | **Kho dữ liệu chung** | Google Drive + Google Sheets: một Gmail kho sở hữu mọi file, mỗi người đăng nhập Gmail của mình, bộ chạy kéo về – chạy – đẩy lên – kiểm, nhiều máy cùng một phiên OCR; bật bằng `KHO_BACKEND=drive` | `scripts/kho/`, `chay_tren_kho.py`, `kho_*.py`, `ui/core/kho_ui.py` |
-| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, mười trang gom theo luồng (Tiến độ — Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Nhập đơn đăng ký, Tiếp nhận hồ sơ, Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
+| **Giao diện web cục bộ** | Streamlit, chỉ bind 127.0.0.1:8501, mười một trang gom theo luồng (Tiến độ — Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày — Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR — Hỏi đáp; chế độ kho thêm trang Quản trị kho cho máy quản trị); chỉ gọi lại đúng các script trên | `ui/app.py`, `ui/views/`, `ui/trang/`, `ui/core/` |
 
 Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồi **phiên** (`dot/<mã phiên>/`): Bước 1–3 một phiên cho mỗi tổ dân phố, Bước 4–5 một phiên lâu dài `dot/ocr_<đơn vị>` cho mỗi thôn / tổ (đơn ĐKĐĐ chưa có GCN: `dot/ddk_<thôn>` riêng; danh sách thôn của địa bàn ở `thon.json`, sửa bằng nút ✎ Danh sách ở thanh bên; mã xã ở `dia_ban.json`, nút ✎ Sửa ở dòng Mã xã) — hồ sơ tải thêm dần vào cùng phiên. Chi tiết: [docs/kien-truc.md](docs/kien-truc.md).
 
@@ -84,9 +85,10 @@ ui/          app.py (điều hướng, thanh bên), views/ (trang chỉ gọi), 
 scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py,
              ocr/ (ingest, extract, llm_ocr, validate, dia_chi, review, excel_report), ban_do/ (đọc DGN), xuat_ban_do.py,
              kho/ (kho Google Drive + Sheets), chay_tren_kho.py, kho_*.py,
-             may_chu_tiep_nhan.py + may_chu/ (máy chủ tiếp nhận hồ sơ từ điện thoại: FastAPI, vùng chờ theo ngày, đọc mã RapidOCR, bàn giao vào ho_so_quet)
+             may_chu_tiep_nhan.py + may_chu/ (máy chủ tiếp nhận hồ sơ từ điện thoại: FastAPI, vùng chờ theo ngày, đọc mã RapidOCR, bàn giao vào ho_so_quet),
+             doi_ten_gcn.py (thí điểm: đổi tên PDF hồ sơ quét theo mã GCN, nhật ký xlsx)
 data/        templates/ (mẫu Word, mẫu Excel trắng, bảng tra, may_chu/ trang điện thoại — theo kho mã), chuan/ (bộ chuẩn chấm OCR),
-             <tỉnh>/<phường>/ (dau_vao/, ban_do/, theo_doi/, bao_cao_ngay/, tiep_nhan/<ngày>/, dot/<mã phiên>/), _he_thong/ (log, tình trạng, tiep_nhan/thiet_bi.json)
+             <tỉnh>/<phường>/ (dau_vao/, ban_do/, theo_doi/, bao_cao_ngay/, tiep_nhan/<ngày>/, dot/<mã phiên>/), _he_thong/ (log, tình trạng, tiep_nhan/thiet_bi.json, doi_ten/ bộ nhớ đọc mã)
 tools/tessdata/   traineddata (chỉ khi bật lại Tesseract)
 dong_goi/    dong_goi.py — dựng gói ZIP phát máy khác (Nuitka, không kèm mã nguồn) vào dist/
 tests/       pytest, chỉ dữ liệu giả
@@ -101,9 +103,10 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Bước 0–5, tình trạng toàn trình | Hoạt động — đã kiểm trên dữ liệu thật (Bước 3 và nhánh đơn ĐKĐĐ chưa có GCN `--loai ddk` mới kiểm trên dữ liệu giả) |
 | Bản đồ (đọc .dgn, trang Bản đồ, bộ bản đồ) | Hoạt động — đọc .dgn cần MicroStation V8i trên máy |
 | Báo cáo ngày theo mẫu trong code | Hoạt động (mẫu 09/11/2026 theo file người dùng gửi; chỉ chế độ máy) |
-| Giao diện web cục bộ | Hoạt động — 10 trang (+ Quản trị kho ở chế độ kho) |
+| Giao diện web cục bộ | Hoạt động — 11 trang (+ Quản trị kho ở chế độ kho) |
 | Nhập đơn đăng ký (trang Nhập đơn đăng ký, in từ trình duyệt) | Mới 10/11/2026 — kiểm bằng test trên dữ liệu giả, trình duyệt trên máy và in thử ra PDF khổ A4 (Chrome); chưa in trên máy in thật |
 | Tiếp nhận hồ sơ từ điện thoại (máy chủ LAN cổng 8510, trang Tiếp nhận hồ sơ) | Mới 09/11/2026 — kiểm bằng test trên dữ liệu giả và trình duyệt trên máy; chưa thử điện thoại thật (iPhone chuyển HEIC → JPEG, Android) |
+| Đổi tên PDF hồ sơ quét theo mã GCN (trang Đổi tên theo mã GCN) | Thí điểm 10/11/2026 — đo trên 62 PDF quét thật: RapidOCR một mình đúng 61/62 (1 ca "chắc" mà sai: I đọc thành L), có đối chiếu model OCR + người tick thì đổi đúng 62/62; mới làm dạng mỗi PDF một hồ sơ, chưa làm thư mục hồ sơ có GCN + GT riêng, chưa nối vào Bước 0 / Bước 4 |
 | Kho dữ liệu chung Google Drive + Sheets | Đang xây — giai đoạn 1–6/6 xong phần mã, đã chạy thật với dữ liệu giả; còn thí điểm trên dữ liệu thật và chuyển hẳn (`KHO_BACKEND=drive` mọi máy) |
 
 Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/kien-truc.md) mục 7.
@@ -114,7 +117,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1213 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
+1235 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; trang Streamlit khói thử bằng `AppTest` (`tests/test_ui_pages.py`); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây.
 
 ## Tài liệu
 
