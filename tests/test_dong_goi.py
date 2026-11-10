@@ -344,3 +344,73 @@ def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
     assert not any(s.key == 'tdp_chon' for s in at.selectbox)
     assert [s.options for s in at.selectbox if s.label == 'Phiên'] == [['ocr_to_1']]
     assert any(t.value == 'NGUYEN VAN A' for t in at.text_input)
+
+
+def test_chon_file_chi_doi_ten():
+    """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): không bản đồ, không máy chủ tiếp nhận nên không kèm hai file khởi động
+    của chúng; mã vẫn đủ như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có một trang)."""
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1', 'ui/views/11_doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
+    assert dg.chon_file(ds) == sorted(ds)
+    assert dg.chon_file(ds, chi_doi_ten=True) == ['chay_giao_dien.bat', 'scripts/doi_ten_gcn.py', 'ui/views/11_doi_ten_gcn.py']
+    assert all((ROOT / f).is_file() for f in dg.BO_QUA_DOI_TEN) and dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)
+
+
+def test_ban_chi_doi_ten_che_do_may_va_khong_may_chu_tiep_nhan(monkeypatch):
+    """Dòng dấu dong_goi ghi là chữ config tìm; bật thì chế độ kho luôn local và máy chủ tiếp nhận từ chối chạy."""
+    import config
+    import kho
+    import may_chu_tiep_nhan
+    assert dg.DAU_CHI_DOI_TEN == config.DAU_CHI_DOI_TEN and config.DAU_CHI_DOI_TEN != config.DAU_CHI_RA_SOAT
+    assert config.DAU_CHI_DOI_TEN not in config.DAU_CHI_RA_SOAT and config.DAU_CHI_RA_SOAT not in config.DAU_CHI_DOI_TEN
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    assert kho.che_do() == 'drive'
+    monkeypatch.setattr(config, 'CHI_DOI_TEN', True)
+    assert kho.che_do() == 'local'
+    with pytest.raises(SystemExit, match='Bản chỉ Đổi tên theo mã GCN không có máy chủ tiếp nhận'):
+        may_chu_tiep_nhan.kiem_moi_truong()
+
+
+def test_app_ban_chi_doi_ten(monkeypatch, tmp_path):
+    """Bản chỉ Đổi tên theo mã GCN: app chỉ có trang đó, thanh bên không có khối địa bàn, trang mở được ngay khi máy chưa có địa bàn
+    nào (làm trên thư mục bất kỳ) và không đòi đăng nhập Google dù máy còn KHO_BACKEND=drive."""
+    import config
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+    cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(config, 'CHI_DOI_TEN', True)
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    config.dat_dia_ban(None, root=tmp_path, root_mau=config.PROJECT_ROOT)
+    try:
+        muc, goc = [], st.navigation
+        monkeypatch.setattr(st, 'navigation', lambda pages, **kw: muc.append(pages) or goc(pages, **kw))
+        at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
+        at.run()
+        assert not at.exception, at.exception
+        assert [p.title for p in muc[-1]] == ['Đổi tên theo mã GCN']
+        assert not any(s.key == 'dia_ban_chon' for s in at.selectbox) and not any('Chọn địa bàn' in i.value for i in at.info)
+        assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
+        assert at.text_input(key='dt_thu_muc').label == 'Thư mục chứa PDF' and at.button(key='dt_chon').label == 'Chọn thư mục'
+    finally:
+        config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+
+
+def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
+    """Bộ test trên cây biên dịch chờ có giới hạn: pytest đã in dòng tổng kết toàn passed mà không thoát (gặp 10/11/2026) → coi là
+    đạt, ghi rõ; chưa in tổng kết / có failed → hỏng. Bình thường trả đúng kết quả của pytest."""
+    import subprocess
+    def qua_gio(ra):
+        def chay(lenh, **kw):
+            assert kw['timeout'] == dg.GIO_TEST_TOI_DA
+            raise subprocess.TimeoutExpired(lenh, kw['timeout'], output=ra)
+        return chay
+    monkeypatch.setattr(dg.subprocess, 'run', qua_gio('....\n1220 passed, 60 skipped in 1500.00s (0:25:00)\n'))
+    r = dg.chay_test(['pytest'], '.')
+    assert r.returncode == 0 and 'không thoát sau' in r.stdout.strip().splitlines()[-1] and '1220 passed' in r.stdout
+    monkeypatch.setattr(dg.subprocess, 'run', qua_gio('....F..\n'))
+    assert dg.chay_test(['pytest'], '.').returncode == 1
+    monkeypatch.setattr(dg.subprocess, 'run', qua_gio('1 failed, 1219 passed in 1500.00s\n'))
+    assert dg.chay_test(['pytest'], '.').returncode == 1
+    monkeypatch.setattr(dg.subprocess, 'run', lambda lenh, **kw: subprocess.CompletedProcess(lenh, 0, '5 passed in 1s\n', ''))
+    assert dg.chay_test(['pytest'], '.').stdout == '5 passed in 1s\n'
