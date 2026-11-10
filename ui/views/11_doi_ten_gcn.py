@@ -100,13 +100,21 @@ chua_hoi = sum(1 for d in goc if d['tinh_trang'] != 'chua_doc' and (kho.get(d['t
 can_doc = dem['chua_doc'] + chua_hoi
 # Cấu hình máy + số luồng đọc song song: LUÔN hiện (người dùng 10/11/2026: thư mục đã đọc hết thì không thấy khối này, tưởng chưa làm)
 song_song = 1
-may = DT.cau_hinh_may()
-goi_y, toi_da = DT.goi_y_song_song(may, dem['chua_doc'] or len(tep))
+may = DT.cau_hinh_may()                                                      # đọc từ chính máy đang chạy, mỗi lượt trang
+toc_do = DT.doc_toc_do()                                                     # tốc độ đã đo thật trên máy này (cộng dồn các lượt đọc)
+goi_y, toi_da = DT.goi_y_song_song(may, dem['chua_doc'] or len(tep), toc_do)
 so = lambda x: f'{x:.1f}'.replace('.', ',').removesuffix(',0')
+nhan = f'{may["nhan"]} nhân / ' if may.get('nhan') else ''
 ram = f' · RAM {so(may["ram_gb"])} GB (đang trống {so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
-st.caption(f'Máy này: {may["cpu"] or "CPU"} · {may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
-           f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM). Đọc song song chỉ nhanh hơn một luồng khoảng 10–15 % '
-           'vì bộ đọc chữ vốn đã dùng nhiều nhân CPU cho mỗi file.')
+if toc_do:
+    da_do = ' · '.join(f'{k} luồng {so(v["giay"] / v["file"])} giây/file ({v["file"]} file)' for k, v in sorted(toc_do.items()))
+    cau_do = f' Đã đo trên máy này: {da_do}.' + (' Gợi ý lấy mức nhanh nhất đã đo.' if len(toc_do) > 1 else
+                                              ' Muốn biết mức nào nhanh nhất thì đọc lại với số luồng khác.')
+else:
+    cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {DT.SO_FILE_DO_TOC_DO} file '
+              'trở lên trang sẽ ghi tốc độ thật của máy.')
+st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
+           f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM).{cau_do}')
 if toi_da > 1:                                                               # slider cần min < max
     if st.session_state.get('dt_song_song', 1) > toi_da:                     # mức tối đa tụt xuống dưới giá trị đang chọn (RAM trống giảm, còn ít file)
         st.session_state['dt_song_song'] = toi_da

@@ -324,12 +324,13 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
             tao.append('đóng')
 
     monkeypatch.setattr(DT, 'ProcessPoolExecutor', BoChayGia)
-    monkeypatch.setattr(DT.os, 'cpu_count', lambda: 16)
+    monkeypatch.setattr(DT, 'cau_hinh_may', lambda: {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': None, 'ram_trong_gb': None})
     xong, tk = [], {}
     kho, _ = DT.doc_thu_muc(tm, song_song=4, sau=lambda i, n, ten, muc: xong.append((i, n, ten)), thong_ke=tk)
     assert tao == [(4, (2,)), 'đóng'] and DT._LUONG_TIEN_TRINH == 2                     # 4 tiến trình × 2 luồng = 8 nhân thật
     assert sorted(kho) == sorted(kq) and [x[:2] for x in xong] == [(i, 5) for i in range(5)] and {x[2] for x in xong} == set(kq)
-    assert tk == {'song_song': 4, 'song_song_hong': False} and all(kho[t]['giay'] >= 0 and 'giay_thuc' in kho[t] for t in kq)
+    assert (tk['song_song'], tk['song_song_hong'], tk['so_file']) == (4, False, 5) and tk['giay'] >= 0
+    assert all(kho[t]['giay'] >= 0 and 'giay_thuc' in kho[t] for t in kq)
     assert DT.doc_kho_nho(tm) == kho
     # 8 luồng cho 2 file → chỉ 2 tiến trình; một file → không mở tiến trình con
     tao.clear()
@@ -342,7 +343,7 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     kq['8.pdf'] = _muc('CI 116248')
     pdf_gia(tm / '8.pdf')
     DT.doc_thu_muc(tm, song_song=8, thong_ke=tk)
-    assert tao == [] and tk == {'song_song': 1, 'song_song_hong': False}
+    assert tao == [] and (tk['song_song'], tk['song_song_hong'], tk['so_file']) == (1, False, 1)
     # tiến trình con chết: các file chưa xong được đọc lần lượt, không mất file nào
     tao.clear()
     for ten in ('a.pdf', 'b.pdf', 'c.pdf'):
@@ -350,7 +351,8 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
         pdf_gia(tm / ten)
     chet.update(['a.pdf', 'b.pdf', 'c.pdf'])
     kho, _ = DT.doc_thu_muc(tm, song_song=3, thong_ke=tk)
-    assert tk == {'song_song': 3, 'song_song_hong': True} and {'a.pdf', 'b.pdf', 'c.pdf'} <= set(kho) and kho['c.pdf']['ma'] == 'CE 733773'
+    assert (tk['song_song'], tk['song_song_hong']) == (3, True) and {'a.pdf', 'b.pdf', 'c.pdf'} <= set(kho) and kho['c.pdf']['ma'] == 'CE 733773'
+    assert DT.doc_toc_do() == {}                                                       # lượt dưới 10 file / lượt hỏng không ghi số đo
 
 
 def test_doc_lai_tu_dau_giu_ma_da_duyet(tmp_path, DT, monkeypatch):
@@ -374,10 +376,46 @@ def test_cau_hinh_may_va_goi_y_so_luong_doc(DT):
     """Gợi ý số luồng đọc song song theo cấu hình máy (đo 10/11/2026: nhanh nhất là một tiến trình mỗi nhân thật, mỗi tiến trình một
     luồng onnxruntime); tối đa theo số luồng CPU và RAM đang trống (mỗi luồng đọc ~0,6 GB, chừa 1,5 GB), không quá số file."""
     may = DT.cau_hinh_may()
-    assert set(may) == {'cpu', 'luong', 'ram_gb', 'ram_trong_gb'} and may['luong'] >= 1 and isinstance(may['cpu'], str)
+    assert set(may) == {'cpu', 'nhan', 'luong', 'ram_gb', 'ram_trong_gb'} and may['luong'] >= 1 and isinstance(may['cpu'], str)
+    assert may['nhan'] is None or 1 <= may['nhan'] <= may['luong']                     # số nhân thật đọc từ chính máy đang chạy
     g = DT.goi_y_song_song
-    assert g({'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 16)
-    assert g({'luong': 16, 'ram_gb': 8, 'ram_trong_gb': 3.0}) == (2, 2)                  # (3 − 1,5) / 0,6 = 2 luồng đọc
-    assert g({'luong': 4, 'ram_gb': None, 'ram_trong_gb': None}) == (2, 4)               # không đọc được RAM: chỉ theo CPU
-    assert g({'luong': 16, 'ram_gb': 32, 'ram_trong_gb': 20}, so_file=3) == (3, 3)
-    assert g({'luong': 2, 'ram_gb': 4, 'ram_trong_gb': 0.5}) == (1, 1) and g({'luong': 1, 'ram_gb': None, 'ram_trong_gb': None}) == (1, 1)
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 16)
+    assert g({'nhan': 6, 'luong': 6, 'ram_gb': 16, 'ram_trong_gb': 9.0}) == (6, 6)       # CPU không chia đôi luồng: vẫn mỗi nhân một luồng đọc
+    assert g({'nhan': 14, 'luong': 20, 'ram_gb': 32, 'ram_trong_gb': 20.0}) == (14, 20)  # CPU nhân lớn + nhân nhỏ
+    assert g({'nhan': None, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 16)       # không đọc được nhân thật: ước nửa số luồng
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 8, 'ram_trong_gb': 3.0}) == (2, 2)       # (3 − 1,5) / 0,6 = 2 luồng đọc
+    assert g({'nhan': None, 'luong': 4, 'ram_gb': None, 'ram_trong_gb': None}) == (2, 4) # không đọc được RAM: chỉ theo CPU
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 32, 'ram_trong_gb': 20}, so_file=3) == (3, 3)
+    assert g({'nhan': 2, 'luong': 2, 'ram_gb': 4, 'ram_trong_gb': 0.5}) == (1, 1) and g({'nhan': None, 'luong': 1, 'ram_gb': None, 'ram_trong_gb': None}) == (1, 1)
+
+
+def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monkeypatch):
+    """Số đo tốc độ là của CHÍNH MÁY ĐANG CHẠY (toc_do.json trong data/_he_thong của máy, cộng dồn các lượt đọc từ 10 file, không tính
+    lượt có model OCR): chưa đo đủ hai mức luồng thì gợi ý theo số nhân thật, đo rồi thì theo mức nhanh nhất — không còn con số
+    "10–15 %" cố định của máy thử."""
+    may = {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': 32, 'ram_trong_gb': 20}
+    assert DT.doc_toc_do() == {} and DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 16)
+    DT.ghi_toc_do(8, 9, 40)                                                            # dưới 10 file: không ghi
+    assert DT.doc_toc_do() == {}
+    DT.ghi_toc_do(8, 62, 268)
+    assert DT.doc_toc_do() == {8: {'file': 62, 'giay': 268.0}}
+    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 16)                    # mới một mức: chưa so được, vẫn theo nhân thật
+    DT.ghi_toc_do(1, 62, 250)
+    DT.ghi_toc_do(8, 38, 162)                                                          # cộng dồn
+    assert DT.doc_toc_do() == {1: {'file': 62, 'giay': 250.0}, 8: {'file': 100, 'giay': 430.0}}
+    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (1, 16)                    # máy này 1 luồng nhanh hơn → gợi ý 1
+    assert DT.goi_y_song_song(may, so_file=3, toc_do={4: {'file': 20, 'giay': 60}, 8: {'file': 20, 'giay': 70}}) == (3, 3)
+    # doc_thu_muc tự ghi: lượt đọc trọn từ 10 file, không model OCR
+    kq = {f'{i:02d}.pdf': _muc(f'CI 1162{i:02d}') for i in range(1, 13)}
+    tm, _ = _thu_muc(tmp_path, DT, monkeypatch, kq)
+    dong_ho = iter(range(0, 10000, 5))
+    monkeypatch.setattr(DT.time, 'perf_counter', lambda: next(dong_ho))
+    DT._tep_toc_do().unlink()
+    tk = {}
+    DT.doc_thu_muc(tm, thong_ke=tk)
+    assert (tk['so_file'], tk['song_song']) == (12, 1) and DT.doc_toc_do() == {1: {'file': 12, 'giay': float(tk['giay'])}}
+    DT.doc_lai_tu_dau(tm)
+    DT.doc_thu_muc(tm, llm=True, transcribe=lambda anh, prompt=None: ('CI 116201', 'giả'))
+    assert DT.doc_toc_do()[1]['file'] == 12                                             # lượt có model OCR không tính vào số đo
+    DT._tep_toc_do().write_text('hỏng', encoding='utf-8')
+    assert DT.doc_toc_do() == {}

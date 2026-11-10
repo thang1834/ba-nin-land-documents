@@ -1071,6 +1071,11 @@ BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 # luôn đọc data/ trên máy (kho.che_do 'local' kể cả máy còn KHO_BACKEND=drive), không đăng nhập Google
 DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
 CHI_RA_SOAT = BAN_PHAT_HANH and DAU_CHI_RA_SOAT in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Bản chỉ Đổi tên theo mã GCN (dong_goi --chi-doi-ten, 10/11/2026 — người dùng: "đóng gói riêng chỉ phần doi_ten_gcn"): PHIEN_BAN.txt
+# có dòng DAU_CHI_DOI_TEN — app chỉ có trang Đổi tên theo mã GCN (làm trên thư mục bất kỳ của máy, không cần địa bàn), luôn chế độ
+# local, không đăng nhập Google, không máy chủ tiếp nhận
+DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
+CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file
