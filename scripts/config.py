@@ -995,7 +995,8 @@ BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa t
 # Nghiệp vụ
 # Cột B (mã ĐVHC cấp xã) không còn ghi cứng: ocr/dia_chi.py tra theo phường sau sáp nhập từ DIA_CHI_2_CAP_XLSX (23/10/2026)
 TU_KHOA_UBND = 'UBND'            # Chỉ dùng từ khóa này trong cột "Thông tin chủ"
-DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} trong cả ba mẫu Word) — chốt với người dùng 21/10/2026
+DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} của ba mẫu Word) — chốt với người dùng 21/10/2026, khi chỉ có Việt Yên;
+                                 # từ 10/11/2026 chỉ dùng khi chưa chọn địa bàn (3_generate_forms.dia_danh_mac_dinh: tên có dấu của xã)
 
 # Công cụ ngoài (phải cài riêng; không mặc định có)
 TESSERACT_CANDIDATES = [
