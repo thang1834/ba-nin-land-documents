@@ -155,7 +155,7 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
 
         <!-- hàng file -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <span class="text-sm text-[var(--gtdd-chu-phu)]">File báo cáo: <code>{{ tt.tep }}</code> — sửa {{ tt.sua_luc }}</span>
+          <span class="min-w-0 text-sm text-[var(--gtdd-chu-phu)]">File báo cáo: <code class="break-all">{{ tt.tep }}</code> — sửa {{ tt.sua_luc }}</span>
           <UButton label="⬇ Tải file báo cáo" color="neutral" variant="outline" :loading="taiFile.dang.value" @click="taiFile.chay()" />
         </div>
 

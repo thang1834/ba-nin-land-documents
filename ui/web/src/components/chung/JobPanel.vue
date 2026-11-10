@@ -29,23 +29,37 @@ let maViec = ''
 let sau = 0
 let hen: ReturnType<typeof setTimeout> | null = null
 
-async function layLog() {
+let dangLay = false
+let layLai = false
+
+async function layLog(): Promise<void> {
   if (!tt.value) return
+  if (dangLay) {                                  // một lần lấy một lúc (hai lần chồng nhau cùng `sau` nhân đôi dòng); lấy thêm sau
+    layLai = true
+    return
+  }
   if (tt.value.ma_viec !== maViec) {
     maViec = tt.value.ma_viec
     sau = 0
     dong.value = []
   }
+  dangLay = true
   try {
     const kq = await api.get<{ dong: DongLog[]; tong: number; ma_viec: string }>('/api/viec/log', { sau })
     if (kq.ma_viec !== maViec) return
-    if (kq.dong.length) {
-      sau = kq.dong[kq.dong.length - 1]!.so
-      const giu = dangChay.value ? props.soDongChay : props.soDongXong
-      dong.value = [...dong.value, ...kq.dong].slice(-Math.max(giu, props.soDongXong))
+    const moi = kq.dong.filter(d => d.so > sau)
+    if (moi.length) {
+      sau = moi[moi.length - 1]!.so
+      dong.value = [...dong.value, ...moi].slice(-Math.max(props.soDongChay, props.soDongXong))
     }
   } catch {
     /* lỗi tạm thời: lần hỏi sau thử lại */
+  } finally {
+    dangLay = false
+  }
+  if (layLai) {
+    layLai = false
+    await layLog()
   }
 }
 
