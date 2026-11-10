@@ -995,7 +995,8 @@ BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa t
 # Nghiệp vụ
 # Cột B (mã ĐVHC cấp xã) không còn ghi cứng: ocr/dia_chi.py tra theo phường sau sáp nhập từ DIA_CHI_2_CAP_XLSX (23/10/2026)
 TU_KHOA_UBND = 'UBND'            # Chỉ dùng từ khóa này trong cột "Thông tin chủ"
-DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} trong cả ba mẫu Word) — chốt với người dùng 21/10/2026
+DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} của ba mẫu Word) — chốt với người dùng 21/10/2026, khi chỉ có Việt Yên;
+                                 # từ 10/11/2026 chỉ dùng khi chưa chọn địa bàn (3_generate_forms.dia_danh_mac_dinh: tên có dấu của xã)
 
 # Công cụ ngoài (phải cài riêng; không mặc định có)
 TESSERACT_CANDIDATES = [
@@ -1071,6 +1072,11 @@ BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 # luôn đọc data/ trên máy (kho.che_do 'local' kể cả máy còn KHO_BACKEND=drive), không đăng nhập Google
 DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
 CHI_RA_SOAT = BAN_PHAT_HANH and DAU_CHI_RA_SOAT in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Bản chỉ Đổi tên theo mã GCN (dong_goi --chi-doi-ten, 10/11/2026 — người dùng: "đóng gói riêng chỉ phần doi_ten_gcn"): PHIEN_BAN.txt
+# có dòng DAU_CHI_DOI_TEN — app chỉ có trang Đổi tên theo mã GCN (làm trên thư mục bất kỳ của máy, không cần địa bàn), luôn chế độ
+# local, không đăng nhập Google, không máy chủ tiếp nhận
+DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
+CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file

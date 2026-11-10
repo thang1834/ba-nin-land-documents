@@ -2,7 +2,7 @@
 Giao diện web cục bộ cho bộ công cụ GTDD (Streamlit, chỉ lắng nghe 127.0.0.1).
 
 Khởi động: chay_giao_dien.bat  hoặc  python -X utf8 -m streamlit run ui/app.py
-Chín trang gom theo luồng: Tiến độ | Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Tiếp nhận hồ sơ · Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
+Mười một trang gom theo luồng: Tiến độ | Chạy bước Excel · Sổ theo dõi · Bản đồ · Báo cáo ngày | Nhập đơn đăng ký · Tiếp nhận hồ sơ · Đổi tên theo mã GCN · Chạy bước OCR · Rà soát OCR | Hỏi đáp (câu hỏi thường gặp +
 hướng dẫn chi tiết); chế độ kho thêm trang Quản trị kho (mục Quản trị — chỉ máy quản trị dùng được) — tất cả làm việc trên
 ĐỊA BÀN đang chọn ở thanh bên
 (data/<tinh>/<phuong>/, ghi vào data/cau_hinh.json; script chạy từ giao diện nhận địa bàn qua biến GTDD_DIA_BAN).
@@ -10,6 +10,8 @@ Khóa OCR chỉ đọc từ biến môi trường / .secrets/khoa_api.env (scrip
 Chế độ kho Drive (KHO_BACKEND=drive): thanh bên có khối Kho Drive (đăng nhập Gmail, dung lượng, …) và danh sách địa bàn lấy từ kho —
 core/kho_ui.py; chưa đăng nhập thì các trang (trừ Hỏi đáp) dừng ở lời nhắc đăng nhập.
 Bản chỉ Rà soát OCR (config.CHI_RA_SOAT, dong_goi --chi-ra-soat): chỉ trang Rà soát OCR, luôn đọc data/ trên máy, không ô Thôn / TDP.
+Bản chỉ Đổi tên theo mã GCN (config.CHI_DOI_TEN, dong_goi --chi-doi-ten): chỉ trang Đổi tên theo mã GCN, thanh bên không có khối địa
+bàn; trang này không cần địa bàn ở mọi bản (làm trên thư mục bất kỳ của máy).
 Logic nghiệp vụ vẫn nằm trong scripts/; UI chỉ gọi script (tiến trình con) hoặc hàm đọc/ghi Excel trong ui/core/.
 """
 
@@ -203,7 +205,8 @@ if _code_doi:
 ICON = {'excel': ':material/table_chart:', 'so_theo_doi': ':material/menu_book:', 'ban_do': ':material/map:',
         'bao_cao_ngay': ':material/bar_chart:', 'ocr': ':material/document_scanner:', 'ra_soat': ':material/fact_check:',
         'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:', 'tien_do': ':material/monitoring:',
-        'tiep_nhan': ':material/photo_camera:'}
+        'tiep_nhan': ':material/photo_camera:', 'doi_ten': ':material/drive_file_rename_outline:',
+        'nhap_don': ':material/edit_document:'}
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
@@ -217,7 +220,9 @@ pages = {
         st.Page('views/7_bao_cao_ngay.py', title='Báo cáo ngày', icon=ICON['bao_cao_ngay']),
     ],
     'Luồng hồ sơ quét (OCR)': [
+        st.Page('views/12_nhap_don.py', title='Nhập đơn đăng ký', icon=ICON['nhap_don']),     # gõ rồi in đơn ĐKĐĐ cho dân ký (10/11/2026)
         st.Page('views/10_tiep_nhan.py', title='Tiếp nhận hồ sơ', icon=ICON['tiep_nhan']),   # điện thoại chụp → máy chủ LAN (09/11/2026)
+        st.Page('views/11_doi_ten_gcn.py', title='Đổi tên theo mã GCN', icon=ICON['doi_ten']),   # thí điểm 10/11/2026
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon=ICON['ocr']),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat']),
     ],
@@ -227,6 +232,8 @@ if paths.tren_kho() and not config.BAN_PHAT_HANH:  # chế độ kho: trang qu�
 pages['Tài liệu'] = [st.Page('views/6_huong_dan.py', title='Hỏi đáp', icon=ICON['hoi_dap'])]   # tên file giữ: url huong_dan (link cũ / đánh dấu)
 if config.CHI_RA_SOAT:      # bản chỉ Rà soát OCR (dong_goi --chi-ra-soat): một trang nên Streamlit không vẽ danh sách trang
     pages = [st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat'], default=True)]
+if config.CHI_DOI_TEN:      # bản chỉ Đổi tên theo mã GCN (dong_goi --chi-doi-ten): một trang, không cần địa bàn
+    pages = [st.Page('views/11_doi_ten_gcn.py', title='Đổi tên theo mã GCN', icon=ICON['doi_ten'], default=True)]
 nav = st.navigation(pages, expanded=True)
 
 runner = get_runner()
@@ -622,7 +629,7 @@ _kho_ok = _dia_ban_ok = None
 with st.sidebar:
     if _tren_kho:
         _kho_ok = kho_ui.ve_thanh_ben(runner)
-    if _kho_ok is not False:
+    if _kho_ok is not False and not config.CHI_DOI_TEN:      # bản chỉ Đổi tên theo mã GCN không làm theo địa bàn
         with st.container(key='khoi_dia_ban'):  # tiêu đề như tiêu đề mục trang; nút Thêm / Danh sách cùng hàng ô chọn (CSS đầu file)
             st.markdown(':material/location_on: Địa bàn làm việc')
             _dia_ban_ok = _chon_dia_ban(_tren_kho)
@@ -656,7 +663,7 @@ if _dia_ban_ok is False and nav.title != 'Hỏi đáp':     # trang nói "chưa 
                'địa bàn khác ở thanh bên, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
     st.stop()
 
-if not config.DIA_BAN and nav.title != 'Hỏi đáp':
+if not config.DIA_BAN and nav.title not in ('Hỏi đáp', 'Đổi tên theo mã GCN'):      # trang Đổi tên làm trên thư mục bất kỳ, không cần địa bàn
     st.info(f'Chép thư mục phiên Bước 4 của máy chạy OCR vào `{config.DATA_ROOT / "data"}`, giữ nguyên đường dẫn '
             '`<tinh>/<phuong>/dot/<mã phiên>/` như trên máy đó, rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
             'Chọn địa bàn ở thanh bên (bấm biểu tượng thanh bên ở góc trên bên trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ '
