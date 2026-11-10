@@ -14,7 +14,8 @@ RapidOCR), LLM tắt sẵn, chỉ bật để so sánh. Hai lớp chặn:
 - tien_to_le: chữ đầu mã chỉ gặp MỘT lần trong thư mục trong khi chữ đầu khác gặp ≥ TIEN_TO_PHO_BIEN lần → cần kiểm (bắt "CL" giữa
   57 "CI" khi không có LLM).
 Đổi tên (doi_ten): os.rename trong cùng thư mục, KHÔNG ghi đè (đích đã có → bỏ qua, ghi lý do); tên mới <Mã>.pdf, bật Nối -GCN vào tên
-thì <Mã>-GCN.pdf; MỖI LẦN bấm Đổi tên ghi một file nhật ký riêng nhat_ky_doi_ten_<ngày>_<giờ>.xlsx ngay trong thư mục (mỗi file một dòng:
+thì <Mã>-GCN.pdf; nhiều file cùng mã mà file nào cũng chắc → một file giữ tên, các file còn lại chuyển vào thư mục con _trung thành
+<Mã> (2).pdf… (_xu_ly_trung); MỖI LẦN bấm Đổi tên ghi một file nhật ký riêng nhat_ky_doi_ten_<ngày>_<giờ>.xlsx ngay trong thư mục (mỗi file một dòng:
 tên cũ → tên mới, mã, nguồn mã, máy đọc gì). Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime) kèm
 thời gian đọc: mở lại trang không OCR lại, cuối trang có nhật ký đọc mã (nhat_ky_doc). Đọc song song (doc_thu_muc song_song=k) bằng k tiến
 trình con; cau_hinh_may / goi_y_song_song cho trang gợi ý số luồng đọc theo CPU và RAM của máy."""
@@ -64,9 +65,11 @@ PROMPT_MA = ('Ảnh là số phát hành (số sê-ri) in trên bìa Giấy ch�
 TEN_LY_DO = {**goi_y_ma.TEN_LY_DO, 'trang_noi_dung': 'Hai trang đầu không thấy bìa GCN có mã',
              'khong_doc_duoc': 'Không đọc được mã ở hai trang đầu', 'pdf_loi': 'Không mở được file PDF',
              'llm_khac': 'Model OCR đọc khác', 'tien_to_le': 'Chữ đầu mã chỉ gặp một lần trong thư mục — kiểm lại'}
+THU_MUC_TRUNG = '_trung'                # hồ sơ trùng mã chuyển vào thư mục con này (người dùng chốt 10/11/2026)
 TEN_TINH_TRANG = {'chua_doc': 'Chưa đọc', 'da_dung': 'Đã đúng tên', 'chac': 'Chắc', 'can_kiem': 'Cần kiểm', 'khong_ma': 'Chưa có mã',
-                  'sua_tay': 'Sửa tay', 'ma_sai': 'Mã gõ sai dạng', 'trung': 'Trùng tên mới'}
-DOI_DUOC = ('chac', 'can_kiem', 'sua_tay')             # tình trạng được phép đổi tên (cần kiểm: khi người dùng tick)
+                  'sua_tay': 'Sửa tay', 'ma_sai': 'Mã gõ sai dạng', 'trung': 'Trùng tên mới',
+                  'trung_chuyen': f'Trùng mã — chuyển vào {THU_MUC_TRUNG}'}
+DOI_DUOC = ('chac', 'can_kiem', 'sua_tay', 'trung_chuyen')   # tình trạng được phép đổi tên (cần kiểm: khi người dùng tick)
 
 
 def chuan_ma(s):
@@ -475,7 +478,7 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
     for p in ds_pdf(thu_muc):
         ten, muc, s = p.name, kho.get(p.name), (sua or {}).get(p.name) or {}
         d = {'ten': ten, 'ma_may': '', 'ma': '', 'ten_moi': '', 'tinh_trang': 'chua_doc', 'ghi_chu': '', 'doi': False,
-             'nguon': 'Máy đọc', 'may_doc': '', 'anh': ''}
+             'nguon': 'Máy đọc', 'may_doc': '', 'anh': '', '_chac': False}
         dong.append(d)
         if not _con_dung(p, muc):
             continue
@@ -488,24 +491,58 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
         if da_sua:
             d.update(ma=chuan_ma(go), nguon='Sửa tay', tinh_trang='sua_tay' if chuan_ma(go) else 'ma_sai' if go else 'khong_ma',
                      ghi_chu='' if chuan_ma(go) or not go else 'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 116241')
+        d['doi'] = True if da_sua and not tick_san else bool(s.get('doi', tick_san))
+        # điều kiện tự xử lý trùng mã: máy đọc chắc, người gõ mã, hoặc dòng Cần kiểm người dùng đã xem ảnh và tick
+        d['_chac'] = d['tinh_trang'] in ('chac', 'sua_tay') or (d['tinh_trang'] == 'can_kiem' and d['doi'])
         if d['ma']:
             d['ten_moi'] = ten_theo_ma(d['ma'], gcn)
             if d['ten_moi'] == ten:
                 d.update(tinh_trang='da_dung', ghi_chu='')
-        d['doi'] = True if da_sua and not tick_san else bool(s.get('doi', tick_san))
-    dem = Counter(d['ten_moi'].lower() for d in dong if d['ten_moi'])
-    ten_co = {d['ten'].lower() for d in dong}
+    _xu_ly_trung(thu_muc, dong)
     for d in dong:
-        moi = d['ten_moi'].lower()
-        if moi and d['tinh_trang'] != 'da_dung':
-            if moi in ten_co and moi != d['ten'].lower():                    # không ghi đè: file mang tên đó đã nằm trong thư mục
-                d.update(tinh_trang='trung', ghi_chu=f'Thư mục đã có file {d["ten_moi"]}')
-            elif dem[moi] > 1:
-                khac = [x['ten'] for x in dong if x is not d and x['ten_moi'].lower() == moi]
-                d.update(tinh_trang='trung', ghi_chu=f'Cùng mã với {", ".join(khac)}')
+        del d['_chac']
         if d['tinh_trang'] not in DOI_DUOC:
             d['doi'] = False
     return dong
+
+
+def _xu_ly_trung(thu_muc, dong):
+    """Nhiều file cùng tên mới (cùng mã). Người dùng chốt 10/11/2026: MỘT file giữ tên <Mã>.pdf (file đang mang sẵn tên đó, không thì
+    file đứng trước theo thứ tự tên), các file còn lại chuyển vào thư mục con THU_MUC_TRUNG thành '<Mã> (2).pdf', '<Mã> (3).pdf'… và nhật ký
+    ghi Trùng — CHỈ khi mọi file trong nhóm đều chắc (Chắc / Sửa tay / Cần kiểm đã tick / Đã đúng tên mà máy đọc chắc): hai file cùng mã
+    có thể do máy đọc sai một file, file Cần kiểm chưa ai xem không được giấu vào _trung. Còn lại (có file Cần kiểm, file giữ tên bị bỏ tick, tên bị một file khác
+    chưa đọc / sắp đổi đi chiếm) → 'trung', không đổi, người xem."""
+    nhom = {}
+    for d in dong:
+        if d['ten_moi']:
+            nhom.setdefault(d['ten_moi'].lower(), []).append(d)
+    theo_ten = {d['ten'].lower(): d for d in dong}
+    trung_dir = thu_muc / THU_MUC_TRUNG
+    da_co = {p.name.lower() for p in trung_dir.iterdir()} if trung_dir.is_dir() else set()
+    for moi, ds in nhom.items():
+        chu = theo_ten.get(moi)                                              # file đang mang đúng tên này (nếu có)
+        if chu is not None and chu not in ds:                                # file đó đọc ra mã khác / chưa đọc: không ghi đè
+            for d in ds:
+                d.update(tinh_trang='trung', ghi_chu=f'Thư mục đã có file {d["ten_moi"]}')
+            continue
+        if len(ds) == 1:
+            continue
+        giu = chu or ds[0]
+        if not all(d['_chac'] for d in ds) or (giu is not chu and not giu['doi']):
+            for d in ds:
+                if d['tinh_trang'] != 'da_dung':
+                    khac = [x['ten'] for x in ds if x is not d]
+                    d.update(tinh_trang='trung', ghi_chu=f'Cùng mã với {", ".join(khac)}')
+            continue
+        goc_ten, so = Path(giu['ten_moi']).stem, 2
+        for d in ds:
+            if d is giu:
+                continue
+            while (ten := f'{goc_ten} ({so}).pdf').lower() in da_co:
+                so += 1
+            da_co.add(ten.lower())
+            d.update(tinh_trang='trung_chuyen', ten_moi=f'{THU_MUC_TRUNG}/{ten}', giu=giu['ten_moi'],
+                     ghi_chu=f'Cùng mã với {giu["ten"]} — chuyển vào {THU_MUC_TRUNG}')
 
 
 # ---------------------------------------------------------------- nhật ký đọc mã (hiện ở cuối trang, lấy từ bộ nhớ)
@@ -617,11 +654,13 @@ def _luu_nhat_ky(tam, dong):
 
 def doi_ten(thu_muc, cac_dong):
     """Đổi tên các dòng kế hoạch có 'doi' (os.rename trong cùng thư mục, không ghi đè), chuyển mục bộ nhớ sang tên mới kèm 'chot' = mã
-    đã dùng, và ghi MỘT file nhật ký riêng cho lần bấm này (mỗi dòng một file được đổi / không đổi được kèm lý do).
+    đã dùng, và ghi MỘT file nhật ký riêng cho lần bấm này (mỗi dòng một file được đổi / không đổi được kèm lý do). Dòng trùng mã
+    (trung_chuyen) làm SAU các dòng đổi tên, chuyển vào THU_MUC_TRUNG chỉ khi file giữ tên đã mang tên đó (file giữ tên đổi hỏng → để
+    nguyên, ghi lý do); bộ nhớ bỏ mục của file đã chuyển.
     → ([(tên cũ, tên mới, lỗi | '')], tên file nhật ký | None khi không có dòng nào để đổi). Thư mục không ghi được → OSError, CHƯA đổi
     file nào (file nhật ký tạm được tạo trước khi đổi)."""
     thu_muc = Path(thu_muc)
-    viec = [d for d in cac_dong if d.get('doi') and d.get('tinh_trang') in DOI_DUOC]
+    viec = sorted((d for d in cac_dong if d.get('doi') and d.get('tinh_trang') in DOI_DUOC), key=lambda d: d['tinh_trang'] == 'trung_chuyen')
     if not viec:
         return [], None
     bay_gio = datetime.now()
@@ -632,23 +671,31 @@ def doi_ten(thu_muc, cac_dong):
         luc, may, kq, nhat_ky = bay_gio.strftime('%Y-%m-%d %H:%M:%S'), ten_may(), [], []
         for d in viec:
             nguon, dich = thu_muc / d['ten'], thu_muc / d['ten_moi']
+            chuyen = d['tinh_trang'] == 'trung_chuyen'
             loi = ''
             if not nguon.is_file():
                 loi = 'không còn file này trong thư mục'
+            elif chuyen and not (thu_muc / d['giu']).is_file():
+                loi = f'chưa có file {d["giu"]} giữ mã này nên chưa chuyển'
             elif dich.exists() and not os.path.samefile(nguon, dich):
-                loi = 'thư mục đã có file cùng tên'
+                loi = f'thư mục {THU_MUC_TRUNG} đã có file cùng tên' if chuyen else 'thư mục đã có file cùng tên'
             else:
                 try:
+                    if chuyen:
+                        dich.parent.mkdir(exist_ok=True)
                     os.rename(nguon, dich)
                 except PermissionError:
                     loi = 'file đang mở ở chương trình khác'
                 except OSError:
                     loi = 'máy không cho đổi tên file'
             if not loi and d['ten'] in kho:
-                kho[d['ten_moi']] = {**kho.pop(d['ten']), 'chot': d['ma']}   # nhớ mã đã duyệt: lần sau không đề xuất lại mã máy đọc
+                muc = kho.pop(d['ten'])
+                if not chuyen:                                               # file chuyển vào _trung: ra khỏi thư mục, bỏ khỏi bộ nhớ
+                    kho[d['ten_moi']] = {**muc, 'chot': d['ma']}             # nhớ mã đã duyệt: lần sau không đề xuất lại mã máy đọc
             kq.append((d['ten'], d['ten_moi'], loi))
+            xong = f'Trùng mã với {d["giu"]} — đã chuyển vào {THU_MUC_TRUNG}' if chuyen else 'Đã đổi'
             nhat_ky.append({'Thời điểm': luc, 'Máy': may, 'Tên cũ': d['ten'], 'Tên mới': d['ten_moi'], 'Mã GCN': d['ma'],
-                            'Nguồn mã': d['nguon'], 'Máy đọc': d['may_doc'], 'Kết quả': f'Không đổi: {loi}' if loi else 'Đã đổi'})
+                            'Nguồn mã': d['nguon'], 'Máy đọc': d['may_doc'], 'Kết quả': f'Không đổi: {loi}' if loi else xong})
         _luu_kho_nho(thu_muc, kho)
         _luu_nhat_ky(tam, nhat_ky)
         goc_ten, so = f'{TIEN_TO_NHAT_KY}_{bay_gio:%Y%m%d_%H%M%S}', 1
