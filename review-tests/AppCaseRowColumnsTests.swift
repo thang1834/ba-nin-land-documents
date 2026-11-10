@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 
 /// Run in AppModelReview with SMARTDOC_ROOT=.../CodexDeskApp-..., one suite per process. Ảnh giả, không camera.
 ///
-/// Biểu tượng GT dùng lại từng đẩy cột GCN sang trái ở những hàng có nó. Đo trên cửa sổ SwiftUI thật, ẩn và
-/// không lấy focus. Vị trí đọc từ cây trợ năng của cột giữa, đổi về gốc trên trái của cửa sổ.
+/// Hai cột số trang phải thẳng hàng ở mọi hàng, và hồ sơ GT dùng lại không còn biểu tượng chú thích nào giữa hai cột.
+/// Đo trên cửa sổ SwiftUI thật, ẩn và không lấy focus. Vị trí đọc từ cây trợ năng của cột giữa, đổi về gốc trên trái của cửa sổ.
 private final class HiddenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     override var canBecomeKey: Bool { false }
@@ -137,7 +137,7 @@ private final class HiddenWindow: NSWindow {
         }
     }
 
-    /// Biểu tượng nằm trong khoảng giữa hai cột số trang.
+    /// Biểu tượng nằm trong khoảng giữa hai cột số trang. Chỗ này từng có biểu tượng GT dùng lại, nay phải trống.
     @MainActor private func copyIcons(_ window: NSWindow) throws -> [CGRect] {
         let gcn = try labels(window, prefix: "GCN").map(\.maxX).max() ?? 0
         let gt = try labels(window, prefix: "GT").map(\.minX).min() ?? 0
@@ -158,7 +158,7 @@ private final class HiddenWindow: NSWindow {
         #expect((ends.max() ?? 0) - (ends.min() ?? 0) < 1, "\(note): mép phải lệch nhau \(ends.sorted())")
     }
 
-    @MainActor @Test func pageCountsLineUpWithAndWithoutTheCopiedIcon() async throws {
+    @MainActor @Test func pageCountsLineUpAndReusedGTShowsNoIcon() async throws {
         let model = try await prepare()
         let batch = try await fixture(model, name: "lo-gia-cot")
         model.selection = .batch(batch)
@@ -167,7 +167,8 @@ private final class HiddenWindow: NSWindow {
         try save(window, "cot-mot-lo")
         expectOneColumn(try labels(window, prefix: "GCN"), rows: 5, "Cột GCN")
         expectOneColumn(try labels(window, prefix: "GT"), rows: 5, "Cột GT")
-        #expect(try copyIcons(window).count == 1, "Chỉ hồ sơ GT dùng lại mới có biểu tượng")
+        let icons = try copyIcons(window)
+        #expect(icons.isEmpty, "Hồ sơ GT dùng lại không còn biểu tượng chú thích ở hàng")
         model.selection = nil
     }
 

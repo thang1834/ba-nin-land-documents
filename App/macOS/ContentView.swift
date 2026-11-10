@@ -942,28 +942,22 @@ struct CaseRow: View {
                 .lineLimit(1)
             Spacer()
             PageCounts(gcn: record.gcnPages.count, gt: record.gtPages.count, gcnNormal: record.gcnPages.count == 2,
-                       gtNormal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0, copiedGT: record.gtCopiedFrom != nil)
+                       gtNormal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0)
         }
         .padding(.vertical, 3)
     }
 }
 
-/// Cột số trang của mọi danh sách hồ sơ. Ô biểu tượng GT dùng lại luôn giữ chỗ để hai cột thẳng hàng giữa các hàng.
+/// Cột số trang của mọi danh sách hồ sơ. Mỗi ô có bề rộng cố định để hai cột thẳng hàng giữa các hàng.
 struct PageCounts: View {
     let gcn: Int
     let gt: Int
     var gcnNormal = true
     var gtNormal = true
-    var copiedGT = false
 
     var body: some View {
         HStack(spacing: 10) {
             count("GCN", gcn, normal: gcnNormal, note: gcn == 0 ? "Chưa có GCN." : "GCN thường có 2 trang: mặt ngoài và mặt trong.")
-            Image(systemName: "doc.on.doc")
-                .foregroundStyle(.secondary)
-                .opacity(copiedGT ? 1 : 0)
-                .accessibilityHidden(!copiedGT)
-                .help(copiedGT ? "GT dùng lại từ hồ sơ khác" : "")
             count("GT", gt, normal: gtNormal, note: gt == 0 ? "Chưa có GT." : "GT thường có số trang chẵn: hai mặt mỗi thẻ.")
         }
     }
@@ -1118,7 +1112,6 @@ struct CaseDetailView: View {
                     }
                 }
                 .padding(10)
-                if kind == .gt, let source = record.gtCopiedFrom { copiedNote(source) }
                 if showBefore {
                     Label("Đang xem bản trước khi làm rõ. File xuất vẫn theo lựa chọn Làm rõ.", systemImage: "eye")
                         .font(.callout)
@@ -1320,15 +1313,6 @@ struct CaseDetailView: View {
         case .suggested: return "Chưa chắc chắn. Đối chiếu với GCN rồi xác nhận."
         case .missing: return "Không đọc được số seri trên trang 1. Hãy nhập tay, hoặc quét lại với mặt ngoài GCN trước."
         }
-    }
-
-    private func copiedNote(_ source: UUID) -> some View {
-        Label("GT dùng lại từ \(model.gtSourceName(source) ?? "hồ sơ đã xóa"). Hãy kiểm tra đúng người.", systemImage: "doc.on.doc")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
     }
 
     /// Chỉ biểu tượng, tên và hướng dẫn nằm ở tooltip; nhóm theo việc: sửa trang, làm rõ, xóa, chuyển; bên phải là lật trang và xóa hồ sơ.
