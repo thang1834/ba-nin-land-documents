@@ -15,7 +15,7 @@ import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/Ima
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import FormDong, { type NhapForm } from '../components/ra_soat_ocr/FormDong.vue'
-import { CHUA, chiSoDong, dongKeId, gioiTinh, loc as locDong, nhanDong, nhanHoSo, theoHoSo, thongKe, TRANG_THAI, ttHien,
+import { CHUA, chiSoDong, dongKeId, gioiTinh, loc as locDong, nhanDong, nhanHoSo, sauThaoTac, theoHoSo, thongKe, TRANG_THAI, ttHien,
   type DongRs, type Loc } from '../components/ra_soat_ocr/ra-soat'
 
 interface Phien { ma: string; xong: boolean; bang: string[] }
@@ -68,20 +68,24 @@ async function napPhien() {
   if (!bs.includes(bangTen.value)) bangTen.value = bs[0] ?? ''
 }
 
+let lanBang = 0
 async function napBang() {
+  const lan = ++lanBang                                 // đổi phiên / bảng nhanh: phản hồi muộn của lần trước không đè lần sau
   if (!phien.value) { bang.value = null; return }
   dangTai.value = true
   try {
     const b = await api.get<Bang>('/api/ra-soat/bang', { phien: phien.value, bang: bangTen.value || undefined })
+    if (lan !== lanBang) return
     bang.value = b
     soNen.value = b.so_nen
     loiBang.value = ''
   } catch (e) {
+    if (lan !== lanBang) return
     bang.value = null
     loiBang.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng rà soát.'
     if (e instanceof LoiApi && e.ma === 'loi_kho') loi.value = e.loi
   } finally {
-    dangTai.value = false
+    if (lan === lanBang) dangTai.value = false
   }
 }
 
@@ -204,21 +208,22 @@ const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
     phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: daGui.o, trang_thai: daGui.tt, ghi_chu: daGui.gc,
   })
   if (r.khong_doi) { thongBao(r.thong_bao, 'info'); return }
+  const sau = sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId, idMoi: r.id_moi, coXungDot: !!r.xung_dot.length })
   canhBao.value = r.canh_bao
   soNen.value = r.so_nen
   if (r.xung_dot.length) xungDot[khoaXd] = r.xung_dot
   else delete xungDot[khoaXd]
   thongBao(r.thong_bao, r.xung_dot.length ? 'warning' : 'success', r.xung_dot.length ? 8 : 5)
   await napBang()
-  if (kieu === 'them' && r.id_moi) {
+  if (kieu === 'them' && sau.curId) {
     if (boLoc.tt.length && !boLoc.tt.includes(CHUA)) {    // dòng mới là Chưa kiểm: bộ lọc đang ẩn nó → mở thêm, báo rõ (B8)
       boLoc.tt = [...boLoc.tt, CHUA]
       thongBao('Đã thêm "Chưa kiểm" vào bộ lọc trạng thái để mở dòng mới.', 'info')
     }
     if (boLoc.ma !== '(tất cả)' && boLoc.ma !== d._ma_ho_so) boLoc.ma = d._ma_ho_so
-    curId.value = r.id_moi
-  } else if (kieu === 'ke' && keId && !r.xung_dot.length) curId.value = keId   // có ô trùng thì ở lại dòng (D.65)
-  napLaiNhap(daGui, khoaGui)
+  }
+  if (sau.curId !== undefined) curId.value = sau.curId      // có ô trùng thì ở lại dòng (D.65); đã tự sang dòng khác thì giữ
+  if (sau.napForm) napLaiNhap(daGui, khoaGui)
 })
 function bamLuu(kieu: 'luu' | 'ke' | 'them') {
   void luu.chay(kieu)
@@ -231,12 +236,13 @@ const xoa = useHanhDong(async () => {
   if (!d || !b) return
   const keId = dongKeId(view.value, idx.value) ?? (idx.value > 0 ? view.value[idx.value - 1]!._id : null)     // tính trước khi xóa (D.76)
   const r = await api.post<{ thong_bao: string; canh_bao: string[] }>('/api/ra-soat/xoa-dong', { phien: b.phien, bang: b.bang, id: d._id })
+  const sau = sauThaoTac({ kieu: 'xoa', idGui: d._id, idHien: curId.value, keId })
   canhBao.value = r.canh_bao
   thongBao(r.thong_bao, 'success')
   moXoa.value = false
-  curId.value = keId
+  if (sau.curId !== undefined) curId.value = sau.curId
   await napBang()
-  napLaiNhap()
+  if (sau.napForm) napLaiNhap()
 })
 const docLai = useHanhDong(async () => {
   await api.post('/api/ra-soat/doc-lai', { phien: phien.value, bang: bangTen.value })

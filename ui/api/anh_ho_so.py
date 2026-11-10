@@ -52,7 +52,12 @@ def ten_file_an_toan(f):
 
 def cua(dv):
     """Bản AnhHoSo của app (giữ trong DichVu.nho — nhớ đệm theo app, không theo module: hai app trong test không lẫn ảnh)."""
-    return dv.nho.setdefault(('anh_ho_so',), AnhHoSo())
+    from api import nho_dem
+    with nho_dem.khoa(dv):
+        an = dv.nho.get(('anh_ho_so',))
+        if an is None:
+            an = dv.nho[('anh_ho_so',)] = AnhHoSo()
+    return an
 
 
 class AnhHoSo:

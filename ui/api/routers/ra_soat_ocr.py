@@ -37,6 +37,7 @@ TEN_COT = dict(review.DATA_COLUMNS)
 
 CAU_BAN = 'Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.'
 CAU_BANG_DOI = 'Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.'
+CAU_BANG_DOI_KHO = 'Bảng đã đổi sau khi nạp (vừa lưu ở tab khác?) — bấm ↻ Đọc lại (thay đổi vẫn còn trên form).'
 CAU_CHUA_CO_BANG = ('Phiên này chưa có bảng rà soát — Bước 4 đang chạy thì chờ xong; không thì chạy Bước 4 chế độ "Chỉ tạo lại bảng rà '
                     'soát" ở trang Chạy bước OCR.')
 CAU_BANG_TRONG = ('Bảng rà soát trống — Bước 4 không ghi dòng nào cho phiên này; xem log Bước 4 (trang Chạy bước OCR → khối Log, hoặc '
@@ -131,10 +132,30 @@ def phien_ban_bang(dv, nc, phien, h, ten):
     return f'{st.st_mtime_ns}:{st.st_size}', st
 
 
-def doc_bang(dv, nc, phien, h, ten, phien_ban=None):
+SO_BANG_NHO = 4                  # ảnh chụp: mỗi bảng (phiên + tên) MỘT bản mới nhất; cả máy chủ giữ tối đa ngần này bảng (D.133)
+
+
+def _doc_that(dv, nc, h):
+    if nc.tren_kho:
+        from kho.bang import BangRef
+        from kho.loi import KhoLoi
+        try:
+            _, b = ket_noi_kho(dv)
+            return ra_soat.xep_dong(review.doc_ra_soat_sheets(b, BangRef(h.id, review.SHEET), full=True))
+        except KhoLoi as e:
+            raise LoiApi(502, LOI_KHO, cau_loi_kho(e)) from None
+    try:
+        return review.read_review(h, full=True)
+    except SystemExit as e:                         # bảng cụt / thiếu sheet / thiếu cột: câu của read_review (B26), không traceback
+        raise LoiApi(422, LOI_NGHIEP_VU, thong_bao.cau_loi(e)) from None
+
+
+def doc_bang(dv, nc, phien, h, ten, phien_ban=None, chi_doc=False):
     """(phien_ban, dòng). phien_ban=None: bản hiện tại (đọc nếu chưa có ảnh chụp). phien_ban cho trước (lệnh ghi): ảnh chụp của đúng bản
     đó, hoặc None khi đã bỏ — kho KHÔNG đọc lại dưới phien_ban cũ (nội dung Sheet lúc này có thể mới hơn form của trình duyệt: dùng làm
-    kỳ vọng là đè ô người khác vừa sửa); máy đọc lại được khi file chưa đổi (cùng mtime + cỡ = cùng nội dung)."""
+    kỳ vọng là đè ô người khác vừa sửa); máy đọc lại được khi file chưa đổi (cùng mtime + cỡ = cùng nội dung).
+    chi_doc=True (ảnh trang, tải trước, kiểm thứ tự rào): có ảnh chụp thì dùng, không thì đọc bảng mà KHÔNG lưu ảnh chụp / tăng thế hệ —
+    yêu cầu đọc phụ không bao giờ làm mất phien_ban của form đang mở (soát PR #148)."""
     kb = _khoa_bang(dv, nc, phien, ten)
     if phien_ban is not None:
         rows = nho_dem.lay(dv, ('rs_bang', *kb, phien_ban))
@@ -146,25 +167,17 @@ def doc_bang(dv, nc, phien, h, ten, phien_ban=None):
     rows = nho_dem.lay(dv, ('rs_bang', *kb, pb))
     if rows is not None:
         return pb, rows
+    if chi_doc:
+        return pb, _doc_that(dv, nc, h)
     if nc.tren_kho:                                   # đọc mới → thế hệ mới: form mở trên lần đọc trước (đã bỏ) không ghi được nữa
         _tang_the_he(dv, kb)
         pb, _ = phien_ban_bang(dv, nc, phien, h, ten)
-        from kho.bang import BangRef
-        from kho.loi import KhoLoi
-        try:
-            _, b = ket_noi_kho(dv)
-            rows = ra_soat.xep_dong(review.doc_ra_soat_sheets(b, BangRef(h.id, review.SHEET), full=True))
-        except KhoLoi as e:
-            raise LoiApi(502, LOI_KHO, cau_loi_kho(e)) from None
-    else:
-        try:
-            rows = review.read_review(h, full=True)
-        except SystemExit as e:                     # bảng cụt / thiếu sheet / thiếu cột: câu của read_review (B26), không traceback
-            raise LoiApi(422, LOI_NGHIEP_VU, thong_bao.cau_loi(e)) from None
-    # nhớ: mỗi bảng chỉ bản mới nhất, cả máy chủ tối đa 2 bản (D.133)
+    rows = _doc_that(dv, nc, h)
     with nho_dem.khoa(dv):
         cu = [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_bang',)]
-        for k in [k for k in cu if k[1:5] == kb] + [k for k in cu if k[1:5] != kb][:-1]:
+        bo = [k for k in cu if k[1:5] == kb]
+        khac = [k for k in cu if k[1:5] != kb]
+        for k in bo + khac[:max(0, len(khac) - (SO_BANG_NHO - 1))]:
             dv.nho.pop(k, None)
         dv.nho[('rs_bang', *kb, pb)] = rows
     return pb, rows
@@ -347,10 +360,9 @@ def _luu(than: Luu, nc, dv, them):
         raise dinh_danh.sai('trang_thai', f'Trạng thái phải là một trong {", ".join(review.STATUSES)}.')
     hien, st = phien_ban_bang(dv, nc, ma_phien, h, ten)
     _, rows = doc_bang(dv, nc, ma_phien, h, ten, than.phien_ban)
-    if rows is None:
-        if nc.tren_kho:
-            raise LoiApi(409, DU_LIEU_DOI, 'Bảng đã đổi sau khi nạp (vừa lưu ở tab khác?) — bấm ↻ Đọc lại (thay đổi vẫn còn trên form).')
-        _, rows = doc_bang(dv, nc, ma_phien, h, ten)          # máy: chỉ để kiểm ô / báo đúng thứ tự rào; mtime khác thì 409 bên dưới
+    mat_anh_chup = rows is None
+    if mat_anh_chup:                                  # chỉ để kiểm ô / báo đúng thứ tự rào (D.56) — không ghi dựa trên bản này
+        _, rows = doc_bang(dv, nc, ma_phien, h, ten, chi_doc=True)
     goc = _dong_theo_id(rows, than.id)
     if goc is None:
         raise LoiApi(409, DU_LIEU_DOI, f'Không lưu được: Không có dòng ID "{than.id}" trong {ten} — bấm ↻ Đọc lại rồi sửa lại (thay đổi vẫn '
@@ -367,12 +379,17 @@ def _luu(than: Luu, nc, dv, them):
                 'so_nen': cau_so_nen(nc, ma_phien), 'da_hen_so_nen': False}
     if not nc.tren_kho and than.phien_ban != hien:
         raise LoiApi(409, DU_LIEU_DOI, CAU_BANG_DOI)
+    if nc.tren_kho and mat_anh_chup:
+        raise LoiApi(409, DU_LIEU_DOI, CAU_BANG_DOI_KHO)
     if ban_tren_phien(dv, ma_phien):
         raise LoiApi(423, DANG_CHAY_VIEC, CAU_BAN)
     moi = [ra_soat.dong_chep({**goc, **vals}, rows)] if them else []
     with dv.khoa.giu(f'ra_soat:{dv.root}:{nc.dia_ban}:{ma_phien}', cho=CHO_KHOA,
                      cau='Đang lưu bảng này ở tab khác — chờ vài giây rồi bấm Lưu lại (thay đổi vẫn còn trên form).'):
         if nc.tren_kho:
+            # kiểm lại TRONG khóa: tab khác vừa ghi bảng này (＋ hai tab cùng lúc) đã bỏ ảnh chụp → không ghi lần hai (soát PR #148)
+            if nho_dem.lay(dv, ('rs_bang', *_khoa_bang(dv, nc, ma_phien, ten), than.phien_ban)) is None:
+                raise LoiApi(409, DU_LIEU_DOI, CAU_BANG_DOI_KHO)
             xung_dot, canh_bao = _ghi_kho(dv, nc, ma_phien, h, ten, goc, changes, moi)
         else:
             _ghi_may(nc, ma_phien, h, goc, changes, moi, st)
@@ -543,13 +560,18 @@ class DocLai(BaseModel):
 
 @router.post('/doc-lai')
 def doc_lai(than: DocLai, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """↻ Đọc lại: bỏ ảnh chụp bảng (kho: cả danh sách phiên, trang ảnh, JSON hồ sơ); trình duyệt bỏ ô đang gõ và cảnh báo lớp bảng."""
-    nho_dem.bo(dv, ('rs_bang',))
+    """↻ Đọc lại: bỏ ảnh chụp của ĐÚNG bảng đang mở (bảng khác / tab khác không mất phien_ban); kho: cả danh sách phiên, trang ảnh, JSON
+    hồ sơ. Trình duyệt bỏ ô đang gõ và cảnh báo lớp bảng."""
+    from api import anh_ho_so
+    if than.phien:
+        try:
+            ma_phien, _, ten = chon_bang(dv, nc, than.phien, than.bang)
+            bo_anh_chup(dv, nc, ma_phien, ten, the_he_moi=False)
+        except LoiApi:                                 # phiên / bảng vừa mất: không còn ảnh chụp nào để bỏ
+            pass
     if nc.tren_kho:
-        from api import anh_ho_so
         bo_nho_phien_kho(dv)
         anh_ho_so.cua(dv).lam_moi_kho()
     else:
-        from api import anh_ho_so
         anh_ho_so.cua(dv).ho_so_may.xoa()
     return {'da_doc_lai': True, 'luc': datetime.now().strftime('%H:%M:%S')}

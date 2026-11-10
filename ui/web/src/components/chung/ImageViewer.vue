@@ -7,7 +7,8 @@
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-export interface TrangAnh { k: string; kind: string; label: string; w: number; h: number; text: string; text_focus: string; url: string }
+export interface TrangAnh { k: string; kind: string; label: string; w: number; h: number; text: string; text_focus: string; url: string
+  loi?: string }
 export interface ViTriO { k: string; y?: number; dong?: string; bbox?: number[] }
 
 const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoaNho: string; viTri?: Record<string, ViTriO>; loi?: string }>(),
@@ -44,6 +45,16 @@ function luu() {
 }
 
 const trangHien = computed(() => props.trang[i.value])
+// ảnh tải hỏng (máy chủ trả lỗi cho /anh) → chỉ trang đó báo, trang khác vẫn xem được (Q13)
+const anhHong = ref<Record<string, boolean>>({})
+watch(() => trangHien.value?.url, url => {
+  if (!url || anhHong.value[url] !== undefined || typeof Image === 'undefined') return
+  const im = new Image()
+  im.onerror = () => { anhHong.value = { ...anhHong.value, [url]: true } }
+  im.onload = () => { anhHong.value = { ...anhHong.value, [url]: false } }
+  im.src = url
+}, { immediate: true })
+const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? `Không tải được ảnh trang ${trangHien.value.label} — bấm ↻ Đọc lại; còn lỗi thì kiểm file PDF của hồ sơ.` : ''))
 const goc90 = computed(() => (trangHien.value ? (xoay.value[trangHien.value.k] || 0) % 180 !== 0 : false))
 const coLai = computed(() => {
   const p = trangHien.value
@@ -265,6 +276,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
         <div v-if="dauHien?.loai === 'vet'" class="vet" :style="dauHien.style" />
         <div v-if="dauHien?.loai === 'o'" class="o" :style="dauHien.style" />
       </div>
+      <div v-if="loiTrang" class="loi-trang">{{ loiTrang }}</div>
       <pre v-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>★ Đọc lại dòng viết tay:</b>
 {{ trangHien.text_focus }}
 
@@ -288,6 +300,8 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .goi-y { margin-left: auto; opacity: .6; font-size: 11px; }
 .gtdd-anh__trong { color: #9ca3af; padding: 24px; text-align: center; }
 .gtdd-anh__trong.loi { color: #fca5a5; }
+.loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(127, 29, 29, .92);
+  color: #fee2e2; font-size: 13px; pointer-events: none; }
 .gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: #222; min-height: 0; }
 .gtdd-anh__san.keo { cursor: grabbing; }
 .hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }

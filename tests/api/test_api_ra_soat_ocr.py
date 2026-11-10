@@ -364,7 +364,8 @@ def test_trang_anh_va_anh(phien, may):
     d = r.json()
     assert [p['label'] for p in d['trang']] == ['GCN 1/2', 'GCN 2/2', 'GT 1/1']                       # D.113
     p0 = d['trang'][0]
-    assert p0['k'] == 'HS1-GCN.pdf#1' and (p0['w'], p0['h']) == (1067, 1600)                         # xoay 90° ở máy chủ, cạnh dài 1600 (D.115)
+    assert p0['k'] == 'HS1-GCN.pdf#1' and (p0['w'], p0['h']) == (1067, 1600) and p0['loi'] == ''
+    assert 'HS1-GCN.pdf%231' in p0['url']                                                             # v gồm file#trang: đổi file → URL mới                         # xoay 90° ở máy chủ, cạnh dài 1600 (D.115)
     assert d['trang'][2]['text_focus'] == 'Ngày sinh viết tay'
     assert d['vi_tri']['H']['bbox'] == [0.1, 0.2, 0.5, 0.3] and d['vi_tri']['H']['k'] == 'HS1-GCN.pdf#1'   # D.126
     a = may.get(p0['url'])
@@ -522,3 +523,53 @@ def test_kho_loi_doc_anh_cau(bang_kho, may, monkeypatch):
     monkeypatch.setattr(ra_soat, 'trang_kho', nem)
     r = may.get(f'{URL}/trang-anh', params={'phien': 'p1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#1'})
     assert r.status_code == 502 and r.json()['loi'].startswith('Không đọc được ảnh trang trên kho Drive: ')   # D.67
+
+
+def test_trang_hong_chi_trang_do_bao(phien, may, monkeypatch):
+    """Q13 / soát PR #148: một trang không dựng được ảnh → chỉ trang đó có `loi`, các trang khác vẫn có ảnh."""
+    from api import anh_ho_so
+    goc = anh_ho_so.AnhHoSo.jpeg
+
+    def jpeg(self, p, kho=None):
+        if p['kind'] == 'gt':
+            raise ValueError('trang hỏng')
+        return goc(self, p, kho)
+    monkeypatch.setattr(anh_ho_so.AnhHoSo, 'jpeg', jpeg)
+    r = may.get(f'{URL}/trang-anh', params={'phien': 'dot1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#1'})
+    assert r.status_code == 200
+    loi = [p['loi'] for p in r.json()['trang']]
+    assert loi[:2] == ['', ''] and loi[2].startswith('Không dựng được ảnh trang GT 1/1 (HS1-GT.pdf): ')
+
+
+def test_doc_phu_khong_lam_mat_anh_chup(phien, may, dv):
+    """Soát PR #148: /trang-anh, /anh khi chưa có ảnh chụp đọc bảng mà KHÔNG lưu / tăng thế hệ; doc-lai chỉ bỏ bảng của mình."""
+    from api import nho_dem
+    d = _bang(may)
+    nho_dem.bo(dv, ('rs_bang',))
+    assert may.get(f'{URL}/trang-anh', params={'phien': 'dot1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#1'}).status_code == 200
+    assert not [k for k in dv.nho if k[:1] == ('rs_bang',)]
+    d = _bang(may)
+    assert may.post(f'{URL}/doc-lai', json={'phien': '', 'bang': ''}).status_code == 200
+    assert [k for k in dv.nho if k[:1] == ('rs_bang',)]                                                 # không chỉ bảng → không bỏ gì
+    assert may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='sau đọc phụ')).status_code == 200
+
+
+def test_kho_them_dong_gui_lai_trong_khoa_409(bang_kho, may, dv, monkeypatch):
+    """Soát PR #148: ＋ hai tab cùng phien_ban — tab kia ghi xong đúng lúc mình vào khóa (bỏ ảnh chụp): bị chặn TRONG khóa, chỉ một dòng tay."""
+    from types import SimpleNamespace
+
+    import api.routers.ra_soat_ocr as R
+    kg, b, ref = bang_kho
+    d = _bang(may, 'p1')
+    goc_giu = dv.khoa.giu
+
+    def giu(*a, **k):
+        R.bo_anh_chup(dv, SimpleNamespace(dia_ban='t/p', tren_kho=True), 'p1', 'ra_soat.xlsx')
+        return goc_giu(*a, **k)
+    monkeypatch.setattr(dv.khoa, 'giu', giu)
+    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 409
+    monkeypatch.setattr(dv.khoa, 'giu', goc_giu)
+    d = _bang(may, 'p1')
+    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 200
+    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 409                # gửi lại thân cũ
+    assert [x['_id'] for x in review.doc_ra_soat_sheets(b, ref) if '#tay' in x['_id']] == ['HS1#tay1']

@@ -1,6 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, theoHoSo, thongKe, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, sauThaoTac, theoHoSo, thongKe, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
 function d(_id: string, ma: string, tt = 'Chưa kiểm', kw: Partial<DongRs> = {}): DongRs {
   return { _id, _ma_ho_so: ma, _trang_thai: tt, _ghi_chu_kiem: '', _phan_loai: 'Thiếu D', _issues: [], _yellow: [], muc: '', la_dong_don: false,
@@ -43,5 +43,16 @@ describe('ra-soat', () => {
     expect(chuanNgay('31/02/1965')).toBeNull()
     expect(chuanNgay('1965')).toBeNull()
     expect([gioiTinh(' NỮ '), gioiTinh('nam'), gioiTinh('Nu'), gioiTinh('?')]).toEqual(['Nữ', 'Nam', 'Nữ', ''])
+  })
+
+  it('sau Lưu / ＋ / 🗑: đã tự sang dòng khác trong lúc chờ thì giữ dòng + nháp (soát PR #148)', () => {
+    expect(sauThaoTac({ kieu: 'ke', idGui: 'A#1', idHien: 'B#1', keId: 'A#2' })).toEqual({ curId: undefined, napForm: false })
+    expect(sauThaoTac({ kieu: 'them', idGui: 'A#1', idHien: 'B#1', keId: null, idMoi: 'A#tay1' })).toEqual({ curId: undefined, napForm: false })
+    expect(sauThaoTac({ kieu: 'xoa', idGui: 'A#1', idHien: 'B#1', keId: 'A#2' })).toEqual({ curId: undefined, napForm: false })
+    expect(sauThaoTac({ kieu: 'ke', idGui: 'A#1', idHien: 'A#1', keId: 'A#2' })).toEqual({ curId: 'A#2', napForm: true })
+    expect(sauThaoTac({ kieu: 'ke', idGui: 'A#1', idHien: 'A#1', keId: 'A#2', coXungDot: true })).toEqual({ curId: undefined, napForm: true })
+    expect(sauThaoTac({ kieu: 'them', idGui: 'A#1', idHien: 'A#1', keId: 'A#2', idMoi: 'A#tay1' })).toEqual({ curId: 'A#tay1', napForm: true })
+    expect(sauThaoTac({ kieu: 'xoa', idGui: 'A#1', idHien: 'A#1', keId: null })).toEqual({ curId: null, napForm: true })
+    expect(sauThaoTac({ kieu: 'luu', idGui: 'A#1', idHien: 'A#1', keId: 'A#2' })).toEqual({ curId: undefined, napForm: true })
   })
 })
