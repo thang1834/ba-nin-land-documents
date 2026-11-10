@@ -615,11 +615,21 @@ def _luu_nhat_ky(tam, dong):
     wb.save(tam)
 
 
+class DaDoiChuaGhiDu(Exception):
+    """Đổi tên đã chạy (kq: file nào đổi thật, file nào không) nhưng ghi bộ nhớ mã đã duyệt / file nhật ký SAU khi đổi bị lỗi. Không phải
+    OSError: trang bắt OSError báo "Chưa đổi tên file nào" — sai, vì file đã đổi (10/11/2026). str(e) là câu tiếng Việt cho người dùng."""
+
+    def __init__(self, cau, kq, ten_nk):
+        super().__init__(cau)
+        self.kq, self.ten_nk = kq, ten_nk
+
+
 def doi_ten(thu_muc, cac_dong):
     """Đổi tên các dòng kế hoạch có 'doi' (os.rename trong cùng thư mục, không ghi đè), chuyển mục bộ nhớ sang tên mới kèm 'chot' = mã
     đã dùng, và ghi MỘT file nhật ký riêng cho lần bấm này (mỗi dòng một file được đổi / không đổi được kèm lý do).
     → ([(tên cũ, tên mới, lỗi | '')], tên file nhật ký | None khi không có dòng nào để đổi). Thư mục không ghi được → OSError, CHƯA đổi
-    file nào (file nhật ký tạm được tạo trước khi đổi)."""
+    file nào (file nhật ký tạm được tạo trước khi đổi). Đã đổi được ít nhất một file mà ghi bộ nhớ / nhật ký sau đó lỗi → DaDoiChuaGhiDu
+    mang kết quả thật (vẫn thử ghi phần còn lại); không file nào đổi được thì lỗi ghi ném nguyên như cũ."""
     thu_muc = Path(thu_muc)
     viec = [d for d in cac_dong if d.get('doi') and d.get('tinh_trang') in DOI_DUOC]
     if not viec:
@@ -649,12 +659,29 @@ def doi_ten(thu_muc, cac_dong):
             kq.append((d['ten'], d['ten_moi'], loi))
             nhat_ky.append({'Thời điểm': luc, 'Máy': may, 'Tên cũ': d['ten'], 'Tên mới': d['ten_moi'], 'Mã GCN': d['ma'],
                             'Nguồn mã': d['nguon'], 'Máy đọc': d['may_doc'], 'Kết quả': f'Không đổi: {loi}' if loi else 'Đã đổi'})
-        _luu_kho_nho(thu_muc, kho)
-        _luu_nhat_ky(tam, nhat_ky)
-        goc_ten, so = f'{TIEN_TO_NHAT_KY}_{bay_gio:%Y%m%d_%H%M%S}', 1
-        while (thu_muc / (ten_nk := f'{goc_ten}{"" if so == 1 else f"_{so}"}.xlsx')).exists():      # hai lần bấm trong cùng một giây
-            so += 1
-        os.replace(tam, thu_muc / ten_nk)
+        da_doi = sum(1 for _, _, loi in kq if not loi)
+        thieu, loi_dau = [], None
+        try:
+            _luu_kho_nho(thu_muc, kho)
+        except OSError as e:
+            thieu.append('bộ nhớ mã đã duyệt (lần đọc sau máy sẽ đề xuất lại mã máy đọc cho các file vừa đổi)')
+            loi_dau = e
+        ten_nk = None
+        try:
+            _luu_nhat_ky(tam, nhat_ky)
+            goc_ten, so = f'{TIEN_TO_NHAT_KY}_{bay_gio:%Y%m%d_%H%M%S}', 1
+            while (thu_muc / (ten := f'{goc_ten}{"" if so == 1 else f"_{so}"}.xlsx')).exists():      # hai lần bấm trong cùng một giây
+                so += 1
+            os.replace(tam, thu_muc / ten)
+            ten_nk = ten
+        except OSError as e:
+            thieu.append('file nhật ký của lần này')
+            loi_dau = loi_dau or e
+        if thieu:
+            if not da_doi:
+                raise loi_dau
+            raise DaDoiChuaGhiDu(f'Đã đổi tên {da_doi} file nhưng chưa ghi được ' + ' và '.join(thieu)
+                                 + ' — thư mục / ổ đĩa không ghi được (đầy, chỉ đọc, file đang mở)', kq, ten_nk) from loi_dau
     finally:
         if os.path.exists(tam):
             os.remove(tam)

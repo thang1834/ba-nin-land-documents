@@ -11,7 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from core import image_viewer, images, paths, ra_soat, so_nen, thong_bao
+from core import commands, image_viewer, images, paths, ra_soat, so_nen, thong_bao
 from core.runner import get_runner
 from kho.loi import KhoLoi
 from ocr import review
@@ -408,7 +408,7 @@ with p_xoa:
     if khong_xoa:
         st.warning(khong_xoa)
     if st.button('Xóa dòng này', key='rs_xoa_dong', type='primary', disabled=bool(khong_xoa), width='stretch'):
-        if get_runner().is_running() and batch_id in get_runner().status()['argv']:
+        if commands.viec_tren_phien(get_runner().status(), batch_id):
             st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
         else:
             ke = ra_soat.dong_ke_id(view, idx) or (view[idx - 1]['_id'] if idx > 0 else None)     # tính trước khi xóa
@@ -538,7 +538,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
             st.info('Không có gì thay đổi.')
         elif not KHO and sheet.stat().st_mtime != mtime_nap:
             st.error('Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.')
-        elif get_runner().is_running() and batch_id in get_runner().status()['argv']:
+        elif commands.viec_tren_phien(get_runner().status(), batch_id):
             st.error('Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.')
         else:
             next_id = ra_soat.dong_ke_id(view, idx)          # tính trước khi lưu: lưu xong dòng có thể rời bộ lọc
@@ -572,7 +572,7 @@ with left.container(height=H, border=False, key=f'rs_khung_form|{batch_id}|{ten_
                     _rows.clear()
                     if SO_NEN and status != review.STATUS_CHUA:        # hẹn ghi sổ nền; Bước 4/5 đang chạy trên phiên này thì hoãn
                         rn = get_runner()
-                        so_nen.bo().hen(batch_id, sheet, ban=lambda rn=rn, b=batch_id: rn.is_running() and b in rn.status()['argv'])
+                        so_nen.bo().hen(batch_id, sheet, ban=lambda rn=rn, b=batch_id: commands.viec_tren_phien(rn.status(), b))
                 st.session_state[NAP] = nap + 1
                 if save_next and next_id:
                     st.session_state[key_cur] = next_id
