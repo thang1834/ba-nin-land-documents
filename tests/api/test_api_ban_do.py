@@ -521,3 +521,14 @@ def test_che_do_kho_xem_to_va_quy_chu_ky_vong(kg, may, dv, monkeypatch):
     assert BD.nap_cap_nhat_kho(b, t.id)['81_1']['Chủ sử dụng xác minh'] == 'Người Khác'
     r = may.delete(f'{URL}/bo', json={'ma': 'sau_quy_hoach'})
     assert r.status_code == 409 and r.json()['loi'] == 'Xóa bộ trên kho: nhờ quản trị (Drive).'
+
+
+def test_bo_ban_do_json_hong_khong_ghi_de(hai_bo, may):
+    """D.35 + PR #135: bo_ban_do.json hỏng → Tạo / sửa / bỏ bộ trả 422 câu tiếng Việt, file hỏng giữ nguyên (không đọc thành rỗng rồi ghi)."""
+    f = hai_bo.BAN_DO_DIR / hai_bo.BAN_DO_BO_FILE
+    f.write_text('{"cụt', encoding='utf-8')
+    for m, u, than in (('post', 'bo', {'ten': 'Mới'}), ('put', 'bo-chinh', {'ma': 'truoc_quy_hoach'}),
+                       ('delete', 'bo', {'ma': 'truoc_quy_hoach'})):
+        r = getattr(may, m)(f'{URL}/{u}', json=than)
+        assert r.status_code == 422 and 'Error' not in r.json()['loi'], (u, r.text)
+    assert f.read_text(encoding='utf-8') == '{"cụt' and (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['JSON'] / '82.json').exists()
