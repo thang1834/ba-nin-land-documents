@@ -52,6 +52,21 @@ def test_viec_thu_hai_bi_tu_choi_423(dv, may, kich_ban):
     assert may.post('/api/viec/dung').json()['da_dung'] is False
 
 
+def test_khong_khoi_chay_duoc_la_503_khong_phai_dang_chay(dv, kich_ban, monkeypatch):
+    import subprocess
+    from api.loi import LoiApi
+
+    def hong(*a, **k):
+        raise OSError('giả: không tạo được tiến trình')
+    monkeypatch.setattr(subprocess, 'Popen', hong)
+    try:
+        dv.viec.chay('thu', 'Việc thử', kich_ban('in.py', IN_DONG), [], dia_ban='t/p')
+        assert False
+    except LoiApi as e:
+        assert e.status == 503 and e.ma == 'khong_khoi_chay' and 'Không khởi chạy được' in e.loi
+    assert not dv.viec.dang_chay()
+
+
 def test_dung_re_theo_loai_viec(dv, may, kich_ban):
     goi = []
 

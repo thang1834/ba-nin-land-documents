@@ -140,7 +140,9 @@ class JobService:
             try:
                 self.runner.start(nhan, script, list(args), extra_env=env)
             except RuntimeError as e:
-                raise LoiApi(423, DANG_CHAY_VIEC, str(e)) from None
+                if self.dang_chay():                    # việc khác vừa chen vào
+                    raise LoiApi(423, DANG_CHAY_VIEC, str(e)) from None
+                raise LoiApi(503, 'khong_khoi_chay', str(e)) from None     # không tạo được tiến trình (Popen lỗi, PR #135): không phải "đang chạy"
             self._viec[self.runner.started_at] = {'loai': loai, 'du_lieu': dict(du_lieu or {}, **({'dia_ban': dia_ban} if dia_ban else {})),
                                                   'ket_qua_duong_dan': ket_qua_duong_dan, 'dung': False}
             for k in list(self._viec)[:-20]:

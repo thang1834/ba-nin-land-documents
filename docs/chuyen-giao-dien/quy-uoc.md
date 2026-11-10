@@ -186,6 +186,7 @@ Quy tắc:
 | Đang chạy việc / đang khóa / file đang mở | **423** | `dang_chay_viec` / `dang_khoa` / `file_dang_mo` |
 | Lỗi Drive | 502 | `loi_kho` |
 | Máy chủ tiếp nhận bận | 503 | `may_chu_ban` |
+| Không khởi chạy được việc (máy không tạo được tiến trình) | 503 | `khong_khoi_chay` |
 | Kho ≥ 95 % | 507 | `kho_gan_day` |
 | Lỗi chưa lường | 500 | `loi_chuong_trinh` (câu chung `thong_bao.LOI_CHUNG`, chi tiết ra cửa sổ đen) |
 | Đã nhận việc chạy nền | 202 | — (thân = trạng thái việc) |
