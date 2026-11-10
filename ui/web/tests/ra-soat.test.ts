@@ -1,0 +1,47 @@
+// Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
+import { describe, expect, it } from 'vitest'
+import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, theoHoSo, thongKe, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
+
+function d(_id: string, ma: string, tt = 'Chưa kiểm', kw: Partial<DongRs> = {}): DongRs {
+  return { _id, _ma_ho_so: ma, _trang_thai: tt, _ghi_chu_kiem: '', _phan_loai: 'Thiếu D', _issues: [], _yellow: [], muc: '', la_dong_don: false,
+    ly_do_khong_xoa: '', H: '', ...kw }
+}
+
+const ROWS = [d('A#1', 'A', 'Chưa kiểm', { muc: 'vang', H: 'NGUYỄN VĂN A' }), d('A#2', 'A', 'Đã kiểm', { muc: 'do' }), d('B#1', 'B', 'Đã xem'),
+  d('C#1', 'C', 'Loại bỏ', { _phan_loai: 'Đủ C, I, J, T, U' })]
+
+describe('ra-soat', () => {
+  it('lọc: trống = mọi trạng thái; trạng thái lạ như Chưa kiểm; thiếu C/D/I/J = không bắt đầu "Đủ" (D.80)', () => {
+    expect(loc(ROWS, { tt: ['Chưa kiểm'], ma: '(tất cả)', thieu: false }).map(r => r._id)).toEqual(['A#1', 'B#1'])
+    expect(loc(ROWS, { tt: [], ma: '(tất cả)', thieu: true }).map(r => r._id)).toEqual(['A#1', 'A#2', 'B#1'])
+    expect(loc(ROWS, { tt: [], ma: 'A', thieu: false }).length).toBe(2)
+  })
+
+  it('điều hướng theo ID: dòng rời lọc → dòng kế trượt vào đúng chỗ; dòng cuối không có dòng kế (D.73–75)', () => {
+    const v = loc(ROWS, { tt: [], ma: '(tất cả)', thieu: false })
+    expect(chiSoDong(v, 'B#1', 0)).toBe(2)
+    expect(chiSoDong(v.filter(r => r._id !== 'A#2'), 'A#2', 1)).toBe(1)
+    expect(chiSoDong(v, 'X', 9)).toBe(3)
+    expect(dongKeId(v, 0)).toBe('A#2')
+    expect(dongKeId(v, 3)).toBeNull()
+  })
+
+  it('nhãn Hồ sơ / Dòng và thống kê trên mọi dòng (D.85–87)', () => {
+    const g = theoHoSo(ROWS)
+    expect([...g.keys()]).toEqual(['A', 'B', 'C'])
+    expect(nhanHoSo('A', g.get('A')!.map(i => ROWS[i]!), true)).toBe('👉 🔴 A — 2 dòng · 1/2 đã kiểm')
+    expect(nhanDong(ROWS[0]!)).toBe('🟡 A#1 — NGUYỄN VĂN A — Chưa kiểm')
+    expect(nhanDong(ROWS[2]!)).toBe('⚪ B#1 — (chưa có tên) — Đã xem')
+    expect(thongKe(ROWS)).toEqual({ n: 4, da: 1, loai: 1, chua: 2, xong: 2, pt: 50 })
+  })
+
+  it('dán ngày vào ô J (#133) và ô K', () => {
+    expect(chuanNgay('15-3-1965')).toBe('15/03/1965')
+    expect(chuanNgay('15031965')).toBe('15/03/1965')
+    expect(chuanNgay('1965-03-15 00:00:00')).toBe('15/03/1965')
+    expect(chuanNgay('ngày 5 tháng 3 năm 1965')).toBe('05/03/1965')
+    expect(chuanNgay('31/02/1965')).toBeNull()
+    expect(chuanNgay('1965')).toBeNull()
+    expect([gioiTinh(' NỮ '), gioiTinh('nam'), gioiTinh('Nu'), gioiTinh('?')]).toEqual(['Nữ', 'Nam', 'Nữ', ''])
+  })
+})

@@ -1,0 +1,411 @@
+<script setup lang="ts">
+// Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1). Máy chủ: ui/api/routers/ra_soat_ocr.py (bảng, lưu,
+// thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
+// (phiên, bảng, ID) — chỉ mất khi chính mình Lưu / ＋ / 🗑 / ↻ hoặc đổi dòng; người khác / Excel sửa bảng không nạp lại form (D.52).
+// Ảnh: ImageViewer qua URL; hồ sơ kế được tải trước (D.131). Phím: Ctrl+Enter = Lưu, Ctrl+Shift+Enter = Lưu và sang dòng kế (ngoài khung ảnh).
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { api, laCong, LoiApi } from '../api/client'
+import { useHanhDong } from '../api/hanh-dong'
+import { thongBao } from '../api/thong-bao'
+import { trangThai } from '../api/trang-thai'
+import { bieuTuong } from '../bieu-tuong'
+import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
+import HopThongBao from '../components/chung/HopThongBao.vue'
+import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
+import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
+import SplitPane from '../components/chung/SplitPane.vue'
+import FormDong, { type NhapForm } from '../components/ra_soat_ocr/FormDong.vue'
+import { CHUA, chiSoDong, dongKeId, gioiTinh, loc as locDong, nhanDong, nhanHoSo, theoHoSo, thongKe, TRANG_THAI, ttHien,
+  type DongRs, type Loc } from '../components/ra_soat_ocr/ra-soat'
+
+interface Phien { ma: string; xong: boolean; bang: string[] }
+interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
+interface DaLam { ten: string; canh_bao: string; ma: [string, number[]][]; to_thua: [string, string, string, number][] }
+interface Bang {
+  phien: string; bang: string; phien_ban: string; che_do: string; dong: DongRs[]; cau_trong: string
+  thong_ke: { tong: number; da: number; loai: number; chua: number }
+  goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }; so_nen: string | null; da_lam: DaLam | null
+  ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
+}
+interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string; moi?: string }
+interface KetQuaLuu { khong_doi: boolean; thong_bao: string; xung_dot: XungDot[]; canh_bao: string[]; id_moi: string | null; so_nen: string | null }
+
+const cong = ref<LoiApi | null>(null)
+const loi = ref('')
+const ds = ref<DsPhien | null>(null)
+const phien = ref('')
+const bangTen = ref('')
+const bang = ref<Bang | null>(null)
+const loiBang = ref('')
+const dangTai = ref(false)
+const boLoc = reactive<Loc>({ tt: [CHUA], ma: '(tất cả)', thieu: false })
+const curId = ref<string | null>(null)
+const viTriCu = ref(0)
+const canhBao = ref<string[]>([])
+const xungDot = reactive<Record<string, XungDot[]>>({})
+const soNen = ref<string | null>(null)
+const moChip = ref(false)
+const anh = ref<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO>; loi: string }>({ trang: [], vi_tri: {}, loi: '' })
+const xem = ref<InstanceType<typeof ImageViewer> | null>(null)
+const chia = ref<InstanceType<typeof SplitPane> | null>(null)
+const khungForm = ref<HTMLDivElement | null>(null)
+
+// ---------------------------------------------------------------- nạp
+async function napPhien() {
+  try {
+    ds.value = await api.get<DsPhien>('/api/ra-soat/phien')
+    cong.value = null
+    loi.value = ''
+  } catch (e) {
+    ds.value = null
+    if (laCong(e)) cong.value = e
+    else loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách phiên — tải lại trang (F5).'
+    return
+  }
+  const p = ds.value.phien
+  if (!p.some(x => x.ma === phien.value)) phien.value = p[0]?.ma ?? ''          // nhớ theo MÃ phiên (D.77)
+  const bs = p.find(x => x.ma === phien.value)?.bang ?? []
+  if (!bs.includes(bangTen.value)) bangTen.value = bs[0] ?? ''
+}
+
+async function napBang() {
+  if (!phien.value) { bang.value = null; return }
+  dangTai.value = true
+  try {
+    const b = await api.get<Bang>('/api/ra-soat/bang', { phien: phien.value, bang: bangTen.value || undefined })
+    bang.value = b
+    soNen.value = b.so_nen
+    loiBang.value = ''
+  } catch (e) {
+    bang.value = null
+    loiBang.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng rà soát.'
+    if (e instanceof LoiApi && e.ma === 'loi_kho') loi.value = e.loi
+  } finally {
+    dangTai.value = false
+  }
+}
+
+async function napLai() {
+  await napPhien()
+  await napBang()
+}
+watch(() => trangThai.lanDoiNguCanh, () => {
+  curId.value = null
+  canhBao.value = []
+  for (const k of Object.keys(xungDot)) delete xungDot[k]
+  void napLai()
+}, { immediate: true })
+
+function doiPhien(m: string) {                         // đổi phiên → bảng mới nhất của phiên đó (D.78)
+  phien.value = m
+  bangTen.value = ds.value?.phien.find(x => x.ma === m)?.bang[0] ?? ''
+  curId.value = null
+  void napBang()
+}
+function doiBang(t: string) {
+  bangTen.value = t
+  void napBang()
+}
+
+// ---------------------------------------------------------------- lọc, chọn dòng
+const view = computed(() => (bang.value ? locDong(bang.value.dong, boLoc) : []))
+const idx = computed(() => chiSoDong(view.value, curId.value, viTriCu.value))
+const dong = computed<DongRs | null>(() => view.value[idx.value] ?? null)
+watch(dong, d => { if (d) { curId.value = d._id; viTriCu.value = idx.value } })
+const hoSo = computed(() => theoHoSo(view.value))
+const luaChonHoSo = computed(() => [...hoSo.value].map(([ma, ii]) => ({
+  label: nhanHoSo(ma, ii.map(i => view.value[i]!), ma === dong.value?._ma_ho_so), value: ma })))
+const luaChonDong = computed(() => (dong.value ? (hoSo.value.get(dong.value._ma_ho_so) ?? []) : []).map(i => ({
+  label: nhanDong(view.value[i]!), value: view.value[i]!._id })))
+function chonHoSo(ma: string) {                        // đổi hồ sơ → dòng đầu của hồ sơ đó (D.78)
+  const i = hoSo.value.get(ma)?.[0]
+  if (i !== undefined) curId.value = view.value[i]!._id
+}
+const maHoSoLoc = computed(() => ['(tất cả)', ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort()])
+const tk = computed(() => thongKe(bang.value?.dong ?? []))
+
+// ---------------------------------------------------------------- bản nháp form
+const khoaNhap = computed(() => (dong.value && bang.value ? `${bang.value.phien}|${bang.value.bang}|${dong.value._id}` : ''))
+const nhap = ref<NhapForm>({ o: {}, tt: CHUA, gc: '' })
+let khoaDangNhap = ''
+function datNhap(d: DongRs) {
+  const cot = (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
+  const o: Record<string, string> = {}
+  for (const c of cot) o[c] = c === 'K' ? gioiTinh(d.K) : String(d[c] ?? '')
+  nhap.value = { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
+}
+// dòng khác / bảng khác (cùng ID ở bảng khác → giá trị bảng mới — D.8) → nạp form; cùng khóa thì giữ ô đang gõ
+watch(khoaNhap, (k, cu) => {
+  if (!k || !dong.value) return
+  if (k !== khoaDangNhap) {
+    datNhap(dong.value)
+    khoaDangNhap = k
+    if (k !== cu) void nextTick(() => khungForm.value?.scrollTo({ top: 0 }))            // đổi dòng → cuộn về ô đầu (D.83)
+  }
+}, { immediate: true })
+function napLaiNhap() {                                // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
+  khoaDangNhap = ''
+  if (dong.value) { datNhap(dong.value); khoaDangNhap = khoaNhap.value }
+}
+
+// ---------------------------------------------------------------- ảnh
+let lanAnh = 0
+async function napAnh() {
+  const d = dong.value, b = bang.value
+  if (!d || !b) { anh.value = { trang: [], vi_tri: {}, loi: '' }; return }
+  const lan = ++lanAnh
+  try {
+    const r = await api.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id: d._id })
+    if (lan === lanAnh) anh.value = { ...r, loi: '' }
+  } catch (e) {
+    if (lan === lanAnh) anh.value = { trang: [], vi_tri: {}, loi: e instanceof LoiApi ? e.loi : 'Không đọc được ảnh trang.' }   // Q13: form vẫn dùng
+  }
+  void taiTruoc()
+}
+watch(() => [dong.value?._id, bang.value?.phien_ban], napAnh)
+const daTaiTruoc = new Set<string>()
+async function taiTruoc() {                            // ảnh hồ sơ KẾ trong danh sách: lần "Lưu và sang dòng kế" có ảnh ngay (D.131)
+  const d = dong.value, b = bang.value
+  if (!d || !b) return
+  const ma = [...hoSo.value.keys()]
+  const ke = ma[ma.indexOf(d._ma_ho_so) + 1]
+  const i = ke !== undefined ? hoSo.value.get(ke)?.[0] : undefined
+  if (i === undefined) return
+  const id = view.value[i]!._id, khoa = `${b.phien}|${b.bang}|${b.phien_ban}|${id}`
+  if (daTaiTruoc.has(khoa)) return
+  daTaiTruoc.add(khoa)
+  try {
+    const r = await api.get<{ trang: TrangAnh[] }>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id })
+    for (const t of r.trang) { const im = new Image(); im.src = t.url }
+  } catch { /* tải trước hỏng: lượt xem thật sẽ báo */ }
+}
+function toiO(cot: string) {
+  xem.value?.toiO(cot)
+}
+
+// ---------------------------------------------------------------- lưu / thêm dòng chép
+const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
+  const d = dong.value, b = bang.value
+  if (!d || !b) return
+  const keId = dongKeId(view.value, idx.value)            // tính TRƯỚC khi lưu: lưu xong dòng có thể rời bộ lọc (D.74)
+  const khoaXd = `${b.phien}|${b.bang}|${d._id}`
+  const r = await api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
+    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: nhap.value.o, trang_thai: nhap.value.tt, ghi_chu: nhap.value.gc,
+  })
+  if (r.khong_doi) { thongBao(r.thong_bao, 'info'); return }
+  canhBao.value = r.canh_bao
+  soNen.value = r.so_nen
+  if (r.xung_dot.length) xungDot[khoaXd] = r.xung_dot
+  else delete xungDot[khoaXd]
+  thongBao(r.thong_bao, r.xung_dot.length ? 'warning' : 'success', r.xung_dot.length ? 8 : 5)
+  await napBang()
+  if (kieu === 'them' && r.id_moi) {
+    if (boLoc.tt.length && !boLoc.tt.includes(CHUA)) {    // dòng mới là Chưa kiểm: bộ lọc đang ẩn nó → mở thêm, báo rõ (B8)
+      boLoc.tt = [...boLoc.tt, CHUA]
+      thongBao('Đã thêm "Chưa kiểm" vào bộ lọc trạng thái để mở dòng mới.', 'info')
+    }
+    if (boLoc.ma !== '(tất cả)' && boLoc.ma !== d._ma_ho_so) boLoc.ma = d._ma_ho_so
+    curId.value = r.id_moi
+  } else if (kieu === 'ke' && keId && !r.xung_dot.length) curId.value = keId   // có ô trùng thì ở lại dòng (D.65)
+  napLaiNhap()
+})
+function bamLuu(kieu: 'luu' | 'ke' | 'them') {
+  void luu.chay(kieu)
+}
+
+// ---------------------------------------------------------------- xóa, đọc lại
+const moXoa = ref(false)
+const xoa = useHanhDong(async () => {
+  const d = dong.value, b = bang.value
+  if (!d || !b) return
+  const keId = dongKeId(view.value, idx.value) ?? (idx.value > 0 ? view.value[idx.value - 1]!._id : null)     // tính trước khi xóa (D.76)
+  const r = await api.post<{ thong_bao: string; canh_bao: string[] }>('/api/ra-soat/xoa-dong', { phien: b.phien, bang: b.bang, id: d._id })
+  canhBao.value = r.canh_bao
+  thongBao(r.thong_bao, 'success')
+  moXoa.value = false
+  curId.value = keId
+  await napBang()
+  napLaiNhap()
+})
+const docLai = useHanhDong(async () => {
+  await api.post('/api/ra-soat/doc-lai', { phien: phien.value, bang: bangTen.value })
+  canhBao.value = []
+  await napLai()
+  napLaiNhap()
+})
+const tooltipDocLai = computed(() => ds.value?.che_do === 'drive' ? 'Đọc lại bảng trên kho; bỏ các ô đang gõ chưa lưu'
+  : 'Đọc lại bảng từ file sau khi sửa bằng Excel; bỏ các ô đang gõ chưa lưu')
+const chuThichXoa = computed(() => 'Chỉ cho dòng thừa (trùng): dòng đã xóa không còn trong bảng và không vào báo cáo Bước 5 — muốn giữ dấu vết trong báo cáo thì đặt Loại bỏ. '
+  + (ds.value?.che_do === 'drive' ? 'Nội dung dòng ghi vào tab _NHAT_KY của Sheet.' : 'Bảng được sao lưu vào log/sao_luu_ra_soat/ trước khi xóa.'))
+
+// ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
+function phim(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !dong.value) return
+  if ((e.target as HTMLElement | null)?.closest?.('.gtdd-anh')) return
+  e.preventDefault()
+  bamLuu(e.shiftKey ? 'ke' : 'luu')
+}
+onMounted(() => window.addEventListener('keydown', phim))
+onBeforeUnmount(() => window.removeEventListener('keydown', phim))
+
+const DS_TT: string[] = [...TRANG_THAI]
+const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: p.ma + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
+const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
+const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
+const daLamNhan = computed(() => {
+  const d = bang.value?.da_lam
+  if (!d || (!d.ma.length && !d.to_thua.length)) return ''
+  return `${d.ma.length} hồ sơ của phiên đã có trong ${d.ten} (đã làm) — Bước 5 không xuất, không đánh dấu sổ`
+    + (d.to_thua.length ? `; ${d.to_thua.length} dòng có tờ/thửa trùng dưới mã khác` : '')
+})
+</script>
+
+<template>
+  <div class="flex flex-col gap-2">
+    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
+    <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
+    <template v-else-if="ds">
+      <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
+
+      <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4) -->
+      <div class="grid grid-cols-[2fr_2fr_3fr_4fr] items-end gap-3">
+        <label class="flex min-w-0 flex-col gap-1 text-sm">Phiên
+          <USelect :model-value="phien" :items="luaChonPhien" @update:model-value="(v: string) => doiPhien(v)" />
+        </label>
+        <label class="flex min-w-0 flex-col gap-1 text-sm">Bảng rà soát
+          <USelect :model-value="bangTen" :items="luaChonBang" @update:model-value="(v: string) => doiBang(v)" />
+        </label>
+        <label class="flex min-w-0 flex-col gap-1 text-sm">Hồ sơ
+          <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong"
+                       @update:model-value="(v: string) => chonHoSo(v)" />
+        </label>
+        <label class="flex min-w-0 flex-col gap-1 text-sm">Dòng người–thửa trong hồ sơ
+          <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" @update:model-value="(v: string) => (curId = v)" />
+        </label>
+      </div>
+
+      <HopThongBao v-if="loiBang" :muc="loiBang.startsWith('Phiên này chưa có bảng') ? 'warning' : 'error'" :cau="loiBang" />
+      <template v-else-if="bang">
+        <HopThongBao v-if="bang.cau_trong" muc="info" :cau="bang.cau_trong" />
+        <template v-else>
+          <!-- hồ sơ đã làm (máy) -->
+          <p v-if="bang.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ bang.da_lam.canh_bao }}</p>
+          <UCollapsible v-else-if="daLamNhan">
+            <UButton :label="daLamNhan" :icon="bieuTuong('task_alt')" color="neutral" variant="ghost" size="sm" />
+            <template #content>
+              <ul class="list-disc pl-6 text-sm">
+                <li v-for="[m, d] in bang.da_lam!.ma" :key="m"><code>{{ m }}</code> — dòng {{ d.slice(0, 5).join(', ') }}{{ d.length > 5 ? ' …' : '' }} của {{ bang.da_lam!.ten }}</li>
+              </ul>
+              <template v-if="bang.da_lam!.to_thua.length">
+                <p class="text-sm">Tờ/thửa V/W trùng một dòng của danh sách dưới <strong>mã khác</strong> (GCN cấp đổi? quy đổi tờ sai?) — vẫn xuất, chỉ báo:</p>
+                <ul class="list-disc pl-6 text-sm">
+                  <li v-for="[i, k, m, d] in bang.da_lam!.to_thua" :key="i"><code>{{ i }}</code>: thửa {{ k }} — <code>{{ m }}</code> (dòng {{ d }})</li>
+                </ul>
+              </template>
+            </template>
+          </UCollapsible>
+
+          <!-- thanh trạng thái + nút biểu tượng -->
+          <div class="flex items-center gap-2">
+            <div class="rs-tt min-w-0 flex-1">
+              <div class="rs-tt-thanh" :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`">
+                <i class="da" :style="{ width: `${tk.n ? (100 * tk.da) / tk.n : 0}%` }" /><i class="loai" :style="{ width: `${tk.n ? (100 * tk.loai) / tk.n : 0}%` }" />
+              </div>
+              <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b><span class="rs-tt-pt">{{ tk.pt }} %</span>
+              <span class="rs-tt-so"><em class="da">✔ {{ tk.da }}</em> đã kiểm · <em class="loai">✖ {{ tk.loai }}</em> loại bỏ ·
+                <em class="chua">○ {{ tk.chua }}</em> chưa kiểm</span>
+              <span v-if="soNen && view.length" class="rs-tt-so rs-tt-so-nen" :title="soNen">· {{ soNen }}</span>
+            </div>
+            <UPopover>
+              <UTooltip text="Bộ lọc"><UButton :icon="bieuTuong('filter_alt')" color="neutral" variant="ghost" aria-label="Bộ lọc" /></UTooltip>
+              <template #content>
+                <div class="flex w-72 flex-col gap-3 p-3">
+                  <label class="flex flex-col gap-1 text-sm">Trạng thái
+                    <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" />
+                  </label>
+                  <label class="flex flex-col gap-1 text-sm">Mã hồ sơ
+                    <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" />
+                  </label>
+                  <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
+                </div>
+              </template>
+            </UPopover>
+            <UPopover v-model:open="moXoa" :disabled="!dong">
+              <UTooltip text="Xóa hẳn dòng người–thửa đang xem khỏi bảng (dòng thừa, trùng)">
+                <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Xóa dòng" />
+              </UTooltip>
+              <template #content>
+                <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
+                  <p>Xóa hẳn dòng <strong>{{ dong._id || '(không ID)' }}</strong> — {{ (dong.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
+                  <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuThichXoa }}</p>
+                  <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
+                  <UButton label="Xóa dòng này" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
+                </div>
+              </template>
+            </UPopover>
+            <UTooltip :text="tooltipDocLai">
+              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
+                       @click="docLai.chay()" />
+            </UTooltip>
+            <UTooltip text="Đổi bên form ↔ khung ảnh (trình duyệt nhớ)">
+              <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên" @click="chia?.doiBen()" />
+            </UTooltip>
+            <UPopover>
+              <UTooltip text="Hướng dẫn và phím tắt"><UButton :icon="bieuTuong('help')" color="neutral" variant="ghost" aria-label="Hướng dẫn" /></UTooltip>
+              <template #content>
+                <div class="max-h-[70vh] w-[34rem] overflow-auto p-3 text-sm"><MarkdownNhe :cau="ds.huong_dan" /></div>
+              </template>
+            </UPopover>
+          </div>
+
+          <HopThongBao v-if="!view.length" muc="info" cau="Không có dòng khớp bộ lọc." />
+          <template v-else-if="dong">
+            <!-- chip vấn đề -->
+            <div v-if="dong._issues.length" class="vd-chips" :class="{ mo: moChip }">
+              <b title="Bấm để xem hết / thu gọn" @click="moChip = !moChip">{{ moChip ? '▾' : '▸' }} {{ dong._issues.length }} vấn đề</b>
+              <span v-for="(v, i) in dong._issues" :key="i">{{ v }}</span>
+            </div>
+            <SplitPane ref="chia" nho-trai="gtdd_rs_trai" nho-doi="gtdd_rs_doi">
+              <template #trai>
+                <div ref="khungForm" class="h-full overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
+                  <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
+                            :goi-y="bang.goi_y" :dang="luu.dang.value" :xung-dot="xdHien" @tieu-diem="toiO" @luu="bamLuu" />
+                </div>
+              </template>
+              <template #phai>
+                <ImageViewer ref="xem" :trang="anh.trang" :vi-tri="anh.vi_tri" :id-dong="dong._id" :loi="anh.loi"
+                             :khoa-nho="`gtdd_viewer:${bang.phien}/${bang.bang}`" />
+              </template>
+            </SplitPane>
+          </template>
+        </template>
+      </template>
+      <p v-else-if="dangTai" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đọc bảng rà soát…</p>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 8px;
+  background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.rs-tt-thanh { flex: none; display: flex; width: 140px; height: 8px; border-radius: 4px; background: #dbe3ef; overflow: hidden; }
+.rs-tt-thanh i { display: block; height: 100%; }
+.rs-tt-thanh i.da { background: #16a34a; }
+.rs-tt-thanh i.loai { background: #9ca3af; }
+.rs-tt-xong { color: #15803d; }
+.rs-tt-pt { color: #1d4ed8; font-weight: 600; }
+.rs-tt-so { color: #4b5563; font-size: 13px; }
+.rs-tt-so em { font-style: normal; font-weight: 600; }
+.rs-tt-so em.da { color: #15803d; }
+.rs-tt-so em.loai { color: #6b7280; }
+.rs-tt-so em.chua { color: #b45309; }
+.rs-tt-so-nen { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
+.vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
+.vd-chips span, .vd-chips b { flex: none; white-space: nowrap; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; line-height: 1.4; }
+.vd-chips.mo span { white-space: normal; }
+.vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; }
+.vd-chips b { background: #f0d77a; border: 1px solid #e0c35a; color: #4a3400; font-weight: 600; cursor: pointer; }
+</style>
