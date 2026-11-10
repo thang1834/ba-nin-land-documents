@@ -183,7 +183,8 @@ def apply_changes(path, changes, backup_dir=None, sheet=None, goc=None):
     """Ghi thay đổi vào sheet thửa `sheet` của file (mặc định THEO DÕI; chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa),
     áp lên bản vừa nạp trong khóa, qua tên tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa
     lúc nạp và lúc ghi (không đè), PermissionError khi file đang mở; KeyError khi khóa lạ. goc = {khóa: {cột: giá trị lúc bắt đầu sửa}}
-    (giao diện mới, 10/11/2026): so ngay trên bản nạp trong khóa — ô đã khác → DoiNgoai, không ghi gì (05 "Bổ sung sau soát" A10)."""
+    (giao diện mới, 10/11/2026): so ngay trên bản nạp trong khóa — ô đã khác cả giá trị gốc lẫn giá trị mới → DoiNgoai, không ghi gì
+    (05 "Bổ sung sau soát" A10; nơi khác đã ghi đúng giá trị mình gõ thì không coi là xung đột — D.161, B32)."""
     errors = validate(changes)
     if errors:
         raise ValueError('; '.join(errors))
@@ -202,8 +203,8 @@ def _ghi_so(path, changes, backup_dir, sheet=None, goc=None):
         if key not in row_of:
             raise KeyError(f'Không có thửa "{key}" trong sổ theo dõi — sổ vừa bị sửa ngoài? Bấm "↻ Đọc lại" rồi sửa lại')
     if goc is not None:
-        doi = [(key, c) for key, d in changes.items() for c in d
-               if c in hm and _s(T.chuan_so(ws.cell(row_of[key], hm[c]).value)) != _s(goc.get(key, {}).get(c))]
+        doi = [(key, c) for key, d in changes.items() for c, v in d.items()
+               if c in hm and _s(T.chuan_so(ws.cell(row_of[key], hm[c]).value)) not in (_s(goc.get(key, {}).get(c)), _s(v))]
         if doi:
             raise DoiNgoai(doi)
     for key, d in changes.items():

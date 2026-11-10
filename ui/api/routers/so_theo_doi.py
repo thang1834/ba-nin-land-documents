@@ -18,7 +18,7 @@ from core import paths, thong_bao, tracker_io
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from api import dinh_danh
+from api import dinh_danh, nho_dem
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, DU_LIEU_SAI, FILE_DANG_MO, KHONG_CO, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -65,24 +65,19 @@ class _So:
 
 
 def _nho_bang(dv, khoa, doc):
-    """Nhớ sổ đã nạp theo khóa (gồm gốc dữ liệu + địa bàn + dấu thay đổi); tối đa 2 bản của sổ (D.206)."""
-    if khoa not in dv.nho:
-        for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('so_bang',)][:-1]:
-            dv.nho.pop(k, None)
-        dv.nho[khoa] = doc()
-    return dv.nho[khoa]
+    """Nhớ theo khóa (gồm gốc dữ liệu + địa bàn + dấu thay đổi); mỗi loại (khoa[0]) tối đa 2 bản (D.206) — 'so_sheet' cũng dọn khi
+    mtime đổi. An toàn luồng (nho_dem), trả biến cục bộ."""
+    return nho_dem.lay_hoac_tao(dv, khoa, doc, bo_tien_to=khoa[:1], giu=1)
 
 
 def _ket_noi_kho(dv):
     """(Kho, Bang) của Gmail đang đăng nhập — nhớ theo mốc đăng nhập (đăng nhập lại / đổi Gmail → kết nối mới, D.155)."""
     from core import kho_ui
     khoa = ('so_ket_noi', kho_ui.moc_dang_nhap())
-    luc, kn = dv.nho.get(khoa, (0.0, None))
+    luc, kn = nho_dem.lay(dv, khoa, (0.0, None))
     if kn is None or time.monotonic() - luc > NHO_KET_NOI_GIAY:
-        for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('so_ket_noi',)]:
-            dv.nho.pop(k, None)
         kn = tracker_io.ket_noi_kho()
-        dv.nho[khoa] = (time.monotonic(), kn)
+        nho_dem.dat(dv, khoa, (time.monotonic(), kn), bo_tien_to=('so_ket_noi',))
     return kn
 
 
@@ -136,8 +131,7 @@ def _mo_so(dv, nc, sheet=None):
 
 
 def _bo_nho(dv):
-    for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] in (('so_bang',), ('so_sheet',))]:
-        dv.nho.pop(k, None)
+    nho_dem.bo(dv, ('so_bang',), ('so_sheet',))
 
 
 # ------------------------------------------------------------------------------------------------ cột Mở hồ sơ
@@ -157,13 +151,13 @@ def _thu_muc_ho_so_kho(dv, so, nc, phien):
     from kho.dinh_danh import THU_MUC
     from kho.loi import KhoLoi
     khoa = ('so_ho_so_kho', str(dv.root), nc.dia_ban, phien, kho_ui.moc_dang_nhap())
-    luc, d = dv.nho.get(khoa, (0.0, None))
+    luc, d = nho_dem.lay(dv, khoa, (0.0, None))
     if d is None or time.monotonic() - luc > NHO_THU_MUC_KHO_GIAY:
         try:
             d = {t.duong_dan.rsplit('/', 1)[-1]: t.id for t in so.k.liet_ke(f'{nc.dia_ban}/dot/{phien}/ho_so') if t.kieu == THU_MUC}
         except KhoLoi:
             d = {}
-        dv.nho[khoa] = (time.monotonic(), d)
+        nho_dem.dat(dv, khoa, (time.monotonic(), d))
     return d
 
 
@@ -262,7 +256,8 @@ def luu(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
 def _luu_may(dv, nc, so, changes, goc):
     theo_khoa = {r[KEY]: r for r in so.rows}
     # 1. ô đang sửa đã bị ghi ngoài sau khi bắt đầu sửa (ô khác đổi thì vẫn lưu — D.142); so lại trong khóa ghi ở bước 4
-    doi = [(k, c) for k, d in goc.items() if k in theo_khoa for c, g in d.items() if tracker_io._s(theo_khoa[k].get(c)) != g]
+    doi = [(k, c) for k, d in goc.items() if k in theo_khoa for c, g in d.items()
+           if tracker_io._s(theo_khoa[k].get(c)) not in (g, changes[k][c])]          # sổ đã mang đúng giá trị mình gõ → không xung đột
     if doi:
         raise _loi_doi_ngoai(doi)
     # 2. Bước 2 đang chạy trên sổ
@@ -287,7 +282,7 @@ def _luu_may(dv, nc, so, changes, goc):
     except OSError as e:
         raise LoiApi(500, 'loi_ghi', f'Không ghi được sổ: {thong_bao.cau_loi(e)} — thay đổi vẫn còn trên bảng, bấm Lưu lại.') from None
     _bo_nho(dv)
-    return {'ghi_may': n, 'ghi': [], 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': [],
+    return {'ghi_may': n, 'ghi': [[k, c] for k, d in con.items() for c in d], 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': [],
             'cau': f'Đã lưu {n} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).' if n else ''}
 
 
@@ -332,7 +327,7 @@ def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho: bấm ô Mở để mở thư mục hồ sơ trên Drive.')
     from ocr import ingest
-    if '/' in than.ma or '\\' in than.ma:
+    if any(x in than.ma for x in ('/', '\\', ':')):              # đường dẫn / ổ đĩa — không để ten_thu_muc_ho_so lặng lẽ bỏ ký tự
         raise dinh_danh.sai('ma', 'Mã hồ sơ không hợp lệ.')
     ten = dinh_danh.ten_an_toan(ingest.ten_thu_muc_ho_so(' '.join(dinh_danh.nfc(than.ma).split())), 'ma')
     phien = dinh_danh.nfc(than.phien)

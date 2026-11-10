@@ -25,7 +25,8 @@ type Dong = Record<string, unknown>
 
 const props = withDefaults(defineProps<{
   cot: CotSua[]; dong: Dong[]; khoaDong: string; dem: DemSua; cao?: string; nhoCot?: string; trong?: string; dangTai?: boolean
-}>(), { cao: 'max(320px, calc(100vh - 260px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false })
+  oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
+}>(), { cao: 'max(320px, calc(100vh - 260px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>() })
 const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong] }>()
 
 function docNho(): Record<string, boolean> | null {
@@ -92,13 +93,15 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
         <slot v-if="c.rieng" :name="`o-${c.khoa}`" :dong="row.original" />
         <template v-else-if="theoKhoa[c.khoa]?.sua">
-          <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa) }"
+          <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
+                                                    'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
                   :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
                   @change="datGiaTri(row.original, c.khoa, $event)">
             <option value="" />
             <option v-for="x in c.luaChon" :key="x" :value="x">{{ x }}</option>
           </select>
-          <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa) }"
+          <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
+                                           'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
                  :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
                  @change="datGiaTri(row.original, c.khoa, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
         </template>
@@ -115,4 +118,5 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
 .gtdd-o--khoa { color: #4b5563; }
 .gtdd-o--da-sua { background: #fef3c7; }
+.gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }
 </style>

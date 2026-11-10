@@ -191,6 +191,24 @@ def test_luu_so_goc_trong_khoa_ghi(so, may, monkeypatch):
     monkeypatch.setattr(S, '_buoc2_dang_chay', ghi_xen)
     r = _luu(may, _td(**{'1_1': {'Ghi chú': ('', 'web')}}))
     assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and _o(so, '1_1', 'Ghi chú') == 'tab khác'
+    assert not list(so.THEO_DOI_BACKUP.glob('*.xlsx')) and not list(so.THEO_DOI_DIR.glob('*.tmp'))   # không sao lưu / file tạm thừa
+
+
+def test_luu_o_so_da_mang_dung_gia_tri_go_khong_xung_dot(so, may, monkeypatch):
+    """D.161 / B32: nơi khác (ghi sổ nền, Bước 5) đã ghi ĐÚNG giá trị mình gõ → không 409, vẫn lưu các ô còn lại (cả trong khóa ghi)."""
+    import api.routers.so_theo_doi as S
+    _ghi_ngoai(so, {'1_1': {T.HO_SO_GCN: 'AB 9'}})                                                # trước khi kiểm
+    r = _luu(may, _td(**{'1_1': {T.HO_SO_GCN: ('', 'AB 9'), 'Ghi chú': ('', 'web')}}))
+    assert r.status_code == 200, r.json()
+    assert _o(so, '1_1', 'Ghi chú') == 'web'
+
+    def ghi_xen(dv):
+        _ghi_ngoai(so, {'1_2': {'Ghi chú': 'nền ghi'}})
+        return False
+    monkeypatch.setattr(S, '_buoc2_dang_chay', ghi_xen)                                           # trong khe giữa kiểm và ghi
+    r = _luu(may, _td(**{'1_2': {'Ghi chú': ('', 'nền ghi'), 'Lý do chưa thu': ('', 'x')}}))
+    assert r.status_code == 200, r.json()
+    assert _o(so, '1_2', 'Lý do chưa thu') == 'x' and sorted(map(tuple, r.json()['ghi'])) == [('1_2', 'Ghi chú'), ('1_2', 'Lý do chưa thu')]
 
 
 def test_luu_buoc2_dang_chay_423(so, may, dv, monkeypatch):
@@ -280,10 +298,15 @@ def test_mo_ho_so(so, may, monkeypatch):
     assert r.status_code == 200 and mo[-1] == d
     r = may.post(f'{URL}/mo-ho-so', json={'ma': 'CD 2', 'phien': 'ocr_x'})
     assert r.status_code == 404 and r.json()['loi'].startswith('Không thấy thư mục hồ sơ CD 2 trong phiên ocr_x trên máy này')   # D.200
-    for sai in ('..', '.', '../ocr_x', 'a/b', 'a\\b', '.an'):
+    for sai in ('..', '.', '../ocr_x', 'a/b', 'a\\b', '.an', 'C:', 'C:x'):
         r = may.post(f'{URL}/mo-ho-so', json={'ma': sai, 'phien': 'ocr_x'})
         assert r.status_code == 422, sai                                                          # D.178
-    assert len(mo) == 2
+    r = may.post(f'{URL}/mo-ho-so', json={'ma': 'AB 1', 'phien': '..'})                           # phiên lạ → tìm mọi phiên, không thoát ho_so/
+    assert r.status_code == 200 and mo[-1] == d
+    (so.thu_muc_dot('ocr_x')['HO_SO'] / 'Hồ sơ Ý').mkdir()
+    r = may.post(f'{URL}/mo-ho-so', json={'ma': unicodedata.normalize('NFD', 'Hồ sơ Ý'), 'phien': 'ocr_x'})   # mã gõ dấu rời
+    assert r.status_code == 200 and mo[-1].name == 'Hồ sơ Ý'
+    assert len(mo) == 4
 
 
 # ------------------------------------------------------------------------------------------------ chế độ kho
