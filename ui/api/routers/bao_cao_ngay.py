@@ -127,11 +127,13 @@ def tao_file(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
 def _doc_tong_hop(dv, ng):
     st = ng.tep.stat()
     khoa = ('bcn_tong_hop', str(ng.tep), st.st_mtime_ns, st.st_size)
-    if khoa not in dv.nho:
-        for k in [k for k in dv.nho if k[0] == 'bcn_tong_hop']:
+    th = dv.nho.get(khoa)
+    if th is None:
+        th = _bc().doc_tong_hop(ng.doc_bao_cao())
+        for k in [k for k in list(dv.nho) if k[0] == 'bcn_tong_hop']:      # list(): luồng khác có thể thêm khóa cùng lúc
             dv.nho.pop(k, None)
-        dv.nho[khoa] = _bc().doc_tong_hop(ng.doc_bao_cao())
-    return dv.nho[khoa]
+        dv.nho[khoa] = th
+    return th                                       # biến cục bộ: luồng khác bỏ khóa ngay sau đó cũng không KeyError
 
 
 @router.get('/tong-hop')
@@ -203,7 +205,7 @@ def so_lieu_hien_tai(lam_moi: bool = Query(False), nc: NC = Depends(nc_doc()), d
             sl = _bc().so_lieu_hien_tai(ng)
         except LOI_DOC as e:
             raise LoiApi(422, 'khong_tinh_duoc', f'Không tính được: {_cau_loi_doc(e)}') from None
-        for k in [k for k in dv.nho if k[0] == 'bcn_so_lieu']:
+        for k in [k for k in list(dv.nho) if k[0] == 'bcn_so_lieu']:
             dv.nho.pop(k, None)
         dv.nho[khoa] = (time.monotonic(), sl)
     return {'dong': [{'thon': ten, 'tong': s['tong'], **{k: s[k] for k in COT}, 'con': max(0, s['can_quy_chu'] - s['da_quy_chu'])}
