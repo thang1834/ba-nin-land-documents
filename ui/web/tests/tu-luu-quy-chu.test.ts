@@ -90,4 +90,27 @@ describe('tự lưu quy chủ', () => {
     expect(put2.than).toMatchObject({ ma: '81_2', gia_tri: { chu: 'Tên', ghi_chu: 'ghi chú mới' }, goc: { chu: 'Tên', ghi_chu: '' } })
     put2.tra(json({ da_luu: ['Ghi chú'], cau: '', the: the('81_2', 'Tên', 'ghi chú mới'), thua: null, xung_dot: [] }))
   })
+
+  it('đang lưu thửa A thì sang B, gõ và rời ô ngay: ô của B được lưu khi lần lưu của A về', async () => {
+    const khoa = ref('81|81_2')
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    void t.nap('81', '81_2')
+    cho.shift()!.tra(json(the('81_2')))
+    await xong()
+    t.o.value.chu = 'Tên A'
+    const luuA = t.luu()
+    const putA = cho.shift()!
+    khoa.value = '81|81_5'
+    void t.nap('81', '81_5')
+    cho.shift()!.tra(json(the('81_5')))
+    await xong()
+    t.o.value.chu = 'Tên B'
+    await t.luu()                                           // hoãn vì lần lưu của A còn chờ
+    expect(cho).toHaveLength(0)
+    putA.tra(json({ da_luu: ['Chủ sử dụng xác minh'], cau: '', the: the('81_2', 'Tên A'), thua: null, xung_dot: [] }))
+    await luuA
+    await xong()
+    expect(cho.shift()!.than).toMatchObject({ ma: '81_5', gia_tri: { chu: 'Tên B' }, goc: { chu: '' } })
+    expect(t.o.value.chu).toBe('Tên B')
+  })
 })
