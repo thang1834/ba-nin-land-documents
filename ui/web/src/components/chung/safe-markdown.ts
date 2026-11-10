@@ -1,0 +1,37 @@
+// Bộ dựng Markdown an toàn (SafeMarkdown — 10-tong-hop mục 3): GFM của markdown-it (bảng, khối mã, mã trong dòng, danh sách, gạch
+// ngang), TẮT HTML thô (chữ giữ chỗ `<Mã hồ sơ>` hiện nguyên như Streamlit — 07 D.88), tự nhận URL trần (không nuốt `**` / `)` — 07
+// B.30), không ảnh (không tải gì từ mạng). Liên kết: url cũ của trang (`ra_soat_ocr`, `/so_theo_doi`) → chuyển trang trong ứng dụng;
+// http(s) → mở tab mới; còn lại (javascript:, data:, file:…) bị markdown-it bỏ (validateLink).
+// Chỉ dùng cho NỘI DUNG CỦA ỨNG DỤNG (Hỏi đáp, hướng dẫn, câu do máy chủ dựng). Dữ liệu người dùng / thành viên ghi trên kho hiện bằng
+// {{ }} — không qua đây (07 B.4).
+import MarkdownIt from 'markdown-it'
+
+const md = new MarkdownIt('default', { html: false, linkify: true, typographer: false, breaks: false })
+md.disable(['image'])
+md.linkify.set({ fuzzyLink: false, fuzzyEmail: false })
+
+const NOI_BO = /^\/?[a-z0-9_]+(\/[a-z0-9_]*)*$/
+
+const goc = md.renderer.rules.link_open ?? ((t, i, o, _e, s) => s.renderToken(t, i, o))
+md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+  const t = tokens[idx]
+  const href = String(t.attrGet('href') ?? '')
+  if (NOI_BO.test(href)) {
+    t.attrSet('href', '/' + href.replace(/^\/+/, ''))
+    t.attrSet('data-noi-bo', '1')
+  } else {
+    t.attrSet('target', '_blank')
+    t.attrSet('rel', 'noopener noreferrer')
+  }
+  return goc(tokens, idx, options, env, self)
+}
+
+const gocBang = md.renderer.rules.table_open ?? ((t, i, o, _e, s) => s.renderToken(t, i, o))
+const gocDongBang = md.renderer.rules.table_close ?? ((t, i, o, _e, s) => s.renderToken(t, i, o))
+md.renderer.rules.table_open = (tokens, idx, options, env, self) => '<div class="gtdd-md-bang">' + gocBang(tokens, idx, options, env, self)
+md.renderer.rules.table_close = (tokens, idx, options, env, self) => gocDongBang(tokens, idx, options, env, self) + '</div>'
+
+/** Markdown → HTML đã an toàn (HTML thô trong nguồn đã bị thoát). */
+export function dungMarkdown(nguon: string): string {
+  return md.render(nguon ?? '')
+}

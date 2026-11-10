@@ -148,7 +148,7 @@ ui/
                             #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
                             #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự), kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py
-  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu) — mỗi trang một module tên theo url cũ
+  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp) — mỗi trang một module tên theo url cũ
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit)
 scripts/
   may_chu_giao_dien.py      # chạy giao diện mới: một tiến trình uvicorn, 127.0.0.1, --cong (8502 trong lúc chuyển), --data-root (bản sao tạm), --dev

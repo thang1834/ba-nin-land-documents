@@ -1,0 +1,29 @@
+<script setup lang="ts">
+// Biểu đồ dùng chung (Chart — 10-tong-hop mục 3): UChart của Nuxt UI 4.12 + @tanstack/charts (ghim chính xác), định nghĩa dựng ở
+// bieu-do.ts. Thay Altair / Vega-Lite của Streamlit: cột chồng ngang / dọc, đường + điểm (trục loại hoặc trục ngày); bảng màu xám do máy
+// chủ trả; chú giải dưới (HTML, không nằm trong SVG); tooltip của UChart (tiêu đề = nhóm, mỗi loại một dòng). Không có dữ liệu → không vẽ gì.
+import { computed } from 'vue'
+import { caoBieuDo, dinhNghia, type DuLieuBieuDo, type KieuBieuDo } from './bieu-do'
+
+const props = withDefaults(defineProps<{ kieu: KieuBieuDo; duLieu: DuLieuBieuDo; thoiGian?: boolean; moTa?: string }>(),
+  { thoiGian: false, moTa: '' })
+
+const dn = computed(() => dinhNghia(props.kieu, props.duLieu, props.thoiGian))
+const cao = computed(() => caoBieuDo(props.kieu, props.duLieu))
+</script>
+
+<template>
+  <div v-if="duLieu.dong.length" class="gtdd-bieu-do">
+    <UChart :definition="dn" :height="cao" :aria-label="moTa || duLieu.truc_so || 'Biểu đồ'" />
+    <ul v-if="duLieu.loai.length > 1" class="gtdd-chu-giai" aria-label="Chú giải">
+      <li v-for="(l, i) in duLieu.loai" :key="l"><span class="o" :style="{ background: duLieu.mau[i] }" />{{ l }}</li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.gtdd-bieu-do { width: 100%; }
+.gtdd-chu-giai { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
+.gtdd-chu-giai li { display: inline-flex; align-items: center; gap: 6px; }
+.gtdd-chu-giai .o { width: 10px; height: 10px; border-radius: 2px; border: 1px solid #d4d4d4; }
+</style>
