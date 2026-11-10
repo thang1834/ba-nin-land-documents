@@ -22,7 +22,7 @@ from ocr import toa_do
 import doi_ten_gcn as DT                 # scripts/ trong sys.path qua core.paths
 
 LOI = (OSError, ValueError)
-THU_TU = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'chac': 3, 'chua_doc': 4, 'da_dung': 5}
+THU_TU = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'trung_chuyen': 2, 'chac': 3, 'chua_doc': 4, 'da_dung': 5}
 COT_AN_KHI_DONG_GOI = ['Nguồn mã', 'Máy đọc'] if paths.config.BAN_PHAT_HANH else []
 SO_DONG_TRUC_TIEP = 15                  # bảng chạy trực tiếp lúc đang đọc: chỉ các file vừa xong
 
@@ -188,7 +188,10 @@ chua_tick = sum(1 for d in ke_hoach if d['tinh_trang'] == 'can_kiem' and not d['
 # 3. Đổi tên
 # ==================================================================================================================
 with st.container(key='dt_hanh_dong'):
-    phan = [f'Sẽ đổi tên **{len(se_doi)}** file']
+    so_chuyen = sum(1 for d in se_doi if d['tinh_trang'] == 'trung_chuyen')
+    phan = [f'Sẽ đổi tên **{len(se_doi) - so_chuyen}** file']
+    if so_chuyen:
+        phan.append(f'chuyển **{so_chuyen}** file trùng mã vào thư mục {DT.THU_MUC_TRUNG}')
     if chua_tick:
         phan.append(f'{chua_tick} dòng Cần kiểm chưa tick')
     for k, cau in (('khong_ma', 'chưa có mã'), ('ma_sai', 'mã gõ sai dạng'), ('trung', 'trùng tên mới'), ('da_dung', 'đã đúng tên'),
@@ -214,7 +217,9 @@ with st.container(key='dt_hanh_dong'):
             st.error(f'Chưa đổi tên file nào — không ghi được vào thư mục này: {thong_bao.cau_loi(e)}')
             st.stop()
         xong, loi = [k for k in kq if not k[2]], [k for k in kq if k[2]]
-        st.session_state['dt_kq'] = ([('success', f'Đã đổi tên {len(xong)} file' + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.'))]
+        chuyen = sum(1 for k in xong if k[1].startswith(DT.THU_MUC_TRUNG + '/'))
+        cau = f'Đã đổi tên {len(xong) - chuyen} file' + (f', chuyển {chuyen} file trùng mã vào thư mục {DT.THU_MUC_TRUNG}' if chuyen else '')
+        st.session_state['dt_kq'] = ([('success', cau + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.'))]
                                      if xong else []) + ([('warning', canh_bao + '.')] if canh_bao else []) + \
             [('error', f'Không đổi được {cu} → {moi}: {ly_do}.') for cu, moi, ly_do in loi]
         st.session_state['dt_lan'] = lan + 1                                 # bảng mới: bỏ các ô đã sửa của lần trước

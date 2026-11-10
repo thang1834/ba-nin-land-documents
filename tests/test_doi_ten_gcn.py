@@ -193,7 +193,9 @@ def test_ke_hoach_tien_to_le_sua_tay_trung_va_da_dung(tmp_path, DT, monkeypatch)
     assert (kh['5.pdf']['tinh_trang'], kh['5.pdf']['doi'], kh['5.pdf']['ghi_chu']) == ('can_kiem', False, DT.TEN_LY_DO['nhieu_ung_vien'])
     assert (kh['6.pdf']['tinh_trang'], kh['6.pdf']['ten_moi'], kh['6.pdf']['doi']) == ('khong_ma', '', False)
     assert (kh['CI116226.pdf']['tinh_trang'], kh['CI116226.pdf']['doi']) == ('da_dung', False)
-    assert kh['1.pdf']['tinh_trang'] == kh['8.pdf']['tinh_trang'] == 'trung' and kh['1.pdf']['ghi_chu'] == 'Cùng mã với 8.pdf' and not kh['1.pdf']['doi']
+    # cùng mã, cả hai Chắc: file đứng trước giữ tên, file sau chuyển vào _trung (test_trung_ma_chuyen_vao_thu_muc_trung)
+    assert (kh['1.pdf']['tinh_trang'], kh['1.pdf']['doi'], kh['8.pdf']['tinh_trang'], kh['8.pdf']['ten_moi']) == \
+        ('chac', True, 'trung_chuyen', '_trung/CI116230 (2).pdf')
     assert (kh['9.pdf']['tinh_trang'], kh['9.pdf']['doi']) == ('chua_doc', False)
     assert DT.tien_to_le({'a': 'CI 1', 'b': 'CI 2', 'c': 'CL 3'}) == set()              # lô nhỏ: chưa đủ căn cứ
     # bảng trên trang: gõ lại mã (thường / liền đều được) = Sửa tay và đồng ý đổi; tick dòng cần kiểm; bỏ tick dòng chắc; gõ sai dạng
@@ -265,6 +267,46 @@ def test_loi_ghi_sau_khi_doi_bao_dung_file_da_doi(tmp_path, DT, monkeypatch):
     with pytest.raises(OSError):                                            # không file nào đổi được: lỗi ghi ném nguyên như cũ
         DT.doi_ten(tm, [{'doi': True, 'tinh_trang': next(iter(DT.DOI_DUOC)), 'ten': 'khong_co.pdf', 'ten_moi': 'X1.pdf', 'ma': 'X 1',
                          'nguon': '', 'may_doc': ''}])
+
+
+def test_trung_ma_chuyen_vao_thu_muc_trung(tmp_path, DT, monkeypatch):
+    """Người dùng chốt 10/11/2026: nhiều file cùng mã, file nào cũng chắc → một file giữ tên <Mã>.pdf (file đang mang sẵn tên đó, không
+    thì file đứng trước), các file còn lại chuyển vào _trung/<Mã> (2).pdf…, nhật ký ghi Trùng. Có file Cần kiểm trong nhóm → không tự
+    xử lý (máy có thể đọc sai một file)."""
+    tm, _ = _thu_muc(tmp_path, DT, monkeypatch, {'1.pdf': _muc('CI 116230'), '8.pdf': _muc('CI 116230'), '3.pdf': _muc('CI 116228'),
+                                                 'CI116228.pdf': _muc('CI 116228'), '5.pdf': _muc('CI 116229'),
+                                                 '6.pdf': _muc('CI 116229', True, 'mot_phieu')})
+    kho, _ = DT.doc_thu_muc(tm)
+    pdf_gia(tm / '_trung' / 'CI116230 (2).pdf')                                         # lần trước đã chuyển một bản: không đè, đánh số tiếp
+    kh = {d['ten']: d for d in DT.ke_hoach(tm, kho)}
+    assert (kh['1.pdf']['tinh_trang'], kh['1.pdf']['ten_moi'], kh['1.pdf']['doi']) == ('chac', 'CI116230.pdf', True)
+    assert (kh['8.pdf']['tinh_trang'], kh['8.pdf']['ten_moi'], kh['8.pdf']['doi'], kh['8.pdf']['ghi_chu']) == \
+        ('trung_chuyen', '_trung/CI116230 (3).pdf', True, 'Cùng mã với 1.pdf — chuyển vào _trung')
+    assert (kh['3.pdf']['tinh_trang'], kh['3.pdf']['ten_moi']) == ('trung_chuyen', '_trung/CI116228 (2).pdf')   # file đã mang tên giữ tên
+    assert kh['CI116228.pdf']['tinh_trang'] == 'da_dung'
+    assert [(kh[t]['tinh_trang'], kh[t]['doi']) for t in ('5.pdf', '6.pdf')] == [('trung', False)] * 2
+    # bỏ tick file giữ tên → không tự chuyển file kia; tick lại / Nối -GCN vào tên → đánh số theo tên đó
+    kh = {d['ten']: d for d in DT.ke_hoach(tm, kho, {'1.pdf': {'ma': 'CI 116230', 'doi': False}})}
+    assert [(kh[t]['tinh_trang'], kh[t]['doi']) for t in ('1.pdf', '8.pdf')] == [('trung', False)] * 2
+    assert {d['ten']: d['ten_moi'] for d in DT.ke_hoach(tm, kho, gcn=True)}['8.pdf'] == '_trung/CI116230-GCN (2).pdf'
+    kq, ten_nk = DT.doi_ten(tm, DT.ke_hoach(tm, kho))
+    assert kq == [('1.pdf', 'CI116230.pdf', ''), ('3.pdf', '_trung/CI116228 (2).pdf', ''), ('8.pdf', '_trung/CI116230 (3).pdf', '')]
+    assert sorted(p.name for p in tm.iterdir()) == ['5.pdf', '6.pdf', 'CI116228.pdf', 'CI116230.pdf', '_trung', ten_nk]
+    assert sorted(p.name for p in (tm / '_trung').iterdir()) == ['CI116228 (2).pdf', 'CI116230 (2).pdf', 'CI116230 (3).pdf']
+    nk = {r['Tên cũ']: r for r in DT.doc_nhat_ky(tm)}
+    assert (nk['8.pdf']['Tên mới'], nk['8.pdf']['Kết quả']) == ('_trung/CI116230 (3).pdf', 'Trùng mã với CI116230.pdf — đã chuyển vào _trung')
+    kho = DT.doc_kho_nho(tm)
+    assert '8.pdf' not in kho and '3.pdf' not in kho and 'CI116230.pdf' in kho
+    assert {d['ten']: d['tinh_trang'] for d in DT.ke_hoach(tm, kho)} == {'5.pdf': 'trung', '6.pdf': 'trung', 'CI116228.pdf': 'da_dung',
+                                                                        'CI116230.pdf': 'da_dung'}
+    # dòng Cần kiểm người dùng đã xem ảnh và tick → tính là chắc; file giữ tên đổi hỏng → file trùng để nguyên, ghi lý do
+    kh = DT.ke_hoach(tm, kho, {'6.pdf': {'ma': 'CI 116229', 'doi': True}})
+    assert [(d['ten'], d['tinh_trang']) for d in kh if d['ten'] in ('5.pdf', '6.pdf')] == [('5.pdf', 'chac'), ('6.pdf', 'trung_chuyen')]
+    (tm / '5.pdf').unlink()
+    kq, _ = DT.doi_ten(tm, kh)
+    assert kq == [('5.pdf', 'CI116229.pdf', 'không còn file này trong thư mục'),
+                  ('6.pdf', '_trung/CI116229 (2).pdf', 'chưa có file CI116229.pdf giữ mã này nên chưa chuyển')]
+    assert (tm / '6.pdf').is_file()
 
 
 def test_thu_muc_khong_ghi_duoc_thi_khong_doi_va_nhat_ky_cu_hong_bo_qua(tmp_path, DT, monkeypatch):
