@@ -168,6 +168,19 @@ def test_app_thanh_ben_thu_gon_con_bieu_tuong(dia_ban_tam, monkeypatch):
     assert any('stNavSectionHeader' in c and 'display: none' in c for c in css)     # tiêu đề mục luồng ẩn khi thu gọn
     # nút » mở thanh bên đặt vào dải thu gọn; header trong suốt, không che hàng đầu trang (03/11/2026)
     assert any('stExpandSidebarButton' in c and 'position: fixed' in c and 'stHeader' in c for c in css)
+    # hai nút mở / thu thanh bên vẽ biểu tượng thanh bên bằng CSS thay mũi tên kép » « (10/11/2026): ẩn chữ ligature, khung + vạch dọc ::after
+    assert any(re.search(r'stExpandSidebarButton"\], \[data-testid="stSidebarCollapseButton"\]\) \[data-testid="stIconMaterial"\] \{ font-size: 0;', c)
+               and 'stIconMaterial"]::after { content: "";' in c for c in css)
+    # thanh bên mở gọn để không phải cuộn (10/11/2026): mục trang đệm 3 px, vùng Địa bàn đệm 8 / 12 px thay 24 / 96 px — chỉ khi mở
+    assert any('section[data-testid="stSidebar"]:not([data-collapsed="true"]) [data-testid="stSidebarUserContent"] { padding: 8px 0 12px; }' in c
+               and ':not([data-collapsed="true"]) [data-testid="stSidebarNavLink"] { padding: 3px 10px; }' in c for c in css)
+    # toast kiểu sonner (10/11/2026): thẻ trắng viền mảnh rộng 356 px, chữ đen — không còn nền tối #2f2f2f
+    assert any('[data-testid="stToast"] { background: #fff; color: #0d0d0d; border: 1px solid #ececec;' in c and 'width: 356px' in c for c in css)
+    assert not any('#2f2f2f' in c for c in css)
+    # biểu tượng, chữ và nút × của toast thẳng tâm: bỏ lề âm của khối chữ, bỏ lề ô biểu tượng, canh giữa hàng nội dung và nút ×
+    assert any('[data-testid="stToast"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }' in c
+               and '[data-testid="stToast"] span:has(> [data-testid="stToastDynamicIcon"]) { margin: 0; }' in c
+               and '[data-testid="stToast"] > div:first-child { align-items: center; }' in c and 'align-self: center; margin: 0; }' in c for c in css)
     # DOMPurify của frontend gỡ cả thẻ <style> khi nội dung (kể cả chú thích) có '<' liền chữ / '/' / '!' — rà soát T6-101
     assert not [s for c in css for s in re.findall(r'<style[^>]*>(.*?)</style>', c, flags=re.S) if re.search(r'<[/\w!]', s)]
     # luôn thu gọn khi tải trang dù trình duyệt nhớ lần mở trước (04/11/2026): script ghi đè stSidebarCollapsed-… và bấm « nếu đang mở
