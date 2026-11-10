@@ -1,0 +1,67 @@
+"""
+Máy chủ giao diện mới (FastAPI + SPA Vue ở ui/web/dist) — đang chuyển từ Streamlit, xem docs/chuyen-giao-dien/.
+
+Một tiến trình uvicorn, một worker, chỉ nghe 127.0.0.1, không --reload (trạng thái chạy việc, địa bàn đang làm là biến của một tiến
+trình). Trước khi nhận yêu cầu: từ chối khi GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình, khi đã có máy chủ giao diện khác trên cùng
+data/, khi Streamlit cũ đang chạy mà data/ là data/ thật của một bản mã, khi chưa dựng ui/web/dist.
+
+Cách chạy (thử trong lúc chuyển — cổng 8502, dữ liệu là BẢN SAO tạm, không phải data/ thật):
+  python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\\GTDD_THU\\goc
+  (--data-root: thư mục CHỨA data/, như biến GTDD_DATA_ROOT; bỏ trống = thư mục dự án)
+Dựng bản web trước: cd ui\\web ; npm ci ; npm run build
+"""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+GOC = Path(__file__).resolve().parent.parent
+
+
+def tham_so(argv=None):
+    p = argparse.ArgumentParser(description='Máy chủ giao diện mới (FastAPI + Vue) — một tiến trình, chỉ 127.0.0.1')
+    p.add_argument('--cong', type=int, default=8502, help='Cổng nghe (mặc định 8502 trong lúc chuyển; Streamlit vẫn ở 8501)')
+    p.add_argument('--data-root', default=None, metavar='THU_MUC',
+                   help='Thư mục chứa data/ (như biến GTDD_DATA_ROOT) — trỏ BẢN SAO tạm khi thử; bỏ trống = thư mục dự án')
+    p.add_argument('--dev', action='store_true',
+                   help='Nhận thêm yêu cầu từ máy chủ dev của Vite (http://127.0.0.1:5173) — chỉ dùng khi sửa giao diện')
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    a = tham_so(argv)
+    if a.data_root:
+        os.environ['GTDD_DATA_ROOT'] = str(Path(a.data_root).resolve())    # trước khi import config (DATA_ROOT tính lúc import)
+    sys.path.insert(0, str(GOC / 'ui'))
+    from core import paths  # noqa: F401  (đưa scripts/ vào sys.path, nạp config)
+    import config
+    from api import khoi_dong
+    from api.ung_dung import WEB_DIST, tao_ung_dung
+
+    loi = khoi_dong.kiem_bien_moi_truong() + khoi_dong.kiem_mot_tien_trinh() + khoi_dong.kiem_web(WEB_DIST)
+    loi += khoi_dong.kiem_streamlit(config.DATA_ROOT)
+    khoa = khoi_dong.KhoaMotBan(config.DATA_ROOT)
+    if not loi:
+        loi += khoa.giu()
+    if loi:
+        for c in loi:
+            print(f'✗ {c}', file=sys.stderr)
+        raise SystemExit(2)
+    db = config.chon_dia_ban(config.DATA_ROOT)
+    if db:
+        config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)
+    import uvicorn
+    nguon = ('http://127.0.0.1:5173', 'http://localhost:5173') if a.dev else ()
+    app = tao_ung_dung(cong=a.cong, nguon_them=nguon)
+    print(f'Giao diện mới: http://127.0.0.1:{a.cong}/  (dữ liệu: {config.DATA_ROOT / "data"})')
+    cfg = uvicorn.Config(app, host='127.0.0.1', port=a.cong, workers=1, reload=False, http='h11', ws='none', loop='asyncio',
+                         lifespan='on', access_log=False, log_level='warning', timeout_graceful_shutdown=3, use_colors=False)
+    try:
+        uvicorn.Server(cfg).run()
+    finally:
+        khoa.nha()
+
+
+if __name__ == '__main__':
+    main()
