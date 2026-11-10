@@ -177,7 +177,7 @@ if _code_doi:
 ICON = {'excel': ':material/table_chart:', 'so_theo_doi': ':material/menu_book:', 'ban_do': ':material/map:',
         'bao_cao_ngay': ':material/bar_chart:', 'ocr': ':material/document_scanner:', 'ra_soat': ':material/fact_check:',
         'quan_tri': ':material/admin_panel_settings:', 'hoi_dap': ':material/help:', 'tien_do': ':material/monitoring:',
-        'tiep_nhan': ':material/photo_camera:'}
+        'tiep_nhan': ':material/photo_camera:', 'doi_ten': ':material/drive_file_rename_outline:'}
 
 # Thanh bên gom trang theo luồng (dict = mục có tiêu đề; mục khóa '' không vẽ tiêu đề nhưng bị Streamlit xếp lên ĐẦU, nên Hỏi đáp
 # đặt dưới mục "Tài liệu" để đứng cuối); expanded=True để không gập thành "View more".
@@ -192,6 +192,7 @@ pages = {
     ],
     'Luồng hồ sơ quét (OCR)': [
         st.Page('views/10_tiep_nhan.py', title='Tiếp nhận hồ sơ', icon=ICON['tiep_nhan']),   # điện thoại chụp → máy chủ LAN (09/11/2026)
+        st.Page('views/11_doi_ten_gcn.py', title='Đổi tên theo mã GCN', icon=ICON['doi_ten']),   # thí điểm 10/11/2026
         st.Page('views/2_luong_ocr.py', title='Chạy bước OCR', icon=ICON['ocr']),
         st.Page('views/3_ra_soat_ocr.py', title='Rà soát OCR', icon=ICON['ra_soat']),
     ],
