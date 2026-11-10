@@ -14,20 +14,37 @@ from api.viec import JobService
 from api.viec_noi_bo import LocalTaskService
 
 
+def giu(ben, ten, obj):
+    """Dựng lại app khi code đổi (api/vo_nap_lai): `obj` mới — lớp của mã vừa nạp — dùng CHUNG trạng thái (__dict__) với dịch vụ cùng
+    tên của lần dựng trước, nên việc đang chạy, hàng việc nền, khóa đang giữ không mất và yêu cầu còn chạy trên app cũ thấy cùng trạng
+    thái. Thuộc tính mới mà bản cũ chưa có thì lấy của obj mới. → obj."""
+    cu = ben.get(ten)
+    if cu is None:
+        ben[ten] = obj.__dict__
+    else:
+        for k, v in obj.__dict__.items():
+            cu.setdefault(k, v)
+        obj.__dict__ = cu
+    return obj
+
+
 class DichVu:
-    def __init__(self, root, root_mau, runner, web_dist, cong=None):
+    def __init__(self, root, root_mau, runner, web_dist, cong=None, ben=None, ma_nap=''):
+        ben = {} if ben is None else ben
         self.root = Path(root)
         self.root_mau = Path(root_mau)
         self.web_dist = Path(web_dist)
         self.cong = cong
-        self.cau_hinh = ConfigStore(root, root_mau)
-        self.kho = KhoFacade()
-        self.viec = JobService(runner, self.root)
-        self.khoa_nc = KhoaDocGhi()
-        self.khoa = KhoaTheoTen()
+        self.ma_nap = ma_nap              # '' hoặc dấu lần nạp lại code (vỏ api/vo_nap_lai) — SPA hiện "Đã cập nhật giao diện bản mới"
+        # dịch vụ có trạng thái sống qua lần nạp lại code (giu); NguCanh (chỉ giữ dv) và nhớ đệm dựng mới — nạp lại = xóa nhớ đệm
+        self.cau_hinh = giu(ben, 'cau_hinh', ConfigStore(root, root_mau))
+        self.kho = giu(ben, 'kho', KhoFacade())
+        self.viec = giu(ben, 'viec', JobService(runner, self.root))
+        self.khoa_nc = giu(ben, 'khoa_nc', KhoaDocGhi())
+        self.khoa = giu(ben, 'khoa', KhoaTheoTen())
         self.ngu_canh = NguCanh(self)
-        self.noi_bo = LocalTaskService()      # việc nền trong tiến trình có Dừng (hàng đợi OCR Tiếp nhận, đọc mã Đổi tên)
-        self.tiep_nhan = TiepNhanBridge(self.root)    # gọi hộ máy chủ tiếp nhận (cổng GTDD_MAY_CHU_CONG / MAY_CHU_CONG)
+        self.noi_bo = giu(ben, 'noi_bo', LocalTaskService())      # việc nền trong tiến trình có Dừng (hàng đợi OCR Tiếp nhận, đọc mã)
+        self.tiep_nhan = giu(ben, 'tiep_nhan', TiepNhanBridge(self.root))    # gọi hộ máy chủ tiếp nhận (GTDD_MAY_CHU_CONG / MAY_CHU_CONG)
         self._ma_ban = (None, '')
         self.nho = {}                     # nhớ đệm nhỏ của trang: khóa luôn gồm gốc dữ liệu (không rò số giữa hai cây — 07 test T8-210)
 

@@ -69,7 +69,7 @@ class JobService:
         self._viec = {}                   # started_at của runner → {'loai', 'du_lieu', 'ket_qua_duong_dan', 'dung'}
         self._moc_dung = {}               # loai → hàm(job_service, viec) -> None (tự dừng) — ném LoiApi để từ chối
         with runner._lock:
-            if not isinstance(runner._lines, _DemDong):
+            if not hasattr(runner._lines, 'tong'):      # đã bọc (cả bởi _DemDong của bản mã trước lần nạp lại): giữ bộ đếm
                 runner._lines = _DemDong(runner._lines, maxlen=runner._lines.maxlen)
 
     # ---- đăng ký của trang

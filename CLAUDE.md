@@ -10,7 +10,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó trong tài liệu; đừng để tài liệu tả thứ không còn.
 
 ## Giao diện đang chạy
-- Sửa `ui/core/*.py`, `ui/views/*.py`, `ui/app.py`, `scripts/**` → người dùng chỉ cần F5 (app.py gọi `core/nap_lai`: gỡ module đổi, xóa cache bytecode trang). Sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `ui/core/so_nen.py`, `scripts/kho/loi.py` (giữ một bản suốt tiến trình, `nap_lai.BO_QUA`) hay `.streamlit/config.toml` thì phải khởi động lại `chay_giao_dien.bat` — nói rõ trong câu trả lời.
+- Sửa `ui/core/*.py`, `ui/views/*.py`, `ui/app.py`, `scripts/**` → người dùng chỉ cần F5 (app.py gọi `core/nap_lai`: gỡ module đổi, xóa cache bytecode trang). Sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `ui/core/so_nen.py`, `scripts/quy_chu.py`, `scripts/kho/loi.py`, `ui/api/vo_nap_lai.py` (giữ một bản suốt tiến trình, `nap_lai.BO_QUA`) hay `.streamlit/config.toml` thì phải khởi động lại `chay_giao_dien.bat` — nói rõ trong câu trả lời.
 
 ## Kiểm tra
 - Chạy `python -X utf8 -m pytest tests/ -q` sau khi sửa; thêm/sửa test đi kèm thay đổi.

@@ -22,6 +22,8 @@ export interface KhoiDong {
   che_do_kho: 'local' | 'drive'
   trang: Trang[]
   thu_muc_data: string
+  /** Dấu lần nạp lại code của máy chủ ('' = chưa nạp lại) — api/nap-lai.ts. */
+  nap_lai: string
 }
 
 export interface NguCanh {

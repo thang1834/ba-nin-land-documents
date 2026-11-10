@@ -142,7 +142,7 @@ ui/
   core/ra_soat.py           # trang Rà soát: chỉ số dòng theo _id, dòng kế, thay đổi, nhãn 🔴🟢🟡, khóa widget theo mốc nạp form (rs_nap)
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
   core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
-  core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
+  core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện; BO_QUA = module giữ một bản suốt tiến trình
   api/                      # GIAO DIỆN MỚI đang chuyển (FastAPI + Vue, docs/chuyen-giao-dien/quy-uoc.md; Streamlit vẫn là giao diện dùng hằng ngày):
                             #   ung_dung.py (tao_ung_dung — root phải là config.DATA_ROOT, router tự phát hiện, phục vụ ui/web/dist), ranh_gioi.py (ASGI thuần: Host, X-GTDD / Origin,
                             #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
@@ -152,7 +152,8 @@ ui/
                             #   viec_noi_bo.py (LocalTaskService: việc nền trong tiến trình có Dừng), cau_tiep_nhan.py (TiepNhanBridge: gọi hộ máy chủ tiếp nhận, ghi thẳng chỉ khi nó tắt hẳn)
                             #   tai_len.py (UploadService: multipart tep + duong_dan, ≤ 1 GB / 400 file mỗi yêu cầu, lọc đuôi, kho ≥ 95 % → 507), chay_buoc.py (phần chung
                             #   hai trang Chạy bước: dựng tham số cho commands.build_argv, kiểm lệnh, chạy, kết quả việc gần nhất, mở thư mục / tải về), anh_ho_so.py
-                            #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao)
+                            #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao), vo_nap_lai.py (vỏ ASGI
+                            #   giữ một bản: tải trang (F5) mà .py đổi → dựng lại app, dịch vụ app mới dùng chung trạng thái app cũ qua dich_vu.giu; lỗi thì giữ app cũ)
   api/routers/              #   mỗi trang một module tên theo url cũ: he_thong.py  ngu_canh.py  viec.py  kho.py  vo.py (hộp thoại thanh bên: Thêm địa bàn, Mã xã, Đã làm,
                             #   Danh sách thôn; nhắc Đọc bản đồ xong)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
                             #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
