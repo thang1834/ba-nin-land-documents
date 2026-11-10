@@ -1,0 +1,122 @@
+<script setup lang="ts">
+// Bảng lớn sửa được (EditableGrid — 10-tong-hop mục 2; thay st.data_editor của trang Sổ theo dõi). UTable cuộn ảo (chỉ vẽ các dòng
+// đang thấy — 500 dòng × 30 cột vẫn nhẹ), sửa theo KHÓA dòng (không theo vị trí), ô sửa bằng phần tử gốc <input> / <select> (nhận giá trị
+// khi rời ô hoặc Enter), ô đã sửa chưa lưu tô nền và phủ lên giá trị sổ, cột khóa chỉ đọc, cột ghim trái, ẩn / hiện cột (menu ⫼, nhớ
+// theo trình duyệt ở khóa `nhoCot`). Đệm do trang giữ (dem-sua.ts): bảng chỉ phát `sua(khoa, cot, moi, dong)`.
+// Ô thêm của trang (Mở hồ sơ…): cột `rieng: true` + slot `#o-<khóa cột>`.
+import { computed, ref, watch } from 'vue'
+import type { TableColumn } from '@nuxt/ui'
+import { bieuTuong } from '../../bieu-tuong'
+import { daSua, giaTriO, type DemSua } from './dem-sua'
+
+export interface CotSua {
+  khoa: string
+  nhan: string
+  sua?: boolean                 // sửa được
+  luaChon?: string[] | null     // ô chọn (cho để trống)
+  anSan?: boolean               // ẩn sẵn, bật lại ở menu cột
+  ghim?: boolean                // ghim trái
+  rieng?: boolean               // ô do trang vẽ (slot #o-<khoa>)
+  rong?: number
+  goiY?: string                 // tooltip tiêu đề cột
+}
+
+type Dong = Record<string, unknown>
+
+const props = withDefaults(defineProps<{
+  cot: CotSua[]; dong: Dong[]; khoaDong: string; dem: DemSua; cao?: string; nhoCot?: string; trong?: string; dangTai?: boolean
+  oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
+}>(), { cao: 'max(320px, calc(100vh - 260px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>() })
+const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong] }>()
+
+function docNho(): Record<string, boolean> | null {
+  if (!props.nhoCot) return null
+  try {
+    const s = localStorage.getItem(props.nhoCot)
+    return s ? JSON.parse(s) as Record<string, boolean> : null
+  } catch {
+    return null
+  }
+}
+
+const hienCot = ref<Record<string, boolean>>(docNho() ?? Object.fromEntries(props.cot.filter(c => c.anSan).map(c => [c.khoa, false])))
+watch(hienCot, v => {
+  if (!props.nhoCot) return
+  try { localStorage.setItem(props.nhoCot, JSON.stringify(v)) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
+}, { deep: true })
+
+const ghim = computed(() => ({ left: props.cot.filter(c => c.ghim).map(c => c.khoa), right: [] as string[] }))
+
+function khoaCua(d: Dong, i: number) {
+  const k = d[props.khoaDong]
+  return k === null || k === undefined ? `__${i}` : String(k)
+}
+
+const cotBang = computed<TableColumn<Dong>[]>(() => props.cot.map(c => ({
+  id: c.khoa,
+  accessorFn: (d: Dong) => d[c.khoa],
+  header: c.nhan,
+  size: c.rong,
+  meta: { class: { td: c.sua ? 'gtdd-o-sua-td' : '' } },
+})))
+
+const menuCot = computed(() => [props.cot.filter(c => !c.rieng).map(c => ({
+  label: c.nhan, type: 'checkbox' as const, checked: hienCot.value[c.khoa] !== false,
+  onUpdateChecked: (v: boolean) => { hienCot.value = { ...hienCot.value, [c.khoa]: v } },
+  onSelect: (e: Event) => e.preventDefault(),
+}))])
+
+function datGiaTri(d: Dong, cot: string, e: Event) {
+  emit('sua', String(d[props.khoaDong] ?? ''), cot, (e.target as HTMLInputElement | HTMLSelectElement).value, d)
+}
+
+const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c])))
+</script>
+
+<template>
+  <div class="gtdd-luoi flex flex-col gap-1">
+    <div class="flex justify-end">
+      <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
+        <UTooltip text="Ẩn / hiện cột (chỉ ẩn trên trang, file vẫn đủ cột)">
+          <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
+        </UTooltip>
+      </UDropdownMenu>
+    </div>
+    <UTable :data="dong" :columns="cotBang" :get-row-id="khoaCua" :virtualize="{ estimateSize: 34, overscan: 8 }" sticky="header"
+            :watch-options="{ deep: false }" v-model:column-visibility="hienCot" :column-pinning="ghim" :loading="dangTai"
+            :empty="trong" class="gtdd-luoi__khung" :style="{ height: cao }"
+            :ui="{ th: 'py-1.5 px-2 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'p-0 text-sm whitespace-nowrap' }">
+      <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
+        <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
+        <span v-else>{{ c.nhan }}</span>
+      </template>
+      <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
+        <slot v-if="c.rieng" :name="`o-${c.khoa}`" :dong="row.original" />
+        <template v-else-if="theoKhoa[c.khoa]?.sua">
+          <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
+                                                    'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
+                  :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
+                  @change="datGiaTri(row.original, c.khoa, $event)">
+            <option value="" />
+            <option v-for="x in c.luaChon" :key="x" :value="x">{{ x }}</option>
+          </select>
+          <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
+                                           'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
+                 :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
+                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+        </template>
+        <span v-else class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
+      </template>
+    </UTable>
+  </div>
+</template>
+
+<style scoped>
+.gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-o { display: block; width: 100%; min-width: 7rem; height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
+  font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
+.gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
+.gtdd-o--khoa { color: #4b5563; }
+.gtdd-o--da-sua { background: #fef3c7; }
+.gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }
+</style>

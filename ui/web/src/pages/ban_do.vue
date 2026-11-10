@@ -1,0 +1,220 @@
+<script setup lang="ts">
+// Trang Bản đồ (06-ban-do.md) — máy chủ: ui/api/routers/ban_do.py (xem, quy chủ), ban_do_quan_ly.py (bộ, .dgn, đọc). Hai tab Bản đồ /
+// Quản lý bản đồ; trước khi chia tab: cổng, bố cục phẳng (chỉ cảnh báo + Chuyển), chưa có bộ / chưa có tờ (chỉ khối quản lý).
+// Tab Bản đồ: hai cột 7 : 3 cao 560 px — trái MapView (Leaflet), phải ô Tờ + So với bộ, thẻ Cần quy chủ, thẻ thửa (cột tự cuộn; toàn màn
+// hình thì ghim 30vw bên phải). Đổi tờ / bộ chính / địa bàn → bỏ thửa đang chọn; đổi địa bàn còn bỏ cả tờ, tìm, Cần quy chủ (D.51).
+import { computed, nextTick, ref, watch } from 'vue'
+import { api, LoiApi } from '../api/client'
+import { useHanhDong } from '../api/hanh-dong'
+import { thongBao } from '../api/thong-bao'
+import { trangThai } from '../api/trang-thai'
+import { useViec } from '../api/viec'
+import { bieuTuong } from '../bieu-tuong'
+import QuanLyBanDo, { type TongQuan } from '../components/ban_do/QuanLyBanDo.vue'
+import TheCanQuyChu, { type CanQuyChu } from '../components/ban_do/TheCanQuyChu.vue'
+import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
+import HopThongBao from '../components/chung/HopThongBao.vue'
+import MapView from '../components/chung/MapView.vue'
+import TheThua from '../components/chung/TheThua.vue'
+import type { DuLieuTo, ThuocTinh } from '../components/chung/ban-do/ban-do-leaflet'
+
+const KHONG = '__khong__'
+const NHO = 'gtdd_ban_do_trang'          // tờ / bộ so sánh đang xem, nhớ trong phiên trình duyệt theo địa bàn
+
+const cong = ref<LoiApi | null>(null)
+const tq = ref<TongQuan | null>(null)
+const tab = ref('ban_do')
+const to = ref('')
+const boPhu = ref(KHONG)
+const duLieu = ref<DuLieuTo | null>(null)
+const loiTo = ref<string[]>([])
+const loiDung = ref('')                  // lỗi đọc nhật ký quy chủ / bảng cập nhật: tab Bản đồ dừng ở khung đỏ (D.46)
+const chon = ref<ThuocTinh | null>(null)
+const phuRieng = ref<ThuocTinh | null>(null)
+const qc = ref<CanQuyChu | null>(null)
+const full = ref(false)
+const cotHien = ref(false)
+const ban = ref<InstanceType<typeof MapView> | null>(null)
+const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
+let choMo: { to: string; ma: string } | null = null
+let daChonPhu = false
+
+const dsBo = computed(() => tq.value?.bo?.ds ?? [])
+const chinh = computed(() => tq.value?.bo?.chinh ?? null)
+const dsTo = computed(() => tq.value?.to ?? [])
+const tenBo = (ma: string | null) => dsBo.value.find(b => b.ma === ma)?.ten ?? (ma ?? '')
+const phuList = computed(() => dsBo.value.filter(b => b.ma !== chinh.value))
+const lcTo = computed(() => dsTo.value.map(t => ({ value: t.to, label: t.nhan })))
+const lcPhu = computed(() => [{ value: KHONG, label: 'Không so sánh' }, ...phuList.value.map(b => ({ value: b.ma, label: b.ten }))])
+const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length > 0 && dsTo.value.length > 0)
+
+function docNho(): { to?: string; bo_phu?: string } {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
+    return d && d.dia_ban === trangThai.nguCanh?.dia_ban ? d : {}
+  } catch { return {} }
+}
+function ghiNho() {
+  try { sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: trangThai.nguCanh?.dia_ban, to: to.value, bo_phu: boPhu.value })) } catch { /* bỏ qua */ }
+}
+
+async function napTongQuan() {
+  try {
+    tq.value = await api.get<TongQuan>('/api/ban-do/tong-quan')
+    cong.value = null
+  } catch (e) {
+    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') cong.value = e     // cổng (laCong), hoặc lỗi đọc: hộp thay thân trang
+    tq.value = null
+    return
+  }
+  const nho = docNho()
+  const cacTo = dsTo.value.map(t => t.to)
+  if (!cacTo.includes(to.value)) to.value = nho.to && cacTo.includes(nho.to) ? nho.to : (cacTo[0] ?? '')
+  const cacPhu = [KHONG, ...phuList.value.map(b => b.ma)]
+  if (!daChonPhu || !cacPhu.includes(boPhu.value)) {          // mặc định bộ phụ đầu; lựa chọn nhớ khi rời trang rồi quay lại (D.58)
+    boPhu.value = !daChonPhu && nho.bo_phu && cacPhu.includes(nho.bo_phu) ? nho.bo_phu : (phuList.value[0]?.ma ?? KHONG)
+    daChonPhu = true
+  }
+}
+
+let lanTo = 0
+async function napTo() {
+  if (!coTab.value || !to.value) { duLieu.value = null; return }
+  const lan = ++lanTo
+  try {
+    const d = await api.get<Omit<DuLieuTo, 'ds_to'>>('/api/ban-do/to', { so_to: to.value, bo_phu: boPhu.value === KHONG ? '' : boPhu.value })
+    if (lan !== lanTo) return
+    duLieu.value = { ...d, ds_to: dsTo.value.map(t => t.to) }
+    loiTo.value = (d as unknown as { loi: string[] }).loi ?? []
+    loiDung.value = ''
+    apDungChoMo()
+  } catch (e) {
+    if (lan !== lanTo) return
+    loiDung.value = e instanceof LoiApi && e.ma !== 'ngu_canh_doi' ? e.loi : loiDung.value
+  }
+}
+
+async function napQc() {
+  if (!tq.value?.co_buoc_1 || !coTab.value) { qc.value = null; return }
+  try { qc.value = await api.get<CanQuyChu>('/api/ban-do/can-quy-chu') } catch { qc.value = null }
+}
+
+async function napLai() {
+  await napTongQuan()
+  await Promise.all([napTo(), napQc()])
+}
+
+// đổi địa bàn / thôn: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là thửa khác)
+watch(() => trangThai.lanDoiNguCanh, () => {
+  to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false
+  void napLai()
+}, { immediate: true })
+watch([to, boPhu], () => { chon.value = null; phuRieng.value = null; ghiNho(); void napTo() })
+watch(chinh, () => { chon.value = null; phuRieng.value = null })
+useViec(tt => { if (tt.nhan === 'Đọc bản đồ') void napLai() })
+
+// ---- chọn thửa trên bản đồ: thửa bộ phụ đã ghép → thẻ của thửa bộ chính tương ứng; chưa ghép → thẻ "chỉ có ở bộ phụ" (D.75)
+function chuan(v: unknown) { return v === null || v === undefined || v === '' ? null : String(v) }
+function onChonThua(p: ThuocTinh, bo: 'chinh' | 'phu') {
+  if (bo === 'chinh') { chon.value = p; phuRieng.value = null; return }
+  const du = p.doi_ung
+  const f = du ? duLieu.value?.chinh.features.find(x => x.properties.doi_ung && chuan(x.properties.doi_ung.so_thua) === chuan(p.so_thua)
+    && chuan(x.properties.so_thua) === chuan(du.so_thua)) : null
+  if (f) { chon.value = f.properties; phuRieng.value = null } else { chon.value = null; phuRieng.value = p }
+}
+function onDoiTo(t: string) { if (dsTo.value.some(x => x.to === t)) to.value = t }
+function onFull(f: boolean, c: boolean) { full.value = f; cotHien.value = c }
+
+// ---- Cần quy chủ → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác trên bản đồ — D.50)
+function moThua(t: string, ma: string) {
+  choMo = { to: t, ma }
+  if (to.value !== t) to.value = t
+  else apDungChoMo()
+}
+function apDungChoMo() {
+  const c = choMo
+  if (!c || !duLieu.value || String(duLieu.value.to) !== c.to) return
+  choMo = null
+  const f = duLieu.value.chinh.features.find(x => x.properties.ma_to_thua === c.ma)
+  if (!f) { theQc.value?.baoKhongCo(c.ma, c.to); return }
+  void nextTick(() => {
+    chon.value = f.properties
+    phuRieng.value = null
+    ban.value?.timKhiMo(c.to, c.ma.split('_')[1] ?? '')
+  })
+}
+
+// ---- quy chủ vừa lưu: vá thửa trên bản đồ (nét đứt "đã cập nhật", tên chủ) + thẻ, làm mới Cần quy chủ (còn / tổng, "đã quy chủ")
+function onDaLuu(ma: string, p: ThuocTinh) {
+  ban.value?.vaThua(ma, p)
+  if (chon.value?.ma_to_thua === ma) chon.value = { ...chon.value, ...p, doi_ung: chon.value.doi_ung, khac: chon.value.khac }
+  void napQc()
+}
+
+const chuyen = useHanhDong(async () => {
+  const kq = await api.post<{ cau: string }>('/api/ban-do/chuyen-bo-phang')
+  thongBao(kq.cau, 'success')
+  await napLai()
+})
+const TAB = [{ label: 'Bản đồ', value: 'ban_do', icon: bieuTuong('map') }, { label: 'Quản lý bản đồ', value: 'quan_ly', icon: bieuTuong('folder_open') }]
+watch(tab, t => { if (t === 'quan_ly') ban.value?.thoatFull() })
+const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ nào trên kho. Tải file .dgn lên ở trên (đọc cần MicroStation trên máy này).'
+  : `Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào ${tq.value?.thu_muc_dgn_chinh ?? ''} rồi bấm "Đọc … file cần đọc" ở khối trên.`))
+</script>
+
+<template>
+  <div class="flex flex-col gap-3">
+    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <template v-else-if="tq">
+      <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
+      <!-- bố cục phẳng: chỉ cảnh báo + nút chuyển (D.44) -->
+      <template v-if="tq.phang">
+        <HopThongBao muc="warning" :cau="`Dữ liệu bản đồ đang nằm phẳng (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Từ nay bản đồ chia theo **bộ** (trước / sau quy hoạch…) để chồng lớp so sánh. Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot; (${tq.phang.thu_muc}) — đổi chỗ file, không chép, vài giây.`" />
+        <div><UButton :label="`Chuyển vào bộ &quot;${tq.phang.ten_bo}&quot;`" color="primary" :loading="chuyen.dang.value" @click="chuyen.chay()" /></div>
+      </template>
+      <!-- chưa có bộ / chưa có tờ: chỉ khối quản lý, không chia tab (D.45) -->
+      <template v-else-if="!coTab">
+        <QuanLyBanDo :tq="tq" @doi="napLai" />
+        <HopThongBao v-if="dsBo.length" muc="warning" :cau="cauChuaCoTo" />
+      </template>
+      <template v-else>
+        <UTabs v-model="tab" :items="TAB" :content="false" variant="link" />
+        <div v-show="tab === 'ban_do'" class="flex flex-col gap-2">
+          <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — tiến độ và nút dừng ở tab **Quản lý bản đồ**." />
+          <div class="grid grid-cols-10 gap-3">
+            <div class="col-span-7 flex flex-col gap-2">
+              <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
+              <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
+            </div>
+            <div class="bdk-cot-phai col-span-3 flex flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
+              <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
+                       title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
+              <div class="grid gap-2" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
+                <UFormField label="Tờ bản đồ" :class="phuList.length ? 'col-span-3' : ''">
+                  <USelect v-model="to" :items="lcTo" class="w-full" />
+                </UFormField>
+                <UFormField v-if="phuList.length" label="So với bộ" class="col-span-2">
+                  <USelect v-model="boPhu" :items="lcPhu" class="w-full" />
+                </UFormField>
+                <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
+              </div>
+              <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
+              <div class="the-vien">
+                <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" @da-luu="onDaLuu" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-show="tab === 'quan_ly'">
+          <QuanLyBanDo :tq="tq" @doi="napLai" />
+        </div>
+      </template>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+:deep(.the-vien) { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 12px 14px; }
+.bdk-dong { position: absolute; top: 6px; right: 10px; z-index: 1; }
+</style>
