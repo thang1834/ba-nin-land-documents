@@ -297,6 +297,11 @@ def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
     # đọc xong vẫn còn dòng cấu hình máy + thanh trượt (người dùng 10/11/2026: thư mục đã đọc hết không thấy khối này, tưởng chưa làm),
     # và nút Đọc lại từ đầu để thử số luồng khác trên thư mục đã đọc
     assert len([c for c in at.caption if c.value.startswith('Máy này: ')]) == 1 and at.slider(key='dt_song_song').value == 3
+    # máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml) → dòng cấu hình máy ghi rõ đọc bằng card màn hình
+    monkeypatch.setattr(m.DT.toa_do, 'loai_gpu', lambda: 'DirectML')
+    _run(at)
+    assert ('16 luồng CPU · RAM 32 GB (đang trống 20,5 GB) · đọc mã bằng **card màn hình (GPU, DirectML)**, CPU nhẹ. Gợi ý'
+            in next(c.value for c in at.caption if c.value.startswith('Máy này: ')))
     assert not [b for b in at.button if b.key == 'dt_doc']
     at.button(key='dt_doc_lai').click()
     _run(at)
