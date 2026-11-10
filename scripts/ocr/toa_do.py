@@ -54,6 +54,7 @@ DIEM_TOI_THIEU = 0.5                 # RapidOCR text_score: dòng dưới mức 
 CANH_ANH = 1400                      # cạnh dài ảnh trang đưa vào RapidOCR: đo 08/11/2026 trên GCN thật 2000 px 4,1 s/trang → 1400 px 2,4 s, vẫn khớp đủ ô
 
 _engine = None
+_engine_luong = None                # số luồng onnxruntime của _engine (None = mặc định onnxruntime tự chọn)
 _khoa = threading.RLock()            # khung_dong giữ khóa rồi gọi _lay_engine (cùng luồng) → phải là RLock
 
 
@@ -69,15 +70,16 @@ def co_rapidocr():
 
 def _lay_engine(luong=None):
     """Một RapidOCR cho cả tiến trình (khởi tạo ~1 s, model ~32 MB nạp một lần); luong: số luồng onnxruntime (None = mặc định tự chọn;
-    1 khi chạy nhiều hồ sơ song song để không tranh CPU)."""
-    global _engine
+    1 khi chạy nhiều hồ sơ song song để không tranh CPU). Đã có engine mà luong được chỉ rõ khác số luồng của engine đó → dựng lại
+    (trang Đổi tên theo mã GCN đọc lần lượt 1 luồng trong tiến trình giao diện, nơi trang khác có thể đã dựng engine mặc định)."""
+    global _engine, _engine_luong
     with _khoa:
-        if _engine is None:
+        if _engine is None or (luong and int(luong) != _engine_luong):
             from rapidocr import RapidOCR
             params = {'Global.log_level': 'error'}
             if luong:
                 params['EngineConfig.onnxruntime.intra_op_num_threads'] = int(luong)
-            _engine = RapidOCR(params=params)
+            _engine, _engine_luong = RapidOCR(params=params), int(luong) if luong else None
         return _engine
 
 

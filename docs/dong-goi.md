@@ -27,7 +27,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 
 | Có trong gói | Không có |
 |---|---|
-| `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
+| `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`; có `tcl/` cho tkinter — hộp *Chọn thư mục*), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
 | `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
 | | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
@@ -113,7 +113,7 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
    - Python nạp `.pyd` trước `.py` cùng tên, nên `import bao_cao_ngay` vẫn ra bản biên dịch.
    - Script tên bắt đầu bằng số không có `.pyd` cùng tên: vỏ tự thay mình trong `sys.modules` bằng module `_m_<tên>`.
    - Mọi `.py` khác bị xóa. `dong_goi.kiem_vo` dừng dựng nếu còn `.py` dài quá 12 dòng hoặc có `def` / `class`.
-5. **Kèm Python.** Chép bản Python đang chạy, chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints.
+5. **Kèm Python.** Chép bản Python đang chạy (kể cả `tcl/`: thiếu nó thì tkinter báo "Can't find a usable init.tcl" và nút **Chọn thư mục** không mở hộp thoại — gặp ở gói 10/11/2026; bước kiểm mở thử `tkinter.Tk()` bằng Python của gói), chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints.
 6. **Kiểm** trên bản sao `thu_test/`: đúng nội dung gói (kể cả `PHIEN_BAN.txt`), cộng `tests/`, `docs/`… theo git. Mã không phát (quản trị, `kho_thu_*`) không chép vào đây.
    - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
    - `0_kiem_tra.py --help` chạy được.
@@ -204,7 +204,7 @@ Khác bản đầy đủ:
   - máy chủ tiếp nhận hồ sơ từ chối chạy (`may_chu_tiep_nhan.kiem_moi_truong`): `chay_giao_dien.bat` vẫn gọi nó, nó thoát ngay và ghi một dòng vào `tiep_nhan.log`; chạy ở chế độ khay thì khay báo một lần "Máy chủ tiếp nhận đã tắt" — bỏ qua được (như bản chỉ Rà soát OCR);
   - là bản đóng gói nên bảng *Nhật ký đổi tên* và *Xem trước* không hiện cột *Nguồn mã* / *Máy đọc* (file nhật ký xlsx vẫn đủ cột).
 - Máy nhận không cần LibreOffice, 9router hay khóa OCR: mã đọc bằng RapidOCR đi kèm gói (model nằm sẵn trong thư viện, chạy ngoại tuyến); công tắc *Đối chiếu bằng model OCR* tự khóa khi máy không gọi được model.
-- Dòng cấu hình máy, mức gợi ý và tối đa số luồng đọc song song tính từ CPU / RAM của **máy nhận**; tốc độ đo thật ghi ở `data\_he_thong\doi_ten\toc_do.json` của máy đó (gói không kèm `data/` của máy dựng).
+- Dòng cấu hình máy, mức gợi ý và tối đa số luồng đọc song song tính từ CPU / RAM của **máy nhận**; tốc độ đo thật ghi ở `data\_he_thong\doi_ten\toc_do_mot_nhan.json` của máy đó (gói không kèm `data/` của máy dựng).
 
 Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*.
 

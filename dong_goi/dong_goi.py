@@ -225,6 +225,8 @@ def kem_python(dich, thu_muc):
         if f.is_file() and (f.suffix.lower() in ('.exe', '.dll') or f.name == 'LICENSE.txt'):
             shutil.copy2(f, dich / f.name)
     shutil.copytree(goc / 'DLLs', dich / 'DLLs')
+    if (goc / 'tcl').is_dir():      # thư viện Tcl/Tk của tkinter — thiếu thì nút Chọn thư mục không mở được hộp thoại (10/11/2026)
+        shutil.copytree(goc / 'tcl', dich / 'tcl', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(goc / 'Lib', dich / 'Lib', ignore=shutil.ignore_patterns('site-packages', 'test', 'idlelib', 'turtledemo', '__pycache__'))
     can = [d for d in (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
            if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
@@ -412,6 +414,12 @@ def main():
     r = subprocess.run([py, '-X', 'utf8', 'scripts/may_chu_tiep_nhan.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
     if r.returncode:
         raise LoiDongGoi(f'may_chu_tiep_nhan.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+    if WINDOWS:             # hộp chọn thư mục (core.paths.chon_thu_muc) chạy tkinter bằng Python của gói: thiếu tcl\ thì nút không mở gì
+        r = subprocess.run([py, '-X', 'utf8', '-c', 'import tkinter; t = tkinter.Tk(); t.withdraw(); t.destroy(); print("ok")'],
+                           cwd=thu, env=env, capture_output=True, text=True)
+        if r.returncode or r.stdout.strip() != 'ok':
+            raise LoiDongGoi(f'Python của gói không mở được tkinter (hộp chọn thư mục):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ Python của gói mở được tkinter (hộp chọn thư mục)')
     # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
     r = chay_test([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
                    '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], thu)

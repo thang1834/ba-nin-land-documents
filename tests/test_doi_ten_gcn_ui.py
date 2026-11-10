@@ -260,7 +260,7 @@ def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
     _run(at)
     assert [c.value for c in at.caption if c.value.startswith('Máy này: ')] == [
         'Máy này: CPU thử · 8 nhân / 16 luồng CPU · RAM 32 GB (đang trống 20,5 GB). Gợi ý đọc **4** luồng song song, tối đa **5** '
-        '(mỗi luồng đọc cần khoảng 0,6 GB RAM). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt '
+        '(mỗi luồng đọc chiếm khoảng một nhân CPU và 0,6 GB RAM — máy cần làm việc khác thì giảm xuống, đọc chậm hơn). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt '
         'từ 10 file trở lên trang sẽ ghi tốc độ thật của máy.']
     # máy đã có số đo thật → dòng ghi tốc độ từng mức luồng đã đo, không còn con số cố định của máy thử
     m.DT.ghi_toc_do(1, 62, 303.8)
