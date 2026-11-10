@@ -208,15 +208,19 @@ with st.container(key='dt_hanh_dong'):
                                 'Nguồn mã': [d['nguon'] for d in se_doi]})
             st.dataframe(xem.drop(columns=COT_AN_KHI_DONG_GOI, errors='ignore'), hide_index=True, width='stretch')
     if st.button(f'Đổi tên {len(se_doi)} file', type='primary', key='dt_doi', disabled=not se_doi):
+        canh_bao = ''
         try:
             kq, ten_nk = DT.doi_ten(tm, ke_hoach)
+        except DT.DaDoiChuaGhiDu as e:           # file đã đổi thật, chỉ phần ghi sau đó lỗi: báo đúng kết quả
+            kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
         except LOI as e:
             st.error(f'Chưa đổi tên file nào — không ghi được vào thư mục này: {thong_bao.cau_loi(e)}')
             st.stop()
         xong, loi = [k for k in kq if not k[2]], [k for k in kq if k[2]]
         chuyen = sum(1 for k in xong if k[1].startswith(DT.THU_MUC_TRUNG + '/'))
         cau = f'Đã đổi tên {len(xong) - chuyen} file' + (f', chuyển {chuyen} file trùng mã vào thư mục {DT.THU_MUC_TRUNG}' if chuyen else '')
-        st.session_state['dt_kq'] = ([('success', f'{cau} — nhật ký của lần này: {ten_nk}.')] if xong else []) + \
+        st.session_state['dt_kq'] = ([('success', cau + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.'))]
+                                     if xong else []) + ([('warning', canh_bao + '.')] if canh_bao else []) + \
             [('error', f'Không đổi được {cu} → {moi}: {ly_do}.') for cu, moi, ly_do in loi]
         st.session_state['dt_lan'] = lan + 1                                 # bảng mới: bỏ các ô đã sửa của lần trước
         st.rerun()
