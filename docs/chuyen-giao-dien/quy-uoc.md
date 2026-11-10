@@ -65,7 +65,7 @@ Hai cửa sổ: máy chủ với `--dev` (nhận thêm Origin `http://127.0.0.1:
 
 ### 2.4 Sửa `.py` của máy chủ
 
-Đợt 1–2 **chưa có nạp lại** (Q3 làm ở đợt 3): sửa `ui/api/**`, `ui/core/**`, `scripts/**` thì khởi động lại máy chủ thử. Sửa `.vue` / `.ts` thì `npm run build` rồi F5 (hoặc dùng 2.3).
+Từ đợt 3 (Q3): sửa `ui/api/**`, `ui/core/**`, `scripts/**` rồi **tải lại trang (F5)** là chạy bản mới — vỏ `ui/api/vo_nap_lai.py` (trong `core/nap_lai.BO_QUA`) gọi `nap_lai.kiem_tra()` ở mỗi yêu cầu tải trang (GET không phải `/api/*`, xin `text/html`), file đổi thì dựng lại app; dịch vụ của app mới dùng chung trạng thái của app cũ (`api/dich_vu.giu`: JobService, LocalTaskService, khóa, kho, cầu tiếp nhận, ConfigStore) nên việc đang chạy, việc nền, ghi sổ nền (`core.so_nen`) và quy chủ ghi nền (`quy_chu`, cũng trong `BO_QUA`) không mất; nhớ đệm `dv.nho` làm mới. Tab vừa F5 hiện "Đã cập nhật giao diện bản mới" (`/api/he-thong/khoi-dong` trả `nap_lai`). Mã sửa dở (lỗi cú pháp): giữ app cũ, in lỗi ra cửa sổ lệnh, thử lại ở lần F5 sau. Sửa file trong `BO_QUA` (`core/nap_lai.py`, `core/runner.py`, `core/so_nen.py`, `quy_chu.py`, `kho/loi.py`, `api/vo_nap_lai.py`) thì khởi động lại máy chủ. Bản đóng gói không nạp lại. Thêm dịch vụ có trạng thái vào `DichVu` thì bọc bằng `giu(ben, '<tên>', …)`. Sửa `.vue` / `.ts` thì `npm run build` rồi F5 (hoặc dùng 2.3).
 
 ---
 

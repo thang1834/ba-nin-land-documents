@@ -25,6 +25,8 @@ UI = Path(__file__).resolve().parent.parent
 GOC = (UI, UI.parent / 'scripts')
 BO_QUA = {'core.nap_lai', 'core.runner', '__main__',   # chính nó (giữ ảnh chụp), runner (giữ tiến trình con), __main__ của Streamlit
           'core.so_nen',   # bộ ghi sổ theo dõi nền (hẹn giờ + tiến trình con của trang Rà soát) một bản suốt tiến trình
+          'quy_chu',       # hàng chờ + luồng ghi nền quy chủ (trang Bản đồ): một luồng, một bộ khóa suốt tiến trình (02 mục 1.4)
+          'api.vo_nap_lai',   # vỏ ASGI của máy chủ giao diện mới: giữ app hiện hành, dựng lại app khi code đổi
           'kho.loi'}   # lớp lỗi kho một bản suốt tiến trình: tab khác F5 giữa lượt thì `except KhoLoi` cũ vẫn bắt lỗi do gói mới ném
 _mtime = {}                                  # file → mtime_ns ở lần kiểm trước; sống theo tiến trình
 _cuc_bo = {}                                 # __file__ → Path dưới GOC hoặc None (cache, chỉ dùng khi goc mặc định)
@@ -100,11 +102,17 @@ def kiem_tra(goc=None):
     _mtime.update(moi)
     if lan_dau or not doi:
         return []
-    for ten in mods:
-        if ten not in BO_QUA:
-            sys.modules.pop(ten, None)
+    go_het(goc)
     _xoa_cache_trang()
     return [_tuong_doi(f) for f in doi]
+
+
+def go_het(goc=None):
+    """Gỡ mọi module cục bộ (trừ BO_QUA) khỏi sys.modules. Máy chủ giao diện gọi lại khi lần dựng app trước lỗi (file đang sửa dở,
+    SyntaxError): module import hỏng không còn trong sys.modules nên kiem_tra() không thấy nó đổi nữa — gỡ hết rồi dựng lại."""
+    for ten in module_cuc_bo(goc):
+        if ten not in BO_QUA:
+            sys.modules.pop(ten, None)
 
 
 def _tuong_doi(f):

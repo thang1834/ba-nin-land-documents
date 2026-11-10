@@ -45,9 +45,10 @@ def module_router():
     return sorted(m.name for m in pkgutil.iter_modules(routers.__path__) if not m.name.startswith('_'))
 
 
-def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_them=(), runner=None):
+def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_them=(), runner=None, ben=None, ma_nap=''):
     """root / root_mau mặc định config.DATA_ROOT / config.MAU_ROOT (và phải bằng chúng). cong: cổng phục vụ (kiểm Host / Origin);
-    nguon_them: Origin nhận thêm (máy chủ dev Vite); runner: JobRunner (mặc định get_runner() — một bản cả tiến trình)."""
+    nguon_them: Origin nhận thêm (máy chủ dev Vite); runner: JobRunner (mặc định get_runner() — một bản cả tiến trình).
+    ben / ma_nap: do vỏ nạp lại (api/vo_nap_lai) truyền — trạng thái dịch vụ sống qua lần dựng lại app, dấu lần nạp lại cho SPA."""
     root = Path(root) if root is not None else config.DATA_ROOT
     root_mau = Path(root_mau) if root_mau is not None else config.MAU_ROOT
     if not _cung(root, config.DATA_ROOT) or not _cung(root_mau, config.MAU_ROOT):
@@ -57,18 +58,22 @@ def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_th
         from core.runner import get_runner
         runner = get_runner()
     web_dist = Path(web_dist) if web_dist is not None else WEB_DIST
-    dv = DichVu(root, root_mau, runner, web_dist, cong=cong)
+    dv = DichVu(root, root_mau, runner, web_dist, cong=cong, ben=ben, ma_nap=ma_nap)
 
-    @asynccontextmanager
-    async def lifespan(app):
-        yield
+    def tat():
         dv.noi_bo.dung_het()                   # việc nền trong tiến trình (hàng đợi OCR, đọc mã): dừng trước khi tắt
         # tắt máy chủ: dừng việc đang chạy cùng cây tiến trình con (runner còn atexit) — 02 D.20
         if runner.is_running():
             runner.stop()
 
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        tat()
+
     app = FastAPI(title='GTDD', docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.dv = dv
+    app.state.tat = tat                        # vỏ nạp lại (api/vo_nap_lai) giữ lifespan, lúc tắt gọi tat() của app hiện hành
     loi.gan_xu_ly_loi(app)
 
     gioi_han = {}

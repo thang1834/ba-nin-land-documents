@@ -5,7 +5,8 @@ conftest con cũng mang tên module `conftest`, đè conftest gốc trong sys.mo
 
 - Dữ liệu: luôn trên cây tạm của fixture `dia_ban_tam` (tests/conftest.py) — tao_ung_dung từ chối root khác config.DATA_ROOT, nên
   test quên fixture không ghi được vào data/ thật.
-- Không nạp lại code (máy chủ mới chưa có nạp lại; test không bao giờ chạy qua nap_lai — 02 mục 8.4 bẫy 1).
+- Không nạp lại code: fixture dựng app thường (tao_ung_dung), không qua vỏ api/vo_nap_lai — 02 mục 8.4 bẫy 1; vỏ có test riêng trên
+  gói tạm (tests/api/test_api_nap_lai.py).
 - Bộ chạy việc: JobRunner riêng mỗi test (log ở thư mục tạm), không phải get_runner() của tiến trình; tiến trình con nhận
   GTDD_DATA_ROOT = cây tạm (JobService tự đặt).
 - Bản web: thư mục dist giả (index.html + một file assets) — không cần npm khi chạy pytest.

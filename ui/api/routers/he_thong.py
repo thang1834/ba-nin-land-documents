@@ -14,11 +14,12 @@ TEN_UNG_DUNG = 'gtdd-giao-dien'
 @router.get('/khoi-dong')
 def khoi_dong(dv: DichVu = Depends(dich_vu)):
     """Một lần mỗi lần tải trang: danh sách trang do máy chủ dựng (theo bản và chế độ kho), cờ bản phát hành, mã bản (nhắc tải lại khi
-    đổi), dòng phiên bản cuối thanh bên. Không chạm Drive."""
+    đổi), dòng phiên bản cuối thanh bên, dấu lần nạp lại code (nap_lai: '' hoặc đổi sau mỗi lần sửa .py → F5). Không chạm
+    Drive."""
     tren = dv.kho.tren_kho()
     return {'ma_ban': dv.ma_ban(), 'phien_ban': paths.phien_ban_ma(), 'ban_phat_hanh': config.BAN_PHAT_HANH,
             'chi_ra_soat': config.CHI_RA_SOAT, 'chi_doi_ten': config.CHI_DOI_TEN, 'che_do_kho': 'drive' if tren else 'local',
-            'trang': trang.ds_trang(tren), 'thu_muc_data': str(dv.root / 'data')}
+            'trang': trang.ds_trang(tren), 'thu_muc_data': str(dv.root / 'data'), 'nap_lai': dv.ma_nap}
 
 
 @router.get('/suc-khoe')
