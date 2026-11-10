@@ -28,7 +28,7 @@ from api.ngu_canh import NC, nc_doc
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
 KHAC = 'Khác — gõ tay…'
-_DIEU_KHIEN = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
+_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
 
 
@@ -74,7 +74,8 @@ def _sai(truong, cau):
 
 
 def _sach(v):
-    """Ký tự điều khiển (dán từ nơi khác) → dấu cách: XML của Word không nhận, lõi sẽ báo nhầm "mẫu hỏng" (B22)."""
+    """Ký tự XML không nhận (điều khiển, surrogate lẻ, U+FFFE / U+FFFF — dán từ nơi khác) → dấu cách: lõi / lxml sẽ báo nhầm "mẫu
+    hỏng" (B22)."""
     return _DIEU_KHIEN.sub(' ', v)
 
 
