@@ -156,6 +156,9 @@ ui/
                             #   chạy, kết quả việc gần nhất, mở thư mục / tải về)
                             #   OCR, 📎 tải hồ sơ) — mỗi trang một module tên theo url cũ
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit)
+                            #   ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ) + ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)
+  web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit);
+                            #   bản đồ: Leaflet 1.9.4 — src/components/chung/MapView.vue + ban-do/ban-do-leaflet.ts, TheThua.vue; src/components/ban_do/
 scripts/
   may_chu_giao_dien.py      # chạy giao diện mới: một tiến trình uvicorn, 127.0.0.1, --cong (8502 trong lúc chuyển), --data-root (bản sao tạm), --dev
   may_chu_tiep_nhan.py      # máy chủ tiếp nhận hồ sơ từ điện thoại (09/11/2026): argparse --cong --dia-chi --ip --dia-ban --khong-goi-y-ma --in-qr, từ chối chế độ kho / bản chỉ Rà soát, uvicorn chạy may_chu.ung_dung

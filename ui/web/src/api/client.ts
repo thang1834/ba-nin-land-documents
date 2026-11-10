@@ -33,6 +33,8 @@ type Tham = Record<string, string | number | boolean | undefined | null>
 export interface TuyChon {
   tham?: Tham
   than?: unknown
+  /** Thân multipart (tải file lên): trình duyệt tự đặt Content-Type kèm boundary. */
+  form?: FormData
 }
 
 const dangGui = new Set<string>()
@@ -66,7 +68,7 @@ function dungUrl(url: string, tham?: Tham) {
 async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Response> {
   const ghi = method !== 'GET'
   const coThan = tc.than !== undefined
-  const khoa = ghi ? `${method} ${url} ${coThan ? JSON.stringify(tc.than) : ''}` : ''
+  const khoa = ghi ? `${method} ${url} ${tc.form ? '<form>' : coThan ? JSON.stringify(tc.than) : ''}` : ''
   if (khoa && dangGui.has(khoa)) throw new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.')
   if (khoa) dangGui.add(khoa)
   let r: Response
@@ -74,7 +76,7 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
     r = await fetchHam(dungUrl(url, tc.tham), {
       method,
       headers: header(coThan),
-      body: coThan ? JSON.stringify(tc.than) : undefined,
+      body: tc.form ?? (coThan ? JSON.stringify(tc.than) : undefined),
       credentials: 'same-origin',
     })
   } catch {
@@ -121,7 +123,10 @@ export function _datXhr(f: HamXhr) {
 
 /** POST multipart có tiến độ gửi (fetch không báo tiến độ tải lên): cùng header ngữ cảnh, cùng cách đổi lỗi như mọi lời gọi. */
 function taiLenTho<T>(url: string, form: FormData, tienDo?: (da: number, tong: number) => void): Promise<T> {
-  return new Promise((xong, hong) => {
+  const khoa = `POST ${url} <form>`                  // chống bấm đúp như goiTho (các lô của tai-len.ts gửi lần lượt nên không vướng)
+  if (dangGui.has(khoa)) return Promise.reject(new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.'))
+  dangGui.add(khoa)
+  return new Promise<T>((xong, hong) => {
     const x = xhrHam()
     x.open('POST', url)
     for (const [k, v] of Object.entries(header(false))) x.setRequestHeader(k, v)
@@ -141,7 +146,7 @@ function taiLenTho<T>(url: string, form: FormData, tienDo?: (da: number, tong: n
       else hong(loiTuPhanHoi(x.status, than))
     }
     x.send(form)
-  })
+  }).finally(() => dangGui.delete(khoa))
 }
 
 async function goi<T>(method: string, url: string, tc: TuyChon = {}): Promise<T> {

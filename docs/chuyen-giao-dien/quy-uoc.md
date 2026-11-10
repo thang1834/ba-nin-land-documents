@@ -251,6 +251,10 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | Máy chủ `ui/api/nho_dem.py` (C3): `lay`, `dat(…, bo_tien_to, giu)`, `bo`, `lay_hoac_tao` — truy cập `DichVu.nho` có khóa của app | Handler `def` chạy song song trong nhóm luồng: không duyệt / đọc lại `dv.nho` trần; việc nặng làm ngoài khóa, trả biến cục bộ |
 | `Paginator` (C3): Trang đầu / trước / ô `Trang p / n` / sau / cuối (chỉ khi hơn một trang) + câu số dòng do máy chủ dựng | Phân trang ở máy chủ (trang vượt → trang cuối) |
 | Máy chủ: `RanhGioi`, `BatLoi` + `LoiApi`, `NguCanh` + `nc_doc` / `nc_ghi`, `KhoaDocGhi`, `KhoaTheoTen`, `dinh_danh`, `JobService`, `KhoFacade` (trạng thái, cổng), `ConfigStore`, `DichVu.nho`, StartupChecks | Nạp lại F5 (đợt 3), ghi nền `so_nen` / quy chủ / tọa độ (C3, C4), UploadService (C2), LocalTaskService (C5), ImageService (C3) chưa có |
+| `MapView` (`src/components/chung/MapView.vue` + `ban-do/ban-do-leaflet.ts`, `ban-do.css`) — C4 | Leaflet 1.9.4 một tờ, hai lớp bộ chính / phụ, chú giải, ô tìm, lớp, nền, gạt so sánh, phím tắt, toàn màn hình (lớp `bdk-full` trên `<html>`; cột phải của trang đặt lớp `bdk-cot-phai`). Sự kiện `chon-thua`, `doi-to`, `full`; lệnh qua ref `timKhiMo`, `vaThua`, `datCot`, `thoatFull`. Hàm thuần `esc`, `tachToThua`, `dangGo`, `spaceCuaPhanTu` xuất ra để trang khác / test dùng |
+| `TheThua` (`src/components/chung/TheThua.vue`) — C4 | Thẻ thửa ba dạng + hai tab Thông tin / Quy chủ, tự lưu `PUT /api/ban-do/quy-chu` (409 `du_lieu_doi` mang `the` để nạp lại ô) |
+| `api.taiLen(url, FormData)` (`src/api/client.ts`) — C4 | POST multipart qua ApiClient (header ngữ cảnh, 409, chống bấm đúp) cho tới khi C2 dựng `UploadService` / Uploader; máy chủ nới giới hạn thân bằng `GIOI_HAN_THAN` của router |
+| Móc dừng `doc_ban_do` (`ui/api/routers/ban_do_quan_ly.py`) — C4 | `dv.viec.dang_ky_dung('doc_ban_do', …)` trong `khoi_tao`; dữ liệu việc mang `bo`, `file`, `to_du_kien`, `kho`, `dia_ban`. Trang khác nhận việc Đọc bản đồ theo nhãn `Đọc bản đồ` |
 
 
 | Thêm ở C2 (Chạy bước) | Ghi chú |

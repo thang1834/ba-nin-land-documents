@@ -61,6 +61,9 @@ export const BIEU_TUONG = {
   draft: 'material-symbols-light:draft-outline',
   folder: 'material-symbols-light:folder-outline',
   upload: 'material-symbols-light:upload',
+  touch_app: 'material-symbols-light:touch-app-outline',
+  hourglass_top: 'material-symbols-light:hourglass-top',
+  tai_len: 'material-symbols-light:upload',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
