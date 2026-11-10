@@ -15,9 +15,11 @@ CAP_NHAT_THUA trên kho, nhật ký là tab _NHAT_KY của Sheet).
 import os
 import platform
 import shutil
+import sys
 import tempfile
 import threading
 import time
+import traceback
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -249,6 +251,13 @@ def _chay():
             except (RuntimeError, OSError) as e:
                 _TT['loi'] = f'Chưa ghi được vào {Path(path).name}: {e} — app tự thử lại'
                 _TT['cho'].setdefault(path, (nk, tdp))
+            except Exception as e:                     # lỗi khác (nhật ký / file phân loại hỏng → ValueError…): báo, ghi chi tiết, luồng
+                # sống tiếp — trước 10/11/2026 luồng chết im, mọi ô sửa sau đó không bao giờ vào file. Không xếp lại (lỗi lặp lại mãi);
+                # ô sửa kế tiếp xếp lại, ap_dung áp mọi giá trị mới nhất của nhật ký nên không mất gì.
+                ly_do = str(e) if isinstance(e, ValueError) else 'lỗi không lường trước — chi tiết ở cửa sổ đen của chay_giao_dien.bat'
+                _TT['loi'] = f'Chưa ghi được vào {Path(path).name}: {ly_do}. Sửa xong nguyên nhân, sửa lại một ô bất kỳ để ghi lại'
+                print(f'[quy chủ ghi nền] lỗi khi ghi {path}:', file=sys.stderr)
+                traceback.print_exc()
             finally:
                 _TT['dang'] = ''
         if _TT['cho']:
