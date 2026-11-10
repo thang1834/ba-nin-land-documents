@@ -22,15 +22,14 @@ if exist "%~dp0python\python.exe" (
   set PYTHONHOME=
   set PYTHONPATH=
 )
-"%PY%" -c "import streamlit" 2>nul
+"%PY%" -c "import fastapi, uvicorn, python_multipart" 2>nul
 if errorlevel 1 (
-  call :bao "Chua cai streamlit. Chay:  pip install -r requirements.txt"
+  call :bao "Chua cai thu vien giao dien: fastapi, uvicorn, python-multipart. Chay:  pip install -r requirements.txt"
   exit /b 1
 )
-rem Ban streamlit cu hon muc requirements.txt doi (pip khong tu nang khi da co ban cu) thi trang vo TypeError
-"%PY%" -c "import sys, streamlit; sys.exit(tuple(int(x) for x in streamlit.__version__.split('.')[:2]) < (1, 52))" 2>nul
-if errorlevel 1 (
-  call :bao "Streamlit qua cu, can ban 1.52 tro len. Chay:  pip install -r requirements.txt --upgrade"
+rem Ban dung giao dien web (Vue) nam san trong ui\web\dist: goi dong san va ma nguon nhanh chinh deu co; thieu thi may chu tu choi chay
+if not exist "%~dp0ui\web\dist\index.html" (
+  call :bao "Chua co ban dung giao dien web ui\web\dist. Lay lai ma nguon: git pull, hoac dung:  cd ui\web ; npm ci ; npm run build"
   exit /b 1
 )
 set "GTDD_BAT=%~f0"
@@ -53,12 +52,12 @@ if errorlevel 2 (
   exit /b 0
 )
 echo Mo trinh duyet tai http://127.0.0.1:8501  (dong cua so nay de tat giao dien)
-rem Tu mo trinh duyet khi server tra loi (toi da 90 giay); khong dung --server.headless false vi streamlit se hoi email lan dau
-start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 90; $i++) { try { Invoke-WebRequest http://127.0.0.1:8501/_stcore/health -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop | Out-Null; Start-Process http://127.0.0.1:8501; break } catch { Start-Sleep 1 } }"
+rem Tu mo trinh duyet khi may chu giao dien tra loi dung dau cua ung dung nay (gtdd-giao-dien), toi da 90 giay
+start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest http://127.0.0.1:8501/api/he-thong/suc-khoe -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop; if ($r.Content -match 'gtdd-giao-dien') { Start-Process http://127.0.0.1:8501; break } } catch { }; Start-Sleep 1 }"
 rem May chu tiep nhan ho so (cong 8510) chay cung console (start /b): dong cua so nay la tat ca hai; stdout/stderr ghi tiep_nhan.log
 if not exist "data\_he_thong\log_giao_dien" mkdir "data\_he_thong\log_giao_dien"
 start /b "" "%PY%" -X utf8 scripts\may_chu_tiep_nhan.py > "data\_he_thong\log_giao_dien\tiep_nhan.log" 2>&1
-"%PY%" -X utf8 -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
+"%PY%" -X utf8 scripts\may_chu_giao_dien.py --cong 8501
 pause
 exit /b
 :bao
@@ -73,8 +72,9 @@ exit /b
 # ---------------------------------------------------------------------------------------------------------------------
 # Phần PowerShell (5.1 + .NET có sẵn của Windows, không thêm thư viện), cmd ở trên gọi với GTDD_CHE_DO = menu hoặc khay.
 # menu: vẽ menu chọn bằng mũi tên ↑↓ + Enter (hoặc phím 1–3, Esc = thoát) ngay trong cửa sổ cmd, thoát với mã 1–3.
-# khay: ẩn vào khay hệ thống. cmd đã chọn Python và kiểm streamlit, truyền sang bằng GTDD_PY / GTDD_GOC (PYTHONUTF8,
-# PYTHONNOUSERSITE… được kế thừa). Streamlit chạy ngầm, stdout/stderr ghi data\_he_thong\log_giao_dien\khay.log thay cho
+# khay: ẩn vào khay hệ thống. cmd đã chọn Python, kiểm thư viện và bản dựng web, truyền sang bằng GTDD_PY / GTDD_GOC (PYTHONUTF8,
+# PYTHONNOUSERSITE… được kế thừa). Máy chủ giao diện (scripts\may_chu_giao_dien.py, FastAPI + Vue) chạy ngầm, stdout/stderr ghi
+# data\_he_thong\log_giao_dien\khay.log thay cho
 # cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Mở nhật ký tiếp nhận / Khởi động cùng Windows (dấu tích) / Thoát
 # (Thoát = taskkill cả cây, tắt luôn việc đang chạy như đóng cửa sổ đen; không bỏ đăng ký khởi động); server lên thì tự mở trình
 # duyệt, tắt (cổng bận, lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai khi đang chạy thì chỉ mở trình duyệt.
@@ -136,8 +136,8 @@ function Bao([string]$loi) { [System.Windows.Forms.MessageBox]::Show($loi, $ten,
 function Chay-An([string]$exe, [string]$doi_so) {               # chạy không cửa sổ, chờ xong, trả mã thoát
     (Start-Process -FilePath $exe -ArgumentList $doi_so -WindowStyle Hidden -Wait -PassThru).ExitCode
 }
-function Dang-Song {
-    try { (Invoke-WebRequest -Uri "$url/_stcore/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+function Dang-Song {                                           # máy chủ giao diện CỦA ỨNG DỤNG NÀY trả lời (không nhầm ứng dụng khác chiếm cổng)
+    try { (Invoke-WebRequest -Uri "$url/api/he-thong/suc-khoe" -UseBasicParsing -TimeoutSec 2).Content -match 'gtdd-giao-dien' } catch { $false }
 }
 function Tiep-Nhan-Song {
     try { (Invoke-WebRequest -Uri "$url_tn/api/suc-khoe" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
@@ -175,7 +175,7 @@ try {
         exit 0
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
-    $lenh = "`"$py`" -X utf8 -u -m streamlit run ui\app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false > `"$log`" 2>&1"
+    $lenh = "`"$py`" -X utf8 -u scripts\may_chu_giao_dien.py --cong 8501 > `"$log`" 2>&1"
     $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$lenh`"" -WorkingDirectory $goc -WindowStyle Hidden -PassThru
     $proc_tn = Chay-Tiep-Nhan
 

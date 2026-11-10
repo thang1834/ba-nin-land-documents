@@ -14,7 +14,9 @@ if [ ! -x python/bin/python3 ]; then
   "$PY313" -m venv python && python/bin/python3 -m pip install -q --disable-pip-version-check -r requirements.txt "${RANG[@]}" \
     || { rm -rf python; dung "Cai thu vien loi (xem dong tren) — kiem tra mang roi mo lai file nay"; }
 fi
-python/bin/python3 -c "import streamlit" 2>/dev/null || dung "Moi truong python/ hong: xoa thu muc python roi mo lai file nay"
+python/bin/python3 -c "import fastapi, uvicorn, python_multipart" 2>/dev/null || dung "Moi truong python/ hong: xoa thu muc python roi mo lai file nay"
+[ -f ui/web/dist/index.html ] || dung "Goi thieu ban dung giao dien web ui/web/dist: tai lai goi"
 echo "Mo trinh duyet tai http://127.0.0.1:8501  (dong cua so nay de tat giao dien)"
-(sleep 4; open http://127.0.0.1:8501) &
-exec python/bin/python3 -X utf8 -m streamlit run ui/app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
+# mở trình duyệt khi máy chủ giao diện CỦA ỨNG DỤNG NÀY trả lời (tối đa 90 giây)
+(for _ in $(seq 90); do curl -fs --max-time 2 http://127.0.0.1:8501/api/he-thong/suc-khoe | grep -q gtdd-giao-dien && { open http://127.0.0.1:8501; break; }; sleep 1; done) &
+exec python/bin/python3 -X utf8 scripts/may_chu_giao_dien.py --cong 8501

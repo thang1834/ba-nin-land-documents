@@ -7,18 +7,9 @@
       "runtimeArgs": [
         "-X",
         "utf8",
-        "-m",
-        "streamlit",
-        "run",
-        "ui/app.py",
-        "--server.address",
-        "127.0.0.1",
-        "--server.port",
-        "8501",
-        "--server.headless",
-        "true",
-        "--browser.gatherUsageStats",
-        "false"
+        "scripts/may_chu_giao_dien.py",
+        "--cong",
+        "8501"
       ],
       "port": 8501
     },

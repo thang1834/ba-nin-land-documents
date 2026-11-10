@@ -1124,8 +1124,11 @@ ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3     # 4 GB tổng dung lượng giải nén
 ZIP_MAX_FILES = 5000
 ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
 
+# Máy chủ giao diện (scripts/may_chu_giao_dien.py — FastAPI + Vue, chỉ 127.0.0.1): chay_giao_dien.bat / .command / launch.json dùng số này.
+GIAO_DIEN_CONG = 8501
+
 # Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts/may_chu, 09/11/2026): HTTP thuần, ghép nối bằng PIN một lần.
-MAY_CHU_CONG = 8510                     # cổng lắng nghe (Streamlit vẫn chỉ 127.0.0.1:8501); chay_giao_dien.bat và launch.json dùng số này
+MAY_CHU_CONG = 8510                     # cổng lắng nghe (giao diện vẫn chỉ 127.0.0.1:GIAO_DIEN_CONG); chay_giao_dien.bat và launch.json dùng số này
 MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
 MAY_CHU_CANH_ANH = 2500                 # ảnh lưu lại thu về cạnh dài ≤ 2500 px (Bước 4 đưa về LLM_MAX_SIDE, RapidOCR 1400)
 MAY_CHU_PIN_PHUT = 10                   # PIN ghép nối sống 10 phút, dùng một lần
