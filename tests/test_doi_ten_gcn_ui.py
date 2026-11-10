@@ -40,6 +40,7 @@ def m(dia_ban_tam, tmp_path, monkeypatch):
     monkeypatch.setattr(DT, 'doc_ma_pdf', doc)
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'chưa có khóa'))
+    monkeypatch.setattr(DT.config, 'BAN_PHAT_HANH', False)   # bộ test còn chạy trên cây đã biên dịch (có PHIEN_BAN.txt): mặc định xem như mã nguồn, đủ cột
     monkeypatch.setattr(DT, 'goi_y_song_song', lambda may, so_file=None, toc_do=None: (1, 1))   # không thanh trượt, không mở tiến trình con trong test
     paths = importlib.import_module('core.paths')
     monkeypatch.setattr(paths, 'chon_thu_muc', lambda *a, **k: pytest.fail('test không được mở hộp chọn thư mục thật'))
@@ -172,6 +173,26 @@ def test_doc_ma_sua_ma_doi_ten_va_nhat_ky(m):
     assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng'])) == {'5.pdf': 'Chưa có mã', '3.pdf': 'Chắc', 'CI116198.pdf': 'Đã đúng tên',
                                                                   'CI116229.pdf': 'Đã đúng tên', 'CI116230.pdf': 'Đã đúng tên'}
     assert m.da_doc == list(MA) and at.button(key='dt_doi').label == 'Đổi tên 1 file' and not [b for b in at.button if b.key == 'dt_doc']
+
+
+def test_trung_ma_chuyen_vao_thu_muc_trung(m, monkeypatch):
+    """Hai file cùng mã, cả hai Chắc → một file giữ tên, file kia chuyển vào _trung (người dùng chốt 10/11/2026)."""
+    pdf_gia(m.tm / '6.pdf')
+    monkeypatch.setitem(MA, '6.pdf', ('CI 116230', False, ''))
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    bang = at.dataframe[0].value
+    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng']))['6.pdf'] == 'Trùng mã — chuyển vào _trung'
+    assert any(x.value.startswith('Sẽ đổi tên **3** file · chuyển **1** file trùng mã vào thư mục _trung') for x in at.markdown)
+    assert at.button(key='dt_doi').label == 'Đổi tên 4 file'
+    at.button(key='dt_doi').click()
+    _run(at)
+    ten_nk = m.DT.ds_nhat_ky(m.tm)[0].name
+    assert [s.value for s in at.success] == [f'Đã đổi tên 3 file, chuyển 1 file trùng mã vào thư mục _trung — nhật ký của lần này: {ten_nk}.']
+    assert [p.name for p in (m.tm / '_trung').iterdir()] == ['CI116230 (2).pdf'] and (m.tm / 'CI116230.pdf').is_file()
 
 
 def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
