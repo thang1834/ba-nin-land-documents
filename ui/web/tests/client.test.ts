@@ -58,7 +58,7 @@ describe('ApiClient', () => {
 
   it('lỗi thành LoiApi với câu của máy chủ; mã cổng nhận ra được', async () => {
     _datFetch(async () => json({ loi: 'Chọn địa bàn ở thanh bên…', ma: 'chua_co_dia_ban' }, 409))
-    const e = await api.get('/api/y').catch(x => x)
+    const e = (await api.get('/api/y').catch(x => x)) as LoiApi
     expect(e).toBeInstanceOf(LoiApi)
     expect(e.loi).toBe('Chọn địa bàn ở thanh bên…')
     expect(laCong(e)).toBe(true)

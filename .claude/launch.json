@@ -53,6 +53,20 @@
       "port": 8503
     },
     {
+      "name": "giao-dien-moi-thu",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-X",
+        "utf8",
+        "scripts/may_chu_giao_dien.py",
+        "--cong",
+        "8502",
+        "--data-root",
+        "C:\\GTDD_THU\\goc"
+      ],
+      "port": 8502
+    },
+    {
       "name": "tiep-nhan",
       "runtimeExecutable": "python",
       "runtimeArgs": [
