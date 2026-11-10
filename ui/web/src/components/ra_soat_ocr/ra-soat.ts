@@ -85,3 +85,17 @@ export function gioiTinh(v: unknown): string {
   const s = String(v ?? '').normalize('NFC').trim().toLowerCase()
   return s === 'nam' ? 'Nam' : s === 'nữ' || s === 'nu' ? 'Nữ' : ''
 }
+
+/** Sau khi Lưu / ＋ / 🗑 trả về (soát PR #148): trong lúc chờ người dùng có thể đã tự chọn dòng khác (ô Hồ sơ / Dòng / bộ lọc không
+ *  khóa). `idGui` = dòng lúc bấm, `idHien` = dòng đang chọn khi phản hồi về (TRƯỚC khi nạp lại bảng).
+ *  - Người dùng vẫn ở dòng đã gửi: ＋ → dòng mới; Lưu-kế (không ô trùng) → dòng kế; Xóa → dòng kế / trước; form nạp lại từ bảng.
+ *  - Đã tự sang dòng khác: KHÔNG đổi dòng, KHÔNG nạp lại form — giữ nháp của dòng đang gõ.
+ *  → { curId: dòng cần chọn (undefined = giữ), napForm }. */
+export function sauThaoTac(p: { kieu: 'luu' | 'ke' | 'them' | 'xoa'; idGui: string; idHien: string | null; keId: string | null
+  idMoi?: string | null; coXungDot?: boolean }): { curId: string | null | undefined; napForm: boolean } {
+  if (p.idHien !== p.idGui) return { curId: undefined, napForm: false }
+  if (p.kieu === 'them' && p.idMoi) return { curId: p.idMoi, napForm: true }
+  if (p.kieu === 'ke' && p.keId && !p.coXungDot) return { curId: p.keId, napForm: true }
+  if (p.kieu === 'xoa') return { curId: p.keId, napForm: true }
+  return { curId: undefined, napForm: true }
+}

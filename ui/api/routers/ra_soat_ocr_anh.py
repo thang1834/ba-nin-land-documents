@@ -27,7 +27,7 @@ NHO_ANH_GIAY = 86400
 
 def _dong(dv, nc, phien, bang, _id):
     ma_phien, h, ten = chon_bang(dv, nc, phien, bang)
-    _, rows = doc_bang(dv, nc, ma_phien, h, ten)
+    _, rows = doc_bang(dv, nc, ma_phien, h, ten, chi_doc=True)       # không làm mất ảnh chụp bảng của form đang mở
     row = next((r for r in rows if r['_id'] == _id), None)
     if row is None:
         raise LoiApi(404, KHONG_CO, f'Không có dòng ID "{_id}" trong {ten} — bấm ↻ Đọc lại.')
@@ -57,17 +57,19 @@ def trang_anh(phien: str, bang: str, id: str, nc: NC = Depends(nc_doc()), dv: Di
     an = anh_ho_so.cua(dv)
     out = []
     for i, p in enumerate(pgs):
+        loi = ''
         try:
             w, h = _co_anh(an, p, kho)
-        except Exception as e:                                     # noqa: BLE001 — PDF hỏng / vừa dời: khung ảnh báo, form vẫn dùng (Q13)
+        except Exception as e:                                     # noqa: BLE001 — PDF hỏng / vừa dời: CHỈ trang đó báo, trang tốt vẫn hiện (Q13)
             from kho.loi import KhoLoi
             if isinstance(e, KhoLoi):
                 raise LoiApi(502, LOI_KHO, cau_loi_kho(e, 'ảnh trang trên kho Drive')) from None
             from core import thong_bao
-            raise LoiApi(422, 'loi_anh', f'Không dựng được ảnh trang {p["label"]} ({p["file"]}): {thong_bao.cau_loi(e)}') from None
-        q = urlencode({'phien': ma_phien, 'bang': ten, 'id': id, 'trang': i, 'v': f'{p["phien_ban"]}:{p["rotation"]}'})
+            w, h, loi = 1131, 1600, f'Không dựng được ảnh trang {p["label"]} ({p["file"]}): {thong_bao.cau_loi(e)}'
+        # v đổi khi file / trang / phiên bản file / góc đổi → URL mới (ảnh nhớ 1 ngày ở trình duyệt)
+        q = urlencode({'phien': ma_phien, 'bang': ten, 'id': id, 'trang': i, 'v': f'{p["k"]}:{p["phien_ban"]}:{p["rotation"]}'})
         out.append({'k': p['k'], 'kind': p['kind'], 'label': p['label'], 'w': w, 'h': h, 'text': p['text'], 'text_focus': p['text_focus'],
-                    'url': f'/api/ra-soat/anh?{q}'})
+                    'url': f'/api/ra-soat/anh?{q}', 'loi': loi})
     vi_tri = ra_soat.vi_tri_o(row, [(p['k'], p['kind'], p['text']) for p in pgs], nguon_o, khung_o)
     dang = False
     if jp is not None and pgs:                                    # máy: tính tọa độ ô ở nền khi JSON còn trang chưa có khung
