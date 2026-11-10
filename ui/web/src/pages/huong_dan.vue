@@ -17,7 +17,8 @@ const TOAN_BO = 'Toàn bộ hướng dẫn'
 const tim = ref('')
 const kq = ref<CauHoi | null>(null)
 const mo = ref<Record<string, boolean>>({})
-const loi = ref('')
+const loi = ref('')                                  // lỗi nạp câu hỏi
+const loiHd = ref('')                                // lỗi nạp Hướng dẫn chi tiết (riêng: lỗi bên này không bị bên kia xóa)
 const muc = ref<Muc[]>([])
 const chon = ref(TOAN_BO)
 const moHuongDan = ref(false)
@@ -44,8 +45,9 @@ watch(tim, () => {
 async function napHuongDan() {
   try {
     muc.value = (await api.get<{ muc: Muc[] }>('/api/hoi-dap/huong-dan')).muc
+    loiHd.value = ''
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : ''
+    loiHd.value = e instanceof LoiApi ? e.loi : ''
   }
 }
 watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan() }, { immediate: true })
@@ -96,6 +98,7 @@ const timGon = computed(() => kq.value?.tim ?? '')
             Mục
             <USelect v-model="chon" :items="luaChonMuc" />
           </label>
+          <HopThongBao v-if="loiHd" muc="error" :cau="loiHd" />
           <SafeMarkdown :nguon="noiDung" />
         </div>
       </template>
