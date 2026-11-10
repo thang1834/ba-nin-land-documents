@@ -170,14 +170,21 @@ export const api = {
   taiLen: <T>(url: string, form: FormData, tienDo?: (da: number, tong: number) => void) => taiLenTho<T>(url, form, tienDo),
   /** Tải file (GET, mang header ngữ cảnh như mọi yêu cầu) rồi lưu bằng tên máy chủ đặt. Nội dung đọc lúc bấm. */
   async taiFile(url: string, macDinh = 'tai_ve', tham?: Tham) {
-    const r = await goiTho('GET', url, { tham })
-    const blob = await r.blob()
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = tenTuHeader(r.headers.get('Content-Disposition'), macDinh)
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    await luuFile(await goiTho('GET', url, { tham }), macDinh)
   },
+  /** Tải file dựng từ thân POST (ví dụ đơn Word từ form — dữ liệu không lên URL). */
+  async taiFilePost(url: string, than: unknown, macDinh = 'tai_ve') {
+    await luuFile(await goiTho('POST', url, { than }), macDinh)
+  },
+}
+
+async function luuFile(r: Response, macDinh: string) {
+  const blob = await r.blob()
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = tenTuHeader(r.headers.get('Content-Disposition'), macDinh)
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }

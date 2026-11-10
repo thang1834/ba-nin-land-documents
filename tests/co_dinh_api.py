@@ -90,7 +90,9 @@ def app_api(dia_ban_tam, web_gia, runner_tam):
     from api.ung_dung import tao_ung_dung
     cfg = dia_ban_tam
     cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
-    return tao_ung_dung(root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT, web_dist=web_gia, cong=CONG, runner=runner_tam)
+    app = tao_ung_dung(root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT, web_dist=web_gia, cong=CONG, runner=runner_tam)
+    yield app
+    app.state.dv.noi_bo.dung_het()                # việc nền trong tiến trình (hàng đợi OCR, đọc mã) dừng trước khi gỡ monkeypatch
 
 
 def _may(app):
