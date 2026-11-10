@@ -112,7 +112,9 @@ class RanhGioi:
             if message['type'] == 'http.response.start':
                 da_gui = True
                 hd = MutableHeaders(scope=message)
-                if api or not path.startswith('/assets/'):
+                if api and (hd.get('Cache-Control') or '').startswith('private, max-age='):
+                    pass                         # ảnh trang Rà soát: URL có phiên bản file, tuyến tự đặt (05 mục 5 "nhớ đệm HTTP")
+                elif api or not path.startswith('/assets/'):
                     hd['Cache-Control'] = 'no-store'
                 elif message['status'] in (200, 206, 304):
                     hd['Cache-Control'] = 'public, max-age=31536000, immutable'

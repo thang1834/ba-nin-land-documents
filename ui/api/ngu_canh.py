@@ -22,9 +22,9 @@ from api import dinh_danh
 from api.loi import CHUA_CO_DIA_BAN, NGU_CANH_DOI, LoiApi
 
 CA_XA = '(cả xã)'
-CAU_CHUA_CO_DIA_BAN = ('Chọn địa bàn ở thanh bên (bấm **»** ở mép trái để mở), hoặc bấm **Thêm địa bàn** ở thanh bên để tạo. Mỗi địa '
-                       'bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên '
-                       'trong dot/<mã phiên>/.')
+CAU_CHUA_CO_DIA_BAN = ('Chọn địa bàn ở thanh bên (bấm biểu tượng thanh bên ở góc trên bên trái để mở), hoặc bấm **Thêm địa bàn** ở '
+                       'thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ '
+                       '.dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
 
 
 def cau_chua_co_dia_ban_ra_soat(root):
@@ -73,6 +73,7 @@ class NguCanh:
         """(danh sách mã địa bàn, câu lỗi kho) — chế độ máy: thư mục data/<tinh>/<phuong>/dau_vao; chế độ kho: địa bàn được chia sẻ."""
         if self.dv.kho.tren_kho():
             try:
+                self.dv.kho.sau_viec(self.dv.viec.runner)          # việc vừa xong: bỏ nhớ phần việc đó đổi (01 B4)
                 return [d for d, _, _ in self.dv.kho.ds_dia_ban()], ''
             except Exception as e:                         # noqa: BLE001 — KhoLoi: báo đúng lỗi kho, không nói "chưa chia sẻ"
                 from kho.loi import KhoLoi

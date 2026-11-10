@@ -46,3 +46,25 @@ html, body {
 .gtdd-log .step { color: #c4b5fd; }
 .gtdd-log .rule, .gtdd-log .dim { color: #64748b; }
 .gtdd-log .sub { color: #cbd5e1; padding-left: 1.5em; }
+.gtdd-log .bullet { color: #cbd5e1; }
+.gtdd-log .run { color: #94a3b8; font-style: italic; }
+.gtdd-log details { margin: 0; }
+.gtdd-log details .page { display: block; padding-left: 22px; color: #94a3b8; }
+.gtdd-log details .page.err { color: #fca5a5; }
+.gtdd-log summary { cursor: pointer; list-style: none; }
+.gtdd-log summary::-webkit-details-marker { display: none; }
+.gtdd-log summary::before { content: '▸ '; color: #64748b; }
+.gtdd-log details[open] > summary::before { content: '▾ '; }
+
+/* Thanh bước (03 mục 3.2): rãnh xám bo tròn, bước đang chọn là viên trắng có bóng, cao 40 px, chữ 15 px, biểu tượng 20 px */
+.gtdd-thanh-buoc { display: flex; gap: 4px; background: var(--gtdd-nen-phu); border-radius: 9999px; padding: 4px; width: 100%; }
+.gtdd-thanh-buoc button { flex: 1 1 0; height: 40px; border-radius: 9999px; font-size: 15px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 6px; color: var(--gtdd-chu); white-space: nowrap; }
+.gtdd-thanh-buoc button[aria-checked="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 500; }
+.gtdd-mau-green { color: #16a34a; }
+.gtdd-mau-orange { color: #ea580c; }
+.gtdd-mau-gray { color: #8f8f8f; }
+
+/* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
+.gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 14px; min-width: 110px; }
+.gtdd-o-so .nhan { font-size: 13px; color: #5d5d5d; }

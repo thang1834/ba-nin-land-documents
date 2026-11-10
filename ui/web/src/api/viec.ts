@@ -8,6 +8,14 @@ export interface DongLog {
   so: number
   chu: string
   lop: string
+  /** dòng nhiễu (UserWarning, site-packages…) — LogView ẩn */
+  an?: boolean
+  /** dòng thuộc một hồ sơ Bước 4 (logview._ma_cua_dong): mã + loại dòng — LogView gom khối theo hồ sơ */
+  ma?: string
+  nhom?: 'done' | 'err' | 'start' | 'page' | 'page_loi'
+  err_tail?: string
+  err_k?: number
+  tong?: number
 }
 
 export interface TrangThaiViec {
@@ -23,8 +31,11 @@ export interface TrangThaiViec {
   du_lieu: Record<string, unknown>
   tong_dong: number
   dau_vet: string
-  tien_do?: { i: number | null; n: number | null; thong_diep: string; eta_giay: number | null; pha_kho: string | null }
+  tien_do?: { i: number | null; n: number | null; thong_diep: string; eta_giay: number | null; pha_kho: string | null; pha: string
+    thanh_pha?: string }
   dong_loi?: string[]
+  /** (luồng, bước, đơn vị OCR) đọc từ lệnh của việc — null khi không phải một bước (Bản đồ, Báo cáo ngày…) */
+  buoc?: { luong: 'excel' | 'ocr' | null; so: number; don_vi: string | null } | null
 }
 
 export const viec = reactive({ tt: null as TrangThaiViec | null, loi: '' })

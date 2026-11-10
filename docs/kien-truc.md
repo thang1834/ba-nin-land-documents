@@ -147,9 +147,19 @@ ui/
                             #   ung_dung.py (tao_ung_dung — root phải là config.DATA_ROOT, router tự phát hiện, phục vụ ui/web/dist), ranh_gioi.py (ASGI thuần: Host, X-GTDD / Origin,
                             #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
                             #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
-                            #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự), kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py
-  api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn) — mỗi trang một module tên theo url cũ
-  web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit)
+                            #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự, dòng log gắn mã hồ sơ, bước / đơn vị của việc),
+                            #   kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py, nho_dem.py (DichVu.nho an toàn luồng: lay / dat / bo / lay_hoac_tao),
+                            #   tai_len.py (UploadService: multipart tep + duong_dan, ≤ 1 GB / 400 file mỗi yêu cầu, lọc đuôi, kho ≥ 95 % → 507), chay_buoc.py (phần chung
+                            #   hai trang Chạy bước: dựng tham số cho commands.build_argv, kiểm lệnh, chạy, kết quả việc gần nhất, mở thư mục / tải về), anh_ho_so.py
+                            #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao)
+  api/routers/              #   mỗi trang một module tên theo url cũ: he_thong.py  ngu_canh.py  viec.py  kho.py  vo.py (hộp thoại thanh bên: Thêm địa bàn, Mã xã, Đã làm,
+                            #   Danh sách thôn; nhắc Đọc bản đồ xong)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
+                            #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
+                            #   chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG)  ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ)
+                            #   ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)  tien_do.py (Tiến độ)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  bao_cao_ngay.py (trang mẫu)
+                            #   quan_tri_kho.py (không vào gói phát hành)
+  web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json, src/pages/<url cũ>.vue, src/components/chung/, src/api/; dist/ chỉ phiên điều phối commit);
+                            #   bản đồ: Leaflet 1.9.4 — src/components/chung/MapView.vue + ban-do/ban-do-leaflet.ts, TheThua.vue; src/components/ban_do/
 scripts/
   may_chu_giao_dien.py      # chạy giao diện mới: một tiến trình uvicorn, 127.0.0.1, --cong (8502 trong lúc chuyển), --data-root (bản sao tạm), --dev
   may_chu_tiep_nhan.py      # máy chủ tiếp nhận hồ sơ từ điện thoại (09/11/2026): argparse --cong --dia-chi --ip --dia-ban --khong-goi-y-ma --in-qr, từ chối chế độ kho / bản chỉ Rà soát, uvicorn chạy may_chu.ung_dung
