@@ -362,8 +362,8 @@ def test_thu_muc_gan_nhat(DT):
 
 def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, monkeypatch):
     """song_song > 1: đọc bằng tiến trình con — ở đây bộ chạy giả chạy ngay trong tiến trình test (không mở tiến trình thật, không
-    RapidOCR); số tiến trình không quá số file phải đọc, mỗi tiến trình (số nhân thật ÷ số tiến trình) luồng onnxruntime; tiến trình
-    con chết giữa chừng → phần còn lại đọc lần lượt và thong_ke báo."""
+    RapidOCR); số tiến trình không quá số file phải đọc và toa_do.tien_trinh_toi_da (GPU: 2), các tiến trình chia nhau nửa số luồng CPU
+    làm luồng onnxruntime; tiến trình con chết giữa chừng → phần còn lại đọc lần lượt và thong_ke báo."""
     from concurrent.futures import BrokenExecutor, Future
     kq = {f'{i}.pdf': _muc(f'CI 11623{i}') for i in range(1, 6)}
     tm, da_doc = _thu_muc(tmp_path, DT, monkeypatch, kq)
@@ -389,11 +389,18 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     monkeypatch.setattr(DT, 'cau_hinh_may', lambda: {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': None, 'ram_trong_gb': None})
     xong, tk = [], {}
     kho, _ = DT.doc_thu_muc(tm, song_song=4, sau=lambda i, n, ten, muc: xong.append((i, n, ten)), thong_ke=tk)
-    assert tao == [(4, (2,)), 'đóng'] and DT._LUONG_TIEN_TRINH == 2                     # 4 tiến trình × 2 luồng = 8 nhân thật
+    assert tao == [(4, (2,)), 'đóng'] and DT._LUONG_TIEN_TRINH == 2                     # 4 tiến trình × 2 luồng = nửa 16 luồng CPU
     assert sorted(kho) == sorted(kq) and [x[:2] for x in xong] == [(i, 5) for i in range(5)] and {x[2] for x in xong} == set(kq)
     assert (tk['song_song'], tk['song_song_hong'], tk['so_file']) == (4, False, 5) and tk['giay'] >= 0
     assert all(kho[t]['giay'] >= 0 and 'giay_thuc' in kho[t] for t in kq)
     assert DT.doc_kho_nho(tm) == kho
+    # GPU NVIDIA: mỗi tiến trình ~1 GB bộ nhớ GPU → chỉ RAPIDOCR_GPU_TIEN_TRINH (2) tiến trình dù chọn 4
+    tao.clear()
+    DT.doc_lai_tu_dau(tm)
+    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
+    DT.doc_thu_muc(tm, song_song=4, thong_ke=tk)
+    assert tao == [(2, (4,)), 'đóng'] and tk['song_song'] == 2
+    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: False)
     # 8 luồng cho 2 file → chỉ 2 tiến trình; một file → không mở tiến trình con
     tao.clear()
     for ten in ('6.pdf', '7.pdf'):
@@ -434,21 +441,26 @@ def test_doc_lai_tu_dau_giu_ma_da_duyet(tmp_path, DT, monkeypatch):
     assert DT.doc_lai_tu_dau(tmp_path / 'chua_tung_doc') == 0
 
 
-def test_cau_hinh_may_va_goi_y_so_luong_doc(DT):
+def test_cau_hinh_may_va_goi_y_so_luong_doc(DT, monkeypatch):
     """Gợi ý số luồng đọc song song theo cấu hình máy (đo 10/11/2026: nhanh nhất là một tiến trình mỗi nhân thật, mỗi tiến trình một
-    luồng onnxruntime); tối đa theo số luồng CPU và RAM đang trống (mỗi luồng đọc ~0,6 GB, chừa 1,5 GB), không quá số file."""
+    luồng onnxruntime); tối đa nửa số luồng CPU (người dùng 10/11/2026: không để đọc chiếm hết CPU; config.RAPIDOCR_LUONG_CPU đổi được),
+    GPU NVIDIA thì RAPIDOCR_GPU_TIEN_TRINH; theo RAM đang trống (mỗi luồng đọc ~0,6 GB, chừa 1,5 GB), không quá số file."""
     may = DT.cau_hinh_may()
     assert set(may) == {'cpu', 'nhan', 'luong', 'ram_gb', 'ram_trong_gb'} and may['luong'] >= 1 and isinstance(may['cpu'], str)
     assert may['nhan'] is None or 1 <= may['nhan'] <= may['luong']                     # số nhân thật đọc từ chính máy đang chạy
     g = DT.goi_y_song_song
-    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 16)
-    assert g({'nhan': 6, 'luong': 6, 'ram_gb': 16, 'ram_trong_gb': 9.0}) == (6, 6)       # CPU không chia đôi luồng: vẫn mỗi nhân một luồng đọc
-    assert g({'nhan': 14, 'luong': 20, 'ram_gb': 32, 'ram_trong_gb': 20.0}) == (14, 20)  # CPU nhân lớn + nhân nhỏ
-    assert g({'nhan': None, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 16)       # không đọc được nhân thật: ước nửa số luồng
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 8)
+    assert g({'nhan': 6, 'luong': 6, 'ram_gb': 16, 'ram_trong_gb': 9.0}) == (3, 3)       # CPU không chia đôi luồng: vẫn chỉ nửa số luồng
+    assert g({'nhan': 14, 'luong': 20, 'ram_gb': 32, 'ram_trong_gb': 20.0}) == (10, 10)  # CPU nhân lớn + nhân nhỏ
+    assert g({'nhan': None, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 8)        # không đọc được nhân thật: ước nửa số luồng
     assert g({'nhan': 8, 'luong': 16, 'ram_gb': 8, 'ram_trong_gb': 3.0}) == (2, 2)       # (3 − 1,5) / 0,6 = 2 luồng đọc
-    assert g({'nhan': None, 'luong': 4, 'ram_gb': None, 'ram_trong_gb': None}) == (2, 4) # không đọc được RAM: chỉ theo CPU
+    assert g({'nhan': None, 'luong': 4, 'ram_gb': None, 'ram_trong_gb': None}) == (2, 2) # không đọc được RAM: chỉ theo CPU
     assert g({'nhan': 8, 'luong': 16, 'ram_gb': 32, 'ram_trong_gb': 20}, so_file=3) == (3, 3)
     assert g({'nhan': 2, 'luong': 2, 'ram_gb': 4, 'ram_trong_gb': 0.5}) == (1, 1) and g({'nhan': None, 'luong': 1, 'ram_gb': None, 'ram_trong_gb': None}) == (1, 1)
+    monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_LUONG_CPU', 12)
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 12)
+    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
+    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (2, 2)
 
 
 def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monkeypatch):
@@ -456,16 +468,16 @@ def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monke
     lượt có model OCR): chưa đo đủ hai mức luồng thì gợi ý theo số nhân thật, đo rồi thì theo mức nhanh nhất — không còn con số
     "10–15 %" cố định của máy thử."""
     may = {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': 32, 'ram_trong_gb': 20}
-    assert DT.doc_toc_do() == {} and DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 16)
+    assert DT.doc_toc_do() == {} and DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 8)
     DT.ghi_toc_do(8, 9, 40)                                                            # dưới 10 file: không ghi
     assert DT.doc_toc_do() == {}
     DT.ghi_toc_do(8, 62, 268)
     assert DT.doc_toc_do() == {8: {'file': 62, 'giay': 268.0}}
-    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 16)                    # mới một mức: chưa so được, vẫn theo nhân thật
+    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (8, 8)                     # mới một mức: chưa so được, vẫn theo nhân thật
     DT.ghi_toc_do(1, 62, 250)
     DT.ghi_toc_do(8, 38, 162)                                                          # cộng dồn
     assert DT.doc_toc_do() == {1: {'file': 62, 'giay': 250.0}, 8: {'file': 100, 'giay': 430.0}}
-    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (1, 16)                    # máy này 1 luồng nhanh hơn → gợi ý 1
+    assert DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (1, 8)                     # máy này 1 luồng nhanh hơn → gợi ý 1
     assert DT.goi_y_song_song(may, so_file=3, toc_do={4: {'file': 20, 'giay': 60}, 8: {'file': 20, 'giay': 70}}) == (3, 3)
     # doc_thu_muc tự ghi: lượt đọc trọn từ 10 file, không model OCR
     kq = {f'{i:02d}.pdf': _muc(f'CI 1162{i:02d}') for i in range(1, 13)}
