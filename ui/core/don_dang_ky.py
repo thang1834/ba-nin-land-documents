@@ -12,6 +12,7 @@ import html
 import io
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from docx import Document
@@ -57,9 +58,16 @@ def _o(v, cho=CHO_DAI):
 
 
 def _ma(v):
-    """Mã loại đất gõ tay viết thường ('ont') → chữ hoa; chữ khác giữ nguyên."""
+    """Mã loại đất gõ tay viết thường ('ont') → chữ hoa; mã ghép bỏ khoảng trắng quanh dấu + như GCN ('odt + cln' → 'ODT+CLN');
+    chữ khác ('Đất ở + vườn') giữ nguyên."""
     s = _gon(v)
-    return s.upper() if re.fullmatch(r'[A-Za-z]{2,4}', s) else s
+    phan = [p.strip() for p in s.split('+')]
+    return '+'.join(phan).upper() if all(re.fullmatch(r'[A-Za-z]{2,4}', p) for p in phan) else s
+
+
+def _thoi_diem(v):
+    """Ô Sử dụng từ thời điểm: chữ (năm '1993', gõ tự do) giữ nguyên; ngày chọn trên lịch (date) → '15/10/1993'."""
+    return v.strftime('%d/%m/%Y') if isinstance(v, date) else v
 
 
 def kinh_gui_mac_dinh():
@@ -83,27 +91,32 @@ def dia_danh_mac_dinh():
 
 
 def loai_dat(mau):
-    """[(mã, tên)] cho ô Mục đích sử dụng theo thứ tự của data/templates/reference/land-classification-codes.json: mẫu đất ở → ONT,
-    ODT (mẫu in "Đất ở (<mã>)"); mẫu nông nghiệp → mọi mã nhóm đất nông nghiệp (NNP). File thiếu / hỏng → [] (ô vẫn gõ được mã)."""
+    """[(mã, tên)] cho ô Mục đích sử dụng theo thứ tự của data/templates/reference/land-classification-codes.json: mẫu nông nghiệp →
+    mọi mã nhóm đất nông nghiệp (NNP); mẫu đất ở → ONT, ODT (mẫu in "Đất ở (<mã>)") rồi các mã NNP — ô chọn được nhiều mã, đất ở +
+    vườn in "Đất ở (ODT+CLN)" (10/11/2026, người dùng yêu cầu). File thiếu / hỏng → [] (ô vẫn gõ tay được mã)."""
     try:
         cay = json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8'))['landClassificationCodes']['A']['categories']
     except (OSError, ValueError, KeyError, TypeError):
         return []
-    out = []
 
-    def di(n):
-        if isinstance(n, dict):
-            if isinstance(n.get('code'), str) and isinstance(n.get('name'), str):
-                out.append((n['code'], n['name']))
-            for v in (n.get('subitems') or {}).values():
-                di(v)
+    def nhom(ma_nhom):
+        out = []
 
-    nhom = 'PNN' if mau == 'dat_o' else 'NNP'
-    for c in cay.values() if isinstance(cay, dict) else []:
-        if isinstance(c, dict) and c.get('code') == nhom:
-            for v in (c.get('items') or {}).values():
-                di(v)
-    return [(m, t) for m, t in out if m in validate.DAT_O] if mau == 'dat_o' else out
+        def di(n):
+            if isinstance(n, dict):
+                if isinstance(n.get('code'), str) and isinstance(n.get('name'), str):
+                    out.append((n['code'], n['name']))
+                for v in (n.get('subitems') or {}).values():
+                    di(v)
+
+        for c in cay.values() if isinstance(cay, dict) else []:
+            if isinstance(c, dict) and c.get('code') == ma_nhom:
+                for v in (c.get('items') or {}).values():
+                    di(v)
+        return out
+
+    nn = nhom('NNP')
+    return [*((m, t) for m, t in nhom('PNN') if m in validate.DAT_O), *nn] if mau == 'dat_o' else nn
 
 
 def loai_dat_mac_dinh(mau):
@@ -138,8 +151,9 @@ def _dat_giay_to(doc, giay_to):
 
 def tao_don(mau, d):
     """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: kinh_gui, dia_danh, ngay (date), ho_ten, cccd,
-    dia_chi, dien_thoai, email, giay_to (chữ dòng (1), (2), (3)); mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat,
-    thoi_diem, thoi_han, nguon_goc; mẫu nhiều thửa thêm cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
+    dia_chi, dien_thoai, email, giay_to (chữ dòng (1), (2), (3)); mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat (mã,
+    mã ghép 'ODT+CLN' hay chữ gõ tay), thoi_diem (chữ — năm — hoặc date → dd/mm/yyyy), thoi_han, nguon_goc; mẫu nhiều thửa thêm
+    cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
     Họ tên in hoa như Bước 3; ô trống → dòng chấm (email trống để trống như Bước 3; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
     còn ô {{…}} không có trong danh sách (mẫu bị sửa thêm ô) → ValueError."""
     b3 = _b3()
@@ -158,7 +172,8 @@ def tao_don(mau, d):
     else:
         data.update({'{{SO_THUA}}': _o(d.get('thua'), CHO_NGAN), '{{SO_TO}}': _o(d.get('to'), CHO_NGAN),
                      '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_NGAN),
-                     '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_NGAN, '{{THOI_DIEM}}': _o(d.get('thoi_diem'), CHO_NGAN),
+                     '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_NGAN,
+                     '{{THOI_DIEM}}': _o(_thoi_diem(d.get('thoi_diem')), CHO_NGAN),
                      '{{THOI_HAN}}': _o(d.get('thoi_han'), CHO_NGAN), '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
     b3.dat_kinh_gui(doc, _o(d.get('kinh_gui')))
     _dat_giay_to(doc, list(d.get('giay_to') or []))
