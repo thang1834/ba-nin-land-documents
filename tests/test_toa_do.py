@@ -1,7 +1,9 @@
 """Tọa độ thật của ô trên ảnh trang (08/11/2026, scripts/ocr/toa_do.py): khung dòng RapidOCR GIẢ (monkeypatch, không chạy model),
-khớp giá trị ô theo loại cột, ghi vào JSON hồ sơ, Bước 4 ghi khung ở luồng nền, --toa-do, trang Rà soát vẽ khung đỏ.
+khớp giá trị ô theo loại cột, ghi vào JSON hồ sơ, Bước 4 ghi khung ở luồng nền của tiến trình chính, --toa-do, trang Rà soát vẽ khung
+đỏ; GPU / trần luồng CPU của RapidOCR (10/11/2026).
 Mọi tên người, số giấy tờ, mã GCN, địa chỉ ở đây đều là giả."""
 import importlib
+import importlib.util
 import json
 import sys
 from datetime import date
@@ -216,33 +218,50 @@ def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
     assert 'Array.isArray(v.bbox)' in co and 'Math.max(b[2]-b[0]+.1,.35)' in co and 'khung đỏ; dải vàng = ước lượng' in co
 
 
-def test_buoc4_ghi_khung_o_luong_nen_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):
-    """Bước 4: có rapidocr → process_ho_so tính khung mỗi trang ở luồng nền (ảnh tạm xoay theo rotation) và ghi khung + bbox vào JSON;
-    không có → JSON không có 'khung'. --toa-do (toa_do_phien): tính cho JSON còn thiếu của phiên, bỏ qua hồ sơ đủ, thiếu thư viện → dừng.
-    --phan-tich-lai giữ khung và tính lại bbox cho dòng mới không cần model."""
+def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):
+    """Bước 4 (10/11/2026): process_ho_so — chạy trong tiến trình con khi --workers > 1 — KHÔNG chạy RapidOCR; ocr_cac_ho_so tính khung
+    của hồ sơ vừa xong ở MỘT luồng nền của tiến trình chính (một model cho cả lượt; ảnh dựng lại từ đúng PDF vừa OCR, xoay theo
+    rotation) rồi ghi khung + bbox vào JSON, cả khi chạy song song; không có thư viện → JSON không có 'khung'. --toa-do (toa_do_phien):
+    tính cho JSON còn thiếu của phiên, bỏ qua hồ sơ đủ, thiếu thư viện → dừng. --phan-tich-lai giữ khung và tính lại bbox cho dòng mới
+    không cần model."""
+    from concurrent.futures import ThreadPoolExecutor
     b4 = load_script('4_ocr_processor')
-    nguon = tmp_path / 'nguon' / 'HS1'
-    pdf_gia(nguon / 'HS1 - GCN.pdf', pages=1)
-    e = ingest.ManifestEntry(ten_file='HS1 - GCN.pdf', duong_dan='HS1/HS1 - GCN.pdf', ma_ho_so='HS1', loai='GCN', trang_thai='ok', sha256='x')
+    groups = {}
+    for ma in ('HS1', 'HS2'):
+        pdf_gia(tmp_path / 'nguon' / ma / f'{ma} - GCN.pdf', pages=1)
+        groups[ma] = {'GCN': [ingest.ManifestEntry(ten_file=f'{ma} - GCN.pdf', duong_dan=f'{ma}/{ma} - GCN.pdf', ma_ho_so=ma, loai='GCN',
+                                                   trang_thai='ok', sha256='x')], 'GT': []}
     text = 'Ông Nguyễn Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'a. Thửa đất số: 633; tờ bản đồ số: 50,' + chr(10) + 'ZZ 99000001'
     monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, tam, **kw: [b4.extract.PageRead(
         file=Path(pdf).name, page=1, image=str(_png(Path(tam) / 'p1.png', 100, 140)), width=100, height=140, engine='fake', status='ok',
         text=text, rotation=90)])
-    b4.process_ho_so('HS1', {'GCN': [e], 'GT': []}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm')
+    dung = []
+    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: (dung.append((Path(pdf), tr, goc)), _png(tmp_path / 'p.png'))[1])
+    # tiến trình con (process_ho_so) không đụng tới model
+    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('tiến trình con chạy RapidOCR')))
+    b4.process_ho_so('HS1', groups['HS1'], tmp_path / 'nguon', tmp_path / 'c', False, 'llm')
+    assert 'khung' not in json.loads(next((tmp_path / 'c' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
+    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
+    b4.ocr_cac_ho_so({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
     hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
-    assert rapid_gia.goi == [(140, 100)]                                                  # ảnh đã xoay 90° như khung ảnh hiển thị
+    assert dung == [(tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf', 1, 90)] and rapid_gia.goi == [(100, 140)]   # đúng PDF vừa OCR, xoay 90°
     assert hs['documents'][0]['pages'][0]['khung'] == GCN1_OK and hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
     assert hs['rows'][0]['_fields_src']['H']['bbox'][1] == 0.26 and hs['rows'][0]['_fields_src']['T']['bbox'][1] == 0.34
+    assert 'Tọa độ ô: 1 trang, RapidOCR chạy' in capsys.readouterr().out
+    # chạy song song (tiến trình con thay bằng luồng): khung vẫn tính ở tiến trình chính cho từng hồ sơ xong
+    monkeypatch.setattr(b4, 'ProcessPoolExecutor', ThreadPoolExecutor)
+    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 2)
+    assert all(json.loads(p.read_text(encoding='utf-8'))['documents'][0]['pages'][0]['khung'] == GCN1_OK
+               for p in (tmp_path / 'd' / 'ho_so').glob('*/*.json')) and len(rapid_gia.goi) == 3
     # không có thư viện: không có khung, bbox None như trước (vá đúng module Bước 4 đang dùng)
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
-    b4.process_ho_so('HS1', {'GCN': [e], 'GT': []}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm')
+    b4.ocr_cac_ho_so({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['C']['bbox'] is None
     with pytest.raises(SystemExit, match='rapidocr'):
         b4.toa_do_phien(tmp_path / 'b')
     # --toa-do: hồ sơ b thiếu khung → tính (ảnh từ PDF bản sao cạnh JSON), hồ sơ a đủ → bỏ qua
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
     assert b4.toa_do_phien(tmp_path / 'b') == (1, 0, {}) and b4.toa_do_phien(tmp_path / 'a') == (0, 1, {})
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert hs2['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
@@ -354,7 +373,8 @@ def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
 
 def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
     """--toa-do-llm: toa_do_phien(llm=True) hỏi model qua llm_ocr.transcribe cho JSON còn thiếu (luồng), thiếu khóa → dừng; --toa-do nhiều
-    tiến trình chia lõi: luong = cpu // workers (không mở pool thật trong test)."""
+    tiến trình (10/11/2026): k = min(--workers, toa_do.tien_trinh_toi_da()) tiến trình chia nhau nửa số luồng CPU, GPU tối đa 2 tiến
+    trình, k = 1 thì không mở pool (không mở pool thật trong test)."""
     b4 = load_script('4_ocr_processor')
     d = tmp_path / 'a' / 'ho_so' / 'HS1'
     pdf_gia(d / 'HS1 - GCN.pdf', pages=1)
@@ -373,7 +393,7 @@ def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
     assert b4.toa_do_phien(tmp_path / 'a', 2, llm=True) == (0, 1, {})
     out = capsys.readouterr().out
     assert 'hỏi model OCR, 2 hồ sơ ×' in out and 'ảnh gửi ra ngoài máy như OCR' in out
-    # chia luồng: 16 lõi / 4 tiến trình = 4 luồng mỗi tiến trình; pool giả ghi lại tham số
+    # chia luồng: 16 luồng CPU → 8 cho RapidOCR / 4 tiến trình = 2 luồng mỗi tiến trình; pool giả ghi lại tham số
     goi = []
 
     class PoolGia:
@@ -395,4 +415,64 @@ def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(b4, 'ProcessPoolExecutor', PoolGia)
     monkeypatch.setattr(b4.os, 'cpu_count', lambda: 16)
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 4)]
+    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 2)]
+    goi.clear()
+    assert b4.toa_do_phien(tmp_path / 'a', 16) == (0, 1, {}) and goi == [('pool', 8), ('tinh_json', 1)]     # 16 xin → 8 tiến trình × 1
+    goi.clear()
+    monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: True)                       # GPU: ~1 GB bộ nhớ GPU mỗi tiến trình → 2 tiến trình
+    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 2), ('tinh_json', 4)]
+    goi.clear()
+    monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: False)
+    monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_LUONG_CPU', 1)
+    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == []       # chỉ 1 luồng CPU: một tiến trình, không mở pool
+    assert 'RapidOCR trên CPU tối đa 1 luồng' in capsys.readouterr().out
+
+
+def _toa_do_rieng():
+    """Bản ocr/toa_do nạp riêng: conftest thay _lay_engine của bản dùng chung (test không chạy RapidOCR thật), test này cần hàm thật."""
+    spec = importlib.util.spec_from_file_location('toa_do_thu_engine', Path(toa_do.__file__))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.mark.ma_nguon
+def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
+    """_lay_engine (10/11/2026, người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU"): luồng CPU onnxruntime = luong
+    (mặc định luong_toi_da = nửa số luồng CPU), không quá luong_toi_da kể cả khi xin hơn; onnxruntime-gpu (CUDAExecutionProvider) +
+    config.RAPIDOCR_GPU → use_cuda, cuDNN HEURISTIC, nạp DLL CUDA trước, tắt cảnh báo rác; may_doc theo phiên thật; tien_trinh_toi_da:
+    GPU RAPIDOCR_GPU_TIEN_TRINH, CPU luong_toi_da; RapidOCR giả, không nạp model."""
+    import os
+    m = _toa_do_rieng()
+    cfg = importlib.import_module('config')
+    tao, goi, nha = [], [], ['CPUExecutionProvider']
+
+    class RapidThamSo:
+        def __init__(self, params):
+            tao.append(params)
+            p = 'CUDAExecutionProvider' if params.get('EngineConfig.onnxruntime.use_cuda') else 'CPUExecutionProvider'
+            self.text_det = SimpleNamespace(session=SimpleNamespace(session=SimpleNamespace(get_providers=lambda: [p])))
+    monkeypatch.setitem(sys.modules, 'rapidocr', SimpleNamespace(RapidOCR=RapidThamSo))
+    monkeypatch.setitem(sys.modules, 'onnxruntime', SimpleNamespace(get_available_providers=lambda: nha, preload_dlls=lambda: goi.append('dll'),
+                                                                    set_default_logger_severity=lambda n: goi.append(n)))
+    monkeypatch.setattr(os, 'cpu_count', lambda: 16)
+    assert m.luong_toi_da() == 8 and m.luong_toi_da(6) == 3 and m.luong_toi_da(1) == 1 and m.may_doc() == ''
+    e = m._lay_engine(2)
+    assert tao == [{'Global.log_level': 'error', 'EngineConfig.onnxruntime.intra_op_num_threads': 2}] and m._lay_engine() is e
+    assert m.may_doc() == 'CPU 2 luồng' and not m.co_gpu() and m.tien_trinh_toi_da() == 8 and goi == []
+    m._engine = None
+    m._lay_engine(64)                                                            # xin quá trần → nửa số luồng CPU
+    assert tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8 and m.may_doc() == 'CPU 8 luồng'
+    nha.insert(0, 'CUDAExecutionProvider')                                       # máy cài onnxruntime-gpu
+    assert not m.co_gpu()                                                        # config.RAPIDOCR_GPU tắt (conftest) → vẫn CPU
+    monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', True)
+    assert m.co_gpu() and m.tien_trinh_toi_da() == 2
+    m._engine = None
+    m._lay_engine()
+    assert tao[-1]['EngineConfig.onnxruntime.use_cuda'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8
+    assert tao[-1]['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] == 'HEURISTIC' and goi == ['dll', 3]
+    assert m.may_doc() == 'GPU (CUDA)'
+    monkeypatch.setattr(cfg, 'RAPIDOCR_LUONG_CPU', 3)
+    assert m.luong_toi_da() == 3 and m.luong_toi_da(64) == 3
+    monkeypatch.setitem(sys.modules, 'onnxruntime', None)                        # không có onnxruntime → không GPU
+    assert not m.co_gpu()

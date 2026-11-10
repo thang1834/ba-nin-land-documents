@@ -22,6 +22,8 @@ requests>=2.31
 # TÙY CHỌN — tọa độ ô trên ảnh ở trang Rà soát OCR (scripts/ocr/toa_do.py, 08/11/2026): RapidOCR (model PP-OCR của Paddle, chạy
 # onnxruntime, CPU, model nằm sẵn trong wheel ~32 MB — không tải gì lần đầu). Thiếu hai gói này mọi thứ vẫn chạy, trang Rà soát chỉ
 # có dải ước lượng thay khung đỏ đúng ô; Bước 4 không tính tọa độ, --toa-do báo thiếu thư viện.
+# Máy có GPU NVIDIA (10/11/2026): gỡ onnxruntime rồi cài "onnxruntime-gpu[cuda,cudnn]" (kèm thư viện CUDA / cuDNN ~2 GB qua pip) —
+# toa_do tự chạy GPU (config.RAPIDOCR_GPU); không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU).
 rapidocr>=3.10
 onnxruntime>=1.20
 
