@@ -71,6 +71,7 @@ def test_khong_co_rapidocr_va_bien_the(monkeypatch):
     kq = G.doc_ma(b'anh')
     assert (kq['ma'], kq['can_kiem']) == ('AA 00118474', False)
     assert goi == ['toan', 'duoi', 'goc_phai', 'do', 'chan_trai']             # biến thể đứng ra mã → không xoay
+    assert kq['khung'] == [0.1, 0.9, 0.9, 0.93]                               # vị trí dòng mã trên ảnh gốc (trang Đổi tên theo mã GCN cắt ảnh)
     goi.clear()
     def khung_xoay(anh, luong=None):
         goi.append(anh.ten)
@@ -78,6 +79,15 @@ def test_khong_co_rapidocr_va_bien_the(monkeypatch):
     monkeypatch.setattr(G.toa_do, 'khung_dong', khung_xoay)
     kq = G.doc_ma(b'anh')
     assert kq['ma'] == 'AA 00118474' and kq['ly_do'] == '' and goi[-2:] == ['xoay_trai', 'xoay_phai']      # không ra gì → thử xoay
+    assert kq['khung'] is None                                                # chỉ ra mã ở biến thể xoay: không đổi khung về ảnh gốc
+
+
+def test_khung_cua_ma_doi_ve_anh_goc():
+    """Khung dòng trong biến thể cắt (0–1 theo ảnh cắt) → 0–1 theo ảnh gốc; lấy dòng điểm cao nhất đọc ra đúng mã đó."""
+    cac = {'toan': dong(('AA 00118474', 0.9, 0.91)), 'goc_phai': dong(('Số: AA 00118474', 0.5, 0.99), ('AA 00118475', 0.2, 0.995))}
+    assert G._khung_cua_ma('AA 00118474', cac) == [0.55, 0.775, 0.95, 0.7885]          # goc_phai = nửa phải, 45 % dưới
+    assert G._khung_cua_ma('AA 00118474', {'toan': cac['toan']}) == [0.1, 0.9, 0.9, 0.93]
+    assert G._khung_cua_ma('AA 00118474', {'xoay_trai': cac['toan']}) is None and G._khung_cua_ma('CV 318011', cac) is None
 
 
 class _AnhGia:
