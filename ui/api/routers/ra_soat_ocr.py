@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends
 from ocr import review
 from pydantic import BaseModel
 
-from api import dinh_danh
+from api import dinh_danh, nho_dem
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, DU_LIEU_SAI, FILE_DANG_MO, LOI_KHO, LOI_NGHIEP_VU, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -59,12 +59,10 @@ def ket_noi_kho(dv):
 
     from core import kho_ui
     khoa = ('rs_ket_noi', kho_ui.moc_dang_nhap())
-    luc, kn = dv.nho.get(khoa, (0.0, None))
+    luc, kn = nho_dem.lay(dv, khoa, (0.0, None))
     if kn is None or time.monotonic() - luc > NHO_KET_NOI_GIAY:
-        for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_ket_noi',)]:
-            dv.nho.pop(k, None)
         kn = ra_soat.ket_noi_kho()
-        dv.nho[khoa] = (time.monotonic(), kn)
+        nho_dem.dat(dv, khoa, (time.monotonic(), kn), bo_tien_to=('rs_ket_noi',))
     return kn
 
 
@@ -77,21 +75,20 @@ def ds_phien(dv, nc):
         from core import kho_ui
         from kho.loi import KhoLoi
         khoa = ('rs_phien_kho', str(dv.root), nc.dia_ban, kho_ui.moc_dang_nhap())
-        luc, ds = dv.nho.get(khoa, (0.0, None))
+        luc, ds = nho_dem.lay(dv, khoa, (0.0, None))
         if ds is None or time.monotonic() - luc > NHO_PHIEN_KHO_GIAY:
             try:
                 k, _ = ket_noi_kho(dv)
                 ds = ra_soat.phien_kho(k, nc.dia_ban)
             except KhoLoi as e:
                 raise LoiApi(502, LOI_KHO, cau_loi_kho(e)) from None
-            dv.nho[khoa] = (time.monotonic(), ds)
+            nho_dem.dat(dv, khoa, (time.monotonic(), ds), bo_tien_to=('rs_phien_kho',))
         return [(m, True, list(b)) for m, b in ds]
     return [(m, xong, None) for m, xong in paths.list_batches()]
 
 
 def bo_nho_phien_kho(dv):
-    for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_phien_kho',)]:
-        dv.nho.pop(k, None)
+    nho_dem.bo(dv, ('rs_phien_kho',))
 
 
 def cac_bang(nc, phien, bang_kho):
@@ -118,7 +115,12 @@ def _khoa_bang(dv, nc, phien, ten):
 
 
 def _the_he(dv, kb):
-    return dv.nho.get(('rs_the_he', *kb), 0)
+    return nho_dem.lay(dv, ('rs_the_he', *kb), 0)
+
+
+def _tang_the_he(dv, kb):
+    with nho_dem.khoa(dv):
+        dv.nho[('rs_the_he', *kb)] = dv.nho.get(('rs_the_he', *kb), 0) + 1
 
 
 def phien_ban_bang(dv, nc, phien, h, ten):
@@ -135,15 +137,17 @@ def doc_bang(dv, nc, phien, h, ten, phien_ban=None):
     kỳ vọng là đè ô người khác vừa sửa); máy đọc lại được khi file chưa đổi (cùng mtime + cỡ = cùng nội dung)."""
     kb = _khoa_bang(dv, nc, phien, ten)
     if phien_ban is not None:
-        if ('rs_bang', *kb, phien_ban) in dv.nho:
-            return phien_ban, dv.nho[('rs_bang', *kb, phien_ban)]
+        rows = nho_dem.lay(dv, ('rs_bang', *kb, phien_ban))
+        if rows is not None:
+            return phien_ban, rows
         if nc.tren_kho or phien_ban != phien_ban_bang(dv, nc, phien, h, ten)[0]:
             return phien_ban, None
     pb, _ = phien_ban_bang(dv, nc, phien, h, ten)
-    if ('rs_bang', *kb, pb) in dv.nho:
-        return pb, dv.nho[('rs_bang', *kb, pb)]
+    rows = nho_dem.lay(dv, ('rs_bang', *kb, pb))
+    if rows is not None:
+        return pb, rows
     if nc.tren_kho:                                   # đọc mới → thế hệ mới: form mở trên lần đọc trước (đã bỏ) không ghi được nữa
-        dv.nho[('rs_the_he', *kb)] = _the_he(dv, kb) + 1
+        _tang_the_he(dv, kb)
         pb, _ = phien_ban_bang(dv, nc, phien, h, ten)
         from kho.bang import BangRef
         from kho.loi import KhoLoi
@@ -158,20 +162,20 @@ def doc_bang(dv, nc, phien, h, ten, phien_ban=None):
         except SystemExit as e:                     # bảng cụt / thiếu sheet / thiếu cột: câu của read_review (B26), không traceback
             raise LoiApi(422, LOI_NGHIEP_VU, thong_bao.cau_loi(e)) from None
     # nhớ: mỗi bảng chỉ bản mới nhất, cả máy chủ tối đa 2 bản (D.133)
-    cu = [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_bang',)]
-    for k in [k for k in cu if k[1:5] == kb] + [k for k in cu if k[1:5] != kb][:-1]:
-        dv.nho.pop(k, None)
-    dv.nho[('rs_bang', *kb, pb)] = rows
+    with nho_dem.khoa(dv):
+        cu = [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_bang',)]
+        for k in [k for k in cu if k[1:5] == kb] + [k for k in cu if k[1:5] != kb][:-1]:
+            dv.nho.pop(k, None)
+        dv.nho[('rs_bang', *kb, pb)] = rows
     return pb, rows
 
 
 def bo_anh_chup(dv, nc, phien, ten, the_he_moi=True):
     """Sau mỗi lần ghi: bỏ mọi ảnh chụp của bảng; kho tăng 'thế hệ' để phien_ban cũ không còn khớp."""
     kb = _khoa_bang(dv, nc, phien, ten)
-    for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_bang',) and k[1:5] == kb]:
-        dv.nho.pop(k, None)
+    nho_dem.bo(dv, ('rs_bang', *kb))
     if the_he_moi:
-        dv.nho[('rs_the_he', *kb)] = _the_he(dv, kb) + 1
+        _tang_the_he(dv, kb)
 
 
 def ban_tren_phien(dv, phien):
@@ -540,8 +544,7 @@ class DocLai(BaseModel):
 @router.post('/doc-lai')
 def doc_lai(than: DocLai, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """↻ Đọc lại: bỏ ảnh chụp bảng (kho: cả danh sách phiên, trang ảnh, JSON hồ sơ); trình duyệt bỏ ô đang gõ và cảnh báo lớp bảng."""
-    for k in [k for k in dv.nho if isinstance(k, tuple) and k[:1] == ('rs_bang',)]:
-        dv.nho.pop(k, None)
+    nho_dem.bo(dv, ('rs_bang',))
     if nc.tren_kho:
         from api import anh_ho_so
         bo_nho_phien_kho(dv)

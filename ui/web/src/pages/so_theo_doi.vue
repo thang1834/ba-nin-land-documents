@@ -4,6 +4,7 @@
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -14,7 +15,7 @@ import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import Paginator from '../components/chung/Paginator.vue'
-import { datO, dongPhu, kiemQuyTac, thanGui, type DemSua } from '../components/chung/dem-sua'
+import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
@@ -39,6 +40,7 @@ const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', c
 const trang = ref(1)
 const demTheoSheet = reactive<Record<string, DemSua>>({})
 const ketQua = ref<KetQua | null>(null)
+const loiLuu = ref<LoiApi | null>(null)          // lỗi Lưu đứng tới lần sửa / lưu sau (bản cũ st.error đứng)
 
 const kho = computed(() => so.value?.che_do === 'drive')
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
@@ -56,6 +58,7 @@ async function napLai() {
     })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
+    boTrungSo(demTheoSheet[d.sheet] ??= {}, d.dong, KHOA)        // ô sổ đã mang đúng giá trị đang gõ → rời đệm (D.161)
     trang.value = d.trang
     loc.sheet = d.sheet
     cong.value = null
@@ -74,6 +77,9 @@ async function napLai() {
 watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
   if (cu !== undefined) for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
   ketQua.value = null
+  loiLuu.value = null
+  loc.sheet = ''                                   // địa bàn mới có thể không có sheet HỒ SƠ OCR: về sheet đầu của sổ mới
+  trang.value = 1
   void napLai()
 }, { immediate: true })
 
@@ -109,6 +115,7 @@ const cot = computed<CotSua[]>(() => {
 function sua(khoa: string, c: string, moi: string, dong: Record<string, unknown>) {
   datO(dem.value, khoa, dong, c, moi)
   ketQua.value = null                              // kết quả lần lưu trước ở lại tới khi sửa tiếp (D.196)
+  loiLuu.value = null
 }
 
 const moHoSo = useHanhDong(async (m: MoHoSo) => {
@@ -135,11 +142,20 @@ const loiGiaTri = computed(() => {
 
 const luu = useHanhDong(async () => {
   const sheet = sheetHien.value
-  const kq = await api.post<KetQua>('/api/so-theo-doi/luu', { sheet, thay_doi: thanGui(dem.value) })
-  demTheoSheet[sheet] = {}                          // lưu xong: bỏ đệm (kể cả ô trùng — người dùng xem cảnh báo rồi sửa lại)
-  ketQua.value = kq
+  const daGui = thanGui(dem.value)                 // chụp lúc bấm: ô sửa tiếp trong lúc chờ (lưu sổ lớn 10–20 s) không bị bỏ
+  loiLuu.value = null
+  try {
+    const kq = await api.post<KetQua>('/api/so-theo-doi/luu', { sheet, thay_doi: daGui })
+    xongLuu(demTheoSheet[sheet] ??= {}, daGui, new Set(kq.ghi.map(([k, c]) => `${k}|${c}`)))
+    ketQua.value = kq
+  } catch (e) {
+    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi' && e.ma !== 'dang_gui') loiLuu.value = e
+    throw e
+  }
   await napLai()
-})
+}, { imLang: true })
+// ô bị ghi ngoài (409 doi_ngoai) tô đỏ trên bảng
+const oLoi = computed(() => new Set(((loiLuu.value?.than.doi_ngoai as [string, string][] | undefined) ?? []).map(([k, c]) => `${k}|${c}`)))
 
 const docLai = useHanhDong(async () => {
   await api.post('/api/so-theo-doi/doc-lai')
@@ -149,9 +165,15 @@ const docLai = useHanhDong(async () => {
 })
 
 // Rời trang / tải lại khi còn ô chưa lưu: trình duyệt hỏi lại (đệm không nhớ qua lần tải lại)
+const conDem = () => Object.values(demTheoSheet).reduce((n, d) => n + Object.keys(d).length, 0)
 function canhBaoRoi(e: BeforeUnloadEvent) {
-  if (Object.values(demTheoSheet).some(d => Object.keys(d).length)) e.preventDefault()
+  if (conDem()) e.preventDefault()
 }
+// chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (đệm không giữ khi rời trang)
+onBeforeRouteLeave(() => {
+  const n = conDem()
+  return !n || window.confirm(`Còn ${n} thửa chưa lưu ở Sổ theo dõi — rời trang thì các ô này mất. Rời trang?`)
+})
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen) })
 
@@ -219,7 +241,8 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
       <UAlert v-if="soChuaLuu" color="warning" variant="subtle"
               :description="`Còn ${soChuaLuu} thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ; bấm &quot;Lưu vào sổ theo dõi&quot; dưới bảng để ghi, &quot;↻ Đọc lại&quot; để bỏ.`" />
 
-      <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
+      <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
+      <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
                     trong="Không có dòng nào khớp bộ lọc." @sua="sua">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">

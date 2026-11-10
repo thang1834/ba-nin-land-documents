@@ -143,9 +143,18 @@ watch(khoaNhap, (k, cu) => {
     if (k !== cu) void nextTick(() => khungForm.value?.scrollTo({ top: 0 }))            // đổi dòng → cuộn về ô đầu (D.83)
   }
 }, { immediate: true })
-function napLaiNhap() {                                // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
+function napLaiNhap(daGui?: NhapForm, khoaGui?: string) {   // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
+  const truoc = nhap.value
   khoaDangNhap = ''
-  if (dong.value) { datNhap(dong.value); khoaDangNhap = khoaNhap.value }
+  if (!dong.value) return
+  datNhap(dong.value)
+  khoaDangNhap = khoaNhap.value
+  // vẫn dòng vừa gửi: ô gõ thêm TRONG LÚC chờ lưu (khác bản đã gửi) giữ lại trên form, không bị bảng vừa đọc đè (soát PR #141)
+  if (daGui && khoaGui === khoaNhap.value) {
+    for (const [c, v] of Object.entries(truoc.o)) if (v !== daGui.o[c]) nhap.value.o[c] = v
+    if (truoc.tt !== daGui.tt) nhap.value.tt = truoc.tt
+    if (truoc.gc !== daGui.gc) nhap.value.gc = truoc.gc
+  }
 }
 
 // ---------------------------------------------------------------- ảnh
@@ -189,8 +198,10 @@ const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
   if (!d || !b) return
   const keId = dongKeId(view.value, idx.value)            // tính TRƯỚC khi lưu: lưu xong dòng có thể rời bộ lọc (D.74)
   const khoaXd = `${b.phien}|${b.bang}|${d._id}`
+  const daGui: NhapForm = { o: { ...nhap.value.o }, tt: nhap.value.tt, gc: nhap.value.gc }
+  const khoaGui = khoaNhap.value
   const r = await api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
-    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: nhap.value.o, trang_thai: nhap.value.tt, ghi_chu: nhap.value.gc,
+    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: daGui.o, trang_thai: daGui.tt, ghi_chu: daGui.gc,
   })
   if (r.khong_doi) { thongBao(r.thong_bao, 'info'); return }
   canhBao.value = r.canh_bao
@@ -207,7 +218,7 @@ const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
     if (boLoc.ma !== '(tất cả)' && boLoc.ma !== d._ma_ho_so) boLoc.ma = d._ma_ho_so
     curId.value = r.id_moi
   } else if (kieu === 'ke' && keId && !r.xung_dot.length) curId.value = keId   // có ô trùng thì ở lại dòng (D.65)
-  napLaiNhap()
+  napLaiNhap(daGui, khoaGui)
 })
 function bamLuu(kieu: 'luu' | 'ke' | 'them') {
   void luu.chay(kieu)

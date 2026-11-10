@@ -148,6 +148,7 @@ ui/
                             #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
                             #   trên cùng data/, khóa một bản), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự), kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py
+  api/nho_dem.py            #   DichVu.nho an toàn luồng: khóa của app, lay / dat (dọn bản cũ theo tiền tố) / bo / lay_hoac_tao
   api/routers/              #   he_thong.py  ngu_canh.py  viec.py  kho.py  bao_cao_ngay.py (trang mẫu)  so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)
                             #   ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG) — mỗi trang một module tên theo url cũ
   api/anh_ho_so.py          #   ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao
