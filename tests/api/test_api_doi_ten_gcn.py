@@ -38,6 +38,13 @@ def m(dia_ban_tam, tmp_path, monkeypatch):
     return type('M', (), {'DT': DT, 'tm': tm, 'da_doc': da_doc})
 
 
+def _cho(dieu_kien, giay=20):
+    het = time.monotonic() + giay
+    while not dieu_kien():
+        assert time.monotonic() < het, 'chờ quá lâu'
+        time.sleep(0.05)
+
+
 def _doc_xong(may, dv, tm, **kw):
     r = may.post(f'{URL}/doc', json={'thu_muc': str(tm), **kw})
     assert r.status_code == 202, r.json()
@@ -111,8 +118,8 @@ def test_dang_doc_khoa_doi_ten_va_doc_lai_va_dung(m, may, dv, monkeypatch):
         for u, j in (('doi', {'thu_muc': str(m.tm)}), ('doc-lai', {'thu_muc': str(m.tm)}), ('doc', {'thu_muc': str(m.tm)})):
             r = may.post(f'{URL}/{u}', json=j)
             assert r.status_code == 423 and r.json()['ma'] == 'dang_khoa', u
-        while len(m.da_doc) < 2:
-            time.sleep(0.05)
+        assert sorted(p.name for p in m.tm.glob('*.pdf')) == sorted(MA)                 # 423 → không đổi tên file nào
+        _cho(lambda: len(m.da_doc) >= 2)
         assert may.post(f'{URL}/dung', json={'thu_muc': str(m.tm)}).json() == {'da_dung': True}
     finally:
         tv = dv.noi_bo.lay(f'doi_ten:{os.path.normcase(str(m.tm))}')
@@ -181,3 +188,98 @@ def test_chon_mo_thu_muc_va_ngu_canh(m, may, may_khac, dv, monkeypatch, dia_ban_
     may.lay_nc()
     assert may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).status_code == 200                                 # DT-21
     assert may.c.post(f'{URL}/doi', headers={'X-GTDD': '1'}, json={'thu_muc': str(m.tm)}).status_code == 422          # thiếu ngữ cảnh
+
+
+def test_dang_doi_ten_thi_doc_423(m, may, dv):
+    """DT-06 chiều ngược (soát #151): Đổi tên / Đọc lại đang giữ khóa ghi của thư mục → ▶ Đọc 423, không bắt đầu đọc."""
+    with dv.khoa.giu(f'doi_ten:{os.path.normcase(str(m.tm))}:ghi'):
+        r = may.post(f'{URL}/doc', json={'thu_muc': str(m.tm)})
+        assert r.status_code == 423 and r.json()['ma'] == 'dang_khoa'
+    assert m.da_doc == [] and dv.noi_bo.lay(f'doi_ten:{os.path.normcase(str(m.tm))}') is None
+    _doc_xong(may, dv, m.tm)
+
+
+def test_trung_ma_chuyen_vao_thu_muc_trung(m, may, dv, monkeypatch):
+    """#134: hai hồ sơ cùng mã → một file mang tên mã, file kia chuyển vào _trung, nhật ký ghi "Trùng"."""
+    monkeypatch.setitem(MA, '2.pdf', ('CI 116230', False, ''))
+    _doc_xong(may, dv, m.tm)
+    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
+    tt = sorted(r['khoa_tt'] for r in d['bang'] if r['ten'] in ('1.pdf', '2.pdf'))
+    assert tt == ['chac', 'trung_chuyen'] and 'chuyển **1** file trùng mã vào thư mục _trung' in d['tom_tat']
+    kq = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm)}).json()
+    assert kq['thanh_cong'].startswith('Đã đổi tên 2 file, chuyển 1 file trùng mã vào thư mục _trung'), kq
+    assert (m.tm / 'CI116230.pdf').is_file() and len(list((m.tm / '_trung').glob('*.pdf'))) == 1
+    nk = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()['nhat_ky_doi_ten']['dong']
+    assert any(dg['ket_qua'].startswith('Trùng') for dg in nk)
+
+
+def test_anh_doc_bo_nho_mot_lan_va_ma_theo_thu_muc(m, may, dv, monkeypatch, tmp_path):
+    """Soát #151: GET /anh dùng bộ nhớ đọc mã đã nhớ đệm (mtime + cỡ) — không đọc lại cả JSON mỗi ảnh; mã ảnh theo từng thư mục (xem
+    thư mục khác không làm mã ảnh của thư mục trước 404)."""
+    from api.routers import doi_ten_gcn as R
+    _doc_xong(may, dv, m.tm)
+    bang = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()['bang']
+    dem = []
+    goc = R.doc_kho
+    monkeypatch.setattr(R, 'doc_kho', lambda *a, **k: dem.append(1) or goc(*a, **k))
+    anh = [r['anh'] for r in bang if r['anh']]
+    for a in anh:
+        assert may.get(f'{URL}/anh/{a}').content == b'\xff\xd8jpeg'
+    assert len(anh) == 5 and dem == []
+    khac = tmp_path / 'khac'
+    pdf_gia(khac / '1.pdf')
+    _doc_xong(may, dv, khac)
+    assert may.post(f'{URL}/ke-hoach', json={'thu_muc': str(khac)}).json()['bang'][0]['anh']
+    assert may.get(f'{URL}/anh/{anh[0]}').status_code == 200
+
+
+def test_bo_nho_dang_ghi_thu_lai_khong_coi_la_chua_doc(m, may, dv, monkeypatch):
+    """Soát #151: PermissionError lúc lõi đang os.replace file bộ nhớ → thử lại; hỏng mãi → 422, không báo "chưa đọc file nào"."""
+    from pathlib import Path
+    _doc_xong(may, dv, m.tm)
+    f = m.DT.tep_kho_nho(m.tm.resolve())
+    goc = Path.read_text
+    lan = []
+
+    def doc(self, *a, **k):
+        if self == f and len(lan) < 2:
+            lan.append(1)
+            raise PermissionError(13, 'Access is denied')
+        return goc(self, *a, **k)
+    monkeypatch.setattr(Path, 'read_text', doc)
+    r = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': {'1.pdf': {'doi': False}, '3.pdf': {'doi': False}}})
+    assert r.status_code == 200 and r.json()['thanh_cong'].startswith('Đã đổi tên 1 file') and len(lan) == 2
+
+    def hong(self, *a, **k):
+        if self == f:
+            raise PermissionError(13, 'Access is denied')
+        return goc(self, *a, **k)
+    monkeypatch.setattr(Path, 'read_text', hong)
+    f.touch()                                    # đổi mtime: bỏ nhớ đệm
+    r = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)})
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_doc_duoc'
+
+
+def test_thu_muc_chuan_hoa_va_canh_bao_trong_data(m, may, dv):
+    """Soát #151: đường dẫn có '..' → một thư mục một khóa (resolve); thư mục trong data/ của chương trình → câu nhắc."""
+    d = may.post(f'{URL}/mo', json={'thu_muc': str(m.tm / 'x' / '..')})
+    assert d.status_code == 422 or d.json()['thu_muc'] == str(m.tm.resolve())
+    (m.tm / 'x').mkdir()
+    assert may.post(f'{URL}/mo', json={'thu_muc': str(m.tm / 'x' / '..')}).json()['thu_muc'] == str(m.tm.resolve())
+    assert may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()['canh_bao_thu_muc'] == ''
+    trong = dv.root / 'data' / 'quet_thu'
+    trong.mkdir(parents=True)
+    assert may.post(f'{URL}/ke-hoach', json={'thu_muc': str(trong)}).json()['canh_bao_thu_muc'].startswith('Thư mục này nằm trong thư mục dữ liệu')
+
+
+def test_hop_chon_thu_muc_khong_giu_khoa_ngu_canh(m, may, dv, monkeypatch):
+    """Soát #151: lúc hộp chọn thư mục đang mở, đổi địa bàn (khóa ghi ngữ cảnh) không phải chờ."""
+    lay_duoc = []
+
+    def chon(*a, **k):
+        with dv.khoa_nc.ghi(giay=0.5):           # còn giữ khóa đọc ngữ cảnh thì chỗ này 423
+            lay_duoc.append(True)
+        return str(m.tm)
+    monkeypatch.setattr(paths, 'chon_thu_muc', chon)
+    r = may.post(f'{URL}/chon-thu-muc', json={'hien': ''})
+    assert r.status_code == 200 and lay_duoc == [True]
