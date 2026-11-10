@@ -36,6 +36,22 @@ export const BIEU_TUONG = {
   dong: 'material-symbols-light:close',
   dang_cho: 'material-symbols-light:progress-activity',
   mo_rong: 'material-symbols-light:expand-more',
+  // trang Tiếp nhận hồ sơ (C5)
+  qr_code_2: 'material-symbols-light:qr-code-2',
+  calendar_month: 'material-symbols-light:calendar-month-outline',
+  search: 'material-symbols-light:search',
+  hourglass_top: 'material-symbols-light:hourglass-top',
+  schedule: 'material-symbols-light:schedule-outline',
+  done_all: 'material-symbols-light:done-all',
+  smartphone: 'material-symbols-light:smartphone-outline',
+  stop_circle: 'material-symbols-light:stop-circle-outline',
+  drive_file_move: 'material-symbols-light:drive-file-move-outline',
+  keyboard_arrow_up: 'material-symbols-light:keyboard-arrow-up',
+  keyboard_arrow_down: 'material-symbols-light:keyboard-arrow-down',
+  chevron_left: 'material-symbols-light:chevron-left',
+  chevron_right: 'material-symbols-light:chevron-right',
+  description: 'material-symbols-light:description-outline',
+  content_copy: 'material-symbols-light:content-copy-outline',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
