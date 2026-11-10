@@ -170,7 +170,7 @@ def test_bang_sua_ngoai_409(phien, may):
 def test_viec_dang_chay_tren_phien_423(phien, may, dv, monkeypatch):
     d = _bang(may)
     monkeypatch.setattr(dv.viec.runner, 'is_running', lambda: True)
-    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['5_export_ocr_report.py', '--dot', 'dot1']})
+    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'running': True, 'argv': ['5_export_ocr_report.py', '--dot', 'dot1']})
     m = _p(phien).stat().st_mtime_ns
     r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='web'))
     assert r.status_code == 423 and r.json() == {'loi': 'Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.', 'ma': 'dang_chay_viec'}

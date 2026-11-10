@@ -30,50 +30,62 @@ def _cho(dk, giay=3):
 
 
 # ---------------------------------------------------------------- GhiSoNen
+DB = 't/p'
+
+
+def _chot(phien, dia_ban=DB):
+    return {'dia_ban': dia_ban, 'root': '', 'log': ''}
+
+
+def _bo(chay, gom_giay):
+    """Bộ ghi với chốt giả (địa bàn DB): test không phụ thuộc địa bàn đang chọn của tiến trình."""
+    return so_nen.GhiSoNen(chay=chay, gom_giay=gom_giay, chot_luc_hen=_chot)
+
+
 def test_gom_nhip_nhieu_lan_luu_mot_lan_chay():
     goi = []
-    bo = so_nen.GhiSoNen(chay=lambda phien, rs: goi.append((phien, rs)) or 0, gom_giay=0.1)
+    bo = _bo(lambda phien, rs, ch: goi.append((phien, rs)) or 0, 0.1)
     bo.hen('p1', 'bang_a')
     bo.hen('p1', 'bang_b')                         # lần lưu thứ hai trong nhịp: dời giờ, không chạy hai lần
-    assert bo.trang_thai('p1')['cho'] and not goi
-    _cho(lambda: bo.trang_thai('p1')['xong_luc'] is not None)
-    tt = bo.trang_thai('p1')
+    assert bo.trang_thai('p1', DB)['cho'] and not goi
+    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
+    tt = bo.trang_thai('p1', DB)
     assert goi == [('p1', 'bang_b')] and tt['ma_thoat'] == 0 and not tt['cho'] and not tt['dang_chay'] and tt['loi'] == ''
-    assert bo.trang_thai('khac') == {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
+    assert bo.trang_thai('khac', DB) == {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
 
 
 def test_luu_trong_luc_dang_chay_thi_chay_lai_sau():
     goi, mo = [], threading.Event()
 
-    def chay(phien, rs):
+    def chay(phien, rs, ch):
         goi.append(rs)
         mo.wait(3)
         return 0
-    bo = so_nen.GhiSoNen(chay=chay, gom_giay=0.05)
+    bo = _bo(chay, 0.05)
     bo.hen('p1', 'a')
-    _cho(lambda: bo.trang_thai('p1')['dang_chay'])
+    _cho(lambda: bo.trang_thai('p1', DB)['dang_chay'])
     bo.hen('p1', 'b')                              # đang chạy: ghi nhớ, không hẹn giờ mới
-    assert not bo.trang_thai('p1')['cho']
+    assert not bo.trang_thai('p1', DB)['cho']
     mo.set()
     _cho(lambda: goi == ['a', 'b'])
-    _cho(lambda: not bo.trang_thai('p1')['dang_chay'] and not bo.trang_thai('p1')['cho'])
+    _cho(lambda: not bo.trang_thai('p1', DB)['dang_chay'] and not bo.trang_thai('p1', DB)['cho'])
 
 
 def test_hoan_khi_buoc_4_5_dang_chay_tren_phien():
     goi, ban = [], [True, False]
-    bo = so_nen.GhiSoNen(chay=lambda p, rs: goi.append(p) or 0, gom_giay=0.05)
+    bo = _bo(lambda p, rs, ch: goi.append(p) or 0, 0.05)
     bo.hen('p1', 'a', ban=lambda: ban.pop(0) if ban else False)
     _cho(lambda: goi == ['p1'])                    # lần tới giờ đầu bị hoãn một nhịp rồi mới chạy
     assert ban == []
 
 
 def test_loi_tao_tien_trinh_ghi_vao_trang_thai():
-    def chay(p, rs):
+    def chay(p, rs, ch):
         raise OSError('không có python')
-    bo = so_nen.GhiSoNen(chay=chay, gom_giay=0.05)
+    bo = _bo(chay, 0.05)
     bo.hen('p1')
-    _cho(lambda: bo.trang_thai('p1')['xong_luc'] is not None)
-    tt = bo.trang_thai('p1')
+    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
+    tt = bo.trang_thai('p1', DB)
     assert tt['ma_thoat'] is None and tt['loi'].startswith('OSError')
     assert so_nen.cau_trang_thai(tt, None) == 'Sổ theo dõi: lần ghi nền không chạy được — xem log/cap_nhat_so.log của phiên'
     bo.dung()
@@ -81,11 +93,88 @@ def test_loi_tao_tien_trinh_ghi_vao_trang_thai():
 
 def test_dung_huy_hen():
     goi = []
-    bo = so_nen.GhiSoNen(chay=lambda p, rs: goi.append(p) or 0, gom_giay=0.1)
+    bo = _bo(lambda p, rs, ch: goi.append(p) or 0, 0.1)
     bo.hen('p1')
     bo.dung()
     time.sleep(0.2)
-    assert not goi and not bo.trang_thai('p1')['cho']
+    assert not goi and not bo.trang_thai('p1', DB)['cho']
+
+
+def test_chot_dia_ban_luc_hen_khong_phai_luc_chay(dia_ban_tam, tmp_path):
+    """Lỗi 10/11/2026: địa bàn / thư mục log tính lúc CHẠY (60 s sau) — đổi địa bàn trong lúc chờ thì lệnh nền ghi sổ địa bàn mới với
+    bảng của địa bàn cũ. Nay chốt lúc hẹn; trạng thái khóa theo (địa bàn, phiên)."""
+    goi, mo = [], threading.Event()
+
+    def chay(phien, rs, ch):
+        mo.wait(3)
+        goi.append((phien, rs, ch))
+        return 0
+    bo = so_nen.GhiSoNen(chay=chay, gom_giay=0.05)
+    bo.hen('p1', 'bang_t_p')
+    log_tp = config.thu_muc_dot('p1')['LOG']
+    config.tao_dia_ban('t', 'q', root=tmp_path)
+    config.dat_dia_ban('t/q', root=tmp_path, root_mau=config.PROJECT_ROOT)       # đổi địa bàn trong lúc chờ
+    mo.set()
+    _cho(lambda: goi)
+    assert goi == [('p1', 'bang_t_p', {'dia_ban': 't/p', 'root': str(tmp_path), 'log': str(log_tp)})]
+    _cho(lambda: bo.trang_thai('p1', 't/p')['xong_luc'] is not None)
+    assert bo.trang_thai('p1')['xong_luc'] is None                                # địa bàn đang chọn (t/q): phiên p1 chưa hẹn gì
+
+
+def test_hai_dia_ban_cung_ma_phien_khong_lan_nhau():
+    goi, db = [], ['t/a']
+    bo = so_nen.GhiSoNen(chay=lambda p, rs, ch: goi.append((ch['dia_ban'], rs)) or 0, gom_giay=0.05,
+                         chot_luc_hen=lambda p: _chot(p, db[0]))
+    bo.hen('p1', 'bang_a')
+    db[0] = 't/b'
+    bo.hen('p1', 'bang_b')                         # khác địa bàn: không dời / đè lần hẹn của t/a
+    _cho(lambda: len(goi) == 2)
+    assert sorted(goi) == [('t/a', 'bang_a'), ('t/b', 'bang_b')]
+
+
+def test_chua_chon_dia_ban_khong_hen():
+    bo = so_nen.GhiSoNen(chay=lambda *a: 0, gom_giay=0.05, chot_luc_hen=lambda p: None)
+    bo.hen('p1')
+    assert not bo.trang_thai('p1', DB)['cho']
+
+
+def test_chot_lay_config_hien_hanh_sau_nap_lai(monkeypatch, tmp_path):
+    """Lỗi 10/11/2026: so_nen ở BO_QUA của core/nap_lai nên `paths.config` của nó là bản config TRƯỚC lần nạp lại — đổi địa bàn sau đó
+    thì ghi sổ nền vẫn theo địa bàn cũ. Nay đọc config hiện hành trong sys.modules."""
+    from types import SimpleNamespace
+    moi = SimpleNamespace(DIA_BAN='x/moi', DATA_ROOT=tmp_path, thu_muc_dot=lambda ma: {'LOG': tmp_path / ma / 'log'})
+    monkeypatch.setitem(sys.modules, 'config', moi)
+    assert so_nen.chot('p1') == {'dia_ban': 'x/moi', 'root': str(tmp_path), 'log': str(tmp_path / 'p1' / 'log')}
+    moi.DIA_BAN = ''
+    assert so_nen.chot('p1') is None
+
+
+def test_tien_trinh_con_treo_bi_dung_co_dang_chay_tat(monkeypatch, tmp_path):
+    """Lỗi 10/11/2026: subprocess.run không timeout — tiến trình con treo thì cờ dang_chay bật mãi, sổ không bao giờ được ghi nền nữa."""
+    import subprocess
+    nhan = {}
+
+    def run_gia(cmd, **kw):
+        nhan.update(kw)
+        raise subprocess.TimeoutExpired(cmd, kw.get('timeout'))
+    monkeypatch.setattr(so_nen.subprocess, 'run', run_gia)
+    bo = so_nen.GhiSoNen(gom_giay=0.05, chot_luc_hen=lambda p: {'dia_ban': DB, 'root': str(config.DATA_ROOT), 'log': str(tmp_path)})
+    bo.hen('p1')
+    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
+    tt = bo.trang_thai('p1', DB)
+    assert nhan['timeout'] == so_nen.GIOI_HAN_GIAY and not tt['dang_chay'] and 'quá' in tt['loi'] and tt['ma_thoat'] is None
+    assert '--- đã dừng: chạy quá' in (tmp_path / so_nen.LOG).read_text(encoding='utf-8')
+    assert so_nen.cau_trang_thai(tt, None).startswith('Sổ theo dõi: lần ghi nền không chạy được')
+
+
+def test_system_exit_trong_luong_hen_khong_de_co_dang_chay():
+    def chay(p, rs, ch):
+        raise SystemExit('✗ Chưa chọn địa bàn')
+    bo = _bo(chay, 0.05)
+    bo.hen('p1')
+    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
+    tt = bo.trang_thai('p1', DB)
+    assert not tt['dang_chay'] and tt['loi'].startswith('SystemExit')
 
 
 def test_cau_trang_thai():

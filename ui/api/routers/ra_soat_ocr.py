@@ -17,7 +17,7 @@ import unicodedata
 from datetime import date, datetime
 
 import config
-from core import paths, ra_soat, so_nen, thong_bao
+from core import commands, paths, ra_soat, so_nen, thong_bao
 from fastapi import APIRouter, Depends
 from ocr import review
 from pydantic import BaseModel
@@ -175,11 +175,11 @@ def bo_anh_chup(dv, nc, phien, ten, the_he_moi=True):
 
 
 def ban_tren_phien(dv, phien):
-    """Runner đang chạy việc có mã phiên là MỘT phần tử tham số (Bước 4/5 --dot <phiên>)."""
-    r = dv.viec.runner
+    """Runner đang chạy việc ghi vào phiên: mã phiên trong tham số (Bước 4/5 --dot) hoặc Bước 4 OCR theo đơn vị suy ra đúng phiên
+    (commands.viec_tren_phien — PR #135 sửa lỗ --don-vi, 10-tong-hop T14)."""
     try:
-        return r.is_running() and phien in (r.status().get('argv') or [])
-    except Exception:                                  # noqa: BLE001
+        return commands.viec_tren_phien(dv.viec.runner.status(), phien)
+    except Exception:                                  # noqa: BLE001 — runner hỏng không chặn nhầm cũng không vỡ trang
         return False
 
 
@@ -383,8 +383,7 @@ def _luu(than: Luu, nc, dv, them):
             id_moi = max(cung or moi_ds, key=lambda i: int(m[1]) if (m := re.search(r'#tay(\d+)$', i)) else -1, default=None)
     da_hen = False
     if so_nen_bat(nc) and than.trang_thai != review.STATUS_CHUA:          # hẹn ghi sổ nền (D.44–45); Bước 4/5 chạy trên phiên → hoãn
-        rn = dv.viec.runner
-        so_nen.bo().hen(ma_phien, h, ban=lambda rn=rn, p=ma_phien: rn.is_running() and p in (rn.status().get('argv') or []))
+        so_nen.bo().hen(ma_phien, h, ban=lambda p=ma_phien: ban_tren_phien(dv, p))
         da_hen = True
     tb = f'Đã lưu {than.id}' + (' (có ô không lưu — xem cảnh báo)' if xung_dot else '') \
         + (f' — C thành {changes["C"] or "(trống: thiếu tờ / thửa)"}' if la_don and 'C' in changes else '')
