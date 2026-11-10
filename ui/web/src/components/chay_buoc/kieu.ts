@@ -1,0 +1,39 @@
+// Kiểu dữ liệu máy chủ trả cho hai trang Chạy bước (ui/api/routers/luong_excel.py, luong_ocr.py, ui/api/chay_buoc.py).
+import type { BuocThanh } from '../chung/thanh-buoc'
+
+export interface BuocNC extends BuocThanh { nhan: string; trang_thai: string | null }
+export interface NguCanhTrang {
+  che_do: 'local' | 'drive'
+  dia_ban: string
+  loi_kho: string
+  buoc?: BuocNC[]
+  // Excel
+  phien?: { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean }[]
+  ma_phien_goi_y?: string
+  tep_excel?: { ten: string; ten_hien: string }[]
+  thu_muc_excel?: string
+  phien_buoc1?: string[]
+  // OCR
+  so_nhan_cpu?: number
+  tesseract_bat?: boolean
+  don_vi?: { ten: string; loi: string; phien?: string; phien_ddk?: string; ca_xa?: boolean; thon?: string[]; trung_phien?: string[] }
+  phien_tao_lai?: string[]
+  phien5?: string[]
+  thon5?: { xong: string[]; chua: string[] }
+  chua_chia_thon?: number
+}
+export interface KiemLenh { loi: string; canh_bao: string[]; ghi_de_buoc1: boolean; kiem_ocr: boolean; loi_kho: string }
+export interface TtPhien { loi_ma: string; ma?: string; buoc?: BuocNC[]; chu_thich?: string; loi_kho?: string }
+
+
+export interface OSo { nhan: string; gia_tri: number; goi_y?: string }
+
+export interface KetQuaTaiLenHoSo {
+  don_vi: string
+  ghep: { ten: string; ghi_chu: string }[]
+  so_file: number
+  ho_so: string[]
+  da_ocr_tu_truoc: string[]
+  bo: { ten: string; ly_do: string }[]
+  loi_kho?: string
+}
