@@ -35,7 +35,6 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     loiThe.value = ''
     canhBao.value = []
     loiLuu.value = ''
-    luuLai = false
     try {
       const t = await api.get<The>('/api/ban-do/thua', { so_to: soTo, ma })
       if (khoa() !== k) return
@@ -81,7 +80,9 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       }
     } finally {
       dangLuu.value = false
-      if (luuLai && khoa() === k) { luuLai = false; void luu() }
+      // lần rời ô bị hoãn trong lúc chờ: lưu tiếp cho thửa ĐANG MỞ (luu() đọc the.value hiện tại) — kể cả khi đã sang thửa khác và gõ
+      // ở thửa mới trong lúc lần lưu của thửa cũ chưa về (không thì ô thửa mới treo tới lần rời ô sau, không báo)
+      if (luuLai) { luuLai = false; void luu() }
     }
   }
 
