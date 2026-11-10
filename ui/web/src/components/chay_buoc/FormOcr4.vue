@@ -15,7 +15,7 @@ import type { KetQuaTaiLenHoSo, NguCanhTrang, OSo } from './kieu'
 import { chuanTdp, trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; lanNap: number }>()
-const emit = defineEmits<{ taiLen: [] }>()
+const emit = defineEmits<{ taiLen: []; dangTai: [dang: boolean] }>()
 
 const CHE_DO4 = [
   { value: 'moi', label: 'OCR mới', mo_ta: 'Chỉ OCR hồ sơ chưa OCR của đơn vị (đọc bằng AI, tốn hạn mức); dòng mới nối vào bảng rà soát, chỉnh sửa cũ giữ nguyên.' },
@@ -137,7 +137,7 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
       <template v-if="st.ts.che_do4 === 'moi' && !caXa">
         <Uploader url="/api/luong-ocr/tai-len-ho-so" :accept="acceptHoSo" :khoa="khoaTai"
                   :goi-y="`Tải lên ${kho ? 'kho ' : ''}hồ sơ đơn vị ${dv}`" :cau-dang="`Đang tải {n} file${kho ? ' lên kho' : ''}…`"
-                  @bat-dau="batDauTai" @xong="xongTai" @loi="loiTaiLen" />
+                  @bat-dau="batDauTai" @xong="xongTai" @loi="loiTaiLen" @dang-tai="emit('dangTai', $event)" />
         <UPopover>
           <UTooltip text="Số hồ sơ xử lý song song, tự xếp hồ sơ vào thư mục, ép chạy lại">
             <UButton :label="st.ts.ghi_de ? 'Tùy chọn · ép chạy lại' : 'Tùy chọn'" :icon="bieuTuong('tune')"
