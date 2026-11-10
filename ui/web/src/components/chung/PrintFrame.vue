@@ -2,8 +2,10 @@
 // Khung in (PrintFrame — 10-tong-hop mục 3): khung `srcdoc` chứa nguyên HTML máy chủ dựng (đơn ĐKĐĐ: don_dang_ky.html_don, chữ đã
 // thoát ở máy chủ — không ghép thêm chuỗi). Script nội tuyến của HTML tự thu nhỏ tờ A4 vừa bề rộng khung; ở đây đo lại chiều cao theo
 // nội dung (nạp xong, khung đổi rộng). `inKhung()` chờ khung nạp xong đúng HTML hiện tại rồi gọi hộp in của trình duyệt trên khung
-// (@media print của HTML đưa zoom về 1). sandbox giữ allow-scripts + allow-same-origin + allow-modals (B24: thiếu thì mất tự co và
-// không gọi được print), chặn điều hướng trang cha / cửa sổ bật lên / gửi form.
+// (@media print của HTML đưa zoom về 1). sandbox phải có allow-scripts + allow-same-origin + allow-modals (B24: thiếu thì mất tự co và
+// không gọi được print) — với srcdoc cùng nguồn, cặp allow-scripts + allow-same-origin nghĩa là KHÔNG còn cách ly thật (script trong khung
+// gỡ được sandbox); chỉ còn chặn gửi form / cửa sổ bật lên / điều hướng trang cha. An toàn dựa vào nguồn HTML: máy chủ dựng, mọi chữ người
+// gõ đã html.escape (don_dang_ky.html_don) — không bao giờ đưa HTML khác vào đây.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps<{ html: string; tieuDe?: string }>()
@@ -20,6 +22,7 @@ function do_() {
 }
 
 function batDauNap() {
+  xongNap?.()                                    // promise cũ resolve luôn: lượt in đang chờ nó không treo, vòng chờ dưới sẽ chờ tiếp promise mới
   choNap = new Promise(r => { xongNap = r })
 }
 watch(() => props.html, batDauNap, { immediate: true })
@@ -41,7 +44,11 @@ onBeforeUnmount(() => quanSat?.disconnect())
 
 /** Mở hộp in của trình duyệt với đúng nội dung đang hiện trong khung. */
 async function inKhung() {
-  await choNap
+  let p: Promise<void>
+  do {                                           // html đổi giữa lúc chờ → chờ lần nạp của bản mới nhất
+    p = choNap
+    await p
+  } while (p !== choNap)
   const w = khung.value?.contentWindow
   if (!w) return
   w.focus()
