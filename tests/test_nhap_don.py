@@ -211,6 +211,28 @@ def test_luu_ho_so_vao_thu_muc_quet_va_tu_choi_trung(dia_ban_tam):
 
 
 @pytest.mark.skipif(not DD.tim_trinh_duyet(), reason='máy không có Edge / Chrome')
+def test_cho_file_pdf_ghi_sau_khi_trinh_duyet_thoat(tmp_path):
+    """msedge.exe thoát ngay (mã 0) rồi tiến trình con mới ghi PDF (~1 s sau, đo 11/11/2026): phải chờ file có và cỡ đứng yên;
+    không có file thì trả False sau hạn, không treo."""
+    import threading
+    import time
+    f = tmp_path / 'don.pdf'
+
+    def ghi():
+        time.sleep(0.4)
+        f.write_bytes(b'%PDF-1.4 ' + b'x' * 50)
+        time.sleep(0.2)
+        f.write_bytes(b'%PDF-1.4 ' + b'x' * 500)              # ghi thêm: cỡ đổi — chưa coi là xong
+    t = threading.Thread(target=ghi)
+    t.start()
+    assert DD._cho_file_xong(f, time.monotonic() + 5, nhip=0.05)
+    t.join()
+    assert f.stat().st_size == 509
+    t0 = time.monotonic()
+    assert not DD._cho_file_xong(tmp_path / 'khong_co.pdf', time.monotonic() + 0.3, nhip=0.05)
+    assert time.monotonic() - t0 < 2
+
+
 def test_pdf_tu_html_don_va_trang_cccd():
     import io
     from pypdf import PdfReader
