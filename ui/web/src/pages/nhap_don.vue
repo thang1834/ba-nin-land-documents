@@ -26,7 +26,7 @@ import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, NGAY_THANG_NAM, taoDon } from '
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
 const NUT_XUAT = 'Xuất file — Word hoặc PDF'
-const NUT_LUU = 'Lưu vào hồ sơ — đơn đã ký + CCCD thành hồ sơ đơn ĐKĐĐ chưa có GCN trong thư mục quét, cho Bước 4'
+const NUT_LUU = 'Lưu vào hồ sơ — đơn đã ký + CCCD thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/, cho Bước 4 chế độ OCR đơn ĐKĐĐ'
 const NUT_MOI = 'Đơn mới — xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
 const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
 const MUC_WORD = 'Word (.docx)'
@@ -371,7 +371,7 @@ const luu = useHanhDong(async () => {
         </template>
       </SplitPane>
 
-      <UModal v-model:open="moLuu" title="Lưu vào hồ sơ quét" :ui="{ content: 'max-w-md' }">
+      <UModal v-model:open="moLuu" title="Lưu vào hồ sơ đơn ĐKĐĐ" :ui="{ content: 'max-w-md' }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
@@ -381,7 +381,7 @@ const luu = useHanhDong(async () => {
             <template v-else>
               <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
               <label class="flex flex-col gap-1">Thôn<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" aria-label="Thôn" /></label>
-              <p class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn đã ký) và «{{ kiem.ma }} - GT.pdf» (CCCD) vào dau_vao/ho_so_quet/{{ thonLuu }}/{{ kiem.ma }}/ — Bước 4 chế độ OCR đơn ĐKĐĐ đọc như hồ sơ quét.</p>
+              <p class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn đã ký) và «{{ kiem.ma }} - GT.pdf» (CCCD) vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ — Bước 4 chế độ OCR đơn ĐKĐĐ (phiên ddk_&lt;thôn&gt;) đọc từ đây.</p>
             </template>
           </div>
         </template>

@@ -199,15 +199,29 @@ def test_ma_ho_so_va_tach_pdf(tmp_path):
     assert DD.tach_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
 
 
-def test_luu_ho_so_vao_thu_muc_quet_va_tu_choi_trung(dia_ban_tam):
+def test_luu_ho_so_vao_bieu_mau_da_ky_va_tu_choi_trung(dia_ban_tam):
+    """11/11/2026: ghi vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 --loai ddk đọc), KHÔNG vào ho_so_quet/ (Bước 4 thường
+    sẽ nhận nhầm là GCN); kiểm trùng ở bieu_mau_da_ky và ở phiên ddk_<thôn> đã OCR."""
     dd = dia_ban_tam.can_dia_ban()
     rel = DD.luu_ho_so(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
-    goc = dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_67'
+    goc = dia_ban_tam.thu_muc_nguon_ddk('An Đức', dd['INPUT_BIEU_MAU_DA_KY']) / 'CHUACOGIAY_07519_23_67'
+    assert goc.parent.parent == dd['INPUT_BIEU_MAU_DA_KY']
     assert (goc / 'CHUACOGIAY_07519_23_67 - GCN.pdf').read_bytes() == b'%PDF-don'
     assert (goc / 'CHUACOGIAY_07519_23_67 - GT.pdf').read_bytes() == b'%PDF-gt'
-    assert rel.endswith('/CHUACOGIAY_07519_23_67') and not any(p.name.startswith('.') for p in goc.parent.iterdir())
-    with pytest.raises(ValueError, match='Đã có thư mục'):
-        DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+    assert rel == 'dau_vao/bieu_mau_da_ky/An Đức/CHUACOGIAY_07519_23_67'
+    assert not any(p.name.startswith('.') for p in goc.parent.iterdir())
+    assert not (dd['INPUT_HO_SO'] / 'An Đức').exists()                             # không đụng thư mục quét GCN
+    with pytest.raises(ValueError, match='Đã có thư mục .* trong thư mục đơn đã ký'):
+        DD.luu_ho_so(b'x', b'y', 'chuacogiay_07519_23_67', 'An Đức', dd)          # trùng không phân biệt hoa/thường
+    assert dia_ban_tam.tinh_trang_ddk('An Đức')['chua_ocr'] == ['CHUACOGIAY_07519_23_67']   # Bước 4 ddk thấy hồ sơ chờ OCR
+    # mã đã OCR ở phiên ddk_<thôn> → từ chối; trùng mã trong ho_so_quet/ (hồ sơ GCN) không tính
+    hs = dd['DOT_DIR'] / 'ddk_an_duc' / 'ho_so' / 'CHUACOGIAY_07519_23_68'
+    hs.mkdir(parents=True)
+    (hs / 'CHUACOGIAY_07519_23_68 - GCN.json').write_text('{}', encoding='utf-8')
+    with pytest.raises(ValueError, match='đã OCR ở phiên ddk_an_duc'):
+        DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_68', 'An Đức', dd)
+    (dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_69').mkdir(parents=True)
+    assert DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_69', 'An Đức', dd).endswith('/CHUACOGIAY_07519_23_69')
 
 
 @pytest.mark.skipif(not DD.tim_trinh_duyet(), reason='máy không có Edge / Chrome')

@@ -17,7 +17,8 @@ chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/m
 2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
 (tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (phiên cũ hơn 24 giờ bị xóa khi có phiên mới — mở trang, Đơn mới — và khi máy chủ giao diện khởi
 động: khoi_tao) và trong phản
-hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/ho_so_quet/<thôn>/<Mã>/ qua DD.luu_ho_so (thư mục tạm +
+hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 chế độ OCR đơn
+ĐKĐĐ đọc; không vào ho_so_quet/ — 11/11/2026) qua DD.luu_ho_so (thư mục tạm +
 đổi tên một lần; trùng mã → 409 trung_ma, không đè) — chỗ duy nhất trang ghi vào dữ liệu địa bàn: nc_ghi, đang chạy việc → 423,
 bấm lặp / hai tab → 423 dang_khoa.
 """
@@ -365,8 +366,8 @@ def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu
 
 @router.post('/luu-ho-so', dependencies=[Depends(_chi_che_do_may)])
 def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/ho_so_quet/<thôn>/<Mã>/ cho Bước 4 chế
-    độ OCR đơn ĐKĐĐ. Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
+    """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ cho Bước 4
+    chế độ OCR đơn ĐKĐĐ (phiên ddk_<thôn>). Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
     dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
     (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối."""
     dv.viec.can_ranh()
@@ -384,8 +385,8 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
         from may_chu import chuyen
         try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
-            ly_do = chuyen.kiem_trung(ma, thon, nc.dd)
-        except OSError as e:                                   # không đọc được thư mục quét của thôn / phiên OCR → câu, không 500
+            ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
+        except OSError as e:                                   # không đọc được thư mục đơn đã ký của thôn / phiên OCR → câu, không 500
             raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
         if ly_do:
             raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
