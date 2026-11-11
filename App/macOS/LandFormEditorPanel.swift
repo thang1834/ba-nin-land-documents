@@ -40,7 +40,6 @@ struct LandFormEditor: View {
     let batchID: UUID
     let record: CaseRecord
     @ObservedObject private var memory = LandFormMemory.shared
-    @State private var editing: LandLocality?
     @State private var showsQuickEntry = false
     @State private var showsSlip = false
     @FocusState private var nameFocused: Bool
@@ -63,7 +62,7 @@ struct LandFormEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                LandFormHeader(draft: draft, memory: memory, edit: { editing = $0 })
+                LandFormHeader(draft: draft, memory: memory)
                 LandFormAttachments(batchID: batchID, record: record).padding(.top, 4)
 
                 heading("1. Người sử dụng đất")
@@ -121,12 +120,6 @@ struct LandFormEditor: View {
         .onChange(of: record.form) { draft.sync(with: record.form) }
         // Cột nhập khuất đi (sang tab Đơn, đổi khu, bỏ chọn): ghi ngay để bản xem trước và bản in đúng với chữ vừa gõ.
         .onDisappear { LandFormDrafts.shared.deactivate(draft.caseID) }
-        .sheet(item: $editing) { locality in
-            LandFormLocalityEditor(memory: memory, draft: locality) { saved in
-                draft.chooseLocality(saved)
-                Task { await LandFormCases.spread(saved, in: AppModel.shared) }
-            }
-        }
         .sheet(isPresented: $showsQuickEntry) { LandFormQuickEntrySheet(draft: draft) }
         .sheet(isPresented: $showsSlip) { LandFormSlipSheet(draft: draft) }
     }

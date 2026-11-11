@@ -70,7 +70,14 @@ struct AppLandFormSnapshotProbe {
         // Gõ nhanh qua bộ tách dòng thật của lõi.
         try await shoot(LandFormQuickEntrySheet(draft: draft, text: "7 12 300,5 Đồng Cửa\n7 15 250\n9 3 1.120,4 Bãi Mẫu\n9 8"),
                         "go-nhanh", width: 620, height: 420)
-        try await shoot(LandFormLocalityEditor(memory: .shared, draft: LandFormBed.locality, saved: { _ in }), "dia-ban", width: 440, height: 430)
+        let other = LandLocality(level: .ward, name: "Bãi Mẫu", province: "Tỉnh Mẫu", communeCode: "0123",
+                                 hamlets: ["Tổ dân phố 1", "Tổ dân phố 2"])
+        LandFormMemory.shared.upsert(other, choosing: false)
+        let places = LandLocalitySettingsModel(memory: .shared, forms: { [table] }, spread: { _ in })
+        try await shoot(LandLocalitySettings(memory: .shared, model: places), "dia-ban", width: 720, height: 500)
+        places.select(other.id)
+        try await shoot(LandLocalitySettings(memory: .shared, model: places), "dia-ban-phuong", width: 720, height: 500)
+        LandFormMemory.shared.remove(locality: other.id)
 
         // Sheet Đọc phiếu bằng AI: chưa có khóa, có khóa chờ đọc, đã đọc xong có dòng chưa chắc.
         let reading = ParcelSlipReading(rows: [

@@ -20,6 +20,8 @@ final class LandFormMemory: ObservableObject {
     @Published private(set) var localities: [LandLocality]
     /// Địa bàn vừa dùng: đơn mới lấy địa bàn này.
     @Published private(set) var localityID: UUID?
+    /// Địa bàn mà Cài đặt › Địa bàn cần mở tới (ô Địa bàn của đơn bấm bánh răng). Tab Địa bàn nhận xong thì đặt lại nil.
+    @Published var settingsFocus: UUID?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -66,14 +68,22 @@ final class LandFormMemory: ObservableObject {
         defaults.set(id?.uuidString, forKey: Keys.locality)
     }
 
-    /// Thêm hoặc sửa một địa bàn rồi chọn nó.
-    func upsert(_ locality: LandLocality) {
+    /// Thêm hoặc sửa một địa bàn. `choosing`: chọn luôn làm địa bàn của đơn mới (Cài đặt › Địa bàn sửa mà không đổi địa
+    /// bàn đang làm); chưa có địa bàn nào được chọn thì vẫn chọn.
+    func upsert(_ locality: LandLocality, choosing: Bool = true) {
         // Ô mã xã bỏ trống mà địa bàn này đã biết mã: điền luôn, để mã hồ sơ của đơn có ngay.
         let locality = locality.withKnownCommuneCode
-        if let index = localities.firstIndex(where: { $0.id == locality.id }) { localities[index] = locality }
-        else { localities.append(locality) }
-        store()
-        choose(locality.id)
+        if let index = localities.firstIndex(where: { $0.id == locality.id }) {
+            // Cài đặt ghi theo từng chữ gõ: bản không đổi thì khỏi ghi và khỏi báo các đơn đang mở.
+            if localities[index] != locality {
+                localities[index] = locality
+                store()
+            }
+        } else {
+            localities.append(locality)
+            store()
+        }
+        if choosing || localityID == nil { choose(locality.id) }
     }
 
     func remove(locality id: UUID) {
