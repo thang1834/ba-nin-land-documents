@@ -3,6 +3,7 @@
 import io
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -214,6 +215,19 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'x'}, headers=H).status_code == 401
     pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']                          # PIN một lần vẫn dùng được khi đóng
     assert a.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'riêng'}, headers=H).status_code == 200
+
+
+def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys):
+    """Lỗi 10/11/2026: --dia-ban gọi config.dat_dia_ban thiếu root → gốc data/ về thư mục dự án, bỏ qua GTDD_DATA_ROOT (máy chủ ghi
+    vào data/ thật thay vì cây đang dùng)."""
+    from conftest import load_script
+    mc = load_script('may_chu_tiep_nhan.py')
+    import uvicorn
+    nhan = {}
+    monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: nhan.update(app=app, **kw))
+    mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1'])
+    assert dia_ban_tam.DATA_ROOT == tmp_path and dia_ban_tam.DIA_BAN == 't/p'
+    assert Path(nhan['app'].state.cau_hinh.root) == tmp_path and nhan['port'] == 8599
 
 
 def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):

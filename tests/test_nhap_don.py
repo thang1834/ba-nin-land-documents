@@ -1,7 +1,7 @@
 """Trang Nhập đơn đăng ký (ui/views/12_nhap_don.py, ui/core/don_dang_ky.py — 10/11/2026): điền ba mẫu Word của Bước 3 từ ô nhập (ô trống
 thành dòng chấm, giấy tờ nộp kèm theo ô nhập; Kính gửi / địa danh theo địa bàn, ngày hôm nay — trang không có ô cho ba thứ này), HTML in
 khổ A4 dựng từ file Word đã điền; trang khói thử bằng AppTest (xem trước, In đơn vẽ khung tự in, Đơn mới, Khác — gõ tay…, mẫu nhiều
-thửa). Chỉ dữ liệu giả."""
+thửa, loại đất nhiều mã "ODT+CLN", thời điểm chỉ năm / ngày tháng năm). Chỉ dữ liệu giả."""
 
 import json
 import re
@@ -105,9 +105,21 @@ def test_html_in_kho_a4_tach_trang_va_thoat_chu():
 
 
 def test_loai_dat_theo_mau():
-    assert [m for m, _ in DD.loai_dat('dat_o')] == ['ONT', 'ODT']
     nn = [m for m, _ in DD.loai_dat('nn1')]
-    assert {'LUC', 'LUK', 'HNK', 'CLN', 'NTS'} <= set(nn) and not {'ONT', 'NNP'} & set(nn)
+    assert {'LUC', 'LUK', 'HNK', 'CLN', 'NTS'} <= set(nn) and not {'ONT', 'ODT', 'NNP'} & set(nn)
+    assert [m for m, _ in DD.loai_dat('dat_o')] == ['ONT', 'ODT', *nn]       # đất ở trước, rồi mã NNP để ghép đất ở + vườn
+    assert DD.loai_dat('nnN') == DD.loai_dat('nn1')
+
+
+def test_loai_dat_ghep_va_thoi_diem_ngay():
+    """Ô Mục đích sử dụng chọn nhiều mã → 'ODT+CLN' như GCN (mã gõ thường, khoảng trắng quanh + đều chuẩn lại); chữ gõ tay không
+    phải mã giữ nguyên. Thời điểm chọn trên lịch (date) in dd/mm/yyyy, năm gõ tay giữ nguyên (10/11/2026, người dùng yêu cầu)."""
+    chu = _chu(DD.tao_don('dat_o', _du(loai_dat='odt + cln', thoi_diem=date(1993, 10, 5))))
+    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ODT+CLN), từ thời điểm 05/10/1993' in chu
+    chu = _chu(DD.tao_don('nn1', _du(loai_dat='Đất trồng cây + ao', thoi_diem='trước 1980')))
+    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất trồng cây + ao, từ thời điểm: trước 1980' in chu
+    chu = _chu(DD.tao_don('nn1', _du(loai_dat='', thoi_diem=None)))
+    assert f'd) Đang sử dụng/quản lý vào mục đích (7): {DD.CHO_NGAN}, từ thời điểm: {DD.CHO_NGAN}' in chu
 
 
 def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
@@ -176,6 +188,36 @@ def test_trang_xem_truoc_in_don_va_don_moi(dia_ban_tam):
     at.selectbox(key='nd_mau').set_value('nnN').run()
     assert not at.exception, at.exception
     assert at.dataframe and _xem(at).count('<div class="to">') == 2       # bảng thửa; đơn + Danh sách các thửa đất
+
+
+def test_trang_loai_dat_nhieu_ma_va_thoi_diem(dia_ban_tam, monkeypatch):
+    """Mẫu đất ở của xã: ô Mục đích sử dụng chọn sẵn ONT, chọn thêm CLN → "Đất ở (ONT+CLN)"; Khác — gõ tay… mở ô mã, ghép sau. Ô thời
+    điểm: Chỉ năm (ô chữ) ↔ Ngày tháng năm (ô lịch, đơn in dd/mm/yyyy). Đơn mới: loại đất về mã chọn sẵn, ngày trống, giữ kiểu."""
+    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
+    at = _trang(dia_ban_tam)
+    ms = at.multiselect(key='nd_loai_ds_dat_o')
+    assert ms.value == ['ONT'] and ms.options[:2] == ['ONT — Đất ở tại nông thôn', 'ODT — Đất ở tại đô thị']
+    assert 'CLN — Đất trồng cây lâu năm' in ms.options and ms.options[-1] == 'Khác — gõ tay…'
+    ms.select('CLN').run()
+    assert '>Đất ở (ONT+CLN)<' in _xem(at)                                 # ô đã điền là chữ đậm (thẻ span riêng) trong bản xem trước
+    assert 'nd_loai_ds_dat_o_go' not in [t.key for t in at.text_input]
+    at.multiselect(key='nd_loai_ds_dat_o').select('Khác — gõ tay…').run()
+    at.text_input(key='nd_loai_ds_dat_o_go').input('tmd').run()
+    assert '>Đất ở (ONT+CLN+TMD)<' in _xem(at)                             # mã gõ tay ghép sau, chữ hoa
+    assert at.radio(key='nd_thoi_diem_kieu').value == 'Chỉ năm'
+    at.text_input(key='nd_thoi_diem').input('1993').run()
+    assert '>1993<' in _xem(at)
+    at.radio(key='nd_thoi_diem_kieu').set_value('Ngày tháng năm').run()
+    assert 'nd_thoi_diem' not in [t.key for t in at.text_input] and at.date_input(key='nd_thoi_diem_ngay').value is None
+    at.date_input(key='nd_thoi_diem_ngay').set_value(date(1993, 10, 5)).run()
+    assert '>05/10/1993<' in _xem(at)
+    at.button(key='nd_moi').click().run()
+    assert at.multiselect(key='nd_loai_ds_dat_o').value == ['ONT'] and at.date_input(key='nd_thoi_diem_ngay').value is None
+    assert at.radio(key='nd_thoi_diem_kieu').value == 'Ngày tháng năm' and not at.warning
+    assert '>Đất ở (ONT)<' in _xem(at) and 'TMD' not in _xem(at) and '05/10/1993' not in _xem(at)
+    at.selectbox(key='nd_mau').set_value('nn1').run()                        # mẫu nông nghiệp: ô riêng, mã NNP, không chọn sẵn
+    ms = at.multiselect(key='nd_loai_ds_nn1')
+    assert ms.value == [] and ms.options[0] == 'CHN — Đất trồng cây hàng năm' and not at.exception
 
 
 def test_trang_chua_co_danh_sach_thon(dia_ban_tam):

@@ -22,7 +22,7 @@ from ocr import toa_do
 import doi_ten_gcn as DT                 # scripts/ trong sys.path qua core.paths
 
 LOI = (OSError, ValueError)
-THU_TU = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'chac': 3, 'chua_doc': 4, 'da_dung': 5}
+THU_TU = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'trung_chuyen': 2, 'chac': 3, 'chua_doc': 4, 'da_dung': 5}
 COT_AN_KHI_DONG_GOI = ['Nguồn mã', 'Máy đọc'] if paths.config.BAN_PHAT_HANH else []
 SO_DONG_TRUC_TIEP = 15                  # bảng chạy trực tiếp lúc đang đọc: chỉ các file vừa xong
 
@@ -113,15 +113,18 @@ if toc_do:
 else:
     cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {DT.SO_FILE_DO_TOC_DO} file '
               'trở lên trang sẽ ghi tốc độ thật của máy.')
-st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
-           f'(mỗi luồng đọc cần khoảng {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM).{cau_do}')
+gpu = toa_do.loai_gpu()                                                       # 11/11/2026: gói phát hành có bộ đọc DirectML
+gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ' if gpu else ''
+st.caption(f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
+           f'(mỗi luồng đọc chiếm khoảng một nhân CPU và {so(DT.RAM_MOI_TIEN_TRINH_GB)} GB RAM — máy cần làm việc khác thì giảm '
+           f'xuống, đọc chậm hơn).{cau_do}')
 if toi_da > 1:                                                               # slider cần min < max
     if st.session_state.get('dt_song_song', 1) > toi_da:                     # mức tối đa tụt xuống dưới giá trị đang chọn (RAM trống giảm, còn ít file)
         st.session_state['dt_song_song'] = toi_da
     song_song = st.slider('Số luồng đọc song song', 1, toi_da, goi_y, key='dt_song_song',
-                          help='Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân CPU cho '
-                               'một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác thì giảm xuống. '
-                               'Số này dùng cho lần bấm Đọc mã kế tiếp.')
+                          help='Số file được đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU, nên đây cũng là '
+                               'số nhân CPU trang dùng: 1 luồng thì máy gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh '
+                               'thêm mà chỉ tốn RAM. Số này dùng cho lần bấm Đọc mã kế tiếp.')
 if can_doc and not toa_do.co_rapidocr() and dem['chua_doc']:
     st.error('Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang.')
 elif not can_doc:                                                            # đã đọc hết: cho đọc lại để thử số luồng khác / đo lại thời gian
@@ -188,7 +191,10 @@ chua_tick = sum(1 for d in ke_hoach if d['tinh_trang'] == 'can_kiem' and not d['
 # 3. Đổi tên
 # ==================================================================================================================
 with st.container(key='dt_hanh_dong'):
-    phan = [f'Sẽ đổi tên **{len(se_doi)}** file']
+    so_chuyen = sum(1 for d in se_doi if d['tinh_trang'] == 'trung_chuyen')
+    phan = [f'Sẽ đổi tên **{len(se_doi) - so_chuyen}** file']
+    if so_chuyen:
+        phan.append(f'chuyển **{so_chuyen}** file trùng mã vào thư mục {DT.THU_MUC_TRUNG}')
     if chua_tick:
         phan.append(f'{chua_tick} dòng Cần kiểm chưa tick')
     for k, cau in (('khong_ma', 'chưa có mã'), ('ma_sai', 'mã gõ sai dạng'), ('trung', 'trùng tên mới'), ('da_dung', 'đã đúng tên'),
@@ -205,13 +211,19 @@ with st.container(key='dt_hanh_dong'):
                                 'Nguồn mã': [d['nguon'] for d in se_doi]})
             st.dataframe(xem.drop(columns=COT_AN_KHI_DONG_GOI, errors='ignore'), hide_index=True, width='stretch')
     if st.button(f'Đổi tên {len(se_doi)} file', type='primary', key='dt_doi', disabled=not se_doi):
+        canh_bao = ''
         try:
             kq, ten_nk = DT.doi_ten(tm, ke_hoach)
+        except DT.DaDoiChuaGhiDu as e:           # file đã đổi thật, chỉ phần ghi sau đó lỗi: báo đúng kết quả
+            kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
         except LOI as e:
             st.error(f'Chưa đổi tên file nào — không ghi được vào thư mục này: {thong_bao.cau_loi(e)}')
             st.stop()
         xong, loi = [k for k in kq if not k[2]], [k for k in kq if k[2]]
-        st.session_state['dt_kq'] = ([('success', f'Đã đổi tên {len(xong)} file — nhật ký của lần này: {ten_nk}.')] if xong else []) + \
+        chuyen = sum(1 for k in xong if k[1].startswith(DT.THU_MUC_TRUNG + '/'))
+        cau = f'Đã đổi tên {len(xong) - chuyen} file' + (f', chuyển {chuyen} file trùng mã vào thư mục {DT.THU_MUC_TRUNG}' if chuyen else '')
+        st.session_state['dt_kq'] = ([('success', cau + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.'))]
+                                     if xong else []) + ([('warning', canh_bao + '.')] if canh_bao else []) + \
             [('error', f'Không đổi được {cu} → {moi}: {ly_do}.') for cu, moi, ly_do in loi]
         st.session_state['dt_lan'] = lan + 1                                 # bảng mới: bỏ các ô đã sửa của lần trước
         st.rerun()

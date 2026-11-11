@@ -41,6 +41,27 @@ def test_loi_file_windows():
     assert TB.cau_loi(OSError('Không ghi được bảng: ổ đầy')) == 'Không ghi được bảng: ổ đầy'      # câu tiếng Việt giữ nguyên
 
 
+def test_cau_loi_duong_dan_co_dau_khong_lo_ra():
+    """Thư mục cài có dấu ("Bá …"): lỗi hệ thống tiếng Anh kèm đường dẫn không được coi là câu tiếng Việt → không lộ đường dẫn."""
+    goc = r'C:\Users\x\Bá Nin Land Documents\data'
+    c = TB.cau_loi(PermissionError(13, 'Permission denied', goc + r'\templates\word\mau.docx'))
+    assert c == 'mau.docx: file đang mở ở chương trình khác (Excel?) hoặc máy không cho ghi — đóng file rồi làm lại'
+    assert TB.cau_loi(FileNotFoundError(2, 'No such file or directory', goc + r'\so.xlsx')) == 'không thấy so.xlsx'
+    c = TB.cau_loi(OSError(22, 'Invalid argument', goc + r'\a.xlsx', None, goc + r'\b.xlsx'))
+    assert c == 'lỗi đọc / ghi a.xlsx' and 'Documents' not in c
+    assert TB.cau_loi(OSError(f'Không ghi được {goc}\\so.xlsx')) == f'Không ghi được {goc}\\so.xlsx'   # câu script tự ném vẫn giữ
+
+
+def test_cau_chuoi_duong_dan_co_dau_khong_tinh_la_tieng_viet():
+    """Chuỗi lỗi hệ thống tiếng Anh kèm đường dẫn có dấu trong nháy → câu chung (không lộ đường dẫn); câu tiếng Việt vẫn giữ."""
+    for s in (r"Permission denied: 'C:\Users\x\Bá Nin Land Documents\so.xlsx'",
+              r'[WinError 32] The process cannot access the file: "C:\Bá\a.xlsx"',
+              r"Access is denied: '\\may\Bá\x'"):
+        assert TB.cau_chuoi(s) == TB.LOI_CHUNG
+    assert TB.cau_chuoi(r"Không mở được 'C:\Bá\so.xlsx'") == r"Không mở được 'C:\Bá\so.xlsx'"
+    assert TB.cau_chuoi("Không thấy cột 'Họ tên'") == "Không thấy cột 'Họ tên'"
+
+
 def test_loi_python_khong_co_cau_viet_thanh_cau_chung():
     assert TB.cau_loi(KeyError('_trang_thai')) == TB.LOI_CHUNG
     assert TB.cau_loi(TypeError("unsupported operand type(s) for +: 'int' and 'str'")) == TB.LOI_CHUNG
