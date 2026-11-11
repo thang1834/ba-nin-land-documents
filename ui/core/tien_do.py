@@ -374,6 +374,24 @@ def chuoi_thon_cu(cu):
     return '\n'.join(ten + (f': {config.chuoi_day_to(ds)}' if ds else '') for ten, ds in cu.items())
 
 
+def them_to3_thon_cu(to3, cu, to_2_cap, quy_doi=None):
+    """Tờ của các thôn cũ gộp vào một thôn chính là tờ 3 cấp của thôn đó (người dùng chốt 11/11/2026: cột Tờ 3 cấp phải đủ như cột Thôn
+    cũ — trước chỉ gom từ thửa của file Bước 1 nên thiếu tờ không có thửa mang số 3 cấp và tờ chung hai thôn chỉ tính cho thôn đứng
+    trước). to3 = {xã cũ: [tờ 3 cấp]} của dòng thôn, cu = {thôn cũ: [tờ trước quy đổi]}, to_2_cap = tờ 2 cấp của thôn, quy_doi =
+    config.QUY_DOI_TO[địa bàn]. Xã cũ của một thôn cũ = mục 'xa_cu' đưa được nhiều tờ của thôn cũ nhất vào to_2_cap (bằng nhau → mục
+    đứng trước); địa bàn không có 'xa_cu' / không mục nào khớp → xã ''. → {xã cũ: [tờ]} đã gộp, xếp như theo_to_thon."""
+    to_2 = {config.chuan_to(t) for t in to_2_cap}
+    out = {xa: list(ds) for xa, ds in to3.items()}
+    for ds in cu.values():
+        so = [int(t) for t in ds if str(t).isdigit()]
+        khop = [(sum(x['to_tu'] <= t <= x['to_den'] and str(t + x['cong']) in to_2 for t in so), x['ten'])
+                for x in (quy_doi or {}).get('xa_cu', ())]
+        diem, xa = max(khop, key=lambda k: k[0], default=(0, ''))
+        tro = out.setdefault(xa if diem else '', [])
+        tro += [t for t in ds if t not in tro]
+    return {xa: sorted(v, key=lambda t: _so_to(t) + (t,)) for xa, v in sorted(out.items()) if v}
+
+
 def _thua_buoc1(log):
     """Thửa Bước 1 của một phiên từ phan_loai.json (người dùng chốt 09/11/2026: tính CẢ thửa UBND — trước chỉ `ket_qua.tong_hop`, là số
     sau khi tách UBND, Cẩm Lý 21 517 thay vì 28 631): 'so_thua' = tong_hop + ubnd; 'co_chu' = Đất ở + Đất nông nghiệp có chủ
@@ -500,7 +518,8 @@ def theo_thon(dd, phien=None):
 def tinh(dia_ban, root=None):
     """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
     [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'phan_loai' (phan_loai_dia_ban | None — các nhóm Bước 1 và đã quy chủ, 09/11/2026),
-    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn; thêm 'thon_cu' = config.doc_thon_cu),
+    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn; thêm 'thon_cu' = config.doc_thon_cu, 'to3'
+    của dòng thôn gộp thêm tờ của thôn cũ — them_to3_thon_cu),
     'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các nguồn), 'co_du_lieu' bool}."""
     dd = duong_dan(dia_ban, root)
     phien = cac_phien(dd)
@@ -512,7 +531,10 @@ def tinh(dia_ban, root=None):
     chi_tiet = phan_loai_dia_ban(dd, phien, thua_b1)
     theo_to = theo_to_thon(thua_b1, thua_so, config.doc_to_thon(dd['THON_PATH']), config.doc_thon(dd['THON_PATH'])) if thua_b1 or thua_so else None
     if theo_to:
-        theo_to['thon_cu'] = config.doc_thon_cu(dd['THON_PATH'])       # thôn cũ gộp vào từng thôn (11/11/2026)
+        theo_to['thon_cu'] = cu = config.doc_thon_cu(dd['THON_PATH'])  # thôn cũ gộp vào từng thôn (11/11/2026)
+        for r in theo_to['thon']:                                      # tờ của thôn cũ = tờ 3 cấp của thôn
+            if cu.get(r['thon']):
+                r['to3'] = them_to3_thon_cu(r['to3'], cu[r['thon']], r['to'], config.QUY_DOI_TO.get(dia_ban))
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
             'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
