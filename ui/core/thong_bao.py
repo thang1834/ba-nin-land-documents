@@ -24,6 +24,21 @@ def _co_tieng_viet(s):
     return any(c.isalpha() and ord(c) > 127 for c in s)
 
 
+# đường dẫn tuyệt đối trong nháy (lỗi Windows / Python: "…: 'C:\\…\\so.xlsx'") — không tính khi xét câu có tiếng Việt không, vì thư
+# mục cài có dấu ("Bá Nin Land Documents") làm mọi lỗi hệ thống trông như câu tiếng Việt
+_DUONG_DAN = re.compile(r"""(['"])(?:[A-Za-z]:[\\/]|\\\\|/)[^'"]*\1""")
+
+
+def _bo_ten_file(e):
+    """Chữ của OSError trừ tên file / đường dẫn (e.filename, e.filename2): đường dẫn có dấu (thư mục "Bá Nin Land Documents") không
+    được làm lỗi hệ thống tiếng Anh trông như câu tiếng Việt script tự ném."""
+    s = str(e)
+    for f in (getattr(e, 'filename', None), getattr(e, 'filename2', None)):
+        if f is not None:
+            s = s.replace(repr(f), '').replace(str(f), '')
+    return s
+
+
 def _ghi(x):
     """Chi tiết kỹ thuật ra stderr (cửa sổ đen của chay_giao_dien.bat), không lên trang."""
     print(f'[giao diện] chi tiết lỗi: {x!r}', file=sys.stderr)
@@ -61,7 +76,7 @@ def cau_chuoi(s):
     s = _ERRNO.sub('', s)
     s = _bo_ngoac_ky_thuat(s)
     s = _LOI_PY.sub('', s, count=1).strip()
-    if not _co_tieng_viet(s):                         # câu cho người dùng luôn có chữ có dấu; còn lại là chữ Anh / tên biến của code
+    if not _co_tieng_viet(_DUONG_DAN.sub('', s)):                       # câu cho người dùng luôn có chữ có dấu; còn lại là chữ Anh / tên biến của code
         _ghi(goc)
         return LOI_CHUNG
     if s != goc.removeprefix('✗').strip():
@@ -81,7 +96,7 @@ def cau_loi(e):
             return 'không thấy file / thư mục trên kho (đã vào thùng rác hoặc chưa được chia sẻ)'
         return f'Google Drive báo lỗi (mã {e.status}) — thử lại sau ít phút; lặp lại thì báo quản trị'
     if isinstance(e, OSError):
-        if _co_tieng_viet(str(e)):                    # OSError script tự ném kèm câu tiếng Việt
+        if _co_tieng_viet(_bo_ten_file(e)):           # OSError script tự ném kèm câu tiếng Việt (không tính tên file: thư mục cài có dấu)
             return cau_chuoi(str(e))
         _ghi(e)
         ten = Path(str(e.filename)).name if getattr(e, 'filename', None) else ''
