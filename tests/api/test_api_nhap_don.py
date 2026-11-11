@@ -45,6 +45,24 @@ def test_chua_co_thon(dia_ban_tam, may):
     assert may.get(f'{URL}/mac-dinh').json()['dia_chi_thon'] == []                                                 # ND-20
 
 
+def test_tra_thua_trong_danh_sach_phan_loai(co_thon, may):
+    """11/11/2026: ✓ / ✗ cạnh ô tờ / thửa theo PHAN_LOAI_DAT.xlsx của phiên Bước 1 (gộp mọi TDP như trang Bản đồ); khóa chuẩn hóa
+    ("01", " 4 "); thiếu tờ / thửa hay địa bàn chưa có Bước 1 → co None; không ghi gì."""
+    from test_bao_cao_ngay import THUA, _phan_loai_gia
+    hoi = lambda ds: may.post(f'{URL}/thua', json={'thua': ds}).json()
+    d = hoi([{'to': '1', 'thua': '1'}])
+    assert d['co_buoc1'] is False and d['loi'] == '' and d['thua'] == [{'to': '1', 'thua': '1', 'co': None, 'tdp': '', 'sheet': '', 'chu': ''}]
+    _phan_loai_gia(co_thon.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động', THUA)
+    truoc = _anh_chup(co_thon.DATA_ROOT)
+    d = hoi([{'to': '1', 'thua': '1'}, {'to': '01', 'thua': ' 4 '}, {'to': '1', 'thua': '9'}, {'to': '', 'thua': '1'}, {'to': '12A', 'thua': '3'}])
+    assert d['co_buoc1'] is True and d['loi'] == ''
+    assert [t['co'] for t in d['thua']] == [True, True, False, None, False]
+    assert d['thua'][0] == {'to': '1', 'thua': '1', 'co': True, 'tdp': 'Bích Động', 'sheet': 'Đất ở - Có chủ', 'chu': 'NGUYEN A'}
+    assert d['thua'][1]['to'] == '01' and d['thua'][1]['thua'] == ' 4 ' and d['thua'][1]['chu'] == 'UBND X'
+    assert d['thua'][2]['sheet'] == '' and _anh_chup(co_thon.DATA_ROOT) == truoc
+    assert hoi([]) == {'co_buoc1': True, 'loi': '', 'thua': []}
+
+
 def test_xem_truoc_va_word_khong_ghi_gi(co_thon, may):
     """ND-01, ND-03, ND-05, ND-06, ND-10, ND-23, ND-24: HTML của html_don, tên in hoa, chữ gõ đã thoát, không file nào được ghi."""
     truoc = _anh_chup(co_thon.DATA_ROOT)
