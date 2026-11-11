@@ -118,8 +118,9 @@ def doc_kho(dt, p, lan=5):
             if i == lan - 1:
                 raise
             time.sleep(0.05 * (i + 1))
-        except ValueError:
-            return {}
+        except ValueError:                      # JSON cụt / sửa tay: không được coi là "chưa đọc" rồi ghi đè mất mã đã sửa tay (11/11/2026)
+            raise LoiApi(422, 'khong_doc_duoc', f'File bộ nhớ đọc mã của thư mục này ({f.name}) hỏng — đổi tên hoặc xóa file đó rồi bấm lại '
+                         '(mã đã sửa tay trong đó mất, đọc lại từ đầu).') from None
     return {}
 
 
@@ -196,7 +197,11 @@ def cau_may(dt, may, toc_do, goi_y, toi_da):
     thì ghi rõ đọc mã bằng card màn hình."""
     nhan = f'{may["nhan"]} nhân / ' if may.get('nhan') else ''
     gpu = dt.toa_do.loai_gpu()
-    gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ' if gpu else ''
+    that = dt.toa_do.may_doc()                       # phiên onnxruntime thật (engine đã dựng); '' = chưa đọc file nào trong tiến trình này
+    if gpu and that.startswith('CPU'):
+        gpu = f' · có gói GPU ({gpu}) nhưng đang đọc bằng **CPU** — thiếu thư viện CUDA / cuDNN hay card không hỗ trợ (docs/cai-dat.md)'
+    elif gpu:
+        gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ'
     ram = f' · RAM {_so(may["ram_gb"])} GB (đang trống {_so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
     if toc_do:
         da_do = ' · '.join(f'{k} luồng {_so(v["giay"] / v["file"])} giây/file ({v["file"]} file)' for k, v in sorted(toc_do.items()))

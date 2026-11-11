@@ -287,11 +287,17 @@ def tracker_path():
 
 
 def rel(p):
-    """Đường dẫn tương đối thư mục dự án để hiển thị."""
+    """Đường dẫn tương đối thư mục dự án để hiển thị; gốc dữ liệu nằm ngoài thư mục dự án (GTDD_DATA_ROOT, --data-root) → `data/<phần
+    sau gốc>`; ngoài cả hai → chỉ tên file (không lộ đường dẫn tuyệt đối ra giao diện — 11/11/2026)."""
+    q = Path(p).resolve()
     try:
-        return str(Path(p).resolve().relative_to(ROOT))
+        return str(q.relative_to(ROOT))
     except ValueError:
-        return str(p)
+        pass
+    try:
+        return str(Path('data') / q.relative_to(Path(config.DATA_ROOT).resolve()))
+    except (ValueError, AttributeError, OSError):
+        return q.name
 
 
 _PHIEN_BAN = None

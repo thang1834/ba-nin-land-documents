@@ -35,6 +35,10 @@ Mục lục
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
+| Bước 2 / Bước 3: `✗ Sổ THEO_DOI_GCN.xlsx không có sheet "THEO DÕI" …` | Sheet bị đổi tên / xóa trong Excel: đặt lại tên `THEO DÕI`, hoặc lấy bản trong `theo_doi/sao_luu/` (11/11/2026 — trước đó là `ValueError` của pandas) |
+| Bước 3: `✗ Sổ theo dõi thiếu cột … — chạy Bước 2 một lần để chuyển sổ sang cấu trúc mới rồi chạy lại` | Sổ cấu trúc cũ hoặc tiêu đề bị sửa tay (11/11/2026 — trước đó `KeyError` thô) |
+| Bước 3: `✗ Không ghi được LY_DO_CHUA_TAO_<phiên>.xlsx — đang mở trong Excel? …` | Đóng file trong Excel rồi chạy lại Bước 3; đơn đã tạo vẫn còn (file ghi qua tên tạm + đổi tên, không để lại file 0 byte — 11/11/2026) |
+| Bước 0: mã phiên bị báo *ĐÃ có kết quả* dù `phan_loai/` chỉ có file `.tmp` sót hay `bieu_mau/_cu_…/` | Từ 11/11/2026 Bước 0 bỏ qua file `.tmp` và thư mục `_…` khi đếm; bản cũ: xóa file `.tmp` rồi chạy lại |
 | `thiếu cột bắt buộc` (Bước 0/1) | Tên cột khác chuẩn. Bộ đọc tự tìm dòng tên cột trong 30 dòng đầu (có dòng tiêu đề phía trên cũng được) và bỏ qua xuống dòng, khoảng trắng thừa, cách gõ dấu; Bước 0 in `cột đọc được: […]` và `tên cột ở dòng N` để so với danh sách cột ở câu *Excel của tổ cần những gì?* (HUONG_DAN_SU_DUNG.md mục 8, trang Hỏi đáp — `dau_vao/excel/` không có README) |
 | `KHÔNG tìm thấy cột "Đã thu hồi"` | Không có ở sheet nào → chưa lọc thu hồi, xử lý tay |
 | `Không suy được tên tổ dân phố` (Bước 1) | Thêm `--tdp "<tên>"`; trên giao diện phải chọn hoặc gõ TDP trước khi Chạy |
@@ -60,6 +64,8 @@ Mục lục
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
+| `⚠ RapidOCR: máy có gói GPU (CUDA) nhưng onnxruntime đang chạy CPU — nạp DLL lỗi: …` (log Bước 4, `--toa-do`, Đổi tên, máy chủ tiếp nhận; trang Đổi tên: *có gói GPU … nhưng đang đọc bằng CPU*) | Gói `onnxruntime-gpu` có nhưng thiếu thư viện CUDA / cuDNN (gói pip `nvidia-*`) hoặc driver cũ: `pip install "onnxruntime-gpu[cuda,cudnn]"`, cập nhật driver NVIDIA; hoặc chuyển sang `onnxruntime-directml` ([cai-dat.md](cai-dat.md)). Việc vẫn chạy, chỉ bằng CPU (11/11/2026) |
+| `--phan-tich-lai`: `✗ <mã>: không tách lại được (…) — giữ nguyên mã cũ` | Một hồ sơ đơn ĐKĐĐ không tách lại được PDF (file đang mở, PDF hỏng): kết quả cũ trả về `ho_so/`, các hồ sơ khác vẫn phân tích lại, manifest + bảng mới vẫn ghi (11/11/2026). Đóng file / thay PDF rồi chạy lại |
 | `✗ Địa bàn chưa khai mã xã (…)` (Bước 4 `--loai ddk`; trang Chạy bước OCR chế độ *OCR đơn ĐKĐĐ* báo đỏ, nút Chạy khóa) | Mã hồ sơ `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` cần mã ĐVHC cấp xã: bấm bánh răng ⚙ ở dòng *Mã xã* dưới ô *Phường / xã* của thanh bên → **✎ Mã xã**, gõ 5 chữ số (Cẩm Lý `07519`), Lưu rồi chạy lại |
 | `✗ --loai ddk: OCR đơn đăng ký chưa chạy trên kho Drive …` / `--loai ddk cần --don-vi` | Nhánh đơn ĐKĐĐ chỉ chạy trên máy (`KHO_BACKEND=local`) và theo thôn: chọn thôn ở ô *Thôn / TDP* (dòng lệnh `--don-vi "<thôn>"`) |
 | Log Bước 4 (`--loai ddk`): `⚠ N hồ sơ chưa đọc được tờ / thửa trên đơn (mã tạm, C trống): DDK_CHUA_RO_…` | Đơn quét mờ / không phải mẫu Bước 3, hoặc người kê khai bỏ trống tờ bản đồ (đơn Chợ Sa 10/11/2026 — các dòng thửa vẫn có U, chỉ thiếu T): ở trang Rà soát OCR mở hồ sơ mã tạm, xem ảnh đơn, điền **T** / **U** rồi Lưu — C tự thành `CHUACOGIAY_…`; thư mục nguồn mang tên mã tạm (tên cũ nằm trong mã) |
@@ -173,6 +179,11 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
+| Đổi tên theo mã GCN: `File bộ nhớ đọc mã của thư mục này (…) hỏng — đổi tên hoặc xóa file đó rồi bấm lại` (422) | JSON bộ nhớ đọc mã trong thư mục bị cụt / sửa tay; trước 11/11/2026 trang coi là "chưa đọc gì" rồi đọc lại và ghi đè mất mã đã sửa tay. Đổi tên file đó rồi bấm Đọc mã lại |
+| Sổ theo dõi: ô của một dòng xám, rê chuột *Dòng không có Mã tờ-thửa — không sửa được trên trang; sửa trong Excel* | Dòng gõ tay dưới bảng không có Mã tờ-thửa, hoặc dòng GCN chưa có tờ / thửa ở sheet HỒ SƠ OCR: trang khóa ô (11/11/2026 — trước đó ô gõ vào dùng chung đệm cho mọi dòng như vậy và Lưu bị từ chối cả lô). Điền Mã tờ-thửa bằng Excel rồi ↻ Đọc lại |
+| Tiếp nhận hồ sơ: khung đỏ + nút **↻ Thử lại** thay cho trang trắng | Nạp trang lần đầu lỗi không phải cổng (mất kết nối, máy chủ tiếp nhận hỏng): bấm Thử lại sau khi kiểm máy chủ (11/11/2026) |
+| Máy chủ tiếp nhận (điện thoại): `Thiếu kích thước nội dung (Content-Length) — gửi lại từ trang chụp hồ sơ` (411) | Yêu cầu gửi theo kiểu `chunked` không có cỡ — máy chủ không đọc trọn thân vào RAM; trang chụp hồ sơ của app luôn gửi có cỡ, gặp câu này thì mở lại trang từ mã QR (11/11/2026) |
+| Log máy chủ giao diện: `✗ không ghi được file log (…) — log chỉ hiện trên trang` | Không mở được file log của lần chạy (ổ đầy, bị khóa): việc vẫn chạy và xong bình thường, log chỉ có trên trang, không tải `.log` được (11/11/2026 — trước đó tiến trình con treo vì không ai đọc stdout) |
 | Giao diện: `Chua cai thu vien giao dien: fastapi, uvicorn, python-multipart` | `pip install -r requirements.txt` rồi chạy lại `chay_giao_dien.bat`. Máy cài từ gói đóng gói: thiếu `python\` — giải nén lại cả ZIP |
 | Giao diện: `Chua co ban dung giao dien web ui\web\dist` | Thiếu bản dựng SPA (`ui/web/dist/index.html`): gói đóng gói luôn kèm — giải nén lại cả ZIP; mã nguồn: `git pull` (nhánh chính có `dist` đã dựng) hoặc `cd ui\web ; npm ci ; npm run build` |
 | Thông báo đỏ "lỗi chương trình — chụp màn hình gửi quản trị (chi tiết in ở cửa sổ đen của chay_giao_dien.bat)" | Lỗi chưa lường trong mã: máy chủ trả 500 `loi_chuong_trinh` với câu chung (`core/thong_bao.LOI_CHUNG`, không traceback trên trình duyệt). Câu lỗi đầy đủ và traceback in ở cửa sổ đen của `chay_giao_dien.bat` (chạy ở khay hệ thống — menu 2 — thì ở `data/_he_thong/log_giao_dien/khay.log`: chuột phải biểu tượng khay → Mở nhật ký): chụp gửi người bảo trì; thường F5 hoặc bấm ↻ Đọc lại là làm tiếp được. Lỗi có câu tiếng Việt (file đang mở, file hỏng, lỗi kho…) hiện đúng câu đó ở thông báo nổi đỏ / vàng góc trên phải. (Trước 11/2026 giao diện Streamlit hiện khung đỏ "This app has encountered an error…".) |

@@ -59,10 +59,13 @@ def _sheet_rows(path, sheet, header_row=1):
     """Đọc một sheet thành list dict theo header (chỉ giá trị), bỏ dòng trống. sheet None: sheet đầu tiên. path: đường dẫn hoặc
     file-like (bản tải từ kho vào bộ nhớ)."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    sheet = sheet or wb.sheetnames[0]
-    if sheet not in wb.sheetnames:
-        return [], []
-    return _luoi(list(wb[sheet].iter_rows(min_row=header_row, values_only=True)))
+    try:
+        sheet = sheet or wb.sheetnames[0]
+        if sheet not in wb.sheetnames:
+            return [], []
+        return _luoi(list(wb[sheet].iter_rows(min_row=header_row, values_only=True)))
+    finally:
+        wb.close()                            # read_only giữ file mở tới khi close: không chặn os.replace của Bước 2 / trang Rà soát (11/11/2026)
 
 
 def _blank(v):

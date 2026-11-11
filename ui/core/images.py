@@ -16,6 +16,8 @@ from PIL import Image, ImageOps
 
 from core import paths
 
+import config  # noqa: E402 — paths đã đưa scripts/ vào sys.path
+
 
 def _pdf(src):
     return pdfium.PdfDocument(bytes(src) if isinstance(src, (bytes, bytearray)) else str(src))
@@ -24,7 +26,8 @@ def _pdf(src):
 def so_trang(src):
     """Số trang của PDF (đường dẫn hoặc bytes); không mở được → 0."""
     try:
-        return len(_pdf(src))
+        with config.KHOA_PDFIUM:
+            return len(_pdf(src))
     except Exception:  # noqa: BLE001
         return 0
 
@@ -58,9 +61,10 @@ def thumb_bytes(src, max_side=1400, rotate=0, page=None):
     """JPEG cả trang, cạnh dài ≤ max_side. page=n: trang n của PDF src (đường dẫn hoặc bytes) dựng bằng pdfium ở đúng cỡ đó;
     page=None: src là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
     if page is not None:
-        pg = _pdf(src)[page - 1]
-        w, h = pg.get_size()
-        img = pg.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
+        with config.KHOA_PDFIUM:                  # pypdfium2 không an toàn đa luồng: nhiều yêu cầu ảnh + luồng tọa độ ô cùng lúc (11/11/2026)
+            pg = _pdf(src)[page - 1]
+            w, h = pg.get_size()
+            img = pg.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
         return _jpeg(img.rotate(rotate, expand=True) if rotate else img)
     img = _open(src, rotate)
     side = max(img.size)

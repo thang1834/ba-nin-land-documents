@@ -1068,7 +1068,7 @@ def chuan_chu_ky(du_lieu, rong_toi_da=1200):
     try:
         im = Image.open(io.BytesIO(du_lieu))
         im.load()
-    except (UnidentifiedImageError, OSError, ValueError):
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise ValueError('Ảnh chữ ký hỏng — ký lại rồi gửi') from None
     im = im.convert('RGBA')
     alpha = im.getchannel('A')
