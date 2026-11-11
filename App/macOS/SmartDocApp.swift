@@ -47,6 +47,7 @@ struct SmartDocApp: App {
                 // Bản xuất là thứ đem nộp, mà trong app chỉ thấy đường dẫn của nó ở Cài đặt.
                 Button("Mở thư mục xuất") { model.showExportFolderInFinder() }
             }
+            CommandGroup(replacing: .printItem) { PrintCommands() }
             CommandMenu("Trang") { PageCommandMenu() }
             CommandGroup(after: .appInfo) {
                 Button("Cập nhật app…") { updater.check() }

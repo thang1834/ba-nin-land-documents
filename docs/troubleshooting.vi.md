@@ -205,6 +205,13 @@ Nếu thông báo là **Chưa ghi được** một PDF hay file ZIP của lô, h
 
 Nếu **Xuất ngày** báo một file của lô đã nhập hoặc đã mở không còn là PDF đọc được, file đó đã mất, đã đổi nội dung hoặc cần mật khẩu. App không xuất cả ngày, và bản xuất trước vẫn còn nguyên. Mở lại lô, xử lý file đó rồi xuất lại.
 
+## Bản in thẻ to hay nhỏ hơn thẻ thật, hoặc mặt sau in lên trước
+
+- Trong hộp in, để **Tỷ lệ 100 %** và khổ giấy **A4**. Chọn "Vừa khổ giấy" hay đổi tỷ lệ thì thẻ không còn 85,6 × 54 mm. Bản in PDF của app đã đúng cỡ; nếu mở file đó bằng Xem trước rồi in, cũng giữ 100 %.
+- Thẻ chỉ in cỡ thật khi trang GT đã được cắt sát mép thẻ. Trang giữ cả khung ảnh (cắt không được) in vừa một tờ A4: bấm **Cắt lại** kéo bốn góc vào mép thẻ rồi in lại.
+- Mặt nào in ở trên là theo thứ tự trang. Mặt sau đứng trước thì mở trang đó, bấm **Xuống sau** (⌥⌘→) rồi in lại.
+- Máy in báo xong mà không ra giấy: kiểm cáp và giấy của máy in; app chỉ gửi lệnh in cho macOS.
+
 ## macOS chặn app trên máy khác
 
 App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **System Settings → Privacy & Security → Open Anyway**. Muốn mở thẳng, cần Developer ID và notarize. Không cần tắt Gatekeeper.

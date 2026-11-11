@@ -24,8 +24,8 @@ struct CaseDeleteRequest {
 }
 
 /// Menu chuột phải. Một dòng: quét tiếp GCN hay GT cho đúng hồ sơ đó (vào bước 2/2 như sau khi quét bìa), chép tên;
-/// mọi trường hợp có hồ sơ đang làm: xóa. Là hàm thay vì View để dùng model của nơi gọi, không trông vào môi trường
-/// của menu.
+/// mọi trường hợp có hồ sơ đang làm: in (cả vùng chọn một lượt) và xóa. Là hàm thay vì View để dùng model của nơi gọi,
+/// không trông vào môi trường của menu.
 @MainActor @ViewBuilder
 func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping (Set<DocumentRow>) -> Void) -> some View {
     let groups = model.workingRecords(in: rows)
@@ -52,6 +52,7 @@ func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping
         }
         Divider()
     }
+    casePrintMenu(model: model, rows: rows)
     if !records.isEmpty {
         Button(records.count == 1 ? "Xóa hồ sơ…" : "Xóa \(records.count) hồ sơ…", role: .destructive) { askToDelete(rows) }
             .disabled(busy)

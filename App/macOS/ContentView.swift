@@ -1104,6 +1104,8 @@ struct CaseDetailView: View {
     @State private var serialReview: SerialReviewTarget?
     /// Xem bản trước khi làm rõ. Chỉ đổi phần xem, không đổi lựa chọn đã lưu.
     @State private var showBefore = false
+    /// Đang chờ kho dời một trang. Thứ tự trên màn hình chưa đổi nên lần bấm tiếp sẽ tính từ chỗ cũ: khóa nút tới khi xong.
+    @State private var movingPage = false
     @FocusState private var serialFocused: Bool
 
     private var kind: DocumentKind { model.viewedKind }
@@ -1149,6 +1151,7 @@ struct CaseDetailView: View {
                         .fixedSize()
                         .disabled(model.updateInProgress || model.isReceiving)
                         if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
+                        PrintButton(batch: batch, record: record, kind: kind)
                     }
                 }
                 .padding(10)
@@ -1224,6 +1227,10 @@ struct CaseDetailView: View {
                     model.pageFocus = nil
                 case .page(let caseID, let focusKind, let pageID) where caseID == record.id && focusKind == kind && document != nil:
                     pageIndex = min(record.pages(kind).firstIndex { $0.id == pageID } ?? last, last)
+                    model.pageFocus = nil
+                case .page(let caseID, let focusKind, _) where caseID == record.id && focusKind == kind:
+                    // Bản xem không mở được: thôi đi theo trang, để lần mở sau không nhảy tới nó.
+                    pageIndex = min(pageIndex, last)
                     model.pageFocus = nil
                 default:
                     pageIndex = min(pageIndex, last)
@@ -1369,9 +1376,22 @@ struct CaseDetailView: View {
 
     /// Chỉ biểu tượng, tên và hướng dẫn nằm ở tooltip; nhóm theo việc: sửa trang, làm rõ, xóa, chuyển; bên phải là lật trang và xóa hồ sơ.
     private func toolbar(_ record: CaseRecord) -> some View {
+        // Cột chi tiết hẹp (cửa sổ nhỏ nhất, hay kéo rộng cột giữa): bớt số trang trước, rồi nút Đưa lên trang 1 (vẫn ở
+        // menu Trang), thay vì để hàng nút tràn ra và bị cắt cả hai mép.
+        ViewThatFits(in: .horizontal) {
+            toolbarRow(record, counter: true, toFront: true)
+            toolbarRow(record, counter: false, toFront: true)
+            toolbarRow(record, counter: false, toFront: false)
+        }
+        .labelStyle(.iconOnly)
+        .padding(.horizontal, 10)
+        .bottomBar()
+    }
+
+    private func toolbarRow(_ record: CaseRecord, counter: Bool, toFront: Bool) -> some View {
         let count = record.pages(kind).count
         return HStack(spacing: 10) {
-            pageTools(record)
+            pageTools(record, toFront: toFront)
             Spacer(minLength: 8)
             if showsPages(of: record) {
                 // Lật liền cả hồ sơ: hết GCN là sang GT và ngược lại, tab đổi theo; phím mũi tên cũng vậy.
@@ -1385,12 +1405,11 @@ struct CaseDetailView: View {
                         .help(turnTitle(next, "Trang sau", keys: "→ ↓"))
                 }
                 .fixedSize()
-                Text("Trang \(pageIndex + 1)/\(count)").font(.callout).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                if counter {
+                    Text("Trang \(pageIndex + 1)/\(count)").font(.callout).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                }
             }
         }
-        .labelStyle(.iconOnly)
-        .padding(.horizontal, 10)
-        .bottomBar()
     }
 
     private func tool(_ title: String, _ symbol: String, help: String, run: @escaping () -> Void) -> some View {
@@ -1401,7 +1420,7 @@ struct CaseDetailView: View {
     /// theo phạm vi tăng dần). Lệnh cho cả tài liệu và cách quét lại còn lại nằm ở menu Trang (xem `PageCommandMenu`),
     /// tooltip ghi phím tắt. Nút trên trang chỉ dùng được khi bản đang hiện đúng là các trang đó (`live`), nếu không sẽ tác
     /// động lên trang không thấy; Xóa hồ sơ không đụng trang nào nên hồ sơ rỗng vẫn xóa được.
-    private func pageTools(_ record: CaseRecord) -> some View {
+    private func pageTools(_ record: CaseRecord, toFront: Bool = true) -> some View {
         let page = currentPage(record)
         let other = kind == .gcn ? "GT" : "GCN"
         let live = showsPages(of: record)
@@ -1430,11 +1449,18 @@ struct CaseDetailView: View {
             ControlGroup {
                 tool("Chuyển sang \(other)", "arrow.left.arrow.right", help: "Chuyển trang này sang \(other) (⇧⌘M). Cả tài liệu, đổi chỗ GCN và GT: menu Trang.") { moveToOther(record) }
                     .disabled(page == nil)
+                // Lỡ chụp mặt sau thẻ (hay trang 2) trước: đổi chỗ với trang kề bên, như ở cửa sổ camera.
+                tool("Lên trước", "arrow.left", help: "Đưa trang này lên trước một trang (⌥⌘←), khi lỡ chụp mặt sau trước.") { shift(record, by: -1) }
+                    .disabled(page == nil || pageIndex == 0 || movingPage)
+                tool("Xuống sau", "arrow.right", help: "Đưa trang này xuống sau một trang (⌥⌘→).") { shift(record, by: 1) }
+                    .disabled(page == nil || pageIndex + 1 >= record.pages(kind).count || movingPage)
                 // Trang chụp bổ sung luôn vào cuối; mặt ngoài GCN bổ sung sau phải lên trang 1 thì app mới đọc số seri từ nó.
-                tool("Đưa lên trang 1", "arrow.up.to.line",
-                     help: kind == .gcn ? "Đưa trang này lên trang 1. Trang 1 của GCN là mặt ngoài, nơi app đọc số seri."
-                                        : "Đưa trang này lên trang 1 của GT.") { moveToFront(record) }
-                    .disabled(page == nil || pageIndex == 0)
+                if toFront {
+                    tool("Đưa lên trang 1", "arrow.left.to.line",
+                         help: kind == .gcn ? "Đưa trang này lên trang 1. Trang 1 của GCN là mặt ngoài, nơi app đọc số seri."
+                                            : "Đưa trang này lên trang 1 của GT.") { moveToFront(record) }
+                        .disabled(page == nil || pageIndex == 0 || movingPage)
+                }
                 if kind == .gcn, let page, !page.canRecrop {
                     Toggle(isOn: Binding(get: { page.keepsFullPage == true },
                                          set: { model.setKeepsFullPage($0, record: record, kind: kind, pages: [page]) })) {
@@ -1518,16 +1544,32 @@ struct CaseDetailView: View {
 
     /// Phần xem đi theo trang vừa đưa lên, để thấy ngay nó đã là trang 1.
     private func moveToFront(_ record: CaseRecord) {
-        guard let page = currentPage(record), let batch = model.currentBatch, pageIndex > 0 else { return }
-        model.movePage(record, inBatch: batch.id, kind: kind, page: page, to: 0)
-        pageIndex = 0
+        guard pageIndex > 0 else { return }
+        move(record, to: 0)
+    }
+
+    /// Đổi chỗ trang đang xem với trang kề bên trong cùng loại giấy. Phần xem đi theo trang vừa dời khi bản mới mở xong,
+    /// để thấy ngay nó đã đứng đúng chỗ (đổi ngay chỉ số trang thì bản cũ còn hiện sẽ nhảy sang trang khác).
+    private func shift(_ record: CaseRecord, by delta: Int) {
+        move(record, to: pageIndex + delta)
+    }
+
+    private func move(_ record: CaseRecord, to index: Int) {
+        guard let page = currentPage(record), let batch = model.currentBatch, showsPages(of: record), !movingPage,
+              index != pageIndex, record.pages(kind).indices.contains(index) else { return }
+        movingPage = true
+        model.pageFocus = .page(caseID: record.id, kind: kind, pageID: page.id)
+        model.movePage(record, inBatch: batch.id, kind: kind, page: page, to: index) { movingPage = false }
     }
 
     private func commands(_ record: CaseRecord) -> PageCommands {
         let page = currentPage(record)
         let fitChoice = kind == .gcn && page?.canRecrop == false
+        let live = showsPages(of: record)
         return PageCommands(
             kind: kind, hasPage: page != nil, canRecrop: page?.canRecrop == true,
+            canMoveEarlier: live && !movingPage && page != nil && pageIndex > 0,
+            canMoveLater: live && !movingPage && page != nil && pageIndex + 1 < record.pages(kind).count,
             enhanced: page?.enhancement != nil, white: page?.enhancement == .white1, original: showsOriginal(page),
             keepsFullPage: fitChoice ? page?.keepsFullPage == true : nil, hasGT: !record.gtPages.isEmpty,
             rotate: { rotate(record) }, crop: { crop(record) },
@@ -1539,6 +1581,8 @@ struct CaseDetailView: View {
             whiteAll: { model.setEnhancement(.white1, record: record, kind: kind, pages: record.pages(kind)) },
             moveToOther: { moveToOther(record) },
             moveAllToOther: { model.move(record, kind: kind, pages: record.pages(kind)) },
+            moveEarlier: { shift(record, by: -1) }, moveLater: { shift(record, by: 1) },
+            moveToFront: { moveToFront(record) },
             swap: { model.swapDocuments(record) },
             toggleKeep: { if let page, fitChoice { model.setKeepsFullPage(page.keepsFullPage != true, record: record, kind: kind, pages: [page]) } },
             deletePage: { if page != nil { confirmDeletePage = true } },
