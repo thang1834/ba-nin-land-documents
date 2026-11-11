@@ -321,18 +321,19 @@ def _build_argv(stage, p):
 
 
 def ket_qua_duong_dan(stage, p):
-    """Nơi kết quả của một lần chạy sẽ nằm (để dòng trạng thái báo "xong — kết quả ở …"); '' nếu bước không tạo file."""
+    """Nơi kết quả của một lần chạy sẽ nằm — ĐƯỜNG DẪN THẬT trên máy (máy chủ giữ để mở thư mục / đổi sang đường dẫn kho; ra giao diện thì
+    qua paths.rel — gốc dữ liệu ngoài thư mục dự án không dựng lại được từ đường dẫn hiển thị, 12/11/2026); '' nếu bước không tạo file."""
     cfg = paths.config
     if stage == 1 and p.get('run_id'):
-        return paths.rel(cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
+        return str(cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
     if stage == 2:
-        return paths.rel(paths.tracker_path())
+        return str(paths.tracker_path())
     if stage == 3 and p.get('run_id'):
-        return paths.rel(cfg.thu_muc_dot(p['run_id'])['BIEU_MAU'])
+        return str(cfg.thu_muc_dot(p['run_id'])['BIEU_MAU'])
     if stage == 4 and p.get('batch_id'):
-        return paths.rel(cfg.thu_muc_dot(p['batch_id'])['RA_SOAT'])
+        return str(cfg.thu_muc_dot(p['batch_id'])['RA_SOAT'])
     if stage == 5 and len(p.get('batch_ids') or []) > 1:
-        return paths.rel(cfg.BAO_CAO_OCR_DIR)
+        return str(cfg.BAO_CAO_OCR_DIR)
     if stage == 5 and (p.get('batch_id') or p.get('batch_ids')):
-        return paths.rel(cfg.thu_muc_dot(p.get('batch_id') or p['batch_ids'][0])['BAO_CAO'])
+        return str(cfg.thu_muc_dot(p.get('batch_id') or p['batch_ids'][0])['BAO_CAO'])
     return ''
