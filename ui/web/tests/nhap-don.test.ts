@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
 import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, KHAC, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
-  type TraThua } from '../src/components/nhap_don/don'
+  type TraThua, SO_DONG_SAN } from '../src/components/nhap_don/don'
 
-function macDinh(dia_ban: string, thon: string[], dien_thoai = false): MacDinh {
+function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
-    dia_chi_thon: thon, khac: 'Khác — gõ tay…', loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn'], ['CLN', 'Cây lâu năm']], nn1: [], nnN: [] },
+    dia_chi_thon: thon, dia_chi_mac_dinh, khac: 'Khác — gõ tay…', loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn'], ['CLN', 'Cây lâu năm']], nn1: [], nnN: [] },
     loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [], nguon_goc: [], giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai,
     goi_y_to: '' }
 }
@@ -287,6 +287,101 @@ describe('Nhập đơn — Đơn mới (ND-21) và đổi địa bàn (Q9, ND-04
     await p
     expect(d.md.value).toBeNull()
     expect(d.loiNap.value).toContain('Không kết nối được')
+  })
+})
+
+describe('Nhập đơn — địa chỉ tự điền theo thôn đang chọn ở thanh bên (11/11/2026)', () => {
+  const A = 'Thôn 1, A'
+  const B = 'Thôn 2, A'
+  /** Lần nạp mặc định thứ i (0 = mở trang, sau đó = đổi thôn / địa bàn ở thanh bên). */
+  async function nap(g: ReturnType<typeof gia>, d: ReturnType<typeof taoDon>, i: number, md: MacDinh) {
+    const p = d.napMacDinh(i > 0)
+    g.get[i]!.xong(md)
+    await p
+  }
+
+  it('mở trang khi đã chọn thôn → điền hai ô địa chỉ và ô Địa chỉ của mọi dòng bảng; cả xã → để trống', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    expect([d.f.dia_chi, d.f.dia_chi_thua, d.diaChiMacDinh.value]).toEqual([A, A, A])
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN)                       // mở sẵn 10 dòng (11/11/2026 — trước là 2)
+    expect(d.f.bang.every(r => r.dia_chi === A)).toBe(true)         // cột Địa chỉ điền sẵn mọi dòng ("sao cột địa chỉ vẫn chưa tự fill");
+                                                                     // dòng chỉ có địa chỉ máy chủ coi là chưa nhập (cac_thua)
+    expect(d.themDong().dia_chi).toBe(A)                             // dòng thêm sau (＋ Thêm dòng, Enter ở dòng cuối) cũng vậy
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN + 1)
+    const d2 = await sanSang(gia())                                  // cả xã: dia_chi_mac_dinh ''
+    expect([d2.f.dia_chi, d2.f.dia_chi_thua, d2.diaChiMacDinh.value]).toEqual(['', '', ''])
+    expect(d2.f.bang.every(r => r.dia_chi === '')).toBe(true)
+    expect(d2.themDong().dia_chi).toBe('')
+  })
+
+  it('đổi thôn: ô máy điền đổi theo, ô người đã chọn / gõ tay giữ; sang cả xã giữ nguyên; A → cả xã → B vẫn đổi ô máy điền', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    Object.assign(d.f, { dia_chi_thua: KHAC, dia_chi_thua_go: 'Xóm Ngoài' })
+    await nap(g, d, 1, macDinh('t/a', [A, B], false, B))
+    expect([d.f.dia_chi, d.f.dia_chi_thua, d.f.dia_chi_thua_go]).toEqual([B, KHAC, 'Xóm Ngoài'])
+    await nap(g, d, 2, macDinh('t/a', [A, B]))                       // (cả xã): không xóa ô đã điền
+    expect(d.f.dia_chi).toBe(B)
+    await nap(g, d, 3, macDinh('t/a', [A, B], false, A))
+    expect(d.f.dia_chi).toBe(A)
+    d.f.dia_chi = 'Thôn 9, nơi khác'                                 // người gõ / chọn khác
+    await nap(g, d, 4, macDinh('t/a', [A, B], false, B))
+    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['Thôn 9, nơi khác', KHAC])
+    expect(d.baoDoi.value).toBe('')                                  // đổi thôn không phải đổi địa bàn: không hộp vàng
+  })
+
+  it('đổi địa bàn: ô theo thôn cũ bị xóa rồi nhận địa chỉ thôn đang chọn của địa bàn mới; địa bàn mới đang cả xã → trống', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    await nap(g, d, 1, macDinh('t/b', ['Thôn 9, B'], false, 'Thôn 9, B'))
+    expect([d.f.dia_chi, d.f.dia_chi_thua, d.baoDoi.value]).toEqual(['Thôn 9, B', 'Thôn 9, B', CAU_DOI_DIA_BAN])
+    await nap(g, d, 2, macDinh('t/c', ['Thôn C, C']))
+    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['', ''])
+  })
+
+  it('Đơn mới: ô địa chỉ đang có giữ nguyên, ô trống nhận lại địa chỉ thôn đang chọn', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    Object.assign(d.f, { ho_ten: 'x', dia_chi: B, dia_chi_thua: '' })
+    d.donMoi()
+    expect([d.f.ho_ten, d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['', B, A])
+  })
+
+  it('đang sửa đơn đã lưu: đổi thôn không tự điền ô địa chỉ trống của đơn; Thôi sửa (Đơn mới) → điền lại', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    const p = d.moDaLuu('id1')
+    g.post[0]!.c.xong({ id: 'id1', ma: 'M-1', thon: 'Thôn 1', mau: 'dat_o', luu_luc: '11/11 09:00', phien: phien('p1'),
+      form: { ho_ten: 'đã lưu', dia_chi: '', dia_chi_thua: '' } } as never)
+    expect(await p).toBe(true)
+    await nap(g, d, 1, macDinh('t/a', [A, B], false, B))
+    expect([d.f.ho_ten, d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['đã lưu', '', ''])
+    d.donMoi()
+    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual([B, B])
+  })
+
+  it('dienDiaChiDong: dòng bảng đã xóa địa chỉ → địa chỉ thôn (đúng chuỗi của dia_chi_thon); dòng đã chọn khác giữ; đổi thôn đổi dòng máy điền; cả xã → không điền', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    const [r0, r1] = d.f.bang as [typeof d.f.bang[number], typeof d.f.bang[number]]
+    expect([r0.dia_chi, r1.dia_chi]).toEqual([A, A])                 // điền sẵn lúc mở trang
+    r0.dia_chi = ''                                                  // người dùng xóa ô, rồi gõ Thửa / Tờ → điền lại
+    r1.dia_chi = 'Thôn 3, A'
+    expect([d.dienDiaChiDong(r0), d.dienDiaChiDong(r1)]).toEqual([true, false])
+    expect([r0.dia_chi, r1.dia_chi]).toEqual([A, 'Thôn 3, A'])
+    expect(d.md.value!.dia_chi_thon).toContain(r0.dia_chi)
+    await nap(g, d, 1, macDinh('t/a', [A, B], false, B))
+    expect(d.f.bang.slice(0, 3).map(r => r.dia_chi)).toEqual([B, 'Thôn 3, A', B])
+    const d2 = await sanSang(gia())
+    expect(d2.dienDiaChiDong(d2.f.bang[0]!)).toBe(false)
+    expect(d2.f.bang[0]!.dia_chi).toBe('')
   })
 })
 

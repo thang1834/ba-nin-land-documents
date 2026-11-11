@@ -47,6 +47,21 @@ def test_ten_co_dau_bang_ten_chuan():
     assert config.TEN_TINH_CHUAN['ba_ria_vung_tau'] == 'Bà Rịa - Vũng Tàu' and config.TEN_TINH_CHUAN['dak_lak'] == 'Đắk Lắk'
 
 
+def test_cap_don_vi_theo_dia_chi_2_cap(monkeypatch):
+    """Chữ cấp đơn vị cho thanh bên (11/11/2026): chữ đầu 'xa_moi' / 'tinh_moi' của DIA_CHI_2_CAP — Cẩm Lý là Xã của Thành phố Bắc Ninh
+    (người dùng: "Bắc Ninh giờ là thành phố rồi"); cấp tỉnh nhận cả mã tỉnh và địa bàn chưa cấu hình cùng tỉnh; không biết → ''."""
+    assert config.DIA_CHI_2_CAP['bac_ninh/cam_ly']['tinh_moi'] == 'Thành phố Bắc Ninh'
+    assert (config.cap_tinh('bac_ninh/cam_ly'), config.cap_xa('bac_ninh/cam_ly')) == ('Thành phố', 'Xã')
+    assert config.cap_tinh('bac_ninh') == 'Thành phố' and config.cap_tinh('bac_ninh/viet_yen') == 'Thành phố'
+    assert config.cap_xa('bac_ninh/viet_yen') == '' and config.cap_xa('bac_ninh') == ''
+    for la in ('t/p', 'ha_noi/x', '', None):
+        assert (config.cap_tinh(la), config.cap_xa(la)) == ('', ''), la
+    monkeypatch.setitem(config.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'phường  Thử', 'tinh_moi': 'Tỉnh Thử'})
+    monkeypatch.setitem(config.DIA_CHI_2_CAP, 't/q', {'xa_moi': 'Đặc khu Q', 'tinh_moi': 'Thử'})         # không có chữ cấp → theo t/p
+    assert (config.cap_tinh('t/p'), config.cap_xa('t/p')) == ('Tỉnh', 'Phường')
+    assert (config.cap_tinh('t/q'), config.cap_xa('t/q')) == ('Tỉnh', 'Đặc khu') and config.cap_tinh('t/r') == 'Tỉnh'
+
+
 def test_chon_dat_liet_ke_dia_ban(tmp_path, monkeypatch):
     monkeypatch.delenv('GTDD_DIA_BAN', raising=False)
     cu = (config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN)

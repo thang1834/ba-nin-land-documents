@@ -24,10 +24,13 @@ import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
-import { docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
+import {
+  type CotDien, cotThuaMacDinh, COT_THUA, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, kepZoom, type KhoaCotThua,
+  KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo,
+} from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import { CAU_CHUA_DOC, CHI_NAM, KHAC, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -46,7 +49,7 @@ const NUT_VUA = 'Vừa khung (100%)'
 const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
-const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien,
+const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
   phanLoai, dauThua, sua, chupForm, moDaLuu } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
 // ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
 const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
@@ -59,6 +62,9 @@ const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as M
 const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
 const NHAN_HOI_TO = 'Cách quy đổi số tờ bản đồ của địa bàn'
 const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách phân loại) — không kiểm được thửa có trong danh sách hay không.'
+const ID_THOI_DIEM = 'nd-thoi-diem'
+// hai nấc của nút gạt kiểu thời điểm: chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) khi rê chuột
+const KIEU_THOI_DIEM = [{ gia_tri: CHI_NAM, nhan: 'Năm' }, { gia_tri: NGAY_THANG_NAM, nhan: 'Ngày' }]
 let lanNguCanh = -1
 watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n !== lanNguCanh); lanNguCanh = n }, { immediate: true })
 
@@ -85,6 +91,113 @@ const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map((
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
 const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} — ${t}`).join(', '))
 const MAU_CHON = computed(() => (md.value?.mau ?? []).map(m => ({ label: m.nhan, value: m.ma })))
+
+// ---- lưới nhiều thửa: cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
+const KEO_COT = ' — kéo tiêu đề để đổi vị trí cột'
+const NUT_COT_MAC_DINH = 'Đưa các cột về thứ tự ban đầu'
+const cotThua = computed(() => {
+  const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
+    thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: '9%' },
+    to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: '7.5%' },
+    pl: { nhan: 'PL', goi_y: CAU_PHAN_LOAI, rong: '26px' },
+    dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: '17%' },
+    dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: '11.5%' },
+    loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: '13%' },
+    thoi_han: { nhan: 'Thời hạn', goi_y: 'Thời hạn đề nghị, ví dụ: Lâu dài, 50 năm', rong: '13%' },
+    nguon_goc: { nhan: 'Nguồn gốc', goi_y: 'Nguồn gốc sử dụng', rong: '' },                    // phần còn lại
+  }
+  return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + KEO_COT }))
+})
+const thuTuCot = ref<KhoaCotThua[]>(docCotThua())
+const keoCot = ref<KhoaCotThua | null>(null)
+const thaCot = ref<{ khoa: KhoaCotThua; sau: boolean } | null>(null)
+function batDauKeoCot(k: KhoaCotThua, e: DragEvent) {
+  keoCot.value = k
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', k)             // Firefox chỉ bắt đầu kéo khi có dữ liệu
+  }
+}
+function keoQuaCot(k: KhoaCotThua, e: DragEvent) {
+  if (!keoCot.value) return
+  e.preventDefault()                                    // cho thả
+  const o = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  thaCot.value = keoCot.value === k ? null : { khoa: k, sau: e.clientX > o.left + o.width / 2 }
+}
+function thaVaoCot() {
+  const tu = keoCot.value
+  const den = thaCot.value
+  thoiKeoCot()
+  if (!tu || !den) return
+  thuTuCot.value = doiCho(thuTuCot.value, tu, den.khoa, den.sau)
+  ghiCotThua(thuTuCot.value)
+}
+function thoiKeoCot() {
+  keoCot.value = null
+  thaCot.value = null
+}
+function cotVeMacDinh() {
+  thuTuCot.value = [...COT_THUA]
+  ghiCotThua(thuTuCot.value)
+}
+
+// ---- lưới nhiều thửa như Excel: chép ô / cả dòng bằng ô vuông ở góc (kéo), Ctrl + D, Enter / ↓ ↑ sang dòng kế (bo-cuc.ts: dienDong)
+const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'
+const NAM_DONG = 'Kéo xuống (hoặc lên) để chép cả dòng này sang các dòng khác'
+const bangThua = ref<HTMLTableElement | null>(null)
+const oDang = ref<{ dong: number; cot: KhoaCotThua } | null>(null)             // ô đang gõ: nơi hiện ô vuông để kéo
+const dien = ref<{ tu: number; den: number; cot: CotDien } | null>(null)      // đang kéo: dòng nguồn → dòng dưới con trỏ
+const dongLuoi = () => [...(bangThua.value?.tBodies[0]?.rows ?? [])]
+function roiLuoi(e: FocusEvent) {
+  if (!dien.value && !bangThua.value?.contains(e.relatedTarget as Node | null)) oDang.value = null
+}
+/** Ô (dòng i, cột) có nằm trong vùng sắp được chép không — tô nền khi đang kéo. */
+function seDien(i: number, cot: CotDien): boolean {
+  const d = dien.value
+  if (!d || i === d.tu || i < Math.min(d.tu, d.den) || i > Math.max(d.tu, d.den)) return false
+  return d.cot === '*' ? cot !== 'pl' : d.cot === cot
+}
+function chepDong(tu: number, den: number, cot: CotDien) {
+  const nhan = dienDong(f.bang, tu, den, cot)
+  if (cot === '*' || cot === 'thua' || cot === 'to') for (const i of nhan) dienDiaChiDong(f.bang[i]!)      // như khi tự gõ Thửa / Tờ
+}
+function batDauDien(i: number, cot: CotDien, e: PointerEvent) {
+  const nam = e.currentTarget as HTMLElement
+  nam.setPointerCapture?.(e.pointerId)                  // kéo ra ngoài ô vuông vẫn nhận pointermove
+  dien.value = { tu: i, den: i, cot }
+  const di = (ev: PointerEvent) => {
+    if (dien.value) dien.value = { ...dien.value, den: dongTaiY(dongLuoi().map(r => r.getBoundingClientRect().bottom), ev.clientY) }
+  }
+  const xong = (ev: PointerEvent) => {
+    nam.removeEventListener('pointermove', di)
+    nam.removeEventListener('pointerup', xong)
+    nam.removeEventListener('pointercancel', xong)
+    const d = dien.value
+    dien.value = null
+    if (d && ev.type === 'pointerup') chepDong(d.tu, d.den, d.cot)
+  }
+  nam.addEventListener('pointermove', di)
+  nam.addEventListener('pointerup', xong)
+  nam.addEventListener('pointercancel', xong)
+}
+function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
+  if (e.isComposing) return                             // đang gõ dấu tiếng Việt: Enter là chốt chữ
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+    e.preventDefault()                                  // trình duyệt: Ctrl / ⌘ + D = đánh dấu trang
+    if (i > 0) chepDong(i - 1, i, cot)
+    return
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).getAttribute('role') === 'combobox') return    // ô chọn tự dùng ↑ ↓ Enter
+  const huong = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey) ? 1 : e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 0
+  const j = i + huong
+  if (!huong || j < 0) return
+  e.preventDefault()
+  if (j >= f.bang.length) {
+    if (e.key !== 'Enter') return
+    themDong()                                          // Enter ở dòng cuối: thêm dòng rồi xuống
+  }
+  void nextTick(() => dongLuoi()[j]?.querySelector<HTMLInputElement>(`td[data-cot="${cot}"] input`)?.focus())
+}
 
 // ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; lăn chuột trong khung báo lại qua __ndZoomNhan
 const chia = ref<InstanceType<typeof SplitPane> | null>(null)
@@ -272,9 +385,14 @@ const luu = useHanhDong(async () => {
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
-        <form class="nd-form flex flex-col gap-3 overflow-auto" autocomplete="off" @submit.prevent>
-          <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label) -->
-          <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full" aria-label="Mẫu đơn" />
+        <form class="nd-form flex flex-col gap-3" autocomplete="off" @submit.prevent>
+          <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label), căn giữa hàng
+               (người dùng chọn hàng tab: "center đi"); đường gạch chân chỉ dài bằng cụm tab, không kéo hết hàng ("cho phần gạch chân
+               fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn. Hàng cao bằng hàng nút của khung xem trước. -->
+          <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
+                 :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" />
+          <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
+          <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
             <span class="min-w-0 flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ.</span>
@@ -296,44 +414,68 @@ const luu = useHanhDong(async () => {
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>
           <template v-if="f.mau === 'nnN'">
-            <table class="gtdd-bang-thua">
+            <!-- Lưới kiểu sheet Excel (11/11/2026, người dùng: "làm giống excel sheet đi"): ô liền nhau, viền mảnh, cột số dòng, ô đang gõ
+                 viền đậm; ô nhập không viền riêng. Cột rộng theo % nên lưới co theo khung; tiêu đề kéo được để đổi vị trí cột (nhớ theo
+                 trình duyệt — "cho phép đổi vị trí cột đi, làm responsive đi"); khung rất hẹp thì mỗi thửa thành một thẻ (CSS).
+                 Ô Địa chỉ của mọi dòng điền sẵn theo thôn đang chọn ở thanh bên (don.ts: dienDiaChiMacDinh, themDong; dòng chỉ có
+                 địa chỉ máy chủ coi là chưa nhập); gõ Thửa / Tờ của dòng còn trống địa chỉ thì điền nốt (dienDiaChiDong). -->
+            <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" @focusout="roiLuoi">
+              <colgroup>
+                <col class="nd-col-stt"><col v-for="c in cotThua" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"><col class="nd-col-xoa">
+              </colgroup>
               <thead>
                 <tr>
-                  <th title="Thửa đất số">Thửa</th>
-                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`"><span class="inline-flex items-center gap-1">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 text-[var(--gtdd-chu-phu)]" /></span></th>
-                  <th :title="CAU_PHAN_LOAI" class="nd-cot-pl">PL</th>
-                  <th title="Địa chỉ thửa đất (chọn thôn)">Địa chỉ</th>
-                  <th title="Diện tích (m²)">DT (m²)</th><th :title="goiYLoai">Mục đích</th>
-                  <th title="Thời hạn đề nghị, ví dụ: Lâu dài, 50 năm">Thời hạn</th><th title="Nguồn gốc sử dụng">Nguồn gốc</th><th />
+                  <th class="nd-stt" title="Số thứ tự dòng">STT</th>
+                  <th v-for="c in cotThua" :key="c.khoa" :title="c.goi_y" draggable="true"
+                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
+                                'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
+                      @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
+                      @dragend="thoiKeoCot">{{ c.nhan }}</th>
+                  <th class="nd-xoa" aria-label="Xóa dòng" />
                 </tr>
               </thead>
               <tbody>
+                <!-- Như Excel (người dùng: "kéo từ dòng 1 xuống dưới thì các dòng giống nhau luôn"): ô đang gõ có ô vuông ở góc phải dưới —
+                     kéo xuống / lên để chép giá trị ô đó sang các dòng khác; ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía
+                     trên; Enter / ↓ ↑ sang dòng kế cùng cột (ô chọn giữ ↑ ↓ Enter cho danh sách xổ). -->
                 <tr v-for="(r, i) in f.bang" :key="i">
-                  <td class="w-16"><UInput v-model="r.thua" size="sm" class="w-full" aria-label="Thửa đất số" /></td>
-                  <td class="w-14"><UInput v-model="r.to" size="sm" class="w-full" aria-label="Tờ bản đồ số" /></td>
-                  <td class="nd-cot-pl"><DauPhanLoai :kq="dauThua(r.to, r.thua)" /></td>
-                  <td class="w-36">
-                    <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
-                    <UInput v-else v-model="r.dia_chi" size="sm" class="w-full" aria-label="Địa chỉ thửa đất" />
+                  <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="NAM_DONG"
+                                                                                           @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
+                  <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
+                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa) }"
+                      @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)">
+                    <UInput v-if="c.khoa === 'thua'" v-model="r.thua" variant="none" class="nd-o" aria-label="Thửa đất số" @update:model-value="dienDiaChiDong(r)" />
+                    <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
+                    <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
+                    <template v-else-if="c.khoa === 'dia_chi'">
+                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
+                      <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" aria-label="Địa chỉ thửa đất" />
+                    </template>
+                    <UInput v-else-if="c.khoa === 'dien_tich'" v-model="r.dien_tich" variant="none" class="nd-o" aria-label="Diện tích (m²)" />
+                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" />
+                    <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026); ô gõ tay nằm dưới, cách bằng vạch mảnh -->
+                    <template v-else-if="c.khoa === 'thoi_han'">
+                      <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
+                      <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" variant="none" class="nd-o nd-o-go" aria-label="Thời hạn đề nghị (gõ tay)" />
+                    </template>
+                    <template v-else>
+                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
+                      <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" variant="none" class="nd-o nd-o-go" aria-label="Nguồn gốc sử dụng (gõ tay)" />
+                    </template>
+                    <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
+                          @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
                   </td>
-                  <td class="w-20"><UInput v-model="r.dien_tich" size="sm" class="w-full" aria-label="Diện tích (m²)" /></td>
-                  <td class="w-28"><OChon v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" /></td>
-                  <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026) -->
-                  <td class="w-28">
-                    <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
-                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1 w-full" aria-label="Thời hạn đề nghị (gõ tay)" />
-                  </td>
-                  <td>
-                    <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
-                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1 w-full" aria-label="Nguồn gốc sử dụng (gõ tay)" />
-                  </td>
-                  <td class="w-8"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
-                                           aria-label="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
+                  <td class="nd-xoa"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
+                                              aria-label="Xóa dòng" title="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
                 </tr>
               </tbody>
             </table>
-            <div><UButton label="＋ Thêm dòng" color="neutral" variant="outline" size="sm" @click="f.bang.push(dongTrong())" /></div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; thêm dòng ở cuối bảng. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
+            <div class="flex flex-wrap items-center gap-1">
+              <UButton label="＋ Thêm dòng" color="neutral" variant="ghost" size="sm" @click="themDong()" />
+              <UButton v-if="!cotThuaMacDinh(thuTuCot)" label="Thứ tự cột mặc định" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
+                       :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
+            </div>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; dòng chưa nhập (chỉ có địa chỉ điền sẵn) không vào đơn. Kéo ô vuông ở góc ô đang gõ xuống dưới để chép sang các dòng khác như Excel (ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía trên). Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
           </template>
           <template v-else>
             <div class="grid grid-cols-3 gap-3">
@@ -369,10 +511,17 @@ const luu = useHanhDong(async () => {
                 <label v-if="f.loai[f.mau].includes(KHAC)" class="flex flex-col gap-1">Mã loại đất khác (gõ tay)
                   <UInput v-model="f.loaiGo[f.mau]" class="w-full" /></label>
               </div>
-              <div class="flex flex-col gap-1 text-sm">
-                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" class="w-full" /></label>
-                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" /></label>
-                <URadioGroup v-model="f.thoi_diem_kieu" :items="[CHI_NAM, NGAY_THANG_NAM]" orientation="horizontal" size="sm" aria-label="Kiểu thời điểm" />
+              <!-- Nút gạt Năm | Ngày ở cuối dòng nhãn (11/11/2026, người dùng: "gộp vào 1 line" — trước là hàng radio riêng dưới ô).
+                   Nút gạt đứng SAU ô trong DOM (Tab: ô → nút gạt → ô kế), CSS đặt nó lên góc phải dòng nhãn. -->
+              <div class="nd-thoi-diem flex flex-col gap-1 text-sm">
+                <label :for="ID_THOI_DIEM" class="nd-thoi-diem__nhan">Sử dụng từ thời điểm</label>
+                <UInput v-if="f.thoi_diem_kieu === CHI_NAM" :id="ID_THOI_DIEM" v-model="f.thoi_diem" class="w-full" />
+                <UInput v-else :id="ID_THOI_DIEM" v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" />
+                <div class="nd-gat" role="radiogroup" aria-label="Kiểu thời điểm">
+                  <label v-for="k in KIEU_THOI_DIEM" :key="k.gia_tri" :title="k.gia_tri">
+                    <input v-model="f.thoi_diem_kieu" type="radio" name="nd-thoi-diem-kieu" :value="k.gia_tri">{{ k.nhan }}
+                  </label>
+                </div>
               </div>
             </div>
             <div class="grid grid-cols-5 gap-3">
@@ -395,6 +544,7 @@ const luu = useHanhDong(async () => {
             <label v-for="i in [0, 1, 2]" :key="i" class="flex min-w-0 items-center gap-2 text-sm">
               <span class="nd-nhan">({{ i + 1 }})</span><UInput v-model="f.gt[i]" class="min-w-0 flex-1" :aria-label="`(${i + 1})`" />
             </label>
+          </div>
           </div>
         </form>
         </template>
@@ -548,12 +698,92 @@ const luu = useHanhDong(async () => {
 </template>
 
 <style scoped>
-.gtdd-bang-thua { width: 100%; border-collapse: collapse; font-size: 13px; }
+/* Lưới nhiều thửa kiểu sheet Excel: ô liền nhau viền mảnh, tiêu đề + cột số dòng nền xám, ô nhập không viền riêng, ô đang gõ viền đậm
+   (như ô được chọn của Excel). Cột rộng theo % (colgroup, table-layout: fixed) → lưới co theo khung, không cuộn ngang; tiêu đề dài hơn
+   cột thì xuống dòng thay vì bị cắt "…". Không bọc khung cuộn riêng: overflow sẽ cắt danh sách xổ của ô chọn.
+   border-collapse: separate + viền phải / dưới ở ô, viền trên / trái ở bảng → bo được bốn góc. */
+.gtdd-bang-thua { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px;
+  border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
+.gtdd-bang-thua .nd-col-stt { width: 34px; }                 /* vừa chữ STT của tiêu đề (người dùng 11/11/2026: "thêm text STT") */
+.gtdd-bang-thua .nd-col-xoa { width: 24px; }
+.gtdd-bang-thua th, .gtdd-bang-thua td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
+.gtdd-bang-thua tr > :last-child { border-right-color: #d4d4d4; }
+.gtdd-bang-thua tbody tr:last-child td { border-bottom-color: #d4d4d4; }
+.gtdd-bang-thua thead th:first-child { border-top-left-radius: 7px; }
+.gtdd-bang-thua thead th:last-child { border-top-right-radius: 7px; }
+.gtdd-bang-thua tbody tr:last-child td:first-child { border-bottom-left-radius: 7px; }
+.gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
+.gtdd-bang-thua th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
+  line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
+.gtdd-bang-thua th.nd-stt, .gtdd-bang-thua th.nd-xoa { cursor: default; }
+.gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
+/* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
+.gtdd-bang-thua th.nd-dang-keo { opacity: .4; }
+.gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
+.gtdd-bang-thua th.nd-tha-sau { box-shadow: inset -3px 0 0 var(--gtdd-chinh); }
+.gtdd-bang-thua--keo th { cursor: grabbing; }
+.gtdd-bang-thua td { position: relative; height: 32px; padding: 0; vertical-align: top; background: #fff; }
+/* ô vuông kéo để chép (fill handle của Excel): ở góc phải dưới ô đang gõ; ở cột số dòng (chép cả dòng) hiện khi rê chuột vào dòng */
+.gtdd-bang-thua .nd-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
+  border: 1.5px solid #fff; background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
+.gtdd-bang-thua .nd-nam--dong { opacity: 0; }
+.gtdd-bang-thua tr:hover .nd-nam--dong { opacity: 1; }
+.gtdd-bang-thua--dien, .gtdd-bang-thua--dien :deep(*) { cursor: crosshair !important; user-select: none; }
+.gtdd-bang-thua td.nd-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
+.gtdd-bang-thua td:focus-within { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
+.gtdd-bang-thua .nd-stt { padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: 12px;
+  line-height: 32px; font-variant-numeric: tabular-nums; cursor: default; }
+.gtdd-bang-thua .nd-cot-pl { padding: 0; text-align: center; line-height: 32px; }
+.gtdd-bang-thua th.nd-cot-pl { line-height: 24px; }
+.gtdd-bang-thua .nd-xoa { padding: 0; text-align: center; vertical-align: middle; }
+.gtdd-bang-thua .nd-xoa button { opacity: .35; }
+.gtdd-bang-thua tr:hover .nd-xoa button, .gtdd-bang-thua .nd-xoa button:focus-visible { opacity: 1; }
+.gtdd-bang-thua :deep(.nd-o) { width: 100%; }
+.gtdd-bang-thua :deep(.nd-o input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
+.gtdd-bang-thua :deep(.nd-o-go) { border-top: 1px dashed #d4d4d4; }
+/* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ (như ô danh sách của Excel) để cột hẹp không mất chỗ */
+.gtdd-bang-thua :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 5px; font-size: 13px; }
+.gtdd-bang-thua :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
+.gtdd-bang-thua :deep(.o-chon__mui) { display: none; right: 4px; }
+.gtdd-bang-thua td:focus-within :deep(.o-chon__mui) { display: block; }
+/* Khung form hẹp (cửa sổ nhỏ, hai khung xếp trên dưới, kéo khe sát mép): tám cột không còn đủ chỗ gõ → mỗi thửa thành một thẻ hai cột,
+   nhãn cột hiện trên từng ô (data-nhan), số dòng làm tiêu đề thẻ, nút × ở góc thẻ. Thứ tự ô trong thẻ theo thứ tự cột đã kéo. */
+@container nd-form (max-width: 440px) {
+  .gtdd-bang-thua, .gtdd-bang-thua tbody { display: block; border: 0; border-radius: 0; }
+  .gtdd-bang-thua colgroup, .gtdd-bang-thua thead { display: none; }
+  .gtdd-bang-thua tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px;
+    border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
+  .gtdd-bang-thua tbody tr:last-child { margin-bottom: 0; }
+  .gtdd-bang-thua tbody td { display: block; height: auto; border-color: #e0e0e0 !important; border-radius: 0 !important; }
+  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+    color: var(--gtdd-chu-phu); text-align: left; }
+  .gtdd-bang-thua tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; border-radius: 7px 7px 0 0 !important; }
+  .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
+  .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: 1.2; }
+  .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: 6px 6px 7px; }
+  .gtdd-bang-thua tbody td.nd-xoa { position: absolute; top: 1px; right: 2px; border: 0; background: transparent; }
+  .gtdd-bang-thua tbody td.nd-xoa button { opacity: 1; }
+  .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
+}
+/* Khung các ô của form: viền + bo như khung xem trước, tự cuộn; mép trên ngang khung xem trước (hàng Mẫu đơn cao bằng hàng nút) */
+.nd-form { height: 100%; }
+.nd-than { container: nd-form / inline-size; border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 14px 14px 16px; }
+.nd-than > :first-child { margin-top: 0; }
+/* Nhãn ô đậm hơn chữ thường một chút (người dùng 11/11/2026: "in đậm label lên chút xíu"); chữ gõ trong ô vẫn thường */
+.nd-than label { font-weight: 500; }
+.nd-than label :deep(:is(input, textarea, li)) { font-weight: 400; }
+/* Ô Sử dụng từ thời điểm: nút gạt Năm | Ngày đặt tuyệt đối ở góc phải dòng nhãn; nhãn chừa chỗ (dài thì xuống dòng, không chui dưới nút) */
+.nd-thoi-diem { position: relative; }
+.nd-thoi-diem__nhan { padding-right: 96px; }
+.nd-gat { position: absolute; top: -2px; right: 0; display: flex; gap: 2px; height: 24px; padding: 2px; border-radius: 8px;
+  background: var(--gtdd-nen-phu); }
+.nd-than .nd-gat label { position: relative; display: flex; align-items: center; padding: 0 9px; border-radius: 6px; font-size: 12px;
+  font-weight: 400; color: #6b6b6b; cursor: pointer; white-space: nowrap; }
+.nd-than .nd-gat label:has(input:checked) { background: #fff; color: var(--gtdd-chu); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.nd-than .nd-gat label:has(input:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -2px; }
+.nd-gat input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--gtdd-nen-phu); font-size: 12px; }
 .nd-the button { color: var(--gtdd-chu-phu); }
-.gtdd-bang-thua th { text-align: left; font-weight: 500; padding: 4px; border-bottom: 1px solid var(--gtdd-vien); cursor: help; }
-.gtdd-bang-thua td { padding: 2px; vertical-align: top; }
-.gtdd-bang-thua .nd-cot-pl { width: 28px; text-align: center; padding-top: 7px; }
 .nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
 .nd-anh { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .nd-anh li { display: flex; align-items: center; gap: 8px; }
@@ -565,10 +795,6 @@ const luu = useHanhDong(async () => {
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 .nd-dang-sua { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
   line-height: 1.35; }
-.nd-form { container: nd-form / inline-size; }
-/* Đệm 4 px cho viền tiêu điểm của ô không bị overflow cắt, bù lề âm để ô thẳng hàng với tiêu đề trang và mép trên khung xem trước;
-   phải chừa 12 px cho thanh cuộn */
-.nd-form { margin: -4px 0 0 -4px; padding: 4px 12px 4px 4px; height: calc(100% + 4px); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */

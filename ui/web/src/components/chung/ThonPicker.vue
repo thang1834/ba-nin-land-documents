@@ -1,15 +1,19 @@
 <script setup lang="ts">
-// Ô Thôn / TDP + nút Danh sách (01 mục 3.4, D.100–D.101): "(cả xã)" + thôn của thon.json (rỗng → TDP có phiên Bước 1; thôn đang lưu
-// không còn trong danh sách vẫn ở cuối — máy chủ dựng). Đổi thôn: PUT /api/thon/dang-chon (đang chạy việc → 423). Nút Danh sách mở hộp
-// sửa danh sách thôn.
+// Dòng thôn của khung "Địa bàn làm việc" (DiaBanPicker; 01 mục 3.4, D.100–D.101): chữ cấp thật — "Thôn" khi địa bàn là xã, "TDP" khi là
+// phường, chưa biết thì "Thôn / TDP" (11/11/2026) — · ô chọn "(cả xã)" + thôn của thon.json (rỗng → TDP có phiên Bước 1; thôn đang lưu
+// không còn trong danh sách vẫn ở cuối — máy chủ dựng) · nút ✎ mở hộp sửa danh sách thôn. Đổi thôn: PUT /api/thon/dang-chon (đang chạy
+// việc → 423).
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThon, NHAN_THON } from './cap-don-vi'
 import HopDanhSachThon from './HopDanhSachThon.vue'
 
+const props = defineProps<{ capXa?: string }>()        // 'Xã' / 'Phường' / … của địa bàn đang chọn ('' = chưa biết)
+const NUT_DS = 'Danh sách thôn / TDP'
 const CA_XA = '(cả xã)'
 const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị rỗng (Reka SelectItem) — máy chủ: '' = cả xã
 const v = useViec()
@@ -32,18 +36,15 @@ const doi = useHanhDong(async (tdp: string) => {
 </script>
 
 <template>
-  <div class="flex items-end gap-1">
-    <label class="gtdd-nhan min-w-0 flex-1">Thôn / TDP
-      <USelect :model-value="nc?.tdp || GIA_TRI_CA_XA" :items="luaChon" :disabled="dangChay || doi.dang.value" class="w-full"
-               @update:model-value="doi.chay($event === GIA_TRI_CA_XA ? '' : String($event ?? ''))" />
-    </label>
-    <UButton label="Danh sách" :icon="bieuTuong('edit')" color="neutral" variant="ghost" class="gtdd-nut-chu" :disabled="dangChay"
-             @click="moHop = true" />
+  <div class="gtdd-db__dong">
+    <span class="gtdd-db__cap" :title="NHAN_THON">{{ chuThon(props.capXa) }}</span>
+    <USelect :model-value="nc?.tdp || GIA_TRI_CA_XA" :items="luaChon" variant="ghost" :disabled="dangChay || doi.dang.value"
+             class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON"
+             @update:model-value="doi.chay($event === GIA_TRI_CA_XA ? '' : String($event ?? ''))" />
+    <UTooltip :text="NUT_DS">
+      <UButton :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_DS"
+               :disabled="dangChay" @click="moHop = true" />
+    </UTooltip>
     <HopDanhSachThon v-model:open="moHop" @luu="nap" />
   </div>
 </template>
-
-<style scoped>
-.gtdd-nhan { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--gtdd-chu-phu); }
-.gtdd-nut-chu { height: 36px; padding: 0 12px 0 8px; font-size: 13px; white-space: nowrap; }
-</style>

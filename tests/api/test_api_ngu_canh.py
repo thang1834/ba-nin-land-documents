@@ -61,6 +61,20 @@ def test_danh_sach_va_doi_dia_ban(dia_ban_tam, app_api, may):
     assert cfg.DIA_BAN == 'bac_ninh/cam_ly' and not (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'khong_co').exists()
 
 
+def test_danh_sach_dia_ban_kem_cap_don_vi(dia_ban_tam, app_api, may, monkeypatch):
+    """Khối Địa bàn làm việc ghi chữ cấp thật trước ô chọn (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi"): mỗi địa bàn kèm
+    cap_tinh / cap_xa lấy từ chữ đầu của DIA_CHI_2_CAP 'tinh_moi' / 'xa_moi'; địa bàn chưa cấu hình → '' (giao diện ghi nhãn chung),
+    riêng cấp tỉnh theo địa bàn đã cấu hình cùng tỉnh."""
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    cfg.tao_dia_ban('Bắc Ninh', 'Việt Yên', root=cfg.DATA_ROOT)
+    cap = {x['ma']: (x['cap_tinh'], x['cap_xa']) for x in may.get('/api/dia-ban/danh-sach').json()['ds']}
+    assert cap == {'bac_ninh/cam_ly': ('Thành phố', 'Xã'), 'bac_ninh/viet_yen': ('Thành phố', ''), 't/p': ('', '')}
+    monkeypatch.setitem(cfg.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Phường Thử', 'tinh_moi': 'Tỉnh Thử'})
+    d = next(x for x in may.get('/api/dia-ban/danh-sach').json()['ds'] if x['ma'] == 't/p')
+    assert (d['cap_tinh'], d['cap_xa']) == ('Tỉnh', 'Phường')
+
+
 def test_hai_tab_doi_dia_ban_cheo(dia_ban_tam, app_api, may, may_khac):
     """Tab B giữ ngữ cảnh cũ; tab A đổi địa bàn → lệnh ghi / đọc của B nhận 409 đúng câu, không ghi gì vào địa bàn mới; A không bị báo."""
     cfg = dia_ban_tam

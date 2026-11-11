@@ -1,19 +1,31 @@
 <script setup lang="ts">
-// Khối "Địa bàn làm việc" phần Tỉnh / Phường (01 mục 3.3, D.60–D.67, D.97–D.99, D.104–D.105): ô Tỉnh / thành phố (đổi tỉnh → xã đầu
-// tiên của tỉnh đó, đổi ngay), hàng ô Phường / xã + nút Thêm, dòng phụ "Mã xã: … · Đã làm: …" + bánh răng (Mã xã / Danh sách đã làm);
-// chế độ kho: liệt kê lỗi / địa bàn chưa chia sẻ → cảnh báo dưới ô. Danh sách rỗng: một câu theo nguyên nhân + nút Thêm địa bàn.
-// Đang chạy việc → khóa ô, Thêm, bánh răng (máy chủ cũng 423); bánh răng khóa khi chưa có địa bàn.
+// Khối "Địa bàn làm việc" (01 mục 3.3–3.4, D.60–D.67, D.97–D.101, D.104–D.105). Từ 11/11/2026 (người dùng: "làm lại UI UX chỗ này cho
+// hợp lí hơn — ví dụ Bắc Ninh giờ là thành phố rồi") là MỘT khung ba dòng đọc như một địa chỉ từ lớn đến nhỏ, mỗi dòng: chữ cấp đơn vị
+// THẬT (nhỏ, xám) · ô chọn không viền riêng · nút biểu tượng của dòng:
+//   Thành phố | Tỉnh        [ô tỉnh — đổi tỉnh → xã đầu tiên của tỉnh đó, đổi ngay]
+//   Xã | Phường             [ô phường / xã]                                    ＋ Thêm địa bàn
+//   Thôn | TDP              [ô thôn — ThonPicker, khi trang có ô thôn]         ✎ Danh sách thôn / TDP
+// Chữ cấp do máy chủ trả theo địa bàn (cap_tinh / cap_xa ← config.DIA_CHI_2_CAP); chưa biết thì ghi chung "Tỉnh / TP", "Phường / xã",
+// "Thôn / TDP". Tên truy cập (aria-label) của ba ô vẫn là tên chung — các câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP".
+// Dưới khung: dòng phụ "Mã xã: … · Đã làm: …" + bánh răng (Mã xã / Danh sách đã làm); chế độ kho: liệt kê lỗi / địa bàn chưa chia sẻ →
+// cảnh báo. Danh sách rỗng: một câu theo nguyên nhân + nút Thêm địa bàn. Đang chạy việc → khóa ô, ＋, bánh răng (máy chủ cũng 423);
+// bánh răng khóa khi chưa có địa bàn.
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuTinh, chuXa, NHAN_TINH, NHAN_XA } from './cap-don-vi'
 import HopDaLam from './HopDaLam.vue'
 import HopMaXa from './HopMaXa.vue'
 import HopThemDiaBan from './HopThemDiaBan.vue'
+import ThonPicker from './ThonPicker.vue'
 
-interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string }
+interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
+
+defineProps<{ coThon?: boolean }>()             // trang có ô thôn (ngữ cảnh co_o_thon) và đã chọn địa bàn → dòng thứ ba của khung
+const NUT_THEM = 'Thêm địa bàn'
 
 const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
@@ -54,6 +66,10 @@ const dsTinh = computed(() => [...new Map(ds.value.map(d => [d.tinh, { label: d.
 const tinh = computed(() => nc.value?.dia_ban?.split('/')[0] ?? ds.value[0]?.tinh ?? '')
 const dsXa = computed(() => ds.value.filter(d => d.tinh === tinh.value).map(d => ({ label: d.ten_xa, value: d.ma })))
 const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
+// cấp đơn vị thật của tỉnh / xã đang chọn ('' = máy chủ chưa biết → chữ chung)
+const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
+const capTinh = computed(() => (dangChon.value ?? ds.value.find(d => d.tinh === tinh.value))?.cap_tinh ?? '')
+const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 
 const doi = useHanhDong(async (ma: string) => {
   if (!ma || ma === nc.value?.dia_ban) return
@@ -72,25 +88,33 @@ function mo(hop: 'ma_xa' | 'da_lam') {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div class="flex flex-col gap-1.5">
+    <div v-if="ds.length || coThon" class="gtdd-db">
+      <template v-if="ds.length">
+        <div class="gtdd-db__dong">
+          <span class="gtdd-db__cap" :title="NHAN_TINH">{{ chuTinh(capTinh) }}</span>
+          <USelect :model-value="tinh" :items="dsTinh" variant="ghost" :disabled="dangChay || doi.dang.value" class="gtdd-db__o"
+                   :ui="{ content: 'min-w-44' }" :aria-label="NHAN_TINH" @update:model-value="chonTinh(String($event))" />
+          <span class="gtdd-db__nut" aria-hidden="true" />
+        </div>
+        <div class="gtdd-db__dong">
+          <span class="gtdd-db__cap" :title="NHAN_XA">{{ chuXa(capXa) }}</span>
+          <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" variant="ghost" :disabled="dangChay || doi.dang.value"
+                   class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_XA" @update:model-value="doi.chay(String($event))" />
+          <UTooltip :text="NUT_THEM">
+            <UButton :icon="bieuTuong('add')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_THEM"
+                     :disabled="dangChay" @click="moThem = true" />
+          </UTooltip>
+        </div>
+      </template>
+      <ThonPicker v-if="coThon" :cap-xa="capXa" />
+    </div>
     <template v-if="ds.length">
-      <label class="gtdd-nhan">Tỉnh / thành phố
-        <USelect :model-value="tinh" :items="dsTinh" :disabled="dangChay || doi.dang.value" class="w-full"
-                 @update:model-value="chonTinh(String($event))" />
-      </label>
-      <div class="flex items-end gap-1">
-        <label class="gtdd-nhan min-w-0 flex-1">Phường / xã
-          <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" :disabled="dangChay || doi.dang.value" class="w-full"
-                   @update:model-value="doi.chay(String($event))" />
-        </label>
-        <UButton label="Thêm" :icon="bieuTuong('add')" color="neutral" variant="ghost" class="gtdd-nut-chu" :disabled="dangChay"
-                 @click="moThem = true" />
-      </div>
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 pl-2.5 pr-1">
         <span class="min-w-0 flex-1 truncate text-xs text-[var(--gtdd-chu-phu)]" :title="dongPhu">{{ dongPhu }}</span>
         <UPopover v-model:open="moBanhRang">
           <UButton :icon="bieuTuong('settings')" color="neutral" variant="ghost" size="xs" aria-label="Khai báo địa bàn"
-                   :disabled="dangChay || !nc?.dia_ban" />
+                   title="Khai báo địa bàn" :disabled="dangChay || !nc?.dia_ban" />
           <template #content>
             <div class="flex flex-col p-1">
               <UButton label="Mã xã" :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" @click="mo('ma_xa')" />
@@ -118,7 +142,13 @@ function mo(hop: 'ma_xa' | 'da_lam') {
   </div>
 </template>
 
-<style scoped>
-.gtdd-nhan { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: var(--gtdd-chu-phu); }
-.gtdd-nut-chu { height: 36px; padding: 0 12px 0 8px; font-size: 13px; white-space: nowrap; }
+<!-- Không scoped: dòng thứ ba của khung là gốc của ThonPicker, các phần tử bên trong nó cũng dùng lớp gtdd-db__* -->
+<style>
+.gtdd-db { border: 1px solid var(--gtdd-vien); border-radius: 12px; background: var(--gtdd-nen); }
+.gtdd-db__dong { display: flex; align-items: center; gap: 2px; min-height: 38px; padding: 0 4px 0 10px; }
+.gtdd-db__dong + .gtdd-db__dong { border-top: 1px solid var(--gtdd-vien); }
+.gtdd-db__cap { flex: none; width: 68px; font-size: 12px; line-height: 1.2; color: var(--gtdd-chu-phu); white-space: nowrap; }   /* vừa "Thành phố" / "Thôn / TDP" một dòng */
+.gtdd-db__o { flex: 1 1 0; min-width: 0; font-weight: 500; }
+.gtdd-db__o:focus-visible { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
+.gtdd-db__nut { flex: none; width: 28px; }
 </style>

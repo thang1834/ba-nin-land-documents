@@ -83,10 +83,15 @@ QUY_DOI_TO = {
 # data/<tỉnh>/<xã>/dia_ban.json "ma_xa" (người dùng khai ở thanh bên, 05/11/2026 — doc_ma_xa), 'ma_xa' ở đây chỉ còn là dự phòng cho địa bàn
 # chưa có file; cột Q (địa chỉ người sử dụng hiện tại) thuộc một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xa_moi>, <tinh_moi>", thôn mới theo
 # 'thon_doi' (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
+# 'tinh_moi' của Cẩm Lý là "Thành phố Bắc Ninh" (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi" — địa chỉ ghi "Thôn Hố Trúc, Xã
+# Cẩm Lý, Thành phố Bắc Ninh"; trước đó "Tỉnh Bắc Ninh"). Chữ cấp ở đầu 'xa_moi' / 'tinh_moi' ("Xã", "Thành phố") cũng là nguồn cho chữ
+# cấp đơn vị ở khối Địa bàn làm việc của thanh bên (cap_xa, cap_tinh).
 DIA_CHI_2_CAP = {
-    'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Tỉnh Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
+    'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Thành phố Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
                         'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức'}},
 }
+CAP_TINH = ('Thành phố', 'Tỉnh')
+CAP_XA = ('Xã', 'Phường', 'Đặc khu')         # cấp xã từ 01/7/2025
 BAN_DO_BO_MAU = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#8e24aa']   # màu viền gợi ý cho bộ 1, 2, 3…
 CAU_HINH_FILE_NAME = 'cau_hinh.json'
 THU_MUC_DAU_VAO = ('excel', 'ho_so_quet', 'ban_do', 'bieu_mau_da_ky')
@@ -998,6 +1003,29 @@ TEN_TINH_CHUAN = {chuan_hoa_ten(t): t for t in (
 TEN_XA_CHUAN = {f'{chuan_hoa_ten(t)}/{chuan_hoa_ten(x)}': x for t, ds in {
     'Bắc Ninh': ('Cẩm Lý', 'Việt Yên', 'Tự Lạn', 'Nếnh', 'Vân Hà'),
 }.items() for x in ds}
+
+
+def _cap_dau(chu, cac_cap):
+    """Chữ cấp đơn vị đứng đầu chuỗi: ('Xã Cẩm Lý', CAP_XA) → 'Xã'; ('Thành phố Bắc Ninh', CAP_TINH) → 'Thành phố'; không có → ''."""
+    t = ' '.join(nfc(chu).split()).lower()
+    return next((c for c in cac_cap if t.startswith(c.lower() + ' ')), '')
+
+
+def cap_xa(dia_ban):
+    """'Xã' / 'Phường' / 'Đặc khu' của địa bàn 'bac_ninh/cam_ly': chữ đầu của DIA_CHI_2_CAP[địa bàn]['xa_moi'] ('Xã Cẩm Lý' → 'Xã' — cùng
+    nguồn với dòng Kính gửi của đơn, 3_generate_forms.kinh_gui_mac_dinh). Địa bàn không có cấu hình → '' (thanh bên ghi chung
+    "Phường / xã", dòng thôn ghi "Thôn / TDP")."""
+    return _cap_dau((DIA_CHI_2_CAP.get(str(dia_ban or '')) or {}).get('xa_moi'), CAP_XA)
+
+
+def cap_tinh(dia_ban):
+    """'Thành phố' / 'Tỉnh' của tỉnh chứa địa bàn (nhận 'bac_ninh/cam_ly' hoặc mã tỉnh 'bac_ninh'): chữ đầu của 'tinh_moi' của địa bàn đó
+    trong DIA_CHI_2_CAP ('Thành phố Bắc Ninh' → 'Thành phố'); địa bàn chưa cấu hình thì theo một địa bàn đã cấu hình cùng tỉnh (cấp là
+    của tỉnh, không của xã — ô tỉnh không đổi chữ khi đổi xã). Tỉnh chưa có địa bàn nào cấu hình → '' (thanh bên ghi chung)."""
+    db = str(dia_ban or '')
+    tinh = db.split('/')[0]
+    ung_vien = [db, *(k for k in DIA_CHI_2_CAP if k.split('/')[0] == tinh)] if tinh else []
+    return next((c for c in (_cap_dau((DIA_CHI_2_CAP.get(k) or {}).get('tinh_moi'), CAP_TINH) for k in ung_vien) if c), '')
 
 
 def ten_co_dau(dia_ban, ten=None, root=None):

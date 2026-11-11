@@ -46,7 +46,17 @@ config = paths.config
 MAU = {'dat_o': ('Đất ở', 'WORD_DAT_O'), 'nn1': ('Nông nghiệp 1 thửa', 'WORD_NN_1_THUA'),
        'nnN': ('Nông nghiệp nhiều thửa', 'WORD_NN_NHIEU_THUA')}
 CHO_DAI = '…' * 24              # ô bỏ trống → dòng chấm cho người dân viết tay (như Bước 3)
-CHO_NGAN = '…' * 8              # ô ngắn: số thửa, tờ, diện tích, mã loại đất, thời điểm, thời hạn, địa danh
+CHO_NGAN = '…' * 8              # ô ngắn: số thửa, tờ, thời hạn, địa danh, tổng số thửa
+# Mỗi dòng có ô trống phải vừa MỘT dòng trên bản xem trước / bản in (người dùng 11/11/2026, dòng Điện thoại … Hộp thư: "thu gọn 1 line
+# thôi" — hai ô CHO_DAI tràn sang dòng hai). Bản in dựng khổ A4: vùng chữ 210 mm − lề trái 30 − lề phải 20,1 = 453 pt (mẫu Word rộng
+# 215,9 mm nên trong Word là 470 pt), cỡ 11. Máy không có Cambria (Mac) trình duyệt thay bằng Times New Roman: dấu … đậm rộng 11 pt
+# (Cambria 8,5 pt) — đo bằng Times thì bốn dòng tràn khi để trống: b) số CCCD 460 pt, d) Điện thoại + Hộp thư, c) Diện tích (ô diện tích
+# in hai lần) 463 pt, d) mục đích + thời điểm của mẫu đất ở 467 pt. Độ dài dưới đây đưa cả bốn về ≤ 441 pt
+# (test_dong_co_o_trong_vua_mot_dong đo lại bằng phông thật).
+CHO_CCCD = '…' * 20             # số CCCD (dòng có nhãn dài "Giấy tờ nhân thân/pháp nhân (3): CCCD")
+CHO_DIEN_THOAI = '…' * 8
+CHO_EMAIL = '…' * 9             # dài hơn ô điện thoại một chút: hộp thư viết tay cần chỗ hơn
+CHO_HEP = '…' * 6               # diện tích (hai ô một dòng), mã loại đất, thời điểm sử dụng
 DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — như dòng (2), (3) của mẫu
 THOI_HAN = ('Lâu dài', '50 năm')  # gợi ý ô Thời hạn đề nghị: đất ở lâu dài, đất nông nghiệp của cá nhân 50 năm (gõ được chữ khác)
 NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác)
@@ -146,8 +156,10 @@ def loai_dat_mac_dinh(mau):
 
 
 def cac_thua(d):
-    """Các dòng của bảng thửa (mẫu nhiều thửa) có ít nhất một ô có chữ."""
-    return [t for t in (d.get('cac_thua') or []) if any(_gon(v) for v in t.values())]
+    """Các dòng của bảng thửa (mẫu nhiều thửa) đã nhập: có ít nhất một ô có chữ NGOÀI ô địa chỉ. Lưới của trang điền sẵn địa chỉ thôn
+    đang chọn cho mọi dòng (11/11/2026, người dùng: "sao cột địa chỉ vẫn chưa tự fill vào vậy") nên dòng chỉ có địa chỉ là dòng chưa
+    nhập — không vào đơn, không tính vào tổng số thửa."""
+    return [t for t in (d.get('cac_thua') or []) if any(_gon(v) for k, v in t.items() if k != 'dia_chi')]
 
 
 def _dat_giay_to(doc, giay_to):
@@ -181,23 +193,24 @@ def tao_don(mau, d):
     doc = Document(tep)
     ngay = d.get('ngay') or date.today()
     dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
-    data = {'{{HO_TEN}}': _o(d.get('ho_ten')).upper(), '{{SO_CCCD}}': _o(d.get('cccd')), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
-            '{{DIEN_THOAI}}': _o(d.get('dien_thoai')), '{{EMAIL}}': _o(d.get('email')), '{{DIA_DANH}}': dia_danh,
+    data = {'{{HO_TEN}}': _o(d.get('ho_ten')).upper(), '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
+            '{{DIEN_THOAI}}': _o(d.get('dien_thoai'), CHO_DIEN_THOAI), '{{EMAIL}}': _o(d.get('email'), CHO_EMAIL), '{{DIA_DANH}}': dia_danh,
             '{{NGAY}}': str(ngay.day), '{{THANG}}': str(ngay.month), '{{NAM}}': str(ngay.year)}
     ds = cac_thua(d) if mau == 'nnN' else []
     if mau == 'nnN':
         data['{{SO_LUONG_THUA}}'] = str(len(ds)) if ds else CHO_NGAN
     else:
         data.update({'{{SO_THUA}}': _o(d.get('thua'), CHO_NGAN), '{{SO_TO}}': _o(d.get('to'), CHO_NGAN),
-                     '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_NGAN),
-                     '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_NGAN,
-                     '{{THOI_DIEM}}': _o(_thoi_diem(d.get('thoi_diem')), CHO_NGAN),
+                     '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_HEP),
+                     '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_HEP,
+                     '{{THOI_DIEM}}': _o(_thoi_diem(d.get('thoi_diem')), CHO_HEP),
                      '{{THOI_HAN}}': _o(d.get('thoi_han'), CHO_NGAN), '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
     if d.get('chu_ky'):
         _bot_dong_trong(doc)
     b3.dat_kinh_gui(doc, _o(d.get('kinh_gui') or kinh_gui_mac_dinh()))
     _dat_giay_to(doc, list(d.get('giay_to') or []))
     b3.replace_placeholders(doc, data)
+    b3.chuan_dong_ngay(doc)                # dòng địa danh, ngày tháng năm của khối ký: nghiêng cả dòng, không đậm (thể thức văn bản hành chính)
     if mau == 'nnN':
         b3.create_land_table(doc, [{'so_thua': _gon(t.get('thua')), 'so_to': _gon(t.get('to')), 'dia_chi': _gon(t.get('dia_chi')),
                                     'dien_tich': _gon(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
@@ -207,7 +220,7 @@ def tao_don(mau, d):
     if con:
         raise ValueError(f'Mẫu "{tep.name}" còn ô chưa điền được: {", ".join(sorted(con))}')
     if d.get('chu_ky'):
-        _dat_chu_ky(doc, d['chu_ky'], _gon(d.get('ho_ten')).upper(), nhieu_thua=mau == 'nnN')
+        _dat_chu_ky(doc, d['chu_ky'], _gon(d.get('ho_ten')).upper())
     cccd = [a for a in (d.get('anh_cccd') or ()) if a]
     if cccd:
         _them_trang_cccd(doc, cccd)
@@ -231,27 +244,30 @@ def _bot_dong_trong(doc, toi_da=3):
         p._p.getparent().remove(p._p)
 
 
-def _them_chu_ky(o, png, ten, canh):
+def _them_chu_ky(o, png, ten, thut=None):
+    """Ảnh chữ ký rồi họ tên, canh giữa; thut: thụt trái của khối ký trong ô (khối ký cuối bảng thửa nằm nửa phải trang)."""
     p = o.add_paragraph()
-    p.alignment = canh
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.left_indent = thut
     p.paragraph_format.space_before = Mm(1)
     p.paragraph_format.space_after = Mm(0)
     p.add_run().add_picture(io.BytesIO(png), height=Mm(CHU_KY_CAO_MM))
     if ten:
         q = o.add_paragraph()
-        q.alignment = canh
+        q.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        q.paragraph_format.left_indent = thut
         q.paragraph_format.space_after = Mm(0)
         q.add_run(ten).bold = True
 
 
-def _dat_chu_ky(doc, png, ten, nhieu_thua=False):
+def _dat_chu_ky(doc, png, ten):
     """Ảnh chữ ký + họ tên in hoa dưới khối "Người kê khai … (Ký[,| và] ghi rõ họ tên…)" (ô phải của bảng ký cuối trang đơn); mẫu nhiều thửa
-    thêm ở khối ký cuối bảng Danh sách các thửa đất (canh phải như khối đó)."""
+    thêm ở khối ký cuối bảng Danh sách các thửa đất — canh giữa, cùng thụt trái với khối đó (3_generate_forms.KHOI_KY_THUT_MM) nên chữ
+    ký nằm ngay dưới, thẳng tâm với "Người kê khai"."""
     for t in doc.tables:
         for o in (c for r in t.rows for c in r.cells):
             if 'ghi rõ họ tên' in o.text and not any(x.tag == qn('w:drawing') for x in o._tc.iter()):
-                canh = WD_ALIGN_PARAGRAPH.RIGHT if (nhieu_thua and t is doc.tables[-1] and len(doc.tables) > 1) else WD_ALIGN_PARAGRAPH.CENTER
-                _them_chu_ky(o, png, ten, canh)
+                _them_chu_ky(o, png, ten, o.paragraphs[0].paragraph_format.left_indent)
                 break
 
 
@@ -403,9 +419,27 @@ def _co_vien(tpr):
     return vien is not None and any(v.get(qn('w:val')) not in (None, 'nil', 'none') for v in vien)
 
 
+_CANH_VIEN = {'top': 'top', 'left': 'left', 'start': 'left', 'bottom': 'bottom', 'right': 'right', 'end': 'right'}
+
+
+def _kieu_o(tc):
+    """Thuộc tính style của <td> theo w:tcPr của ô: cạnh bị tắt viền trong Word (w:tcBorders … val nil / none) → bỏ viền cạnh đó (khối ký
+    cuối bảng Danh sách các thửa đất không kẻ khung — 3_generate_forms.bo_vien_o); w:vAlign center / bottom → chữ giữa / đáy ô theo
+    chiều dọc (tiêu đề bảng thửa; mặc định của bản in là sát đỉnh ô). Không có gì → ''."""
+    tcpr = tc.find(qn('w:tcPr'))
+    if tcpr is None:
+        return ''
+    vien, doc = tcpr.find(qn('w:tcBorders')), tcpr.find(qn('w:vAlign'))
+    bo = sorted({_CANH_VIEN[c.tag.split('}')[1]] for c in (vien if vien is not None else ())
+                 if c.tag.split('}')[1] in _CANH_VIEN and c.get(qn('w:val')) in ('nil', 'none')})
+    kieu = ''.join(f'border-{c}:none;' for c in bo)
+    kieu += {'center': 'vertical-align:middle;', 'bottom': 'vertical-align:bottom;'}.get(doc.get(qn('w:val')) if doc is not None else '', '')
+    return f' style="{kieu}"' if kieu else ''
+
+
 def _bang(tbl, part=None):
     """Bảng → <table>: kẻ ô khi kiểu Table Grid hoặc có viền; tblLayout fixed → độ rộng cột theo tblGrid (%), không thì trình duyệt tự
-    co (như Word tự khớp); gộp ô ngang (gridSpan) → colspan."""
+    co (như Word tự khớp); gộp ô ngang (gridSpan) → colspan; viền riêng / canh dọc của ô (tcBorders nil, vAlign) → style của <td> (_kieu_o)."""
     tpr = tbl.find(qn('w:tblPr'))
     kieu = tpr.find(qn('w:tblStyle')) if tpr is not None else None
     luoi = (kieu is not None and kieu.get(qn('w:val')) == 'TableGrid') or _co_vien(tpr)
@@ -421,7 +455,8 @@ def _bang(tbl, part=None):
             gs = tc.find(f'{qn("w:tcPr")}/{qn("w:gridSpan")}')
             span = int(_so(gs.get(qn('w:val'))) or 1) if gs is not None else 1
             noi = ''.join(''.join(h for h, _ in _doan(c, luoi, part)) if c.tag == _P else _bang(c, part) for c in tc if c.tag in (_P, _TBL))
-            out.append(f'<td colspan="{span}">{noi}</td>' if span > 1 else f'<td>{noi}</td>')
+            thuoc = (f' colspan="{span}"' if span > 1 else '') + _kieu_o(tc)
+            out.append(f'<td{thuoc}>{noi}</td>')
         out.append('</tr>')
     return ''.join(out) + '</table>'
 
