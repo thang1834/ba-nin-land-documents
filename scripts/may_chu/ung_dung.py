@@ -5,7 +5,10 @@ Việt>"} — không lộ đường dẫn / traceback (quy ước thông báo 03
 Ranh giới (middleware ranh_gioi): yêu cầu không phải GET phải mang header X-GTDD: 1 và Origin (nếu có) cùng host với Host — trang web
 khác trong điện thoại không gọi được API dù có cookie (CSRF); Content-Length tối đa config.MAY_CHU_ANH_TOI_DA; phản hồi no-store.
 Địa bàn: đọc lại mỗi yêu cầu (config.chon_dia_ban — thanh bên Streamlit đổi địa bàn thì máy chủ theo ngay), trừ khi tạo với dia_ban cố
-định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test)."""
+định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test).
+
+/api/don… (10/11/2026): điện thoại chụp CCCD hai mặt + ký cho ĐƠN ĐANG MỞ trên trang Nhập đơn đăng ký của máy này (may_chu/don.py —
+theo máy, không theo địa bàn); xử lý ảnh (cắt thẻ, đọc QR / chữ) chạy trong threadpool để không chặn các yêu cầu khác."""
 
 import threading
 from datetime import date, datetime
@@ -15,10 +18,12 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 import config
 from may_chu import anh as ANH
-from may_chu import chuyen, goi_y_ma, mang
+from may_chu import cccd, chuyen, goi_y_ma, mang
+from may_chu import don as DON
 from may_chu import kho_tam as KT
 from may_chu.thiet_bi import SoThietBi, ngu_mot_chut
 
@@ -40,6 +45,7 @@ class CauHinh:
         self.cong = cong or config.MAY_CHU_CONG
         self.dong_bo = dong_bo
         self.so = SoThietBi(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'] / 'thiet_bi.json')
+        self.don = DON.KhoDon(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'])
         self._kho = {}
         self._khoa = threading.Lock()
 
@@ -97,6 +103,10 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     @app.exception_handler(KT.SaiTrangThai)
     async def _trang_thai(request, exc):
         return _loi(409, str(exc))
+
+    @app.exception_handler(DON.KhongCoPhien)
+    async def _khong_co_don(request, exc):
+        return _loi(404, str(exc))
 
     @app.exception_handler(ValueError)
     async def _gia_tri(request, exc):
@@ -300,6 +310,36 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         kho = ch.kho(ch.dd())
         ho_so_cua(kho, ho_so_id, tb)
         return {'trang_thai': kho.huy(ho_so_id)['trang_thai']}
+
+    # ---------------------------------------------------------------- đơn đang mở trên trang Nhập đơn đăng ký (điện thoại)
+    @app.get('/api/don')
+    async def don_dang_mo(tb=Depends(thiet_bi)):
+        id_ = ch.don.hien_tai()
+        return DON.gon(ch.don.doc(id_)) if id_ else {'id': None}
+
+    @app.post('/api/don/{don_id}/anh')
+    async def don_gui_anh(don_id: str, anh: UploadFile = File(...), loai: str = Form(...), tb=Depends(thiet_bi)):
+        du_lieu = await anh.read()
+        if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+            raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+        try:
+            p = await run_in_threadpool(ch.don.luu_anh, don_id, loai, du_lieu)
+        except ANH.AnhKhongHopLe as e:
+            raise HTTPException(415, str(e))
+        except (ANH.AnhHong, cccd.ChuaKy) as e:
+            raise HTTPException(422, str(e))
+        return DON.gon(p)
+
+    @app.get('/api/don/{don_id}/anh/{loai}')
+    async def don_xem_anh(don_id: str, loai: str, tb=Depends(thiet_bi)):
+        f = ch.don.duong_dan(don_id, loai)
+        if not f.is_file():
+            raise HTTPException(404, f'Đơn chưa có ảnh {DON.TEN_LOAI.get(loai, loai).lower()}')
+        return FileResponse(f, media_type='image/png' if loai == 'chu_ky' else 'image/jpeg')
+
+    @app.delete('/api/don/{don_id}/anh/{loai}')
+    async def don_xoa_anh(don_id: str, loai: str, tb=Depends(thiet_bi)):
+        return DON.gon(ch.don.xoa_anh(don_id, loai))
 
     # ---------------------------------------------------------------- quản trị (chỉ máy này)
     @app.post('/quan-tri/pin', dependencies=[Depends(may_nay)])

@@ -7,10 +7,11 @@ chay_giao_dien.bat tự khởi động script này cùng Streamlit (nhật ký d
 tường lửa Windows một lần: mo_cong_tiep_nhan.ps1 (chỉ dải LAN).
 
 Điện thoại mở http://<IP máy>:8510 (mã QR + PIN ở trang Tiếp nhận của giao diện), chụp GCN/GT; hồ sơ vào vùng chờ
-data/<địa bàn>/tiep_nhan/<ngày>/; trang Tiếp nhận chuyển vào dau_vao/ho_so_quet/<thôn>/<Mã>/ và chạy Bước 4.
+data/<địa bàn>/tiep_nhan/<ngày>/; trang Tiếp nhận chuyển vào dau_vao/ho_so_quet/<thôn>/<Mã>/ và chạy Bước 4. Mã QR của trang Nhập đơn
+đăng ký (?don=1) mở màn chụp CCCD hai mặt + ký cho đơn đang mở trên máy (data/_he_thong/tiep_nhan/_don/, 10/11/2026).
 
 --dia-ban: cố định địa bàn; mặc định theo địa bàn đang chọn ở giao diện (data/cau_hinh.json), đổi là theo ngay.
---ip: IP in ra / vào mã QR khi máy nhiều card mạng (mặc định tự dò). --dia-chi: địa chỉ lắng nghe (0.0.0.0 = mọi card mạng;
+--ip: IP in ra / vào mã QR khi máy nhiều card mạng (mặc định tự dò lại mỗi lần — máy đổi mạng Wi-Fi thì mã QR theo IP mới). --dia-chi: địa chỉ lắng nghe (0.0.0.0 = mọi card mạng;
 127.0.0.1 để thử trên máy). --khong-goi-y-ma: không chạy RapidOCR đọc mã (máy yếu) — mã sẽ là CHUARO_… chờ sửa tay.
 --in-qr: in URL và mã QR dạng chữ ra cửa sổ lệnh rồi tiếp tục chạy.
 
@@ -55,8 +56,10 @@ def main(argv=None):
     from may_chu import mang
     from may_chu.ung_dung import tao_ung_dung
     import uvicorn
+    # IP chỉ cố định khi có --ip; không thì máy chủ dò lại mỗi lần dựng liên kết / mã QR (CauHinh.url → mang.ip_lan) — dò một lần lúc
+    # khởi động thì máy đổi mạng Wi-Fi (laptop mang đi chỗ khác) vẫn phát mã QR trỏ IP cũ, điện thoại quét không vào được (11/11/2026).
     ip = args.ip or mang.ip_lan()
-    app = tao_ung_dung(dia_ban=args.dia_ban or None, goi_y=not args.khong_goi_y_ma, ip=ip, cong=args.cong)
+    app = tao_ung_dung(dia_ban=args.dia_ban or None, goi_y=not args.khong_goi_y_ma, ip=args.ip or None, cong=args.cong)
     db = app.state.cau_hinh.dia_ban()
     url = mang.url_dien_thoai(ip, args.cong)
     print(f'Máy chủ tiếp nhận hồ sơ — địa bàn: {db or "(chưa chọn — chọn ở thanh bên giao diện)"}')
