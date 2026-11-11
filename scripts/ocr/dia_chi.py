@@ -162,7 +162,9 @@ def _thon_dia_ban():
 def hai_cap(dia_chi):
     """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.DIA_CHI_2_CAP, Cẩm Lý): địa chỉ thuộc
     một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xã mới>, <tỉnh mới>"; thôn mới = 'thon_doi' (Triệu, Bưởi → An Đức) hoặc tên thôn trùng
-    danh sách thôn của địa bàn (thon.json). Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do."""
+    danh sách thôn của địa bàn (thon.json). Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
+    Chỉ dò phần xã và thôn; phần sau xã (huyện, tỉnh) bỏ qua — địa chỉ kiểu cũ "…, Xã Cẩm Lý, Tỉnh Bắc Ninh" / "… Bắc Giang" ra cùng
+    chuỗi mới theo 'tinh_moi' hiện tại ("Thành phố Bắc Ninh" từ 11/11/2026)."""
     g = goc(dia_chi)
     if not g:
         return {'X': '', 'ok': False, 'ly_do': 'Không có địa chỉ thường trú'}

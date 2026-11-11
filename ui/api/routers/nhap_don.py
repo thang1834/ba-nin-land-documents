@@ -373,10 +373,13 @@ def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 # ------------------------------------------------------------------------------------------------ đọc
 @router.get('/mac-dinh')
 def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Danh sách chọn theo địa bàn của ngữ cảnh (ND-18, ND-20); dien_thoai: chế độ máy (nút mã QR / Lưu vào hồ sơ có)."""
+    """Danh sách chọn theo địa bàn của ngữ cảnh (ND-18, ND-20); dien_thoai: chế độ máy (nút mã QR / Lưu vào hồ sơ có).
+    dia_chi_mac_dinh (11/11/2026): địa chỉ 2 cấp của thôn đang chọn ở thanh bên — đúng một phần tử của dia_chi_thon, '' khi cả xã /
+    thôn không có trong thon.json; SPA tự điền hai ô địa chỉ còn trống (người dùng: "địa bàn có chọn thôn rồi thì tự fill")."""
     thon = ra_soat.dia_chi_thon()
     return {'dia_ban': nc.dia_ban, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU],
-            'hom_nay': date.today().isoformat(), 'dia_chi_thon': thon, 'khac': KHAC,
+            'hom_nay': date.today().isoformat(), 'dia_chi_thon': thon, 'dia_chi_mac_dinh': ra_soat.dia_chi_cua_thon(nc.tdp, thon),
+            'khac': KHAC,
             'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
             'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU},
             'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''],

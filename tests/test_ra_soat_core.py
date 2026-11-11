@@ -253,6 +253,21 @@ def test_ly_do_khong_xoa_giu_dong_may_cuoi_va_dong_cho():
     assert 'dòng máy đọc cuối cùng' in ra_soat.ly_do_khong_xoa(rows[1:], rows[1])
 
 
+def test_dia_chi_cua_thon(dia_ban_tam, monkeypatch):
+    """11/11/2026 (trang Nhập đơn tự điền ô địa chỉ theo thôn đang chọn ở thanh bên): địa chỉ 2 cấp của một thôn là đúng phần tử của
+    dia_chi_thon; so tên không phân biệt hoa / thường, khoảng trắng; cả xã (''), thôn lạ, chưa có thon.json → ''."""
+    cfg = dia_ban_tam
+    assert ra_soat.dia_chi_cua_thon('An Đức') == ''                                  # chưa có danh sách thôn
+    cfg.luu_thon(['An Đức', 'Chợ Sa'])
+    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Thành phố T'}})
+    ds = ra_soat.dia_chi_thon()
+    assert ra_soat.dia_chi_cua_thon('Chợ Sa') == 'Thôn Chợ Sa, Xã Mới, Thành phố T' == ds[1]
+    assert ra_soat.dia_chi_cua_thon(' chợ  sa ', ds) == ds[1]
+    assert [ra_soat.dia_chi_cua_thon(x) for x in ('', None, 'Thôn Lạ')] == ['', '', '']
+    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {})
+    assert ra_soat.dia_chi_cua_thon('An Đức') == 'Thôn An Đức, p, t'
+
+
 def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     """07/11/2026, người dùng yêu cầu: X chọn địa chỉ theo thôn của địa bàn (2 cấp theo config.DIA_CHI_2_CAP) hoặc địa chỉ đã có trong
     bảng (nhiều trước); R / M / N danh mục cố định; giá trị đang có ngoài danh mục (máy đọc "Tặng cho") đứng sau ô trống, không mất."""

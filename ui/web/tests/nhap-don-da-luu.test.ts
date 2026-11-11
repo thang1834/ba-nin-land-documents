@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
 import { nhanThua } from '../src/components/nhap_don/da-luu'
-import { CAU_KHONG_FORM, KHAC, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
+import { CAU_KHONG_FORM, KHAC, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon, SO_DONG_SAN } from '../src/components/nhap_don/don'
 
-const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], khac: KHAC,
+const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
+  khac: KHAC,
   loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn']], nn1: [], nnN: [] }, loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [],
   nguon_goc: [], giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai: true, goi_y_to: '' }
 const phien = (id: string, cccd = { so: '', ho_ten: '', nguon: '' }): PhienDon =>
@@ -50,8 +51,10 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(t.f.ho_ten).toBe('Nguyễn Văn Sửa Tay')
     expect(t.f.dia_chi_go).toBe('Số 1')
     expect(t.f.gt).toEqual(['CCCD', 'Sổ hộ khẩu', ''])                       // bù đủ ba ô giấy tờ
-    expect(t.f.bang).toEqual([{ thua: '5', to: '9', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', thoi_han_go: '', nguon_goc: '',
-      nguon_goc_go: '' }])                                                   // dòng bảng thiếu ô được bù ô trống
+    expect(t.f.bang[0]).toEqual({ thua: '5', to: '9', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', thoi_han_go: '', nguon_goc: '',
+      nguon_goc_go: '' })                                                    // dòng bảng thiếu ô được bù ô trống
+    expect(t.f.bang).toHaveLength(SO_DONG_SAN)                               // đơn một thửa vẫn đủ 10 dòng để gõ thêm (dòng trống không vào đơn)
+    expect(t.f.bang.slice(1).every(r => Object.values(r).every(v => v === ''))).toBe(true)
     expect(t.f.email).toBe('')                                               // sai kiểu → giữ giá trị form
     expect('khoa_la' in t.f).toBe(false)
     expect(t.don.id).toBe('phiencu')

@@ -44,7 +44,19 @@ def test_mac_dinh_theo_dia_ban(co_thon, may):
 
 
 def test_chua_co_thon(dia_ban_tam, may):
-    assert may.get(f'{URL}/mac-dinh').json()['dia_chi_thon'] == []                                                 # ND-20
+    d = may.get(f'{URL}/mac-dinh').json()
+    assert d['dia_chi_thon'] == [] and d['dia_chi_mac_dinh'] == ''                                                 # ND-20
+
+
+def test_dia_chi_mac_dinh_theo_thon_dang_chon(co_thon, may):
+    """11/11/2026 (người dùng: "địa bàn có chọn thôn rồi thì tự fill"): mac-dinh trả địa chỉ 2 cấp của thôn đang chọn ở thanh bên —
+    đúng một phần tử của dia_chi_thon (SPA tự điền hai ô địa chỉ còn trống); cả xã → ''."""
+    assert may.get(f'{URL}/mac-dinh').json()['dia_chi_mac_dinh'] == ''                                              # (cả xã)
+    assert may.put('/api/thon/dang-chon', json={'tdp': 'chợ sa'}).json()['tdp'] == 'Chợ Sa'
+    d = may.get(f'{URL}/mac-dinh').json()
+    assert d['dia_chi_mac_dinh'] == 'Thôn Chợ Sa, p, t' == d['dia_chi_thon'][1]
+    assert may.put('/api/thon/dang-chon', json={'tdp': ''}).json()['tdp'] == ''
+    assert may.get(f'{URL}/mac-dinh').json()['dia_chi_mac_dinh'] == ''
 
 
 def test_tra_thua_trong_danh_sach_phan_loai(co_thon, may):

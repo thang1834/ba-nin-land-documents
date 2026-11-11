@@ -969,7 +969,7 @@ def test_to_thua_bddc_theo_dia_ban(monkeypatch):
     monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
     row = validate.ap_dung_dia_chi_bddc({'T': '70', 'U': '265', 'X': dh})
     assert (row['V'], row['W'], row['_dia_chi_goc'], row['_ly_do_vw']) == ('246', '265', dh, '')
-    row.update(X='Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', V='', W='')    # Bước 5: X người kiểm đã sửa, xã cũ vẫn theo địa chỉ máy đọc
+    row.update(X='Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh', V='', W='')    # Bước 5: X người kiểm đã sửa, xã cũ vẫn theo địa chỉ máy đọc
     assert validate.ap_dung_dia_chi_bddc(row)['V'] == '246'
 
 
@@ -979,7 +979,7 @@ def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
     trống kèm lý do. Phiên thôn khác / không có thôn: như cũ."""
     import config
     cl = config.QUY_DOI_TO['bac_ninh/cam_ly']
-    cl_2c = 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
+    cl_2c = 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh'
     assert validate.to_thua_bddc('56', '222', cl_2c, cl)[:2] == ('56', '222')             # chưa có thôn: "xã Cẩm Lý" → Cẩm Lý cũ
     assert validate.dat_don_vi('An Đức') is None
     try:
