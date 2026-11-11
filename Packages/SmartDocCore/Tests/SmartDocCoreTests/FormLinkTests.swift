@@ -82,8 +82,8 @@ private final class FakeForm {
     }
 
     @Test func itemKeysAreTheOnesInTheContract() {
-        #expect(FormLinkItem.allCases.map(\.rawValue) == ["truoc", "sau", "chu_ky"])
-        #expect(FormLinkItem.allCases.map(\.title) == ["Mặt trước", "Mặt sau", "Chữ ký"])
+        #expect(FormLinkItem.allCases.map(\.rawValue) == ["truoc", "sau", "chu_ky", "phieu"])
+        #expect(FormLinkItem.allCases.map(\.title) == ["Mặt trước", "Mặt sau", "Chữ ký", "Phiếu kê thửa"])
     }
 
     @Test func uploadRejectsBadParameters() {
@@ -200,7 +200,8 @@ private final class FakeForm {
         #expect(decoded == form.state)
         // Đúng những khóa trang web đọc.
         let json = try #require(try JSONSerialization.jsonObject(with: response.body) as? [String: Any])
-        #expect(Set(json.keys) == ["form", "revision", "items", "name", "number"])
+        #expect(Set(json.keys) == ["form", "revision", "items", "name", "number", "slip"])
+        #expect(json["slip"] as? Bool == false)
         let back = try #require((json["items"] as? [String: Any])?["sau"] as? [String: Any])
         #expect(back["cropped"] as? Bool == false)
         #expect(back["warnings"] as? [String] == ["Chụp lại cho đủ bốn góc."])
@@ -223,7 +224,7 @@ private final class FakeForm {
             #expect(form.received.last?.item == item)
             #expect(form.received.last?.bytes == bytes)
         }
-        #expect(form.received.map(\.item) == [.front, .back, .signature])
+        #expect(form.received.map(\.item) == FormLinkItem.allCases)
         #expect(form.removed.isEmpty)
     }
 
@@ -592,11 +593,12 @@ private final class FakeForm {
         #expect(html.contains("textContent"))
     }
 
-    @Test func hasTheThreeItemsInOrderEachWithItsControls() throws {
+    @Test func hasTheItemsInOrderEachWithItsControls() throws {
         let html = FormLinkPage.html(token: token)
         #expect(html.contains("<h1>Đơn đăng ký đất đai</h1>"))
         var last = html.startIndex
-        for item in FormLinkItem.allCases {
+        // Phiếu kê thửa đứng đầu (chỉ hiện lúc Mac chờ nó), rồi ba mục của hồ sơ.
+        for item in [FormLinkItem.slip, .front, .back, .signature] {
             let key = item.rawValue
             let heading = try #require(html.range(of: "<h2>\(item.title)</h2>"), "thiếu thẻ \(item.title)")
             #expect(heading.lowerBound > last, "\(item.title) sai thứ tự")
@@ -607,7 +609,11 @@ private final class FakeForm {
         }
         #expect(html.contains("ITEMS=[\"truoc\",\"sau\",\"chu_ky\"]"))
         #expect(html.contains("SIG=\"chu_ky\""))
-        #expect(html.contains("LABEL={\"truoc\":\"mặt trước\",\"sau\":\"mặt sau\",\"chu_ky\":\"chữ ký\"}"))
+        #expect(html.contains("SLIP=\"phieu\""))
+        #expect(html.contains("LABEL={\"truoc\":\"mặt trước\",\"sau\":\"mặt sau\",\"chu_ky\":\"chữ ký\",\"phieu\":\"phiếu kê thửa\"}"))
+        // Thẻ phiếu ẩn sẵn, các thẻ khác không.
+        #expect(html.contains("<div class=\"card\" id=\"c_phieu\" hidden>"))
+        #expect(html.contains("<div class=\"card\" id=\"c_truoc\">"))
         for needle in ["Chưa có", "Đã gửi ✓", "Cần chụp lại", "Đang gửi…", "Bỏ ảnh", "Chụp mặt trước", "Chụp mặt sau", "Ký tên",
                        "\"Đã đọc: \"", "Đơn mới — chụp cho người kế tiếp.", "Mất kết nối với Mac. Đang thử lại…"] {
             #expect(html.contains(needle), "thiếu \(needle)")
@@ -806,6 +812,7 @@ private final class PageRig {
             #expect(rig.hidden("d_\(key)"))
         }
         #expect(rig.text("b_truoc") == "Chụp mặt trước" && rig.text("b_sau") == "Chụp mặt sau" && rig.text("b_chu_ky") == "Ký tên")
+        #expect(rig.hidden("c_phieu"), "Mac chưa mở Đọc phiếu: không có thẻ phiếu")
         #expect(rig.hidden("read"))
         #expect(rig.js("__timers.length===1&&__timers[0].ms===3000&&__timers[0].on").toBool())
         #expect(rig.problems.isEmpty, "\(rig.problems)")
@@ -1217,5 +1224,103 @@ private final class PageRig {
         rig.press("b_chu_ky")
         rig.press("pDone")
         #expect(rig.waiting.isEmpty)                               // nét của người trước đã bỏ
+    }
+}
+
+/// Thẻ "Phiếu kê thửa" của trang điện thoại: chỉ hiện khi Mac đang mở "Đọc phiếu bằng AI" cho đơn đó, ảnh đi thẳng sang sheet
+/// trên Mac, không có nút bỏ trên điện thoại.
+@Suite struct FormLinkSlipPageTests {
+    private func state(_ form: String = "don-a1", items: [FormLinkItem: FormLinkState.Entry] = [:], slip: Bool) -> FormLinkState {
+        FormLinkState(form: form, items: Dictionary(uniqueKeysWithValues: items.map { ($0.key.rawValue, $0.value) }), slip: slip)
+    }
+
+    private func ready(_ first: FormLinkState) throws -> PageRig {
+        let rig = try PageRig()
+        try rig.answer(first)
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+        return rig
+    }
+
+    @Test func slipCardShowsOnlyWhileTheMacWaitsForIt() throws {
+        let rig = try ready(state(slip: false))
+        #expect(rig.hidden("c_phieu"))
+        #expect(rig.text("msg") == "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.")
+        // Mac mở sheet Đọc phiếu: lần hỏi sau thẻ phiếu hiện, câu trên cùng mời chụp phiếu.
+        rig.tick()
+        try rig.answer(state(slip: true))
+        #expect(!rig.hidden("c_phieu"))
+        #expect(rig.text("msg") == "Mac đang mở Đọc phiếu bằng AI: chụp phiếu kê thửa.")
+        #expect(rig.text("s_phieu") == "Chưa có")
+        #expect(rig.text("b_phieu") == "Chụp phiếu kê thửa" && !rig.disabled("b_phieu"))
+        #expect(rig.hidden("d_phieu"))
+        // Ba mục của hồ sơ vẫn như cũ.
+        #expect(!rig.hidden("c_truoc") && rig.text("b_truoc") == "Chụp mặt trước")
+        // Mac đóng sheet: thẻ phiếu ẩn lại.
+        rig.tick()
+        try rig.answer(state(slip: false))
+        #expect(rig.hidden("c_phieu"))
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+    }
+
+    @Test func slipPhotoGoesToTheOpenFormAndCannotBeDroppedFromThePhone() throws {
+        let rig = try ready(state(slip: true))
+        rig.press("b_phieu")
+        #expect(rig.js("__el('cam').clicks").toInt32() == 1)
+        rig.takePhoto(size: 6000)
+        #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=phieu&form=don-a1"])
+        #expect(rig.text("s_phieu") == "Đang gửi…")
+        try rig.answer(FormLinkReply(ok: true, message: "Đã gửi phiếu sang Mac. Bấm Đọc trên Mac để AI đọc.",
+                                     state: state(items: [.slip: .init(cropped: true)], slip: true)))
+        #expect(rig.text("s_phieu") == "Đã gửi ✓")
+        #expect(rig.text("b_phieu") == "Chụp lại phiếu kê thửa")
+        #expect(rig.text("n_phieu") == "Đã gửi phiếu sang Mac. Bấm Đọc trên Mac để AI đọc.")
+        #expect(rig.hidden("d_phieu"), "ảnh phiếu thay hay bỏ trên Mac, không có nút bỏ trên điện thoại")
+        // Phiếu đã gửi thì câu trên cùng về lại việc của hồ sơ; phiếu không tính vào "Đã đủ…".
+        #expect(rig.text("msg") == "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.")
+        let done = FormLinkState.Entry(cropped: true)
+        rig.tick()
+        try rig.answer(state(items: [.front: done, .back: done, .signature: done, .slip: done], slip: true))
+        #expect(rig.text("msg") == "Đã đủ hai mặt thẻ và chữ ký. Xem lại đơn trên Mac.")
+        // Bấm vào ô bỏ (dù ẩn) cũng không gửi lệnh bỏ nào.
+        rig.press("d_phieu")
+        #expect(rig.waiting.isEmpty)
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+    }
+
+    @Test func slipThatNeverReachedTheMacCanBeSentAgain() throws {
+        let rig = try ready(state(slip: true))
+        rig.press("b_phieu")
+        rig.takePhoto(size: 4321)
+        rig.dropConnection()
+        #expect(rig.text("s_phieu") == "Chưa gửi được")
+        #expect(!rig.hidden("d_phieu") && rig.text("d_phieu") == "Gửi lại")
+        rig.press("d_phieu")
+        #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=phieu&form=don-a1"])
+        #expect(rig.js("__next().o.body.size").toInt32() == 4321)
+    }
+
+    @Test func refusalStaysReadableEvenWhenTheSheetClosed() throws {
+        let rig = try ready(state(slip: true))
+        rig.press("b_phieu")
+        rig.takePhoto()
+        // Mac đóng sheet trước khi ảnh tới: Mac từ chối, trạng thái mới không còn chờ phiếu. Câu báo vẫn đọc được.
+        try rig.answer(FormLinkReply(ok: false, message: "Mac chưa mở Đọc phiếu bằng AI cho đơn này. Mở trên Mac rồi chụp lại.",
+                                     state: state(slip: false)))
+        #expect(!rig.hidden("c_phieu"))
+        #expect(rig.text("n_phieu") == "Mac chưa mở Đọc phiếu bằng AI cho đơn này. Mở trên Mac rồi chụp lại.")
+        #expect(rig.className("n_phieu") == "note bad")
+        // Đơn khác trên Mac: việc dở của đơn cũ bỏ, thẻ phiếu ẩn.
+        rig.tick()
+        try rig.answer(state("don-b2", slip: false))
+        #expect(rig.hidden("c_phieu"))
+    }
+
+    @Test func stateWithoutTheSlipKeyMeansNoSheet() throws {
+        let old = Data(#"{"form":"don-a1","revision":2,"items":{},"name":"","number":""}"#.utf8)
+        let decoded = try JSONDecoder().decode(FormLinkState.self, from: old)
+        #expect(decoded == FormLinkState(form: "don-a1", revision: 2))
+        #expect(!decoded.slip)
+        let round = try JSONDecoder().decode(FormLinkState.self, from: try JSONEncoder().encode(FormLinkState(form: "x", slip: true)))
+        #expect(round.slip)
     }
 }

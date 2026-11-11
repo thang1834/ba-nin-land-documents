@@ -5,7 +5,8 @@ import SwiftUI
 
 // Căn cước và chữ ký của hồ sơ đơn: từ điện thoại qua mã QR (`FormLinkHub`, cổng 8788) hoặc từ file ảnh trên Mac. Mặt thẻ
 // thành trang GT của hồ sơ theo đúng đường của một ảnh GT (cắt, đo chiều chữ, giữ ảnh gốc để cắt lại); chữ ký thành file
-// PNG trong kho. Đích là hồ sơ đơn đang chọn lúc ảnh tới; ảnh xử lý xong muộn vẫn vào đúng hồ sơ đó theo mã.
+// PNG trong kho. Đích là hồ sơ đơn đang chọn lúc ảnh tới; ảnh xử lý xong muộn vẫn vào đúng hồ sơ đó theo mã. Ảnh phiếu kê
+// thửa không vào kho: nó vào thẳng sheet "Đọc phiếu bằng AI" đang mở cho hồ sơ đó, chờ người dùng bấm Đọc.
 
 @MainActor
 final class LandFormLink: ObservableObject {
@@ -33,6 +34,14 @@ final class LandFormLink: ObservableObject {
 
     static let noForm = "Mac chưa mở đơn nào. Chọn một đơn trên máy tính rồi chụp."
     static let closed = "Đơn đã đóng trên máy tính."
+    static let noSlip = "Mac chưa mở Đọc phiếu bằng AI cho đơn này. Mở trên Mac rồi chụp lại."
+    static let slipSent = "Đã gửi phiếu sang Mac. Bấm Đọc trên Mac để AI đọc."
+
+    /// Sheet Đọc phiếu đang mở và hồ sơ của nó. Giữ yếu: sheet đóng là hết chỗ nhận.
+    private weak var slipSheet: LandFormSlipModel?
+    private var slipCase: UUID?
+    /// `imageSerial` của ảnh phiếu điện thoại đã gửi vào sheet: sheet còn hiện đúng ảnh đó thì điện thoại báo "Đã gửi".
+    private var phoneSlip: Int?
 
     func isReceiving(_ caseID: UUID) -> Bool { (receiving[caseID] ?? 0) > 0 }
 
@@ -79,10 +88,32 @@ final class LandFormLink: ObservableObject {
             items[item.rawValue] = .init(cropped: page.originalFile != nil || !page.canRecrop, warnings: warnings[page.id] ?? [])
         }
         if record.form?.signature != nil { items[FormLinkItem.signature.rawValue] = .init(cropped: true) }
+        let sheet = slipSheet(for: record.id)
+        if let sheet, sheet.image != nil, sheet.imageSerial == phoneSlip { items[FormLinkItem.slip.rawValue] = .init(cropped: true) }
         let info = cardInfo[record.id]
         return FormLinkState(form: record.id.uuidString, revision: batch.revision, items: items,
-                             name: info?.fullName ?? "", number: info?.number ?? "")
+                             name: info?.fullName ?? "", number: info?.number ?? "", slip: sheet != nil)
     }
+
+    // MARK: Phiếu kê thửa
+
+    /// Sheet Đọc phiếu vừa mở cho hồ sơ `caseID`: từ giờ ảnh phiếu điện thoại gửi vào thẳng sheet này.
+    func openSlip(_ sheet: LandFormSlipModel, caseID: UUID) {
+        slipSheet = sheet
+        slipCase = caseID
+        phoneSlip = nil
+    }
+
+    /// Sheet đóng. Sheet khác đã mở thay thì giữ sheet đó.
+    func closeSlip(_ sheet: LandFormSlipModel) {
+        guard slipSheet === sheet else { return }
+        slipSheet = nil
+        slipCase = nil
+        phoneSlip = nil
+    }
+
+    /// Sheet Đọc phiếu đang mở cho hồ sơ này, nếu có.
+    func slipSheet(for caseID: UUID) -> LandFormSlipModel? { slipCase == caseID ? slipSheet : nil }
 
     var state: FormLinkState { state(for: target) }
 
@@ -114,6 +145,11 @@ final class LandFormLink: ObservableObject {
         func reply(_ ok: Bool, _ message: String) -> FormLinkReply { FormLinkReply(ok: ok, message: message, state: state) }
         do {
             switch item {
+            case .slip:
+                guard let sheet = slipSheet(for: target.caseID) else { return reply(false, Self.noSlip) }
+                guard sheet.load(image: data) else { return reply(false, "Ảnh phiếu không đọc được. Chụp lại.") }
+                phoneSlip = sheet.imageSerial
+                return reply(true, Self.slipSent)
             case .signature:
                 let ink = try await Task.detached(priority: .userInitiated) { try SignatureInk.normalized(data) }.value
                 LandFormCases.adopt(try await store.setSignature(batchID: target.batchID, caseID: target.caseID, png: ink), in: model)
@@ -164,6 +200,9 @@ final class LandFormLink: ObservableObject {
         let model = AppModel.shared
         do {
             switch item {
+            case .slip:
+                // Trang điện thoại không có nút bỏ ảnh phiếu: ảnh đó nằm trong sheet trên Mac, kết quả AI đọc có thể đã sửa.
+                return FormLinkReply(ok: false, message: "Ảnh phiếu thay hay bỏ ngay trên Mac.", state: state)
             case .signature:
                 LandFormCases.adopt(try await model.store.setSignature(batchID: target.batchID, caseID: target.caseID, png: nil),
                                     in: model)

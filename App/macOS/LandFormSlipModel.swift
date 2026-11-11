@@ -86,8 +86,11 @@ final class LandFormSlipModel: ObservableObject {
         case failed(String)
     }
 
-    /// Ảnh phiếu đã chọn, nguyên dữ liệu file. Lõi thu nhỏ và đổi sang JPEG lúc gửi.
+    /// Ảnh phiếu đã chọn, nguyên dữ liệu file (PDF thì là ảnh dựng từ trang đầu). Lõi thu nhỏ và đổi sang JPEG lúc gửi.
     @Published private(set) var image: Data?
+    /// Đếm số lần nạp ảnh: biết ảnh đang hiện có còn là ảnh điện thoại đã gửi hay không (`LandFormLink`), và để sheet đóng
+    /// ô mã QR khi ảnh tới.
+    @Published private(set) var imageSerial = 0
     @Published private(set) var picture: NSImage?
     @Published var provider: ParcelSlipProvider {
         didSet {
@@ -169,9 +172,12 @@ final class LandFormSlipModel: ObservableObject {
 
     // MARK: Ảnh
 
-    /// Nhận dữ liệu một ảnh (HEIC, JPEG, PNG, TIFF…). False khi không phải ảnh mở được.
+    /// Nhận dữ liệu một ảnh (HEIC, JPEG, PNG, TIFF…) hay một PDF (Quét tài liệu của iPhone, bản quét). False khi không phải
+    /// ảnh mở được. Mọi đường lấy ảnh đều đi qua đây: chọn file, kéo thả, dán, iPhone, điện thoại qua mã QR.
     @discardableResult
-    func load(image data: Data) -> Bool {
+    func load(image original: Data) -> Bool {
+        // AI chỉ nhận ảnh: PDF thì dựng trang đầu ra JPEG, rồi đi như một ảnh.
+        let data = Self.firstPageImage(pdf: original) ?? original
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return false }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
@@ -179,6 +185,7 @@ final class LandFormSlipModel: ObservableObject {
         guard let shown = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return false }
         cancel()
         image = data
+        imageSerial += 1
         picture = NSImage(cgImage: shown, size: NSSize(width: shown.width, height: shown.height))
         // Ảnh mới thì kết quả của ảnh cũ không còn đúng.
         rows = []
@@ -192,26 +199,69 @@ final class LandFormSlipModel: ObservableObject {
     @discardableResult
     func load(file url: URL) -> Bool {
         guard let data = try? Data(contentsOf: url), load(image: data) else {
-            phase = .failed("Không mở được \(url.lastPathComponent). Chọn file ảnh HEIC, JPEG hoặc PNG.")
+            phase = .failed("Không mở được \(url.lastPathComponent). Chọn file ảnh HEIC, JPEG, PNG hoặc PDF.")
             return false
         }
         return true
     }
 
-    /// Ảnh trong bộ nhớ tạm: file ảnh chép từ Finder, hoặc ảnh chép từ Xem trước, Ảnh, ảnh chụp màn hình.
+    /// Cạnh dài của ảnh dựng từ trang PDF: dư cho bản xem (2000) và bản gửi AI (`ParcelSlipReader.maxEdge`).
+    nonisolated static let pdfEdge: CGFloat = 2600
+
+    /// Trang đầu của một PDF thành JPEG; nil khi dữ liệu không phải PDF. Bản Quét tài liệu của iPhone là PDF một trang chứa
+    /// ảnh đã nắn thẳng; phiếu nhiều trang thì chỉ trang đầu.
+    nonisolated static func firstPageImage(pdf data: Data) -> Data? {
+        guard data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil,
+              let provider = CGDataProvider(data: data as CFData), let page = CGPDFDocument(provider)?.page(at: 1),
+              let picture = ImageTools.render(page: page, maxEdge: pdfEdge) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, picture, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+
+    private enum Found { case loaded, badFile, nothing }
+
+    /// Ảnh trong một pasteboard: file ảnh hay PDF chép từ Finder, dữ liệu ảnh (Xem trước, Ảnh, ảnh chụp màn hình, Chụp ảnh
+    /// của iPhone), hoặc PDF (Quét tài liệu của iPhone). Ảnh trước PDF khi có cả hai. File không mở được thì `load(file:)`
+    /// đã báo tên file.
+    private func read(_ pasteboard: NSPasteboard) -> Found {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true,
+            .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.pdf.identifier],
+        ]
+        if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL])?.first {
+            return load(file: url) ? .loaded : .badFile
+        }
+        let types = [UTType.heic, .jpeg, .png, .tiff, .pdf].map { NSPasteboard.PasteboardType($0.identifier) }
+        for type in types {
+            if let data = pasteboard.data(forType: type), load(image: data) { return .loaded }
+        }
+        return .nothing
+    }
+
+    /// Ảnh trong bộ nhớ tạm.
     @discardableResult
     func paste(from pasteboard: NSPasteboard = .general) -> Bool {
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true,
-                                                             .urlReadingContentsConformToTypes: [UTType.image.identifier]]
-        if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL])?.first {
-            return load(file: url)
+        switch read(pasteboard) {
+        case .loaded: return true
+        case .badFile: return false
+        case .nothing:
+            phase = .failed("Bộ nhớ tạm không có ảnh. Chép ảnh phiếu rồi dán lại, hoặc chọn file.")
+            return false
         }
-        let types = [UTType.heic, .jpeg, .png, .tiff].map { NSPasteboard.PasteboardType($0.identifier) }
-        for type in types {
-            if let data = pasteboard.data(forType: type), load(image: data) { return true }
+    }
+
+    /// Ảnh iPhone gửi về qua Continuity Camera (nút iPhone của sheet): Chụp ảnh cho JPEG hay HEIC, Quét tài liệu cho PDF.
+    @discardableResult
+    func take(_ pasteboard: NSPasteboard) -> Bool {
+        guard read(pasteboard) == .loaded else {
+            phase = .failed("Chưa nhận được ảnh từ iPhone. Chụp lại.")
+            return false
         }
-        phase = .failed("Bộ nhớ tạm không có ảnh. Chép ảnh phiếu rồi dán lại, hoặc chọn file.")
-        return false
+        return true
     }
 
     // MARK: Khóa
