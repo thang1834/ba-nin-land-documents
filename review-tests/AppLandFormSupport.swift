@@ -21,6 +21,24 @@ final class LandFormFakeVault: TokenVault, @unchecked Sendable {
     func clear() { lock.withLock { value = nil } }
 }
 
+/// `UserDefaults` chỉ nằm trong bộ nhớ, cho các cài đặt của khu Đăng ký trong test: không ghi gì vào thư mục Preferences
+/// của máy, không để lại miền cài đặt nào sau khi chạy.
+final class LandFormMemoryDefaults: UserDefaults, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Any] = [:]
+
+    init() { super.init(suiteName: nil)! }
+
+    override func object(forKey defaultName: String) -> Any? { lock.withLock { values[defaultName] } }
+    override func set(_ value: Any?, forKey defaultName: String) { lock.withLock { values[defaultName] = value } }
+    override func set(_ value: Bool, forKey defaultName: String) { set(value as Any?, forKey: defaultName) }
+    override func removeObject(forKey defaultName: String) { lock.withLock { values[defaultName] = nil } }
+    override func string(forKey defaultName: String) -> String? { object(forKey: defaultName) as? String }
+    override func data(forKey defaultName: String) -> Data? { object(forKey: defaultName) as? Data }
+    override func bool(forKey defaultName: String) -> Bool { object(forKey: defaultName) as? Bool ?? false }
+    override func dictionaryRepresentation() -> [String: Any] { lock.withLock { values } }
+}
+
 /// Cửa sổ ẩn để dựng giao diện mà không chiếm màn hình: trong suốt, không nhận chuột, không lên trước.
 final class LandFormHiddenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -37,18 +55,17 @@ enum LandFormBed {
                                        hamlets: ["Đồng Mẫu", "Bãi Mẫu"])
     static let address = "Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu"
 
-    /// Cài đặt và kho khóa mới tinh cho một ca: không đụng `UserDefaults` chuẩn, không đụng Keychain.
+    /// Cài đặt và kho khóa mới tinh cho một ca: không đụng `UserDefaults` chuẩn, không đụng Keychain, không ghi ra đĩa.
     static func freshSettings() {
-        let suite = "landform-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
+        let defaults = LandFormMemoryDefaults()
         LandFormMemory.shared = LandFormMemory(defaults: defaults)
         LandFormAISettings.defaults = defaults
         vaults = Dictionary(uniqueKeysWithValues: ParcelSlipProvider.allCases.map { ($0, LandFormFakeVault()) })
         LandFormAIKeys.vault = { provider in vaults[provider]! }
     }
 
-    /// `AppModel.shared` trên kho tạm, khu quét lúc mở (như máy người dùng lần đầu), nhịp ghi nháp rút ngắn.
+    /// `AppModel.shared` trên kho tạm, nhịp ghi nháp rút ngắn. Khu lúc mở đặt ở miền tham số (chỉ sống trong tiến trình
+    /// này), như bộ test của cửa sổ chính: khu đã nhớ của lần chạy khác không quyết định khu ở đây, và không ghi gì lại.
     static func prepare() async throws -> AppModel {
         let root = try #require(ProcessInfo.processInfo.environment["SMARTDOC_ROOT"])
         try #require(root.contains("CodexDeskApp-"))

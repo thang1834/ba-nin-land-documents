@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard needsToFinish else { return confirmUnsavedScans() }
         Task { @MainActor in
-            // TODO(editor): await LandFormDrafts.flush()
+            await LandFormDrafts.flush()
             await AppModel.shared.closeDesk()
             await AppModel.shared.finishReceiving()
             sender.reply(toApplicationShouldTerminate: confirmUnsavedScans() == .terminateNow)
