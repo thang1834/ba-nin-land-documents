@@ -138,7 +138,7 @@ public actor BatchStore {
     private func read(url: URL) throws -> Batch {
         let data = try Data(contentsOf: url)
         let batch = try Self.decoder.decode(Batch.self, from: data)
-        guard batch.schemaVersion <= Batch.currentSchema else {
+        guard batch.schemaVersion <= Batch.readableSchema else {
             throw SmartDocError.unsupportedSchema(batch.schemaVersion)
         }
         // Xác thực trước mọi thao tác dọn file: id sai sẽ trỏ việc dọn sang lô khác,
@@ -146,7 +146,7 @@ public actor BatchStore {
         guard batch.id.uuidString == url.deletingLastPathComponent().lastPathComponent else {
             throw SmartDocError.damagedManifest
         }
-        let files = batch.cases.flatMap { $0.gcnPages + $0.gtPages }.flatMap(\.allFiles)
+        let files = batch.cases.flatMap(\.allFiles)
         guard files.allSatisfy(Self.isPlainFileName), Set(files).count == files.count else {
             throw SmartDocError.damagedManifest
         }
@@ -167,7 +167,7 @@ public actor BatchStore {
         for f in (try? fm.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil)) ?? [] {
             try? fm.removeItem(at: f)
         }
-        let known = Set(batch.cases.flatMap { $0.gcnPages + $0.gtPages }.flatMap(\.allFiles))
+        let known = Set(batch.cases.flatMap(\.allFiles))
         for f in (try? fm.contentsOfDirectory(at: pagesDir(batch.id), includingPropertiesForKeys: nil)) ?? []
         where !known.contains(f.lastPathComponent) {
             try? fm.removeItem(at: f)
@@ -192,8 +192,9 @@ public actor BatchStore {
         try inject("afterManifest")
     }
 
-    public func createBatch(name: String, date: Date = Date()) throws -> Batch {
-        var batch = Batch(name: Naming.sanitizedBatchName(name), createdAt: date)
+    /// `kind` nil là lô quét GCN; `.landForm` là lô Đơn đăng ký đất đai (tách riêng, xem `Batch.kind`).
+    public func createBatch(name: String, date: Date = Date(), kind: BatchKind? = nil) throws -> Batch {
+        var batch = Batch(name: Naming.sanitizedBatchName(name), createdAt: date, kind: kind)
         for dir in [folder(batch.id), staging(batch.id), pagesDir(batch.id), exportsDir(batchID: batch.id)] {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
@@ -232,6 +233,79 @@ public actor BatchStore {
         for name in page.allFiles { try? fm.removeItem(at: pagesDir(batchID).appendingPathComponent(name)) }
     }
 
+    /// Mọi file của một hồ sơ đã rời manifest: trang, ảnh gốc, chữ ký của hồ sơ đơn.
+    private func removeFiles(of record: CaseRecord, batchID: UUID) {
+        for name in record.allFiles { try? fm.removeItem(at: pagesDir(batchID).appendingPathComponent(name)) }
+    }
+
+    // MARK: Hồ sơ đơn
+
+    /// Hồ sơ đơn mới (chưa có trang nào) trong một lô đơn. `form.signature` bị bỏ qua: chữ ký chỉ đặt qua `setSignature`.
+    public func addFormCase(batchID: UUID, form: LandFormRecord = LandFormRecord()) throws -> (Batch, UUID) {
+        var batch = try load(batchID)
+        guard batch.isLandForm else { throw SmartDocError.caseNotFound }
+        var record = Self.newCase(in: batch)
+        var kept = form
+        kept.signature = nil
+        record.form = kept
+        batch.cases.append(record)
+        try commit(&batch)
+        return (batch, record.id)
+    }
+
+    /// Lưu những gì người dùng vừa gõ. File chữ ký đang có của hồ sơ được giữ nguyên, bất kể `form.signature` truyền vào.
+    public func setForm(batchID: UUID, caseID: UUID, form: LandFormRecord) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }), batch.cases[c].form != nil else {
+            throw SmartDocError.caseNotFound
+        }
+        var kept = form
+        kept.signature = batch.cases[c].form?.signature
+        guard batch.cases[c].form != kept else { return batch }
+        batch.cases[c].form = kept
+        try commit(&batch)
+        return batch
+    }
+
+    /// Đặt hoặc bỏ (nil) chữ ký PNG của hồ sơ đơn: ghi file mới trước, thay manifest sau, xóa file cũ cuối cùng.
+    public func setSignature(batchID: UUID, caseID: UUID, png: Data?) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }), batch.cases[c].form != nil else {
+            throw SmartDocError.caseNotFound
+        }
+        let old = batch.cases[c].form?.signature
+        var name: String?
+        if let png {
+            guard !png.isEmpty else { throw SmartDocError.invalidImage }
+            let fresh = "\(UUID().uuidString).png"
+            let staged = staging(batchID).appendingPathComponent(fresh)
+            try AtomicFile.durableWrite(png, to: staged)
+            try fm.moveItem(at: staged, to: pagesDir(batchID).appendingPathComponent(fresh))
+            name = fresh
+        }
+        guard name != nil || old != nil else { return batch }
+        batch.cases[c].form?.signature = name
+        try commit(&batch)
+        if let old { try? fm.removeItem(at: pagesDir(batchID).appendingPathComponent(old)) }
+        return batch
+    }
+
+    /// File chữ ký của một hồ sơ đơn; nil khi chưa ký.
+    public func signatureURL(batchID: UUID, record: CaseRecord) -> URL? {
+        record.form?.signature.map { pagesDir(batchID).appendingPathComponent($0) }
+    }
+
+    /// Hồ sơ mới của một lô. Trong lô đơn, mọi hồ sơ là hồ sơ đơn ngay từ lúc tạo (quét thẻ trước khi gõ gì cũng vậy): có
+    /// `form` trống và trạng thái tên `confirmed`, nên không đường quét nào đưa nó vào hàng chờ đọc số seri.
+    private static func newCase(in batch: Batch) -> CaseRecord {
+        var record = CaseRecord()
+        if batch.isLandForm {
+            record.form = LandFormRecord()
+            record.serialStatus = .confirmed
+        }
+        return record
+    }
+
     /// Tạo hồ sơ mới nếu `caseID` nil. Ảnh được commit trước khi có tên, nên lỗi đọc seri không làm mất ảnh.
     public func addPages(batchID: UUID, caseID: UUID?, kind: DocumentKind, images: [PagePayload]) throws -> (Batch, UUID) {
         var batch = try load(batchID)
@@ -249,7 +323,7 @@ public actor BatchStore {
             return i
         }
         let pages = try stage(images, batchID: batch.id)
-        var record = index.map { batch.cases[$0] } ?? CaseRecord()
+        var record = index.map { batch.cases[$0] } ?? Self.newCase(in: batch)
         let hadCover = !record.gcnPages.isEmpty
         let start = record.pages(kind).count
         record.setPages(record.pages(kind) + pages, kind: kind)
@@ -259,8 +333,8 @@ public actor BatchStore {
             if hadCover { record.gcnVersion += 1 } else { invalidateCover(&record) }
         } else {
             record.gtCopiedFrom = nil
-            // Chưa có bìa thì chưa có gì để đọc.
-            if index == nil { record.serialStatus = .missing }
+            // Chưa có bìa thì chưa có gì để đọc. Hồ sơ đơn không đọc seri bao giờ.
+            if index == nil, record.form == nil { record.serialStatus = .missing }
             moved = record.putCardFrontsFirst(newFrom: start)
         }
         if let index { batch.cases[index] = record } else { batch.cases.append(record) }
@@ -375,7 +449,7 @@ public actor BatchStore {
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
         let removed = batch.cases.remove(at: c)
         try commit(&batch)
-        for page in removed.gcnPages + removed.gtPages { removeFiles(of: page, batchID: batchID) }
+        removeFiles(of: removed, batchID: batchID)
         return batch
     }
 
@@ -387,9 +461,7 @@ public actor BatchStore {
         guard !removed.isEmpty else { throw SmartDocError.caseNotFound }
         batch.cases.removeAll { caseIDs.contains($0.id) }
         try commit(&batch)
-        for record in removed {
-            for page in record.gcnPages + record.gtPages { removeFiles(of: page, batchID: batchID) }
-        }
+        for record in removed { removeFiles(of: record, batchID: batchID) }
         return batch
     }
 
@@ -541,7 +613,7 @@ public actor BatchStore {
         switch target {
         case .newCase:
             added = try append(pages, kind: .gcn, caseID: nil, to: &batch)
-            needsReading = true
+            needsReading = !batch.isLandForm
         case .newCaseFromGT:
             added = try append(pages, kind: .gt, caseID: nil, to: &batch)
         case .gt(_, let caseID):
@@ -577,7 +649,8 @@ public actor BatchStore {
     /// Bìa đổi thì tên đọc từ bìa cũ không còn giá trị. Tên người dùng đã xác nhận được giữ.
     private func invalidateCover(_ record: inout CaseRecord) {
         record.gcnVersion += 1
-        guard record.serialStatus != .confirmed else { return }
+        // Hồ sơ đơn không có bìa và không có số seri: trang ở ô Đơn đổi không bao giờ đưa nó vào hàng chờ đọc.
+        guard record.form == nil, record.serialStatus != .confirmed else { return }
         record.serial = nil
         record.suggestion = nil
         record.serialStatus = record.gcnPages.isEmpty ? .missing : .pending

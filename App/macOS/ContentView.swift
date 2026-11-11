@@ -241,7 +241,6 @@ struct MainActions: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
     @EnvironmentObject private var drive: DriveManager
-    @Environment(\.openWindow) private var openWindow
 
     private func action(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Label(title, systemImage: symbol) }
@@ -305,7 +304,6 @@ struct MainActions: View {
                 .disabled((model.currentBatch == nil && model.selectedDay == nil) || !model.multipleRows.isEmpty || model.isExporting || model.isImporting || drive.isUploading)
             uploadAction
                 .disabled(model.currentBatch == nil || !model.multipleRows.isEmpty || drive.isUploading || model.isExporting)
-            action("Đơn đăng ký đất đai", "doc.text") { openWindow(id: LandFormModel.windowID) }
             action("Cập nhật", "arrow.down.circle") { updater.check() }
         }
         .labelStyle(.iconOnly)

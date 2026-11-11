@@ -82,6 +82,9 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     public var serialVersion: Int
     /// Hồ sơ gốc khi GT được dùng lại, ví dụ một người có nhiều GCN.
     public var gtCopiedFrom: UUID?
+    /// Thông tin đã gõ của Đơn đăng ký đất đai. Khác nil nghĩa là hồ sơ đơn (trong lô loại `landForm`): không có số
+    /// seri, tên là mã của đơn, ô GCN là tờ đơn (trang quét tờ đã ký nếu có, không thì bản app dựng từ đây).
+    public var form: LandFormRecord?
     /// Người dùng đã tự sắp GT của hồ sơ (Lên trước/Xuống sau, chuyển trang qua lại, xóa trang giữa làm lệch cặp mặt):
     /// app thôi tự đặt mặt trước lên trước ở hồ sơ này. Nil khi GT vẫn theo thứ tự chụp. Bản cũ bỏ trường này khi ghi
     /// lại, nhưng cũng bỏ luôn `cardSide` của trang nên không có gì bị tự đổi.
@@ -103,17 +106,29 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
         kind == .gcn ? gcnPages : gtPages
     }
 
-    /// Đã có GT mà chưa có bìa GCN là trạng thái chờ hợp lệ, khác với đọc seri thất bại.
-    public var awaitsCover: Bool { gcnPages.isEmpty && !serialStatus.isNamed }
+    /// Hồ sơ đơn: tên theo mã của đơn, không đọc số seri.
+    public var isForm: Bool { form != nil }
 
-    /// Loại giấy mở ra khi chọn hồ sơ: mục trống không có gì để xem.
-    public var preferredKind: DocumentKind { gcnPages.isEmpty && !gtPages.isEmpty ? .gt : .gcn }
+    /// Đã có GT mà chưa có bìa GCN là trạng thái chờ hợp lệ, khác với đọc seri thất bại. Hồ sơ đơn không chờ bìa nào.
+    public var awaitsCover: Bool { form == nil && gcnPages.isEmpty && !serialStatus.isNamed }
+
+    /// Loại giấy mở ra khi chọn hồ sơ: mục trống không có gì để xem. Hồ sơ đơn luôn có tờ đơn để xem (bản app dựng).
+    public var preferredKind: DocumentKind {
+        if form != nil { return .gcn }
+        return gcnPages.isEmpty && !gtPages.isEmpty ? .gt : .gcn
+    }
+
+    /// Mọi file của hồ sơ trong thư mục trang của lô: file trang, ảnh gốc, và chữ ký của hồ sơ đơn.
+    var allFiles: [String] {
+        (gcnPages + gtPages).flatMap(\.allFiles) + (form?.signature.map { [$0] } ?? [])
+    }
 
     public mutating func setPages(_ pages: [PageRecord], kind: DocumentKind) {
         if kind == .gcn { gcnPages = pages } else { gtPages = pages }
     }
 
     public var displayName: String {
+        if let form { return form.title }
         if let serial, serialStatus.isNamed { return serial.description }
         // Số seri chỉ đọc từ bìa GCN, nên quét GT trước thì hồ sơ chờ GCN chứ không phải lỗi đọc.
         if gcnPages.isEmpty { return "Chờ GCN" }
@@ -123,6 +138,12 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
         default: return "Chưa có tên"
         }
     }
+}
+
+/// Loại của một lô. Lô quét GCN không ghi gì (nil), để manifest của chúng giữ nguyên như trước.
+public enum BatchKind: String, Codable, Sendable {
+    /// Lô Đơn đăng ký đất đai: mỗi hồ sơ là một đơn của người chưa có GCN.
+    case landForm
 }
 
 public struct Batch: Codable, Identifiable, Hashable, Sendable {
@@ -143,11 +164,21 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public static let color4Schema = 8
     /// 9: trang có thể dùng công thức làm rõ `color5` (mặc định của GT). Bản cũ không đọc được tên này nên phải từ chối lô.
     public static let color5Schema = 9
+    /// 10: lô Đơn đăng ký đất đai (`kind == .landForm`, hồ sơ có `form`). Bản cũ không biết hồ sơ đơn: sẽ coi là hồ sơ
+    /// chờ GCN, dọn file chữ ký như file rác và xuất sai tên, nên phải từ chối lô.
+    public static let landFormSchema = 10
+    /// Schema ghi cho lô quét mới. Giữ nguyên 9: manifest của lô quét không đổi một byte nào so với bản trước, và bản
+    /// cũ vẫn mở được lô quét tạo bằng bản này.
     public static let currentSchema = color5Schema
+    /// Schema cao nhất bản này đọc được (chốt ở `BatchStore`).
+    public static let readableSchema = landFormSchema
 
     public var schemaVersion: Int
     public let id: UUID
     public var name: String
+    /// Loại lô. Nil là lô quét GCN như trước nay; `landForm` là lô Đơn đăng ký đất đai, tách hẳn khỏi lô quét: danh sách
+    /// riêng, xuất riêng. Ghi trong manifest để lõi biết cách đặt tên và xuất mà không phụ thuộc giao diện.
+    public var kind: BatchKind?
     public let createdAt: Date
     public var updatedAt: Date
     public var exportedAt: Date?
@@ -164,10 +195,11 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public var uploadedLayout: Int?
     public var cases: [CaseRecord]
 
-    public init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
-        schemaVersion = Self.currentSchema
+    public init(id: UUID = UUID(), name: String, createdAt: Date = Date(), kind: BatchKind? = nil) {
+        schemaVersion = kind == nil ? Self.currentSchema : Self.landFormSchema
         self.id = id
         self.name = name
+        self.kind = kind
         self.createdAt = createdAt
         updatedAt = createdAt
         exportedAt = nil
@@ -187,7 +219,10 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         return count
     }
 
+    public var isLandForm: Bool { kind == .landForm }
+
     var requiredSchema: Int {
+        if kind != nil || cases.contains(where: { $0.form != nil }) { return Self.landFormSchema }
         let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
         if pages.contains(where: { $0.enhancement == .color5 }) { return Self.color5Schema }
         if pages.contains(where: { $0.enhancement == .color4 }) { return Self.color4Schema }
@@ -201,7 +236,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, id, name, createdAt, updatedAt, exportedAt, driveUploadedAt
+        case schemaVersion, id, name, kind, createdAt, updatedAt, exportedAt, driveUploadedAt
         case revision, exportedRevision, exportedLayout, uploadedRevision, uploadedLayout, cases
     }
 
@@ -211,6 +246,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         id = try c.decode(UUID.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
+        kind = try c.decodeIfPresent(BatchKind.self, forKey: .kind)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         updatedAt = try c.decode(Date.self, forKey: .updatedAt)
         exportedAt = try c.decodeIfPresent(Date.self, forKey: .exportedAt)
