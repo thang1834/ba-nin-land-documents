@@ -217,6 +217,36 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     assert a.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'riêng'}, headers=H).status_code == 200
 
 
+def test_sai_pin_tong_moi_ip_tu_doi_pin_phien(may_chu):
+    """PIN 4 số: sai tổng cộng SAI_TONG_DOI_PIN lần từ nhiều IP (mỗi IP dưới mức chặn 12) → máy chủ tự đổi PIN phiên, bỏ PIN một lần;
+    máy đã ghép giữ nguyên, PIN cũ hết tác dụng, PIN mới ghép được; sức khỏe công khai vẫn không lộ PIN."""
+    from may_chu import thiet_bi
+    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    p = qt.post('/quan-tri/phien', headers=H).json()
+    a = TestClient(may_chu, client=('192.168.1.11', 2))
+    assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'A'}, headers=H).status_code == 200
+    pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    sai = '0000' if p['pin'] != '0000' and pin1 != '0000' else '1111'
+    if sai in (p['pin'], pin1):
+        sai = '2222'
+
+    def thu(i):
+        c = TestClient(may_chu, client=(f'10.0.{i // 10}.{i % 10 + 1}', 100 + i))            # mỗi IP chỉ sai một lần
+        return c.post('/api/ghep-noi', json={'pin': sai, 'ten': 'x'}, headers=H).status_code
+    for i in range(thiet_bi.SAI_TONG_DOI_PIN - 1):
+        assert thu(i) == 401
+    assert qt.get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']                  # chưa đủ: giữ PIN
+    assert thu(thiet_bi.SAI_TONG_DOI_PIN) == 401
+    moi = qt.get('/quan-tri/phien', headers=H).json()
+    assert moi['mo'] and moi['pin'] != p['pin'] and len(moi['pin']) == 4 and moi['doi_pin_luc']
+    assert 'pin' not in TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    assert a.get('/api/toi').status_code == 200                                            # máy đã ghép giữ nguyên
+    b = TestClient(may_chu, client=('192.168.1.12', 3))
+    assert b.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'B'}, headers=H).status_code == 401   # PIN cũ hết tác dụng
+    assert b.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'B'}, headers=H).status_code == 401      # PIN một lần bị bỏ
+    assert b.post('/api/ghep-noi', json={'pin': moi['pin'], 'ten': 'B'}, headers=H).status_code == 200
+
+
 def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys):
     """Lỗi 10/11/2026: --dia-ban gọi config.dat_dia_ban thiếu root → gốc data/ về thư mục dự án, bỏ qua GTDD_DATA_ROOT (máy chủ ghi
     vào data/ thật thay vì cây đang dùng)."""
