@@ -20,7 +20,7 @@ extension CaseRecord {
 
     /// Tên file khi xuất; nil khi hồ sơ chưa có tên (chưa có seri, hay đơn chưa đủ mã).
     func exportFileName(_ kind: DocumentKind) -> String? {
-        if let form { return form.code.map { "\($0) - \(kind.rawValue).pdf" } }
+        if let form { return form.code.map { LandFormCase.fileName(code: $0, kind: kind) } }
         return serial.map { Naming.fileName(serial: $0, kind: kind) }
     }
 
@@ -49,17 +49,11 @@ extension LandFormRecord {
         if tidyHamlet.isEmpty { parts.append("thôn") }
         return parts
     }
-
-    /// Chưa gõ gì đáng kể: không tên, không số giấy tờ, không thửa nào.
-    var isBlank: Bool {
-        LandForm.tidy(form.fullName).isEmpty && LandForm.tidy(form.idNumber).isEmpty && form.parcel.isBlank
-            && form.filledParcels.isEmpty
-    }
 }
 
 extension Batch {
-    /// Số đơn chưa đủ mã hay chưa chọn thôn trong một lô đơn.
-    var unreadyFormCount: Int { cases.filter { $0.form?.isReady == false }.count }
+    /// Số đơn chưa đủ mã hay chưa chọn thôn trong một lô đơn. Đơn mới mở ra chưa gõ gì không tính: xuất lô bỏ qua nó.
+    var unreadyFormCount: Int { cases.filter { !$0.isBlankForm && $0.form?.isReady == false }.count }
 }
 
 extension AppModel {

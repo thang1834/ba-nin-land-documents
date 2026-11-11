@@ -1066,7 +1066,15 @@ final class AppModel: ObservableObject {
     /// Trang chụp trên điện thoại gọi ô GCN là "Đơn" khi ảnh đang vào lô đơn. Gọi lúc mở cổng và mỗi lần đổi khu, vì cổng
     /// đang mở gửi ảnh vào lô đang chọn của khu đang làm.
     private func syncPhoneLinkTitle() {
-        // TODO(core): phoneLink?.gcnTitle = DocumentKind.gcn.title(form: mode == .landForm)
+        guard let hub = phoneLink else { return }
+        let wanted = mode == .landForm ? PhoneLinkBoard.formTitle : DocumentKind.gcn.rawValue
+        guard hub.gcnTitle != wanted else { return }
+        hub.gcnTitle = wanted
+        // Trang đã mở trên điện thoại giữ nhãn nút lúc tải: máy đang nối phải tải lại mới thấy tên mới.
+        if !hub.board.lanes.isEmpty {
+            say("Đã đổi khu trong lúc iPhone đang nối qua mã QR. Trên iPhone, tải lại trang (hoặc quét lại mã) để nút chụp gọi đúng tên \(wanted).",
+                tone: .info)
+        }
     }
 
     /// Người ở Mac đang gõ một đơn khác: trang từ điện thoại vẫn lưu đúng chỗ, nhưng không kéo màn hình khỏi đơn đang gõ.
@@ -1702,7 +1710,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Thư mục con của thư mục xuất dành cho lô đơn, để bản xuất của đơn không chạm bản xuất của lô quét.
-    static let formExportFolderName = "Đơn đăng ký"
+    static let formExportFolderName = LandFormExport.folderName
     var formExportFolder: URL { exportFolder.appendingPathComponent(Self.formExportFolderName) }
 
     /// Nơi xuất của một lô, theo loại lô chứ không theo khu đang làm.
@@ -1873,10 +1881,13 @@ final class AppModel: ObservableObject {
     func showUnreadableExport(_ batch: Batch, filename: String, number: Int, title: String? = nil) {
         let error = SmartDocError.unreadableExportPage(filename, number)
         var item = AppAlert(title: title ?? "Chưa xuất được lô \(batch.name)", message: error.localizedDescription)
-        // Lô đơn xuất theo cây `<thôn>/<mã>/`: lõi có thể báo cả đường dẫn con, nên chỉ so tên file.
+        // Lô đơn xuất theo cây `<thôn>/<mã>/`: chỉ so tên file, và để lõi tìm hồ sơ (không phân biệt hoa thường như ổ đĩa).
         let name = batch.isLandForm ? (filename as NSString).lastPathComponent : filename
-        for record in batch.cases {
-            for kind in DocumentKind.allCases where record.exportFileName(kind) == name {
+        let formCase = batch.isLandForm ? LandFormExport.caseID(forFile: name, in: batch) : nil
+        func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
+        let isFile: (String?) -> Bool = batch.isLandForm ? { $0.map(fold) == fold(name) } : { $0 == name }
+        for record in batch.cases where !batch.isLandForm || record.id == formCase {
+            for kind in DocumentKind.allCases where isFile(record.exportFileName(kind)) {
                 let pages = record.pages(kind)
                 guard number > 0, number <= pages.count else { continue }
                 item.exportCase = (batch.id, record.id)

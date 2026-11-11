@@ -400,7 +400,11 @@ private final class LandHiddenWindow: NSWindow {
         var wrong = form(name: "Lê Văn Mẫu")
         wrong.locality?.communeCode = "12"
         #expect(wrong.missingParts == ["mã xã đủ 5 chữ số, số tờ và số thửa là số"])
-        #expect(model.batches.first { $0.id == land }?.unreadyFormCount == 1)
+        // Đơn vừa mở chưa gõ gì không bị đếm là thiếu: xuất lô bỏ qua nó.
+        let blank = try await addForm(LandFormRecord(), to: land, in: model)
+        let blankRecord = try record(model, land, blank)
+        #expect(blankRecord.isBlankForm && !readyRecord.isBlankForm && !draftRecord.isBlankForm)
+        #expect(model.batches.first { $0.id == land }?.unreadyFormCount == 1, "Chỉ đơn đang gõ dở mới tính là chưa đủ")
 
         // Chọn nhiều dòng: đếm tờ đơn, không gọi là GCN.
         model.selection = .batch(land)
@@ -639,6 +643,29 @@ private final class LandHiddenWindow: NSWindow {
         try await Task.sleep(for: .milliseconds(300))
         let stored = try await model.store.batch(land)
         #expect(!stored.isUploaded && stored.uploadedRevision == nil, "Lô đơn không bao giờ được đánh dấu đã tải")
+        model.setMode(.scan)
+    }
+
+    // MARK: Điện thoại qua mã QR
+
+    @MainActor @Test func thePhonePageCallsTheGCNSlotDonWhileTheFormAreaIsOpen() async throws {
+        let (model, _) = try await prepare()
+        _ = try await enterForms(model)
+        await model.startPhoneLink()
+        let hub = try #require(model.phoneLink)
+        defer { model.stopPhoneLink() }
+        #expect(hub.gcnTitle == PhoneLinkBoard.formTitle, "Mở cổng ở khu Đăng ký: nút chụp trên điện thoại phải là Đơn")
+        // Chưa máy nào nối thì đổi khu chỉ đổi nhãn, không nhắc gì.
+        model.notice = nil
+        model.setMode(.scan)
+        #expect(hub.gcnTitle == DocumentKind.gcn.rawValue)
+        #expect(model.notice == nil)
+        // Có máy đang nối: trang của nó giữ nhãn cũ tới khi tải lại, nên phải nói ra.
+        let joined = await hub.handle(HTTPRequest(method: "POST", path: "/join", query: ["t": hub.token, "name": "Máy mẫu"]))
+        #expect(joined.status == 200)
+        _ = try await enterForms(model)
+        #expect(hub.gcnTitle == PhoneLinkBoard.formTitle)
+        #expect(model.notice?.contains("tải lại trang") == true, "Lời nhắc: \(model.notice ?? "")")
         model.setMode(.scan)
     }
 
