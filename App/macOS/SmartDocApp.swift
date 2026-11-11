@@ -1,7 +1,24 @@
 import SmartDocCore
 import SwiftUI
 
+/// Cùng một file chạy được hai kiểu: app như thường lệ, hoặc tiến trình phụ chỉ đọc số seri của một bìa rồi thoát.
+/// Tiến trình phụ thoát trước khi SwiftUI khởi động, nên không có cửa sổ, không có biểu tượng trên Dock.
 @main
+enum Launcher {
+    @MainActor static func main() {
+        SerialHelper.runIfRequested()
+        if let executable = Bundle.main.executableURL {
+            // Tiến trình phụ có bộ nhớ đệm mô hình riêng cạnh dữ liệu app: hỏng thì xóa được và biên dịch lại, điều
+            // không làm được với đệm mà app đang dùng. (Nó vẫn bị macOS dọn khi ổ đĩa đầy như mọi đệm khác.)
+            let home = AppModel.supportRoot.appendingPathComponent("OCRHelper")
+            SerialRescue.run = { file, rotation in
+                SerialHelper.readWithPrivateCache(executable: executable, file: file, rotation: rotation, home: home)
+            }
+        }
+        SmartDocApp.main()
+    }
+}
+
 struct SmartDocApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared

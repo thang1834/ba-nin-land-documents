@@ -69,10 +69,14 @@ public struct PhoneLane: Identifiable, Equatable, Sendable, Codable {
     public var page: PhonePageInfo? = nil
     /// Ảnh tiếp theo thay `page` thay vì thêm trang mới.
     public var retake = false
+    /// Đang bổ sung một hồ sơ đã có: ảnh tới chỉ vào hồ sơ ấy, không tự mở hồ sơ mới, cho tới khi bấm Xong.
+    public var pinned = false
+    /// Hồ sơ lúc ghim còn thiếu trang: bổ sung đủ là tự thôi ghim, kẻo quên bấm Xong thì GCN của người sau vào hồ sơ cũ.
+    public var pinnedUntilComplete = false
 
     public var snapshot: PhoneLaneSnapshot {
         PhoneLaneSnapshot(lane: id, name: name, gcn: gcnCount, gt: gtCount, cases: caseCount, serial: serial,
-                          message: message, busy: busy, page: page, retake: retake)
+                          message: message, busy: busy, page: page, retake: retake, pinned: pinned)
     }
 }
 
@@ -88,9 +92,11 @@ public struct PhoneLaneSnapshot: Codable, Equatable, Sendable {
     public var busy: Bool
     public var page: PhonePageInfo?
     public var retake: Bool
+    /// Máy đang bổ sung hồ sơ đã có; điện thoại đổi nút "Hồ sơ mới" thành "Xong bổ sung".
+    public var pinned: Bool
 
     public init(lane: String, name: String, gcn: Int, gt: Int, cases: Int, serial: String?, message: String, busy: Bool,
-                page: PhonePageInfo? = nil, retake: Bool = false) {
+                page: PhonePageInfo? = nil, retake: Bool = false, pinned: Bool = false) {
         self.lane = lane
         self.name = name
         self.gcn = gcn
@@ -101,6 +107,56 @@ public struct PhoneLaneSnapshot: Codable, Equatable, Sendable {
         self.busy = busy
         self.page = page
         self.retake = retake
+        self.pinned = pinned
+    }
+}
+
+/// Một hồ sơ của lô, đủ để người cầm điện thoại chọn đúng hồ sơ còn thiếu trang.
+public struct PhoneCaseInfo: Codable, Equatable, Sendable {
+    public var id: UUID
+    /// Seri khi hồ sơ đã có tên dùng được; đề xuất chưa chắc không gửi xuống, như `PhoneLaneSnapshot.serial`.
+    public var name: String?
+    public var gcn: Int
+    public var gt: Int
+    /// Còn thiếu gì, đọc được ngay trên nút; nil khi đủ GCN hai trang và GT chẵn mặt.
+    public var need: String?
+
+    public init(id: UUID, name: String?, gcn: Int, gt: Int, need: String?) {
+        self.id = id
+        self.name = name
+        self.gcn = gcn
+        self.gt = gt
+        self.need = need
+    }
+
+    /// Hồ sơ thường có GCN hai trang và GT chẵn mặt; thiếu gì thì nói đúng thứ ấy. nil khi đủ.
+    public static func need(gcn: Int, gt: Int) -> String? {
+        var needs: [String] = []
+        if gcn == 0 { needs.append("thiếu GCN") } else if gcn == 1 { needs.append("GCN mới 1 trang") }
+        if gt == 0 { needs.append("thiếu GT") } else if gt % 2 == 1 { needs.append("GT lẻ mặt") }
+        return needs.isEmpty ? nil : needs.joined(separator: " · ")
+    }
+
+    public static func make(_ record: CaseRecord) -> PhoneCaseInfo {
+        let gcn = record.gcnPages.count, gt = record.gtPages.count
+        let name = record.serialStatus.isNamed ? record.serial?.description : nil
+        return PhoneCaseInfo(id: record.id, name: name, gcn: gcn, gt: gt, need: need(gcn: gcn, gt: gt))
+    }
+
+    /// Hồ sơ còn thiếu đứng trước, trong mỗi nhóm thì mới nhất trước: thứ cần bổ sung thường vừa quét xong.
+    /// `cases` theo thứ tự của lô, cũ trước mới sau.
+    public static func list(_ cases: [CaseRecord]) -> [PhoneCaseInfo] {
+        let newestFirst = cases.reversed().map(make)
+        return newestFirst.filter { $0.need != nil } + newestFirst.filter { $0.need == nil }
+    }
+}
+
+/// Trả lời cho /cases.
+public struct PhoneCaseList: Codable, Equatable, Sendable {
+    public var cases: [PhoneCaseInfo]
+
+    public init(cases: [PhoneCaseInfo]) {
+        self.cases = cases
     }
 }
 
@@ -140,6 +196,11 @@ public struct PhoneLinkBoard: Equatable, Sendable {
         if lane.retake, let page = lane.page, let caseID = lane.caseID, let laneBatch = lane.batchID {
             return .recapture(batchID: laneBatch, caseID: caseID, kind: page.kind, pageID: page.id, expectedPage: nil)
         }
+        // Đang bổ sung: ảnh nào cũng vào hồ sơ đã ghim, theo lô của máy dù Mac đã sang lô khác, và không bao giờ
+        // tự mở hồ sơ mới dù hồ sơ ấy đã đủ GCN lẫn GT.
+        if lane.pinned, let caseID = lane.caseID, let laneBatch = lane.batchID {
+            return kind == .gcn ? .gcn(batchID: laneBatch, caseID: caseID) : .gt(batchID: laneBatch, caseID: caseID)
+        }
         guard let caseID = lane.caseID, lane.batchID == batchID else {
             return kind == .gcn ? .newCase(batchID: batchID) : .newCaseFromGT(batchID: batchID)
         }
@@ -162,7 +223,27 @@ public struct PhoneLinkBoard: Equatable, Sendable {
             lane.serial = nil
             lane.page = nil
             lane.retake = false
+            lane.pinned = false
+            lane.pinnedUntilComplete = false
             lane.message = Self.newCaseMessage
+        }
+    }
+
+    /// Ghim máy vào một hồ sơ đã có để bổ sung trang còn thiếu. Số trang lấy từ hồ sơ; không tính thêm hồ sơ cho máy.
+    /// Hồ sơ còn thiếu thì ghim tới khi đủ; hồ sơ đã đủ (thêm trang ngoài lệ) thì ghim tới khi bấm Xong.
+    public mutating func attach(_ id: String, batchID: UUID, caseID: UUID, gcnCount: Int, gtCount: Int, serial: String?) {
+        update(id) { lane in
+            lane.caseID = caseID
+            lane.batchID = batchID
+            lane.gcnCount = gcnCount
+            lane.gtCount = gtCount
+            lane.serial = serial
+            lane.page = nil
+            lane.retake = false
+            lane.busy = false
+            lane.pinned = true
+            lane.pinnedUntilComplete = PhoneCaseInfo.need(gcn: gcnCount, gt: gtCount) != nil
+            lane.message = "Bổ sung \(serial ?? "hồ sơ chưa có tên") · chụp GCN hoặc GT còn thiếu."
         }
     }
 
@@ -196,6 +277,12 @@ public struct PhoneLinkBoard: Equatable, Sendable {
             lane.retake = false
             lane.busy = false
             lane.message = "Đã bỏ trang \(page.number) của \(page.kind.rawValue)."
+            // Trang vừa bỏ là trang làm đủ hồ sơ đang bổ sung: hồ sơ lại thiếu, nên ảnh chụp bù vẫn phải vào đó
+            // chứ không mở hồ sơ mới.
+            if !lane.pinned, lane.pinnedUntilComplete, PhoneCaseInfo.need(gcn: lane.gcnCount, gt: lane.gtCount) != nil {
+                lane.pinned = true
+                lane.message += " Vẫn đang bổ sung \(lane.serial ?? "hồ sơ này")."
+            }
         }
     }
 
@@ -219,6 +306,23 @@ public struct PhoneLinkBoard: Equatable, Sendable {
             }
             lane.page = page
             lane.retake = false
+            if lane.pinned {
+                // Bổ sung: vẫn là hồ sơ đã ghim, không đếm thành hồ sơ mới của máy và không nhắc "người tiếp theo".
+                let kind = autoSorted ?? target.kind
+                switch kind {
+                case .gcn: lane.gcnCount = pageCount
+                case .gt: lane.gtCount = pageCount
+                }
+                if let serial { lane.serial = serial }
+                lane.busy = false
+                // Vừa đủ: thôi ghim nhưng vẫn ở hồ sơ ấy, để GCN kế tiếp mở hồ sơ mới như luồng thường.
+                // `pinnedUntilComplete` còn giữ: bỏ đúng trang vừa làm đủ thì hồ sơ lại thiếu và máy phải ghim lại.
+                let complete = lane.pinnedUntilComplete && PhoneCaseInfo.need(gcn: lane.gcnCount, gt: lane.gtCount) == nil
+                if complete { lane.pinned = false }
+                lane.message = Self.supplementFeedback(kind: kind, pageCount: pageCount, name: lane.serial,
+                                                       complete: complete, autoSorted: autoSorted)
+                return
+            }
             let isNew: Bool
             switch target {
             case .newCase, .newCaseFromGT: isNew = true
@@ -229,6 +333,7 @@ public struct PhoneLinkBoard: Equatable, Sendable {
                 lane.gcnCount = 0
                 lane.gtCount = 0
                 lane.serial = nil
+                lane.pinnedUntilComplete = false
             }
             lane.caseID = caseID
             lane.batchID = target.batchID
@@ -269,6 +374,17 @@ public struct PhoneLinkBoard: Equatable, Sendable {
         case (.gt, true): text = "Hồ sơ \(caseNumber) · đã nhận GT · chụp GCN để đặt tên."
         case (.gt, false): text = "Đã nhận GT mặt \(pageCount) · chụp mặt sau hoặc GCN của người tiếp theo."
         }
+        if let autoSorted { text += " Mac tự xếp vào \(autoSorted.rawValue)." }
+        return text
+    }
+
+    /// Lời báo sau mỗi trang bổ sung: nói rõ trang vào hồ sơ nào, vì đó không phải hồ sơ máy vừa chụp.
+    /// `complete` là trang này vừa làm hồ sơ đủ và máy đã thôi ghim.
+    public static func supplementFeedback(kind: DocumentKind, pageCount: Int, name: String?, complete: Bool,
+                                          autoSorted: DocumentKind?) -> String {
+        let added = kind == .gcn ? "Đã thêm GCN trang \(pageCount)" : "Đã thêm GT mặt \(pageCount)"
+        var text = "\(added) vào \(name ?? "hồ sơ này") · "
+        text += complete ? "hồ sơ đã đủ. Chụp GCN là sang hồ sơ mới." : "chụp tiếp, hoặc bấm Xong."
         if let autoSorted { text += " Mac tự xếp vào \(autoSorted.rawValue)." }
         return text
     }

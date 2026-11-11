@@ -648,6 +648,21 @@ public actor BatchStore {
         return batch
     }
 
+    /// Người dùng bảo đọc lại bìa đang có: hồ sơ chưa có tên trở về chờ đọc, lượt đọc dở nào còn chạy cũng bị bỏ.
+    /// Trả nil khi không có gì để đọc lại: chưa có bìa, đang đọc, hoặc tên đã chốt (tự đặt hay người dùng xác nhận).
+    public func requestReading(batchID: UUID, caseID: UUID) throws -> Batch? {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        let record = batch.cases[c]
+        guard !record.gcnPages.isEmpty, record.serialStatus == .missing || record.serialStatus == .suggested else { return nil }
+        batch.cases[c].serial = nil
+        batch.cases[c].suggestion = nil
+        batch.cases[c].serialStatus = .pending
+        batch.cases[c].serialVersion += 1
+        try commit(&batch)
+        return batch
+    }
+
     public func renameBatch(_ id: UUID, name: String) throws -> Batch {
         var batch = try load(id)
         batch.name = Naming.sanitizedBatchName(name)

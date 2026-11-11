@@ -117,6 +117,16 @@ Từ 1.0.59, trang trên điện thoại xử lý các ca lỗi rõ hơn:
 - Gửi nhiều ảnh từ Ảnh: cuối lượt trang nhắc những trang nên chụp lại.
 - Trình đọc màn hình đọc được trạng thái; màu nút ở nền tối đủ tương phản; iPhone màn hình nhỏ không phải cuộn mới thấy nút chụp.
 
+### Chụp bổ sung vào hồ sơ đã có
+
+Từ 1.0.67, hồ sơ cũ còn thiếu một mặt GCN hay thiếu GT thì chụp bổ sung bằng chính điện thoại đang nối, không phải qua file:
+
+- **Trên điện thoại:** bấm **Bổ sung hồ sơ cũ**. Trang liệt kê các hồ sơ của lô đang làm, hồ sơ còn thiếu đứng trên cùng kèm nhãn cam nói thiếu gì ("thiếu GT", "GCN mới 1 trang", "GT lẻ mặt"). Chạm vào hồ sơ cần bổ sung rồi chụp GCN hay GT như thường: trang vào cuối phần GCN hay GT của hồ sơ đó.
+- **Trên Mac:** chọn hồ sơ trong danh sách, bấm nút biểu tượng **iPhone có mũi tên** cạnh nút Thêm từ file. Ảnh sắp chụp của điện thoại đó vào hồ sơ đang xem. Nhiều điện thoại đang nối thì nút mở danh sách để chọn máy. Nút chỉ hiện khi đang nhận qua mã QR và có máy đang nối.
+- Khi hồ sơ đã đủ (GCN từ 2 trang, GT số mặt chẵn), điện thoại tự rời chế độ bổ sung: ảnh GCN tiếp theo mở hồ sơ mới như thường lệ. Hồ sơ vốn đã đủ mà bạn vẫn muốn thêm trang thì điện thoại ở lại hồ sơ đó cho tới khi bấm **Xong bổ sung** trên điện thoại, hoặc bấm lại nút trên Mac.
+- Trang bổ sung nằm sau các trang đã có. Nếu trang vừa thêm mới là mặt ngoài GCN, mở trang đó rồi bấm nút **Đưa lên trang 1** (mũi tên lên chạm vạch, dưới trang): app đọc số seri từ trang 1 mới, trừ khi tên đã được bạn xác nhận.
+- Hồ sơ đang dùng lại GT của hồ sơ khác thì không nhận thêm ảnh GT; xóa GT dùng lại trước nếu muốn chụp GT riêng.
+
 ## Thanh công cụ trang
 
 Dưới trang đang xem là các nút chỉ biểu tượng, mỗi nút một việc (từ 1.0.51 không còn nút kéo xuống), rê chuột để xem tên và phím tắt; gom theo việc: **Xoay · Cắt lại · Quét lại trang**, **Làm rõ · Trắng nền · Xem bản gốc** (công tắc, bật thì sáng màu nhấn; Xem bản gốc là bản trước khi làm rõ lẫn trước khi căn mép), **Chuyển sang GT/GCN · Giữ khổ trang gốc** (công tắc, chỉ hiện với PDF GCN từ iPhone), **Xóa trang · Bỏ GT · Xóa hồ sơ** (từ 1.0.53 Xóa hồ sơ nằm trong nhóm xóa, theo phạm vi tăng dần; hồ sơ rỗng vẫn xóa được); bên phải chỉ còn nút lật trang và số trang. Các lệnh xóa đều hỏi lại; nhấn **Enter** để xác nhận, **Esc** để hủy. Mọi lệnh này cũng nằm ở menu **Trang** trên thanh menu kèm phím tắt (⌘R xoay, ⇧⌘R quét lại, ⌘E làm rõ, ⇧⌘E trắng nền, ⇧⌘B xem bản gốc, ⇧⌘M chuyển), cùng các lệnh cho cả tài liệu không chiếm chỗ trên hàng nút: **Làm rõ tất cả trang**, **Tắt làm rõ tất cả trang**, **Trắng nền tất cả trang**, **Chuyển tất cả sang GT/GCN**, **Đổi chỗ GCN và GT**, và cách quét lại còn lại (camera trên bàn hay iPhone).

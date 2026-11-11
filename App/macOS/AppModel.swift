@@ -216,6 +216,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var desk: DeskSession?
     /// Nhận ảnh từ nhiều iPhone qua Wi-Fi nội bộ; nil khi chưa bật.
     @Published private(set) var phoneLink: PhoneLinkHub?
+    /// Hồ sơ mà lượt đọc gần nhất hỏng vì bộ đọc chữ của macOS, không phải vì bìa: lời nhắc phải nói đúng lý do.
+    /// Chỉ trong bộ nhớ; mở lại app là hết, vì lúc đó bộ đọc chữ cũng đã chạy lại.
+    @Published private(set) var engineFailedCases: Set<UUID> = []
+    /// Lần gần nhất nhắc khởi động lại vì bộ đọc chữ trong app hỏng, để không nhắc ở mọi hồ sơ.
+    private var engineNoticeAt: Date?
     /// Trang của đợt chụp đang xem lớn, phủ lên cả cửa sổ để bấm ra ngoài là đóng (sheet không cho vậy).
     @Published var deskPreview: UUID?
     /// Trang của đợt chụp đang cắt lại. Ở model để cả bảng hồ sơ lẫn bản xem lớn mở cùng một bảng cắt.
@@ -898,7 +903,9 @@ final class AppModel: ObservableObject {
                 batch: { [unowned self] in updateInProgress ? nil : await ensureBatch()?.id },
                 lookup: { [unowned self] batchID, caseID in
                     batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
-                }))
+                },
+                cases: { [unowned self] batchID in batches.first { $0.id == batchID }?.cases ?? [] },
+                focus: { [unowned self] batchID, caseID, lane in showPhoneSupplement(batchID: batchID, caseID: caseID, lane: lane) }))
             hub.autoSort = UserDefaults.standard.object(forKey: "deskAutoSort") as? Bool ?? true
             phoneLink = hub
         } catch { show(error) }
@@ -907,6 +914,29 @@ final class AppModel: ObservableObject {
     func stopPhoneLink() {
         phoneLink?.stop()
         phoneLink = nil
+    }
+
+    /// Một iPhone vừa chuyển sang bổ sung hồ sơ có sẵn (chọn trên điện thoại hay bấm trên Mac): mở đúng hồ sơ ấy để
+    /// người ở Mac thấy trang về, nếu họ đang xem lô đó và không bận việc khác.
+    private func showPhoneSupplement(batchID: UUID, caseID: UUID, lane: PhoneLane) {
+        let record = batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
+        if case .batch(batchID) = selection, step == .idle, desk == nil { selectedCase = caseID }
+        say("\(lane.name) chụp bổ sung vào \(record?.serial?.description ?? "hồ sơ chưa có tên").", tone: .info)
+    }
+
+    /// Ảnh sắp chụp của iPhone này vào hồ sơ đang xem, để bổ sung mặt GCN hay GT còn thiếu; tắt là máy ấy sang hồ sơ mới.
+    func setPhoneSupplement(_ on: Bool, lane: PhoneLane, batchID: UUID, record: CaseRecord) {
+        guard let hub = phoneLink else { return }
+        guard on else {
+            hub.release(lane: lane.id)
+            say("\(lane.name) thôi bổ sung. Ảnh sau vào hồ sơ mới.", tone: .info)
+            return
+        }
+        Task {
+            if await !hub.attach(lane: lane.id, batchID: batchID, caseID: record.id) {
+                say("Chưa chuyển được \(lane.name) sang hồ sơ này.", tone: .info)
+            }
+        }
     }
 
     /// Đi cùng hàng đợi lưu của mọi bản quét. Chỉ theo trang mới khi người ở Mac đang xem đúng lô và không bận việc khác.
@@ -1173,9 +1203,15 @@ final class AppModel: ObservableObject {
             if let cover = record.gcnPages.first { files = [await store.pageURL(batchID: batchID, page: cover)] }
             else { files = [] }
             let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
-            let reading: SerialReading = await withCheckedContinuation { continuation in
-                ocrQueue.addOperation { continuation.resume(returning: SerialReader().read(files: files, rotation: rotation)) }
+            // Bộ đọc chữ của macOS có lúc hỏng hẳn trong app đang chạy; khi đó đọc lại bìa bằng một tiến trình mới.
+            let rescue = SerialRescue.run
+            let outcome: SerialHelper.Outcome = await withCheckedContinuation { continuation in
+                ocrQueue.addOperation {
+                    continuation.resume(returning: SerialHelper.read(files: files, rotation: rotation, rescue: rescue))
+                }
             }
+            let reading = outcome.reading
+            noteEngine(outcome, caseID: caseID)
             do {
                 guard let updated = try await store.applyReading(batchID: batchID, caseID: caseID, gcnVersion: gcnVersion,
                                                                  serialVersion: serialVersion, status: reading.status,
@@ -1184,6 +1220,40 @@ final class AppModel: ObservableObject {
                 if let saved = updated.cases.first(where: { $0.id == caseID }), saved.serialStatus == .auto, let serial = saved.serial {
                     say("Đã tự đặt tên \(serial.description).")
                 }
+            } catch { show(error) }
+        }
+    }
+
+    /// Ghi lại hồ sơ nào chưa có tên vì bộ đọc chữ hỏng, và nhắc khởi động lại: tự xoay và cắt theo chữ cũng dùng bộ đọc ấy.
+    private func noteEngine(_ outcome: SerialHelper.Outcome, caseID: UUID) {
+        if outcome.reading.engineFailed { engineFailedCases.insert(caseID) } else { engineFailedCases.remove(caseID) }
+        guard outcome.localEngineFailed else { return }
+        if let last = engineNoticeAt, Date().timeIntervalSince(last) < 600 { return }
+        engineNoticeAt = Date()
+        // Ổ đĩa gần đầy là lý do đã đo được: macOS dọn bộ nhớ đệm và xóa luôn mô hình đọc chữ. Nói thẳng việc cần làm.
+        let free = LowDisk.freeBytes()
+        if let free, LowDisk.isLow(free) {
+            let left = LowDisk.describe(free)
+            say(outcome.reading.engineFailed
+                ? "Ổ đĩa gần đầy (còn \(left)) nên bộ đọc chữ của macOS ngừng chạy. Dọn bớt ổ đĩa, khởi động lại app rồi bấm Đọc lại."
+                : "Ổ đĩa gần đầy (còn \(left)) nên macOS xóa bộ nhớ đệm của bộ đọc chữ. Tên vẫn đọc được; dọn bớt ổ đĩa rồi khởi động lại app.",
+                tone: .info)
+            return
+        }
+        say(outcome.reading.engineFailed
+            ? "Bộ đọc chữ của macOS đang lỗi nên chưa đọc được số seri. Khởi động lại app rồi bấm Đọc lại."
+            : "Bộ đọc chữ của macOS trong app đang lỗi. Tên vẫn đọc được; khởi động lại app để tự xoay trang chạy lại.",
+            tone: .info)
+    }
+
+    /// Đọc lại số seri từ bìa đang có, ví dụ sau lúc bộ đọc chữ lỗi. Tên đã chốt thì không đụng tới.
+    func rereadSerial(_ record: CaseRecord) {
+        guard let batch = currentBatch else { return }
+        Task {
+            do {
+                guard let updated = try await store.requestReading(batchID: batch.id, caseID: record.id) else { return }
+                replace(updated)
+                startReading(batchID: batch.id, caseID: record.id)
             } catch { show(error) }
         }
     }
