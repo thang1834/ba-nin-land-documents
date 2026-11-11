@@ -85,6 +85,8 @@ def chup(goc=None):
 
 def _xoa_cache_trang():
     """Xóa cache bytecode trang của Streamlit (ScriptCache dùng chung mọi phiên) để lượt sau biên dịch lại app.py / views/*.py."""
+    if 'streamlit' not in sys.modules:     # máy chủ FastAPI: không kéo Streamlit vào tiến trình
+        return
     try:
         from streamlit.runtime import get_instance
         get_instance()._script_cache.clear()
@@ -104,7 +106,7 @@ def kiem_tra(goc=None):
         return []
     go_het(goc)
     _xoa_cache_trang()
-    return [_tuong_doi(f) for f in doi]
+    return [tuong_doi(f) for f in doi]
 
 
 def go_het(goc=None):
@@ -115,7 +117,7 @@ def go_het(goc=None):
             sys.modules.pop(ten, None)
 
 
-def _tuong_doi(f):
+def tuong_doi(f):
     try:
         return str(Path(f).resolve().relative_to(UI.parent)).replace('\\', '/')
     except ValueError:
