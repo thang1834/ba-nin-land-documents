@@ -61,6 +61,25 @@ def test_to_ban_do_cua_thon(dia_ban_tam):
         config.luu_thon(['An Đức'], to_ban_do={'An Đức': 'x-y'})
 
 
+def test_thon_cu_gop_vao_thon(dia_ban_tam):
+    """11/11/2026: thon.json "thon_cu" {thôn: {thôn cũ: [tờ trước quy đổi]}} — doc_thon_cu chỉ trả thôn có trong danh sách (khớp theo
+    chuan_tdp), thôn cũ không khai tờ → []; luu_thon giữ "thon_cu" của thôn còn lại dù có truyền to_ban_do hay không."""
+    assert config.doc_thon_cu() == {}
+    config.THON_PATH.write_text(json.dumps({'thon': ['An Đức', 'Vũ Xá'], 'thon_cu': {
+        'an đức': {'Triệu': ['026', 27, '27'], ' Bưởi ': ['17']}, 'Vũ Xá': {'Dăm': ['5'], 'Hoàng Lạt (một phần)': []}, 'Lạ': {'X': ['1']},
+        }}, ensure_ascii=False), encoding='utf-8')
+    cu = {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17']}, 'Vũ Xá': {'Dăm': ['5'], 'Hoàng Lạt (một phần)': []}}
+    assert config.doc_thon_cu() == cu
+    config.luu_thon(['An Đức', 'Vũ Xá', 'Chợ Sa'], to_ban_do={'An Đức': '193'})
+    assert config.doc_thon_cu() == cu and config.doc_to_thon() == {'An Đức': ['193']}
+    config.luu_thon(['Chợ Sa', 'An Đức'])                                           # bỏ Vũ Xá: thôn cũ của Vũ Xá bỏ theo
+    assert config.doc_thon_cu() == {'An Đức': cu['An Đức']} and config.doc_to_thon() == {'An Đức': ['193']}
+    config.luu_thon(['Chợ Sa'])
+    assert 'thon_cu' not in json.loads(config.THON_PATH.read_text(encoding='utf-8'))
+    config.THON_PATH.write_text(json.dumps({'thon': ['A'], 'thon_cu': ['sai']}), encoding='utf-8')
+    assert config.doc_thon_cu() == {}
+
+
 def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
     td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
     td['PHAN_LOAI'].mkdir(parents=True)
