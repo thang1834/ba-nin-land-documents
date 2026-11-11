@@ -1,6 +1,6 @@
 # Tiếp nhận hồ sơ từ điện thoại — kế hoạch cải tiến giai đoạn 2 (09/11/2026; đợt A đã làm tối 09/11, còn lại chưa làm)
 
-Đối chiếu máy chủ tiếp nhận hiện có (`scripts/may_chu/`, trang điện thoại `data/templates/may_chu/`, trang Streamlit *Tiếp nhận hồ sơ*) với
+Đối chiếu máy chủ tiếp nhận hiện có (`scripts/may_chu/`, trang điện thoại `data/templates/may_chu/`, trang *Tiếp nhận hồ sơ*) với
 SmartDoc Scanner (app macOS, Swift; iPhone làm camera, tự đặt tên theo số sê-ri GCN; `Downloads\smartdoc-scanner-main`, chỉ đọc mã, không chạy).
 Mỗi mục ghi: smartdoc làm gì → ta đang có gì → việc đề xuất, nơi sửa, ước lượng (ngày công). Thứ tự ưu tiên theo giá trị / rủi ro cho người
 vận hành thực tế (chụp hàng trăm hồ sơ một buổi, một người kiểm mã trên máy).

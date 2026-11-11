@@ -231,15 +231,6 @@ def test_kiem_khoi_dong(tmp_path):
     assert not K.kiem_bien_moi_truong({'GTDD_DATA_ROOT': 'x'})
     assert not K.kiem_mot_tien_trinh()
     assert K.kiem_web(tmp_path)
-    # Streamlit đang chạy: chỉ chặn khi data/ là data/ thật của một bản mã (thư mục có ui/ + scripts/config.py — dựng giả: bản đóng gói
-    # không còn scripts/config.py nguồn)
-    ma = tmp_path / 'ban_ma'
-    (ma / 'ui').mkdir(parents=True)
-    (ma / 'scripts').mkdir()
-    (ma / 'scripts' / 'config.py').write_text('', encoding='utf-8')
-    assert K.kiem_streamlit(ma, la_streamlit=lambda c: c == 8501)
-    assert not K.kiem_streamlit(tmp_path, la_streamlit=lambda c: True)
-    assert not K.kiem_streamlit(ma, la_streamlit=lambda c: False)
     a, b = K.KhoaMotBan(tmp_path), K.KhoaMotBan(tmp_path)
     assert a.giu() == [] and b.giu() and 'máy chủ giao diện khác' in b.giu()[0]
     a.nha()

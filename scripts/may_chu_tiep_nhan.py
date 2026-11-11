@@ -3,7 +3,7 @@ Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts
 
 Chạy:  python -X utf8 scripts/may_chu_tiep_nhan.py [--cong 8510] [--dia-chi 0.0.0.0] [--ip <IP máy>] [--dia-ban TINH/PHUONG]
                                                    [--khong-goi-y-ma] [--in-qr]
-chay_giao_dien.bat tự khởi động script này cùng Streamlit (nhật ký data/_he_thong/log_giao_dien/tiep_nhan.log). Mở cổng trong
+chay_giao_dien.bat tự khởi động script này cùng máy chủ giao diện (nhật ký data/_he_thong/log_giao_dien/tiep_nhan.log). Mở cổng trong
 tường lửa Windows một lần: mo_cong_tiep_nhan.ps1 (chỉ dải LAN).
 
 Điện thoại mở http://<IP máy>:8510 (mã QR + PIN ở trang Tiếp nhận của giao diện), chụp GCN/GT; hồ sơ vào vùng chờ

@@ -57,10 +57,10 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
 | 3 | D1 Sửa `.py` → F5 (vỏ ASGI `ui/api/vo_nap_lai.py`) | `claude/gd-d1-nap-lai` | đã gộp (PR #152) |
 | 3 | D2 `chay_giao_dien.bat` / `.command` / `launch.json` chạy máy chủ FastAPI ở 8501 | `claude/gd-d2-khoi-dong` | đã gộp (PR #153) |
-| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` (chặn hai chiều, cả bản để quay lại) | `claude/streamlit-chan-khi-may-chu-moi` → `main` | đã gộp vào `main` (PR #155) |
+| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` | `claude/streamlit-chan-khi-may-chu-moi` → `main` | đã gộp (PR #155), rồi bỏ cùng Streamlit (11/11/2026) |
 | 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, 55 test API thay test AppTest, tài liệu | `claude/gd-d3-go-streamlit` | đã gộp (PR #162; ba gói Nuitka qua kiểm trong gói) |
 | 3 | Port PR #158 (CCCD + chữ ký từ điện thoại) sang trang Nhập đơn mới; lý do tạm ngừng ghép PIN (#160, #164) | `claude/gd-nhap-don-158` | đã gộp (PR #161, #163) |
-| 3 | PR cuối `claude/giao-dien-moi` → `main` | — | sắp mở; gộp chờ người dùng, đặt mốc `truoc-giao-dien-moi` ngay trước khi gộp |
+| 3 | PR cuối `claude/giao-dien-moi` → `main` | — | đã gộp (PR #166, `b46685b`, 11/11/2026); máy chính đã chuyển sang giao diện mới cùng ngày |
 | 3 | Đo hiệu năng, so file kết quả hai giao diện | — | xong (mục "Kết quả đợt 3" dưới) |
 
 ## Kết quả đợt 3 (11/11/2026)
@@ -87,14 +87,8 @@ Trên hai bản sao giống nhau làm cùng ba thao tác bằng trình duyệt: 
 
 1. Máy chạy mã nguồn: tắt giao diện Streamlit đang chạy (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → Thoát), `git pull` trên `main`, `pip install -r requirements.txt` (thêm khai báo `uvicorn`, `python-multipart`; Streamlit không còn cần — gỡ hay để đều được), rồi mở lại `chay_giao_dien.bat`. Shortcut Khởi động cùng Windows giữ nguyên (vẫn gọi `chay_giao_dien.bat khay`). Địa chỉ vẫn `http://127.0.0.1:8501`, dữ liệu `data/` dùng nguyên.
 2. Máy cài từ gói: dựng lại ba gói bằng `dong_goi.py` từ `main` mới, giải nén đè (thư mục cũ `.streamlit\`, `ui\views\`, `ui\trang\` còn sót không ảnh hưởng).
-3. Máy chủ giao diện mới từ chối chạy nếu Streamlit bản cũ còn chạy ở 8501–8503 trên cùng `data/` (câu lỗi trong cửa sổ đen / `khay.log`).
+3. (Đã bỏ 11/11/2026 cùng Streamlit) Máy chủ giao diện từng từ chối chạy khi Streamlit bản cũ còn chạy ở 8501–8503 trên cùng `data/`.
 
-### Quay lại Streamlit nếu cần
+### Không giữ đường quay lại Streamlit
 
-Lúc gộp `claude/giao-dien-moi` vào `main` (bước người dùng duyệt), **trước khi gộp đặt tag `truoc-giao-dien-moi` trên commit `main` ngay trước lần gộp** — bản Streamlit cuối, đã có chốt của PR #155 (Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/`). Không đặt tag sớm hơn.
-
-Quay lại (người dùng nhờ quản trị / Claude làm): tắt giao diện mới, rồi một trong hai:
-- `git revert -m 1 <commit gộp>` trên `main` (giữ lịch sử, sau đó sửa tiếp được);
-- hoặc chạy bản ở tag: `git checkout truoc-giao-dien-moi` (hoặc worktree riêng của tag) rồi `pip install "streamlit>=1.52" folium streamlit-folium` và `chay_giao_dien.bat`.
-
-Định dạng `data/` không đổi giữa hai giao diện nên quay lại không phải chuyển dữ liệu. Không chạy hai giao diện cùng lúc trên một `data/`: máy chủ mới từ chối khi Streamlit chạy (`ui/api/khoi_dong.kiem_streamlit`), Streamlit ở tag từ chối khi máy chủ mới giữ khóa (`ui/core/khoa_giao_dien.py`, PR #155). Người vận hành: câu Hỏi đáp *Giao diện mới bị lỗi, muốn quay lại giao diện cũ (Streamlit) được không?*.
+Người dùng chốt 11/11/2026 sau khi chuyển: bỏ hẳn Streamlit, **không cần bản dự phòng** — mốc `truoc-giao-dien-moi` đã xóa, chốt "Streamlit cũ đang chạy" ở `chay_giao_dien.bat` / `ui/api/khoi_dong.py` và câu Hỏi đáp "quay lại giao diện cũ" đã gỡ, gói `streamlit` gỡ khỏi máy chính. Bản Streamlit cuối vẫn nằm trong lịch sử git (`main` ngay trước commit gộp `b46685b`) nếu sau này cần tra mã cũ.

@@ -379,7 +379,7 @@ def read_review(path, full=False):
     return out
 
 
-_KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: đọc-sửa-ghi lần lượt, không mất sửa
+_KHOA_GHI = threading.Lock()       # hai tab (hai yêu cầu song song trong cùng máy chủ giao diện) lưu cùng lúc: đọc-sửa-ghi lần lượt, không mất sửa
 
 
 class BangDaDoi(RuntimeError):

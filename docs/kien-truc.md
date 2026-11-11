@@ -141,8 +141,8 @@ ui/
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5 (api/vo_nap_lai.py gọi kiem_tra), không phải khởi động lại giao diện; BO_QUA = module giữ một bản suốt tiến trình
   api/                      # máy chủ giao diện FastAPI (11/2026 thay Streamlit; quy ước docs/chuyen-giao-dien/quy-uoc.md):
                             #   ung_dung.py (tao_ung_dung — root phải là config.DATA_ROOT, router tự phát hiện, phục vụ ui/web/dist), ranh_gioi.py (ASGI thuần: Host, X-GTDD / Origin,
-                            #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình, Streamlit
-                            #   cũ trên cùng data/, khóa một bản, đã dựng web), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
+                            #   giới hạn thân, no-store), loi.py ({loi, ma}; BatLoi bắt cả SystemExit), khoi_dong.py (kiểm trước khi chạy: biến môi trường, một tiến trình,
+                            #   khóa một bản, đã dựng web), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự, dòng log gắn mã hồ sơ, bước / đơn vị của việc),
                             #   kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py, nho_dem.py (DichVu.nho an toàn luồng: lay / dat / bo / lay_hoac_tao),
                             #   viec_noi_bo.py (LocalTaskService: việc nền trong tiến trình có Dừng), cau_tiep_nhan.py (TiepNhanBridge: gọi hộ máy chủ tiếp nhận, ghi thẳng chỉ khi nó tắt hẳn)

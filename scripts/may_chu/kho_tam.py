@@ -2,7 +2,7 @@
 trang, mã, sự kiện) + "GCN 1.jpg", "GT 1.jpg"… đã chuẩn hóa (tên theo quy ước ảnh của ocr/ingest), _thu_nho/ (ảnh nhỏ), _xoa/ (ảnh
 đã thay / xóa — không xóa byte). Thư mục ngày chính là sổ thu hồ sơ theo ngày: trang Tiếp nhận và báo cáo chỉ đếm ho_so.json.
 
-ho_so.json ghi qua file tạm + os.replace (người đọc luôn thấy bản cũ hoặc bản mới); một tiến trình máy chủ ghi, trang Streamlit ghi
+ho_so.json ghi qua file tạm + os.replace (người đọc luôn thấy bản cũ hoặc bản mới); một tiến trình máy chủ ghi, máy chủ giao diện ghi
 qua API cục bộ (khi máy chủ tắt thì gọi thẳng module này). Mỗi lần ghi tăng rev; hàm nhận rev thì từ chối rev cũ (RevCu).
 
 Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) | trung | loi_chuyen; huy (người chụp bỏ hồ sơ)."""

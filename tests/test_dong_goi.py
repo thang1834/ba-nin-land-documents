@@ -250,7 +250,7 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert '"$url/api/he-thong/suc-khoe"' in ps and ".Content -match 'gtdd-giao-dien'" in ps                # Dang-Song (02 D.60)
     assert f"$url = 'http://127.0.0.1:{config.GIAO_DIEN_CONG}'" in ps and t.count(str(config.GIAO_DIEN_CONG)) == 8
     assert 'NotifyIcon' in ps and '$env:GTDD_PY' in ps
-    assert 'function Streamlit-Cu' in ps and '"$url/_stcore/health"' in ps and 'if (Streamlit-Cu)' in ps     # bản Streamlit cũ chiếm cổng
+    assert 'Streamlit' not in ps and '_stcore' not in t                                                   # không còn chốt Streamlit cũ
     assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
     assert str(config.MAY_CHU_CONG) in t and f'http://127.0.0.1:{config.MAY_CHU_CONG}' in ps and '/api/suc-khoe' in ps
     assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
