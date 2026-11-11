@@ -312,6 +312,7 @@ struct GeneralSettingsView: View {
                         .help("Mở thư mục xuất trong Finder")
                 }
             }
+            MapFolderSetting()
             TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
                       prompt: Text("Đường dẫn tới latest.json"))
             LabeledContent("Phiên bản", value: updater.versionText)
