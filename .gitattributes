@@ -2,3 +2,5 @@
 * text=auto
 *.bat text eol=crlf
 *.command text eol=lf
+# Bản dựng giao diện mới (chỉ phiên điều phối commit): không diff, không gộp, không đổi xuống dòng — xung đột thì dựng lại
+ui/web/dist/** binary

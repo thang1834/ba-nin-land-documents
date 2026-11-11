@@ -156,22 +156,6 @@ def test_anh_trang_va_json_ho_so_doc_tu_kho(kg, tmp_path):
     assert ra_soat.trang_kho(k, 't/p', 'p1', 'KHONG', 'x.pdf', '') == ([], None)
 
 
-def test_trang_ra_soat_che_do_kho(kg, monkeypatch):
-    st_testing = pytest.importorskip('streamlit.testing.v1')
-    import streamlit as st
-    _bang(kg)
-    monkeypatch.setenv('KHO_BACKEND', 'drive')
-    monkeypatch.setattr(ra_soat, 'ket_noi_kho', lambda: kg.mo(viec='ra_soat'))
-    st.cache_resource.clear()
-    st.cache_data.clear()
-    at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '3_ra_soat_ocr.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert [s.value for s in at.selectbox][:2] == ['p1', at.selectbox[1].value] and 'ra_soat' in str(at.selectbox[1].value.duong_dan)
-    assert any(r.label == 'Trạng thái rà soát' for r in at.radio)
-    st.cache_resource.clear()
-
-
 def test_xoa_dong_tren_sheet_ghi_nhat_ky_va_kiem_lai(kg, monkeypatch):
     """Nút 🗑 trên kho (02/11/2026): Bang.xoa_dong xóa đúng dòng theo ID, nội dung dòng vào _NHAT_KY; dòng bị dời trong lúc xóa (người
     khác xóa / sắp xếp xen giữa) → thêm lại dòng lỡ xóa, KhoLoi, dòng cần xóa vẫn còn."""

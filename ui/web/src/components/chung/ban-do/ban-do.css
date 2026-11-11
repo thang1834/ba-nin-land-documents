@@ -1,0 +1,102 @@
+/* Bản đồ Leaflet của trang Bản đồ — chép từ template của BanDoTuongTac (ui/views/5_ban_do.py:63–154), thêm bố cục toàn màn hình của
+   trang (trước là CSS chèn vào <head> trang cha của iframe, V:640–656). Phần tử do Leaflet dựng nên không dùng CSS scoped. */
+.gtdd-ban-do .leaflet-bar {
+  background: rgba(255,255,255,.55) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,.65) !important; border-radius: 12px !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18) !important; overflow: hidden;
+}
+.gtdd-ban-do .leaflet-bar a { background: transparent !important; border-bottom: 1px solid rgba(0,0,0,.08) !important; color: #222 !important;
+  display: flex !important; align-items: center; justify-content: center; width: 30px; height: 30px; text-decoration: none !important; }
+.gtdd-ban-do .leaflet-bar a:last-child { border-bottom: none !important; }
+.gtdd-ban-do .leaflet-bar a:hover { background: rgba(255,255,255,.6) !important; }
+.gtdd-ban-do .leaflet-bar a.bat { background: rgba(26,115,232,.22) !important; }
+.gtdd-ban-do .leaflet-bar a svg { width: 18px; height: 18px; fill: none; stroke: #222; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gtdd-ban-do .bdk { background: none; font: 12px/1.35 "Segoe UI", sans-serif; color: #222; display: flex; flex-direction: column;
+  align-items: flex-end; gap: 8px; }
+.gtdd-ban-do .kinh { background: rgba(255,255,255,.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,.65); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+.gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: 10px; }
+.gtdd-ban-do .bdk .tim { position: relative; width: 270px; height: 38px; border-radius: 19px; }   /* đủ chữ đệm (T6-205) */
+.gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 38px 0 14px; border: none;
+  border-radius: 19px; background: transparent; font: 13px "Segoe UI", sans-serif; outline: none; color: #222; }
+.gtdd-ban-do .bdk .tim input::placeholder { color: #666; }
+.gtdd-ban-do .bdk .tim svg { position: absolute; right: 12px; top: 10px; pointer-events: none; }
+.gtdd-ban-do .bdk .nut-tron { width: 38px; height: 38px; border: none; cursor: pointer; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; padding: 0; flex: none; }
+.gtdd-ban-do .bdk .nut-tron:hover { background: rgba(255,255,255,.75); }
+.gtdd-ban-do .bdk .nut-tron.bat { background: rgba(26,115,232,.18); }
+.gtdd-ban-do .bdk svg { width: 18px; height: 18px; fill: none; stroke: #222; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gtdd-ban-do .bdk .bang { padding: 8px 12px 10px; width: 232px; display: none; }
+.gtdd-ban-do .bdk .bang.mo { display: block; }
+.gtdd-ban-do .bdk label { display: block; font-weight: 600; margin: 6px 0 2px; }
+.gtdd-ban-do .lbd, .gtdd-ban-do .lop { position: relative; }
+.gtdd-ban-do .lbd-hop, .gtdd-ban-do .lop-hop { display: none; position: absolute; left: 40px; top: 0; white-space: nowrap; padding: 8px; gap: 8px;
+  background: rgba(255,255,255,.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,.65); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  font: 12px/1.35 "Segoe UI", sans-serif; color: #222; }
+.gtdd-ban-do .lbd-hop.mo { display: flex; }
+.gtdd-ban-do .lop-hop.mo { display: block; }
+.gtdd-ban-do .lop-hop { padding: 8px 12px; min-width: 230px; }
+.gtdd-ban-do .lop-dong { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.gtdd-ban-do .lop-dong .mat { width: 26px; height: 26px; border: none; background: transparent; cursor: pointer; border-radius: 6px; padding: 0;
+  display: flex; align-items: center; justify-content: center; }
+.gtdd-ban-do .lop-dong .mat:hover { background: rgba(0,0,0,.08); }
+.gtdd-ban-do .lop-dong .mat svg { width: 18px; height: 18px; fill: none; stroke: #222; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gtdd-ban-do .lop-dong.tat .ten { color: #888; text-decoration: line-through; }
+.gtdd-ban-do .lop-dong .o-mau { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: 600; }
+.gtdd-ban-do .lop-dong .dem { color: #555; }
+.gtdd-ban-do .lop-hop .hang { display: flex; gap: 6px; align-items: center; padding: 3px 0; }
+.gtdd-ban-do .lop-hop hr { border: none; border-top: 1px solid rgba(0,0,0,.12); margin: 6px 0; }
+.gtdd-ban-do .lbd-muc { width: 76px; text-align: center; font: 11px/1.2 "Segoe UI", sans-serif; color: #222; cursor: pointer; white-space: normal; }
+.gtdd-ban-do .lbd-anh { width: 72px; height: 52px; margin: 0 auto 4px; border-radius: 8px; border: 2px solid transparent;
+  background: #e8e8e8 center/cover no-repeat; }
+.gtdd-ban-do .lbd-muc:hover .lbd-anh { border-color: rgba(0,0,0,.3); }
+.gtdd-ban-do .lbd-muc.chon .lbd-anh { border-color: #1a73e8; }
+.gtdd-ban-do .lbd-muc.chon { color: #1a73e8; font-weight: 600; }
+.gtdd-ban-do .hd { position: relative; }
+.gtdd-ban-do .hd-nut { width: 36px; height: 36px; border-radius: 50%; font: bold 16px "Segoe UI", sans-serif; color: #222; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; }
+.gtdd-ban-do .hd-hop { display: none; position: absolute; right: 0; bottom: 44px; width: 660px; padding: 10px 12px; box-sizing: border-box;
+  grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; max-width: calc(100vw - 70px); max-height: 500px; overflow-y: auto;
+  font: 12px/1.5 "Segoe UI", sans-serif; color: #222; }
+html.bdk-full .gtdd-ban-do .hd-hop { max-height: calc(100vh - 70px); }
+.gtdd-ban-do .hd-hop.mo { display: grid; }
+@media (max-width: 760px) { .gtdd-ban-do .hd-hop { grid-template-columns: 1fr; } }
+.gtdd-ban-do .hd-hop h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.gtdd-ban-do .hd-hop table { border-collapse: collapse; width: 100%; }
+.gtdd-ban-do .hd-hop td { padding: 2px 4px 2px 0; vertical-align: top; }
+.gtdd-ban-do .hd-hop td:first-child { white-space: nowrap; font-weight: 600; }
+.gtdd-ban-do .hd-hop svg { width: 18px; height: 18px; fill: none; stroke: #222; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.gtdd-ban-do .hd-hop kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 5px; border: 1px solid #888; border-bottom-width: 2px;
+  background: #f4f4f4; color: #111; font: bold 11px Consolas, monospace; text-align: center; }
+.gtdd-ban-do .bdk select, .gtdd-ban-do .bdk input[type=text] {
+  width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(0,0,0,.2);
+  background: rgba(255,255,255,.75); font: inherit;
+}
+.gtdd-ban-do .bdk .hang { display: flex; gap: 6px; align-items: center; }
+.gtdd-ban-do .bdk .chip { display: inline-block; margin: 2px 2px 0 0; padding: 1px 8px; border-radius: 10px; color: #fff; cursor: pointer;
+  font-size: 11px; user-select: none; }
+.gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }
+.gtdd-ban-do .bdk .tb { color: #b71c1c; min-height: 14px; margin-top: 3px; font-size: 12px; max-width: 232px; text-align: right; }
+.gtdd-ban-do .nhan-thua { font: bold 11px sans-serif; text-align: center; white-space: nowrap; }
+.gtdd-ban-do .swipe { position: absolute; top: 0; bottom: 0; width: 0; z-index: 650; pointer-events: none; }
+.gtdd-ban-do .swipe .thanh-keo { position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.5);
+  pointer-events: auto; cursor: ew-resize; }
+.gtdd-ban-do .swipe .num { position: absolute; top: 50%; left: -18px; width: 36px; height: 36px; margin-top: -18px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4); pointer-events: auto; cursor: ew-resize; display: flex; align-items: center;
+  justify-content: center; font: bold 14px "Segoe UI", sans-serif; color: #222; }
+.gtdd-ban-do .swipe .nhan { position: absolute; top: 12px; padding: 2px 8px; border-radius: 8px; color: #fff; font: 600 12px "Segoe UI", sans-serif;
+  white-space: nowrap; }
+.gtdd-ban-do .swipe .nhan.trai { right: 10px; } .gtdd-ban-do .swipe .nhan.phai { left: 10px; }
+
+/* Toàn màn hình (F): khung bản đồ phủ cửa sổ, cột phải (Cần quy chủ + thẻ thửa) ghim 30vw bên phải khi bật bảng thửa (P / ×). Trên thanh
+   bên và mọi lớp của trang; dưới hộp thoại / menu chọn của Nuxt UI (teleport, z 50+) nhờ tầng xếp riêng của từng phần tử ghim. */
+html.bdk-full { overflow: hidden; }
+html.bdk-full .gtdd-ban-do { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important;
+  z-index: 40; background: #fff; border-radius: 0 !important; }
+html.bdk-full.bdk-full-cot .gtdd-ban-do { width: calc(100vw - 30vw) !important; }
+html.bdk-full:not(.bdk-full-cot) .bdk-cot-phai { display: none !important; }
+html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 0 0 auto !important; width: 30vw !important; height: 100vh !important;
+  max-height: none !important; overflow: auto !important; padding: 40px 16px 12px !important; z-index: 41; background: #fff;
+  box-shadow: -4px 0 16px rgba(0,0,0,.12); }

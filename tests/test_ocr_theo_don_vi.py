@@ -380,10 +380,10 @@ def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, 
 
 def test_rv5_ten_ngan_khong_kem_thu_muc_bao_dung_nguyen_nhan():
     """RV-5: kéo thả thư mục vào khung, Streamlit 1.66 chỉ gửi tên file ('GCN.pdf') — lý do từ chối phải nói đúng nguyên nhân và cách
-    làm (chọn thư mục bằng nút Upload), không phải 'sai cú pháp' chung chung."""
+    làm (chọn cả thư mục bằng nút 📎 → Chọn Thư mục — 03 B.18), không phải 'sai cú pháp' chung chung."""
     for ten in ('GCN.pdf', 'GT 2.pdf'):
         dich, ly_do = ingest.dich_tai_len(ten)
-        assert dich is None and 'không có thư mục <Mã>/' in ly_do and 'nút Upload' in ly_do, ly_do
+        assert dich is None and 'không có thư mục <Mã>/' in ly_do and 'Chọn Thư mục' in ly_do, ly_do
     dich, ly_do = ingest.dich_tai_len('Bích Động/GT.pdf')
     assert dich is None and 'không giống mã hồ sơ' in ly_do
     assert ingest.dich_tai_len('HS1/GCN.pdf') == ('HS1/HS1 - GCN.pdf', '')

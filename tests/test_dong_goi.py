@@ -1,4 +1,4 @@
-"""dong_goi/dong_goi.py: phần biến đổi mã (trang → hàm ve(), vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
+"""dong_goi/dong_goi.py: chọn file vào gói, phần biến đổi mã (vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
 (config.BAN_PHAT_HANH: ẩn trang Quản trị kho và câu Hỏi đáp của quản trị, mặc định chế độ kho Drive). Không chạy Nuitka."""
 import ast
 import importlib
@@ -15,15 +15,65 @@ import dong_goi as dg  # noqa: E402
 
 
 def test_chon_file():
-    ds = ['scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_thu_song.py', 'ui/app.py', 'tests/test_x.py', 'docs/a.md',
-          'README.md', 'data/README.md', 'data/templates/word/Mẫu đất ở.docx', '.streamlit/config.toml', 'chay_giao_dien.bat',
-          'docs/HUONG_DAN_SU_DUNG.md', 'dong_goi/dong_goi.py', 'requirements.txt', 'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
+    ds = ['scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_thu_song.py', 'ui/api/ung_dung.py', 'tests/test_x.py', 'docs/a.md',
+          'README.md', 'data/README.md', 'data/templates/word/Mẫu đất ở.docx', 'chay_giao_dien.bat', 'docs/HUONG_DAN_SU_DUNG.md',
+          'dong_goi/dong_goi.py', 'requirements.txt', 'ui/api/routers/quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
           'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py',
-          'scripts/kho_dang_nhap.py', 'ui/views/6_huong_dan.py']
-    assert dg.chon_file(ds) == ['.streamlit/config.toml', 'chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx',
-                                'scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_dang_nhap.py', 'ui/app.py',
-                                'ui/views/6_huong_dan.py']      # phần quản trị và HUONG_DAN_SU_DUNG.md không vào gói
+          'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py']
+    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx', 'scripts/config.py', 'scripts/kho/kho.py',
+                                'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py',
+                                'ui/api/ung_dung.py']      # phần quản trị và HUONG_DAN_SU_DUNG.md không vào gói
     assert all((ROOT / f).is_file() for f in dg.QUAN_TRI)      # đổi tên file quản trị thì phải sửa QUAN_TRI
+
+
+def test_chon_file_giao_dien_vue_chi_ban_dung():
+    """ui/web/: không file nào theo danh sách git — nguồn .vue / .ts, package.json, test Vitest không vào gói; bản dựng ui/web/dist/ chép
+    riêng từ đĩa sau khi kiểm dấu nguồn (kiem_dist)."""
+    ds = ['ui/web/dist/index.html', 'ui/web/dist/assets/index-abc.js', 'ui/web/src/App.vue', 'ui/web/src/main.ts',
+          'ui/web/package.json', 'ui/web/tests/ra-soat.test.ts', 'ui/api/ung_dung.py']
+    assert dg.chon_file(ds) == ['ui/api/ung_dung.py']
+
+
+def _web_gia(goc):
+    web = goc / 'web'
+    (web / 'src' / 'pages').mkdir(parents=True)
+    (web / 'src' / 'main.ts').write_bytes(b'console.log(1)\r\n')
+    (web / 'src' / 'pages' / 'a.vue').write_text('<template>A</template>', encoding='utf-8')
+    (web / 'src' / 'route-map.d.ts').write_text('// tự sinh', encoding='utf-8')
+    for f in dg.DAU_FILE_GOC:
+        (web / f).write_text(f, encoding='utf-8')
+    (web / 'dist').mkdir()
+    (web / 'dist' / 'index.html').write_text('<div id="app">', encoding='utf-8')
+    return web
+
+
+def test_kiem_dist_dau_nguon(tmp_path):
+    """Gói chỉ nhận bản dựng ui/web/dist ứng đúng nguồn hiện tại (dist/dau_nguon.txt do npm run build ghi = dấu nguồn tính lại):
+    thiếu dấu (dist dựng bằng cấu hình cũ), nguồn sửa sau lần dựng → câu lỗi; route-map.d.ts tự sinh và kiểu xuống dòng không tính."""
+    web = _web_gia(tmp_path)
+    assert 'không có dau_nguon.txt' in dg.kiem_dist(web)
+    (web / 'dist' / dg.DAU_NGUON).write_text(dg.dau_nguon_web(web) + '\n', encoding='utf-8')
+    assert dg.kiem_dist(web) == ''
+    (web / 'src' / 'route-map.d.ts').write_text('// sinh lại khác', encoding='utf-8')
+    (web / 'src' / 'main.ts').write_bytes(b'console.log(1)\n')                       # chỉ đổi CRLF → LF
+    assert dg.kiem_dist(web) == ''
+    (web / 'src' / 'pages' / 'a.vue').write_text('<template>B</template>', encoding='utf-8')
+    assert 'không khớp nguồn' in dg.kiem_dist(web)
+    (web / 'dist' / 'index.html').unlink()
+    assert 'chưa có bản dựng' in dg.kiem_dist(web)
+
+
+@pytest.mark.ma_nguon
+def test_dau_nguon_python_khop_node():
+    """dau_nguon_web (Python, dong_goi) và dauNguon (ui/web/dau-nguon.mjs, vite.config.ts ghi vào dist) tính cùng một dấu trên ui/web."""
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('máy không có Node')
+    r = subprocess.run([node, str(ROOT / 'ui' / 'web' / 'dau-nguon.mjs')], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == dg.dau_nguon_web(ROOT / 'ui' / 'web')
 
 
 def _cap_module(tree):
@@ -86,56 +136,8 @@ def test_hoi_dap_ban_phat_hanh_an_phan_quan_tri():
     assert 'Máy quản trị — trang Quản trị kho' in day_du and 'Trang Quản trị kho là gì' in day_du
 
 
-def _chay_ve(ma):
-    ns = {}
-    exec(compile(ma, 'sinh', 'exec'), ns)
-    ns['ve']()
-    return ns
-
-
-def test_trang_thanh_ham_tuong_duong_chay_ca_file():
-    src = ('"""Trang thử."""\nimport math\nx = 1\n\n\ndef f():\n    return x + math.floor(1.5)\n\n\nfor i in range(3):\n'
-           '    x += i\ny = f()\nwith open(__import__("os").devnull) as fh:\n    z = [k * 2 for k in range(2)]\n')
-    goc = {}
-    exec(src, goc)
-    ns = _chay_ve(dg.trang_thanh_ham(src, 'ui/views/9_thu.py'))
-    assert {k: ns[k] for k in ('x', 'y', 'z', 'i')} == {k: goc[k] for k in ('x', 'y', 'z', 'i')} == {'x': 4, 'y': 5, 'z': [0, 2], 'i': 2}
-    assert ns['f']() == 5 and 'fh' in ns                               # hàm và tên gán trong with là biến toàn cục module
-    ns['ve']()
-    assert ns['x'] == 4                                               # chạy lại (lượt Streamlit sau) ra đúng như lần đầu
-
-
-def test_trang_thanh_ham_giu_chuoi_nhieu_dong():
-    src = "import streamlit as st\nst.markdown('''Dòng 1\n    - mục thụt lề\n''')\n"
-    ma = dg.trang_thanh_ham(src, 'ui/views/9_thu.py')
-    chuoi = [n.value for n in ast.walk(ast.parse(ma)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    assert 'Dòng 1\n    - mục thụt lề\n' in chuoi                         # không thụt lề lại nội dung chuỗi (markdown)
-
-
-@pytest.mark.parametrize('src', [
-    'x = 1\ndef f():\n    global x\n    x = 2\n',
-    'from pathlib import Path\nP = Path(__file__)\n',
-    'from __future__ import annotations\n',
-    'from os import *\n',
-    'x = 1\nx\n',                                                        # Streamlit magic in x ở trang nguồn
-    'def f():\n    a = 1\n    a\n',
-    "if True:\n    'chú thích bằng chuỗi'\n",
-])
-def test_trang_thanh_ham_tu_choi(src):
-    with pytest.raises(dg.LoiDongGoi):
-        dg.trang_thanh_ham(src, 'ui/views/9_thu.py')
-
-
-def test_trang_thanh_ham_cho_phep_docstring_va_loi_goi():
-    src = '"""Doc."""\nimport os\n\n\ndef f():\n    """Doc hàm."""\n    ...\n\n\nos.getcwd()\nclass A:\n    """Doc lớp."""\n'
-    assert 'def ve():' in dg.trang_thanh_ham(src, 'ui/views/9_thu.py')
-
-
-def test_trang_va_script_that_bien_doi_duoc():
-    """Quy ước để đóng gói được (docs/bao-tri.md): mọi trang thật biến thành ve() và biên dịch được; mọi script có khối
-    __main__ chỉ gọi main()."""
-    for trang in [ROOT / 'ui' / 'app.py'] + sorted((ROOT / 'ui' / 'views').glob('*.py')):
-        compile(dg.trang_thanh_ham(trang.read_text(encoding='utf-8'), trang.name), trang.name, 'exec')
+def test_script_that_bien_doi_duoc():
+    """Quy ước để đóng gói được (docs/bao-tri.md): mọi script có khối __main__ chỉ gọi main()."""
     co_main = [f.name for f in sorted((ROOT / 'scripts').glob('*.py'))
                if dg.khoi_main(f.read_text(encoding='utf-8'), f.name)]
     assert '4_ocr_processor.py' in co_main and 'config.py' not in co_main
@@ -168,10 +170,28 @@ def test_vo_script_chay_va_import(tmp_path):
     assert "_m.main()\n" in dg.vo_script('xuat_ban_do', 'main()')
 
 
+@pytest.mark.ma_nguon
+def test_khong_dict_fromkeys_bieu_thuc_sinh():
+    """Nuitka 4.3.1 (bản dựng gói) làm sập cả tiến trình (access violation) khi dict.fromkeys(<biểu thức sinh>) mà biểu thức sinh ném lỗi —
+    11/11/2026: POST /api/ban-do/doc với tên file sai làm chết máy chủ của gói thay vì trả 422. Mã phát hành viết dict.fromkeys([...])
+    (docs/bao-tri.md mục 8)."""
+    import ast
+    sai = []
+    for p in sorted(list((ROOT / 'scripts').rglob('*.py')) + list((ROOT / 'ui').rglob('*.py'))):
+        for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'fromkeys' and n.args
+                    and (isinstance(n.args[0], ast.GeneratorExp)          # biểu thức sinh, hay iterator lười map / filter / iter / zip…
+                         or (isinstance(n.args[0], ast.Call) and isinstance(n.args[0].func, ast.Name)
+                             and n.args[0].func.id in ('map', 'filter', 'iter', 'zip', 'reversed', 'enumerate')))):
+                sai.append(f'{p.relative_to(ROOT).as_posix()}:{n.lineno}')
+    assert not sai, sai
+
+
 def test_kiem_vo(tmp_path):
     (tmp_path / 'scripts').mkdir()
     (tmp_path / 'scripts' / 'a.py').write_text(dg.vo_script('a', 'main()'), encoding='utf-8')
-    (tmp_path / 'trang.py').write_text(dg.vo_trang('1_x'), encoding='utf-8')
+    (tmp_path / 'ui').mkdir()
+    (tmp_path / 'ui' / 'x.py').write_text(dg.vo_script('x', 'sys.exit(main())'), encoding='utf-8')
     (tmp_path / 'python' / 'Lib').mkdir(parents=True)
     (tmp_path / 'python' / 'Lib' / 'os.py').write_text('def f():\n    pass\n', encoding='utf-8')     # thư viện của Python: bỏ qua
     assert dg.kiem_vo(tmp_path) == []
@@ -182,17 +202,17 @@ def test_kiem_vo(tmp_path):
 
 # ---------------------------------------------------------------- bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026)
 def test_chon_file_chi_ra_soat():
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/views/3_ra_soat_ocr.py', 'ui/views/5_ban_do.py']
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/ban_do.py']
     assert dg.chon_file(ds) == sorted(ds)
-    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/views/3_ra_soat_ocr.py', 'ui/views/5_ban_do.py']
+    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/api/routers/ban_do.py', 'ui/api/routers/ra_soat_ocr.py']
     assert all((ROOT / f).is_file() for f in dg.BO_QUA_RA_SOAT)
 
 
 def test_chon_file_mac():
     """Gói Windows chạy .bat, gói macOS chạy chay_giao_dien.command (02/11/2026)."""
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
-    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/views/3_ra_soat_ocr.py']
-    assert dg.chon_file(ds, chi_ra_soat=True, mac=True) == ['chay_giao_dien.command', 'ui/views/3_ra_soat_ocr.py']
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds, chi_ra_soat=True, mac=True) == ['chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
     assert all((ROOT / f).is_file() for f in dg.CHI_WINDOWS | dg.CHI_MAC)
     assert (ROOT / 'chay_giao_dien.command').read_bytes().count(b'\r') == 0      # bash trên macOS không chạy file CRLF
 
@@ -200,11 +220,13 @@ def test_chon_file_mac():
 def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     """chay_giao_dien.bat (08/11/2026) vừa là cmd vừa chứa phần PowerShell ở cuối (menu mũi tên 1 cửa sổ / 2 khay / 3 thoát, và ẩn vào khay),
     cmd gọi powershell đọc lại chính file: dòng đầu '<# :' mở chú thích khối PowerShell, phần cmd kết thúc 'exit /b' rồi '#>' đóng —
-    phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), khay chạy headless và cùng cổng 8501. Tham số
+    phần cmd không được có '#>' nào khác; không BOM (hỏng dòng đầu), CRLF (cmd), hai chế độ cùng chạy máy chủ giao diện FastAPI
+    (scripts/may_chu_giao_dien.py, đợt 3 chuyển giao diện) ở cổng config.GIAO_DIEN_CONG, kiểm thư viện + bản dựng web trước, nhận ra
+    máy chủ của chính ứng dụng qua /api/he-thong/suc-khoe (dấu gtdd-giao-dien). Tham số
     `khay` (09/11/2026): vào thẳng chế độ khay không menu — shortcut Khởi động cùng Windows trong shell:startup gọi qua
     conhost --headless, đường dẫn .bat bao ngoặc kép; mục menu khay bật / tắt, file đánh dấu đã tắt trong data/_he_thong/.
     Máy chủ tiếp nhận (09/11/2026): cả hai chế độ chạy kèm scripts/may_chu_tiep_nhan.py cổng config.MAY_CHU_CONG, nhật ký
-    tiep_nhan.log; khay tắt nó cùng Streamlit ($proc_tn trong taskkill); mo_cong_tiep_nhan.ps1 (tường lửa) vào gói Windows."""
+    tiep_nhan.log; khay tắt nó cùng máy chủ giao diện ($proc_tn trong taskkill); mo_cong_tiep_nhan.ps1 (tường lửa) vào gói Windows."""
     import re
     import config
     b = (ROOT / 'chay_giao_dien.bat').read_bytes()
@@ -221,8 +243,14 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert "Show($env:GTDD_BAO," in cmd and "'%~1'" not in cmd                     # câu báo không ghép vào chuỗi PowerShell
     assert '.ShortPath' in ps and 'function Doi-So-Shortcut' in ps and 'if (-not $tu_khoi_dong) { Start-Process $url }' in ps
     lenh = [ln for ln in t.splitlines() if not ln.startswith(('rem ', '#', '    #'))]
-    assert '--server.headless true' in cmd and not any('--server.headless false' in ln for ln in lenh)    # false: streamlit hỏi email
-    assert 'NotifyIcon' in ps and ps.count('--server.port 8501') == 1 and '$env:GTDD_PY' in ps
+    chay = f'scripts\\may_chu_giao_dien.py --cong {config.GIAO_DIEN_CONG}'
+    assert cmd.count(chay) == 1 and ps.count(chay) == 1 and not any('streamlit' in ln for ln in lenh)
+    assert 'import fastapi, uvicorn, python_multipart' in cmd and r'ui\web\dist\index.html' in cmd     # thiếu thì :bao rồi dừng (02 D.59)
+    assert cmd.count('/api/he-thong/suc-khoe') == 1 and "-match 'gtdd-giao-dien'" in cmd                  # mở trình duyệt đúng ứng dụng
+    assert '"$url/api/he-thong/suc-khoe"' in ps and ".Content -match 'gtdd-giao-dien'" in ps                # Dang-Song (02 D.60)
+    assert f"$url = 'http://127.0.0.1:{config.GIAO_DIEN_CONG}'" in ps and t.count(str(config.GIAO_DIEN_CONG)) == 8
+    assert 'NotifyIcon' in ps and '$env:GTDD_PY' in ps
+    assert 'function Streamlit-Cu' in ps and '"$url/_stcore/health"' in ps and 'if (Streamlit-Cu)' in ps     # bản Streamlit cũ chiếm cổng
     assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
     assert str(config.MAY_CHU_CONG) in t and f'http://127.0.0.1:{config.MAY_CHU_CONG}' in ps and '/api/suc-khoe' in ps
     assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
@@ -230,6 +258,20 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert 'mo_cong_tiep_nhan.ps1' in dg.CHEP and 'mo_cong_tiep_nhan.ps1' in dg.CHI_WINDOWS
     ps1 = (ROOT / 'mo_cong_tiep_nhan.ps1').read_bytes()
     assert not ps1.startswith(b'\xef\xbb\xbf') and str(config.MAY_CHU_CONG).encode() in ps1 and b'New-NetFirewallRule' in ps1
+
+
+@pytest.mark.ma_nguon
+def test_khoi_dong_mac_va_launch_json_chay_may_chu_giao_dien():
+    """chay_giao_dien.command (gói macOS chỉ Rà soát) và cấu hình preview `giao-dien` của .claude/launch.json chạy cùng máy chủ giao
+    diện FastAPI ở config.GIAO_DIEN_CONG như chay_giao_dien.bat (đợt 3 chuyển giao diện)."""
+    import json
+    import config
+    c = (ROOT / 'chay_giao_dien.command').read_text(encoding='utf-8')
+    assert f'scripts/may_chu_giao_dien.py --cong {config.GIAO_DIEN_CONG}' in c and 'streamlit' not in c
+    assert 'import fastapi, uvicorn, python_multipart' in c and 'ui/web/dist/index.html' in c and 'gtdd-giao-dien' in c
+    lj = json.loads((ROOT / '.claude' / 'launch.json').read_text(encoding='utf-8'))
+    gd = next(x for x in lj['configurations'] if x['name'] == 'giao-dien')
+    assert gd['port'] == config.GIAO_DIEN_CONG and gd['runtimeArgs'][-3:] == ['scripts/may_chu_giao_dien.py', '--cong', str(config.GIAO_DIEN_CONG)]
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='WScript.Shell / Shell.Application chỉ có trên Windows')
@@ -298,60 +340,13 @@ def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
     assert kho.che_do() == 'local'
 
 
-@pytest.fixture
-def ban_ra_soat(monkeypatch, tmp_path):
-    """Máy cài bản chỉ Rà soát OCR (cờ như PHIEN_BAN.txt có dòng dấu) mà còn KHO_BACKEND=drive; cây data/ tạm chưa có địa bàn."""
-    import config
-    cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    config.dat_dia_ban(None, root=tmp_path, root_mau=config.PROJECT_ROOT)
-    yield config
-    config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
-
-
-def test_app_ban_chi_ra_soat(ban_ra_soat, monkeypatch, tmp_path):
-    """Bản chỉ Rà soát OCR: app chỉ có trang Rà soát OCR (Streamlit không vẽ danh sách trang), không ô Tổ dân phố, không khối Kho Drive.
-    Chưa có dữ liệu thì chỉ chỗ chép thư mục phiên; chép dot/<phiên>/ của máy chạy Bước 4 sang (không có dau_vao/) là địa bàn hiện ở
-    ô Địa bàn và trang mở được bảng rà soát."""
-    import streamlit as st
-    from ocr import review
-    from streamlit.testing.v1 import AppTest
-    from test_review_roundtrip import _row
-    muc, goc = [], st.navigation
-    monkeypatch.setattr(st, 'navigation', lambda pages, **kw: muc.append(pages) or goc(pages, **kw))
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert [p.title for p in muc[-1]] == ['Rà soát OCR']
-    # thanh bên thu gọn: dải 60 px chỉ có nút » (03/11/2026 — người dùng yêu cầu » nằm trong thanh bên; trước bản này không có dải vì
-    # dải chỉ có biểu tượng trang sẽ trống); không có danh sách trang
-    assert any('data-collapsed' in h.proto.body and 'stExpandSidebarButton' in h.proto.body for h in at.get('html'))
-    assert not any(getattr(e, 'type', '') == 'page_link' for e in at.main)
-    assert any(str(tmp_path / 'data') in i.value and 'dot' in i.value for i in at.info), [i.value for i in at.info]
-    assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
-
-    dot = tmp_path / 'data' / 'bac_ninh' / 'cam_ly' / 'dot'                   # máy rà soát chép thư mục phiên sang
-    (dot / 'ocr_to_1' / 'ho_so' / 'HS1').mkdir(parents=True)
-    (dot / 'ocr_to_1' / 'tong_ket.json').write_text('{}', encoding='utf-8')
-    review.write_review(dot / 'ocr_to_1' / 'ra_soat.xlsx', [_row('HS1#1', 'HS1', H='NGUYEN VAN A')], [], {'HS1': (1, 1)})
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert at.selectbox(key='dia_ban_chon').value == 'bac_ninh/cam_ly'
-    assert at.selectbox(key='dia_ban_chon').options == ['Cẩm Lý']                # chưa nhớ tên có dấu: bảng tên chuẩn (03/11/2026)
-    assert not any(s.key == 'tdp_chon' for s in at.selectbox)
-    assert [s.options for s in at.selectbox if s.label == 'Phiên'] == [['ocr_to_1']]
-    assert any(t.value == 'NGUYEN VAN A' for t in at.text_input)
-
-
 def test_chon_file_chi_doi_ten():
     """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): không bản đồ, không máy chủ tiếp nhận nên không kèm hai file khởi động
     của chúng; mã vẫn đủ như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có một trang)."""
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1', 'ui/views/11_doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1', 'ui/api/routers/doi_ten_gcn.py',
+          'scripts/doi_ten_gcn.py']
     assert dg.chon_file(ds) == sorted(ds)
-    assert dg.chon_file(ds, chi_doi_ten=True) == ['chay_giao_dien.bat', 'scripts/doi_ten_gcn.py', 'ui/views/11_doi_ten_gcn.py']
+    assert dg.chon_file(ds, chi_doi_ten=True) == ['chay_giao_dien.bat', 'scripts/doi_ten_gcn.py', 'ui/api/routers/doi_ten_gcn.py']
     assert all((ROOT / f).is_file() for f in dg.BO_QUA_DOI_TEN) and dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)
 
 
@@ -369,31 +364,6 @@ def test_ban_chi_doi_ten_che_do_may_va_khong_may_chu_tiep_nhan(monkeypatch):
     assert kho.che_do() == 'local'
     with pytest.raises(SystemExit, match='Bản chỉ Đổi tên theo mã GCN không có máy chủ tiếp nhận'):
         may_chu_tiep_nhan.kiem_moi_truong()
-
-
-def test_app_ban_chi_doi_ten(monkeypatch, tmp_path):
-    """Bản chỉ Đổi tên theo mã GCN: app chỉ có trang đó, thanh bên không có khối địa bàn, trang mở được ngay khi máy chưa có địa bàn
-    nào (làm trên thư mục bất kỳ) và không đòi đăng nhập Google dù máy còn KHO_BACKEND=drive."""
-    import config
-    import streamlit as st
-    from streamlit.testing.v1 import AppTest
-    cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setattr(config, 'CHI_DOI_TEN', True)
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    config.dat_dia_ban(None, root=tmp_path, root_mau=config.PROJECT_ROOT)
-    try:
-        muc, goc = [], st.navigation
-        monkeypatch.setattr(st, 'navigation', lambda pages, **kw: muc.append(pages) or goc(pages, **kw))
-        at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        assert [p.title for p in muc[-1]] == ['Đổi tên theo mã GCN']
-        assert not any(s.key == 'dia_ban_chon' for s in at.selectbox) and not any('Chọn địa bàn' in i.value for i in at.info)
-        assert not any('Gmail' in b.label or 'Đăng nhập' in b.label for b in at.button)
-        assert at.text_input(key='dt_thu_muc').label == 'Thư mục chứa PDF' and at.button(key='dt_chon').label == 'Chọn thư mục'
-    finally:
-        config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
 
 
 def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
@@ -447,7 +417,8 @@ def test_huong_dan_goi_khop_giao_dien():
     """Nhãn nút / ô mà hướng dẫn trong gói nhắc phải có thật trên trang (đổi nhãn trang thì sửa luôn dong_goi/huong_dan/*.md);
     hướng dẫn nói GPU không cần cài gì vì gói Windows cài onnxruntime-directml (thu_vien_goi)."""
     doi_ten = dg.huong_dan_goi(dg.TEN_GOC_DOI_TEN).read_text(encoding='utf-8')
-    trang = (ROOT / 'ui' / 'views' / '11_doi_ten_gcn.py').read_text(encoding='utf-8')
+    trang = ((ROOT / 'ui' / 'web' / 'src' / 'pages' / 'doi_ten_gcn.vue').read_text(encoding='utf-8')     # giao diện Vue + máy chủ
+             + (ROOT / 'ui' / 'api' / 'routers' / 'doi_ten_gcn.py').read_text(encoding='utf-8'))
     for nhan in ('Chọn thư mục', 'Thư mục chứa PDF', 'Số luồng đọc song song', 'Nối -GCN vào tên', 'Đọc lại từ đầu', 'Máy này:',
                  'card màn hình (GPU, ', 'Xem trước', 'Nhật ký đọc mã', 'Kết quả đọc từng file', 'Nhật ký đổi tên'):
         assert nhan in doi_ten and nhan in trang, nhan
@@ -469,5 +440,5 @@ def test_huong_dan_goi_khop_giao_dien():
 def test_ban_chi_doi_ten_chi_chay_test_trang_do():
     """Bản --chi-doi-ten (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần doi_ten_gcn thôi"): bước kiểm [7] chỉ chạy test của trang
     Đổi tên + RapidOCR thay cho cả bộ 35–40 phút; các file đó phải có thật (đổi tên file test thì sửa TEST_CHI_DOI_TEN)."""
-    assert dg.TEST_CHI_DOI_TEN and all((ROOT / f).is_file() for f in dg.TEST_CHI_DOI_TEN)
-    assert {'tests/test_doi_ten_gcn.py', 'tests/test_doi_ten_gcn_ui.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)
+    assert dg.TEST_CHI_DOI_TEN and all((ROOT / f.split('::')[0]).is_file() for f in dg.TEST_CHI_DOI_TEN)
+    assert {'tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)

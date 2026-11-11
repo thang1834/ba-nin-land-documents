@@ -1,10 +1,9 @@
 """
-Logic thuần Python của trang Rà soát OCR (điều hướng dòng theo ID, nhãn dòng có mức cảnh báo, so sánh thay đổi, bố cục form,
-khóa widget) — tách khỏi ui/views/3_ra_soat_ocr.py để test bằng pytest.
+Logic thuần Python của trang Rà soát OCR (mức cảnh báo của dòng, so sánh thay đổi, bố cục form, ô ngày / diện tích / loại đất,
+vị trí ô trên ảnh, bảng trên kho) — máy chủ giao diện (ui/api/routers/ra_soat_ocr.py) dùng; test bằng pytest.
 """
 
 import math
-import html
 import re
 from collections import Counter
 import unicodedata
@@ -13,8 +12,6 @@ from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 from ocr import review, validate
-
-MAU = {'do': '🔴', 'xanh': '🟢', 'vang': '🟡', '': '⚪'}
 
 HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu
 ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **💾** Lưu / **→** Lưu và sang dòng kế. Chip vàng phía trên là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng
@@ -61,27 +58,11 @@ vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập
 sử phiên bản của Sheet.'''
 
 
-def chi_so_dong(view, cur_id, vi_tri_cu=0):
-    """Vị trí của dòng có _id == cur_id trong `view` (đã lọc). Dòng không còn trong view (vừa lưu xong và rời bộ lọc)
-    thì giữ vị trí cũ, kẹp vào [0, len-1]: dòng kế tiếp đã trượt vào đúng chỗ đó nên không nhảy cách."""
-    if not view:
-        return 0
-    for i, r in enumerate(view):
-        if r['_id'] == cur_id:
-            return i
-    return min(max(int(vi_tri_cu or 0), 0), len(view) - 1)
-
-
-def dong_ke_id(view, idx):
-    """_id của dòng kế sau vị trí idx; None nếu là dòng cuối. Gọi TRƯỚC khi lưu (lưu xong view có thể đổi)."""
-    return view[idx + 1]['_id'] if 0 <= idx + 1 < len(view) else None
-
-
 def doc_ngay(s, nam=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
     ddmmyyyy, yyyy-mm-dd (kèm giờ "00:00:00" khi chép từ Excel), "ngày d tháng m năm yyyy"; mọi năm 1800–2100 (st.date_input cũ chỉ
     cho ±10 năm quanh giá trị). nam=True (ô J): nhận cả năm sinh trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026).
-    Sai → ValueError có câu báo. Các cách viết này phải khớp hàm chuan của DAN_NGAY_JS (dán vào ô J: đổi ngay trên trình duyệt)."""
+    Sai → ValueError có câu báo. Các cách viết này phải khớp hàm dán ngày ô J của SPA (ui/web/src/components/ra_soat_ocr/ra-soat.ts)."""
     s = unicodedata.normalize('NFC', str(s or '')).strip()
     if not s:
         return None
@@ -122,35 +103,6 @@ def ngay_sinh_tu_o(s, goc):
         return doc_ngay(s, nam=True)
     except ValueError:
         return s
-
-
-# Dán vào ô J (10/11/2026): ngày ở cách viết khác (15-3-1965, 15.03.1965, 15031965, 1965-03-15, "ngày 15 tháng 3 năm 1965") đổi NGAY
-# trên trình duyệt thành 15/03/1965 — form Streamlit chỉ gửi giá trị khi Lưu nên phải làm bằng JS: trang cha nghe 'paste' ở pha capture,
-# ô có nhãn "J · …" trong khung form; ghép chữ dán vào chỗ con trỏ / vùng chọn, cả ô thành một ngày có thật thì thay giá trị (setter gốc
-# của input + sự kiện 'input' để React của Streamlit nhận), không thì để trình duyệt dán như thường (ô nhận mọi chữ). Hàm chuan phải khớp
-# doc_ngay. Không viết dấu nhỏ hơn liền chữ / số (DOMPurify gỡ cả thẻ script — test_ui_pages).
-DAN_NGAY_JS = r"""<script>(function(){
- if(window.__gtddDanNgay) return; window.__gtddDanNgay=true;
- const hai=n=>(n>9?'':'0')+n;
- const chuan=s=>{s=(s||'').normalize('NFC').trim(); let m,d,mo,y;
-   if(m=/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(s)){y=+m[1];mo=+m[2];d=+m[3];}
-   else if(m=/^(\d{1,2})\s*[-\/.\s]\s*(\d{1,2})\s*[-\/.\s]\s*(\d{4})$/.exec(s)||/^(\d{2})(\d{2})(\d{4})$/.exec(s)
-     ||/^ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})$/i.exec(s)){d=+m[1];mo=+m[2];y=+m[3];}
-   else return null;
-   const t=new Date(y,mo-1,d);
-   return y>=1800&&2100>=y&&t.getFullYear()===y&&t.getMonth()===mo-1&&t.getDate()===d?hai(d)+'/'+hai(mo)+'/'+y:null;};
- window.__gtddChuanNgay=chuan;
- document.addEventListener('paste',e=>{const t=e.target;
-   if(!t||t.tagName!=='INPUT'||!t.closest||!t.closest('[class*="st-key-rs_khung_form"]')) return;
-   const el=t.closest('[data-testid=stElementContainer]'), lb=el&&el.querySelector('[data-testid=stWidgetLabel]');
-   if(!lb||!/^J ·/.test(lb.textContent.trim())) return;
-   const dan=(e.clipboardData||window.clipboardData).getData('text');
-   const a=t.selectionStart==null?t.value.length:t.selectionStart, b=t.selectionEnd==null?a:t.selectionEnd;
-   const kq=chuan(t.value.slice(0,a)+dan+t.value.slice(b)); if(!kq) return;
-   e.preventDefault();
-   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,kq);
-   t.dispatchEvent(new Event('input',{bubbles:true}));},true);
-})();</script>"""
 
 
 def ngay_cho_lich(v):
@@ -238,41 +190,6 @@ def muc_canh_bao(row):
     return review.muc_canh_bao(hang_cho_canh_bao(row))
 
 
-def nhan_dong(row):
-    """'🔴 N 760153#1 — NGUYỄN VĂN TẬP — Chưa kiểm' cho selectbox Dòng."""
-    return f'{MAU[muc_canh_bao(row)]} {row["_id"]} — {row.get("H") or "(chưa có tên)"} — {row["_trang_thai"]}'
-
-
-def nhan_ho_so(ma, rows, dang_xem=False):
-    """'🔴 DA 908762 — 2 dòng · 0/2 đã kiểm' cho selectbox Hồ sơ: chấm màu = mức cảnh báo nặng nhất trong các dòng. dang_xem:
-    hồ sơ đang chọn thêm '👉 ' đầu nhãn — mở danh sách vẫn thấy mình đang ở hồ sơ nào; chọn hồ sơ khác thì dấu dời theo."""
-    thu_tu = ['do', 'xanh', 'vang', '']
-    muc = min((muc_canh_bao(r) for r in rows), key=thu_tu.index, default='')
-    xong = sum(1 for r in rows if r['_trang_thai'] != review.STATUS_CHUA)
-    return f'{"👉 " if dang_xem else ""}{MAU[muc]} {ma} — {len(rows)} dòng · {xong}/{len(rows)} đã kiểm'
-
-
-def thanh_trang_thai(rows, so=None):
-    """HTML thanh trạng thái đầu trang Rà soát (03/11/2026, người dùng yêu cầu — trước một dòng chữ xám "12 / 31 dòng · Đã kiểm …"):
-    thanh tiến độ trên mọi dòng của bảng (xanh = Đã kiểm, xám = Loại bỏ — trạng thái lạ tính như Chưa kiểm), "Đã xong x/n · p %", số
-    từng trạng thái. Số dòng đang lọc và dòng đang xem bỏ 04/11/2026 (người dùng yêu cầu; dòng đang xem đã có ở ô Dòng người–thửa).
-    so (09/11/2026): câu trạng thái ghi sổ theo dõi nền (core/so_nen.cau_trang_thai) nối cuối thanh, cắt "…" khi hẹp (title đủ câu)."""
-    n = len(rows)
-    da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
-    loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
-    chua, xong = n - da - loai, da + loai
-    pt = round(100 * xong / n) if n else 0
-    rong = (f'{100 * da / n:.1f}', f'{100 * loai / n:.1f}') if n else ('0', '0')
-    ds = [f'<div class="rs-tt-thanh" title="Đã kiểm {da} · Loại bỏ {loai} · Chưa kiểm {chua}"><i class="da" style="width:{rong[0]}%"></i>'
-          f'<i class="loai" style="width:{rong[1]}%"></i></div>',
-          f'<b class="{"rs-tt-xong" if n and not chua else ""}">Đã xong {xong}/{n}</b><span class="rs-tt-pt">{pt} %</span>',
-          f'<span class="rs-tt-so"><em class="da">✔ {da}</em> đã kiểm · <em class="loai">✖ {loai}</em> loại bỏ · '
-          f'<em class="chua">○ {chua}</em> chưa kiểm</span>']
-    if so:
-        ds.append(f'<span class="rs-tt-so rs-tt-so-nen" title="{html.escape(so, quote=True)}">· {html.escape(so)}</span>')
-    return '<div class="rs-tt">' + ''.join(ds) + '</div>'
-
-
 def ly_do_khong_xoa(rows, row):
     """Vì sao nút 🗑 không xóa dòng `row` (None = xóa được). rows: mọi dòng của bảng (không lọc). Không xóa: dòng không có ID; dòng
     chờ '<Mã>#0' của hồ sơ lỗi khi OCR (Bước 4 tự đặt Loại bỏ khi OCR lại); dòng máy đọc '<Mã>#<n>' cuối cùng của hồ sơ — bảng không
@@ -299,12 +216,6 @@ def dong_chep(row, rows=()):
     moi.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': f_gcn, '_file_gt': f_gt, '_trang_thai': review.STATUS_CHUA,
                 '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
     return moi
-
-
-def id_tay_ke(rows, ma):
-    """ID dòng tay kế tiếp của hồ sơ `ma`: '<ma>#tay<n lớn nhất + 1>' (như review.update_review / sua_ra_soat_sheets)."""
-    so = [int(m[1]) for r in rows if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', r['_id'] or ''))]
-    return f'{ma}#tay{max(so, default=0) + 1}'
 
 
 def file_anh(row, rows):
@@ -361,17 +272,7 @@ def c_dong_don(vals, goc):
     return don_dkdd.c_tu_to_thua(config.doc_ma_xa(), t, u)
 
 
-# Ô Loại đất 1 / 2: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác (st.selectbox accept_new_options)
-# Ô chọn trạng thái rà soát cuối form (03/11/2026, người dùng yêu cầu đẹp hơn; ba ô đều nhau từ 04/11): biểu tượng Material trước chữ; màu khi chọn ở CSS
-# của trang (xám / xanh / đỏ theo thứ tự review.STATUSES)
-BIEU_TUONG_TT = {review.STATUS_CHUA: ':material/schedule:', review.STATUS_DA: ':material/check_circle:', review.STATUS_LOAI: ':material/block:'}
-
-
-def nhan_trang_thai(s):
-    """Nhãn một lựa chọn trạng thái trên form: ':material/check_circle: Đã kiểm' (giá trị radio vẫn là chữ trạng thái)."""
-    return f'{BIEU_TUONG_TT[s]} {s}' if s in BIEU_TUONG_TT else s
-
-
+# Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
 COT_LOAI_DAT = ('Z', 'AE', 'AJ')
 # Mã loại đất hay gặp (sau các mã đã dùng trong bảng — dem_loai_dat), rồi phần còn lại của danh sách ô Z trong mẫu báo cáo
 LOAI_DAT_PHO_BIEN = ('ODT', 'ONT', 'LUK', 'LUC', 'RSX', 'CLN', 'NTS', 'BHK', 'DGT')
@@ -402,7 +303,6 @@ LUA_CHON_CO_DINH = {'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
                     'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
                     # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
                     **{c: list(validate.NGUON_GOC_MAU.values()) for c in ('AB', 'AG', 'AL')}}
-COT_CHON = ('X', *LUA_CHON_CO_DINH)
 
 
 def dia_chi_thon():
@@ -426,7 +326,7 @@ def lua_chon_dia_chi(rows):
 
 
 def lua_chon(cot, hien='', goi_y_x=()):
-    """Lựa chọn của ô chọn gõ được theo cột (COT_CHON): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
+    """Lựa chọn của ô chọn gõ được theo cột (X và các cột của LUA_CHON_CO_DINH): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
     (X: goi_y_x = lua_chon_dia_chi(rows); R / M / N: LUA_CHON_CO_DINH)."""
     ds = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
     return ds if hien in ds else ['', hien, *ds[1:]]
@@ -461,46 +361,6 @@ def chuan_loai_dat(v):
     s = str(v or '').strip()
     return s.upper() if re.fullmatch(r'[A-Za-z]{2,4}', s) else s
 
-
-# Bố cục hai cột form | khung ảnh phía trình duyệt (03/11/2026, người dùng yêu cầu), chạy bằng st.html(unsafe_allow_javascript=True) —
-# chạy lại mỗi lần vẽ (áp lại lựa chọn đã nhớ), cài nghe sự kiện một lần cho cửa sổ:
-# - kéo khe giữa hai cột đổi độ rộng cột form (25–70 %, biến CSS --rs-trai mà CSS của trang dùng làm flex-basis), nhớ localStorage; nhấp
-#   đúp khe → về mặc định. Lúc kéo tắt chuột của iframe (khung ảnh nuốt pointermove) và chọn chữ; thả thì phát resize để ảnh vừa lại;
-# - nút ⇄ (key rs_doi_ben) đổi bên form / khung ảnh: lớp html.rs-doi (CSS row-reverse), nhớ localStorage. Chặn cú bấm ở pha capture của
-#   document trước React nên Streamlit không chạy lại trang (khung ảnh không nạp lại).
-BO_CUC_JS = """<script>(function(){
- const K='gtdd_rs_trai', KD='gtdd_rs_doi', R=document.documentElement;
- const dat=p=>{if(p) R.style.setProperty('--rs-trai',p+'%'); else R.style.removeProperty('--rs-trai');};
- try{const p=parseFloat(localStorage.getItem(K)); if(p>=25&&p<=70) dat(p); R.classList.toggle('rs-doi',localStorage.getItem(KD)==='1');}
- catch(e){}
- if(window.__gtddBoCuc) return; window.__gtddBoCuc=true;
- const khoi=t=>t&&t.matches&&t.matches('[data-testid=stHorizontalBlock]')
-   &&t.querySelector(':scope > [data-testid=stColumn] [class*="st-key-rs_khung_form"]')?t:null;
- document.addEventListener('pointerdown',e=>{const k=khoi(e.target); if(!k||e.button!==0) return; e.preventDefault();
-   const b=k.getBoundingClientRect(), doi=R.classList.contains('rs-doi'); R.classList.add('rs-keo');
-   const di=ev=>dat(Math.min(70,Math.max(25,((doi?b.right-ev.clientX:ev.clientX-b.left)-8)/b.width*100)).toFixed(1));
-   const tha=()=>{R.classList.remove('rs-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
-     try{const v=parseFloat(R.style.getPropertyValue('--rs-trai')); if(v) localStorage.setItem(K,v);}catch(e){}
-     window.dispatchEvent(new Event('resize'));};
-   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
- document.addEventListener('dblclick',e=>{if(!khoi(e.target)) return; dat(null); try{localStorage.removeItem(K)}catch(e){}
-   window.dispatchEvent(new Event('resize'));},true);
- document.addEventListener('click',e=>{if(!(e.target.closest&&e.target.closest('.st-key-rs_doi_ben button'))) return;
-   e.preventDefault(); e.stopPropagation(); const d=!R.classList.contains('rs-doi'); R.classList.toggle('rs-doi',d);
-   try{localStorage.setItem(KD,d?'1':'0')}catch(e){}},true);
-})();</script>"""
-
-# Bấm vào ô của form → khung ảnh hiện vị trí tương ứng (08/11/2026, người dùng yêu cầu). Trang cha nghe focusin / click trong khung form,
-# đọc chữ cột ở đầu nhãn ô ("H · Họ và tên") rồi gọi hàm __gtddO(cột) mà khung ảnh (iframe cùng origin, image_viewer.JS) đặt lên
-# window của nó — không chạy lại trang. Cài nghe sự kiện một lần cho cửa sổ; khung ảnh dựng lại theo dòng nên tìm iframe mỗi lần.
-TIEU_DIEM_JS = """<script>(function(){
- if(window.__gtddTieuDiem) return; window.__gtddTieuDiem=true;
- const o=e=>{const t=e.target; if(!t||!t.closest||!t.closest('[class*="st-key-rs_khung_form"]')) return;
-   const el=t.closest('[data-testid=stElementContainer]'), lb=el&&el.querySelector('[data-testid=stWidgetLabel]');
-   const m=lb&&/^([A-Z]{1,2}) ·/.exec(lb.textContent.trim()); if(!m) return;
-   document.querySelectorAll('iframe').forEach(f=>{try{const w=f.contentWindow; if(w&&w.__gtddO) w.__gtddO(m[1]);}catch(x){}});};
- document.addEventListener('focusin',o,true); document.addEventListener('click',o,true);
-})();</script>"""
 
 # ---------- vị trí ô trên ảnh trang (08/11/2026) ----------
 # OCR bằng LLM không trả tọa độ; ho_so/<mã>.json chỉ ghi file + trang đã đọc mỗi ô (_fields_src → images.ho_so_nguon_o). Vị trí dọc
@@ -625,13 +485,6 @@ def _y_uoc_luong(ds, i):
     return round(min(y, 0.97), 3)
 
 
-def widget_key(col, row_id, mtime):
-    """Khóa widget gắn với mốc nạp form (`mtime`: trang Rà soát truyền bộ đếm rs_nap — tăng khi chính người kiểm Lưu, Thêm dòng,
-    ↻ Đọc lại): mốc đổi → widget nạp lại giá trị từ bảng thay vì giữ giá trị cũ trong session_state. Không truyền mtime file / phiên
-    bản Drive: người khác sửa bảng sẽ làm mất ô đang gõ."""
-    return f'{col}_{row_id}_{int(mtime)}'
-
-
 def gia_tri_widget(col, v):
     """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy', năm trơn → năm; J còn nhận chữ gõ tự do → nguyên chữ; diện
     tích → chữ dấu chấm thập phân, còn lại → str)."""
@@ -645,10 +498,6 @@ def gia_tri_widget(col, v):
 
 
 # ---------- chế độ kho Drive (KHO_BACKEND=drive): bảng là Google Sheet, ảnh trang đọc từ kho vào bộ nhớ ----------
-
-def tren_kho():
-    import kho
-    return kho.che_do() == 'drive'
 
 
 def ket_noi_kho():
