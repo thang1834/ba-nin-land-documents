@@ -306,8 +306,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 
       <!-- ba cột -->
       <div ref="khung" class="tn-ba-cot" :style="{ gridTemplateColumns: cot }">
-        <!-- ===== Theo ngày -->
-        <div class="flex min-w-0 flex-col gap-2">
+        <!-- ===== Theo ngày (khung viền như hai cột bên — port PR #158, 11/11/2026) -->
+        <div class="tn-the tn-cot-ngay gap-2">
           <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm theo mã" aria-label="Tìm theo mã hồ sơ"
                   title="Tìm hồ sơ theo mã trên mọi ngày" />
           <p class="tn-muc">Theo ngày</p>
@@ -480,6 +480,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-khe::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
 .tn-khe:hover::after { background: #0d0d0d; }
 .tn-the { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--gtdd-vien); border-radius: 14px; overflow: hidden; }
+.tn-cot-ngay { padding: 12px 10px; }
 .tn-muc { font-size: 12px; font-weight: 600; color: #8f8f8f; margin: 10px 0 0 10px; }
 .tn-ngay-ds { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .tn-ngay { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
