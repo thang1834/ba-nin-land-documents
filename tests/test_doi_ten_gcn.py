@@ -363,6 +363,7 @@ def test_thu_muc_gan_nhat(DT):
     assert DT.thu_muc_gan_nhat(r'D:\quet\CH00193') == r'D:\quet\CH00193' == DT.thu_muc_gan_nhat()
 
 
+@pytest.mark.ma_nguon                       # nạp bản riêng của ocr/toa_do.py theo đường dẫn nguồn (bản đóng gói chỉ có .pyd)
 def test_moi_luong_doc_mot_nhan_cpu(tmp_path, DT, monkeypatch):
     """Người dùng 10/11/2026: đồng nghiệp báo "full 100 % CPU kể cả giảm luồng". Đọc lần lượt cũng chỉ một luồng onnxruntime; engine
     RapidOCR đã dựng với số luồng khác (trang khác dựng mặc định) thì dựng lại, cùng số luồng / không chỉ rõ thì dùng lại."""
