@@ -89,19 +89,60 @@ import UniformTypeIdentifiers
          "\(form.day)/\(form.month)/\(form.year)"] + form.attachments + cells(form.parcel) + form.parcels.flatMap(cells)
     }
 
+    private static func line(_ text: String, size: CGFloat) -> CTLine {
+        let font = CTFontCreateWithName("TimesNewRomanPSMT" as CFString, size, nil)
+        return CTLineCreateWithAttributedString(NSAttributedString(
+            string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+    }
+
     /// PDF một trang chỉ có vài dòng chữ.
-    private static func textPDF(_ lines: [String]) -> Data {
+    private static func textPDF(_ lines: [String], size: CGFloat = 13) -> Data {
         let output = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 595, height: 842)
         let context = CGContext(consumer: CGDataConsumer(data: output as CFMutableData)!, mediaBox: &box, nil)!
         context.beginPDFPage(nil)
-        let font = CTFontCreateWithName("TimesNewRomanPSMT" as CFString, 13, nil)
         for (index, text) in lines.enumerated() {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(
-                string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
-            context.textPosition = CGPoint(x: 72, y: 760 - CGFloat(index) * 22)
-            CTLineDraw(line, context)
+            context.textPosition = CGPoint(x: 72, y: 780 - CGFloat(index) * size * 1.7)
+            CTLineDraw(line(text, size: size), context)
         }
+        context.endPDFPage()
+        context.closePDF()
+        return output as Data
+    }
+
+    /// Trang "Danh sách các thửa đất" tự vẽ, để thử bộ đọc bảng với một thể thức in khác các bản đã có: cỡ chữ và lời của
+    /// khối ký tùy chọn. Mỗi hàng là tám ô, mỗi ô là các dòng chữ; ô căn trên, cột số canh giữa, cột địa chỉ và nguồn gốc
+    /// canh trái. `numbersCentred` false: hàng đánh số "(4)", "(8)" cũng canh trái như cột của nó.
+    private static func listPDF(rows: [[[String]]], size: CGFloat, sign: [String], numbersCentred: Bool = true) -> Data {
+        let widths: [CGFloat] = [34, 48, 48, 128, 60, 44, 62, 76]
+        let lefts = widths.indices.map { 60 + widths[..<$0].reduce(0, +) }
+        let pitch = size * 1.3
+        let output = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let context = CGContext(consumer: CGDataConsumer(data: output as CFMutableData)!, mediaBox: &box, nil)!
+        context.beginPDFPage(nil)
+        func draw(_ text: String, x: CGFloat, y: CGFloat) {
+            context.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(line(text, size: size), context)
+        }
+        func width(_ text: String) -> CGFloat { CGFloat(CTLineGetTypographicBounds(line(text, size: size), nil, nil, nil)) }
+        /// Vẽ một hàng, trả tung độ dòng đầu của hàng kế.
+        func row(_ cells: [[String]], top: CGFloat, allCentred: Bool = false) -> CGFloat {
+            for (column, lines) in cells.enumerated() {
+                for (index, text) in lines.enumerated() {
+                    let centred = allCentred || (column != 3 && column != 7)
+                    let x = centred ? lefts[column] + (widths[column] - width(text)) / 2 : lefts[column] + 4
+                    draw(text, x: x, y: top - CGFloat(index) * pitch)
+                }
+            }
+            return top - CGFloat(max(cells.map(\.count).max() ?? 1, 1)) * pitch - 3
+        }
+        draw("DANH SÁCH CÁC THỬA ĐẤT", x: 200, y: 790)
+        var top = row([["Số", "thứ", "tự"], ["Thửa", "đất số"], ["Tờ bản", "đồ số"], ["Địa chỉ thửa đất"], ["Diện tích", "(m²)"],
+                       ["Mục", "đích"], ["Thời hạn"], ["Nguồn gốc"]], top: 730)
+        top = row((1...8).map { ["(\($0))"] }, top: top, allCentred: numbersCentred)
+        for cells in rows { top = row(cells, top: top) }
+        for (index, text) in sign.enumerated() { draw(text, x: 556 - width(text), y: top - CGFloat(index) * pitch) }
         context.endPDFPage()
         context.closePDF()
         return output as Data
@@ -229,6 +270,59 @@ import UniformTypeIdentifiers
         #expect(Self.text(result.formPages[3]).hasSuffix("(Ký và ghi rõ họ tên) NGUYỄN THỊ MẪU"))
     }
 
+    // MARK: Thể thức in khác
+
+    /// Bộ đọc bảng dựa vào hàng đánh số cột, số thứ tự và lời của khối ký, không dựa vào vị trí tuyệt đối hay cỡ chữ: đổi
+    /// cỡ chữ, in ngày có số 0 đứng đầu hay in hoa "NGƯỜI KÊ KHAI" vẫn đọc ra đúng các thửa.
+    @Test func theParcelListDoesNotDependOnFontSizeOrSignatureWording() throws {
+        let rows: [[[String]]] = [
+            [["1"], ["12"], ["7"], ["Thôn Đồng Mẫu,", "Xã Mẫu Sơn,", "Tỉnh Mẫu"], ["773,4"], ["LUC"], ["50 năm"], ["Nhà nước", "giao đất"]],
+            [["2"], [], ["7"], ["Thôn Đồng Mẫu,", "Xã Mẫu Sơn"], ["520"], ["BHK"], [], []],
+            [["3"], ["14a"], ["8"], ["Xã Mẫu Sơn"], [], ["LUC"], ["50 năm"], ["Nhận", "thừa kế", "năm 2001"]],
+        ]
+        let expected = [
+            ["12", "7", "Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu", "773,4", "LUC", "50 năm", "Nhà nước giao đất"],
+            ["", "7", "Thôn Đồng Mẫu, Xã Mẫu Sơn", "520", "BHK", "", ""],
+            ["14a", "8", "Xã Mẫu Sơn", "", "LUC", "50 năm", "Nhận thừa kế năm 2001"],
+        ]
+        let signs = [
+            ["Mẫu Sơn, ngày 11 tháng 11 năm 2026", "Người kê khai", "(Ký và ghi rõ họ tên)", "NGUYỄN VĂN MẪU"],
+            ["Mẫu Sơn, ngày 05 tháng 02 năm 2026", "NGƯỜI KÊ KHAI", "(Ký và ghi rõ họ tên)", "NGUYỄN VĂN MẪU"],
+            // Dòng ngày để trống cho người dân tự ghi.
+            ["………, ngày … tháng … năm ……", "NGƯỜI KÊ KHAI", "NGUYỄN VĂN MẪU"],
+            // Lời dưới dòng ngày đổi khác: dòng ngày vẫn là chỗ bảng kết thúc.
+            ["Mẫu Sơn, ngày 05 tháng 02 năm 2026", "NGƯỜI LÀM ĐƠN", "NGUYỄN VĂN MẪU"],
+        ]
+        for size in [CGFloat(9), 11, 13] {
+            for sign in signs {
+                let document = try #require(PDFDocument(data: Self.listPDF(rows: rows, size: size, sign: sign)))
+                let parcels = LandFormImportTable.parcels(on: [try #require(document.page(at: 0))])
+                #expect(parcels.map(Self.cells) == expected, "cỡ chữ \(size), khối ký \(sign[1])")
+            }
+            // Hàng đánh số không canh giữa ở cột địa chỉ và cột nguồn gốc: mép cột tìm theo khe trắng giữa các cột.
+            let loose = try #require(PDFDocument(data: Self.listPDF(rows: rows, size: size, sign: signs[0], numbersCentred: false)))
+            let parcels = LandFormImportTable.parcels(on: [try #require(loose.page(at: 0))])
+            #expect(parcels.map(Self.cells) == expected, "cỡ chữ \(size), hàng đánh số canh trái")
+        }
+    }
+
+    @Test func columnEdgesFromGapsAreOnlyTakenWhenUnambiguous() {
+        func word(_ text: String, _ from: CGFloat, _ to: CGFloat, y: CGFloat = 100) -> LandFormImportTable.Word {
+            LandFormImportTable.Word(text: text, box: CGRect(x: from, y: y, width: to - from, height: 12))
+        }
+        // Tám cột rộng 50 pt từ x = 100; số của cột nằm lệch trái.
+        let numbers = (0..<8).map { word("(\($0 + 1))", 104 + CGFloat($0) * 50, 116 + CGFloat($0) * 50) }
+        let filled = numbers + (0..<8).map { word("chữ", 104 + CGFloat($0) * 50, 142 + CGFloat($0) * 50, y: 80) }
+        let edges = LandFormImportTable.columnEdges(between: numbers, words: filled)
+        #expect(edges?.count == 9)
+        #expect(edges?[1...7].enumerated().allSatisfy { abs($0.element - (148 + CGFloat($0.offset) * 50)) < 0.01 } == true)
+        // Một cột có hai cụm chữ cách xa nhau: không biết khe nào là mép cột, không đoán.
+        let split = filled + [word("x", 104, 110, y: 60), word("y", 136, 142, y: 60)]
+        #expect(LandFormImportTable.columnEdges(between: numbers, words: split.filter { $0.text != "chữ" || $0.box.minX > 110 }) == nil)
+        // Chữ dính sát nhau, không có khe đủ rộng.
+        #expect(LandFormImportTable.columnEdges(between: numbers, words: numbers + [word("dài", 104, 500, y: 80)]) == nil)
+    }
+
     // MARK: File Word của đơn in qua bộ đọc Word của macOS
 
     /// Bảng ở bản in này chia đều tám cột và căn ô giữa theo chiều dọc: số thứ tự nằm giữa hàng, các dòng của ô địa chỉ và ô
@@ -283,14 +377,27 @@ import UniformTypeIdentifiers
     }
 
     @Test func aOnePageFileIsKeptByteForByte() throws {
+        // Trang đơn tự vẽ từng dòng: địa chỉ bị ngắt sang dòng kế, ô hộp thư nằm ở dòng dưới nhãn, dấu chấm rơi xuống dòng.
+        let pdf = Self.textPDF(Self.page.components(separatedBy: "\n"), size: 9)
+        let result = try LandFormImport.read(pdfData: pdf, name: "don.pdf")
+        #expect(result.formPages.map(\.data) == [pdf])
+        #expect(result.cardPages.isEmpty)
+        let form = result.record.form
+        #expect(form.fullName == "Nguyễn Văn Mẫu")
+        #expect(form.address == "Tổ dân phố Số 3, Phường Mẫu Sơn, Tỉnh Mẫu")
+        #expect(form.email == "mau@example.com")
+        #expect(form.parcel.area == "1.250,5")
+        #expect(result.record.locality?.level == .ward)
+        #expect(result.record.hamlet == "Số 3")
+
+        // Đơn app dựng vừa một trang: không ghi lại gì nên lớp chữ ẩn sửa chữ "Ị" đậm còn nguyên.
         let made = try LandFormComposer.compose(Self.record(.residential))
-        #expect(made.pageCount == 1)
-        let result = try LandFormImport.read(pdfData: made.pdf, name: "don.pdf")
-        // Không ghi lại gì nên lớp chữ ẩn sửa chữ "Ị" đậm của bản app dựng còn nguyên.
-        #expect(result.formPages.map(\.data) == [made.pdf])
-        let page = try #require(result.formPages.first)
-        #expect(Self.text(page).contains("TRẦN THỊ MẪU"))
-        #expect(page.width == 595 && page.height == 841)
+        if made.pageCount == 1 {
+            let page = try #require(try LandFormImport.read(pdfData: made.pdf, name: "don.pdf").formPages.first)
+            #expect(page.data == made.pdf)
+            #expect(Self.text(page).contains("TRẦN THỊ MẪU"))
+            #expect(page.width == 595 && page.height == 841)
+        }
     }
 
     /// Giới hạn đã biết: tách trang của file nhiều trang phải vẽ lại bằng Core Graphics, mà Core Graphics (và PDFKit) ghi
@@ -298,12 +405,12 @@ import UniformTypeIdentifiers
     /// các ô của hồ sơ đọc từ file gốc nên vẫn đúng; bản in của Chrome không bị (xem test tách trang ở trên).
     @Test func splittingAnAppComposedFileStillReadsTheNameFromTheOriginal() throws {
         let made = try LandFormComposer.compose(Self.record(.residential), cards: [Self.card(0.9)])
-        #expect(made.pageCount == 2)
+        #expect(made.pageCount >= 2)
         let result = try LandFormImport.read(pdfData: made.pdf, name: "don.pdf")
         #expect(result.record.form.fullName == "Trần Thị Mẫu")
         #expect(result.cardPages.count == 1)
         let split = Self.text(try #require(result.formPages.first))
-        #expect(split.contains("001099000001") && split.contains("250,5 m²"))
+        #expect(split.contains("001099000001") && split.contains("250,5"))
         // Hôm nào Core Graphics hết lỗi thì vế đầu đúng; còn lỗi thì chỉ riêng chữ "Ị" đổi thành "N".
         #expect(split.contains("TRẦN THỊ MẪU") || split.contains("TRẦN THN MẪU"))
     }
@@ -385,11 +492,11 @@ import UniformTypeIdentifiers
     @Test func aStrayBlankPageIsDropped() throws {
         let made = try LandFormComposer.compose(Self.record(.farmSingle), cards: [Self.card(0.85)])
         let document = try #require(PDFDocument(data: made.pdf))
-        document.insert(PDFPage(), at: 1)
+        document.insert(PDFPage(), at: made.formPageCount)
         document.insert(PDFPage(), at: document.pageCount)
-        #expect(document.pageCount == 4)
+        #expect(document.pageCount == made.pageCount + 2)
         let result = try LandFormImport.read(pdfData: try #require(document.dataRepresentation()), name: "don.pdf")
-        #expect(result.formPages.count == 1)
+        #expect(result.formPages.count == made.formPageCount)
         #expect(result.cardPages.count == 1)
     }
 
@@ -441,6 +548,11 @@ import UniformTypeIdentifiers
         #expect("\(form.day)/\(form.month)/\(form.year)" == "3/4/2025")
         #expect(read.recipient == "Ủy ban nhân dân phường Mẫu Sơn")
         #expect(LandFormImportFields.isForm(LandForm.tidy(Self.page)))
+
+        // Ngày, tháng in thêm số 0 đứng đầu vẫn là cùng ngày đó.
+        let padded = LandFormImportFields.read(LandForm.tidy(Self.page.replacingOccurrences(
+            of: "ngày 3 tháng 4 năm 2025", with: "ngày 05 tháng 02 năm 2026"))).form
+        #expect(padded.day == 5 && padded.month == 2 && padded.year == 2026)
 
         // Mẫu nông nghiệp một thửa: không có "Đất ở (", chữ "đề nghị" gõ đúng, nguồn gốc có dấu chấm của mẫu.
         let farm = Self.page

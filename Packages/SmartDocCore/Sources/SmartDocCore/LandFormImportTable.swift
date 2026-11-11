@@ -7,7 +7,8 @@ import PDFKit
 /// Thứ tự chữ PDFKit trả về không dùng được cho bảng: ô địa chỉ và ô nguồn gốc xuống nhiều dòng, chữ của các cột lẫn vào
 /// nhau. Ở đây mỗi từ được xếp vào cột theo hoành độ và vào hàng theo tung độ:
 /// - Cột: hàng đánh số "(1) … (8)" có mỗi số nằm giữa một cột. Biết tâm tám cột thì chỉ còn một ẩn là mép trái bảng (mép
-///   kế = 2 × tâm − mép trước); chọn mép trái sao cho không từ nào của bảng bị một đường kẻ cột cắt ngang.
+///   kế = 2 × tâm − mép trước); chọn mép trái sao cho không từ nào của bảng bị một đường kẻ cột cắt ngang. Bản in nào
+///   không canh giữa hàng đánh số thì tìm mép cột theo khe trắng giữa các cột (`columnEdges(between:words:)`).
 /// - Hàng: mỗi thửa có số thứ tự ở cột đầu. Bản in của Chrome và bản app này dựng căn ô lên trên (số thứ tự nằm trên
 ///   dòng đầu của hàng). File Word của đơn mở bằng bộ đọc Word của macOS (TextEdit) rồi in thì ô căn giữa theo chiều dọc
 ///   (số thứ tự nằm giữa hàng). Kiểu căn nhận ra từ hàng tiêu đề.
@@ -85,19 +86,27 @@ enum LandFormImportTable {
 
     private static let signDate = try! NSRegularExpression(
         pattern: #"ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}"#.precomposedStringWithCanonicalMapping)
-    private static let signer = "Người kê khai".precomposedStringWithCanonicalMapping
+    private static let signer = "người kê khai".precomposedStringWithCanonicalMapping
 
-    /// Mép trên của khối ký cuối bảng (dòng "…, ngày … tháng … năm …" ngay trên dòng "Người kê khai"); nil khi trang
-    /// chưa tới cuối bảng.
-    private static func signTop(_ lines: [Line]) -> CGFloat? {
-        guard let index = lines.firstIndex(where: { $0.text == signer }) else { return nil }
-        if index > 0 {
-            let above = lines[index - 1].text
-            if signDate.firstMatch(in: above, range: NSRange(above.startIndex..., in: above)) != nil {
-                return lines[index - 1].top
+    /// Mép trên của khối ký cuối bảng; nil khi trang chưa tới cuối bảng. Khối ký canh phải trong một ô gộp cả tám cột,
+    /// nên chỉ xét các dòng không có chữ nào ở ba cột đầu (`left` là tâm cột thứ ba): dòng "…, ngày … tháng … năm …",
+    /// hoặc dòng "Người kê khai" (viết thường hay in hoa) cùng dòng ngày ngay trên nó.
+    private static func signTop(_ lines: [Line], rightOf left: CGFloat) -> CGFloat? {
+        func apart(_ line: Line) -> Bool { (line.words.map(\.box.minX).min() ?? 0) > left }
+        for (index, line) in lines.enumerated() where apart(line) {
+            let text = line.text.lowercased()
+            if signDate.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { return line.top }
+            guard text == signer else { continue }
+            // Dòng ngày để trống ("ngày … tháng … năm …") không khớp mẫu số ở trên nhưng vẫn thuộc khối ký.
+            if index > 0, apart(lines[index - 1]) {
+                let above = lines[index - 1].text.lowercased()
+                if ["ngày", "tháng", "năm"].allSatisfy({ above.contains($0.precomposedStringWithCanonicalMapping) }) {
+                    return lines[index - 1].top
+                }
             }
+            return line.top
         }
-        return lines[index].top
+        return nil
     }
 
     /// Dò một ẩn: chấm điểm từng giá trị thử (nil là giá trị không hợp lệ), rồi lấy điểm giữa của dải liên tiếp dài nhất
@@ -145,6 +154,39 @@ enum LandFormImportTable {
         }.flatMap(edges(from:))
     }
 
+    /// Mép cột theo khe trắng: giữa số của hai cột liền nhau, mép cột nằm trong khoảng không có chữ nào của bảng đè lên.
+    /// Chỉ nhận khi chỗ nào cũng có đúng một khe (rộng từ 5 pt, khoảng cách giữa hai từ hẹp hơn thế): có hai khe thì không
+    /// biết khe nào là mép cột, thà không đọc bảng còn hơn xếp nhầm chữ sang cột bên.
+    static func columnEdges(between numbers: [Word], words: [Word]) -> [CGFloat]? {
+        guard numbers.count == 8, let first = words.map(\.box.minX).min(), let last = words.map(\.box.maxX).max() else {
+            return nil
+        }
+        var edges = [first - 2]
+        for (left, right) in zip(numbers, numbers.dropFirst()) {
+            let lower = left.box.maxX, upper = right.box.minX
+            let spans = words.map { (from: max($0.box.minX, lower), to: min($0.box.maxX, upper)) }
+                .filter { $0.from < $0.to }.sorted { $0.from < $1.from }
+            var gaps: [(from: CGFloat, to: CGFloat)] = []
+            var cursor = lower
+            for span in spans {
+                if span.from - cursor >= 5 { gaps.append((cursor, span.from)) }
+                cursor = max(cursor, span.to)
+            }
+            if upper - cursor >= 5 { gaps.append((cursor, upper)) }
+            guard gaps.count == 1 else { return nil }
+            edges.append((gaps[0].from + gaps[0].to) / 2)
+        }
+        return edges + [last + 2]
+    }
+
+    /// Mép cột của bảng: theo tâm hàng đánh số khi cách đó xếp trọn mọi từ; không thì theo khe trắng; cuối cùng mới lấy
+    /// kết quả gần đúng nhất của cách đầu.
+    private static func columnEdges(numbers: [Word], fitting words: [Word]) -> [CGFloat]? {
+        let centred = columnEdges(centers: numbers.map(\.midX), fitting: words)
+        if let centred, words.allSatisfy({ column(of: $0, edges: centred, strict: true) != nil }) { return centred }
+        return columnEdges(between: numbers, words: words) ?? centred
+    }
+
     /// Cột chứa từ. `strict`: cả khung chữ phải nằm trong cột (sai số 0,75 pt), dùng lúc dò mép cột.
     private static func column(of word: Word, edges: [CGFloat], strict: Bool = false) -> Int? {
         let columns = 0..<(edges.count - 1)
@@ -181,8 +223,8 @@ enum LandFormImportTable {
             let numbers = numberRow(words)
             guard numbers != nil || table != nil else { continue }
             let below = numbers.map { row in words.filter { $0.midY < (row.map(\.box.minY).min() ?? 0) - 0.5 } } ?? words
-            let belowLines = lines(below)
-            let signTop = signTop(belowLines)
+            let third = numbers.map { $0[2].midX } ?? table.map { ($0.edges[2] + $0.edges[3]) / 2 } ?? 0
+            let signTop = signTop(lines(below), rightOf: third)
             let data = below.filter { word in signTop.map { word.midY > $0 } ?? true }
 
             if let numbers {
@@ -197,7 +239,7 @@ enum LandFormImportTable {
                     ceiling = max(ceiling, line.top)
                 }
                 let fitted = header + numbers + data
-                guard let edges = columnEdges(centers: numbers.map(\.midX), fitting: fitted) else { continue }
+                guard let edges = columnEdges(numbers: numbers, fitting: fitted) else { continue }
                 let tops = (0..<8).compactMap { column in
                     header.filter { Self.column(of: $0, edges: edges) == column }.map(\.box.maxY).max()
                 }
