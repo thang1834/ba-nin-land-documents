@@ -1,1 +1,0 @@
-import{Mt as e,Yt as t,wt as n}from"./Button-B0g0fzAM.js";import{t as r}from"./ChayBuoc-BdaCFGXq.js";var i=e({__name:`luong_ocr`,setup(e){return(e,i)=>(t(),n(r,{luong:`ocr`}))}});export{i as default};
