@@ -17,10 +17,11 @@ struct LandFormAttachments: View {
 
     private var target: LandFormLink.Target { .init(batchID: batchID, caseID: record.id) }
 
-    private func slot(_ item: FormLinkItem, page: PageRecord?) -> some View {
+    /// `side`: hai mặt thẻ nằm chung một tờ GT, ô này hiện mặt thứ `side` của tờ (0 là mặt trên).
+    private func slot(_ item: FormLinkItem, page: PageRecord?, side: Int? = nil) -> some View {
         let filled = item == .signature ? record.form?.signature != nil : page != nil
         let picture = item == .signature ? thumbnails.signature(batchID: batchID, record: record)
-            : page.flatMap { thumbnails.card(batchID: batchID, page: $0) }
+            : page.flatMap { thumbnails.card(batchID: batchID, page: $0, side: side) }
         return ZStack(alignment: .topTrailing) {
             if filled {
                 Group {
@@ -44,7 +45,8 @@ struct LandFormAttachments: View {
                 }
                 .buttonStyle(.borderless)
                 .labelStyle(.iconOnly)
-                .help(item == .signature ? "Bỏ chữ ký" : "Xóa trang GT của \(item.title.lowercased())")
+                .help(item == .signature ? "Bỏ chữ ký"
+                    : side != nil ? "Xóa trang GT có cả hai mặt thẻ" : "Xóa trang GT của \(item.title.lowercased())")
                 .padding(3)
             } else {
                 Button { link.pickFile(for: item, target: target, window: window) } label: {
@@ -70,9 +72,14 @@ struct LandFormAttachments: View {
 
     var body: some View {
         let cards = link.cards(of: record)
+        // Đơn nhập từ file ba-nin: trang GT là tờ in cả hai mặt thẻ. Ô nào đang giữ tờ đó thì hiện đúng mặt của ô: mặt trên
+        // cho Mặt trước, mặt dưới cho Mặt sau.
+        let onSheet: (PageRecord?) -> Bool = { page in
+            page.map { (thumbnails.sheetCards(batchID: batchID, page: $0) ?? 0) >= 2 } ?? false
+        }
         HStack(spacing: 8) {
-            slot(.front, page: cards[.front])
-            slot(.back, page: cards[.back])
+            slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
+            slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
             slot(.signature, page: nil)
             if link.isReceiving(record.id) { ProgressView().controlSize(.small).help("Đang xử lý ảnh vừa nhận…") }
             Spacer(minLength: 4)
@@ -82,7 +89,8 @@ struct LandFormAttachments: View {
                 .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
         }
         .background(LandFormWindowReader(window: $window))
-        .confirmationDialog(removing == .signature ? "Bỏ chữ ký của đơn này?" : "Xóa trang GT này?",
+        .confirmationDialog(removing == .signature ? "Bỏ chữ ký của đơn này?"
+                                : link.sharesOneSheet(record) ? "Xóa trang GT có cả hai mặt thẻ?" : "Xóa trang GT này?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { item in
             Button(item == .signature ? "Bỏ chữ ký" : "Xóa trang", role: .destructive) {
@@ -94,6 +102,7 @@ struct LandFormAttachments: View {
             Button("Hủy", role: .cancel) {}
         } message: { item in
             Text(item == .signature ? "Đơn in ra sẽ để trống chỗ ký."
+                : link.sharesOneSheet(record) ? "Mặt trước và mặt sau nằm chung một trang GT. Xóa là mất cả hai mặt, phải chụp lại."
                 : "\(item.title) căn cước là một trang GT của hồ sơ. Xóa rồi thì phải chụp lại.")
         }
     }

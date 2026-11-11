@@ -54,7 +54,8 @@ final class LandFormLink: ObservableObject {
     }
 
     /// Trang GT ứng với mặt trước và mặt sau của thẻ: trang điện thoại đã gửi cho từng mặt trong phiên này; còn lại lấy
-    /// hai trang GT đầu, đặt theo mặt đã đo (`cardSide`), chưa đo thì theo thứ tự trang.
+    /// hai trang GT đầu, đặt theo mặt đã đo (`cardSide`), chưa đo thì theo thứ tự trang. Trang GT là tờ in cả hai mặt thẻ
+    /// (đơn nhập từ file ba-nin) thì mặt trước và mặt sau cùng là tờ đó: mặt trên và mặt dưới của nó.
     func cards(of record: CaseRecord) -> [FormLinkItem: PageRecord] {
         var found: [FormLinkItem: PageRecord] = [:]
         for (item, id) in sent[record.id] ?? [:] {
@@ -67,7 +68,19 @@ final class LandFormLink: ObservableObject {
             let other: FormLinkItem = wanted == .front ? .back : .front
             if found[wanted] == nil { found[wanted] = page } else if found[other] == nil { found[other] = page }
         }
+        if found[.back] == nil, let front = found[.front],
+           let batch = AppModel.shared.batches.first(where: { $0.cases.contains { $0.id == record.id } }),
+           (LandFormThumbnails.shared.sheetCards(batchID: batch.id, page: front) ?? 0) >= 2 {
+            found[.back] = front
+        }
         return found
+    }
+
+    /// Mặt trước và mặt sau nằm chung một trang GT (tờ in cả hai mặt thẻ).
+    func sharesOneSheet(_ record: CaseRecord) -> Bool {
+        let found = cards(of: record)
+        guard let front = found[.front], let back = found[.back] else { return false }
+        return front.id == back.id
     }
 
     /// Trạng thái gửi cho điện thoại. Mã đơn là mã hồ sơ: Mac sang hồ sơ khác thì điện thoại tự sang theo.
@@ -127,12 +140,38 @@ final class LandFormLink: ObservableObject {
                 // Mặt này đã có trang (chụp lại): thay đúng trang đó, không thêm trang thứ ba.
                 let fresh = try await store.batch(target.batchID)
                 guard let record = fresh.cases.first(where: { $0.id == target.caseID }) else { throw SmartDocError.caseNotFound }
+                let notes = Self.cardWarnings(page)
+                // Hai mặt đang chung một tờ in thẻ (đơn nhập từ file): thay cả tờ thì mất mặt kia. Mặt kia lấy ra từ tờ
+                // thành trang riêng, ảnh mới vào chỗ của mặt được chụp lại. Thêm mặt sau trước rồi mới thay tờ bằng mặt
+                // trước, nên hỏng giữa chừng thì tờ cũ vẫn còn, không mất mặt nào.
+                if sharesOneSheet(record), let sheet = cards(of: record)[.front] {
+                    let url = await store.pageURL(batchID: target.batchID, page: sheet)
+                    let sides = await Task.detached(priority: .userInitiated) { LandFormImportCards.cards(inPDF: url) }.value
+                    if let sides, sides.count >= 2 {
+                        // Mặt lấy từ tờ đã là ảnh thẻ gọn: lưu kèm chính nó làm ảnh gốc, để nó tính là đã cắt (điện thoại
+                        // không nhắc chụp lại) và Cắt lại vẫn có ảnh để làm.
+                        func kept(_ side: PagePayload) -> PagePayload {
+                            PagePayload(data: side.data, fileExtension: side.fileExtension, width: side.width, height: side.height,
+                                        original: side.data)
+                        }
+                        let front = item == .front ? page : kept(sides[0]), back = item == .back ? page : kept(sides[1])
+                        let appended = try await store.commit(pages: [back], to: .gt(batchID: target.batchID, caseID: target.caseID))
+                        LandFormCases.adopt(appended.batch, in: model)
+                        let replaced = try await store.commit(pages: [front], to: .recapture(
+                            batchID: target.batchID, caseID: target.caseID, kind: .gt, pageID: sheet.id))
+                        LandFormCases.adopt(replaced.batch, in: model)
+                        sent[target.caseID, default: [:]][.front] = sheet.id
+                        if let backID = appended.pageIDs.first { sent[target.caseID, default: [:]][.back] = backID }
+                        if let pageID = item == .front ? sheet.id : appended.pageIDs.first { warnings[pageID] = notes }
+                        await readCard(images: [data], for: target)
+                        return reply(true, (["Đã nhận \(item.title.lowercased())."] + notes).joined(separator: " "))
+                    }
+                }
                 let destination: ScanTarget = cards(of: record)[item].map {
                     .recapture(batchID: target.batchID, caseID: target.caseID, kind: .gt, pageID: $0.id)
                 } ?? .gt(batchID: target.batchID, caseID: target.caseID)
                 let saved = try await store.commit(pages: [page], to: destination)
                 LandFormCases.adopt(saved.batch, in: model)
-                let notes = Self.cardWarnings(page)
                 if let pageID = saved.pageIDs.first {
                     sent[target.caseID, default: [:]][item] = pageID
                     warnings[pageID] = notes
@@ -291,6 +330,8 @@ final class LandFormThumbnails: ObservableObject {
     static let shared = LandFormThumbnails()
 
     @Published private var images: [String: NSImage] = [:]
+    /// Số mặt thẻ trên trang GT là tờ in thẻ (đơn nhập từ file ba-nin), theo file trang; 0 khi không phải tờ in thẻ.
+    @Published private var sheets: [String: Int] = [:]
     private var loading: Set<String> = []
 
     private func remember(_ key: String, _ image: NSImage?) {
@@ -300,17 +341,38 @@ final class LandFormThumbnails: ObservableObject {
         images[key] = image
     }
 
-    func card(batchID: UUID, page: PageRecord) -> NSImage? {
-        let key = "\(page.id)|\(page.file)|\(page.rotation)|\(page.enhancement?.rawValue ?? "")"
+    /// Ảnh nhỏ của một trang GT. `side`: trang là tờ in các mặt thẻ, lấy riêng mặt thứ `side` (0 là mặt trên) thay cho cả tờ.
+    func card(batchID: UUID, page: PageRecord, side: Int? = nil) -> NSImage? {
+        let key = "\(page.id)|\(page.file)|\(page.rotation)|\(page.enhancement?.rawValue ?? "")" + (side.map { "|mặt \($0)" } ?? "")
         if let image = images[key] { return image }
         guard loading.insert(key).inserted else { return nil }
         Task {
             let url = await AppModel.shared.store.pageURL(batchID: batchID, page: page)
             let rotation = page.rotation, enhancement = page.enhancement
-            let data = await Task.detached(priority: .utility) {
-                PhoneLinkThumbnail.jpeg(fileURL: url, rotation: rotation, enhancement: enhancement)
+            let data = await Task.detached(priority: .utility) { () -> Data? in
+                if let side {
+                    guard let cards = LandFormImportCards.cards(inPDF: url), cards.indices.contains(side) else { return nil }
+                    return cards[side].data
+                }
+                return PhoneLinkThumbnail.jpeg(fileURL: url, rotation: rotation, enhancement: enhancement)
             }.value
             remember(key, data.flatMap(NSImage.init(data:)))
+        }
+        return nil
+    }
+
+    /// Số mặt thẻ trên trang GT nếu trang là tờ in thẻ (0 khi không phải); nil khi chưa đo xong. Đo ngầm một lần cho mỗi
+    /// file trang, xong thì các ô vẽ lại. Trang đã xoay hay đã cắt lại là trang người dùng đã sửa: không coi là tờ in thẻ.
+    func sheetCards(batchID: UUID, page: PageRecord) -> Int? {
+        guard page.rotation == 0, page.originalFile == nil, page.file.lowercased().hasSuffix(".pdf") else { return 0 }
+        if let count = sheets[page.file] { return count }
+        let key = "tờ|\(page.file)"
+        guard loading.insert(key).inserted else { return nil }
+        Task {
+            let url = await AppModel.shared.store.pageURL(batchID: batchID, page: page)
+            let count = await Task.detached(priority: .utility) { LandFormImportCards.cardCount(inPDF: url) }.value
+            loading.remove(key)
+            sheets[page.file] = count
         }
         return nil
     }

@@ -65,7 +65,8 @@ public enum LandFormExport {
         if noGT > 0 { result.warnings.append("\(noGT) đơn chưa có GT.") }
         let unsigned = cases.filter { $0.gcnPages.isEmpty && form($0).signature == nil }.count
         if unsigned > 0 { result.warnings.append("\(unsigned) đơn chưa ký và chưa có trang quét.") }
-        let oddGT = cases.filter { !$0.gtPages.isEmpty && $0.gtPages.count % 2 != 0 }.count
+        // Một trang GT là tờ in cả hai mặt thẻ (đơn nhập từ file ba-nin): đúng dạng, không phải số trang lẻ.
+        let oddGT = cases.filter { $0.gtPages.count > 1 && $0.gtPages.count % 2 != 0 }.count
         if oddGT > 0 { result.warnings.append("\(oddGT) đơn có GT số trang lẻ.") }
         return result
     }
