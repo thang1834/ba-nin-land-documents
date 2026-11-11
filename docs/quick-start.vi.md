@@ -253,7 +253,7 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 ### Làm một đơn
 
 1. Bấm **Đơn mới** (⇧⌘N). Hồ sơ mở ở tab **Thông tin**.
-2. Lần đầu khai **Địa bàn** (nút bút cạnh ô Địa bàn): cấp (xã, phường), tên, tỉnh, mã xã 5 chữ số và danh sách thôn, mỗi dòng một thôn. App nhớ lại; có nhiều địa bàn thì chọn ở ô Địa bàn. Dòng Kính gửi, địa danh dòng ký, địa chỉ theo thôn và mã hồ sơ lấy từ đây. Xã Cẩm Lý (Bắc Ninh) có sẵn mã xã 07519. Chọn **Thôn** của hồ sơ: đó là thư mục chứa đơn khi xuất.
+2. Chọn **Địa bàn** và **Thôn** của hồ sơ. Thôn là thư mục chứa đơn khi xuất. Địa bàn khai một lần ở **Cài đặt › Địa bàn** (⌘, rồi tab Địa bàn, hoặc nút bánh răng cạnh ô Địa bàn; chưa có địa bàn nào thì bấm **Khai địa bàn…**), xem mục *Cài đặt địa bàn* ngay dưới.
 3. Chọn mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ, kể cả các thửa.
 4. Gõ thông tin. Chữ gõ tự lưu sau một nhịp ngắn. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`. Ô bỏ trống in thành dòng chấm để viết tay.
 5. Tab **Đơn** hiện bản app dựng từ thông tin đã gõ, đúng như bản sẽ in.
@@ -262,6 +262,14 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
    - Hoặc quét căn cước vào **GT** như hồ sơ thường (**Quét GT trước**, **Camera trên bàn**, iPhone), hoặc bấm vào ô trống để chọn file ảnh.
 7. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng.
 8. Người dân ký xong, bấm **Quét tờ đơn đã ký** ở tab Đơn rồi quét như quét GCN. Hồ sơ đã có trang quét ở tab Đơn thì khi xuất dùng trang quét; chưa có thì dùng bản app dựng.
+
+### Cài đặt địa bàn
+
+- **Cài đặt › Địa bàn**: bên trái là các địa bàn (xã, phường) đã khai, dấu tích ở địa bàn mà đơn mới dùng; bên phải là các ô của địa bàn đang chọn. Sửa tới đâu app lưu tới đó, không có nút Lưu.
+- Mỗi địa bàn có cấp (xã, phường, đặc khu), tên (không gõ chữ Xã), tỉnh hoặc thành phố, mã xã 5 chữ số và bảng thôn. Dòng Kính gửi, địa danh dòng ký, địa chỉ theo thôn và mã hồ sơ lấy từ đây. Xã Cẩm Lý (Bắc Ninh) tự có mã xã 07519. Khai mã xã xong, các đơn của địa bàn đó còn thiếu mã nhận luôn mã vừa khai.
+- Bảng thôn: nút **+** thêm dòng, **−** bỏ dòng đang chọn, hai mũi tên đổi thứ tự (thứ tự của ô Thôn trong đơn), nút bảng kẹp dán cả danh sách đã chép (mỗi dòng một thôn; chép cột từ Excel được, app bỏ cột số thứ tự, dòng tiêu đề và chữ "Thôn" đứng đầu). Sửa tên ngay trong bảng. Cột **Đơn** đếm đơn đã làm ghi thôn đó.
+- Đơn đã làm giữ bản địa bàn lúc làm. Sửa địa bàn xong, đơn đang mở hiện nút **Dùng địa bàn đã sửa** cạnh ô Địa bàn để lấy bản mới. Đổi tên hay bỏ một thôn không đổi thôn của đơn đã làm.
+- Nút **−** dưới danh sách xóa địa bàn (app hỏi lại trước). Bấm chuột phải vào một địa bàn để chọn **Dùng cho đơn mới**.
 
 ### Mẫu nhiều thửa: gõ nhanh
 

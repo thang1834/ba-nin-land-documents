@@ -272,7 +272,24 @@ struct UpdateSheet: View {
     }
 }
 
+/// Cửa sổ Cài đặt: tab Chung (thư mục xuất, cập nhật, Google Drive) và tab Địa bàn của khu Đăng ký đất đai. Tab đang mở
+/// ghi ở `UserDefaults` chuẩn, để ô Địa bàn của đơn mở thẳng tới tab Địa bàn.
 struct SettingsView: View {
+    @AppStorage(SettingsTab.key) private var tab = SettingsTab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            GeneralSettingsView()
+                .tabItem { Label("Chung", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
+            LandLocalitySettings()
+                .tabItem { Label("Địa bàn", systemImage: "map") }
+                .tag(SettingsTab.locality)
+        }
+    }
+}
+
+struct GeneralSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
     @EnvironmentObject private var drive: DriveManager
