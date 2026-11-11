@@ -22,8 +22,8 @@ from api import dinh_danh
 from api.loi import CHUA_CO_DIA_BAN, NGU_CANH_DOI, LoiApi
 
 CA_XA = '(cả xã)'
-CAU_CHUA_CO_DIA_BAN = ('Chọn địa bàn ở thanh bên (bấm biểu tượng thanh bên ở góc trên bên trái để mở), hoặc bấm **Thêm địa bàn** ở '
-                       'thanh bên để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ '
+CAU_CHUA_CO_DIA_BAN = ('Chọn địa bàn ở trang **Địa bàn làm việc** (mục *Quản trị* của thanh bên), hoặc bấm **Thêm địa bàn** ở '
+                       'trang đó để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ '
                        '.dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
 
 

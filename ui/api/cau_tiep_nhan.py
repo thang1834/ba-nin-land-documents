@@ -18,6 +18,7 @@ chồng lên cổng đó. Địa bàn máy chủ tiếp nhận đang theo khác 
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -52,6 +53,46 @@ class MayChuBan(ConnectionError):
 
 def ban():
     return LoiApi(503, 'may_chu_ban', CAU_BAN)
+
+
+# ---- Thay máy chủ tiếp nhận BẢN CŨ của chính dự án này (11/11/2026). Kéo mã mới về mà máy chủ tiếp nhận đang chạy từ trước thì nó vẫn
+# giữ cổng, không trả "dấu gốc" ở /api/suc-khoe (bản 1.0) → trang báo CAU_KHAC_GOC và người dùng phải tự tắt tiến trình (Windows:
+# khởi động lại chay_giao_dien.bat; Mac không có .bat — người dùng: "fix cái này đi"). Nay nút Mở nhận tự thay, nhưng CHỈ khi nhận ra
+# chắc chắn tiến trình giữ cổng là may_chu_tiep_nhan.py của đúng thư mục dự án này; mọi trường hợp khác giữ câu báo cũ, không đụng gì.
+def tien_trinh_giu_cong(cong):
+    """PID các tiến trình đang NGHE cổng TCP `cong` trên máy này ([] khi không tìm được / thiếu lệnh hệ thống)."""
+    try:
+        if os.name == 'nt':
+            r = subprocess.run(['netstat', '-ano', '-p', 'TCP'], capture_output=True, text=True, timeout=10, errors='replace')
+            pid = {d.split()[-1] for d in r.stdout.splitlines() if 'LISTENING' in d and d.split()[1].endswith(f':{cong}')}
+        else:
+            r = subprocess.run(['lsof', '-nP', f'-iTCP:{cong}', '-sTCP:LISTEN', '-t'], capture_output=True, text=True, timeout=10)
+            pid = set(r.stdout.split())
+        return sorted(int(x) for x in pid if x.isdigit() and int(x) != os.getpid())
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return []
+
+
+def la_may_chu_cua_du_an(pid, goc_ma):
+    """Tiến trình `pid` có phải scripts/may_chu_tiep_nhan.py của thư mục mã `goc_ma` không: dòng lệnh phải có tên script, và hoặc ghi
+    đường dẫn tuyệt đối của script trong `goc_ma`, hoặc (POSIX) thư mục làm việc của tiến trình là `goc_ma`. Không đọc được → False."""
+    goc_ma = Path(goc_ma).resolve()
+    kich_ban = goc_ma / 'scripts' / 'may_chu_tiep_nhan.py'
+    try:
+        if os.name == 'nt':
+            lenh = subprocess.run(['powershell', '-NoProfile', '-Command',
+                                   f'(Get-CimInstance Win32_Process -Filter "ProcessId={int(pid)}").CommandLine'],
+                                  capture_output=True, text=True, timeout=15, errors='replace').stdout
+            return 'may_chu_tiep_nhan.py' in lenh and os.path.normcase(str(kich_ban)) in os.path.normcase(lenh)
+        lenh = subprocess.run(['ps', '-o', 'command=', '-p', str(int(pid))], capture_output=True, text=True, timeout=10).stdout
+        if 'may_chu_tiep_nhan.py' not in lenh:
+            return False
+        if str(kich_ban) in lenh:
+            return True
+        cwd = subprocess.run(['lsof', '-a', '-p', str(int(pid)), '-d', 'cwd', '-Fn'], capture_output=True, text=True, timeout=10).stdout
+        return any(d[1:] and Path(d[1:]).resolve() == goc_ma for d in cwd.splitlines() if d.startswith('n'))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
 
 
 class TiepNhanBridge:
@@ -274,8 +315,11 @@ class TiepNhanBridge:
             return True, 'Máy chủ tiếp nhận đang chạy'
         if tt == 'ban':
             return False, CAU_BAN
+        thay_cu = False
         if tt == 'khac':                         # cổng đã có máy chủ của thư mục dữ liệu khác: không khởi động chồng, không ghi qua nó
-            return False, CAU_KHAC_GOC.format(cong=self.cong)
+            if not self.thay_ban_cu(_):          # … trừ khi đó là bản cũ của chính dự án này: tắt nó rồi khởi động bản mới
+                return False, CAU_KHAC_GOC.format(cong=self.cong)
+            thay_cu = True
         log = self.root / 'data' / '_he_thong' / 'log_giao_dien' / 'tiep_nhan.log'
         cf = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         env = {**os.environ, 'GTDD_DATA_ROOT': str(self.root)}
@@ -290,8 +334,30 @@ class TiepNhanBridge:
         for _ in range(int(cho_giay * 2)):
             time.sleep(0.5)
             if self.suc_khoe(nho=False)[0] == 'chay':
-                return True, 'Đã khởi động máy chủ tiếp nhận'
+                return True, 'Đã thay máy chủ tiếp nhận bản cũ bằng bản mới' if thay_cu else 'Đã khởi động máy chủ tiếp nhận'
         return False, 'Máy chủ tiếp nhận không lên sau khi khởi động — xem nhật ký tiep_nhan.log'
+
+    def thay_ban_cu(self, suc_khoe, cho_giay=10):
+        """Máy chủ ở cổng tiếp nhận trả lời KHÔNG có dấu gốc (bản cũ, trước khi có `goc`) và tiến trình giữ cổng đúng là
+        may_chu_tiep_nhan.py của thư mục mã này → tắt nó (SIGTERM), chờ cổng trống → True. Có dấu gốc mà khác (máy chủ của thư mục dữ
+        liệu khác), không nhận ra tiến trình, hay tắt rồi cổng vẫn bận → False, không đụng gì thêm. Dữ liệu của phiên nhận (PIN, thiết
+        bị, hồ sơ chờ) nằm trong data/ nên bản mới đọc lại được."""
+        if (suc_khoe or {}).get('goc'):
+            return False
+        ds = tien_trinh_giu_cong(self.cong)
+        if not ds or not all(la_may_chu_cua_du_an(p, paths.ROOT) for p in ds):
+            return False
+        for p in ds:
+            try:
+                os.kill(p, signal.SIGTERM)
+            except OSError:
+                return False
+        for _ in range(int(cho_giay * 4)):
+            time.sleep(0.25)
+            if self.tat_han(timeout=0.5):
+                self._tat_luc = 0.0
+                return True
+        return False
 
     def bat_dau_nhan(self):
         """[(bước, ok, câu)] — tường lửa (bỏ qua khi đã có luật; không kiểm được → nhắc; mở hỏng vẫn làm tiếp — A5), máy chủ (không lên

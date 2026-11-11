@@ -17,7 +17,7 @@ const chua = computed(() => props.nc.thon5?.chua ?? [])
 const phien5 = computed(() => props.nc.phien5 ?? [])
 // Bản không chạy OCR (không có Bước 4): phiên OCR do máy chạy OCR tạo, không bảo người dùng chạy Bước 4 ở đây
 const khongOcr = computed(() => !!trangThai.khoiDong?.khong_ocr)
-const CHUA_OCR_CA_XA = 'Chưa thôn nào OCR xong — chọn một thôn ở ô "Thôn / TDP" của thanh bên và chạy Bước 4 trước.'
+const CHUA_OCR_CA_XA = 'Chưa thôn nào OCR xong — chọn một thôn ở trang Địa bàn làm việc và chạy Bước 4 trước.'
 const CHUA_OCR_PHIEN = 'Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước.'
 const CHUA_OCR_BAN_NAY = 'Chưa có phiên OCR nào xong — bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo.'
 

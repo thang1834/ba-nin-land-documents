@@ -17,7 +17,7 @@ export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
   dia_ban: string; mau: { ma: MaMau; nhan: string }[]; hom_nay: string; dia_chi_thon: string[]
   dia_chi_mac_dinh: string                   // địa chỉ của thôn đang chọn ở thanh bên (một phần tử của dia_chi_thon); '' = cả xã (11/11/2026)
-  khac: string; loai_dat: Record<MaMau, [string, string][]>; loai_dat_mac_dinh: Record<MaMau, string>; thoi_han: string[]
+  loai_dat: Record<MaMau, [string, string][]>; loai_dat_mac_dinh: Record<MaMau, string>; thoi_han: string[]
   nguon_goc: string[]; giay_to_mac_dinh: string[]; dien_thoai: boolean
   goi_y_to: string                           // câu ở dấu ? cạnh ô Tờ bản đồ số: cách quy đổi số tờ của địa bàn (11/11/2026)
 }
@@ -26,10 +26,9 @@ export interface PhienDon {
   id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>; cccd: { so: string; ho_ten: string; nguon: string }
   dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
 }
-/** Một dòng bảng mẫu nhiều thửa; thoi_han_go / nguon_goc_go: ô gõ tay khi chọn Khác (11/11/2026 — như mẫu một thửa), chỉ ở trình duyệt. */
+/** Một dòng bảng mẫu nhiều thửa. Ô chọn (địa chỉ, mục đích, thời hạn, nguồn gốc) nhận cả chữ gõ tay ngoài danh sách (OChon). */
 export interface DongThua {
-  thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; thoi_han_go: string; nguon_goc: string
-  nguon_goc_go: string
+  thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; nguon_goc: string
 }
 /** Kết quả tra một tờ / thửa trong danh sách phân loại Bước 1 (máy chủ POST /api/nhap-don/thua): co null = thiếu tờ / thửa hay địa bàn
  *  chưa có Bước 1. */
@@ -48,7 +47,28 @@ export interface Goi {
   post: <T>(url: string, than?: unknown) => Promise<T>
 }
 
-export const KHAC = 'Khác — gõ tay…'
+/** Mục "Khác — gõ tay…" của ô chọn bản cũ (bỏ 11/11/2026 — người dùng: "ko có chọn khác gõ tay, cho phép gõ tay ở đó luôn"): ô chọn nay
+ *  nhận thẳng chữ gõ tay. Chỉ còn dùng để đọc form của đơn đã lưu trước đó (doiFormCu): ô đang chọn mục này → lấy chữ ở ô gõ tay kèm. */
+export const KHAC_CU = 'Khác — gõ tay…'
+/** Form của đơn đã lưu bằng bản có mục "Khác — gõ tay…" → dạng hiện nay: ô = KHAC_CU thì nhận chữ của ô "<tên>_go" đi kèm (mã loại đất:
+ *  loaiGo theo mẫu), bỏ mã rỗng. Form bản mới đi qua không đổi. Trả bản sao, không sửa đối số. */
+export function doiFormCu(form: Record<string, unknown>): Record<string, unknown> {
+  const g = JSON.parse(JSON.stringify(form)) as Record<string, unknown>
+  const chu = (v: unknown) => typeof v === 'string' ? v : ''
+  const doi = (o: Record<string, unknown>, ten: string) => { if (o[ten] === KHAC_CU) o[ten] = chu(o[`${ten}_go`]).trim() }
+  for (const ten of ['dia_chi', 'dia_chi_thua', 'thoi_han', 'nguon_goc']) doi(g, ten)
+  if (Array.isArray(g.bang)) {
+    for (const r of g.bang as Record<string, unknown>[]) if (r && typeof r === 'object') { doi(r, 'thoi_han'); doi(r, 'nguon_goc') }
+  }
+  const loai = g.loai as Record<string, unknown> | undefined
+  const go = (g.loaiGo ?? {}) as Record<string, unknown>
+  if (loai && typeof loai === 'object') {
+    for (const m of Object.keys(loai)) {
+      if (Array.isArray(loai[m])) loai[m] = (loai[m] as unknown[]).map(x => x === KHAC_CU ? chu(go[m]).trim() : x).filter(Boolean)
+    }
+  }
+  return g
+}
 export const CHI_NAM: string = 'Chỉ năm'
 export const NGAY_THANG_NAM: string = 'Ngày tháng năm'
 export const CAU_DOI_DIA_BAN = 'Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
@@ -67,8 +87,7 @@ let donNho: { id: string; dia_ban: string } | null = null
 /** Quên phiên đã nhớ (test). */
 export function quenDonNho() { donNho = null }
 
-export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', thoi_han_go: '',
-  nguon_goc: '', nguon_goc_go: '' })
+export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
 /** Số dòng mở sẵn của lưới nhiều thửa (11/11/2026, người dùng: "cho mặc định 10 dòng sẵn đi, điền ít hơn thì đơn tự fit" — trước là 2).
  *  Dòng để trống không vào đơn: máy chủ bỏ dòng không có ô nào (don_dang_ky.cac_thua), tổng số thửa đếm theo dòng đã điền. */
 export const SO_DONG_SAN = 10
@@ -106,10 +125,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   const baoDoi = ref('')
   const loiNap = ref('')                    // lần nạp mặc định lỗi (mất kết nối, 500): hiện cả khi chưa có md
   const f = reactive({
-    mau: 'dat_o' as MaMau, ho_ten: '', cccd: '', dia_chi: '', dia_chi_go: '', dien_thoai: '',
-    email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '', dia_chi_thua_go: '',
-    loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>, loaiGo: { dat_o: '', nn1: '', nnN: '' } as Record<MaMau, string>,
-    thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '',
+    mau: 'dat_o' as MaMau, ho_ten: '', cccd: '', dia_chi: '', dien_thoai: '',
+    email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '',
+    loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>,          // mã loại đất theo thứ tự chọn; nhận cả chữ gõ tay
+    thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', nguon_goc: '',
     gt: ['CCCD', '', ''], bang: bangTrong(),
   })
 
@@ -181,9 +200,6 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
         baoDoi.value = CAU_DOI_DIA_BAN
       }
       dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
-      for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {               // mã không còn trong danh mục → về trống
-        f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
-      }
       if (!d.dien_thoai) boPhien()                                         // chế độ kho: không có điện thoại
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
         const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : ''      // phiên đã bị dọn → máy chủ trả phiên mới
@@ -198,22 +214,20 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   }
 
   // ---- dữ liệu gửi máy chủ
-  const chon = (v: string, go: string) => v === KHAC ? go : v
-  const loaiGhep = computed(() => [...f.loai[f.mau].filter(m => m !== KHAC), ...(f.loai[f.mau].includes(KHAC) ? [f.loaiGo[f.mau].trim()] : [])]
-    .filter(Boolean).join('+'))
+  const loaiGhep = computed(() => f.loai[f.mau].map(m => m.trim()).filter(Boolean).join('+'))
   const duLieu = computed(() => {
     const d: Record<string, unknown> = {
-      ho_ten: f.ho_ten, cccd: f.cccd, dia_chi: chon(f.dia_chi, f.dia_chi_go),
+      ho_ten: f.ho_ten, cccd: f.cccd, dia_chi: f.dia_chi,
       dien_thoai: f.dien_thoai, email: f.email, giay_to: [...f.gt],
     }
     if (f.mau === 'nnN') {
       d.cac_thua = f.bang.map(r => ({ thua: r.thua, to: r.to, dia_chi: r.dia_chi, dien_tich: r.dien_tich, loai_dat: r.loai_dat,
-        thoi_han: chon(r.thoi_han, r.thoi_han_go), nguon_goc: chon(r.nguon_goc, r.nguon_goc_go) }))
+        thoi_han: r.thoi_han, nguon_goc: r.nguon_goc }))
     } else {
-      Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: chon(f.dia_chi_thua, f.dia_chi_thua_go),
+      Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: f.dia_chi_thua,
         loai_dat: loaiGhep.value, thoi_diem: f.thoi_diem_kieu === CHI_NAM ? f.thoi_diem : '',
-        thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: chon(f.thoi_han, f.thoi_han_go),
-        nguon_goc: chon(f.nguon_goc, f.nguon_goc_go) })
+        thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: f.thoi_han,
+        nguon_goc: f.nguon_goc })
     }
     return { mau: f.mau, du_lieu: lamSach(d), don_id: don.id, don_rev: don.rev }
   })
@@ -378,7 +392,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
 
   /** Đặt form theo trạng thái đã lưu: chỉ nhận khóa form hiện có với đúng kiểu (bản lưu của phiên bản cũ thiếu / thừa khóa không làm
    *  hỏng form); dòng bảng thiếu ô được bù ô trống. */
-  function apForm(form: Record<string, unknown>) {
+  function apForm(formLuu: Record<string, unknown>) {
+    const form = doiFormCu(formLuu)                                   // đơn lưu bằng bản có mục "Khác — gõ tay…"
     const hien = f as unknown as Record<string, unknown>
     for (const k of Object.keys(hien)) {
       const moi = form[k]
@@ -386,10 +401,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
       hien[k] = JSON.parse(JSON.stringify(moi))
     }
     if (!['dat_o', 'nn1', 'nnN'].includes(f.mau)) f.mau = 'dat_o'
-    f.bang = bangTrong(f.bang.map(r => ({ ...dongTrong(), ...r })))                   // đơn ít thửa vẫn đủ SO_DONG_SAN dòng để gõ thêm
+    const khoaDong = Object.keys(dongTrong()) as (keyof DongThua)[]              // chỉ giữ các ô hiện có của dòng (bỏ ô gõ tay bản cũ)
+    f.bang = bangTrong(f.bang.map(r => Object.fromEntries(khoaDong.map(k => [k, typeof r[k] === 'string' ? r[k] : ''])) as unknown as DongThua))
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
-      if (typeof f.loaiGo[m] !== 'string') f.loaiGo[m] = ''
     }
     while (f.gt.length < 3) f.gt.push('')
     for (const k of Object.keys(tuDien)) delete tuDien[k]             // ô đã lưu là ô người đã chốt: không tự điền đè theo phân loại
@@ -417,10 +432,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     sua.value = null
     if (d?.dien_thoai) { boPhien(); void moPhien('') }       // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn
     Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_diem_ngay: '',
-      thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '' })
+      thoi_han: '', nguon_goc: '' })
     f.gt = ['CCCD', '', '']
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
-    f.loaiGo = { dat_o: '', nn1: '', nnN: '' }
     f.bang = bangTrong()
     for (const k of Object.keys(tuDien)) delete tuDien[k]
     dienDiaChiMacDinh()                                      // hai ô địa chỉ giữ như cũ (ND-21); ô còn trống nhận địa chỉ thôn đang chọn

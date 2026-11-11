@@ -12,7 +12,8 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, NHAN_THON } from './cap-don-vi'
 import HopDanhSachThon from './HopDanhSachThon.vue'
 
-const props = defineProps<{ capXa?: string }>()        // 'Xã' / 'Phường' / … của địa bàn đang chọn ('' = chưa biết)
+// capXa: 'Xã' / 'Phường' / … của địa bàn đang chọn ('' = chưa biết); chiXem: chỉ hiện tên thôn đang làm (khối ở thanh bên)
+const props = defineProps<{ capXa?: string; chiXem?: boolean }>()
 const NUT_DS = 'Danh sách thôn / TDP'
 const CA_XA = '(cả xã)'
 const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị rỗng (Reka SelectItem) — máy chủ: '' = cả xã
@@ -38,13 +39,16 @@ const doi = useHanhDong(async (tdp: string) => {
 <template>
   <div class="gtdd-db__dong">
     <span class="gtdd-db__cap" :title="NHAN_THON">{{ chuThon(props.capXa) }}</span>
-    <USelect :model-value="nc?.tdp || GIA_TRI_CA_XA" :items="luaChon" variant="ghost" :disabled="dangChay || doi.dang.value"
-             class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON"
-             @update:model-value="doi.chay($event === GIA_TRI_CA_XA ? '' : String($event ?? ''))" />
-    <UTooltip :text="NUT_DS">
-      <UButton :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_DS"
-               :disabled="dangChay" @click="moHop = true" />
-    </UTooltip>
-    <HopDanhSachThon v-model:open="moHop" @luu="nap" />
+    <span v-if="props.chiXem" class="gtdd-db__chu">{{ nc?.tdp || CA_XA }}</span>
+    <template v-else>
+      <USelect :model-value="nc?.tdp || GIA_TRI_CA_XA" :items="luaChon" variant="ghost" :disabled="dangChay || doi.dang.value"
+               class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON"
+               @update:model-value="doi.chay($event === GIA_TRI_CA_XA ? '' : String($event ?? ''))" />
+      <UTooltip :text="NUT_DS">
+        <UButton :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_DS"
+                 :disabled="dangChay" @click="moHop = true" />
+      </UTooltip>
+      <HopDanhSachThon v-model:open="moHop" @luu="nap" />
+    </template>
   </div>
 </template>

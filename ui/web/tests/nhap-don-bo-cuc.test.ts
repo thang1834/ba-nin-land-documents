@@ -193,8 +193,8 @@ describe('thứ tự cột lưới nhiều thửa (bo-cuc.ts)', () => {
 describe('chép ô / cả dòng như Excel (bo-cuc.ts)', () => {
   const bang = () => {
     const ds = [dongTrong(), dongTrong(), dongTrong(), dongTrong()]
-    Object.assign(ds[0]!, { thua: '458', to: '73', dia_chi: 'Thôn A, Xã B, Thành phố C', dien_tich: '120', loai_dat: 'LUC', thoi_han: 'Khác — gõ tay…',
-      thoi_han_go: '20 năm', nguon_goc: 'Nhà nước giao' })
+    Object.assign(ds[0]!, { thua: '458', to: '73', dia_chi: 'Thôn A, Xã B, Thành phố C', dien_tich: '120', loai_dat: 'LUC', thoi_han: '20 năm',
+      nguon_goc: 'Nhà nước giao' })
     ds[3]!.thua = '9'
     return ds
   }
@@ -206,10 +206,10 @@ describe('chép ô / cả dòng như Excel (bo-cuc.ts)', () => {
     expect(ds.map(r => r.thua)).toEqual(['458', '', '', '9'])
   })
 
-  it('cột có ô gõ tay chép cả hai; cột PL không có gì để chép', () => {
+  it('chữ gõ tay ngoài danh sách chép như mọi giá trị; cột PL không có gì để chép', () => {
     const ds = bang()
     dienDong(ds, 0, 1, 'thoi_han')
-    expect([ds[1]!.thoi_han, ds[1]!.thoi_han_go]).toEqual(['Khác — gõ tay…', '20 năm'])
+    expect(ds[1]!.thoi_han).toBe('20 năm')
     expect(dienDong(ds, 0, 3, 'pl')).toEqual([])
   })
 

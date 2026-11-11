@@ -72,7 +72,7 @@ Sau khi clone kho mã (git), những thứ không có trong kho phải tự đ�
 
 1. `tools/tessdata/*.traineddata` — chỉ khi bật lại Tesseract.
 2. `.secrets/khoa_api.env` hoặc biến `NINE_ROUTER_API_KEY` như trên.
-3. Địa bàn: mở giao diện, tạo bằng nút ＋ (Thêm địa bàn) cạnh ô Phường / xã của thanh bên hoặc chọn ở ô đó (sinh `data/<tỉnh>/<phường>/dau_vao/` và `data/cau_hinh.json`), rồi đặt file đầu vào vào `dau_vao/`.
+3. Địa bàn: mở giao diện, vào trang Địa bàn làm việc (mục Quản trị ở thanh bên), tạo bằng nút ＋ (Thêm địa bàn) cạnh ô Phường / xã hoặc chọn ở ô đó (sinh `data/<tỉnh>/<phường>/dau_vao/` và `data/cau_hinh.json`), rồi đặt file đầu vào vào `dau_vao/`.
 4. Chỉ khi dùng kho dữ liệu chung: `.secrets/google_client.json` (client OAuth loại Desktop app của tài khoản kho) và đăng nhập Gmail của mình bằng `kho_dang_nhap.py` — xem [kho-drive.md](kho-drive.md) mục 2 và 3.
 
 ---

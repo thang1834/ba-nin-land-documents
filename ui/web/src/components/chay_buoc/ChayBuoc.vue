@@ -237,8 +237,8 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
           <span v-else-if="ttPhien?.chu_thich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ ttPhien.chu_thich }}</span>
         </template>
         <p v-else-if="donVi?.ca_xa" class="text-sm">
-          <strong>Cả xã</strong> — {{ donVi.thon?.length }} thôn: {{ donVi.thon?.join(', ') }}. OCR theo từng thôn (chọn thôn ở ô "Thôn / TDP"
-          của thanh bên); ở đây xuất báo cáo gom nhiều thôn.
+          <strong>Cả xã</strong> — {{ donVi.thon?.length }} thôn: {{ donVi.thon?.join(', ') }}. OCR theo từng thôn (chọn thôn ở trang Địa bàn
+          làm việc); ở đây xuất báo cáo gom nhiều thôn.
         </p>
       </div>
       <HopThongBao v-if="loiKho" muc="error" :cau="`Kho Drive: ${loiKho}`" />
@@ -248,7 +248,7 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
         <template #description>
           Đơn vị {{ donVi.trung_phien.join(', ') }} cũng ra mã phiên <code>{{ donVi.phien }}</code> (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở
           thư mục khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. Đổi tên một
-          thôn / tổ cho khác chữ (nút ✎ Danh sách ở ô Thôn / TDP của thanh bên, hoặc ô Tổ dân phố của phiên Bước 1).
+          thôn / tổ cho khác chữ (nút Sửa danh sách thôn ở trang Địa bàn làm việc, hoặc ô Tổ dân phố của phiên Bước 1).
         </template>
       </UAlert>
 

@@ -461,7 +461,7 @@ def loi_don_vi(ten):
     luật ký tự với loi_ma_phien)."""
     t = ten_don_vi(ten)
     if not t:
-        return 'Chưa có đơn vị OCR — chọn thôn / TDP ở ô "Thôn / TDP" của thanh bên'
+        return 'Chưa có đơn vị OCR — chọn thôn / TDP ở trang Địa bàn làm việc'
     if (t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t)
             or t.split('.')[0].upper() in _TEN_WINDOWS_CAM):
         return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
@@ -958,7 +958,7 @@ def can_dia_ban():
     g = globals()
     if not g.get('DIA_BAN'):
         raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong> (ví dụ bac_ninh/viet_yen), đặt biến GTDD_DIA_BAN, '
-                         f'hoặc chọn ở thanh bên giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
+                         f'hoặc chọn ở trang Địa bàn làm việc của giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',

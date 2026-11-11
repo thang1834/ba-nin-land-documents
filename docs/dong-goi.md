@@ -235,7 +235,7 @@ Khác bản đầy đủ:
   - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404);
   - trang **Chạy bước OCR chỉ còn Bước 5** (`commands.buoc_cua`): thanh bước một nút, gọi thẳng Bước 4 qua `/api/luong-ocr/kiem-lenh` hay `/chay` trả 422 "Bước 4 không thuộc trang Chạy bước OCR"; chưa có phiên OCR nào xong thì Bước 5 ghi "bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo";
   - trang **Tiếp nhận hồ sơ**: nút là **Chuyển vào thư mục quét** (bản đầy đủ: *Chuyển vào thư mục quét và OCR*) — chuyển hồ sơ vào thư mục quét của thôn, không xếp hàng Bước 4 (`routers/tiep_nhan.chuyen`).
-- Mọi trang khác như bản đầy đủ: Tiến độ (có tab Báo cáo ngày), Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Rà soát OCR, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
+- Mọi trang khác như bản đầy đủ: Tiến độ (có tab Báo cáo ngày), Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Rà soát OCR, Địa bàn làm việc, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
 
 Người nhận đọc `C:\BaNin_KhongOCR\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin_KhongOCR.md`).
 
