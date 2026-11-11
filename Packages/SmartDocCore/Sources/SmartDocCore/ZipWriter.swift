@@ -1,7 +1,8 @@
 import Foundation
 
-/// Ghi ZIP phẳng, phương thức store: PDF đã nén sẵn nên không cần deflate.
-/// Tên file UTF-8 dạng NFC, không thư mục con, giống ZIP trong `cds_bn`.
+/// Ghi ZIP, phương thức store: PDF đã nén sẵn nên không cần deflate.
+/// Tên file UTF-8 dạng NFC. Lô quét ra ZIP phẳng, không thư mục con, giống ZIP trong `cds_bn`; lô đơn ra ZIP có đường
+/// dẫn con `<thôn>/<mã>/…`.
 public enum ZipWriter {
     private static let crcTable: [UInt32] = (0..<256).map { i -> UInt32 in
         var c = UInt32(i)
@@ -49,7 +50,8 @@ public enum ZipWriter {
         try write(entries: files.map { ($0.lastPathComponent, $0) }, to: url, outputName: outputName)
     }
 
-    /// Tên entry do người gọi đặt; dùng trong test để dựng ZIP xấu.
+    /// Tên entry do người gọi đặt, phân cách thư mục bằng "/": cây thư mục của lô đơn, và ZIP xấu dựng trong test.
+    /// Không ghi entry riêng cho thư mục; trình giải nén tạo thư mục theo đường dẫn của file.
     static func write(entries files: [(name: String, file: URL)], to url: URL, outputName: String? = nil) throws {
         // Chỉ bọc bước ghi file đích. Lỗi đọc file nguồn và ZIP quá lớn giữ nguyên nghĩa.
         func writing<Result>(_ step: () throws -> Result) throws -> Result {

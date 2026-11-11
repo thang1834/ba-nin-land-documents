@@ -3,9 +3,38 @@ import Foundation
 public enum PhoneLinkPage {
     /// Trang HTML duy nhất cho Safari iPhone (và Android). `token` nil → chỉ một dòng "Quét mã QR trên màn hình Mac
     /// để bắt đầu." Không tải gì từ ngoài (không CDN, không font). Hỗ trợ prefers-color-scheme.
-    public static func html(token: String?) -> String {
+    ///
+    /// `gcnTitle` là nhãn của ô GCN trên các nút và dòng đếm: "GCN" khi quét hồ sơ (trang giữ nguyên từng byte như trước
+    /// nay), "Đơn" ở khu Đăng ký đất đai. Chỉ đổi chữ hiển thị; loại giấy gửi về Mac vẫn là "GCN"/"GT".
+    public static func html(token: String?, gcnTitle: String = DocumentKind.gcn.rawValue) -> String {
         guard let token else { return head + idleBody }
-        return head + appBody(token: jsString(token))
+        return head + appBody(token: jsString(token), slot: Slot(title: gcnTitle))
+    }
+
+    /// Chữ của ô GCN ở từng chỗ trên trang, đã thoát đúng kiểu của chỗ đó.
+    private struct Slot {
+        /// Trong HTML.
+        let label: String
+        /// Dòng nhỏ dưới nút chụp.
+        let hint: String
+        /// Chuỗi JS "<nhãn> " mở đầu dòng đếm trang.
+        let counter: String
+        /// Biểu thức JS cho tên loại giấy của trang `p`.
+        let pageKind: String
+
+        init(title: String) {
+            let scan = title == DocumentKind.gcn.rawValue
+            label = PhoneLinkPage.htmlText(title)
+            hint = scan ? "Giấy chứng nhận" : "Tờ đơn đã ký"
+            counter = PhoneLinkPage.jsString(title + " ")
+            pageKind = scan ? "kindOf(p)" : "(kindOf(p)===\"GT\"?\"GT\":\(PhoneLinkPage.jsString(title)))"
+        }
+    }
+
+    /// Chữ đặt vào giữa các thẻ HTML.
+    static func htmlText(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     /// Chuỗi JS trong dấu nháy kép, an toàn cả khi nằm trong <script>: không để lọt "</script>", "<!--" hay xuống dòng.
@@ -102,7 +131,7 @@ public enum PhoneLinkPage {
     """#
 
     // Mọi chữ do Mac gửi về đều đặt bằng textContent, không bao giờ qua innerHTML; ảnh Mac chỉ nhận đường "/thumb?".
-    private static func appBody(token: String) -> String {
+    private static func appBody(token: String, slot: Slot) -> String {
         #"""
         <body><main>
         <h1 id="title">SmartDoc</h1>
@@ -121,12 +150,12 @@ public enum PhoneLinkPage {
         <button class="main" id="bJoin">Bắt đầu</button>
         </section>
         <section id="app" hidden>
-        <button class="big" id="bGCN" data-k="GCN">Chụp GCN<small>Giấy chứng nhận</small></button>
+        <button class="big" id="bGCN" data-k="GCN">Chụp \#(slot.label)<small>\#(slot.hint)</small></button>
         <button class="big" id="bGT" data-k="GT">Chụp GT<small>Giấy tờ tùy thân</small></button>
         <button class="big" id="bRetake" hidden>Chụp lại</button>
         <button class="plain" id="bCancel" hidden>Thôi</button>
         <div class="row" id="more">
-        <button id="pGCN" data-k="GCN">Thêm GCN từ Ảnh</button>
+        <button id="pGCN" data-k="GCN">Thêm \#(slot.label) từ Ảnh</button>
         <button id="pGT" data-k="GT">Thêm GT từ Ảnh</button>
         <button class="wide" id="bFix">Bổ sung hồ sơ cũ</button>
         <button class="wide" id="bNew">Hồ sơ mới</button>
@@ -167,7 +196,7 @@ public enum PhoneLinkPage {
         var e=new Error("HTTP "+r.status);e.status=r.status;e.msg=j&&j.message;throw e;});
         return r.json();}).then(function(v){clearTimeout(to);return v;},function(e){clearTimeout(to);throw e;});}
         function kindOf(p){return p&&p.kind==="GT"?"GT":"GCN";}
-        function nameOf(p){return "trang "+(p.number||"")+" của "+kindOf(p);}
+        function nameOf(p){return "trang "+(p.number||"")+" của "+\#(slot.pageKind);}
         // Giữ đúng một objectURL: của ảnh đang gửi hoặc ảnh gửi lỗi; đổi ảnh thì thu hồi cái cũ.
         function hold(f){
         if(f&&f===held)return;
@@ -203,7 +232,7 @@ public enum PhoneLinkPage {
         if(s.message&&!failed&&s.message!==muted)say(s.message,false);
         var se=$("serial");se.hidden=!s.serial;se.textContent=s.serial||"";
         var c=$("counts");c.hidden=false;
-        c.textContent="GCN "+(s.gcn||0)+" · GT "+(s.gt||0)+" · hồ sơ "+(s.cases||0);
+        c.textContent=\#(slot.counter)+(s.gcn||0)+" · GT "+(s.gt||0)+" · hồ sơ "+(s.cases||0);
         render();}
         function lock(on){
         var b=document.querySelectorAll("#app button,#card button,#pick button");
@@ -305,7 +334,7 @@ public enum PhoneLinkPage {
         function row(c){
         var b=document.createElement("button"),s=document.createElement("small");
         b.className="case";b.appendChild(document.createTextNode(c.name||"Chưa có tên"));
-        s.textContent="GCN "+(c.gcn||0)+" · GT "+(c.gt||0);b.appendChild(s);
+        s.textContent=\#(slot.counter)+(c.gcn||0)+" · GT "+(c.gt||0);b.appendChild(s);
         if(c.need){var w=document.createElement("span");w.className="chip warn";w.textContent=c.need;b.appendChild(w);}
         b.onclick=function(){if(running||busy)return;pick(false);act("/attach",{"case":c.id});};
         return b;}
