@@ -208,6 +208,7 @@ Cuối form: hàng trạng thái — ba ô Chưa kiểm / Đã kiểm / Loại b
 - Ô *D · Ngày cấp GCN* là ô lịch: bấm biểu tượng lịch để chọn (đổi tháng / năm ở đầu lịch, năm 1800–2100) hoặc gõ ngày / tháng / năm thẳng vào ô; ô đang là chữ không đọc được thành ngày (OCR sai) thì ô lịch trống (rê chuột vào **?** xem giá trị cũ) — Lưu giữ nguyên giá trị đó, chọn ngày để thay.
 - Ô *J · Ngày sinh* gõ hoặc **dán** tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`, `1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; giấy tờ chỉ ghi năm thì gõ năm (`1965`); chữ khác ô vẫn nhận và giữ nguyên như gõ, nhưng Bước 5 tính là chưa đủ ngày sinh (như năm trơn).
 - Thêm dòng bằng Excel mà chép một dòng có sẵn thì xóa ô *ID dòng* của dòng chép (giữ ID thì Bước 5 báo ⚠ ID dòng trùng).
+- Chuyển sang trang khác, tải lại (F5) hay đóng tab khi form còn ô chưa Lưu thì trang hỏi lại trước — chọn ở lại rồi Lưu nếu không muốn mất.
 
 **Sổ theo dõi tự cập nhật trong lúc rà soát** (chế độ máy, địa bàn đã có sổ; từ 09/11/2026): 60 giây sau lần lưu *Đã kiểm* / *Loại bỏ* cuối, máy ghi sổ ở nền cho các hồ sơ đã rà soát hết dòng (cùng quy tắc Bước 5: *Đã thu GCN*, *Hồ sơ GCN/GT*, *Phiên*, thửa chưa có vào sheet *HỒ SƠ OCR*); hồ sơ còn dòng *Chưa kiểm* chờ tới khi kiểm xong dòng cuối. Cuối thanh tiến độ hiện kết quả lần ghi gần nhất (*Sổ theo dõi 08:05: 2 thửa đánh dấu … · 1 hồ sơ chờ kiểm hết dòng*); sổ đang mở trong Excel thì báo *không ghi được, sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi*. Không cần chờ Bước 5.
 
