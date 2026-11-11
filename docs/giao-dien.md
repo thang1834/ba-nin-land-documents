@@ -43,6 +43,7 @@ chay_giao_dien.bat
   - bản chỉ Rà soát OCR (`config.CHI_RA_SOAT`) / bản chỉ Đổi tên theo mã GCN (`config.CHI_DOI_TEN`) ([dong-goi.md](dong-goi.md)): một trang, đặt ở `/`; thanh bên không có danh sách trang và không có ô Thôn / TDP; bản chỉ Đổi tên không có khối địa bàn. Bản chỉ Rà soát chưa có địa bàn thì trang nhắc chép thư mục phiên Bước 4 của máy chạy OCR vào `data/<tinh>/<phuong>/dot/<mã phiên>/` rồi tải lại trang.
   - Đường dẫn không có trang → "Không có trang này — chọn trang ở thanh bên." (`pages/[...duong_dan].vue`).
 - Biểu tượng trang là Material Symbols nét mảnh (Tiến độ `monitoring`, Chạy bước Excel `table_chart`, Sổ theo dõi `menu_book`, Bản đồ `map`, Báo cáo ngày `bar_chart`, Nhập đơn đăng ký `edit_document`, Tiếp nhận hồ sơ `photo_camera`, Đổi tên theo mã GCN `drive_file_rename_outline`, Chạy bước OCR `document_scanner`, Rà soát OCR `fact_check`, Quản trị kho `admin_panel_settings`, Hỏi đáp `help`), đóng gói sẵn trong `ui/web/src/bieu-tuong.ts` — chạy không cần Internet. Giao diện đen / trắng / xám (biến CSS `gtdd-*` ở `src/assets/main.css`), nút viên thuốc, chỉ giao diện sáng; chữ của khung (lịch, phân trang…) tiếng Việt qua locale `vi` của Nuxt UI.
+- Vùng trang **rộng hết** (như `layout='wide'` của Streamlit): lề trái = thanh bên, đệm `1.5rem 1.5rem 2rem`, mọi trang kéo tới mép phải cửa sổ, không trang nào tự giới hạn bề rộng — chuyển trang mép phải không nhảy (11/11/2026: bỏ `max-w-*` ở Tiến độ, Chạy bước, Báo cáo ngày, Nhập đơn, Đổi tên, Hỏi đáp, trang không có).
 
 ## 2. Thanh bên
 
