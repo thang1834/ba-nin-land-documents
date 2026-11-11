@@ -8,7 +8,7 @@ import { onMounted, ref } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { napKho } from '../../api/kho'
-import { CAU_NAP_LAI, vuaNapLai } from '../../api/nap-lai'
+import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import ContextChangedBanner from './ContextChangedBanner.vue'
@@ -49,6 +49,10 @@ function taiLai() {
           <UButton label="Tải lại trang" color="neutral" variant="outline" size="sm" @click="taiLai" />
         </template>
       </UAlert>
+      <UAlert v-if="trangThai.khoiDong?.nap_lai_loi" color="warning" variant="subtle" icon="material-symbols-light:warning-outline"
+              class="mb-4" :description="CAU_NAP_LAI_LOI" />
+      <UAlert v-if="trangThai.khoiDong?.can_khoi_dong_lai" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
+              class="mb-4" :description="CAU_CAN_KHOI_DONG_LAI" />
       <ContextChangedBanner />
       <HopThongBao v-if="loi" muc="error" :cau="loi" />
       <RouterView v-if="sanSang" />

@@ -1,6 +1,6 @@
 """
 Máy chủ giao diện (FastAPI + SPA Vue ở ui/web/dist; thay Streamlit từ 11/2026 — docs/chuyen-giao-dien/). chay_giao_dien.bat chạy
-file này ở cổng 8501.
+file này ở cổng config.GIAO_DIEN_CONG (8501).
 
 Một tiến trình uvicorn, một worker, chỉ nghe 127.0.0.1, không --reload (trạng thái chạy việc, địa bàn đang làm là biến của một tiến
 trình). Sửa .py dưới ui/ hoặc scripts/ → tải lại trang (F5) là chạy bản mới (api/vo_nap_lai; trừ file trong core/nap_lai.BO_QUA).
@@ -25,7 +25,8 @@ GOC = Path(__file__).resolve().parent.parent
 
 def tham_so(argv=None):
     p = argparse.ArgumentParser(description='Máy chủ giao diện (FastAPI + Vue) — một tiến trình, chỉ 127.0.0.1')
-    p.add_argument('--cong', type=int, default=8501, help='Cổng nghe (mặc định 8501 = config.GIAO_DIEN_CONG; thử trên bản sao: 8502)')
+    p.add_argument('--cong', type=int, default=None,
+                   help='Cổng nghe (mặc định config.GIAO_DIEN_CONG = 8501, như chay_giao_dien.bat; thử trên bản sao: 8502)')
     p.add_argument('--data-root', default=None, metavar='THU_MUC',
                    help='Thư mục chứa data/ (như biến GTDD_DATA_ROOT) — trỏ BẢN SAO tạm khi thử; bỏ trống = thư mục dự án')
     p.add_argument('--dev', action='store_true',
@@ -75,6 +76,8 @@ def main(argv=None):
         for c in loi:
             print(f'✗ {c}', file=sys.stderr)
         raise SystemExit(2)
+    if a.cong is None:
+        a.cong = config.GIAO_DIEN_CONG
     db = config.chon_dia_ban(config.DATA_ROOT)
     if db:
         config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)
