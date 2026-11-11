@@ -735,7 +735,9 @@ private final class LandHiddenWindow: NSWindow {
             .map { "\($0.label)[\($0.itemIdentifier.rawValue.suffix(24))]" }
         #expect(pushed.isEmpty, "\(what): bị đẩy vào »: \(pushed)")
         let widest = views(NSSegmentedControl.self, in: frameView).filter { $0.toolTip(forSegment: 1)?.contains("Đăng ký đất đai") == true }
-        #expect(widest.count == 1 && (widest.first?.frame.width ?? 99) <= 76, "\(what): công tắc khu \(widest.map(\.frame.width))")
+        // Mỗi khu một nút chỉ biểu tượng, khoảng 38 pt: hai khu 76, ba khu (thêm Bản đồ từ 1.0.76) 114.
+        let limit = 38 * CGFloat(widest.first?.segmentCount ?? 2)
+        #expect(widest.count == 1 && (widest.first?.frame.width ?? 999) <= limit, "\(what): công tắc khu \(widest.map(\.frame.width)), tối đa \(limit)")
     }
 
     /// Có SMARTDOC_SHOT_DIR thì lưu ảnh cửa sổ (ghép lên nền cửa sổ, vẽ lại trang PDF đang hiện) để xem bố cục.
