@@ -4,7 +4,7 @@
 - mã trong `scripts/` và `ui/` được biên dịch bằng **Nuitka** thành `.pyd` (mã máy);
 - gói kèm Python 3.13 và đúng phiên bản thư viện của máy dựng.
 
-Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
+Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8); mỗi gói có sẵn `HUONG_DAN_SU_DUNG.md` ở thư mục gốc — hướng dẫn cài đặt và sử dụng riêng của bản đó (mục 1; trước 11/11/2026 gửi kèm tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* xuất PDF).
 
 Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7); máy Mac dùng bản đó dựng trên Mac (mục 8).
 
@@ -31,10 +31,11 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
 | `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
 | | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
-| | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
+| | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và `HUONG_DAN_SU_DUNG.md` của gói) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
+| `HUONG_DAN_SU_DUNG.md`: hướng dẫn cho người nhận gói — cài đặt, card màn hình (GPU), cách dùng, lỗi hay gặp, cài bản mới; không lệnh dòng lệnh. Mỗi bản một file, chép từ `dong_goi/huong_dan/<thư mục gốc>.md` (`BaNin.md`, `BaNin_RaSoat.md`, `BaNin_DoiTen.md` — `dong_goi.huong_dan_goi`; 11/11/2026). Sửa giao diện mà đổi nhãn nút / ô được nhắc thì sửa luôn file này (`tests/test_dong_goi.py::test_huong_dan_goi_khop_giao_dien`) | |
 
 **Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Đã dựng lại 08/11/2026 (`BaNin_20261108_ae2e5db.zip`, 273 MB, 50 phút): `python/Lib/site-packages/rapidocr/models/` có đủ ba file `.onnx` (det / rec / cls, ~32 MB), bước kiểm trên cây đã biên dịch xanh (1051 test, 60 bỏ qua `ngoai_goi`). Nếu một bản sau báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi. Gói dùng `onnxruntime-directml` thay `onnxruntime` của `requirements.txt` (11/11/2026, `kem_python`; bỏ ghim `onnxruntime*` của máy dựng): RapidOCR của máy nhận đọc bằng card màn hình bất kỳ có DirectX 12, không có card thì vẫn chạy CPU; bước kiểm dừng nếu onnxruntime của gói không có `DmlExecutionProvider`. Bản CUDA (`onnxruntime-gpu`, ~2 GB) không đóng vào gói. Trần nửa số luồng CPU của RapidOCR vẫn áp dụng trên máy nhận.
 
@@ -182,6 +183,8 @@ Cách dùng:
 2. Máy rà soát: giải nén ZIP vào `C:\`, chép thư mục phiên vào `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\` (giữ nguyên tên thư mục tỉnh, phường, phiên như máy chạy OCR), bấm `C:\BaNin_RaSoat\chay_giao_dien.bat`.
 3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
 
+Người rà soát đọc `C:\BaNin_RaSoat\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin_RaSoat.md`, có cả phần máy Mac).
+
 Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`.
 
 ---
@@ -206,7 +209,7 @@ Khác bản đầy đủ:
 - Máy nhận không cần LibreOffice, 9router hay khóa OCR: mã đọc bằng RapidOCR đi kèm gói (model nằm sẵn trong thư viện, chạy ngoại tuyến); công tắc *Đối chiếu bằng model OCR* tự khóa khi máy không gọi được model.
 - Dòng cấu hình máy, mức gợi ý và tối đa số luồng đọc song song tính từ CPU / RAM của **máy nhận**; tốc độ đo thật ghi ở `data\_he_thong\doi_ten\toc_do_mot_nhan.json` của máy đó (gói không kèm `data/` của máy dựng).
 
-Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*.
+Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo `C:\BaNin_DoiTen\HUONG_DAN_SU_DUNG.md` (nguồn `dong_goi/huong_dan/BaNin_DoiTen.md`; bản đầy đủ hơn: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*). Card màn hình: gói cài `onnxruntime-directml` nên máy nhận có card NVIDIA / AMD / Intel tự đọc bằng GPU, không cài hay cấu hình gì (mục 1).
 
 Kiểm khi dựng: như bản chỉ Rà soát OCR — bộ test chạy trên cây biên dịch như bản đầy đủ, sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_DOI_TEN` bật, `config.CHI_RA_SOAT` tắt và chế độ `local` khi đặt `KHO_BACKEND=drive`. Bộ test chờ tối đa `GIO_TEST_TOI_DA` = 90 phút (`dong_goi.chay_test`): pytest đã in dòng tổng kết toàn *passed* mà không thoát thì coi là đạt và ghi rõ, còn lại coi là hỏng — để một lần pytest treo không treo cả lần dựng.
 
