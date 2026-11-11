@@ -33,6 +33,8 @@ describe('Paginator (UPagination)', () => {
     expect(nut.slice(0, 2).every(b => b.attributes('disabled') !== undefined)).toBe(true)
     await nut.find(b => b.text() === '2')!.trigger('click')
     expect(w.emitted('update:trang')).toEqual([[2]])
+    expect(w.element.firstElementChild!.textContent).toBe('Dòng 1–500 / 28.771')   // câu số dòng bên trái, cụm nút trang bên phải
+    expect(w.element.lastElementChild!.classList.contains('ml-auto')).toBe(true)
     w.unmount()
   })
 })
