@@ -386,15 +386,11 @@ const luu = useHanhDong(async () => {
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3" autocomplete="off" @submit.prevent>
-          <!-- Một dòng: nhãn đứng trước ba tab mẫu (11/11/2026 — tab thay ô chọn xổ); ngang hàng nút của khung xem trước -->
-          <div class="flex items-center gap-3">
-            <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
-            <!-- ba tab căn giữa hàng (11/11/2026, người dùng chọn hàng tab: "center đi"); đường gạch chân chỉ dài bằng cụm tab, không
-                 kéo hết hàng ("cho phần gạch chân fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn -->
-            <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="min-w-0 flex-1"
-                   :ui="{ list: 'w-fit max-w-full self-center' }"
-                   aria-label="Mẫu đơn" />
-          </div>
+          <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label), căn giữa hàng
+               (người dùng chọn hàng tab: "center đi"); đường gạch chân chỉ dài bằng cụm tab, không kéo hết hàng ("cho phần gạch chân
+               fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn. Hàng cao bằng hàng nút của khung xem trước. -->
+          <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
+                 :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" />
           <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
@@ -493,7 +489,8 @@ const luu = useHanhDong(async () => {
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
                   <UTooltip :content="{ side: 'top' }" :delay-duration="150" :ui="{ content: 'h-auto items-start' }">
                     <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
-                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
+                    <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
+                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
                   </UTooltip>
                 </span>
                 <UInput v-model="f.to" class="w-full" />

@@ -152,18 +152,18 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
               <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Máy 1 nhân: xử lý 1 hồ sơ một lúc.</p>
               <div class="flex items-center gap-1">
                 <UCheckbox v-model="st.ts.sap_xep" label="Tự xếp hồ sơ vào thư mục riêng" />
-                <UTooltip :text="helpSapXep"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" /></UTooltip>
+                <UTooltip :text="helpSapXep"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <OTruong v-if="nc.tesseract_bat" nhan="Engine">
                 <URadioGroup v-model="engine" :items="['llm', 'tesseract']" orientation="horizontal" />
               </OTruong>
               <div v-if="coTheEp" class="flex items-center gap-1">
                 <UCheckbox v-model="st.ts.ghi_de" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
-                <UTooltip :text="helpEp"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" /></UTooltip>
+                <UTooltip :text="helpEp"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <div v-if="hs?.da_lam?.co" class="flex items-center gap-1">
                 <UCheckbox v-model="st.ts.ke_ca_da_lam" label="Kể cả hồ sơ đã làm (Biểu 1)" />
-                <UTooltip :text="helpKeCa"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" /></UTooltip>
+                <UTooltip :text="helpKeCa"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <p v-else-if="hs?.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ hs.da_lam.canh_bao }}</p>
             </div>
@@ -178,7 +178,7 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
           <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
             <div v-if="ddk.co_the_ep" class="flex items-center gap-1">
               <UCheckbox v-model="st.ts.ghi_de" label="Ép chạy lại: OCR lại tất cả hồ sơ đơn của thôn" />
-              <UTooltip :text="helpEpDdk"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" /></UTooltip>
+              <UTooltip :text="helpEpDdk"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
             </div>
             <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có kết quả để chạy lại.</p>
           </div>
