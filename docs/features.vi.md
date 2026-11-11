@@ -35,9 +35,13 @@ SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng n
 
 ## Đơn đăng ký đất đai
 
-- **Nhập đơn cho người chưa có GCN** (menu Tệp → Đơn đăng ký đất đai…, ⇧⌘D): gõ thông tin người kê khai và thửa đất, app điền vào mẫu Đất ở, Nông nghiệp 1 thửa hoặc Nông nghiệp nhiều thửa, xem trước đúng như bản in, rồi in hoặc xuất Word, PDF. Ô bỏ trống in thành dòng chấm để viết tay. Dòng Kính gửi, địa danh dòng ký và địa chỉ theo thôn lấy từ địa bàn khai một lần.
-- **Căn cước và chữ ký từ điện thoại:** quét mã QR, chụp hai mặt căn cước và ký trên màn hình; họ tên và số CCCD tự điền từ mã QR của thẻ. Cũng lấy được căn cước từ GT của hồ sơ đang chọn. Đơn in kèm chữ ký và một trang hai mặt thẻ đúng cỡ thật.
-- **Lưu vào hồ sơ:** ghi đơn đã ký và căn cước thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa> - GCN.pdf` và `- GT.pdf` trong `Đơn đăng ký/<thôn>/` của thư mục xuất, không ghi đè hồ sơ đã có.
+- **Khu riêng trong cùng cửa sổ** (từ 1.0.72): hai ô trên thanh công cụ, hoặc Tệp → Quét hồ sơ (⇧⌘H) và Tệp → Đăng ký đất đai (⇧⌘D), chuyển giữa khu quét GCN và khu Đăng ký đất đai. Mỗi khu có lô theo ngày của riêng mình; danh sách, tìm kiếm, quét, in và xuất dùng đúng giao diện quét. Cửa sổ Đơn rời của 1.0.71 không còn.
+- **Hồ sơ đơn cho người chưa có GCN:** mỗi người một hồ sơ, tên là mã `CHUACOGIAY_<mã xã>_<tờ>_<thửa>`, ba tab Đơn, GT, Thông tin. Gõ ở tab Thông tin, app điền vào mẫu Đất ở, Nông nghiệp 1 thửa hoặc Nông nghiệp nhiều thửa; tab Đơn hiện đúng bản sẽ in. Ô bỏ trống in thành dòng chấm để viết tay. Người dân ký xong thì quét tờ đơn đã ký vào tab Đơn như quét GCN.
+- **Nhiều thửa, gõ nhanh:** một dòng mẫu chung (địa chỉ, loại đất, thời hạn, nguồn gốc), mỗi thửa chỉ gõ tờ, thửa, diện tích, xứ đồng. Dán được cả bảng từ Excel, hoặc gõ mỗi dòng một thửa.
+- **Đọc phiếu kê thửa bằng AI:** chọn ảnh phiếu viết tay, AI (Claude, ChatGPT hoặc Grok, dùng khóa API của bạn) đọc thành các dòng thửa để đối chiếu, sửa rồi đưa vào đơn. Mặc định dùng loại model tiết kiệm. Ảnh chỉ được gửi đi khi bấm Đọc.
+- **Nhập đơn có sẵn:** kéo file PDF đơn vào cửa sổ (in từ trang Nhập đơn, hoặc do app xuất). Mỗi file thành một hồ sơ đơn trong lô đơn của ngày làm file; trang đơn và trang căn cước tự tách; file tải trùng "(1)" thay cho bản tải trước.
+- **Căn cước và chữ ký từ điện thoại:** quét mã QR, chụp hai mặt căn cước và ký trên màn hình; họ tên và số CCCD tự điền từ mã QR của thẻ. Căn cước cũng quét được như GT của hồ sơ thường.
+- **Xuất riêng:** mỗi lô đơn xuất ra `Đơn đăng ký/<tên lô>/<thôn>/<mã>/` với `<mã>_GCN.pdf` (đơn) và `<mã>_GT.pdf` (căn cước), kèm ZIP. Lô đơn chưa tải lên Drive từ app.
 
 ## Bản Windows
 

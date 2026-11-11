@@ -241,21 +241,58 @@ Nếu một trang không đọc được, app không in gì và chỉ đúng tra
 
 ## Đơn đăng ký đất đai
 
-Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ còn ký.
+Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ còn ký. Từ bản 1.0.72, đơn có khu làm việc riêng ngay trong cửa sổ chính và được quản lý như hồ sơ quét; cửa sổ Đơn rời của 1.0.71 không còn.
 
-1. Mở **Tệp → Đơn đăng ký đất đai…** (⇧⌘D) hoặc bấm nút tờ giấy trên thanh công cụ. Đơn mở ở cửa sổ riêng, cửa sổ chính vẫn quét bình thường.
-2. Lần đầu bấm **Khai địa bàn…**: cấp (xã, phường), tên, tỉnh, mã xã 5 chữ số và danh sách thôn, mỗi dòng một thôn. App nhớ lại; có nhiều địa bàn thì chọn ở ô Địa bàn. Dòng Kính gửi, địa danh dòng ký và địa chỉ theo thôn lấy từ đây. Ngày làm đơn là hôm nay.
-3. Chọn mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ.
-4. Gõ thông tin. Bản xem trước bên phải là đúng bản sẽ in. Ô bỏ trống in thành dòng chấm để viết tay. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`.
-5. Căn cước và chữ ký, không bắt buộc để in. Có ba cách:
-   - Bấm nút mã QR, điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ.
-   - Quét căn cước như GT ở cửa sổ chính, chọn hồ sơ đó, rồi bấm nút thẻ ở cửa sổ đơn để lấy hai trang GT đầu.
-   - Bấm vào ô trống dưới bản xem trước để chọn file ảnh.
-6. **In đơn** (⌘P): có ảnh căn cước thì in kèm một trang hai mặt thẻ đúng cỡ thật. **Xuất file**: Word (.docx) hoặc PDF.
-7. **Lưu vào hồ sơ** cần chữ ký và hai mặt thẻ. Chọn thôn, app ghi `CHUACOGIAY_<mã xã>_<tờ>_<thửa> - GCN.pdf` (đơn đã ký) và `… - GT.pdf` (căn cước) vào `Đơn đăng ký/<thôn>/<mã>/` trong thư mục xuất. Đã có hồ sơ cùng mã thì app báo và không ghi đè.
-8. **Đơn mới** cho người kế tiếp: giữ mẫu và địa bàn, bỏ ảnh. Điện thoại đang mở trang tự sang đơn mới.
+### Vào khu Đăng ký đất đai
 
-Ảnh căn cước và chữ ký chỉ nằm trong bộ nhớ của app tới khi bấm Đơn mới hoặc thoát app. Chỉ file bạn xuất hay lưu mới nằm trên đĩa.
+- Bấm ô **Đăng ký đất đai** trên thanh công cụ (cạnh ô **Quét hồ sơ**), hoặc **Tệp → Đăng ký đất đai** (⇧⌘D). Về khu quét: ô **Quét hồ sơ** hoặc ⇧⌘H.
+- Mỗi khu có lô theo ngày riêng. Thanh bên chỉ hiện lô của khu đang làm; chọn một lô thì cửa sổ theo khu của lô đó. Lô quét và mọi đầu ra của nó không đổi gì.
+- Hồ sơ đơn không có số seri. Tên hồ sơ là mã `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` (mẫu nhiều thửa lấy thửa đầu tiên); chưa đủ mã thì hiện "Đơn · <họ tên>".
+- Dấu tích xanh: đơn đủ mã và thôn. Tam giác cam: còn thiếu, rê chuột vào để xem thiếu gì. Ô tìm kiếm tìm theo mã đơn, họ tên và số giấy tờ đã gõ, trong khu đang làm.
+
+### Làm một đơn
+
+1. Bấm **Đơn mới** (⇧⌘N). Hồ sơ mở ở tab **Thông tin**.
+2. Lần đầu khai **Địa bàn** (nút bút cạnh ô Địa bàn): cấp (xã, phường), tên, tỉnh, mã xã 5 chữ số và danh sách thôn, mỗi dòng một thôn. App nhớ lại; có nhiều địa bàn thì chọn ở ô Địa bàn. Dòng Kính gửi, địa danh dòng ký, địa chỉ theo thôn và mã hồ sơ lấy từ đây. Xã Cẩm Lý (Bắc Ninh) có sẵn mã xã 07519. Chọn **Thôn** của hồ sơ: đó là thư mục chứa đơn khi xuất.
+3. Chọn mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ, kể cả các thửa.
+4. Gõ thông tin. Chữ gõ tự lưu sau một nhịp ngắn. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`. Ô bỏ trống in thành dòng chấm để viết tay.
+5. Tab **Đơn** hiện bản app dựng từ thông tin đã gõ, đúng như bản sẽ in.
+6. Căn cước và chữ ký, không bắt buộc để in:
+   - Bấm nút mã QR ở tab Thông tin, điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ; ô bạn đã sửa tay thì app không ghi đè.
+   - Hoặc quét căn cước vào **GT** như hồ sơ thường (**Quét GT trước**, **Camera trên bàn**, iPhone), hoặc bấm vào ô trống để chọn file ảnh.
+7. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng.
+8. Người dân ký xong, bấm **Quét tờ đơn đã ký** ở tab Đơn rồi quét như quét GCN. Hồ sơ đã có trang quét ở tab Đơn thì khi xuất dùng trang quét; chưa có thì dùng bản app dựng.
+
+### Mẫu nhiều thửa: gõ nhanh
+
+- **Dòng mẫu** ở đầu bảng (địa chỉ chung, loại đất, thời hạn, nguồn gốc) gõ một lần, áp cho mọi thửa. Thửa nào khác thì mở dòng đó (mũi tên cuối dòng) để sửa riêng.
+- Mỗi thửa một dòng: **Tờ**, **Thửa**, **Diện tích**, **Xứ đồng**. Tab đi sang ô kế, Enter xuống dòng dưới; gõ vào dòng cuối thì có thêm dòng trống. Ô Tờ bỏ trống lấy số tờ của dòng trên. Cuối bảng có tổng số thửa và tổng diện tích để đối chiếu với phiếu kê.
+- Nút bàn phím mở **Dán / gõ nhanh nhiều thửa**: mỗi dòng một thửa theo thứ tự tờ, thửa, diện tích, rồi xứ đồng nếu có; ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. Dán cả bảng từ Excel cũng được. Bên phải hiện ngay kết quả tách; dòng tô cam còn thiếu số. Chọn **Thêm vào cuối** hoặc **Thay các dòng đang có**.
+
+### Đọc phiếu kê thửa bằng AI
+
+1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, chọn ảnh phiếu viết tay (hoặc dán ảnh).
+2. Chọn **Claude**, **ChatGPT** hoặc **Grok**. Lần đầu mở **Tùy chọn** để dán khóa API của nhà đó; khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; trong Tùy chọn đổi được sang loại kỹ hơn hoặc gõ tên model khác.
+3. Bấm **Đọc**. Chỉ lúc này ảnh mới được gửi tới nhà cung cấp đã chọn (dòng chữ trong sheet ghi rõ gửi tới đâu).
+4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
+5. **Đưa N dòng vào đơn**: các dòng vào bảng thửa và nhận dòng mẫu.
+
+Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khóa thì mọi phần khác của đơn vẫn dùng bình thường.
+
+### Nhập đơn có sẵn từ file PDF
+
+- Kéo các file PDF đơn vào cửa sổ, hoặc **Tệp → Nhập đơn từ file PDF…**, hoặc nút nhập ở khung quét của khu Đăng ký. Nhận file in từ trang Nhập đơn (ba-nin) và file đơn do app này xuất.
+- Mỗi file thành một hồ sơ đơn trong lô đơn của ngày làm file. Thông tin đọc từ lớp chữ của file; các trang đơn vào tab Đơn nguyên trạng, trang căn cước vào GT.
+- File tải trùng có số trong ngoặc ("… (1).pdf") thay cho bản tải trước của cùng đơn, vì bản tải sau là bản đã sửa. Hai người trùng họ tên (số căn cước khác hẳn nhau) vẫn là hai đơn. Luật này áp trong một lượt nhập: hãy đưa cả thư mục vào cùng lúc.
+- File trùng với đơn đã có trong lô (cùng họ tên, cùng tờ và thửa) và file không phải đơn bị bỏ qua; app báo số đã nhập và file bị bỏ qua kèm lý do.
+
+### Xuất
+
+- **Xuất** ở khu Đăng ký ghi lô đơn đang chọn ra `Đơn đăng ký/<tên lô>/<thôn>/<mã>/` trong thư mục xuất, kèm file ZIP của cả lô:
+  - `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GCN.pdf`: tờ đơn (và trang danh sách thửa);
+  - `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GT.pdf`: căn cước.
+- App chặn xuất khi còn đơn chưa đủ mã hoặc chưa có thôn, và mở đúng đơn cần sửa.
+- Lô đơn chưa tải lên Drive từ app; nút Tải lên Drive mờ ở khu này.
 
 ## Tải lên Drive
 
