@@ -39,10 +39,12 @@ const TRE_MS = 250
 
 // Phiên đơn điện thoại của tab, nhớ ở mức module (sau soát #161): rời trang Nhập đơn rồi quay lại trong SPA thì gắn lại đúng phiên —
 // ảnh CCCD / chữ ký vừa chụp không mất (như nd_don_id của trang Streamlit sống qua chuyển trang). Không dùng sessionStorage: F5 là form
-// trống, phải là phiên mới — gắn lại thì ảnh của người trước hiện trên đơn trống.
-let donNho = ''
+// trống, phải là phiên mới — gắn lại thì ảnh của người trước hiện trên đơn trống. Nhớ kèm địa bàn (soát #163): rời trang, đổi địa bàn ở
+// thanh bên rồi quay lại thì KHÔNG gắn lại (lần nạp đầu không có hộp vàng đổi địa bàn — CCCD của người ở địa bàn cũ có thể bị lưu vào
+// hồ sơ thôn của địa bàn mới) mà mở phiên mới. Thôn / TDP không tính: Lưu vào hồ sơ chọn thôn trong hộp thoại.
+let donNho: { id: string; dia_ban: string } | null = null
 /** Quên phiên đã nhớ (test). */
-export function quenDonNho() { donNho = '' }
+export function quenDonNho() { donNho = null }
 
 export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
 
@@ -106,9 +108,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
         f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
       }
       if (!d.dien_thoai) boPhien()                                         // chế độ kho: không có điện thoại
-      else if (!don.id) {                                                 // lần nạp đầu: gắn lại phiên đã nhớ (quay lại trang) hoặc mở mới;
-        don.id = donNho                                                    // phiên đã bị dọn → máy chủ trả phiên mới
-        void moPhien(donNho)
+      else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
+        const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : ''      // phiên đã bị dọn → máy chủ trả phiên mới
+        don.id = nho
+        void moPhien(nho)
       }
     } catch (e) {
       if (so !== lanMd) return
@@ -190,12 +193,12 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     theHe++
     Object.assign(don, { id: '', rev: 0, tt: null })
     daDien = ''
-    donNho = ''
+    donNho = null
   }
 
   function apPhien(r: PhienDon) {
     Object.assign(don, { id: r.id, rev: r.rev, tt: r })
-    donNho = r.id
+    donNho = { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
     if ((so || ten) && khoa !== daDien) {
