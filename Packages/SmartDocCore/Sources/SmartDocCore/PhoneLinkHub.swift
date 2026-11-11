@@ -278,8 +278,11 @@ public final class PhoneLinkHub: ObservableObject {
             let result = try await backend.save(page.suited(to: kind), target, lane)
             let record = result.batch.cases.first { $0.id == result.caseID }
             let pages = record?.pages(kind) ?? []
-            let saved: PageRecord?
-            if case .recapture(_, _, _, let pageID, _) = target { saved = pages.first { $0.id == pageID } } else { saved = pages.last }
+            // Trang vừa gửi theo mã trang: mặt trước chụp sau mặt sau đã được đưa lên trước, nên không còn là trang cuối,
+            // và "Bỏ trang vừa gửi" phải bỏ đúng nó.
+            let savedID: UUID?
+            if case .recapture(_, _, _, let pageID, _) = target { savedID = pageID } else { savedID = result.pageIDs.last }
+            let saved = savedID.flatMap { id in pages.first { $0.id == id } } ?? pages.last
             var info: PhonePageInfo?
             if let saved, let index = pages.firstIndex(where: { $0.id == saved.id }) {
                 thumbVersions[saved.id, default: 0] += 1
@@ -288,7 +291,7 @@ public final class PhoneLinkHub: ObservableObject {
                                      thumb: thumbPath(lane: id, page: saved.id, version: thumbVersions[saved.id] ?? 1))
             }
             board.didSave(id, target: target, caseID: result.caseID, pageCount: pages.count, serial: Self.name(of: record),
-                          autoSorted: autoSorted, page: info)
+                          autoSorted: autoSorted, page: info, frontMovedUp: result.frontsMovedUp > 0)
             return PhoneLinkReply(ok: true, message: board.lane(id)?.message ?? "", lane: board.lane(id)?.snapshot)
         } catch {
             // Hồ sơ đang bổ sung đã bị bỏ trên Mac: thả ghim, kẻo ảnh nào gửi tiếp cũng lỗi mà không có lối ra.

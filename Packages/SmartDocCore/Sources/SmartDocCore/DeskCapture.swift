@@ -122,6 +122,8 @@ public final class DeskSession: ObservableObject {
     @Published public private(set) var savedCount = 0
     /// Kết quả cắt của trang vừa lưu, để biết có cần mời cắt lại không.
     @Published public private(set) var lastCrop: CropResult?
+    /// Trang vừa lưu. Không chắc là trang cuối: mặt trước chụp sau mặt sau được đưa lên trước ngay lúc lưu.
+    @Published public private(set) var lastSavedPageID: UUID?
     @Published public private(set) var notice: String?
     /// Camera đang dùng là Desk View: giấy là thứ dời được, nên lời khuyên khi trang ít điểm ảnh nói về giấy.
     /// App cập nhật lúc bấm chụp; chỉ đổi lời trong thông báo.
@@ -213,6 +215,7 @@ public final class DeskSession: ObservableObject {
             let record = result.batch.cases.first { $0.id == result.caseID }
             let count = record?.pages(target.kind).count ?? 0
             lastCrop = page.crop
+            lastSavedPageID = result.pageIDs.last
             let saved: String
             if case .recapture(_, _, _, let pageID, _) = target,
                let index = record?.pages(target.kind).firstIndex(where: { $0.id == pageID }) {
@@ -224,7 +227,9 @@ public final class DeskSession: ObservableObject {
             // Chỉ nói điều cần biết: tự xếp sang loại khác, giữ toàn ảnh vì sao, còn ít điểm ảnh, không đọc được chữ.
             // Việc bình thường (đã cắt, đã xoay, đã làm rõ) không nói, để dòng trạng thái gọn.
             let sorted = lastAutoSort.map { "Tự xếp vào \(target.kind.rawValue) (\($0.reason))." }
-            notice = [saved, sorted, Self.cropNote(page, kind: target.kind, deskView: usesDeskView), Self.orientationNote(page)]
+            // Lỡ chụp mặt sau trước: thứ tự trang khác thứ tự vừa chụp, nên phải nói.
+            let frontFirst = result.frontsMovedUp > 0 ? CardSide.frontMovedNote : nil
+            notice = [saved, sorted, frontFirst, Self.cropNote(page, kind: target.kind, deskView: usesDeskView), Self.orientationNote(page)]
                 .compactMap { $0 }.joined(separator: " ")
         } catch {
             pending = DeskPendingShot(page: page, target: target)
@@ -299,6 +304,7 @@ public final class DeskSession: ObservableObject {
         guard canChangePlan else { return false }
         plan.show(kind)
         lastCrop = nil
+        lastSavedPageID = nil
         return true
     }
 
@@ -309,6 +315,7 @@ public final class DeskSession: ObservableObject {
         plan.nextCase()
         notice = nil
         lastCrop = nil
+        lastSavedPageID = nil
         return true
     }
 

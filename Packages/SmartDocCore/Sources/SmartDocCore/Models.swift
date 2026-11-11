@@ -30,9 +30,13 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     public var enhancement: PageEnhancement?
     /// Người dùng chọn giữ nguyên khổ trang gốc thay vì canh theo hình giấy.
     public var keepsFullPage: Bool?
+    /// Mặt thẻ đo chắc lúc lưu (ảnh chân dung hay dòng mã), chỉ để tự đặt mặt trước lên trước. Nil với trang lưu từ
+    /// trước khi app biết đo mặt thẻ, trang nhập từ file hay đo không chắc. Bản cũ bỏ trường này khi ghi lại: chỉ mất gợi ý, không sai gì, nên
+    /// không cần nâng schema.
+    public var cardSide: CardSide?
 
     public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil,
-                enhancement: PageEnhancement? = nil, keepsFullPage: Bool? = nil) {
+                enhancement: PageEnhancement? = nil, keepsFullPage: Bool? = nil, cardSide: CardSide? = nil) {
         self.id = id
         self.file = file
         self.width = width
@@ -41,6 +45,7 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
         self.originalFile = originalFile
         self.enhancement = enhancement
         self.keepsFullPage = keepsFullPage
+        self.cardSide = cardSide
     }
 
     /// Chỉ GCN được canh theo hình giấy. GT là thẻ, cả trang PDF có thể chứa nhiều thứ khác.
@@ -77,6 +82,10 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     public var serialVersion: Int
     /// Hồ sơ gốc khi GT được dùng lại, ví dụ một người có nhiều GCN.
     public var gtCopiedFrom: UUID?
+    /// Người dùng đã tự sắp GT của hồ sơ (Lên trước/Xuống sau, chuyển trang qua lại, xóa trang giữa làm lệch cặp mặt):
+    /// app thôi tự đặt mặt trước lên trước ở hồ sơ này. Nil khi GT vẫn theo thứ tự chụp. Bản cũ bỏ trường này khi ghi
+    /// lại, nhưng cũng bỏ luôn `cardSide` của trang nên không có gì bị tự đổi.
+    public var gtOrderedByUser: Bool?
 
     public init(id: UUID = UUID(), createdAt: Date = Date()) {
         self.id = id
@@ -336,6 +345,11 @@ public struct ScanCommit: Sendable {
     public let caseID: UUID
     /// Bìa GCN đổi nên cần đọc lại số seri.
     public let needsReading: Bool
+    /// Trang của lượt quét này theo thứ tự đã gửi. Trang vừa lưu không chắc là trang cuối: mặt trước có thể vừa được đưa
+    /// lên trước mặt sau.
+    public var pageIDs: [UUID] = []
+    /// Số thẻ vừa được đổi chỗ để mặt trước đứng trước mặt sau.
+    public var frontsMovedUp = 0
 }
 
 public enum SmartDocError: LocalizedError, Equatable {

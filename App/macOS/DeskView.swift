@@ -886,13 +886,18 @@ struct DeskView: View {
         .padding(12)
     }
 
+    /// Trang vừa chụp. Mặt trước chụp sau mặt sau đã được đưa lên trước, nên không còn là trang cuối.
+    private var lastSavedPage: PageRecord? {
+        pages.first { $0.id == session.lastSavedPageID } ?? pages.last
+    }
+
     private var wholePhotoSaved: Bool {
         guard case .keptWhole = session.lastCrop, !session.isShotInFlight else { return false }
-        return pages.last?.originalFile == nil
+        return lastSavedPage?.originalFile == nil
     }
 
     private var lastPageTarget: CropTarget? {
-        guard let record, let page = pages.last, page.canRecrop else { return nil }
+        guard let record, let page = lastSavedPage, page.canRecrop else { return nil }
         return CropTarget(batchID: session.plan.batchID, caseID: record.id, kind: session.plan.kind, page: page)
     }
 

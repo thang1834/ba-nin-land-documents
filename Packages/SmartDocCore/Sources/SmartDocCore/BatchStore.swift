@@ -218,7 +218,7 @@ public actor BatchStore {
             let name = try write(image.data, fileExtension: image.fileExtension)
             let original = try image.original.map { try write($0, fileExtension: "jpg") }
             pages.append(PageRecord(file: name, width: image.width, height: image.height, rotation: image.rotation, originalFile: original,
-                                    enhancement: image.enhancement))
+                                    enhancement: image.enhancement, cardSide: image.cardSide))
         }
         try inject("afterStaging")
         for url in staged {
@@ -235,13 +235,15 @@ public actor BatchStore {
     /// Tạo hồ sơ mới nếu `caseID` nil. Ảnh được commit trước khi có tên, nên lỗi đọc seri không làm mất ảnh.
     public func addPages(batchID: UUID, caseID: UUID?, kind: DocumentKind, images: [PagePayload]) throws -> (Batch, UUID) {
         var batch = try load(batchID)
-        let id = try append(images, kind: kind, caseID: caseID, to: &batch)
+        let id = try append(images, kind: kind, caseID: caseID, to: &batch).caseID
         try commit(&batch)
         return (batch, id)
     }
 
-    /// Thêm trang vào bản manifest đang sửa, chưa ghi xuống đĩa.
-    private func append(_ images: [PagePayload], kind: DocumentKind, caseID: UUID?, to batch: inout Batch) throws -> UUID {
+    /// Thêm trang vào bản manifest đang sửa, chưa ghi xuống đĩa. Thẻ lỡ chụp mặt sau trước được đặt mặt trước lên trước
+    /// ngay trong lần ghi này, nên không có lúc nào trang nằm sai thứ tự trên đĩa.
+    private func append(_ images: [PagePayload], kind: DocumentKind, caseID: UUID?,
+                        to batch: inout Batch) throws -> (caseID: UUID, pageIDs: [UUID], frontsMovedUp: Int) {
         let index = try caseID.map { id in
             guard let i = batch.cases.firstIndex(where: { $0.id == id }) else { throw SmartDocError.caseNotFound }
             return i
@@ -249,7 +251,9 @@ public actor BatchStore {
         let pages = try stage(images, batchID: batch.id)
         var record = index.map { batch.cases[$0] } ?? CaseRecord()
         let hadCover = !record.gcnPages.isEmpty
+        let start = record.pages(kind).count
         record.setPages(record.pages(kind) + pages, kind: kind)
+        var moved = 0
         if kind == .gcn {
             // Trang đầu của hồ sơ chưa có GCN chính là bìa, nguồn duy nhất của số seri.
             if hadCover { record.gcnVersion += 1 } else { invalidateCover(&record) }
@@ -257,9 +261,10 @@ public actor BatchStore {
             record.gtCopiedFrom = nil
             // Chưa có bìa thì chưa có gì để đọc.
             if index == nil { record.serialStatus = .missing }
+            moved = record.putCardFrontsFirst(newFrom: start)
         }
         if let index { batch.cases[index] = record } else { batch.cases.append(record) }
-        return record.id
+        return (record.id, pages.map(\.id), moved)
     }
 
     /// Chụp lại: file mới và manifest trước, xóa file cũ sau.
@@ -278,7 +283,7 @@ public actor BatchStore {
         if let expectedPage, old != expectedPage { throw SmartDocError.recaptureChanged }
         let fresh = try stage([image], batchID: batchID)[0]
         pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height, rotation: fresh.rotation,
-                              originalFile: fresh.originalFile, enhancement: fresh.enhancement)
+                              originalFile: fresh.originalFile, enhancement: fresh.enhancement, cardSide: fresh.cardSide)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
         try commit(&batch)
@@ -305,6 +310,11 @@ public actor BatchStore {
         let old = pages.remove(at: p)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
+        if kind == .gt, pages.isEmpty {
+            batch.cases[c].gtOrderedByUser = nil
+        } else if kind == .gt, CaseRecord.removalShiftsCardPairs(first: p, count: pages.count + 1) {
+            batch.cases[c].gtOrderedByUser = true
+        }
         try commit(&batch)
         removeFiles(of: old, batchID: batchID)
         return batch
@@ -342,6 +352,7 @@ public actor BatchStore {
         }
         batch.cases[c].gtPages = pages
         batch.cases[c].gtCopiedFrom = sourceCaseID
+        batch.cases[c].gtOrderedByUser = nil
         try commit(&batch)
         return batch
     }
@@ -353,6 +364,7 @@ public actor BatchStore {
         let old = batch.cases[c].gtPages
         batch.cases[c].gtPages = []
         batch.cases[c].gtCopiedFrom = nil
+        batch.cases[c].gtOrderedByUser = nil
         try commit(&batch)
         for page in old { removeFiles(of: page, batchID: batchID) }
         return batch
@@ -525,29 +537,33 @@ public actor BatchStore {
         var batch = try load(target.batchID)
         let id: UUID
         var needsReading = false
+        let added: (caseID: UUID, pageIDs: [UUID], frontsMovedUp: Int)
         switch target {
         case .newCase:
-            id = try append(pages, kind: .gcn, caseID: nil, to: &batch)
+            added = try append(pages, kind: .gcn, caseID: nil, to: &batch)
             needsReading = true
         case .newCaseFromGT:
-            id = try append(pages, kind: .gt, caseID: nil, to: &batch)
+            added = try append(pages, kind: .gt, caseID: nil, to: &batch)
         case .gt(_, let caseID):
             // GT dùng lại đang có mặt: không trộn với bản quét về muộn. Bản quét được giữ để người dùng xử lý.
             if batch.cases.first(where: { $0.id == caseID })?.gtCopiedFrom != nil { throw SmartDocError.gtAlreadyExists }
-            id = try append(pages, kind: .gt, caseID: caseID, to: &batch)
+            added = try append(pages, kind: .gt, caseID: caseID, to: &batch)
         case .gcn(_, let caseID):
-            id = try append(pages, kind: .gcn, caseID: caseID, to: &batch)
+            added = try append(pages, kind: .gcn, caseID: caseID, to: &batch)
             needsReading = batch.cases.first { $0.id == caseID }?.serialStatus == .pending
         case .recapture(let batchID, let caseID, let kind, let pageID, let expectedPage):
+            // Thay đúng chỗ người dùng chọn: không tự sắp lại mặt thẻ.
             guard let page = pages.first else { throw SmartDocError.noScanData }
             let replaced = try replacePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID, image: page,
                                            expectedPage: expectedPage)
             // Trang GCN đổi làm kết quả đọc dở bị bỏ, nên còn chờ đọc thì phải đọc lại.
             let pending = replaced.cases.first { $0.id == caseID }?.serialStatus == .pending
-            return ScanCommit(batch: replaced, caseID: caseID, needsReading: kind == .gcn && pending)
+            return ScanCommit(batch: replaced, caseID: caseID, needsReading: kind == .gcn && pending, pageIDs: [pageID])
         }
+        id = added.caseID
         try commit(&batch)
-        return ScanCommit(batch: batch, caseID: id, needsReading: needsReading)
+        return ScanCommit(batch: batch, caseID: id, needsReading: needsReading, pageIDs: added.pageIDs,
+                          frontsMovedUp: added.frontsMovedUp)
     }
 
     private func applyPageChange(_ record: inout CaseRecord, kind: DocumentKind, coverChanged: Bool) {
@@ -577,8 +593,14 @@ public actor BatchStore {
         guard !moving.isEmpty, moving.count == wanted.count else { throw SmartDocError.pageNotFound }
         let cover = record.gcnPages.first?.id
         let destination: DocumentKind = source == .gcn ? .gt : .gcn
+        // Chuyển đi một trang ở cặp mặt thẻ trước cặp cuối làm lệch các cặp sau. Trang chuyển vào GT nối vào cuối như vừa chụp.
+        if source == .gt, let first = record.gtPages.firstIndex(where: { wanted.contains($0.id) }),
+           CaseRecord.removalShiftsCardPairs(first: first, count: record.gtPages.count) {
+            record.gtOrderedByUser = true
+        }
         record.setPages(record.pages(source).filter { !wanted.contains($0.id) }, kind: source)
         record.setPages(record.pages(destination) + moving, kind: destination)
+        if record.gtPages.isEmpty { record.gtOrderedByUser = nil }
         record.gtCopiedFrom = nil
         if record.gcnPages.first?.id != cover { invalidateCover(&record) }
         batch.cases[c] = record
@@ -600,6 +622,8 @@ public actor BatchStore {
             pages.insert(page, at: target)
             let cover = record.gcnPages.first?.id
             record.setPages(pages, kind: kind)
+            // Người dùng đã tự sắp: app thôi tự đặt mặt trước lên trước ở GT này, kể cả với trang chụp sau.
+            if kind == .gt { record.gtOrderedByUser = true }
             applyPageChange(&record, kind: kind, coverChanged: record.gcnPages.first?.id != cover)
             batch.cases[c] = record
             try commit(&batch)
@@ -615,6 +639,7 @@ public actor BatchStore {
         let cover = record.gcnPages.first?.id
         (record.gcnPages, record.gtPages) = (record.gtPages, record.gcnPages)
         record.gtCopiedFrom = nil
+        record.gtOrderedByUser = record.gtPages.isEmpty ? nil : true
         if record.gcnPages.first?.id != cover { invalidateCover(&record) }
         batch.cases[c] = record
         try commit(&batch)
