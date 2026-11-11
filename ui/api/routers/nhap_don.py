@@ -159,7 +159,9 @@ def tra_thua(than: TraThua, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dic
     thửa còn phải xử lý)? Danh sách = PHAN_LOAI_DAT.xlsx của phiên Bước 1 mới nhất mỗi TDP, gộp như trang Bản đồ (routers/ban_do.nap_gd1:
     nhớ theo file + mốc, chế độ kho đọc bảng trên kho; khóa Mã tờ-thửa chuẩn hóa như Bước 1 — "01"/"1", " 4 " là một). → {'co_buoc1':
     địa bàn có kết quả Bước 1 đọc được?, 'loi': câu khi không đọc được, 'thua': [{'to', 'thua' (như gửi), 'co': True / False / None
-    (thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet' (sheet phân loại), 'chu' (Tên chủ)}]}. Không ghi gì."""
+    (thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet' (sheet phân loại), 'chu' (Tên chủ, không có thì Thông tin chủ — file
+    Cẩm Lý chỉ có cột sau), 'dien_tich' (như gõ trên đơn: "1436,3", "300"), 'loai_dat' (mã Bước 1, "ONT+CLN")}]} — SPA tự điền
+    diện tích / mã loại đất khi có trong danh sách (người dùng 11/11/2026: "sửa tay sau"). Không ghi gì."""
     from core import ban_do as BD
     from api.routers import ban_do as RB
     gd1, dot, loi = RB.nap_gd1(dv, nc, '')
@@ -168,9 +170,23 @@ def tra_thua(than: TraThua, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dic
     for t in than.thua:
         ma = BD.ma_to_thua(_sach(t.to), _sach(t.thua)) if co_buoc1 else ''
         rec = gd1.get(ma) if ma else None
-        out.append({'to': t.to, 'thua': t.thua, 'co': (rec is not None) if ma else None, 'tdp': (rec or {}).get('TDP', ''),
-                    'sheet': (rec or {}).get('Sheet nguồn', ''), 'chu': (rec or {}).get('Tên chủ', '')})
+        r = rec or {}
+        out.append({'to': t.to, 'thua': t.thua, 'co': (rec is not None) if ma else None, 'tdp': r.get('TDP', ''),
+                    'sheet': r.get('Sheet nguồn', ''), 'chu': r.get('Tên chủ') or r.get('Thông tin chủ', ''),
+                    'dien_tich': _dien_tich_don(r.get('Diện tích', '')), 'loai_dat': r.get('Mã loại đất', '')})
     return {'co_buoc1': co_buoc1, 'loi': loi, 'thua': out}
+
+
+def _dien_tich_don(v):
+    """Diện tích Bước 1 ("1436.3", "300.0", "1.436,3") → chữ gõ trên đơn: dấu phẩy thập phân, bỏ ".0" ("1436,3", "300"); không phải số →
+    giữ nguyên."""
+    s = str(v or '').strip()
+    try:
+        x = float(s.replace('.', '').replace(',', '.') if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(','))
+                  else s.replace(',', '.'))
+    except ValueError:
+        return s
+    return (f'{x:.4f}'.rstrip('0').rstrip('.') or '0').replace('.', ',')
 
 
 # ------------------------------------------------------------------------------------------------ phiên đơn điện thoại (PR #158)
@@ -295,7 +311,8 @@ def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
             'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
             'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU},
             'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''],
-            'dien_thoai': not dv.kho.tren_kho()}
+            'dien_thoai': not dv.kho.tren_kho(),
+            'goi_y_to': DD.goi_y_quy_doi_to(config.QUY_DOI_TO.get(nc.dia_ban), nc.dia_ban)}   # dấu ? cạnh ô Tờ bản đồ số (11/11/2026)
 
 
 def _don_va_ten(than, dv):

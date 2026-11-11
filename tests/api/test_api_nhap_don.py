@@ -39,6 +39,7 @@ def test_mac_dinh_theo_dia_ban(co_thon, may):
     assert d['loai_dat']['nn1'] == d['loai_dat']['nnN'] and len(d['loai_dat']['nn1']) > 3
     assert d['loai_dat_mac_dinh']['nn1'] == '' and d['thoi_han'] == ['Lâu dài', '50 năm'] and d['nguon_goc']
     assert 'kinh_gui' not in d and 'dia_danh' not in d and d['dien_thoai'] is True        # PR #158: Kính gửi / địa danh / ngày theo địa bàn
+    assert d['goi_y_to'].split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'   # t/p không có trong QUY_DOI_TO
 
 
 def test_chua_co_thon(dia_ban_tam, may):
@@ -51,16 +52,21 @@ def test_tra_thua_trong_danh_sach_phan_loai(co_thon, may):
     from test_bao_cao_ngay import THUA, _phan_loai_gia
     hoi = lambda ds: may.post(f'{URL}/thua', json={'thua': ds}).json()
     d = hoi([{'to': '1', 'thua': '1'}])
-    assert d['co_buoc1'] is False and d['loi'] == '' and d['thua'] == [{'to': '1', 'thua': '1', 'co': None, 'tdp': '', 'sheet': '', 'chu': ''}]
+    assert d['co_buoc1'] is False and d['loi'] == '' and d['thua'] == [{'to': '1', 'thua': '1', 'co': None, 'tdp': '', 'sheet': '', 'chu': '',
+                                                                        'dien_tich': '', 'loai_dat': ''}]
     _phan_loai_gia(co_thon.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động', THUA)
     truoc = _anh_chup(co_thon.DATA_ROOT)
     d = hoi([{'to': '1', 'thua': '1'}, {'to': '01', 'thua': ' 4 '}, {'to': '1', 'thua': '9'}, {'to': '', 'thua': '1'}, {'to': '12A', 'thua': '3'}])
     assert d['co_buoc1'] is True and d['loi'] == ''
     assert [t['co'] for t in d['thua']] == [True, True, False, None, False]
-    assert d['thua'][0] == {'to': '1', 'thua': '1', 'co': True, 'tdp': 'Bích Động', 'sheet': 'Đất ở - Có chủ', 'chu': 'NGUYEN A'}
+    assert d['thua'][0] == {'to': '1', 'thua': '1', 'co': True, 'tdp': 'Bích Động', 'sheet': 'Đất ở - Có chủ', 'chu': 'NGUYEN A',
+                            'dien_tich': '100', 'loai_dat': 'ONT'}                     # diện tích / mã loại đất để SPA tự điền
     assert d['thua'][1]['to'] == '01' and d['thua'][1]['thua'] == ' 4 ' and d['thua'][1]['chu'] == 'UBND X'
-    assert d['thua'][2]['sheet'] == '' and _anh_chup(co_thon.DATA_ROOT) == truoc
+    assert d['thua'][2]['sheet'] == '' and d['thua'][2]['dien_tich'] == '' and _anh_chup(co_thon.DATA_ROOT) == truoc
     assert hoi([]) == {'co_buoc1': True, 'loi': '', 'thua': []}
+    from api.routers import nhap_don as R
+    assert [R._dien_tich_don(x) for x in ('1436.3', '300.0', 300, 1436.3, '1.436,3', '150,5', '', 'abc', None)] == \
+        ['1436,3', '300', '300', '1436,3', '1436,3', '150,5', '', 'abc', '']
 
 
 def test_xem_truoc_va_word_khong_ghi_gi(co_thon, may):

@@ -7,7 +7,8 @@ import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, KHAC, lamSach, quenDonNho, t
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
     dia_chi_thon: thon, khac: 'Khác — gõ tay…', loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn'], ['CLN', 'Cây lâu năm']], nn1: [], nnN: [] },
-    loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [], nguon_goc: [], giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai }
+    loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [], nguon_goc: [], giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai,
+    goi_y_to: '' }
 }
 
 function phien(id: string, rev = 0, cccd = { so: '', ho_ten: '', nguon: '' }, them: Partial<PhienDon> = {}): PhienDon {
@@ -46,7 +47,7 @@ function gia() {
 }
 
 const kq = (to: string, thua: string, co: boolean | null, them: Partial<KetQuaThua> = {}): KetQuaThua =>
-  ({ to, thua, co, tdp: '', sheet: '', chu: '', ...them })
+  ({ to, thua, co, tdp: '', sheet: '', chu: '', dien_tich: '', loai_dat: '', ...them })
 
 async function sanSang(g: ReturnType<typeof gia>, d = taoDon(g.goi), dienThoai = false) {
   const p = d.napMacDinh(false)
@@ -167,6 +168,44 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
     vi.advanceTimersByTime(300)
     expect(g.tra.length).toBe(1)                                     // không còn ô nào đủ: không hỏi, kết quả cũ bỏ
     expect(d.dauThua('23', '1')).toBeUndefined()
+  })
+
+  it('có trong danh sách → tự điền Diện tích + Mục đích; ô đã gõ giữ; mã mặc định của địa bàn bị thay; đổi thửa → điền lại; Đơn mới quên', async () => {
+    const g = gia()
+    const d = await sanSang(g)
+    Object.assign(d.f, { to: '2', thua: '461' })
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra[0]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '1436,3', loai_dat: 'ont+cln' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(d.f.dien_tich).toBe('1436,3')
+    expect(d.f.loai.dat_o).toEqual(['ONT', 'CLN'])                   // ONT mặc định của địa bàn → thay bằng mã của danh sách
+    d.f.dien_tich = '1500'                                           // người sửa tay
+    d.f.thua = '462'
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra[1]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '462', true, { dien_tich: '200', loai_dat: 'LUC' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(d.f.dien_tich).toBe('1500')                               // ô đã sửa tay giữ
+    expect(d.f.loai.dat_o).toEqual(['LUC'])                          // ô vẫn là giá trị máy điền → điền lại theo thửa mới
+    d.donMoi()
+    d.f.loai.dat_o = []
+    Object.assign(d.f, { to: '2', thua: '462' })
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra[2]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '462', false, { dien_tich: '', loai_dat: '' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect([d.f.dien_tich, d.f.loai.dat_o]).toEqual(['', []])         // không có trong danh sách: không điền gì
+    // bảng nhiều thửa: theo từng dòng; dòng đã gõ diện tích giữ
+    d.f.mau = 'nnN'
+    Object.assign(d.f.bang[0]!, { to: '2', thua: '461' })
+    Object.assign(d.f.bang[1]!, { to: '2', thua: '462', dien_tich: '9' })
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra[3]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '1436,3', loai_dat: 'LUC' }),
+      kq('2', '462', true, { dien_tich: '200', loai_dat: 'BHK' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect([d.f.bang[0]!.dien_tich, d.f.bang[0]!.loai_dat, d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['1436,3', 'LUC', '9', 'BHK'])
   })
 
   it('bảng nhiều thửa: Thời hạn / Nguồn gốc chọn Khác → gửi chữ gõ tay; các ô gõ tay không lên thân', async () => {
