@@ -1,0 +1,1 @@
+import{Cn as e}from"./Button-5eLfhX43.js";var t=e({khoiDong:null,nguCanh:null,canhBaoDoi:``,lanDoiNguCanh:0,banMoi:!1});function n(e,n=!0){let r=t.nguCanh;t.nguCanh=e,typeof document<`u`&&(document.title=e.tieu_de_tab),n&&r&&(r.dia_ban!==e.dia_ban||r.tdp!==e.tdp)&&t.lanDoiNguCanh++}export{t as n,n as t};
