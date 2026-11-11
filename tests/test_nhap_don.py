@@ -20,7 +20,7 @@ from conftest import load_script  # noqa: E402
 from core import don_dang_ky as DD  # noqa: E402
 
 NGAY = date(2026, 11, 10)
-DC = 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
+DC = 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh'
 
 
 def _chu(doc):
@@ -52,9 +52,9 @@ def test_mau_dat_o_dien_theo_o_nhap():
 def test_o_trong_in_dong_cham_de_viet_tay():
     chu = _chu(DD.tao_don('nn1', {'ngay': NGAY, 'giay_to': ['', '', '']}))
     assert f'a) Họ và tên (2): {DD.CHO_DAI}.' in chu
-    assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.CHO_DAI}.' in chu
+    assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.CHO_CCCD}.' in chu
     assert f'a) Thửa đất số: {DD.CHO_NGAN}; Tờ bản đồ số: {DD.CHO_NGAN}' in chu
-    assert any(x.startswith(f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DAI} Hộp thư') for x in chu)
+    assert f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}' in chu
     assert f'(1){DD.DONG_CHAM}' in chu                                         # xóa chữ CCCD ở ô (1) → dòng chấm
     assert not any('{{' in x for x in chu)
 
@@ -74,6 +74,20 @@ def test_mau_nhieu_thua_dem_thua_bang_va_dia_danh():
     assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
     assert DD.ten_file('dat_o', _du()) == 'Don_nguyễn_văn_thử_To23_Thua67.docx'
     assert DD.ten_file('dat_o', {}) == 'Don_dang_ky.docx'
+
+
+def test_dong_chi_co_dia_chi_la_dong_chua_nhap():
+    """Lưới nhiều thửa điền sẵn địa chỉ thôn cho mọi dòng (người dùng 11/11/2026: "sao cột địa chỉ vẫn chưa tự fill vào vậy"; mở sẵn 10
+    dòng) → dòng chỉ có địa chỉ là dòng chưa nhập: không vào bảng, không tính tổng số thửa, không vào tên file. Dòng có thêm bất kỳ ô
+    nào khác (kể cả chỉ diện tích) vẫn là một thửa."""
+    thua = [{'thua': '1', 'to': '201', 'dia_chi': DC}, {'thua': '', 'to': ' ', 'dia_chi': DC, 'dien_tich': None},
+            {'dia_chi': DC}, {'dia_chi': DC, 'dien_tich': '120'}] + [{'thua': '', 'to': '', 'dia_chi': DC}] * 6
+    assert [t.get('thua', '') + '|' + str(t.get('dien_tich') or '') for t in DD.cac_thua({'cac_thua': thua})] == ['1|', '|120']
+    doc = DD.tao_don('nnN', _du(cac_thua=thua))
+    assert '    Tổng số thửa đất: 2.' in _chu(doc)
+    assert len(doc.tables[-1].rows) == 2 + 2 + 1                         # tiêu đề + dòng số cột, hai thửa, khối ký
+    assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
+    assert DD.cac_thua({'cac_thua': [{'dia_chi': DC}] * 10}) == []
 
 
 def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
@@ -116,7 +130,7 @@ def test_loai_dat_ghep_va_thoi_diem_ngay():
     chu = _chu(DD.tao_don('nn1', _du(loai_dat='Đất trồng cây + ao', thoi_diem='trước 1980')))
     assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất trồng cây + ao, từ thời điểm: trước 1980' in chu
     chu = _chu(DD.tao_don('nn1', _du(loai_dat='', thoi_diem=None)))
-    assert f'd) Đang sử dụng/quản lý vào mục đích (7): {DD.CHO_NGAN}, từ thời điểm: {DD.CHO_NGAN}' in chu
+    assert f'd) Đang sử dụng/quản lý vào mục đích (7): {DD.CHO_HEP}, từ thời điểm: {DD.CHO_HEP}' in chu
 
 
 def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
@@ -336,9 +350,121 @@ def test_pdf_tu_html_don_va_trang_cccd():
 def test_hop_thu_trong_in_dong_cham():
     """Ô hộp thư điện tử bỏ trống in dòng chấm như các ô khác (người dùng 10/11/2026: "phần hộp thư thiếu ...."); có thì in đúng chữ."""
     chu = _chu(DD.tao_don('dat_o', _du(email='')))
-    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.rstrip(' .').endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_DAI}'.rstrip(' .'))
-               for x in chu)
+    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}') for x in chu)
     assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.tao_don('dat_o', _du(email='a@b.vn'))))
+
+
+def _phong_times():
+    """(thường, đậm) Times New Roman cỡ 11 pt × 100 — phông trình duyệt dùng khi máy không có Cambria; không có file phông → None."""
+    from PIL import ImageFont
+    for thu_muc, thuong, dam in (('/System/Library/Fonts/Supplemental', 'Times New Roman.ttf', 'Times New Roman Bold.ttf'),
+                                  ('C:/Windows/Fonts', 'times.ttf', 'timesbd.ttf')):
+        if (Path(thu_muc) / thuong).is_file() and (Path(thu_muc) / dam).is_file():
+            return ImageFont.truetype(str(Path(thu_muc) / thuong), 1100), ImageFont.truetype(str(Path(thu_muc) / dam), 1100)
+    return None
+
+
+def test_dong_dien_thoai_hop_thu_vua_mot_dong():
+    """Người dùng 11/11/2026: "thu gọn 1 line thôi" — dòng Điện thoại / Hộp thư để trống in đúng một đoạn với hai ô chấm ngắn (trước là
+    2 × 24 dấu, tràn sang dòng hai)."""
+    assert len(DD.CHO_DIEN_THOAI) + len(DD.CHO_EMAIL) <= 17
+    dong = [x for x in _chu(DD.tao_don('nn1', {'ngay': NGAY})) if x.startswith('d) Điện thoại liên hệ')]
+    assert dong == [f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}']
+
+
+@pytest.mark.parametrize('mau', ['dat_o', 'nn1', 'nnN'])
+def test_dong_co_o_trong_vua_mot_dong(mau):
+    """Đơn để trống mọi ô: từng dòng a) … e) của ba mẫu vừa một dòng của bản in khổ A4 (210 mm − lề mẫu) khi trình duyệt dựng bằng Times
+    New Roman thay Cambria (máy Mac) — đo bằng phông thật, chừa 8 pt. Trước 11/11/2026 bốn dòng tràn: số CCCD, Điện thoại + Hộp thư,
+    Diện tích, mục đích + thời điểm của mẫu đất ở. Máy không có file phông Times New Roman thì bỏ qua."""
+    phong = _phong_times()
+    if phong is None:
+        pytest.skip('máy không có phông Times New Roman')
+    thuong, dam = phong
+    doc = DD.tao_don(mau, {'ngay': NGAY, 'giay_to': ['', '', ''], 'loai_dat': ''})
+    le = DD._le_mm(doc.sections[0])
+    rong = (210 - le['left'] - le['right']) / 25.4 * 72
+    dai = {p.text: sum((dam if r.bold else thuong).getlength(r.text) for r in p.runs) / 100
+           for p in doc.paragraphs if p.text[:2] in ('a)', 'b)', 'c)', 'd)', 'e)') and '…' in p.text}
+    assert len(dai) >= 4                                                # mẫu nhiều thửa chỉ có bốn dòng của mục 1
+    tran = {t: round(w) for t, w in dai.items() if w > rong - 8}
+    assert not tran, f'vùng chữ {rong:.0f} pt: {tran}'
+
+
+def test_khoi_ky_cuoi_bang_thua_khong_ke_khung():
+    """Người dùng 11/11/2026 (bản in mẫu nhiều thửa): "phần này k có border nhé" — ô ký gộp cuối bảng Danh sách các thửa đất tắt viền
+    trái / dưới / phải trong Word (giữ cạnh trên là đường kẻ dưới dòng thửa cuối); bản xem trước bỏ viền đúng các cạnh đó, các ô
+    thửa vẫn kẻ."""
+    from docx.oxml.ns import qn
+    doc = DD.tao_don('nnN', {'ngay': NGAY, 'cac_thua': [{'thua': '1', 'to': '2'}]})
+    o = doc.tables[-1].rows[-1].cells[0]
+    assert 'Người kê khai' in o.text
+    vien = o._tc.tcPr.find(qn('w:tcBorders'))
+    assert {c.tag.split('}')[1]: c.get(qn('w:val')) for c in vien} == {'left': 'nil', 'bottom': 'nil', 'right': 'nil'}
+    assert doc.tables[-1].rows[2].cells[0]._tc.tcPr.find(qn('w:tcBorders')) is None
+    h = DD.html_don(doc)
+    assert h.count('border-bottom:none;border-left:none;border-right:none;') == 1
+    assert '<td colspan="8" style="border-bottom:none;border-left:none;border-right:none;">' in h
+
+
+def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
+    """Người dùng 11/11/2026 (bản in mẫu nhiều thửa): tiêu đề bảng "align center đi" — ô tiêu đề / dòng (1)…(8) / dòng thửa canh giữa theo
+    chiều dọc (w:vAlign center → vertical-align:middle ở bản xem trước); "center người kê khai đi" — khối ký canh giữa + thụt trái
+    KHOI_KY_THUT_MM (nửa phải trang, bốn dòng thẳng tâm; trước là canh phải). Chữ ký + họ tên chèn sau cũng canh giữa, cùng thụt."""
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Mm
+    b3 = load_script('3_generate_forms.py')
+    doc = DD.tao_don('nnN', _du(cac_thua=[{'thua': '1', 'to': '2'}], chu_ky=_chu_ky_gia()))
+    bang = doc.tables[-1]
+    assert all(o.vertical_alignment == WD_CELL_VERTICAL_ALIGNMENT.CENTER for r in bang.rows[:-1] for o in r.cells)
+    ky = bang.rows[-1].cells[0]
+    assert ky.vertical_alignment is None
+    doan = [p for p in ky.paragraphs if p.text.strip() or p._p.findall('.//' + qn_drawing())]
+    assert len(doan) == 3                                               # khối chữ, ảnh chữ ký, họ tên
+    assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER and abs(p.paragraph_format.left_indent - Mm(b3.KHOI_KY_THUT_MM)) < Mm(0.1)
+               for p in doan)                                           # Word lưu thụt lề theo twip nên lệch vài phần nghìn mm
+    h = DD.html_don(doc)
+    assert h.count('<td style="vertical-align:middle;">') == 8 * 3      # tiêu đề + dòng số cột + một dòng thửa
+    assert f'text-align:center;margin:{b3.KHOI_KY_CACH_PT:g}pt 0 0pt {doan[0].paragraph_format.left_indent.pt:g}pt' in h
+
+
+def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
+    """Người dùng 11/11/2026: khối ký cuối bảng thửa "hơi sát vs table, format chuẩn giấy tờ hành chính nhà nước nhé" — cách bảng
+    KHOI_KY_CACH_PT; dòng "<địa danh>, ngày … tháng … năm …" nghiêng cả dòng, không đậm (Nghị định 30/2020/NĐ-CP, Phụ lục I) ở CẢ khối
+    ký trang đơn (mẫu Word để số in đậm, chữ ngày / tháng / năm đứng — chuan_dong_ngay sửa sau khi điền) lẫn khối ký cuối bảng thửa;
+    "Người kê khai" vẫn đậm, dòng chú thích vẫn nghiêng."""
+    from docx.shared import Pt
+    b3 = load_script('3_generate_forms.py')
+
+    def dong_dau(o):
+        p = next(p for p in o.paragraphs if 'ngày' in p.text)
+        dau, con = [], []
+        for r in p.runs:
+            (con if con or '\n' in r.text else dau).append(r)
+        return p, dau, con
+
+    for mau in ('dat_o', 'nn1', 'nnN'):
+        doc = DD.tao_don(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
+        cac_o = [o for t in doc.tables for r in t.rows for o in r.cells if 'Người kê khai' in o.text]
+        assert len({id(o._tc) for o in cac_o}) == (2 if mau == 'nnN' else 1)
+        for o in cac_o:
+            p, dau, con = dong_dau(o)
+            assert ''.join(r.text for r in dau) == 'Cẩm Lý, ngày 10 tháng 11 năm 2026'
+            assert all(r.italic and not r.bold for r in dau), mau
+            ke_khai = next(r for r in con if r.text == 'Người kê khai')
+            assert ke_khai.bold and not ke_khai.italic
+            assert all(r.italic for r in con if r.text.startswith('('))
+    ky = doc.tables[-1].rows[-1].cells[0].paragraphs[0]                   # khối ký cuối bảng thửa (mẫu nhiều thửa)
+    assert ky.paragraph_format.space_before == Pt(b3.KHOI_KY_CACH_PT)
+    h = DD.html_don(doc)
+    assert h.count('<span style="font-style:italic;">Cẩm Lý, ngày 10 tháng 11 năm 2026</span>') == 1      # khối cuối bảng: một run
+    assert 'font-weight:700;">10</span>' not in h and 'font-weight:700;">2026</span>' not in h
+
+
+def qn_drawing():
+    from docx.oxml.ns import qn
+    return qn('w:drawing')
 
 
 def test_ban_in_kinh_gui_dam_tieu_ngu_khong_gach_chan():

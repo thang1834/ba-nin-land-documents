@@ -39,8 +39,11 @@ from pathlib import Path
 
 import pandas as pd
 from docx import Document
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Pt, RGBColor
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Mm, Pt, RGBColor
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
@@ -145,6 +148,51 @@ def remaining_placeholders(doc):
     return found
 
 
+# Thụt trái của khối ký cuối bảng Danh sách các thửa đất: bảng rộng ~160 mm (bản in A4) / 166 mm (Word) → khối còn ~84–90 mm bên phải,
+# đủ cho dòng dài nhất ("<địa danh>, ngày … tháng … năm …" ≈ 60–79 mm cỡ 11) không xuống dòng.
+KHOI_KY_THUT_MM = 72
+KHOI_KY_CACH_PT = 12            # khoảng cách từ dòng thửa cuối tới khối ký: một dòng chữ
+_DONG_NGAY = re.compile(r'^[^\n]+, ngày [^\n]+ tháng [^\n]+ năm ')
+
+
+def chuan_dong_ngay(doc):
+    """Dòng "<địa danh>, ngày … tháng … năm …" của khối ký trên trang đơn (ô bảng ký cuối trang; mẫu Word để địa danh nghiêng, chữ
+    "ngày / tháng / năm" đứng, số in đậm): đưa về thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I — địa danh và thời
+    gian: chữ in thường, kiểu nghiêng) — cả dòng nghiêng, không đậm, giống dòng ngày của khối ký cuối bảng Danh sách các thửa đất
+    (người dùng 11/11/2026: "format chuẩn giấy tờ hành chính nhà nước nhé"). Chỉ đổi các run của dòng đầu đoạn (tới chỗ xuống dòng);
+    "Người kê khai" đậm và hai dòng chú thích nghiêng giữ nguyên. Trả số đoạn đã sửa."""
+    n = 0
+    for t in doc.tables:
+        for o in (c for r in t.rows for c in r.cells):
+            for p in o.paragraphs:
+                if not _DONG_NGAY.match(p.text):
+                    continue
+                for r in p.runs:
+                    if '\n' in r.text:
+                        break
+                    r.italic, r.bold = True, None
+                n += 1
+    return n
+
+
+def bo_vien_o(cell, canh=('left', 'bottom', 'right')):
+    """Tắt viền các cạnh `canh` của một ô bảng (w:tcBorders … val="nil", đè viền của kiểu Table Grid). Dùng cho dòng ký cuối bảng Danh sách
+    các thửa đất: giữ cạnh trên (là đường kẻ dưới của dòng thửa cuối), bỏ trái / dưới / phải để khối ký nằm ngoài khung bảng."""
+    tc_pr = cell._tc.get_or_add_tcPr()
+    vien = tc_pr.find(qn('w:tcBorders'))
+    if vien is None:
+        vien = OxmlElement('w:tcBorders')
+        tc_pr.insert_element_before(vien, 'w:shd', 'w:noWrap', 'w:tcMar', 'w:textDirection', 'w:tcFitText', 'w:vAlign', 'w:hideMark',
+                                    'w:headers', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange')
+    for c in ('top', 'left', 'bottom', 'right'):               # đúng thứ tự phần tử con của tcBorders
+        if c in canh:
+            o = vien.find(qn(f'w:{c}'))
+            if o is None:
+                o = OxmlElement(f'w:{c}')
+                vien.append(o)
+            o.set(qn('w:val'), 'nil')
+
+
 def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_chi=RGBColor(255, 0, 0)):
     """Tạo bảng danh sách thửa đất cho template nhiều thửa. dia_danh: địa danh dòng ký cuối bảng (mặc định theo địa bàn — dia_danh_mac_dinh);
     mau_dia_chi: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
@@ -207,17 +255,21 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
         cells[6].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
         cells[7].text = land.get('nguon_goc', '')
 
+    for row in table.rows[:-1]:     # tiêu đề, dòng (1)…(8) và các dòng thửa: chữ giữa ô theo chiều dọc (người dùng 11/11/2026: "align center đi")
+        for cell in row.cells:
+            cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+
     footer_row = table.rows[-1]
     merged_cell = footer_row.cells[0].merge(footer_row.cells[-1])
+    bo_vien_o(merged_cell)          # khối ký không kẻ khung (người dùng 11/11/2026: "phần này k có border nhé")
     p = merged_cell.paragraphs[0]
-    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    p.add_run(dia_danh or dia_danh_mac_dinh()).italic = True
-    p.add_run(', ngày ')
-    p.add_run(str(ngay)).bold = True
-    p.add_run(' tháng ')
-    p.add_run(str(thang)).bold = True
-    p.add_run(' năm ')
-    p.add_run(str(nam)).bold = True
+    # Khối ký nằm nửa phải trang, bốn dòng thẳng tâm với nhau như khối ký ở trang đơn (người dùng 11/11/2026: "center người kê khai đi"
+    # — trước là canh phải, dòng dài dòng ngắn lệch nhau): canh giữa + thụt trái KHOI_KY_THUT_MM.
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.left_indent = Mm(KHOI_KY_THUT_MM)
+    p.paragraph_format.space_before = Pt(KHOI_KY_CACH_PT)       # cách bảng một dòng (người dùng 11/11/2026: "hơi sát vs table")
+    # dòng địa danh, ngày tháng năm: in nghiêng cả dòng, không đậm — thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I)
+    p.add_run(f'{dia_danh or dia_danh_mac_dinh()}, ngày {ngay} tháng {thang} năm {nam}').italic = True
     p.add_run('\n')
     run = p.add_run('Người kê khai')
     run.bold = True
@@ -320,6 +372,7 @@ def generate(template_path, data, out_path, land_list=None, now=None, cu_dir=Non
     if kinh_gui:
         dat_kinh_gui(doc, kinh_gui)
     replace_placeholders(doc, data)
+    chuan_dong_ngay(doc)
     if land_list is not None:
         create_land_table(doc, land_list, now.day, now.month, now.year, dia_danh=data.get('{{DIA_DANH}}'))
     left = remaining_placeholders(doc)

@@ -308,9 +308,14 @@ def test_o_chu_ky_chen_giua_cau_bang_hai_cot():
 
 
 def test_q_dia_chi_2_cap(cam_ly):
-    assert dia_chi.hai_cap('Thôn Triệu, Đan Hội, Lục Nam, Bắc Giang')['X'] == 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
-    assert dia_chi.hai_cap('Thôn: Chợ Sa - Cẩm Lý - Huyện Lục Nam - Tỉnh Bắc Giang')['X'] == 'Thôn Chợ Sa, Xã Cẩm Lý, Tỉnh Bắc Ninh'
-    assert dia_chi.hai_cap('Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh') == {'X': 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'ok': True, 'ly_do': ''}
+    """Tỉnh mới của Cẩm Lý là "Thành phố Bắc Ninh" (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi"); địa chỉ kiểu cũ ghi "Tỉnh Bắc
+    Ninh" / "Bắc Ninh" / "Bắc Giang" vẫn nhận ra theo xã và về chuỗi mới; địa chỉ đã đúng chuỗi mới giữ nguyên."""
+    moi = 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    assert dia_chi.hai_cap('Thôn Triệu, Đan Hội, Lục Nam, Bắc Giang')['X'] == moi
+    assert dia_chi.hai_cap('Thôn: Chợ Sa - Cẩm Lý - Huyện Lục Nam - Tỉnh Bắc Giang')['X'] == 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    for cu in ('Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh', 'Thôn An Đức, Cẩm Lý, Bắc Ninh',
+               'Thôn An Đức, Xã Cẩm Lý, TP. Bắc Ninh', moi):
+        assert dia_chi.hai_cap(cu) == {'X': moi, 'ok': True, 'ly_do': ''}, cu
     la = dia_chi.hai_cap('Thôn Lạ, xã Vũ Xá, huyện Lục Nam')
     assert not la['ok'] and la['X'] == 'Thôn Lạ, xã Vũ Xá, huyện Lục Nam' and 'Lạ' in la['ly_do']
     ngoai = dia_chi.hai_cap('TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang')
