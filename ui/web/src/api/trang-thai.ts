@@ -22,6 +22,12 @@ export interface KhoiDong {
   che_do_kho: 'local' | 'drive'
   trang: Trang[]
   thu_muc_data: string
+  /** Dấu lần nạp lại code của máy chủ ('' = chưa nạp lại) — api/nap-lai.ts. */
+  nap_lai: string
+  /** Mã vừa sửa có lỗi: máy chủ vẫn chạy bản trước (lỗi in ở cửa sổ lệnh / khay.log). */
+  nap_lai_loi: boolean
+  /** Đã sửa file chỉ có tác dụng sau khi khởi động lại chay_giao_dien.bat (core/nap_lai.BO_QUA). */
+  can_khoi_dong_lai: boolean
 }
 
 export interface NguCanh {

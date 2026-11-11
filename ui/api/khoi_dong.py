@@ -10,7 +10,7 @@ import os
 import urllib.request
 from pathlib import Path
 
-CONG_STREAMLIT = (8501, 8502, 8503)          # chay_giao_dien.bat và .claude/launch.json chạy Streamlit ở các cổng này
+CONG_STREAMLIT = (8501, 8502, 8503)          # bản mã cũ (trước 11/2026) chạy Streamlit ở các cổng này (chay_giao_dien.bat, launch.json)
 TEN_KHOA = 'may_chu_giao_dien.lock'
 
 
