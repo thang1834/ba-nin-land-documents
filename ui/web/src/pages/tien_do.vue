@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Trang Tiến độ — máy chủ: ui/api/routers/tien_do.py (số liệu, chuỗi, phần trăm, màu biểu đồ đều tính sẵn ở đó). Thứ tự tải: địa bàn
 // đang chọn trước (ô số, thanh, tab Quy chủ, tab Hồ sơ OCR), bảng Mọi địa bàn sau (địa bàn lớn không chặn cả trang — 07 mục 6), rồi
-// chụp mốc hôm nay một lần mỗi phiên trình duyệt (07 A.5). Tab Theo thời gian chỉ tải khi mở / đổi kỳ. ↻ Đọc lại: gửi lam_moi = mã lượt
+// chụp mốc hôm nay một lần mỗi phiên trình duyệt (07 A.5). Tab Theo thời gian chỉ tải khi mở / đổi kỳ. Tab Báo cáo ngày (trang riêng
+// đến 11/11/2026 — components/tien_do/BaoCaoNgay.vue) chỉ dựng khi mở lần đầu (file báo cáo tự tạo lúc đó), rồi giữ nguyên khi đổi tab;
+// url ?tab=bao_cao_ngay mở thẳng tab này (url cũ /bao_cao_ngay chuyển về đây — main.ts). ↻ Đọc lại: gửi lam_moi = mã lượt
 // bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
 // "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UAccordion hai khối gập của tab Hồ sơ OCR, UEmpty cho
 // phần chưa có dữ liệu.
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { trangThai } from '../api/trang-thai'
@@ -20,6 +23,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
+import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -47,8 +51,9 @@ const daNap = ref(false)                           // lượt nạp đầu đã 
 const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
-const tab = ref('quy_chu')
-const ky = ref<'tuan' | 'thang'>('tuan')
+const tab = ref(useRoute().query.tab === 'bao_cao_ngay' ? 'bao_cao_ngay' : 'quy_chu')
+const daMoBaoCao = ref(tab.value === 'bao_cao_ngay')     // tab Báo cáo ngày đã mở lần nào chưa (chưa mở: không gọi máy chủ, không tạo file)
+const ky =ref<'tuan' | 'thang'>('tuan')
 const tg = ref<TheoThoiGian | null>(null)
 const loiTg = ref('')
 
@@ -110,6 +115,7 @@ async function napLai(lamMoi = '') {
 watch(() => trangThai.lanDoiNguCanh, () => { void napLai() }, { immediate: true })
 useViec(() => { void napLai() })                   // việc vừa xong (Bước 1 / 4 / 5…): dấu vết mtime đổi, số mới
 watch([tab, ky], () => { if (tab.value === 'thoi_gian') void napTheoThoiGian() })
+watch(tab, () => { if (tab.value === 'bao_cao_ngay') daMoBaoCao.value = true })
 
 const docLai = useHanhDong(() => napLai(String(Date.now())))
 
@@ -117,6 +123,7 @@ const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
   { label: 'Theo thời gian', value: 'thoi_gian', slot: 'thoi_gian' as const },
+  { label: 'Báo cáo ngày', value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
   { label: 'Mọi địa bàn', value: 'moi_dia_ban', slot: 'moi_dia_ban' as const },
 ]
 
@@ -323,6 +330,11 @@ const mucGap = computed(() => [
               </template>
               <KhungCho v-else-if="!loiTg" :dong="5" cau="Đang tính theo thời gian…" />
             </div>
+          </template>
+
+          <!-- ===================== Báo cáo ngày -->
+          <template #bao_cao_ngay>
+            <div class="pt-3"><BaoCaoNgay v-if="daMoBaoCao" /></div>
           </template>
 
           <!-- ===================== Mọi địa bàn -->

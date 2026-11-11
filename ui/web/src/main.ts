@@ -10,5 +10,7 @@ import './assets/main.css'
 // tên lọt danh sách thì Iconify hỏi địa chỉ cùng máy này (404) thay cho api.iconify.design — hiện trống, không gọi ra ngoài.
 addAPIProvider('', { resources: ['/api/he-thong/khong-co-bieu-tuong'] })
 
-const router = createRouter({ history: createWebHistory(), routes })
+// Báo cáo ngày là trang riêng đến 11/11/2026, nay là một tab của trang Tiến độ: url cũ (đánh dấu trang, lịch sử trình duyệt) mở thẳng tab đó
+const router = createRouter({ history: createWebHistory(), routes: [
+  { path: '/bao_cao_ngay', redirect: { path: '/tien_do', query: { tab: 'bao_cao_ngay' } } }, ...routes] })
 createApp(App).use(router).use(ui).mount('#app')
