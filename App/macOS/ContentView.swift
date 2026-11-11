@@ -531,8 +531,12 @@ struct StatusBadge: View {
 
     var body: some View {
         if let form = record.form {
-            // Hồ sơ đơn không có số seri: dấu tích khi đơn đã có mã và thôn (xuất được), còn thiếu gì thì nói rõ.
-            if form.isReady {
+            // Hồ sơ đơn không có số seri: dấu tích khi đơn đã có mã và thôn (xuất được), còn thiếu gì thì nói rõ. Đơn vừa mở
+            // chưa gõ gì thì chưa có gì để nhắc: xuất lô cũng bỏ qua nó.
+            if record.isBlankForm {
+                Image(systemName: "square.and.pencil").foregroundStyle(.secondary)
+                    .help("Đơn mới, chưa gõ gì").accessibilityLabel("Đơn mới, chưa gõ gì")
+            } else if form.isReady {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     .help("Đơn đã đủ mã và thôn").accessibilityLabel("Đơn đã đủ mã và thôn")
             } else {
@@ -1631,6 +1635,7 @@ struct CaseDetailView: View {
     private func formStatus(_ record: CaseRecord, _ form: LandFormRecord) -> String {
         guard form.isReady else {
             let fix = showsInfoBeside(record) || model.showsFormInfo ? "" : " Điền ở tab Thông tin."
+            if record.isBlankForm { return "Đơn mới, chưa gõ gì.\(fix)" }
             return "Còn thiếu: \(form.missingParts.joined(separator: ", ")).\(fix)"
         }
         return [record.formHolderName, form.tidyHamlet].compactMap { $0 }.joined(separator: " · ")

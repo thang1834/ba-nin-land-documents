@@ -242,10 +242,9 @@ extension AppModel {
 
     /// Giấy tờ của một hồ sơ đơn: tìm theo hai tên file khi xuất (có mã của đơn trong đó), theo họ tên và số giấy tờ đã gõ.
     /// Đơn chưa đủ mã chưa có tên file nhưng vẫn phải tìm được theo tên người (đơn đang gõ dở), nên hiện bằng tên trong
-    /// danh sách; tên ấy không dùng để so khớp, kẻo chữ "Đơn" làm mọi đơn dở khớp với mọi từ khóa có "do". Đơn chưa gõ gì
-    /// và chưa có trang nào thì không có gì để tìm.
+    /// danh sách; tên ấy không dùng để so khớp, kẻo chữ "Đơn" làm mọi đơn dở khớp với mọi từ khóa có "do". Đơn chưa có
+    /// mã, chưa có tên người và số giấy tờ thì không có gì để so, nên không bao giờ hiện trong kết quả.
     private func formFiles(of record: CaseRecord, form: LandFormRecord, in batch: Batch) -> [SearchableFile] {
-        guard !form.isBlank || !record.gcnPages.isEmpty || !record.gtPages.isEmpty else { return [] }
         let persons = holderNames.persons(for: record)
         let number = LandForm.tidy(form.form.idNumber)
         return DocumentKind.allCases.filter(record.hasDocument).map { kind in
