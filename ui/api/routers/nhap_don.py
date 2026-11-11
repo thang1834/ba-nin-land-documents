@@ -422,9 +422,10 @@ def word(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 
 @router.post('/pdf')
-def pdf(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def pdf(than: Don, nc: NC = Depends(nc_doc(giu_khoa=False)), dv: DichVu = Depends(dich_vu)):
     """Xuất file → PDF: một file A4 giống hệt bản in (đơn + trang CCCD khi có) — Edge / Chrome không giao diện (DD.pdf_tu_html).
-    Không có trình duyệt / quá giờ → 422 loi_pdf với câu của lõi."""
+    Không có trình duyệt / quá giờ → 422 loi_pdf với câu của lõi. Chờ Edge tới 90 s nên không giữ khóa đọc ngữ cảnh suốt yêu cầu
+    (giu_khoa=False: so header + chụp xong là nhả — tab khác đổi địa bàn không phải chờ; thân chỉ dùng thân yêu cầu + phiên đơn)."""
     _, _, doc, ten = _don_va_ten(than, dv)
     ten_pdf = ten.removesuffix('.docx') + '.pdf'
     return _tai(_pdf(DD.html_don(doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf, 'Don_dang_ky.pdf')
