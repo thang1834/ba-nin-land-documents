@@ -5,7 +5,7 @@
 // (ND-02). Đổi mẫu giữ ô đã gõ (Q9); đổi địa bàn → đặt lại địa chỉ thôn / mã loại đất theo địa bàn mới và báo (Q9, ND-04).
 // PR #158: Kính gửi / địa danh / ngày theo địa bàn (không ô); ô chọn Mẫu đơn một dòng; giấy tờ (1)(2)(3) một dòng; hàng nút chỉ có biểu
 // tượng (tên ở tooltip): mã QR (góc trái, chế độ máy) · In đơn · Xuất file (Word / PDF) · Lưu vào hồ sơ (khi đủ chữ ký + hai mặt thẻ) ·
-// Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
+// Mở thư mục (chế độ máy: hồ sơ của đơn đang nhập / các đơn đã lưu) · Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
 // Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; cụm
 // − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
 // 11/11/2026: cột "Theo ngày" bên trái (components/nhap_don/DonDaLuu.vue — chế độ máy): ngày + số đơn đã Lưu vào hồ sơ, đơn của ngày;
@@ -19,6 +19,7 @@ import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
@@ -32,7 +33,10 @@ import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, type MaMau, NGAY_THANG_NAM, tao
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
 const NUT_XUAT = 'Xuất file — Word hoặc PDF'
 const NUT_LUU = 'Lưu vào hồ sơ — đơn (+ CCCD nếu có) thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/ và dòng báo cáo Đã kiểm trong phiên ddk_<thôn>'
-const NUT_MOI = 'Đơn mới — xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
+const NUT_THU_MUC = 'Mở thư mục — hồ sơ của đơn đang nhập, hoặc thư mục các đơn đã lưu để gửi đi in'
+const MUC_HO_SO = 'Hồ sơ của đơn đang nhập'
+const MUC_CAC_DON = 'Các đơn đã lưu'
+const NUT_MOI = 'Đơn mới —xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
 const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
 const MUC_WORD = 'Word (.docx)'
 const MUC_PDF = 'PDF'
@@ -128,6 +132,15 @@ const taiWord = useHanhDong(async () => {
 const taiPdf = useHanhDong(async () => {
   moXuat.value = false
   await api.taiFilePost('/api/nhap-don/pdf', duLieu.value, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+})
+
+// ---- Mở thư mục (chế độ máy, mở trên máy chạy máy chủ): hồ sơ của đơn đang nhập (gửi cả form — máy chủ tính mã từ tờ / thửa như lúc
+// lưu) hoặc thư mục gốc các đơn đã lưu dau_vao/bieu_mau_da_ky/ (thân không có `don`) để gửi đi in
+const moThuMuc = ref(false)
+const moTm = useHanhDong(async (hoSo: boolean) => {
+  moThuMuc.value = false
+  const r = await api.post<{ cau: string }>('/api/nhap-don/mo-thu-muc', hoSo ? { don: duLieu.value } : {})
+  thongBao(r.cau, 'success')
 })
 
 // ---- nút mã QR (ghép điện thoại qua máy chủ tiếp nhận; Mở / Dừng nhận dùng chung tuyến của trang Tiếp nhận)
@@ -462,6 +475,21 @@ const luu = useHanhDong(async () => {
                 <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
+              <UPopover v-if="md.dien_thoai" v-model:open="moThuMuc">
+                <UTooltip :text="NUT_THU_MUC">
+                  <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :aria-label="NUT_THU_MUC" :loading="moTm.dang.value" />
+                </UTooltip>
+                <template #content>
+                  <div class="flex w-[250px] flex-col gap-1 p-2">
+                    <UButton :label="MUC_HO_SO" :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" block class="justify-start"
+                             title="Thư mục hồ sơ đã lưu của đơn này (theo tờ / thửa đang gõ): file đơn «… - GCN.pdf» và CCCD «… - GT.pdf»"
+                             @click="moTm.chay(true)" />
+                    <UButton :label="MUC_CAC_DON" :icon="bieuTuong('print')" color="neutral" variant="ghost" block class="justify-start"
+                             title="Thư mục chứa mọi đơn đã lưu (dau_vao/bieu_mau_da_ky/, mỗi thôn một thư mục) — lấy file đơn «… - GCN.pdf» để gửi đi in"
+                             @click="moTm.chay(false)" />
+                  </div>
+                </template>
+              </UPopover>
               <UTooltip :text="NUT_MOI">
                 <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="donMoi" />
               </UTooltip>
@@ -517,6 +545,7 @@ const luu = useHanhDong(async () => {
         </template>
       </UModal>
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang mở mẫu đơn…" />
   </div>
 </template>
 

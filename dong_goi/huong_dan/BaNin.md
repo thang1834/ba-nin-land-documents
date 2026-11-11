@@ -34,7 +34,7 @@ card màn hình rồi tắt app, mở lại.
 
 ## 3. Các trang
 
-Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang.
+Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
 Đầu thanh bên chọn **Địa bàn** và **Thôn / TDP** đang làm.
 
 - **Tiến độ** — tiến độ địa bàn và mọi địa bàn.

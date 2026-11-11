@@ -575,3 +575,29 @@ def doc_lai(than: DocLai, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
     else:
         anh_ho_so.cua(dv).ho_so_may.xoa()
     return {'da_doc_lai': True, 'luc': datetime.now().strftime('%H:%M:%S')}
+
+
+# ------------------------------------------------------------------------------------------------ mở thư mục hồ sơ (máy)
+class MoHoSo(BaseModel):
+    phien: str
+    ma: str
+
+
+@router.post('/mo-ho-so')
+def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """📂 Mở thư mục hồ sơ đang rà soát — dot/<phiên>/ho_so/<Mã>/ (PDF GCN / GT + JSON máy đọc) — trong trình quản lý file của máy chạy
+    máy chủ (chế độ máy). Phiên phải có trong danh sách phiên của địa bàn; mã có dấu gạch chéo, dấu hai chấm, '.' / '..' → 422; chỉ thư
+    mục con TRỰC TIẾP của ho_so/ của phiên đó — không nhận đường dẫn từ trình duyệt (như ô Mở của trang Sổ theo dõi)."""
+    if nc.tren_kho:
+        raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho: hồ sơ nằm trên Drive — mở thư mục phiên trên Drive để xem file.')
+    from ocr import ingest
+    phien = dinh_danh.ma_phien(than.phien, danh_sach=[m for m, _, _ in ds_phien(dv, nc)])
+    if any(x in than.ma for x in ('/', '\\', ':')):
+        raise dinh_danh.sai('ma', 'Mã hồ sơ không hợp lệ.')
+    ten = dinh_danh.ten_an_toan(ingest.ten_thu_muc_ho_so(' '.join(dinh_danh.nfc(than.ma).split())), 'ma')
+    d = config.thu_muc_dot(phien, dot_dir=nc.dd['DOT_DIR'])['HO_SO'] / ten
+    if not d.is_dir():
+        raise LoiApi(404, 'khong_co', f'Không thấy thư mục hồ sơ {than.ma} trong phiên {phien} trên máy này (dot/<phiên>/ho_so/): hồ sơ '
+                     'đã dời / xóa, hoặc phiên chép từ máy khác chỉ có bảng rà soát.')
+    paths.mo_thu_muc(d)
+    return {'cau': f'Đã mở thư mục hồ sơ {than.ma} (phiên {phien}) trong Explorer.'}

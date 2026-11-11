@@ -1,5 +1,5 @@
 // Bố cục hai khung trang Nhập đơn (port KEO_DOI_JS, PR #158): nấc / giới hạn của cụm − % +, nhớ / đọc lại mức phóng; chuyển phím
-// lật trang sang bản xem trước; kéo khe, nhấp đúp về mặc định và đổi chỗ hai khung qua SplitPane (nhớ localStorage theo khóa của trang).
+// lật trang sang bản xem trước; đổi độ rộng ở khe, nhấp đúp về mặc định và đổi chỗ hai khung qua SplitPane (nhớ localStorage theo khóa của trang).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -94,59 +94,70 @@ describe('chuyển phím lật trang sang bản xem trước (huongLat)', () => 
   })
 })
 
-describe('kéo khe / đổi chỗ hai khung (SplitPane với khóa của trang Nhập đơn)', () => {
+describe('kéo khe / đổi chỗ hai khung (SplitPane — USplitter — với khóa của trang Nhập đơn)', () => {
   function gan() {
     return mount(SplitPane, { props: { nhoTrai: KHOA_TRAI, nhoDoi: KHOA_DOI, macDinh: 50, xep: true },
-      slots: { trai: '<form>form</form>', phai: '<div>xem</div>' }, attachTo: document.body })
+      slots: { trai: '<form>form</form>', phai: '<div class="xem">xem</div>' }, attachTo: document.body })
   }
-  const rong = (w: ReturnType<typeof gan>) => (w.get('.gtdd-chia__trai').element as HTMLElement).style.flexBasis
+  // cỡ khối trái (form) theo % — thuộc tính data-panel-size của khối USplitter chứa nó
+  const rong = (w: ReturnType<typeof gan>) => w.get('.gtdd-chia__o-trai').attributes('data-panel-size')
+  const thuTu = (w: ReturnType<typeof gan>) => w.findAll('form, .xem').map(e => e.element.tagName)
 
-  it('mặc định chia đôi; đọc lại độ rộng đã nhớ (kẹp 25–70 %)', () => {
+  it('mặc định chia đôi; đọc lại độ rộng đã nhớ (kẹp 25–70 %)', async () => {
     let w = gan()
-    expect(rong(w)).toBe('50%')
+    await nextTick()
+    expect(rong(w)).toBe('50.0')
     w.unmount()
     localStorage.setItem(KHOA_TRAI, '62.5')
     w = gan()
-    expect(rong(w)).toBe('62.5%')
+    await nextTick()
+    expect(rong(w)).toBe('62.5')
+    expect(localStorage.getItem(KHOA_TRAI)).toBe('62.5')              // lúc dựng không ghi lại
     w.unmount()
     localStorage.setItem(KHOA_TRAI, '640')       // giá trị px kiểu cũ (nếu có) không làm khung vượt giới hạn
     w = gan()
-    expect(rong(w)).toBe('70%')
+    await nextTick()
+    expect(rong(w)).toBe('70.0')
     w.unmount()
   })
 
-  it('kéo khe nhớ %, nhấp đúp về chia đôi và quên', async () => {
+  it('đổi độ rộng ở khe (phím → khi khe giữ tiêu điểm) nhớ %, nhấp đúp về chia đôi và quên', async () => {
     const w = gan()
-    const el = w.get('.gtdd-chia').element as HTMLElement
-    el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON() {} })
-    const khe = w.get('.gtdd-chia__khe')
-    ;(khe.element as HTMLElement).setPointerCapture = () => {}
-    await khe.trigger('pointerdown', { pointerId: 1 })
-    await khe.trigger('pointermove', { pointerId: 1, clientX: 900 })
-    expect(rong(w)).toBe('70%')                                      // kẹp trên
-    await khe.trigger('pointermove', { pointerId: 1, clientX: 400 })
-    await khe.trigger('pointerup', { pointerId: 1 })
-    expect(rong(w)).toBe('40%')
-    expect(localStorage.getItem(KHOA_TRAI)).toBe('40')
-    await khe.trigger('dblclick')
-    expect(rong(w)).toBe('50%')
+    await nextTick()
+    const khe = w.get('[data-slot="handle"]')
+    await khe.trigger('keydown', { key: 'ArrowRight' })               // mỗi lần 10 %
+    await nextTick()
+    expect(rong(w)).toBe('60.0')
+    expect(localStorage.getItem(KHOA_TRAI)).toBe('60')
+    await khe.trigger('keydown', { key: 'ArrowRight' })
+    await khe.trigger('keydown', { key: 'ArrowRight' })
+    await nextTick()
+    expect(rong(w)).toBe('70.0')                                      // kẹp trên
+    await w.get('.gtdd-chia__nam').trigger('dblclick')
+    await nextTick()
+    expect(rong(w)).toBe('50.0')
     expect(localStorage.getItem(KHOA_TRAI)).toBeNull()
     w.unmount()
   })
 
-  it('đổi chỗ: lật bên, nhớ "1" / "0", mở lại giữ lựa chọn; thứ tự DOM (phím Tab) giữ form trước', async () => {
+  it('đổi chỗ: lật bên, nhớ "1" / "0", mở lại giữ lựa chọn; thứ tự DOM (phím Tab) theo thứ tự trên màn hình, độ rộng form giữ nguyên', async () => {
+    localStorage.setItem(KHOA_TRAI, '40')
     let w = gan()
-    expect(w.get('.gtdd-chia').classes()).not.toContain('gtdd-chia--doi')
+    await nextTick()
+    expect(thuTu(w)).toEqual(['FORM', 'DIV'])
     ;(w.vm as unknown as { doiBen: () => void }).doiBen()
     await nextTick()
-    expect(w.get('.gtdd-chia').classes()).toContain('gtdd-chia--doi')
+    expect(thuTu(w)).toEqual(['DIV', 'FORM'])
+    expect(rong(w)).toBe('40.0')
     expect(localStorage.getItem(KHOA_DOI)).toBe('1')
-    expect(w.get('.gtdd-chia').element.firstElementChild?.querySelector('form')).not.toBeNull()
     w.unmount()
     w = gan()
-    expect(w.get('.gtdd-chia').classes()).toContain('gtdd-chia--doi')
+    await nextTick()
+    expect(thuTu(w)).toEqual(['DIV', 'FORM'])
     ;(w.vm as unknown as { doiBen: () => void }).doiBen()
+    await nextTick()
     expect(localStorage.getItem(KHOA_DOI)).toBe('0')
+    expect(thuTu(w)).toEqual(['FORM', 'DIV'])
     expect(w.get('.gtdd-chia').classes()).toContain('gtdd-chia--xep')
     w.unmount()
   })

@@ -21,7 +21,7 @@ from datetime import date
 from urllib.parse import quote
 
 import config
-from core import commands, thong_bao
+from core import commands, paths, thong_bao
 from core import go_phien as GP
 from core import tiep_nhan as TN
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
@@ -253,6 +253,34 @@ def thu_hoi(than: ThuHoi, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
         raise LoiApi(422, 'du_lieu_sai', 'Không có điện thoại này trong danh sách — tải lại.', truong='id')
     dv.tiep_nhan.quan_tri(f'/quan-tri/thiet-bi/{than.id}', 'DELETE')
     return {'ok': True}
+
+
+class MoThuMuc(BaseModel):
+    id: str = Field(max_length=80)
+
+
+@router.post('/mo-thu-muc')
+def mo_thu_muc(than: MoThuMuc, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """📂 Mở thư mục của hồ sơ trong trình quản lý file của máy chạy máy chủ: hồ sơ đã chuyển → dau_vao/ho_so_quet/<thôn>/<Mã>/ (hai PDF
+    Bước 4 đọc — tính lại như may_chu/chuyen, không tin đường dẫn ghi trong ho_so.json); chưa chuyển, hoặc thư mục đó không còn (đã đổi
+    tên / dời) → thư mục ảnh chụp ở vùng chờ tiep_nhan/<ngày>/<id>/. id qua doc_ho_so — không nhận đường dẫn từ trình duyệt."""
+    import config
+    from ocr import ingest
+    k, h = doc_ho_so(dv, nc, than.id)
+    d, cau, da_chuyen = k.thu_muc(h['id']), 'Đã mở thư mục ảnh chụp của hồ sơ ở vùng chờ (chưa chuyển vào thư mục quét).', False
+    if h.get('trang_thai') == 'da_chuyen':
+        ma = ingest.ma_tu_thu_muc(h.get('ma') or '')
+        try:
+            dich = config.thu_muc_nguon_ocr(h.get('thon', ''), nc.dd['INPUT_HO_SO']) / ingest.ten_thu_muc_ho_so(ma) if ma else None
+        except ValueError:
+            dich = None
+        if dich is not None and dich.is_dir():
+            d, cau, da_chuyen = dich, f'Đã mở thư mục hồ sơ {ma} trong thư mục quét của thôn {h.get("thon", "")}.', True
+        else:
+            cau = (f'Thư mục hồ sơ {h.get("ma") or ""} không còn trong thư mục quét của thôn {h.get("thon", "")} (đã đổi tên hoặc dời) — '
+                   'đã mở thư mục ảnh chụp ở vùng chờ.')
+    paths.mo_thu_muc(d)
+    return {'cau': cau, 'da_chuyen': da_chuyen}
 
 
 class SuaMa(BaseModel):
