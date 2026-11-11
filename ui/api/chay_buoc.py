@@ -368,7 +368,7 @@ def chay(luong, yc, nc, dv):
 
 
 # ------------------------------------------------------------------------------------------------ kết quả việc gần nhất
-TRANG_CUA_VIEC = {'bao_cao_ngay': 'bao_cao_ngay', 'xuat_ban_do': 'ban_do'}
+TRANG_CUA_VIEC = {'bao_cao_ngay': 'tien_do', 'xuat_ban_do': 'ban_do'}       # Báo cáo ngày: tab của trang Tiến độ (11/11/2026)
 
 
 def _viec_cua_luong(dv, luong):

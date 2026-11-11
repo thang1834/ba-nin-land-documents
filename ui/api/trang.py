@@ -13,7 +13,6 @@ TRANG = (
     {'ma': 'luong_excel', 'tieu_de': 'Chạy bước Excel', 'nhom': 'Luồng Excel đất đai', 'bieu_tuong': 'table_chart', 'mac_dinh': True},
     {'ma': 'so_theo_doi', 'tieu_de': 'Sổ theo dõi', 'nhom': 'Luồng Excel đất đai', 'bieu_tuong': 'menu_book'},
     {'ma': 'ban_do', 'tieu_de': 'Bản đồ', 'nhom': 'Luồng Excel đất đai', 'bieu_tuong': 'map'},
-    {'ma': 'bao_cao_ngay', 'tieu_de': 'Báo cáo ngày', 'nhom': 'Luồng Excel đất đai', 'bieu_tuong': 'bar_chart'},
     {'ma': 'nhap_don', 'tieu_de': 'Nhập đơn đăng ký', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'edit_document'},
     {'ma': 'tiep_nhan', 'tieu_de': 'Tiếp nhận hồ sơ', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'photo_camera'},
     {'ma': 'doi_ten_gcn', 'tieu_de': 'Đổi tên theo mã GCN', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'drive_file_rename_outline',
