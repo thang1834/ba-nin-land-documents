@@ -92,17 +92,28 @@ class JobRunner:
         return self.log_file
 
     def _pump(self, proc, log_file):
-        with open(log_file, 'w', encoding='utf-8') as f:
+        try:
+            f = open(log_file, 'w', encoding='utf-8')
+        except OSError as e:                  # không mở được file log (ổ đầy, bị khóa): vẫn phải đọc stdout kẻo tiến trình con treo ở pipe đầy (11/11/2026)
+            f = None
+            with self._lock:
+                self._lines.append(f'✗ không ghi được file log ({e.strerror or e}) — log chỉ hiện trên trang')
+        try:
             for line in proc.stdout:
                 line = line.rstrip('\n')
                 with self._lock:
                     self._lines.append(line)
-                f.write(line + '\n')
+                if f:
+                    f.write(line + '\n')
             proc.wait()
             msg = f'--- kết thúc, mã thoát {proc.returncode} ---'
             with self._lock:
                 self._lines.append(msg)
-            f.write(msg + '\n')
+            if f:
+                f.write(msg + '\n')
+        finally:
+            if f:
+                f.close()
         self._reap()
 
     def _reap(self):

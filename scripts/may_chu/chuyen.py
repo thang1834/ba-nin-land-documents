@@ -78,7 +78,8 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
         tam.rename(dich)                                   # cùng ổ: nguyên tử — Bước 4 chỉ thấy thư mục đã đủ file
     except (OSError, ValueError) as e:
         shutil.rmtree(tam_goc, ignore_errors=True)
-        return kho.dat_trang_thai(ho_so_id, KT.LOI_CHUYEN, 'loi', {'ly_do': str(e)}, chuyen={'ly_do': f'Không dựng được hồ sơ: {e}'})
+        ly_do = getattr(e, 'strerror', None) or str(e)       # OSError: chỉ câu lỗi, không đường dẫn tuyệt đối ra giao diện / điện thoại (11/11/2026)
+        return kho.dat_trang_thai(ho_so_id, KT.LOI_CHUYEN, 'loi', {'ly_do': ly_do}, chuyen={'ly_do': f'Không dựng được hồ sơ: {ly_do}'})
     shutil.rmtree(tam_goc, ignore_errors=True)
     rel = str(dich.relative_to(dd['DIA_BAN_DIR'])).replace('\\', '/') if dd.get('DIA_BAN_DIR') else str(dich)
     return kho.dat_trang_thai(ho_so_id, KT.DA_CHUYEN, 'chuyen', {'dich': rel, 'pdf': pdf},

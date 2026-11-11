@@ -12,6 +12,7 @@ thì không dựng (test quên fixture dia_ban_tam không ghi được vào data
 
 import importlib
 import mimetypes
+import sys
 import pkgutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -62,6 +63,11 @@ def tao_ung_dung(root=None, root_mau=None, *, web_dist=None, cong=None, nguon_th
 
     def tat():
         dv.noi_bo.dung_het()                   # việc nền trong tiến trình (hàng đợi OCR, đọc mã): dừng trước khi tắt
+        try:
+            from core import so_nen
+            so_nen.bo().chay_ngay_het()        # hẹn ghi sổ còn chờ: chạy nốt, không mất (11/11/2026)
+        except Exception as e:  # noqa: BLE001 — tắt máy chủ không được vỡ vì ghi sổ
+            print(f'⚠ Ghi sổ theo dõi lúc tắt: {type(e).__name__}: {e}', file=sys.stderr)
         # tắt máy chủ: dừng việc đang chạy cùng cây tiến trình con (runner còn atexit) — 02 D.20
         if runner.is_running():
             runner.stop()

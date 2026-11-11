@@ -11,5 +11,5 @@ watch(() => route.path, () => { trangThai.canhBaoDoi = '' })
 
 <template>
   <UAlert v-if="trangThai.canhBaoDoi" color="warning" variant="subtle" icon="material-symbols-light:warning-outline"
-          :description="trangThai.canhBaoDoi" close class="mb-4" @update:open="trangThai.canhBaoDoi = ''" />
+          :description="trangThai.canhBaoDoi" close @update:open="trangThai.canhBaoDoi = ''" />
 </template>

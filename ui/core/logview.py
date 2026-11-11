@@ -190,7 +190,7 @@ def noi_dung_tai(path, dang_ghi=''):
     try:
         text = Path(path).read_text(encoding='utf-8', errors='replace') if path else ''
     except OSError as e:
-        text = f'(không đọc được file log {Path(path).name}: {type(e).__name__})\n'
+        text = f'(không đọc được file log {Path(path).name}: {e.strerror or "lỗi đọc file"})\n'
     if dang_ghi and dang_ghi.count('\n') + 1 >= text.count('\n'):
         text = dang_ghi + '\n'
     return ('\ufeff' + text.lstrip('\ufeff')).encode('utf-8')

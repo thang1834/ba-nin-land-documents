@@ -89,7 +89,10 @@ class SoThietBi:
         luc = luc or datetime.now()
         moc = luc - timedelta(minutes=PHUT_KHOA)
         ds = [t for t in self._sai.get(ip, []) if t > moc]
-        self._sai[ip] = ds
+        if ds:
+            self._sai[ip] = ds
+        else:
+            self._sai.pop(ip, None)                   # IP không còn lần sai trong 10 phút: bỏ, dict không lớn dần theo DHCP (11/11/2026)
         return len(ds) >= SO_LAN_SAI_TOI_DA
 
     def _ghi_sai_tong(self, so, luc):

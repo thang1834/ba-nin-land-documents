@@ -289,7 +289,7 @@ const daLamNhan = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div class="flex flex-col gap-4">
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
@@ -299,17 +299,17 @@ const daLamNhan = computed(() => {
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4) -->
       <div class="grid grid-cols-[2fr_2fr_3fr_4fr] items-end gap-3">
         <label class="flex min-w-0 flex-col gap-1 text-sm">Phiên
-          <USelect :model-value="phien" :items="luaChonPhien" @update:model-value="(v: string) => doiPhien(v)" />
+          <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)" />
         </label>
         <label class="flex min-w-0 flex-col gap-1 text-sm">Bảng rà soát
-          <USelect :model-value="bangTen" :items="luaChonBang" @update:model-value="(v: string) => doiBang(v)" />
+          <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </label>
         <label class="flex min-w-0 flex-col gap-1 text-sm">Hồ sơ
-          <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong"
+          <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)" />
         </label>
         <label class="flex min-w-0 flex-col gap-1 text-sm">Dòng người–thửa trong hồ sơ
-          <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" @update:model-value="(v: string) => (curId = v)" />
+          <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
       </div>
 
@@ -350,10 +350,10 @@ const daLamNhan = computed(() => {
               <template #content>
                 <div class="flex w-72 flex-col gap-3 p-3">
                   <label class="flex flex-col gap-1 text-sm">Trạng thái
-                    <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" />
+                    <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
                   </label>
                   <label class="flex flex-col gap-1 text-sm">Mã hồ sơ
-                    <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" />
+                    <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" class="w-full" />
                   </label>
                   <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
                 </div>
@@ -415,7 +415,7 @@ const daLamNhan = computed(() => {
 </template>
 
 <style scoped>
-.rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 8px;
+.rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 12px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .rs-tt-thanh { flex: none; display: flex; width: 140px; height: 8px; border-radius: 4px; background: #dbe3ef; overflow: hidden; }
 .rs-tt-thanh i { display: block; height: 100%; }

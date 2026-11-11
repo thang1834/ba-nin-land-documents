@@ -217,20 +217,20 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
 </script>
 
 <template>
-  <div class="flex max-w-6xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="nc">
-      <!-- 1. hàng ngữ cảnh -->
-      <div class="flex flex-wrap items-end gap-3">
+      <!-- 1. hàng ngữ cảnh (OCR máy, không cả xã: hàng rỗng → ẩn để không thừa một khoảng gap) -->
+      <div class="flex flex-wrap items-end gap-3 empty:hidden">
         <UTooltip v-if="kho" text="Danh sách lấy từ kho nhớ 60 giây; bấm để đọc lại ngay">
           <UButton label="↻ Đọc lại kho" color="neutral" variant="outline" :loading="docLaiKho.dang.value" @click="docLaiKho.chay()" />
         </UTooltip>
         <template v-if="luong === 'excel'">
           <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
-            <USelect v-model="st.chonPhien" :items="phienLuaChon" />
+            <USelect v-model="st.chonPhien" :items="phienLuaChon" class="w-full" />
           </OTruong>
           <OTruong v-if="st.chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
-            <UInput :model-value="st.maMoi || nc.ma_phien_goi_y" @update:model-value="st.maMoi = String($event)" />
+            <UInput :model-value="st.maMoi || nc.ma_phien_goi_y" class="w-full" @update:model-value="st.maMoi = String($event)" />
           </OTruong>
           <span v-else-if="ttPhien?.chu_thich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ ttPhien.chu_thich }}</span>
         </template>
@@ -265,8 +265,8 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
         <!-- 4. khung tham số -->
         <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="text-lg font-semibold">{{ buocHien.nhan }}</h4>
-            <NhanTrangThai :mau="buocHien.mau" :bt="buocHien.bieu_tuong" :chu="buocHien.chu" />
+            <h4 class="min-w-0 text-lg font-semibold">{{ buocHien.nhan }}</h4>
+            <NhanTrangThai :mau="buocHien.mau" :bt="buocHien.bieu_tuong" :chu="buocHien.chu" class="shrink-0" />
           </div>
           <FormExcel v-if="luong === 'excel'" :nc="nc" :buoc="st.buoc" :ma-phien="maPhien" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />
           <FormOcr4 v-else-if="st.buoc === 4" :nc="nc" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />

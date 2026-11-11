@@ -170,36 +170,35 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   const loiMau = ref('')
   const loiXem = ref('')
   let lan = 0
-  let dangBay: { so: number; than: string; p: Promise<boolean> } | null = null
+  const dangBay = new Map<string, Promise<{ html: string; ten_file: string }>>()   // thân gửi → lời gọi máy chủ đang bay
   let hen: ReturnType<typeof setTimeout> | undefined
 
-  /** Lấy bản xem trước của trạng thái form hiện tại → true khi bản đó đã về và đang hiện. Lời gọi cùng thân đang bay → chờ chính nó. */
+  /** Lấy bản xem trước của trạng thái form hiện tại → true khi bản đó đã về và đang hiện. Thân y hệt một lời gọi đang bay (kể cả lời
+   *  cũ hơn, ví dụ gõ rồi xóa trong lúc máy chủ chậm) → dùng lại chính lời đó, không gửi POST thứ hai (ApiClient từ chối lệnh ghi trùng
+   *  đang chờ — "Đang gửi yêu cầu vừa bấm", 11/11/2026); kết quả về được áp cho lời gọi mới nhất. */
   function xemTruoc(): Promise<boolean> {
     if (!md.value) return Promise.resolve(false)
     const than = duLieu.value
     const khoa = JSON.stringify(than)
-    if (dangBay && dangBay.than === khoa && dangBay.so === lan) return dangBay.p
     const so = ++lan
-    const p = (async () => {
-      try {
-        const d = await goi.post<{ html: string; ten_file: string }>('/api/nhap-don/xem-truoc', than)
-        if (so !== lan) return false
-        html.value = d.html
-        tenFile.value = d.ten_file
-        loiMau.value = ''
-        loiXem.value = ''
-        return true
-      } catch (e) {
-        if (so !== lan) return false
-        if (e instanceof LoiApi && e.ma === 'mau_loi') { loiMau.value = e.loi; html.value = '' }
-        else if (!(e instanceof LoiApi && e.ma === 'ngu_canh_doi')) loiXem.value = e instanceof LoiApi ? e.loi : 'Không lấy được bản xem trước.'
-        return false
-      } finally {
-        if (dangBay?.so === so) dangBay = null
-      }
-    })()
-    dangBay = { so, than: khoa, p }
-    return p
+    let p = dangBay.get(khoa)
+    if (!p) {
+      p = goi.post<{ html: string; ten_file: string }>('/api/nhap-don/xem-truoc', than).finally(() => dangBay.delete(khoa))
+      dangBay.set(khoa, p)
+    }
+    return p.then(d => {
+      if (so !== lan) return false
+      html.value = d.html
+      tenFile.value = d.ten_file
+      loiMau.value = ''
+      loiXem.value = ''
+      return true
+    }, e => {
+      if (so !== lan) return false
+      if (e instanceof LoiApi && e.ma === 'mau_loi') { loiMau.value = e.loi; html.value = '' }
+      else if (!(e instanceof LoiApi && e.ma === 'ngu_canh_doi')) loiXem.value = e instanceof LoiApi ? e.loi : 'Không lấy được bản xem trước.'
+      return false
+    })
   }
   watch([duLieu, md], () => {
     clearTimeout(hen)

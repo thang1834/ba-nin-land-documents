@@ -257,7 +257,10 @@ def _call_gemini(prov, b64, key, prompt=None):
             'generationConfig': {'temperature': 0, 'maxOutputTokens': 4096}}
     resp = requests.post(url, params={'key': key}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
-    data = resp.json()
+    try:
+        data = resp.json()
+    except ValueError:                                  # thân không phải JSON: lỗi phản hồi, không phải lỗi mạng (11/11/2026)
+        raise ProviderError(prov['name'], 'phan_hoi_la', resp.text[:200]) from None
     try:
         parts = data['candidates'][0]['content']['parts']
     except (KeyError, IndexError, TypeError):
