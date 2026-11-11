@@ -1,0 +1,330 @@
+import AppKit
+import Combine
+import SmartDocCore
+import SwiftUI
+
+// Căn cước và chữ ký của hồ sơ đơn: từ điện thoại qua mã QR (`FormLinkHub`, cổng 8788) hoặc từ file ảnh trên Mac. Mặt thẻ
+// thành trang GT của hồ sơ theo đúng đường của một ảnh GT (cắt, đo chiều chữ, giữ ảnh gốc để cắt lại); chữ ký thành file
+// PNG trong kho. Đích là hồ sơ đơn đang chọn lúc ảnh tới; ảnh xử lý xong muộn vẫn vào đúng hồ sơ đó theo mã.
+
+@MainActor
+final class LandFormLink: ObservableObject {
+    static let shared = LandFormLink()
+
+    struct Target: Equatable {
+        let batchID: UUID
+        let caseID: UUID
+    }
+
+    @Published private(set) var hub: FormLinkHub?
+    @Published private(set) var isStarting = false
+    /// Số ảnh đang xử lý của từng hồ sơ.
+    @Published private(set) var receiving: [UUID: Int] = [:]
+    /// Trang GT mà điện thoại (hay ô chọn file) đã gửi cho từng mặt thẻ trong phiên này, theo hồ sơ.
+    private var sent: [UUID: [FormLinkItem: UUID]] = [:]
+    /// Lời nhắc chụp lại của từng trang vừa nhận.
+    private var warnings: [UUID: [String]] = [:]
+    /// Thẻ đã đọc gần nhất của từng hồ sơ, để không điền đè chữ người dùng tự sửa.
+    private var cardInfo: [UUID: CitizenCardInfo] = [:]
+    private var modeWatcher: AnyCancellable?
+
+    /// Bộ đọc họ tên và số trên ảnh thẻ (mã QR trước, chữ in sau). Test thay bằng bản giả để không phụ thuộc bộ đọc chữ.
+    nonisolated(unsafe) static var readCardInfo: @Sendable ([Data]) -> CitizenCardInfo? = { CitizenCard.read(data: $0) }
+
+    static let noForm = "Mac chưa mở đơn nào. Chọn một đơn trên máy tính rồi chụp."
+    static let closed = "Đơn đã đóng trên máy tính."
+
+    func isReceiving(_ caseID: UUID) -> Bool { (receiving[caseID] ?? 0) > 0 }
+
+    // MARK: Hồ sơ đích
+
+    /// Hồ sơ đơn đang chọn ở cửa sổ chính; nil khi không chọn hồ sơ đơn nào.
+    var target: Target? {
+        let model = AppModel.shared
+        guard let batch = model.currentBatch, batch.isLandForm, let record = model.currentCase, record.form != nil else {
+            return nil
+        }
+        return Target(batchID: batch.id, caseID: record.id)
+    }
+
+    private func find(_ target: Target) -> (batch: Batch, record: CaseRecord)? {
+        guard let batch = AppModel.shared.batches.first(where: { $0.id == target.batchID }),
+              let record = batch.cases.first(where: { $0.id == target.caseID }) else { return nil }
+        return (batch, record)
+    }
+
+    /// Trang GT ứng với mặt trước và mặt sau của thẻ: trang điện thoại đã gửi cho từng mặt trong phiên này; còn lại lấy
+    /// hai trang GT đầu, đặt theo mặt đã đo (`cardSide`), chưa đo thì theo thứ tự trang.
+    func cards(of record: CaseRecord) -> [FormLinkItem: PageRecord] {
+        var found: [FormLinkItem: PageRecord] = [:]
+        for (item, id) in sent[record.id] ?? [:] {
+            if let page = record.gtPages.first(where: { $0.id == id }) { found[item] = page }
+        }
+        var rest = record.gtPages.prefix(2).filter { page in !found.values.contains { $0.id == page.id } }
+        if rest.count == 2, rest[0].cardSide == .back, rest[1].cardSide == .front { rest.swapAt(0, 1) }
+        for page in rest {
+            let wanted: FormLinkItem = page.cardSide == .back ? .back : .front
+            let other: FormLinkItem = wanted == .front ? .back : .front
+            if found[wanted] == nil { found[wanted] = page } else if found[other] == nil { found[other] = page }
+        }
+        return found
+    }
+
+    /// Trạng thái gửi cho điện thoại. Mã đơn là mã hồ sơ: Mac sang hồ sơ khác thì điện thoại tự sang theo.
+    func state(for target: Target?) -> FormLinkState {
+        guard let target, let (batch, record) = find(target) else { return FormLinkState(form: "") }
+        var items: [String: FormLinkState.Entry] = [:]
+        for (item, page) in cards(of: record) {
+            // Trang đã cắt giữ kèm ảnh gốc; trang PDF từ máy quét không qua bước cắt.
+            items[item.rawValue] = .init(cropped: page.originalFile != nil || !page.canRecrop, warnings: warnings[page.id] ?? [])
+        }
+        if record.form?.signature != nil { items[FormLinkItem.signature.rawValue] = .init(cropped: true) }
+        let info = cardInfo[record.id]
+        return FormLinkState(form: record.id.uuidString, revision: batch.revision, items: items,
+                             name: info?.fullName ?? "", number: info?.number ?? "")
+    }
+
+    var state: FormLinkState { state(for: target) }
+
+    // MARK: Nhận ảnh
+
+    /// Ảnh từ điện thoại: vào hồ sơ đơn đang chọn lúc ảnh tới.
+    func receive(_ item: FormLinkItem, _ data: Data) async -> FormLinkReply {
+        guard let target else { return FormLinkReply(ok: false, message: Self.noForm, state: state) }
+        return await receive(item, data, for: target)
+    }
+
+    /// Lời nhắc chụp lại theo kết quả cắt, như `CitizenCardPhoto` của bản 1.0.71.
+    static func cardWarnings(_ page: PagePayload) -> [String] {
+        guard page.crop == .cropped, page.width > 0, page.height > 0 else { return [CitizenCardPhoto.unclearEdgesWarning] }
+        var result: [String] = []
+        if max(page.width, page.height) < 800 { result.append(CitizenCardPhoto.smallCardWarning) }
+        let aspect = Double(max(page.width, page.height)) / Double(min(page.width, page.height))
+        if abs(aspect / (85.6 / 54) - 1) > 0.12 { result.append(CitizenCardPhoto.partialCardWarning) }
+        return result
+    }
+
+    /// Nhận một ảnh cho hồ sơ `target`. Đích chốt từ lúc gọi: cắt thẻ mất vài giây, Mac có sang hồ sơ khác thì trang vẫn
+    /// vào hồ sơ này. Trả lời bằng câu hiện trên điện thoại, kèm trạng thái của hồ sơ Mac đang mở lúc trả lời.
+    func receive(_ item: FormLinkItem, _ data: Data, for target: Target) async -> FormLinkReply {
+        receiving[target.caseID, default: 0] += 1
+        defer { receiving[target.caseID] = max((receiving[target.caseID] ?? 1) - 1, 0) }
+        let model = AppModel.shared
+        let store = model.store
+        func reply(_ ok: Bool, _ message: String) -> FormLinkReply { FormLinkReply(ok: ok, message: message, state: state) }
+        do {
+            switch item {
+            case .signature:
+                let ink = try await Task.detached(priority: .userInitiated) { try SignatureInk.normalized(data) }.value
+                LandFormCases.adopt(try await store.setSignature(batchID: target.batchID, caseID: target.caseID, png: ink), in: model)
+                return reply(true, "Đã nhận chữ ký.")
+            case .front, .back:
+                let enhance = model.autoEnhance
+                let page = try await Task.detached(priority: .userInitiated) { () -> PagePayload in
+                    let oriented = try ScanImport.payload(fromImage: data).autoOriented()
+                    return (enhance ? oriented.enhanced().page : oriented).suited(to: .gt)
+                }.value
+                // Mặt này đã có trang (chụp lại): thay đúng trang đó, không thêm trang thứ ba.
+                let fresh = try await store.batch(target.batchID)
+                guard let record = fresh.cases.first(where: { $0.id == target.caseID }) else { throw SmartDocError.caseNotFound }
+                let destination: ScanTarget = cards(of: record)[item].map {
+                    .recapture(batchID: target.batchID, caseID: target.caseID, kind: .gt, pageID: $0.id)
+                } ?? .gt(batchID: target.batchID, caseID: target.caseID)
+                let saved = try await store.commit(pages: [page], to: destination)
+                LandFormCases.adopt(saved.batch, in: model)
+                let notes = Self.cardWarnings(page)
+                if let pageID = saved.pageIDs.first {
+                    sent[target.caseID, default: [:]][item] = pageID
+                    warnings[pageID] = notes
+                }
+                // Mã QR dày: ảnh chụp gốc còn đủ điểm ảnh để giải, bản đã cắt có khi không.
+                await readCard(images: [data], for: target)
+                return reply(true, (["Đã nhận \(item.title.lowercased())."] + notes).joined(separator: " "))
+            }
+        } catch SmartDocError.gtAlreadyExists {
+            return reply(false, "Hồ sơ này đang dùng lại GT của hồ sơ khác. Bỏ GT dùng lại trên máy tính rồi chụp.")
+        } catch SmartDocError.caseNotFound, SmartDocError.batchNotFound {
+            return reply(false, "Đơn này đã bị xóa trên máy tính.")
+        } catch let error as SignatureInk.Failure {
+            return reply(false, error.localizedDescription)
+        } catch {
+            return reply(false, item == .signature ? error.localizedDescription : "Ảnh không đọc được. Chụp lại.")
+        }
+    }
+
+    /// Bỏ một ảnh đã gửi của hồ sơ đang chọn (điện thoại bấm bỏ).
+    func remove(_ item: FormLinkItem) async -> FormLinkReply {
+        guard let target else { return FormLinkReply(ok: false, message: Self.noForm, state: state) }
+        return await remove(item, for: target)
+    }
+
+    /// Bỏ chữ ký, hoặc xóa trang GT của một mặt thẻ. Họ tên và số đã điền vẫn ở trên đơn.
+    @discardableResult
+    func remove(_ item: FormLinkItem, for target: Target) async -> FormLinkReply {
+        let model = AppModel.shared
+        do {
+            switch item {
+            case .signature:
+                LandFormCases.adopt(try await model.store.setSignature(batchID: target.batchID, caseID: target.caseID, png: nil),
+                                    in: model)
+            case .front, .back:
+                guard let record = find(target)?.record, let page = cards(of: record)[item] else {
+                    return FormLinkReply(ok: false, message: "Chưa có \(item.title.lowercased()) để bỏ.", state: state)
+                }
+                LandFormCases.adopt(try await model.store.deletePage(batchID: target.batchID, caseID: target.caseID, kind: .gt,
+                                                                    pageID: page.id), in: model)
+                sent[target.caseID]?[item] = nil
+                warnings[page.id] = nil
+                // Bỏ dấu "đã đọc" để thẻ chụp lại được đọc và điền lại.
+                cardInfo[target.caseID] = nil
+            }
+            return FormLinkReply(ok: true, message: "Đã bỏ \(item.title.lowercased()).", state: state)
+        } catch {
+            return FormLinkReply(ok: false, message: error.localizedDescription, state: state)
+        }
+    }
+
+    /// Đọc họ tên và số trên thẻ rồi điền vào đơn. Kết quả từ mã QR không bị chữ in đọc sau ghi đè. Chỉ điền ô còn trống
+    /// hoặc còn đúng chữ lần đọc trước đã điền: chữ người dùng tự sửa thì giữ.
+    private func readCard(images: [Data], for target: Target) async {
+        let model = AppModel.shared
+        var urls: [URL] = []
+        if let record = find(target)?.record {
+            for page in record.gtPages.prefix(2) where page.canRecrop {
+                urls.append(await model.store.pageURL(batchID: target.batchID, page: page))
+            }
+        }
+        let files = urls, reader = Self.readCardInfo
+        let reading = Task.detached(priority: .userInitiated) {
+            reader(images + files.compactMap { try? Data(contentsOf: $0) })
+        }
+        guard let read = await reading.value else { return }
+        let known = cardInfo[target.caseID]
+        if let known, known.source == .qr, read.source != .qr { return }
+        guard read != known else { return }
+        cardInfo[target.caseID] = read
+        var filled: [String] = []
+        await LandFormDrafts.shared.edit(batchID: target.batchID, caseID: target.caseID) { record in
+            let name = record.form.fullName, number = record.form.idNumber
+            if !read.fullName.isEmpty, name != read.fullName, LandForm.tidy(name).isEmpty || name == known?.fullName {
+                record.form.fullName = read.fullName
+                filled.append("họ tên")
+            }
+            if !read.number.isEmpty, number != read.number, LandForm.tidy(number).isEmpty || number == known?.number {
+                record.form.idNumber = read.number
+                filled.append("số CCCD")
+            }
+        }
+        if !filled.isEmpty { model.say("Đã điền \(filled.joined(separator: " và ")) từ thẻ.") }
+    }
+
+    // MARK: File ảnh trên Mac
+
+    /// Chọn file ảnh cho một mặt thẻ hay chữ ký (bản chụp sẵn, bản quét chữ ký trên giấy) của hồ sơ `target`.
+    func pickFile(for item: FormLinkItem, target: Target, window: NSWindow?) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Chọn"
+        panel.message = item == .signature ? "Chọn ảnh chữ ký (nét tối trên nền trắng hoặc nền trong suốt)."
+            : "Chọn ảnh \(item.title.lowercased()) của thẻ."
+        let pick: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { await self?.add(file: url, for: item, target: target) }
+        }
+        if let window, window.attachedSheet == nil { panel.beginSheetModal(for: window, completionHandler: pick) }
+        else { pick(panel.runModal()) }
+    }
+
+    func add(file url: URL, for item: FormLinkItem, target: Target) async {
+        let title = "Chưa lấy được ảnh"
+        guard let data = try? Data(contentsOf: url) else {
+            AppModel.shared.alert = AppAlert(title: title, message: "Không đọc được file \(url.lastPathComponent).")
+            return
+        }
+        let reply = await receive(item, data, for: target)
+        if !reply.ok { AppModel.shared.alert = AppAlert(title: title, message: reply.message) }
+    }
+
+    // MARK: Cổng nhận
+
+    /// Những gì cổng nhận cần từ app: nhận ảnh, bỏ ảnh, trạng thái của hồ sơ đơn đang chọn.
+    var backend: FormLinkHub.Backend {
+        FormLinkHub.Backend(
+            receive: { [weak self] item, data in
+                await self?.receive(item, data) ?? FormLinkReply(ok: false, message: Self.closed)
+            },
+            remove: { [weak self] item in
+                await self?.remove(item) ?? FormLinkReply(ok: false, message: Self.closed)
+            },
+            state: { [weak self] in self?.state ?? FormLinkState(form: "") })
+    }
+
+    func start() async {
+        guard hub == nil, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
+        do {
+            hub = try await FormLinkHub.start(backend: backend)
+        } catch {
+            AppModel.shared.alert = AppAlert(title: "Chưa mở được cổng nhận", message: error.localizedDescription)
+            return
+        }
+        // Rời khu Đăng ký đất đai thì đóng cổng: không để một cổng mở khi không còn đơn nào để nhận.
+        modeWatcher = AppModel.shared.$mode.sink { [weak self] mode in
+            if mode != .landForm { self?.stop() }
+        }
+    }
+
+    func stop() {
+        hub?.stop()
+        hub = nil
+        modeWatcher = nil
+    }
+}
+
+// MARK: Ảnh nhỏ của thẻ và chữ ký
+
+/// Ảnh nhỏ của trang GT và chữ ký cho dải ba ô trong cột nhập. Nhớ theo file và cách hiện, nên xoay hay cắt lại là dựng lại.
+@MainActor
+final class LandFormThumbnails: ObservableObject {
+    static let shared = LandFormThumbnails()
+
+    @Published private var images: [String: NSImage] = [:]
+    private var loading: Set<String> = []
+
+    private func remember(_ key: String, _ image: NSImage?) {
+        loading.remove(key)
+        guard let image else { return }
+        if images.count > 60 { images.removeAll() }
+        images[key] = image
+    }
+
+    func card(batchID: UUID, page: PageRecord) -> NSImage? {
+        let key = "\(page.id)|\(page.file)|\(page.rotation)|\(page.enhancement?.rawValue ?? "")"
+        if let image = images[key] { return image }
+        guard loading.insert(key).inserted else { return nil }
+        Task {
+            let url = await AppModel.shared.store.pageURL(batchID: batchID, page: page)
+            let rotation = page.rotation, enhancement = page.enhancement
+            let data = await Task.detached(priority: .utility) {
+                PhoneLinkThumbnail.jpeg(fileURL: url, rotation: rotation, enhancement: enhancement)
+            }.value
+            remember(key, data.flatMap(NSImage.init(data:)))
+        }
+        return nil
+    }
+
+    func signature(batchID: UUID, record: CaseRecord) -> NSImage? {
+        guard let name = record.form?.signature else { return nil }
+        let key = "ky|\(name)"
+        if let image = images[key] { return image }
+        guard loading.insert(key).inserted else { return nil }
+        Task {
+            let url = await AppModel.shared.store.signatureURL(batchID: batchID, record: record)
+            let data = await Task.detached(priority: .utility) { url.flatMap { try? Data(contentsOf: $0) } }.value
+            remember(key, data.flatMap(NSImage.init(data:)))
+        }
+        return nil
+    }
+}

@@ -1,0 +1,134 @@
+import Foundation
+import SmartDocCore
+
+/// Một ô của lưới nhiều thửa, để biết con trỏ đang ở đâu và Enter đi tới đâu.
+struct ParcelCell: Hashable {
+    enum Column: Int, CaseIterable {
+        case sheet, number, area, place
+    }
+
+    var row: UUID
+    var column: Column
+}
+
+/// Phép tính của bảng nhiều thửa, tách khỏi giao diện để thử được: ghép xứ đồng với địa chỉ chung, suy dòng mẫu từ các
+/// dòng đang có, cộng diện tích.
+enum LandFormParcels {
+    static let placeWord = "Xứ đồng"
+
+    /// Dòng đã có số liệu của thửa (tờ, thửa hoặc diện tích). Dòng chỉ mang chữ của dòng mẫu chưa phải một thửa.
+    static func hasFigures(_ parcel: LandParcel) -> Bool {
+        [parcel.sheet, parcel.number, parcel.area].contains { !LandForm.tidy($0).isEmpty }
+    }
+
+    /// Địa chỉ của một thửa: xứ đồng đứng trước địa chỉ chung. Không sửa gì chữ người dùng gõ (kể cả dấu cách cuối), để ô
+    /// đang gõ đọc lại đúng từng ký tự vừa gõ.
+    static func address(place: String, base: String) -> String {
+        guard !place.isEmpty else { return base }
+        let named = "\(placeWord) \(place)"
+        return base.isEmpty ? named : "\(named), \(base)"
+    }
+
+    /// Phần xứ đồng của một địa chỉ ghép theo `base`; "" khi địa chỉ chính là `base` (hoặc còn trống). Nil khi địa chỉ là
+    /// chữ riêng của thửa đó, không theo dòng mẫu.
+    static func place(of address: String, base: String) -> String? {
+        if address.isEmpty || address == base { return "" }
+        let prefix = placeWord + " "
+        guard address.hasPrefix(prefix) else { return nil }
+        var rest = String(address.dropFirst(prefix.count))
+        if !base.isEmpty {
+            let suffix = ", " + base
+            guard rest.hasSuffix(suffix) else { return nil }
+            rest.removeLast(suffix.count)
+        }
+        return rest
+    }
+
+    /// Phiếu ghi sẵn "Xứ đồng Cửa Đình" thì chỉ lấy "Cửa Đình", để địa chỉ không lặp chữ.
+    static func barePlace(_ text: String) -> String {
+        let tidied = LandForm.tidy(text)
+        let prefix = placeWord.lowercased() + " "
+        return tidied.lowercased().hasPrefix(prefix) ? LandForm.tidy(String(tidied.dropFirst(prefix.count))) : tidied
+    }
+
+    /// Địa chỉ chung nằm sau phần xứ đồng của một địa chỉ ("Xứ đồng Cửa, Thôn A, Xã B" → "Thôn A, Xã B").
+    private static func baseAddress(of address: String) -> String {
+        guard address.hasPrefix(placeWord + " ") else { return address }
+        guard let comma = address.range(of: ", ") else { return "" }
+        return String(address[comma.upperBound...])
+    }
+
+    /// Giá trị gặp nhiều nhất, bỏ ô trống; bằng nhau thì lấy cái gặp trước.
+    private static func common(_ values: [String]) -> String {
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for value in values where !value.isEmpty {
+            if counts[value] == nil { order.append(value) }
+            counts[value, default: 0] += 1
+        }
+        return order.max { counts[$0]! < counts[$1]! } ?? ""
+    }
+
+    /// Dòng mẫu suy từ các thửa đang có: địa chỉ chung, loại đất, thời hạn, nguồn gốc gặp nhiều nhất. Nil khi chưa có thửa.
+    static func defaults(from parcels: [LandParcel]) -> LandParcel? {
+        let used = parcels.filter(hasFigures)
+        guard !used.isEmpty else { return nil }
+        return LandParcel(address: common(used.map { baseAddress(of: $0.address) }), landUse: common(used.map(\.landUse)),
+                          term: common(used.map(\.term)), origin: common(used.map(\.origin)))
+    }
+
+    /// Thửa có ô khác dòng mẫu (địa chỉ viết riêng, loại đất, thời hạn hay nguồn gốc khác).
+    static func isCustom(_ parcel: LandParcel, defaults: LandParcel) -> Bool {
+        guard !parcel.isBlank else { return false }
+        return place(of: parcel.address, base: defaults.address) == nil || parcel.landUse != defaults.landUse
+            || parcel.term != defaults.term || parcel.origin != defaults.origin
+    }
+
+    /// Luôn có đúng một dòng trống ở cuối để gõ tiếp: Tab từ ô cuối của thửa cuối rơi vào đó.
+    static func withTrailingBlank(_ parcels: [LandParcel]) -> [LandParcel] {
+        var rows = parcels
+        while rows.count > 1, rows[rows.count - 1].isBlank, rows[rows.count - 2].isBlank { rows.removeLast() }
+        if rows.last?.isBlank != true { rows.append(LandParcel()) }
+        return rows
+    }
+
+    /// Diện tích gõ kiểu Việt Nam thành số: "773,4", "1.250,5", "520". Dấu chấm đứng trước đúng ba chữ số là dấu ngăn
+    /// nghìn ("1.250"); còn lại coi là dấu thập phân ("773.4"). Nil khi không phải số.
+    static func area(_ text: String) -> Double? {
+        var plain = LandForm.tidy(text).replacingOccurrences(of: " ", with: "")
+        guard !plain.isEmpty else { return nil }
+        if plain.contains(",") {
+            plain = plain.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+        } else {
+            let parts = plain.split(separator: ".", omittingEmptySubsequences: false)
+            if parts.count > 1, parts.dropFirst().allSatisfy({ $0.count == 3 }) { plain = parts.joined() }
+        }
+        guard plain.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), let value = Double(plain) else { return nil }
+        return value
+    }
+
+    private static let areaFormat: NumberFormatter = {
+        let format = NumberFormatter()
+        format.locale = Locale(identifier: "vi_VN")
+        format.numberStyle = .decimal
+        format.maximumFractionDigits = 2
+        return format
+    }()
+
+    /// "7 thửa · 3.456,7 m²" để đối chiếu với dòng tổng trên phiếu. Có diện tích không cộng được thì chỉ nói số thửa.
+    static func summary(_ parcels: [LandParcel]) -> String {
+        let used = parcels.filter(hasFigures)
+        guard !used.isEmpty else { return "" }
+        let areas = used.map { area($0.area) }
+        guard !areas.contains(where: { $0 == nil }),
+              let total = areaFormat.string(from: NSNumber(value: areas.compactMap { $0 }.reduce(0, +))) else {
+            return "\(used.count) thửa"
+        }
+        return "\(used.count) thửa · \(total) m²"
+    }
+
+    /// Thửa còn thiếu số tờ hoặc số thửa: lưới tô số thứ tự để người dùng thấy.
+    static func isIncomplete(_ parcel: LandParcel) -> Bool {
+        hasFigures(parcel) && (LandForm.tidy(parcel.sheet).isEmpty || LandForm.tidy(parcel.number).isEmpty)
+    }
+}

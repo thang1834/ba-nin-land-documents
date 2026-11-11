@@ -1,0 +1,532 @@
+import AppKit
+import SmartDocCore
+import SwiftUI
+
+// Bản nháp của hồ sơ đơn đang sửa. Ô nhập gắn vào bản nháp trong bộ nhớ; bản nháp ghi xuống kho sau khi người dùng ngừng gõ
+// một nhịp, và ghi ngay khi rời hồ sơ, trước khi xuất hay in, lúc app thoát. Kho là nơi giữ đơn: bản nháp chỉ là phần chưa
+// kịp ghi.
+
+extension LandForm {
+    /// Mã loại đất app tự chọn sẵn theo cấp địa bàn: không tính là chữ người dùng gõ.
+    static let presetLandCodes = Set(LandLocality.Level.allCases.compactMap { LandLocality(level: $0).defaultResidentialCode })
+
+    /// Người dùng đã gõ gì vào đơn chưa. Mẫu, ngày, "CCCD" ở dòng giấy tờ đầu và mã loại đất chọn sẵn không tính.
+    var hasTypedContent: Bool {
+        let texts = [fullName, idNumber, address, phone, email, since, parcel.number, parcel.sheet, parcel.address,
+                     parcel.area, parcel.term, parcel.origin]
+        if texts.contains(where: { !Self.tidy($0).isEmpty }) { return true }
+        if parcels.contains(where: { !$0.isBlank }) { return true }
+        var papers = attachments.map(Self.tidy)
+        while papers.last == "" { papers.removeLast() }
+        if papers != ["CCCD"], !papers.isEmpty { return true }
+        let code = Self.landCode(parcel.landUse)
+        return !(code.isEmpty || Self.presetLandCodes.contains(code))
+    }
+}
+
+extension CaseRecord {
+    /// Hồ sơ đơn bỏ không: chưa gõ gì, chưa chọn thôn, chưa có trang nào, chưa ký. Bấm "Đơn mới" rồi đi chỗ khác thì hồ sơ
+    /// như vậy được dọn, để danh sách không đầy những dòng "Đơn chưa có tên".
+    var isAbandonedForm: Bool {
+        guard let form else { return false }
+        return gcnPages.isEmpty && gtPages.isEmpty && form.signature == nil && form.tidyHamlet.isEmpty
+            && !form.form.hasTypedContent
+    }
+}
+
+/// Bản nháp của một hồ sơ đơn.
+@MainActor
+final class LandFormDraft: ObservableObject {
+    let batchID: UUID
+    let caseID: UUID
+
+    /// Các ô đang hiện. Chữ ký không nằm ở đây: kho giữ file chữ ký và tự bảo toàn nó qua mọi lần ghi.
+    @Published var record: LandFormRecord {
+        didSet {
+            guard !settling, record != oldValue else { return }
+            settle(from: oldValue)
+            scheduleSave()
+        }
+    }
+    /// Dòng mẫu của bảng nhiều thửa: địa chỉ chung, loại đất, thời hạn, nguồn gốc áp cho mọi dòng. Không lưu riêng: suy
+    /// lại từ các dòng mỗi lần mở đơn.
+    @Published private(set) var defaults = LandParcel()
+
+    /// Bản của kho mà nháp đang dựa vào: bản vừa gửi đi, hoặc bản kho vừa báo về.
+    private(set) var base: LandFormRecord
+    private let memory: LandFormMemory
+    /// Đang tự chỉnh `record` (nhận bản từ kho, áp luật đổi mẫu): không tính là người dùng gõ.
+    private var settling = false
+    /// Người dùng đã tự chọn (hoặc tự bỏ) thôn: thôi đoán theo địa chỉ.
+    private var hamletChosen = false
+    private var debounce: Task<Void, Never>?
+    private var writing: Task<Void, Never>?
+    /// Lỗi ghi đã báo, để một đĩa đầy không bật hộp báo sau mỗi nhịp gõ.
+    private var reportedFailure = false
+    /// Hồ sơ đã bị xóa khỏi kho: không còn gì để ghi.
+    private(set) var isGone = false
+
+    /// Dạng ghi xuống kho: không kèm chữ ký (kho tự giữ), bỏ các dòng thửa trống mà lưới thêm sẵn để gõ.
+    static func stored(_ record: LandFormRecord) -> LandFormRecord {
+        var plain = record
+        plain.signature = nil
+        plain.form.parcels.removeAll(where: \.isBlank)
+        return plain
+    }
+
+    /// Đơn trống cho hồ sơ mới: mẫu và địa bàn vừa dùng, ngày hôm nay, mã loại đất chọn sẵn theo địa bàn.
+    static func blank(memory: LandFormMemory) -> LandFormRecord {
+        let locality = memory.locality
+        var form = LandForm(template: memory.template)
+        if form.template == .residential { form.parcel.landUse = locality?.defaultResidentialCode ?? "" }
+        return LandFormRecord(form: form, locality: locality)
+    }
+
+    init(batchID: UUID, record: CaseRecord, memory given: LandFormMemory? = nil) {
+        let memory = given ?? LandFormMemory.shared
+        self.batchID = batchID
+        caseID = record.id
+        self.memory = memory
+        let saved = Self.stored(record.form ?? LandFormRecord())
+        base = saved
+        var opened = saved
+        if opened.locality == nil, let remembered = memory.locality {
+            // Đơn mở lần đầu (hồ sơ tạo ra khi quét thẻ trước): lấy địa bàn và mẫu vừa dùng.
+            opened.locality = remembered
+            if !opened.form.hasTypedContent {
+                opened.form.template = memory.template
+                opened.form.parcel.landUse = opened.form.template == .residential ? remembered.defaultResidentialCode ?? "" : ""
+            }
+        } else if let filled = memory.completed(opened.locality) {
+            opened.locality = filled
+        }
+        self.record = opened
+        settling = true
+        prepareRows()
+        guessHamlet()
+        settling = false
+        if isDirty { scheduleSave() }
+    }
+
+    var isDirty: Bool { Self.stored(record) != base }
+
+    // MARK: Nhận bản từ kho
+
+    /// Kho báo bản mới của hồ sơ (sau lần ghi của chính nháp này, hoặc do việc khác như đọc thẻ, quét trang). Chỉ nhận
+    /// khi nháp không có gì chưa gửi; đang gõ dở thì giữ chữ đang gõ, lần ghi tới sẽ đưa nó xuống kho.
+    func sync(with stored: LandFormRecord?) {
+        guard let stored else { return }
+        let incoming = Self.stored(stored)
+        guard incoming != base else { return }
+        let clean = !isDirty
+        base = incoming
+        if clean {
+            settling = true
+            record = incoming
+            prepareRows()
+            settling = false
+        } else {
+            scheduleSave()
+        }
+    }
+
+    /// Dòng trống ở cuối bảng và dòng mẫu cho đơn vừa mở / vừa nhận từ kho.
+    private func prepareRows() {
+        if record.form.template.hasParcelTable {
+            record.form.parcels = LandFormParcels.withTrailingBlank(record.form.parcels)
+        }
+        if let derived = LandFormParcels.defaults(from: record.form.parcels) {
+            defaults = derived
+        } else if !LandFormParcels.hasFigures(defaults) && defaults.isBlank {
+            var fresh = memory.parcelDefaults
+            fresh.address = hamletAddress
+            defaults = fresh
+        }
+    }
+
+    /// Địa chỉ của thôn đã chọn theo địa bàn của đơn; "" khi chưa chọn thôn.
+    private var hamletAddress: String {
+        guard let locality = record.locality, !record.tidyHamlet.isEmpty else { return "" }
+        return locality.address(hamlet: record.hamlet)
+    }
+
+    // MARK: Luật khi người dùng sửa
+
+    private func settle(from old: LandFormRecord) {
+        settling = true
+        defer { settling = false }
+        if record.form.template != old.form.template { templateChanged(from: old.form.template) }
+        if record.locality != old.locality { localityChanged() }
+        if record.form.template.hasParcelTable {
+            let rows = LandFormParcels.withTrailingBlank(record.form.parcels)
+            if rows != record.form.parcels { record.form.parcels = rows }
+        }
+        guessHamlet()
+    }
+
+    /// Đổi mẫu giữ các ô đã gõ. Mã chọn sẵn của mẫu đất ở không theo sang mẫu nông nghiệp; thửa đã gõ ở mẫu một thửa thành
+    /// dòng đầu của bảng nhiều thửa (và ngược lại) khi bên kia còn trống.
+    private func templateChanged(from old: LandFormTemplate) {
+        let now = record.form.template
+        memory.template = now
+        let preset = record.locality?.defaultResidentialCode
+        if old == .residential, now != .residential, record.form.parcel.landUse == preset { record.form.parcel.landUse = "" }
+        if now == .residential, record.form.parcel.landUse.isEmpty { record.form.parcel.landUse = preset ?? "" }
+        if now.hasParcelTable, !old.hasParcelTable, record.form.filledParcels.isEmpty,
+           LandFormParcels.hasFigures(record.form.parcel) {
+            var first = record.form.parcel
+            first.id = UUID()
+            record.form.parcels = [first]
+            if let derived = LandFormParcels.defaults(from: [first]) { defaults = derived }
+        } else if !now.hasParcelTable, old.hasParcelTable, !LandFormParcels.hasFigures(record.form.parcel),
+                  let first = record.form.filledParcels.first {
+            let code = now == .residential ? record.form.parcel.landUse : first.landUse
+            record.form.parcel = LandParcel(id: record.form.parcel.id, number: first.number, sheet: first.sheet,
+                                            address: first.address, area: first.area, landUse: code, term: first.term,
+                                            origin: first.origin)
+        }
+    }
+
+    /// Đổi địa bàn: mã loại đất chọn sẵn của mẫu đất ở theo địa bàn mới, nếu người dùng chưa chọn mã khác.
+    private func localityChanged() {
+        guard record.form.template == .residential else { return }
+        let code = record.form.parcel.landUse
+        if code.isEmpty || LandForm.presetLandCodes.contains(code) {
+            record.form.parcel.landUse = record.locality?.defaultResidentialCode ?? ""
+        }
+    }
+
+    /// Thôn mặc định khi người dùng chưa chọn: đoán theo địa chỉ thửa đất, không thì địa chỉ người kê khai.
+    private func guessHamlet() {
+        guard !hamletChosen, record.tidyHamlet.isEmpty,
+              let guess = LandFormCases.guessedHamlet(for: record, tableAddress: defaults.address) else { return }
+        record.hamlet = guess
+    }
+
+    /// Người dùng chọn thôn của hồ sơ. `fillsAddress`: địa chỉ thửa còn trống thì lấy luôn địa chỉ của thôn đó (khi chọn
+    /// trong danh sách; đang gõ tên thôn từng chữ thì không).
+    func chooseHamlet(_ hamlet: String, fillsAddress: Bool = true) {
+        hamletChosen = true
+        var next = record
+        next.hamlet = hamlet
+        let address = fillsAddress ? next.locality.flatMap { LandForm.tidy(hamlet).isEmpty ? nil : $0.address(hamlet: hamlet) } ?? "" : ""
+        if !address.isEmpty, !next.form.template.hasParcelTable, LandForm.tidy(next.form.parcel.address).isEmpty {
+            next.form.parcel.address = address
+        }
+        record = next
+        if !address.isEmpty, record.form.template.hasParcelTable, LandForm.tidy(defaults.address).isEmpty {
+            setDefault(\.address, to: address)
+        }
+    }
+
+    /// Chọn địa bàn cho đơn (bản chụp của địa bàn lúc này) và nhớ làm địa bàn của đơn kế tiếp.
+    func chooseLocality(_ locality: LandLocality?) {
+        if let locality { memory.choose(locality.id) }
+        guard record.locality != locality else { return }
+        var next = record
+        next.locality = locality
+        // Thôn của địa bàn cũ không còn nghĩa ở địa bàn mới.
+        if let locality, !next.tidyHamlet.isEmpty, !locality.hamlets.isEmpty, !locality.hamlets.contains(next.hamlet) {
+            next.hamlet = ""
+            hamletChosen = false
+        }
+        record = next
+    }
+
+    // MARK: Bảng nhiều thửa
+
+    var rows: [LandParcel] { record.form.parcels }
+
+    /// Chữ hiện ở một ô của lưới. Ô xứ đồng hiện phần xứ đồng khi địa chỉ theo dòng mẫu, không thì hiện cả địa chỉ riêng.
+    func text(_ parcel: LandParcel, _ column: ParcelCell.Column) -> String {
+        switch column {
+        case .sheet: return parcel.sheet
+        case .number: return parcel.number
+        case .area: return parcel.area
+        case .place: return LandFormParcels.place(of: parcel.address, base: defaults.address) ?? parcel.address
+        }
+    }
+
+    /// Số tờ của dòng gần nhất phía trên, hiện mờ ở ô Tờ còn trống: bỏ trống thì dòng này lấy số tờ đó.
+    func sheetAbove(_ id: UUID) -> String {
+        guard let index = rows.firstIndex(where: { $0.id == id }), LandForm.tidy(rows[index].sheet).isEmpty else { return "" }
+        return rows[..<index].last { !LandForm.tidy($0.sheet).isEmpty }.map { LandForm.tidy($0.sheet) } ?? ""
+    }
+
+    private func update(_ id: UUID, _ change: (inout LandParcel) -> Void) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        var parcels = rows
+        let before = parcels[index]
+        change(&parcels[index])
+        parcels[index] = settled(parcels[index], from: before)
+        record.form.parcels = LandFormParcels.withTrailingBlank(parcels)
+    }
+
+    /// Dòng vừa có chữ đầu tiên thì nhận dòng mẫu; dòng bị xóa hết chữ của riêng nó thì trở lại trống hẳn, để không in ra
+    /// một dòng chỉ có địa chỉ chung.
+    private func settled(_ parcel: LandParcel, from before: LandParcel) -> LandParcel {
+        var row = parcel
+        let ownPlace = LandFormParcels.place(of: row.address, base: defaults.address).map { !$0.isEmpty } ?? true
+        let ownOthers = (row.landUse != defaults.landUse && !row.landUse.isEmpty) || (row.term != defaults.term && !row.term.isEmpty)
+            || (row.origin != defaults.origin && !row.origin.isEmpty)
+        guard LandFormParcels.hasFigures(row) || ownPlace || ownOthers else { return LandParcel(id: row.id) }
+        if before.isBlank {
+            if row.address.isEmpty { row.address = defaults.address }
+            if row.landUse.isEmpty { row.landUse = defaults.landUse }
+            if row.term.isEmpty { row.term = defaults.term }
+            if row.origin.isEmpty { row.origin = defaults.origin }
+        }
+        return row
+    }
+
+    func setCell(_ id: UUID, _ column: ParcelCell.Column, to text: String) {
+        update(id) { row in
+            switch column {
+            case .sheet: row.sheet = text
+            case .number: row.number = text
+            case .area: row.area = text
+            case .place:
+                // Địa chỉ viết riêng thì sửa nguyên văn; địa chỉ theo dòng mẫu thì chỉ sửa phần xứ đồng.
+                if LandFormParcels.place(of: row.address, base: defaults.address) != nil {
+                    row.address = LandFormParcels.address(place: text, base: defaults.address)
+                } else {
+                    row.address = text
+                }
+            }
+        }
+    }
+
+    /// Sửa riêng một ô của một thửa (phần mở rộng của dòng).
+    func setField(_ id: UUID, _ field: WritableKeyPath<LandParcel, String>, to text: String) {
+        update(id) { $0[keyPath: field] = text }
+    }
+
+    /// Đưa địa chỉ riêng của một thửa về lại dòng mẫu.
+    func followDefaults(_ id: UUID) {
+        update(id) { row in
+            row.address = defaults.address
+            row.landUse = defaults.landUse
+            row.term = defaults.term
+            row.origin = defaults.origin
+        }
+    }
+
+    func removeRow(_ id: UUID) {
+        record.form.parcels = LandFormParcels.withTrailingBlank(rows.filter { $0.id != id })
+    }
+
+    /// Sửa một ô của dòng mẫu: mọi thửa đang theo giá trị cũ đổi theo; thửa đã sửa riêng thì giữ.
+    func setDefault(_ field: WritableKeyPath<LandParcel, String>, to value: String) {
+        let old = defaults
+        guard old[keyPath: field] != value else { return }
+        defaults[keyPath: field] = value
+        var parcels = rows
+        for index in parcels.indices where !parcels[index].isBlank {
+            if field == \LandParcel.address {
+                if let place = LandFormParcels.place(of: parcels[index].address, base: old.address) {
+                    parcels[index].address = LandFormParcels.address(place: place, base: value)
+                }
+            } else if parcels[index][keyPath: field] == old[keyPath: field] || parcels[index][keyPath: field].isEmpty {
+                parcels[index][keyPath: field] = value
+            }
+        }
+        if parcels != rows { record.form.parcels = parcels }
+        memory.parcelDefaults = defaults
+        if field == \LandParcel.address, record.tidyHamlet.isEmpty {
+            settling = true
+            guessHamlet()
+            settling = false
+            scheduleSave()
+        }
+    }
+
+    /// Rời một dòng: ô Tờ bỏ trống lấy số tờ của dòng trên (phiếu kê hay ghi "nt"), xứ đồng gõ kèm chữ "Xứ đồng" thì bỏ
+    /// chữ lặp.
+    func commitRow(_ id: UUID) {
+        guard let row = rows.first(where: { $0.id == id }), LandFormParcels.hasFigures(row) else { return }
+        let above = sheetAbove(id)
+        let place = LandFormParcels.place(of: row.address, base: defaults.address)
+        let bare = place.map(LandFormParcels.barePlace)
+        guard !above.isEmpty || (bare != nil && bare != place) else { return }
+        update(id) { row in
+            if !above.isEmpty { row.sheet = above }
+            if let bare, bare != place { row.address = LandFormParcels.address(place: bare, base: defaults.address) }
+        }
+    }
+
+    /// Enter ở một ô: xong dòng này, sang ô Tờ của dòng kế (dòng trống cuối bảng luôn có sẵn). Dòng còn trống thì ở yên.
+    func submit(_ cell: ParcelCell) -> ParcelCell {
+        commitRow(cell.row)
+        guard let index = rows.firstIndex(where: { $0.id == cell.row }), !rows[index].isBlank, index + 1 < rows.count else {
+            return cell
+        }
+        return ParcelCell(row: rows[index + 1].id, column: .sheet)
+    }
+
+    /// Đưa các dòng đọc từ phiếu (gõ nhanh hoặc AI) vào bảng, áp dòng mẫu. `replacing` thì thay các dòng đang có, không
+    /// thì nối vào cuối. Trả số dòng đã đưa vào.
+    @discardableResult
+    func insert(_ slip: [ParcelSlipRow], replacing: Bool, placeInAddress: Bool = true) -> Int {
+        let made: [LandParcel] = slip.compactMap { row in
+            let place = placeInAddress ? LandFormParcels.barePlace(row.place) : ""
+            let parcel = LandParcel(number: LandForm.tidy(row.number), sheet: LandForm.tidy(row.sheet),
+                                    address: LandFormParcels.address(place: place, base: defaults.address),
+                                    area: LandForm.tidy(row.area), landUse: defaults.landUse, term: defaults.term,
+                                    origin: defaults.origin)
+            return LandFormParcels.hasFigures(parcel) || !place.isEmpty ? parcel : nil
+        }
+        guard !made.isEmpty else { return 0 }
+        var next = record
+        if !next.form.template.hasParcelTable { next.form.template = .farmMulti }
+        let kept = replacing ? [] : next.form.parcels.filter { !$0.isBlank }
+        next.form.parcels = LandFormParcels.withTrailingBlank(kept + made)
+        record = next
+        return made.count
+    }
+
+    // MARK: Ghi xuống kho
+
+    private func scheduleSave() {
+        debounce?.cancel()
+        debounce = nil
+        guard isDirty, !isGone else { return }
+        debounce = Task { [weak self] in
+            try? await Task.sleep(for: LandFormDrafts.saveDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.debounce = nil
+            await self.flush()
+        }
+    }
+
+    /// Ghi ngay những gì chưa ghi. Các lần ghi của một nháp nối đuôi nhau, nên gọi lúc đang ghi dở vẫn đúng thứ tự.
+    func flush() async {
+        debounce?.cancel()
+        debounce = nil
+        let previous = writing
+        let task = Task { [weak self] in
+            await previous?.value
+            await self?.write()
+        }
+        writing = task
+        await task.value
+        if writing == task { writing = nil }
+    }
+
+    private func write() async {
+        let sending = Self.stored(record)
+        guard sending != base, !isGone else { return }
+        let model = AppModel.shared
+        do {
+            let batch = try await model.store.setForm(batchID: batchID, caseID: caseID, form: sending)
+            base = sending
+            reportedFailure = false
+            LandFormCases.adopt(batch, in: model)
+        } catch SmartDocError.caseNotFound, SmartDocError.batchNotFound {
+            // Hồ sơ đã bị xóa trong lúc còn chữ chưa ghi: không còn nơi nào để ghi.
+            isGone = true
+        } catch {
+            if !reportedFailure { model.alert = AppAlert(title: "Chưa lưu được đơn", message: error.localizedDescription) }
+            reportedFailure = true
+        }
+    }
+}
+
+/// Mọi bản nháp đang mở. Gói giao diện chính gọi `LandFormDrafts.flush()` trước khi xuất, in, hay đọc `record.form` của một
+/// hồ sơ mà người dùng có thể vừa gõ.
+@MainActor
+final class LandFormDrafts {
+    static let shared = LandFormDrafts()
+
+    /// Nhịp chờ sau lần gõ cuối rồi mới ghi. Test rút ngắn để không phải chờ.
+    static var saveDelay: Duration = .milliseconds(700)
+
+    private var drafts: [UUID: LandFormDraft] = [:]
+    /// Hồ sơ đang hiện trong cột nhập.
+    private(set) var activeID: UUID?
+    private var exitObserver: NSObjectProtocol?
+
+    private init() {
+        exitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                                              queue: .main) { _ in
+            MainActor.assumeIsolated { LandFormDrafts.shared.flushBeforeExit() }
+        }
+    }
+
+    /// Ghi ngay mọi bản nháp chưa ghi, chờ tới khi kho ghi xong. Gọi trước khi xuất, in, đổi khu.
+    static func flush() async { await shared.flushAll() }
+
+    func flushAll() async {
+        for draft in Array(drafts.values) { await draft.flush() }
+        for (id, draft) in drafts where id != activeID && !draft.isDirty { drafts[id] = nil }
+    }
+
+    /// Bản nháp của hồ sơ đang hiện (tạo khi chưa có). Sang hồ sơ khác thì nháp của hồ sơ trước được ghi ngay.
+    func draft(batchID: UUID, record: CaseRecord) -> LandFormDraft {
+        LandFormCases.watch(AppModel.shared)
+        let found = drafts[record.id].flatMap { $0.isGone || $0.batchID != batchID ? nil : $0 }
+        let draft = found ?? LandFormDraft(batchID: batchID, record: record)
+        drafts[record.id] = draft
+        if activeID != record.id {
+            let previous = activeID.flatMap { drafts[$0] }
+            activeID = record.id
+            if let previous { Task { await self.retire(previous) } }
+        }
+        return draft
+    }
+
+    /// Bản nháp đang có của một hồ sơ; nil khi hồ sơ không mở trong cột nhập.
+    func existing(_ caseID: UUID) -> LandFormDraft? {
+        drafts[caseID].flatMap { $0.isGone ? nil : $0 }
+    }
+
+    /// Ghi rồi bỏ bản nháp của hồ sơ không còn hiện. Còn chữ chưa ghi được (lỗi đĩa) thì giữ lại để lần sau ghi tiếp.
+    func retire(_ draft: LandFormDraft) async {
+        await draft.flush()
+        if activeID != draft.caseID, !draft.isDirty, drafts[draft.caseID] === draft { drafts[draft.caseID] = nil }
+    }
+
+    /// Cột nhập không còn hiện hồ sơ nào (đổi khu, bỏ chọn): ghi nháp đang mở.
+    func deactivate(_ caseID: UUID) {
+        guard activeID == caseID else { return }
+        activeID = nil
+        if let draft = drafts[caseID] { Task { await self.retire(draft) } }
+    }
+
+    /// Hồ sơ đã bị xóa: bỏ nháp, không ghi.
+    func discard(_ caseID: UUID) {
+        drafts[caseID] = nil
+        if activeID == caseID { activeID = nil }
+    }
+
+    /// Sửa đơn của một hồ sơ từ ngoài ô nhập (điền họ tên đọc từ thẻ, bổ sung mã xã): qua bản nháp nếu hồ sơ đang mở, để
+    /// không giẫm lên chữ đang gõ; không thì ghi thẳng xuống kho.
+    func edit(batchID: UUID, caseID: UUID, _ change: (inout LandFormRecord) -> Void) async {
+        if let draft = existing(caseID) {
+            var next = draft.record
+            change(&next)
+            draft.record = next
+            return
+        }
+        let model = AppModel.shared
+        guard let batch = try? await model.store.batch(batchID),
+              var form = batch.cases.first(where: { $0.id == caseID })?.form else { return }
+        let before = form
+        change(&form)
+        guard form != before, let updated = try? await model.store.setForm(batchID: batchID, caseID: caseID, form: form) else { return }
+        LandFormCases.adopt(updated, in: model)
+    }
+
+    /// App sắp thoát: ghi nốt chữ chưa ghi. Kho chạy ở hàng đợi riêng nên luồng chính chờ được mà không kẹt.
+    private func flushBeforeExit() {
+        let pending = drafts.values.filter { $0.isDirty && !$0.isGone }
+            .map { (batchID: $0.batchID, caseID: $0.caseID, form: LandFormDraft.stored($0.record)) }
+        guard !pending.isEmpty else { return }
+        let store = AppModel.shared.store
+        let done = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            for item in pending { _ = try? await store.setForm(batchID: item.batchID, caseID: item.caseID, form: item.form) }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 3)
+    }
+}

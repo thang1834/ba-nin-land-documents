@@ -1,0 +1,107 @@
+import Foundation
+import SmartDocCore
+
+/// Những gì khu Đăng ký đất đai nhớ giữa các đơn và các lần mở app: danh sách địa bàn, địa bàn và mẫu vừa dùng, loại đất /
+/// thời hạn / nguồn gốc của dòng mẫu vừa dùng. Dùng lại đúng khóa `UserDefaults` của bản 1.0.71 nên địa bàn đã khai vẫn còn.
+@MainActor
+final class LandFormMemory: ObservableObject {
+    /// Test thay bằng một bản dùng `UserDefaults` riêng để không đụng cài đặt thật.
+    static var shared = LandFormMemory()
+
+    enum Keys {
+        static let localities = "landFormLocalities"
+        static let locality = "landFormLocality"
+        static let template = "landFormTemplate"
+        static let parcelDefaults = "landFormParcelDefaults"
+        static let placeInAddress = "landFormPlaceInAddress"
+    }
+
+    let defaults: UserDefaults
+    @Published private(set) var localities: [LandLocality]
+    /// Địa bàn vừa dùng: đơn mới lấy địa bàn này.
+    @Published private(set) var localityID: UUID?
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.data(forKey: Keys.localities).flatMap { try? JSONDecoder().decode([LandLocality].self, from: $0) } ?? []
+        localities = saved
+        let chosen = defaults.string(forKey: Keys.locality).flatMap(UUID.init(uuidString:))
+        localityID = saved.contains { $0.id == chosen } ? chosen : saved.first?.id
+    }
+
+    var locality: LandLocality? { localities.first { $0.id == localityID } }
+
+    /// Mẫu vừa dùng: đơn mới mở bằng mẫu này.
+    var template: LandFormTemplate {
+        get { defaults.string(forKey: Keys.template).flatMap(LandFormTemplate.init(rawValue:)) ?? .residential }
+        set { defaults.set(newValue.rawValue, forKey: Keys.template) }
+    }
+
+    /// Loại đất, thời hạn, nguồn gốc của dòng mẫu vừa dùng ở bảng nhiều thửa. Địa chỉ không nhớ: mỗi người một thôn, điền
+    /// sẵn địa chỉ của người trước là sai mà khó thấy.
+    var parcelDefaults: LandParcel {
+        get {
+            guard let data = defaults.data(forKey: Keys.parcelDefaults),
+                  let saved = try? JSONDecoder().decode(LandParcel.self, from: data) else { return LandParcel() }
+            return LandParcel(landUse: saved.landUse, term: saved.term, origin: saved.origin)
+        }
+        set {
+            let kept = LandParcel(landUse: newValue.landUse, term: newValue.term, origin: newValue.origin)
+            defaults.set(try? JSONEncoder().encode(kept), forKey: Keys.parcelDefaults)
+        }
+    }
+
+    /// Ghi xứ đồng đọc từ phiếu vào đầu địa chỉ thửa ("Xứ đồng …, Thôn …"). Mặc định có.
+    var placeInAddress: Bool {
+        get { defaults.object(forKey: Keys.placeInAddress) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Keys.placeInAddress) }
+    }
+
+    func choose(_ id: UUID?) {
+        guard localityID != id, id == nil || localities.contains(where: { $0.id == id }) else { return }
+        localityID = id
+        defaults.set(id?.uuidString, forKey: Keys.locality)
+    }
+
+    /// Thêm hoặc sửa một địa bàn rồi chọn nó.
+    func upsert(_ locality: LandLocality) {
+        if let index = localities.firstIndex(where: { $0.id == locality.id }) { localities[index] = locality }
+        else { localities.append(locality) }
+        store()
+        choose(locality.id)
+    }
+
+    func remove(locality id: UUID) {
+        localities.removeAll { $0.id == id }
+        store()
+        if localityID == id {
+            localityID = localities.first?.id
+            defaults.set(localityID?.uuidString, forKey: Keys.locality)
+        }
+    }
+
+    private func store() {
+        defaults.set(try? JSONEncoder().encode(localities), forKey: Keys.localities)
+    }
+
+    private static func sameName(_ a: LandLocality, _ b: LandLocality) -> Bool {
+        let name = LandForm.tidy(a.name)
+        return !name.isEmpty && a.level == b.level && name.compare(LandForm.tidy(b.name), options: [.caseInsensitive]) == .orderedSame
+    }
+
+    /// Địa bàn đã nhớ ứng với `other`: cùng mã, không thì cùng cấp và cùng tên (đơn nhập từ file chỉ có tên).
+    func known(like other: LandLocality) -> LandLocality? {
+        localities.first { $0.id == other.id } ?? localities.first { Self.sameName($0, other) }
+    }
+
+    /// Bản chụp địa bàn của một đơn còn thiếu mã xã mà địa bàn đã nhớ cùng tên nay đã có: lấy mã xã và danh sách thôn của
+    /// địa bàn đã nhớ. Điền chỗ còn trống thì không làm sai đơn đã làm; đơn đã có mã thì giữ nguyên bản chụp. Nil khi
+    /// không có gì để bổ sung.
+    func completed(_ snapshot: LandLocality?) -> LandLocality? {
+        guard let snapshot, LandForm.tidy(snapshot.communeCode).isEmpty, let known = known(like: snapshot),
+              !LandForm.tidy(known.communeCode).isEmpty else { return nil }
+        var filled = known
+        if LandForm.tidy(filled.province).isEmpty { filled.province = snapshot.province }
+        return filled == snapshot ? nil : filled
+    }
+}

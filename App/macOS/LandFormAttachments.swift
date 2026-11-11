@@ -1,0 +1,149 @@
+import AppKit
+import SmartDocCore
+import SwiftUI
+
+/// Ba ô của hồ sơ đơn: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô trống bấm để chọn file ảnh;
+/// ô có ảnh có nút bỏ. Nút mã QR mở cổng cho điện thoại chụp thẻ và ký.
+struct LandFormAttachments: View {
+    let batchID: UUID
+    let record: CaseRecord
+    @ObservedObject private var link = LandFormLink.shared
+    @ObservedObject private var thumbnails = LandFormThumbnails.shared
+    @State private var window: NSWindow?
+    @State private var showsLink = false
+    @State private var removing: FormLinkItem?
+
+    static let height: CGFloat = 54
+
+    private var target: LandFormLink.Target { .init(batchID: batchID, caseID: record.id) }
+
+    private func slot(_ item: FormLinkItem, page: PageRecord?) -> some View {
+        let filled = item == .signature ? record.form?.signature != nil : page != nil
+        let picture = item == .signature ? thumbnails.signature(batchID: batchID, record: record)
+            : page.flatMap { thumbnails.card(batchID: batchID, page: $0) }
+        return ZStack(alignment: .topTrailing) {
+            if filled {
+                Group {
+                    if let picture {
+                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit).padding(item == .signature ? 5 : 0)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                .accessibilityLabel(item.title)
+                .help(item == .signature ? "Chữ ký của đơn này." : "\(item.title) căn cước: trang GT của hồ sơ.")
+                Button { removing = item } label: {
+                    // Dấu × trắng trên nền tròn sẫm: thấy được cả trên ảnh thẻ sáng lẫn ô chữ ký nền trắng.
+                    Label("Bỏ \(item.title.lowercased())", systemImage: "xmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.55))
+                }
+                .buttonStyle(.borderless)
+                .labelStyle(.iconOnly)
+                .help(item == .signature ? "Bỏ chữ ký" : "Xóa trang GT của \(item.title.lowercased())")
+                .padding(3)
+            } else {
+                Button { link.pickFile(for: item, target: target, window: window) } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: item == .signature ? "signature" : "person.text.rectangle")
+                        Text(item.title).font(.caption2)
+                    }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                .help(item == .signature
+                    ? "Chữ ký: ký trên điện thoại qua mã QR, hoặc bấm để chọn file ảnh chữ ký."
+                    : "\(item.title): chụp bằng điện thoại qua mã QR, quét vào GT, hoặc bấm để chọn file ảnh.")
+            }
+        }
+        // Tỷ lệ của thẻ, để ba ô đều nhau và ảnh thẻ vừa khít.
+        .frame(width: Self.height * 85.6 / 54, height: Self.height)
+    }
+
+    var body: some View {
+        let cards = link.cards(of: record)
+        HStack(spacing: 8) {
+            slot(.front, page: cards[.front])
+            slot(.back, page: cards[.back])
+            slot(.signature, page: nil)
+            if link.isReceiving(record.id) { ProgressView().controlSize(.small).help("Đang xử lý ảnh vừa nhận…") }
+            Spacer(minLength: 4)
+            Button { showsLink.toggle() } label: { Label("Chụp căn cước và ký trên điện thoại", systemImage: "qrcode") }
+                .labelStyle(.iconOnly)
+                .help("Mã QR cho điện thoại: chụp căn cước hai mặt và ký tên trên màn hình cho đơn này.")
+                .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
+        }
+        .background(LandFormWindowReader(window: $window))
+        .confirmationDialog(removing == .signature ? "Bỏ chữ ký của đơn này?" : "Xóa trang GT này?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            presenting: removing) { item in
+            Button(item == .signature ? "Bỏ chữ ký" : "Xóa trang", role: .destructive) {
+                Task {
+                    let reply = await link.remove(item, for: target)
+                    if !reply.ok { AppModel.shared.alert = AppAlert(title: "Chưa bỏ được", message: reply.message) }
+                }
+            }
+            Button("Hủy", role: .cancel) {}
+        } message: { item in
+            Text(item == .signature ? "Đơn in ra sẽ để trống chỗ ký."
+                : "\(item.title) căn cước là một trang GT của hồ sơ. Xóa rồi thì phải chụp lại.")
+        }
+    }
+}
+
+/// Mã QR để điện thoại mở trang chụp căn cước và ký tên cho hồ sơ đơn đang chọn.
+struct LandFormLinkPanel: View {
+    @ObservedObject var link: LandFormLink
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let hub = link.hub {
+                if let qr = hub.qr {
+                    Image(decorative: qr, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 220, height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(maxWidth: .infinity)
+                }
+                Text(hub.url)
+                    .font(.callout.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity)
+                Text("Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(hub.url, forType: .string)
+                    } label: { Label("Chép liên kết", systemImage: "doc.on.doc") }
+                        .help("Chép liên kết để gửi cho máy không quét được mã QR.")
+                    Spacer()
+                    Button(role: .destructive) { link.stop() } label: { Label("Dừng nhận", systemImage: "stop.circle") }
+                        .help("Đóng cổng nhận. Ảnh đã gửi vẫn ở trong hồ sơ.")
+                }
+                .labelStyle(.iconOnly)
+            } else {
+                HStack(spacing: 8) {
+                    if link.isStarting { ProgressView().controlSize(.small) }
+                    Button("Mở nhận từ điện thoại") { Task { await link.start() } }
+                        .disabled(link.isStarting)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(14)
+        .frame(width: 290)
+        .task { await link.start() }
+    }
+}
