@@ -55,9 +55,10 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C3 Sổ theo dõi, Rà soát OCR | `claude/c3-so-theo-doi`, `claude/c3-ra-soat` | đã gộp (PR #141, #148) |
 | 2 | C4 Bản đồ | `claude/giao-dien-ban-do`, `…-ban-do-tu-luu` | đã gộp (PR #143, #146) |
 | 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
-| 3 | D1 Sửa `.py` → F5 (vỏ ASGI `ui/api/vo_nap_lai.py`) | `claude/gd-d1-nap-lai` | PR #152 |
-| 3 | D2 `chay_giao_dien.bat` / `.command` / `launch.json` chạy máy chủ FastAPI ở 8501 | `claude/gd-d2-khoi-dong` | PR #153 |
-| 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, tài liệu | `claude/gd-d3-go-streamlit` | PR mở sau |
+| 3 | D1 Sửa `.py` → F5 (vỏ ASGI `ui/api/vo_nap_lai.py`) | `claude/gd-d1-nap-lai` | đã gộp (PR #152) |
+| 3 | D2 `chay_giao_dien.bat` / `.command` / `launch.json` chạy máy chủ FastAPI ở 8501 | `claude/gd-d2-khoi-dong` | đã gộp (PR #153) |
+| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` (chặn hai chiều, cả bản để quay lại) | `claude/streamlit-chan-khi-may-chu-moi` → `main` | PR #155, chờ người dùng |
+| 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, 55 test API thay test AppTest, tài liệu | `claude/gd-d3-go-streamlit` | PR vào nhánh tích hợp |
 | 3 | Đo hiệu năng, so file kết quả hai giao diện | — | xong (mục "Kết quả đợt 3" dưới) |
 
 ## Kết quả đợt 3 (11/11/2026)
@@ -88,14 +89,10 @@ Trên hai bản sao giống nhau làm cùng ba thao tác bằng trình duyệt: 
 
 ### Quay lại Streamlit nếu cần
 
-Bản Streamlit cuối là `main` trước khi gộp PR chuyển giao diện. Tắt giao diện mới, rồi chạy bản cũ từ một worktree riêng trỏ cùng `data/` — không chạy hai giao diện cùng lúc trên cùng `data/`:
+Lúc gộp `claude/giao-dien-moi` vào `main` (bước người dùng duyệt), **trước khi gộp đặt tag `truoc-giao-dien-moi` trên commit `main` ngay trước lần gộp** — bản Streamlit cuối, đã có chốt của PR #155 (Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/`). Không đặt tag sớm hơn.
 
-```bash
-git worktree add ..\gtdd-streamlit <commit main trước khi gộp>
-```
+Quay lại (người dùng nhờ quản trị / Claude làm): tắt giao diện mới, rồi một trong hai:
+- `git revert -m 1 <commit gộp>` trên `main` (giữ lịch sử, sau đó sửa tiếp được);
+- hoặc chạy bản ở tag: `git checkout truoc-giao-dien-moi` (hoặc worktree riêng của tag) rồi `pip install "streamlit>=1.52" folium streamlit-folium` và `chay_giao_dien.bat`.
 
-```bash
-cd ..\gtdd-streamlit && chay_giao_dien.bat
-```
-
-(bản cũ cần `pip install "streamlit>=1.52" folium streamlit-folium`). Định dạng dữ liệu không đổi giữa hai giao diện nên quay lại không phải chuyển gì. Hoặc `git revert -m 1 <commit gộp>` trên `main` nếu muốn bỏ hẳn.
+Định dạng `data/` không đổi giữa hai giao diện nên quay lại không phải chuyển dữ liệu. Không chạy hai giao diện cùng lúc trên một `data/`: máy chủ mới từ chối khi Streamlit chạy (`ui/api/khoi_dong.kiem_streamlit`), Streamlit ở tag từ chối khi máy chủ mới giữ khóa (`ui/core/khoa_giao_dien.py`, PR #155). Người vận hành: câu Hỏi đáp *Giao diện mới bị lỗi, muốn quay lại giao diện cũ (Streamlit) được không?*.
