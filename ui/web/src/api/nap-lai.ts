@@ -2,6 +2,10 @@
 // Tab vừa tải lại mà dấu khác dấu lần tải trước của CHÍNH tab đó (sessionStorage) → một thông báo nổi, không liệt kê file
 // (người dùng chốt 03/11/2026). Tab mở lần đầu không báo.
 export const CAU_NAP_LAI = 'Đã cập nhật giao diện bản mới'
+export const CAU_NAP_LAI_LOI =
+  'Mã vừa sửa có lỗi — giao diện đang chạy bản trước. Xem cửa sổ lệnh (chạy ở khay: chuột phải biểu tượng → Mở nhật ký), sửa xong tải lại trang (F5).'
+export const CAU_CAN_KHOI_DONG_LAI =
+  'Đã sửa phần mã chỉ có tác dụng sau khi khởi động lại giao diện: tắt rồi mở lại chay_giao_dien.bat.'
 const KHOA = 'gtdd_nap_lai'
 
 type Kho = Pick<Storage, 'getItem' | 'setItem'>
