@@ -3,10 +3,12 @@
 // 25–70 % (nhớ localStorage `<nho>_trai`), nhấp đúp khe → về mặc định và xóa giá trị nhớ; doiBen() đổi bên bằng row-reverse (nhớ
 // `<nho>_doi` '1' / '0') — thứ tự DOM, nên thứ tự phím Tab, giữ khối trái trước. Hai khối cao bằng nhau, tự cao vừa cửa sổ: từ đỉnh
 // khung tới đáy vùng nhìn, tối thiểu 420 px; tính lại khi cửa sổ đổi cỡ và khi phần phía trên đổi cao.
+// xep (trang Nhập đơn, như trang Streamlit): cửa sổ hẹp hơn 860 px thì hai khối xếp trên dưới (khối trái cao theo nội dung, khối phải
+// 78vh), không có khe; độ rộng / đổi bên đã nhớ giữ nguyên cho lúc cửa sổ rộng lại.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number }>(),
-  { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420 })
+const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
+  xep?: boolean }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false })
 
 function docSo(k: string): number | null {
   if (!k) return null
@@ -74,7 +76,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 </script>
 
 <template>
-  <div ref="khung" class="gtdd-chia" :class="{ 'gtdd-chia--doi': doi, 'gtdd-chia--keo': dangKeo }" :style="{ height: `${cao}px` }">
+  <div ref="khung" class="gtdd-chia" :class="{ 'gtdd-chia--doi': doi, 'gtdd-chia--keo': dangKeo, 'gtdd-chia--xep': xep }" :style="{ height: `${cao}px` }">
     <div class="gtdd-chia__trai" :style="{ flexBasis: `${trai}%` }"><slot name="trai" /></div>
     <div class="gtdd-chia__khe" role="separator" aria-orientation="vertical" title="Kéo để đổi độ rộng; nhấp đúp để về mặc định"
          @pointerdown="keoBatDau" @pointermove="keoDi" @pointerup="keoXong" @pointercancel="keoXong" @dblclick="veMacDinh" />
@@ -92,4 +94,11 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
   background: #cbd5e1; }
 .gtdd-chia--keo .gtdd-chia__khe::after { background: #1d4ed8; }
 .gtdd-chia--keo, .gtdd-chia--keo * { user-select: none; }
+.gtdd-chia--keo iframe { pointer-events: none; }        /* khung xem trước nuốt pointermove khi kéo khe qua nó */
+@media (max-width: 859px) {
+  .gtdd-chia--xep { flex-direction: column; gap: 12px; height: auto !important; }
+  .gtdd-chia--xep > .gtdd-chia__trai { flex-basis: auto !important; height: auto; }
+  .gtdd-chia--xep > .gtdd-chia__khe { display: none; }
+  .gtdd-chia--xep > .gtdd-chia__phai { flex: none; height: 78vh; }
+}
 </style>

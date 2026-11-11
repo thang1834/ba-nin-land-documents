@@ -6,6 +6,8 @@
 // PR #158: Kính gửi / địa danh / ngày theo địa bàn (không ô); ô chọn Mẫu đơn một dòng; giấy tờ (1)(2)(3) một dòng; hàng nút chỉ có biểu
 // tượng (tên ở tooltip): mã QR (góc trái, chế độ máy) · In đơn · Xuất file (Word / PDF) · Lưu vào hồ sơ (khi đủ chữ ký + hai mặt thẻ) ·
 // Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
+// Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; cụm
+// − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -17,6 +19,8 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
+import SplitPane from '../components/chung/SplitPane.vue'
+import { docZoom, ghiZoom, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
 import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
@@ -28,6 +32,10 @@ const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
 const MUC_WORD = 'Word (.docx)'
 const MUC_PDF = 'PDF'
 const MUC_PDF_CCCD = 'PDF (đơn + CCCD)'
+const NUT_NHO = 'Thu nhỏ bản xem trước'
+const NUT_VUA = 'Vừa khung (100%)'
+const NUT_TO = 'Phóng to bản xem trước'
+const NUT_DOI = 'Đổi chỗ hai khung'
 
 const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien } =
   taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
@@ -58,8 +66,20 @@ const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, la
 const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} — ${t}`).join(', '))
 const MAU_CHON = computed(() => (md.value?.mau ?? []).map(m => ({ label: m.nhan, value: m.ma })))
 
-// ---- In đơn, Xuất file
+// ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; Ctrl + lăn chuột trong khung báo lại qua __ndZoomNhan
+const chia = ref<InstanceType<typeof SplitPane> | null>(null)
 const khung = ref<InstanceType<typeof PrintFrame> | null>(null)
+const zoom = ref(docZoom())
+function datZoom(z: number) {
+  zoom.value = ghiZoom(z)
+  const w = khung.value?.cuaSo() as (Window & { ndZoom?: (z: number) => void }) | null | undefined
+  try { w?.ndZoom?.(zoom.value) } catch { /* khung đang nạp lại: tự đọc mức đã nhớ */ }
+}
+type CuaSoNd = Window & { __ndZoomNhan?: (z: number) => void }
+onMounted(() => { (window as CuaSoNd).__ndZoomNhan = z => { zoom.value = kepZoom(z) } })
+onBeforeUnmount(() => { delete (window as CuaSoNd).__ndZoomNhan })
+
+// ---- In đơn, Xuất file
 const inDon = useHanhDong(async () => {
   if (!(await chuanBiIn())) return                // chỉ in bản xem trước của đúng trạng thái form lúc bấm (ND-02)
   await nextTick()
@@ -145,9 +165,10 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="baoDoi" muc="warning" :cau="baoDoi" />
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-11">
-        <!-- ============ cột trái: form -->
-        <form class="nd-form flex flex-col gap-3 xl:col-span-6" autocomplete="off" @submit.prevent>
+      <SplitPane ref="chia" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
+        <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
+        <template #trai>
+        <form class="nd-form flex h-full flex-col gap-3 overflow-auto p-1 pr-3" autocomplete="off" @submit.prevent>
           <!-- Một dòng: nhãn đứng trước ô chọn, ô giãn kín bề ngang (PR #158) -->
           <div class="flex items-center gap-3">
             <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
@@ -244,9 +265,11 @@ const luu = useHanhDong(async () => {
             </label>
           </div>
         </form>
+        </template>
 
-        <!-- ============ cột phải: hàng nút biểu tượng + bản xem trước -->
-        <div class="flex flex-col gap-3 xl:col-span-5">
+        <!-- ============ khung xem trước: hàng nút biểu tượng + bản xem trước (cao kín khung) -->
+        <template #phai>
+        <div class="nd-xem flex h-full flex-col gap-3">
           <HopThongBao v-if="loiMau" muc="error" :cau="''">{{ loiMau }}</HopThongBao>
           <template v-else>
             <div class="nd-nut">
@@ -283,6 +306,18 @@ const luu = useHanhDong(async () => {
                 </template>
               </UPopover>
               <span class="flex-1" />
+              <UTooltip :text="NUT_NHO">
+                <UButton :icon="bieuTuong('zoom_out')" color="neutral" variant="ghost" class="nd-zoom" :aria-label="NUT_NHO" @click="datZoom(zoomNho(zoom))" />
+              </UTooltip>
+              <UTooltip :text="NUT_VUA">
+                <UButton :label="nhanZoom(zoom)" color="neutral" variant="ghost" class="nd-zoom nd-zoom-muc" :aria-label="NUT_VUA" @click="datZoom(1)" />
+              </UTooltip>
+              <UTooltip :text="NUT_TO">
+                <UButton :icon="bieuTuong('zoom_in')" color="neutral" variant="ghost" class="nd-zoom" :aria-label="NUT_TO" @click="datZoom(zoomTo(zoom))" />
+              </UTooltip>
+              <UTooltip :text="NUT_DOI">
+                <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
+              </UTooltip>
               <UTooltip :text="NUT_IN">
                 <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
               </UTooltip>
@@ -310,10 +345,13 @@ const luu = useHanhDong(async () => {
                 <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="donMoi" />
               </UTooltip>
             </div>
-            <PrintFrame v-if="html" ref="khung" :html="html" :tieu-de="tenFile.replace(/\.docx$/, '')" />
+            <div class="min-h-0 flex-1">
+              <PrintFrame v-if="html" ref="khung" :html="html" :tieu-de="tenFile.replace(/\.docx$/, '')" vua-khung />
+            </div>
           </template>
         </div>
-      </div>
+        </template>
+      </SplitPane>
 
       <UModal v-model:open="moLuu" title="Lưu vào hồ sơ quét" :ui="{ content: 'max-w-md' }">
         <template #body>
@@ -351,6 +389,11 @@ const luu = useHanhDong(async () => {
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 .nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; background: var(--gtdd-nen); }
+.nd-xem { container: nd-xem / inline-size; }
+.nd-zoom-muc { min-width: 46px; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.nd-doi { margin-left: 6px; }
+/* khung xem trước hẹp: ẩn cụm − % + (Ctrl / ⌘ + lăn chuột trên tờ vẫn phóng), như trang Streamlit */
+@container nd-xem (max-width: 470px) { .nd-zoom { display: none; } }
 .nd-qr { width: 176px; height: 176px; border-radius: 10px; }
 .nd-qr-url { margin: 0; font-family: ui-monospace, monospace; font-size: 11.5px; text-align: center; word-break: break-all; }
 </style>
