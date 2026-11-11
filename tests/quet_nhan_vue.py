@@ -22,7 +22,8 @@ _THUOC_TINH = re.compile(r'(?<![:@\w-])(?:label|title|placeholder|aria-label|des
 _THE_NOI_SUY = re.compile(r'>([^<>\n]{1,200})<')
 _BA_NGOI = re.compile(r"\{\{[^{}?]+\?\s*'([^'{}]*)'\s*:\s*'([^'{}]*)'\s*\}\}")
 _MAU_CHUOI = re.compile(r'`([^`\n\\]{1,120})`')         # chuỗi mẫu có ${…}: phần tính lúc chạy thành '\x00' (như f-string ở test)
-_CHUOI = re.compile(r"'([^'\n\\]{1,80})'|\"([^\"\n\\]{1,80})\"|`([^`$\n\\]{1,80})`")
+# tới 200 ký tự: tooltip nút biểu tượng đặt qua hằng "Tên — mô tả dài" (nhap_don/don.ts NUT_MOI, NUT_LUU)
+_CHUOI = re.compile(r"'([^'\n\\]{1,200})'|\"([^\"\n\\]{1,200})\"|`([^`$\n\\]{1,200})`")
 
 
 def _sach(s):

@@ -165,10 +165,23 @@ def anh(id: str = Query(..., max_length=80), trang: str = Query(..., max_length=
     raise LoiApi(404, 'khong_co', f'Không thấy ảnh {t["loai"]} {t["stt"]}.')
 
 
+def lien_ket_qr(dv, sk, pin, don=False):
+    """→ (liên kết trang điện thoại kèm PIN, mã QR PNG base64, câu lỗi QR). IP theo /api/suc-khoe của máy chủ tiếp nhận (nó dò lại mỗi
+    lần). don=True: thêm ?don=1 — điện thoại vào thẳng màn CCCD + chữ ký của trang Nhập đơn (PR #158, như _url_don của trang Streamlit)."""
+    from may_chu import mang
+    ip = sk['url'].split('//')[1].split(':')[0] if sk.get('url') else mang.ip_lan()
+    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, pin)
+    if don:
+        url += '&don=1' if '?' in url else '?don=1'
+    try:
+        return url, 'data:image/png;base64,' + base64.b64encode(mang.qr_png(url)).decode(), ''
+    except LOI_DOC as e:
+        return url, '', thong_bao.cau_loi(e)
+
+
 @router.get('/ket-noi')
 def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Bảng mã QR (chỉ khi đang nhận): QR (PNG base64) của liên kết kèm PIN, liên kết, PIN dùng chung, điện thoại còn hạn."""
-    from may_chu import mang
     trang, sk = dv.tiep_nhan.suc_khoe()
     if trang == 'khac':
         raise dv.tiep_nhan.khac_goc()
@@ -177,13 +190,7 @@ def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
     if not phien.get('mo'):
         raise LoiApi(409, 'chua_mo', 'Chưa mở nhận hồ sơ — bấm Mở nhận hồ sơ.')
-    ip = sk['url'].split('//')[1].split(':')[0] if sk.get('url') else mang.ip_lan()
-    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, phien.get('pin'))
-    try:
-        qr = 'data:image/png;base64,' + base64.b64encode(mang.qr_png(url)).decode()
-        loi_qr = ''
-    except LOI_DOC as e:
-        qr, loi_qr = '', thong_bao.cau_loi(e)
+    url, qr, loi_qr = lien_ket_qr(dv, sk, phien.get('pin'))
     try:
         tb = [t for t in dv.tiep_nhan.quan_tri('/quan-tri/thiet-bi').get('thiet_bi', []) if t.get('con_han')]
     except LoiApi:
