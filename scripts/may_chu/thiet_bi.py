@@ -5,9 +5,11 @@ máy chủ sinh MỘT PIN phiên config.MAY_CHU_PIN_SO (4) chữ số dùng chun
 lại máy chủ); Đóng = thu hồi mọi thiết bị, PIN hết tác dụng. PIN một lần (tao_pin, sống config.MAY_CHU_PIN_PHUT phút, chỉ trong bộ nhớ)
 vẫn còn cho trường hợp ghép một máy riêng. Điện thoại gửi PIN + tên thiết bị → nhận cookie gtdd_tb = "<id>.<token>"; sổ chỉ giữ
 sha256(token). Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429).
-Sai tổng cộng SAI_TONG_DOI_PIN lần (mọi IP cộng lại, kể từ lần đặt PIN gần nhất) → máy chủ tự đổi PIN phiên và bỏ mọi PIN một lần
-(11/11/2026: PIN 4 số chỉ 10 000 khả năng, người trong mạng đổi được nhiều IP thì chặn theo IP không đủ); điện thoại đã ghép giữ nguyên,
-máy mới quét QR mới trên trang Tiếp nhận hồ sơ."""
+Sai tổng cộng SAI_TONG_KHOA_GHEP lần (mọi IP cộng lại, kể từ lần mở phiên) → máy chủ NGỪNG nhận ghép máy mới: phiên chuyển sang đóng
+(khoa_vi_sai_pin), PIN phiên và mọi PIN một lần hết tác dụng, tới khi người trên máy bấm Mở nhận hồ sơ lại (PIN mới). Điện thoại đã ghép
+KHÔNG bị thu hồi, vẫn gửi hồ sơ. (11/11/2026: PIN 4 số chỉ 10 000 khả năng; chặn theo IP không đủ khi người trong mạng đổi được nhiều IP,
+còn tự đổi PIN rồi nhận đoán tiếp — bản PR #160 — gần như không giảm số lần đoán cần; khóa hẳn thì mỗi lần mở lại chỉ cho tối đa
+30 lần đoán ≈ 0,3 %.)"""
 
 import hashlib
 import json
@@ -22,7 +24,7 @@ import config
 
 SO_LAN_SAI_TOI_DA = 12
 PHUT_KHOA = 10
-SAI_TONG_DOI_PIN = 30       # sai PIN tổng cộng (mọi IP) → tự đổi PIN phiên, bỏ PIN một lần
+SAI_TONG_KHOA_GHEP = 30     # sai PIN tổng cộng (mọi IP) → ngừng nhận ghép máy mới tới khi bấm Mở nhận hồ sơ lại
 
 
 def _gio(luc=None):
@@ -46,7 +48,7 @@ class SoThietBi:
         self._khoa = threading.RLock()
         self._pin = {}            # pin → hết hạn (datetime)
         self._sai = {}            # ip → [thời điểm sai]
-        self._sai_tong = 0        # số lần sai PIN mọi IP kể từ lần đặt PIN phiên gần nhất
+        self._sai_tong = 0        # số lần sai PIN mọi IP kể từ lần mở phiên
         self._so = None
 
     # ---------------------------------------------------------------- file
@@ -91,20 +93,15 @@ class SoThietBi:
         return len(ds) >= SO_LAN_SAI_TOI_DA
 
     def _ghi_sai_tong(self, so, luc):
-        """Một lần sai PIN (trong self._khoa): đủ SAI_TONG_DOI_PIN lần mọi IP cộng lại → đổi PIN phiên (khi đang mở) + bỏ mọi PIN một lần,
-        đếm lại từ 0. Thiết bị đã ghép không bị thu hồi."""
+        """Một lần sai PIN (trong self._khoa): đủ SAI_TONG_KHOA_GHEP lần mọi IP cộng lại → ngừng nhận ghép: phiên đóng (khoa_vi_sai_pin,
+        không thu hồi thiết bị đã ghép), bỏ mọi PIN một lần, đếm lại từ 0. Mở lại bằng mo_phien (PIN mới)."""
         self._sai_tong += 1
-        if self._sai_tong < SAI_TONG_DOI_PIN:
+        if self._sai_tong < SAI_TONG_KHOA_GHEP:
             return
         self._sai_tong = 0
         self._pin = {}
-        if so['phien'].get('mo'):
-            cu = so['phien'].get('pin')
-            moi = _pin_moi()
-            while moi == cu:
-                moi = _pin_moi()
-            so['phien']['pin'] = moi
-            so['phien']['doi_pin_luc'] = _gio(luc)
+        if so['phien'].get('mo') or not so['phien'].get('khoa_vi_sai_pin'):
+            so['phien'] = {'mo': False, 'khoa_vi_sai_pin': True, 'khoa_luc': _gio(luc)}
             self._ghi()
 
     # ---------------------------------------------------------------- phiên nhận hồ sơ (PIN dùng chung)

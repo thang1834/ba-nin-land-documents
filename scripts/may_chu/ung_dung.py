@@ -192,7 +192,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
                 'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong,
-                'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
+                'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc', 'khoa_vi_sai_pin')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 
     # ---------------------------------------------------------------- ghép nối
     @app.post('/api/ghep-noi')
@@ -204,7 +204,10 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         kq = ch.so.ghep_noi(str(body.get('pin', '')), body.get('ten', ''), ip)
         if not kq:
             ngu_mot_chut()
-            raise HTTPException(401, 'PIN sai hoặc đã hết hạn — xem PIN đang hiện trên trang Tiếp nhận hồ sơ của máy chủ' if ch.so.phien().get('mo')
+            p = ch.so.phien()
+            raise HTTPException(401, 'PIN sai hoặc đã hết hạn — xem PIN đang hiện trên trang Tiếp nhận hồ sơ của máy chủ' if p.get('mo')
+                                else 'Máy chủ tạm ngừng nhận ghép vì có nhiều lần nhập sai PIN — người trên máy bấm Mở nhận hồ sơ để tạo '
+                                     'PIN mới rồi quét QR mới' if p.get('khoa_vi_sai_pin')
                                 else 'Máy chủ chưa mở nhận hồ sơ — người trên máy bấm Mở nhận hồ sơ ở trang Tiếp nhận hồ sơ rồi quét QR mới')
         tb, token = kq
         resp = JSONResponse({'thiet_bi': tb})
