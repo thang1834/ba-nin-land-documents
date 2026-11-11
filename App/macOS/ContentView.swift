@@ -81,6 +81,24 @@ struct ContentView: View {
     }
 
     var body: some View {
+        Group {
+            if model.mode == .map {
+                MapWorkspace()
+            } else {
+                scanWorkspace
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) { MainActions() }
+        }
+        .modifier(MainWindowChrome(dropTargeted: $dropTargeted, generalAlert: generalAlert, exportAlertPresenter: exportAlertPresenter))
+        .onChange(of: storedSerial, initial: true) { _, stored in syncSerial(stored) }
+        // App nhớ khu đang làm cho lần mở sau. Ghi ở cửa sổ chính chứ không ở model: xem chú thích của `AppModel.mode`.
+        .onChange(of: model.mode) { _, mode in UserDefaults.standard.set(mode.rawValue, forKey: "workMode") }
+    }
+
+    /// Hai khu có lô (Quét hồ sơ, Đăng ký đất đai): thanh bên theo ngày, danh sách hồ sơ, chi tiết hồ sơ.
+    @ViewBuilder private var scanWorkspace: some View {
         let groups = model.dayGroups
         let day = groups.first { $0.sources.contains { $0.id == model.selection } }
         NavigationSplitView {
@@ -130,9 +148,26 @@ struct ContentView: View {
             }
             .labelStyle(.titleAndIcon)
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) { MainActions() }
-        }
+    }
+}
+
+/// Phần chung của cửa sổ chính ở mọi khu: lời nhắn, thả file, các hộp thoại, tiến độ xuất/nhập/tải lên.
+private struct MainWindowChrome: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updater: UpdateManager
+    @EnvironmentObject private var drive: DriveManager
+    @Binding var dropTargeted: Bool
+    let generalAlert: Binding<AppAlert?>
+    let exportAlertPresenter: AnyView
+
+    init(dropTargeted: Binding<Bool>, generalAlert: Binding<AppAlert?>, exportAlertPresenter: some View) {
+        _dropTargeted = dropTargeted
+        self.generalAlert = generalAlert
+        self.exportAlertPresenter = AnyView(exportAlertPresenter)
+    }
+
+    func body(content: Content) -> some View {
+        content
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
                 // Dấu tích chỉ cho việc đã xong; lời nhắn về việc đang làm hay chưa làm được mang chữ i.
@@ -176,9 +211,6 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
-        .onChange(of: storedSerial, initial: true) { _, stored in syncSerial(stored) }
-        // App nhớ khu đang làm cho lần mở sau. Ghi ở cửa sổ chính chứ không ở model: xem chú thích của `AppModel.mode`.
-        .onChange(of: model.mode) { _, mode in UserDefaults.standard.set(mode.rawValue, forKey: "workMode") }
         .alert(item: generalAlert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("Đóng")))
         }
@@ -308,11 +340,24 @@ struct MainActions: View {
     /// Công tắc khu làm việc, ở chỗ nút Đơn đăng ký của bản trước: hai biểu tượng liền nhau, khu đang làm được tô.
     private var modeSwitch: some View {
         ModeSwitch(mode: Binding(get: { model.mode }, set: { model.setMode($0) }))
-            .help("Khu làm việc: \(WorkMode.scan.title) (\(WorkMode.scan.shortcutHint)) · \(WorkMode.landForm.title) (\(WorkMode.landForm.shortcutHint))")
+            .help("Khu làm việc: " + WorkMode.allCases.map { "\($0.title) (\($0.shortcutHint))" }.joined(separator: " · "))
     }
 
     var body: some View {
         let land = model.mode == .landForm
+        if model.mode == .map {
+            Group {
+                MapActions()
+                modeSwitch
+                action("Cập nhật", "arrow.down.circle") { updater.check() }
+            }
+            .labelStyle(.iconOnly)
+        } else {
+            scanActions(land: land)
+        }
+    }
+
+    private func scanActions(land: Bool) -> some View {
         Group {
             action("Lô mới", "plus") { model.newBatch() }
             if !land {

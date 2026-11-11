@@ -122,19 +122,40 @@ struct ExportPrompt: Identifiable {
     let action: () -> Void
 }
 
-/// Hai khu làm việc tách hẳn nhau trong cùng một giao diện: quét hồ sơ GCN như trước nay, và Đăng ký đất đai (đơn của
-/// người chưa có GCN). Mỗi khu có lô theo ngày riêng (`Batch.kind`), danh sách riêng, xuất riêng.
+/// Các khu làm việc trong cùng một cửa sổ: quét hồ sơ GCN như trước nay, Đăng ký đất đai (đơn của người chưa có GCN),
+/// và Bản đồ (xem, tra cứu bản đồ địa chính MicroStation). Hai khu đầu có lô theo ngày riêng (`Batch.kind`), danh sách
+/// riêng, xuất riêng; khu Bản đồ không có lô, chỉ đọc thư mục bản đồ (`MapModel`).
 enum WorkMode: String, CaseIterable, Identifiable {
     case scan
     case landForm
+    case map
 
     var id: String { rawValue }
-    var title: String { self == .scan ? "Quét hồ sơ" : "Đăng ký đất đai" }
-    var symbol: String { self == .scan ? "doc.viewfinder" : "doc.text" }
+    var title: String {
+        switch self {
+        case .scan: return "Quét hồ sơ"
+        case .landForm: return "Đăng ký đất đai"
+        case .map: return "Bản đồ"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .scan: return "doc.viewfinder"
+        case .landForm: return "doc.text"
+        case .map: return "map"
+        }
+    }
     /// Phím tắt của lệnh sang khu này (menu Tệp), ghi trong tooltip của công tắc khu.
-    var shortcutHint: String { self == .scan ? "⇧⌘H" : "⇧⌘D" }
-    /// Loại lô của khu này trong kho.
-    var batchKind: BatchKind? { self == .scan ? nil : .landForm }
+    var shortcutHint: String {
+        switch self {
+        case .scan: return "⇧⌘H"
+        case .landForm: return "⇧⌘D"
+        case .map: return "⇧⌘K"
+        }
+    }
+    /// Loại lô của khu này trong kho. Khu Bản đồ không có lô của riêng nó: việc nền cần một lô (ngày mới, bản quét về)
+    /// đi theo khu quét.
+    var batchKind: BatchKind? { self == .landForm ? .landForm : nil }
 }
 
 @MainActor
@@ -527,14 +548,15 @@ final class AppModel: ObservableObject {
         if defaultBatch(for: now) == nil { await createToday(on: now, select: false) }
         guard let today = defaultBatch(for: now) else { return }
         guard let left = dayLeftBehind else {
-            if selection == nil, !isBusy { selection = .batch(today.id) }
+            if selection == nil, !isBusy, mode != .map { selection = .batch(today.id) }
             return
         }
         guard selection == .batch(left), let leftBatch = batches.first(where: { $0.id == left }) else {
             dayLeftBehind = nil
             return
         }
-        guard !isBusy else { return }
+        // Đang xem bản đồ: chọn lô hôm nay sẽ kéo cửa sổ về khu quét. Để lần xét sau, khi đã về khu quét.
+        guard !isBusy, mode != .map else { return }
         let away = now.timeIntervalSince(lastInteraction) >= Self.awayBeforeDaySwitch
         guard manual || away || leftBatch.cases.isEmpty else { return }
         dayLeftBehind = nil
@@ -587,7 +609,11 @@ final class AppModel: ObservableObject {
     /// app đang bận: bản quét đang về, đợt chụp, xuất hay tải lên đều theo mã lô nên vẫn về đúng lô của chúng.
     func setMode(_ wanted: WorkMode) {
         guard wanted != mode else { return }
+        let previous = mode
         mode = wanted
+        // Khu Bản đồ không có lô: giữ nguyên lô đang chọn, về lại khu cũ thì thấy đúng chỗ đang làm.
+        if wanted == .map { return }
+        if previous == .map, let batch = currentBatch, batch.kind == wanted.batchKind { return }
         searchText = ""
         multipleRows = []
         if let today = defaultBatch(for: Date()) {

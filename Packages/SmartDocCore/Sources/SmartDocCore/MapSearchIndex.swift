@@ -1,0 +1,577 @@
+import Foundation
+
+/// Mọi thứ để tra cứu bản đồ của một thư mục gốc: danh mục file, các tờ đã dựng thửa, tờ đọc lỗi, sổ cấp giấy.
+///
+/// Tra theo tờ/thửa ("100/25", "100 25", "tờ 100 thửa 25", "t100 t25", "tờ 100", "thửa 25", "25"), theo seri GCN
+/// ("DA 335796", "da335796") và theo tên chủ (có dấu hay không, một phần tên, "van tuan"). Dòng sổ và thửa trên bản đồ
+/// cùng xã + tờ + thửa gộp thành một kết quả.
+///
+/// Bảng tra (thửa theo tờ, tên đã bỏ dấu) dựng một lần ở lần tìm đầu rồi dùng lại; `MapIndexer` dựng sẵn trước khi trả.
+public struct MapSearchIndex: Sendable, Codable {
+    public var files: [MapSheetFile] { didSet { box = LookupBox() } }
+    /// Theo `MapSheetFile.id`.
+    public var sheets: [String: CadastralSheetIndex] { didSet { box = LookupBox() } }
+    /// Tờ đọc lỗi: id → lý do. Sổ Excel đọc lỗi cũng ghi ở đây, khoá là tên file Excel ("Cẩm Lý.xlsx"); không mở được
+    /// thư mục gốc thì khoá là "".
+    public var failures: [String: String]
+    public var registers: [ParcelRegisterEntry] { didSet { box = LookupBox() } }
+
+    private var box = LookupBox()
+
+    private enum CodingKeys: String, CodingKey {
+        case files, sheets, failures, registers
+    }
+
+    public init(files: [MapSheetFile] = [], sheets: [String: CadastralSheetIndex] = [:], failures: [String: String] = [:],
+                registers: [ParcelRegisterEntry] = []) {
+        self.files = files
+        self.sheets = sheets
+        self.failures = failures
+        self.registers = registers
+    }
+
+    /// Thửa trên bản đồ: tờ chính (file nằm thẳng trong thư mục xã) trước, rồi file sửa sau cùng. Tờ chính không có thửa
+    /// này thì lấy ở file khác cùng số tờ.
+    public func parcel(commune: String, sheet: Int, number: Int) -> (MapSheetFile, CadastralParcel)? {
+        let lookup = self.lookup
+        guard let group = lookup.groupIndex[Lookup.GroupKey(commune: MapText.communeKey(commune), sheet: sheet)],
+              let ref = lookup.find(number, in: group) else { return nil }
+        return place(ref)
+    }
+
+    /// Kết quả theo thứ tự: khớp tờ/thửa chính xác, rồi seri, rồi tên (khớp đầu tên trước). Có `commune` thì số trần
+    /// ("25") là thửa 25 ở mọi tờ của xã đó và tờ/thửa chỉ tìm trong xã đó; seri và tên vẫn tìm mọi xã, xã đang chọn trước.
+    public func search(_ query: String, commune: String? = nil, limit: Int = 200) -> [MapSearchHit] {
+        guard limit > 0 else { return [] }
+        let lookup = self.lookup
+        let selected = commune.map(MapText.communeKey).flatMap { $0.isEmpty ? nil : $0 }
+        var found = Candidates(lookup: lookup, selected: selected.map { lookup.communeOrder[$0] ?? -1 })
+        let communes = selected.map { [$0] } ?? lookup.communes
+
+        switch MapQuery(query) {
+        case .empty:
+            return []
+        case .place(let sheet?, nil):
+            sheetFiles(sheet, communes: communes, into: &found)
+        case .place(let sheet, let parcel?):
+            places(sheet: sheet, parcel: parcel, communes: communes, rank: 0, into: &found)
+        case .place(nil, nil):
+            return []
+        case .bare(let number, let digits):
+            // Tờ cùng số đứng trên cùng, rồi thửa cùng số ở mọi tờ của xã đang chọn.
+            sheetFiles(number, communes: communes, into: &found)
+            if selected != nil { places(sheet: nil, parcel: number, communes: communes, rank: 1, into: &found) }
+            if digits.count >= 6 {
+                for (i, key) in lookup.registerSerials.enumerated() where key?.digits == digits {
+                    registerRows(i, tier: 1, rank: 0, into: &found)
+                }
+            }
+        case .serial(let compact):
+            for (i, key) in lookup.registerSerials.enumerated() where key?.compact == compact {
+                registerRows(i, tier: 1, rank: 0, into: &found)
+            }
+        case .name(let terms):
+            let joined = Array(terms.joined())
+            for entry in lookup.names.indices {
+                guard let rank = lookup.names.rank(entry, terms: terms, joined: joined) else { continue }
+                switch lookup.nameOwners[entry] {
+                case .register(let i):
+                    registerRows(i, tier: 2, rank: rank, into: &found)
+                case .parcel(let group, let at):
+                    mapParcel(lookup.groups[group].refs[at], group: group, tier: 2, rank: rank, into: &found)
+                }
+            }
+        }
+
+        // Dựng kết quả chỉ cho những mục được giữ: tìm một chữ phổ biến có thể khớp hàng trăm nghìn tên.
+        found.items.sort { $0.key < $1.key }
+        var seen: Set<Source> = []
+        var hits: [MapSearchHit] = []
+        for item in found.items where seen.insert(item.source).inserted {
+            hits.append(hit(item))
+            if hits.count == limit { break }
+        }
+        return hits
+    }
+
+    /// Dựng sẵn bảng tra để lần tìm đầu không phải chờ.
+    func prepareSearch() {
+        _ = lookup
+    }
+
+    // MARK: - Tìm theo tờ, thửa, seri, tên
+
+    /// Một kết quả trước khi dựng chữ: cái gì (để bỏ trùng) và xếp ở đâu.
+    private enum Source: Hashable {
+        /// Cả tờ: chỉ số file.
+        case sheet(Int)
+        /// Thửa trên bản đồ không có dòng sổ: file, thửa.
+        case parcel(Int32, Int32)
+        /// Một thửa của dòng sổ (nil khi dòng không ghi thửa), kèm thửa trên bản đồ nếu thấy.
+        case register(Int, Int?)
+    }
+
+    private struct Candidate {
+        var key: SortKey
+        var source: Source
+        var ref: Lookup.Ref?
+    }
+
+    private struct Candidates {
+        let lookup: Lookup
+        /// Thứ tự của xã đang chọn; -1 khi xã chọn không có trong danh mục.
+        let selected: Int?
+        var items: [Candidate] = []
+
+        mutating func add(_ source: Source, ref: Lookup.Ref?, commune: Int, tier: Int, rank: Int, sheet: Int?, parcel: Int?,
+                          order: Int) {
+            let other = selected == nil || selected == commune ? 0 : 1
+            items.append(Candidate(key: SortKey(tier: tier, rank: rank, otherCommune: other, commune: commune,
+                                                sheet: sheet ?? Int.max, parcel: parcel ?? Int.max, order: order),
+                                   source: source, ref: ref))
+        }
+    }
+
+    private struct SortKey: Comparable {
+        var tier: Int
+        var rank: Int
+        var otherCommune: Int
+        var commune: Int
+        var sheet: Int
+        var parcel: Int
+        var order: Int
+
+        static func < (a: SortKey, b: SortKey) -> Bool {
+            if a.tier != b.tier { return a.tier < b.tier }
+            if a.rank != b.rank { return a.rank < b.rank }
+            if a.otherCommune != b.otherCommune { return a.otherCommune < b.otherCommune }
+            if a.commune != b.commune { return a.commune < b.commune }
+            if a.sheet != b.sheet { return a.sheet < b.sheet }
+            if a.parcel != b.parcel { return a.parcel < b.parcel }
+            return a.order < b.order
+        }
+    }
+
+    /// Thửa `parcel` của tờ `sheet` (nil là mọi tờ) trong các xã `communes`, kể cả dòng sổ chưa thấy trên bản đồ.
+    private func places(sheet: Int?, parcel: Int, communes: [String], rank: Int, into found: inout Candidates) {
+        let lookup = found.lookup
+        for commune in communes {
+            var groups = lookup.communeGroups[commune] ?? []
+            if let sheet { groups = groups.filter { lookup.groups[$0].key.sheet == sheet } }
+            var matched: Set<Int> = []
+            for group in groups {
+                guard let ref = lookup.find(parcel, in: group) else { continue }
+                matched.formUnion(mapParcel(ref, group: group, tier: 0, rank: rank, into: &found))
+            }
+            for (i, entry) in registers.enumerated() where !matched.contains(i) && lookup.registerCommunes[i] == commune
+                && entry.parcels.contains(parcel) && (sheet == nil || entry.sheet == sheet) {
+                found.add(.register(i, parcel), ref: nil, commune: lookup.registerCommuneIndex[i], tier: 0, rank: rank,
+                          sheet: entry.sheet, parcel: parcel, order: lookup.files.count + i)
+            }
+        }
+    }
+
+    /// Các file của tờ `sheet`: file ưu tiên trước.
+    private func sheetFiles(_ sheet: Int, communes: [String], into found: inout Candidates) {
+        let lookup = found.lookup
+        for commune in communes {
+            for (order, at) in (lookup.sheetFiles[Lookup.GroupKey(commune: commune, sheet: sheet)] ?? []).enumerated() {
+                found.add(.sheet(at), ref: nil, commune: lookup.communeOrder[commune] ?? Int.max, tier: 0, rank: 0, sheet: sheet,
+                          parcel: -1, order: order)
+            }
+        }
+    }
+
+    /// Một thửa trên bản đồ: gộp với từng dòng sổ của thửa đó, không có dòng nào thì đứng riêng. Trả các dòng sổ đã gộp.
+    @discardableResult
+    private func mapParcel(_ ref: Lookup.Ref, group: Int, tier: Int, rank: Int, into found: inout Candidates) -> [Int] {
+        let lookup = found.lookup
+        let key = lookup.groups[group].key
+        let number = Int(ref.number)
+        let rows = lookup.registersByParcel[Lookup.ParcelKey(commune: key.commune, sheet: key.sheet, number: number)] ?? []
+        for i in rows {
+            found.add(.register(i, number), ref: ref, commune: lookup.groups[group].commune, tier: tier, rank: rank,
+                      sheet: key.sheet, parcel: number, order: lookup.files.count + i)
+        }
+        if rows.isEmpty {
+            found.add(.parcel(ref.file, ref.parcel), ref: ref, commune: lookup.groups[group].commune, tier: tier, rank: rank,
+                      sheet: key.sheet, parcel: number, order: Int(ref.file))
+        }
+        return rows
+    }
+
+    /// Một dòng sổ: mỗi thửa của dòng một kết quả, ghép với thửa trên bản đồ nếu thấy.
+    private func registerRows(_ i: Int, tier: Int, rank: Int, into found: inout Candidates) {
+        let lookup = found.lookup
+        let entry = registers[i]
+        let commune = lookup.registerCommuneIndex[i]
+        let numbers: [Int?] = entry.parcels.isEmpty ? [nil] : entry.parcels
+        for number in numbers {
+            var ref: Lookup.Ref?
+            if let number, let sheet = entry.sheet,
+               let group = lookup.groupIndex[Lookup.GroupKey(commune: lookup.registerCommunes[i], sheet: sheet)] {
+                ref = lookup.find(number, in: group)
+            }
+            found.add(.register(i, number), ref: ref, commune: commune, tier: tier, rank: rank, sheet: entry.sheet,
+                      parcel: number, order: lookup.files.count + i)
+        }
+    }
+
+    private func hit(_ item: Candidate) -> MapSearchHit {
+        switch item.source {
+        case .sheet(let at):
+            let file = files[at]
+            let place = [file.commune, file.folder].filter { !$0.isEmpty }.joined(separator: " › ")
+            let subtitle = [place, file.title].filter { !$0.isEmpty }.joined(separator: " · ")
+            return MapSearchHit(id: "s:\(file.id)", file: file, parcel: nil, register: nil,
+                                title: file.sheet.map { "Tờ \($0)" } ?? file.title, subtitle: subtitle)
+        case .parcel(_, let at):
+            let (file, parcel) = place(item.ref!)
+            return makeHit(id: "p:\(file.id)#\(at)", file: file, parcel: parcel, register: nil, number: parcel.number)
+        case .register(let i, let number):
+            let entry = registers[i]
+            let placed = item.ref.map(place)
+            return makeHit(id: "r:\(entry.commune)/\(entry.hamlet)#\(entry.row):\(number ?? 0)", file: placed?.0,
+                           parcel: placed?.1, register: entry, number: number)
+        }
+    }
+
+    private func place(_ ref: Lookup.Ref) -> (MapSheetFile, CadastralParcel) {
+        let file = files[Int(ref.file)]
+        return (file, sheets[file.id]!.parcels[Int(ref.parcel)])
+    }
+
+    private func makeHit(id: String, file: MapSheetFile?, parcel: CadastralParcel?, register: ParcelRegisterEntry?,
+                         number: Int?) -> MapSearchHit {
+        let sheet = file?.sheet ?? register?.sheet
+        var title = [sheet.map { "Tờ \($0)" }, number.map { "Thửa \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        var owner = register.map(\.holder).flatMap { $0.isEmpty ? nil : $0 } ?? parcel?.owner
+        var extra: String?
+        if title.isEmpty {
+            // Dòng sổ không ghi tờ, thửa: tên hộ làm dòng chính, thôn ở dòng phụ.
+            title = owner ?? file?.title ?? ""
+            owner = nil
+            extra = register?.hamlet
+        }
+        var area: String?
+        if let value = parcel?.area {
+            area = "\(Self.format(area: value)) m²"
+        } else if let value = parcel?.ringArea {
+            area = "≈ \(Self.format(area: value)) m²"
+        }
+        let subtitle = [owner, area, parcel?.landUse, register?.serial, extra]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return MapSearchHit(id: id, file: file, parcel: parcel, register: register, title: title, subtitle: subtitle)
+    }
+
+    /// "245,6", "1.245,65", "300": tối đa hai chữ số thập phân, dấu phẩy thập phân, dấu chấm nhóm nghìn.
+    static func format(area: Double) -> String {
+        guard area.isFinite else { return "?" }
+        let cents = Int64((abs(area) * 100).rounded())
+        var whole = String(cents / 100)
+        var groups: [Substring] = []
+        while whole.count > 3 {
+            groups.insert(whole.suffix(3), at: 0)
+            whole.removeLast(3)
+        }
+        groups.insert(Substring(whole), at: 0)
+        var text = (area < 0 && cents > 0 ? "-" : "") + groups.joined(separator: ".")
+        var fraction = String(format: "%02d", cents % 100)
+        while fraction.hasSuffix("0") { fraction.removeLast() }
+        if !fraction.isEmpty { text += "," + fraction }
+        return text
+    }
+
+    // MARK: - Bảng tra
+
+    private var lookup: Lookup {
+        box.get { Lookup(self) }
+    }
+
+    final class LookupBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Lookup?
+
+        func get(_ build: () -> Lookup) -> Lookup {
+            lock.lock()
+            defer { lock.unlock() }
+            if let value { return value }
+            let built = build()
+            value = built
+            return built
+        }
+    }
+
+    struct Lookup: Sendable {
+        struct GroupKey: Hashable, Sendable {
+            var commune: String
+            var sheet: Int
+        }
+
+        struct ParcelKey: Hashable, Sendable {
+            var commune: String
+            var sheet: Int
+            var number: Int
+        }
+
+        /// Một thửa trên bản đồ: số thửa, file (chỉ số trong `files`), thửa (chỉ số trong tờ).
+        struct Ref: Sendable {
+            var number: Int32
+            var file: Int32
+            var parcel: Int32
+        }
+
+        /// Các thửa của một tờ (xã + số tờ), gộp mọi file cùng số tờ theo thứ tự ưu tiên: mỗi số thửa lấy ở file ưu tiên
+        /// nhất có nó. Sắp theo số thửa để tìm nhị phân.
+        struct Group: Sendable {
+            var key: GroupKey
+            /// Thứ tự của xã trong `communes`.
+            var commune: Int
+            var refs: [Ref]
+        }
+
+        struct SerialKey: Sendable {
+            /// Chữ hoa liền số, đã bỏ dấu: "DA335796".
+            var compact: String
+            var digits: String
+        }
+
+        enum NameOwner: Sendable {
+            case register(Int)
+            case parcel(group: Int, ref: Int)
+        }
+
+        let files: [MapSheetFile]
+        /// Xã theo thứ tự danh mục, rồi xã chỉ có trong sổ.
+        var communes: [String] = []
+        var communeOrder: [String: Int] = [:]
+        /// Mọi file có số tờ, kể cả tờ đọc lỗi, theo thứ tự ưu tiên.
+        var sheetFiles: [GroupKey: [Int]] = [:]
+        var groups: [Group] = []
+        var groupIndex: [GroupKey: Int] = [:]
+        /// Theo xã, sắp theo số tờ.
+        var communeGroups: [String: [Int]] = [:]
+        var registerCommunes: [String] = []
+        var registerCommuneIndex: [Int] = []
+        var registerSerials: [SerialKey?] = []
+        var registersByParcel: [ParcelKey: [Int]] = [:]
+        var names = MapNameTable()
+        var nameOwners: [NameOwner] = []
+
+        init(_ index: MapSearchIndex) {
+            files = index.files
+            func addCommune(_ key: String) {
+                if communeOrder[key] == nil {
+                    communeOrder[key] = communes.count
+                    communes.append(key)
+                }
+            }
+            for (i, file) in files.enumerated() {
+                let commune = MapText.communeKey(file.commune)
+                addCommune(commune)
+                if let sheet = file.sheet { sheetFiles[GroupKey(commune: commune, sheet: sheet), default: []].append(i) }
+            }
+            // Tờ chính trước, rồi file sửa sau cùng, rồi theo đường dẫn.
+            for (key, list) in sheetFiles {
+                sheetFiles[key] = list.sorted { a, b in
+                    let x = files[a], y = files[b]
+                    if x.folder.isEmpty != y.folder.isEmpty { return x.folder.isEmpty }
+                    if x.modified != y.modified { return x.modified > y.modified }
+                    return x.relativePath < y.relativePath
+                }
+            }
+            for key in sheetFiles.keys.sorted(by: { ($0.commune, $0.sheet) < ($1.commune, $1.sheet) }) {
+                var seen: Set<Int> = []
+                var refs: [Ref] = []
+                for at in sheetFiles[key]! {
+                    guard let sheet = index.sheets[files[at].id] else { continue }
+                    for (k, parcel) in sheet.parcels.enumerated() where seen.insert(parcel.number).inserted {
+                        refs.append(Ref(number: Int32(clamping: parcel.number), file: Int32(at), parcel: Int32(k)))
+                    }
+                }
+                guard !refs.isEmpty else { continue }
+                refs.sort { $0.number < $1.number }
+                groupIndex[key] = groups.count
+                communeGroups[key.commune, default: []].append(groups.count)
+                groups.append(Group(key: key, commune: communeOrder[key.commune]!, refs: refs))
+            }
+
+            for entry in index.registers {
+                let commune = MapText.communeKey(entry.commune)
+                addCommune(commune)
+                registerCommunes.append(commune)
+                registerCommuneIndex.append(communeOrder[commune]!)
+                registerSerials.append(entry.serial.flatMap(Self.serialKey))
+            }
+            for (i, entry) in index.registers.enumerated() {
+                if let sheet = entry.sheet {
+                    for number in entry.parcels {
+                        registersByParcel[ParcelKey(commune: registerCommunes[i], sheet: sheet, number: number), default: []].append(i)
+                    }
+                }
+                if names.append(entry.holder) { nameOwners.append(.register(i)) }
+            }
+            for (g, group) in groups.enumerated() {
+                for (k, ref) in group.refs.enumerated() {
+                    guard let owner = index.sheets[files[Int(ref.file)].id]?.parcels[Int(ref.parcel)].owner else { continue }
+                    if names.append(owner) { nameOwners.append(.parcel(group: g, ref: k)) }
+                }
+            }
+        }
+
+        func find(_ number: Int, in group: Int) -> Ref? {
+            let refs = groups[group].refs
+            var low = 0, high = refs.count
+            while low < high {
+                let mid = (low + high) / 2
+                if Int(refs[mid].number) < number { low = mid + 1 } else { high = mid }
+            }
+            return low < refs.count && Int(refs[low].number) == number ? refs[low] : nil
+        }
+
+        /// "DA 335796", "da-335796" → "DA335796"; nil khi không có chữ số.
+        static func serialKey(_ text: String) -> SerialKey? {
+            let folded = MapText.fold(text).uppercased()
+            let compact = String(String.UnicodeScalarView(folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+            let digits = String(compact.filter(\.isNumber))
+            return digits.isEmpty ? nil : SerialKey(compact: compact, digits: digits)
+        }
+    }
+}
+
+/// Câu tìm đã phân loại.
+enum MapQuery: Equatable {
+    case empty
+    /// Tờ và/hoặc thửa có từ khoá hay đủ hai số: "100/25", "tờ 100", "thửa 25".
+    case place(sheet: Int?, parcel: Int?)
+    /// Một số trần: "25".
+    case bare(Int, digits: String)
+    /// Seri: chữ hoa liền số, "DA335796".
+    case serial(String)
+    /// Các chữ của tên, đã bỏ dấu.
+    case name([[UInt8]])
+
+    private static let serialPattern = try! NSRegularExpression(pattern: #"^[a-z]{1,2}[\s.:-]*\d{6,8}$"#)
+
+    init(_ query: String) {
+        let folded = MapText.fold(query.precomposedStringWithCanonicalMapping).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !folded.isEmpty else { self = .empty; return }
+        if Self.serialPattern.firstMatch(in: folded, range: NSRange(folded.startIndex..., in: folded)) != nil {
+            self = .serial(String(folded.uppercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains).map(Character.init)))
+            return
+        }
+        if let place = Self.place(folded) {
+            self = place
+            return
+        }
+        let words = MapText.words(folded)
+        self = words.isEmpty ? .empty : .name(words)
+    }
+
+    private enum Role { case sheet, parcel, either }
+
+    /// Chỉ gồm số và các từ khoá tờ/thửa; một hoặc hai số.
+    private static func place(_ folded: String) -> MapQuery? {
+        var tokens: [String] = []
+        var current = ""
+        var currentIsDigit = false
+        for character in folded {
+            let isDigit = character.isASCII && character.isNumber
+            let isLetter = character.isLetter
+            if (isDigit || isLetter) && !current.isEmpty && isDigit == currentIsDigit {
+                current.append(character)
+                continue
+            }
+            if !current.isEmpty { tokens.append(current) }
+            current = isDigit || isLetter ? String(character) : ""
+            currentIsDigit = isDigit
+        }
+        if !current.isEmpty { tokens.append(current) }
+
+        var numbers: [(value: Int, digits: String, role: Role?)] = []
+        var pending: Role?
+        for token in tokens {
+            if let first = token.first, first.isASCII, first.isNumber {
+                guard token.count <= 9, let value = Int(token) else { return nil }
+                numbers.append((value, token, pending))
+                pending = nil
+                continue
+            }
+            switch token {
+            case "to", "tbd": pending = .sheet
+            case "thua", "th": pending = .parcel
+            case "t": pending = .either
+            case "so": continue
+            default: return nil
+            }
+        }
+        switch numbers.count {
+        case 1:
+            let only = numbers[0]
+            guard only.value > 0 else { return .empty }
+            switch only.role {
+            case .sheet?: return .place(sheet: only.value, parcel: nil)
+            case .parcel?: return .place(sheet: nil, parcel: only.value)
+            default: return .bare(only.value, digits: only.digits)
+            }
+        case 2:
+            let (a, b) = (numbers[0], numbers[1])
+            if a.role == .sheet && b.role == .sheet || a.role == .parcel && b.role == .parcel { return .empty }
+            if a.role == .parcel || b.role == .sheet { return .place(sheet: b.value, parcel: a.value) }
+            return .place(sheet: a.value, parcel: b.value)
+        default:
+            return nil
+        }
+    }
+}
+
+/// Tên người đã bỏ dấu, xếp liền trong một mảng byte để không tốn một mảng riêng cho mỗi tên (bản đồ có thể có hàng
+/// trăm nghìn thửa ghi tên chủ). Khớp như `PersonNameKey`: mỗi từ gõ vào phải bắt đầu đúng ở đầu một chữ của tên, có thể
+/// viết liền qua nhiều chữ.
+struct MapNameTable: Sendable {
+    private var bytes: [UInt8] = []
+    /// Đầu mỗi chữ, tính từ đầu tên.
+    private var starts: [Int32] = []
+    private var entries: [Entry] = []
+
+    private struct Entry: Sendable {
+        var byte: Int32
+        var count: Int32
+        var start: Int32
+        var words: Int32
+    }
+
+    var indices: Range<Int> { entries.indices }
+
+    /// false khi tên không có chữ nào.
+    mutating func append(_ name: String) -> Bool {
+        let words = MapText.words(MapText.fold(name))
+        guard !words.isEmpty else { return false }
+        let entry = Entry(byte: Int32(bytes.count), count: 0, start: Int32(starts.count), words: Int32(words.count))
+        var length = 0
+        for word in words {
+            starts.append(Int32(length))
+            bytes.append(contentsOf: word)
+            length += word.count
+        }
+        entries.append(Entry(byte: entry.byte, count: Int32(length), start: entry.start, words: entry.words))
+        return true
+    }
+
+    /// 0: tên bắt đầu bằng cụm đã gõ. 1: cụm đã gõ liền nhau từ đầu một chữ. 2: đủ các từ, mỗi từ ở đầu một chữ. nil:
+    /// không khớp.
+    func rank(_ index: Int, terms: [[UInt8]], joined: [UInt8]) -> Int? {
+        guard !terms.isEmpty else { return nil }
+        let entry = entries[index]
+        let base = Int(entry.byte), count = Int(entry.count)
+        let wordStarts = starts[Int(entry.start)..<Int(entry.start + entry.words)]
+        func occurs(_ term: [UInt8], at start: Int) -> Bool {
+            guard start + term.count <= count else { return false }
+            for k in 0..<term.count where bytes[base + start + k] != term[k] { return false }
+            return true
+        }
+        for term in terms where !wordStarts.contains(where: { occurs(term, at: Int($0)) }) { return nil }
+        if occurs(joined, at: 0) { return 0 }
+        return wordStarts.contains { occurs(joined, at: Int($0)) } ? 1 : 2
+    }
+}

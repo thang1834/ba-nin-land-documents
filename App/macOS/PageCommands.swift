@@ -121,7 +121,7 @@ struct NewCaseFileCommands: View {
     @ObservedObject private var model = AppModel.shared
 
     private var blocked: Bool {
-        model.currentBatch == nil || model.updateInProgress || model.isReceiving || model.desk != nil || model.awaitingScan
+        model.mode == .map || model.currentBatch == nil || model.updateInProgress || model.isReceiving || model.desk != nil || model.awaitingScan
     }
 
     var body: some View {
@@ -149,14 +149,17 @@ struct LotCommands: View {
     @ObservedObject private var model = AppModel.shared
 
     var body: some View {
+        // Khu Bản đồ không có lô: các lệnh lô và hồ sơ tắt ở đó.
         Button("Lô mới") { model.newBatch() }
             .keyboardShortcut("n")
+            .disabled(model.mode == .map)
         // Lô mở để kiểm tra thuộc khu quét: ở khu Đăng ký lệnh này ẩn, như nút Mở lô trên thanh công cụ.
         if model.mode == .scan {
             Button("Mở ZIP hoặc thư mục…") { model.showOpenPanel() }
                 .keyboardShortcut("o")
         }
         Button("Thêm file quét…") { model.showAddScanPanel() }
+            .disabled(model.mode == .map)
     }
 }
 
@@ -169,10 +172,14 @@ struct WorkModeCommands: View {
             .keyboardShortcut("h", modifiers: [.command, .shift])
         Toggle(WorkMode.landForm.title, isOn: Binding(get: { model.mode == .landForm }, set: { _ in model.setMode(.landForm) }))
             .keyboardShortcut("d", modifiers: [.command, .shift])
+        Toggle(WorkMode.map.title, isOn: Binding(get: { model.mode == .map }, set: { _ in model.setMode(.map) }))
+            .keyboardShortcut("k", modifiers: [.command, .shift])
         Divider()
         // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua
         // ngày, lệnh chỉ để không phải chờ. ⌘R đã là Xoay trang.
-        Button("Làm mới") { Task { await model.refreshDay(manual: true) } }
+        Button("Làm mới") {
+            if model.mode == .map { MapModel.shared.refreshIndex() } else { Task { await model.refreshDay(manual: true) } }
+        }
             .keyboardShortcut("r", modifiers: [.command, .option])
     }
 }
