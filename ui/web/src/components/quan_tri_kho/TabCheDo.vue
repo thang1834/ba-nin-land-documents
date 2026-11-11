@@ -17,7 +17,7 @@ const LENH = 'setx KHO_BACKEND drive   # chế độ kho: dữ liệu trên Goog
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 text-sm">
+  <div class="flex flex-col gap-3 text-sm">
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
     <p v-if="cau"><MarkdownNhe :cau="cau" /></p>
     <p class="text-xs text-[var(--gtdd-chu-phu)]">Bật / tắt chế độ kho cho tài khoản Windows này (cửa sổ lệnh mới mới thấy; mở lại

@@ -88,7 +88,7 @@ const cau = computed(() => props.cauDang.replace('{n}', String(soDang.value)))
         <UButton :label="nhanNut" color="primary" :disabled="!daChon.length || !!khoa || dang" :loading="dang" @click="gui(daChon)" />
       </div>
     </template>
-    <div v-if="dang" class="flex flex-col gap-1">
+    <div v-if="dang" class="flex min-w-48 flex-col gap-1">
       <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ cau }}</span>
       <UProgress :model-value="tien" size="sm" />
     </div>
