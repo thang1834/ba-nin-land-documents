@@ -37,12 +37,11 @@ card màn hình rồi tắt app, mở lại.
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
 Đầu thanh bên chọn **Địa bàn** và **Thôn / TDP** đang làm.
 
-- **Tiến độ** — tiến độ địa bàn và mọi địa bàn.
+- **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo hằng ngày theo thôn.
 - Luồng Excel đất đai:
   - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
   - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ.
-  - **Báo cáo ngày** — báo cáo hằng ngày theo thôn.
 - Luồng hồ sơ quét (OCR):
   - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
   - **Tiếp nhận hồ sơ** — điện thoại chụp hồ sơ gửi về máy này.

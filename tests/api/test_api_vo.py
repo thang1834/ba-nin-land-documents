@@ -33,9 +33,9 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     d = may.get('/api/he-thong/khoi-dong').json()
     import config
     assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
-    assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ', 'Báo cáo ngày',
+    assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ',
                                                     'Nhập đơn đăng ký', 'Tiếp nhận hồ sơ', 'Đổi tên theo mã GCN', 'Chạy bước OCR',
-                                                    'Rà soát OCR', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho
+                                                    'Rà soát OCR', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho; Báo cáo ngày là tab của Tiến độ
     assert [t['duong_dan'] for t in d['trang']][:3] == ['/tien_do', '/', '/so_theo_doi']
     hd = next(t for t in d['trang'] if t['ma'] == 'huong_dan')
     assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']
@@ -55,7 +55,7 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     from api import trang
     monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
     assert trang.ds_trang(False) == [{**trang.ds_trang(False)[0], 'ma': 'ra_soat_ocr', 'duong_dan': '/', 'mac_dinh': True}]
-    assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('bao_cao_ngay') and trang.module_duoc_gan('viec')
+    assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('tien_do_bao_cao_ngay') and trang.module_duoc_gan('viec')
     monkeypatch.setattr(config, 'CHI_RA_SOAT', False)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     assert 'quan_tri_kho' not in [t['ma'] for t in trang.ds_trang(True)]
@@ -255,7 +255,7 @@ def test_router_tu_phat_hien_va_khoi_tao(dia_ban_tam, web_gia, runner_tam, monke
     from fastapi import APIRouter
 
     import api.ung_dung as U
-    assert {'he_thong', 'ngu_canh', 'viec', 'kho', 'bao_cao_ngay'} <= set(U.module_router())
+    assert {'he_thong', 'ngu_canh', 'viec', 'kho', 'tien_do_bao_cao_ngay'} <= set(U.module_router())
     goi = []
     mod = types.ModuleType('api.routers.thu_khoi_tao')
     mod.router = APIRouter(prefix='/api/thu-khoi-tao')
