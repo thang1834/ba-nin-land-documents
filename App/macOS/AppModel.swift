@@ -239,6 +239,8 @@ final class AppModel: ObservableObject {
 
     let store: BatchStore
     let library: ImportLibrary
+    /// Tên người đọc được trên giấy tờ, để tìm hồ sơ theo tên.
+    let holderNames: HolderNameCatalog
     lazy var deskCamera = DeskCameraController()
     private let openedRoot: URL
     private let ocrQueue = OperationQueue()
@@ -314,6 +316,7 @@ final class AppModel: ObservableObject {
         openedRoot = root.appendingPathComponent("Opened")
         store = try! BatchStore(root: root.appendingPathComponent("Batches"))
         library = ImportLibrary(root: root.appendingPathComponent("Imported"))
+        holderNames = HolderNameCatalog(index: HolderNameIndex(url: root.appendingPathComponent("Names.json")), store: store, library: library)
         ocrQueue.maxConcurrentOperationCount = 2
         ocrQueue.qualityOfService = .userInitiated
         // Bản giải nén tạm của ZIP không giữ qua lần mở sau.
@@ -326,6 +329,7 @@ final class AppModel: ObservableObject {
         Task { await self.reload(selectCurrent: true) }
         Task { await self.reloadLibrary() }
         followInbox()
+        holderNames.follow(self)
     }
 
     // MARK: Lô
