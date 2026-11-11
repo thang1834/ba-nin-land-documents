@@ -359,3 +359,30 @@ def test_ma_nguon_khong_chua_ky_tu_la():
     b = f.read_bytes()
     assert '\ufffe'.encode() not in b and '\uffff'.encode() not in b
     assert rb'\ufffe\uffff' in b
+
+
+def test_loi_file_khi_tao_pdf_va_luu_khong_500(du_luu, may, monkeypatch, tmp_path):
+    """Sau soát #161: OSError của lõi (thư mục tạm Edge còn giữ, đổi tên bị từ chối, ổ đầy) và PDF pypdf không đọc được → 422 / 423 câu
+    tiếng Việt (như trang Streamlit bắt OSError), không 500 câu chung; không thư mục hồ sơ nào được tạo."""
+    a = _du_anh(du_luu, may)
+    ok = {**_don(), 'don_id': a, 'thon': 'Chợ Sa'}
+
+    def bi_giu(h, **k):
+        raise PermissionError(32, 'The process cannot access the file', str(tmp_path / 'gtdd_don_x' / 'don.pdf'))
+    monkeypatch.setattr(DD, 'pdf_tu_html', bi_giu)
+    for u, than in (('pdf', _don()), ('luu-ho-so', ok)):
+        r = may.post(f'{URL}/{u}', json=than)
+        assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and r.json()['loi'].startswith('Không tạo được PDF:'), u
+        assert '.py' not in r.json()['loi'] and 'Traceback' not in r.json()['loi']
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, **k: b'%PDF-1.4 hong')       # PDF cụt: pypdf không đọc được
+    r = may.post(f'{URL}/luu-ho-so', json=ok)
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_pdf'
+    from conftest import pdf_gia as tao
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, **k: tao(tmp_path / 'g.pdf', pages=2).read_bytes())
+
+    def day(*a, **k):
+        raise OSError(28, 'No space left on device')
+    monkeypatch.setattr(DD, 'luu_ho_so', day)
+    r = may.post(f'{URL}/luu-ho-so', json=ok)
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_ghi' and r.json()['loi'].startswith('Không lưu được hồ sơ:')
+    assert not (du_luu.INPUT_HO_SO / 'Chợ Sa').exists() or not any((du_luu.INPUT_HO_SO / 'Chợ Sa').iterdir())
