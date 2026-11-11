@@ -55,4 +55,4 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C3 Sổ theo dõi, Rà soát OCR | `claude/c3-so-theo-doi`, `claude/c3-ra-soat` | đã gộp (PR #141, #148) |
 | 2 | C4 Bản đồ | `claude/giao-dien-ban-do`, `…-ban-do-tu-luu` | đã gộp (PR #143, #146) |
 | 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
-| 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | — | sẵn sàng bắt đầu (đợt 2 xong: 11 trang, 1585 test Python, 65 test Vitest) |
+| 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | `claude/gd-d*` | đang làm: D1 nạp lại F5 (PR #152) + D2 khởi động 8501 (PR #153) đã gộp; PR #155 vào `main` (Streamlit từ chối chạy khi giao diện mới giữ `data/`) chờ người dùng; còn D3 gỡ Streamlit + đóng gói, đo hiệu năng, so kết quả, PR cuối |
