@@ -122,11 +122,28 @@ struct ExportPrompt: Identifiable {
     let action: () -> Void
 }
 
+/// Hai khu làm việc tách hẳn nhau trong cùng một giao diện: quét hồ sơ GCN như trước nay, và Đăng ký đất đai (đơn của
+/// người chưa có GCN). Mỗi khu có lô theo ngày riêng (`Batch.kind`), danh sách riêng, xuất riêng.
+enum WorkMode: String, CaseIterable, Identifiable {
+    case scan
+    case landForm
+
+    var id: String { rawValue }
+    var title: String { self == .scan ? "Quét hồ sơ" : "Đăng ký đất đai" }
+    /// Loại lô của khu này trong kho.
+    var batchKind: BatchKind? { self == .scan ? nil : .landForm }
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
+    /// Khu đang làm. `batches` vẫn chứa mọi lô của kho (thao tác nền theo mã lô chạy đúng dù đang ở khu nào); nơi nào
+    /// liệt kê lô cho người dùng thì lọc theo khu qua `modeBatches`.
+    @Published var mode: WorkMode = WorkMode(rawValue: UserDefaults.standard.string(forKey: "workMode") ?? "") ?? .scan
     @Published var batches: [Batch] = []
+    /// Các lô của khu đang làm.
+    var modeBatches: [Batch] { batches.filter { $0.kind == mode.batchKind } }
     @Published var damagedCount = 0
     @Published var lots: [OpenedLot] = []
     @Published var multipleRows: Set<DocumentRow> = []
@@ -395,7 +412,7 @@ final class AppModel: ObservableObject {
 
     private func createBatch(name: String) async {
         do {
-            let batch = try await store.createBatch(name: name)
+            let batch = try await store.createBatch(name: name, kind: mode.batchKind)
             batches.insert(batch, at: 0)
             searchText = ""
             selection = .batch(batch.id)
@@ -417,9 +434,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func replace(_ batch: Batch) {
+    /// Nhận bản mới của một lô sau khi kho đã ghi.
+    func replace(_ batch: Batch) {
         if let i = batches.firstIndex(where: { $0.id == batch.id }) { batches[i] = batch }
         previewVersion += 1
+    }
+
+    /// Đổi khu làm việc. KHUNG TỐI THIỂU: phần giao diện hoàn thiện (nhớ lựa chọn, chọn lô hôm nay của khu mới hoặc tạo
+    /// mới, khu đi theo lô đang chọn, lọc danh sách ngày theo khu).
+    func setMode(_ wanted: WorkMode) {
+        guard wanted != mode else { return }
+        mode = wanted
+        UserDefaults.standard.set(wanted.rawValue, forKey: "workMode")
     }
 
     func rename(batch: Batch, to name: String) {
@@ -520,7 +546,8 @@ final class AppModel: ObservableObject {
         var errorDescription: String? { "Không đọc được \(name). \(reason)" }
     }
 
-    private func ensureBatch() async -> Batch? {
+    /// Lô đang chọn, không thì lô của hôm nay (tạo mới khi chưa có). Mở cho phần Đăng ký đất đai gọi khi tạo đơn mới.
+    func ensureBatch() async -> Batch? {
         if let batch = currentBatch { return batch }
         let now = Date()
         if let today = defaultBatch(for: now) {

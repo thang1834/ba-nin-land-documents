@@ -43,7 +43,7 @@ public enum LandFormTemplate: String, Codable, CaseIterable, Sendable, Identifia
 // MARK: Dữ liệu của đơn
 
 /// Một thửa đất trên đơn. Mọi ô là chữ người dùng gõ, giữ nguyên để in đúng như đã gõ (diện tích "250,5").
-public struct LandParcel: Codable, Equatable, Sendable, Identifiable {
+public struct LandParcel: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var number: String
     public var sheet: String
@@ -86,7 +86,7 @@ public struct LandParcel: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// Các ô nhập của một Đơn đăng ký đất đai. Ô bỏ trống được in thành dòng chấm để người dân viết tay.
-public struct LandForm: Codable, Equatable, Sendable {
+public struct LandForm: Codable, Hashable, Sendable {
     public var template: LandFormTemplate
     public var fullName: String
     public var idNumber: String
@@ -274,7 +274,7 @@ public struct LandForm: Codable, Equatable, Sendable {
 // MARK: Địa bàn
 
 /// Địa bàn đang làm: cho chữ "Kính gửi", địa danh dòng ký, địa chỉ theo thôn và mã xã của mã hồ sơ.
-public struct LandLocality: Codable, Equatable, Sendable, Identifiable {
+public struct LandLocality: Codable, Hashable, Sendable, Identifiable {
     public enum Level: String, Codable, CaseIterable, Sendable {
         case commune = "Xã"
         case ward = "Phường"

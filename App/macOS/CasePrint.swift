@@ -214,18 +214,8 @@ extension AppModel {
 struct PrintCommands: View {
     @ObservedObject private var model = AppModel.shared
     @ObservedObject private var printer = PrintCenter.shared
-    @FocusedValue(\.landForm) private var landForm
 
     var body: some View {
-        if let landForm {
-            // Cửa sổ Đơn đăng ký ở trước: ⌘P in đơn đang xem, không in giấy tờ của cửa sổ chính.
-            LandFormPrintCommands(form: landForm)
-        } else {
-            casePrintCommands
-        }
-    }
-
-    @ViewBuilder private var casePrintCommands: some View {
         let items = model.printItems
         let scope = model.defaultPrintScope
         let blocked = printer.isBusy || model.updateInProgress
