@@ -94,8 +94,9 @@ def _phan_loai_xlsx(path):
 
 def _dia_ban_gia(cfg, root):
     dd = TD.duong_dan('t/p', root)
-    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn'], 'to_ban_do': {'An Đức': ['1', '3'], 'Chợ Sa': ['2']}},
-                                            ensure_ascii=False), encoding='utf-8')    # tờ của thôn (09/11/2026): tờ 4, 5, 6 chưa gán
+    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn'], 'to_ban_do': {'An Đức': ['1', '3'], 'Chợ Sa': ['2']},
+                                             'thon_cu': {'An Đức': {'Triệu': ['27', '26', '34'], 'Bưởi': []}}},
+                                            ensure_ascii=False), encoding='utf-8')    # tờ của thôn (09/11/2026): tờ 4, 5, 6 chưa gán; thôn cũ (11/11)
     for thon, so in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
         for i in range(so):
             (dd['INPUT_HO_SO'] / thon / f'HS{i}').mkdir(parents=True, exist_ok=True)
@@ -206,6 +207,8 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     assert (to['3']['con_quy_chu'], to['3']['con_ho_so'], to['4']['con_quy_chu'], to['5']['con_quy_chu'], to['6']['con_quy_chu'], to['6']['thon']) == \
         (8, 2, 8, 7, 4, '')
     assert to['1']['to3'] == {'Cũ A': ['11']} and TD.chuoi_to3(to['1']['to3']) == 'Cũ A: 11'      # tờ 3 cấp trước quy đổi (09/11/2026)
+    assert tt['thon_cu'] == {'An Đức': {'Triệu': ['27', '26', '34'], 'Bưởi': []}}                 # thôn cũ gộp vào thôn (11/11/2026)
+    assert TD.chuoi_thon_cu(tt['thon_cu']['An Đức']) == 'Triệu: 26-27, 34\nBưởi' and TD.chuoi_thon_cu({}) == ''
     assert tt['thon'][0]['to3'] == {'Cũ A': ['11', '13']} and tt['thon'][3]['to3'] == {'Cũ A': ['14', '15', '16']}
     assert TD.chuoi_to3({'': ['5', '6'], 'Đan Hội': ['18', '19', '22']}) == '5-6; Đan Hội: 18-19, 22' and TD.xa_cu(' xã  Đan Hội ') == 'Đan Hội'
     assert [(r['thon'], r['to'], r['so_thua'], r['con_quy_chu'], r['da_thu_gcn'], r['da_nop_don'], r['con_ho_so']) for r in tt['thon']] == \
