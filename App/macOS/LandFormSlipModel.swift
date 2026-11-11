@@ -315,8 +315,8 @@ final class LandFormSlipModel: ObservableObject {
 
     /// Đưa các dòng (đã sửa) vào bảng thửa của đơn, áp dòng mẫu. Họ tên trên phiếu điền vào ô Họ và tên khi ô đó còn trống.
     @discardableResult
-    func deliver(to draft: LandFormDraft, replacing: Bool, placeInAddress: Bool = true) -> Int {
-        let count = draft.insert(rows, replacing: replacing, placeInAddress: placeInAddress)
+    func deliver(to draft: LandFormDraft, replacing: Bool) -> Int {
+        let count = draft.insert(rows, replacing: replacing)
         if count > 0, !holderName.isEmpty, LandForm.tidy(draft.record.form.fullName).isEmpty {
             draft.record.form.fullName = holderName
         }

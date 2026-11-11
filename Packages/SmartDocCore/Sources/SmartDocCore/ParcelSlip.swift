@@ -1,25 +1,23 @@
 import Foundation
 
-/// Một dòng của phiếu kê thửa (viết tay hay gõ nhanh): đủ để điền một dòng của bảng thửa trên đơn.
+/// Một dòng của phiếu kê thửa (viết tay hay gõ nhanh): đủ để điền một dòng của bảng thửa trên đơn. Chỉ lấy tờ, thửa,
+/// diện tích: xứ đồng ghi trên phiếu không vào đơn, vì địa chỉ thửa đã là địa chỉ chung theo thôn.
 public struct ParcelSlipRow: Codable, Equatable, Sendable, Identifiable {
     public var id: UUID
     /// Số tờ bản đồ, số thửa, diện tích: chữ như trên phiếu ("773,4").
     public var sheet: String
     public var number: String
     public var area: String
-    /// Xứ đồng hay tên khu ruộng ghi trên phiếu; rỗng khi phiếu không có.
-    public var place: String
     public var note: String
     /// Dòng có chỗ đọc chưa chắc: giao diện tô lên để người dùng đối chiếu với ảnh.
     public var unsure: Bool
 
-    public init(id: UUID = UUID(), sheet: String = "", number: String = "", area: String = "", place: String = "",
-                note: String = "", unsure: Bool = false) {
+    public init(id: UUID = UUID(), sheet: String = "", number: String = "", area: String = "", note: String = "",
+                unsure: Bool = false) {
         self.id = id
         self.sheet = sheet
         self.number = number
         self.area = area
-        self.place = place
         self.note = note
         self.unsure = unsure
     }
@@ -42,12 +40,13 @@ public struct ParcelSlipReading: Equatable, Sendable {
 
 /// Gõ hoặc dán nhanh nhiều thửa: mỗi dòng một thửa.
 public enum ParcelQuickEntry {
-    /// Gõ nhanh: mỗi dòng một thửa "tờ thửa diện tích [xứ đồng]", ngăn bằng dấu cách, tab, dấu chấm phẩy hoặc dấu "|".
+    /// Gõ nhanh: mỗi dòng một thửa "tờ thửa diện tích", ngăn bằng dấu cách, tab, dấu chấm phẩy hoặc dấu "|".
     ///
     /// - Số thứ tự đầu dòng ("1.", "1)", "1,", hoặc cột số đứng trước tờ, thửa, diện tích) bị bỏ.
-    /// - Diện tích nhận "773,4", "773.4", "520"; dấu chấm thập phân đổi thành dấu phẩy. Xứ đồng gõ trước hay sau diện
-    ///   tích đều được.
-    /// - Dán từ Excel có dòng tiêu đề ("STT / Số tờ / Số thửa / …") thì cột xếp theo tiêu đề, dòng tiêu đề bị bỏ.
+    /// - Diện tích nhận "773,4", "773.4", "520"; dấu chấm thập phân đổi thành dấu phẩy. Chữ khác trong dòng (xứ đồng chép
+    ///   theo phiếu, gõ trước hay sau diện tích) bị bỏ qua.
+    /// - Dán từ Excel có dòng tiêu đề ("STT / Số tờ / Số thửa / …") thì cột xếp theo tiêu đề, dòng tiêu đề bị bỏ; cột xứ
+    ///   đồng, địa chỉ bị bỏ qua.
     /// - Dòng thiếu tờ, thửa hay diện tích vẫn ra một dòng, `unsure = true`, `note` nói thiếu gì.
     public static func parse(_ text: String) -> [ParcelSlipRow] {
         var rows: [ParcelSlipRow] = []
@@ -119,7 +118,7 @@ public enum ParcelQuickEntry {
     }
 
     private enum Column {
-        case index, sheet, number, area, place, note, other
+        case index, sheet, number, area, note, other
 
         init(heading: String) {
             let text = ParcelQuickEntry.folded(heading)
@@ -129,7 +128,8 @@ public enum ParcelQuickEntry {
             } else if text.contains("diện tích") || text.contains("m2") || text.contains("m²") || text == "dt" {
                 self = .area
             } else if ["xứ đồng", "địa danh", "địa chỉ", "cánh đồng", "khu vực", "vị trí"].contains(where: text.contains) {
-                self = .place
+                // Xứ đồng, địa chỉ không vào đơn; xét trước "thửa" vì "Địa chỉ thửa đất" không phải cột số thửa.
+                self = .other
             } else if text.contains("ghi chú") {
                 self = .note
             } else if text.contains("thửa") {
@@ -182,7 +182,7 @@ public enum ParcelQuickEntry {
 
     // MARK: Dựng dòng
 
-    private static func finished(sheet: String, number: String, area: String, place: String, note: String) -> ParcelSlipRow {
+    private static func finished(sheet: String, number: String, area: String, note: String) -> ParcelSlipRow {
         var missing: [String] = []
         if sheet.isEmpty { missing.append("số tờ") }
         if number.isEmpty { missing.append("số thửa") }
@@ -193,64 +193,47 @@ public enum ParcelQuickEntry {
             doubts.append("Số tờ hoặc số thửa không đúng dạng số")
         }
         let remark = ([note] + doubts).filter { !$0.isEmpty }.joined(separator: ". ")
-        return ParcelSlipRow(sheet: sheet, number: number, area: area, place: place, note: remark, unsure: !doubts.isEmpty)
+        return ParcelSlipRow(sheet: sheet, number: number, area: area, note: remark, unsure: !doubts.isEmpty)
     }
 
-    /// Dòng không có tiêu đề: tờ, thửa rồi tới diện tích và xứ đồng.
+    /// Dòng không có tiêu đề: tờ, thửa rồi tới diện tích; chữ khác (xứ đồng) bỏ qua.
     private static func row(_ fields: [String], numbered: Bool) -> ParcelSlipRow {
         var fields = numbered ? Array(fields.dropFirst()) : fields
         // Hai ô mà ô sau là số thập phân: người dùng bỏ số tờ, gõ "thửa diện tích".
         if fields.count == 2, isArea(fields[1]), !isIdentifier(fields[1]) { fields.insert("", at: 0) }
         if fields.count == 1 { fields.insert("", at: 0) }
         let sheet = fields.first ?? "", number = fields.count > 1 ? fields[1] : ""
-        var rest = Array(fields.dropFirst(2))
+        let rest = Array(fields.dropFirst(2))
         var found = ""
         if let first = rest.first, isArea(first) {
-            found = rest.removeFirst()
-        } else if let last = rest.lastIndex(where: isArea) {
-            found = rest.remove(at: last)
+            found = first
+        } else if let last = rest.last(where: isArea) {
+            found = last
         }
-        let place = LandForm.tidy(rest.filter { !$0.isEmpty }.joined(separator: " "))
-        return finished(sheet: LandForm.tidy(sheet), number: LandForm.tidy(number), area: area(found), place: place,
-                        note: "")
+        return finished(sheet: LandForm.tidy(sheet), number: LandForm.tidy(number), area: area(found), note: "")
     }
 
     /// Dòng của bảng có tiêu đề: mỗi ô vào đúng cột của nó. Dòng không có gì ở các cột đã biết thì bỏ (nil).
     private static func row(_ fields: [String], columns: [Column]) -> ParcelSlipRow? {
-        var sheet = "", number = "", found = "", places: [String] = [], notes: [String] = []
+        var sheet = "", number = "", found = "", notes: [String] = []
         for (column, field) in zip(columns, fields) where !field.isEmpty {
             switch column {
             case .sheet: sheet = field
             case .number: number = field
             case .area: found = field
-            case .place: places.append(field)
             case .note: notes.append(field)
             case .index, .other: break
             }
         }
-        guard !(sheet.isEmpty && number.isEmpty && found.isEmpty && places.isEmpty) else { return nil }
-        return finished(sheet: sheet, number: number, area: area(found), place: places.joined(separator: ", "),
-                        note: notes.joined(separator: ". "))
+        guard !(sheet.isEmpty && number.isEmpty && found.isEmpty) else { return nil }
+        return finished(sheet: sheet, number: number, area: area(found), note: notes.joined(separator: ". "))
     }
 }
 
 extension LandParcel {
     /// Một dòng phiếu thành một thửa của đơn; địa chỉ, loại đất, thời hạn, nguồn gốc lấy từ `defaults` (dòng mẫu).
     public init(row: ParcelSlipRow, defaults: LandParcel = LandParcel()) {
-        self.init(row: row, defaults: defaults, placePrefix: false)
-    }
-
-    /// Như trên, và khi `placePrefix` thì ghép xứ đồng của dòng vào đầu địa chỉ ("Xứ đồng Cửa Mẫu, Thôn Đồng Mẫu, …").
-    public init(row: ParcelSlipRow, defaults: LandParcel = LandParcel(), placePrefix: Bool) {
-        var address = defaults.address
-        let place = LandForm.tidy(row.place)
-        if placePrefix, !place.isEmpty {
-            // Phiếu ghi sẵn "Xứ đồng …" thì không thêm chữ đó lần nữa.
-            let named = place.lowercased().hasPrefix("xứ đồng") ? place : "Xứ đồng \(place)"
-            let rest = LandForm.tidy(defaults.address)
-            address = rest.isEmpty ? named : "\(named), \(rest)"
-        }
-        self.init(number: row.number, sheet: row.sheet, address: address, area: row.area,
+        self.init(number: row.number, sheet: row.sheet, address: defaults.address, area: row.area,
                   landUse: defaults.landUse, term: defaults.term, origin: defaults.origin)
     }
 }
