@@ -55,7 +55,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
   <div class="flex flex-col gap-3">
     <template v-if="caXa">
       <UAlert v-if="!xong.length" color="warning" variant="subtle"
-              description="Chưa thôn nào OCR xong — chọn một thôn ở ô &quot;Thôn / TDP&quot; của thanh bên và chạy Bước 4 trước." />
+              description="Chưa thôn nào OCR xong — chọn một thôn ở trang Địa bàn làm việc và chạy Bước 4 trước." />
       <OTruong v-else nhan="Thôn đưa vào báo cáo gom"
                goi-y="Mỗi thôn dùng bảng ra_soat.xlsx của phiên ocr_<thôn>; một thôn → báo cáo của thôn đó, nhiều thôn → một báo cáo gom ở bao_cao_ocr/ của xã">
         <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />

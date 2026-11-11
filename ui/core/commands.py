@@ -216,7 +216,7 @@ def _build_argv(stage, p):
         if luong == 'excel' and not p.get('moi'):
             warn.append('Chưa chọn File TDP mới — Bước 0 sẽ báo ✗ (luồng Excel bắt buộc có file này)')
         if luong == 'ocr' and not p.get('incoming') and not p.get('don_vi'):
-            warn.append('Chưa có đơn vị OCR — chọn thôn / TDP ở ô "Thôn / TDP" của thanh bên; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
+            warn.append('Chưa có đơn vị OCR — chọn thôn / TDP ở trang Địa bàn làm việc; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
                         'hồ sơ để kiểm)')
     elif stage == 1:
         if not p.get('moi'):
@@ -263,7 +263,7 @@ def _build_argv(stage, p):
             return script, args, warn
         don_vi = p.get('don_vi')                  # OCR mới theo đơn vị: phiên ocr_<đơn vị> và nguồn dau_vao/ho_so_quet/<đơn vị>/ do script suy
         if not don_vi:
-            raise ValueError('Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô "Thôn / TDP" của thanh bên')
+            raise ValueError('Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở trang Địa bàn làm việc')
         if cfg.loi_don_vi(don_vi):
             raise ValueError(cfg.loi_don_vi(don_vi))
         _opt(args, '--don-vi', don_vi)
@@ -272,7 +272,7 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
             if not cfg.doc_ma_xa():
-                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm bánh răng ⚙ ở dòng "Mã xã" dưới ô Phường / xã của thanh bên → ✎ Mã xã')
+                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm bánh răng ⚙ ở dòng "Mã xã" dưới ô Phường / xã của trang Địa bàn làm việc → bánh răng → Mã xã')
             args += ['--loai', 'ddk']
         engine = p.get('engine') or 'llm'
         if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):

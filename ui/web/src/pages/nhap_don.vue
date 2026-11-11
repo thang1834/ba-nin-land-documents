@@ -545,7 +545,7 @@ const luu = useHanhDong(async () => {
             </div>
           </template>
           <p v-if="!phanLoai.co_buoc1" class="text-sm text-[var(--gtdd-chu-phu)]">{{ phanLoai.loi || CAU_CHUA_BUOC1 }}</p>
-          <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">Địa bàn chưa có danh sách thôn — khai ở thanh bên (ô Thôn / TDP → ✎ Danh sách) để chọn địa chỉ theo thôn.</p>
+          <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">Địa bàn chưa có danh sách thôn — khai ở trang Địa bàn làm việc (Sửa danh sách thôn) để chọn địa chỉ theo thôn.</p>
 
           <p class="mt-2 font-semibold">3. Giấy tờ nộp kèm</p>
           <!-- Một dòng: nhãn (1) (2) (3) đứng trước ô (PR #158); khung hẹp thì mỗi ô một dòng -->

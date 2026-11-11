@@ -27,8 +27,8 @@ NHO_TINH_GIAY = 600                     # bảng tính thử nhớ 10 phút và 
 COT = {'don': 'Đơn ĐKĐĐ', 'thu_thap': 'Đã thu thập', 'can_quy_chu': 'Cần quy chủ', 'da_quy_chu': 'Đã quy chủ'}
 CAU_KHO = ('Trang Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
            'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
-CAU_CHUA_CO_THON = ('Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở thanh bên '
-                    '(✎ Danh sách) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
+CAU_CHUA_CO_THON = ('Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm '
+                    'việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
 
 
 def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):

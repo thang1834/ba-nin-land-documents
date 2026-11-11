@@ -343,8 +343,8 @@ def test_kiem_luu(du_luu, may):
     (du_luu.DIA_BAN_DIR / 'dia_ban.json').write_text('{}', encoding='utf-8')
     (du_luu.DIA_BAN_DIR / 'thon.json').unlink()
     d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(), 'don_id': a}).json()
-    assert d['ma'] == '' and d['thieu'] == ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã',
-                                            'Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
+    assert d['ma'] == '' and d['thieu'] == ['Địa bàn chưa khai mã xã — trang Địa bàn làm việc → bánh răng → Mã xã',
+                                            'Địa bàn chưa có danh sách thôn — trang Địa bàn làm việc → Sửa danh sách thôn']
 
 
 def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
