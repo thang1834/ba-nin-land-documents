@@ -33,7 +33,7 @@ from urllib.parse import quote
 import config
 from core import don_dang_ky as DD
 from core import ra_soat, thong_bao
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -89,6 +89,7 @@ class Don(BaseModel):
 
 class Luu(Don):
     thon: str = Field('', max_length=120)
+    bo_sung: bool = False                        # bổ sung CCCD vào hồ sơ đã lưu thiếu GT (11/11/2026) — không ghi lại đơn
 
 
 class PhienDon(BaseModel):
@@ -280,6 +281,57 @@ def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), d
     return trang_thai_don(kd, ph)
 
 
+LOAI_ANH_TEP = ('truoc', 'sau')
+
+
+@router.post('/dien-thoai/anh', dependencies=[Depends(_chi_che_do_may)])
+def nap_anh_tep(don_id: str = Form(..., max_length=40), loai: str = Form(..., max_length=10), tep: UploadFile = File(...),
+                nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Ảnh CCCD chọn từ máy (11/11/2026, người dùng: không dùng điện thoại vẫn cần GT) → vào phiên đơn y như điện thoại gửi
+    (may_chu/don.KhoDon.luu_anh: xoay EXIF, cắt thẻ + nắn phẳng, đọc mã QR / chữ in → họ tên, số, ngày sinh…). Nhận JPEG / PNG, hoặc PDF
+    (lấy trang đầu — file quét một mặt mỗi file). loai: truoc | sau. Ảnh không hợp lệ → 415, không thấy thẻ vẫn giữ ảnh gốc (như điện thoại),
+    phiên đã đóng → 404 khong_co, quá 30 MB → 413. → trạng thái phiên (SPA cập nhật rev, ảnh, họ tên / số đọc được)."""
+    from may_chu import anh as ANH
+    from may_chu import cccd
+    from may_chu import don as DON
+    if loai not in LOAI_ANH_TEP:
+        raise _sai('loai', 'Chỉ nạp mặt trước hoặc mặt sau thẻ CCCD từ file.')
+    du_lieu = tep.file.read()
+    if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+        raise LoiApi(413, 'anh_qua_lon', f'File quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB).')
+    if du_lieu[:5] == b'%PDF-':
+        try:
+            du_lieu = _trang_dau_pdf(du_lieu)
+        except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
+            raise LoiApi(415, 'anh_khong_hop_le', f'Không đọc được trang đầu của PDF: {thong_bao.cau_loi(e)}') from None
+    kd = kho_don(dv)
+    try:
+        p = kd.luu_anh(_id_don(don_id), loai, du_lieu)
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    except ANH.AnhKhongHopLe as e:
+        raise LoiApi(415, 'anh_khong_hop_le', thong_bao.cau_loi(e)) from None
+    except (ANH.AnhHong, cccd.ChuaKy, ValueError) as e:
+        raise LoiApi(422, 'anh_hong', thong_bao.cau_loi(e)) from None
+    except OSError as e:
+        raise loi_os(e, 'Không ghi được ảnh vào phiên đơn') from None
+    return trang_thai_don(kd, p)
+
+
+def _trang_dau_pdf(pdf):
+    """Trang đầu của PDF quét → bytes PNG (ocr/extract.render_pdf, pypdfium2) để luu_anh xử lý như ảnh chụp."""
+    import tempfile
+    from pathlib import Path
+    from ocr import extract
+    with tempfile.TemporaryDirectory(prefix='gtdd_cccd_') as tm:
+        p = Path(tm) / 'the.pdf'
+        p.write_bytes(pdf)
+        trang = extract.render_pdf(p, Path(tm) / 'anh')
+        if not trang:
+            raise ValueError('PDF không có trang nào')
+        return Path(trang[0][1]).read_bytes()
+
+
 @router.get('/dien-thoai/ket-noi', dependencies=[Depends(_chi_che_do_may)])
 def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Bảng nút mã QR: đang nhận → mã QR của liên kết kèm PIN và ?don=1 (vào thẳng màn CCCD + chữ ký); chưa → câu + SPA hiện nút Mở
@@ -397,19 +449,55 @@ def _kiem_luu(nc, mau, d):
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
 
-THIEU_ANH = 'Chưa có chữ ký và đủ hai mặt CCCD từ điện thoại'
+CANH_BAO_CHU_KY = 'Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).'
+CANH_BAO_THE = ('Chưa có ảnh CCCD — hồ sơ lưu không có "<Mã> - GT.pdf", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa đạt chuẩn): '
+                'chụp bằng điện thoại hoặc chọn file ảnh / PDF thẻ ở trên, hoặc lưu rồi bổ sung sau.')
+CANH_BAO_MOT_MAT = 'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.'
+
+
+def _da_co(ma, thon_ds, dd):
+    """Hồ sơ cùng mã đã lưu ở thôn nào của bieu_mau_da_ky (11/11/2026 — bổ sung CCCD sau) → {'thon', 'co_gt'} hoặc None."""
+    from ocr import ingest
+    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    khoa = config.khoa_ma_ho_so(ma)
+    for thon in thon_ds:
+        try:
+            goc = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY'])
+        except ValueError:
+            continue
+        if not goc.is_dir():
+            continue
+        for p in goc.iterdir():
+            if p.is_dir() and config.khoa_ma_ho_so(p.name) == khoa:
+                return {'thon': thon, 'co_gt': (p / f'{ten} - GT.pdf').exists()}
+    return None
+
+
+def _canh_bao_anh(anh):
+    cb = []
+    if not anh.get('chu_ky'):
+        cb.append(CANH_BAO_CHU_KY)
+    if not (anh.get('truoc') or anh.get('sau')):
+        cb.append(CANH_BAO_THE)
+    elif not (anh.get('truoc') and anh.get('sau')):
+        cb.append(CANH_BAO_MOT_MAT)
+    return cb
 
 
 @router.post('/luu-ho-so/kiem', dependencies=[Depends(_chi_che_do_may)])
 def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Nội dung hộp thoại Lưu vào hồ sơ: mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, thôn chọn (mặc định theo địa chỉ thửa), điều còn thiếu
-    (có thì hộp thoại chỉ liệt kê, không có nút Lưu). Không ghi gì."""
+    (có thì hộp thoại chỉ liệt kê, không có nút Lưu), 'anh' {chu_ky, truoc, sau} có hay chưa + 'canh_bao' (11/11/2026: thiếu chữ ký / thẻ
+    không chặn — lưu được, bổ sung sau), 'da_co' {thon, co_gt} khi mã đã lưu (co_gt False + có ảnh thẻ → nút Bổ sung CCCD). Không ghi gì."""
     mau, d = chuan_bi(than)
     ma, thon_ds, thon0, thieu = _kiem_luu(nc, mau, d)
     anh = anh_don(dv, than)
-    if not all(anh.get(k) for k in ('chu_ky', 'truoc', 'sau')):
-        thieu.append(THIEU_ANH)
-    return {'ma': ma, 'thon': thon_ds, 'thon_mac_dinh': thon0, 'thieu': thieu}
+    co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
+    try:
+        da_co = _da_co(ma, thon_ds, nc.dd) if ma and not thieu else None
+    except OSError as e:
+        raise loi_os(e, 'Không kiểm được hồ sơ đã lưu') from None
+    return {'ma': ma, 'thon': thon_ds, 'thon_mac_dinh': thon0, 'thieu': thieu, 'anh': co, 'canh_bao': _canh_bao_anh(co), 'da_co': da_co}
 
 
 @router.post('/luu-ho-so', dependencies=[Depends(_chi_che_do_may)])
@@ -427,20 +515,49 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     if not thon:
         raise _sai('thon', 'Chọn thôn của hồ sơ.')
     anh = anh_don(dv, than)
-    if not all(anh.get(k) for k in ('chu_ky', 'truoc', 'sau')):
-        raise _sai('don_id', THIEU_ANH + ' — chụp đủ trên điện thoại rồi lưu.')
+    co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
+    co_the = co['truoc'] or co['sau']
+    if than.bo_sung and not co_the:
+        raise _sai('don_id', 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.')
     doc = dien(mau, gan_anh(d, anh))
+    from core import don_phien
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
         from may_chu import chuyen
+        if than.bo_sung:                                       # 11/11/2026: hồ sơ đã lưu thiếu GT → chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên
+            try:
+                da_co = _da_co(ma, [thon], nc.dd)
+            except OSError as e:
+                raise loi_os(e, 'Không kiểm được hồ sơ đã lưu') from None
+            if not da_co:
+                raise LoiApi(409, 'chua_luu', f'Hồ sơ {ma} chưa có trong thư mục đơn đã ký của thôn {thon} — bấm Lưu (không phải Bổ sung).')
+            if da_co['co_gt']:
+                raise LoiApi(409, 'da_co_gt', f'Hồ sơ {ma} đã có "{ma} - GT.pdf" — không đè; xóa file cũ trong thư mục hồ sơ nếu muốn thay.')
+            _, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
+            if not gt_pdf:
+                raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+            try:
+                rel = DD.luu_gt(gt_pdf, ma, thon, nc.dd)
+            except OSError as e:
+                raise loi_os(e, 'Không ghi được file CCCD') from None
+            try:
+                phien = don_phien.bo_sung_gt(ma, thon, nc.dd, cccd_cua(dv, than))
+                loi_phien = ''
+            except don_phien.LoiGhiPhien as e:
+                phien, loi_phien = None, f'Đã ghi "{ma} - GT.pdf" nhưng chưa cập nhật được phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)}'
+            return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': True, 'canh_bao': []}
         try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
             ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
         except OSError as e:                                   # không đọc được thư mục đơn đã ký của thôn / phiên OCR → câu, không 500
             raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
         if ly_do:
             raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
-        don_pdf, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
-        if not gt_pdf:
-            raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+        pdf = _pdf(DD.html_don(doc, ma))
+        if co_the:                                             # có ảnh thẻ: trang cuối là trang CCCD → "<Mã> - GT.pdf"
+            don_pdf, gt_pdf = tach(pdf)
+            if not gt_pdf:
+                raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+        else:                                                  # 11/11/2026: không thẻ vẫn lưu — chỉ GCN.pdf, GT bổ sung sau
+            don_pdf, gt_pdf = pdf, None
         try:
             rel = DD.luu_ho_so(don_pdf, gt_pdf, ma, thon, nc.dd)
         except ValueError as e:
@@ -449,13 +566,12 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             raise loi_os(e, 'Không lưu được hồ sơ') from None
         # 11/11/2026: ghi thẳng kết quả vào phiên ddk_<thôn> (JSON + dòng Biểu 01 "Đã kiểm" + sổ theo dõi), không OCR lại, không rà soát
         # (core/don_phien). Lỗi ở đây không hủy hồ sơ vừa lưu: trả câu để trang báo, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR hồ sơ đó.
-        from core import don_phien
         try:
             phien = don_phien.ghi_phien(ma, thon, nc.dd, mau, d, cccd_cua(dv, than))
             loi_phien = ''
         except don_phien.LoiGhiPhien as e:
             phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
-    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien}
+    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co)}
 
 
 def cccd_cua(dv, than: Don):
