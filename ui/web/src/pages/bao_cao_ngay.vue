@@ -11,6 +11,7 @@ import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import JobPanel from '../components/chung/JobPanel.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 
@@ -236,5 +237,6 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
         </UCollapsible>
       </template>
     </template>
+    <KhungCho v-else :dong="6" cau="Đang đọc báo cáo ngày…" />
   </div>
 </template>

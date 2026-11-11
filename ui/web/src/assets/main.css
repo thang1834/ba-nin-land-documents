@@ -9,6 +9,11 @@
   --ui-bg: #ffffff;
   --ui-text: #0d0d0d;
   --ui-border: #e5e5e5;
+  /* Màu trạng thái đậm hơn mặc định của Nuxt UI (bậc 500 — vàng / xanh / đỏ nhạt, chữ nhỏ trên nền trắng khó đọc): bậc 700 / 600
+     đủ tương phản cho chữ của UBadge, UAlert, UProgressGroup. Không thêm màu nhấn mới. */
+  --ui-success: #15803d;
+  --ui-warning: #b45309;
+  --ui-error: #dc2626;
 
   --gtdd-chinh: #0d0d0d;
   --gtdd-nen: #ffffff;
@@ -56,11 +61,7 @@ html, body {
 .gtdd-log summary::before { content: '▸ '; color: #64748b; }
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
-/* Thanh bước (03 mục 3.2): rãnh xám bo tròn, bước đang chọn là viên trắng có bóng, cao 40 px, chữ 15 px, biểu tượng 20 px */
-.gtdd-thanh-buoc { display: flex; gap: 4px; background: var(--gtdd-nen-phu); border-radius: 9999px; padding: 4px; width: 100%; }
-.gtdd-thanh-buoc button { flex: 1 1 0; height: 40px; border-radius: 9999px; font-size: 15px; display: inline-flex; align-items: center;
-  justify-content: center; gap: 6px; color: var(--gtdd-chu); white-space: nowrap; }
-.gtdd-thanh-buoc button[aria-checked="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 500; }
+/* Màu biểu tượng trạng thái bước (ThanhBuoc.vue — UStepper; tien_trinh.TRANG_THAI_BUOC) */
 .gtdd-mau-green { color: #16a34a; }
 .gtdd-mau-orange { color: #ea580c; }
 .gtdd-mau-gray { color: #8f8f8f; }
