@@ -52,16 +52,16 @@ defineExpose({ baoKhongCo: (ma: string, to: string) => { canhBao.value = `Thửa
 </script>
 
 <template>
-  <div class="the-vien flex flex-col gap-2">
+  <div class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
     <div class="flex items-center justify-between gap-2">
-      <span><strong>Cần quy chủ</strong> · {{ dl.con }}/{{ dl.tong }}</span>
+      <h4 class="text-lg"><strong class="font-semibold">Cần quy chủ</strong> · {{ dl.con }}/{{ dl.tong }}</h4>
       <USwitch v-model="anXong" label="Ẩn đã quy chủ" size="sm" />
     </div>
     <UAlert v-if="dl.loi" color="error" variant="subtle" :description="dl.loi" />
     <UAlert v-else-if="!ds.length" color="success" variant="subtle" description="Không còn thửa nào cần quy chủ." />
-    <div v-else class="grid grid-cols-5 gap-2">
-      <USelect v-model="toQc" :items="lcTo" class="col-span-2" aria-label="Tờ" />
-      <USelect v-model="thuaQc" :items="lcThua" class="col-span-3" aria-label="Thửa" @update:model-value="chonThua(String($event))" />
+    <div v-else class="grid grid-cols-5 gap-3">
+      <USelect v-model="toQc" :items="lcTo" class="col-span-2 w-full" aria-label="Tờ" />
+      <USelect v-model="thuaQc" :items="lcThua" class="col-span-3 w-full" aria-label="Thửa" @update:model-value="chonThua(String($event))" />
     </div>
     <UAlert v-if="canhBao" color="warning" variant="subtle" :description="canhBao" />
   </div>

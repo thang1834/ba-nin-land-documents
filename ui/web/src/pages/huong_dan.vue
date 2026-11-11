@@ -59,49 +59,52 @@ const timGon = computed(() => kq.value?.tim ?? '')
 </script>
 
 <template>
-  <div class="flex max-w-4xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
     <HopThongBao v-if="loi" muc="error" :cau="loi" />
 
-    <label class="flex flex-col gap-1 text-sm" title="Lọc theo chữ trong câu hỏi và câu trả lời; không phân biệt hoa thường, có dấu hay không">
-      Tìm câu hỏi
-      <UInput v-model="tim" placeholder="Gõ vài chữ của câu hỏi hoặc câu trả lời, không cần dấu — ví dụ: ep chay lai, khoa, ban do"
-              class="w-full" />
-    </label>
+    <!-- gốc trang kín bề rộng như mọi trang; cột chữ (ô tìm, câu hỏi, hướng dẫn) giới hạn max-w-4xl để dòng chữ dễ đọc -->
+    <div class="flex w-full max-w-4xl flex-col gap-4">
+      <label class="flex flex-col gap-1 text-sm" title="Lọc theo chữ trong câu hỏi và câu trả lời; không phân biệt hoa thường, có dấu hay không">
+        Tìm câu hỏi
+        <UInput v-model="tim" placeholder="Gõ vài chữ của câu hỏi hoặc câu trả lời, không cần dấu — ví dụ: ep chay lai, khoa, ban do"
+                class="w-full" />
+      </label>
 
-    <template v-if="kq">
-      <div class="text-sm text-[var(--gtdd-chu-phu)]">
-        <template v-if="!timGon"><SafeMarkdown :nguon="kq.mo_dau" class="gtdd-chu-thich" /></template>
-        <template v-else-if="kq.so_cau">{{ kq.so_cau }} câu khớp "{{ timGon }}"</template>
-        <template v-else>Không có câu nào khớp "{{ timGon }}" — thử ít chữ hơn.</template>
-      </div>
-      <section v-for="n in kq.nhom" :key="n.ten" class="flex flex-col gap-1">
-        <h2 class="mt-2 text-lg font-semibold">{{ n.ten }}</h2>
-        <UCollapsible v-for="c in n.cau" :key="c.cau_hoi" v-model:open="mo[c.cau_hoi]" class="gtdd-cau">
-          <UButton :label="c.cau_hoi" color="neutral" variant="ghost" block class="justify-between text-left whitespace-normal"
-                   trailing-icon="material-symbols-light:expand-more" />
-          <template #content>
-            <div class="px-3 pb-3"><SafeMarkdown :nguon="c.tra_loi" /></div>
-          </template>
-        </UCollapsible>
-      </section>
-    </template>
-
-    <USeparator class="my-2" />
-
-    <UCollapsible v-model:open="moHuongDan">
-      <UButton label="📖 Hướng dẫn chi tiết — nghiệp vụ Scan OCR và rà soát" color="neutral" variant="ghost" block
-               class="justify-between" trailing-icon="material-symbols-light:expand-more" />
-      <template #content>
-        <div class="flex flex-col gap-3 pt-2">
-          <label class="flex w-full max-w-md flex-col gap-1 text-sm" title='Chọn một mục để xem riêng, hoặc "Toàn bộ hướng dẫn" để xem hết'>
-            Mục
-            <USelect v-model="chon" :items="luaChonMuc" />
-          </label>
-          <HopThongBao v-if="loiHd" muc="error" :cau="loiHd" />
-          <SafeMarkdown :nguon="noiDung" />
+      <template v-if="kq">
+        <div class="text-sm text-[var(--gtdd-chu-phu)]">
+          <template v-if="!timGon"><SafeMarkdown :nguon="kq.mo_dau" class="gtdd-chu-thich" /></template>
+          <template v-else-if="kq.so_cau">{{ kq.so_cau }} câu khớp "{{ timGon }}"</template>
+          <template v-else>Không có câu nào khớp "{{ timGon }}" — thử ít chữ hơn.</template>
         </div>
+        <section v-for="n in kq.nhom" :key="n.ten" class="flex flex-col gap-1">
+          <h2 class="text-lg font-semibold">{{ n.ten }}</h2>
+          <UCollapsible v-for="c in n.cau" :key="c.cau_hoi" v-model:open="mo[c.cau_hoi]" class="gtdd-cau">
+            <UButton :label="c.cau_hoi" color="neutral" variant="ghost" block class="justify-between text-left whitespace-normal"
+                     trailing-icon="material-symbols-light:expand-more" />
+            <template #content>
+              <div class="px-3 pb-3"><SafeMarkdown :nguon="c.tra_loi" /></div>
+            </template>
+          </UCollapsible>
+        </section>
       </template>
-    </UCollapsible>
+
+      <USeparator class="my-2" />
+
+      <UCollapsible v-model:open="moHuongDan">
+        <UButton label="📖 Hướng dẫn chi tiết — nghiệp vụ Scan OCR và rà soát" color="neutral" variant="ghost" block
+                 class="justify-between" trailing-icon="material-symbols-light:expand-more" />
+        <template #content>
+          <div class="flex flex-col gap-3 pt-2">
+            <label class="flex w-full max-w-md flex-col gap-1 text-sm" title='Chọn một mục để xem riêng, hoặc "Toàn bộ hướng dẫn" để xem hết'>
+              Mục
+              <USelect v-model="chon" :items="luaChonMuc" class="w-full" />
+            </label>
+            <HopThongBao v-if="loiHd" muc="error" :cau="loiHd" />
+            <SafeMarkdown :nguon="noiDung" />
+          </div>
+        </template>
+      </UCollapsible>
+    </div>
   </div>
 </template>
 

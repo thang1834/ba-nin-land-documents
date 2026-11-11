@@ -109,7 +109,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
     <!-- thửa chỉ có ở bộ phụ -->
     <template v-if="phuRieng && props.phuRieng && bo?.phu">
       <div class="flex items-center justify-between gap-2">
-        <h4 class="text-base font-semibold">Tờ {{ props.phuRieng.to }} · thửa {{ props.phuRieng.so_thua !== '' ? props.phuRieng.so_thua : '(không số)' }}
+        <h4 class="text-lg font-semibold">Tờ {{ props.phuRieng.to }} · thửa {{ props.phuRieng.so_thua !== '' ? props.phuRieng.so_thua : '(không số)' }}
           <span class="tt-chip" :style="{ background: bo.phu.mau }">chỉ có ở {{ bo.phu.ten }}</span></h4>
         <UTooltip text="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)">
           <UButton :to="googleMaps(props.phuRieng)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
@@ -129,7 +129,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
     <!-- thửa bộ chính -->
     <template v-else>
       <div class="flex items-center justify-between gap-2">
-        <h4 class="text-base font-semibold">Tờ {{ p.to }} · thửa {{ p.so_thua !== '' ? p.so_thua : '(không số)' }}
+        <h4 class="text-lg font-semibold">Tờ {{ p.to }} · thửa {{ p.so_thua !== '' ? p.so_thua : '(không số)' }}
           <span class="tt-chip" :style="{ background: p.mau }">{{ p.trang_thai }}</span></h4>
         <UTooltip text="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)">
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />

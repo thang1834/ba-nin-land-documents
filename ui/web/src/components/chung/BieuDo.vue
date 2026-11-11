@@ -22,7 +22,7 @@ const cao = computed(() => caoBieuDo(props.kieu, props.duLieu))
 </template>
 
 <style scoped>
-.gtdd-bieu-do { width: 100%; }
+.gtdd-bieu-do { width: 100%; min-width: 0; }     /* trong ô grid: không nở theo bề rộng tối thiểu của SVG, không tràn cột */
 .gtdd-chu-giai { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
 .gtdd-chu-giai li { display: inline-flex; align-items: center; gap: 6px; }
 .gtdd-chu-giai .o { width: 10px; height: 10px; border-radius: 2px; border: 1px solid #d4d4d4; }
