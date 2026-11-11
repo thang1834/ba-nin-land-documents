@@ -32,7 +32,7 @@ from urllib.parse import quote
 
 import config
 from core import don_dang_ky as DD
-from core import ra_soat, thong_bao
+from core import paths, ra_soat, thong_bao
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
@@ -422,9 +422,10 @@ def word(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 
 @router.post('/pdf')
-def pdf(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def pdf(than: Don, nc: NC = Depends(nc_doc(giu_khoa=False)), dv: DichVu = Depends(dich_vu)):
     """Xuất file → PDF: một file A4 giống hệt bản in (đơn + trang CCCD khi có) — Edge / Chrome không giao diện (DD.pdf_tu_html).
-    Không có trình duyệt / quá giờ → 422 loi_pdf với câu của lõi."""
+    Không có trình duyệt / quá giờ → 422 loi_pdf với câu của lõi. Chờ Edge tới 90 s nên không giữ khóa đọc ngữ cảnh suốt yêu cầu
+    (giu_khoa=False: so header + chụp xong là nhả — tab khác đổi địa bàn không phải chờ; thân chỉ dùng thân yêu cầu + phiên đơn)."""
     _, _, doc, ten = _don_va_ten(than, dv)
     ten_pdf = ten.removesuffix('.docx') + '.pdf'
     return _tai(_pdf(DD.html_don(doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf, 'Don_dang_ky.pdf')
@@ -455,10 +456,8 @@ CANH_BAO_THE = ('Chưa có ảnh CCCD — hồ sơ lưu không có "<Mã> - GT.p
 CANH_BAO_MOT_MAT = 'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.'
 
 
-def _da_co(ma, thon_ds, dd):
-    """Hồ sơ cùng mã đã lưu ở thôn nào của bieu_mau_da_ky (11/11/2026 — bổ sung CCCD sau) → {'thon', 'co_gt'} hoặc None."""
-    from ocr import ingest
-    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+def _thu_muc_da_luu(ma, thon_ds, dd):
+    """Thư mục hồ sơ cùng mã đã lưu trong bieu_mau_da_ky của thôn nào → (thôn, thư mục) hoặc None."""
     khoa = config.khoa_ma_ho_so(ma)
     for thon in thon_ds:
         try:
@@ -469,8 +468,17 @@ def _da_co(ma, thon_ds, dd):
             continue
         for p in goc.iterdir():
             if p.is_dir() and config.khoa_ma_ho_so(p.name) == khoa:
-                return {'thon': thon, 'co_gt': (p / f'{ten} - GT.pdf').exists()}
+                return thon, p
     return None
+
+
+def _da_co(ma, thon_ds, dd):
+    """Hồ sơ cùng mã đã lưu ở thôn nào của bieu_mau_da_ky (11/11/2026 — bổ sung CCCD sau) → {'thon', 'co_gt'} hoặc None."""
+    from ocr import ingest
+    tm = _thu_muc_da_luu(ma, thon_ds, dd)
+    if not tm:
+        return None
+    return {'thon': tm[0], 'co_gt': (tm[1] / f'{ingest.ten_thu_muc_ho_so(config.nfc(ma))} - GT.pdf').exists()}
 
 
 def _canh_bao_anh(anh):
@@ -572,6 +580,37 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         except don_phien.LoiGhiPhien as e:
             phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
     return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co)}
+
+
+# ------------------------------------------------------------------------------------------------ mở thư mục (máy)
+class MoThuMuc(BaseModel):
+    don: Don | None = None                       # có: thư mục hồ sơ của đơn đang nhập; không: thư mục chứa mọi đơn đã lưu
+
+
+@router.post('/mo-thu-muc', dependencies=[Depends(_chi_che_do_may)])
+def mo_thu_muc(than: MoThuMuc, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """📂 Mở thư mục trong trình quản lý file của máy chạy máy chủ (chế độ máy). Thân có `don` (cả form như Lưu vào hồ sơ) → thư mục
+    hồ sơ của đơn đang nhập, dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (mã tính từ tờ / thửa như lúc lưu, tìm ở mọi thôn của địa bàn); chưa
+    đủ mã → 422, chưa lưu → 404. Không có `don` → dau_vao/bieu_mau_da_ky/ — mỗi thôn một thư mục, trong đó mỗi hồ sơ một thư mục có
+    "<Mã> - GCN.pdf" là đơn (để gửi đi in); chưa lưu đơn nào → 404. Không nhận đường dẫn từ trình duyệt."""
+    if than.don is None:
+        goc = nc.dd['INPUT_BIEU_MAU_DA_KY']
+        if not goc.is_dir():
+            raise LoiApi(404, 'khong_co', 'Chưa có đơn nào lưu vào hồ sơ — nhập đơn rồi bấm Lưu vào hồ sơ trước.')
+        paths.mo_thu_muc(goc)
+        return {'cau': 'Đã mở thư mục các đơn đã lưu: mỗi thôn một thư mục, đơn là file «<Mã> - GCN.pdf» trong thư mục từng hồ sơ.'}
+    mau, d = chuan_bi(than.don)
+    ma, thon_ds, _, thieu = _kiem_luu(nc, mau, d)
+    if thieu or not ma:
+        raise _sai('ma', 'Chưa biết mã hồ sơ của đơn đang nhập: ' + '; '.join(thieu or ['chưa có tờ bản đồ / số thửa']) + '.')
+    try:
+        tm = _thu_muc_da_luu(ma, thon_ds, nc.dd)
+    except OSError as e:
+        raise loi_os(e, 'Không kiểm được hồ sơ đã lưu') from None
+    if not tm:
+        raise LoiApi(404, 'khong_co', f'Hồ sơ {ma} chưa lưu — bấm Lưu vào hồ sơ trước.')
+    paths.mo_thu_muc(tm[1])
+    return {'cau': f'Đã mở thư mục hồ sơ {ma} (thôn {tm[0]}).'}
 
 
 def cccd_cua(dv, than: Don):

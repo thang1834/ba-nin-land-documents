@@ -6,10 +6,9 @@
 // chỉ nhận giá trị.
 import { computed } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
-import { chuanNgay, CHUA, DA, LOAI, type DongRs } from './ra-soat'
+import { chuanNgay, CHUA, DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
-export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
 
 const props = defineProps<{
   dong: DongRs; boCuc: BoCuc; tenCot: Record<string, string>; goiY: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }
