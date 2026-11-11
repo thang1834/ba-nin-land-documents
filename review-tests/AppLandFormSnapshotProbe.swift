@@ -59,6 +59,17 @@ struct AppLandFormSnapshotProbe {
         try await shoot(LandFormParcelTable(draft: draft, addressChoices: LandFormBed.locality.addresses, expanded: [draft.rows[4].id])
             .padding(14).frame(maxHeight: .infinity, alignment: .top), "bang-thua-mo-dong-480", width: 480, height: 640)
 
+        // Đơn chưa có thửa: bảng 10 dòng trống không chữ mờ; đã gõ thửa 1, dòng 2 mới có số thửa nên ô Tờ hiện mờ tờ trên.
+        let fresh = try await LandFormBed.addCase(model, batch: batch.id,
+                                                  form: LandFormRecord(form: LandForm(template: .farmMulti), locality: LandFormBed.locality))
+        let typing = LandFormDrafts.shared.draft(batchID: batch.id, record: try LandFormBed.record(model, batch.id, fresh))
+        for (column, text) in [(ParcelCell.Column.sheet, "73"), (.number, "187"), (.area, "101")] {
+            typing.setCell(typing.rows[0].id, column, to: text)
+        }
+        typing.setCell(typing.rows[1].id, .number, to: "188")
+        try await shoot(LandFormParcelTable(draft: typing, addressChoices: LandFormBed.locality.addresses)
+            .padding(14).frame(maxHeight: .infinity, alignment: .top), "bang-thua-moi-480", width: 480, height: 640)
+
         // Đơn mới chưa gõ gì, chưa khai địa bàn nào.
         LandFormBed.freshSettings()
         let blank = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormDraft.blank(memory: .shared))

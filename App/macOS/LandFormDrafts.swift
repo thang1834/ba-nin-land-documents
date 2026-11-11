@@ -42,6 +42,9 @@ final class LandFormDraft: ObservableObject {
     private var reportedFailure = false
     /// Hồ sơ đã bị xóa khỏi kho: không còn gì để ghi.
     private(set) var isGone = false
+    /// Số dòng ít nhất của bảng thửa: đơn mở ra chưa có thửa nào thì bảng có sẵn `LandFormParcels.startingRows` dòng
+    /// trống, đơn đã có thửa thì vừa số thửa cộng một dòng trống. Chốt lúc mở đơn, để bảng không co lại khi đang gõ.
+    private let rowFloor: Int
 
     /// Dạng ghi xuống kho: không kèm chữ ký (kho tự giữ), bỏ các dòng thửa trống mà lưới thêm sẵn để gõ.
     static func stored(_ record: LandFormRecord) -> LandFormRecord {
@@ -78,6 +81,7 @@ final class LandFormDraft: ObservableObject {
             opened.locality = filled
         }
         self.record = opened
+        rowFloor = opened.form.filledParcels.isEmpty ? LandFormParcels.startingRows : 1
         settling = true
         prepareRows()
         guessHamlet()
@@ -86,6 +90,11 @@ final class LandFormDraft: ObservableObject {
     }
 
     var isDirty: Bool { Self.stored(record) != base }
+
+    /// Các dòng của bảng thửa kèm dòng trống để gõ tiếp.
+    private func padded(_ parcels: [LandParcel]) -> [LandParcel] {
+        LandFormParcels.withTrailingBlank(parcels, minimum: rowFloor)
+    }
 
     // MARK: Nhận bản từ kho
 
@@ -110,7 +119,7 @@ final class LandFormDraft: ObservableObject {
     /// Dòng trống ở cuối bảng và dòng mẫu cho đơn vừa mở / vừa nhận từ kho.
     private func prepareRows() {
         if record.form.template.hasParcelTable {
-            record.form.parcels = LandFormParcels.withTrailingBlank(record.form.parcels)
+            record.form.parcels = padded(record.form.parcels)
         }
         if let derived = LandFormParcels.defaults(from: record.form.parcels) {
             defaults = derived
@@ -135,7 +144,7 @@ final class LandFormDraft: ObservableObject {
         if record.form.template != old.form.template { templateChanged(from: old.form.template) }
         if record.locality != old.locality { localityChanged() }
         if record.form.template.hasParcelTable {
-            let rows = LandFormParcels.withTrailingBlank(record.form.parcels)
+            let rows = padded(record.form.parcels)
             if rows != record.form.parcels { record.form.parcels = rows }
         }
         guessHamlet()
@@ -236,7 +245,7 @@ final class LandFormDraft: ObservableObject {
         let before = parcels[index]
         change(&parcels[index])
         parcels[index] = settled(parcels[index], from: before)
-        record.form.parcels = LandFormParcels.withTrailingBlank(parcels)
+        record.form.parcels = padded(parcels)
     }
 
     /// Dòng vừa có chữ đầu tiên thì nhận dòng mẫu; dòng bị xóa hết chữ của riêng nó thì trở lại trống hẳn, để không in ra
@@ -284,7 +293,7 @@ final class LandFormDraft: ObservableObject {
     func removeRow(_ id: UUID) {
         guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
         let removed = rows[index]
-        record.form.parcels = LandFormParcels.withTrailingBlank(rows.filter { $0.id != id })
+        record.form.parcels = padded(rows.filter { $0.id != id })
         guard !removed.isBlank else { return }
         let numbers = [LandForm.tidy(removed.number), LandForm.tidy(removed.sheet)]
         let title = numbers[0].isEmpty ? "Đã bỏ một thửa"
@@ -297,7 +306,7 @@ final class LandFormDraft: ObservableObject {
         var parcels = rows.filter { !$0.isBlank }
         guard !parcels.contains(where: { $0.id == parcel.id }) else { return }
         parcels.insert(parcel, at: min(index, parcels.count))
-        record.form.parcels = LandFormParcels.withTrailingBlank(parcels)
+        record.form.parcels = padded(parcels)
         parcelUndo = nil
         // Làm lại (⌘⇧Z) thì bỏ lần nữa.
         registerUndo(title) { $0.removeRow(parcel.id) }
@@ -419,7 +428,7 @@ final class LandFormDraft: ObservableObject {
         var next = record
         if !next.form.template.hasParcelTable { next.form.template = .farmMulti }
         let kept = replacing ? [] : next.form.parcels.filter { !$0.isBlank }
-        next.form.parcels = LandFormParcels.withTrailingBlank(kept + made)
+        next.form.parcels = padded(kept + made)
         let before = (record.form.template, record.form.parcels)
         record = next
         // Dán nhầm hồ sơ hay bấm nhầm "Thay các dòng đang có": hoàn tác trả lại bảng cũ.
