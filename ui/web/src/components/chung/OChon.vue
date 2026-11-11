@@ -13,8 +13,10 @@ import { khongDau } from './chu'
 
 export interface MucChon { value: string; label: string; phu?: string }
 
-const props = withDefaults(defineProps<{ items: (string | MucChon)[]; placeholder?: string; ariaLabel?: string; tuDo?: boolean }>(),
-  { placeholder: '', ariaLabel: '', tuDo: true })
+const props = withDefaults(defineProps<{
+  items: (string | MucChon)[]; placeholder?: string; ariaLabel?: string; tuDo?: boolean
+  khongTab?: boolean               // ô không là điểm dừng phím Tab (vẫn bấm chuột / ↑ ↓ vào được) — cột ít gõ của lưới nhiều thửa
+}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false })
 const giaTri = defineModel<string>({ default: '' })
 
 const muc = computed<MucChon[]>(() => props.items.map(x => typeof x === 'string' ? { value: x, label: x } : x))
@@ -106,6 +108,7 @@ function vao() {
   <div class="o-chon">
     <input ref="o" v-model="chu" type="text" :placeholder="placeholder || undefined" :aria-label="ariaLabel || undefined" role="combobox"
            :aria-expanded="mo" :aria-controls="id" aria-autocomplete="list" autocomplete="off" class="o-chon__o"
+           :tabindex="khongTab ? -1 : undefined"
            @input="go" @keydown="phim" @focus="vao" @blur="chot">
     <span class="o-chon__mui" aria-hidden="true">▾</span>
     <ul v-show="mo && loc.length" :id="id" ref="ds" role="listbox" class="o-chon__ds">
