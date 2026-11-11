@@ -14,6 +14,7 @@ import QuanLyBanDo, { type TongQuan } from '../components/ban_do/QuanLyBanDo.vue
 import TheCanQuyChu, { type CanQuyChu } from '../components/ban_do/TheCanQuyChu.vue'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
 import TheThua from '../components/chung/TheThua.vue'
 import type { DuLieuTo, ThuocTinh } from '../components/chung/ban-do/ban-do-leaflet'
@@ -211,6 +212,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
         </div>
       </template>
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang đọc bản đồ…" />
   </div>
 </template>
 
