@@ -349,3 +349,13 @@ def test_luu_ho_so_tu_choi_khong_ghi_gi(du_luu, may, may_khac, dv, kich_ban, pdf
         r = may_khac.post(f'{URL}/{u}', json=than)
         assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi', u
     assert chup() == truoc and pdf_gia == []
+
+
+@pytest.mark.ma_nguon
+def test_ma_nguon_khong_chua_ky_tu_la():
+    """Mẫu lọc ký tự lạ viết bằng escape, không chứa U+FFFE / U+FFFF thật trong file (công cụ / trình soạn có thể làm hỏng)."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[2] / 'ui' / 'api' / 'routers' / 'nhap_don.py'
+    b = f.read_bytes()
+    assert '\ufffe'.encode() not in b and '\uffff'.encode() not in b
+    assert rb'\ufffe\uffff' in b
