@@ -16,9 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
 import config  # noqa: E402
-from conftest import SCRIPTS, load_script, pdf_gia  # noqa: E402
-
-PAGES = ROOT / 'ui' / 'views'
+from conftest import SCRIPTS, load_script  # noqa: E402
 
 
 def nfd(s):
@@ -313,13 +311,11 @@ def test_ra_soat_core_va_commands_nfd(dia_ban_tam):
     assert args[args.index('--dot') + 1] == 'phiên_1' and args[args.index('--tdp') + 1] == 'bích động'
 
 
-# ---------------------------------------------------------------- trang Streamlit (AppTest)
-def _app_test():
-    return pytest.importorskip('streamlit.testing.v1').AppTest
+# ---------------------------------------------------------------- dữ liệu Bước 1 giả (dùng lại cho test API trang Bản đồ)
 
 
 def _gd1_xlsx(cfg, ma_dot='dot1'):
-    """Kết quả Bước 1 giả cho trang Bản đồ: 81_1 có chủ, 81_2 NN chưa chủ (như test_ui_pages)."""
+    """Kết quả Bước 1 giả cho trang Bản đồ: 81_1 có chủ, 81_2 NN chưa chủ."""
     td = cfg.thu_muc_dot(ma_dot)
     td['PHAN_LOAI'].mkdir(parents=True)
     cot = ['STT', 'Mã tờ-thửa', 'Địa chỉ thửa đất', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
@@ -330,125 +326,3 @@ def _gd1_xlsx(cfg, ma_dot='dot1'):
         pd.DataFrame([[''] * len(cot), cot, [1, '81_2', None, None, 81, 2, None, '', 80.0, 'LUC', '']]).to_excel(
             w, sheet_name='NN - Chưa có chủ', index=False, header=False)
     return td
-
-
-def test_app_tdp_nfd_trong_log_khong_lap_va_luu_nfc(dia_ban_tam):
-    """phan_loai.json cũ ghi TDP dạng NFD và cau_hinh.json cũng NFD: ô Tổ dân phố chỉ còn MỘT mục dạng NFC (trước đây hai mục trông
-    giống nhau và chọn mục NFD là app rerun mãi), đổi chọn rồi chọn lại ghi cau_hinh.json dạng NFC."""
-    AppTest = _app_test()
-    cfg = dia_ban_tam
-    td = cfg.thu_muc_dot('d1')
-    td['PHAN_LOAI'].mkdir(parents=True)
-    (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
-    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': nfd('Bích Động')}, ensure_ascii=False), encoding='utf-8')
-    ch = cfg.DATA_ROOT / 'data' / 'cau_hinh.json'
-    ch.write_text(json.dumps({'dia_ban': 't/p', 'tdp': {'t/p': nfd('Bích Động')}}, ensure_ascii=False), encoding='utf-8')
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    o = at.selectbox(key='tdp_chon')
-    assert o.value == 'Bích Động' and o.options == ['(cả xã)', 'Bích Động'] and la_nfc(o.value)
-    assert cfg.chon_tdp('t/p') == 'Bích Động'                                             # chon_tdp trả NFC dù file ghi NFD
-    o.select('(cả xã)').run()
-    assert not at.exception, at.exception
-    at.selectbox(key='tdp_chon').select('Bích Động').run()
-    assert not at.exception, at.exception
-    tdp = json.loads(ch.read_text(encoding='utf-8'))['tdp']['t/p']
-    assert tdp == 'Bích Động' and la_nfc(tdp) and at.selectbox(key='tdp_chon').value == 'Bích Động'
-
-
-def test_map_card_cap_nhat_nfd_khong_vo_khong_tu_luu(dia_ban_tam):
-    """Nhật ký quy chủ (chế độ máy, 05/11/2026 — trước là CAP_NHAT_THUA.xlsx) sửa tay: giá trị và tên cột gõ dấu rời → thẻ thửa hiện
-    đúng (NFC), mở thẻ không tự ghi file."""
-    AppTest = _app_test()
-    from core import ban_do as BD
-    from test_ui_pages import _thua, _to_json
-    tm = dia_ban_tam.thu_muc_bo_ban_do('sau_quy_hoach')
-    tm['JSON'].mkdir(parents=True)
-    (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])), encoding='utf-8')
-    _gd1_xlsx(dia_ban_tam)
-    import quy_chu
-    p = dia_ban_tam.BAN_DO_NHAT_KY
-    quy_chu.ghi_nhat_ky(p, [{'Mã tờ-thửa': m, 'Cột': 'Tên chủ', 'Mới': v} for m, v in (('81_1', 'Phạm Văn Sắc'), ('81_2', 'B'))])
-    wb = openpyxl.load_workbook(p)
-    ws = wb[quy_chu.SHEET]
-    ws.cell(2, 9, nfd('Phạm Văn Sắc'))
-    ws.cell(3, 7, nfd('Tên chủ'))
-    wb.save(p)
-    truoc = p.read_bytes()
-    at = AppTest.from_file(str(PAGES / '5_ban_do.py'), default_timeout=60)
-    at.session_state['to_truoc'] = '81'
-    at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_1'}
-    at.run()
-    assert not at.exception, at.exception
-    chu = lambda: next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh')  # noqa: E731
-    assert chu().value == 'Phạm Văn Sắc' and not at.warning
-    assert p.read_bytes() == truoc                                       # mở thẻ không tự lưu
-    at.session_state['thua_truoc'] = {'to': 81, 'ma_to_thua': '81_2'}
-    at.run()
-    assert not at.exception, at.exception
-    assert chu().value == 'B'
-    assert p.read_bytes() == truoc
-
-
-def test_review_page_trang_thai_nfd_va_la(dia_ban_tam):
-    """Trang Rà soát OCR: trạng thái gõ dấu tổ hợp trong Excel đọc thành "Đã kiểm" (lọc, thống kê đúng); trạng thái ngoài danh mục
-    không vỡ trang — ô radio về Chưa kiểm."""
-    AppTest = _app_test()
-    from ocr import review
-    td = dia_ban_tam.thu_muc_dot('dot1')
-    b = td['DOT']
-    for ma in ('HS1', 'HS2'):
-        (b / 'ho_so' / ma).mkdir(parents=True)
-        for loai in ('GCN', 'GT'):
-            pdf_gia(b / 'ho_so' / ma / f'{ma}-{loai}.pdf')
-    (b / 'tong_ket.json').write_text('{}', encoding='utf-8')
-    p = b / 'ra_soat.xlsx'
-    review.write_review(p, [_dong_ra_soat('HS1#1', 'HS1', H='A'), _dong_ra_soat('HS2#1', 'HS2', H='B')], [], {'HS1': (1, 1), 'HS2': (1, 1)})
-    wb = openpyxl.load_workbook(p)
-    ws = wb[review.SHEET]
-    hm = review._header_map(ws)
-    ws.cell(2, hm['Trạng thái rà soát'], nfd('Đã kiểm'))
-    ws.cell(3, hm['Trạng thái rà soát'], 'Lạ')
-    wb.save(p)
-    at = AppTest.from_file(str(PAGES / '3_ra_soat_ocr.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert any('Không có dòng khớp bộ lọc' in i.value for i in at.info)          # mặc định chỉ Chưa kiểm: không dòng nào
-    at.multiselect(key='ra_soat_f_status').set_value([]).run()
-    assert not at.exception, at.exception
-    # thanh trạng thái (03/11/2026): NFD đọc thành Đã kiểm; trạng thái lạ tính Chưa kiểm
-    assert any('Đã xong 1/2' in m.value and '✔ 1</em> đã kiểm' in m.value and '○ 1</em> chưa kiểm' in m.value for m in at.markdown)
-    tt = lambda: next(r for r in at.radio if r.label == 'Trạng thái rà soát')    # noqa: E731 (form có thêm radio K · Giới tính)
-    assert tt().value == review.STATUS_DA                                         # NFD trong file → NFC
-    next(sb for sb in at.selectbox if sb.label == 'Hồ sơ').select_index(1).run()
-    assert not at.exception, at.exception
-    assert at.session_state['cur_dot1_ra_soat.xlsx'] == 'HS2#1' and tt().value == review.STATUS_CHUA   # "Lạ" → Chưa kiểm
-
-
-def test_so_theo_doi_tim_khong_dau_nfd(dia_ban_tam):
-    """Ô Tìm của trang Sổ theo dõi gấp dấu hai phía: gõ có dấu (NFC hay NFD) hay không dấu đều tìm thấy."""
-    AppTest = _app_test()
-    from core import paths
-    T = paths.load_script('2_gcn_tracker.py')
-    src = pd.DataFrame([{'Mã tờ-thửa': '1_1', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1, 'Mã loại đất': 'ODT',
-                         'Diện tích': 100.0, 'Thông tin chủ': 'Phạm Văn Sắc', 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'},
-                        {'Mã tờ-thửa': '1_2', 'Loại đất': 'Đất ở', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 2, 'Mã loại đất': 'ODT',
-                         'Diện tích': 50.0, 'Thông tin chủ': '', 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
-    df, c, _, _ = T.merge(src, None)
-    df.loc[1, 'Chủ sử dụng xác minh'] = 'Nguyễn Thị Hoa'                 # ô Tìm tìm cả chủ xác minh (06/11/2026; trước là Tên chủ)
-    dia_ban_tam.THEO_DOI_DIR.mkdir(parents=True)
-    T.write_tracker(df, c, dia_ban_tam.THEO_DOI_PATH)
-    at = AppTest.from_file(str(PAGES / '4_so_theo_doi.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-
-    def khoa():
-        v = at.dataframe[0].value                         # st.data_editor hiện ra như Dataframe; không dòng khớp → bảng rỗng không cột
-        return v['Mã tờ-thửa'].tolist() if 'Mã tờ-thửa' in v.columns else []
-    o = next(t for t in at.text_input if t.label.startswith('Tìm Mã tờ-thửa'))
-    assert khoa() == ['1_1', '1_2']
-    for go, mong in ((nfd('sắc'), ['1_1']), ('pham van', ['1_1']), ('Sắc', ['1_1']), ('NGUYEN thi', ['1_2']), ('1_2', ['1_2']), ('xyz', [])):
-        o.set_value(go).run()
-        assert not at.exception, at.exception
-        assert khoa() == mong, go

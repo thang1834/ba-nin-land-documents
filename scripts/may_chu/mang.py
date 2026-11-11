@@ -39,3 +39,13 @@ def qr_chu(noi_dung):
     ra = io.StringIO()
     segno.make(noi_dung, error='m').terminal(out=ra, compact=True, border=1)
     return ra.getvalue()
+
+
+def dau_goc(root):
+    """Dấu của thư mục gốc dữ liệu (chứa data/): băm đường dẫn đã resolve, chữ thường theo hệ điều hành. Máy chủ tiếp nhận trả dấu này
+    ở /api/suc-khoe để máy chủ giao diện biết hai bên có cùng data/ không (bản sao thử vs data/ thật) — không lộ đường dẫn ra mạng."""
+    import hashlib
+    import os
+    from pathlib import Path
+    return hashlib.sha1(os.path.normcase(str(Path(root).resolve())).encode('utf-8')).hexdigest()[:16]
+

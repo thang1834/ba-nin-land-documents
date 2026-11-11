@@ -49,23 +49,9 @@ def _jpeg(img, quality=80):                    # 07/11/2026: 85 → 80, bản qu
 
 @functools.lru_cache(maxsize=160)
 def jpeg_nho(path_str, mtime, page, rotate, side):
-    """thumb_bytes nhớ trong tiến trình theo (đường dẫn, mtime, trang, góc, cạnh) — trang Rà soát và lượt tải trước ở nền (tai_truoc)
-    dùng chung một bộ nhớ, nên hồ sơ kế tiếp đã dựng sẵn khi người kiểm bấm sang. mtime chỉ là khóa (file đổi → dựng lại)."""
+    """thumb_bytes nhớ trong tiến trình theo (đường dẫn, mtime, trang, góc, cạnh) — ảnh trang của trang Rà soát (ui/api/anh_ho_so.py)
+    dùng chung một bộ nhớ. mtime chỉ là khóa (file đổi → dựng lại)."""
     return thumb_bytes(path_str, max_side=side, rotate=rotate, page=page)
-
-
-def tai_truoc(spec):
-    """Dựng sẵn ảnh ở luồng nền: spec = [(đường dẫn PDF, mtime, trang, góc, cạnh), …] (khóa của jpeg_nho). Lỗi từng ảnh bỏ qua
-    (lượt xem thật sẽ báo). Trả về Thread (daemon) để test chờ."""
-    def chay():
-        for p, m, n, r, s in spec:
-            try:
-                jpeg_nho(p, m, n, r, s)
-            except Exception:  # noqa: BLE001
-                pass
-    t = threading.Thread(target=chay, daemon=True, name='gtdd_tai_truoc_anh')
-    t.start()
-    return t
 
 
 def thumb_bytes(src, max_side=1400, rotate=0, page=None):

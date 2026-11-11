@@ -12,8 +12,6 @@ import config
 from conftest import load_script
 from ocr import review
 
-st_testing = pytest.importorskip('streamlit.testing.v1')
-AppTest = st_testing.AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -115,25 +113,6 @@ def test_cli_tu_choi_tren_kho(dia_ban_tam, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', 'ocr_x', '--xuat-ho-so', 'chung'])
     with pytest.raises(SystemExit, match='Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive'):
         load_script('5_export_ocr_report.py').main()
-
-
-def test_giao_dien_o_xuat_ho_so(dia_ban_tam, monkeypatch):
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
-    goi, build = [], commands.build_argv
-    monkeypatch.setattr(commands, 'build_argv', lambda stage, p: (goi.append(dict(p)), build(stage, p))[1])
-    td = config.thu_muc_dot('ocr_p')
-    td['DOT'].mkdir(parents=True)
-    td['TONG_KET'].write_text('{}', encoding='utf-8')
-    td['MANIFEST'].write_text('{}', encoding='utf-8')
-    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
-    at.run()
-    at.segmented_control(key='ocr_stage_sel').set_value(5).run()
-    assert not at.exception, at.exception
-    o = at.selectbox(key='ocr_xuat_ho_so5')
-    assert list(o.options) == ['Không xuất', 'Mỗi hồ sơ một thư mục', 'Chung một thư mục'] and o.value == 'Không xuất'
-    o.set_value('Mỗi hồ sơ một thư mục').run()
-    assert not at.exception, at.exception
-    assert goi[-1].get('xuat_ho_so') == 'theo-ho-so', goi[-1:]                 # trang → build_argv → --xuat-ho-so theo-ho-so
 
 
 def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, capsys):

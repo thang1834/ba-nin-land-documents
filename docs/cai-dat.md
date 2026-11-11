@@ -37,7 +37,7 @@ python -X utf8 -c "import onnxruntime as o; print(o.get_available_providers())"
 
 Dòng cuối phải có `DmlExecutionProvider` (bản CUDA: cài `"onnxruntime-gpu[cuda,cudnn]"` ở dòng thứ hai, phải thấy `CUDAExecutionProvider`). Không cần sửa cấu hình: `ocr/toa_do.py` tự dùng GPU (`config.RAPIDOCR_GPU = True`; đặt `False` để ép chạy CPU), log Bước 4 ghi `Tọa độ ô: N trang, RapidOCR chạy GPU (DirectML)` / `GPU (CUDA)`, trang Đổi tên ghi *đọc mã bằng card màn hình* trên dòng cấu hình máy. Bỏ GPU: gỡ bản GPU rồi cài lại `onnxruntime`. Không có GPU thì RapidOCR chạy CPU, dùng tối đa nửa số luồng CPU (`config.RAPIDOCR_LUONG_CPU`, 0 = nửa số luồng) để máy vẫn làm việc khác được.
 
-`fastapi` và `segno` (trong `requirements.txt`, 09/11/2026) cho **máy chủ tiếp nhận hồ sơ từ điện thoại** ([cac-buoc.md](cac-buoc.md) mục 5c); `httpx` chỉ để chạy test API. Thiếu `fastapi` thì `chay_giao_dien.bat` vẫn lên giao diện, chỉ máy chủ tiếp nhận tắt (trang Tiếp nhận hồ sơ báo).
+**Giao diện web** (11/2026, thay Streamlit): `fastapi`, `uvicorn`, `python-multipart` (trong `requirements.txt`) chạy máy chủ giao diện `scripts/may_chu_giao_dien.py` ở 127.0.0.1:8501 — thiếu thì `chay_giao_dien.bat` báo *Chua cai thu vien giao dien…* và dừng. Cùng thư viện chạy **máy chủ tiếp nhận hồ sơ từ điện thoại** ([cac-buoc.md](cac-buoc.md) mục 5c); `segno` vẽ mã QR (09/11/2026); `httpx` chỉ để chạy test API. Trang web (Vue) là bản dựng sẵn `ui/web/dist/` có trong kho mã — chạy không cần Node; thiếu `ui/web/dist/index.html` thì `chay_giao_dien.bat` cũng dừng và nhắc dựng lại. Chỉ khi sửa giao diện (`ui/web/src`) mới cần Node 24 (`ui/web/package.json` khai `devEngines`): `cd ui/web && npm ci && npm run build` ([chuyen-giao-dien/quy-uoc.md](chuyen-giao-dien/quy-uoc.md) mục 2).
 
 ---
 

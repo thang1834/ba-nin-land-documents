@@ -13,8 +13,6 @@ import config
 from conftest import load_script
 from ocr import review
 
-st_testing = pytest.importorskip('streamlit.testing.v1')
-AppTest = st_testing.AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -63,34 +61,6 @@ def test_to_ban_do_cua_thon(dia_ban_tam):
         config.luu_thon(['An Đức'], to_ban_do={'An Đức': 'x-y'})
 
 
-def test_hop_sua_thon_co_cot_to_ban_do(dia_ban_tam):
-    """Hộp ✎ Danh sách có cột Tờ bản đồ (09/11/2026, từ chiều cùng ngày là ô chọn nhiều — MultiselectColumn): lựa chọn là tờ đã đọc của
-    mọi bộ bản đồ (paths.list_to_dia_ban) + tờ đã khai, cho gõ tờ mới (accept_new_options); giá trị ô là danh sách tờ; phần tử gõ sai
-    báo lỗi và khóa Lưu, "14-15" là dãy; Lưu ghi "to_ban_do"."""
-    config.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': ['232', '234', '235']})
-    for bo, cac_to in (('truoc', ('1', '240', '12')), ('sau', ('240', '241'))):                 # hai bộ bản đồ, mỗi bộ vài tờ đã đọc
-        d = config.thu_muc_bo_ban_do(bo)['JSON']
-        d.mkdir(parents=True)
-        for t in cac_to:
-            (d / f'{t}.json').write_text('{}', encoding='utf-8')
-    assert paths.list_to_dia_ban() == ['1', '12', '240', '241']
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    at.button(key='thon_mo').click().run()
-    df = at.dataframe[0].value
-    assert list(df.columns) == ['Thôn / TDP', 'Tờ bản đồ', 'Hồ sơ'] and [list(x) for x in df['Tờ bản đồ']] == [['232', '234', '235'], []]
-    cot = json.loads(at.dataframe[0].proto.columns)['Tờ bản đồ']['type_config']
-    assert cot['type'] == 'multiselect' and cot['accept_new_options'] is True
-    assert [o['value'] for o in cot['options']] == ['1', '12', '232', '234', '235', '240', '241']   # tờ của bộ + tờ đã khai, theo số
-    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': ['12', 'a-b']}})
-    assert any('"Chợ Sa" — Tờ bản đồ' in e.value for e in at.error) and at.button(key='thon_luu').disabled
-    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': ['12', '14-15']}})
-    assert not at.error and not at.button(key='thon_luu').disabled
-    _sua_bang_thon(at, edited_rows={1: {'Tờ bản đồ': ['12', '14-15']}}, luu=True)
-    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235'], 'Chợ Sa': ['12', '14', '15']}
-
-
 def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
     td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
     td['PHAN_LOAI'].mkdir(parents=True)
@@ -105,54 +75,6 @@ def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
 
 
 # ---------------------------------------------------------------- thanh bên
-def _sua_bang_thon(at, edited_rows=None, added_rows=None, deleted_rows=None, luu=False):
-    """Hộp sửa danh sách thôn (st.dialog, mở bằng nút ✎ "Danh sách"): AppTest chạy lại cả trang nên bấm lại nút mở để hộp còn
-    mở, gửi WidgetStates của bảng thôn (data_editor) như trình duyệt; luu=True bấm Lưu trong cùng lượt."""
-    import json as _json
-    at.button(key='thon_mo').click()
-    if luu:
-        at.button(key='thon_luu').click()
-    ws = at._tree.get_widget_states()
-    w = ws.widgets.add()
-    w.id = next(d for d in at.dataframe).proto.id
-    w.string_value = _json.dumps({'edited_rows': edited_rows or {}, 'added_rows': added_rows or [],
-                                  'deleted_rows': deleted_rows or []})
-    at._run(ws)
-    assert not at.exception, at.exception
-    return at
-
-
-def test_thanh_ben_ba_cap_va_hop_sua_thon(dia_ban_tam):
-    config.luu_thon(['An Đức', 'Chợ Sa'])
-    (config.INPUT_HO_SO / 'An Đức' / 'HS1').mkdir(parents=True)                 # An Đức đã có 1 hồ sơ
-    (config.INPUT_HO_SO / 'Bích Động' / 'HS2').mkdir(parents=True)              # thư mục chia thôn bằng Explorer → gợi ý
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert at.selectbox(key='tinh_chon').value == 't' and at.selectbox(key='dia_ban_chon').value == 't/p'
-    assert at.selectbox(key='tdp_chon').options == ['(cả xã)', 'An Đức', 'Chợ Sa']
-    assert at.button(key='thon_mo').label == 'Danh sách' and at.button(key='dia_ban_them').label == 'Thêm'
-    at.selectbox(key='tdp_chon').select('Chợ Sa').run()
-    assert not at.exception, at.exception
-    assert config.chon_tdp('t/p') == 'Chợ Sa'
-    at.button(key='thon_mo').click().run()                                     # → hộp sửa danh sách: bảng, không còn ô dán văn bản
-    assert not at.exception, at.exception
-    assert not any(t.key == 'thon_sua' for t in at.text_area)
-    df = at.dataframe[0].value
-    assert df['Thôn / TDP'].tolist() == ['An Đức', 'Chợ Sa'] and df['Hồ sơ'].tolist() == [1, 0]
-    assert at.button_group(key='thon_goi_y').options == ['Bích Động']
-    _sua_bang_thon(at, added_rows=[{'Thôn / TDP': 'Xóm 1/2'}])                           # tên sai: báo lỗi, nút Lưu khóa
-    assert any('"Xóm 1/2"' in e.value for e in at.error) and at.button(key='thon_luu').disabled
-    _sua_bang_thon(at, edited_rows={0: {'Thôn / TDP': 'An Đức mới'}}, added_rows=[{'Thôn / TDP': 'chợ  sa'}])
-    assert any('Bỏ / đổi tên "An Đức": 1 hồ sơ' in w.value for w in at.warning)   # đổi tên thôn có hồ sơ: báo trước khi lưu
-    assert any(w.value.startswith('Trùng tên') and 'chợ sa' in w.value for w in at.warning)
-    assert not at.button(key='thon_luu').disabled
-    _sua_bang_thon(at, added_rows=[{'Thôn / TDP': 'Tứ Sơn'}], deleted_rows=[1], luu=True)
-    assert config.doc_thon() == ['An Đức', 'Tứ Sơn'] and (config.INPUT_HO_SO / 'Tứ Sơn').is_dir()
-    assert (config.INPUT_HO_SO / 'Chợ Sa').is_dir()                             # bỏ khỏi danh sách: thư mục vẫn giữ
-    at.run()
-    assert not at.exception, at.exception
-    assert at.selectbox(key='tdp_chon').options == ['(cả xã)', 'An Đức', 'Tứ Sơn', 'Chợ Sa']   # thôn đang chọn vẫn hiện tới khi đổi
 
 
 def test_goi_y_va_so_ho_so_thon(dia_ban_tam):
@@ -169,30 +91,6 @@ def test_goi_y_va_so_ho_so_thon(dia_ban_tam):
     assert paths.so_ho_so_thon('An Đức') == 2 and paths.so_ho_so_thon('Không Có') == 0 and paths.so_ho_so_thon('Xóm 1/2') == 0
     # thư mục có hồ sơ con, rồi TDP của Bước 1; bỏ thôn đã có, thư mục cả xã (P → p), _cu_…, thư mục rỗng / chỉ có file
     assert paths.goi_y_thon() == ['An Đức', 'Bích Động']
-
-
-def test_ca_xa_khoa_buoc4_canh_bao_ho_so_chua_chia_buoc5_chon_thon(dia_ban_tam, monkeypatch):
-    from ocr import ingest
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
-    config.luu_thon(['An Đức', 'Chợ Sa'])
-    config.luu_tdp('t/p', '')
-    ingest.luu_tai_len([('HS1 - GCN.pdf', b'%PDF 1')], config.thu_muc_nguon_ocr('p'))       # hồ sơ cũ ở thư mục cả xã
-    td = config.thu_muc_dot('ocr_an_duc')                                                       # An Đức đã OCR xong
-    td['DOT'].mkdir(parents=True)
-    td['TONG_KET'].write_text('{}', encoding='utf-8')
-    td['MANIFEST'].write_text('{}', encoding='utf-8')
-    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '2_luong_ocr.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert at.session_state['ocr_stage_sel'] == 4
-    assert any(w.value.startswith('1 hồ sơ chưa chia vào thôn') for w in at.warning), [w.value for w in at.warning]
-    assert not any(f.label == 'Chọn File' for f in at.file_uploader)
-    assert at.button(key='ocr_chay').disabled
-    at.segmented_control(key='ocr_stage_sel').set_value(5).run()
-    assert not at.exception, at.exception
-    ms = at.multiselect(key='ocr_thon5')
-    assert list(ms.options) == ['An Đức'] and ms.value == ['An Đức']
-    assert any(c.value == 'Thôn chưa OCR xong (không có trong báo cáo): Chợ Sa' for c in at.caption)
 
 
 def test_build_argv_buoc5_nhieu_phien(dia_ban_tam):
@@ -464,38 +362,3 @@ def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):
 
 
 # ---------------------------------------------------------------- dia_ban.json: mã xã (05/11/2026)
-def test_thanh_ben_hop_ma_xa(dia_ban_tam):
-    """Dòng "Mã xã: … · Đã làm: …" dưới ô Phường / xã + nút ✎ Mã xã trong popover bánh răng (09/11/2026, trước là nút Sửa riêng) mở hộp Mã xã: mã sai báo đỏ và khóa Lưu; Lưu ghi dia_ban.json; hộp Thêm địa bàn
-    có ô Mã xã (bỏ trống được) → tạo địa bàn kèm mã."""
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert any(c.value == 'Mã xã: chưa khai · Đã làm: chưa khai' for c in at.caption) and at.button(key='ma_xa_mo').label == 'Mã xã'
-    at.button(key='ma_xa_mo').click().run()
-    assert not at.exception, at.exception
-    at.text_input(key='ma_xa_o').set_value('7519')
-    at.button(key='ma_xa_mo').click().run()                       # AppTest chạy lại cả trang: bấm lại ✎ để hộp còn mở
-    assert any('Mã xã "7519" không đúng' in e.value for e in at.error) and at.button(key='ma_xa_luu').disabled
-    at.text_input(key='ma_xa_o').set_value('07519')
-    at.button(key='ma_xa_mo').click().run()
-    assert not at.error and not at.button(key='ma_xa_luu').disabled
-    at.button(key='ma_xa_mo').click()
-    at.button(key='ma_xa_luu').click().run()
-    assert not at.exception, at.exception
-    assert config.doc_ma_xa() == '07519' and json.loads(config.DIA_BAN_PATH.read_text(encoding='utf-8')) == {'ma_xa': '07519'}
-    assert any(c.value.startswith('Mã xã: 07519 · ') for c in at.caption)
-    # Thêm địa bàn kèm mã xã
-    at.button(key='dia_ban_them').click().run()
-    at.text_input(key='dia_ban_tinh').set_value('t')
-    at.text_input(key='dia_ban_phuong').set_value('Xã Mới')
-    at.text_input(key='dia_ban_ma_xa').set_value('12')
-    at.button(key='dia_ban_them').click().run()
-    assert any('Mã xã "12" không đúng' in e.value for e in at.error) and at.button(key='dia_ban_tao').disabled
-    at.text_input(key='dia_ban_ma_xa').set_value('01234')
-    at.button(key='dia_ban_them').click().run()
-    assert not at.error and not at.button(key='dia_ban_tao').disabled
-    at.button(key='dia_ban_them').click()
-    at.button(key='dia_ban_tao').click().run()
-    assert not at.exception, at.exception
-    assert config.DIA_BAN == 't/xa_moi' and config.doc_ma_xa() == '01234'
-    assert any(c.value.startswith('Mã xã: 01234 · ') for c in at.caption)

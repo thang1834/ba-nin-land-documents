@@ -1,8 +1,6 @@
-"""ui/core/ra_soat.py (điều hướng theo ID, nhãn mức cảnh báo, thay đổi, khóa widget) và phần đọc JSON hồ sơ của ui/core/images.py."""
+"""ui/core/ra_soat.py (mức cảnh báo, thay đổi, giá trị ô form, ô ngày / diện tích / loại đất) và phần đọc JSON hồ sơ của ui/core/images.py."""
 
 import json
-import re
-import shutil
 import sys
 from datetime import date
 from pathlib import Path
@@ -23,22 +21,6 @@ def _row(_id, **kw):
     return r
 
 
-def test_chi_so_dong_va_dong_ke():
-    view = [_row('A#1'), _row('A#2'), _row('B#1')]
-    assert ra_soat.chi_so_dong(view, 'A#2') == 1
-    assert ra_soat.chi_so_dong(view, 'KHONG', vi_tri_cu=1) == 1        # dòng vừa rời bộ lọc: giữ chỗ → dòng kế trượt vào
-    assert ra_soat.chi_so_dong(view, 'KHONG', vi_tri_cu=9) == 2        # kẹp biên
-    assert ra_soat.chi_so_dong([], 'A#1') == 0
-    assert ra_soat.dong_ke_id(view, 0) == 'A#2' and ra_soat.dong_ke_id(view, 2) is None
-
-
-def test_nhan_ho_so():
-    rows = [_row('A#1'), _row('A#2', _file_gt='', _trang_thai=review.STATUS_DA)]
-    assert ra_soat.nhan_ho_so('A', rows) == '🔴 A — 2 dòng · 1/2 đã kiểm'      # chấm = dòng nặng nhất (thiếu GT)
-    assert ra_soat.nhan_ho_so('B', [_row('B#1')]).startswith('⚪ B — 1 dòng · 0/1')
-    assert ra_soat.nhan_ho_so('A', rows, dang_xem=True) == '👉 🔴 A — 2 dòng · 1/2 đã kiểm'      # hồ sơ đang chọn
-
-
 def test_tinh_thay_doi():
     row = _row('A#1', E='')
     vals = {'C': 'AB 1', 'E': None, 'H': 'A', 'AA': 10.0, 'D': date(2003, 1, 1)}
@@ -48,16 +30,7 @@ def test_tinh_thay_doi():
     assert ch == {'C': 'AB 2', '_trang_thai': review.STATUS_DA, '_ghi_chu': 'xem ảnh'}
 
 
-def test_nhan_dong_mau_canh_bao():
-    assert ra_soat.nhan_dong(_row('A#1')).startswith('⚪ A#1 — A — Chưa kiểm')
-    assert ra_soat.nhan_dong(_row('A#1', _file_gt='')).startswith('🔴')                     # thiếu GT
-    assert ra_soat.nhan_dong(_row('A#1', _issues='Cột C đọc mờ | khác')).startswith('🟡')   # chuỗi ' | ' được tách
-    assert ra_soat.nhan_dong(_row('A#1', _rel='Chỉ có GT, chưa thấy tên trên GCN')).startswith('🟢')
-    assert ra_soat.nhan_dong(_row('A#1', H='')).startswith('🟡 A#1 — (chưa có tên)')
-
-
-def test_widget_key_va_gia_tri():
-    assert ra_soat.widget_key('C', 'A#1', 1700000000.7) == 'C_A#1_1700000000'
+def test_gia_tri_widget():
     assert ra_soat.gia_tri_widget('D', '') == '' and ra_soat.gia_tri_widget('D', date(2003, 1, 1)) == '01/01/2003'    # ô chữ
     assert ra_soat.gia_tri_widget('AA', '') == '' and ra_soat.gia_tri_widget('AA', 86.3) == '86.3'      # ô chữ dấu chấm (03/11/2026)
     assert ra_soat.gia_tri_widget('C', None) == '' and ra_soat.gia_tri_widget('C', 5) == '5'
@@ -91,13 +64,6 @@ def test_o_dien_tich_dau_cham():
             t(sai, 3.8)
 
 
-def test_nhan_trang_thai_co_bieu_tuong():
-    """Thanh chọn trạng thái (03/11/2026): mỗi trạng thái một biểu tượng Material trước chữ; giá trị lạ giữ nguyên chữ."""
-    assert [ra_soat.nhan_trang_thai(s) for s in review.STATUSES] == [
-        ':material/schedule: Chưa kiểm', ':material/check_circle: Đã kiểm', ':material/block: Loại bỏ']
-    assert ra_soat.nhan_trang_thai('đã kiểm') == 'đã kiểm'
-
-
 def test_lua_chon_loai_dat_ma_hay_chon_len_dau():
     """03/11/2026 (người dùng yêu cầu): mã hay dùng ở ô Z + AE của bảng lên đầu danh sách (sau ô trống), nhiều trước; bằng nhau theo thứ
     tự mã phổ biến; mã chưa dùng giữ thứ tự cũ; mã gõ tay viết thường đếm chung với chữ hoa; giá trị ghép đã dùng cũng được đưa lên."""
@@ -124,21 +90,6 @@ def test_hang_form_phan_dat_ba_o_mot_hang():
     assert len(hang) == 12 and hang[0] == (('C', 'D', 'E'), (1, 1, 1)) and (('H', 'K'), (2, 1)) in hang
     assert (('I', 'J', 'AZ'), (1, 1, 1)) in hang and (('L', 'M', 'N'), (2, 1, 1)) in hang
     assert hang[6:8] == [(('T', 'U'), (1, 1)), (('V', 'W'), (1, 1))] and cot.index('I') + 1 == cot.index('J')     # C D I J cạnh nhau theo cặp
-
-
-def test_thanh_trang_thai():
-    """Thanh trạng thái đầu trang (03/11/2026): tiến độ trên mọi dòng của bảng (Đã kiểm + Loại bỏ), số từng trạng thái (trạng thái lạ
-    tính Chưa kiểm); bảng xong hết tô xanh chữ Đã xong. Từ 04/11/2026 không còn số dòng đang lọc và dòng đang xem (người dùng yêu cầu)."""
-    rows = [_row('A#1', _trang_thai=review.STATUS_DA), _row('A#2', _trang_thai=review.STATUS_LOAI), _row('B#1'),
-            _row('B#2', _trang_thai='Đã kiêm'), _row('C#1', _rel='<b>x</b>', _phan_loai='Thiếu I')]
-    h = ra_soat.thanh_trang_thai(rows)
-    assert 'Đã xong 2/5</b><span class="rs-tt-pt">40 %' in h and 'style="width:20.0%"' in h
-    assert '✔ 1</em> đã kiểm' in h and '✖ 1</em> loại bỏ' in h and '○ 3</em> chưa kiểm' in h
-    assert 'lọc:' not in h and 'rs-tt-dong' not in h and 'C#1' not in h
-    xong = [_row('A#1', _trang_thai=review.STATUS_DA)]
-    h2 = ra_soat.thanh_trang_thai(xong)
-    assert 'rs-tt-xong' in h2 and '100 %' in h2
-    assert 'Đã xong 0/0' in ra_soat.thanh_trang_thai([])
 
 
 def test_gioi_tinh_radio():
@@ -198,70 +149,6 @@ def test_ngay_sinh_go_tu_do_khong_bao_gio_bao_loi():
     assert ra_soat.tinh_thay_doi(_row('A#1', J='abc'), {'J': f(ra_soat.gia_tri_widget('J', 'abc'), 'abc')}, review.STATUS_CHUA, '') == {}
 
 
-NODE = shutil.which('node')
-# Khung chạy DAN_NGAY_JS dưới node với DOM giả. eval ở đây chỉ chạy hằng số tĩnh của chính kho mã (ra_soat.DAN_NGAY_JS — đúng đoạn
-# script trang chèn vào trình duyệt), không có dữ liệu ngoài.
-KHUNG_NODE = r"""
-const {src, vao} = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
-let nghe = null;
-global.window = {};
-global.document = {addEventListener(t, f) { if (t === 'paste') nghe = f; }};
-class HTMLInputElement { get value() { return this._v; } set value(v) { this._v = v; } }
-global.HTMLInputElement = HTMLInputElement;
-eval(src);
-const dan = (nhan, cu, a, b, chu) => {
-  const t = new HTMLInputElement(); t._v = cu; t.tagName = 'INPUT'; t.selectionStart = a; t.selectionEnd = b; let su_kien = 0, chan = false;
-  t.closest = s => s.includes('st-key-rs_khung_form') ? {} : {querySelector() { return {textContent: nhan}; }};
-  t.dispatchEvent = e => { su_kien += e.type === 'input' && e.bubbles ? 1 : 0; };
-  nghe({target: t, clipboardData: {getData() { return chu; }}, preventDefault() { chan = true; }});
-  return [t._v, chan, su_kien];
-};
-console.log(JSON.stringify({chuan: vao.chuan.map(s => window.__gtddChuanNgay(s)), dan: vao.dan.map(x => dan(...x))}));
-"""
-
-
-def test_dan_ngay_js_khop_doc_ngay_va_chi_doi_o_j(tmp_path):
-    """DAN_NGAY_JS (dán vào ô J → tự định dạng ngay trên trình duyệt): hàm chuan nhận đúng các cách viết của doc_ngay (ngày không có thật,
-    năm trơn, chữ khác → để nguyên, trình duyệt dán như thường); chỉ ô có nhãn "J · …" trong khung form; chữ dán ghép vào vùng chọn rồi
-    mới xét cả ô; đổi giá trị bằng setter gốc + sự kiện input (React của Streamlit mới nhận). Không có node thì bỏ qua."""
-    import subprocess
-
-    import pytest
-    js = ra_soat.DAN_NGAY_JS
-    assert js.startswith('<script>') and js.endswith('</script>') and 'window.__gtddDanNgay' in js and "'paste'" in js
-    assert 'st-key-rs_khung_form' in js and '/^J ·/' in js and "new Event('input',{bubbles:true})" in js
-    assert not re.search(r'<[/\w!]', js[len('<script>'):-len('</script>')])            # luật DOMPurify: dấu nhỏ hơn liền chữ là mất cả thẻ
-    if not NODE:
-        pytest.skip('không có node')
-    mau = ['15/3/1965', '15-03-1965', '15.3.1965', '15 03 1965', '15031965', '1965-03-15', '1965/3/15', '1965-03-15 00:00:00',
-           'ngày 15 tháng 3 năm 1965', 'Ngày 15 Tháng 03 Năm 1965', '  15/03/1965\t', '31/02/1980', '29/02/2023', '29/02/2024', '1965',
-           '15/3/65', 'abc', '', '01/01/1799', '31/12/2100', '01/01/2101', '00/01/1990', '15/13/1990']
-    dan = [['J · Ngày sinh 🟨', '', 0, 0, '1965-03-15'],          # ô trống: dán ngày ISO → đổi
-           ['J · Ngày sinh', '99/99/9999', 0, 10, '15.3.1965'],   # dán đè cả ô đang chọn
-           ['J · Ngày sinh', '15/03/', 6, 6, '1965'],             # dán nốt phần năm vào cuối
-           ['J · Ngày sinh', '', 0, 0, 'khoảng 1960'],            # không phải ngày: để trình duyệt dán như thường
-           ['J · Ngày sinh', '', 0, 0, '1965'],                   # năm trơn: để nguyên
-           ['D · Ngày cấp GCN', '', 0, 0, '1965-03-15'],          # ô khác: không đụng
-           ['AJ · Loại đất 3', '', 0, 0, '1965-03-15']]
-    (tmp_path / 'khung.js').write_text(KHUNG_NODE, encoding='utf-8')         # qua file: tham số dòng lệnh Windows làm hỏng dấu " và chữ có dấu
-    (tmp_path / 'vao.json').write_text(json.dumps({'src': js[len('<script>'):-len('</script>')], 'vao': {'chuan': mau, 'dan': dan}}),
-                                       encoding='utf-8')
-    chay = subprocess.run([NODE, str(tmp_path / 'khung.js'), str(tmp_path / 'vao.json')], capture_output=True, text=True, encoding='utf-8')
-    assert chay.returncode == 0, chay.stderr
-    kq = json.loads(chay.stdout)
-
-    def py(s):
-        try:
-            d = ra_soat.doc_ngay(s)
-        except ValueError:
-            return None
-        return d.strftime('%d/%m/%Y') if d else None
-    assert kq['chuan'] == [py(s) for s in mau], list(zip(mau, kq['chuan'], [py(s) for s in mau]))
-    assert kq['chuan'][:4] == ['15/03/1965'] * 4 and kq['chuan'][mau.index('29/02/2024')] == '29/02/2024'
-    assert kq['dan'] == [['15/03/1965', True, 1], ['15/03/1965', True, 1], ['15/03/1965', True, 1], ['', False, 0], ['', False, 0],
-                         ['', False, 0], ['', False, 0]]
-
-
 def test_o_lich_ngay_giu_nam_va_chu_cu():
     """Ô D / J là ô lịch (03/11/2026): ngay_cho_lich tách giá trị trong bảng thành (ngày, năm sinh trơn, chữ cũ không đọc được);
     ngay_tu_lich khi Lưu — chọn ngày thì ghi ngày; lịch trống mà giá trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) thì
@@ -281,8 +168,9 @@ def test_o_lich_ngay_giu_nam_va_chu_cu():
     assert ra_soat.ngay_tu_lich(None, ra_soat.ngay_cho_lich('')) is None
 
 
-def test_dong_chep_va_id_tay_ke():
-    """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu, cùng mã hồ sơ và ảnh (File GCN / GT), Chưa kiểm; ID = số tay lớn nhất + 1."""
+def test_dong_chep():
+    """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu, cùng mã hồ sơ và ảnh (File GCN / GT), Chưa kiểm (ID dòng tay do
+    review.update_review / sua_ra_soat_sheets đặt)."""
     r = _row('A#1', W='12')
     moi = ra_soat.dong_chep(r)
     assert {c: moi[c] for c, _ in review.DATA_COLUMNS} == {c: r[c] for c, _ in review.DATA_COLUMNS}
@@ -290,8 +178,6 @@ def test_dong_chep_va_id_tay_ke():
     assert (moi['_file_gcn'], moi['_file_gt']) == ('A-GCN.pdf', 'A-GT.pdf')
     tay = _row('A#tay1', _file_gcn='', _file_gt='')                      # chép từ dòng tay cũ (chưa ghi ảnh): lấy ảnh của hồ sơ
     assert ra_soat.dong_chep(tay, [_row('B#1', _file_gcn='B.pdf'), r, tay])['_file_gcn'] == 'A-GCN.pdf'
-    assert ra_soat.id_tay_ke([_row('A#1')], 'A') == 'A#tay1'
-    assert ra_soat.id_tay_ke([_row('A#1'), _row('A#tay2'), _row('AB#tay7')], 'A') == 'A#tay3'
 
 
 def test_file_anh_dong_tay_lay_anh_ho_so():
@@ -389,7 +275,7 @@ def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     ng = ra_soat.lua_chon('AB', '')
     assert ng[1:3] == ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất']
     assert len(ng) == 5 and ng[3].startswith('Nhà nước công nhận') and ra_soat.lua_chon('AG', '') == ng == ra_soat.lua_chon('AL', '')
-    assert set(ra_soat.COT_CHON) == {'X', 'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.COT_CHON) & set(ra_soat.COT_LOAI_DAT)
+    assert set(ra_soat.LUA_CHON_CO_DINH) == {'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.LUA_CHON_CO_DINH) & set(ra_soat.COT_LOAI_DAT)
 
 
 def test_vi_tri_o_theo_van_ban_ocr():

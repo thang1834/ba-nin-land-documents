@@ -60,14 +60,3 @@ def test_nap_lai_khi_file_doi(thu_muc_goi):
     _sua(thu_muc_goi / 'mod.py', 'X = 3\n')
     nap_lai.chup(goc)
     assert any(f.endswith('mod.py') for f in nap_lai.kiem_tra(goc))
-
-
-def test_nap_lai_theo_doi_file_trang(thu_muc_goi, tmp_path):
-    """app.py / views/*.py không là module: đổi mtime vẫn được báo (để xóa cache bytecode trang của Streamlit)."""
-    goc = [tmp_path]
-    (tmp_path / 'views').mkdir()
-    (tmp_path / 'app.py').write_text('# app\n', encoding='utf-8')
-    (tmp_path / 'views' / 'trang.py').write_text('# trang\n', encoding='utf-8')
-    assert nap_lai.kiem_tra(goc) == []
-    _sua(tmp_path / 'views' / 'trang.py', '# trang 2\n')
-    assert any(f.endswith('trang.py') for f in nap_lai.kiem_tra(goc))
