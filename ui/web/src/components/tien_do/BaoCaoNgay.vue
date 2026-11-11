@@ -1,19 +1,20 @@
 <script setup lang="ts">
-// Trang Báo cáo ngày — TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ: ui/api/routers/bao_cao_ngay.py.
+// Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; pages/tien_do.vue chỉ dựng thành phần này khi tab được mở lần đầu) —
+// TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ: ui/api/routers/tien_do_bao_cao_ngay.py.
 // Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) →
-// Báo cáo tổng + bảng theo ngày → Lần cập nhật gần nhất → Số liệu tính thử. Việc vừa xong / ngữ cảnh đổi → nạp lại cả ba khối đọc.
+// Báo cáo tổng → Lần cập nhật gần nhất → Số liệu tính thử. Việc vừa xong / ngữ cảnh đổi → nạp lại cả ba khối đọc.
 import { computed, ref, watch } from 'vue'
-import { api, laCong, LoiApi } from '../api/client'
-import { useHanhDong } from '../api/hanh-dong'
-import { trangThai } from '../api/trang-thai'
-import { capNhatViec, useViec } from '../api/viec'
-import BangChiDoc from '../components/chung/BangChiDoc.vue'
-import type { Cot } from '../components/chung/bang'
-import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
-import HopThongBao from '../components/chung/HopThongBao.vue'
-import KhungCho from '../components/chung/KhungCho.vue'
-import JobPanel from '../components/chung/JobPanel.vue'
-import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
+import { api, laCong, LoiApi } from '../../api/client'
+import { useHanhDong } from '../../api/hanh-dong'
+import { trangThai } from '../../api/trang-thai'
+import { capNhatViec, useViec } from '../../api/viec'
+import BangChiDoc from '../chung/BangChiDoc.vue'
+import type { Cot } from '../chung/bang'
+import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
+import HopThongBao from '../chung/HopThongBao.vue'
+import KhungCho from '../chung/KhungCho.vue'
+import JobPanel from '../chung/JobPanel.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
 const NHAN = 'Báo cáo ngày'
 const CHU_THICH = 'File **BÁO CÁO HẰNG NGÀY** của địa bàn tự tạo theo mẫu (sheet BÁO CÁO TỔNG + mỗi thôn / TDP một sheet, mỗi ngày một '
@@ -31,8 +32,7 @@ interface TrangThaiTrang {
   loi_tom_tat: string
 }
 interface OSo { nhan: string; gia_tri: string; phu: string }
-interface TheoThon { thon: string; so_dong: number; tong_c4: string; ngay: Record<string, unknown>[] }
-interface TongHop { o_so: OSo[]; bang: Record<string, unknown>[]; theo_thon: TheoThon[]; chua_co_dong_ngay: boolean }
+interface TongHop { o_so: OSo[]; bang: Record<string, unknown>[]; chua_co_dong_ngay: boolean }
 interface SoLieu { dong: Record<string, unknown>[]; bo_qua: string[]; canh_bao: string[] }
 
 const cong = ref<LoiApi | null>(null)
@@ -44,7 +44,6 @@ const loiTh = ref('')
 const sl = ref<SoLieu | null>(null)
 const loiSl = ref('')
 const moTinhThu = ref(false)
-const thonXem = ref('')
 
 const v = useViec(() => { void napLai() })
 const viecKhacDangChay = computed(() => !!v.tt?.dang_chay && v.tt.nhan !== NHAN)
@@ -75,7 +74,6 @@ async function napTongHop() {
   try {
     th.value = await api.get<TongHop>('/api/bao-cao-ngay/tong-hop')
     loiTh.value = ''
-    if (!th.value.theo_thon.some(x => x.thon === thonXem.value)) thonXem.value = th.value.theo_thon[0]?.thon ?? ''
   } catch (e) {
     th.value = null
     loiTh.value = e instanceof LoiApi ? e.loi : ''
@@ -115,13 +113,6 @@ const COT_TONG: Cot[] = [
   { khoa: 'khong_su_dung', nhan: 'Không sử dụng', so: true }, { khoa: 'con', nhan: 'Còn cần quy chủ', so: true },
   { khoa: 'ty_le_thu_thap', nhan: 'Tỷ lệ thu thập' }, { khoa: 'ty_le_quy_chu', nhan: 'Tỷ lệ quy chủ' }, { khoa: 'ngay_cuoi', nhan: 'Ngày cuối' },
 ]
-const COT_NGAY: Cot[] = [
-  { khoa: 'ngay', nhan: 'Ngày' }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ (+)', so: true }, { khoa: 'thu_thap', nhan: 'Đã thu thập (+)', so: true },
-  { khoa: 'can_quy_chu', nhan: 'Cần quy chủ (+)', so: true }, { khoa: 'da_quy_chu', nhan: 'Đã quy chủ (+)', so: true },
-  { khoa: 'khong_su_dung', nhan: 'Không sử dụng', so: true }, { khoa: 'lk_don', nhan: 'Lũy kế đơn', so: true },
-  { khoa: 'lk_thu_thap', nhan: 'Lũy kế thu thập', so: true }, { khoa: 'lk_can_quy_chu', nhan: 'Lũy kế cần quy chủ', so: true },
-  { khoa: 'lk_da_quy_chu', nhan: 'Lũy kế đã quy chủ', so: true }, { khoa: 'con', nhan: 'Còn cần quy chủ', so: true },
-]
 const COT_LAN_GAN: Cot[] = [
   { khoa: 'thon', nhan: 'Thôn / TDP' }, { khoa: 'dong', nhan: 'Dòng', so: true },
   { khoa: 'don_tang', nhan: 'Đơn ĐKĐĐ (+)', so: true }, { khoa: 'thu_thap_tang', nhan: 'Đã thu thập (+)', so: true },
@@ -134,9 +125,6 @@ const COT_TINH_THU: Cot[] = [
   { khoa: 'thu_thap', nhan: 'Đã thu thập', so: true }, { khoa: 'can_quy_chu', nhan: 'Cần quy chủ', so: true },
   { khoa: 'da_quy_chu', nhan: 'Đã quy chủ', so: true }, { khoa: 'con', nhan: 'Còn cần quy chủ', so: true },
 ]
-
-const thonDangXem = computed(() => th.value?.theo_thon.find(x => x.thon === thonXem.value) ?? null)
-const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label: x.thon, value: x.thon })))
 </script>
 
 <template>
@@ -183,14 +171,6 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
           </div>
           <BangChiDoc :cot="COT_TONG" :dong="th.bang" ten-csv="bao_cao_tong" />
           <p v-if="th.chua_co_dong_ngay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có dòng ngày nào — bấm **▶ Cập nhật hôm nay**." /></p>
-          <div class="flex flex-wrap items-end gap-4">
-            <label class="flex w-72 flex-col gap-1 text-sm">Theo ngày của thôn / TDP
-              <USelect v-model="thonXem" :items="luaChonThon" class="w-full" />
-            </label>
-            <span v-if="thonDangXem" class="text-sm text-[var(--gtdd-chu-phu)]">{{ thonDangXem.so_dong
-              ? `${thonDangXem.so_dong} dòng ngày, tổng số hồ sơ (C4): ${thonDangXem.tong_c4}` : 'Sheet chưa có dòng ngày nào.' }}</span>
-          </div>
-          <BangChiDoc v-if="thonDangXem?.so_dong" :cot="COT_NGAY" :dong="thonDangXem.ngay" :cao="400" :ten-csv="`theo_ngay_${thonDangXem.thon}`" />
         </section>
 
         <!-- lần cập nhật gần nhất -->
