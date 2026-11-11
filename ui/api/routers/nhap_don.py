@@ -15,7 +15,8 @@ CCCD + chữ ký từ điện thoại (PR #158 — chỉ chế độ máy, như 
 chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
 địa bàn) và đặt nó là đơn đang mở của máy; điện thoại (mã QR ?don=1 qua máy chủ tiếp nhận) gửi ảnh vào đơn đang mở. SPA hỏi phiên mỗi
 2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
-(tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (lõi dọn sau 24 giờ) và trong phản
+(tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (phiên cũ hơn 24 giờ bị xóa khi có phiên mới — mở trang, Đơn mới — và khi máy chủ giao diện khởi
+động: khoi_tao) và trong phản
 hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/ho_so_quet/<thôn>/<Mã>/ qua DD.luu_ho_so (thư mục tạm +
 đổi tên một lần; trùng mã → 409 trung_ma, không đè) — chỗ duy nhất trang ghi vào dữ liệu địa bàn: nc_ghi, đang chạy việc → 423,
 bấm lặp / hai tab → 423 dang_khoa.
@@ -40,7 +41,7 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
 KHAC = 'Khác — gõ tay…'
-_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff￾￿]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
+_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
 CAU_KHO = ('Chụp CCCD và ký trên điện thoại, Lưu vào hồ sơ chỉ dùng ở chế độ máy (như máy chủ tiếp nhận); chế độ kho Drive vẫn nhập, '
            'in và xuất đơn được.')
@@ -146,6 +147,15 @@ def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
         raise LoiApi(409, 'chi_che_do_may', CAU_KHO)
 
 
+def khoi_tao(dv):
+    """Khi dựng app: xóa phiên đơn điện thoại cũ hơn 24 giờ (KhoDon.don_dep — trừ đơn đang mở) để ảnh CCCD / chữ ký không nằm lại máy
+    khi không ai mở trang Nhập đơn nữa (lõi chỉ dọn lúc tạo phiên mới). Lỗi đọc / xóa thư mục: bỏ qua, lần sau dọn tiếp."""
+    try:
+        kho_don(dv).don_dep()
+    except OSError:
+        pass
+
+
 def kho_don(dv):
     """KhoDon của gốc dữ liệu của máy chủ này (data/_he_thong/tiep_nhan/_don/) — cùng chỗ máy chủ tiếp nhận cùng gốc ghi ảnh vào."""
     from may_chu import don as DON
@@ -235,7 +245,9 @@ def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     if trang != 'chay':
         return {'mo': False, 'cau': 'Máy chủ tiếp nhận chưa chạy.'}
     phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
-    if not phien.get('mo'):
+    if not phien.get('mo'):                    # PR #160/#164: sai PIN tổng 30 lần → máy chủ tiếp nhận tự đóng phiên (khoa_vi_sai_pin)
+        if phien.get('khoa_vi_sai_pin'):
+            return {'mo': False, 'khoa_vi_sai_pin': True, 'cau': 'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.'}
         return {'mo': False, 'cau': 'Chưa mở nhận từ điện thoại.'}
     url, qr, loi_qr = TNR.lien_ket_qr(dv, sk, phien.get('pin'), don=True)
     return {'mo': True, 'cau': '', 'pin': str(phien.get('pin') or ''), 'url': url, 'qr': qr, 'loi_qr': loi_qr}
@@ -267,11 +279,30 @@ def _tai(noi_dung, kieu, ten, du_phong):
                     headers={'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
 
 
+def loi_os(e, dau):
+    """OSError của lõi (Windows từ chối đổi tên / xóa thư mục tạm vì Edge còn giữ file, ổ đầy…) → LoiApi câu tiếng Việt thay cho 500
+    câu chung (như _hop_luu của trang Streamlit bắt OSError): file đang mở / máy không cho ghi → 423 file_dang_mo, còn lại 422 loi_ghi."""
+    if isinstance(e, PermissionError) or getattr(e, 'winerror', None) in (32, 33):
+        return LoiApi(423, 'file_dang_mo', f'{dau}: {thong_bao.cau_loi(e)}')
+    return LoiApi(422, 'loi_ghi', f'{dau}: {thong_bao.cau_loi(e)}')
+
+
 def _pdf(h):
     try:
         return DD.pdf_tu_html(h)
     except DD.LoiPdf as e:
         raise LoiApi(422, 'loi_pdf', thong_bao.cau_loi(e)) from None
+    except OSError as e:
+        raise loi_os(e, 'Không tạo được PDF') from None
+
+
+def tach(pdf):
+    """DD.tach_pdf: PDF trình duyệt tạo ra mà pypdf không đọc được (hỏng / cụt) → 422 loi_pdf, không 500."""
+    from pypdf.errors import PyPdfError
+    try:
+        return DD.tach_pdf(pdf)
+    except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise LoiApi(422, 'loi_pdf', f'PDF tạo ra không tách được trang CCCD — thử lại ({thong_bao.cau_loi(e)}).') from None
 
 
 @router.post('/xem-truoc')
@@ -301,6 +332,7 @@ def pdf(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 # ------------------------------------------------------------------------------------------------ Lưu vào hồ sơ (PR #158)
 def _kiem_luu(nc, mau, d):
     """→ (mã hồ sơ, danh sách thôn, thôn mặc định theo địa chỉ thửa, [điều còn thiếu]) — như hộp thoại của trang Streamlit."""
+    from ocr import don_dkdd
     thon_ds = [t for t in config.doc_thon(nc.dd['THON_PATH']) if t]
     dia_chi_ds = ra_soat.dia_chi_thon()
     theo_dc = dict(zip(dia_chi_ds, thon_ds))
@@ -310,6 +342,8 @@ def _kiem_luu(nc, mau, d):
     ma = DD.ma_ho_so(mau, d, ma_xa)
     thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
+    if ma and not don_dkdd.la_ma_ddk(ma):          # "5." / "23/1" / ô có chữ: Bước 4 không nhận mã → tên thư mục / file lệch
+        thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
     thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
@@ -333,7 +367,8 @@ def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu
 def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/ho_so_quet/<thôn>/<Mã>/ cho Bước 4 chế
     độ OCR đơn ĐKĐĐ. Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
-    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi → 422 loi_pdf. Không ghi gì khi bị từ chối."""
+    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
+    (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối."""
     dv.viec.can_ranh()
     mau, d = chuan_bi(than)
     ma, thon_ds, _, thieu = _kiem_luu(nc, mau, d)
@@ -347,11 +382,20 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         raise _sai('don_id', THIEU_ANH + ' — chụp đủ trên điện thoại rồi lưu.')
     doc = dien(mau, gan_anh(d, anh))
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
-        don_pdf, gt_pdf = DD.tach_pdf(_pdf(DD.html_don(doc, ma)))
+        from may_chu import chuyen
+        try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
+            ly_do = chuyen.kiem_trung(ma, thon, nc.dd)
+        except OSError as e:                                   # không đọc được thư mục quét của thôn / phiên OCR → câu, không 500
+            raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
+        if ly_do:
+            raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
+        don_pdf, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
         if not gt_pdf:
             raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
         try:
             rel = DD.luu_ho_so(don_pdf, gt_pdf, ma, thon, nc.dd)
         except ValueError as e:
             raise LoiApi(409, 'trung_ma', thong_bao.cau_loi(e)) from None
+        except OSError as e:
+            raise loi_os(e, 'Không lưu được hồ sơ') from None
     return {'ma': ma, 'thon': thon, 'duong_dan': rel}
