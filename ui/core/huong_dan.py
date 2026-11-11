@@ -82,7 +82,7 @@ Ví dụ địa bàn đang chọn `{dia_ban}`:
 
 ```
 {db}/
-  thon.json          danh sách thôn / TDP của phường/xã và tờ bản đồ của từng thôn (sửa bằng nút ✎ Danh sách cạnh ô Thôn / TDP; cột Tờ bản đồ chọn trong tờ đã đọc)
+  thon.json          danh sách thôn / TDP của phường/xã và tờ bản đồ của từng thôn (sửa bằng nút ✎ Danh sách cạnh ô Thôn / TDP; cột Tờ bản đồ chọn trong tờ đã đọc); kèm thôn cũ gộp vào từng thôn và số tờ của thôn cũ (mục "thon_cu", sửa tay trong file — hiện ở trang Tiến độ)
   dia_ban.json       mã xã — mã đơn vị hành chính cấp xã, 5 chữ số (bánh răng ⚙ ở dòng Mã xã của thanh bên → ✎ Mã xã); danh sách hồ sơ đã làm (Biểu 1: file trong dau_vao/excel/ + sheet — bánh răng ⚙ → ✎ Danh sách đã làm)
   dau_vao/
     excel/           Excel TDP (luồng Excel đất đai — trang Chạy bước Excel)
