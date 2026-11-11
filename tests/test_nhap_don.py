@@ -199,6 +199,22 @@ def test_ma_ho_so_va_tach_pdf(tmp_path):
     assert DD.tach_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
 
 
+def test_goi_y_quy_doi_to():
+    """11/11/2026: câu ở dấu ? cạnh ô Tờ bản đồ số — theo config.QUY_DOI_TO của địa bàn (Cẩm Lý: xã cũ + thôn mặc định; Việt Yên: khoảng
+    cộng 100), không có bảng → câu tờ cũ giữ số."""
+    import config
+    cl = DD.goi_y_quy_doi_to(config.QUY_DOI_TO['bac_ninh/cam_ly']).split('\n')
+    assert cl[0].startswith('Ghi số tờ bản đồ địa chính hiện hành') and cl[1] == 'Quy đổi từ tờ cũ:'
+    assert cl[2] == '• Cẩm Lý cũ: tờ 1–250 giữ số'
+    assert cl[3] == '• Vũ Xá cũ: tờ 1–47 cộng 129 (thành 130–176)' and cl[4] == '   (tờ 130–138, 147 đã đánh lại số thửa — kiểm số thửa trên bản đồ)'
+    assert cl[5] == '• Đan Hội cũ: tờ 1–74 cộng 176 (thành 177–250)' and cl[6].startswith('   (tờ 226–228, 230–232, 234 đã')
+    assert cl[7] == '• Thôn An Đức thuộc Đan Hội cũ.' and len(cl) == 8
+    vy = DD.goi_y_quy_doi_to(config.QUY_DOI_TO['bac_ninh/viet_yen']).split('\n')
+    assert vy[2:] == ['• tờ 1–54 cộng 100 (thành 101–154)', '• tờ 55 trở lên giữ số']
+    assert DD.goi_y_quy_doi_to(None).split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'
+    assert DD._day_so([5, 3, 4, 9, 11, 12]) == '3–5, 9, 11, 12'
+
+
 def test_luu_ho_so_vao_bieu_mau_da_ky_va_tu_choi_trung(dia_ban_tam):
     """11/11/2026: ghi vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 --loai ddk đọc), KHÔNG vào ho_so_quet/ (Bước 4 thường
     sẽ nhận nhầm là GCN); kiểm trùng ở bieu_mau_da_ky và ở phiên ddk_<thôn> đã OCR."""

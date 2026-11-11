@@ -15,6 +15,7 @@ export interface MacDinh {
   dia_ban: string; mau: { ma: MaMau; nhan: string }[]; hom_nay: string; dia_chi_thon: string[]
   khac: string; loai_dat: Record<MaMau, [string, string][]>; loai_dat_mac_dinh: Record<MaMau, string>; thoi_han: string[]
   nguon_goc: string[]; giay_to_mac_dinh: string[]; dien_thoai: boolean
+  goi_y_to: string                           // câu ở dấu ? cạnh ô Tờ bản đồ số: cách quy đổi số tờ của địa bàn (11/11/2026)
 }
 /** Trạng thái phiên đơn điện thoại (máy chủ: nhap_don.trang_thai_don — không đường dẫn). */
 export interface PhienDon {
@@ -28,7 +29,10 @@ export interface DongThua {
 }
 /** Kết quả tra một tờ / thửa trong danh sách phân loại Bước 1 (máy chủ POST /api/nhap-don/thua): co null = thiếu tờ / thửa hay địa bàn
  *  chưa có Bước 1. */
-export interface KetQuaThua { to: string; thua: string; co: boolean | null; tdp: string; sheet: string; chu: string }
+export interface KetQuaThua {
+  to: string; thua: string; co: boolean | null; tdp: string; sheet: string; chu: string
+  dien_tich: string; loai_dat: string          // từ danh sách phân loại — tự điền ô Diện tích / Mục đích khi có (11/11/2026)
+}
 export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
 export interface Goi {
   get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
@@ -219,7 +223,35 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
       phanLoai.co_buoc1 = d.co_buoc1
       phanLoai.loi = d.loi
       phanLoai.thua = Object.fromEntries(d.thua.map(t => [khoaThua(t.to, t.thua), t]))
+      tuDienTheoPhanLoai()
     } catch { /* lần đổi ô sau hỏi lại */ }
+  }
+  // Thửa có trong danh sách → tự điền Diện tích + Mục đích (mã loại đất) từ danh sách (người dùng 11/11/2026: "nếu có sửa thì sửa tay
+  // sau"): chỉ điền ô còn trống, ô vẫn mang giá trị máy điền lần trước (đổi thửa → điền lại) hay — mẫu một thửa — mã loại đất còn là mặc
+  // định của địa bàn; ô người đã gõ / sửa giữ nguyên.
+  const tuDien: Record<string, string> = {}
+  function dien(khoa: string, hienTai: string, moi: string, dat: (v: string) => void) {
+    if (!moi || !(hienTai.trim() === '' || hienTai === tuDien[khoa])) return
+    dat(moi)
+    tuDien[khoa] = moi
+  }
+  const maLoai = (s: string) => s.split('+').map(x => x.trim().toUpperCase()).filter(Boolean)   // "ont + cln" → ['ONT', 'CLN']
+  function tuDienTheoPhanLoai() {
+    if (f.mau === 'nnN') {
+      f.bang.forEach((r, i) => {
+        const k = dauThua(r.to, r.thua)
+        if (!k?.co) return
+        dien(`dt|${i}`, r.dien_tich, k.dien_tich, v => { r.dien_tich = v })
+        dien(`ld|${i}`, r.loai_dat, maLoai(k.loai_dat).join('+'), v => { r.loai_dat = v })
+      })
+      return
+    }
+    const k = dauThua(f.to, f.thua)
+    if (!k?.co) return
+    dien('dt', f.dien_tich, k.dien_tich, v => { f.dien_tich = v })
+    const hien = f.loai[f.mau].join('+')
+    const macDinh = md.value ? macDinhLoai(md.value)[f.mau].join('+') : ''
+    dien('ld', hien === macDinh ? '' : hien, maLoai(k.loai_dat).join('+'), v => { f.loai[f.mau] = maLoai(v) })
   }
   watch([cacToThua, md], () => {
     clearTimeout(henTra)
@@ -295,6 +327,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
     f.loaiGo = { dat_o: '', nn1: '', nnN: '' }
     f.bang = [dongTrong(), dongTrong()]
+    for (const k of Object.keys(tuDien)) delete tuDien[k]
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
