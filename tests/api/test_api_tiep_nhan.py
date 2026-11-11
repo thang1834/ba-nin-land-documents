@@ -298,6 +298,15 @@ def test_khac_goc_khong_ghi_khong_khoi_dong(m, may, dv, may_chu_gia, monkeypatch
     qua nó, không ghi thẳng, không khởi động máy chủ chồng lên cổng."""
     hs = _ho_so(m, None, True)
     _ho_so(m, 'AA 00118474', False)
+    that = subprocess.Popen
+
+    def chi_chan_may_chu(a, *b, **k):
+        """Chỉ chặn việc khởi động máy chủ tiếp nhận; lệnh dò tiến trình giữ cổng (lsof / ps / netstat của thay_ban_cu, 11/11/2026) vẫn
+        chạy thật — cổng ở đây do chính pytest giữ nên bản không dấu gốc cũng không bị thay."""
+        if any('may_chu_tiep_nhan.py' in str(x) for x in a):
+            pytest.fail('không được khởi động máy chủ tiếp nhận')
+        return that(a, *b, **k)
+
     for goc in ('khac0000000000000', ''):
         g = may_chu_gia(goc)
         r = may.put(f'{URL}/ma', json={'id': hs['id'], 'ma': 'AB 123456'})
@@ -306,9 +315,11 @@ def test_khac_goc_khong_ghi_khong_khoi_dong(m, may, dv, may_chu_gia, monkeypatch
         assert r.status_code == 200 and all('thư mục dữ liệu khác' in k['ket_qua'] for k in r.json()['ket_qua'])
         assert may.get(f'{URL}/ket-noi').json()['ma'] == 'may_chu_khac_goc'
         assert may.get(f'{URL}/trang-thai').json()['may_chu']['khac_goc'].startswith(f'Cổng tiếp nhận {g.cong}')
-        monkeypatch.setattr(subprocess, 'Popen', lambda *a, **k: pytest.fail('không được khởi động máy chủ tiếp nhận'))
+        monkeypatch.setattr(subprocess, 'Popen', chi_chan_may_chu)
         monkeypatch.setattr(TN, 'luat_tuong_lua_co', lambda: True)
-        buoc = may.post(f'{URL}/mo-nhan').json()['buoc']
+        r = may.post(f'{URL}/mo-nhan')
+        assert r.status_code == 200, r.text
+        buoc = r.json()['buoc']
         assert buoc[-1]['buoc'] == 'Máy chủ' and not buoc[-1]['ok'] and 'thư mục dữ liệu khác' in buoc[-1]['cau']
         assert not [x for x in g.goi if x[0] in ('PUT', 'POST')]
     assert m.kho.doc(hs['id'])['ma'].startswith('CHUARO')
