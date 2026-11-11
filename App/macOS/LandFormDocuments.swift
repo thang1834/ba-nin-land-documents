@@ -28,15 +28,20 @@ enum LandFormDocuments {
     static func problem(for caseID: UUID) -> String? { problems[caseID] }
 
     /// Hai mặt thẻ in kèm đơn, mặt trước rồi mặt sau.
-    static func cardPages(of record: CaseRecord) -> [PageRecord] {
+    static func cardPages(of record: CaseRecord) -> [PageRecord] { cardSlots(of: record).map(\.page) }
+
+    /// Như `cardPages`, kèm mặt của từng trang: 0 là mặt trước, 1 là mặt sau. Trang là tờ in các mặt thẻ thì ô nào lấy đúng
+    /// mặt của ô đó trên tờ.
+    static func cardSlots(of record: CaseRecord) -> [(side: Int, page: PageRecord)] {
         let slots = LandFormLink.shared.cards(of: record)
-        return [slots[.front], slots[.back]].compactMap { $0 }
+        return [(0, slots[.front]), (1, slots[.back])].compactMap { side, page in page.map { (side, $0) } }
     }
 
     /// Dữ liệu PDF của bản dựng. Dựng ở hàng đợi nền; lật qua lại giữa các hồ sơ thì lấy lại bản đã dựng.
     static func pdf(batchID: UUID, record: CaseRecord, withCards: Bool) async -> Data? {
         guard let form = record.form else { return nil }
-        let pages = withCards ? cardPages(of: record) : []
+        let slots = withCards ? cardSlots(of: record) : []
+        let pages = slots.map(\.page)
         let key = Key(caseID: record.id, form: form, cards: pages)
         if let index = cache.firstIndex(where: { $0.key == key }) {
             let hit = cache.remove(at: index)
@@ -50,8 +55,18 @@ enum LandFormDocuments {
             let built = await Task.detached(priority: .userInitiated) { () -> Result<Data, Error> in
                 let signature = await store.signatureURL(batchID: batchID, record: record).flatMap { try? Data(contentsOf: $0) }
                 var cards: [Data] = []
-                for page in pages {
+                var sheets: [UUID: [Data]] = [:]
+                for (side, page) in slots {
                     let url = await store.pageURL(batchID: batchID, page: page)
+                    // Tờ in các mặt thẻ (đơn nhập từ file ba-nin): mỗi ô lấy đúng mặt của nó trên tờ. Đọc tờ ngay tại đây,
+                    // không chờ ô thẻ đo xong: tờ mới đứng ở một ô (chưa đo) thì lấy cả hai mặt của tờ.
+                    if page.rotation == 0, page.originalFile == nil, page.file.lowercased().hasSuffix(".pdf") {
+                        if sheets[page.id] == nil { sheets[page.id] = LandFormImportCards.cards(inPDF: url)?.map(\.data) ?? [] }
+                        if let sides = sheets[page.id], sides.count >= 2 {
+                            if slots.count == 1 { cards += sides.prefix(2) } else { cards.append(sides[min(side, sides.count - 1)]) }
+                            continue
+                        }
+                    }
                     if let jpeg = CitizenCardPhoto.rendered(fileURL: url, rotation: page.rotation, enhancement: page.enhancement) {
                         cards.append(jpeg)
                     }
