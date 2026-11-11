@@ -180,6 +180,7 @@ def test_may_chu_dung_vo_nap_lai_khi_chay_tu_ma_nguon(dia_ban_tam, web_gia, runn
     monkeypatch.setattr(nap_lai, '_mtime', {})
     sys.path.insert(0, str(ROOT / 'scripts'))
     import may_chu_giao_dien as mcgd
+    assert mcgd.tham_so([]).cong is None and mcgd.tham_so(['--cong', '8502']).cong == 8502   # None → config.GIAO_DIEN_CONG lúc chạy
     kw = dict(web_dist=web_gia, cong=CONG, runner=runner_tam)
     vo = mcgd.dung_app(kw, nap_lai=True)
     assert isinstance(vo, VoNapLai) and vo.app.state.dv.ma_nap == ''
