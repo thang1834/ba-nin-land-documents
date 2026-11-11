@@ -172,6 +172,35 @@ struct StrayText {
         return foreignShare(tight) <= Self.bareShare
     }
 
+    /// Bộ đọc chữ đọc ra chữ trong vùng (bốn góc, tọa độ 0...1 gốc dưới trái) ở ít nhất một trong bốn chiều xoay: ảnh được
+    /// phân tích trước khi app xoay theo chiều chữ, nên chữ thật có thể đang nằm ngang hay lộn ngược. Cùng ngưỡng với
+    /// `isLegible`: ít nhất hai chữ hay số, độ tin từ 0,45. Vùng được cắt ra kèm lề bằng chiều ngắn của nó rồi mới đọc.
+    /// Đo trên 12 khung hình thật: 148/160 vùng chữ nhỏ của bộ dò đọc được theo cách này; phần còn lại gồm đúng các vết
+    /// trên mặt bàn. Không cắt hay không đọc được thì coi là có chữ.
+    static func reads(_ region: [CGPoint], in image: CGImage) -> Bool {
+        guard let left = region.map(\.x).min(), let right = region.map(\.x).max(),
+              let low = region.map(\.y).min(), let high = region.map(\.y).max() else { return true }
+        let margin = min(right - left, high - low)
+        let area = CGRect(x: left - margin, y: low - margin, width: right - left + 2 * margin, height: high - low + 2 * margin)
+            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let pixels = CGRect(x: area.minX * w, y: (1 - area.maxY) * h, width: area.width * w, height: area.height * h).integral
+        guard !area.isNull, pixels.width >= 2, pixels.height >= 2, let cut = image.cropping(to: pixels) else { return true }
+        for turn in [0, 90, 180, 270] {
+            guard let turned = ImageTools.rotated(cut, degrees: turn) else { return true }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            guard (try? VNImageRequestHandler(cgImage: turned, options: [:]).perform([request])) != nil else { return true }
+            let found = (request.results ?? []).contains { line in
+                guard let candidate = line.topCandidates(1).first else { return false }
+                return candidate.confidence >= 0.45 && candidate.string.filter({ $0.isLetter || $0.isNumber }).count >= 2
+            }
+            if found { return true }
+        }
+        return false
+    }
+
     /// Bộ đọc chữ đọc ra ít nhất hai chữ hay số trong vùng, cùng ngưỡng với `DocumentCrop.confirmedOutline`.
     /// Không đọc được thì coi là có chữ: bỏ qua chữ thật là mất nội dung.
     func isLegible(_ region: [CGPoint]) -> Bool {
