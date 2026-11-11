@@ -429,7 +429,7 @@ import Testing
     @Test func missingCardsAndSignaturesOnlyWarn() async throws {
         let lot = try await lot()
         try await lot.add(LandFormLot.record(number: "10"), cards: 2, signed: true)
-        try await lot.add(LandFormLot.record(number: "11"), scanned: 1, cards: 1)
+        try await lot.add(LandFormLot.record(number: "11"), scanned: 1, cards: 3)
         try await lot.add(LandFormLot.record(number: "12"))
         try await lot.add(LandFormLot.record(number: "13"), signed: true)
         let check = BatchExporter.check(try await lot.batch())
@@ -437,6 +437,8 @@ import Testing
         #expect(check.warnings == ["2 đơn chưa có GT.", "1 đơn chưa ký và chưa có trang quét.", "1 đơn có GT số trang lẻ."])
         let complete = try await self.lot()
         try await complete.add(LandFormLot.record(), cards: 2, signed: true)
+        // Một trang GT là tờ in cả hai mặt thẻ (đơn nhập từ file ba-nin): đúng dạng, không báo số trang lẻ.
+        try await complete.add(LandFormLot.record(number: "11"), cards: 1, signed: true)
         #expect(BatchExporter.check(try await complete.batch()).warnings.isEmpty)
     }
 
