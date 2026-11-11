@@ -10,6 +10,8 @@ Phần thuần ui/core/don_dang_ky.py dùng lại nguyên (Bước 3 nạp theo 
 - Mẫu thiếu / hỏng (kể cả không phải zip — A8) / còn ô {{…}} → 422 mau_loi với câu "Không điền được mẫu đơn: …" (ND-12).
 - PR #138: Mục đích sử dụng nhiều mã ghép '+' ("ODT+CLN", trình duyệt ghép, lõi chuẩn hóa), Sử dụng từ thời điểm theo năm (chữ) hoặc
   ngày tháng năm (thoi_diem_ngay ISO → date).
+- 11/11/2026: POST /thua — tờ / thửa có trong danh sách phân loại Bước 1 (PHAN_LOAI_DAT.xlsx mọi TDP, như trang Bản đồ) → SPA hiện ✓
+  xanh / ✗ đỏ cạnh ô (người dùng: "để tôi biết còn xử lý"). Chỉ đọc.
 
 CCCD + chữ ký từ điện thoại (PR #158 — chỉ chế độ máy, như máy chủ tiếp nhận; tuyến /dien-thoai/* và /luu-ho-so 409 chi_che_do_may ở
 chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
@@ -93,6 +95,15 @@ class PhienDon(BaseModel):
     id: str = Field('', max_length=40)
 
 
+class ToThua(BaseModel):
+    to: Chu = ''
+    thua: Chu = ''
+
+
+class TraThua(BaseModel):
+    thua: list[ToThua] = Field(default_factory=list, max_length=300)
+
+
 def _sai(truong, cau):
     return LoiApi(422, 'du_lieu_sai', cau, truong=truong)
 
@@ -140,6 +151,26 @@ def dien(mau, d):
     except Exception as e:  # noqa: BLE001 — mẫu do người dùng thay: mọi lỗi đọc / điền là "mẫu hỏng", không phải lỗi chương trình
         raise LoiApi(422, 'mau_loi', f'Không điền được mẫu đơn: {thong_bao.cau_loi(e)} — kiểm ba mẫu Word trong data/templates/word/ '
                      '(đúng tên như Bước 3, còn đủ ô {{…}}).') from None
+
+
+@router.post('/thua')
+def tra_thua(than: TraThua, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Tờ / thửa đang gõ có trong danh sách phân loại Bước 1 của địa bàn không (11/11/2026, người dùng: ✓ xanh / ✗ đỏ cạnh ô để biết
+    thửa còn phải xử lý)? Danh sách = PHAN_LOAI_DAT.xlsx của phiên Bước 1 mới nhất mỗi TDP, gộp như trang Bản đồ (routers/ban_do.nap_gd1:
+    nhớ theo file + mốc, chế độ kho đọc bảng trên kho; khóa Mã tờ-thửa chuẩn hóa như Bước 1 — "01"/"1", " 4 " là một). → {'co_buoc1':
+    địa bàn có kết quả Bước 1 đọc được?, 'loi': câu khi không đọc được, 'thua': [{'to', 'thua' (như gửi), 'co': True / False / None
+    (thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet' (sheet phân loại), 'chu' (Tên chủ)}]}. Không ghi gì."""
+    from core import ban_do as BD
+    from api.routers import ban_do as RB
+    gd1, dot, loi = RB.nap_gd1(dv, nc, '')
+    co_buoc1 = bool(dot) and not loi
+    out = []
+    for t in than.thua:
+        ma = BD.ma_to_thua(_sach(t.to), _sach(t.thua)) if co_buoc1 else ''
+        rec = gd1.get(ma) if ma else None
+        out.append({'to': t.to, 'thua': t.thua, 'co': (rec is not None) if ma else None, 'tdp': (rec or {}).get('TDP', ''),
+                    'sheet': (rec or {}).get('Sheet nguồn', ''), 'chu': (rec or {}).get('Tên chủ', '')})
+    return {'co_buoc1': co_buoc1, 'loi': loi, 'thua': out}
 
 
 # ------------------------------------------------------------------------------------------------ phiên đơn điện thoại (PR #158)

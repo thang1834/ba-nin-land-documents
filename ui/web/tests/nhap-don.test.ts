@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, lamSach, quenDonNho, taoDon, type MacDinh, type PhienDon } from '../src/components/nhap_don/don'
+import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, KHAC, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
+  type TraThua } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
@@ -27,6 +28,7 @@ function gia() {
   const hoi: { tham?: Record<string, string>; c: Cho<PhienDon> }[] = []
   const post: { than: { du_lieu: Record<string, unknown>; don_id: string; don_rev: number }; c: Cho<{ html: string; ten_file: string }> }[] = []
   const mo: { than: { id: string }; c: Cho<PhienDon> }[] = []
+  const tra: { than: { thua: { to: string; thua: string }[] }; c: Cho<TraThua> }[] = []
   const goi = {
     get: <T,>(url: string, tham?: Record<string, string>) => {
       if (url.includes('dien-thoai/phien')) { const c = cho<PhienDon>(); hoi.push({ tham, c }); return c.p as unknown as Promise<T> }
@@ -34,13 +36,17 @@ function gia() {
     },
     post: <T,>(url: string, than?: unknown) => {
       if (url.includes('dien-thoai/phien')) { const c = cho<PhienDon>(); mo.push({ than: than as { id: string }, c }); return c.p as unknown as Promise<T> }
+      if (url.endsWith('/thua')) { const c = cho<TraThua>(); tra.push({ than: than as never, c }); return c.p as unknown as Promise<T> }
       const c = cho<{ html: string; ten_file: string }>()
       post.push({ than: than as never, c })
       return c.p as unknown as Promise<T>
     },
   }
-  return { goi, get, post, hoi, mo }
+  return { goi, get, post, hoi, mo, tra }
 }
+
+const kq = (to: string, thua: string, co: boolean | null, them: Partial<KetQuaThua> = {}): KetQuaThua =>
+  ({ to, thua, co, tdp: '', sheet: '', chu: '', ...them })
 
 async function sanSang(g: ReturnType<typeof gia>, d = taoDon(g.goi), dienThoai = false) {
   const p = d.napMacDinh(false)
@@ -105,6 +111,72 @@ describe('Nhập đơn — In đơn (ND-02)', () => {
     expect(Object.keys(d.duLieu.value.du_lieu)).not.toContain('kinh_gui')
     expect(Object.keys(d.duLieu.value.du_lieu)).not.toContain('ngay')
     expect(d.duLieu.value.don_id).toBe('')                            // chế độ kho / chưa có phiên: không ảnh
+  })
+})
+
+describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bước 1 (11/11/2026)', () => {
+  it('gõ đủ tờ + thửa → 250 ms sau hỏi một lần; thiếu một ô → không hỏi; dấu theo ô, lượt cũ về muộn bị bỏ', async () => {
+    const g = gia()
+    const d = await sanSang(g)
+    d.f.to = '23'
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    expect(g.tra.length).toBe(0)                                     // mới có tờ
+    expect(d.dauThua('23', '')).toBeUndefined()
+    d.f.thua = '6'
+    await nextTick()
+    vi.advanceTimersByTime(200)
+    d.f.thua = '67'                                                 // gõ tiếp trong 250 ms: gộp một lời hỏi
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    expect(g.tra.length).toBe(1)
+    expect(g.tra[0]!.than).toEqual({ thua: [{ to: '23', thua: '67' }] })
+    d.f.thua = '68'                                                 // lượt 2 bay trước khi lượt 1 trả lời
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    expect(g.tra.length).toBe(2)
+    g.tra[1]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('23', '68', false)] })
+    await vi.advanceTimersByTimeAsync(1)
+    g.tra[0]!.c.xong({ co_buoc1: true, loi: '', thua: [kq('23', '67', true, { tdp: 'Cẩm Lý', sheet: 'Đất ở - Có chủ', chu: 'NGUYEN A' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(d.dauThua('23', '68')?.co).toBe(false)                   // kết quả lượt 1 về sau không đè
+    expect(d.dauThua('23', '67')).toBeUndefined()
+    expect(d.phanLoai.co_buoc1).toBe(true)
+    expect(cauPhanLoai(kq('23', '68', false))).toBe('Không có trong danh sách phân loại (Bước 1) — tờ 23 thửa 68: còn phải xử lý')
+    expect(cauPhanLoai(kq('23', '67', true, { tdp: 'Cẩm Lý', sheet: 'Đất ở - Có chủ', chu: 'NGUYEN A' })))
+      .toBe('Có trong danh sách phân loại (Bước 1) — Cẩm Lý — Đất ở - Có chủ — chủ: NGUYEN A')
+    expect(cauPhanLoai(kq('23', '67', null))).toBe('')
+  })
+
+  it('mẫu nhiều thửa: hỏi các dòng đã gõ đủ; " 23 " / "23" là một ô; địa bàn chưa có Bước 1 → co_buoc1 false; xóa ô → quên kết quả', async () => {
+    const g = gia()
+    const d = await sanSang(g)
+    d.f.mau = 'nnN'
+    d.f.bang[0]!.to = ' 23 '
+    d.f.bang[0]!.thua = '1'
+    d.f.bang[1]!.to = '24'                                          // thiếu thửa: không hỏi dòng này
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    expect(g.tra[0]!.than.thua).toEqual([{ to: ' 23 ', thua: '1' }])
+    g.tra[0]!.c.xong({ co_buoc1: false, loi: '', thua: [kq(' 23 ', '1', null)] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(d.phanLoai.co_buoc1).toBe(false)
+    expect(d.dauThua('23', '1')).toEqual(kq(' 23 ', '1', null))     // khóa bỏ khoảng trắng
+    d.f.bang[0]!.thua = ''
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    expect(g.tra.length).toBe(1)                                     // không còn ô nào đủ: không hỏi, kết quả cũ bỏ
+    expect(d.dauThua('23', '1')).toBeUndefined()
+  })
+
+  it('bảng nhiều thửa: Thời hạn / Nguồn gốc chọn Khác → gửi chữ gõ tay; các ô gõ tay không lên thân', async () => {
+    const g = gia()
+    const d = await sanSang(g)
+    d.f.mau = 'nnN'
+    Object.assign(d.f.bang[0]!, { thua: '1', to: '2', thoi_han: KHAC, thoi_han_go: ' 70 năm ', nguon_goc: 'Nhận thừa kế', nguon_goc_go: 'bỏ' })
+    const t = (d.duLieu.value.du_lieu as { cac_thua: Record<string, string>[] }).cac_thua
+    expect(t[0]).toEqual({ thua: '1', to: '2', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: ' 70 năm ', nguon_goc: 'Nhận thừa kế' })
+    expect(Object.keys(t[1]!)).not.toContain('thoi_han_go')
   })
 })
 

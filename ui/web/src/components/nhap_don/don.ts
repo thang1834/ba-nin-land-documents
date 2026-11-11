@@ -21,7 +21,15 @@ export interface PhienDon {
   id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>; cccd: { so: string; ho_ten: string; nguon: string }
   dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
 }
-export interface DongThua { thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; nguon_goc: string }
+/** Một dòng bảng mẫu nhiều thửa; thoi_han_go / nguon_goc_go: ô gõ tay khi chọn Khác (11/11/2026 — như mẫu một thửa), chỉ ở trình duyệt. */
+export interface DongThua {
+  thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; thoi_han_go: string; nguon_goc: string
+  nguon_goc_go: string
+}
+/** Kết quả tra một tờ / thửa trong danh sách phân loại Bước 1 (máy chủ POST /api/nhap-don/thua): co null = thiếu tờ / thửa hay địa bàn
+ *  chưa có Bước 1. */
+export interface KetQuaThua { to: string; thua: string; co: boolean | null; tdp: string; sheet: string; chu: string }
+export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
 export interface Goi {
   get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
   post: <T>(url: string, than?: unknown) => Promise<T>
@@ -46,7 +54,18 @@ let donNho: { id: string; dia_ban: string } | null = null
 /** Quên phiên đã nhớ (test). */
 export function quenDonNho() { donNho = null }
 
-export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
+export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', thoi_han_go: '',
+  nguon_goc: '', nguon_goc_go: '' })
+
+/** Khóa một ô tờ / thửa trong kết quả tra (máy chủ trả lại to / thua đúng như gửi). */
+export const khoaThua = (to: string, thua: string) => `${to.trim()}|${thua.trim()}`
+
+/** Câu ở dấu ✓ / ✗ (tooltip): có → TDP, sheet phân loại, tên chủ; không → thửa còn phải xử lý. co null → ''. */
+export function cauPhanLoai(k: KetQuaThua): string {
+  if (k.co === null) return ''
+  if (!k.co) return `Không có trong danh sách phân loại (Bước 1) — tờ ${k.to.trim()} thửa ${k.thua.trim()}: còn phải xử lý`
+  return 'Có trong danh sách phân loại (Bước 1)' + [k.tdp, k.sheet, k.chu ? `chủ: ${k.chu}` : ''].filter(Boolean).map(x => ` — ${x}`).join('')
+}
 
 export function macDinhLoai(d: MacDinh): Record<MaMau, string[]> {
   return { dat_o: d.loai_dat_mac_dinh.dat_o ? [d.loai_dat_mac_dinh.dat_o] : [], nn1: d.loai_dat_mac_dinh.nn1 ? [d.loai_dat_mac_dinh.nn1] : [],
@@ -129,8 +148,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
       ho_ten: f.ho_ten, cccd: f.cccd, dia_chi: chon(f.dia_chi, f.dia_chi_go),
       dien_thoai: f.dien_thoai, email: f.email, giay_to: [...f.gt],
     }
-    if (f.mau === 'nnN') d.cac_thua = f.bang.map(r => ({ ...r }))
-    else {
+    if (f.mau === 'nnN') {
+      d.cac_thua = f.bang.map(r => ({ thua: r.thua, to: r.to, dia_chi: r.dia_chi, dien_tich: r.dien_tich, loai_dat: r.loai_dat,
+        thoi_han: chon(r.thoi_han, r.thoi_han_go), nguon_goc: chon(r.nguon_goc, r.nguon_goc_go) }))
+    } else {
       Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: chon(f.dia_chi_thua, f.dia_chi_thua_go),
         loai_dat: loaiGhep.value, thoi_diem: f.thoi_diem_kieu === CHI_NAM ? f.thoi_diem : '',
         thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: chon(f.thoi_han, f.thoi_han_go),
@@ -180,6 +201,32 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     clearTimeout(hen)
     hen = setTimeout(() => { void xemTruoc() }, TRE_MS)
   }, { deep: true })
+
+  // ---- tờ / thửa có trong danh sách phân loại Bước 1? (11/11/2026): các ô đã gõ đủ tờ + thửa → hỏi máy chủ trễ 250 ms sau lần đổi
+  // cuối, kết quả của lượt cũ về muộn bị bỏ; lỗi (mất kết nối, ngữ cảnh đổi) giữ kết quả đang có, lần đổi ô sau hỏi lại.
+  const cacToThua = computed(() => (f.mau === 'nnN' ? f.bang.map(r => ({ to: r.to, thua: r.thua })) : [{ to: f.to, thua: f.thua }])
+    .filter(t => t.to.trim() && t.thua.trim()))
+  const phanLoai = reactive({ co_buoc1: true, loi: '', thua: {} as Record<string, KetQuaThua> })
+  let lanTra = 0
+  let henTra: ReturnType<typeof setTimeout> | undefined
+  async function traThua() {
+    const ds = cacToThua.value
+    const so = ++lanTra
+    if (!ds.length) { phanLoai.thua = {}; return }
+    try {
+      const d = await goi.post<TraThua>('/api/nhap-don/thua', { thua: ds })
+      if (so !== lanTra) return
+      phanLoai.co_buoc1 = d.co_buoc1
+      phanLoai.loi = d.loi
+      phanLoai.thua = Object.fromEntries(d.thua.map(t => [khoaThua(t.to, t.thua), t]))
+    } catch { /* lần đổi ô sau hỏi lại */ }
+  }
+  watch([cacToThua, md], () => {
+    clearTimeout(henTra)
+    henTra = setTimeout(() => { void traThua() }, TRE_MS)
+  }, { deep: true })
+  /** Kết quả tra của một ô (chưa gõ đủ tờ + thửa, chưa hỏi xong → undefined). */
+  const dauThua = (to: string, thua: string): KetQuaThua | undefined => phanLoai.thua[khoaThua(to, thua)]
 
   /** 🖨 In đơn: true khi đã có bản xem trước đúng trạng thái form lúc bấm (gọi hộp in sau đó); false → không in. */
   async function chuanBiIn(): Promise<boolean> {
@@ -251,5 +298,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien }
+    moPhien, hoiPhien, phanLoai, dauThua, traThua }
 }
