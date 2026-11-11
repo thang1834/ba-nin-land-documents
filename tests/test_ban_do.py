@@ -408,21 +408,11 @@ def test_ghep_trang_thai_geojson_khung():
     assert BD.trang_thai({'Sheet nguồn': 'Đất UBND'}) == 'Đất UBND' and BD.trang_thai({'Sheet nguồn': 'Đất khác'}) == 'Khác'
     assert BD.trang_thai({'Sheet nguồn': 'Đất ở - Có chủ', 'Lý do rà soát': 'mã ghép'}) == 'Cần rà soát'
     assert BD.trang_thai(None, {'Xác minh chủ': 'Đã xác minh'}) == 'Đã xác minh'   # cập nhật thửa ngoài Bước 1 vẫn tính
-    assert BD.dem_trang_thai(thua)['Không có trong danh sách phân loại'] == 1
     fc = BD.geojson(thua)
     assert len(fc['features']) == 3 and fc['features'][0]['properties']['mau'] == BD.TRANG_THAI['Đã xác minh']
     assert fc['features'][0]['properties']['chu'] == 'Nguyễn Văn A' and fc['features'][2]['properties']['chu'] == 'C'
     assert fc['features'][0]['geometry']['coordinates'][0][-1] == [106.1, 21.2]      # vòng khép kín
     assert BD.khung_bao_wgs84(thua) == [[21.2, 106.1], [21.3, 106.6]]
-
-
-def test_doi_chieu():
-    from core import ban_do as BD
-    thua = BD.ghep(_to_json(), _gd1(), _cap_nhat())
-    kq = BD.doi_chieu(thua, _gd1(), 81)
-    assert [r['Số thửa'] for r in kq['khong_co_trong_gd1']] == [3]
-    assert [r['Mã tờ-thửa'] for r in kq['khong_co_tren_ban_do']] == ['81_9']           # 82_1 là tờ khác
-    assert len(kq['lech']) == 1 and kq['lech'][0]['Số thửa'] == 2 and 'LUC' in kq['lech'][0]['Lý do'] and 'diện tích' in kq['lech'][0]['Lý do']
 
 
 def test_nap_gd1_tu_xlsx(tmp_path):
@@ -486,7 +476,8 @@ def test_luu_va_nap_cap_nhat(tmp_path):
 
 
 def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
-    """Liệt kê file .dgn theo trường nguồn trong JSON tờ (file tổng nhiều tờ, tên không có số vẫn Đã đọc), cần đọc lại, lỗi, xóa, tiến độ log."""
+    """Liệt kê file .dgn theo trường nguồn trong JSON tờ (file tổng nhiều tờ, tên không có số vẫn Đã đọc), cần đọc lại, lỗi, xóa tờ,
+    tiến độ log."""
     import json
     import os
     import time
@@ -511,10 +502,8 @@ def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
     tong = next(f for f in ds if f['ten'] == 'Tong.dgn')
     assert tong['to'] == ['12', '13'] and tong['so_thua'] == 6 and tong['doc_luc'] == doc_luc
     assert [t['to'] for t in khong_ro] == ['7'] and khong_ro[0]['nguon'] == 'da_xoa.dgn'
-    assert BD.xoa_dgn('Tong.dgn', inp, out) == ['12', '13']
-    assert not (inp / 'Tong.dgn').exists() and not (out / '12.json').exists() and not (out / 'raw' / '12.raw.json').exists()
+    assert BD.xoa_to('12', out) == 2 and not (out / '12.json').exists() and not (out / 'raw' / '12.raw.json').exists()
     assert BD.xoa_to('7', out) == 1 and not (out / '7.json').exists()
-    assert BD.xoa_dgn('khong_co.dgn', inp, out) == []
     log = ('GIAI ĐOẠN 1/2: đọc 3 file DGN qua MicroStation\n[1/3] [DC81.dgn] tờ 81 (ứng viên [81])\n  đọc...\n[2/3] [DC82.dgn] tờ 82 (ứng viên [82])\n'
            'GIAI ĐOẠN 2/2: dựng thửa 2 tờ, 4 tiến trình song song…\n  [1/2] tờ 81 (DC81.dgn): level "Level 10", 5 thửa\n  [2/2] ✗ tờ 82 (DC82.dgn): hỏng\n')
     assert BD.tien_do_doc(log.split('GIAI ĐOẠN 2')[0]) == {'giai_doan': 1, 'xong': 1, 'tong': 3, 'dong': '[2/3] [DC82.dgn] tờ 82 (ứng viên [82])', 'to_xong': []}
@@ -702,7 +691,7 @@ def _thua(so, pts, ma='ODT', chu='A', dt=None):
             'chu': chu, 'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': pts, 'wgs84': [(106.1, 21.2)] * 4, 'tam': (106.1, 21.2)}
 
 
-def test_ghep_hai_bo_va_so_sanh():
+def test_ghep_hai_bo():
     from core import ban_do as BD
     chinh = [_thua(1, _o(0, 0)),                       # giống hệt
              _thua(2, _o(10, 0), ma='CLN'),            # cùng số, đổi loại đất
@@ -719,9 +708,6 @@ def test_ghep_hai_bo_va_so_sanh():
     assert du[3]['cach'] == 'vi_tri' and du[3]['so_thua'] == 9 and du[3]['khac'] == ['chủ "B" → "A"']
     assert du[4] is None
     assert [t['so_thua'] for t in con] == [4, 8]
-    kq = BD.so_sanh_bo(chinh, con, 'Sau', 'Trước')
-    assert [r['Số thửa'] for r in kq['chi_o_chinh']] == [7] and [r['Số thửa'] for r in kq['chi_o_phu']] == [4, 8]
-    assert [r['Số thửa (Sau)'] for r in kq['khac']] == [2, 3, None] and kq['khac'][2]['Ghép theo'] == 'vị trí'
     fc = BD.geojson(BD.ghep({'to': 5, 'thua': chinh}, {}), bo='sau_quy_hoach')
     assert fc['features'][1]['properties']['bo'] == 'sau_quy_hoach' and fc['features'][1]['properties']['khac'] == 'loại đất ODT → CLN'
     assert fc['features'][4]['properties']['doi_ung'] is None
@@ -738,7 +724,7 @@ def test_ten_dxf_tam_ascii():
 
 
 def test_pham_vi_tdp(tmp_path):
-    """Gộp Bước 1 nhiều TDP: thửa TDP khác → 'TDP khác', ẩn khỏi Cần quy chủ và đối chiếu; thửa có ở 2 TDP giữ bản TDP đang chọn."""
+    """Gộp Bước 1 nhiều TDP: thửa TDP khác → 'TDP khác', ẩn khỏi Cần quy chủ; thửa có ở 2 TDP giữ bản TDP đang chọn."""
     from core import ban_do as BD
     a = dict(_gd1())                                  # TDP A: 81_1 (có chủ), 81_2 (NN chưa chủ)
     b = {'81_2': {**a['81_2'], 'Tên chủ': 'Bà B'}, '81_3': {**a['81_2'], 'Mã tờ-thửa': '81_3', 'Số thứ tự thửa đất': '3'}}
@@ -759,6 +745,4 @@ def test_pham_vi_tdp(tmp_path):
     thua = BD.ghep(_to_json(), g, {}, 'B')
     assert [t['trang_thai'] for t in thua] == ['TDP khác', 'Chưa có chủ', 'Chưa có chủ'] and thua[0]['tdp'] == 'A'
     assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(g, {}, 'B')] == ['81_2', '81_3'] and BD.danh_sach_quy_chu(g, {}, 'A') == []
-    kq = BD.doi_chieu(thua, g, 81, 'B')
-    assert kq['khong_co_tren_ban_do'] == [] and [r['Mã tờ-thửa'] for r in kq['trung_tdp']] == ['81_2']   # 81_1 thuộc A: không tính
     assert BD.ghep(_to_json(), g, {}, '')[0]['trang_thai'] == 'Có chủ'                                   # cả xã: không có "TDP khác"

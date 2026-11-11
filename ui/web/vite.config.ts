@@ -2,7 +2,9 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueRouter from 'vue-router/vite'
 import ui from '@nuxt/ui/vite'
+import { writeFileSync } from 'node:fs'
 import { BIEU_TUONG, BIEU_TUONG_NUXT_UI } from './src/bieu-tuong.ts'
+import { dauNguon } from './dau-nguon.mjs'
 
 // Máy chủ API khi chạy `npm run dev` (Vite proxy /api sang đó). Mặc định máy chủ thử ở cổng 8502 (docs/chuyen-giao-dien/quy-uoc.md).
 const API = process.env.GTDD_API ?? 'http://127.0.0.1:8502'
@@ -10,6 +12,8 @@ const API = process.env.GTDD_API ?? 'http://127.0.0.1:8502'
 export default defineConfig({
   base: '/',
   plugins: [
+    // dist/dau_nguon.txt = dấu nguồn lúc dựng (dau-nguon.mjs): dong_goi.py so với nguồn hiện tại, dist cũ hơn nguồn thì không đóng gói
+    { name: 'gtdd-dau-nguon', apply: 'build', closeBundle() { writeFileSync('dist/dau_nguon.txt', dauNguon('.') + '\n') } },
     vueRouter({ dts: 'src/route-map.d.ts', routesFolder: 'src/pages' }),
     vue(),
     ui({

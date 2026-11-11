@@ -225,20 +225,6 @@ def test_cau_tiep_nhan_dung_moi_moi_lan_dung_lai(dia_ban_tam, web_gia, runner_ta
     assert m2.get('/api/tiep-nhan/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
 
 
-def test_xoa_cache_trang_khong_keo_streamlit_vao_may_chu(monkeypatch):
-    from core import nap_lai
-    monkeypatch.delitem(sys.modules, 'streamlit', raising=False)
-    monkeypatch.setattr('builtins.__import__', _cam_streamlit(__import__))
-    nap_lai._xoa_cache_trang()                                       # không import streamlit khi tiến trình chưa có
-
-
-def _cam_streamlit(goc):
-    def imp(name, *a, **kw):
-        assert not name.startswith('streamlit'), 'nap_lai kéo streamlit vào tiến trình máy chủ'
-        return goc(name, *a, **kw)
-    return imp
-
-
 def test_bo_qua_gom_vo_va_hang_ghi_nen():
     from core import nap_lai
     assert {'api.vo_nap_lai', 'core.runner', 'core.so_nen', 'quy_chu', 'kho.loi', 'core.nap_lai'} <= nap_lai.BO_QUA

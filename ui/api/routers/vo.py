@@ -342,7 +342,7 @@ def kiem_thon(than, goi_y):
         ten.append(dinh_danh.trong_danh_sach(x, goi_y, 'them'))
     loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))] + loi_to
     con = {config.chuan_tdp(t) for t in ten}
-    trung = list(dict.fromkeys(t for i, t in enumerate(ten) if config.chuan_tdp(t) in {config.chuan_tdp(x) for x in ten[:i]}))
+    trung = list(dict.fromkeys([t for i, t in enumerate(ten) if config.chuan_tdp(t) in {config.chuan_tdp(x) for x in ten[:i]}]))
     canh_bao = (['Trùng tên (chỉ giữ một): ' + ', '.join(trung)] if trung else [])
     for t in paths.list_thon():
         n = paths.so_ho_so_thon(t)

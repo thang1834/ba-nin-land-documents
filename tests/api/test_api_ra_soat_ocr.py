@@ -3,6 +3,7 @@ tests/test_rs_ra_soat_ocr.py / test_ui_pages.py::test_review_page_with_fake_batc
 
 import json
 from datetime import date
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -219,9 +220,16 @@ def test_ngu_canh_lech_409(phien, may, may_khac):
 
 def test_o_ngay_va_gioi_tinh(phien, may):
     d = _bang(may)
-    # J dán ngày kiểu khác → ngày; D để trống ở dòng có năm trơn → giữ; K trống → giữ giá trị lạ
+    # J dán ngày kiểu khác → ngày; D để trống ở dòng có năm trơn → giữ
     r = may.post(f'{URL}/luu', json=_form(d, 'HS1#2', J='15-3-1965', K=''))
     assert r.status_code == 200 and _doc(phien)['HS1#2']['J'] == date(1965, 3, 15)
+    # K: HS1#1 đang có giá trị lạ 'nam?' — để trống (chưa chọn) hay gửi lại nguyên giá trị đang có → giữ 'nam?', không 422 (D.14)
+    d = _bang(may)
+    for k in ('', 'nam?'):
+        r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', K=k, ghi_chu=f'k={k}'))
+        assert r.status_code == 200 and _doc(phien)['HS1#1']['K'] == 'nam?', (k, r.json())
+        d = _bang(may)
+    assert may.post(f'{URL}/luu', json=_form(d, 'HS1#1', K='nữ?')).status_code == 422                     # giá trị lạ mới → 422
     d = _bang(may)
     r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', J='năm 1965 (mờ)', D=''))                         # J chữ tự do giữ nguyên (#133)
     x = _doc(phien)['HS1#1']
@@ -305,6 +313,31 @@ def test_so_nen_hen_khi_da_kiem_khong_hen_khi_chua_kiem(phien, may, monkeypatch)
     assert j['da_hen_so_nen'] and hen == [('dot1', _p(phien), False)]                                   # D.44
     may.post(f'{URL}/xoa-dong', json={'phien': 'dot1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#2'})
     assert len(hen) == 1                                                                                 # xóa dòng không hẹn
+
+
+def test_cau_so_nen_tren_trang(phien, may, monkeypatch):
+    """Câu trạng thái ghi sổ nền ở /bang và /luu (so_nen.cau_trang_thai): đang hẹn → "ghi sau … giây"; có tóm tắt lần ghi → "Sổ theo dõi
+    HH:MM: …"; địa bàn chưa có sổ → None."""
+    assert _bang(may)['so_nen'] is None                                                                  # chưa có sổ: không ghi nền
+    phien.THEO_DOI_DIR.mkdir(parents=True, exist_ok=True)
+    phien.THEO_DOI_PATH.write_bytes(b'PK')
+    bo = so_nen.GhiSoNen(chay=lambda *a: 0, gom_giay=3600)
+    monkeypatch.setattr(so_nen, 'bo', lambda: bo)
+    try:
+        bo.hen('dot1', str(_p(phien)))
+        assert _bang(may)['so_nen'] == f'Sổ theo dõi: ghi sau {so_nen.GOM_GIAY} giây kể từ lần lưu cuối'
+    finally:
+        bo.dung()
+    bo2 = so_nen.GhiSoNen(chay=lambda *a: 0, gom_giay=3600)
+    monkeypatch.setattr(so_nen, 'bo', lambda: bo2)
+    log = Path(phien.thu_muc_dot('dot1')['LOG'])
+    log.mkdir(parents=True, exist_ok=True)
+    (log / so_nen.TOM_TAT).write_text(json.dumps({'thoi_gian': '2026-11-11T10:05:00', 'cap_nhat_so': {'danh_dau': 3, 'khong_co': 1},
+                                                  'ho_so_cho': ['HS2']}), encoding='utf-8')
+    d = _bang(may)
+    assert d['so_nen'] == 'Sổ theo dõi 10:05: 3 thửa đánh dấu, 1 không có trong sổ · 1 hồ sơ chờ kiểm hết dòng'
+    j = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', ghi_chu='y')).json()
+    assert j['so_nen'] == d['so_nen']
 
 
 # ------------------------------------------------------------------------------------------------ xóa (máy)

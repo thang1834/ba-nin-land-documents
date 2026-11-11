@@ -405,7 +405,7 @@ def ket_qua(luong, nc, dv):
     xong = s['returncode'] == 0
     out.update(loai='cua_luong', buoc=sc, xong=xong, kho=nc.tren_kho)
     if not xong:
-        out['dong_loi'] = list(dict.fromkeys(filter(None, map(thong_bao.dong_log, tt['loi']))))
+        out['dong_loi'] = list(dict.fromkeys([c for c in map(thong_bao.dong_log, tt['loi']) if c]))
         return out
     kq = v.get('ket_qua_duong_dan') or ''
     out['duong_dan'] = kq

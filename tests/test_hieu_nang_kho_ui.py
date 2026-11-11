@@ -1,11 +1,11 @@
-"""Trần số lời gọi Drive / Sheets của giao diện chế độ kho — Đợt A hiệu năng, chuỗi giao diện (29/10/2026; docs/bao-tri.md mục 7).
+"""Trần số lời gọi Drive / Sheets của lõi giao diện chế độ kho (core/kho_ui) — Đợt A hiệu năng (29/10/2026; docs/bao-tri.md mục 7).
 
 Đếm ở lớp DriveGia / SheetsGia (mỗi phương thức công khai = một yêu cầu HTTP của DriveRest / SheetsRest thật, chỉ lời gọi ngoài cùng),
-tách lời gọi CHẶN lượt vẽ (luồng chạy trang, cả bốn nhánh song song của tom_tat lần đầu) với lời gọi ở luồng nền đọc lại thanh bên
-(tên luồng 'kho_ui_nen…' — không chặn). Đồng hồ của kho_ui._nho_tam và Kho (hạn nhớ ID thư mục) đóng băng, chỉ tiến khi test bảo.
-Trần = số đo sau khi sửa + biên nhỏ; chú thích ghi số đo trước khi sửa (bộ đo của đợt khảo sát, cùng kịch bản). Kèm các test chứng
-minh rào vẫn đúng: lần đọc nền dở không ghi đè bản nhớ vừa bỏ, lỗi ở nền không bị giấu, Tạo bộ không đè bộ máy khác vừa thêm, bấm
-▶ Chạy Bước 1 kiểm lại thẳng kho, đổi địa bàn không xóa nhớ đệm mà vẫn đúng địa bàn."""
+tách lời gọi CHẶN (luồng gọi, cả bốn nhánh song song của tom_tat lần đầu) với lời gọi ở luồng nền đọc lại thanh bên (tên luồng
+'kho_ui_nen…' — không chặn). Đồng hồ của kho_ui._nho_tam và Kho (hạn nhớ ID thư mục) đóng băng, chỉ tiến khi test bảo. Trần = số đo
+sau khi sửa + biên nhỏ; chú thích ghi số đo trước khi sửa (bộ đo của đợt khảo sát, cùng kịch bản). Kèm các test chứng minh rào vẫn
+đúng: lần đọc nền dở không ghi đè bản nhớ vừa bỏ, lỗi ở nền không bị giấu. Các trần đo qua trang Streamlit (AppTest) bỏ cùng giao diện
+cũ — đo lại trên API ở tests/api/."""
 
 import functools
 import inspect
@@ -13,7 +13,6 @@ import json
 import sys
 import threading
 import time
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -27,19 +26,17 @@ from kho.loi import KhoLoi, KhoMatKetNoi
 from ocr import review
 
 from conftest import ROOT, pdf_gia
-from test_giao_dien_kho import AN, BINH, DB, KHO, kg  # noqa: F401 — fixture kg
+from test_giao_dien_kho import AN, DB, KHO, kg  # noqa: F401 — fixture kg
 from test_ra_soat_kho import BO_QUA, SO_HS, _dong
 from test_so_theo_doi_kho import nguon
 
 sys.path.insert(0, str(ROOT / 'ui'))
-from core import commands, kho_ui, paths, tracker_io  # noqa: E402
-from core import runner as R  # noqa: E402
+from core import kho_ui, paths, tracker_io  # noqa: E402
 
-AppTest = pytest.importorskip('streamlit.testing.v1').AppTest
 BO_FILE = f'{DB}/ban_do/bo_ban_do.json'
 
 
-# ---------------------------------------------------------------- bộ đếm, đồng hồ, runner giả
+# ---------------------------------------------------------------- bộ đếm, đồng hồ
 class Dem:
     """Mỗi lời gọi ngoài cùng của DriveGia / SheetsGia: (loại, phương thức, tên luồng)."""
     def __init__(self):
@@ -90,34 +87,6 @@ def dh(monkeypatch):
     return tien
 
 
-class RunnerGia:
-    """JobRunner giả: không chạy tiến trình con nào (bộ chạy kho thật sẽ gọi Google)."""
-    def __init__(self):
-        self.chay, self.label, self.argv, self.rc, self.started_at, self.ended_at, self.n = False, None, [], None, None, None, 0
-
-    def status(self):
-        return {'running': self.chay, 'label': self.label, 'argv': self.argv, 'elapsed': '0 phút 5 giây', 'returncode': self.rc,
-                'log_file': ''}
-
-    def is_running(self):
-        return self.chay
-
-    def finished_count(self):
-        return self.n
-
-    def tail(self, n=400):
-        return '✅ HOÀN THÀNH' if not self.chay else '[kho] ✓ Kéo về 1 file'
-
-    def start(self, label, script, args, extra_env=None):
-        self.chay, self.label, self.argv, self.rc, self.started_at, self.ended_at = True, label, [script, *map(str, args)], None, datetime.now(), None
-
-    def xong(self, rc=0):
-        self.chay, self.rc, self.ended_at, self.n = False, rc, datetime.now(), self.n + 1
-
-    def stop(self):
-        self.xong(-1)
-
-
 def _thua(so, x0):
     return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': 'A', 'dia_chi': '',
             'ghi_chu': '', 'canh_bao': '', 'vn2000': [(x0, 0), (x0 + 10, 0), (x0 + 10, 10), (x0, 10)],
@@ -134,7 +103,6 @@ def _to(so):
 def _dung(kg, tmp_path):
     """Địa bàn t/p: 2 Excel TDP; phiên p0 (Bước 1 Bích Động + OCR xong, bảng rà soát 3 dòng, ảnh HS1/HS2), p2 (Bước 1 Mỏ Thổ); sổ theo
     dõi 3 thửa; bản đồ một bộ 2 tờ + .dgn + CAP_NHAT_THUA; bản ghi dung lượng kho; địa bàn thứ hai t/q."""
-    import streamlit as st
     from core import ban_do as BD
     from test_bao_cao_ngay import THUA, _phan_loai_gia
     k, kk = kg.k, kg.kk
@@ -166,21 +134,13 @@ def _dung(kg, tmp_path):
     kg.mc.chia_se(kk.dam_bao_diem_vao('t/q').id, AN, 'writer')
     kk.ghi_bytes('t/q/dau_vao/excel/TDP Q.xlsx', b'q')
     kho_ui.lam_moi()
-    st.cache_data.clear()
-    st.cache_resource.clear()
 
 
 @pytest.fixture
-def mt(kg, dem, dh, monkeypatch, tmp_path):
-    from ocr import llm_ocr
-    from trang import chay_buoc
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
-    monkeypatch.setattr(llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    r = RunnerGia()
-    monkeypatch.setattr(R, 'get_runner', lambda: r)
-    monkeypatch.setattr(chay_buoc, 'get_runner', lambda: r)
+def mt(kg, dem, dh, tmp_path):
+    """Kho có dữ liệu của một địa bàn đang làm (_dung)."""
     _dung(kg, tmp_path)
-    return SimpleNamespace(kg=kg, dem=dem, dh=dh, r=r)
+    return SimpleNamespace(kg=kg, dem=dem, dh=dh)
 
 
 @pytest.fixture
@@ -189,39 +149,19 @@ def nhe(kg, dem, dh):
     return SimpleNamespace(kg=kg, dem=dem, dh=dh)
 
 
-def _app(*trang):
-    at = AppTest.from_file(str(ROOT / 'ui' / 'app.py'), default_timeout=60)
-    at.run()
-    for t in trang:
-        at.switch_page(t).run()
-    assert not at.exception, at.exception
-    return at
-
-
-def _chay(at):
-    def f():
-        at.run()
-        assert not at.exception, at.exception
-    return f
-
-
-def _khoa_thanh_ben(at):
-    return any(e.label.startswith('Khóa máy này đang giữ') for e in at.sidebar.expander)
-
-
 # ---------------------------------------------------------------- A6: thanh bên không chặn
-def test_thanh_ben_qua_han_tra_ban_cu_doc_lai_o_nen(mt):
-    """Thanh bên quá 30 s: lượt vẽ không gọi Drive (trước: 9 lời gọi tuần tự chặn mọi trang, ≈3,6 s), lượt đó vẽ bản cũ, luồng nền đọc
-    lại; lượt sau đã thấy số liệu mới — chậm tối đa một chu kỳ."""
-    at = _app('views/6_huong_dan.py')
-    assert not _khoa_thanh_ben(at)
-    assert khoa.gianh_khoa(mt.kg.k, f'{DB}:theo_doi', cho=0) is not None      # máy này vừa giữ khóa — thanh bên chưa biết
-    mt.dh(31)
-    r = mt.dem.luot(_chay(at))
+def test_thanh_ben_qua_han_tra_ban_cu_doc_lai_o_nen(nhe):
+    """Thanh bên quá 30 s (khối kho — kho_ui.tom_tat, GET /api/kho/tom-tat): lượt hỏi không gọi Drive (trước: 9 lời gọi tuần tự chặn mọi
+    trang, ≈3,6 s), lượt đó trả bản cũ, luồng nền đọc lại; lượt sau đã thấy số liệu mới — chậm tối đa một chu kỳ."""
+    assert kho_ui.tom_tat()['khoa'] == []                                       # lần đầu: đọc ngay
+    assert khoa.gianh_khoa(nhe.kg.k, f'{DB}:theo_doi', cho=0) is not None      # máy này vừa giữ khóa — thanh bên chưa biết
+    nhe.dh(31)
+    kq = {}
+    r = nhe.dem.luot(lambda: kq.update(tt=kho_ui.tom_tat()))
     assert r.drive == 0 and r.nen >= 1, r.ds
-    assert not _khoa_thanh_ben(at)                                              # lượt chạm hạn: bản cũ
-    r = mt.dem.luot(_chay(at))
-    assert r.drive == 0 and r.nen == 0 and _khoa_thanh_ben(at)                  # lượt sau: bản vừa đọc ở nền
+    assert kq['tt']['khoa'] == []                                               # lượt chạm hạn: bản cũ
+    r = nhe.dem.luot(lambda: kq.update(tt=kho_ui.tom_tat()))
+    assert r.drive == 0 and r.nen == 0 and [x.ten for x in kq['tt']['khoa']] == [f'{DB}:theo_doi']   # lượt sau: bản vừa đọc ở nền
 
 
 def test_thanh_ben_lan_dau_doc_ngay_bon_nhanh_song_song(nhe):
@@ -280,29 +220,6 @@ def test_lam_moi_theo_tien_to_chi_bo_phan_khop(dh):
     kho_ui.lam_moi()
 
 
-def test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac(mt):
-    """Tạo bộ trên trang Bản đồ (người dùng báo "lag"): trước 40 lời gọi (≈16 s: xóa sạch nhớ, thanh bên đọc hai lần, đọc lại cả cây),
-    sau 5 (đọc + ghi bo_ban_do.json kèm kiểm phiên bản, bản vừa ghi đặt thẳng vào nhớ). Máy khác vừa thêm bộ (bản nhớ của máy này chưa
-    có) thì không bị đè: sua_bo_ban_do đọc bản mới nhất trên kho."""
-    at = _app('views/5_ban_do.py')
-    cfg = json.loads(mt.kg.k.doc_bytes(BO_FILE))
-    cfg['bo']['hien_trang'] = {'ten': 'Hiện trạng', 'mau': '#00aa00'}
-    mt.kg.mo('MAY_B', BINH)[0].ghi_bytes(BO_FILE, json.dumps(cfg).encode())
-
-    def tao():
-        at.text_input(key='bo_moi_ten').input('Bộ thử')
-        at.button(key='btn_tao_bo').click().run()
-        assert not at.exception, at.exception
-    r = mt.dem.luot(tao)
-    assert r.drive <= 8 and r.sheets == 0, r.ds
-    tren_kho = json.loads(mt.kg.k.doc_bytes(BO_FILE))['bo']
-    assert {'sau_quy_hoach', 'hien_trang', 'bo_thu'} <= set(tren_kho)
-    assert {'sau_quy_hoach', 'hien_trang', 'bo_thu'} <= set(kho_ui.ban_do_kho()[0]['bo'])        # nhớ = bản vừa ghi
-    assert at.selectbox(key='bo_dgn').value == 'bo_thu'
-    r = mt.dem.luot(_chay(at))
-    assert r.drive == 0 and r.sheets == 0, r.ds
-
-
 def test_tao_bo_dau_tien_link_ban_do_hien_ngay(nhe):
     """Rào (rà soát RV-3 của Đợt A): link() nhớ cả "chưa có" NHO_GIAY giây — địa bàn mới chưa có ban_do/, Tạo bộ đầu tiên làm thư mục ra
     đời thì bỏ mục "chưa có" đó: nút "Mở ban_do/ trên Drive" hiện ngay lượt sau, không chờ 60 s."""
@@ -316,194 +233,9 @@ def test_tao_bo_dau_tien_link_ban_do_hien_ngay(nhe):
 def test_tai_len_excel_chi_bo_nho_excel(mt):
     """Tải 1 Excel: trước 29 lời gọi (16 là thanh bên đọc lại), sau 12 (phần ghi của Kho.tai_len); danh sách Excel thấy file mới ngay,
     số liệu thanh bên không bị xóa."""
-    at = _app()
+    kho_ui.tom_tat()
     tt = kho_ui._nho[('tom_tat', AN)]
-    r = mt.dem.luot(lambda: (kho_ui.tai_len_excel([('TDP Mới.xlsx', b'm')]), _chay(at)()))
+    r = mt.dem.luot(lambda: (kho_ui.tai_len_excel([('TDP Mới.xlsx', b'm')]), kho_ui.tom_tat()))
     assert r.drive <= 14 and r.nen == 0, r.ds
     assert any(p.name == 'TDP Mới.xlsx' for p in paths.list_raw_excel())
     assert kho_ui._nho[('tom_tat', AN)] is tt
-
-
-def test_viec_xong_bo_nho_truoc_thanh_ben_mot_lan(mt, tmp_path):
-    """Bước 1 vừa xong: app.py bỏ nhớ phần Bước 1 đổi TRƯỚC khi vẽ thanh bên — ô TDP ở thanh bên thấy TDP của phiên vừa chạy ngay lượt
-    đó; thanh bên chỉ hết hạn (đọc lại ở nền, một lần). Trước: 33 lời gọi chặn (tom_tat đọc hai lần = 18), sau 6."""
-    from test_bao_cao_ngay import THUA, _phan_loai_gia
-    at = _app()
-    at.segmented_control(key='excel_stage_sel').set_value(1).run()
-    link = kho_ui.link(f'{DB}/dot')
-    mt.r.start('Bước 1', 'chay_tren_kho.py', ['--buoc', '1', '--', '1_process_land_data.py', '--dot', 'p5', '--tdp', 'Tự'])
-    at.run()
-    f = _phan_loai_gia(tmp_path / 'p5' / 'phan_loai', 'Tự', THUA)
-    mt.kg.k.tai_len(f, f'{DB}/dot/p5/phan_loai/{config.PHAN_LOAI_FILE}', kieu=dd.SHEET)    # bộ chạy đẩy kết quả lên kho
-    mt.kg.k.tai_len(f.parent / 'phan_loai.json', f'{DB}/dot/p5/phan_loai/phan_loai.json')
-    mt.r.xong(0)
-    r = mt.dem.luot(_chay(at))
-    assert r.drive <= 8 and 1 <= r.nen <= 10, r.ds              # nen ≥ 1: thanh bên hết hạn, đọc lại ở nền (rà soát RV-4)
-    assert 'Tự' in at.selectbox(key='tdp_chon').options
-    assert ('link', f'{DB}/dot') not in kho_ui._nho and link                    # link nhớ 10 phút, việc xong bỏ nhớ
-    r = mt.dem.luot(_chay(at))
-    assert r.drive == 0 and r.nen == 0, r.ds
-
-
-# ---------------------------------------------------------------- A8: không gọi Drive mỗi lượt vẽ
-def test_moi_luot_ve_khong_goi_kho(mt):
-    """Báo cáo ngày (chế độ kho chỉ lời nhắc từ 09/11/2026), Bản đồ (trước 1 — link ban_do/), Chạy bước Bước 1 sau 6 s (trước 2 —
-    co_ket_qua_buoc1 chỉ nhớ 5 s): 0."""
-    at = _app('views/7_bao_cao_ngay.py')
-    for giay in (0, 15):
-        mt.dh(giay)
-        r = mt.dem.luot(_chay(at))
-        assert r.drive == 0 and r.sheets == 0, r.ds
-    at.switch_page('views/5_ban_do.py').run()
-    r = mt.dem.luot(_chay(at))
-    assert r.drive == 0 and r.sheets == 0, r.ds
-    at.switch_page('views/1_luong_excel.py').run()
-    at.segmented_control(key='excel_stage_sel').set_value(1).run()
-    mt.dh(6)
-    r = mt.dem.luot(_chay(at))
-    assert r.drive == 0, r.ds
-
-
-def test_so_theo_doi_sua_o_khong_goi_kho_luu_doc_lai(mt):
-    """Sổ theo dõi: mỗi ô sửa trước 1–2 lời gọi (so_kho mỗi lượt), sau 0 trong 15 s; Lưu bỏ nhớ — lượt sau thấy phiên bản mới."""
-    at = _app('views/4_so_theo_doi.py')
-
-    def sua(rows):
-        def f():
-            ws = at._tree.get_widget_states()
-            eid = at.dataframe[0].proto.id
-            w = next((x for x in ws.widgets if x.id == eid), None) or ws.widgets.add()
-            w.id = eid
-            w.string_value = json.dumps({'edited_rows': rows, 'added_rows': [], 'deleted_rows': []})
-            at._run(ws)
-            assert not at.exception, at.exception
-        return f
-    for rows in ({'0': {'Ghi chú': 'a'}}, {'0': {'Ghi chú': 'a'}, '1': {'Ghi chú': 'b'}}):
-        mt.dh(5)
-        r = mt.dem.luot(sua(rows))
-        assert r.drive == 0 and r.sheets == 0, r.ds
-    r = mt.dem.luot(lambda: next(b for b in at.button if b.label == 'Lưu vào sổ theo dõi').click().run())
-    assert not at.exception, at.exception
-    assert any(x[:2] == ('drive', 'files_get') for x in r.ds), r.ds        # Lưu bỏ nhớ phiên bản sổ: lượt sau hỏi lại kho
-    assert [r['Ghi chú'] for r in tracker_io.load_kho(mt.kg.b, tracker_io.so_kho(mt.kg.k, DB))][:2] == ['a', 'b']
-
-
-def test_ra_soat_luu_khong_liet_ke_lai_phien(mt):
-    """Rà soát OCR, Lưu và sang dòng kế: trước 7 Drive (liệt kê lại mọi phiên để lấy phiên bản một bảng) + 5 Sheets, sau 1 Drive (kiểm
-    bảng còn đúng chỗ trước khi ghi — rào RV-1) + 5 Sheets: 4 của lần ghi và ĐÚNG MỘT lần đọc lại bảng sau lần ghi cuối (rà soát RV-5:
-    xóa nhớ sai khóa thì không đọc lại). Bảng trên kho có giá trị vừa lưu, và Lưu (ở lại dòng) thì form nạp lại hiện giá trị vừa lưu."""
-    at = _app('views/3_ra_soat_ocr.py')
-    next(s for s in at.selectbox if s.label == 'Phiên').set_value('p0').run()
-    at.run()
-    assert not at.exception, at.exception
-
-    def luu(gc, nut):
-        def f():
-            next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
-            at.button(key=nut).click().run()
-            assert not at.exception, at.exception
-        return f
-    r = mt.dem.luot(luu('đã xem', 'rs_luu_ke'))                  # nút biểu tượng → Lưu và sang dòng kế
-    assert r.drive == 1 and r.sheets <= 5, r.ds
-    ghi = [i for i, x in enumerate(r.ds) if x[0] == 'sheets' and x[1] != 'sheets_doc']
-    assert ghi and [x[1] for x in r.ds[ghi[-1] + 1:]] == ['sheets_doc'], r.ds
-    from kho.bang import BangRef
-    ref = next(x for x in mt.kg.k.liet_ke(f'{DB}/dot/p0') if dd.ten(x.duong_dan) == 'ra_soat.xlsx')
-    rows = review.doc_ra_soat_sheets(mt.kg.b, BangRef(ref.id, review.SHEET), full=True)
-    assert any('đã xem' in str(v) for x in rows for v in x.values()), rows
-    luu('xem lại', 'rs_luu')()
-    assert next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').value == 'xem lại'
-
-
-def test_ra_soat_bang_bi_doi_khong_ghi_vao_bang_cu(mt):
-    """Rào (rà soát RV-1 của Đợt A): Lưu không liệt kê lại phiên (danh sách nhớ 60 s) — máy khác chạy lại Bước 4 (Ép chạy lại) dời bảng
-    vào _cu_ (Google Sheet giữ ID) giữa hai lần Lưu thì lần Lưu sau KHÔNG ghi vào bảng đã dời mà báo rõ; lượt sau liệt kê lại phiên.
-    Trước khi sửa: cả lần Lưu thứ hai vào bảng ở _cu_, trang vẫn báo "Đã lưu"."""
-    from kho import dieu_phoi
-    from kho.bang import BangRef
-    at = _app('views/3_ra_soat_ocr.py')
-    next(s for s in at.selectbox if s.label == 'Phiên').set_value('p0').run()
-
-    def luu(gc):
-        next(t for t in at.text_input if t.label == 'Ghi chú người kiểm').input(gc)
-        at.button(key='rs_luu').click().run()
-        assert not at.exception, at.exception
-    luu('lần một')
-    cu_dir, da = dieu_phoi.chuyen_ket_qua_cu(mt.kg.mo('MAY_B', BINH)[0], dieu_phoi.Phien(DB, 'p0'), luc='20261029_120000')
-    assert 'ra_soat.xlsx' in da
-    luu('lần hai')
-    assert any('không còn ở phiên p0' in e.value for e in at.error), [e.value for e in at.error]
-    ref = next(x for x in mt.kg.k.liet_ke(cu_dir) if x.kieu == dd.SHEET)
-    gt = [str(v) for x in review.doc_ra_soat_sheets(mt.kg.b, BangRef(ref.id, review.SHEET), full=True) for v in x.values()]
-    assert any('lần một' in v for v in gt) and not any('lần hai' in v for v in gt)
-    at.run()
-    assert not at.exception, at.exception
-    assert any('có bảng rà soát trên kho' in w.value for w in at.warning), [w.value for w in at.warning]
-
-
-def test_ban_do_tu_luu_thua_khong_hoi_lai_bang(mt):
-    """Bản đồ, tự lưu thửa: trước 3 Drive (thong_tin bảng cập nhật trong luu_cap_nhat_kho + link) + 5 Sheets, sau 0 Drive."""
-    at = _app('views/5_ban_do.py')
-    at.session_state['thua_truoc'] = {'to': 1, 'ma_to_thua': '1_3'}
-    at.run()
-    r = mt.dem.luot(lambda: next(t for t in at.text_input if t.label == 'Chủ sử dụng xác minh').set_value('Chủ Giả').run())
-    assert not at.exception, at.exception
-    assert r.drive == 0 and r.sheets <= 6, r.ds
-
-
-# ---------------------------------------------------------------- A9: đổi TDP / địa bàn không xóa nhớ đệm
-def test_doi_tdp_khong_tai_lai_ket_qua_buoc1(mt):
-    """Đổi TDP ở thanh bên khi đang ở Bản đồ: trước 7 Drive (tải lại mọi PHAN_LOAI_DAT xuất xlsx, tờ, bảng cập nhật) + 1 Sheets — kể cả
-    tab khác mất đệm (st.cache_data.clear() toàn cục); sau 0, bản đồ lọc đúng TDP mới; sang Sổ theo dõi không đọc lại sổ."""
-    at = _app('views/4_so_theo_doi.py', 'views/5_ban_do.py')
-    tdp = next(o for o in at.selectbox(key='tdp_chon').options if o != '(cả xã)')
-    r = mt.dem.luot(lambda: at.selectbox(key='tdp_chon').set_value(tdp).run())
-    assert not at.exception, at.exception
-    assert r.drive == 0 and r.sheets == 0, r.ds
-    assert at.selectbox(key='tdp_chon').value == tdp and any(m.value.startswith('**Cần quy chủ**') for m in at.markdown)   # dòng **TDP …** bỏ 03/11/2026
-    r = mt.dem.luot(lambda: at.selectbox(key='tdp_chon').set_value('(cả xã)').run())
-    assert r.drive == 0 and r.sheets == 0, r.ds
-    r = mt.dem.luot(lambda: at.switch_page('views/4_so_theo_doi.py').run())
-    assert r.drive == 0 and r.sheets == 0, r.ds
-
-
-def test_doi_dia_ban_khong_xoa_dem_van_dung_dia_ban(mt):
-    """Đổi địa bàn không xóa nhớ đệm (khóa đã có đường dẫn / ID của địa bàn) mà trang vẫn hiện đúng dữ liệu địa bàn mới, và quay lại
-    địa bàn cũ không đọc lại Excel đã nhớ."""
-    def excel(at):                                              # ô File TDP mới (dưới ô không còn ghi đường dẫn kho: — 03/11/2026)
-        sb = at.selectbox(key='excel_moi')
-        return str(sb.value).replace('\\', '/').rsplit('/', 1)[-1], list(sb.options)
-
-    at = _app()
-    assert excel(at)[0] == 'TDP Bích Động.xlsx'
-    at.selectbox(key='dia_ban_chon').set_value('t/q').run()
-    assert not at.exception, at.exception
-    ten, ds = excel(at)
-    assert ten == 'TDP Q.xlsx' and not any('Bích Động' in x for x in ds), ds
-    r = mt.dem.luot(lambda: at.selectbox(key='dia_ban_chon').set_value('t/p').run())
-    assert not at.exception, at.exception
-    assert excel(at)[0] == 'TDP Bích Động.xlsx'
-    assert r.drive <= 6, r.ds                                   # trước 5 (cùng số: danh sách Excel đã nhớ, thêm kiểm ID thư mục)
-
-
-# ---------------------------------------------------------------- rào: cảnh báo ghi đè Bước 1 khi nhớ 60 s
-@pytest.mark.parametrize('qua_han', [False, True])
-def test_bam_chay_buoc1_kiem_lai_ket_qua_tren_kho(mt, qua_han):
-    """co_ket_qua_buoc1 nhớ 60 s (trước 5 s). Máy khác chạy Bước 1 cùng mã phiên sau lúc trang đã nhớ "chưa có": bấm ▶ Chạy thì trang kiểm
-    lại thẳng kho, báo sẽ ghi đè và KHÔNG chạy; bấm lần nữa (cảnh báo đã hiện) thì chạy như trước. qua_han (rà soát RV-2 của Đợt A): nhớ
-    hết hạn giữa lúc vẽ và lúc bấm nên chính lượt bấm đọc kho và có cảnh báo — "đã cảnh báo" xét theo lượt vẽ người dùng đã thấy
-    (session_state), vẫn chặn; trước khi sửa cảnh báo hiện cùng lúc Bước 1 đã chạy ghi đè."""
-    at = _app()
-    at.segmented_control(key='excel_stage_sel').set_value(1).run()
-    ma = at.text_input(key='excel_ma_dot_moi').value
-    assert not any('đã có kết quả Bước 1' in w.value for w in at.warning)
-    mt.kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/{ma}/phan_loai/{config.PHAN_LOAI_FILE}', b'x')
-    if qua_han:
-        mt.dh(kho_ui.NHO_NGAN_GIAY + 5)
-    at.button(key='excel_chay').click().run()
-    assert not at.exception, at.exception
-    assert not mt.r.chay
-    assert any('đã có kết quả Bước 1' in w.value and 'chưa chạy' in w.value for w in at.warning)
-    at.button(key='excel_chay').click().run()
-    assert not at.exception, at.exception
-    assert mt.r.chay

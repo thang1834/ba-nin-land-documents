@@ -200,7 +200,7 @@ const daChamDong = computed(() => daSua(sua))
         </div>
         <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kh.cau_may" /></p>
         <label v-if="kh.toi_da > 1" class="flex max-w-md flex-col gap-2 text-sm"
-               title="Số file được đọc cùng lúc (mỗi luồng là một tiến trình đọc riêng). Bộ đọc chữ vốn đã dùng nhiều nhân CPU cho một file, nên tăng quá mức gợi ý thường không nhanh thêm mà chỉ tốn RAM; máy đang làm việc khác thì giảm xuống. Số này dùng cho lần bấm Đọc mã kế tiếp.">
+               title="Số file được đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU, nên đây cũng là số nhân CPU trang dùng: 1 luồng thì máy gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh thêm mà chỉ tốn RAM. Số này dùng cho lần bấm Đọc mã kế tiếp.">
           <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
           <USlider v-model="songSong" :min="1" :max="kh.toi_da" :step="1" :disabled="dangDoc" @update:model-value="songSongTay = true" />
         </label>
