@@ -217,34 +217,44 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     assert a.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'riêng'}, headers=H).status_code == 200
 
 
-def test_sai_pin_tong_moi_ip_tu_doi_pin_phien(may_chu):
-    """PIN 4 số: sai tổng cộng SAI_TONG_DOI_PIN lần từ nhiều IP (mỗi IP dưới mức chặn 12) → máy chủ tự đổi PIN phiên, bỏ PIN một lần;
-    máy đã ghép giữ nguyên, PIN cũ hết tác dụng, PIN mới ghép được; sức khỏe công khai vẫn không lộ PIN."""
+def test_sai_pin_tong_moi_ip_khoa_ghep_toi_khi_mo_lai(may_chu):
+    """PIN 4 số: sai tổng cộng SAI_TONG_KHOA_GHEP lần từ nhiều IP (mỗi IP dưới mức chặn 12) → ngừng nhận ghép: phiên đóng
+    (khoa_vi_sai_pin), PIN phiên + PIN một lần hết tác dụng — kể cả PIN đúng; máy đã ghép KHÔNG bị thu hồi; điện thoại được báo rõ;
+    bấm Mở nhận hồ sơ lại → PIN mới, ghép được, đếm lại từ 0; sức khỏe công khai không lộ PIN."""
     from may_chu import thiet_bi
     qt = TestClient(may_chu, client=('127.0.0.1', 1))
     p = qt.post('/quan-tri/phien', headers=H).json()
     a = TestClient(may_chu, client=('192.168.1.11', 2))
     assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'A'}, headers=H).status_code == 200
     pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    sai = '0000' if p['pin'] != '0000' and pin1 != '0000' else '1111'
-    if sai in (p['pin'], pin1):
-        sai = '2222'
+    sai = next(x for x in ('0000', '1111', '2222') if x not in (p['pin'], pin1))
+    lan = iter(range(10 ** 4))
 
-    def thu(i):
-        c = TestClient(may_chu, client=(f'10.0.{i // 10}.{i % 10 + 1}', 100 + i))            # mỗi IP chỉ sai một lần
-        return c.post('/api/ghep-noi', json={'pin': sai, 'ten': 'x'}, headers=H).status_code
-    for i in range(thiet_bi.SAI_TONG_DOI_PIN - 1):
-        assert thu(i) == 401
-    assert qt.get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']                  # chưa đủ: giữ PIN
-    assert thu(thiet_bi.SAI_TONG_DOI_PIN) == 401
-    moi = qt.get('/quan-tri/phien', headers=H).json()
-    assert moi['mo'] and moi['pin'] != p['pin'] and len(moi['pin']) == 4 and moi['doi_pin_luc']
-    assert 'pin' not in TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
-    assert a.get('/api/toi').status_code == 200                                            # máy đã ghép giữ nguyên
+    def thu(pin=sai):
+        i = next(lan)
+        c = TestClient(may_chu, client=(f'10.{i // 2500}.{i // 50 % 50}.{i % 50 + 1}', 100 + i % 50))   # mỗi IP chỉ sai một lần
+        return c.post('/api/ghep-noi', json={'pin': pin, 'ten': 'x'}, headers=H)
+    for _ in range(thiet_bi.SAI_TONG_KHOA_GHEP - 1):
+        assert thu().status_code == 401
+    assert qt.get('/quan-tri/phien', headers=H).json()['mo'] is True                         # chưa đủ: vẫn nhận
+    r = thu()
+    assert r.status_code == 401
+    ph = qt.get('/quan-tri/phien', headers=H).json()
+    assert ph['mo'] is False and ph['khoa_vi_sai_pin'] is True and 'pin' not in ph
+    sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    assert sk['mo'] is False and sk['khoa_vi_sai_pin'] is True and 'pin' not in sk
+    r = thu(p['pin'])                                                                        # PIN đúng cũng không ghép được
+    assert r.status_code == 401 and 'tạm ngừng nhận ghép' in r.json()['loi']
+    assert thu(pin1).status_code == 401                                                      # PIN một lần bị bỏ
+    assert a.get('/api/toi').status_code == 200                                              # máy đã ghép giữ nguyên
+    assert qt.get('/quan-tri/phien', headers=H).json()['so_thiet_bi'] == 1
+    moi = qt.post('/quan-tri/phien', headers=H).json()                                       # bấm Mở nhận hồ sơ lại
+    assert moi['mo'] is True and len(moi['pin']) == 4 and 'khoa_vi_sai_pin' not in moi
     b = TestClient(may_chu, client=('192.168.1.12', 3))
-    assert b.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'B'}, headers=H).status_code == 401   # PIN cũ hết tác dụng
-    assert b.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'B'}, headers=H).status_code == 401      # PIN một lần bị bỏ
     assert b.post('/api/ghep-noi', json={'pin': moi['pin'], 'ten': 'B'}, headers=H).status_code == 200
+    for _ in range(thiet_bi.SAI_TONG_KHOA_GHEP - 1):                                       # đếm lại từ 0 sau khi mở lại
+        thu()
+    assert qt.get('/quan-tri/phien', headers=H).json()['mo'] is True
 
 
 def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys):
