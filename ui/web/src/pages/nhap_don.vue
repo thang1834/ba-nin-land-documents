@@ -173,16 +173,20 @@ const moHopLuu = useHanhDong(async () => {
   thonLuu.value = k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
   moLuu.value = true
 })
+// Lưu xong máy chủ còn ghi thẳng kết quả vào phiên ddk_<thôn> (dòng Biểu 01 Đã kiểm, không OCR / rà soát — 11/11/2026); không ghi
+// được thì câu loi_phien (PDF vẫn đã lưu, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR)
+interface KetQuaLuu { duong_dan: string; phien: { phien: string; so_dong: number } | null; loi_phien: string }
 const luu = useHanhDong(async () => {
-  const r = await api.post<{ duong_dan: string }>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value })
+  const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value })
   moLuu.value = false
-  thongBao(`Đã lưu vào hồ sơ quét: ${r.duong_dan}`, 'success')
+  if (r.phien) thongBao(`Đã lưu hồ sơ ${r.duong_dan} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).`, 'success')
+  else thongBao(`Đã lưu hồ sơ ${r.duong_dan}. ${r.loi_phien}`, 'warning')
 })
 </script>
 
 <template>
-  <div class="flex max-w-7xl flex-col gap-4">
-    <h1 class="text-2xl font-semibold">Nhập đơn đăng ký</h1>
+  <div class="flex flex-col gap-4">
+    <!-- không có tiêu đề h1 (11/11/2026, người dùng: bỏ để form lên sát mép trên) -->
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
     <template v-else-if="md">

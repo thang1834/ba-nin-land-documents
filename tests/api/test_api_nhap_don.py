@@ -342,6 +342,16 @@ def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
     goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / 'CHUACOGIAY_07519_23_67'
     assert sorted(p.name for p in goc.iterdir()) == ['CHUACOGIAY_07519_23_67 - GCN.pdf', 'CHUACOGIAY_07519_23_67 - GT.pdf']
     assert not (du_luu.INPUT_HO_SO / 'Chợ Sa').exists()                              # không vào ho_so_quet/ (Bước 4 thường nhận nhầm GCN)
+    # 11/11/2026: ghi thẳng vào phiên ddk_cho_sa — JSON + dòng Biểu 01 Đã kiểm (họ tên / số theo thẻ điện thoại đọc), không OCR lại
+    from ocr import review
+    assert r.json()['phien'] == {'phien': 'ddk_cho_sa', 'so_dong': 1, 'ra_soat': 'ra_soat.xlsx',
+                                 'json': 'dot/ddk_cho_sa/ho_so/CHUACOGIAY_07519_23_67/CHUACOGIAY_07519_23_67.json'} and r.json()['loi_phien'] == ''
+    td = du_luu.thu_muc_dot('ddk_cho_sa')
+    dong = review.read_review(td['RA_SOAT'], full=True)
+    assert [(x['_id'], x['_trang_thai'], x['H'], x['I'], x['T'], x['U']) for x in dong] == \
+        [('CHUACOGIAY_07519_23_67#1', review.STATUS_DA, TEN_GIA, SO_GIA, '23', '67')]
+    assert (td['HO_SO'] / 'CHUACOGIAY_07519_23_67' / 'CHUACOGIAY_07519_23_67 - GT.pdf').exists()
+    assert du_luu.tinh_trang_ddk('Chợ Sa')['da_ocr'] == {'CHUACOGIAY_07519_23_67': ['ddk_cho_sa']}
     assert pdf_gia[0].count('<img') == 3                                           # PDF dựng từ đơn có chữ ký + trang CCCD
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json=than)                                     # bấm lại: trùng mã → không đè
