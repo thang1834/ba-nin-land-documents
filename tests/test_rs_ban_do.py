@@ -49,7 +49,8 @@ class TestC4bBanDo:
         for ten, s in (('HUONG_DAN 2b', dong), ('Hỏi đáp', tl)):
             sai = [c for c in ('nút **Đọc**', 'bấm **Đọc**', 'gõ vào ô **Số tờ** và **Đọc lại**', 'gõ ô **Số tờ** rồi **Đọc lại**') if c in s]
             assert not sai, (ten, sai)
-            assert '**Đọc N file cần đọc**' in s and '**Số tờ (tùy chọn)**' in s and '**Đọc lại 1 file đã chọn**' in s, ten
+            for nhan in ('Đọc N file cần đọc', 'Số tờ (tùy chọn)', 'Đọc lại 1 file đã chọn'):     # nhãn dựng lúc chạy: in đậm hoặc trong ngoặc kép
+                assert f'**{nhan}**' in s or f'"{nhan}"' in s, (ten, nhan)
         assert 'Bản đồ DGN của địa bàn' not in GD and '6.4 Khối File bản đồ (.dgn) của địa bàn' in GD
 
 
