@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, lamSach, taoDon, type MacDinh, type PhienDon } from '../src/components/nhap_don/don'
+import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, lamSach, quenDonNho, taoDon, type MacDinh, type PhienDon } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
@@ -51,7 +51,7 @@ async function sanSang(g: ReturnType<typeof gia>, d = taoDon(g.goi), dienThoai =
 
 const xa = () => new Promise(r => setTimeout(r, 0))
 
-beforeEach(() => { vi.useFakeTimers() })
+beforeEach(() => { vi.useFakeTimers(); quenDonNho() })
 afterEach(() => { vi.useRealTimers() })
 
 describe('Nhập đơn — In đơn (ND-02)', () => {
@@ -255,6 +255,62 @@ describe('Nhập đơn — CCCD + chữ ký từ điện thoại (PR #158)', () 
     g.mo[2]!.c.xong(phien(B))
     await p2
     expect(d.don.id).toBe(B)
+  })
+
+  it('rời trang rồi quay lại: gắn lại đúng phiên đã chụp (ảnh không mất), họ tên / số điền lại; Đơn mới rồi quay lại → phiên mới', async () => {
+    vi.useRealTimers()
+    const g = gia()
+    await coPhien(g)                                                 // trang lần 1: phiên A
+    const g2 = gia()
+    const d2 = await sanSang(g2, taoDon(g2.goi), true)               // quay lại trang (dựng lại form trống)
+    expect(g2.mo[0]!.than).toEqual({ id: A })
+    expect(d2.duLieu.value.don_id).toBe(A)                          // bản xem trước đầu tiên đã mang đúng phiên
+    g2.mo[0]!.c.xong(phien(A, 3, THE, { du: true }))
+    await xa()
+    expect([d2.don.id, d2.f.ho_ten, d2.f.cccd, d2.don.tt?.du]).toEqual([A, THE.ho_ten, THE.so, true])
+    d2.donMoi()
+    g2.mo[1]!.c.xong(phien(B))
+    await xa()
+    const g3 = gia()
+    await sanSang(g3, taoDon(g3.goi), true)
+    expect(g3.mo[0]!.than).toEqual({ id: B })
+  })
+
+  it('rời trang, đổi địa bàn rồi quay lại: KHÔNG gắn lại phiên / CCCD của người ở địa bàn cũ — mở phiên mới, form trống', async () => {
+    vi.useRealTimers()
+    const g = gia()
+    const d = await coPhien(g)                                       // địa bàn t/a: chụp CCCD + ký cho người X
+    const p = d.hoiPhien()
+    g.hoi[0]!.c.xong(phien(A, 3, THE, { du: true }))
+    await p
+    expect(d.f.ho_ten).toBe(THE.ho_ten)
+    const g2 = gia()
+    const d2 = taoDon(g2.goi)                                        // quay lại trang sau khi thanh bên đổi sang t/b
+    const pm = d2.napMacDinh(false)
+    g2.get[0]!.xong(macDinh('t/b', ['Thôn 9, B'], true))
+    await pm
+    expect(g2.mo[0]!.than).toEqual({ id: '' })                      // không gửi id phiên của X
+    expect(d2.duLieu.value.don_id).toBe('')
+    g2.mo[0]!.c.xong(phien(B))
+    await xa()
+    expect([d2.don.id, d2.f.ho_ten, d2.f.cccd, d2.don.tt?.du]).toEqual([B, '', '', false])
+    const g3 = gia()                                                 // quay lại lần nữa, vẫn t/b → gắn lại phiên B (của t/b)
+    const d3 = taoDon(g3.goi)
+    const p3 = d3.napMacDinh(false)
+    g3.get[0]!.xong(macDinh('t/b', ['Thôn 9, B'], true))
+    await p3
+    expect(g3.mo[0]!.than).toEqual({ id: B })
+  })
+
+  it('phiên đã nhớ bị dọn: máy chủ trả phiên mới, trang theo phiên mới', async () => {
+    vi.useRealTimers()
+    const g = gia()
+    await coPhien(g)
+    const g2 = gia()
+    const d2 = await sanSang(g2, taoDon(g2.goi), true)
+    g2.mo[0]!.c.xong(phien(B))                                       // POST {id: A} — A đã bị dọn → B
+    await xa()
+    expect(d2.don.id).toBe(B)
   })
 
   it('chế độ kho: không mở phiên, không hỏi', async () => {
