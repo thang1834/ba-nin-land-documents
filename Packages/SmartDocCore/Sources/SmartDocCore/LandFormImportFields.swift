@@ -30,8 +30,9 @@ enum LandFormImportFields {
             case .parcelAddress: return #"b\)\s*Địa chỉ[^:]{0,12}:"#
             case .area: return #"c\)\s*Diện tích[^:]{0,12}:"#
             case .use: return #"d\)\s*Đang sử dụng/quản lý vào mục đích[^:]{0,12}:"#
-            // Mẫu đất ở gõ "để nghị", mẫu nông nghiệp gõ "đề nghị".
-            case .term: return #"d\)\s*Thời hạn đ[ểề] nghị được sử dụng đất[^:]{0,12}:"#
+            // Mẫu đời đầu đánh điểm này là "d)" (trùng điểm trước) và mẫu đất ở gõ "để nghị"; mẫu theo thể thức mới là
+            // "đ) Thời hạn đề nghị…". Đọc được cả hai, vì đơn cũ do trang Nhập đơn in ra vẫn còn dùng.
+            case .term: return #"[dđ]\)\s*Thời hạn đ[ểề] nghị được sử dụng đất[^:]{0,12}:"#
             case .origin: return #"e\)\s*Nguồn gốc sử dụng đất[^:]{0,12}:"#
             case .total: return #"Tổng số thửa đất\s*:"#
             case .attachments: return #"3\.\s*Những giấy tờ nộp kèm theo\s*:"#
