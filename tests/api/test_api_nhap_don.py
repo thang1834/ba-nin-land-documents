@@ -385,4 +385,20 @@ def test_loi_file_khi_tao_pdf_va_luu_khong_500(du_luu, may, monkeypatch, tmp_pat
     monkeypatch.setattr(DD, 'luu_ho_so', day)
     r = may.post(f'{URL}/luu-ho-so', json=ok)
     assert r.status_code == 422 and r.json()['ma'] == 'loi_ghi' and r.json()['loi'].startswith('Không lưu được hồ sơ:')
-    assert not (du_luu.INPUT_HO_SO / 'Chợ Sa').exists() or not any((du_luu.INPUT_HO_SO / 'Chợ Sa').iterdir())
+    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
+    assert not thon.exists() or not any(thon.iterdir())
+
+
+def test_luu_tu_choi_to_thua_khong_thanh_ma(du_luu, may, pdf_gia):
+    """Sau soát #161: tờ / thửa "5." hay "23/1" cho mã không khớp don_dkdd.MA_RE (Bước 4 không nhận; tên thư mục / file lệch) → hộp thoại
+    liệt kê thiếu, Lưu 422 truong=ma, không tạo PDF, không ghi."""
+    a = _du_anh(du_luu, may)
+    for to, thua in (('23', '5.'), ('23/1', '4'), ('tờ 2', '7')):
+        d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to=to, thua=thua), 'don_id': a}).json()
+        assert len(d['thieu']) == 1 and 'không hợp lệ' in d['thieu'][0], (to, thua)
+        r = may.post(f'{URL}/luu-ho-so', json={**_don(to=to, thua=thua), 'don_id': a, 'thon': 'Chợ Sa'})
+        assert r.status_code == 422 and r.json()['truong'] == 'ma', (to, thua)
+    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
+    assert pdf_gia == [] and (not thon.exists() or not any(thon.iterdir()))
+    d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to='12A', thua='3'), 'don_id': a}).json()
+    assert d['thieu'] == [] and d['ma'] == 'CHUACOGIAY_07519_12A_3'                  # tờ có chữ cái hậu tố vẫn hợp lệ
