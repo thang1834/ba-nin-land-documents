@@ -559,3 +559,32 @@ def test_luu_khong_anh_roi_bo_sung_cccd(du_luu, may, pdf_gia):
     assert r.status_code == 409 and r.json()['ma'] == 'da_co_gt'
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='68'), 'don_id': a, 'thon': 'Chợ Sa', 'bo_sung': True})
     assert r.status_code == 409 and r.json()['ma'] == 'chua_luu'
+
+
+def test_mo_thu_muc_ho_so_va_cac_don(du_luu, may, dv, pdf_gia, monkeypatch):
+    """📂 Mở thư mục (chế độ máy): thân có `don` → thư mục hồ sơ đã lưu của đơn đang nhập (mã theo tờ / thửa, tìm ở mọi thôn), chưa lưu
+    → 404, chưa đủ tờ / thửa → 422; thân trống → dau_vao/bieu_mau_da_ky/ (các đơn đã lưu, để gửi in), chưa lưu đơn nào → 404; chế độ
+    kho → 409. Không ghi gì."""
+    from core import paths
+    mo = []
+    monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
+    du_luu.INPUT_BIEU_MAU_DA_KY.rmdir()                                           # địa bàn chưa từng có thư mục đơn đã ký
+    r = may.post(f'{URL}/mo-thu-muc', json={})
+    assert r.status_code == 404 and r.json()['loi'].startswith('Chưa có đơn nào lưu vào hồ sơ')
+    r = may.post(f'{URL}/mo-thu-muc', json={'don': _don()})
+    assert r.status_code == 404 and r.json()['loi'] == 'Hồ sơ CHUACOGIAY_07519_23_67 chưa lưu — bấm Lưu vào hồ sơ trước.'
+    r = may.post(f'{URL}/mo-thu-muc', json={'don': _don(thua='')})
+    assert r.status_code == 422 and r.json()['truong'] == 'ma' and 'Chưa có tờ bản đồ / số thửa' in r.json()['loi']
+    assert may.post(f'{URL}/luu-ho-so', json={**_don(), 'thon': 'Chợ Sa'}).status_code == 200
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    goc = du_luu.INPUT_BIEU_MAU_DA_KY
+    r = may.post(f'{URL}/mo-thu-muc', json={'don': _don()})
+    assert r.status_code == 200 and mo == [goc / 'Chợ Sa' / 'CHUACOGIAY_07519_23_67']
+    assert r.json()['cau'] == 'Đã mở thư mục hồ sơ CHUACOGIAY_07519_23_67 (thôn Chợ Sa).'
+    r = may.post(f'{URL}/mo-thu-muc', json={})
+    assert r.status_code == 200 and mo[-1] == goc and r.json()['cau'].startswith('Đã mở thư mục các đơn đã lưu')
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
+    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
+    r = may.post(f'{URL}/mo-thu-muc', json={})
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and len(mo) == 2
