@@ -276,7 +276,25 @@ public enum DocumentCrop {
             if let found = outline, isTray(found) { outline = nil }
         }
         let quads = rectangleQuads + (segment.map { [$0] } ?? [])
-        let result = decide(quads, edgesClear: { edgesAreClear($0, in: map) })
+        // Cuốn sổ đang mở: bộ nhận tài liệu chỉ cả cuốn, bộ nhận hình chữ nhật chỉ từng trang. Mép ngoài của cả cuốn là mép
+        // ngoài của các trang, nên cả cuốn được tính là mép rõ dù bìa vênh làm cạnh thẳng của nó lệch khỏi mép giấy.
+        let spread = segment.flatMap { whole in isTiled(whole, by: rectangleQuads.filter { edgesAreClear($0, in: map) }) ? whole : nil }
+        let clear: (CropQuad) -> Bool = { $0 == spread || edgesAreClear($0, in: map) }
+        var result = decide(quads, edgesClear: clear)
+        // Cả hai bộ dò cùng chỉ một vật: bộ nhận tài liệu và ít nhất một hình chữ nhật trùng với nó, hoặc các hình chữ nhật
+        // là những trang lát kín nó (cuốn sổ mở).
+        func bothAgree(on quad: CropQuad) -> Bool {
+            agrees(quad, with: segment) && (quad == spread || rectangleQuads.contains { agrees($0, with: segment) })
+        }
+        // Giấy đặt sát mép khung nhưng giữa mép giấy và mép khung còn thấy dải nền thì nó vẫn nằm trọn trong khung. Chỉ tin
+        // khi cả hai bộ dò cùng chỉ vật đó: tứ giác sát mép của riêng một bộ dò hay là giấy đã bị khung cắt, hoặc là tờ
+        // giấy nằm trên một tờ khác lớn hơn.
+        var settledFrom: CropQuad?
+        if result.reason == .touchesFrame, let first = result.suggestion, bothAgree(on: first),
+           let settled = FrameMargin.settled(first, in: image), problem(with: settled.corners, margin: 0) == nil {
+            result = CropAnalysis(quad: settled.expanded(by: edgeAllowance), reason: nil, suggestion: settled)
+            settledFrom = first
+        }
         if let outline {
             let margin = outline.expanded(by: 0.10)
             let competitor = quads.contains { q in
@@ -293,15 +311,18 @@ public enum DocumentCrop {
         // Chữ ngoài tứ giác là dấu hiệu, trừ khi mọi bằng chứng đều nói đây là tài liệu duy nhất và chữ đó ở xa.
         guard let quad = result.quad, let chosen = result.suggestion else { return result }
         let w = CGFloat(image.width), h = CGFloat(image.height)
-        // Vật đã chọn phải được cả hai bộ dò cùng chỉ: bộ nhận tài liệu và ít nhất một hình chữ nhật trùng với nó.
-        let agreed = agrees(chosen, with: segment) && rectangleQuads.contains { agrees($0, with: segment) }
-        let trusted = agreed && isLoneDocument(chosen, among: quads, in: map) && hasStrongEdges(chosen, in: map)
+        // Vật đã chọn phải được cả hai bộ dò cùng chỉ, là vật duy nhất, và bốn cạnh của nó tách rõ khỏi nền. Tứ giác đã kéo
+        // về mép giấy sát khung được xét theo vật mà các bộ dò chỉ ra trước khi kéo.
+        let found = settledFrom ?? chosen
+        let agreed = bothAgree(on: found)
+        let trusted = agreed && isLoneDocument(found, among: quads, clear: clear) && hasStrongEdges(chosen, in: map)
         // Giấy đặt xiên: dò chữ trên cảnh đã xoay cho cạnh giấy nằm ngang, vì Vision gộp thẻ xiên với nền thành một vùng.
         let tilt = DeskewedScene.tilt(of: chosen, width: w, height: h)
         let lines: () throws -> [[CGPoint]] = abs(tilt) < DeskewedScene.smallestTilt
             ? { try textLines(handler) }
             : { guard let scene = DeskewedScene(image, angle: -tilt) else { return try textLines(handler) }; return try scene.textRegions() }
-        if textLeaves(quad, trusted: trusted, ignoring: strayText(around: chosen, in: image, map: map), lines: lines) {
+        if textLeaves(quad, trusted: trusted, ignoring: strayText(around: chosen, in: image, map: map),
+                      unreadable: { !StrayText.reads($0, in: image) }, lines: lines) {
             return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: quad)
         }
         // Vision chỉ ra tứ giác gần đúng. Mép thật lấy theo mặt nạ vật thể khi chỉ có một vật và mặt nạ trùng tứ giác
@@ -355,6 +376,11 @@ public enum DocumentCrop {
         return CropAnalysis(quad: leveled, reason: nil, suggestion: leveled)
     }
 
+    /// Các vùng chữ mà bộ dò vùng chữ thấy trên ảnh, bốn góc mỗi vùng, tọa độ như `CropQuad`.
+    static func detectedTextRegions(in image: CGImage) throws -> [[CGPoint]] {
+        try textLines(VNImageRequestHandler(cgImage: image, options: [:]))
+    }
+
     private static func textLines(_ handler: VNImageRequestHandler) throws -> [[CGPoint]] {
         let text = VNDetectTextRectanglesRequest()
         try handler.perform([text])
@@ -373,6 +399,16 @@ public enum DocumentCrop {
     private static let faintEdgeShare = 0.4
     /// Vật có chừng này phần diện tích nằm trong vật lớn hơn là chi tiết của vật đó.
     private static let nestedShare: CGFloat = 0.9
+    /// Các trang của cuốn sổ mở phải lát được chừng này phần diện tích của cả cuốn.
+    static let tiledShare: CGFloat = 0.85
+    /// Hai trang chung nếp gấp khi hai góc ở nếp gấp của trang này cách hai góc của trang kia dưới mức này (tọa độ 0...1).
+    /// Trên ba khung hình thật các góc đó lệch nhau 0,009–0,012; hai tờ rời trong bài thử cách nhau 0,047.
+    static let foldSlack: CGFloat = 0.025
+    /// Vùng "chữ" ngoài tờ giấy nhỏ hơn chừng này phần khung có thể chỉ là vết trên mặt bàn. Vết xước, vân gỗ, vết sờn mép
+    /// bìa đo được trên ảnh thật chiếm 0,00005–0,0006; một dòng chữ in thường lớn hơn nhiều.
+    static let largestMark: CGFloat = 0.001
+    /// Nhiều vết hơn thế này thì đó có thể là chữ nhỏ không đọc nổi của một trang khác, không phải vết.
+    static let mostMarks = 3
 
     /// Chỉ cắt khi mọi dòng chữ nằm trọn trong tứ giác. Không đọc được thì coi như còn chữ ngoài: giữ cả khung không mất gì.
     ///
@@ -382,17 +418,46 @@ public enum DocumentCrop {
     ///
     /// `stray` bỏ qua chữ không phải nội dung (trên vật nhỏ bị mép khung cắt, hay chỉ là vân mặt bàn), dù có `trusted`
     /// hay không. Chỉ được dựng khi thật sự có chữ ngoài tứ giác.
+    ///
+    /// `unreadable` hỏi bộ đọc chữ về một vùng mà bộ dò vùng chữ đã thấy. Bộ dò hay coi vết xước, vân gỗ hay vết sờn ở mép
+    /// bìa là chữ (ảnh iPhone qua mã QR, 11/11/2026). Khi tứ giác đã `trusted`, vài vùng nhỏ sát tứ giác mà bộ đọc không đọc
+    /// ra chữ ở chiều nào thì là vết, không chặn. Vùng lớn, vùng đọc được, hay quá nhiều vùng thì vẫn chặn như trước.
     static func textLeaves(_ quad: CropQuad, trusted: Bool = false, ignoring stray: @autoclosure () -> StrayText? = nil,
-                           lines: () throws -> [[CGPoint]]) -> Bool {
+                           unreadable: ([CGPoint]) -> Bool = { _ in false }, lines: () throws -> [[CGPoint]]) -> Bool {
         guard let lines = try? lines() else { return true }
         var outside = lines.filter { !$0.allSatisfy(quad.contains) }
         if !outside.isEmpty, let stray = stray() { outside.removeAll { stray.isHarmless($0, detectedOnly: true) } }
         guard !outside.isEmpty else { return false }
         guard trusted else { return true }
         let near = quad.expanded(by: nearText)
-        return outside.contains { region in
+        let blocking = outside.filter { region in
             region.contains(where: near.contains) || polygonArea(region) > largestStrayText
         }
+        guard !blocking.isEmpty else { return false }
+        guard blocking.count <= mostMarks, blocking.allSatisfy({ polygonArea($0) <= largestMark }) else { return true }
+        return !blocking.allSatisfy(unreadable)
+    }
+
+    /// Các hình chữ nhật mép rõ nằm trong `whole`, lát gần kín nó và chung nhau nếp gấp: những trang của một cuốn sổ đang
+    /// mở (bìa đỏ và trang trong của Giấy chứng nhận). Cắt theo cả cuốn không làm mất phần nào của các trang.
+    /// Hai tờ giấy rời đặt cạnh nhau cách nhau một dải bàn, lệch nhau về cỡ hay góc xiên, nên không chung cạnh nào: chúng
+    /// vẫn là hai vật, dù bộ nhận tài liệu có khoanh cả hai làm một.
+    static func isTiled(_ whole: CropQuad, by rectangles: [CropQuad]) -> Bool {
+        let pages = outermost(rectangles.filter { $0.area >= minimumArea && whole.covers($0) >= nestedShare })
+        guard pages.count >= 2, pages.map(\.area).reduce(0, +) >= tiledShare * whole.area else { return false }
+        return pages.allSatisfy { page in pages.contains { $0 != page && sharesAnEdge(page, $0) } }
+    }
+
+    /// Một cạnh của `a` trùng một cạnh của `b`: hai góc kề nhau của `a`, mỗi góc nằm sát một góc riêng của `b`.
+    private static func sharesAnEdge(_ a: CropQuad, _ b: CropQuad) -> Bool {
+        func near(_ p: CGPoint, _ q: CGPoint) -> Bool { hypot(p.x - q.x, p.y - q.y) <= foldSlack }
+        for i in 0..<4 {
+            let p = a.corners[i], q = a.corners[(i + 1) % 4]
+            for j in 0..<4 where near(p, b.corners[j]) {
+                if (0..<4).contains(where: { $0 != j && near(q, b.corners[$0]) }) { return true }
+            }
+        }
+        return false
     }
 
     private static func polygonArea(_ points: [CGPoint]) -> CGFloat {
@@ -413,8 +478,8 @@ public enum DocumentCrop {
     }
 
     /// Không có vật lớn nào khác tách rõ khỏi nền ngoài vật đã chọn.
-    private static func isLoneDocument(_ quad: CropQuad, among quads: [CropQuad], in map: ColorMap) -> Bool {
-        let objects = outermost(quads.filter { $0.area >= minimumArea }.filter { edgesAreClear($0, in: map) })
+    private static func isLoneDocument(_ quad: CropQuad, among quads: [CropQuad], clear: (CropQuad) -> Bool) -> Bool {
+        let objects = outermost(quads.filter { $0.area >= minimumArea }.filter(clear))
         return objects.count == 1 && objects[0] == quad
     }
 
@@ -522,12 +587,15 @@ public enum DocumentCrop {
         problem(with: corners) == nil
     }
 
-    private static func problem(with corners: [CGPoint]) -> CropKeepReason? {
+    /// Góc cách mép khung dưới mức này là sát mép: tứ giác của Vision ở đó thường là giấy đã ra ngoài khung.
+    static let frameMargin: CGFloat = 0.01
+
+    /// `margin` bằng 0 dành cho tứ giác đã được `FrameMargin` đo là còn dải nền giữa nó và mép khung.
+    private static func problem(with corners: [CGPoint], margin: CGFloat = frameMargin) -> CropKeepReason? {
         guard corners.count == 4 else { return .irregular }
         let quad = CropQuad(topLeft: corners[0], topRight: corners[1], bottomRight: corners[2], bottomLeft: corners[3])
         guard quad.area >= minimumArea else { return .noEdges }
         guard quad.area < 0.9 else { return .fillsFrame }
-        let margin: CGFloat = 0.01
         guard corners.allSatisfy({ $0.x >= margin && $0.x <= 1 - margin && $0.y >= margin && $0.y <= 1 - margin }) else {
             return .touchesFrame
         }
