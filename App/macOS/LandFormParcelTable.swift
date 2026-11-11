@@ -242,6 +242,7 @@ struct LandFormQuickEntrySheet: View {
                                 Text(row.place).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .font(.callout.monospacedDigit())
+                            .help(row.note)
                         }
                     }
                     .padding(6)

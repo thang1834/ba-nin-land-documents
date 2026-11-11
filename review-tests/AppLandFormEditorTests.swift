@@ -197,7 +197,7 @@ struct AppLandFormEditorTests {
         #expect(LandFormMemory.shared.template == .farmSingle)
         // Sang mẫu nhiều thửa: thửa đã gõ thành dòng đầu của bảng, kèm một dòng trống để gõ tiếp.
         draft.record.form.template = .farmMulti
-        #expect(draft.rows.count == 2)
+        try #require(draft.rows.count == 2)
         #expect(draft.rows[0].number == "12")
         #expect(draft.rows[0].sheet == "3")
         #expect(draft.rows[1].isBlank)
@@ -234,28 +234,37 @@ struct AppLandFormEditorTests {
     @Test func aNewFormGoesIntoTodaysFormLotAndAnAbandonedOneIsRemoved() async throws {
         let model = try await LandFormBed.prepare()
         LandFormMemory.shared.upsert(LandFormBed.locality)
-        // Như lúc người dùng vừa bấm sang khu Đăng ký: đang chọn lô quét của hôm nay, chưa chọn lô đơn nào.
-        let scanLots = model.batches.filter { !$0.isLandForm }
-        model.setMode(.scan)
-        model.selection = .batch(try #require(scanLots.first).id)
+        // Như lúc người dùng đang ở khu quét: đang chọn một lô quét, chưa chọn lô đơn nào. Kho dùng chung với các bộ test
+        // khác trong cùng tiến trình, nên lô đơn của hôm nay có thể đã có hồ sơ: chỉ xét các hồ sơ ca này tạo ra.
+        if !model.batches.contains(where: { !$0.isLandForm }) {
+            _ = try await model.store.createBatch(name: "lo-quet-\(UUID().uuidString.prefix(6))")
+            await model.reload()
+        }
+        let scan = try #require(model.batches.first { !$0.isLandForm })
+        model.selection = .batch(scan.id)
+        func scanLots() -> [[String]] { model.batches.filter { !$0.isLandForm }.map { [$0.id.uuidString, "\($0.revision)"] } }
+        let scanBefore = scanLots()
         let formLotsBefore = model.batches.filter(\.isLandForm).count
         let first = try #require(await LandFormCases.create(in: model))
         let batch = try #require(model.currentBatch)
         #expect(batch.isLandForm)
-        #expect(batch.name == Naming.batchName(for: Date()))
+        let today = Naming.batchName(for: Date())
+        #expect(Naming.batchDate(from: batch.name) == Naming.batchDate(from: today), "đơn mới vào lô đơn của hôm nay")
         #expect(model.mode == .landForm)
         #expect(model.selection == .batch(batch.id))
         #expect(model.selectedCase == first)
         #expect(model.batches.filter(\.isLandForm).count <= formLotsBefore + 1)
-        #expect(model.batches.filter { !$0.isLandForm } == scanLots, "lô quét không bị đụng tới")
+        let scanAfter = scanLots()
+        #expect(scanBefore.filter { !scanAfter.contains($0) }.isEmpty, "lô quét không bị đụng tới")
+        let others = Set(batch.cases.map(\.id)).subtracting([first])
         let record = try LandFormBed.record(model, batch.id, first)
         #expect(record.form?.locality == LandFormBed.locality)
         #expect(record.form?.form.parcel.landUse == "ONT")
         #expect(record.serial == nil)
         #expect(record.serialStatus == .confirmed)
-        let today = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: Date())
-        #expect(record.form?.form.day == today.day)
-        #expect(record.form?.form.year == today.year)
+        let now = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: Date())
+        #expect(record.form?.form.day == now.day)
+        #expect(record.form?.form.year == now.year)
         #expect(record.isBlankForm, "đơn vừa tạo là đơn trống theo lõi: xuất lô bỏ qua nó")
 
         // Bấm Đơn mới lần nữa: đơn trống bỏ lại bị xóa, không chồng thêm dòng "Đơn chưa có tên".
@@ -287,7 +296,7 @@ struct AppLandFormEditorTests {
         try await Task.sleep(for: .milliseconds(300))
         let last = try await model.store.batch(batch.id)
         #expect(last.cases.contains { $0.id == third })
-        #expect(Set(last.cases.map(\.id)) == [second, third, fourth])
+        #expect(Set(last.cases.map(\.id)).subtracting(others) == [second, third, fourth])
         // Đơn mới tiếp theo vẫn vào lô đơn đang chọn.
         #expect(model.currentBatch?.id == batch.id)
     }
@@ -319,9 +328,10 @@ struct AppLandFormEditorTests {
         #expect(front.ok, "\(front.message)")
         var stored = try await LandFormBed.stored(model, batch.id, id)
         #expect(stored.gtPages.count == 1)
-        #expect(stored.gtPages[0].originalFile != nil, "trang thẻ giữ ảnh gốc để cắt lại được")
+        let frontRecord = try #require(stored.gtPages.first)
+        #expect(frontRecord.originalFile != nil, "trang thẻ giữ ảnh gốc để cắt lại được")
         #expect(stored.serialStatus == .confirmed)
-        let frontPage = stored.gtPages[0].id
+        let frontPage = frontRecord.id
         // Họ tên và số đọc từ thẻ được điền vào đơn (qua nháp đang mở).
         #expect(draft.record.form.fullName == "Nguyễn Văn Mẫu")
         #expect(draft.record.form.idNumber == "001099000001")

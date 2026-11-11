@@ -104,7 +104,7 @@ struct AppLandFormLayoutTests {
         defer { window.orderOut(nil) }
         let draft = try #require(LandFormDrafts.shared.existing(made.id))
         var rows = try grid(in: window)
-        #expect(rows.count == 3)
+        try #require(rows.count == 3 && rows.filter { $0.count == 4 }.count == 3, "lưới phải có ba dòng bốn ô")
 
         // Tab đi qua bốn ô của dòng rồi sang ô Tờ của dòng kế, không dừng ở nút mở rộng hay nút bỏ dòng.
         #expect(window.makeFirstResponder(rows[0][0]))
@@ -121,13 +121,14 @@ struct AppLandFormLayoutTests {
         // Gõ một thửa mới vào dòng trống cuối bảng, bỏ trống ô Tờ: Thửa, Tab, Diện tích, Enter.
         #expect(window.makeFirstResponder(rows[2][1]))
         try await typeText(window, "21")
+        try #require(draft.rows.count == 4, "gõ vào dòng cuối là có ngay dòng trống kế tiếp")
         #expect(draft.rows[2].number == "21")
-        #expect(draft.rows.count == 4, "gõ vào dòng cuối là có ngay dòng trống kế tiếp")
         try await press(window) { $0.insertTab(nil) }
         try await typeText(window, "415,5")
         try await press(window) { $0.insertNewline(nil) }
         rows = try grid(in: window)
-        #expect(rows.count == 4)
+        try #require(rows.count == 4 && rows.filter { $0.count == 4 }.count == 4, "lưới phải có bốn dòng bốn ô")
+        try #require(draft.rows.count == 4)
         #expect(focused(window) === rows[3][0], "Enter ở dòng vừa gõ: con trỏ sang dòng trống mới")
         let typed = draft.rows[2]
         #expect(typed.sheet == "7", "ô Tờ bỏ trống lấy số tờ của dòng trên")

@@ -75,11 +75,12 @@ enum LandFormBed {
         Issue.record("Hết giờ chờ: \(what)")
     }
 
-    /// Lô đơn mới, đã có trong model và đang chọn.
+    /// Lô đơn mới của riêng một ca, đã có trong model và đang chọn. Không gọi `setMode`: đổi khu ở cửa sổ chính còn tự
+    /// chọn (hoặc tạo, ở một tác vụ riêng) lô hôm nay của khu đó, làm lựa chọn của ca bị đổi giữa chừng. Khu đi theo lô
+    /// đang chọn.
     static func formBatch(_ model: AppModel, name: String) async throws -> Batch {
         let batch = try await model.store.createBatch(name: name, kind: .landForm)
         await model.reload()
-        if model.mode != .landForm { model.setMode(.landForm) }
         model.selection = .batch(batch.id)
         return batch
     }
