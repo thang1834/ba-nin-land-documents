@@ -273,11 +273,8 @@ const luu = useHanhDong(async () => {
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3 overflow-auto" autocomplete="off" @submit.prevent>
-          <!-- Một dòng: nhãn đứng trước ba tab mẫu (11/11/2026 — tab thay ô chọn xổ) -->
-          <div class="flex items-center gap-3">
-            <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
-            <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="flex-1" aria-label="Mẫu đơn" />
-          </div>
+          <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label) -->
+          <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full" aria-label="Mẫu đơn" />
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
             <span class="min-w-0 flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ.</span>
