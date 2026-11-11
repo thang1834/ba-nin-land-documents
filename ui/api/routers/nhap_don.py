@@ -447,4 +447,24 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             raise LoiApi(409, 'trung_ma', thong_bao.cau_loi(e)) from None
         except OSError as e:
             raise loi_os(e, 'Không lưu được hồ sơ') from None
-    return {'ma': ma, 'thon': thon, 'duong_dan': rel}
+        # 11/11/2026: ghi thẳng kết quả vào phiên ddk_<thôn> (JSON + dòng Biểu 01 "Đã kiểm" + sổ theo dõi), không OCR lại, không rà soát
+        # (core/don_phien). Lỗi ở đây không hủy hồ sơ vừa lưu: trả câu để trang báo, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR hồ sơ đó.
+        from core import don_phien
+        try:
+            phien = don_phien.ghi_phien(ma, thon, nc.dd, mau, d, cccd_cua(dv, than))
+            loi_phien = ''
+        except don_phien.LoiGhiPhien as e:
+            phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
+    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien}
+
+
+def cccd_cua(dv, than: Don):
+    """Kết quả đọc thẻ CCCD của phiên đơn trong thân (mã QR trên thẻ: so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — may_chu/don.KhoDon
+    giữ nguyên dict của cccd.doc_the); không có phiên / ảnh → {}."""
+    from may_chu import don as DON
+    if not than.don_id or dv.kho.tren_kho():
+        return {}
+    try:
+        return dict(kho_don(dv).doc(_id_don(than.don_id)).get('cccd') or {})
+    except DON.KhongCoPhien:
+        return {}
