@@ -2,8 +2,10 @@
 // Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1). Máy chủ: ui/api/routers/ra_soat_ocr.py (bảng, lưu,
 // thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
 // (phiên, bảng, ID) — chỉ mất khi chính mình Lưu / ＋ / 🗑 / ↻ hoặc đổi dòng; người khác / Excel sửa bảng không nạp lại form (D.52).
+// Rời trang (chuyển trang trong SPA, F5, đóng tab) khi form còn ô khác dòng trong bảng → hỏi lại trước (như Sổ theo dõi; rà soát 11/11/2026).
 // Ảnh: ImageViewer qua URL; hồ sơ kế được tải trước (D.131). Phím: Ctrl+Enter = Lưu, Ctrl+Shift+Enter = Lưu và sang dòng kế (ngoài khung ảnh).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -14,9 +16,9 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
-import FormDong, { type NhapForm } from '../components/ra_soat_ocr/FormDong.vue'
-import { CHUA, chiSoDong, dongKeId, gioiTinh, loc as locDong, nhanDong, nhanHoSo, sauThaoTac, theoHoSo, thongKe, TRANG_THAI, ttHien,
-  type DongRs, type Loc } from '../components/ra_soat_ocr/ra-soat'
+import FormDong from '../components/ra_soat_ocr/FormDong.vue'
+import { CHUA, chiSoDong, dongKeId, loc as locDong, nhanDong, nhanHoSo, nhapTuDong, sauThaoTac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI,
+  type DongRs, type Loc, type NhapForm } from '../components/ra_soat_ocr/ra-soat'
 
 interface Phien { ma: string; xong: boolean; bang: string[] }
 interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
@@ -132,12 +134,12 @@ const tk = computed(() => thongKe(bang.value?.dong ?? []))
 const khoaNhap = computed(() => (dong.value && bang.value ? `${bang.value.phien}|${bang.value.bang}|${dong.value._id}` : ''))
 const nhap = ref<NhapForm>({ o: {}, tt: CHUA, gc: '' })
 let khoaDangNhap = ''
+const cotForm = (d: DongRs) => (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
 function datNhap(d: DongRs) {
-  const cot = (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
-  const o: Record<string, string> = {}
-  for (const c of cot) o[c] = c === 'K' ? gioiTinh(d.K) : String(d[c] ?? '')
-  nhap.value = { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
+  nhap.value = nhapTuDong(d, cotForm(d))
 }
+// số ô trên form khác dòng trong bảng (chưa Lưu): rời trang / F5 thì hỏi lại
+const conChuaLuu = computed(() => (dong.value && bang.value ? soOChuaLuu(nhap.value, nhapTuDong(dong.value, cotForm(dong.value))) : 0))
 // dòng khác / bảng khác (cùng ID ở bảng khác → giá trị bảng mới — D.8) → nạp form; cùng khóa thì giữ ô đang gõ
 watch(khoaNhap, (k, cu) => {
   if (!k || !dong.value) return
@@ -262,8 +264,17 @@ function phim(e: KeyboardEvent) {
   e.preventDefault()
   bamLuu(e.shiftKey ? 'ke' : 'luu')
 }
-onMounted(() => window.addEventListener('keydown', phim))
-onBeforeUnmount(() => window.removeEventListener('keydown', phim))
+// Rời trang / tải lại khi form còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại)
+function canhBaoRoi(e: BeforeUnloadEvent) {
+  if (conChuaLuu.value) e.preventDefault()
+}
+// chuyển trang trong ứng dụng khi form còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
+onBeforeRouteLeave(() => {
+  const n = conChuaLuu.value
+  return !n || window.confirm(`Còn ${n} ô chưa lưu ở dòng ${dong.value?._id ?? ''} — rời trang thì các ô này mất. Rời trang?`)
+})
+onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi) })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: p.ma + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))

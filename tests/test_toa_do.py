@@ -180,9 +180,10 @@ def test_tinh_json_ghi_lai_nguyen_tu(rapid_gia, tmp_path, monkeypatch):
     assert toa_do.co_rapidocr() is False
 
 
-def test_images_doc_khung_va_tinh_nen(rapid_gia, tmp_path, monkeypatch):
-    """images.ho_so_khung_o: {ID: {cột: {'k', 'bbox'}}} chỉ hộp 0–1 hợp lệ; thieu_khung; tinh_toa_do_nen chạy toa_do.tinh_json ở luồng nền
-    một lần cho mỗi (JSON, mtime), không có rapidocr → None."""
+def test_images_doc_khung_va_thieu_khung(tmp_path):
+    """images.ho_so_khung_o: {ID: {cột: {'k', 'bbox'}}} chỉ hộp 0–1 hợp lệ; thieu_khung. (Tính tọa độ ở nền giờ chỉ còn
+    `api/anh_ho_so.tinh_toa_do_nen` trên bản sao JSON — test ở tests/api/test_api_ra_soat_ocr.py; bản cũ `images.tinh_toa_do_nen` ghi
+    JSON tại chỗ không kiểm mtime đã bỏ, rà soát 11/11/2026.)"""
     js = tmp_path / 'x.json'
     js.write_text(json.dumps({'documents': [{'file': 'g.pdf', 'pages': [{'page': 1}]}],
                               'rows': [{'_id': 'A#1', '_fields_src': {'C': {'file': 'g.pdf', 'page': 1, 'bbox': [0.1, 0.2, 0.3, 0.4]},
@@ -191,14 +192,7 @@ def test_images_doc_khung_va_tinh_nen(rapid_gia, tmp_path, monkeypatch):
                                        {'_id': 'A#2', '_fields_src': {}}]}), encoding='utf-8')
     assert images.ho_so_khung_o(js) == {'A#1': {'C': {'k': 'g.pdf#1', 'bbox': [0.1, 0.2, 0.3, 0.4]}}, 'A#2': {}}
     assert images.thieu_khung(js) and not images.thieu_khung(tmp_path / 'khong.json') and images.ho_so_khung_o(b'hong') == {}
-    goi = []
-    monkeypatch.setattr(_td(), 'tinh_json', lambda p, luong=None, chi_thieu=True: goi.append(p))
-    t = images.tinh_toa_do_nen(str(js), 1.0)
-    t.join(5)
-    assert goi == [str(js)] and images.tinh_toa_do_nen(str(js), 1.0) is None       # cùng mtime: không chạy lại
-    assert images.tinh_toa_do_nen(str(js), 2.0).join(5) is None and len(goi) == 2
-    monkeypatch.setattr(_td(), 'co_rapidocr', lambda: False)
-    assert images.tinh_toa_do_nen(str(js), 3.0) is None and len(goi) == 2
+    assert not hasattr(images, 'tinh_toa_do_nen')                                   # mã chết đã bỏ, không ai gọi lại
 
 
 def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):

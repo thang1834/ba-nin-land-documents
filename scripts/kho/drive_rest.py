@@ -349,16 +349,25 @@ class DriveRest:
     def tai_ve(self, file_id, dich, sha256_mong_doi=None, xuat_mime=None):
         """Tải nội dung file về dich (qua dich.part, đứt mạng thì xin tiếp từ byte đã có). xuat_mime: xuất Google Sheet sang
         định dạng đó (files.export, Drive giới hạn 10 MB, không tiếp được nên tải lại từ đầu). Lệch sha256 → bỏ .part, báo lỗi.
-        Trả sha256 của file đã tải."""
+        .part sót từ lần trước chỉ được nối tiếp khi file trên Drive vẫn là bản đó: `version` + `md5Checksum` lúc bắt đầu tải ghi cạnh
+        .part (`<tên>.part.json`), lần sau hỏi lại Drive (một files.get) — khác hay thiếu dấu → bỏ .part, tải từ đầu, không ra file lai
+        hai bản (rà soát 11/11/2026). Trả sha256 của file đã tải."""
         dich = Path(dich)
         dich.parent.mkdir(parents=True, exist_ok=True)
         tam = dich.with_name(dich.name + '.part')
+        dau = tam.with_name(tam.name + '.json')
         if xuat_mime:
             url, params = f'{GOC}/files/{file_id}/export', {'mimeType': xuat_mime}
-            if tam.exists():
-                tam.unlink()
+            tam.unlink(missing_ok=True)
+            dau.unlink(missing_ok=True)
         else:
             url, params = f'{GOC}/files/{file_id}', {'alt': 'media'}
+            tt = self.files_get(file_id, fields='version,md5Checksum')
+            ban = {'version': tt.get('version'), 'md5': tt.get('md5Checksum')}
+            if tam.exists() and _doc_dau(dau) != ban:
+                tam.unlink()                      # Drive đã có bản khác (hoặc không biết bản nào): byte đã tải không nối được
+            if not tam.exists():
+                dau.write_text(json.dumps(ban), encoding='utf-8')
         for lan in range(SO_LAN_THU):
             da_co = tam.stat().st_size if tam.exists() else 0
             # identity: phiên xin gzip (xac_thuc.phien_tu_creds) — Range phải tính trên đúng byte của file để tải tiếp sau khi đứt
@@ -382,6 +391,17 @@ class DriveRest:
         sha = sha256_tep(tam)
         if sha256_mong_doi and sha != sha256_mong_doi.lower():
             tam.unlink()
+            dau.unlink(missing_ok=True)
             raise KhoLechSha(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
         os.replace(tam, dich)
+        dau.unlink(missing_ok=True)
         return sha
+
+
+def _doc_dau(dau):
+    """Dấu bản (version + md5) ghi cạnh .part; thiếu / hỏng → None (coi như không biết bản nào → tải lại từ đầu)."""
+    try:
+        d = json.loads(dau.read_text(encoding='utf-8'))
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
