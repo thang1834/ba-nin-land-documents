@@ -57,7 +57,8 @@ struct LandFormAIKeyField: View {
     }
 }
 
-/// Sheet "Đọc phiếu bằng AI": ảnh phiếu bên trái, bảng kết quả sửa được bên phải.
+/// Sheet "Đọc phiếu bằng AI": ảnh phiếu bên trái, bảng kết quả sửa được bên phải. Ảnh phiếu lấy từ file, bộ nhớ tạm, iPhone
+/// (Continuity Camera) hay điện thoại qua mã QR; đường nào cũng vào `LandFormSlipModel.load(image:)`.
 struct LandFormSlipSheet: View {
     @ObservedObject var draft: LandFormDraft
     @StateObject private var model: LandFormSlipModel
@@ -65,6 +66,7 @@ struct LandFormSlipSheet: View {
     @State private var zoomed = false
     @State private var asksHow = false
     @State private var showsOptions: Bool
+    @State private var showsLink = false
     @Environment(\.dismiss) private var dismiss
 
     /// `showsOptions`: mở sẵn phần Tùy chọn (model, đổi khóa).
@@ -83,10 +85,10 @@ struct LandFormSlipSheet: View {
 
     private func pickImage() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image, .pdf]
         panel.allowsMultipleSelection = false
         panel.prompt = "Chọn"
-        panel.message = "Chọn ảnh phiếu kê thửa (HEIC, JPEG, PNG)."
+        panel.message = "Chọn ảnh phiếu kê thửa (HEIC, JPEG, PNG) hoặc bản quét PDF."
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             model.load(file: url)
@@ -114,16 +116,8 @@ struct LandFormSlipSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text("Đọc phiếu bằng AI").font(.headline)
-                if model.picture != nil {
-                    HStack(spacing: 6) {
-                        Button(action: pickImage) { Label("Chọn ảnh khác", systemImage: "photo") }
-                            .help("Chọn ảnh khác")
-                        Button { model.paste() } label: { Label("Dán ảnh", systemImage: "doc.on.clipboard") }
-                            .help("Dán ảnh đang có trong bộ nhớ tạm")
-                    }
-                    .labelStyle(.iconOnly)
-                    .disabled(model.isReading)
-                }
+                // Đã có ảnh: các cách lấy ảnh khác lên đầu sheet, để chụp lại mà không mất bảng kết quả khỏi tầm mắt.
+                if model.picture != nil { sources }
                 Spacer()
                 Picker("Nhà cung cấp", selection: $model.provider) {
                     ForEach(ParcelSlipProvider.allCases) { Text($0.title).tag($0) }
@@ -153,10 +147,42 @@ struct LandFormSlipSheet: View {
         } message: {
             Text("Đưa \(model.rows.count) dòng đọc được vào sau các dòng đang có, hay thay hẳn các dòng đó?")
         }
-        .onDisappear { model.cancel() }
+        // Ảnh phiếu điện thoại gửi qua mã QR vào thẳng sheet này, chừng nào sheet còn mở.
+        .onAppear { LandFormLink.shared.openSlip(model, caseID: draft.caseID) }
+        .onDisappear {
+            model.cancel()
+            LandFormLink.shared.closeSlip(model)
+        }
+        // Ảnh mới tới (thường là từ điện thoại): đóng ô mã QR để thấy ảnh.
+        .onChange(of: model.imageSerial) { showsLink = false }
     }
 
     // MARK: Ảnh
+
+    /// Nhãn chỉ biểu tượng, khung biểu tượng cao bằng nhau: biểu tượng dán (`doc.on.clipboard`) cao hơn các biểu tượng
+    /// khác, để tự nhiên thì nút dán nhô hơn cả hàng.
+    private func icon(_ title: String, _ symbol: String) -> some View {
+        Label { Text(title) } icon: { Image(systemName: symbol).frame(height: 16) }
+    }
+
+    /// Các cách lấy ảnh phiếu, chỉ biểu tượng: file trên Mac, bộ nhớ tạm, iPhone qua Continuity Camera, điện thoại qua mã QR.
+    private var sources: some View {
+        HStack(spacing: 6) {
+            Button(action: pickImage) { icon("Chọn ảnh", "photo") }
+                .help("Chọn ảnh hoặc PDF trên Mac")
+            Button { model.paste() } label: { icon("Dán ảnh", "doc.on.clipboard") }
+                .help("Dán ảnh từ bộ nhớ tạm")
+            // Một iPhone thì vào thẳng Quét tài liệu (tự cắt, nắn thẳng tờ giấy); giữ ⌥ để thấy cả Chụp ảnh.
+            ContinuityScanButton(title: "Chụp bằng iPhone", symbol: "iphone.rear.camera", prominent: false,
+                                 onReceive: { model.take($0) }, onOpen: {}, iconOnly: true)
+                .help("Chụp bằng iPhone (Continuity Camera). Giữ ⌥ khi bấm để chọn Chụp ảnh.")
+            Button { showsLink.toggle() } label: { icon("Chụp bằng điện thoại qua mã QR", "qrcode") }
+                .help("Chụp bằng điện thoại qua mã QR (cùng Wi-Fi)")
+                .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared, purpose: .slip) }
+        }
+        .labelStyle(.iconOnly)
+        .disabled(model.isReading)
+    }
 
     private var imagePane: some View {
         ZStack {
@@ -174,14 +200,10 @@ struct LandFormSlipSheet: View {
                 .onTapGesture { zoomed.toggle() }
                 .help(zoomed ? "Bấm để thu nhỏ" : "Bấm vào ảnh để phóng to")
             } else {
-                VStack(spacing: 10) {
+                VStack(spacing: 12) {
                     Image(systemName: "doc.text.viewfinder").font(.system(size: 34)).foregroundStyle(.secondary)
                     Text("Thả ảnh phiếu kê thửa vào đây").foregroundStyle(.secondary)
-                    HStack(spacing: 8) {
-                        Button("Chọn ảnh…", action: pickImage)
-                        Button("Dán ảnh") { model.paste() }
-                            .help("Dán ảnh đang có trong bộ nhớ tạm")
-                    }
+                    sources.controlSize(.large)
                 }
                 .padding(20)
             }
@@ -190,7 +212,7 @@ struct LandFormSlipSheet: View {
             }
         }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted, perform: drop)
-        .onPasteCommand(of: [.image, .fileURL]) { _ in model.paste() }
+        .onPasteCommand(of: [.image, .pdf, .fileURL]) { _ in model.paste() }
     }
 
     // MARK: Kết quả

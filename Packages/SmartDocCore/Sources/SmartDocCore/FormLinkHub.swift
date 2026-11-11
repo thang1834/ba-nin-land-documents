@@ -1,17 +1,21 @@
 import CoreGraphics
 import Foundation
 
-/// Ba thứ điện thoại gửi cho một Đơn đăng ký: hai mặt căn cước và chữ ký. `rawValue` là khóa trong URL và JSON.
+/// Những thứ điện thoại gửi cho một Đơn đăng ký: hai mặt căn cước, chữ ký, và ảnh phiếu kê thửa. Ảnh phiếu không lưu vào
+/// hồ sơ: nó vào thẳng sheet "Đọc phiếu bằng AI" đang mở trên Mac, chờ người dùng bấm Đọc. `rawValue` là khóa trong URL và
+/// JSON.
 public enum FormLinkItem: String, Codable, CaseIterable, Sendable {
     case front = "truoc"
     case back = "sau"
     case signature = "chu_ky"
+    case slip = "phieu"
 
     public var title: String {
         switch self {
         case .front: "Mặt trước"
         case .back: "Mặt sau"
         case .signature: "Chữ ký"
+        case .slip: "Phiếu kê thửa"
         }
     }
 }
@@ -40,13 +44,29 @@ public struct FormLinkState: Codable, Equatable, Sendable {
     public var name: String
     /// Số CCCD đã đọc được.
     public var number: String
+    /// Mac đang mở "Đọc phiếu bằng AI" cho đơn này: trang hiện mục chụp phiếu kê thửa. Ảnh phiếu gửi khi sheet đã đóng
+    /// thì không có chỗ nhận.
+    public var slip: Bool
 
-    public init(form: String, revision: Int = 0, items: [String: Entry] = [:], name: String = "", number: String = "") {
+    public init(form: String, revision: Int = 0, items: [String: Entry] = [:], name: String = "", number: String = "",
+                slip: Bool = false) {
         self.form = form
         self.revision = revision
         self.items = items
         self.name = name
         self.number = number
+        self.slip = slip
+    }
+
+    /// Bản trạng thái chưa có khóa `slip` (Mac cũ hơn) đọc ra là không mở sheet.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        form = try values.decode(String.self, forKey: .form)
+        revision = try values.decode(Int.self, forKey: .revision)
+        items = try values.decode([String: Entry].self, forKey: .items)
+        name = try values.decode(String.self, forKey: .name)
+        number = try values.decode(String.self, forKey: .number)
+        slip = try values.decodeIfPresent(Bool.self, forKey: .slip) ?? false
     }
 }
 
@@ -97,7 +117,7 @@ enum FormLinkRouter {
         if request.path == "/state" { return .state }
 
         guard let item = FormLinkItem(rawValue: request.query["item"] ?? "") else {
-            return .badRequest("Loại ảnh phải là truoc, sau hoặc chu_ky.")
+            return .badRequest("Loại ảnh phải là truoc, sau, chu_ky hoặc phieu.")
         }
         // Mã đơn rỗng không bao giờ khớp, kể cả khi Mac chưa mở đơn nào.
         guard let form = request.query["form"], !form.isEmpty else {
@@ -110,7 +130,8 @@ enum FormLinkRouter {
     }
 }
 
-/// Máy chủ của cửa sổ Đơn đăng ký: điện thoại quét mã QR, chụp hai mặt căn cước và ký tên cho đơn đang mở trên Mac.
+/// Máy chủ của cửa sổ Đơn đăng ký: điện thoại quét mã QR, chụp hai mặt căn cước, ký tên, và chụp phiếu kê thửa cho đơn đang
+/// mở trên Mac.
 /// Riêng với "Quét từ nhiều điện thoại" (`PhoneLinkHub`): cổng khác, token khác, không dùng chung trạng thái.
 @MainActor
 public final class FormLinkHub: ObservableObject {
