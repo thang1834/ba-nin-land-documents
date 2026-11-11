@@ -40,7 +40,8 @@ interface ChiTiet {
 }
 interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
 
-const NHAN_CHUYEN = 'Chuyển vào thư mục quét và OCR'
+const khongOcr = computed(() => !!trangThai.khoiDong?.khong_ocr)      // bản không chạy OCR: chỉ chuyển, không chạy Bước 4
+const NHAN_CHUYEN = computed(() => (khongOcr.value ? 'Chuyển vào thư mục quét' : 'Chuyển vào thư mục quét và OCR'))
 const DAU: Record<string, { bt: string; mau: string; chu: string }> = {
   co_ma: { bt: 'check_circle', mau: 'text-green-600', chu: 'Đã có mã' },
   cho_xac_nhan: { bt: 'help', mau: 'text-orange-500', chu: 'Chờ xác nhận mã' },
@@ -208,7 +209,7 @@ const cauChuyen = computed(() => {
   if (lyDoKhoa.value) return lyDoKhoa.value + (t.dang_chup && t.cho ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
   const duoc = caChuaKiem.value ? t.cho : t.cho - t.can_kiem
   const cau = duoc < t.cho ? `Chuyển ${duoc} hồ sơ; ${t.cho - duoc} hồ sơ cần kiểm mã để lại.`
-    : `Chuyển ${duoc} hồ sơ vào thư mục quét của thôn rồi chạy Bước 4 cho từng thôn.`
+    : `Chuyển ${duoc} hồ sơ vào thư mục quét của thôn` + (khongOcr.value ? '.' : ' rồi chạy Bước 4 cho từng thôn.')
   return cau + (t.dang_chup ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
 })
 const chuyen = useHanhDong(async () => {

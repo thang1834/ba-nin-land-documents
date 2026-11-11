@@ -268,3 +268,16 @@ def test_router_tu_phat_hien_va_khoi_tao(dia_ban_tam, web_gia, runner_tam, monke
     app = U.tao_ung_dung(root=dia_ban_tam.DATA_ROOT, root_mau=dia_ban_tam.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
     assert goi == [app.state.dv]
     assert TestClient(app, base_url=GOC).get('/api/thu-khoi-tao/x').json() == {'ok': 1}
+
+
+def test_ban_khong_ocr_khong_trang_doi_ten(dia_ban_tam, web_gia, runner_tam, monkeypatch):
+    """Bản không chạy OCR (dong_goi --khong-ocr): đủ trang trừ Đổi tên theo mã GCN (router không gắn), khoi-dong báo cờ khong_ocr."""
+    import config
+    from api.ung_dung import tao_ung_dung
+    monkeypatch.setattr(config, 'KHONG_OCR', True)
+    app = tao_ung_dung(root=config.DATA_ROOT, root_mau=config.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
+    c = TestClient(app, base_url=GOC)
+    kd = c.get('/api/he-thong/khoi-dong').json()
+    ma = [t['ma'] for t in kd['trang']]
+    assert kd['khong_ocr'] is True and 'doi_ten_gcn' not in ma and {'luong_excel', 'luong_ocr', 'ra_soat_ocr', 'tiep_nhan'} <= set(ma)
+    assert c.get('/api/doi-ten-gcn/trang-thai').json()['ma'] == 'khong_co'

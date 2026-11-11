@@ -19,6 +19,8 @@ export interface KhoiDong {
   ban_phat_hanh: boolean
   chi_ra_soat: boolean
   chi_doi_ten: boolean
+  /** Bản không chạy OCR (dong_goi --khong-ocr): không trang Đổi tên theo mã GCN, không Bước 4. */
+  khong_ocr: boolean
   che_do_kho: 'local' | 'drive'
   trang: Trang[]
   thu_muc_data: string

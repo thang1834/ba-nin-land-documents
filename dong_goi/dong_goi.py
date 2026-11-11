@@ -14,6 +14,9 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
      OAuth client và xuat_ban_do_ngam.bat, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
      config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn, không kèm mo_cong_tiep_nhan.ps1); thư mục gốc BaNin_DoiTen/.
+     Bản --khong-ocr (11/11/2026): file như bản đầy đủ (kèm OAuth client), PHIEN_BAN.txt thêm dòng DAU_KHONG_OCR → config.KHONG_OCR:
+     không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận không chạy Bước 4; thư mục gốc
+     BaNin_KhongOCR/.
   2. (Bỏ từ 11/2026: biến trang Streamlit thành hàm — giao diện là máy chủ FastAPI, gói api/ dưới ui/ biên dịch như core/.)
   3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
      mã C sai) biên dịch dưới tên _m_<tên>.
@@ -24,13 +27,16 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch;
      Python của gói chạy THẬT máy chủ giao diện (cổng phụ, dữ liệu rỗng): sức khỏe, trang HTML, danh sách trang đúng bản, không có
      tuyến Quản trị kho.
-     (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN).
+     (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN; bản --khong-ocr: thêm kiểm thanh bước luồng OCR của gói
+     chỉ còn Bước 5).
 
 Dùng:
   python -X utf8 dong_goi/dong_goi.py                    # cây git phải sạch: gói ứng đúng một commit
   python -X utf8 dong_goi/dong_goi.py --chua-commit      # thử khi còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)
   python -X utf8 dong_goi/dong_goi.py --chi-ra-soat      # bản chỉ trang Rà soát OCR, đọc data/ trên máy → BaNin_RaSoat_<ngày>_<commit>.zip
   python -X utf8 dong_goi/dong_goi.py --chi-doi-ten      # bản chỉ trang Đổi tên theo mã GCN → BaNin_DoiTen_<ngày>_<commit>.zip
+  python -X utf8 dong_goi/dong_goi.py --khong-ocr        # bản đầy đủ trừ trang Đổi tên theo mã GCN và Bước 4 (vẫn có Bước 5)
+                                                         # → BaNin_KhongOCR_<ngày>_<commit>.zip
   --google-client PATH   OAuth client Desktop đi kèm gói (mặc định .secrets/google_client.json; bản --chi-ra-soat không kèm)
   --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó
                          dựng lại mỗi lần)
@@ -98,6 +104,11 @@ BO_QUA_RA_SOAT = {'xuat_ban_do_ngam.bat'}
 TEN_GOC_DOI_TEN = 'BaNin_DoiTen'
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
 BO_QUA_DOI_TEN = {'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}
+# Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
+# định có bước 5"): file và mã như bản đầy đủ (kèm OAuth client, mặc định kho Drive), dòng DAU_KHONG_OCR (cùng chữ với config.DAU_KHONG_OCR)
+# → app không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ mà không chạy Bước 4
+TEN_GOC_KHONG_OCR = 'BaNin_KhongOCR'
+DAU_KHONG_OCR = 'Bản: không chạy OCR'
 CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502 / 8510)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
@@ -148,7 +159,8 @@ def kiem_dist(web):
 
 
 def huong_dan_goi(ten_goc):
-    """File hướng dẫn sử dụng gửi kèm bản có thư mục gốc ten_goc (BaNin / BaNin_RaSoat / BaNin_DoiTen) — vào gốc gói thành TEN_HUONG_DAN."""
+    """File hướng dẫn sử dụng gửi kèm bản có thư mục gốc ten_goc (BaNin / BaNin_RaSoat / BaNin_DoiTen / BaNin_KhongOCR) — vào gốc gói thành
+    TEN_HUONG_DAN."""
     return HUONG_DAN / f'{ten_goc}.md'
 
 
@@ -310,17 +322,19 @@ def _lay(cong, duong, accept='application/json'):
         return e.code, e.read()
 
 
-def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False):
+def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False):
     """Danh sách mã trang máy chủ của gói trả ở /api/he-thong/khoi-dong đúng bản không → câu lỗi ('' = đúng)."""
     mong = ['doi_ten_gcn'] if chi_doi_ten else ['ra_soat_ocr'] if chi_ra_soat else None
     if mong is not None:
         return '' if trang == mong else f'bản một trang phải chỉ có {mong}, máy chủ trả {trang}'
     if 'quan_tri_kho' in trang or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
         return f'bản đầy đủ phải đủ trang người dùng và không có Quản trị kho, máy chủ trả {trang}'
+    if khong_ocr and ('doi_ten_gcn' in trang or 'luong_ocr' not in trang):
+        return f'bản không chạy OCR phải không có trang Đổi tên theo mã GCN và vẫn có trang Chạy bước OCR (Bước 5), máy chủ trả {trang}'
     return ''
 
 
-def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, cong=CONG_THU, cho=120):
+def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False, cong=CONG_THU, cho=120):
     """Python CỦA GÓI chạy thật scripts/may_chu_giao_dien.py (cổng phụ, cây dữ liệu rỗng, chế độ máy): --help và bộ test (chạy bằng
     Python máy dựng) không bắt được gói thiếu uvicorn / python-multipart hay bản dựng web. Kiểm: sức khỏe có dấu gtdd-giao-dien, GET /
     ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho (router quản trị không vào gói). → câu tóm tắt."""
@@ -349,7 +363,7 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, co
             raise LoiDongGoi(f'GET / của máy chủ gói không ra trang giao diện (mã {ma})')
         kd = json.loads(_lay(cong, '/api/he-thong/khoi-dong')[1])
         trang = [t['ma'] for t in kd['trang']]
-        sai = kiem_trang(trang, chi_ra_soat, chi_doi_ten) or ('' if kd.get('ban_phat_hanh') else 'máy chủ gói không nhận PHIEN_BAN.txt')
+        sai = kiem_trang(trang, chi_ra_soat, chi_doi_ten, khong_ocr) or ('' if kd.get('ban_phat_hanh') else 'máy chủ gói không nhận PHIEN_BAN.txt')
         if sai:
             raise LoiDongGoi(f'Máy chủ giao diện của gói: {sai}')
         ma_qt = _lay(cong, '/api/quan-tri-kho/trang-thai')[0]
@@ -376,10 +390,12 @@ def main():
                                                               'kèm OAuth client) → dist/BaNin_RaSoat_<ngày>_<commit>.zip')
     p.add_argument('--chi-doi-ten', action='store_true', help='bản chỉ có trang Đổi tên theo mã GCN (làm trên thư mục của máy, không kho '
                                                               'Drive, không kèm OAuth client) → dist/BaNin_DoiTen_<ngày>_<commit>.zip')
+    p.add_argument('--khong-ocr', action='store_true', help='bản đầy đủ trừ trang Đổi tên theo mã GCN và Bước 4 OCR hồ sơ quét (trang Chạy '
+                                                            'bước OCR chỉ còn Bước 5) → dist/BaNin_KhongOCR_<ngày>_<commit>.zip')
     a = p.parse_args()
     t0 = datetime.now()
-    if a.chi_ra_soat and a.chi_doi_ten:
-        raise LoiDongGoi('Chọn một trong hai: --chi-ra-soat hoặc --chi-doi-ten')
+    if a.chi_ra_soat + a.chi_doi_ten + a.khong_ocr > 1:
+        raise LoiDongGoi('Chọn một trong ba: --chi-ra-soat, --chi-doi-ten hoặc --khong-ocr')
     mot_trang = a.chi_ra_soat or a.chi_doi_ten          # bản một trang: không đăng nhập Google, dấu riêng trong PHIEN_BAN.txt
 
     print('[1] Kiểm máy dựng')
@@ -403,7 +419,7 @@ def main():
     print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, {"MSVC" if WINDOWS else platform.machine()}, commit {commit}'
           + (' (+ sửa chưa commit)' if chua_commit else ''))
 
-    ten_goc = TEN_GOC_RA_SOAT if a.chi_ra_soat else TEN_GOC_DOI_TEN if a.chi_doi_ten else TEN_GOC
+    ten_goc = TEN_GOC_RA_SOAT if a.chi_ra_soat else TEN_GOC_DOI_TEN if a.chi_doi_ten else TEN_GOC_KHONG_OCR if a.khong_ocr else TEN_GOC
     goi, thu, log_dir = thu_muc / ten_goc, thu_muc / 'thu_test', thu_muc / 'log'
     for d in (goi, thu, log_dir):
         _xoa(d)
@@ -541,7 +557,18 @@ def main():
             raise LoiDongGoi(f'Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Bản chỉ Đổi tên theo mã GCN: config.CHI_DOI_TEN bật, chế độ local kể cả khi máy đặt KHO_BACKEND=drive')
 
-    print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten))
+    if a.khong_ocr:         # cùng cách: test chạy trên bản đầy đủ (mọi trang, cả Bước 4) rồi mới ghi dòng dấu và kiểm riêng
+        for d in (goi, thu):
+            with open(d / 'PHIEN_BAN.txt', 'a', encoding='utf-8') as f:
+                f.write(f'{DAU_KHONG_OCR} (không có trang Đổi tên theo mã GCN và Bước 4; Bước 5 vẫn có)\n')
+        kiem = ('import sys; sys.path[:0] = ["scripts", "ui"]; import config; from core import commands; '
+                'print(config.KHONG_OCR, config.CHI_RA_SOAT, config.CHI_DOI_TEN, *commands.buoc_cua("ocr"))')
+        r = subprocess.run([py, '-X', 'utf8', '-c', kiem], cwd=thu, env=env, capture_output=True, text=True)
+        if r.stdout.split() != ['True', 'False', 'False', '5']:
+            raise LoiDongGoi(f'Bản không chạy OCR không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ Bản không chạy OCR: config.KHONG_OCR bật, thanh bước luồng OCR chỉ còn Bước 5')
+
+    print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten, a.khong_ocr))
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)

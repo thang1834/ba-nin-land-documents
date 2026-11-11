@@ -58,6 +58,8 @@ const donVi = computed(() => nc.value?.don_vi)
 const dungTrang = computed(() => !!(props.luong === 'ocr' ? donVi.value?.loi : loiMa.value))
 const buocDs = computed<BuocNC[]>(() => (props.luong === 'excel' ? ttPhien.value?.buoc ?? nc.value?.buoc ?? [] : nc.value?.buoc ?? []))
 const buocHien = computed(() => buocDs.value.find(b => b.so === st.buoc) ?? buocDs.value[0])
+// Bước đang chọn không có trên thanh bước (bản không chạy OCR: trang OCR chỉ còn Bước 5) → về bước đầu của thanh
+watch(buocDs, ds => { if (ds.length && !ds.some(b => b.so === st.buoc)) st.buoc = ds[0].so }, { immediate: true })
 const phienLuaChon = computed(() => [MOI, ...(nc.value?.phien ?? []).map(p => p.ma)])
 const loiKho = computed(() => [nc.value?.loi_kho, ttPhien.value?.loi_kho, kiem.value?.loi_kho].find(Boolean) ?? '')
 

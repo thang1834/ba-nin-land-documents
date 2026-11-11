@@ -438,7 +438,8 @@ class Chuyen(BaseModel):
 @router.post('/chuyen')
 def chuyen(than: Chuyen, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Chuyển vào thư mục quét và OCR (B6): đang chạy việc → 423; chỉ hồ sơ chờ chuyển của ngày; hồ sơ cần kiểm chỉ khi ca_chua_kiem.
-    Chuyển từng hồ sơ (qua máy chủ tiếp nhận hoặc ghi thẳng khi nó tắt hẳn), rồi xếp hàng Bước 4 cho MỌI thôn đã chuyển trong ngày (Q6)."""
+    Chuyển từng hồ sơ (qua máy chủ tiếp nhận hoặc ghi thẳng khi nó tắt hẳn), rồi xếp hàng Bước 4 cho MỌI thôn đã chuyển trong ngày (Q6).
+    Bản không chạy OCR (config.KHONG_OCR): chỉ chuyển, không xếp hàng Bước 4."""
     dv.viec.can_ranh()
     ngay = kiem_ngay(than.ngay)
     with dv.khoa.giu(f'tiep_nhan:chuyen:{dv.root}', cau='Đang chuyển hồ sơ ở tab khác — chờ xong.'):
@@ -456,7 +457,7 @@ def chuyen(than: Chuyen, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             ket_qua = r['loi'] or {'da_chuyen': '✓ Đã chuyển', 'trung': '✗ Trùng — không chuyển', 'loi_chuyen': '✗ Lỗi'}.get(r['trang_thai'], r['trang_thai'])
             kq.append({'ma': h.get('ma', ''), 'thon': h.get('thon', ''), 'ket_qua': ket_qua, 'ghi_chu': r['ly_do']})
         thon = TN.thon_can_ocr(TN.ho_so_ngay(ngay))
-    hd = xep_hang_ocr(dv, nc.dia_ban, thon) if thon else None
+    hd = xep_hang_ocr(dv, nc.dia_ban, thon) if thon and not config.KHONG_OCR else None
     return {'ket_qua': kq, 'so_da_chuyen': sum(1 for k in kq if k['ket_qua'].startswith('✓')), 'hang_doi': hd}
 
 

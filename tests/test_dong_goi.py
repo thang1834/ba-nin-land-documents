@@ -399,18 +399,18 @@ def test_goi_windows_cai_onnxruntime_directml():
 
 
 def test_huong_dan_goi_moi_ban_mot_file():
-    """Mỗi bản (BaNin / BaNin_RaSoat / BaNin_DoiTen) gửi kèm HUONG_DAN_SU_DUNG.md riêng (11/11/2026, người dùng: "thêm 1 bản hướng dẫn sử
+    """Mỗi bản (BaNin / BaNin_RaSoat / BaNin_DoiTen / BaNin_KhongOCR) gửi kèm HUONG_DAN_SU_DUNG.md riêng (11/11/2026, người dùng: "thêm 1 bản hướng dẫn sử
     dụng khi đóng gói, viết bằng file md"): file nguồn có trong git, chỉ đúng file .bat của bản đó, không lệnh dòng lệnh hay đường dẫn mã
     nguồn (người nhận không có mã nguồn), và dặn giữ thư mục data khi cài bản mới."""
     da_git = subprocess.run(['git', 'ls-files', 'dong_goi/huong_dan'], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    for ten in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN):
+    for ten in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN, dg.TEN_GOC_KHONG_OCR):
         p = dg.huong_dan_goi(ten)
         assert p.parent == dg.HUONG_DAN and p.relative_to(ROOT).as_posix() in da_git
         s = p.read_text(encoding='utf-8')
         assert f'C:\\{ten}\\chay_giao_dien.bat' in s and f'{ten}_<ngày>_<mã>.zip' in s and 'PHIEN_BAN.txt' in s
         assert 'thư mục `data`' in s
         assert not any(k in s for k in ('python ', 'python\\', '-X utf8', 'scripts/', 'scripts\\', 'ui/', '.py')), ten
-    assert sorted(p.name for p in dg.HUONG_DAN.iterdir()) == ['BaNin.md', 'BaNin_DoiTen.md', 'BaNin_RaSoat.md']
+    assert sorted(p.name for p in dg.HUONG_DAN.iterdir()) == ['BaNin.md', 'BaNin_DoiTen.md', 'BaNin_KhongOCR.md', 'BaNin_RaSoat.md']
 
 
 def test_huong_dan_goi_khop_giao_dien():
@@ -442,3 +442,34 @@ def test_ban_chi_doi_ten_chi_chay_test_trang_do():
     Đổi tên + RapidOCR thay cho cả bộ 35–40 phút; các file đó phải có thật (đổi tên file test thì sửa TEST_CHI_DOI_TEN)."""
     assert dg.TEST_CHI_DOI_TEN and all((ROOT / f.split('::')[0]).is_file() for f in dg.TEST_CHI_DOI_TEN)
     assert {'tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)
+
+
+def test_ban_khong_ocr(monkeypatch):
+    """Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
+    định có bước 5"): dòng dấu dong_goi ghi là chữ config tìm, không lẫn dấu hai bản một trang; file vào gói như bản đầy đủ, thư mục gốc
+    riêng; bật cờ thì không có trang Đổi tên theo mã GCN, luồng OCR chỉ còn Bước 5, chế độ kho vẫn mặc định Drive như bản đầy đủ."""
+    import config
+    import kho
+    from api import trang
+    from core import commands
+    dau = (config.DAU_KHONG_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
+    assert dg.DAU_KHONG_OCR == config.DAU_KHONG_OCR and not any(a in b for a in dau for b in dau if a is not b)
+    assert dg.TEN_GOC_KHONG_OCR not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN)
+    du = ['luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan', 'luong_ocr']
+    assert dg.kiem_trang(du, khong_ocr=True) == '' and dg.kiem_trang(du + ['doi_ten_gcn']) == ''
+    assert 'Đổi tên theo mã GCN' in dg.kiem_trang(du + ['doi_ten_gcn'], khong_ocr=True)
+    assert 'Bước 5' in dg.kiem_trang(du[:-1], khong_ocr=True)
+    assert commands.buoc_cua('ocr') == (4, 5) and commands.buoc_ke(4, 'ocr') == 5 and 'doi_ten_gcn' in trang.ma_trong_ban()
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(config, 'KHONG_OCR', True)
+    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', ROOT / 'khong_co' / 'cau_hinh.json')
+    assert kho.che_do() == 'drive'
+    co = trang.ma_trong_ban()
+    assert 'doi_ten_gcn' not in co and 'quan_tri_kho' not in co and {'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
+    assert not trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('luong_ocr')
+    assert commands.buoc_cua('ocr') == (5,) and commands.buoc_ke(4, 'ocr') is None and commands.buoc_cua('excel') == (0, 1, 2, 3)
+    hd = dg.huong_dan_goi(dg.TEN_GOC_KHONG_OCR).read_text(encoding='utf-8')
+    assert commands.STAGES[5][1] in hd and '**Đổi tên theo mã GCN** —' not in hd and 'Bước 4 OCR hồ sơ →' not in hd
+    assert "'Chuyển vào thư mục quét'" in (ROOT / 'ui' / 'web' / 'src' / 'pages' / 'tiep_nhan.vue').read_text(encoding='utf-8')
+    assert '**Chuyển vào thư mục quét**' in hd and 'không cần cài hay cấu hình gì' in hd
