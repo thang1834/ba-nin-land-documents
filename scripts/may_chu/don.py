@@ -149,6 +149,30 @@ class KhoDon:
             _ghi_json(tm / 'phien.json', p)
         return p
 
+    def nap_san(self, id_, anh, cccd=None):
+        """Phiên vừa tạo cho việc SỬA một đơn đã lưu (trang Nhập đơn, 11/11/2026): chép sẵn ảnh đã chuẩn hóa của đơn đó ({loại: bytes} —
+        thẻ đã cắt, chữ ký nền trong suốt; không xử lý lại) và kết quả đọc thẻ → phien.json mới. Loại lạ / ảnh không mở được bỏ qua."""
+        from PIL import Image
+        tm = self._thu_muc(id_)
+        with _DOC_THE, _KHOA:
+            p = self.doc(id_)
+            for loai, b in (anh or {}).items():
+                if loai not in TEP or not b:
+                    continue
+                try:
+                    rong, cao = Image.open(io.BytesIO(b)).size
+                except (OSError, ValueError):
+                    continue
+                tam = tm / f'.{TEP[loai]}.{os.getpid()}.tam'
+                tam.write_bytes(b)
+                os.replace(tam, tm / TEP[loai])
+                p['anh'][loai] = {'tep': TEP[loai], 'rong': rong, 'cao': cao, 'luc': _gio(), 'cat': loai != 'chu_ky'}
+            if cccd:
+                p['cccd'] = dict(cccd)
+            p['rev'] = int(p.get('rev', 0)) + 1
+            _ghi_json(tm / 'phien.json', p)
+        return p
+
     def xoa_anh(self, id_, loai):
         f = self.duong_dan(id_, loai)
         with _DOC_THE, _KHOA:

@@ -5,7 +5,10 @@ trang, mã, sự kiện) + "GCN 1.jpg", "GT 1.jpg"… đã chuẩn hóa (tên th
 ho_so.json ghi qua file tạm + os.replace (người đọc luôn thấy bản cũ hoặc bản mới); một tiến trình máy chủ ghi, máy chủ giao diện ghi
 qua API cục bộ (khi máy chủ tắt thì gọi thẳng module này). Mỗi lần ghi tăng rev; hàm nhận rev thì từ chối rev cũ (RevCu).
 
-Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) | trung | loi_chuyen; huy (người chụp bỏ hồ sơ)."""
+Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) | trung | loi_chuyen; huy (người chụp bỏ hồ sơ / máy tính xóa).
+11/11/2026 — trang Tiếp nhận sửa hồ sơ: mo_lai (chờ chuyển → đang chụp, cờ 'mo_lai' + sổ _mo_lai.json để điện thoại NÀO đã ghép nối cũng
+mở được và chụp lại), doi_thon, xóa / thay / thêm trang từ máy tính khi hồ sơ đã Hoàn tất (giao_dien=True), thu_hoi (da_chuyen → cho_chuyen
+sau khi trang Tiếp nhận đã dời thư mục trong ho_so_quet và gỡ kết quả OCR)."""
 
 import hashlib
 import json
@@ -23,8 +26,11 @@ TEP_HO_SO = 'ho_so.json'
 THU_MUC_THU_NHO = '_thu_nho'
 THU_MUC_XOA = '_xoa'
 THU_MUC_CHUYEN = '_chuyen'                 # nơi dựng gói bàn giao (chuyen.py), cùng ổ với ho_so_quet → rename nguyên tử
+THU_MUC_THU_HOI = '_thu_hoi'               # thư mục hồ sơ đã chuyển bị thu hồi khỏi ho_so_quet: <giờ>_<id>/<Mã>/ (không xóa)
+TEP_MO_LAI = '_mo_lai.json'                # {"ids": [...]}: hồ sơ máy tính mở lại để chụp — điện thoại liệt kê không phải quét mọi ngày
 DANG_CHUP, CHO_CHUYEN, DA_CHUYEN, TRUNG, LOI_CHUYEN, HUY = 'dang_chup', 'cho_chuyen', 'da_chuyen', 'trung', 'loi_chuyen', 'huy'
 TRANG_THAI = (DANG_CHUP, CHO_CHUYEN, DA_CHUYEN, TRUNG, LOI_CHUYEN, HUY)
+CHO = (CHO_CHUYEN, TRUNG, LOI_CHUYEN)      # đã Hoàn tất, chưa vào thư mục quét
 TEN_TRANG_THAI = {DANG_CHUP: 'Đang chụp', CHO_CHUYEN: 'Chờ chuyển', DA_CHUYEN: 'Đã chuyển', TRUNG: 'Trùng mã',
                   LOI_CHUYEN: 'Lỗi chuyển', HUY: 'Đã hủy'}
 LOAI = ('GCN', 'GT')
@@ -157,10 +163,40 @@ class KhoTam:
         """Dấu vết trang GCN 1 (sha256) — đổi khi chụp mới / chụp lại / xóa trang đầu; None khi chưa có."""
         return next((t['sha256'] for t in ho_so.get('trang', []) if t['loai'] == 'GCN' and t['stt'] == 1), None)
 
-    def _cap_nhat_bia(self, ho_so, bia_cu):
-        """Trang GCN 1 đổi → bia_rev + 1: kết quả OCR của bìa cũ (ghi_goi_y với bia_rev cũ) bị bỏ, không đè mã của bìa mới."""
+    def _cap_nhat_bia(self, ho_so, bia_cu, giao_dien=False):
+        """Trang GCN 1 đổi → bia_rev + 1: kết quả OCR của bìa cũ (ghi_goi_y với bia_rev cũ) bị bỏ, không đè mã của bìa mới. giao_dien
+        (máy tính thay / xóa trang bìa): mã đang là mã máy đọc từ bìa CŨ → cần kiểm lại (lý do 'bia_doi') — máy chủ tiếp nhận đang chạy sẽ
+        đọc lại và ghi đè, đang tắt thì người kiểm đối chiếu ảnh bìa mới."""
         if self._bia(ho_so) != bia_cu:
             ho_so['bia_rev'] = int(ho_so.get('bia_rev', 0)) + 1
+            if giao_dien and ho_so.get('ma_nguon') == 'rapidocr':
+                ho_so['can_kiem'], ho_so['ly_do_kiem'] = True, 'bia_doi'
+
+    # ---------------------------------------------------------------- sổ hồ sơ mở lại (điện thoại nào cũng chụp lại được)
+    def _doc_mo_lai(self):
+        try:
+            ids = json.loads((self.goc / TEP_MO_LAI).read_text(encoding='utf-8')).get('ids')
+        except (OSError, ValueError, AttributeError):
+            return []
+        return [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+
+    def _ghi_mo_lai(self, ho_so_id, co):
+        ids = [i for i in self._doc_mo_lai() if i != ho_so_id] + ([ho_so_id] if co else [])
+        f = self.goc / TEP_MO_LAI
+        if ids or f.exists():
+            _ghi_json(f, {'ids': ids})
+
+    def ds_mo_lai(self):
+        """Hồ sơ máy tính đã mở lại để chụp và còn đang chụp (mọi ngày, mọi điện thoại), mới mở trước."""
+        out = []
+        for i in reversed(self._doc_mo_lai()):
+            try:
+                h = self.doc(i)
+            except KhongCo:
+                continue
+            if h.get('mo_lai') and h.get('trang_thai') == DANG_CHUP:
+                out.append(h)
+        return out
 
     @staticmethod
     def _kiem_rev(ho_so, rev):
@@ -186,9 +222,10 @@ class KhoTam:
                      'trang': [], 'op': {}, 'chuyen': None, 'su_kien': []}
             return self._luu(ho_so, 'tao', {'thon': ho_so['thon']}, luc)
 
-    def them_trang(self, ho_so_id, loai, jpeg, rong, cao, op, thay=None, luc=None):
+    def them_trang(self, ho_so_id, loai, jpeg, rong, cao, op, thay=None, luc=None, giao_dien=False):
         """Lưu một trang (jpeg đã chuẩn hóa) → (trang, ho_so, moi). Cùng op gửi lại → trả trang đã có, không ghi gì (moi=False).
-        thay = id trang cần thay (Chụp lại): file cũ vào _xoa/, trang mới giữ stt cũ. Hồ sơ không còn đang chụp → SaiTrangThai."""
+        thay = id trang cần thay (Chụp lại): file cũ vào _xoa/, trang mới giữ stt cũ. Hồ sơ không còn đang chụp → SaiTrangThai — trừ
+        giao_dien=True (trang Tiếp nhận thay / thêm trang bằng file từ máy tính): nhận cả hồ sơ đã Hoàn tất chưa chuyển (CHO)."""
         loai = str(loai).upper()
         if loai not in LOAI:
             raise ValueError('Loại trang phải là GCN hoặc GT')
@@ -196,7 +233,7 @@ class KhoTam:
             ho_so = self.doc(ho_so_id)
             if op in ho_so['op']:
                 return self.trang_cua(ho_so, ho_so['op'][op]), ho_so, False
-            if ho_so['trang_thai'] != DANG_CHUP:
+            if ho_so['trang_thai'] != DANG_CHUP and not (giao_dien and ho_so['trang_thai'] in CHO):
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không nhận thêm trang')
             d = self.thu_muc(ho_so_id)
             bia_cu = self._bia(ho_so)
@@ -226,8 +263,8 @@ class KhoTam:
             ho_so['trang'].append(trang)
             ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
             ho_so['op'][op] = trang['id']
-            self._cap_nhat_bia(ho_so, bia_cu)
-            self._luu(ho_so, 'trang', {'loai': loai, 'stt': stt, 'thay': thay}, luc)
+            self._cap_nhat_bia(ho_so, bia_cu, giao_dien)
+            self._luu(ho_so, 'trang', {'loai': loai, 'stt': stt, 'thay': thay, **({'boi': 'giao_dien'} if giao_dien else {})}, luc)
             return trang, ho_so, True
 
     def _dua_vao_xoa(self, d, trang):
@@ -239,21 +276,25 @@ class KhoTam:
         if tn.exists():
             tn.unlink()
 
-    def xoa_trang(self, ho_so_id, trang_id, luc=None):
-        """Bỏ một trang (ảnh vào _xoa/), đánh lại stt liên tục của loại đó (đổi tên file theo stt mới)."""
+    def xoa_trang(self, ho_so_id, trang_id, luc=None, giao_dien=False):
+        """Bỏ một trang (ảnh vào _xoa/), đánh lại stt liên tục của loại đó (đổi tên file theo stt mới). giao_dien=True (trang Tiếp nhận):
+        nhận cả hồ sơ đã Hoàn tất chưa chuyển, nhưng hồ sơ đó phải còn ít nhất một trang GCN (không thì không dựng được PDF khi chuyển)."""
         with self._khoa:
             ho_so = self.doc(ho_so_id)
-            if ho_so['trang_thai'] != DANG_CHUP:
+            da_xong = giao_dien and ho_so['trang_thai'] in CHO
+            if ho_so['trang_thai'] != DANG_CHUP and not da_xong:
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không bỏ trang được')
             trang = self.trang_cua(ho_so, trang_id)
+            if da_xong and trang['loai'] == 'GCN' and sum(1 for t in ho_so['trang'] if t['loai'] == 'GCN') <= 1:
+                raise SaiTrangThai('Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN — thay trang này bằng file, hoặc Mở lại để chụp')
             d = self.thu_muc(ho_so_id)
             bia_cu = self._bia(ho_so)
             self._dua_vao_xoa(d, trang)
             ho_so['trang'] = [t for t in ho_so['trang'] if t['id'] != trang_id]
             ho_so['op'] = {k: v for k, v in ho_so['op'].items() if v != trang_id}
             self._danh_lai_stt(d, ho_so, trang['loai'])
-            self._cap_nhat_bia(ho_so, bia_cu)
-            return self._luu(ho_so, 'xoa_trang', {'loai': trang['loai'], 'stt': trang['stt']}, luc)
+            self._cap_nhat_bia(ho_so, bia_cu, giao_dien)
+            return self._luu(ho_so, 'xoa_trang', {'loai': trang['loai'], 'stt': trang['stt'], **({'boi': 'giao_dien'} if giao_dien else {})}, luc)
 
     def _danh_lai_stt(self, d, ho_so, loai):
         cac = sorted((t for t in ho_so['trang'] if t['loai'] == loai), key=lambda t: t['stt'])
@@ -343,15 +384,56 @@ class KhoTam:
             if not ho_so['ma']:
                 ho_so['ma'], ho_so['can_kiem'], ho_so['ma_nguon'] = self._ma_chua_ro(ho_so), True, 'cho_san'
             ho_so['trang_thai'] = CHO_CHUYEN
+            if ho_so.pop('mo_lai', None):
+                self._ghi_mo_lai(ho_so_id, False)
             return self._luu(ho_so, 'hoan_tat', {'ma': ho_so['ma'], 'can_kiem': ho_so['can_kiem']}, luc)
 
-    def huy(self, ho_so_id, luc=None):
+    def mo_lai(self, ho_so_id, rev=None, luc=None):
+        """Trang Tiếp nhận mở lại hồ sơ đã Hoàn tất (chờ chuyển / trùng / lỗi chuyển) để chụp lại trên điện thoại → dang_chup + cờ
+        'mo_lai' (điện thoại nào đã ghép nối cũng mở được — ung_dung.ho_so_cua). Đã chuyển / hủy → SaiTrangThai (Thu hồi trước)."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            self._kiem_rev(ho_so, rev)
+            if ho_so['trang_thai'] not in (DANG_CHUP, *CHO):
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — không mở lại để chụp được')
+            ho_so['trang_thai'], ho_so['mo_lai'] = DANG_CHUP, True
+            self._ghi_mo_lai(ho_so_id, True)
+            return self._luu(ho_so, 'mo_lai', None, luc)
+
+    def doi_thon(self, ho_so_id, thon, rev=None, luc=None):
+        """Trang Tiếp nhận sửa thôn của hồ sơ chưa chuyển (thon đã kiểm có trong danh sách thôn bởi bên gọi); hồ sơ trùng / lỗi chuyển
+        quay về chờ chuyển (thôn khác thì lý do trùng có thể hết)."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            self._kiem_rev(ho_so, rev)
+            if ho_so['trang_thai'] in (DA_CHUYEN, HUY):
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — không đổi thôn được ở đây')
+            cu, ho_so['thon'] = ho_so.get('thon'), config.ten_don_vi(thon)
+            if ho_so['trang_thai'] in (TRUNG, LOI_CHUYEN):
+                ho_so['trang_thai'] = CHO_CHUYEN
+            return self._luu(ho_so, 'doi_thon', {'tu': cu, 'den': ho_so['thon']}, luc)
+
+    def thu_hoi(self, ho_so_id, chi_tiet=None, luc=None):
+        """Hồ sơ đã chuyển → chờ chuyển, sau khi bên gọi (trang Tiếp nhận) đã dời thư mục của nó khỏi ho_so_quet và gỡ kết quả OCR.
+        'chuyen' giữ lại nơi đã chuyển cũ + chi_tiet ({'thu_muc', 'phien': […]}) dưới khóa 'thu_hoi'."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            if ho_so['trang_thai'] != DA_CHUYEN:
+                raise SaiTrangThai(f'Hồ sơ đang {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, chỉ thu hồi hồ sơ Đã chuyển')
+            ho_so['trang_thai'] = CHO_CHUYEN
+            ho_so['chuyen'] = {'ly_do': '', 'thu_hoi': {'luc': _gio(luc), 'dich_cu': (ho_so.get('chuyen') or {}).get('dich', ''), **(chi_tiet or {})}}
+            return self._luu(ho_so, 'thu_hoi', chi_tiet, luc)
+
+    def huy(self, ho_so_id, luc=None, boi=None):
+        """Bỏ hồ sơ (người chụp, hoặc boi='giao_dien': nút Xóa hồ sơ của trang Tiếp nhận) — chỉ đổi trạng thái, ảnh còn nguyên trong thư mục."""
         with self._khoa:
             ho_so = self.doc(ho_so_id)
             if ho_so['trang_thai'] == DA_CHUYEN:
                 raise SaiTrangThai('Hồ sơ đã chuyển vào thư mục quét, không hủy được ở đây')
             ho_so['trang_thai'] = HUY
-            return self._luu(ho_so, 'huy', None, luc)
+            if ho_so.pop('mo_lai', None):
+                self._ghi_mo_lai(ho_so_id, False)
+            return self._luu(ho_so, 'huy', {'boi': boi} if boi else None, luc)
 
     def dat_trang_thai(self, ho_so_id, trang_thai, su_kien, chi_tiet=None, chuyen=None, luc=None):
         """chuyen.py ghi kết quả bàn giao (da_chuyen / trung / loi_chuyen)."""
