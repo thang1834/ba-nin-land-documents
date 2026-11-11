@@ -21,7 +21,8 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
      bản biên dịch; mọi .py khác xóa.
   5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
   Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
-  6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch.
+  6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch
+     (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN).
 
 Dùng:
   python -X utf8 dong_goi/dong_goi.py                    # cây git phải sạch: gói ứng đúng một commit
@@ -80,6 +81,9 @@ BO_QUA_RA_SOAT = {'xuat_ban_do_ngam.bat'}
 TEN_GOC_DOI_TEN = 'BaNin_DoiTen'
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
 BO_QUA_DOI_TEN = {'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}
+# Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
+# doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
+TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/test_doi_ten_gcn_ui.py', 'tests/test_toa_do.py')
 GIO_TEST_TOI_DA = 90 * 60           # giây chờ bộ test trên cây biên dịch (bình thường 15–30 phút); quá thì dừng thay vì treo cả lần dựng
 DONG_VO_TOI_DA = 12
 
@@ -444,10 +448,11 @@ def main():
         if r.returncode or 'DmlExecutionProvider' not in r.stdout:
             raise LoiDongGoi(f'onnxruntime của gói không có DirectML (đọc mã / tọa độ ô bằng GPU):\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ onnxruntime của gói có DirectML (RapidOCR đọc bằng GPU)')
-    # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
-    r = chay_test([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
-                   '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], thu)
-    print('   ' + (r.stdout.strip().splitlines() or ['?'])[-1])
+    # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn); bản chỉ Đổi tên:
+    # chỉ test của trang đó (TEST_CHI_DOI_TEN)
+    bo_test = list(TEST_CHI_DOI_TEN) if a.chi_doi_ten else ['tests', '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py']
+    r = chay_test([sys.executable, '-X', 'utf8', '-m', 'pytest', *bo_test, '-q', '-p', 'no:cacheprovider'], thu)
+    print('   ' + ('(test trang Đổi tên + RapidOCR) ' if a.chi_doi_ten else '') + (r.stdout.strip().splitlines() or ['?'])[-1])
     if r.returncode:
         (log_dir / 'pytest.log').write_text(r.stdout + r.stderr, encoding='utf-8')
         raise LoiDongGoi(f'tests/ hỏng trên cây đã biên dịch, xem {log_dir / "pytest.log"}')
