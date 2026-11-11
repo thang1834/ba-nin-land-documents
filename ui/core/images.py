@@ -8,7 +8,6 @@ PDF và JSON nhận cả đường dẫn lẫn bytes (chế độ kho Drive: t�
 import functools
 import io
 import json
-import threading
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -135,33 +134,6 @@ def thieu_khung(json_path):
     """JSON hồ sơ còn trang chưa có khung dòng (chưa tính tọa độ ô)? JSON thiếu / hỏng → False (không có gì để tính)."""
     d = _doc_json(json_path)
     return bool(d) and any(not isinstance(pg.get('khung'), list) for doc in d.get('documents', []) for pg in doc.get('pages', []))
-
-
-_toa_do_dang = set()
-_toa_do_khoa = threading.Lock()
-
-
-def tinh_toa_do_nen(json_path, mtime):
-    """Tính tọa độ ô (toa_do.tinh_json: RapidOCR, ~2 s/trang) cho JSON hồ sơ đã OCR ở luồng nền rồi ghi lại JSON — lần mở sau trang Rà
-    soát đọc được hộp thật (mtime đổi → cache _ho_so nạp lại). Mỗi (đường dẫn, mtime) chỉ chạy một lần trong tiến trình; không có
-    rapidocr → None. Trả về Thread (daemon) khi có khởi chạy để test chờ."""
-    from ocr import toa_do
-    if not toa_do.co_rapidocr():
-        return None
-    with _toa_do_khoa:
-        k = (str(json_path), mtime)
-        if k in _toa_do_dang:
-            return None
-        _toa_do_dang.add(k)
-
-    def chay():
-        try:
-            toa_do.tinh_json(json_path)
-        except Exception:  # noqa: BLE001 — chỉ là tiện ích xem ảnh; lần mở sau thử lại khi mtime đổi
-            pass
-    t = threading.Thread(target=chay, daemon=True, name='gtdd_toa_do_o')
-    t.start()
-    return t
 
 
 def ho_so_pages(json_path):
