@@ -184,7 +184,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-4">
 
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
@@ -205,28 +205,28 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 
       <!-- hàng lọc -->
       <div class="flex flex-wrap items-end gap-3">
-        <label v-if="so.sheets.length > 1" class="flex w-44 flex-col gap-1 text-sm">
+        <label v-if="so.sheets.length > 1" class="flex w-56 flex-col gap-1 text-sm">
           <UTooltip text="Thửa phân loại = sheet THEO DÕI (bảng phân loại Bước 1); Hồ sơ OCR = sheet HỒ SƠ OCR (thửa có hồ sơ GCN/GT mà bảng phân loại không có — Bước 5 thêm, Ghi chú ghi khác biệt)">
             <span>Sheet</span>
           </UTooltip>
-          <USelect v-model="loc.sheet" :items="luaChonSheet" />
+          <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </label>
-        <label class="flex w-40 flex-col gap-1 text-sm">
+        <label class="flex w-56 flex-col gap-1 text-sm">
           <UTooltip text="Đã nộp = có mã ở cột Hồ sơ GCN/GT hoặc Đã thu GCN = &quot;Đã thu GCN&quot;"><span>Hồ sơ GCN/GT</span></UTooltip>
-          <USelect v-model="loc.gcn" :items="LOC_NOP" />
+          <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
         </label>
-        <label class="flex w-40 flex-col gap-1 text-sm">
+        <label class="flex w-56 flex-col gap-1 text-sm">
           <UTooltip text="Đã nộp = có mã ở cột Đơn ĐKĐĐ hoặc Đã thu CCCD = &quot;Đã thu CCCD&quot;"><span>Đơn ĐKĐĐ</span></UTooltip>
-          <USelect v-model="loc.don" :items="LOC_NOP" />
+          <USelect v-model="loc.don" :items="LOC_NOP" class="w-full" />
         </label>
-        <label class="flex min-w-64 flex-1 flex-col gap-1 text-sm">
+        <label class="flex min-w-[18rem] flex-1 flex-col gap-1 text-sm">
           <UTooltip text="Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ. Không cần gõ dấu; dấu gộp hay dấu rời đều khớp">
             <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
           </UTooltip>
-          <UInput v-model="loc.tim" />
+          <UInput v-model="loc.tim" class="w-full" />
         </label>
         <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
-        <div class="ml-auto flex items-center gap-1 pb-1">
+        <div class="ml-auto flex items-center gap-1">
           <UTooltip v-if="so.link_sheet" :text="`Mở Google Sheet ${so.link_sheet.duong_dan} trên kho (lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet)`">
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
                      aria-label="Mở Google Sheet" />

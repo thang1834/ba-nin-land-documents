@@ -163,7 +163,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-4">
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="tq">
       <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
@@ -179,18 +179,18 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
       </template>
       <template v-else>
         <UTabs v-model="tab" :items="TAB" :content="false" variant="link" />
-        <div v-show="tab === 'ban_do'" class="flex flex-col gap-2">
+        <div v-show="tab === 'ban_do'" class="flex flex-col gap-3">
           <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — tiến độ và nút dừng ở tab **Quản lý bản đồ**." />
           <div class="grid grid-cols-10 gap-3">
-            <div class="col-span-7 flex flex-col gap-2">
+            <div class="col-span-7 flex min-w-0 flex-col gap-3">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
             </div>
-            <div class="bdk-cot-phai col-span-3 flex flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
+            <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
-              <div class="grid gap-2" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
+              <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
                 <UFormField label="Tờ bản đồ" :class="phuList.length ? 'col-span-3' : ''">
                   <USelect v-model="to" :items="lcTo" class="w-full" />
                 </UFormField>
@@ -200,7 +200,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
               </div>
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
-              <div class="the-vien">
+              <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" @da-luu="onDaLuu" />
               </div>
             </div>
@@ -215,6 +215,5 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
 </template>
 
 <style scoped>
-:deep(.the-vien) { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 12px 14px; }
 .bdk-dong { position: absolute; top: 6px; right: 10px; z-index: 1; }
 </style>

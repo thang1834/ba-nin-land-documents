@@ -46,8 +46,8 @@ function taiCsv() {
 </script>
 
 <template>
-  <div class="gtdd-bang">
-    <div class="gtdd-bang__khung" :style="cao ? { maxHeight: `${cao}px` } : undefined">
+  <div class="gtdd-bang flex flex-col items-start gap-1">
+    <div class="gtdd-bang__khung w-full" :style="cao ? { maxHeight: `${cao}px` } : undefined">
       <table>
         <thead>
           <tr>
@@ -64,7 +64,7 @@ function taiCsv() {
         </tbody>
       </table>
     </div>
-    <UButton v-if="tenCsv && hien.length" label="⬇ Tải CSV" color="neutral" variant="ghost" size="xs" class="mt-1" @click="taiCsv" />
+    <UButton v-if="tenCsv && hien.length" label="⬇ Tải CSV" color="neutral" variant="ghost" size="xs" @click="taiCsv" />
   </div>
 </template>
 
