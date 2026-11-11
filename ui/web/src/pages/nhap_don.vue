@@ -238,7 +238,7 @@ const luu = useHanhDong(async () => {
       <SplitPane ref="chia" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
-        <form class="nd-form flex h-full flex-col gap-3 overflow-auto p-1 pr-3" autocomplete="off" @submit.prevent>
+        <form class="nd-form flex flex-col gap-3 overflow-auto" autocomplete="off" @submit.prevent>
           <!-- Một dòng: nhãn đứng trước ba tab mẫu (11/11/2026 — tab thay ô chọn xổ) -->
           <div class="flex items-center gap-3">
             <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
@@ -504,9 +504,13 @@ const luu = useHanhDong(async () => {
 .nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .nd-nhan { font-size: 14px; font-weight: 500; }
 .nd-form { container: nd-form / inline-size; }
+/* Đệm 4 px cho viền tiêu điểm của ô không bị overflow cắt, bù lề âm để ô thẳng hàng với tiêu đề trang và mép trên khung xem trước;
+   phải chừa 12 px cho thanh cuộn */
+.nd-form { margin: -4px 0 0 -4px; padding: 4px 12px 4px 4px; height: calc(100% + 4px); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
-.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; background: var(--gtdd-nen); }
+/* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
+.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
 .nd-xem { container: nd-xem / inline-size; }
 .nd-zoom-muc { min-width: 46px; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .nd-doi { margin-left: 6px; }
