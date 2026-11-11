@@ -4,7 +4,10 @@ Phiên nhận hồ sơ (người dùng chốt tối 09/11/2026: một nút Mở 
 máy chủ sinh MỘT PIN phiên config.MAY_CHU_PIN_SO (4) chữ số dùng chung cho mọi điện thoại tới khi bấm Đóng (ghi thiet_bi.json khóa "phien" — sống qua khởi động
 lại máy chủ); Đóng = thu hồi mọi thiết bị, PIN hết tác dụng. PIN một lần (tao_pin, sống config.MAY_CHU_PIN_PHUT phút, chỉ trong bộ nhớ)
 vẫn còn cho trường hợp ghép một máy riêng. Điện thoại gửi PIN + tên thiết bị → nhận cookie gtdd_tb = "<id>.<token>"; sổ chỉ giữ
-sha256(token). Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429)."""
+sha256(token). Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429).
+Sai tổng cộng SAI_TONG_DOI_PIN lần (mọi IP cộng lại, kể từ lần đặt PIN gần nhất) → máy chủ tự đổi PIN phiên và bỏ mọi PIN một lần
+(11/11/2026: PIN 4 số chỉ 10 000 khả năng, người trong mạng đổi được nhiều IP thì chặn theo IP không đủ); điện thoại đã ghép giữ nguyên,
+máy mới quét QR mới trên trang Tiếp nhận hồ sơ."""
 
 import hashlib
 import json
@@ -19,6 +22,7 @@ import config
 
 SO_LAN_SAI_TOI_DA = 12
 PHUT_KHOA = 10
+SAI_TONG_DOI_PIN = 30       # sai PIN tổng cộng (mọi IP) → tự đổi PIN phiên, bỏ PIN một lần
 
 
 def _gio(luc=None):
@@ -42,6 +46,7 @@ class SoThietBi:
         self._khoa = threading.RLock()
         self._pin = {}            # pin → hết hạn (datetime)
         self._sai = {}            # ip → [thời điểm sai]
+        self._sai_tong = 0        # số lần sai PIN mọi IP kể từ lần đặt PIN phiên gần nhất
         self._so = None
 
     # ---------------------------------------------------------------- file
@@ -85,6 +90,23 @@ class SoThietBi:
         self._sai[ip] = ds
         return len(ds) >= SO_LAN_SAI_TOI_DA
 
+    def _ghi_sai_tong(self, so, luc):
+        """Một lần sai PIN (trong self._khoa): đủ SAI_TONG_DOI_PIN lần mọi IP cộng lại → đổi PIN phiên (khi đang mở) + bỏ mọi PIN một lần,
+        đếm lại từ 0. Thiết bị đã ghép không bị thu hồi."""
+        self._sai_tong += 1
+        if self._sai_tong < SAI_TONG_DOI_PIN:
+            return
+        self._sai_tong = 0
+        self._pin = {}
+        if so['phien'].get('mo'):
+            cu = so['phien'].get('pin')
+            moi = _pin_moi()
+            while moi == cu:
+                moi = _pin_moi()
+            so['phien']['pin'] = moi
+            so['phien']['doi_pin_luc'] = _gio(luc)
+            self._ghi()
+
     # ---------------------------------------------------------------- phiên nhận hồ sơ (PIN dùng chung)
     def phien(self, luc=None):
         """{'mo', 'pin' (khi mở), 'mo_luc' | 'dong_luc', 'so_thiet_bi' (còn hạn)}."""
@@ -100,6 +122,7 @@ class SoThietBi:
             so = self._doc()
             if not so['phien'].get('mo'):
                 so['phien'] = {'mo': True, 'pin': _pin_moi(), 'mo_luc': _gio(luc)}
+                self._sai_tong = 0
                 self._ghi()
         return self.phien(luc)
 
@@ -115,6 +138,7 @@ class SoThietBi:
                     n += 1
             so['phien'] = {'mo': False, 'dong_luc': _gio(luc)}
             self._pin = {}
+            self._sai_tong = 0
             self._ghi()
             return n
 
@@ -131,6 +155,7 @@ class SoThietBi:
                 del self._pin[pin]
             elif not (phien.get('mo') and pin and secrets.compare_digest(str(phien.get('pin', '')), pin)):
                 self._sai.setdefault(ip, []).append(luc)
+                self._ghi_sai_tong(so, luc)
                 return None
             tb_id = secrets.token_hex(4)
             while tb_id in so['thiet_bi']:
