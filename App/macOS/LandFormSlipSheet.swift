@@ -61,7 +61,6 @@ struct LandFormAIKeyField: View {
 struct LandFormSlipSheet: View {
     @ObservedObject var draft: LandFormDraft
     @StateObject private var model: LandFormSlipModel
-    @State private var placeInAddress = LandFormMemory.shared.placeInAddress
     @State private var dropTargeted = false
     @State private var zoomed = false
     @State private var asksHow = false
@@ -78,8 +77,7 @@ struct LandFormSlipSheet: View {
     private var hasRows: Bool { !draft.record.form.filledParcels.isEmpty }
 
     private func deliver(replacing: Bool) {
-        LandFormMemory.shared.placeInAddress = placeInAddress
-        model.deliver(to: draft, replacing: replacing, placeInAddress: placeInAddress)
+        model.deliver(to: draft, replacing: replacing)
         dismiss()
     }
 
@@ -292,10 +290,9 @@ struct LandFormSlipSheet: View {
         }
         HStack(spacing: 6) {
             Color.clear.frame(width: 20, height: 1)
-            Text("Tờ").frame(width: 48, alignment: .leading)
-            Text("Thửa").frame(width: 56, alignment: .leading)
-            Text("Diện tích").frame(width: 76, alignment: .leading)
-            Text("Xứ đồng").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Tờ").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Thửa").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Diện tích").frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: 18, height: 1)
         }
         .font(.caption)
@@ -309,10 +306,9 @@ struct LandFormSlipSheet: View {
                             Text("\(number)").font(.callout.monospacedDigit())
                                 .foregroundStyle(row.unsure ? Color.orange : .secondary)
                                 .frame(width: 20, alignment: .trailing)
-                            field($row, \.sheet, "Tờ").frame(width: 48)
-                            field($row, \.number, "Thửa").frame(width: 56)
-                            field($row, \.area, "Diện tích").frame(width: 76)
-                            field($row, \.place, "Xứ đồng")
+                            field($row, \.sheet, "Tờ").frame(maxWidth: .infinity)
+                            field($row, \.number, "Thửa").frame(maxWidth: .infinity)
+                            field($row, \.area, "Diện tích").frame(maxWidth: .infinity)
                             Button(role: .destructive) { model.rows.removeAll { $0.id == row.id } } label: {
                                 Label("Bỏ dòng \(number)", systemImage: "minus.circle")
                             }
@@ -339,8 +335,6 @@ struct LandFormSlipSheet: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Toggle("Ghi xứ đồng vào địa chỉ thửa", isOn: $placeInAddress)
-                .help("Bật: địa chỉ thửa là \"Xứ đồng …, <địa chỉ chung>\". Tắt: mọi thửa dùng địa chỉ chung.")
             Spacer()
             Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
             Button(model.rows.isEmpty ? "Đưa vào đơn" : "Đưa \(model.rows.count) dòng vào đơn") {
