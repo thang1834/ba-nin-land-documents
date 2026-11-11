@@ -436,3 +436,53 @@ def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
     assert dg.chay_test(['pytest'], '.').returncode == 1
     monkeypatch.setattr(dg.subprocess, 'run', lambda lenh, **kw: subprocess.CompletedProcess(lenh, 0, '5 passed in 1s\n', ''))
     assert dg.chay_test(['pytest'], '.').stdout == '5 passed in 1s\n'
+
+
+def test_goi_windows_cai_onnxruntime_directml():
+    """Gói Windows (11/11/2026, người dùng: "tôi muốn chạy cả gpu nữa"): onnxruntime của requirements.txt thành onnxruntime-directml để
+    RapidOCR máy nhận đọc bằng card màn hình bất kỳ; ghim onnxruntime* của máy dựng bị bỏ (máy dựng có thể là bản CPU / CUDA), gói khác
+    giữ ghim; bỏ chú thích, dòng trống, pytest. requirements.txt thật vẫn có đúng một dòng onnxruntime để đổi."""
+    can, ghim = dg.thu_vien_goi('# chú thích onnxruntime\nrapidocr>=3.10\nonnxruntime>=1.20\n\npytest>=8\nonnxruntime-gpu>=1\n',
+                                'numpy==2.3.1\nonnxruntime==1.31.1\nonnxruntime-gpu==1.31.1\n-e git+x\nrapidocr==3.10.0\n')
+    assert can == ['rapidocr>=3.10', 'onnxruntime-directml>=1.20', 'onnxruntime-gpu>=1']
+    assert ghim == ['numpy==2.3.1', 'rapidocr==3.10.0']
+    that, _ = dg.thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), '')
+    assert [d for d in that if d.startswith('onnxruntime')] == ['onnxruntime-directml>=1.20']
+
+
+def test_huong_dan_goi_moi_ban_mot_file():
+    """Mỗi bản (BaNin / BaNin_RaSoat / BaNin_DoiTen) gửi kèm HUONG_DAN_SU_DUNG.md riêng (11/11/2026, người dùng: "thêm 1 bản hướng dẫn sử
+    dụng khi đóng gói, viết bằng file md"): file nguồn có trong git, chỉ đúng file .bat của bản đó, không lệnh dòng lệnh hay đường dẫn mã
+    nguồn (người nhận không có mã nguồn), và dặn giữ thư mục data khi cài bản mới."""
+    da_git = subprocess.run(['git', 'ls-files', 'dong_goi/huong_dan'], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for ten in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN):
+        p = dg.huong_dan_goi(ten)
+        assert p.parent == dg.HUONG_DAN and p.relative_to(ROOT).as_posix() in da_git
+        s = p.read_text(encoding='utf-8')
+        assert f'C:\\{ten}\\chay_giao_dien.bat' in s and f'{ten}_<ngày>_<mã>.zip' in s and 'PHIEN_BAN.txt' in s
+        assert 'thư mục `data`' in s
+        assert not any(k in s for k in ('python ', 'python\\', '-X utf8', 'scripts/', 'scripts\\', 'ui/', '.py')), ten
+    assert sorted(p.name for p in dg.HUONG_DAN.iterdir()) == ['BaNin.md', 'BaNin_DoiTen.md', 'BaNin_RaSoat.md']
+
+
+def test_huong_dan_goi_khop_giao_dien():
+    """Nhãn nút / ô mà hướng dẫn trong gói nhắc phải có thật trên trang (đổi nhãn trang thì sửa luôn dong_goi/huong_dan/*.md);
+    hướng dẫn nói GPU không cần cài gì vì gói Windows cài onnxruntime-directml (thu_vien_goi)."""
+    doi_ten = dg.huong_dan_goi(dg.TEN_GOC_DOI_TEN).read_text(encoding='utf-8')
+    trang = (ROOT / 'ui' / 'views' / '11_doi_ten_gcn.py').read_text(encoding='utf-8')
+    for nhan in ('Chọn thư mục', 'Thư mục chứa PDF', 'Số luồng đọc song song', 'Nối -GCN vào tên', 'Đọc lại từ đầu', 'Máy này:',
+                 'card màn hình (GPU, ', 'Xem trước', 'Nhật ký đọc mã', 'Kết quả đọc từng file', 'Nhật ký đổi tên'):
+        assert nhan in doi_ten and nhan in trang, nhan
+    lo_doi = (ROOT / 'scripts' / 'doi_ten_gcn.py').read_text(encoding='utf-8')
+    for chu in ('file đang mở ở chương trình khác', '_trung', 'nhat_ky_doi_ten_'):
+        assert chu in doi_ten and chu in lo_doi, chu
+    ra_soat = dg.huong_dan_goi(dg.TEN_GOC_RA_SOAT).read_text(encoding='utf-8')
+    for phim in ('Ctrl+Enter', 'Ctrl+Shift+Enter'):
+        assert phim in ra_soat and phim in (ROOT / 'ui' / 'core' / 'ra_soat.py').read_text(encoding='utf-8')
+    bat = (ROOT / 'chay_giao_dien.bat').read_text(encoding='utf-8')
+    for s in (doi_ten, ra_soat, dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')):
+        assert 'Máy chủ tiếp nhận đã tắt' not in s or 'Máy chủ tiếp nhận đã tắt' in bat
+        assert '*Khởi động cùng Windows*' not in s or 'Khởi động cùng Windows' in bat
+    for s in (doi_ten, dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')):
+        assert 'không cần cài hay cấu hình gì' in s
+    assert dg.thu_vien_goi('onnxruntime>=1.20\n', '')[0] == ['onnxruntime-directml>=1.20']
