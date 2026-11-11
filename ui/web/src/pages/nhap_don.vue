@@ -449,28 +449,31 @@ const luu = useHanhDong(async () => {
               <tbody>
                 <!-- Như Excel (người dùng: "kéo từ dòng 1 xuống dưới thì các dòng giống nhau luôn"): ô đang gõ có ô vuông ở góc phải dưới —
                      kéo xuống / lên để chép giá trị ô đó sang các dòng khác; ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía
-                     trên; Enter / ↓ ↑ sang dòng kế cùng cột (ô chọn giữ ↑ ↓ Enter cho danh sách xổ). -->
+                     trên; Enter / ↓ ↑ sang dòng kế cùng cột (ô chọn giữ ↑ ↓ Enter cho danh sách xổ). Phím Tab chỉ dừng ở ba cột
+                     gõ nhiều — Tờ, Thửa, Diện tích ("tôi muốn phím tab chỉ tab 3 cột tờ thửa diện tích thôi"); các ô chọn khong-tab,
+                     vào bằng chuột. Ô đang gõ đánh dấu bằng lớp nd-o-dang theo oDang, KHÔNG dùng :focus-within: Chrome giữ
+                     :focus-within ở các ô chọn đã Tab qua (nhiều ô cùng viền đen — "sao cái này cứ hiện đen lên vậy"). -->
                 <tr v-for="(r, i) in f.bang" :key="i">
                   <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="NAM_DONG"
                                                                                            @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
                   <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
-                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa) }"
+                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa), 'nd-o-dang': oDang?.dong === i && oDang.cot === c.khoa }"
                       @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)">
                     <UInput v-if="c.khoa === 'thua'" v-model="r.thua" variant="none" class="nd-o" aria-label="Thửa đất số" @update:model-value="dienDiaChiDong(r)" />
                     <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
                     <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
                     <template v-else-if="c.khoa === 'dia_chi'">
-                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
-                      <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" aria-label="Địa chỉ thửa đất" />
+                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" khong-tab aria-label="Địa chỉ thửa đất (chọn thôn)" />
+                      <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" tabindex="-1" aria-label="Địa chỉ thửa đất" />
                     </template>
                     <UInput v-else-if="c.khoa === 'dien_tich'" v-model="r.dien_tich" variant="none" class="nd-o" aria-label="Diện tích (m²)" />
-                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" aria-label="Mục đích" />
+                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab aria-label="Mục đích" />
                     <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" />
+                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab aria-label="Thời hạn đề nghị" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" />
+                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab aria-label="Nguồn gốc sử dụng" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
@@ -736,7 +739,7 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua tr:hover .nd-nam--dong { opacity: 1; }
 .gtdd-bang-thua--dien, .gtdd-bang-thua--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 .gtdd-bang-thua td.nd-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
-.gtdd-bang-thua td:focus-within { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
+.gtdd-bang-thua td.nd-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .gtdd-bang-thua .nd-stt { padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: 12px;
   line-height: 32px; font-variant-numeric: tabular-nums; cursor: default; }
 .gtdd-bang-thua .nd-cot-pl { padding: 0; text-align: center; line-height: 32px; }
@@ -750,7 +753,7 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 5px; font-size: 13px; }
 .gtdd-bang-thua :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
 .gtdd-bang-thua :deep(.o-chon__mui) { display: none; right: 4px; }
-.gtdd-bang-thua td:focus-within :deep(.o-chon__mui) { display: block; }
+.gtdd-bang-thua td.nd-o-dang :deep(.o-chon__mui) { display: block; }
 /* Khung form hẹp (cửa sổ nhỏ, hai khung xếp trên dưới, kéo khe sát mép): tám cột không còn đủ chỗ gõ → mỗi thửa thành một thẻ hai cột,
    nhãn cột hiện trên từng ô (data-nhan), số dòng làm tiêu đề thẻ, nút × ở góc thẻ. Thứ tự ô trong thẻ theo thứ tự cột đã kéo. */
 @container nd-form (max-width: 440px) {
