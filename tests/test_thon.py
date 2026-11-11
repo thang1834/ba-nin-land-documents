@@ -121,8 +121,8 @@ def test_build_argv_buoc5_nhieu_phien(dia_ban_tam):
         commands.build_argv(5, {'batch_ids': []})
     with pytest.raises(ValueError, match='chọn một thôn để OCR'):
         commands.build_argv(4, {'engine': 'llm'})
-    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa']}) == paths.rel(config.BAO_CAO_OCR_DIR)
-    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc']}) == paths.rel(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'])
+    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa']}) == str(config.BAO_CAO_OCR_DIR)
+    assert commands.ket_qua_duong_dan(5, {'batch_ids': ['ocr_an_duc']}) == str(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'])
 
 
 # ---------------------------------------------------------------- sổ theo dõi
