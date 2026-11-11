@@ -286,8 +286,9 @@ public struct PhoneLinkBoard: Equatable, Sendable {
         }
     }
 
+    /// `frontMovedUp`: Mac vừa đưa mặt trước của thẻ lên trước mặt sau chụp trước nó.
     public mutating func didSave(_ id: String, target: ScanTarget, caseID: UUID, pageCount: Int, serial: String?,
-                                 autoSorted: DocumentKind?, page: PhonePageInfo? = nil) {
+                                 autoSorted: DocumentKind?, page: PhonePageInfo? = nil, frontMovedUp: Bool = false) {
         update(id) { lane in
             if case .recapture = target {
                 // Thay trang: hồ sơ và số trang không đổi, chỉ ảnh và nhận xét mới.
@@ -321,6 +322,7 @@ public struct PhoneLinkBoard: Equatable, Sendable {
                 if complete { lane.pinned = false }
                 lane.message = Self.supplementFeedback(kind: kind, pageCount: pageCount, name: lane.serial,
                                                        complete: complete, autoSorted: autoSorted)
+                if frontMovedUp { lane.message += " " + Self.frontMovedNote }
                 return
             }
             let isNew: Bool
@@ -347,8 +349,12 @@ public struct PhoneLinkBoard: Equatable, Sendable {
             lane.busy = false
             lane.message = Self.feedback(kind: kind, pageCount: pageCount, newCase: isNew, caseNumber: lane.caseCount,
                                          autoSorted: autoSorted)
+            if frontMovedUp { lane.message += " " + Self.frontMovedNote }
         }
     }
+
+    /// Người cầm điện thoại không thấy dải trang trên Mac, nên nói rõ là Mac đã đổi chỗ.
+    public static let frontMovedNote = "Mac đã đưa mặt trước lên trước."
 
     public mutating func didFail(_ id: String, message: String) {
         update(id) { lane in

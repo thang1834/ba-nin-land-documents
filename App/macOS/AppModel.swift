@@ -619,6 +619,10 @@ final class AppModel: ObservableObject {
                 viewedKind = target.kind
                 advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
             }
+            // Lỡ quét mặt sau trước: thứ tự trang khác thứ tự vừa quét, nên nói ra.
+            if result.frontsMovedUp > 0 {
+                say(((notice ?? "") + " " + CardSide.frontMovedNote).trimmingCharacters(in: .whitespaces))
+            }
             let enhanced = pages.filter { $0.enhancement != nil }.count
             if enhanced + blocked.count > 0 {
                 let note = blocked.first.map { "Làm rõ \(enhanced)/\(enhanced + blocked.count) trang. \($0.message)" }
@@ -871,7 +875,9 @@ final class AppModel: ObservableObject {
         replace(result.batch)
         var retaken: UUID?
         if case .recapture(_, _, _, let pageID, _) = target { retaken = pageID }
-        deskLastSaved = (target.batchID, result.caseID, target.kind, retaken)
+        // Mặt trước vừa được đưa lên trước mặt sau: về cửa sổ chính thì mở đúng trang vừa chụp, không phải trang cuối.
+        let flipped = result.frontsMovedUp > 0 ? result.pageIDs.last : nil
+        deskLastSaved = (target.batchID, result.caseID, target.kind, retaken ?? flipped)
         // Camera mở từ Quét lại trang: thay xong là về trang ấy ở cửa sổ chính, như Retake của CamScanner.
         if let retaken, retaken == deskOpenedForRetake, let current = desk { Task { await closeDesk(current) } }
         // Người dùng đang xem nơi khác thì không kéo màn hình đi.
@@ -887,11 +893,12 @@ final class AppModel: ObservableObject {
     // MARK: Nhận từ nhiều iPhone
 
     /// Mở máy chủ trong Wi-Fi nội bộ và mã QR. Ảnh từ mỗi iPhone vào hồ sơ riêng của máy ấy, trong lô đang chọn.
-    func startPhoneLink() async {
+    /// `process` thay được khi kiểm thử, như `openDesk`.
+    func startPhoneLink(process: PhoneLinkHub.Process? = nil) async {
         guard phoneLink == nil, !updateInProgress else { return }
         do {
             let hub = try await PhoneLinkHub.start(backend: PhoneLinkHub.Backend(
-                process: { [weak self] data in
+                process: process ?? { [weak self] data in
                     // Chốt lựa chọn làm rõ lúc ảnh tới, như Camera trên bàn chốt lúc bấm chụp.
                     let enhance = await MainActor.run { self?.autoEnhance ?? false }
                     return try await Task.detached(priority: .userInitiated) {
@@ -957,12 +964,13 @@ final class AppModel: ObservableObject {
         let result = try await work.value
         replace(result.batch)
         let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
+        let flipped = result.frontsMovedUp > 0 ? " " + CardSide.frontMovedNote : ""
         if case .batch(target.batchID) = selection, step == .idle, desk == nil {
             selectedCase = result.caseID
             viewedKind = target.kind
-            say("\(lane.name): trang \(count) của \(target.kind.rawValue).")
+            say("\(lane.name): trang \(count) của \(target.kind.rawValue).\(flipped)")
         } else {
-            say("\(lane.name): trang \(count) của \(target.kind.rawValue), lô \(result.batch.name).")
+            say("\(lane.name): trang \(count) của \(target.kind.rawValue), lô \(result.batch.name).\(flipped)")
         }
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         return result
