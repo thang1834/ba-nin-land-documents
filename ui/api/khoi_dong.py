@@ -1,16 +1,14 @@
 """Kiểm trước khi máy chủ giao diện nhận yêu cầu (StartupChecks — 10-tong-hop.md mục 3, 02-ha-tang.md D.3, D.11).
 
 Trạng thái chạy việc, địa bàn đang làm, ghi nền… là biến của MỘT tiến trình: hai tiến trình trên cùng data/ (nhiều worker, --reload,
-chạy kèm Streamlit cũ, chạy hai lần) sẽ chạy hai việc cùng lúc, lệch địa bàn, giết việc của nhau. Các hàm ở đây trả danh sách câu lỗi
+chạy hai lần) sẽ chạy hai việc cùng lúc, lệch địa bàn, giết việc của nhau. Các hàm ở đây trả danh sách câu lỗi
 (rỗng = đạt); scripts/may_chu_giao_dien.py in ra cửa sổ đen rồi thoát. Câu ở đây đọc trong cửa sổ đen nên được nêu lệnh.
 """
 
 import multiprocessing
 import os
-import urllib.request
 from pathlib import Path
 
-CONG_STREAMLIT = (8501, 8502, 8503)          # bản mã cũ (trước 11/2026) chạy Streamlit ở các cổng này (chay_giao_dien.bat, launch.json)
 TEN_KHOA = 'may_chu_giao_dien.lock'
 
 
@@ -27,34 +25,6 @@ def kiem_mot_tien_trinh():
     if multiprocessing.parent_process() is not None:
         return ['Máy chủ giao diện phải chạy một tiến trình, một worker, không --reload — chạy bằng scripts/may_chu_giao_dien.py.']
     return []
-
-
-def la_thu_muc_ma(root):
-    """root (thư mục chứa data/) là một bản mã của dự án (có scripts/config.py và thư mục ui/): giao diện chạy từ đó mặc định dùng
-    đúng data/ này — kể cả giao diện Streamlit của bản mã cũ (trước đợt 3 chuyển giao diện) còn chạy."""
-    r = Path(root)
-    return (r / 'ui').is_dir() and (r / 'scripts' / 'config.py').is_file()
-
-
-def _la_streamlit(cong, cho=0.5):
-    try:
-        with urllib.request.urlopen(f'http://127.0.0.1:{cong}/_stcore/health', timeout=cho) as r:
-            return r.status == 200 and r.read(16).strip() == b'ok'
-    except (OSError, ValueError):
-        return False
-
-
-def kiem_streamlit(root, cong_tranh=CONG_STREAMLIT, la_streamlit=_la_streamlit):
-    """Streamlit cũ đang chạy và data/ của máy chủ này là data/ của một bản mã (= data/ thật mà Streamlit mặc định dùng) → từ chối:
-    hai giao diện không chạy trên cùng data/ (README chuyển giao diện: thử ở 8502 với GTDD_DATA_ROOT trỏ bản sao tạm). Không đọc
-    được thư mục làm việc của tiến trình Streamlit nên xét theo cổng + loại thư mục — bản sao tạm (không có ui/app.py) luôn chạy được."""
-    if not la_thu_muc_ma(root):
-        return []
-    dang = [c for c in cong_tranh if la_streamlit(c)]
-    if not dang:
-        return []
-    return [f'Giao diện Streamlit đang chạy (cổng {", ".join(map(str, dang))}) và máy chủ này sẽ dùng data/ thật của {root} — '
-            'không chạy hai giao diện trên cùng data/. Đặt GTDD_DATA_ROOT (hoặc --data-root) trỏ một bản sao tạm, hoặc tắt Streamlit.']
 
 
 class KhoaMotBan:

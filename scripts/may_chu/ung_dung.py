@@ -1,10 +1,10 @@
 """Ứng dụng FastAPI của máy chủ tiếp nhận: trang điện thoại (tĩnh, data/templates/may_chu/), API cho điện thoại (/api/…, cookie thiết
-bị) và API quản trị chỉ nhận từ chính máy này (/quan-tri/…, cho trang Tiếp nhận của Streamlit). Mọi lỗi trả JSON {"loi": "<câu tiếng
+bị) và API quản trị chỉ nhận từ chính máy này (/quan-tri/…, cho máy chủ giao diện — trang Tiếp nhận / Nhập đơn gọi qua ui/api/cau_tiep_nhan.py). Mọi lỗi trả JSON {"loi": "<câu tiếng
 Việt>"} — không lộ đường dẫn / traceback (quy ước thông báo 03/11/2026).
 
 Ranh giới (middleware ranh_gioi): yêu cầu không phải GET phải mang header X-GTDD: 1 và Origin (nếu có) cùng host với Host — trang web
 khác trong điện thoại không gọi được API dù có cookie (CSRF); Content-Length tối đa config.MAY_CHU_ANH_TOI_DA; phản hồi no-store.
-Địa bàn: đọc lại mỗi yêu cầu (config.chon_dia_ban — thanh bên Streamlit đổi địa bàn thì máy chủ theo ngay), trừ khi tạo với dia_ban cố
+Địa bàn: đọc lại mỗi yêu cầu (config.chon_dia_ban — thanh bên giao diện đổi địa bàn thì máy chủ theo ngay), trừ khi tạo với dia_ban cố
 định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test).
 
 /api/don… (10/11/2026): điện thoại chụp CCCD hai mặt + ký cho ĐƠN ĐANG MỞ trên trang Nhập đơn đăng ký của máy này (may_chu/don.py —
