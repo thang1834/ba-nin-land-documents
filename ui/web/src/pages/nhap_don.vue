@@ -21,7 +21,8 @@ import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import { docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
-import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
+import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -37,8 +38,13 @@ const NUT_VUA = 'Vừa khung (100%)'
 const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
-const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien } =
-  taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien,
+  phanLoai, dauThua } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+// Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
+const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
+const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
+const NHAN_HOI_TO = 'Cách quy đổi số tờ bản đồ của địa bàn'
+const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách phân loại) — không kiểm được thửa có trong danh sách hay không.'
 let lanNguCanh = -1
 watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n !== lanNguCanh); lanNguCanh = n }, { immediate: true })
 
@@ -187,10 +193,10 @@ const luu = useHanhDong(async () => {
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex h-full flex-col gap-3 overflow-auto p-1 pr-3" autocomplete="off" @submit.prevent>
-          <!-- Một dòng: nhãn đứng trước ô chọn, ô giãn kín bề ngang (PR #158) -->
+          <!-- Một dòng: nhãn đứng trước ba tab mẫu (11/11/2026 — tab thay ô chọn xổ) -->
           <div class="flex items-center gap-3">
             <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
-            <USelect v-model="f.mau" :items="MAU_CHON" class="flex-1" aria-label="Mẫu đơn" />
+            <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="flex-1" aria-label="Mẫu đơn" />
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
@@ -211,7 +217,10 @@ const luu = useHanhDong(async () => {
             <table class="gtdd-bang-thua">
               <thead>
                 <tr>
-                  <th title="Thửa đất số">Thửa</th><th title="Tờ bản đồ số">Tờ</th><th title="Địa chỉ thửa đất (chọn thôn)">Địa chỉ</th>
+                  <th title="Thửa đất số">Thửa</th>
+                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 align-middle text-[var(--gtdd-chu-phu)]" /></th>
+                  <th :title="CAU_PHAN_LOAI" class="nd-cot-pl">PL</th>
+                  <th title="Địa chỉ thửa đất (chọn thôn)">Địa chỉ</th>
                   <th title="Diện tích (m²)">DT (m²)</th><th :title="goiYLoai">Mục đích</th>
                   <th title="Thời hạn đề nghị, ví dụ: Lâu dài, 50 năm">Thời hạn</th><th title="Nguồn gốc sử dụng">Nguồn gốc</th><th />
                 </tr>
@@ -220,26 +229,47 @@ const luu = useHanhDong(async () => {
                 <tr v-for="(r, i) in f.bang" :key="i">
                   <td class="w-16"><UInput v-model="r.thua" size="sm" aria-label="Thửa đất số" /></td>
                   <td class="w-14"><UInput v-model="r.to" size="sm" aria-label="Tờ bản đồ số" /></td>
+                  <td class="nd-cot-pl"><DauPhanLoai :kq="dauThua(r.to, r.thua)" /></td>
                   <td class="w-36">
                     <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
                     <UInput v-else v-model="r.dia_chi" size="sm" aria-label="Địa chỉ thửa đất" />
                   </td>
                   <td class="w-20"><UInput v-model="r.dien_tich" size="sm" aria-label="Diện tích (m²)" /></td>
                   <td class="w-28"><OChon v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" /></td>
-                  <td class="w-24"><UInput v-model="r.thoi_han" size="sm" aria-label="Thời hạn đề nghị" /></td>
-                  <td><UInput v-model="r.nguon_goc" size="sm" aria-label="Nguồn gốc sử dụng" /></td>
+                  <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026) -->
+                  <td class="w-28">
+                    <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
+                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1" aria-label="Thời hạn đề nghị (gõ tay)" />
+                  </td>
+                  <td>
+                    <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
+                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1" aria-label="Nguồn gốc sử dụng (gõ tay)" />
+                  </td>
                   <td class="w-8"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
                                            aria-label="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
                 </tr>
               </tbody>
             </table>
             <div><UButton label="＋ Thêm dòng" color="neutral" variant="outline" size="sm" @click="f.bang.push(dongTrong())" /></div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; thêm dòng ở cuối bảng. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm." /></p>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; thêm dòng ở cuối bảng. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
           </template>
           <template v-else>
             <div class="grid grid-cols-3 gap-3">
-              <label class="flex flex-col gap-1 text-sm">Thửa đất số<UInput v-model="f.thua" /></label>
-              <label class="flex flex-col gap-1 text-sm">Tờ bản đồ số<UInput v-model="f.to" /></label>
+              <label class="flex flex-col gap-1 text-sm">
+                <span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span>
+                <UInput v-model="f.thua" />
+              </label>
+              <label class="flex flex-col gap-1 text-sm">
+                <!-- dấu ? (11/11/2026): ô ghi tờ cấp 2 — rê chuột xem cách quy đổi số tờ của địa bàn (md.goi_y_to, nhiều dòng) -->
+                <span class="inline-flex items-center gap-1">Tờ bản đồ số
+                  <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
+                  <UTooltip :content="{ side: 'top' }" :delay-duration="150" :ui="{ content: 'h-auto items-start' }">
+                    <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
+                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
+                  </UTooltip>
+                </span>
+                <UInput v-model="f.to" />
+              </label>
               <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" /></label>
             </div>
             <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ thửa đất" /></label>
@@ -273,6 +303,7 @@ const luu = useHanhDong(async () => {
               </div>
             </div>
           </template>
+          <p v-if="!phanLoai.co_buoc1" class="text-sm text-[var(--gtdd-chu-phu)]">{{ phanLoai.loi || CAU_CHUA_BUOC1 }}</p>
           <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">Địa bàn chưa có danh sách thôn — khai ở thanh bên (ô Thôn / TDP → ✎ Danh sách) để chọn địa chỉ theo thôn.</p>
 
           <p class="mt-2 font-semibold">3. Giấy tờ nộp kèm</p>
@@ -402,6 +433,8 @@ const luu = useHanhDong(async () => {
 .nd-the button { color: var(--gtdd-chu-phu); }
 .gtdd-bang-thua th { text-align: left; font-weight: 500; padding: 4px; border-bottom: 1px solid var(--gtdd-vien); cursor: help; }
 .gtdd-bang-thua td { padding: 2px; vertical-align: top; }
+.gtdd-bang-thua .nd-cot-pl { width: 28px; text-align: center; padding-top: 7px; }
+.nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
 .nd-nhan { font-size: 14px; font-weight: 500; }
 .nd-form { container: nd-form / inline-size; }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
