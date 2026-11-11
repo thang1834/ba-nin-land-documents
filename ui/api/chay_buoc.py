@@ -113,7 +113,7 @@ def trang_thai_buoc(tt):
 
 def ds_buoc(luong, trang_thai):
     return [{'so': s, 'ten': tien_trinh.TEN_BUOC[s], 'nhan': commands.nhan_buoc(s, luong), **trang_thai_buoc(trang_thai.get(s))}
-            for s in commands.LUONG[luong]['buoc']]
+            for s in commands.buoc_cua(luong)]
 
 
 def don_vi_ocr():
@@ -210,7 +210,7 @@ def ds_da_lam(nc):
 
 def dung_p(luong, buoc, ts, nc, dv):
     """Tham số trình duyệt → p cho commands.build_argv; định danh sai → 422 (LoiApi). Không đọc / ghi gì ngoài liệt kê."""
-    if buoc not in commands.LUONG[luong]['buoc']:
+    if buoc not in commands.buoc_cua(luong):
         raise dinh_danh.sai('buoc', f'Bước {buoc} không thuộc trang {commands.LUONG[luong]["trang"]}.')
     p = {}
     if luong == 'excel':

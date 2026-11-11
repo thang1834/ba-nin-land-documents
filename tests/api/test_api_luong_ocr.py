@@ -379,3 +379,20 @@ def test_don_vi_gach_dau_bi_chan(dia_ban_tam, may, dv, monkeypatch):
     assert 'dấu "-"' in may.get(f'{URL}/ngu-canh').json()['don_vi']['loi']
     goi = _goi_start(dv, monkeypatch)
     assert may.post(f'{URL}/chay', json=_yc(4)).status_code == 422 and goi == []
+
+
+def test_ban_khong_ocr_chi_con_buoc5(thon_bd, may, dv, monkeypatch):
+    """Bản không chạy OCR (dong_goi --khong-ocr): thanh bước chỉ còn Bước 5; gọi thẳng Bước 4 → 422, không chạy gì; Bước 5 chạy như thường."""
+    import config
+    monkeypatch.setattr(config, 'KHONG_OCR', True)
+    cfg = thon_bd
+    goi = _goi_start(dv, monkeypatch)
+    assert [(b['so'], b['nhan']) for b in may.get(f'{URL}/ngu-canh').json()['buoc']] == [(5, 'Bước 5 — Báo cáo Excel')]
+    for tuyen in ('kiem-lenh', 'chay'):
+        r = may.post(f'{URL}/{tuyen}', json=_yc(4))
+        assert r.status_code == 422 and r.json()['truong'] == 'buoc', r.json()
+    assert goi == []
+    _da_ocr(cfg, 'ocr_bich_dong', 'HS1', {})
+    (cfg.thu_muc_dot('ocr_bich_dong')['DOT'] / 'ra_soat.xlsx').write_bytes(b'x')
+    assert may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx')).status_code == 202
+    assert goi[-1][1:3] == ('5_export_ocr_report.py', ['--dot', 'ocr_bich_dong'])

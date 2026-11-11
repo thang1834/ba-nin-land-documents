@@ -6,7 +6,7 @@
 
 Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8); mỗi gói có sẵn `HUONG_DAN_SU_DUNG.md` ở thư mục gốc — hướng dẫn cài đặt và sử dụng riêng của bản đó (mục 1; trước 11/11/2026 gửi kèm tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* xuất PDF).
 
-Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7); máy Mac dùng bản đó dựng trên Mac (mục 8).
+Gói là **bản phát hành cho người dùng**: không có phần quản trị, mặc định chạy chế độ kho Drive (mục 1). Quản trị làm việc ở máy chạy mã nguồn. Máy chỉ để rà soát OCR dùng bản riêng chỉ có trang Rà soát OCR, đọc dữ liệu trên máy (mục 7); máy Mac dùng bản đó dựng trên Mac (mục 8). Máy làm mọi việc trừ chạy OCR dùng bản không chạy OCR: không có trang Đổi tên theo mã GCN và Bước 4, vẫn có Bước 5 (mục 7c).
 
 Mục lục
 
@@ -16,7 +16,7 @@ Mục lục
 4. [Bên trong: vì sao làm vậy](#4-bên-trong-vì-sao-làm-vậy)
 5. [Mức bảo vệ](#5-mức-bảo-vệ)
 6. [Lỗi khi dựng](#6-lỗi-khi-dựng)
-7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr)
+7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr) — 7b. Bản chỉ Đổi tên theo mã GCN — 7c. [Bản không chạy OCR](#7c-bản-không-chạy-ocr)
 8. [Bản macOS (chỉ Rà soát OCR)](#8-bản-macos-chỉ-rà-soát-ocr)
 
 ---
@@ -35,7 +35,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
-| `HUONG_DAN_SU_DUNG.md`: hướng dẫn cho người nhận gói — cài đặt, card màn hình (GPU), cách dùng, lỗi hay gặp, cài bản mới; không lệnh dòng lệnh. Mỗi bản một file, chép từ `dong_goi/huong_dan/<thư mục gốc>.md` (`BaNin.md`, `BaNin_RaSoat.md`, `BaNin_DoiTen.md` — `dong_goi.huong_dan_goi`; 11/11/2026). Sửa giao diện mà đổi nhãn nút / ô được nhắc thì sửa luôn file này (`tests/test_dong_goi.py::test_huong_dan_goi_khop_giao_dien`) | |
+| `HUONG_DAN_SU_DUNG.md`: hướng dẫn cho người nhận gói — cài đặt, card màn hình (GPU), cách dùng, lỗi hay gặp, cài bản mới; không lệnh dòng lệnh. Mỗi bản một file, chép từ `dong_goi/huong_dan/<thư mục gốc>.md` (`BaNin.md`, `BaNin_RaSoat.md`, `BaNin_DoiTen.md`, `BaNin_KhongOCR.md` — `dong_goi.huong_dan_goi`; 11/11/2026). Sửa giao diện mà đổi nhãn nút / ô được nhắc thì sửa luôn file này (`tests/test_dong_goi.py::test_huong_dan_goi_khop_giao_dien`) | |
 
 **Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Đã dựng lại 08/11/2026 (`BaNin_20261108_ae2e5db.zip`, 273 MB, 50 phút): `python/Lib/site-packages/rapidocr/models/` có đủ ba file `.onnx` (det / rec / cls, ~32 MB), bước kiểm trên cây đã biên dịch xanh (1051 test, 60 bỏ qua `ngoai_goi`). Nếu một bản sau báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi. Gói dùng `onnxruntime-directml` thay `onnxruntime` của `requirements.txt` (11/11/2026, `kem_python`; bỏ ghim `onnxruntime*` của máy dựng): RapidOCR của máy nhận đọc bằng card màn hình bất kỳ có DirectX 12, không có card thì vẫn chạy CPU; bước kiểm dừng nếu onnxruntime của gói không có `DmlExecutionProvider`. Bản CUDA (`onnxruntime-gpu`, ~2 GB) không đóng vào gói. Trần nửa số luồng CPU của RapidOCR vẫn áp dụng trên máy nhận.
 
@@ -78,6 +78,7 @@ Tham số:
 - `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
 - `--chi-ra-soat`: dựng bản chỉ Rà soát OCR, đọc dữ liệu trên máy (mục 7).
 - `--chi-doi-ten`: dựng bản chỉ trang Đổi tên theo mã GCN (mục 7b).
+- `--khong-ocr`: dựng bản đầy đủ trừ trang Đổi tên theo mã GCN và Bước 4, vẫn có Bước 5 (mục 7c). Chỉ dùng một trong ba tham số `--chi-ra-soat` / `--chi-doi-ten` / `--khong-ocr`.
 
 Lần dựng đầu (28/10/2026, máy 16 nhân, `--song-song 4`) mất 7 phút:
 - biên dịch 25 phần khoảng 3–4 phút;
@@ -152,6 +153,8 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
 | `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` / `kho.che_do` bị sửa mất nhánh bản này |
 | `Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt` (`--chi-doi-ten`) | `dong_goi.DAU_CHI_DOI_TEN` và `config.DAU_CHI_DOI_TEN` phải cùng chữ (`tests/test_dong_goi.py` báo trước) | Sửa cho hai hằng giống nhau rồi dựng lại |
+| `Bản không chạy OCR không nhận dấu trong PHIEN_BAN.txt` (`--khong-ocr`) | `dong_goi.DAU_KHONG_OCR` và `config.DAU_KHONG_OCR` phải cùng chữ (`tests/test_dong_goi.py::test_ban_khong_ocr` báo trước), hoặc `commands.buoc_cua` bị sửa mất nhánh bỏ Bước 4 |
+| `Máy chủ giao diện của gói: bản không chạy OCR phải không có trang Đổi tên theo mã GCN và vẫn có trang Chạy bước OCR …` (`--khong-ocr`) | `api/trang.ma_trong_ban` bị sửa mất nhánh `config.KHONG_OCR`, hoặc trang Chạy bước OCR (mã `luong_ocr`) bị bỏ khỏi danh sách trang |
 | Bước 7 in `… pytest không thoát sau 90 phút, đã dừng` hoặc dừng với `pytest quá 90 phút chưa xong` | Bộ test trên cây biên dịch treo (`dong_goi.chay_test`, `GIO_TEST_TOI_DA`): dòng đầu là mọi test đã qua nhưng tiến trình không thoát — gói vẫn được nén; dòng sau là chưa chạy xong | Dòng sau: xem `log/pytest.log`, chạy riêng `pytest tests -x` trong `thu_test/` để tìm test treo |
 
 ---
@@ -213,6 +216,30 @@ Khác bản đầy đủ:
 Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo `C:\BaNin_DoiTen\HUONG_DAN_SU_DUNG.md` (nguồn `dong_goi/huong_dan/BaNin_DoiTen.md`; bản đầy đủ hơn: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*). Card màn hình: gói cài `onnxruntime-directml` nên máy nhận có card NVIDIA / AMD / Intel tự đọc bằng GPU, không cài hay cấu hình gì (mục 1).
 
 Kiểm khi dựng: Python của gói nạp mọi module đã biên dịch, mở được tkinter, có DirectML như bản đầy đủ; bộ test trên cây biên dịch **chỉ chạy test của trang Đổi tên và RapidOCR** (`dong_goi.TEST_CHI_DOI_TEN`: `test_doi_ten_gcn.py`, `test_doi_ten_gcn_ui.py`, `test_toa_do.py` — 11/11/2026, người dùng: "tôi chỉ cần đóng gói phần doi_ten_gcn thôi"; cả bộ mất 35–40 phút và hai lần dựng hỏng vì test của trang khác), sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_DOI_TEN` bật, `config.CHI_RA_SOAT` tắt và chế độ `local` khi đặt `KHO_BACKEND=drive`. Bộ test chờ tối đa `GIO_TEST_TOI_DA` = 90 phút (`dong_goi.chay_test`): pytest đã in dòng tổng kết toàn *passed* mà không thoát thì coi là đạt và ghi rõ, còn lại coi là hỏng — để một lần pytest treo không treo cả lần dựng.
+
+---
+
+## 7c. Bản không chạy OCR
+
+Cho máy làm mọi việc của bản đầy đủ **trừ chạy OCR** (11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất định có bước 5"): hồ sơ được OCR ở máy chạy OCR, máy cài bản này rà soát và xuất báo cáo Bước 5.
+
+```bash
+python -X utf8 dong_goi/dong_goi.py --khong-ocr
+```
+
+Ra `dist/BaNin_KhongOCR_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_KhongOCR/` nên giải nén vào `C:\` được `C:\BaNin_KhongOCR`, không đè `C:\BaNin`. Không dùng cùng `--chi-ra-soat` hay `--chi-doi-ten`.
+
+Khác bản đầy đủ:
+- File trong gói và mã biên dịch **như bản đầy đủ**: kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1`; chế độ kho mặc định `drive`; không có phần quản trị (mục 1). Script `4_ocr_processor` vẫn nằm trong gói: trang Nhập đơn (lưu đơn vào phiên) và việc thu hồi hồ sơ dùng hàm của nó.
+- `PHIEN_BAN.txt` thêm dòng `Bản: không chạy OCR …` (`dong_goi.DAU_KHONG_OCR`) → `config.KHONG_OCR` bật:
+  - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404);
+  - trang **Chạy bước OCR chỉ còn Bước 5** (`commands.buoc_cua`): thanh bước một nút, gọi thẳng Bước 4 qua `/api/luong-ocr/kiem-lenh` hay `/chay` trả 422 "Bước 4 không thuộc trang Chạy bước OCR"; chưa có phiên OCR nào xong thì Bước 5 ghi "bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo";
+  - trang **Tiếp nhận hồ sơ**: nút là **Chuyển vào thư mục quét** (bản đầy đủ: *Chuyển vào thư mục quét và OCR*) — chuyển hồ sơ vào thư mục quét của thôn, không xếp hàng Bước 4 (`routers/tiep_nhan.chuyen`).
+- Mọi trang khác như bản đầy đủ: Tiến độ, Chạy bước Excel, Sổ theo dõi, Bản đồ, Báo cáo ngày, Nhập đơn đăng ký, Rà soát OCR, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
+
+Người nhận đọc `C:\BaNin_KhongOCR\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin_KhongOCR.md`).
+
+Kiểm khi dựng: như bản đầy đủ — cả bộ test chạy trên cây biên dịch lúc `PHIEN_BAN.txt` chưa có dòng dấu (mọi trang, cả Bước 4, đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.KHONG_OCR` bật, hai cờ bản một trang tắt và `commands.buoc_cua("ocr")` chỉ còn Bước 5; máy chủ giao diện của gói phải trả đủ trang người dùng, có `luong_ocr`, không có `doi_ten_gcn` và Quản trị kho (`dong_goi.kiem_trang`).
 
 ---
 
