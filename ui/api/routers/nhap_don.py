@@ -51,7 +51,6 @@ from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
-KHAC = 'Khác — gõ tay…'
 _DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
 CAU_KHO = ('Chụp CCCD và ký trên điện thoại, Lưu vào hồ sơ chỉ dùng ở chế độ máy (như máy chủ tiếp nhận); chế độ kho Drive vẫn nhập, '
@@ -379,7 +378,6 @@ def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     thon = ra_soat.dia_chi_thon()
     return {'dia_ban': nc.dia_ban, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU],
             'hom_nay': date.today().isoformat(), 'dia_chi_thon': thon, 'dia_chi_mac_dinh': ra_soat.dia_chi_cua_thon(nc.tdp, thon),
-            'khac': KHAC,
             'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
             'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU},
             'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''],
@@ -462,11 +460,11 @@ def _kiem_luu(nc, mau, d):
     dc0 = ds[0].get('dia_chi') if ds else d.get('dia_chi_thua')
     ma_xa = config.doc_ma_xa(nc.dd['DIA_BAN_PATH'], nc.dia_ban)
     ma = DD.ma_ho_so(mau, d, ma_xa)
-    thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã']
+    thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — trang Địa bàn làm việc → bánh răng → Mã xã']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
     if ma and not don_dkdd.la_ma_ddk(ma):          # "5." / "23/1" / ô có chữ: Bước 4 không nhận mã → tên thư mục / file lệch
         thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
-    thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
+    thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — trang Địa bàn làm việc → Sửa danh sách thôn']
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
 
