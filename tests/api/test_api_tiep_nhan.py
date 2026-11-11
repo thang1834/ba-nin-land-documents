@@ -394,12 +394,10 @@ def test_noi_hang_doi_khong_mat_thon(dv):
 
 def test_may_chu_thu_dat_cong_tiep_nhan_khac(tmp_path):
     """Soát #150: may_chu_giao_dien --data-root <bản sao> chưa đặt GTDD_MAY_CHU_CONG → 8530; data/ của dự án hay đã đặt → giữ."""
-    import importlib.util
+    import importlib
     from pathlib import Path
     goc = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location('may_chu_giao_dien_thu', goc / 'scripts' / 'may_chu_giao_dien.py')
-    mc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mc)
+    mc = importlib.import_module('may_chu_giao_dien')      # theo tên module: bản đóng gói nạp bản biên dịch, không nạp file vỏ
     env = {}
     assert mc.dat_cong_tiep_nhan(str(tmp_path), env) == '8530' and env['GTDD_MAY_CHU_CONG'] == '8530'
     assert mc.dat_cong_tiep_nhan(str(tmp_path), {'GTDD_MAY_CHU_CONG': '9000'}) == '9000'
