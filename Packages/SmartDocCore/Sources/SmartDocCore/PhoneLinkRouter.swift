@@ -15,6 +15,10 @@ public enum PhoneLinkRoute: Equatable, Sendable {
     case retake(lane: String, cancel: Bool)
     /// POST "/delete?lane=&page=" — bỏ trang vừa lưu.
     case delete(lane: String, page: String)
+    /// GET "/cases?lane=" — các hồ sơ của lô, để chọn hồ sơ cần bổ sung.
+    case cases(lane: String)
+    /// POST "/attach?lane=&case=" — ghim máy vào một hồ sơ đã có; mã để nguyên chuỗi, hub mới kiểm UUID.
+    case attach(lane: String, caseID: String)
     case notFound
 }
 
@@ -26,8 +30,8 @@ public enum PhoneLinkRouter {
         let expected: String
         switch request.path {
         case "/": expected = "GET"
-        case "/join", "/new", "/upload", "/retake", "/delete": expected = "POST"
-        case "/state", "/thumb": expected = "GET"
+        case "/join", "/new", "/upload", "/retake", "/delete", "/attach": expected = "POST"
+        case "/state", "/thumb", "/cases": expected = "GET"
         default: return .notFound
         }
         guard method == expected else { return .methodNotAllowed }
@@ -46,6 +50,10 @@ public enum PhoneLinkRouter {
         case "/state": return .state(lane: lane)
         case "/new": return .newCase(lane: lane)
         case "/retake": return .retake(lane: lane, cancel: request.query["cancel"] == "1")
+        case "/cases": return .cases(lane: lane)
+        case "/attach":
+            guard let caseID = request.query["case"], !caseID.isEmpty else { return .badRequest("Thiếu mã hồ sơ.") }
+            return .attach(lane: lane, caseID: caseID)
         case "/thumb", "/delete":
             guard let page = request.query["page"], !page.isEmpty else { return .badRequest("Thiếu mã trang.") }
             return request.path == "/thumb" ? .thumb(lane: lane, page: page) : .delete(lane: lane, page: page)

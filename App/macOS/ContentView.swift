@@ -807,6 +807,8 @@ struct PhoneLinkPanel: View {
         if let serial = lane.serial { parts.append(serial) }
         // Người chụp đang thay một trang: người ở Mac biết để không sửa đúng trang ấy lúc này.
         if lane.retake, let page = lane.page { parts.append("đang chụp lại trang \(page.number) \(page.kind.rawValue)") }
+        // Máy này không gom hồ sơ mới mà đang chụp thêm vào một hồ sơ có sẵn.
+        if lane.pinned { parts.append("đang bổ sung") }
         return parts.joined(separator: " · ")
     }
 
@@ -855,6 +857,43 @@ struct PhoneLinkPanel: View {
         }
         .padding(14)
         .frame(width: 290)
+    }
+}
+
+/// Chụp bổ sung mặt GCN hay GT còn thiếu bằng điện thoại đang nối qua mã QR: ảnh sắp chụp của máy ấy vào hồ sơ đang xem.
+/// Chỉ hiện khi có máy đang nối. Một máy thì là công tắc; nhiều máy thì mở danh sách để chọn máy.
+struct PhoneSupplementButton: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var hub: PhoneLinkHub
+    let batchID: UUID
+    let record: CaseRecord
+
+    private func isHere(_ lane: PhoneLane) -> Bool { lane.pinned && lane.caseID == record.id }
+
+    private func binding(_ lane: PhoneLane) -> Binding<Bool> {
+        Binding(get: { hub.board.lane(lane.id).map(isHere) ?? false },
+                set: { model.setPhoneSupplement($0, lane: lane, batchID: batchID, record: record) })
+    }
+
+    var body: some View {
+        // Máy đang bổ sung hồ sơ này luôn hiện để còn tắt được, kể cả khi trang web trên máy ấy vừa ngủ.
+        let active = hub.activeLanes()
+        let lanes = active + hub.board.lanes.filter { lane in isHere(lane) && !active.contains { $0.id == lane.id } }
+        let label = Label("Chụp bổ sung từ iPhone", systemImage: "iphone.and.arrow.forward")
+        if lanes.count == 1, let lane = lanes.first {
+            Toggle(isOn: binding(lane)) { label }
+                .toggleStyle(.button)
+                .labelStyle(.iconOnly)
+                .help(isHere(lane) ? "\(lane.name) đang chụp bổ sung vào hồ sơ này. Bấm để thôi: ảnh sau vào hồ sơ mới."
+                                   : "Chụp bổ sung từ \(lane.name): ảnh sắp chụp vào hồ sơ này, GCN hay GT theo nút bấm trên điện thoại.")
+        } else if lanes.count > 1 {
+            Menu {
+                ForEach(lanes) { lane in Toggle(lane.name, isOn: binding(lane)) }
+            } label: { label }
+            .labelStyle(.iconOnly)
+            .fixedSize()
+            .help("Chụp bổ sung từ iPhone: ảnh sắp chụp của máy được chọn vào hồ sơ này.")
+        }
     }
 }
 
@@ -1109,6 +1148,7 @@ struct CaseDetailView: View {
                         }
                         .fixedSize()
                         .disabled(model.updateInProgress || model.isReceiving)
+                        if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
                     }
                 }
                 .padding(10)
@@ -1290,6 +1330,13 @@ struct CaseDetailView: View {
                     .onSubmit { model.setSerial(serialText, for: record) }
                     // Mỗi hồ sơ một ô riêng: có lúc SwiftUI đổi `serialText` mà ô AppKit vẫn hiện chữ của hồ sơ trước.
                     .id(record.id)
+                if record.serialStatus == .missing, !record.gcnPages.isEmpty {
+                    Button { model.rereadSerial(record) } label: {
+                        Label("Đọc lại", systemImage: "arrow.clockwise")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Đọc lại số seri từ bìa GCN")
+                }
                 if let target = model.serialReviewTarget {
                     Button { serialReview = target } label: {
                         Label("Đối chiếu seri", systemImage: "doc.text.magnifyingglass")
@@ -1311,7 +1358,12 @@ struct CaseDetailView: View {
         case .auto: return "Tự đặt tên. Kiểm tra lại nếu cần."
         case .confirmed: return "Đã xác nhận."
         case .suggested: return "Chưa chắc chắn. Đối chiếu với GCN rồi xác nhận."
-        case .missing: return "Không đọc được số seri trên trang 1. Hãy nhập tay, hoặc quét lại với mặt ngoài GCN trước."
+        case .missing:
+            // Bìa không có lỗi gì: lời nhắc quét lại sẽ làm người dùng chụp lại vô ích.
+            if model.engineFailedCases.contains(record.id) {
+                return "Bộ đọc chữ của macOS đang lỗi nên chưa đọc được bìa này. Bấm Đọc lại, hoặc nhập tay."
+            }
+            return "Không đọc được số seri trên trang 1. Hãy nhập tay, bấm Đọc lại, hoặc quét lại với mặt ngoài GCN trước."
         }
     }
 
@@ -1378,6 +1430,11 @@ struct CaseDetailView: View {
             ControlGroup {
                 tool("Chuyển sang \(other)", "arrow.left.arrow.right", help: "Chuyển trang này sang \(other) (⇧⌘M). Cả tài liệu, đổi chỗ GCN và GT: menu Trang.") { moveToOther(record) }
                     .disabled(page == nil)
+                // Trang chụp bổ sung luôn vào cuối; mặt ngoài GCN bổ sung sau phải lên trang 1 thì app mới đọc số seri từ nó.
+                tool("Đưa lên trang 1", "arrow.up.to.line",
+                     help: kind == .gcn ? "Đưa trang này lên trang 1. Trang 1 của GCN là mặt ngoài, nơi app đọc số seri."
+                                        : "Đưa trang này lên trang 1 của GT.") { moveToFront(record) }
+                    .disabled(page == nil || pageIndex == 0)
                 if kind == .gcn, let page, !page.canRecrop {
                     Toggle(isOn: Binding(get: { page.keepsFullPage == true },
                                          set: { model.setKeepsFullPage($0, record: record, kind: kind, pages: [page]) })) {
@@ -1457,6 +1514,13 @@ struct CaseDetailView: View {
 
     private func moveToOther(_ record: CaseRecord) {
         if let page = currentPage(record) { model.move(record, kind: kind, pages: [page]) }
+    }
+
+    /// Phần xem đi theo trang vừa đưa lên, để thấy ngay nó đã là trang 1.
+    private func moveToFront(_ record: CaseRecord) {
+        guard let page = currentPage(record), let batch = model.currentBatch, pageIndex > 0 else { return }
+        model.movePage(record, inBatch: batch.id, kind: kind, page: page, to: 0)
+        pageIndex = 0
     }
 
     private func commands(_ record: CaseRecord) -> PageCommands {

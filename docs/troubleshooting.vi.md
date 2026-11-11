@@ -124,6 +124,8 @@ Bấm **Quét GCN** rồi quét căn cước thì trang vào mục GCN. Chọn h
 - Trên bản 1.0.21, nếu đang gõ số seri, hãy đối chiếu xong rồi bấm **Xác nhận** hoặc **Lưu tên** trước khi đổi tab GCN/GT. Đổi tab khi còn gõ có thể làm ô nhập trở về số cũ.
 - Mặt ngoài GCN phải là trang đầu tiên của lượt quét. Nếu quét ngược thứ tự, nhấn **Quét lại trang** ở trang 1 hoặc nhập số seri.
 - App không lấy số từ trang nội dung, vì trang đó có các mã khác.
+- Bìa rõ, đúng trang đầu mà vẫn "không đọc được": bấm nút **Đọc lại** (mũi tên vòng, cạnh ô số seri) để app đọc lại đúng bìa đang có, không cần chụp lại. Nút chỉ hiện ở hồ sơ chưa có tên; tên đã chốt không bị đụng tới.
+- Dòng trạng thái ghi **Bộ đọc chữ của macOS đang lỗi**, hoặc app báo **Ổ đĩa gần đầy**: bìa không có lỗi gì, đừng chụp lại. Nguyên nhân đo được ngày 10/11/2026 là ổ đĩa của Mac gần đầy (lúc đó còn 6,9 GB trên 460 GB): macOS tự dọn bộ nhớ đệm vài phút một lần và xóa luôn phần bộ đọc chữ mà app đang dùng, nên app đang mở mất đọc chữ cho tới khi mở lại. Việc cần làm: **dọn bớt ổ đĩa** (nên còn trống trên 20 GB), rồi thoát hẳn và mở lại app. Từ 1.0.67 app tự đọc lại từng bìa bằng một tiến trình mới (tiến trình mới thì đọc được, cho tới đợt dọn kế tiếp), nên tên vẫn tự có, chỉ chậm hơn vài giây; hồ sơ nào còn thiếu tên thì bấm **Đọc lại**. Trong lúc bộ đọc lỗi, tự xoay trang theo chiều chữ không chạy: xem lại chiều trang và bấm **Xoay** nếu cần.
 
 ## Hai mặt GCN khác cỡ, hoặc lô báo cần xuất lại
 

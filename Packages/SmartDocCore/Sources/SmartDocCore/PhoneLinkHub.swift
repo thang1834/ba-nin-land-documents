@@ -28,6 +28,10 @@ public final class PhoneLinkHub: ObservableObject {
     public typealias BatchProvider = @MainActor () async -> UUID?
     /// Hồ sơ hiện có trong bộ nhớ của app, để trả tên đọc được cho điện thoại dù đọc xong sau lúc lưu.
     public typealias Lookup = @MainActor (_ batchID: UUID, _ caseID: UUID) -> CaseRecord?
+    /// Các hồ sơ của một lô như app đang có trong bộ nhớ, cũ trước mới sau, để điện thoại chọn hồ sơ cần bổ sung.
+    public typealias Cases = @MainActor (_ batchID: UUID) -> [CaseRecord]
+    /// Gọi sau khi một máy ghim vào hồ sơ đã có, để Mac chọn đúng hồ sơ ấy cho người ngồi máy thấy.
+    public typealias Focus = @MainActor (_ batchID: UUID, _ caseID: UUID, _ lane: PhoneLane) -> Void
 
     /// Những gì hub cần từ app, gom một chỗ để test thay từng phần.
     public struct Backend {
@@ -37,15 +41,21 @@ public final class PhoneLinkHub: ObservableObject {
         public var pageFile: PageFile
         public var batch: BatchProvider
         public var lookup: Lookup
+        public var cases: Cases
+        public var focus: Focus
 
+        /// `cases` và `focus` có mặc định để nơi chưa dùng bổ sung hồ sơ cũ không phải sửa.
         public init(process: @escaping Process, save: @escaping Save, delete: @escaping Delete, pageFile: @escaping PageFile,
-                    batch: @escaping BatchProvider, lookup: @escaping Lookup) {
+                    batch: @escaping BatchProvider, lookup: @escaping Lookup, cases: @escaping Cases = { _ in [] },
+                    focus: @escaping Focus = { _, _, _ in }) {
             self.process = process
             self.save = save
             self.delete = delete
             self.pageFile = pageFile
             self.batch = batch
             self.lookup = lookup
+            self.cases = cases
+            self.focus = focus
         }
     }
 
@@ -158,6 +168,24 @@ public final class PhoneLinkHub: ObservableObject {
             }
             // Cùng chuỗi với ảnh đang lưu của máy này, để không bỏ nhầm trang vừa bị thay.
             return await enqueue(id) { await self.remove(info, lane: id, batchID: batchID, caseID: caseID) }
+        case .cases(let id):
+            guard board.lane(id) != nil else { return Self.gone }
+            board.touch(id)
+            guard let batchID = await backend.batch() else { return .json(PhoneCaseList(cases: [])) }
+            return .json(PhoneCaseList(cases: PhoneCaseInfo.list(backend.cases(batchID))))
+        case .attach(let id, let raw):
+            guard board.lane(id) != nil else { return Self.gone }
+            board.touch(id)
+            guard let caseID = UUID(uuidString: raw) else {
+                return .json(PhoneLinkReply(ok: false, message: "Mã hồ sơ không đúng."), status: 400)
+            }
+            // Cùng chuỗi với ảnh đang lưu của máy này: ảnh bấm trước lúc chọn vẫn vào hồ sơ cũ của máy.
+            return await enqueue(id) {
+                if await self.pin(id, batchID: nil, caseID: caseID) { return self.snapshot(id) }
+                // 409 chứ không phải 404: trang web coi 404 là Mac đã quên máy và bắt tham gia lại.
+                return .json(PhoneLinkReply(ok: false, message: "Hồ sơ này không còn trên Mac. Chọn hồ sơ khác.",
+                                            lane: self.board.lane(id)?.snapshot), status: 409)
+            }
         case .forbidden:
             return .json(PhoneLinkReply(ok: false, message: "Mã phiên không còn đúng. Quét lại mã QR trên Mac."), status: 403)
         case .methodNotAllowed:
@@ -189,6 +217,31 @@ public final class PhoneLinkHub: ObservableObject {
         return await task.value
     }
 
+    /// Mac ghim một máy vào hồ sơ đã có (người ngồi máy chọn hồ sơ rồi nhờ người cầm điện thoại chụp bổ sung).
+    /// Xếp sau ảnh đang lưu của máy ấy. false khi không còn máy hoặc hồ sơ.
+    @discardableResult
+    public func attach(lane id: String, batchID: UUID, caseID: UUID) async -> Bool {
+        guard board.lane(id) != nil else { return false }
+        return await enqueue(id) { await self.pin(id, batchID: batchID, caseID: caseID) }
+    }
+
+    /// "Xong bổ sung" bấm từ Mac: máy ấy rời hồ sơ đang bổ sung, ảnh sau vào hồ sơ mới. Máy lạ thì không làm gì.
+    public func release(lane id: String) {
+        board.startNewCase(id)
+    }
+
+    /// Phần chung của /attach và `attach(lane:batchID:caseID:)`, chạy trong chuỗi của máy.
+    /// `batchID` nil là lô đang nhận ảnh. Số trang và tên lấy từ hồ sơ lúc ghim.
+    private func pin(_ id: String, batchID: UUID?, caseID: UUID) async -> Bool {
+        var resolved = batchID
+        if resolved == nil { resolved = await backend.batch() }
+        guard let batchID = resolved, let record = backend.lookup(batchID, caseID), board.lane(id) != nil else { return false }
+        board.attach(id, batchID: batchID, caseID: caseID, gcnCount: record.gcnPages.count, gtCount: record.gtPages.count,
+                     serial: Self.name(of: record))
+        if let lane = board.lane(id) { backend.focus(batchID, caseID, lane) }
+        return true
+    }
+
     private func store(_ data: Data, lane id: String, kind requested: DocumentKind) async -> PhoneLinkReply {
         let page: PagePayload
         do {
@@ -209,7 +262,14 @@ public final class PhoneLinkHub: ObservableObject {
                 kind = guess.kind
                 autoSorted = kind
             }
-            guard let batchID = await backend.batch() else { return fail(id, "Mac chưa mở được lô để lưu. Thử lại sau giây lát.") }
+            let batchID: UUID
+            if lane.pinned, let laneBatch = lane.batchID {
+                // Đang bổ sung: đích là hồ sơ đã ghim trong lô của máy, không phụ thuộc Mac đang mở lô nào.
+                batchID = laneBatch
+            } else {
+                guard let current = await backend.batch() else { return fail(id, "Mac chưa mở được lô để lưu. Thử lại sau giây lát.") }
+                batchID = current
+            }
             guard let chosen = board.target(for: id, kind: kind, batchID: batchID) else { return Self.goneReply }
             target = chosen
         }
@@ -231,6 +291,12 @@ public final class PhoneLinkHub: ObservableObject {
                           autoSorted: autoSorted, page: info)
             return PhoneLinkReply(ok: true, message: board.lane(id)?.message ?? "", lane: board.lane(id)?.snapshot)
         } catch {
+            // Hồ sơ đang bổ sung đã bị bỏ trên Mac: thả ghim, kẻo ảnh nào gửi tiếp cũng lỗi mà không có lối ra.
+            if let now = board.lane(id), now.pinned, let laneBatch = now.batchID, let caseID = now.caseID,
+               backend.lookup(laneBatch, caseID) == nil {
+                board.startNewCase(id)
+                return fail(id, "Hồ sơ đang bổ sung không còn trên Mac. Chọn hồ sơ khác hoặc chụp hồ sơ mới.")
+            }
             return fail(id, "Mac chưa lưu được trang này. \(error.localizedDescription)")
         }
     }

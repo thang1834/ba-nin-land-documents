@@ -1,17 +1,17 @@
 # Tính năng chính
 
-SmartDoc Scanner 1.0.66 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+SmartDoc Scanner 1.0.67 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
 
 ## Quét
 
 - **Quét qua iPhone (Continuity Camera):** bấm Quét GCN hoặc Quét GT trước, chụp trên iPhone, bản quét về Mac. Không cần cài gì lên iPhone.
 - **Camera trên bàn:** iPhone đặt trên giá, xem trực tiếp trên Mac (mặc định Desk View). Có khung giấy xanh/cam báo trước sẽ cắt hay giữ toàn ảnh, tự chụp khi giấy đứng yên, zoom, tự canh giấy.
-- **Quét từ nhiều điện thoại:** quét mã QR, chụp trên trang web trong Wi-Fi nội bộ (Android cũng được). Mỗi máy thành hồ sơ riêng. Xem lại, chụp lại hoặc bỏ trang ngay trên điện thoại.
+- **Quét từ nhiều điện thoại:** quét mã QR, chụp trên trang web trong Wi-Fi nội bộ (Android cũng được). Mỗi máy thành hồ sơ riêng. Xem lại, chụp lại hoặc bỏ trang ngay trên điện thoại. Hồ sơ cũ còn thiếu mặt GCN hay GT thì chụp bổ sung vào đúng hồ sơ đó, chọn trên điện thoại hoặc trên Mac.
 - **Thêm từ file:** PDF, JPG, PNG, HEIC, TIFF vào GCN/GT, hoặc tạo hồ sơ mới từ file.
 
 ## Xử lý tự động
 
-- **Đặt tên theo số seri:** đọc seri trên trang 1 GCN, đặt tên `<seri>-GCN.pdf` và `<seri>-GT.pdf`. Seri chưa chắc thì yêu cầu đối chiếu và xác nhận.
+- **Đặt tên theo số seri:** đọc seri trên trang 1 GCN, đặt tên `<seri>-GCN.pdf` và `<seri>-GT.pdf`. Seri chưa chắc thì yêu cầu đối chiếu và xác nhận. Bộ đọc chữ của macOS lỗi thì app tự đọc lại bằng một tiến trình mới; nút **Đọc lại** đọc lại bìa đang có mà không cần chụp lại.
 - **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng. Chọn đúng giấy tờ khi cạnh tờ giấy có vật nhỏ hay khi giấy tờ nằm trong khay, và giữ đúng tỷ lệ trang khi chụp xiên.
 - **Tự xoay** theo chiều chữ.
 - **Tự xếp** trang vào GCN hay GT theo nội dung: chữ của GCN, ảnh chân dung, dòng mã thẻ, tỷ lệ thẻ.
@@ -19,7 +19,7 @@ SmartDoc Scanner 1.0.66 là app Mac quét hồ sơ đất đai: Giấy chứng n
 
 ## Sửa trang và hồ sơ
 
-- Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
+- Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự, đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
 - **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
 - Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
 

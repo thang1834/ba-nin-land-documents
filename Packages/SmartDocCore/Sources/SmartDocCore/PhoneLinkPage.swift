@@ -78,6 +78,12 @@ public enum PhoneLinkPage {
     .row button,.plain{background:var(--soft);color:var(--text);font-size:16px;padding:8px}
     .row .wide{grid-column:1/-1}
     .main{background:var(--gcn);color:#fff;margin-top:14px}
+    h2{font-size:20px;font-weight:600;margin:0 0 12px}
+    .case{display:block;text-align:left;background:var(--card);color:var(--text);border:1px solid var(--line);
+    padding:12px 16px;margin-bottom:10px}
+    .case small{display:block;font-size:16px;font-weight:400;color:var(--sub)}
+    .case .chip{margin-top:6px}
+    #bBack{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));border:1px solid var(--line);margin-top:4px}
     label{display:block;font-size:16px;color:var(--sub);margin-bottom:8px}
     input[type=text]{font:inherit;font-size:20px;width:100%;min-height:56px;padding:0 14px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);color:var(--text)}
@@ -122,9 +128,15 @@ public enum PhoneLinkPage {
         <div class="row" id="more">
         <button id="pGCN" data-k="GCN">Thêm GCN từ Ảnh</button>
         <button id="pGT" data-k="GT">Thêm GT từ Ảnh</button>
+        <button class="wide" id="bFix">Bổ sung hồ sơ cũ</button>
         <button class="wide" id="bNew">Hồ sơ mới</button>
         </div>
         <p class="hint">Chụp xong là ảnh tự gửi sang Mac. Xem lại trang ở trên trước khi chụp tiếp.</p>
+        </section>
+        <section id="pick" hidden>
+        <h2>Chọn hồ sơ cần bổ sung</h2>
+        <div id="list"></div>
+        <button class="plain" id="bBack">Thôi</button>
         </section>
         <input class="vh" type="file" id="cGCN" accept="image/*" capture="environment" tabindex="-1">
         <input class="vh" type="file" id="cGT" accept="image/*" capture="environment" tabindex="-1">
@@ -136,6 +148,7 @@ public enum PhoneLinkPage {
         "use strict";
         var T=\#(token),KEY="smartdoc.lane."+T,lane=null,snap=null,queue=[],sent=0,total=0,running=false,busy=false,
         timer=null,gen=0,failed=null,failMsg="",held=null,obj=null,cur=null,muted="",misses=0,polling=false,warns=[],big=0,
+        picking=false,
         MAX=40*1024*1024,BIG="Ảnh quá lớn để gửi. Chụp bằng camera thay vì chọn ảnh gốc.",
         LOST="Không gửi được sang Mac. Kiểm tra Wi-Fi và SmartDoc trên Mac còn mở.";
         function $(id){return document.getElementById(id);}
@@ -180,6 +193,7 @@ public enum PhoneLinkPage {
         $("pv").hidden=!(src||chip||a||e);
         $("bGCN").hidden=re;$("bGT").hidden=re;$("more").hidden=re;
         $("bRetake").hidden=!re;$("bCancel").hidden=!re;
+        $("bNew").textContent=snap&&snap.pinned?"Xong bổ sung":"Hồ sơ mới";
         if(re)$("bRetake").textContent="Chụp lại "+nameOf(p);}
         // Đang có lỗi chưa xử lý hoặc câu vừa bỏ qua thì không để /state ghi đè lời báo.
         function show(s){
@@ -192,10 +206,12 @@ public enum PhoneLinkPage {
         c.textContent="GCN "+(s.gcn||0)+" · GT "+(s.gt||0)+" · hồ sơ "+(s.cases||0);
         render();}
         function lock(on){
-        var b=document.querySelectorAll("#app button,#card button");
+        var b=document.querySelectorAll("#app button,#card button,#pick button");
         for(var i=0;i<b.length;i++)b[i].disabled=on;}
+        // Màn chọn hồ sơ thay chỗ các nút chụp; Mac quên máy thì màn ấy cũng đóng.
         function screen(joined){
-        $("join").hidden=joined;$("app").hidden=!joined;
+        if(!joined)picking=false;
+        $("join").hidden=joined;$("app").hidden=!joined||picking;$("pick").hidden=!joined||!picking;
         if(!joined){$("title").textContent="SmartDoc";$("serial").hidden=true;$("counts").hidden=true;}
         poll();}
         // Mã QR cũ thì Bắt đầu cũng hỏng: giấu đi, chỉ còn lời bảo quét lại.
@@ -281,6 +297,30 @@ public enum PhoneLinkPage {
         busy=true;gen++;muted="";lock(true);
         call(p,o,{method:"POST"}).then(show).catch(function(e){fail(e);muted=snap&&snap.message||"";})
         .then(function(){busy=false;lock(running);refresh();});}
+        function pick(on){picking=on;screen(!!lane);window.scrollTo(0,0);}
+        function note(text){
+        var l=$("list"),p=document.createElement("p");
+        l.textContent="";p.className="hint";p.textContent=text;l.appendChild(p);}
+        // Mỗi hồ sơ một nút dựng bằng DOM: tên, số trang, và nhãn còn thiếu gì nếu có.
+        function row(c){
+        var b=document.createElement("button"),s=document.createElement("small");
+        b.className="case";b.appendChild(document.createTextNode(c.name||"Chưa có tên"));
+        s.textContent="GCN "+(c.gcn||0)+" · GT "+(c.gt||0);b.appendChild(s);
+        if(c.need){var w=document.createElement("span");w.className="chip warn";w.textContent=c.need;b.appendChild(w);}
+        b.onclick=function(){if(running||busy)return;pick(false);act("/attach",{"case":c.id});};
+        return b;}
+        // Danh sách lấy mới mỗi lần mở, vì hồ sơ trên Mac đổi liên tục.
+        function fix(){
+        if(running||busy||!lane)return;
+        note("Đang lấy danh sách hồ sơ…");pick(true);
+        busy=true;muted="";lock(true);
+        call("/cases",{lane:lane},null,10000).then(function(r){
+        var a=r&&r.cases||[],l=$("list");
+        if(!a.length)return note("Lô này chưa có hồ sơ nào.");
+        l.textContent="";
+        for(var i=0;i<a.length;i++)l.appendChild(row(a[i]));
+        }).catch(function(e){pick(false);fail(e);muted=snap&&snap.message||"";})
+        .then(function(){busy=false;lock(running);});}
         function picker(btn,input){
         $(btn).onclick=function(){if(!running&&!busy)$(input).click();};
         $(input).onchange=function(){
@@ -311,8 +351,11 @@ public enum PhoneLinkPage {
         failed=null;hold(null);muted=snap&&snap.message||"";say("Đã bỏ ảnh chưa gửi.",false);render();};
         $("shot").onerror=function(){this.hidden=true;};
         $("bNew").onclick=function(){
-        if(running||busy||!confirm("Bắt đầu hồ sơ mới? Ảnh gửi sau sẽ vào hồ sơ khác."))return;
+        if(running||busy||!confirm(snap&&snap.pinned?"Xong bổ sung? Ảnh gửi sau sẽ vào hồ sơ mới."
+        :"Bắt đầu hồ sơ mới? Ảnh gửi sau sẽ vào hồ sơ khác."))return;
         act("/new",{});};
+        $("bFix").onclick=fix;
+        $("bBack").onclick=function(){if(!running&&!busy)pick(false);};
         $("bJoin").onclick=join;
         $("name").onkeydown=function(e){if(e.key==="Enter"&&!e.isComposing)join();};
         document.addEventListener("visibilitychange",function(){poll();if(document.visibilityState==="visible")refresh();});
