@@ -446,7 +446,8 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     class RapidThamSo:
         def __init__(self, params):
             tao.append(params)
-            p = 'CUDAExecutionProvider' if params.get('EngineConfig.onnxruntime.use_cuda') else 'CPUExecutionProvider'
+            p = ('CUDAExecutionProvider' if params.get('EngineConfig.onnxruntime.use_cuda') else
+                 'DmlExecutionProvider' if params.get('EngineConfig.onnxruntime.use_dml') else 'CPUExecutionProvider')
             self.text_det = SimpleNamespace(session=SimpleNamespace(session=SimpleNamespace(get_providers=lambda: [p])))
     monkeypatch.setitem(sys.modules, 'rapidocr', SimpleNamespace(RapidOCR=RapidThamSo))
     monkeypatch.setitem(sys.modules, 'onnxruntime', SimpleNamespace(get_available_providers=lambda: nha, preload_dlls=lambda: goi.append('dll'),
@@ -470,5 +471,31 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     assert m.may_doc() == 'GPU (CUDA)'
     monkeypatch.setattr(cfg, 'RAPIDOCR_LUONG_CPU', 3)
     assert m.luong_toi_da() == 3 and m.luong_toi_da(64) == 3
+    # onnxruntime-directml (11/11/2026): card bất kỳ có DirectX 12 — use_dml, KHÔNG truyền dml_ep_cfg (có thì phiên lùi về CPU)
+    nha[:] = ['DmlExecutionProvider', 'CPUExecutionProvider']
+    assert m.loai_gpu() == 'DirectML' and m.co_gpu() and m.tien_trinh_toi_da() == 2
+    m._engine = None
+    m._lay_engine(1)
+    assert tao[-1]['EngineConfig.onnxruntime.use_dml'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 1
+    assert not any('dml_ep_cfg' in k or 'cuda' in k for k in tao[-1]) and m.may_doc() == 'GPU (DirectML)'
+    monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', False)
+    assert m.loai_gpu() == '' and not m.co_gpu()
     monkeypatch.setitem(sys.modules, 'onnxruntime', None)                        # không có onnxruntime → không GPU
     assert not m.co_gpu()
+
+
+@pytest.mark.ma_nguon
+def test_va_dml_rapidocr_tra_dict_thuong(monkeypatch):
+    """RapidOCR 3.10 đưa dml_ep_cfg cho onnxruntime dạng DictConfig → onnxruntime từ chối, lặng lẽ lùi về CPU (đo 11/11/2026: đó là lý do
+    PR #140 tưởng DirectML không chạy). _va_dml_rapidocr thay ProviderConfig.dml_ep_cfg của bản RapidOCR ĐANG CÀI bằng dict thường chọn
+    card mạnh nhất; RapidOCR khác cấu trúc thì để nguyên, không lỗi."""
+    pc = importlib.import_module('rapidocr.inference_engine.onnxruntime.provider_config')
+    monkeypatch.setattr(pc.ProviderConfig, 'dml_ep_cfg', pc.ProviderConfig.dml_ep_cfg)   # trả lại hàm gốc sau test
+    m = _toa_do_rieng()
+    m._va_dml_rapidocr()
+    cfg = pc.ProviderConfig.dml_ep_cfg(None)
+    assert type(cfg) is dict and cfg == {'performance_preference': 'high_performance', 'device_filter': 'gpu'}
+    cfg['device_filter'] = 'npu'
+    assert m.DML_CAU_HINH['device_filter'] == 'gpu'                              # mỗi lần một dict mới, sửa không lan
+    monkeypatch.setitem(sys.modules, 'rapidocr.inference_engine.onnxruntime.provider_config', SimpleNamespace())
+    m._va_dml_rapidocr()                                                         # không có ProviderConfig: bỏ qua

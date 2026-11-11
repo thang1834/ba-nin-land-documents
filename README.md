@@ -34,6 +34,7 @@ pip install -r requirements.txt
 - **MicroStation V8i**: chỉ cho trang Bản đồ (đọc .dgn); không có thì các phần khác vẫn chạy.
 - **Node 24 + npm 11**: chỉ khi sửa giao diện Vue (`cd ui/web ; npm ci ; npm run build`); chạy giao diện không cần — bản dựng `ui/web/dist` có sẵn trong kho mã.
 - **9router** chạy trên máy OCR (`http://localhost:20128`); khóa đặt trong `.secrets/khoa_api.env` một dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx`). OCR chỉ chạy ở máy có 9router; Tesseract đang tắt.
+- **GPU** (tùy chọn): thay `onnxruntime` bằng `onnxruntime-directml` (card bất kỳ, gói phát hành có sẵn) hoặc `onnxruntime-gpu[cuda,cudnn]` (NVIDIA) thì RapidOCR (tọa độ ô, đọc mã GCN) chạy GPU, CPU nhẹ hẳn; không có thì chạy CPU, dùng tối đa nửa số luồng CPU ([docs/cai-dat.md](docs/cai-dat.md)).
 - Sau khi clone: tạo địa bàn bằng nút ＋ Thêm (ô Phường / xã) ở thanh bên giao diện, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
 
 Đầy đủ (Tesseract tùy chọn, client OAuth của kho): [docs/cai-dat.md](docs/cai-dat.md).

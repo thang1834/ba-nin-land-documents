@@ -192,8 +192,11 @@ def _so(x):
 
 
 def cau_may(dt, may, toc_do, goi_y, toi_da):
-    """Dòng cấu hình máy + số đo tốc độ (ba biến thể nguyên văn — DT-32)."""
+    """Dòng cấu hình máy + số đo tốc độ (ba biến thể nguyên văn — DT-32); máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml)
+    thì ghi rõ đọc mã bằng card màn hình."""
     nhan = f'{may["nhan"]} nhân / ' if may.get('nhan') else ''
+    gpu = dt.toa_do.loai_gpu()
+    gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ' if gpu else ''
     ram = f' · RAM {_so(may["ram_gb"])} GB (đang trống {_so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
     if toc_do:
         da_do = ' · '.join(f'{k} luồng {_so(v["giay"] / v["file"])} giây/file ({v["file"]} file)' for k, v in sorted(toc_do.items()))
@@ -202,8 +205,9 @@ def cau_may(dt, may, toc_do, goi_y, toi_da):
     else:
         cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {dt.SO_FILE_DO_TOC_DO} file '
                   'trở lên trang sẽ ghi tốc độ thật của máy.')
-    return (f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}. Gợi ý đọc **{goi_y}** luồng song song, tối đa **{toi_da}** '
-            f'(mỗi luồng đọc cần khoảng {_so(dt.RAM_MOI_TIEN_TRINH_GB)} GB RAM).{cau_do}')
+    return (f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa '
+            f'**{toi_da}** (mỗi luồng đọc chiếm khoảng một nhân CPU và {_so(dt.RAM_MOI_TIEN_TRINH_GB)} GB RAM — máy cần làm việc khác thì '
+            f'giảm xuống, đọc chậm hơn).{cau_do}')
 
 
 def dong_doc(d):

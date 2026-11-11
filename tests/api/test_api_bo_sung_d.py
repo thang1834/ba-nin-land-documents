@@ -354,9 +354,15 @@ def test_doi_ten_cau_may_toc_do_va_so_luong_song_song(m_dt, may, dv, monkeypatch
     url = '/api/doi-ten/ke-hoach'
     d = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()
     assert d['cau_may'] == ('Máy này: CPU thử · 8 nhân / 16 luồng CPU · RAM 32 GB (đang trống 20,5 GB). Gợi ý đọc **4** luồng song song, '
-                            'tối đa **5** (mỗi luồng đọc cần khoảng 0,6 GB RAM). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU '
+                            'tối đa **5** (mỗi luồng đọc chiếm khoảng một nhân CPU và 0,6 GB RAM — máy cần làm việc khác thì giảm xuống, đọc '
+                            'chậm hơn). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU '
                             'một luồng đọc; đọc xong một lượt từ 10 file trở lên trang sẽ ghi tốc độ thật của máy.')
     assert (d['goi_y'], d['toi_da']) == (4, 5)
+    # máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml) → dòng cấu hình máy ghi rõ đọc bằng card màn hình
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'DirectML')
+    assert ('16 luồng CPU · RAM 32 GB (đang trống 20,5 GB) · đọc mã bằng **card màn hình (GPU, DirectML)**, CPU nhẹ. Gợi ý'
+            in may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['cau_may'])
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: '')
     DT.ghi_toc_do(1, 62, 303.8)
     DT.ghi_toc_do(8, 62, 267.8)
     cau = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['cau_may']

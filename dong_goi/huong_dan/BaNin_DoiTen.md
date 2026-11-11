@@ -1,0 +1,92 @@
+# Hướng dẫn sử dụng — Đổi tên hồ sơ quét theo mã GCN (bản BaNin_DoiTen)
+
+Bản này chỉ có một việc: đặt lại tên các file PDF hồ sơ quét theo **mã GCN** (số phát hành in trên bìa giấy chứng nhận).
+Ví dụ `061.pdf` thành `CI116241.pdf`. App chạy ngay trên máy, đọc mã bằng bộ đọc chữ đi kèm, **không gửi gì ra ngoài**,
+không cần mạng, không cần đăng nhập.
+
+Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
+
+
+## 1. Cài đặt (một lần)
+
+1. Giải nén file `BaNin_DoiTen_<ngày>_<mã>.zip` vào ổ `C:\` → được thư mục `C:\BaNin_DoiTen`.
+   Không cần cài Python, LibreOffice hay gì thêm.
+2. Bấm đúp `C:\BaNin_DoiTen\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
+   - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app.
+   - **2 Ẩn vào khay hệ thống**: không có cửa sổ đen, chỉ một biểu tượng ở góc phải thanh tác vụ (cạnh đồng hồ).
+     Chuột phải biểu tượng: *Mở giao diện*, *Thoát*, *Khởi động cùng Windows*.
+   - **3 Thoát**.
+3. Trình duyệt mở trang `http://127.0.0.1:8501`. Nếu không tự mở thì gõ địa chỉ đó vào trình duyệt.
+   Chỉ máy này vào được trang.
+
+
+## 2. Card màn hình (GPU)
+
+App tự đọc mã bằng **card màn hình** nếu máy có (NVIDIA, AMD hay Intel đều được), **không cần cài hay cấu hình gì**.
+Kiểm: dòng **Máy này:** dưới hàng số file ghi *đọc mã bằng card màn hình (GPU, DirectML), CPU nhẹ*.
+
+- Đọc bằng GPU thì CPU nhẹ, máy vẫn làm việc khác được. Số luồng đọc song song tối đa là 2 (thêm luồng không nhanh hơn).
+- Dòng đó không ghi GPU (máy không có card, hoặc Windows quá cũ) thì app đọc bằng CPU — vẫn chạy được, chậm hơn.
+- Máy có card mà vẫn không ghi GPU: cập nhật driver card màn hình (Windows Update, hoặc trang của NVIDIA / AMD / Intel)
+  rồi tắt app, mở lại.
+
+
+## 3. Đổi tên một thư mục
+
+Mỗi file PDF là một hồ sơ (GCN, đơn và giấy tờ khác quét chung một file cũng được). App không tách file,
+không sửa nội dung, chỉ đổi tên.
+
+1. Bấm **Chọn thư mục** → chọn thư mục chứa các file PDF.
+   Hộp chọn thư mục có khi nằm sau cửa sổ trình duyệt: xem trên thanh tác vụ.
+   Cách khác: dán đường dẫn thư mục vào ô **Thư mục chứa PDF** rồi Enter.
+   Tên thư mục, tên file có dấu đều được. App chỉ đọc PDF nằm ngay trong thư mục đó, không vào thư mục con.
+2. Dòng **Máy này:** ghi cấu hình máy và mức gợi ý số luồng. Thanh trượt **Số luồng đọc song song** đặt sẵn mức gợi ý,
+   để nguyên là được. Cần dùng máy làm việc khác cùng lúc thì kéo xuống 1–2.
+3. Bấm **Đọc mã N file**. Thanh tiến độ ghi còn bao lâu; bảng bên dưới hiện từng file vừa đọc xong.
+   Đọc tới đâu nhớ tới đó: tắt app hay rời trang giữa chừng thì lần sau bấm lại là đọc tiếp.
+4. Xem bảng — mỗi file một dòng, có **ảnh cắt dòng mã** cạnh mã máy đọc (bấm đúp ảnh để phóng to):
+   - dòng **Chắc**: đã tick sẵn ô **Đổi**;
+   - dòng **Cần kiểm** (nằm trên cùng, cột Ghi chú nêu lý do): so ảnh với mã. Đúng thì tick ô **Đổi**;
+     sai thì gõ lại mã ở cột **Mã GCN** (`ci116198` hay `CI 116198` đều được) — sửa mã là đồng ý đổi theo mã vừa sửa;
+   - dòng **Chưa có mã**: xem ảnh rồi gõ mã, hoặc để nguyên (file giữ tên cũ).
+5. Dòng dưới bảng ghi sẽ đổi bao nhiêu file. Muốn xem trước thì mở *Xem trước K tên mới*.
+   Bấm **Đổi tên K file**.
+
+Công tắc **Nối -GCN vào tên** (tắt sẵn): bật thì tên mới là `CI116241-GCN.pdf` thay vì `CI116241.pdf`.
+
+**Đọc lại từ đầu**: thư mục đã đọc hết mà muốn đọc lại (thử số luồng khác) — không đổi tên file nào, mã đã sửa vẫn giữ.
+
+
+## 4. Hai file cùng một mã
+
+App **không bao giờ ghi đè** file.
+
+- Hai file ra cùng mã mà cả hai đều chắc (hoặc bạn đã tick): một file giữ tên `<Mã>.pdf`, file còn lại chuyển vào
+  thư mục con **`_trung`** thành `<Mã> (2).pdf`, `<Mã> (3).pdf`… Dòng báo *Trùng mã — chuyển vào _trung*.
+- Còn dòng *Cần kiểm* chưa tick trong nhóm trùng, hoặc thư mục đã có file mang tên đó mà là hồ sơ khác:
+  dòng báo *Trùng tên mới* và không đổi. So ảnh, sửa mã hoặc tick rồi bấm đổi lại.
+
+
+## 5. Nhật ký — đổi nhầm thì sao
+
+Mỗi lần bấm **Đổi tên K file**, app ghi một file `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục đó
+(giờ, tên cũ, tên mới, mã, máy đọc hay sửa tay). Đổi nhầm thì mở file nhật ký bằng Excel và đổi lại tên tay theo cột tên cũ.
+
+Cuối trang: dòng **Nhật ký đọc mã** (đọc bao nhiêu file, bao nhiêu ra mã, mất bao lâu), mục gập *Kết quả đọc từng file*
+và mục gập *Nhật ký đổi tên* (gộp mọi lần đổi của thư mục).
+
+
+## 6. Lỗi hay gặp
+
+- **Bấm Chọn thư mục không thấy gì**: hộp chọn đang nằm sau trình duyệt — xem thanh tác vụ. Vẫn không có thì dán đường dẫn
+  thư mục vào ô **Thư mục chứa PDF** (trong File Explorer: bấm vào thanh địa chỉ, Ctrl+C).
+- **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
+- Dòng báo *file đang mở ở chương trình khác*: đóng file PDF đó (trình xem PDF, trình duyệt) rồi bấm **Đổi tên** lại.
+- **Máy chạy nóng, quạt kêu to**: kéo **Số luồng đọc song song** xuống 1–2 trước khi bấm Đọc mã.
+- Chế độ khay báo *Máy chủ tiếp nhận đã tắt*: bình thường với bản này, bỏ qua.
+
+
+## 7. Có bản mới
+
+Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin_DoiTen`.
+Giữ nguyên thư mục `data` (app nhớ thư mục đã đọc và tốc độ đo của máy ở đó).
