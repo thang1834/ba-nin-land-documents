@@ -155,7 +155,7 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
 </script>
 
 <template>
-  <div class="flex max-w-7xl flex-col gap-5">
+  <div class="flex flex-col gap-5">
     <div class="flex items-center justify-between gap-3">
       <h1 class="text-2xl font-semibold">{{ tieuDe }}</h1>
       <UTooltip text="Đọc lại: tính lại từ file trên đĩa (bình thường trang tự tính lại khi file đổi)">

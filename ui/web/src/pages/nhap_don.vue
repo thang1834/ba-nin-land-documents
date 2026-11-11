@@ -181,7 +181,7 @@ const luu = useHanhDong(async () => {
 </script>
 
 <template>
-  <div class="flex max-w-7xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
     <h1 class="text-2xl font-semibold">Nhập đơn đăng ký</h1>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
@@ -192,7 +192,7 @@ const luu = useHanhDong(async () => {
       <SplitPane ref="chia" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
-        <form class="nd-form flex h-full flex-col gap-3 overflow-auto p-1 pr-3" autocomplete="off" @submit.prevent>
+        <form class="nd-form flex flex-col gap-3 overflow-auto" autocomplete="off" @submit.prevent>
           <!-- Một dòng: nhãn đứng trước ba tab mẫu (11/11/2026 — tab thay ô chọn xổ) -->
           <div class="flex items-center gap-3">
             <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
@@ -437,9 +437,13 @@ const luu = useHanhDong(async () => {
 .nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
 .nd-nhan { font-size: 14px; font-weight: 500; }
 .nd-form { container: nd-form / inline-size; }
+/* Đệm 4 px cho viền tiêu điểm của ô không bị overflow cắt, bù lề âm để ô thẳng hàng với tiêu đề trang và mép trên khung xem trước;
+   phải chừa 12 px cho thanh cuộn */
+.nd-form { margin: -4px 0 0 -4px; padding: 4px 12px 4px 4px; height: calc(100% + 4px); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
-.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; background: var(--gtdd-nen); }
+/* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
+.nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
 .nd-xem { container: nd-xem / inline-size; }
 .nd-zoom-muc { min-width: 46px; justify-content: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .nd-doi { margin-left: 6px; }
