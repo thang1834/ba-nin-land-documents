@@ -67,15 +67,7 @@ struct AppLandFormSnapshotProbe {
                         width: 480, height: 700)
         LandFormMemory.shared.upsert(LandFormBed.locality)
 
-        // Gõ nhanh: bộ tách dòng giả (lõi của nhánh này chưa có thân thật).
-        LandFormQuickEntrySheet.parse = { text in
-            text.split(whereSeparator: \.isNewline).map { line in
-                let parts = line.split(separator: " ", maxSplits: 3).map(String.init)
-                return ParcelSlipRow(sheet: parts.count > 0 ? parts[0] : "", number: parts.count > 1 ? parts[1] : "",
-                                     area: parts.count > 2 ? parts[2] : "", place: parts.count > 3 ? parts[3] : "",
-                                     unsure: parts.count < 3)
-            }
-        }
+        // Gõ nhanh qua bộ tách dòng thật của lõi.
         try await shoot(LandFormQuickEntrySheet(draft: draft, text: "7 12 300,5 Đồng Cửa\n7 15 250\n9 3 1.120,4 Bãi Mẫu\n9 8"),
                         "go-nhanh", width: 620, height: 420)
         try await shoot(LandFormLocalityEditor(memory: .shared, draft: LandFormBed.locality, saved: { _ in }), "dia-ban", width: 440, height: 430)

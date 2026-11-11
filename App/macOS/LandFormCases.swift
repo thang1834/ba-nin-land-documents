@@ -26,14 +26,34 @@ enum LandFormCases {
 
     // MARK: Lô đơn
 
-    /// Lô đơn của một ngày: lô đúng tên ngày đó, không thì lô đơn khác cùng ngày, chưa có thì tạo.
-    static func batch(for date: Date, in model: AppModel) async throws -> Batch {
-        let name = Naming.batchName(for: date)
+    /// Lô đơn đang có của một ngày: lô đúng tên ngày đó, không thì lô đơn khác cùng ngày.
+    private static func existingBatch(named name: String, in model: AppModel) -> Batch? {
         let lots = model.batches.filter(\.isLandForm)
         if let exact = lots.first(where: { $0.name == name }) { return exact }
-        if let day = Naming.batchDate(from: name), let same = lots.first(where: { Naming.batchDate(from: $0.name) == day }) {
-            return same
+        guard let day = Naming.batchDate(from: name) else { return nil }
+        return lots.first { Naming.batchDate(from: $0.name) == day }
+    }
+
+    /// Chờ việc tạo lô đang dở ở chỗ khác xong đã, để không ra hai lô cùng ngày. Nhường vài nhịp cho tác vụ kia kịp gọi
+    /// kho, rồi đi một vòng qua kho: kho làm tuần tự, nên lúc quay về thì lô kia (nếu có) đã nằm trong danh sách.
+    private static func settleLots(in model: AppModel) async {
+        for _ in 0..<3 { await Task.yield() }
+        _ = await model.store.exportsDir(batchID: UUID())
+        await Task.yield()
+    }
+
+    /// Lô đơn của một ngày: lô đang có của ngày đó, chưa có thì tạo.
+    static func batch(for date: Date, in model: AppModel) async throws -> Batch {
+        let name = Naming.batchName(for: date)
+        if let found = existingBatch(named: name, in: model) { return found }
+        // Lô đơn của hôm nay khi vừa sang khu Đăng ký: cửa sổ chính đang tự tạo nó, và `ensureBatch` gộp các lần tạo trùng
+        // nhau thành một. Đi qua đó thay vì tạo thêm ở đây.
+        if name == Naming.batchName(for: Date()), model.mode == .landForm, model.currentBatch == nil,
+           let ensured = await model.ensureBatch(), ensured.isLandForm, ensured.name == name {
+            return ensured
         }
+        await settleLots(in: model)
+        if let found = existingBatch(named: name, in: model) { return found }
         let made = try await model.store.createBatch(name: name, date: date, kind: .landForm)
         // Cùng thứ tự với lúc mở app: lô mới tạo đứng trước.
         let index = model.batches.firstIndex { $0.createdAt <= made.createdAt } ?? model.batches.count
@@ -41,12 +61,24 @@ enum LandFormCases {
         return made
     }
 
-    /// Lô nhận đơn mới: lô đơn đang chọn, không thì lô đơn của hôm nay.
+    /// Lô nhận đơn mới: lô đơn đang chọn, không thì lô đơn của hôm nay (tạo khi chưa có).
     private static func currentBatch(in model: AppModel) async throws -> Batch {
-        if model.mode != .landForm { model.setMode(.landForm) }
         if let current = model.currentBatch, current.isLandForm { return current }
-        if let ensured = await model.ensureBatch(), ensured.isLandForm { return ensured }
+        await settleLots(in: model)
+        if let current = model.currentBatch, current.isLandForm { return current }
+        if model.mode == .landForm, let ensured = await model.ensureBatch(), ensured.isLandForm { return ensured }
         return try await batch(for: Date(), in: model)
+    }
+
+    /// Chọn một hồ sơ đơn ở cửa sổ chính. Gán lô trước (đổi `selection` xóa hồ sơ đang chọn); khu làm việc đi theo lô.
+    private static func select(batchID: UUID, caseID: UUID, in model: AppModel) {
+        if model.isSearching { model.searchText = "" }
+        model.selection = .batch(batchID)
+        if model.mode != .landForm { model.setMode(.landForm) }
+        // Đổi khu có thể chọn lại lô hôm nay của khu đó: chọn lại đúng lô của hồ sơ này.
+        if model.selection != .batch(batchID) { model.selection = .batch(batchID) }
+        model.selectedCase = caseID
+        model.rowToReveal = .record(batch: batchID, caseID: caseID)
     }
 
     // MARK: Đơn mới
@@ -63,12 +95,8 @@ enum LandFormCases {
             let blank = LandFormDraft.blank(memory: .shared)
             let (updated, caseID) = try await model.store.addFormCase(batchID: batch.id, form: blank)
             adopt(updated, in: model)
-            if model.isSearching { model.searchText = "" }
             justCreated = caseID
-            // Gán lô trước: đổi `selection` xóa hồ sơ đang chọn.
-            model.selection = .batch(batch.id)
-            model.selectedCase = caseID
-            model.rowToReveal = .record(batch: batch.id, caseID: caseID)
+            select(batchID: batch.id, caseID: caseID, in: model)
             return caseID
         } catch {
             model.show(error)
@@ -291,13 +319,7 @@ enum LandFormCases {
             model.batches.removeAll { $0.id == id }
         }
 
-        if let first = imported.first {
-            if model.mode != .landForm { model.setMode(.landForm) }
-            if model.isSearching { model.searchText = "" }
-            model.selection = .batch(first.batchID)
-            model.selectedCase = first.caseID
-            model.rowToReveal = .record(batch: first.batchID, caseID: first.caseID)
-        }
+        if let first = imported.first { select(batchID: first.batchID, caseID: first.caseID, in: model) }
         var message = imported.isEmpty ? "Chưa nhập được đơn nào." : "Đã nhập \(imported.count) đơn."
         if !skipped.isEmpty { message += " Bỏ qua \(skipped.count) file: \(listed(skipped))." }
         if !imported.isEmpty, let place = uncoded.sorted().first {

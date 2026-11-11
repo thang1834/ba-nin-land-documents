@@ -293,15 +293,22 @@ final class LandFormSlipModel: ObservableObject {
 
     private func fail(_ error: Error, provider: ParcelSlipProvider, model: String) {
         task = nil
-        switch error as? ParcelSlipReader.Failure {
-        case .rejectedKey?, .missingKey?:
-            editsKey = true
-        case .unreadable?:
-            suggestsStronger = model != provider.strongerModel
-        default:
-            break
+        // Lượt đọc bị hủy giữa chừng không phải lỗi: về lại trạng thái trước khi đọc.
+        if error is CancellationError {
+            phase = rows.isEmpty ? .idle : .done
+            return
         }
-        phase = .failed(error.localizedDescription)
+        guard let failure = error as? ParcelSlipReader.Failure else {
+            phase = .failed(error.localizedDescription)
+            return
+        }
+        switch failure {
+        case .rejectedKey, .missingKey: editsKey = true
+        case .unreadable: suggestsStronger = model != provider.strongerModel
+        default: break
+        }
+        // Câu của lõi nói rõ khóa hay tài khoản của nhà nào.
+        phase = .failed(failure.message(for: provider))
     }
 
     // MARK: Đưa vào đơn

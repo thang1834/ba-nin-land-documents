@@ -240,7 +240,7 @@ struct AppLandFormSlipTests {
         calls.respond(.failure(ParcelSlipReader.Failure.unreadable("kết quả bị cắt")))
         model.read()
         try await finished(model)
-        #expect(model.phase == .failed(ParcelSlipReader.Failure.unreadable("kết quả bị cắt").errorDescription ?? ""))
+        #expect(model.phase == .failed(ParcelSlipReader.Failure.unreadable("kết quả bị cắt").message(for: .claude)))
         #expect(model.suggestsStronger)
         // Không thấy dòng nào cũng vậy.
         calls.respond(.success(ParcelSlipReading(rows: [])))
@@ -255,16 +255,32 @@ struct AppLandFormSlipTests {
         let (model, calls) = setUp()
         model.load(image: LandFormBed.slipPhoto())
         model.saveKey("khoa-gia")
-        let failures: [ParcelSlipReader.Failure] = [.rejectedKey, .refused, .rateLimited, .network("mất kết nối"), .unreadable("JSON sai")]
+        let failures: [ParcelSlipReader.Failure] = [.rejectedKey, .refused, .rateLimited, .network("mất kết nối"), .unreadable("JSON sai"),
+                                                    .outOfCredit("Anthropic")]
         for failure in failures {
             calls.respond(.failure(failure))
             model.editsKey = false
             model.read()
             try await finished(model)
-            #expect(model.phase == .failed(failure.errorDescription ?? ""), "\(failure)")
+            #expect(model.phase == .failed(failure.message(for: .claude)), "\(failure)")
             #expect(model.editsKey == (failure == .rejectedKey), "khóa bị từ chối thì mở lại ô nhập khóa")
             #expect(model.rows.isEmpty)
         }
+        // Câu lỗi nói rõ khóa của nhà nào và tạo khóa ở đâu.
+        if case .failed(let text) = model.phase { #expect(text.contains("Anthropic")) }
+        calls.respond(.failure(ParcelSlipReader.Failure.rejectedKey))
+        model.provider = .grok
+        model.saveKey("khoa-grok")
+        model.read()
+        try await finished(model)
+        #expect(model.phase == .failed(ParcelSlipReader.Failure.rejectedKey.message(for: .grok)))
+        if case .failed(let text) = model.phase { #expect(text.contains("Grok") && text.contains("console.x.ai")) }
+        // Lượt đọc bị hủy từ bên dưới (mạng báo hủy) không hiện thành lỗi.
+        calls.respond(.failure(CancellationError()))
+        model.read()
+        try await finished(model)
+        #expect(model.phase == .idle)
+        model.provider = .claude
         // Lỗi rồi đọc lại được.
         calls.respond(.success(Self.reading()))
         model.read()
@@ -344,8 +360,8 @@ struct AppLandFormSlipTests {
         }
     }
 
-    /// Chạy lại sau khi ghép với gói intake: trong nhánh này bộ đọc của lõi còn là khung (luôn ném `missingKey`), nên ca
-    /// này bị bỏ qua. Trả lời mẫu theo đúng dạng hợp đồng: khối thinking đứng trước khối text mang JSON theo schema.
+    /// Đi qua bộ đọc thật của lõi với đường gửi giả (không có mạng). Tự tắt khi lõi còn là khung. Trả lời mẫu theo đúng
+    /// dạng của Claude: khối thinking đứng trước khối text mang JSON theo schema.
     @Test(.enabled(if: !ParcelQuickEntry.parse("7 12 300,5").isEmpty))
     func theSheetReadsThroughTheCoreReaderOverAFakeTransport() async throws {
         LandFormBed.freshSettings()
@@ -373,7 +389,7 @@ struct AppLandFormSlipTests {
         refused.saveKey("khoa-sai")
         refused.read()
         try await finished(refused)
-        #expect(refused.phase == .failed(ParcelSlipReader.Failure.rejectedKey.errorDescription ?? ""))
+        #expect(refused.phase == .failed(ParcelSlipReader.Failure.rejectedKey.message(for: .claude)))
         #expect(refused.editsKey)
     }
 }
