@@ -291,6 +291,7 @@ Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khó
 
 - Kéo các file PDF đơn vào cửa sổ, hoặc **Tệp → Nhập đơn từ file PDF…**, hoặc nút nhập ở khung quét của khu Đăng ký. Nhận file in từ trang Nhập đơn (ba-nin) và file đơn do app này xuất.
 - Mỗi file thành một hồ sơ đơn trong lô đơn của ngày làm file. Thông tin đọc từ lớp chữ của file; các trang đơn vào tab Đơn nguyên trạng, trang căn cước vào GT.
+- Trang căn cước của file ba-nin in cả hai mặt thẻ trên một tờ: GT giữ nguyên tờ đó (một trang, xuất ra cũng một trang). Ô **Mặt trước** hiện mặt trên của tờ, ô **Mặt sau** hiện mặt dưới; bỏ ở ô nào cũng là xóa cả tờ.
 - File tải trùng có số trong ngoặc ("… (1).pdf") thay cho bản tải trước của cùng đơn, vì bản tải sau là bản đã sửa. Hai người trùng họ tên (số căn cước khác hẳn nhau) vẫn là hai đơn. Luật này áp trong một lượt nhập: hãy đưa cả thư mục vào cùng lúc.
 - File trùng với đơn đã có trong lô (cùng họ tên, cùng tờ và thửa) và file không phải đơn bị bỏ qua; app báo số đã nhập và file bị bỏ qua kèm lý do.
 
