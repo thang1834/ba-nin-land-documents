@@ -23,12 +23,12 @@
   <!-- Màn 1: ghép nối bằng PIN -->
   <section id="man-ghep-noi" class="man" hidden>
     <h1>Ghép nối với máy chủ</h1>
-    <p class="mo">Nhập mã PIN 6 số đang hiện trên màn hình máy tính, hoặc quét mã QR để điền sẵn.</p>
+    <p class="mo">Nhập mã PIN 4 số đang hiện trên màn hình máy tính, hoặc quét mã QR để điền sẵn.</p>
     <form id="form-ghep-noi" autocomplete="off" novalidate>
       <label class="o">
         <span>Mã PIN</span>
         <input id="o-pin" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-               autocomplete="one-time-code" placeholder="6 chữ số" class="o-pin" required>
+               autocomplete="one-time-code" placeholder="4 chữ số" class="o-pin" required>
       </label>
       <label class="o">
         <span>Tên thiết bị</span>
@@ -47,6 +47,7 @@
     </label>
     <p id="loi-thon" class="loi" hidden></p>
     <button type="button" class="nut nut-chinh" id="nut-ho-so-moi">＋ Hồ sơ mới</button>
+    <button type="button" class="nut nut-them" id="nut-vao-don">Chụp CCCD + ký cho đơn đang nhập</button>
     <h2 class="tieu-de-nho">Hồ sơ hôm nay</h2>
     <ul id="ds-ho-so" class="ds"></ul>
     <p id="trong-ho-so" class="mo" hidden>Chưa có hồ sơ nào hôm nay trên máy này.</p>
@@ -95,6 +96,49 @@
     <input type="file" id="tep-album-GCN" accept="image/jpeg,image/png" multiple hidden>
     <input type="file" id="tep-chup-GT" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-album-GT" accept="image/jpeg,image/png" multiple hidden>
+  </section>
+
+  <!-- Màn 4: CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn đăng ký của máy tính. Theo trang điện thoại của SmartDoc
+       Scanner: khung xem lại bản vừa quét ở trên, nút chụp lớn bên dưới. -->
+  <section id="man-don" class="man" hidden>
+    <h1>CCCD và chữ ký</h1>
+    <p id="don-mo" class="mo"></p>
+
+    <div id="don-xem" class="don-xem" hidden>
+      <div class="don-xem-dau"><span id="don-mat"></span><button type="button" class="nut-phang" id="don-doi"></button></div>
+      <div class="don-pw"><img class="don-shot" id="don-shot" alt="Bản quét vừa gửi"><div id="don-veil" hidden>Đang quét…</div></div>
+      <span class="chip" id="don-chip" aria-live="polite" hidden></span>
+      <p id="don-doc" class="don-doc" hidden></p>
+      <div class="hang don-hang" id="don-acts" hidden>
+        <button type="button" class="nut" id="nut-chup-lai">Chụp lại</button>
+        <button type="button" class="nut" id="nut-bo-anh">Bỏ ảnh này</button>
+      </div>
+      <div class="hang don-hang" id="don-eacts" hidden>
+        <button type="button" class="nut nut-chinh" id="nut-gui-lai">Gửi lại</button>
+        <button type="button" class="nut" id="nut-bo-qua">Bỏ qua</button>
+      </div>
+    </div>
+
+    <button type="button" class="nut nut-chinh nut-to" data-don-chup="truoc"><span data-don-nhan="truoc">Chụp mặt trước</span><small data-don-tt="truoc"></small></button>
+    <button type="button" class="nut nut-chinh nut-to" data-don-chup="sau"><span data-don-nhan="sau">Chụp mặt sau</span><small data-don-tt="sau"></small></button>
+    <div class="hang don-hang">
+      <button type="button" class="nut" data-don-album="truoc">Mặt trước từ Ảnh</button>
+      <button type="button" class="nut" data-don-album="sau">Mặt sau từ Ảnh</button>
+    </div>
+    <p class="mo">Chụp xong là ảnh tự gửi sang máy tính; máy cắt, nắn thẻ rồi gửi lại bản quét ở trên để kiểm. Chưa đạt thì Chụp lại.</p>
+
+    <section class="nhom" data-don="chu_ky">
+      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2><span class="dem" data-don-tt="chu_ky"></span></div>
+      <canvas id="o-ky" class="o-ky" aria-label="Khung ký tên"></canvas>
+      <div class="hang hang-ky">
+        <button type="button" class="nut" id="nut-ky-lai">Ký lại</button>
+        <button type="button" class="nut nut-chinh" id="nut-ky-gui">Gửi chữ ký</button>
+      </div>
+      <img class="don-anh don-anh-ky" data-don-anh="chu_ky" alt="Chữ ký đã gửi" hidden>
+    </section>
+
+    <input type="file" id="tep-don-chup" accept="image/jpeg,image/png" capture="environment" hidden>
+    <input type="file" id="tep-don-album" accept="image/jpeg,image/png" hidden>
   </section>
 
 </main>
