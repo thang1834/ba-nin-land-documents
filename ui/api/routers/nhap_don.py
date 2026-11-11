@@ -267,11 +267,30 @@ def _tai(noi_dung, kieu, ten, du_phong):
                     headers={'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
 
 
+def loi_os(e, dau):
+    """OSError của lõi (Windows từ chối đổi tên / xóa thư mục tạm vì Edge còn giữ file, ổ đầy…) → LoiApi câu tiếng Việt thay cho 500
+    câu chung (như _hop_luu của trang Streamlit bắt OSError): file đang mở / máy không cho ghi → 423 file_dang_mo, còn lại 422 loi_ghi."""
+    if isinstance(e, PermissionError) or getattr(e, 'winerror', None) in (32, 33):
+        return LoiApi(423, 'file_dang_mo', f'{dau}: {thong_bao.cau_loi(e)}')
+    return LoiApi(422, 'loi_ghi', f'{dau}: {thong_bao.cau_loi(e)}')
+
+
 def _pdf(h):
     try:
         return DD.pdf_tu_html(h)
     except DD.LoiPdf as e:
         raise LoiApi(422, 'loi_pdf', thong_bao.cau_loi(e)) from None
+    except OSError as e:
+        raise loi_os(e, 'Không tạo được PDF') from None
+
+
+def tach(pdf):
+    """DD.tach_pdf: PDF trình duyệt tạo ra mà pypdf không đọc được (hỏng / cụt) → 422 loi_pdf, không 500."""
+    from pypdf.errors import PyPdfError
+    try:
+        return DD.tach_pdf(pdf)
+    except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise LoiApi(422, 'loi_pdf', f'PDF tạo ra không tách được trang CCCD — thử lại ({thong_bao.cau_loi(e)}).') from None
 
 
 @router.post('/xem-truoc')
@@ -333,7 +352,8 @@ def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu
 def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/ho_so_quet/<thôn>/<Mã>/ cho Bước 4 chế
     độ OCR đơn ĐKĐĐ. Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
-    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi → 422 loi_pdf. Không ghi gì khi bị từ chối."""
+    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
+    (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối."""
     dv.viec.can_ranh()
     mau, d = chuan_bi(than)
     ma, thon_ds, _, thieu = _kiem_luu(nc, mau, d)
@@ -347,11 +367,13 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         raise _sai('don_id', THIEU_ANH + ' — chụp đủ trên điện thoại rồi lưu.')
     doc = dien(mau, gan_anh(d, anh))
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
-        don_pdf, gt_pdf = DD.tach_pdf(_pdf(DD.html_don(doc, ma)))
+        don_pdf, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
         if not gt_pdf:
             raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
         try:
             rel = DD.luu_ho_so(don_pdf, gt_pdf, ma, thon, nc.dd)
         except ValueError as e:
             raise LoiApi(409, 'trung_ma', thong_bao.cau_loi(e)) from None
+        except OSError as e:
+            raise loi_os(e, 'Không lưu được hồ sơ') from None
     return {'ma': ma, 'thon': thon, 'duong_dan': rel}
