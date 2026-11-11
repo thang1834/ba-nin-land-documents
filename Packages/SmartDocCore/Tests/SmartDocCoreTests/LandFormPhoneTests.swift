@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import SmartDocCore
 
@@ -113,6 +114,27 @@ private func sha(_ text: String) -> String {
         #expect(page.components(separatedBy: token).count == 2)
         #expect(!page.contains("http://") && !page.contains("https://") && !page.contains("innerHTML"))
         #expect(page.utf8.count < 24_000)
+    }
+
+    /// Kịch bản của trang vẫn là JavaScript hợp lệ với mọi nhãn, và gọi tên trang theo nhãn đó.
+    @Test func thePageScriptParsesAndNamesPagesByTheLabel() throws {
+        for (title, expected) in [("GCN", "trang 2 của GCN"), ("Đơn", "trang 2 của Đơn"), ("a\"</script><b>&'\\\n", "trang 2 của a\"</script><b>&'\\\n")] {
+            let page = PhoneLinkPage.html(token: token, gcnTitle: title)
+            let start = try #require(page.range(of: "<script>")), end = try #require(page.range(of: "</script>"))
+            let body = String(page[start.upperBound..<end.lowerBound])
+            let context = try #require(JSContext())
+            context.setObject(body, forKeyedSubscript: "source" as NSString)
+            context.evaluateScript("new Function(source)")
+            #expect(context.exception == nil, "\(title): \(context.exception?.toString() ?? "")")
+            // Hai hàm đặt tên trang, lấy nguyên từ trang.
+            let functions = body.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { $0.hasPrefix("function kindOf(p)") || $0.hasPrefix("function nameOf(p)") }
+            #expect(functions.count == 2)
+            context.evaluateScript(functions.joined(separator: "\n"))
+            #expect(context.evaluateScript("nameOf({number:2,kind:'GCN'})")?.toString() == expected)
+            #expect(context.evaluateScript("nameOf({number:1,kind:'GT'})")?.toString() == "trang 1 của GT")
+            #expect(context.evaluateScript("kindOf({kind:'GCN'})")?.toString() == "GCN")
+        }
     }
 
     @Test func aHostileLabelCannotBreakOutOfThePage() {
@@ -313,6 +335,37 @@ private func sha(_ text: String) -> String {
         #expect(cases.first { $0.id == signed }?.gcnPages.isEmpty == true && cases.first { $0.id == signed }?.gtPages.count == 2)
         #expect(cases.allSatisfy { $0.form != nil && $0.serial == nil && $0.serialStatus == .confirmed })
         #expect(!rig.needsReading)
+    }
+
+    /// App chưa kịp đặt nhãn (hay Mac đổi khu khi cổng đang mở): lời nhắc vẫn theo loại hồ sơ vừa nhận trang.
+    @Test func theWordsFollowTheKindOfCaseThatTookThePage() async throws {
+        let forms = try await Rig(kind: .landForm)
+        var hub = forms.hub()
+        var lane = try await join(hub)
+        #expect(lane.message == "Sẵn sàng · chụp GCN để mở hồ sơ.")
+        var reply = try await upload(hub, lane.lane, "GCN")
+        #expect(reply.message == "Hồ sơ 1 · đã nhận Đơn trang 1 · chụp tiếp Đơn hoặc chụp GT.")
+        #expect(hub.gcnTitle == "Đơn")
+        let fresh = await post(hub, "/new", ["lane": lane.lane])
+        #expect(try JSONDecoder().decode(PhoneLaneSnapshot.self, from: fresh.body).message == "Hồ sơ mới · chụp Đơn trước.")
+
+        // Ngược lại: nhãn còn là "Đơn" mà trang vào một hồ sơ quét.
+        let scan = try await Rig(kind: nil)
+        hub = scan.hub()
+        hub.gcnTitle = PhoneLinkBoard.formTitle
+        lane = try await join(hub)
+        #expect(lane.message == "Sẵn sàng · chụp Đơn để mở hồ sơ.")
+        reply = try await upload(hub, lane.lane, "GCN")
+        #expect(reply.message == "Hồ sơ 1 · đã nhận GCN trang 1 · chụp tiếp GCN hoặc chụp GT.")
+        #expect(hub.gcnTitle == "GCN" && scan.needsReading)
+        // Ghim vào một hồ sơ cũng vậy.
+        let other = try await Rig(kind: .landForm)
+        let typed = try await other.addForm(LandFormLot.record())
+        hub = other.hub()
+        lane = try await join(hub)
+        let pinned = await post(hub, "/attach", ["lane": lane.lane, "case": typed.uuidString])
+        #expect(try JSONDecoder().decode(PhoneLaneSnapshot.self, from: pinned.body).message
+            == "Bổ sung CHUACOGIAY_09876_7_10 · chụp Đơn hoặc GT còn thiếu.")
     }
 
     /// Cùng hub đó với một lô quét và nhãn mặc định: trang, lời nhắc và việc đọc seri như trước nay.
