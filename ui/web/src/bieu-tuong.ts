@@ -41,10 +41,8 @@ export const BIEU_TUONG = {
   dang_cho: 'material-symbols-light:progress-activity',
   mo_rong: 'material-symbols-light:expand-more',
   // Sổ theo dõi / Rà soát OCR (phiên C3)
-  first_page: 'material-symbols-light:first-page',
   chevron_left: 'material-symbols-light:chevron-left',
   chevron_right: 'material-symbols-light:chevron-right',
-  last_page: 'material-symbols-light:last-page',
   view_column: 'material-symbols-light:view-column-outline',
   folder_open: 'material-symbols-light:folder-open-outline',
   save: 'material-symbols-light:save-outline',
@@ -87,6 +85,12 @@ export const BIEU_TUONG = {
   // cụm − % + phóng bản xem trước của trang Nhập đơn (đổi chỗ hai khung dùng swap_horiz ở trên)
   zoom_in: 'material-symbols-light:zoom-in',
   zoom_out: 'material-symbols-light:zoom-out',
+  // vỏ ứng dụng và trạng thái trống / lỗi (UBreadcrumb, UEmpty, UError): trang đầu, hộp trống, tìm không thấy, đường dẫn hỏng, hỏi đáp
+  home: 'material-symbols-light:home-outline',
+  inbox: 'material-symbols-light:inbox-outline',
+  search_off: 'material-symbols-light:search-off',
+  link_off: 'material-symbols-light:link-off',
+  quiz: 'material-symbols-light:quiz-outline',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

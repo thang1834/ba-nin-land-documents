@@ -1,6 +1,7 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, sauThaoTac, theoHoSo, thongKe, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, nhapTuDong, sauThaoTac, soOChuaLuu, theoHoSo, thongKe,
+  type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
 function d(_id: string, ma: string, tt = 'Chưa kiểm', kw: Partial<DongRs> = {}): DongRs {
   return { _id, _ma_ho_so: ma, _trang_thai: tt, _ghi_chu_kiem: '', _phan_loai: 'Thiếu D', _issues: [], _yellow: [], muc: '', la_dong_don: false,
@@ -43,6 +44,16 @@ describe('ra-soat', () => {
     expect(chuanNgay('31/02/1965')).toBeNull()
     expect(chuanNgay('1965')).toBeNull()
     expect([gioiTinh(' NỮ '), gioiTinh('nam'), gioiTinh('Nu'), gioiTinh('?')]).toEqual(['Nữ', 'Nam', 'Nữ', ''])
+  })
+
+  it('form nạp từ dòng; số ô chưa lưu = ô / trạng thái / ghi chú khác dòng trong bảng → hỏi trước khi rời trang (rà soát 11/11/2026)', () => {
+    const dong = d('A#1', 'A', 'Đã xem', { H: 'NGUYỄN VĂN A', K: 'nữ', T: 12, U: null })
+    const goc = nhapTuDong(dong, ['H', 'K', 'T', 'U'])
+    expect(goc).toEqual({ o: { H: 'NGUYỄN VĂN A', K: 'Nữ', T: '12', U: '' }, tt: 'Chưa kiểm', gc: '' })
+    expect(soOChuaLuu(goc, nhapTuDong(dong, ['H', 'K', 'T', 'U']))).toBe(0)                 // chưa gõ gì: rời trang không hỏi
+    expect(soOChuaLuu({ ...goc, o: { ...goc.o, H: 'NGUYỄN VĂN B', U: '' } }, goc)).toBe(1)   // chỉ ô đổi thật; U rỗng = rỗng
+    expect(soOChuaLuu({ o: { ...goc.o }, tt: 'Đã kiểm', gc: 'xem lại' }, goc)).toBe(2)       // trạng thái + ghi chú cũng là ô chưa lưu
+    expect(soOChuaLuu({ o: { ...goc.o, H: 'X' }, tt: 'Loại bỏ', gc: '' }, goc)).toBe(2)
   })
 
   it('sau Lưu / ＋ / 🗑: đã tự sang dòng khác trong lúc chờ thì giữ dòng + nháp (soát PR #148)', () => {

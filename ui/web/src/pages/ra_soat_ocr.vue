@@ -2,8 +2,10 @@
 // Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1). Máy chủ: ui/api/routers/ra_soat_ocr.py (bảng, lưu,
 // thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
 // (phiên, bảng, ID) — chỉ mất khi chính mình Lưu / ＋ / 🗑 / ↻ hoặc đổi dòng; người khác / Excel sửa bảng không nạp lại form (D.52).
+// Rời trang (chuyển trang trong SPA, F5, đóng tab) khi form còn ô khác dòng trong bảng → hỏi lại trước (như Sổ theo dõi; rà soát 11/11/2026).
 // Ảnh: ImageViewer qua URL; hồ sơ kế được tải trước (D.131). Phím: Ctrl+Enter = Lưu, Ctrl+Shift+Enter = Lưu và sang dòng kế (ngoài khung ảnh).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -12,11 +14,12 @@ import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
-import FormDong, { type NhapForm } from '../components/ra_soat_ocr/FormDong.vue'
-import { CHUA, chiSoDong, dongKeId, gioiTinh, loc as locDong, nhanDong, nhanHoSo, sauThaoTac, theoHoSo, thongKe, TRANG_THAI, ttHien,
-  type DongRs, type Loc } from '../components/ra_soat_ocr/ra-soat'
+import FormDong from '../components/ra_soat_ocr/FormDong.vue'
+import { CHUA, chiSoDong, dongKeId, loc as locDong, nhanDong, nhanHoSo, nhapTuDong, sauThaoTac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI,
+  type DongRs, type Loc, type NhapForm } from '../components/ra_soat_ocr/ra-soat'
 
 interface Phien { ma: string; xong: boolean; bang: string[] }
 interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
@@ -127,17 +130,19 @@ function chonHoSo(ma: string) {                        // đổi hồ sơ → d�
 }
 const maHoSoLoc = computed(() => ['(tất cả)', ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort()])
 const tk = computed(() => thongKe(bang.value?.dong ?? []))
+// thanh trạng thái (UProgressGroup): hai đoạn Đã kiểm (xanh) + Loại bỏ (xám) trên tổng số dòng; phần còn lại của rãnh = chưa kiểm
+const thanhTk = computed(() => [{ value: tk.value.da, color: 'success' as const }, { value: tk.value.loai, color: '#9ca3af' }])
 
 // ---------------------------------------------------------------- bản nháp form
 const khoaNhap = computed(() => (dong.value && bang.value ? `${bang.value.phien}|${bang.value.bang}|${dong.value._id}` : ''))
 const nhap = ref<NhapForm>({ o: {}, tt: CHUA, gc: '' })
 let khoaDangNhap = ''
+const cotForm = (d: DongRs) => (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
 function datNhap(d: DongRs) {
-  const cot = (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
-  const o: Record<string, string> = {}
-  for (const c of cot) o[c] = c === 'K' ? gioiTinh(d.K) : String(d[c] ?? '')
-  nhap.value = { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
+  nhap.value = nhapTuDong(d, cotForm(d))
 }
+// số ô trên form khác dòng trong bảng (chưa Lưu): rời trang / F5 thì hỏi lại
+const conChuaLuu = computed(() => (dong.value && bang.value ? soOChuaLuu(nhap.value, nhapTuDong(dong.value, cotForm(dong.value))) : 0))
 // dòng khác / bảng khác (cùng ID ở bảng khác → giá trị bảng mới — D.8) → nạp form; cùng khóa thì giữ ô đang gõ
 watch(khoaNhap, (k, cu) => {
   if (!k || !dong.value) return
@@ -244,6 +249,12 @@ const xoa = useHanhDong(async () => {
   await napBang()
   if (sau.napForm) napLaiNhap()
 })
+// 📂 thư mục hồ sơ đang xem (chế độ máy): dot/<phiên>/ho_so/<Mã>/ mở trên máy chạy máy chủ
+const moHoSo = useHanhDong(async () => {
+  if (!dong.value || !bang.value) return
+  const r = await api.post<{ cau: string }>('/api/ra-soat/mo-ho-so', { phien: bang.value.phien, ma: dong.value._ma_ho_so })
+  thongBao(r.cau, 'success')
+})
 const docLai = useHanhDong(async () => {
   await api.post('/api/ra-soat/doc-lai', { phien: phien.value, bang: bangTen.value })
   canhBao.value = []
@@ -262,8 +273,17 @@ function phim(e: KeyboardEvent) {
   e.preventDefault()
   bamLuu(e.shiftKey ? 'ke' : 'luu')
 }
-onMounted(() => window.addEventListener('keydown', phim))
-onBeforeUnmount(() => window.removeEventListener('keydown', phim))
+// Rời trang / tải lại khi form còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại)
+function canhBaoRoi(e: BeforeUnloadEvent) {
+  if (conChuaLuu.value) e.preventDefault()
+}
+// chuyển trang trong ứng dụng khi form còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
+onBeforeRouteLeave(() => {
+  const n = conChuaLuu.value
+  return !n || window.confirm(`Còn ${n} ô chưa lưu ở dòng ${dong.value?._id ?? ''} — rời trang thì các ô này mất. Rời trang?`)
+})
+onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi) })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: p.ma + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
@@ -326,12 +346,13 @@ const daLamNhan = computed(() => {
           <!-- thanh trạng thái + nút biểu tượng -->
           <div class="flex items-center gap-2">
             <div class="rs-tt min-w-0 flex-1">
-              <div class="rs-tt-thanh" :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`">
-                <i class="da" :style="{ width: `${tk.n ? (100 * tk.da) / tk.n : 0}%` }" /><i class="loai" :style="{ width: `${tk.n ? (100 * tk.loai) / tk.n : 0}%` }" />
-              </div>
+              <UProgressGroup :items="thanhTk" :max="tk.n || 1" size="md" class="w-[140px] flex-none"
+                              :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`" />
               <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b><span class="rs-tt-pt">{{ tk.pt }} %</span>
-              <span class="rs-tt-so"><em class="da">✔ {{ tk.da }}</em> đã kiểm · <em class="loai">✖ {{ tk.loai }}</em> loại bỏ ·
-                <em class="chua">○ {{ tk.chua }}</em> chưa kiểm</span>
+              <UBadge :label="`${tk.da} đã kiểm`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full" />
+              <UBadge :label="`${tk.loai} loại bỏ`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full" />
+              <UBadge :label="`${tk.chua} chưa kiểm`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
+                      variant="subtle" class="flex-none rounded-full" />
               <span v-if="soNen && view.length" class="rs-tt-so rs-tt-so-nen" :title="soNen">· {{ soNen }}</span>
             </div>
             <UPopover>
@@ -361,6 +382,10 @@ const daLamNhan = computed(() => {
                 </div>
               </template>
             </UPopover>
+            <UTooltip v-if="bang.che_do !== 'drive'" text="Mở thư mục hồ sơ đang xem trong Explorer (PDF GCN / GT và file máy đọc của phiên)">
+              <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
+                       aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
+            </UTooltip>
             <UTooltip :text="tooltipDocLai">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                        @click="docLai.chay()" />
@@ -371,17 +396,28 @@ const daLamNhan = computed(() => {
             <UPopover>
               <UTooltip text="Hướng dẫn và phím tắt"><UButton :icon="bieuTuong('help')" color="neutral" variant="ghost" aria-label="Hướng dẫn" /></UTooltip>
               <template #content>
-                <div class="max-h-[70vh] w-[34rem] overflow-auto p-3 text-sm"><MarkdownNhe :cau="ds.huong_dan" /></div>
+                <div class="flex max-h-[70vh] w-[34rem] flex-col gap-3 overflow-auto p-3 text-sm">
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-[var(--gtdd-vien)] pb-3">
+                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="enter" /> Lưu</span>
+                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="shift" /><UKbd value="enter" /> Lưu và sang dòng kế</span>
+                    <span class="flex items-center gap-1"><UKbd value="Tab" /> Sang ô kế</span>
+                  </div>
+                  <MarkdownNhe :cau="ds.huong_dan" />
+                </div>
               </template>
             </UPopover>
           </div>
 
-          <HopThongBao v-if="!view.length" muc="info" cau="Không có dòng khớp bộ lọc." />
+          <UEmpty v-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
+                  description="Đổi điều kiện ở nút Bộ lọc phía trên để thấy lại các dòng." />
           <template v-else-if="dong">
             <!-- chip vấn đề -->
             <div v-if="dong._issues.length" class="vd-chips" :class="{ mo: moChip }">
-              <b title="Bấm để xem hết / thu gọn" @click="moChip = !moChip">{{ moChip ? '▾' : '▸' }} {{ dong._issues.length }} vấn đề</b>
-              <span v-for="(v, i) in dong._issues" :key="i">{{ v }}</span>
+              <UBadge as="button" type="button" :label="`${dong._issues.length} vấn đề`" color="warning" variant="solid" class="cursor-pointer"
+                      :trailing-icon="bieuTuong(moChip ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" title="Bấm để xem hết / thu gọn"
+                      @click="moChip = !moChip" />
+              <UBadge v-for="(v, i) in dong._issues" :key="i" :label="v" color="warning" variant="subtle"
+                      :ui="{ label: moChip ? 'whitespace-normal' : '' }" />
             </div>
             <SplitPane ref="chia" nho-trai="gtdd_rs_trai" nho-doi="gtdd_rs_doi">
               <template #trai>
@@ -398,31 +434,22 @@ const daLamNhan = computed(() => {
           </template>
         </template>
       </template>
-      <p v-else-if="dangTai" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đọc bảng rà soát…</p>
+      <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />
   </div>
 </template>
 
 <style scoped>
 .rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 12px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
-.rs-tt-thanh { flex: none; display: flex; width: 140px; height: 8px; border-radius: 4px; background: #dbe3ef; overflow: hidden; }
-.rs-tt-thanh i { display: block; height: 100%; }
-.rs-tt-thanh i.da { background: #16a34a; }
-.rs-tt-thanh i.loai { background: #9ca3af; }
 .rs-tt-xong { color: #15803d; }
 .rs-tt-pt { color: #1d4ed8; font-weight: 600; }
 .rs-tt-so { color: #4b5563; font-size: 13px; }
-.rs-tt-so em { font-style: normal; font-weight: 600; }
-.rs-tt-so em.da { color: #15803d; }
-.rs-tt-so em.loai { color: #6b7280; }
-.rs-tt-so em.chua { color: #b45309; }
 .rs-tt-so-nen { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
 .vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
-.vd-chips span, .vd-chips b { flex: none; white-space: nowrap; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; line-height: 1.4; }
-.vd-chips.mo span { white-space: normal; }
-.vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; }
-.vd-chips b { background: #f0d77a; border: 1px solid #e0c35a; color: #4a3400; font-weight: 600; cursor: pointer; }
+.vd-chips > * { flex: none; }
+.vd-chips.mo > * { flex: 0 1 auto; text-align: left; }
 </style>

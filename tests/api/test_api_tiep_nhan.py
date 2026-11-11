@@ -419,6 +419,37 @@ def test_trang_thai_tam_ngung_vi_sai_pin(m, may, dv, monkeypatch):
     assert may.get(f'{URL}/trang-thai').json()['phien']['khoa_vi_sai_pin'] is False
 
 
+def test_mo_thu_muc_ho_so(m, may, may_khac, monkeypatch):
+    """📂 Mở thư mục hồ sơ: chưa chuyển → thư mục ảnh chụp ở vùng chờ; đã chuyển → dau_vao/ho_so_quet/<thôn>/<Mã>/; thư mục đó đã đổi
+    tên / dời → về vùng chờ kèm câu báo. id sai dạng → 422, không có → 404; tab lệch ngữ cảnh → 409 — không mở gì."""
+    from core import paths
+    from may_chu import chuyen
+    mo = []
+    monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
+    hs = _ho_so(m, 'AA 00118474', False)
+    r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
+    assert r.status_code == 200 and mo == [m.kho.thu_muc(hs['id'])] and r.json()['da_chuyen'] is False
+    assert r.json()['cau'].startswith('Đã mở thư mục ảnh chụp của hồ sơ ở vùng chờ')
+    dd = m.cfg.duong_dan(m.cfg.DATA_ROOT, m.cfg.DIA_BAN)
+    assert chuyen.chuyen_vao_ho_so_quet(m.kho, hs['id'], dd)['trang_thai'] == m.KT.DA_CHUYEN
+    dich = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474'
+    r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
+    assert r.status_code == 200 and mo[-1] == dich and r.json() == {
+        'cau': 'Đã mở thư mục hồ sơ AA 00118474 trong thư mục quét của thôn An Đức.', 'da_chuyen': True}
+    dich.rename(dich.with_name('AA 00118475'))                                    # người dùng đổi tên thư mục sau khi chuyển
+    r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
+    assert r.status_code == 200 and mo[-1] == m.kho.thu_muc(hs['id']) and r.json()['da_chuyen'] is False
+    assert 'không còn trong thư mục quét của thôn An Đức' in r.json()['cau']
+    for id_ in ('../x', '.an', 'a/b'):
+        assert may.post(f'{URL}/mo-thu-muc', json={'id': id_}).status_code == 422, id_
+    assert may.post(f'{URL}/mo-thu-muc', json={'id': '20990101_000000_ab12_ffff'}).status_code == 404
+    m.cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=m.cfg.DATA_ROOT)
+    may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})
+    r = may_khac.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
+    assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi'
+    assert len(mo) == 3
+
+
 # ------------------------------------------------------------------------------------------------ sửa hồ sơ (11/11/2026)
 def _png():
     ra = io.BytesIO()

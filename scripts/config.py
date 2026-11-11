@@ -561,12 +561,34 @@ def doc_to_thon(thon_path=None):
     return out
 
 
+def doc_thon_cu(thon_path=None):
+    """Thôn cũ gộp vào từng thôn trong thon.json ({"thon_cu": {thôn: {thôn cũ: [tờ theo số của xã cũ, trước quy đổi]}}}, 11/11/2026 —
+    trang Tiến độ hiện cột Thôn cũ gộp vào; sửa tay trong file) → {thôn (tên như doc_thon): {thôn cũ: [tờ chuan_to]}}; thôn cũ không
+    khai tờ → []; chỉ thôn có trong danh sách, thôn không khai → không có khóa."""
+    f = Path(thon_path) if thon_path is not None else can_dia_ban()['THON_PATH']
+    try:
+        goc = json.loads(f.read_text(encoding='utf-8')).get('thon_cu') or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(goc, dict):
+        return {}
+    theo_khoa = {chuan_tdp(k): v for k, v in goc.items() if isinstance(k, str)}
+    out = {}
+    for t in doc_thon(f):
+        v = theo_khoa.get(chuan_tdp(t))
+        cu = {nfc(k).strip(): list(dict.fromkeys(chuan_to(x) for x in (ds if isinstance(ds, list) else []) if chuan_to(x)))
+              for k, ds in v.items() if isinstance(k, str) and k.strip()} if isinstance(v, dict) else {}
+        if cu:
+            out[t] = cu
+    return out
+
+
 def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
     """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
     (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi.
     to_ban_do (09/11/2026): {tên thôn: [tờ] hoặc chuỗi "232, 234-236"} ghi vào "to_ban_do" (tờ qua chuan_to / doc_day_to — chuỗi sai →
-    ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách (thon.json hỏng → JsonHong, không ghi). Đọc-sửa-ghi dưới
-    khoa_json, ghi tạm + os.replace (ghi_json)."""
+    ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách (thon.json hỏng → JsonHong, không ghi). "thon_cu" (doc_thon_cu)
+    của các thôn còn trong danh sách luôn được giữ. Đọc-sửa-ghi dưới khoa_json, ghi tạm + os.replace (ghi_json)."""
     out, da = [], set()
     for x in ds:
         t = ten_don_vi(x)
@@ -590,7 +612,9 @@ def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
             ds_to = doc_day_to(v) if isinstance(v, str) else [chuan_to(x) for x in (v or []) if chuan_to(x)]
             if ten and ds_to:
                 to_ghi[ten] = list(dict.fromkeys(ds_to))
-        ghi_json(f, {'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {})})
+        cu = {chuan_tdp(k): v for k, v in doc_thon_cu(f).items()}
+        cu_ghi = {t: cu[chuan_tdp(t)] for t in out if chuan_tdp(t) in cu}
+        ghi_json(f, {'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {}), **({'thon_cu': cu_ghi} if cu_ghi else {})})
     for t in out:
         (base / t).mkdir(parents=True, exist_ok=True)
     return out

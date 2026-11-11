@@ -16,6 +16,9 @@ export interface DongRs {
 
 export interface Loc { tt: string[]; ma: string; thieu: boolean }
 
+/** Bản nháp form một dòng: ô theo chữ cột (chữ thô), trạng thái, ghi chú người kiểm. */
+export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
+
 /** Trạng thái hiển thị: ngoài danh mục (gõ tay trong Excel) coi là Chưa kiểm (05 mục 9 "Khác"). */
 export function ttHien(s: string): string {
   return (TRANG_THAI as readonly string[]).includes(s) ? s : CHUA
@@ -84,6 +87,22 @@ export function chuanNgay(s: string): string | null {
 export function gioiTinh(v: unknown): string {
   const s = String(v ?? '').normalize('NFC').trim().toLowerCase()
   return s === 'nam' ? 'Nam' : s === 'nữ' || s === 'nu' ? 'Nữ' : ''
+}
+
+/** Form nạp từ dòng trong bảng: mỗi cột của bố cục một ô chữ thô (K giới tính chuẩn hóa Nam / Nữ / trống), trạng thái hiển thị, ghi chú. */
+export function nhapTuDong(d: DongRs, cot: string[]): NhapForm {
+  const o: Record<string, string> = {}
+  for (const c of cot) o[c] = c === 'K' ? gioiTinh(d[c]) : String(d[c] ?? '')
+  return { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
+}
+
+/** Số ô trên form khác dòng trong bảng (chưa Lưu) — kể cả trạng thái và ghi chú; 0 = rời trang không mất gì (rà soát 11/11/2026). */
+export function soOChuaLuu(nhap: NhapForm, goc: NhapForm): number {
+  let n = 0
+  for (const [c, v] of Object.entries(nhap.o)) if (v !== (goc.o[c] ?? '')) n++
+  if (nhap.tt !== goc.tt) n++
+  if (nhap.gc !== goc.gc) n++
+  return n
 }
 
 /** Sau khi Lưu / ＋ / 🗑 trả về (soát PR #148): trong lúc chờ người dùng có thể đã tự chọn dòng khác (ô Hồ sơ / Dòng / bộ lọc không
