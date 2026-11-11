@@ -171,7 +171,6 @@ const daChamDong = computed(() => daSua(sua))
 
 <template>
   <div class="flex max-w-7xl flex-col gap-4">
-    <h1 class="text-2xl font-semibold">Đổi tên hồ sơ theo mã GCN</h1>
     <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Mỗi PDF trong thư mục là một hồ sơ quét: máy đọc số phát hành GCN ở trang đầu rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI116241.pdf; bật Nối -GCN vào tên thì CI116241-GCN.pdf). Không tách file, không sửa nội dung; mỗi lần bấm Đổi tên ghi một file nhật ký riêng trong chính thư mục đó.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else>
