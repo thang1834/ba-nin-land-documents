@@ -387,8 +387,9 @@ struct AppLandFormEditorTests {
     @Test func thePhoneFollowsTheSelectedFormThroughTheHub() async throws {
         let model = try await LandFormBed.prepare()
         let batch = try await LandFormBed.formBatch(model, name: "ma-don")
-        let first = try await LandFormBed.addCase(model, batch: batch.id)
-        let second = try await LandFormBed.addCase(model, batch: batch.id)
+        // Đơn đã có chữ: đơn trống mà rời đi thì bị dọn, không còn để so.
+        let first = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
+        let second = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
         let link = LandFormLink.shared
         let token = "ma-phien-gia"
         let hub = FormLinkHub(token: token, address: "127.0.0.1", backend: link.backend)
@@ -440,6 +441,7 @@ struct AppLandFormEditorTests {
         #expect(text.contains("ĐƠN ĐĂNG KÝ ĐẤT ĐAI"))
         #expect(text.contains("NGUYỄN VĂN MẪU"))
         #expect(text.contains("Kính gửi: Ủy ban nhân dân xã Mẫu Sơn"))
+        let plainData = try #require(await LandFormDocuments.pdf(batchID: batch.id, record: record, withCards: false))
         // Chưa có thẻ thì bản in kèm thẻ cũng chỉ là tờ đơn.
         let noCards = try #require(await LandFormDocuments.document(batchID: batch.id, record: record, withCards: true))
         #expect(noCards.pageCount == 1)
@@ -456,7 +458,7 @@ struct AppLandFormEditorTests {
         record = try LandFormBed.record(model, batch.id, id)
         #expect(LandFormDocuments.cardPages(of: record).count == 2)
         let signedData = try #require(await LandFormDocuments.pdf(batchID: batch.id, record: record, withCards: false))
-        let plainData = try #require(plain.dataRepresentation())
+        print("DEBUG sizes", plainData.count, signedData.count, record.form?.signature ?? "nil")
         #expect(signedData.count > plainData.count, "bản có chữ ký phải mang thêm ảnh chữ ký")
         #expect(PDFDocument(data: signedData)?.pageCount == 1)
         let printed = try #require(await LandFormDocuments.document(batchID: batch.id, record: record, withCards: true))

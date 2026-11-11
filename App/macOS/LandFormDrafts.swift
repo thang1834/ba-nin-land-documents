@@ -186,7 +186,8 @@ final class LandFormDraft: ObservableObject {
         hamletChosen = true
         var next = record
         next.hamlet = hamlet
-        let address = fillsAddress ? next.locality.flatMap { LandForm.tidy(hamlet).isEmpty ? nil : $0.address(hamlet: hamlet) } ?? "" : ""
+        let named = fillsAddress && !LandForm.tidy(hamlet).isEmpty
+        let address = named ? next.locality?.address(hamlet: hamlet) ?? "" : ""
         if !address.isEmpty, !next.form.template.hasParcelTable, LandForm.tidy(next.form.parcel.address).isEmpty {
             next.form.parcel.address = address
         }
@@ -483,7 +484,8 @@ final class LandFormDrafts {
               var form = batch.cases.first(where: { $0.id == caseID })?.form else { return }
         let before = form
         change(&form)
-        guard form != before, let updated = try? await model.store.setForm(batchID: batchID, caseID: caseID, form: form) else { return }
+        guard form != before,
+              let updated = try? await model.store.setForm(batchID: batchID, caseID: caseID, form: form) else { return }
         LandFormCases.adopt(updated, in: model)
     }
 

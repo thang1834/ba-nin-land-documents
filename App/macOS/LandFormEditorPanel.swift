@@ -166,7 +166,9 @@ struct LandFormEditor: View {
             LandFormSuggestField(title: "Địa chỉ thửa đất", text: form.parcel.address, choices: addressChoices)
         }
         LandFormRow(label: "Sử dụng từ") {
-            TextField("Sử dụng từ", text: form.since, prompt: Text("Năm hoặc ngày/tháng/năm")).labelsHidden().textFieldStyle(.roundedBorder)
+            TextField("Sử dụng từ", text: form.since, prompt: Text("Năm hoặc ngày/tháng/năm"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
                 .help("Sử dụng từ thời điểm: gõ năm (1993) hoặc ngày/tháng/năm (15/10/1993).")
         }
         LandFormRow(label: "Thời hạn") {
