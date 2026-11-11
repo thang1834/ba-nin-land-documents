@@ -1,0 +1,74 @@
+# Hướng dẫn sử dụng — Rà soát kết quả OCR (bản BaNin_RaSoat)
+
+Bản này chỉ có trang **Rà soát OCR**: người kiểm so từng dòng máy đọc từ hồ sơ quét (GCN, CCCD) với ảnh, sửa chỗ sai,
+đánh dấu *Đã kiểm* hay *Loại bỏ*. App đọc và ghi dữ liệu ngay trên máy này, không cần mạng, không cần đăng nhập.
+
+Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
+
+
+## 1. Cài đặt (một lần)
+
+**Windows**
+
+1. Giải nén file `BaNin_RaSoat_<ngày>_<mã>.zip` vào ổ `C:\` → được thư mục `C:\BaNin_RaSoat`.
+   Không cần cài Python hay LibreOffice.
+2. Bấm đúp `C:\BaNin_RaSoat\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
+   - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app.
+   - **2 Ẩn vào khay hệ thống**: chỉ một biểu tượng ở góc phải thanh tác vụ. Chuột phải biểu tượng: *Mở giao diện*, *Thoát*.
+   - **3 Thoát**.
+3. Trình duyệt mở trang `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó). Chỉ máy này vào được trang.
+
+**Máy Mac** (file `BaNin_RaSoat_mac_<ngày>_<mã>.zip`)
+
+1. Cài Python 3.13 từ python.org.
+2. Giải nén, bấm đúp `chay_giao_dien.command`. Lần đầu cần mạng vài phút để cài thư viện.
+   macOS chặn không cho mở thì chuột phải file → *Mở*.
+
+
+## 2. Nhận dữ liệu cần rà soát
+
+Người chạy OCR gửi **thư mục phiên** (dạng `<tỉnh>\<phường>\dot\<mã phiên>\`). Chép nó vào đúng chỗ, giữ nguyên tên các thư mục:
+
+- Windows: `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\<mã phiên>\`
+- Mac: `BaNin_RaSoat/data/<tỉnh>/<phường>/dot/<mã phiên>/`
+
+Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào.
+
+
+## 3. Rà soát
+
+1. Thanh bên: chọn **Địa bàn** (phường / xã vừa chép vào).
+2. Hàng trên cùng của trang: chọn **phiên**, **bảng rà soát**, **Hồ sơ**, rồi **Dòng người–thửa trong hồ sơ**.
+3. Bên trái là form các ô máy đọc, bên phải là ảnh hồ sơ. So từng ô với ảnh, sai thì sửa.
+   - Màu dòng cho biết nhìn vào đâu trước: **đỏ** = thiếu hoặc không quét được GCN / CCCD; **xanh lục** = GCN và thẻ không khớp,
+     hoặc có chuyển nhượng / thừa kế / tặng cho; **vàng** = thiếu một ô quan trọng hoặc đọc mờ. Không màu vẫn phải đối chiếu.
+   - Ngày gõ `dd/mm/yyyy`; số CCCD đủ 12 số.
+4. Cuối form chọn **Trạng thái**: *Đã kiểm* (đã đúng), hoặc *Loại bỏ* (dòng trùng người, thẻ rác). Ghi chú nếu cần.
+   Bấm **Lưu** (`Ctrl+Enter`), hoặc **Lưu và sang dòng kế** (`Ctrl+Shift+Enter`).
+5. Thanh tiến độ trên trang ghi đã xong bao nhiêu dòng. **Bộ lọc** mặc định chỉ hiện dòng *Chưa kiểm*: lưu xong dòng rời
+   danh sách, dòng kế trượt vào.
+
+Nút **?** trên trang có đủ cách làm và phím tắt (ảnh: lăn chuột phóng to, kéo để di, `←` `→` đổi trang, `R` xoay, `F` toàn màn hình).
+
+Máy đọc sót người / thửa: dùng nút **＋** cuối form để thêm dòng. Dòng thừa: nút thùng rác **🗑** (hoặc đặt *Loại bỏ*).
+
+
+## 4. Gửi kết quả về
+
+Rà soát xong: gửi lại các file `ra_soat*.xlsx` trong thư mục phiên cho người chạy OCR — họ chép về đúng chỗ rồi xuất báo cáo (Bước 5).
+
+Trong lúc bạn rà soát, máy chạy OCR không được chạy lại OCR hay sửa bảng của phiên đó, vì chép về sẽ đè.
+
+
+## 5. Lỗi hay gặp
+
+- **Không thấy phiên nào**: thư mục phiên chưa chép đúng chỗ (xem mục 2) — tên thư mục tỉnh, phường, phiên phải giữ nguyên.
+- **Không ghi được, file đang mở trong Excel**: đóng `ra_soat*.xlsx` trong Excel rồi bấm Lưu lại. Đã sửa bằng Excel thì bấm
+  **↻ Đọc lại** trên trang trước khi làm tiếp.
+- **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
+- Chế độ khay báo *Máy chủ tiếp nhận đã tắt*: bình thường với bản này, bỏ qua.
+
+
+## 6. Có bản mới
+
+Tắt app, giải nén bản mới đè lên `C:\BaNin_RaSoat`. **Giữ nguyên thư mục `data`** (bảng rà soát đang làm nằm trong đó).
