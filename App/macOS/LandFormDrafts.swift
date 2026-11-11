@@ -9,29 +9,6 @@ import SwiftUI
 extension LandForm {
     /// Mã loại đất app tự chọn sẵn theo cấp địa bàn: không tính là chữ người dùng gõ.
     static let presetLandCodes = Set(LandLocality.Level.allCases.compactMap { LandLocality(level: $0).defaultResidentialCode })
-
-    /// Người dùng đã gõ gì vào đơn chưa. Mẫu, ngày, "CCCD" ở dòng giấy tờ đầu và mã loại đất chọn sẵn không tính.
-    var hasTypedContent: Bool {
-        let texts = [fullName, idNumber, address, phone, email, since, parcel.number, parcel.sheet, parcel.address,
-                     parcel.area, parcel.term, parcel.origin]
-        if texts.contains(where: { !Self.tidy($0).isEmpty }) { return true }
-        if parcels.contains(where: { !$0.isBlank }) { return true }
-        var papers = attachments.map(Self.tidy)
-        while papers.last == "" { papers.removeLast() }
-        if papers != ["CCCD"], !papers.isEmpty { return true }
-        let code = Self.landCode(parcel.landUse)
-        return !(code.isEmpty || Self.presetLandCodes.contains(code))
-    }
-}
-
-extension CaseRecord {
-    /// Hồ sơ đơn bỏ không: chưa gõ gì, chưa chọn thôn, chưa có trang nào, chưa ký. Bấm "Đơn mới" rồi đi chỗ khác thì hồ sơ
-    /// như vậy được dọn, để danh sách không đầy những dòng "Đơn chưa có tên".
-    var isAbandonedForm: Bool {
-        guard let form else { return false }
-        return gcnPages.isEmpty && gtPages.isEmpty && form.signature == nil && form.tidyHamlet.isEmpty
-            && !form.form.hasTypedContent
-    }
 }
 
 /// Bản nháp của một hồ sơ đơn.
@@ -93,7 +70,7 @@ final class LandFormDraft: ObservableObject {
         if opened.locality == nil, let remembered = memory.locality {
             // Đơn mở lần đầu (hồ sơ tạo ra khi quét thẻ trước): lấy địa bàn và mẫu vừa dùng.
             opened.locality = remembered
-            if !opened.form.hasTypedContent {
+            if opened.form.isBlank {
                 opened.form.template = memory.template
                 opened.form.parcel.landUse = opened.form.template == .residential ? remembered.defaultResidentialCode ?? "" : ""
             }
@@ -196,10 +173,10 @@ final class LandFormDraft: ObservableObject {
         }
     }
 
-    /// Thôn mặc định khi người dùng chưa chọn: đoán theo địa chỉ thửa đất, không thì địa chỉ người kê khai.
+    /// Thôn mặc định khi người dùng chưa chọn: đoán theo địa chỉ thửa đất đã gõ, không thì địa chỉ người kê khai. Dòng
+    /// mẫu của bảng thửa không tính: nó chưa phải chữ của đơn, và đơn chưa gõ gì phải còn là đơn trống.
     private func guessHamlet() {
-        guard !hamletChosen, record.tidyHamlet.isEmpty,
-              let guess = LandFormCases.guessedHamlet(for: record, tableAddress: defaults.address) else { return }
+        guard !hamletChosen, record.tidyHamlet.isEmpty, let guess = LandFormCases.guessedHamlet(for: record) else { return }
         record.hamlet = guess
     }
 
@@ -332,12 +309,6 @@ final class LandFormDraft: ObservableObject {
         }
         if parcels != rows { record.form.parcels = parcels }
         memory.parcelDefaults = defaults
-        if field == \LandParcel.address, record.tidyHamlet.isEmpty {
-            settling = true
-            guessHamlet()
-            settling = false
-            scheduleSave()
-        }
     }
 
     /// Rời một dòng: ô Tờ bỏ trống lấy số tờ của dòng trên (phiếu kê hay ghi "nt"), xứ đồng gõ kèm chữ "Xứ đồng" thì bỏ
@@ -516,8 +487,8 @@ final class LandFormDrafts {
         LandFormCases.adopt(updated, in: model)
     }
 
-    /// App sắp thoát: ghi nốt chữ chưa ghi. Kho chạy ở hàng đợi riêng nên luồng chính chờ được mà không kẹt.
-    private func flushBeforeExit() {
+    /// App sắp thoát: ghi nốt chữ chưa ghi, xong mới trả về. Kho chạy ở hàng đợi riêng nên luồng chính chờ được mà không kẹt.
+    func flushBeforeExit() {
         let pending = drafts.values.filter { $0.isDirty && !$0.isGone }
             .map { (batchID: $0.batchID, caseID: $0.caseID, form: LandFormDraft.stored($0.record)) }
         guard !pending.isEmpty else { return }

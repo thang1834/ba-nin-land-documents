@@ -102,6 +102,12 @@ struct LandFormHeader: View {
     @ObservedObject var memory: LandFormMemory
     let edit: (LandLocality) -> Void
 
+    /// Lý do tên thôn không làm tên thư mục xuất được (có "/", ":", bắt đầu bằng dấu chấm…); nil khi dùng được.
+    static func hamletProblem(_ hamlet: String) -> String? {
+        guard (try? LandFormCase.folderName(hamlet)) == nil else { return nil }
+        return "Tên thôn này không làm tên thư mục xuất được: không có \"/\" hay \":\", không bắt đầu bằng dấu chấm. Sửa lại tên thôn."
+    }
+
     private static func short(_ template: LandFormTemplate) -> String {
         switch template {
         case .residential: return "Đất ở"
@@ -197,6 +203,9 @@ struct LandFormHeader: View {
                 if draft.record.tidyHamlet.isEmpty {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         .help("Chưa chọn thôn của hồ sơ. Khi xuất, mỗi đơn nằm trong thư mục của thôn.")
+                } else if let problem = Self.hamletProblem(draft.record.hamlet) {
+                    // Tên thôn là tên thư mục khi xuất: báo ngay tại ô, không để tới lúc xuất mới chặn cả lô.
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help(problem)
                 }
             }
         }
