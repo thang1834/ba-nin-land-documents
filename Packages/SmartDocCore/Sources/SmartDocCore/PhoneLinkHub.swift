@@ -70,6 +70,20 @@ public final class PhoneLinkHub: ObservableObject {
     public private(set) var qr: CGImage?
     /// Tự xếp thẻ bấm nhầm GCN sang GT và ngược lại, như Camera trên bàn.
     public var autoSort = true
+    /// Nhãn ô GCN trên trang web và trong lời nhắc: "GCN" khi quét hồ sơ; app đặt `PhoneLinkBoard.formTitle` ("Đơn") khi
+    /// mở cổng ở khu Đăng ký đất đai, để trang và lời chào đầu tiên gọi đúng tên. Sau đó hub tự theo loại hồ sơ vừa
+    /// nhận trang (xem `follow`). Trang đã mở trên điện thoại giữ nhãn lúc tải, tải lại (quét lại mã QR) mới đổi nút.
+    public var gcnTitle: String {
+        get { board.gcnTitle }
+        set { if board.gcnTitle != newValue { board.gcnTitle = newValue } }
+    }
+
+    /// Lời nhắc gọi ô GCN theo đúng loại hồ sơ vừa đụng tới, để người cầm điện thoại biết trang vừa gửi vào một đơn hay
+    /// vào hồ sơ quét, kể cả khi Mac đã đổi khu giữa chừng mà nhãn chưa kịp đặt lại.
+    private func follow(_ record: CaseRecord?) {
+        guard let record else { return }
+        gcnTitle = record.form == nil ? DocumentKind.gcn.rawValue : PhoneLinkBoard.formTitle
+    }
 
     private var server: PhoneLinkServer?
     private let backend: Backend
@@ -126,7 +140,7 @@ public final class PhoneLinkHub: ObservableObject {
     public func handle(_ request: HTTPRequest) async -> HTTPResponse {
         switch PhoneLinkRouter.route(request, token: token) {
         case .page(let authorized):
-            return .html(PhoneLinkPage.html(token: authorized ? token : nil))
+            return .html(PhoneLinkPage.html(token: authorized ? token : nil, gcnTitle: board.gcnTitle))
         case .join(let name):
             return .json(board.join(name: name).snapshot)
         case .state(let id):
@@ -155,7 +169,7 @@ public final class PhoneLinkHub: ObservableObject {
             board.touch(id)
             if cancel {
                 board.cancelRetake(id)
-            } else if !board.armRetake(id) {
+            } else if !armRetake(id) {
                 return .json(PhoneLinkReply(ok: false, message: "Chưa có trang để chụp lại.", lane: board.lane(id)?.snapshot), status: 400)
             }
             return snapshot(id)
@@ -197,6 +211,14 @@ public final class PhoneLinkHub: ObservableObject {
         }
     }
 
+    /// Trang sắp thay thuộc hồ sơ nào thì lời nhắc gọi ô GCN theo hồ sơ ấy.
+    private func armRetake(_ id: String) -> Bool {
+        if let lane = board.lane(id), let batchID = lane.batchID, let caseID = lane.caseID {
+            follow(backend.lookup(batchID, caseID))
+        }
+        return board.armRetake(id)
+    }
+
     private static var gone: HTTPResponse {
         .json(PhoneLinkReply(ok: false, message: "Mac không còn nhớ máy này. Tham gia lại."), status: 404)
     }
@@ -236,8 +258,9 @@ public final class PhoneLinkHub: ObservableObject {
         var resolved = batchID
         if resolved == nil { resolved = await backend.batch() }
         guard let batchID = resolved, let record = backend.lookup(batchID, caseID), board.lane(id) != nil else { return false }
+        follow(record)
         board.attach(id, batchID: batchID, caseID: caseID, gcnCount: record.gcnPages.count, gtCount: record.gtPages.count,
-                     serial: Self.name(of: record))
+                     serial: Self.name(of: record), gcnWanted: record.gcnPagesWanted)
         if let lane = board.lane(id) { backend.focus(batchID, caseID, lane) }
         return true
     }
@@ -290,6 +313,7 @@ public final class PhoneLinkHub: ObservableObject {
                 info = PhonePageInfo(id: saved.id, kind: kind, number: index + 1, level: verdict.level, verdict: verdict.text,
                                      thumb: thumbPath(lane: id, page: saved.id, version: thumbVersions[saved.id] ?? 1))
             }
+            follow(record)
             board.didSave(id, target: target, caseID: result.caseID, pageCount: pages.count, serial: Self.name(of: record),
                           autoSorted: autoSorted, page: info, frontMovedUp: result.frontsMovedUp > 0)
             return PhoneLinkReply(ok: true, message: board.lane(id)?.message ?? "", lane: board.lane(id)?.snapshot)
@@ -311,6 +335,7 @@ public final class PhoneLinkHub: ObservableObject {
         }
         do {
             let batch = try await backend.delete(batchID, caseID, info.kind, info.id)
+            follow(batch.cases.first { $0.id == caseID })
             let count = batch.cases.first { $0.id == caseID }?.pages(info.kind).count ?? 0
             board.didDelete(id, pageCount: count)
             return snapshot(id)
@@ -342,9 +367,12 @@ public final class PhoneLinkHub: ObservableObject {
         return PhoneLinkReply(ok: false, message: message, lane: board.lane(id)?.snapshot)
     }
 
-    /// Tên chỉ báo khi đã dùng được để xuất; đề xuất chưa chắc không gửi xuống điện thoại.
+    /// Tên chỉ báo khi đã dùng được để xuất; đề xuất chưa chắc không gửi xuống điện thoại. Hồ sơ đơn không có seri: tên
+    /// là mã của đơn, chưa đủ mã thì họ tên người kê khai.
     static func name(of record: CaseRecord?) -> String? {
-        guard let record, record.serialStatus.isNamed, let serial = record.serial else { return nil }
+        guard let record else { return nil }
+        if let form = record.form { return form.title }
+        guard record.serialStatus.isNamed, let serial = record.serial else { return nil }
         return serial.description
     }
 
