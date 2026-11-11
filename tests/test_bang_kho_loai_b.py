@@ -185,39 +185,3 @@ def _gd1_gia(f):
     ws.append(BD.GD1_COT)
     ws.append(['81_1', '81', '1', 'NGUYEN VAN A', '', '', '100', 'ODT', 'Đất ở'])
     wb.save(f)
-
-
-def test_trang_ban_do_che_do_kho_doc_tu_kho(kg, dia_ban_tam, monkeypatch, tmp_path):
-    """Chế độ kho: bộ (bo_ban_do.json + thư mục có tờ), tờ, kết quả Bước 1 (Google Sheet PHAN_LOAI_DAT) và bảng cập nhật thửa đều đọc
-    từ kho — data/ trên máy không có gì; khối file .dgn tải lên / đọc qua bộ chạy kho, không có nút xóa."""
-    st_testing = pytest.importorskip('streamlit.testing.v1')
-    import streamlit as st
-    from core import kho_ui
-    from test_ui_pages import _thua, _to_json
-    k, b = kg.mo(viec='ban_do')
-    k.ghi_bytes(f'{DB}/ban_do/sau_quy_hoach/81.json', json.dumps(_to_json(81, [_thua(1, 0), _thua(2, 10)])).encode())
-    k.ghi_bytes(f'{DB}/ban_do/truoc_quy_hoach/81.json', json.dumps(_to_json(81, [_thua(1, 0)])).encode())
-    k.ghi_bytes(f'{DB}/ban_do/bo_ban_do.json', json.dumps({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau QH'}}}).encode())
-    _gd1_gia(tmp_path / config.PHAN_LOAI_FILE)
-    k.tai_len(tmp_path / config.PHAN_LOAI_FILE, f'{DB}/dot/p1/phan_loai/{config.PHAN_LOAI_FILE}', kieu=dd.SHEET)
-    k.ghi_bytes(f'{DB}/dot/p1/phan_loai/phan_loai.json', json.dumps({'tdp': 'A'}).encode())
-    BD.luu_cap_nhat_kho(k, b, DB, '81_1', 81, 1, {'Chủ sử dụng xác minh': 'A', 'Xác minh chủ': 'Đã xác minh'}, {})
-    assert not list(dia_ban_tam.BAN_DO_DIR.glob('**/*.json')) and not list(dia_ban_tam.DOT_DIR.glob('*'))   # trên máy không có gì
-    monkeypatch.setenv('KHO_BACKEND', 'drive')
-    monkeypatch.setattr(BD, 'ket_noi_kho', lambda: kg.mo(viec='ban_do'))
-    monkeypatch.setattr(kho_ui, 'ket_noi', lambda: kg.mo(viec='giao_dien'))
-    kho_ui.lam_moi()
-    st.cache_resource.clear()
-    st.cache_data.clear()
-    at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    # dòng số liệu tờ ("Tờ 81 · Sau QH: 2 thửa, 1 có trong Bước 1, 1 đã cập nhật …") bỏ 03/11/2026: tờ, Bước 1 và bảng cập nhật đọc từ kho
-    # thấy qua ô Tờ (cả hai bộ) và khối Cần quy chủ
-    assert next(sb for sb in at.selectbox if sb.label == 'Tờ bản đồ').options[0].startswith('81')
-    assert any(m.value.startswith('**Cần quy chủ** · ') for m in at.markdown), [m.value for m in at.markdown]
-    assert any(c.value == 'File bản đồ (.dgn) trên kho — 2 bộ, 2 tờ đã đọc' for c in at.caption)     # tab Quản lý bản đồ (04/11/2026)
-    assert not any('kéo .dgn về vùng tạm trên máy này' in c.value for c in at.caption)     # nút ? giải thích bỏ 04/11/2026
-    assert not [b.key for b in at.button if (b.key or '').startswith('btn_xoa')]                # thành viên không xóa được file của kho
-    kho_ui.lam_moi()
-    st.cache_resource.clear()

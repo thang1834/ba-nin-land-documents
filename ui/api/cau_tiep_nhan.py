@@ -1,0 +1,273 @@
+"""Cầu sang máy chủ tiếp nhận (TiepNhanBridge — 10-tong-hop mục 3; 04 A1–A5, B13–B15): máy chủ giao diện gọi hộ máy chủ tiếp nhận
+(scripts/may_chu, cổng riêng, giữ tách) — trình duyệt không bao giờ gọi thẳng 8510.
+
+Một bên ghi một ho_so.json:
+- máy chủ tiếp nhận TRẢ LỜI → sửa mã / chuyển qua API quản trị cục bộ của nó (tiến trình đó ghi);
+- cổng TỪ CHỐI kết nối (không ai nghe) → ghi thẳng file bằng scripts/may_chu (kho_tam, chuyen) với MỘT KhoTam dùng chung cho mỗi vùng
+  chờ + khóa theo tên của vùng chờ (A3: mỗi lời gọi một KhoTam mới thì hai luồng không loại trừ nhau);
+- kết nối được mà không trả lời kịp (bận dựng PDF, xử lý ảnh) → 503 may_chu_ban, KHÔNG ghi gì (A1, A2).
+
+Cổng: biến môi trường GTDD_MAY_CHU_CONG (máy chủ thử trên bản sao dữ liệu đặt cổng khác để không bao giờ gọi máy chủ tiếp nhận của
+data/ thật), không có thì config.MAY_CHU_CONG. Máy chủ do nút Mở nhận hồ sơ khởi động chạy đúng cổng đó với GTDD_DATA_ROOT của máy chủ
+giao diện. scripts/may_chu_giao_dien.py --data-root <bản sao> tự đặt GTDD_MAY_CHU_CONG = 8530 khi chưa đặt.
+
+Không bao giờ ghi qua máy chủ tiếp nhận của THƯ MỤC DỮ LIỆU KHÁC: /api/suc-khoe của nó trả `goc` (mang.dau_goc — băm đường dẫn gốc dữ
+liệu); khác dấu của máy chủ giao diện (hay bản cũ không có dấu) → trạng thái 'khac', mọi lệnh qua nó 409 may_chu_khac_goc, không khởi động
+chồng lên cổng đó. Địa bàn máy chủ tiếp nhận đang theo khác địa bàn của trang → 409 lech_dia_ban, không ghi qua nó (B14).
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import config
+from core import paths, thong_bao
+
+from api.loi import LoiApi
+
+CAU_BAN = 'Máy chủ tiếp nhận đang chạy nhưng chưa trả lời (đang bận) — chưa ghi gì; thử lại sau ít giây.'
+CAU_KHAC_GOC = ('Cổng tiếp nhận {cong} đang có máy chủ tiếp nhận của thư mục dữ liệu khác (hoặc bản cũ chưa cập nhật) — chưa ghi gì. '
+                'Tắt máy chủ tiếp nhận đó (vừa cập nhật thì khởi động lại chay_giao_dien.bat) rồi bấm Mở nhận hồ sơ.')
+CAU_LECH_DIA_BAN = ('Máy chủ tiếp nhận đang nhận cho địa bàn {db} — khác địa bàn đang chọn; chưa ghi gì. Đóng nhận hồ sơ rồi mở lại, '
+                    'hoặc chọn lại địa bàn đó.')
+
+
+class MayChuTat(ConnectionError):
+    """Cổng máy chủ tiếp nhận từ chối kết nối: không có tiến trình nào nghe."""
+
+
+class MayChuBan(ConnectionError):
+    """Kết nối được nhưng không trả lời kịp / lỗi khác: máy chủ có thể đang chạy mà bận — không được ghi thẳng."""
+
+
+def ban():
+    return LoiApi(503, 'may_chu_ban', CAU_BAN)
+
+
+class TiepNhanBridge:
+    def __init__(self, root):
+        self.root = Path(root)
+        self._kho = {}
+        self._khoa_kho = threading.Lock()
+        self._tat_luc = 0.0
+
+    NHO_TAT_GIAY = 8.0
+
+    @property
+    def dau_goc(self):
+        from may_chu import mang
+        return mang.dau_goc(self.root)
+
+    def khac_goc(self):
+        return LoiApi(409, 'may_chu_khac_goc', CAU_KHAC_GOC.format(cong=self.cong))
+
+    def kiem(self, dia_ban=None):
+        """Trước mọi lệnh qua máy chủ tiếp nhận: → 'chay' (cùng gốc dữ liệu, cùng địa bàn nếu có) | 'tat' (ghi thẳng được); bận → 503;
+        khác gốc → 409 may_chu_khac_goc; khác địa bàn → 409 lech_dia_ban."""
+        tt, sk = self.suc_khoe(nho=False)
+        if tt == 'ban':
+            raise ban()
+        if tt == 'khac':
+            raise self.khac_goc()
+        if tt == 'chay' and dia_ban and sk.get('dia_ban') and sk['dia_ban'] != dia_ban:
+            raise LoiApi(409, 'lech_dia_ban', CAU_LECH_DIA_BAN.format(db=sk['dia_ban']))
+        return tt
+
+    # ------------------------------------------------------------------ nối
+    @property
+    def cong(self):
+        try:
+            return int(os.environ.get('GTDD_MAY_CHU_CONG') or config.MAY_CHU_CONG)
+        except ValueError:
+            return config.MAY_CHU_CONG
+
+    def tat_han(self, timeout=5.0):
+        """True khi cổng TỪ CHỐI kết nối (Windows: ~2 giây mới báo từ chối nên không dựa vào hết giờ của urllib)."""
+        try:
+            socket.create_connection(('127.0.0.1', self.cong), timeout=timeout).close()
+        except ConnectionRefusedError:
+            return True
+        except OSError:
+            return False
+        return False
+
+    def goi(self, path, method='GET', body=None, timeout=2.0, tho=False):
+        """→ (mã HTTP, dict JSON) — hoặc (mã, bytes, kiểu) khi tho=True. Từ chối kết nối → MayChuTat; không trả lời kịp → MayChuBan."""
+        du_lieu = json.dumps(body).encode('utf-8') if body is not None else None
+        req = urllib.request.Request(f'http://127.0.0.1:{self.cong}{path}', data=du_lieu, method=method,
+                                     headers={'X-GTDD': '1', 'Content-Type': 'application/json', 'Accept': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                b = r.read()
+                if tho:
+                    return r.status, b, r.headers.get('Content-Type', '')
+                return r.status, json.loads(b.decode('utf-8') or '{}')
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read().decode('utf-8') or '{}')
+            except ValueError:
+                return e.code, {'loi': f'Máy chủ tiếp nhận trả lỗi {e.code}'}
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            if isinstance(getattr(e, 'reason', e), ConnectionRefusedError) or self.tat_han():
+                raise MayChuTat(str(e)) from None
+            raise MayChuBan(str(e)) from None
+
+    def suc_khoe(self, nho=True):
+        """('chay', dict) | ('khac', dict) (máy chủ của thư mục dữ liệu khác / bản cũ không có dấu gốc) | ('tat', None) | ('ban', None).
+        Trạng thái 'tat' nhớ NHO_TAT_GIAY giây (Windows mất ~2 giây mới báo cổng từ chối;
+        trang hỏi mỗi 5 giây) — chỉ cho phần hiển thị: lệnh ghi luôn gọi thẳng goi() để quyết định ghi qua máy chủ hay ghi thẳng."""
+        if nho and self._tat_luc and time.monotonic() - self._tat_luc < self.NHO_TAT_GIAY:
+            return 'tat', None
+        try:
+            ma, d = self.goi('/api/suc-khoe')
+        except MayChuTat:
+            self._tat_luc = time.monotonic()
+            return 'tat', None
+        except MayChuBan:
+            return 'ban', None
+        self._tat_luc = 0.0
+        if ma != 200 or not d.get('ok'):
+            return 'ban', None
+        return ('chay', d) if d.get('goc') == self.dau_goc else ('khac', d)
+
+    def quan_tri(self, path, method='GET', body=None, timeout=5.0):
+        """API /quan-tri/… → dict; máy chủ tắt / bận / khác gốc dữ liệu / trả lỗi → LoiApi câu tiếng Việt."""
+        if self.kiem() == 'tat':
+            raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.')
+        try:
+            ma, d = self.goi(path, method, body if body is not None else ({} if method in ('POST', 'PUT') else None), timeout=timeout)
+        except MayChuTat:
+            raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.') from None
+        except MayChuBan:
+            raise ban() from None
+        if ma != 200:
+            raise LoiApi(422 if 400 <= ma < 500 else 502, 'may_chu_loi',
+                         thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {ma} — khởi động lại máy chủ tiếp nhận (chay_giao_dien.bat).')
+        return d
+
+    # ------------------------------------------------------------------ vùng chờ dùng chung (ghi thẳng khi máy chủ tắt hẳn)
+    def kho(self, dd):
+        from may_chu import kho_tam
+        goc = str(Path(dd['TIEP_NHAN_DIR']))
+        with self._khoa_kho:
+            if goc not in self._kho:
+                self._kho[goc] = kho_tam.KhoTam(goc)
+            return self._kho[goc]
+
+    @staticmethod
+    def ten_khoa(dd):
+        return f'tiep_nhan:{Path(dd["TIEP_NHAN_DIR"])}'
+
+    def sua_ma(self, dd, ho_so_id, ma, khoa, rev=None):
+        """Sửa mã một hồ sơ → {'ma', 'trang_thai', 'canh_bao'}. khoa = dv.khoa (KhoaTheoTen). rev: phiên bản ho_so.json trang đang xem —
+        điện thoại / tab khác vừa sửa → 409 du_lieu_doi (không ghi đè)."""
+        from may_chu import chuyen as CH
+        from may_chu import kho_tam
+        try:
+            if self.kiem(dd.get('DIA_BAN')) == 'tat':          # cổng từ chối kết nối: ghi thẳng (không hỏi lại thêm ~2 giây)
+                raise MayChuTat('tắt')
+            code, d = self.goi(f'/quan-tri/ho-so/{ho_so_id}/ma', 'PUT', {'ma': ma, 'rev': rev})
+        except MayChuBan:
+            raise ban() from None
+        except MayChuTat:
+            with khoa.giu(self.ten_khoa(dd), cho=30):
+                k = self.kho(dd)
+                try:
+                    hs = k.dat_ma(ho_so_id, ma, 'giao_dien', rev=rev)
+                except kho_tam.RevCu:
+                    raise LoiApi(409, 'du_lieu_doi', 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại mã rồi lưu lại.') from None
+                except (kho_tam.KhongCo, kho_tam.SaiTrangThai, ValueError) as e:
+                    raise LoiApi(422, 'du_lieu_sai', thong_bao.cau_loi(e), truong='ma') from None
+                canh_bao = CH.kiem_trung(hs['ma'], hs['thon'], dd, k, bo_qua_id=hs['id']) if hs.get('ma') else ''
+                return {'ma': hs['ma'], 'trang_thai': hs['trang_thai'], 'canh_bao': canh_bao}
+        if code == 409 and 'vừa được sửa ở nơi khác' in str(d.get('loi', '')):          # KhoTam.RevCu ở máy chủ tiếp nhận
+            raise LoiApi(409, 'du_lieu_doi', 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại mã rồi lưu lại.')
+        if code != 200:
+            raise LoiApi(422 if code == 400 or 404 <= code < 500 else 502, 'may_chu_loi',
+                         thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {code}')
+        return {'ma': d.get('ma', ma), 'trang_thai': d.get('trang_thai', ''), 'canh_bao': d.get('canh_bao', '')}
+
+    def chuyen(self, dd, ho_so_id, khoa):
+        """Bàn giao một hồ sơ vào ho_so_quet → {'trang_thai', 'ly_do', 'loi'} (loi: câu khi không chuyển được hồ sơ này)."""
+        from may_chu import chuyen as CH
+        from may_chu import kho_tam
+        try:
+            if self.kiem(dd.get('DIA_BAN')) == 'tat':          # cổng từ chối kết nối: ghi thẳng (không hỏi lại thêm ~2 giây)
+                raise MayChuTat('tắt')
+            code, d = self.goi(f'/quan-tri/ho-so/{ho_so_id}/chuyen', 'POST', {}, timeout=120)
+        except LoiApi as e:
+            return {'trang_thai': '', 'ly_do': '', 'loi': e.loi}
+        except MayChuBan:
+            return {'trang_thai': '', 'ly_do': '', 'loi': CAU_BAN}
+        except MayChuTat:
+            with khoa.giu(self.ten_khoa(dd), cho=120):
+                try:
+                    hs = CH.chuyen_vao_ho_so_quet(self.kho(dd), ho_so_id, dd)
+                except (kho_tam.KhongCo, kho_tam.SaiTrangThai, ValueError, OSError) as e:
+                    return {'trang_thai': '', 'ly_do': '', 'loi': thong_bao.cau_loi(e)}
+                return {'trang_thai': hs['trang_thai'], 'ly_do': thong_bao.cau_chuoi((hs.get('chuyen') or {}).get('ly_do', '')), 'loi': ''}
+        if code != 200:
+            return {'trang_thai': '', 'ly_do': '', 'loi': thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {code}'}
+        return {'trang_thai': d.get('trang_thai', ''), 'ly_do': thong_bao.cau_chuoi((d.get('chuyen') or {}).get('ly_do', '')), 'loi': ''}
+
+    # ------------------------------------------------------------------ Mở nhận hồ sơ: tường lửa → máy chủ → phiên (PIN dùng chung)
+    def khoi_dong(self, cho_giay=20):
+        """Máy chủ chưa chạy → khởi động tiến trình tách rời (đúng cổng, đúng GTDD_DATA_ROOT), chờ tới cho_giay giây → (ok, câu)."""
+        tt, _ = self.suc_khoe(nho=False)
+        if tt == 'chay':
+            return True, 'Máy chủ tiếp nhận đang chạy'
+        if tt == 'ban':
+            return False, CAU_BAN
+        if tt == 'khac':                         # cổng đã có máy chủ của thư mục dữ liệu khác: không khởi động chồng, không ghi qua nó
+            return False, CAU_KHAC_GOC.format(cong=self.cong)
+        log = self.root / 'data' / '_he_thong' / 'log_giao_dien' / 'tiep_nhan.log'
+        cf = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        env = {**os.environ, 'GTDD_DATA_ROOT': str(self.root)}
+        env.pop('GTDD_DIA_BAN', None)
+        try:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, 'ab') as f:
+                subprocess.Popen([sys.executable, '-X', 'utf8', str(paths.SCRIPTS / 'may_chu_tiep_nhan.py'), '--cong', str(self.cong)],
+                                 cwd=str(paths.ROOT), stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=cf, env=env)
+        except OSError as e:
+            return False, f'Không khởi động được máy chủ tiếp nhận: {thong_bao.cau_loi(e)}'
+        for _ in range(int(cho_giay * 2)):
+            time.sleep(0.5)
+            if self.suc_khoe(nho=False)[0] == 'chay':
+                return True, 'Đã khởi động máy chủ tiếp nhận'
+        return False, 'Máy chủ tiếp nhận không lên sau khi khởi động — xem nhật ký tiep_nhan.log'
+
+    def bat_dau_nhan(self):
+        """[(bước, ok, câu)] — tường lửa (bỏ qua khi đã có luật; không kiểm được → nhắc; mở hỏng vẫn làm tiếp — A5), máy chủ (không lên
+        thì dừng), phiên. Hết giờ chờ hộp UAC / powershell (TimeoutExpired) thành một bước lỗi, không lỗi chương trình."""
+        from core import tiep_nhan as TN
+        kq = []
+        try:
+            co = TN.luat_tuong_lua_co()
+        except subprocess.TimeoutExpired:
+            co = None
+        if co is False:
+            try:
+                ok, cau = TN.mo_tuong_lua()
+            except subprocess.TimeoutExpired:
+                ok, cau = False, 'Hết giờ chờ hộp hỏi quyền quản trị — bấm lại, hoặc chạy mo_cong_tiep_nhan.ps1 bằng chuột phải'
+            kq.append(('Tường lửa', ok, cau))
+        elif co is None:
+            kq.append(('Tường lửa', True, 'Không kiểm được tường lửa Windows — nếu điện thoại không vào được, chạy mo_cong_tiep_nhan.ps1'))
+        ok, cau = self.khoi_dong()
+        kq.append(('Máy chủ', ok, cau))
+        if not ok:
+            return kq
+        try:
+            p = self.quan_tri('/quan-tri/phien', 'POST')
+            kq.append(('Phiên', True, f'Đang nhận hồ sơ — PIN {p.get("pin")}'))
+        except LoiApi as e:
+            kq.append(('Phiên', False, f'Không mở được phiên: {e.loi}'))
+        return kq

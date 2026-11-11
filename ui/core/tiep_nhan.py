@@ -1,4 +1,4 @@
-"""Trang Tiếp nhận hồ sơ (ui/views/10_tiep_nhan.py), phần thuần: nói chuyện với máy chủ tiếp nhận trên chính máy này
+"""Trang Tiếp nhận hồ sơ, phần thuần (máy chủ giao diện: ui/api/routers/tiep_nhan.py, api/cau_tiep_nhan.py): nói chuyện với máy chủ tiếp nhận trên chính máy này
 (http://127.0.0.1:<config.MAY_CHU_CONG>, API /quan-tri/… chỉ nhận từ máy này) và đọc vùng chờ data/<địa bàn>/tiep_nhan/<ngày>/.
 
 Một người ghi tại một thời điểm: máy chủ đang chạy thì sửa mã / chuyển qua API cục bộ (tiến trình máy chủ ghi); máy chủ tắt thì gọi
@@ -255,32 +255,6 @@ def tom_tat(ds):
     return kho_tam.tom_tat(ds)
 
 
-# Kéo dãn cột của trang Tiếp nhận hồ sơ phía trình duyệt (10/11/2026, người dùng: "thêm phần kéo dãn với cột bên cạnh"), cùng cách với
-# ra_soat.BO_CUC_JS của trang Rà soát OCR — chạy bằng st.html(unsafe_allow_javascript=True), chạy lại mỗi lần vẽ (áp lại độ rộng đã nhớ),
-# cài nghe sự kiện một lần cho cửa sổ: kéo khe giữa cột Theo ngày | cột hồ sơ đổi độ rộng cột ngày (biến CSS --tn-ngay), kéo khe giữa cột
-# hồ sơ | khung chi tiết đổi độ rộng cột hồ sơ (--tn-giua); CSS của trang dùng hai biến làm flex-basis và tự chặn trong khoảng hợp lý
-# (clamp), khung chi tiết lấy phần còn lại. Nhớ localStorage theo trình duyệt; nhấp đúp khe → về mặc định. Lúc kéo html có lớp tn-keo
-# (tắt chọn chữ, con trỏ ↔). Script st.html qua DOMPurify: không viết dấu nhỏ hơn dính liền chữ / số (cả thẻ script sẽ bị xóa).
-KEO_COT_JS = """<script>(function(){
- const KS=['gtdd_tn_ngay','gtdd_tn_giua'], VS=['--tn-ngay','--tn-giua'], R=document.documentElement;
- const dat=(i,p)=>{if(p) R.style.setProperty(VS[i],p+'px'); else R.style.removeProperty(VS[i]);};
- try{KS.forEach((k,i)=>{const p=parseFloat(localStorage.getItem(k)); if(p>0) dat(i,p);});}catch(e){}
- if(window.__gtddTnKeo) return; window.__gtddTnKeo=true;
- const khoi=t=>t&&t.matches&&t.matches('[data-testid=stHorizontalBlock]')
-   &&t.querySelector(':scope > [data-testid=stColumn] .st-key-tn_chi_tiet')?t:null;
- const khe=(k,x)=>{const c=[...k.querySelectorAll(':scope > [data-testid=stColumn]')].map(o=>o.getBoundingClientRect());
-   for(let i=0;i+1!==c.length;i++){if(x>=c[i].right-2&&c[i+1].left+2>=x) return {i:i,trai:c[i].left};} return null;};
- document.addEventListener('pointerdown',e=>{const k=khoi(e.target); if(!k||e.button!==0) return;
-   const g=khe(k,e.clientX); if(!g||g.i>1) return; e.preventDefault(); R.classList.add('tn-keo');
-   const di=ev=>dat(g.i,Math.max(120,Math.round(ev.clientX-g.trai-8)));
-   const tha=()=>{R.classList.remove('tn-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
-     try{const p=parseFloat(R.style.getPropertyValue(VS[g.i])); if(p) localStorage.setItem(KS[g.i],p);}catch(e){}};
-   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
- document.addEventListener('dblclick',e=>{const k=khoi(e.target); if(!k) return; const g=khe(k,e.clientX); if(!g||g.i>1) return;
-   dat(g.i,null); try{localStorage.removeItem(KS[g.i])}catch(e){}},true);
-})();</script>"""
-
-
 # ---------------------------------------------------------------- bố cục ba cột kiểu SmartDoc Scanner (10/11/2026): ngày · hồ sơ · chi tiết
 _NHO_NGAY = {}                # (gốc vùng chờ, ngày) → (dấu vết, danh sách hồ sơ): cột Theo ngày và ô tìm không đọc lại ngày không đổi
 
@@ -322,15 +296,6 @@ def trang_theo_loai(h):
     """{'GCN': [trang…], 'GT': [trang…]} theo số thứ tự — đúng thứ tự trang sẽ vào PDF."""
     from may_chu import kho_tam as KT
     return {l: sorted((t for t in h.get('trang', []) if t['loai'] == l), key=lambda t: t['stt']) for l in KT.LOAI}
-
-
-def buoc_trang(loai, vi_tri, so_gcn, so_gt, buoc):
-    """Lật liền cả hồ sơ: hết GCN là sang GT và ngược lại → (loại, vị trí) kế tiếp, None khi đã ở đầu / cuối hồ sơ."""
-    day = [('GCN', i) for i in range(so_gcn)] + [('GT', i) for i in range(so_gt)]
-    if (loai, vi_tri) not in day:
-        return day[0] if day and buoc > 0 else None
-    moi = day.index((loai, vi_tri)) + buoc
-    return day[moi] if 0 <= moi < len(day) else None
 
 
 def co_ma_that(h):

@@ -16,7 +16,10 @@ sys.path.insert(0, str(SCRIPTS))
 # nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
 # nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
-collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py'] if BAN_PHAT_HANH else []
+# fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
+pytest_plugins = ['co_dinh_api']
+# test API của trang Quản trị kho import core.quan_tri_kho ở cấp module (không có trong gói) — đường dẫn tương đối thư mục tests/
+collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py', 'api/test_api_quan_tri_kho.py'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):
@@ -112,17 +115,13 @@ def _khong_thu_model(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _xoa_cache_streamlit():
-    """st.cache_data / st.cache_resource là bộ nhớ cấp tiến trình: xóa trước và sau mỗi test để AppTest sau không nhận kết quả (hay
-    kết nối kho giả) của AppTest trước khi khóa cache trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát T8-210. Nhớ đệm
-    của core/kho_ui (cũng cấp tiến trình, khóa theo đường dẫn logic 't/p/…') cũng vậy: chờ luồng nền đọc lại xong rồi bỏ hết. Luồng
-    ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ chế độ máy) cũng dừng: việc nền của ca trước không chạy chồng sang ca sau — ca sau
-    hay thay tạm shutil.copy2 / os.replace toàn cục, luồng nền giữ khóa giả của ca đó làm hai "tab" của ca chờ mãi (05/11/2026)."""
+def _xoa_nho_tien_trinh():
+    """Nhớ đệm của core/kho_ui là bộ nhớ cấp tiến trình (khóa theo đường dẫn logic 't/p/…'): xóa trước và sau mỗi test để test sau
+    không nhận kết quả (hay kết nối kho giả) của test trước khi khóa trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát
+    T8-210; chờ luồng nền đọc lại xong rồi bỏ hết. Luồng ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ chế độ máy) cũng dừng: việc
+    nền của ca trước không chạy chồng sang ca sau — ca sau hay thay tạm shutil.copy2 / os.replace toàn cục, luồng nền giữ khóa giả của
+    ca đó làm hai "tab" của ca chờ mãi (05/11/2026)."""
     def xoa():
-        st = sys.modules.get('streamlit')
-        if st is not None:
-            st.cache_data.clear()
-            st.cache_resource.clear()
         kho_ui = sys.modules.get('core.kho_ui')
         if kho_ui is not None:
             kho_ui.cho_nen()
