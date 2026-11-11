@@ -1,9 +1,10 @@
 """Trang Nhập đơn đăng ký (ui/views/12_nhap_don.py, ui/core/don_dang_ky.py — 10/11/2026): điền ba mẫu Word của Bước 3 từ ô nhập (ô trống
-thành dòng chấm, dòng Kính gửi và giấy tờ nộp kèm theo ô nhập), HTML in khổ A4 dựng từ file Word đã điền; trang khói thử bằng AppTest
-(xem trước, 🖨 In đơn vẽ khung tự in, ↺ Đơn mới, Khác — gõ tay…, mẫu nhiều thửa, loại đất nhiều mã "ODT+CLN", thời điểm chỉ năm /
-ngày tháng năm). Chỉ dữ liệu giả."""
+thành dòng chấm, giấy tờ nộp kèm theo ô nhập; Kính gửi / địa danh theo địa bàn, ngày hôm nay — trang không có ô cho ba thứ này), HTML in
+khổ A4 dựng từ file Word đã điền; trang khói thử bằng AppTest (xem trước, In đơn vẽ khung tự in, Đơn mới, Khác — gõ tay…, mẫu nhiều
+thửa, loại đất nhiều mã "ODT+CLN", thời điểm chỉ năm / ngày tháng năm). Chỉ dữ liệu giả."""
 
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -129,6 +130,18 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
     assert DD.loai_dat_mac_dinh('dat_o') == 'ONT' and DD.loai_dat_mac_dinh('nn1') is None
 
 
+def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban_tam, monkeypatch):
+    """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): tao_don lấy theo địa bàn đang chọn và hôm nay."""
+    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
+    h = date.today()
+    for mau in DD.MAU:
+        d = {k: v for k, v in _du(cac_thua=[{'thua': '1', 'to': '2'}]).items() if k not in ('kinh_gui', 'dia_danh', 'ngay')}
+        doc = DD.tao_don(mau, d)
+        chu = _chu(doc)
+        assert 'Kính gửi: Ủy ban nhân dân xã Thử Nghiệm' in chu
+        assert any(x.startswith(f'p, ngày {h.day} tháng {h.month} năm {h.year}') for x in chu), mau
+
+
 # --------------------------------------------------------------------------------------------------------------------------------
 # Trang (AppTest)
 # --------------------------------------------------------------------------------------------------------------------------------
@@ -150,12 +163,15 @@ def test_trang_xem_truoc_in_don_va_don_moi(dia_ban_tam):
     at = _trang(dia_ban_tam)
     dc = at.selectbox(key='nd_dia_chi')
     assert dc.options == ['—', 'Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t', 'Khác — gõ tay…']      # theo thon.json, mục trống đầu
-    assert at.text_input(key='nd_gt1').value == 'CCCD' and at.date_input(key='nd_ngay').value == date.today()
+    assert at.text_input(key='nd_gt1').value == 'CCCD'
+    assert not at.date_input and not {'Kính gửi', 'Địa danh (dòng ký)'} & {o.label for o in at.text_input}     # theo địa bàn, hôm nay
     at.text_input(key='nd_ho_ten').input('nguyễn văn thử')
     dc.set_value('Thôn Chợ Sa, p, t')
     at.text_input(key='nd_thua').input('67')
     at.run()
     assert 'NGUYỄN VĂN THỬ' in _xem(at) and 'Thôn Chợ Sa, p, t' in _xem(at) and 'window.print()' not in _xem(at)
+    h = date.today()
+    assert f'p, ngày {h.day} tháng {h.month} năm {h.year}' in re.sub(r'<[^>]+>', '', _xem(at))     # địa danh theo địa bàn, hôm nay
     assert len(at.get('iframe')) == 1
     at.button(key='nd_in').click().run()                                   # lượt của cú bấm: thêm khung tự mở hộp in
     assert len(at.get('iframe')) == 2 and 'window.print()' in _xem(at, 1) and 'NGUYỄN VĂN THỬ' in _xem(at, 1)
@@ -169,14 +185,14 @@ def test_trang_xem_truoc_in_don_va_don_moi(dia_ban_tam):
     at.selectbox(key='nd_dia_chi').set_value('Khác — gõ tay…').run()
     at.text_input(key='nd_dia_chi_go').input('Số 5, phường Kinh Bắc, tỉnh Bắc Ninh').run()
     assert 'Số 5, phường Kinh Bắc, tỉnh Bắc Ninh' in _xem(at)
-    at.segmented_control(key='nd_mau').set_value('nnN').run()
+    at.selectbox(key='nd_mau').set_value('nnN').run()
     assert not at.exception, at.exception
     assert at.dataframe and _xem(at).count('<div class="to">') == 2       # bảng thửa; đơn + Danh sách các thửa đất
 
 
 def test_trang_loai_dat_nhieu_ma_va_thoi_diem(dia_ban_tam, monkeypatch):
     """Mẫu đất ở của xã: ô Mục đích sử dụng chọn sẵn ONT, chọn thêm CLN → "Đất ở (ONT+CLN)"; Khác — gõ tay… mở ô mã, ghép sau. Ô thời
-    điểm: Chỉ năm (ô chữ) ↔ Ngày tháng năm (ô lịch, đơn in dd/mm/yyyy). ↺ Đơn mới: loại đất về mã chọn sẵn, ngày trống, giữ kiểu."""
+    điểm: Chỉ năm (ô chữ) ↔ Ngày tháng năm (ô lịch, đơn in dd/mm/yyyy). Đơn mới: loại đất về mã chọn sẵn, ngày trống, giữ kiểu."""
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
     at = _trang(dia_ban_tam)
     ms = at.multiselect(key='nd_loai_ds_dat_o')
@@ -199,7 +215,7 @@ def test_trang_loai_dat_nhieu_ma_va_thoi_diem(dia_ban_tam, monkeypatch):
     assert at.multiselect(key='nd_loai_ds_dat_o').value == ['ONT'] and at.date_input(key='nd_thoi_diem_ngay').value is None
     assert at.radio(key='nd_thoi_diem_kieu').value == 'Ngày tháng năm' and not at.warning
     assert '>Đất ở (ONT)<' in _xem(at) and 'TMD' not in _xem(at) and '05/10/1993' not in _xem(at)
-    at.segmented_control(key='nd_mau').set_value('nn1').run()                # mẫu nông nghiệp: ô riêng, mã NNP, không chọn sẵn
+    at.selectbox(key='nd_mau').set_value('nn1').run()                        # mẫu nông nghiệp: ô riêng, mã NNP, không chọn sẵn
     ms = at.multiselect(key='nd_loai_ds_nn1')
     assert ms.value == [] and ms.options[0] == 'CHN — Đất trồng cây hàng năm' and not at.exception
 
@@ -217,3 +233,115 @@ def test_trang_bao_loi_khi_thieu_mau(dia_ban_tam, monkeypatch, tmp_path):
     assert not at.exception, at.exception
     assert any('Không điền được mẫu đơn' in e.value and 'khong_co.docx' in e.value for e in at.error)
     assert not at.get('iframe')
+
+
+# --------------------------------------------------------------------------------------------------------------------------------
+# CCCD + chữ ký từ điện thoại, PDF, lưu vào hồ sơ quét (10/11/2026) — ảnh giả, mã QR giả
+# --------------------------------------------------------------------------------------------------------------------------------
+QR_GIA = '001234567890|123456789|Nguyễn Văn Thử|01011990|Nam|Thôn An Đức, Xã Cẩm Lý|15082021'
+
+
+def _the_gia(qr=QR_GIA):
+    """JPEG thẻ giả 856 × 540 có mã QR kiểu CCCD gắn chip (dữ liệu giả)."""
+    import io
+    segno = pytest.importorskip('segno')
+    from PIL import Image, ImageDraw
+    the = Image.new('RGB', (856, 540), (225, 235, 245))
+    ImageDraw.Draw(the).rectangle([0, 0, 855, 539], outline=(90, 90, 90), width=3)
+    if qr:
+        b = io.BytesIO()
+        segno.make(qr, error='m').save(b, kind='png', scale=5, border=1)
+        the.paste(Image.open(b).convert('RGB').resize((170, 170)), (650, 40))
+    b = io.BytesIO()
+    the.save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+def _chu_ky_gia():
+    import io
+    from PIL import Image, ImageDraw
+    k = Image.new('RGBA', (600, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(k).line([(30, 150), (200, 40), (380, 170), (560, 60)], fill=(0, 0, 0, 255), width=7)
+    b = io.BytesIO()
+    k.save(b, 'PNG')
+    return b.getvalue()
+
+
+def test_don_co_chu_ky_va_trang_cccd():
+    the, ky = _the_gia(qr=None), _chu_ky_gia()
+    doc = DD.tao_don('dat_o', _du(chu_ky=ky, anh_cccd=(the, the)))
+    h = DD.html_don(doc)
+    assert h.count('<img') == 3 and h.count('<div class="to">') == 2             # chữ ký + hai mặt thẻ; trang CCCD riêng
+    assert 'width:85.60mm' in h                                                   # thẻ đúng cỡ thật
+    chu = _chu(doc)
+    assert any(x.endswith('\nNGUYỄN VĂN THỬ') for x in chu)                       # họ tên in hoa dưới chữ ký (cuối ô ký)
+    trong = sum(1 for p in DD.tao_don('dat_o', _du()).paragraphs if not p.text.strip())
+    assert sum(1 for p in doc.paragraphs if not p.text.strip()) < trong + 3        # bớt dòng trống đầu đơn để khối ký vừa trang
+    nhieu = DD.html_don(DD.tao_don('nnN', _du(chu_ky=ky, cac_thua=[{'thua': '1', 'to': '2'}])))
+    assert nhieu.count('<img') == 2                                               # khối ký trang đơn + cuối Danh sách các thửa
+    assert DD.html_don(DD.tao_don('nn1', _du())).count('<img') == 0              # không có ảnh: đơn như cũ
+
+
+def test_ma_ho_so_va_tach_pdf(tmp_path):
+    import io
+    from pypdf import PdfReader
+    assert DD.ma_ho_so('dat_o', _du(), '07519') == 'CHUACOGIAY_07519_23_67'
+    assert DD.ma_ho_so('nnN', _du(cac_thua=[{'thua': '5', 'to': '9'}]), '07519') == 'CHUACOGIAY_07519_9_5'
+    assert DD.ma_ho_so('dat_o', _du(), '') == '' and DD.ma_ho_so('nn1', _du(thua=''), '07519') == ''
+    from conftest import pdf_gia
+    pdf = pdf_gia(tmp_path / 'a.pdf', pages=3).read_bytes()
+    don, gt = DD.tach_pdf(pdf)
+    assert len(PdfReader(io.BytesIO(don)).pages) == 2 and len(PdfReader(io.BytesIO(gt)).pages) == 1
+    assert DD.tach_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
+
+
+def test_luu_ho_so_vao_thu_muc_quet_va_tu_choi_trung(dia_ban_tam):
+    dd = dia_ban_tam.can_dia_ban()
+    rel = DD.luu_ho_so(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+    goc = dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_67'
+    assert (goc / 'CHUACOGIAY_07519_23_67 - GCN.pdf').read_bytes() == b'%PDF-don'
+    assert (goc / 'CHUACOGIAY_07519_23_67 - GT.pdf').read_bytes() == b'%PDF-gt'
+    assert rel.endswith('/CHUACOGIAY_07519_23_67') and not any(p.name.startswith('.') for p in goc.parent.iterdir())
+    with pytest.raises(ValueError, match='Đã có thư mục'):
+        DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+
+
+@pytest.mark.skipif(not DD.tim_trinh_duyet(), reason='máy không có Edge / Chrome')
+def test_pdf_tu_html_don_va_trang_cccd():
+    import io
+    from pypdf import PdfReader
+    doc = DD.tao_don('dat_o', _du(chu_ky=_chu_ky_gia(), anh_cccd=(_the_gia(qr=None), _the_gia(qr=None))))
+    don, gt = DD.tach_pdf(DD.pdf_tu_html(DD.html_don(doc)))
+    assert len(PdfReader(io.BytesIO(don)).pages) == 1                            # vừa một trang A4 (thu vừa trang khi dư ít)
+    assert len(PdfReader(io.BytesIO(gt)).pages) == 1
+
+
+def test_trang_nhan_anh_dien_thoai_tu_dien_va_don_moi(dia_ban_tam):
+    pytest.importorskip('cv2')
+    from may_chu import don as DON
+    at = _trang(dia_ban_tam)
+    kd = DON.KhoDon(dia_ban_tam.HE_THONG_TIEP_NHAN)
+    id_ = at.session_state['nd_don_id']
+    assert kd.hien_tai() == id_                                                   # trang mở là đơn đang mở của máy
+    assert not [b for b in at.button if b.key == 'nd_luu']                        # chưa có chữ ký + thẻ: chưa có nút Lưu
+    for loai, anh in (('truoc', _the_gia()), ('sau', _the_gia(qr=None)), ('chu_ky', _chu_ky_gia())):
+        kd.luu_anh(id_, loai, anh)                                                # như máy chủ nhận ảnh điện thoại gửi
+    at.run()
+    assert not at.exception, at.exception
+    assert at.text_input(key='nd_ho_ten').value == 'Nguyễn Văn Thử' and at.text_input(key='nd_cccd').value == '001234567890'
+    h = _xem(at)
+    assert h.count('<img') == 3 and h.count('<div class="to">') == 2 and 'NGUYỄN VĂN THỬ' in h
+    assert [b for b in at.button if b.key == 'nd_luu']
+    at.text_input(key='nd_ho_ten').input('Nguyễn Văn Sửa').run()                  # sửa tay sau khi tự điền: lượt sau không ghi đè
+    assert at.text_input(key='nd_ho_ten').value == 'Nguyễn Văn Sửa'
+    at.button(key='nd_moi').click().run()
+    assert at.session_state['nd_don_id'] != id_ and kd.hien_tai() == at.session_state['nd_don_id']
+    assert '<img' not in _xem(at)                                                 # đơn mới: không còn ảnh người trước
+
+
+def test_hop_thu_trong_in_dong_cham():
+    """Ô hộp thư điện tử bỏ trống in dòng chấm như các ô khác (người dùng 10/11/2026: "phần hộp thư thiếu ...."); có thì in đúng chữ."""
+    chu = _chu(DD.tao_don('dat_o', _du(email='')))
+    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.rstrip(' .').endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_DAI}'.rstrip(' .'))
+               for x in chu)
+    assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.tao_don('dat_o', _du(email='a@b.vn'))))

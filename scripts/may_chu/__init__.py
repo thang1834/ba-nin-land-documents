@@ -7,6 +7,9 @@ chuẩn hóa (anh.py) và lưu vào vùng chờ data/<địa bàn>/tiep_nhan/<ng
 trang Tiếp nhận của giao diện; bấm "Chuyển vào thư mục quét và OCR" ở đó mới dựng <Mã>/<Mã> - GCN.pdf, - GT.pdf và đổi tên nguyên
 tử sang dau_vao/ho_so_quet/<thôn>/ (chuyen.py), rồi Bước 4 chạy như cũ. Thư mục ngày chính là sổ thu hồ sơ: báo cáo đếm ho_so.json.
 
+Cùng máy chủ (10/11/2026): điện thoại chụp CCCD hai mặt + ký cho đơn đang mở của trang Nhập đơn đăng ký (/api/don…): don.py giữ
+phiên đơn theo máy (data/_he_thong/tiep_nhan/_don/), cccd.py cắt + nắn thẻ, đọc mã QR / chữ in (offline), chuẩn hóa chữ ký.
+
 Phần web (FastAPI): ung_dung.py, thiet_bi.py (PIN, cookie), mang.py (IP LAN, QR); script chạy: scripts/may_chu_tiep_nhan.py.
 Trang điện thoại (tĩnh): data/templates/may_chu/. Chỉ chạy ở chế độ máy (KHO_BACKEND=local).
 """

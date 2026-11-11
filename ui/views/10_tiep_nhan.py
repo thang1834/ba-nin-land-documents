@@ -2,7 +2,7 @@
 config.MAY_CHU_CONG). Bố cục làm lại 10/11/2026 theo cửa sổ chính của SmartDoc Scanner (người dùng gửi ảnh chụp app Mac: "UI trên mac
 như này") — ba cột ngày · hồ sơ · chi tiết sát mép trên trang (thanh tiêu đề trên cùng bỏ cùng ngày: "bỏ phần thừa này đi, cho phần dưới
 kịch lên trên"):
-- Cột Theo ngày (key tn_cot_ngay): ô Tìm theo mã (mọi ngày), mỗi ngày có hồ sơ một hàng + số hồ sơ; hôm nay luôn có.
+- Cột Theo ngày (key tn_cot_ngay, khung viền như hai cột bên — 11/11/2026): ô Tìm theo mã (mọi ngày), mỗi ngày có hồ sơ một hàng + số hồ sơ; hôm nay luôn có.
 - Cột hồ sơ (key tn_giua): khung Nhận từ điện thoại (một hàng: trạng thái + nút ở góc phải — Mở nhận hồ sơ, hoặc nút biểu tượng mã QR bấm mở bảng QR · liên kết · PIN · điện thoại · Đóng nhận hồ sơ), danh sách hồ sơ của ngày
   (mỗi hàng một nút key tn_chon_<id>: dấu trạng thái, mã chữ đơn cách, thôn, GCN n, GT n), thanh đáy "N hồ sơ, M trang" + Cần kiểm mã,
   cuối cột là nút Chuyển vào thư mục quét và OCR (key tn_hanh_dong; dựng <Mã> - GCN.pdf / GT.pdf vào dau_vao/ho_so_quet/<thôn>/<Mã>/,
@@ -66,7 +66,9 @@ html.tn-keo, html.tn-keo * { cursor: col-resize !important; user-select: none !i
 [data-testid="stMarkdownContainer"] p.tn-phu { font-size: 13px; color: #8f8f8f; margin: 2px 0 0; }
 
 [data-testid="stMarkdownContainer"] p.tn-muc { font-size: 12px; font-weight: 600; color: #8f8f8f; margin: 14px 0 4px 10px; }
-.st-key-tn_ngay_ds { gap: 2px; flex: none; max-height: calc(100vh - 184px); overflow-y: auto; flex-wrap: nowrap; }
+.st-key-tn_cot_ngay { border-radius: 14px; padding: 12px 10px; gap: 0; flex: none; height: calc(100vh - 76px); min-height: 440px;
+    flex-wrap: nowrap; overflow: hidden; }
+.st-key-tn_ngay_ds { gap: 2px; flex: none; max-height: calc(100vh - 210px); overflow-y: auto; flex-wrap: nowrap; }
 .st-key-tn_ngay_ds > div { flex-shrink: 0; }
 .st-key-tn_ngay_ds button, .st-key-tn_ds button { justify-content: flex-start; text-align: left; border: none; background: transparent;
     min-height: 0; width: 100%; }
@@ -382,7 +384,7 @@ with st.container(key='tn_keo_js'):               # kéo khe giữa các cột �
     st.html(TN.KEO_COT_JS, unsafe_allow_javascript=True)
 c_ngay, c_ds, c_ct = st.columns([1.15, 2.4, 3.45], gap='small', vertical_alignment='top')
 
-with c_ngay, st.container(key='tn_cot_ngay'):
+with c_ngay, st.container(border=True, key='tn_cot_ngay'):     # khung viền như hai cột bên (người dùng 11/11/2026: "thêm cái khung vào")
     st.text_input('Tìm theo mã hồ sơ', key='tn_tim', placeholder='Tìm theo mã', label_visibility='collapsed', icon=':material/search:',
                   help='Tìm hồ sơ theo mã trên mọi ngày')
     st.markdown('<p class="tn-muc">Theo ngày</p>', unsafe_allow_html=True)
