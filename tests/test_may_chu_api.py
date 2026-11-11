@@ -63,7 +63,7 @@ def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
     assert qt.post('/quan-tri/pin').status_code == 403                      # thiếu X-GTDD
     r = qt.post('/quan-tri/pin', headers=H)
     pin, url = r.json()['pin'], r.json()['url']
-    assert len(pin) == 6 and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
+    assert len(pin) == ung_dung.config.MAY_CHU_PIN_SO == 4 and pin.isdigit() and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
     xa = TestClient(may_chu, client=('10.0.0.5', 2))
     assert xa.post('/quan-tri/pin', headers=H).status_code == 403            # quản trị chỉ máy này
     assert xa.get('/api/toi').status_code == 401
@@ -195,7 +195,7 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     r = a.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'A'}, headers=H)
     assert r.status_code == 401 and 'chưa mở nhận hồ sơ' in r.json()['loi']
     p = qt.post('/quan-tri/phien', headers=H).json()
-    assert p['mo'] and len(p['pin']) == 6 and p['url'].endswith(f'?pin={p["pin"]}')
+    assert p['mo'] and len(p['pin']) == 4 and p['url'].endswith(f'?pin={p["pin"]}')
     assert qt.post('/quan-tri/phien', headers=H).json()['pin'] == p['pin']            # mở lại: giữ PIN
     sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
     assert sk['mo'] is True and 'pin' not in sk                                       # sức khỏe công khai không lộ PIN
@@ -215,6 +215,36 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'x'}, headers=H).status_code == 401
     pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']                          # PIN một lần vẫn dùng được khi đóng
     assert a.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'riêng'}, headers=H).status_code == 200
+
+
+def test_sai_pin_tong_moi_ip_tu_doi_pin_phien(may_chu):
+    """PIN 4 số: sai tổng cộng SAI_TONG_DOI_PIN lần từ nhiều IP (mỗi IP dưới mức chặn 12) → máy chủ tự đổi PIN phiên, bỏ PIN một lần;
+    máy đã ghép giữ nguyên, PIN cũ hết tác dụng, PIN mới ghép được; sức khỏe công khai vẫn không lộ PIN."""
+    from may_chu import thiet_bi
+    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    p = qt.post('/quan-tri/phien', headers=H).json()
+    a = TestClient(may_chu, client=('192.168.1.11', 2))
+    assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'A'}, headers=H).status_code == 200
+    pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    sai = '0000' if p['pin'] != '0000' and pin1 != '0000' else '1111'
+    if sai in (p['pin'], pin1):
+        sai = '2222'
+
+    def thu(i):
+        c = TestClient(may_chu, client=(f'10.0.{i // 10}.{i % 10 + 1}', 100 + i))            # mỗi IP chỉ sai một lần
+        return c.post('/api/ghep-noi', json={'pin': sai, 'ten': 'x'}, headers=H).status_code
+    for i in range(thiet_bi.SAI_TONG_DOI_PIN - 1):
+        assert thu(i) == 401
+    assert qt.get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']                  # chưa đủ: giữ PIN
+    assert thu(thiet_bi.SAI_TONG_DOI_PIN) == 401
+    moi = qt.get('/quan-tri/phien', headers=H).json()
+    assert moi['mo'] and moi['pin'] != p['pin'] and len(moi['pin']) == 4 and moi['doi_pin_luc']
+    assert 'pin' not in TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    assert a.get('/api/toi').status_code == 200                                            # máy đã ghép giữ nguyên
+    b = TestClient(may_chu, client=('192.168.1.12', 3))
+    assert b.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'B'}, headers=H).status_code == 401   # PIN cũ hết tác dụng
+    assert b.post('/api/ghep-noi', json={'pin': pin1, 'ten': 'B'}, headers=H).status_code == 401      # PIN một lần bị bỏ
+    assert b.post('/api/ghep-noi', json={'pin': moi['pin'], 'ten': 'B'}, headers=H).status_code == 200
 
 
 def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys):
@@ -238,3 +268,20 @@ def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):
         mc.main(['--cong', '8599'])
     monkeypatch.setenv(mc.config.KHO_BACKEND_ENV, 'local')
     assert mc.tham_so(['--khong-goi-y-ma', '--in-qr', '--ip', '10.0.0.1']).ip == '10.0.0.1'
+
+
+def test_khong_co_ip_co_dinh_thi_ma_qr_theo_ip_moi(dia_ban_tam, monkeypatch):
+    """Không truyền --ip: liên kết / mã QR dò IP mỗi lần — máy đổi mạng Wi-Fi thì theo IP mới (11/11/2026: máy khởi động ở mạng
+    192.168.0.x rồi sang 192.168.100.x, mã QR vẫn trỏ IP cũ, điện thoại quét không vào được). Có --ip thì giữ IP đó."""
+    cfg = dia_ban_tam
+    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
+    qt = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, root_mau=cfg.PROJECT_ROOT), client=('127.0.0.1', 5000))
+    ip = {'v': '192.168.0.105'}
+    monkeypatch.setattr(ung_dung.mang, 'ip_lan', lambda mac_dinh='127.0.0.1': ip['v'])
+    assert qt.post('/quan-tri/phien', headers=H).json()['url'].startswith('http://192.168.0.105:')
+    ip['v'] = '192.168.100.103'
+    assert qt.get('/quan-tri/phien').json()['url'].startswith('http://192.168.100.103:')
+    assert qt.get('/api/suc-khoe').json()['url'].startswith('http://192.168.100.103:')
+    co_dinh = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='10.0.0.9', root_mau=cfg.PROJECT_ROOT),
+                         client=('127.0.0.1', 5000))
+    assert co_dinh.get('/api/suc-khoe').json()['url'].startswith('http://10.0.0.9:')

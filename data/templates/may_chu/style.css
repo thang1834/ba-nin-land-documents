@@ -165,3 +165,32 @@ input:focus, select:focus { border-color: var(--chu); }
 .thong-bao.thong-bao-loi { background: var(--nen); color: var(--chu); border: 1px solid var(--chu); }
 
 @media (prefers-reduced-motion: reduce) { .xoay { animation-duration: 2s; } }
+
+/* ---- Màn CCCD + chữ ký cho đơn (trang Nhập đơn đăng ký của máy tính) — theo trang điện thoại của SmartDoc Scanner ---- */
+.nut-them { margin-top: 10px; }
+.don-xem { background: var(--nen-phu); border: 1px solid var(--vien); border-radius: 18px; padding: 12px; margin: 0 0 16px; }
+.don-xem-dau { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 6px;
+  font-weight: 600; }
+.don-xem-dau .nut-phang { min-height: 32px; font-size: 14px; margin: 0; padding: 0; }
+.don-pw { position: relative; }
+.don-shot { display: block; width: 100%; min-height: 120px; max-height: 38vh; object-fit: contain; background: #111;
+  border-radius: 12px; }
+#don-veil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 12px; background: rgba(0, 0, 0, .5); color: #fff; font-size: 18px; font-weight: 600; }
+#don-veil::before { content: ""; width: 18px; height: 18px; border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff;
+  border-radius: 50%; animation: quay .8s linear infinite; }
+@keyframes quay { to { transform: rotate(360deg); } }
+.chip { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; margin-top: 10px; }
+.chip.ok { background: #e3f6e8; color: #1d6b38; }
+.chip.warn { background: #fff1dc; color: #9a5a00; }
+.chip.bad { background: #fdecea; color: #c62828; }
+.don-doc { font-size: 15px; margin: 8px 0 0; }
+.don-hang { margin-top: 10px; }
+.nut-to { flex-direction: column; min-height: 76px; margin-bottom: 10px; font-size: 19px; border-radius: 18px; }
+.nut-to small { font-size: 14px; font-weight: 400; opacity: .8; }
+.don-anh { display: block; width: 100%; border: 1px solid var(--vien); border-radius: 10px; background: var(--nen-phu); }
+.don-anh-ky { margin-top: 10px; max-height: 120px; object-fit: contain; }
+.o-ky { display: block; width: 100%; height: 200px; border: 1px dashed var(--vien-dam); border-radius: var(--bo); background: var(--nen);
+  touch-action: none; margin-bottom: 10px; }
+.hang-ky { margin-bottom: 4px; }
+.dang-gui { opacity: .55; pointer-events: none; }
