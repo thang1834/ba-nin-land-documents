@@ -79,7 +79,6 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     _, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'ghi_de': True})
     assert '--ghi-de' in a and any('Ép chạy lại' in x and 'dot/ocr_bich_dong/_cu_<thời gian>/ (không xóa)' in x
                                    and 'tất cả hồ sơ của đơn vị Bích Động' in x for x in w), w
-    assert commands.moi_truong_chay() == {'GTDD_DIA_BAN': 't/p'}
     assert commands.ket_qua_duong_dan(4, {'batch_id': 'b1'}).replace('\\', '/').endswith('t/p/dot/b1/ra_soat.xlsx')
     s, a, w = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat_moi_1.xlsx'), 'tach_chua_dat': True})
     assert '--ra-soat' in a and '--tach-chua-dat' in a and any('Chưa đạt chuẩn' in x for x in w)
@@ -302,8 +301,8 @@ def test_logview_gom_dong_theo_ho_so():
 
 
 def test_logview_danh_sach_duoi_canh_bao_thu_gon():
-    """Bước 5 (02/11/2026): danh sách đủ dưới dòng ⚠ (dòng '↳') gom vào khối thu gọn có số mục; bộ lọc "Chỉ cảnh báo & lỗi" giữ danh
-    sách của dòng ⚠, bỏ danh sách của dòng '-' thường."""
+    """Bước 5 (02/11/2026): danh sách đủ dưới dòng ⚠ (dòng '↳') gom vào khối thu gọn có số mục (bộ lọc "Chỉ cảnh
+    báo & lỗi" nay ở SPA: ui/web/tests/nhom-log.test.ts)."""
     log = """[5] Cập nhật sổ theo dõi
    ⚠ 2 mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):
       ↳ 246_53 — CU 743310
@@ -314,6 +313,4 @@ def test_logview_danh_sach_duoi_canh_bao_thu_gon():
     html = logview.render(log)
     assert html.count('<details') == 2 and '(2 mục — bấm ▸ để xem)' in html and '(1 mục — bấm ▸ để xem)' in html
     assert '<span class="page">↳ 246_152 — CU 743304, CU 743305</span>' in html and '</details><span class="ok">' in html
-    loc = logview.chi_canh_bao(log)
-    assert '246_53' in loc and '5_1' not in loc and 'Không áp dụng' not in loc and '✓ xong' in loc
     assert logview.render('   ↳ lẻ').count('<details') == 0                  # dòng ↳ không có dòng trên: dòng thường

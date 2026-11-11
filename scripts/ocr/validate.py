@@ -284,7 +284,7 @@ def _nguoi_nhan(cert):
                 return [], False
         else:
             ms = [m for m in ten if cho and m.start() >= cho[-1].start()]
-        names = list(dict.fromkeys(re.sub(r'\s+', ' ', m.group(2)) for m in ms)) or list(dict.fromkeys(ev.get('ten_cuoi') or ev['ten']))
+        names = list(dict.fromkeys([re.sub(r'\s+', ' ', m.group(2)) for m in ms])) or list(dict.fromkeys(ev.get('ten_cuoi') or ev['ten']))
         vt = {norm_name(re.sub(r'\s+', ' ', m.group(2))): m for m in ms or ten}     # lần nhắc cuối của mỗi tên
         so_ev = ev.get('so_giay_to') or []
         dcs = [(m.start(1), re.sub(r'\s+', ' ', nd[m.start(1):m.end(1)]).strip(' ,.')) for m in DIA_CHI_NHAN_F.finditer(fnd)]

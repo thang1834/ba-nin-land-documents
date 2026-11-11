@@ -30,9 +30,10 @@ def kiem_mot_tien_trinh():
 
 
 def la_thu_muc_ma(root):
-    """root (thư mục chứa data/) là một bản mã của dự án (có ui/app.py): Streamlit chạy từ đó mặc định dùng đúng data/ này."""
+    """root (thư mục chứa data/) là một bản mã của dự án (có scripts/config.py và thư mục ui/): giao diện chạy từ đó mặc định dùng
+    đúng data/ này — kể cả giao diện Streamlit của bản mã cũ (trước đợt 3 chuyển giao diện) còn chạy."""
     r = Path(root)
-    return (r / 'ui' / 'app.py').is_file() and (r / 'scripts' / 'config.py').is_file()
+    return (r / 'ui').is_dir() and (r / 'scripts' / 'config.py').is_file()
 
 
 def _la_streamlit(cong, cho=0.5):

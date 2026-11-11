@@ -1557,7 +1557,7 @@ def ocr_theo_don_vi(args, td, env):
             thay[ma] = khac
     theo_phien = {}
     for ma, d in bo_qua.items():
-        theo_phien.setdefault(', '.join(dict.fromkeys(x['phien'] for x in d)), []).append(ma)
+        theo_phien.setdefault(', '.join(dict.fromkeys([x['phien'] for x in d])), []).append(ma)
     for p, mas in theo_phien.items():
         print(f'   • {len(mas)} hồ sơ đã OCR ở phiên {p} — bỏ qua: {", ".join(mas[:30])}' + (f' … (+{len(mas) - 30})' if len(mas) > 30 else ''))
     for ma, khac in thay.items():
@@ -2208,7 +2208,7 @@ def ocr_don_dkdd(args, td, env):
     moi = {t: fs for t, fs in ho_so.items() if t not in bo_qua}
     theo_phien = {}
     for t, d in bo_qua.items():
-        theo_phien.setdefault(', '.join(dict.fromkeys(x['phien'] for x in d)), []).append(t)
+        theo_phien.setdefault(', '.join(dict.fromkeys([x['phien'] for x in d])), []).append(t)
     for p, mas in theo_phien.items():
         print(f'   • {len(mas)} hồ sơ đã OCR ở phiên {p} — bỏ qua: {_vi_du(mas, 30)}')
     print(f'   → {len(moi)} hồ sơ chưa OCR' + (f': {_vi_du(list(moi), 30)}' if moi else ''))

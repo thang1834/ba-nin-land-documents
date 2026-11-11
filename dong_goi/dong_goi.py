@@ -7,21 +7,23 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 (Nuitka 4.3 chưa tự dò được VS 2026 nên chạy trong môi trường vcvars64.bat), Nuitka: pip install -r dong_goi/requirements.txt.
 
 Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
-  1. Chép file theo git: scripts/, ui/, .streamlit/, data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản
-     trị (QUAN_TRI: trang Quản trị kho, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Gói ghi
+  1. Chép file theo git: scripts/, ui/ (của ui/web chỉ bản dựng ui/web/dist — giao diện Vue đã dựng sẵn, không kèm nguồn .vue / .ts),
+     data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho của máy chủ giao
+     diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Gói ghi
      PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
      OAuth client và xuat_ban_do_ngam.bat, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
      config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn, không kèm mo_cong_tiep_nhan.ps1); thư mục gốc BaNin_DoiTen/.
-  2. Trang Streamlit (ui/app.py, ui/views/*.py — Streamlit đọc nguyên văn file trang) → module ui/trang/_tr_<tên>.py có hàm
-     ve() chạy đúng thân trang; file trang còn lại là vỏ gọi ve().
+  2. (Bỏ từ 11/2026: biến trang Streamlit thành hàm — giao diện là máy chủ FastAPI, gói api/ dưới ui/ biên dịch như core/.)
   3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
      mã C sai) biên dịch dưới tên _m_<tên>.
   4. Script có khối __main__ (chạy bằng đường dẫn: giao diện, chay_tren_kho, Task Scheduler) → vỏ cùng tên gọi main() của
      bản biên dịch; mọi .py khác xóa.
   5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
   Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
-  6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch
+  6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch;
+     Python của gói chạy THẬT máy chủ giao diện (cổng phụ, dữ liệu rỗng): sức khỏe, trang HTML, danh sách trang đúng bản, không có
+     tuyến Quản trị kho.
      (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN).
 
 Dùng:
@@ -42,13 +44,17 @@ từ Python 3.13 của máy nhận) và cài đúng phiên bản máy dựng. B�
 
 import argparse
 import ast
+import hashlib
+import json
 import os
 import platform
 import re
 import shutil
 import subprocess
-import symtable
 import sys
+import time
+import urllib.error
+import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -62,13 +68,24 @@ VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) /
 # hướng dẫn sử dụng khi đóng gói, viết bằng file md")
 HUONG_DAN = ROOT / 'dong_goi' / 'huong_dan'
 TEN_HUONG_DAN = 'HUONG_DAN_SU_DUNG.md'
-CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
+CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
         'chay_giao_dien.command')
+# Giao diện Vue: chỉ bản dựng (phiên điều phối dựng và commit sau mỗi lần gộp — docs/chuyen-giao-dien/quy-uoc.md mục 8); nguồn .vue / .ts,
+# package.json… không vào gói. Bản dựng không có source map (vite.config.ts: sourcemap: false).
+WEB, WEB_DIST = 'ui/web/', 'ui/web/dist/'
+# Bản dựng phải ứng đúng nguồn: `npm run build` ghi dist/dau_nguon.txt = dấu nguồn (ui/web/dau-nguon.mjs); dau_nguon_web tính lại
+# cùng cách trên cây mã — lệch (dist dựng từ nguồn cũ, nguồn sửa sau lần dựng) thì dừng. dist chép từ đĩa (đã kiểm dấu), không theo
+# danh sách file trong git (dựng lại thì tên file băm đổi).
+DAU_NGUON = 'dau_nguon.txt'
+DAU_FILE_GOC = ('index.html', 'vite.config.ts', 'package-lock.json')
+DAU_BO_QUA = {'src/route-map.d.ts'}
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
 CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
-QUAN_TRI = {'ui/views/8_quan_tri_kho.py', 'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
-            'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py'}   # + router giao diện mới (11/11/2026)
+# (Trang Vue Quản trị kho vẫn nằm trong bản dựng chung, nhưng máy chủ của gói không có tuyến /api/quan-tri-kho — api/trang.py không
+# gắn router, file router không vào gói — và thanh bên không hiện trang; bước [7] kiểm.)
+QUAN_TRI = {'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
+            'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
 TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNin
 # Bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026): mã như bản đầy đủ, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT (cùng chữ với
@@ -81,9 +98,12 @@ BO_QUA_RA_SOAT = {'xuat_ban_do_ngam.bat'}
 TEN_GOC_DOI_TEN = 'BaNin_DoiTen'
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
 BO_QUA_DOI_TEN = {'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}
+CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502 / 8510)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
-TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/test_doi_ten_gcn_ui.py', 'tests/test_toa_do.py')
+TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py',
+                    'tests/api/test_api_bo_sung_d.py::test_doi_ten_noi_gcn_va_an_cot_ban_dong_goi',     # ẩn cột ở bản đóng gói
+                    'tests/api/test_api_bo_sung_d.py::test_doi_ten_cau_may_toc_do_va_so_luong_song_song')  # dòng cấu hình máy, GPU
 GIO_TEST_TOI_DA = 90 * 60           # giây chờ bộ test trên cây biên dịch (bình thường 15–30 phút); quá thì dừng thay vì treo cả lần dựng
 DONG_VO_TOI_DA = 12
 
@@ -98,7 +118,33 @@ class LoiDongGoi(Exception):
 def chon_file(ds, chi_ra_soat=False, mac=False, chi_doi_ten=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
     bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
-    return sorted(f for f in ds if f.startswith(CHEP) and f not in bo)
+    return sorted(f for f in ds if f.startswith(CHEP) and f not in bo and not f.startswith(WEB))
+
+
+def dau_nguon_web(web):
+    """Dấu nguồn của giao diện Vue trong thư mục web (ui/web) — giống hệt dauNguon của ui/web/dau-nguon.mjs: SHA-256 qua các file src/**
+    và DAU_FILE_GOC (trừ DAU_BO_QUA), đường dẫn posix xếp tăng, mỗi file `<đường dẫn>\0<nội dung CRLF → LF>\0`."""
+    web = Path(web)
+    ds = sorted({p.relative_to(web).as_posix() for p in (web / 'src').rglob('*') if p.is_file()} | set(DAU_FILE_GOC))
+    h = hashlib.sha256()
+    for p in ds:
+        if p in DAU_BO_QUA:
+            continue
+        h.update(p.encode('utf-8') + b'\0' + (web / p).read_bytes().replace(b'\r\n', b'\n') + b'\0')
+    return h.hexdigest()
+
+
+def kiem_dist(web):
+    """'' nếu ui/web/dist dựng đúng từ nguồn hiện tại, không thì câu lỗi."""
+    web = Path(web)
+    if not (web / 'dist' / 'index.html').is_file():
+        return 'chưa có bản dựng giao diện ui/web/dist/index.html'
+    f = web / 'dist' / DAU_NGUON
+    if not f.is_file():
+        return f'bản dựng ui/web/dist không có {DAU_NGUON} (dựng bằng bản cũ của vite.config.ts) — không biết nó ứng với nguồn nào'
+    if f.read_text(encoding='utf-8').strip() != dau_nguon_web(web):
+        return 'bản dựng ui/web/dist không khớp nguồn ui/web/src (nguồn sửa sau lần dựng)'
+    return ''
 
 
 def huong_dan_goi(ten_goc):
@@ -106,51 +152,6 @@ def huong_dan_goi(ten_goc):
     return HUONG_DAN / f'{ten_goc}.md'
 
 
-def _bieu_thuc_tron(tree):
-    """Số dòng của câu lệnh chỉ có biểu thức mà không phải lời gọi (Streamlit "magic" tự hiện ở trang nguồn, bản biên dịch
-    thì không) — trừ docstring và `...`."""
-    dong = []
-    for node in ast.walk(tree):
-        for truong in ('body', 'orelse', 'finalbody'):
-            khoi = getattr(node, truong, None)
-            if not isinstance(khoi, list):
-                continue
-            for i, st in enumerate(khoi):
-                if not isinstance(st, ast.Expr) or isinstance(st.value, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom)):
-                    continue
-                v = st.value
-                la_doc = (truong == 'body' and i == 0 and isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                          and isinstance(v, ast.Constant) and isinstance(v.value, str))
-                if not la_doc and not (isinstance(v, ast.Constant) and v.value is Ellipsis):
-                    dong.append(st.lineno)
-    return sorted(dong)
-
-
-def trang_thanh_ham(src, ten):
-    """Thân trang Streamlit → mã module có hàm ve() chạy đúng thân đó. Mọi tên gán ở cấp module được khai báo global trong
-    ve(), nên chạy ve() tương đương chạy lại cả file như Streamlit làm mỗi lượt. Sinh bằng ast.unparse (chuỗi giữ nguyên,
-    không thụt lề lại nội dung chuỗi nhiều dòng; chú thích bị bỏ)."""
-    tree = ast.parse(src, ten)
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Global, ast.Nonlocal)):
-            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng global / nonlocal')
-        if isinstance(node, ast.Name) and node.id == '__file__':
-            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng __file__ (bản biên dịch nằm ở ui/trang/)')
-        if isinstance(node, ast.ImportFrom) and (node.module == '__future__' or any(a.name == '*' for a in node.names)):
-            raise LoiDongGoi(f'{ten}:{node.lineno}: trang không được dùng from __future__ / import *')
-    tron = _bieu_thuc_tron(tree)
-    if tron:
-        raise LoiDongGoi(f'{ten}: dòng {tron} chỉ có biểu thức (Streamlit "magic" tự hiện, bản biên dịch thì không) — viết st.write(...)')
-    ten_gan = sorted(s.get_name() for s in symtable.symtable(src, ten, 'exec').get_symbols() if s.is_assigned() or s.is_imported())
-    than = ([ast.Global(names=ten_gan)] if ten_gan else []) + (tree.body or [ast.Pass()])
-    ve = ast.FunctionDef(name='ve', args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
-                         body=than, decorator_list=[], returns=None, type_params=[])
-    mod = ast.fix_missing_locations(ast.Module(body=[ve], type_ignores=[]))
-    return f'# Sinh từ {ten} (dong_goi): ve() chạy thân trang mỗi lượt Streamlit\n{ast.unparse(mod)}\n'
-
-
-def vo_trang(stem):
-    return f'# Vỏ trang: thân trang đã biên dịch trong trang/_tr_{stem} (dong_goi)\nfrom trang import _tr_{stem}\n\n_tr_{stem}.ve()\n'
 
 
 def khoi_main(src, ten):
@@ -300,6 +301,69 @@ def chay_test(lenh, cwd):
         return subprocess.CompletedProcess(lenh, 0 if dat else 1, ra + '\n' + ghi + '\n', '')
 
 
+def _lay(cong, duong, accept='application/json'):
+    rq = urllib.request.Request(f'http://127.0.0.1:{cong}{duong}', headers={'Accept': accept})
+    try:
+        with urllib.request.urlopen(rq, timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False):
+    """Danh sách mã trang máy chủ của gói trả ở /api/he-thong/khoi-dong đúng bản không → câu lỗi ('' = đúng)."""
+    mong = ['doi_ten_gcn'] if chi_doi_ten else ['ra_soat_ocr'] if chi_ra_soat else None
+    if mong is not None:
+        return '' if trang == mong else f'bản một trang phải chỉ có {mong}, máy chủ trả {trang}'
+    if 'quan_tri_kho' in trang or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
+        return f'bản đầy đủ phải đủ trang người dùng và không có Quản trị kho, máy chủ trả {trang}'
+    return ''
+
+
+def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, cong=CONG_THU, cho=120):
+    """Python CỦA GÓI chạy thật scripts/may_chu_giao_dien.py (cổng phụ, cây dữ liệu rỗng, chế độ máy): --help và bộ test (chạy bằng
+    Python máy dựng) không bắt được gói thiếu uvicorn / python-multipart hay bản dựng web. Kiểm: sức khỏe có dấu gtdd-giao-dien, GET /
+    ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho (router quản trị không vào gói). → câu tóm tắt."""
+    _xoa(du_lieu)
+    (du_lieu / 'data').mkdir(parents=True)
+    log = du_lieu / 'may_chu.log'
+    with open(log, 'w', encoding='utf-8', errors='replace') as f:
+        p = subprocess.Popen([str(py), '-X', 'utf8', 'scripts/may_chu_giao_dien.py', '--cong', str(cong), '--data-root', str(du_lieu)],
+                             cwd=cwd, env={**env, 'KHO_BACKEND': 'local'}, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+    try:
+        het = time.monotonic() + cho
+        while True:
+            if p.poll() is not None:
+                ra = log.read_text(encoding='utf-8', errors='replace')[-1500:]
+                raise LoiDongGoi(f'Máy chủ giao diện của gói thoát (mã {p.returncode}):\n{ra}')
+            try:
+                if b'gtdd-giao-dien' in _lay(cong, '/api/he-thong/suc-khoe')[1]:
+                    break
+            except OSError:
+                pass
+            if time.monotonic() > het:
+                raise LoiDongGoi(f'Máy chủ giao diện của gói không lên sau {cho} giây, xem {log}')
+            time.sleep(1)
+        ma, than = _lay(cong, '/', 'text/html')
+        if ma != 200 or b'<div id="app"' not in than:
+            raise LoiDongGoi(f'GET / của máy chủ gói không ra trang giao diện (mã {ma})')
+        kd = json.loads(_lay(cong, '/api/he-thong/khoi-dong')[1])
+        trang = [t['ma'] for t in kd['trang']]
+        sai = kiem_trang(trang, chi_ra_soat, chi_doi_ten) or ('' if kd.get('ban_phat_hanh') else 'máy chủ gói không nhận PHIEN_BAN.txt')
+        if sai:
+            raise LoiDongGoi(f'Máy chủ giao diện của gói: {sai}')
+        ma_qt = _lay(cong, '/api/quan-tri-kho/trang-thai')[0]
+        if ma_qt != 404:
+            raise LoiDongGoi(f'Máy chủ gói còn tuyến Quản trị kho (/api/quan-tri-kho/trang-thai → {ma_qt}, phải 404)')
+        return f'máy chủ giao diện của gói chạy được (cổng {cong}): {len(trang)} trang ({", ".join(trang)}), không có Quản trị kho'
+    finally:
+        p.terminate()
+        try:
+            p.wait(15)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
 def main():
     p = argparse.ArgumentParser(description='Dựng gói phát cho máy khác: mã biên dịch bằng Nuitka (không kèm nguồn), kèm Python, '
                                             'nén ZIP vào dist/')
@@ -359,12 +423,13 @@ def main():
     shutil.copy2(huong_dan_goi(ten_goc), goi / TEN_HUONG_DAN)
     print(f'   ✓ {len(vao_goi)} file + {TEN_HUONG_DAN}' + ('' if mot_trang else ' + .secrets/google_client.json'))
 
-    print('[3] Trang Streamlit → hàm ve()')
+    sai = kiem_dist(ROOT / WEB)
+    if sai:
+        raise LoiDongGoi(f'{sai[0].upper() + sai[1:]}: dựng lại (cd ui/web ; npm ci ; npm run build); nhánh tích hợp thì phiên điều phối '
+                         'dựng rồi commit: git add -f ui/web/dist')
+    shutil.copytree(ROOT / WEB_DIST, goi / WEB_DIST)
+    print(f'   ✓ bản dựng giao diện khớp nguồn: {sum(1 for f in (goi / WEB_DIST).rglob("*") if f.is_file())} file trong {WEB_DIST}')
     ui, scripts = goi / 'ui', goi / 'scripts'
-    for trang in [ui / 'app.py'] + sorted((ui / 'views').glob('*.py')):
-        ma = trang_thanh_ham(trang.read_text(encoding='utf-8'), trang.relative_to(goi).as_posix())
-        (ui / 'trang' / f'_tr_{trang.stem}.py').write_text(ma, encoding='utf-8')
-        trang.write_text(vo_trang(trang.stem), encoding='utf-8')
 
     print('[4] Biên dịch (Nuitka)')
     vo, viec, module = {}, [], []
@@ -407,7 +472,7 @@ def main():
     sai = kiem_vo(goi)
     if sai:
         raise LoiDongGoi(f'Còn .py không phải vỏ trong gói: {sai}')
-    print(f'   ✓ {len(vo)} vỏ script + {len(list((ui / "views").glob("*.py"))) + 1} vỏ trang; không còn mã nguồn')
+    print(f'   ✓ {len(vo)} vỏ script; không còn mã nguồn')
 
     print('[6] Kèm Python và thư viện' if WINDOWS else '[6] Danh sách thư viện (chay_giao_dien.command tự cài lần đầu)')
     py = kem_python(goi / 'python', thu_muc) if WINDOWS else kem_thu_vien_mac(goi, thu_muc)
@@ -475,6 +540,8 @@ def main():
         if r.stdout.split() != ['True', 'False', 'local']:
             raise LoiDongGoi(f'Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Bản chỉ Đổi tên theo mã GCN: config.CHI_DOI_TEN bật, chế độ local kể cả khi máy đặt KHO_BACKEND=drive')
+
+    print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten))
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)

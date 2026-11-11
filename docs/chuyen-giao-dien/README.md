@@ -55,4 +55,44 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C3 Sổ theo dõi, Rà soát OCR | `claude/c3-so-theo-doi`, `claude/c3-ra-soat` | đã gộp (PR #141, #148) |
 | 2 | C4 Bản đồ | `claude/giao-dien-ban-do`, `…-ban-do-tu-luu` | đã gộp (PR #143, #146) |
 | 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
-| 3 | Phiên D: chuyển hẳn, đóng gói, gỡ Streamlit → PR vào `main` | `claude/gd-d*` | đang làm: D1 nạp lại F5 (PR #152) + D2 khởi động 8501 (PR #153) đã gộp; PR #155 vào `main` (Streamlit từ chối chạy khi giao diện mới giữ `data/`) chờ người dùng; còn D3 gỡ Streamlit + đóng gói, đo hiệu năng, so kết quả, PR cuối |
+| 3 | D1 Sửa `.py` → F5 (vỏ ASGI `ui/api/vo_nap_lai.py`) | `claude/gd-d1-nap-lai` | đã gộp (PR #152) |
+| 3 | D2 `chay_giao_dien.bat` / `.command` / `launch.json` chạy máy chủ FastAPI ở 8501 | `claude/gd-d2-khoi-dong` | đã gộp (PR #153) |
+| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` (chặn hai chiều, cả bản để quay lại) | `claude/streamlit-chan-khi-may-chu-moi` → `main` | PR #155, chờ người dùng |
+| 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, 55 test API thay test AppTest, tài liệu | `claude/gd-d3-go-streamlit` | PR vào nhánh tích hợp |
+| 3 | Đo hiệu năng, so file kết quả hai giao diện | — | xong (mục "Kết quả đợt 3" dưới) |
+
+## Kết quả đợt 3 (11/11/2026)
+
+### Đo hiệu năng so với Streamlit
+
+Dữ liệu GIẢ cỡ thật (địa bàn `gia/xa_gia`: sổ theo dõi 29 400 thửa, Bước 1 đủ thửa, hai bộ bản đồ — bộ chính 60 tờ, bộ cũ 10 tờ, tờ 490 thửa — phiên OCR 300 hồ sơ / 600 dòng rà soát), dựng hai bản giống hệt bằng cùng một kịch bản có hạt giống cố định. Streamlit chạy mã `main` (`1eecb6a`) trên bản A, máy chủ mới trên bản B, cùng máy; đo bằng Chromium headless (Playwright), xen kẽ hai bên. Đơn vị ms.
+
+| Thao tác | Giao diện mới | Streamlit |
+|---|---|---|
+| Mở Sổ theo dõi tới khi dòng đầu hiện (đã nóng, 4 lần) | 411–484 | 983–1 121 |
+| Mở Sổ lần đầu sau khi file sổ đổi (đọc lại 29 400 dòng) | 5 600 | 7 374 |
+| Mở Bản đồ tới khi đủ 980 đa giác của tờ (đã nóng, 4 lần) | 987–1 123 | 1 155–1 269 |
+| Mở Bản đồ lần đầu sau khi khởi động máy chủ | 9 044 | 6 920 |
+| Rà soát OCR: chọn dòng khác trong hồ sơ → form hiện dòng đó | 213–215 | 2 967–2 975 |
+
+Chậm hơn duy nhất ở lần mở Bản đồ đầu tiên sau khởi động (nạp tờ + Bước 1 lần đầu, sau đó nhớ đệm); mọi thao tác lặp lại nhanh hơn, đổi dòng Rà soát nhanh ~14 lần (không chạy lại cả trang).
+
+### Cùng thao tác trên hai giao diện → so file
+
+Trên hai bản sao giống nhau làm cùng ba thao tác bằng trình duyệt: (1) Rà soát OCR — sửa H, T một dòng, Đã kiểm, Lưu; (2) Sổ theo dõi — sửa Ghi chú một thửa, Lưu vào sổ theo dõi; (3) Bản đồ — quy chủ một thửa chưa có chủ (tự lưu, ghi nền vào file phân loại). Chờ ghi nền xong rồi so mọi `.xlsx` / `.json` dưới `data/` (trừ `sao_luu/`, `log/`, `_he_thong/`): **giống hệt** — `ra_soat.xlsx`, `THEO_DOI_GCN.xlsx`, `PHAN_LOAI_DAT.xlsx`, mọi JSON; `nhat_ky_quy_chu.xlsx` chỉ khác ô *Thời điểm*. Không bên nào có file mà bên kia không có.
+
+### Chuyển cho người dùng (sau khi gộp `claude/giao-dien-moi` vào `main`)
+
+1. Máy chạy mã nguồn: tắt giao diện Streamlit đang chạy (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → Thoát), `git pull` trên `main`, `pip install -r requirements.txt` (thêm khai báo `uvicorn`, `python-multipart`; Streamlit không còn cần — gỡ hay để đều được), rồi mở lại `chay_giao_dien.bat`. Shortcut Khởi động cùng Windows giữ nguyên (vẫn gọi `chay_giao_dien.bat khay`). Địa chỉ vẫn `http://127.0.0.1:8501`, dữ liệu `data/` dùng nguyên.
+2. Máy cài từ gói: dựng lại ba gói bằng `dong_goi.py` từ `main` mới, giải nén đè (thư mục cũ `.streamlit\`, `ui\views\`, `ui\trang\` còn sót không ảnh hưởng).
+3. Máy chủ giao diện mới từ chối chạy nếu Streamlit bản cũ còn chạy ở 8501–8503 trên cùng `data/` (câu lỗi trong cửa sổ đen / `khay.log`).
+
+### Quay lại Streamlit nếu cần
+
+Lúc gộp `claude/giao-dien-moi` vào `main` (bước người dùng duyệt), **trước khi gộp đặt tag `truoc-giao-dien-moi` trên commit `main` ngay trước lần gộp** — bản Streamlit cuối, đã có chốt của PR #155 (Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/`). Không đặt tag sớm hơn.
+
+Quay lại (người dùng nhờ quản trị / Claude làm): tắt giao diện mới, rồi một trong hai:
+- `git revert -m 1 <commit gộp>` trên `main` (giữ lịch sử, sau đó sửa tiếp được);
+- hoặc chạy bản ở tag: `git checkout truoc-giao-dien-moi` (hoặc worktree riêng của tag) rồi `pip install "streamlit>=1.52" folium streamlit-folium` và `chay_giao_dien.bat`.
+
+Định dạng `data/` không đổi giữa hai giao diện nên quay lại không phải chuyển dữ liệu. Không chạy hai giao diện cùng lúc trên một `data/`: máy chủ mới từ chối khi Streamlit chạy (`ui/api/khoi_dong.kiem_streamlit`), Streamlit ở tag từ chối khi máy chủ mới giữ khóa (`ui/core/khoa_giao_dien.py`, PR #155). Người vận hành: câu Hỏi đáp *Giao diện mới bị lỗi, muốn quay lại giao diện cũ (Streamlit) được không?*.

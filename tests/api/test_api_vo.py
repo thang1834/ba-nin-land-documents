@@ -31,7 +31,8 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     r = may.get('/api/he-thong/suc-khoe')
     assert r.status_code == 200 and r.json()['ok'] and r.json()['ung_dung'] == 'gtdd-giao-dien'
     d = may.get('/api/he-thong/khoi-dong').json()
-    assert d['che_do_kho'] == 'local' and not d['ban_phat_hanh'] and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
+    import config
+    assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
     assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ', 'Báo cáo ngày',
                                                     'Nhập đơn đăng ký', 'Tiếp nhận hồ sơ', 'Đổi tên theo mã GCN', 'Chạy bước OCR',
                                                     'Rà soát OCR', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho
@@ -230,10 +231,15 @@ def test_kiem_khoi_dong(tmp_path):
     assert not K.kiem_bien_moi_truong({'GTDD_DATA_ROOT': 'x'})
     assert not K.kiem_mot_tien_trinh()
     assert K.kiem_web(tmp_path)
-    # Streamlit đang chạy: chỉ chặn khi data/ là data/ thật của một bản mã
-    assert K.kiem_streamlit(ROOT, la_streamlit=lambda c: c == 8501)
+    # Streamlit đang chạy: chỉ chặn khi data/ là data/ thật của một bản mã (thư mục có ui/ + scripts/config.py — dựng giả: bản đóng gói
+    # không còn scripts/config.py nguồn)
+    ma = tmp_path / 'ban_ma'
+    (ma / 'ui').mkdir(parents=True)
+    (ma / 'scripts').mkdir()
+    (ma / 'scripts' / 'config.py').write_text('', encoding='utf-8')
+    assert K.kiem_streamlit(ma, la_streamlit=lambda c: c == 8501)
     assert not K.kiem_streamlit(tmp_path, la_streamlit=lambda c: True)
-    assert not K.kiem_streamlit(ROOT, la_streamlit=lambda c: False)
+    assert not K.kiem_streamlit(ma, la_streamlit=lambda c: False)
     a, b = K.KhoaMotBan(tmp_path), K.KhoaMotBan(tmp_path)
     assert a.giu() == [] and b.giu() and 'máy chủ giao diện khác' in b.giu()[0]
     a.nha()

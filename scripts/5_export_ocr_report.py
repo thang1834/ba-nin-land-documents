@@ -719,7 +719,7 @@ def main():
         for r in dat:
             if don_dkdd.la_dong_ddk(r):
                 c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
-        nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys(r['_ma_ho_so'] for r in dat)), c_don))
+        nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys([r['_ma_ho_so'] for r in dat])), c_don))
     if da_lam_bo:
         print(f'   ⚠ {len(da_lam_bo)} hồ sơ đã có trong {dl.ten} (đã làm) — không xuất, không đánh dấu sổ (liệt kê ở DoiChieu):')
         for m, ds in sorted(da_lam_bo.items()):
@@ -739,7 +739,7 @@ def main():
         chi_cap_nhat_so(rows, all_rows, config.BAO_CAO_OCR_DIR / 'log' if gom else doc[0][1]['LOG'], ', '.join(cac_phien))
         return
     if chua_dat and not args.tach_chua_dat:
-        noi = ra_soat_ds[0].name if not gom else 'bảng rà soát của ' + ', '.join(dict.fromkeys(r['_thon'] for r in chua_dat))
+        noi = ra_soat_ds[0].name if not gom else 'bảng rà soát của ' + ', '.join(dict.fromkeys([r['_thon'] for r in chua_dat]))
         raise SystemExit(f'✗ Còn {len(chua_dat)} dòng chưa đạt chuẩn trong {noi} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}). '
                          + (f'Trạng thái rà soát không hợp lệ: {la} — chỉ nhận {" / ".join(review.STATUSES)}, chọn lại trong ô. '
                             if la else '')
@@ -859,7 +859,7 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
         for rec in reviewed:
             if rec['_id'] in lech['trung_id']:
                 cung_id.setdefault(rec['_id'], []).append(rec)
-        chi_tiet([f'{i} — {len(cung_id[i])} dòng — ' + ', '.join(dict.fromkeys(_fmt(x.get('H')) for x in cung_id[i]))
+        chi_tiet([f'{i} — {len(cung_id[i])} dòng — ' + ', '.join(dict.fromkeys([_fmt(x.get('H')) for x in cung_id[i]]))
                   for i in lech['trung_id']])
     cu_lai = [i for i in lech['mat_json'] if (m := re.fullmatch(r'(.+)#(\d+)', i)) and 0 < int(m[2]) < id_dau.get(m[1], 0)]
     mat = [i for i in lech['mat_json'] if i not in cu_lai]
