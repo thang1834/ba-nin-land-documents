@@ -1,6 +1,6 @@
 // Bố cục hai khung của trang Nhập đơn (port KEO_DOI_JS của trang Streamlit, PR #158): kéo khe / đổi chỗ hai khung dùng SplitPane
 // (nhớ KHOA_TRAI / KHOA_DOI); cụm − % + phóng bản xem trước — mức z nhân với mức vừa khung của script trong bản xem trước
-// (don_dang_ky._JS: window.ndZoom(z), đọc lại KHOA_ZOOM mỗi lần khung nạp, Ctrl/⌘ + lăn chuột ghi KHOA_ZOOM rồi báo parent.__ndZoomNhan).
+// (don_dang_ky._JS: window.ndZoom(z), đọc lại KHOA_ZOOM mỗi lần khung nạp, lăn chuột (có hay không Ctrl/⌘) ghi KHOA_ZOOM rồi báo parent.__ndZoomNhan).
 // Chỉ đổi hiển thị: In đơn / Xuất file vẫn khổ A4 (@media print của bản xem trước bỏ thu phóng).
 
 /** Độ rộng khung đầu (%, SplitPane). Khóa mới — trang Streamlit nhớ 'gtdd_nd_trai' theo px, đọc lại thành % sẽ sai. */

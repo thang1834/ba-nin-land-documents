@@ -185,7 +185,6 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 
 <template>
   <div class="flex flex-col gap-3">
-    <h1 class="text-2xl font-semibold">Sổ theo dõi</h1>
 
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />

@@ -29,6 +29,7 @@ Cách chạy (luôn kèm --dot <mã phiên> của phiên Bước 1; thiếu --do
 """
 
 import argparse
+import copy
 import os
 import re
 import sys
@@ -107,10 +108,15 @@ def thay_doan(p, chu):
 
 
 def dat_kinh_gui(doc, noi_nhan):
-    """Đoạn đầu tiên bắt đầu bằng "Kính gửi" (ba mẫu ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên") → "Kính gửi: <noi_nhan>"."""
+    """Đoạn đầu tiên bắt đầu bằng "Kính gửi" (ba mẫu ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên") → "Kính gửi: <noi_nhan>",
+    nơi nhận in đậm (11/11/2026, người dùng xem bản in trang Nhập đơn) — run riêng chép định dạng run đầu rồi bật đậm."""
     for p in doc.paragraphs:
         if p.text.strip().startswith('Kính gửi'):
-            thay_doan(p, f'Kính gửi: {noi_nhan}')
+            thay_doan(p, 'Kính gửi: ')
+            r = p.add_run(noi_nhan)
+            if p.runs[0]._r.rPr is not None:
+                r._r.insert(0, copy.deepcopy(p.runs[0]._r.rPr))
+            r.bold = True
             return
 
 
