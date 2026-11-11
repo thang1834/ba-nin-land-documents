@@ -226,7 +226,9 @@ def read_existing(path):
     if not path.exists():
         return None
     with pd.ExcelFile(path) as x:
-        tabs = [TRACKER_SHEET] + [s for s in CAC_SHEET_THUA[1:] if s in x.sheet_names]     # thiếu THEO DÕI: lỗi như trước
+        if TRACKER_SHEET not in x.sheet_names:          # sheet bị đổi tên / xóa trong Excel: câu tiếng Việt thay cho ValueError của pandas (11/11/2026)
+            raise SystemExit(f'✗ Sổ {path.name} không có sheet "{TRACKER_SHEET}" — đặt lại tên sheet trong Excel, hoặc lấy bản trong theo_doi/sao_luu/')
+        tabs = [TRACKER_SHEET] + [s for s in CAC_SHEET_THUA[1:] if s in x.sheet_names]
         df = pd.concat([x.parse(s, header=0, dtype=str) for s in tabs], ignore_index=True)
     df = nfc_khung(df.dropna(how='all'))
     if 'Mã tờ-thửa' not in df.columns:
@@ -426,6 +428,8 @@ def _s(v):
 def _doc_tab(ws):
     """Sheet thửa đã nạp → ({tiêu đề: cột}, {Mã tờ-thửa: dòng})."""
     hm = {_s(c.value): i for i, c in enumerate(ws[1], 1) if c.value not in (None, '')}
+    if 'Mã tờ-thửa' not in hm:                      # tiêu đề bị sửa trong Excel: câu rõ thay cho KeyError thô lan lên giao diện (11/11/2026)
+        raise KeyError(f'Sheet "{ws.title}" của sổ không có cột "Mã tờ-thửa" ở dòng 1 — đặt lại tiêu đề, hoặc lấy bản trong theo_doi/sao_luu/')
     row_of = {}
     for r in range(2, ws.max_row + 1):
         v = ws.cell(r, hm['Mã tờ-thửa']).value
@@ -461,6 +465,7 @@ def luu_so(wb, path, dau, backup_dir):
     path, backup_dir = Path(path), Path(backup_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
+    config.don_sao_luu(backup_dir)                 # sổ ~vài MB, trang Sổ theo dõi + ghi nền chép mỗi lần lưu: giữ 30 bản gần nhất (11/11/2026)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:

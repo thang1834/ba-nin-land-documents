@@ -409,8 +409,15 @@ def main():
         tracker = Path(args.tracker)
         if not tracker.exists():
             raise SystemExit(f'✗ Không thấy bảng theo dõi {tracker}')
-        df = pd.read_excel(tracker, sheet_name='THEO DÕI', dtype=str).dropna(how='all')
+        with pd.ExcelFile(tracker) as x:
+            if 'THEO DÕI' not in x.sheet_names:
+                raise SystemExit(f'✗ Sổ {tracker.name} không có sheet "THEO DÕI" (sheet bị đổi tên / xóa trong Excel?) — đặt lại tên sheet, '
+                                 f'hoặc lấy bản trong theo_doi/sao_luu/')
+            df = x.parse('THEO DÕI', dtype=str).dropna(how='all')
         print(f'\n📂 {tracker}: {len(df)} thửa')
+    thieu_cot = [c for c in ('Mã tờ-thửa', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Loại đất', 'Chủ sử dụng xác minh') if c not in df.columns]
+    if thieu_cot:                                   # sổ cấu trúc cũ / tiêu đề bị sửa: câu tiếng Việt thay cho KeyError thô (11/11/2026)
+        raise SystemExit(f'✗ Sổ theo dõi thiếu cột {", ".join(thieu_cot)} — chạy Bước 2 một lần để chuyển sổ sang cấu trúc mới rồi chạy lại')
 
     out_dir = Path(args.out_dir)
     dirs = {
@@ -499,10 +506,20 @@ def main():
             da_doi, loi_doi = doi_don_cu_kho(kn[0], goc, dirs, moi, cu_ten)
 
     report = out_dir / f'LY_DO_CHUA_TAO_{args.run_id}.xlsx'
-    with pd.ExcelWriter(report, engine='openpyxl') as writer:
-        pd.DataFrame(skipped, columns=['Mã tờ-thửa', 'Loại đất', 'Chủ sử dụng xác minh', 'Lý do chưa tạo']) \
-            .to_excel(writer, sheet_name='Chưa tạo', index=False)
-        pd.DataFrame(errors, columns=['Mã tờ-thửa', 'Lỗi']).to_excel(writer, sheet_name='Lỗi', index=False)
+    # ghi qua file tạm rồi đổi tên (như PHAN_LOAI_DAT của Bước 1): ExcelWriter cắt file về 0 byte lúc mở — Dừng giữa chừng hay file
+    # đang mở trong Excel không để lại file 0 byte làm tinh_trang vỡ BadZipFile; đang mở trong Excel thì báo câu tiếng Việt (11/11/2026)
+    tam = report.with_name(f'{report.stem}.{os.getpid()}.tmp')
+    try:
+        with open(tam, 'wb') as fh, pd.ExcelWriter(fh, engine='openpyxl') as writer:
+            pd.DataFrame(skipped, columns=['Mã tờ-thửa', 'Loại đất', 'Chủ sử dụng xác minh', 'Lý do chưa tạo']) \
+                .to_excel(writer, sheet_name='Chưa tạo', index=False)
+            pd.DataFrame(errors, columns=['Mã tờ-thửa', 'Lỗi']).to_excel(writer, sheet_name='Lỗi', index=False)
+        try:
+            os.replace(tam, report)
+        except PermissionError:
+            raise SystemExit(f'✗ Không ghi được {report.name} — đang mở trong Excel? Đóng rồi chạy lại Bước 3 (đơn đã tạo vẫn còn)') from None
+    finally:
+        tam.unlink(missing_ok=True)
 
     print('\n' + '=' * 80)
     print('✅ HOÀN THÀNH')

@@ -183,9 +183,11 @@ class JobService:
                 return False
             v = self.viec_hien_tai() or {}
             moc = self._moc_dung.get(v.get('loai'))
-            if moc is not None:
-                moc(self, v)
-            else:
-                self.runner.stop()
-            v['dung'] = True
+            try:
+                if moc is not None:
+                    moc(self, v)
+                else:
+                    self.runner.stop()
+            finally:
+                v['dung'] = True              # móc dừng ném lỗi (taskkill, file PID) thì khung việc vẫn hiện "đã dừng" (11/11/2026)
         return True

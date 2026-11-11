@@ -171,14 +171,16 @@ def doc_ma_pdf(pdf, luong=None):
     trong SO_TRANG_THU trang đầu đọc ra mã; không trang nào ra → kết quả của trang 1 (ma None). PDF không mở được → 'pdf_loi'."""
     import pypdfium2 as pdfium
     try:
-        doc = pdfium.PdfDocument(str(pdf))
+        with config.KHOA_PDFIUM:                        # pypdfium2 không an toàn đa luồng: trang Đổi tên đọc trong tiến trình giao diện (11/11/2026)
+            doc = pdfium.PdfDocument(str(pdf))
     except Exception:                                   # pdfium ném PdfiumError / lỗi riêng theo bản — file hỏng, có mật khẩu
         return {'ma': None, 'can_kiem': True, 'ly_do': 'pdf_loi', 'ung_vien': [], 'phieu': {}, 'trang': None, 'khung': None, 'anh': b''}
     try:
         dau = None
         for trang in range(min(SO_TRANG_THU, len(doc))):
-            w, h = doc[trang].get_size()
-            img = doc[trang].render(scale=CANH / max(w, h, 1.0)).to_pil().convert('RGB')
+            with config.KHOA_PDFIUM:
+                w, h = doc[trang].get_size()
+                img = doc[trang].render(scale=CANH / max(w, h, 1.0)).to_pil().convert('RGB')
             kq = goi_y_ma.doc_ma(img, luong)
             kq = {**kq, 'trang': trang + 1, 'khung': kq.get('khung'), 'anh': _anh_ma(img, kq.get('khung'))}
             if kq['ma']:
@@ -427,11 +429,15 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
                 with _khong_nap_lai_module_chinh():      # tiến trình con được tạo dần trong các lần submit đầu
                     viec = {pool.submit(_doc_trong_tien_trinh, str(p)): p for p in phai_doc}
                 for f in as_completed(viec):
-                    kq, giay = f.result()
-                    xong(viec[f], muc_moi(viec[f], kq, giay))
+                    try:
+                        kq, giay = f.result()
+                    except (BrokenExecutor, OSError, ImportError, pickle.PicklingError):
+                        hong = True                      # tiến trình con không chạy được: phần còn lại đọc lần lượt bên dưới
+                        break
+                    xong(viec[f], muc_moi(viec[f], kq, giay))      # OSError ở đây là lỗi GHI kho nhớ (đĩa đầy…): ném ra, không đổ cho tiến trình con (11/11/2026)
                     da_xong.add(viec[f].name)
             except (BrokenExecutor, OSError, ImportError, pickle.PicklingError):
-                hong = True                              # tiến trình con không chạy được: phần còn lại đọc lần lượt bên dưới
+                hong = True                              # lỗi ngay lúc submit (tiến trình con không khởi động được)
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
     for p in can:

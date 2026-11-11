@@ -137,16 +137,16 @@ safe_stem = ingest.safe_stem      # giữ tên cũ cho chỗ gọi trong script 
 def ghi_json(path, obj):
     """Ghi manifest.json / tong_ket.json / ho_so/<Mã>/<Mã>.json qua <tên>.tmp rồi os.replace: ngắt giữa lúc ghi (đĩa đầy, mất điện,
     Dừng) không để lại file cụt — tong_ket.json cụt vẫn được coi là phiên đã xong, Bước 5 / --chi-tao-ra-soat vỡ JSONDecodeError (rà
-    soát T8-202, 29/10/2026); JSON hồ sơ cụt mất văn bản OCR đã trả tiền LLM (RV-6)."""
+    soát T8-202, 29/10/2026); JSON hồ sơ cụt mất văn bản OCR đã trả tiền LLM (RV-6). Tên tạm kèm pid + luồng (config.ghi_json,
+    11/11/2026): hai Bước 4 cùng phiên (bấm OCR mới hai lần nhanh, dòng lệnh + giao diện) không tráo file tạm của nhau."""
     path = Path(path)
-    tam = path.with_name(path.name + '.tmp')
+    tam = path.with_name(f'{path.name}.{os.getpid()}_{time.monotonic_ns()}.tmp')
     try:
         with open(tam, 'w', encoding='utf-8') as f:
             json.dump(obj, f, ensure_ascii=False, indent=1)
         os.replace(tam, path)
-    except BaseException:
+    finally:
         tam.unlink(missing_ok=True)
-        raise
 
 
 def write_ra_soat(out_dir, all_rows, entries, groups, path=None, dung_lai=False):
@@ -604,7 +604,9 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     if not skip_ocr:                          # tổng số trang cho dòng "đang đọc… x/y trang" của khung log (ui/core/logview.py)
         print(f'   · {ma}: {sum(e.so_trang or 0 for e in docs["GCN"] + docs["GT"])} trang cần đọc '
               f'({len(docs["GCN"])} file GCN, {len(docs["GT"])} file GT)', flush=True)
-    with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:          # ảnh trang chỉ để OCR, xóa khi xong hồ sơ
+    # ảnh trang chỉ để OCR, xóa khi xong hồ sơ; ignore_cleanup_errors: Windows (diệt virus, lập chỉ mục) giữ một PNG đúng lúc dọn thì
+    # không được ném PermissionError làm hồ sơ bị ghi "lỗi khi OCR" và mất văn bản LLM đã trả tiền (11/11/2026; như excel_io.load_values)
+    with tempfile.TemporaryDirectory(prefix='gtdd_anh_', ignore_cleanup_errors=True) as tam:
         for loai, e in [(loai, e) for loai in ('GCN', 'GT') for e in docs[loai]]:
             pdf = ho_so_dir / e.duong_dan
             if skip_ocr:
@@ -707,6 +709,8 @@ def toa_do_phien(batch_dir, workers=1, llm=False):
 
     def _xong(p, n):
         nonlocal da, bo
+        if da + bo == 0 and toa_do.may_doc():
+            print(f'   · RapidOCR đang chạy {toa_do.may_doc()}', flush=True)        # máy đọc THẬT sau trang đầu (lùi CPU thì có ⚠ phía trên)
         if n:
             da += 1
             print(f'   • [{da + bo + len(loi)}/{len(js)}] {p.parent.name}: {n} trang  ({(time.time() - t0) / 60:.1f} phút)', flush=True)
@@ -1201,33 +1205,37 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
         all_rows.extend(_dong_ho_so_loi(ma, groups[ma], ho_so_loi[ma], theo_don_vi))
         print(f'   ✗ [{i}/{len(groups)}] {ma}: lỗi khi OCR — {ho_so_loi[ma]}', flush=True)
 
-    if workers == 1:
-        for i, (ma, job) in enumerate(jobs.items(), 1):
-            if bao.dung:                      # tài khoản 9router mất đăng nhập: không nhận hồ sơ mới
-                bo.append(ma)
-                continue
-            try:
-                kq = process_ho_so(*job)
-            except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả phiên
-                _loi(i, ma, e)
-                continue
-            _done(i, ma, *kq)
-    else:                                     # hồ sơ nào xong in trước (as_completed), không chờ hồ sơ chậm nhất
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            futs = {pool.submit(process_ho_so_star, job): ma for ma, job in jobs.items()}
-            for i, fut in enumerate(as_completed(futs), 1):
-                if fut.cancelled():
-                    bo.append(futs[fut])
+    try:
+        if workers == 1:
+            for i, (ma, job) in enumerate(jobs.items(), 1):
+                if bao.dung:                      # tài khoản 9router mất đăng nhập: không nhận hồ sơ mới
+                    bo.append(ma)
                     continue
                 try:
-                    kq = fut.result()
-                except Exception as e:  # noqa: BLE001 — như trên; tiến trình con bị ngắt → BrokenProcessPool cho mọi hồ sơ còn lại (_loi ghi POOL_VO)
-                    _loi(i, futs[fut], e)
+                    kq = process_ho_so(*job)
+                except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả phiên
+                    _loi(i, ma, e)
                     continue
-                _done(i, futs[fut], *kq)
-                if bao.dung:                  # hủy hồ sơ chưa bắt đầu; hồ sơ đang chạy làm nốt
-                    for f in futs:
-                        f.cancel()
+                _done(i, ma, *kq)
+        else:                                     # hồ sơ nào xong in trước (as_completed), không chờ hồ sơ chậm nhất
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                futs = {pool.submit(process_ho_so_star, job): ma for ma, job in jobs.items()}
+                for i, fut in enumerate(as_completed(futs), 1):
+                    if fut.cancelled():
+                        bo.append(futs[fut])
+                        continue
+                    try:
+                        kq = fut.result()
+                    except Exception as e:  # noqa: BLE001 — như trên; tiến trình con bị ngắt → BrokenProcessPool cho mọi hồ sơ còn lại (_loi ghi POOL_VO)
+                        _loi(i, futs[fut], e)
+                        continue
+                    _done(i, futs[fut], *kq)
+                    if bao.dung:                  # hủy hồ sơ chưa bắt đầu; hồ sơ đang chạy làm nốt
+                        for f in futs:
+                            f.cancel()
+    finally:
+        if khung and sys.exc_info()[0]:     # vòng OCR vỡ (BrokenProcessPool lúc submit, Ctrl+C): không để luồng tọa độ ô giữ tiến trình (11/11/2026)
+            khung.shutdown(wait=False, cancel_futures=True)
     if khung:                                 # tọa độ ô của các hồ sơ xong sau cùng: chờ luồng nền rồi mới tổng kết
         con = sum(not f.done() for f in khung_viec)
         if con:
@@ -1931,7 +1939,7 @@ def _dat_ten_khong_de(dich):
 def _trang_moi(pdf_moi, tr):
     """PageRead của PDF vừa tách (không OCR lại, không lưu ảnh): kích cỡ trang dựng ở thư mục tạm; văn bản / góc xoay / trạng thái lấy
     từ trang gốc đã OCR (tr: [(PDF gốc, PageRead)] cùng thứ tự)."""
-    with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:
+    with tempfile.TemporaryDirectory(prefix='gtdd_anh_', ignore_cleanup_errors=True) as tam:
         rendered = extract.render_pdf(pdf_moi, tam, luu=False)
     out = []
     for (p_no, img, w, h), (_, pr) in zip(rendered, tr):
@@ -2145,9 +2153,15 @@ def reparse_ddk(td):
         else:
             cu_dir.mkdir(parents=True, exist_ok=True)
             os.replace(p.parent, cu_dir / p.parent.name)
-            bo_ma.add(config.khoa_ma_ho_so(ma_cu))
             stats = {k: 0 for k in TRANG_KEYS}
-            ma, rows, _, entries, _ = _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, [], stats, time.time())
+            try:
+                ma, rows, _, entries, _ = _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, [], stats, time.time())
+            except Exception as e:  # noqa: BLE001 — một hồ sơ tách lại lỗi (PDF không tách được, file đang mở) không dừng cả lượt (11/11/2026)
+                os.replace(cu_dir / p.parent.name, p.parent)          # trả kết quả cũ về ho_so/: manifest + bảng mới vẫn có hồ sơ này
+                loi[ma_cu] = f'không tách lại được ({type(e).__name__}: {e})'
+                print(f'   ✗ {ma_cu}: {loi[ma_cu]} — giữ nguyên mã cũ', flush=True)
+                continue
+            bo_ma.add(config.khoa_ma_ho_so(ma_cu))
             entries_moi += entries
             doi.append((ma_cu, ma))
             print(f'   • {ma_cu} → {ma}: {len(rows)} dòng thửa (tách lại PDF, đổi tên thư mục)', flush=True)

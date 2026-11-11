@@ -92,6 +92,12 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
         <slot v-if="c.rieng" :name="`o-${c.khoa}`" :dong="row.original" />
+        <!-- dòng không có khóa (Mã tờ-thửa trống: dòng gõ tay dưới bảng, GCN chưa có tờ/thửa ở HỒ SƠ OCR) chỉ đọc: đệm theo khóa ''
+             sẽ dùng chung cho mọi dòng như vậy và máy chủ từ chối cả lô (11/11/2026) -->
+        <UTooltip v-else-if="theoKhoa[c.khoa]?.sua && String(row.original[khoaDong] ?? '') === ''"
+                  text="Dòng không có Mã tờ-thửa — không sửa được trên trang; sửa trong Excel">
+          <span class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
+        </UTooltip>
         <template v-else-if="theoKhoa[c.khoa]?.sua">
           <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
                                                     'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"

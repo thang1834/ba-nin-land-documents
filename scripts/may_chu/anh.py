@@ -37,7 +37,7 @@ def chuan_hoa_anh(du_lieu, canh=None):
         im.thumbnail((canh or config.MAY_CHU_CANH_ANH,) * 2)
     except AnhKhongHopLe:
         raise
-    except (UnidentifiedImageError, OSError, ValueError) as e:
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as e:   # DecompressionBombError: ảnh khai quá nhiều điểm (11/11/2026)
         raise AnhHong(f'Ảnh hỏng, không đọc được: {e}') from None
     ra = io.BytesIO()
     im.save(ra, 'JPEG', quality=90, optimize=True)

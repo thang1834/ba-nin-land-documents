@@ -72,17 +72,21 @@ function batChon(ten: string, bat: boolean) {
 const tt = ref<TtDoc | null>(null)
 const logDayDu = ref(false)
 let hen: ReturnType<typeof setTimeout> | null = null
+let daRoi = false                                                // rời trang Bản đồ giữa lúc đang đọc: không poll tiếp (11/11/2026)
 async function napDoc() {
   if (hen) clearTimeout(hen)
+  if (daRoi) return
   try {
-    tt.value = await api.get<TtDoc>('/api/ban-do/doc', logDayDu.value ? { day_du: 1 } : undefined)
+    const d = await api.get<TtDoc>('/api/ban-do/doc', logDayDu.value ? { day_du: 1 } : undefined)
+    if (daRoi) return
+    tt.value = d
   } catch { /* lần sau */ }
-  if (tt.value?.tinh_trang === 'dang_doc' || tt.value?.tinh_trang === 'ngam') hen = setTimeout(napDoc, 3000)
+  if (!daRoi && (tt.value?.tinh_trang === 'dang_doc' || tt.value?.tinh_trang === 'ngam')) hen = setTimeout(napDoc, 3000)
 }
 watch(logDayDu, () => { void napDoc() })
 useViec(() => { void napDoc(); emit('doi') })
 void napDoc()
-onBeforeUnmount(() => { if (hen) clearTimeout(hen) })
+onBeforeUnmount(() => { daRoi = true; if (hen) clearTimeout(hen) })
 watch(() => props.tq.dang_doc, d => { if (d) void napDoc() })
 
 const canhBaoDung = computed(() => (KHO.value ? 'Dừng đọc; các tờ đã đọc xong vẫn được đẩy lên kho, tờ đang đọc dở phải đọc lại.'

@@ -661,6 +661,9 @@ def _chay_may(dia_ban, a):
     except ValueError as e:
         print(f'{ERR} {dia_ban}: {e}')
         return 1
+    except Exception as e:  # noqa: BLE001 — lịch 2 giờ/lần: một địa bàn lỗi (sổ hỏng, tien_do thiếu khóa) không dừng các địa bàn sau (11/11/2026)
+        print(f'{ERR} {dia_ban}: lỗi chương trình ({type(e).__name__}: {e}) — báo người bảo trì; địa bàn khác vẫn cập nhật')
+        return 1
 
 
 def _lich(a):
