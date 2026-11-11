@@ -215,13 +215,12 @@ final class LandFormDraft: ObservableObject {
 
     var rows: [LandParcel] { record.form.parcels }
 
-    /// Chữ hiện ở một ô của lưới. Ô xứ đồng hiện phần xứ đồng khi địa chỉ theo dòng mẫu, không thì hiện cả địa chỉ riêng.
+    /// Chữ hiện ở một ô của lưới.
     func text(_ parcel: LandParcel, _ column: ParcelCell.Column) -> String {
         switch column {
         case .sheet: return parcel.sheet
         case .number: return parcel.number
         case .area: return parcel.area
-        case .place: return LandFormParcels.place(of: parcel.address, base: defaults.address) ?? parcel.address
         }
     }
 
@@ -244,10 +243,10 @@ final class LandFormDraft: ObservableObject {
     /// một dòng chỉ có địa chỉ chung.
     private func settled(_ parcel: LandParcel, from before: LandParcel) -> LandParcel {
         var row = parcel
-        let ownPlace = LandFormParcels.place(of: row.address, base: defaults.address).map { !$0.isEmpty } ?? true
+        let ownAddress = !row.address.isEmpty && row.address != defaults.address
         let ownOthers = (row.landUse != defaults.landUse && !row.landUse.isEmpty) || (row.term != defaults.term && !row.term.isEmpty)
             || (row.origin != defaults.origin && !row.origin.isEmpty)
-        guard LandFormParcels.hasFigures(row) || ownPlace || ownOthers else { return LandParcel(id: row.id) }
+        guard LandFormParcels.hasFigures(row) || ownAddress || ownOthers else { return LandParcel(id: row.id) }
         if before.isBlank {
             if row.address.isEmpty { row.address = defaults.address }
             if row.landUse.isEmpty { row.landUse = defaults.landUse }
@@ -263,13 +262,6 @@ final class LandFormDraft: ObservableObject {
             case .sheet: row.sheet = text
             case .number: row.number = text
             case .area: row.area = text
-            case .place:
-                // Địa chỉ viết riêng thì sửa nguyên văn; địa chỉ theo dòng mẫu thì chỉ sửa phần xứ đồng.
-                if LandFormParcels.place(of: row.address, base: defaults.address) != nil {
-                    row.address = LandFormParcels.address(place: text, base: defaults.address)
-                } else {
-                    row.address = text
-                }
             }
         }
     }
@@ -376,7 +368,8 @@ final class LandFormDraft: ObservableObject {
         registerUndo(title) { $0.restoreTable(template: before.0, parcels: before.1, title: title) }
     }
 
-    /// Sửa một ô của dòng mẫu: mọi thửa đang theo giá trị cũ đổi theo; thửa đã sửa riêng thì giữ.
+    /// Sửa một ô của dòng mẫu: mọi thửa đang theo giá trị cũ đổi theo; thửa đã sửa riêng thì giữ. Địa chỉ "Xứ đồng …, <địa
+    /// chỉ chung>" của đơn làm từ bản trước đổi phần địa chỉ chung, giữ xứ đồng.
     func setDefault(_ field: WritableKeyPath<LandParcel, String>, to value: String) {
         let old = defaults
         guard old[keyPath: field] != value else { return }
@@ -395,18 +388,12 @@ final class LandFormDraft: ObservableObject {
         memory.parcelDefaults = defaults
     }
 
-    /// Rời một dòng: ô Tờ bỏ trống lấy số tờ của dòng trên (phiếu kê hay ghi "nt"), xứ đồng gõ kèm chữ "Xứ đồng" thì bỏ
-    /// chữ lặp.
+    /// Rời một dòng: ô Tờ bỏ trống lấy số tờ của dòng trên (phiếu kê hay ghi "nt").
     func commitRow(_ id: UUID) {
         guard let row = rows.first(where: { $0.id == id }), LandFormParcels.hasFigures(row) else { return }
         let above = sheetAbove(id)
-        let place = LandFormParcels.place(of: row.address, base: defaults.address)
-        let bare = place.map(LandFormParcels.barePlace)
-        guard !above.isEmpty || (bare != nil && bare != place) else { return }
-        update(id) { row in
-            if !above.isEmpty { row.sheet = above }
-            if let bare, bare != place { row.address = LandFormParcels.address(place: bare, base: defaults.address) }
-        }
+        guard !above.isEmpty else { return }
+        update(id) { $0.sheet = above }
     }
 
     /// Enter ở một ô: xong dòng này, sang ô Tờ của dòng kế (dòng trống cuối bảng luôn có sẵn). Dòng còn trống thì ở yên.
@@ -418,17 +405,15 @@ final class LandFormDraft: ObservableObject {
         return ParcelCell(row: rows[index + 1].id, column: .sheet)
     }
 
-    /// Đưa các dòng đọc từ phiếu (gõ nhanh hoặc AI) vào bảng, áp dòng mẫu. `replacing` thì thay các dòng đang có, không
-    /// thì nối vào cuối. Trả số dòng đã đưa vào.
+    /// Đưa các dòng đọc từ phiếu (gõ nhanh hoặc AI) vào bảng: tờ, thửa, diện tích của dòng, còn địa chỉ, loại đất, thời
+    /// hạn, nguồn gốc theo dòng mẫu. `replacing` thì thay các dòng đang có, không thì nối vào cuối. Trả số dòng đã đưa vào.
     @discardableResult
-    func insert(_ slip: [ParcelSlipRow], replacing: Bool, placeInAddress: Bool = true) -> Int {
+    func insert(_ slip: [ParcelSlipRow], replacing: Bool) -> Int {
         let made: [LandParcel] = slip.compactMap { row in
-            let place = placeInAddress ? LandFormParcels.barePlace(row.place) : ""
             let parcel = LandParcel(number: LandForm.tidy(row.number), sheet: LandForm.tidy(row.sheet),
-                                    address: LandFormParcels.address(place: place, base: defaults.address),
-                                    area: LandForm.tidy(row.area), landUse: defaults.landUse, term: defaults.term,
-                                    origin: defaults.origin)
-            return LandFormParcels.hasFigures(parcel) || !place.isEmpty ? parcel : nil
+                                    address: defaults.address, area: LandForm.tidy(row.area), landUse: defaults.landUse,
+                                    term: defaults.term, origin: defaults.origin)
+            return LandFormParcels.hasFigures(parcel) ? parcel : nil
         }
         guard !made.isEmpty else { return 0 }
         var next = record

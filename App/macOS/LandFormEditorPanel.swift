@@ -131,7 +131,7 @@ struct LandFormEditor: View {
             Spacer()
             if draft.record.form.template.hasParcelTable {
                 Button { showsQuickEntry = true } label: { Label("Dán / gõ nhanh", systemImage: "keyboard") }
-                    .help("Dán / gõ nhanh: mỗi dòng một thửa \"tờ thửa diện tích xứ đồng\", hoặc dán bảng từ Excel.")
+                    .help("Dán / gõ nhanh: mỗi dòng một thửa \"tờ thửa diện tích\", hoặc dán bảng từ Excel.")
                 Button { showsSlip = true } label: { Label("Đọc phiếu bằng AI", systemImage: "text.viewfinder") }
                     .help("Đọc phiếu bằng AI: chọn ảnh phiếu kê thửa viết tay, AI đọc thành các dòng để đối chiếu rồi đưa vào đơn.")
             }

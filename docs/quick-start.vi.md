@@ -274,15 +274,15 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 ### Mẫu nhiều thửa: gõ nhanh
 
 - **Dòng mẫu** ở đầu bảng (địa chỉ chung, loại đất, thời hạn, nguồn gốc) gõ một lần, áp cho mọi thửa. Thửa nào khác thì mở dòng đó (mũi tên cuối dòng) để sửa riêng.
-- Mỗi thửa một dòng: **Tờ**, **Thửa**, **Diện tích**, **Xứ đồng**. Tab đi sang ô kế, Enter xuống dòng dưới; gõ vào dòng cuối thì có thêm dòng trống. Ô Tờ bỏ trống lấy số tờ của dòng trên. Cuối bảng có tổng số thửa và tổng diện tích để đối chiếu với phiếu kê.
-- Nút bàn phím mở **Dán / gõ nhanh nhiều thửa**: mỗi dòng một thửa theo thứ tự tờ, thửa, diện tích, rồi xứ đồng nếu có; ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. Dán cả bảng từ Excel cũng được. Bên phải hiện ngay kết quả tách; dòng tô cam còn thiếu số. Chọn **Thêm vào cuối** hoặc **Thay các dòng đang có**.
+- Mỗi thửa một dòng: **Tờ**, **Thửa**, **Diện tích**. Xứ đồng không ghi vào đơn: địa chỉ thửa là **Địa chỉ chung** ở dòng mẫu, thửa nào khác thì bấm mũi tên cuối dòng để sửa riêng. Tab đi sang ô kế, Enter xuống dòng dưới; gõ vào dòng cuối thì có thêm dòng trống. Ô Tờ bỏ trống lấy số tờ của dòng trên. Cuối bảng có tổng số thửa và tổng diện tích để đối chiếu với phiếu kê.
+- Nút bàn phím mở **Dán / gõ nhanh nhiều thửa**: mỗi dòng một thửa theo thứ tự tờ, thửa, diện tích; ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. Dán cả bảng từ Excel cũng được, cột xứ đồng bị bỏ qua. Bên phải hiện ngay kết quả tách; dòng tô cam còn thiếu số. Chọn **Thêm vào cuối** hoặc **Thay các dòng đang có**.
 
 ### Đọc phiếu kê thửa bằng AI
 
 1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, chọn ảnh phiếu viết tay (hoặc dán ảnh).
 2. Chọn **Claude**, **ChatGPT** hoặc **Grok**. Lần đầu mở **Tùy chọn** để dán khóa API của nhà đó; khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; trong Tùy chọn đổi được sang loại kỹ hơn hoặc gõ tên model khác.
 3. Bấm **Đọc**. Chỉ lúc này ảnh mới được gửi tới nhà cung cấp đã chọn (dòng chữ trong sheet ghi rõ gửi tới đâu).
-4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
+4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. AI chỉ chép tờ, thửa, diện tích; cột xứ đồng trên phiếu bị bỏ qua. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
 5. **Đưa N dòng vào đơn**: các dòng vào bảng thửa và nhận dòng mẫu.
 
 Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khóa thì mọi phần khác của đơn vẫn dùng bình thường.

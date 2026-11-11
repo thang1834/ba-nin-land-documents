@@ -13,7 +13,6 @@ final class LandFormMemory: ObservableObject {
         static let locality = "landFormLocality"
         static let template = "landFormTemplate"
         static let parcelDefaults = "landFormParcelDefaults"
-        static let placeInAddress = "landFormPlaceInAddress"
     }
 
     let defaults: UserDefaults
@@ -54,12 +53,6 @@ final class LandFormMemory: ObservableObject {
             let kept = LandParcel(landUse: newValue.landUse, term: newValue.term, origin: newValue.origin)
             defaults.set(try? JSONEncoder().encode(kept), forKey: Keys.parcelDefaults)
         }
-    }
-
-    /// Ghi xứ đồng đọc từ phiếu vào đầu địa chỉ thửa ("Xứ đồng …, Thôn …"). Mặc định có.
-    var placeInAddress: Bool {
-        get { defaults.object(forKey: Keys.placeInAddress) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Keys.placeInAddress) }
     }
 
     func choose(_ id: UUID?) {

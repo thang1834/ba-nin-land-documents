@@ -43,8 +43,8 @@ struct AppLandFormSlipTests {
 
     private static func reading(unsure: Int = 0, of count: Int = 4) -> ParcelSlipReading {
         ParcelSlipReading(rows: (0..<count).map {
-            ParcelSlipRow(sheet: "7", number: "\(10 + $0)", area: "30\($0),5", place: $0 == 0 ? "Đồng Cửa" : "",
-                          note: $0 < unsure ? "Số bị tẩy xóa" : "", unsure: $0 < unsure)
+            ParcelSlipRow(sheet: "7", number: "\(10 + $0)", area: "30\($0),5", note: $0 < unsure ? "Số bị tẩy xóa" : "",
+                          unsure: $0 < unsure)
         }, holderName: "Trần Thị Mẫu", remarks: unsure > 0 ? "Phiếu có chỗ bị tẩy xóa." : "")
     }
 
@@ -324,7 +324,7 @@ struct AppLandFormSlipTests {
         let parcels = draft.record.form.filledParcels
         #expect(parcels.count == 5, "thêm vào cuối, giữ hai dòng đang có")
         #expect(parcels[3].area == "999,9")
-        #expect(parcels[2].address == "Xứ đồng Đồng Cửa, \(LandFormBed.address)")
+        #expect(parcels.suffix(3).allSatisfy { $0.address == LandFormBed.address }, "địa chỉ thửa là địa chỉ chung, không xứ đồng")
         #expect(parcels.suffix(3).allSatisfy { $0.landUse == "LUC" && $0.term == "50 năm" }, "áp dòng mẫu của đơn")
         #expect(draft.record.form.fullName == "Trần Thị Mẫu", "ô Họ và tên còn trống thì lấy tên trên phiếu")
 
@@ -365,7 +365,7 @@ struct AppLandFormSlipTests {
     @Test(.enabled(if: !ParcelQuickEntry.parse("7 12 300,5").isEmpty))
     func theSheetReadsThroughTheCoreReaderOverAFakeTransport() async throws {
         LandFormBed.freshSettings()
-        let json = #"{"holder_name":"Trần Thị Mẫu","rows":[{"sheet":"7","number":"12","area":"300,5","place":"Đồng Cửa","note":"","unsure":false},{"sheet":"9","number":"3","area":"1.120,4","place":"","note":"số thửa mờ","unsure":true}],"remarks":""}"#
+        let json = #"{"holder_name":"Trần Thị Mẫu","rows":[{"sheet":"7","number":"12","area":"300,5","note":"","unsure":false},{"sheet":"9","number":"3","area":"1.120,4","note":"số thửa mờ","unsure":true}],"remarks":""}"#
         let answer: [String: Any] = ["content": [["type": "thinking", "thinking": "…"], ["type": "text", "text": json]],
                                      "stop_reason": "end_turn"]
         let good = FakeTransport(status: 200, body: try JSONSerialization.data(withJSONObject: answer))

@@ -1,8 +1,9 @@
 import SmartDocCore
 import SwiftUI
 
-// Bảng nhiều thửa nhập bằng bàn phím: mỗi thửa một dòng (Tờ, Thửa, Diện tích, Xứ đồng), Tab sang ô kế, Enter xuống dòng
-// kế; địa chỉ, loại đất, thời hạn, nguồn gốc gõ một lần ở dòng mẫu. Đơn nhiều thửa thường 7–18 thửa: đây là chỗ gõ nhiều nhất.
+// Bảng nhiều thửa nhập bằng bàn phím: mỗi thửa một dòng (Tờ, Thửa, Diện tích), Tab sang ô kế, Enter xuống dòng kế; địa
+// chỉ, loại đất, thời hạn, nguồn gốc gõ một lần ở dòng mẫu. Xứ đồng trên phiếu không vào đơn: địa chỉ thửa là địa chỉ chung.
+// Đơn nhiều thửa thường 7–18 thửa: đây là chỗ gõ nhiều nhất.
 
 struct LandFormParcelTable: View {
     @ObservedObject var draft: LandFormDraft
@@ -21,9 +22,6 @@ struct LandFormParcelTable: View {
 
     private enum Width {
         static let index: CGFloat = 20
-        static let sheet: CGFloat = 50
-        static let number: CGFloat = 58
-        static let area: CGFloat = 78
         static let tool: CGFloat = 18
     }
 
@@ -106,10 +104,10 @@ struct LandFormParcelTable: View {
     private var header: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: Width.index, height: 1)
-            Text("Tờ").frame(width: Width.sheet, alignment: .leading)
-            Text("Thửa").frame(width: Width.number, alignment: .leading)
-            Text("Diện tích (m²)").lineLimit(1).frame(width: Width.area, alignment: .leading)
-            Text("Xứ đồng").frame(maxWidth: .infinity, alignment: .leading)
+            // Ba cột chia đều bề rộng, như một bảng tính.
+            Text("Tờ").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Thửa").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Diện tích (m²)").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: Width.tool * 2 + 6, height: 1)
         }
         .font(.caption)
@@ -139,12 +137,10 @@ struct LandFormParcelTable: View {
                 .frame(width: Width.index, alignment: .trailing)
                 .help(incomplete ? "Thửa \(number) còn thiếu số tờ hoặc số thửa." : "Thửa \(number)")
             cell(row, .sheet, "Tờ", prompt: above)
-                .frame(width: Width.sheet)
+                .frame(maxWidth: .infinity)
                 .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
-            cell(row, .number, "Thửa").frame(width: Width.number).help("Thửa đất số")
-            cell(row, .area, "m²").frame(width: Width.area).help("Diện tích (m²), ví dụ 773,4")
-            cell(row, .place, "Xứ đồng")
-                .help(custom ? "Địa chỉ riêng của thửa này" : "Xứ đồng (tên khu ruộng), ghi trước địa chỉ chung. Bỏ trống cũng được.")
+            cell(row, .number, "Thửa").frame(maxWidth: .infinity).help("Thửa đất số")
+            cell(row, .area, "m²").frame(maxWidth: .infinity).help("Diện tích (m²), ví dụ 773,4")
             Button {
                 if expanded.contains(row.id) { expanded.remove(row.id) } else { expanded.insert(row.id) }
             } label: {
@@ -204,11 +200,10 @@ struct LandFormParcelTable: View {
 
 // MARK: Dán / gõ nhanh
 
-/// Ô chữ nhiều dòng: mỗi dòng một thửa "tờ thửa diện tích [xứ đồng]", hoặc dán cả bảng từ Excel.
+/// Ô chữ nhiều dòng: mỗi dòng một thửa "tờ thửa diện tích", hoặc dán cả bảng từ Excel (cột xứ đồng bị bỏ qua).
 struct LandFormQuickEntrySheet: View {
     @ObservedObject var draft: LandFormDraft
     @State private var text: String
-    @State private var placeInAddress = LandFormMemory.shared.placeInAddress
     @Environment(\.dismiss) private var dismiss
 
     init(draft: LandFormDraft, text: String = "") {
@@ -220,8 +215,7 @@ struct LandFormQuickEntrySheet: View {
     static var parse: (String) -> [ParcelSlipRow] = { ParcelQuickEntry.parse($0) }
 
     private func add(_ rows: [ParcelSlipRow], replacing: Bool) {
-        LandFormMemory.shared.placeInAddress = placeInAddress
-        draft.insert(rows, replacing: replacing, placeInAddress: placeInAddress)
+        draft.insert(rows, replacing: replacing)
         dismiss()
     }
 
@@ -231,8 +225,8 @@ struct LandFormQuickEntrySheet: View {
         let hasRows = !draft.record.form.filledParcels.isEmpty
         VStack(alignment: .leading, spacing: 10) {
             Text("Dán / gõ nhanh nhiều thửa").font(.headline)
-            Text("Mỗi dòng một thửa: tờ, thửa, diện tích, rồi xứ đồng nếu có. Ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. "
-                + "Dán cả bảng từ Excel cũng được.")
+            Text("Mỗi dòng một thửa: tờ, thửa, diện tích. Ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. "
+                + "Dán cả bảng từ Excel cũng được; cột xứ đồng bị bỏ qua.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -241,7 +235,7 @@ struct LandFormQuickEntrySheet: View {
                     .font(.body.monospaced())
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text("7 12 300,5 Đồng Cửa\n7 15 250\n9 3 1.120,4 Bãi Mẫu")
+                            Text("7 12 300,5\n7 15 250\n9 3 1.120,4")
                                 .font(.body.monospaced())
                                 .foregroundStyle(.tertiary)
                                 .padding(.leading, 5)
@@ -256,10 +250,9 @@ struct LandFormQuickEntrySheet: View {
                             HStack(spacing: 8) {
                                 Text("\(index + 1)").foregroundStyle(row.unsure ? Color.orange : .secondary)
                                     .frame(width: 22, alignment: .trailing)
-                                Text(row.sheet.isEmpty ? "–" : row.sheet).frame(width: 34, alignment: .leading)
-                                Text(row.number.isEmpty ? "–" : row.number).frame(width: 44, alignment: .leading)
-                                Text(row.area).frame(width: 64, alignment: .leading)
-                                Text(row.place).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(row.sheet.isEmpty ? "–" : row.sheet).frame(width: 44, alignment: .leading)
+                                Text(row.number.isEmpty ? "–" : row.number).frame(width: 56, alignment: .leading)
+                                Text(row.area.isEmpty ? "–" : row.area).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .font(.callout.monospacedDigit())
                             .help(row.note)
@@ -269,19 +262,14 @@ struct LandFormQuickEntrySheet: View {
                 }
                 .frame(minWidth: 250, minHeight: 240)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor)))
-                .help("Các thửa đọc được: tờ, thửa, diện tích, xứ đồng. Dòng tô cam còn thiếu tờ, thửa hoặc diện tích; rê chuột vào dòng để xem thiếu gì.")
+                .help("Các thửa đọc được: tờ, thửa, diện tích. Dòng tô cam còn thiếu tờ, thửa hoặc diện tích; rê chuột vào dòng để xem thiếu gì.")
             }
-            HStack(spacing: 12) {
-                Toggle("Ghi xứ đồng vào địa chỉ thửa", isOn: $placeInAddress)
-                    .help("Bật: địa chỉ thửa là \"Xứ đồng …, <địa chỉ chung>\". Tắt: mọi thửa dùng địa chỉ chung.")
+            HStack(spacing: 10) {
                 if unsure > 0 {
                     Label("\(unsure) dòng còn thiếu số", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .font(.callout)
                 }
-                Spacer()
-            }
-            HStack(spacing: 10) {
                 Spacer()
                 Button("Hủy") { dismiss() }.keyboardShortcut(.cancelAction)
                 if hasRows {

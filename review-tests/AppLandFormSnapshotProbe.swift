@@ -42,7 +42,7 @@ struct AppLandFormSnapshotProbe {
             try await shoot(LandFormEditorPanel(batchID: batch.id, record: record), "mot-thua-\(Int(width))", width: width, height: 780, wait: 1.2)
         }
 
-        // Mẫu nhiều thửa: 8 thửa, một thửa có địa chỉ riêng, một thửa thiếu số tờ, vài thửa có xứ đồng.
+        // Mẫu nhiều thửa: 8 thửa, một thửa có địa chỉ riêng, một thửa thiếu số tờ, vài thửa còn xứ đồng của đơn làm từ bản trước.
         var table = LandFormBed.tableForm(count: 8)
         table.form.parcels[1].address = "Xứ đồng Cửa Đình, " + LandFormBed.address
         table.form.parcels[2].address = "Xứ đồng Bãi Giữa, " + LandFormBed.address
@@ -81,10 +81,10 @@ struct AppLandFormSnapshotProbe {
 
         // Sheet Đọc phiếu bằng AI: chưa có khóa, có khóa chờ đọc, đã đọc xong có dòng chưa chắc.
         let reading = ParcelSlipReading(rows: [
-            ParcelSlipRow(sheet: "7", number: "12", area: "300,5", place: "Đồng Cửa"),
-            ParcelSlipRow(sheet: "7", number: "15", area: "250", place: "Đồng Cửa"),
-            ParcelSlipRow(sheet: "9", number: "3", area: "1.120,4", place: "Bãi Mẫu", note: "Diện tích có thể là 1.126,4", unsure: true),
-            ParcelSlipRow(sheet: "9", number: "8", area: "415", place: "", note: "Số thửa bị tẩy xóa", unsure: true),
+            ParcelSlipRow(sheet: "7", number: "12", area: "300,5"),
+            ParcelSlipRow(sheet: "7", number: "15", area: "250"),
+            ParcelSlipRow(sheet: "9", number: "3", area: "1.120,4", note: "Diện tích có thể là 1.126,4", unsure: true),
+            ParcelSlipRow(sheet: "9", number: "8", area: "415", note: "Số thửa bị tẩy xóa", unsure: true),
         ], holderName: "Trần Thị Mẫu", remarks: "Dòng cuối của phiếu bị mép giấy che một phần.")
         let photo = LandFormBed.slipPhoto()
         let noKey = LandFormSlipModel(reader: { _, _, _, _ in reading })

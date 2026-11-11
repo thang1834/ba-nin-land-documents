@@ -227,16 +227,16 @@ public enum ParcelSlipReader {
     static let schema = """
     {"type":"object","properties":{"holder_name":{"type":"string"},"rows":{"type":"array","items":\
     {"type":"object","properties":{"sheet":{"type":"string"},"number":{"type":"string"},"area":{"type":"string"},\
-    "place":{"type":"string"},"note":{"type":"string"},"unsure":{"type":"boolean"}},\
-    "required":["sheet","number","area","place","note","unsure"],"additionalProperties":false}},\
+    "note":{"type":"string"},"unsure":{"type":"boolean"}},\
+    "required":["sheet","number","area","note","unsure"],"additionalProperties":false}},\
     "remarks":{"type":"string"}},"required":["holder_name","rows","remarks"],"additionalProperties":false}
     """
 
     /// Lời dặn gửi kèm ảnh.
     static let instructions = """
     Đây là ảnh một phiếu kê các thửa đất viết tay. Hãy chép lại bảng trong phiếu.
-    - Cột của phiếu khác nhau tùy nơi (số tờ bản đồ, số thửa, xứ đồng hay địa danh, diện tích, ghi chú…). Xếp vào: \
-    sheet = số tờ, number = số thửa, area = diện tích, place = xứ đồng hay địa danh, note = ghi chú. Không chép cột số thứ tự.
+    - Chỉ cần ba cột: sheet = số tờ bản đồ, number = số thửa, area = diện tích. Cột của phiếu khác nhau tùy nơi; bỏ qua \
+    cột số thứ tự và cột xứ đồng hay địa danh (địa chỉ thửa đã có sẵn trên đơn). Ghi chú của phiếu, nếu có, chép vào note.
     - Mỗi dòng của phiếu là một phần tử của rows, đúng thứ tự trên phiếu. Không bịa dòng, không gộp dòng, không bỏ dòng; \
     bỏ dòng tiêu đề và dòng tổng cộng.
     - Số chép đúng như viết. Diện tích giữ dấu phẩy thập phân như trên phiếu, không kèm đơn vị. Ô không có gì thì để \
@@ -333,11 +333,10 @@ public enum ParcelSlipReader {
               let items = object["rows"] as? [[String: Any]] else { throw malformed }
         let rows = try items.map { item -> ParcelSlipRow in
             guard let sheet = item["sheet"] as? String, let number = item["number"] as? String,
-                  let area = item["area"] as? String, let place = item["place"] as? String,
-                  let note = item["note"] as? String, let unsure = item["unsure"] as? NSNumber,
+                  let area = item["area"] as? String, let note = item["note"] as? String, let unsure = item["unsure"] as? NSNumber,
                   CFGetTypeID(unsure) == CFBooleanGetTypeID() else { throw malformed }
             return ParcelSlipRow(sheet: LandForm.tidy(sheet), number: LandForm.tidy(number), area: LandForm.tidy(area),
-                                 place: LandForm.tidy(place), note: LandForm.tidy(note), unsure: unsure.boolValue)
+                                 note: LandForm.tidy(note), unsure: unsure.boolValue)
         }
         return ParcelSlipReading(rows: rows, holderName: LandForm.tidy(holder), remarks: LandForm.tidy(remarks))
     }
