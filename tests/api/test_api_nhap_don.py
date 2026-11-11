@@ -267,6 +267,9 @@ def test_ket_noi_qr_kem_don(co_thon, may, dv, monkeypatch):
     monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'http://192.168.1.9:8530/'}))
     monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': False})
     assert may.get(f'{URL}/dien-thoai/ket-noi').json()['cau'] == 'Chưa mở nhận từ điện thoại.'
+    monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': False, 'khoa_vi_sai_pin': True})    # PR #160/#164
+    assert may.get(f'{URL}/dien-thoai/ket-noi').json() == {
+        'mo': False, 'khoa_vi_sai_pin': True, 'cau': 'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.'}
     monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': True, 'pin': '0427'})
     d = may.get(f'{URL}/dien-thoai/ket-noi').json()
     assert d['mo'] and d['pin'] == '0427' and d['url'] == f'http://192.168.1.9:{dv.tiep_nhan.cong}/?pin=0427&don=1'
@@ -317,6 +320,7 @@ def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json=than)                                     # bấm lại: trùng mã → không đè
     assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'Đã có thư mục' in r.json()['loi']
+    assert len(pdf_gia) == 1                                                        # trùng báo trước khi dựng PDF (sau soát #161)
     assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
 
 
@@ -349,3 +353,87 @@ def test_luu_ho_so_tu_choi_khong_ghi_gi(du_luu, may, may_khac, dv, kich_ban, pdf
         r = may_khac.post(f'{URL}/{u}', json=than)
         assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi', u
     assert chup() == truoc and pdf_gia == []
+
+
+@pytest.mark.ma_nguon
+def test_ma_nguon_khong_chua_ky_tu_la():
+    """Mẫu lọc ký tự lạ viết bằng escape, không chứa U+FFFE / U+FFFF thật trong file (công cụ / trình soạn có thể làm hỏng)."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[2] / 'ui' / 'api' / 'routers' / 'nhap_don.py'
+    b = f.read_bytes()
+    assert '\ufffe'.encode() not in b and '\uffff'.encode() not in b
+    assert rb'\ufffe\uffff' in b
+
+
+def test_loi_file_khi_tao_pdf_va_luu_khong_500(du_luu, may, monkeypatch, tmp_path):
+    """Sau soát #161: OSError của lõi (thư mục tạm Edge còn giữ, đổi tên bị từ chối, ổ đầy) và PDF pypdf không đọc được → 422 / 423 câu
+    tiếng Việt (như trang Streamlit bắt OSError), không 500 câu chung; không thư mục hồ sơ nào được tạo."""
+    a = _du_anh(du_luu, may)
+    ok = {**_don(), 'don_id': a, 'thon': 'Chợ Sa'}
+
+    def bi_giu(h, **k):
+        raise PermissionError(32, 'The process cannot access the file', str(tmp_path / 'gtdd_don_x' / 'don.pdf'))
+    monkeypatch.setattr(DD, 'pdf_tu_html', bi_giu)
+    for u, than in (('pdf', _don()), ('luu-ho-so', ok)):
+        r = may.post(f'{URL}/{u}', json=than)
+        assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and r.json()['loi'].startswith('Không tạo được PDF:'), u
+        assert '.py' not in r.json()['loi'] and 'Traceback' not in r.json()['loi']
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, **k: b'%PDF-1.4 hong')       # PDF cụt: pypdf không đọc được
+    r = may.post(f'{URL}/luu-ho-so', json=ok)
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_pdf'
+    from conftest import pdf_gia as tao
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, **k: tao(tmp_path / 'g.pdf', pages=2).read_bytes())
+
+    def day(*a, **k):
+        raise OSError(28, 'No space left on device')
+    monkeypatch.setattr(DD, 'luu_ho_so', day)
+    r = may.post(f'{URL}/luu-ho-so', json=ok)
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_ghi' and r.json()['loi'].startswith('Không lưu được hồ sơ:')
+    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
+    assert not thon.exists() or not any(thon.iterdir())
+
+
+def test_luu_tu_choi_to_thua_khong_thanh_ma(du_luu, may, pdf_gia):
+    """Sau soát #161: tờ / thửa "5." hay "23/1" cho mã không khớp don_dkdd.MA_RE (Bước 4 không nhận; tên thư mục / file lệch) → hộp thoại
+    liệt kê thiếu, Lưu 422 truong=ma, không tạo PDF, không ghi."""
+    a = _du_anh(du_luu, may)
+    for to, thua in (('23', '5.'), ('23/1', '4'), ('tờ 2', '7')):
+        d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to=to, thua=thua), 'don_id': a}).json()
+        assert len(d['thieu']) == 1 and 'không hợp lệ' in d['thieu'][0], (to, thua)
+        r = may.post(f'{URL}/luu-ho-so', json={**_don(to=to, thua=thua), 'don_id': a, 'thon': 'Chợ Sa'})
+        assert r.status_code == 422 and r.json()['truong'] == 'ma', (to, thua)
+    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
+    assert pdf_gia == [] and (not thon.exists() or not any(thon.iterdir()))
+    d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to='12A', thua='3'), 'don_id': a}).json()
+    assert d['thieu'] == [] and d['ma'] == 'CHUACOGIAY_07519_12A_3'                  # tờ có chữ cái hậu tố vẫn hợp lệ
+
+
+def test_khoi_dong_don_phien_don_cu(co_thon, may, dv):
+    """Sau soát #161: dựng app (khoi_tao) xóa phiên đơn cũ hơn 24 giờ — ảnh CCCD không nằm lại máy khi không ai mở trang nữa; giữ đơn
+    đang mở và phiên mới."""
+    import os
+    import time
+    from api.routers import nhap_don as R
+    kd = _kho_don(co_thon)
+    cu = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    _gui(kd, cu, 'truoc')
+    moi = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']               # đơn đang mở
+    con = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    kd.dat_hien_tai(moi)
+    xa = time.time() - 25 * 3600
+    for i in (cu, moi):
+        os.utime(kd.goc / i, (xa, xa))
+    R.khoi_tao(dv)
+    assert not (kd.goc / cu).exists() and (kd.goc / moi).is_dir() and (kd.goc / con).is_dir()
+
+
+def test_kiem_trung_loi_doc_thu_muc_khong_500(du_luu, may, monkeypatch, pdf_gia):
+    """Soát #163: kiem_trung đọc thư mục quét của thôn bị Windows từ chối → 423 câu tiếng Việt, không 500; chưa tạo PDF."""
+    from may_chu import chuyen
+
+    def bi_tu_choi(*a, **k):
+        raise PermissionError(5, 'Access is denied', str(du_luu.INPUT_HO_SO / 'Chợ Sa'))
+    monkeypatch.setattr(chuyen, 'kiem_trung', bi_tu_choi)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': _du_anh(du_luu, may), 'thon': 'Chợ Sa'})
+    assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and r.json()['loi'].startswith('Không kiểm được hồ sơ trùng:')
+    assert pdf_gia == []

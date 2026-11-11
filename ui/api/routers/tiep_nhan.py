@@ -121,7 +121,9 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
                     'khac_goc': dv.tiep_nhan.khac_goc().loi if trang == 'khac' else '',
                     'lech_dia_ban': sk.get('dia_ban') if trang == 'chay' and sk.get('dia_ban') and sk.get('dia_ban') != nc.dia_ban else ''},
         'phien': {'mo': bool(trang == 'chay' and phien.get('mo')), 'mo_luc': str(phien.get('mo_luc', ''))[11:16],
-                  'so_thiet_bi': int(phien.get('so_thiet_bi') or 0)},
+                  'so_thiet_bi': int(phien.get('so_thiet_bi') or 0),
+                  # PR #160/#164: sai PIN tổng 30 lần → máy chủ tiếp nhận tự đóng phiên; trang ghi lý do thay "Chưa mở nhận hồ sơ"
+                  'khoa_vi_sai_pin': bool(trang == 'chay' and not phien.get('mo') and phien.get('khoa_vi_sai_pin'))},
         'ds': [dong(h, r) for h, r in zip(ds, rows)], 'tong_ket': tk, 'goi_y_tong_ket': goi_y_tk,
         'cho': len(cho), 'can_kiem': sum(1 for h in cho if h.get('can_kiem')), 'dang_chup': sum(1 for h in ds if h.get('trang_thai') == 'dang_chup'),
         'viec_dang_chay': dv.viec.nhan_dang_chay() if dv.viec.dang_chay() else '',

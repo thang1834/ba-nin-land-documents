@@ -15,6 +15,7 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
+import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 
 interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
@@ -24,7 +25,7 @@ interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; loi: str
   du_lieu: { hang_doi: string[]; thon: string[] } }
 interface TrangThaiTrang {
   hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]
-  may_chu: { trang: 'chay' | 'tat' | 'ban' | 'khac'; goi_y_ma: boolean; khac_goc: string; lech_dia_ban: string }; phien: { mo: boolean; mo_luc: string; so_thiet_bi: number }
+  may_chu: { trang: 'chay' | 'tat' | 'ban' | 'khac'; goi_y_ma: boolean; khac_goc: string; lech_dia_ban: string }; phien: { mo: boolean; mo_luc: string; so_thiet_bi: number; khoa_vi_sai_pin: boolean }
   ds: Dong[]; tong_ket: { ho_so: number; trang: number; can_kiem: number; dang_chup: number; cho_chuyen: number }; goi_y_tong_ket: string
   cho: number; can_kiem: number; dang_chup: number; viec_dang_chay: string; hang_doi: HangDoi | null; vet: string
 }
@@ -369,9 +370,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               </UPopover>
             </template>
             <template v-else>
-              <p class="tn-tt"><span class="tn-dot tat" />Nhận từ điện thoại <small>{{ tt.may_chu.trang === 'tat' ? 'Máy chủ tiếp nhận chưa chạy'
-                : tt.may_chu.trang === 'ban' ? 'Máy chủ tiếp nhận đang bận' : tt.may_chu.trang === 'khac' ? 'Máy chủ ở cổng tiếp nhận thuộc thư mục dữ liệu khác'
-                  : 'Chưa mở nhận hồ sơ' }}</small></p>
+              <p class="tn-tt"><span class="tn-dot tat" />Nhận từ điện thoại <small>{{ cauChuaNhan(tt.may_chu.trang, tt.phien.khoa_vi_sai_pin) }}</small></p>
               <UTooltip text="Tự mở cổng trên tường lửa Windows (lần đầu Windows hỏi quyền quản trị — bấm Yes), khởi động máy chủ và tạo PIN dùng chung cho điện thoại. Hồ sơ đã nhận vẫn xem và chuyển được khi chưa mở.">
                 <UButton label="Mở nhận hồ sơ" :icon="bieuTuong('qr_code_2')" color="primary" :loading="moNhan.dang.value" @click="moNhan.chay()" />
               </UTooltip>
