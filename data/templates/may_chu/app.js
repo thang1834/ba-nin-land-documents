@@ -1,5 +1,7 @@
 // Trang điện thoại — tiếp nhận hồ sơ GCN / GT về máy chủ LAN (scripts/may_chu, cổng 8510).
 // ES module thuần, không thư viện. Ba màn: ghép nối → màn chính (thôn, hồ sơ hôm nay) → hồ sơ.
+// Màn thứ tư (10/11/2026): CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn đăng ký của máy tính (/api/don…) — vào từ mã QR
+// của trang đó (?don=1) hoặc nút ở màn chính; hỏi /api/don mỗi 2 giây, máy tính bấm Đơn mới thì tự sang đơn kế tiếp.
 // Quy ước: mọi yêu cầu không phải GET kèm header X-GTDD: 1; lỗi máy chủ là JSON {"loi": "…"} và được
 // hiện nguyên câu; 401 ở bất kỳ đâu (trừ lúc ghép nối) → về màn ghép nối. Mọi chuỗi động chèn vào
 // innerHTML đi qua esc().
@@ -70,6 +72,9 @@ const st = {
   ho_so: null,        // hồ sơ đang mở (GET /api/ho-so/{id})
   cho: [],            // ảnh đang gửi / chờ gửi lại: {op, file, url, loai, thay, ho_so_id, trang_thai: 'gui'|'loi', loi}
   poll: null,
+  don: null,          // đơn đang mở (GET /api/don): {id, rev, anh: {loai: {cat, canh_bao?}}, cccd: {so, ho_ten, nguon}}
+  vao_don: false,     // mở từ mã QR của trang Nhập đơn: ghép nối xong vào thẳng màn đơn
+  poll_don: null,
 };
 let hang_doi = Promise.resolve();   // gửi ảnh nối tiếp để giữ thứ tự trang
 
@@ -97,8 +102,9 @@ function hienLoi(chon, cau) {
 function hienMan(id) {
   st.man = id;
   for (const m of $$('.man')) m.hidden = m.id !== id;
-  $('#nut-ve').hidden = id !== 'man-ho-so';
+  $('#nut-ve').hidden = id !== 'man-ho-so' && id !== 'man-don';
   if (id !== 'man-ho-so') dungPoll();
+  if (id !== 'man-don') dungPollDon();
   window.scrollTo(0, 0);
 }
 
@@ -128,7 +134,8 @@ $('#form-ghep-noi').addEventListener('submit', async (e) => {
   e.preventDefault();
   const pin = $('#o-pin').value.replace(/\D/g, '');
   const ten = $('#o-ten').value.trim();
-  if (pin.length !== 6) return hienLoi('#loi-ghep-noi', 'Mã PIN phải đủ 6 chữ số.');
+  // PIN 4 số (10/11/2026); phiên mở từ trước còn PIN 6 số tới khi máy tính Đóng nhận — nhận cả hai
+  if (pin.length !== 4 && pin.length !== 6) return hienLoi('#loi-ghep-noi', 'Mã PIN gồm 4 chữ số.');
   if (!ten || ten === 'Điện thoại của') return hienLoi('#loi-ghep-noi', 'Hãy đặt tên cho thiết bị này (ví dụ: Điện thoại của Lan).');
   hienLoi('#loi-ghep-noi', '');
   const nut = $('#nut-ghep-noi');
@@ -137,7 +144,7 @@ $('#form-ghep-noi').addEventListener('submit', async (e) => {
     const r = await goi('/api/ghep-noi', { method: 'POST', json: { pin, ten }, giu_401: true });
     luu(KHOA_TEN, ten);
     $('#o-pin').value = '';
-    await vaoChinh(r.thiet_bi);
+    if (st.vao_don) await vaoDon(r.thiet_bi); else await vaoChinh(r.thiet_bi);
   } catch (err) {
     hienLoi('#loi-ghep-noi', err.message);
   } finally {
@@ -540,20 +547,263 @@ $('#nut-huy').addEventListener('click', async () => {
   }
 });
 
+// ---------------------------------------------------------------- màn CCCD + chữ ký cho đơn
+// Theo trang điện thoại của SmartDoc Scanner (PhoneLinkPage.swift, người dùng 10/11/2026: "phần chụp QR thì gửi lại ảnh sau khi scan qua
+// lại điện thoại để check luôn, nếu lỗi còn chụp lại luôn"): khung xem ở trên — ảnh vừa chụp mờ + "Đang quét…", rồi bản máy đã cắt và
+// nắn (/api/don/<id>/anh/<mặt>) + nhãn Đạt / Nên chụp lại (không thấy viền thẻ; mặt trước chưa đọc được tên, số) + Chụp lại · Bỏ ảnh
+// này; gửi lỗi thì giữ ảnh, Gửi lại · Bỏ qua. Nút chụp lớn từng mặt ghi trạng thái mặt đó.
+const LOAI_DON = ['truoc', 'sau', 'chu_ky'];
+const MAT = ['truoc', 'sau'];
+const TEN_LOAI_DON = { truoc: 'mặt trước', sau: 'mặt sau', chu_ky: 'chữ ký' };
+const GOI_Y_MAT = { truoc: 'ảnh chân dung, mã QR', sau: 'chip, vân tay' };
+const MO_DON = 'Chụp từng mặt CCCD rồi cho người dân ký. Máy tính bấm Đơn mới thì trang này tự sang đơn kế tiếp.';
+// Khung xem: loai = mặt đang xem; tam = objectURL ảnh đang gửi / gửi lỗi; gui = đang gửi; loi = {loai, file, cau} khi gửi lỗi.
+const xem = { loai: '', tam: '', gui: false, loi: null };
+
+async function vaoDon(thiet_bi) {
+  st.thiet_bi = thiet_bi || st.thiet_bi;
+  st.vao_don = false;
+  veDau();
+  hienMan('man-don');
+  khoiTaoKy();
+  await taiDon();
+  dungPollDon();
+  st.poll_don = setInterval(() => { taiDon().catch(() => {}); }, CHU_KY_POLL);
+}
+
+function dungPollDon() {
+  if (st.poll_don) clearInterval(st.poll_don);
+  st.poll_don = null;
+}
+
+function boTam() {
+  if (xem.tam) { try { URL.revokeObjectURL(xem.tam); } catch { /* bỏ qua */ } }
+  xem.tam = '';
+}
+
+async function taiDon() {
+  if (xem.gui) return;                                    // đang gửi: đợi trả lời của chính lần gửi
+  const r = await goi('/api/don');
+  if (st.man !== 'man-don' || xem.gui) return;
+  const cu = st.don;
+  if (cu && cu.id && r.id && r.id !== cu.id) {
+    bao('Máy tính đã sang đơn mới — chụp CCCD người kế tiếp.');
+    xoaKy();
+    boTam();
+    xem.loai = '';
+    xem.loi = null;
+  }
+  if (!cu || cu.id !== r.id || cu.rev !== r.rev) { st.don = r; veDon(); }
+}
+
+// Kết quả quét một mặt → {muc: 'ok' | 'warn', nhan, doc} hoặc null khi mặt đó chưa có ảnh.
+function ketQuaMat(loai, d) {
+  const a = (d.anh || {})[loai];
+  if (!a) return null;
+  const canh = [];
+  if (!a.cat) canh.push('không thấy viền thẻ');
+  for (const c of a.canh_bao || []) canh.push(c);       // máy chủ chấm ảnh: mờ, lóa đèn, thẻ nhỏ, sát mép, tối
+  let doc = '';
+  if (loai === 'truoc') {
+    const c = d.cccd || {};
+    if (c.ho_ten || c.so) doc = `${c.ho_ten || '…'} · ${c.so || '…'} (${c.nguon === 'qr' ? 'mã QR' : 'chữ in'}, đã điền vào đơn)`;
+    else canh.push('chưa đọc được tên, số');
+  }
+  return { muc: canh.length ? 'warn' : 'ok', nhan: canh.length ? `Nên chụp lại — ${canh.join(', ')}` : 'Đạt — đã cắt và nắn thẻ', doc };
+}
+
+function hien(o, chu) { o.hidden = !chu; o.textContent = chu || ''; }
+
+function veDon() {
+  const d = st.don || { id: null };
+  const co = !!d.id;
+  const anh = d.anh || {};
+  $('#don-mo').textContent = co ? MO_DON : 'Máy tính chưa mở trang Nhập đơn đăng ký — mở trang đó trên máy tính, trang này tự nhận đơn.';
+  for (const n of $$('#man-don button')) n.disabled = !co || xem.gui;
+  if (!(xem.loai && (anh[xem.loai] || xem.gui || xem.loi))) xem.loai = anh.truoc ? 'truoc' : (anh.sau ? 'sau' : '');
+  const L = xem.loai;
+  const loi = xem.loi && xem.loi.loai === L ? xem.loi : null;
+  const src = xem.gui || loi ? xem.tam : (L && anh[L] ? `/api/don/${enc(d.id)}/anh/${L}?v=${d.rev}` : '');
+  const shot = $('#don-shot');
+  if (shot.dataset.src !== src) { shot.dataset.src = src; if (src) shot.src = src; else shot.removeAttribute('src'); }
+  $('#don-xem').hidden = !src;
+  $('#don-mat').textContent = L ? (L === 'truoc' ? 'Mặt trước' : 'Mặt sau') : '';
+  const doi = $('#don-doi');
+  doi.hidden = !(anh.truoc && anh.sau) || xem.gui || !!loi;
+  doi.textContent = L === 'truoc' ? 'Xem mặt sau ›' : 'Xem mặt trước ›';
+  $('#don-veil').hidden = !xem.gui;
+  const kq = !xem.gui && !loi && L ? ketQuaMat(L, d) : null;
+  const chip = $('#don-chip');
+  hien(chip, loi ? loi.cau : (kq ? kq.nhan : ''));
+  chip.className = `chip ${loi ? 'bad' : (kq ? kq.muc : '')}`;
+  hien($('#don-doc'), kq && kq.doc ? `Đọc được: ${kq.doc}` : '');
+  $('#don-acts').hidden = !kq;
+  $('#don-eacts').hidden = !loi;
+  for (const m of MAT) {
+    const k = ketQuaMat(m, d);
+    $(`[data-don-nhan="${m}"]`).textContent = `${k ? 'Chụp lại' : 'Chụp'} ${TEN_LOAI_DON[m]}`;
+    $(`[data-don-tt="${m}"]`).textContent = !k ? GOI_Y_MAT[m] : (k.muc === 'ok' ? '✓ đã quét' : '⚠ nên chụp lại');
+    $(`[data-don-chup="${m}"]`).classList.toggle('nut-chinh', !k || k.muc !== 'ok');
+  }
+  const a = anh.chu_ky;
+  $('[data-don-tt="chu_ky"]').textContent = a ? '✓ Đã gửi' : '';
+  const ky = $('[data-don-anh="chu_ky"]');
+  const src_ky = a ? `/api/don/${enc(d.id)}/anh/chu_ky?v=${d.rev}` : '';
+  if (ky.dataset.src !== src_ky) { ky.dataset.src = src_ky; if (src_ky) ky.src = src_ky; else ky.removeAttribute('src'); }
+  ky.hidden = !a;
+}
+
+// Gửi một mặt thẻ: hiện ngay ảnh vừa chụp (mờ, "Đang quét…") ở khung xem trên cùng, đợi máy chủ cắt + đọc rồi hiện bản quét.
+async function guiMat(loai, file) {
+  const d = st.don;
+  if (!d || !d.id) return bao('Máy tính chưa mở trang Nhập đơn đăng ký.', true);
+  boTam();
+  xem.loai = loai;
+  xem.loi = null;
+  xem.tam = URL.createObjectURL(file);
+  xem.gui = true;
+  veDon();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const fd = new FormData();
+  fd.append('anh', file, file.name || 'anh.jpg');
+  fd.append('loai', loai);
+  try {
+    const r = await goi(`/api/don/${enc(d.id)}/anh`, { method: 'POST', form: fd });
+    xem.gui = false;
+    boTam();
+    if (st.don && st.don.id === r.id) st.don = r;
+    veDon();
+    const k = ketQuaMat(loai, st.don);
+    const ten = TEN_LOAI_DON[loai];
+    bao(k && k.muc === 'ok' ? `Đã quét ${ten} — kiểm ảnh ở trên.` : `${ten[0].toUpperCase()}${ten.slice(1)}: nên chụp lại — xem ghi chú dưới ảnh.`,
+      !!(k && k.muc !== 'ok'));
+  } catch (e) {
+    xem.gui = false;
+    if (e instanceof LoiApi && e.status === 401) { boTam(); return; }
+    xem.loi = { loai, file, cau: e.message || 'Không gửi được ảnh.' };
+    veDon();
+  }
+}
+
+async function guiChuKy(file) {
+  const d = st.don;
+  if (!d || !d.id) return bao('Máy tính chưa mở trang Nhập đơn đăng ký.', true);
+  const khoi = $('[data-don="chu_ky"]');
+  khoi.classList.add('dang-gui');
+  const fd = new FormData();
+  fd.append('anh', file, 'chu_ky.png');
+  fd.append('loai', 'chu_ky');
+  try {
+    const r = await goi(`/api/don/${enc(d.id)}/anh`, { method: 'POST', form: fd });
+    if (st.don && st.don.id === r.id) { st.don = r; veDon(); }
+    bao('Đã gửi chữ ký.');
+  } catch (e) {
+    baoLoi(e);
+  } finally {
+    khoi.classList.remove('dang-gui');
+  }
+}
+
+function moMay(loai, album) {
+  const inp = $(album ? '#tep-don-album' : '#tep-don-chup');
+  inp.dataset.loai = loai;
+  inp.value = '';
+  inp.click();
+}
+
+$('#nut-vao-don').addEventListener('click', () => { vaoDon().catch(baoLoi); });
+for (const nut of $$('[data-don-chup]')) nut.addEventListener('click', () => moMay(nut.dataset.donChup, false));
+for (const nut of $$('[data-don-album]')) nut.addEventListener('click', () => moMay(nut.dataset.donAlbum, true));
+for (const inp of [$('#tep-don-chup'), $('#tep-don-album')]) {
+  inp.addEventListener('change', () => {
+    const f = inp.files && inp.files[0];
+    const loai = inp.dataset.loai;
+    inp.value = '';
+    if (f && loai) guiMat(loai, f);
+  });
+}
+$('#nut-chup-lai').addEventListener('click', () => { if (xem.loai) moMay(xem.loai, false); });
+$('#nut-bo-anh').addEventListener('click', async () => {
+  const d = st.don;
+  const L = xem.loai;
+  if (!d || !d.id || !L || !confirm(`Bỏ ảnh ${TEN_LOAI_DON[L]} khỏi đơn?`)) return;
+  try {
+    st.don = await goi(`/api/don/${enc(d.id)}/anh/${L}`, { method: 'DELETE' });
+    xem.loai = '';
+    veDon();
+  } catch (e) {
+    baoLoi(e);
+  }
+});
+$('#nut-gui-lai').addEventListener('click', () => { if (xem.loi) guiMat(xem.loi.loai, xem.loi.file); });
+$('#nut-bo-qua').addEventListener('click', () => { xem.loi = null; boTam(); veDon(); });
+$('#don-doi').addEventListener('click', () => { xem.loai = xem.loai === 'truoc' ? 'sau' : 'truoc'; veDon(); });
+$('#don-shot').addEventListener('error', function () { this.removeAttribute('src'); });
+
+// Khung ký: vẽ bằng ngón tay / bút (pointer events), nét đen trên nền trong suốt; canvas theo devicePixelRatio cho nét mịn.
+let co_net = false;
+function khoiTaoKy() {
+  const c = $('#o-ky');
+  const tl = window.devicePixelRatio || 1;
+  const r = c.getBoundingClientRect();
+  if (!r.width) return;
+  const w = Math.round(r.width * tl), h = Math.round(r.height * tl);
+  if (c.width === w && c.height === h) return;
+  c.width = w; c.height = h;
+  co_net = false;
+}
+function xoaKy() {
+  const c = $('#o-ky');
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  co_net = false;
+}
+(() => {
+  const c = $('#o-ky');
+  let ve = false, x0 = 0, y0 = 0;
+  const diem = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.addEventListener('pointerdown', (e) => {
+    khoiTaoKy();
+    ve = true; [x0, y0] = diem(e);
+    c.setPointerCapture(e.pointerId);
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.beginPath(); g.arc(x0, y0, 1.4 * (window.devicePixelRatio || 1), 0, Math.PI * 2); g.fill();
+    co_net = true;
+  });
+  c.addEventListener('pointermove', (e) => {
+    if (!ve) return;
+    const [x, y] = diem(e);
+    const g = c.getContext('2d');
+    g.strokeStyle = '#000'; g.lineWidth = 2.8 * (window.devicePixelRatio || 1); g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
+    x0 = x; y0 = y;
+  });
+  const thoi = () => { ve = false; };
+  c.addEventListener('pointerup', thoi);
+  c.addEventListener('pointercancel', thoi);
+  window.addEventListener('resize', () => { if (st.man === 'man-don' && !co_net) khoiTaoKy(); });
+})();
+$('#nut-ky-lai').addEventListener('click', xoaKy);
+$('#nut-ky-gui').addEventListener('click', () => {
+  if (!co_net) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
+  $('#o-ky').toBlob((b) => { if (b) guiChuKy(new File([b], 'chu_ky.png', { type: 'image/png' })); }, 'image/png');
+});
+
 // ---------------------------------------------------------------- khởi động
 async function khoiDong() {
   const url = new URL(location.href);
   const pin = url.searchParams.get('pin');
-  if (pin) {
-    $('#o-pin').value = pin.replace(/\D/g, '').slice(0, 6);
+  st.vao_don = url.searchParams.get('don') === '1';
+  if (pin || url.searchParams.has('don')) {
+    if (pin) $('#o-pin').value = pin.replace(/\D/g, '').slice(0, 6);
     url.searchParams.delete('pin');
+    url.searchParams.delete('don');
     history.replaceState(null, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : ''));
   }
   $('#o-ten').value = nho(KHOA_TEN) || 'Điện thoại của ';
   try {
     const t = await goi('/api/toi', { giu_401: true });
-    st.ten_dia_ban = (t.dia_ban && t.dia_ban.ten) || st.ten_dia_ban;
-    await vaoChinh(t.thiet_bi);
+    st.ten_dia_ban = t.ten || st.ten_dia_ban;          // /api/toi: {thiet_bi, dia_ban: '<tỉnh>/<xã>', ten: '<Xã>, <Tỉnh>'}
+    if (st.vao_don) await vaoDon(t.thiet_bi); else await vaoChinh(t.thiet_bi);
   } catch (e) {
     veGhepNoi();
     if (e.status !== 401) hienLoi('#loi-ghep-noi', e.message);
