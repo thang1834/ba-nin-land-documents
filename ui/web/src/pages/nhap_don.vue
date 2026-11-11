@@ -20,7 +20,7 @@ import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
-import { docZoom, ghiZoom, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
+import { docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
 import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
@@ -76,8 +76,26 @@ function datZoom(z: number) {
   try { w?.ndZoom?.(zoom.value) } catch { /* khung đang nạp lại: tự đọc mức đã nhớ */ }
 }
 type CuaSoNd = Window & { __ndZoomNhan?: (z: number) => void }
-onMounted(() => { (window as CuaSoNd).__ndZoomNhan = z => { zoom.value = kepZoom(z) } })
-onBeforeUnmount(() => { delete (window as CuaSoNd).__ndZoomNhan })
+// ← → PageUp PageDown ở trang chính lật trang bản xem trước (ndTrang của script trong khung) — huongLat bỏ qua khi đang gõ / chọn hay
+// có hộp thoại, bảng nổi đang mở; nghe ở pha nổi bọt để ô nào tự xử lý phím (preventDefault) thì thôi.
+function chuyenPhim(e: KeyboardEvent) {
+  const d = huongLat(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+  if (!d) return
+  const w = khung.value?.cuaSo() as (Window & { ndTrang?: (d: number) => void }) | null | undefined
+  try {
+    if (!w?.ndTrang) return
+    e.preventDefault()
+    w.ndTrang(d)
+  } catch { /* khung đang nạp lại */ }
+}
+onMounted(() => {
+  (window as CuaSoNd).__ndZoomNhan = z => { zoom.value = kepZoom(z) }
+  window.addEventListener('keydown', chuyenPhim)
+})
+onBeforeUnmount(() => {
+  delete (window as CuaSoNd).__ndZoomNhan
+  window.removeEventListener('keydown', chuyenPhim)
+})
 
 // ---- In đơn, Xuất file
 const inDon = useHanhDong(async () => {

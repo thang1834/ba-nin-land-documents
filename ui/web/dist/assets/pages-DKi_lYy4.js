@@ -1,1 +1,0 @@
-import{Mt as e,Yt as t,wt as n}from"./Button-B0g0fzAM.js";import{t as r}from"./ChayBuoc-DMkuhzJT.js";var i=e({__name:`index`,setup(e){return(e,i)=>(t(),n(r,{luong:`excel`}))}});export{i as default};
