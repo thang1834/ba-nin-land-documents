@@ -195,7 +195,7 @@ def don_vi_trung_phien(don_vi):
     ds = list(dict.fromkeys([*list_thon(), *list_tdp()]))
     phien = config.phien_ocr_cua(don_vi)
     ten = [*ds, config.don_vi_ocr('', tdp_ds=ds)]
-    return [x for x in dict.fromkeys(config.ten_don_vi(t) for t in ten)
+    return [x for x in dict.fromkeys([config.ten_don_vi(t) for t in ten])
             if not config.loi_don_vi(x) and config.chuan_tdp(x) != config.chuan_tdp(don_vi) and config.phien_ocr_cua(x) == phien]
 
 

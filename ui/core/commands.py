@@ -175,7 +175,7 @@ def build_argv(stage, p):
                 return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
             except ValueError:
                 raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
-        cac = list(dict.fromkeys(paths.config.nfc(b) for b in p.get('batch_ids') or []))   # Bước 5 chọn thôn ("(cả xã)"): một phiên
+        cac = list(dict.fromkeys([paths.config.nfc(b) for b in p.get('batch_ids') or []]))   # Bước 5 chọn thôn ("(cả xã)"): một phiên
         dot = p.get('run_id') or p.get('dot') or p.get('batch_id') or (cac[0] if len(cac) == 1 else None)
         boc =['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
         script, args = 'chay_tren_kho.py', boc

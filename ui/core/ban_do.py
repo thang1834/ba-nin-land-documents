@@ -238,7 +238,7 @@ def gop_gd1_theo_tdp(cac, tdp_chon=''):
                 continue
             out[khoa] = rec
     for khoa, ds in trung.items():
-        out[khoa]['Trùng TDP'] = ', '.join(dict.fromkeys(d or '(chưa gắn TDP)' for d in ds if d != out[khoa]['TDP']))
+        out[khoa]['Trùng TDP'] = ', '.join(dict.fromkeys([d or '(chưa gắn TDP)' for d in ds if d != out[khoa]['TDP']]))
     return out
 
 
