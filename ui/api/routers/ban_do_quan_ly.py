@@ -278,7 +278,7 @@ def doc(than: Doc, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
             if not than.ten:
                 raise dinh_danh.sai('ten', 'Chưa chọn file nào.')
             co = [f['ten'] for f in ds]
-            ten = list(dict.fromkeys(dinh_danh.trong_danh_sach(n, co, 'ten', khoa=str) for n in than.ten))
+            ten = list(dict.fromkeys([dinh_danh.trong_danh_sach(n, co, 'ten', khoa=str) for n in than.ten]))
             if len(ten) != 1 or len(next(f for f in ds if f['ten'] == ten[0])['to']) > 1:
                 so_to = ''                       # nhiều file / file tổng nhiều tờ: không nhận số tờ (--to tắt tách khung tờ)
             args = ['--dgn', *[_dgn_doi_so(nc, tm, n) for n in ten], '--ghi-de', '--doc-lai'] + (['--to', so_to] if so_to else [])

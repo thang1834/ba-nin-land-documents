@@ -11,7 +11,10 @@ import pytest
 
 from api import cau_tiep_nhan as CTN
 from core import kho_ui, paths, tracker_io
-from core import quan_tri_kho as QT
+try:
+    from core import quan_tri_kho as QT     # phần quản trị không có trong gói phát hành: test dùng QT gắn ngoai_goi
+except ImportError:
+    QT = None
 from kho import khoa
 from ocr import review
 from test_api_doi_ten_gcn import MA, _doc_xong
@@ -23,7 +26,7 @@ from test_so_theo_doi_kho import SO, nguon
 
 RS = '/api/ra-soat'
 T = tracker_io.T
-DOC_LICH = QT.doc_lich                      # bản thật (fixture qt thay QT.doc_lich bằng hàm giả)
+DOC_LICH = QT.doc_lich if QT else None    # bản thật (fixture qt thay QT.doc_lich bằng hàm giả)
 DONG_CSV = (r'"MAYTHU","\GTDD kho nhan so huu","10/28/2026 8:30:00 AM","Ready","Interactive only","10/28/2026 8:23:03 AM","0","MAYTHU\nguoi",'
             r'""C:\Py\pythonw.exe" -X utf8 "C:\GTDD\scripts\kho_nhan_so_huu.py" --lich","N/A","N/A","Enabled","Disabled",'
             r'"Stop On Battery Mode, No Start On Batteries","nguoi","Disabled","72:00:00","Scheduling data is not available in this format.",'

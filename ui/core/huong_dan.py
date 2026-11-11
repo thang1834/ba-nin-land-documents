@@ -551,7 +551,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Kho dùng từ 80 % báo vàng, từ 95 % chặn đẩy thêm: báo quản trị; kho dùng từ 95 % thì bộ chạy **không đẩy** kết quả lên kho (thanh bên báo đỏ *Kho gần đầy*, kết quả giữ ở máy): quản trị dọn xong thì bấm **⬆ Đẩy tiếp lên kho**. Cũng từ 95 %: nút tải file lên kho (Excel, hồ sơ quét, .dgn, mẫu báo cáo ngày) báo đỏ và không tải file nào — dọn xong thì tải lại.'''),
 ]
 
-NHOM_HOI_DAP = list(dict.fromkeys(n for n, _, _ in HOI_DAP))
+NHOM_HOI_DAP = list(dict.fromkeys([n for n, _, _ in HOI_DAP]))
 # Câu chỉ dành cho quản trị: bản đóng gói phát người dùng (config.BAN_PHAT_HANH) không có trang Quản trị kho nên ẩn các câu này
 CAU_QUAN_TRI = {'Máy quản trị là máy nào, tạo địa bàn mới thế nào?', 'Trang Quản trị kho là gì, ai thấy?',
                 'Thêm hay bớt một người làm thế nào?', 'Việc nền của máy quản trị là gì, kiểm tra nó có chạy không ở đâu?'}

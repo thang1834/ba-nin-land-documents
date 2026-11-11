@@ -127,6 +127,21 @@ def test_vo_script_chay_va_import(tmp_path):
     assert "_m.main()\n" in dg.vo_script('xuat_ban_do', 'main()')
 
 
+@pytest.mark.ma_nguon
+def test_khong_dict_fromkeys_bieu_thuc_sinh():
+    """Nuitka 4.3.1 (bản dựng gói) làm sập cả tiến trình (access violation) khi dict.fromkeys(<biểu thức sinh>) mà biểu thức sinh ném lỗi —
+    11/11/2026: POST /api/ban-do/doc với tên file sai làm chết máy chủ của gói thay vì trả 422. Mã phát hành viết dict.fromkeys([...])
+    (docs/bao-tri.md mục 8)."""
+    import ast
+    sai = []
+    for p in sorted(list((ROOT / 'scripts').rglob('*.py')) + list((ROOT / 'ui').rglob('*.py'))):
+        for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'fromkeys' and n.args
+                    and isinstance(n.args[0], ast.GeneratorExp)):
+                sai.append(f'{p.relative_to(ROOT).as_posix()}:{n.lineno}')
+    assert not sai, sai
+
+
 def test_kiem_vo(tmp_path):
     (tmp_path / 'scripts').mkdir()
     (tmp_path / 'scripts' / 'a.py').write_text(dg.vo_script('a', 'main()'), encoding='utf-8')
