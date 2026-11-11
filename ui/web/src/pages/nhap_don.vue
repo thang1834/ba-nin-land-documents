@@ -350,7 +350,8 @@ const luu = useHanhDong(async () => {
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
                   <UTooltip :content="{ side: 'top' }" :delay-duration="150" :ui="{ content: 'h-auto items-start' }">
                     <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
-                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
+                    <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
+                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
                   </UTooltip>
                 </span>
                 <UInput v-model="f.to" class="w-full" />
