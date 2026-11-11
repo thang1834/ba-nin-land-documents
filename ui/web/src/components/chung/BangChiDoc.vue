@@ -60,7 +60,9 @@ function taiCsv() {
           <tr v-for="(d, i) in hien" :key="i">
             <td v-for="c in cot" :key="c.khoa" :class="{ so: c.so }">{{ chu(d[c.khoa]) }}</td>
           </tr>
-          <tr v-if="!hien.length"><td :colspan="cot.length" class="trong">{{ trong }}</td></tr>
+          <tr v-if="!hien.length" class="trong">
+            <td :colspan="cot.length"><UEmpty icon="material-symbols-light:inbox-outline" :title="trong" variant="naked" size="sm" class="p-3" /></td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -75,6 +77,5 @@ th { position: sticky; top: 0; background: var(--gtdd-nen-phu); text-align: left
   border-bottom: 1px solid var(--gtdd-vien); cursor: pointer; white-space: nowrap; user-select: none; }
 td { padding: 5px 10px; border-bottom: 1px solid #f0f0f0; white-space: nowrap; }
 .so { text-align: right; font-variant-numeric: tabular-nums; }
-.trong { color: var(--gtdd-chu-phu); text-align: center; }
-tbody tr:hover { background: #fafafa; }
+tbody tr:not(.trong):hover { background: #fafafa; }
 </style>

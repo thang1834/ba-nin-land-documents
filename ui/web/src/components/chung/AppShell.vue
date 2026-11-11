@@ -4,21 +4,55 @@
 // khi sửa .py → F5 (api/nap-lai.ts), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
 // Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (thanh bên ẩn khối địa bàn khi chưa đăng nhập — 01 mục 3.2).
-import { onMounted, ref } from 'vue'
-import { useToast } from '@nuxt/ui/composables'
+// Hàng đầu vùng trang (thành phần Nuxt UI): UBreadcrumb "GTDD › nhóm › trang đang mở", UBadge địa bàn đang làm việc (thanh bên luôn thu
+// gọn nên tên địa bàn phải thấy được ở đây), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một
+// trang không có nút này). Đang khởi động: khung chờ USkeleton; khởi động lỗi: UError + nút Tải lại trang.
+import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { napKho } from '../../api/kho'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
+import { bieuTuong } from '../../bieu-tuong'
+import { khongDau } from './chu'
 import ContextChangedBanner from './ContextChangedBanner.vue'
-import HopThongBao from './HopThongBao.vue'
+import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
 
 ganToast(useToast())
 const sanSang = ref(false)
 const loi = ref('')
+const maLoi = ref(0)                                         // mã HTTP của lỗi khởi động (0: không tới được máy chủ)
 const moThanhBen = ref(false)                                // luôn thu gọn mỗi lần tải trang (01 mục 3.1, D.87)
+const moTim = ref(false)
+const route = useRoute()
+
+const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
+const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path))
+const duongDan = computed(() => [
+  { label: 'GTDD', icon: bieuTuong('home'), to: dsTrang.value.find(t => t.mac_dinh)?.duong_dan ?? '/' },
+  ...(trang.value ? [{ label: trang.value.nhom }, { label: trang.value.tieu_de, icon: bieuTuong(trang.value.bieu_tuong) }]
+    : [{ label: 'Không có trang này' }]),
+])
+const nhanDiaBan = computed(() => {
+  const nc = trangThai.nguCanh
+  return nc?.dia_ban ? [nc.ten_xa, nc.tdp].filter(Boolean).join(' · ') : ''
+})
+const nhomTim = computed(() => {
+  const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []
+  for (const t of dsTrang.value) {
+    const muc = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan }
+    const n = out.find(x => x.id === t.nhom)
+    if (n) n.items.push(muc)
+    else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
+  }
+  return out
+})
+const coTim = computed(() => dsTrang.value.length > 1)
+const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true, threshold: 0.3 } }    // gõ không dấu vẫn ra trang
+defineShortcuts({ meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } } })
 
 onMounted(async () => {
   try {
@@ -30,7 +64,8 @@ onMounted(async () => {
     datNguCanh(nc, false)
     sanSang.value = true
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không mở được giao diện — tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ giao diện — kiểm tra cửa sổ chay_giao_dien.bat còn mở rồi tải lại trang (F5).'
+    maLoi.value = e instanceof LoiApi ? e.status : 0
   }
 })
 
@@ -43,6 +78,16 @@ function taiLai() {
   <div class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
+      <header v-if="sanSang" class="gtdd-vo__dau">
+        <UBreadcrumb :items="duongDan" color="neutral" class="flex-1" :ui="{ linkLeadingIcon: 'size-[18px]', separatorIcon: 'size-4' }" />
+        <UTooltip v-if="nhanDiaBan" text="Địa bàn đang làm việc — đổi ở thanh bên">
+          <UBadge :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
+        </UTooltip>
+        <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
+                 aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
+          <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
+        </UButton>
+      </header>
       <UAlert v-if="trangThai.banMoi" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
               description="Đã có bản giao diện mới trên máy chủ — tải lại trang để dùng bản mới (thao tác đang dở trên trang này chưa lưu sẽ mất).">
         <template #actions>
@@ -54,15 +99,31 @@ function taiLai() {
       <UAlert v-if="trangThai.khoiDong?.can_khoi_dong_lai" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
               :description="CAU_CAN_KHOI_DONG_LAI" />
       <ContextChangedBanner />
-      <HopThongBao v-if="loi" muc="error" :cau="loi" />
+      <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
+              :error="{ statusCode: maLoi || undefined, statusMessage: 'Không mở được giao diện', message: loi }"
+              :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
+        <template #links>
+          <UButton label="Tải lại trang" :icon="bieuTuong('doc_lai')" color="primary" size="lg" @click="taiLai" />
+        </template>
+      </UError>
+      <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
       <RouterView v-if="sanSang" />
     </main>
+    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ vài chữ của tên trang rồi Enter"
+            :ui="{ content: 'sm:max-w-xl' }">
+      <template #content>
+        <UCommandPalette :groups="nhomTim" :fuse="TIM" placeholder="Tìm trang…" :icon="bieuTuong('search')" close class="h-96"
+                         @update:model-value="moTim = false" @update:open="moTim = $event" />
+      </template>
+    </UModal>
   </div>
 </template>
 
 <style scoped>
 /* Vùng trang là một cột: dải cảnh báo của vỏ và thân trang cùng bề rộng, cách nhau 1rem (không trộn mb-* lẻ) */
-.gtdd-vo__trang { display: flex; flex-direction: column; gap: 1rem; margin-left: var(--gtdd-dai-thu-gon); padding: 1.5rem 1.5rem 2rem;
+.gtdd-vo__trang { display: flex; flex-direction: column; gap: 1rem; margin-left: var(--gtdd-dai-thu-gon); padding: .75rem 1.5rem 2rem;
   min-height: 100vh; min-width: 0; }
+/* hàng đầu cao 28 px + khe 1rem − đệm trên bớt .75rem = thân trang thấp xuống 32 px so với trước (các calc(100vh − …) đã cộng 32) */
+.gtdd-vo__dau { display: flex; align-items: center; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 </style>

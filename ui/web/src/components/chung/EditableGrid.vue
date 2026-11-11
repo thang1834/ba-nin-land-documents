@@ -26,7 +26,7 @@ type Dong = Record<string, unknown>
 const props = withDefaults(defineProps<{
   cot: CotSua[]; dong: Dong[]; khoaDong: string; dem: DemSua; cao?: string; nhoCot?: string; trong?: string; dangTai?: boolean
   oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
-}>(), { cao: 'max(320px, calc(100vh - 260px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>() })
+}>(), { cao: 'max(320px, calc(100vh - 292px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>() })
 const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong] }>()
 
 function docNho(): Record<string, boolean> | null {
@@ -113,6 +113,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
         </template>
         <span v-else class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
       </template>
+      <template #empty><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></template>
     </UTable>
   </div>
 </template>

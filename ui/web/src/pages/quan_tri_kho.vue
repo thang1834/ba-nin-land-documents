@@ -12,6 +12,7 @@ import { useViec, type TrangThaiViec } from '../api/viec'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import JobPanel from '../components/chung/JobPanel.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import type { ThongBaoQT, TomTatQT } from '../components/quan_tri_kho/kieu'
 import TabCheDo from '../components/quan_tri_kho/TabCheDo.vue'
@@ -94,5 +95,7 @@ const cauKetQua = (t: TrangThaiViec) => `${t.nhan}: ${t.ket_qua === 'xong' ? 'xo
       <template #khoa><TabKhoa :tom="tom" @ket-qua="ketQua" /></template>
       <template #cd><TabCheDo /></template>
     </UTabs>
+    <KhungCho v-else-if="!loiTom" :dong="6" cau="Đang đọc số liệu kho…" />
   </div>
+  <KhungCho v-else :dong="6" cau="Đang đọc trạng thái kho…" />
 </template>

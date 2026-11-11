@@ -103,10 +103,10 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
     <div class="cuoi">
       <input v-model="nhap.gc" class="ghi-chu" placeholder="Ghi chú người kiểm" aria-label="Ghi chú người kiểm"
              @keydown.enter="enter($event, '_gc')" />
-      <UTooltip text="Lưu (Ctrl / ⌘ + Enter)">
+      <UTooltip text="Lưu" :kbds="['meta', 'enter']">
         <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" aria-label="Lưu" block @click="emit('luu', 'luu')" />
       </UTooltip>
-      <UTooltip text="Lưu và sang dòng kế (Ctrl / ⌘ + Shift + Enter)">
+      <UTooltip text="Lưu và sang dòng kế" :kbds="['meta', 'shift', 'enter']">
         <UButton :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline" :disabled="dang" aria-label="Lưu và sang dòng kế" block
                  @click="emit('luu', 'ke')" />
       </UTooltip>
