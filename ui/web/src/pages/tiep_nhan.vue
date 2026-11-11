@@ -14,6 +14,7 @@ import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
 import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 
@@ -394,7 +395,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
           <!-- danh sách -->
           <div class="tn-ds">
             <template v-if="tim.trim()">
-              <p v-if="ketQuaTim && !ketQuaTim.length" class="px-3 py-4 text-sm text-[var(--gtdd-chu-phu)]">Không có hồ sơ nào có mã chứa “{{ tim.trim() }}”.</p>
+              <UEmpty v-if="ketQuaTim && !ketQuaTim.length" :icon="bieuTuong('search_off')" variant="naked" size="sm"
+                      :title="`Không có hồ sơ nào có mã chứa “${tim.trim()}”`" description="Tìm trên mọi ngày — thử ít ký tự hơn." />
               <button v-for="r in ketQuaTim ?? []" :key="r.id" type="button" class="tn-hang" :title="r.goi_y" @click="chonNgay(r.ngay, r.id)">
                 <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
                 <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
@@ -402,11 +404,11 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                 <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
               </button>
             </template>
-            <div v-else-if="!ds.length" class="px-4 py-7 text-center text-sm text-[var(--gtdd-chu-phu)]">
-              <template v-if="tt.ngay !== tt.hom_nay">Chưa có hồ sơ nào trong ngày này.</template>
-              <template v-else-if="tt.phien.mo">Chưa có hồ sơ nào hôm nay. Bấm nút mã QR ở góc trên để điện thoại quét và ghép nối, rồi chọn thôn, chụp GCN, GT và bấm Hoàn tất.</template>
-              <template v-else>Chưa có hồ sơ nào hôm nay. Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.</template>
-            </div>
+            <UEmpty v-else-if="!ds.length" :icon="bieuTuong('inbox')" variant="naked" size="sm"
+                    :title="tt.ngay !== tt.hom_nay ? 'Chưa có hồ sơ nào trong ngày này' : 'Chưa có hồ sơ nào hôm nay'"
+                    :description="tt.ngay !== tt.hom_nay ? undefined
+                      : tt.phien.mo ? 'Bấm nút mã QR ở góc trên để điện thoại quét và ghép nối, rồi chọn thôn, chụp GCN, GT và bấm Hoàn tất.'
+                        : 'Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.'" />
             <button v-for="r in tim.trim() ? [] : ds" :key="r.id" type="button" class="tn-hang" :class="{ chon: r.id === chon }" :title="r.goi_y"
                     @click="chonHoSo(r.id)">
               <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
@@ -435,10 +437,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 
         <!-- ===== chi tiết -->
         <div class="tn-the">
-          <div v-if="!ct || tim.trim()" class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-neutral-400">
-            <UIcon :name="bieuTuong('description')" class="size-11" />
-            <p class="font-semibold">Chọn một hồ sơ để xem</p>
-          </div>
+          <UEmpty v-if="!ct || tim.trim()" :icon="bieuTuong('description')" variant="naked" class="flex-1" title="Chọn một hồ sơ để xem"
+                  description="Bấm một hồ sơ ở danh sách bên cạnh để xem ảnh và kiểm mã." />
           <template v-else>
             <div class="tn-thanh-ma">
               <p class="text-sm text-[#5d5d5d]">{{ ct.cau }}</p>
@@ -469,7 +469,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                        :disabled="viTriChon < 0 || viTriChon >= ids.length - 1" @click="chonHoSo(ids[viTriChon + 1]!)" />
             </div>
             <div class="tn-anh">
-              <p v-if="!ct.trang[loai].length" class="px-1 py-6 text-center text-sm text-[var(--gtdd-chu-phu)]">Chưa có {{ loai }}{{ !(ct.trang.GCN.length || ct.trang.GT.length) ? ' — điện thoại chưa gửi trang nào.' : '.' }}</p>
+              <UEmpty v-if="!ct.trang[loai].length" :icon="bieuTuong('photo_camera')" variant="naked" size="sm" :title="`Chưa có ${loai}`"
+                      :description="!(ct.trang.GCN.length || ct.trang.GT.length) ? 'Điện thoại chưa gửi trang nào.' : undefined" />
               <img v-else :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`">
             </div>
             <div class="tn-day">
@@ -484,11 +485,12 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
         </div>
       </div>
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang đọc hồ sơ tiếp nhận…" />
   </div>
 </template>
 
 <style scoped>
-.tn-ba-cot { display: grid; align-items: stretch; height: calc(100vh - 120px); min-height: 440px; }
+.tn-ba-cot { display: grid; align-items: stretch; height: calc(100vh - 152px); min-height: 440px; }
 .tn-khe { cursor: col-resize; position: relative; }
 .tn-khe::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
 .tn-khe:hover::after { background: #0d0d0d; }

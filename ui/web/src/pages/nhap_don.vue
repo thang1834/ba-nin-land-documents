@@ -16,6 +16,7 @@ import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
@@ -487,6 +488,7 @@ const luu = useHanhDong(async () => {
         </template>
       </UModal>
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang mở mẫu đơn…" />
   </div>
 </template>
 

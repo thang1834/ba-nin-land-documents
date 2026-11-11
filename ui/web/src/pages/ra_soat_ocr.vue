@@ -12,6 +12,7 @@ import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
+import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import FormDong, { type NhapForm } from '../components/ra_soat_ocr/FormDong.vue'
@@ -127,6 +128,8 @@ function chonHoSo(ma: string) {                        // đổi hồ sơ → d�
 }
 const maHoSoLoc = computed(() => ['(tất cả)', ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort()])
 const tk = computed(() => thongKe(bang.value?.dong ?? []))
+// thanh trạng thái (UProgressGroup): hai đoạn Đã kiểm (xanh) + Loại bỏ (xám) trên tổng số dòng; phần còn lại của rãnh = chưa kiểm
+const thanhTk = computed(() => [{ value: tk.value.da, color: 'success' as const }, { value: tk.value.loai, color: '#9ca3af' }])
 
 // ---------------------------------------------------------------- bản nháp form
 const khoaNhap = computed(() => (dong.value && bang.value ? `${bang.value.phien}|${bang.value.bang}|${dong.value._id}` : ''))
@@ -326,12 +329,13 @@ const daLamNhan = computed(() => {
           <!-- thanh trạng thái + nút biểu tượng -->
           <div class="flex items-center gap-2">
             <div class="rs-tt min-w-0 flex-1">
-              <div class="rs-tt-thanh" :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`">
-                <i class="da" :style="{ width: `${tk.n ? (100 * tk.da) / tk.n : 0}%` }" /><i class="loai" :style="{ width: `${tk.n ? (100 * tk.loai) / tk.n : 0}%` }" />
-              </div>
+              <UProgressGroup :items="thanhTk" :max="tk.n || 1" size="md" class="w-[140px] flex-none"
+                              :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`" />
               <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b><span class="rs-tt-pt">{{ tk.pt }} %</span>
-              <span class="rs-tt-so"><em class="da">✔ {{ tk.da }}</em> đã kiểm · <em class="loai">✖ {{ tk.loai }}</em> loại bỏ ·
-                <em class="chua">○ {{ tk.chua }}</em> chưa kiểm</span>
+              <UBadge :label="`${tk.da} đã kiểm`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full" />
+              <UBadge :label="`${tk.loai} loại bỏ`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full" />
+              <UBadge :label="`${tk.chua} chưa kiểm`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
+                      variant="subtle" class="flex-none rounded-full" />
               <span v-if="soNen && view.length" class="rs-tt-so rs-tt-so-nen" :title="soNen">· {{ soNen }}</span>
             </div>
             <UPopover>
@@ -371,17 +375,28 @@ const daLamNhan = computed(() => {
             <UPopover>
               <UTooltip text="Hướng dẫn và phím tắt"><UButton :icon="bieuTuong('help')" color="neutral" variant="ghost" aria-label="Hướng dẫn" /></UTooltip>
               <template #content>
-                <div class="max-h-[70vh] w-[34rem] overflow-auto p-3 text-sm"><MarkdownNhe :cau="ds.huong_dan" /></div>
+                <div class="flex max-h-[70vh] w-[34rem] flex-col gap-3 overflow-auto p-3 text-sm">
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-[var(--gtdd-vien)] pb-3">
+                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="enter" /> Lưu</span>
+                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="shift" /><UKbd value="enter" /> Lưu và sang dòng kế</span>
+                    <span class="flex items-center gap-1"><UKbd value="Tab" /> Sang ô kế</span>
+                  </div>
+                  <MarkdownNhe :cau="ds.huong_dan" />
+                </div>
               </template>
             </UPopover>
           </div>
 
-          <HopThongBao v-if="!view.length" muc="info" cau="Không có dòng khớp bộ lọc." />
+          <UEmpty v-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
+                  description="Đổi điều kiện ở nút Bộ lọc phía trên để thấy lại các dòng." />
           <template v-else-if="dong">
             <!-- chip vấn đề -->
             <div v-if="dong._issues.length" class="vd-chips" :class="{ mo: moChip }">
-              <b title="Bấm để xem hết / thu gọn" @click="moChip = !moChip">{{ moChip ? '▾' : '▸' }} {{ dong._issues.length }} vấn đề</b>
-              <span v-for="(v, i) in dong._issues" :key="i">{{ v }}</span>
+              <UBadge as="button" type="button" :label="`${dong._issues.length} vấn đề`" color="warning" variant="solid" class="cursor-pointer"
+                      :trailing-icon="bieuTuong(moChip ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" title="Bấm để xem hết / thu gọn"
+                      @click="moChip = !moChip" />
+              <UBadge v-for="(v, i) in dong._issues" :key="i" :label="v" color="warning" variant="subtle"
+                      :ui="{ label: moChip ? 'whitespace-normal' : '' }" />
             </div>
             <SplitPane ref="chia" nho-trai="gtdd_rs_trai" nho-doi="gtdd_rs_doi">
               <template #trai>
@@ -398,31 +413,22 @@ const daLamNhan = computed(() => {
           </template>
         </template>
       </template>
-      <p v-else-if="dangTai" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đọc bảng rà soát…</p>
+      <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
     </template>
+    <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />
   </div>
 </template>
 
 <style scoped>
 .rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 12px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
-.rs-tt-thanh { flex: none; display: flex; width: 140px; height: 8px; border-radius: 4px; background: #dbe3ef; overflow: hidden; }
-.rs-tt-thanh i { display: block; height: 100%; }
-.rs-tt-thanh i.da { background: #16a34a; }
-.rs-tt-thanh i.loai { background: #9ca3af; }
 .rs-tt-xong { color: #15803d; }
 .rs-tt-pt { color: #1d4ed8; font-weight: 600; }
 .rs-tt-so { color: #4b5563; font-size: 13px; }
-.rs-tt-so em { font-style: normal; font-weight: 600; }
-.rs-tt-so em.da { color: #15803d; }
-.rs-tt-so em.loai { color: #6b7280; }
-.rs-tt-so em.chua { color: #b45309; }
 .rs-tt-so-nen { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
 .vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
-.vd-chips span, .vd-chips b { flex: none; white-space: nowrap; border-radius: 6px; padding: 1px 8px; font-size: 12.5px; line-height: 1.4; }
-.vd-chips.mo span { white-space: normal; }
-.vd-chips span { background: #fff8e1; border: 1px solid #f0d77a; color: #6d4c00; }
-.vd-chips b { background: #f0d77a; border: 1px solid #e0c35a; color: #4a3400; font-weight: 600; cursor: pointer; }
+.vd-chips > * { flex: none; }
+.vd-chips.mo > * { flex: 0 1 auto; text-align: left; }
 </style>

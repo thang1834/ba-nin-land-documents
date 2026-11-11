@@ -9,10 +9,10 @@ import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec, type TrangThaiViec } from '../../api/viec'
-import { bieuTuong } from '../../bieu-tuong'
 import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import JobPanel from '../chung/JobPanel.vue'
+import KhungCho from '../chung/KhungCho.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
 import ThanhBuoc from '../chung/ThanhBuoc.vue'
@@ -290,8 +290,6 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
       <!-- 6. log -->
       <KhoiLog :luong="luong" />
     </template>
-    <div v-else class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
-      <UIcon :name="bieuTuong('dang_cho')" class="size-4 animate-spin" />Đang đọc dữ liệu…
-    </div>
+    <KhungCho v-else kieu="form" :dong="4" cau="Đang đọc dữ liệu…" />
   </div>
 </template>
