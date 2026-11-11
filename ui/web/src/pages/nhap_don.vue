@@ -30,7 +30,7 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import { CAU_CHUA_DOC, CHI_NAM, KHAC, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import { CAU_CHUA_DOC, CHI_NAM, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -78,18 +78,31 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { clearInterval(hen); window.removeEventListener('focus', khiTieuDiem) })
 
-// Mục đích sử dụng của mẫu một thửa (PR #138): nhiều mã theo thứ tự chọn ("ODT+CLN"), mục Khác mở ô gõ mã ngoài danh sách
+// Mục đích sử dụng của mẫu một thửa (PR #138): nhiều mã theo thứ tự chọn ("ODT+CLN"). Ô chọn là ô "thêm mã": chọn một mã (hoặc gõ
+// mã / chữ ngoài danh sách rồi Enter) → thành một thẻ nằm trong khung ô (.nd-nhieu), chỗ gõ về trống ngay để chọn mã kế.
 const themLoai = ref('')
 watch(themLoai, v => {
-  if (v && !f.loai[f.mau].includes(v)) f.loai[f.mau] = [...f.loai[f.mau], v]
+  const ma = v.trim()
+  if (ma && !f.loai[f.mau].includes(ma)) f.loai[f.mau] = [...f.loai[f.mau], ma]
   if (v) setTimeout(() => { themLoai.value = '' })
 })
 function boLoai(m: string) { f.loai[f.mau] = f.loai[f.mau].filter(x => x !== m) }
+/** Backspace khi chỗ gõ của ô Mục đích đang trống: bỏ thẻ mã cuối (như ô chọn nhiều thường gặp). */
+function phimLoai(e: KeyboardEvent) {
+  const o = e.target as HTMLInputElement
+  if (e.key === 'Backspace' && o.tagName === 'INPUT' && o.value === '' && f.loai[f.mau].length) f.loai[f.mau] = f.loai[f.mau].slice(0, -1)
+}
+/** Bấm vào khoảng trống của khung (cạnh các thẻ) → vào chỗ gõ. */
+function vaoOLoai(e: MouseEvent) {
+  const khung = e.currentTarget as HTMLElement
+  if (e.target === khung) khung.querySelector('input')?.focus()
+}
 const tenLoai = computed(() => Object.fromEntries(md.value?.loai_dat[f.mau] ?? []))
 const dsThon = computed(() => md.value?.dia_chi_thon ?? [])
-const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: `${m} — ${t}` })))
+// mã loại đất: ô và thẻ chỉ ghi mã, tên loại đất là chữ phụ trong danh sách (người dùng 11/11/2026: "ko để dấu -")
+const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: t })))
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
-const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} — ${t}`).join(', '))
+const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
 const MAU_CHON = computed(() => (md.value?.mau ?? []).map(m => ({ label: m.nhan, value: m.ma })))
 
 // ---- lưới nhiều thửa: cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
@@ -405,8 +418,7 @@ const luu = useHanhDong(async () => {
             <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" class="w-full" /></label>
             <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" /></label>
           </div>
-          <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ" /></label>
-          <label v-if="f.dia_chi === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ (gõ tay)<UInput v-model="f.dia_chi_go" class="w-full" /></label>
+          <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" aria-label="Địa chỉ" /></label>
           <div class="grid grid-cols-2 gap-3">
             <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
             <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
@@ -452,15 +464,13 @@ const luu = useHanhDong(async () => {
                       <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" aria-label="Địa chỉ thửa đất" />
                     </template>
                     <UInput v-else-if="c.khoa === 'dien_tich'" v-model="r.dien_tich" variant="none" class="nd-o" aria-label="Diện tích (m²)" />
-                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" />
-                    <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026); ô gõ tay nằm dưới, cách bằng vạch mảnh -->
+                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" aria-label="Mục đích" />
+                    <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
-                      <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" variant="none" class="nd-o nd-o-go" aria-label="Thời hạn đề nghị (gõ tay)" />
+                      <OChon v-model="r.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
-                      <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" variant="none" class="nd-o nd-o-go" aria-label="Nguồn gốc sử dụng (gõ tay)" />
+                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
@@ -497,19 +507,17 @@ const luu = useHanhDong(async () => {
               </label>
               <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" class="w-full" /></label>
             </div>
-            <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ thửa đất" /></label>
-            <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" class="w-full" /></label>
+            <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" aria-label="Địa chỉ thửa đất" /></label>
             <div class="grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1 text-sm">
-                <label class="flex flex-col gap-1">Mục đích sử dụng (loại đất)
-                  <OChon v-model="themLoai" :items="dsLoai" :khac="KHAC" aria-label="Mục đích sử dụng (loại đất)" />
-                </label>
-                <div v-if="f.loai[f.mau].length" class="flex flex-wrap gap-1">
-                  <span v-for="m in f.loai[f.mau]" :key="m" class="nd-the">{{ tenLoai[m] ? `${m} — ${tenLoai[m]}` : m }}
-                    <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click="boLoai(m)">×</button></span>
+                <!-- Thẻ mã đã chọn nằm TRONG khung ô, chỗ gõ ngay sau thẻ cuối (người dùng 11/11/2026, thấy thẻ rơi xuống dưới ô: "sao cứ
+                     cho ra ngoài vậy"); Backspace khi chỗ gõ trống bỏ thẻ cuối. Nhãn không bọc khung: bấm × của thẻ không nhảy vào ô. -->
+                <span class="font-medium">Mục đích sử dụng (loại đất)</span>
+                <div class="nd-nhieu" @keydown="phimLoai" @click="vaoOLoai">
+                  <span v-for="m in f.loai[f.mau]" :key="m" class="nd-the" :title="tenLoai[m] || undefined">{{ m }}
+                    <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click.stop="boLoai(m)">×</button></span>
+                  <OChon v-model="themLoai" :items="dsLoai" aria-label="Mục đích sử dụng (loại đất)" />
                 </div>
-                <label v-if="f.loai[f.mau].includes(KHAC)" class="flex flex-col gap-1">Mã loại đất khác (gõ tay)
-                  <UInput v-model="f.loaiGo[f.mau]" class="w-full" /></label>
               </div>
               <!-- Nút gạt Năm | Ngày ở cuối dòng nhãn (11/11/2026, người dùng: "gộp vào 1 line" — trước là hàng radio riêng dưới ô).
                    Nút gạt đứng SAU ô trong DOM (Tab: ô → nút gạt → ô kế), CSS đặt nó lên góc phải dòng nhãn. -->
@@ -526,12 +534,10 @@ const luu = useHanhDong(async () => {
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
-                <label class="flex flex-col gap-1 text-sm">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" /></label>
-                <label v-if="f.thoi_han === KHAC" class="flex flex-col gap-1 text-sm">Thời hạn đề nghị (gõ tay)<UInput v-model="f.thoi_han_go" class="w-full" /></label>
+                <label class="flex flex-col gap-1 text-sm">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" /></label>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
-                <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" /></label>
-                <label v-if="f.nguon_goc === KHAC" class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng (gõ tay)<UInput v-model="f.nguon_goc_go" class="w-full" /></label>
+                <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" /></label>
               </div>
             </div>
           </template>
@@ -740,7 +746,6 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua tr:hover .nd-xoa button, .gtdd-bang-thua .nd-xoa button:focus-visible { opacity: 1; }
 .gtdd-bang-thua :deep(.nd-o) { width: 100%; }
 .gtdd-bang-thua :deep(.nd-o input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
-.gtdd-bang-thua :deep(.nd-o-go) { border-top: 1px dashed #d4d4d4; }
 /* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ (như ô danh sách của Excel) để cột hẹp không mất chỗ */
 .gtdd-bang-thua :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 5px; font-size: 13px; }
 .gtdd-bang-thua :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
@@ -782,6 +787,14 @@ const luu = useHanhDong(async () => {
 .nd-than .nd-gat label:has(input:checked) { background: #fff; color: var(--gtdd-chu); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 .nd-than .nd-gat label:has(input:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -2px; }
 .nd-gat input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
+.nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 3px 26px 3px 6px;
+  border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
+.nd-nhieu:focus-within { border-color: #0d0d0d; box-shadow: 0 0 0 1px #0d0d0d; }
+.nd-nhieu :deep(.o-chon) { position: static; flex: 1 1 56px; width: auto; min-width: 56px; }
+.nd-nhieu :deep(.o-chon .o-chon__o) { height: 24px; padding: 0 4px; border: 0; border-radius: 0; }
+.nd-nhieu :deep(.o-chon .o-chon__o:focus) { box-shadow: none; }
+.nd-nhieu .nd-the { font-weight: 500; }
 .nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--gtdd-nen-phu); font-size: 12px; }
 .nd-the button { color: var(--gtdd-chu-phu); }
 .nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
