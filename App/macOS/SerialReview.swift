@@ -49,7 +49,8 @@ enum SerialReviewFailure: Error, Equatable {
 extension AppModel {
     /// Đích đối chiếu của hồ sơ đang chọn. Nil khi không có bìa, hoặc tên đã chốt.
     var serialReviewTarget: SerialReviewTarget? {
-        guard let batch = currentBatch, let record = currentCase, let cover = record.gcnPages.first,
+        // Hồ sơ đơn không có bìa hay số seri để đối chiếu.
+        guard let batch = currentBatch, let record = currentCase, record.form == nil, let cover = record.gcnPages.first,
               record.serialStatus == .suggested || record.serialStatus == .missing else { return nil }
         return SerialReviewTarget(batchID: batch.id, caseID: record.id, cover: cover, gcnVersion: record.gcnVersion, suggestion: record.suggestion)
     }

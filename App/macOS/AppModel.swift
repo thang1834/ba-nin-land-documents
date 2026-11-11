@@ -130,6 +130,9 @@ enum WorkMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var title: String { self == .scan ? "Quét hồ sơ" : "Đăng ký đất đai" }
+    var symbol: String { self == .scan ? "doc.viewfinder" : "doc.text" }
+    /// Phím tắt của lệnh sang khu này (menu Tệp), ghi trong tooltip của công tắc khu.
+    var shortcutHint: String { self == .scan ? "⇧⌘H" : "⇧⌘D" }
     /// Loại lô của khu này trong kho.
     var batchKind: BatchKind? { self == .scan ? nil : .landForm }
 }
@@ -140,7 +143,20 @@ final class AppModel: ObservableObject {
 
     /// Khu đang làm. `batches` vẫn chứa mọi lô của kho (thao tác nền theo mã lô chạy đúng dù đang ở khu nào); nơi nào
     /// liệt kê lô cho người dùng thì lọc theo khu qua `modeBatches`.
-    @Published var mode: WorkMode = WorkMode(rawValue: UserDefaults.standard.string(forKey: "workMode") ?? "") ?? .scan
+    /// Đổi bằng `setMode`, hoặc tự đi theo lô vừa được chọn (`selection`). App nhớ khu qua `UserDefaults "workMode"`; việc ghi
+    /// nằm ở cửa sổ chính (`ContentView`), để kiểm thử chỉ dùng model không để lại khu Đăng ký cho tiến trình test sau.
+    @Published var mode: WorkMode = WorkMode(rawValue: UserDefaults.standard.string(forKey: "workMode") ?? "") ?? .scan {
+        didSet {
+            guard mode != oldValue else { return }
+            // Bước quét đang dở thuộc về một hồ sơ của khu cũ. Để nguyên thì khung quét của khu mới chốt nhầm đích đó;
+            // cất lại, về khu cũ thì trả nếu hồ sơ ấy vẫn còn và giấy đang chờ chưa về. Đích đã chốt lúc mở camera
+            // (`armed`) không đụng tới: bản quét đang về vẫn vào đúng lô của nó.
+            parkedSteps[oldValue] = step
+            step = parkedSteps.removeValue(forKey: mode).flatMap { stillWaits($0) ? $0 : nil } ?? .idle
+            syncPhoneLinkTitle()
+        }
+    }
+    private var parkedSteps: [WorkMode: ScanStep] = [:]
     @Published var batches: [Batch] = []
     /// Các lô của khu đang làm.
     var modeBatches: [Batch] { batches.filter { $0.kind == mode.batchKind } }
@@ -151,6 +167,7 @@ final class AppModel: ObservableObject {
     @Published var selection: SidebarItem? {
         didSet {
             guard selection != oldValue else { return }
+            followSelectionMode()
             rowToReveal = nil
             multipleRows = []
             originalPreviewPage = nil
@@ -166,7 +183,17 @@ final class AppModel: ObservableObject {
             originalPreviewPage = nil
             if selectedCase != nil && !multipleRows.isEmpty { multipleRows = [] }
             viewedKind = currentCase?.preferredKind ?? .gcn
+            // Đơn chưa đủ mã thì việc kế tiếp là gõ: mở sẵn đoạn Thông tin. Đơn đã đủ thì mở tờ đơn để xem.
+            showFormInfo(currentCase?.form.map { !$0.isReady } ?? false)
         }
+    }
+    /// Cột chi tiết của hồ sơ đơn đang mở đoạn "Thông tin" (các ô của đơn) thay cho trang giấy. Cửa sổ rộng hiện cả hai
+    /// cạnh nhau nên không dùng tới. Với hồ sơ quét luôn là false.
+    @Published var showsFormInfo = false
+
+    /// Chỉ gán khi khác: hồ sơ quét đi qua các chỗ này liên tục, không được phát thay đổi thừa cho giao diện.
+    private func showFormInfo(_ on: Bool) {
+        if showsFormInfo != on { showsFormInfo = on }
     }
     /// Nằm ở đây vì trang chi tiết chưa tồn tại khi bản quét đầu tiên của lô về tới.
     @Published var viewedKind: DocumentKind = .gcn {
@@ -404,33 +431,55 @@ final class AppModel: ObservableObject {
             if let today = defaultBatch(for: now) {
                 selection = .batch(today.id)
             } else {
-                await createBatch(name: Naming.batchName(for: now))
+                await createToday()
             }
             resumePendingReadings()
         }
     }
 
-    private func createBatch(name: String) async {
+    /// Lô mới của một khu, rồi chọn nó. Người dùng đã sang khu khác trong lúc kho ghi thì lô vẫn có, nhưng không kéo họ về.
+    private func createBatch(name: String, kind: BatchKind?) async {
         do {
-            let batch = try await store.createBatch(name: name, kind: mode.batchKind)
+            let batch = try await store.createBatch(name: name, kind: kind)
             batches.insert(batch, at: 0)
+            guard kind == mode.batchKind else { return }
             searchText = ""
             selection = .batch(batch.id)
         } catch { show(error) }
     }
 
+    /// Lô hôm nay đang được tạo, theo khu.
+    private var creatingToday: [WorkMode: Task<Void, Never>] = [:]
+
+    /// Tạo lô hôm nay của khu đang làm rồi chọn nó. Hai nơi cùng cần một lúc (vừa đổi khu đã bấm Đơn mới, hay thả file đơn)
+    /// thì nơi sau chờ nơi trước, không tạo thêm một lô trùng tên.
+    private func createToday() async {
+        let wanted = mode
+        if let running = creatingToday[wanted] {
+            await running.value
+            return
+        }
+        let task = Task { await createBatch(name: Naming.batchName(for: Date()), kind: wanted.batchKind) }
+        creatingToday[wanted] = task
+        await task.value
+        creatingToday[wanted] = nil
+    }
+
     func newBatch() {
+        // Loại lô chốt lúc bấm: đổi khu trong lúc chờ không biến lô quét thành lô đơn.
+        let kind = mode.batchKind
         Task {
-            // So theo ngày: lô cũ `4.11.26` đã chiếm tên `04.11.26`, và `4.11.26-2` đã chiếm số 2.
+            // So theo ngày: lô cũ `4.11.26` đã chiếm tên `04.11.26`, và `4.11.26-2` đã chiếm số 2. Chỉ so trong cùng khu:
+            // lô quét và lô đơn cùng ngày được trùng tên.
             var name = Naming.batchName(for: Date())
             let day = Naming.batchDate(from: name)
-            let sameDay = batches.map(\.name).filter { Naming.batchDate(from: $0) == day }
+            let sameDay = batches.filter { $0.kind == kind }.map(\.name).filter { Naming.batchDate(from: $0) == day }
             if !sameDay.isEmpty {
                 var n = 2
                 while sameDay.contains(where: { $0.hasSuffix("-\(n)") }) { n += 1 }
                 name = "\(name)-\(n)"
             }
-            await createBatch(name: name)
+            await createBatch(name: name, kind: kind)
         }
     }
 
@@ -440,12 +489,53 @@ final class AppModel: ObservableObject {
         previewVersion += 1
     }
 
-    /// Đổi khu làm việc. KHUNG TỐI THIỂU: phần giao diện hoàn thiện (nhớ lựa chọn, chọn lô hôm nay của khu mới hoặc tạo
-    /// mới, khu đi theo lô đang chọn, lọc danh sách ngày theo khu).
+    /// Đổi khu làm việc: bỏ tìm kiếm và vùng chọn của khu cũ, mở lô hôm nay của khu mới (chưa có thì tạo). Không chặn khi
+    /// app đang bận: bản quét đang về, đợt chụp, xuất hay tải lên đều theo mã lô nên vẫn về đúng lô của chúng.
     func setMode(_ wanted: WorkMode) {
         guard wanted != mode else { return }
         mode = wanted
-        UserDefaults.standard.set(wanted.rawValue, forKey: "workMode")
+        searchText = ""
+        multipleRows = []
+        if let today = defaultBatch(for: Date()) {
+            selection = .batch(today.id)
+        } else {
+            selection = nil
+            Task { _ = await ensureBatch() }
+        }
+    }
+
+    /// Khu đi theo lô vừa được chọn: mở một kết quả tìm, bản quét về, đợt chụp kết thúc hay dùng lại GT đều đưa cửa sổ
+    /// sang đúng khu của lô đó. Lô đã mở để kiểm tra và dữ liệu đã nhập chỉ có ở khu quét.
+    private func followSelectionMode() {
+        let wanted: WorkMode
+        switch selection {
+        case .batch(let id):
+            guard let batch = batches.first(where: { $0.id == id }) else { return }
+            wanted = batch.isLandForm ? .landForm : .scan
+        case .report, .imported: wanted = .scan
+        case nil: return
+        }
+        if mode != wanted { mode = wanted }
+    }
+
+    /// Bước quét cất lại lúc rời khu còn đúng không: hồ sơ vẫn còn (và trang cần quét lại vẫn là trang đó). Giấy đã về
+    /// trong lúc đi vắng thì `clearStep` đã bỏ bước ấy rồi.
+    private func stillWaits(_ parked: ScanStep) -> Bool {
+        func record(_ batchID: UUID, _ caseID: UUID) -> CaseRecord? {
+            batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
+        }
+        switch parked {
+        case .idle: return false
+        case .gt(let batchID, let caseID), .gcn(let batchID, let caseID): return record(batchID, caseID) != nil
+        case .recapture(let batchID, let caseID, let kind, let page):
+            return record(batchID, caseID)?.pages(kind).contains(page) == true
+        }
+    }
+
+    /// Giấy đang chờ đã về: bước ấy xong, kể cả khi nó đang được cất vì người dùng sang khu kia.
+    private func clearStep(waitingFor target: ScanTarget) {
+        if stepTarget == target { step = .idle }
+        if !parkedSteps.isEmpty { parkedSteps = parkedSteps.filter { Self.target(of: $0.value) != target } }
     }
 
     func rename(batch: Batch, to name: String) {
@@ -459,7 +549,7 @@ final class AppModel: ObservableObject {
             do {
                 try await store.deleteBatch(batch.id)
                 batches.removeAll { $0.id == batch.id }
-                if case .batch(batch.id) = selection { selection = batches.first.map { .batch($0.id) } }
+                if case .batch(batch.id) = selection { selection = modeBatches.first.map { .batch($0.id) } }
                 switch step {
                 case .gt(batch.id, _), .gcn(batch.id, _), .recapture(batch.id, _, _, _): step = .idle
                 default: break
@@ -498,7 +588,8 @@ final class AppModel: ObservableObject {
         let previous = receiveChain
         let enhance = autoEnhance
         let originalSelection = selectedCase
-        say("Đang đọc \(files.count) file \(kind.rawValue)…", tone: .info)
+        let label = kind.title(form: isFormBatch(batchID))
+        say("Đang đọc \(files.count) file \(label)…", tone: .info)
         pendingReceives += 1
         receiveChain = Task {
             defer {
@@ -520,17 +611,23 @@ final class AppModel: ObservableObject {
                 let saved = batch.cases.first { $0.id == id }
                 let target: ScanTarget = kind == .gcn ? .gcn(batchID: batchID, caseID: id) : .gt(batchID: batchID, caseID: id)
                 // Đã có giấy đang chờ. Camera mở trước đó vẫn giữ đích riêng trong armed.
-                if stepTarget == target { step = .idle }
+                clearStep(waitingFor: target)
                 if laneTargets[batchID] == target { laneTargets[batchID] = nil }
                 if caseID == nil, selection == .batch(batchID), selectedCase == originalSelection, !isSearching {
                     selectedCase = id
                     viewedKind = kind
+                    showFormInfo(false)
                     if step == .idle, !awaitingScan {
-                        step = kind == .gcn ? .gt(batchID: batchID, caseID: id) : .gcn(batchID: batchID, caseID: id)
+                        if kind == .gcn {
+                            step = .gt(batchID: batchID, caseID: id)
+                        } else if !batch.isLandForm {
+                            // Hồ sơ đơn không chờ bìa nào sau GT: tờ đơn đã có bản app dựng.
+                            step = .gcn(batchID: batchID, caseID: id)
+                        }
                     }
                 }
                 if kind == .gcn, saved?.serialStatus == .pending { startReading(batchID: batchID, caseID: id) }
-                var message = "Đã thêm \(pages.count) trang \(kind.rawValue) vào hồ sơ \(saved?.displayName ?? ""), lô \(batch.name)."
+                var message = "Đã thêm \(pages.count) trang \(label) vào hồ sơ \(saved?.displayName ?? ""), lô \(batch.name)."
                 if let reason = blocked.first { message += " " + reason.message }
                 say(message, tone: blocked.isEmpty ? .done : .info)
             } catch {
@@ -554,7 +651,7 @@ final class AppModel: ObservableObject {
             selection = .batch(today.id)
             return today
         }
-        await createBatch(name: Naming.batchName(for: now))
+        await createToday()
         return currentBatch
     }
 
@@ -634,9 +731,11 @@ final class AppModel: ObservableObject {
             // Người dùng đã sang việc khác: lưu đúng chỗ nhưng không kéo màn hình hay bước đang làm về lô cũ.
             let looksElsewhere = selection != nil && selection != .batch(target.batchID)
             let stepElsewhere = stepTarget.map { $0.batchID != target.batchID } ?? false
-            if looksElsewhere || stepElsewhere {
-                if stepTarget == target { step = .idle }
-                if retrying == nil, let next = continuation(of: target, caseID: result.caseID) {
+            // Vừa sang khu kia, lô hôm nay của khu ấy còn đang tạo nên chưa chọn gì: cũng là đã sang việc khác.
+            let otherArea = result.batch.kind != mode.batchKind
+            if looksElsewhere || stepElsewhere || otherArea {
+                clearStep(waitingFor: target)
+                if retrying == nil, let next = continuation(of: target, caseID: result.caseID, form: result.batch.isLandForm) {
                     laneTargets[target.batchID] = next
                 }
                 say("Đã lưu vào lô \(result.batch.name).")
@@ -644,7 +743,10 @@ final class AppModel: ObservableObject {
                 selection = .batch(target.batchID)
                 selectedCase = result.caseID
                 viewedKind = target.kind
-                advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil)
+                // Trang vừa quét là thứ cần kiểm ngay, kể cả khi hồ sơ đơn đang mở đoạn Thông tin.
+                showFormInfo(false)
+                advanceStep(after: target, caseID: result.caseID, pageCount: pages.count, retrying: retrying != nil,
+                            form: result.batch.isLandForm)
             }
             // Lỡ quét mặt sau trước: thứ tự trang khác thứ tự vừa quét, nên nói ra.
             if result.frontsMovedUp > 0 {
@@ -662,23 +764,24 @@ final class AppModel: ObservableObject {
             if case SmartDocError.recaptureChanged? = error as? SmartDocError {
                 // Bước đang dựa trên trang đã cũ thì trả về, để chọn lại được ngay trên trang hiện tại.
                 // Thử lại một bản cũ không được hủy yêu cầu mới, nên chỉ so đúng đích này.
-                if stepTarget == target { step = .idle }
+                clearStep(waitingFor: target)
                 if let fresh = try? await store.batch(target.batchID) { replace(fresh) }
             }
             show(error)
         }
     }
 
-    /// Giấy còn lại của hồ sơ vừa tạo.
-    private func continuation(of target: ScanTarget, caseID: UUID) -> ScanTarget? {
+    /// Giấy còn lại của hồ sơ vừa tạo. Hồ sơ đơn (`form`) bắt đầu bằng GT thì không còn gì phải chờ: tờ đơn đã có bản app
+    /// dựng, tên là mã của đơn chứ không đọc từ bìa nào.
+    private func continuation(of target: ScanTarget, caseID: UUID, form: Bool) -> ScanTarget? {
         switch target {
         case .newCase(let batchID): return .gt(batchID: batchID, caseID: caseID)
-        case .newCaseFromGT(let batchID): return .gcn(batchID: batchID, caseID: caseID)
+        case .newCaseFromGT(let batchID): return form ? nil : .gcn(batchID: batchID, caseID: caseID)
         default: return nil
         }
     }
 
-    private func advanceStep(after target: ScanTarget, caseID: UUID, pageCount: Int, retrying: Bool) {
+    private func advanceStep(after target: ScanTarget, caseID: UUID, pageCount: Int, retrying: Bool, form: Bool) {
         // Thử lại một bản cũ không được làm lệch bước đang làm dở.
         if retrying, step != .idle {
             say("Đã lưu bản quét.")
@@ -687,15 +790,18 @@ final class AppModel: ObservableObject {
         switch target {
         case .newCase:
             step = .gt(batchID: target.batchID, caseID: caseID)
+        case .newCaseFromGT where form:
+            step = .idle
+            say("Đã lưu GT \(pageCount) trang.")
         case .newCaseFromGT:
             step = .gcn(batchID: target.batchID, caseID: caseID)
             say("Đã lưu GT \(pageCount) trang. Quét GCN của hồ sơ này để có tên.")
         case .gt:
             step = .idle
-            say("Đã lưu GT \(pageCount) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
+            say(form ? "Đã lưu GT \(pageCount) trang." : "Đã lưu GT \(pageCount) trang. Quét hồ sơ tiếp theo khi sẵn sàng.")
         case .gcn:
             step = .idle
-            say("Đã lưu GCN \(pageCount) trang. Đang đọc số seri trên bìa.")
+            say(form ? "Đã lưu Đơn \(pageCount) trang." : "Đã lưu GCN \(pageCount) trang. Đang đọc số seri trên bìa.")
         case .recapture:
             step = .idle
             say(pageCount > 1 ? "Đã thay trang bằng trang đầu của lượt quét." : "Đã thay trang.")
@@ -741,7 +847,7 @@ final class AppModel: ObservableObject {
     /// Lưu riêng bản quét lại đang bị giữ. Bản quét vẫn nằm trong danh sách tới khi người dùng tự bỏ.
     func saveHeldPDF(_ id: UUID) {
         guard let item = failedScan, item.id == id, case .recapture = item.target, !queuedFailedScans.contains(id),
-              let destination = chooseHeldPDF("Quét lại-\(item.target.kind.rawValue).pdf") else { return }
+              let destination = chooseHeldPDF("Quét lại-\(item.target.kind.title(form: isFormBatch(item.target.batchID))).pdf") else { return }
         // Thư mục nhận tự lưu file vào lô rồi xóa, nên bản sao không được nằm ở đó.
         let folders = [Self.supportRoot, inboxFolder, inbox?.folder].compactMap { $0 }, files = failedScans.flatMap(\.sources)
         queueHeld(item) { [self] in
@@ -785,9 +891,14 @@ final class AppModel: ObservableObject {
 
     /// Thư mục chứa các bản đã xuất (thư mục theo ngày và ZIP). Chưa xuất lần nào thì tạo sẵn để Finder có chỗ mở.
     func showExportFolderInFinder() {
-        try? FileManager.default.createDirectory(at: exportFolder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(exportFolder)
+        // Khu Đăng ký mở đúng nơi đơn được xuất ra, không phải thư mục của lô quét.
+        let folder = mode == .landForm ? formExportFolder : exportFolder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        openInFinder(folder)
     }
+
+    /// Mở một thư mục trong Finder. Thay được khi kiểm thử, để test không bật cửa sổ Finder.
+    var openInFinder: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     func showInboxInFinder() {
         try? FileManager.default.createDirectory(at: inboxFolder, withIntermediateDirectories: true)
@@ -868,6 +979,7 @@ final class AppModel: ObservableObject {
             selection = .batch(saved.batchID)
             selectedCase = saved.caseID
             viewedKind = saved.kind
+            showFormInfo(false)
             pageFocus = saved.pageID.map { .page(caseID: saved.caseID, kind: saved.kind, pageID: $0) }
                 ?? .last(caseID: saved.caseID, kind: saved.kind)
             return
@@ -911,8 +1023,9 @@ final class AppModel: ObservableObject {
         if case .batch(target.batchID) = selection {
             selectedCase = result.caseID
             viewedKind = target.kind
+            showFormInfo(false)
         }
-        if stepTarget == target { step = .idle }
+        clearStep(waitingFor: target)
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         return result
     }
@@ -946,7 +1059,27 @@ final class AppModel: ObservableObject {
                 focus: { [unowned self] batchID, caseID, lane in showPhoneSupplement(batchID: batchID, caseID: caseID, lane: lane) }))
             hub.autoSort = UserDefaults.standard.object(forKey: "deskAutoSort") as? Bool ?? true
             phoneLink = hub
+            syncPhoneLinkTitle()
         } catch { show(error) }
+    }
+
+    /// Trang chụp trên điện thoại gọi ô GCN là "Đơn" khi ảnh đang vào lô đơn. Gọi lúc mở cổng và mỗi lần đổi khu, vì cổng
+    /// đang mở gửi ảnh vào lô đang chọn của khu đang làm.
+    private func syncPhoneLinkTitle() {
+        guard let hub = phoneLink else { return }
+        let wanted = mode == .landForm ? PhoneLinkBoard.formTitle : DocumentKind.gcn.rawValue
+        guard hub.gcnTitle != wanted else { return }
+        hub.gcnTitle = wanted
+        // Trang đã mở trên điện thoại giữ nhãn nút lúc tải: máy đang nối phải tải lại mới thấy tên mới.
+        if !hub.board.lanes.isEmpty {
+            say("Đã đổi khu trong lúc iPhone đang nối qua mã QR. Trên iPhone, tải lại trang (hoặc quét lại mã) để nút chụp gọi đúng tên \(wanted).",
+                tone: .info)
+        }
+    }
+
+    /// Người ở Mac đang gõ một đơn khác: trang từ điện thoại vẫn lưu đúng chỗ, nhưng không kéo màn hình khỏi đơn đang gõ.
+    private func isTypingAnotherForm(than caseID: UUID) -> Bool {
+        currentCase?.isForm == true && selectedCase != caseID
     }
 
     func stopPhoneLink() {
@@ -958,8 +1091,9 @@ final class AppModel: ObservableObject {
     /// người ở Mac thấy trang về, nếu họ đang xem lô đó và không bận việc khác.
     private func showPhoneSupplement(batchID: UUID, caseID: UUID, lane: PhoneLane) {
         let record = batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
-        if case .batch(batchID) = selection, step == .idle, desk == nil { selectedCase = caseID }
-        say("\(lane.name) chụp bổ sung vào \(record?.serial?.description ?? "hồ sơ chưa có tên").", tone: .info)
+        if case .batch(batchID) = selection, step == .idle, desk == nil, !isTypingAnotherForm(than: caseID) { selectedCase = caseID }
+        let name = record?.form.map(\.title) ?? record?.serial?.description ?? "hồ sơ chưa có tên"
+        say("\(lane.name) chụp bổ sung vào \(name).", tone: .info)
     }
 
     /// Ảnh sắp chụp của iPhone này vào hồ sơ đang xem, để bổ sung mặt GCN hay GT còn thiếu; tắt là máy ấy sang hồ sơ mới.
@@ -992,12 +1126,13 @@ final class AppModel: ObservableObject {
         replace(result.batch)
         let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
         let flipped = result.frontsMovedUp > 0 ? " " + CardSide.frontMovedNote : ""
-        if case .batch(target.batchID) = selection, step == .idle, desk == nil {
+        let label = target.kind.title(form: result.batch.isLandForm)
+        if case .batch(target.batchID) = selection, step == .idle, desk == nil, !isTypingAnotherForm(than: result.caseID) {
             selectedCase = result.caseID
             viewedKind = target.kind
-            say("\(lane.name): trang \(count) của \(target.kind.rawValue).\(flipped)")
+            say("\(lane.name): trang \(count) của \(label).\(flipped)")
         } else {
-            say("\(lane.name): trang \(count) của \(target.kind.rawValue), lô \(result.batch.name).\(flipped)")
+            say("\(lane.name): trang \(count) của \(label), lô \(result.batch.name).\(flipped)")
         }
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
         return result
@@ -1013,7 +1148,9 @@ final class AppModel: ObservableObject {
         return updated
     }
 
-    private var stepTarget: ScanTarget? {
+    private var stepTarget: ScanTarget? { Self.target(of: step) }
+
+    private static func target(of step: ScanStep) -> ScanTarget? {
         switch step {
         case .gt(let batchID, let caseID): return .gt(batchID: batchID, caseID: caseID)
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
@@ -1183,7 +1320,8 @@ final class AppModel: ObservableObject {
         if !record.gcnPages.isEmpty, !record.gtPages.isEmpty {
             step = .idle
         } else if record.gcnPages.isEmpty, !record.gtPages.isEmpty {
-            step = .gcn(batchID: batchID, caseID: caseID)
+            // Hồ sơ đơn có GT rồi thì không chờ bìa nào: tờ đơn đã có bản app dựng.
+            step = record.isForm ? .idle : .gcn(batchID: batchID, caseID: caseID)
         } else if !record.gcnPages.isEmpty {
             step = .gt(batchID: batchID, caseID: caseID)
         }
@@ -1201,7 +1339,7 @@ final class AppModel: ObservableObject {
             do {
                 let result = try await store.movePages(batchID: batchID, caseID: record.id, pageIDs: pages.map(\.id), from: kind)
                 apply(result, batchID: batchID, caseID: record.id)
-                say("Đã chuyển \(pages.count) trang sang \(kind == .gcn ? "GT" : "GCN").")
+                say("Đã chuyển \(pages.count) trang sang \(kind == .gcn ? "GT" : record.title(of: .gcn)).")
             } catch { show(error) }
         }
     }
@@ -1212,7 +1350,7 @@ final class AppModel: ObservableObject {
             do {
                 let result = try await store.swapDocuments(batchID: batch.id, caseID: record.id)
                 apply(result, batchID: batch.id, caseID: record.id)
-                say("Đã đổi chỗ GCN và GT.")
+                say("Đã đổi chỗ \(record.title(of: .gcn)) và GT.")
             } catch { show(error) }
         }
     }
@@ -1228,7 +1366,9 @@ final class AppModel: ObservableObject {
 
     private func resumePendingReadings() {
         for batch in batches {
-            for record in batch.cases where record.serialStatus == .pending { startReading(batchID: batch.id, caseID: record.id) }
+            for record in batch.cases where record.serialStatus == .pending && !record.isForm {
+                startReading(batchID: batch.id, caseID: record.id)
+            }
         }
     }
 
@@ -1236,6 +1376,8 @@ final class AppModel: ObservableObject {
         let store = store
         Task {
             guard let batch = try? await store.batch(batchID), let record = batch.cases.first(where: { $0.id == caseID }) else { return }
+            // Hồ sơ đơn không có bìa và không có số seri: tên là mã của đơn.
+            guard !record.isForm else { return }
             // Chỉ trang đầu cấp tên.
             let files: [URL]
             let rotation = record.gcnPages.first?.rotation ?? 0
@@ -1287,7 +1429,7 @@ final class AppModel: ObservableObject {
 
     /// Đọc lại số seri từ bìa đang có, ví dụ sau lúc bộ đọc chữ lỗi. Tên đã chốt thì không đụng tới.
     func rereadSerial(_ record: CaseRecord) {
-        guard let batch = currentBatch else { return }
+        guard let batch = currentBatch, !record.isForm else { return }
         Task {
             do {
                 guard let updated = try await store.requestReading(batchID: batch.id, caseID: record.id) else { return }
@@ -1300,7 +1442,7 @@ final class AppModel: ObservableObject {
     // MARK: Sửa
 
     func setSerial(_ text: String, for record: CaseRecord) {
-        guard let batch = currentBatch else { return }
+        guard let batch = currentBatch, !record.isForm else { return }
         guard let serial = Serial(text) else {
             alert = AppAlert(title: "Số seri chưa đúng dạng", message: "Cần 1–2 chữ cái và 6–8 chữ số, ví dụ AB 123456.")
             return
@@ -1477,9 +1619,18 @@ final class AppModel: ObservableObject {
 
     private struct UnreadablePreviewPage: Error { let number: Int }
 
+    /// Dựng tờ đơn của một hồ sơ đơn chưa có trang quét (`LandFormDocuments`). Thay được khi kiểm thử.
+    var composeFormDocument: (_ batchID: UUID, _ record: CaseRecord, _ withCards: Bool) async -> PDFDocument? = { batchID, record, withCards in
+        await LandFormDocuments.document(batchID: batchID, record: record, withCards: withCards)
+    }
+
     func casePreview(for record: CaseRecord, kind: DocumentKind, enhanced: Bool, original: UUID?) async -> CasePreview {
         guard let batch = currentBatch else { return .unavailable }
         let pages = record.pages(kind)
+        // Ô Đơn chưa có trang quét: xem bản app dựng từ thông tin đã gõ, đúng như sẽ in và xuất.
+        if record.usesComposedForm(kind) {
+            return await composeFormDocument(batch.id, record, false).map { .ready($0) } ?? .unavailable
+        }
         guard !pages.isEmpty else { return .unavailable }
         var sources: [PDFComposer.Source] = []
         for page in pages {
@@ -1525,6 +1676,8 @@ final class AppModel: ObservableObject {
 
     /// `revision` là bản đã tải lên, không phải bản hiện tại.
     func noteUploaded(_ id: UUID, revision: Int) {
+        // Lô đơn chưa tải lên Drive ở bản này: không bao giờ đánh dấu đã tải.
+        guard !isFormBatch(id) else { return }
         Task {
             do { replace(try await store.markUploaded(id, revision: revision, layout: PaperFit.layoutVersion)) } catch { show(error) }
         }
@@ -1543,12 +1696,33 @@ final class AppModel: ObservableObject {
             alert = AppAlert(title: "Đang tải lên Drive", message: "Hãy chờ tải xong rồi xuất lại.")
             return
         }
+        // Lô đơn xuất từng lô vào thư mục riêng: xuất ngày gom file phẳng của lô quét, không kèm đơn.
+        if mode == .landForm {
+            if let batch = currentBatch { exportFormLot(batch.id) }
+            return
+        }
         if let day = selectedDay {
             exportDay(day)
             return
         }
         guard let batch = currentBatch else { return }
         exportBatch(batch)
+    }
+
+    /// Thư mục con của thư mục xuất dành cho lô đơn, để bản xuất của đơn không chạm bản xuất của lô quét.
+    static let formExportFolderName = LandFormExport.folderName
+    var formExportFolder: URL { exportFolder.appendingPathComponent(Self.formExportFolderName) }
+
+    /// Nơi xuất của một lô, theo loại lô chứ không theo khu đang làm.
+    func exportDestination(for batch: Batch) -> URL { batch.isLandForm ? formExportFolder : exportFolder }
+
+    /// Chữ đang gõ dở ở đoạn Thông tin phải vào kho trước khi kiểm và dựng file, nên lô đơn lấy bản mới nhất sau bước đó.
+    private func exportFormLot(_ id: UUID) {
+        Task {
+            // TODO(editor): await LandFormDrafts.flush()
+            guard !isExporting, let batch = batches.first(where: { $0.id == id }) else { return }
+            exportBatch(batch)
+        }
     }
 
     /// Lô đang làm có hồ sơ trong ngày đang chọn, khi ngày ấy gom từ hai nguồn trở lên: nút Xuất cho xuất riêng từng lô
@@ -1568,7 +1742,7 @@ final class AppModel: ObservableObject {
             alert = AppAlert(title: "Đang tải lên Drive", message: "Hãy chờ tải xong rồi xuất lại.")
             return
         }
-        exportBatch(batch)
+        if batch.isLandForm { exportFormLot(batch.id) } else { exportBatch(batch) }
     }
 
     private func exportBatch(_ batch: Batch) {
@@ -1698,6 +1872,8 @@ final class AppModel: ObservableObject {
         let row = DocumentRow.record(batch: batchID, caseID: caseID)
         selectDocumentRows([row])
         viewedKind = .gcn
+        // Đơn chưa xuất được vì thiếu thông tin: chỗ sửa là đoạn Thông tin, không phải trang giấy.
+        if currentCase?.isForm == true { showFormInfo(true) }
         rowToReveal = row
     }
 
@@ -1705,9 +1881,13 @@ final class AppModel: ObservableObject {
     func showUnreadableExport(_ batch: Batch, filename: String, number: Int, title: String? = nil) {
         let error = SmartDocError.unreadableExportPage(filename, number)
         var item = AppAlert(title: title ?? "Chưa xuất được lô \(batch.name)", message: error.localizedDescription)
-        for record in batch.cases {
-            guard let serial = record.serial else { continue }
-            for kind in DocumentKind.allCases where Naming.fileName(serial: serial, kind: kind) == filename {
+        // Lô đơn xuất theo cây `<thôn>/<mã>/`: chỉ so tên file, và để lõi tìm hồ sơ (không phân biệt hoa thường như ổ đĩa).
+        let name = batch.isLandForm ? (filename as NSString).lastPathComponent : filename
+        let formCase = batch.isLandForm ? LandFormExport.caseID(forFile: name, in: batch) : nil
+        func fold(_ text: String) -> String { text.precomposedStringWithCanonicalMapping.lowercased() }
+        let isFile: (String?) -> Bool = batch.isLandForm ? { $0.map(fold) == fold(name) } : { $0 == name }
+        for record in batch.cases where !batch.isLandForm || record.id == formCase {
+            for kind in DocumentKind.allCases where isFile(record.exportFileName(kind)) {
                 let pages = record.pages(kind)
                 guard number > 0, number <= pages.count else { continue }
                 item.exportCase = (batch.id, record.id)
@@ -1741,14 +1921,20 @@ final class AppModel: ObservableObject {
         rowToReveal = row
     }
 
-    private func export(_ batch: Batch, conflict: ExportConflict) {
+    /// Lệnh xuất một lô của lõi. Thay được khi kiểm thử, để xem lô nào được xuất và tới đâu.
+    var exportRunner: (_ batch: Batch, _ store: BatchStore, _ destination: URL, _ conflict: ExportConflict,
+                       _ progress: @escaping @Sendable (Double) -> Void) async throws -> ExportResult = { batch, store, destination, conflict, progress in
+        try await BatchExporter.export(batch: batch, store: store, destination: destination, conflict: conflict, progress: progress)
+    }
+
+    func export(_ batch: Batch, conflict: ExportConflict) {
         isExporting = true
         exportProgress = 0
-        let destination = exportFolder
+        let destination = exportDestination(for: batch)
         Task {
             defer { isExporting = false }
             do {
-                let result = try await BatchExporter.export(batch: batch, store: store, destination: destination, conflict: conflict, progress: { value in
+                let result = try await exportRunner(batch, store, destination, conflict, { value in
                     Task { @MainActor in AppModel.shared.exportProgress = value }
                 })
                 // Chốt theo bản đã đem đi xuất: hồ sơ sửa trong lúc xuất vẫn được báo là đã đổi.
@@ -1772,22 +1958,29 @@ final class AppModel: ObservableObject {
 
     func open(_ urls: [URL]) {
         var scans: [URL] = []
+        var forms: [URL] = []
         var ignored: [String] = []
         for url in urls {
             var isDir: ObjCBool = false
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-            if isDir.boolValue || url.pathExtension.lowercased() == "zip" {
+            let type = url.pathExtension.lowercased()
+            if isDir.boolValue || type == "zip" {
+                // Lô để kiểm tra chỉ có ở khu quét: mở xong thì cửa sổ tự về khu quét theo lô vừa chọn.
                 openLot(url)
-            } else if ["pdf", "jpg", "jpeg", "png", "heic", "tif", "tiff"].contains(url.pathExtension.lowercased()) {
+            } else if type == "pdf", LandFormImport.looksLikeForm(pdf: url) {
+                // File đơn có sẵn (có lớp chữ thật) không phải bản quét: thành hồ sơ đơn ở khu Đăng ký.
+                forms.append(url)
+            } else if ["pdf", "jpg", "jpeg", "png", "heic", "tif", "tiff"].contains(type) {
                 scans.append(url)
             } else {
                 ignored.append(url.lastPathComponent)
             }
         }
         if !scans.isEmpty {
-            if currentBatch == nil, let batch = batches.first { selection = .batch(batch.id) }
+            if currentBatch == nil, let batch = modeBatches.first { selection = .batch(batch.id) }
             receive(files: scans)
         }
+        if !forms.isEmpty { importFormFiles(forms) }
         // File loại khác không vào đâu cả: nói tên và loại nhận được, thay vì bỏ qua im lặng.
         if let first = ignored.first {
             let rest = ignored.count > 1 ? " và \(ignored.count - 1) file khác" : ""
@@ -1814,6 +2007,45 @@ final class AppModel: ObservableObject {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    /// Hộp chọn file PDF đơn có sẵn. Thay được khi kiểm thử.
+    var chooseFormFiles: () -> [URL] = {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.pdf]
+        panel.message = "Chọn các file PDF Đơn đăng ký đất đai có sẵn. Mỗi file thành một hồ sơ đơn."
+        panel.prompt = "Nhập"
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    /// Lệnh "Nhập đơn từ file PDF…".
+    func showFormImportPanel() {
+        guard !updateInProgress else { return }
+        let files = chooseFormFiles()
+        if !files.isEmpty { importFormFiles(files) }
+    }
+
+    /// File đơn đang chờ nhập, và lượt nhập đang chạy.
+    private var pendingFormFiles: [URL] = []
+    private var formImport: Task<Void, Never>?
+
+    /// Sang khu Đăng ký rồi nhập. Thả nhiều file một lúc thì cửa sổ đưa từng file tới đây: gom lại thành một lượt nhập (một
+    /// lời báo, một lần dò trùng), và lượt sau chờ lượt trước. Lô hôm nay của khu ấy có sẵn trước khi nhập, để phần nhập
+    /// không tạo thêm một lô trùng tên trong lúc lô ấy đang được tạo.
+    func importFormFiles(_ files: [URL]) {
+        setMode(.landForm)
+        let scheduled = !pendingFormFiles.isEmpty
+        pendingFormFiles += files
+        guard !scheduled else { return }
+        let previous = formImport
+        formImport = Task {
+            await previous?.value
+            _ = await ensureBatch()
+            let all = pendingFormFiles
+            pendingFormFiles = []
+            await importForms(from: all)
+        }
+    }
+
     func showAddScanPanel() {
         let files = chooseScanFiles("Chọn PDF hoặc ảnh cho lượt quét hiện tại.")
         if !files.isEmpty { receive(files: files) }
@@ -1824,9 +2056,9 @@ final class AppModel: ObservableObject {
         let message: String
         if let caseID {
             guard let record = batch.cases.first(where: { $0.id == caseID }) else { return }
-            message = "Thêm PDF hoặc ảnh vào cuối phần \(kind.rawValue) của hồ sơ \(record.displayName) trong lô \(batch.name)."
+            message = "Thêm PDF hoặc ảnh vào cuối phần \(record.title(of: kind)) của hồ sơ \(record.displayName) trong lô \(batch.name)."
         } else {
-            message = "Chọn PDF hoặc ảnh \(kind.rawValue) để tạo một hồ sơ mới trong lô \(batch.name)."
+            message = "Chọn PDF hoặc ảnh \(kind.title(form: batch.isLandForm)) để tạo một hồ sơ mới trong lô \(batch.name)."
         }
         let files = chooseScanFiles(message)
         addDocumentFiles(files, batchID: batchID, caseID: caseID, kind: kind)
@@ -1883,7 +2115,7 @@ final class AppModel: ObservableObject {
     func close(lot: OpenedLot) {
         lots.removeAll { $0.folder == lot.folder }
         if lot.temporary { try? FileManager.default.removeItem(at: lot.folder) }
-        if case .report(lot.folder) = selection { selection = batches.first.map { .batch($0.id) } }
+        if case .report(lot.folder) = selection { selection = modeBatches.first.map { .batch($0.id) } }
     }
 
     // MARK: Dữ liệu cũ
@@ -2031,6 +2263,8 @@ final class AppModel: ObservableObject {
         if let kind = result.kind {
             if result.caseID != nil { viewedKind = kind } else { reportKind = kind }
         }
+        // Kết quả tìm là một giấy tờ: mở đúng giấy tờ ấy, không mở đoạn Thông tin của hồ sơ đơn.
+        if result.caseID != nil { showFormInfo(false) }
         searchDocument = result
     }
 
