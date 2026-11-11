@@ -5,7 +5,8 @@ import ImageIO
 
 /// Hằng số dàn trang của bản in đơn, theo đúng CSS của bản tham chiếu (`_CSS` trong bản Python).
 enum DocxLayout {
-    /// Cỡ chữ của trang (pt); run không ghi `w:sz` dùng cỡ này, và dòng nào cũng cao ít nhất bằng dòng chữ cỡ này.
+    /// Cỡ chữ mặc định (pt) khi file không có `word/styles.xml`; có thì theo kiểu Normal của file (`DocxBody.Defaults`).
+    /// Run không ghi `w:sz` dùng cỡ mặc định, và dòng nào cũng cao ít nhất bằng dòng chữ cỡ đó.
     static let baseSize: CGFloat = 11
     /// Đệm trái phải của ô bảng (pt).
     static let cellPadding: CGFloat = 5.4
@@ -166,6 +167,8 @@ final class DocxParagraphSetter {
 
     let paragraph: DocxBody.Paragraph
     private let text: NSString
+    /// Chuỗi đã dựng, để dựng lại dòng căn đều (thêm khoảng vào dấu cách).
+    private let attributed: NSAttributedString
     private let typesetter: CTTypesetter?
     private var spans: [Span] = []
     /// Phần trên và dưới đường chân dòng của một dòng chữ cỡ mặc định: dòng nào cũng cao ít nhất chừng này.
@@ -174,7 +177,7 @@ final class DocxParagraphSetter {
     init(_ paragraph: DocxBody.Paragraph, fonts: DocxFonts) {
         self.paragraph = paragraph
         let factor = paragraph.lineFactor
-        let base = fonts.font(size: DocxLayout.baseSize)
+        let base = fonts.font(size: paragraph.baseSize)
         strut = Self.extent(base, factor: factor)
         let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
         let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
@@ -183,7 +186,7 @@ final class DocxParagraphSetter {
         for piece in paragraph.pieces {
             switch piece {
             case .text(let text, let style):
-                let font = fonts.font(size: style.size ?? DocxLayout.baseSize, bold: style.bold, italic: style.italic)
+                let font = fonts.font(size: style.size ?? paragraph.baseSize, bold: style.bold, italic: style.italic)
                 let start = string.length
                 string.append(NSAttributedString(string: text, attributes: [fontKey: font, colorKey: black]))
                 for (offset, unit) in text.utf16.enumerated() {
@@ -219,14 +222,27 @@ final class DocxParagraphSetter {
                                 range: NSRange(location: 0, length: string.length))
         }
         typesetter = string.length > 0 ? CTTypesetterCreateWithAttributedString(string) : nil
+        attributed = NSAttributedString(attributedString: string)
     }
 
     // MARK: Dàn dòng
 
-    /// Dàn đoạn trong cột rộng `width` có góc trên trái ở (x, y). Đoạn trống vẫn chiếm một dòng.
+    /// Dàn đoạn trong cột rộng `width` có góc trên trái ở (x, y). Đoạn trống vẫn chiếm một dòng. Nét kẻ dưới đoạn (nếu
+    /// có) là một dòng riêng cao bằng khoảng cách cộng bề dày nét, đi liền với dòng chữ cuối.
     func lines(x: CGFloat, y: CGFloat, width: CGFloat) -> [Line] {
+        var lines = textLines(x: x, y: y, width: width)
+        if let rule = paragraph.bottomRule {
+            let top = lines.last.map { $0.top + $0.height } ?? y
+            let bar = CGRect(x: x + paragraph.left, y: top + rule.space,
+                             width: max(width - paragraph.left - paragraph.right, 0), height: rule.width)
+            lines.append(Line(top: top, height: rule.space + rule.width, marks: [.bar(bar)]))
+        }
+        return lines
+    }
+
+    private func textLines(x: CGFloat, y: CGFloat, width: CGFloat) -> [Line] {
         guard let typesetter, text.length > 0 else { return [Line(top: y, height: strut.above + strut.below, marks: [])] }
-        let room = width - paragraph.left
+        let room = width - paragraph.left - paragraph.right
         var lines: [Line] = []
         var start = 0
         var top = y
@@ -263,7 +279,7 @@ final class DocxParagraphSetter {
                 case .right: shift = max(available - shown, 0)
                 case .justified:
                     // Dòng cuối đoạn và dòng trước dấu xuống dòng để tự nhiên.
-                    if !hard, end < text.length, let spread = CTLineCreateJustifiedLine(line, 1, Double(available)) {
+                    if !hard, end < text.length, let spread = spread(range, indent: indent, by: available - shown) {
                         line = spread
                     }
                 }
@@ -277,6 +293,21 @@ final class DocxParagraphSetter {
             start = end
         }
         return lines
+    }
+
+    /// Dòng căn đều như Word: phần thiếu chia đều vào các dấu cách của dòng, chữ cái không giãn (`CTLineCreateJustifiedLine`
+    /// giãn cả giữa các chữ cái khi dòng thiếu nhiều, như dòng có ô chấm dài bị đẩy xuống dòng sau). Dòng không có dấu cách
+    /// nào thì để nguyên (nil). Dựng lại trên cả chuỗi để chỉ số ký tự của dòng vẫn như dòng gốc.
+    private func spread(_ range: CFRange, indent: CGFloat, by extra: CGFloat) -> CTLine? {
+        guard extra > 0.01 else { return nil }
+        let spaces = (range.location..<(range.location + range.length)).filter { text.character(at: $0) == 0x20 }
+        guard !spaces.isEmpty else { return nil }
+        let widened = NSMutableAttributedString(attributedString: attributed)
+        let kern = NSAttributedString.Key(kCTKernAttributeName as String)
+        for index in spaces {
+            widened.addAttribute(kern, value: extra / CGFloat(spaces.count), range: NSRange(location: index, length: 1))
+        }
+        return CTTypesetterCreateLineWithOffset(CTTypesetterCreateWithAttributedString(widened), range, Double(indent))
     }
 
     /// Ảnh và nét gạch chân của một dòng: `range` là khoảng chữ của dòng, `origin` là đầu đường chân dòng, `bottom` là
@@ -364,7 +395,7 @@ final class DocxParagraphSetter {
                 widest = max(widest, measure(NSRange(location: range.location, length: range.length)) + indent)
             }
         }
-        return max(widest + paragraph.left, 0)
+        return max(widest + paragraph.left + paragraph.right, 0)
     }()
 
     /// Bề rộng để không dòng nào phải xuống: dòng dài nhất giữa các chỗ xuống dòng cứng.
@@ -376,7 +407,7 @@ final class DocxParagraphSetter {
             widest = max(widest, measure(NSRange(location: start, length: index - start)) + indent)
             start = index + 1
         }
-        return max(widest + paragraph.left, minimumWidth)
+        return max(widest + paragraph.left + paragraph.right, minimumWidth)
     }()
 
     /// Bề rộng phần nhìn thấy của một khoảng chữ đặt trên một dòng (khoảng trắng cuối dòng không tính).
@@ -517,7 +548,8 @@ final class DocxFlow {
     }
 }
 
-/// Một bảng đã chuẩn bị để dàn. Ô đệm ngang 5,4 pt, canh trên; bảng rộng trọn vùng chứa nó.
+/// Một bảng đã chuẩn bị để dàn. Ô đệm ngang 5,4 pt, canh trên (hay giữa, dưới theo `w:vAlign` của ô); bảng rộng trọn vùng
+/// chứa nó.
 ///
 /// Cột cố định (`tblLayout` fixed) chia theo tỷ lệ lưới cột. Không cố định thì co theo nội dung như trình duyệt: mỗi cột có
 /// bề rộng tối thiểu (từ dài nhất) và bề rộng mong muốn (dòng dài nhất); bảng hẹp hơn tổng mong muốn thì mỗi cột nhận phần
@@ -526,6 +558,7 @@ final class DocxTableSetter {
     private struct Cell {
         var span: Int
         var flow: DocxFlow
+        var vertical: DocxBody.VerticalAlignment
     }
 
     let grid: Bool
@@ -535,7 +568,9 @@ final class DocxTableSetter {
 
     init(_ table: DocxBody.Table, fonts: DocxFonts) {
         grid = table.grid
-        rows = table.rows.map { row in row.map { Cell(span: $0.span, flow: DocxFlow($0.blocks, fonts: fonts)) } }
+        rows = table.rows.map { row in
+            row.map { Cell(span: $0.span, flow: DocxFlow($0.blocks, fonts: fonts), vertical: $0.vertical) }
+        }
         let used = rows.map { row in row.reduce(0) { $0 + $1.span } }.max() ?? 0
         if let columns = table.fixedColumns, !columns.isEmpty {
             // Lưới thiếu cột so với hàng dài nhất: cột thiếu lấy bề rộng trung bình của các cột đã ghi.
@@ -620,17 +655,29 @@ final class DocxTableSetter {
         for row in rows {
             var marks: [DocxMark] = []
             var frames: [(x: CGFloat, width: CGFloat)] = []
+            var placed: [(cell: Cell, x: CGFloat, width: CGFloat, height: CGFloat, marks: [DocxMark])] = []
             var tallest: CGFloat = 0
             var column = 0
             for cell in row where column < columnCount {
                 let next = min(column + cell.span, columnCount)
                 let left = edges[column], span = edges[next] - left
-                let content = cell.flow.layout(x: left + inset, y: top + border / 2, width: max(span - 2 * inset, 1),
-                                               closed: true)
-                marks.append(contentsOf: content.fragments.flatMap(\.marks))
+                let width = max(span - 2 * inset, 1)
+                let content = cell.flow.layout(x: left + inset, y: top + border / 2, width: width, closed: true)
+                placed.append((cell, left + inset, width, content.height, content.fragments.flatMap(\.marks)))
                 tallest = max(tallest, content.height)
                 frames.append((left, span))
                 column = next
+            }
+            // Ô canh giữa hay dưới: dàn lại thấp xuống phần chênh với ô cao nhất của hàng (hay nửa phần đó).
+            for cell in placed {
+                let spare = tallest - cell.height
+                guard cell.cell.vertical != .top, spare > 0.001 else {
+                    marks.append(contentsOf: cell.marks)
+                    continue
+                }
+                let drop = cell.cell.vertical == .center ? spare / 2 : spare
+                let moved = cell.cell.flow.layout(x: cell.x, y: top + border / 2 + drop, width: cell.width, closed: true)
+                marks.append(contentsOf: moved.fragments.flatMap(\.marks))
             }
             let height = tallest + border
             if grid {

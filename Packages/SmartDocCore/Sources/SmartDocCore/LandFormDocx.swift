@@ -3,10 +3,10 @@ import ImageIO
 
 /// Điền mẫu Word của Đơn đăng ký đất đai: thay ô `{{…}}`, dựng bảng thửa, chèn chữ ký và trang thẻ căn cước.
 ///
-/// Làm thẳng trên XML của `word/document.xml`, giữ nguyên mọi thứ khác của mẫu (kiểu chữ, lề, phông). Kết quả với cùng dữ
-/// liệu trùng từng phần tử với bản Python dùng python-docx, nên đơn in từ hai nơi giống nhau. Chỉ khác ở ba chỗ sửa lỗi
-/// của bản đó: chính tả tiêu đề cột "mục đích" (`parcelHeadings`), chữ ký cuối bảng thửa canh phải và chữ ký quá dẹt
-/// không tràn khỏi ô (`placeSignature`).
+/// Làm thẳng trên XML của `word/document.xml`, giữ nguyên mọi thứ khác của mẫu (kiểu chữ, lề, phông). Mẫu và phần dựng
+/// thêm theo thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I): khổ A4, Times New Roman, nội dung 13 pt căn
+/// đều, ngày tháng nghiêng, họ tên người ký chữ thường đậm. Chữ của đơn (nhãn, ô, thứ tự cột bảng thửa) vẫn như bản Python
+/// dùng python-docx, để bước đọc đơn đã ký của ba-nin và phần nhập lại PDF đơn vẫn nhận ra.
 public enum LandFormDocx {
     /// Điền mẫu thành file .docx. `signature`: PNG nền trong suốt. `cards`: JPEG các mặt thẻ (mặt trước, mặt sau), có thể
     /// 0, 1 hay 2 ảnh. `template` nil thì dùng mẫu trong gói của `form.template`.
@@ -17,6 +17,19 @@ public enum LandFormDocx {
         var draft = try Draft(template: try template ?? form.template.templateData(), name: name)
         try draft.fill(form, signature: signature, cards: cards)
         return try draft.data()
+    }
+
+    /// Họ tên dưới chữ ký: chữ in thường, viết hoa chữ cái đầu mỗi tiếng (thể thức họ tên người ký), dù ô họ tên gõ in
+    /// hoa như trên căn cước.
+    static func signingName(_ fullName: String) -> String {
+        let vietnamese = Locale(identifier: "vi_VN")
+        return LandForm.tidy(fullName).split(separator: " ").map { word in
+            let lower = word.lowercased(with: vietnamese)
+            // Chữ cái đầu tiên của tiếng, kể cả khi tiếng mở bằng dấu ngoặc hay dấu nháy.
+            guard let first = lower.firstIndex(where: \.isLetter) else { return lower }
+            let next = lower.index(after: first)
+            return lower[..<first] + lower[first..<next].uppercased(with: vietnamese) + lower[next...]
+        }.joined(separator: " ")
     }
 }
 
@@ -35,10 +48,13 @@ private enum Namespace {
 private enum Measure {
     static let emuPerMillimetre = 36_000
     static let emuPerTwip = 635
-    /// Chữ ký cao 15 mm: cùng tên in hoa bên dưới vừa chỗ ba dòng trống đã bỏ ở đầu đơn, đơn một thửa vẫn một trang.
+    /// Chữ ký cao 15 mm: cùng họ tên bên dưới, đơn một thửa có chữ ký vẫn vừa một trang A4.
     static let signatureHeight = 15 * emuPerMillimetre
-    /// Ô ký rộng chừng 79 mm. Nét ký dẹt và dài mà giữ cao 15 mm thì tràn khỏi ô, nên chặn bề rộng và thu chiều cao theo.
+    /// Ô ký (cột phải của khối ký) rộng chừng 95 mm. Nét ký dẹt và dài mà giữ cao 15 mm thì quá rộng, nên chặn bề rộng và
+    /// thu chiều cao theo.
     static let signatureMaxWidth = 70 * emuPerMillimetre
+    /// Khối ký không kẻ ô: cột trái trống chiếm phần này của vùng chữ, cột phải (canh giữa) phần còn lại, như mẫu.
+    static let signingLeftShare = 0.4
     /// Thẻ căn cước in đúng cỡ thật, rộng 85,6 mm.
     static let cardWidth = 3_081_600
 
@@ -237,17 +253,13 @@ private struct Draft {
         let values = form.placeholders()
         let signature = signature.flatMap { $0.isEmpty ? nil : $0 }
         let recipient = LandForm.tidy(form.recipient)
-        if signature != nil { dropLeadingBlankLines() }
         setRecipient(recipient.isEmpty ? LandForm.longBlank : recipient)
         setAttachments(form.attachments)
         replacePlaceholders(values)
-        if form.template.hasParcelTable { appendParcelTable(form, place: values["{{DIA_DANH}}"] ?? LandForm.shortBlank) }
+        if form.template.hasParcelTable { appendParcelTable(form, values: values) }
         let leftovers = leftoverPlaceholders()
         guard leftovers.isEmpty else { throw LandFormError.leftoverPlaceholders(leftovers) }
-        if let signature {
-            let name = LandForm.tidy(form.fullName).uppercased()
-            try placeSignature(signature, name: name, multi: form.template.hasParcelTable)
-        }
+        if let signature { try placeSignature(signature, name: LandFormDocx.signingName(form.fullName)) }
         try appendCardPage(cards.filter { !$0.isEmpty })
     }
 
@@ -282,26 +294,25 @@ private struct Draft {
         for run in runs.dropFirst() { WordText.set("", of: run) }
     }
 
-    /// Đơn có chữ ký: bỏ tối đa ba dòng trống phía trên mục 1, giữ dòng trống đầu tiên ngay dưới quốc hiệu. Ảnh chữ ký
-    /// và họ tên cao chừng 20 mm, ba dòng trống của mẫu chừng 24 mm, nên đơn một thửa vẫn vừa một trang A4.
-    private func dropLeadingBlankLines(limit: Int = 3) {
-        var blank: [XMLElement] = []
-        for paragraph in bodyParagraphs {
-            let text = Self.trimmed(WordText.of(paragraph: paragraph))
-            if text.hasPrefix("1.") { break }
-            if text.isEmpty, paragraph.descendants("w:drawing").isEmpty, paragraph.descendants("w:br").isEmpty {
-                blank.append(paragraph)
-            }
-        }
-        for paragraph in blank.dropFirst().prefix(limit) { paragraph.detach() }
-    }
-
-    /// Mẫu ghi cứng tên một phường sau "Kính gửi:"; thay bằng nơi nhận của địa bàn đang làm.
+    /// Mẫu ghi cứng tên một phường sau "Kính gửi:"; thay bằng nơi nhận của địa bàn đang làm, in đậm (người dùng 11/11/2026
+    /// bên ba-nin): "Kính gửi: " giữ định dạng run đầu, nơi nhận là run riêng chép định dạng đó rồi bật đậm.
     private func setRecipient(_ recipient: String) {
         guard let paragraph = bodyParagraphs.first(where: {
             Self.trimmed(WordText.of(paragraph: $0)).hasPrefix("Kính gửi")
         }) else { return }
-        setText("Kính gửi: \(recipient)", of: paragraph)
+        setText("Kính gửi: ", of: paragraph)
+        let name = WordText.run(recipient, bold: true)
+        if let format = paragraph.childElements("w:r").first?.firstChild("w:rPr")?.copy() as? XMLElement {
+            if format.firstChild("w:b") == nil {
+                // Thứ tự con của `w:rPr` theo lược đồ: kiểu và phông đứng trước `w:b`.
+                let children = (format.children ?? []).compactMap { $0 as? XMLElement }
+                let at = children.prefix { ["w:rStyle", "w:rFonts"].contains($0.name ?? "") }.count
+                format.insertChild(element("w:b"), at: at)
+            }
+            name.firstChild("w:rPr")?.detach()
+            name.insertChild(format, at: 0)
+        }
+        paragraph.addChild(name)
     }
 
     /// Số trong "(1)", "(2)"… ở đầu dòng giấy tờ nộp kèm.
@@ -383,19 +394,18 @@ private struct Draft {
         }
     }
 
-    /// Bề rộng một cột (twip) khi chia đều vùng chữ của trang cho `columns` cột.
-    private func columnWidth(columns: Int) -> Int {
+    /// Bề rộng vùng chữ của trang (twip); mẫu không ghi khổ giấy hay lề thì 9354 (A4, lề trái 30, phải 15 mm).
+    private var textWidth: Int {
         let section = body.childElements("w:sectPr").last
         let margins = section?.firstChild("w:pgMar")
-        var width = 9403
         if let page = section?.firstChild("w:pgSz")?.value("w:w").flatMap({ Int($0) }),
            let left = margins?.value("w:left").flatMap({ Int($0) }),
            let right = margins?.value("w:right").flatMap({ Int($0) }), page - left - right > 0 {
-            width = page - left - right
+            return page - left - right
         }
-        let emu = width * Measure.emuPerTwip / columns
-        return Int((Double(emu) / Double(Measure.emuPerTwip)).rounded(.toNearestOrEven))
+        return 9354
     }
+
 
     /// Tiêu đề cột của bảng thửa, "\n" là xuống dòng trong ô. Bản Python gõ sai cột 6 thành "mục dích".
     private static let parcelHeadings = [
@@ -403,25 +413,29 @@ private struct Draft {
         "Sử\ndụng\nvào\nmục\nđích", "Thời hạn\nđề nghị được sử\ndụng đất", "Nguồn gốc sử\ndụng đất",
     ]
 
-    /// Trang Danh sách các thửa đất của mẫu nhiều thửa: làm trống đoạn giữ chỗ, thêm bảng kẻ ô 8 cột vào cuối thân. Hàng
-    /// tiêu đề, hàng đánh số cột, mỗi thửa một hàng, hàng cuối gộp cả 8 cột là khối ký của người kê khai.
-    private func appendParcelTable(_ form: LandForm, place: String) {
+    /// Trang Danh sách các thửa đất của mẫu nhiều thửa: làm trống đoạn giữ chỗ, thêm vào cuối thân bảng kẻ ô 8 cột (hàng
+    /// tiêu đề, hàng đánh số cột, mỗi thửa một hàng; chữ 12 pt) rồi khối ký của người kê khai, không kẻ ô, như khối ký của
+    /// trang đơn.
+    private func appendParcelTable(_ form: LandForm, values: [String: String]) {
         for paragraph in body.descendants("w:p") where WordText.of(paragraph: paragraph).contains(Self.tableToken) {
             paragraph.removeContent(keeping: "w:pPr")
         }
         let columns = Self.parcelHeadings.count
-        let width = columnWidth(columns: columns)
-        func cell(_ paragraph: XMLElement, span: Int = 1) -> XMLElement {
-            var properties = [element("w:tcW", [("w:type", "dxa"), ("w:w", String(width * span))])]
-            if span > 1 { properties.append(element("w:gridSpan", [("w:val", String(span))])) }
-            return element("w:tc", [], [element("w:tcPr", [], properties), paragraph])
+        let widths = parcelColumnWidths()
+        // Chữ giữa ô theo chiều dọc (người dùng 11/11/2026 bên ba-nin: "align center đi").
+        func cell(_ column: Int, _ alignment: String?, _ runs: [XMLElement]) -> XMLElement {
+            element("w:tc", [], [
+                element("w:tcPr", [], [element("w:tcW", [("w:type", "dxa"), ("w:w", String(widths[column]))]),
+                                       element("w:vAlign", [("w:val", "center")])]),
+                WordText.paragraph(alignment, before: 0, after: 0, runs),
+            ])
         }
         var rows = [
-            element("w:tr", [], Self.parcelHeadings.map {
-                cell(WordText.paragraph("center", [WordText.run($0, bold: true, halfPoints: 22)]))
+            element("w:tr", [], Self.parcelHeadings.enumerated().map {
+                cell($0.offset, "center", [WordText.run($0.element, bold: true, halfPoints: Self.tableSize)])
             }),
-            element("w:tr", [], (1...columns).map {
-                cell(WordText.paragraph("center", [WordText.run("(\($0))", italic: true, halfPoints: 20)]))
+            element("w:tr", [], (0..<columns).map {
+                cell($0, "center", [WordText.run("(\($0 + 1))", italic: true, halfPoints: Self.tableSize - 2)])
             }),
         ]
         for (index, parcel) in form.filledParcels.enumerated() {
@@ -432,27 +446,74 @@ private struct Draft {
             ]
             // Địa chỉ và nguồn gốc là câu dài nên canh trái; các cột số canh giữa.
             rows.append(element("w:tr", [], texts.enumerated().map { column, text in
-                cell(WordText.paragraph(column == 3 || column == 7 ? nil : "center", [WordText.run(text)]))
+                cell(column, column == 3 || column == 7 ? nil : "center", [WordText.run(text, halfPoints: Self.tableSize)])
             }))
         }
-        let lineBreak = { WordText.run("\n") }
-        rows.append(element("w:tr", [], [cell(WordText.paragraph("right", [
-            WordText.run(place, italic: true), WordText.run(", ngày "), WordText.run(String(form.day), bold: true),
-            WordText.run(" tháng "), WordText.run(String(form.month), bold: true),
-            WordText.run(" năm "), WordText.run(String(form.year), bold: true), lineBreak(),
-            WordText.run("Người kê khai", bold: true), lineBreak(),
-            WordText.run("(Người sử dụng đất/Người quản lý đất)", italic: true), lineBreak(),
-            WordText.run("(Ký và ghi rõ họ tên)", italic: true),
-        ]), span: columns)]))
-
         let look = [("w:firstColumn", "1"), ("w:firstRow", "1"), ("w:lastColumn", "0"), ("w:lastRow", "0"),
                     ("w:noHBand", "0"), ("w:noVBand", "1"), ("w:val", "04A0")]
         let properties = element("w:tblPr", [], [
             element("w:tblStyle", [("w:val", "TableGrid")]), element("w:tblW", [("w:type", "auto"), ("w:w", "0")]),
             element("w:tblLook", look),
         ])
-        let grid = element("w:tblGrid", [], (0..<columns).map { _ in element("w:gridCol", [("w:w", String(width))]) })
+        let grid = element("w:tblGrid", [], widths.map { element("w:gridCol", [("w:w", String($0))]) })
         append(element("w:tbl", [], [properties, grid] + rows))
+        // Hai bảng liền nhau thì Word gộp làm một: cách bằng một đoạn trống.
+        append(WordText.paragraph(after: 0, []))
+        append(signingBlock([
+            WordText.run(values["{{DIA_DANH}}"] ?? LandForm.shortBlank, italic: true), WordText.run(", ngày ", italic: true),
+            WordText.run(values["{{NGAY}}"] ?? "", italic: true), WordText.run(" tháng ", italic: true),
+            WordText.run(values["{{THANG}}"] ?? "", italic: true), WordText.run(" năm ", italic: true),
+            WordText.run(values["{{NAM}}"] ?? "", italic: true), WordText.run("\n"),
+            WordText.run("Người kê khai", bold: true), WordText.run("\n"),
+            WordText.run("(Người sử dụng đất/Người quản lý đất)", italic: true), WordText.run("\n"),
+            WordText.run("(Ký và ghi rõ họ tên)", italic: true),
+        ]))
+    }
+
+    /// Cỡ chữ của bảng thửa (nửa point): 12 pt, hàng đánh số cột 11 pt.
+    private static let tableSize = 24
+
+    /// Phần vùng chữ của từng cột bảng thửa (%), gần với bề rộng mà bản in co theo nội dung chia cho đơn thường gặp: cột số
+    /// hẹp, địa chỉ và nguồn gốc rộng. Bảng vẫn co theo nội dung (Word, bản in của app); trình đọc chỉ theo lưới cột
+    /// (LibreOffice) cũng ra gần như vậy thay vì tám cột bằng nhau.
+    private static let parcelColumnShares: [Double] = [6.1, 9.6, 8.9, 23.8, 9.8, 8.1, 12.7, 21.0]
+
+    /// Bề rộng (twip) từng cột bảng thửa; cột cuối nhận phần làm tròn còn lại để tổng đúng bằng vùng chữ.
+    private func parcelColumnWidths() -> [Int] {
+        let total = textWidth, sum = Self.parcelColumnShares.reduce(0, +)
+        var widths = Self.parcelColumnShares.dropLast().map { Int((Double(total) * $0 / sum).rounded()) }
+        widths.append(total - widths.reduce(0, +))
+        return widths
+    }
+
+    /// Khối ký không kẻ ô rộng trọn vùng chữ: cột trái trống, cột phải là một đoạn canh giữa chứa `runs`.
+    private func signingBlock(_ runs: [XMLElement]) -> XMLElement {
+        let total = textWidth
+        let left = Int((Double(total) * Measure.signingLeftShare).rounded()), right = total - left
+        func cell(_ width: Int, _ paragraph: XMLElement) -> XMLElement {
+            element("w:tc", [], [element("w:tcPr", [], [element("w:tcW", [("w:w", String(width)), ("w:type", "dxa")])]),
+                                 paragraph])
+        }
+        let none = ["w:top", "w:left", "w:bottom", "w:right", "w:insideH", "w:insideV"].map { element($0, [("w:val", "nil")]) }
+        let margins = [("w:top", 0), ("w:left", 108), ("w:bottom", 0), ("w:right", 108)].map {
+            element($0.0, [("w:w", String($0.1)), ("w:type", "dxa")])
+        }
+        let properties = element("w:tblPr", [], [
+            element("w:tblW", [("w:w", String(total)), ("w:type", "dxa")]),
+            element("w:tblInd", [("w:w", "0"), ("w:type", "dxa")]),
+            element("w:tblBorders", [], none),
+            element("w:tblLayout", [("w:type", "fixed")]),
+            element("w:tblCellMar", [], margins),
+            element("w:tblLook", [("w:val", "0000")]),
+        ])
+        let grid = element("w:tblGrid", [], [element("w:gridCol", [("w:w", String(left))]),
+                                             element("w:gridCol", [("w:w", String(right))])])
+        let row = element("w:tr", [], [
+            element("w:trPr", [], [element("w:cantSplit")]),
+            cell(left, WordText.paragraph(after: 0, [])),
+            cell(right, WordText.paragraph("center", before: 120, after: 0, runs)),
+        ])
+        return element("w:tbl", [], [properties, grid, row])
     }
 
     // MARK: Ảnh
@@ -578,10 +639,9 @@ private struct Draft {
         return element("w:r", [], [element("w:drawing", [], [inline])])
     }
 
-    /// Ảnh chữ ký và HỌ TÊN in hoa dưới dòng "(Ký, ghi rõ họ tên…)" của khối ký: trong mỗi bảng, ô đầu tiên có dòng đó và
-    /// chưa có ảnh. Mẫu nhiều thửa có thêm khối ký cuối bảng Danh sách các thửa đất, canh phải như khối đó (bản Python
-    /// cũng định thế nhưng phép so bảng của nó luôn sai nên chữ ký ra giữa trang, lệch khỏi khối ký).
-    private mutating func placeSignature(_ data: Data, name: String, multi: Bool) throws {
+    /// Ảnh chữ ký và họ tên (đậm) dưới dòng "(Ký, ghi rõ họ tên…)" của khối ký, canh giữa như khối đó: trong mỗi bảng, ô
+    /// đầu tiên có dòng đó và chưa có ảnh. Mẫu nhiều thửa có thêm khối ký sau bảng Danh sách các thửa đất.
+    private mutating func placeSignature(_ data: Data, name: String) throws {
         let tables = body.childElements("w:tbl")
         let cells = tables.map { table in
             table.childElements("w:tr").flatMap { $0.childElements("w:tc") }.first { cell in
@@ -598,12 +658,10 @@ private struct Draft {
             width = Measure.signatureMaxWidth
             height = Measure.scaled(width, by: picture.height, over: picture.width)
         }
-        for (index, cell) in cells.enumerated() {
-            guard let cell else { continue }
-            let alignment = multi && tables.count > 1 && index == tables.count - 1 ? "right" : "center"
+        for case let cell? in cells {
             let image = pictureRun(picture, width: width, height: height)
-            cell.addChild(WordText.paragraph(alignment, before: Measure.twips(millimetres: 1), after: 0, [image]))
-            if !name.isEmpty { cell.addChild(WordText.paragraph(alignment, after: 0, [WordText.run(name, bold: true)])) }
+            cell.addChild(WordText.paragraph("center", before: Measure.twips(millimetres: 1), after: 0, [image]))
+            if !name.isEmpty { cell.addChild(WordText.paragraph("center", after: 0, [WordText.run(name, bold: true)])) }
         }
     }
 

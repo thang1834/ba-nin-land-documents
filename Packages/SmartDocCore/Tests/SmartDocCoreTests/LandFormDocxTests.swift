@@ -267,44 +267,53 @@ struct LandFormDocument {
         return try archive.data()
     }
 
-    // MARK: Khớp bản Python
+    // MARK: Chữ như bản Python
+
+    /// Các dòng chữ có nội dung của đơn, theo thứ tự, bỏ khoảng trắng đầu cuối. Bản Python thụt đầu dòng bằng dấu cách và
+    /// cách đoạn bằng dòng trống; mẫu theo thể thức hành chính thụt bằng định dạng đoạn nên không còn những thứ đó.
+    private static func lines(_ document: LandFormDocument) -> [String] {
+        document.texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Dòng chữ của fixture Python sau đúng những chỗ mẫu mới sửa: chính tả ("mục đích", "đề nghị"), điểm thứ năm là "đ)",
+    /// dấu hai chấm sát chữ và cuối điểm, ô trống và dòng chấm ngắn lại cho mỗi dòng vừa một dòng chữ 13 pt, họ tên dưới chữ
+    /// ký viết thường. Mọi nhãn khác giữ nguyên chữ: bộ đọc đơn đã ký của ba-nin và phần nhập lại PDF đơn dựa vào đó.
+    private static func pythonLines(_ document: LandFormDocument) -> [String] {
+        lines(document).flatMap { line -> [String] in
+            var line = spelled(line)
+                .replacingOccurrences(of: "d) Thời hạn để nghị", with: "đ) Thời hạn đề nghị")
+                .replacingOccurrences(of: "d) Thời hạn đề nghị", with: "đ) Thời hạn đề nghị")
+                .replacingOccurrences(of: "nộp kèm theo :", with: "nộp kèm theo:")
+                .replacingOccurrences(of: "từ thời điểm ", with: "từ thời điểm: ")
+                .replacingOccurrences(of: String(repeating: ".", count: 136), with: LandForm.dotLine)
+                .replacingOccurrences(of: String(repeating: "…", count: 24),
+                                      with: line.hasPrefix("d) Điện thoại") ? LandForm.contactBlank : LandForm.longBlank)
+            if line == "NGUYỄN VĂN MẪU" { line = "Nguyễn Văn Mẫu" }
+            // Mẫu đất ở của bản Python thiếu dấu chấm cuối điểm e) mà hai mẫu kia có.
+            if line.hasPrefix("e) Nguồn gốc sử dụng đất (9):"), !line.hasSuffix(".") { line += "." }
+            if line.hasPrefix("(2) .") { line = "(2)" + line.dropFirst(4) }
+            return [line]
+        }
+    }
 
     @Test(arguments: LandFormTemplate.allCases)
-    func filledFormMatchesThePythonFixture(template: LandFormTemplate) throws {
+    func filledFormKeepsTheWordingOfThePythonFixture(template: LandFormTemplate) throws {
         let mine = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(template)))
         let theirs = try LandFormDocument(try LandFormSample.fixture(template.rawValue))
-        #expect(mine.texts == theirs.texts.map(Self.spelled))
-        // Không chỉ chữ: từng đoạn, bảng cùng định dạng, canh lề, cỡ chữ.
-        let expected = theirs.blocks.map(Self.spelled)
-        #expect(mine.blocks.count == expected.count)
-        for (index, pair) in zip(mine.blocks, expected).enumerated() {
-            #expect(pair.0 == pair.1, "khối thứ \(index) của thân tài liệu")
-        }
+        #expect(Self.lines(mine) == Self.pythonLines(theirs))
         #expect(mine.drawings.isEmpty)
         let templateParts = try DocxArchive(data: template.templateData()).names
         #expect(mine.archive.names == templateParts)
     }
 
     @Test(arguments: LandFormTemplate.allCases)
-    func signedFormWithCardsMatchesThePythonFixture(template: LandFormTemplate) throws {
+    func signedFormWithCardsKeepsTheWordingAndPicturesOfThePythonFixture(template: LandFormTemplate) throws {
         let images = try LandFormSample.images()
         let data = try LandFormDocx.fill(LandFormSample.form(template), signature: images.signature, cards: images.cards)
         let mine = try LandFormDocument(data)
         let theirs = try LandFormDocument(try LandFormSample.fixture(template.rawValue + "_ky"))
-        #expect(mine.texts == theirs.texts.map(Self.spelled))
+        #expect(Self.lines(mine) == Self.pythonLines(theirs))
         #expect(mine.drawings == theirs.drawings)
-        var expected = theirs.blocks.map(Self.spelled)
-        if template.hasParcelTable, let list = theirs.body.elements.lastIndex(where: { $0.name == "w:tbl" }) {
-            // Chữ ký và họ tên cuối bảng thửa canh phải như khối ký ở đó. Bản Python cũng định thế, nhưng phép so
-            // `t is doc.tables[-1]` của nó không bao giờ đúng nên fixture ra canh giữa, lệch khỏi khối ký.
-            let centred = "</w:spacing><w:jc w:val=\"center\">"
-            #expect(expected[list].components(separatedBy: centred).count == 3)
-            expected[list] = expected[list].replacingOccurrences(of: centred, with: "</w:spacing><w:jc w:val=\"right\">")
-        }
-        #expect(mine.blocks.count == expected.count)
-        for (index, pair) in zip(mine.blocks, expected).enumerated() {
-            #expect(pair.0 == pair.1, "khối thứ \(index) của thân tài liệu")
-        }
 
         // Ảnh nằm trong gói đúng như bản Python: cùng tên phần, cùng dữ liệu, cùng mã quan hệ.
         let targets = try mine.imageTargets(), theirTargets = try theirs.imageTargets()
@@ -317,6 +326,136 @@ struct LandFormDocument {
         // Các phần của mẫu giữ nguyên thứ tự, ảnh thêm vào cuối gói.
         let templateParts = try DocxArchive(data: template.templateData()).names
         #expect(mine.archive.names == templateParts + ["word/media/image1.png", "word/media/image2.jpg", "word/media/image3.jpg"])
+    }
+
+    // MARK: Thể thức văn bản hành chính
+
+    /// Thuộc tính `w:<tên>` của phần tử con `w:<con>` trong phần định dạng (`w:pPr`, `w:rPr`).
+    private static func format(_ element: LandFormNode, _ properties: String, _ child: String) -> LandFormNode? {
+        LandFormDocument.children(element, properties).first.flatMap { LandFormDocument.children($0, child).first }
+    }
+
+    private static func isOn(_ run: LandFormNode, _ name: String) -> Bool {
+        guard let node = format(run, "w:rPr", name) else { return false }
+        return !["0", "false"].contains(node.attributes["w:val"] ?? "1")
+    }
+
+    private static func size(_ run: LandFormNode) -> String? { format(run, "w:rPr", "w:sz")?.attributes["w:val"] }
+
+    private static func runText(_ run: LandFormNode) -> String {
+        LandFormDocument.children(run, "w:t").map { $0.children.map(\.characters).joined() }.joined()
+    }
+
+    @Test(arguments: LandFormTemplate.allCases)
+    func formFollowsTheAdministrativeDocumentFormat(template: LandFormTemplate) throws {
+        let images = try LandFormSample.images()
+        let data = try LandFormDocx.fill(LandFormSample.form(template), signature: images.signature, cards: images.cards)
+        let document = try LandFormDocument(data)
+
+        // Khổ A4 đứng; lề trên, dưới 20–25 mm, trái 30–35 mm, phải 15–20 mm.
+        let section = try #require(LandFormDocument.children(document.body, "w:sectPr").last)
+        let paper = try #require(LandFormDocument.children(section, "w:pgSz").first)
+        #expect(paper.attributes["w:w"] == "11906" && paper.attributes["w:h"] == "16838")
+        let margins = try #require(LandFormDocument.children(section, "w:pgMar").first)
+        func millimetres(_ side: String) -> Double { (Double(margins.attributes[side] ?? "") ?? -1) / 1440 * 25.4 }
+        #expect((20...25).contains(millimetres("w:top")) && (20...25).contains(millimetres("w:bottom")))
+        #expect((30...35).contains(millimetres("w:left")) && (15...20).contains(millimetres("w:right")))
+
+        // Phông Times New Roman (không theo phông của chủ đề), chữ 13 pt, tiếng Việt; dòng đơn, cách đoạn 6 pt.
+        let styles = try LandFormNode.parse(try #require(document.archive["word/styles.xml"]))
+        let defaults = try #require(LandFormDocument.all("w:docDefaults", in: styles).first)
+        let normal = try #require(LandFormDocument.children(styles, "w:style").first { $0.attributes["w:styleId"] == "Normal" })
+        for holder in [defaults, normal] {
+            let fonts = try #require(LandFormDocument.all("w:rFonts", in: holder).first)
+            #expect(["w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"].allSatisfy { fonts.attributes[$0] == "Times New Roman" })
+            #expect(!fonts.attributes.keys.contains { $0.hasSuffix("Theme") || $0.hasSuffix("theme") })
+            #expect(LandFormDocument.all("w:sz", in: holder).first?.attributes["w:val"] == "26")
+            #expect(LandFormDocument.all("w:lang", in: holder).first?.attributes["w:val"] == "vi-VN")
+        }
+        let spacing = try #require(LandFormDocument.all("w:spacing", in: normal).first)
+        #expect(spacing.attributes["w:line"] == "240" && spacing.attributes["w:lineRule"] == "auto")
+        #expect(Int(spacing.attributes["w:after"] ?? "") ?? 0 >= 120)
+        let settings = try LandFormNode.parse(try #require(document.archive["word/settings.xml"]))
+        #expect(LandFormDocument.all("w:autoHyphenation", in: settings).first?.attributes["w:val"] == "false")
+
+        // Chữ đen, không gạch chân chữ (nét dưới tiêu ngữ là nét kẻ đoạn, không đè dấu nặng).
+        let runs = LandFormDocument.all("w:r", in: document.body)
+        #expect(runs.allSatisfy { Self.format($0, "w:rPr", "w:color") == nil && Self.format($0, "w:rPr", "w:u") == nil })
+        #expect(runs.allSatisfy { Self.format($0, "w:rPr", "w:rFonts") == nil })
+
+        // Quốc hiệu in hoa đậm 13 pt; tiêu ngữ đậm 14 pt, có nét kẻ ngang liền bên dưới dài bằng dòng chữ; tên loại đơn in
+        // hoa đậm 14 pt; tất cả canh giữa.
+        let blocks = LandFormDocument.children(document.body, "w:p")
+        let heads = Array(blocks.prefix(4))
+        #expect(heads.map(LandFormDocument.text) == ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Độc lập - Tự do - Hạnh phúc",
+                                                     "ĐƠN ĐĂNG KÝ ĐẤT ĐAI", "Kính gửi: Ủy ban nhân dân xã Cẩm Lý"])
+        #expect(heads.allSatisfy { Self.format($0, "w:pPr", "w:jc")?.attributes["w:val"] == "center" })
+        for (paragraph, size) in zip(heads.prefix(3), ["26", "28", "28"]) {
+            let run = try #require(LandFormDocument.children(paragraph, "w:r").first)
+            #expect(Self.isOn(run, "w:b") && Self.size(run) == size)
+        }
+        // Nơi nhận sau "Kính gửi: " in đậm, chữ "Kính gửi: " thì không.
+        let recipient = LandFormDocument.children(heads[3], "w:r").filter { !Self.runText($0).isEmpty }
+        #expect(recipient.map(Self.runText) == ["Kính gửi: ", "Ủy ban nhân dân xã Cẩm Lý"])
+        #expect(recipient.map { Self.isOn($0, "w:b") } == [false, true])
+        let rule = try #require(Self.format(heads[1], "w:pPr", "w:pBdr").flatMap { LandFormDocument.children($0, "w:bottom").first })
+        #expect(rule.attributes["w:val"] == "single")
+        let indent = try #require(Self.format(heads[1], "w:pPr", "w:ind"))
+        let sides = ["w:left", "w:right"].compactMap { indent.attributes[$0].flatMap { Int($0) } }
+        // Vùng chữ 9354 twip trừ hai bên còn đúng dòng tiêu ngữ đậm 14 pt (171 pt = 3423 twip) cộng chừng 1 pt mỗi bên.
+        #expect(sides.count == 2 && sides[0] == sides[1])
+        #expect((3423...3480).contains(9354 - sides.reduce(0, +)))
+
+        // Nội dung: căn đều hai lề (trừ dòng chấm), lùi đầu dòng ít nhất 1 cm; mục 1, 2, 3 đậm.
+        let first = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("1. Người sử dụng đất") })
+        let last = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("Tôi/chúng tôi xin cam đoan") })
+        for paragraph in blocks[first...last] {
+            let text = LandFormDocument.text(paragraph)
+            let lead = Int(Self.format(paragraph, "w:pPr", "w:ind")?.attributes["w:firstLine"] ?? "") ?? 0
+            #expect(lead >= 567, "\(text)")
+            if !text.hasPrefix("(") || text.hasPrefix("(Trường hợp") {
+                #expect(Self.format(paragraph, "w:pPr", "w:jc")?.attributes["w:val"] == "both", "\(text)")
+            }
+            if ["1. ", "2. ", "3. "].contains(where: text.hasPrefix) {
+                #expect(LandFormDocument.children(paragraph, "w:r").allSatisfy { Self.isOn($0, "w:b") }, "\(text)")
+            }
+        }
+
+        // Khối ký: địa danh, ngày tháng năm nghiêng và không đậm; "Người kê khai" đậm; họ tên người ký chữ thường, đậm.
+        let signing = LandFormDocument.all("w:tc", in: document.body).filter {
+            LandFormDocument.text($0).contains("ghi rõ họ tên")
+        }
+        #expect(signing.count == (template.hasParcelTable ? 2 : 1))
+        for cell in signing {
+            let paragraphs = LandFormDocument.children(cell, "w:p")
+            let block = try #require(paragraphs.first)
+            let runs = LandFormDocument.children(block, "w:r")
+            let dateRuns = runs.prefix { LandFormDocument.all("w:br", in: $0).isEmpty }
+            #expect(dateRuns.map(Self.runText).joined() == "Cẩm Lý, ngày 11 tháng 11 năm 2026")
+            #expect(dateRuns.allSatisfy { Self.isOn($0, "w:i") && !Self.isOn($0, "w:b") })
+            let title = try #require(runs.first { Self.runText($0) == "Người kê khai" })
+            #expect(Self.isOn(title, "w:b"))
+            let name = try #require(paragraphs.last)
+            #expect(LandFormDocument.text(name) == "Nguyễn Văn Mẫu")
+            #expect(LandFormDocument.children(name, "w:r").allSatisfy { Self.isOn($0, "w:b") })
+            #expect(paragraphs.dropFirst().allSatisfy { Self.format($0, "w:pPr", "w:jc")?.attributes["w:val"] == "center" })
+        }
+    }
+
+    @Test func signingNameIsWrittenInLowerCaseWithCapitalInitials() {
+        #expect(LandFormDocx.signingName("NGUYỄN THỊ ĐÀO") == "Nguyễn Thị Đào")
+        #expect(LandFormDocx.signingName("  lê   văn\tán ") == "Lê Văn Án")
+        #expect(LandFormDocx.signingName("Nguyễn & <VĂN> \"MẪU\" 'A'") == "Nguyễn & <Văn> \"Mẫu\" 'A'")
+        #expect(LandFormDocx.signingName("") == "")
+    }
+
+    @Test func singleDigitDayAndMonthAreWrittenWithALeadingZero() throws {
+        var form = LandFormSample.form(.farmMulti)
+        form.day = 5
+        form.month = 2
+        let document = try LandFormDocument(try LandFormDocx.fill(form))
+        let dates = document.texts.filter { $0.contains(", ngày ") }.map { $0.prefix { $0 != "\n" } }
+        #expect(dates == ["Cẩm Lý, ngày 05 tháng 02 năm 2026", "Cẩm Lý, ngày 05 tháng 02 năm 2026"])
     }
 
     @Test func signatureSitsUnderTheSigningLineAndCardsOnTheLastPage() throws {
@@ -334,7 +473,7 @@ struct LandFormDocument {
         #expect(LandFormDocument.text(lines[0]).hasSuffix("(Ký, ghi rõ họ tên hoặc đóng dấu (nếu có))"))
         #expect(LandFormDocument.drawings(in: lines[0]).isEmpty)
         #expect(LandFormDocument.drawings(in: lines[1]).count == 1)
-        #expect(LandFormDocument.text(lines[2]) == "NGUYỄN VĂN MẪU")
+        #expect(LandFormDocument.text(lines[2]) == "Nguyễn Văn Mẫu")
         for line in lines[1...] {
             let format = LandFormDocument.children(line, "w:pPr").first
             #expect(LandFormDocument.attribute(format.flatMap { LandFormDocument.children($0, "w:jc").first }, "w:val") == "center")
@@ -358,13 +497,13 @@ struct LandFormDocument {
             before.append(LandFormDocument.attribute(format.flatMap { LandFormDocument.children($0, "w:spacing").first }, "w:before"))
         }
         #expect(before == ["340", "680"])
-        // Bỏ hai dòng trống trên mục 1 để khối ký có chỗ; dòng trống ngay dưới quốc hiệu còn nguyên.
+        // Có chữ ký hay không thì phần đầu đơn vẫn y nguyên: mẫu cách đoạn bằng định dạng, không có dòng trống để bỏ.
         let unsigned = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.residential)))
-        #expect(Array(unsigned.texts.prefix(7)) == ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Độc lập - Tự do - Hạnh phúc", "",
-                                                     "ĐƠN ĐĂNG KÝ ĐẤT ĐAI", "", "Kính gửi: Ủy ban nhân dân xã Cẩm Lý", ""])
-        #expect(Array(document.texts.prefix(5)) == ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Độc lập - Tự do - Hạnh phúc", "",
-                                                     "ĐƠN ĐĂNG KÝ ĐẤT ĐAI", "Kính gửi: Ủy ban nhân dân xã Cẩm Lý"])
-        #expect(document.texts[5].hasPrefix("1. Người sử dụng đất"))
+        let head = ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "Độc lập - Tự do - Hạnh phúc", "ĐƠN ĐĂNG KÝ ĐẤT ĐAI",
+                    "Kính gửi: Ủy ban nhân dân xã Cẩm Lý", "1. Người sử dụng đất, người quản lý đất:"]
+        #expect(Array(unsigned.texts.prefix(5)) == head)
+        #expect(Array(document.texts.prefix(5)) == head)
+        #expect(Array(unsigned.blocks.prefix(20)) == Array(document.blocks.prefix(20)))
     }
 
     @Test func multiParcelFormSignsBothTheFormAndTheParcelList() throws {
@@ -375,33 +514,49 @@ struct LandFormDocument {
         #expect(document.drawings.map(\.relationship) == ["rId7", "rId7", "rId8", "rId9"])
         #expect(document.archive.names.filter { $0.hasPrefix("word/media/") } ==
                 ["word/media/image1.png", "word/media/image2.jpg", "word/media/image3.jpg"])
-        #expect(document.tables.count == 2)
+        // Khối ký của trang đơn, bảng thửa, khối ký sau bảng thửa.
+        #expect(document.tables.count == 3)
         func signingLines(_ table: LandFormNode) throws -> [LandFormNode] {
             LandFormDocument.children(try #require(LandFormDocument.all("w:tc", in: table).last), "w:p")
         }
         func alignment(_ paragraph: LandFormNode) -> String? {
             LandFormDocument.attribute(LandFormDocument.all("w:jc", in: paragraph).first, "w:val")
         }
-        let form = try signingLines(document.tables[0]), list = try signingLines(document.tables[1])
+        let form = try signingLines(document.tables[0]), list = try signingLines(document.tables[2])
         #expect(form.count == 3 && list.count == 3)
-        #expect([alignment(form[1]), alignment(form[2])] == ["center", "center"])
-        // Khối ký cuối bảng thửa canh phải như chính khối đó.
-        #expect([alignment(list[0]), alignment(list[1]), alignment(list[2])] == ["right", "right", "right"])
-        #expect(LandFormDocument.text(list[2]) == "NGUYỄN VĂN MẪU")
+        // Hai khối ký cùng một kiểu: canh giữa cột phải, chữ ký và họ tên canh giữa theo khối.
+        for lines in [form, list] {
+            #expect(lines.map(alignment) == ["center", "center", "center"])
+            #expect(LandFormDocument.text(lines[2]) == "Nguyễn Văn Mẫu")
+        }
+        #expect(LandFormDocument.drawings(in: document.tables[1]).isEmpty)
     }
 
     // MARK: Bảng thửa
 
-    @Test func parcelTableHasTheSameShapeAsThePythonOne() throws {
+    @Test func parcelTableKeepsThePythonColumnsAndIsSignedBelow() throws {
         let document = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.farmMulti)))
-        let table = try #require(document.tables.last)
+        try #require(document.tables.count == 3)
+        let table = document.tables[1]
         let properties = try #require(LandFormDocument.children(table, "w:tblPr").first)
         #expect(LandFormDocument.attribute(LandFormDocument.children(properties, "w:tblStyle").first, "w:val") == "TableGrid")
+        // Lưới cột theo tỷ lệ nội dung thường gặp (cột số hẹp, địa chỉ và nguồn gốc rộng), cộng lại đúng vùng chữ.
         let grid = try #require(LandFormDocument.children(table, "w:tblGrid").first)
-        #expect(LandFormDocument.children(grid, "w:gridCol").map { LandFormDocument.attribute($0, "w:w") } == Array(repeating: "1175", count: 8))
+        let widths = LandFormDocument.children(grid, "w:gridCol").compactMap { LandFormDocument.attribute($0, "w:w").flatMap { Int($0) } }
+        #expect(widths == [571, 898, 833, 2226, 917, 758, 1188, 1963])
+        #expect(widths.reduce(0, +) == 9354)
+        #expect(widths[3] > widths[0] * 3 && widths[7] > widths[4] * 2)
         let rows = LandFormDocument.children(table, "w:tr")
-        #expect(rows.count == 2 + 5 + 1)
-        #expect(rows.map { LandFormDocument.children($0, "w:tc").count } == [8, 8, 8, 8, 8, 8, 8, 1])
+        #expect(rows.count == 2 + 5)
+        #expect(rows.allSatisfy { LandFormDocument.children($0, "w:tc").count == 8 })
+        // Chữ giữa ô theo chiều dọc ở mọi ô của bảng thửa.
+        let cellsOfTable = rows.flatMap { LandFormDocument.children($0, "w:tc") }
+        #expect(cellsOfTable.allSatisfy { LandFormDocument.attribute(LandFormDocument.all("w:vAlign", in: $0).first, "w:val") == "center" })
+        // Ô nào cũng rộng đúng cột của nó.
+        for row in rows {
+            let cells = LandFormDocument.children(row, "w:tc").map { LandFormDocument.attribute(LandFormDocument.all("w:tcW", in: $0).first, "w:w") }
+            #expect(cells == widths.map(String.init))
+        }
         func cellTexts(_ row: LandFormNode) -> [String] { LandFormDocument.children(row, "w:tc").map(LandFormDocument.text) }
         #expect(cellTexts(rows[0]) == ["Số\nthứ\ntự", "Thửa\nđất số\n(nếu có)", "Tờ bản\nđồ số\n(nếu có)", "Địa chỉ thửa đất",
                                        "Diện tích\n(m²)", "Sử\ndụng\nvào\nmục\nđích", "Thời hạn\nđề nghị được sử\ndụng đất",
@@ -414,25 +569,40 @@ struct LandFormDocument {
             LandFormDocument.attribute(LandFormDocument.all("w:jc", in: $0).first, "w:val")
         }
         #expect(aligned == ["center", "center", "center", nil, "center", "center", "center", nil])
-        // Hàng cuối gộp 8 cột, canh phải.
-        let last = try #require(LandFormDocument.children(rows[7], "w:tc").first)
-        #expect(LandFormDocument.attribute(LandFormDocument.all("w:gridSpan", in: last).first, "w:val") == "8")
-        #expect(LandFormDocument.attribute(LandFormDocument.all("w:tcW", in: last).first, "w:w") == "9400")
-        #expect(LandFormDocument.attribute(LandFormDocument.all("w:jc", in: last).first, "w:val") == "right")
-        #expect(LandFormDocument.text(last) == "Cẩm Lý, ngày 11 tháng 11 năm 2026\nNgười kê khai\n(Người sử dụng đất/Người quản lý đất)\n(Ký và ghi rõ họ tên)")
-        // Bảng nằm cuối thân, ngay trước khai báo trang; đoạn giữ chỗ đã trống.
+        // Chữ trong bảng 12 pt (hàng đánh số 11 pt nghiêng), tiêu đề cột đậm; đoạn trong ô không cách trên dưới.
+        let sizes = rows.map { row in Set(LandFormDocument.all("w:sz", in: row).compactMap { LandFormDocument.attribute($0, "w:val") }) }
+        #expect(sizes == [["24"], ["22"], ["24"], ["24"], ["24"], ["24"], ["24"]])
+        #expect(LandFormDocument.all("w:r", in: rows[0]).allSatisfy { !LandFormDocument.all("w:b", in: $0).isEmpty })
+        #expect(LandFormDocument.all("w:r", in: rows[1]).allSatisfy { !LandFormDocument.all("w:i", in: $0).isEmpty })
+        for spacing in LandFormDocument.all("w:spacing", in: table) {
+            #expect(LandFormDocument.attribute(spacing, "w:before") == "0" && LandFormDocument.attribute(spacing, "w:after") == "0")
+        }
+
+        // Sau bảng: một đoạn trống (hai bảng liền nhau thì Word gộp làm một) rồi khối ký không kẻ ô, cột phải canh giữa.
         let blocks = document.body.elements
-        #expect(blocks.suffix(2).map(\.name) == ["w:tbl", "w:sectPr"])
+        #expect(blocks.suffix(4).map(\.name) == ["w:tbl", "w:p", "w:tbl", "w:sectPr"])
+        #expect(LandFormDocument.text(blocks[blocks.count - 3]) == "")
+        let signing = document.tables[2]
+        let borders = LandFormDocument.all("w:tblBorders", in: signing).first?.elements ?? []
+        #expect(borders.count == 6 && borders.allSatisfy { LandFormDocument.attribute($0, "w:val") == "nil" })
+        let columns = LandFormDocument.all("w:gridCol", in: signing).compactMap { LandFormDocument.attribute($0, "w:w").flatMap { Int($0) } }
+        #expect(columns == [3742, 5612])
+        let cells = LandFormDocument.all("w:tc", in: signing)
+        #expect(cells.map(LandFormDocument.text) == ["", "Cẩm Lý, ngày 11 tháng 11 năm 2026\nNgười kê khai\n(Người sử dụng đất/Người quản lý đất)\n(Ký và ghi rõ họ tên)"])
+        #expect(LandFormDocument.attribute(LandFormDocument.all("w:jc", in: cells[1]).first, "w:val") == "center")
         #expect(!document.text.contains("{{"))
         #expect(document.text.contains("Tổng số thửa đất: 5."))
+        // Trang Danh sách các thửa đất mở trang mới bằng thuộc tính của đoạn tiêu đề, không bằng đoạn ngắt trang.
+        let title = try #require(LandFormDocument.children(document.body, "w:p").first { LandFormDocument.text($0) == "DANH SÁCH CÁC THỬA ĐẤT" })
+        #expect(!LandFormDocument.all("w:pageBreakBefore", in: title).isEmpty)
     }
 
     @Test func blankParcelRowsAreSkippedAndCodesAreTidied() throws {
         var form = LandFormSample.form(.farmMulti)
         form.parcels = [LandParcel(), LandParcel(number: " 8 ", sheet: "3", landUse: "luc + cln"), LandParcel(address: "   ")]
         let document = try LandFormDocument(try LandFormDocx.fill(form))
-        let rows = LandFormDocument.children(try #require(document.tables.last), "w:tr")
-        #expect(rows.count == 4)
+        let rows = LandFormDocument.children(try #require(document.tables.dropLast().last), "w:tr")
+        #expect(rows.count == 3)
         #expect(LandFormDocument.children(rows[2], "w:tc").map(LandFormDocument.text) == ["1", "8", "3", "", "", "LUC+CLN", "", ""])
         #expect(document.text.contains("Tổng số thửa đất: 1."))
     }
@@ -440,19 +610,22 @@ struct LandFormDocument {
     // MARK: Ô trống
 
     @Test func blankFieldsBecomeDottedLinesForHandwriting() throws {
-        let long = LandForm.longBlank, short = LandForm.shortBlank
+        let long = LandForm.longBlank, short = LandForm.shortBlank, id = LandForm.idBlank, contact = LandForm.contactBlank
+        let narrow = LandForm.narrowBlank
         let single = try LandFormDocument(try LandFormDocx.fill(LandFormSample.blank(.residential)))
         let lines = single.texts
         #expect(lines.contains("Kính gửi: \(long)"))
         #expect(lines.contains("a) Họ và tên (2): \(long)."))
-        #expect(lines.contains("b) Giấy tờ nhân thân/pháp nhân (3): CCCD \(long)."))
+        #expect(lines.contains("b) Giấy tờ nhân thân/pháp nhân (3): CCCD \(id)."))
         #expect(lines.contains("c) Địa chỉ (4): \(long)."))
-        #expect(lines.contains("d) Điện thoại liên hệ (nếu có): \(long) Hộp thư điện tử (nếu có): \(long)"))
+        #expect(lines.contains("d) Điện thoại liên hệ (nếu có): \(contact) Hộp thư điện tử (nếu có): \(contact)"))
         #expect(lines.contains("a) Thửa đất số: \(short); Tờ bản đồ số: \(short)"))
         #expect(lines.contains("b) Địa chỉ (5): \(long)."))
-        #expect(lines.contains("c) Diện tích (6): \(short) m²; sử dụng chung: ....... m²; sử dụng riêng: \(short) m²."))
-        #expect(lines.contains("d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (\(short)), từ thời điểm \(short)"))
-        #expect(lines.contains("e) Nguồn gốc sử dụng đất (9): \(long)"))
+        #expect(lines.contains("c) Diện tích (6): \(narrow) m²; sử dụng chung: ....... m²; sử dụng riêng: \(narrow) m²."))
+        #expect(lines.contains("Diện tích quản lý: \(narrow) m²"))
+        #expect(lines.contains("d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (\(narrow)), từ thời điểm: \(narrow)"))
+        #expect(lines.contains("đ) Thời hạn đề nghị được sử dụng đất (8): \(short)"))
+        #expect(lines.contains("e) Nguồn gốc sử dụng đất (9): \(long)."))
         #expect(lines.contains("(1) CCCD"))
         #expect(lines.contains("(2)\(LandForm.dotLine)"))
         #expect(lines.contains("(3)\(LandForm.dotLine)"))
@@ -463,27 +636,34 @@ struct LandFormDocument {
         noPapers.attachments = []
         let farm = try LandFormDocument(try LandFormDocx.fill(noPapers))
         #expect(farm.texts.contains("(1)\(LandForm.dotLine)"))
-        #expect(farm.texts.contains("d) Đang sử dụng/quản lý vào mục đích (7): \(short), từ thời điểm: \(short)"))
+        #expect(farm.texts.contains("d) Đang sử dụng/quản lý vào mục đích (7): \(narrow), từ thời điểm: \(narrow)"))
 
         let multi = try LandFormDocument(try LandFormDocx.fill(LandFormSample.blank(.farmMulti)))
-        #expect(multi.texts.contains("    Tổng số thửa đất: \(short)."))
-        let rows = LandFormDocument.children(try #require(multi.tables.last), "w:tr")
-        #expect(rows.count == 3)
-        #expect(LandFormDocument.text(rows[2]).hasPrefix("\(short), ngày 11 tháng 11 năm 2026\n"))
+        #expect(multi.texts.contains("Tổng số thửa đất: \(short)."))
+        let rows = LandFormDocument.children(try #require(multi.tables.dropLast().last), "w:tr")
+        #expect(rows.count == 2)
+        let signingTable = try #require(multi.tables.last)
+        let signing = try #require(LandFormDocument.all("w:tc", in: signingTable).last)
+        #expect(LandFormDocument.text(signing).hasPrefix("\(short), ngày 11 tháng 11 năm 2026\n"))
     }
 
-    @Test func indentSpacesOfTheTemplateSurvive() throws {
-        // Chỗ thụt đầu dòng của mẫu là một run chỉ có dấu cách; bộ đọc XML mặc định bỏ mất.
-        let document = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.residential)))
+    @Test func indentSpacesOfAnEditedTemplateSurvive() throws {
+        // Mẫu người dùng tự sửa có thể thụt đầu dòng bằng một run chỉ có dấu cách; bộ đọc XML mặc định bỏ mất run đó.
+        let spaced = try Self.replacingDocument(in: try LandFormTemplate.residential.templateData()) {
+            $0.replacingOccurrences(of: "<w:r><w:t xml:space=\"preserve\">Diện tích quản lý: </w:t></w:r>",
+                                    with: "<w:r><w:t xml:space=\"preserve\">    </w:t></w:r><w:r><w:t xml:space=\"preserve\">Diện tích quản lý: </w:t></w:r>")
+        }
+        let spacedXML = try #require(try DocxArchive(data: spaced).text("word/document.xml"))
+        try #require(spacedXML.contains(">    </w:t>"))
+        let document = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.residential), template: spaced))
         #expect(document.texts.contains("    Diện tích quản lý: 250,5 m²"))
-        #expect(document.texts.contains { $0.hasPrefix("        Tôi/chúng tôi xin cam đoan") })
 
         // Cả khi ô ở cùng đoạn bị chia nhiều run và chữ cả đoạn phải gom về run đầu.
         let split = try Self.replacingDocument(in: try LandFormTemplate.farmMulti.templateData()) {
             $0.replacingOccurrences(of: "<w:t>{{SO_LUONG_THUA}}</w:t>", with: "<w:t>{{SO_LUONG_</w:t></w:r><w:r><w:t>THUA}}</w:t>")
         }
         let gathered = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.farmMulti), template: split))
-        #expect(gathered.texts.contains("    Tổng số thửa đất: 5."))
+        #expect(gathered.texts.contains("Tổng số thửa đất: 5."))
     }
 
     // MARK: Chữ người dùng gõ
@@ -520,7 +700,7 @@ struct LandFormDocument {
         #expect(document.texts.contains("c) Địa chỉ (4): Số 1 < 2 > 0 & \"ngõ\"."))
         #expect(document.texts.contains("Kính gửi: UBND xã A&B </w:t>"))
         #expect(document.texts.contains("Cha & mẹ <cho>"))
-        #expect(document.texts.contains("NGUYỄN & <VĂN> \"MẪU\" 'A'"))
+        #expect(document.texts.contains("Nguyễn & <Văn> \"Mẫu\" 'A'"))
         #expect(document.texts.contains { $0.hasPrefix("Cẩm <Lý>, ngày 11") })
         // Số đoạn không đổi: chữ gõ không thành phần tử XML.
         let plain = try LandFormDocument(try LandFormDocx.fill(LandFormSample.form(.farmMulti), signature: images.signature, cards: images.cards))
@@ -689,9 +869,8 @@ struct LandFormDocument {
         let one = try LandFormDocument(try LandFormDocx.fill(form, cards: [images.cards[0]]))
         #expect(one.drawings == [LandFormDocument.Drawing(width: 3_081_600, height: 1_942_748, relationship: "rId7")])
         #expect(one.archive["word/media/image1.jpg"] == images.cards[0])
-        // Không có chữ ký thì không bỏ dòng trống nào và khối ký để trống cho người dân ký tay.
-        #expect(one.texts.filter { $0 == "NGUYỄN VĂN MẪU" }.isEmpty)
-        #expect(one.texts[4] == "")
+        // Không có chữ ký thì khối ký để trống cho người dân ký tay.
+        #expect(one.texts.filter { $0 == "Nguyễn Văn Mẫu" }.isEmpty)
 
         let twice = try LandFormDocument(try LandFormDocx.fill(form, cards: [images.cards[0], images.cards[0]]))
         #expect(twice.drawings.map(\.relationship) == ["rId7", "rId7"])

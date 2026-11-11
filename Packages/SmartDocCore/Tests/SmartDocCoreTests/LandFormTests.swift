@@ -73,7 +73,7 @@ import Testing
             let values = LandFormSample.form(template).placeholders()
             #expect(values == [
                 "{{HO_TEN}}": "NGUYỄN VĂN MẪU", "{{SO_CCCD}}": "001099000001", "{{DIA_CHI_CHU}}": LandFormSample.address,
-                "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.longBlank, "{{DIA_DANH}}": "Cẩm Lý",
+                "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
                 "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026",
                 "{{SO_THUA}}": "123", "{{SO_TO}}": "45", "{{DIA_CHI_THUA}}": LandFormSample.address, "{{DIEN_TICH}}": "250,5",
                 "{{LOAI_DAT}}": "ONT+CLN", "{{THOI_DIEM}}": "1993", "{{THOI_HAN}}": "Lâu dài", "{{NGUON_GOC}}": "Nhận chuyển nhượng",
@@ -88,29 +88,46 @@ import Testing
         form.parcels.insert(LandParcel(), at: 2)
         #expect(form.placeholders() == [
             "{{HO_TEN}}": "NGUYỄN VĂN MẪU", "{{SO_CCCD}}": "001099000001", "{{DIA_CHI_CHU}}": LandFormSample.address,
-            "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.longBlank, "{{DIA_DANH}}": "Cẩm Lý",
+            "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
             "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026", "{{SO_LUONG_THUA}}": "5",
         ])
     }
 
     @Test func blankFieldsBecomeDots() {
-        #expect(LandForm.longBlank == String(repeating: "…", count: 24))
-        #expect(LandForm.shortBlank == String(repeating: "…", count: 8))
-        #expect(LandForm.dotLine.count == 136 && LandForm.dotLine.allSatisfy { $0 == "." })
-        let long = LandForm.longBlank, short = LandForm.shortBlank
+        // Mỗi dòng có ô trống vừa một dòng chữ 13 pt của mẫu (đo bằng bản in ở DocxRendererTests): ô dài sau nhãn "e) Nguồn
+        // gốc sử dụng đất (9): ", số CCCD sau nhãn dài của nó, điện thoại và hộp thư chung một dòng, hai ô hẹp một dòng ở
+        // diện tích và mục đích + thời điểm; dòng chấm sau "(2)".
+        let dots = { (count: Int) in String(repeating: "…", count: count) }
+        #expect(LandForm.longBlank == dots(20) && LandForm.shortBlank == dots(8) && LandForm.idBlank == dots(15))
+        #expect(LandForm.contactBlank == dots(5) && LandForm.narrowBlank == dots(3))
+        #expect(LandForm.dotLine.count == 120 && LandForm.dotLine.allSatisfy { $0 == "." })
+        let long = LandForm.longBlank, short = LandForm.shortBlank, id = LandForm.idBlank, contact = LandForm.contactBlank
+        let narrow = LandForm.narrowBlank
         let single = LandFormSample.blank(.residential).placeholders()
         #expect(single == [
-            "{{HO_TEN}}": long, "{{SO_CCCD}}": long, "{{DIA_CHI_CHU}}": long, "{{DIEN_THOAI}}": long, "{{EMAIL}}": long,
+            "{{HO_TEN}}": long, "{{SO_CCCD}}": id, "{{DIA_CHI_CHU}}": long, "{{DIEN_THOAI}}": contact, "{{EMAIL}}": contact,
             "{{DIA_DANH}}": short, "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026",
-            "{{SO_THUA}}": short, "{{SO_TO}}": short, "{{DIA_CHI_THUA}}": long, "{{DIEN_TICH}}": short, "{{LOAI_DAT}}": short,
-            "{{THOI_DIEM}}": short, "{{THOI_HAN}}": short, "{{NGUON_GOC}}": long,
+            "{{SO_THUA}}": short, "{{SO_TO}}": short, "{{DIA_CHI_THUA}}": long, "{{DIEN_TICH}}": narrow, "{{LOAI_DAT}}": narrow,
+            "{{THOI_DIEM}}": narrow, "{{THOI_HAN}}": short, "{{NGUON_GOC}}": long,
         ])
         var multi = LandFormSample.blank(.farmMulti)
         multi.parcels = [LandParcel(), LandParcel(address: "  ")]
         #expect(multi.placeholders() == [
-            "{{HO_TEN}}": long, "{{SO_CCCD}}": long, "{{DIA_CHI_CHU}}": long, "{{DIEN_THOAI}}": long, "{{EMAIL}}": long,
+            "{{HO_TEN}}": long, "{{SO_CCCD}}": id, "{{DIA_CHI_CHU}}": long, "{{DIEN_THOAI}}": contact, "{{EMAIL}}": contact,
             "{{DIA_DANH}}": short, "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026", "{{SO_LUONG_THUA}}": short,
         ])
+    }
+
+    @Test func dayAndMonthBelowTenGetALeadingZeroLikeAnAdministrativeDate() {
+        // Ngày nhỏ hơn 10 và tháng 1, 2 ghi thêm số 0 phía trước; tháng 3 trở đi không.
+        var form = LandFormSample.blank(.residential)
+        for (day, month, expected) in [(5, 2, ("05", "02")), (9, 1, ("09", "01")), (10, 3, ("10", "3")), (1, 12, ("01", "12")),
+                                       (31, 9, ("31", "9"))] {
+            form.day = day
+            form.month = month
+            let values = form.placeholders()
+            #expect(values["{{NGAY}}"] == expected.0 && values["{{THANG}}"] == expected.1, "\(day)/\(month)")
+        }
     }
 
     @Test func placeholdersTidyTextAndUppercaseTheName() {
