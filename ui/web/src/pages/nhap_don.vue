@@ -88,13 +88,19 @@ async function napKetNoi() {
     if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loiMo.value = e.loi
   }
 }
+// Mở bảng → nạp PIN / mã QR mới (không nhớ PIN ở trình duyệt); đang mở thì nạp lại mỗi 30 giây (bỏ qua khi tab ẩn) để thấy trạng thái
+// mới: máy chủ tiếp nhận tạm ngừng nhận ghép vì nhập sai PIN nhiều lần (khoa_vi_sai_pin — PR #164), tab khác vừa bấm Mở / Dừng nhận.
+let henQr: ReturnType<typeof setInterval> | undefined
 watch(moQr, v => {
   hoiDung.value = false
   loiMo.value = ''
+  clearInterval(henQr)
   if (!v) return
   if (don.id) void moPhien(don.id)               // điện thoại gửi vào đơn của tab này
   void napKetNoi()
+  henQr = setInterval(() => { if (!hoiDung.value && document.visibilityState !== 'hidden') void napKetNoi() }, 30_000)
 })
+onBeforeUnmount(() => clearInterval(henQr))
 const moNhan = useHanhDong(async () => {
   const d = await api.post<{ buoc: { buoc: string; ok: boolean; cau: string }[] }>('/api/tiep-nhan/mo-nhan')
   loiMo.value = d.buoc.filter(b => !b.ok).map(b => b.cau).join(' · ')
