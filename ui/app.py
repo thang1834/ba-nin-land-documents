@@ -35,6 +35,10 @@ CA_XA = '(cả xã)'
 # initial_sidebar_state → THU_GON_JS bên dưới.
 st.set_page_config(page_title=f'GTDD — {paths.ten_hien_dia_ban()}' if config.DIA_BAN else 'GTDD', page_icon='🗂️', layout='wide',
                    initial_sidebar_state='collapsed')
+from core import khoa_giao_dien  # noqa: E402
+if khoa_giao_dien.dang_giu(config.DATA_ROOT):    # máy chủ giao diện mới (FastAPI) đang chạy trên cùng data/: không chạy song song
+    st.error(khoa_giao_dien.CAU)
+    st.stop()
 # Streamlit thu gọn = section[data-collapsed=true] trượt hẳn ra ngoài (translateX, rộng 0). Giữ lại dải 60px: nút » mở thanh bên ở trên
 # cùng rồi biểu tượng trang, rê chuột hiện tên trang (bản chỉ Rà soát OCR không có danh sách trang: dải chỉ có »). Dải nằm dưới header
 # (z 999990) — nút » thuộc header, đặt cố định vào giữa dải (03/11/2026; trước nằm ngoài dải, đầu vùng trang).
