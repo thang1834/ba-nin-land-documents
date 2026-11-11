@@ -37,6 +37,13 @@ export const CAU_DIEN_QR = 'Đã điền họ tên, số CCCD từ mã QR trên 
 export const CAU_DIEN_CHU = 'Đã điền họ tên, số CCCD từ chữ in trên thẻ'
 const TRE_MS = 250
 
+// Phiên đơn điện thoại của tab, nhớ ở mức module (sau soát #161): rời trang Nhập đơn rồi quay lại trong SPA thì gắn lại đúng phiên —
+// ảnh CCCD / chữ ký vừa chụp không mất (như nd_don_id của trang Streamlit sống qua chuyển trang). Không dùng sessionStorage: F5 là form
+// trống, phải là phiên mới — gắn lại thì ảnh của người trước hiện trên đơn trống.
+let donNho = ''
+/** Quên phiên đã nhớ (test). */
+export function quenDonNho() { donNho = '' }
+
 export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
 
 export function macDinhLoai(d: MacDinh): Record<MaMau, string[]> {
@@ -99,7 +106,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
         f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
       }
       if (!d.dien_thoai) boPhien()                                         // chế độ kho: không có điện thoại
-      else if (!don.id) void moPhien('')
+      else if (!don.id) {                                                 // lần nạp đầu: gắn lại phiên đã nhớ (quay lại trang) hoặc mở mới;
+        don.id = donNho                                                    // phiên đã bị dọn → máy chủ trả phiên mới
+        void moPhien(donNho)
+      }
     } catch (e) {
       if (so !== lanMd) return
       if (laCong(e)) cong.value = e
@@ -180,10 +190,12 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     theHe++
     Object.assign(don, { id: '', rev: 0, tt: null })
     daDien = ''
+    donNho = ''
   }
 
   function apPhien(r: PhienDon) {
     Object.assign(don, { id: r.id, rev: r.rev, tt: r })
+    donNho = r.id
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
     if ((so || ten) && khoa !== daDien) {
