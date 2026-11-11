@@ -70,6 +70,13 @@ public final class PhoneLinkHub: ObservableObject {
     public private(set) var qr: CGImage?
     /// Tự xếp thẻ bấm nhầm GCN sang GT và ngược lại, như Camera trên bàn.
     public var autoSort = true
+    /// Nhãn ô GCN trên trang web và trong lời nhắc: "GCN" khi quét hồ sơ; app đặt `PhoneLinkBoard.formTitle` ("Đơn") khi
+    /// lô nhận ảnh là lô đơn. Lời nhắc đổi từ lần trả lời kế tiếp; trang đã mở trên điện thoại giữ nhãn lúc tải, tải lại
+    /// (quét lại mã QR) mới đổi nút.
+    public var gcnTitle: String {
+        get { board.gcnTitle }
+        set { if board.gcnTitle != newValue { board.gcnTitle = newValue } }
+    }
 
     private var server: PhoneLinkServer?
     private let backend: Backend
@@ -126,7 +133,7 @@ public final class PhoneLinkHub: ObservableObject {
     public func handle(_ request: HTTPRequest) async -> HTTPResponse {
         switch PhoneLinkRouter.route(request, token: token) {
         case .page(let authorized):
-            return .html(PhoneLinkPage.html(token: authorized ? token : nil))
+            return .html(PhoneLinkPage.html(token: authorized ? token : nil, gcnTitle: board.gcnTitle))
         case .join(let name):
             return .json(board.join(name: name).snapshot)
         case .state(let id):
@@ -237,7 +244,7 @@ public final class PhoneLinkHub: ObservableObject {
         if resolved == nil { resolved = await backend.batch() }
         guard let batchID = resolved, let record = backend.lookup(batchID, caseID), board.lane(id) != nil else { return false }
         board.attach(id, batchID: batchID, caseID: caseID, gcnCount: record.gcnPages.count, gtCount: record.gtPages.count,
-                     serial: Self.name(of: record))
+                     serial: Self.name(of: record), gcnWanted: record.gcnPagesWanted)
         if let lane = board.lane(id) { backend.focus(batchID, caseID, lane) }
         return true
     }
@@ -342,9 +349,12 @@ public final class PhoneLinkHub: ObservableObject {
         return PhoneLinkReply(ok: false, message: message, lane: board.lane(id)?.snapshot)
     }
 
-    /// Tên chỉ báo khi đã dùng được để xuất; đề xuất chưa chắc không gửi xuống điện thoại.
+    /// Tên chỉ báo khi đã dùng được để xuất; đề xuất chưa chắc không gửi xuống điện thoại. Hồ sơ đơn không có seri: tên
+    /// là mã của đơn, chưa đủ mã thì họ tên người kê khai.
     static func name(of record: CaseRecord?) -> String? {
-        guard let record, record.serialStatus.isNamed, let serial = record.serial else { return nil }
+        guard let record else { return nil }
+        if let form = record.form { return form.title }
+        guard record.serialStatus.isNamed, let serial = record.serial else { return nil }
         return serial.description
     }
 

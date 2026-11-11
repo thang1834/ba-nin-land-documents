@@ -47,6 +47,10 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
     /// Đủ để xuất: có mã và có thôn.
     public var isReady: Bool { code != nil && !tidyHamlet.isEmpty }
 
+    /// Chưa có gì của người dùng: chưa gõ ô nào (xem `LandForm.isBlank`), chưa chọn thôn, chưa ký. Địa bàn không tính vì
+    /// đơn mới mang sẵn địa bàn đã nhớ.
+    public var isBlank: Bool { form.isBlank && tidyHamlet.isEmpty && signature == nil }
+
     /// Đơn như sẽ in: thêm "Kính gửi" và địa danh dòng ký theo địa bàn đã chụp.
     public var composed: LandForm {
         var filled = form

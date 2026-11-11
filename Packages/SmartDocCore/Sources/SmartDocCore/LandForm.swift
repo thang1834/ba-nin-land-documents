@@ -118,7 +118,7 @@ public struct LandForm: Codable, Hashable, Sendable {
         address = ""
         phone = ""
         email = ""
-        attachments = ["CCCD", "", ""]
+        attachments = Self.defaultAttachments
         parcel = LandParcel()
         since = ""
         parcels = []
@@ -148,6 +148,9 @@ public struct LandForm: Codable, Hashable, Sendable {
         month = try c.decodeIfPresent(Int.self, forKey: .month) ?? month
         year = try c.decodeIfPresent(Int.self, forKey: .year) ?? year
     }
+
+    /// Ba dòng giấy tờ nộp kèm của đơn mới: dòng (1) ghi sẵn "CCCD".
+    static let defaultAttachments = ["CCCD", "", ""]
 
     /// Ô dài bỏ trống: dòng chấm cho người dân viết tay.
     public static let longBlank = String(repeating: "…", count: 24)
@@ -258,8 +261,27 @@ public struct LandForm: Codable, Hashable, Sendable {
         let sheet = Self.tidy(first?.sheet ?? ""), number = Self.tidy(first?.number ?? "")
         guard !commune.isEmpty, !sheet.isEmpty, !number.isEmpty else { return nil }
         let code = "CHUACOGIAY_\(commune)_\(sheet)_\(number)"
-        let range = NSRange(code.startIndex..., in: code)
-        return Self.caseCodePattern.firstMatch(in: code, range: range) == nil ? nil : code
+        return Self.isCaseCode(code) ? code : nil
+    }
+
+    /// Chữ có đúng dạng mã hồ sơ của đơn "CHUACOGIAY_<mã xã 5 số>_<tờ>_<thửa>" không. Dùng để nhận ra file và thư mục của
+    /// một đơn ("CHUACOGIAY_09876_7_10 - GCN.pdf") giữa các file đặt tên theo số seri.
+    public static func isCaseCode(_ text: String) -> Bool {
+        caseCodePattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    /// Chưa gõ gì vào đơn. Những thứ app tự đặt cho đơn mới không tính: mẫu, ngày, dòng "CCCD" của giấy tờ nộp kèm, mã
+    /// loại đất chọn sẵn theo địa bàn, "Kính gửi" và địa danh dòng ký. Chỉ xét các ô mà mẫu đang chọn in ra.
+    public var isBlank: Bool {
+        guard [fullName, idNumber, address, phone, email, since].allSatisfy({ Self.tidy($0).isEmpty }) else { return false }
+        let lines = attachments.map(Self.tidy).filter { !$0.isEmpty }
+        guard lines.isEmpty || lines == Self.defaultAttachments.filter({ !$0.isEmpty }) else { return false }
+        func untyped(_ parcel: LandParcel) -> Bool {
+            var typed = parcel
+            typed.landUse = ""
+            return typed.isBlank
+        }
+        return template.hasParcelTable ? parcels.allSatisfy(untyped) : untyped(parcel)
     }
 
     /// Chữ người dùng gõ có "{{" hay "}}" ở bất kỳ ô nào: trùng dấu của ô giữ chỗ trong mẫu Word, điền vào sẽ làm

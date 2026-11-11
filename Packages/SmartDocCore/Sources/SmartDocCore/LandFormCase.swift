@@ -55,8 +55,10 @@ public enum LandFormCase {
             // Thư mục tạm sót lại từ lần lưu bị ngắt giữa chừng.
             try? files.removeItem(at: staging)
             try files.createDirectory(at: staging, withIntermediateDirectories: false)
-            try write(formPDF, staging.appendingPathComponent("\(code) - GCN.pdf"))
-            if let cardPDF, !cardPDF.isEmpty { try write(cardPDF, staging.appendingPathComponent("\(code) - GT.pdf")) }
+            try write(formPDF, staging.appendingPathComponent(fileName(code: code, kind: .gcn)))
+            if let cardPDF, !cardPDF.isEmpty {
+                try write(cardPDF, staging.appendingPathComponent(fileName(code: code, kind: .gt)))
+            }
             try rename(staging, to: target, taken: taken)
         } catch {
             try? files.removeItem(at: staging)
@@ -68,9 +70,14 @@ public enum LandFormCase {
         return target
     }
 
+    /// Tên file của một hồ sơ đơn: "<mã> - GCN.pdf" là tờ đơn, "<mã> - GT.pdf" là thẻ căn cước. Một chỗ đặt tên cho cả
+    /// lúc lưu, lúc xuất lô đơn và lúc tìm theo tên file.
+    public static func fileName(code: String, kind: DocumentKind) -> String { "\(code) - \(kind.rawValue).pdf" }
+
     /// Tên thư mục dạng NFC, bỏ khoảng trắng hai đầu. Từ chối tên trống, có dấu phân cách đường dẫn, hay bắt đầu bằng
-    /// dấu chấm (thư mục ẩn, và ".." trỏ ra ngoài thư mục gốc).
-    private static func folderName(_ raw: String) throws -> String {
+    /// dấu chấm (thư mục ẩn, và ".." trỏ ra ngoài thư mục gốc). Luật chung cho thư mục thôn và thư mục mã, cả khi lưu
+    /// một hồ sơ lẫn khi xuất cả lô đơn.
+    public static func folderName(_ raw: String) throws -> String {
         let name = raw.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), !name.contains(":"),
               !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
