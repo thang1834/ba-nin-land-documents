@@ -425,3 +425,15 @@ def test_khoi_dong_don_phien_don_cu(co_thon, may, dv):
         os.utime(kd.goc / i, (xa, xa))
     R.khoi_tao(dv)
     assert not (kd.goc / cu).exists() and (kd.goc / moi).is_dir() and (kd.goc / con).is_dir()
+
+
+def test_kiem_trung_loi_doc_thu_muc_khong_500(du_luu, may, monkeypatch, pdf_gia):
+    """Soát #163: kiem_trung đọc thư mục quét của thôn bị Windows từ chối → 423 câu tiếng Việt, không 500; chưa tạo PDF."""
+    from may_chu import chuyen
+
+    def bi_tu_choi(*a, **k):
+        raise PermissionError(5, 'Access is denied', str(du_luu.INPUT_HO_SO / 'Chợ Sa'))
+    monkeypatch.setattr(chuyen, 'kiem_trung', bi_tu_choi)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': _du_anh(du_luu, may), 'thon': 'Chợ Sa'})
+    assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and r.json()['loi'].startswith('Không kiểm được hồ sơ trùng:')
+    assert pdf_gia == []

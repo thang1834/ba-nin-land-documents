@@ -383,7 +383,10 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     doc = dien(mau, gan_anh(d, anh))
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
         from may_chu import chuyen
-        ly_do = chuyen.kiem_trung(ma, thon, nc.dd)            # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
+        try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
+            ly_do = chuyen.kiem_trung(ma, thon, nc.dd)
+        except OSError as e:                                   # không đọc được thư mục quét của thôn / phiên OCR → câu, không 500
+            raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
         if ly_do:
             raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
         don_pdf, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
