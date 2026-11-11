@@ -396,4 +396,4 @@ def test_ban_chi_doi_ten_chi_chay_test_trang_do():
     """Bản --chi-doi-ten (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần doi_ten_gcn thôi"): bước kiểm [7] chỉ chạy test của trang
     Đổi tên + RapidOCR thay cho cả bộ 35–40 phút; các file đó phải có thật (đổi tên file test thì sửa TEST_CHI_DOI_TEN)."""
     assert dg.TEST_CHI_DOI_TEN and all((ROOT / f).is_file() for f in dg.TEST_CHI_DOI_TEN)
-    assert {'tests/test_doi_ten_gcn.py', 'tests/test_doi_ten_gcn_ui.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)
+    assert {'tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)
