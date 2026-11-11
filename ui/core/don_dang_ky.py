@@ -791,3 +791,22 @@ def luu_ho_so(don_pdf, gt_pdf, ma, thon, dd):
         shutil.rmtree(tam, ignore_errors=True)
     goc = dd.get('DIA_BAN_DIR')
     return str(dich.relative_to(goc)).replace('\\', '/') if goc else str(dich)
+
+
+def luu_gt(gt_pdf, ma, thon, dd):
+    """Bổ sung "<Mã> - GT.pdf" (CCCD) vào hồ sơ đã lưu thiếu GT trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (11/11/2026: lưu không có thẻ
+    rồi bổ sung sau). Ghi tạm rồi os.replace; thư mục chưa có / đã có GT → FileExistsError / FileNotFoundError. → đường dẫn tương đối."""
+    import os
+    from ocr import ingest
+    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    dich = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ten
+    if not dich.is_dir():
+        raise FileNotFoundError(f'Chưa có thư mục hồ sơ {ten} trong thôn {thon}')
+    f = dich / f'{ten} - GT.pdf'
+    if f.exists():
+        raise FileExistsError(f'Hồ sơ {ten} đã có file CCCD')
+    tam = dich / f'.{f.name}.part'
+    tam.write_bytes(gt_pdf)
+    os.replace(tam, f)
+    goc = dd.get('DIA_BAN_DIR')
+    return str(f.relative_to(goc)).replace('\\', '/') if goc else str(f)
