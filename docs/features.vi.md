@@ -33,6 +33,12 @@ SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng n
 - **Nhập dữ liệu cũ:** chép PDF vào thư viện riêng, không tạo bản trùng, sửa tên file chưa đúng mẫu.
 - **Cập nhật app** ngay trong ứng dụng.
 
+## Đơn đăng ký đất đai
+
+- **Nhập đơn cho người chưa có GCN** (menu Tệp → Đơn đăng ký đất đai…, ⇧⌘D): gõ thông tin người kê khai và thửa đất, app điền vào mẫu Đất ở, Nông nghiệp 1 thửa hoặc Nông nghiệp nhiều thửa, xem trước đúng như bản in, rồi in hoặc xuất Word, PDF. Ô bỏ trống in thành dòng chấm để viết tay. Dòng Kính gửi, địa danh dòng ký và địa chỉ theo thôn lấy từ địa bàn khai một lần.
+- **Căn cước và chữ ký từ điện thoại:** quét mã QR, chụp hai mặt căn cước và ký trên màn hình; họ tên và số CCCD tự điền từ mã QR của thẻ. Cũng lấy được căn cước từ GT của hồ sơ đang chọn. Đơn in kèm chữ ký và một trang hai mặt thẻ đúng cỡ thật.
+- **Lưu vào hồ sơ:** ghi đơn đã ký và căn cước thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa> - GCN.pdf` và `- GT.pdf` trong `Đơn đăng ký/<thôn>/` của thư mục xuất, không ghi đè hồ sơ đã có.
+
 ## Bản Windows
 
 Bản Windows x64 có bộ cài và bản portable, dựa trên macOS 1.0.26 nên chưa có các tính năng thêm sau đó; quét từ nhiều điện thoại (1.0.55) là một ví dụ. Xem [hướng dẫn cài Windows](windows.vi.txt).

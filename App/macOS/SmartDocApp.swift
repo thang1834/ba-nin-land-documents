@@ -44,6 +44,8 @@ struct SmartDocApp: App {
                 Divider()
                 NewCaseFileCommands()
                 Divider()
+                LandFormCommand()
+                Divider()
                 // Bản xuất là thứ đem nộp, mà trong app chỉ thấy đường dẫn của nó ở Cài đặt.
                 Button("Mở thư mục xuất") { model.showExportFolderInFinder() }
             }
@@ -53,6 +55,14 @@ struct SmartDocApp: App {
                 Button("Cập nhật app…") { updater.check() }
             }
         }
+
+        // Đơn đăng ký đất đai là việc gõ, làm song song với quét: cửa sổ riêng để cửa sổ chính vẫn quét căn cước được.
+        Window("Đơn đăng ký đất đai", id: LandFormModel.windowID) {
+            LandFormWindow()
+                .environmentObject(model)
+                .frame(minWidth: 900, minHeight: 600)
+        }
+        .defaultSize(width: 1180, height: 780)
 
         // Camera trên bàn nằm ngay trong cột chi tiết của cửa sổ chính, không còn cửa sổ riêng.
         Settings {

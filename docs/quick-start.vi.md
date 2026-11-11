@@ -239,6 +239,24 @@ Hộp in của macOS mở ra để chọn máy in, số bản và xem trước. 
 
 Nếu một trang không đọc được, app không in gì và chỉ đúng trang đó; chọn **Mở trang lỗi**, quét lại trang rồi in lại.
 
+## Đơn đăng ký đất đai
+
+Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ còn ký.
+
+1. Mở **Tệp → Đơn đăng ký đất đai…** (⇧⌘D) hoặc bấm nút tờ giấy trên thanh công cụ. Đơn mở ở cửa sổ riêng, cửa sổ chính vẫn quét bình thường.
+2. Lần đầu bấm **Khai địa bàn…**: cấp (xã, phường), tên, tỉnh, mã xã 5 chữ số và danh sách thôn, mỗi dòng một thôn. App nhớ lại; có nhiều địa bàn thì chọn ở ô Địa bàn. Dòng Kính gửi, địa danh dòng ký và địa chỉ theo thôn lấy từ đây. Ngày làm đơn là hôm nay.
+3. Chọn mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ.
+4. Gõ thông tin. Bản xem trước bên phải là đúng bản sẽ in. Ô bỏ trống in thành dòng chấm để viết tay. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`.
+5. Căn cước và chữ ký, không bắt buộc để in. Có ba cách:
+   - Bấm nút mã QR, điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ.
+   - Quét căn cước như GT ở cửa sổ chính, chọn hồ sơ đó, rồi bấm nút thẻ ở cửa sổ đơn để lấy hai trang GT đầu.
+   - Bấm vào ô trống dưới bản xem trước để chọn file ảnh.
+6. **In đơn** (⌘P): có ảnh căn cước thì in kèm một trang hai mặt thẻ đúng cỡ thật. **Xuất file**: Word (.docx) hoặc PDF.
+7. **Lưu vào hồ sơ** cần chữ ký và hai mặt thẻ. Chọn thôn, app ghi `CHUACOGIAY_<mã xã>_<tờ>_<thửa> - GCN.pdf` (đơn đã ký) và `… - GT.pdf` (căn cước) vào `Đơn đăng ký/<thôn>/<mã>/` trong thư mục xuất. Đã có hồ sơ cùng mã thì app báo và không ghi đè.
+8. **Đơn mới** cho người kế tiếp: giữ mẫu và địa bàn, bỏ ảnh. Điện thoại đang mở trang tự sang đơn mới.
+
+Ảnh căn cước và chữ ký chỉ nằm trong bộ nhớ của app tới khi bấm Đơn mới hoặc thoát app. Chỉ file bạn xuất hay lưu mới nằm trên đĩa.
+
 ## Tải lên Drive
 
 Nhấn **Tải lên Drive** ở góc trên bên phải là lô được gửi luôn, không cần Xuất lô trước và không phải xác nhận thêm. App tự dựng PDF từ bản mới nhất của lô.
