@@ -93,6 +93,26 @@ describe('Nhập đơn — In đơn (ND-02)', () => {
     expect(d.html.value).toBe('<p>AB</p>')
   })
 
+  it('gõ rồi xóa trong lúc máy chủ chậm (thân về lại thân của lời cũ đang bay): dùng lại lời đó, không gửi POST trùng, kết quả áp cho bản hiện', async () => {
+    const g = gia()
+    const d = await sanSang(g)
+    d.f.ho_ten = 'a'
+    await nextTick()
+    vi.advanceTimersByTime(300)                                     // lời A thân X đang bay (máy chủ chậm)
+    d.f.ho_ten = 'ab'
+    await nextTick()
+    vi.advanceTimersByTime(300)                                     // lời B thân Y
+    d.f.ho_ten = 'a'                                                 // xóa → thân X lại, bấm In
+    await nextTick()
+    const ok = d.chuanBiIn()
+    expect(g.post.length).toBe(2)                                    // không có POST thứ ba trùng A (ApiClient sẽ từ chối "đang gửi")
+    g.post[1]!.c.xong({ html: '<p>AB</p>', ten_file: 'x' })         // B về trước: không phải bản mới nhất → bỏ
+    g.post[0]!.c.xong({ html: '<p>A</p>', ten_file: 'x' })          // A về: chính là thân đang hiện → áp
+    expect(await ok).toBe(true)
+    expect(d.html.value).toBe('<p>A</p>')
+    expect(d.loiXem.value).toBe('')
+  })
+
   it('xem trước lỗi (ngữ cảnh đổi, mất kết nối, dữ liệu sai) → không in', async () => {
     for (const ma of ['ngu_canh_doi', 'mat_ket_noi', 'du_lieu_sai']) {
       const g = gia()
