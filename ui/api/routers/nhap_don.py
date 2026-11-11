@@ -40,7 +40,7 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
 KHAC = 'Khác — gõ tay…'
-_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff￾￿]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
+_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
 CAU_KHO = ('Chụp CCCD và ký trên điện thoại, Lưu vào hồ sơ chỉ dùng ở chế độ máy (như máy chủ tiếp nhận); chế độ kho Drive vẫn nhập, '
            'in và xuất đơn được.')
