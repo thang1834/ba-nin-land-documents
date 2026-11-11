@@ -139,7 +139,7 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
 </script>
 
 <template>
-  <div class="flex max-w-6xl flex-col gap-5">
+  <div class="flex flex-col gap-5">
     <h1 class="text-2xl font-semibold">Báo cáo ngày</h1>
     <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CHU_THICH" /></p>
 

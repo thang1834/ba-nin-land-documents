@@ -217,7 +217,7 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
 </script>
 
 <template>
-  <div class="flex max-w-6xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="nc">
       <!-- 1. hàng ngữ cảnh -->
