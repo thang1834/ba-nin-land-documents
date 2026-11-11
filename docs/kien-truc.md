@@ -143,6 +143,7 @@ ui/
   core/tracker_io.py        # đọc/so khác/ghi sổ theo dõi (chỉ cột vàng; ghi lần lượt trong khóa, tên tạm riêng, sổ bị ghi nơi khác giữa chừng → SoDaDoi), tính lại cột Kiểm tra, đệm ô sửa chưa lưu (gop_sua, doi_ngoai)
   core/ban_do.py            # trang Bản đồ: nạp tờ theo bộ bản đồ, ghép hai bộ, tô màu theo Bước 1, phủ nhật ký quy chủ (phu_nhat_ky, chế độ máy) / bảng CAP_NHAT_THUA (chế độ kho; ghi lần lượt trong khóa, tên tạm riêng), danh sách .dgn (bỏ file / bộ → dau_vao/ban_do/_cu_<giờ>/)
   core/nap_lai.py           # nạp lại code đổi (ui/, scripts/) khi F5, không phải khởi động lại giao diện
+  core/khoa_giao_dien.py    # Streamlit từ chối chạy khi máy chủ giao diện mới (FastAPI) đang giữ khóa data/_he_thong/may_chu_giao_dien.lock
 scripts/
   may_chu_tiep_nhan.py      # máy chủ tiếp nhận hồ sơ từ điện thoại (09/11/2026): argparse --cong --dia-chi --ip --dia-ban --khong-goi-y-ma --in-qr, từ chối chế độ kho / bản chỉ Rà soát, uvicorn chạy may_chu.ung_dung
   may_chu/                  # gói máy chủ tiếp nhận: ung_dung.py (FastAPI: trang tĩnh /, /tinh/*, API điện thoại /api/* theo cookie gtdd_tb, API quản trị /quan-tri/* chỉ 127.0.0.1, middleware ranh_gioi X-GTDD + Origin + Content-Length, lỗi {"loi"}),
