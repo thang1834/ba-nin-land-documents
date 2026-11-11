@@ -98,7 +98,7 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
 ## 4. Bên trong: vì sao làm vậy
 
 1. **Chép file theo git** (`git ls-files`), trừ phần quản trị và `kho_thu_*.py` (`dong_goi.BO_QUA`). Cây git có sửa chưa commit thì dừng, trừ khi có `--chua-commit`.
-2. **Bản dựng giao diện.** Chỉ `ui/web/dist/` vào gói (`dong_goi.WEB_DIST`); thiếu `ui/web/dist/index.html` trong git thì dừng. (Đến 11/2026 bước này biến trang Streamlit thành hàm `ve()` — đã bỏ cùng Streamlit.)
+2. **Bản dựng giao diện.** Chỉ `ui/web/dist/` vào gói (`dong_goi.WEB_DIST`), chép từ đĩa — nguồn `ui/web/src`, `package.json`… không vào. Trước khi chép, `kiem_dist` so **dấu nguồn**: `npm run build` ghi `dist/dau_nguon.txt` = SHA-256 của `src/**`, `index.html`, `vite.config.ts`, `package-lock.json` (`ui/web/dau-nguon.mjs`), `dong_goi.dau_nguon_web` tính lại cùng cách trên cây mã; thiếu `dist`, thiếu dấu hay lệch (nguồn sửa sau lần dựng) thì dừng với câu "dựng lại: cd ui/web ; npm ci ; npm run build". (Đến 11/2026 bước này biến trang Streamlit thành hàm `ve()` — đã bỏ cùng Streamlit.)
 3. **Biên dịch** bằng `nuitka --module --nofollow-imports --python-flag=no_docstrings --no-pyi-file`. File `.pyd` nằm đúng chỗ file gốc:
    - Thư mục có `__init__.py` (`scripts/ocr`, `kho`, `ban_do`, `may_chu`, `ui/core`, `ui/api`) biên dịch **cả gói** thành `<gói>.pyd`. Module con có `__file__` "ảo" đúng đường dẫn cũ, nên `ROOT`, `PROJECT_ROOT` vẫn đúng. Riêng `__init__.py` không biên dịch được một mình.
    - Module cấp cao trong `scripts/` biên dịch **từng file**.
@@ -142,7 +142,7 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Chưa cài Nuitka` | `pip install -r dong_goi/requirements.txt` |
 | `Cây git còn sửa chưa commit` | Commit rồi dựng lại, hoặc `--chua-commit` để thử |
 | `Thư mục dựng phải không dấu` | Truyền `--thu-muc` là đường dẫn không dấu |
-| `Chưa có bản dựng giao diện ui/web/dist/index.html trong git` | Phiên điều phối dựng `cd ui/web ; npm ci ; npm run build` rồi `git add -f ui/web/dist` và commit; dựng gói lại |
+| `Chưa có bản dựng giao diện ui/web/dist/index.html …` / `Bản dựng ui/web/dist không có dau_nguon.txt …` / `… không khớp nguồn ui/web/src …` | `dist` thiếu, dựng bằng cấu hình cũ hay cũ hơn nguồn: `cd ui/web ; npm ci ; npm run build` rồi dựng gói lại; nhánh tích hợp thì phiên điều phối dựng và `git add -f ui/web/dist` |
 | `khối __main__ chỉ được gọi main() hoặc sys.exit(main())` | Đưa mọi việc của khối `__main__` vào `main()` |
 | `Biên dịch lỗi, xem log: …` | Đọc `C:\GTDD_DONG_GOI\log\<module>.log`. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
 | `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |

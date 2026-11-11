@@ -484,7 +484,7 @@ _DONG_TOI_THIEU = 1.2
 # Lật từng trang (người dùng 10/11/2026: "phần preview cho kiểu next qua trang sau nhé, ko phải kéo xuống, cho dùng mũi tên trên bàn phím
 # ấn trước sau"): trong trang Nhập đơn (có frameElement) chỉ hiện một tờ (.an ẩn các tờ khác), thu vừa trọn khung — khung tự đặt chiều cao
 # bằng phần còn lại của khung có viền (.st-key-nd_khung_phai), chừa thanh lật trang ‹ n / N › nổi ở đáy; phím ← → ↑ ↓ PageUp PageDown
-# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập — KEO_DOI_JS); trang đang xem nhớ
+# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập); trang đang xem nhớ
 # sessionStorage 'gtdd_nd_trang' (gõ vào form, khung vẽ lại vẫn ở trang đó). Kéo bằng chuột (người dùng 11/11/2026: "ấn chuột vào k drag
 # đc"): bấm giữ chuột trái kéo để di tờ khi phóng to (con trỏ bàn tay, setPointerCapture — kéo ra ngoài khung vẫn theo); tờ vừa khung thì
 # kéo ngang > 60 px lật trang như vuốt; trong trang không chọn chữ của tờ (user-select none). In / PDF / khung tự in (không frameElement hoặc tu_in):
@@ -493,7 +493,7 @@ _DONG_TOI_THIEU = 1.2
 # localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); Ctrl/⌘ + lăn chuột (chụm hai ngón trên bàn di chuột) trong khung —
 # mức đổi theo deltaY (× e^(−0,003·deltaY), kẹp ±50: bàn di chuột gửi nhiều sự kiện deltaY nhỏ, nấc chuột ~100; bản đầu nhân 1,1 mỗi
 # sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame,
-# hoặc nút − / % / + của trang (KEO_DOI_JS gọi window.ndZoom). Tờ rộng hơn khung: #khung rộng theo tờ, khung cuộn ngang.
+# hoặc nút − / % / + của trang (gọi window.ndZoom). Tờ rộng hơn khung: #khung rộng theo tờ, khung cuộn ngang.
 # Chiều cao khung: đoạn đo của st.iframe height="content" lấy cả documentElement.scrollHeight — không bao giờ nhỏ hơn chiều cao khung
 # hiện tại, nên phóng to rồi thu nhỏ thì khung không co lại; khung tự đặt style.height của frameElement (đè thuộc tính height của
 # Streamlit) = chiều cao body + thanh cuộn ngang nếu có. Khung tự in (tu_in, cao 1 px) không đụng tới.
@@ -591,72 +591,6 @@ _JS = """(function () {
   __IN__
 })();"""
 _JS_IN = "window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });"
-
-
-# Bố cục hai khung của trang Nhập đơn phía trình duyệt (10/11/2026), cùng cách với tiep_nhan.KEO_COT_JS — chạy bằng
-# st.html(unsafe_allow_javascript=True) mỗi lần vẽ (áp lại giá trị đã nhớ), cài nghe sự kiện một lần cho cửa sổ:
-#   - --nd-cao: chiều cao hai khung = đáy cửa sổ − đỉnh hàng hai cột − đệm dưới của trang (tính lại khi đổi cỡ cửa sổ / khi hàng xuất hiện).
-#   - kéo khe giữa hai khung → --nd-trai (độ rộng khung đầu; khung đầu nằm bên phải khi đã đổi chỗ); nhấp đúp khe → về chia đôi.
-#   - phím ← → PageUp PageDown lật trang bản xem trước (ndTrang) khi con trỏ không ở ô nhập / bảng / ô chọn / hộp thoại;
-#     đổi chiều cao khung → báo khung xem trước tính lại cỡ tờ.
-#   - nút − / mức % / + phóng bản xem trước (gọi ndZoom của khung xem trước, nhớ 'gtdd_nd_zoom'; bấm mức % → về vừa khung).
-#   - nút ⇄ (ngay trước nút In của hàng nút góc phải trên — nút mã QR đứng riêng góc trái — người dùng 10/11/2026: "cho lên góc phải trên cạnh chỗ in";
-#     MutationObserver gắn lại khi Streamlit vẽ lại hàng nút) → lớp nd-doi trên html (CSS row-reverse).
-# Độ rộng và đổi chỗ nhớ localStorage theo trình duyệt. Lúc kéo html có lớp nd-keo (tắt chọn chữ, tắt chuột của khung xem trước — iframe
-# nuốt pointermove). Thả / đổi chỗ thì phát resize để bản xem trước thu nhỏ lại vừa khung. Script st.html qua DOMPurify: không viết dấu
-# nhỏ hơn dính liền chữ / số (cả thẻ script sẽ bị xóa) — phần tử tạo bằng createElement.
-KEO_DOI_JS = """<script>(function(){
- const R=document.documentElement, KT='gtdd_nd_trai', KD='gtdd_nd_doi';
- const dat=p=>{if(p) R.style.setProperty('--nd-trai',p+'px'); else R.style.removeProperty('--nd-trai');};
- try{const p=parseFloat(localStorage.getItem(KT)); if(p>0) dat(p); R.classList.toggle('nd-doi',localStorage.getItem(KD)==='1');}catch(e){}
- const khoi=()=>{const t=document.querySelector('.st-key-nd_khung_trai'); return t?t.closest('[data-testid=stHorizontalBlock]'):null;};
- const cao=()=>{const k=khoi(); if(!k) return; const bc=document.querySelector('[data-testid=stMainBlockContainer]');
-   const pb=bc?parseFloat(getComputedStyle(bc).paddingBottom)||0:24;
-   const c=Math.max(320,Math.floor(window.innerHeight-k.getBoundingClientRect().top-pb));
-   if(R.style.getPropertyValue('--nd-cao')===c+'px') return;
-   R.style.setProperty('--nd-cao',c+'px');
-   document.querySelectorAll('.st-key-nd_khung_phai iframe').forEach(f=>{try{f.contentWindow.dispatchEvent(new Event('resize'));}catch(e){}});};
- const ZS=[0.5,0.67,0.8,0.9,1,1.1,1.25,1.5,1.75,2,2.5,3];
- const docZ=()=>{try{return parseFloat(localStorage.getItem('gtdd_nd_zoom'))||1;}catch(e){return 1;}};
- const nhan=z=>{const m=document.querySelector('.nd-zoom-muc'); if(m) m.textContent=Math.round(z*100)+'%';};
- window.__ndZoomNhan=nhan;
- const apZ=z=>{z=Math.min(3,Math.max(0.5,z)); try{localStorage.setItem('gtdd_nd_zoom',z);}catch(e){}
-   document.querySelectorAll('.st-key-nd_khung_phai iframe').forEach(f=>{try{if(f.contentWindow.ndZoom) f.contentWindow.ndZoom(z);}catch(e){}});
-   nhan(z);};
- const nut=(cls,chu,ten,bam)=>{const b=document.createElement('button'); b.type='button'; b.className='nd-nut-js '+cls; b.textContent=chu;
-   b.title=ten; b.setAttribute('aria-label',ten); b.addEventListener('pointerdown',e=>e.stopPropagation());
-   b.addEventListener('click',e=>{e.stopPropagation(); bam();}); return b;};
- const gan=()=>{const k=khoi(); if(!k) return; cao(); const c=document.querySelector('.st-key-nd_nut');
-   if(!c||c.querySelector(':scope > .nd-doi-nut')) return;
-   const neo=c.querySelector(':scope > .st-key-nd_in'); (neo?neo.before.bind(neo):c.prepend.bind(c))(
-     nut('nd-zoom','zoom_out','Thu nhỏ bản xem trước',()=>{const z=docZ(); apZ([...ZS].reverse().find(v=>z-0.001>v)||0.5);}),
-     nut('nd-zoom-muc',Math.round(docZ()*100)+'%','Vừa khung (100%)',()=>apZ(1)),
-     nut('nd-zoom','zoom_in','Phóng to bản xem trước',()=>{const z=docZ(); apZ(ZS.find(v=>v>z+0.001)||3);}),
-     nut('nd-doi-nut','swap_horiz','Đổi chỗ hai khung',()=>{const v=!R.classList.contains('nd-doi'); R.classList.toggle('nd-doi',v);
-       try{localStorage.setItem(KD,v?'1':'0');}catch(e){} window.dispatchEvent(new Event('resize'));}));};
- gan(); setTimeout(gan,200);
- if(window.__gtddNdKeo) return; window.__gtddNdKeo=true;
- let hen=0; new MutationObserver(()=>{if(!hen) hen=setTimeout(()=>{hen=0; gan();},120);}).observe(document.body,{childList:true,subtree:true});
- window.addEventListener('resize',cao);
- document.addEventListener('keydown',e=>{
-   const d={ArrowRight:1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];
-   if(!d||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented) return;
-   const t=e.target;
-   if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable=true],[role=combobox],[role=listbox],[role=slider],[data-testid^=stDataFrame],[role=dialog]')) return;
-   const f=document.querySelector('.st-key-nd_khung_phai iframe');
-   try{if(f&&f.contentWindow.ndTrang){e.preventDefault(); f.contentWindow.ndTrang(d);}}catch(err){}
- },true);
- document.addEventListener('pointerdown',e=>{const k=khoi(); if(!k||e.target!==k||e.button!==0) return;
-   const c=k.querySelector(':scope > [data-testid=stColumn]').getBoundingClientRect(), doi=R.classList.contains('nd-doi');
-   e.preventDefault(); R.classList.add('nd-keo');
-   const di=ev=>dat(Math.max(320,Math.round(doi?c.right-ev.clientX-6:ev.clientX-c.left-6)));       // 6 = nửa khe 12 px
-   const tha=()=>{R.classList.remove('nd-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
-     try{const p=parseFloat(R.style.getPropertyValue('--nd-trai')); if(p) localStorage.setItem(KT,p);}catch(e){}
-     window.dispatchEvent(new Event('resize'));};
-   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
- document.addEventListener('dblclick',e=>{const k=khoi(); if(!k||e.target!==k) return; dat(null);
-   try{localStorage.removeItem(KT);}catch(e){} window.dispatchEvent(new Event('resize'));},true);
-})();</script>"""
 
 
 def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False):

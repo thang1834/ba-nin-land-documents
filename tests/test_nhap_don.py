@@ -9,6 +9,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
 from docx.shared import RGBColor
 
 
@@ -138,3 +139,90 @@ def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban
         assert any(x.startswith(f'p, ngày {h.day} tháng {h.month} năm {h.year}') for x in chu), mau
 
 
+# --------------------------------------------------------------------------------------------------------------------------------
+# CCCD + chữ ký từ điện thoại, PDF, lưu vào hồ sơ quét (10/11/2026) — ảnh giả, mã QR giả
+# --------------------------------------------------------------------------------------------------------------------------------
+QR_GIA = '001234567890|123456789|Nguyễn Văn Thử|01011990|Nam|Thôn An Đức, Xã Cẩm Lý|15082021'
+
+
+def _the_gia(qr=QR_GIA):
+    """JPEG thẻ giả 856 × 540 có mã QR kiểu CCCD gắn chip (dữ liệu giả)."""
+    import io
+    segno = pytest.importorskip('segno')
+    from PIL import Image, ImageDraw
+    the = Image.new('RGB', (856, 540), (225, 235, 245))
+    ImageDraw.Draw(the).rectangle([0, 0, 855, 539], outline=(90, 90, 90), width=3)
+    if qr:
+        b = io.BytesIO()
+        segno.make(qr, error='m').save(b, kind='png', scale=5, border=1)
+        the.paste(Image.open(b).convert('RGB').resize((170, 170)), (650, 40))
+    b = io.BytesIO()
+    the.save(b, 'JPEG', quality=92)
+    return b.getvalue()
+
+
+def _chu_ky_gia():
+    import io
+    from PIL import Image, ImageDraw
+    k = Image.new('RGBA', (600, 200), (0, 0, 0, 0))
+    ImageDraw.Draw(k).line([(30, 150), (200, 40), (380, 170), (560, 60)], fill=(0, 0, 0, 255), width=7)
+    b = io.BytesIO()
+    k.save(b, 'PNG')
+    return b.getvalue()
+
+
+def test_don_co_chu_ky_va_trang_cccd():
+    the, ky = _the_gia(qr=None), _chu_ky_gia()
+    doc = DD.tao_don('dat_o', _du(chu_ky=ky, anh_cccd=(the, the)))
+    h = DD.html_don(doc)
+    assert h.count('<img') == 3 and h.count('<div class="to">') == 2             # chữ ký + hai mặt thẻ; trang CCCD riêng
+    assert 'width:85.60mm' in h                                                   # thẻ đúng cỡ thật
+    chu = _chu(doc)
+    assert any(x.endswith('\nNGUYỄN VĂN THỬ') for x in chu)                       # họ tên in hoa dưới chữ ký (cuối ô ký)
+    trong = sum(1 for p in DD.tao_don('dat_o', _du()).paragraphs if not p.text.strip())
+    assert sum(1 for p in doc.paragraphs if not p.text.strip()) < trong + 3        # bớt dòng trống đầu đơn để khối ký vừa trang
+    nhieu = DD.html_don(DD.tao_don('nnN', _du(chu_ky=ky, cac_thua=[{'thua': '1', 'to': '2'}])))
+    assert nhieu.count('<img') == 2                                               # khối ký trang đơn + cuối Danh sách các thửa
+    assert DD.html_don(DD.tao_don('nn1', _du())).count('<img') == 0              # không có ảnh: đơn như cũ
+
+
+def test_ma_ho_so_va_tach_pdf(tmp_path):
+    import io
+    from pypdf import PdfReader
+    assert DD.ma_ho_so('dat_o', _du(), '07519') == 'CHUACOGIAY_07519_23_67'
+    assert DD.ma_ho_so('nnN', _du(cac_thua=[{'thua': '5', 'to': '9'}]), '07519') == 'CHUACOGIAY_07519_9_5'
+    assert DD.ma_ho_so('dat_o', _du(), '') == '' and DD.ma_ho_so('nn1', _du(thua=''), '07519') == ''
+    from conftest import pdf_gia
+    pdf = pdf_gia(tmp_path / 'a.pdf', pages=3).read_bytes()
+    don, gt = DD.tach_pdf(pdf)
+    assert len(PdfReader(io.BytesIO(don)).pages) == 2 and len(PdfReader(io.BytesIO(gt)).pages) == 1
+    assert DD.tach_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
+
+
+def test_luu_ho_so_vao_thu_muc_quet_va_tu_choi_trung(dia_ban_tam):
+    dd = dia_ban_tam.can_dia_ban()
+    rel = DD.luu_ho_so(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+    goc = dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_67'
+    assert (goc / 'CHUACOGIAY_07519_23_67 - GCN.pdf').read_bytes() == b'%PDF-don'
+    assert (goc / 'CHUACOGIAY_07519_23_67 - GT.pdf').read_bytes() == b'%PDF-gt'
+    assert rel.endswith('/CHUACOGIAY_07519_23_67') and not any(p.name.startswith('.') for p in goc.parent.iterdir())
+    with pytest.raises(ValueError, match='Đã có thư mục'):
+        DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+
+
+@pytest.mark.skipif(not DD.tim_trinh_duyet(), reason='máy không có Edge / Chrome')
+def test_pdf_tu_html_don_va_trang_cccd():
+    import io
+    from pypdf import PdfReader
+    doc = DD.tao_don('dat_o', _du(chu_ky=_chu_ky_gia(), anh_cccd=(_the_gia(qr=None), _the_gia(qr=None))))
+    don, gt = DD.tach_pdf(DD.pdf_tu_html(DD.html_don(doc)))
+    assert len(PdfReader(io.BytesIO(don)).pages) == 1                            # vừa một trang A4 (thu vừa trang khi dư ít)
+    assert len(PdfReader(io.BytesIO(gt)).pages) == 1
+
+
+def test_hop_thu_trong_in_dong_cham():
+    """Ô hộp thư điện tử bỏ trống in dòng chấm như các ô khác (người dùng 10/11/2026: "phần hộp thư thiếu ...."); có thì in đúng chữ."""
+    chu = _chu(DD.tao_don('dat_o', _du(email='')))
+    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.rstrip(' .').endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_DAI}'.rstrip(' .'))
+               for x in chu)
+    assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.tao_don('dat_o', _du(email='a@b.vn'))))

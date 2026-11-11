@@ -27,10 +27,53 @@ def test_chon_file():
 
 
 def test_chon_file_giao_dien_vue_chi_ban_dung():
-    """ui/web/: chỉ bản dựng ui/web/dist/ vào gói; nguồn .vue / .ts, package.json, test Vitest thì không."""
+    """ui/web/: không file nào theo danh sách git — nguồn .vue / .ts, package.json, test Vitest không vào gói; bản dựng ui/web/dist/ chép
+    riêng từ đĩa sau khi kiểm dấu nguồn (kiem_dist)."""
     ds = ['ui/web/dist/index.html', 'ui/web/dist/assets/index-abc.js', 'ui/web/src/App.vue', 'ui/web/src/main.ts',
           'ui/web/package.json', 'ui/web/tests/ra-soat.test.ts', 'ui/api/ung_dung.py']
-    assert dg.chon_file(ds) == ['ui/api/ung_dung.py', 'ui/web/dist/assets/index-abc.js', 'ui/web/dist/index.html']
+    assert dg.chon_file(ds) == ['ui/api/ung_dung.py']
+
+
+def _web_gia(goc):
+    web = goc / 'web'
+    (web / 'src' / 'pages').mkdir(parents=True)
+    (web / 'src' / 'main.ts').write_bytes(b'console.log(1)\r\n')
+    (web / 'src' / 'pages' / 'a.vue').write_text('<template>A</template>', encoding='utf-8')
+    (web / 'src' / 'route-map.d.ts').write_text('// tự sinh', encoding='utf-8')
+    for f in dg.DAU_FILE_GOC:
+        (web / f).write_text(f, encoding='utf-8')
+    (web / 'dist').mkdir()
+    (web / 'dist' / 'index.html').write_text('<div id="app">', encoding='utf-8')
+    return web
+
+
+def test_kiem_dist_dau_nguon(tmp_path):
+    """Gói chỉ nhận bản dựng ui/web/dist ứng đúng nguồn hiện tại (dist/dau_nguon.txt do npm run build ghi = dấu nguồn tính lại):
+    thiếu dấu (dist dựng bằng cấu hình cũ), nguồn sửa sau lần dựng → câu lỗi; route-map.d.ts tự sinh và kiểu xuống dòng không tính."""
+    web = _web_gia(tmp_path)
+    assert 'không có dau_nguon.txt' in dg.kiem_dist(web)
+    (web / 'dist' / dg.DAU_NGUON).write_text(dg.dau_nguon_web(web) + '\n', encoding='utf-8')
+    assert dg.kiem_dist(web) == ''
+    (web / 'src' / 'route-map.d.ts').write_text('// sinh lại khác', encoding='utf-8')
+    (web / 'src' / 'main.ts').write_bytes(b'console.log(1)\n')                       # chỉ đổi CRLF → LF
+    assert dg.kiem_dist(web) == ''
+    (web / 'src' / 'pages' / 'a.vue').write_text('<template>B</template>', encoding='utf-8')
+    assert 'không khớp nguồn' in dg.kiem_dist(web)
+    (web / 'dist' / 'index.html').unlink()
+    assert 'chưa có bản dựng' in dg.kiem_dist(web)
+
+
+@pytest.mark.ma_nguon
+def test_dau_nguon_python_khop_node():
+    """dau_nguon_web (Python, dong_goi) và dauNguon (ui/web/dau-nguon.mjs, vite.config.ts ghi vào dist) tính cùng một dấu trên ui/web."""
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('máy không có Node')
+    r = subprocess.run([node, str(ROOT / 'ui' / 'web' / 'dau-nguon.mjs')], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == dg.dau_nguon_web(ROOT / 'ui' / 'web')
 
 
 def _cap_module(tree):
@@ -137,7 +180,9 @@ def test_khong_dict_fromkeys_bieu_thuc_sinh():
     for p in sorted(list((ROOT / 'scripts').rglob('*.py')) + list((ROOT / 'ui').rglob('*.py'))):
         for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
             if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'fromkeys' and n.args
-                    and isinstance(n.args[0], ast.GeneratorExp)):
+                    and (isinstance(n.args[0], ast.GeneratorExp)          # biểu thức sinh, hay iterator lười map / filter / iter / zip…
+                         or (isinstance(n.args[0], ast.Call) and isinstance(n.args[0].func, ast.Name)
+                             and n.args[0].func.id in ('map', 'filter', 'iter', 'zip', 'reversed', 'enumerate')))):
                 sai.append(f'{p.relative_to(ROOT).as_posix()}:{n.lineno}')
     assert not sai, sai
 
@@ -395,5 +440,5 @@ def test_huong_dan_goi_khop_giao_dien():
 def test_ban_chi_doi_ten_chi_chay_test_trang_do():
     """Bản --chi-doi-ten (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần doi_ten_gcn thôi"): bước kiểm [7] chỉ chạy test của trang
     Đổi tên + RapidOCR thay cho cả bộ 35–40 phút; các file đó phải có thật (đổi tên file test thì sửa TEST_CHI_DOI_TEN)."""
-    assert dg.TEST_CHI_DOI_TEN and all((ROOT / f).is_file() for f in dg.TEST_CHI_DOI_TEN)
+    assert dg.TEST_CHI_DOI_TEN and all((ROOT / f.split('::')[0]).is_file() for f in dg.TEST_CHI_DOI_TEN)
     assert {'tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)

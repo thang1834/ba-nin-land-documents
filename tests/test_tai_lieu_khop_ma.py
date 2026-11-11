@@ -283,9 +283,6 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Tương thích nhất': 'mục Cài đặt → Camera → Định dạng của iPhone (ảnh HEIC), không phải của app (09/11/2026)',
     'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
-    '⇄': 'nút biểu tượng Đổi chỗ hai khung trang Nhập đơn, dựng trong JS (ui/core/don_dang_ky.KEO_DOI_JS, 10/11/2026)',
-    '−': 'nút biểu tượng Thu nhỏ bản xem trước trang Nhập đơn, dựng trong JS (don_dang_ky.KEO_DOI_JS)',
-    '+': 'nút biểu tượng Phóng to bản xem trước trang Nhập đơn, dựng trong JS (don_dang_ky.KEO_DOI_JS)',
 }
 
 
