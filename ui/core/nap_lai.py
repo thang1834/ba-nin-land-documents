@@ -83,7 +83,7 @@ def kiem_tra(goc=None):
     if lan_dau or not doi:
         return []
     go_het(goc)
-    return [_tuong_doi(f) for f in doi]
+    return [tuong_doi(f) for f in doi]
 
 
 def go_het(goc=None):
@@ -94,7 +94,7 @@ def go_het(goc=None):
             sys.modules.pop(ten, None)
 
 
-def _tuong_doi(f):
+def tuong_doi(f):
     try:
         return str(Path(f).resolve().relative_to(UI.parent)).replace('\\', '/')
     except ValueError:

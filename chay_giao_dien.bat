@@ -139,6 +139,9 @@ function Chay-An([string]$exe, [string]$doi_so) {               # chạy không 
 function Dang-Song {                                           # máy chủ giao diện CỦA ỨNG DỤNG NÀY trả lời (không nhầm ứng dụng khác chiếm cổng)
     try { (Invoke-WebRequest -Uri "$url/api/he-thong/suc-khoe" -UseBasicParsing -TimeoutSec 2).Content -match 'gtdd-giao-dien' } catch { $false }
 }
+function Streamlit-Cu {                                       # giao diện Streamlit của bản mã cũ (trước 11/2026) đang chiếm cổng
+    try { (Invoke-WebRequest -Uri "$url/_stcore/health" -UseBasicParsing -TimeoutSec 2).Content -eq 'ok' } catch { $false }
+}
 function Tiep-Nhan-Song {
     try { (Invoke-WebRequest -Uri "$url_tn/api/suc-khoe" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
 }
@@ -173,6 +176,10 @@ try {
         if (-not (Tiep-Nhan-Song)) { Chay-Tiep-Nhan | Out-Null }   # máy chủ tiếp nhận tắt (lỗi, bản cũ) thì khởi động lại nó
         if (-not $tu_khoi_dong) { Start-Process $url }
         exit 0
+    }
+    if (Streamlit-Cu) {                                          # không chạy máy chủ mới chồng lên cổng / data/ của bản cũ
+        Bao "Giao diện Streamlit bản cũ đang chạy ở $url - tắt nó trước (đóng cửa sổ đen cũ, hoặc chuột phải biểu tượng khay cũ -> Thoát) rồi mở lại."
+        exit 1
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
     $lenh = "`"$py`" -X utf8 -u scripts\may_chu_giao_dien.py --cong 8501 > `"$log`" 2>&1"

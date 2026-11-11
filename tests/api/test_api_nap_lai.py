@@ -10,6 +10,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,6 +80,7 @@ def test_vo_dung_lai_app_khi_file_doi_giu_trang_thai(goi_vo, tmp_path):
     # file đang sửa dở (lỗi cú pháp): giữ app cũ, báo lỗi, thử lại ở mỗi lần tải trang sau
     _sua(goi_vo / 'app_thu.py', 'def hong(:\n')
     assert c.get('/', headers=HTML).text.startswith('2|') and vo.loi.startswith('SyntaxError')
+    assert sys.modules['goi_vo_thu.app_thu'].BAN == 2              # sys.modules trả về đúng bản app cũ đang phục vụ (import trong hàm)
     assert c.get('/', headers=HTML).text.startswith('2|') and vo.lan == 1
     _sua(goi_vo / 'app_thu.py', APP_THU.format(ban=3))
     r = c.get('/', headers=HTML).text
@@ -158,7 +160,12 @@ def test_hai_lan_dung_app_chung_viec_dang_chay_va_viec_nen(dia_ban_tam, web_gia,
         assert dv2.nho == {}                                        # nạp lại = xóa nhớ đệm phía máy chủ
         m1, m2 = May(TestClient(app1, base_url=GOC_URL)), May(TestClient(app2, base_url=GOC_URL))
         assert m1.get('/api/he-thong/khoi-dong').json()['nap_lai'] == ''
-        assert m2.get('/api/he-thong/khoi-dong').json()['nap_lai'] == 'abc:1'
+        kd = m2.get('/api/he-thong/khoi-dong').json()
+        assert kd['nap_lai'] == 'abc:1' and kd['nap_lai_loi'] is False and kd['can_khoi_dong_lai'] is False
+        app2.state.vo_nap_lai = SimpleNamespace(loi='SyntaxError: x', can_khoi_dong_lai={'scripts/quy_chu.py'})
+        kd = m2.get('/api/he-thong/khoi-dong').json()
+        assert kd['nap_lai_loi'] is True and kd['can_khoi_dong_lai'] is True                 # SPA hiện cảnh báo, không lộ tên file
+        assert 'SyntaxError' not in str(kd) and 'quy_chu' not in str(kd)
         m2.lay_nc()
         assert m2.get('/api/viec/trang-thai').json()['dang_chay'] is True
         assert dv2.viec.dung() is True
@@ -173,11 +180,49 @@ def test_may_chu_dung_vo_nap_lai_khi_chay_tu_ma_nguon(dia_ban_tam, web_gia, runn
     monkeypatch.setattr(nap_lai, '_mtime', {})
     sys.path.insert(0, str(ROOT / 'scripts'))
     import may_chu_giao_dien as mcgd
+    assert mcgd.tham_so([]).cong is None and mcgd.tham_so(['--cong', '8502']).cong == 8502   # None → config.GIAO_DIEN_CONG lúc chạy
     kw = dict(web_dist=web_gia, cong=CONG, runner=runner_tam)
     vo = mcgd.dung_app(kw, nap_lai=True)
     assert isinstance(vo, VoNapLai) and vo.app.state.dv.ma_nap == ''
     app = mcgd.dung_app(kw, nap_lai=False)                         # bản đóng gói: app thường, không theo dõi file
     assert not isinstance(app, VoNapLai) and hasattr(app.state, 'dv')
+
+
+def test_vo_sua_file_bo_qua_bao_can_khoi_dong_lai_khong_tinh_ban_moi(goi_vo, tmp_path, monkeypatch):
+    """Sửa file của module giữ một bản (BO_QUA — quy_chu, so_nen, runner…): dựng lại không làm nó đổi → không báo "bản mới" (ma_nap giữ
+    nguyên) mà ghi cần khởi động lại; sửa file thường sau đó vẫn là bản mới."""
+    from api.vo_nap_lai import VoNapLai
+    from core import nap_lai
+    (goi_vo / 'giu.py').write_text('Y = 1\n', encoding='utf-8')
+    monkeypatch.setattr(nap_lai, 'BO_QUA', nap_lai.BO_QUA | {'goi_vo_thu.giu'})
+    import goi_vo_thu.giu  # noqa: F401
+    vo = VoNapLai('goi_vo_thu.app_thu', 'tao', goc=[tmp_path])
+    c = TestClient(vo)
+    _sua(goi_vo / 'giu.py', 'Y = 2\n')
+    assert c.get('/', headers=HTML).text == '1||1' and vo.lan == 0
+    assert vo.can_khoi_dong_lai and all(f.endswith('giu.py') for f in vo.can_khoi_dong_lai)
+    _sua(goi_vo / 'app_thu.py', APP_THU.format(ban=2))
+    assert c.get('/', headers=HTML).text.startswith('2|') and vo.lan == 1 and vo.can_khoi_dong_lai
+
+
+def test_cau_tiep_nhan_dung_moi_moi_lan_dung_lai(dia_ban_tam, web_gia, runner_tam):
+    """TiepNhanBridge nhớ đối tượng KhoTam của may_chu.kho_tam: giữ qua lần nạp lại code thì đối tượng cũ ném lớp lỗi của module cũ
+    (KhongCo / RevCu…) mà router mới không bắt → 500 thay 404 / 409 / 422. Cầu dựng mới mỗi lần dựng app; hồ sơ không có vẫn 404."""
+    from api.ung_dung import tao_ung_dung
+    cfg = dia_ban_tam
+    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
+    cfg.luu_thon(['An Đức'])
+    ben = {}
+    kw = dict(root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT, web_dist=web_gia, cong=CONG, runner=runner_tam, ben=ben)
+    app1 = tao_ung_dung(**kw)
+    m1 = May(TestClient(app1, base_url=GOC_URL))
+    m1.lay_nc()
+    assert m1.get('/api/tiep-nhan/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
+    app2 = tao_ung_dung(**kw, ma_nap='x:1')
+    assert app2.state.dv.tiep_nhan is not app1.state.dv.tiep_nhan and app2.state.dv.tiep_nhan._kho == {}
+    m2 = May(TestClient(app2, base_url=GOC_URL))
+    m2.lay_nc()
+    assert m2.get('/api/tiep-nhan/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
 
 
 def test_bo_qua_gom_vo_va_hang_ghi_nen():
