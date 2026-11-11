@@ -301,10 +301,12 @@ struct AppLandFormImportTests {
         await model.importForms(from: [url])
         #expect(formCaseCount(model) == before + 1)
         let lot = try #require(model.batches.first { $0.isLandForm && $0.name == Naming.batchName(for: date) })
-        let record = try #require(lot.cases.first { $0.form?.form.idNumber == "001099000002" && $0.gcnPages.count == made.pageCount })
+        // Họ tên trên đơn in hoa; bộ đọc đưa về dạng viết thường có hoa đầu chữ. Tìm đúng đơn của ca này theo họ tên.
+        let wanted = printed.form.fullName.lowercased()
+        let record = try #require(lot.cases.first { $0.form?.form.fullName.lowercased() == wanted })
         #expect(record.form?.form.template == .farmMulti)
-        // Họ tên trên đơn in hoa; bộ đọc đưa về dạng viết thường có hoa đầu chữ.
-        #expect(record.form?.form.fullName.lowercased() == printed.form.fullName.lowercased())
+        #expect(record.form?.form.idNumber == "001099000002")
+        #expect(record.gcnPages.count == made.pageCount)
         #expect(record.form?.form.filledParcels.count == 7)
         #expect(record.form?.form.filledParcels.first?.sheet == "7")
         #expect(record.form?.form.filledParcels.first?.number == "10")
