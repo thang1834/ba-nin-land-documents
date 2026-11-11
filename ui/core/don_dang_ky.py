@@ -485,7 +485,7 @@ _DONG_TOI_THIEU = 1.2
 # ấn trước sau"): trong trang Nhập đơn (có frameElement) chỉ hiện một tờ (.an ẩn các tờ khác); khung có thuộc tính data-vua-khung
 # (PrintFrame vua-khung của trang Vue: khung cao kín cột xem trước, không đo theo nội dung) thì thu tờ vừa trọn khung (cả bề cao), không
 # có thì vừa bề rộng; chừa thanh lật trang ‹ n / N › nổi ở đáy; phím ← → ↑ ↓ PageUp PageDown
-# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập); trang đang xem nhớ
+# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập — nhap_don/bo-cuc.ts huongLat); trang đang xem nhớ
 # sessionStorage 'gtdd_nd_trang' (gõ vào form, khung vẽ lại vẫn ở trang đó). Kéo bằng chuột (người dùng 11/11/2026: "ấn chuột vào k drag
 # đc"): bấm giữ chuột trái kéo để di tờ khi phóng to (con trỏ bàn tay, setPointerCapture — kéo ra ngoài khung vẫn theo); tờ vừa khung thì
 # kéo ngang > 60 px lật trang như vuốt; trong trang không chọn chữ của tờ (user-select none). In / PDF / khung tự in (không frameElement hoặc tu_in):

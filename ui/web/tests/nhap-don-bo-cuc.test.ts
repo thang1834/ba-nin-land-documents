@@ -1,11 +1,12 @@
-// Bố cục hai khung trang Nhập đơn (port KEO_DOI_JS, PR #158): nấc / giới hạn của cụm − % +, nhớ / đọc lại mức phóng; kéo khe, nhấp
-// đúp về mặc định và đổi chỗ hai khung qua SplitPane (nhớ localStorage theo khóa của trang).
+// Bố cục hai khung trang Nhập đơn (port KEO_DOI_JS, PR #158): nấc / giới hạn của cụm − % +, nhớ / đọc lại mức phóng; chuyển phím
+// lật trang sang bản xem trước; kéo khe, nhấp đúp về mặc định và đổi chỗ hai khung qua SplitPane (nhớ localStorage theo khóa của trang).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
 import {
-  docZoom, ghiZoom, kepZoom, KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, MUC_ZOOM, nhanZoom, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
+  docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, ZOOM_MAX, ZOOM_MIN, zoomNho,
+  zoomTo,
 } from '../src/components/nhap_don/bo-cuc'
 
 beforeEach(() => localStorage.clear())
@@ -48,6 +49,48 @@ describe('cụm − % + (bo-cuc.ts)', () => {
     expect(docZoom(hong)).toBe(1)
     expect(ghiZoom(2, hong)).toBe(2)
     expect(docZoom(null)).toBe(1)
+  })
+})
+
+describe('chuyển phím lật trang sang bản xem trước (huongLat)', () => {
+  const phim = (key: string, target: EventTarget | null = document.body, them: Partial<SuKienPhim> = {}): SuKienPhim =>
+    ({ key, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false, target, ...them })
+  function the(html: string, chon: string): Element {
+    const goc = document.createElement('div')
+    goc.innerHTML = html
+    document.body.append(goc)
+    return goc.querySelector(chon)!
+  }
+  beforeEach(() => { document.body.innerHTML = '' })
+
+  it('← PageUp trang trước, → PageDown trang sau (như KEO_DOI_JS); phím khác (↑ ↓ Home End) không chuyển', () => {
+    expect(huongLat(phim('ArrowLeft'))).toBe(-1)
+    expect(huongLat(phim('PageUp'))).toBe(-1)
+    expect(huongLat(phim('ArrowRight'))).toBe(1)
+    expect(huongLat(phim('PageDown'))).toBe(1)
+    for (const k of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'a', 'Enter']) expect(huongLat(phim(k))).toBe(0)
+    expect(huongLat(phim('ArrowRight', null))).toBe(1)
+  })
+
+  it('kèm Alt / Ctrl / ⌘, phím đã có ô xử lý, hay đang có hộp thoại mở → không chuyển', () => {
+    expect(huongLat(phim('ArrowRight', document.body, { altKey: true }))).toBe(0)
+    expect(huongLat(phim('ArrowRight', document.body, { ctrlKey: true }))).toBe(0)
+    expect(huongLat(phim('ArrowRight', document.body, { metaKey: true }))).toBe(0)
+    expect(huongLat(phim('ArrowRight', document.body, { defaultPrevented: true }))).toBe(0)
+    expect(huongLat(phim('ArrowRight'), true)).toBe(0)
+  })
+
+  it('con trỏ ở ô nhập / ô chọn / nhóm nút chọn / trong popover, hộp thoại → không chuyển; ở nút thường → chuyển', () => {
+    for (const [html, chon] of [
+      ['<input>', 'input'], ['<textarea></textarea>', 'textarea'], ['<select><option>a</option></select>', 'select'],
+      ['<div contenteditable="true"><b>x</b></div>', 'b'], ['<button role="combobox">Thôn</button>', 'button'],
+      ['<div role="radiogroup"><button role="radio">Chỉ năm</button></div>', '[role=radio]'],
+      ['<div role="dialog"><button>Lưu</button></div>', 'button'], ['<div role="listbox"><div role="option">a</div></div>', '[role=option]'],
+    ] as const) {
+      expect(huongLat(phim('ArrowLeft', the(html, chon))), html).toBe(0)
+    }
+    expect(huongLat(phim('ArrowLeft', the('<div contenteditable="false"><button>x</button></div>', 'button')))).toBe(-1)
+    expect(huongLat(phim('PageDown', the('<div class="nd-nut"><button>In đơn</button></div>', 'button')))).toBe(1)
   })
 })
 

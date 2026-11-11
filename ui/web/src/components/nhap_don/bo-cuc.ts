@@ -35,6 +35,27 @@ export function nhanZoom(z: number): string {
   return `${Math.round(z * 100)}%`
 }
 
+// ---- Lật trang bản xem trước từ trang chính (như KEO_DOI_JS): ← PageUp trang trước, → PageDown trang sau — khi con trỏ không ở ô
+// nhập / ô chọn / nhóm nút chọn (phím mũi tên của chính ô đó) và không có hộp thoại / bảng nổi nào đang mở. Bấm vào tờ thì phím do script
+// trong khung xử lý (cả ↑ ↓), trang chính không nhận.
+export const PHIM_LAT: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }
+/** Phần tử tự dùng phím mũi tên / PageUp PageDown: không chuyển phím khi con trỏ nằm trong (cả ô trong popover / hộp thoại Nuxt UI). */
+export const KHONG_CHUYEN_PHIM = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], '
+  + '[role="listbox"], [role="slider"], [role="radiogroup"], [role="menu"], [role="dialog"], [role="alertdialog"]'
+
+export interface SuKienPhim {
+  key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; defaultPrevented: boolean; target: EventTarget | null
+}
+
+/** Hướng lật trang (1 / −1) nếu trang chính nên chuyển phím này sang bản xem trước, 0 nếu không. */
+export function huongLat(e: SuKienPhim, hopDangMo = false): 0 | 1 | -1 {
+  const d = PHIM_LAT[e.key]
+  if (!d || hopDangMo || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return 0
+  const t = e.target as Element | null
+  if (t && typeof t.closest === 'function' && t.closest(KHONG_CHUYEN_PHIM)) return 0
+  return d
+}
+
 type KhoDoc = Pick<Storage, 'getItem'>
 type KhoGhi = Pick<Storage, 'setItem'>
 
