@@ -151,7 +151,7 @@ def test_lenh_buoc_ocr_theo_don_vi_tren_kho(kg):
         '--buoc', '0', '--', '0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'Bích Động', '--sap-xep']
     assert lenh(4, {'batch_id': 'phien_2026-10-28', 'chi_tao_ra_soat': True})[-4:] == [
         '4_ocr_processor.py', '--dot', 'phien_2026-10-28', '--chi-tao-ra-soat']
-    assert kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(4, p)) == f'{DB}/dot/ocr_bich_dong/ra_soat.xlsx'
+    assert kho_ui.logic(paths.tu_rel(commands.ket_qua_duong_dan(4, p))) == f'{DB}/dot/ocr_bich_dong/ra_soat.xlsx'
 
 
 def test_bang_dieu_phoi(kg, tmp_path, monkeypatch):
@@ -193,13 +193,13 @@ def test_kho_tai_ve_ket_qua(kg, monkeypatch):
     doc, goc_doc = [], k.doc_bytes
     monkeypatch.setattr(k, 'doc_bytes', lambda p, *a, **kw: doc.append(p) or goc_doc(p, *a, **kw))
     monkeypatch.setattr(k, 'tai_ve', lambda *a, **kw: pytest.fail('Tải về không được ghi file xuống đĩa'))
-    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(3, {'run_id': 'p1'})))
+    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.tu_rel(commands.ket_qua_duong_dan(3, {'run_id': 'p1'}))))
     assert ten == 'p1_bieu_mau.zip' and doc == []                                          # lấy tên chưa đọc gì từ kho
     z = zipfile.ZipFile(io.BytesIO(ham()))
     assert sorted(z.namelist()) == ['LY_DO_CHUA_TAO_p1.xlsx', 'dat_o/Nguyễn Văn A.docx', 'nong_nghiep_co_chu/B.docx']
     assert z.read('dat_o/Nguyễn Văn A.docx') == b'don A' and z.read('LY_DO_CHUA_TAO_p1.xlsx') == b'xlsx xuat tu sheet'
     k.tao_sheet(f'{g}/phan_loai/PHAN_LOAI_DAT.xlsx')
-    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(1, {'run_id': 'p1'})))
+    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.tu_rel(commands.ket_qua_duong_dan(1, {'run_id': 'p1'}))))
     assert (ten, ham()) == ('p phân loại đất.xlsx', b'xlsx xuat tu sheet')      # '<phường/xã> phân loại đất' (config.ten_phan_loai)
     k.ghi_bytes(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00.xlsx', b'bao cao')
     k.tao_sheet(f'{g}/bao_cao/BaoCao_ThuThap_OCR_27-10-2026_09h00_xem.xlsx')

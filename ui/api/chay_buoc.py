@@ -414,7 +414,7 @@ def ket_qua(luong, nc, dv):
         out['dong_thong_ke'] = [kho_ui.bo_vung_tam(ln) for ln in tt['ket_qua'][1:]]
         if kq:
             try:
-                lg = kho_ui.logic(paths.ROOT / kq)
+                lg = kho_ui.logic(paths.tu_rel(kq))
                 out['duong_dan'] = lg
                 out['link'] = kho_ui.link(lg)
                 out['ten_tai_ve'] = kho_ui.tai_ve(lg)[0] if out['link'] else ''
@@ -449,7 +449,7 @@ def mo_thu_muc(luong, nc, dv):
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Kết quả nằm trên kho Drive — dùng Mở trên Drive / ⬇ Tải về.')
     kq = _viec_xong_cua_luong(luong, dv)
-    p = paths.ROOT / kq
+    p = paths.tu_rel(kq)
     p = p if p.is_dir() else p.parent
     if not p.exists():
         raise LoiApi(404, 'khong_co', f'Thư mục kết quả không còn: {paths.rel(p)}')
@@ -463,7 +463,7 @@ def tai_ve(luong, nc, dv):
         raise LoiApi(409, 'chi_che_do_kho', 'Chế độ máy: kết quả nằm trên máy — dùng 📂 Mở thư mục.')
     kq = _viec_xong_cua_luong(luong, dv)
     from core import kho_ui
-    ten, doc = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / kq))
+    ten, doc = kho_ui.tai_ve(kho_ui.logic(paths.tu_rel(kq)))
     nd = doc()
     kieu = 'application/zip' if ten.lower().endswith('.zip') else 'application/octet-stream'
     return Response(nd, media_type=kieu, headers={'Content-Disposition': f"attachment; filename*=utf-8''{quote(ten)}"})
