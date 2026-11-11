@@ -66,6 +66,12 @@ Từ 1.0.59:
 - Bảng hồ sơ: dải ảnh thu nhỏ tự cuộn tới trang vừa chụp hay trang sắp chụp lại; ở cửa sổ hẹp viền màu nhấn cũng theo trang sắp chụp lại; kéo ảnh sang hàng của loại giấy kia không còn đổi đích chụp; sửa hay xóa trang đang chờ chụp lại thì app thôi chụp lại trước; Tab không đổi đích khi đang xem lớn.
 - Bản xem lớn hiện đúng kết quả **Làm rõ / Trắng nền** khi bật tắt, và ghi kích thước thật của trang đã lưu.
 
+Từ 1.0.66, bộ cắt chọn đúng giấy tờ trong ba ca hay gặp trên bàn:
+
+- **Tờ giấy lớn và một vật nhỏ bên cạnh** (ví dụ tờ đơn A4 trắng, cạnh mép khung có một vật trắng nhỏ): tờ giấy nằm trọn trong khung, bốn mép tách rõ khỏi nền thì được cắt. Trước đây app giữ toàn ảnh với lý do "trong khung có nhiều vật giống giấy" chỉ vì đọc thấy một dòng chữ trên vật nhỏ kia. Hai tờ ngang cỡ nhau, hay một vật có chữ nằm trọn trong khung, thì vẫn giữ toàn ảnh để bạn tự cắt.
+- **Giấy tờ đặt trong khay hay trên tấm lót:** bề mặt trơn không có chữ in, chạm mép khung hay có vành, không bao giờ được coi là giấy tờ. App tìm giấy tờ nằm trong khay; khay trống thì không vẽ khung nào quanh nó, đặt thẻ hay tờ giấy vào là khung hiện quanh đúng vật đó trong chừng nửa giây. Tự canh giấy và Tự chụp bám theo giấy tờ, không bám theo khay.
+- **Tỷ lệ trang sau khi cắt** được tính từ phối cảnh của bốn góc thay vì lấy theo cạnh dài nhất, nên trang chụp xiên không còn bị kéo dài thêm. Trang vì vậy nhỏ đi vài phần trăm điểm ảnh so với trước; trang chụp thẳng từ trên xuống không đổi.
+
 Trên hình camera có **khung giấy** như CamScanner: app nhận giấy liên tục và vẽ khung quanh nó; khung **xanh** kèm "Sẽ cắt theo giấy" nghĩa là bấm Chụp sẽ cắt đúng khung đó, khung **cam** kèm lý do (giấy chạm mép, mép lẫn vào nền, nhiều vật giống giấy…) nghĩa là ảnh sẽ được giữ toàn khung, chỉnh lại chỗ đặt rồi hãy chụp. Khung do đúng bộ cắt của app chấm, nên lời trước và sau khi chụp là một.
 
 **Tự chụp** (bật sẵn, nút biểu tượng máy ảnh kèm đồng hồ trên thanh camera; từ 1.0.45 các công tắc của thanh camera đều là nút biểu tượng, rê chuột để xem tên, bật thì sáng màu nhấn): giấy đứng yên chừng một giây với khung xanh, ảnh nét và đủ lớn là app tự chụp, có vòng đếm nhỏ trên chip. Sau mỗi ảnh phải đưa tờ ra khỏi khung hay đổi tờ khác mới chụp tiếp, nên tờ chưa đổi không bị chụp lại; chip cũng báo "Ảnh mờ" hay "nên đặt giấy gần iPhone hơn" (Desk View; với camera thường là "đưa iPhone gần giấy hơn") trước khi chụp. Tắt công tắc khi muốn tự bấm.
