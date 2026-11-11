@@ -5,6 +5,8 @@
 // Quy ước: mọi yêu cầu không phải GET kèm header X-GTDD: 1; lỗi máy chủ là JSON {"loi": "…"} và được
 // hiện nguyên câu; 401 ở bất kỳ đâu (trừ lúc ghép nối) → về màn ghép nối. Mọi chuỗi động chèn vào
 // innerHTML đi qua esc().
+// 11/11/2026: hồ sơ máy tính "Mở lại để chụp" (mo_lai) hiện đầu danh sách của MỌI điện thoại đã ghép nối (kể cả hồ sơ ngày trước, máy khác
+// chụp) kèm nhãn "chụp lại" — mở ra chụp lại / xóa / thêm trang rồi Hoàn tất như hồ sơ đang chụp.
 
 const TEN_TRANG_THAI = {
   dang_chup: 'Đang chụp', cho_chuyen: 'Chờ chuyển', da_chuyen: 'Đã chuyển',
@@ -190,11 +192,13 @@ async function taiChinh() {
 
 function veDanhSach(ds) {
   const ul = $('#ds-ho-so');
-  const sap = [...ds].sort((a, b) => String(b.tao_luc || '').localeCompare(String(a.tao_luc || '')));
+  const sap = [...ds].sort((a, b) => (Number(!!b.mo_lai) - Number(!!a.mo_lai))
+    || String(b.tao_luc || '').localeCompare(String(a.tao_luc || '')));
   ul.innerHTML = sap.map((h) => {
     const so = h.so_trang || {};
     const ma = h.ma ? esc(h.ma) : '<span class="mo">(chưa đọc được mã)</span>';
-    const kiem = h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '';
+    const kiem = (h.mo_lai ? '<span class="vien vien-kiem">chụp lại</span>' : '')
+      + (h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '');
     const tt = esc(TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '');
     return `<li><button type="button" class="muc" data-mo="${esc(h.id)}">
       <div class="muc-ma">${ma}${kiem}</div>
@@ -278,7 +282,8 @@ function veHoSo() {
     dong = '<span class="mo">(chưa đọc được mã)</span>';
   }
   $('#dong-ma').innerHTML = dong;
-  const goi_y = [h.can_kiem && h.ly_do_kiem ? h.ly_do_kiem : '', h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '']
+  const goi_y = [h.mo_lai && h.trang_thai === 'dang_chup' ? 'Máy tính mở lại hồ sơ này để chụp lại: chụp lại trang cần sửa rồi bấm Hoàn tất' : '',
+    h.can_kiem && h.ly_do_kiem ? h.ly_do_kiem : '', h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '']
     .filter(Boolean).join(' · ');
   $('#ma-goi-y').textContent = goi_y;
   $('#ma-goi-y').hidden = !goi_y;

@@ -6,18 +6,29 @@ mọi thôn đã chuyển trong ngày đang xem).
 Chốt ở máy chủ (04 B6, B11, B15, C-03): chuyển kiểm lại "đang chạy việc" (423), chỉ hồ sơ chờ chuyển, hồ sơ cần kiểm chỉ đi khi thân yêu
 cầu mang ca_chua_kiem; ngày qua date.fromisoformat, id qua KhoTam.thu_muc, trang qua trang_cua; Mở nhận hồ sơ một lần một lúc (423).
 Chỉ chế độ máy (cổng riêng 409, không chạm Drive). Ảnh / PIN / QR trả với no-store (mọi /api/*), không lên URL tên người.
+
+Sửa hồ sơ (11/11/2026 — người dùng: "sửa hồ sơ, xoá hồ sơ, chụp lại ảnh GCN/GT"): /ho-so/mo-lai (về Đang chụp, điện thoại nào đã ghép
+nối cũng chụp lại được), /ho-so/hoan-tat, /thon, /ho-so/xoa (hủy — ảnh còn nguyên trong vùng chờ), /trang (thay / thêm một trang bằng
+file ảnh từ máy tính), /trang/xoa, /ho-so/thu-hoi (hồ sơ ĐÃ CHUYỂN, kể cả đã OCR: kết quả OCR dời vào _cu_, dòng rà soát đặt Loại bỏ, thư
+mục trong ho_so_quet dời về vùng chờ, hồ sơ về Chờ chuyển — core/go_phien). Mọi lệnh ghi ho_so.json đi qua TiepNhanBridge.ghi (máy chủ tiếp
+nhận đang chạy thì nó ghi, tắt hẳn thì ghi thẳng); thu hồi kiểm "đang chạy việc" (423) và giữ chung khóa với Chuyển.
 """
 
 import base64
 import importlib
+import secrets
 from datetime import date
+from urllib.parse import quote
 
+import config
 from core import commands, thong_bao
+from core import go_phien as GP
 from core import tiep_nhan as TN
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -81,6 +92,7 @@ def dong(h, r, ngay_kem=None):
     return {'id': h['id'], 'dau': dau, 'co_ma': TN.co_ma_that(h), 'ma_hien': h['ma'] if TN.co_ma_that(h) else TEN_THAY.get(dau, 'Chưa có mã'),
             'thon': r['thon'], 'ngay': ngay_kem or '', 'nhan_ngay': TN.nhan_ngay(ngay_kem) if ngay_kem else '', 'gcn': r['GCN'], 'gt': r['GT'],
             'gcn_la': gcn_la, 'gt_la': gt_la, 'goi_y': ' · '.join(ghi), 'can_kiem': r['can_kiem'], 'trang_thai': h.get('trang_thai', ''),
+            'mo_lai': bool(h.get('mo_lai')),
             'ghi_chu': thong_bao.cau_chuoi(r['ghi_chu'])}                 # lý do chuyển hỏng có thể kèm WinError / đường dẫn (B18)
 
 
@@ -140,11 +152,21 @@ def tim(tu: str = Query('', max_length=60), nc: NC = Depends(nc_doc()), dv: Dich
 
 @router.get('/ho-so')
 def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Khung chi tiết: câu trạng thái, mã / mã máy đọc / ứng viên, trang GCN / GT theo thứ tự PDF, thôn · máy · giờ."""
+    """Khung chi tiết: câu trạng thái, mã / mã máy đọc / ứng viên, trang GCN / GT theo thứ tự PDF, thôn · máy · giờ; 'trang_thai',
+    'mo_lai' (máy tính đã mở lại để chụp), 'thon_ds' (ô đổi thôn), 'da_ocr' (hồ sơ đã chuyển: các phiên đang có kết quả OCR / dòng của
+    mã — hộp xác nhận Thu hồi nói rõ)."""
     _, h = doc_ho_so(dv, nc, id)
     trang = TN.trang_theo_loai(h)
     r = TN.bang([h])[0]
+    da_ocr = []
+    if h.get('trang_thai') == 'da_chuyen' and h.get('ma'):
+        try:
+            da_ocr = sorted(GP.phien_co(h['ma'], nc.dd, [config.phien_ocr_cua(h.get('thon') or '')], xem_bang=False))
+        except (OSError, ValueError, SystemExit):
+            da_ocr = []
     return {'id': h['id'], 'dau': TN.dau_hieu(h), 'dau_chu': DAU[TN.dau_hieu(h)], 'cau': thong_bao.cau_chuoi(TN.cau_trang_thai(h)),
+            'trang_thai': h.get('trang_thai', ''), 'mo_lai': bool(h.get('mo_lai')), 'da_ocr': da_ocr,
+            'thon_ds': [t for t in config.doc_thon(nc.dd['THON_PATH']) if t],
             'da_chuyen': h.get('trang_thai') == 'da_chuyen', 'co_ma': TN.co_ma_that(h), 'ma': h.get('ma') or '',
             'ma_goi_y': h.get('ma_goi_y') or '', 'ung_vien': [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')],
             'can_kiem': r['can_kiem'], 'rev': h.get('rev'),
@@ -248,6 +270,136 @@ def sua_ma(than: SuaMa, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
     if not ma:
         raise LoiApi(422, 'du_lieu_sai', 'Gõ mã hồ sơ trước khi lưu.', truong='ma')
     return dv.tiep_nhan.sua_ma(nc.dd, than.id, ma, dv.khoa, rev=than.rev)
+
+
+# ------------------------------------------------------------------------------------------------ sửa hồ sơ (11/11/2026)
+class MotHoSo(BaseModel):
+    id: str = Field(max_length=80)
+    rev: int | None = None                       # phiên bản ho_so.json lúc trang mở hồ sơ — đổi ở nơi khác → 409 du_lieu_doi
+
+
+class DoiThon(MotHoSo):
+    thon: str = Field(max_length=120)
+
+
+class XoaTrang(BaseModel):
+    id: str = Field(max_length=80)
+    trang: str = Field(max_length=80)
+
+
+def _qt(ho_so_id, duoi=''):
+    return f'/quan-tri/ho-so/{quote(ho_so_id, safe="")}{duoi}'
+
+
+@router.post('/ho-so/mo-lai')
+def mo_lai(than: MotHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Mở lại để chụp: hồ sơ đã Hoàn tất (chờ chuyển / trùng / lỗi chuyển) về Đang chụp + cờ mo_lai — điện thoại nào đã ghép nối cũng
+    thấy trong danh sách của nó, chụp lại / xóa / thêm trang rồi Hoàn tất. Đã chuyển → 422 (Thu hồi trước)."""
+    doc_ho_so(dv, nc, than.id)
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, '/mo-lai'), 'POST', {'rev': than.rev}, lambda k: k.mo_lai(than.id, rev=than.rev))
+    return {'ok': True}
+
+
+@router.post('/ho-so/hoan-tat')
+def hoan_tat(than: MotHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Hoàn tất hộ điện thoại (hồ sơ đang chụp / đã mở lại mà không chụp lại nữa): cần ít nhất một trang GCN → Chờ chuyển."""
+    doc_ho_so(dv, nc, than.id)
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, '/hoan-tat'), 'POST', {'rev': than.rev}, lambda k: k.hoan_tat(than.id, rev=than.rev))
+    return {'ok': True}
+
+
+@router.put('/thon')
+def doi_thon(than: DoiThon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Sửa thôn của hồ sơ chưa chuyển — thôn phải có trong danh sách thôn của địa bàn (422)."""
+    doc_ho_so(dv, nc, than.id)
+    t = dinh_danh.thon(than.thon, [x for x in config.doc_thon(nc.dd['THON_PATH']) if x], truong='thon')
+    if not t:
+        raise LoiApi(422, 'du_lieu_sai', 'Chọn thôn của hồ sơ.', truong='thon')
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, '/thon'), 'PUT', {'thon': t, 'rev': than.rev}, lambda k: k.doi_thon(than.id, t, rev=than.rev))
+    return {'ok': True, 'thon': t}
+
+
+@router.post('/ho-so/xoa')
+def xoa_ho_so(than: MotHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Xóa hồ sơ khỏi danh sách (trạng thái Đã hủy — ảnh còn nguyên trong thư mục vùng chờ, không xóa byte nào). Hồ sơ đã chuyển → 409
+    da_chuyen: Thu hồi trước."""
+    _, h = doc_ho_so(dv, nc, than.id)
+    if h.get('trang_thai') == 'da_chuyen':
+        raise LoiApi(409, 'da_chuyen', 'Hồ sơ đã chuyển vào thư mục quét — bấm Thu hồi trước rồi mới xóa.')
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id), 'DELETE', None, lambda k: k.huy(than.id, boi='giao_dien'))
+    return {'ok': True}
+
+
+@router.post('/trang/xoa')
+def xoa_trang(than: XoaTrang, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Xóa một trang (ảnh vào _xoa/ của hồ sơ, các trang sau dồn số). Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN (422)."""
+    from may_chu import kho_tam
+    k, h = doc_ho_so(dv, nc, than.id)
+    try:
+        k.trang_cua(h, than.trang)
+    except kho_tam.KhongCo:
+        raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang này — tải lại.') from None
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, f'/trang/{quote(than.trang, safe="")}'), 'DELETE', None,
+                     lambda k: k.xoa_trang(than.id, than.trang, giao_dien=True))
+    return {'ok': True}
+
+
+@router.post('/trang')
+def them_trang(id: str = Form(..., max_length=80), loai: str = Form(..., max_length=4), thay: str = Form('', max_length=80),
+               tep: UploadFile = File(...), nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Thay một trang (thay = id trang — "chụp lại" bằng file ảnh từ máy tính, giữ số trang) hoặc thêm một trang vào cuối loại GCN / GT.
+    Ảnh JPEG / PNG, chuẩn hóa như ảnh điện thoại gửi (xoay EXIF, cạnh dài ≤ 2500 px, bỏ EXIF). Sai loại → 422, ảnh không nhận → 415, hỏng
+    → 422, quá 30 MB → 413. Thay trang bìa GCN: máy chủ tiếp nhận đang chạy thì đọc lại mã, đang tắt thì mã máy đọc cũ thành cần kiểm."""
+    from may_chu import anh as ANH
+    from may_chu import kho_tam
+    k, h = doc_ho_so(dv, nc, id)
+    loai = loai.upper()
+    if loai not in kho_tam.LOAI:
+        raise LoiApi(422, 'du_lieu_sai', 'Loại trang phải là GCN hoặc GT.', truong='loai')
+    if thay:
+        try:
+            k.trang_cua(h, thay)
+        except kho_tam.KhongCo:
+            raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang cần thay — tải lại.') from None
+    du_lieu = tep.file.read()
+    if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+        raise LoiApi(413, 'anh_qua_lon', f'File quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB).')
+    try:
+        jpeg, rong, cao = ANH.chuan_hoa_anh(du_lieu)
+    except ANH.AnhKhongHopLe as e:
+        raise LoiApi(415, 'anh_khong_hop_le', thong_bao.cau_loi(e)) from None
+    except ANH.AnhHong as e:
+        raise LoiApi(422, 'anh_hong', thong_bao.cau_loi(e)) from None
+    op = f'gd-{secrets.token_hex(8)}'
+    body = {'loai': loai, 'thay': thay or None, 'op': op, 'rong': rong, 'cao': cao, 'anh_b64': base64.b64encode(jpeg).decode()}
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(id, '/trang'), 'POST', body,
+                     lambda k: k.them_trang(id, loai, jpeg, rong, cao, op, thay=thay or None, giao_dien=True)[1], timeout=60.0)
+    return {'ok': True}
+
+
+@router.post('/ho-so/thu-hoi')
+def thu_hoi_ho_so(than: MotHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Thu hồi hồ sơ ĐÃ CHUYỂN (kể cả đã OCR — người dùng chốt 11/11/2026) về Chờ chuyển để sửa / xóa / chụp lại rồi chuyển lại: đang
+    chạy việc → 423; kết quả OCR của mã ở mọi phiên dời vào dot/<phiên>/_cu_<giờ>/, dòng rà soát của nó đặt Loại bỏ (kèm ghi chú), thư
+    mục trong ho_so_quet dời về tiep_nhan/_thu_hoi/ — không xóa gì. Bảng rà soát / file hồ sơ đang mở → 423 file_dang_mo, chưa đổi gì.
+    Máy chủ tiếp nhận đang chạy bản cũ → 409 may_chu_cu trước khi đụng gì."""
+    from ocr import review
+    dv.viec.can_ranh()
+    k, h = doc_ho_so(dv, nc, than.id)
+    if h.get('trang_thai') != 'da_chuyen':
+        raise LoiApi(409, 'chua_chuyen', 'Chỉ thu hồi hồ sơ đã chuyển vào thư mục quét — tải lại danh sách.')
+    dv.tiep_nhan.can_ban_moi(nc.dia_ban)
+    with dv.khoa.giu(f'tiep_nhan:chuyen:{dv.root}', cau='Đang chuyển / thu hồi hồ sơ ở tab khác — chờ xong.'):
+        try:
+            kq = GP.thu_hoi_da_chuyen(h, nc.dd, k.goc)
+        except PermissionError as e:
+            raise LoiApi(423, 'file_dang_mo', f'Chưa thu hồi được: {thong_bao.cau_loi(e)} — đóng bảng rà soát / file hồ sơ đang mở (Excel, '
+                         'trình xem PDF) rồi bấm lại.') from None
+        except (OSError, ValueError, KeyError, SystemExit, review.BangDaDoi) as e:
+            raise LoiApi(422, 'loi_ghi', f'Chưa thu hồi được: {thong_bao.cau_loi(e)}') from None
+        ct = {'thu_muc': kq['thu_muc'], 'phien': [p['phien'] for p in kq['phien']]}
+        dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, '/thu-hoi'), 'POST', {'chi_tiet': ct}, lambda k: k.thu_hoi(than.id, ct))
+    return {'ok': True, 'phien': kq['phien'], 'thu_muc': kq['thu_muc'], 'so_dong': sum(p['so_dong'] for p in kq['phien'])}
 
 
 class Chuyen(BaseModel):

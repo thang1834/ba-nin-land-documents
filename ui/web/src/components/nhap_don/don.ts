@@ -7,6 +7,9 @@
 // xem trước tự lấy lại kèm chữ ký + trang CCCD; họ tên / số CCCD đọc được MỚI thì điền hai ô (một lần cho mỗi lần đọc — sửa tay sau đó
 // giữ). Phản hồi về muộn không ghi đè / không gắn ảnh nhầm đơn: chụp id phiên + thế hệ (tăng ở Đơn mới, đổi địa bàn) trước await, lệch
 // thì bỏ; thân xem trước mang don_id nên bản của đơn cũ về muộn đã bị bỏ theo lượt.
+// 11/11/2026 — đơn đã lưu: moDaLuu(id) nạp một đơn đã Lưu vào hồ sơ vào form (trạng thái ô nhập máy chủ giữ lúc lưu) + phiên đơn mới chép
+// sẵn ảnh đã lưu; `sua` = đơn đang sửa (Lưu vào hồ sơ gửi sua_id → thay hồ sơ đó); chupForm() = trạng thái form gửi kèm lúc lưu. Đơn mới /
+// đổi địa bàn → thôi sửa.
 import { computed, reactive, ref, watch } from 'vue'
 import { laCong, LoiApi } from '../../api/client'
 
@@ -34,6 +37,11 @@ export interface KetQuaThua {
   dien_tich: string; loai_dat: string          // từ danh sách phân loại — tự điền ô Diện tích / Mục đích khi có (11/11/2026)
 }
 export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
+/** Đơn đã lưu đang sửa (sổ đơn đã lưu của máy chủ — core/so_don). */
+export interface DonDangSua { id: string; ma: string; thon: string; luu_luc: string }
+/** POST /api/nhap-don/da-luu/mo. */
+export interface MoDaLuu { id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon }
+export const CAU_KHONG_FORM = 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa được; xóa rồi nhập lại nếu cần.'
 export interface Goi {
   get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
   post: <T>(url: string, than?: unknown) => Promise<T>
@@ -100,6 +108,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
 
   // ---- phiên đơn điện thoại (PR #158): trạng thái — hàm ở dưới
   const don = reactive({ id: '', rev: 0, tt: null as PhienDon | null })
+  const sua = ref<DonDangSua | null>(null)       // đơn đã lưu đang sửa (11/11/2026)
   let theHe = 0                                  // tăng ở Đơn mới / đổi địa bàn / bỏ phiên: phản hồi của lúc trước bị bỏ
   let lanHoi = 0
   let daDien = ''                                // lần đọc họ tên / số đã điền (mỗi lần đọc mới điền một lần)
@@ -121,6 +130,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
       } else if (doiDiaBan && cu.dia_ban !== d.dia_ban) {
         const thonCu = new Set(cu.dia_chi_thon)                   // Q9: mọi thứ theo địa bàn đặt lại; ô đã gõ khác giữ nguyên
         theHe++                                                    // lời hỏi phiên đang bay của lúc trước bị bỏ
+        sua.value = null                                           // đơn đang sửa thuộc địa bàn cũ
         if (thonCu.has(f.dia_chi)) f.dia_chi = ''
         if (thonCu.has(f.dia_chi_thua)) f.dia_chi_thua = ''
         for (const r of f.bang) if (thonCu.has(r.dia_chi)) r.dia_chi = ''
@@ -317,8 +327,50 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     }
   }
 
+  /** Trạng thái các ô nhập (bản sao) — gửi kèm Lưu vào hồ sơ để máy chủ giữ, nạp lại khi sửa đơn đã lưu. */
+  function chupForm(): Record<string, unknown> {
+    return JSON.parse(JSON.stringify(f)) as Record<string, unknown>
+  }
+
+  /** Đặt form theo trạng thái đã lưu: chỉ nhận khóa form hiện có với đúng kiểu (bản lưu của phiên bản cũ thiếu / thừa khóa không làm
+   *  hỏng form); dòng bảng thiếu ô được bù ô trống. */
+  function apForm(form: Record<string, unknown>) {
+    const hien = f as unknown as Record<string, unknown>
+    for (const k of Object.keys(hien)) {
+      const moi = form[k]
+      if (moi === undefined || moi === null || typeof moi !== typeof hien[k] || Array.isArray(moi) !== Array.isArray(hien[k])) continue
+      hien[k] = JSON.parse(JSON.stringify(moi))
+    }
+    if (!['dat_o', 'nn1', 'nnN'].includes(f.mau)) f.mau = 'dat_o'
+    f.bang = (f.bang.length ? f.bang : [dongTrong()]).map(r => ({ ...dongTrong(), ...r }))
+    for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
+      if (!Array.isArray(f.loai[m])) f.loai[m] = []
+      if (typeof f.loaiGo[m] !== 'string') f.loaiGo[m] = ''
+    }
+    while (f.gt.length < 3) f.gt.push('')
+    for (const k of Object.keys(tuDien)) delete tuDien[k]             // ô đã lưu là ô người đã chốt: không tự điền đè theo phân loại
+  }
+
+  /** Nạp một đơn đã lưu vào form để sửa → true khi đã nạp. Máy chủ mở phiên đơn mới chép sẵn ảnh đã lưu (thành đơn đang mở của máy);
+   *  họ tên / số CCCD của form là bản đã lưu — kết quả đọc thẻ của phiên không điền đè. Phản hồi về sau Đơn mới / đổi địa bàn / lần
+   *  mở khác: bỏ. Lỗi máy chủ ném ra cho bên gọi báo. */
+  async function moDaLuu(id: string): Promise<boolean> {
+    const he = ++theHe
+    const r = await goi.post<MoDaLuu>('/api/nhap-don/da-luu/mo', { id })
+    if (he !== theHe) return false
+    if (!r.form) throw new LoiApi(422, 'khong_co_form', CAU_KHONG_FORM)
+    lanHoi++
+    apForm(r.form)
+    daDien = r.phien.cccd.so + '|' + r.phien.cccd.ho_ten
+    Object.assign(don, { id: r.phien.id, rev: r.phien.rev, tt: r.phien })
+    donNho = { id: r.phien.id, dia_ban: md.value?.dia_ban ?? '' }
+    sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc }
+    return true
+  }
+
   function donMoi() {
     const d = md.value
+    sua.value = null
     if (d?.dien_thoai) { boPhien(); void moPhien('') }       // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn
     Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_diem_ngay: '',
       thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '' })
@@ -330,5 +382,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien, phanLoai, dauThua, traThua }
+    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu }
 }

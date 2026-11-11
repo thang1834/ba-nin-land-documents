@@ -325,8 +325,25 @@ def dau_hieu(h):
     return 'dang_chup' if tt == KT.DANG_CHUP else 'co_ma'
 
 
+CAU_MO_LAI = 'Đã mở lại để chụp lại: điện thoại đã ghép nối mở hồ sơ này trong danh sách, chụp xong bấm Hoàn tất. '
+CAU_DANG_CHUP = 'Đang chụp trên điện thoại, chưa bấm Hoàn tất. '
+
+
 def cau_trang_thai(h):
-    """Dòng trạng thái đầu khung chi tiết: vì sao hồ sơ ở trạng thái này và việc cần làm."""
+    """Dòng trạng thái đầu khung chi tiết: vì sao hồ sơ ở trạng thái này và việc cần làm. Hồ sơ máy tính mở lại để chụp (cờ mo_lai) và
+    hồ sơ vừa thu hồi khỏi thư mục quét (chuyen.thu_hoi) có thêm câu nói rõ (11/11/2026)."""
+    from may_chu import kho_tam as KT
+    cau = _cau_trang_thai(h)
+    tt = h.get('trang_thai')
+    if h.get('mo_lai') and tt == KT.DANG_CHUP:
+        cau = CAU_MO_LAI + cau.removeprefix(CAU_DANG_CHUP)
+    th = (h.get('chuyen') or {}).get('thu_hoi') or {}
+    if th and tt != KT.DA_CHUYEN:
+        cau += f' Đã thu hồi khỏi thư mục quét{" lúc " + str(th["luc"])[11:16] if th.get("luc") else ""} — sửa xong thì chuyển lại.'
+    return cau
+
+
+def _cau_trang_thai(h):
     from may_chu import goi_y_ma
     from may_chu import kho_tam as KT
     dau = dau_hieu(h)
@@ -346,7 +363,7 @@ def cau_trang_thai(h):
     if dau == 'cho_xac_nhan':
         return f'{ly_do or "Mã máy đọc chưa chắc"}. Đối chiếu với ảnh bìa rồi xác nhận.'
     nguon = 'Đã xác nhận.' if str(h.get('ma_nguon') or '').startswith('tay_') else 'Tự đặt mã. Kiểm tra lại nếu cần.'
-    return ('Đang chụp trên điện thoại, chưa bấm Hoàn tất. ' if dau == 'dang_chup' else '') + nguon
+    return (CAU_DANG_CHUP if dau == 'dang_chup' else '') + nguon
 
 
 def tong_ket(ds):

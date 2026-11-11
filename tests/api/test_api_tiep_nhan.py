@@ -417,3 +417,188 @@ def test_trang_thai_tam_ngung_vi_sai_pin(m, may, dv, monkeypatch):
         assert d['phien']['khoa_vi_sai_pin'] is mong and d['phien']['mo'] is phien['mo'], phien
     monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('tat', None))
     assert may.get(f'{URL}/trang-thai').json()['phien']['khoa_vi_sai_pin'] is False
+
+
+# ------------------------------------------------------------------------------------------------ sửa hồ sơ (11/11/2026)
+def _png():
+    ra = io.BytesIO()
+    Image.new('RGB', (640, 480), 'gray').save(ra, 'PNG')
+    return ra.getvalue()
+
+
+def test_mo_lai_hoan_tat_doi_thon_xoa_ho_so(m, may):
+    """Mở lại để chụp → Đang chụp + cờ mo_lai (sổ _mo_lai.json) → Hoàn tất hộ → Chờ chuyển; đổi thôn theo danh sách; rev cũ 409; Xóa hồ sơ
+    = hủy (ảnh còn nguyên), danh sách không còn."""
+    m.cfg.luu_thon(['An Đức', 'Chợ Sa'])
+    hs = _ho_so(m, 'AA 00118474', False)
+    r = may.post(f'{URL}/ho-so/mo-lai', json={'id': hs['id'], 'rev': hs['rev']})
+    assert r.status_code == 200, r.json()
+    h = m.kho.doc(hs['id'])
+    assert h['trang_thai'] == m.KT.DANG_CHUP and h['mo_lai'] is True and [x['id'] for x in m.kho.ds_mo_lai()] == [hs['id']]
+    d = may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()
+    assert d['mo_lai'] and d['trang_thai'] == 'dang_chup' and d['cau'].startswith('Đã mở lại để chụp lại') and d['thon_ds'] == ['An Đức', 'Chợ Sa']
+    assert may.get(f'{URL}/trang-thai').json()['ds'][0]['mo_lai'] is True
+    r = may.post(f'{URL}/ho-so/hoan-tat', json={'id': hs['id'], 'rev': hs['rev']})                      # rev cũ: không ghi
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
+    assert may.post(f'{URL}/ho-so/hoan-tat', json={'id': hs['id'], 'rev': h['rev']}).status_code == 200
+    h = m.kho.doc(hs['id'])
+    assert h['trang_thai'] == m.KT.CHO_CHUYEN and 'mo_lai' not in h and m.kho.ds_mo_lai() == [] and h['ma'] == 'AA 00118474'
+    r = may.put(f'{URL}/thon', json={'id': hs['id'], 'thon': 'Chợ Sa'})
+    assert r.status_code == 200 and m.kho.doc(hs['id'])['thon'] == 'Chợ Sa'
+    assert may.put(f'{URL}/thon', json={'id': hs['id'], 'thon': 'Thôn Lạ'}).status_code == 422
+    assert may.put(f'{URL}/thon', json={'id': hs['id'], 'thon': ''}).status_code == 422
+    thu_muc = m.kho.thu_muc(hs['id'])
+    assert may.post(f'{URL}/ho-so/xoa', json={'id': hs['id']}).status_code == 200
+    assert m.kho.doc(hs['id'])['trang_thai'] == m.KT.HUY and (thu_muc / 'GCN 1.jpg').is_file()
+    assert may.get(f'{URL}/trang-thai').json()['ds'] == []
+    assert may.post(f'{URL}/ho-so/mo-lai', json={'id': hs['id']}).status_code == 422                     # đã hủy: không mở lại
+    assert may.post(f'{URL}/ho-so/xoa', json={'id': '../x'}).status_code == 422
+
+
+def test_xoa_thay_them_trang_tu_may_tinh(m, may):
+    """Hồ sơ đã Hoàn tất: xóa trang (dồn số), không xóa trang GCN cuối cùng; thay trang bìa bằng file → mã máy đọc cũ thành cần kiểm;
+    thêm trang GT; file không phải ảnh 415, loại sai 422."""
+    hs = _ho_so(m, 'AA 00118474', False, gcn=2, gt=1)
+    tr = {t['loai'] + str(t['stt']): t for t in m.kho.doc(hs['id'])['trang']}
+    assert may.post(f'{URL}/trang/xoa', json={'id': hs['id'], 'trang': tr['GCN1']['id']}).status_code == 200
+    h = m.kho.doc(hs['id'])
+    assert [(t['loai'], t['stt']) for t in h['trang']] == [('GCN', 1), ('GT', 1)] and h['trang'][0]['id'] == tr['GCN2']['id']
+    assert (m.kho.thu_muc(hs['id']) / '_xoa').is_dir()
+    r = may.post(f'{URL}/trang/xoa', json={'id': hs['id'], 'trang': tr['GCN2']['id']})
+    assert r.status_code == 422 and 'ít nhất một trang GCN' in r.json()['loi']
+    assert may.post(f'{URL}/trang/xoa', json={'id': hs['id'], 'trang': 'tkhongco'}).status_code == 404
+    sha = h['trang'][0]['sha256']
+    r = may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'GCN', 'thay': tr['GCN2']['id']}, files={'tep': ('bia.png', _png(), 'image/png')})
+    assert r.status_code == 200, r.json()
+    h = m.kho.doc(hs['id'])
+    gcn = [t for t in h['trang'] if t['loai'] == 'GCN']
+    assert len(gcn) == 1 and gcn[0]['stt'] == 1 and gcn[0]['sha256'] != sha and gcn[0]['id'] != tr['GCN2']['id'] and h['trang_thai'] == m.KT.CHO_CHUYEN
+    assert h['can_kiem'] is True and h['ly_do_kiem'] == 'bia_doi'                        # bìa đổi, mã vẫn là mã máy đọc từ bìa cũ
+    r = may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'gt'}, files={'tep': ('the.jpg', _jpeg(), 'image/jpeg')})
+    assert r.status_code == 200 and [t['stt'] for t in m.kho.doc(hs['id'])['trang'] if t['loai'] == 'GT'] == [1, 2]
+    d = may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()
+    assert len(d['trang']['GT']) == 2 and may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': d['trang']['GT'][1]['id']}).status_code == 200
+    assert may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'GCN'}, files={'tep': ('a.txt', b'khong phai anh', 'text/plain')}).status_code in (415, 422)
+    assert may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'XX'}, files={'tep': ('a.jpg', _jpeg(), 'image/jpeg')}).status_code == 422
+    assert may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'GCN', 'thay': 'tkhongco'},
+                    files={'tep': ('a.jpg', _jpeg(), 'image/jpeg')}).status_code == 404
+
+
+def _phien_da_ocr(m, ma, thon='An Đức'):
+    """Phiên ocr_<thôn> giả đã OCR hồ sơ `ma` (+ hồ sơ HS9 không liên quan): JSON, bản sao PDF, manifest, tong_ket, bảng rà soát."""
+    import json
+    from conftest import pdf_gia
+    from ocr import review
+    td = m.cfg.thu_muc_dot(m.cfg.phien_ocr_cua(thon))
+
+    def dong(i, ma_):
+        r = {c: '' for c, _ in review.DATA_COLUMNS}
+        r.update({'_id': i, '_ma_ho_so': ma_, 'C': ma_, 'H': 'A', '_phan_loai': 'Thiếu D', '_issues': [], '_file_gcn': f'{ma_} - GCN.pdf'})
+        return r
+    rows = [dong(f'{ma}#1', ma), dong(f'{ma}#2', ma), dong('HS9#1', 'HS9')]
+    files = []
+    for ma_ in (ma, 'HS9'):
+        pdf_gia(td['HO_SO'] / ma_ / f'{ma_} - GCN.pdf')
+        (td['HO_SO'] / ma_ / f'{ma_}.json').write_text(json.dumps({'ma_ho_so': ma_, 'documents': [], 'rows': [r for r in rows if r['_ma_ho_so'] == ma_]},
+                                                                  default=str), encoding='utf-8')
+        files.append({'ten_file': f'{ma_} - GCN.pdf', 'duong_dan': f'{ma_}/{ma_} - GCN.pdf', 'ma_ho_so': ma_, 'loai': 'GCN', 'trang_thai': 'ok',
+                      'so_trang': 1})
+    td['MANIFEST'].write_text(json.dumps({'dot': td['DOT'].name, 'don_vi': thon, 'nguon': 'x', 'files': files}), encoding='utf-8')
+    td['TONG_KET'].write_text(json.dumps({'dot': td['DOT'].name, 'dong_sau_tach': 3, 'can_bo_sung': 3, 'ho_so': 2, 'trang_ok': 2}), encoding='utf-8')
+    review.write_review(td['RA_SOAT'], rows, [], {ma: (1, 0), 'HS9': (1, 0)})
+    review.update_review(td['RA_SOAT'], {f'{ma}#2': {'_trang_thai': review.STATUS_DA, '_ghi_chu': 'người kiểm đã ghi'}})
+    return td
+
+
+def test_thu_hoi_ho_so_da_chuyen_da_ocr(m, may, dv, kich_ban):
+    """Thu hồi hồ sơ đã chuyển + đã OCR: dòng rà soát của mã → Loại bỏ (giữ ghi chú người kiểm), ho_so/<Mã>/ của phiên → _cu_<giờ>/,
+    manifest bỏ mục, thư mục trong ho_so_quet → tiep_nhan/_thu_hoi/, hồ sơ về Chờ chuyển và chuyển lại được; hồ sơ khác của phiên nguyên."""
+    import json
+    from may_chu import chuyen as CH
+    from ocr import review
+    ma = 'AA 00118474'
+    hs = _ho_so(m, ma, False)
+    assert may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']}).status_code == 409                    # chưa chuyển
+    dd = m.cfg.can_dia_ban()
+    assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], dd)['trang_thai'] == m.KT.DA_CHUYEN
+    quet = m.cfg.thu_muc_nguon_ocr('An Đức') / ma
+    assert quet.is_dir()
+    td = _phien_da_ocr(m, ma)
+    d = may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()
+    assert d['trang_thai'] == 'da_chuyen' and d['da_ocr'] == ['ocr_an_duc']
+    assert may.post(f'{URL}/ho-so/xoa', json={'id': hs['id']}).json()['ma'] == 'da_chuyen'               # phải thu hồi trước
+    dv.viec.chay('thu', 'Đọc bản đồ', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        assert may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']}).status_code == 423
+    finally:
+        dv.viec.runner.stop()
+    assert quet.is_dir() and (td['HO_SO'] / ma).is_dir()
+    for _ in range(100):                                    # runner dừng hẳn rồi mới thu hồi
+        if not dv.viec.dang_chay():
+            break
+        time.sleep(0.1)
+    r = may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']})
+    assert r.status_code == 200, r.json()
+    kq = r.json()
+    assert kq['so_dong'] == 2 and kq['phien'][0]['phien'] == 'ocr_an_duc' and kq['thu_muc'].startswith('tiep_nhan/_thu_hoi/')
+    assert not quet.exists() and (m.cfg.DIA_BAN_DIR / kq['thu_muc'] / f'{ma} - GCN.pdf').is_file()
+    assert not (td['HO_SO'] / ma).exists() and (td['HO_SO'] / 'HS9' / 'HS9.json').is_file()
+    cu = [p for p in td['DOT'].glob('_cu_*/ho_so/*')]
+    assert [p.name for p in cu] == [ma] and (cu[0] / f'{ma}.json').is_file()
+    bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'])}
+    assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_LOAI and bang[f'{ma}#1']['_ghi_chu_kiem'].startswith('Thu hồi ở trang Tiếp nhận')
+    assert bang[f'{ma}#2']['_trang_thai'] == review.STATUS_LOAI and bang[f'{ma}#2']['_ghi_chu_kiem'] == 'người kiểm đã ghi'
+    assert bang['HS9#1']['_trang_thai'] == review.STATUS_CHUA
+    mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
+    assert [f['ma_ho_so'] for f in mf['files']] == ['HS9'] and mf['lan_chay'][-1]['go_ho_so'] == ma
+    tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+    assert tk['dong_sau_tach'] == 1 and tk['ho_so'] == 1
+    assert m.cfg.ho_so_da_ocr(chi_ma=[ma]) == {}
+    h = m.kho.doc(hs['id'])
+    assert h['trang_thai'] == m.KT.CHO_CHUYEN and h['chuyen']['thu_hoi']['phien'] == ['ocr_an_duc']
+    assert 'Đã thu hồi khỏi thư mục quét' in may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['cau']
+    assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], dd)['trang_thai'] == m.KT.DA_CHUYEN and quet.is_dir()   # chuyển lại: không còn báo trùng
+
+
+def test_sua_ho_so_qua_may_chu_tiep_nhan(m, may, may_chu_gia):
+    """Máy chủ tiếp nhận đang chạy → lệnh sửa đi qua API quản trị của nó (không ghi thẳng); thu hồi với máy chủ bản cũ (không báo
+    phien_ban ≥ 1.1) → 409 may_chu_cu TRƯỚC khi dời gì."""
+    from may_chu import chuyen as CH
+    hs = _ho_so(m, 'AA 00118474', False)
+    g = may_chu_gia()
+    rev = m.kho.doc(hs['id'])['rev']
+    assert may.post(f'{URL}/ho-so/mo-lai', json={'id': hs['id'], 'rev': rev}).status_code == 200
+    assert g.goi[-1] == ('POST', f'/quan-tri/ho-so/{hs["id"]}/mo-lai', {'rev': rev})
+    assert m.kho.doc(hs['id'])['trang_thai'] == m.KT.CHO_CHUYEN                                          # tiến trình kia ghi, không phải ta
+    r = may.post(f'{URL}/trang', data={'id': hs['id'], 'loai': 'GT'}, files={'tep': ('the.jpg', _jpeg(), 'image/jpeg')})
+    assert r.status_code == 200 and g.goi[-1][1] == f'/quan-tri/ho-so/{hs["id"]}/trang'
+    than = g.goi[-1][2]
+    assert than['loai'] == 'GT' and than['thay'] is None and than['rong'] == 800 and len(than['op']) >= 12 and than['anh_b64'][:4] == '/9j/'
+    assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], m.cfg.can_dia_ban())['trang_thai'] == m.KT.DA_CHUYEN
+    quet = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474'
+    r = may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']})
+    assert r.status_code == 409 and r.json()['ma'] == 'may_chu_cu' and quet.is_dir() and m.kho.doc(hs['id'])['trang_thai'] == m.KT.DA_CHUYEN
+
+
+def test_thu_hoi_bang_ra_soat_dang_mo_thi_chua_doi_gi(m, may, monkeypatch):
+    """Bảng rà soát đang mở trong Excel (ghi ném PermissionError) → 423 file_dang_mo: thư mục quét đã dời được trả về chỗ, kết quả OCR,
+    bảng và hồ sơ nguyên như trước — bấm lại sau khi đóng file thì thu hồi được."""
+    from may_chu import chuyen as CH
+    from ocr import review
+    ma = 'AA 00118474'
+    hs = _ho_so(m, ma, False)
+    assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], m.cfg.can_dia_ban())['trang_thai'] == m.KT.DA_CHUYEN
+    quet = m.cfg.thu_muc_nguon_ocr('An Đức') / ma
+    td = _phien_da_ocr(m, ma)
+    that = review.update_review
+
+    def dang_mo(*a, **k):
+        raise PermissionError(13, 'Permission denied')
+    monkeypatch.setattr(review, 'update_review', dang_mo)
+    r = may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']})
+    assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo'
+    assert (quet / f'{ma} - GCN.pdf').is_file() and (td['HO_SO'] / ma / f'{ma}.json').is_file()
+    assert not list((m.cfg.TIEP_NHAN_DIR / m.KT.THU_MUC_THU_HOI).glob('*')) and m.kho.doc(hs['id'])['trang_thai'] == m.KT.DA_CHUYEN
+    assert {x['_id']: x['_trang_thai'] for x in review.read_review(td['RA_SOAT'])}[f'{ma}#1'] == review.STATUS_CHUA
+    monkeypatch.setattr(review, 'update_review', that)
+    assert may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']}).status_code == 200 and not quet.exists()
