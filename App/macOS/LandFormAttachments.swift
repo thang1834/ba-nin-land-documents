@@ -108,9 +108,23 @@ struct LandFormAttachments: View {
     }
 }
 
-/// Mã QR để điện thoại mở trang chụp căn cước và ký tên cho hồ sơ đơn đang chọn.
+/// Mã QR để điện thoại mở trang chụp căn cước và ký tên cho hồ sơ đơn đang chọn; mở từ sheet Đọc phiếu thì để chụp phiếu kê
+/// thửa (cùng một trang điện thoại).
 struct LandFormLinkPanel: View {
+    enum Purpose { case cards, slip }
+
     @ObservedObject var link: LandFormLink
+    var purpose = Purpose.cards
+
+    private var caption: String {
+        switch purpose {
+        case .cards:
+            "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. "
+                + "Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó."
+        case .slip:
+            "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, bấm Chụp phiếu kê thửa. Ảnh hiện ngay trong sheet này."
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -127,8 +141,7 @@ struct LandFormLinkPanel: View {
                     .font(.callout.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity)
-                Text("Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. "
-                    + "Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó.")
+                Text(caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

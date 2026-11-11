@@ -139,6 +139,9 @@ struct ContinuityScanButton: NSViewRepresentable {
     let prominent: Bool
     let onReceive: (NSPasteboard) -> Bool
     let onOpen: () -> Void
+    /// Chỉ biểu tượng, cỡ theo `controlSize` của SwiftUI, đứng cùng hàng với nút SwiftUI thường (sheet Đọc phiếu). `title`
+    /// thành nhãn trợ năng.
+    var iconOnly = false
 
     func makeNSView(context: Context) -> ContinuityButton {
         let button = ContinuityButton(frame: .zero)
@@ -152,10 +155,23 @@ struct ContinuityScanButton: NSViewRepresentable {
     func updateNSView(_ button: ContinuityButton, context: Context) {
         update(button)
         button.isEnabled = context.environment.isEnabled
+        if iconOnly { button.controlSize = Self.appKitSize(context.environment.controlSize) }
+    }
+
+    static func appKitSize(_ size: ControlSize) -> NSControl.ControlSize {
+        switch size {
+        case .mini: .mini
+        case .small: .small
+        case .regular: .regular
+        case .large, .extraLarge: .large
+        @unknown default: .regular
+        }
     }
 
     private func update(_ button: ContinuityButton) {
         button.title = title
+        // Đặt sau `title`: AppKit đặt lại vị trí ảnh mỗi khi đổi chữ của nút.
+        if iconOnly { button.imagePosition = .imageOnly }
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         button.keyEquivalent = prominent ? "\r" : ""
         button.onReceive = onReceive
@@ -164,7 +180,11 @@ struct ContinuityScanButton: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ContinuityButton, context: Context) -> CGSize? {
-        ScanButtonStyle.size(for: nsView, proposal: proposal)
+        if iconOnly {
+            nsView.controlSize = Self.appKitSize(context.environment.controlSize)
+            return nsView.intrinsicContentSize
+        }
+        return ScanButtonStyle.size(for: nsView, proposal: proposal)
     }
 }
 

@@ -1,9 +1,9 @@
 import Foundation
 
 public enum FormLinkPage {
-    /// Trang HTML duy nhất cho điện thoại của cửa sổ Đơn đăng ký: chụp hai mặt căn cước và ký tên. `token` nil → chỉ một
-    /// dòng "Quét mã QR trên màn hình Mac để bắt đầu." Không tải gì từ ngoài (không CDN, không font), theo sáng/tối của máy;
-    /// riêng khung ký luôn nền trắng như tờ giấy.
+    /// Trang HTML duy nhất cho điện thoại của cửa sổ Đơn đăng ký: chụp hai mặt căn cước, ký tên, và chụp phiếu kê thửa khi
+    /// Mac đang mở "Đọc phiếu bằng AI". `token` nil → chỉ một dòng "Quét mã QR trên màn hình Mac để bắt đầu." Không tải gì
+    /// từ ngoài (không CDN, không font), theo sáng/tối của máy; riêng khung ký luôn nền trắng như tờ giấy.
     public static func html(token: String?) -> String {
         guard let token else { return head + idleBody }
         return head + appBody(token: PhoneLinkPage.jsString(token))
@@ -12,20 +12,27 @@ public enum FormLinkPage {
     /// Chữ thường của từng mục để ghép câu ("Chụp mặt trước", "Bỏ ảnh mặt sau").
     static func label(_ item: FormLinkItem) -> String { item.title.lowercased() }
 
+    /// Ba mục của hồ sơ, tính vào câu "Đã đủ…". Phiếu kê thửa chỉ là ảnh cho sheet đang mở trên Mac, không thuộc hồ sơ.
+    static let recordItems: [FormLinkItem] = [.front, .back, .signature]
+    /// Thứ tự thẻ trên trang: phiếu đứng đầu, vì nó chỉ hiện lúc Mac đang chờ đúng ảnh đó, khỏi phải cuộn tìm.
+    static let order: [FormLinkItem] = [.slip] + recordItems
+
     private static func hint(_ item: FormLinkItem) -> String {
         switch item {
         case .front: "Mặt có ảnh chân dung"
         case .back: "Mặt có chip"
         case .signature: "Người kê khai ký bằng ngón tay trên màn hình"
+        case .slip: "Bảng tờ, thửa, diện tích viết tay. Chụp thẳng, thấy đủ cả tờ."
         }
     }
 
-    /// Một thẻ lớn: tên mục, dấu trạng thái, lời nhắc của Mac, câu của lần gửi gần nhất, nút chính và nút bỏ.
+    /// Một thẻ lớn: tên mục, dấu trạng thái, lời nhắc của Mac, câu của lần gửi gần nhất, nút chính và nút bỏ. Thẻ phiếu ẩn
+    /// cho tới khi Mac báo đang mở sheet Đọc phiếu.
     private static func card(_ item: FormLinkItem) -> String {
         let key = item.rawValue
         let action = item == .signature ? "Ký tên" : "Chụp \(label(item))"
         return """
-        <div class="card" id="c_\(key)">
+        <div class="card" id="c_\(key)"\(item == .slip ? " hidden" : "")>
         <div class="head"><h2>\(item.title)</h2><span class="chip none" id="s_\(key)">Chưa có</span></div>
         <p class="hint">\(hint(item))</p>
         <ul class="warns" id="w_\(key)" hidden></ul>
@@ -123,9 +130,8 @@ public enum FormLinkPage {
 
     // Mọi chữ do Mac gửi về (lời nhắc, câu trả lời, họ tên, số) đều đặt bằng textContent, không bao giờ dựng thành HTML.
     private static func appBody(token: String) -> String {
-        let items = FormLinkItem.allCases
-        let keys = items.map { PhoneLinkPage.jsString($0.rawValue) }.joined(separator: ",")
-        let labels = items.map { "\(PhoneLinkPage.jsString($0.rawValue)):\(PhoneLinkPage.jsString(label($0)))" }
+        let keys = recordItems.map { PhoneLinkPage.jsString($0.rawValue) }.joined(separator: ",")
+        let labels = FormLinkItem.allCases.map { "\(PhoneLinkPage.jsString($0.rawValue)):\(PhoneLinkPage.jsString(label($0)))" }
             .joined(separator: ",")
         let megabytes = FormLinkHub.maxUpload / (1024 * 1024)
         return #"""
@@ -134,7 +140,7 @@ public enum FormLinkPage {
         <div class="card" id="top"><p id="msg" role="status" aria-live="polite">Đang kết nối với Mac…</p>
         <p id="read" hidden></p></div>
         <section id="items" hidden>
-        \#(items.map(card).joined())</section>
+        \#(order.map(card).joined())</section>
         <input class="vh" type="file" id="cam" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
         </main>
         <div id="pad" role="dialog" aria-modal="true" aria-label="Ký tên" hidden><div id="sheet">
@@ -148,6 +154,7 @@ public enum FormLinkPage {
         (function(){
         "use strict";
         var T=\#(token),ITEMS=[\#(keys)],LABEL={\#(labels)},SIG=\#(PhoneLinkPage.jsString(FormLinkItem.signature.rawValue)),
+        SLIP=\#(PhoneLinkPage.jsString(FormLinkItem.slip.rawValue)),ALL=ITEMS.concat([SLIP]),
         MAX=\#(FormLinkHub.maxUpload),st=null,dead=false,busy=false,sending="",doing="",polling=false,timer=null,misses=0,
         gen=0,notice="",noticeBad=false,notes={},retry={},want=null,
         BIG="Ảnh quá lớn (trên \#(megabytes) MB). Chụp lại bằng camera của điện thoại.",
@@ -180,6 +187,7 @@ public enum FormLinkPage {
         if(!st.form)return "Mac chưa mở đơn nào. Mở Đơn đăng ký trên Mac rồi chụp.";
         for(i=0;i<ITEMS.length;i++){e=entry(ITEMS[i]);if(e){have++;if(redo(e))again++;}}
         if(again)return "Có ảnh nên chụp lại. Xem lời nhắc ở dưới.";
+        if(st.slip&&!entry(SLIP))return "Mac đang mở Đọc phiếu bằng AI: chụp phiếu kê thửa.";
         if(have===ITEMS.length)return "Đã đủ hai mặt thẻ và chữ ký. Xem lại đơn trên Mac.";
         return "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.";}
         function fill(ul,lines){
@@ -189,8 +197,8 @@ public enum FormLinkPage {
         function paint(){
         var on=!!st&&!dead,ready=on&&!!st.form&&!busy,lost=misses>1&&!dead,i,k,e,r,n,text,cls,lines,el,who;
         $("items").hidden=!on;
-        for(i=0;i<ITEMS.length;i++){
-        k=ITEMS[i];e=entry(k);r=retry[k];n=notes[k];lines=[];
+        for(i=0;i<ALL.length;i++){
+        k=ALL[i];e=entry(k);r=retry[k];n=notes[k];lines=[];
         if(sending===k){text=doing;cls="busy";}
         else if(r){text="Chưa gửi được";cls="bad";}
         else if(!e){text="Chưa có";cls="none";}
@@ -204,8 +212,11 @@ public enum FormLinkPage {
         el=$("b_"+k);el.disabled=!ready;
         el.textContent=sig(k)?(e?"Ký lại":"Ký tên"):(e?"Chụp lại ":"Chụp ")+LABEL[k];
         el.className="go"+(r||(e&&!redo(e))?" done":"");
-        el=$("d_"+k);el.disabled=!ready;el.hidden=!(r||e);
+        // Ảnh phiếu không có nút bỏ: nó nằm trong sheet trên Mac, thay hay bỏ ở đó; chỉ còn Gửi lại khi chưa tới được Mac.
+        el=$("d_"+k);el.disabled=!ready;el.hidden=!(r||(e&&k!==SLIP));
         el.textContent=r?"Gửi lại":sig(k)?"Bỏ chữ ký":"Bỏ ảnh";el.className="drop"+(r?" again":"");}
+        // Thẻ phiếu hiện khi Mac đang chờ ảnh phiếu, và còn ở lại khi có việc dở (đang gửi, chờ Gửi lại, câu báo lỗi).
+        $("c_"+SLIP).hidden=!on||!(st.slip||sending===SLIP||!!retry[SLIP]||(!!notes[SLIP]&&notes[SLIP].bad));
         who=on?[st.name,st.number].filter(function(x){return !!x;}).join(" · "):"";
         $("read").hidden=!who;$("read").textContent=who?"Đã đọc: "+who:"";
         $("msg").textContent=dead?"Mã QR này đã cũ. Quét lại mã QR trên màn hình Mac."
@@ -277,7 +288,7 @@ public enum FormLinkPage {
         $("d_"+k).onclick=function(){
         var r=retry[k];
         if(busy||dead)return;
-        if(r)photo(k,r.blob,r.form);else drop(k);};}
+        if(r)photo(k,r.blob,r.form);else if(k!==SLIP)drop(k);};}
 
         // Khung ký: nét lưu thành danh sách điểm (theo điểm CSS của khung) để vẽ lại khi xoay máy và trước khi gửi.
         var pad=$("pad"),sheet=$("sheet"),cv=$("ink"),ctx=null,strokes=[],cur=null,pid=null,W=0,H=0,rot=false,open=false,
@@ -442,7 +453,7 @@ public enum FormLinkPage {
         window.addEventListener("orientationchange",function(){setTimeout(fit,300);});
         document.addEventListener("keydown",function(e){if(open&&!padBusy&&e.keyCode===27)closePad();});
 
-        for(var i=0;i<ITEMS.length;i++)wire(ITEMS[i]);
+        for(var i=0;i<ALL.length;i++)wire(ALL[i]);
         $("cam").onchange=function(){
         var f=this.files&&this.files[0],w=want;
         want=null;this.value="";

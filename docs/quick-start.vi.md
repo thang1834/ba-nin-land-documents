@@ -279,7 +279,7 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 
 ### Đọc phiếu kê thửa bằng AI
 
-1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, chọn ảnh phiếu viết tay (hoặc dán ảnh).
+1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, rồi lấy ảnh phiếu viết tay bằng một trong bốn nút: chọn file (ảnh hoặc PDF), dán ảnh, **iPhone** (Continuity Camera: vào thẳng Quét tài liệu, tự cắt và nắn thẳng tờ phiếu; giữ ⌥ khi bấm để chọn Chụp ảnh), hoặc **mã QR** (điện thoại nào cùng Wi-Fi cũng được: quét mã, bấm **Chụp phiếu kê thửa**). Trang điện thoại của mã QR là trang chụp căn cước và ký tên; đang mở sẵn thì thẻ phiếu tự hiện lên đầu trang khi sheet mở trên Mac. Kéo thả ảnh vào khung cũng được.
 2. Chọn **Claude**, **ChatGPT** hoặc **Grok**. Lần đầu mở **Tùy chọn** để dán khóa API của nhà đó; khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; trong Tùy chọn đổi được sang loại kỹ hơn hoặc gõ tên model khác.
 3. Bấm **Đọc**. Chỉ lúc này ảnh mới được gửi tới nhà cung cấp đã chọn (dòng chữ trong sheet ghi rõ gửi tới đâu).
 4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. AI chỉ chép tờ, thửa, diện tích; cột xứ đồng trên phiếu bị bỏ qua. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
