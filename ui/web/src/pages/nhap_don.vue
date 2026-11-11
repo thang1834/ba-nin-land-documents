@@ -8,6 +8,9 @@
 // Mở thư mục (chế độ máy: hồ sơ của đơn đang nhập / các đơn đã lưu) · Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
 // Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; cụm
 // − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
+// 11/11/2026: cột "Theo ngày" bên trái (components/nhap_don/DonDaLuu.vue — chế độ máy): ngày + số đơn đã Lưu vào hồ sơ, đơn của ngày;
+// bấm một đơn → nạp vào form (don.moDaLuu) để sửa, chụp lại CCCD / ký lại rồi Lưu vào hồ sơ = thay hồ sơ đó (thân mang sua_id); đơn vừa
+// lưu cũng thành đơn đang sửa — sửa tiếp không bị báo trùng, Đơn mới để sang người kế tiếp.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -23,6 +26,7 @@ import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import { docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
+import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
 import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
@@ -43,7 +47,13 @@ const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
 const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien,
-  phanLoai, dauThua } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+  phanLoai, dauThua, sua, chupForm, moDaLuu } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+// ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
+const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
+const moDon = useHanhDong(async (id: string) => {
+  if (await moDaLuu(id)) thongBao('Đã nạp đơn đã lưu vào form — sửa rồi bấm Lưu vào hồ sơ để thay', 'success', 3)
+})
+function khiXoaDon(id: string) { if (sua.value?.id === id) donMoi() }
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
 const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
 const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
@@ -178,31 +188,34 @@ async function chepLienKet() {
 interface KiemLuu {
   ma: string; thon: string[]; thon_mac_dinh: string; thieu: string[]
   anh: { chu_ky: boolean; truoc: boolean; sau: boolean }; canh_bao: string[]; da_co: { thon: string; co_gt: boolean } | null
+  sua: { id: string; ma: string; thon: string } | null          // đang sửa đơn đã lưu này: Lưu = thay hồ sơ của nó
 }
 const moLuu = ref(false)
 const kiem = ref<KiemLuu | null>(null)
 const thonLuu = ref('')
 const taiGop = ref(false)
-let thanLuu: typeof duLieu.value | null = null
+let thanLuu: (typeof duLieu.value & { sua_id: string; form: Record<string, unknown> }) | null = null
 async function kiemLai() {
   const k = await api.post<KiemLuu>('/api/nhap-don/luu-ho-so/kiem', thanLuu)
   kiem.value = k
   return k
 }
 const moHopLuu = useHanhDong(async () => {
-  thanLuu = duLieu.value
+  thanLuu = { ...duLieu.value, sua_id: sua.value?.id ?? '', form: chupForm() }
   kiem.value = null
   const k = await kiemLai()
-  thonLuu.value = k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon
-    : k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
+  thonLuu.value = k.sua?.thon && k.thon.includes(k.sua.thon) ? k.sua.thon
+    : k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon
+      : k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-const boSung = computed(() => !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau))
+const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau))
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'
 const NUT_LUU_HOP = 'Lưu'
+const NUT_LUU_SUA = 'Lưu thay đổi'
 const NUT_CHON_TEP = 'Chọn file…'
 const NUT_THAY_TEP = 'Thay bằng file…'
 // Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp
@@ -226,11 +239,17 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau', e: Event) => {
 })
 // Lưu xong máy chủ còn ghi thẳng kết quả vào phiên ddk_<thôn> (dòng Biểu 01 Đã kiểm, không OCR / rà soát — 11/11/2026); không ghi
 // được thì câu loi_phien (PDF vẫn đã lưu, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR)
-interface KetQuaLuu { duong_dan: string; phien: { phien: string; so_dong: number } | null; loi_phien: string; bo_sung: boolean; canh_bao: string[] }
+interface KetQuaLuu {
+  ma: string; thon: string; duong_dan: string; phien: { phien: string; so_dong: number } | null; loi_phien: string; bo_sung: boolean
+  canh_bao: string[]; da_luu_id?: string; sua?: boolean
+}
 const luu = useHanhDong(async () => {
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
   moLuu.value = false
-  const viec = r.bo_sung ? `Đã bổ sung CCCD vào hồ sơ ${r.duong_dan}` : `Đã lưu hồ sơ ${r.duong_dan}`
+  const viec = r.bo_sung ? `Đã bổ sung CCCD vào hồ sơ ${r.duong_dan}` : r.sua ? `Đã lưu thay đổi vào hồ sơ ${r.duong_dan}` : `Đã lưu hồ sơ ${r.duong_dan}`
+  // đơn vừa lưu thành đơn đang sửa: sửa tiếp rồi Lưu là thay hồ sơ đó (không báo trùng); Đơn mới để nhập người kế tiếp
+  if (r.da_luu_id && !r.bo_sung) sua.value = { id: r.da_luu_id, ma: r.ma, thon: r.thon, luu_luc: sua.value?.id === r.da_luu_id ? sua.value.luu_luc : 'vừa xong' }
+  void cotDaLuu.value?.nap()
   if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).`, 'success')
   else thongBao(`${viec}. ${r.loi_phien}`, 'warning')
   if (taiGop.value && thanLuu) {
@@ -248,7 +267,9 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="baoDoi" muc="warning" :cau="baoDoi" />
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
-      <SplitPane ref="chia" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
+      <div class="nd-khung">
+      <DonDaLuu v-if="md.dien_thoai" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="moDon.chay($event)" @da-xoa="khiXoaDon" />
+      <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3 overflow-auto" autocomplete="off" @submit.prevent>
@@ -256,6 +277,11 @@ const luu = useHanhDong(async () => {
           <div class="flex items-center gap-3">
             <span class="nd-nhan whitespace-nowrap">Mẫu đơn</span>
             <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="flex-1" aria-label="Mẫu đơn" />
+          </div>
+          <div v-if="sua" class="nd-dang-sua">
+            <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
+            <span class="min-w-0 flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ.</span>
+            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="donMoi" />
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
@@ -475,8 +501,9 @@ const luu = useHanhDong(async () => {
         </div>
         </template>
       </SplitPane>
+      </div>
 
-      <UModal v-model:open="moLuu" title="Lưu vào hồ sơ đơn ĐKĐĐ" :ui="{ content: 'max-w-md' }">
+      <UModal v-model:open="moLuu" :title="kiem?.sua ? 'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
@@ -498,10 +525,13 @@ const luu = useHanhDong(async () => {
                 </li>
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
+              <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
+                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» (thôn {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở thôn {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. Không xóa gì: file cũ dời vào thư mục _cu_ của đơn, dòng báo cáo cũ đặt Loại bỏ.
+              </p>
               <p v-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
                 Hồ sơ {{ kiem.ma }} đã lưu ở thôn {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
               </p>
-              <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
+              <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
               <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
             </template>
           </div>
@@ -509,7 +539,7 @@ const luu = useHanhDong(async () => {
         <template v-if="kiem && !kiem.thieu.length" #footer>
           <div class="flex w-full gap-2">
             <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
-            <UButton :label="boSung ? NUT_BO_SUNG : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
+            <UButton :label="boSung ? NUT_BO_SUNG : kiem.sua ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
                      :disabled="!thonLuu || (!!kiem.da_co && !boSung)" @click="luu.chay()" />
           </div>
         </template>
@@ -532,6 +562,11 @@ const luu = useHanhDong(async () => {
 .nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
 .nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .nd-nhan { font-size: 14px; font-weight: 500; }
+/* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
+.nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
+@media (max-width: 859px) { .nd-khung { flex-direction: column; } }
+.nd-dang-sua { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
+  line-height: 1.35; }
 .nd-form { container: nd-form / inline-size; }
 /* Đệm 4 px cho viền tiêu điểm của ô không bị overflow cắt, bù lề âm để ô thẳng hàng với tiêu đề trang và mép trên khung xem trước;
    phải chừa 12 px cho thanh cuộn */

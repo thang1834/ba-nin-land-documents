@@ -35,6 +35,9 @@ from api.loi import LoiApi
 CAU_BAN = 'Máy chủ tiếp nhận đang chạy nhưng chưa trả lời (đang bận) — chưa ghi gì; thử lại sau ít giây.'
 CAU_KHAC_GOC = ('Cổng tiếp nhận {cong} đang có máy chủ tiếp nhận của thư mục dữ liệu khác (hoặc bản cũ chưa cập nhật) — chưa ghi gì. '
                 'Tắt máy chủ tiếp nhận đó (vừa cập nhật thì khởi động lại chay_giao_dien.bat) rồi bấm Mở nhận hồ sơ.')
+CAU_BAN_CU = ('Máy chủ tiếp nhận đang chạy là bản cũ, chưa có lệnh này — chưa ghi gì. Khởi động lại chay_giao_dien.bat (máy chủ tiếp nhận '
+              'chạy kèm sẽ lên bản mới) rồi làm lại.')
+CAU_DOI = 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại rồi làm lại.'
 CAU_LECH_DIA_BAN = ('Máy chủ tiếp nhận đang nhận cho địa bàn {db} — khác địa bàn đang chọn; chưa ghi gì. Đóng nhận hồ sơ rồi mở lại, '
                     'hoặc chọn lại địa bàn đó.')
 
@@ -193,6 +196,52 @@ class TiepNhanBridge:
             raise LoiApi(422 if code == 400 or 404 <= code < 500 else 502, 'may_chu_loi',
                          thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {code}')
         return {'ma': d.get('ma', ma), 'trang_thai': d.get('trang_thai', ''), 'canh_bao': d.get('canh_bao', '')}
+
+    def can_ban_moi(self, dia_ban=None):
+        """Trước lệnh nhiều bước (Thu hồi: dời thư mục, gỡ kết quả OCR rồi mới ghi ho_so.json): máy chủ tiếp nhận đang chạy phải là bản
+        có các lệnh sửa hồ sơ (≥ 1.1) — không thì 409 may_chu_cu trước khi đụng gì. Tắt hẳn → ghi thẳng được."""
+        if self.kiem(dia_ban) != 'chay':
+            return
+        _, sk = self.suc_khoe(nho=False)
+        try:
+            ban_ = tuple(int(x) for x in str((sk or {}).get('phien_ban') or '0').split('.')[:2])
+        except ValueError:
+            ban_ = (0,)
+        if ban_ < (1, 1):
+            raise LoiApi(409, 'may_chu_cu', CAU_BAN_CU)
+
+    def ghi(self, dd, khoa, path, method, body, thang, timeout=30.0):
+        """Một lệnh sửa hồ sơ của trang Tiếp nhận (11/11/2026: mở lại, hoàn tất, đổi thôn, hủy, thu hồi, xóa / thay trang) theo đúng quy
+        tắc một bên ghi: máy chủ tiếp nhận trả lời → gọi API quản trị `path` của nó; tắt hẳn → `thang(KhoTam dùng chung)` trong khóa vùng
+        chờ; bận → 503. → dict hồ sơ (máy chủ: bản gọn; ghi thẳng: ho_so.json). Lỗi → LoiApi: rev cũ 409 du_lieu_doi, không có 404
+        khong_co, sai trạng thái / dữ liệu 422 du_lieu_sai, máy chủ bản cũ chưa có lệnh 409 may_chu_cu."""
+        from may_chu import kho_tam
+        try:
+            if self.kiem(dd.get('DIA_BAN')) == 'tat':
+                raise MayChuTat('tắt')
+            code, d = self.goi(path, method, body if body is not None else ({} if method in ('POST', 'PUT') else None), timeout=timeout)
+        except MayChuBan:
+            raise ban() from None
+        except MayChuTat:
+            with khoa.giu(self.ten_khoa(dd), cho=30):
+                try:
+                    return thang(self.kho(dd))
+                except kho_tam.RevCu:
+                    raise LoiApi(409, 'du_lieu_doi', CAU_DOI) from None
+                except kho_tam.KhongCo as e:
+                    raise LoiApi(404, 'khong_co', thong_bao.cau_loi(e)) from None
+                except (kho_tam.SaiTrangThai, ValueError) as e:
+                    raise LoiApi(422, 'du_lieu_sai', thong_bao.cau_loi(e)) from None
+                except OSError as e:
+                    raise LoiApi(423 if isinstance(e, PermissionError) else 422, 'loi_ghi', f'Không ghi được hồ sơ: {thong_bao.cau_loi(e)}') from None
+        loi = str(d.get('loi', '')) if isinstance(d, dict) else ''
+        if code == 409 and 'vừa được sửa ở nơi khác' in loi:
+            raise LoiApi(409, 'du_lieu_doi', CAU_DOI)
+        if code in (404, 405) and loi in ('Not Found', 'Method Not Allowed'):     # tuyến chưa có: máy chủ tiếp nhận bản trước 1.1
+            raise LoiApi(409, 'may_chu_cu', CAU_BAN_CU)
+        if code != 200:
+            raise LoiApi(422 if 400 <= code < 500 else 502, 'may_chu_loi', thong_bao.cau_chuoi(loi) or f'Máy chủ tiếp nhận trả lỗi {code}')
+        return d
 
     def chuyen(self, dd, ho_so_id, khoa):
         """Bàn giao một hồ sơ vào ho_so_quet → {'trang_thai', 'ly_do', 'loi'} (loi: câu khi không chuyển được hồ sơ này)."""

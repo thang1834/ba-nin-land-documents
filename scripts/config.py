@@ -355,7 +355,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
                     'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
                     'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR',
-                    'TIEP_NHAN_DIR')
+                    'TIEP_NHAN_DIR', 'NHAP_DON_DIR')
     if dia_ban:
         tinh, phuong = _tach_dia_ban(dia_ban)
         db = data / tinh / phuong
@@ -383,6 +383,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'DIA_BAN_PATH': db / DIA_BAN_FILE,               # {"ma_xa": "07519"}: mã ĐVHC cấp xã (cột B báo cáo, mã CHUACOGIAY)
             'BAO_CAO_OCR_DIR': db / 'bao_cao_ocr',           # báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot)
             'TIEP_NHAN_DIR': db / 'tiep_nhan',               # hồ sơ chụp từ điện thoại chờ chuyển: <ngày>/<id>/ (scripts/may_chu)
+            'NHAP_DON_DIR': db / 'nhap_don',                 # sổ đơn đã Lưu vào hồ sơ ở trang Nhập đơn: <ngày>/<id>/ (ui/core/so_don.py)
         })
     else:
         d.update({k: None for k in khoa_dia_ban})
@@ -956,7 +957,7 @@ def can_dia_ban():
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
-                               'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR', 'TIEP_NHAN_DIR')}
+                               'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR', 'TIEP_NHAN_DIR', 'NHAP_DON_DIR')}
 
 
 def dat_dia_ban(dia_ban, root=None, root_mau=None, luu=False):
@@ -1092,7 +1093,7 @@ globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
 # INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP, BAN_DO_NHAT_KY,
-# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH, THON_PATH, BAO_CAO_OCR_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
+# THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH, THON_PATH, BAO_CAO_OCR_DIR, TIEP_NHAN_DIR, NHAP_DON_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
 # Thư mục của một đợt: thu_muc_dot(ma_dot).
 
 # Bản đồ địa chính (trang Bản đồ, scripts/xuat_ban_do.py). DGN gCadas/Famis: tọa độ VN-2000 múi 3°, kinh tuyến trục theo tỉnh

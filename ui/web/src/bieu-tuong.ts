@@ -75,6 +75,9 @@ export const BIEU_TUONG = {
   keyboard_arrow_down: 'material-symbols-light:keyboard-arrow-down',
   description: 'material-symbols-light:description-outline',
   content_copy: 'material-symbols-light:content-copy-outline',
+  // sửa hồ sơ ở trang Tiếp nhận / đơn đã lưu ở trang Nhập đơn (11/11/2026)
+  undo: 'material-symbols-light:undo',
+  add_a_photo: 'material-symbols-light:add-a-photo-outline',
   // trang Nhập đơn (port PR #158): nút In đơn / Xuất file / Đơn mới chỉ có biểu tượng, mục PDF của Xuất file
   print: 'material-symbols-light:print-outline',
   note_add: 'material-symbols-light:note-add-outline',
