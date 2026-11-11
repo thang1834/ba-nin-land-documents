@@ -140,7 +140,7 @@ def test_so_lieu_thon_theo_to_va_ten_phien(dia_ban_tam):
     sl, cb = BCN.so_lieu_thon(ng, ng.danh_sach_thon())
     assert sl['an đức'] == {'tdp': 'An Đức', 'thua': 4, 'can_quy_chu': 3, 'da_quy_chu': 1, 'thu_thap': 1, 'don': 2}   # 1_4 Đất khác có tên
     assert sl['chợ sa'] == {'tdp': 'Chợ Sa', 'thua': 3, 'can_quy_chu': 2, 'da_quy_chu': 0, 'thu_thap': 1, 'don': 0}   # 2_1, 2_2, 7_1 (tên phiên)
-    assert cb == ['2 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — gán tờ cho thôn ở thanh bên (✎ Danh sách)']
+    assert cb == ['2 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — gán tờ cho thôn ở trang Địa bàn làm việc (Sửa danh sách thôn)']
     import quy_chu                                           # quy chủ trên bản đồ: thửa 1_2 có tên → đã quy chủ
     quy_chu.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'Mã tờ-thửa': '1_2', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
     sl, _ = BCN.so_lieu_thon(ng, ['An Đức'])

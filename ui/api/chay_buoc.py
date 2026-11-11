@@ -239,7 +239,7 @@ def dung_p(luong, buoc, ts, nc, dv):
         return p
     don_vi, loi = don_vi_ocr()
     if loi:
-        raise LoiApi(422, 'don_vi_sai', loi + ' — chọn thôn / TDP khác ở ô "Thôn / TDP" của thanh bên', truong='don_vi')
+        raise LoiApi(422, 'don_vi_sai', loi + ' — chọn thôn / TDP khác ở trang Địa bàn làm việc', truong='don_vi')
     xa = ca_xa()
     ma_dot = config.phien_ocr_cua(don_vi)
     dots = dict(paths.list_dot())

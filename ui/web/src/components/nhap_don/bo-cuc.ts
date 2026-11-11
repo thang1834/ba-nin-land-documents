@@ -119,10 +119,10 @@ export function cotThuaMacDinh(ds: readonly KhoaCotThua[]): boolean {
 
 // ---- Lưới nhiều thửa: chép một ô / cả dòng sang dòng khác như Excel (11/11/2026, người dùng: "chưa có các chức năng của excel như kéo
 // từ dòng 1 xuống dưới thì các dòng giống nhau luôn") — kéo ô vuông ở góc ô đang gõ (một cột) hoặc ở cột số dòng (cả dòng), Ctrl + D.
-/** Trường của một dòng ứng với từng cột: PL là dấu máy tính (không có trường), Thời hạn / Nguồn gốc kèm ô gõ tay của mục Khác. */
+/** Trường của một dòng ứng với từng cột: PL là dấu máy tính, không có trường. */
 export const TRUONG_COT: Readonly<Record<KhoaCotThua, readonly (keyof DongThua)[]>> = {
   thua: ['thua'], to: ['to'], pl: [], dia_chi: ['dia_chi'], dien_tich: ['dien_tich'], loai_dat: ['loai_dat'],
-  thoi_han: ['thoi_han', 'thoi_han_go'], nguon_goc: ['nguon_goc', 'nguon_goc_go'],
+  thoi_han: ['thoi_han'], nguon_goc: ['nguon_goc'],
 }
 /** Cột được chép: một cột, hoặc '*' = cả dòng. */
 export type CotDien = KhoaCotThua | '*'

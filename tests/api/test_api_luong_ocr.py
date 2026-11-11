@@ -62,7 +62,7 @@ def test_ten_don_vi_sai_chan_trang(dia_ban_tam, may, dv, monkeypatch):
     """D.17: tên đơn vị không dùng được → câu lỗi (trang dừng); lệnh chạy / tải lên 422, không ghi gì."""
     monkeypatch.setattr('core.paths.don_vi_ocr', lambda: 'a?b')
     d = may.get(f'{URL}/ngu-canh').json()
-    assert d['don_vi']['loi'].endswith('chọn thôn / TDP khác ở ô "Thôn / TDP" của thanh bên') and 'buoc' not in d
+    assert d['don_vi']['loi'].endswith('chọn thôn / TDP khác ở trang Địa bàn làm việc') and 'buoc' not in d
     goi = _goi_start(dv, monkeypatch)
     assert may.post(f'{URL}/chay', json=_yc(4)).status_code == 422 and goi == []
     r = _tai_len(may, ('HS1 - GCN.pdf', b'%PDF'))
@@ -87,7 +87,7 @@ def test_ca_xa_khoa_buoc4_va_bao_cao_gom(dia_ban_tam, may, dv, monkeypatch):
     assert d['don_vi']['ca_xa'] and d['thon5'] == {'xong': ['Thôn A', 'Thôn B'], 'chua': ['Thôn C']} and d['chua_chia_thon'] == 1
     for che_do in ('moi', 'ddk'):
         k = may.post(f'{URL}/kiem-lenh', json=_yc(4, che_do4=che_do)).json()
-        assert k['loi'] == 'Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô "Thôn / TDP" của thanh bên', che_do
+        assert k['loi'] == 'Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở trang Địa bàn làm việc', che_do
     assert may.get(f'{URL}/ho-so-don-vi').json() == {'ca_xa': True}
     r = _tai_len(may, ('HS1 - GCN.pdf', b'%PDF'))
     assert r.status_code == 422 and r.json()['ma'] == 'ca_xa'

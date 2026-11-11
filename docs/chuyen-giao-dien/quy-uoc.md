@@ -73,7 +73,7 @@ Từ đợt 3 (Q3): sửa `ui/api/**`, `ui/core/**`, `scripts/**` rồi **tải 
 
 ### 3.1 Máy chủ — `ui/api/routers/<mã trang>.py`
 
-Mã trang = url cũ trong `api/trang.py` (`luong_excel`, `luong_ocr`, `ra_soat_ocr`, `so_theo_doi`, `ban_do`, `bao_cao_ngay`, `huong_dan`, `tien_do`, `tiep_nhan`, `doi_ten_gcn`, `nhap_don`, `quan_tri_kho`). Trang lớn chia nhiều module: `<mã trang>_<phần>.py`. Module tên khác mã trang là module dùng chung, luôn được gắn — đặt tên tránh trùng mã trang. **Không sửa danh sách nào ở `ung_dung.py`.**
+Mã trang = url cũ trong `api/trang.py` (`luong_excel`, `luong_ocr`, `ra_soat_ocr`, `so_theo_doi`, `ban_do`, `bao_cao_ngay`, `huong_dan`, `tien_do`, `tiep_nhan`, `doi_ten_gcn`, `nhap_don`, `quan_tri_kho`; từ 11/11/2026 thêm `quan_tri_dia_ban` — trang Địa bàn làm việc, chỉ có file `.vue`, dùng tuyến của module dùng chung nên không có router mang tên này). Trang lớn chia nhiều module: `<mã trang>_<phần>.py`. Module tên khác mã trang là module dùng chung, luôn được gắn — đặt tên tránh trùng mã trang. **Không sửa danh sách nào ở `ung_dung.py`.**
 
 ```python
 from fastapi import APIRouter, Depends
