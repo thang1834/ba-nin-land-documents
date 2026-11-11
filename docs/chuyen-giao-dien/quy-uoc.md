@@ -2,7 +2,7 @@
 
 Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác [ke-hoach.md](ke-hoach.md) hay [10-tong-hop.md](10-tong-hop.md) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).
 
-Trang mẫu để chép: **Báo cáo ngày** — máy chủ `ui/api/routers/bao_cao_ngay.py`, giao diện `ui/web/src/pages/bao_cao_ngay.vue`, test `tests/api/test_api_bao_cao_ngay.py`.
+Trang mẫu để chép: **Báo cáo ngày** (từ 11/11/2026 là một tab của trang Tiến độ) — máy chủ `ui/api/routers/tien_do_bao_cao_ngay.py`, giao diện `ui/web/src/components/tien_do/BaoCaoNgay.vue`, test `tests/api/test_api_bao_cao_ngay.py`.
 
 ---
 
@@ -25,7 +25,7 @@ ui/api/                         # máy chủ FastAPI (gói `api`, ui/ nằm trê
   dich_vu.py                    #   DichVu ở app.state.dv: root, viec, kho, ngu_canh, cau_hinh, khoa, khoa_nc, nho (nhớ đệm nhỏ), ma_ban()
   routers/                      #   TỰ PHÁT HIỆN: mỗi module có `router`; trang đặt tên module = mã trang (bao_cao_ngay.py, ra_soat_ocr.py, ra_soat_ocr_anh.py…)
 ui/web/                         # SPA Vue 3 + Vite 8 + Nuxt UI 4.12 (plugin @nuxt/ui/vite, không framework Nuxt)
-  src/pages/<url cũ>.vue        #   định tuyến theo file (vue-router/vite): bao_cao_ngay.vue → /bao_cao_ngay; trang mặc định '/' = index.vue (phiên C2)
+  src/pages/<url cũ>.vue        #   định tuyến theo file (vue-router/vite): tien_do.vue → /tien_do; trang mặc định '/' = index.vue (phiên C2)
   src/pages/[...duong_dan].vue  #   trang chưa chuyển: câu "chưa chuyển sang giao diện mới" (đường dẫn cụ thể luôn thắng)
   src/api/                      #   client.ts (ApiClient), trang-thai.ts, viec.ts (bộ hỏi trạng thái việc), hanh-dong.ts, thong-bao.ts
   src/components/chung/         #   thành phần dùng chung (mục 6) — nhóm nào dựng thêm thì đặt ở đây
