@@ -176,28 +176,31 @@ class NguCanh:
             return self.hien_tai()
 
 
-def _phu_thuoc(ghi, can_dia_ban=True, can_kho=True):
+def _phu_thuoc(ghi, can_dia_ban=True, can_kho=True, giu_khoa=True):
     def phu_thuoc(request: Request):
         dv = request.app.state.dv
         nc = dv.ngu_canh
         dv.khoa_nc.mo_doc()
+        giu = True
         try:
             tren = nc.kiem_cong(can_dia_ban=can_dia_ban, can_kho=can_kho)
             nc.so_header(request.headers, bat_buoc=ghi)
             snap = nc.chup(tren, can_dia_ban)
-        except BaseException:
-            dv.khoa_nc.nha_doc()
-            raise
-        try:
+            if not giu_khoa:                     # tuyến dài: so + chụp xong là nhả, đổi địa bàn ở tab khác không phải chờ nó
+                giu = False
+                dv.khoa_nc.nha_doc()
             yield snap
         finally:
-            dv.khoa_nc.nha_doc()
+            if giu:
+                dv.khoa_nc.nha_doc()
     return phu_thuoc
 
 
-def nc_doc(can_dia_ban=True, can_kho=True):
-    """Phụ thuộc cho tuyến ĐỌC: ba cổng; so header nếu trình duyệt gửi (SPA luôn gửi) → NC; giữ khóa đọc tới hết yêu cầu."""
-    return _phu_thuoc(False, can_dia_ban, can_kho)
+def nc_doc(can_dia_ban=True, can_kho=True, giu_khoa=True):
+    """Phụ thuộc cho tuyến ĐỌC: ba cổng; so header nếu trình duyệt gửi (SPA luôn gửi) → NC; giữ khóa đọc tới hết yêu cầu.
+    giu_khoa=False: chỉ giữ khóa lúc so header + chụp ngữ cảnh rồi nhả ngay — cho tuyến chạy lâu (xuất PDF chờ Edge tới 90 s) chỉ làm
+    việc trên bản chụp `NC`, không đọc `config.DIA_BAN` nữa (mẫu `doi_ten_gcn._cong_kho`)."""
+    return _phu_thuoc(False, can_dia_ban, can_kho, giu_khoa)
 
 
 def nc_ghi(can_dia_ban=True, can_kho=True):
