@@ -24,9 +24,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = try LandFormCase.save(formPDF: form, cardPDF: card, code: code, hamlet: "An Đức", root: root)
         #expect(folder.standardizedFileURL == root.appendingPathComponent("An Đức/\(code)").standardizedFileURL)
-        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code) - GCN.pdf", "An Đức/\(code)/\(code) - GT.pdf"])
-        let savedForm = try Data(contentsOf: folder.appendingPathComponent("\(code) - GCN.pdf"))
-        let savedCard = try Data(contentsOf: folder.appendingPathComponent("\(code) - GT.pdf"))
+        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code)_GCN.pdf", "An Đức/\(code)/\(code)_GT.pdf"])
+        let savedForm = try Data(contentsOf: folder.appendingPathComponent("\(code)_GCN.pdf"))
+        let savedCard = try Data(contentsOf: folder.appendingPathComponent("\(code)_GT.pdf"))
         #expect(savedForm == form)
         #expect(savedCard == card)
     }
@@ -36,8 +36,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         try LandFormCase.save(formPDF: form, cardPDF: nil, code: code, hamlet: "An Đức", root: root)
         try LandFormCase.save(formPDF: form, cardPDF: Data(), code: "CHUACOGIAY_07519_45_124", hamlet: "An Đức", root: root)
-        #expect(tree(root) == ["An Đức", "An Đức/CHUACOGIAY_07519_45_123", "An Đức/CHUACOGIAY_07519_45_123/CHUACOGIAY_07519_45_123 - GCN.pdf",
-                               "An Đức/CHUACOGIAY_07519_45_124", "An Đức/CHUACOGIAY_07519_45_124/CHUACOGIAY_07519_45_124 - GCN.pdf"])
+        #expect(tree(root) == ["An Đức", "An Đức/CHUACOGIAY_07519_45_123", "An Đức/CHUACOGIAY_07519_45_123/CHUACOGIAY_07519_45_123_GCN.pdf",
+                               "An Đức/CHUACOGIAY_07519_45_124", "An Đức/CHUACOGIAY_07519_45_124/CHUACOGIAY_07519_45_124_GCN.pdf"])
     }
 
     @Test func createsTheRootWhenItIsMissing() throws {
@@ -45,7 +45,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: parent) }
         let root = parent.appendingPathComponent("don_da_ky")
         try LandFormCase.save(formPDF: form, cardPDF: card, code: code, hamlet: "An Đức", root: root)
-        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("An Đức/\(code)/\(code) - GCN.pdf").path))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("An Đức/\(code)/\(code)_GCN.pdf").path))
     }
 
     @Test func anExistingCaseIsNeverOverwritten() throws {
@@ -58,12 +58,12 @@ import Testing
             try LandFormCase.save(formPDF: other, cardPDF: nil, code: code, hamlet: "An Đức", root: root)
         }
         #expect(tree(root) == before)
-        let kept = try Data(contentsOf: folder.appendingPathComponent("\(code) - GCN.pdf"))
+        let kept = try Data(contentsOf: folder.appendingPathComponent("\(code)_GCN.pdf"))
         #expect(kept == form)
-        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(code) - GT.pdf").path))
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(code)_GT.pdf").path))
         // Cùng mã ở thôn khác là hồ sơ khác.
         try LandFormCase.save(formPDF: other, cardPDF: nil, code: code, hamlet: "Đồng Tâm", root: root)
-        #expect(tree(root).contains("Đồng Tâm/\(code)/\(code) - GCN.pdf"))
+        #expect(tree(root).contains("Đồng Tâm/\(code)/\(code)_GCN.pdf"))
         let message = LandFormCase.Failure.exists("An Đức/\(code)").errorDescription
         #expect(message == "Hồ sơ \(code) đã có trong thôn An Đức — không ghi đè.")
     }
@@ -155,7 +155,7 @@ import Testing
                 written.append(url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent)
             }
         }
-        #expect(written == [".\(code).dang_luu/\(code) - GCN.pdf"])
+        #expect(written == [".\(code).dang_luu/\(code)_GCN.pdf"])
         #expect(tree(root).isEmpty)
 
         // Thư mục thôn có sẵn (đã có hồ sơ khác) thì còn nguyên.
@@ -185,11 +185,11 @@ import Testing
                 try data.write(to: url)
                 guard !FileManager.default.fileExists(atPath: target.path) else { return }
                 try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-                try theirs.write(to: target.appendingPathComponent("\(code) - GCN.pdf"))
+                try theirs.write(to: target.appendingPathComponent("\(code)_GCN.pdf"))
             }
         }
-        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code) - GCN.pdf"])
-        let kept = try Data(contentsOf: target.appendingPathComponent("\(code) - GCN.pdf"))
+        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code)_GCN.pdf"])
+        let kept = try Data(contentsOf: target.appendingPathComponent("\(code)_GCN.pdf"))
         #expect(kept == theirs)
     }
 
@@ -198,10 +198,10 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let stale = root.appendingPathComponent("An Đức/.\(code).dang_luu")
         try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
-        try Data("dở".utf8).write(to: stale.appendingPathComponent("\(code) - GT.pdf"))
+        try Data("dở".utf8).write(to: stale.appendingPathComponent("\(code)_GT.pdf"))
         try Data("rác".utf8).write(to: stale.appendingPathComponent("rac.tmp"))
         try LandFormCase.save(formPDF: form, cardPDF: nil, code: code, hamlet: "An Đức", root: root)
-        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code) - GCN.pdf"])
+        #expect(tree(root) == ["An Đức", "An Đức/\(code)", "An Đức/\(code)/\(code)_GCN.pdf"])
     }
 
     @Test func messagesTellWhatToDo() {

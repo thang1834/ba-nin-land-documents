@@ -113,10 +113,10 @@ import Testing
 
         let result = try await lot.export()
         let expected = [
-            "An Mẫu/CHUACOGIAY_09876_7_12a/CHUACOGIAY_09876_7_12a - GCN.pdf",
-            "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf",
-            "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GT.pdf",
-            "Đồng Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11 - GCN.pdf",
+            "An Mẫu/CHUACOGIAY_09876_7_12a/CHUACOGIAY_09876_7_12a_GCN.pdf",
+            "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf",
+            "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GT.pdf",
+            "Đồng Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11_GCN.pdf",
         ].map(\.precomposedStringWithCanonicalMapping)
         #expect(result.folder.path == lot.destination.path + "/11.11.26")
         #expect(result.zip.path == lot.destination.path + "/11.11.26.zip")
@@ -161,8 +161,8 @@ import Testing
         try await lot.add(LandFormLot.record(number: "11", hamlet: "đồng mẫu"))
         let result = try await lot.export()
         let names = try Self.zipNames(result.zip).map { String(decoding: $0, as: UTF8.self) }
-        #expect(names == ["Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf",
-                          "Đồng Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11 - GCN.pdf"])
+        #expect(names == ["Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf",
+                          "Đồng Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11_GCN.pdf"])
         #expect(try FileManager.default.contentsOfDirectory(atPath: result.folder.path) == ["Đồng Mẫu"])
         #expect(try Self.tree(result.folder) == names)
     }
@@ -199,7 +199,7 @@ import Testing
         let lot = try await lot()
         try await lot.add(LandFormLot.record(name: "Trần Thị Mẫu"))
         let result = try await lot.export()
-        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf")
+        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf")
         let text = try Self.text(file)
         #expect(text.contains("TRẦN THỊ MẪU"))
         #expect(!text.contains("THN"))
@@ -213,7 +213,7 @@ import Testing
         // File trong ZIP là chính file đó.
         let unpacked = lot.root.appendingPathComponent("unpacked")
         _ = try Self.run("/usr/bin/ditto", ["-x", "-k", result.zip.path, unpacked.path])
-        let inZip = unpacked.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf")
+        let inZip = unpacked.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf")
         #expect(try Self.text(inZip).contains("TRẦN THỊ MẪU"))
     }
 
@@ -222,7 +222,7 @@ import Testing
         try await lot.add(LandFormLot.record(name: "Trần Thị Mẫu", template: .farmMulti), signed: true)
         let result = try await lot.export()
         // Mã lấy theo thửa đầu của bảng.
-        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf")
+        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf")
         let document = try #require(PDFDocument(url: file))
         #expect(document.pageCount == 2)
         let text = try Self.text(file)
@@ -233,7 +233,7 @@ import Testing
         let lot = try await lot()
         let caseID = try await lot.add(LandFormLot.record(), signed: true)
         let result = try await lot.export()
-        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf")
+        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf")
         let page = try #require(CGPDFDocument(file as CFURL)?.page(at: 1))
         #expect(BatchValidator.largestImage(page) > 0)
 
@@ -267,7 +267,7 @@ import Testing
         let lot = try await lot()
         let caseID = try await lot.add(LandFormLot.record(name: "Trần Thị Mẫu"), scanned: 3, cards: 2, signed: true)
         var result = try await lot.export()
-        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf")
+        let file = result.folder.appendingPathComponent("Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf")
         var document = try #require(CGPDFDocument(file as CFURL))
         #expect(document.numberOfPages == 3)
         #expect(try Self.text(file).trimmingCharacters(in: .whitespaces).isEmpty)
@@ -289,15 +289,15 @@ import Testing
         let record = try #require(try await lot.batch().cases.first { $0.id == caseID })
         let second = await lot.store.pageURL(batchID: lot.id, page: record.gcnPages[1])
         try Data("hỏng".utf8).write(to: second)
-        await #expect(throws: SmartDocError.unreadableExportPage("CHUACOGIAY_09876_7_10 - GCN.pdf", 2)) {
+        await #expect(throws: SmartDocError.unreadableExportPage("CHUACOGIAY_09876_7_10_GCN.pdf", 2)) {
             _ = try await lot.export()
         }
         #expect(try FileManager.default.contentsOfDirectory(atPath: lot.destination.path).isEmpty)
         // App mở đúng hồ sơ theo tên file trong lỗi.
         let batch = try await lot.batch()
-        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_10 - GCN.pdf", in: batch) == caseID)
-        #expect(LandFormExport.caseID(forFile: "chuacogiay_09876_7_10 - gt.pdf", in: batch) == caseID)
-        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_99 - GCN.pdf", in: batch) == nil)
+        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_10_GCN.pdf", in: batch) == caseID)
+        #expect(LandFormExport.caseID(forFile: "chuacogiay_09876_7_10_gt.pdf", in: batch) == caseID)
+        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_99_GCN.pdf", in: batch) == nil)
         #expect(LandFormExport.caseID(forFile: "AB 123456-GCN.pdf", in: batch) == nil)
     }
 
@@ -335,7 +335,7 @@ import Testing
         // Thay bản cũ khi người dùng đã xác nhận.
         let after = try await lot.export(conflict: .replace)
         #expect(try Self.tree(after.folder).count == 3 && after.fileCount == 3)
-        #expect(try Self.tree(after.folder).contains("An Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11 - GCN.pdf"))
+        #expect(try Self.tree(after.folder).contains("An Mẫu/CHUACOGIAY_09876_7_11/CHUACOGIAY_09876_7_11_GCN.pdf"))
         #expect(try Self.hiddenEntries(lot.destination).isEmpty)
     }
 
@@ -456,8 +456,8 @@ import Testing
         #expect(check.canExport && check.warnings.isEmpty)
         let result = try await lot.export()
         #expect(result.fileCount == 2)
-        #expect(try Self.tree(result.folder) == ["Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GCN.pdf",
-                                                 "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10 - GT.pdf"])
+        #expect(try Self.tree(result.folder) == ["Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GCN.pdf",
+                                                 "Đồng Mẫu/CHUACOGIAY_09876_7_10/CHUACOGIAY_09876_7_10_GT.pdf"])
 
         // Đơn chưa gõ gì nhưng đã quét thẻ thì không còn trống: nó chặn cho tới khi đủ mã.
         try await lot.add(LandFormLot.untouched(), cards: 1)

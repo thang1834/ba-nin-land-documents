@@ -65,12 +65,23 @@ public enum Naming {
     private static let namePattern = try! NSRegularExpression(
         pattern: #"^(.*?)\s*-\s*(GCN|GT)$"#, options: [.caseInsensitive])
 
+    /// Tên file của một hồ sơ đơn: `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GCN.pdf` (và `_GT`).
+    private static let formNamePattern = try! NSRegularExpression(
+        pattern: #"^(CHUACOGIAY_.+)_(GCN|GT)$"#, options: [.caseInsensitive])
+
     /// Đọc tên file theo cả kiểu chuẩn lẫn kiểu cũ ` - `. Trả nil nếu không phải GCN/GT.
     public static func parse(fileName: String) -> ParsedFileName? {
         let name = fileName.precomposedStringWithCanonicalMapping
         guard name.lowercased().hasSuffix(".pdf") else { return nil }
         let stem = String(name.dropLast(4))
         let ns = stem as NSString
+        // Hồ sơ đơn mang mã thay cho số seri và nối loại giấy bằng gạch dưới. Chỉ nhận khi phần trước đúng là một mã đơn,
+        // để tên lạ có chữ "_GCN" ở cuối không bị coi là đơn.
+        if let m = formNamePattern.firstMatch(in: stem, range: NSRange(location: 0, length: ns.length)),
+           let kind = DocumentKind(rawValue: ns.substring(with: m.range(at: 2)).uppercased()) {
+            let code = ns.substring(with: m.range(at: 1)).uppercased()
+            if LandForm.isCaseCode(code) { return ParsedFileName(serial: nil, rawKey: code, kind: kind, isCanonical: false) }
+        }
         guard let m = namePattern.firstMatch(in: stem, range: NSRange(location: 0, length: ns.length)),
               let kind = DocumentKind(rawValue: ns.substring(with: m.range(at: 2)).uppercased())
         else { return nil }

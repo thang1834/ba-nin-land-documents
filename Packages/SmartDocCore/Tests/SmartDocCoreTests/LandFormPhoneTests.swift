@@ -384,7 +384,8 @@ private func sha(_ text: String) -> String {
     }
 }
 
-/// Bộ kiểm lô nhận tên `CHUACOGIAY_… - GCN.pdf` là tên đúng của một đơn, không đòi số seri và không mời sửa tên.
+/// Bộ kiểm lô nhận tên `CHUACOGIAY_…_GCN.pdf` (và tên `CHUACOGIAY_… - GCN.pdf` của bản 1.0.71) là tên đúng của một đơn,
+/// không đòi số seri và không mời sửa tên.
 @Suite struct LandFormValidatorTests {
     private func cards(_ folder: URL, _ name: String, pages: Int = 2) throws {
         let image = folder.appendingPathComponent(".the-\(UUID().uuidString).jpg")
@@ -410,12 +411,12 @@ private func sha(_ text: String) -> String {
         let folder = try LandFormLot.tempDir()
         // Tờ đơn app dựng có chữ ký: một trang chữ, ảnh duy nhất là chữ ký nhỏ.
         let signed = try LandFormComposer.compose(LandFormLot.record(), signature: LandFormLot.signature()).pdf
-        try signed.write(to: folder.appendingPathComponent("CHUACOGIAY_09876_7_10 - GCN.pdf"))
-        try cards(folder, "CHUACOGIAY_09876_7_10 - GT.pdf")
+        try signed.write(to: folder.appendingPathComponent("CHUACOGIAY_09876_7_10_GCN.pdf"))
+        try cards(folder, "CHUACOGIAY_09876_7_10_GT.pdf")
         // Đơn lưu từ bản 1.0.71: GT là một trang in cả hai mặt thẻ; tên viết liền, chữ thường vẫn là đơn đó.
         try signed.write(to: folder.appendingPathComponent("chuacogiay_09876_7_12a-GCN.pdf"))
         try cards(folder, "chuacogiay_09876_7_12a-GT.pdf", pages: 1)
-        // Đơn chưa có thẻ.
+        // Đơn chưa có thẻ, tên kiểu " - " của bản 1.0.71.
         try signed.write(to: folder.appendingPathComponent("CHUACOGIAY_09876_7_13 - GCN.pdf"))
         // Hồ sơ quét bên cạnh vẫn theo luật seri; tên gần giống mã mà sai dạng vẫn là tên sai.
         try cards(folder, "AB 123456 - GCN.pdf")

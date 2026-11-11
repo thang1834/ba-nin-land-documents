@@ -384,7 +384,7 @@ private final class LandHiddenWindow: NSWindow {
         #expect(readyRecord.title(of: .gcn) == "Đơn" && readyRecord.title(of: .gt) == "GT")
         #expect(readyRecord.displayName == Self.code)
         #expect(draftRecord.displayName == "Đơn · Trần Thị Mẫu")
-        #expect(readyRecord.exportFileName(.gcn) == "\(Self.code) - GCN.pdf" && readyRecord.exportFileName(.gt) == "\(Self.code) - GT.pdf")
+        #expect(readyRecord.exportFileName(.gcn) == "\(Self.code)_GCN.pdf" && readyRecord.exportFileName(.gt) == "\(Self.code)_GT.pdf")
         #expect(draftRecord.exportFileName(.gcn) == nil)
         #expect(PrintScope.only(.gcn).name(form: true) == "Đơn" && PrintScope.whole.name(form: true) == "Đơn và GT")
         #expect(PrintScope.only(.gcn).name == "GCN" && PrintScope.whole.name == "GCN và GT", "Nhãn của khu quét giữ nguyên")
@@ -537,7 +537,7 @@ private final class LandHiddenWindow: NSWindow {
         #expect(model.mode == .landForm)
         func found(_ text: String) -> [DocumentSearchResult] { model.documentSearchResults(for: text) }
         let byCode = found(code)
-        #expect(byCode.map(\.filename) == ["\(code) - GCN.pdf"], "Tìm theo mã ra tờ đơn: \(byCode.map(\.filename))")
+        #expect(byCode.map(\.filename) == ["\(code)_GCN.pdf"], "Tìm theo mã ra tờ đơn: \(byCode.map(\.filename))")
         #expect(byCode.first?.caseID == ready && byCode.first?.isForm == true && byCode.first?.kind == .gcn)
         #expect(byCode.first?.names == ["Phạm Văn Kiếm"])
         #expect(found("pham van kiem").map(\.caseID) == [ready], "Tìm theo họ tên trên đơn")
@@ -608,7 +608,7 @@ private final class LandHiddenWindow: NSWindow {
         let ready = try #require(model.batches.first { $0.id == second }?.cases.first)
         let page = try await model.store.commit(pages: try ScanImport.payloads(fromPDF: Self.pdfData(pages: 1)), to: .gt(batchID: second, caseID: ready.id))
         model.replace(page.batch)
-        model.showUnreadableExport(page.batch, filename: "Đồng Mẫu/\(Self.code)/\(Self.code) - GT.pdf", number: 1)
+        model.showUnreadableExport(page.batch, filename: "Đồng Mẫu/\(Self.code)/\(Self.code)_GT.pdf", number: 1)
         #expect(model.alert?.exportCase?.caseID == ready.id && model.alert?.exportPage?.kind == .gt)
         model.alert = nil
 

@@ -249,13 +249,13 @@ struct LandFormQuickEntrySheet: View {
                 }
                 .frame(minWidth: 250, minHeight: 240)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor)))
-                .help("Các thửa đọc được: tờ, thửa, diện tích, xứ đồng. Dòng tô cam còn thiếu tờ hoặc thửa.")
+                .help("Các thửa đọc được: tờ, thửa, diện tích, xứ đồng. Dòng tô cam còn thiếu tờ, thửa hoặc diện tích; rê chuột vào dòng để xem thiếu gì.")
             }
             HStack(spacing: 12) {
                 Toggle("Ghi xứ đồng vào địa chỉ thửa", isOn: $placeInAddress)
                     .help("Bật: địa chỉ thửa là \"Xứ đồng …, <địa chỉ chung>\". Tắt: mọi thửa dùng địa chỉ chung.")
                 if unsure > 0 {
-                    Label("\(unsure) dòng thiếu tờ hoặc thửa", systemImage: "exclamationmark.triangle.fill")
+                    Label("\(unsure) dòng còn thiếu số", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .font(.callout)
                 }

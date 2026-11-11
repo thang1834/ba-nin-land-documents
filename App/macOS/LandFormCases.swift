@@ -212,6 +212,41 @@ enum LandFormCases {
         var modified: Date
     }
 
+    private static func load(_ url: URL, _ read: @escaping @Sendable (URL) throws -> LandFormImportResult) async -> ReadFile {
+        await Task.detached(priority: .userInitiated) {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            return ReadFile(result: Result { try read(url) }, modified: modified ?? Date())
+        }.value
+    }
+
+    /// Trình duyệt tải trùng một file thì thêm số trong ngoặc vào cuối tên ("Don_A (1).pdf"). Trả về tên chung của các bản
+    /// tải (cùng thư mục, bỏ số) và số thứ tự; bản tải đầu là 0.
+    static func downloadCopy(of url: URL) -> (key: String, copy: Int) {
+        var stem = url.deletingPathExtension().lastPathComponent
+        var copy = 0
+        if let tail = stem.range(of: #"\s*\(\d{1,3}\)$"#, options: .regularExpression) {
+            copy = Int(stem[tail].filter(\.isNumber)) ?? 0
+            stem = String(stem[..<tail.lowerBound])
+        }
+        let folder = url.deletingLastPathComponent().standardizedFileURL.path
+        return ("\(folder)/\(stem).\(url.pathExtension)".lowercased(), copy)
+    }
+
+    /// Hai bản tải của cùng một đơn: họ tên giống nhau khi bỏ dấu (tên file sinh từ họ tên không dấu, nên sửa dấu vẫn ra cùng
+    /// tên file) và số giấy tờ không khác hẳn nhau (sửa một hai chữ số gõ nhầm vẫn là một người). Hai người trùng họ tên có
+    /// số giấy tờ khác nhiều chữ số: đó là hai đơn, không bản nào thay bản nào.
+    static func isRedownload(_ earlier: LandForm, of later: LandForm) -> Bool {
+        func folded(_ text: String) -> String {
+            LandForm.tidy(text).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
+                .replacingOccurrences(of: "đ", with: "d")
+        }
+        guard folded(earlier.fullName) == folded(later.fullName) else { return false }
+        let a = Array(earlier.idNumber.filter(\.isNumber)), b = Array(later.idNumber.filter(\.isNumber))
+        if a.isEmpty || b.isEmpty || a == b { return true }
+        guard a.count == b.count else { return abs(a.count - b.count) == 1 }
+        return zip(a, b).filter { $0 != $1 }.count <= 2
+    }
+
     /// Địa bàn đọc từ file chỉ có tên: lấy mã xã và danh sách thôn của địa bàn đã nhớ cùng tên. Chưa nhớ thì thêm vào danh
     /// sách, để người dùng khai mã xã một lần cho mọi đơn vừa nhập.
     private static func settleLocality(_ record: inout LandFormRecord, memory: LandFormMemory) {
@@ -225,6 +260,8 @@ enum LandFormCases {
         } else {
             let chosen = memory.localityID
             memory.upsert(read)
+            // Địa bàn đã biết mã xã thì bản vừa nhớ có mã: đơn lấy luôn bản đó.
+            record.locality = memory.known(like: read) ?? read
             // Nhập file không đổi địa bàn người dùng đang làm.
             if chosen != nil { memory.choose(chosen) }
         }
@@ -247,7 +284,8 @@ enum LandFormCases {
 
     /// Mỗi file PDF đơn thành một hồ sơ đơn: thông tin đọc từ lớp chữ, các trang đơn giữ nguyên làm trang ô Đơn, trang căn
     /// cước làm GT. Đơn vào lô đơn của ngày sửa file, để đơn hôm nào về đúng ngày đó. File trùng với hồ sơ đã có trong lô
-    /// (cùng họ tên, cùng tờ và thửa) thì bỏ qua.
+    /// (cùng họ tên, cùng tờ và thửa) thì bỏ qua. Trong một lượt nhập, bản tải trùng ("… (1).pdf") thay cho bản tải trước
+    /// của cùng đơn: người làm đơn tải lại sau khi sửa chỗ sai, nên bản sau mới là bản đúng.
     static func importForms(_ urls: [URL], in model: AppModel) async {
         guard !urls.isEmpty else { return }
         guard !importing else {
@@ -269,12 +307,34 @@ enum LandFormCases {
         /// Lô đơn tạo ra trong lượt nhập này; lô nào rốt cuộc không nhận được đơn nào thì gỡ, không để lại một ngày trống.
         var created: Set<UUID> = []
         let before = Set(model.batches.map(\.id))
+        // Bản tải trùng: chỉ giữ bản tải sau cùng đọc được; bản trước của cùng đơn bị thay.
+        var ready: [URL: ReadFile] = [:]
+        var replaced: [URL: URL] = [:]
+        for copies in Dictionary(grouping: urls, by: { downloadCopy(of: $0).key }).values where Set(copies).count > 1 {
+            let ordered = Set(copies).sorted { downloadCopy(of: $0).copy < downloadCopy(of: $1).copy }
+            for url in ordered { ready[url] = await load(url, read) }
+            guard let last = ordered.last(where: { (try? ready[$0]?.result.get()) != nil }),
+                  let kept = try? ready[last]?.result.get() else { continue }
+            for url in ordered where downloadCopy(of: url).copy < downloadCopy(of: last).copy {
+                guard let old = try? ready[url]?.result.get(), isRedownload(old.record.form, of: kept.record.form) else { continue }
+                replaced[url] = last
+            }
+        }
+        // Bản thay đứng vào chỗ của bản tải trước trong danh sách, để hồ sơ xếp theo thứ tự file người dùng đưa vào.
+        let newest = Set(replaced.values)
+        var queue: [URL] = []
         for url in urls {
+            if let newer = replaced[url] {
+                skipped.append("\(url.lastPathComponent) (đã có bản tải sau: \(newer.lastPathComponent))")
+                if !queue.contains(newer) { queue.append(newer) }
+            } else if !newest.contains(url) || !queue.contains(url) {
+                queue.append(url)
+            }
+        }
+        for url in queue {
             let name = url.lastPathComponent
-            let file = await Task.detached(priority: .userInitiated) {
-                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-                return ReadFile(result: Result { try read(url) }, modified: modified ?? Date())
-            }.value
+            let file: ReadFile
+            if let loaded = ready[url] { file = loaded } else { file = await load(url, read) }
             do {
                 let made = try file.result.get()
                 var record = made.record

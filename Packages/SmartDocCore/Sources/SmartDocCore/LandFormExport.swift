@@ -1,6 +1,6 @@
 import Foundation
 
-/// Xuất một lô Đơn đăng ký đất đai: cây `<thôn>/<mã>/<mã> - GCN.pdf` (kèm `<mã> - GT.pdf` khi có thẻ) và ZIP chứa đúng cây
+/// Xuất một lô Đơn đăng ký đất đai: cây `<thôn>/<mã>/<mã>_GCN.pdf` (kèm `<mã>_GT.pdf` khi có thẻ) và ZIP chứa đúng cây
 /// đó. Tách hẳn khỏi đường của lô quét: lô quét ra thư mục phẳng theo số seri, lô đơn không bao giờ ra dạng phẳng.
 ///
 /// `BatchExporter.check` và `BatchExporter.export` rẽ sang đây ngay đầu khi `batch.isLandForm`; việc dựng ở thư mục tạm,
@@ -9,7 +9,7 @@ public enum LandFormExport {
     /// Thư mục con của thư mục xuất dành cho mọi lô đơn: `<thư mục xuất>/Đơn đăng ký/<tên lô>/…`.
     public static let folderName = "Đơn đăng ký"
 
-    /// Hồ sơ có file xuất mang tên này (`<mã> - GCN.pdf` hay `<mã> - GT.pdf`), để app mở đúng hồ sơ khi báo một trang của
+    /// Hồ sơ có file xuất mang tên này (`<mã>_GCN.pdf` hay `<mã>_GT.pdf`), để app mở đúng hồ sơ khi báo một trang của
     /// file đó không đọc được.
     public static func caseID(forFile name: String, in batch: Batch) -> UUID? {
         let wanted = name.precomposedStringWithCanonicalMapping.lowercased()

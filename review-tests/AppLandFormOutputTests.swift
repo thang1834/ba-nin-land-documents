@@ -124,7 +124,7 @@ struct AppLandFormOutputTests {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    /// Nhập một file đơn, xuất lô chứa nó, rồi so từng trang của `<mã> - GCN.pdf` với trang đơn của file nguồn: cùng khổ,
+    /// Nhập một file đơn, xuất lô chứa nó, rồi so từng trang của `<mã>_GCN.pdf` với trang đơn của file nguồn: cùng khổ,
     /// cùng chữ. Bản in tab Đơn cũng phải giữ khổ và chữ. `sameGlyphs` false cho đơn do chính app dựng: tách trang phải vẽ
     /// lại bằng Core Graphics, và chữ "Ị" đậm của phông app dùng chép ra thành "N" (giới hạn đã biết của lõi, hình chữ vẫn
     /// đúng); bản in của Chrome thì không bị.

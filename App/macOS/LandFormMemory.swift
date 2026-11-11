@@ -23,8 +23,11 @@ final class LandFormMemory: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.data(forKey: Keys.localities).flatMap { try? JSONDecoder().decode([LandLocality].self, from: $0) } ?? []
+        let stored = defaults.data(forKey: Keys.localities).flatMap { try? JSONDecoder().decode([LandLocality].self, from: $0) } ?? []
+        // Địa bàn khai từ bản trước mà chưa có mã xã: lấy mã đã biết của địa bàn cùng tên.
+        let saved = stored.map(\.withKnownCommuneCode)
         localities = saved
+        if saved != stored { defaults.set(try? JSONEncoder().encode(saved), forKey: Keys.localities) }
         let chosen = defaults.string(forKey: Keys.locality).flatMap(UUID.init(uuidString:))
         localityID = saved.contains { $0.id == chosen } ? chosen : saved.first?.id
     }
@@ -65,6 +68,8 @@ final class LandFormMemory: ObservableObject {
 
     /// Thêm hoặc sửa một địa bàn rồi chọn nó.
     func upsert(_ locality: LandLocality) {
+        // Ô mã xã bỏ trống mà địa bàn này đã biết mã: điền luôn, để mã hồ sơ của đơn có ngay.
+        let locality = locality.withKnownCommuneCode
         if let index = localities.firstIndex(where: { $0.id == locality.id }) { localities[index] = locality }
         else { localities.append(locality) }
         store()
