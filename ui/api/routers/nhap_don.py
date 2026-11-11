@@ -320,6 +320,7 @@ def pdf(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 # ------------------------------------------------------------------------------------------------ Lưu vào hồ sơ (PR #158)
 def _kiem_luu(nc, mau, d):
     """→ (mã hồ sơ, danh sách thôn, thôn mặc định theo địa chỉ thửa, [điều còn thiếu]) — như hộp thoại của trang Streamlit."""
+    from ocr import don_dkdd
     thon_ds = [t for t in config.doc_thon(nc.dd['THON_PATH']) if t]
     dia_chi_ds = ra_soat.dia_chi_thon()
     theo_dc = dict(zip(dia_chi_ds, thon_ds))
@@ -329,6 +330,8 @@ def _kiem_luu(nc, mau, d):
     ma = DD.ma_ho_so(mau, d, ma_xa)
     thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
+    if ma and not don_dkdd.la_ma_ddk(ma):          # "5." / "23/1" / ô có chữ: Bước 4 không nhận mã → tên thư mục / file lệch
+        thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
     thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
