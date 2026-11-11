@@ -17,6 +17,8 @@ struct DocumentSearchResult: Identifiable, Hashable {
     let kind: DocumentKind?
     /// Tên người đọc được trên giấy tờ của cả hồ sơ, hiện cạnh tên file.
     var names: [String] = []
+    /// Giấy tờ của một hồ sơ đơn: ô GCN của nó là tờ đơn.
+    var isForm = false
 
     /// Đổi tên lô chỉ làm đổi nhãn hiển thị. Giữ nguyên danh tính file và vùng chọn.
     struct ID: Hashable {
@@ -207,8 +209,9 @@ extension CaseReport {
 }
 
 extension AppModel {
-    /// Tìm PDF theo tên file hoặc tên người trên giấy tờ trong mọi lô, theo thứ tự của thanh bên. Chỉ đọc dữ liệu đã có
-    /// trong bộ nhớ; tên người là phần đã đọc xong (`HolderNameCatalog`).
+    /// Tìm PDF theo tên file hoặc tên người trên giấy tờ trong mọi lô của khu đang làm, theo thứ tự của thanh bên. Hai khu
+    /// tách hẳn nhau: tìm ở khu quét không ra đơn và ngược lại, để bấm một kết quả không bất ngờ đổi cả cửa sổ sang khu kia.
+    /// Chỉ đọc dữ liệu đã có trong bộ nhớ; tên người là phần đã đọc xong (`HolderNameCatalog`).
     func documentSearchResults(for query: String) -> [DocumentSearchResult] {
         guard let query = DocumentSearchQuery(query) else { return [] }
         let files = Dictionary(grouping: workingFiles + openedFiles) { $0.result.source }
@@ -237,10 +240,29 @@ extension AppModel {
         }
     }
 
+    /// Giấy tờ của một hồ sơ đơn: tìm theo hai tên file khi xuất (có mã của đơn trong đó), theo họ tên và số giấy tờ đã gõ.
+    /// Đơn chưa đủ mã chưa có tên file nhưng vẫn phải tìm được theo tên người (đơn đang gõ dở), nên hiện bằng tên trong
+    /// danh sách; tên ấy không dùng để so khớp, kẻo chữ "Đơn" làm mọi đơn dở khớp với mọi từ khóa có "do". Đơn chưa gõ gì
+    /// và chưa có trang nào thì không có gì để tìm.
+    private func formFiles(of record: CaseRecord, form: LandFormRecord, in batch: Batch) -> [SearchableFile] {
+        guard !form.isBlank || !record.gcnPages.isEmpty || !record.gtPages.isEmpty else { return [] }
+        let persons = holderNames.persons(for: record)
+        let number = LandForm.tidy(form.form.idNumber)
+        return DocumentKind.allCases.filter(record.hasDocument).map { kind in
+            let exported = record.exportFileName(kind)
+            let filename = exported ?? (kind == .gcn ? form.title : "\(form.title) - GT")
+            var result = DocumentSearchResult(source: .batch(batch.id), sourceName: batch.name, filename: filename,
+                                              caseID: record.id, reportID: nil, kind: kind, names: persons.map(\.name))
+            result.isForm = true
+            return SearchableFile(result: result, names: [exported, number.isEmpty ? nil : number].compactMap { $0 }, persons: persons)
+        }
+    }
+
     /// Hồ sơ chưa chốt tên thì chưa có tên file, `BatchExporter` cũng chưa cho xuất.
     private var workingFiles: [SearchableFile] {
         batches.flatMap { batch in
             batch.cases.flatMap { record -> [SearchableFile] in
+                if let form = record.form { return formFiles(of: record, form: form, in: batch) }
                 guard record.serialStatus.isNamed, let serial = record.serial else { return [] }
                 let persons = holderNames.persons(for: record)
                 return DocumentKind.allCases.filter { !record.pages($0).isEmpty }.map { kind in
