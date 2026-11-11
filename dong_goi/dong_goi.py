@@ -44,6 +44,7 @@ từ Python 3.13 của máy nhận) và cài đúng phiên bản máy dựng. B�
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import platform
@@ -72,6 +73,12 @@ CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do
 # Giao diện Vue: chỉ bản dựng (phiên điều phối dựng và commit sau mỗi lần gộp — docs/chuyen-giao-dien/quy-uoc.md mục 8); nguồn .vue / .ts,
 # package.json… không vào gói. Bản dựng không có source map (vite.config.ts: sourcemap: false).
 WEB, WEB_DIST = 'ui/web/', 'ui/web/dist/'
+# Bản dựng phải ứng đúng nguồn: `npm run build` ghi dist/dau_nguon.txt = dấu nguồn (ui/web/dau-nguon.mjs); dau_nguon_web tính lại
+# cùng cách trên cây mã — lệch (dist dựng từ nguồn cũ, nguồn sửa sau lần dựng) thì dừng. dist chép từ đĩa (đã kiểm dấu), không theo
+# danh sách file trong git (dựng lại thì tên file băm đổi).
+DAU_NGUON = 'dau_nguon.txt'
+DAU_FILE_GOC = ('index.html', 'vite.config.ts', 'package-lock.json')
+DAU_BO_QUA = {'src/route-map.d.ts'}
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
 CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
@@ -94,7 +101,9 @@ BO_QUA_DOI_TEN = {'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}
 CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502 / 8510)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
-TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py')
+TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py',
+                    'tests/api/test_api_bo_sung_d.py::test_doi_ten_noi_gcn_va_an_cot_ban_dong_goi',     # ẩn cột ở bản đóng gói
+                    'tests/api/test_api_bo_sung_d.py::test_doi_ten_cau_may_toc_do_va_so_luong_song_song')  # dòng cấu hình máy, GPU
 GIO_TEST_TOI_DA = 90 * 60           # giây chờ bộ test trên cây biên dịch (bình thường 15–30 phút); quá thì dừng thay vì treo cả lần dựng
 DONG_VO_TOI_DA = 12
 
@@ -109,7 +118,33 @@ class LoiDongGoi(Exception):
 def chon_file(ds, chi_ra_soat=False, mac=False, chi_doi_ten=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
     bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
-    return sorted(f for f in ds if f.startswith(CHEP) and f not in bo and (not f.startswith(WEB) or f.startswith(WEB_DIST)))
+    return sorted(f for f in ds if f.startswith(CHEP) and f not in bo and not f.startswith(WEB))
+
+
+def dau_nguon_web(web):
+    """Dấu nguồn của giao diện Vue trong thư mục web (ui/web) — giống hệt dauNguon của ui/web/dau-nguon.mjs: SHA-256 qua các file src/**
+    và DAU_FILE_GOC (trừ DAU_BO_QUA), đường dẫn posix xếp tăng, mỗi file `<đường dẫn>\0<nội dung CRLF → LF>\0`."""
+    web = Path(web)
+    ds = sorted({p.relative_to(web).as_posix() for p in (web / 'src').rglob('*') if p.is_file()} | set(DAU_FILE_GOC))
+    h = hashlib.sha256()
+    for p in ds:
+        if p in DAU_BO_QUA:
+            continue
+        h.update(p.encode('utf-8') + b'\0' + (web / p).read_bytes().replace(b'\r\n', b'\n') + b'\0')
+    return h.hexdigest()
+
+
+def kiem_dist(web):
+    """'' nếu ui/web/dist dựng đúng từ nguồn hiện tại, không thì câu lỗi."""
+    web = Path(web)
+    if not (web / 'dist' / 'index.html').is_file():
+        return 'chưa có bản dựng giao diện ui/web/dist/index.html'
+    f = web / 'dist' / DAU_NGUON
+    if not f.is_file():
+        return f'bản dựng ui/web/dist không có {DAU_NGUON} (dựng bằng bản cũ của vite.config.ts) — không biết nó ứng với nguồn nào'
+    if f.read_text(encoding='utf-8').strip() != dau_nguon_web(web):
+        return 'bản dựng ui/web/dist không khớp nguồn ui/web/src (nguồn sửa sau lần dựng)'
+    return ''
 
 
 def huong_dan_goi(ten_goc):
@@ -388,10 +423,12 @@ def main():
     shutil.copy2(huong_dan_goi(ten_goc), goi / TEN_HUONG_DAN)
     print(f'   ✓ {len(vao_goi)} file + {TEN_HUONG_DAN}' + ('' if mot_trang else ' + .secrets/google_client.json'))
 
-    if not (goi / WEB_DIST / 'index.html').is_file():
-        raise LoiDongGoi(f'Chưa có bản dựng giao diện {WEB_DIST}index.html trong git — phiên điều phối dựng (cd ui/web ; npm ci ; '
-                         'npm run build) rồi commit: git add -f ui/web/dist')
-    print(f'   ✓ bản dựng giao diện: {sum(1 for f in vao_goi if f.startswith(WEB_DIST))} file trong {WEB_DIST}')
+    sai = kiem_dist(ROOT / WEB)
+    if sai:
+        raise LoiDongGoi(f'{sai[0].upper() + sai[1:]}: dựng lại (cd ui/web ; npm ci ; npm run build); nhánh tích hợp thì phiên điều phối '
+                         'dựng rồi commit: git add -f ui/web/dist')
+    shutil.copytree(ROOT / WEB_DIST, goi / WEB_DIST)
+    print(f'   ✓ bản dựng giao diện khớp nguồn: {sum(1 for f in (goi / WEB_DIST).rglob("*") if f.is_file())} file trong {WEB_DIST}')
     ui, scripts = goi / 'ui', goi / 'scripts'
 
     print('[4] Biên dịch (Nuitka)')

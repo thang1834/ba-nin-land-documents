@@ -326,6 +326,7 @@ Tuyến thử trong một test: `app.router.routes.insert(0, APIRoute(path, ham,
 ## 8. Dựng, `dist`, phụ thuộc
 
 - `ui/web/dist/` nằm trong `.gitignore`; **chỉ phiên điều phối** dựng và commit sau mỗi lần gộp: `git add -f ui/web/dist`. `.gitattributes` đánh dấu `ui/web/dist/** binary`: xung đột thì dựng lại, không gộp tay.
+- `npm run build` ghi `dist/dau_nguon.txt` (dấu nguồn — `ui/web/dau-nguon.mjs`, plugin `gtdd-dau-nguon` của `vite.config.ts`); `dong_goi.py` từ chối đóng gói khi `dist` không khớp nguồn hiện tại (`dong_goi.kiem_dist`, `tests/test_dong_goi.py::test_kiem_dist_dau_nguon`, Python và Node cùng một dấu: `test_dau_nguon_python_khop_node`). Commit `dist` thì commit cả `dau_nguon.txt`.
 - Phụ thuộc ghim chính xác (`.npmrc` `save-exact=true`, `engine-strict=true`); script cài đã duyệt (`allowScripts`: esbuild, vue-demi) — thêm gói có script cài thì duyệt lại (`npm approve-scripts <gói>`) trong cùng PR. Chỉ PR có mục đích đổi phụ thuộc mới sửa `package.json` / `package-lock.json`; xung đột lockfile: sửa `package.json` tay rồi `npm install --package-lock-only`.
 - Không thêm thư viện JS mà không ghi lý do trong PR. Biểu đồ: `UChart` / Chart.js (C5); bản đồ: Leaflet 1.9.4 (C4) — ghim chính xác.
 - Python: máy chủ dùng `fastapi`, `starlette`, `uvicorn`, `python-multipart`, `httpx` (test) đang có trên máy; `requirements.txt` khai tường minh `uvicorn` + `python-multipart` ở đợt 3 (khi bỏ Streamlit — 02 mục 6.4).
