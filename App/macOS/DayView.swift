@@ -148,18 +148,37 @@ struct DocumentResultsView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
+        DocumentResults(names: model.holderNames)
+    }
+}
+
+/// Theo dõi cả phần đọc tên người ở nền: đọc xong hồ sơ nào thì kết quả đang hiện thêm hồ sơ đó.
+private struct DocumentResults: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var names: HolderNameCatalog
+
+    var body: some View {
         let hits = model.documentSearchResults(for: model.searchText)
         Group {
             if hits.isEmpty {
                 ContentUnavailableView("Không tìm thấy giấy tờ", systemImage: "doc.text.magnifyingglass",
-                                       description: Text("Không có tên file nào khớp với “\(model.searchText)”."))
+                                       description: Text("Không có tên file hay tên người nào khớp với “\(model.searchText)”."))
                     .onAppear { if !model.multipleRows.isEmpty { model.selectDocumentRows([]) } }
             } else {
                 DocumentList(items: hits.map(DocumentRow.file)) {
                     ForEach(hits) { hit in
                         VStack(alignment: .leading, spacing: 4) {
-                            Label(hit.filename, systemImage: "doc.richtext")
-                                .lineLimit(1).truncationMode(.middle)
+                            HStack(spacing: 8) {
+                                Label(hit.filename, systemImage: "doc.richtext")
+                                    .lineLimit(1).truncationMode(.middle)
+                                    .layoutPriority(1)
+                                if !hit.names.isEmpty {
+                                    Text(hit.names.joined(separator: ", "))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1).truncationMode(.tail)
+                                        .help("Tên đọc được trên giấy tờ: \(hit.names.joined(separator: ", "))")
+                                }
+                            }
                             Text(DayGroup.label(for: hit.sourceName) + " · " + hit.source.typeName)
                                 .font(.caption).foregroundStyle(.secondary)
                                 .help("Lô \(hit.sourceName)")
@@ -172,6 +191,8 @@ struct DocumentResultsView: View {
                 .id(model.searchText)
             }
         }
-        .navigationTitle("Tìm theo tên file")
+        .navigationTitle("Tìm giấy tờ")
+        // Hồ sơ cũ chưa đọc xong tên thì chưa tìm được theo tên: nói ra để không tưởng là không có.
+        .navigationSubtitle(names.pending > 0 ? "Đang đọc tên người, còn \(names.pending) giấy tờ" : "")
     }
 }

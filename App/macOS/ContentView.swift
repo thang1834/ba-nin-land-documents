@@ -328,7 +328,7 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             batchList
-                .searchable(text: $model.searchText, placement: .sidebar, prompt: "Tìm theo tên file")
+                .searchable(text: $model.searchText, placement: .sidebar, prompt: "Tìm seri hoặc tên người")
         }
         .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Tên lô", text: $newName)

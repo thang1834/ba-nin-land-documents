@@ -15,6 +15,8 @@ struct DocumentSearchResult: Identifiable, Hashable {
     let reportID: String?
     /// Nil với PDF rời.
     let kind: DocumentKind?
+    /// Tên người đọc được trên giấy tờ của cả hồ sơ, hiện cạnh tên file.
+    var names: [String] = []
 
     /// Đổi tên lô chỉ làm đổi nhãn hiển thị. Giữ nguyên danh tính file và vùng chọn.
     struct ID: Hashable {
@@ -29,7 +31,8 @@ struct DocumentSearchResult: Identifiable, Hashable {
 }
 
 /// Không phân biệt hoa thường, dấu, khoảng trắng và dấu ngăn: `ab123456`, `AB 123456-GCN.pdf`
-/// và `AB 123456 - GCN` tìm được cùng một file, `dat` tìm được `đất`.
+/// và `AB 123456 - GCN` tìm được cùng một file, `dat` tìm được `đất`. Tên người trên giấy tờ khớp theo đầu chữ
+/// (`PersonNameKey`): `vu tri hoi`, `Hội` tìm được hồ sơ của Vũ Trí Hội.
 struct DocumentSearchQuery {
     /// 0: khớp liền từ đầu tên. 1: khớp liền ở giữa tên. 2: đủ các từ, không liền nhau.
     /// `B 123456` vì vậy đứng trước `AB 123456` và `BC 123456`: tiền tố lệch một chữ là hồ sơ khác.
@@ -45,10 +48,6 @@ struct DocumentSearchQuery {
         joined = terms.joined()
     }
 
-    func rank(_ names: [String]) -> Int? {
-        names.compactMap { rank(key: Self.key($0)) }.min()
-    }
-
     func rank(keys: [String]) -> Int? {
         keys.compactMap(rank(key:)).min()
     }
@@ -59,24 +58,40 @@ struct DocumentSearchQuery {
         return key.contains(joined) ? 1 : 2
     }
 
+    /// Hạng tốt nhất giữa tên file và tên người của hồ sơ. Một phần khớp tên file, phần còn lại khớp tên người
+    /// (`hội gt`: GT của hồ sơ có người tên Hội) là hạng cuối.
+    func rank(keys: [String], persons: [PersonNameKey]) -> Int? {
+        if let best = ([rank(keys: keys)] + persons.map { $0.rank(terms: terms) }).compactMap({ $0 }).min() { return best }
+        guard !persons.isEmpty, terms.allSatisfy({ term in
+            keys.contains { $0.contains(term) } || persons.contains { $0.matches(term: term) }
+        }) else { return nil }
+        return 2
+    }
+
+    /// Tên người khớp từ khóa lên trước, để hàng hẹp cắt bớt tên khác chứ không cắt mất tên đang tìm.
+    func ordered(_ names: [String]) -> [String] {
+        let found = names.filter { name in
+            let key = PersonNameKey(name)
+            return terms.contains(where: key.matches(term:))
+        }
+        return found + names.filter { !found.contains($0) }
+    }
+
     /// Thứ tự tự nhiên của tên file: `2` đứng trước `10`.
     static func isOrdered(_ first: String, _ second: String) -> Bool {
         first.localizedStandardCompare(second) == .orderedAscending
     }
 
-    static func key(_ text: String) -> String {
-        // `đ` không phải chữ `d` có dấu nên `.diacriticInsensitive` không bỏ.
-        let folded = text.lowercased()
-            .folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
-            .replacingOccurrences(of: "đ", with: "d")
-        return String(String.UnicodeScalarView(folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
-    }
+    /// Cùng cách chuẩn hóa với tên người (`SearchText.fold`).
+    static func key(_ text: String) -> String { SearchText.fold(text) }
 }
 
 private struct SearchableFile {
     let result: DocumentSearchResult
     /// Tên dùng để so khớp.
     let names: [String]
+    /// Tên người trên giấy tờ của hồ sơ chứa file.
+    var persons: [PersonNameKey] = []
 }
 
 /// Một lô đã nhập với tên đã chuẩn hóa, để mỗi lần gõ không phải làm lại việc này.
@@ -88,6 +103,8 @@ struct ImportedSearchLot: Sendable {
         /// Gom hồ sơ giống `BatchValidator.validate`.
         let reportID: String
         let kind: DocumentKind?
+        /// Khóa tên người đã đọc trên file này (`HolderNameIndex.key(sha256:)`).
+        let nameKey: String
 
         init(_ file: ImportedFile) {
             let parsed = Naming.parse(fileName: file.name)
@@ -97,6 +114,7 @@ struct ImportedSearchLot: Sendable {
             keys = alias == key ? [key] : [key, alias]
             reportID = parsed.map { $0.serial?.compact ?? $0.rawKey } ?? OpenedLot.looseID(file.name)
             kind = parsed?.kind
+            nameKey = HolderNameIndex.key(sha256: file.sha256)
         }
     }
 
@@ -120,11 +138,20 @@ struct ImportedSearchLot: Sendable {
         isSorted = other.isSorted
     }
 
-    func matches(_ query: DocumentSearchQuery, in lot: ImportedLot) -> [(result: DocumentSearchResult, rank: Int)] {
+    /// `persons` trả tên người đã đọc trên một file theo khóa nội dung của nó. Tên thuộc cả hồ sơ: GCN tìm được theo tên
+    /// đọc trên GT và ngược lại.
+    func matches(_ query: DocumentSearchQuery, in lot: ImportedLot,
+                 persons: (String) -> [PersonNameKey] = { _ in [] }) -> [(result: DocumentSearchResult, rank: Int)] {
+        var people: [String: [PersonNameKey]] = [:]
+        for entry in entries {
+            let found = persons(entry.nameKey)
+            if !found.isEmpty { people[entry.reportID] = PersonNameKey.merged([people[entry.reportID] ?? [], found]) }
+        }
         let found = entries.compactMap { entry in
-            query.rank(keys: entry.keys).map { rank in
+            let names = people[entry.reportID] ?? []
+            return query.rank(keys: entry.keys, persons: names).map { rank in
                 (result: DocumentSearchResult(source: .imported(lot.id), sourceName: lot.name, filename: entry.filename,
-                                              caseID: nil, reportID: entry.reportID, kind: entry.kind), rank: rank)
+                                              caseID: nil, reportID: entry.reportID, kind: entry.kind, names: names.map(\.name)), rank: rank)
             }
         }
         return isSorted ? found : found.sorted { DocumentSearchQuery.isOrdered($0.result.filename, $1.result.filename) }
@@ -180,7 +207,8 @@ extension CaseReport {
 }
 
 extension AppModel {
-    /// Tìm PDF theo tên file trong mọi lô, theo thứ tự của thanh bên. Chỉ đọc dữ liệu đã có trong bộ nhớ.
+    /// Tìm PDF theo tên file hoặc tên người trên giấy tờ trong mọi lô, theo thứ tự của thanh bên. Chỉ đọc dữ liệu đã có
+    /// trong bộ nhớ; tên người là phần đã đọc xong (`HolderNameCatalog`).
     func documentSearchResults(for query: String) -> [DocumentSearchResult] {
         guard let query = DocumentSearchQuery(query) else { return [] }
         let files = Dictionary(grouping: workingFiles + openedFiles) { $0.result.source }
@@ -191,15 +219,22 @@ extension AppModel {
             if case .imported(let id) = source.id, let lot = imported[id] {
                 // Chưa dựng xong thì đọc từ danh sách hiện tại: chậm hơn nhưng luôn đúng.
                 let names = importedSearchIndex.ready(lot) ?? ImportedSearchLot(files: lot.files, sorted: false)
-                matches = names.matches(query, in: lot)
+                matches = names.matches(query, in: lot, persons: holderNames.persons(key:))
             } else {
                 matches = (files[source.id] ?? [])
-                    .compactMap { file in query.rank(file.names).map { (result: file.result, rank: $0) } }
+                    .compactMap { file in
+                        query.rank(keys: file.names.map(DocumentSearchQuery.key), persons: file.persons).map { (result: file.result, rank: $0) }
+                    }
                     .sorted { DocumentSearchQuery.isOrdered($0.result.filename, $1.result.filename) }
             }
             for match in matches { ranked[match.rank].append(match.result) }
         }
-        return ranked.flatMap { $0 }
+        return ranked.flatMap { $0 }.map { hit in
+            guard hit.names.count > 1 else { return hit }
+            var hit = hit
+            hit.names = query.ordered(hit.names)
+            return hit
+        }
     }
 
     /// Hồ sơ chưa chốt tên thì chưa có tên file, `BatchExporter` cũng chưa cho xuất.
@@ -207,11 +242,13 @@ extension AppModel {
         batches.flatMap { batch in
             batch.cases.flatMap { record -> [SearchableFile] in
                 guard record.serialStatus.isNamed, let serial = record.serial else { return [] }
+                let persons = holderNames.persons(for: record)
                 return DocumentKind.allCases.filter { !record.pages($0).isEmpty }.map { kind in
                     let filename = Naming.fileName(serial: serial, kind: kind)
                     return SearchableFile(result: DocumentSearchResult(source: .batch(batch.id), sourceName: batch.name, filename: filename,
-                                                                       caseID: record.id, reportID: nil, kind: kind),
-                                          names: [filename])
+                                                                       caseID: record.id, reportID: nil, kind: kind,
+                                                                       names: persons.map(\.name)),
+                                          names: [filename], persons: persons)
                 }
             }
         }
@@ -219,14 +256,20 @@ extension AppModel {
 
     private var openedFiles: [SearchableFile] {
         lots.flatMap { lot -> [SearchableFile] in
-            func file(_ name: String, reportID: String, kind: DocumentKind?) -> SearchableFile {
+            func file(_ name: String, reportID: String, kind: DocumentKind?, persons: [PersonNameKey]) -> SearchableFile {
                 SearchableFile(result: DocumentSearchResult(source: .report(lot.folder), sourceName: lot.name, filename: name,
-                                                            caseID: nil, reportID: reportID, kind: kind),
-                               names: [name])
+                                                            caseID: nil, reportID: reportID, kind: kind, names: persons.map(\.name)),
+                               names: [name], persons: persons)
             }
             return lot.report.cases.flatMap { item in
-                item.fileNames.map { file($0, reportID: item.id, kind: Naming.parse(fileName: $0)?.kind) }
-            } + lot.report.otherFiles.map { file($0, reportID: OpenedLot.looseID($0), kind: nil) }
+                let people = persons(in: lot, files: item.fileNames)
+                return item.fileNames.map { file($0, reportID: item.id, kind: Naming.parse(fileName: $0)?.kind, persons: people) }
+            } + lot.report.otherFiles.map { file($0, reportID: OpenedLot.looseID($0), kind: nil, persons: persons(in: lot, files: [$0])) }
         }
+    }
+
+    /// Tên người của một hồ sơ trong lô đã mở: gộp tên đọc được trên từng file của nó.
+    private func persons(in lot: OpenedLot, files: [String]) -> [PersonNameKey] {
+        PersonNameKey.merged(files.map { holderNames.persons(openedFile: lot.folder.appendingPathComponent($0)) })
     }
 }
