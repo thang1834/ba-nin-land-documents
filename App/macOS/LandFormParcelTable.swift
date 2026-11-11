@@ -138,12 +138,13 @@ struct LandFormParcelTable: View {
     }
 
     /// Một ô số liệu của lưới: chữ phẳng trong ô kẻ, ô đang gõ có viền màu nhấn. Ô Tờ, Thửa còn trống của một thửa đã có số
-    /// tô cam nhạt.
+    /// tô cam nhạt. Ô trống không có chữ mờ (tên cột đã ở đầu bảng), trừ `prompt`; `title` chỉ để đọc màn hình.
     private func cell(_ row: LandParcel, _ column: ParcelCell.Column, _ title: String, prompt: String = "",
                       trailing: Bool = false, missing: Bool = false) -> some View {
         let here = ParcelCell(row: row.id, column: column)
+        // Thiếu `prompt` thì macOS lấy `title` làm chữ mờ, nên luôn đưa một `Text`, kể cả rỗng.
         return TextField(title, text: Binding(get: { draft.text(row, column) }, set: { draft.setCell(row.id, column, to: $0) }),
-                         prompt: prompt.isEmpty ? nil : Text(prompt))
+                         prompt: Text(prompt))
             .labelsHidden()
             .textFieldStyle(.plain)
             .font(.body.monospacedDigit())
@@ -166,12 +167,16 @@ struct LandFormParcelTable: View {
     }
 
     private func line(_ row: LandParcel, number: Int) -> some View {
-        let incomplete = LandFormParcels.isIncomplete(row)
         let custom = LandFormParcels.isCustom(row, defaults: draft.defaults)
         let open = expanded.contains(row.id)
         let above = draft.sheetAbove(row.id)
         let active = hovered == row.id || focus?.row == row.id
         let figures = !row.isBlank
+        // Dòng đang gõ bỏ trống ô Tờ mà dòng trên có số tờ: chưa phải thiếu, rời dòng là lấy số đó. Dòng đã lưu thì vẫn tô,
+        // vì bản in để trống ô đó.
+        let inherits = focus?.row == row.id && LandForm.tidy(row.sheet).isEmpty && !above.isEmpty
+            && !LandForm.tidy(row.number).isEmpty
+        let incomplete = LandFormParcels.isIncomplete(row) && !inherits
         return HStack(spacing: 0) {
             Text("\(number)")
                 .font(.callout.monospacedDigit())
@@ -181,7 +186,9 @@ struct LandFormParcelTable: View {
                 .help(incomplete ? "Thửa \(number) còn thiếu số tờ hoặc số thửa." : "Thửa \(number)")
                 .frame(minHeight: 30)
                 .ruled()
-            cell(row, .sheet, "Tờ", prompt: above, missing: figures && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
+            // Dòng chưa gõ gì để trống hẳn; dòng đã có số thì ô Tờ trống hiện mờ số tờ sẽ lấy của dòng trên.
+            cell(row, .sheet, "Tờ", prompt: figures ? above : "",
+                 missing: figures && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
                 .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
                 .ruled()
             cell(row, .number, "Thửa", missing: figures && LandForm.tidy(row.number).isEmpty)

@@ -43,11 +43,14 @@ struct AppLandFormLayoutTests {
         LandFormBed.subviews(of: try #require(window.contentView)).compactMap { $0 as? NSControl }.filter { !$0.isHiddenOrHasHiddenAncestor }
     }
 
-    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích].
+    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích]. Ô của lưới không có chữ mờ, trừ ô Tờ
+    /// trống của thửa đã có số (hiện số tờ của dòng trên); mọi ô khác của cột nhập đều có chữ mờ là tên ô.
     private func grid(in window: NSWindow) throws -> [[NSTextField]] {
         let fields = try controls(in: window).compactMap { $0 as? NSTextField }.filter(\.isEditable)
+            .filter { ($0.placeholderString ?? "").allSatisfy(\.isNumber) }
         func frame(_ field: NSTextField) -> NSRect { field.convert(field.bounds, to: nil) }
-        let rows = fields.filter { $0.placeholderString == "Thửa" }.map { frame($0).midY }.sorted(by: >)
+        var rows: [CGFloat] = []
+        for y in fields.map({ frame($0).midY }).sorted(by: >) where !rows.contains(where: { abs($0 - y) < 2 }) { rows.append(y) }
         return rows.map { y in fields.filter { abs(frame($0).midY - y) < 2 }.sorted { frame($0).minX < frame($1).minX } }
     }
 
@@ -143,6 +146,54 @@ struct AppLandFormLayoutTests {
         let stored = try await LandFormBed.stored(model, made.batch, made.id)
         #expect(stored.form?.form.parcels.count == 3, "dòng trống của lưới không ghi xuống kho")
         #expect(stored.form?.form.parcels.last?.number == "21")
+    }
+
+    /// Đơn chưa có thửa nào mở ra bảng 10 dòng trống, không chữ mờ. Gõ không làm bảng co lại; dòng đã có số mới hiện mờ
+    /// số tờ sẽ lấy của dòng trên.
+    @Test func aNewTableOpensWithTenEmptyRowsWithoutHints() async throws {
+        let model = try await LandFormBed.prepare()
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+        LandFormDrafts.saveDelay = .seconds(60)
+        let blank = LandFormRecord(form: LandForm(template: .farmMulti), locality: LandFormBed.locality)
+        let made = try await panel(model, form: blank, width: 480, height: 1100)
+        let window = made.window
+        defer { window.orderOut(nil) }
+        let draft = try #require(LandFormDrafts.shared.existing(made.id))
+        var rows = try grid(in: window)
+        try #require(rows.count == LandFormParcels.startingRows && rows.allSatisfy { $0.count == 3 },
+                     "đơn mới: \(LandFormParcels.startingRows) dòng ba ô, có \(rows.map(\.count))")
+        #expect(rows.joined().allSatisfy { $0.placeholderString == "" }, "dòng chưa điền không có chữ mờ")
+
+        // Dòng 1: Tờ, Tab, Thửa, Tab, Diện tích, Enter.
+        #expect(window.makeFirstResponder(rows[0][0]))
+        try await typeText(window, "7")
+        try await press(window) { $0.insertTab(nil) }
+        try await typeText(window, "12")
+        try await press(window) { $0.insertTab(nil) }
+        try await typeText(window, "300,5")
+        try await press(window) { $0.insertNewline(nil) }
+        rows = try grid(in: window)
+        #expect(rows.count == LandFormParcels.startingRows, "gõ không đổi số dòng của bảng")
+        #expect(focused(window) === rows[1][0], "Enter sang ô Tờ của dòng 2")
+        #expect(rows[1][0].placeholderString == "", "dòng 2 chưa có số: ô Tờ không hiện mờ số tờ dòng trên")
+
+        // Dòng 2 bỏ trống Tờ, gõ Thửa: ô Tờ hiện mờ số tờ sẽ lấy của dòng trên.
+        #expect(window.makeFirstResponder(rows[1][1]))
+        try await typeText(window, "15")
+        rows = try grid(in: window)
+        #expect(rows[1][0].placeholderString == "7")
+        #expect(draft.rows.count == LandFormParcels.startingRows)
+
+        // Mở lại đơn có 2 thửa: bảng vừa số thửa, cộng một dòng trống để gõ tiếp.
+        try await press(window) { $0.insertNewline(nil) }
+        await LandFormDrafts.flush()
+        let saved = try await LandFormBed.stored(model, made.batch, made.id)
+        let form = try #require(saved.form)
+        #expect(form.form.parcels.count == 2)
+        let reopened = try await panel(model, form: form, width: 480)
+        defer { reopened.window.orderOut(nil) }
+        let fitted = try grid(in: reopened.window)
+        #expect(fitted.count == 3, "đơn có ít thửa thì bảng vừa số thửa, có \(fitted.count) dòng")
     }
 
     @Test func typedNameSurvivesAStoreUpdateWhileTheColumnIsShowing() async throws {

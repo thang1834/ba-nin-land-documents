@@ -41,10 +41,11 @@ struct AppLandFormParcelTests {
         try #require(draft.rows.indices.contains(index) ? draft.rows[index] : nil, "lưới không có dòng \(index + 1)")
     }
 
-    /// Gõ một dòng như người dùng: từng ô, Enter ở ô cuối.
+    /// Gõ một dòng như người dùng: từng ô, Enter ở ô cuối. Dòng gõ là dòng ngay sau thửa cuối (bảng mới có sẵn nhiều
+    /// dòng trống).
     @discardableResult
     private func type(_ draft: LandFormDraft, sheet: String, number: String, area: String) throws -> ParcelCell {
-        let row = try #require(draft.rows.last).id
+        let row = try line(draft, draft.rows.lastIndex { !$0.isBlank }.map { $0 + 1 } ?? 0).id
         if !sheet.isEmpty { draft.setCell(row, .sheet, to: sheet) }
         draft.setCell(row, .number, to: number)
         draft.setCell(row, .area, to: area)
@@ -53,11 +54,12 @@ struct AppLandFormParcelTests {
 
     @Test func aTypedRowTakesTheTemplateRowAndABlankRowIsAlwaysReady() throws {
         let draft = emptyTable()
-        #expect(draft.rows.count == 1)
-        #expect((try line(draft, 0)).isBlank, "dòng chưa gõ gì thì trống hẳn, không in ra đơn")
+        #expect(draft.rows.count == LandFormParcels.startingRows, "đơn chưa có thửa: bảng có sẵn các dòng trống để gõ")
+        let allBlank = draft.rows.allSatisfy { $0.isBlank }
+        #expect(allBlank, "dòng chưa gõ gì thì trống hẳn, không in ra đơn")
         let first = (try line(draft, 0)).id
         draft.setCell(first, .sheet, to: "7")
-        #expect(draft.rows.count == 2, "vừa gõ vào dòng cuối là có dòng trống kế tiếp để Tab sang")
+        #expect(draft.rows.count == LandFormParcels.startingRows, "gõ vào bảng không đổi số dòng")
         #expect((try line(draft, 1)).isBlank)
         draft.setCell(first, .number, to: "12")
         draft.setCell(first, .area, to: "300,5")
@@ -77,7 +79,7 @@ struct AppLandFormParcelTests {
         // Xóa hết số liệu của một dòng: nó trở lại trống hẳn, không để lại một dòng chỉ có địa chỉ chung.
         for column in [ParcelCell.Column.sheet, .number, .area] { draft.setCell(first, column, to: "") }
         #expect(draft.rows.filter { !$0.isBlank }.isEmpty)
-        #expect(draft.rows.count == 1)
+        #expect(draft.rows.count == LandFormParcels.startingRows)
         #expect(draft.record.form.filledParcels.isEmpty)
     }
 
@@ -86,10 +88,10 @@ struct AppLandFormParcelTests {
         let first = (try line(draft, 0)).id
         // Enter trên dòng còn trống: ở yên, không sinh dòng.
         #expect(draft.submit(ParcelCell(row: first, column: .sheet)) == ParcelCell(row: first, column: .sheet))
-        #expect(draft.rows.count == 1)
+        #expect(draft.rows.count == LandFormParcels.startingRows)
 
         let next = try type(draft, sheet: "7", number: "12", area: "300,5")
-        #expect(draft.rows.count == 2)
+        #expect(draft.rows.count == LandFormParcels.startingRows)
         #expect(next == ParcelCell(row: (try line(draft, 1)).id, column: .sheet), "Enter sang ô Tờ của dòng kế")
         // Dòng kế: ô Tờ còn trống hiện mờ số tờ của dòng trên; bỏ trống rồi gõ tiếp thì dòng đó lấy số tờ ấy.
         #expect(draft.sheetAbove((try line(draft, 1)).id) == "7")
@@ -235,6 +237,35 @@ struct AppLandFormParcelTests {
         #expect(draft.record.form.filledParcels.count == 2)
     }
 
+    /// Đơn chưa có thửa mở ra bảng 10 dòng, gõ nhiều hơn thì bảng dài thêm; đơn đã có ít thửa thì bảng vừa số thửa.
+    @Test func aNewTableStartsWithTenRowsAndAStoredOneFitsItsParcels() throws {
+        let draft = emptyTable()
+        for number in 1...LandFormParcels.startingRows { try type(draft, sheet: "7", number: "\(number)", area: "100") }
+        #expect(draft.rows.count == LandFormParcels.startingRows + 1, "đủ 10 thửa thì có thêm dòng trống để gõ tiếp")
+        #expect(draft.rows.last?.isBlank == true)
+        // Bỏ bớt thửa lúc đang gõ: bảng không co dưới số dòng lúc mở.
+        for id in draft.rows.prefix(8).map(\.id) { draft.removeRow(id) }
+        #expect(draft.record.form.filledParcels.count == 2)
+        #expect(draft.rows.count == LandFormParcels.startingRows)
+        #expect(LandFormDraft.stored(draft.record).form.parcels.count == 2, "dòng trống không ghi xuống kho")
+
+        // Đơn đã có 3 thửa: 3 dòng và một dòng trống. Bỏ hết thửa thì còn một dòng trống, không bung lại 10 dòng.
+        let small = table((1...3).map { LandParcel(number: "\($0)", sheet: "7", area: "100") })
+        #expect(small.rows.count == 4)
+        #expect(!small.isDirty, "dòng trống thêm lúc mở không tính là sửa đơn")
+        for id in small.rows.map(\.id) { small.removeRow(id) }
+        #expect(small.rows.count == 1)
+
+        #expect(LandFormParcels.withTrailingBlank([], minimum: 10).count == 10)
+        let three = (1...3).map { LandParcel(number: "\($0)") }
+        #expect(LandFormParcels.withTrailingBlank(three + (1...9).map { _ in LandParcel() }).count == 4)
+        #expect(LandFormParcels.withTrailingBlank(three + (1...9).map { _ in LandParcel() }, minimum: 10).count == 10)
+        // Dòng trống xen giữa (gõ cách dòng) được giữ.
+        let gap = [three[0], LandParcel(), three[1]]
+        #expect(LandFormParcels.withTrailingBlank(gap, minimum: 10).count == 10)
+        #expect(LandFormParcels.withTrailingBlank(gap).count == 4)
+    }
+
     @Test func areasAreSummedTheVietnameseWay() {
         #expect(LandFormParcels.area("773,4") == 773.4)
         #expect(LandFormParcels.area("773.4") == 773.4)
@@ -270,7 +301,7 @@ struct AppLandFormParcelTests {
         draft.setDefault(\.landUse, to: "LUC")
         draft.setDefault(\.term, to: "50 năm")
         draft.setDefault(\.origin, to: "Nhà nước giao đất không thu tiền sử dụng đất")
-        #expect(draft.rows.count == 1)
+        #expect(draft.rows.count == LandFormParcels.startingRows)
         #expect(!draft.isDirty, "dòng mẫu là trạng thái của giao diện, không ghi vào đơn khi chưa có thửa")
         #expect(draft.record.hamlet == "", "thôn không được đoán từ dòng mẫu")
         table.form = LandFormDraft.stored(draft.record)

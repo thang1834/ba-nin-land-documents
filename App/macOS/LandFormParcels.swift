@@ -78,11 +78,16 @@ enum LandFormParcels {
             || parcel.term != defaults.term || parcel.origin != defaults.origin
     }
 
-    /// Luôn có đúng một dòng trống ở cuối để gõ tiếp: Tab từ ô cuối của thửa cuối rơi vào đó.
-    static func withTrailingBlank(_ parcels: [LandParcel]) -> [LandParcel] {
+    /// Số dòng bảng mở sẵn cho đơn chưa có thửa nào: gõ một mạch như trên phiếu kê. Đơn đã có thửa thì bảng vừa số thửa.
+    static let startingRows = 10
+
+    /// Luôn có dòng trống ở cuối để gõ tiếp (Tab từ ô cuối của thửa cuối rơi vào đó), và ít nhất `minimum` dòng. Dòng
+    /// trống thừa ở cuối, quá số đó, thì bỏ.
+    static func withTrailingBlank(_ parcels: [LandParcel], minimum: Int = 1) -> [LandParcel] {
         var rows = parcels
-        while rows.count > 1, rows[rows.count - 1].isBlank, rows[rows.count - 2].isBlank { rows.removeLast() }
+        while rows.count > max(minimum, 1), rows[rows.count - 1].isBlank, rows[rows.count - 2].isBlank { rows.removeLast() }
         if rows.last?.isBlank != true { rows.append(LandParcel()) }
+        while rows.count < minimum { rows.append(LandParcel()) }
         return rows
     }
 

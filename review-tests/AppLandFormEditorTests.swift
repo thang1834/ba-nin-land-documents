@@ -195,9 +195,10 @@ struct AppLandFormEditorTests {
         #expect(draft.record.form.parcel.number == "12")
         #expect(draft.record.form.parcel.landUse == "")
         #expect(LandFormMemory.shared.template == .farmSingle)
-        // Sang mẫu nhiều thửa: thửa đã gõ thành dòng đầu của bảng, kèm một dòng trống để gõ tiếp.
+        // Sang mẫu nhiều thửa: thửa đã gõ thành dòng đầu của bảng, kèm các dòng trống để gõ tiếp (đơn mở ra chưa có thửa
+        // nào nên bảng có sẵn 10 dòng).
         draft.record.form.template = .farmMulti
-        try #require(draft.rows.count == 2)
+        try #require(draft.rows.count == LandFormParcels.startingRows)
         #expect(draft.rows[0].number == "12")
         #expect(draft.rows[0].sheet == "3")
         #expect(draft.rows[1].isBlank)
