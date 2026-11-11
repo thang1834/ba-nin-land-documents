@@ -107,7 +107,6 @@ watch([tab, ky], () => { if (tab.value === 'thoi_gian') void napTheoThoiGian() }
 
 const docLai = useHanhDong(() => napLai(String(Date.now())))
 
-const tieuDe = computed(() => db.value?.ten || 'Tiến độ')
 const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
@@ -157,7 +156,7 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
 <template>
   <div class="flex flex-col gap-5">
     <div class="flex items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">{{ tieuDe }}</h1>
+      <span class="flex-1" />
       <UTooltip text="Đọc lại: tính lại từ file trên đĩa (bình thường trang tự tính lại khi file đổi)">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
                  :disabled="!!cong" @click="docLai.chay()" />
@@ -178,7 +177,7 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
       <template v-else>
         <!-- sáu ô số -->
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-          <div v-for="o in db.o_so" :key="o.nhan" class="flex flex-col gap-1">
+          <div v-for="o in db.o_so" :key="o.nhan" class="flex min-w-0 flex-col gap-1">
             <UTooltip :text="o.goi_y" :content="{ side: 'bottom' }">
               <span class="cursor-help text-sm text-[var(--gtdd-chu-phu)]">{{ o.nhan }}</span>
             </UTooltip>
@@ -204,17 +203,17 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
           <template #quy_chu>
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.phan_loai">
-                <h3 class="text-base font-semibold">Phân loại Bước 1</h3>
-                <div class="grid grid-cols-1 items-center gap-4 lg:grid-cols-5">
-                  <div class="lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="db.phan_loai.bang" ten-csv="phan_loai_buoc_1" /></div>
-                  <div class="lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" mo-ta="Phân loại Bước 1" /></div>
+                <h3 class="text-lg font-semibold">Phân loại Bước 1</h3>
+                <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+                  <div class="min-w-0 lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="db.phan_loai.bang" ten-csv="phan_loai_buoc_1" /></div>
+                  <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" mo-ta="Phân loại Bước 1" /></div>
                 </div>
                 <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ." /></p>
               </template>
               <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có kết quả Bước 1 — chạy Bước 1 ở trang Chạy bước Excel.</p>
 
               <template v-if="db.theo_to">
-                <h3 class="text-base font-semibold">Theo thôn và tờ bản đồ</h3>
+                <h3 class="text-lg font-semibold">Theo thôn và tờ bản đồ</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
                              cau="Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Danh sách cạnh ô Thôn / TDP của thanh bên, chọn tờ ở cột Tờ bản đồ của từng thôn để có thống kê theo thôn." />
                 <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
@@ -229,7 +228,7 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.thon">
                 <BangChiDoc :cot="COT_THON" :dong="db.thon.bang" ten-csv="ho_so_ocr_theo_thon" />
-                <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                   <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" mo-ta="Hồ sơ quét theo thôn" />
                   <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" mo-ta="Dòng rà soát theo thôn" />
                 </div>
@@ -271,9 +270,9 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
               <template v-if="tg">
                 <div v-for="s in tg.su_kien" :key="s.loai" class="flex flex-col gap-2">
                   <p><strong>{{ s.nhan }}</strong> — cộng dồn {{ s.cong_don_cuoi }} {{ s.don_vi }}</p>
-                  <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
-                    <div class="lg:col-span-3"><BieuDo kieu="cot-doc" :du-lieu="s.cot" :mo-ta="s.nhan" /></div>
-                    <div class="lg:col-span-2"><BieuDo kieu="duong" :du-lieu="congDon(s)" :mo-ta="s.cong_don.truc_so" /></div>
+                  <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+                    <div class="min-w-0 lg:col-span-3"><BieuDo kieu="cot-doc" :du-lieu="s.cot" :mo-ta="s.nhan" /></div>
+                    <div class="min-w-0 lg:col-span-2"><BieuDo kieu="duong" :du-lieu="congDon(s)" :mo-ta="s.cong_don.truc_so" /></div>
                   </div>
                 </div>
                 <HopThongBao v-if="!tg.su_kien.length" muc="info" cau="Chưa có lần chạy Bước 4 hay báo cáo Bước 5 nào có mốc giờ để vẽ." />

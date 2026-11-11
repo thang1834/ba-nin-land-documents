@@ -493,10 +493,11 @@ _DONG_TOI_THIEU = 1.2
 # kéo ngang > 60 px lật trang như vuốt; trong trang không chọn chữ của tờ (user-select none). In / PDF / khung tự in (không frameElement hoặc tu_in):
 # đủ mọi tờ, không có thanh (CSS @media print).
 # Phóng to / thu nhỏ (người dùng 10/11/2026: "cho phép zoom in out cái preview đơn"): mức z nhân với mức vừa khung, 0,5–3, nhớ
-# localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); Ctrl/⌘ + lăn chuột (chụm hai ngón trên bàn di chuột) trong khung —
+# localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); lăn chuột trong khung, có hay không Ctrl/⌘ (chụm hai ngón trên bàn
+# di chuột; người dùng 11/11/2026: lăn thường cũng phóng, như khung ảnh Rà soát OCR — tờ di bằng kéo chuột, không cần lăn để cuộn) —
 # mức đổi theo deltaY (× e^(−0,003·deltaY), kẹp ±50: bàn di chuột gửi nhiều sự kiện deltaY nhỏ, nấc chuột ~100; bản đầu nhân 1,1 mỗi
 # sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame,
-# hoặc nút − / % / + của trang (nhap_don/bo-cuc.ts — gọi window.ndZoom; Ctrl + lăn chuột báo lại trang qua parent.__ndZoomNhan).
+# hoặc nút − / % / + của trang (nhap_don/bo-cuc.ts — gọi window.ndZoom; lăn chuột báo lại trang qua parent.__ndZoomNhan).
 # Tờ rộng / cao hơn khung: #khung rộng / cao theo tờ, khung cuộn bên trong (kéo chuột để di).
 _JS = """(function () {
   var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
@@ -573,7 +574,6 @@ _JS = """(function () {
   window.addEventListener('blur', function () { tha(null); });
   var hen = 0;
   document.addEventListener('wheel', function (e) {
-    if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     z = Math.min(3, Math.max(0.5, z * Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.003)));
@@ -791,3 +791,22 @@ def luu_ho_so(don_pdf, gt_pdf, ma, thon, dd):
         shutil.rmtree(tam, ignore_errors=True)
     goc = dd.get('DIA_BAN_DIR')
     return str(dich.relative_to(goc)).replace('\\', '/') if goc else str(dich)
+
+
+def luu_gt(gt_pdf, ma, thon, dd):
+    """Bổ sung "<Mã> - GT.pdf" (CCCD) vào hồ sơ đã lưu thiếu GT trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (11/11/2026: lưu không có thẻ
+    rồi bổ sung sau). Ghi tạm rồi os.replace; thư mục chưa có / đã có GT → FileExistsError / FileNotFoundError. → đường dẫn tương đối."""
+    import os
+    from ocr import ingest
+    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    dich = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ten
+    if not dich.is_dir():
+        raise FileNotFoundError(f'Chưa có thư mục hồ sơ {ten} trong thôn {thon}')
+    f = dich / f'{ten} - GT.pdf'
+    if f.exists():
+        raise FileExistsError(f'Hồ sơ {ten} đã có file CCCD')
+    tam = dich / f'.{f.name}.part'
+    tam.write_bytes(gt_pdf)
+    os.replace(tam, f)
+    goc = dd.get('DIA_BAN_DIR')
+    return str(f.relative_to(goc)).replace('\\', '/') if goc else str(f)

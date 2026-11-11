@@ -27,7 +27,7 @@ import { CAU_CHUA_DOC, CHI_NAM, dongTrong, KHAC, type MaMau, NGAY_THANG_NAM, tao
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
 const NUT_XUAT = 'Xuất file — Word hoặc PDF'
-const NUT_LUU = 'Lưu vào hồ sơ — đơn đã ký + CCCD thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/, cho Bước 4 chế độ OCR đơn ĐKĐĐ'
+const NUT_LUU = 'Lưu vào hồ sơ — đơn (+ CCCD nếu có) thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/ và dòng báo cáo Đã kiểm trong phiên ddk_<thôn>'
 const NUT_MOI = 'Đơn mới — xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
 const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
 const MUC_WORD = 'Word (.docx)'
@@ -72,7 +72,7 @@ const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, la
 const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} — ${t}`).join(', '))
 const MAU_CHON = computed(() => (md.value?.mau ?? []).map(m => ({ label: m.nhan, value: m.ma })))
 
-// ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; Ctrl + lăn chuột trong khung báo lại qua __ndZoomNhan
+// ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; lăn chuột trong khung báo lại qua __ndZoomNhan
 const chia = ref<InstanceType<typeof SplitPane> | null>(null)
 const khung = ref<InstanceType<typeof PrintFrame> | null>(null)
 const zoom = ref(docZoom())
@@ -159,30 +159,76 @@ async function chepLienKet() {
   try { await navigator.clipboard.writeText(ketNoi.value?.url ?? ''); thongBao('Đã chép', 'success', 2) } catch { /* trình duyệt chặn */ }
 }
 
-// ---- Lưu vào hồ sơ: hộp thoại kiểm trên đúng thân lúc mở (mã / thôn khớp với điều đang hiện), Lưu gửi lại thân đó + thôn
-interface KiemLuu { ma: string; thon: string[]; thon_mac_dinh: string; thieu: string[] }
+// ---- Lưu vào hồ sơ: hộp thoại kiểm trên đúng thân lúc mở (mã / thôn khớp với điều đang hiện), Lưu gửi lại thân đó + thôn.
+// 11/11/2026 (người dùng): thiếu chữ ký / thẻ không chặn — chỉ cảnh báo; thẻ chọn được từ file máy (ảnh / PDF, nạp vào phiên đơn như
+// điện thoại gửi); hồ sơ đã lưu thiếu CCCD → nút Bổ sung CCCD; ô tích tải luôn bản in gộp đơn + CCCD (PDF) sau khi lưu.
+interface KiemLuu {
+  ma: string; thon: string[]; thon_mac_dinh: string; thieu: string[]
+  anh: { chu_ky: boolean; truoc: boolean; sau: boolean }; canh_bao: string[]; da_co: { thon: string; co_gt: boolean } | null
+}
 const moLuu = ref(false)
 const kiem = ref<KiemLuu | null>(null)
 const thonLuu = ref('')
+const taiGop = ref(false)
 let thanLuu: typeof duLieu.value | null = null
+async function kiemLai() {
+  const k = await api.post<KiemLuu>('/api/nhap-don/luu-ho-so/kiem', thanLuu)
+  kiem.value = k
+  return k
+}
 const moHopLuu = useHanhDong(async () => {
   thanLuu = duLieu.value
   kiem.value = null
-  const k = await api.post<KiemLuu>('/api/nhap-don/luu-ho-so/kiem', thanLuu)
-  kiem.value = k
-  thonLuu.value = k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
+  const k = await kiemLai()
+  thonLuu.value = k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon
+    : k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
   moLuu.value = true
 })
+// Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
+const boSung = computed(() => !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau))
+const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
+// nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
+const NUT_BO_SUNG = 'Bổ sung CCCD'
+const NUT_LUU_HOP = 'Lưu'
+const NUT_CHON_TEP = 'Chọn file…'
+const NUT_THAY_TEP = 'Thay bằng file…'
+// Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp
+const dangNap = ref('')
+const napTep = useHanhDong(async (loai: 'truoc' | 'sau', e: Event) => {
+  const o = e.target as HTMLInputElement
+  const f = o.files?.[0]
+  o.value = ''
+  if (!f || !don.id) return
+  const form = new FormData()
+  form.append('don_id', don.id)
+  form.append('loai', loai)
+  form.append('tep', f, f.name)
+  dangNap.value = loai
+  try {
+    await api.taiLen('/api/nhap-don/dien-thoai/anh', form)
+    await hoiPhien()
+    await kiemLai()
+    thongBao(`Đã nạp ${NHAN_ANH[loai].toLowerCase()} từ file ${f.name}`, 'success', 3)
+  } finally { dangNap.value = '' }
+})
+// Lưu xong máy chủ còn ghi thẳng kết quả vào phiên ddk_<thôn> (dòng Biểu 01 Đã kiểm, không OCR / rà soát — 11/11/2026); không ghi
+// được thì câu loi_phien (PDF vẫn đã lưu, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR)
+interface KetQuaLuu { duong_dan: string; phien: { phien: string; so_dong: number } | null; loi_phien: string; bo_sung: boolean; canh_bao: string[] }
 const luu = useHanhDong(async () => {
-  const r = await api.post<{ duong_dan: string }>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value })
+  const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
   moLuu.value = false
-  thongBao(`Đã lưu vào hồ sơ quét: ${r.duong_dan}`, 'success')
+  const viec = r.bo_sung ? `Đã bổ sung CCCD vào hồ sơ ${r.duong_dan}` : `Đã lưu hồ sơ ${r.duong_dan}`
+  if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).`, 'success')
+  else thongBao(`${viec}. ${r.loi_phien}`, 'warning')
+  if (taiGop.value && thanLuu) {
+    await api.taiFilePost('/api/nhap-don/pdf', thanLuu, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+  }
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <h1 class="text-2xl font-semibold">Nhập đơn đăng ký</h1>
+    <!-- không có tiêu đề h1 (11/11/2026, người dùng: bỏ để form lên sát mép trên) -->
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
     <template v-else-if="md">
@@ -202,14 +248,14 @@ const luu = useHanhDong(async () => {
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="grid grid-cols-5 gap-3">
-            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" /></label>
-            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" /></label>
+            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" class="w-full" /></label>
+            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" /></label>
           </div>
           <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ" /></label>
-          <label v-if="f.dia_chi === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ (gõ tay)<UInput v-model="f.dia_chi_go" /></label>
+          <label v-if="f.dia_chi === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ (gõ tay)<UInput v-model="f.dia_chi_go" class="w-full" /></label>
           <div class="grid grid-cols-2 gap-3">
-            <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" /></label>
-            <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" /></label>
+            <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
+            <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
           </div>
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>
@@ -218,7 +264,7 @@ const luu = useHanhDong(async () => {
               <thead>
                 <tr>
                   <th title="Thửa đất số">Thửa</th>
-                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 align-middle text-[var(--gtdd-chu-phu)]" /></th>
+                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`"><span class="inline-flex items-center gap-1">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 text-[var(--gtdd-chu-phu)]" /></span></th>
                   <th :title="CAU_PHAN_LOAI" class="nd-cot-pl">PL</th>
                   <th title="Địa chỉ thửa đất (chọn thôn)">Địa chỉ</th>
                   <th title="Diện tích (m²)">DT (m²)</th><th :title="goiYLoai">Mục đích</th>
@@ -227,23 +273,23 @@ const luu = useHanhDong(async () => {
               </thead>
               <tbody>
                 <tr v-for="(r, i) in f.bang" :key="i">
-                  <td class="w-16"><UInput v-model="r.thua" size="sm" aria-label="Thửa đất số" /></td>
-                  <td class="w-14"><UInput v-model="r.to" size="sm" aria-label="Tờ bản đồ số" /></td>
+                  <td class="w-16"><UInput v-model="r.thua" size="sm" class="w-full" aria-label="Thửa đất số" /></td>
+                  <td class="w-14"><UInput v-model="r.to" size="sm" class="w-full" aria-label="Tờ bản đồ số" /></td>
                   <td class="nd-cot-pl"><DauPhanLoai :kq="dauThua(r.to, r.thua)" /></td>
                   <td class="w-36">
                     <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
-                    <UInput v-else v-model="r.dia_chi" size="sm" aria-label="Địa chỉ thửa đất" />
+                    <UInput v-else v-model="r.dia_chi" size="sm" class="w-full" aria-label="Địa chỉ thửa đất" />
                   </td>
-                  <td class="w-20"><UInput v-model="r.dien_tich" size="sm" aria-label="Diện tích (m²)" /></td>
+                  <td class="w-20"><UInput v-model="r.dien_tich" size="sm" class="w-full" aria-label="Diện tích (m²)" /></td>
                   <td class="w-28"><OChon v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" /></td>
                   <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026) -->
                   <td class="w-28">
                     <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
-                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1" aria-label="Thời hạn đề nghị (gõ tay)" />
+                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1 w-full" aria-label="Thời hạn đề nghị (gõ tay)" />
                   </td>
                   <td>
                     <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
-                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1" aria-label="Nguồn gốc sử dụng (gõ tay)" />
+                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1 w-full" aria-label="Nguồn gốc sử dụng (gõ tay)" />
                   </td>
                   <td class="w-8"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
                                            aria-label="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
@@ -257,7 +303,7 @@ const luu = useHanhDong(async () => {
             <div class="grid grid-cols-3 gap-3">
               <label class="flex flex-col gap-1 text-sm">
                 <span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span>
-                <UInput v-model="f.thua" />
+                <UInput v-model="f.thua" class="w-full" />
               </label>
               <label class="flex flex-col gap-1 text-sm">
                 <!-- dấu ? (11/11/2026): ô ghi tờ cấp 2 — rê chuột xem cách quy đổi số tờ của địa bàn (md.goi_y_to, nhiều dòng) -->
@@ -268,12 +314,12 @@ const luu = useHanhDong(async () => {
                     <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
                   </UTooltip>
                 </span>
-                <UInput v-model="f.to" />
+                <UInput v-model="f.to" class="w-full" />
               </label>
-              <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" /></label>
+              <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" class="w-full" /></label>
             </div>
             <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ thửa đất" /></label>
-            <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" /></label>
+            <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" class="w-full" /></label>
             <div class="grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1 text-sm">
                 <label class="flex flex-col gap-1">Mục đích sử dụng (loại đất)
@@ -284,22 +330,22 @@ const luu = useHanhDong(async () => {
                     <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click="boLoai(m)">×</button></span>
                 </div>
                 <label v-if="f.loai[f.mau].includes(KHAC)" class="flex flex-col gap-1">Mã loại đất khác (gõ tay)
-                  <UInput v-model="f.loaiGo[f.mau]" /></label>
+                  <UInput v-model="f.loaiGo[f.mau]" class="w-full" /></label>
               </div>
               <div class="flex flex-col gap-1 text-sm">
-                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" /></label>
-                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" /></label>
+                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" class="w-full" /></label>
+                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" /></label>
                 <URadioGroup v-model="f.thoi_diem_kieu" :items="[CHI_NAM, NGAY_THANG_NAM]" orientation="horizontal" size="sm" aria-label="Kiểu thời điểm" />
               </div>
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
                 <label class="flex flex-col gap-1 text-sm">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" /></label>
-                <label v-if="f.thoi_han === KHAC" class="flex flex-col gap-1 text-sm">Thời hạn đề nghị (gõ tay)<UInput v-model="f.thoi_han_go" /></label>
+                <label v-if="f.thoi_han === KHAC" class="flex flex-col gap-1 text-sm">Thời hạn đề nghị (gõ tay)<UInput v-model="f.thoi_han_go" class="w-full" /></label>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
                 <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" /></label>
-                <label v-if="f.nguon_goc === KHAC" class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng (gõ tay)<UInput v-model="f.nguon_goc_go" /></label>
+                <label v-if="f.nguon_goc === KHAC" class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng (gõ tay)<UInput v-model="f.nguon_goc_go" class="w-full" /></label>
               </div>
             </div>
           </template>
@@ -386,7 +432,7 @@ const luu = useHanhDong(async () => {
                   </div>
                 </template>
               </UPopover>
-              <UTooltip v-if="md.dien_thoai && don.tt?.du" :text="NUT_LUU">
+              <UTooltip v-if="md.dien_thoai" :text="NUT_LUU">
                 <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
@@ -411,15 +457,32 @@ const luu = useHanhDong(async () => {
             </template>
             <template v-else>
               <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
-              <label class="flex flex-col gap-1">Thôn<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" aria-label="Thôn" /></label>
-              <p class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn đã ký) và «{{ kiem.ma }} - GT.pdf» (CCCD) vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ — Bước 4 chế độ OCR đơn ĐKĐĐ (phiên ddk_&lt;thôn&gt;) đọc từ đây.</p>
+              <label class="flex flex-col gap-1">Thôn<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" aria-label="Thôn" :disabled="boSung" /></label>
+              <!-- ảnh của phiên đơn: từ điện thoại hoặc chọn file máy (mặt thẻ); chữ ký chỉ từ điện thoại -->
+              <ul class="nd-anh">
+                <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
+                  <UIcon :name="kiem.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
+                  <span class="flex-1">{{ NHAN_ANH[l] }}{{ kiem.anh[l] ? '' : ' — chưa có' }}</span>
+                  <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
+                    <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
+                    <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
+                  </label>
+                </li>
+              </ul>
+              <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
+              <p v-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
+                Hồ sơ {{ kiem.ma }} đã lưu ở thôn {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
+              </p>
+              <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
+              <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
             </template>
           </div>
         </template>
         <template v-if="kiem && !kiem.thieu.length" #footer>
           <div class="flex w-full gap-2">
             <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
-            <UButton label="Lưu" color="primary" class="flex-1 justify-center" :loading="luu.dang.value" :disabled="!thonLuu" @click="luu.chay()" />
+            <UButton :label="boSung ? NUT_BO_SUNG : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
+                     :disabled="!thonLuu || (!!kiem.da_co && !boSung)" @click="luu.chay()" />
           </div>
         </template>
       </UModal>
@@ -435,6 +498,10 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua td { padding: 2px; vertical-align: top; }
 .gtdd-bang-thua .nd-cot-pl { width: 28px; text-align: center; padding-top: 7px; }
 .nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
+.nd-anh { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.nd-anh li { display: flex; align-items: center; gap: 8px; }
+.nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
+.nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .nd-nhan { font-size: 14px; font-weight: 500; }
 .nd-form { container: nd-form / inline-size; }
 /* Đệm 4 px cho viền tiêu điểm của ô không bị overflow cắt, bù lề âm để ô thẳng hàng với tiêu đề trang và mép trên khung xem trước;
