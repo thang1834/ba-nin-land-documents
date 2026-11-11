@@ -1,5 +1,5 @@
 """
-Trang Nhập đơn đăng ký, phần thuần (không streamlit) — 10/11/2026, người dùng yêu cầu: nhập nhanh thông tin và in đơn luôn cho người
+Trang Nhập đơn đăng ký, phần thuần (máy chủ giao diện: ui/api/routers/nhap_don.py) — 10/11/2026, người dùng yêu cầu: nhập nhanh thông tin và in đơn luôn cho người
 dân khỏi viết tay. Người vận hành gõ thông tin người kê khai và thửa đất; tao_don điền vào một trong ba mẫu Word có sẵn
 (data/templates/word/ — cùng mẫu Bước 3; ô {{…}} thay bằng hàm của scripts/3_generate_forms.py), html_don dựng HTML từ chính file Word
 đã điền để xem trước và in từ trình duyệt (khổ A4, lề theo mẫu; @page lề 0 nên trình duyệt không in đầu / chân trang, lề là padding
@@ -16,7 +16,6 @@ from datetime import date
 from pathlib import Path
 
 from docx import Document
-from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
@@ -33,7 +32,6 @@ DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — 
 THOI_HAN = ('Lâu dài', '50 năm')  # gợi ý ô Thời hạn đề nghị: đất ở lâu dài, đất nông nghiệp của cá nhân 50 năm (gõ được chữ khác)
 NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác)
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-LOI_MAU = (ValueError, OSError, KeyError, PackageNotFoundError)    # tao_don: thiếu mẫu / mẫu hỏng (không phải .docx) / còn ô {{…}}
 
 
 def _b3():

@@ -127,31 +127,6 @@ def diff(original, edited):
     return changes
 
 
-def gop_sua(sua, rows, hien, edited):
-    """Đệm ô vàng đã sửa chưa lưu của trang Sổ theo dõi: sua = {Mã tờ-thửa: {cột: (giá trị lúc bắt đầu sửa, giá trị mới)}} (sửa tại
-    chỗ). Gộp ô vừa sửa trên bảng (diff(hien, edited) — hien là các dòng đang hiện, đã phủ đệm) vào đệm; giá trị lúc bắt đầu sửa lấy
-    từ sổ vừa nạp (rows) lần đầu ô được sửa — để lưu kèm, ô người khác sửa sau đó không bị đè. Ô mang đúng giá trị đang có trong sổ
-    thì bỏ khỏi đệm. → sua."""
-    theo_khoa = {r[KEY]: r for r in rows}
-    for k, d in diff(hien, edited).items():
-        o = sua.setdefault(k, {})
-        for c, v in d.items():
-            o[c] = (o[c][0] if c in o else _s(theo_khoa.get(k, {}).get(c)), v)
-    for k in list(sua):
-        if k in theo_khoa:
-            sua[k] = {c: gm for c, gm in sua[k].items() if gm[1] != _s(theo_khoa[k].get(c))}
-        if not sua[k]:
-            del sua[k]
-    return sua
-
-
-def doi_ngoai(sua, rows):
-    """Ô trong đệm sửa (gop_sua) mà sổ vừa nạp (rows) không còn giữ giá trị lúc bắt đầu sửa — đã bị ghi ngoài (Excel, máy khác) sau
-    đó. → [(Mã tờ-thửa, cột)]."""
-    theo_khoa = {r[KEY]: r for r in rows}
-    return [(k, c) for k, o in sua.items() if k in theo_khoa for c, (g, _) in o.items() if _s(theo_khoa[k].get(c)) != g]
-
-
 def validate(changes):
     """Từ chối cột không phải cột vàng và giá trị ngoài dropdown. → danh sách lỗi (rỗng = hợp lệ)."""
     errors = []
@@ -164,7 +139,7 @@ def validate(changes):
     return errors
 
 
-_KHOA_GHI = threading.Lock()       # hai tab (hai phiên Streamlit cùng tiến trình) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
+_KHOA_GHI = threading.Lock()       # hai tab (hai yêu cầu cùng tiến trình máy chủ) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
 
 
 SoDaDoi = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
@@ -215,10 +190,6 @@ def _ghi_so(path, changes, backup_dir, sheet=None, goc=None):
 
 
 # ---------- chế độ kho Drive: Google Sheet ----------
-
-def tren_kho():
-    import kho
-    return kho.che_do() == 'drive'
 
 
 def ket_noi_kho():

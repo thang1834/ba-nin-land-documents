@@ -2,7 +2,7 @@
 Dựng tham số dòng lệnh cho từng bước từ lựa chọn trên giao diện — đúng tham số của script (docs/cac-buoc.md).
 
 build_argv(stage, params) -> (script, args, warnings). Không chạy gì; không chứa khóa API.
-Địa bàn không đi qua tham số: runner truyền biến môi trường GTDD_DIA_BAN (xem runner.start / ui/trang/chay_buoc.py).
+Địa bàn không đi qua tham số: runner truyền biến môi trường GTDD_DIA_BAN (xem runner.start / JobService của ui/api).
 Hai luồng (LUONG): 'excel' = Bước 0 → 1 → 2 → 3 (trang Chạy bước Excel), 'ocr' = Bước 4 → 5 (trang Chạy bước OCR — từ 02/11/2026
 không còn Bước 0: Bước 4 tự kiểm hồ sơ, model OCR; dòng lệnh 0_kiem_tra.py --luong ocr vẫn dùng tay được).
 Số bước giữ theo tên script; Bước 0 tách theo p['luong'] → tham số --luong của 0_kiem_tra.py.
@@ -313,11 +313,6 @@ def _build_argv(stage, p):
     else:
         raise ValueError(f'Bước không hợp lệ: {stage}')
     return script, args, warn
-
-
-def moi_truong_chay():
-    """Biến môi trường thêm cho tiến trình con: địa bàn đang chọn (script đọc qua config.chon_dia_ban)."""
-    return {'GTDD_DIA_BAN': paths.config.DIA_BAN} if paths.config.DIA_BAN else {}
 
 
 def ket_qua_duong_dan(stage, p):

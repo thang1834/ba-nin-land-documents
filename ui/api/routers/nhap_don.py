@@ -114,7 +114,7 @@ def chuan_bi(than: Don):
 
 
 def dien(mau, d):
-    """tao_don → Document; mọi lỗi của mẫu (LOI_MAU, BadZipFile — A8, lỗi python-docx khác) → 422 mau_loi đúng câu của trang."""
+    """tao_don → Document; mọi lỗi của mẫu (thiếu mẫu, không phải .docx, còn ô {{…}}, BadZipFile — A8, lỗi python-docx khác) → 422 mau_loi đúng câu của trang."""
     try:
         return DD.tao_don(mau, d)
     except Exception as e:  # noqa: BLE001 — mẫu do người dùng thay: mọi lỗi đọc / điền là "mẫu hỏng", không phải lỗi chương trình

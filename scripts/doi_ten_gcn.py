@@ -1,4 +1,4 @@
-"""Đổi tên PDF hồ sơ quét theo mã GCN — THÍ ĐIỂM (10/11/2026; trang ui/views/11_doi_ten_gcn.py, chưa nối vào Bước 0 / Bước 4).
+"""Đổi tên PDF hồ sơ quét theo mã GCN — THÍ ĐIỂM (10/11/2026; trang Đổi tên theo mã GCN — ui/api/routers/doi_ten_gcn.py, chưa nối vào Bước 0 / Bước 4).
 
 Người dùng: hồ sơ quét về mang tên số thứ tự / tên sai ("061.pdf") → đặt lại theo số phát hành GCN ("CI116241.pdf"), có nhật ký.
 Mỗi PDF nằm NGAY trong thư mục là một hồ sơ quét gộp (GCN + đơn + giấy tờ khác): không tách file, không vào thư mục con, không sửa nội
@@ -328,8 +328,9 @@ _LUONG_TIEN_TRINH = None            # số luồng onnxruntime của tiến trì
 
 @contextlib.contextmanager
 def _khong_nap_lai_module_chinh():
-    """Tiến trình con kiểu spawn (Windows) nạp lại module __main__ của tiến trình cha theo __file__ / __spec__ — dưới Streamlit __main__
-    là ui/app.py, tức MỖI tiến trình con chạy lại cả ứng dụng (thấy ở log 10/11/2026: hàng trăm dòng "missing ScriptRunContext"). Hàm
+    """Tiến trình con kiểu spawn (Windows) nạp lại module __main__ của tiến trình cha theo __file__ / __spec__ — dưới máy chủ giao diện
+    __main__ là cả ứng dụng, tức MỖI tiến trình con chạy lại nó (giao diện Streamlit cũ, log 10/11/2026: hàng trăm dòng "missing
+    ScriptRunContext"). Hàm
     đọc mã nằm trong module này nên tiến trình con không cần __main__ của cha: giấu __file__ / __spec__ trong lúc tạo tiến trình con."""
     chinh = sys.modules.get('__main__')
     if chinh is None:

@@ -1,12 +1,11 @@
 """
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
 nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
-Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (app.py chặn trước khi vào trang).
+Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (máy chủ giao diện chặn trước khi vào trang).
 Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, hồ sơ của đơn vị OCR, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn
 "ảo" trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
-import glob
 import importlib
 import json
 import os
@@ -32,13 +31,6 @@ def load_script(name):
 
 def co_dia_ban():
     return bool(config.DIA_BAN)
-
-
-def ten_hien_dia_ban():
-    """Tên hiện của địa bàn đang làm: 'Tỉnh › Phường' có dấu như ô Địa bàn ở thanh bên (config.ten_co_dau: tên đã nhớ, không có thì
-    bảng tên chuẩn); cả tỉnh lẫn phường đều không biết tên có dấu thì mã thư mục."""
-    ten = config.ten_co_dau(config.DIA_BAN, root=config.DATA_ROOT)
-    return config.DIA_BAN if '/'.join(ten) == config.DIA_BAN else ' › '.join(ten)
 
 
 def tren_kho():
@@ -258,20 +250,6 @@ def list_to_dia_ban():
     """Mọi số tờ đã đọc của địa bàn, gộp các bộ bản đồ (list_ban_do từng bộ), tăng dần theo số — danh sách chọn của cột Tờ bản đồ
     trong hộp sửa danh sách thôn (09/11/2026); chưa đọc bộ nào → []."""
     return sap_xep_to({t for m in bo_ban_do()['bo'] for t in list_ban_do(m)})
-
-
-def thu_muc_ho_so(ma, phien=''):
-    """Thư mục hồ sơ dot/<phiên>/ho_so/<Mã>/ trên máy (PDF + JSON — cột Mở hồ sơ trang Sổ theo dõi, 09/11/2026): phiên = cột Phiên của sổ;
-    không có / không đúng (mã gõ tay) thì tìm trong mọi phiên của địa bàn. → Path hoặc None."""
-    from ocr import ingest
-    ten = ingest.ten_thu_muc_ho_so(' '.join(str(ma or '').split()))
-    if not ten or not config.DOT_DIR:
-        return None
-    cac = []
-    if phien and not config.loi_ma_phien(phien):
-        cac.append(config.thu_muc_dot(phien)['HO_SO'] / ten)
-    cac += sorted(Path(config.DOT_DIR).glob(f'*/ho_so/{glob.escape(ten)}')) if Path(config.DOT_DIR).is_dir() else []
-    return next((p for p in cac if p.is_dir()), None)
 
 
 def mo_thu_muc(p):

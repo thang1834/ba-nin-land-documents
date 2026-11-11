@@ -14,7 +14,7 @@ import pytest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'ui'), str(Path(__file__).resolve().parents[1] / 'scripts')]
 from conftest import load_script, pdf_gia  # noqa: E402
-from core import image_viewer, images, ra_soat  # noqa: E402
+from core import images, ra_soat  # noqa: E402
 from ocr import ingest, toa_do  # noqa: E402
 
 # Dòng chữ như RapidOCR đọc trang GCN mới (mất dấu, vài chữ sai) — (text, x0, y0, x1, y1, điểm) đã chuẩn hóa 0–1
@@ -203,7 +203,7 @@ def test_images_doc_khung_va_tinh_nen(rapid_gia, tmp_path, monkeypatch):
 
 def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
     """ra_soat.vi_tri_o(…, khung=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
-    trang không có trong khung ảnh bỏ; ô trống bỏ); image_viewer vẽ khung đỏ #o, phóng vào hộp; không hộp → dải vàng như cũ."""
+    trang không có trong khung ảnh bỏ; ô trống bỏ); khung ảnh (thành phần Vue) vẽ khung đỏ, phóng vào hộp; không hộp → dải vàng."""
     trang = [('g.pdf#1', 'gcn', 'Ông Trần Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'AA 000001'), ('t.pdf#1', 'gt', 'Số / No.: 012345678901')]
     row = {'C': 'AA 000001', 'H': 'Trần Văn Giả', 'I': '012345678901', 'O': 'x', 'E': ''}
     khung = {'H': {'k': 'g.pdf#1', 'bbox': [0.1, 0.26, 0.3, 0.28]}, 'I': {'k': 't.pdf#1', 'bbox': [0.4, 0.37, 0.7, 0.44]},
@@ -212,10 +212,6 @@ def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
     assert vt['H'] == {'k': 'g.pdf#1', 'y': 0.27, 'dong': 'Ông Trần Văn Giả, CCCD: 0123 4567 8901', 'bbox': [0.1, 0.26, 0.3, 0.28]}
     assert vt['I'] == {'k': 't.pdf#1', 'y': 0.405, 'bbox': [0.4, 0.37, 0.7, 0.44]}        # văn bản tìm thấy ở GCN → hộp ở thẻ: bỏ dòng
     assert vt['O'] == {'k': 'g.pdf#1'} and 'E' not in vt and vt['C'] == ra_soat.vi_tri_o(row, trang)['C']
-    jpeg = images.thumb_bytes(_png(tmp_path / 'a.png'), max_side=30)
-    co = image_viewer.render([{'label': 'GCN 1/1', 'kind': 'gcn', 'k': 'g.pdf#1', 'jpeg': jpeg, 'text': ''}], 'd/b', 'A#1', vi_tri=vt)
-    assert '"bbox": [0.1, 0.26, 0.3, 0.28]' in co and '<div id="o"></div>' in co and '#o{' in co and 'b:v.bbox' in co
-    assert 'Array.isArray(v.bbox)' in co and 'Math.max(b[2]-b[0]+.1,.35)' in co and 'khung đỏ; dải vàng = ước lượng' in co
 
 
 def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):

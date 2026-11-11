@@ -20,13 +20,9 @@ test, docstring và mốc ngày của file đó (docstring của lớp = docstri
 - test_rs_c5b_tai_len.py"""
 
 import functools
-import gc
-import glob
-import inspect
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
@@ -53,7 +49,6 @@ from ocr import ingest, review
 
 from conftest import load_script, ROOT, SCRIPTS
 from test_dieu_phoi import _im, _tiep_nhan, NGUOI, ocr_gia, P, PH
-from test_giao_dien_kho import _RunnerGia, BO_FILE
 from test_so_theo_doi_kho import nguon, SO
 import test_dieu_phoi
 import test_giao_dien_kho
@@ -61,12 +56,6 @@ import test_giao_dien_kho
 sys.path.insert(0, str(ROOT / 'ui'))
 
 from core import commands, kho_ui, ra_soat  # noqa: E402
-
-try:
-    from streamlit.testing.v1 import AppTest  # noqa: E402
-except ImportError:      # thiếu streamlit.testing: chỉ bỏ qua các lớp cần AppTest (trước 02/11/2026 là importorskip cả file)
-    AppTest = None
-CAN_APPTEST = pytest.mark.skipif(AppTest is None, reason='cần streamlit.testing.v1')
 
 
 # ======================================================================== từ test_rs_c5a_khoa.py
@@ -287,32 +276,27 @@ class TestC5aVungTam:
         assert kho_cua(mc, KHO).thong_tin(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx') is not None
 
     # ---------------------------------------------------------------- T4-210: con_sot() trả cả job đang sống
-    def test_t4_210_con_sot_tra_ca_job_dang_song(self, kg, tien_trinh_song):
+    def test_t4_210_con_sot_tra_ca_job_dang_song(self, kg, may, tien_trinh_song):
         """T4-210 (bản hunter T4b, sửa tiền đề). Vùng tạm pha 'chay' với pid_script ĐANG SỐNG (Bước 4 --tham-gia ở terminal) không phải
-        'dở dang': thanh bên (kho_ui.tom_tat → 'N lần chạy trên máy này chưa đẩy xong' + nút ⬆ Đẩy tiếp) phải bỏ qua job sống. Bản hunter
-        đòi chính con_sot() bỏ job sống — sai tiền đề: nút Hủy đọc bản đồ (5_ban_do._huy_doc_kho) và giai_phong_cua_may cần con_sot() thấy
-        job sống, nên con_sot() giữ nguyên, lọc ở thanh bên (VungTam.dang_song)."""
-        from test_giao_dien_kho import THANH_BEN, AppTest
-        from core import kho_ui
+        'dở dang': khối kho của thanh bên (kho_ui.tom_tat → GET /api/kho/tom-tat: 'N lần chạy trên máy này chưa đẩy xong' + nút ⬆ Đẩy
+        tiếp) phải bỏ qua job sống. Bản hunter đòi chính con_sot() bỏ job sống — sai tiền đề: ⏹ Dừng việc đọc bản đồ trên kho
+        (api/routers/ban_do_quan_ly._dung_doc_kho) và giai_phong_cua_may cần con_sot() thấy job sống, nên con_sot() giữ nguyên, lọc ở
+        thanh bên (VungTam.dang_song)."""
         song = _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
         do_dang = vung_tam.tao(1, 'p2', han_che_quyen=False)
         do_dang.ghi_trang_thai(pha='loi', dia_ban=DB, vai='nguoi', pid_script=_pid_chet())
         assert song.dang_song() and not do_dang.dang_song()
         assert sorted(v.job for v in vung_tam.con_sot()) == sorted([song.job, do_dang.job])     # Hủy / giải phóng khóa vẫn thấy job sống
         assert [v.job for v in kho_ui.tom_tat()['vung_tam']] == [do_dang.job], 'thanh bên đếm cả vùng tạm của job đang chạy'
-        at = AppTest.from_string(THANH_BEN, default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        assert any('1 lần chạy trên máy này chưa đẩy xong' in w.value for w in at.warning), [w.value for w in at.warning]
+        d = may.get('/api/kho/tom-tat').json()
+        assert d['chay_do'] == 1 and d['cau_chay_do'] == '1 lần chạy trên máy này chưa đẩy xong kết quả lên kho.', d
 
-    def test_t4_210_chi_job_song_thi_thanh_ben_khong_bao(self, kg, tien_trinh_song):
-        """T4-210: chỉ có job đang sống (Bước 4 --tham-gia ở terminal) → thanh bên không báo 'chưa đẩy xong', không có nút ⬆ Đẩy tiếp."""
-        from test_giao_dien_kho import THANH_BEN, AppTest
+    def test_t4_210_chi_job_song_thi_thanh_ben_khong_bao(self, kg, may, tien_trinh_song):
+        """T4-210: chỉ có job đang sống (Bước 4 --tham-gia ở terminal) → thanh bên không báo 'chưa đẩy xong' (không có nút ⬆ Đẩy tiếp)."""
         _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
-        at = AppTest.from_string(THANH_BEN, default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        assert not [w.value for w in at.warning if 'chưa đẩy xong' in w.value] and not [b for b in at.button if b.key == 'kho_tiep_tuc']
+        assert kho_ui.tom_tat()['vung_tam'] == []
+        d = may.get('/api/kho/tom-tat').json()
+        assert d['chay_do'] == 0 and 'cau_chay_do' not in d, d
 
     def test_t4_210_vung_tam_biet_job_dang_song(self, tmp_path, monkeypatch):
         """T4-210 / T3-101: VungTam.dang_song() — PID bộ chạy (pid_bo_chay, ghi lúc tạo) hoặc PID script (pid_script) còn là tiến trình
@@ -530,11 +514,10 @@ def _ban_ghi_c5f_kho_day_tai_len(kg, da_dung, gioi_han=100):
     kho_ui.lam_moi()
 
 
-@CAN_APPTEST
 class TestC5fKhoDayTaiLen:
     """Rà soát C5f (T3-106b — người dùng chốt 29/10/2026 "chặn ≥ 95 % cả nút tải lên giao diện và Bước 4 --tham-gia"): kho đã dùng ≥ 95 %
     (bản ghi _he_thong/dung_luong.json của máy quản trị còn mới) thì các nút tải file lên kho báo đỏ, không tải file nào — cùng câu với bộ
-    chạy ('… KHÔNG đẩy (kho từ 95%) …'). Drive + Sheets giả (fixture kg của test_giao_dien_kho), AppTest, không mạng."""
+    chạy ('… KHÔNG đẩy (kho từ 95%) …'). Drive + Sheets giả (fixture kg của test_giao_dien_kho), không mạng."""
 
     kg = staticmethod(test_giao_dien_kho.kg)
 
@@ -565,38 +548,6 @@ class TestC5fKhoDayTaiLen:
         _ban_ghi_c5f_kho_day_tai_len(kg, 96)
         monkeypatch.setattr(dung_luong, 'ban_ghi_cu', lambda dl, bay_gio=None: True)
         assert kho_ui.tai_len_dgn('sqh', [('DC81.dgn', b'dgn')])[0][2] == ''
-
-    def test_t3_106b_trang_chay_buoc_nut_tai_len_bao_do_khong_tai(self, kg):
-        """Trang Chạy bước Excel chế độ kho, kho 96 %: chọn file → '⬆ Tải lên kho' → st.error 'Không tải lên kho được: Kho gần đầy … KHÔNG
-        đẩy (kho từ 95%)…', không có dòng ✓ đã tải, file không lên kho."""
-        _ban_ghi_c5f_kho_day_tai_len(kg, 96)
-        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        at.get('file_uploader')[0].set_value(('TDP A.xlsx', b'x', 'application/octet-stream')).run()
-        at.button(key='excel_tai_len_nut').click().run()
-        assert not at.exception, at.exception
-        loi = [e.value for e in at.error if 'Không tải lên kho được' in e.value]
-        assert loi and 'Kho gần đầy' in loi[0] and CHAN in loi[0], [e.value for e in at.error]
-        assert not [s.value for s in at.success if 'TDP A.xlsx' in s.value]
-        assert kg.k.thong_tin(f'{DB}/dau_vao/excel/TDP A.xlsx') is None
-
-    def test_t3_106b_trang_ban_do_tai_dgn_bao_do_khong_tai_khong_doc(self, kg, monkeypatch):
-        """Trang Bản đồ chế độ kho, kho 96 %: chọn file .dgn (tự tải lên rồi đọc) → st.error 'Không tải lên kho được: … KHÔNG đẩy (kho từ
-        95%)…', .dgn không lên kho, không chạy lượt đọc."""
-        from core import runner as R
-        kg.k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sqh', 'bo': {'sqh': {'ten': 'Sau QH'}}}).encode())
-        r = _RunnerGia()
-        monkeypatch.setattr(R, 'get_runner', lambda: r)
-        _ban_ghi_c5f_kho_day_tai_len(kg, 96)
-        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value(('DC81.dgn', b'dgn', 'application/octet-stream')).run()
-        assert not at.exception, at.exception
-        loi = [e.value for e in at.error if 'Không tải lên kho được' in e.value]
-        assert loi and CHAN in loi[0], [e.value for e in at.error]
-        assert kg.k.thong_tin(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn') is None and not r.goi, r.goi
 
 
 # ======================================================================== từ test_rs_c5f_kho_day_tham_gia.py
@@ -1852,101 +1803,21 @@ class TestC5bGhiTam:
 MB = 1024 * 1024
 
 
-def _con_giu(m):
-    return sum(len(f.data) for ds in m.file_storage.values() for f in ds.values())
-
-
-@CAN_APPTEST
 class TestC5bTaiLen:
-    """Rà soát C5b — tải file từ trình duyệt lên kho (T9-204 bộ nhớ file tải lên, T7-105 tên chỉ khác hoa/thường). Drive + Sheets giả
+    """Rà soát C5b — tải file từ trình duyệt lên kho (T9-204 không thêm bản trong RAM, T7-105 tên chỉ khác hoa/thường). Drive + Sheets giả
     (fixture kg của test_giao_dien_kho), không mạng."""
 
     kg = staticmethod(test_giao_dien_kho.kg)
 
-    # ---------------------------------------------------------------- T9-204: file tải lên nằm trong RAM tới khi đóng tab
-    @pytest.fixture
-    def mgr_chung(self, monkeypatch):
-        """Một MemoryUploadedFileManager cho mọi lượt chạy — như máy chủ Streamlit thật (một trình quản lý cả tiến trình, chỉ bỏ file khi
-        trình duyệt gửi DELETE lúc bấm ✕ hoặc khi phiên đóng). AppTest mặc định tạo trình quản lý mới mỗi lượt nên không thấy file cũ còn
-        nằm lại."""
-        from streamlit.runtime.memory_uploaded_file_manager import MemoryUploadedFileManager
-        from streamlit.testing.v1 import local_script_runner as L
-        m = MemoryUploadedFileManager('/mock/upload')
-        monkeypatch.setattr(L, 'MemoryUploadedFileManager', lambda *a, **kw: m)
-        return m
-
-    def test_t9_204_tai_len_kho_xong_file_van_nam_trong_ram_tien_trinh(self, kg, mgr_chung):
-        """T9-204 (tái lập phía máy chủ, tracemalloc). Trang Chạy bước Excel chế độ kho: chọn file 20 MB → '⬆ Tải lên kho'. _tai_len đổi
-        key khung tải lên (tai_len_n + 1); bundle FileUploader của trình duyệt chỉ gọi DELETE khi bấm ✕ (không khi khung bị gỡ — xem
-        test_control_t9_204_trinh_duyet_chi_xoa_file_khi_bam_x), nên bytes ở lại MemoryUploadedFileManager tới khi đóng tab. Người vận hành
-        để tab mở cả ngày, tải 3–4 ZIP vài trăm MB → tiến trình Streamlit giữ vài GB. MONG ĐỢI: đẩy xong là bỏ file khỏi trình quản lý
-        (như streamlit/elements/widgets/chat.py), RAM giữ lại không còn cỡ file."""
-        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        tracemalloc.start()
-        try:
-            truoc = tracemalloc.get_traced_memory()[0]
-            at.get('file_uploader')[0].set_value(('TDP Bích Động.xlsx', bytes(20 * MB), 'application/octet-stream')).run()
-            at.button(key='excel_tai_len_nut').click().run()
-            assert not at.exception, at.exception
-            assert any('TDP Bích Động.xlsx' in s.value and 'dau_vao/excel' in s.value for s in at.success), [s.value for s in at.success]
-            at.run()                                                # lượt vẽ sau: khung tải lên mới (key khác), file cũ không còn ai dùng
-            at.run()                                                # (Streamlit bỏ trạng thái của khung cũ sau một lượt không vẽ nó)
-            gc.collect()
-            giu = tracemalloc.get_traced_memory()[0] - truoc
-        finally:
-            tracemalloc.stop()
-        print(f'\nsau khi tải lên xong: trình quản lý còn {_con_giu(mgr_chung) / MB:.1f} MB, tracemalloc giữ thêm {giu / MB:.1f} MB')
-        assert _con_giu(mgr_chung) == 0, f'đẩy lên kho xong mà file vẫn nằm trong RAM tiến trình ({_con_giu(mgr_chung) / MB:.1f} MB)'
-        # AppTest tự giữ một bản (khung tải lên giả của bộ test, ~20 MB); trước khi sửa trình quản lý của Streamlit giữ thêm một bản (~40 MB)
-        assert giu < 30 * MB, f'RAM giữ thêm {giu / MB:.1f} MB sau khi tải lên xong'
-
-    def test_rv5_o_tai_dgn_ban_do_tai_len_kho_xong_bo_file_khoi_ram(self, kg, mgr_chung, monkeypatch):
-        """RV-5 (rà soát bản sửa T9-204): ô tải .dgn trang Bản đồ (key cố định up_dgn, on_change=_bat_dau_doc) chưa gọi
-        kho_ui.bo_file_tai_len — tải lên kho và bắt đầu đọc xong, bytes .dgn vẫn nằm trong MemoryUploadedFileManager tới khi đóng tab.
-        MONG ĐỢI: tải lên kho xong là bỏ file khỏi trình quản lý; .dgn đã lên kho, lệnh đọc chạy qua bộ chạy kho."""
-        import json
-        from core import runner as R
-        from test_giao_dien_kho import BO_FILE, _RunnerGia
-        kg.k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sqh', 'bo': {'sqh': {'ten': 'Sau QH'}}}).encode())
-        r = _RunnerGia()
-        monkeypatch.setattr(R, 'get_runner', lambda: r)
-        kho_ui.lam_moi()
-        at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '5_ban_do.py'), default_timeout=60)
-        at.run()
-        assert not at.exception, at.exception
-        nd = bytes(5 * MB)
-        next(f for f in at.get('file_uploader') if f.key.startswith('up_dgn_')).set_value(('DC81.dgn', nd, 'application/octet-stream')).run()
-        assert not at.exception, at.exception
-        print(f'\nsau khi tải .dgn lên kho: trình quản lý còn {_con_giu(mgr_chung) / MB:.1f} MB | lệnh: {r.goi}')
-        assert kg.k.doc_bytes(f'{DB}/dau_vao/ban_do/sqh/DC81.dgn') == nd
-        assert r.goi and r.goi[0][1] == 'chay_tren_kho.py' and 'kho:dau_vao/ban_do/sqh/DC81.dgn' in r.goi[0][2], r.goi
-        assert _con_giu(mgr_chung) == 0, f'tải .dgn lên kho xong mà file vẫn nằm trong RAM tiến trình ({_con_giu(mgr_chung) / MB:.1f} MB)'
-
-    def test_control_t9_204_trinh_duyet_chi_xoa_file_khi_bam_x(self):
-        """CONTROL (đọc mã Streamlit đang cài): MemoryUploadedFileManager chỉ bỏ file ở remove_file / remove_session_files; bundle
-        FileUploader có đúng một lời gọi deleteFile (nút ✕ của người dùng) — không có đường dọn khi khung tải lên bị gỡ."""
-        import streamlit
-        from streamlit.runtime.memory_uploaded_file_manager import MemoryUploadedFileManager as M
-        src = inspect.getsource(M)
-        bo_file = sorted(re.findall(r'def (\w+)\(self[^)]*\)[^:]*:\s*(?:"""[\s\S]*?"""\s*)?(?:#[^\n]*\n\s*)*with self\._lock:[\s\S]*?\.pop\(', src))
-        js = glob.glob(os.path.join(os.path.dirname(streamlit.__file__), 'static', 'static', 'js', 'FileUploader.*.js'))
-        n_delete = sum(open(p, encoding='utf-8', errors='replace').read().count('deleteFile') for p in js)
-        assert set(bo_file) <= {'remove_file', 'remove_session_files'} and js and n_delete == 1, (bo_file, js, n_delete)
-
+    # ---------------------------------------------------------------- T9-204: file tải lên không thêm bản trong RAM
     def test_control_t9_tai_len_khong_sao_them_ban_trong_ram_va_don_tam(self, tmp_path, monkeypatch):
-        """CONTROL (hunter T9b): phần mã của app khi tải lên: UploadedFile.getvalue() không sao chép, kho_ui._day ghi ra
+        """CONTROL (hunter T9b): phần mã của app khi tải lên: kho_ui._day ghi bytes nhận được (máy chủ đọc file tải lên một lần) ra
         TemporaryDirectory gtdd_tai_len_* rồi dọn; Drive tải lên nối tiếp từng khối 8 MB → app không thêm bản thứ hai của file."""
         import tempfile
-        from types import SimpleNamespace
-        from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
         tam = tmp_path / 'temp'
         tam.mkdir()
         monkeypatch.setattr(tempfile, 'tempdir', str(tam))
         nd = bytes(50 * MB)
-        f = UploadedFile(UploadedFileRec(file_id='1', name='bo.zip', type='application/zip', data=nd),
-                         SimpleNamespace(upload_url='', delete_url='', file_id='1'))
         da_gui = []
 
         class K:
@@ -1956,9 +1827,7 @@ class TestC5bTaiLen:
                         da_gui.append(len(khoi))
         tracemalloc.start()
         try:
-            tep = [(f.name, f.getvalue()) for f in [f]]
-            assert tep[0][1] is nd
-            assert kho_ui._day(K(), 'bo.zip', tep[0][1], 't/p/dau_vao/ho_so_quet/bo.zip') == ''
+            assert kho_ui._day(K(), 'bo.zip', nd, 't/p/dau_vao/ho_so_quet/bo.zip') == ''
             dinh = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
