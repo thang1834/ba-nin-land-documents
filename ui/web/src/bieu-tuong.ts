@@ -81,6 +81,9 @@ export const BIEU_TUONG = {
   print: 'material-symbols-light:print-outline',
   note_add: 'material-symbols-light:note-add-outline',
   picture_as_pdf: 'material-symbols-light:picture-as-pdf-outline',
+  // cụm − % + phóng bản xem trước của trang Nhập đơn (đổi chỗ hai khung dùng swap_horiz ở trên)
+  zoom_in: 'material-symbols-light:zoom-in',
+  zoom_out: 'material-symbols-light:zoom-out',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

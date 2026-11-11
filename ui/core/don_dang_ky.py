@@ -483,9 +483,10 @@ _DONG_TOI_THIEU = 1.2
 # đơn có chữ ký) thì thu cả nội dung tờ (.noi, CSS zoom — bố cục thu đều, xuống dòng giữ nguyên) cho vừa một trang A4, cả khi in / tạo
 # PDF; tờ dư nhiều hơn (bảng thửa nhiều trang) giữ nguyên, sang trang như cũ.
 # Lật từng trang (người dùng 10/11/2026: "phần preview cho kiểu next qua trang sau nhé, ko phải kéo xuống, cho dùng mũi tên trên bàn phím
-# ấn trước sau"): trong trang Nhập đơn (có frameElement) chỉ hiện một tờ (.an ẩn các tờ khác), thu vừa trọn khung — khung tự đặt chiều cao
-# bằng phần còn lại của khung có viền (.st-key-nd_khung_phai), chừa thanh lật trang ‹ n / N › nổi ở đáy; phím ← → ↑ ↓ PageUp PageDown
-# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập); trang đang xem nhớ
+# ấn trước sau"): trong trang Nhập đơn (có frameElement) chỉ hiện một tờ (.an ẩn các tờ khác); khung có thuộc tính data-vua-khung
+# (PrintFrame vua-khung của trang Vue: khung cao kín cột xem trước, không đo theo nội dung) thì thu tờ vừa trọn khung (cả bề cao), không
+# có thì vừa bề rộng; chừa thanh lật trang ‹ n / N › nổi ở đáy; phím ← → ↑ ↓ PageUp PageDown
+# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập — nhap_don/bo-cuc.ts huongLat); trang đang xem nhớ
 # sessionStorage 'gtdd_nd_trang' (gõ vào form, khung vẽ lại vẫn ở trang đó). Kéo bằng chuột (người dùng 11/11/2026: "ấn chuột vào k drag
 # đc"): bấm giữ chuột trái kéo để di tờ khi phóng to (con trỏ bàn tay, setPointerCapture — kéo ra ngoài khung vẫn theo); tờ vừa khung thì
 # kéo ngang > 60 px lật trang như vuốt; trong trang không chọn chữ của tờ (user-select none). In / PDF / khung tự in (không frameElement hoặc tu_in):
@@ -494,10 +495,8 @@ _DONG_TOI_THIEU = 1.2
 # localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); Ctrl/⌘ + lăn chuột (chụm hai ngón trên bàn di chuột) trong khung —
 # mức đổi theo deltaY (× e^(−0,003·deltaY), kẹp ±50: bàn di chuột gửi nhiều sự kiện deltaY nhỏ, nấc chuột ~100; bản đầu nhân 1,1 mỗi
 # sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame,
-# hoặc nút − / % / + của trang (gọi window.ndZoom). Tờ rộng hơn khung: #khung rộng theo tờ, khung cuộn ngang.
-# Chiều cao khung: đoạn đo của st.iframe height="content" lấy cả documentElement.scrollHeight — không bao giờ nhỏ hơn chiều cao khung
-# hiện tại, nên phóng to rồi thu nhỏ thì khung không co lại; khung tự đặt style.height của frameElement (đè thuộc tính height của
-# Streamlit) = chiều cao body + thanh cuộn ngang nếu có. Khung tự in (tu_in, cao 1 px) không đụng tới.
+# hoặc nút − / % / + của trang (nhap_don/bo-cuc.ts — gọi window.ndZoom; Ctrl + lăn chuột báo lại trang qua parent.__ndZoomNhan).
+# Tờ rộng / cao hơn khung: #khung rộng / cao theo tờ, khung cuộn bên trong (kéo chuột để di).
 _JS = """(function () {
   var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
       to = [].slice.call(document.querySelectorAll('.to')), z = 1, i = 0, fe = null;
@@ -513,9 +512,7 @@ _JS = """(function () {
     });
   }
   function caoKhung() {
-    if (!fe) return 0;
-    var kh = fe.closest('.st-key-nd_khung_phai');
-    return kh ? Math.max(320, Math.floor(kh.getBoundingClientRect().bottom - fe.getBoundingClientRect().top - 24)) : 0;
+    return fe && fe.hasAttribute('data-vua-khung') ? window.innerHeight - 1 : 0;      // − 1: #khung làm tròn lên, khỏi thanh cuộn thừa
   }
   function trang() {
     var n = to.length, lat = document.getElementById('lat');
@@ -529,7 +526,6 @@ _JS = """(function () {
   }
   function vua() {
     var H = caoKhung();
-    if (H) fe.style.height = H + 'px';
     var w = document.documentElement.clientWidth, h = H || window.innerHeight,
         rong = (w - 24) / A4, cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / A4C,
         s = (H ? Math.min(rong, cao) : Math.min(1, rong)) * z;
