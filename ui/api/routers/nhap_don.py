@@ -1,15 +1,24 @@
 """Trang Nhập đơn đăng ký (04-tiep-nhan-nhap-don-doi-ten.md phần Nhập đơn + "Bổ sung sau soát"; trang Streamlit ui/views/12_nhap_don.py).
 Phần thuần ui/core/don_dang_ky.py dùng lại nguyên (Bước 3 nạp theo tên module qua paths.load_script — chạy được ở bản đóng gói, ND-13).
 
-- Trang KHÔNG ghi gì (ND-01): ba tuyến chỉ đọc mẫu / danh mục / thon.json và trả HTML hay .docx dựng trong bộ nhớ. Dùng được ở chế độ
-  kho (thôn đọc thon.json trên máy như thanh bên) và khi đang có việc chạy (ND-14); cổng của vỏ vẫn chặn chế độ kho chưa đăng nhập /
-  chưa chia sẻ, chưa chọn địa bàn (C-05, C-06) — nên config.can_dia_ban() không ném SystemExit (A7).
-- Mặc định (Kính gửi, Địa danh, loại đất, địa chỉ thôn) theo địa bàn của NGỮ CẢNH: nc_doc so header của tab, tab cũ → 409 ngu_canh_doi
-  (SPA đặt lại các ô theo địa bàn mới và báo — Q9, ND-04), không bao giờ xem trước / tải đơn của địa bàn khác mà không báo.
-- Xem trước / Word nhận cả form trong thân POST (không lên URL, không ghi nhật ký — C-04, B25); phản hồi /api/* đã no-store.
+- Xem trước / Word / PDF KHÔNG ghi gì (ND-01): chỉ đọc mẫu / danh mục / thon.json (+ ảnh của phiên đơn điện thoại) và trả HTML / file
+  dựng trong bộ nhớ. Dùng được ở chế độ kho (thôn đọc thon.json trên máy như thanh bên) và khi đang có việc chạy (ND-14); cổng của vỏ
+  vẫn chặn chế độ kho chưa đăng nhập / chưa chia sẻ, chưa chọn địa bàn (C-05, C-06) — nên config.can_dia_ban() không ném SystemExit (A7).
+- Kính gửi, địa danh dòng ký theo địa bàn của NGỮ CẢNH, ngày làm đơn là hôm nay (PR #158: trang không có ô cho ba thứ này — lõi tự điền);
+  nc_doc so header của tab, tab cũ → 409 ngu_canh_doi (SPA đặt lại địa chỉ thôn / loại đất và báo — Q9, ND-04).
+- Xem trước / Word / PDF nhận cả form trong thân POST (không lên URL, không ghi nhật ký — C-04, B25); phản hồi /api/* đã no-store.
 - Mẫu thiếu / hỏng (kể cả không phải zip — A8) / còn ô {{…}} → 422 mau_loi với câu "Không điền được mẫu đơn: …" (ND-12).
 - PR #138: Mục đích sử dụng nhiều mã ghép '+' ("ODT+CLN", trình duyệt ghép, lõi chuẩn hóa), Sử dụng từ thời điểm theo năm (chữ) hoặc
   ngày tháng năm (thoi_diem_ngay ISO → date).
+
+CCCD + chữ ký từ điện thoại (PR #158 — chỉ chế độ máy, như máy chủ tiếp nhận; tuyến /dien-thoai/* và /luu-ho-so 409 chi_che_do_may ở
+chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
+địa bàn) và đặt nó là đơn đang mở của máy; điện thoại (mã QR ?don=1 qua máy chủ tiếp nhận) gửi ảnh vào đơn đang mở. SPA hỏi phiên mỗi
+2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
+(tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (lõi dọn sau 24 giờ) và trong phản
+hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/ho_so_quet/<thôn>/<Mã>/ qua DD.luu_ho_so (thư mục tạm +
+đổi tên một lần; trùng mã → 409 trung_ma, không đè) — chỗ duy nhất trang ghi vào dữ liệu địa bàn: nc_ghi, đang chạy việc → 423,
+bấm lặp / hai tab → 423 dang_khoa.
 """
 
 import re
@@ -17,19 +26,25 @@ from datetime import date
 from typing import Annotated
 from urllib.parse import quote
 
+import config
 from core import don_dang_ky as DD
 from core import ra_soat, thong_bao
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from api import dinh_danh
+from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
-from api.ngu_canh import NC, nc_doc
+from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
 KHAC = 'Khác — gõ tay…'
-_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
+_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff￾￿]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
+CAU_KHO = ('Chụp CCCD và ký trên điện thoại, Lưu vào hồ sơ chỉ dùng ở chế độ máy (như máy chủ tiếp nhận); chế độ kho Drive vẫn nhập, '
+           'in và xuất đơn được.')
+CAU_DON_DONG = 'Đơn điện thoại này đã đóng trên máy — tải lại trang (F5).'
 
 
 class Thua(BaseModel):
@@ -43,9 +58,6 @@ class Thua(BaseModel):
 
 
 class DuLieu(BaseModel):
-    kinh_gui: Chu = ''
-    dia_danh: Chu = ''
-    ngay: str = ''                              # ISO yyyy-mm-dd; trống → hôm nay (ngày máy chủ)
     ho_ten: Chu = ''
     cccd: Chu = ''
     dia_chi: Chu = ''
@@ -67,6 +79,16 @@ class DuLieu(BaseModel):
 class Don(BaseModel):
     mau: str
     du_lieu: DuLieu
+    don_id: str = Field('', max_length=40)      # phiên đơn điện thoại của tab ('' = không ảnh; chế độ kho bỏ qua)
+    don_rev: int = 0                            # rev phiên lúc gửi — chỉ để thân đổi khi điện thoại gửi ảnh (SPA lấy lại bản xem trước)
+
+
+class Luu(Don):
+    thon: str = Field('', max_length=120)
+
+
+class PhienDon(BaseModel):
+    id: str = Field('', max_length=40)
 
 
 def _sai(truong, cau):
@@ -92,10 +114,6 @@ def chuan_bi(than: Don):
     chu = [v for v in d.values() if isinstance(v, str)] + d['giay_to'] + [v for t in d['cac_thua'] for v in t.values()]
     if any('{{' in v or '}}' in v for v in chu):
         raise _sai('du_lieu', 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.')
-    try:
-        d['ngay'] = date.fromisoformat(d['ngay']) if d['ngay'] else date.today()
-    except ValueError:
-        raise _sai('ngay', 'Ngày làm đơn không hợp lệ — chọn lại ngày.') from None
     ngay_dung = d.pop('thoi_diem_ngay')
     if ngay_dung:
         try:
@@ -122,35 +140,218 @@ def dien(mau, d):
                      '(đúng tên như Bước 3, còn đủ ô {{…}}).') from None
 
 
+# ------------------------------------------------------------------------------------------------ phiên đơn điện thoại (PR #158)
+def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
+    if dv.kho.tren_kho():
+        raise LoiApi(409, 'chi_che_do_may', CAU_KHO)
+
+
+def kho_don(dv):
+    """KhoDon của gốc dữ liệu của máy chủ này (data/_he_thong/tiep_nhan/_don/) — cùng chỗ máy chủ tiếp nhận cùng gốc ghi ảnh vào."""
+    from may_chu import don as DON
+    return DON.KhoDon(config.duong_dan(dv.root)['HE_THONG_TIEP_NHAN'])
+
+
+def _id_don(id_, truong='don_id'):
+    from may_chu import don as DON
+    if not DON._hop_le(id_):                    # 16 chữ số hex — không '/', '\\', '..' trước khi ghép đường dẫn
+        raise _sai(truong, 'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).')
+    return id_
+
+
+def anh_don(dv, than: Don):
+    """Ảnh của phiên đơn trong thân → {loại: bytes} (chỉ loại đã gửi). Không có don_id / chế độ kho → {}; id sai → 422; phiên đã đóng
+    (lõi dọn) → {} — bản xem trước như đơn chưa có ảnh, SPA tự mở phiên mới khi hỏi phiên."""
+    from may_chu import don as DON
+    if not than.don_id or dv.kho.tren_kho():
+        return {}
+    kd = kho_don(dv)
+    try:
+        ph = kd.doc(_id_don(than.don_id))
+    except DON.KhongCoPhien:
+        return {}
+    return {loai: b for loai in (ph.get('anh') or {}) if (b := kd.anh(than.don_id, loai))}
+
+
+def gan_anh(d, anh):
+    """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của tao_don — như trang Streamlit: chèn chữ ký, thêm trang CCCD."""
+    if anh:
+        d.update(chu_ky=anh.get('chu_ky'), anh_cccd=(anh.get('truoc'), anh.get('sau')))
+    return d
+
+
+def trang_thai_don(kd, ph):
+    """Phần trạng thái gửi SPA: DON.gon (không đường dẫn) + đang là đơn đang mở của máy? + đủ để Lưu vào hồ sơ? + có ảnh mặt trước
+    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại)."""
+    from may_chu import don as DON
+    g = DON.gon(ph)
+    anh, c = g['anh'], g['cccd']
+    return {**g, 'dang_mo': kd.hien_tai() == g['id'], 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
+            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+
+
+@router.post('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
+def mo_phien(than: PhienDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Phiên đơn của tab: id còn → đặt lại là đơn đang mở của máy (tab khác vừa mở đơn khác); không id / đã đóng → phiên mới (ảnh của
+    người trước không còn; điện thoại tự sang đơn này). Ghi data/_he_thong/tiep_nhan/_don/ (theo máy), không ghi dữ liệu địa bàn."""
+    from may_chu import don as DON
+    kd = kho_don(dv)
+    ph = None
+    if than.id:
+        try:
+            ph = kd.doc(_id_don(than.id, 'id'))
+        except DON.KhongCoPhien:
+            ph = None
+    if ph is None:
+        ph = kd.doc(kd.tao_phien())
+    elif kd.hien_tai() != ph['id']:
+        kd.dat_hien_tai(ph['id'])
+    return trang_thai_don(kd, ph)
+
+
+@router.get('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
+def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Trạng thái phiên đơn (SPA hỏi mỗi 2 giây; rev đổi → lấy lại bản xem trước, đọc được họ tên / số mới → điền). Không ghi gì.
+    Phiên đã đóng → 404 khong_co (SPA mở phiên mới)."""
+    from may_chu import don as DON
+    kd = kho_don(dv)
+    try:
+        ph = kd.doc(_id_don(id, 'id'))
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    return trang_thai_don(kd, ph)
+
+
+@router.get('/dien-thoai/ket-noi', dependencies=[Depends(_chi_che_do_may)])
+def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Bảng nút mã QR: đang nhận → mã QR của liên kết kèm PIN và ?don=1 (vào thẳng màn CCCD + chữ ký); chưa → câu + SPA hiện nút Mở
+    nhận từ điện thoại (gọi /api/tiep-nhan/mo-nhan). Máy chủ ở cổng tiếp nhận thuộc thư mục dữ liệu khác → 409 may_chu_khac_goc."""
+    from api.routers import tiep_nhan as TNR
+    trang, sk = dv.tiep_nhan.suc_khoe()
+    if trang == 'khac':
+        raise dv.tiep_nhan.khac_goc()
+    if trang == 'ban':
+        raise LoiApi(503, 'may_chu_ban', 'Máy chủ tiếp nhận đang bận — thử lại sau ít giây.')
+    if trang != 'chay':
+        return {'mo': False, 'cau': 'Máy chủ tiếp nhận chưa chạy.'}
+    phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
+    if not phien.get('mo'):
+        return {'mo': False, 'cau': 'Chưa mở nhận từ điện thoại.'}
+    url, qr, loi_qr = TNR.lien_ket_qr(dv, sk, phien.get('pin'), don=True)
+    return {'mo': True, 'cau': '', 'pin': str(phien.get('pin') or ''), 'url': url, 'qr': qr, 'loi_qr': loi_qr}
+
+
+# ------------------------------------------------------------------------------------------------ đọc
 @router.get('/mac-dinh')
-def mac_dinh(nc: NC = Depends(nc_doc())):
-    """Giá trị điền sẵn và danh sách chọn theo địa bàn của ngữ cảnh (ND-15, ND-18, ND-20)."""
+def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Danh sách chọn theo địa bàn của ngữ cảnh (ND-18, ND-20); dien_thoai: chế độ máy (nút mã QR / Lưu vào hồ sơ có)."""
     thon = ra_soat.dia_chi_thon()
     return {'dia_ban': nc.dia_ban, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU],
-            'kinh_gui': DD.kinh_gui_mac_dinh(), 'dia_danh': DD.dia_danh_mac_dinh(), 'hom_nay': date.today().isoformat(),
-            'dia_chi_thon': thon, 'khac': KHAC,
+            'hom_nay': date.today().isoformat(), 'dia_chi_thon': thon, 'khac': KHAC,
             'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
             'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU},
-            'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', '']}
+            'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''],
+            'dien_thoai': not dv.kho.tren_kho()}
+
+
+def _don_va_ten(than, dv):
+    mau, d = chuan_bi(than)
+    d = gan_anh(d, anh_don(dv, than))
+    doc = dien(mau, d)
+    return mau, d, doc, DD.ten_file(mau, d)
+
+
+def _tai(noi_dung, kieu, ten, du_phong):
+    ascii_ten = ten.encode('ascii', 'ignore').decode() or du_phong
+    return Response(noi_dung, media_type=kieu,
+                    headers={'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
+
+
+def _pdf(h):
+    try:
+        return DD.pdf_tu_html(h)
+    except DD.LoiPdf as e:
+        raise LoiApi(422, 'loi_pdf', thong_bao.cau_loi(e)) from None
 
 
 @router.post('/xem-truoc')
-def xem_truoc(than: Don, nc: NC = Depends(nc_doc())):
-    """Bản xem trước = bản in: HTML của html_don dựng từ chính file Word đã điền (ND-03), mọi chữ đã html.escape (ND-05); tiêu đề tài
-    liệu = tên file bỏ .docx (ND-24)."""
-    mau, d = chuan_bi(than)
-    doc = dien(mau, d)
-    ten = DD.ten_file(mau, d)
+def xem_truoc(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Bản xem trước = bản in: HTML của html_don dựng từ chính file Word đã điền (ND-03; có chữ ký + trang CCCD khi phiên đơn có ảnh),
+    mọi chữ đã html.escape (ND-05); tiêu đề tài liệu = tên file bỏ .docx (ND-24)."""
+    _, _, doc, ten = _don_va_ten(than, dv)
     return {'html': DD.html_don(doc, ten.removesuffix('.docx')), 'ten_file': ten}
 
 
 @router.post('/word')
-def word(than: Don, nc: NC = Depends(nc_doc())):
-    """⬇ Tải Word: .docx tính lúc bấm, tên như Bước 3 (ND-10)."""
-    mau, d = chuan_bi(than)
-    doc = dien(mau, d)
-    ten = DD.ten_file(mau, d)
-    ascii_ten = ten.encode('ascii', 'ignore').decode() or 'Don_dang_ky.docx'
-    return Response(DD.docx_bytes(doc), media_type=DD.MIME_DOCX,
-                    headers={'Content-Disposition': f'attachment; filename="{ascii_ten}"; filename*=utf-8\'\'{quote(ten)}'})
+def word(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Xuất file → Word (.docx): tính lúc bấm, tên như Bước 3 (ND-10); kèm chữ ký và trang CCCD khi có."""
+    _, _, doc, ten = _don_va_ten(than, dv)
+    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, ten, 'Don_dang_ky.docx')
 
+
+@router.post('/pdf')
+def pdf(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Xuất file → PDF: một file A4 giống hệt bản in (đơn + trang CCCD khi có) — Edge / Chrome không giao diện (DD.pdf_tu_html).
+    Không có trình duyệt / quá giờ → 422 loi_pdf với câu của lõi."""
+    _, _, doc, ten = _don_va_ten(than, dv)
+    ten_pdf = ten.removesuffix('.docx') + '.pdf'
+    return _tai(_pdf(DD.html_don(doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf, 'Don_dang_ky.pdf')
+
+
+# ------------------------------------------------------------------------------------------------ Lưu vào hồ sơ (PR #158)
+def _kiem_luu(nc, mau, d):
+    """→ (mã hồ sơ, danh sách thôn, thôn mặc định theo địa chỉ thửa, [điều còn thiếu]) — như hộp thoại của trang Streamlit."""
+    thon_ds = [t for t in config.doc_thon(nc.dd['THON_PATH']) if t]
+    dia_chi_ds = ra_soat.dia_chi_thon()
+    theo_dc = dict(zip(dia_chi_ds, thon_ds))
+    ds = DD.cac_thua(d) if mau == 'nnN' else []
+    dc0 = ds[0].get('dia_chi') if ds else d.get('dia_chi_thua')
+    ma_xa = config.doc_ma_xa(nc.dd['DIA_BAN_PATH'], nc.dia_ban)
+    ma = DD.ma_ho_so(mau, d, ma_xa)
+    thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã']
+    thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
+    thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
+    return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
+
+
+THIEU_ANH = 'Chưa có chữ ký và đủ hai mặt CCCD từ điện thoại'
+
+
+@router.post('/luu-ho-so/kiem', dependencies=[Depends(_chi_che_do_may)])
+def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Nội dung hộp thoại Lưu vào hồ sơ: mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, thôn chọn (mặc định theo địa chỉ thửa), điều còn thiếu
+    (có thì hộp thoại chỉ liệt kê, không có nút Lưu). Không ghi gì."""
+    mau, d = chuan_bi(than)
+    ma, thon_ds, thon0, thieu = _kiem_luu(nc, mau, d)
+    anh = anh_don(dv, than)
+    if not all(anh.get(k) for k in ('chu_ky', 'truoc', 'sau')):
+        thieu.append(THIEU_ANH)
+    return {'ma': ma, 'thon': thon_ds, 'thon_mac_dinh': thon0, 'thieu': thieu}
+
+
+@router.post('/luu-ho-so', dependencies=[Depends(_chi_che_do_may)])
+def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/ho_so_quet/<thôn>/<Mã>/ cho Bước 4 chế
+    độ OCR đơn ĐKĐĐ. Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
+    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi → 422 loi_pdf. Không ghi gì khi bị từ chối."""
+    dv.viec.can_ranh()
+    mau, d = chuan_bi(than)
+    ma, thon_ds, _, thieu = _kiem_luu(nc, mau, d)
+    if thieu:
+        raise _sai('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
+    thon = dinh_danh.thon(than.thon, thon_ds, truong='thon')
+    if not thon:
+        raise _sai('thon', 'Chọn thôn của hồ sơ.')
+    anh = anh_don(dv, than)
+    if not all(anh.get(k) for k in ('chu_ky', 'truoc', 'sau')):
+        raise _sai('don_id', THIEU_ANH + ' — chụp đủ trên điện thoại rồi lưu.')
+    doc = dien(mau, gan_anh(d, anh))
+    with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
+        don_pdf, gt_pdf = DD.tach_pdf(_pdf(DD.html_don(doc, ma)))
+        if not gt_pdf:
+            raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+        try:
+            rel = DD.luu_ho_so(don_pdf, gt_pdf, ma, thon, nc.dd)
+        except ValueError as e:
+            raise LoiApi(409, 'trung_ma', thong_bao.cau_loi(e)) from None
+    return {'ma': ma, 'thon': thon, 'duong_dan': rel}
