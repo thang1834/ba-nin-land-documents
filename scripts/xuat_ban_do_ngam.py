@@ -1,5 +1,5 @@
 """
-Chạy xuất bản đồ (scripts/xuat_ban_do.py) như một tiến trình ngầm TÁCH RỜI: không phụ thuộc cửa sổ gọi, giao diện Streamlit
+Chạy xuất bản đồ (scripts/xuat_ban_do.py) như một tiến trình ngầm TÁCH RỜI: không phụ thuộc cửa sổ gọi, máy chủ giao diện
 hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đóng terminal vẫn chạy tiếp. Log ghi data/_he_thong/ban_do/.
 
   python -X utf8 scripts/xuat_ban_do_ngam.py                  # xuất mọi .dgn của bộ chính trong data/<địa bàn>/dau_vao/ban_do/<bộ>/ (tham số
@@ -81,9 +81,9 @@ def _tao_luc(pid):
 def dang_doc_ngam():
     """(pid, log) của lần chạy ngầm đang chạy, hoặc None — trang Bản đồ dùng để khóa nút Đọc / Bỏ / tải .dgn (rà soát T4-201);
     --trang-thai, --dung và khởi chạy mới cũng chỉ tin hàm này (T4-202: trước chỉ kiểm chữ 'python' → --dung taskkill /T /F nhầm cả
-    cây máy chủ Streamlit / bước đang chạy, khởi chạy mới bị từ chối mãi). Ngoài _dang_chay (PID còn là python), tiến trình phải ra
+    cây máy chủ giao diện / bước đang chạy, khởi chạy mới bị từ chối mãi). Ngoài _dang_chay (PID còn là python), tiến trình phải ra
     đời trước lúc ghi dang_chay.pid: file của lần chạy đã xong từ lâu (không ai xóa) mà Windows cấp lại PID cho một python khác (máy
-    chủ Streamlit…) thì tiến trình đó tạo sau → coi như đã kết thúc."""
+    chủ giao diện…) thì tiến trình đó tạo sau → coi như đã kết thúc."""
     pid, log = _doc_pid()
     if pid is None or not _dang_chay(pid):
         return None
