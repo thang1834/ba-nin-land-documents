@@ -34,6 +34,21 @@ public enum PDFComposer {
         return (page, frame)
     }
 
+    /// Khổ trang và khung ảnh cho một trang: nhận cỡ nội dung đã xoay, trả khổ trang PDF và chỗ đặt ảnh trên trang.
+    public typealias PageLayout = (CGSize) -> (page: CGSize, frame: CGRect)
+
+    /// Trang vừa khít ảnh, không lề, cạnh dài bằng cạnh dài A4. Dùng khi trang còn được ghép lên tờ khác (bản in,
+    /// `PrintComposer`), nơi phải biết đúng khung ảnh và tỷ lệ của nó. Ảnh nhúng vẫn đủ điểm ảnh như bản xuất.
+    public static func tight(contentSize: CGSize) -> (page: CGSize, frame: CGRect) {
+        let long = max(contentSize.width, contentSize.height)
+        guard long > 0, contentSize.width > 0, contentSize.height > 0 else {
+            return (CGSize(width: a4Short, height: a4Long), CGRect(x: 0, y: 0, width: a4Short, height: a4Long))
+        }
+        let scale = a4Long / long
+        let page = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
+        return (page, CGRect(origin: .zero, size: page))
+    }
+
     private static func jpegImage(_ url: URL) throws -> CGImage {
         guard let bytes = try? Data(contentsOf: url),
               let provider = CGDataProvider(data: bytes as CFData),
@@ -96,6 +111,11 @@ public enum PDFComposer {
     /// `unreadablePage` nhận số trang tính từ 1, chỉ dành cho lỗi đọc hoặc dựng một trang.
     /// Lỗi ghi file đích là lỗi khác: `storageFull` hoặc `outputNotWritten`, và chỉ báo sau khi đã duyệt hết các trang.
     public static func write(_ sources: [Source], to url: URL, unreadablePage: (Int) -> Error) throws {
+        try write(sources, to: url, unreadablePage: unreadablePage, layout: layout(contentSize:))
+    }
+
+    /// Như trên, với khổ trang do `layout` chọn thay cho A4 có lề của bản xuất.
+    public static func write(_ sources: [Source], to url: URL, unreadablePage: (Int) -> Error, layout: PageLayout) throws {
         guard !sources.isEmpty else { throw SmartDocError.emptyBatch }
         func writing<Result>(_ step: () throws -> Result) throws -> Result {
             do {
@@ -131,11 +151,11 @@ public enum PDFComposer {
                             image = enhanced
                         }
                         let shown = image
-                        try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: ctx) { rect in
+                        try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: ctx, layout: layout) { rect in
                             ctx.draw(shown, in: rect)
                         }
                     case .pdf(let file, let rotation, let enhancement, let fit):
-                        try drawPDF(file, rotation: rotation, enhancement: enhancement, fit: fit, context: ctx)
+                        try drawPDF(file, rotation: rotation, enhancement: enhancement, fit: fit, context: ctx, layout: layout)
                     }
                 }
             } catch SmartDocError.invalidImage {
@@ -149,7 +169,8 @@ public enum PDFComposer {
         }
     }
 
-    private static func drawPDF(_ file: URL, rotation: Int, enhancement: PageEnhancement?, fit: Bool, context: CGContext) throws {
+    private static func drawPDF(_ file: URL, rotation: Int, enhancement: PageEnhancement?, fit: Bool, context: CGContext,
+                                layout: PageLayout) throws {
         guard let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { throw SmartDocError.invalidImage }
         let facts = fit || enhancement != nil ? PDFContentInspector.facts(page) : nil
         let (frame, paper) = fit ? facts.map { PaperFit.layout(of: page, facts: $0) } ?? (nil, nil) : (nil, nil)
@@ -158,7 +179,7 @@ public enum PDFComposer {
            let scan = ImageEnhancer.raster(page, showing: frame, facts: facts),
            let cut = DocumentCrop.apply(paper.quad, to: scan, contour: paper.contour),
            let shown = enhancement.map { ImageEnhancer.embeddable(cut, formula: $0) } ?? ImageEnhancer.compressed(cut) {
-            try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: context) {
+            try draw(size: CGSize(width: shown.width, height: shown.height), rotation: rotation, ctx: context, layout: layout) {
                 context.draw(shown, in: $0)
             }
             return
@@ -175,7 +196,7 @@ public enum PDFComposer {
             keepUnderlay = hiddenText
         }
         let size = paper?.bounds.size ?? frame.map { ImageTools.displaySize(of: $0, on: page) } ?? ImageTools.displaySize(page)
-        try draw(size: size, rotation: rotation, ctx: context) { rect in
+        try draw(size: size, rotation: rotation, ctx: context, layout: layout) { rect in
             func paint(_ target: CGRect) {
                 if enhanced == nil || keepUnderlay { ImageTools.draw(page, showing: frame, in: target, context: context) }
                 if let enhanced { context.draw(enhanced, in: target) }
@@ -185,10 +206,11 @@ public enum PDFComposer {
         }
     }
 
-    private static func draw(size: CGSize, rotation: Int, ctx: CGContext, content: (CGRect) -> Void) throws {
+    private static func draw(size: CGSize, rotation: Int, ctx: CGContext, layout: PageLayout,
+                             content: (CGRect) -> Void) throws {
         let turned = rotation % 180 != 0
         let shown = turned ? CGSize(width: size.height, height: size.width) : size
-        let (page, frame) = layout(contentSize: shown)
+        let (page, frame) = layout(shown)
         var media = CGRect(origin: .zero, size: page)
         let info = [kCGPDFContextMediaBox as String: NSData(bytes: &media, length: MemoryLayout<CGRect>.size)]
         ctx.beginPDFPage(info as CFDictionary)

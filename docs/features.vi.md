@@ -19,13 +19,14 @@ SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng n
 
 ## Sửa trang và hồ sơ
 
-- Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự, đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
+- Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự (Lên trước / Xuống sau khi lỡ chụp mặt sau trước), đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
 - **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
 - Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
 
 ## Quản lý, xuất và tải lên
 
 - **Lô theo ngày:** thanh bên mỗi ngày một hàng, tìm theo tên file trên mọi ngày, chọn nhiều dòng, đổi tên hoặc xóa lô.
+- **In giấy tờ (⌘P):** in như đem đi photo. Thẻ căn cước in đúng cỡ thật, mặt trước và mặt sau chung một tờ A4; mỗi trang GCN một tờ A4. In loại giấy đang xem, cả hồ sơ, hay nhiều hồ sơ đã chọn một lượt; lưu được bản in thành PDF để in sau.
 - **Xuất ngày / Xuất lô:** ghi thư mục và ZIP đúng chuẩn. App chặn xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận, và mở đúng hồ sơ cần sửa.
 - **Tải lên Google Drive một lần bấm:** nhớ thư mục theo tài khoản, không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
 - **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ app để báo thiếu cặp, tên sai, số trang lạ.

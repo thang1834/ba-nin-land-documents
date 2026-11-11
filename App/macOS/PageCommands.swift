@@ -7,6 +7,8 @@ struct PageCommands {
     var kind: DocumentKind
     var hasPage: Bool
     var canRecrop: Bool
+    var canMoveEarlier: Bool
+    var canMoveLater: Bool
     var enhanced: Bool
     var white: Bool
     var original: Bool
@@ -25,6 +27,9 @@ struct PageCommands {
     var whiteAll: () -> Void
     var moveToOther: () -> Void
     var moveAllToOther: () -> Void
+    var moveEarlier: () -> Void
+    var moveLater: () -> Void
+    var moveToFront: () -> Void
     var swap: () -> Void
     var toggleKeep: () -> Void
     var deletePage: () -> Void
@@ -44,6 +49,7 @@ extension FocusedValues {
 
 /// Menu Trang trên thanh menu: mọi lệnh của hàng nút dưới trang kèm phím tắt, cùng các lệnh cho cả tài liệu không đáng
 /// chiếm chỗ trên hàng nút (làm rõ tất cả, chuyển tất cả, đổi chỗ GCN và GT) và cách quét lại không phải cách dùng lần cuối.
+/// Sắp xếp trang dùng ⌥⌘← ⌥⌘→: mũi tên không kèm phím bổ trợ đã là lật trang.
 struct PageCommandMenu: View {
     @FocusedValue(\.pageCommands) private var page
 
@@ -81,6 +87,14 @@ struct PageCommandMenu: View {
         Button("Trắng nền tất cả trang") { page?.whiteAll() }
             .disabled(page?.hasPage != true)
         Divider()
+        Button("Đưa trang lên trước") { page?.moveEarlier() }
+            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            .disabled(page?.canMoveEarlier != true)
+        Button("Đưa trang xuống sau") { page?.moveLater() }
+            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+            .disabled(page?.canMoveLater != true)
+        Button("Đưa lên trang 1") { page?.moveToFront() }
+            .disabled(page?.canMoveEarlier != true)
         Button("Chuyển trang này sang \(other)") { page?.moveToOther() }
             .keyboardShortcut("m", modifiers: [.command, .shift])
             .disabled(page?.hasPage != true)

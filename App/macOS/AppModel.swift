@@ -1309,12 +1309,19 @@ final class AppModel: ObservableObject {
 
     /// Đưa trang tới vị trí mới trong cùng loại giấy, ví dụ mặt trước chụp sau nhưng phải là trang 1.
     /// Cửa sổ camera có thể đang ghi vào lô khác lô đang chọn. Bìa GCN đổi thì đọc lại số seri như khi chuyển trang.
-    func movePage(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, page: PageRecord, to index: Int) {
+    /// `done` chạy khi kho đã trả lời (dời xong hay lỗi), để nơi gọi khóa nút trong lúc chờ.
+    func movePage(_ record: CaseRecord, inBatch batchID: UUID, kind: DocumentKind, page: PageRecord, to index: Int,
+                  done: @escaping () -> Void = {}) {
         Task {
+            defer { done() }
             do {
                 let result = try await store.reorderPage(batchID: batchID, caseID: record.id, kind: kind, pageID: page.id, to: index)
                 apply(result, batchID: batchID, caseID: record.id)
-            } catch { show(error) }
+            } catch {
+                // Trang không dời thì phần xem không còn gì để đi theo; để lại sẽ nhảy tới trang ấy ở lần mở sau.
+                if pageFocus == .page(caseID: record.id, kind: kind, pageID: page.id) { pageFocus = nil }
+                show(error)
+            }
         }
     }
 

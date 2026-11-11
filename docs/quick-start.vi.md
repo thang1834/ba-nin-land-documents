@@ -126,12 +126,12 @@ Từ 1.0.67, hồ sơ cũ còn thiếu một mặt GCN hay thiếu GT thì chụ
 - **Trên điện thoại:** bấm **Bổ sung hồ sơ cũ**. Trang liệt kê các hồ sơ của lô đang làm, hồ sơ còn thiếu đứng trên cùng kèm nhãn cam nói thiếu gì ("thiếu GT", "GCN mới 1 trang", "GT lẻ mặt"). Chạm vào hồ sơ cần bổ sung rồi chụp GCN hay GT như thường: trang vào cuối phần GCN hay GT của hồ sơ đó.
 - **Trên Mac:** chọn hồ sơ trong danh sách, bấm nút biểu tượng **iPhone có mũi tên** cạnh nút Thêm từ file. Ảnh sắp chụp của điện thoại đó vào hồ sơ đang xem. Nhiều điện thoại đang nối thì nút mở danh sách để chọn máy. Nút chỉ hiện khi đang nhận qua mã QR và có máy đang nối.
 - Khi hồ sơ đã đủ (GCN từ 2 trang, GT số mặt chẵn), điện thoại tự rời chế độ bổ sung: ảnh GCN tiếp theo mở hồ sơ mới như thường lệ. Hồ sơ vốn đã đủ mà bạn vẫn muốn thêm trang thì điện thoại ở lại hồ sơ đó cho tới khi bấm **Xong bổ sung** trên điện thoại, hoặc bấm lại nút trên Mac.
-- Trang bổ sung nằm sau các trang đã có. Nếu trang vừa thêm mới là mặt ngoài GCN, mở trang đó rồi bấm nút **Đưa lên trang 1** (mũi tên lên chạm vạch, dưới trang): app đọc số seri từ trang 1 mới, trừ khi tên đã được bạn xác nhận.
+- Trang bổ sung nằm sau các trang đã có. Nếu trang vừa thêm mới là mặt ngoài GCN, mở trang đó rồi bấm nút **Đưa lên trang 1** (mũi tên trái chạm vạch, dưới trang): app đọc số seri từ trang 1 mới, trừ khi tên đã được bạn xác nhận.
 - Hồ sơ đang dùng lại GT của hồ sơ khác thì không nhận thêm ảnh GT; xóa GT dùng lại trước nếu muốn chụp GT riêng.
 
 ## Thanh công cụ trang
 
-Dưới trang đang xem là các nút chỉ biểu tượng, mỗi nút một việc (từ 1.0.51 không còn nút kéo xuống), rê chuột để xem tên và phím tắt; gom theo việc: **Xoay · Cắt lại · Quét lại trang**, **Làm rõ · Trắng nền · Xem bản gốc** (công tắc, bật thì sáng màu nhấn; Xem bản gốc là bản trước khi làm rõ lẫn trước khi căn mép), **Chuyển sang GT/GCN · Giữ khổ trang gốc** (công tắc, chỉ hiện với PDF GCN từ iPhone), **Xóa trang · Bỏ GT · Xóa hồ sơ** (từ 1.0.53 Xóa hồ sơ nằm trong nhóm xóa, theo phạm vi tăng dần; hồ sơ rỗng vẫn xóa được); bên phải chỉ còn nút lật trang và số trang. Các lệnh xóa đều hỏi lại; nhấn **Enter** để xác nhận, **Esc** để hủy. Mọi lệnh này cũng nằm ở menu **Trang** trên thanh menu kèm phím tắt (⌘R xoay, ⇧⌘R quét lại, ⌘E làm rõ, ⇧⌘E trắng nền, ⇧⌘B xem bản gốc, ⇧⌘M chuyển), cùng các lệnh cho cả tài liệu không chiếm chỗ trên hàng nút: **Làm rõ tất cả trang**, **Tắt làm rõ tất cả trang**, **Trắng nền tất cả trang**, **Chuyển tất cả sang GT/GCN**, **Đổi chỗ GCN và GT**, và cách quét lại còn lại (camera trên bàn hay iPhone).
+Dưới trang đang xem là các nút chỉ biểu tượng, mỗi nút một việc (từ 1.0.51 không còn nút kéo xuống), rê chuột để xem tên và phím tắt; gom theo việc: **Xoay · Cắt lại · Quét lại trang**, **Làm rõ · Trắng nền · Xem bản gốc** (công tắc, bật thì sáng màu nhấn; Xem bản gốc là bản trước khi làm rõ lẫn trước khi căn mép), **Chuyển sang GT/GCN · Lên trước · Xuống sau · Đưa lên trang 1 · Giữ khổ trang gốc** (công tắc, chỉ hiện với PDF GCN từ iPhone), **Xóa trang · Bỏ GT · Xóa hồ sơ** (từ 1.0.53 Xóa hồ sơ nằm trong nhóm xóa, theo phạm vi tăng dần; hồ sơ rỗng vẫn xóa được); bên phải chỉ còn nút lật trang và số trang. Các lệnh xóa đều hỏi lại; nhấn **Enter** để xác nhận, **Esc** để hủy. Mọi lệnh này cũng nằm ở menu **Trang** trên thanh menu kèm phím tắt (⌘R xoay, ⇧⌘R quét lại, ⌘E làm rõ, ⇧⌘E trắng nền, ⇧⌘B xem bản gốc, ⇧⌘M chuyển, ⌥⌘← lên trước, ⌥⌘→ xuống sau), cùng các lệnh cho cả tài liệu không chiếm chỗ trên hàng nút: **Làm rõ tất cả trang**, **Tắt làm rõ tất cả trang**, **Trắng nền tất cả trang**, **Chuyển tất cả sang GT/GCN**, **Đổi chỗ GCN và GT**, và cách quét lại còn lại (camera trên bàn hay iPhone).
 
 Từ 1.0.50, ‹ › và các phím mũi tên **← → ↑ ↓** lật liền cả hồ sơ: hết trang GCN là sang trang đầu GT, lùi từ trang đầu GT là về trang cuối GCN, tab đổi theo (tooltip của nút nói "Sang GT" khi bước kế là đổi loại). Khi danh sách hồ sơ đang nhận phím, ↑ ↓ vẫn là đổi hồ sơ như mọi app Mac, còn ← → lật trang; đang gõ trong ô seri hay ô tìm thì phím mũi tên là của ô đó.
 
@@ -171,6 +171,8 @@ Chọn hồ sơ, mở tab có trang nhầm, nhấn **Chuyển sang GT/GCN** (bi�
 - **Đổi chỗ GCN và GT** nếu quét ngược cả hai.
 
 File, thứ tự và độ xoay được giữ nguyên. Nếu bìa GCN thay đổi, tên đọc từ bìa cũ bị bỏ và app đọc lại; tên bạn đã xác nhận thì giữ nguyên.
+
+**Lỡ chụp mặt sau trước** (mặt sau thẻ thành trang 1, hay trang 2 của GCN đứng trước trang 1): mở trang đứng sai chỗ, bấm **Lên trước** (mũi tên trái) hoặc **Xuống sau** (mũi tên phải) ở hàng nút dưới trang, hoặc ⌥⌘← / ⌥⌘→. Trang đổi chỗ với trang kề bên, bản xem đi theo trang vừa dời. **Đưa lên trang 1** đưa thẳng trang đang xem lên đầu. Trong cửa sổ camera còn kéo thả ảnh thu nhỏ được. Thứ tự này là thứ tự trong file xuất và bản in.
 
 ## Một người có nhiều GCN
 
@@ -221,6 +223,21 @@ Từ bản 1.0.22, nếu có hồ sơ cần sửa, chọn **Mở hồ sơ cần 
 Trong bản 1.0.22, nếu một trang quét bị thiếu hoặc không đọc được, thông báo xuất lô hoặc chuẩn bị tải lên Drive ghi rõ tên PDF và số trang. Ví dụ, “Không đọc được trang 2 của AB 123456-GT.pdf” chỉ trang thứ hai trong phần GT của hồ sơ AB 123456.
 
 Nếu đã quét GT trước, hồ sơ nằm ở nhóm **Chờ GCN** cho đến khi có bìa. Khi ứng dụng đang đọc seri trên bìa vừa thêm, hãy chờ kết quả. **Cần xử lý tên** là số hồ sơ đã có bìa và cần bạn đối chiếu, nhập hoặc xác nhận seri.
+
+## In giấy tờ
+
+Chọn hồ sơ, mở tab **GCN** hay **GT** rồi bấm biểu tượng máy in cạnh **Thêm … từ file** (hoặc ⌘P): app in đúng loại giấy đang xem. Bản in giống đem đi photo:
+
+- **GT:** thẻ căn cước in **đúng cỡ thật** (85,6 × 54 mm), mặt trước ở trên, mặt sau ở dưới, chung một tờ A4. Hồ sơ có hai thẻ (trang 1–2 và 3–4) thì mỗi thẻ một tờ. Giấy tờ GT khổ lớn (không phải thẻ) in vừa một tờ.
+- **GCN:** mỗi trang một tờ A4, vừa khít trong lề máy in; trang nằm ngang tự xoay theo giấy.
+
+Trang in theo đúng thứ tự, độ xoay và làm rõ đang thấy. Mặt sau đứng trước thì sửa thứ tự trước khi in (xem **Lỡ chụp mặt sau trước** ở trên).
+
+Bấm mũi tên cạnh biểu tượng máy in để **In GCN**, **In GT**, **In cả GCN và GT**, hoặc **Lưu bản in thành PDF…** (in sau, hay gửi đi in nơi khác). Menu **Tệp** có **In…** (⌘P), **In cả GCN và GT…** (⇧⌘P) và **Lưu bản in thành PDF…** (⌥⌘P). Chọn nhiều hồ sơ trong danh sách rồi bấm chuột phải để in tất cả một lượt: cả hồ sơ, chỉ GT hay chỉ GCN.
+
+Hộp in của macOS mở ra để chọn máy in, số bản và xem trước. Để **Tỷ lệ 100 %** và khổ **A4**: phóng to hay thu nhỏ thì thẻ không còn đúng cỡ thật. Trong hộp in cũng có nút **PDF** để lưu file.
+
+Nếu một trang không đọc được, app không in gì và chỉ đúng trang đó; chọn **Mở trang lỗi**, quét lại trang rồi in lại.
 
 ## Tải lên Drive
 

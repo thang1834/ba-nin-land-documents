@@ -87,7 +87,7 @@ Người dùng cài CamScanner Desktop 1.90.0 (`/Applications/CamScanner.app`, a
 | Lời khuyên khi thẻ nhỏ | Không | "đặt giấy gần iPhone hơn" với Desk View (iPhone đứng yên trên giá), "đưa iPhone gần giấy hơn" với camera thường |
 | Làm phẳng trang sách, tách hai trang | Có (`dewarp`, `bookSplit`) | Không cần: hồ sơ là tờ rời và thẻ |
 | Xóa ngón tay | Có cho sách (`bookFingerFill`) | Không; giá đỡ đã bỏ tay khỏi khung |
-| Ghép hai mặt thẻ lên một trang A4 ("Jigsaw mode") | Có | Chưa; nơi nhận nhận hai trang GT riêng, chờ yêu cầu |
+| Ghép hai mặt thẻ lên một trang A4 ("Jigsaw mode") | Có | Có ở bản in (11/11/2026): thẻ đúng cỡ thật, hai mặt chung một tờ; file xuất vẫn hai trang GT riêng như chuẩn nộp |
 | Bộ lọc màu | Trên máy chủ | Tại máy: `color3` giữ màu, `white1` trắng nền |
 
 **Ưu tiên kế tiếp theo thứ tự:** (1) ghép hai mặt thẻ lên một trang khi nơi nhận yêu cầu, xuất từ hai trang GT sẵn có không cần chụp lại; (2) báo chói trên thẻ (tỷ lệ điểm bão hòa trong khung) trước khi chụp; (3) lưu trữ số đo chiều chữ theo lô để chỉnh ngưỡng `minimumVotes` theo giấy thật; (4) tự nhận mặt trước/mặt sau thẻ (ảnh chân dung = mặt trước) để đặt tên trang và cảnh báo chụp trùng mặt.
