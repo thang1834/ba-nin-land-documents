@@ -363,7 +363,7 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
     add(f'# Tình trạng xử lý — {datetime.now().strftime("%d/%m/%Y %H:%M")}')
     if not dia_ban:
         co = ng.dia_ban_co(root)
-        add(f'{ng.mo_ta(root)} — **chưa chọn địa bàn**. ' + (f'Địa bàn đã có: {", ".join(co)} — chọn ở thanh bên giao diện hoặc --dia-ban.' if co
+        add(f'{ng.mo_ta(root)} — **chưa chọn địa bàn**. ' + (f'Địa bàn đã có: {", ".join(co)} — chọn ở trang Địa bàn làm việc của giao diện hoặc --dia-ban.' if co
             else 'Chưa có địa bàn nào: tạo bằng nút "Thêm địa bàn" trên giao diện (data/<tinh>/<phuong>/dau_vao/).'))
         return '\n'.join(L)
     dd = config.duong_dan(root, dia_ban)

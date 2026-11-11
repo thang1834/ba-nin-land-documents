@@ -33,7 +33,7 @@ def _anh_chup(root):
 
 def test_mac_dinh_theo_dia_ban(co_thon, may):
     d = may.get(f'{URL}/mac-dinh').json()
-    assert d['dia_chi_thon'] == ['Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t'] and d['khac'] == 'Khác — gõ tay…'      # ND-17, ND-20
+    assert d['dia_chi_thon'] == ['Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t'] and 'khac' not in d      # ND-17; mục "Khác — gõ tay…" bỏ 11/11/2026
     assert d['giay_to_mac_dinh'] == ['CCCD', '', ''] and d['hom_nay'] == date.today().isoformat()                   # ND-15
     assert [m['ma'] for m in d['mau']] == ['dat_o', 'nn1', 'nnN'] and d['mau'][0]['nhan'] == 'Đất ở'
     assert [m for m, _ in d['loai_dat']['dat_o']][:2] == ['ONT', 'ODT'] and 'CLN' in {m for m, _ in d['loai_dat']['dat_o']}   # ND-18, #138
@@ -106,7 +106,7 @@ def test_nhieu_thua_hai_to_va_khac_go_tay(co_thon, may):
             {'thua': '', 'to': ''}]
     d = may.post(f'{URL}/xem-truoc', json=_don('nnN', cac_thua=thua, thua='bỏ qua')).json()
     assert d['html'].count('<div class="to">') == 2 and 'LUC' in d['html'] and d['ten_file'] == 'Don_nguyễn_văn_thử_1_thua.docx'   # ND-09
-    d = may.post(f'{URL}/xem-truoc', json=_don(dia_chi='Số 5, phường Thử, tỉnh Thử')).json()                        # Khác — gõ tay
+    d = may.post(f'{URL}/xem-truoc', json=_don(dia_chi='Số 5, phường Thử, tỉnh Thử')).json()                        # chữ gõ tay ngoài danh sách
     assert 'Số 5, phường Thử, tỉnh Thử' in d['html']
     d = may.post(f'{URL}/xem-truoc', json=_don(ho_ten='', thua='', giay_to=['', '', ''], ngay='')).json()            # ND-07
     assert DD.CHO_DAI in d['html'] and f'(1){DD.DONG_CHAM}' in d['html'] and d['ten_file'] == 'Don_dang_ky.docx'
@@ -343,8 +343,8 @@ def test_kiem_luu(du_luu, may):
     (du_luu.DIA_BAN_DIR / 'dia_ban.json').write_text('{}', encoding='utf-8')
     (du_luu.DIA_BAN_DIR / 'thon.json').unlink()
     d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(), 'don_id': a}).json()
-    assert d['ma'] == '' and d['thieu'] == ['Địa bàn chưa khai mã xã — thanh bên → ✎ Mã xã',
-                                            'Địa bàn chưa có danh sách thôn — thanh bên → ô Thôn / TDP → ✎ Danh sách']
+    assert d['ma'] == '' and d['thieu'] == ['Địa bàn chưa khai mã xã — trang Địa bàn làm việc → bánh răng → Mã xã',
+                                            'Địa bàn chưa có danh sách thôn — trang Địa bàn làm việc → Sửa danh sách thôn']
 
 
 def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):

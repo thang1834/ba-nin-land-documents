@@ -111,7 +111,7 @@ class KhoFacade:
         if dia_ban not in [d for d, _, _ in self.ds_dia_ban()]:
             raise LoiApi(403, DIA_BAN_CHUA_CHIA_SE,
                          f'Gmail này chưa được chia sẻ địa bàn {dia_ban} trên kho (vừa đổi Gmail, hoặc quản trị vừa thu quyền) — chọn địa '
-                         'bàn khác ở thanh bên, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
+                         'bàn khác ở trang Địa bàn làm việc, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
 
     @staticmethod
     def sau_viec(runner):
