@@ -10,6 +10,7 @@ struct LandFormParcelTable: View {
     let addressChoices: [String]
     @FocusState private var focus: ParcelCell?
     @State private var expanded: Set<UUID>
+    @Environment(\.undoManager) private var undoManager
 
     /// `expanded`: các dòng mở sẵn phần sửa riêng.
     init(draft: LandFormDraft, addressChoices: [String], expanded: Set<UUID> = []) {
@@ -50,10 +51,29 @@ struct LandFormParcelTable: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .help("Tổng số thửa và tổng diện tích, để đối chiếu với phiếu kê.")
             }
+            if let undo = draft.parcelUndo { undoLine(undo) }
         }
+        // ⌘Z (Sửa › Hoàn tác) của cửa sổ hoàn tác được việc bỏ thửa, dán thửa.
+        .onAppear { draft.undoManager = undoManager }
         .onChange(of: focus) { old, new in
             // Rời một dòng là xong dòng đó.
             if let old, old.row != new?.row { draft.commitRow(old.row) }
+        }
+    }
+
+    /// "Đã bỏ thửa 226 tờ 73 · Hoàn tác" ngay dưới bảng, tự ẩn sau vài giây.
+    private func undoLine(_ undo: LandFormDraft.ParcelUndo) -> some View {
+        HStack(spacing: 8) {
+            Text(undo.title).foregroundStyle(.secondary)
+            Button("Hoàn tác") { draft.undoParcelChange() }
+                .buttonStyle(.link)
+                .help("Trả lại như trước. ⌘Z cũng được.")
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .task(id: undo.id) {
+            try? await Task.sleep(for: .seconds(15))
+            draft.dismissParcelUndo(undo)
         }
     }
 

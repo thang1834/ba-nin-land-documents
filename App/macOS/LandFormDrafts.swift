@@ -290,7 +290,90 @@ final class LandFormDraft: ObservableObject {
     }
 
     func removeRow(_ id: UUID) {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        let removed = rows[index]
         record.form.parcels = LandFormParcels.withTrailingBlank(rows.filter { $0.id != id })
+        guard !removed.isBlank else { return }
+        let numbers = [LandForm.tidy(removed.number), LandForm.tidy(removed.sheet)]
+        let title = numbers[0].isEmpty ? "Đã bỏ một thửa"
+            : "Đã bỏ thửa \(numbers[0])" + (numbers[1].isEmpty ? "" : " tờ \(numbers[1])")
+        offerUndo(title) { $0.restoreRow(removed, at: index, title: title) }
+    }
+
+    /// Trả lại thửa vừa bỏ về đúng chỗ cũ (các dòng đã sửa sau đó giữ nguyên).
+    private func restoreRow(_ parcel: LandParcel, at index: Int, title: String) {
+        var parcels = rows.filter { !$0.isBlank }
+        guard !parcels.contains(where: { $0.id == parcel.id }) else { return }
+        parcels.insert(parcel, at: min(index, parcels.count))
+        record.form.parcels = LandFormParcels.withTrailingBlank(parcels)
+        parcelUndo = nil
+        // Làm lại (⌘⇧Z) thì bỏ lần nữa.
+        registerUndo(title) { $0.removeRow(parcel.id) }
+    }
+
+    // MARK: Hoàn tác bỏ thửa, dán thửa
+
+    /// Lần bỏ thửa hay dán thửa gần nhất: bảng hiện dòng "Đã bỏ thửa … · Hoàn tác" ngay dưới vài giây.
+    struct ParcelUndo: Identifiable, Equatable {
+        let id = UUID()
+        let title: String
+
+        static func == (a: ParcelUndo, b: ParcelUndo) -> Bool { a.id == b.id }
+    }
+
+    @Published private(set) var parcelUndo: ParcelUndo?
+    /// Việc hoàn tác của `parcelUndo`.
+    private var pendingUndo: ((LandFormDraft) -> Void)?
+    /// Bộ hoàn tác của cửa sổ chứa bảng thửa, để ⌘Z (Sửa › Hoàn tác) cũng hoàn tác được. Bảng thửa gắn vào khi hiện.
+    weak var undoManager: UndoManager?
+
+    private func registerUndo(_ title: String, _ action: @escaping (LandFormDraft) -> Void) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { draft in
+            guard !draft.isGone else { return }
+            action(draft)
+        }
+        undoManager.setActionName(title)
+    }
+
+    private func offerUndo(_ title: String, _ action: @escaping (LandFormDraft) -> Void) {
+        registerUndo(title, action)
+        pendingUndo = action
+        parcelUndo = ParcelUndo(title: title)
+    }
+
+    /// Nút Hoàn tác dưới bảng: đi qua bộ hoàn tác của cửa sổ khi việc này nằm trên cùng, để ⌘Z và nút không làm hai lần.
+    func undoParcelChange() {
+        guard let undo = parcelUndo, let action = pendingUndo else { return }
+        if let undoManager, undoManager.canUndo, undoManager.undoActionName == undo.title {
+            undoManager.undo()
+        } else {
+            // Việc khác đã chồng lên trên (gõ chữ…): hoàn tác thẳng, và bỏ các việc cũ của bảng này khỏi ⌘Z để không áp
+            // lại bảng cũ đè lên.
+            undoManager?.removeAllActions(withTarget: self)
+            action(self)
+            undoManager?.removeAllActions(withTarget: self)
+        }
+        if parcelUndo == undo { parcelUndo = nil }
+        pendingUndo = nil
+    }
+
+    /// Dòng "Đã bỏ thửa … · Hoàn tác" hết hạn. ⌘Z vẫn hoàn tác được.
+    func dismissParcelUndo(_ undo: ParcelUndo) {
+        guard parcelUndo == undo else { return }
+        parcelUndo = nil
+        pendingUndo = nil
+    }
+
+    /// Đặt lại mẫu và cả bảng thửa (hoàn tác một lần dán), rồi cho làm lại.
+    private func restoreTable(template: LandFormTemplate, parcels: [LandParcel], title: String) {
+        let before = (record.form.template, record.form.parcels)
+        var next = record
+        next.form.template = template
+        next.form.parcels = parcels
+        record = next
+        parcelUndo = nil
+        registerUndo(title) { $0.restoreTable(template: before.0, parcels: before.1, title: title) }
     }
 
     /// Sửa một ô của dòng mẫu: mọi thửa đang theo giá trị cũ đổi theo; thửa đã sửa riêng thì giữ.
@@ -352,7 +435,12 @@ final class LandFormDraft: ObservableObject {
         if !next.form.template.hasParcelTable { next.form.template = .farmMulti }
         let kept = replacing ? [] : next.form.parcels.filter { !$0.isBlank }
         next.form.parcels = LandFormParcels.withTrailingBlank(kept + made)
+        let before = (record.form.template, record.form.parcels)
         record = next
+        // Dán nhầm hồ sơ hay bấm nhầm "Thay các dòng đang có": hoàn tác trả lại bảng cũ.
+        let replaced = before.1.filter { !$0.isBlank }.count
+        let title = replacing && replaced > 0 ? "Đã thay \(replaced) thửa bằng \(made.count) thửa dán vào" : "Đã thêm \(made.count) thửa"
+        offerUndo(title) { $0.restoreTable(template: before.0, parcels: before.1, title: title) }
         return made.count
     }
 
