@@ -172,3 +172,60 @@ def ghi_phien(ma, thon, dd, mau, d, cccd, hen_so=True):
     goc = dd.get('DIA_BAN_DIR')
     return {'phien': phien, 'so_dong': len(rows), 'ra_soat': td['RA_SOAT'].name,
             'json': str(json_path.relative_to(goc)).replace('\\', '/') if goc else str(json_path)}
+
+
+def bo_sung_gt(ma, thon, dd, cccd, hen_so=True):
+    """Hồ sơ đã lưu thiếu CCCD, nay có "<Mã> - GT.pdf" (don_dang_ky.luu_gt — 11/11/2026 "bổ sung sau"): bản sao GT vào ho_so/<Mã>/, JSON
+    thêm thẻ (people, documents) và dựng lại dòng từ `don` đã lưu (H/I/J/K/L theo thẻ, giữ ID dòng), manifest thêm file, bảng rà soát sửa
+    H/I/J/K/L + ghi chú (vẫn Đã kiểm), hẹn ghi sổ. Hồ sơ không có JSON (Bước 4 OCR, hoặc lưu trước 11/11/2026) → chỉ bản sao PDF +
+    manifest, trả 'json': False (người dùng Ép chạy lại Bước 4 nếu cần). → {'phien', 'so_dong', 'json': bool}. Lỗi → LoiGhiPhien."""
+    import json
+    import config
+    from ocr import extract
+    try:
+        phien = config.phien_ddk_cua(thon)
+        td = config.thu_muc_dot(phien)
+        ma_xa = config.doc_ma_xa()
+        nguon = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY'])
+        ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+        gt = f'{ten} - GT.pdf'
+        if not (nguon / ten / gt).exists():
+            raise LoiGhiPhien(f'Thư mục hồ sơ {ten} chưa có {gt}')
+        td['HO_SO'].mkdir(parents=True, exist_ok=True)
+        _, entries = ingest.ingest_bo_sung(nguon, td['HO_SO'], [f'{ten}/{gt}'])
+        e_gt = next((e for e in entries if e.trang_thai == 'ok' and e.loai == 'GT'), None)
+        if e_gt is None:
+            raise LoiGhiPhien('không tiếp nhận được file CCCD: ' + '; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do))
+        b4 = paths.load_script('4_ocr_processor')
+        mf_cu = b4._doc_json(td['MANIFEST']) if td['MANIFEST'].exists() else None
+        mf = b4.gop_manifest(mf_cu, entries, [], phien, thon, nguon, (mf_cu or {}).get('moi_truong') or {'nguon': NGUON})
+        mf['thu_muc'], mf['loai'] = str(td['HO_SO']), don_dkdd.LOAI_HO_SO
+        b4.ghi_json(td['MANIFEST'], mf)
+        json_path = ingest.thu_muc_ho_so_ket_qua(td['DOT'], ma) / f'{b4.safe_stem(ma)}.json'
+        if not json_path.exists():
+            return {'phien': phien, 'so_dong': 0, 'json': False}
+        hs = json.loads(json_path.read_text(encoding='utf-8'))
+        persons = nguoi_tu_cccd(cccd)
+        files = {'GCN': [x['file'] for x in hs.get('documents') or [] if x.get('loai') == 'GCN'], 'GT': [e_gt.ten_file], '_gt_pages': 0}
+        rows, issues = don_dkdd.build_rows_don(ma, hs['don'], persons, [], files, ma_xa, so_trang='nhập đơn')
+        cu = hs.get('rows') or []
+        for n, r in enumerate(rows, 1):
+            r['_id'] = cu[n - 1]['_id'] if n <= len(cu) and cu[n - 1].get('_id') else f'{ma}#{n}'
+            r['_phan_loai'] = validate.classify(r)
+        hs['documents'] = [x for x in hs.get('documents') or [] if x.get('loai') != 'GT'] + [
+            {'file': e_gt.ten_file, 'loai': 'GT', 'sha256': e_gt.sha256, 'ghi_chu_ten': e_gt.ghi_chu_ten, 'pages': []}]
+        hs.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
+        b4.ghi_json(json_path, review.sach_sau(extract.to_jsonable(hs)))
+        ghi_chu = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {date.today().strftime("%d/%m/%Y")}'
+        thay = {r['_id']: {c: r[c] for c in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': ghi_chu} for r in rows}
+        for x in [p for p in [td['RA_SOAT']] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx')) if p.exists()]:
+            co = set(review.cac_id_review(x))
+            if any(i in co for i in thay):
+                review.update_review(x, {i: v for i, v in thay.items() if i in co}, backup_dir=td['RA_SOAT_BACKUP'])
+    except LoiGhiPhien:
+        raise
+    except (OSError, ValueError, KeyError, review.BangDaDoi) as e:
+        raise LoiGhiPhien(str(e)) from e
+    if hen_so:
+        so_nen.bo().hen(phien, td['RA_SOAT'])
+    return {'phien': phien, 'so_dong': len(rows), 'json': True}
