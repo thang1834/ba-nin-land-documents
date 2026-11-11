@@ -4,10 +4,11 @@ nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / T
 test_giao_dien_kho (Excel trên kho, chốt Bước 1 trên kho), test_hieu_nang_kho_ui (kiểm lại Bước 1 lúc bấm)."""
 
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
-from core import kho_ui, paths
+from core import commands, kho_ui, paths
 
 URL = '/api/luong-excel'
 
@@ -234,22 +235,30 @@ def test_canh_bao_ghi_de_buoc1_va_lenh_vua_xong(dia_ban_tam, may, dv):
 # ------------------------------------------------------------------------------------------------ kết quả
 def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypatch):
     """D.44, D.47, D.48: khung xong — đường dẫn kết quả do máy chủ giữ (tab nào cũng thấy), ≤ 3 dòng thống kê, bước kế; 📂 Mở thư mục mở
-    đúng thư mục kết quả (paths.mo_thu_muc), không nhận đường dẫn từ trình duyệt."""
+    đúng thư mục kết quả (paths.mo_thu_muc), không nhận đường dẫn từ trình duyệt. Gốc dữ liệu của test nằm NGOÀI thư mục dự án
+    (tmp_path, như --data-root): máy chủ giữ đường dẫn thật nên vẫn mở đúng; ra giao diện chỉ `data/<tỉnh>/<xã>/…`, không đường dẫn
+    tuyệt đối (12/11/2026 — trước đó ghép thư mục dự án với đường dẫn hiển thị → 404 "không còn" dù thư mục có)."""
     cfg = dia_ban_tam
     assert may.get(f'{URL}/ket-qua').json() == {'loai': 'trong'}
     assert may.post(f'{URL}/mo-thu-muc').status_code == 404
-    kq = paths.rel(cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
+    assert not cfg.DATA_ROOT.resolve().is_relative_to(paths.ROOT)
+    kq = commands.ket_qua_duong_dan(1, {'run_id': 'p1'})                              # đúng thứ JobService.chay nhận ở tuyến /chay
+    assert Path(kq) == cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
     gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--dot', 'p1'], 0,
                   ['[1] Đọc', '✅ Xong Bước 1', 'Thửa: 12', 'Phân loại: 3', '=====', 'x', '--- kết thúc, mã thoát 0 ---'], kq)
     d = may.get(f'{URL}/ket-qua').json()
-    assert d['loai'] == 'cua_luong' and d['xong'] and d['buoc'] == 1 and d['duong_dan'] == kq
+    assert d['loai'] == 'cua_luong' and d['xong'] and d['buoc'] == 1
+    assert d['duong_dan'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'
     assert d['dong_thong_ke'] == ['Thửa: 12', 'Phân loại: 3'] and d['buoc_ke'] == 2 and d['nhan_buoc_ke'] == 'Bước 2 — Sổ theo dõi'
     mo = []
     monkeypatch.setattr(paths, 'mo_thu_muc', lambda p: mo.append(p))
     r = may.post(f'{URL}/mo-thu-muc')
     assert r.status_code == 404 and 'không còn' in r.json()['loi'] and mo == []                        # 03 B.13: báo, không im lặng
+    assert str(cfg.DATA_ROOT) not in r.json()['loi'] and 'data/t/p/dot/p1' in r.json()['loi'].replace('\\', '/')
     _buoc1(cfg, 'p1')
-    assert may.post(f'{URL}/mo-thu-muc').status_code == 200 and mo == [cfg.thu_muc_dot('p1')['PHAN_LOAI']]
+    r = may.post(f'{URL}/mo-thu-muc')
+    assert r.status_code == 200 and mo == [cfg.thu_muc_dot('p1')['PHAN_LOAI']]
+    assert r.json()['da_mo'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai'
     assert may.get(f'{URL}/tai-ve-ket-qua').status_code == 409                                          # chế độ máy: không có ⬇ Tải về
 
 
