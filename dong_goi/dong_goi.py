@@ -20,6 +20,7 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
   4. Script có khối __main__ (chạy bằng đường dẫn: giao diện, chay_tren_kho, Task Scheduler) → vỏ cùng tên gọi main() của
      bản biên dịch; mọi .py khác xóa.
   5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
+  Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch.
 
 Dùng:
@@ -55,7 +56,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
-# docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
+# docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và
+# HUONG_DAN_SU_DUNG.md ở gốc gói — hướng dẫn riêng từng bản, nguồn dong_goi/huong_dan/<thư mục gốc>.md (11/11/2026, người dùng: "thêm 1 bản
+# hướng dẫn sử dụng khi đóng gói, viết bằng file md")
+HUONG_DAN = ROOT / 'dong_goi' / 'huong_dan'
+TEN_HUONG_DAN = 'HUONG_DAN_SU_DUNG.md'
 CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
         'chay_giao_dien.command')
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
@@ -90,6 +95,11 @@ def chon_file(ds, chi_ra_soat=False, mac=False, chi_doi_ten=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
     bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
     return sorted(f for f in ds if f.startswith(CHEP) and f not in bo)
+
+
+def huong_dan_goi(ten_goc):
+    """File hướng dẫn sử dụng gửi kèm bản có thư mục gốc ten_goc (BaNin / BaNin_RaSoat / BaNin_DoiTen) — vào gốc gói thành TEN_HUONG_DAN."""
+    return HUONG_DAN / f'{ten_goc}.md'
 
 
 def _bieu_thuc_tron(tree):
@@ -342,7 +352,8 @@ def main():
     if not mot_trang:                     # bản một trang không đăng nhập Google
         (goi / '.secrets').mkdir()
         shutil.copy2(client, goi / '.secrets' / 'google_client.json')
-    print(f'   ✓ {len(vao_goi)} file' + ('' if mot_trang else ' + .secrets/google_client.json'))
+    shutil.copy2(huong_dan_goi(ten_goc), goi / TEN_HUONG_DAN)
+    print(f'   ✓ {len(vao_goi)} file + {TEN_HUONG_DAN}' + ('' if mot_trang else ' + .secrets/google_client.json'))
 
     print('[3] Trang Streamlit → hàm ve()')
     ui, scripts = goi / 'ui', goi / 'scripts'

@@ -1,0 +1,69 @@
+# Hướng dẫn sử dụng — Bá Nin Land Documents (bản cài đặt)
+
+Bộ công cụ xử lý dữ liệu đất đai và hồ sơ quét: phân loại thửa, sổ theo dõi, in đơn đăng ký, OCR hồ sơ GCN / CCCD,
+rà soát kết quả và xuất báo cáo theo mẫu. Máy chỉ **hỗ trợ đọc** — mọi giá trị vào báo cáo đều phải qua người rà soát theo ảnh.
+
+Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này. Hướng dẫn chi tiết từng trang, từng bước nằm trong app:
+trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu hỏi và mục gập *Hướng dẫn chi tiết*.
+
+
+## 1. Cài đặt (một lần)
+
+1. Cài **LibreOffice** (libreoffice.org) — để tính lại công thức báo cáo và đọc file `.xls`.
+   Không cần cài Python.
+2. Giải nén file `BaNin_<ngày>_<mã>.zip` vào ổ `C:\` → được thư mục `C:\BaNin` (đường dẫn không dấu).
+3. Gửi địa chỉ Gmail của bạn cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn.
+4. Bấm đúp `C:\BaNin\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
+   - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app
+     (việc đang chạy cũng dừng).
+   - **2 Ẩn vào khay hệ thống**: không có cửa sổ đen, chỉ một biểu tượng ở góc phải thanh tác vụ (cạnh đồng hồ).
+     Lần đầu chọn 2 thì app tự chạy cùng Windows từ đó. Chuột phải biểu tượng: *Mở giao diện*, *Mở nhật ký*,
+     *Thoát*, *Khởi động cùng Windows* (bỏ tích để tắt tự chạy).
+   - **3 Thoát**.
+5. Trình duyệt mở `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó), đăng nhập Gmail.
+   Bản cài này làm việc trên **kho chung Google Drive**: nhiều máy cùng làm một địa bàn.
+
+
+## 2. Card màn hình (GPU)
+
+Phần đọc chữ chạy trên máy (đọc mã GCN, khung ô trên ảnh rà soát) tự dùng **card màn hình** nếu máy có
+(NVIDIA, AMD hay Intel đều được) — **không cần cài hay cấu hình gì**. Máy không có card thì đọc bằng CPU, chậm hơn.
+Máy có card mà dòng cấu hình máy (trang Đổi tên theo mã GCN, dòng **Máy này:**) không ghi GPU: cập nhật driver
+card màn hình rồi tắt app, mở lại.
+
+
+## 3. Các trang
+
+Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang.
+Đầu thanh bên chọn **Địa bàn** và **Thôn / TDP** đang làm.
+
+- **Tiến độ** — tiến độ địa bàn và mọi địa bàn.
+- Luồng Excel đất đai:
+  - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
+  - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
+  - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ.
+  - **Báo cáo ngày** — báo cáo hằng ngày theo thôn.
+- Luồng hồ sơ quét (OCR):
+  - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
+  - **Tiếp nhận hồ sơ** — điện thoại chụp hồ sơ gửi về máy này.
+  - **Đổi tên theo mã GCN** — đặt lại tên file PDF hồ sơ quét theo mã GCN.
+  - **Chạy bước OCR** — Bước 4 OCR hồ sơ → Bước 5 xuất báo cáo.
+  - **Rà soát OCR** — bắt buộc giữa Bước 4 và Bước 5: so từng dòng máy đọc với ảnh, sửa, đặt *Đã kiểm* / *Loại bỏ*.
+- **Hỏi đáp** — câu hỏi thường gặp và hướng dẫn chi tiết.
+
+Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
+
+
+## 4. Lỗi hay gặp
+
+- **Không ghi được, file đang mở trong Excel**: đóng file trong Excel rồi bấm Lưu / Chạy lại.
+- **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
+- **Không đăng nhập được / không thấy địa bàn**: Gmail chưa được quản trị cho phép hoặc chưa chia sẻ địa bàn — báo quản trị.
+- Lỗi khác: tra trang **Hỏi đáp** (gõ vài chữ của câu lỗi vào ô tìm, không cần dấu). Chế độ khay: chuột phải biểu tượng
+  → *Mở nhật ký* để xem app đã in gì.
+
+
+## 5. Có bản mới
+
+Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin`.
+**Giữ nguyên thư mục `.secrets` (đăng nhập) và thư mục `data`.**
