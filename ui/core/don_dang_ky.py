@@ -712,6 +712,45 @@ def tach_pdf(pdf, so_trang_cuoi=1):
     return out[0], out[1]
 
 
+def goi_y_quy_doi_to(bang, dia_ban=''):
+    """Câu hiện khi rê chuột vào dấu ? cạnh ô "Tờ bản đồ số" (11/11/2026, người dùng: ô ghi tờ cấp 2 nên cần cách quy đổi số tờ của địa
+    bàn). bang = config.QUY_DOI_TO[địa bàn] (None → địa bàn chưa có bảng). Mỗi dòng một ý, dòng đầu nói rõ ô ghi tờ hiện hành."""
+    dong = ['Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.']
+    if not bang:
+        dong.append('Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.')
+        return '\n'.join(dong)
+    dong.append('Quy đổi từ tờ cũ:')
+
+    def khoang(m):
+        a, b, c = m['to_tu'], m['to_den'], m.get('cong', 0)
+        tu, den = (f'{a}', f'{b}') if b < 9999 else (f'{a}', 'trở lên')
+        if not c:
+            return f'tờ {tu}–{den} giữ số' if b < 9999 else f'tờ {tu} {den} giữ số'
+        return f'tờ {tu}–{den} cộng {c} (thành {a + c}–{b + c})'
+    for m in bang.get('mac_dinh', []):
+        dong.append(f'• {khoang(m)}')
+    for m in bang.get('xa_cu', []):
+        dong.append(f'• {m["ten"]} cũ: {khoang(m)}')
+        if m.get('to_doi_thua'):
+            dong.append(f'   (tờ {_day_so(m["to_doi_thua"])} đã đánh lại số thửa — kiểm số thửa trên bản đồ)')
+    for thon, xa in (bang.get('thon_xa_cu') or {}).items():
+        dong.append(f'• Thôn {thon} thuộc {xa} cũ.')
+    return '\n'.join(dong)
+
+
+def _day_so(ds):
+    """[130, 131, 132, 138, 147] → '130–132, 138, 147'."""
+    ds = sorted(set(int(x) for x in ds))
+    ra, i = [], 0
+    while i < len(ds):
+        j = i
+        while j + 1 < len(ds) and ds[j + 1] == ds[j] + 1:
+            j += 1
+        ra.append(f'{ds[i]}–{ds[j]}' if j > i + 1 else (f'{ds[i]}, {ds[j]}' if j == i + 1 else f'{ds[i]}'))
+        i = j + 1
+    return ', '.join(ra)
+
+
 def ma_ho_so(mau, d, ma_xa):
     """Mã hồ sơ đơn ĐKĐĐ chưa có GCN: CHUACOGIAY_<mã xã>_<tờ>_<thửa> của thửa (mẫu nhiều thửa: thửa đầu bảng) — như ocr/don_dkdd.ma_ho_so.
     Thiếu mã xã / tờ / thửa → ''."""
