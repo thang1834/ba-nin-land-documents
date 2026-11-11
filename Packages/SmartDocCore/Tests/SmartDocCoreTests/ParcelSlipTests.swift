@@ -11,12 +11,13 @@ import UniformTypeIdentifiers
 
     /// Các ô của một dòng thành chữ để so.
     private static func cells(_ rows: [ParcelSlipRow]) -> [[String]] {
-        rows.map { [$0.sheet, $0.number, $0.area, $0.place] }
+        rows.map { [$0.sheet, $0.number, $0.area] }
     }
 
     @Test func eachTypedLineIsOneParcel() {
         let rows = ParcelQuickEntry.parse("7 12 773,4 Đồng Cao\n\n  7   13   520  \n8 14a 1250.5 Cửa Mẫu trên\n")
-        #expect(Self.cells(rows) == [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520", ""], ["8", "14a", "1250,5", "Cửa Mẫu trên"]])
+        // Xứ đồng gõ sau diện tích bị bỏ qua: đơn chỉ lấy tờ, thửa, diện tích.
+        #expect(Self.cells(rows) == [["7", "12", "773,4"], ["7", "13", "520"], ["8", "14a", "1250,5"]])
         #expect(rows.allSatisfy { !$0.unsure && $0.note.isEmpty })
         #expect(Set(rows.map(\.id)).count == 3)
         #expect(ParcelQuickEntry.parse("").isEmpty)
@@ -36,32 +37,32 @@ import UniformTypeIdentifiers
     }
 
     @Test func tabsSemicolonsAndBarsSeparateCells() {
-        let expected = [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520", ""]]
+        let expected = [["7", "12", "773,4"], ["7", "13", "520"]]
         #expect(Self.cells(ParcelQuickEntry.parse("7\t12\t773,4\tĐồng Cao\n7\t13\t520\t")) == expected)
         #expect(Self.cells(ParcelQuickEntry.parse("7; 12; 773,4; Đồng Cao\r\n7;13;520")) == expected)
         #expect(Self.cells(ParcelQuickEntry.parse("| 7 | 12 | 773,4 | Đồng Cao |\n|7|13|520|")) == expected)
         // Xứ đồng gõ trước diện tích (thứ tự cột của nhiều phiếu kê tay) vẫn nhận ra diện tích.
-        #expect(Self.cells(ParcelQuickEntry.parse("7 12 Đồng Cao 773,4\n7 13 Khu 2 520")) == [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520", "Khu 2"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("7 12 Đồng Cao 773,4\n7 13 Khu 2 520")) == [["7", "12", "773,4"], ["7", "13", "520"]])
         // Ô trống giữa dòng dán từ bảng: giữ đúng cột.
         let gap = ParcelQuickEntry.parse("7\t\t773,4\tĐồng Cao")
-        #expect(Self.cells(gap) == [["7", "", "773,4", "Đồng Cao"]])
+        #expect(Self.cells(gap) == [["7", "", "773,4"]])
         #expect(gap[0].unsure)
     }
 
     @Test func aLeadingRowNumberIsDropped() {
-        let expected = [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520", ""]]
+        let expected = [["7", "12", "773,4"], ["7", "13", "520"]]
         #expect(Self.cells(ParcelQuickEntry.parse("1. 7 12 773,4 Đồng Cao\n2. 7 13 520")) == expected)
         #expect(Self.cells(ParcelQuickEntry.parse("1) 7 12 773,4 Đồng Cao\n2) 7 13 520")) == expected)
         #expect(Self.cells(ParcelQuickEntry.parse("1, 7 12 773,4 Đồng Cao\n2, 7 13 520")) == expected)
         // Bốn số liền nhau: số đầu là số thứ tự.
         #expect(Self.cells(ParcelQuickEntry.parse("1 7 12 773,4 Đồng Cao\n2 7 13 520")) == expected)
-        #expect(Self.cells(ParcelQuickEntry.parse("5\t7\t12\t773,4")) == [["7", "12", "773,4", ""]])
+        #expect(Self.cells(ParcelQuickEntry.parse("5\t7\t12\t773,4")) == [["7", "12", "773,4"]])
         // Cột đầu đếm liên tiếp và xứ đồng đứng trước diện tích.
-        #expect(Self.cells(ParcelQuickEntry.parse("3 7 12 Đồng Cao 773,4\n4 7 13 Cửa Mẫu 520")) == [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520", "Cửa Mẫu"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("3 7 12 Đồng Cao 773,4\n4 7 13 Cửa Mẫu 520")) == [["7", "12", "773,4"], ["7", "13", "520"]])
         // Không có số thứ tự: số tờ không bị nuốt, kể cả khi xứ đồng có chữ số.
-        #expect(Self.cells(ParcelQuickEntry.parse("7 12 300 Khu 2")) == [["7", "12", "300", "Khu 2"]])
-        #expect(Self.cells(ParcelQuickEntry.parse("7 12 773,4 2 vụ\n7 13 520 Khu 3")) == [["7", "12", "773,4", "2 vụ"], ["7", "13", "520", "Khu 3"]])
-        #expect(Self.cells(ParcelQuickEntry.parse("7 12 300 Đồng Cao\n8 13 310 Cửa Mẫu")) == [["7", "12", "300", "Đồng Cao"], ["8", "13", "310", "Cửa Mẫu"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("7 12 300 Khu 2")) == [["7", "12", "300"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("7 12 773,4 2 vụ\n7 13 520 Khu 3")) == [["7", "12", "773,4"], ["7", "13", "520"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("7 12 300 Đồng Cao\n8 13 310 Cửa Mẫu")) == [["7", "12", "300"], ["8", "13", "310"]])
     }
 
     @Test func aPastedTableWithAHeaderMapsItsColumns() {
@@ -74,7 +75,8 @@ import UniformTypeIdentifiers
         Tổng\t\t\t\t2543,9\t
         """
         let rows = ParcelQuickEntry.parse(pasted)
-        #expect(Self.cells(rows) == [["7", "12", "773,4", "Đồng Cao"], ["7", "13", "520,5", "Cửa Mẫu"], ["8", "", "1,250", "Bãi Mẫu"]])
+        // Cột Xứ đồng bị bỏ qua.
+        #expect(Self.cells(rows) == [["7", "12", "773,4"], ["7", "13", "520,5"], ["8", "", "1,250"]])
         #expect(rows.map(\.note) == ["lúa 2 vụ", "", "Thiếu số thửa"])
         #expect(rows.map(\.unsure) == [false, false, true])
 
@@ -84,10 +86,12 @@ import UniformTypeIdentifiers
         (1);(2);(3);(4);(5);(6)
         1;12;7;Thôn Đồng Mẫu, Xã Mẫu Sơn;773,4;LUC
         """
-        #expect(Self.cells(ParcelQuickEntry.parse(form)) == [["7", "12", "773,4", "Thôn Đồng Mẫu, Xã Mẫu Sơn"]])
+        #expect(Self.cells(ParcelQuickEntry.parse(form)) == [["7", "12", "773,4"]])
+        // Dòng chỉ có xứ đồng (không tờ, thửa, diện tích) không phải một thửa.
+        #expect(ParcelQuickEntry.parse("Số tờ\tSố thửa\tXứ đồng\tDiện tích\n\t\tĐồng Cao\t\n7\t12\t\t300").count == 1)
         // Tiêu đề gõ bằng dấu cách không tách được cột: chỉ bỏ dòng tiêu đề.
-        #expect(Self.cells(ParcelQuickEntry.parse("Số tờ  Số thửa  Diện tích\n7 12 773,4")) == [["7", "12", "773,4", ""]])
-        #expect(Self.cells(ParcelQuickEntry.parse("tờ thửa dt\n7 12 773,4")) == [["7", "12", "773,4", ""]])
+        #expect(Self.cells(ParcelQuickEntry.parse("Số tờ  Số thửa  Diện tích\n7 12 773,4")) == [["7", "12", "773,4"]])
+        #expect(Self.cells(ParcelQuickEntry.parse("tờ thửa dt\n7 12 773,4")) == [["7", "12", "773,4"]])
     }
 
     @Test func aLineMissingPartsStillComesOutMarkedUnsure() {
@@ -115,23 +119,13 @@ import UniformTypeIdentifiers
     @Test func aSlipRowBecomesAParcelOfTheForm() {
         let defaults = LandParcel(number: "x", sheet: "y", address: "Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu", area: "z",
                                   landUse: "LUC", term: "50 năm", origin: "Nhà nước giao đất không thu tiền sử dụng đất")
-        let row = ParcelSlipRow(sheet: "7", number: "12", area: "773,4", place: "Cửa Mẫu", note: "lúa", unsure: true)
+        let row = ParcelSlipRow(sheet: "7", number: "12", area: "773,4", note: "lúa", unsure: true)
         let plain = LandParcel(row: row, defaults: defaults)
         #expect([plain.number, plain.sheet, plain.area] == ["12", "7", "773,4"])
+        // Địa chỉ thửa là địa chỉ chung của dòng mẫu, không ghép xứ đồng.
         #expect(plain.address == "Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
         #expect([plain.landUse, plain.term, plain.origin] == ["LUC", "50 năm", "Nhà nước giao đất không thu tiền sử dụng đất"])
-        // Ghép xứ đồng vào đầu địa chỉ khi được yêu cầu.
-        #expect(LandParcel(row: row, defaults: defaults, placePrefix: true).address == "Xứ đồng Cửa Mẫu, Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
-        var named = row
-        named.place = "xứ đồng Cửa Mẫu"
-        #expect(LandParcel(row: named, defaults: defaults, placePrefix: true).address == "xứ đồng Cửa Mẫu, Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
-        #expect(LandParcel(row: row, placePrefix: true).address == "Xứ đồng Cửa Mẫu")
-        named.place = "  "
-        #expect(LandParcel(row: named, defaults: defaults, placePrefix: true).address == defaults.address)
         #expect(LandParcel(row: row).address == "")
-        // Hàm khởi tạo cũ (không có `placePrefix`) vẫn còn nguyên tên cho nơi đang gọi nó.
-        let old: (ParcelSlipRow, LandParcel) -> LandParcel = LandParcel.init(row:defaults:)
-        #expect(old(row, defaults).address == defaults.address)
     }
 
     // MARK: Ảnh thử
@@ -195,10 +189,11 @@ import UniformTypeIdentifiers
         let row = try #require(properties["rows"]?["items"] as? [String: Any])
         #expect(row["type"] as? String == "object")
         #expect(row["additionalProperties"] as? Bool == false)
-        #expect(row["required"] as? [String] == ["sheet", "number", "area", "place", "note", "unsure"])
+        // Chỉ tờ, thửa, diện tích: xứ đồng không vào đơn nên không hỏi.
+        #expect(row["required"] as? [String] == ["sheet", "number", "area", "note", "unsure"])
         let cells = try #require(row["properties"] as? [String: [String: Any]])
         #expect(cells.mapValues { $0["type"] as? String } == ["sheet": "string", "number": "string", "area": "string",
-                                                               "place": "string", "note": "string", "unsure": "boolean"])
+                                                               "note": "string", "unsure": "boolean"])
         let text = String(decoding: try JSONSerialization.data(withJSONObject: schema), as: UTF8.self)
         for banned in ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "pattern", "multipleOf"] {
             #expect(!text.contains(banned))
@@ -255,7 +250,7 @@ import UniformTypeIdentifiers
             #expect(!raw.contains(banned))
         }
         // Thứ tự khóa của schema là thứ tự model viết ra: các dòng trước, lời nhắn chung sau.
-        let order = try ["\"holder_name\"", "\"rows\"", "\"sheet\"", "\"number\"", "\"area\"", "\"place\"", "\"note\"", "\"unsure\"", "\"remarks\""]
+        let order = try ["\"holder_name\"", "\"rows\"", "\"sheet\"", "\"number\"", "\"area\"", "\"note\"", "\"unsure\"", "\"remarks\""]
             .map { try #require(raw.range(of: $0)).lowerBound }
         #expect(order == order.sorted())
 
@@ -425,8 +420,8 @@ import UniformTypeIdentifiers
 
     private static let answer = """
     {"holder_name":" Nguyễn Văn Mẫu ","rows":[\
-    {"sheet":"7","number":"12","area":"773,4","place":"Đồng Cao","note":"","unsure":false},\
-    {"sheet":"7","number":"441","area":"1250,5","place":"Cửa\\nMẫu","note":"số thửa có thể là 444","unsure":true}],\
+    {"sheet":"7","number":"12","area":"773,4","note":"","unsure":false},\
+    {"sheet":"7","number":"441","area":" 1250,5\\n","note":"số thửa có thể là 444","unsure":true}],\
     "remarks":"Dòng 6 bị che một phần"}
     """
 
@@ -440,7 +435,7 @@ import UniformTypeIdentifiers
     private static func check(_ reading: ParcelSlipReading) {
         #expect(reading.holderName == "Nguyễn Văn Mẫu")
         #expect(reading.remarks == "Dòng 6 bị che một phần")
-        #expect(cells(reading.rows) == [["7", "12", "773,4", "Đồng Cao"], ["7", "441", "1250,5", "Cửa Mẫu"]])
+        #expect(cells(reading.rows) == [["7", "12", "773,4"], ["7", "441", "1250,5"]])
         #expect(reading.rows.map(\.note) == ["", "số thửa có thể là 444"])
         #expect(reading.rows.map(\.unsure) == [false, true])
     }
@@ -461,6 +456,10 @@ import UniformTypeIdentifiers
         // Phiếu không có dòng nào đọc được vẫn là một kết quả hợp lệ.
         let empty = try ParcelSlipReader.parse(status: 200, body: try Self.claude([["type": "text", "text": #"{"holder_name":"","rows":[],"remarks":"Ảnh không phải phiếu kê"}"#]]))
         #expect(empty == ParcelSlipReading(rows: [], holderName: "", remarks: "Ảnh không phải phiếu kê"))
+        // Trả lời còn kèm xứ đồng (khóa thừa) vẫn đọc được; xứ đồng bị bỏ qua.
+        let extra = #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","place":"Đồng Cao","note":"","unsure":false}],"remarks":""}"#
+        let kept = try ParcelSlipReader.parse(status: 200, body: try Self.claude([["type": "text", "text": extra]]))
+        #expect(Self.cells(kept.rows) == [["7", "12", "1"]])
     }
 
     @Test func aClaudeAnswerThatStoppedEarlyIsNotParsed() throws {
@@ -493,12 +492,12 @@ import UniformTypeIdentifiers
             #"{"rows":[],"remarks":""}"#,
             #"{"holder_name":"","rows":[]}"#,
             #"{"holder_name":"","remarks":""}"#,
-            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","place":"","unsure":false}],"remarks":""}"#,
+            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","unsure":false}],"remarks":""}"#,
             // Sai kiểu.
             #"{"holder_name":"","rows":{},"remarks":""}"#,
-            #"{"holder_name":"","rows":[{"sheet":7,"number":"12","area":"1","place":"","note":"","unsure":false}],"remarks":""}"#,
-            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","place":"","note":"","unsure":1}],"remarks":""}"#,
-            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","place":"","note":"","unsure":"true"}],"remarks":""}"#,
+            #"{"holder_name":"","rows":[{"sheet":7,"number":"12","area":"1","note":"","unsure":false}],"remarks":""}"#,
+            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","note":"","unsure":1}],"remarks":""}"#,
+            #"{"holder_name":"","rows":[{"sheet":"7","number":"12","area":"1","note":"","unsure":"true"}],"remarks":""}"#,
             #"{"holder_name":null,"rows":[],"remarks":""}"#,
         ]
         for text in wrong {

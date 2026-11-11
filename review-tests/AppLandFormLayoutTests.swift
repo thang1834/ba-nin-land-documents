@@ -43,7 +43,7 @@ struct AppLandFormLayoutTests {
         LandFormBed.subviews(of: try #require(window.contentView)).compactMap { $0 as? NSControl }.filter { !$0.isHiddenOrHasHiddenAncestor }
     }
 
-    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích, Xứ đồng].
+    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích].
     private func grid(in window: NSWindow) throws -> [[NSTextField]] {
         let fields = try controls(in: window).compactMap { $0 as? NSTextField }.filter(\.isEditable)
         func frame(_ field: NSTextField) -> NSRect { field.convert(field.bounds, to: nil) }
@@ -90,7 +90,7 @@ struct AppLandFormLayoutTests {
             if form.form.template.hasParcelTable {
                 let rows = try grid(in: made.window)
                 #expect(rows.count == 9, "8 thửa và một dòng trống để gõ tiếp")
-                #expect(rows.filter { $0.count == 4 }.count == rows.count, "mỗi thửa một dòng bốn ô")
+                #expect(rows.filter { $0.count == 3 }.count == rows.count, "mỗi thửa một dòng ba ô: tờ, thửa, diện tích")
             }
         }
     }
@@ -104,11 +104,11 @@ struct AppLandFormLayoutTests {
         defer { window.orderOut(nil) }
         let draft = try #require(LandFormDrafts.shared.existing(made.id))
         var rows = try grid(in: window)
-        try #require(rows.count == 3 && rows.filter { $0.count == 4 }.count == 3, "lưới phải có ba dòng bốn ô")
+        try #require(rows.count == 3 && rows.filter { $0.count == 3 }.count == 3, "lưới phải có ba dòng ba ô")
 
-        // Tab đi qua bốn ô của dòng rồi sang ô Tờ của dòng kế, không dừng ở nút mở rộng hay nút bỏ dòng.
+        // Tab đi qua ba ô của dòng rồi sang ô Tờ của dòng kế, không dừng ở nút mở rộng hay nút bỏ dòng.
         #expect(window.makeFirstResponder(rows[0][0]))
-        for expected in [rows[0][1], rows[0][2], rows[0][3], rows[1][0]] {
+        for expected in [rows[0][1], rows[0][2], rows[1][0]] {
             try await press(window) { $0.insertTab(nil) }
             #expect(focused(window) === expected)
         }
@@ -127,25 +127,16 @@ struct AppLandFormLayoutTests {
         try await typeText(window, "415,5")
         try await press(window) { $0.insertNewline(nil) }
         rows = try grid(in: window)
-        try #require(rows.count == 4 && rows.filter { $0.count == 4 }.count == 4, "lưới phải có bốn dòng bốn ô")
+        try #require(rows.count == 4 && rows.filter { $0.count == 3 }.count == 4, "lưới phải có bốn dòng ba ô")
         try #require(draft.rows.count == 4)
         #expect(focused(window) === rows[3][0], "Enter ở dòng vừa gõ: con trỏ sang dòng trống mới")
         let typed = draft.rows[2]
         #expect(typed.sheet == "7", "ô Tờ bỏ trống lấy số tờ của dòng trên")
         #expect(typed.area == "415,5")
-        #expect(typed.address == LandFormBed.address)
+        #expect(typed.address == LandFormBed.address, "địa chỉ thửa là địa chỉ chung, không có xứ đồng")
         #expect(typed.landUse == "LUC")
         #expect(rows[2][0].stringValue == "7")
         #expect(draft.record.form.filledParcels.count == 3)
-
-        // Ô Xứ đồng: gõ được dấu cách giữa các chữ (ô đọc lại đúng chữ vừa gõ), địa chỉ ghép với địa chỉ chung.
-        #expect(window.makeFirstResponder(rows[2][3]))
-        try await typeText(window, "Đồng")
-        try await typeText(window, " ")
-        #expect(rows[2][3].stringValue == "Đồng ")
-        try await typeText(window, "Cửa")
-        #expect(rows[2][3].stringValue == "Đồng Cửa")
-        #expect(draft.rows[2].address == "Xứ đồng Đồng Cửa, \(LandFormBed.address)")
 
         // Chữ gõ trong cửa sổ nằm trong nháp và xuống kho khi xả.
         await LandFormDrafts.flush()

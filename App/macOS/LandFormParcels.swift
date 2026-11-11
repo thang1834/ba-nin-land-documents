@@ -1,18 +1,19 @@
 import Foundation
 import SmartDocCore
 
-/// Một ô của lưới nhiều thửa, để biết con trỏ đang ở đâu và Enter đi tới đâu.
+/// Một ô của lưới nhiều thửa, để biết con trỏ đang ở đâu và Enter đi tới đâu. Lưới chỉ có tờ, thửa, diện tích: địa chỉ
+/// thửa là địa chỉ chung của dòng mẫu (xứ đồng trên phiếu không vào đơn), thửa nào khác thì sửa riêng ở phần mở rộng.
 struct ParcelCell: Hashable {
     enum Column: Int, CaseIterable {
-        case sheet, number, area, place
+        case sheet, number, area
     }
 
     var row: UUID
     var column: Column
 }
 
-/// Phép tính của bảng nhiều thửa, tách khỏi giao diện để thử được: ghép xứ đồng với địa chỉ chung, suy dòng mẫu từ các
-/// dòng đang có, cộng diện tích.
+/// Phép tính của bảng nhiều thửa, tách khỏi giao diện để thử được: suy dòng mẫu từ các dòng đang có, cộng diện tích, và
+/// đọc địa chỉ "Xứ đồng …, <địa chỉ chung>" của đơn làm từ bản trước (bản đó có cột xứ đồng).
 enum LandFormParcels {
     static let placeWord = "Xứ đồng"
 
@@ -21,8 +22,7 @@ enum LandFormParcels {
         [parcel.sheet, parcel.number, parcel.area].contains { !LandForm.tidy($0).isEmpty }
     }
 
-    /// Địa chỉ của một thửa: xứ đồng đứng trước địa chỉ chung. Không sửa gì chữ người dùng gõ (kể cả dấu cách cuối), để ô
-    /// đang gõ đọc lại đúng từng ký tự vừa gõ.
+    /// Địa chỉ của một thửa có xứ đồng đứng trước địa chỉ chung (đơn làm từ bản trước). Không sửa gì chữ đã có.
     static func address(place: String, base: String) -> String {
         guard !place.isEmpty else { return base }
         let named = "\(placeWord) \(place)"
@@ -42,13 +42,6 @@ enum LandFormParcels {
             rest.removeLast(suffix.count)
         }
         return rest
-    }
-
-    /// Phiếu ghi sẵn "Xứ đồng Cửa Đình" thì chỉ lấy "Cửa Đình", để địa chỉ không lặp chữ.
-    static func barePlace(_ text: String) -> String {
-        let tidied = LandForm.tidy(text)
-        let prefix = placeWord.lowercased() + " "
-        return tidied.lowercased().hasPrefix(prefix) ? LandForm.tidy(String(tidied.dropFirst(prefix.count))) : tidied
     }
 
     /// Địa chỉ chung nằm sau phần xứ đồng của một địa chỉ ("Xứ đồng Cửa, Thôn A, Xã B" → "Thôn A, Xã B").
@@ -77,10 +70,11 @@ enum LandFormParcels {
                           term: common(used.map(\.term)), origin: common(used.map(\.origin)))
     }
 
-    /// Thửa có ô khác dòng mẫu (địa chỉ viết riêng, loại đất, thời hạn hay nguồn gốc khác).
+    /// Thửa có ô khác dòng mẫu (địa chỉ khác địa chỉ chung, kể cả địa chỉ có xứ đồng của đơn cũ; loại đất, thời hạn hay
+    /// nguồn gốc khác). Lưới không có cột địa chỉ nên đây là chỗ duy nhất người dùng thấy thửa đó khác.
     static func isCustom(_ parcel: LandParcel, defaults: LandParcel) -> Bool {
         guard !parcel.isBlank else { return false }
-        return place(of: parcel.address, base: defaults.address) == nil || parcel.landUse != defaults.landUse
+        return parcel.address != defaults.address || parcel.landUse != defaults.landUse
             || parcel.term != defaults.term || parcel.origin != defaults.origin
     }
 

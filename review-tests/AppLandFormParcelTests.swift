@@ -43,13 +43,12 @@ struct AppLandFormParcelTests {
 
     /// Gõ một dòng như người dùng: từng ô, Enter ở ô cuối.
     @discardableResult
-    private func type(_ draft: LandFormDraft, sheet: String, number: String, area: String, place: String = "") throws -> ParcelCell {
+    private func type(_ draft: LandFormDraft, sheet: String, number: String, area: String) throws -> ParcelCell {
         let row = try #require(draft.rows.last).id
         if !sheet.isEmpty { draft.setCell(row, .sheet, to: sheet) }
         draft.setCell(row, .number, to: number)
         draft.setCell(row, .area, to: area)
-        if !place.isEmpty { draft.setCell(row, .place, to: place) }
-        return draft.submit(ParcelCell(row: row, column: place.isEmpty ? .area : .place))
+        return draft.submit(ParcelCell(row: row, column: .area))
     }
 
     @Test func aTypedRowTakesTheTemplateRowAndABlankRowIsAlwaysReady() throws {
@@ -115,48 +114,46 @@ struct AppLandFormParcelTests {
         #expect((try line(draft, 4)).isBlank)
     }
 
-    @Test func thePlaceColumnKeepsExactlyWhatIsTypedInFrontOfTheSharedAddress() throws {
+    @Test func theGridIsSheetNumberAreaAndTheAddressIsTheSharedOne() throws {
+        // Lưới chỉ có tờ, thửa, diện tích: xứ đồng là phần địa chỉ, không có ô riêng.
+        #expect(ParcelCell.Column.allCases == [.sheet, .number, .area])
         let draft = emptyTable()
+        try type(draft, sheet: "7", number: "12", area: "300,5")
         let row = (try line(draft, 0)).id
-        draft.setCell(row, .sheet, to: "7")
-        // Gõ từng ký tự, kể cả dấu cách cuối: ô đọc lại đúng chữ vừa gõ (không thì con trỏ nhảy, không gõ được dấu cách).
-        for typed in ["Đ", "Đồng", "Đồng ", "Đồng Cửa"] {
-            draft.setCell(row, .place, to: typed)
-            #expect(draft.text((try line(draft, 0)), .place) == typed)
-        }
-        #expect((try line(draft, 0)).address == "Xứ đồng Đồng Cửa, \(Self.base)")
-        #expect(!LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
-        // Xóa xứ đồng: về lại địa chỉ chung.
-        draft.setCell(row, .place, to: "")
+        #expect([draft.text((try line(draft, 0)), .sheet), draft.text((try line(draft, 0)), .number),
+                 draft.text((try line(draft, 0)), .area)] == ["7", "12", "300,5"])
         #expect((try line(draft, 0)).address == Self.base)
-        // Gõ kèm chữ "Xứ đồng": rời dòng thì bỏ chữ lặp.
-        draft.setCell(row, .place, to: "xứ đồng Bãi Giữa ")
-        draft.commitRow(row)
-        #expect((try line(draft, 0)).address == "Xứ đồng Bãi Giữa, \(Self.base)")
-        #expect(draft.text((try line(draft, 0)), .place) == "Bãi Giữa")
+        #expect(!LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
 
-        // Địa chỉ viết riêng (sửa ở phần mở rộng của dòng): ô hiện cả địa chỉ và sửa nguyên văn.
+        // Địa chỉ khác (sửa ở phần mở rộng của dòng) là thửa sửa riêng; "Theo dòng mẫu" đưa về địa chỉ chung.
         draft.setField(row, \.address, to: "Khu Đồng Trên, Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
         #expect(LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
-        #expect(draft.text((try line(draft, 0)), .place) == "Khu Đồng Trên, Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
-        draft.setCell(row, .place, to: "Khu Đồng Trên, Thôn Bãi Mẫu")
-        #expect((try line(draft, 0)).address == "Khu Đồng Trên, Thôn Bãi Mẫu")
         draft.followDefaults(row)
         #expect((try line(draft, 0)).address == Self.base)
         #expect(!LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
+
+        // Đơn làm từ bản trước có xứ đồng ghép trước địa chỉ chung: lưới không còn ô để thấy, nên thửa đó hiện là sửa riêng.
+        draft.setField(row, \.address, to: "Xứ đồng Đồng Cửa, \(Self.base)")
+        #expect(LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
+        // Bỏ hết số liệu của dòng mà còn địa chỉ riêng: dòng vẫn giữ, không mất chữ đã có.
+        for column in ParcelCell.Column.allCases { draft.setCell(row, column, to: "") }
+        #expect(!(try line(draft, 0)).isBlank)
     }
 
     @Test func editingTheTemplateRowUpdatesTheRowsThatFollowIt() throws {
         let draft = emptyTable()
-        try type(draft, sheet: "7", number: "12", area: "300,5", place: "Đồng Cửa")
+        try type(draft, sheet: "7", number: "12", area: "300,5")
         try type(draft, sheet: "7", number: "15", area: "250")
         try type(draft, sheet: "9", number: "3", area: "410")
+        // Thửa đầu có địa chỉ kiểu đơn làm từ bản trước (xứ đồng ghép trước địa chỉ chung).
+        draft.setField((try line(draft, 0)).id, \.address, to: "Xứ đồng Đồng Cửa, \(Self.base)")
         // Thửa thứ ba sửa riêng loại đất và địa chỉ.
         let odd = (try line(draft, 2)).id
         draft.setField(odd, \.landUse, to: "BHK")
         draft.setField(odd, \.address, to: "Khu Đồng Trên, Thôn Bãi Mẫu")
 
-        // Gõ lại địa chỉ chung từng ký tự (như người dùng): các thửa theo dòng mẫu đổi theo, giữ nguyên xứ đồng.
+        // Gõ lại địa chỉ chung từng ký tự (như người dùng): các thửa theo dòng mẫu đổi theo; địa chỉ có xứ đồng của đơn
+        // cũ đổi phần địa chỉ chung, giữ xứ đồng.
         let new = "Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu"
         for end in [4, 9, 20, new.count] { draft.setDefault(\.address, to: String(new.prefix(end))) }
         #expect((try line(draft, 0)).address == "Xứ đồng Đồng Cửa, \(new)")
@@ -188,10 +185,9 @@ struct AppLandFormParcelTests {
         #expect(draft.defaults.landUse == "LUC")
         #expect(draft.defaults.term == "50 năm")
         #expect(draft.defaults.origin == origin)
-        #expect(draft.text((try line(draft, 0)), .place) == "Cửa Đình")
-        #expect(draft.text((try line(draft, 1)), .place) == "")
-        #expect(draft.text((try line(draft, 2)), .place) == "Khu Đồng Trên, Thôn Bãi Mẫu")
-        #expect(!LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
+        // Địa chỉ chung không lấy phần xứ đồng của đơn cũ; thửa còn xứ đồng hiện là sửa riêng để người dùng thấy.
+        #expect(LandFormParcels.isCustom((try line(draft, 0)), defaults: draft.defaults))
+        #expect(!LandFormParcels.isCustom((try line(draft, 1)), defaults: draft.defaults))
         #expect(LandFormParcels.isCustom((try line(draft, 2)), defaults: draft.defaults))
         #expect(!draft.isDirty, "mở đơn không tính là sửa đơn")
         #expect(LandFormParcels.summary(draft.rows) == "3 thửa · 510,5 m²")
@@ -209,33 +205,31 @@ struct AppLandFormParcelTests {
         let draft = emptyTable()
         try type(draft, sheet: "7", number: "12", area: "300,5")
         let slip = [
-            ParcelSlipRow(sheet: " 9 ", number: "3", area: "1.120,4", place: "Xứ đồng Bãi Mẫu"),
+            ParcelSlipRow(sheet: " 9 ", number: "3", area: "1.120,4"),
             ParcelSlipRow(sheet: "9", number: "8", area: "415"),
             ParcelSlipRow(),
-            ParcelSlipRow(sheet: "", number: "21", area: "77", place: "", unsure: true),
+            ParcelSlipRow(sheet: "", number: "21", area: "77", unsure: true),
         ]
         #expect(draft.insert(slip, replacing: false) == 3, "dòng không có gì thì bỏ")
         #expect(draft.record.form.filledParcels.count == 4)
         #expect(draft.rows.last?.isBlank == true)
         let added = (try line(draft, 1))
         #expect(added.sheet == "9")
-        #expect(added.address == "Xứ đồng Bãi Mẫu, \(Self.base)")
+        #expect(added.address == Self.base, "địa chỉ thửa là địa chỉ chung")
         #expect(added.landUse == "LUC")
         #expect(added.term == "50 năm")
         #expect((try line(draft, 2)).address == Self.base)
         #expect(LandFormParcels.isIncomplete((try line(draft, 3))), "dòng thiếu số tờ vẫn vào bảng và được tô để sửa")
         #expect(!LandFormParcels.isIncomplete((try line(draft, 1))))
 
-        // Địa chỉ ghép đúng dạng của lõi (`LandParcel.init(row:defaults:placePrefix:)`), để ô Xứ đồng tách lại được.
-        let plain = ParcelSlipRow(sheet: "9", number: "4", area: "88", place: "Cửa Mẫu")
-        let byCore = LandParcel(row: plain, defaults: draft.defaults, placePrefix: true)
-        #expect(byCore.address == LandFormParcels.address(place: "Cửa Mẫu", base: draft.defaults.address))
-        #expect(LandFormParcels.place(of: byCore.address, base: draft.defaults.address) == "Cửa Mẫu")
+        // Cùng dạng với bộ chuyển của lõi (`LandParcel.init(row:defaults:)`).
+        let byCore = LandParcel(row: slip[0], defaults: draft.defaults)
+        #expect(byCore.address == added.address && byCore.landUse == added.landUse)
 
         // Thay các dòng đang có.
-        #expect(draft.insert(Array(slip.prefix(2)), replacing: true, placeInAddress: false) == 2)
+        #expect(draft.insert(Array(slip.prefix(2)), replacing: true) == 2)
         #expect(draft.record.form.filledParcels.map(\.number) == ["3", "8"])
-        #expect((try line(draft, 0)).address == Self.base, "không ghi xứ đồng thì mọi thửa dùng địa chỉ chung")
+        #expect(draft.record.form.filledParcels.allSatisfy { $0.address == Self.base })
         // Không có dòng nào dùng được: bảng giữ nguyên.
         #expect(draft.insert([ParcelSlipRow()], replacing: true) == 0)
         #expect(draft.record.form.filledParcels.count == 2)
@@ -297,7 +291,7 @@ struct AppLandFormParcelTests {
         // Giữ nguyên mã của từng thửa qua các lần gõ: kho so cả mã, đổi mã là lô bị coi như đã đổi.
         let id = (try line(draft, 0)).id
         draft.setCell(id, .area, to: "301")
-        draft.setCell(id, .place, to: "Đồng Cửa")
+        draft.setField(id, \.address, to: "Khu Đồng Trên, \(Self.base)")
         draft.commitRow(id)
         draft.setDefault(\.term, to: "Lâu dài")
         #expect((try line(draft, 0)).id == id)
@@ -316,6 +310,7 @@ struct AppLandFormParcelTests {
     @Test(.enabled(if: !ParcelQuickEntry.parse("7 12 300,5").isEmpty))
     func quickEntryTextGoesThroughTheCoreParserIntoTheTable() throws {
         let draft = emptyTable()
+        // Xứ đồng gõ kèm (chép theo phiếu) bị bỏ qua.
         let rows = ParcelQuickEntry.parse("7 12 300,5 Đồng Cửa\n7;15;250\n3. 9 3 1120.4 Bãi Mẫu\n")
         #expect(rows.count == 3)
         #expect(draft.insert(rows, replacing: false) == 3)
@@ -324,8 +319,7 @@ struct AppLandFormParcelTests {
         #expect(parcels.map(\.number) == ["12", "15", "3"])
         #expect(parcels[0].area == "300,5")
         #expect(parcels[2].area == "1120,4")
-        #expect(parcels[0].address == "Xứ đồng Đồng Cửa, \(Self.base)")
-        #expect(parcels[1].address == Self.base)
+        #expect(parcels.allSatisfy { $0.address == Self.base })
         #expect(parcels.allSatisfy { $0.landUse == "LUC" })
     }
 }
