@@ -241,6 +241,13 @@ const luuMa = useHanhDong(async () => {
   chon.value = sau?.id ?? ids.value[Math.min(vt + 1, ids.value.length - 1)] ?? h.id
   await napChiTiet()
 })
+// 📂 thư mục của hồ sơ đang xem, mở trên máy chạy máy chủ: đã chuyển → thư mục trong thư mục quét của thôn; chưa → ảnh chụp ở vùng chờ
+const GOI_Y_THU_MUC = 'Mở thư mục hồ sơ trong Explorer — đã chuyển: dau_vao/ho_so_quet/<thôn>/<Mã>/ (hai file PDF); chưa chuyển: thư mục ảnh chụp ở vùng chờ'
+const moThuMuc = useHanhDong(async () => {
+  if (!ct.value) return
+  const r = await api.post<{ cau: string; da_chuyen: boolean }>('/api/tiep-nhan/mo-thu-muc', { id: ct.value.id })
+  thongBao(r.cau, ct.value.da_chuyen && !r.da_chuyen ? 'warning' : 'success')
+})
 const trangDangXem = computed(() => ct.value?.trang[loai.value][viTri.value] ?? null)
 const anhUrl = computed(() => (ct.value && trangDangXem.value
   ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}` : ''))
@@ -463,6 +470,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                          :variant="loai === l ? 'solid' : 'outline'" @click="loai = l; viTri = 0" />
               </UFieldGroup>
               <span class="flex-1" />
+              <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" size="sm" aria-label="Mở thư mục hồ sơ" :title="GOI_Y_THU_MUC"
+                       :loading="moThuMuc.dang.value" @click="moThuMuc.chay()" />
               <UButton :icon="bieuTuong('keyboard_arrow_up')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ trước" title="Hồ sơ trước"
                        :disabled="viTriChon <= 0" @click="chonHoSo(ids[viTriChon - 1]!)" />
               <UButton :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ sau" title="Hồ sơ sau"
