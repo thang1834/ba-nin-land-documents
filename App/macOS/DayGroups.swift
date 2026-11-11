@@ -110,8 +110,9 @@ extension SidebarItem {
 }
 
 extension AppModel {
+    /// Các ngày của khu đang làm. Khu Đăng ký chỉ có lô đơn: dữ liệu đã nhập và lô mở để kiểm tra thuộc khu quét.
     var dayGroups: [DayGroup] {
-        let working = batches.map { batch in
+        let working = modeBatches.map { batch in
             let state: (icon: String, text: String) = batch.isUploaded ? ("checkmark.icloud", "Đã tải lên Drive")
                 : batch.exportedAt == nil ? ("tray.full", "Chưa xuất")
                 : batch.changedSinceExport ? ("arrow.clockwise.circle", "Có thay đổi sau khi xuất")
@@ -126,11 +127,13 @@ extension AppModel {
             let pdfCount = lot.report.cases.reduce(lot.report.otherFiles.count) { $0 + $1.fileNames.count }
             return DaySource(id: .report(lot.folder), name: lot.name, count: pdfCount, icon: "doc.text.magnifyingglass")
         }
-        return DayGroup.group(working + imported + opened)
+        return DayGroup.group(mode == .landForm ? working : working + imported + opened)
     }
 
+    /// Lô của ngày đó trong khu đang làm. Lô quét và lô đơn cùng ngày trùng tên, nên phải lọc theo khu trước.
     func defaultBatch(for date: Date) -> Batch? {
         let name = Naming.batchName(for: date)
+        let batches = modeBatches
         if let exact = batches.first(where: { $0.name == name }) { return exact }
         // Mở lại lô cũ cùng ngày, kể cả khi buổi quét đã đổi hay tên viết `4.11.26`. Lô chỉ có ngày đứng trước,
         // vì trước khi đổi định dạng đó là lô khớp đúng tên.

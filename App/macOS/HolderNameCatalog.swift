@@ -71,11 +71,18 @@ final class HolderNameCatalog: ObservableObject {
         return found
     }
 
-    /// Tên của một hồ sơ đang làm: tên trên GT trước, rồi tên chủ sử dụng trên GCN.
+    /// Tên của một hồ sơ đang làm: tên trên GT trước, rồi tên chủ sử dụng trên GCN. Hồ sơ đơn: họ tên đã gõ trên đơn
+    /// trước, rồi tên trên GT; ô GCN của nó là tờ đơn, không có "chủ sử dụng" nào để đọc.
     func persons(for record: CaseRecord) -> [PersonNameKey] {
-        PersonNameKey.merged([DocumentKind.gt, .gcn].compactMap { kind in
-            record.pages(kind).isEmpty ? nil : persons(key: HolderNameIndex.key(pages: record.pages(kind), kind: kind))
+        let typed = record.formHolderName.map { [PersonNameKey($0)] } ?? []
+        return PersonNameKey.merged([typed] + Self.readKinds(of: record).map { kind in
+            persons(key: HolderNameIndex.key(pages: record.pages(kind), kind: kind))
         })
+    }
+
+    /// Loại giấy của hồ sơ có trang để đọc tên người. Tờ đơn (ô GCN của hồ sơ đơn) không đọc: tên đã có trong thông tin gõ.
+    static func readKinds(of record: CaseRecord) -> [DocumentKind] {
+        [DocumentKind.gt, .gcn].filter { !record.pages($0).isEmpty && !(record.isForm && $0 == .gcn) }
     }
 
     func persons(openedFile url: URL) -> [PersonNameKey] {
@@ -96,7 +103,7 @@ final class HolderNameCatalog: ObservableObject {
         }
         for batch in batches.sorted(by: { $0.createdAt > $1.createdAt }) {
             for record in batch.cases.reversed() {
-                for kind in [DocumentKind.gt, .gcn] where !record.pages(kind).isEmpty {
+                for kind in Self.readKinds(of: record) {
                     let key = HolderNameIndex.key(pages: record.pages(kind), kind: kind)
                     guard wanted(key) else { continue }
                     list.append(.pages(key: key, batchID: batch.id, pages: Array(record.pages(kind).prefix(HolderNameReader.pageLimit(for: kind)))))
