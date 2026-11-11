@@ -582,6 +582,53 @@ enum FakePatterned {
     }
 }
 
+/// Thẻ giả 900×600 có ảnh chân dung vẽ bằng mã (không phải mặt người thật): nền ảnh sáng, mặt màu da, tóc đen, áo sẫm có
+/// vân hoặc áo xám trơn; vài dòng vạch thay cho chữ; bóng thật mép sắc đi từ mép phải thẻ vào (x > 620 + y/4, 0,6×).
+/// Tọa độ gốc trên trái.
+enum FakePortraitCard {
+    static let width = 900, height = 600
+    /// Ảnh in trên thẻ.
+    static let photo = CGRect(x: 60, y: 150, width: 240, height: 350)
+    /// Vùng đo trong ảnh: mặt, tóc, áo.
+    static let parts: [(String, Range<Int>, Range<Int>)] = [("mặt", 150..<210, 270..<340), ("tóc", 150..<210, 195..<225), ("áo", 100..<260, 420..<480)]
+    /// Giấy trong bóng và giấy ngoài bóng cùng hàng.
+    static let shadowed = (x: 780..<860, y: 20..<100), open = (x: 400..<500, y: 20..<100)
+
+    /// `backdrop`: màu nền ảnh (sau đầu). Nền ảnh xám nhạt, trơn, cùng sắc giấy là chỗ `color4` nhầm thành giấy trong bóng.
+    static func image(plainJacket: FakeSheet.Colour?, shadow: Bool = true, backdrop: (Double, Double, Double) = (0.95, 0.94, 0.96)) throws -> CGImage {
+        var bytes = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                var colour = (0.93, 0.96, 0.95)
+                if (60..<300).contains(x), (150..<500).contains(y) {
+                    colour = backdrop
+                    let dx = Double(x - 180) / 70, dy = Double(y - 300) / 90
+                    if dx * dx + dy * dy <= 1 { colour = (0.82, 0.62, 0.52) }
+                    let hy = Double(y - 240) / 60
+                    if y < 240, dx * dx + hy * hy <= 1.2 { colour = (0.12, 0.11, 0.13) }
+                    if y >= 400 { colour = plainJacket.map { ($0.r, $0.g, $0.b) } ?? ((x / 6 + y / 6) % 2 == 0 ? (0.30, 0.34, 0.26) : (0.42, 0.40, 0.30)) }
+                }
+                if (360..<840).contains(x), y % 50 < 5, (120..<480).contains(y), (x / 9) % 2 == 0 { colour = (0.1, 0.1, 0.12) }
+                let light = shadow && x > 620 + y / 4 ? 0.6 : 1.0
+                let i = (y * width + x) * 4
+                bytes[i] = UInt8(colour.0 * light * 255); bytes[i + 1] = UInt8(colour.1 * light * 255); bytes[i + 2] = UInt8(colour.2 * light * 255)
+            }
+        }
+        return try bytes.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try #require(c.makeImage())
+        }
+    }
+
+    /// Độ sáng trung bình (Rec. 709) của một vùng.
+    static func mean(_ b: [UInt8], _ x: Range<Int>, _ y: Range<Int>) -> Double {
+        var total = 0.0
+        for yy in y { for xx in x { let i = (yy * width + xx) * 4; total += (0.2126 * Double(b[i]) + 0.7152 * Double(b[i + 1]) + 0.0722 * Double(b[i + 2])) / 255 } }
+        return total / Double(x.count * y.count)
+    }
+}
+
 /// `color4`: bỏ bóng trên giấy màu có hoa văn mà không để lại mép hình ô, giữ màu giấy, hoa văn, chữ và dấu.
 /// Mỗi ca so với `color3` để chắc là tiến bộ thật trên đúng loại trang mà `color3` để lại vết loang.
 @Suite struct EnhancerShadowTests {
@@ -767,43 +814,15 @@ enum FakePatterned {
     /// sắc; cái phân biệt là nó nằm gọn trong thẻ, không chạy ra mép.
     @Test(arguments: [nil, FakeSheet.Colour(r: 0.5, g: 0.5, b: 0.52), FakeSheet.Colour(r: 0.45, g: 0.47, b: 0.55)])
     func portraitIsNotTreatedAsShadow(_ plainJacket: FakeSheet.Colour?) throws {
-        let w = 900, h = 600
-        var bytes = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<h {
-            for x in 0..<w {
-                var colour = (0.93, 0.96, 0.95)
-                if (60..<300).contains(x), (150..<500).contains(y) {
-                    colour = (0.95, 0.94, 0.96)
-                    let dx = Double(x - 180) / 70, dy = Double(y - 300) / 90
-                    if dx * dx + dy * dy <= 1 { colour = (0.82, 0.62, 0.52) }
-                    let hy = Double(y - 240) / 60
-                    if y < 240, dx * dx + hy * hy <= 1.2 { colour = (0.12, 0.11, 0.13) }
-                    if y >= 400 { colour = plainJacket.map { ($0.r, $0.g, $0.b) } ?? ((x / 6 + y / 6) % 2 == 0 ? (0.30, 0.34, 0.26) : (0.42, 0.40, 0.30)) }
-                }
-                if (360..<840).contains(x), y % 50 < 5, (120..<480).contains(y), (x / 9) % 2 == 0 { colour = (0.1, 0.1, 0.12) }
-                let light = x > 620 + y / 4 ? 0.6 : 1.0
-                let i = (y * w + x) * 4
-                bytes[i] = UInt8(colour.0 * light * 255); bytes[i + 1] = UInt8(colour.1 * light * 255); bytes[i + 2] = UInt8(colour.2 * light * 255)
-            }
-        }
-        let card = try bytes.withUnsafeMutableBytes { raw in
-            let c = try #require(CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-            return try #require(c.makeImage())
-        }
+        let card = try FakePortraitCard.image(plainJacket: plainJacket)
         let enhanced = try #require(ImageEnhancer.enhance(card, formula: .color4)), reference = try #require(ImageEnhancer.enhance(card, formula: .color2))
         let new = FakeSheet.pixels(enhanced), plain = FakeSheet.pixels(reference)
-        func mean(_ b: [UInt8], _ x: Range<Int>, _ y: Range<Int>) -> Double {
-            var total = 0.0
-            for yy in y { for xx in x { let i = (yy * w + xx) * 4; total += (0.2126 * Double(b[i]) + 0.7152 * Double(b[i + 1]) + 0.0722 * Double(b[i + 2])) / 255 } }
-            return total / Double(x.count * y.count)
-        }
-        let parts: [(String, Range<Int>, Range<Int>)] = [("mặt", 150..<210, 270..<340), ("tóc", 150..<210, 195..<225), ("áo", 100..<260, 420..<480)]
-        for (name, x, y) in parts {
-            let now = mean(new, x, y), was = mean(plain, x, y)
+        for (name, x, y) in FakePortraitCard.parts {
+            let now = FakePortraitCard.mean(new, x, y), was = FakePortraitCard.mean(plain, x, y)
             #expect(abs(now - was) <= 0.03, "\(name): \(now) so với color2 \(was)")
         }
-        let shadowed = mean(new, 780..<860, 20..<100), open = mean(new, 400..<500, 20..<100)
+        let shadowed = FakePortraitCard.mean(new, FakePortraitCard.shadowed.x, FakePortraitCard.shadowed.y)
+        let open = FakePortraitCard.mean(new, FakePortraitCard.open.x, FakePortraitCard.open.y)
         #expect(abs(shadowed - open) <= 0.03, "bóng thật cạnh ảnh vẫn phải được bỏ: \(shadowed) so với \(open)")
     }
 
@@ -834,6 +853,133 @@ enum FakePatterned {
         #expect(defects == "27e7d7d08c13c646eba683544739320cc4353cda2dd75bbe27c71d758deeae17", "color4 trên tờ đủ khuyết tật nay là \(defects)")
         let again = try digest(try FakePatterned.sheet(.warm))
         #expect(again == warm, "cùng ảnh phải ra cùng kết quả")
+    }
+}
+
+/// `color5`: `color4` mà ảnh chân dung giữ như `color2`. Mặt vẽ bằng mã không chắc Vision nhận ra (mặt vẽ mờ chỉ được độ
+/// tin chừng 0,71, sát ngưỡng 0,7), nên phần giữ ảnh được thử qua lối vào nội bộ nhận thẳng vùng ảnh; phần Vision chỉ được
+/// thử ở chỗ nó phải vô hại: trang không có mặt ra đúng từng byte như `color4`.
+@Suite struct EnhancerPortraitTests {
+    private func run(_ image: CGImage, _ formula: PageEnhancement, portraits: [CGRect]? = nil) throws -> [UInt8] {
+        FakeSheet.pixels(try #require(ImageEnhancer.enhance(image, formula: formula, portraits: portraits)))
+    }
+
+    /// Ảnh chân dung (mặt, tóc, áo) không lệch `color2` quá 0,01, còn bóng thật cạnh ảnh vẫn bỏ như `color4`.
+    @Test(arguments: [nil, FakeSheet.Colour(r: 0.5, g: 0.5, b: 0.52), FakeSheet.Colour(r: 0.45, g: 0.47, b: 0.55)])
+    func portraitStaysAsColor2WhileTheShadowBesideIsRemoved(_ plainJacket: FakeSheet.Colour?) throws {
+        let card = try FakePortraitCard.image(plainJacket: plainJacket)
+        let new = try run(card, .color5, portraits: [FakePortraitCard.photo]), plain = try run(card, .color2)
+        for (name, x, y) in FakePortraitCard.parts {
+            let now = FakePortraitCard.mean(new, x, y), was = FakePortraitCard.mean(plain, x, y)
+            #expect(abs(now - was) <= 0.01, "\(name): \(now) so với color2 \(was)")
+        }
+        let shadowed = FakePortraitCard.mean(new, FakePortraitCard.shadowed.x, FakePortraitCard.shadowed.y)
+        let open = FakePortraitCard.mean(new, FakePortraitCard.open.x, FakePortraitCard.open.y)
+        #expect(abs(shadowed - open) <= 0.03, "bóng thật cạnh ảnh vẫn phải được bỏ: \(shadowed) so với \(open)")
+        let kept = FakePortraitCard.mean(plain, FakePortraitCard.open.x, FakePortraitCard.open.y)
+            - FakePortraitCard.mean(plain, FakePortraitCard.shadowed.x, FakePortraitCard.shadowed.y)
+        #expect(kept >= 0.2, "color2 để nguyên bóng, để phép so có nghĩa: \(kept)")
+    }
+
+    /// Ảnh có nền xám nhạt trơn, cùng sắc giấy thẻ (ảnh chụp phông xám, in nhạt): `color4` tin nền ảnh là giấy nằm trong
+    /// bóng nông, nâng nó lên mức giấy, rồi tóc và mặt lấy tỷ lệ của nền đó nên bị nâng theo (tóc xám, mặt nhạt như trên
+    /// ảnh căn cước thật). `color5` không tin ô nào của ảnh nên ảnh giữ như `color2`, còn bóng thật cạnh ảnh vẫn bỏ.
+    @Test(arguments: [(0.80, 0.81, 0.82), (0.74, 0.76, 0.78)])
+    func greyBackdropIsNotTakenForShadedPaper(_ backdrop: (Double, Double, Double)) throws {
+        let card = try FakePortraitCard.image(plainJacket: nil, backdrop: backdrop)
+        let new = try run(card, .color5, portraits: [FakePortraitCard.photo]), old = try run(card, .color4), plain = try run(card, .color2)
+        var oldWorst = 0.0
+        for (name, x, y) in FakePortraitCard.parts + [("nền ảnh", 80..<120, 160..<200)] {
+            let was = FakePortraitCard.mean(plain, x, y), now = FakePortraitCard.mean(new, x, y)
+            #expect(abs(now - was) <= 0.01, "\(name): \(now) so với color2 \(was)")
+            oldWorst = max(oldWorst, FakePortraitCard.mean(old, x, y) - was)
+        }
+        #expect(oldWorst >= 0.05, "color4 phải còn nâng ảnh để phép so có nghĩa: \(oldWorst)")
+        let shadowed = FakePortraitCard.mean(new, FakePortraitCard.shadowed.x, FakePortraitCard.shadowed.y)
+        let open = FakePortraitCard.mean(new, FakePortraitCard.open.x, FakePortraitCard.open.y)
+        #expect(abs(shadowed - open) <= 0.03, "bóng thật cạnh ảnh vẫn phải được bỏ: \(shadowed) so với \(open)")
+    }
+
+    /// Không thấy mặt thì `color5` là `color4`, đúng từng byte: qua Vision (trang giả không có mặt người) và qua lối vào nội
+    /// bộ với danh sách vùng rỗng. Tờ hồng có bóng ám màu đi qua mọi nhánh của bước bỏ bóng; thẻ giả có ảnh vẽ (không mắt,
+    /// không mũi) mà Vision không coi là mặt.
+    @Test func withoutAFaceColor5IsColor4ByteForByte() throws {
+        let sheets = [try FakePatterned.sheet(.warm), try FakePortraitCard.image(plainJacket: nil)]
+        for sheet in sheets {
+            let found = ImageEnhancer.portraitRegions(in: sheet)
+            #expect(found.isEmpty, "trang giả không có mặt người: \(found)")
+            let old = try run(sheet, .color4)
+            let viaVision = FakeSheet.pixels(try #require(ImageEnhancer.enhance(sheet, formula: .color5)))
+            let empty = try run(sheet, .color5, portraits: [])
+            #expect(viaVision == old, "color5 qua Vision phải là color4")
+            #expect(empty == old, "color5 không có vùng ảnh phải là color4")
+        }
+    }
+
+    /// Ảnh tí hon, cỡ lẻ, vùng ảnh lạ (rỗng, ngoài trang, tràn trang, không hữu hạn, nhỏ hơn một điểm ảnh) không làm hỏng gì.
+    @Test func tinyImagesOddSizesAndOddRegionsDoNotBreak() throws {
+        for (w, h) in [(1, 1), (2, 7), (5, 3), (17, 9), (64, 40), (249, 373), (373, 13)] {
+            let c = try #require(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            c.setFillColor(red: 0.9, green: 0.8, blue: 0.82, alpha: 1)
+            c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            c.setFillColor(red: 0.5, green: 0.44, blue: 0.45, alpha: 1)
+            c.fill(CGRect(x: 0, y: 0, width: w / 2, height: h))
+            let image = try #require(c.makeImage())
+            let out = try #require(ImageEnhancer.enhance(image, formula: .color5))
+            #expect(out.width == w && out.height == h)
+            let W = CGFloat(w), H = CGFloat(h)
+            let odd: [CGRect] = [.zero, .null, .infinite, CGRect(x: -50, y: -50, width: 20, height: 20), CGRect(x: W / 2, y: H / 2, width: 1e6, height: 1e6),
+                                 CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10), CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 3),
+                                 CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2), CGRect(x: W - 0.5, y: H - 0.5, width: 0.5, height: 0.5),
+                                 CGRect(x: 0, y: 0, width: W, height: H)]
+            let guarded = try #require(ImageEnhancer.enhance(image, formula: .color5, portraits: odd))
+            #expect(guarded.width == w && guarded.height == h)
+        }
+    }
+
+    /// Cả trang là ảnh chân dung: không còn ô giấy nào được tin nên không có gì được nâng, ra đúng như `color2`.
+    @Test func wholePageAsPortraitLiftsNothing() throws {
+        let sheet = try FakePatterned.sheet(.hard)
+        let everything = CGRect(x: 0, y: 0, width: sheet.width, height: sheet.height)
+        #expect(try run(sheet, .color5, portraits: [everything]) == (try run(sheet, .color2)))
+    }
+
+    /// Vùng ảnh nới từ khung mặt theo hướng của mặt: phía đỉnh đầu nới `above`, phía cằm nới `below`, hai bên nới `side`.
+    @Test func portraitRegionFollowsTheFaceDirection() {
+        let face = CGRect(x: 400, y: 300, width: 100, height: 100), reach = ImageEnhancer.portraitReach
+        func close(_ a: CGFloat, _ b: Double) -> Bool { abs(Double(a) - b) < 1e-6 }
+        // Gốc trên trái: đứng thẳng thì đỉnh đầu ở phía y nhỏ; nghiêng 90° ngược kim đồng hồ thì đỉnh đầu ở bên trái.
+        let upright = ImageEnhancer.portrait(around: face, quarter: 0)
+        #expect(close(upright.minY, 300 - 100 * reach.above) && close(upright.maxY, 400 + 100 * reach.below))
+        #expect(close(upright.minX, 400 - 100 * reach.side) && close(upright.maxX, 500 + 100 * reach.side))
+        let left = ImageEnhancer.portrait(around: face, quarter: 1)
+        #expect(close(left.minX, 400 - 100 * reach.above) && close(left.maxX, 500 + 100 * reach.below))
+        #expect(close(left.minY, 300 - 100 * reach.side) && close(left.maxY, 400 + 100 * reach.side))
+        let down = ImageEnhancer.portrait(around: face, quarter: 2)
+        #expect(close(down.minY, 300 - 100 * reach.below) && close(down.maxY, 400 + 100 * reach.above))
+        let right = ImageEnhancer.portrait(around: face, quarter: 3)
+        #expect(close(right.minX, 400 - 100 * reach.below) && close(right.maxX, 500 + 100 * reach.above))
+        let unknown = ImageEnhancer.portrait(around: face, quarter: nil), most = 100 * max(reach.above, reach.below)
+        #expect(close(unknown.minX, 400 - most) && close(unknown.maxY, 400 + most))
+        // Mặt nhỏ trên ảnh lớn: mỗi hướng phủ cả bốn phía khung mặt.
+        for q in [0, 1, 2, 3, nil] as [Int?] { #expect(ImageEnhancer.portrait(around: face, quarter: q).contains(face)) }
+    }
+
+    /// Phần sau khi đã có vùng ảnh là số nguyên trên CPU: cùng ảnh, cùng vùng ra đúng từng byte, và chốt mã để bản sau không
+    /// đổi `color5` mà không đổi tên. Phần tìm mặt bằng Vision có thể lệch giữa máy hay bản macOS, nên qua Vision chỉ đòi
+    /// ổn định trên chính máy này (như `white1`).
+    @Test func color5IsByteStableForGivenRegionsAndStableOnThisMachine() throws {
+        func digest(_ bytes: [UInt8]) -> String { SHA256.hash(data: Data(bytes)).map { String(format: "%02x", $0) }.joined() }
+        let card = try FakePortraitCard.image(plainJacket: nil)
+        let warm = try FakePatterned.sheet(.warm)
+        let onCard = try run(card, .color5, portraits: [FakePortraitCard.photo])
+        let onWarm = try run(warm, .color5, portraits: [CGRect(x: 520, y: 380, width: 160, height: 200)])
+        #expect(onCard == (try run(card, .color5, portraits: [FakePortraitCard.photo])), "cùng ảnh, cùng vùng phải ra cùng kết quả")
+        #expect(digest(onCard) == "321113228af61e6f0c5dd713ce369f0ae7708a991cb62fda65c6ec83c22ae8c2", "color5 trên thẻ giả nay là \(digest(onCard))")
+        #expect(digest(onWarm) == "476d659c2d0aa5618308948b4692cec0850f22f0cb1e4850bbf4a44b6a8ae0c1", "color5 trên tờ hồng có bóng ám màu nay là \(digest(onWarm))")
+        let first = try #require(ImageEnhancer.enhance(card, formula: .color5)), second = try #require(ImageEnhancer.enhance(card, formula: .color5))
+        #expect(FakeSheet.difference(first, second) < 0.002)
     }
 }
 
@@ -1178,7 +1324,7 @@ enum FakePatterned {
         #expect(try manifestSchema(root, b) == Batch.color3Schema, "color3 vẫn đọc được bằng bản cũ")
         _ = try await store.setEnhancement(.color4, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
         #expect(try manifestSchema(root, b) == Batch.color4Schema, "bản chưa biết color4 phải từ chối lô")
-        #expect(Batch.color4Schema > Batch.whiteSchema && Batch.currentSchema == Batch.color4Schema)
+        #expect(Batch.color4Schema > Batch.whiteSchema && Batch.currentSchema >= Batch.color4Schema)
         _ = try await store.setEnhancement(.white1, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
         #expect(try manifestSchema(root, b) == Batch.color4Schema, "schema không bao giờ giảm")
         _ = try await store.setEnhancement(.color4, batchID: b, caseID: c, kind: .gcn, pageIDs: [pages[1].id])
@@ -1187,7 +1333,30 @@ enum FakePatterned {
         _ = await reopened.loadAll()
         let saved = try await record(reopened, b).gcnPages.map(\.enhancement)
         #expect(saved == [.color3, .color4])
-        #expect(PageEnhancement.standard(for: .gcn) == .color4 && PageEnhancement.standard(for: .gt) == .color2)
+        #expect(PageEnhancement.standard(for: .gcn) == .color4 && PageEnhancement.standard(for: .gt) == .color5)
+    }
+
+    @Test func color5RaisesSchemaToItsOwn() async throws {
+        let (_, root, b, c) = try await fixture([try page(), try page()])
+        let store = try await aged(root, b)
+        _ = try await store.commit(pages: [try page()], to: .gt(batchID: b, caseID: c))
+        let gcn = try await record(store, b).gcnPages, gt = try await record(store, b).gtPages
+        _ = try await store.setEnhancement(.color4, batchID: b, caseID: c, kind: .gcn, pageIDs: [gcn[0].id])
+        #expect(try manifestSchema(root, b) == Batch.color4Schema, "color4 vẫn đọc được bằng bản 1.0.63")
+        _ = try await store.setEnhancement(.color5, batchID: b, caseID: c, kind: .gt, pageIDs: [gt[0].id])
+        #expect(try manifestSchema(root, b) == Batch.color5Schema, "bản chưa biết color5 phải từ chối lô")
+        #expect(Batch.color5Schema > Batch.color4Schema && Batch.currentSchema == Batch.color5Schema)
+        _ = try await store.setEnhancement(.color2, batchID: b, caseID: c, kind: .gt, pageIDs: [gt[0].id])
+        #expect(try manifestSchema(root, b) == Batch.color5Schema, "schema không bao giờ giảm")
+        _ = try await store.setEnhancement(.color5, batchID: b, caseID: c, kind: .gt, pageIDs: [gt[0].id])
+        // Tên công thức đi qua manifest nguyên vẹn, và mặc định của GT là nó.
+        let reopened = try BatchStore(root: root)
+        _ = await reopened.loadAll()
+        let saved = try await record(reopened, b)
+        #expect(saved.gcnPages.map(\.enhancement) == [.color4, nil] && saved.gtPages.map(\.enhancement) == [.color5])
+        #expect(PageEnhancement.standard(for: .gt) == .color5 && PageEnhancement.standard(for: .gcn) == .color4)
+        // Trang GT ở `color5` và trang GCN ở `color4` là công thức hiện tại của loại đó, không bị mời làm rõ lại.
+        #expect(saved.gtPages.first?.usesOlderEnhancement(in: .gt) == false && saved.gcnPages.first?.usesOlderEnhancement(in: .gcn) == false)
     }
 
     @Test func color4PageIsExported() throws {

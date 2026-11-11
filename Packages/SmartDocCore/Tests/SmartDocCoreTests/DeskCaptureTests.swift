@@ -1245,12 +1245,12 @@ final class DeskRig {
         session.shoot(); await settle(session)
         session.shoot(); await settle(session)
         let record = try #require(try await store.batch(batchID).cases.first)
-        #expect(record.gtPages.first?.enhancement == .color2, "thẻ nhựa không san phẳng nền")
+        #expect(record.gtPages.first?.enhancement == .color5, "thẻ nhựa: bỏ bóng, giữ ảnh chân dung, không san phẳng nền")
         #expect(record.gcnPages.first?.enhancement == .color4)
-        #expect(PageEnhancement.standard(for: .gt) == .color2 && PageEnhancement.standard(for: .gcn) == .current)
+        #expect(PageEnhancement.standard(for: .gt) == .color5 && PageEnhancement.standard(for: .gcn) == .current)
         var chosen = card()
         chosen = chosen.enhanced().page
-        #expect(chosen.suited(to: .gt).enhancement == .color2 && chosen.suited(to: .gcn).enhancement == .color4)
+        #expect(chosen.suited(to: .gt).enhancement == .color5 && chosen.suited(to: .gcn).enhancement == .color4)
         let white = PagePayload(jpeg: bytes, width: 526, height: 333, crop: .cropped, enhancement: .white1)
         #expect(white.suited(to: .gt).enhancement == .white1, "công thức người dùng chọn riêng giữ nguyên")
     }

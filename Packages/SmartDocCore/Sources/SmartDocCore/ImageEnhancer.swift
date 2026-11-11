@@ -29,14 +29,25 @@ public enum PageEnhancement: String, Codable, Sendable {
     /// phẳng nền và không kéo sắc về màu giấy như `color3`: hoa văn in nhạt giữ nguyên, nhưng chữ hằn mặt sau và vết ố
     /// nhạt trên giấy trắng cũng giữ nguyên.
     case color4
+    /// `color4` giữ nguyên ảnh chân dung. Bước bỏ bóng của `color4` tin một ô là giấy theo sắc và vân của nó, nên trên thẻ
+    /// căn cước có ô của ảnh (nền ảnh sáng, má, mép tóc) lọt qua thành "giấy trong bóng", và ở mép tóc tỷ lệ bù bám theo độ
+    /// tối của tóc như bám mép bóng: tóc ra xám (một thẻ còn ngả hồng), mặt nhạt đi (ảnh căn cước 10/11/2026). Ở đây Vision
+    /// tìm mặt người, vùng ảnh in quanh mặt (tóc, vai, áo) không bao giờ được tin là giấy và không bám mép bóng, chỉ lấy tỷ
+    /// lệ bóng của giấy quanh ảnh: ảnh ngoài bóng giữ như `color2`, ảnh nằm trong bóng được bù như giấy quanh nó, bóng thật
+    /// cạnh ảnh vẫn bỏ như `color4`. Không thấy mặt thì ra đúng từng byte như `color4`.
+    /// Khung mặt do mô hình của Apple tìm (Vision, có thể chạy trên Neural Engine hay GPU): trên cùng máy cùng ảnh ra cùng
+    /// kết quả, nhưng giữa máy hay bản macOS khung mặt có thể lệch chút ít, nên ở trang có ảnh chân dung kết quả có thể
+    /// lệch vài giá trị, khác các công thức số nguyên ở trên. Phần sau khi đã có vùng ảnh thì vẫn là số nguyên trên CPU.
+    case color5
 
     /// Công thức cho trang mới. Trang đã lưu giữ công thức của nó.
     public static let current: PageEnhancement = .color4
 
-    /// Công thức mặc định theo loại giấy: tờ giấy (GCN) dùng `color4` bỏ bóng, giữ hoa văn; thẻ nhựa in hoa văn (GT) chỉ bù
-    /// sáng theo vùng bằng `color2` (san phẳng nền kiểu `color3` coi mảng hoa văn nhạt là nền và kéo lên trắng thành loang
-    /// lổ, ảnh căn cước 07/11/2026). Người dùng vẫn chọn công thức khác trong menu Làm rõ.
-    public static func standard(for kind: DocumentKind) -> PageEnhancement { kind == .gt ? .color2 : current }
+    /// Công thức mặc định theo loại giấy: tờ giấy (GCN) dùng `color4` bỏ bóng, giữ hoa văn; thẻ nhựa in hoa văn (GT) dùng
+    /// `color5`: bỏ bóng như `color4` (bóng điện thoại, bóng tay trên mặt thẻ) mà ảnh chân dung giữ như `color2`. Thẻ không
+    /// dùng `color3`: san phẳng nền coi mảng hoa văn nhạt là nền và kéo lên trắng thành loang lổ (ảnh căn cước 07/11/2026);
+    /// trước khi có `color5` thẻ chỉ bù sáng theo vùng bằng `color2`. Người dùng vẫn chọn công thức khác trong menu Làm rõ.
+    public static func standard(for kind: DocumentKind) -> PageEnhancement { kind == .gt ? .color5 : current }
 }
 
 /// Đường cong độ sáng tính từ chính trang đó. Nền giấy giữ nguyên độ sáng, chỉ phần tối hơn nền được kéo đậm,
@@ -85,6 +96,12 @@ public enum ImageEnhancer {
     /// Giữ màu giấy và dấu đỏ: cân lại vùng thiếu sáng, kéo đậm nét tối, tăng nhẹ độ bão hòa. Không tách nền,
     /// không đổi sang đen trắng, không vẽ thêm gì. Dùng số nguyên trên CPU để cùng ảnh luôn ra cùng kết quả.
     public static func enhance(_ image: CGImage, formula: PageEnhancement = .color1) -> CGImage? {
+        enhance(image, formula: formula, portraits: nil)
+    }
+
+    /// `portraits`: vùng ảnh chân dung (điểm ảnh, gốc trên trái) mà `color5` giữ nguyên; nil là để Vision tìm. Kiểm thử đưa
+    /// thẳng vùng vào vì mặt vẽ bằng mã không chắc Vision nhận ra. Công thức khác bỏ qua tham số này.
+    static func enhance(_ image: CGImage, formula: PageEnhancement, portraits: [CGRect]?) -> CGImage? {
         if formula == .white1 { return whitened(image) }
         let width = image.width, height = image.height
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -119,8 +136,9 @@ public enum ImageEnhancer {
                 measureLuma(into: &luma)
             }
         }
-        if formula == .color4 {
-            guard removeShadows(pixels, width: width, height: height) else { return nil }
+        if formula == .color4 || formula == .color5 {
+            let protected = formula == .color5 ? portraits ?? portraitRegions(in: image) : []
+            guard removeShadows(pixels, width: width, height: height, protecting: protected) else { return nil }
             measureLuma(into: &luma)
         }
         let fine: FineBackground?
@@ -648,7 +666,10 @@ public enum ImageEnhancer {
     ///
     /// Không có chỗ nào chọn một trong hai cách xử lý theo từng ô (như `plain` và loại giấy của `color3`): mọi trường đều
     /// liên tục, nên dù một ô bị đoán sai thì kết quả cũng chỉ lệch từ từ, không thành mảng có mép.
-    private static func removeShadows(_ pixels: UnsafeMutablePointer<UInt8>, width: Int, height: Int) -> Bool {
+    ///
+    /// `portraits` (`color5`): vùng ảnh chân dung, điểm ảnh, gốc trên trái. Ô mịn chạm vùng đó là ô không tin ở bước 2 (và
+    /// không góp vào sắc giấy ngoài bóng hay κ), điểm trong vùng đó ở bước 3 chỉ lấy trường mượt. Rỗng là đúng `color4`.
+    private static func removeShadows(_ pixels: UnsafeMutablePointer<UInt8>, width: Int, height: Int, protecting portraits: [CGRect] = []) -> Bool {
         let count = width * height, long = max(width, height)
         // Cửa sổ đóng hình thái trên ảnh nửa cỡ: nét tối hẹp hơn chừng 1/160 cạnh dài (nét chữ) bị xóa.
         let reach = vImagePixelCount(2 * max(long / 640, 1) + 1)
@@ -669,6 +690,18 @@ public enum ImageEnhancer {
         for x in 0..<width {
             fineColumn[x] = min(x / fineCell, fineColumns - 1)
             coarseColumn[x] = min(x / cell, columns - 1)
+        }
+        // `color5`: ô mịn chạm vùng ảnh chân dung (`portraitRegions`) không bao giờ được tin là giấy, không góp vào sắc giấy
+        // ngoài bóng hay hệ số màu của bóng, nên lấy tỷ lệ của các ô giấy quanh ảnh như mọi ô không tin. Không có vùng nào
+        // (`color4`, hay không thấy mặt) thì mảng này toàn `false` và mọi bước dưới đây chạy đúng như cũ.
+        let page = CGRect(x: 0, y: 0, width: width, height: height)
+        let shielding = portraits.filter { [$0.minX, $0.minY, $0.maxX, $0.maxY].allSatisfy(\.isFinite) }.map { $0.intersection(page) }
+            .filter { !$0.isNull && !$0.isEmpty }
+        var guarded = [Bool](repeating: false, count: fineCount)
+        for area in shielding {
+            let left = fineColumn[min(Int(area.minX), width - 1)], right = fineColumn[min(max(Int(area.maxX.rounded(.up)) - 1, 0), width - 1)]
+            let top = min(Int(area.minY) / fineCell, fineRows - 1), bottom = min(max(Int(area.maxY.rounded(.up)) - 1, 0) / fineCell, fineRows - 1)
+            for r in top...max(bottom, top) { for c in left...max(right, left) { guarded[r * fineColumns + c] = true } }
         }
         var histograms = [Int32](repeating: 0, count: fineCount * 256)
         for y in 0..<height {
@@ -710,7 +743,7 @@ public enum ImageEnhancer {
             for x in 0..<width {
                 let i = y * width + x, v = Int(value[i])
                 let f = fineBase + fineColumn[x], c = coarseBase + coarseColumn[x]
-                let inFine = v >= fineFloor[f], inCoarse = v >= coarseFloor[c]
+                let inFine = v >= fineFloor[f], inCoarse = v >= coarseFloor[c] && !guarded[f]
                 guard inFine || inCoarse else { continue }
                 let p = pixels + i * 4
                 if inFine {
@@ -783,7 +816,7 @@ public enum ImageEnhancer {
         var kappa = [4096, 4096, 4096]
         var samples: [[Int]] = [[], [], []]
         func measure(_ i: Int, _ j: Int) {
-            guard level[i] * 100 >= Int(envelope[i]) * shadowReach, level[j] * 100 >= Int(envelope[j]) * shadowReach,
+            guard !guarded[i], !guarded[j], level[i] * 100 >= Int(envelope[i]) * shadowReach, level[j] * 100 >= Int(envelope[j]) * shadowReach,
                   abs(depth[i] - depth[j]) >= 246 else { return }
             var own = [0, 0, 0]
             for k in 0..<3 {
@@ -822,7 +855,7 @@ public enum ImageEnhancer {
         let shaded = (0..<fineCount).map { level[$0] * 10 < Int(envelope[$0]) * 9 }
         // Ô tối hơn đường bao quá 10 % chỉ là bóng khi nó phẳng như giấy. Tóc, áo, ảnh có vân thì trải rộng từ tối tới sáng;
         // ô có mép bóng mềm đi qua cũng thế, nhưng nó nằm giữa các ô tin được ở hai bên nên vẫn được lấp đúng.
-        let reachable = (0..<fineCount).map { level[$0] * 100 >= Int(envelope[$0]) * shadowReach && (!shaded[$0] || flat[$0]) }
+        let reachable = (0..<fineCount).map { level[$0] * 100 >= Int(envelope[$0]) * shadowReach && (!shaded[$0] || flat[$0]) && !guarded[$0] }
         for r in 0..<fineRows {
             for c in 0..<fineColumns {
                 let f = r * fineColumns + c
@@ -1012,6 +1045,15 @@ public enum ImageEnhancer {
               morph(&scratch, &half, { vImageMin_Planar8($0, $1, nil, 0, 0, reach, reach, vImage_Flags(kvImageNoFlags)) }),
               morph(&half, &scratch, { vImageTentConvolve_Planar8($0, $1, nil, 0, 0, 3, 3, 0, vImage_Flags(kvImageEdgeExtend)) }) else { return false }
         let closed = scratch
+        // Trong vùng ảnh chân dung tỷ lệ chỉ lấy trường mượt (tức tỷ lệ của giấy quanh ảnh), không bám theo V đã đóng hình
+        // thái: tóc, áo sẫm tối hơn hẳn giấy nên bám theo sẽ kéo chúng lên tới mức thấp nhất của các ô quanh đó. Ảnh nằm
+        // ngoài bóng thì trường mượt ở đó là 255 và ảnh giữ nguyên; mép bóng đi qua ảnh chỉ được bù mượt, không sắc.
+        var shielded = [Bool](repeating: false, count: half.count)
+        for area in shielding {
+            let left = min(Int(area.minX) / 2, halfWidth - 1), right = min(max(Int(area.maxX.rounded(.up)) - 1, 0) / 2, halfWidth - 1)
+            let top = min(Int(area.minY) / 2, halfHeight - 1), bottom = min(max(Int(area.maxY.rounded(.up)) - 1, 0) / 2, halfHeight - 1)
+            for y in top...max(bottom, top) { for x in left...max(right, left) { shielded[y * halfWidth + x] = true } }
+        }
 
         let halfCentersX = (0..<halfWidth).map { 4 * $0 + 2 }, halfCentersY = (0..<halfHeight).map { 4 * $0 + 2 }
         let envelopeHalf = bilinear(coarse, columns: columns, rows: rows, cell: cell, x: halfCentersX, y: halfCentersY)
@@ -1023,7 +1065,7 @@ public enum ImageEnhancer {
             let around = Int(smoothHalf[i])
             let lowest = min(Int(lowHalf[i]), around), highest = max(Int(highHalf[i]), around)
             var r = around
-            if highest - lowest > shadowBand.closed {
+            if highest - lowest > shadowBand.closed, !shielded[i] {
                 let w = min((highest - lowest - shadowBand.closed) * 256 / (shadowBand.open - shadowBand.closed), 256)
                 let own = min(Int(closed[i]) * 255 / max(Int(envelopeHalf[i]), 1), 255)
                 r = min(max(own, around - (((around - lowest) * w) >> 8)), around + (((highest - around) * w) >> 8))
@@ -1073,6 +1115,48 @@ public enum ImageEnhancer {
             }
         }
         return true
+    }
+
+    /// Vùng ảnh chân dung in trên trang (điểm ảnh, gốc trên trái) cho `color5`: khung mặt Vision thấy, nới ra tới mép ảnh in.
+    /// Không thấy mặt thì rỗng, và `color5` ra đúng như `color4`.
+    static func portraitRegions(in image: CGImage) -> [CGRect] {
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let page = CGRect(x: 0, y: 0, width: width, height: height)
+        return ScanOrientation.portraitFaces(image).compactMap { face in
+            let box = face.boundingBox
+            let rect = CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height)
+            let quarter = face.roll.flatMap { ScanOrientation.quarter(of: CGFloat($0.doubleValue)) }
+            let area = portrait(around: rect, quarter: quarter).intersection(page)
+            return area.isNull || area.isEmpty ? nil : area
+        }
+    }
+
+    /// Ảnh chân dung quanh khung mặt, theo bội số cạnh khung mặt: lên trên (tóc, nền ảnh trên đầu), xuống dưới (cổ, vai,
+    /// áo tới mép dưới ảnh), sang mỗi bên. Đo trên mặt trước căn cước thật (9 ảnh khác nhau, cả mẫu 2021 và 2024, 10/11/2026):
+    /// khung mặt của Vision vuông, đi từ trán tới cằm, rộng bằng 0,55…0,75 bề ngang ảnh in. Mép ảnh in cách khung mặt tới
+    /// 1,02 khung lên trên, 0,68 khung xuống dưới và 0,41 khung mỗi bên (cả ba ở cùng ảnh có mặt nhỏ nhất; các ảnh khác chỉ
+    /// tới 0,81, 0,58 và 0,33). Số dưới đây nới thêm chừng 0,1 khung để khung mặt lệch hay đầu nghiêng vẫn phủ hết tóc và
+    /// vai áo. Nới thừa ra giấy quanh ảnh thì vô hại khi ở đó không có bóng (ô giấy đó lấy tỷ lệ của giấy kế bên), nhưng mép
+    /// bóng đi qua phần nới chỉ được bù mượt, nên không nới rộng hơn mức cần.
+    static let portraitReach = (above: 1.15, below: 0.8, side: 0.5)
+
+    /// `quarter`: hướng của mặt như `ScanOrientation.quarter(of:)` (0 đứng thẳng, 1 nghiêng 90° ngược kim đồng hồ nên đỉnh
+    /// đầu ở bên trái, 2 lộn ngược, 3 đỉnh đầu ở bên phải); nil là không rõ, khi đó nới theo mức lớn nhất về mọi phía.
+    static func portrait(around face: CGRect, quarter: Int?) -> CGRect {
+        let reach = portraitReach
+        guard let quarter else {
+            let most = max(reach.above, reach.below) * max(face.width, face.height)
+            return face.insetBy(dx: -most, dy: -most)
+        }
+        // Cạnh khung theo chiều đầu–cằm và theo chiều ngang mặt; ảnh quay thì hai cạnh đổi chỗ.
+        let along = quarter % 2 == 0 ? face.height : face.width, across = quarter % 2 == 0 ? face.width : face.height
+        let up = reach.above * along, down = reach.below * along, side = reach.side * across
+        switch quarter {
+        case 0: return CGRect(x: face.minX - side, y: face.minY - up, width: face.width + 2 * side, height: face.height + up + down)
+        case 1: return CGRect(x: face.minX - up, y: face.minY - side, width: face.width + up + down, height: face.height + 2 * side)
+        case 2: return CGRect(x: face.minX - side, y: face.minY - down, width: face.width + 2 * side, height: face.height + up + down)
+        default: return CGRect(x: face.minX - down, y: face.minY - side, width: face.width + up + down, height: face.height + 2 * side)
+        }
     }
 
     /// Nội suy song tuyến tính một lưới ô (giá trị đặt ở tâm ô, ô rộng `cell` điểm ảnh) ra các điểm có tâm `x`, `y`

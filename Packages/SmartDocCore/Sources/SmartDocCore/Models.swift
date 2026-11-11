@@ -46,7 +46,8 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     /// Chỉ GCN được canh theo hình giấy. GT là thẻ, cả trang PDF có thể chứa nhiều thứ khác.
     public func fitsPaper(in kind: DocumentKind) -> Bool { kind == .gcn && keepsFullPage != true }
 
-    /// Trang đang làm rõ bằng một công thức giữ màu đời trước của loại giấy này (ví dụ `color3` trên GCN, nay là `color4`).
+    /// Trang đang làm rõ bằng một công thức giữ màu đời trước của loại giấy này (ví dụ `color3` trên GCN, nay là `color4`;
+    /// `color2` trên GT, nay là `color5`).
     /// Trắng nền là lựa chọn riêng của người dùng, không tính là đời trước.
     public func usesOlderEnhancement(in kind: DocumentKind) -> Bool {
         guard let enhancement, enhancement != .white1 else { return false }
@@ -131,7 +132,9 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
     public static let whiteSchema = 7
     /// 8: trang có thể dùng công thức làm rõ `color4`. Bản cũ không đọc được tên này nên phải từ chối lô.
     public static let color4Schema = 8
-    public static let currentSchema = color4Schema
+    /// 9: trang có thể dùng công thức làm rõ `color5` (mặc định của GT). Bản cũ không đọc được tên này nên phải từ chối lô.
+    public static let color5Schema = 9
+    public static let currentSchema = color5Schema
 
     public var schemaVersion: Int
     public let id: UUID
@@ -177,6 +180,7 @@ public struct Batch: Codable, Identifiable, Hashable, Sendable {
 
     var requiredSchema: Int {
         let pages = cases.flatMap { $0.gcnPages + $0.gtPages }
+        if pages.contains(where: { $0.enhancement == .color5 }) { return Self.color5Schema }
         if pages.contains(where: { $0.enhancement == .color4 }) { return Self.color4Schema }
         if pages.contains(where: { $0.enhancement == .white1 }) { return Self.whiteSchema }
         if pages.contains(where: { $0.enhancement == .color3 }) { return Self.color3Schema }
@@ -271,7 +275,7 @@ public struct PagePayload: Sendable {
         return (page, nil)
     }
 
-    /// Trang đi vào loại `kind`: làm rõ mặc định đổi theo loại (thẻ dùng `color2`); công thức người dùng chọn riêng giữ nguyên.
+    /// Trang đi vào loại `kind`: làm rõ mặc định đổi theo loại (thẻ dùng `color5`); công thức người dùng chọn riêng giữ nguyên.
     public func suited(to kind: DocumentKind) -> PagePayload {
         guard enhancement == PageEnhancement.current else { return self }
         var page = self

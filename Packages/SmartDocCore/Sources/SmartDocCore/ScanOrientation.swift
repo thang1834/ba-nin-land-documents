@@ -169,18 +169,24 @@ enum ScanOrientation {
     /// Ảnh chân dung trên giấy tờ tùy thân: Vision thấy mặt ở mọi chiều và báo góc nghiêng (dương là ngược kim đồng hồ),
     /// nên mặt nghiêng 90° nghĩa là trang cần xoay 90° theo chiều kim đồng hồ. Mặt quá nhỏ hay đọc không chắc thì bỏ qua.
     private static func faceVotes(_ image: CGImage) -> [(quarter: Int, vote: Double)] {
-        let request = VNDetectFaceRectanglesRequest()
-        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-        guard (try? handler.perform([request])) != nil else { return [] }
-        return (request.results ?? []).compactMap { face in
-            guard face.confidence >= 0.7, face.boundingBox.width * face.boundingBox.height >= 0.005,
-                  let roll = face.roll?.doubleValue, let quarter = quarter(of: CGFloat(roll)) else { return nil }
+        portraitFaces(image).compactMap { face in
+            guard let roll = face.roll?.doubleValue, let quarter = quarter(of: CGFloat(roll)) else { return nil }
             return (quarter, faceVote * Double(face.confidence))
         }
     }
 
+    /// Mặt người đọc chắc trên ảnh (hướng `.up`): độ tin từ 0,7 và khung mặt chiếm từ 0,5 % ảnh. Dùng chung cho phiếu chiều
+    /// chữ ở trên và cho vùng ảnh chân dung mà công thức làm rõ `color5` giữ nguyên. Khung là tọa độ chuẩn hóa của Vision,
+    /// gốc dưới trái.
+    static func portraitFaces(_ image: CGImage) -> [VNFaceObservation] {
+        let request = VNDetectFaceRectanglesRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        guard (try? handler.perform([request])) != nil else { return [] }
+        return (request.results ?? []).filter { $0.confidence >= 0.7 && $0.boundingBox.width * $0.boundingBox.height >= 0.005 }
+    }
+
     /// Góc (radian, ngược kim đồng hồ) về một trong bốn hướng, nil khi lệch quá 22,5° so với mọi hướng.
-    private static func quarter(of angle: CGFloat) -> Int? {
+    static func quarter(of angle: CGFloat) -> Int? {
         let quarter = Int((angle / (.pi / 2)).rounded())
         guard abs(angle - CGFloat(quarter) * .pi / 2) < .pi / 8 else { return nil }
         return ((quarter % 4) + 4) % 4
