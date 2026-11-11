@@ -257,6 +257,28 @@ def test_phien_ban_ma(monkeypatch, tmp_path):
     assert paths.phien_ban_ma() == 'abc1234 2026-10-28'
 
 
+def test_rel_chi_de_hien_thi(dia_ban_tam):
+    """paths.rel: trong thư mục dự án → tương đối dự án; gốc dữ liệu NGOÀI dự án (--data-root / GTDD_DATA_ROOT = thư mục chứa data/) →
+    tương đối gốc đó, vẫn `data/<tỉnh>/<xã>/…` (12/11/2026: từng ra `data/data/…`); ngoài cả hai → chỉ tên file. Không lần nào lộ đường
+    dẫn tuyệt đối. commands.ket_qua_duong_dan thì giữ đường dẫn thật (máy chủ mở thư mục / đổi sang đường dẫn kho từ đó)."""
+    import tempfile
+    from core import paths
+    cfg = dia_ban_tam
+    assert not cfg.DATA_ROOT.resolve().is_relative_to(paths.ROOT)
+    assert Path(paths.rel(paths.ROOT / 'scripts' / 'config.py')) == Path('scripts/config.py')
+    f = cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+    assert Path(paths.rel(f)) == Path('data/t/p/dot/p1/phan_loai') / cfg.PHAN_LOAI_FILE
+    assert Path(paths.rel(cfg.THEO_DOI_PATH)) == Path('data/t/p/theo_doi') / cfg.THEO_DOI_FILE
+    with tempfile.TemporaryDirectory() as ngoai:
+        assert paths.rel(Path(ngoai) / 'x' / 'a.xlsx') == 'a.xlsx'
+    for buoc, p in [(1, {'run_id': 'p1'}), (2, {}), (3, {'run_id': 'p1'}), (4, {'batch_id': 'b1'}), (5, {'batch_id': 'b1'}),
+                    (5, {'batch_ids': ['b1', 'b2']})]:
+        kq = commands.ket_qua_duong_dan(buoc, p)
+        assert Path(kq).is_absolute() and Path(kq).is_relative_to(cfg.DATA_ROOT / 'data'), (buoc, kq)
+        assert not Path(paths.rel(kq)).is_absolute() and Path(paths.rel(kq)).parts[0] == 'data'
+    assert Path(commands.ket_qua_duong_dan(1, {'run_id': 'p1'})) == f and commands.ket_qua_duong_dan(1, {}) == ''
+
+
 def test_duong_dan_la_nguon_duy_nhat(tmp_path):
     """config.duong_dan(root, dia_ban) là nguồn duy nhất của cây dữ liệu (script chuyển cấu trúc: tests/test_chuyen_cau_truc.py)."""
     cfg = commands.paths.config
