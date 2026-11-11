@@ -24,7 +24,13 @@ import ThonPicker from './ThonPicker.vue'
 
 interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
 
-defineProps<{ coThon?: boolean }>()             // trang có ô thôn (ngữ cảnh co_o_thon) và đã chọn địa bàn → dòng thứ ba của khung
+// coThon: trang có ô thôn (ngữ cảnh co_o_thon) và đã chọn địa bàn → dòng thứ ba của khung.
+// chiXem (11/11/2026, người dùng: "thêm 1 page cho admin để quản lý địa bàn làm việc … phần kia chỉ để hiển thị thôi"): khối ở thanh bên
+// chỉ hiện chữ — không ô chọn, không nút ＋ / ✎ / bánh răng — kèm một liên kết sang trang Địa bàn làm việc (DUONG_DAN_TRANG), nơi đổi
+// địa bàn / thôn và khai báo. Bản một trang (chỉ Rà soát / chỉ Đổi tên) không có trang đó nên thanh bên vẫn dùng khối chọn được.
+defineProps<{ coThon?: boolean; chiXem?: boolean }>()
+const DUONG_DAN_TRANG = '/quan_tri_dia_ban'
+const NUT_DOI = 'Đổi địa bàn, thôn'
 const NUT_THEM = 'Thêm địa bàn'
 
 const v = useViec()
@@ -93,26 +99,35 @@ function mo(hop: 'ma_xa' | 'da_lam') {
       <template v-if="ds.length">
         <div class="gtdd-db__dong">
           <span class="gtdd-db__cap" :title="NHAN_TINH">{{ chuTinh(capTinh) }}</span>
-          <USelect :model-value="tinh" :items="dsTinh" variant="ghost" :disabled="dangChay || doi.dang.value" class="gtdd-db__o"
-                   :ui="{ content: 'min-w-44' }" :aria-label="NHAN_TINH" @update:model-value="chonTinh(String($event))" />
-          <span class="gtdd-db__nut" aria-hidden="true" />
+          <span v-if="chiXem" class="gtdd-db__chu">{{ dangChon?.ten_tinh ?? nc?.ten_tinh }}</span>
+          <template v-else>
+            <USelect :model-value="tinh" :items="dsTinh" variant="ghost" :disabled="dangChay || doi.dang.value" class="gtdd-db__o"
+                     :ui="{ content: 'min-w-44' }" :aria-label="NHAN_TINH" @update:model-value="chonTinh(String($event))" />
+            <span class="gtdd-db__nut" aria-hidden="true" />
+          </template>
         </div>
         <div class="gtdd-db__dong">
           <span class="gtdd-db__cap" :title="NHAN_XA">{{ chuXa(capXa) }}</span>
-          <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" variant="ghost" :disabled="dangChay || doi.dang.value"
-                   class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_XA" @update:model-value="doi.chay(String($event))" />
-          <UTooltip :text="NUT_THEM">
-            <UButton :icon="bieuTuong('add')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_THEM"
-                     :disabled="dangChay" @click="moThem = true" />
-          </UTooltip>
+          <span v-if="chiXem" class="gtdd-db__chu">{{ dangChon?.ten_xa ?? nc?.ten_xa }}</span>
+          <template v-else>
+            <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" variant="ghost" :disabled="dangChay || doi.dang.value"
+                     class="gtdd-db__o" :ui="{ content: 'min-w-44' }" :aria-label="NHAN_XA" @update:model-value="doi.chay(String($event))" />
+            <UTooltip :text="NUT_THEM">
+              <UButton :icon="bieuTuong('add')" color="neutral" variant="ghost" size="sm" square class="gtdd-db__nut" :aria-label="NUT_THEM"
+                       :disabled="dangChay" @click="moThem = true" />
+            </UTooltip>
+          </template>
         </div>
       </template>
-      <ThonPicker v-if="coThon" :cap-xa="capXa" />
+      <ThonPicker v-if="coThon" :cap-xa="capXa" :chi-xem="chiXem" />
     </div>
     <template v-if="ds.length">
       <div class="flex items-center gap-1 pl-2.5 pr-1">
         <span class="min-w-0 flex-1 truncate text-xs text-[var(--gtdd-chu-phu)]" :title="dongPhu">{{ dongPhu }}</span>
-        <UPopover v-model:open="moBanhRang">
+        <UTooltip v-if="chiXem" :text="NUT_DOI">
+          <UButton :to="DUONG_DAN_TRANG" :icon="bieuTuong('edit_location')" color="neutral" variant="ghost" size="xs" :aria-label="NUT_DOI" />
+        </UTooltip>
+        <UPopover v-else v-model:open="moBanhRang">
           <UButton :icon="bieuTuong('settings')" color="neutral" variant="ghost" size="xs" aria-label="Khai báo địa bàn"
                    title="Khai báo địa bàn" :disabled="dangChay || !nc?.dia_ban" />
           <template #content>
@@ -134,11 +149,14 @@ function mo(hop: 'ma_xa' | 'da_lam') {
       <UAlert v-else-if="laKho" color="error" variant="subtle"
               description="Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho — bấm Thêm địa bàn để gửi yêu cầu cho quản trị, hoặc nhờ quản trị cấp quyền." />
       <UAlert v-else color="neutral" variant="subtle" description="Chưa có địa bàn nào — tạo địa bàn đầu tiên." />
-      <UButton label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" block :disabled="dangChay" @click="moThem = true" />
+      <UButton v-if="chiXem" label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" block :to="DUONG_DAN_TRANG" />
+      <UButton v-else label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" block :disabled="dangChay" @click="moThem = true" />
     </template>
-    <HopThemDiaBan v-model:open="moThem" />
-    <HopMaXa v-model:open="moMaXa" @luu="napDongPhu" />
-    <HopDaLam v-model:open="moDaLam" @luu="napDongPhu" />
+    <template v-if="!chiXem">
+      <HopThemDiaBan v-model:open="moThem" />
+      <HopMaXa v-model:open="moMaXa" @luu="napDongPhu" />
+      <HopDaLam v-model:open="moDaLam" @luu="napDongPhu" />
+    </template>
   </div>
 </template>
 
@@ -151,4 +169,5 @@ function mo(hop: 'ma_xa' | 'da_lam') {
 .gtdd-db__o { flex: 1 1 0; min-width: 0; font-weight: 500; }
 .gtdd-db__o:focus-visible { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .gtdd-db__nut { flex: none; width: 28px; }
+.gtdd-db__chu { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* chế độ chỉ xem */
 </style>

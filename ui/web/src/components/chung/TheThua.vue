@@ -167,7 +167,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn." />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở thanh bên để cập nhật.`" />
+                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở trang Địa bàn làm việc để cập nhật.`" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
           <UAlert v-if="!the.chu_b1" color="warning" variant="subtle" description="Bước 1 chưa có chủ — cần điền từ thực địa." />

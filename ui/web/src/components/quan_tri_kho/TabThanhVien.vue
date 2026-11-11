@@ -83,7 +83,7 @@ const COT_QUYEN = [{ khoa: 'gmail', nhan: 'Gmail' }, { khoa: 'quyen', nhan: 'Quy
     </div>
 
     <UAlert v-if="!tom.dia_ban.length" color="warning" variant="subtle"
-            description="Kho chưa có địa bàn nào — tạo bằng nút Thêm (＋) ở ô Phường / xã của thanh bên." />
+            description="Kho chưa có địa bàn nào — tạo bằng nút ＋ (Thêm địa bàn) ở trang Địa bàn làm việc." />
     <template v-else>
       <div class="gtdd-bang-db">
         <table>

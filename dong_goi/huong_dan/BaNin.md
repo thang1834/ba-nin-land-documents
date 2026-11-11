@@ -35,7 +35,7 @@ card màn hình rồi tắt app, mở lại.
 ## 3. Các trang
 
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
-Đầu thanh bên chọn **Địa bàn** và **Thôn / TDP** đang làm.
+Chọn địa bàn và thôn / TDP đang làm ở trang **Địa bàn làm việc** (mục Quản trị của thanh bên); khối cùng tên ở thanh bên chỉ ghi lại nơi đang làm.
 
 - **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo hằng ngày theo thôn.
 - Luồng Excel đất đai:

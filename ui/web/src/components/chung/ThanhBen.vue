@@ -28,6 +28,7 @@ const nhom = computed(() => {
   return out
 })
 const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
+const coTrangDiaBan = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri_dia_ban'))
 const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
 const hienDiaBan = computed(() => !!nc.value?.co_o_dia_ban && khoOk() !== false)
 
@@ -73,7 +74,8 @@ const dongViec = computed(() => {
 
       <section v-if="hienDiaBan" class="flex flex-col gap-2">
         <div class="gtdd-tb__khoi"><UIcon :name="bieuTuong('location_on')" class="size-4" /> Địa bàn làm việc</div>
-        <DiaBanPicker :co-thon="!!(nc?.dia_ban && nc.co_o_thon)" />
+        <!-- có trang Địa bàn làm việc (mọi bản đủ trang) → khối này chỉ hiện chữ; bản một trang không có trang đó → vẫn chọn tại đây -->
+        <DiaBanPicker :co-thon="!!(nc?.dia_ban && nc.co_o_thon)" :chi-xem="coTrangDiaBan" />
       </section>
 
       <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
