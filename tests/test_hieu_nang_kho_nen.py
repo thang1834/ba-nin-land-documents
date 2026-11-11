@@ -449,12 +449,13 @@ def test_phien_xin_gzip_va_tai_ve_khong_nen(tmp_path):
     """A4: phiên HTTP xin gzip đúng điều kiện của Google (Accept-Encoding: gzip + "gzip" trong User-Agent); tải nội dung file xin bản
     không nén (Range tính đúng byte khi tải tiếp)."""
     from google.oauth2.credentials import Credentials
-    from test_kho_nen import Resp, drive
+    from test_kho_nen import Resp, _thong_tin, drive
     s = xac_thuc.phien_tu_creds(Credentials(token='gia'))
     assert s.headers['Accept-Encoding'] == 'gzip' and 'gzip' in s.headers['User-Agent']
-    dr, _ = drive(lambda m, u, kw: Resp(200, content=b'abc'))
+    # tai_ve hỏi version + md5 trước (rà soát 11/11/2026) rồi mới tải nội dung — lời gọi cuối là lời tải nội dung
+    dr, _ = drive(lambda m, u, kw: Resp(200, {'version': '1', 'md5Checksum': ''}) if _thong_tin(kw) else Resp(200, content=b'abc'))
     dr.tai_ve('F1', tmp_path / 'x.bin')
-    assert dr.phien.goi[0][2]['headers']['Accept-Encoding'] == 'identity' and (tmp_path / 'x.bin').read_bytes() == b'abc'
+    assert dr.phien.goi[-1][2]['headers']['Accept-Encoding'] == 'identity' and (tmp_path / 'x.bin').read_bytes() == b'abc'
 
 
 def test_do_noi_bo_chi_lay_vai_truong(mc):

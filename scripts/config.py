@@ -1227,6 +1227,11 @@ CHI_RA_SOAT = BAN_PHAT_HANH and DAU_CHI_RA_SOAT in (PROJECT_ROOT / 'PHIEN_BAN.tx
 # local, không đăng nhập Google, không máy chủ tiếp nhận
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
 CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Bản không chạy OCR (dong_goi --khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ
+# quét. Nhất định có bước 5"): PHIEN_BAN.txt có dòng DAU_KHONG_OCR — như bản đầy đủ nhưng không có trang Đổi tên theo mã GCN, trang
+# Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ vào thư mục quét mà không chạy Bước 4
+DAU_KHONG_OCR = 'Bản: không chạy OCR'
+KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file

@@ -20,6 +20,7 @@ import { khongDau } from './chu'
 import ContextChangedBanner from './ContextChangedBanner.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
+import TrangKhongCo from '../../pages/[...duong_dan].vue'
 
 ganToast(useToast())
 const sanSang = ref(false)
@@ -31,6 +32,10 @@ const route = useRoute()
 
 const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
 const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path))
+// Trang có file .vue trong bản dựng chung nhưng máy chủ không đưa vào danh sách của bản này (Quản trị kho ở bản đóng gói, Đổi tên theo
+// mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
+// (danh sách chỉ một trang) để nguyên.
+const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
 const duongDan = computed(() => [
   { label: 'GTDD', icon: bieuTuong('home'), to: dsTrang.value.find(t => t.mac_dinh)?.duong_dan ?? '/' },
   ...(trang.value ? [{ label: trang.value.nhom }, { label: trang.value.tieu_de, icon: bieuTuong(trang.value.bieu_tuong) }]
@@ -107,7 +112,8 @@ function taiLai() {
         </template>
       </UError>
       <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
-      <RouterView v-if="sanSang" />
+      <TrangKhongCo v-if="sanSang && khongCoTrang" />
+      <RouterView v-else-if="sanSang" />
     </main>
     <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ vài chữ của tên trang rồi Enter"
             :ui="{ content: 'sm:max-w-xl' }">

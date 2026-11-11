@@ -644,3 +644,15 @@ def test_thu_hoi_bang_ra_soat_dang_mo_thi_chua_doi_gi(m, may, monkeypatch):
     assert {x['_id']: x['_trang_thai'] for x in review.read_review(td['RA_SOAT'])}[f'{ma}#1'] == review.STATUS_CHUA
     monkeypatch.setattr(review, 'update_review', that)
     assert may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']}).status_code == 200 and not quet.exists()
+
+
+def test_ban_khong_ocr_chuyen_khong_xep_hang_buoc4(m, may, dv, monkeypatch):
+    """Bản không chạy OCR (dong_goi --khong-ocr): Chuyển vẫn đưa hồ sơ vào thư mục quét của thôn nhưng không xếp hàng Bước 4."""
+    import config
+    monkeypatch.setattr(config, 'KHONG_OCR', True)
+    _ho_so(m, 'AA 00118474', False)
+    monkeypatch.setattr(dv.viec.runner, 'start', lambda *a, **k: pytest.fail('không được chạy Bước 4'))
+    r = may.post(f'{URL}/chuyen', json={})
+    assert r.status_code == 200, r.json()
+    assert r.json()['so_da_chuyen'] == 1 and r.json()['hang_doi'] is None and dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}') is None
+    assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf']
