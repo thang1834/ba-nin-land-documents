@@ -245,7 +245,9 @@ def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     if trang != 'chay':
         return {'mo': False, 'cau': 'Máy chủ tiếp nhận chưa chạy.'}
     phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
-    if not phien.get('mo'):
+    if not phien.get('mo'):                    # PR #160/#164: sai PIN tổng 30 lần → máy chủ tiếp nhận tự đóng phiên (khoa_vi_sai_pin)
+        if phien.get('khoa_vi_sai_pin'):
+            return {'mo': False, 'khoa_vi_sai_pin': True, 'cau': 'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.'}
         return {'mo': False, 'cau': 'Chưa mở nhận từ điện thoại.'}
     url, qr, loi_qr = TNR.lien_ket_qr(dv, sk, phien.get('pin'), don=True)
     return {'mo': True, 'cau': '', 'pin': str(phien.get('pin') or ''), 'url': url, 'qr': qr, 'loi_qr': loi_qr}

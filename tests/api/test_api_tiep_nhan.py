@@ -406,3 +406,16 @@ def test_may_chu_thu_dat_cong_tiep_nhan_khac(tmp_path):
     env = {}
     assert mc.dat_cong_tiep_nhan(str(goc), env) is None and env == {}
     assert mc.dat_cong_tiep_nhan(None, env) is None
+
+
+def test_trang_thai_tam_ngung_vi_sai_pin(m, may, dv, monkeypatch):
+    """PR #160/#164: máy chủ tiếp nhận tự đóng phiên vì nhập sai PIN tổng 30 lần → trang-thai mang phien.khoa_vi_sai_pin (SPA ghi lý do
+    thay "Chưa mở nhận hồ sơ"); phiên đang mở / máy chủ tắt → False."""
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'http://192.168.1.9:8530/'}))
+    for phien, mong in (({'mo': False, 'khoa_vi_sai_pin': True, 'khoa_luc': '2026-11-11T10:00:00'}, True), ({'mo': False}, False),
+                        ({'mo': True, 'pin': '1234', 'mo_luc': '2026-11-11T09:00:00'}, False)):
+        monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, _ph=phien, **k: _ph)
+        d = may.get(f'{URL}/trang-thai').json()
+        assert d['phien']['khoa_vi_sai_pin'] is mong and d['phien']['mo'] is phien['mo'], phien
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('tat', None))
+    assert may.get(f'{URL}/trang-thai').json()['phien']['khoa_vi_sai_pin'] is False
