@@ -72,6 +72,20 @@ struct AppLandFormEditorTests {
         draft.sync(with: try LandFormBed.record(model, batch.id, id).form)
         #expect(draft.record.form.idNumber == "001099000009")
         #expect(!draft.isDirty)
+
+        // Đang gõ dở mà đơn trong kho bị việc khác đổi: chữ đang gõ thắng, và lần ghi tới đưa nó xuống kho.
+        draft.record.form.phone = "0900000000"
+        changed.form.idNumber = "001099000077"
+        changed.form.phone = "0911111111"
+        model.replace(try await model.store.setForm(batchID: batch.id, caseID: id, form: changed))
+        draft.sync(with: try LandFormBed.record(model, batch.id, id).form)
+        #expect(draft.record.form.phone == "0900000000", "ô đang gõ không bị bản của kho thay")
+        #expect(draft.isDirty)
+        await LandFormDrafts.flush()
+        let last = try await LandFormBed.stored(model, batch.id, id)
+        #expect(last.form?.form.phone == "0900000000")
+        #expect(last.form?.form.fullName == "Trần Thị Mẫu")
+        #expect(last.gtPages.count == 1)
     }
 
     @Test func eachCaseKeepsItsOwnDraftAndLeavingOneSavesIt() async throws {
