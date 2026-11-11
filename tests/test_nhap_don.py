@@ -3,6 +3,8 @@ chấm, dòng Kính gửi và giấy tờ nộp kèm theo ô nhập), HTML in kh
 "ODT+CLN", thời điểm chỉ năm / ngày tháng năm. Trang (AppTest) bỏ cùng giao diện Streamlit — tests/api/test_api_nhap_don.py kiểm ở
 tầng API. Chỉ dữ liệu giả."""
 
+
+
 import sys
 from datetime import date
 from pathlib import Path
@@ -122,3 +124,17 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
     assert DD.kinh_gui_mac_dinh() == 'Ủy ban nhân dân xã Thử Nghiệm'
     assert DD.loai_dat_mac_dinh('dat_o') == 'ONT' and DD.loai_dat_mac_dinh('nn1') is None
+
+
+def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban_tam, monkeypatch):
+    """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): tao_don lấy theo địa bàn đang chọn và hôm nay."""
+    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
+    h = date.today()
+    for mau in DD.MAU:
+        d = {k: v for k, v in _du(cac_thua=[{'thua': '1', 'to': '2'}]).items() if k not in ('kinh_gui', 'dia_danh', 'ngay')}
+        doc = DD.tao_don(mau, d)
+        chu = _chu(doc)
+        assert 'Kính gửi: Ủy ban nhân dân xã Thử Nghiệm' in chu
+        assert any(x.startswith(f'p, ngày {h.day} tháng {h.month} năm {h.year}') for x in chu), mau
+
+
