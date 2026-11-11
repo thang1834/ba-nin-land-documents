@@ -15,7 +15,8 @@ CCCD + chữ ký từ điện thoại (PR #158 — chỉ chế độ máy, như 
 chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
 địa bàn) và đặt nó là đơn đang mở của máy; điện thoại (mã QR ?don=1 qua máy chủ tiếp nhận) gửi ảnh vào đơn đang mở. SPA hỏi phiên mỗi
 2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
-(tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (lõi dọn sau 24 giờ) và trong phản
+(tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (phiên cũ hơn 24 giờ bị xóa khi có phiên mới — mở trang, Đơn mới — và khi máy chủ giao diện khởi
+động: khoi_tao) và trong phản
 hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/ho_so_quet/<thôn>/<Mã>/ qua DD.luu_ho_so (thư mục tạm +
 đổi tên một lần; trùng mã → 409 trung_ma, không đè) — chỗ duy nhất trang ghi vào dữ liệu địa bàn: nc_ghi, đang chạy việc → 423,
 bấm lặp / hai tab → 423 dang_khoa.
@@ -144,6 +145,15 @@ def dien(mau, d):
 def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
     if dv.kho.tren_kho():
         raise LoiApi(409, 'chi_che_do_may', CAU_KHO)
+
+
+def khoi_tao(dv):
+    """Khi dựng app: xóa phiên đơn điện thoại cũ hơn 24 giờ (KhoDon.don_dep — trừ đơn đang mở) để ảnh CCCD / chữ ký không nằm lại máy
+    khi không ai mở trang Nhập đơn nữa (lõi chỉ dọn lúc tạo phiên mới). Lỗi đọc / xóa thư mục: bỏ qua, lần sau dọn tiếp."""
+    try:
+        kho_don(dv).don_dep()
+    except OSError:
+        pass
 
 
 def kho_don(dv):
@@ -370,6 +380,10 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         raise _sai('don_id', THIEU_ANH + ' — chụp đủ trên điện thoại rồi lưu.')
     doc = dien(mau, gan_anh(d, anh))
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
+        from may_chu import chuyen
+        ly_do = chuyen.kiem_trung(ma, thon, nc.dd)            # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
+        if ly_do:
+            raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
         don_pdf, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
         if not gt_pdf:
             raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
