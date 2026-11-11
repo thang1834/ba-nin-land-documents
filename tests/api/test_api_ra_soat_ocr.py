@@ -606,3 +606,27 @@ def test_kho_them_dong_gui_lai_trong_khoa_409(bang_kho, may, dv, monkeypatch):
     assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 200
     assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 409                # gửi lại thân cũ
     assert [x['_id'] for x in review.doc_ra_soat_sheets(b, ref) if '#tay' in x['_id']] == ['HS1#tay1']
+
+
+def test_mo_thu_muc_ho_so(phien, may, monkeypatch):
+    """📂 Mở thư mục hồ sơ đang rà soát (chế độ máy): dot/<phiên>/ho_so/<Mã>/; hồ sơ không có thư mục → 404; phiên ngoài danh sách /
+    mã là đường dẫn → 422 — không mở gì."""
+    from core import paths
+    mo = []
+    monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
+    d = phien.thu_muc_dot('dot1')['HO_SO'] / 'HS1'
+    r = may.post(f'{URL}/mo-ho-so', json={'phien': 'dot1', 'ma': 'HS1'})
+    assert r.status_code == 200 and mo == [d] and r.json()['cau'] == 'Đã mở thư mục hồ sơ HS1 (phiên dot1) trong Explorer.'
+    r = may.post(f'{URL}/mo-ho-so', json={'phien': 'dot1', 'ma': 'HS9'})
+    assert r.status_code == 404 and r.json()['loi'].startswith('Không thấy thư mục hồ sơ HS9 trong phiên dot1')
+    assert may.post(f'{URL}/mo-ho-so', json={'phien': 'khong_co', 'ma': 'HS1'}).status_code == 422
+    for sai in ('..', '.', '../dot1', 'a/b', 'a\\b', '.an', 'C:', ''):
+        assert may.post(f'{URL}/mo-ho-so', json={'phien': 'dot1', 'ma': sai}).status_code == 422, sai
+    assert len(mo) == 1
+
+
+def test_mo_thu_muc_ho_so_che_do_kho_409(kg, may, monkeypatch):
+    from core import paths
+    monkeypatch.setattr(paths, 'mo_thu_muc', lambda p: pytest.fail('chế độ kho không mở thư mục trên máy'))
+    r = may.post(f'{URL}/mo-ho-so', json={'phien': 'p1', 'ma': 'HS1'})
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'

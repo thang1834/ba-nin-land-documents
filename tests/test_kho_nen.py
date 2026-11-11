@@ -289,31 +289,91 @@ def test_tai_len_noi_tiep_phien_cu_het_han_lam_lai(tmp_path, khoi_nho):
 
 # ---------- tải về ----------
 
-def test_tai_ve_dut_giua_chung_xin_tiep_va_kiem_sha(tmp_path):
-    du_lieu = os.urandom(3 * 1024 * 1024 + 17)
-    sha = drive_rest.hashlib.sha256(du_lieu).hexdigest()
+def _thong_tin(kw):
+    """Lời gọi files.get lấy dấu bản (version + md5Checksum) trước khi tải — không phải lời gọi lấy nội dung (alt=media)."""
+    return 'fields' in (kw.get('params') or {})
+
+
+def _drive_tai_ve(ban, du_lieu, dut_sau=None, loi_mang=False):
+    """Drive giả cho tải về: trả version + md5 của bản hiện tại, nội dung (đứt sau dut_sau byte lần đầu; loi_mang: mọi lần xin tiếp đều
+    đứt), ghi lại header Range của từng lời gọi nội dung."""
     tra = []
 
     def xu_ly(m, u, kw):
+        if _thong_tin(kw):
+            return Resp(200, {'version': str(ban), 'md5Checksum': drive_rest.hashlib.md5(du_lieu).hexdigest()})
         rng = kw['headers'].get('Range')
         tra.append(rng)
         if rng is None:
-            return Resp(200, content=du_lieu, dut_sau=1024 * 1024)
+            return Resp(200, content=du_lieu, dut_sau=dut_sau)
+        if loi_mang:
+            return Resp(206, content=b'', dut_sau=0)       # đứt ngay khi đang nhận nội dung (ChunkedEncodingError trong vòng tải về)
         dau = int(rng.split('=')[1].rstrip('-'))
         return Resp(206, content=du_lieu[dau:])
     dr, _ = drive(xu_ly)
+    return dr, tra
+
+
+def test_tai_ve_dut_giua_chung_xin_tiep_va_kiem_sha(tmp_path):
+    du_lieu = os.urandom(3 * 1024 * 1024 + 17)
+    sha = drive_rest.hashlib.sha256(du_lieu).hexdigest()
+    dr, tra = _drive_tai_ve(1, du_lieu, dut_sau=1024 * 1024)
     dich = tmp_path / 'ho_so' / 'U1.pdf'
     assert dr.tai_ve('F1', dich, sha256_mong_doi=sha.upper()) == sha
     assert dich.read_bytes() == du_lieu and not (tmp_path / 'ho_so' / 'U1.pdf.part').exists()
+    assert not (tmp_path / 'ho_so' / 'U1.pdf.part.json').exists()                      # dấu bản dọn cùng .part
     assert tra == [None, f'bytes={1024 * 1024}-']
 
 
 def test_tai_ve_lech_sha_khong_de_lai_file(tmp_path):
-    dr, _ = drive(lambda m, u, kw: Resp(200, content=b'noi dung'))
+    dr, _ = drive(lambda m, u, kw: Resp(200, {'version': '1', 'md5Checksum': 'x'}) if _thong_tin(kw) else Resp(200, content=b'noi dung'))
     dich = tmp_path / 'a.json'
     with pytest.raises(KhoLoi, match='lệch sha256'):
         dr.tai_ve('F1', dich, sha256_mong_doi='0' * 64)
-    assert not dich.exists() and not (tmp_path / 'a.json.part').exists()
+    assert not dich.exists() and not (tmp_path / 'a.json.part').exists() and not (tmp_path / 'a.json.part.json').exists()
+
+
+def _tai_dut_hang(tmp_path, ban, du_lieu):
+    """Lần tải đầu đứt sau 1 MiB rồi mọi lần xin tiếp đều mất mạng → KhoMatKetNoi, để lại .part (1 MiB của bản `ban`) + dấu bản."""
+    dr, tra = _drive_tai_ve(ban, du_lieu, dut_sau=1024 * 1024, loi_mang=True)
+    dich = tmp_path / 'U1.pdf'
+    with pytest.raises(KhoMatKetNoi, match='phần đã tải giữ ở U1.pdf.part'):
+        dr.tai_ve('F1', dich)
+    tam, dau = tmp_path / 'U1.pdf.part', tmp_path / 'U1.pdf.part.json'
+    assert tam.stat().st_size == 1024 * 1024 and tam.read_bytes() == du_lieu[:1024 * 1024]
+    assert json.loads(dau.read_text(encoding='utf-8')) == {'version': str(ban), 'md5': drive_rest.hashlib.md5(du_lieu).hexdigest()}
+    return dich, tam, dau
+
+
+def test_tai_ve_part_sot_cung_ban_thi_noi_tiep(tmp_path):
+    """.part của lần trước + Drive vẫn bản đó (version, md5 khớp dấu) → xin tiếp bằng Range từ byte đã có, file ghép đúng."""
+    du_lieu = os.urandom(2 * 1024 * 1024 + 5)
+    dich, tam, dau = _tai_dut_hang(tmp_path, 7, du_lieu)
+    dr, tra = _drive_tai_ve(7, du_lieu)
+    assert dr.tai_ve('F1', dich) == drive_rest.hashlib.sha256(du_lieu).hexdigest()
+    assert dich.read_bytes() == du_lieu and not tam.exists() and not dau.exists()
+    assert tra == [f'bytes={1024 * 1024}-']
+
+
+def test_tai_ve_part_sot_khac_ban_thi_tai_lai_tu_dau(tmp_path):
+    """Rà soát 11/11/2026: .part sót (bản 7) mà Drive đã có bản 8 nội dung khác → KHÔNG nối tiếp (file lai hai bản), bỏ .part, tải từ đầu
+    (không header Range); dấu bản thiếu / hỏng cũng tải lại từ đầu."""
+    cu, moi = os.urandom(2 * 1024 * 1024 + 5), os.urandom(2 * 1024 * 1024 + 5)
+    dich, tam, dau = _tai_dut_hang(tmp_path, 7, cu)
+    dr, tra = _drive_tai_ve(8, moi)
+    assert dr.tai_ve('F1', dich) == drive_rest.hashlib.sha256(moi).hexdigest()
+    assert dich.read_bytes() == moi and not tam.exists() and not dau.exists()
+    assert tra == [None]
+    # .part không có dấu (bản cũ của chương trình / dấu hỏng) → cũng tải lại từ đầu
+    tam.write_bytes(cu[:1000])
+    dau.write_text('hỏng', encoding='utf-8')
+    dr, tra = _drive_tai_ve(8, moi)
+    dich.unlink()
+    assert dr.tai_ve('F1', dich) == drive_rest.hashlib.sha256(moi).hexdigest() and dich.read_bytes() == moi and tra == [None]
+    tam.write_bytes(cu[:1000])
+    dr, tra = _drive_tai_ve(8, moi)
+    dich.unlink()
+    assert dr.tai_ve('F1', dich) == drive_rest.hashlib.sha256(moi).hexdigest() and tra == [None]
 
 
 def test_xuat_sheet_ra_xlsx_dung_export(tmp_path):

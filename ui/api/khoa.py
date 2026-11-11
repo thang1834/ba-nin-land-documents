@@ -13,14 +13,16 @@ CHO_GIAY = 30
 
 
 class KhoaDocGhi:
-    """Nhiều người đọc / một người ghi, ưu tiên người ghi đang chờ (đổi địa bàn không bị đói). Không gắn với luồng: phụ thuộc có yield
-    của FastAPI có thể mở và nhả ở hai luồng khác nhau."""
+    """Nhiều người đọc / một người ghi. Người ghi (đổi địa bàn / thôn) chờ mọi người đọc đang giữ xong; người đọc mới chỉ chờ khi người
+    ghi ĐANG ghi, không chờ người ghi đang chờ — một yêu cầu đọc dài (xuất PDF chờ Edge, chuyển hồ sơ) không làm mọi tab khác (kể cả
+    thăm dò 1 s của khung việc) treo 30 s rồi 423 trong lúc ai đó đổi địa bàn (rà soát 11/11/2026). Yêu cầu đọc ngắn (mili giây) nên
+    người ghi không bị đói: `_doc` về 0 giữa hai lượt thăm dò là nó vào. Không gắn với luồng: phụ thuộc có yield của FastAPI có thể mở
+    và nhả ở hai luồng khác nhau."""
 
     def __init__(self):
         self._c = threading.Condition()
         self._doc = 0
         self._ghi = False
-        self._cho_ghi = 0
 
     def _cho(self, dieu_kien, giay):
         if not self._c.wait_for(dieu_kien, timeout=giay):
@@ -28,7 +30,7 @@ class KhoaDocGhi:
 
     def mo_doc(self, giay=CHO_GIAY):
         with self._c:
-            self._cho(lambda: not self._ghi and not self._cho_ghi, giay)
+            self._cho(lambda: not self._ghi, giay)
             self._doc += 1
 
     def nha_doc(self):
@@ -47,11 +49,7 @@ class KhoaDocGhi:
     @contextmanager
     def ghi(self, giay=CHO_GIAY):
         with self._c:
-            self._cho_ghi += 1
-            try:
-                self._cho(lambda: not self._ghi and not self._doc, giay)
-            finally:
-                self._cho_ghi -= 1
+            self._cho(lambda: not self._ghi and not self._doc, giay)
             self._ghi = True
         try:
             yield

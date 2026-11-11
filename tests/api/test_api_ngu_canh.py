@@ -188,3 +188,78 @@ def test_khoa_doc_ghi_doi_dia_ban_cho_yeu_cau_dang_doc():
             pass
     assert e.value.status == 423
     k.nha_doc()
+
+
+def test_khoa_doc_ghi_nguoi_doc_moi_khong_cho_nguoi_ghi_dang_cho():
+    """Rà soát 11/11/2026: người ghi đang XẾP HÀNG (chờ một yêu cầu đọc dài) không chặn người đọc mới — chỉ người ghi đang GHI mới chặn."""
+    import threading
+
+    import pytest
+
+    from api.khoa import KhoaDocGhi
+    from api.loi import LoiApi
+    k = KhoaDocGhi()
+    k.mo_doc()                                                     # yêu cầu đọc dài đang giữ
+    kq = []
+
+    def doi():
+        try:
+            with k.ghi(giay=5):
+                kq.append('ghi')
+        except LoiApi as e:
+            kq.append(e.status)
+    t = threading.Thread(target=doi)
+    t.start()
+    time.sleep(0.2)                                                # người ghi đã xếp hàng
+    k.mo_doc(giay=0.2)                                             # người đọc mới vào ngay, không 423
+    k.nha_doc()
+    assert kq == []                                                # người ghi vẫn chờ người đọc dài
+    k.nha_doc()
+    t.join(5)
+    assert kq == ['ghi']
+    with k.ghi():                                                  # đang GHI thật thì người đọc chờ, quá hạn → 423
+        with pytest.raises(LoiApi) as e:
+            k.mo_doc(giay=0.1)
+        assert e.value.status == 423
+
+
+def test_doc_dai_khong_lam_tab_khac_423_khi_doi_dia_ban(dia_ban_tam, app_api, may, may_khac, dv):
+    """Rà soát 11/11/2026 (tuyến đọc chạy lâu — xuất PDF chờ Edge 90 s, chuyển hồ sơ): một yêu cầu đọc đang giữ khóa + tab khác đổi địa bàn
+    xếp hàng chờ nó → yêu cầu đọc THỨ BA (thăm dò 1 s của khung việc) vẫn 200 ngay, không 423 "Đang đổi địa bàn"; đổi địa bàn xong khi
+    yêu cầu dài xong. Tuyến khai nc_doc(giu_khoa=False) nhả khóa ngay sau khi chụp ngữ cảnh — đổi địa bàn không phải chờ nó."""
+    import threading
+
+    from fastapi import Depends
+    from fastapi.routing import APIRoute
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    _tuyen_ghi(app_api)
+    dang_doc, cho_xong, thay = threading.Event(), threading.Event(), {}
+
+    def doc_dai(nc: NC = Depends(nc_doc())):
+        thay['giu'] = dv.khoa_nc._doc
+        dang_doc.set()
+        cho_xong.wait(10)
+        return {'dia_ban': nc.dia_ban}
+
+    def doc_nha(nc: NC = Depends(nc_doc(giu_khoa=False))):
+        thay['nha'] = dv.khoa_nc._doc
+        return {'dia_ban': nc.dia_ban}
+    app_api.router.routes.insert(0, APIRoute('/api/thu/doc-dai', doc_dai, methods=['GET']))
+    app_api.router.routes.insert(0, APIRoute('/api/thu/doc-nha', doc_nha, methods=['GET']))
+    assert may.get('/api/thu/doc-nha').json() == {'dia_ban': 't/p'} and thay['nha'] == 0      # đã nhả trước khi thân tuyến chạy
+    kq = {}
+    t_doc = threading.Thread(target=lambda: kq.__setitem__('doc', may.get('/api/thu/doc-dai')))
+    t_doc.start()
+    assert dang_doc.wait(5) and thay['giu'] == 1
+    t_ghi = threading.Thread(target=lambda: kq.__setitem__('ghi', may_khac.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})))
+    t_ghi.start()
+    time.sleep(0.3)                                                # đổi địa bàn đã xếp hàng sau yêu cầu đọc dài
+    assert 'ghi' not in kq
+    t0 = time.monotonic()
+    r = may_khac.get('/api/thu/doc')                               # yêu cầu đọc thứ ba: không chờ, không 423
+    assert r.status_code == 200 and r.json()['dia_ban'] == 't/p' and time.monotonic() - t0 < 2
+    cho_xong.set()
+    t_doc.join(5)
+    t_ghi.join(5)
+    assert kq['doc'].status_code == 200 and kq['ghi'].status_code == 200 and cfg.DIA_BAN == 'bac_ninh/cam_ly'
