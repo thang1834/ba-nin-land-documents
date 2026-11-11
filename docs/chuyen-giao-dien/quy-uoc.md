@@ -57,7 +57,7 @@ Bản sao tạm: chép thư mục `data\` của máy thật (chỉ địa bàn c
 python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\GTDD_THU\goc
 ```
 
-`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. `--data-root` khác thư mục dự án mà chưa đặt `GTDD_MAY_CHU_CONG` → máy chủ đặt biến này 8530: nút Mở nhận hồ sơ của bản thử khởi động máy chủ tiếp nhận riêng ở 8530 trên bản sao, không đụng máy chủ tiếp nhận thật ở 8510 (cầu còn so dấu `goc` trong `/api/suc-khoe` — khác thư mục dữ liệu → 409 `may_chu_khac_goc`, không ghi). Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
+`--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. `--data-root` khác thư mục dự án mà chưa đặt `GTDD_MAY_CHU_CONG` → máy chủ đặt biến này 8530: nút Mở nhận hồ sơ của bản thử khởi động máy chủ tiếp nhận riêng ở 8530 trên bản sao, không đụng máy chủ tiếp nhận thật ở 8510 (cầu còn so dấu `goc` trong `/api/suc-khoe` — khác thư mục dữ liệu → 409 `may_chu_khac_goc`, không ghi). Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (có `ui/` + `scripts/config.py`, tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
 
 ### 2.3 Sửa giao diện có nạp nóng
 
@@ -351,7 +351,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 - **C3:** `EditableGrid`, `ImageService`, ghi sổ nền (`so_nen` — phiên A đang sửa lõi), khóa theo phiên.
 - **C4:** Leaflet, móc dừng Đọc bản đồ (`dang_ky_dung('doc_ban_do', …)`), đọc ngầm ngoài runner.
 - **C5:** xong (Chart, SafeMarkdown, PrintFrame, OChon, LocalTaskService, TiepNhanBridge — mục 6). Còn lại cho đợt 3: gói chỉ Đổi tên (`--chi-doi-ten`) vẫn Streamlit (Q7); nội dung `ui/core/huong_dan.py` mô tả giao diện Streamlit cần rà lại khi chuyển hẳn.
-- **Đợt 3:** nạp lại F5 (vỏ ASGI dựng lại app), `.bat` / khay chạy uvicorn ở 8501, `dong_goi.py` ba bản, gỡ Streamlit.
+- **Đợt 3:** xong 11/11/2026 — nạp lại F5 (`ui/api/vo_nap_lai.py`, PR #152), `.bat` / khay / `.command` chạy máy chủ ở 8501 (PR #153), gỡ Streamlit + `requirements.txt` + `dong_goi.py` ba bản (máy chủ của gói được chạy thật ở bước [7]) + tài liệu (PR D3). Từ đây giao diện mới là giao diện duy nhất: phần "đang chuyển", cổng 8502, `GTDD_DATA_ROOT` trong tài liệu này vẫn đúng cho việc thử khi sửa code.
 
 ---
 

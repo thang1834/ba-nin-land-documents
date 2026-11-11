@@ -177,26 +177,6 @@ def test_buoc3_tren_kho_chua_co_so(kg, monkeypatch, tmp_path):
         load_script('3_generate_forms.py').main()
 
 
-def test_trang_so_theo_doi_che_do_kho(kg, monkeypatch):
-    st_testing = pytest.importorskip('streamlit.testing.v1')
-    import streamlit as st
-    T.chay_tren_kho(nguon(('1_1',), ('1_2',)))
-    monkeypatch.setenv('KHO_BACKEND', 'drive')
-    monkeypatch.setattr(tracker_io, 'ket_noi_kho', lambda: kg.mo(viec='so_theo_doi'))
-    st.cache_resource.clear()
-    st.cache_data.clear()
-    at = st_testing.AppTest.from_file(str(ROOT / 'ui' / 'views' / '4_so_theo_doi.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert not any('thửa;' in c.value for c in at.caption)                       # dòng chú thích trên bảng bỏ 03/11/2026
-    nut = at.button(key='so_doc_lai')                                              # ↻ chỉ biểu tượng, góc phải hàng lọc
-    assert nut.label == '' and nut.proto.icon == ':material/refresh:' and 'trên kho' in nut.help
-    lien_ket = at.get('link_button')
-    assert len(lien_ket) == 1 and lien_ket[0].proto.icon == ':material/open_in_new:' and 'docs.google.com/spreadsheets' in lien_ket[0].proto.url
-    assert 'Mở Google Sheet t/p/theo_doi/THEO_DOI_GCN.xlsx' in lien_ket[0].proto.help
-    st.cache_resource.clear()
-
-
 @pytest.mark.ngoai_goi
 def test_viec_nen_siet_khoa_tieu_de_sau_khi_nhan_so_huu(kg, capsys):
     import kho_nhan_so_huu

@@ -115,17 +115,13 @@ def _khong_thu_model(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _xoa_cache_streamlit():
-    """st.cache_data / st.cache_resource là bộ nhớ cấp tiến trình: xóa trước và sau mỗi test để AppTest sau không nhận kết quả (hay
-    kết nối kho giả) của AppTest trước khi khóa cache trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát T8-210. Nhớ đệm
-    của core/kho_ui (cũng cấp tiến trình, khóa theo đường dẫn logic 't/p/…') cũng vậy: chờ luồng nền đọc lại xong rồi bỏ hết. Luồng
-    ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ chế độ máy) cũng dừng: việc nền của ca trước không chạy chồng sang ca sau — ca sau
-    hay thay tạm shutil.copy2 / os.replace toàn cục, luồng nền giữ khóa giả của ca đó làm hai "tab" của ca chờ mãi (05/11/2026)."""
+def _xoa_nho_tien_trinh():
+    """Nhớ đệm của core/kho_ui là bộ nhớ cấp tiến trình (khóa theo đường dẫn logic 't/p/…'): xóa trước và sau mỗi test để test sau
+    không nhận kết quả (hay kết nối kho giả) của test trước khi khóa trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát
+    T8-210; chờ luồng nền đọc lại xong rồi bỏ hết. Luồng ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ chế độ máy) cũng dừng: việc
+    nền của ca trước không chạy chồng sang ca sau — ca sau hay thay tạm shutil.copy2 / os.replace toàn cục, luồng nền giữ khóa giả của
+    ca đó làm hai "tab" của ca chờ mãi (05/11/2026)."""
     def xoa():
-        st = sys.modules.get('streamlit')
-        if st is not None:
-            st.cache_data.clear()
-            st.cache_resource.clear()
         kho_ui = sys.modules.get('core.kho_ui')
         if kho_ui is not None:
             kho_ui.cho_nen()

@@ -4,7 +4,7 @@ Yêu cầu gửi máy quản trị: việc người làm không tự làm đư�
   chủ sở hữu file (tài khoản kho) làm được nên việc nền (kho_nhan_so_huu.py) tự làm.
 - 'dia_ban' (29/10/2026) — thành viên xin địa bàn mới: tạo thư mục <tinh>/<phuong> trên kho và chia sẻ cho Gmail người gửi. Việc nền
   KHÔNG tự làm (tạo địa bàn là việc quản trị quyết): trang Quản trị kho, tab Địa bàn & thành viên, liệt kê và quản trị bấm Tạo và
-  chia sẻ (core/kho_ui.lam_yeu_cau_dia_ban) hoặc Từ chối — cả hai kết thúc bằng ket_thuc().
+  chia sẻ (ui/api/routers/quan_tri_kho.py: kho_ui.tao_dia_ban) hoặc Từ chối — cả hai kết thúc bằng ket_thuc().
 Người làm vẫn di chuyển được file của người khác (đã kiểm F-13 trên Drive thật) nên di chuyển không cần yêu cầu.
 
   gui(kho, 'thung_rac', [{'id', 'duong_dan'}], lý do)   → _he_thong/yeu_cau/<giờ>_<máy>_<hex>.json

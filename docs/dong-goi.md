@@ -1,7 +1,7 @@
 # Đóng gói phát cho máy khác (không kèm mã nguồn)
 
 `dong_goi/dong_goi.py` dựng một file ZIP để cài app lên máy khác mà **người dùng không có mã nguồn**:
-- mã trong `scripts/` và `ui/` được biên dịch bằng **Nuitka** thành `.pyd` (mã máy);
+- mã trong `scripts/` và `ui/` (máy chủ giao diện `ui/api`, lõi `ui/core`) được biên dịch bằng **Nuitka** thành `.pyd` (mã máy); giao diện trình duyệt là bản dựng sẵn `ui/web/dist` (HTML / JS / CSS đã thu gọn, không source map, không kèm nguồn `.vue` / `.ts`);
 - gói kèm Python 3.13 và đúng phiên bản thư viện của máy dựng.
 
 Máy nhận chỉ cần cài LibreOffice: giải nén vào `C:\`, bấm `C:\BaNin\chay_giao_dien.bat`. Giao diện vẫn là tab trình duyệt `127.0.0.1:8501`, chỉ máy đó vào được. Hướng dẫn cài cho người vận hành nằm ở câu *Cài app lên máy mới thế nào?* ([HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8); bản hướng dẫn cài đặt và sử dụng để gửi kèm gói là tài liệu Claude Docs *Hướng dẫn cài đặt và sử dụng — Bá Nin Land Documents* (xuất PDF rồi gửi).
@@ -28,9 +28,9 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | Có trong gói | Không có |
 |---|---|
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
-| `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/` |
-| `.streamlit/config.toml`, `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
-| | **Phần quản trị** (`dong_goi.QUAN_TRI`): trang `ui/views/8_quan_tri_kho.py`, `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
+| `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ; `ui/web/dist/` (bản dựng giao diện Vue) | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/`; nguồn giao diện `ui/web/src`, `package.json`… (`dong_goi.WEB_DIST`) |
+| `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| | **Phần quản trị** (`dong_goi.QUAN_TRI`): router `ui/api/routers/quan_tri_kho.py` (máy chủ của gói không có tuyến `/api/quan-tri-kho/*`), `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
 | | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và hướng dẫn cài đặt) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
@@ -38,17 +38,17 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 
 **Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Đã dựng lại 08/11/2026 (`BaNin_20261108_ae2e5db.zip`, 273 MB, 50 phút): `python/Lib/site-packages/rapidocr/models/` có đủ ba file `.onnx` (det / rec / cls, ~32 MB), bước kiểm trên cây đã biên dịch xanh (1051 test, 60 bỏ qua `ngoai_goi`). Nếu một bản sau báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi. Gói dùng `onnxruntime` bản CPU theo `requirements.txt` (10/11/2026: bản GPU kèm thư viện CUDA ~2 GB không đóng vào gói); trần nửa số luồng CPU của RapidOCR vẫn áp dụng trên máy nhận.
 
-**Máy chủ tiếp nhận hồ sơ** (09/11/2026): `fastapi` và `segno` trong `requirements.txt` vào `python/` của gói (thuần Python; `starlette`, `uvicorn`, `python-multipart` đã có qua Streamlit — FastAPI 0.162 chạy với starlette 1.9 của Streamlit 1.66, không hạ phiên bản; `httpx` chỉ để kiểm thử, bước 5 vẫn cài vì nằm trong file). Gói `scripts/may_chu/` biên dịch như gói khác; trang điện thoại là file tĩnh ở `data/templates/may_chu/` nên còn nguyên; bước [7] kiểm thêm `may_chu_tiep_nhan.py --help`. `chay_giao_dien.bat` của gói chạy máy chủ bằng `python\python.exe` — luật tường lửa theo cổng nên `mo_cong_tiep_nhan.ps1` dùng chung.
+**Máy chủ giao diện và máy chủ tiếp nhận** (11/2026, sau khi bỏ Streamlit): `fastapi`, `uvicorn`, `python-multipart`, `segno` khai trong `requirements.txt` nên vào `python/` của gói (thuần Python; `httpx` chỉ để kiểm thử, bước 5 vẫn cài vì nằm trong file). Gói không cần Node: `ui/web/dist` đã dựng sẵn và nằm trong git (phiên điều phối dựng + commit sau mỗi lần gộp). Gói `scripts/may_chu/` biên dịch như gói khác; trang điện thoại là file tĩnh ở `data/templates/may_chu/` nên còn nguyên; bước [7] kiểm thêm `may_chu_tiep_nhan.py --help`. `chay_giao_dien.bat` của gói chạy máy chủ bằng `python\python.exe` — luật tường lửa theo cổng nên `mo_cong_tiep_nhan.ps1` dùng chung.
 
 Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
 
 `PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi bốn chỗ:
 - **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
-- **Thanh bên không có mục Quản trị** (`ui/app.py`), và `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho.
+- **Không có trang Quản trị kho**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Trang Vue Quản trị kho vẫn nằm trong bản dựng chung nhưng không mở được gì: mọi lời gọi `/api/quan-tri-kho/*` trả 404.
 - **Hộp Thêm địa bàn** ở chế độ kho chỉ ghi tên địa bàn và Gmail để gửi quản trị, không ghi lệnh `kho_chia_se.py`.
 - **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị kho" của Hướng dẫn chi tiết.
 
-Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên.
+Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên. Bản Streamlit cũ để lại `.streamlit\`, `ui\views\`, `ui\trang\`, `ui\app.py` (vỏ vài dòng): máy chủ mới không đọc chúng, xóa hay để đều được.
 
 ---
 
@@ -97,14 +97,9 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
 ## 4. Bên trong: vì sao làm vậy
 
 1. **Chép file theo git** (`git ls-files`), trừ phần quản trị và `kho_thu_*.py` (`dong_goi.BO_QUA`). Cây git có sửa chưa commit thì dừng, trừ khi có `--chua-commit`.
-2. **Trang Streamlit thành hàm.**
-   - Streamlit đọc nguyên văn mã của `ui/app.py` và `ui/views/*.py`, rồi chạy lại cả file mỗi lượt, nên các file này không thể chỉ là `.pyd`.
-   - Bản dựng sinh `ui/trang/_tr_<tên>.py`: một hàm `ve()` chứa nguyên thân trang. Mọi tên gán ở cấp module được khai báo `global` (tính bằng `symtable`), nên `ve()` chạy y như cả file.
-   - File trang thành vỏ 3 dòng gọi `ve()`. Tên file giữ nguyên, vì URL trang lấy theo tên file.
-   - Mã sinh bằng `ast.unparse`: chuỗi nhiều dòng (markdown, HTML) giữ nguyên, chú thích bị bỏ.
-   - Mã nguồn trên máy dev không đổi.
+2. **Bản dựng giao diện.** Chỉ `ui/web/dist/` vào gói (`dong_goi.WEB_DIST`); thiếu `ui/web/dist/index.html` trong git thì dừng. (Đến 11/2026 bước này biến trang Streamlit thành hàm `ve()` — đã bỏ cùng Streamlit.)
 3. **Biên dịch** bằng `nuitka --module --nofollow-imports --python-flag=no_docstrings --no-pyi-file`. File `.pyd` nằm đúng chỗ file gốc:
-   - Thư mục có `__init__.py` (`scripts/ocr`, `kho`, `ban_do`, `ui/core`, `ui/trang`) biên dịch **cả gói** thành `<gói>.pyd`. Module con có `__file__` "ảo" đúng đường dẫn cũ, nên `ROOT`, `PROJECT_ROOT` vẫn đúng. Riêng `__init__.py` không biên dịch được một mình.
+   - Thư mục có `__init__.py` (`scripts/ocr`, `kho`, `ban_do`, `may_chu`, `ui/core`, `ui/api`) biên dịch **cả gói** thành `<gói>.pyd`. Module con có `__file__` "ảo" đúng đường dẫn cũ, nên `ROOT`, `PROJECT_ROOT` vẫn đúng. Riêng `__init__.py` không biên dịch được một mình.
    - Module cấp cao trong `scripts/` biên dịch **từng file**.
    - **Tên bắt đầu bằng số** (`0_kiem_tra` … `5_export_ocr_report`) làm Nuitka sinh mã C sai, nên được biên dịch dưới tên `_m_<tên>`.
    - Docstring bị xóa khỏi bản biên dịch. Không có file `.pyi`, vì file đó lộ tên hàm và tham số.
@@ -116,12 +111,13 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
 5. **Kèm Python.** Chép bản Python đang chạy, chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints.
 6. **Kiểm** trên bản sao `thu_test/`: đúng nội dung gói (kể cả `PHIEN_BAN.txt`), cộng `tests/`, `docs/`… theo git. Mã không phát (quản trị, `kho_thu_*`) không chép vào đây.
    - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
-   - `0_kiem_tra.py --help` chạy được.
+   - `0_kiem_tra.py --help` và `may_chu_tiep_nhan.py --help` chạy được.
    - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ:
      - `test_nap_lai.py`: sửa file `.py` rồi nạp lại không áp dụng cho `.pyd`;
      - `test_dong_goi.py`: file này kiểm quy ước trên mã nguồn;
      - test của phần không phát: `tests/conftest.py` thấy `PHIEN_BAN.txt` thì bỏ `test_quan_tri_kho.py`, `test_kho_chuyen.py` và mọi test gắn nhãn `@pytest.mark.ngoai_goi`;
      - test kiểm trên mã nguồn, gắn nhãn `@pytest.mark.ma_nguon`: đọc chữ trong file `.py` (quét CSS, nhãn nút, mã chết, `requirements`), `inspect.getsource`, nạp lại code, móc vào hàm nội bộ của script chạy ở tiến trình con. Trên bản đóng gói `.py` chỉ còn vỏ nên các test này bỏ qua (lần dựng 29/10/2026 đỏ 18 ca vì chưa gắn nhãn).
+   - **Python của gói chạy thật máy chủ giao diện** (`dong_goi.kiem_may_chu`): `scripts/may_chu_giao_dien.py --cong 8597` trên một cây dữ liệu rỗng (`du_lieu_thu/`), chờ `/api/he-thong/suc-khoe` có dấu `gtdd-giao-dien`, `GET /` ra `index.html` của SPA, `/api/he-thong/khoi-dong` trả đúng danh sách trang của bản (bản đầy đủ: không có Quản trị kho; bản một trang: đúng một trang) và `ban_phat_hanh`, `/api/quan-tri-kho/trang-thai` trả 404; xong thì tắt. Bộ test chạy bằng Python của máy dựng nên không bắt được gói thiếu `uvicorn` hay bản dựng web — bước này bắt.
 7. **Nén** `BaNin/` thành `dist/BaNin_<ngày>_<commit>.zip`.
 
 Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-tri.md) mục 8. `tests/test_dong_goi.py` kiểm các quy ước này ngay trên máy dev.
@@ -145,11 +141,12 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Chưa cài Nuitka` | `pip install -r dong_goi/requirements.txt` |
 | `Cây git còn sửa chưa commit` | Commit rồi dựng lại, hoặc `--chua-commit` để thử |
 | `Thư mục dựng phải không dấu` | Truyền `--thu-muc` là đường dẫn không dấu |
-| `… trang không được dùng global / nonlocal`, `__file__`, `from __future__ / import *`, hoặc `… chỉ có biểu thức` | Sửa trang theo [bao-tri.md](bao-tri.md) mục 8 (`tests/test_dong_goi.py` báo sớm cùng lỗi) |
+| `Chưa có bản dựng giao diện ui/web/dist/index.html trong git` | Phiên điều phối dựng `cd ui/web ; npm ci ; npm run build` rồi `git add -f ui/web/dist` và commit; dựng gói lại |
 | `khối __main__ chỉ được gọi main() hoặc sys.exit(main())` | Đưa mọi việc của khối `__main__` vào `main()` |
 | `Biên dịch lỗi, xem log: …` | Đọc `C:\GTDD_DONG_GOI\log\<module>.log`. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
 | `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |
 | `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
+| `Máy chủ giao diện của gói thoát …` / `… không lên sau 120 giây` / `… bản đầy đủ phải …` / `… còn tuyến Quản trị kho` | Đọc `C:\GTDD_DONG_GOI\du_lieu_thu\may_chu.log`: thường thiếu thư viện trong `requirements.txt` (`uvicorn`, `python-multipart`), cổng 8597 đang bận, hoặc `api/trang.py` gắn nhầm router |
 | `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
 | `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` / `kho.che_do` bị sửa mất nhánh bản này |
 | `Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt` (`--chi-doi-ten`) | `dong_goi.DAU_CHI_DOI_TEN` và `config.DAU_CHI_DOI_TEN` phải cùng chữ (`tests/test_dong_goi.py` báo trước) | Sửa cho hai hằng giống nhau rồi dựng lại |
@@ -170,7 +167,7 @@ Ra `dist/BaNin_RaSoat_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_RaSoat/`
 Khác bản đầy đủ:
 - Mã biên dịch như nhau. Gói không kèm `.secrets/google_client.json` và `xuat_ban_do_ngam.bat` (`dong_goi.BO_QUA_RA_SOAT`).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Rà soát OCR …` (`dong_goi.DAU_CHI_RA_SOAT`) → `config.CHI_RA_SOAT` bật:
-  - app chỉ có trang **Rà soát OCR**. Một trang nên Streamlit không vẽ danh sách trang; không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang); thanh bên thu gọn còn dải 60 px chỉ có nút » mở thanh bên (03/11/2026, như bản đầy đủ — trước bản này không có dải);
+  - app chỉ có trang **Rà soát OCR** (máy chủ chỉ gắn router của trang này — `api/trang.py`); không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang);
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive` hay `data/cau_hinh.json["kho"]` từ bản cài trước;
   - thanh bên không có ô Tổ dân phố (trang Rà soát OCR liệt kê mọi phiên của địa bàn);
   - ô Địa bàn nhận cả thư mục `data/<tinh>/<phuong>/` chỉ có `dot/`, không cần `dau_vao/` (`config.liet_ke_dia_ban`);
@@ -182,7 +179,7 @@ Cách dùng:
 2. Máy rà soát: giải nén ZIP vào `C:\`, chép thư mục phiên vào `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\` (giữ nguyên tên thư mục tỉnh, phường, phiên như máy chạy OCR), bấm `C:\BaNin_RaSoat\chay_giao_dien.bat`.
 3. Rà soát xong: chép `ra_soat*.xlsx` của phiên về đúng chỗ trên máy chạy OCR rồi chạy Bước 5 ở đó. Trong lúc rà soát, máy chạy OCR đừng chạy lại Bước 4 hay sửa bảng của phiên đó: chép về sẽ đè.
 
-Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`.
+Kiểm khi dựng: bộ test chạy trên cây biên dịch như bản đầy đủ (lúc đó `PHIEN_BAN.txt` chưa có dòng dấu, nên mọi trang đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_RA_SOAT` bật và chế độ `local` khi đặt `KHO_BACKEND=drive`, và máy chủ giao diện của gói chỉ trả trang Rà soát OCR.
 
 ---
 
@@ -199,7 +196,7 @@ Ra `dist/BaNin_DoiTen_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_DoiTen/`
 Khác bản đầy đủ:
 - Mã biên dịch như nhau (cùng cách bản chỉ Rà soát OCR). Gói không kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat` và `mo_cong_tiep_nhan.ps1` (`dong_goi.BO_QUA_DOI_TEN`).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Đổi tên theo mã GCN …` (`dong_goi.DAU_CHI_DOI_TEN`) → `config.CHI_DOI_TEN` bật:
-  - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d); một trang nên Streamlit không vẽ danh sách trang; thanh bên không có khối địa bàn;
+  - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d; máy chủ chỉ gắn router của trang này); thanh bên không có khối địa bàn;
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive`;
   - máy chủ tiếp nhận hồ sơ từ chối chạy (`may_chu_tiep_nhan.kiem_moi_truong`): `chay_giao_dien.bat` vẫn gọi nó, nó thoát ngay và ghi một dòng vào `tiep_nhan.log`; chạy ở chế độ khay thì khay báo một lần "Máy chủ tiếp nhận đã tắt" — bỏ qua được (như bản chỉ Rà soát OCR);
   - là bản đóng gói nên bảng *Nhật ký đổi tên* và *Xem trước* không hiện cột *Nguồn mã* / *Máy đọc* (file nhật ký xlsx vẫn đủ cột).
@@ -247,7 +244,7 @@ Máy nhận:
    - tạo `python/` bằng venv từ `python3.13` của máy;
    - cài thư viện đúng bản máy dựng;
    - bỏ cờ cách ly (`xattr -dr com.apple.quarantine`) để macOS cho nạp `.so`.
-5. Trình duyệt mở `http://127.0.0.1:8501`. Đóng cửa sổ Terminal là tắt giao diện.
+5. Trình duyệt mở `http://127.0.0.1:8501` khi máy chủ giao diện lên. Đóng cửa sổ Terminal là tắt giao diện.
 
 Chép phiên giống mục 7, chỉ khác dấu `/`: `~/BaNin_RaSoat/data/<tỉnh>/<phường>/dot/<mã phiên>/`.
 

@@ -1,18 +1,14 @@
-"""Trang Nhập đơn đăng ký (ui/views/12_nhap_don.py, ui/core/don_dang_ky.py — 10/11/2026): điền ba mẫu Word của Bước 3 từ ô nhập (ô trống
-thành dòng chấm, dòng Kính gửi và giấy tờ nộp kèm theo ô nhập), HTML in khổ A4 dựng từ file Word đã điền; trang khói thử bằng AppTest
-(xem trước, 🖨 In đơn vẽ khung tự in, ↺ Đơn mới, Khác — gõ tay…, mẫu nhiều thửa, loại đất nhiều mã "ODT+CLN", thời điểm chỉ năm /
-ngày tháng năm). Chỉ dữ liệu giả."""
+"""Trang Nhập đơn đăng ký, phần lõi (ui/core/don_dang_ky.py — 10/11/2026): điền ba mẫu Word của Bước 3 từ ô nhập (ô trống thành dòng
+chấm, dòng Kính gửi và giấy tờ nộp kèm theo ô nhập), HTML in khổ A4 dựng từ file Word đã điền, mẫu nhiều thửa, loại đất nhiều mã
+"ODT+CLN", thời điểm chỉ năm / ngày tháng năm. Trang (AppTest) bỏ cùng giao diện Streamlit — tests/api/test_api_nhap_don.py kiểm ở
+tầng API. Chỉ dữ liệu giả."""
 
-import json
 import sys
 from datetime import date
 from pathlib import Path
 
-import pytest
 from docx.shared import RGBColor
 
-st_testing = pytest.importorskip('streamlit.testing.v1')
-AppTest = st_testing.AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -20,7 +16,6 @@ sys.path.insert(0, str(ROOT / 'ui'))
 from conftest import load_script  # noqa: E402
 from core import don_dang_ky as DD  # noqa: E402
 
-TRANG = ROOT / 'ui' / 'views' / '12_nhap_don.py'
 NGAY = date(2026, 11, 10)
 DC = 'Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh'
 
@@ -127,93 +122,3 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
     assert DD.kinh_gui_mac_dinh() == 'Ủy ban nhân dân xã Thử Nghiệm'
     assert DD.loai_dat_mac_dinh('dat_o') == 'ONT' and DD.loai_dat_mac_dinh('nn1') is None
-
-
-# --------------------------------------------------------------------------------------------------------------------------------
-# Trang (AppTest)
-# --------------------------------------------------------------------------------------------------------------------------------
-def _trang(dia_ban_tam, thon=('An Đức', 'Chợ Sa')):
-    if thon:
-        (dia_ban_tam.DIA_BAN_DIR / 'thon.json').write_text(json.dumps({'thon': list(thon)}, ensure_ascii=False), encoding='utf-8')
-    at = AppTest.from_file(str(TRANG), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    return at
-
-
-def _xem(at, i=0):
-    """HTML của khung thứ i (0 = bản xem trước, 1 = khung tự in sau khi bấm In đơn)."""
-    return at.get('iframe')[i].proto.srcdoc
-
-
-def test_trang_xem_truoc_in_don_va_don_moi(dia_ban_tam):
-    at = _trang(dia_ban_tam)
-    dc = at.selectbox(key='nd_dia_chi')
-    assert dc.options == ['—', 'Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t', 'Khác — gõ tay…']      # theo thon.json, mục trống đầu
-    assert at.text_input(key='nd_gt1').value == 'CCCD' and at.date_input(key='nd_ngay').value == date.today()
-    at.text_input(key='nd_ho_ten').input('nguyễn văn thử')
-    dc.set_value('Thôn Chợ Sa, p, t')
-    at.text_input(key='nd_thua').input('67')
-    at.run()
-    assert 'NGUYỄN VĂN THỬ' in _xem(at) and 'Thôn Chợ Sa, p, t' in _xem(at) and 'window.print()' not in _xem(at)
-    assert len(at.get('iframe')) == 1
-    at.button(key='nd_in').click().run()                                   # lượt của cú bấm: thêm khung tự mở hộp in
-    assert len(at.get('iframe')) == 2 and 'window.print()' in _xem(at, 1) and 'NGUYỄN VĂN THỬ' in _xem(at, 1)
-    at.run()
-    assert len(at.get('iframe')) == 1                                      # lượt sau không bấm: không in lại
-    at.button(key='nd_moi').click().run()
-    assert at.text_input(key='nd_ho_ten').value == '' and at.text_input(key='nd_thua').value == ''
-    assert at.text_input(key='nd_gt1').value == 'CCCD'
-    assert at.selectbox(key='nd_dia_chi').value == 'Thôn Chợ Sa, p, t'     # giữ địa chỉ thôn: đơn thường thu theo thôn
-    assert 'NGUYỄN VĂN THỬ' not in _xem(at) and not at.warning
-    at.selectbox(key='nd_dia_chi').set_value('Khác — gõ tay…').run()
-    at.text_input(key='nd_dia_chi_go').input('Số 5, phường Kinh Bắc, tỉnh Bắc Ninh').run()
-    assert 'Số 5, phường Kinh Bắc, tỉnh Bắc Ninh' in _xem(at)
-    at.segmented_control(key='nd_mau').set_value('nnN').run()
-    assert not at.exception, at.exception
-    assert at.dataframe and _xem(at).count('<div class="to">') == 2       # bảng thửa; đơn + Danh sách các thửa đất
-
-
-def test_trang_loai_dat_nhieu_ma_va_thoi_diem(dia_ban_tam, monkeypatch):
-    """Mẫu đất ở của xã: ô Mục đích sử dụng chọn sẵn ONT, chọn thêm CLN → "Đất ở (ONT+CLN)"; Khác — gõ tay… mở ô mã, ghép sau. Ô thời
-    điểm: Chỉ năm (ô chữ) ↔ Ngày tháng năm (ô lịch, đơn in dd/mm/yyyy). ↺ Đơn mới: loại đất về mã chọn sẵn, ngày trống, giữ kiểu."""
-    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
-    at = _trang(dia_ban_tam)
-    ms = at.multiselect(key='nd_loai_ds_dat_o')
-    assert ms.value == ['ONT'] and ms.options[:2] == ['ONT — Đất ở tại nông thôn', 'ODT — Đất ở tại đô thị']
-    assert 'CLN — Đất trồng cây lâu năm' in ms.options and ms.options[-1] == 'Khác — gõ tay…'
-    ms.select('CLN').run()
-    assert '>Đất ở (ONT+CLN)<' in _xem(at)                                 # ô đã điền là chữ đậm (thẻ span riêng) trong bản xem trước
-    assert 'nd_loai_ds_dat_o_go' not in [t.key for t in at.text_input]
-    at.multiselect(key='nd_loai_ds_dat_o').select('Khác — gõ tay…').run()
-    at.text_input(key='nd_loai_ds_dat_o_go').input('tmd').run()
-    assert '>Đất ở (ONT+CLN+TMD)<' in _xem(at)                             # mã gõ tay ghép sau, chữ hoa
-    assert at.radio(key='nd_thoi_diem_kieu').value == 'Chỉ năm'
-    at.text_input(key='nd_thoi_diem').input('1993').run()
-    assert '>1993<' in _xem(at)
-    at.radio(key='nd_thoi_diem_kieu').set_value('Ngày tháng năm').run()
-    assert 'nd_thoi_diem' not in [t.key for t in at.text_input] and at.date_input(key='nd_thoi_diem_ngay').value is None
-    at.date_input(key='nd_thoi_diem_ngay').set_value(date(1993, 10, 5)).run()
-    assert '>05/10/1993<' in _xem(at)
-    at.button(key='nd_moi').click().run()
-    assert at.multiselect(key='nd_loai_ds_dat_o').value == ['ONT'] and at.date_input(key='nd_thoi_diem_ngay').value is None
-    assert at.radio(key='nd_thoi_diem_kieu').value == 'Ngày tháng năm' and not at.warning
-    assert '>Đất ở (ONT)<' in _xem(at) and 'TMD' not in _xem(at) and '05/10/1993' not in _xem(at)
-    at.segmented_control(key='nd_mau').set_value('nn1').run()                # mẫu nông nghiệp: ô riêng, mã NNP, không chọn sẵn
-    ms = at.multiselect(key='nd_loai_ds_nn1')
-    assert ms.value == [] and ms.options[0] == 'CHN — Đất trồng cây hàng năm' and not at.exception
-
-
-def test_trang_chua_co_danh_sach_thon(dia_ban_tam):
-    at = _trang(dia_ban_tam, thon=())
-    assert at.selectbox(key='nd_dia_chi').options == ['—', 'Khác — gõ tay…']
-    assert any('chưa có danh sách thôn' in c.value for c in at.caption)
-
-
-def test_trang_bao_loi_khi_thieu_mau(dia_ban_tam, monkeypatch, tmp_path):
-    monkeypatch.setattr(dia_ban_tam, 'WORD_DAT_O', tmp_path / 'khong_co.docx')
-    at = AppTest.from_file(str(TRANG), default_timeout=60)
-    at.run()
-    assert not at.exception, at.exception
-    assert any('Không điền được mẫu đơn' in e.value and 'khong_co.docx' in e.value for e in at.error)
-    assert not at.get('iframe')

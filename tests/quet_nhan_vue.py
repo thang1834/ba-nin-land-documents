@@ -4,8 +4,12 @@ nhãn nằm ở:
   - chữ giữa thẻ trong <template> (`<UButton>▶ Cập nhật hôm nay</UButton>`, `<p>…</p>`);
   - thuộc tính chữ: label / title / placeholder / aria-label / description / text và prop chữ của thành phần chung (nhan-nut,
     xac-nhan, canh-bao…, cau, tieu-de…) = "…" (không tính :label="biểu thức");
-  - chuỗi ngắn trong <script> và file .ts ('…', "…", `…` không có ${}) — nhãn đặt qua biến / bảng.
-Không chạy Node: regex trên mã nguồn, đủ cho nhãn tĩnh. Nhãn ghép lúc chạy (biểu thức) thì đặt nhãn đầy đủ thành hằng chuỗi.
+  - chuỗi ngắn trong <script> và file .ts ('…', "…", `…` không có ${}) — nhãn đặt qua biến / bảng;
+  - chuỗi mẫu `… ${…} …` (cả :label="`Đọc ${n} file cần đọc`" trong template): phần ${…} thành '\x00' = phần tính lúc chạy, như
+    f-string của giao diện Streamlit cũ (test_tai_lieu_khop_ma._co_nhan so theo mẫu);
+  - chữ giữa thẻ có nội suy {{ điều kiện ? 'a' : 'b' }}: mỗi lựa chọn một nhãn, cắt ở nội suy khác đầu tiên (`File bản đồ (.dgn)
+    {{ KHO ? 'trên kho' : 'của địa bàn' }} — {{ n }} bộ` → 'File bản đồ (.dgn) trên kho', '… của địa bàn').
+Không chạy Node: regex trên mã nguồn, đủ cho nhãn tĩnh. Nhãn ghép lúc chạy (biểu thức khác) thì đặt nhãn đầy đủ thành hằng chuỗi.
 """
 
 import re
@@ -15,11 +19,28 @@ from pathlib import Path
 _THE = re.compile(r'>([^<>{}\n]{1,80})<')
 _THUOC_TINH = re.compile(r'(?<![:@\w-])(?:label|title|placeholder|aria-label|description|text|'
                          r'[a-z-]*(?:nhan|cau|tieu-de|canh-bao|mo-ta|o-tich|trong)[a-z-]*)\s*=\s*"([^"]{1,200})"')
+_THE_NOI_SUY = re.compile(r'>([^<>\n]{1,200})<')
+_BA_NGOI = re.compile(r"\{\{[^{}?]+\?\s*'([^'{}]*)'\s*:\s*'([^'{}]*)'\s*\}\}")
+_MAU_CHUOI = re.compile(r'`([^`\n\\]{1,120})`')         # chuỗi mẫu có ${…}: phần tính lúc chạy thành '\x00' (như f-string ở test)
 _CHUOI = re.compile(r"'([^'\n\\]{1,80})'|\"([^\"\n\\]{1,80})\"|`([^`$\n\\]{1,80})`")
 
 
 def _sach(s):
     return unicodedata.normalize('NFC', ' '.join(s.split()))
+
+
+def _noi_suy(chu):
+    """Chữ giữa thẻ có {{ đk ? 'a' : 'b' }} → các nhãn ứng với từng lựa chọn (cắt ở nội suy khác đầu tiên)."""
+    m = _BA_NGOI.search(chu)
+    if not m:
+        return set()
+    out = set()
+    for chon in m.groups():
+        x = chu[:m.start()] + chon + chu[m.end():]
+        x = _sach(x.split('{{')[0]).rstrip(' —·:-')
+        if len(x) >= 3:
+            out.add(x)
+    return out
 
 
 def _tach_vue(nd):
@@ -35,8 +56,13 @@ def nhan_tep(nd, duoi):
     tpl, scr = _tach_vue(nd) if duoi == '.vue' else ('', nd)
     for m in _THE.finditer(tpl):
         out.add(_sach(m.group(1)))
+    for m in _THE_NOI_SUY.finditer(tpl):
+        out |= _noi_suy(m.group(1))
     for m in _THUOC_TINH.finditer(tpl):
         out.add(_sach(m.group(1)))
+    for m in _MAU_CHUOI.finditer(nd):
+        if '${' in m.group(1) and not m.group(1).lstrip().startswith('${'):     # mở đầu bằng ${…}: quá lỏng, bỏ
+            out.add(_sach(re.sub(r'\$\{[^}]*\}', '\x00', m.group(1))))
     for m in _CHUOI.finditer(scr):
         out.add(_sach(next(g for g in m.groups() if g is not None)))
     return {s for s in out if s}

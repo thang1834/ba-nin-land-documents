@@ -49,12 +49,6 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 from core import ban_do as BD, tracker_io  # noqa: E402
 
-try:
-    from streamlit.testing.v1 import AppTest  # noqa: E402
-except ImportError:      # thiếu streamlit.testing: chỉ bỏ qua các lớp cần AppTest (trước 02/11/2026 là importorskip cả file)
-    AppTest = None
-CAN_APPTEST = pytest.mark.skipif(AppTest is None, reason='cần streamlit.testing.v1')
-
 
 # ======================================================================== từ test_rs_c5a_cau_hinh.py
 def _chay_con(ma, env):
@@ -1293,7 +1287,6 @@ def _soffice_lan_dau_dung(lenh):
     return run
 
 
-@CAN_APPTEST
 class TestC6SauReview:
     """Rà soát C6 — các phát hiện của reviewer độc lập sau bản sửa C6 (RV-1 … RV-8).
 

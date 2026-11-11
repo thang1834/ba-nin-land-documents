@@ -510,44 +510,19 @@ def test_r44_kho_dong_cu_sua_tren_trinh_duyet_khong_bi_loai_bo(b4, kgu, monkeypa
 
 
 # ---------------------------------------------------------------- giao diện
-def test_rv4_giao_dien_san_sang_dem_chua_ocr_xong_va_cau_ket_qua(dia_ban_tam, monkeypatch):
-    """Trang Chạy bước OCR: chú thích Bước 4 đếm hồ sơ chưa OCR xong (ước thời gian tính cả hồ sơ OCR lại); câu tải lên không
-    bảo hồ sơ chưa OCR xong là "không OCR lại"; xong thì câu kết quả nói số hồ sơ OCR lại, bao nhiêu xong hẳn, bao nhiêu còn trang lỗi (đã
-    OCR lại mấy lần, lần sau thử lại)."""
-    commands, paths, tien_trinh = _ui()
-    from test_ui_pages import _run
-    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
-    cfg = dia_ban_tam
-    cfg.luu_tdp('t/p', 'Bích Động')
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t')), ('HS3 - GCN.pdf', P('3g'))],
-                       cfg.thu_muc_nguon_ocr('Bích Động'))
-    td = cfg.thu_muc_dot('ocr_bich_dong')
-    for ma in ('HS1', 'HS2'):
-        (td['HO_SO'] / ma).mkdir(parents=True)
-        (td['HO_SO'] / ma / f'{ma}.json').write_text('{}', encoding='utf-8')
-    td['MANIFEST'].write_text('{}', encoding='utf-8')
-    td['TONG_KET'].write_text(json.dumps({'ho_so_chua_xong': {'HS2': 2}, 'ocr_lai': {'HS2': {'lan': 1}}}), encoding='utf-8')
-    at = _run('2_luong_ocr.py')
-    at.segmented_control(key='ocr_stage_sel').set_value(4).run()
-    assert not at.exception, at.exception
-    cau = 'Đơn vị có 3 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 1 hồ sơ chưa OCR + 1 hồ sơ OCR lại'
-    assert any(c.value.startswith(f'{cau} · 3 PDF') for c in at.caption), [c.value for c in at.caption]
-
-    from core.runner import get_runner
-    r = get_runner()
+def test_rv4_cau_ket_qua_ocr_lai_chua_xong():
+    """Câu kết quả Bước 4 (tien_trinh.cau_ket_qua_ocr_don_vi — trang Chạy bước OCR hiện qua API): nói số hồ sơ OCR lại, bao nhiêu xong
+    hẳn, bao nhiêu còn trang lỗi (đã OCR lại mấy lần, lần sau thử lại). Chú thích Bước 4 đếm hồ sơ chưa OCR xong: tests/api/test_api_luong_ocr.py."""
+    _, _, tien_trinh = _ui()
     log4 = ('[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)\n'
             '✅ HOÀN THÀNH OCR ĐƠN VỊ BÍCH ĐỘNG: 1 hồ sơ mới, 2 hồ sơ OCR lại (kết quả cần người đối chiếu ảnh trước khi xuất báo cáo)\n'
             '   OCR lại 2 hồ sơ chưa OCR xong: 1 xong hẳn, 1 vẫn còn trang chưa OCR được (HS2: 2 trang, đã OCR lại 3 lần) — lần sau bấm '
             'OCR mới sẽ thử lại\n'
             '   Bỏ qua 1 hồ sơ đã OCR; phiên ocr_bich_dong có 4 hồ sơ, 6 dòng người–thửa\n--- kết thúc, mã thoát 0 ---')
-    monkeypatch.setattr(r, 'tail', lambda n=400: log4)
-    monkeypatch.setattr(r, 'is_running', lambda: False)
-    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 4 — OCR hồ sơ quét', 'argv': ['4_ocr_processor.py', '--don-vi',
-                                              'Bích Động'], 'elapsed': '0 phút 7 giây', 'returncode': 0, 'log_file': ''})
-    at = _run('2_luong_ocr.py')
-    kq = [m.value for m in at.markdown if m.value.startswith('Đã OCR thêm')]
-    assert kq and 'OCR lại 2 hồ sơ chưa OCR xong: 1 xong hẳn, 1 vẫn còn trang chưa OCR được (HS2: 2 trang, đã OCR lại 3 lần)' in kq[0], kq
-    assert 'lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' in kq[0], kq
+    kq = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(log4))
+    assert kq.startswith('Đã OCR thêm'), kq
+    assert 'OCR lại 2 hồ sơ chưa OCR xong: 1 xong hẳn, 1 vẫn còn trang chưa OCR được (HS2: 2 trang, đã OCR lại 3 lần)' in kq, kq
+    assert 'lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' in kq, kq
     log0 = log4.replace('1 hồ sơ mới, 2 hồ sơ OCR lại', '0 hồ sơ mới, 2 hồ sơ OCR lại')
     kq0 = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(log0))
     assert kq0.startswith('Không có hồ sơ mới') and 'OCR lại 2 hồ sơ chưa OCR xong' in kq0, kq0

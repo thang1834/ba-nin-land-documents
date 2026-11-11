@@ -13,10 +13,6 @@ import config
 from conftest import load_script
 from ocr import extract, ingest, llm_ocr
 
-st_testing = pytest.importorskip('streamlit.testing.v1')
-AppTest = st_testing.AppTest
-from streamlit.delta_generator import DeltaGenerator  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 from core import logview  # noqa: E402
@@ -60,35 +56,6 @@ def test_noi_dung_tai_doc_luc_bam_utf8_bom_va_ten_txt(tmp_path):
     f.unlink()
     assert 'không đọc được file log' in logview.noi_dung_tai(f).decode('utf-8-sig')
     assert logview.ten_tai(f) == '20261031_090000_4_ocr_processor.txt' and logview.ten_tai('', 'doc_ban_do.txt') == 'doc_ban_do.txt'
-
-
-def test_nut_tai_log_chay_buoc_la_ham_doc_luc_bam(dia_ban_tam, monkeypatch, tmp_path):
-    """Khối Log: download_button nhận HÀM (vẽ trang không đọc file), on_click='ignore', tên .txt; gọi hàm ra đúng nội dung
-    file hiện tại — ghi thêm vào log sau khi vẽ trang vẫn ra bản mới (trước 31/10/2026: bấm ▶ Chạy xong tải ngay ra file trắng)."""
-    from core.runner import get_runner
-    d = dia_ban_tam.HE_THONG_LOG_UI
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / '20261031_090000_4_ocr_processor.log'
-    f.write_text('', encoding='utf-8')                                     # vừa bấm ▶ Chạy: log còn rỗng
-    r = get_runner()
-    monkeypatch.setattr(r, 'is_running', lambda: False)
-    monkeypatch.setattr(r, 'tail', lambda n=400: '')
-    monkeypatch.setattr(r, 'status', lambda: {'running': False, 'label': 'Bước 1 — Gộp, lọc, phân loại', 'elapsed': '0 phút 3 giây',
-                                              'argv': ['1_process_land_data.py', '--dot', 'p1'], 'returncode': None, 'log_file': str(f)})
-    nut, goc = [], DeltaGenerator.download_button
-    monkeypatch.setattr(DeltaGenerator, 'download_button',
-                        lambda self, label, data, **kw: nut.append((label, data, kw)) or goc(self, label, data, **kw))
-    at = AppTest.from_file(str(ROOT / 'ui' / 'views' / '1_luong_excel.py'), default_timeout=60)
-    at.run()
-    assert not at.exception, [e.value for e in at.exception]
-    log = [(data, kw) for label, data, kw in nut if label == '⬇ Tải log (.txt)']
-    assert log and all(callable(x) and kw['on_click'] == 'ignore' for x, kw in log), nut
-    assert {kw['file_name'] for _, kw in log} == {'20261031_090000_4_ocr_processor.txt'}
-    assert not [label for label, _, _ in nut if label == '⬇ Tải']             # khối Lịch sử chạy bỏ 03/11/2026
-    f.write_text('[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n', encoding='utf-8')   # ghi sau khi vẽ
-    assert log[-1][0]().decode('utf-8-sig') == '[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n'
-    monkeypatch.setattr(r, 'tail', lambda n=400: '[0] Sắp xếp và liệt kê hồ sơ của đơn vị\n   Nguồn có 3 hồ sơ (6 PDF)\n[1] Đối chiếu')
-    assert log[-1][0]().decode('utf-8-sig').endswith('[1] Đối chiếu\n')       # file chậm hơn bộ nhớ (bộ đệm ghi đĩa): lấy bộ nhớ
 
 
 # ================================================================ Việc 2a: gom cảnh báo sắp xếp / tiếp nhận

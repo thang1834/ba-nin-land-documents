@@ -1,5 +1,5 @@
 """
-Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR, thân chung ui/trang/chay_buoc.py) — thuần Python, test bằng pytest:
+Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR; máy chủ giao diện ui/api/chay_buoc.py) — thuần Python, test bằng pytest:
 - trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
 - doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
   việc chạy qua bộ chạy kho thêm pha Kéo về / Chạy / Đẩy lên / Kiểm (dòng mốc "[kho] …"), thanh_pha_kho vẽ dải pha đó.
@@ -74,16 +74,10 @@ def bieu_tuong(trang_thai):
 
 
 # Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
-# trạng thái → (màu markdown / st.badge, biểu tượng, chữ nhãn cạnh tiêu đề bước). None = Bước 0 (chỉ kiểm, không có kết quả).
+# trạng thái → (màu, biểu tượng, chữ nhãn cạnh tiêu đề bước) — ui/api/chay_buoc.trang_thai_buoc. None = Bước 0 (chỉ kiểm, không có kết quả).
 TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
                    'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('gray', 'checklist', 'Chỉ kiểm tra, không tạo file')}
 # Bước 0 (chỉ kiểm tra) xám thay xanh dương từ 04/11/2026 — giao diện kiểu ChatGPT chỉ giữ màu cho trạng thái có kết quả / dở dang.
-
-
-def nhan_thanh_buoc(s, trang_thai):
-    """Nhãn một bước trên thanh bước (markdown): biểu tượng trạng thái có màu + 'số · tên' — ':green[:material/check_circle:] 1 · Phân loại'."""
-    mau, ten_bt, _ = TRANG_THAI_BUOC.get(trang_thai, TRANG_THAI_BUOC[None])
-    return f':{mau}[:material/{ten_bt}:] {s} · {TEN_BUOC[s]}'
 
 
 def dinh_dang_giay(s):
