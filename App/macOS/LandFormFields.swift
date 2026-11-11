@@ -4,7 +4,7 @@ import SwiftUI
 
 // Các mảnh ô nhập của đơn, dùng lại từ cửa sổ Đơn của bản 1.0.71: hàng nhãn + ô, ô có gợi ý, ô mã loại đất, ô chọn địa bàn và thôn.
 
-/// Một hàng "nhãn: ô nhập". Cột nhãn hẹp để cột nhập còn dùng được ở bề rộng 480 pt.
+/// Một hàng "nhãn: ô nhập". Nhãn bám mép trái như tiêu đề mục; cột nhãn hẹp để cột nhập còn dùng được ở bề rộng 480 pt.
 struct LandFormRow<Content: View>: View {
     static var labelWidth: CGFloat { 104 }
 
@@ -13,7 +13,7 @@ struct LandFormRow<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).foregroundStyle(.secondary).lineLimit(1).frame(width: Self.labelWidth, alignment: .trailing)
+            Text(label).foregroundStyle(.secondary).lineLimit(1).frame(width: Self.labelWidth, alignment: .leading)
             content.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -96,7 +96,7 @@ struct LandFormWindowReader: NSViewRepresentable {
 
 // MARK: Mẫu, địa bàn, thôn
 
-/// Đầu cột nhập: mẫu đơn, địa bàn và thôn của hồ sơ.
+/// Đầu cột nhập: dòng địa chỉ (thôn, xã, tỉnh) rồi mẫu đơn.
 struct LandFormHeader: View {
     @ObservedObject var draft: LandFormDraft
     @ObservedObject var memory: LandFormMemory
@@ -140,74 +140,94 @@ struct LandFormHeader: View {
     }
 
     var body: some View {
+        // Dòng đầu đọc như một địa chỉ, từ nhỏ tới lớn: [Thôn ▾] [Xã ▾] Thành phố Bắc Ninh. Khai, sửa địa bàn ở Cài đặt.
+        HStack(spacing: 6) {
+            hamletField
+            localityField
+            Spacer(minLength: 0)
+            if !localities.isEmpty {
+                Button { LandLocalitySettings.open(draft.record.locality?.id, memory: memory, with: openSettings) } label: {
+                    Label("Cài đặt địa bàn", systemImage: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help("Khai, sửa địa bàn trong Cài đặt › Địa bàn: tên, tỉnh, mã xã, danh sách thôn.")
+            }
+        }
+        .labelStyle(.iconOnly)
+
         // Tên mẫu đầy đủ khi đủ chỗ, tên gọn ở cột hẹp.
         ViewThatFits(in: .horizontal) {
             templatePicker(short: false).fixedSize()
             templatePicker(short: true)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .help("Mẫu đơn: Đất ở, Nông nghiệp 1 thửa, Nông nghiệp nhiều thửa. Đổi mẫu giữ các ô đã gõ.")
+    }
 
-        LandFormRow(label: "Địa bàn") {
-            HStack(spacing: 6) {
-                if localities.isEmpty {
-                    Button("Khai địa bàn…") { LandLocalitySettings.open(nil, memory: memory, with: openSettings) }
-                        .help("Khai xã hay phường đang làm trong Cài đặt › Địa bàn: dòng Kính gửi, địa danh dòng ký, địa chỉ "
-                            + "theo thôn và mã hồ sơ lấy từ đó.")
-                } else {
-                    Picker("Địa bàn", selection: Binding(get: { draft.record.locality?.id }, set: { id in
-                        draft.chooseLocality(localities.first { $0.id == id })
-                    })) {
-                        if draft.record.locality == nil { Text("Chọn địa bàn").tag(UUID?.none) }
-                        ForEach(localities) { Text($0.title.isEmpty ? "Chưa đặt tên" : $0.title).tag(Optional($0.id)) }
+    /// Thôn của hồ sơ: chọn trong danh sách thôn của địa bàn, địa bàn chưa có danh sách thì gõ.
+    @ViewBuilder private var hamletField: some View {
+        let hamlets = draft.record.locality?.hamlets ?? []
+        Group {
+            if hamlets.isEmpty {
+                TextField("Thôn", text: Binding(get: { draft.record.hamlet }, set: { draft.chooseHamlet($0, fillsAddress: false) }),
+                          prompt: Text("Thôn"))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 130)
+            } else {
+                Picker("Thôn", selection: Binding(get: { draft.record.hamlet }, set: { draft.chooseHamlet($0) })) {
+                    Text("Chọn thôn").tag("")
+                    ForEach(hamlets, id: \.self) { Text($0).tag($0) }
+                    if !draft.record.hamlet.isEmpty, !hamlets.contains(draft.record.hamlet) {
+                        Text(draft.record.hamlet).tag(draft.record.hamlet)
                     }
-                    .labelsHidden()
-                    if let locality = draft.record.locality, LandForm.tidy(locality.communeCode).isEmpty {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ. Bấm bánh răng để khai mã xã (5 chữ số).")
-                    }
-                    if let newer = newerLocality {
-                        Button { draft.chooseLocality(newer) } label: {
-                            Label("Dùng địa bàn đã sửa", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        .help("Địa bàn này đã được sửa sau khi làm đơn. Bấm để đơn dùng bản mới.")
-                    }
-                    Button { LandLocalitySettings.open(draft.record.locality?.id, memory: memory, with: openSettings) } label: {
-                        Label("Cài đặt địa bàn", systemImage: "gearshape")
-                    }
-                    .help("Khai, sửa địa bàn trong Cài đặt › Địa bàn: tên, tỉnh, mã xã, danh sách thôn.")
                 }
-            }
-            .labelStyle(.iconOnly)
-        }
-
-        LandFormRow(label: "Thôn") {
-            HStack(spacing: 6) {
-                let hamlets = draft.record.locality?.hamlets ?? []
-                if hamlets.isEmpty {
-                    TextField("Thôn", text: Binding(get: { draft.record.hamlet }, set: { draft.chooseHamlet($0, fillsAddress: false) }),
-                              prompt: Text("Tên thôn hoặc tổ dân phố"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                } else {
-                    Picker("Thôn", selection: Binding(get: { draft.record.hamlet }, set: { draft.chooseHamlet($0) })) {
-                        Text("Chọn thôn").tag("")
-                        ForEach(hamlets, id: \.self) { Text($0).tag($0) }
-                        if !draft.record.hamlet.isEmpty, !hamlets.contains(draft.record.hamlet) {
-                            Text(draft.record.hamlet).tag(draft.record.hamlet)
-                        }
-                    }
-                    .labelsHidden()
-                }
-                if draft.record.tidyHamlet.isEmpty {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        .help("Chưa chọn thôn của hồ sơ. Khi xuất, mỗi đơn nằm trong thư mục của thôn.")
-                } else if let problem = Self.hamletProblem(draft.record.hamlet) {
-                    // Tên thôn là tên thư mục khi xuất: báo ngay tại ô, không để tới lúc xuất mới chặn cả lô.
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help(problem)
-                }
+                .fixedSize()
             }
         }
+        .labelsHidden()
         .help("Thôn của hồ sơ: thư mục chứa đơn khi xuất.")
+        if draft.record.tidyHamlet.isEmpty {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .help("Chưa chọn thôn của hồ sơ. Khi xuất, mỗi đơn nằm trong thư mục của thôn.")
+        } else if let problem = Self.hamletProblem(draft.record.hamlet) {
+            // Tên thôn là tên thư mục khi xuất: báo ngay tại ô, không để tới lúc xuất mới chặn cả lô.
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help(problem)
+        }
+    }
+
+    /// Xã, phường của đơn rồi tỉnh, thành phố của nó (chữ thường, không phải ô: tỉnh đi theo địa bàn).
+    @ViewBuilder private var localityField: some View {
+        if localities.isEmpty {
+            Button("Khai địa bàn…") { LandLocalitySettings.open(nil, memory: memory, with: openSettings) }
+                .help("Khai xã hay phường đang làm trong Cài đặt › Địa bàn: dòng Kính gửi, địa danh dòng ký, địa chỉ "
+                    + "theo thôn và mã hồ sơ lấy từ đó.")
+        } else {
+            Picker("Địa bàn", selection: Binding(get: { draft.record.locality?.id }, set: { id in
+                draft.chooseLocality(localities.first { $0.id == id })
+            })) {
+                if draft.record.locality == nil { Text("Chọn địa bàn").tag(UUID?.none) }
+                ForEach(localities) { Text($0.title.isEmpty ? "Chưa đặt tên" : $0.title).tag(Optional($0.id)) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .help("Xã, phường của đơn: dòng Kính gửi, địa danh dòng ký và mã xã của mã hồ sơ.")
+            if let locality = draft.record.locality {
+                if LandForm.tidy(locality.communeCode).isEmpty {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ. Bấm bánh răng để khai mã xã (5 chữ số).")
+                }
+                let province = LandForm.tidy(locality.province)
+                if !province.isEmpty {
+                    Text(province).lineLimit(1).truncationMode(.tail).layoutPriority(-1)
+                }
+            }
+            if let newer = newerLocality {
+                Button { draft.chooseLocality(newer) } label: {
+                    Label("Dùng địa bàn đã sửa", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.borderless)
+                .help("Địa bàn này đã được sửa sau khi làm đơn. Bấm để đơn dùng bản mới.")
+            }
+        }
     }
 }

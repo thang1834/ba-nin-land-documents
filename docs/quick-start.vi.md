@@ -253,8 +253,8 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 ### Làm một đơn
 
 1. Bấm **Đơn mới** (⇧⌘N). Hồ sơ mở ở tab **Thông tin**.
-2. Chọn **Địa bàn** và **Thôn** của hồ sơ. Thôn là thư mục chứa đơn khi xuất. Địa bàn khai một lần ở **Cài đặt › Địa bàn** (⌘, rồi tab Địa bàn, hoặc nút bánh răng cạnh ô Địa bàn; chưa có địa bàn nào thì bấm **Khai địa bàn…**), xem mục *Cài đặt địa bàn* ngay dưới.
-3. Chọn mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ, kể cả các thửa.
+2. Dòng đầu cột đọc như một địa chỉ: chọn **Thôn** rồi **Xã** (hoặc phường) của hồ sơ, sau đó là tỉnh, thành phố của địa bàn. Thôn là thư mục chứa đơn khi xuất. Địa bàn khai một lần ở **Cài đặt › Địa bàn** (⌘, rồi tab Địa bàn, hoặc nút bánh răng cuối dòng; chưa có địa bàn nào thì bấm **Khai địa bàn…**), xem mục *Cài đặt địa bàn* ngay dưới.
+3. Dòng thứ hai là mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ, kể cả các thửa.
 4. Gõ thông tin. Chữ gõ tự lưu sau một nhịp ngắn. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`. Ô bỏ trống in thành dòng chấm để viết tay.
 5. Tab **Đơn** hiện bản app dựng từ thông tin đã gõ, đúng như bản sẽ in.
 6. Căn cước và chữ ký, không bắt buộc để in:
@@ -268,7 +268,7 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 - **Cài đặt › Địa bàn**: bên trái là các địa bàn (xã, phường) đã khai, dấu tích ở địa bàn mà đơn mới dùng; bên phải là các ô của địa bàn đang chọn. Sửa tới đâu app lưu tới đó, không có nút Lưu.
 - Mỗi địa bàn có cấp (xã, phường, đặc khu), tên (không gõ chữ Xã), tỉnh hoặc thành phố, mã xã 5 chữ số và bảng thôn. Dòng Kính gửi, địa danh dòng ký, địa chỉ theo thôn và mã hồ sơ lấy từ đây. Xã Cẩm Lý (Bắc Ninh) tự có mã xã 07519. Khai mã xã xong, các đơn của địa bàn đó còn thiếu mã nhận luôn mã vừa khai.
 - Bảng thôn: nút **+** thêm dòng, **−** bỏ dòng đang chọn, hai mũi tên đổi thứ tự (thứ tự của ô Thôn trong đơn), nút bảng kẹp dán cả danh sách đã chép (mỗi dòng một thôn; chép cột từ Excel được, app bỏ cột số thứ tự, dòng tiêu đề và chữ "Thôn" đứng đầu). Sửa tên ngay trong bảng. Cột **Đơn** đếm đơn đã làm ghi thôn đó.
-- Đơn đã làm giữ bản địa bàn lúc làm. Sửa địa bàn xong, đơn đang mở hiện nút **Dùng địa bàn đã sửa** cạnh ô Địa bàn để lấy bản mới. Đổi tên hay bỏ một thôn không đổi thôn của đơn đã làm.
+- Đơn đã làm giữ bản địa bàn lúc làm. Sửa địa bàn xong, đơn đang mở hiện nút **Dùng địa bàn đã sửa** cạnh ô Xã để lấy bản mới. Đổi tên hay bỏ một thôn không đổi thôn của đơn đã làm.
 - Nút **−** dưới danh sách xóa địa bàn (app hỏi lại trước). Bấm chuột phải vào một địa bàn để chọn **Dùng cho đơn mới**.
 
 ### Mẫu nhiều thửa: gõ nhanh
