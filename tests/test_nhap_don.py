@@ -339,3 +339,15 @@ def test_hop_thu_trong_in_dong_cham():
     assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.rstrip(' .').endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_DAI}'.rstrip(' .'))
                for x in chu)
     assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.tao_don('dat_o', _du(email='a@b.vn'))))
+
+
+def test_ban_in_kinh_gui_dam_tieu_ngu_khong_gach_chan():
+    """11/11/2026 (người dùng xem bản in): nơi nhận sau "Kính gửi:" in đậm (run riêng, text đoạn vẫn liền); tiêu ngữ ba mẫu không gạch
+    chân (hai mẫu nông nghiệp từng có w:u trong file Word); bản xem trước phóng bằng lăn chuột không cần Ctrl."""
+    for mau in ('dat_o', 'nn1', 'nnN'):
+        doc = DD.tao_don(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
+        assert 'Kính gửi: Ủy ban nhân dân xã Cẩm Lý' in _chu(doc), mau
+        h = DD.html_don(doc)
+        assert '<span style="font-weight:700;">Ủy ban nhân dân xã Cẩm Lý' in h, mau
+        assert 'text-decoration:underline' not in h, mau
+    assert 'e.ctrlKey || e.metaKey)) return' not in DD._JS                       # lăn thường cũng phóng (như khung ảnh Rà soát OCR)
