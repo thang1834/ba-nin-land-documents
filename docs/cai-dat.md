@@ -20,7 +20,7 @@ pip install -r requirements.txt
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
-Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
+Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng. Gói **tùy chọn** `zxing-cpp` (10/11/2026) đọc mã QR trên CCCD gắn chip cho trang Nhập đơn đăng ký (họ tên, số CCCD tự điền) — bộ đọc QR của OpenCV thường không đọc được mã dày của thẻ chụp bằng điện thoại; thiếu thì máy đọc chữ in bằng RapidOCR.
 
 **Chạy bằng GPU** (10–11/2026): RapidOCR (tọa độ ô ở Bước 4, đọc mã ở trang Đổi tên theo mã GCN, máy chủ tiếp nhận) chạy được trên card màn hình. Hai cách, chọn **một** (cùng ghi vào thư mục `onnxruntime` — không cài chồng):
 
