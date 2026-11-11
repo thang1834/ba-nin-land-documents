@@ -72,7 +72,7 @@ const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, la
 const goiYLoai = computed(() => 'Mã loại đất: ' + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} — ${t}`).join(', '))
 const MAU_CHON = computed(() => (md.value?.mau ?? []).map(m => ({ label: m.nhan, value: m.ma })))
 
-// ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; Ctrl + lăn chuột trong khung báo lại qua __ndZoomNhan
+// ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; lăn chuột trong khung báo lại qua __ndZoomNhan
 const chia = ref<InstanceType<typeof SplitPane> | null>(null)
 const khung = ref<InstanceType<typeof PrintFrame> | null>(null)
 const zoom = ref(docZoom())
@@ -264,7 +264,7 @@ const luu = useHanhDong(async () => {
               <thead>
                 <tr>
                   <th title="Thửa đất số">Thửa</th>
-                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 align-middle text-[var(--gtdd-chu-phu)]" /></th>
+                  <th :title="`Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.goi_y_to}`"><span class="inline-flex items-center gap-1">Tờ <UIcon :name="bieuTuong('help')" class="size-3.5 text-[var(--gtdd-chu-phu)]" /></span></th>
                   <th :title="CAU_PHAN_LOAI" class="nd-cot-pl">PL</th>
                   <th title="Địa chỉ thửa đất (chọn thôn)">Địa chỉ</th>
                   <th title="Diện tích (m²)">DT (m²)</th><th :title="goiYLoai">Mục đích</th>
