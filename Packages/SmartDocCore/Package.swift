@@ -12,7 +12,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "ObjCGuard"),
-        .target(name: "SmartDocCore", dependencies: ["ObjCGuard"]),
+        // Mẫu Word của Đơn đăng ký đất đai và bảng mã loại đất đi kèm gói: `Bundle.module`, thư mục con `LandForms`.
+        .target(name: "SmartDocCore", dependencies: ["ObjCGuard"], resources: [.copy("Resources/LandForms")]),
         .executableTarget(name: "serial-eval", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "batch-check", dependencies: ["SmartDocCore"]),
         .executableTarget(name: "update-check", dependencies: ["SmartDocCore"]),
