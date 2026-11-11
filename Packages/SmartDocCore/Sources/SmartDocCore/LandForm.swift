@@ -152,12 +152,23 @@ public struct LandForm: Codable, Hashable, Sendable {
     /// Ba dòng giấy tờ nộp kèm của đơn mới: dòng (1) ghi sẵn "CCCD".
     static let defaultAttachments = ["CCCD", "", ""]
 
-    /// Ô dài bỏ trống: dòng chấm cho người dân viết tay.
-    public static let longBlank = String(repeating: "…", count: 24)
-    /// Ô ngắn bỏ trống: thửa, tờ, diện tích, mã loại đất, thời điểm, thời hạn, địa danh.
+    // Ô bỏ trống là dòng chấm cho người dân viết tay. Dòng nào có ô trống cũng phải vừa MỘT dòng chữ 13 pt của bản in (người
+    // dùng 11/11/2026 bên ba-nin, dòng Điện thoại + Hộp thư: "thu gọn 1 line thôi"): vùng chữ 165 mm trừ lùi đầu dòng 1 cm, chừa
+    // 8 pt. Mỗi dấu "…" rộng 13 pt.
+
+    /// Ô dài bỏ trống: họ tên, địa chỉ, nguồn gốc, nơi nhận. Dòng chật nhất: "e) Nguồn gốc sử dụng đất (9): ".
+    public static let longBlank = String(repeating: "…", count: 20)
+    /// Ô ngắn bỏ trống: thửa, tờ, thời hạn, địa danh, tổng số thửa.
     public static let shortBlank = String(repeating: "…", count: 8)
-    /// Dòng giấy tờ nộp kèm bỏ trống, dài như dòng (2), (3) của mẫu.
-    public static let dotLine = String(repeating: ".", count: 136)
+    /// Số CCCD bỏ trống: sau nhãn dài "b) Giấy tờ nhân thân/pháp nhân (3): CCCD ".
+    public static let idBlank = String(repeating: "…", count: 15)
+    /// Điện thoại, hộp thư điện tử bỏ trống: hai ô cùng một dòng "d)", kể cả khi đã có số điện thoại.
+    public static let contactBlank = String(repeating: "…", count: 5)
+    /// Diện tích, mã loại đất, thời điểm bỏ trống: mỗi dòng có hai ô như vậy ("c) Diện tích (6): … m²; … sử dụng riêng: … m²",
+    /// "d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (…), từ thời điểm: …").
+    public static let narrowBlank = String(repeating: "…", count: 3)
+    /// Dòng giấy tờ nộp kèm bỏ trống, dài như dòng (2), (3) của mẫu: vừa một dòng chữ 13 pt sau chỗ lùi đầu dòng.
+    public static let dotLine = String(repeating: ".", count: 120)
 
     /// Chữ gõ → dạng NFC, gộp khoảng trắng, bỏ khoảng trắng hai đầu. Ký tự điều khiển (dán từ nơi khác) thành dấu cách:
     /// file Word là XML, không nhận các ký tự đó, để lại thì Word từ chối mở cả đơn.
@@ -203,13 +214,14 @@ public struct LandForm: Codable, Hashable, Sendable {
     public func placeholders() -> [String: String] {
         var values = [
             "{{HO_TEN}}": Self.filled(fullName).uppercased(),
-            "{{SO_CCCD}}": Self.filled(idNumber),
+            "{{SO_CCCD}}": Self.filled(idNumber, or: Self.idBlank),
             "{{DIA_CHI_CHU}}": Self.filled(address),
-            "{{DIEN_THOAI}}": Self.filled(phone),
-            "{{EMAIL}}": Self.filled(email),
+            "{{DIEN_THOAI}}": Self.filled(phone, or: Self.contactBlank),
+            "{{EMAIL}}": Self.filled(email, or: Self.contactBlank),
             "{{DIA_DANH}}": Self.filled(place, or: Self.shortBlank),
-            "{{NGAY}}": String(day),
-            "{{THANG}}": String(month),
+            // Ngày nhỏ hơn 10 và tháng 1, 2 ghi thêm số 0 phía trước, như ngày tháng của văn bản hành chính.
+            "{{NGAY}}": day < 10 ? "0\(day)" : String(day),
+            "{{THANG}}": month < 3 ? "0\(month)" : String(month),
             "{{NAM}}": String(year),
         ]
         if template.hasParcelTable {
@@ -220,9 +232,9 @@ public struct LandForm: Codable, Hashable, Sendable {
             values["{{SO_THUA}}"] = Self.filled(parcel.number, or: Self.shortBlank)
             values["{{SO_TO}}"] = Self.filled(parcel.sheet, or: Self.shortBlank)
             values["{{DIA_CHI_THUA}}"] = Self.filled(parcel.address)
-            values["{{DIEN_TICH}}"] = Self.filled(parcel.area, or: Self.shortBlank)
-            values["{{LOAI_DAT}}"] = code.isEmpty ? Self.shortBlank : code
-            values["{{THOI_DIEM}}"] = Self.filled(since, or: Self.shortBlank)
+            values["{{DIEN_TICH}}"] = Self.filled(parcel.area, or: Self.narrowBlank)
+            values["{{LOAI_DAT}}"] = code.isEmpty ? Self.narrowBlank : code
+            values["{{THOI_DIEM}}"] = Self.filled(since, or: Self.narrowBlank)
             values["{{THOI_HAN}}"] = Self.filled(parcel.term, or: Self.shortBlank)
             values["{{NGUON_GOC}}"] = Self.filled(parcel.origin)
         }

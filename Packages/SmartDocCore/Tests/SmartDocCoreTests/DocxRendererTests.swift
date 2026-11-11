@@ -882,6 +882,228 @@ import Testing
         #expect(Self.text(document, page: 0) == "Trước")
     }
 
+    @Test func defaultSizeAndSpacingComeFromTheStyleSheet() throws {
+        func body(styles: String?) throws -> DocxBody {
+            var archive = try DocxArchive(data: Self.document("<w:p><w:r><w:t>Một</w:t></w:r></w:p>"
+                + "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/></w:tblPr><w:tr><w:tc><w:p><w:r><w:t>ô</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"))
+            archive["word/styles.xml"] = styles.map { Data($0.utf8) }
+            return try DocxBody(docx: archive.data())
+        }
+        let w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+        // Như mẫu theo thể thức: mặc định tài liệu 12 pt, kiểu Normal 13 pt, dòng đơn, sau 6 pt; Table Grid sau 0, 1,5 dòng.
+        let standard = try body(styles: """
+            <w:styles \(w)><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault>\
+            <w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>\
+            <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:pPr><w:spacing w:after="120" w:line="240" \
+            w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="26"/></w:rPr></w:style>\
+            <w:style w:type="table" w:styleId="TableGrid"><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/></w:pPr>\
+            </w:style></w:styles>
+            """)
+        #expect(standard.defaults == DocxBody.Defaults(size: 13, paragraph: .init(before: 0, after: 6, factor: 1),
+                                                       grid: .init(before: 0, after: 0, factor: 1.5)))
+        let outside = try #require(Self.paragraphs(standard.sheets[0]).first)
+        #expect(outside.baseSize == 13 && outside.after == 6 && outside.lineFactor == DocxBody.minimumLineFactor)
+        let inside = try #require(Self.paragraphs(standard.sheets[0]).last)
+        #expect(inside.baseSize == 13 && inside.after == 0 && inside.lineFactor == 1.5)
+        // Chữ không ghi cỡ dựng theo cỡ mặc định: dòng cao 1,2 × 13 pt, không phải 1,2 × 11 pt.
+        let laid = DocxFlow([.paragraph(outside)], fonts: DocxFonts()).layout(x: 0, y: 0, width: 400, closed: false)
+        #expect(abs(laid.height - 15.6) < 0.001)
+
+        // Chỉ có mặc định tài liệu thì theo đó; styles.xml không ghi gì thì như Word: 10 pt, dòng đơn, không cách đoạn.
+        let documentOnly = try body(styles: "<w:styles \(w)><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"28\"/></w:rPr>"
+            + "</w:rPrDefault></w:docDefaults></w:styles>")
+        #expect(documentOnly.defaults.size == 14)
+        #expect(try body(styles: "<w:styles \(w)/>").defaults
+            == DocxBody.Defaults(size: 10, paragraph: .init(before: 0, after: 0, factor: 1), grid: .init(before: 0, after: 0, factor: 1)))
+        // Không có styles.xml hay XML hỏng: như CSS của bản in cũ; mẫu cũ (fixture của bản Python) cũng ra đúng các số đó.
+        #expect(try body(styles: nil).defaults == .printSheet)
+        #expect(try body(styles: "<w:styles").defaults == .printSheet)
+        #expect(try DocxBody(docx: Self.fixture("nnN_ky")).defaults == .printSheet)
+    }
+
+    private static func bars(_ marks: [DocxMark]) -> [CGRect] {
+        marks.compactMap { mark in
+            if case .bar(let rect) = mark { return rect }
+            return nil
+        }
+    }
+
+    private static func textLines(_ marks: [DocxMark]) -> [(line: CTLine, origin: CGPoint)] {
+        marks.compactMap { mark in
+            if case .text(let line, let origin) = mark { return (line, origin) }
+            return nil
+        }
+    }
+
+    private static func shown(_ line: CTLine) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
+    }
+
+    @Test func rightIndentNarrowsTheLineAndABottomBorderIsARuleUnderTheParagraph() throws {
+        let body = try DocxBody(docx: Self.document("""
+            <w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1"/></w:pBdr><w:ind w:left="1440" w:right="2880"/>\
+            <w:jc w:val="center"/></w:pPr><w:r><w:t>Độc lập</w:t></w:r></w:p>\
+            <w:p><w:pPr><w:pBdr><w:bottom w:val="nil"/></w:pBdr></w:pPr><w:r><w:t>Không kẻ</w:t></w:r></w:p>
+            """))
+        let paragraphs = Self.paragraphs(body.sheets[0])
+        #expect(paragraphs[0].left == 72 && paragraphs[0].right == 144)
+        #expect(paragraphs[0].bottomRule == DocxBody.Rule(width: 0.75, space: 1))
+        #expect(paragraphs[1].bottomRule == nil)
+        let fragments = DocxFlow(body.sheets[0], fonts: DocxFonts()).layout(x: 0, y: 0, width: 400, closed: false).fragments
+        // Nét chạy từ chỗ thụt trái tới chỗ thụt phải, cách đáy dòng chữ 1 pt; đoạn cao thêm khoảng cách cộng bề dày nét và
+        // nét đi cùng mảnh với dòng chữ, không tách sang trang khác.
+        let bars = Self.bars(fragments[0].marks)
+        try #require(bars.count == 1)
+        #expect(abs(bars[0].minX - 72) < 0.001 && abs(bars[0].maxX - 256) < 0.001)
+        #expect(abs(bars[0].minY - (13.2 + 1)) < 0.001 && abs(bars[0].height - 0.75) < 0.001)
+        #expect(abs(fragments[0].height - (13.2 + 1.75)) < 0.001)
+        #expect(Self.bars(fragments[1].marks).isEmpty)
+        // Chữ canh giữa khoảng giữa hai chỗ thụt.
+        let motto = try #require(Self.textLines(fragments[0].marks).first)
+        #expect(abs(motto.origin.x + Self.shown(motto.line) / 2 - (72 + 256) / 2) < 0.01)
+
+        // Dòng dài xuống dòng trước chỗ thụt phải.
+        let words = Array(repeating: "một hai ba", count: 20).joined(separator: " ")
+        let long = try DocxBody(docx: Self.document("<w:p><w:pPr><w:ind w:right=\"2880\"/></w:pPr><w:r><w:t>\(words)</w:t></w:r></w:p>"))
+        let lines = Self.textLines(DocxFlow(long.sheets[0], fonts: DocxFonts()).layout(x: 0, y: 0, width: 400, closed: false)
+            .fragments.flatMap(\.marks))
+        #expect(lines.count > 2)
+        #expect(lines.allSatisfy { $0.origin.x == 0 && Self.shown($0.line) <= 256 })
+        #expect(lines.dropLast().allSatisfy { Self.shown($0.line) > 200 })
+    }
+
+    @Test func justifiedLinesWidenOnlyTheSpacesLikeWord() throws {
+        // Dòng thiếu nhiều (ô chấm dài bị đẩy xuống dòng sau): chỉ dấu cách giãn ra, chữ cái giữ nguyên khoảng cách.
+        let text = "b) Giấy tờ nhân thân/pháp nhân (3): CCCD " + String(repeating: "…", count: 20) + "."
+        let body = try DocxBody(docx: Self.document(
+            "<w:p><w:pPr><w:jc w:val=\"both\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"26\"/></w:rPr><w:t>\(text)</w:t></w:r></w:p>"))
+        let paragraph = try #require(Self.paragraphs(body.sheets[0]).first)
+        let lines = Self.textLines(DocxParagraphSetter(paragraph, fonts: DocxFonts()).lines(x: 0, y: 0, width: 400).flatMap(\.marks))
+        try #require(lines.count == 2)
+        #expect(abs(Self.shown(lines[0].line) - 400) < 0.5)
+        #expect(Self.shown(lines[1].line) < 300)
+        // Đo từ chữ cái thứ hai: vị trí con trỏ ở đầu từ nằm trước khoảng giãn của dấu cách đứng trước nó.
+        let font = DocxFonts().font(size: 13)
+        func width(_ text: String) -> Double {
+            CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(
+                string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])), nil, nil, nil)
+        }
+        for word in ["Giấy", "thân/pháp", "CCCD"] {
+            let range = (text as NSString).range(of: word)
+            let spread = CTLineGetOffsetForStringIndex(lines[0].line, NSMaxRange(range), nil)
+                - CTLineGetOffsetForStringIndex(lines[0].line, range.location + 1, nil)
+            #expect(abs(Double(spread) - (width(word) - width(String(word.prefix(1))))) < 0.01, "\(word)")
+        }
+        // Dòng chỉ một từ không có dấu cách để giãn: để nguyên, không kéo giãn chữ cái.
+        let single = try DocxBody(docx: Self.document("<w:p><w:pPr><w:jc w:val=\"both\"/></w:pPr><w:r><w:t>"
+            + String(repeating: "…", count: 60) + " cuối</w:t></w:r></w:p>"))
+        let first = try #require(Self.textLines(DocxFlow(single.sheets[0], fonts: DocxFonts())
+            .layout(x: 0, y: 0, width: 400, closed: false).fragments.flatMap(\.marks)).first)
+        #expect(Self.shown(first.line) < 400)
+    }
+
+    @Test func cellsCanBeCentredOrBottomAlignedInTheirRow() throws {
+        func cell(_ align: String?, _ text: String) -> String {
+            let property = align.map { "<w:tcPr><w:vAlign w:val=\"\($0)\"/></w:tcPr>" } ?? ""
+            return "<w:tc>\(property)<w:p><w:r><w:t>\(text)</w:t></w:r></w:p></w:tc>"
+        }
+        // Ô đầu cao bốn dòng; ba ô sau một dòng: trên (mặc định), giữa, dưới.
+        let body = try DocxBody(docx: Self.document("<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/></w:tblPr><w:tr>"
+            + "<w:tc><w:p><w:r><w:t>a</w:t><w:br/><w:t>b</w:t><w:br/><w:t>c</w:t><w:br/><w:t>d</w:t></w:r></w:p></w:tc>"
+            + cell(nil, "trên") + cell("center", "giữa") + cell("bottom", "dưới") + "</w:tr></w:tbl>"))
+        let table = try #require(Self.tables(body.sheets[0]).first)
+        #expect(table.rows[0].map(\.vertical) == [.top, .top, .center, .bottom])
+        let row = try #require(DocxTableSetter(table, fonts: DocxFonts()).rows(x: 0, y: 0, width: 400).first)
+        // Mỗi dòng cao 13,2 pt; hàng cao 4 dòng cộng nét kẻ. Đường chân dòng của một ô một dòng ở dòng 1, giữa hàng, dòng 4.
+        #expect(abs(row.height - (13.2 * 4 + 0.5)) < 0.001)
+        let baselines = Self.textLines(row.marks).map(\.origin.y)
+        try #require(baselines.count == 7)
+        let first = baselines[0]
+        #expect(abs(baselines[4] - first) < 0.001)
+        #expect(abs(baselines[5] - (first + 13.2 * 1.5)) < 0.001)
+        #expect(abs(baselines[6] - (first + 13.2 * 3)) < 0.001)
+    }
+
+    // MARK: Đơn theo thể thức hành chính
+
+    @Test(arguments: LandFormTemplate.allCases)
+    func everyLineWithABlankFitsOnOneLine(template: LandFormTemplate) throws {
+        // Người dùng bên ba-nin (dòng Điện thoại + Hộp thư tràn sang dòng hai): "thu gọn 1 line thôi". Đơn bỏ trống mọi ô và đơn
+        // đã điền (hộp thư vẫn trống): mỗi đoạn có ô chấm dàn được trong một dòng của vùng chữ, chừa 8 pt cho phông khác.
+        for (form, least) in [(LandFormSample.blank(template), template.hasParcelTable ? 6 : 13), (LandFormSample.form(template), 1)] {
+            let body = try DocxBody(docx: try LandFormDocx.fill(form))
+            let width = DocxRenderer.textArea(body.margins).width - 8
+            let blanks = Self.paragraphs(try #require(body.sheets.first)).filter { Self.plain($0).contains("…") }
+            #expect(blanks.count >= least)
+            for paragraph in blanks {
+                let lines = DocxParagraphSetter(paragraph, fonts: DocxFonts()).lines(x: 0, y: 0, width: width)
+                let shown = lines.filter { !Self.textLines($0.marks).isEmpty }
+                // Khối ký (địa danh bỏ trống) có bốn dòng vì xuống dòng cứng; các đoạn khác đúng một dòng.
+                let expected = Self.plain(paragraph).components(separatedBy: "\n").count
+                #expect(shown.count == expected, "\(Self.plain(paragraph))")
+            }
+        }
+    }
+
+    @Test(arguments: LandFormTemplate.allCases)
+    func signedFormFitsOneA4PageAtFullSizeInTheAdministrativeFormat(template: LandFormTemplate) throws {
+        let images = try LandFormSample.images()
+        let docx = try LandFormDocx.fill(LandFormSample.form(template), signature: images.signature, cards: images.cards)
+        let body = try DocxBody(docx: docx)
+        // Lề trên 20, phải 15, dưới 20, trái 30 mm; chữ mặc định 13 pt.
+        #expect([body.margins.top, body.margins.right, body.margins.bottom, body.margins.left].map { (Self.mm($0) * 10).rounded() / 10 }
+                == [20, 15, 20, 30])
+        #expect(body.defaults.size == 13)
+        #expect(Self.style(of: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", in: body) == DocxBody.Style(bold: true, size: 13))
+        #expect(Self.style(of: "Độc lập - Tự do - Hạnh phúc", in: body) == DocxBody.Style(bold: true, size: 14))
+        #expect(Self.style(of: "ĐƠN ĐĂNG KÝ ĐẤT ĐAI", in: body) == DocxBody.Style(bold: true, size: 14))
+        #expect(Self.style(of: "a) Họ và tên (2): ", in: body) == DocxBody.Style())
+        #expect(Self.style(of: "NGUYỄN VĂN MẪU", in: body) == DocxBody.Style())
+        #expect(Self.style(of: "Kính gửi: ", in: body) == DocxBody.Style())
+        #expect(Self.style(of: "Ủy ban nhân dân xã Cẩm Lý", in: body) == DocxBody.Style(bold: true))
+        #expect(Self.style(of: ", ngày ", in: body) == DocxBody.Style(italic: true))
+        #expect(Self.style(of: "Nguyễn Văn Mẫu", in: body) == DocxBody.Style(bold: true))
+
+        // Trang đơn có chữ ký vừa một trang mà không thu nhỏ (chữ in đúng cỡ); Danh sách các thửa đất và trang căn cước
+        // mỗi thứ một trang.
+        let plan = DocxRenderer.plan(body)
+        #expect(plan.sheets.map(\.count) == (template.hasParcelTable ? [1, 1, 1] : [1, 1]))
+        #expect(plan.sheets.joined().allSatisfy { $0.scale == 1 })
+        let page = try #require(plan.sheets.first?.first)
+
+        // Nét kẻ duy nhất của trang đơn là nét dưới tiêu ngữ: dài bằng dòng chữ cộng chừng 1 pt mỗi bên, giữa vùng chữ.
+        let area = DocxRenderer.textArea(body.margins)
+        let bars = Self.bars(page.fragments.flatMap(\.marks))
+        try #require(bars.count == 1)
+        let motto = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(
+            string: "Độc lập - Tự do - Hạnh phúc",
+            attributes: [NSAttributedString.Key(kCTFontAttributeName as String): DocxFonts().font(size: 14, bold: true)])), nil, nil, nil)
+        #expect(Double(bars[0].width) >= motto && Double(bars[0].width) <= motto + 4)
+        #expect(abs(bars[0].midX - area.width / 2) < 0.5)
+
+        // Trên giấy: nét kẻ là một dải mực riêng, tách khỏi dòng chữ (không chạm dấu nặng của "Độc", "lập", "Tự", "Hạnh").
+        let pdf = try DocxRenderer.pdf(docx: docx)
+        let bitmap = try Bitmap(pdf.data, page: 0)
+        let ruleTop = body.margins.top + bars[0].minY
+        let band = try #require(bitmap.bands().first { $0.minY <= ruleTop + 0.75 && $0.maxY >= ruleTop })
+        #expect(band.height < 2)
+        #expect(abs(band.width - bars[0].width) < 1.5)
+
+        // Nội dung lùi đầu dòng 1 cm; dòng đầu của đoạn cam đoan căn đều chạm lề phải; khối ký giữa cột phải (60 % vùng chữ).
+        let document = try #require(PDFDocument(data: pdf.data))
+        let item = try #require(Self.bounds(of: "a) Họ và tên (2):", in: document, page: 0).first)
+        #expect(abs(item.minX - (body.margins.left + 28.35)) < 1)
+        let pledge = try #require(Self.bounds(of: "nếu sai tôi", in: document, page: 0).first)
+        #expect(pledge.maxX > body.margins.left + area.width - 8)
+        let signer = try #require(Self.bounds(of: "Người kê khai", in: document, page: 0).first)
+        #expect(abs(signer.midX - (body.margins.left + area.width * 0.7)) < 1.5)
+        let text = Self.text(document, page: 0)
+        for line in ["a) Họ và tên (2): NGUYỄN VĂN MẪU.", "Kính gửi: Ủy ban nhân dân xã Cẩm Lý", "Cẩm Lý, ngày 11 tháng 11 năm 2026",
+                     "Tôi/chúng tôi xin cam đoan nội dung kê khai trên đơn là đúng sự thật", "Nguyễn Văn Mẫu"] {
+            #expect(text.contains(line), "\(line)")
+        }
+    }
+
     // MARK: Lỗi và luồng
 
     @Test func refusesWhatIsNotAReadableWordFile() throws {
@@ -974,14 +1196,23 @@ import Testing
 
     // MARK: Kết xuất để xem bằng mắt
 
-    /// Chạy với biến môi trường `DOCX_RENDER_OUT=<thư mục>` để ghi PDF và PNG (rộng 1000 px) của mọi fixture ra đó, so với
-    /// ảnh tham chiếu do Chrome dựng.
+    /// Chạy với biến môi trường `DOCX_RENDER_OUT=<thư mục>` để ghi PDF và PNG (rộng 1000 px) của mọi fixture ra đó (so với
+    /// ảnh tham chiếu do Chrome dựng), và của ba mẫu đơn đã điền (`mau_…`: đủ, có chữ ký, bỏ trống) kèm file Word để mở thử.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCX_RENDER_OUT"] != nil))
     func exportsEveryFixtureForReview() throws {
         let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["DOCX_RENDER_OUT"]))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for name in ["dat_o", "dat_o_ky", "nn1", "nn1_ky", "nnN", "nnN_ky"] {
-            let pdf = try DocxRenderer.pdf(docx: Self.fixture(name))
+        var sources = try ["dat_o", "dat_o_ky", "nn1", "nn1_ky", "nnN", "nnN_ky"].map { ($0, try Self.fixture($0)) }
+        let images = try LandFormSample.images()
+        for template in LandFormTemplate.allCases {
+            sources.append(("mau_\(template.rawValue)", try LandFormDocx.fill(LandFormSample.form(template))))
+            sources.append(("mau_\(template.rawValue)_ky", try LandFormDocx.fill(LandFormSample.form(template),
+                                                                                 signature: images.signature, cards: images.cards)))
+            sources.append(("mau_\(template.rawValue)_trong", try LandFormDocx.fill(LandFormSample.blank(template))))
+        }
+        for (name, docx) in sources {
+            if name.hasPrefix("mau_") { try docx.write(to: folder.appendingPathComponent("\(name).docx")) }
+            let pdf = try DocxRenderer.pdf(docx: docx)
             try pdf.data.write(to: folder.appendingPathComponent("\(name).pdf"))
             let provider = try #require(CGDataProvider(data: pdf.data as CFData))
             let document = try #require(CGPDFDocument(provider))
