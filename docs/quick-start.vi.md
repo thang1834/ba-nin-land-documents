@@ -273,8 +273,9 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 
 ### Mẫu nhiều thửa: gõ nhanh
 
-- **Dòng mẫu** ở đầu bảng (địa chỉ chung, loại đất, thời hạn, nguồn gốc) gõ một lần, áp cho mọi thửa. Thửa nào khác thì mở dòng đó (mũi tên cuối dòng) để sửa riêng.
-- Mỗi thửa một dòng: **Tờ**, **Thửa**, **Diện tích**. Xứ đồng không ghi vào đơn: địa chỉ thửa là **Địa chỉ chung** ở dòng mẫu, thửa nào khác thì bấm mũi tên cuối dòng để sửa riêng. Tab đi sang ô kế, Enter xuống dòng dưới; gõ vào dòng cuối thì có thêm dòng trống. Ô Tờ bỏ trống lấy số tờ của dòng trên. Cuối bảng có tổng số thửa và tổng diện tích để đối chiếu với phiếu kê.
+- **Dòng mẫu** ở đầu bảng (địa chỉ chung, loại đất, thời hạn, nguồn gốc) gõ một lần, áp cho mọi thửa. Địa chỉ hay nguồn gốc dài thì ô tự xuống dòng, không bị cắt.
+- Bảng thửa kẻ ô như trang tính: mỗi thửa một hàng **Tờ**, **Thửa**, **Diện tích** (diện tích canh phải). Xứ đồng không ghi vào đơn: địa chỉ thửa là **Địa chỉ chung** ở dòng mẫu. Tab đi sang ô kế, Enter xuống hàng dưới; gõ vào hàng cuối thì có thêm hàng trống. Ô Tờ bỏ trống lấy số tờ của hàng trên. Thửa đã có số mà còn thiếu tờ hay thửa thì ô đó tô cam. Chân bảng có tổng số thửa và tổng diện tích để đối chiếu với phiếu kê.
+- Rê chuột vào một hàng (hay đang gõ ở hàng đó) thì hiện hai nút cuối hàng: mũi tên mở phần **sửa riêng** địa chỉ, loại đất, thời hạn, nguồn gốc của thửa đó, và nút bỏ thửa. Thửa có ô khác dòng mẫu thì mũi tên luôn hiện, màu xanh; trong phần sửa riêng có nút đưa thửa về lại dòng mẫu.
 - Nút bàn phím mở **Dán / gõ nhanh nhiều thửa**: mỗi dòng một thửa theo thứ tự tờ, thửa, diện tích; ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. Dán cả bảng từ Excel cũng được, cột xứ đồng bị bỏ qua. Bên phải hiện ngay kết quả tách; dòng tô cam còn thiếu số. Chọn **Thêm vào cuối** hoặc **Thay các dòng đang có**.
 
 ### Đọc phiếu kê thửa bằng AI

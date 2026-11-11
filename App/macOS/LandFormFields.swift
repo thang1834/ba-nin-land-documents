@@ -19,15 +19,16 @@ struct LandFormRow<Content: View>: View {
     }
 }
 
-/// Ô gõ có danh sách gợi ý: gõ tự do, hoặc chọn một câu có sẵn ở mũi tên.
+/// Ô gõ có danh sách gợi ý: gõ tự do, hoặc chọn một câu có sẵn ở mũi tên. Chữ dài (địa chỉ, nguồn gốc) xuống dòng, tối đa
+/// ba dòng, thay vì bị cắt mất phần cuối.
 struct LandFormSuggestField: View {
     let title: String
     @Binding var text: String
     let choices: [String]
 
     var body: some View {
-        HStack(spacing: 4) {
-            TextField(title, text: $text).labelsHidden().textFieldStyle(.roundedBorder)
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            TextField(title, text: $text, axis: .vertical).lineLimit(1...3).labelsHidden().textFieldStyle(.roundedBorder)
             if !choices.isEmpty {
                 Menu {
                     ForEach(choices, id: \.self) { choice in Button(choice) { text = choice } }

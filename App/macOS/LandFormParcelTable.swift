@@ -11,6 +11,8 @@ struct LandFormParcelTable: View {
     let addressChoices: [String]
     @FocusState private var focus: ParcelCell?
     @State private var expanded: Set<UUID>
+    /// Dòng đang có chuột: hiện nút của dòng đó.
+    @State private var hovered: UUID?
     @Environment(\.undoManager) private var undoManager
 
     /// `expanded`: các dòng mở sẵn phần sửa riêng.
@@ -21,9 +23,11 @@ struct LandFormParcelTable: View {
     }
 
     private enum Width {
-        static let index: CGFloat = 20
-        static let tool: CGFloat = 18
+        static let index: CGFloat = 30
+        static let tools: CGFloat = 50
     }
+
+    private static let rule = Color(nsColor: .separatorColor)
 
     private var codes: [LandUseCode] { LandUseCatalog.codes(for: draft.record.form.template) }
 
@@ -36,19 +40,9 @@ struct LandFormParcelTable: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 8) {
             defaultsBox
-            header
-            ForEach(Array(draft.rows.enumerated()), id: \.element.id) { index, row in
-                line(row, number: index + 1)
-                if expanded.contains(row.id), !row.isBlank { details(row) }
-            }
-            let summary = LandFormParcels.summary(draft.rows)
-            if !summary.isEmpty {
-                Text(summary).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .help("Tổng số thửa và tổng diện tích, để đối chiếu với phiếu kê.")
-            }
+            grid
             if let undo = draft.parcelUndo { undoLine(undo) }
         }
         // ⌘Z (Sửa › Hoàn tác) của cửa sổ hoàn tác được việc bỏ thửa, dán thửa.
@@ -78,12 +72,12 @@ struct LandFormParcelTable: View {
     // MARK: Dòng mẫu
 
     private var defaultsBox: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             LandFormRow(label: "Địa chỉ chung") {
                 LandFormSuggestField(title: "Địa chỉ thửa đất", text: common(\.address), choices: addressChoices)
             }
             LandFormRow(label: "Loại đất") {
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     LandFormUseField(text: common(\.landUse), codes: codes)
                     Text("Thời hạn").foregroundStyle(.secondary).fixedSize()
                     LandFormSuggestField(title: "Thời hạn", text: common(\.term), choices: LandUseCatalog.terms)
@@ -93,108 +87,186 @@ struct LandFormParcelTable: View {
                 LandFormSuggestField(title: "Nguồn gốc", text: common(\.origin), choices: LandUseCatalog.origins)
             }
         }
-        .padding(.vertical, 7)
-        .padding(.trailing, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
         .help("Dòng mẫu: gõ một lần, áp cho mọi thửa bên dưới. Thửa nào khác thì mở dòng đó để sửa riêng.")
     }
 
     // MARK: Lưới
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            Color.clear.frame(width: Width.index, height: 1)
-            // Ba cột chia đều bề rộng, như một bảng tính.
-            Text("Tờ").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Thửa").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Diện tích (m²)").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: Width.tool * 2 + 6, height: 1)
+    /// Bảng như một trang tính: tiêu đề cột, mỗi thửa một hàng có kẻ, ô số canh phải, tổng ở chân bảng.
+    private var grid: some View {
+        VStack(spacing: 0) {
+            header
+            ForEach(Array(draft.rows.enumerated()), id: \.element.id) { index, row in
+                Self.rule.frame(height: 1)
+                line(row, number: index + 1)
+                if expanded.contains(row.id), !row.isBlank {
+                    details(row, number: index + 1)
+                }
+            }
+            let summary = LandFormParcels.summary(draft.rows)
+            if !summary.isEmpty {
+                Self.rule.frame(height: 1)
+                Text(summary)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .background(Color.primary.opacity(0.03))
+                    .help("Tổng số thửa và tổng diện tích, để đối chiếu với phiếu kê.")
+            }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.top, 3)
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.55))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Self.rule))
     }
 
-    private func cell(_ row: LandParcel, _ column: ParcelCell.Column, _ title: String, prompt: String = "") -> some View {
+    private var header: some View {
+        HStack(spacing: 0) {
+            Text("#").frame(width: Width.index).frame(maxHeight: .infinity).ruled()
+            Text("Tờ").padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).ruled()
+            Text("Thửa").padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).ruled()
+            Text("Diện tích (m²)").lineLimit(1).padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).ruled()
+            Color.clear.frame(width: Width.tools, height: 1)
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
+        .frame(height: 24)
+        .background(Color.primary.opacity(0.05))
+    }
+
+    /// Một ô số liệu của lưới: chữ phẳng trong ô kẻ, ô đang gõ có viền màu nhấn. Ô Tờ, Thửa còn trống của một thửa đã có số
+    /// tô cam nhạt.
+    private func cell(_ row: LandParcel, _ column: ParcelCell.Column, _ title: String, prompt: String = "",
+                      trailing: Bool = false, missing: Bool = false) -> some View {
         let here = ParcelCell(row: row.id, column: column)
         return TextField(title, text: Binding(get: { draft.text(row, column) }, set: { draft.setCell(row.id, column, to: $0) }),
                          prompt: prompt.isEmpty ? nil : Text(prompt))
             .labelsHidden()
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.plain)
+            .font(.body.monospacedDigit())
+            .multilineTextAlignment(trailing ? .trailing : .leading)
             .focused($focus, equals: here)
             .onSubmit { focus = draft.submit(here) }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            // Bấm vào chỗ trống quanh chữ cũng vào ô.
+            .background {
+                (missing ? Color.orange.opacity(0.14) : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture { focus = here }
+            }
+            .overlay {
+                if focus == here {
+                    RoundedRectangle(cornerRadius: 3).strokeBorder(Color.accentColor, lineWidth: 2).padding(1)
+                }
+            }
     }
 
     private func line(_ row: LandParcel, number: Int) -> some View {
         let incomplete = LandFormParcels.isIncomplete(row)
         let custom = LandFormParcels.isCustom(row, defaults: draft.defaults)
+        let open = expanded.contains(row.id)
         let above = draft.sheetAbove(row.id)
-        return HStack(spacing: 6) {
+        let active = hovered == row.id || focus?.row == row.id
+        let figures = !row.isBlank
+        return HStack(spacing: 0) {
             Text("\(number)")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(incomplete ? Color.orange : .secondary)
                 .opacity(row.isBlank ? 0.45 : 1)
-                .frame(width: Width.index, alignment: .trailing)
+                .frame(width: Width.index)
                 .help(incomplete ? "Thửa \(number) còn thiếu số tờ hoặc số thửa." : "Thửa \(number)")
-            cell(row, .sheet, "Tờ", prompt: above)
-                .frame(maxWidth: .infinity)
+                .frame(minHeight: 30)
+                .ruled()
+            cell(row, .sheet, "Tờ", prompt: above, missing: figures && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
                 .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
-            cell(row, .number, "Thửa").frame(maxWidth: .infinity).help("Thửa đất số")
-            cell(row, .area, "m²").frame(maxWidth: .infinity).help("Diện tích (m²), ví dụ 773,4")
-            Button {
-                if expanded.contains(row.id) { expanded.remove(row.id) } else { expanded.insert(row.id) }
-            } label: {
-                Label("Sửa riêng thửa \(number)", systemImage: expanded.contains(row.id) ? "chevron.up" : "chevron.down")
-                    .foregroundStyle(custom ? Color.accentColor : .secondary)
+                .ruled()
+            cell(row, .number, "Thửa", missing: figures && LandForm.tidy(row.number).isEmpty)
+                .help("Thửa đất số")
+                .ruled()
+            cell(row, .area, "m²", trailing: true).help("Diện tích (m²), ví dụ 773,4").ruled()
+            HStack(spacing: 4) {
+                // Thửa có ô khác dòng mẫu: nút mở luôn hiện, màu nhấn. Nút khác chỉ hiện ở dòng đang có chuột hay đang gõ.
+                let showsOpen = figures && (active || open || custom)
+                Button {
+                    if open { expanded.remove(row.id) } else { expanded.insert(row.id) }
+                } label: {
+                    Label("Sửa riêng thửa \(number)", systemImage: open ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(custom ? Color.accentColor : .secondary)
+                }
+                .help(custom ? "Thửa \(number) có ô khác dòng mẫu. Mở để xem và sửa."
+                    : "Sửa riêng địa chỉ, loại đất, thời hạn, nguồn gốc của thửa \(number).")
+                .opacity(showsOpen ? 1 : 0)
+                .allowsHitTesting(showsOpen)
+                .disabled(!figures)
+                .focusable(false)
+                Button(role: .destructive) { draft.removeRow(row.id) } label: {
+                    Label("Bỏ thửa \(number)", systemImage: "minus.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .help("Bỏ thửa \(number). Bấm nhầm thì Hoàn tác ngay dưới bảng hoặc ⌘Z.")
+                .opacity(figures && active ? 1 : 0)
+                .allowsHitTesting(figures && active)
+                .disabled(!figures)
+                // Nút của dòng không nhận Tab: Tab chỉ đi qua các ô số liệu.
+                .focusable(false)
             }
-            .frame(width: Width.tool)
-            .help(custom ? "Thửa \(number) có ô khác dòng mẫu. Mở để xem và sửa."
-                : "Sửa riêng địa chỉ, loại đất, thời hạn, nguồn gốc của thửa \(number).")
-            .disabled(row.isBlank)
-            .focusable(false)
-            Button(role: .destructive) { draft.removeRow(row.id) } label: {
-                Label("Bỏ thửa \(number)", systemImage: "minus.circle")
-            }
-            .frame(width: Width.tool)
-            .help("Bỏ dòng thửa \(number)")
-            .disabled(row.isBlank)
-            // Nút của dòng không nhận Tab: Tab chỉ đi qua các ô số liệu.
-            .focusable(false)
+            .frame(width: Width.tools)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.borderless)
         .labelStyle(.iconOnly)
+        .background(focus?.row == row.id ? Color.accentColor.opacity(0.07) : hovered == row.id ? Color.primary.opacity(0.04) : .clear)
+        .onHover { inside in
+            if inside { hovered = row.id } else if hovered == row.id { hovered = nil }
+        }
     }
 
-    /// Phần mở rộng của một dòng: các ô lấy từ dòng mẫu, sửa riêng cho thửa này.
-    private func details(_ row: LandParcel) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    /// Phần mở rộng của một dòng: các ô lấy từ dòng mẫu, sửa riêng cho thửa này. Nằm ngay dưới dòng, trong khung riêng.
+    private func details(_ row: LandParcel, number: Int) -> some View {
+        let custom = LandFormParcels.isCustom(row, defaults: draft.defaults)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(custom ? "Thửa \(number) · khác dòng mẫu" : "Thửa \(number) · theo dòng mẫu")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(custom ? Color.accentColor : .secondary)
+                Spacer()
+                if custom {
+                    Button { draft.followDefaults(row.id) } label: {
+                        Label("Theo dòng mẫu", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .help("Đưa thửa này về lại dòng mẫu")
+                }
+            }
             LandFormRow(label: "Địa chỉ") {
                 LandFormSuggestField(title: "Địa chỉ thửa đất", text: own(row, \.address), choices: addressChoices)
             }
             LandFormRow(label: "Loại đất") {
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     LandFormUseField(text: own(row, \.landUse), codes: codes)
                     Text("Thời hạn").foregroundStyle(.secondary).fixedSize()
                     LandFormSuggestField(title: "Thời hạn", text: own(row, \.term), choices: LandUseCatalog.terms)
                 }
             }
             LandFormRow(label: "Nguồn gốc") {
-                HStack(spacing: 6) {
-                    LandFormSuggestField(title: "Nguồn gốc", text: own(row, \.origin), choices: LandUseCatalog.origins)
-                    if LandFormParcels.isCustom(row, defaults: draft.defaults) {
-                        Button { draft.followDefaults(row.id) } label: {
-                            Label("Theo dòng mẫu", systemImage: "arrow.uturn.backward")
-                        }
-                        .buttonStyle(.borderless)
-                        .labelStyle(.iconOnly)
-                        .help("Đưa thửa này về lại dòng mẫu")
-                    }
-                }
+                LandFormSuggestField(title: "Nguồn gốc", text: own(row, \.origin), choices: LandUseCatalog.origins)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.trailing, 8)
-        .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.5)).frame(width: 2).padding(.leading, 9) }
+        .padding(10)
+        .background(Color.accentColor.opacity(0.05))
+        .overlay(alignment: .leading) { Color.accentColor.opacity(0.6).frame(width: 2) }
+    }
+}
+
+private extension View {
+    /// Vạch dọc bên phải một ô của bảng thửa. Nằm ở lớp phủ nên không làm hàng cao lên.
+    func ruled() -> some View {
+        overlay(alignment: .trailing) { Color(nsColor: .separatorColor).frame(width: 1) }
     }
 }
 
