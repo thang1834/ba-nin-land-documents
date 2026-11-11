@@ -12,19 +12,28 @@ enum PrintScope: Equatable {
     case only(DocumentKind)
     case whole
 
+    /// Hồ sơ đơn luôn có tờ đơn để in: trang quét của tờ đã ký, chưa quét thì bản app dựng.
     func kinds(of record: CaseRecord) -> [DocumentKind] {
         switch self {
-        case .only(let kind): return record.pages(kind).isEmpty ? [] : [kind]
-        case .whole: return [DocumentKind.gcn, .gt].filter { !record.pages($0).isEmpty }
+        case .only(let kind): return record.hasDocument(kind) ? [kind] : []
+        case .whole: return [DocumentKind.gcn, .gt].filter(record.hasDocument)
         }
     }
 
-    var name: String {
+    var name: String { name(form: false) }
+
+    /// `form`: mọi hồ sơ đem in là hồ sơ đơn, ô GCN của chúng là "Đơn".
+    func name(form: Bool) -> String {
         switch self {
-        case .only(let kind): return kind.rawValue
-        case .whole: return "GCN và GT"
+        case .only(let kind): return kind.title(form: form)
+        case .whole: return "\(DocumentKind.gcn.title(form: form)) và GT"
         }
     }
+}
+
+extension Array where Element == PrintItem {
+    /// Cả vùng in là hồ sơ đơn: nhãn dùng "Đơn" thay "GCN".
+    var areForms: Bool { !isEmpty && allSatisfy(\.record.isForm) }
 }
 
 /// Một hồ sơ đem in, cùng lô của nó (danh sách cả ngày chọn được hồ sơ của nhiều lô).
@@ -63,7 +72,10 @@ final class PrintCenter: NSObject, ObservableObject {
         isPreparing = true
         Task {
             defer { isPreparing = false }
-            if let prepared = await compose(items, scope: scope, model: model) { then(prepared) }
+            // Tờ đơn in ra phải có cả chữ vừa gõ: các ô của đơn ghi trễ, nên xả vào kho rồi lấy lại bản mới nhất của hồ sơ.
+            // TODO(editor): if items.contains(where: \.record.isForm) { await LandFormDrafts.flush() }
+            let fresh = items.map { item in item.record.isForm ? model.freshPrintItem(item) : item }
+            if let prepared = await compose(fresh, scope: scope, model: model) { then(prepared) }
         }
     }
 
@@ -72,33 +84,82 @@ final class PrintCenter: NSObject, ObservableObject {
     func compose(_ items: [PrintItem], scope: PrintScope, model: AppModel) async -> PreparedPrint? {
         let jobs = items.flatMap { item in scope.kinds(of: item.record).map { (batch: item.batch, record: item.record, kind: $0) } }
         guard !jobs.isEmpty else { return nil }
-        var documents: [PrintComposer.Document] = []
-        for job in jobs {
-            var sources: [PDFComposer.Source] = []
-            for page in job.record.pages(job.kind) {
-                sources.append(.page(url: await model.store.pageURL(batchID: job.batch.id, page: page), rotation: page.rotation,
-                                     enhancement: page.enhancement, fit: page.fitsPaper(in: job.kind)))
-            }
-            documents.append(PrintComposer.Document(kind: job.kind, sources: sources))
+        let title = Self.title(jobs.map(\.record), scope: scope)
+        // Có tờ đơn app dựng trong lượt in: dựng từng phần rồi ghép. Không có thì đi nguyên đường cũ, một lần dựng.
+        guard !jobs.contains(where: { $0.record.usesComposedForm($0.kind) }) else {
+            return await composeWithForms(jobs, scope: scope, title: title, model: model)
         }
+        var documents: [PrintComposer.Document] = []
+        for job in jobs { documents.append(await document(for: job, model: model)) }
         let list = documents
         let result = await Task.detached { Result { try PrintComposer.data(list) } }.value
         switch result {
         case .success(let data):
-            return PreparedPrint(data: data, title: Self.title(jobs.map(\.record), scope: scope))
+            return PreparedPrint(data: data, title: title)
         case .failure(let problem as PrintComposer.UnreadablePage):
-            let job = jobs[problem.document]
-            let pages = job.record.pages(job.kind)
-            let page = pages.indices.contains(problem.page - 1) ? pages[problem.page - 1] : nil
-            model.alert = AppAlert(
-                title: "Chưa in được",
-                message: "Không đọc được trang \(problem.page) của \(job.kind.rawValue) hồ sơ \(job.record.displayName). Quét lại trang đó rồi in lại.",
-                exportCase: (job.batch.id, job.record.id),
-                exportPage: page.map { (job.kind, problem.page, $0) })
+            report(problem, in: jobs[problem.document], model: model)
         case .failure(let error):
             model.show(error)
         }
         return nil
+    }
+
+    private typealias PrintJob = (batch: Batch, record: CaseRecord, kind: DocumentKind)
+
+    private func document(for job: PrintJob, model: AppModel) async -> PrintComposer.Document {
+        var sources: [PDFComposer.Source] = []
+        for page in job.record.pages(job.kind) {
+            sources.append(.page(url: await model.store.pageURL(batchID: job.batch.id, page: page), rotation: page.rotation,
+                                 enhancement: page.enhancement, fit: page.fitsPaper(in: job.kind)))
+        }
+        return PrintComposer.Document(kind: job.kind, sources: sources)
+    }
+
+    private func report(_ problem: PrintComposer.UnreadablePage, in job: PrintJob, model: AppModel) {
+        let pages = job.record.pages(job.kind)
+        let page = pages.indices.contains(problem.page - 1) ? pages[problem.page - 1] : nil
+        model.alert = AppAlert(
+            title: "Chưa in được",
+            message: "Không đọc được trang \(problem.page) của \(job.record.title(of: job.kind)) hồ sơ \(job.record.displayName). Quét lại trang đó rồi in lại.",
+            exportCase: (job.batch.id, job.record.id),
+            exportPage: page.map { (job.kind, problem.page, $0) })
+    }
+
+    /// Lượt in có tờ đơn app dựng. In riêng tờ đơn thì kèm trang thẻ (đơn và căn cước ra cùng một lượt, như bản in của
+    /// đơn trước nay); in cả hồ sơ thì GT đã là một phần riêng, nên tờ đơn không kèm thẻ để thẻ không ra hai lần.
+    private func composeWithForms(_ jobs: [PrintJob], scope: PrintScope, title: String, model: AppModel) async -> PreparedPrint? {
+        let merged = PDFDocument()
+        for job in jobs {
+            let part: PDFDocument?
+            if job.record.usesComposedForm(job.kind) {
+                part = await model.composeFormDocument(job.batch.id, job.record, scope != .whole)
+                if part == nil {
+                    model.alert = AppAlert(title: "Chưa in được", message: "Chưa dựng được tờ đơn của hồ sơ \(job.record.displayName). Thử lại.",
+                                           exportCase: (job.batch.id, job.record.id))
+                    return nil
+                }
+            } else {
+                let list = [await document(for: job, model: model)]
+                switch await Task.detached(operation: { Result { try PrintComposer.data(list) } }).value {
+                case .success(let data): part = PDFDocument(data: data)
+                case .failure(let problem as PrintComposer.UnreadablePage):
+                    report(problem, in: job, model: model)
+                    return nil
+                case .failure(let error):
+                    model.show(error)
+                    return nil
+                }
+            }
+            guard let part else { continue }
+            for index in 0..<part.pageCount {
+                if let page = part.page(at: index)?.copy() as? PDFPage { merged.insert(page, at: merged.pageCount) }
+            }
+        }
+        guard merged.pageCount > 0, let data = merged.dataRepresentation() else {
+            model.alert = AppAlert(title: "Chưa in được", message: "Không ghép được bản in vừa dựng. Thử lại.")
+            return nil
+        }
+        return PreparedPrint(data: data, title: title)
     }
 
     /// Một hồ sơ: "CU 677061 GT". Nhiều hồ sơ: "11 hồ sơ GT".
@@ -106,7 +167,7 @@ final class PrintCenter: NSObject, ObservableObject {
         var seen = Set<UUID>()
         let unique = records.filter { seen.insert($0.id).inserted }
         let who = unique.count == 1 ? unique[0].displayName : "\(unique.count) hồ sơ"
-        return scope == .whole ? who : "\(who) \(scope.name)"
+        return scope == .whole ? who : "\(who) \(scope.name(form: !unique.isEmpty && unique.allSatisfy(\.isForm)))"
     }
 
     /// Cửa sổ chính để gắn hộp in hay hộp lưu. Cửa sổ đang có sheet khác (cắt lại, đối chiếu seri) thì không gắn được:
@@ -201,8 +262,15 @@ extension AppModel {
     /// hồ sơ, kể cả khi trong vùng chọn chỉ một dòng là hồ sơ đang làm.
     var defaultPrintScope: PrintScope {
         let items = printItems
-        guard multipleRows.isEmpty, items.count == 1, !items[0].record.pages(viewedKind).isEmpty else { return .whole }
+        guard multipleRows.isEmpty, items.count == 1, items[0].record.hasDocument(viewedKind) else { return .whole }
         return .only(viewedKind)
+    }
+
+    /// Bản mới nhất của một hồ sơ đem in, sau khi các ô của đơn đã xả vào kho. Hồ sơ đã bị xóa thì giữ bản cũ.
+    func freshPrintItem(_ item: PrintItem) -> PrintItem {
+        guard let batch = batches.first(where: { $0.id == item.batch.id }),
+              let record = batch.cases.first(where: { $0.id == item.record.id }) else { return item }
+        return (batch, record)
     }
 
     func hasPrintablePages(_ items: [PrintItem], scope: PrintScope) -> Bool {
@@ -219,11 +287,12 @@ struct PrintCommands: View {
         let items = model.printItems
         let scope = model.defaultPrintScope
         let blocked = printer.isBusy || model.updateInProgress
-        Button(items.count > 1 ? "In \(items.count) hồ sơ…" : "In \(scope.name)…") { printer.print(items, scope: scope, model: model) }
+        let form = items.areForms
+        Button(items.count > 1 ? "In \(items.count) hồ sơ…" : "In \(scope.name(form: form))…") { printer.print(items, scope: scope, model: model) }
             .keyboardShortcut("p")
             .disabled(blocked || !model.hasPrintablePages(items, scope: scope))
         if items.count == 1, scope != .whole {
-            Button("In cả GCN và GT…") { printer.print(items, scope: .whole, model: model) }
+            Button("In cả \(PrintScope.whole.name(form: form))…") { printer.print(items, scope: .whole, model: model) }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(blocked)
         }
@@ -244,31 +313,34 @@ struct PrintButton: View {
     private var items: [PrintItem] { [(batch, record)] }
 
     var body: some View {
-        let primary: PrintScope = record.pages(kind).isEmpty ? .whole : .only(kind)
-        let card = kind == .gt ? " Thẻ in đúng cỡ thật, hai mặt chung một tờ A4." : ""
+        let primary: PrintScope = record.hasDocument(kind) ? .only(kind) : .whole
+        let form = record.isForm
+        let name = primary.name(form: form)
+        let card = kind == .gt ? " Thẻ in đúng cỡ thật, hai mặt chung một tờ A4."
+            : record.usesComposedForm(kind) ? " Tờ đơn app dựng, kèm trang căn cước nếu đã có GT." : ""
         Group {
             if printer.isPreparing {
                 ProgressView().controlSize(.small).frame(width: 28).help("Đang dựng bản in…")
             } else {
                 Menu {
-                    Button("In GCN") { printer.print(items, scope: .only(.gcn), model: model) }
-                        .disabled(record.gcnPages.isEmpty)
+                    Button("In \(record.title(of: .gcn))") { printer.print(items, scope: .only(.gcn), model: model) }
+                        .disabled(!record.hasDocument(.gcn))
                     Button("In GT") { printer.print(items, scope: .only(.gt), model: model) }
                         .disabled(record.gtPages.isEmpty)
-                    Button("In cả GCN và GT") { printer.print(items, scope: .whole, model: model) }
+                    Button("In cả \(PrintScope.whole.name(form: form))") { printer.print(items, scope: .whole, model: model) }
                     Divider()
-                    Button("Lưu bản in \(primary.name) thành PDF…") { printer.savePDF(items, scope: primary, model: model) }
+                    Button("Lưu bản in \(name) thành PDF…") { printer.savePDF(items, scope: primary, model: model) }
                 } label: {
-                    Label("In \(primary.name)", systemImage: "printer")
+                    Label("In \(name)", systemImage: "printer")
                 } primaryAction: {
                     printer.print(items, scope: primary, model: model)
                 }
                 .labelStyle(.iconOnly)
                 .fixedSize()
                 // Nút tách đôi chỉ biểu tượng không tự có tên cho trình đọc màn hình, chỉ có tooltip.
-                .accessibilityLabel("In \(primary.name)")
-                .help("In \(primary.name) (⌘P).\(card) Mũi tên: in loại kia, cả hồ sơ hay lưu PDF.")
-                .disabled(record.gcnPages.isEmpty && record.gtPages.isEmpty || model.updateInProgress || printer.isShowingPanel)
+                .accessibilityLabel("In \(name)")
+                .help("In \(name) (⌘P).\(card) Mũi tên: in loại kia, cả hồ sơ hay lưu PDF.")
+                .disabled(!model.hasPrintablePages(items, scope: .whole) || model.updateInProgress || printer.isShowingPanel)
             }
         }
     }
@@ -283,11 +355,12 @@ func casePrintMenu(model: AppModel, rows: Set<DocumentRow>) -> some View {
     let blocked = printer.isBusy || model.updateInProgress
     if count > 0 {
         let who = count == 1 ? "" : " của \(count) hồ sơ"
-        Button(count == 1 ? "In cả GCN và GT…" : "In \(count) hồ sơ…") { printer.print(items, scope: .whole, model: model) }
+        let form = items.areForms
+        Button(count == 1 ? "In cả \(PrintScope.whole.name(form: form))…" : "In \(count) hồ sơ…") { printer.print(items, scope: .whole, model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .whole))
         Button("In GT\(who)…") { printer.print(items, scope: .only(.gt), model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .only(.gt)))
-        Button("In GCN\(who)…") { printer.print(items, scope: .only(.gcn), model: model) }
+        Button("In \(DocumentKind.gcn.title(form: form))\(who)…") { printer.print(items, scope: .only(.gcn), model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .only(.gcn)))
         Button("Lưu bản in thành PDF…") { printer.savePDF(items, scope: .whole, model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .whole))

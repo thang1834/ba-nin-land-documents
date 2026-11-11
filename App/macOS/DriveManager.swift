@@ -410,6 +410,8 @@ final class DriveManager: NSObject, ObservableObject {
     func requestUpload() {
         let model = AppModel.shared
         guard draft == nil, !isUploading, !model.isExporting, let batch = model.currentBatch else { return }
+        // Lô đơn chưa tải lên Drive ở bản này (nút đã khóa ở khu Đăng ký; chặn cả ở đây cho mọi đường gọi khác).
+        guard !batch.isLandForm else { return }
         let check = BatchExporter.check(batch)
         guard check.canExport else {
             model.showBlockedBatch(batch, check: check, title: "Chưa tải được lô \(batch.name)")

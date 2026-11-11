@@ -5,6 +5,8 @@ import SwiftUI
 /// cùng một đường với hàng nút dưới trang; không có hồ sơ (hay camera đang mở) thì menu mờ hết.
 struct PageCommands {
     var kind: DocumentKind
+    /// Tên ô GCN của hồ sơ đang xem: "Đơn" với hồ sơ đơn.
+    var gcnTitle = "GCN"
     var hasPage: Bool
     var canRecrop: Bool
     var canMoveEarlier: Bool
@@ -58,7 +60,8 @@ struct PageCommandMenu: View {
     }
 
     var body: some View {
-        let other = page?.kind == .gt ? "GCN" : "GT"
+        let gcn = page?.gcnTitle ?? "GCN"
+        let other = page?.kind == .gt ? gcn : "GT"
         Button("Xoay trang 90°") { page?.rotate() }
             .keyboardShortcut("r")
             .disabled(page?.hasPage != true)
@@ -100,7 +103,7 @@ struct PageCommandMenu: View {
             .disabled(page?.hasPage != true)
         Button("Chuyển tất cả sang \(other)") { page?.moveAllToOther() }
             .disabled(page?.hasPage != true)
-        Button("Đổi chỗ GCN và GT") { page?.swap() }
+        Button("Đổi chỗ \(gcn) và GT") { page?.swap() }
             .disabled(page == nil)
         Toggle("Giữ khổ trang gốc", isOn: Binding(get: { page?.keepsFullPage ?? false }, set: { _ in page?.toggleKeep() }))
             .disabled(page?.keepsFullPage == nil)
@@ -113,6 +116,7 @@ struct PageCommandMenu: View {
 }
 
 /// Mục trong menu Tệp cho hồ sơ mới từ file; chỉ GCN từ file có nút trên thanh quét, GT từ file hiếm hơn nằm đây.
+/// Ở khu Đăng ký đất đai có thêm Đơn mới và Nhập đơn từ file PDF, và file "GCN" là file quét của tờ đơn đã ký.
 struct NewCaseFileCommands: View {
     @ObservedObject private var model = AppModel.shared
 
@@ -121,7 +125,15 @@ struct NewCaseFileCommands: View {
     }
 
     var body: some View {
-        Button("Hồ sơ mới từ file GCN…") {
+        let land = model.mode == .landForm
+        if land {
+            Button("Đơn mới") { model.newFormCase() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(model.updateInProgress || model.desk != nil)
+            Button("Nhập đơn từ file PDF…") { model.showFormImportPanel() }
+                .disabled(model.updateInProgress)
+        }
+        Button(land ? "Hồ sơ mới từ file quét tờ đơn…" : "Hồ sơ mới từ file GCN…") {
             if let batch = model.currentBatch { model.showDocumentFilePanel(batchID: batch.id, caseID: nil, kind: .gcn) }
         }
         .disabled(blocked)
@@ -129,5 +141,33 @@ struct NewCaseFileCommands: View {
             if let batch = model.currentBatch { model.showDocumentFilePanel(batchID: batch.id, caseID: nil, kind: .gt) }
         }
         .disabled(blocked)
+    }
+}
+
+/// Mục đầu menu Tệp: lô mới, mở lô để kiểm tra (chỉ khu quét), thêm file quét.
+struct LotCommands: View {
+    @ObservedObject private var model = AppModel.shared
+
+    var body: some View {
+        Button("Lô mới") { model.newBatch() }
+            .keyboardShortcut("n")
+        // Lô mở để kiểm tra thuộc khu quét: ở khu Đăng ký lệnh này ẩn, như nút Mở lô trên thanh công cụ.
+        if model.mode == .scan {
+            Button("Mở ZIP hoặc thư mục…") { model.showOpenPanel() }
+                .keyboardShortcut("o")
+        }
+        Button("Thêm file quét…") { model.showAddScanPanel() }
+    }
+}
+
+/// Đổi khu làm việc từ menu Tệp, cùng việc với công tắc trên thanh công cụ. Mục của khu đang làm có dấu tích.
+struct WorkModeCommands: View {
+    @ObservedObject private var model = AppModel.shared
+
+    var body: some View {
+        Toggle(WorkMode.scan.title, isOn: Binding(get: { model.mode == .scan }, set: { _ in model.setMode(.scan) }))
+            .keyboardShortcut("h", modifiers: [.command, .shift])
+        Toggle(WorkMode.landForm.title, isOn: Binding(get: { model.mode == .landForm }, set: { _ in model.setMode(.landForm) }))
+            .keyboardShortcut("d", modifiers: [.command, .shift])
     }
 }

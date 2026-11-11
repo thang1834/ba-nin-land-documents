@@ -50,10 +50,12 @@ struct DocumentSelectionSummary {
     var gcn = 0
     var gt = 0
     var otherPDFs = 0
+    /// Tờ đơn của hồ sơ đơn, đếm riêng với GCN.
+    var forms = 0
 
-    mutating func addFile(_ kind: DocumentKind?) {
+    mutating func addFile(_ kind: DocumentKind?, form: Bool = false) {
         switch kind {
-        case .gcn: gcn += 1
+        case .gcn: if form { forms += 1 } else { gcn += 1 }
         case .gt: gt += 1
         case nil: otherPDFs += 1
         }
@@ -63,9 +65,11 @@ struct DocumentSelectionSummary {
         let unit = cases == rowCount ? "hồ sơ" : cases == 0 ? "file" : "mục"
         return "Đã chọn \(rowCount) \(unit)"
     }
-    var footer: String { cases == 0 ? title : "\(title) · \(gcn + gt + otherPDFs) file" }
+    var footer: String { cases == 0 ? title : "\(title) · \(gcn + forms + gt + otherPDFs) file" }
     var breakdown: String {
-        var parts = ["\(gcn) GCN", "\(gt) GT"]
+        // Vùng chọn chỉ gồm hồ sơ đơn thì không có GCN nào để đếm.
+        var parts = forms > 0 && gcn == 0 ? ["\(forms) Đơn"] : forms > 0 ? ["\(gcn) GCN", "\(forms) Đơn"] : ["\(gcn) GCN"]
+        parts.append("\(gt) GT")
         if otherPDFs > 0 { parts.append("\(otherPDFs) PDF khác") }
         return parts.joined(separator: " · ")
     }
@@ -123,14 +127,15 @@ extension AppModel {
     func summary(for rows: Set<DocumentRow>) -> DocumentSelectionSummary {
         var summary = DocumentSelectionSummary(rowCount: rows.count)
         if isSearching {
-            for case .file(let hit) in rows { summary.addFile(hit.kind) }
+            for case .file(let hit) in rows { summary.addFile(hit.kind, form: hit.isForm) }
             return summary
         }
         for source in Set(rows.map(\.source)) {
             if case .batch(let id) = source, let batch = batches.first(where: { $0.id == id }) {
                 for record in batch.cases where rows.contains(.record(batch: id, caseID: record.id)) {
                     summary.cases += 1
-                    if !record.gcnPages.isEmpty { summary.addFile(.gcn) }
+                    // Hồ sơ đơn luôn có tờ đơn: trang quét, hay bản app dựng.
+                    if record.hasDocument(.gcn) { summary.addFile(.gcn, form: record.isForm) }
                     if !record.gtPages.isEmpty { summary.addFile(.gt) }
                 }
             } else if let lot = reportLot(for: source) {
