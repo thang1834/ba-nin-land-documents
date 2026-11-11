@@ -317,6 +317,7 @@ def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json=than)                                     # bấm lại: trùng mã → không đè
     assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'Đã có thư mục' in r.json()['loi']
+    assert len(pdf_gia) == 1                                                        # trùng báo trước khi dựng PDF (sau soát #161)
     assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
 
 
@@ -402,3 +403,22 @@ def test_luu_tu_choi_to_thua_khong_thanh_ma(du_luu, may, pdf_gia):
     assert pdf_gia == [] and (not thon.exists() or not any(thon.iterdir()))
     d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to='12A', thua='3'), 'don_id': a}).json()
     assert d['thieu'] == [] and d['ma'] == 'CHUACOGIAY_07519_12A_3'                  # tờ có chữ cái hậu tố vẫn hợp lệ
+
+
+def test_khoi_dong_don_phien_don_cu(co_thon, may, dv):
+    """Sau soát #161: dựng app (khoi_tao) xóa phiên đơn cũ hơn 24 giờ — ảnh CCCD không nằm lại máy khi không ai mở trang nữa; giữ đơn
+    đang mở và phiên mới."""
+    import os
+    import time
+    from api.routers import nhap_don as R
+    kd = _kho_don(co_thon)
+    cu = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    _gui(kd, cu, 'truoc')
+    moi = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']               # đơn đang mở
+    con = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    kd.dat_hien_tai(moi)
+    xa = time.time() - 25 * 3600
+    for i in (cu, moi):
+        os.utime(kd.goc / i, (xa, xa))
+    R.khoi_tao(dv)
+    assert not (kd.goc / cu).exists() and (kd.goc / moi).is_dir() and (kd.goc / con).is_dir()
