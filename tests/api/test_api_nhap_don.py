@@ -267,6 +267,9 @@ def test_ket_noi_qr_kem_don(co_thon, may, dv, monkeypatch):
     monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'http://192.168.1.9:8530/'}))
     monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': False})
     assert may.get(f'{URL}/dien-thoai/ket-noi').json()['cau'] == 'Chưa mở nhận từ điện thoại.'
+    monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': False, 'khoa_vi_sai_pin': True})    # PR #160/#164
+    assert may.get(f'{URL}/dien-thoai/ket-noi').json() == {
+        'mo': False, 'khoa_vi_sai_pin': True, 'cau': 'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.'}
     monkeypatch.setattr(dv.tiep_nhan, 'quan_tri', lambda p, *a, **k: {'mo': True, 'pin': '0427'})
     d = may.get(f'{URL}/dien-thoai/ket-noi').json()
     assert d['mo'] and d['pin'] == '0427' and d['url'] == f'http://192.168.1.9:{dv.tiep_nhan.cong}/?pin=0427&don=1'
