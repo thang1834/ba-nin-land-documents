@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
@@ -646,12 +647,36 @@ def tim_trinh_duyet():
     return None
 
 
+CHO_GHI_PDF_GIAY = 15                # sau khi lệnh trình duyệt thoát, chờ tối đa bấy nhiêu giây để file PDF ghi xong
+
+
+def _cho_file_xong(f, het_han, nhip=0.25, on_dinh=2):
+    """Chờ file f có và cỡ đứng yên on_dinh nhịp liền (trình duyệt ghi xong) trước het_han (time.monotonic) → True / False."""
+    cu, lan = -1, 0
+    while time.monotonic() < het_han:
+        try:
+            co = f.stat().st_size
+        except OSError:
+            co = -1
+        if co > 0 and co == cu:
+            lan += 1
+            if lan >= on_dinh:
+                return True
+        else:
+            lan = 0
+        cu = co
+        time.sleep(nhip)
+    return False
+
+
 def pdf_tu_html(h, cho_giay=90):
-    """HTML của html_don → bytes PDF khổ A4, đúng như bản in từ trình duyệt (CSS @media print). LoiPdf khi không làm được."""
+    """HTML của html_don → bytes PDF khổ A4, đúng như bản in từ trình duyệt (CSS @media print). LoiPdf khi không làm được.
+    msedge.exe trên Windows có thể thoát ngay (mã 0) rồi để tiến trình con ghi PDF sau đó ~1 s (đo 11/11/2026: thoát 0,0 s, file có
+    sau 1 s) — nên chờ file xuất hiện và ghi xong thay vì kiểm ngay khi lệnh thoát."""
     exe = tim_trinh_duyet()
     if not exe:
         raise LoiPdf('Không thấy Microsoft Edge / Google Chrome trên máy để tạo PDF — bấm In đơn rồi chọn máy in "Lưu dưới dạng PDF"')
-    with tempfile.TemporaryDirectory(prefix='gtdd_don_') as tm:
+    with tempfile.TemporaryDirectory(prefix='gtdd_don_', ignore_cleanup_errors=True) as tm:   # tiến trình con của trình duyệt còn giữ file
         vao, ra = Path(tm) / 'don.html', Path(tm) / 'don.pdf'
         vao.write_text(h, encoding='utf-8')
         lenh = [exe, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
@@ -663,7 +688,7 @@ def pdf_tu_html(h, cho_giay=90):
             raise LoiPdf(f'Trình duyệt tạo PDF quá {cho_giay} giây — thử lại') from None
         except OSError as e:
             raise LoiPdf(f'Không chạy được trình duyệt để tạo PDF: {e}') from None
-        if not ra.is_file() or not ra.stat().st_size:
+        if not _cho_file_xong(ra, time.monotonic() + CHO_GHI_PDF_GIAY):
             raise LoiPdf('Trình duyệt không tạo ra file PDF — thử lại, hoặc bấm In đơn rồi chọn "Lưu dưới dạng PDF"')
         return ra.read_bytes()
 

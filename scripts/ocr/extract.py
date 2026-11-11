@@ -103,10 +103,13 @@ def _tessdata_arg():
     return '' if ' ' in p else f'--tessdata-dir {p}'
 
 
-def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE):
-    """Render mọi trang thành PNG; trả danh sách (trang, đường dẫn ảnh, w, h). Không sửa PDF nguồn."""
+def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE, luu=True):
+    """Render mọi trang thành PNG; trả danh sách (trang, đường dẫn ảnh, w, h). Không sửa PDF nguồn. luu=False: chỉ cần kích cỡ trang
+    (Bước 4 đơn ĐKĐĐ _trang_moi, 11/11/2026) — không mã hóa / ghi PNG (chậm nhất ở trang độ phân giải cao), đường dẫn trả về không có
+    file."""
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if luu:
+        out_dir.mkdir(parents=True, exist_ok=True)
     doc = pdfium.PdfDocument(str(pdf_path))
     pages = []
     stem = Path(pdf_path).stem
@@ -114,10 +117,11 @@ def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE):
         page = doc[i]
         w_pt, h_pt = page.get_size()
         sc = min(scale, MAX_RENDER_SIDE / max(w_pt, h_pt, 1.0))
-        img = page.render(scale=sc).to_pil()
+        bm = page.render(scale=sc)
         p = out_dir / f'{stem}_p{i + 1}.png'
-        img.save(p)
-        pages.append((i + 1, str(p), img.width, img.height))
+        if luu:
+            bm.to_pil().save(p)
+        pages.append((i + 1, str(p), bm.width, bm.height))
     return pages
 
 
