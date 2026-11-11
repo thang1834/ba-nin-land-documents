@@ -40,7 +40,7 @@ def test_dia_ban_o_so_thanh_va_bang(gia, may):
     tt = d['theo_to']
     assert [r['thon'] for r in tt['bang']] == ['An Đức', 'Chợ Sa', 'Tứ Sơn', '(chưa gán thôn)'] and not tt['chua_gan_to']
     assert [r['to_2_cap'] for r in tt['bang']] == ['1, 3', '2', '', '4-6']
-    assert [r['to_3_cap'] for r in tt['bang']] == ['Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']
+    assert [r['to_3_cap'] for r in tt['bang']] == ['26-27, 34; Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']   # An Đức gộp tờ thôn cũ (11/11/2026)
     assert [r['thon_cu'] for r in tt['bang']] == ['Triệu: 26-27, 34\nBưởi', '', '', ''] and tt['co_thon_cu']    # thôn cũ gộp vào (11/11/2026)
     a = tt['bang'][0]
     assert [a[k] for k in ('so_thua', 'con_quy_chu', 'da_thu_gcn', 'da_nop_don', 'con_ho_so')] == [30, 8, 0, 1, 21]
