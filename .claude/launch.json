@@ -7,50 +7,11 @@
       "runtimeArgs": [
         "-X",
         "utf8",
-        "-m",
-        "streamlit",
-        "run",
-        "ui/app.py",
-        "--server.address",
-        "127.0.0.1",
-        "--server.port",
-        "8501",
-        "--server.headless",
-        "true",
-        "--browser.gatherUsageStats",
-        "false"
+        "scripts/may_chu_giao_dien.py",
+        "--cong",
+        "8501"
       ],
       "port": 8501
-    },
-    {
-      "name": "giao-dien-thu",
-      "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "-X",
-        "utf8",
-        "-m",
-        "streamlit",
-        "run",
-        "ui/app.py",
-        "--server.address",
-        "127.0.0.1",
-        "--server.port",
-        "8502",
-        "--server.headless",
-        "true",
-        "--browser.gatherUsageStats",
-        "false"
-      ],
-      "port": 8502
-    },
-    {
-      "name": "giao-dien-kho",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "set KHO_BACKEND=drive&& set GTDD_DIA_BAN=thu_nghiem/kho_song&& set GTDD_MAY=MAY_UI&& python -X utf8 -m streamlit run ui/app.py --server.address 127.0.0.1 --server.port 8503 --server.headless true --browser.gatherUsageStats false"
-      ],
-      "port": 8503
     },
     {
       "name": "giao-dien-moi-thu",
@@ -65,6 +26,15 @@
         "C:\\GTDD_THU\\goc"
       ],
       "port": 8502
+    },
+    {
+      "name": "giao-dien-moi-kho",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set KHO_BACKEND=drive&& set GTDD_MAY=MAY_UI&& python -X utf8 scripts/may_chu_giao_dien.py --cong 8503 --data-root C:\\GTDD_THU\\kho"
+      ],
+      "port": 8503
     },
     {
       "name": "tiep-nhan",
