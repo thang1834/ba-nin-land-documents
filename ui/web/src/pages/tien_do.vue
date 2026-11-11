@@ -24,7 +24,7 @@ interface DiaBan {
   dia_ban: string; ten: string; co_du_lieu: boolean; cau?: string
   o_so?: OSo[]; thanh?: (Thanh | null)[]
   phan_loai?: { bang: Record<string, unknown>[]; bieu_do: DuLieuBieuDo } | null
-  theo_to?: { chua_gan_to: boolean; bang: Record<string, unknown>[]; bieu_do: DuLieuBieuDo } | null
+  theo_to?: { chua_gan_to: boolean; co_thon_cu?: boolean; bang: Record<string, unknown>[]; bieu_do: DuLieuBieuDo } | null
   thon?: { bang: Record<string, unknown>[]; bieu_do_ocr: DuLieuBieuDo | null; bieu_do_ra_soat: DuLieuBieuDo | null
     viec: { thon: string; cau: string }[]; chua_ho_so: string[] } | null
   phien?: Record<string, unknown>[]; bao_cao_gom?: { file: string; luc: string }[]
@@ -131,6 +131,9 @@ const COT_THEO_TO: Cot[] = [
   { khoa: 'con_ho_so', nhan: 'Còn thu hồ sơ / đơn', so: true }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' },
   { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
 ]
+// cột thôn cũ chỉ hiện khi địa bàn có khai thon.json "thon_cu" (11/11/2026)
+const cotTheoTo = computed<Cot[]>(() => db.value?.theo_to?.co_thon_cu
+  ? [...COT_THEO_TO, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_THEO_TO)
 const COT_THON: Cot[] = [
   { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true }, { khoa: 'da_ocr', nhan: 'Đã OCR', so: true },
   { khoa: 'dong', nhan: 'Dòng', so: true }, { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true }, { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
@@ -216,8 +219,8 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
                 <h3 class="text-lg font-semibold">Theo thôn và tờ bản đồ</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
                              cau="Chưa gán tờ bản đồ cho thôn nào: bấm ✎ Danh sách cạnh ô Thôn / TDP của thanh bên, chọn tờ ở cột Tờ bản đồ của từng thôn để có thống kê theo thôn." />
-                <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn. Thửa theo file Bước 1 (danh sách phân loại). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
+                <BangTinh :cot="cotTheoTo" :dong="db.theo_to.bang" />
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn.<template v-if="db.theo_to.co_thon_cu"> Thôn cũ gộp vào: các thôn cũ nhập thành thôn này, kèm số tờ của từng thôn cũ theo số của xã cũ (trước quy đổi).</template> Thửa theo file Bước 1 (danh sách phân loại). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
                 <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn và tờ bản đồ" />
               </template>
             </div>
