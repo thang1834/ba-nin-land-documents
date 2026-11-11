@@ -113,40 +113,44 @@ function loi(e: LoiApi) {
           <template v-else>Chưa có Excel trong <code>{{ nc.thu_muc_excel }}</code>.</template>
         </template>
       </UAlert>
-      <div class="grid gap-3" :class="buoc === 1 ? 'md:grid-cols-2' : ''">
+      <!-- lưới 2 cột cho mọi hàng ô (Bước 0 cột phải trống) để các ô thẳng mép với nhau -->
+      <div class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
-          <USelect v-model="moi" :items="luaChonTep" placeholder="(chưa có file)" />
+          <USelect v-model="moi" :items="luaChonTep" placeholder="(chưa có file)" class="w-full" />
         </OTruong>
-        <div v-if="buoc === 1" class="flex flex-col gap-2">
+        <div v-if="buoc === 1" class="flex flex-col gap-3">
           <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
-            <USelect v-model="st.tdpChon" :items="tdpLuaChon" />
+            <USelect v-model="st.tdpChon" :items="tdpLuaChon" class="w-full" />
           </OTruong>
           <OTruong v-if="st.tdpChon === KHAC" nhan="Tên tổ dân phố">
-            <UInput v-model="st.tdpGo" placeholder="Bích Động" />
+            <UInput v-model="st.tdpGo" placeholder="Bích Động" class="w-full" />
           </OTruong>
         </div>
       </div>
       <div class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
-          <USelect v-model="cu" :items="luaChonTepNone" />
+          <USelect v-model="cu" :items="luaChonTepNone" class="w-full" />
         </OTruong>
         <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
-          <USelect v-model="dxl" :items="luaChonTepNone" />
+          <USelect v-model="dxl" :items="luaChonTepNone" class="w-full" />
         </OTruong>
       </div>
-      <OTruong v-if="st.ts.da_xu_ly" nhan="Sheet đã xử lý" class="md:w-1/2">
-        <UInput v-model="st.ts.da_xu_ly_sheet" />
-      </OTruong>
+      <div v-if="st.ts.da_xu_ly" class="grid gap-3 md:grid-cols-2">
+        <OTruong nhan="Sheet đã xử lý">
+          <UInput v-model="st.ts.da_xu_ly_sheet" class="w-full" />
+        </OTruong>
+      </div>
       <UAlert v-if="canTdp" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
     </template>
 
     <template v-else-if="buoc === 2">
       <UAlert v-if="!nguon2.length" color="warning" variant="subtle"
               description="Chưa có phiên nào chạy Bước 1 — chạy Bước 1 (chọn 1 · Phân loại trên thanh bước) trước." />
-      <OTruong v-else nhan="Kết quả Bước 1 làm đầu vào" goi-y="Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay"
-               class="md:w-1/2">
-        <USelect v-model="phien2" :items="nguon2" />
-      </OTruong>
+      <div v-else class="grid gap-3 md:grid-cols-2">
+        <OTruong nhan="Kết quả Bước 1 làm đầu vào" goi-y="Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay">
+          <USelect v-model="phien2" :items="nguon2" class="w-full" />
+        </OTruong>
+      </div>
     </template>
 
     <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">

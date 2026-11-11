@@ -67,6 +67,9 @@ CANH_ANH = 1400                      # cạnh dài ảnh trang đưa vào RapidO
 _engine = None
 _luong_engine = None                 # số luồng CPU onnxruntime của _engine (may_doc)
 _khoa = threading.RLock()            # khung_dong giữ khóa rồi gọi _lay_engine (cùng luồng) → phải là RLock
+_gpu_lui_cpu = False                 # gói GPU có nhưng phiên onnxruntime thật chạy CPU (thiếu DLL CUDA / cuDNN): co_gpu() → False (11/11/2026)
+_loi_dll = ''                        # lỗi preload_dlls (CUDA) để ghi vào cảnh báo
+_da_bao_cpu = False                  # cảnh báo lùi CPU chỉ in một lần mỗi tiến trình
 
 
 def co_rapidocr():
@@ -94,8 +97,27 @@ def loai_gpu():
 
 
 def co_gpu():
-    """RapidOCR được chạy trên GPU (loai_gpu: CUDA hoặc DirectML)."""
-    return bool(loai_gpu())
+    """RapidOCR được chạy trên GPU (loai_gpu: CUDA hoặc DirectML) — và phiên onnxruntime thật (nếu engine đã dựng) không lùi về CPU."""
+    return bool(loai_gpu()) and not _gpu_lui_cpu
+
+
+def _kiem_gpu_that(gpu):
+    """Sau khi dựng engine / đọc trang đầu: phiên onnxruntime thật chạy GPU hay đã lùi về CPU — gói onnxruntime-gpu luôn liệt kê CUDA
+    dù thiếu DLL CUDA / cuDNN, còn RapidOCR và onnxruntime chỉ cảnh báo ở mức log đã tắt (rà soát 11/11/2026). Lùi CPU → ghi
+    _gpu_lui_cpu (co_gpu / tien_trinh_toi_da theo thực tế) và in một dòng ⚠ một lần mỗi tiến trình, nêu cách cài."""
+    global _gpu_lui_cpu, _da_bao_cpu
+    if not gpu:
+        return
+    that = may_doc()
+    if not that or not that.startswith('CPU'):
+        return
+    _gpu_lui_cpu = True
+    if not _da_bao_cpu:
+        _da_bao_cpu = True
+        cach = ('cài onnxruntime-gpu kèm thư viện CUDA / cuDNN: pip install "onnxruntime-gpu[cuda,cudnn]" và driver NVIDIA mới'
+                if gpu == 'CUDA' else 'card phải có DirectX 12; cài lại onnxruntime-directml')
+        print(f'⚠ RapidOCR: máy có gói GPU ({gpu}) nhưng onnxruntime đang chạy CPU'
+              + (f' — nạp DLL lỗi: {_loi_dll}' if _loi_dll else '') + f'. Để chạy GPU: {cach}. Đang đọc bằng {that}.', flush=True)
 
 
 DML_CAU_HINH = {'performance_preference': 'high_performance', 'device_filter': 'gpu'}   # card mạnh nhất (card rời nếu máy có)
@@ -135,7 +157,7 @@ def _lay_engine(luong=None):
     CPU của onnxruntime (None = luong_toi_da()), không quá luong_toi_da() — giữ cả khi chạy GPU: thiếu thư viện CUDA thì onnxruntime
     lặng lẽ lùi về CPU. Đã có engine mà luong được chỉ rõ khác số luồng của engine đó → dựng lại (trang Đổi tên theo mã GCN đọc lần
     lượt 1 luồng trong tiến trình giao diện, nơi trang khác có thể đã dựng engine nửa số luồng CPU)."""
-    global _engine, _luong_engine
+    global _engine, _luong_engine, _gpu_lui_cpu, _loi_dll
     with _khoa:
         toi_da = luong_toi_da()
         if _engine is None or (luong and max(1, min(int(luong), toi_da)) != _luong_engine):
@@ -150,13 +172,15 @@ def _lay_engine(luong=None):
                 import onnxruntime
                 try:
                     onnxruntime.preload_dlls()        # CUDA / cuDNN từ các gói pip nvidia-*: không nạp trước thì phiên lùi về CPU
-                except Exception:  # noqa: BLE001 — onnxruntime cũ không có hàm này / thiếu DLL: phiên tự lùi về CPU
-                    pass
+                except Exception as e:  # noqa: BLE001 — onnxruntime cũ không có hàm này / thiếu DLL: phiên tự lùi về CPU, _kiem_gpu_that báo
+                    _loi_dll = f'{type(e).__name__}: {e}'
                 onnxruntime.set_default_logger_severity(3)     # bỏ cảnh báo "No registered plugin EP device …" in rác vào log
                 params['EngineConfig.onnxruntime.use_cuda'] = True
                 # mỗi trang một cỡ ảnh: EXHAUSTIVE (mặc định của RapidOCR) dò lại thuật toán cuDNN mỗi cỡ mới — đo chậm hơn 20 %
                 params['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] = 'HEURISTIC'
             _engine = RapidOCR(params=params)
+            _gpu_lui_cpu = False
+            _kiem_gpu_that(gpu)                   # phiên dựng ngay → biết liền; model nạp lười → khung_dong kiểm sau trang đầu
         return _engine
 
 
@@ -190,6 +214,8 @@ def khung_dong(anh, luong=None):
     w, h = img.size
     with _khoa:                                   # RapidOCR dùng trạng thái chung trong lúc chạy — một trang một lúc mỗi tiến trình
         kq = _lay_engine(luong)(np.array(img))
+        if not _da_bao_cpu and not _gpu_lui_cpu:
+            _kiem_gpu_that(loai_gpu())            # model nạp lười: sau trang đầu mới biết phiên thật chạy GPU hay CPU
     out = []
     for hop, text, diem in zip(kq.boxes if kq.boxes is not None else [], kq.txts or [], kq.scores or []):
         if not str(text).strip() or float(diem) < DIEM_TOI_THIEU:
@@ -445,9 +471,15 @@ def thieu_khung(ho_so):
 def anh_trang_pdf(pdf, trang, goc=0, canh=CANH_ANH):
     """Ảnh PIL trang `trang` (1-based) của PDF, cạnh dài ≤ canh, xoay `goc` (PIL, ngược chiều kim đồng hồ — như khung ảnh hiển thị)."""
     import pypdfium2 as pdfium
-    pg = pdfium.PdfDocument(str(pdf))[trang - 1]
-    w, h = pg.get_size()
-    img = pg.render(scale=canh / max(w, h, 1.0)).to_pil().convert('RGB')
+    import config
+    with config.KHOA_PDFIUM:                      # pypdfium2 không an toàn đa luồng: luồng khung của Bước 4 / trang Rà soát cùng dựng trang (11/11/2026)
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            pg = doc[trang - 1]
+            w, h = pg.get_size()
+            img = pg.render(scale=canh / max(w, h, 1.0)).to_pil().convert('RGB')
+        finally:
+            doc.close()
     return img.rotate(goc, expand=True) if goc else img
 
 
@@ -463,10 +495,8 @@ def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None):
     if chi_thieu and not thieu_khung(hs):
         return 0
     n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf((pdf_cua or {}).get(f) or p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong)
-    tmp = p.with_suffix('.json.tmp')
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(hs, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    import config
+    config.ghi_json(p, hs)                        # tên tạm theo pid + luồng: không trùng file tạm của Bước 4 / lượt --toa-do khác (11/11/2026)
     return n
 
 
@@ -620,8 +650,6 @@ def tinh_json_llm(json_path, transcribe=None, song_song=4):
         n = gan_khung_llm(hs, anh_cua, transcribe, song_song)
     if not n:
         return 0
-    tmp = p.with_suffix('.json.tmp')
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(hs, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+    import config
+    config.ghi_json(p, hs)
     return n

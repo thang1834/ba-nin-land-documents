@@ -659,6 +659,36 @@ def main():
     # Ghi file tạm rồi đổi tên: ExcelWriter mở file 'wb' ngay khi tạo (cắt về 0 byte) và chỉ ghi lúc đóng — chạy lại cùng phiên rồi
     # Dừng giữa pha xuất từng để PHAN_LOAI_DAT.xlsx 0 byte, trang Bản đồ / Bước 2 / báo cáo ngày đọc lỗi (rà soát T1-304, 29/10/2026)
     tam = output_file.with_name(f'{output_file.stem}.{os.getpid()}.tmp')
+    try:
+        _ghi_phan_loai(tam, sheets, df, review_rows, diff_rows, done_rows)
+        os.replace(tam, output_file)
+    finally:
+        tam.unlink(missing_ok=True)           # xuất lỗi giữa chừng không để .tmp nằm lại (Bước 0 từng coi .tmp là "đã có kết quả", 11/11/2026)
+    # Quy chủ trên trang Bản đồ (chế độ máy) ghi thẳng cột Tên chủ / Ghi chú của file này kèm nhật ký: dựng lại file thì áp lại từ
+    # nhật ký, tên đã quy chủ không mất (người dùng chốt 05/11/2026 — scripts/quy_chu.py)
+    if config.BAN_DO_NHAT_KY and Path(config.BAN_DO_NHAT_KY).exists():
+        import quy_chu
+        kq = quy_chu.ap_dung(output_file, config.BAN_DO_NHAT_KY, tdp)
+        print(f'   ✓ Áp lại quy chủ trên bản đồ ({Path(config.BAN_DO_NHAT_KY).name}): {kq["o"]} ô của {kq["thua"]} thửa')
+        if kq['thieu']:
+            print(f'   ⚠ {len(kq["thieu"])} thửa đã quy chủ trên bản đồ không có trong kết quả mới (không áp): '
+                  + ', '.join(kq['thieu'][:20]) + (' …' if len(kq['thieu']) > 20 else ''))
+
+    log['ket_qua'] = {'file': str(output_file), 'tong_hop': len(df), 'ubnd': len(df_ubnd), 'can_ra_soat': len(review_rows)}
+    # ghi nguyên tử như PHAN_LOAI_DAT.xlsx: phan_loai.json cụt làm báo cáo ngày không gán thôn, tinh_trang báo thiếu log (11/11/2026)
+    config.ghi_json(log_dir / 'phan_loai.json', json.loads(json.dumps(log, default=str)))
+
+    print('\n' + '=' * 80)
+    print('✅ HOÀN THÀNH')
+    print(f'📁 Kết quả: {output_file}')
+    print(f'📄 Log:     {log_dir / "phan_loai.json"}')
+    print(f'📊 TỔNG HỢP {len(df)} dòng (UBND riêng {len(df_ubnd)}; cần rà soát {len(review_rows)})')
+    print('   Lưu ý: không cộng sheet TỔNG HỢP với các sheet con khi đếm thửa.')
+    print('=' * 80)
+
+
+def _ghi_phan_loai(tam, sheets, df, review_rows, diff_rows, done_rows):
+    """Xuất mọi sheet của PHAN_LOAI_DAT vào file tạm `tam` (người gọi đổi tên sang file đích khi xong)."""
     with open(tam, 'wb') as fh, pd.ExcelWriter(fh, engine='openpyxl') as writer:
         for name, part in sheets:
             export_land_sheet(part, writer, name)
@@ -681,28 +711,6 @@ def main():
             if ws.title in [s[0] for s in sheets] + ['Cần rà soát']:
                 data_sheets.append(ws)
         add_sheet_dropdowns(writer.book, data_sheets)
-    os.replace(tam, output_file)
-    # Quy chủ trên trang Bản đồ (chế độ máy) ghi thẳng cột Tên chủ / Ghi chú của file này kèm nhật ký: dựng lại file thì áp lại từ
-    # nhật ký, tên đã quy chủ không mất (người dùng chốt 05/11/2026 — scripts/quy_chu.py)
-    if config.BAN_DO_NHAT_KY and Path(config.BAN_DO_NHAT_KY).exists():
-        import quy_chu
-        kq = quy_chu.ap_dung(output_file, config.BAN_DO_NHAT_KY, tdp)
-        print(f'   ✓ Áp lại quy chủ trên bản đồ ({Path(config.BAN_DO_NHAT_KY).name}): {kq["o"]} ô của {kq["thua"]} thửa')
-        if kq['thieu']:
-            print(f'   ⚠ {len(kq["thieu"])} thửa đã quy chủ trên bản đồ không có trong kết quả mới (không áp): '
-                  + ', '.join(kq['thieu'][:20]) + (' …' if len(kq['thieu']) > 20 else ''))
-
-    log['ket_qua'] ={'file': str(output_file), 'tong_hop': len(df), 'ubnd': len(df_ubnd), 'can_ra_soat': len(review_rows)}
-    with open(log_dir / 'phan_loai.json', 'w', encoding='utf-8') as f:
-        json.dump(log, f, ensure_ascii=False, indent=1, default=str)
-
-    print('\n' + '=' * 80)
-    print('✅ HOÀN THÀNH')
-    print(f'📁 Kết quả: {output_file}')
-    print(f'📄 Log:     {log_dir / "phan_loai.json"}')
-    print(f'📊 TỔNG HỢP {len(df)} dòng (UBND riêng {len(df_ubnd)}; cần rà soát {len(review_rows)})')
-    print('   Lưu ý: không cộng sheet TỔNG HỢP với các sheet con khi đếm thửa.')
-    print('=' * 80)
 
 
 if __name__ == '__main__':

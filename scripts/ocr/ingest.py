@@ -239,7 +239,8 @@ def inspect_pdf(path):
     except Exception as e:  # noqa: BLE001
         return 0, f'PDF lỗi: {type(e).__name__}: {e}'
     try:
-        pdfium.PdfDocument(str(path)).close()
+        with config.KHOA_PDFIUM:
+            pdfium.PdfDocument(str(path)).close()
     except Exception as e:  # noqa: BLE001
         return 0, f'PDF lỗi (không dựng được ảnh trang): {type(e).__name__}: {e}'
     return so_trang, ''
@@ -304,8 +305,9 @@ def build_manifest(batch_dir, chi=None):
 # Thư mục theo hồ sơ (Bước 0 --sap-xep): <thư mục>/<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf
 # ----------------------------------------------------------------------------
 def ten_thu_muc_ho_so(ma):
-    """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm; giữ khoảng trắng ("CV 318011")."""
-    return re.sub(r'[\\/:*?"<>|]', '', re.sub(r'\s+', ' ', ma)).strip()
+    """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm và ký tự điều khiển, bỏ dấu chấm cuối (Windows tự bỏ → đường
+    dẫn lệch, 11/11/2026); giữ khoảng trắng ("CV 318011")."""
+    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', '', re.sub(r'\s+', ' ', ma)).strip().rstrip('.').strip()
 
 
 def nham_thu_muc(path, root, ma):
@@ -329,7 +331,8 @@ def ma_tu_thu_muc(ten):
     chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.
     Không dùng được → ''."""
     t = ' '.join(config.nfc(ten).split())
-    if not t or len(t) > 40 or not re.search(r'\d', t) or t != ten_thu_muc_ho_so(t) or t.startswith(('_', '.')) or t.endswith('.'):
+    if (not t or len(t) > 40 or not re.search(r'\d', t) or t != ten_thu_muc_ho_so(t) or t.startswith(('_', '.')) or t.endswith('.')
+            or t.split('.')[0].upper() in config._TEN_WINDOWS_CAM):     # COM1… có chữ số nhưng là tên thiết bị Windows (11/11/2026)
         return ''
     return t
 

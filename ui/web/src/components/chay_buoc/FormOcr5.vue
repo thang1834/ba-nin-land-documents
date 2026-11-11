@@ -58,7 +58,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
               description="Chưa thôn nào OCR xong — chọn một thôn ở ô &quot;Thôn / TDP&quot; của thanh bên và chạy Bước 4 trước." />
       <OTruong v-else nhan="Thôn đưa vào báo cáo gom"
                goi-y="Mỗi thôn dùng bảng ra_soat.xlsx của phiên ocr_<thôn>; một thôn → báo cáo của thôn đó, nhiều thôn → một báo cáo gom ở bao_cao_ocr/ của xã">
-        <USelectMenu v-model="thon" :items="xong" multiple />
+        <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
       </OTruong>
       <p v-if="chua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Thôn chưa OCR xong (không có trong báo cáo): {{ chua.join(', ') }}</p>
     </template>
@@ -66,16 +66,16 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
       <UAlert v-if="!phien5.length" color="warning" variant="subtle"
               description="Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước." />
       <div v-else class="grid gap-3 md:grid-cols-2">
-        <OTruong nhan="Phiên OCR đã rà soát"><USelect v-model="phien" :items="phien5" /></OTruong>
-        <OTruong v-if="bang.length" nhan="Bảng rà soát"><USelect v-model="raSoat" :items="bang" /></OTruong>
+        <OTruong nhan="Phiên OCR đã rà soát"><USelect v-model="phien" :items="phien5" class="w-full" /></OTruong>
+        <OTruong v-if="bang.length" nhan="Bảng rà soát"><USelect v-model="raSoat" :items="bang" class="w-full" /></OTruong>
       </div>
     </template>
     <div class="grid gap-3 md:grid-cols-2">
       <OTruong nhan="Chế độ xuất" goi-y="Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet &quot;Chưa đạt chuẩn&quot;.">
-        <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" />
+        <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
       </OTruong>
       <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="helpXuat">
-        <USelect v-model="xuat" :items="XUAT" :disabled="kho" />
+        <USelect v-model="xuat" :items="XUAT" :disabled="kho" class="w-full" />
       </OTruong>
     </div>
   </div>

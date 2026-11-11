@@ -2,7 +2,7 @@
 
 Bộ công cụ Python cho phường Việt Yên, chạy được cho từng tổ dân phố với bộ file riêng: từ Excel của tổ ra sổ theo dõi và đơn đăng ký, từ PDF quét GCN + CCCD ra bảng rà soát và báo cáo thu thập. Máy chỉ hỗ trợ đọc; mọi giá trị đưa vào báo cáo đều qua người rà soát theo ảnh.
 
-- Người vận hành: [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) (mục 8 Hỏi đáp cũng là trang **Hỏi đáp** của giao diện).
+- Người vận hành: [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) — mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét); mục 8 Hỏi đáp cũng là tab Hỏi đáp của trang **Hỏi đáp** trên giao diện, tab Hướng dẫn chi tiết của trang đó có mục lục bên trái.
 - Kỹ thuật: README này là phần cốt lõi; chi tiết trong [docs/](docs/) (mục lục ở cuối).
 
 ## Kiến trúc tổng thể
@@ -34,7 +34,7 @@ pip install -r requirements.txt
 - **MicroStation V8i**: chỉ cho trang Bản đồ (đọc .dgn); không có thì các phần khác vẫn chạy.
 - **Node 24 + npm 11**: chỉ khi sửa giao diện Vue (`cd ui/web ; npm ci ; npm run build`); chạy giao diện không cần — bản dựng `ui/web/dist` có sẵn trong kho mã.
 - **9router** chạy trên máy OCR (`http://localhost:20128`); khóa đặt trong `.secrets/khoa_api.env` một dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx`). OCR chỉ chạy ở máy có 9router; Tesseract đang tắt.
-- **GPU** (tùy chọn): thay `onnxruntime` bằng `onnxruntime-directml` (card bất kỳ, gói phát hành có sẵn) hoặc `onnxruntime-gpu[cuda,cudnn]` (NVIDIA) thì RapidOCR (tọa độ ô, đọc mã GCN) chạy GPU, CPU nhẹ hẳn; không có thì chạy CPU, dùng tối đa nửa số luồng CPU ([docs/cai-dat.md](docs/cai-dat.md)).
+- **GPU** (tùy chọn): thay `onnxruntime` bằng `onnxruntime-directml` (card bất kỳ, gói phát hành có sẵn) hoặc `onnxruntime-gpu[cuda,cudnn]` (NVIDIA) thì RapidOCR (tọa độ ô, đọc mã GCN) chạy GPU, CPU nhẹ hẳn; không có thì chạy CPU, dùng tối đa nửa số luồng CPU. Có gói GPU mà thiếu thư viện CUDA / cuDNN thì log báo `⚠ RapidOCR: máy có gói GPU … nhưng onnxruntime đang chạy CPU` kèm cách cài, không lùi về CPU âm thầm (11/11/2026) ([docs/cai-dat.md](docs/cai-dat.md)).
 - Sau khi clone: tạo địa bàn bằng nút ＋ Thêm (ô Phường / xã) ở thanh bên giao diện, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
 
 Đầy đủ (Tesseract tùy chọn, client OAuth của kho): [docs/cai-dat.md](docs/cai-dat.md).
@@ -119,7 +119,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1446 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; máy chủ giao diện test qua HTTP bằng `TestClient` trên cây dữ liệu tạm (`tests/api/test_api_<trang>.py`, mọi lệnh ghi có ca 409 / 423 / 422); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên).
+1452 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; máy chủ giao diện test qua HTTP bằng `TestClient` trên cây dữ liệu tạm (`tests/api/test_api_<trang>.py`, mọi lệnh ghi có ca 409 / 423 / 422); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên).
 
 ## Tài liệu
 
@@ -144,6 +144,6 @@ python -X utf8 -m pytest tests/ -q
 
 - Theo [CLAUDE.md](CLAUDE.md): sửa code làm đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi thì cập nhật tài liệu trong cùng lần sửa — README (phần cốt lõi), file `docs/` tương ứng, `HUONG_DAN_SU_DUNG.md` và `ui/core/huong_dan.py` (phải khớp nhau), `--help` và docstring của script.
 - Sau khi sửa: chạy pytest như trên, rồi `graphify update .` để cập nhật đồ thị tri thức `graphify-out/` (không sửa tay, không commit).
-- Sửa `.py` dưới `ui/`, `scripts/` thì giao diện đang chạy chỉ cần F5 (vỏ `ui/api/vo_nap_lai.py` dựng lại app, việc đang chạy không mất, thông báo "Đã cập nhật giao diện bản mới"); sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `ui/core/so_nen.py`, `scripts/quy_chu.py`, `scripts/kho/loi.py`, `ui/api/vo_nap_lai.py`, `requirements.txt` hay `chay_giao_dien.bat` thì khởi động lại `chay_giao_dien.bat`. Sửa giao diện Vue (`ui/web/src`) thì dựng lại `cd ui/web ; npm run build` rồi F5; cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
+- Sửa `.py` dưới `ui/`, `scripts/` thì giao diện đang chạy chỉ cần F5 (vỏ `ui/api/vo_nap_lai.py` dựng lại app, việc đang chạy không mất, thông báo "Đã cập nhật giao diện bản mới"); sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `ui/core/so_nen.py`, `scripts/quy_chu.py`, `scripts/kho/loi.py`, `scripts/ocr/toa_do.py`, `ui/api/vo_nap_lai.py`, `requirements.txt` hay `chay_giao_dien.bat` thì khởi động lại `chay_giao_dien.bat`. Sửa giao diện Vue (`ui/web/src`) thì dựng lại `cd ui/web ; npm run build` rồi F5; cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
 - Tiếng Việt có dấu trong tài liệu và thông báo; tên file, thư mục, định danh không dấu. Thuật ngữ hiển thị là "phiên" (thư mục `dot/` và `--dot` giữ tên cũ).
 - Dữ liệu cá nhân không vào kho mã; xem [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md).

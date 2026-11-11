@@ -103,18 +103,21 @@ watch(llm, () => { void napKeHoach() })
 
 // ------------------------------------------------------------------ đọc mã (việc nền ở máy chủ)
 let hen: ReturnType<typeof setTimeout> | undefined
+let daRoi = false                                                // rời trang giữa lúc một lời gọi đang bay: không hẹn tiếp, không ghi ref (11/11/2026)
 function theoDoi() {
   clearTimeout(hen)
+  if (daRoi) return
   hen = setTimeout(async () => {
     try {
       const v = (await api.post<{ viec: Viec | null }>('/api/doi-ten/viec', { thu_muc: tm.value })).viec
+      if (daRoi) return
       viec.value = v
       if (v?.dang_chay) { theoDoi(); return }
       if (v) xongDoc(v)
     } catch { theoDoi() }
   }, 1000)
 }
-onBeforeUnmount(() => clearTimeout(hen))
+onBeforeUnmount(() => { daRoi = true; clearTimeout(hen) })
 function xongDoc(v: Viec) {
   bao.value = [...(v.ket_qua.canh_bao ?? []).map(c => ({ muc: 'warning' as const, cau: c })),
     ...(v.trang_thai === 'loi' ? [{ muc: 'error' as const, cau: v.ket_qua.loi_doc || v.loi }] : [])]
@@ -167,7 +170,7 @@ const daChamDong = computed(() => daSua(sua))
 </script>
 
 <template>
-  <div class="flex max-w-7xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
     <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Mỗi PDF trong thư mục là một hồ sơ quét: máy đọc số phát hành GCN ở trang đầu rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI116241.pdf; bật Nối -GCN vào tên thì CI116241-GCN.pdf). Không tách file, không sửa nội dung; mỗi lần bấm Đổi tên ghi một file nhật ký riêng trong chính thư mục đó.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else>
@@ -204,7 +207,7 @@ const daChamDong = computed(() => daSua(sua))
           <USlider v-model="songSong" :min="1" :max="kh.toi_da" :step="1" :disabled="dangDoc" @update:model-value="songSongTay = true" />
         </label>
 
-        <div v-if="dangDoc && viec" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-3">
+        <div v-if="dangDoc && viec" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
           <div class="flex items-center gap-3">
             <span class="flex-1 text-sm">{{ viec.tien_do.cau }}</span>
             <UButton label="⏹ Dừng" color="neutral" variant="outline" size="sm" :loading="dungDoc.dang.value" :disabled="viec.trang_thai !== 'dang_chay'"
@@ -250,7 +253,7 @@ const daChamDong = computed(() => daSua(sua))
                                @update:model-value="v => suaDong(r.ten, { doi: !!v })" /></td>
                 <td class="ten">{{ r.ten }}</td>
                 <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
-                <td><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
+                <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
                             @update:model-value="v => suaDong(r.ten, { ma: String(v ?? '') })" /></td>
                 <td>{{ r.tinh_trang }}</td>
                 <td class="ghi">{{ r.ghi_chu }}</td>
@@ -263,16 +266,16 @@ const daChamDong = computed(() => daSua(sua))
         </UModal>
 
         <!-- 3. đổi tên -->
-        <div v-if="kh.bang.length" class="flex flex-col gap-2 rounded-2xl border border-[#ececec] bg-[#f9f9f9] p-4">
+        <div v-if="kh.bang.length" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] bg-[var(--gtdd-thanh-ben)] p-4">
           <p><MarkdownNhe :cau="kh.tom_tat" /></p>
           <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
           <UCollapsible v-if="kh.se_doi">
             <UButton :label="`Xem trước ${kh.se_doi} tên mới`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
             <template #content><BangChiDoc :cot="cotXemTruoc" :dong="kh.xem_truoc" :cao="360" /></template>
           </UCollapsible>
-          <div>
+          <div class="flex items-center gap-3">
             <UButton :label="`Đổi tên ${kh.se_doi} file`" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" @click="doiTen.chay()" />
-            <span v-if="daChamDong" class="ml-3 text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
+            <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
           </div>
         </div>
 
@@ -308,6 +311,7 @@ const daChamDong = computed(() => daSua(sua))
 .dt-bang .ten { white-space: nowrap; }
 .dt-bang .ghi { min-width: 180px; color: var(--gtdd-chu-phu); font-size: 13px; }
 .dt-anh img { height: 44px; max-width: 260px; object-fit: contain; border-radius: 4px; background: #f4f4f4; }
-.dt-o-ma { width: 150px; }
+.dt-cot-ma { width: 150px; }
+.dt-o-ma { width: 100%; }
 .dt-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; }
 </style>

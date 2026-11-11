@@ -270,6 +270,26 @@ def ghi_json(f, d, indent=1):
         tam.unlink(missing_ok=True)
 
 
+KHOA_PDFIUM = threading.RLock()     # pypdfium2 không an toàn đa luồng (đo 08/11/2026): mọi lần mở / dựng trang PDF trong một tiến trình giữ khóa này
+
+
+def don_sao_luu(thu_muc, giu=30, mau='*.xlsx'):
+    """Giữ `giu` bản sao lưu mới nhất (theo giờ sửa) trong thu_muc, xóa bản cũ hơn: mỗi lần Lưu rà soát / ghi sổ chép nguyên file vài MB
+    vào sao lưu, một ngày vài trăm lần → vài GB không ai dọn (rà soát 11/11/2026). → số file đã xóa; lỗi đọc thư mục → 0."""
+    try:
+        ds = sorted(Path(thu_muc).glob(mau), key=lambda f: f.stat().st_mtime_ns)
+    except OSError:
+        return 0
+    n = 0
+    for f in ds[:-giu] if giu > 0 else []:
+        try:
+            f.unlink()
+            n += 1
+        except OSError:
+            pass
+    return n
+
+
 def luu_tdp(dia_ban, tdp, root=None):
     """Ghi TDP đang làm của địa bàn vào data/cau_hinh.json (khóa "tdp": {địa bàn: TDP}; '' = cả xã). Ghi dạng NFC — TDP dạng NFD
     lưu ở đây từng làm ô Tổ dân phố ở thanh bên đổi rồi rerun mãi (so khác chuỗi đã chuẩn hóa)."""
