@@ -575,7 +575,7 @@ def doc_thon_cu(thon_path=None):
     out = {}
     for t in doc_thon(f):
         v = theo_khoa.get(chuan_tdp(t))
-        cu = {nfc(k).strip(): list(dict.fromkeys(chuan_to(x) for x in (ds if isinstance(ds, list) else []) if chuan_to(x)))
+        cu = {nfc(k).strip(): list(dict.fromkeys([chuan_to(x) for x in (ds if isinstance(ds, list) else []) if chuan_to(x)]))
               for k, ds in v.items() if isinstance(k, str) and k.strip()} if isinstance(v, dict) else {}
         if cu:
             out[t] = cu
