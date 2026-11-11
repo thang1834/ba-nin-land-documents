@@ -34,7 +34,9 @@ func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping
     if rows.count == 1, let batch = groups.first?.batch, let record = records.first {
         // Chọn đúng dòng này trước: bước quét lấy lô đang chọn, mà danh sách cả ngày có thể đang đứng ở lô khác.
         let row = DocumentRow.record(batch: batch.id, caseID: record.id)
-        Button(record.gcnPages.isEmpty ? "Quét GCN cho hồ sơ này" : "Quét thêm GCN cho hồ sơ này") {
+        // Ô GCN của hồ sơ đơn là tờ đơn đã ký quét lại; chưa quét thì đã có bản app dựng nên không gọi là "thêm".
+        let gcn = record.title(of: .gcn)
+        Button(record.gcnPages.isEmpty ? "Quét \(gcn) cho hồ sơ này" : "Quét thêm \(gcn) cho hồ sơ này") {
             model.selectDocumentRows([row])
             model.beginGCN(for: record)
         }
@@ -44,7 +46,12 @@ func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping
             model.beginGT(for: record)
         }
         .disabled(busy || model.desk != nil)
-        if let serial = record.serial, record.serialStatus.isNamed {
+        if let code = record.form?.code {
+            Button("Sao chép mã \(code)") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(code, forType: .string)
+            }
+        } else if !record.isForm, let serial = record.serial, record.serialStatus.isNamed {
             Button("Sao chép tên \(serial.description)") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(serial.description, forType: .string)
@@ -88,6 +95,8 @@ private struct CaseDeleteDialog: ViewModifier {
         let listed = names.count > 1 ? names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". " : ""
         let lots = groups.map(\.batch.name)
         let owner = lots.count == 1 ? "Thuộc lô \(lots[0])" : "Thuộc \(lots.count) lô: \(lots.joined(separator: ", "))"
+        // Hồ sơ đơn không có số seri để trùng.
+        if groups.allSatisfy(\.batch.isLandForm) { return "\(listed)\(owner). Không hoàn tác được." }
         return "\(listed)\(owner); hồ sơ trùng seri ở lô khác giữ nguyên. Không hoàn tác được."
     }
 }

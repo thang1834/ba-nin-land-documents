@@ -36,16 +36,14 @@ struct SmartDocApp: App {
         .defaultSize(width: 1280, height: 780)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Lô mới") { model.newBatch() }
-                    .keyboardShortcut("n")
-                Button("Mở ZIP hoặc thư mục…") { model.showOpenPanel() }
-                    .keyboardShortcut("o")
-                Button("Thêm file quét…") { model.showAddScanPanel() }
+                LotCommands()
                 Divider()
                 NewCaseFileCommands()
                 Divider()
                 // Bản xuất là thứ đem nộp, mà trong app chỉ thấy đường dẫn của nó ở Cài đặt.
                 Button("Mở thư mục xuất") { model.showExportFolderInFinder() }
+                Divider()
+                WorkModeCommands()
             }
             CommandGroup(replacing: .printItem) { PrintCommands() }
             CommandMenu("Trang") { PageCommandMenu() }
@@ -74,9 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let needsToFinish = MainActor.assumeIsolated { AppModel.shared.desk != nil || AppModel.shared.isReceiving }
+        // Khu Đăng ký: các ô của đơn ghi trễ, chữ vừa gõ có thể chưa vào kho, nên cũng đi đường chờ.
+        let needsToFinish = MainActor.assumeIsolated {
+            AppModel.shared.desk != nil || AppModel.shared.isReceiving || AppModel.shared.mode == .landForm
+        }
         guard needsToFinish else { return confirmUnsavedScans() }
         Task { @MainActor in
+            // TODO(editor): await LandFormDrafts.flush()
             await AppModel.shared.closeDesk()
             await AppModel.shared.finishReceiving()
             sender.reply(toApplicationShouldTerminate: confirmUnsavedScans() == .terminateNow)

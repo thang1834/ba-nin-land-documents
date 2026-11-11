@@ -321,6 +321,8 @@ struct DeskPagePreview: View {
 
     private var record: CaseRecord? { model.deskRecord }
     private var pages: [PageRecord] { record?.pages(kind) ?? [] }
+    /// Đợt chụp đang ghi vào lô đơn: ô GCN của nó là tờ đơn.
+    private var form: Bool { model.isFormBatch(batchID) }
     private var index: Int? { pages.firstIndex { $0.id == pageID } }
     private var page: PageRecord? { index.map { pages[$0] } }
 
@@ -357,7 +359,7 @@ struct DeskPagePreview: View {
                     .disabled(index == nil || index == 0)
                     .help("Trang trước")
                     .accessibilityLabel("Trang trước")
-                Text("\(kind.rawValue) \((index ?? 0) + 1)/\(pages.count)").font(.headline).monospacedDigit()
+                Text("\(kind.title(form: form)) \((index ?? 0) + 1)/\(pages.count)").font(.headline).monospacedDigit()
                 Button { go(1) } label: { Image(systemName: "chevron.right") }
                     .disabled(index == nil || index == pages.count - 1)
                     .help("Trang sau")
@@ -411,7 +413,7 @@ struct DeskPagePreview: View {
                         .disabled(index == nil || index == 0)
                     action("Xuống sau", "arrow.right") { move(1) }
                         .disabled(index == nil || index == pages.count - 1)
-                    action("Chuyển sang \(kind == .gcn ? "GT" : "GCN")", "arrow.left.arrow.right") { moveKind() }
+                    action("Chuyển sang \(kind == .gcn ? "GT" : DocumentKind.gcn.title(form: form))", "arrow.left.arrow.right") { moveKind() }
                 }
                 Button(role: .destructive) { delete() } label: { Label("Xóa trang", systemImage: "trash") }
                     .help("Xóa trang")
@@ -542,6 +544,10 @@ struct DeskView: View {
     private var record: CaseRecord? { model.deskRecord }
     private var pages: [PageRecord] { record?.pages(session.plan.kind) ?? [] }
     private var lotName: String { model.batches.first { $0.id == session.plan.batchID }?.name ?? "" }
+    /// Đợt chụp đang ghi vào lô đơn: ô GCN của nó là tờ đơn đã ký, không có bìa hay số seri.
+    private var form: Bool { model.isFormBatch(session.plan.batchID) }
+
+    private func title(_ kind: DocumentKind) -> String { kind.title(form: form) }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -957,11 +963,11 @@ struct DeskView: View {
         }
         if let retake = session.plan.retake {
             let number = pages.firstIndex { $0.id == retake.pageID }.map { " \($0 + 1)" } ?? ""
-            return "Chụp lại trang\(number) của \(session.plan.kind.rawValue) · phím cách, ảnh mới thay vào đúng chỗ"
+            return "Chụp lại trang\(number) của \(title(session.plan.kind)) · phím cách, ảnh mới thay vào đúng chỗ"
         }
         if let nextStep { return nextStep }
         guard session.plan.kind == .gcn, pages.isEmpty else { return "Phím cách để chụp" }
-        return "Đặt mặt ngoài GCN vào khung · phím cách để chụp"
+        return form ? "Đặt tờ đơn đã ký vào khung · phím cách để chụp" : "Đặt mặt ngoài GCN vào khung · phím cách để chụp"
     }
 
     // MARK: Hồ sơ đang chụp
@@ -983,14 +989,14 @@ struct DeskView: View {
                 HStack(spacing: 6) {
                     Image(systemName: active ? "largecircle.fill.circle" : "circle")
                         .foregroundStyle(active ? Color.accentColor : Color.secondary)
-                    Text("\(kind.rawValue) \(list.count)").fontWeight(active ? .semibold : .regular).monospacedDigit()
+                    Text("\(title(kind)) \(list.count)").fontWeight(active ? .semibold : .regular).monospacedDigit()
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(session.isShotInFlight)
-            .help("Chụp vào \(kind.rawValue) (Tab đổi)")
+            .help("Chụp vào \(title(kind)) (Tab đổi)")
             if !list.isEmpty {
                 DeskStrip(ids: list.map(\.id), retake: retakeID(in: list)) {
                     HStack(spacing: 6) {
@@ -1019,11 +1025,11 @@ struct DeskView: View {
         HStack(spacing: 4) {
             ForEach([DocumentKind.gcn, .gt], id: \.self) { kind in
                 let active = session.plan.kind == kind
-                Button("\(kind.rawValue) \(record?.pages(kind).count ?? 0)") { aim(at: kind) }
+                Button("\(title(kind)) \(record?.pages(kind).count ?? 0)") { aim(at: kind) }
                     .buttonStyle(.bordered)
                     .tint(active ? .accentColor : nil)
                     .fontWeight(active ? .semibold : .regular)
-                    .help("Chụp vào \(kind.rawValue) (Tab đổi)")
+                    .help("Chụp vào \(title(kind)) (Tab đổi)")
             }
         }
         .controlSize(.small)
@@ -1039,7 +1045,7 @@ struct DeskView: View {
         }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
-        .help("Tự xếp: thẻ vào GT, tờ giấy vào GCN")
+        .help("Tự xếp: thẻ vào GT, tờ giấy vào \(title(.gcn))")
     }
 
     /// ⌘↩ chứ không phải Return trần: bộ bắt phím camera để nguyên Return cho hệ thống. Đang xem lớn thì khóa nút,
