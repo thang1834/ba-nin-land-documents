@@ -26,7 +26,8 @@ const UI = {
   <UStepper v-model="giaTri" :items="muc" :linear="false" size="sm" color="neutral" class="w-full" :ui="UI" aria-label="Bước">
     <template #indicator="{ item }">
       <UTooltip :text="item.chu">
-        <UIcon :name="item.icon" class="size-5" :class="`gtdd-mau-${item.mau}`" />
+        <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — mỗi bước chỉ dừng một lần ở nút của nó -->
+        <UIcon :name="item.icon" class="size-5" :class="`gtdd-mau-${item.mau}`" tabindex="-1" />
       </UTooltip>
     </template>
   </UStepper>
