@@ -1932,7 +1932,7 @@ def _trang_moi(pdf_moi, tr):
     """PageRead của PDF vừa tách (không OCR lại, không lưu ảnh): kích cỡ trang dựng ở thư mục tạm; văn bản / góc xoay / trạng thái lấy
     từ trang gốc đã OCR (tr: [(PDF gốc, PageRead)] cùng thứ tự)."""
     with tempfile.TemporaryDirectory(prefix='gtdd_anh_') as tam:
-        rendered = extract.render_pdf(pdf_moi, tam)
+        rendered = extract.render_pdf(pdf_moi, tam, luu=False)
     out = []
     for (p_no, img, w, h), (_, pr) in zip(rendered, tr):
         out.append(extract.PageRead(file=Path(pdf_moi).name, page=p_no, image=Path(img).name, width=w, height=h, rotation=pr.rotation,

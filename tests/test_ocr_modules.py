@@ -2,6 +2,7 @@
 
 import zipfile
 from datetime import date
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -575,6 +576,20 @@ def test_render_pdf_caps_huge_pages(tmp_path):
     doc.save(str(pdf))
     (_, img, w, h), = extract.render_pdf(pdf, tmp_path / 'pages')
     assert max(w, h) <= extract.MAX_RENDER_SIDE and w > 0
+
+
+def test_render_pdf_khong_luu_chi_lay_kich_co(tmp_path):
+    """luu=False (Bước 4 đơn _trang_moi chỉ cần kích cỡ trang, 11/11/2026): cùng kích cỡ như khi lưu, không ghi PNG nào."""
+    import pypdfium2 as pdfium
+    pdf = tmp_path / 'a.pdf'
+    doc = pdfium.PdfDocument.new()
+    doc.new_page(595, 842)
+    doc.new_page(842, 595)
+    doc.save(str(pdf))
+    co = extract.render_pdf(pdf, tmp_path / 'co')
+    khong = extract.render_pdf(pdf, tmp_path / 'khong', luu=False)
+    assert [(p, w, h) for p, _, w, h in co] == [(p, w, h) for p, _, w, h in khong]
+    assert all(Path(img).exists() for _, img, _, _ in co) and not (tmp_path / 'khong').exists()
 
 
 def test_gcn_2003_vertical_table_as_llm_transcribes_and_total_check():
