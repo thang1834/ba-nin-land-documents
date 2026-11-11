@@ -285,7 +285,7 @@ Máy chủ `ui/api/routers/so_theo_doi.py` (đọc / ghi qua `ui/core/tracker_io
   - ô **Tìm Mã tờ-thửa / chủ / mã hồ sơ** (gửi sau 300 ms kể từ phím cuối) tìm trong `tracker_io.COT_TIM` — Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã Hồ sơ GCN/GT, mã Đơn ĐKĐĐ — gấp dấu hai phía (`config.khong_dau`): gõ không dấu, dấu gộp hay dấu rời đều khớp;
   - ô tích **Chỉ dòng có cảnh báo** (cột `Kiểm tra` có nội dung);
   - góc phải: nút **Mở Google Sheet** (↗, chỉ chế độ kho, tab mới) và nút ↻ **Đọc lại sổ** (`POST /api/so-theo-doi/doc-lai`: bỏ nhớ sổ — kho cả phiên bản nhớ 15 giây; trình duyệt bỏ đệm của sheet đang xem và khung kết quả rồi nạp lại).
-- Bảng `EditableGrid` (cuộn ảo) cao lấp khung nhìn tới `Paginator` dưới bảng (dựng trên `UPagination`, 11/11/2026: nút trang đầu / trước / các số trang — trang đang xem tô đậm, luôn có trang 1 và trang cuối, xa thì gộp thành … / sau / cuối khi hơn một trang, rồi câu số dòng; trang vượt → trang cuối). Bảng rỗng → `UEmpty` "Không có dòng nào khớp bộ lọc."; đang đọc sổ lần đầu → khung chờ. Việc chạy xong (Bước 2 / Bước 5) → trang tự nạp lại, đệm vẫn giữ.
+- Bảng `EditableGrid` (cuộn ảo) cao lấp khung nhìn tới `Paginator` dưới bảng (dựng trên `UPagination`, 11/11/2026: bên trái câu số dòng; bên phải, khi hơn một trang, nút trang đầu / trước / các số trang — trang đang xem tô đậm, luôn có trang 1 và trang cuối, xa thì gộp thành … / sau / cuối; trang vượt → trang cuối). Bảng rỗng → `UEmpty` "Không có dòng nào khớp bộ lọc."; đang đọc sổ lần đầu → khung chờ. Việc chạy xong (Bước 2 / Bước 5) → trang tự nạp lại, đệm vẫn giữ.
 
 ### Cột
 
