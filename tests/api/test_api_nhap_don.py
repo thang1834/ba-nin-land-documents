@@ -313,9 +313,11 @@ def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
     than = {**_don(), 'don_id': a, 'thon': 'Chợ Sa'}
     r = may.post(f'{URL}/luu-ho-so', json=than)
     assert r.status_code == 200, r.json()
-    assert r.json()['ma'] == 'CHUACOGIAY_07519_23_67' and r.json()['duong_dan'].endswith('/Chợ Sa/CHUACOGIAY_07519_23_67')
-    goc = du_luu.thu_muc_nguon_ocr('Chợ Sa', du_luu.INPUT_HO_SO) / 'CHUACOGIAY_07519_23_67'
+    assert r.json()['ma'] == 'CHUACOGIAY_07519_23_67'
+    assert r.json()['duong_dan'] == 'dau_vao/bieu_mau_da_ky/Chợ Sa/CHUACOGIAY_07519_23_67'   # thư mục Bước 4 --loai ddk đọc (11/11/2026)
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / 'CHUACOGIAY_07519_23_67'
     assert sorted(p.name for p in goc.iterdir()) == ['CHUACOGIAY_07519_23_67 - GCN.pdf', 'CHUACOGIAY_07519_23_67 - GT.pdf']
+    assert not (du_luu.INPUT_HO_SO / 'Chợ Sa').exists()                              # không vào ho_so_quet/ (Bước 4 thường nhận nhầm GCN)
     assert pdf_gia[0].count('<img') == 3                                           # PDF dựng từ đơn có chữ ký + trang CCCD
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json=than)                                     # bấm lại: trùng mã → không đè
@@ -389,8 +391,8 @@ def test_loi_file_khi_tao_pdf_va_luu_khong_500(du_luu, may, monkeypatch, tmp_pat
     monkeypatch.setattr(DD, 'luu_ho_so', day)
     r = may.post(f'{URL}/luu-ho-so', json=ok)
     assert r.status_code == 422 and r.json()['ma'] == 'loi_ghi' and r.json()['loi'].startswith('Không lưu được hồ sơ:')
-    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
-    assert not thon.exists() or not any(thon.iterdir())
+    for thon in (du_luu.INPUT_BIEU_MAU_DA_KY / 'Chợ Sa', du_luu.INPUT_HO_SO / 'Chợ Sa'):
+        assert not thon.exists() or not any(thon.iterdir())
 
 
 def test_luu_tu_choi_to_thua_khong_thanh_ma(du_luu, may, pdf_gia):
@@ -402,8 +404,9 @@ def test_luu_tu_choi_to_thua_khong_thanh_ma(du_luu, may, pdf_gia):
         assert len(d['thieu']) == 1 and 'không hợp lệ' in d['thieu'][0], (to, thua)
         r = may.post(f'{URL}/luu-ho-so', json={**_don(to=to, thua=thua), 'don_id': a, 'thon': 'Chợ Sa'})
         assert r.status_code == 422 and r.json()['truong'] == 'ma', (to, thua)
-    thon = du_luu.INPUT_HO_SO / 'Chợ Sa'
-    assert pdf_gia == [] and (not thon.exists() or not any(thon.iterdir()))
+    assert pdf_gia == []
+    for thon in (du_luu.INPUT_BIEU_MAU_DA_KY / 'Chợ Sa', du_luu.INPUT_HO_SO / 'Chợ Sa'):
+        assert not thon.exists() or not any(thon.iterdir())
     d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(to='12A', thua='3'), 'don_id': a}).json()
     assert d['thieu'] == [] and d['ma'] == 'CHUACOGIAY_07519_12A_3'                  # tờ có chữ cái hậu tố vẫn hợp lệ
 
@@ -428,12 +431,15 @@ def test_khoi_dong_don_phien_don_cu(co_thon, may, dv):
 
 
 def test_kiem_trung_loi_doc_thu_muc_khong_500(du_luu, may, monkeypatch, pdf_gia):
-    """Soát #163: kiem_trung đọc thư mục quét của thôn bị Windows từ chối → 423 câu tiếng Việt, không 500; chưa tạo PDF."""
+    """Soát #163: kiem_trung đọc thư mục đơn đã ký của thôn bị Windows từ chối → 423 câu tiếng Việt, không 500; chưa tạo PDF.
+    Tuyến gọi kiem_trung(ddk=True) — kiểm ở bieu_mau_da_ky/, không phải ho_so_quet/."""
     from may_chu import chuyen
+    goi = []
 
     def bi_tu_choi(*a, **k):
-        raise PermissionError(5, 'Access is denied', str(du_luu.INPUT_HO_SO / 'Chợ Sa'))
+        goi.append(k)
+        raise PermissionError(5, 'Access is denied', str(du_luu.INPUT_BIEU_MAU_DA_KY / 'Chợ Sa'))
     monkeypatch.setattr(chuyen, 'kiem_trung', bi_tu_choi)
     r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': _du_anh(du_luu, may), 'thon': 'Chợ Sa'})
     assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and r.json()['loi'].startswith('Không kiểm được hồ sơ trùng:')
-    assert pdf_gia == []
+    assert pdf_gia == [] and goi == [{'ddk': True}]
