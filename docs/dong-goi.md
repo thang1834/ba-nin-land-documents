@@ -45,7 +45,7 @@ Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR đượ
 
 `PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi bốn chỗ:
 - **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
-- **Không có trang Quản trị kho**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Trang Vue Quản trị kho vẫn nằm trong bản dựng chung nhưng không mở được gì: mọi lời gọi `/api/quan-tri-kho/*` trả 404.
+- **Không có trang Quản trị kho**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Trang Vue Quản trị kho vẫn nằm trong bản dựng chung nhưng không mở được: gõ thẳng địa chỉ `/quan_tri_kho` ra trang "404 · Không có trang này", mọi lời gọi `/api/quan-tri-kho/*` trả 404.
 - **Hộp Thêm địa bàn** ở chế độ kho chỉ ghi tên địa bàn và Gmail để gửi quản trị, không ghi lệnh `kho_chia_se.py`.
 - **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị kho" của Hướng dẫn chi tiết.
 
@@ -232,7 +232,7 @@ Ra `dist/BaNin_KhongOCR_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_KhongO
 Khác bản đầy đủ:
 - File trong gói và mã biên dịch **như bản đầy đủ**: kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1`; chế độ kho mặc định `drive`; không có phần quản trị (mục 1). Script `4_ocr_processor` vẫn nằm trong gói: trang Nhập đơn (lưu đơn vào phiên) và việc thu hồi hồ sơ dùng hàm của nó.
 - `PHIEN_BAN.txt` thêm dòng `Bản: không chạy OCR …` (`dong_goi.DAU_KHONG_OCR`) → `config.KHONG_OCR` bật:
-  - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404);
+  - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404; gõ thẳng địa chỉ `/doi_ten_gcn` ra trang "404 · Không có trang này");
   - trang **Chạy bước OCR chỉ còn Bước 5** (`commands.buoc_cua`): thanh bước một nút, gọi thẳng Bước 4 qua `/api/luong-ocr/kiem-lenh` hay `/chay` trả 422 "Bước 4 không thuộc trang Chạy bước OCR"; chưa có phiên OCR nào xong thì Bước 5 ghi "bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo";
   - trang **Tiếp nhận hồ sơ**: nút là **Chuyển vào thư mục quét** (bản đầy đủ: *Chuyển vào thư mục quét và OCR*) — chuyển hồ sơ vào thư mục quét của thôn, không xếp hàng Bước 4 (`routers/tiep_nhan.chuyen`).
 - Mọi trang khác như bản đầy đủ: Tiến độ (có tab Báo cáo ngày), Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Rà soát OCR, Địa bàn làm việc, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
