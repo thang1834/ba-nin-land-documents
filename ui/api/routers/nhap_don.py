@@ -23,6 +23,13 @@ hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào da
 ĐKĐĐ đọc; không vào ho_so_quet/ — 11/11/2026) qua DD.luu_ho_so (thư mục tạm +
 đổi tên một lần; trùng mã → 409 trung_ma, không đè) — chỗ duy nhất trang ghi vào dữ liệu địa bàn: nc_ghi, đang chạy việc → 423,
 bấm lặp / hai tab → 423 dang_khoa.
+
+Đơn đã lưu theo ngày (11/11/2026 — người dùng: "hiển thị theo ngày, thu thập được bao nhiêu" như trang Tiếp nhận; sửa, xóa, chụp lại CCCD):
+mỗi lần Lưu vào hồ sơ ghi một bản ghi vào sổ data/<địa bàn>/nhap_don/<ngày>/<id>/ (core/so_don — form + ảnh chữ ký / thẻ của phiên đơn).
+GET /da-luu (ngày + số đơn, đơn của ngày, tổng), /da-luu/tim; POST /da-luu/mo (nạp đơn vào form: phiên đơn mới chép sẵn ảnh đã lưu — chụp
+lại CCCD / ký lại bằng điện thoại hay chọn file như đơn mới); POST /luu-ho-so kèm sua_id = lưu THAY đơn đó (kết quả cũ gỡ khỏi phiên
+ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư mục hồ sơ cũ dời vào _cu_<giờ>/ của bản ghi; rồi lưu như đơn mới,
+đổi được cả tờ / thửa / thôn); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
 """
 
 import re
@@ -32,7 +39,8 @@ from urllib.parse import quote
 
 import config
 from core import don_dang_ky as DD
-from core import ra_soat, thong_bao
+from core import go_phien as GP
+from core import ra_soat, so_don as SD, thong_bao
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
@@ -87,9 +95,18 @@ class Don(BaseModel):
     don_rev: int = 0                            # rev phiên lúc gửi — chỉ để thân đổi khi điện thoại gửi ảnh (SPA lấy lại bản xem trước)
 
 
-class Luu(Don):
+class Kiem(Don):
+    sua_id: str = Field('', max_length=40)       # đang sửa đơn đã lưu này (sổ core/so_don) — Lưu sẽ thay hồ sơ của nó ('' = đơn mới)
+
+
+class Luu(Kiem):
     thon: str = Field('', max_length=120)
     bo_sung: bool = False                        # bổ sung CCCD vào hồ sơ đã lưu thiếu GT (11/11/2026) — không ghi lại đơn
+    form: dict | None = None                     # trạng thái ô nhập của trình duyệt — giữ trong sổ để nạp lại khi sửa (tối đa FORM_TOI_DA)
+
+
+class MotDon(BaseModel):
+    id: str = Field(max_length=40)
 
 
 class PhienDon(BaseModel):
@@ -484,20 +501,217 @@ def _canh_bao_anh(anh):
     return cb
 
 
+# ------------------------------------------------------------------------------------------------ sổ đơn đã lưu (11/11/2026)
+FORM_TOI_DA = 200_000
+GHI_CHU_SUA = 'Đơn đã sửa ở trang Nhập đơn đăng ký {luc} — dòng mới ở dưới'
+GHI_CHU_XOA = 'Đơn đã xóa ở trang Nhập đơn đăng ký {luc}'
+
+
+def so_don_cua(nc):
+    return SD.SoDon(nc.dd['NHAP_DON_DIR'])
+
+
+def _ban_ghi(so, id_):
+    """Bản ghi còn hiệu lực của sổ → dict; id sai dạng → 422, không có / đã xóa → 404 khong_co."""
+    try:
+        so.thu_muc(id_)
+    except SD.KhongCo:
+        raise _sai('id', 'Mã đơn đã lưu không hợp lệ — tải lại trang (F5).') from None
+    try:
+        r = so.doc(id_)
+    except SD.KhongCo:
+        r = None
+    if not r or r.get('trang_thai') != SD.DA_LUU:
+        raise LoiApi(404, 'khong_co', 'Không còn đơn đã lưu này — tải lại danh sách.')
+    return r
+
+
+def _thua_cua(mau, d):
+    """[{'to', 'thua'}] của đơn (mẫu nhiều thửa: mỗi dòng bảng có chữ) — đếm "bao nhiêu thửa" ở cột Theo ngày."""
+    if mau == 'nnN':
+        return [{'to': DD._gon(t.get('to')), 'thua': DD._gon(t.get('thua'))} for t in DD.cac_thua(d)]
+    return [{'to': DD._gon(d.get('to')), 'thua': DD._gon(d.get('thua'))}]
+
+
+def _form(than):
+    import json
+    if than.form is None:
+        return None
+    if len(json.dumps(than.form, ensure_ascii=False)) > FORM_TOI_DA:
+        raise _sai('form', 'Dữ liệu form quá lớn — tải lại trang (F5) rồi nhập lại.')
+    return than.form
+
+
+def _ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv):
+    return {'ma': ma, 'thon': thon, 'mau': mau, 'ho_ten': DD._gon(d.get('ho_ten')), 'thua': _thua_cua(mau, d),
+            'du_lieu': than.du_lieu.model_dump(), 'form': _form(than), 'cccd': cccd_cua(dv, than), 'duong_dan': rel,
+            'phien': (phien or {}).get('phien', '')}
+
+
+def _thu_muc_ho_so(ma, thon, dd):
+    """Thư mục hồ sơ của đơn trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (Path, có thể không còn); thôn không hợp lệ → None."""
+    from ocr import ingest
+    try:
+        return config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    except ValueError:
+        return None
+
+
+def _go_phien(ma, thon, dd, ghi_chu):
+    """Gỡ kết quả của hồ sơ khỏi phiên ddk_<thôn> (+ phiên nào khác đang có JSON của mã): bảng rà soát đang mở trong Excel → 423
+    file_dang_mo (chưa đổi gì), lỗi khác → 422 loi_ghi."""
+    from ocr import review
+    try:
+        them = [config.phien_ddk_cua(thon)]
+    except ValueError:
+        them = []
+    try:
+        return GP.go_ho_so(ma, dd, ghi_chu, phien_them=them)
+    except PermissionError as e:
+        raise LoiApi(423, 'file_dang_mo', f'Chưa ghi được: {thong_bao.cau_loi(e)} — đóng bảng rà soát của phiên đơn ĐKĐĐ đang mở trong Excel '
+                     'rồi bấm lại.') from None
+    except (OSError, ValueError, KeyError, SystemExit, review.BangDaDoi) as e:
+        raise LoiApi(422, 'loi_ghi', f'Chưa gỡ được kết quả cũ của hồ sơ {ma} khỏi phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)}') from None
+
+
+def _doi_vao_cu(so, id_, tm):
+    """Dời thư mục hồ sơ `tm` (nếu còn) vào _cu_<giờ>/ của bản ghi → Path mới | None. File trong thư mục đang mở → LoiApi, chưa đổi gì."""
+    import os
+    if tm is None or not tm.is_dir():
+        return None
+    dich = so.thu_muc_cu(id_)
+    try:
+        dich.mkdir(parents=True)
+        os.replace(tm, dich / tm.name)
+    except OSError as e:
+        try:
+            dich.rmdir()
+        except OSError:
+            pass
+        raise loi_os(e, 'Không dời được thư mục hồ sơ cũ') from None
+    return dich / tm.name
+
+
+def _tra_ve(da_doi, tm):
+    """Bước sau hỏng: trả thư mục hồ sơ vừa dời (da_doi) về chỗ cũ (tm), bỏ thư mục _cu_ rỗng."""
+    import os
+    if da_doi is None:
+        return
+    try:
+        os.replace(da_doi, tm)
+        da_doi.parent.rmdir()
+    except OSError:
+        pass
+
+
+def _dong_da_luu(r, ngay_kem=''):
+    anh = r.get('anh') or []
+    sua = [s for s in r.get('su_kien') or [] if s.get('loai') == 'sua']
+    dau = (r.get('thua') or [{}])[0]
+    return {'to': dau.get('to') or '', 'thua': dau.get('thua') or '', 'id': r['id'], 'ma': r.get('ma') or '', 'ho_ten': r.get('ho_ten') or '', 'thon': r.get('thon') or '', 'mau': r.get('mau') or '',
+            'gio': str(r.get('tao_luc') or '')[11:16], 'so_thua': len(r.get('thua') or []), 'co_chu_ky': 'chu_ky' in anh,
+            'co_gt': 'truoc' in anh or 'sau' in anh, 'da_sua': bool(sua), 'ngay': ngay_kem, 'nhan_ngay': SD.nhan_ngay(ngay_kem) if ngay_kem else ''}
+
+
+@router.get('/da-luu', dependencies=[Depends(_chi_che_do_may)])
+def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Cột Theo ngày của trang (như trang Tiếp nhận): các ngày có đơn đã lưu + số đơn (hôm nay luôn có mặt), đơn của ngày đang xem (mới
+    nhất trước), tổng của ngày {'don', 'thua', 'thieu_cccd', 'thieu_chu_ky'}. Ngày sai dạng → 422; ngày không có đơn → hôm nay. Chỉ đọc."""
+    so = so_don_cua(nc)
+    hom_nay = date.today().isoformat()
+    if ngay:
+        try:
+            ngay = date.fromisoformat(ngay).isoformat()
+        except ValueError:
+            raise _sai('ngay', 'Ngày phải dạng yyyy-mm-dd.') from None
+    try:
+        ngay_so = so.dem_theo_ngay()
+        if ngay not in {n for n, _ in ngay_so}:
+            ngay = hom_nay
+        ds = [_dong_da_luu(r) for r in so.liet_ke_ngay(ngay)]
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được sổ đơn đã lưu') from None
+    return {'hom_nay': hom_nay, 'ngay': ngay, 'nhan_ngay': SD.nhan_ngay(ngay),
+            'cac_ngay': [{'ngay': n, 'nhan': SD.nhan_ngay(n), 'so': s} for n, s in ngay_so], 'ds': ds,
+            'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
+                     'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky'])}}
+
+
+@router.get('/da-luu/tim', dependencies=[Depends(_chi_che_do_may)])
+def tim_da_luu(tu: str = Query('', max_length=60), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày (bỏ khoảng trắng, không phân biệt hoa thường)."""
+    try:
+        return {'tu': tu.strip(), 'ds': [_dong_da_luu(r, ngay_kem=n) for n, r in so_don_cua(nc).tim(tu)]}
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được sổ đơn đã lưu') from None
+
+
+@router.post('/da-luu/mo', dependencies=[Depends(_chi_che_do_may)])
+def mo_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Nạp một đơn đã lưu vào form để sửa: phiên đơn điện thoại MỚI (thành đơn đang mở của máy) chép sẵn chữ ký + hai mặt thẻ đã lưu và
+    kết quả đọc thẻ — bản xem trước hiện đủ như lúc lưu; chụp lại CCCD / ký lại trên điện thoại hay chọn file thẻ là thay ảnh của phiên
+    này, Lưu (kèm sua_id) mới thay hồ sơ. → {'id', 'ma', 'thon', 'mau', 'form', 'du_lieu', 'luu_luc', 'phien' (trạng thái phiên đơn)}.
+    Ghi data/_he_thong/tiep_nhan/_don/ (theo máy), không đổi gì ở dữ liệu địa bàn."""
+    so = so_don_cua(nc)
+    r = _ban_ghi(so, than.id)
+    kd = kho_don(dv)
+    try:
+        id_ = kd.tao_phien()
+        p = kd.nap_san(id_, {loai: so.anh(than.id, loai) for loai in r.get('anh') or []}, r.get('cccd') or {})
+    except OSError as e:
+        raise loi_os(e, 'Không mở được đơn đã lưu') from None
+    return {'id': r['id'], 'ma': r.get('ma') or '', 'thon': r.get('thon') or '', 'mau': r.get('mau') or '', 'form': r.get('form'),
+            'du_lieu': r.get('du_lieu') or {}, 'luu_luc': str(r.get('tao_luc') or '')[:16].replace('T', ' '), 'phien': trang_thai_don(kd, p)}
+
+
+@router.post('/da-luu/xoa', dependencies=[Depends(_chi_che_do_may)])
+def xoa_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Xóa một đơn đã lưu (không xóa byte nào): đang chạy việc → 423; thư mục hồ sơ trong dau_vao/bieu_mau_da_ky/<thôn>/ dời vào
+    _cu_<giờ>/ của bản ghi, kết quả của hồ sơ gỡ khỏi phiên ddk_<thôn> (dòng rà soát Loại bỏ + ghi chú, JSON / bản sao PDF vào
+    dot/<phiên>/_cu_<giờ>/, sổ theo dõi cập nhật nền), bản ghi thành da_xoa (không còn trong danh sách). File hồ sơ / bảng rà soát đang
+    mở → 423, chưa đổi gì (thư mục đã dời được trả về chỗ)."""
+    dv.viec.can_ranh()
+    so = so_don_cua(nc)
+    with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu / xóa hồ sơ ở tab khác — chờ xong.'):
+        r = _ban_ghi(so, than.id)
+        ma, thon = r.get('ma') or '', r.get('thon') or ''
+        tm = _thu_muc_ho_so(ma, thon, nc.dd) if ma else None
+        da_doi = _doi_vao_cu(so, than.id, tm)                  # file hồ sơ đang mở → lỗi, chưa đổi gì
+        try:
+            phien = _go_phien(ma, thon, nc.dd, GHI_CHU_XOA.format(luc=date.today().strftime('%d/%m/%Y'))) if ma else []
+        except LoiApi:
+            _tra_ve(da_doi, tm)                                # bảng rà soát đang mở…: hồ sơ về chỗ cũ, chưa đổi gì
+            raise
+        cu = da_doi.parent.name if da_doi is not None else ''
+        try:
+            so.cap_nhat(than.id, {'trang_thai': SD.DA_XOA}, 'xoa', {'ma': ma, 'thon': thon, 'cu': cu, 'phien': [p['phien'] for p in phien]})
+        except OSError as e:
+            raise loi_os(e, 'Đã gỡ hồ sơ nhưng chưa ghi được sổ đơn đã lưu') from None
+    return {'ok': True, 'ma': ma, 'thon': thon, 'so_dong': sum(p['so_dong'] for p in phien)}
+
+
 @router.post('/luu-ho-so/kiem', dependencies=[Depends(_chi_che_do_may)])
-def kiem_luu(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def kiem_luu(than: Kiem, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Nội dung hộp thoại Lưu vào hồ sơ: mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, thôn chọn (mặc định theo địa chỉ thửa), điều còn thiếu
     (có thì hộp thoại chỉ liệt kê, không có nút Lưu), 'anh' {chu_ky, truoc, sau} có hay chưa + 'canh_bao' (11/11/2026: thiếu chữ ký / thẻ
-    không chặn — lưu được, bổ sung sau), 'da_co' {thon, co_gt} khi mã đã lưu (co_gt False + có ảnh thẻ → nút Bổ sung CCCD). Không ghi gì."""
+    không chặn — lưu được, bổ sung sau), 'da_co' {thon, co_gt} khi mã đã lưu (co_gt False + có ảnh thẻ → nút Bổ sung CCCD). Đang sửa đơn
+    đã lưu (sua_id): 'sua' {id, ma, thon} của đơn đó — hồ sơ cùng mã ở đúng thôn đó là CHÍNH NÓ, không tính là đã có. Không ghi gì."""
     mau, d = chuan_bi(than)
     ma, thon_ds, thon0, thieu = _kiem_luu(nc, mau, d)
     anh = anh_don(dv, than)
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
+    sua = None
+    if than.sua_id:
+        r = _ban_ghi(so_don_cua(nc), than.sua_id)
+        sua = {'id': r['id'], 'ma': r.get('ma') or '', 'thon': r.get('thon') or ''}
     try:
         da_co = _da_co(ma, thon_ds, nc.dd) if ma and not thieu else None
     except OSError as e:
         raise loi_os(e, 'Không kiểm được hồ sơ đã lưu') from None
-    return {'ma': ma, 'thon': thon_ds, 'thon_mac_dinh': thon0, 'thieu': thieu, 'anh': co, 'canh_bao': _canh_bao_anh(co), 'da_co': da_co}
+    if sua and da_co and da_co['thon'] == sua['thon'] and config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(sua['ma']):
+        da_co = None
+    return {'ma': ma, 'thon': thon_ds, 'thon_mac_dinh': thon0, 'thieu': thieu, 'anh': co, 'canh_bao': _canh_bao_anh(co), 'da_co': da_co,
+            'sua': sua}
 
 
 @router.post('/luu-ho-so', dependencies=[Depends(_chi_che_do_may)])
@@ -508,6 +722,7 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối."""
     dv.viec.can_ranh()
     mau, d = chuan_bi(than)
+    _form(than)                                                # form quá lớn → 422 trước khi ghi gì
     ma, thon_ds, _, thieu = _kiem_luu(nc, mau, d)
     if thieu:
         raise _sai('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
@@ -521,8 +736,13 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         raise _sai('don_id', 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.')
     doc = dien(mau, gan_anh(d, anh))
     from core import don_phien
+    so = so_don_cua(nc)
+    if than.sua_id and than.bo_sung:
+        raise _sai('bo_sung', 'Đang sửa đơn đã lưu — bấm Lưu thay đổi (không phải Bổ sung CCCD).')
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu hồ sơ ở tab khác — chờ xong.'):
         from may_chu import chuyen
+        if than.sua_id:
+            return _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc)
         if than.bo_sung:                                       # 11/11/2026: hồ sơ đã lưu thiếu GT → chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên
             try:
                 da_co = _da_co(ma, [thon], nc.dd)
@@ -531,7 +751,8 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             if not da_co:
                 raise LoiApi(409, 'chua_luu', f'Hồ sơ {ma} chưa có trong thư mục đơn đã ký của thôn {thon} — bấm Lưu (không phải Bổ sung).')
             if da_co['co_gt']:
-                raise LoiApi(409, 'da_co_gt', f'Hồ sơ {ma} đã có "{ma} - GT.pdf" — không đè; xóa file cũ trong thư mục hồ sơ nếu muốn thay.')
+                raise LoiApi(409, 'da_co_gt', f'Hồ sơ {ma} đã có "{ma} - GT.pdf" — không đè; muốn thay CCCD thì mở đơn đó ở cột Theo ngày, '
+                             'chụp lại rồi bấm Lưu thay đổi.')
             _, gt_pdf = tach(_pdf(DD.html_don(doc, ma)))
             if not gt_pdf:
                 raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
@@ -544,6 +765,10 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
                 loi_phien = ''
             except don_phien.LoiGhiPhien as e:
                 phien, loi_phien = None, f'Đã ghi "{ma} - GT.pdf" nhưng chưa cập nhật được phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)}'
+            cu = so.tim_dau(lambda r: r.get('thon') == thon and config.khoa_ma_ho_so(r.get('ma') or '') == config.khoa_ma_ho_so(ma))
+            if cu:                                             # sổ đơn đã lưu: giữ ảnh thẻ + kết quả đọc thẻ vừa bổ sung
+                _ghi_so(lambda: so.cap_nhat(cu['id'], {'cccd': cccd_cua(dv, than)}, 'bo_sung_gt', anh={
+                    **{loai: so.anh(cu['id'], loai) for loai in cu.get('anh') or []}, **{k: anh.get(k) for k in ('truoc', 'sau') if anh.get(k)}}))
             return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': True, 'canh_bao': []}
         try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
             ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
@@ -571,7 +796,71 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             loi_phien = ''
         except don_phien.LoiGhiPhien as e:
             phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
-    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co)}
+        ban_ghi = _ghi_so(lambda: so.tao(_ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv), anh))
+    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
+            'da_luu_id': ban_ghi}
+
+
+def _ghi_so(ham):
+    """Ghi sổ đơn đã lưu sau khi hồ sơ đã nằm trong dữ liệu địa bàn: lỗi ghi sổ (ổ đầy, bị khóa) không làm hỏng lần lưu — trả '' (đơn
+    không hiện ở cột Theo ngày; hồ sơ và dòng báo cáo vẫn đủ)."""
+    try:
+        return ham()['id']
+    except OSError:
+        return ''
+
+
+def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
+    """Lưu THAY một đơn đã lưu (sua_id; bên gọi đã giữ khóa, đã kiểm việc đang chạy / thiếu / thôn): mã + thôn mới khác đơn cũ → kiểm
+    trùng như đơn mới (409 trung_ma, chưa đổi gì); dựng PDF; dời thư mục hồ sơ cũ vào _cu_<giờ>/ của bản ghi (file đang mở → lỗi, chưa
+    đổi gì); gỡ kết quả cũ khỏi phiên (Excel mở → 423, thư mục cũ trả về chỗ, chưa đổi gì); ghi hồ sơ mới + phiên như đơn mới (ghi hỏng
+    → trả thư mục cũ về chỗ); cập nhật bản ghi (giữ id, ngày lưu đầu) kèm bộ ảnh hiện có của phiên đơn."""
+    from core import don_phien
+    from may_chu import chuyen
+    cu = _ban_ghi(so, than.sua_id)
+    ma_cu, thon_cu = cu.get('ma') or '', cu.get('thon') or ''
+    cung = thon == thon_cu and config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(ma_cu)
+    if not cung:
+        try:
+            ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
+        except OSError as e:
+            raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
+        if ly_do:
+            raise LoiApi(409, 'trung_ma', thong_bao.cau_chuoi(ly_do))
+    pdf = _pdf(DD.html_don(doc, ma))
+    if co_the:
+        don_pdf, gt_pdf = tach(pdf)
+        if not gt_pdf:
+            raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+    else:
+        don_pdf, gt_pdf = pdf, None
+    tm_cu = _thu_muc_ho_so(ma_cu, thon_cu, nc.dd) if ma_cu else None
+    da_doi = _doi_vao_cu(so, than.sua_id, tm_cu)               # file hồ sơ cũ đang mở → lỗi, chưa đổi gì
+    try:
+        go = _go_phien(ma_cu, thon_cu, nc.dd, GHI_CHU_SUA.format(luc=date.today().strftime('%d/%m/%Y'))) if ma_cu else []
+    except LoiApi:
+        _tra_ve(da_doi, tm_cu)                                 # bảng rà soát đang mở…: hồ sơ cũ về chỗ, chưa đổi gì
+        raise
+    try:
+        rel = DD.luu_ho_so(don_pdf, gt_pdf, ma, thon, nc.dd)
+    except (ValueError, OSError) as e:
+        _tra_ve(da_doi, tm_cu)                                 # đơn cũ vẫn là hồ sơ hiện hành (kết quả phiên đã gỡ — bấm Lưu thay đổi lần nữa)
+        if isinstance(e, ValueError):
+            raise LoiApi(409, 'trung_ma', thong_bao.cau_loi(e)) from None
+        raise loi_os(e, 'Không lưu được hồ sơ') from None
+    try:
+        phien = don_phien.ghi_phien(ma, thon, nc.dd, mau, d, cccd_cua(dv, than))
+        loi_phien = ''
+    except don_phien.LoiGhiPhien as e:
+        phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
+    moi = _ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv)
+    if moi['form'] is None:
+        moi.pop('form')                                        # trình duyệt không gửi form: giữ form đã lưu
+    _ghi_so(lambda: so.cap_nhat(than.sua_id, moi, 'sua', {'ma_cu': ma_cu, 'thon_cu': thon_cu, 'ma': ma, 'thon': thon,
+                                                           'cu': da_doi.parent.name if da_doi is not None else '',
+                                                           'phien_cu': [p['phien'] for p in go]}, anh=anh))
+    return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
+            'da_luu_id': than.sua_id, 'sua': True}
 
 
 def cccd_cua(dv, than: Don):

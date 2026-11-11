@@ -8,7 +8,11 @@ khác trong điện thoại không gọi được API dù có cookie (CSRF); Con
 định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test).
 
 /api/don… (10/11/2026): điện thoại chụp CCCD hai mặt + ký cho ĐƠN ĐANG MỞ trên trang Nhập đơn đăng ký của máy này (may_chu/don.py —
-theo máy, không theo địa bàn); xử lý ảnh (cắt thẻ, đọc QR / chữ) chạy trong threadpool để không chặn các yêu cầu khác."""
+theo máy, không theo địa bàn); xử lý ảnh (cắt thẻ, đọc QR / chữ) chạy trong threadpool để không chặn các yêu cầu khác.
+
+Sửa hồ sơ từ trang Tiếp nhận (11/11/2026, bản 1.1): /quan-tri/ho-so/{id}/… thêm mo-lai (về Đang chụp + cờ mo_lai), hoan-tat, thon, thu-hoi,
+trang (thay / thêm trang bằng JPEG đã chuẩn hóa gửi base64), DELETE trang, DELETE hồ sơ (hủy). Hồ sơ có cờ mo_lai thì điện thoại NÀO đã
+ghép nối cũng mở được (ho_so_cua) và hiện trong danh sách hôm nay của nó — điện thoại chụp ban đầu có thể đã hết hạn ghép nối."""
 
 import threading
 from datetime import date, datetime
@@ -30,7 +34,7 @@ from may_chu.thiet_bi import SoThietBi, ngu_mot_chut
 COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
-PHIEN_BAN = '1.0'
+PHIEN_BAN = '1.1'
 
 
 class CauHinh:
@@ -149,7 +153,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
 
     def ho_so_cua(kho, ho_so_id, tb):
         hs = kho.doc(ho_so_id)
-        if hs.get('thiet_bi', {}).get('id') != tb['id']:
+        if hs.get('thiet_bi', {}).get('id') != tb['id'] and not (hs.get('mo_lai') and hs.get('trang_thai') == KT.DANG_CHUP):
             raise HTTPException(403, 'Hồ sơ này do điện thoại khác chụp')
         return hs
 
@@ -157,7 +161,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         return {k: hs.get(k) for k in ('id', 'thon', 'ma', 'ma_goi_y', 'can_kiem', 'trang_thai', 'rev', 'tao_luc', 'cap_nhat_luc',
                                        'ma_ung_vien', 'ma_nguon', 'chuyen')} | {
             'ly_do_kiem': goi_y_ma.TEN_LY_DO.get(hs.get('ly_do_kiem') or '', '') if hs.get('can_kiem') else '',
-            'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''),
+            'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''), 'mo_lai': bool(hs.get('mo_lai')),
             'so_trang': {l: sum(1 for t in hs.get('trang', []) if t['loai'] == l) for l in KT.LOAI},
             'trang': [{k: t[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')} for t in hs.get('trang', [])]}
 
@@ -245,8 +249,11 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def ho_so_hom_nay(ngay: str = 'hom-nay', tb=Depends(thiet_bi)):
         dd = ch.dd()
         n = date.today() if ngay in ('', 'hom-nay') else date.fromisoformat(ngay)
-        ds = [gon(h) for h in ch.kho(dd).liet_ke_ngay(n) if h.get('thiet_bi', {}).get('id') == tb['id'] and h.get('trang_thai') != KT.HUY]
-        return {'ngay': n.isoformat(), 'ho_so': sorted(ds, key=lambda h: h['tao_luc'], reverse=True)}
+        kho = ch.kho(dd)
+        ds = [gon(h) for h in kho.liet_ke_ngay(n) if h.get('thiet_bi', {}).get('id') == tb['id'] and h.get('trang_thai') != KT.HUY]
+        co = {h['id'] for h in ds}
+        mo_lai = [gon(h) for h in kho.ds_mo_lai() if h['id'] not in co]      # máy tính mở lại để chụp: mọi điện thoại, mọi ngày — đứng đầu
+        return {'ngay': n.isoformat(), 'ho_so': mo_lai + sorted(ds, key=lambda h: h['tao_luc'], reverse=True)}
 
     @app.get('/api/ho-so/{ho_so_id}')
     async def xem_ho_so(ho_so_id: str, tb=Depends(thiet_bi)):
@@ -401,6 +408,67 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def qt_chuyen(ho_so_id: str):
         dd = ch.dd()
         hs = chuyen.chuyen_vao_ho_so_quet(ch.kho(dd), ho_so_id, dd)
+        return gon(hs)
+
+    # ---- sửa hồ sơ từ trang Tiếp nhận (11/11/2026): máy chủ này là bên ghi ho_so.json khi nó đang chạy
+    @app.post('/quan-tri/ho-so/{ho_so_id}/mo-lai', dependencies=[Depends(may_nay)])
+    async def qt_mo_lai(ho_so_id: str, request: Request):
+        body = await request.json()
+        return gon(ch.kho(ch.dd()).mo_lai(ho_so_id, rev=body.get('rev')))
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/hoan-tat', dependencies=[Depends(may_nay)])
+    async def qt_hoan_tat(ho_so_id: str, request: Request):
+        body = await request.json()
+        return gon(ch.kho(ch.dd()).hoan_tat(ho_so_id, rev=body.get('rev')))
+
+    @app.put('/quan-tri/ho-so/{ho_so_id}/thon', dependencies=[Depends(may_nay)])
+    async def qt_doi_thon(ho_so_id: str, request: Request):
+        dd = ch.dd()
+        body = await request.json()
+        t = config.ten_don_vi(str(body.get('thon', '')))
+        if t not in config.doc_thon(dd['THON_PATH']):
+            raise HTTPException(409, f'Thôn "{t}" không có trong danh sách thôn của địa bàn')
+        return gon(ch.kho(dd).doi_thon(ho_so_id, t, rev=body.get('rev')))
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/thu-hoi', dependencies=[Depends(may_nay)])
+    async def qt_thu_hoi(ho_so_id: str, request: Request):
+        body = await request.json()
+        return gon(ch.kho(ch.dd()).thu_hoi(ho_so_id, body.get('chi_tiet') if isinstance(body.get('chi_tiet'), dict) else None))
+
+    @app.delete('/quan-tri/ho-so/{ho_so_id}', dependencies=[Depends(may_nay)])
+    async def qt_huy(ho_so_id: str):
+        return gon(ch.kho(ch.dd()).huy(ho_so_id, boi='giao_dien'))
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/trang', dependencies=[Depends(may_nay)])
+    async def qt_them_trang(ho_so_id: str, request: Request):
+        """Thay / thêm một trang bằng JPEG máy chủ giao diện đã chuẩn hóa (ANH.chuan_hoa_anh) gửi base64 — không nén lại lần nữa."""
+        import base64
+        import binascii
+        body = await request.json()
+        try:
+            jpeg = base64.b64decode(str(body.get('anh_b64') or ''), validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(422, 'Ảnh gửi lên không đọc được')
+        if not jpeg or len(jpeg) > config.MAY_CHU_ANH_TOI_DA:
+            raise HTTPException(422, 'Ảnh gửi lên trống hoặc quá lớn')
+        op = str(body.get('op') or '')
+        if len(op) < 12 or len(op) > 80:
+            raise HTTPException(422, 'Khóa gửi ảnh (op) phải dài 12–80 ký tự')
+        kho = ch.kho(ch.dd())
+        trang, hs, moi = kho.them_trang(ho_so_id, str(body.get('loai') or ''), jpeg, int(body.get('rong') or 0), int(body.get('cao') or 0), op,
+                                        thay=body.get('thay') or None, giao_dien=True)
+        if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
+            goi_y_nen(kho, ho_so_id, jpeg, hs.get('bia_rev', 0))
+        return gon(hs)
+
+    @app.delete('/quan-tri/ho-so/{ho_so_id}/trang/{trang_id}', dependencies=[Depends(may_nay)])
+    async def qt_xoa_trang(ho_so_id: str, trang_id: str):
+        kho = ch.kho(ch.dd())
+        bia_cu = kho.doc(ho_so_id).get('bia_rev', 0)
+        hs = kho.xoa_trang(ho_so_id, trang_id, giao_dien=True)
+        bia_moi = next((t for t in hs['trang'] if t['loai'] == 'GCN' and t['stt'] == 1), None)
+        if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:
+            goi_y_nen(kho, ho_so_id, kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
         return gon(hs)
 
     return app

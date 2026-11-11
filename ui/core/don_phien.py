@@ -88,18 +88,22 @@ def nguoi_tu_cccd(cccd):
              'nguon': c.get('nguon') or '', 'issues': []}]
 
 
-def dung_ho_so(ma, mau, d, cccd, ma_xa, files, so_path=None):
-    """→ (ho_so JSON như Bước 4 ddk, rows) từ dữ liệu gõ; files {'GCN': [tên], 'GT': [tên]}. so_path: sổ theo dõi để đối chiếu (None bỏ)."""
+def dung_ho_so(ma, mau, d, cccd, ma_xa, files, so_path=None, id_dau=1):
+    """→ (ho_so JSON như Bước 4 ddk, rows) từ dữ liệu gõ; files {'GCN': [tên], 'GT': [tên]}. so_path: sổ theo dõi để đối chiếu (None bỏ).
+    id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — đơn đã lưu được sửa rồi lưu lại vào cùng phiên đánh số tiếp sau dòng cũ đã Loại bỏ
+    (như hồ sơ OCR lại của Bước 4; JSON ghi 'id_dau' khi khác 1)."""
     don = don_tu_form(mau, d)
     persons = nguoi_tu_cccd(cccd)
     rows, issues = don_dkdd.build_rows_don(ma, don, persons, [], files, ma_xa, so_trang='nhập đơn')
     khop_so = don_dkdd.doi_chieu_so(rows, so_path) if so_path else 0
-    for n, r in enumerate(rows, 1):
+    for n, r in enumerate(rows, id_dau):
         r['_id'] = f'{ma}#{n}'
         r['_phan_loai'] = validate.classify(r)
     ho_so = {'ma_ho_so': ma, 'loai_ho_so': don_dkdd.LOAI_HO_SO, 'ma_xa': ma_xa, 'thu_muc_nguon': ingest.ten_thu_muc_ho_so(ma),
              'nguon': NGUON, 'documents': [], 'people': persons, 'certificate': None, 'don': don, 'rows': rows, 'issues': issues,
              'gt_orphans': [], 'khop_so': khop_so}
+    if id_dau != 1:
+        ho_so['id_dau'] = id_dau
     return ho_so, rows
 
 
@@ -125,7 +129,9 @@ def ghi_phien(ma, thon, dd, mau, d, cccd, hen_so=True):
         if not docs:
             raise LoiGhiPhien('không tiếp nhận được PDF: ' + '; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do))
         files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': 0}
-        ho_so, rows = dung_ho_so(ma, mau, d, cccd, ma_xa, files, so_path=dd.get('THEO_DOI_PATH'))
+        from core import go_phien
+        ho_so, rows = dung_ho_so(ma, mau, d, cccd, ma_xa, files, so_path=dd.get('THEO_DOI_PATH'),
+                                 id_dau=go_phien.so_dong_lon_nhat(ma, td) + 1)
         ho_so['documents'] = [{'file': e.ten_file, 'loai': e.loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten, 'pages': []}
                               for loai in ('GCN', 'GT') for e in docs[loai]]
         b4 = paths.load_script('4_ocr_processor')

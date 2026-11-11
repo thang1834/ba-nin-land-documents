@@ -1,0 +1,186 @@
+<script setup lang="ts">
+// Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
+// kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, nút thùng rác → xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
+// Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
+// Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { api, LoiApi } from '../../api/client'
+import { useHanhDong } from '../../api/hanh-dong'
+import { thongBao } from '../../api/thong-bao'
+import { trangThai } from '../../api/trang-thai'
+import { bieuTuong } from '../../bieu-tuong'
+import { type DongDaLuu, nhanThua, type TrangDaLuu } from './da-luu'
+
+defineProps<{ dangSua: string }>()
+const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
+
+const KHOA_THU = 'gtdd_nd_da_luu_thu'
+const NUT_THU = 'Thu gọn cột đơn đã lưu'
+const NUT_MO = 'Mở cột đơn đã lưu theo ngày'
+const NUT_XOA = 'Xóa đơn'
+const thu = ref((() => { try { return localStorage.getItem(KHOA_THU) === '1' } catch { return false } })())
+function datThu(v: boolean) {
+  thu.value = v
+  try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
+  window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
+}
+
+const d = ref<TrangDaLuu | null>(null)
+const ngay = ref('')
+const loi = ref('')
+let lan = 0
+async function nap() {
+  const so = ++lan
+  try {
+    const r = await api.get<TrangDaLuu>('/api/nhap-don/da-luu', ngay.value ? { ngay: ngay.value } : undefined)
+    if (so !== lan) return
+    d.value = r
+    ngay.value = r.ngay
+    loi.value = ''
+  } catch (e) {
+    if (so !== lan) return
+    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loi.value = e.loi
+  }
+}
+defineExpose({ nap })
+watch(() => trangThai.lanDoiNguCanh, () => { ngay.value = ''; tim.value = ''; void nap() })
+const khiTieuDiem = () => { void nap() }
+onMounted(() => { void nap(); window.addEventListener('focus', khiTieuDiem) })
+onBeforeUnmount(() => window.removeEventListener('focus', khiTieuDiem))
+
+const tim = ref('')
+const ketQuaTim = ref<DongDaLuu[] | null>(null)
+let henTim: ReturnType<typeof setTimeout> | undefined
+let lanTim = 0
+watch(tim, v => {
+  clearTimeout(henTim)
+  henTim = setTimeout(async () => {
+    const so = ++lanTim
+    if (!v.trim()) { ketQuaTim.value = null; return }
+    try {
+      const ds = (await api.get<{ ds: DongDaLuu[] }>('/api/nhap-don/da-luu/tim', { tu: v.trim() })).ds
+      if (so === lanTim) ketQuaTim.value = ds
+    } catch { if (so === lanTim) ketQuaTim.value = [] }
+  }, 200)
+})
+function chonNgay(n: string) {
+  ngay.value = n
+  tim.value = ''
+  void nap()
+}
+
+// Xóa: hỏi lại trong hộp thoại; xong nạp lại và báo trang (đơn đang sửa bị xóa → trang về Đơn mới)
+const hoiXoa = ref<DongDaLuu | null>(null)
+const xoa = useHanhDong(async () => {
+  const r = hoiXoa.value
+  if (!r) return
+  const kq = await api.post<{ ma: string; so_dong: number }>('/api/nhap-don/da-luu/xoa', { id: r.id })
+  hoiXoa.value = null
+  thongBao(`Đã xóa đơn ${kq.ma}` + (kq.so_dong ? ` — ${kq.so_dong} dòng báo cáo đặt Loại bỏ` : ''), 'success')
+  phat('daXoa', r.id)
+  if (tim.value.trim()) ketQuaTim.value = (ketQuaTim.value ?? []).filter(x => x.id !== r.id)
+  await nap()
+})
+</script>
+
+<template>
+  <div class="dl-cot" :class="{ thu }">
+    <div v-if="thu" class="dl-ray">
+      <UTooltip :text="NUT_MO">
+        <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
+      </UTooltip>
+      <span v-if="d" class="dl-so" :title="`Hôm nay đã lưu ${d.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0} đơn`">{{ d.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0 }}</span>
+    </div>
+    <div v-else class="dl-trong">
+      <div class="flex items-center gap-1">
+        <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm mã, họ tên" aria-label="Tìm đơn đã lưu theo mã hoặc họ tên"
+                title="Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày" class="min-w-0 flex-1" />
+        <UTooltip :text="NUT_THU">
+          <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
+        </UTooltip>
+      </div>
+      <p v-if="loi" class="px-2 text-xs text-error">{{ loi }}</p>
+      <template v-if="d">
+        <p class="dl-muc">Theo ngày</p>
+        <div class="dl-ngay-ds">
+          <button v-for="n in d.cac_ngay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === d.ngay }"
+                  :title="`${n.so} đơn đã lưu`" @click="chonNgay(n.ngay)">
+            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
+          </button>
+        </div>
+        <p class="dl-muc">{{ tim.trim() ? 'Kết quả tìm' : `Đơn đã lưu ${d.nhan_ngay}` }}</p>
+        <div class="dl-ds">
+          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
+          <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
+          <div v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" class="dl-hang" :class="{ chon: r.id === dangSua }">
+            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
+              <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
+              <span>{{ nhanThua(r) }}</span>
+              <small>{{ [r.nhan_ngay, r.thon, r.gio].filter(Boolean).join(' · ') }}<template v-if="r.da_sua"> · đã sửa</template></small>
+              <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
+            </button>
+            <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="NUT_XOA" :title="NUT_XOA" @click="hoiXoa = r" />
+          </div>
+        </div>
+        <div class="dl-day">
+          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
+          <template v-else>
+            <span>{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
+            <span v-if="d.tong.thieu_cccd" class="thieu" title="Đơn lưu chưa có ảnh CCCD — mở đơn, chụp / chọn file thẻ rồi Lưu vào hồ sơ">thiếu CCCD: {{ d.tong.thieu_cccd }}</span>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiXoa = null }">
+      <template #body>
+        <div v-if="hoiXoa" class="flex flex-col gap-2 text-sm">
+          <p>Xóa đơn của <b>{{ hoiXoa.ho_ten || '(chưa có họ tên)' }}</b> — <code>{{ hoiXoa.ma }}</code> (thôn {{ hoiXoa.thon }})?</p>
+          <p class="text-xs text-[var(--gtdd-chu-phu)]">Hồ sơ rời khỏi thư mục đơn đã ký của thôn, dòng báo cáo của nó trong phiên đơn ĐKĐĐ đặt Loại bỏ. Không xóa hẳn: file cũ dời vào thư mục _cu_ của đơn trong sổ đơn đã lưu.</p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full gap-2">
+          <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiXoa = null" />
+          <UButton :label="NUT_XOA" color="error" class="flex-1 justify-center" :loading="xoa.dang.value" @click="xoa.chay()" />
+        </div>
+      </template>
+    </UModal>
+  </div>
+</template>
+
+<style scoped>
+/* Cao theo khung form / xem trước bên cạnh (flex stretch): nội dung đặt tuyệt đối để danh sách dài cuộn bên trong, không đẩy cao cả hàng */
+.dl-cot { position: relative; flex: 0 0 250px; min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.dl-cot.thu { flex-basis: 44px; }
+.dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
+.dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
+.dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
+  font-variant-numeric: tabular-nums; }
+.dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
+.dl-ngay-ds { display: flex; flex: 0 1 auto; flex-direction: column; gap: 2px; max-height: 30%; overflow-y: auto; }
+.dl-ngay { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+.dl-ngay:hover { background: #f4f4f4; }
+.dl-ngay strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.dl-ngay em { margin-left: auto; font-style: normal; color: #8f8f8f; }
+.dl-ngay.chon, .dl-ngay.chon:hover { background: #0d0d0d; color: #fff; }
+.dl-ngay.chon em { color: #fff; }
+.dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
+.dl-hang { display: flex; align-items: flex-start; gap: 2px; border-radius: 8px; padding-right: 2px; }
+.dl-hang:hover { background: #f4f4f4; }
+.dl-hang.chon { background: #ececec; }
+.dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 4px 7px 10px; text-align: left; font-size: 13px; }
+.dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-mo strong { font-weight: 500; font-size: 14px; }
+.dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
+.dl-mo small { font-size: 12px; color: #8f8f8f; }
+.thieu { color: #c2410c; }
+.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
+  border-top: 1px solid #ececec; font-size: 13px; }
+@media (max-width: 859px) {
+  .dl-cot { flex: none; height: 300px; }
+  .dl-cot.thu { height: 44px; }
+  .dl-ray { flex-direction: row; padding: 4px 8px; }
+}
+</style>

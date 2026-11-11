@@ -3,6 +3,9 @@
 // duyệt, nhấp đúp về mặc định). Máy chủ: ui/api/routers/tiep_nhan.py (gọi hộ máy chủ tiếp nhận qua TiepNhanBridge; hàng đợi OCR là việc
 // nền ở máy chủ — Q5 có nút hủy). Tự cập nhật: hỏi trang-thai mỗi 5 giây, `vet` đổi mới nạp lại danh sách — ô mã đang gõ giữ nguyên (Q6).
 // Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }} (04 B18).
+// Sửa hồ sơ (11/11/2026): hàng nút dưới ô mã — đổi Thôn, Hoàn tất (hộ điện thoại), Mở lại để chụp (điện thoại nào đã ghép nối cũng chụp
+// lại được), Xóa hồ sơ; hồ sơ đã chuyển có Thu hồi (kể cả đã OCR). Thanh đáy khung ảnh: Thay bằng file… / Thêm trang… / Xóa trang của
+// trang đang xem. Xóa hồ sơ, Xóa trang, Thu hồi hỏi lại trong hộp thoại.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -19,7 +22,7 @@ import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 
 interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
-  gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string
+  gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string; mo_lai: boolean
 }
 interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; loi: string; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
   du_lieu: { hang_doi: string[]; thon: string[] } }
@@ -32,6 +35,7 @@ interface TrangThaiTrang {
 interface ChiTiet {
   id: string; dau: string; dau_chu: string; cau: string; da_chuyen: boolean; co_ma: boolean; ma: string; ma_goi_y: string; ung_vien: string[]
   can_kiem: boolean; rev: number | null; trang: { GCN: { id: string; stt: number }[]; GT: { id: string; stt: number }[] }; thon: string; thiet_bi: string; gio: string
+  trang_thai: string; mo_lai: boolean; thon_ds: string[]; da_ocr: string[]
 }
 interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
 
@@ -103,6 +107,7 @@ async function napChiTiet() {
     ct.value = d
     gieoMa(oMa, d.id, d.co_ma ? d.ma : d.ma_goi_y, d.rev)
     if (doiHoSo) { loai.value = d.trang.GCN.length || !d.trang.GT.length ? 'GCN' : 'GT'; viTri.value = 0 }
+    else if (viTri.value >= d.trang[loai.value].length) viTri.value = Math.max(0, d.trang[loai.value].length - 1)   // trang vừa bị xóa
   } catch {
     if (so === lanCt) ct.value = null
   }
@@ -255,6 +260,89 @@ function buoc(b: number): ['GCN' | 'GT', number] | null {
 const truoc = computed(() => buoc(-1))
 const sau = computed(() => buoc(1))
 function lat(d: ['GCN' | 'GT', number] | null) { if (d) { loai.value = d[0]; viTri.value = d[1] } }
+
+// ------------------------------------------------------------------ sửa hồ sơ (11/11/2026): máy chủ quyết định được / không, trang chỉ gọi
+const hoi = ref<'' | 'xoa' | 'xoa_trang' | 'thu_hoi'>('')         // hộp thoại hỏi lại đang mở
+const TIEU_DE_HOI = { xoa: 'Xóa hồ sơ', xoa_trang: 'Xóa trang', thu_hoi: 'Thu hồi hồ sơ đã chuyển' } as const
+const NUT_HOI = { xoa: 'Xóa hồ sơ', xoa_trang: 'Xóa trang', thu_hoi: 'Thu hồi' } as const
+const dsThon = computed(() => (ct.value ? [...new Set([ct.value.thon, ...ct.value.thon_ds].filter(Boolean))] : []))
+const moLai = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  await api.post('/api/tiep-nhan/ho-so/mo-lai', { id: h.id, rev: h.rev })
+  thongBao('Đã mở lại để chụp — điện thoại đã ghép nối thấy hồ sơ này ở đầu danh sách', 'success')
+  await nap()
+})
+const hoanTat = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  await api.post('/api/tiep-nhan/ho-so/hoan-tat', { id: h.id, rev: h.rev })
+  await nap()
+})
+const doiThon = useHanhDong(async (thon: string) => {
+  const h = ct.value
+  if (!h || !thon || thon === h.thon) return
+  try {
+    await api.put('/api/tiep-nhan/thon', { id: h.id, thon, rev: h.rev })
+    thongBao(`Đã đổi thôn thành ${thon}`, 'success')
+  } finally { await nap() }                                       // lỗi: ô chọn về lại thôn của máy chủ
+})
+const xoaHoSo = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  await api.post('/api/tiep-nhan/ho-so/xoa', { id: h.id })
+  hoi.value = ''
+  thongBao('Đã xóa hồ sơ khỏi danh sách (ảnh vẫn còn trong thư mục vùng chờ)', 'success')
+  const vt = ids.value.indexOf(h.id)
+  chon.value = ids.value[vt + 1] ?? ids.value[vt - 1] ?? null
+  await nap()
+})
+const thuHoiHoSo = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  const d = await api.post<{ so_dong: number; phien: { phien: string }[] }>('/api/tiep-nhan/ho-so/thu-hoi', { id: h.id })
+  hoi.value = ''
+  thongBao(d.phien.length ? `Đã thu hồi về Chờ chuyển; kết quả OCR cũ ở phiên ${d.phien.map(p => p.phien).join(', ')} đã dời vào _cu_, ${d.so_dong} dòng rà soát đặt Loại bỏ`
+    : 'Đã thu hồi hồ sơ về Chờ chuyển', 'success')
+  await nap()
+})
+const xoaTrang = useHanhDong(async () => {
+  const h = ct.value
+  const t = trangDangXem.value
+  if (!h || !t) return
+  await api.post('/api/tiep-nhan/trang/xoa', { id: h.id, trang: t.id })
+  hoi.value = ''
+  await nap()
+})
+function xacNhanHoi() {
+  if (hoi.value === 'xoa') void xoaHoSo.chay()
+  else if (hoi.value === 'xoa_trang') void xoaTrang.chay()
+  else if (hoi.value === 'thu_hoi') void thuHoiHoSo.chay()
+}
+const dangHoi = computed(() => xoaHoSo.dang.value || xoaTrang.dang.value || thuHoiHoSo.dang.value)
+// Thay trang đang xem / thêm trang vào loại đang xem bằng file ảnh từ máy tính (JPEG / PNG — máy chủ chuẩn hóa như ảnh điện thoại gửi)
+const dangTep = ref('')
+const napTep = useHanhDong(async (kieu: 'thay' | 'them', e: Event) => {
+  const o = e.target as HTMLInputElement
+  const f = o.files?.[0]
+  o.value = ''
+  const h = ct.value
+  if (!f || !h) return
+  const l = loai.value
+  const form = new FormData()
+  form.append('id', h.id)
+  form.append('loai', l)
+  if (kieu === 'thay' && trangDangXem.value) form.append('thay', trangDangXem.value.id)
+  form.append('tep', f, f.name)
+  dangTep.value = kieu
+  try {
+    await api.taiLen('/api/tiep-nhan/trang', form)
+    const so = h.trang[l].length
+    await nap()
+    if (kieu === 'them') viTri.value = Math.min(so, (ct.value?.trang[l].length ?? 1) - 1)        // sang trang vừa thêm
+    thongBao(kieu === 'thay' ? `Đã thay trang ${l} bằng file ${f.name}` : `Đã thêm trang ${l} từ file ${f.name}`, 'success', 3)
+  } finally { dangTep.value = '' }
+})
 
 // ------------------------------------------------------------------ kéo dãn cột (nhớ theo trình duyệt; nhấp đúp về mặc định)
 const KHOA_COT = ['gtdd_tn_ngay', 'gtdd_tn_giua']
@@ -412,6 +500,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
               <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
               <span class="phu">{{ r.thon }}</span>
+              <span v-if="r.mo_lai" class="tn-nhan-nho" title="Máy tính đã mở lại hồ sơ này để chụp lại trên điện thoại">chụp lại</span>
               <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
             </button>
           </div>
@@ -445,7 +534,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <div v-if="ct.da_chuyen" class="flex items-center gap-2">
                 <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6" /><span class="tn-ma">{{ ct.ma }}</span>
               </div>
-              <p v-if="ct.da_chuyen" class="text-xs text-[var(--gtdd-chu-phu)]">Đổi mã sau khi đã chuyển: đổi tên thư mục trong <code>dau_vao/ho_so_quet/&lt;thôn&gt;/</code> trước khi OCR; đã OCR rồi thì theo quy tắc Ép chạy lại của Bước 4.</p>
+              <p v-if="ct.da_chuyen" class="text-xs text-[var(--gtdd-chu-phu)]">Muốn sửa mã, thôn, ảnh hoặc xóa hồ sơ đã chuyển: bấm <b>Thu hồi</b> — hồ sơ về Chờ chuyển, sửa xong thì chuyển lại.</p>
               <template v-else>
                 <form class="flex items-center gap-2" @submit.prevent="luuMa.chay()">
                   <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6 shrink-0" />
@@ -455,6 +544,30 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                 </form>
                 <p class="text-xs text-[var(--gtdd-chu-phu)]">Máy đọc: {{ ct.ma_goi_y || '(không đọc được)' }}<template v-if="ct.ung_vien.length"> · ứng viên khác: {{ ct.ung_vien.join(', ') }}</template></p>
                 <HopThongBao v-if="canhBaoTrung" muc="warning" :cau="''">{{ canhBaoTrung }}</HopThongBao>
+              </template>
+            </div>
+            <div class="tn-sua">
+              <template v-if="ct.da_chuyen">
+                <UButton label="Thu hồi" :icon="bieuTuong('undo')" color="neutral" variant="outline" size="xs"
+                         title="Đưa hồ sơ đã chuyển về Chờ chuyển để sửa, xóa hoặc chụp lại: thư mục trong thư mục quét dời về vùng chờ; đã OCR thì kết quả cũ dời vào _cu_ và dòng rà soát đặt Loại bỏ (không xóa gì)"
+                         @click="hoi = 'thu_hoi'" />
+                <span v-if="ct.da_ocr.length" class="text-xs text-[var(--gtdd-chu-phu)]">Đã OCR ở phiên {{ ct.da_ocr.join(', ') }}</span>
+              </template>
+              <template v-else>
+                <label class="flex items-center gap-1.5 text-xs text-[var(--gtdd-chu-phu)]">Thôn
+                  <USelect :model-value="ct.thon" :items="dsThon" size="xs" class="w-36" aria-label="Thôn của hồ sơ" :disabled="doiThon.dang.value"
+                           @update:model-value="v => doiThon.chay(String(v))" />
+                </label>
+                <UButton v-if="ct.trang_thai === 'dang_chup'" label="Hoàn tất" :icon="bieuTuong('task_alt')" color="neutral" variant="outline" size="xs"
+                         :disabled="!ct.trang.GCN.length" :loading="hoanTat.dang.value"
+                         title="Hoàn tất hộ điện thoại: hồ sơ sang Chờ chuyển (cần ít nhất một trang GCN)" @click="hoanTat.chay()" />
+                <UButton v-if="!ct.mo_lai" label="Mở lại để chụp" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="xs"
+                         :loading="moLai.dang.value"
+                         title="Đưa hồ sơ về Đang chụp: điện thoại nào đã ghép nối cũng thấy hồ sơ ở đầu danh sách, chụp lại / xóa / thêm trang rồi bấm Hoàn tất"
+                         @click="moLai.chay()" />
+                <span class="flex-1" />
+                <UButton label="Xóa hồ sơ" :icon="bieuTuong('delete')" color="error" variant="ghost" size="xs"
+                         title="Bỏ hồ sơ khỏi danh sách; ảnh đã chụp vẫn nằm trong thư mục vùng chờ" @click="hoi = 'xoa'" />
               </template>
             </div>
             <div class="flex items-center gap-2 px-4 py-2.5">
@@ -474,6 +587,18 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             </div>
             <div class="tn-day">
               <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">{{ ct.thon }} · {{ ct.thiet_bi }} · {{ ct.gio }}</span>
+              <template v-if="!ct.da_chuyen">
+                <label v-if="trangDangXem" class="tn-chon-tep" title="Thay trang đang xem bằng một file ảnh JPEG / PNG từ máy tính (giữ số trang)">
+                  <UButton label="Thay bằng file…" :icon="bieuTuong('upload')" color="neutral" variant="ghost" size="xs" as="span" :loading="dangTep === 'thay'" />
+                  <input type="file" accept="image/jpeg,image/png" aria-label="Thay trang đang xem bằng file ảnh" :disabled="!!dangTep" @change="napTep.chay('thay', $event)">
+                </label>
+                <label class="tn-chon-tep" :title="`Thêm một trang ${loai} vào cuối bằng file ảnh JPEG / PNG từ máy tính`">
+                  <UButton label="Thêm trang…" :icon="bieuTuong('add')" color="neutral" variant="ghost" size="xs" as="span" :loading="dangTep === 'them'" />
+                  <input type="file" accept="image/jpeg,image/png" aria-label="Thêm trang bằng file ảnh" :disabled="!!dangTep" @change="napTep.chay('them', $event)">
+                </label>
+                <UButton v-if="trangDangXem" label="Xóa trang" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs"
+                         title="Bỏ trang đang xem khỏi hồ sơ (ảnh vào _xoa/ của hồ sơ, các trang sau dồn số)" @click="hoi = 'xoa_trang'" />
+              </template>
               <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" size="xs" :disabled="!truoc"
                        :aria-label="!truoc || truoc[0] === loai ? 'Trang trước' : `Sang ${truoc[0]}`" @click="lat(truoc)" />
               <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" size="xs" :disabled="!sau"
@@ -483,6 +608,33 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
           </template>
         </div>
       </div>
+
+      <UModal :open="!!hoi" :title="hoi ? TIEU_DE_HOI[hoi] : ''" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
+        <template #body>
+          <div v-if="ct" class="flex flex-col gap-2 text-sm">
+            <template v-if="hoi === 'xoa'">
+              <p>Xóa hồ sơ <code>{{ ct.co_ma ? ct.ma : 'chưa có mã' }}</code> ({{ ct.thon }}, GCN {{ ct.trang.GCN.length }} · GT {{ ct.trang.GT.length }}) khỏi danh sách?</p>
+              <p class="text-xs text-[var(--gtdd-chu-phu)]">Hồ sơ không còn được chuyển / OCR. Ảnh đã chụp vẫn nằm trong thư mục vùng chờ của ngày (không xóa hẳn).</p>
+            </template>
+            <template v-else-if="hoi === 'xoa_trang'">
+              <p>Xóa trang {{ loai }} {{ viTri + 1 }} của hồ sơ <code>{{ ct.co_ma ? ct.ma : 'chưa có mã' }}</code>?</p>
+              <p class="text-xs text-[var(--gtdd-chu-phu)]">Ảnh chuyển vào thư mục _xoa của hồ sơ, các trang sau dồn số. Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN.</p>
+            </template>
+            <template v-else-if="hoi === 'thu_hoi'">
+              <p>Thu hồi hồ sơ <code>{{ ct.ma }}</code> khỏi thư mục quét của thôn {{ ct.thon }}?</p>
+              <p class="text-xs text-[var(--gtdd-chu-phu)]">Hồ sơ về Chờ chuyển để sửa mã, thôn, ảnh hoặc xóa; thư mục của nó trong thư mục quét dời về vùng chờ (không xóa). Sửa xong bấm chuyển lại.</p>
+              <p v-if="ct.da_ocr.length" class="text-xs">Hồ sơ đã có kết quả OCR ở phiên <b>{{ ct.da_ocr.join(', ') }}</b>: kết quả cũ dời vào thư mục _cu_ của phiên, mọi dòng của hồ sơ trong bảng rà soát đặt <b>Loại bỏ</b> (kể cả dòng đã kiểm). Sau khi chuyển lại, hồ sơ được OCR lại và phải rà soát lại.</p>
+            </template>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full gap-2">
+            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoi = ''" />
+            <UButton :label="hoi ? NUT_HOI[hoi] : ''" :color="hoi === 'thu_hoi' ? 'primary' : 'error'" class="flex-1 justify-center" :loading="dangHoi"
+                     @click="xacNhanHoi()" />
+          </div>
+        </template>
+      </UModal>
     </template>
   </div>
 </template>
@@ -522,6 +674,10 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-thanh-ma { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #ececec; }
 .tn-ma { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; font-weight: 500; }
 .tn-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 18px; }
+.tn-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 16px; border-bottom: 1px solid #ececec; }
+.tn-nhan-nho { flex: none; padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
+.tn-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
+.tn-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .tn-anh { flex: 1 1 0; min-height: 0; padding: 0 16px 12px; overflow: auto; }
 .tn-anh img { display: block; margin: 0 auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #f4f4f4; border-radius: 12px; padding: 8px; }
 .tn-qr { width: 200px; height: 200px; border: 1px solid #ececec; border-radius: 12px; padding: 8px; background: #fff; }

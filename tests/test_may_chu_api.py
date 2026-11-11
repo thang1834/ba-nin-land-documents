@@ -295,3 +295,47 @@ def test_khong_co_ip_co_dinh_thi_ma_qr_theo_ip_moi(dia_ban_tam, monkeypatch):
     co_dinh = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='10.0.0.9', root_mau=cfg.PROJECT_ROOT),
                          client=('127.0.0.1', 5000))
     assert co_dinh.get('/api/suc-khoe').json()['url'].startswith('http://10.0.0.9:')
+
+
+def test_may_tinh_mo_lai_dien_thoai_khac_chup_lai_va_lenh_quan_tri(dien_thoai, may_chu, dia_ban_tam):
+    """11/11/2026: máy tính Mở lại để chụp → điện thoại KHÁC (ghép nối sau) thấy hồ sơ trong danh sách, chụp lại trang rồi Hoàn tất; sau đó
+    hồ sơ lại chỉ của máy chụp ban đầu. Lệnh quản trị sửa hồ sơ: đổi thôn, thay / thêm trang (JPEG base64), xóa trang, thu hồi, hủy."""
+    import base64
+    dt, qt = dien_thoai
+    hs = _tao(dt)
+    t1 = _trang(dt, hs['id'], 'GCN', 'op-000000000001').json()['trang']
+    assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    dt2 = TestClient(may_chu, client=('192.168.1.40', 5002))
+    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    assert dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Hai'}, headers=H).status_code == 200
+    assert dt2.get(f'/api/ho-so/{hs["id"]}').status_code == 403 and dt2.get('/api/ho-so').json()['ho_so'] == []
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/mo-lai', json={}, headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'dang_chup' and r.json()['mo_lai'] is True
+    ds = dt2.get('/api/ho-so').json()['ho_so']
+    assert [h['id'] for h in ds] == [hs['id']] and ds[0]['mo_lai'] is True
+    assert _trang(dt2, hs['id'], 'GCN', 'op-000000000002', mau='gray', thay=t1['id']).status_code == 200
+    assert _trang(dt2, hs['id'], 'GT', 'op-000000000003').status_code == 200
+    assert dt2.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    assert dt2.get(f'/api/ho-so/{hs["id"]}').status_code == 403 and dt2.get('/api/ho-so').json()['ho_so'] == []
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert 'mo_lai' not in kho.doc(hs['id']) and kho.ds_mo_lai() == []
+    # quản trị: chỉ từ máy này
+    assert dt.post(f'/quan-tri/ho-so/{hs["id"]}/mo-lai', json={}, headers=H).status_code == 403
+    assert qt.put(f'/quan-tri/ho-so/{hs["id"]}/thon', json={'thon': 'Chợ Sa'}, headers=H).json()['thon'] == 'Chợ Sa'
+    assert qt.put(f'/quan-tri/ho-so/{hs["id"]}/thon', json={'thon': 'Thôn Lạ'}, headers=H).status_code == 409
+    jpeg = anh('blue', size=(400, 300))
+    than = {'loai': 'GT', 'op': 'gd-0000000000000001', 'rong': 400, 'cao': 300, 'anh_b64': base64.b64encode(jpeg).decode()}
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang', json=than, headers=H)
+    assert r.status_code == 200 and r.json()['so_trang'] == {'GCN': 1, 'GT': 2}
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang', json={**than, 'anh_b64': '!!'}, headers=H).status_code == 422
+    gt2 = next(t for t in kho.doc(hs['id'])['trang'] if t['loai'] == 'GT' and t['stt'] == 2)
+    assert (kho.thu_muc(hs['id']) / gt2['tep']).read_bytes() == jpeg                      # không nén lại lần nữa
+    assert qt.delete(f'/quan-tri/ho-so/{hs["id"]}/trang/{gt2["id"]}', headers=H).json()['so_trang'] == {'GCN': 1, 'GT': 1}
+    gcn = next(t for t in kho.doc(hs['id'])['trang'] if t['loai'] == 'GCN')
+    assert qt.delete(f'/quan-tri/ho-so/{hs["id"]}/trang/{gcn["id"]}', headers=H).status_code == 409   # đã Hoàn tất: giữ ít nhất một trang GCN
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/thu-hoi', json={}, headers=H).status_code == 409      # chưa chuyển
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/chuyen', headers=H).json()['trang_thai'] == 'da_chuyen'
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/thu-hoi', json={'chi_tiet': {'thu_muc': 'x', 'phien': []}}, headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and kho.doc(hs['id'])['chuyen']['thu_hoi']['thu_muc'] == 'x'
+    assert qt.delete(f'/quan-tri/ho-so/{hs["id"]}', headers=H).json()['trang_thai'] == 'huy'
+    assert kho.doc(hs['id'])['su_kien'][-1] == {'luc': kho.doc(hs['id'])['cap_nhat_luc'], 'loai': 'huy', 'chi_tiet': {'boi': 'giao_dien'}}

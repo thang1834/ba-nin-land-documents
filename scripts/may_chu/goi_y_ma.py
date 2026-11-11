@@ -31,7 +31,8 @@ TEN_LY_DO = {'': '', 'trang_noi_dung': 'Trang GCN đầu là trang nội dung �
              'mot_phieu': 'Chỉ một lần đọc ra mã', 'diem_thap': 'Chữ mờ, máy đọc không chắc',
              'sua_chu_so': 'Mã có chữ bị đoán thành số (O→0…)', 'tien_to_1_chu': 'Mã chỉ có một chữ cái đầu — kiểm lại',
              'bien_the_loi': 'Một phần ảnh không đọc được',
-             'trung_ngay': 'Trùng mã với hồ sơ khác trong ngày', 'khong_rapidocr': 'Máy chủ không có RapidOCR'}
+             'trung_ngay': 'Trùng mã với hồ sơ khác trong ngày', 'khong_rapidocr': 'Máy chủ không có RapidOCR',
+             'bia_doi': 'Trang bìa GCN vừa được thay — mã đọc từ bìa cũ'}
 
 
 def _ung_vien_trong_dong(text):

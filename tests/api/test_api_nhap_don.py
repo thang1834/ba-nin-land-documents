@@ -324,7 +324,7 @@ def test_kiem_luu(du_luu, may):
     a = _du_anh(du_luu, may)
     d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(dia_chi_thua='Thôn Chợ Sa, p, t'), 'don_id': a}).json()
     assert d == {'ma': 'CHUACOGIAY_07519_23_67', 'thon': ['An Đức', 'Chợ Sa'], 'thon_mac_dinh': 'Chợ Sa', 'thieu': [],
-                 'anh': {'chu_ky': True, 'truoc': True, 'sau': True}, 'canh_bao': [], 'da_co': None}
+                 'anh': {'chu_ky': True, 'truoc': True, 'sau': True}, 'canh_bao': [], 'da_co': None, 'sua': None}
     d = may.post(f'{URL}/luu-ho-so/kiem', json=_don('nnN', cac_thua=[{'thua': '5', 'to': '9', 'dia_chi': 'Thôn An Đức, p, t'}])).json()
     assert d['ma'] == 'CHUACOGIAY_07519_9_5' and d['thon_mac_dinh'] == 'An Đức' and d['thieu'] == []     # 11/11/2026: thiếu ảnh không chặn
     assert d['anh'] == {'chu_ky': False, 'truoc': False, 'sau': False} and d['canh_bao'] == [R.CANH_BAO_CHU_KY, R.CANH_BAO_THE]
@@ -559,3 +559,172 @@ def test_luu_khong_anh_roi_bo_sung_cccd(du_luu, may, pdf_gia):
     assert r.status_code == 409 and r.json()['ma'] == 'da_co_gt'
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='68'), 'don_id': a, 'thon': 'Chợ Sa', 'bo_sung': True})
     assert r.status_code == 409 and r.json()['ma'] == 'chua_luu'
+
+
+# ------------------------------------------------------------------------------------------------ đơn đã lưu theo ngày, sửa, xóa (11/11/2026)
+MA = 'CHUACOGIAY_07519_23_67'
+
+
+def _dong_phien(cfg, phien):
+    from ocr import review
+    return [(x['_id'], x['_trang_thai'], x['T'], x['U'], x['_ghi_chu_kiem']) for x in review.read_review(cfg.thu_muc_dot(phien)['RA_SOAT'], full=True)]
+
+
+def test_da_luu_theo_ngay_tim_va_mo(du_luu, may, pdf_gia):
+    """Mỗi lần Lưu vào hồ sơ ghi một bản ghi vào sổ nhap_don/<ngày>/<id>/ (form + ảnh): cột Theo ngày đếm đơn / thửa / thiếu CCCD, tìm
+    theo mã hay họ tên, mở đơn → phiên đơn mới chép sẵn ảnh đã lưu (bản xem trước đủ chữ ký + trang CCCD)."""
+    hom_nay = date.today().isoformat()
+    d = may.get(f'{URL}/da-luu').json()
+    assert d['ngay'] == hom_nay and d['cac_ngay'] == [{'ngay': hom_nay, 'nhan': date.today().strftime('%d.%m.%y'), 'so': 0}] and d['ds'] == []
+    a = _du_anh(du_luu, may)
+    form = {'mau': 'dat_o', 'ho_ten': 'nguyễn  văn thử', 'bang': [{'thua': '', 'to': ''}]}
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa', 'form': form})
+    assert r.status_code == 200, r.json()
+    id_a = r.json()['da_luu_id']
+    thu_muc = du_luu.NHAP_DON_DIR / hom_nay / id_a
+    assert sorted(p.name for p in thu_muc.iterdir()) == ['chu_ky.png', 'don.json', 'sau.jpg', 'truoc.jpg']
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    nn = _don('nnN', cac_thua=[{'thua': '5', 'to': '9', 'dia_chi': 'Thôn An Đức, p, t'}, {'thua': '6', 'to': '9'}], ho_ten='trần thị b')
+    assert may.post(f'{URL}/luu-ho-so', json={**nn, 'don_id': b, 'thon': 'An Đức'}).status_code == 200
+    d = may.get(f'{URL}/da-luu').json()
+    assert d['cac_ngay'][0]['so'] == 2 and d['tong'] == {'don': 2, 'thua': 3, 'thieu_cccd': 1, 'thieu_chu_ky': 1}
+    x = next(x for x in d['ds'] if x['id'] == id_a)
+    assert (x['ma'], x['ho_ten'], x['thon'], x['mau'], x['so_thua'], x['co_gt'], x['co_chu_ky'], x['da_sua']) == \
+        (MA, 'nguyễn văn thử', 'Chợ Sa', 'dat_o', 1, True, True, False)
+    assert may.get(f'{URL}/da-luu', params={'ngay': '2020-01-01'}).json()['ngay'] == hom_nay            # ngày không có đơn → hôm nay
+    assert may.get(f'{URL}/da-luu', params={'ngay': 'x'}).status_code == 422
+    assert [x['id'] for x in may.get(f'{URL}/da-luu/tim', params={'tu': '23_67'}).json()['ds']] == [id_a]
+    tim = may.get(f'{URL}/da-luu/tim', params={'tu': 'TRẦN thị'}).json()['ds']
+    assert len(tim) == 1 and tim[0]['ma'] == 'CHUACOGIAY_07519_9_5' and tim[0]['ngay'] == hom_nay and tim[0]['nhan_ngay']
+    m = may.post(f'{URL}/da-luu/mo', json={'id': id_a})
+    assert m.status_code == 200, m.json()
+    m = m.json()
+    assert m['ma'] == MA and m['thon'] == 'Chợ Sa' and m['form'] == form and m['du_lieu']['thua'] == '67'
+    assert m['phien']['id'] not in (a, b) and sorted(m['phien']['anh']) == ['chu_ky', 'sau', 'truoc'] and m['phien']['dang_mo']
+    assert m['phien']['cccd']['so'] == SO_GIA and m['phien']['du']
+    n = len(pdf_gia)
+    may.post(f'{URL}/pdf', json={**_don(), 'don_id': m['phien']['id']})
+    assert pdf_gia[n].count('<img') == 3                                                             # ảnh đã lưu vào lại đơn
+    for id_ in ('../x', 'abc'):
+        assert may.post(f'{URL}/da-luu/mo', json={'id': id_}).status_code == 422
+    assert may.post(f'{URL}/da-luu/mo', json={'id': '20200101_000000_abcd'}).status_code == 404
+
+
+def test_sua_don_da_luu_thay_ho_so(du_luu, may, pdf_gia):
+    """Lưu kèm sua_id = thay đơn đã lưu: cùng mã → dòng cũ Loại bỏ, dòng mới '<Mã>#2' Đã kiểm, thư mục hồ sơ cũ vào _cu_ của bản ghi;
+    đổi tờ / thửa / thôn → hồ sơ sang mã + thôn mới, phiên cũ gỡ; mã mới trùng đơn khác → 409, chưa đổi gì; kiểm không tính chính nó."""
+    from ocr import review
+    hom_nay = date.today().isoformat()
+    a = _du_anh(du_luu, may)
+    id_a = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa', 'form': {'ho_ten': 'a'}}).json()['da_luu_id']
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    assert may.post(f'{URL}/luu-ho-so', json={**_don(thua='99'), 'don_id': b, 'thon': 'Chợ Sa'}).status_code == 200
+    p = may.post(f'{URL}/da-luu/mo', json={'id': id_a}).json()['phien']['id']
+    than = {**_don(ho_ten='nguyễn văn sửa'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a}
+    k = may.post(f'{URL}/luu-ho-so/kiem', json=than).json()
+    assert k['sua'] == {'id': id_a, 'ma': MA, 'thon': 'Chợ Sa'} and k['da_co'] is None and k['thieu'] == []
+    assert may.post(f'{URL}/luu-ho-so/kiem', json={**than, 'sua_id': ''}).json()['da_co'] == {'thon': 'Chợ Sa', 'co_gt': True}
+    assert may.post(f'{URL}/luu-ho-so', json={**than, 'bo_sung': True}).status_code == 422
+    r = may.post(f'{URL}/luu-ho-so', json=than)                                                       # cùng mã, cùng thôn
+    assert r.status_code == 200, r.json()
+    assert r.json()['sua'] is True and r.json()['da_luu_id'] == id_a and r.json()['phien']['so_dong'] == 1
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY)
+    assert sorted(x.name for x in (goc / MA).iterdir()) == [f'{MA} - GCN.pdf', f'{MA} - GT.pdf']
+    ban_ghi = du_luu.NHAP_DON_DIR / hom_nay / id_a
+    cu = [x for x in ban_ghi.glob('_cu_*')]
+    assert len(cu) == 1 and (cu[0] / MA / f'{MA} - GCN.pdf').is_file()
+    dong = _dong_phien(du_luu, 'ddk_cho_sa')
+    assert [(i, tt) for i, tt, *_ in dong if i.startswith(MA)] == [(f'{MA}#1', review.STATUS_LOAI), (f'{MA}#2', review.STATUS_DA)]
+    td = du_luu.thu_muc_dot('ddk_cho_sa')
+    hs = json.loads((td['HO_SO'] / MA / f'{MA}.json').read_text(encoding='utf-8'))
+    assert hs['id_dau'] == 2 and hs['rows'][0]['_id'] == f'{MA}#2' and len(list(td['DOT'].glob('_cu_*/ho_so/' + MA))) == 1
+    d = may.get(f'{URL}/da-luu').json()
+    x = next(x for x in d['ds'] if x['id'] == id_a)
+    assert d['tong']['don'] == 2 and x['ho_ten'] == 'nguyễn văn sửa' and x['da_sua'] and x['co_gt']
+    assert may.post(f'{URL}/da-luu/mo', json={'id': id_a}).json()['form'] == {'ho_ten': 'a'}            # không gửi form: giữ form đã lưu
+    # mã mới trùng đơn khác → 409, chưa đổi gì
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='99'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    # đổi thửa + thôn → hồ sơ sang mã / thôn mới
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='70'), 'don_id': p, 'thon': 'An Đức', 'sua_id': id_a, 'form': {'thua': '70'}})
+    assert r.status_code == 200, r.json()
+    moi = 'CHUACOGIAY_07519_23_70'
+    assert r.json()['ma'] == moi and not (goc / MA).exists()
+    assert (du_luu.thu_muc_nguon_ddk('An Đức', du_luu.INPUT_BIEU_MAU_DA_KY) / moi / f'{moi} - GT.pdf').is_file()
+    assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_cho_sa') if i.startswith(MA)] == \
+        [(f'{MA}#1', review.STATUS_LOAI), (f'{MA}#2', review.STATUS_LOAI)]
+    assert [(i, tt, t, u) for i, tt, t, u, _ in _dong_phien(du_luu, 'ddk_an_duc')] == [(f'{moi}#1', review.STATUS_DA, '23', '70')]
+    assert du_luu.ho_so_da_ocr(chi_ma=[MA]) == {} and len(list(ban_ghi.glob('_cu_*'))) == 2
+    x = next(x for x in may.get(f'{URL}/da-luu').json()['ds'] if x['id'] == id_a)
+    assert (x['ma'], x['thon']) == (moi, 'An Đức') and may.post(f'{URL}/da-luu/mo', json={'id': id_a}).json()['form'] == {'thua': '70'}
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': '20200101_000000_abcd'})
+    assert r.status_code == 404
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': p, 'thon': 'Chợ Sa', 'form': {'x': 'y' * 300_000}})
+    assert r.status_code == 422 and r.json()['truong'] == 'form' and not (goc / MA).exists()            # form quá lớn: chưa ghi gì
+
+
+def test_xoa_don_da_luu_va_bo_sung_cap_nhat_so(du_luu, may, dv, kich_ban, pdf_gia, monkeypatch):
+    """Xóa đơn đã lưu: dòng rà soát Loại bỏ, thư mục hồ sơ vào _cu_ của bản ghi, không còn trong danh sách, lưu lại cùng mã được; đang
+    chạy việc → 423; bổ sung CCCD cập nhật ảnh của bản ghi; chế độ kho → 409."""
+    import time
+    from ocr import review
+    hom_nay = date.today().isoformat()
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    than = {**_don(), 'don_id': a, 'thon': 'Chợ Sa'}
+    id_a = may.post(f'{URL}/luu-ho-so', json=than).json()['da_luu_id']
+    assert may.get(f'{URL}/da-luu').json()['ds'][0]['co_gt'] is False
+    _gui(_kho_don(du_luu), a, 'truoc', 'sau')
+    assert may.post(f'{URL}/luu-ho-so', json={**than, 'bo_sung': True}).status_code == 200
+    x = may.get(f'{URL}/da-luu').json()['ds'][0]
+    assert x['co_gt'] is True and x['co_chu_ky'] is False and (du_luu.NHAP_DON_DIR / hom_nay / id_a / 'truoc.jpg').is_file()
+    dv.viec.chay('thu', 'Đọc bản đồ', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 423
+    finally:
+        dv.viec.runner.stop()
+    for _ in range(100):
+        if not dv.viec.dang_chay():
+            break
+        time.sleep(0.1)
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / MA
+    assert goc.is_dir()
+    r = may.post(f'{URL}/da-luu/xoa', json={'id': id_a})
+    assert r.status_code == 200 and r.json() == {'ok': True, 'ma': MA, 'thon': 'Chợ Sa', 'so_dong': 1}
+    assert not goc.exists() and len(list((du_luu.NHAP_DON_DIR / hom_nay / id_a).glob(f'_cu_*/{MA}/*.pdf'))) == 2
+    dong = _dong_phien(du_luu, 'ddk_cho_sa')
+    assert [(i, tt) for i, tt, *_ in dong] == [(f'{MA}#1', review.STATUS_LOAI)] and 'CCCD bổ sung' in dong[0][4]   # giữ ghi chú đã có
+    d = may.get(f'{URL}/da-luu').json()
+    assert d['ds'] == [] and d['tong']['don'] == 0 and d['cac_ngay'][0]['so'] == 0
+    assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 404
+    assert may.post(f'{URL}/da-luu/mo', json={'id': id_a}).status_code == 404
+    r = may.post(f'{URL}/luu-ho-so', json=than)                                                     # lưu lại cùng mã: không còn trùng
+    assert r.status_code == 200 and r.json()['da_luu_id'] != id_a
+    assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_cho_sa')] == [(f'{MA}#1', review.STATUS_LOAI), (f'{MA}#2', review.STATUS_DA)]
+    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
+    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
+    for goi in (lambda: may.get(f'{URL}/da-luu'), lambda: may.get(f'{URL}/da-luu/tim', params={'tu': 'a'}),
+                lambda: may.post(f'{URL}/da-luu/mo', json={'id': id_a}), lambda: may.post(f'{URL}/da-luu/xoa', json={'id': id_a})):
+        r = goi()
+        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', r.json()
+
+
+def test_sua_xoa_don_bang_ra_soat_dang_mo_thi_chua_doi_gi(du_luu, may, pdf_gia, monkeypatch):
+    """Bảng rà soát của phiên đơn ĐKĐĐ đang mở trong Excel → Lưu thay đổi / Xóa đơn 423 file_dang_mo: thư mục hồ sơ đã dời được trả về
+    chỗ, cây dữ liệu địa bàn y như trước; đóng file rồi bấm lại thì được."""
+    from ocr import review
+    a = _du_anh(du_luu, may)
+    id_a = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'}).json()['da_luu_id']
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    that = review.update_review
+
+    def dang_mo(*a, **k):
+        raise PermissionError(13, 'Permission denied')
+    monkeypatch.setattr(review, 'update_review', dang_mo)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(ho_ten='sửa'), 'don_id': a, 'thon': 'Chợ Sa', 'sua_id': id_a})
+    assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    r = may.post(f'{URL}/da-luu/xoa', json={'id': id_a})
+    assert r.status_code == 423 and r.json()['ma'] == 'file_dang_mo' and _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    assert may.get(f'{URL}/da-luu').json()['tong']['don'] == 1
+    monkeypatch.setattr(review, 'update_review', that)
+    assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 200
